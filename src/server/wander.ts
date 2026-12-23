@@ -2,7 +2,7 @@ import { blocked, canReach, findPath, treesNear, waterNear, type Pt } from '../s
 import { dayNumber, HOUR, hourOf } from '../shared/clock.ts'
 import { stuff, type Action, type FormName, type Have } from '../shared/craft.ts'
 import { design, homesOf, inPot, outOf, partOf, quality, roofed, siteFor, walkable, type Built, type Home } from '../shared/made.ts'
-import { awakeHours, LOW, needs, type Stroke } from '../shared/state.ts'
+import { awakeHours, LOW, needs, type Stroke, wideAwake } from '../shared/state.ts'
 import { sourcesNear } from '../shared/nature.ts'
 import { knownPlaces, knownSources, knownWater, standAt } from '../shared/seen.ts'
 import { rainAt, yearAt, yearDay } from '../shared/seasons.ts'
@@ -62,7 +62,7 @@ export class Sense {
     if (n.food < 50 && this.#eat(n.food)) return 'body'
     if (n.toilet < LOW) { w.relieve(); return 'body' }
     const night = (h >= 21 || h < 4) && awakeHours(s, now) > 9
-    if (night || n.sleep < LOW) {
+    if ((night || n.sleep < LOW) && !wideAwake(s, now)) {
       const place: Pt | undefined = bed ? [bed.x, bed.z] : roof
       // Wood on the fire first, when the night is cold and the fire is near his bed.
       if (place && fire && fire.until - now < 7 * HOUR && Math.hypot(fire.x - place[0], fire.z - place[1]) < 4 && !this.#off('night wood') && this.#wood() && this.#feed(fire, 'night wood')) return 'body'

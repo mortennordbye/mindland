@@ -1,4 +1,4 @@
-/** The two acts of the guardian angel, in the world that runs: he is healed, or he comes back from death. What becomes of him is in angel.ts. */
+/** The acts of the guardian angel, in the world that runs: he is healed, he is woken, or he comes back from death. What becomes of him is in angel.ts. */
 import type { Pt } from '../shared/land.ts'
 import { walkable } from '../shared/made.ts'
 import { sensed } from '../shared/senses.ts'
@@ -38,6 +38,11 @@ export function guardian(o: Parts): Angel {
       world.heal()
       o.safe.second()
       note('Was healed by the guardian angel. He does not know it')
+    },
+    wake() {
+      const a = world.state.activity
+      world.wake(a.kind === 'sleep' && memory.dreamed === a.start)
+      note('Was woken by the guardian angel. He does not know why he woke')
     },
     back() {
       const died = world.state.died

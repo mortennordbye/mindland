@@ -16,7 +16,7 @@ import type { World } from './world.ts'
 
 export type AdminParts = { world: World; view: () => View; journal: Journal; memory: Memory; mind: () => Mind | undefined; dir: string; dist: string; past?: Past; angel?: Angel; names?: string[] } // names: the window has it too, for everybody who can open the window under one of these names
 /** What only the owner can do, by hand. Each one throws in plain words when it cannot be done now. */
-export type Angel = { heal(): void; back(): void }
+export type Angel = { heal(): void; back(): void; wake(): void }
 const LOCAL = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']), NAMES = ['127.0.0.1', 'localhost']
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const PAGE = 60, DAYS = 30, STUCK = 2e7 // a page that takes nothing any more is closed
@@ -29,7 +29,7 @@ function ours(req: IncomingMessage): boolean {
   try { return new URL(origin).host === host } catch { return false }
 }
 
-/** The page behind the scenes. It shows, and it has two acts of the guardian angel. It answers only for our own page, and only on its own port on this computer, if the owner did not open it for the window (names). */
+/** The page behind the scenes. It shows, and it has the three acts of the guardian angel. It answers only for our own page, and only on its own port on this computer, if the owner did not open it for the window (names). */
 export function admin(o: AdminParts): (req: IncomingMessage, res: ServerResponse, who?: string) => boolean {
   const { world, journal, memory } = o, files: Record<string, [string, Buffer]> = {
     '/admin/panel': ['text/html; charset=utf-8', gzipSync(readFileSync(join(o.dist, 'admin.html')))],
@@ -85,7 +85,7 @@ export function admin(o: AdminParts): (req: IncomingMessage, res: ServerResponse
     if ((!o.names && away) || !(o.names ?? NAMES).includes(name) || site === 'cross-site') return void res.writeHead(404).end(), true
     res.setHeader('Cache-Control', 'no-store')
     if (req.method === 'POST') {
-      const act = path === '/admin/heal' ? o.angel?.heal : path === '/admin/back' ? o.angel?.back : undefined
+      const act = path === '/admin/heal' ? o.angel?.heal : path === '/admin/back' ? o.angel?.back : path === '/admin/wake' ? o.angel?.wake : undefined
       if (!act) return void res.writeHead(405, { Allow: 'GET, HEAD' }).end(), true
       void message(req, o.names ?? NAMES).then(() => {
         try { act() } catch (e) { console.error('The angel could not help:', messageOf(e)); return void res.writeHead(409, { 'Content-Type': 'text/plain; charset=utf-8' }).end(messageOf(e)) }

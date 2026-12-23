@@ -126,14 +126,14 @@ function angel(n: Now) {
   if (!a) return void box.replaceChildren()
   const b = (text: string, what: () => void, cls = '') => { const e = el('button', cls, text) as HTMLButtonElement; e.disabled = busy; e.onclick = () => { what(); angel(n) }; return e }
   const act = () => { busy = true; sure = false; no = ''; void help(a, n) }
-  box.replaceChildren(el('h2', '', a.title), el('p', 'bad', a.bad), ...(peace ? [b('Ask me again', () => { left = 0 }, 'soft')] : [
+  box.replaceChildren(el('h2', '', a.title), el('p', a.calm ? '' : 'bad', a.bad), ...(peace ? [b('Ask me again', () => { left = 0 }, 'soft')] : [
     el('p', '', sure ? a.sure! : a.more), ...(no ? [el('p', 'bad', no)] : []),
     ...(sure ? [b('Yes, bring him back', act), b('No', () => { sure = false }, 'soft')] : [b(a.button, a.sure ? () => { sure = true } : act), ...(a.died ? [b('Leave him in peace', () => { left = a.died! }, 'soft')] : [])]),
   ]))
 }
 async function help(a: Ask, n: Now) {
   try {
-    const r = await fetch(a.died ? 'admin/back' : 'admin/heal', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"text":"yes"}' })
+    const r = await fetch(`admin/${a.act}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"text":"yes"}' })
     no = r.ok ? '' : (await r.text()) || 'It did not work.'
   } catch { no = 'No contact with the world.' }
   busy = false

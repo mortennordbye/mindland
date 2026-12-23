@@ -21,7 +21,8 @@ import { World } from '../src/server/world.ts'
 import { stepOf, yearsOf } from '../src/shared/age.ts'
 import { DAY, dayOf, HOUR } from '../src/shared/clock.ts'
 import { degreesAt } from '../src/shared/seasons.ts'
-import type { State } from '../src/shared/state.ts'
+import { awakeHours, STARTLED, wideAwake, type State } from '../src/shared/state.ts'
+import { asks } from '../src/web/angel.ts'
 import { howHeIs } from '../src/web/life.ts'
 import { Virtual } from '../tools/virtual.ts'
 import { eachCut } from './cut.ts'
@@ -199,4 +200,30 @@ test('the look back tells the truth, a window gets only that he came back, and t
   const v = outside({ ...kept(), now: back, cost: null }), text = JSON.stringify([v.state.back, v.state.glow]); assert.equal(text, JSON.stringify([[{ at: back, of: '' }], 0])); assert.doesNotMatch(JSON.stringify([v, marks]), /angel/i)
   assert.match(howHeIs(v.state, back, 'Bo'), /^He died, and he came back on day \d+ at \d\d:\d\d\. He is weak/); assert.doesNotMatch(howHeIs(v.state, back + 4 * DAY, 'Bo'), /came back/)
   await dies(l, 'hunger'); assert.match(await numbers(), /raccoon_alive 0\n/); assert(!(await numbers()).includes('raccoon_died_time_seconds 0\n'), 'a new death is told again')
+})
+
+test('woken by hand: he does not know why, he stays tired, and he cannot sleep again for some hours', async t => {
+  const { w, clock, angel, memory, journal } = life(t), s = w.state
+  assert.throws(() => angel.wake(), /does not sleep/)
+  s.woke = clock.now() - 15 * HOUR; w.sleep(); const a = s.activity as { start: number; until: number }, whole = a.until - a.start
+  assert.equal(asks(s, clock.now(), 'Kåre')?.act, 'wake')
+  await clock.run(a.start + whole / 2)
+  memory.night(a.start, clock.now(), 'A white boat', ''); angel.wake()
+  const now = clock.now(), tired = awakeHours(w.state, now)
+  assert.equal(w.state.activity.kind, 'idle'); assert(tired > 6 && tired < 9, `${tired} hours`)
+  assert.equal(w.state.events.at(-1)!.text, STARTLED)
+  assert.match(w.describe(), /All at once you are awake, in the middle of a dream\. You do not know what woke you\./); assert.doesNotMatch(w.describe(), NEVER)
+  assert.match(journal.steps.at(-1)!.text ?? '', /Was woken by the guardian angel/)
+  assert.match(w.sleep(), /no sleep comes/); assert.equal(w.state.activity.kind, 'idle'); assert.equal(asks(w.state, now), undefined)
+  assert.equal(wideAwake(w.state, now + 3.9 * HOUR), true); assert.equal(wideAwake(w.state, now + 4.1 * HOUR), false)
+  w.state.woke = now - 23 * HOUR; w.sleep(); assert.equal(w.state.activity.kind, 'sleep', 'a body that cannot go on sleeps')
+})
+
+test('nobody wakes him before his first morning, or while his body waits', t => {
+  const { w, angel } = life(t), s = w.state
+  s.activity = { kind: 'sleep', start: w.now(), until: w.now() + 5 * HOUR, bed: false }
+  const woke = s.woke; s.woke = 0
+  assert.throws(() => angel.wake(), /first morning/); assert.equal(asks(s, w.now()), undefined)
+  s.woke = woke; s.waits = { why: 'money', since: w.now() }
+  assert.throws(() => angel.wake(), /waits/); assert.equal(s.activity.kind, 'sleep')
 })
