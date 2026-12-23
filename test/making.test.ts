@@ -11,7 +11,7 @@ import { World } from '../src/server/world.ts'
 import { DAY, HOUR, MINUTE } from '../src/shared/clock.ts'
 import { form, FORM_NAMES, SKILLS, type FormName } from '../src/shared/craft.ts'
 import { behindTree, blocked, findPath, ground, height, type Pt } from '../src/shared/land.ts'
-import { cook, deckY, design, FOOD, MOST_BUILT, onDeck, outOf, placeFor, practise, seatOf, skillAt, standing, swingAngle, walkable, type Built, type Food, type Practice } from '../src/shared/made.ts'
+import { cook, deckY, design, fits, FOOD, MOST_BUILT, onDeck, outOf, placeFor, practise, seatOf, skillAt, standing, swingAngle, walkable, type Built, type Food, type Practice } from '../src/shared/made.ts'
 import { KINDS } from '../src/shared/nature.ts'
 import { live, needs, poseAt, type Drawing } from '../src/shared/state.ts'
 import { fire, go, heap, house, LAND, NATURE, settle, SOURCES, spot, thing } from './home.ts'
@@ -134,6 +134,18 @@ test('nothing that he puts down blocks a place, a path or himself: many random p
   assert(put > 60, String(put)); assert(bridges > 0, `${put} things`)
 })
 
+test('a soft bed goes to a nearly flat place when there is one in reach, and to a slope when there is none', () => {
+  let moved = 0, sloping = 0
+  for (let i = 0; i < 3000; i++) {
+    const [x, z]: Pt = [LAND.at[0] + rnd() * 80 - 40, LAND.at[1] + rnd() * 80 - 40], heading = rnd() * 6.283, b = raw('bed of leaves')
+    const here = { ...b, x, z, turn: heading + Math.PI }
+    if (blocked(x, z) || !fits(here, [], [x, z], []) || fits(here, [], [x, z], [], 0.15)) continue
+    const to = placeFor(b, [], { x, z, heading }, 0, [])
+    assert(to, 'what fitted on a slope still has a place')
+    if (fits(to, [], [x, z], [], 0.15)) moved++; else sloping++
+  }
+  assert(moved > 0 && sloping > 0, `${moved} went to a flat place, ${sloping} lie on a slope`)
+})
 test('no room and a name twice are told as facts', t => {
   clock(t)
   const w = world(t)

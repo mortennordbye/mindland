@@ -167,16 +167,17 @@ export function standOf(b: Built, me?: { x: number; z: number }): Pt {
   return free.blocked(...a) && !free.blocked(...c) ? c : a
 }
 
+const UNEVEN = 0.35, EVEN = 0.15 // metres between the highest and the lowest ground under a thing: at the most, and where it lies well
 const flatEnough = (pts: Pt[], most: number) => { const h = pts.map(p => ground(...p)); return Math.max(...h) - Math.min(...h) <= most }
 const spread = (b: At, w: number, d: number, step = 0.12) => { const pts: Pt[] = []; for (let i = 0, n = Math.max(1, Math.ceil(w / step)); i <= n; i++) for (let j = 0, m = Math.max(1, Math.ceil(d / step)); j <= m; j++) pts.push(outOf(b, (i / n - 0.5) * w, (j / m - 0.5) * d)); return pts }
 /** Can this thing stand here? It is on dry and nearly flat ground, it does not stand in another one, and he can still reach what he could reach before. */
-export function fits(b: Built, built: Built[], me: Pt, goals: Pt[]): boolean {
+export function fits(b: Built, built: Built[], me: Pt, goals: Pt[], uneven = UNEVEN): boolean {
   const D = design(b.what), others = built.filter(o => o.id !== b.id && !o.held), pts = spread(b, D.w, D.d)
   if (b.what === 'bridge') {
     const ends = [outOf(b, 0, -D.d / 2), outOf(b, 0, D.d / 2)] as const
     if (ends.some(p => blocked(...p) || ground(...p) < -0.34) || !pts.some(p => ground(...p) < -0.6) || pts.some(p => blocked(...p) && ground(...p) > -0.2)) return false
   } else if (b.what === 'fish trap') return !!waterNear(b.x, b.z, 0.3)
-  else if (pts.some(p => blocked(...p) || ground(...p) < -0.3) || !flatEnough(pts, homeAt(built, b.x, b.z) ? 1.2 : 0.35)) return false
+  else if (pts.some(p => blocked(...p) || ground(...p) < -0.3) || !flatEnough(pts, homeAt(built, b.x, b.z) ? 1.2 : uneven)) return false
   if (pts.some(p => others.some(o => o.what !== 'bed of leaves' && away(o, ...p) < 0.08))) return false
   if (b.what !== 'bed of leaves' && Math.hypot(...local(b, ...me).map((v, i) => Math.max(0, Math.abs(v) - (i ? D.d : D.w) / 2)) as [number, number]) < BODY + 0.04) return false
   if (others.some(o => o.what === 'bridge' && [-1, 1].some(s => pts.some(p => Math.hypot(outOf(o, 0, s * (design(o.what).d / 2 + 0.3))[0] - p[0], outOf(o, 0, s * (design(o.what).d / 2 + 0.3))[1] - p[1]) < 0.4)))) return false
@@ -187,14 +188,14 @@ export function fits(b: Built, built: Built[], me: Pt, goals: Pt[]): boolean {
   const was = walkable(others), before = reachedFrom(me, was, 1), all = [...others, b], g = gridOf(all, true), seen = reachedFrom(me, g, 1)
   return goals.every(p => !isReached(before, was, ...p, 1.1) || isReached(seen, g, ...p, 1.1)) && [[0, 1], [0, -1], [1, 0], [-1, 0]].some(([u, v]) => isReached(seen, g, ...outOf(b, u! * (D.w / 2 + 0.4), v! * (D.d / 2 + 0.4)), 0.45))
 }
-/** The place for a thing that he puts down, as near to the front of him as it goes. turn: how far the thing turns from him. */
+/** The place for a thing that he puts down, as near to the front of him as it goes. A nearly flat place comes first, and a slope only when there is no flat one in reach. turn: how far the thing turns from him. */
 export function placeFor(b: Built, built: Built[], me: { x: number; z: number; heading: number }, turn: number, goals: Pt[]): Built | null {
   const D = design(b.what), along = b.what === 'bridge', under = b.what === 'bed of leaves', reach = under ? 0 : D.d / 2 + (along ? 0.15 : 0.5)
-  for (const more of along ? [0, 0.3, 0.6, 0.9, 1.2] : [0, 0.3, 0.6, 0.9]) for (const off of [0, 0.35, -0.35, 0.7, -0.7, 1.2, -1.2, 1.9, -1.9, Math.PI]) {
+  for (const uneven of along ? [UNEVEN] : [EVEN, UNEVEN]) for (const more of along ? [0, 0.3, 0.6, 0.9, 1.2] : [0, 0.3, 0.6, 0.9]) for (const off of [0, 0.35, -0.35, 0.7, -0.7, 1.2, -1.2, 1.9, -1.9, Math.PI]) {
     const h = me.heading + off, home = homeAt(built, me.x, me.z), to = { ...b, x: me.x + Math.sin(h) * (reach + more), z: me.z + Math.cos(h) * (reach + more), turn: home && !along ? home.turn + Math.round((h + Math.PI + turn - home.turn) / (Math.PI / 2)) * (Math.PI / 2) : h + (along ? 0 : Math.PI + turn) }
     if (under && home?.kind === 'shelter' && !more) [to.x, to.z] = outOf(home, 0, -0.12), to.turn = home.turn
     delete to.held
-    if (fits(to, built, [me.x, me.z], goals)) return to
+    if (fits(to, built, [me.x, me.z], goals, uneven)) return to
   }
   return null
 }

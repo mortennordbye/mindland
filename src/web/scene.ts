@@ -9,7 +9,7 @@ import { Wildlife } from './wildlife.ts'
 import { onBoard } from './things.ts'
 import { Falling } from './falling.ts'
 import { piece } from './goods.ts'
-import { Parts } from './parts.ts'
+import { lying, Parts } from './parts.ts'
 import { Grave } from './grave.ts'
 import { HELD, HOLD, paws } from './paws.ts'
 import { SCALE, EYE_HEIGHT, upright, type Raccoon } from './raccoon.ts'
@@ -63,6 +63,7 @@ export class Scene {
   #grey = 0
   #drops!: THREE.LineSegments<THREE.BufferGeometry, THREE.ShaderMaterial>
   #night = false
+  #moonlit = 0 // how much the night lights the edge of his fur
   #garden: Garden
   #meal = new THREE.Group()
   #food = ''
@@ -201,6 +202,7 @@ export class Scene {
     u.stars!.value = L.stars * (1 - 0.35 * lit)
     this.#flies.visible = s.elevation < 3 && y.warm > -4 && !grey
     this.#night = s.elevation < 0
+    this.#moonlit = Math.min(1, Math.max(0, (-1 - s.elevation) / 6)) * (0.65 + 0.35 * lit * (1 - grey))
     air.to.value.copy(dir(night ? high : s.elevation * (Math.PI / 180)))
     air.glow.value.set(L.light).multiplyScalar(night ? 0.12 : 0.85 - 0.7 * grey)
     this.#shadow.key = ''
@@ -236,6 +238,7 @@ export class Scene {
     }
     this.#garden.made.drawings(s, now)
     this.raccoon.update(s, now, dt, camera.position)
+    this.raccoon.moonlit(this.#asHim ? 0 : this.#moonlit)
     this.raccoon.root.visible = !this.#grave.update(s, now)
     this.#follow(camera)
     this.#garden.sources.update(s, now, camera)
@@ -270,7 +273,7 @@ export class Scene {
         parent.getWorldQuaternion(o.quaternion).invert().multiply(this.raccoon.root.quaternion)
         o.scale.setScalar(1 / SCALE); o.position.copy(o.userData.foot).multiplyScalar(-1 / SCALE).applyQuaternion(o.quaternion)
       }
-      else { o.scale.setScalar(isFruit(it.id) ? 1.7 : 1); const table = s.built.find(b => b.id === it.on), shelf = table?.what === 'shelf'; o.position.set(it.x, standing(s.built, it.x, it.z) + ((table && design(table.what).surface) ?? 0), it.z); o.rotation.set(0, shelf ? table!.turn : 0, 0); onBoard(o, it.id, shelf) }
+      else { o.scale.setScalar(isFruit(it.id) ? 1.7 : 1); const table = s.built.find(b => b.id === it.on), shelf = table?.what === 'shelf'; o.position.set(it.x, standing(s.built, it.x, it.z) + ((table && design(table.what).surface) ?? 0), it.z); if (table) o.rotation.set(0, shelf ? table.turn : 0, 0); else o.quaternion.copy(lying(s.built, it.x, it.z, 0, 0.12)); onBoard(o, it.id, shelf) }
       o.visible = !(held && (!['idle', 'walk', 'rest', 'sing'].includes(a.kind)))
     })
     for (const [id, o] of this.#items) if (!s.items.some(i => i.id === id)) { o.removeFromParent(); this.#items.delete(id); if (!isFruit(id)) o.traverse(m => { if (m instanceof THREE.Mesh) m.geometry.dispose() }) }
