@@ -13,6 +13,7 @@ import { World } from '../src/server/world.ts'
 import { DAY, dayOf, HOUR } from '../src/shared/clock.ts'
 import type { View } from '../src/shared/state.ts'
 import { Virtual } from '../tools/virtual.ts'
+import './home.ts' // always the same land
 
 const START = Date.UTC(2027, 0, 1) + 9 * HOUR
 const folder = (t: TestContext) => { const d = mkdtempSync(join(tmpdir(), 'ai-shelf-')); t.after(() => rmSync(d, { recursive: true, force: true })); return d }

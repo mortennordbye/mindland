@@ -17,6 +17,7 @@ import { World } from '../src/server/world.ts'
 import { DAY, HOUR, hourOf } from '../src/shared/clock.ts'
 import { allSeen } from '../src/shared/seen.ts'
 import { Virtual } from '../tools/virtual.ts'
+import './home.ts' // always the same land
 
 const NOON = Date.UTC(2027, 0, 1), MORNING = NOON - hourOf(NOON) * HOUR + DAY + 7 * HOUR
 const call = (name: string, input: object) => ({ type: 'tool_use', id: name, name, input })
