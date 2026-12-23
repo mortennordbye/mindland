@@ -54,7 +54,7 @@ export function sleepsIn(events: readonly { at: number; text: string }[], slept:
 // ---- a moment by itself
 
 /** Near death, and what he must know to live. Nothing takes that from him. */
-export const stays = (m: Pick<Moment, 'text' | 'deep'>) => !!m.deep || /^(Found out how|Became ill from food|Got ill from eating|Was well after eating)/.test(m.text)
+export const stays = (m: Pick<Moment, 'text' | 'deep'>) => !!m.deep || /^(Found out how|Became ill from |Got ill from eating|Was well after eating)/.test(m.text)
 /** How far it is worn, from 0 to 1: by a bad sleep, and by the time without any. waited: how long his body only waited since the last sleep. That is no time for him. */
 export function wornOf(m: Moment, now: number, waited = 0): number {
   const old = m.held ? Math.max(0, now - Math.max(m.at, m.dim ?? 0) - waited - CLEAR_FOR) / FOG : 0
@@ -147,7 +147,7 @@ export function sorted(was: readonly Moment[], sleep: Sleep, know: Know, next: n
   rest = rest.filter(m => !is.has(m.id))
 
   // Bad food and the illness are one thing for him.
-  for (const ill of rest.filter(m => m.text === 'Became ill from food')) {
+  for (const ill of rest.filter(m => m.text.startsWith('Became ill from '))) {
     const ate = rest.find(m => /^Ate /.test(m.text) && Math.abs(m.last - ill.at) < 5000)
     if (!ate) continue
     const one: Moment = { ...joined([ate, ill], `Got ill from eating ${nameOf(ate.text.slice(4))}.`, next++, end), strength: Math.max(0.7, ill.strength), mood: ill.mood, feeling: ill.feeling }

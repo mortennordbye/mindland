@@ -106,7 +106,7 @@ export class Pieces {
   #waiting: Job[][] = [] // for each worker the squares of the map that it makes now
   #at = [0, 0]
   #alone = false // it makes a piece itself just now
-  #waits: { x: number; z: number; r: number; done: () => void }[] = []
+  #waits: { x: number; z: number; r: number; done: () => void; share?: (done: number) => void; most?: number }[] = []
 
   constructor(reach: number) { this.reach = reach }
   /** The land can be asked for before the models are here. From now on it comes into the picture. */
@@ -184,7 +184,7 @@ export class Pieces {
     if (!this.#grounds.length) return
     const end = performance.now() + ms
     while (this.#arrived.length && performance.now() < end) this.#add(this.#arrived.shift()!)
-    this.#waits = this.#waits.filter(w => { if (this.#missing(w.x, w.z, w.r).length) return true; w.done(); return false })
+    this.#waits = this.#waits.filter(w => { const n = this.#missing(w.x, w.z, w.r).length; if (n) { w.most ??= n; w.share?.(1 - n / w.most); return true } w.done(); return false })
   }
   #drop(l: Loaded) { this.#grounds[l.level]!.drop(l.slot); this.all.delete(l.key); this.changed++; for (const w of this.#watchers) w.drop(l) }
 
@@ -202,10 +202,10 @@ export class Pieces {
     }
     this.#ask()
   }
-  /** Waits until the land so far round a point is in the picture. */
-  ready(x: number, z: number, r: number): Promise<void> {
+  /** Waits until the land so far round a point is in the picture. share: how much of it is there, from 0 to 1. */
+  ready(x: number, z: number, r: number, share?: (done: number) => void): Promise<void> {
     this.#at = [x, z]
-    return new Promise(done => { this.#waits.push({ x, z, r: Math.min(r, this.reach), done }); this.#ask(); this.#unpack(Infinity) })
+    return new Promise(done => { this.#waits.push({ x, z, r: Math.min(r, this.reach), done, share }); this.#ask(); this.#unpack(Infinity) })
   }
   /** The pieces that are nearer than r to a point. */
   near(x: number, z: number, r: number): Loaded[] { const out: Loaded[] = []; for (const l of this.all.values()) if (this.#far(l.i, l.j, x, z) < r) out.push(l); return out }

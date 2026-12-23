@@ -24,8 +24,12 @@ export function doing(s: State, sitting = false): string {
   }
 }
 
-/** What a visitor reads after his words went out. thinks: he has a mind now. */
-export const heard = (s: State, thinks: boolean) => (s.activity.kind !== 'sleep' ? `He heard you.${thinks ? '' : s.lastThought ? ' He cannot answer, because his mind is off now.' : ' He cannot answer yet, because he has no mind.'}` : thinks ? 'He sleeps. He hears your words when he wakes up.' : 'He sleeps, and he did not wake up.')
+/** What a visitor reads under his own words, until he has heard them. thinks: he has a mind now. late: they wait for a while already. */
+export function heard(s: State, thinks: boolean, late = false): string {
+  if (s.activity.kind === 'sleep') return thinks ? 'He sleeps. He hears your words when he wakes up.' : 'He sleeps, and he did not wake up.'
+  if (!thinks) return `He heard you. ${s.lastThought ? 'He cannot answer, because his mind is off now.' : 'He cannot answer yet, because he has no mind.'}`
+  return s.waits ? 'His mind rests now. Your words wait for him.' : late ? 'Your words wait for him.' : 'Your words go to him.'
+}
 /** An event tells it to him. A visitor reads about him. What somebody said stays as it is. */
 export const ofHim = (text: string) => (text.includes('"') ? text : text.replace(/\byour\b/g, 'his').replace(/\byou\b/g, 'him'))
 /** What the details say of his mind. thinks: undefined in the past, where nobody knows if it was on. */

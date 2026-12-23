@@ -4,6 +4,7 @@ import { Made } from './made.ts'
 import { Cover } from './cover.ts'
 import { GRAIN, type Pieces } from './pieces.ts'
 import { Rocks } from './rocks.ts'
+import { each, file } from './loading.ts'
 import { Sources } from './sources.ts'
 import { Trees } from './trees.ts'
 import type { Year } from '../shared/seasons.ts'
@@ -133,9 +134,8 @@ export class Garden {
   #water!: Water
 
   static async load(q: Quality, land: Pieces): Promise<Garden> {
-    const file = await fetch('garden.bin')
-    if (!file.ok) throw new Error(`garden.bin: ${file.status}`)
-    const g = new Garden(unpack(await file.arrayBuffer()), q, land)
+    const g = new Garden(unpack(await file('garden.bin', 5, 60)), q, land)
+    each(loading, 60, 90)
     await Promise.all(loading)
     return g
   }

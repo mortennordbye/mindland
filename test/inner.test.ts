@@ -21,7 +21,7 @@ import { World } from '../src/server/world.ts'
 import { at as free, thing } from './home.ts'
 import { DAY, dayNumber, HOUR, hourOf, until } from '../src/shared/clock.ts'
 import { yearAt } from '../src/shared/seasons.ts'
-import { needs } from '../src/shared/state.ts'
+import { needs, type View } from '../src/shared/state.ts'
 
 const newDir = () => mkdtempSync(join(tmpdir(), 'ai-inner-'))
 const usage = (o: object = {}) => ({ input_tokens: 100, output_tokens: 100, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, cache_creation: null, ...o }) as Anthropic.Usage
@@ -204,6 +204,11 @@ test('POST /say takes a name, cleans it, and refuses a wrong one', async t => {
   assert.equal(world.state.unheard.length, 0)
   assert.equal((await send('/say', { text: 'hi', name: ' Ingrid\n ' }))[0], 204)
   assert.deepEqual(world.state.unheard.map(u => [u.name, u.text]), [['Ingrid', 'hi']])
+  // Every window knows when words wait and when they reached him, but not what they were.
+  const words = async () => { const v = JSON.parse((await send('/news'))[1].slice(6)) as View; assert.deepEqual(v.state.unheard, []); return v.words }, at = world.state.unheard[0]!.at
+  assert.deepEqual(await words(), { waiting: [at], reached: [] })
+  world.describe(true); assert.deepEqual((await words())!.reached, [], 'the look may still fail')
+  world.told(); assert.deepEqual(await words(), { waiting: [], reached: [at] })
   l.memory.wishes.add('a secret wish', '', Date.now(), world.state.born)
   assert.match((await send('/admin/wishes'))[1], /a secret wish/); assert.match((await send('/admin/people'))[1], /Ingrid/)
   assert.doesNotMatch((await send('/news'))[1], /secret/)

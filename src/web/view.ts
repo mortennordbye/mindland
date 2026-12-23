@@ -15,7 +15,9 @@ import { openMap } from './map.ts'
 import { earAt, openSound } from './sound.ts'
 import { places } from './known.ts'
 import { ageOf, howHeIs, sameWorld } from './life.ts'
-import { doing, enough, heard, lightOf, mindWords, ofHim } from './words.ts'
+import { doing, lightOf, mindWords, ofHim } from './words.ts'
+import { far, file, watchLoading } from './loading.ts'
+import { talk } from './talk.ts'
 import { openPage } from './page.ts'
 import { Raccoon } from './raccoon.ts'
 import { letters } from './letters.ts'
@@ -27,6 +29,7 @@ import { Pieces } from './pieces.ts'
 import { caveTurn } from './rocks.ts'
 import { Scene } from './scene.ts'
 
+watchLoading()
 type Behind = { show(on: boolean): void; isOpen(): boolean; follow?(at: number | undefined): void }
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 const params = new URLSearchParams(location.search), eyes = params.has('eyes'), local = location.hostname === '127.0.0.1'
@@ -45,10 +48,10 @@ renderer.domElement.addEventListener('webglcontextrestored', () => { if (!eyes) 
 // The news begin before the models are here, so the land is made in the same time.
 let first: View | undefined, take: ((v: View) => void) | undefined, contact = (_: boolean) => {}
 if (!eyes) stream('news', { message: d => { const v = JSON.parse(d) as View; if (!openLand(v.state)) return location.reload(); if (take) take(v); else first = v } }, ok => contact(ok))
-const [garden, body] = await Promise.all([Garden.load(quality, pieces), fetch('raccoon.bin').then(r => r.arrayBuffer())])
+const [garden, body] = await Promise.all([Garden.load(quality, pieces), file('raccoon.bin', 0, 0)])
 const raccoon = new Raccoon(body, eyes ? 2 : phone ? 14 : 22)
 const land = new Scene(renderer, raccoon, garden, quality)
-await loaded()
+await loaded(); far(90)
 
 if (eyes) {
   // The server opens this page in its own hidden browser and asks it for a picture.
@@ -100,14 +103,14 @@ if (eyes) {
   contact = ok => document.body.classList.toggle('lost', !ok)
   take = async v => {
     skew = v.now - Date.now()
-    if (!view) { early = v; await pieces.ready(v.state.x, v.state.z, 45); if (early !== v) return }
-    view = v; past.news(view); refresh(); mail(view)
+    if (!view) { early = v; await pieces.ready(v.state.x, v.state.z, 45, share => far(90 + 10 * share)); if (early !== v) return }
+    view = v; past.news(view); refresh(); mail(view); words(view)
     if (!past.on) write(view)
     document.body.classList.add('here')
     if (!linked) { linked = true; past.fromLink() }
   }
   // Between two messages the window works out the weather, the warmth and the plants itself, with the same rules as the world.
-  const refresh = () => { if (view) { const now = Date.now() + skew; view.state = live(view.state, now); if (!past.on) { bars(needs(view.state, now)); $('doing').textContent = doing(view.state, sits(view.state, now)); how({ ...view, now }) } } }
+  const refresh = () => { if (view) { const now = Date.now() + skew; view.state = live(view.state, now); if (!past.on) { bars(needs(view.state, now)); $('doing').textContent = $('does').textContent = doing(view.state, sits(view.state, now)); how({ ...view, now }) } } }
   const write = (v: View) => { document.body.classList.toggle('gone', !!view?.state.died); panel(v, !past.on); how(v); garden.made.page(v.page?.title ?? null); page(v.page ?? null) }
   // The window can show a moment of the past. The news from the world still come, and wait.
   let linked = false
@@ -180,9 +183,9 @@ if (eyes) {
   void fetch('/admin.js', { method: 'HEAD' }).then(r => r.ok, () => false).then(behindScenes)
   $('needs').onclick = () => showBars(false)
   $('show').onclick = () => showBars(true)
-  showBars(read('bars') !== 'off')
+  openBars(read('bars') ? read('bars') !== 'off' : !phone) // on a phone they take half of the picture
   const used = names($<HTMLInputElement>('who'), $<HTMLInputElement>('from'))
-  talk(() => (view ? heard(view.state, !!view.cost) : 'He heard you.'), used)
+  const words = talk(used)
   const mail = letters(used)
   $('follow').onclick = () => setFollow(true)
   const sound = openSound()
@@ -286,32 +289,8 @@ function shiftState(v: View, by: number): View['state'] {
   return { ...v.state, activity: a.kind === 'walk' ? { ...a, start: a.start + by } : a.kind === 'idle' ? { ...a, ...(a.start && { start: a.start + by }) } : 'until' in a ? { ...a, start: a.start + by, until: a.until + by } : a, woke: v.state.woke + by, ate: v.state.ate + by, fires: v.state.fires.map(f => ({ ...f, until: f.until + by })), wild: { ...v.state.wild, hog: { ...v.state.wild.hog, start: v.state.wild.hog.start + by, until: v.state.wild.hog.until + by } }, heard: v.state.heard.map(t => t + by) }
 }
 
-function showBars(on: boolean) {
-  $('needs').hidden = !on
-  $('show').hidden = on
-  keep('bars', on ? 'on' : 'off')
-}
-
-/** The box to talk to him. */
-function talk(answer: () => string, used: (name: string) => void) {
-  const form = $<HTMLFormElement>('talk'), who = $<HTMLInputElement>('who'), field = $<HTMLInputElement>('words'), send = $<HTMLButtonElement>('send'), note = $('note')
-  const tell = (text: string) => { note.textContent = text; note.hidden = !text }
-  field.onkeydown = e => { if (e.key === 'Enter' && send.disabled && field.value.trim()) tell('Wait a moment before you say more.') } // a form with a disabled button does not send, and says nothing
-  form.onsubmit = async e => {
-    e.preventDefault()
-    const text = field.value.trim()
-    if (!text || send.disabled) return
-    send.disabled = true
-    let wait = 0
-    try {
-      const r = await fetch('say', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, name: who.value.trim() }) })
-      if (r.ok) { used(who.value.trim()); field.value = ''; wait = 20; tell(answer()) }
-      else if (r.status === 429) { wait = Number(r.headers.get('Retry-After')) || 20; tell(enough(wait)) }
-      else tell('He did not hear you. The world did not take the message.')
-    } catch { tell('He did not hear you. No contact with the world.') }
-    setTimeout(() => { send.disabled = false; tell('') }, Math.min(60, Math.max(wait, 4)) * 1000)
-  }
-}
+function openBars(on: boolean) { $('needs').hidden = !on; $('show').hidden = on }
+function showBars(on: boolean) { openBars(on); keep('bars', on ? 'on' : 'off') }
 
 // Mostly the body on the left, mostly the mind on the right.
 const BARS: [keyof Needs, string][] = [['happy', 'Happy'], ['food', 'Food'], ['health', 'Health'], ['water', 'Water'], ['calm', 'Calm'], ['sleep', 'Sleep'], ['fun', 'Fun'], ['toilet', 'Toilet'], ['company', 'Company'], ['warm', 'Warm'], ['purpose', 'Purpose'], ['clean', 'Clean']]
@@ -342,7 +321,7 @@ function dayBar(life: State, now: number) {
   if ($('band').dataset.band !== band) { $('band').dataset.band = band; $('band').style.background = band }
   $('clock').textContent = clockTime(now)
   $('day').textContent = now < life.born ? 'Before his first morning' : `Day ${dayNumber(life.born, now)}, ${partOfDay(now)}`
-  $('next').textContent = `${bright ? 'Dark' : 'Light'} in ${left(until(bright ? l.to : l.from, now))}, your time`
+  $('next').firstElementChild!.textContent = `${bright ? 'Dark' : 'Light'} in ${left(until(bright ? l.to : l.from, now))}`
   $('orb').className = bright ? '' : 'moon'
   $('orb').style.left = `${(h / 24) * 100}%`
 }
@@ -379,7 +358,8 @@ function how(v: View) {
 function panel(v: View, now: boolean) {
   const s = v.state, today = dayOf(v.now)
   document.title = `${$('name').textContent = $('whose').textContent = v.name} · Mindland`
-  $('doing').textContent = doing(s, sits(s, v.now))
+  $('doing').textContent = $('does').textContent = doing(s, sits(s, v.now))
+  $('is').hidden = !s.lastThought
   $('season').textContent = `It is ${seasonOf(Math.max(v.now, s.born), s)}. ${ageOf(s, v.now)}`
   $('thought').textContent = mindWords(s, now ? !!v.cost : undefined)
   const img = $<HTMLImageElement>('eyes'), src = `eyes.jpg?${s.lastThought}`

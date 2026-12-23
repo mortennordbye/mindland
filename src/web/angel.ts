@@ -23,7 +23,7 @@ export function asks(s: State, now: number, name = ''): Ask | undefined {
   }
   if (step !== 'danger' && step !== 'dying') {
     const a = s.activity
-    if (a.kind !== 'sleep' || s.waits) return undefined
+    if (a.kind !== 'sleep' || (s.waits && s.waits.why !== 'off')) return undefined
     const before = s.woke ? '' : ' This is the night before his first morning. If you wake him, his life begins now, in the dark.'
     return { act: 'wake', calm: true, title: `${he} sleeps`, bad: `He sleeps until about ${clockTime(a.until)}.${before}`, more: `${before ? 'He' : 'If you wake him, he'} does not know why he is awake, and for some hours he cannot sleep again.`, button: 'Wake him' }
   }

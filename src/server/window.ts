@@ -78,13 +78,13 @@ export function openWindow(world: World, view: () => View, eyes: () => Buffer | 
   const textures = readdirSync(join(dist, 'garden')).map(f => [`/garden/${f}`, [`garden/${f}`, 'image/webp']] as const)
   const more = ([['progress.js', 'text/javascript; charset=utf-8'], ['icon.svg', 'image/svg+xml']] as const).filter(([f]) => existsSync(join(dist, f))).map(([f, type]) => [`/${f}`, [f, type]] as const)
   const files = new Map([...Object.entries(FILES), ...more, ...textures].map(([url, [file, type]]) => {
-    const body = gzipSync(readFileSync(join(dist, file)))
-    return [url, { type, body, tag: `"${createHash('sha256').update(body).digest('base64url').slice(0, 20)}"` }]
+    const raw = readFileSync(join(dist, file)), body = gzipSync(raw)
+    return [url, { type, body, size: raw.length, tag: `"${createHash('sha256').update(body).digest('base64url').slice(0, 20)}"` }]
   }))
   const busy = new Map<string, number>(), count = (who: string, by: number) => { const n = (busy.get(who) ?? 0) + by; if (n > 0) busy.set(who, n); else busy.delete(who); return n } // how many places each address has
   const windows = new Map<ServerResponse, string>(), words = new Turns(WORDS), letters = new Turns(LETTERS)
   const late = (res: ServerResponse, ms: number) => void res.writeHead(429, { 'Retry-After': Math.ceil(ms / 1000) }).end()
-  const all = () => `data: ${JSON.stringify(outside(view()))}\n\n`
+  const all = () => `data: ${JSON.stringify({ ...outside(view()), words: { waiting: world.state.unheard.map(u => u.at), reached: world.reached } })}\n\n`
   world.on('change', () => { if (windows.size) { const m = all(); for (const w of windows.keys()) if (w.writableLength > STUCK) w.destroy(); else w.write(m) } })
   setInterval(() => { for (const w of windows.keys()) w.write('event: alive\ndata: 1\n\n') }, 25000).unref()
 
@@ -122,8 +122,7 @@ export function openWindow(world: World, view: () => View, eyes: () => Buffer | 
         const wait = words.wait(who)
         if (wait > 0) return late(res, wait)
         words.took(who)
-        world.hear(text, name)
-        res.writeHead(204).end()
+        res.writeHead(204, { 'X-At': world.hear(text, name) }).end() // so the page knows its own words again
       }).catch(failed(res))
     }
     if (req.method === 'POST' && req.url === '/letter') {
@@ -146,7 +145,7 @@ export function openWindow(world: World, view: () => View, eyes: () => Buffer | 
     if (file) {
       const head = { ETag: file.tag, 'Cache-Control': 'no-cache' } // the browser asks each time, but downloads only what is new
       if (req.headers['if-none-match'] === file.tag) return void res.writeHead(304, head).end()
-      return void res.writeHead(200, { ...head, 'Content-Type': file.type, 'Content-Encoding': 'gzip' }).end(file.body)
+      return void res.writeHead(200, { ...head, 'Content-Type': file.type, 'Content-Encoding': 'gzip', 'X-Size': file.size }).end(file.body)
     }
     if (path === '/healthz') return void res.end('ok')
     if (path === '/page') { // only what he leaves open on the table

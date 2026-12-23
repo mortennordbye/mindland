@@ -385,7 +385,8 @@ export class Wild {
     d.next = now + (left.length ? 0.7 + 1.5 * Math.random() : 6 + 12 * Math.random()) * DAY // the first year is full of them. After that they are rare, but they never end
     if (s.items.filter(i => i.came && !i.mine && !isFruit(i.id)).length >= LYING) return
     let f = left[Math.floor(Math.random() * left.length)]
-    for (let i = 0; !f && i < 20; i++) { const one = lateFind(Math.floor(Math.random() * LATE)); if (!here.has(one.id) && !d.gone.includes(one.id)) f = one }
+    const names = new Set([...s.items.map(i => i.name), ...d.gone.filter(id => id.includes('~')).map(id => lateFind(Number(id.split('~')[1])).name)])
+    for (let i = 0; !f && i < 60; i++) { const one = lateFind(Math.floor(Math.random() * LATE)); if (!here.has(one.id) && !d.gone.includes(one.id) && (i >= 40 || !names.has(one.name))) f = one } // two can differ only in their knots. He gets a name again only when others are hard to find
     const lives = homesOf(s.built)[0]
     if (f?.where === 'pool' && lives && far(s, lives) > HIS_WATER) { d.next = now + HOUR; return } // it comes when he is at home again
     const at = f && this.#spot(f.where)

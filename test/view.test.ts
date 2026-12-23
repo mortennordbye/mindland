@@ -68,7 +68,7 @@ test('his two paws are round the thing that he holds, low in what he sees', () =
 
 test('a visitor reads what is true: he sleeps, he has no mind, or it was enough for now', () => {
   const s = (kind: string) => ({ activity: { kind } }) as unknown as State
-  assert.equal(heard(s('idle'), true), 'He heard you.')
+  assert.equal(heard(s('idle'), true), 'Your words go to him.'); assert.match(heard(s('idle'), true, true), /wait for him/) // he has not heard them yet, so it does not say so
   assert.match(heard(s('idle'), false), /^He heard you\. .*no mind/)
   for (const thinks of [true, false]) assert.match(heard(s('sleep'), thinks), /^He sleeps/)
   for (const [n, words] of [[20, 'a minute'], [533, 'some minutes'], [80_000, 'some hours']] as const) assert(enough(n).endsWith(`in ${words}.`))

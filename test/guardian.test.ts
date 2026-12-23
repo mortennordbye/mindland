@@ -219,6 +219,15 @@ test('woken by hand: he does not know why, he stays tired, and he cannot sleep a
   w.state.woke = now - 23 * HOUR; w.sleep(); assert.equal(w.state.activity.kind, 'sleep', 'a body that cannot go on sleeps')
 })
 
+test('an update of the program in the night does not keep him asleep: he can still be woken by hand', async t => {
+  const { w, clock, angel } = life(t), s = w.state; w.pauses = true
+  s.woke = clock.now() - 15 * HOUR; w.sleep(); const a = s.activity as { start: number; until: number }
+  await clock.run(a.start + 3 * HOUR); w.cannotAct('off', clock.now() - HOUR / 4)
+  assert.equal(asks(w.state, clock.now(), 'Kåre')?.act, 'wake')
+  angel.wake()
+  assert.equal(w.state.activity.kind, 'idle'); assert.equal(w.state.waits, null); assert.equal(w.state.events.at(-1)!.text, STARTLED); assert(awakeHours(w.state, clock.now()) > 6)
+})
+
 test('nobody wakes him while his body waits', t => {
   const { w, angel } = life(t), s = w.state
   s.activity = { kind: 'sleep', start: w.now(), until: w.now() + 5 * HOUR, bed: false }
