@@ -123,9 +123,9 @@ const LOOKS = new Set(['look_at', 'read_text', 'look_at_drawing', 'read_letter']
 const NO = /^(There is no |There are no |There is nothing |You know no |You do not |You have no |You cannot |You carry nothing|You hold nothing|Nothing happened|Your paws are full|You hold the .{1,60} already\.|You know where there (was|were) |This tree has no |The bark is gone |The .{1,60} is too far away)/
 const NOTHING_CAME = /^(Tried something|Tried to make a fire|Caught no fish)/
 
-/** What he said to himself, and what really came of it when his act did not work or was a try. Without this, a plan in his head becomes a memory of something that he did. */
+/** What he said to himself, and what really came of it when his act did not work, was a try or was a meal. Without this, a plan in his head becomes a memory of something that he did. */
 function selfLines(j: Step): { at: number; text: string }[] {
-  const self = (j.self ?? []).map(text => `To yourself: ${text.slice(0, 600)}`), not = (j.did ?? []).filter(d => d.result && !INSIDE.has(d.name) && !LOOKS.has(d.name) && (d.ok === false || d.name === 'try' || NO.test(d.result) || /gave way|found no way/.test(d.result))).map(d => d.result!.slice(0, 200))
+  const self = (j.self ?? []).map(text => `To yourself: ${text.slice(0, 600)}`), not = (j.did ?? []).filter(d => d.result && !INSIDE.has(d.name) && !LOOKS.has(d.name) && (d.ok === false || d.name === 'try' || d.name === 'eat' || NO.test(d.result) || /gave way|found no way/.test(d.result))).map(d => d.result!.slice(0, 200))
   if (not.length) self.push(`${self.pop() ?? 'You tried something.'} What came of it: ${[...new Set(not)].join(' ')}`)
   return self.map(text => ({ at: j.at, text }))
 }

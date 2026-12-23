@@ -119,7 +119,7 @@ test('he feels in his belly how much a meal was, and when it is gone again', t =
   carry(w, { 'cooked roots': 4 }); w.state.body.food = 10
   assert.match(w.eat('cooked roots'), /It lies heavy and good in your belly\.$/); settle(t, w)
   t.mock.timers.tick(3 * HOUR); assert.doesNotMatch(w.describe(), /nothing of it is left/)
-  carry(w, { roots: 1 }); w.state.body.food = 50; assert.match(w.eat('root'), /hard and bitter\. It is a little in your belly\.$/)
+  carry(w, { roots: 1 }); w.state.body.food = 50; assert.match(w.eat('root'), /taste of earth, and in the end a little sweet\. It is a little in your belly\.$/)
   for (const text of [small, w.describe()]) assert.doesNotMatch(text.replace(/[\d.]+ m, /g, ''), NEVER)
 })
 
@@ -206,4 +206,29 @@ test('the green plants and the flowers of the picture are nothing to eat', t => 
   const w = world(t)
   assert.match(w.lookAt('green leafy plant'), /It does not smell like food\.$/)
   assert.match(w.lookAt('white flowers'), /do not smell like food|no flowers here now/)
+})
+
+test('a root tastes of what it is, and he knows which food filled him the most', t => {
+  const w = world(t, { herbs: 2, roots: 2 }); w.state.body.food = 20; t.mock.method(Math, 'random', () => 0.5)
+  const says = w.eat('roots'); assert.match(says, /a little sweet\. Your belly has something in it now, and it is quieter\./); assert.doesNotMatch(says, /bitter/)
+  settle(t, w); w.eat('herbs'); settle(t, w); t.mock.timers.tick(5 * HOUR); w.state.activity = { kind: 'idle' }
+  carry(w, { herbs: 1 }); assert.match(w.describe(), /Of all that you have eaten, roots filled you the most\. You have eaten herbs before|Of all that you have eaten, roots filled you the most\.\n/)
+})
+
+test('he digs with a stick, a spoon or a paw, and after many times without a worm he is told so', t => {
+  const w = world(t, { stick: 5 }), dig = (thing: string, idea?: string) => { w.state.activity = { kind: 'idle' }; return w.making.tries.attempt({ action: 'dig', things: [thing], on: 'soft earth', ...(idea && { idea }) }) }
+  t.mock.method(Math, 'random', () => 0.9)
+  assert.match(dig('1 stick'), /There is only dark earth in it here\.$/)
+  w.state.items = [{ id: 'spoon', name: 'tin spoon', x: 0, z: 0 }]; w.state.holding = 'spoon'
+  for (const thing of ['1 tin spoon', 'tin spoon', '1 paw']) assert.match(dig(thing), /There is only dark earth/, thing)
+  assert.match(w.making.tries.attempt({ action: 'hit', things: ['1 tin spoon'] }), /^The tin spoon stays as it is/)
+  const worms = Array.from({ length: 3 }, () => { const says = dig('1 stick', 'find worms to eat'); settle(t, w); return says })
+  assert.doesNotMatch(worms[1]!, /never/); assert.match(worms[2]!, /There are no worms in it here\. You have dug many times now, and you never found one\./)
+})
+
+test('a name ends where the sentence goes on, and he finds the thing by the first words of its name', t => {
+  const w = world(t, { stick: 5 })
+  assert.match(w.making.tries.attempt({ action: 'stack', things: ['5 sticks'], idea: 'a standing frame of sticks, held by stones at the base, to carry a roof' }), /standing frame of sticks,? for|standing frame of sticks\./)
+  settle(t, w); assert.equal(w.state.built[0]!.name, 'standing frame of sticks')
+  w.state.built[0]!.name = 'standing frame of sticks, held'; assert.equal(w.making.find('standing frame of sticks')?.id, w.state.built[0]!.id)
 })

@@ -87,3 +87,12 @@ test('his mind: none yet, on, off now, and in the past nobody says that it is of
   assert.equal(mindWords(s(null), true), 'No thought yet.')
   assert.match(mindWords(s(1e12), false), /off now/); assert.doesNotMatch(mindWords(s(1e12), true) + mindWords(s(1e12)), /off/)
 })
+
+test('rain at midday does not change the light of the days after it', async () => {
+  const { lookAt } = await import('../src/web/scene.ts')
+  for (const e of [-40, -14, -10, 0, 20, 30, 55]) {
+    const L = lookAt(e), was = { ...L }
+    for (let i = 0; i < 40; i++) { const o = lookAt(e); Object.assign(o, { fill: o.fill * 1.25, power: o.power * 0.3, low: 0 }) }
+    assert.deepEqual(lookAt(e), was, `the sun at ${e}`)
+  }
+})

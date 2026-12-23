@@ -309,8 +309,8 @@ export class Wild {
         t < 25 ? 'It watches you and keeps away.' : t < 50 ? 'It sniffs towards you, and goes on with what it does.' : t < 75 ? 'It looks up at you and stays calm.' : 'It knows you. It comes close when you are still.'}`,
     }
     if (found.name === 'the fish') return { at: found.at, text: far(s, animalSpots().water) < animalSpots().water.r + 6 ? 'Red, white and golden fish swim slowly round in the water.' : 'You see only the water here.' }
-    const what: Record<string, string> = { robin: 'A small brown bird with an orange breast.', 'blue tit': 'A tiny bird with a blue back and a yellow breast.', blackbird: 'A black bird with a yellow beak.', sparrow: 'A small brown and grey bird.' }
-    return { at: found.at, text: what[found.name.slice(4)]! }
+    const what: Record<string, string> = { robin: 'A small brown bird with an orange breast.', 'blue tit': 'A tiny bird with a blue back and a yellow breast.', blackbird: 'A black bird with a yellow beak.', sparrow: 'A small brown and grey bird.' }, picks = ' What it picks out of the grass is smaller than the tip of your claw.'
+    return { at: found.at, text: `${what[found.name.slice(4)]!}${picks}` }
   }
 
   nameIt(animal: string, name: string): string {

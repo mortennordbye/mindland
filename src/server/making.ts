@@ -83,7 +83,7 @@ export class Making {
   held(): Built | undefined { return this.#s.built.find(b => b.id === this.#s.holding) }
   find(name: string): Built | undefined {
     const n = plain(name), all = this.#s.built.filter(b => !b.held), hit = all.filter(b => plain(b.name) === n)
-    const found = hit.length ? hit : all.filter(b => b.what === n || called(b) === n || `${b.what} "${plain(b.name)}"` === n)
+    const found = hit.length ? hit : all.filter(b => (n.includes(' ') && /^\W/.test(plain(b.name).startsWith(n) ? plain(b.name).slice(n.length) : 'x')) || b.what === n || called(b) === n || `${b.what} "${plain(b.name)}"` === n)
     return found.sort((a, b) => this.#near([a.x, a.z]) - this.#near([b.x, b.z]))[0]
   }
   stand(b: Built): Pt { return standOf(b, this.#s) }

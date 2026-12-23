@@ -363,3 +363,10 @@ test('after a restart nobody watches until a window opens', t => {
   const again = new World(dir); t.after(() => again.stop())
   assert.equal(again.state.watched, false)
 })
+
+test('the night knows what a meal gave him, not only how it tasted to him', async t => {
+  const { mind, sent, world } = setup(t, [{ content: [call('eat', { in_your_head: 'Hard and dry.', what: 'roots' })] }, night()])
+  world.state.carry = { roots: { n: 2, old: 0, wet: 0 } }; world.state.body.food = 20
+  await mind.think(); asleep(world); await mind.dream()
+  assert.match(JSON.stringify(sent.at(-1)!.messages), /To yourself: Hard and dry\. What came of it: You ate 2 roots\..{0,120}Your belly has something in it now/)
+})
