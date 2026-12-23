@@ -1,0 +1,847 @@
+import { EventEmitter } from 'node:events'
+import { mkdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { addLine, save, unsaved } from './keep.ts'
+import { around } from './around.ts'
+import { bare, inTheWay, wayTo } from './sights.ts'
+import { freshSeen, isLandmark, knownPlaces, looked, MOST_OWN, namePlace, placeCalled, standAt } from '../shared/seen.ts'
+import { materialOf } from '../shared/nature.ts'
+import { behindTree, blocked, findPath, lookAhead, numbers, treesNear, Walk, waterNear, type Grid, type Place, type Pt, type Work } from '../shared/land.ts'
+import { landmarksAhead } from '../shared/landmarks.ts'
+import { openedLand, openLand } from '../shared/terrain.ts'
+import { newLand } from './newland.ts'
+import { Diary } from './diary.ts'
+import { DAY, dayNumber, HOUR, hourOf, MINUTE, timeWords, until } from '../shared/clock.ts'
+import { heart as heart_ } from './heart.ts'
+import { agree, ageWords, die, FEW_STEPS, over, tells, turned } from './death.ts'
+import { oldness, stepOf } from '../shared/age.ts'
+import { heal } from './angel.ts'
+import { AHEAD, GAP, howLong, sleptThrough, steady, wentBack } from './pause.ts'
+import { cleanName, cleanWords, LONGEST_NAME, saidLine, saysLine, visitorName, type Speech } from './speech.ts'
+import { degreesAt, isLight, rainAt, snowfall } from '../shared/seasons.ts'
+import { freshWild } from '../shared/animals.ts'
+import { sits } from '../shared/gestures.ts'
+import { isFruit, textOf } from '../shared/finds.ts'
+import { real, type Clock } from './time.ts'
+import { freshHabits } from '../shared/habits.ts'
+import { HabitKeeper, onward } from './habits.ts'
+import { Wild } from './wild.ts'
+import { mustBeReady, noLand, VERSION } from './upgrade.ts'
+import { distanceTo, homeAt, homesOf, placesOf, walkable } from '../shared/made.ts'
+import { STUFF, stuff, stuffIn } from '../shared/craft.ts'
+import { ends, freshBody, spared } from '../shared/body.ts'
+import { inside, type Heart } from '../shared/senses.ts'
+import { Making } from './making.ts'
+import { ASLEEP, awakeHours, BURSTS, DROPS, feelingOf, funAt, held, live, LOW, needs, pathLength, poseAt, reliefHours, roundAt, STEP, walkEnd, whyNow, type Item, type Row, type State, type Stroke, type Waits } from '../shared/state.ts'
+
+const REACH = 1.3, RISES = 900 // so long he needs to get up from the grass
+const KEEP_EVENTS = 200, KEEP_KNOWN = 400
+const TOILET = 30_000, TREE = 12_000, WASHING = 16_000
+const KEEP_DRAWINGS = 4
+const GROUND = 0.75 // an hour of sleep on the ground makes him as dirty as so many hours more
+const MORNING = 6.5
+// Short work of the body: how long it takes, and what the diary of events says.
+const WORK = { wash: [WASHING, 'Washed'], drink: [10_000, 'Drank water'], water: [15_000, 'Watered the plants'], draw: [30_000, 'Drew a picture'] } as const
+
+const CHILLED = 12 // of his warmth: this wakes him
+/** Small things that lie round the spot where he wakes up for the first time. */
+const THINGS = [['cap', 'red cap'], ['spoon', 'tin spoon'], ['stone', 'smooth stone'], ['feather', 'blue feather'], ['marble', 'glass marble'], ['cone', 'pine cone']] as const
+function startItems([mx, mz]: Pt): Item[] {
+  const { rnd } = numbers(6 + openedLand().seed), out: Item[] = []
+  for (let i = 0; i < 600 && out.length < THINGS.length; i++) {
+    const a = rnd() * 6.283, r = 3 + out.length * 2 + 3 * rnd(), x = Math.round((mx + Math.cos(a) * r) * 100) / 100, z = Math.round((mz + Math.sin(a) * r) * 100) / 100
+    if (blocked(x, z) || blocked(x + 0.4, z) || blocked(x - 0.4, z) || waterNear(x, z, 0.6)) continue
+    const end = findPath([mx, mz], [x, z]).at(-1)!
+    if (Math.hypot(end[0] - x, end[1] - z) < 0.1) out.push({ id: THINGS[out.length]![0], name: THINGS[out.length]![1], x, z })
+  }
+  return out
+}
+
+/** A life from the time when he had a house from the start does not fit here. It is not changed, and nothing is written. */
+export function refuseOld(dir: string) {
+  let s: Partial<State>
+  try { s = JSON.parse(readFileSync(join(dir, 'world.json'), 'utf8')) as Partial<State> } catch { return } // no world, or a broken one: heal() looks after that
+  if (s.began !== 'with nothing') throw new Error(`The life in ${dir} is from before: there he had a house from the start. This version begins with nothing, and it cannot go on with that life. Nothing was changed. Start with an empty folder (DATA_DIR=/another/folder), or move the old one away.`)
+  if (!s.land) throw new Error(noLand(dir))
+}
+
+const LOOKS = 30, AHEAD_EVERY = 100 // milliseconds between two slices of a search, and of the work on the land round him
+/** One slice of long work, so that the program never stands still for long. undefined: there is more to do. */
+function inSlice<T>(work: Work<T>, ms = 20): T | undefined {
+  const cpu = () => { const { user, system } = process.threadCpuUsage(); return (user + system) / 1000 }
+  for (const from = cpu(); ;) { const r = work.next(); if (r.done) return r.value; if (cpu() - from >= ms) return undefined }
+}
+
+/** The first metres of a way, or all of it. */
+function some(path: Pt[], metres: number): Pt[] {
+  for (let i = 1, left = metres; i < path.length; i++) {
+    const [a, b] = path[i - 1]!, [c, d] = path[i]!, long = Math.hypot(c - a, d - b)
+    if (long > left) return [...path.slice(0, i), [a + ((c - a) * left) / long, b + ((d - b) * left) / long]]
+    left -= long
+  }
+  return path
+}
+
+/** The world. Only the raccoon changes it. A window gets a copy and has no way in. Emits "change". */
+export class World extends EventEmitter {
+  state: State
+  wild!: Wild
+  #file: string
+  #timer: (() => void) | undefined
+  #waiting: (() => void) | undefined
+  #byItself = ''
+  #pulse: (() => void) | undefined
+  #dir: string
+  #diary!: Diary
+  #soft = false
+  #full = false // the disk took nothing at the last save
+  #looked = 0
+  now: () => number
+  #believe: () => boolean
+  readonly clock: Clock
+  pauses = false // on at a start, and later when the computer itself can fall asleep. A test that sets the clock forward has it off
+  /** Building, cooking, writing and the rest of the work with the paws. */
+  readonly making: Making
+  habits!: HabitKeeper
+  mortal = true // off when he has no mind: the body that moves by chance cannot look after his life. Then nothing harms him, and he gets no older
+  busy = false // his mind has a thought, or does what it decided
+
+  constructor(dir: string, now: () => number = Date.now, clock: Clock = real) {
+    super()
+    refuseOld(dir)
+    mustBeReady(dir)
+    const time = steady(now)
+    this.now = time.now
+    this.#believe = time.believe
+    this.clock = clock
+    mkdirSync(dir, { recursive: true })
+    this.#dir = dir
+    const w = this
+    this.making = new Making({
+      get state() { return w.state }, now: () => w.now(), changed: e => w.changed(e), heavy: () => w.making.held()?.name ?? '', blocked: (x, z) => walkable(w.state.built).blocked(x, z), face: p => w.#face(p),
+      start: a => { w.state.activity = a; w.#arm(); w.changed() }, proud: n => w.#proud(n), touch: n => w.#touch(n), enjoy: (n, m) => w.#enjoy(n, m),
+    }, dir)
+    this.#file = join(dir, 'world.json')
+    this.state = agree(dir, this.#load())
+    this.#go()
+  }
+  #go() {
+    const { pauses } = this
+    this.#diary = new Diary(this.#dir)
+    this.state.diary = this.#diary.near(this.state.diary) // a life from before the shelf has all of it in the state
+    this.habits = new HabitKeeper(this)
+    this.pauses = true
+    this.#live()
+    this.pauses = pauses
+    this.#arm()
+    this.#beat()
+    this.#scout()
+    this.wild = new Wild(this, (name, much) => this.#enjoy(name, much), () => this.#stir(), () => this.making.tries.takeFood())
+  }
+  /** His files are others now, because he came back from death. So all that is held here is read again, as at a start. */
+  again() {
+    this.stop()
+    this.#byItself = ''; this.#looked = 0; this.#told = () => {}
+    this.state = agree(this.#dir, this.#load())
+    this.#go()
+    this.changed()
+  }
+  /** The guardian angel: his life is in danger, and he is out of it. It throws when he is not in danger, so his normal life stays his own. */
+  heal() {
+    this.#live()
+    this.state = heal(this.state, this.now())
+    this.#arm()
+    this.changed()
+  }
+
+  #load(): State {
+    let text: string
+    try { text = readFileSync(this.#file, 'utf8') } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e
+      const land = newLand(this.#dir)
+      openLand(land)
+      return {
+        ...this.#fresh(), born: this.now(), x: land.at[0], z: land.at[1], heading: 0.3, activity: { kind: 'idle' }, holding: null, woke: this.now(), ate: this.now(),
+        items: startItems(land.at), said: null, diary: [], events: [], lastThought: null,
+      }
+    }
+    const s = JSON.parse(text) as State
+    openLand(s.land)
+    s.watched = false // no window is open yet
+    return { ...this.#fresh(), ...s, body: { ...freshBody(this.now()), ...s.body } }
+  }
+
+  /** What a new world has. A record that is older than a part of the state takes that part from here. */
+  empty() { return this.#fresh() }
+  #fresh() { const now = this.now(); return { version: VERSION, land: openedLand(), relieved: now, washed: now, fun: { at: now, level: 70 }, known: {}, drank: now, body: freshBody(now), rows: [] as Row[], drawings: [], heard: [], unheard: [], watched: false, mood: { at: now, level: 62 }, feeling: null, wild: freshWild(now), name: '', slept: 0, waits: null, away: 0, died: null, brink: 0 as const, back: [], glow: 0, habits: freshHabits(), seen: freshSeen(), time: 8 as const, began: 'with nothing' as const, ...Making.fresh() } }
+
+  /** A new life begins in the morning. At another hour he lies in the grass and sleeps until then, and day 1 is that morning. */
+  begin() {
+    const s = this.state, now = this.now(), h = hourOf(now)
+    if (s.events.length || s.lastThought || s.activity.kind !== 'idle' || (h >= 6 && h < 10)) return
+    s.born = now + until(6.8, now)
+    s.woke = 0
+    s.activity = { kind: 'sleep', start: now, until: s.born, bed: false }
+    this.#arm()
+    this.changed()
+  }
+
+  /** Brings the body, the fire and the plants to this moment. */
+  #live() {
+    this.#believe()
+    const ahead = this.state.body.at - this.now()
+    if (ahead > AHEAD) { this.state = wentBack(this.state, this.now(), ahead); this.#looked = Math.min(this.#looked, this.now()) } // the clock of the computer was wrong and is right again: see steady(). Else his body would stand still until that time
+    if (!this.state.woke) return void (this.state.body.at = this.now()) // he has not begun yet
+    if (this.state.died) return void (this.state = live(this.state, this.now())) // the weather and the plants go on without him
+    const from = this.state.body.at, now = this.now(), a = this.state.activity
+    if (this.pauses && now - from > GAP && !((a.kind === 'sleep' || a.kind === 'rest') && now - a.until < GAP)) this.#sleptThrough(from, now)
+    if (this.pauses && now - from > STEP + MINUTE) this.cannotAct('off', from) // no sign of life for longer than between two beats
+    else if (this.pauses && !this.wild) this.state = held(this.state, now) // a short stop of the program is no time for him either
+    const was = this.state.body.sick
+    this.#seeing()
+    const before = this.state.body
+    this.state = live(this.state, this.now())
+    if (!this.mortal && !this.state.waits) { this.state.body = spared(this.state.body, before); this.state.away += this.state.body.at - before.at }
+    if (over(this.state)) return this.#die()
+    const turn = this.state.waits ? undefined : turned(this.state, now)
+    if (turn) {
+      this.changed(turn.event)
+      if (turn.wakes && this.state.activity === a) { if (a.kind === 'sleep' && a.until - now > HOUR / 2) { a.until = now; this.#byItself = 'Your body woke you.'; this.#arm() } else this.#stir() }
+    }
+    const at = this.now(), b = this.state.body
+    const free = this.state.activity === a && !this.state.waits, short = () => (a.kind === 'sleep' ? (awakeHours(this.state, a.start) * (a.until - at)) / (a.until - a.start) / 2 : 0) // the sleep that he does not get: he stays as tired as he still is
+    if (a.kind === 'sleep' && free && b.warm < CHILLED && at - a.start > 1.5 * HOUR && a.until - at > HOUR / 2) { // nobody sleeps on while he freezes
+      a.short = short()
+      a.until = at
+      this.#byItself = 'The cold woke you.'
+      this.#arm()
+    } else if (free && (a.kind === 'sleep' || (a.kind === 'rest' && !a.deep)) && stepOf(this.state) === 'dying') { // nobody sleeps or rests into death. When it heals him, nothing wakes him
+      const left = ends(b, roundAt(this.state, at, this.state)) * HOUR
+      if (left < Infinity && at - a.start > Math.min(1.5 * HOUR, left) && a.until - at > Math.min(HOUR / 2, left / 2)) {
+        if (a.kind === 'sleep') a.short = short()
+        a.until = at
+        this.#byItself = a.kind === 'sleep' ? 'Your body woke you.' : 'Your body did not let you rest any longer.'
+        this.#arm()
+      }
+    }
+    if (!was !== !this.state.body.sick) { this.#touch(was ? 8 : -15); this.changed(was ? 'Was well again' : 'Became ill') }
+    this.making.tries.traps()
+  }
+  /** The end of his life. After it nobody thinks, nothing is asked from Claude, and only the land goes on. */
+  #die() {
+    this.state = die(this.#dir, this.state, this.now())
+    this.habits.stop()
+    this.#timer?.()
+    this.changed(`Died of ${this.state.died!.why}`)
+    this.emit('died')
+    const done = this.#waiting
+    this.#waiting = undefined
+    done?.()
+  }
+  /** The computer was asleep or off. For him it was a sleep in his bed. */
+  #sleptThrough(from: number, now: number) {
+    const was = this.state.activity.kind, had = new Set(this.state.events), bed = this.#nest()
+    this.state = sleptThrough(this.state, from, now)
+    this.state.away += now - from
+    this.state.habits.doing = null
+    if (was !== 'idle') this.#finish()
+    if (was !== 'sleep' && this.state.activity.kind === 'idle') {
+      for (const e of this.state.events) if (!had.has(e)) e.at = from // what he had begun ended before the sleep
+      if (bed) { Object.assign(this.state, { x: bed.stand[0], z: bed.stand[1] }); this.#face(bed.at) }
+      this.state.events.push({ at: from, text: bed ? `Went to sleep in the ${bed.name}` : 'Fell asleep' })
+      this.changed('Woke up')
+    }
+    this.#byItself = `You slept ${howLong(now - from)}.`
+  }
+  /** Where he sleeps when nothing keeps him: his bed, else his home. */
+  #nest(): Place | undefined { const all = placesOf(this.state), bed = this.state.built.find(b => (b.what === 'bed' || b.what === 'bed of leaves') && !b.held && b.left <= 0), home = homesOf(this.state.built)[0]; return bed ? all.find(p => p.at[0] === bed.x && p.at[1] === bed.z) : home && all.find(p => p.at[0] === home.x && p.at[1] === home.z) }
+  /** What he saw since the last look goes into what he knows. */
+  #seeing() { const now = this.now(); this.state.seen = looked(this.state, this.#looked, now); this.#looked = now }
+  #beat() { this.#pulse = this.clock.after(STEP, () => { this.#live(); this.changed(); this.#beat() }) }
+
+  save() { save(this.#file, this.state) }
+  /** No hour of his life may be lost, so while the disk takes nothing, his body waits. */
+  #kept() {
+    if (!unsaved()) { this.#full = false; this.canAct() } else if (!this.state.waits) { this.#full = true; this.state.waits = { why: 'errors', since: this.now() } }
+  }
+
+  changed(event?: string) {
+    const a = this.state.activity
+    if (a.kind === 'idle') a.start ??= this.now()
+    if (event) {
+      queueMicrotask(() => this.emit('event', event))
+      this.state.events.push({ at: this.now(), text: event })
+      this.state.events.splice(0, this.state.events.length - KEEP_EVENTS)
+      this.habits.saw(event)
+    }
+    this.save()
+    if (unsaved() || this.#full) this.#kept()
+    this.emit('change')
+  }
+
+  /** Ends what the body does when its time has come. */
+  #arm() {
+    this.#timer?.()
+    if (this.state.died) return
+    const a = this.state.activity
+    const left = (a.kind === 'walk' ? walkEnd(a) : a.kind === 'idle' ? Math.min(this.state.woke + DROPS * HOUR, this.state.relieved + BURSTS * HOUR) : a.until) - this.now()
+    this.#timer = this.clock.after(Math.max(left, 0), () => this.#finish())
+  }
+
+  /** What the body does by itself, when the mind has not done it for very long. Then the mind waits. */
+  #must(): boolean {
+    const s = this.state, now = this.now()
+    if (reliefHours(s, now) >= BURSTS) {
+      this.#touch(-6)
+      this.#byItself = this.#behindTree() ? 'You could not wait any longer and went behind a tree.' : 'You could not wait any longer. There was no tree near you, so it happened where you stood.'
+    } else if (awakeHours(s, now) >= DROPS) { this.#byItself = 'You fell asleep where you were.'; this.sleep() }
+    else return false
+    return true
+  }
+
+  /** false: there is no tree near. Then it happens where he stands. */
+  #behindTree(): boolean {
+    const s = this.state, now = this.now(), land = walkable(s.built), b = behindTree([s.x, s.z], land)
+    s.activity = b ? { kind: 'walk', path: findPath([s.x, s.z], b.stand, land), start: now, to: 'a tree', relief: true, ...this.#tempo() } : { kind: 'toilet', start: now, until: now + TREE }
+    this.wild.walks()
+    this.#arm()
+    this.changed()
+    return !!b
+  }
+
+  /** Something new is fun. The same place or thing again and again is not. */
+  #proud(much: number) { this.#touch(much / 4); const b = this.state.body; b.purpose = Math.min(100, b.purpose + much) }
+
+  #enjoy(name: string, much: number) {
+    const s = this.state, now = this.now()
+    if (now - (s.known[name] ?? -Infinity) > 3 * HOUR) { this.#touch(2); s.fun = { at: now, level: Math.min(100, funAt(s, now) + much) } }
+    s.known[name] = now
+    const all = Object.entries(s.known)
+    if (all.length > KEEP_KNOWN) delete s.known[all.reduce((a, b) => (b[1] < a[1] ? b : a))[0]] // each letter has its own name
+  }
+
+  #finish() {
+    this.#live()
+    if (this.state.died) return
+    const a = this.state.activity
+    if (a.kind === 'walk') {
+      const p = poseAt(this.state, walkEnd(a) + 1)
+      Object.assign(this.state, { x: p.x, z: p.z, heading: p.heading, activity: { kind: 'idle' } })
+      if (pathLength(a.path) > 1) this.#scout()
+      if (a.relief) {
+        const now = this.now()
+        const [tree] = treesNear(p.x, p.z, 6).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - a.trunk - Math.hypot(b.x - p.x, b.z - p.z) + b.trunk)
+        if (tree) this.#face([tree.x, tree.z])
+        this.state.activity = { kind: 'toilet', start: now, until: now + TREE }
+        this.#arm()
+        return this.changed()
+      }
+      if (a.goal) { // a long way: the next part of it
+        if (this.#further(a, a.goal)) return
+        if (Math.hypot(a.goal[0] - p.x, a.goal[1] - p.z) > 3) {
+          const went = (a.before ?? 0) + pathLength(a.path) > 1 || this.#noWay?.to !== a.goal
+          this.#byItself = went ? `You stopped on the way to ${a.to}.` : `You found no way to ${a.to}.`
+          this.changed(went ? `Walked a part of the way to ${a.to}` : `Found no way to ${a.to}`)
+          if (this.#must()) return
+          return this.#free()
+        }
+      }
+      const place = this.place(a.to)
+      if (place) this.#enjoy(place.name, 25)
+      this.changed(`Walked to ${a.to}`)
+    } else if (a.kind === 'rest') {
+      if (a.deep) this.state = sleptThrough(this.state, a.start, this.now()) // nobody was there to act for him
+      this.state.activity = { kind: 'idle' }
+      if (a.on) this.making.sat(a.on)
+      this.changed('Stood up again')
+    } else if (a.kind === 'sleep') {
+      const s = this.state, first = !s.woke
+      const end = s.waits ? this.now() : a.until
+      s.fun = { at: end, level: funAt(s, a.until) }
+      s.relieved = Math.min(end, s.relieved + (a.until - a.start) * (1 - ASLEEP))
+      if (!a.bed) s.washed -= GROUND * Math.max(0, end - a.start)
+      s.activity = { kind: 'idle' }
+      s.woke = end - 2 * (a.short ?? 0) * HOUR // he is still tired by the sleep that he did not get
+      if (first) { const now = this.now(); Object.assign(s, { relieved: now, washed: now, ate: now, drank: now, body: freshBody(now), fun: { at: now, level: 70 }, mood: { at: now, level: 62 }, events: [] }) } // the night before his life is nothing that he remembers
+      this.changed(a.short && this.#byItself === 'The cold woke you.' ? 'Woke up from the cold' : 'Woke up')
+    } else if (a.kind === 'eat') {
+      const s = this.state, b = s.body
+      s.activity = { kind: 'idle' }
+      s.ate = a.until
+      s.relieved -= HOUR
+      b.food = Math.min(100, b.food + a.food); b.water = Math.min(100, b.water + a.drink)
+      if (a.dish) this.making.ate(a.dish)
+      if (a.ill && !b.sick && this.mortal) { b.sick = this.now() + 20 * HOUR; b.food = Math.max(0, b.food - 15); s.news = [...s.news, 'Your belly hurts, and it does not keep the food. Something in it was bad.'].slice(-6); this.#touch(-12); this.changed('Became ill from food') }
+      this.changed(`Ate ${a.dish ?? STUFF[a.what]?.many ?? a.what}`)
+    } else if (a.kind === 'toilet') {
+      this.state.activity = { kind: 'idle' }
+      this.state.relieved = a.until
+      this.changed(a.on ? 'Used the latrine' : treesNear(this.state.x, this.state.z, 5).length ? 'Went behind a tree' : 'Relieved himself')
+    } else if (this.making.finish(a)) { /* it is all done there */
+    } else if (a.kind !== 'idle') {
+      const s = this.state, title = s.drawings.at(-1)?.title
+      s.activity = { kind: 'idle' }
+      if (a.kind === 'wash') s.washed = a.until
+      else if (a.kind === 'drink') { s.drank = a.until; s.body.water = 100; s.relieved -= HOUR / 2 }
+      else if (a.kind === 'draw') this.#proud(40)
+      else { const bed = this.making.beside('garden bed'), rows = bed ? this.making.tries.rowsOf(bed) : []; if (rows.some(r => r && r.wet < 0.5)) this.#proud(15); for (const r of rows) if (r) r.wet = 1 }
+      if (a.kind !== 'wash' && a.kind !== 'drink') this.making.practised(a.kind)
+      this.changed(WORK[a.kind][1] + (a.kind === 'draw' ? `: ${title}` : ''))
+    }
+    if (this.#must()) { this.habits.leave(); return }
+    this.#free()
+  }
+  /** His body has nothing to do now. */
+  #free() {
+    this.habits.next()
+    this.#arm()
+    const done = this.#waiting
+    this.#waiting = undefined
+    done?.()
+  }
+
+  /**
+   * His mind cannot act now. The rule: he never suffers from our technology, so while state.waits is set, the body waits.
+   * It is called by the mind (no money, no contact, errors) and by the world itself (it was off). The first "since" stays.
+   */
+  cannotAct(why: Waits['why'], since = this.now()) {
+    if (this.state.died) return
+    const w = this.state.waits
+    if (w?.why === why && w.since <= since) return
+    if (!w && why !== 'off') this.#live() // until now it was his own time
+    this.state.waits = { why, since: Math.min(since, w?.since ?? since) }
+    this.changed()
+  }
+  /** A thought worked, and his time goes on. */
+  canAct() { if (this.state.waits && !unsaved()) { this.#live(); this.state.waits = null; this.changed() } }
+
+  /** Is somebody at a window? */
+  watch(on: boolean) { if (on !== this.state.watched) { this.#live(); this.state.watched = on } }
+
+  /** Something ends a light rest, or work that can go on later. */
+  #stir() { const a = this.state.activity; if ((a.kind === 'rest' && !a.deep) || a.kind === 'work') { a.until = Math.min(a.until, this.now()); this.#arm() } }
+
+  stop() { this.#ahead?.(); this.habits.stop(); this.#timer?.(); this.#pulse?.(); this.wild.stop() }
+
+  /** The body does something out of habit. It never keeps him from what he wants. */
+  get alone() { return !!this.state.habits.doing }
+  /** He is where his legs have brought him until now. */
+  here() { const on = this.alone && onward(this.state, this.now()); if (on) { Object.assign(this.state, on); this.#arm(); this.changed() } }
+  /** His own will: what the body does alone ends at once, and he gets up. */
+  mine() {
+    const s = this.state, now = this.now()
+    if (this.alone) {
+      this.here()
+      const a = s.activity
+      if (a.kind === 'eat' || a.kind === 'drink' || a.kind === 'wash' || a.kind === 'toilet') { a.until = now; this.#finish(); return } // what he has in his mouth he swallows first
+      this.habits.leave()
+      s.activity = { kind: 'idle', start: now }
+      for (const [i, f] of Object.entries(s.wild.flushed)) if (f[1] > now) delete s.wild.flushed[+i] // he does not come that way now
+      this.wild.walks()
+      this.#arm()
+      this.changed()
+    }
+  }
+  nameOf(on: string) { return this.making.nameOf(on) }
+  standAt(name: string): Pt | undefined { const made = this.making.find(name); return this.place(name)?.stand ?? (made && this.making.stand(made)) }
+
+  /** Resolves when the body is free. */
+  settled(): Promise<void> {
+    if (this.state.activity.kind === 'idle' || this.alone || this.state.died) return Promise.resolve()
+    return new Promise(done => { const before = this.#waiting; this.#waiting = () => { before?.(); done() } })
+  }
+
+  // ---- what the body can do. Each returns what happened, in words.
+
+  /** The nearest place that he knows by this name. "Home" is what he lives in. */
+  place(name: string): Place | undefined {
+    const s = this.state, n = name.trim().toLowerCase().replace(/^the /, ''), all = knownPlaces(s), far = (p: Place) => Math.hypot(p.stand[0] - s.x, p.stand[1] - s.z), homes = homesOf(s.built)
+    const hit = all.filter(p => p.name.toLowerCase() === n)
+    return (hit.length ? hit : ['home', 'house', 'hut', 'shelter', 'cabin'].includes(n) ? all.filter(p => homes.some(h => h.x === p.at[0] && h.z === p.at[1])) : []).sort((a, b) => far(a) - far(b))[0] ?? placeCalled(s, name)
+  }
+
+  /** Does the place have a name that he gave it? Then it needs no "the". */
+  #his(name: string) { const { own, places } = this.state.seen; return own.some(o => o.name === name) || Object.values(places).some(p => p.name === name) }
+
+  walkTo(target: string): string {
+    target = bare(target)
+    const place = this.place(target)
+    const item = this.state.items.find(i => i.name === target && i.id !== this.state.holding)
+    const animal = place || item ? null : this.wild.find(target)
+    if (animal) return this.#walk(animal.stand, animal.name, animal.at)
+    const made = !place && !item ? this.making.find(target) : undefined, source = place || item || made ? undefined : this.making.tries.lies(target)
+    if (made) return this.#walk(this.making.stand(made), `the ${target}`, [made.x, made.z])
+    if (source) { // he stops a step in front of it
+      const [x, z] = source, d = Math.hypot(x - this.state.x, z - this.state.z), k = Math.min(0.5, d) / (d || 1), to: Pt = [x + (this.state.x - x) * k, z + (this.state.z - z) * k]
+      return this.#walk(walkable(this.state.built).blocked(...to) ? source : to, `the ${stuffIn(target) ?? target}`, source)
+    }
+    if (!place && !item) {
+      const way = this.wild.missing(target) ?? wayTo(this.state, target)
+      return typeof way === 'string' ? way : this.#walk(way.to, way.name, way.face)
+    }
+    const surface = item?.on ? this.making.surface(item.on) : undefined
+    return this.#walk((place && standAt(this.state, place)) ?? surface?.stand ?? [item!.x, item!.z], place && this.#his(place.name) ? place.name : `the ${target.replace(/^the /i, '')}`, place?.at ?? [item!.x, item!.z])
+  }
+
+  /** Slow steps that frighten nobody. */
+  walkSoftly(target: string): string {
+    this.#soft = true
+    try { return this.walkTo(target) } finally { this.#soft = false }
+  }
+
+  lookAt(target: string): string {
+    const seen = this.wild.look(bare(target))
+    if (typeof seen === 'string') return seen
+    if (Math.hypot(seen.at[0] - this.state.x, seen.at[1] - this.state.z) > 0.1) this.#face(seen.at)
+    this.changed()
+    return seen.text
+  }
+
+  offer(animal: string): string { return this.wild.offer(animal, REACH) }
+  readLetter(): string { return this.#box() ?? this.wild.read() }
+  writeLetter(text: string): string { return this.#box() ?? this.wild.write(text) }
+  #box() { const b = this.making.beside('mailbox'); if (b) this.#face([b.x, b.z]); return b ? undefined : 'There is no mailbox within reach.' }
+
+  walk(turn: number, metres: number): string {
+    const h = this.state.heading - (turn * Math.PI) / 180 // a positive turn is to the raccoon's right
+    const m = Math.min(Math.max(metres, 0), 20)
+    const from: Pt = [this.state.x, this.state.z], to: Pt = [from[0] + Math.sin(h) * m, from[1] + Math.cos(h) * m], says = this.#walk(to, 'another spot'), a = this.state.activity
+    if (m < 0.15) return 'You did not take a step.'
+    if (says.startsWith('You are already')) return `${inTheWay(from, to)} You are where you were.`
+    const end = a.kind === 'walk' && says === 'You walked to another spot.' ? a.path.at(-1)! : to
+    return Math.hypot(end[0] - to[0], end[1] - to[1]) > 1 ? `You walked some steps. ${inTheWay(end, to)}` : says
+  }
+
+  /** To a point on the ground, for the life without a mind. */
+  goTo(to: Pt, name = 'another spot'): string { return this.#walk(to, name) }
+
+  #way: Walk | undefined // the walk that he is on
+  #noWay: { to: Pt; from: Pt; land: Grid } | undefined // the last goal that he could not come nearer to. The same search again would find the same
+  #search: ReturnType<Walk['next']> | undefined // it looks for the next part of it, and is not ready yet
+
+  #walk(to: Pt, name: string, face?: Pt): string {
+    const s = this.state, land = walkable(s.built), dying = stepOf(s) === 'dying', from: Pt = [s.x, s.z]
+    this.#way = new Walk(to, land)
+    this.#search = this.#way.next(from)
+    const walk = { kind: 'walk' as const, start: this.now() + (sits(s, this.now()) ? RISES : 0), to: name, ...this.#tempo(), ...(this.#soft && { soft: true as const }) }
+    const no = this.#noWay, same = (a: Pt, b: Pt) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.15
+    const found = no && no.land === land && same(no.to, to) && same(no.from, from) ? { path: [from, from], more: false } : inSlice(this.#search)
+    if (!found) { // it takes longer: he looks round for the way
+      s.activity = { ...walk, path: this.#still(), goal: to }
+      this.#lookOn()
+      this.changed()
+      return `You walked to ${name}.`
+    }
+    this.#search = undefined
+    const { path: all, more } = found, path = dying ? some(all, FEW_STEPS) : all, [x, z] = path.at(-1)!, short = path !== all, left = Math.hypot(to[0] - x, to[1] - z)
+    if (short) face = undefined
+    if (Math.hypot(x - s.x, z - s.z) < 0.15) {
+      if (face) this.#face(face)
+      this.changed()
+      return left > 3 && name !== 'another spot' ? `You found no way to ${name}.` : `You are already at ${name}.`
+    }
+    const long = !short && more // then this path is only the first part of the way
+    // A last short step turns the raccoon to the thing it walked to.
+    if (face && !long) {
+      const d = Math.hypot(face[0] - x, face[1] - z), e: Pt = [x + ((face[0] - x) / d) * 0.05, z + ((face[1] - z) / d) * 0.05]
+      if (d > 0.1 && !land.blocked(...e)) path.push(e)
+    }
+    s.activity = { ...walk, path, to: short ? 'another spot' : name, ...(long && { goal: to }) }
+    this.wild.walks()
+    this.#arm()
+    this.changed()
+    if (short) return `You walked some steps to ${name}. Then your legs gave way, and you are not there yet.`
+    return left > 3 && !long && name !== 'another spot' ? `You walked towards ${name}. You found no way to go nearer.` : `You walked to ${name}.`
+  }
+  /** He stands, and does not turn. */
+  #still(): Pt[] { const { x, z, heading } = this.state; return [[x, z], [x + Math.sin(heading) * 0.001, z + Math.cos(heading) * 0.001]] }
+  #lookOn() { this.#timer?.(); this.#timer = this.clock.after(LOOKS, () => this.#finish()) }
+
+  /** The next part of a long walk. false: he is there, his body cannot wait, or there is no way that brings him nearer. */
+  #further(a: Extract<State['activity'], { kind: 'walk' }>, to: Pt): boolean {
+    const s = this.state, now = this.now(), long = pathLength(a.path), gone = (a.before ?? 0) + (long < 0.01 ? 0 : long), dying = stepOf(s) === 'dying', land = walkable(s.built), at: Pt = [s.x, s.z]
+    if (Math.hypot(to[0] - s.x, to[1] - s.z) < (gone ? 3 : 0.15) || reliefHours(s, now) >= BURSTS || awakeHours(s, now) >= DROPS || (dying && gone > 0)) return false
+    if (this.#way?.to !== to && !(this.#way && this.#way.to[0] === to[0] && this.#way.to[1] === to[1]) || this.#way!.grid !== land) { this.#way = new Walk(to, land); this.#search = undefined } // after a start of the program, or when he has built something
+    this.#search ??= this.#way!.next(at)
+    const found = inSlice(this.#search)
+    if (!found) { s.activity = { ...a, path: this.#still(), start: now, before: gone }; this.#lookOn(); return true }
+    this.#search = undefined
+    const { goal: _, ...rest } = a, path = dying ? some(found.path, FEW_STEPS) : found.path, end = path.at(-1)!
+    if (Math.hypot(end[0] - s.x, end[1] - s.z) < 0.15) { this.#noWay = { to, from: at, land }; return false }
+    s.activity = { ...rest, path, start: now, before: gone, ...(found.more || Math.hypot(end[0] - to[0], end[1] - to[1]) > 3 ? { goal: to } : {}), ...(path !== found.path && { goal: undefined, to: 'another spot' }) }
+    this.wild.walks()
+    this.#arm()
+    this.changed()
+    return true
+  }
+
+  /** Makes the land round him ready in small steps, while nothing hurries. */
+  #scout() {
+    const { x, z } = this.state, work = lookAhead([x, z], walkable(this.state.built))
+    const all = (function* () { yield* work; yield* landmarksAhead([x, z]); return true })(), on = () => { this.#ahead = this.clock.after(AHEAD_EVERY, () => { if (!inSlice(all, 10)) on() }) }
+    this.#ahead?.()
+    on()
+  }
+  #ahead: (() => void) | undefined
+
+  /** A cold and a bad mood make it slow, a very good mood a little fast. */
+  #tempo() { const m = this.state.mood.level, step = stepOf(this.state); return { tempo: (this.#soft ? 0.5 : 1) * (this.state.body.sick ? 0.65 : 1) * (this.making.tries.weak ? 0.7 : 1) * (m < 28 ? 0.75 : m < 45 ? 0.88 : m > 80 ? 1.1 : 1) * (step === 'dying' ? 0.6 : step === 'danger' ? 0.8 : 1) * (1 - 0.4 * oldness(this.state, this.now())) } }
+  /** Something happened that lifts the mood or pulls it down. */
+  #touch(much: number) { this.state.mood.level = Math.min(100, Math.max(0, this.state.mood.level + much)) }
+
+  #face([x, z]: Pt) { this.state.heading = Math.atan2(x - this.state.x, z - this.state.z) }
+
+  turn(degrees: number): string {
+    this.#seeing()
+    this.state.heading = (this.state.heading - (degrees * Math.PI) / 180) % (2 * Math.PI)
+    this.#seeing()
+    this.changed()
+    return 'You turned.'
+  }
+
+  pickUp(name: string): string {
+    const s = this.state, reach = (i: Item) => Math.hypot(i.x - s.x, i.z - s.z) <= REACH
+    const item = s.items.find(i => i.name === name && reach(i)) ?? s.items.find(i => i.name === name)
+    const made = item ? undefined : this.making.find(name)
+    if (!item && !made) return stuffIn(name) ? this.making.tries.gather(name) : `There is no "${name}".`
+    if (item && s.holding === item.id) return `You already hold the ${name}.`
+    if (s.holding) return `Your paws are full. You hold the ${this.held()!.name}.`
+    if (!item) return this.making.pickUp(made!)
+    if (!reach(item)) return `The ${name} is too far away to reach.`
+    s.holding = item.id
+    delete item.on
+    delete item.slot
+    const first = !!item.came && !item.mine && !isFruit(item.id)
+    if (first) item.mine = true
+    this.#enjoy(item.name, 20)
+    this.changed(`Picked up the ${name}`)
+    return `You hold the ${name}.${first ? ` ${textOf(item.id)}` : ''}`
+  }
+
+  /** turn: only for a thing that he built, in degrees. At 0 it faces him. */
+  putDown(on?: string, turn = 0): string {
+    const s = this.state, item = s.items.find(i => i.id === s.holding)
+    if (this.making.held()) return this.making.putDown(turn)
+    if (!item) return 'You hold nothing.'
+    const place = on && !/^(ground|grass|floor)$/.test(on) ? this.making.surface(on) : undefined
+    if (on && !place && !/^(ground|grass|floor)$/.test(on)) return `You cannot put things on "${on}".`
+    if (place && Math.hypot(place.at[0] - s.x, place.at[1] - s.z) > REACH) return `The ${on} is too far away to reach.`
+    if (place) {
+      const n = s.items.filter(i => i.on === place.name).length // side by side on the surface
+      Object.assign(item, { x: place.at[0] + 0.15 * Math.sin(n * 2.4), z: place.at[1] + 0.15 * Math.cos(n * 2.4), on: place.name })
+    } else Object.assign(item, { x: s.x + Math.sin(s.heading) * 0.45, z: s.z + Math.cos(s.heading) * 0.45 })
+    s.holding = null
+    this.changed(`Put the ${item.name} ${place ? `on the ${on}` : 'on the ground'}`)
+    return `You put down the ${item.name}.`
+  }
+
+  held(): { id: string; name: string } | undefined { return this.state.items.find(i => i.id === this.state.holding) ?? this.making.held() }
+
+  feel(word: string, why: string): string {
+    this.state.feeling = { at: this.now(), word: word.slice(0, 40), why: why.slice(0, 300) }
+    this.changed()
+    return 'You know what you feel.'
+  }
+
+  say(text: string): string {
+    this.state.said = { at: this.now(), text: text.slice(0, 600) }
+    this.wild.said(text)
+    this.changed(`Said: "${cleanWords(text).slice(0, 200)}"`)
+    return 'You spoke aloud.' // "You said it" looked to him like an answer from somebody
+  }
+
+  writeDiary(text: string): string {
+    const s = this.state, wrote = this.making.pages.all.length > 0 // before he can write it is only a thought
+    s.diary = this.#diary.near([...s.diary, { at: this.now(), text: text.slice(0, 4000), wrote }])
+    this.changed(wrote ? 'Wrote in the diary' : 'Kept a thought')
+    return wrote ? 'It is in your diary.' : 'It stays in your head.'
+  }
+
+  when(at: number) { return `day ${dayNumber(this.state.born, at)}, ${timeWords(at)}` }
+
+  /** All of his diary, the oldest entry first. In the state are only the last ones. */
+  get diary() { return this.#diary.all(this.state.diary) }
+  /** The last pages, or those from a day on. */
+  readDiary(day?: number, long?: number): string { return this.#diary.read(this.state.diary, { born: this.state.born, when: at => this.when(at), day, paper: this.making.pages.all.length > 0, ...(long && { long }) }) }
+
+  rest(minutes: number, deep = false): string { // minutes of his day
+    const now = this.now(), m = Math.min(Math.max(minutes, 1), 12 * 60), seat = deep ? undefined : this.making.seat()
+    this.state.activity = { kind: 'rest', start: now, until: now + m * MINUTE, ...(deep && { deep: true as const }), ...seat }
+    this.#arm()
+    const on = seat && this.making.nameOf(seat.on)
+    this.changed(on ? `Sat down on the ${on}` : 'Sat down to rest')
+    return on ? `You rested on the ${on}.` : 'You rested.'
+  }
+
+  /** One hour of sleep for two hours awake. A bed within reach is where he lies down. */
+  sleep(): string {
+    const s = this.state, now = this.now(), bed = this.making.beside('bed') ?? this.making.beside('bed of leaves')
+    // At night he sleeps until the morning, when he is tired or it is dark. In the day it takes one hour for two hours awake.
+    const half = Math.min(Math.max((awakeHours(s, now) / 2) * (1 + 0.35 * oldness(s, now)), 0.5), 9), h = hourOf(now), night = (h >= 20 || h < MORNING - 0.5) && (half > 4 || !isLight(now, s))
+    const hours = night ? Math.min(10 + 2 * oldness(s, now), Math.max(half * 0.7, (MORNING - h + 24) % 24)) : half
+    s.activity = { kind: 'sleep', start: now, until: now + hours * HOUR, bed: !!bed, ...(bed && { on: bed.id }) }
+    this.#arm()
+    this.changed(bed ? `Went to sleep ${/^mat/.test(bed.name) ? 'on' : 'in'} the ${bed.name}` : homeAt(s.built, s.x, s.z) ? 'Fell asleep on the floor' : 'Fell asleep on the ground')
+    return 'You slept.'
+  }
+
+  /** A piece of fruit that he holds, a bowl from the pot, or what he has and what grows within reach. */
+  eat(name = ''): string {
+    const s = this.state, now = this.now(), held = s.items.find(i => i.id === s.holding), start = (food: number, what: string, dish?: string) => { s.activity = { kind: 'eat', start: now, until: now + 20_000, what, food, drink: 6, ...(dish && { dish }) }; this.#arm(); this.changed() }
+    if (held && isFruit(held.id) && (!name || name === held.name)) { s.holding = null; s.items = s.items.filter(o => o !== held); start(stuff(held.what ?? 'fruit').food ?? 10, held.what ?? 'fruit'); return `You ate ${held.what ? `the ${held.name}` : 'a fruit'}.` }
+    const dish = !name || !stuffIn(name) || /soup|stew|tea|pot|bowl|compote/.test(name) ? this.making.bowl() : undefined
+    if (dish) { start(dish.food, dish.name, dish.name); return `You ate a bowl of ${dish.name}.` }
+    if (/\b(soup|stew|tea|compote)\b/i.test(name)) return `There is no ${name} here that you can eat.`
+    return this.making.tries.eat(name)
+  }
+
+  /** At the latrine when it is near, else behind the next tree. */
+  relieve(): string {
+    const s = this.state, now = this.now(), hole = this.making.beside('latrine') ?? s.built.find(b => b.what === 'latrine' && b.left <= 0 && distanceTo(b, s.x, s.z) < REACH)
+    if (!hole) return this.#behindTree() ? 'You went behind a tree.' : 'There is no tree near you. You did it where you stood.'
+    this.#face([hole.x, hole.z])
+    s.activity = { kind: 'toilet', start: now, until: now + TOILET, on: hole.id }
+    this.#arm()
+    this.changed()
+    return 'You used the latrine.'
+  }
+
+  #work(kind: keyof typeof WORK) {
+    const now = this.now()
+    this.state.activity = { kind, start: now, until: now + WORK[kind][0] * this.making.pace(kind) }
+    this.#arm()
+    this.changed()
+  }
+  #atWater() { const p = waterNear(this.state.x, this.state.z, REACH) ?? this.making.basin(); return !!p && (this.#face(p), true) }
+
+  wash(): string {
+    if (!this.#atWater()) return 'There is no water within reach.'
+    if (this.now() - this.state.washed > 6 * HOUR) this.state.body.hurt *= 0.8 // a clean wound closes sooner. It is no cleaner after the second time
+    this.making.sip()
+    this.#work('wash')
+    return 'You washed.'
+  }
+
+  drink(): string {
+    if (!this.#atWater()) return 'There is no water within reach.'
+    this.making.sip()
+    this.#work('drink')
+    return 'You drank water.'
+  }
+
+  water(): string {
+    const bed = this.making.beside('garden bed')
+    if (!bed) return 'There are no plants of yours within reach.'
+    if (this.making.tries.rowsOf(bed).every(r => !r)) return 'Nothing is planted here.'
+    this.#face([bed.x, bed.z])
+    this.#work('water')
+    return 'You watered the plants.'
+  }
+
+  draw(title: string, strokes: Stroke[]): string {
+    const no = this.making.canvas()
+    if (no) return no
+    const s = this.state, drawing = { at: this.now(), title: title.slice(0, 80), strokes, hand: this.making.skill('drawing') }
+    addLine(join(this.#dir, 'drawings.jsonl'), JSON.stringify(drawing))
+    s.board = null
+    s.drawings = [...s.drawings, drawing].slice(-KEEP_DRAWINGS)
+    this.#work('draw')
+    return `You drew a picture. It ${s.drew ? 'lies' : 'is on the drawing board'} in front of you.`
+  }
+
+  /** He gives a place a name. undefined: it is not a place that he knows. */
+  namePlace(what: string, name: string): string | undefined {
+    this.#live()
+    const to = cleanName(name).slice(0, LONGEST_NAME).trim(), was = this.state.seen
+    if (what.trim().toLowerCase().replace(/^the /, '') !== 'here' && !this.place(what)) return undefined
+    if (!to || this.place(to) || isLandmark(to) || materialOf(to) || this.state.items.some(i => i.name === to.toLowerCase()) || this.making.find(to)) return `"${to || name.slice(0, 40)}" cannot be the name of a place.`
+    const seen = namePlace(this.state, what.replace(/^the /i, ''), to)
+    if (!seen) return undefined // something that he made: that has its own way
+    this.state.seen = seen
+    this.changed(`Named a place ${to}`)
+    return seen.own.length === MOST_OWN && was.own.length === MOST_OWN && was.own[0] !== seen.own[0] ? `This place is ${to} now. You no longer know which spot ${was.own[0]!.name} was.` : `This place is ${to} now.`
+  }
+
+  /** A name, from him or as the first one of a world without a name. */
+  takeName(text: string): string {
+    const name = cleanName(text).slice(0, LONGEST_NAME).trim()
+    if (!name) return 'That is not a name.'
+    this.state.name = name
+    this.changed(`Took the name ${name}`)
+    return `Your name is ${name} now.`
+  }
+  startName(name = '') { if (!this.state.name && cleanName(name)) { this.state.name = cleanName(name).slice(0, LONGEST_NAME).trim(); this.changed() } }
+
+  /** Something that he wanted came true. */
+  cameTrue() { this.#proud(16); this.changed() }
+  /** He met something that he likes, or not: from -1 to 1 and a little more. */
+  pleases(much: number) { const m = Math.min(1, Math.max(-1, much)), now = this.now(); if (!m) return; this.#live(); this.#touch(2 * m); this.state.fun = { at: now, level: Math.min(100, Math.max(0, funAt(this.state, now) + 4 * m)) }; this.changed() }
+  /** Somebody he knows well has been away for long. */
+  #thought = 0
+  /** Somebody he likes comes to his mind. It warms him a little, not for long and not many times a day. */
+  thinksOf() { const b = this.state.body; if (this.now() - this.#thought < 3 * HOUR || b.company >= 40) return; this.#thought = this.now(); b.company += 4; this.changed() }
+  misses() { const b = this.state.body; b.company = Math.max(0, b.company - 8); this.changed() }
+
+  /** A person outside speaks. It is the only thing a window can do in the world, and it changes nothing but this. */
+  hear(words: string, who = '') {
+    this.#live()
+    if (this.state.died) return
+    const s = this.state, now = this.now(), speech: Speech = { at: now, name: visitorName(who, s.name), text: cleanWords(words) }
+    s.heard = [...s.heard.filter(t => now - t < 10 * 60_000), now]
+    s.unheard = [...s.unheard, speech].slice(-5)
+    s.body.company = Math.min(100, s.body.company + 35)
+    if (s.heard.length > 3) s.body.calm = Math.max(0, s.body.calm - 8)
+    this.#touch(s.heard.length > 3 ? -4 : 7)
+    this.changed(saidLine(speech))
+    this.mine() // he stops and listens
+    this.#stir()
+    this.emit('heard', speech)
+  }
+
+  #low: Heart[] = [] // what he was low on in the last look, so that he feels it when it is over
+  #told = () => {}
+  /** He has what describe() gave last. Only now is it gone from what he is told once. What came in between stays. */
+  told() { this.#told(); this.#told = () => {} }
+
+  /** What the raccoon knows without a picture. Facts only, no hints. open: it may not reach him, so told() has to say that it did. */
+  describe(open = false): string {
+    this.#live()
+    const s = this.state, { unheard, news, seen: { news: seen } } = s, own = this.#byItself
+    this.#told = () => {
+      const s = this.state, rest = <T>(all: T[], had: T[]) => (had.length ? all.filter(x => !had.includes(x)) : all)
+      s.unheard = rest(s.unheard, unheard); s.news = rest(s.news, news)
+      if (seen.length) s.seen = { ...s.seen, news: rest(s.seen.news, seen) }
+      if (this.#byItself === own) this.#byItself = ''
+      this.#low = low
+      this.wild.told(); this.habits.told()
+    }
+    const where = (x: number, z: number) => {
+      const a = Math.atan2(x - s.x, z - s.z) - s.heading, r = Math.atan2(Math.sin(a), Math.cos(a)) * (180 / Math.PI)
+      const side = Math.abs(r) < 25 ? 'in front of you' : Math.abs(r) > 140 ? 'behind you' : r < 0 ? 'to your right' : 'to your left'
+      return `${Math.hypot(x - s.x, z - s.z).toFixed(1)} m, ${side}`
+    }
+    const now = this.now(), n = needs(s, now), body = s.body
+    const items = s.items.filter(i => i.id !== s.holding && Math.hypot(i.x - s.x, i.z - s.z) < 5)
+      .map(i => `${i.name} (${i.on ? `on the ${this.making.nameOf(i.on)}, ` : ''}${where(i.x, i.z)})`)
+    const why = whyNow(s, now).map(w => w.words).filter(Boolean), about = (w: string) => why.some(t => t.includes(w))
+    const feel = [
+      this.#byItself, this.habits.tell(), ...why,
+      n.sleep < 10 && !about('eyes') ? 'You are very tired.' : n.sleep < LOW ? 'You are tired.' : '',
+      about('belly is empty') ? '' : n.food < 8 ? 'You are very hungry. Your belly hurts.' : n.food < LOW ? 'You are hungry.' : n.food < 55 ? 'Your stomach growls.' : n.food >= 85 ? 'Your belly is full.' : '',
+      about('mouth') ? '' : n.water < 8 ? 'You are very thirsty. Your mouth is dry.' : n.water < LOW ? 'You are thirsty.' : '',
+      n.toilet < LOW ? 'Your bladder is full, and it presses.' : '', n.clean < LOW ? 'You are dirty.' : '',
+      about('cold') || about('shake') ? '' : n.warm < LOW ? 'You are cold, and you shiver.' : n.warm < 48 ? 'The cold goes into your fur.' : '', body.wet > 0.4 ? 'You are wet.' : '',
+      ...tells(s, now),
+    ].filter(Boolean).join(' ')
+    // With a need of the body, "You feel good." would not be true. A word of his own stays when only his heart is in need.
+    const need = why.length > 0 || body.fear >= 25 || [n.sleep, n.food, n.water, n.toilet, n.clean, n.warm].some(v => v < LOW), { lines: heart, low } = inside(heart_(s, n, now), body.fear, this.#low, Math.floor(now / HOUR)), felt = feelingOf(s, now)
+    const mood = need || (low.length && !felt.own) ? '' : `You feel ${felt.word}.`
+    const voices = s.unheard.map(u => (now - u.at > HOUR / 2 ? `On ${this.when(u.at)}, ${saidLine(u)}\n` : `${saysLine(u)}\n`)).join('')
+    const wet = rainAt(now, s), air = degreesAt(now, s), sky = `It is ${air < 0 ? 'freezing cold' : air < 6 ? 'cold' : air < 11 ? 'chilly' : air < 16 ? 'cool' : air < 20 ? 'mild' : 'warm'}${wet > 0.6 ? ' and it rains hard' : wet > 0 ? ' and it rains' : snowfall(now, s) > 0 ? ' and it snows' : ''}.${isLight(now, s) ? '' : ' It is dark.'}`
+    const garden = s.built.filter(b => b.what === 'garden bed'), rows = s.rows.flatMap((r, i) => ((garden[Math.floor(i / 3)]?.left ?? 1) > 0 ? [] : [`row ${i + 1} ${!r ? 'is empty' : `${r.grown >= 1 ? (r.what ? `has ripe ${r.what}` : 'is in bloom') : r.grown < 0.15 ? 'has seeds in it' : r.grown < 0.4 ? 'has small green plants' : `has ${r.grown < 0.75 ? 'half-grown' : 'tall'} ${r.what ? `plants of ${r.what}` : 'plants'}`}${r.wet > 0 ? '' : ', the soil is dry'}`}`])).join('; ')
+    const wild = this.wild.tell(where)
+    const near = items.length ? `\nNear you: ${items.join('; ')}.` : '', made = this.making.describe(where), land = around(s, where)
+    if (!open) this.told()
+    return `${voices}${wild.news}It is ${this.when(this.now())}.\n${sky} You hold ${this.held() ? `the ${this.held()!.name}` : 'nothing'}.\n${[feel, mood].filter(Boolean).join(' ')}${heart.map(l => `\n${l}`).join('')}\n${ageWords(s, now)}\n${land}${garden.some(b => b.left <= 0 && distanceTo(b, s.x, s.z) < 8) ? `\nIn your garden, ${rows}.` : ''}${near}${made}${wild.near}`
+  }
+}

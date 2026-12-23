@@ -1,0 +1,360 @@
+import * as THREE from 'three'
+import { NO_MIRROR } from './garden.ts'
+import { outOf } from '../shared/made.ts'
+import { moves, reach, sits, type Moves, type Pose } from '../shared/gestures.ts'
+import { stuff } from '../shared/craft.ts'
+import { poseAt, type State } from '../shared/state.ts'
+import { frailty, oldness } from '../shared/age.ts'
+import { FACE, faceWeights } from './face.ts'
+
+type Head = { arrays: [string, 'f4' | 'u2' | 'u1', number][]; bones: { name: string; head: [number, number, number]; parent: string | null }[]; eyes: { at: [number, number, number]; r: number }[] }
+const TYPES = { f4: Float32Array, u2: Uint16Array, u1: Uint8Array }
+export const SCALE = 0.62
+export const EYE_HEIGHT = 1.17
+const LEG = 0.55 * SCALE, SWING = 0.5
+const LOOKS = [new THREE.Vector3(0.1, 0.03, 1), new THREE.Vector3(-0.04, -0.03, 1)]
+const IRIS = [0xb9c26a, 0xc9aaa8]
+
+/** Tiled noise for the hairs: R is the distance to the nearest hair, G and B are random numbers of that hair. */
+function hairTexture(): THREE.Data3DTexture {
+  const cells = 10, res = 5, n = cells * res, data = new Uint8Array(n * n * n * 4)
+  let seed = 11
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+  const pts = Array.from({ length: cells ** 3 }, () => [rnd(), rnd(), rnd(), rnd(), rnd()])
+  for (let z = 0, o = 0; z < n; z++) for (let y = 0; y < n; y++) for (let x = 0; x < n; x++, o += 4) {
+    let best = 9, hair = pts[0]!
+    const px = (x + 0.5) / res, py = (y + 0.5) / res, pz = (z + 0.5) / res, cx = Math.floor(px), cy = Math.floor(py), cz = Math.floor(pz)
+    for (let k = -1; k <= 1; k++) for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+      const w = (a: number) => (a + cells) % cells, p = pts[(w(cz + k) * cells + w(cy + j)) * cells + w(cx + i)]!
+      const d = Math.hypot(cx + i + p[0]! - px, cy + j + p[1]! - py, cz + k + p[2]! - pz)
+      if (d < best) { best = d; hair = p }
+    }
+    data[o] = Math.min(255, best * 200); data[o + 1] = hair[3]! * 255; data[o + 2] = hair[4]! * 255; data[o + 3] = 255
+  }
+  const t = new THREE.Data3DTexture(data, n, n, n)
+  t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping
+  t.minFilter = t.magFilter = THREE.LinearFilter
+  t.needsUpdate = true
+  return t
+}
+
+const old = { value: 0 } // how grey his face is, for all layers of the fur
+function furMaterial(h: number, hair: THREE.Data3DTexture): THREE.Material {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: h ? 0.85 : 0.62, envMapIntensity: 0.8 })
+  m.onBeforeCompile = s => {
+    s.uniforms.uShell = { value: h }
+    s.uniforms.uHair = { value: hair }
+    s.uniforms.uOld = old
+    s.vertexShader = 'attribute float fur;uniform float uShell;varying vec3 vAt;varying float vFur;\n' + s.vertexShader
+      .replace('#include <begin_vertex>', `vec3 transformed=position;vAt=position;vFur=fur*.2;
+        transformed+=(normalize(objectNormal)+vec3(0.,-.75,-.12)*uShell)*vFur*.95*uShell;`)
+    s.fragmentShader = 'uniform float uShell,uOld;uniform mediump sampler3D uHair;varying vec3 vAt;varying float vFur;\n' + s.fragmentShader
+      .replace('#include <color_fragment>', `diffuseColor.rgb*=vColor.rgb*vColor.rgb;
+        float face=uOld*(.25+.75*smoothstep(1.55,1.75,vAt.y)*smoothstep(-.1,.22,vAt.z))*step(.006,vFur);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.42,.41,.39)*(.16+2.2*dot(diffuseColor.rgb,vec3(.33))),face*.75);
+        if(uShell>0.){
+          if(vFur<.006)discard;
+          vec3 hair=texture(uHair,vAt*10.5).rgb;float tuft=texture(uHair,vAt*1.7).g;
+          float top=(.45+.55*hair.g)*(.75+.25*tuft);
+          if(uShell>top||hair.r*1.275>.62*(1.-.8*uShell/top))discard;
+          diffuseColor.rgb*=mix(.55,1.95,uShell)*(.78+.44*hair.b)*(.9+.2*tuft);
+        }else if(vFur>.006)diffuseColor.rgb*=.5;`)
+  }
+  m.customProgramCacheKey = () => 'fur'
+  return m
+}
+
+/** Head to the left (pillow), face up. */
+/** How he works with his paws at this moment. */
+type Way = 'low' | 'hit' | 'dig' | 'high' | 'stir' | ''
+const HIGH = new Set(['roof', 'beams', 'cover', 'frame', 'wall', 'door', 'post'])
+export function wayOf(s: State): Way {
+  const a = s.activity
+  if (a.kind === 'gather' || a.kind === 'water' || a.kind === 'apart') return 'low'
+  if (a.kind !== 'try' && a.kind !== 'work') return ''
+  if (a.kind === 'try' && a.then.dish) return 'stir'
+  if (a.act === 'hit' || a.act === 'cut') return 'hit'
+  if (a.act === 'dig') return 'dig'
+  return a.act === 'hang' || (a.kind === 'work' && HIGH.has(s.built.find(b => b.id === a.id)?.what ?? '')) ? 'high' : 'low'
+}
+const ON_BACK = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, -1), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 1, 0)))
+const STRAIGHT = new THREE.Quaternion(), ON_SIDE = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2)
+const mix = (a: number, b: number, k: number) => a + (b - a) * k
+
+export class Raccoon {
+  root = new THREE.Group()
+  paw = new THREE.Group()
+  raised = 0 // how high the hammer is, 0 to 1
+  #bones: Record<string, THREE.Bone> = {}
+  #hips = new THREE.Vector3()
+  #lids: THREE.Mesh[] = []
+  #walk = 0; #rest = 0; #sleep = 0; #eat = 0; #wash = 0; #work = 0; #draw = 0; #drink = 0; #shells: THREE.Mesh[] = []; #hold = 0; #hammer = 0; #stir = 0; #sing = 0; #carry = 0; #reach = 0; #dig = 0; #bed: { x: number; y: number; z: number; turn: number } | null = null; #heading: number | null = null; #lastHeading = 0; #curl = 0; #moves: Moves | null = null; #old: Pose | null = null; #fade = 0; #into = 1; #free = 1; #frail = 0; #see = { k: 0, yaw: 0, pitch: 0, window: 0, jolt: 0, L: { back: 0, out: 0 }, R: { back: 0, out: 0 } }
+
+  constructor(file: ArrayBuffer, shells: number) {
+    const n = new DataView(file).getUint32(0, true)
+    const head = JSON.parse(new TextDecoder().decode(new Uint8Array(file, 4, n))) as Head
+    const a: Record<string, Float32Array | Uint16Array | Uint8Array> = {}
+    let at = 4 + n
+    for (const [name, type, size] of head.arrays) {
+      const T = TYPES[type]
+      a[name] = new T(file, at, size)
+      at += Math.ceil((size * T.BYTES_PER_ELEMENT) / 4) * 4
+    }
+    faceWeights(a.position as Float32Array, a.skinIndex as Uint8Array, a.skinWeight as Uint8Array, a.color as Uint8Array, head.bones.findIndex(b => b.name === 'head'), head.bones.length)
+    head.bones.push(...FACE)
+    const g = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.BufferAttribute(a.position!, 3))
+    g.setIndex(new THREE.BufferAttribute(a.index!, 1))
+    g.setAttribute('color', new THREE.BufferAttribute(a.color!, 3, true))
+    g.setAttribute('fur', new THREE.BufferAttribute(a.fur!, 1, true))
+    g.setAttribute('skinIndex', new THREE.BufferAttribute(a.skinIndex!, 4))
+    g.setAttribute('skinWeight', new THREE.BufferAttribute(a.skinWeight!, 4, true))
+    g.computeVertexNormals()
+
+    const heads = new Map(head.bones.map(b => [b.name, new THREE.Vector3(...b.head)]))
+    const list = head.bones.map(b => {
+      const o = new THREE.Bone()
+      o.name = b.name
+      o.position.copy(heads.get(b.name)!)
+      if (b.parent) { o.position.sub(heads.get(b.parent)!); this.#bones[b.parent]!.add(o) } else this.root.add(o)
+      return (this.#bones[b.name] = o)
+    })
+    this.#hips.copy(this.#bones.hips!.position)
+    this.root.updateMatrixWorld(true)
+    const skeleton = new THREE.Skeleton(list), hair = hairTexture()
+    for (let k = 0; k < shells; k++) {
+      const m = new THREE.SkinnedMesh(g, furMaterial(k / (shells - 1), hair))
+      m.frustumCulled = false
+      m.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 2) // only for the order of drawing. Three.js would measure each hair of him
+      m.castShadow = k === 0
+      m.receiveShadow = true
+      m.bind(skeleton, new THREE.Matrix4())
+      if (k % 4) m.layers.set(NO_MIRROR)
+      this.#shells.push(m)
+      this.root.add(m)
+    }
+
+    const skull = heads.get('head')!
+    head.eyes.forEach((e, i) => {
+      const eye = new THREE.Group(), r = e.r * 0.98
+      eye.position.set(...e.at).sub(skull)
+      const cap = (color: number, angle: number, k: number) => {
+        const m = new THREE.Mesh(new THREE.SphereGeometry(r * k, 32, 24, 0, Math.PI * 2, 0, angle), new THREE.MeshPhysicalMaterial({ color, roughness: 0.25, clearcoat: 1, clearcoatRoughness: 0.03 }))
+        m.geometry.rotateX(Math.PI / 2)
+        return m
+      }
+      const ball = new THREE.Group()
+      ball.add(cap(0xe9e2d6, Math.PI, 1), cap(0x2a2418, 0.68, 1.004), cap(IRIS[i]!, 0.64, 1.008), cap(0x040404, 0.42, 1.013))
+      ball.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), LOOKS[i]!.clone().normalize())
+      const lid = new THREE.Mesh(new THREE.SphereGeometry(r * 1.05, 24, 16, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x17130f, roughness: 0.9, side: THREE.DoubleSide }))
+      this.#lids.push(lid)
+      eye.add(ball, lid)
+      this.#bones.head!.add(eye)
+    })
+    this.paw.position.set(-0.13, -0.05, 0.05)
+    this.#bones['hand.R']!.add(this.paw)
+    this.root.scale.setScalar(SCALE)
+  }
+
+  /** Point over the head, for the speech bubble. */
+  top(out: THREE.Vector3) { return out.copy(this.root.position).setY(this.root.position.y + mix(1.42, 0.95, Math.max(this.#rest, this.#sleep))) }
+
+  /** From far away, fewer layers of fur look the same. */
+  detail(distance: number) { const step = distance > 9 ? 4 : distance > 4.5 ? 2 : 1; this.#shells.forEach((m, i) => { m.visible = i % step === 0 }) }
+
+  update(s: State, now: number, dt: number, eye: THREE.Vector3) {
+    const p = poseAt(s, now), dead = !!s.died, t = dead ? 0 : now / 1000 % 100000 // a dead one does not breathe
+    const ease = (v: number, to: number, speed: number) => mix(v, to, 1 - Math.exp(-dt * speed))
+    this.#walk = ease(this.#walk, p.moving ? 1 : 0, 7)
+    this.#rest = ease(this.#rest, s.activity.kind === 'rest' || s.activity.kind === 'toilet' || sits(s, now) || (s.activity.kind === 'idle' && frailty(s.body) > 0.72) ? 1 : 0, p.moving ? 6 : s.activity.kind === 'walk' ? 3.5 : 1.6)
+    this.#sleep = ease(this.#sleep, s.activity.kind === 'sleep' ? 1 : 0, 1.6)
+    this.#frail = ease(this.#frail, dead ? 0 : frailty(s.body), 1)
+    old.value = oldness(s, now)
+    this.#eat = ease(this.#eat, s.activity.kind === 'eat' ? 1 : 0, 4)
+    const doing = s.activity.kind, way = wayOf(s)
+    this.#wash = ease(this.#wash, doing === 'wash' || doing === 'drink' ? 1 : 0, 3)
+    this.#drink = ease(this.#drink, doing === 'drink' ? 1 : 0, 3)
+    this.#work = ease(this.#work, way === 'low' ? 1 : 0, 3)
+    this.#draw = ease(this.#draw, doing === 'draw' || doing === 'write' ? 1 : 0, 3)
+    this.#hammer = ease(this.#hammer, way === 'hit' ? 1 : 0, 4)
+    this.#stir = ease(this.#stir, way === 'stir' ? 1 : 0, 3)
+    this.#reach = ease(this.#reach, way === 'high' ? 1 : 0, 3)
+    this.#dig = ease(this.#dig, way === 'dig' ? 1 : 0, 3)
+    this.#sing = ease(this.#sing, doing === 'sing' ? 1 : 0, 3)
+    this.#carry = ease(this.#carry, (s.built.some(b => b.held) || Object.keys(s.carry).some(k => !stuff(k)?.tool || k === 'basket')) && (doing === 'idle' || doing === 'walk') ? 1 : 0, 5)
+    this.#hold = ease(this.#hold, s.holding ? 1 : 0, 5)
+    this.#heading ??= p.heading
+    const off = Math.atan2(Math.sin(p.heading - this.#heading), Math.cos(p.heading - this.#heading))
+    this.#heading += off * (1 - Math.exp(-dt * 5))
+    if (dt > 0) this.#curl = ease(this.#curl, THREE.MathUtils.clamp((this.#heading - this.#lastHeading) / dt, -2, 2), 4)
+    this.#lastHeading = this.#heading
+    // What the body does by itself. When something else begins in the middle of a small act, the old one goes away softly.
+    const m = moves(s, now, { ...p, heading: this.#heading }), was = this.#moves?.pose
+    if (was && was.key !== m.pose.key) { if (was.k * this.#into > 0.02) { this.#old = { ...was, k: was.k * this.#into, arms: was.arms * this.#into }; this.#fade = 1 } this.#into = m.pose.k > 0.05 ? 0 : 1 }
+    this.#moves = m
+    this.#fade = Math.max(0, this.#fade - dt / 0.4)
+    this.#into = Math.min(1, this.#into + dt / 0.4)
+
+    const w = this.#walk, r = this.#rest, h = this.#hold
+    // One step moves the body by the reach of one leg swing, so the feet do not slide.
+    const phase = (p.walked / (2 * LEG * Math.sin(SWING))) * Math.PI, sw = Math.sin(phase) * w, co = Math.cos(phase) * w
+    const breath = mix(Math.sin(t * 1.7), Math.sin(t * 0.9), r), free = (1 - w * 0.75) * (doing === 'idle' || doing === 'rest' || doing === 'walk' ? 1 : 0), look = this.#free = ease(this.#free, free, 4)
+    const set = (n: string, x: number, y: number, z: number) => this.#bones[n]!.rotation.set(x, y, z)
+    set('hips', 0.04 * w - 0.12 * r, 0.09 * sw, 0.05 * co)
+    set('spine', 0.05 * w + 0.22 * r + 0.012 * breath, -0.08 * sw, -0.05 * co)
+    set('chest', 0.04 * w + 0.25 * r + 0.015 * breath, -0.07 * sw, -0.03 * co)
+    set('neck', 0.18 * r, look * m.gaze.yaw * 0.3, 0)
+    set('head', -0.05 * w + mix(0.4 * r, 0.22 * r, look) + m.gaze.pitch * look, look * m.gaze.yaw * 0.75 + 0.02 * sw, 0.05 * Math.sin(t * 0.23) * (1 - r) + 0.12 * r * (1 - look))
+    for (const [side, k] of [['L', 1], ['R', -1]] as const) {
+      const q = side === 'R' ? h * (1 - r) : 0, swing = -k * sw
+      set(`upperarm.${side}`, mix(0.38 * swing - 0.08, -0.35, q) - 0.45 * r, -k * 0.55 * q, -k * mix(1.14, 0.95, q))
+      set(`forearm.${side}`, mix(-0.35 - 0.12 * swing, -0.9, q) - 0.4 * r, -k * mix(0.35, 0.8, Math.max(q, r)), -k * 0.1)
+      set(`hand.${side}`, 0, 0, k * 0.15)
+      const leg = k * sw, lift = Math.max(0, k * co)
+      set(`thigh.${side}`, -SWING * leg - 0.28 * lift - 1.35 * r, 0, k * 0.18 * r)
+      set(`shin.${side}`, 0.62 * lift + 0.12 * w + 0.5 * r, 0, 0)
+      set(`foot.${side}`, SWING * leg * 0.7 - 0.2 * lift + 0.45 * r, 0, 0)
+    }
+    for (let i = 1; i <= 6; i++) set(`tail${i}`, 0.03 * Math.sin(t * 0.7 - i * 0.5) + 0.05 * w - 0.05 * r, (0.05 + 0.045 * i * 0.5) * mix(Math.sin(t * 0.9 - i * 0.55), Math.sin(t * 0.4 - i * 0.55), r) + 0.08 * sw - 0.09 * this.#curl + 0.2 * r, 0)
+
+    // The mood is in the back, the head and the tail.
+    const low = THREE.MathUtils.clamp((50 - s.mood.level) / 35, 0, 1) * (1 - r) + (1.3 * this.#frail + 0.5 * old.value) * (1 - 0.35 * r), glad = THREE.MathUtils.clamp((s.mood.level - 75) / 20, 0, 1) * (1 - r)
+    this.#bones.spine!.rotation.x += 0.14 * low; this.#bones.chest!.rotation.x += 0.16 * low - 0.04 * glad
+    this.#bones.head!.rotation.x += 0.24 * low - 0.06 * glad
+    for (let i = 1; i <= 4; i++) { this.#bones[`tail${i}`]!.rotation.x -= 0.12 * low; this.#bones[`tail${i}`]!.rotation.y += 0.1 * glad * Math.sin(t * 3.2 - i * 0.6) }
+    if (this.#frail > 0.4) { // a very weak body shakes
+      const k = 0.016 * (this.#frail - 0.4), q = t * 41
+      this.#bones.spine!.rotation.z += k * Math.sin(q); this.#bones.head!.rotation.z += k * Math.sin(q * 1.13 + 1)
+      for (const side of ['L', 'R']) this.#bones[`forearm.${side}`]!.rotation.x += 2 * k * Math.sin(q * 0.93 + (side === 'L' ? 0 : 2))
+    }
+    let sneeze = 0
+    // On one leg, then on the other: the hips move and the feet stay.
+    const lean = m.lean * (1 - w) * (1 - r) * look, shift = 0.05 * lean
+    this.#bones.hips!.rotation.z += 0.045 * lean; this.#bones.spine!.rotation.z -= 0.075 * lean; this.#bones.chest!.rotation.z += 0.02 * lean
+    for (const side of ['L', 'R']) { this.#bones[`thigh.${side}`]!.rotation.z -= 0.045 * lean + shift / 0.53; this.#bones[`foot.${side}`]!.rotation.z += shift / 0.53 }
+    const e = this.#eat, z = this.#sleep, chew = Math.sin(t * 7) * (Math.sin(t * 0.9) > -0.3 ? 1 : 0)
+    const to = (n: string, k: number, x: number, y: number, c: number) => { const o = this.#bones[n]!.rotation; o.set(mix(o.x, x, k), mix(o.y, y, k), mix(o.z, c, k)) }
+    if (r > 0.01) for (const [side, k] of [['L', 1], ['R', -1]] as const) { // its paws lie on its knees
+      const q = r * (side === 'R' ? 1 - h : 1)
+      to(`upperarm.${side}`, q, -0.49, -k * 0.47, -k * 0.92); to(`forearm.${side}`, q, 0.6, -k * 0.66, -k * 0.23); to(`hand.${side}`, q, 0.29, 0, k * 0.25)
+    }
+    const small = this.#old && this.#fade > 0 ? [{ pose: this.#old, k: this.#fade * this.#fade * (3 - 2 * this.#fade) }] : []
+    if (m.pose.act) small.push({ pose: m.pose, k: this.#into * this.#into * (3 - 2 * this.#into) })
+    let jaw = 0, lids = 0
+    for (const { pose, k } of small) {
+      for (const [n, [x, y, c]] of Object.entries(pose.to)) to(n, (/arm|hand/.test(n) ? pose.arms : pose.k) * k, x, y, c)
+      for (const [n, [x, y, c]] of Object.entries(pose.add)) { const o = this.#bones[n]!.rotation, q = pose.k * k; o.set(o.x + x * q, o.y + y * q, o.z + c * q) }
+      jaw = Math.max(jaw, pose.jaw * k); lids = Math.max(lids, pose.lids * k)
+    }
+    if (e > 0.01) { to('upperarm.R', e, -0.91, 0.31, 1.9); to('forearm.R', e, -1.45 + 0.05 * chew, 0.14, 1.85); to('head', e, 0.12 + 0.05 * chew, -0.08, 0) }
+    const b = this.#wash
+    if (b > 0.01) { // it bends over the water and rubs its paws and its face
+      const rub = Math.sin(t * 9) * (1 - this.#drink), face = THREE.MathUtils.smoothstep(mix(Math.sin(t * 1.1), Math.sin(t * 1.9), this.#drink), -0.1, 0.5)
+      to('spine', b, mix(0.5, 0.15, face), 0, 0); to('chest', b, mix(0.42, 0.12, face), 0, 0); to('head', b, mix(0.15, 0.4, face), 0, 0.04 * rub)
+      for (const [side, k] of [['L', 1], ['R', -1]] as const) {
+        to(`upperarm.${side}`, b, mix(-0.75, -0.95, face) + 0.07 * rub * k, -k * 0.35, -k * 1.5)
+        to(`forearm.${side}`, b, mix(-0.55, -1.75, face) - 0.1 * rub * k, -k * 0.45, -k * 0.5)
+        to(`thigh.${side}`, b, -0.75, 0, 0); to(`shin.${side}`, b, 1.05, 0, 0); to(`foot.${side}`, b, -0.3, 0, 0)
+      }
+    }
+    const c = this.#work, d = this.#draw
+    if (c > 0.01) { // it kneels and works with both paws near the ground
+      const quick = s.activity.kind === 'try' && (s.activity.act === 'rub' || s.activity.act === 'burn') ? 12 : 5
+      to('spine', c, 0.5, 0, 0); to('chest', c, 0.4, 0, 0); to('head', c, -0.1, 0.12 * Math.sin(t * 1.3), 0)
+      for (const [side, k] of [['L', 1], ['R', -1]] as const) {
+        const move = Math.sin(t * quick + k * (quick > 8 ? 1.5 : 1))
+        to(`upperarm.${side}`, c, -0.7 + 0.16 * move, -k * 0.35, -k * 1.35); to(`forearm.${side}`, c, -0.4 - 0.12 * move, -k * 0.45, -k * 0.4)
+        to(`thigh.${side}`, c, -1.1, 0, 0); to(`shin.${side}`, c, 1.5, 0, 0); to(`foot.${side}`, c, -0.4, 0, 0)
+      }
+    }
+    if (d > 0.01) { // the right paw moves over the paper
+      const small = doing === 'write' ? 0.45 : 1, x = small * (Math.sin(t * 2.3) + 0.5 * Math.sin(t * 5.1)), y = small * Math.sin(t * 1.7 + 1)
+      to('upperarm.R', d, -1.25 + 0.12 * y, 0.35 + 0.16 * x, 1.25); to('forearm.R', d, -0.55 + 0.12 * y, 0.3, 0.3); to('head', d, 0.05 + 0.05 * y, -0.12 + 0.08 * x, 0)
+    }
+    if (d > 0.01 && doing === 'write') { to('spine', d, 0.28, 0, 0); to('chest', d, 0.26, 0, 0); to('upperarm.R', d, -1.2 + 0.03 * Math.sin(t * 6), 0.3 + 0.07 * Math.sin(t * 1.1), 1.25); to('forearm.R', d, -0.6, 0.3, 0.3); to('head', d, 0.32, -0.08 + 0.05 * Math.sin(t * 1.1), 0) }
+    const f = this.#hammer, g = this.#stir, o = this.#sing, l = this.#carry
+    if (f > 0.01) { // up slowly, down fast, and now and then it looks at the work
+      const q = (t * 1.35) % 1, up = q < 0.62 ? THREE.MathUtils.smoothstep(q, 0, 0.62) : 1 - THREE.MathUtils.smoothstep(q, 0.62, 0.78), look = THREE.MathUtils.smoothstep(Math.sin(t * 0.7), 0.75, 0.95), k = this.raised = up * (1 - look)
+      to('spine', f, 0.3 - 0.1 * k, 0, 0); to('chest', f, 0.26 - 0.12 * k, 0.1 * k, 0); to('head', f, 0.22 + 0.15 * look, 0, 0.12 * look)
+      to('upperarm.R', f, -1.5 - 0.3 * k, 0.4, 1.25); to('forearm.R', f, -0.55 - 0.8 * k, 0.3, 0.3)
+      to('upperarm.L', f, -1.45, -0.45, -1.25); to('forearm.L', f, -0.5, -0.55, -0.3)
+    }
+    const up = this.#reach, dg = this.#dig
+    if (up > 0.01) { // he works at something in front of him and over him: one paw holds, the other one pushes and pulls
+      const x = Math.sin(t * 2.1), y = Math.sin(t * 0.55)
+      to('spine', up, -0.02 - 0.05 * y, 0.08 * x, 0); to('chest', up, -0.06, 0.06 * x, 0); to('head', up, -0.18 - 0.12 * y, 0.1 * x, 0)
+      for (const [side, k] of [['L', 1], ['R', -1]] as const) { const q = Math.sin(t * 2.1 + (k > 0 ? 0 : 1.9)); to(`upperarm.${side}`, up, -2 - 0.35 * y + 0.16 * q, -k * 0.35, -k * 1.25); to(`forearm.${side}`, up, -0.45 - 0.2 * q, -k * 0.35, -k * 0.25) }
+    }
+    if (dg > 0.01) { // both paws on the stick: up, and down into the earth
+      const q = (t * 0.9) % 1, y = this.raised = q < 0.55 ? THREE.MathUtils.smoothstep(q, 0, 0.55) : 1 - THREE.MathUtils.smoothstep(q, 0.55, 0.72)
+      to('spine', dg, 0.42 - 0.2 * y, 0, 0); to('chest', dg, 0.34 - 0.18 * y, 0, 0); to('head', dg, 0.1, 0, 0)
+      for (const [side, k] of [['L', 1], ['R', -1]] as const) { to(`upperarm.${side}`, dg, -0.95 - 0.35 * y + (k > 0 ? 0.2 : 0), -k * 0.45, -k * 1.35); to(`forearm.${side}`, dg, -0.45 - 0.35 * y, -k * 0.5, -k * 0.3); to(`thigh.${side}`, dg, -0.35, 0, 0); to(`shin.${side}`, dg, 0.55, 0, 0); to(`foot.${side}`, dg, -0.2, 0, 0) }
+    }
+    if (g > 0.01) { // the spoon goes round in the pot
+      const x = Math.cos(t * 2.4), y = Math.sin(t * 2.4)
+      to('spine', g, 0.2, 0, 0); to('chest', g, 0.16 + 0.03 * y, 0.05 * x, 0); to('head', g, 0.2, 0.06 * x, 0.05)
+      to('upperarm.R', g, -1.15 + 0.12 * y, 0.35 + 0.16 * x, 1.25); to('forearm.R', g, -0.45 - 0.1 * y, 0.3 + 0.12 * x, 0.3); to('upperarm.L', g, -0.35, -0.2, -1.1); to('forearm.L', g, -0.9, -0.6, -0.1)
+    }
+    if (o > 0.01) { // the head goes up and the arms open with the song
+      const x = Math.sin(t * 1.6), y = Math.sin(t * 3.2 + 1)
+      to('spine', o, -0.06, 0.06 * x, 0.06 * x); to('chest', o, -0.1 + 0.03 * y, 0, 0.05 * x); to('head', o, -0.22 + 0.06 * y, 0.14 * x, 0.08 * x)
+      for (const [side, k] of [['L', 1], ['R', -1]] as const) { to(`upperarm.${side}`, o, -0.55 + 0.1 * y, -k * 0.1, -k * (0.75 + 0.08 * x * k)); to(`forearm.${side}`, o, -0.6, -k * 0.2, k * 0.1) }
+    }
+    if (l > 0.01) for (const [side, k] of [['L', 1], ['R', -1]] as const) { to(`upperarm.${side}`, l, -0.75, -k * 0.3, -k * 1.3); to(`forearm.${side}`, l, -0.75, -k * 0.35, -k * 0.2) }
+    // It looks to what happens near it, or to the window that a voice came from.
+    const see = (k: number, yaw: number, pitch: number, tilt: number) => { if (k > 0.001) { to('neck', k, pitch * 0.3, yaw * 0.4, 0); to('head', k, pitch * 0.7 - Math.min(0.7, this.#bones.chest!.rotation.x + this.#bones.spine!.rotation.x), yaw * 0.6, tilt) } }
+    // When the world changes in the middle of it (he falls asleep, a bird is gone), this goes there quickly, but it does not jump.
+    const at = this.#see, next = { ...m.look, window: m.window }
+    at.jolt = ease(at.jolt, m.jolt, 24)
+    for (const side of ['L', 'R'] as const) for (const way of ['back', 'out'] as const) at[side][way] = ease(at[side][way], m.ears[side][way], 24)
+    for (const key of ['k', 'yaw', 'pitch', 'window'] as const) at[key] = ease(at[key], next[key], key === 'yaw' && at.k < 0.02 ? 99 : 18)
+    const paws = doing === 'idle' || doing === 'rest' ? 1 : 0.7 // with work in its paws it only turns a little
+    see(at.k * paws * (1 - z), at.yaw, at.pitch, 0.06 * THREE.MathUtils.clamp(at.yaw, -1, 1))
+    const yaw = Math.atan2(eye.x - p.x, eye.z - p.z) - this.#heading
+    see(at.window * paws * (1 - z), reach(Math.atan2(Math.sin(yaw), Math.cos(yaw)), 1.5), -0.08, 0.12)
+    if (m.talk > 0) this.#bones.head!.rotation.x += 0.05 * m.talk
+    if (at.jolt > 0.001) { // a start: the head goes back, the shoulders and the arms go up
+      const j = at.jolt * (1 - z), arms = j * paws * (1 - w)
+      this.#bones.spine!.rotation.x -= 0.06 * j; this.#bones.chest!.rotation.x -= 0.1 * j; this.#bones.head!.rotation.x -= 0.16 * j
+      for (const [side, k] of [['L', 1], ['R', -1]] as const) { this.#bones[`upperarm.${side}`]!.rotation.x -= 0.4 * arms; this.#bones[`upperarm.${side}`]!.rotation.z += 0.25 * k * arms; this.#bones[`forearm.${side}`]!.rotation.y -= 0.5 * k * arms }
+      this.#bones.tail1!.rotation.x += 0.25 * j; this.#bones.tail3!.rotation.x += 0.2 * j
+    }
+    if (s.body.sick && doing !== 'sleep') { // a sneeze: first back, then forward
+      const q = t % 37, back = THREE.MathUtils.smoothstep(q, 0, 0.8) * (1 - THREE.MathUtils.smoothstep(q, 0.8, 0.95)), out = THREE.MathUtils.smoothstep(q, 0.8, 0.95) * (1 - THREE.MathUtils.smoothstep(q, 1.1, 1.9))
+      this.#bones.head!.rotation.x += 0.5 * out - 0.35 * back; this.#bones.chest!.rotation.x += 0.35 * out - 0.12 * back
+      sneeze = q < 1.5 ? 1 : 0
+    }
+    if (z > 0.01) {
+      for (const [side, k] of [['L', 1], ['R', -1]] as const) { to(`upperarm.${side}`, z, -0.25, 0, -1.25 * k); to(`foot.${side}`, z, 1.15, 0, 0); to(`shin.${side}`, z, 0.25, 0, 0); to(`thigh.${side}`, z, -0.12, 0, 0) }
+      to('head', z, 0.12, 0.35, 0.1)
+      for (let i = 1; i <= 6; i++) to(`tail${i}`, z, i < 3 ? -0.5 : 0, 0.25, 0)
+      if (dead) { // on his side, a little curled, as if he slept
+        to('spine', z, 0.3, 0, 0); to('chest', z, 0.32, 0, 0); to('head', z, 0.42, 0, 0)
+        for (const [side, k] of [['L', 1], ['R', -1]] as const) { to(`upperarm.${side}`, z, -0.75, -0.2 * k, -1.25 * k); to(`forearm.${side}`, z, -0.7, -0.4 * k, 0); to(`thigh.${side}`, z, -0.8, 0, -0.16 * k); to(`shin.${side}`, z, 0.85, 0, 0); to(`foot.${side}`, z, 0.3, 0, 0) }
+        for (let i = 1; i <= 6; i++) to(`tail${i}`, z, i < 3 ? -0.5 : -0.05, -0.25, 0)
+      }
+    }
+    for (const [side, k] of [['L', 1], ['R', -1]] as const) set(`ear.${side}`, -0.75 * at[side].back, k * 0.9 * at[side].out, -k * 0.5 * at[side].back)
+    const chews = e * (s.activity.kind === 'eat' ? 0.3 * Math.max(0, chew) : 0), sings = o * (0.3 + 0.25 * Math.sin(t * 6.4) * Math.sin(t * 2.3))
+    set('jaw', 0.52 * Math.max(jaw, chews, sings, 0.7 * m.talk) * (1 - z), 0, 0)
+    const blink = sneeze || m.blink || t % 4.7 < 0.13 || t % 11.3 < 0.13 ? 1 : 0, shut = Math.max(blink, lids, 0.3 * this.#frail, THREE.MathUtils.smoothstep(z, 0.6, 1))
+    for (const lid of this.#lids) { lid.visible = shut > 0.01; lid.rotation.x = mix(-0.5, Math.PI / 2 + 0.05, shut) }
+
+    // Put the lowest foot on the ground. At rest it sits, so the hips decide.
+    this.#bones.hips!.position.copy(this.#hips)
+    this.#bones.hips!.position.x += shift
+    this.root.position.set(p.x, p.y, p.z)
+    this.root.rotation.set(0, this.#heading, 0)
+    this.root.updateMatrixWorld(true)
+    const v = new THREE.Vector3()
+    const lowest = Math.min(...['L', 'R'].map(k => this.#bones[`foot.${k}`]!.getWorldPosition(v).y - p.y)) / SCALE
+    this.#bones.hips!.position.y += mix(mix(0.09 - lowest, -0.27, r), 0, z)
+    if (z > 0.01) { // it lies on its back, in the bed or where it stood
+      const a = s.activity
+      if (a.kind === 'sleep') { const bed = a.on ? s.built.find(b => b.id === a.on) : undefined, turn = bed?.turn ?? p.heading, [x, c] = outOf({ x: p.x, z: p.z, turn }, bed ? 0.55 : 0.45, 0); this.#bed = { x, y: p.y + (bed ? 0.06 : -0.06), z: c, turn } }
+      const b = this.#bed ?? { x: p.x, y: p.y - 0.06, z: p.z, turn: this.#heading }, turn = b.turn
+      this.root.position.lerp(v.set(b.x, b.y + (dead ? 0.17 : 0), b.z), z)
+      this.root.quaternion.slerp(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), turn).multiply(ON_BACK).multiply(dead ? ON_SIDE : STRAIGHT), z)
+    }
+  }
+}

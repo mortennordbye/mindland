@@ -1,0 +1,33 @@
+# His life. A block disk fits best: every save waits for the disk.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: mindland-data
+  namespace: mindland
+  annotations:
+    # Argo CD must never delete him, also when this file or the whole app goes away.
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  accessModes:
+    - ReadWriteOnce
+  # storageClassName: the default class of the cluster
+  resources:
+    requests:
+      storage: 5Gi
+---
+# The second copy of him. It only helps on another disk than mindland-data, best on another machine.
+# Take a class or a volume with the reclaim policy Retain: a claim that is deleted must not take the copies with it.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: mindland-backup
+  namespace: mindland
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: ANOTHER_DISK # replace
+  resources:
+    requests:
+      storage: 5Gi

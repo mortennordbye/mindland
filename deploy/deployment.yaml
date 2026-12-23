@@ -1,0 +1,169 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mindland
+  namespace: mindland
+  annotations:
+    # Reloader restarts the pod when the key changes.
+    reloader.stakater.com/auto: "true"
+spec:
+  # Only one world may live from one folder. A second pod ends by itself ("A world runs already with these files").
+  replicas: 1
+  strategy:
+    # Recreate: RollingUpdate would start the new pod while the old one still has the folder.
+    type: Recreate
+  selector:
+    matchLabels:
+      app: mindland
+  template:
+    metadata:
+      labels:
+        app: mindland
+    spec:
+      # He asks nothing of the cluster.
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      # A name with a dot is asked as it is. The network policy lets no other name out, so a search domain in front of it would only fail.
+      dnsConfig:
+        options:
+          - name: ndots
+            value: "1"
+      # He is saved at SIGTERM, and the hidden browser gets at most 10 seconds to end.
+      terminationGracePeriodSeconds: 60
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: mindland
+          image: ghcr.io/mortennordbye/mindland:0.0.0 # replaced in kustomization.yaml
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: window
+              containerPort: 8940
+            - name: metrics
+              containerPort: 9464
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          env:
+            # off: the body moves by chance, no thought, and it costs nothing. on: Claude is his mind, his life counts
+            # and he can die. Turn it on only when the world, the copies and the alerts work.
+            - name: MIND
+              value: "off"
+            # Not optional: without the key a life would go on with no mind.
+            - name: ANTHROPIC_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: mindland-secret
+                  key: ANTHROPIC_API_KEY
+            # The most that one day may cost, in US dollars. After that he rests until midnight in Oslo.
+            - name: DAILY_LIMIT_USD
+              value: "1"
+            # The number of his land. The same number always makes the same land. It counts only at his very first start,
+            # so choose it before that. Without a real number here he does not start.
+            - name: SEED
+              value: NUMBER_OF_THE_LAND # replace
+            # Folders inside the volumes, because the root of a disk can have a "lost+found" that is not his.
+            - name: DATA_DIR
+              value: /data/life
+            - name: BACKUP_DIR
+              value: /backup/life
+            - name: HOST
+              value: 0.0.0.0
+            - name: PORT
+              value: "8940"
+            # Listens only on 127.0.0.1 of the pod, so the only way in is:
+            #   kubectl -n mindland port-forward deploy/mindland 8941   then http://localhost:8941/?admin
+            - name: ADMIN_PORT
+              value: "8941"
+            # "on" gives the window an Admin button with all his thoughts, for everybody who can open the window. There is no
+            # sign-in, so use it only when the route is private. Set it to "off" before the window becomes public.
+            - name: ADMIN_IN_WINDOW
+              value: "off"
+            - name: METRICS_PORT
+              value: "9464"
+            # The names under which people open the window. Under any other name it does not open.
+            - name: WINDOW_HOSTS
+              value: mindland.example.com # replace
+            # All proxies between a visitor and the pod, as addresses or blocks: the pod network of the gateway, and
+            # the ranges of a CDN in front of it. If one is missing, all its visitors share the limits of one visitor.
+            - name: TRUSTED_PROXY
+              value: 10.0.0.0/16 # replace
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: backup
+              mountPath: /backup
+            # The hidden browser keeps its profile here.
+            - name: tmp
+              mountPath: /tmp
+          # On the port of the numbers, because visitors can take all places at the window. So METRICS_PORT must stay.
+          # After a crash the start first waits 25 seconds to be sure that no other world has the folder.
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: metrics
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: metrics
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: metrics
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 5
+          # Measured on arm64: the world alone 115 to 145 MB, with the hidden browser at most 1.0 GB. The limit leaves
+          # room, because the browser grows until it starts again after 700 pictures. A picture takes about 9 seconds of
+          # one processor, at most every 2 minutes. The first one after a start takes 41 to 48, and it is ended after
+          # 60 seconds. So there is no limit for the processor on purpose.
+          resources:
+            requests:
+              cpu: 250m
+              memory: 1Gi
+            limits:
+              memory: 2Gi
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: mindland-data
+        - name: backup
+          persistentVolumeClaim:
+            claimName: mindland-backup
+        - name: tmp
+          emptyDir:
+            medium: Memory
+            sizeLimit: 512Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mindland
+  namespace: mindland
+  # The ServiceMonitor selects by this label.
+  labels:
+    app: mindland
+spec:
+  type: ClusterIP
+  selector:
+    app: mindland
+  ports:
+    - name: window
+      port: 8940
+      targetPort: window
+    # Only for Prometheus. No route may point here.
+    - name: metrics
+      port: 9464
+      targetPort: metrics

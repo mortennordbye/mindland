@@ -1,0 +1,74 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { APIConnectionTimeoutError } from '@anthropic-ai/sdk'
+import type Anthropic from '@anthropic-ai/sdk'
+import { save } from './keep.ts'
+import type { Client } from './mind.ts'
+
+/** Dollars for each million tokens: input, output, cache read. Haiku costs more above 100,000 tokens, which this app never sends. */
+const PRICES: Record<string, [number, number, number]> = {
+  'claude-haiku-5-5': [0.1, 0.5, 0.01],
+  'claude-sonnet-5-6': [2, 10, 0.1],
+  'claude-opus-5-6': [4, 20, 0.2],
+}
+const oslo = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Oslo' })
+
+export const hasPrice = (model: string) => model in PRICES
+export function priceOf(model: string, u: Anthropic.Usage): number {
+  const p = PRICES[model]
+  if (!p) throw new Error(`No price for the model "${model}"`)
+  const hour = u.cache_creation?.ephemeral_1h_input_tokens ?? 0, five = (u.cache_creation_input_tokens ?? 0) - hour
+  return (u.input_tokens * p[0] + five * p[0] * 1.25 + hour * p[0] * 2 + (u.cache_read_input_tokens ?? 0) * p[2] + u.output_tokens * p[1]) / 1e6
+}
+
+/** A request that got no answer in time can cost money all the same, and nobody says how much. So it counts as all that was sent, and an answer of the usual length. */
+const ANSWER = 2000, PICTURE = 400 // tokens
+export const counted = (client: Client, purse: Pick<Purse, 'pay'>): Client => ({
+  messages: { async create(body) {
+    try { return await client.messages.create(body) } catch (e) {
+      if (e instanceof APIConnectionTimeoutError) {
+        let pictures = 0
+        const text = JSON.stringify([body.system, body.tools, body.messages], (_, v) => (v?.type === 'image' ? (pictures++, 0) : v))
+        purse.pay(priceOf(body.model, { input_tokens: Math.ceil(text.length / 4) + pictures * PICTURE, output_tokens: ANSWER } as Anthropic.Usage))
+      }
+      throw e
+    }
+  } },
+})
+
+/** Counts what each day costs. The count survives a restart, so a restart cannot reset the limit. */
+export class Purse {
+  limit: number
+  #file: string
+  #day: string
+  #spent: number
+  #now: () => number
+
+  constructor(dir: string, limit: number, now: () => number = Date.now) {
+    if (!(limit > 0)) throw new Error('DAILY_LIMIT_USD must be more than 0')
+    this.limit = limit
+    this.#now = now
+    this.#file = join(dir, 'cost.json')
+    try {
+      const f = JSON.parse(readFileSync(this.#file, 'utf8')) as { day: string; spent: number }
+      if (typeof f.day !== 'string' || !(f.spent >= 0)) throw new SyntaxError()
+      this.#day = f.day; this.#spent = f.spent
+    } catch (e) {
+      const none = (e as NodeJS.ErrnoException).code === 'ENOENT'
+      if (!none && !(e instanceof SyntaxError)) throw e
+      this.#day = oslo.format(now()); this.#spent = none ? 0 : limit // nobody knows what a broken file had, so nothing more today
+    }
+  }
+
+  get today() {
+    const day = oslo.format(this.#now())
+    if (day !== this.#day) { this.#day = day; this.#spent = 0 }
+    return this.#spent
+  }
+  get empty() { return this.today >= this.limit }
+
+  pay(usd: number) {
+    this.#spent = this.today + usd
+    save(this.#file, { day: this.#day, spent: this.#spent })
+  }
+}

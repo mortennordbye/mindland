@@ -1,0 +1,970 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>How Mindland works</title><link rel="icon" href="../assets/icon.svg" type="image/svg+xml"><style>
+:root{--bg:#fafafa;--ink:#1d1d1f;--soft:#666;--line:#ddd;--card:#fff;--world:#3f7d4e;--body:#b0602b;--mind:#5b55a8;--you:#24749a;--care:#77706a}
+@media(prefers-color-scheme:dark){:root{--bg:#191816;--ink:#ece6da;--soft:#a79f90;--line:#3a362f;--card:#23211e;--world:#7fbf8d;--body:#e29a66;--mind:#a9a3ee;--you:#77bfe2;--care:#b8afa6}}
+body{font:16px/1.55 -apple-system,system-ui,sans-serif;max-width:1100px;margin:32px auto;padding:0 20px;color:var(--ink);background:var(--bg)}
+h1{font-size:28px;margin-bottom:4px}h2{font-size:20px;margin:38px 0 12px;border-bottom:1px solid var(--line);padding-bottom:4px}h3{font-size:16px;margin:0}
+.sub,.cap{color:var(--soft)}.sub{margin-top:0}.cap{font-size:14px}li{margin:4px 0}a{color:inherit}
+#loop{width:100%;height:auto;display:block}#loop text{fill:var(--ink);text-anchor:middle}#loop .n{font:600 17px system-ui}#loop .d,#loop .e{font:13.5px system-ui;fill:var(--soft)}
+#web{position:relative;display:grid;grid-template-columns:repeat(5,1fr);gap:12px 34px;align-items:start}#web svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+#web div{display:grid;gap:10px}#web b{font-size:14px;color:var(--c)}button{font:inherit;font-size:14px;line-height:1.3;text-align:left;color:inherit;background:var(--card);border:1px solid var(--line);border-left:4px solid var(--c);border-radius:6px;padding:8px 10px;min-height:44px;cursor:pointer;width:100%}
+button.off{opacity:.32}button[aria-pressed=true]{outline:2px solid var(--c)}.tag{font-size:12px;color:var(--soft);display:block}
+#one{border:1px solid var(--line);border-radius:8px;background:var(--card);padding:16px 20px;margin-top:18px;min-height:150px}#one h3{font-size:18px}#one .two{display:grid;grid-template-columns:1fr 1fr;gap:20px}#one h4{font-size:14px;margin:14px 0 2px;color:var(--soft)}#one ul{margin:4px 0;padding-left:20px}
+code{font-size:13px;overflow-wrap:anywhere}@media(max-width:760px){#web{grid-template-columns:1fr 1fr;gap:16px 12px}#web svg{display:none}#one .two{grid-template-columns:1fr;gap:0}}
+#look{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}#look button{padding:0;border-left-width:1px;overflow:hidden}#look img{display:block;width:100%;aspect-ratio:8/5;object-fit:cover}#look span{display:block;padding:6px 10px}
+figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;border-radius:6px}figcaption{color:var(--soft);font-size:14px;margin-top:4px}@media(max-width:760px){#look{grid-template-columns:1fr 1fr}}
+</style></head><body>
+<h1>How Mindland works</h1><p class="sub">What each part does, and how the parts affect each other. Kåre is the one who lives in it.</p>
+<h2>His world in pictures</h2><p class="cap">Choose a picture to read about that part.</p><div id="look"></div>
+<h2>The circle of his life</h2>
+<svg id="loop" viewBox="0 0 1000 330" role="img" aria-label="A circle: the world gives him what he sees and feels, he thinks, he acts, and the act changes the world and his body. At night his memory is sorted, and it returns in his thoughts."><defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="context-stroke"/></marker></defs>
+<g fill="none" stroke-width="2.5" marker-end="url(#a)"><path d="M250 80H378" stroke="var(--world)"/><path d="M620 80H748" stroke="var(--mind)"/><path d="M860 122V190Q860 262 780 262H624" stroke="var(--body)"/><path d="M376 262H220Q140 262 140 190V126" stroke="var(--body)"/><path d="M470 124V216" stroke="var(--mind)"/><path d="M530 216V126" stroke="var(--mind)"/></g>
+<g fill="var(--card)" stroke-width="2"><rect x="30" y="38" width="220" height="84" rx="10" stroke="var(--world)"/><rect x="380" y="38" width="240" height="84" rx="10" stroke="var(--mind)"/><rect x="750" y="38" width="220" height="84" rx="10" stroke="var(--body)"/><rect x="378" y="218" width="244" height="88" rx="10" stroke="var(--mind)"/></g>
+<text class="n" x="140" y="76">World and body</text><text class="d" x="140" y="100">weather, places, hunger, cold</text><text class="n" x="500" y="76">A thought</text><text class="d" x="500" y="100">about every 2 minutes, by Claude</text><text class="n" x="860" y="76">An act</text><text class="d" x="860" y="100">he chooses it himself</text><text class="n" x="500" y="256">Memory and dreams</text><text class="d" x="500" y="280">what stays, and who he is</text>
+<text class="e" x="314" y="66">sees, feels</text><text class="e" x="684" y="66">decides</text><text class="e" x="425" y="174">keeps it</text><text class="e" x="592" y="174">comes to mind</text><text class="e" x="730" y="250">becomes a memory</text><text class="e" x="282" y="250">changes how he feels</text></svg>
+<p class="cap">An act also changes the world itself: a fire burns, a shelter stands there, a fruit is gone.</p>
+<h2>All parts</h2><p class="cap">Choose a part. The lines show what it affects and what affects it.</p>
+<div id="web"></div><section id="one" aria-live="polite"></section>
+<h2>Rules that hold everywhere</h2><ul><li><b>Facts, never advice.</b> The world tells him what is true. It does not tell him what to do.</li><li><b>No lies.</b> Nothing says that he is in a simulation, and nothing says that he is not.</li><li><b>No numbers for him.</b> He feels words. The numbers are only for you.</li><li><b>The server decides, the window draws.</b> Both calculate his pose, the sky and the animals with the same rules, so each window shows the same.</li><li><b>What he feels inside is private.</b> The public window does not get it.</li><li><b>The body is free, thoughts cost money.</b> All that can work without Claude works without Claude.</li></ul>
+<h2>Files that belong to no single part</h2><ul id="other"></ul>
+<h2>How this page stays true</h2><p>All parts are in one list inside this file. A test reads the list and fails when a code file is missing from it, or when a line goes to a part that does not exist. So a new part cannot come in without its place here.</p><p>The pictures come from the real program with a made-up life. After a change that you can see, run <code>npm run build</code> and <code>npm run pictures</code>. Pictures named "planned" show what is not built yet.</p>
+<script type="application/json" id="parts">
+{
+ "groups": {
+  "world": "The world",
+  "body": "His body",
+  "mind": "His mind",
+  "you": "You",
+  "care": "Care"
+ },
+ "parts": [
+  {
+   "id": "land",
+   "group": "world",
+   "name": "Land",
+   "what": "What he stands on and walks round: the ground, the water, trees, rocks, caves and the places that stand out.",
+   "how": [
+    "Everything he does happens somewhere. The ground says where he can walk: not on steep banks, not in deep water. Through a ford he can walk.",
+    "His way goes from piece to piece of the endless land, and round each tree and each thing that he built. A long walk goes in parts of about 110 m. The way is planned once and stays the same for the whole walk, so he never goes back and forth.",
+    "The search for a way runs in small steps, and other work runs between them. For a far goal he can stand for some seconds first. The land round him is made ready before he needs it. When a goal is closed in all round, he goes as near as he can.",
+    "Things that stand out are landmarks: a lake, a pool, a river, a ford, a cave, a great tree, tall rocks, thick pines, berry bushes, a clay bank and long grass. They come from the land, so the same piece always has the same ones.",
+    "The program looks only at the land near a point, and keeps only the last pieces that somebody used. So a far walk does not make it slow.",
+    "The window draws grass and flowers only near the camera. Trees far away are flat pictures of themselves. So the large land is not slower than the small one."
+   ],
+   "to": {
+    "acts": "says where he can walk and what is within reach",
+    "eyes": "is what he sees",
+    "animals": "gives them water, trees and grass",
+    "materials": "each area has its own things to collect",
+    "seen": "hills and trees hide what is behind them"
+   },
+   "files": [
+    "src/shared/land.ts",
+    "src/shared/landmarks.ts",
+    "src/web/pieces.ts",
+    "src/web/worker.ts",
+    "src/web/garden.ts",
+    "src/web/cover.ts",
+    "src/web/trees.ts",
+    "src/web/rocks.ts",
+    "tools/build_garden.py"
+   ],
+   "state": "built",
+   "pics": [
+    [
+     "pictures/land.jpg",
+     "The garden from above, at midday."
+    ]
+   ]
+  },
+  {
+   "id": "endless",
+   "group": "world",
+   "name": "Endless land",
+   "what": "A number makes a whole land without an end. Each life has its own number, and nothing stops him, only hunger, cold, night and distance.",
+   "how": [
+    "The land is made in pieces of 48 m, only where somebody needs them. The same number always gives the same land, so the land itself is never saved.",
+    "Slow changes in how rough, wet and sunny it is decide where the forest, the pines, the stone hills, the berries, the clay and the meadows are. Rivers cut in. At a ford the water is shallow: the river goes on over it, he wades through, and he can drink there.",
+    "A fair start is a dry spot with water, food, wood, stone and things for a shelter in walking distance. The computer looks for the nearest one.",
+    "just new makes a world with its own number in its own folder. Two lives with good sense and without Claude try it for a year first. When one of them dies, the number is refused.",
+    "The saved world keeps the number and the spot where his life began. A window gets the same number, and makes the same land from it.",
+    "His way goes round what he cannot walk through. When a river lies between him and his home, he goes a long way round over a ford, also when it first leads away from home.",
+    "When he dies, the next life in the same folder begins on the same land, if just new made it.",
+    "The land of a living world never changes. New rules for land are only for new worlds. A test holds fixed marks of the land and of its landmarks, and it fails when one stone moves.",
+    "How to make a version 2: first copy terrain.ts and landmarks.ts as they are, and never change the copies. A saved world opens with the rules of its own version, in the server and in the window. The marks of version 1 stay in the test beside the new ones.",
+    "He wakes up on even, dry ground with room round him. When the fair spot is uneven, wet or in a rock, his life begins at the nearest good spot beside it."
+   ],
+   "to": {
+    "land": "is the ground, the water, the trees and the rocks",
+    "materials": "says where things grow and lie"
+   },
+   "files": [
+    "src/shared/terrain.ts",
+    "src/server/newland.ts",
+    "tools/new.ts"
+   ],
+   "state": "built"
+  },
+  {
+   "id": "materials",
+   "group": "world",
+   "name": "Materials and food in the land",
+   "what": "Sticks, logs, stones, clay, reeds, berries, nuts and more lie and grow all over the land.",
+   "how": [
+    "Each place has a number of pieces. When he takes some, you see fewer. They grow back slowly, wood and stone slowest.",
+    "Berries come in summer and nuts in autumn. In winter there is almost no food outside.",
+    "Only the places where he took something are saved, until they are full again.",
+    "Flint, nuts, clay and resin are rare. Far from where his life began there is more of them in one place."
+   ],
+   "to": {
+    "making": "gives him what he builds and cooks with",
+    "needs": "fruit and berries are food",
+    "seen": "he knows only the places that he saw"
+   },
+   "files": [
+    "src/shared/nature.ts",
+    "src/web/sources.ts"
+   ],
+   "state": "built"
+  },
+  {
+   "id": "seen",
+   "group": "mind",
+   "name": "What he has seen",
+   "what": "A place is there for him only after he saw it or was near it.",
+   "how": [
+    "Hills, trunks, mist and the night hide things.",
+    "He knows landmarks by what they are, until he gives them a name. Two pools side by side are one place for him.",
+    "He remembers 150 places and 1500 spots with things. When it is more, he forgets what is far from him and from his first home. Places with a name of his own stay.",
+    "He can give a place a name of his own, and walk there by that name.",
+    "He remembers how much was at a place when he last saw it. It can be different now.",
+    "When he looks at a place from near, he is told what lies or hangs there now, also when it is nothing. He can also look at the water, the sky, the ground and a tree, and walk to water that he sees or knows.",
+    "When water or a tree stops a walk, he is told so, and also when he did not move at all."
+   ],
+   "to": {
+    "thoughts": "he can only think of places that he knows",
+    "acts": "he walks to places that he knows"
+   },
+   "files": [
+    "src/shared/seen.ts",
+    "src/server/around.ts",
+    "src/server/sights.ts"
+   ],
+   "state": "built"
+  },
+  {
+   "id": "time",
+   "group": "world",
+   "name": "Time, weather and seasons",
+   "what": "One day of his is 8 hours for you. One year of his is 48 of his days, so 16 real days.",
+   "how": [
+    "Day and night always follow the clock. The season does not: when he waits because of us, his year waits with him. So he never comes back into a winter that he had no time to get ready for. The windows show the same season.",
+    "Sun, moon, rain, snow and mist are calculated from the time. So each window shows the same sky, and nothing has to be sent.",
+    "All of his life asks one clock for the time. So the trial life can run faster."
+   ],
+   "to": {
+    "needs": "makes him cold, wet and tired",
+    "land": "changes leaves, flowers and snow",
+    "animals": "decides when they are out",
+    "feelings": "rain and storms pull on his calm",
+    "caretaker": "gives the trial life a faster clock",
+    "taste": "rain, snow and the time of day have their own smells and sounds",
+    "sound": "rain, wind, birds and crickets follow the weather and the hour"
+   },
+   "files": [
+    "src/shared/clock.ts",
+    "src/shared/seasons.ts",
+    "src/shared/weather.ts",
+    "src/web/falling.ts",
+    "src/server/time.ts"
+   ],
+   "state": "built",
+   "pics": [
+    [
+     "pictures/time.jpg",
+     "Late in the evening. The light follows his own clock."
+    ]
+   ]
+  },
+  {
+   "id": "animals",
+   "group": "world",
+   "name": "Animals and finds",
+   "what": "A hedgehog, birds, fish and butterflies, and small things that arrive.",
+   "how": [
+    "The hedgehog trusts him only after days of calm, food and slow steps.",
+    "The hedgehog stays near its den. It looks at his house and comes with him only there. It walks round trees and water.",
+    "Some things come out of the water. When he lives far from where his life began, they lie at the water that is nearest to his home.",
+    "When it knows him and sits beside him, or eats what he gives, he is a little less alone. It never takes the place of a voice.",
+    "In his first year many small things lie there one morning. After that a new one comes only now and then, but they never end. What he has seen does not come again.",
+    "What is new becomes a fact that he is told once."
+   ],
+   "to": {
+    "eyes": "can be seen",
+    "memory": "big moments with them stay",
+    "needs": "gives him fun and company",
+    "habits": "he turns to them",
+    "sound": "birds sing, a fish jumps, the hedgehog snuffles"
+   },
+   "files": [
+    "src/server/wild.ts",
+    "src/shared/animals.ts",
+    "src/shared/finds.ts",
+    "src/web/wildlife.ts",
+    "src/web/things.ts"
+   ],
+   "state": "built",
+   "pics": [
+    [
+     "pictures/animals.jpg",
+     "The hedgehog, out for a walk in the garden."
+    ]
+   ]
+  },
+  {
+   "id": "needs",
+   "group": "body",
+   "name": "Needs",
+   "what": "Food, water, sleep, toilet, warmth, cleanliness, health, calm, fun, company and purpose.",
+   "how": [
+    "Each one falls with time and rises by what he does.",
+    "He never sees numbers. He feels words, such as \"You are hungry.\"",
+    "Stress, loneliness, boredom and a time without making are felt in his body, in other words each hour: a tight jaw, ears that listen for a voice, paws that feel empty. When it is over he feels that too, one time. He is never told what helps.",
+    "To be alone does not hurt at each moment. It comes over him for an hour or two and lets go again, more in the evening and after a visit. A letter, or the thought of somebody he likes, helps a little.",
+    "He feels that he has made nothing only when nothing came out of his paws for a day.",
+    "The 12 bars are only for you.",
+    "Health has reasons: thirst, hunger, cold, wet, too little sleep, illness and wounds take from it, each at its own speed. Water, food, warmth and rest give it back."
+   ],
+   "to": {
+    "thoughts": "he feels it, in words",
+    "feelings": "a low need pulls his mood down",
+    "acts": "a tired or sick body is slower",
+    "habits": "a cold body shivers, a tired one yawns",
+    "death": "when his health is at its end, he is dying"
+   },
+   "files": [
+    "src/shared/state.ts",
+    "src/shared/body.ts",
+    "src/server/heart.ts"
+   ],
+   "state": "built",
+   "pics": [
+    [
+     "pictures/needs.jpg",
+     "His needs. Red means that he lacks something now."
+    ]
+   ]
+  },
+  {
+   "id": "acts",
+   "group": "body",
+   "name": "What he can do",
+   "what": "Walk, look, eat, drink, sleep, wash, talk, gather, carry, try things, build, cook, draw, write and sing.",
+   "how": [
+    "He chooses the act. The world checks if it is possible and tells him what happened.",
+    "Each act takes time, and you see it.",
+    "His paws carry only a little. A heap, a basket, a box or a shelf keeps more. Food goes bad, more slowly when it is dry or cool."
+   ],
+   "to": {
+    "needs": "eating helps hunger, a fire helps cold",
+    "making": "work with his paws gives things",
+    "memory": "important acts become memories",
+    "past": "each change is recorded",
+    "habits": "what he does often becomes a habit",
+    "sound": "steps and work can be heard"
+   },
+   "files": [
+    "src/server/world.ts",
+    "src/server/wander.ts",
+    "src/web/raccoon.ts",
+    "src/web/words.ts"
+   ],
+   "state": "built",
+   "pics": [
+    [
+     "pictures/acts.jpg",
+     "He takes what lies on the ground."
+    ]
+   ]
+  },
+  {
+   "id": "making",
+   "group": "body",
+   "name": "Making and skills",
+   "what": "He makes tools and furniture, grows vegetables, cooks, writes and hangs up drawings. Practice makes him better.",
+   "how": [
+    "Each thing has rules, not a recipe: what is long and stiff can stand, what bends can bind, what is wet can stick. So different materials can lead to the same thing.",
+    "What he does and what he holds decide first what can come of it. His own words choose between those things: the thing that he names, and then looser words. When nothing fits, he is told what the material did.",
+    "Grass that he weaves is a mat, and leaves that he spreads are a bed. Both are the same soft place, and a mat is no second one. While it is thin, he is told that he feels the ground through it.",
+    "Wood for a fire that does not burn yet lies in a heap, and he can take it again. Only wood on other wood gets hot, so he is told when his wood rubs on something soft or on stone.",
+    "Nothing stands up beside a loose bed. He is told that, and that the bed is as it was, so he does not try the same for days.",
+    "With a sharp edge he cuts thin shavings from wood, and they catch a spark well. Without an edge nothing thin comes off.",
+    "A place with a name that he gave is a place to lay things and to work, when he stands there. When he is further away, he is told that it is too far.",
+    "Work on a large thing takes hours, and a voice or an animal can stop it. How far it came is told only when he looks up from it.",
+    "What he made well once becomes his knowledge, with his own name for it.",
+    "The first steps of a skill take days, the last ones years. When he does not do a thing for long, his paws get slower at it. Better skill gives straighter furniture, faster work and larger plants."
+   ],
+   "to": {
+    "needs": "gives purpose, food and calm",
+    "land": "what he builds stands there and is in the way",
+    "feelings": "a finished thing makes him proud",
+    "window": "you see it, and read a text that he leaves open"
+   },
+   "files": [
+    "src/server/making.ts",
+    "src/server/making-tools.ts",
+    "src/server/pages.ts",
+    "src/shared/made.ts",
+    "src/web/made.ts",
+    "src/web/page.ts",
+    "src/shared/craft.ts",
+    "src/server/trying.ts",
+    "src/web/goods.ts"
+   ],
+   "state": "built",
+   "pics": [
+    [
+     "pictures/making.jpg",
+     "He works at a part of his home."
+    ]
+   ]
+  },
+  {
+   "id": "survival",
+   "group": "body",
+   "name": "Survival",
+   "what": "He wakes up on the grass on an early spring morning, with nothing. He finds materials, tries things out and builds his home part by part.",
+   "how": [
+    "No list of recipes reaches him. He sees what holds, what falls down and why.",
+    "A home is made of parts: posts, beams, walls, roof halves, floor and door, at the place that he chooses. Work goes on over days, and he can stop and go on. Rain, tiredness and bad tools make it slow. Storms and snow wear the parts out, and he can mend them.",
+    "Rain, wind and cold come in where a part is missing. The cave is dry too.",
+    "A fire takes only so much wood. What does not go in stays with him, and a fire beside him does not burn what he builds with.",
+    "A fire needs dry fine stuff, wood and practice. Rain puts it out, and under a roof of leaves it is dangerous.",
+    "A tree has only so many low branches, and they need a month of his days to grow back. A fish trap wears out, and it takes from the fish that live there.",
+    "A stone basin holds only the rain that fell into it. Food in the pot goes where the pot goes.",
+    "A row in the garden belongs to its bed. What he does not take from a ripe row lies beside him.",
+    "When he has had a home for some time, a post with a box for letters stands near it one morning. When he lives in another home for some days, it stands there.",
+    "Leaves, sticks and wood that lie in the open go back into the ground with time. Under a roof they stay. A fire that burns never goes away, and only the oldest cold ash does.",
+    "He smells food that goes bad only when he is near it.",
+    "Without Claude, simple good sense keeps him alive. When he finds no way to a water, he leaves it for some hours and tries another one. npm run lives plays many such lives in fast time and shows if the world is fair.",
+    "Nothing kills him yet: health stops just before the end."
+   ],
+   "to": {
+    "needs": "real hunger, thirst and cold",
+    "making": "every thing he owns, he made",
+    "thoughts": "gives him a reason to act",
+    "people": "letters come when he has a home"
+   },
+   "files": [
+    "src/web/home.ts",
+    "src/web/hearth.ts",
+    "src/web/parts.ts",
+    "tools/lives.ts"
+   ],
+   "state": "built",
+   "pics": [
+    [
+     "pictures/survival.jpg",
+     "The first evening: a fire and a small shelter."
+    ],
+    [
+     "pictures/home.jpg",
+     "A home some weeks later."
+    ]
+   ]
+  },
+  {
+   "id": "habits",
+   "group": "body",
+   "name": "Habits and reactions",
+   "what": "The body lives between two thoughts: it turns to a bird, shivers, yawns. What he does often becomes a routine.",
+   "how": [
+    "He turns to a bird, a fish or a voice, yawns, scratches, shivers and warms his paws. This follows his body, his mood, the weather and the place.",
+    "A habit grows only from what he does himself, and fades without use. The body starts at most 3 in one of his days.",
+    "His own thought or a voice always wins, at once.",
+    "It costs nothing, because Claude is not asked."
+   ],
+   "to": {
+    "acts": "can start a small routine",
+    "memory": "he is told what his legs did, and may remember it",
+    "window": "you see him move between two thoughts"
+   },
+   "files": [
+    "src/shared/gestures.ts",
+    "src/shared/habits.ts",
+    "src/server/habits.ts",
+    "src/web/face.ts"
+   ],
+   "state": "built"
+  },
+  {
+   "id": "death",
+   "group": "body",
+   "name": "Danger, fear, age and death",
+   "what": "He can die, and he knows it. First he is weak, then in danger, then dying, and until the end he can still save himself. Fear comes only from real danger. He lives about 80 of his years, which is 3 to 4 of ours.",
+   "how": [
+    "Thirst, hunger, cold, illness, a wound and old age can kill him. When his health is at its end he is dying, for at least 4 of his hours, and longer when the reason is slow. When the reason is gone he comes back, slower than he fell.",
+    "Each step has words from his body, slower steps, less strength and another posture. A dying body goes only some steps at a time, and it cannot build. It can still drink, eat and make a fire. A new danger wakes him from sleep and rest. When he is dying and sleep or rest does not help him, his body wakes him again and again, so he never sleeps into death.",
+    "Fear goes up with danger, pain, storm and the dark, and goes away by itself when nothing harms him any more, also while he is still weak or very old. It takes his calm, so he comes to dislike the place where it happened. A time near death never fades far, comes back when he is afraid again, and comes into his dreams.",
+    "From the start he knows one fact of life: all that lives dies one day.",
+    "Late in life his face turns grey, he walks slower, sleeps more and gets tired sooner. In the last years he can be less healthy than before, and in the last weeks this goes to nothing. So age never comes as a surprise. What his body tells him and what the window says do not promise that he gets better then. The time in which his body waited does not make him older.",
+    "Technology never kills him. While his mind cannot act, his body waits. That is also so when many empty answers come in a row. Without a mind his body moves by chance: he gets hungry and cold, but nothing harms his health, he comes no nearer to death and he gets no older. When his mind should be on (MIND=on) and there is no key, nothing starts.",
+    "A death is final, if you do not bring him back by hand: see the guardian angel. The note died.json is written first, then the world, then a copy with the reason \"death\". He lies there for one of his days, and after that there is a grave with his name and his days. The animals, the weather and the plants go on. There are no thoughts and no cost. A thought that was on its way when he died is paid, but nobody has it.",
+    "npm run new-life lays the old life into the folder \"archive\" and lets the next start begin a new one. It refuses while he lives. When it is cut in the middle, no program starts here until you run it again."
+   ],
+   "to": {
+    "thoughts": "his body tells him how near the end is",
+    "feelings": "fear is a feeling, and it takes his calm",
+    "memory": "a time near death stays strong",
+    "night": "fear goes into his dreams",
+    "acts": "a weak or old body is slow and cannot do all",
+    "caretaker": "you get a message when he is in danger, when he is dying, when his life ends by age and when he died",
+    "revisions": "his death is noted, and no copy brings him back by itself",
+    "window": "you see how he is, and later the grave"
+   },
+   "files": [
+    "src/server/death.ts",
+    "src/shared/age.ts",
+    "src/web/grave.ts",
+    "src/web/life.ts",
+    "tools/new-life.ts"
+   ],
+   "state": "built"
+  },
+  {
+   "id": "angel",
+   "group": "care",
+   "name": "Guardian angel",
+   "what": "When his life is in danger you can heal him, and after a death you can bring him back. Only by hand, and only on the admin page. No visitor has these acts.",
+   "how": [
+    "\"Heal him\" works only when he is in danger or dying. After it he is out of danger, and the illness or the wound is gone, but he is weak, thin and tired. He feels: \"It is warm all at once, and your breath is calm. You do not know where the warmth came from.\"",
+    "\"Bring him back\" works while a dead life is there. It asks once more before it does it. It works also after a restart, and as often as you want. He wakes where he died: \"You open your eyes. You lie on the ground, and your body is stiff. There is a hole in what you remember.\" The time that he was dead does not make him older.",
+    "Before both acts a full copy of him is made. When no copy can be made, nothing is done and the page says why.",
+    "His death ends at one moment: all his files change together, and the note of his death goes away with them. When the power goes in the middle, he is dead as before, or the next start goes on and he lives.",
+    "After both, the warmth stays in him for some of his days, so that he has time to find water and to make a fire, also in deep winter.",
+    "About one of his days before the death is broken. Of the last hours nothing is left. Before that, a part is gone, and of a part only a short piece stays, made from the words, smells and feelings of the real memory. No Claude is asked for it. A piece comes to his mind without a day or a place: \"only a piece, and you do not know from when\".",
+    "What he wrote on paper stays as he wrote it. What he kept only in his head breaks too, also when it lies with his old things already. An answer of Claude that was still on its way when he died is thrown away.",
+    "He is never told that he was dead or that somebody helped. His wishes, plans, people and the text about himself lose what comes from that day, and the words about people say only what he remembers.",
+    "A small fear stays near what killed him, and one dark piece can come into some of his dreams. Both get weaker over many days.",
+    "The look back shows the truth: the death, and the time when he came back. The window says that he came back, but not how. The log on the admin page says it too.",
+    "An old body stays old. After a death by old age he comes back only for about one of his days."
+   ],
+   "to": {
+    "death": "ends a danger or a death",
+    "revisions": "makes a copy before and after, and ends the death in all files at once",
+    "night": "a dark piece can come into some dreams",
+    "memory": "breaks the last day before a death"
+   },
+   "files": [
+    "src/server/angel.ts",
+    "src/server/guardian.ts",
+    "src/shared/scar.ts",
+    "src/web/angel.ts"
+   ],
+   "state": "built"
+  },
+  {
+   "id": "eyes",
+   "group": "mind",
+   "name": "His eyes",
+   "what": "A picture of what is in front of him, from his own height.",
+   "how": [
+    "A hidden browser draws it with the same scene that you see. Its first picture can take some minutes on a slow computer, and then his body waits.",
+    "This browser never gets the key or other secrets. It runs in its own sandbox. In the container the sandbox is off, because it needs rights that the container does not have. There the walls of the container and the network rules hold it.",
+    "He gets a new picture only when the view has changed. This saves money."
+   ],
+   "to": {
+    "thoughts": "he sees it before he thinks"
+   },
+   "files": [
+    "src/server/eyes.ts",
+    "src/web/scene.ts"
+   ],
+   "state": "built",
+   "pics": [
+    [
+     "pictures/eyes.jpg",
+     "What he sees while he drinks at the pool. This picture goes to his mind."
+    ]
+   ]
+  },
+  {
+   "id": "thoughts",
+   "group": "mind",
+   "name": "Thoughts",
+   "what": "Claude Haiku 5.5. About every 2 minutes he gets what he sees, feels and hears, and decides.",
+   "how": [
+    "His first text is: \"Your name is Kåre. You can do whatever you want. You have the body of a raccoon, with dark grey fur, a ringed tail and paws that feel every small thing. You walk on two legs, you think and speak, and your paws can hold and make things. You live outside, between trees, grass and water. Your body needs water, food, warmth and sleep. Your days are your own. What reaches you is what you see, hear, smell, feel and remember yourself, and somebody else speaks only where it says so. What you do not say out loud is only a thought. It makes no sound, and nobody waits for it. Everything that lives gets old and dies one day: the trees, the animals, and you too. A body without water, food or warmth dies much sooner. What comes after death, nobody has told you.\"",
+    "There is no other instruction. All that follows is facts.",
+    "He knows what body he has, and also that he thinks, speaks and makes things. So he does not have to invent a body, and he does not play an animal from a book.",
+    "Each act has a place for what is in his head while he does it. Without it he told what he did, like a report. Only you see these thoughts, on the admin page.",
+    "He has no clock. The time comes to him in words, like \"late in the morning\".",
+    "An act that did not work is kept as that. It ends no plan of his, and it does not become something that he likes. When he sleeps or rests much shorter than he meant to, he is told so.",
+    "A long conversation starts again from his memory, so it stays cheap. Only what came after its beginning counts, because a late life begins with more to remember. What came of his last acts goes over into the new one.",
+    "When Claude gives no good answer (no contact, a refusal, or an answer that was cut), it is our fault and not his: his body waits, the next try comes later each time, and all that he was not told comes again.",
+    "Words that Claude refused to answer are not sent again. They stay in the log, and he is told nothing about it."
+   ],
+   "to": {
+    "acts": "he decides what to do",
+    "feelings": "he can give a feeling his own word",
+    "wishes": "he can want something",
+    "memory": "he can keep a moment on purpose",
+    "cost": "each thought costs a little"
+   },
+   "files": [
+    "src/server/mind.ts",
+    "src/server/talk.ts"
+   ],
+   "state": "built"
+  },
+  {
+   "id": "memory",
+   "group": "mind",
+   "name": "Memory",
+   "what": "Moments with a time, a place and a feeling. Weak ones fade, and those that come back get stronger.",
+   "how": [
+    "Before a thought, a few memories that fit come to mind: the same place, the same words, or a similar mood.",
+    "What comes back on many days stays longer, but all of it gets paler with the years. So his last years come to mind the most, a part of the strong early days stays for life, and any old day can come back when it fits.",
+    "A dream is made of the day, of some moments from the last weeks, and of a few from long ago. They are never always the same.",
+    "He keeps at most 4000 moments.",
+    "After he came back from a death, the memory of his last day has a hole, and only some pieces are left.",
+    "His diary, his texts, his dreams and his old wishes have no end. The last ones are in the files that are saved at each change. Older ones go to files that only grow (diary-old, pages-old, dreams-old, selves-old and wishes-old), so a save is as quick after years as on the first day.",
+    "He can turn back in his diary to any day. With many texts he sees those on top, and a word that he still knows leads him to an old one."
+   ],
+   "to": {
+    "thoughts": "old moments come to mind",
+    "night": "is sorted while he sleeps"
+   },
+   "files": [
+    "src/server/memory.ts",
+    "src/server/diary.ts",
+    "src/server/pages.ts",
+    "src/server/shelf.ts"
+   ],
+   "state": "built"
+  },
+  {
+   "id": "feelings",
+   "group": "mind",
+   "name": "Feelings",
+   "what": "A mood that follows his body and what happens, slowly.",
+   "how": [
+    "He can put his own word on it, and that word counts.",
+    "When his body is in need he is told the need, and not that he feels good."
+   ],
+   "to": {
+    "memory": "a strong feeling makes a strong memory",
+    "acts": "a sad body walks slowly and low",
+    "taste": "what he feels at a place becomes a like or a dislike"
+   },
+   "files": [
+    "src/shared/state.ts"
+   ],
+   "state": "built"
+  },
+  {
+   "id": "night",
+   "group": "mind",
+   "name": "Dreams and who he is",
+   "what": "Once in each night he dreams, decides what stays, and may write who he is. This is Claude Sonnet 5.6.",
+   "how": [
+    "The text about himself starts empty. Only he writes it.",
+    "He sleeps until the morning when it is dark or when he is tired at night. A nap in the day brings no dream.",
+    "The dream gets only what he really did, from the whole day. When a dream fails, it is tried again later in the same night, with at most three answers that cost money.",
+    "Another model can dream: set DREAM_MODEL. Its cost counts in the same daily limit. When its answer is bad, or when it cannot be reached two times, the model of the day dreams. When that fails too, he wakes up without a dream and keeps his memories, his wishes and his text about himself as they were.",
+    "The dream is a question of its own. No thinking goes from one model to the other."
+   ],
+   "to": {
+    "memory": "decides what stays",
+    "wishes": "can change what he wants",
+    "thoughts": "he wakes up with a view of himself"
+   },
+   "files": [
+    "src/server/mind.ts"
+   ],
+   "state": "built",
+   "pics": [
+    [
+     "pictures/night.jpg",
+     "He sleeps. In this time his day becomes memories and a dream."
+    ]
+   ]
+  },
+  {
+   "id": "wishes",
+   "group": "mind",
+   "name": "Wishes",
+   "what": "What he wants, in his own words. At most 7 at one time.",
+   "how": [
+    "They come back to him in the morning or at the time that he named. A wish for a person comes one time in each visit."
+   ],
+   "to": {
+    "thoughts": "an open wish comes back to him",
+    "feelings": "a wish that comes true lifts him"
+   },
+   "files": [
+    "src/server/wishes.ts"
+   ],
+   "state": "built"
+  },
+  {
+   "id": "people",
+   "group": "mind",
+   "name": "People",
+   "what": "Who talked to him, by name, and what he knows about them.",
+   "how": [
+    "He misses somebody he knows well after 3 of his days.",
+    "A visitor can have nearly any name. A name that sounds like the world, his thoughts, his memory or himself (\"The wind\", \"You remember\", his own name) does not reach him. Then a voice without a name has spoken.",
+    "The words of a visitor stand in quotes, and no quote sign inside them can end them.",
+    "A letter is not a visit: he knows who wrote, but only a voice has spoken to him."
+   ],
+   "to": {
+    "thoughts": "he knows who speaks",
+    "needs": "a visit is company"
+   },
+   "files": [
+    "src/server/people.ts",
+    "src/server/speech.ts"
+   ],
+   "state": "built",
+   "pics": [
+    [
+     "pictures/people.jpg",
+     "A letter to him."
+    ]
+   ]
+  },
+  {
+   "id": "taste",
+   "group": "mind",
+   "name": "Taste, senses and will",
+   "what": "He learns what he likes. He hears and smells. In quiet moments, old things come up by themselves.",
+   "how": [
+    "A place, a food, the weather, an animal or a person slowly gets a hidden value from what he felt there. When it is clear, he notices it once.",
+    "Too much of the same makes it dull, and a rest brings it back.",
+    "He hears, smells and feels at most two things in one thought, and often none.",
+    "In quiet moments one thing comes up by itself: an old memory, an open wish, his own words about something he meant to do, or something near that he never looked at.",
+    "We choose nothing for him. It grows from his own life."
+   ],
+   "to": {
+    "feelings": "what he likes lifts him",
+    "memory": "a smell brings back an old moment",
+    "wishes": "gives him reasons to want something",
+    "thoughts": "sounds, smells and quiet moments reach him",
+    "sound": "his senses decide what you hear"
+   },
+   "files": [
+    "src/server/taste.ts",
+    "src/shared/senses.ts",
+    "src/server/will.ts",
+    "src/server/inner.ts"
+   ],
+   "state": "built"
+  },
+  {
+   "id": "window",
+   "group": "you",
+   "name": "The window",
+   "what": "The 3D page. You look in, fly around and see his day and his bars.",
+   "how": [
+    "It only looks. The world goes on without it.",
+    "You can fly as in Minecraft: W A S D, Space up, Shift down. F brings you back to him. On a touch screen there are small buttons for this: hold one to fly.",
+    "The world sends a sign of life every 25 seconds. When nothing came for about a minute, the page says that there is no contact and tries again.",
+    "The browser keeps your name, the sound and the bars for next time. When it may not, the page still works.",
+    "Of his diary you see only the last page that he wrote. What he only thought is not shown.",
+    "One visitor can say 6 things in 10 minutes and 40 in a day, and write 5 letters in a day. All visitors together: 300 things and 20 letters in a day. So nobody can fill his day or his memory. All computers of one home count as one visitor.",
+    "At most 200 windows are open at the same time, and 20 from one home. No more than 500 connections are open in all, and 100 from one home. Who begins a request must end it in about 15 seconds. The health check and his own eyes have another way in, so visitors cannot take their place.",
+    "It opens only under the names 127.0.0.1 and localhost, and the names and addresses in WINDOW_HOSTS. Under another name it says which setting is missing. So a strange web page cannot read it in secret.",
+    "On a server with a proxy in front, set TRUSTED_PROXY to its address or block (10.42.0.0/16). Without it all visitors count as one."
+   ],
+   "to": {
+    "people": "he hears you when you talk or write",
+    "needs": "an open window is a little company"
+   },
+   "files": [
+    "src/server/window.ts",
+    "src/server/visitors.ts",
+    "src/web/main.ts",
+    "src/web/view.ts",
+    "src/web/scene.ts",
+    "src/web/stream.ts",
+    "src/web/names.ts",
+    "src/web/letters.ts",
+    "src/web/fly.ts",
+    "src/web/keys.ts",
+    "src/web/touch.ts",
+    "src/web/store.ts"
+   ],
+   "state": "built",
+   "pics": [
+    [
+     "pictures/window.jpg",
+     "What each visitor sees."
+    ]
+   ]
+  },
+  {
+   "id": "sound",
+   "group": "you",
+   "name": "Sound",
+   "what": "You hear his world: rain, wind, fire, water, birds, crickets, the owl, his steps and his work.",
+   "how": [
+    "Beside him you hear what he hears. When you fly, you hear what is at that spot.",
+    "What sounds, and how loud, comes from the same senses that he has. So a new sound for him is a new sound for you.",
+    "All sounds are made in the browser from noise and tones. There are no sound files.",
+    "It is off until you turn it on, with the button under the clock or the key V.",
+    "A past that stands still or runs fast is quiet. The page about his life is quiet too."
+   ],
+   "to": {},
+   "files": [
+    "src/web/sound.ts"
+   ],
+   "state": "built"
+  },
+  {
+   "id": "admin",
+   "group": "you",
+   "name": "Admin",
+   "what": "What he thinks, says to himself, remembers, wants and dreams.",
+   "how": [
+    "It shows, and it changes nothing of him, except when you use the guardian angel.",
+    "With ADMIN_IN_WINDOW=on the window has an Admin button, for everybody who can open the window. They can use the guardian angel too. So use it only at home, and turn it off before the window is public. \"just dev\" has it on. At most 60 admin pages are open at once, 20 from one home.",
+    "Only our own page and a direct visit get an answer, no other web page.",
+    "It also has its own address, only on this computer, and without that setting the window does not have it at all. \"just admin\" opens it, and the program prints the address at the start.",
+    "The port is a free one, or the one in ADMIN_PORT. On a server, set ADMIN_PORT and reach it from your computer with ssh -L or kubectl port-forward.",
+    "When the window shows a moment of the past, every list here stops at that moment, also his days and the raw text."
+   ],
+   "to": {
+    "angel": "has the buttons to heal him and to bring him back"
+   },
+   "files": [
+    "src/server/admin.ts",
+    "src/server/journal.ts",
+    "src/web/admin.ts"
+   ],
+   "state": "built",
+   "pics": [
+    [
+     "pictures/admin.jpg",
+     "The admin page lies over the garden. This is a made-up life."
+    ]
+   ]
+  },
+  {
+   "id": "past",
+   "group": "you",
+   "name": "Back in time and map",
+   "what": "Watch any past moment, see how he grew, and see where he is.",
+   "how": [
+    "Each change of the state is one line in a file for his day. A day that is over is packed and never written again.",
+    "The long view of his life is kept ready, so many visitors do not hold up the world.",
+    "The window works out any moment again from these lines, with the same rules as the live picture.",
+    "A public window never gets his thoughts, feelings, letters or what people said to him. Only the page behind the scenes does.",
+    "When the world is put back to an older moment, the record goes on and says which time was taken back.",
+    "Days on which the computer was off have no record. The way forward or back goes over them to the next day that has one.",
+    "The map shows the ground, what he built, the way he walked today and the names of the places. A click flies there.",
+    "It only looks. He does not know about it."
+   ],
+   "to": {
+    "window": "shows an old moment",
+    "admin": "shows what he thought then",
+    "revisions": "the second copy takes the record too"
+   },
+   "files": [
+    "src/shared/past.ts",
+    "src/server/past.ts",
+    "src/web/past.ts",
+    "src/web/progress.ts",
+    "src/web/map.ts",
+    "src/web/known.ts",
+    "tools/made-life.ts"
+   ],
+   "state": "built",
+   "pics": [
+    [
+     "pictures/past.jpg",
+     "A moment of an earlier day."
+    ],
+    [
+     "pictures/map.jpg",
+     "The large map."
+    ]
+   ]
+  },
+  {
+   "id": "cost",
+   "group": "care",
+   "name": "Money",
+   "what": "Counts each request and stops at the limit of $1 a day.",
+   "how": [
+    "At the limit he rests until midnight.",
+    "A request that gets no answer in time counts too, with a guess of its cost.",
+    "Measured in a trial life of two of his days, without pictures: about 16 cents for one of our days, with three of his nights in it. Half of that is the dreams."
+   ],
+   "to": {
+    "thoughts": "no money, no thought"
+   },
+   "files": [
+    "src/server/cost.ts"
+   ],
+   "state": "built"
+  },
+  {
+   "id": "revisions",
+   "group": "care",
+   "name": "Copies of him",
+   "what": "A full copy at each start and every 2 hours.",
+   "how": [
+    "If a file of him breaks or is lost, he gets the newest copy at the next start. If that copy is broken too, he gets the one before it. The log and the numbers for your home lab say so. Older ones come back only by hand.",
+    "When it is not sure what is right, nothing starts and nothing changes: two broken copies, a file that the disk does not give, a time after now, or files that somebody changed in the middle. The program says what is wrong and what you can do.",
+    "All files of a copy change places together, in the same way as in an update. A cut at any point leaves him as he was, or the next start goes on with it.",
+    "When the clock says a time before he lived last, he does not start. Set the clock right. If the clock was wrong before and is right now: npm run revisions right-clock.",
+    "When the clock goes back while he lives, his time first goes on as before. If the clock is right again within an hour, nothing has happened to him. If it stays, his times go back with it, and he is as old as before.",
+    "The last 12 copies stay, then one for each hour of 2 days, one for each day of 60 days, and one a week. The one of his death, the one when he came back, those made by hand and those before an update stay for ever. A copy is not made when it would take the room that his world needs.",
+    "The folder of the second copy needs a mark that you make once: npm run revisions prepare-backup. Without it nothing is copied, because a disk that is not there looks like an empty folder.",
+    "When a snapshot of his disk was put back, or he lived on from the second copy while his first disk was away, there can be two ways of his life. Then nothing starts and nothing is copied, and you choose: npm run revisions this-one for the life in the folder, or npm run revisions restore newest from backup for the other one.",
+    "After a power cut he has slept. He is as he was before: nothing bad happened to him, and a danger that he was in is still there.",
+    "After a real death, no older copy comes back by itself, also when the last copy is broken or the note of his death is lost. Only you can do it, with npm run revisions restore or with the guardian angel.",
+    "Only one world can live from one folder, also when two containers have the same folder. The file \"running\" says who has it, and changes every 5 seconds.",
+    "A second start is refused while the first one lives. After a crash in another container it waits about 25 seconds. On the same computer it does not wait.",
+    "A world that stood still for long and finds another one in its place ends, and writes nothing.",
+    "On a server, use the strategy Recreate, so that the old program ends before the new one starts.",
+    "A disk that is full or takes nothing does not end him. His body waits, all is written when it works again without a restart, and you get a message.",
+    "Before anything of him is changed, the start checks that the page is built and the ports are free, and that no two of them are the same.",
+    "The list of the copies (npm run revisions) shows the version of each one."
+   ],
+   "to": {
+    "upgrade": "gives it a full copy before each update",
+    "memory": "keeps it safe",
+    "acts": "the world goes on where it was",
+    "death": "while his body waits, he cannot die"
+   },
+   "files": [
+    "src/server/revisions.ts",
+    "src/server/keep.ts",
+    "src/server/pause.ts",
+    "tools/revisions.ts",
+    "tools/name.ts",
+    "src/server/running.ts"
+   ],
+   "state": "built"
+  },
+  {
+   "id": "upgrade",
+   "group": "care",
+   "name": "Safe updates",
+   "what": "New versions of the program can come while he lives. His saved life moves to the new form in small steps, and he is still the same.",
+   "how": [
+    "His saved life has a version number. At a start, one small step for each new version brings an older life to the form of today. A new life has the newest number.",
+    "First a full copy of him is made. Then the new files are written beside the old ones, and they are read again and checked: every value that was there must be the same. A step that changes one on purpose must name it. New ones may come.",
+    "Only then they change places, in a way that a power cut cannot break. The next start goes on where it was cut.",
+    "If a step or the check fails, his files stay as they were. The program does not start, and says what is wrong and how to go back. It never starts a new life instead.",
+    "A life that is newer than the program, or in a land that the program cannot make, is refused and not touched. An update never moves him to another land.",
+    "An update costs him no time: it is the same as any other time when the program is off.",
+    "To add a field, do four things. Change the type. Name the field in FIELDS in src/server/upgrade.ts. Add a step at the end of STEPS there, with plain values. Then run \"npm run saves\", and commit test/saves with it. A test fails when one of them is missing.",
+    "test/saves has a small made-up life of each version. The tests open every one, let him live a day, and check that he is the same."
+   ],
+   "to": {
+    "acts": "gives it a life in the form of today",
+    "memory": "brings it over, and checks that nothing is lost"
+   },
+   "files": [
+    "src/server/upgrade.ts",
+    "tools/saves.ts"
+   ],
+   "state": "built"
+  },
+  {
+   "id": "caretaker",
+   "group": "care",
+   "name": "Caretaker and trial life",
+   "what": "Messages to you when something is wrong, a second copy on another disk, and a test life in fast time.",
+   "how": [
+    "Your home lab reads numbers from him, never his words or names, and sends you a message: he does not think, he runs without his mind, the money is gone, he is unhappy for a whole day, he is in danger, he is dying, he is near the end of a long life, he came back from a copy, his life cannot be saved, or a copy is missing.",
+    "The second copy lies on another disk and is read again after each copy.",
+    "The trial life runs 10 of his days in about an hour, with visitors from a script, and writes a report. It shows if survival is fair before the real life begins."
+   ],
+   "to": {
+    "revisions": "copies them to another place",
+    "window": "tells you when he needs you"
+   },
+   "files": [
+    "src/server/metrics.ts",
+    "tools/trial.ts",
+    "tools/virtual.ts",
+    "tools/report.ts",
+    "tools/visitors.json",
+    "tools/old-life.ts",
+    "deploy/alerts.yaml",
+    "deploy/servicemonitor.yaml"
+   ],
+   "state": "built"
+  },
+  {
+   "id": "server",
+   "group": "care",
+   "name": "Life on a server",
+   "what": "An image with all that he needs, and the files for a cluster (Kubernetes).",
+   "how": [
+    "The image has the program, the built page and a small browser for his eyes. It does not run as root, and it can write only to his folder and to /tmp.",
+    "He begins without a mind there. Only MIND=on gives him one, and then his key must be there.",
+    "The number of his land is chosen before his first start. Without a number he does not start in the cluster.",
+    "His life and the second copy are on two volumes. Argo CD never deletes them. The place of the second copy is prepared once by hand.",
+    "Visitors come only through the gateway, and only to the window. The program can reach only the Claude API. The admin page opens only with kubectl port-forward.",
+    "Each change of the code is checked and the image is built for two kinds of processors. Nothing is published by itself."
+   ],
+   "to": {
+    "window": "opens it to visitors",
+    "revisions": "gives the second copy its own volume",
+    "eyes": "has the hidden browser in it",
+    "cost": "sets the limit and holds the key"
+   },
+   "files": [
+    "Dockerfile",
+    ".dockerignore",
+    ".env.example",
+    ".github/workflows/ci.yml",
+    ".github/dependabot.yml",
+    "deploy/kustomization.yaml",
+    "deploy/namespace.yaml",
+    "deploy/externalsecret.yaml",
+    "deploy/volumes.yaml",
+    "deploy/prepare-backup.yaml",
+    "deploy/deployment.yaml",
+    "deploy/httproute.yaml",
+    "deploy/ciliumnetworkpolicy.yaml",
+    "deploy/application.yaml"
+   ],
+   "state": "built"
+  }
+ ],
+ "other": {
+  "README.md": "what this is and how to start it",
+  "CREDITS.md": "where the models, textures and sounds come from",
+  "LICENSE": "what you may do with the code",
+  "assets/raccoon.LICENSE": "what you may do with the raccoon model",
+  "SECURITY.md": "what is protected, and how to report a hole",
+  "assets/icon.svg": "the icon of the project and of the window",
+  "src/server/index.ts": "starts everything and connects the parts",
+  "src/web/admin.html": "the admin page itself",
+  "tools/export_raccoon.py": "makes the raccoon model file",
+  "tools/set-key.sh": "stores the Claude key without showing it",
+  "tools/doc-pictures.ts": "makes the pictures of this page again",
+  "tools/dev.ts": "starts the garden for work on the code: just dev"
+ }
+}
+</script>
+<script>
+const {groups,parts,other}=JSON.parse(document.getElementById('parts').textContent),by=Object.fromEntries(parts.map(p=>[p.id,p])),web=document.getElementById('web'),one=document.getElementById('one'),NS='http://www.w3.org/2000/svg',STATE={work:'in work',next:'comes next'}
+const el=(n,t='',c='')=>{const e=document.createElement(n);e.textContent=t;if(c)e.className=c;return e},svg=document.createElementNS(NS,'svg'),btn={};let now
+for(const [g,name] of Object.entries(groups)){const d=el('div');d.style.setProperty('--c',`var(--${g})`);d.append(el('b',name));for(const p of parts.filter(p=>p.group===g)){const b=el('button',p.name);if(STATE[p.state])b.append(el('span',STATE[p.state],'tag'));b.onclick=()=>show(p.id);btn[p.id]=b;d.append(b)}web.append(d)}
+web.prepend(svg);svg.setAttribute('aria-hidden','true')
+function lines(){svg.replaceChildren();const o=web.getBoundingClientRect(),p=by[now];const draw=(a,b,c)=>{const A=btn[a].getBoundingClientRect(),B=btn[b].getBoundingClientRect(),same=Math.abs(A.left-B.left)<5,r=B.left>A.left,x1=(r||same?A.right:A.left)-o.left,x2=(same?B.right:r?B.left:B.right)-o.left,y1=A.top+A.height/2-o.top,y2=B.top+B.height/2-o.top,k=same?24:(x2-x1)/2,l=document.createElementNS(NS,'path');l.setAttribute('d',`M${x1} ${y1}C${x1+k} ${y1} ${same?x2+k:x2-k} ${y2} ${x2} ${y2}`);l.setAttribute('fill','none');l.setAttribute('stroke',`var(--${c})`);l.setAttribute('stroke-width','2');l.setAttribute('marker-end','url(#a)');svg.append(l)}
+for(const t in p.to)draw(now,t,p.group);for(const q of parts)if(now in q.to)draw(q.id,now,q.group)}
+const image=(src,alt)=>{const i=el('img');i.src=src;i.alt=alt;return i},picture=([src,text])=>{const f=el('figure');f.append(image(src,text),el('figcaption',text));return f}
+for(const id of ['land','time','acts','making','night','animals','eyes','past']){const p=by[id],b=el('button');b.append(image(p.pics[0][0],p.pics[0][1]),el('span',p.name));b.onclick=()=>{show(id);one.scrollIntoView({behavior:'smooth',block:'start'})};document.getElementById('look').append(b)}
+function show(id){now=id;const p=by[id],from=parts.filter(q=>id in q.to),near=new Set([id,...Object.keys(p.to),...from.map(q=>q.id)]);for(const k in btn){btn[k].classList.toggle('off',!near.has(k));btn[k].setAttribute('aria-pressed',k===id)}
+const list=(title,rows)=>{const d=el('div');d.append(el('h4',title));const u=el('ul');for(const [n,t] of rows){const li=el('li');li.append(el('b',n),`: ${t}`);u.append(li)}d.append(rows.length?u:el('p','Nothing.'));return d},two=el('div','','two'),how=el('ul');for(const h of p.how)how.append(el('li',h));two.append(list('It affects',Object.entries(p.to).map(([k,t])=>[by[k].name,t])),list('It is affected by',from.map(q=>[q.name,q.to[id]])))
+one.replaceChildren(el('h3',p.name+(STATE[p.state]?` (${STATE[p.state]})`:'')),el('p',p.what),...(p.pics??[]).map(picture),how,two);if(p.files.length){const f=el('p','','cap');f.append('Code: ',el('code',p.files.join(', ')));one.append(f)}lines();history.replaceState(null,'','#'+id)}
+for(const [f,t] of Object.entries(other)){const li=el('li');li.append(el('code',f),`: ${t}`);document.getElementById('other').append(li)}
+addEventListener('resize',lines);show(by[location.hash.slice(1)]?location.hash.slice(1):'thoughts')
+</script></body></html>

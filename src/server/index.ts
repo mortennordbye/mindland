@@ -1,0 +1,97 @@
+import { createServer, type Server } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { join } from 'node:path'
+import Anthropic from '@anthropic-ai/sdk'
+import type { View } from '../shared/state.ts'
+import { admin } from './admin.ts'
+import { counted, hasPrice, Purse } from './cost.ts'
+import { Eyes } from './eyes.ts'
+import { Journal } from './journal.ts'
+import { forLife } from './keep.ts'
+import { Memory } from './memory.ts'
+import { openMetrics } from './metrics.ts'
+import { CONTACT, Mind } from './mind.ts'
+import { Past } from './past.ts'
+import { guardian } from './guardian.ts'
+import { heal, keepBefore, sameWay, watchOver, type Safe } from './revisions.ts'
+import { take, type Hold } from './running.ts'
+import { refuseNewer, upgrade } from './upgrade.ts'
+import { whoAsks } from './visitors.ts'
+import { wander } from './wander.ts'
+import { missing, namesOf, openWindow, outside, own } from './window.ts'
+import { refuseOld, World } from './world.ts'
+
+const root = join(import.meta.dirname, '../..'), dist = join(root, 'dist'), env = process.env
+const dir = env.DATA_DIR ?? join(root, 'data')
+const port = Number(env.PORT ?? 8940), host = env.HOST ?? '127.0.0.1', adminPort = Number(env.ADMIN_PORT ?? 0) // 0: any free one
+const model = env.MODEL ?? 'claude-haiku-5-5', dreams = env.DREAM_MODEL ?? 'claude-sonnet-5-6', limit = Number(env.DAILY_LIMIT_USD ?? 1), thinks = !!env.ANTHROPIC_API_KEY && env.MIND === 'on'
+const stop = (e: unknown): never => { console.error(e instanceof Error ? e.message : e); process.exit(1) }
+const portOf = (s: { address(): unknown }) => (s.address() as AddressInfo).port, listens = (s: Server, port: number, host: string) => new Promise<void>((done, no) => { s.once('error', no); s.listen(port, host, () => done()) })
+let hold!: Hold, whoIs!: ReturnType<typeof whoAsks>
+try {
+  whoIs = whoAsks(env.TRUSTED_PROXY)
+  if (env.MIND === 'on' && !env.ANTHROPIC_API_KEY) throw new Error('MIND=on, but there is no key in ANTHROPIC_API_KEY. Without it something else would move his body, so nothing was started. Set the key, or MIND=off for a world without a mind.')
+  refuseOld(dir); refuseNewer(dir) // before anything is written
+  // All that can stop a start comes before he is changed in any way: a program that cannot run must not bring him to its version.
+  const no = missing(dist)
+  if (no.length) throw new Error(`The page is not built: ${no.join(', ')} ${no.length > 1 ? 'are' : 'is'} missing. Run: npm run build`)
+  for (const m of [model, dreams]) if (thinks && !hasPrice(m)) throw new Error(`No price for the model "${m}"`)
+  if (thinks && !(limit > 0)) throw new Error('DAILY_LIMIT_USD must be more than 0')
+  const tests: Server[] = []
+  hold = await take(dir, () => stop('Another world runs with these files now. This one stood still for too long, so it ends and writes nothing.'))
+  for (const [p, h] of [[port, host], [adminPort, '127.0.0.1'], [Number(env.METRICS_PORT ?? 0), host]] as const) { const s = createServer(); await listens(s, p, h); tests.push(s) } // all are open together, so two with the same number are seen
+  await Promise.all(tests.map(s => new Promise(r => s.close(r))))
+} catch (e) { hold?.end(); stop(e) }
+process.on('exit', () => hold.end()) // also after a fault, so that the next start does not have to wait
+forLife({ mine: () => hold.check() })
+const backup = env.BACKUP_DIR || undefined
+try {
+  const healed = heal(dir, Date.now(), backup)
+  if (healed) console.error(healed)
+  if (backup) await sameWay(dir, backup)
+  const upgraded = upgrade(dir, keepBefore)
+  if (upgraded) console.log(upgraded)
+} catch (e) { stop(e) } // no life starts with data that is not good
+const world = new World(dir)
+world.pauses = true
+world.mortal = thinks // without his mind he cannot look after his life, and that is our doing
+world.begin()
+world.startName(env.RACCOON_NAME) // only for a world without a name. After that the name is his
+const died = () => !!world.state.died, thinking = thinks && !died()
+if (env.ANTHROPIC_API_KEY && !thinks && !died()) console.log('There is a key, but MIND=on is not set. So he has no mind yet.')
+let purse = thinking ? new Purse(dir, limit) : undefined
+const name = () => world.state.name || 'The raccoon'
+const open = () => { const p = world.making.pages.open; return p && { title: p.title, at: p.changed } }
+const view = (): View => ({ now: world.now(), name: name(), state: world.state, cost: purse ? { today: purse.today, limit: purse.limit } : null, page: open() })
+const eyes = new Eyes(() => inside), // its own way in: visitors can take all places at the window
+  memory = new Memory(dir), journal = new Journal(dir)
+const past = new Past(dir, () => { const { now, cost, ...kept } = view(); return kept }, v => outside({ ...v, now: 0, cost: null }), world) // it only looks at the world
+world.on('change', past.note)
+let mind: Mind | undefined
+const names = namesOf(env.WINDOW_HOSTS, host), both = env.ADMIN_IN_WINDOW === 'on'
+const garden = openWindow(world, view, () => eyes.last, dist, names, admin({ world, view, journal, memory, mind: () => mind, dir, dist, past, angel: { heal: () => angel.heal(), back: () => angel.back() }, ...(both && { names }) }), past.public, whoIs, both)
+// Each on its own port. The window shows the page behind the scenes only with ADMIN_IN_WINDOW=on, and never the numbers.
+const metrics = (safe: Safe) => env.METRICS_PORT && openMetrics({ world, journal, get purse() { return purse }, safe, dir, mind: () => mind, windows: garden.windows }).on('error', e => console.error('There are no numbers for Prometheus:', e.message)).listen(Number(env.METRICS_PORT), host, () => console.log(`The numbers for Prometheus are on port ${env.METRICS_PORT}`))
+try { await listens(garden.admin, adminPort, '127.0.0.1'); await listens(garden, port, host) } catch (e) { stop(e) }
+const inside = own('127.0.0.1', portOf(garden.admin))
+hold.tell({ url: own(host, port), admin: inside })
+console.log(`The window is open on http://${host}:${port}`)
+console.log(both ? 'ADMIN_IN_WINDOW=on: there is no sign-in, and everybody who can open the window can read his thoughts and what people told him, and can heal him or bring him back. Set it to off before the window is open to others than your home.' : `The admin page is only on this computer: ${inside}/?admin`)
+const safe = watchOver(dir, () => world.save(), backup) // only now, because a start that fails must not leave a copy each time
+world.on('died', () => { safe.keep('death'); void eyes.close(); console.log(`${name()} died of ${world.state.died!.why}. The world goes on without him.`) })
+const angel = guardian({ dir, world, memory, journal, safe, begins, stop })
+let lives = Promise.resolve()
+metrics(safe)
+if (died()) console.log(`${name()} is dead. The land goes on, nobody thinks, and nothing costs money. A new life: npm run new-life`)
+else begins()
+/** His mind begins, or the body moves without one. Also when he came back from death: then what is still on its way from before ends first, so that there are never two. */
+function begins() {
+  if (thinks) {
+    purse ??= new Purse(dir, limit)
+    if (!mind) console.log(`${name()} thinks with ${model} and dreams with ${dreams}, at most $${purse.limit} a day`)
+    mind ??= new Mind({ world, client: counted(new Anthropic(CONTACT), purse), purse, see: () => eyes.see(view()), model, dreams, gap: Number(env.THOUGHT_GAP_SECONDS ?? 120) * 1000, memory, journal })
+  } else console.log('He has no mind: the body moves by chance')
+  lives = lives.then(() => (mind ? mind.live() : wander(world)))
+}
+
+for (const s of ['SIGTERM', 'SIGINT'] as const) process.on(s, () => { world.save(); void eyes.close().finally(() => process.exit(0)) })

@@ -1,0 +1,94 @@
+import { join } from 'node:path'
+import { DAY, dayNumber, HOUR, hourOf } from '../shared/clock.ts'
+import { load, save } from './keep.ts'
+import { Shelf } from './shelf.ts'
+
+export type Wish = {
+  id: number; at: number; text: string
+  when: string // his own words for when it comes back, or empty
+  due: number | null // the time, when his words name one
+  is: 'open' | 'done' | 'dropped'
+  ended: number | null
+  met: number // when it last came to him
+}
+export const MOST_OPEN = 7
+const LONG = 300, AGAIN = 6 * HOUR
+const ENDED = 60 // so many that are over stay in this file
+
+const PARTS: [RegExp, number][] = [[/dawn|sunrise/, 6], [/morning/, 7], [/afternoon/, 15], [/noon|midday/, 12], [/evening|sunset|dusk/, 18], [/night/, 21]]
+const SMALL: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, three: 3 }
+/** The time that his words name, or null when they name something else, such as a person. */
+export function timeOf(when: string, now: number, born: number): number | null {
+  const w = when.toLowerCase(), later = w.match(/\bin (\d{1,3}|an?|one|two|three) (minute|hour|day)s?\b/)
+  if (later) return now + (SMALL[later[1]!] ?? Number(later[1])) * { minute: HOUR / 60, hour: HOUR, day: DAY }[later[2] as 'minute' | 'hour' | 'day']
+  const clock = w.match(/\b([01]?\d|2[0-3])[:.]([0-5]\d)\b/), part = PARTS.find(([r]) => r.test(w)), day = w.match(/\bday (\d{1,5})\b/)
+  const days = day ? Number(day[1]) - dayNumber(born, now) : /tomorrow|next day/.test(w) ? (/after tomorrow/.test(w) ? 2 : 1) : 0
+  if (!clock && !part && !days && !day) return null
+  const hour = clock ? Number(clock[1]) + Number(clock[2]) / 60 : part ? part[1] : 7
+  const at = now + (hour - hourOf(now)) * HOUR + days * DAY
+  return at <= now && !days && !day ? at + DAY : at
+}
+
+const plain = (s: string) => ` ${s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `
+
+/** What he wants. Only he writes here. */
+export class Wishes {
+  #file: string
+  #old: Shelf<Wish>
+  #f: { next: number; wishes: Wish[] }
+  #spoke = new Map<number, number>() // when the person of this wish last spoke
+
+  constructor(dir: string) { this.#old = new Shelf(dir, 'wishes', w => w.id); this.#file = join(dir, 'wishes.json'); this.#f = load(this.#file, { next: 1, wishes: [] }) }
+  #save() { save(this.#file, this.#f) }
+
+  /** Also those that ended long ago. */
+  get all(): readonly Wish[] { return this.#old.with(this.#f.wishes) }
+  get open(): readonly Wish[] { return this.#f.wishes.filter(w => w.is === 'open') }
+  find(id: number) { return this.open.find(w => w.id === id) }
+
+  /** A new wish, or undefined when there are too many open ones. */
+  add(text: string, when: string, now: number, born: number): Wish | undefined {
+    if (this.open.length >= MOST_OPEN) return undefined
+    const w: Wish = { id: this.#f.next++, at: now, text: text.slice(0, LONG), when: when.slice(0, 80), due: timeOf(when, now, born), is: 'open', ended: null, met: now }
+    this.#f.wishes = [...this.#f.wishes, w]
+    this.#save()
+    return w
+  }
+  change(w: Wish, text: string | undefined, when: string | undefined, now: number, born: number) {
+    if (text) w.text = text.slice(0, LONG)
+    if (when !== undefined) { w.when = when.slice(0, 80); w.due = timeOf(when, now, born) }
+    w.met = now
+    this.#save()
+  }
+  end(w: Wish, is: 'done' | 'dropped', now: number) {
+    w.is = is; w.ended = now
+    const over = this.#f.wishes.filter(w => w.is !== 'open')
+    if (over.length > ENDED) this.#f.wishes = this.#old.put(over.slice(0, ENDED / 2), this.#f.wishes)
+    this.#save()
+  }
+
+  say(w: Wish, born: number) { return `${w.id}. ${w.text} (since day ${dayNumber(born, w.at)}${w.when ? `, for: ${w.when}` : ''})` }
+
+  /** Does he mean this wish for one of the people who speak? */
+  #calls(w: Wish, names: string[]) { const when = plain(w.when); return w.due === null && !!w.when && names.some(n => (n && when.includes(plain(n))) || / (someone|somebody|anyone|anybody|voice|visitor) /.test(when)) }
+  /** The ones whose moment is now: the hour, a person who begins to speak, or a place. It changes nothing: came() does, when they have reached him. */
+  now(now: number, names: string[], place: string): Wish[] {
+    return this.open.filter(w => {
+      if (w.due !== null) return now >= w.due
+      if (!w.when) return false
+      if (this.#calls(w, names)) return now - (this.#spoke.get(w.id) ?? -Infinity) > HOUR
+      return !!place && plain(w.when).includes(` ${place} `) && now - w.met > 3 * HOUR
+    })
+  }
+  /** These have come to him. names: who spoke to him then. */
+  came(found: readonly Wish[], now: number, names: string[] = []) {
+    for (const w of this.open) if (this.#calls(w, names)) this.#spoke.set(w.id, now) // one time in each visit, however much they say
+    for (const w of found) { w.met = now; if (w.due !== null && now >= w.due) { w.due = null; w.when = '' } } // an hour comes once. After that it is a wish like the others
+    if (found.length) this.#save()
+  }
+  /** Now and then one of them comes to him by itself: the one that has been away longest. */
+  passing(now: number): Wish | undefined {
+    if (this.open.some(w => now - w.met < AGAIN)) return undefined
+    return [...this.open].sort((a, b) => a.met - b.met)[0]
+  }
+}

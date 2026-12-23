@@ -1,0 +1,261 @@
+import assert from 'node:assert/strict'
+import { mkdtempSync, readFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { test, type TestContext } from 'node:test'
+import Anthropic from '@anthropic-ai/sdk'
+import { Purse } from '../src/server/cost.ts'
+import { Journal } from '../src/server/journal.ts'
+import { Memory } from '../src/server/memory.ts'
+import { CONTACT, FACTS, Mind, type Client } from '../src/server/mind.ts'
+import { real } from '../src/server/time.ts'
+import { Will } from '../src/server/will.ts'
+import { World } from '../src/server/world.ts'
+import { DAY, HOUR, MINUTE, until } from '../src/shared/clock.ts'
+import { allSeen } from '../src/shared/seen.ts'
+import { needs } from '../src/shared/state.ts'
+import './home.ts'
+
+// What must not go wrong when Claude does not answer, refuses, or answers with nothing, and what he is told then.
+
+const newDir = () => mkdtempSync(join(tmpdir(), 'ai-faults-'))
+const usage = (o: object = {}) => ({ input_tokens: 100, output_tokens: 100, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, cache_creation: null, ...o }) as Anthropic.Usage
+let ids = 0
+const call = (name: string, input: object) => ({ type: 'tool_use', id: `${name}${ids++}`, name, input })
+type Reply = Error | { content: object[]; stop_reason?: string; usage?: Anthropic.Usage }
+const says = (...content: object[]): Reply => ({ content }), full = usage({ output_tokens: 6_100 }), refusal: Reply = { content: [], stop_reason: 'refusal' }
+
+/** A life on a clock of its own. The same folder again is a restart. */
+function life(t: TestContext, replies: Reply[] = [], o: { dir?: string; at?: number; always?: Reply; hang?: number } = {}) {
+  const dir = o.dir ?? newDir(), clock = { at: o.at ?? Date.now() + until(8, Date.now()) }, world = new World(dir, () => clock.at), memory = new Memory(dir), journal = new Journal(dir), purse = new Purse(dir, 1)
+  world.state.seen = allSeen()
+  const sent: Anthropic.MessageCreateParamsNonStreaming[] = []
+  const client: Client = { messages: { async create(p) {
+    sent.push(structuredClone(p))
+    if (o.hang && sent.length >= o.hang) await new Promise(() => {})
+    const r = replies.shift() ?? o.always ?? says({ type: 'text', text: '...' })
+    if (r instanceof Error) throw r
+    return { usage: usage(), stop_reason: r.content.some(b => 'name' in b) ? 'tool_use' : 'end_turn', ...r } as unknown as Anthropic.Message
+  } } }
+  t.after(() => world.stop())
+  const mind = new Mind({ world, client, purse, see: async () => Buffer.from('x'), name: 'Test', model: 'claude-haiku-5-5', gap: 0, memory, journal })
+  const told = (i = -1) => (sent.at(i)!.messages.at(-1)!.content as Anthropic.ContentBlockParam[]).map(b => (b.type === 'text' ? b.text : b.type === 'tool_result' ? String(b.content) : '')).filter(Boolean).join('\n')
+  const asleep = () => { world.state.activity = { kind: 'sleep', start: clock.at, until: clock.at + 8 * HOUR, bed: true } }
+  return { dir, clock, world, memory, journal, purse, sent, mind, told, asleep }
+}
+const mailbox = (w: World, x: number, z: number) => { w.state.built = [{ id: 'mb', what: 'mailbox', name: 'mailbox', x, z, turn: 0, craft: 1, at: 0, mix: {}, work: 1, left: 0, wear: 0 }] }
+const quiet = (t: TestContext) => { const log = console.error; console.error = () => {}; t.after(() => { console.error = log }) }
+const turn = () => new Promise(r => setImmediate(r))
+/** The real loop. Each wait takes no time here, but it goes by on his clock. */
+async function live(l: ReturnType<typeof life>, done: () => boolean) {
+  const waits: number[] = [], stop = new AbortController()
+  Object.assign(l.world, { clock: { ...real, after: () => () => {}, wait: async (ms: number) => { waits.push(ms); l.clock.at += ms; await turn() } } })
+  void l.mind.live(stop.signal)
+  for (let i = 0; i < 5000 && !done(); i++) await turn()
+  stop.abort()
+  return waits
+}
+
+test('refused or cut again and again: his body waits, it is counted, and the waits grow', async t => {
+  quiet(t)
+  for (const stop_reason of ['refusal', 'max_tokens', 'something_new']) {
+    const l = life(t, [], { always: { content: [call('say', { words: 'x' })], stop_reason } }), at = l.clock.at, was = needs(l.world.state, at)
+    const waits = await live(l, () => l.clock.at > at + 8 * 3 * HOUR)
+    const n = needs(l.world.state, l.clock.at)
+    assert.equal(l.world.state.waits?.why, 'errors', stop_reason)
+    assert(n.food > was.food - 3 && n.water > was.water - 3 && n.health > was.health - 1, `${stop_reason}: ${JSON.stringify(n)}`)
+    assert(l.mind.failed > 5); assert.deepEqual(waits.slice(0, 4), [1, 2, 4, 8].map(m => m * 60_000))
+    assert.equal(l.journal.steps.filter(s => s.kind === 'trouble').length, l.mind.failed)
+    assert.equal(l.world.state.lastThought, null); assert.equal(l.world.state.said, null)
+    assert(l.purse.today > 0)
+  }
+})
+
+test('words that were refused are not sent again. They stay in the log, and he is told nothing about it', async t => {
+  const l = life(t, [says(), refusal, says(), refusal, refusal, refusal])
+  l.world.hear('good words', 'Ingrid'); await l.mind.think()
+  l.world.hear('rude words', 'Eve'); await assert.rejects(l.mind.think())
+  await l.mind.think()
+  assert.doesNotMatch(l.told(), /rude|refus/); assert.match(l.told(), /good words/)
+  assert(l.world.state.events.some(e => /rude words/.test(e.text)) && l.journal.steps.some(s => s.heard?.some(h => /rude words/.test(h))))
+  l.world.hear('are they rude words?', 'Bernard')
+  await assert.rejects(l.mind.think()); assert.doesNotMatch(l.told(), /Eve said/) // also not as a memory
+  // When it goes on, it can be older words, and then anything from before.
+  await assert.rejects(l.mind.think()); assert.match(l.told(), /good words/)
+  await assert.rejects(l.mind.think()); assert.doesNotMatch(l.told(), / said: "/)
+  l.asleep(); await l.mind.dream()
+  assert.doesNotMatch(String(l.sent.at(-1)!.messages[0]!.content), /rude/)
+})
+
+test('a dream that Claude refused takes nothing out of the conversation: each act still has its answer', async t => {
+  quiet(t)
+  const act = call('look_at', { target: 'smooth stone' }), l = life(t, [says(act), refusal])
+  await l.mind.think()
+  l.asleep(); await l.mind.dream()
+  l.world.state.activity = { kind: 'idle', start: l.clock.at }
+  await l.mind.think()
+  const next = l.sent[2]!.messages
+  assert.equal(next.length, 3); assert((next[2]!.content as Anthropic.ContentBlockParam[]).some(b => b.type === 'tool_result' && b.tool_use_id === act.id))
+})
+
+test('what came of his last acts reaches him when the conversation starts again, also after a fault and a restart, but not after a night', async t => {
+  const acts = [call('look_at', { target: 'smooth stone' }), call('walk_to', { target: 'moon' }), call('talk_to_yourself', { words: 'hm' })], stone = /What came of the last things that you did:\nThe smooth stone is too far away[^]*No way goes up to the moon\./
+  const l = life(t, [{ content: acts, usage: full }, new Error('down')])
+  await l.mind.think()
+  await assert.rejects(l.mind.think()); assert.equal(l.sent[1]!.messages.length, 1); assert.match(l.told(), stone); assert.doesNotMatch(l.told(), /Nobody heard it/)
+  l.world.save(); l.world.stop()
+  const b = life(t, [], { dir: l.dir, at: l.clock.at + 1000 })
+  await b.mind.think(); assert.match(b.told(), stone)
+  await b.mind.think(); assert.equal(b.sent[1]!.messages.length, 3); assert.doesNotMatch(b.told(), /moon/)
+  const n = life(t, [{ content: acts, usage: full }])
+  await n.mind.think(); n.clock.at += 1000; n.world.state.slept = n.clock.at; await n.mind.think()
+  assert.doesNotMatch(n.told(), /What came of/)
+})
+
+test('a late life begins with a long first request, and its conversation goes on all the same, also after a restart', async t => {
+  const hm = (cached: number): Reply => ({ content: [{ type: 'text', text: 'hm' }], usage: usage({ cache_read_input_tokens: cached }) })
+  const a = life(t, [hm(14_000), hm(17_000)])
+  for (let i = 0; i < 2; i++) await a.mind.think()
+  assert.equal(a.sent[1]!.messages.length, 3)
+  a.world.save(); a.world.stop()
+  const b = life(t, [hm(19_800), hm(20_000)], { dir: a.dir, at: a.clock.at + 1000 })
+  for (let i = 0; i < 3; i++) await b.mind.think()
+  assert.deepEqual(b.sent.map(p => p.messages.length), [5, 7, 1])
+})
+
+test('an answer with nothing in it is a moment without an act: the conversation goes on, and nothing empty is sent back', async t => {
+  const l = life(t, [says(call('look_at', { target: 'smooth stone' })), says(), says({ type: 'thinking', thinking: '', signature: 's' })])
+  for (let i = 0; i < 4; i++) await l.mind.think()
+  assert.match(l.told(1), /too far away/)
+  assert.deepEqual(l.sent[3]!.messages.map(m => m.role), ['user', 'assistant', 'user', 'user', 'user'])
+  assert.deepEqual(l.sent[3]!.messages.slice(0, 4), l.sent[2]!.messages)
+  assert(l.sent.every(p => p.messages.every(m => m.content.length > 0)))
+  assert.equal(l.mind.failed, 0); assert(l.world.state.lastThought)
+})
+
+test('what is told once is told again after a fault, and only once after a good answer', async t => {
+  quiet(t)
+  const l = life(t, [new Error('down')], { hang: 4 }), s = l.world.state
+  l.memory.wishes.add('Swim', 'in 1 hour', l.clock.at, s.born)
+  mailbox(l.world, 3, -7); l.world.wild.post('hello', 'Ingrid')
+  s.habits.facts = ['Your legs took you to the pool.']; s.news = ['The knife broke.']
+  for (let i = 0; i < 3; i++) l.memory.people.hear('Bernard', l.clock.at - (10 - i) * DAY)
+  l.clock.at += 1.1 * HOUR
+  await live(l, () => l.sent.length >= 3)
+  for (const once of ['The knife broke.', 'Your legs took you', 'The flag of the mailbox goes', 'moment that you meant for a wish of yours: 1. Swim', 'Bernard last spoke to you']) {
+    assert(l.told(0).includes(once), once); assert(l.told(1).includes(once), `again: ${once}`); assert(!l.told(2).includes(once), `once: ${once}`)
+  }
+  assert.deepEqual(l.memory.wishes.open.map(w => [w.due, w.when]), [[null, '']])
+})
+
+test('what comes up by itself is not used up by a fault', t => {
+  const l = life(t), w = new Will(newDir()), s = l.world.state, now = l.clock.at, taste = l.memory.tastes
+  w.after([{ name: 'rest', input: {} }], ['I will draw the pool one day.'], 'pool', now)
+  const pass = (at: number) => w.passing(s, l.memory, 'pool', at, new Set(l.memory.moments.map(m => m.id)), () => undefined), was = structuredClone(w.begun)
+  for (let i = 1; i < 30; i++) { assert(pass(now + 3 * HOUR)); w.undo(); assert.deepEqual(w.begun, was) }
+  pass(now + 3 * HOUR); w.told(); assert.equal(pass(now + 3 * HOUR), undefined)
+  for (let i = 0; i < 12; i++) taste.live([{ key: 'rain', name: 'the rain', much: 1 }], 1, '', now + i * 6 * HOUR, s.born)
+  const news = taste.news(now + 4 * DAY); assert.match(news!, /like the rain/)
+  taste.undo(); assert.equal(taste.news(now + 4 * DAY), news); taste.told(); assert.equal(taste.news(now + 9 * DAY), undefined)
+})
+
+test('the program stops while a request is open: after the start the words are still speech', async t => {
+  const a = life(t, [], { hang: 2 })
+  await a.mind.think()
+  a.world.hear('Do you like the sea?', 'Ingrid')
+  void a.mind.think(); for (let i = 0; i < 20; i++) await turn()
+  assert.equal(a.sent.length, 2); a.world.changed(); a.world.stop()
+  const b = life(t, [], { dir: a.dir, at: a.clock.at + 1000 })
+  await b.mind.think()
+  assert.equal(b.sent[0]!.messages.length, 3); assert.match(b.told(), /Ingrid says: "Do you like the sea\?"/)
+  assert.equal(b.world.state.unheard.length, 0)
+  await b.mind.think(); assert.doesNotMatch(b.told(), /sea/)
+})
+
+test('"nobody has spoken to you" is only said when it is true, and a letter is no visit', async t => {
+  const l = life(t, [{ content: [{ type: 'text', text: 'hi' }], usage: full }]), { people } = l.memory, born = l.world.state.born
+  l.world.hear('I am from Bergen', 'Ingrid'); await l.mind.think()
+  assert.match(l.told(), /Nobody called Ingrid has spoken to you before\./)
+  l.clock.at += 5 * MINUTE; l.world.hear('Do you remember me?', 'Ingrid'); await l.mind.think()
+  assert.doesNotMatch(l.told(), /Nobody called/); assert.match(l.told(), /Somebody called Ingrid has spoken to you before, for the first time on day 1, in the morning\./)
+  mailbox(l.world, l.world.state.x, l.world.state.z + 0.5); l.world.wild.post('hello', 'Anna')
+  const b = life(t, [says(call('read_letter', {}))], { dir: (l.world.save(), l.world.stop(), l.dir), at: l.clock.at })
+  await b.mind.think(); await b.mind.think()
+  assert.match(b.told(), /Nobody called Anna has spoken to you before\./)
+  const anna = b.memory.people.find('Anna')!; assert.deepEqual([anna.visits, anna.said], [0, 0])
+  b.clock.at += DAY; b.world.hear('It is me', 'Anna'); await b.mind.think()
+  assert.match(b.told(), /Nobody called Anna has spoken to you before\./)
+  assert.match(people.about(people.find('Ingrid')!, born, 0), /has spoken to you once before, the last time on day 1/)
+})
+
+test('his own plans: an act that fits closes them, and nothing is said about what did not happen', t => {
+  const l = life(t), now = l.clock.at
+  for (const [said, name, input] of [['I will make a fire tonight before it gets dark.', 'try', { action: 'burn', things: ['3 sticks'] }], ['I will sleep under the big tree tonight.', 'sleep', {}], ['I want to talk to Ingrid about the sea.', 'say', { words: 'Hello' }], ['I will cook something in the pot.', 'try', { action: 'cook', things: ['2 mushrooms'] }]] as const) {
+    const w = new Will(newDir())
+    w.after([], [said], '', now); assert.equal(w.begun.length, 1)
+    w.after([{ name, input, ok: false }], [], '', now); assert.equal(w.begun.length, 1)
+    w.after([{ name, input, ok: true }], [], '', now); assert.deepEqual(w.begun, [], said)
+  }
+  const w = new Will(newDir()), out: string[] = []
+  w.after([], ['I will see the red hill.'], '', now)
+  for (let i = 1; i < 40; i++) { const p = w.passing(l.world.state, l.memory, '', now + i * HOUR, new Set(), () => undefined); if (p) out.push(p) }
+  assert(out.some(o => o.includes('these were your words: "I will see the red hill."'))); assert(!out.some(o => /not happened|to yourself/.test(o)))
+})
+
+test('the dream knows only what he really did, and the whole day', async t => {
+  const l = life(t, [{ content: [{ type: 'text', text: 'a cut thought' }, call('say', { words: 'I never said this' })], stop_reason: 'max_tokens' }, says(call('feel', { feeling: 'sad' }), call('remember', {}), call('say', {}))])
+  await assert.rejects(l.mind.think()); await l.mind.think()
+  const from = l.clock.at, base = { place: '', feeling: 'calm', mood: 60, kind: 'thought' as const, stop: 'tool_use' }
+  for (let i = 0; i < 150; i++) l.journal.write({ ...base, at: from + i * 5 * MINUTE, self: [`thought ${i}`], did: [{ name: 'feel', input: { feeling: 'calm', why: `reason ${i}` }, ok: true }, ...(i % 40 === 5 ? [{ name: 'say', input: { words: `word ${i}` }, ok: true }] : [])] })
+  l.clock.at = from + 150 * 5 * MINUTE; l.asleep(); await l.mind.dream()
+  const text = String(l.sent.at(-1)!.messages[0]!.content), day = text.slice(text.indexOf('Your day:')).split('\n').slice(1).filter(s => /^day/.test(s))
+  assert.doesNotMatch(text, /undefined|never said|cut thought/)
+  assert(day.length <= 160 && day.length > 150, String(day.length)); assert.match(day[0]!, /^day 1, in the morning:/); assert.match(day.at(-1)!, /^day 1, late in the evening:/)
+  for (const i of [5, 45, 85, 125]) assert(text.includes(`You said: "word ${i}"`))
+})
+
+test('a short fault at the start of the night does not cost him the dream', async t => {
+  quiet(t)
+  const night = says({ type: 'text', text: JSON.stringify({ dream: 'A pool.', stays: [], i_am: '', wishes: [] }) })
+  const l = life(t, [...Array.from({ length: 4 }, () => new Error('down')), night]), at: number[] = []
+  l.asleep()
+  for (let i = 0; i < 100; i++) { const n = l.sent.length; l.world.changed(); await turn(); await turn(); if (l.sent.length > n) at.push(i); l.clock.at += 60_000 }
+  assert.deepEqual(at, [0, 5, 20, 50, 80]); assert.equal(l.memory.dreams.length, 1)
+})
+
+test('a new wish in the night does not write over an old one', async t => {
+  const l = life(t, [says({ type: 'text', text: JSON.stringify({ dream: 'd', stays: [], i_am: '', wishes: [{ number: 1, wish: 'New one', is: 'new' }, { number: 1, wish: 'Old one', is: 'new' }, { number: 2, wish: 'Second, changed', is: 'changed' }] }) })])
+  for (const w of ['Old one', 'Second']) l.memory.wishes.add(w, '', l.clock.at, l.world.state.born)
+  l.asleep(); await l.mind.dream()
+  assert.deepEqual(l.memory.wishes.open.map(w => w.text), ['Old one', 'Second, changed', 'New one'])
+})
+
+test('a wish for a person comes one time in each visit', async t => {
+  const l = life(t), at = [] as boolean[]
+  await l.mind.think()
+  l.memory.wishes.add('Ask about the sea', 'when Ingrid speaks', l.clock.at, l.world.state.born)
+  for (const after of [0, 20 * MINUTE, 50 * MINUTE, 50 * MINUTE, 3 * HOUR]) { l.clock.at += after; l.world.hear(`Hello ${at.length}`, 'Ingrid'); await l.mind.think(); at.push(/moment that you meant/.test(l.told())) }
+  assert.deepEqual(at, [true, false, false, false, true])
+})
+
+test('one thought is one request, also when nobody answers', async t => {
+  let asked = 0
+  const s = createServer((_, res) => { asked++; res.writeHead(500, { 'Content-Type': 'application/json' }).end('{}') }).listen(0, '127.0.0.1')
+  await new Promise(r => s.once('listening', r)); t.after(() => { s.close(); s.closeAllConnections() })
+  const client = new Anthropic({ ...CONTACT, apiKey: 'none', baseURL: `http://127.0.0.1:${(s.address() as AddressInfo).port}` })
+  await assert.rejects(client.messages.create({ model: 'claude-haiku-5-5', max_tokens: 1, messages: [{ role: 'user', content: 'x' }] }))
+  assert.equal(asked, 1)
+  assert.match(readFileSync(join(import.meta.dirname, '../src/server/index.ts'), 'utf8'), /new Anthropic\(CONTACT\)/)
+})
+
+test('odd inputs do no harm: a very large turn, and a way to try that is a word of the language', async t => {
+  const l = life(t, [says(call('turn', { degrees: 1e308 }), call('try', { action: 'constructor', things: ['stick'] }))])
+  await l.mind.think(); await l.mind.think()
+  assert(Number.isFinite(l.world.state.heading)); assert.match(l.told(), /You do not know how to "constructor"/)
+})
+
+test('the page that explains him has his real first text', () => {
+  assert(readFileSync(join(import.meta.dirname, '../docs/how-it-works.html'), 'utf8').includes(`You can do whatever you want.${FACTS}`))
+})

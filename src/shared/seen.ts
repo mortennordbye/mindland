@@ -1,0 +1,127 @@
+/** What he knows of the land. A place or a kind of thing is there for him only after he was near it or could see it. */
+import { mist, isLight, moonLight, rainAt, type Since } from './seasons.ts'
+import { canReach, ground, rocksNear, treesNear, type Place, type Pt } from './land.ts'
+import { FURTHEST, LANDMARKS, landmarksNear, standFrom, WET, type Landmark, type LandmarkName } from './landmarks.ts'
+import { amountAt, KINDS, sourcesNear, type Material, type Source } from './nature.ts'
+import { openedLand, PIECE } from './terrain.ts'
+import { placesOf, walkable } from './made.ts'
+import { poseAt, type State } from './state.ts'
+
+/** A natural place that he knows: when he first saw it, what and where it is, and what he calls it. */
+export type Known = { at: number; what: LandmarkName; spot: Pt; stand: Pt; name?: string }
+export type Seen = {
+  places: Record<string, Known> // by the id of the landmark
+  things: Record<string, number> // by the id of the source: how much was there when he last saw it
+  own: { name: string; at: Pt }[] // spots that he gave a name
+  news: string[] // ids of places that he has not been told about yet
+}
+export const freshSeen = (): Seen => ({ places: {}, things: {}, own: [], news: [] })
+const known = (l: Landmark, at: number): Known => ({ at, what: l.name, spot: l.at, stand: l.stand })
+/** Two of the same kind so near each other are one place for him. */
+const ONE = 45
+const isKnown = (places: Seen['places'], l: Landmark) => !!places[l.id] || Object.values(places).some(o => (o.what === l.name || (WET.has(o.what) && WET.has(l.name))) && Math.hypot(o.spot[0] - l.at[0], o.spot[1] - l.at[1]) < ONE)
+/** For somebody who has lived here for long: he knows all that is near. */
+export const allSeen = (at: Pt = openedLand().at, r = 90): Seen => ({ places: landmarksNear(...at, r).reduce<Seen['places']>((all, l) => (isKnown(all, l) ? all : { ...all, [l.id]: known(l, 0) }), {}), things: Object.fromEntries(sourcesNear(at, r).map(o => [o.id, KINDS[o.what].most])), own: [], news: [] })
+export const MOST_OWN = 12
+/** He remembers so many places and things. What is far from him and from where his life began goes first. */
+const MOST_PLACES = 150, MOST_THINGS = 1500
+/** So far from him he still knows what lies and grows where. */
+export const KNOWS = 110
+function forget<T>(all: Record<string, T>, most: number, s: State, stays: (v: T) => boolean = () => false): Record<string, T> {
+  const list = Object.entries(all)
+  if (list.length <= most) return all
+  const middle = openedLand().at, off = (id: string) => { const [i, j] = id.split(':')[0]!.split(',').map(v => (Number(v) + 0.5) * PIECE); return Math.min(Math.hypot(i! - s.x, j! - s.z), Math.hypot(i! - middle[0], j! - middle[1])) }
+  return Object.fromEntries(list.map(e => [stays(e[1]) ? -1 : off(e[0]), e] as const).sort((a, b) => a[0] - b[0]).slice(0, Math.floor(most * 0.9)).map(e => e[1]))
+}
+
+const EYES = 0.7, EYE = 1.42 * Math.max(...Object.values(KINDS).map(k => k.far)) // the furthest that he sees a thing on the ground
+type Look = { x: number; z: number; heading: number; wide: number } // wide: how far he looks to each side, in radians
+/** Can he see a thing of this height from there? far: from how many metres on a clear day. */
+export function sees(me: Look, [x, z]: Pt, high: number, far: number, clearness: number): boolean {
+  const dx = x - me.x, dz = z - me.z, d = Math.hypot(dx, dz)
+  if (d < 3) return true
+  if (d > far * clearness) return false
+  const a = Math.atan2(dx, dz) - me.heading
+  if (Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) > me.wide) return false
+  const from = ground(me.x, me.z) + EYES, to = ground(x, z) + high
+  for (let s = 1.5; s < d - 1; s += 1.5) if (ground(me.x + (dx * s) / d, me.z + (dz * s) / d) > from + ((to - from) * s) / d) return false // a hill
+  // A trunk hides what is behind it. Between many trees he cannot see far.
+  let thick = 0
+  const mx = me.x + dx / 2, mz = me.z + dz / 2
+  for (const [list, much] of [[treesNear(mx, mz, d / 2 + 2), 1], [rocksNear(mx, mz, d / 2 + 2), 2]] as const) for (const t of list) {
+    const s = ((t.x - me.x) * dx + (t.z - me.z) * dz) / d, r = 'r' in t ? t.r : t.trunk
+    if (s < 0.5 || s > d - r - 0.6) continue
+    const off = Math.abs((t.x - me.x) * dz - (t.z - me.z) * dx) / d
+    if (off < r * (much === 2 ? 0.8 : 0.45)) thick += high > 2.5 ? 1 : 3
+    else if (off < 1.6) thick++
+  }
+  return thick < (high > 2.5 ? 6 : 3)
+}
+/** How far he sees now: 1 on a clear day, less at night, in the mist and in the rain. */
+export const clearness = (now: number, life: Since) => (isLight(now, life) ? 1 : 0.25 + 0.3 * moonLight(now, life)) * (1 - 0.7 * mist(now, life)) * (1 - 0.35 * rainAt(now, life))
+
+/** What he sees between two moments: on a walk he looks to all sides, else to where he stands turned. Nothing new gives the same object back. */
+export function looked(s: State, from: number, now: number): Seen {
+  const a = s.activity
+  if (a.kind === 'sleep') return s.seen
+  let { places, things, news } = s.seen, last: Pt | null = null
+  const step = a.kind === 'walk' ? 2500 : Infinity
+  for (let t = Math.max(from, now - 600_000); ; t = Math.min(now, t + step)) {
+    const p = poseAt(s, t), me = { x: p.x, z: p.z, heading: p.heading, wide: p.moving ? 1.9 : 1 }
+    if (!last || t === now || Math.hypot(p.x - last[0], p.z - last[1]) > 1) {
+      last = [p.x, p.z]
+      const clear = clearness(t, s)
+      for (const n of landmarksNear(p.x, p.z, FURTHEST)) {
+        if (places[n.id] || (Math.hypot(n.at[0] - p.x, n.at[1] - p.z) > n.far && Math.hypot(n.stand[0] - p.x, n.stand[1] - p.z) > 2)) continue
+        if (isKnown(places, n)) continue
+        if (sees(me, n.at, n.high, n.far, clear) || Math.hypot(n.stand[0] - p.x, n.stand[1] - p.z) < 2) { places = { ...places, [n.id]: known(n, t) }; news = [...news, n.id] }
+      }
+      for (const o of sourcesNear([p.x, p.z], EYE)) {
+        const k = KINDS[o.what]
+        if (Math.abs(o.at[0] - p.x) > k.far || Math.abs(o.at[1] - p.z) > k.far) continue
+        const many = amountAt(o, s.taken, t, s)
+        if (things[o.id] !== many && (many || things[o.id]) && sees(me, o.at, 0.4, k.far, clear)) { if (things === s.seen.things) things = { ...things }; things[o.id] = many } // an empty one that he never saw full says nothing to him
+      }
+    }
+    if (t >= now) break
+  }
+  if (places === s.seen.places && things === s.seen.things) return s.seen
+  places = forget(places, MOST_PLACES, s, p => !!p.name)
+  return { ...s.seen, places, things: forget(things, MOST_THINGS, s), news: news.filter(n => places[n]).slice(-12) }
+}
+
+const natural = (id: string, k: Known): Place => ({ name: k.name ?? k.what, at: k.spot, stand: k.stand, id })
+const nature = (s: State): Place[] => Object.entries(s.seen.places).map(([id, k]) => natural(id, k))
+/** All places that he knows, with the names that he gave them. Two may have the same name: the nearest one is the one he means. */
+export const knownPlaces = (s: State): Place[] => [...placesOf(s), ...nature(s), ...s.seen.own.map(o => ({ name: o.name, at: o.at, stand: o.at }))]
+const plain = (t: string) => t.trim().toLowerCase().replace(/^the /, '')
+const nearest = <T extends { at: Pt }>(s: State, all: T[]): T | undefined => { const far = (p: T) => Math.hypot(p.at[0] - s.x, p.at[1] - s.z); return all.sort((a, b) => far(a) - far(b))[0] }
+/** The nearest place that he knows by this name: his own name, or the plain one. */
+export function placeCalled(s: State, name: string): Place | undefined {
+  const n = plain(name)
+  return nearest(s, knownPlaces(s).filter(p => plain(p.name) === n)) ?? nearest(s, nature(s).filter(p => s.seen.places[p.id!]!.what === n))
+}
+/** Where he stands at this place when he walks there from here. */
+export const standAt = (s: State, p: Place): Pt => { const k = p.id && s.seen.places[p.id]; return k ? standFrom([s.x, s.z], p, WET.has(k.what), walkable(s.built)) : p.stand }
+/** The places with water that he knows, the nearest one first. */
+export const knownWater = (s: State): Place[] => { const far = (p: Place) => Math.hypot(p.at[0] - s.x, p.at[1] - s.z); return nature(s).filter(p => WET.has(s.seen.places[p.id!]!.what)).sort((a, b) => far(a) - far(b)) }
+/** Is this a word for a natural place? */
+export const isLandmark = (word: string) => (LANDMARKS as readonly string[]).includes(plain(word))
+/** What he has seen lie or grow in the land round him, also what is empty now. */
+export const knownSources = (s: State): Source[] => sourcesNear([s.x, s.z], KNOWS).filter(o => s.seen.things[o.id] !== undefined)
+/** The nearest place where he saw something of this kind, and where it was not empty when he last saw it. */
+export function knownSource(s: State, what: Material): Source | undefined {
+  const all = sourcesNear([s.x, s.z], KNOWS).filter(o => o.what === what && s.seen.things[o.id]! > 0)
+  if (all.length < 2) return all[0]
+  const can = canReach([s.x, s.z], walkable(s.built)) // one on the other side of the river is no good when there is one here
+  return nearest(s, all.filter(o => can(o.at))) ?? nearest(s, all)
+}
+/** He gives a place a name. "here" is the spot where he stands. Null when there is no such place. */
+export function namePlace(s: State, what: string, name: string): Seen | null {
+  const n = what.trim().toLowerCase()
+  if (n === 'here') return { ...s.seen, own: [...s.seen.own.filter(o => Math.hypot(o.at[0] - s.x, o.at[1] - s.z) > 1.5), { name, at: [s.x, s.z] as Pt }].slice(-MOST_OWN) }
+  const own = s.seen.own.find(o => o.name.toLowerCase() === n)
+  if (own) return { ...s.seen, own: s.seen.own.map(o => (o === own ? { ...o, name } : o)) }
+  const place = placeCalled(s, n)
+  return place?.id ? { ...s.seen, places: { ...s.seen.places, [place.id]: { ...s.seen.places[place.id]!, name } } } : null
+}

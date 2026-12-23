@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mindland</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+  * { box-sizing: border-box }
+  [hidden] { display: none !important }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #1b1a17; color: #ece6da; font: 15px/1.5 -apple-system, system-ui, sans-serif }
+  #world { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; opacity: 0; transition: opacity 1.2s }
+  .ready #world { opacity: 1 }
+  /* Two columns that grow with what is in them, so nothing needs to know how high something else is: the clock above, all controls below. */
+  #head { position: fixed; left: 16px; top: max(16px, env(safe-area-inset-top)); display: flex; flex-direction: column; align-items: flex-start; gap: 8px; pointer-events: none; z-index: 3 } #head > *, #foot > *, #near > * { pointer-events: auto }
+  #time { background: #1b1a17cc; font-size: 14px; width: min(330px, calc(100vw - 124px)); border-radius: 10px; padding: 9px 15px 15px }
+  #low { position: fixed; left: 16px; right: 16px; bottom: max(16px, env(safe-area-inset-bottom)); container: low / inline-size; pointer-events: none; z-index: 1 } .details #low { right: 396px }
+  #foot { display: grid; gap: 8px; align-items: end; grid-template: "needs near talk" auto / auto minmax(0, 1fr) 400px } .past #foot { grid-template: ". near" auto "needs past" auto / auto minmax(0, 1fr) }
+  #near { grid-area: near; pointer-events: none !important; display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: flex-end; gap: 8px }
+  @container low (max-width: 989px) { #foot { grid-template: "needs near" 1fr "needs talk" auto / auto minmax(0, 1fr) } .past #foot { grid-template: "needs near" 1fr "needs past" auto / auto minmax(0, 1fr) } #letter { min-height: 40px !important } }
+  @container low (max-width: 519px) { #foot { grid-template: "near" auto "talk" auto "needs" auto / minmax(0, 1fr) } .past #foot { grid-template: "near" auto "past" auto "needs" auto / minmax(0, 1fr) } #foot #needs { width: auto; padding: 9px 12px 10px; grid-template-columns: 46px 1fr 62px 1fr; font-size: 13px } #foot #who { width: 98px } #foot #words, #foot #who { padding: 8px 9px } }
+  #move { display: none; gap: 4px; margin-right: auto } @media (pointer: coarse) { #move { display: flex } #follow kbd { display: none } }
+  #move button { background: #1b1a17cc; color: inherit; border: 0; border-radius: 8px; min-width: 38px; min-height: 40px; padding: 0 8px; font: inherit; font-size: 14px; cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none } #move button:active { background: #d9a86c; color: #1b1a17 }
+  #time p { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 9px; color: #d8d0c0 } #clock { font-size: 21px; font-weight: 600; color: #ece6da; font-variant-numeric: tabular-nums } #next { margin-left: auto; color: #cfc7b8 }
+  #band { position: relative; height: 12px; border-radius: 6px; margin: 8px 6px 0; background: linear-gradient(90deg, #1d2748 0 20%, #e08a5c 25%, #8fc3ea 33% 72%, #e98a4c 82%, #1d2748 88% 100%) }
+  #orb { position: absolute; top: 50%; width: 24px; height: 24px; margin: -12px; border-radius: 50%; background: #ffd873; box-shadow: 0 0 0 3px #1b1a17; overflow: hidden }
+  #orb.moon { background: #dfe6f5 } #orb.moon::after { content: ""; position: absolute; left: 8px; top: -3px; width: 22px; height: 22px; border-radius: 50%; background: #3a466c }
+  #time #how { display: block; margin-top: 12px; color: #ffcdb5 } .gone #talk, .gone #letter, .gone #post, .dead #needs, .dead #show { display: none !important }
+  #follow { margin: 0 auto; white-space: nowrap; background: #f6f0e2; color: #2b2620; border: 0; border-radius: 8px; padding: 9px 16px; font: inherit; cursor: pointer; min-height: 40px }
+  #time { visibility: hidden } .here #time, .lost #time { visibility: visible }
+  #loading { position: fixed; inset: 0; display: grid; place-content: center; color: #a79f90; pointer-events: none } .ready #loading { display: none }
+  #buttons { position: fixed; right: 16px; top: max(16px, env(safe-area-inset-top)); display: flex; gap: 8px; z-index: 3 }
+  #open, #admin { background: #1b1a17cc; border-radius: 8px; padding: 7px 13px; border: 0; color: inherit; font: inherit; font-size: 14px; cursor: pointer; min-height: 36px }
+  #moved { position: fixed; top: 64px; left: 50%; transform: translateX(-50%); max-width: calc(100vw - 32px); margin: 0; background: #1b1a17; border-radius: 8px; padding: 9px 14px; z-index: 4 }
+  button:focus-visible { outline: 2px solid #d9a86c; outline-offset: 2px }
+  #lost { display: none } .lost #lost { display: block; margin-top: 12px }
+  #bubble { position: fixed; left: 0; top: 0; max-width: min(340px, calc(100vw - 24px)); background: #f6f0e2; color: #2b2620; border-radius: 14px; padding: 11px 15px; font-size: 16px; overflow-wrap: anywhere; pointer-events: none; z-index: 1 }
+  aside { position: fixed; top: 0; right: 0; bottom: 0; width: min(380px, 100%); background: #1b1a17f2; padding: 62px 22px 28px; overflow-y: auto; visibility: hidden; transform: translateX(100%); transition: transform .3s, visibility .3s; z-index: 2 }
+  .details aside { visibility: visible; transform: none }
+  @media (max-width: 600px) { aside { top: 42%; width: 100%; padding-top: 20px; transform: translateY(100%); border-radius: 14px 14px 0 0 } }
+  #needs { grid-area: needs; width: min(344px, 50cqw); background: #1b1a17cc; border-radius: 10px; padding: 11px 14px 12px; margin: 0; font-size: 14px; display: grid; grid-template-columns: 56px 1fr 66px 1fr; gap: 7px 10px; align-items: center; cursor: pointer }
+  #needs dt, #needs dd { margin: 0; line-height: 1.2 }
+  #needs dd { height: 9px; border-radius: 5px; background: #ffffff24; overflow: hidden }
+  #needs i { display: block; height: 100%; border-radius: 5px; transition: width 1.5s, background 1.5s }
+  #needs dt:first-child { font-weight: 600 } #needs dt:first-child + dd { height: 13px; border-radius: 7px; grid-column: 2 / -1 }
+  #needs .low { color: #ffb08f }
+  #talk { grid-area: talk; display: flex; flex-wrap: wrap; gap: 6px; background: #1b1a17cc; border-radius: 10px; padding: 8px; margin: 0 }
+  #who { width: 104px } #words { flex: 1 }
+  #words, #who { min-width: 0; background: #ffffff18; color: inherit; border: 0; border-radius: 6px; padding: 8px 11px; font: inherit; font-size: 16px } #words::placeholder, #who::placeholder { color: #cfc7b8 }
+  #words:focus-visible, #who:focus-visible { outline: 2px solid #d9a86c }
+  #send { background: #f6f0e2; color: #2b2620; border: 0; border-radius: 6px; padding: 0 14px; font: inherit; cursor: pointer } #send:disabled { opacity: .5; cursor: default }
+  #note { order: -1; flex-basis: 100%; font-size: 14px; padding: 2px 4px }
+  #letter { background: #1b1a17cc; color: inherit; border: 0; border-radius: 10px; padding: 0 15px; min-height: 54px; font: inherit; font-size: 14px; cursor: pointer }
+  #post { position: fixed; right: 16px; bottom: calc(max(16px, env(safe-area-inset-bottom)) + 64px); width: min(430px, calc(100vw - 32px)); max-height: calc(100vh - 170px); overflow-y: auto; display: grid; gap: 8px; background: #1b1a17; border-radius: 10px; padding: 14px; margin: 0; z-index: 4 }
+  #post textarea, #post input { width: 100%; background: #ffffff18; color: inherit; border: 0; border-radius: 6px; padding: 8px 11px; font: inherit; font-size: 16px; resize: vertical } #post ::placeholder { color: #cfc7b8 }
+  #post button { background: #f6f0e2; color: #2b2620; border: 0; border-radius: 6px; padding: 8px 14px; font: inherit; cursor: pointer } #post div { display: flex; justify-content: space-between } #post #shut { background: #ffffff18; color: inherit } #post button:disabled { opacity: .5; cursor: default }
+  #answers h2 { margin-top: 0 } #answers li { display: block; font: 16px/1.5 Georgia, serif; overflow-wrap: anywhere; padding: 8px 0 } #answers time { display: block; width: auto; font: 14px/1.5 -apple-system, system-ui, sans-serif }
+  #show { grid-area: needs; justify-self: start; background: #1b1a17cc; color: inherit; border: 0; border-radius: 8px; padding: 7px 13px; min-height: 36px; font: inherit; font-size: 14px; cursor: pointer }
+  #keys { position: fixed; top: max(16px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); display: flex; gap: 14px; margin: 0; background: #1b1a17cc; border-radius: 8px; padding: 7px 13px; font-size: 13px; color: #d8d0c0; white-space: nowrap; pointer-events: none; z-index: 1 }
+  #keys span { display: flex; align-items: center; gap: 4px } #keys .more { display: none } .flies #keys .more { display: flex }
+  kbd { font: 600 12px/1 system-ui, sans-serif; min-width: 14px; text-align: center; padding: 5px 6px; border-radius: 5px; background: #3a362e; color: #ece6da; border-bottom: 2px solid #100f0d } kbd.down { background: #d9a86c; color: #1b1a17 }
+  #time .ways button { white-space: nowrap } #time .ways input { width: 72px; min-width: 0; margin: 0; align-self: center; accent-color: #d9a86c }
+  @media (max-width: 1270px), (pointer: coarse) { #keys { display: none } }
+  @media (max-width: 700px) {
+    #time { width: min(330px, calc(100vw - 152px)) } body:has(#admin:not([hidden])) #time { width: min(330px, calc(100vw - 192px)) } #next { margin-left: 0 }
+    #post { bottom: max(16px, env(safe-area-inset-bottom)) }
+  }
+  .details #post { right: 396px } body:has(#admin[aria-expanded=true]) #open-text { display: none }
+  @media (max-width: 360px) and (max-height: 640px) { body:has(#follow:not([hidden])) #open-text, .details #open-text { display: none } }
+  @media (min-width: 601px) and (max-width: 900px) { .details #map { display: none } } @media (max-height: 500px) { #follow { margin: 0 auto 0 0 } #move { margin-right: 0 } } /* the map comes down to here */
+  @media (max-width: 600px), (max-height: 500px) { .details #low, .details #post { display: none } } /* no room beside the details */
+  @media (prefers-reduced-motion: reduce) { aside, #world, #needs i { transition: none } }
+  h1 { font-size: 22px; margin: 0 } h2 { font-size: 14px; font-weight: 600; color: #d9a86c; margin: 22px 0 7px }
+  p { margin: 0 } .quiet { color: #a79f90; font-size: 14px }
+  #eyes { width: 100%; border-radius: 8px; display: block }
+  #diary { font: 16px/1.5 Georgia, serif; white-space: pre-wrap; overflow-wrap: anywhere }
+  ul { list-style: none; margin: 0; padding: 0 } li { display: flex; gap: 12px; padding: 4px 0; border-top: 1px solid #35322b }
+  time { color: #a79f90; width: 44px; flex: none; font-variant-numeric: tabular-nums }
+</style>
+</head>
+<body>
+<canvas id="world" role="img" aria-label="Wild land where a raccoon lives"></canvas>
+<p id="loading" role="status">The land loads</p>
+<div id="head"><div id="time"><p><span id="clock"></span><span id="day"></span><span id="next"></span></p><div id="band" aria-hidden="true"><i id="orb"></i></div><p id="how" role="status" hidden></p><span id="lost">No contact with the world.</span></div></div>
+<div id="bubble" aria-live="polite" hidden></div>
+<div id="low"><div id="foot">
+<dl id="needs" title="Click or press B to hide" hidden></dl>
+<button id="show" title="Key: B" hidden>Bars</button>
+<div id="near"><div id="move" role="group" aria-label="Fly"></div><button id="follow" title="Key: F" hidden>Back to him <kbd>F</kbd></button><button id="letter" aria-expanded="false" aria-controls="post">Letter</button></div>
+<form id="talk"><input id="who" list="names" maxlength="30" autocomplete="nickname" placeholder="Your name" aria-label="Your name. You can leave it empty"><input id="words" maxlength="300" autocomplete="off" placeholder="Say something to him" aria-label="Say something to him"><button id="send">Send</button><span id="note" role="status" hidden></span></form>
+</div></div>
+<datalist id="names"></datalist>
+<form id="post" hidden><section id="answers" hidden><h2>Letters from him</h2><ul></ul></section><textarea id="page" rows="6" maxlength="1000" placeholder="Write a letter to him" aria-label="Your letter"></textarea><input id="from" list="names" maxlength="30" autocomplete="off" placeholder="Your name, if you want" aria-label="Your name"><span id="posted" role="status" class="quiet"></span><div><button type="button" id="shut">Close</button> <button id="deliver">Put it in his mailbox</button></div></form>
+<p id="keys" aria-label="Keys for flying"><span><kbd data-key="KeyW ArrowUp">W</kbd><kbd data-key="KeyA ArrowLeft">A</kbd><kbd data-key="KeyS ArrowDown">S</kbd><kbd data-key="KeyD ArrowRight">D</kbd> fly</span><span><kbd data-key="Space">Space</kbd> up</span><span><kbd data-key="ShiftLeft ShiftRight">Shift</kbd> down</span><span class="more"><kbd data-key="">W W</kbd> fast</span><span class="more"><kbd data-key="">Click</kbd> look with the mouse</span></p>
+<p id="moved" role="status" hidden>The admin page is not at this address. On the computer of the world, this opens it: just admin</p>
+<div id="buttons"><button id="admin" aria-expanded="false" hidden>Admin</button><button id="open" aria-expanded="false" aria-controls="panel">Details</button></div>
+<aside id="panel">
+  <h1 id="name"></h1>
+  <p class="quiet"><span id="doing"></span>. <span id="thought"></span> <span id="season"></span></p>
+  <section id="sees" hidden><h2>What he sees</h2><img id="eyes" alt="The view from the raccoon's eyes"></section>
+  <h2>His diary</h2><p id="diary"></p>
+  <h2>Today</h2><ul id="today"></ul>
+  <section id="cost" hidden><h2>Cost today</h2><p id="spent"></p></section>
+</aside>
+<script type="module" src="main.js"></script>
+</body>
+</html>

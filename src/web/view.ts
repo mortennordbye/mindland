@@ -1,0 +1,393 @@
+import * as THREE from 'three'
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+import { height, inCave } from '../shared/land.ts'
+import { terrain } from '../shared/terrain.ts'
+import { homeAt } from '../shared/made.ts'
+import { clockTime, dayNumber, dayOf, hourOf, partOfDay, until } from '../shared/clock.ts'
+import { sits } from '../shared/gestures.ts'
+import { live, LOW, needs, type Needs, type State, type View } from '../shared/state.ts'
+import { isLight, lightHours, seasonOf } from '../shared/seasons.ts'
+import { Fly, freeSide, hidden } from './fly.ts'
+import { names } from './names.ts'
+import { stream } from './stream.ts'
+import { lookBack } from './past.ts'
+import { openMap } from './map.ts'
+import { earAt, openSound } from './sound.ts'
+import { places } from './known.ts'
+import { ageOf, howHeIs, sameWorld } from './life.ts'
+import { doing, lightOf } from './words.ts'
+import { openPage } from './page.ts'
+import { Raccoon } from './raccoon.ts'
+import { letters } from './letters.ts'
+import { typing } from './keys.ts'
+import { touch } from './touch.ts'
+import { keep, read } from './store.ts'
+import { Garden, loaded, NO_MIRROR, type Quality } from './garden.ts'
+import { Pieces } from './pieces.ts'
+import { caveTurn } from './rocks.ts'
+import { Scene } from './scene.ts'
+
+type Behind = { show(on: boolean): void; isOpen(): boolean; follow?(at: number | undefined): void }
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
+const params = new URLSearchParams(location.search), eyes = params.has('eyes'), local = location.hostname === '127.0.0.1'
+const phone = Math.min(innerWidth, innerHeight) < 600
+const renderer = new THREE.WebGLRenderer({ canvas: $<HTMLCanvasElement>('world'), antialias: true, preserveDrawingBuffer: eyes })
+const quality: Quality = eyes ? { grass: 9000, flowers: 0.6, shadow: 1024, mirror: 512, reach: 210 } : phone ? { grass: 14000, flowers: 0.5, shadow: 1024, mirror: 512, reach: 260 } : { grass: 34000, flowers: 1, shadow: 2048, mirror: 768, reach: 420 }
+/** The land of this world. It comes with the first news. */
+const pieces = new Pieces(quality.reach)
+let began: View['state'] | undefined
+/** False when this is another world than the one that the page began with. */
+const openLand = (s: View['state']) => { if (began && !sameWorld(began, s)) return false; began ??= s; if (!pieces.isOpen) pieces.open(s.land, s.x, s.z); return true }
+// The graphics card can forget everything, for example after a sleep. Some pictures are made only once, so the page begins again.
+let forgot = false
+renderer.domElement.addEventListener('webglcontextlost', () => { forgot = true })
+renderer.domElement.addEventListener('webglcontextrestored', () => { if (!eyes) location.reload() })
+// The news begin before the models are here, so the land is made in the same time.
+let first: View | undefined, take: ((v: View) => void) | undefined, contact = (_: boolean) => {}
+if (!eyes) stream('news', { message: d => { const v = JSON.parse(d) as View; if (!openLand(v.state)) return location.reload(); if (take) take(v); else first = v } }, ok => contact(ok))
+const [garden, body] = await Promise.all([Garden.load(quality, pieces), fetch('raccoon.bin').then(r => r.arrayBuffer())])
+const raccoon = new Raccoon(body, eyes ? 2 : phone ? 14 : 22)
+const land = new Scene(renderer, raccoon, garden, quality)
+await loaded()
+
+if (eyes) {
+  // The server opens this page in its own hidden browser and asks it for a picture.
+  renderer.setSize(560, 420, false)
+  const camera = new THREE.PerspectiveCamera(68, 560 / 420, 0.05, 500)
+  camera.layers.enable(NO_MIRROR)
+  // The picture waits for all the land that he can see, so he never sees half of it.
+  Object.assign(window, { see: async (v: View) => {
+    const well = () => { if (forgot || renderer.getContext().isContextLost()) throw new Error('the graphics card forgot the pictures') } // the server then opens a new browser
+    well()
+    if (!openLand(v.state)) throw new Error('this is another world')
+    await pieces.ready(v.state.x, v.state.z, quality.reach)
+    garden.made.page(v.page?.title ?? null)
+    land.eyes(v.state, v.now, camera)
+    const picture = renderer.domElement.toDataURL('image/jpeg', 0.82)
+    well()
+    return picture
+  } })
+} else {
+  const camera = new THREE.PerspectiveCamera(34, 1, 0.05, 900)
+  camera.layers.enable(NO_MIRROR)
+  const orbit = new OrbitControls(camera, renderer.domElement), stand = local && params.get('cam')?.split(',').map(Number) // a fixed camera for pictures: x,y,z and what it looks at
+  Object.assign(orbit, { enableDamping: true, screenSpacePanning: false, minDistance: 2.2, maxDistance: 45, minPolarAngle: 0.6, maxPolarAngle: 1.62 })
+  // The number of pixels follows the speed of the computer: fewer when a frame takes too long.
+  const most = Math.min(devicePixelRatio, 1.5)
+  let sharp = Math.min(most, 1.25), slow = 16, settled = 0
+  let behind: Behind | undefined
+  let flying = false
+  const wide = () => (flying ? 62 : camera.aspect < 1 ? 48 : 34)
+  const resize = () => {
+    renderer.setPixelRatio(sharp)
+    renderer.setSize(innerWidth, innerHeight, false)
+    camera.aspect = innerWidth / innerHeight
+    camera.fov = wide()
+    // With the overlay open, he stands in the middle of the free part.
+    if (behind?.isOpen() && innerWidth > 1000) camera.setViewOffset(innerWidth, innerHeight, 85, 0, innerWidth, innerHeight)
+    else camera.clearViewOffset()
+    camera.updateProjectionMatrix()
+  }
+  addEventListener('resize', resize)
+  resize()
+
+  const page = openPage()
+  let view: View | undefined, early: View | undefined, skew = 0, last = performance.now(), was = last, best = most, placed = false
+  // For looking at another time of day on this computer only. It changes the picture, not the world.
+  const hour = params.get('hour')
+  const shift = !local ? 0 : hour ? until(Number(hour), Date.now()) : params.has('at') ? Date.parse(params.get('at')!) - Date.now() : 0
+  contact = ok => document.body.classList.toggle('lost', !ok)
+  take = async v => {
+    skew = v.now - Date.now()
+    if (!view) { early = v; await pieces.ready(v.state.x, v.state.z, 45); if (early !== v) return }
+    view = v; past.news(view); refresh(); mail(view)
+    if (!past.on) write(view)
+    document.body.classList.add('here')
+    if (!linked) { linked = true; past.fromLink() }
+  }
+  // Between two messages the window works out the weather, the warmth and the plants itself, with the same rules as the world.
+  const refresh = () => { if (view) { const now = Date.now() + skew; view.state = live(view.state, now); if (!past.on) { bars(needs(view.state, now)); $('doing').textContent = doing(view.state, sits(view.state, now)); how({ ...view, now }) } } }
+  const write = (v: View) => { document.body.classList.toggle('gone', !!view?.state.died); panel(v); how(v); garden.made.page(v.page?.title ?? null); page(v.page ?? null) }
+  // The window can show a moment of the past. The news from the world still come, and wait.
+  let linked = false
+  const past = lookBack({ live: () => view && { view, now: Date.now() + skew }, own: () => !!behind?.isOpen(), changed: whole => { const v = past.now ?? view; if (!v) return; if (whole) write(v); else how(v); bars(needs(v.state, v.now)); behind?.follow?.(past.at) } })
+  // His life as a page. It takes pictures of old days with this same scene, so the scene itself waits while it is open.
+  let covered = false, settle = false
+  past.story.onclick = async () => {
+    const path = '/progress.js', page = await import(path) as { default(o: object): void }
+    page.default({ map, past, own: !!behind?.isOpen(), name: view?.name ?? '', state: view?.state, cover: (on: boolean) => { covered = on; sound.quiet(on); settle = true; was = last = performance.now(); if (!on) { resize(); const v = past.now ?? view; if (v) write(v) } }, picture, places })
+  }
+  /** One picture of a moment, from a side where no tree stands in the way. */
+  const picture = async (c: HTMLCanvasElement, v: View, [x, z]: [number, number]) => {
+    await pieces.ready(x, z, Math.min(240, quality.reach))
+    if (!covered) return // the page was closed in the meantime
+    const cam = new THREE.PerspectiveCamera(40, c.width / c.height, 0.05, 900), y = height(x, z), side = 10
+    const { x: px, z: pz } = freeSide(x, z, side)
+    cam.layers.enable(NO_MIRROR)
+    cam.position.set(px, Math.max(y, height(px, pz)) + 3.6, pz); cam.lookAt(x, y + 0.9, z); cam.updateMatrixWorld()
+    renderer.setPixelRatio(1); renderer.setSize(c.width, c.height, false)
+    garden.made.page(v.page?.title ?? null)
+    land.update(v.state, v.now, 100, cam, true)
+    renderer.shadowMap.needsUpdate = true
+    renderer.render(land.scene, cam)
+    c.getContext('2d')!.drawImage(renderer.domElement, 0, 0, c.width, c.height)
+    settle = true
+  }
+  const map = openMap({ tile: (how, i, j) => pieces.tile(how, i, j), shown: () => { const v = past.now ?? view; return v && { s: v.state, now: past.now ? v.now : Date.now() + skew, way: past.way, been: past.been } }, fly: (x, z) => { if (!fly.on) { orbit.enabled = false; fly.start(); setFollow(false) } fly.to(x, z) }, back: () => setFollow(true) })
+  setInterval(refresh, 1000)
+
+  // You are a ghost: moving changes only this window. The camera follows the raccoon until you move.
+  const ahead = new THREE.Vector3(), before = new THREE.Vector3()
+  const setFollow = (on: boolean) => {
+    if (on && fly.on) { // from where you are, the camera comes back to him
+      camera.getWorldDirection(ahead)
+      fly.stop(); orbit.enabled = true
+      orbit.target.copy(camera.position).addScaledVector(ahead, 6.4)
+    }
+    follow = on; $('follow').hidden = on; flying = fly.on; document.body.classList.toggle('flies', flying)
+  }
+  const fly = new Fly(camera, renderer.domElement, () => { orbit.enabled = false; fly.start(); setFollow(false) })
+  touch($('move'), fly)
+  let follow = true
+  addEventListener('keydown', e => {
+    if (typing(e) || e.metaKey || e.ctrlKey || e.altKey) return
+    if (e.code === 'KeyF') setFollow(true)
+    if (e.code === 'Escape' && behind?.isOpen()) $('admin').click()
+    if (e.code === 'KeyB' && !e.repeat) showBars(!!$('needs').hidden)
+  })
+  // The button is there when this address has the page behind the scenes. It lies over the garden, so you see him while you read.
+  const behindScenes = (has: boolean) => {
+    const button = $('admin'), path = '/admin.js'
+    if (!has) { if (params.has('admin')) $('moved').hidden = false; return }
+    button.hidden = false
+    button.onclick = async () => {
+      button.setAttribute('disabled', '')
+      try {
+        behind ??= await (await import(path) as { default: () => Promise<Behind> }).default()
+        const on = !behind.isOpen()
+        if (on && document.body.classList.contains('details')) $('open').click()
+        behind.show(on); behind.follow?.(past.at); past.repaint()
+        button.setAttribute('aria-expanded', String(on)); button.textContent = on ? 'Close admin' : 'Admin'
+        $('open').hidden = on
+        resize()
+      } finally { button.removeAttribute('disabled') }
+    }
+    if (params.has('admin')) button.click()
+  }
+  void fetch('/admin.js', { method: 'HEAD' }).then(r => r.ok, () => false).then(behindScenes)
+  $('needs').onclick = () => showBars(false)
+  $('show').onclick = () => showBars(true)
+  showBars(read('bars') !== 'off')
+  const used = names($<HTMLInputElement>('who'), $<HTMLInputElement>('from'))
+  talk(() => !!view?.cost, used)
+  const mail = letters(used)
+  $('follow').onclick = () => setFollow(true)
+  const sound = openSound()
+  past.story.after(...sound.nodes)
+
+  if (first) take(first)
+
+  // What is not in view yet, such as the water, gets ready one thing after the other, so that no later frame waits for it.
+  let warm = 400
+  const pictures: THREE.Texture[] = [], ready = new Set<unknown>()
+  const prepare = (n: number) => {
+    if (n === 390) {
+      void renderer.compileAsync(land.scene, camera)
+      const to = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType }) // the second time for the reflection
+      renderer.setRenderTarget(to); void renderer.compileAsync(land.scene, camera); renderer.setRenderTarget(null); to.dispose()
+      land.scene.traverse(o => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; for (const t of [m?.map, m?.normalMap]) if (t?.image && !pictures.includes(t)) pictures.push(t) })
+    }
+    if (n < 380 && n % 2) { const t = pictures.pop(); if (t) renderer.initTexture(t) }
+    else if (n < 340) { const p = (renderer.info.programs as unknown as { isReady(): boolean; getUniforms(): unknown }[]).find(p => !ready.has(p) && p.isReady()); if (p) { p.getUniforms(); ready.add(p) } } // a shader is done only when its list of numbers is read
+  }
+
+  let front: number | null = null, turning = false // when it goes into its house, the camera turns to the open front
+  let aside: number | null = null, looked = 0, moved = -1e9, away: number | null = null, usual: number | null = null // a tree came between: the camera turns to this side, and goes so far away
+  orbit.addEventListener('start', () => { turning = false; aside = away = usual = null; moved = Infinity })
+  orbit.addEventListener('end', () => { moved = performance.now() })
+  const goal = new THREE.Vector3(), step = new THREE.Vector3(), head = new THREE.Vector3()
+  renderer.setAnimationLoop(() => {
+    const t = performance.now(), dt = Math.min((t - last) / 1000, 0.1)
+    last = t
+    if (!view || covered) return
+    if (t - was > 250) settled = t + 1500 // the page was hidden: this says nothing about the speed
+    else slow += ((t - was) - slow) * 0.05
+    was = t
+    if (t > settled) {
+      const next = slow > 19 ? Math.max(0.7, sharp * 0.85) : slow < 17.2 && sharp < best ? Math.min(best, sharp * 1.1) : sharp
+      if (next < sharp) best = Math.max(0.7, sharp * 0.95) // it was too much: do not go back up to it
+      if (next !== sharp) { sharp = next; resize() }
+      settled = t + 1500
+    }
+    const then = past.frame(dt), v = then?.view ?? view, now = then?.now ?? Date.now() + skew, by = then ? 0 : shift
+    // Light uses the shifted time, the body the real one.
+    pieces.him = [raccoon.root.position.x, raccoon.root.position.z]
+    land.update(by ? shiftState(v, by) : v.state, now + by, then?.fresh || settle ? 100 : dt * (then?.rate ?? 1), camera)
+    goal.copy(raccoon.root.position).y += 0.8
+    if (!placed) { orbit.target.copy(goal); camera.position.copy(goal).add(step.set(0, 1.25, 0)); const c = freeSide(goal.x, goal.z, innerWidth < innerHeight ? 7.6 : 6.5); camera.position.x = c.x; camera.position.z = c.z; placed = true }
+    const a = v.state.activity
+    // In his house and in the cave the camera looks in from the front, where the wall goes away. When he draws, it looks past him to the drawing.
+    const h = homeAt(v.state.built, goal.x, goal.z), into = h?.kind === 'house' ? h.turn + 0.12 : inCave(goal.x, goal.z) ? caveTurn(terrain().cavesNear(goal.x, goal.z, 5)[0] ?? { out: [0, 1] }) + 0.12 : a.kind === 'draw' ? v.state.heading + 2.4 : null
+    if (into !== front) { front = into; turning = into !== null }
+    if (follow && front === null && t - looked > 1200) {
+      looked = t
+      const c = camera.position, far = Math.hypot(c.x - goal.x, c.z - goal.z), a = Math.atan2(c.x - goal.x, c.z - goal.z), bad = hidden(goal.x, goal.z, c)
+      if (far < 14 && t - moved > 20_000) { // who moved the camera has it so for a while
+        if (bad > 0.8) {
+          // Between thick trees no side is free from so far, so it also comes nearer.
+          const best = [...new Set([usual ?? far, 4.4, 3])].map((r, i) => { const p = freeSide(goal.x, goal.z, r, a); return { p, r, bad: hidden(goal.x, goal.z, p) + 0.35 * i } }).sort((a, b) => a.bad - b.bad)[0]!
+          if (best.bad < bad * 0.7) { usual ??= far; away = best.r; aside = Math.atan2(best.p.x - goal.x, best.p.z - goal.z); turning = true }
+        } else if (usual !== null && away === null && far < usual - 0.3 && hidden(goal.x, goal.z, { x: goal.x + Math.sin(a) * usual, z: goal.z + Math.cos(a) * usual }) < 0.5) away = usual
+      }
+    }
+    if (follow && away !== null) {
+      const to = step.copy(camera.position).sub(orbit.target), far = Math.hypot(to.x, to.z), next = far + (away - far) * (1 - Math.exp(-dt * 1.5))
+      camera.position.x += to.x * (next / far - 1); camera.position.z += to.z * (next / far - 1)
+      camera.position.y += to.y * (next / far - 1) * 0.6
+      if (Math.abs(away - next) < 0.1) { if (away === usual) usual = null; away = null }
+    }
+    if (follow && turning) {
+      const to = camera.position.clone().sub(orbit.target), off = Math.atan2(to.x, to.z) - (front ?? aside ?? 0), turn = Math.atan2(Math.sin(off), Math.cos(off)), k = 1 - Math.exp(-dt * 1.5)
+      camera.position.copy(orbit.target).add(to.applyAxisAngle(step.set(0, 1, 0), -turn * k))
+      if (front !== null) camera.position.y += (orbit.target.y + 0.75 - camera.position.y) * k
+      if (Math.abs(turn) < 0.02) { turning = false; aside = null }
+    }
+    settle = false
+    if (Math.abs(camera.fov - wide()) > 0.05) { camera.fov += (wide() - camera.fov) * (1 - Math.exp(-dt * 6)); camera.updateProjectionMatrix() } // a wider view while you fly
+    if (fly.on) fly.move(dt)
+    else {
+      if (follow) step.copy(goal).sub(orbit.target).multiplyScalar(1 - Math.exp(-dt * 1.8))
+      else step.set(0, (height(orbit.target.x, orbit.target.z) + 0.8 - orbit.target.y) * (1 - Math.exp(-dt * 4)), 0) // moved with two fingers: stay near the ground
+      orbit.target.add(step)
+      camera.position.add(step)
+      before.copy(orbit.target)
+      orbit.update()
+      if (follow && before.distanceToSquared(orbit.target) > 1e-8) setFollow(false) // moved with the mouse or two fingers
+      camera.position.y = Math.max(camera.position.y, height(camera.position.x, camera.position.z) + 0.35)
+    }
+    if (stand) { camera.position.set(stand[0]!, stand[1]!, stand[2]!); camera.lookAt(stand[3]!, stand[4]!, stand[5]!); camera.updateMatrixWorld() }
+    raccoon.detail(camera.position.distanceTo(raccoon.root.position))
+    renderer.render(land.scene, camera)
+    if (warm-- > 0) prepare(warm)
+    bubble(v, now, raccoon.top(head).project(camera), then?.rate)
+    dayBar(v.state, now + by)
+    map.tick()
+    // Beside him you hear what he hears. When you fly, you hear what is where you are.
+    sound.frame(v.state, now, () => (follow ? earAt(raccoon.root.position.x, raccoon.root.position.y, raccoon.root.position.z) : earAt(camera.position.x, camera.position.y, camera.position.z)))
+  })
+}
+
+
+function shiftState(v: View, by: number): View['state'] {
+  const a = v.state.activity
+  return { ...v.state, activity: a.kind === 'walk' ? { ...a, start: a.start + by } : a.kind === 'idle' ? { ...a, ...(a.start && { start: a.start + by }) } : 'until' in a ? { ...a, start: a.start + by, until: a.until + by } : a, woke: v.state.woke + by, ate: v.state.ate + by, fires: v.state.fires.map(f => ({ ...f, until: f.until + by })), wild: { ...v.state.wild, hog: { ...v.state.wild.hog, start: v.state.wild.hog.start + by, until: v.state.wild.hog.until + by } }, heard: v.state.heard.map(t => t + by) }
+}
+
+function showBars(on: boolean) {
+  $('needs').hidden = !on
+  $('show').hidden = on
+  keep('bars', on ? 'on' : 'off')
+}
+
+/** The box to talk to him. */
+function talk(thinks: () => boolean, used: (name: string) => void) {
+  const form = $<HTMLFormElement>('talk'), who = $<HTMLInputElement>('who'), field = $<HTMLInputElement>('words'), send = $<HTMLButtonElement>('send'), note = $('note')
+  const tell = (text: string) => { note.textContent = text; note.hidden = !text }
+  form.onsubmit = async e => {
+    e.preventDefault()
+    const text = field.value.trim()
+    if (!text || send.disabled) return
+    send.disabled = true
+    let wait = 0
+    try {
+      const r = await fetch('say', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, name: who.value.trim() }) })
+      if (r.ok) { used(who.value.trim()); field.value = ''; wait = 20; tell(thinks() ? 'He heard you.' : 'He heard you. He cannot answer yet, because he has no mind.') }
+      else if (r.status === 429) { wait = Number(r.headers.get('Retry-After')) || 20; tell(`Too fast. Try again in ${wait} seconds.`) }
+      else tell('He did not hear you. The world did not take the message.')
+    } catch { tell('He did not hear you. No contact with the world.') }
+    setTimeout(() => { send.disabled = false; tell('') }, Math.max(wait, 4) * 1000)
+  }
+}
+
+// Mostly the body on the left, mostly the mind on the right.
+const BARS: [keyof Needs, string][] = [['happy', 'Happy'], ['food', 'Food'], ['health', 'Health'], ['water', 'Water'], ['calm', 'Calm'], ['sleep', 'Sleep'], ['fun', 'Fun'], ['toilet', 'Toilet'], ['company', 'Company'], ['warm', 'Warm'], ['purpose', 'Purpose'], ['clean', 'Clean']]
+/** A full bar is good. The mind does not get these numbers. */
+function bars(n: Needs) {
+  const el = $('needs')
+  if (!el.children.length) for (const [, name] of BARS) {
+    const dt = document.createElement('dt'), dd = document.createElement('dd')
+    dt.textContent = name
+    dd.setAttribute('role', 'meter')
+    dd.setAttribute('aria-label', name)
+    dd.append(document.createElement('i'))
+    el.append(dt, dd)
+  }
+  BARS.forEach(([key], i) => {
+    const v = Math.round(n[key]), dt = el.children[i * 2]!, dd = el.children[i * 2 + 1]!, fill = dd.firstElementChild as HTMLElement
+    dt.classList.toggle('low', v < LOW)
+    dd.setAttribute('aria-valuenow', String(v))
+    fill.style.width = `${v}%`
+    fill.style.background = v < LOW ? '#e0633f' : v < 55 ? '#e3b04b' : '#8fbf5a'
+  })
+}
+
+/** The time that is left, in the time of the person who looks. */
+function left(ms: number) { const m = Math.max(1, Math.round(ms / 60_000)); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}` }
+function dayBar(life: State, now: number) {
+  const h = hourOf(now), bright = isLight(now, life), l = lightHours(now, life), band = lightOf(now, life)
+  if ($('band').dataset.band !== band) { $('band').dataset.band = band; $('band').style.background = band }
+  $('clock').textContent = clockTime(now)
+  $('day').textContent = now < life.born ? 'Before his first morning' : `Day ${dayNumber(life.born, now)}, ${partOfDay(now)}`
+  $('next').textContent = `${bright ? 'Dark' : 'Light'} in ${left(until(bright ? l.to : l.from, now))}`
+  $('orb').className = bright ? '' : 'moon'
+  $('orb').style.left = `${(h / 24) * 100}%`
+}
+
+function bubble(v: View, now: number, at: THREE.Vector3, rate = 1) {
+  const s = v.state.said, el = $('bubble')
+  const show = !!s && now - s.at < Math.max(20000, s.text.length * 120) * Math.min(rate, 12) && now >= s.at && at.z < 1
+  el.hidden = !show
+  if (!show) return
+  const text = s.song ? `\u266a ${s.text} \u266a` : s.text
+  if (el.textContent !== text) { el.textContent = text; el.style.fontStyle = s.song ? 'italic' : '' }
+  const w = el.offsetWidth, x = Math.min(Math.max(((at.x + 1) / 2) * innerWidth, w / 2 + 12), innerWidth - w / 2 - 12)
+  const y = Math.max(((1 - at.y) / 2) * innerHeight, el.offsetHeight + 60)
+  el.style.transform = `translate(${x - w / 2}px, ${y - el.offsetHeight - 14}px)`
+}
+
+function rows(el: HTMLElement, list: { at: number; text: string }[]) {
+  el.replaceChildren(...list.map(e => {
+    const li = document.createElement('li'), t = document.createElement('time')
+    t.textContent = clockTime(e.at)
+    li.append(t, e.text)
+    return li
+  }))
+}
+
+/** Is he in danger, or dead? A dead one is not spoken to, and gets no letters. */
+function how(v: View) {
+  const text = howHeIs(v.state, v.now, v.state.name)
+  if ($('how').textContent !== text) $('how').textContent = text
+  $('how').hidden = !text
+  document.body.classList.toggle('dead', !!v.state.died)
+}
+
+function panel(v: View) {
+  const s = v.state, today = dayOf(v.now)
+  document.title = `${$('name').textContent = v.name} · Mindland`
+  $('doing').textContent = doing(s, sits(s, v.now))
+  $('season').textContent = `It is ${seasonOf(v.now, s)}. ${ageOf(s, v.now)}`
+  $('thought').textContent = s.lastThought ? `Last thought at ${clockTime(s.lastThought)}.` : s.died ? '' : 'No mind yet. He moves by chance.'
+  const img = $<HTMLImageElement>('eyes'), src = `eyes.jpg?${s.lastThought}`
+  // Only a picture that came is shown: after a new start there is none until he looks again.
+  if (!s.lastThought || !v.cost) { $('sees').hidden = true; img.removeAttribute('src') }
+  else if (img.getAttribute('src') !== src) { img.onload = () => { $('sees').hidden = false }; img.onerror = () => { $('sees').hidden = true }; img.src = src }
+  const d = s.diary.at(-1)
+  $('diary').textContent = d?.text ?? 'Nothing yet.'
+  rows($('today'), s.events.filter(e => dayOf(e.at) === today).slice(-12).reverse())
+  $('cost').hidden = !v.cost
+  if (v.cost) $('spent').textContent = `$${v.cost.today.toFixed(3)} of $${v.cost.limit.toFixed(2)}`
+}
+
+$('open').onclick = () => { const on = document.body.classList.toggle('details'); $('open').setAttribute('aria-expanded', String(on)); $('open').textContent = on ? 'Close' : 'Details' }
+document.body.classList.add('ready')

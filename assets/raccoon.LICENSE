@@ -1,0 +1,28 @@
+Licence of the raccoon model
+
+Copyright (c) 2026 Morten Victor Nordbye. All rights reserved, except for what is allowed here.
+
+This licence is for the raccoon model: its shape, colours, fur, bones and weights. The model is in these places:
+
+- assets/raccoon.bin in this repository
+- raccoon.bin in the built page (the folder dist, and /app/dist in the container image)
+- every copy of these files, also in another format
+
+You may, for free:
+
+- run the model as a part of this project (Mindland), on your own computers or for other people
+- copy it together with this project, also in a fork or a container image, when this file goes with it
+- make and share pictures and videos of the running project
+
+You may not, without written permission from Morten Victor Nordbye:
+
+- use the model, or a part of it, in another project, product, game, film or data set
+- share or sell the model alone, or as a part of a collection of models
+- change the model, or make another model from it, for use outside this project
+- use it to train a machine learning model
+
+The MIT licence in the file LICENSE is for the code. It is not for the model. The code that shows and moves the model
+(src/web/raccoon.ts) and the code that writes the file (tools/export_raccoon.py) have the MIT licence.
+
+The model is provided "as is", without warranty of any kind. The copyright holder is not liable for any claim or damage
+from its use.

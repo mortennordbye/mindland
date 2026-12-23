@@ -1,0 +1,124 @@
+import type { IncomingMessage, ServerResponse } from 'node:http'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { gzipSync } from 'node:zlib'
+import { clockTime, dayNumber, dayOf } from '../shared/clock.ts'
+import { sits } from '../shared/gestures.ts'
+import { inWords, strengthOf } from '../shared/habits.ts'
+import { OFF } from '../shared/past.ts'
+import { feelingOf, live, needs, type Drawing, type View } from '../shared/state.ts'
+import type { Journal, Step } from './journal.ts'
+import type { Memory } from './memory.ts'
+import { ALL_TOOLS, type Mind } from './mind.ts'
+import type { Past } from './past.ts'
+import { failed, message } from './window.ts'
+import type { World } from './world.ts'
+
+export type AdminParts = { world: World; view: () => View; journal: Journal; memory: Memory; mind: () => Mind | undefined; dir: string; dist: string; past?: Past; angel?: Angel; names?: string[] } // names: the window has it too, for everybody who can open the window under one of these names
+/** What only the owner can do, by hand. Each one throws in plain words when it cannot be done now. */
+export type Angel = { heal(): void; back(): void }
+const LOCAL = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']), NAMES = ['127.0.0.1', 'localhost']
+const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e))
+const PAGE = 60, DAYS = 30, STUCK = 2e7 // a page that takes nothing any more is closed
+const OPEN = 60, OPEN_EACH = 20 // pages that get the news, in all and from one address
+/** Our own page, or somebody who opens the address by hand. Another page of the same domain is a strange one too. */
+function ours(req: IncomingMessage): boolean {
+  const site = req.headers['sec-fetch-site'], { origin, host } = req.headers
+  if (site && site !== 'same-origin' && site !== 'none') return false
+  if (origin === undefined) return true
+  try { return new URL(origin).host === host } catch { return false }
+}
+
+/** The page behind the scenes. It shows, and it has two acts of the guardian angel. It answers only for our own page, and only on its own port on this computer, if the owner did not open it for the window (names). */
+export function admin(o: AdminParts): (req: IncomingMessage, res: ServerResponse, who?: string) => boolean {
+  const { world, journal, memory } = o, files: Record<string, [string, Buffer]> = {
+    '/admin/panel': ['text/html; charset=utf-8', gzipSync(readFileSync(join(o.dist, 'admin.html')))],
+    '/admin.js': ['text/javascript; charset=utf-8', gzipSync(readFileSync(join(o.dist, 'admin.js')))],
+  }
+  const when = (at: number) => ({ day: dayNumber(world.state.born, at), clock: clockTime(at) })
+  const short = (s: Step) => ({ ...s, ...when(s.at) })
+  /** at: a moment of the past. Without it, now. */
+  const now = (at?: number) => {
+    const then = at === undefined ? undefined : o.past?.at(at)
+    if (at !== undefined && !then) return null
+    const v: View = then ? { ...then.v, now: at!, cost: null } : o.view(), s = live(v.state, Math.min(v.now, then ? then.t + OFF : Infinity)), selves = memory.selves.filter(m => m.at <= v.now)
+    return { ...v, state: { ...s, events: s.events.slice(-30), diary: s.diary.slice(-1), drawings: s.drawings.slice(-1) }, ...when(v.now), needs: needs(s, v.now), feeling: feelingOf(s, v.now), self: selves.at(-1)?.text ?? '', selves: selves.length, named: !!v.state.name, sitting: sits(s, v.now) }
+  }
+  const remembered = (list: readonly (typeof memory.moments)[number][]) => list.map(m => ({ ...m, ...when(m.at), now: memory.strength(m, world.now()) }))
+  // As it was then: what came later is left out, and what is only counted now is not told as if it was so then.
+  const rememberedAt = (at: number) => memory.moments.filter(m => m.at <= at).map(m => { const o = m.last <= at ? m : { ...m, back: 0, last: m.at }; return { ...o, ...when(o.at), now: memory.strength(o, at) } })
+  /** Some of his days, the newest first. All days with all drawings would be many megabytes. */
+  const days = (before: number, at?: number) => {
+    const out = new Map<number, { day: number; usd: number; thoughts: number; mood: number | null; diary: { clock: string; text: string }[]; drawings: Drawing[]; dream: string }>()
+    const get = (at: number) => { const n = dayNumber(world.state.born, at); let d = out.get(n); if (!d) out.set(n, d = { day: n, usd: 0, thoughts: 0, mood: null, diary: [], drawings: [], dream: '' }); return d }
+    const first = dayOf(world.state.born)
+    for (const [n, s] of journal.days(at)) out.set(n - first + 1, { day: n - first + 1, usd: s.usd, thoughts: s.thoughts, mood: s.steps ? Math.round(s.mood / s.steps) : null, diary: [], drawings: [], dream: s.dream })
+    for (const e of world.diary) if (e.at <= (at ?? Infinity)) get(e.at).diary.push({ clock: clockTime(e.at), text: e.text })
+    let all = ''
+    try { all = readFileSync(join(o.dir, 'drawings.jsonl'), 'utf8') } catch { /* no drawing yet */ }
+    for (const l of all.split('\n')) if (l) { let d: Drawing; try { d = JSON.parse(l) as Drawing } catch { continue /* a line cut by a crash */ } if (d.at <= (at ?? Infinity)) get(d.at).drawings.push(d) }
+    return [...out.values()].filter(d => d.day < before).sort((a, b) => b.day - a.day).slice(0, DAYS)
+  }
+  /** The whole request of one thought: all steps since the conversation began. */
+  const raw = (id: number) => {
+    const s = journal.get(id)
+    if (s?.usd === undefined) return null
+    let from = [s]
+    if (s.kind === 'thought') { from = []; for (const j of journal.back(id + 1)) if (j.kind === 'thought') { from.unshift(j); if (j.first || from.length > 300) break } }
+    const messages = journal.raw(from).flatMap(r => [{ from: 'world', content: r.sent }, { from: 'him', content: r.answer }])
+    return { system: o.mind()?.system ?? '', tools: s.kind === 'thought' ? ALL_TOOLS : [], messages, model: s.model, tokens: s.tokens, usd: s.usd }
+  }
+
+  const open = new Map<ServerResponse, string>()
+  const send = (res: ServerResponse, name: string, data: unknown) => (res.writableLength > STUCK ? res.destroy() : res.write(`event: ${name}\ndata: ${JSON.stringify(data)}\n\n`))
+  world.on('change', () => { if (open.size) { const n = now(); for (const r of open.keys()) send(r, 'now', n) } })
+  journal.on('step', (s: Step) => { for (const r of open.keys()) send(r, 'step', short(s)) })
+  setInterval(() => { for (const r of open.keys()) r.write('event: alive\ndata: 1\n\n') }, 25_000).unref()
+
+  return (req, res, who = '') => {
+    const [path = '/', query] = (req.url ?? '/').split('?'), ask = new URLSearchParams(query)
+    if (path !== '/admin' && path !== '/admin.js' && !path.startsWith('/admin/')) return false
+    if (!ours(req)) return void res.writeHead(404).end(), true
+    const name = (req.headers.host ?? '').replace(/:\d+$/, ''), site = req.headers['sec-fetch-site']
+    // Its port is only on this computer. If somebody puts a proxy in front of it all the same, most of them say so, and then nobody gets in.
+    const away = !LOCAL.has(req.socket.remoteAddress ?? '') || !!req.headers['x-forwarded-for'] || !!req.headers.forwarded
+    if ((!o.names && away) || !(o.names ?? NAMES).includes(name) || site === 'cross-site') return void res.writeHead(404).end(), true
+    res.setHeader('Cache-Control', 'no-store')
+    if (req.method === 'POST') {
+      const act = path === '/admin/heal' ? o.angel?.heal : path === '/admin/back' ? o.angel?.back : undefined
+      if (!act) return void res.writeHead(405, { Allow: 'GET, HEAD' }).end(), true
+      void message(req, o.names ?? NAMES).then(() => {
+        try { act() } catch (e) { console.error('The angel could not help:', messageOf(e)); return void res.writeHead(409, { 'Content-Type': 'text/plain; charset=utf-8' }).end(messageOf(e)) }
+        res.writeHead(204).end()
+      }).catch(failed(res))
+      return true
+    }
+    if (path === '/admin') return void res.writeHead(302, { Location: '/?admin' }).end(), true
+    const file = files[path]
+    if (file) return void res.writeHead(200, { 'Content-Type': file[0], 'Content-Encoding': 'gzip' }).end(file[1]), true
+    const json = (data: unknown) => { res.writeHead(data === null ? 404 : 200, { 'Content-Type': 'application/json' }).end(JSON.stringify(data)); return true }
+    const at = ask.has('at') ? Number(ask.get('at')) : undefined, till = at ?? Infinity
+    if (at !== undefined && !(at > 0 && at < 1e14)) return void res.writeHead(400).end(), true
+    const steps = () => { const before = Number(ask.get('before')) || Infinity; return journal.page(at === undefined ? before : Math.min(before, journal.after(at)), PAGE).map(short) }
+    if (path === '/admin/now') return json(now())
+    if (path === '/admin/steps') return json(steps())
+    if (path === '/admin/then') return json(at === undefined ? null : now(at))
+    if (path.startsWith('/admin/past/') && o.past) return o.past.answer(path.slice(12), ask, res, true, () => memory.dreams.map(d => ({ at: d.at, kind: 'dream' as const, text: d.text }))), true
+    if (path === '/admin/raw') return json(raw(Number(ask.get('id'))))
+    if (path === '/admin/days') return json(days(Number(ask.get('before')) || Infinity, at))
+    if (path === '/admin/memory') return json({ moments: at === undefined ? remembered(memory.moments) : rememberedAt(at), selves: memory.selves.filter(s => s.at <= till).map(s => ({ ...s, ...when(s.at) })), dreams: memory.dreams.filter(s => s.at <= till).map(s => ({ ...s, ...when(s.at) })) })
+    if (path === '/admin/tastes') return json(at !== undefined ? [] /* only how it is now is kept */ : memory.tastes.all.filter(t => t.told || (t.n > 2 && Math.abs(t.v) > 0.15)).sort((a, b) => Math.abs(b.told) - Math.abs(a.told) || Math.abs(b.v) - Math.abs(a.v)).slice(0, 24).map(t => ({ ...t, from: t.from.map(f => ({ ...f, ...when(f.at) })) })))
+    if (path === '/admin/habits') { const now = at ?? world.now(), all = (at === undefined ? world.state : o.past?.at(at)?.v.state)?.habits?.all ?? []; return json([...all].filter(h => strengthOf(h, now) > 0.2).sort((a, b) => strengthOf(b, now) - strengthOf(a, now)).slice(0, 24).map(h => inWords(h, now))) }
+    if (path === '/admin/wishes') return json(memory.wishes.all.filter(w => w.at <= till).map(w => (at !== undefined && w.ended && w.ended > at ? { ...w, is: 'open' as const, ended: null } : w)).reverse().map(w => ({ ...w, ...when(w.at), end: w.ended && when(w.ended), back: w.due && when(w.due) })))
+    if (path === '/admin/people') return json(memory.people.all.filter(p => p.first <= till).map(p => ({ ...p, kept: p.kept.filter(k => k.at <= till), later: p.last > till })).sort((a, b) => b.last - a.last).map(p => ({ ...p, met: when(p.first), seen: when(p.last) })))
+    if (path === '/admin/news' && req.method === 'GET') {
+      if (open.size >= OPEN || [...open.values()].filter(w => w === who).length >= OPEN_EACH) return void res.writeHead(503, { 'Retry-After': '60' }).end(), true
+      res.writeHead(200, { 'Content-Type': 'text/event-stream' })
+      send(res, 'now', now())
+      open.set(res, who)
+      res.on('close', () => open.delete(res))
+      return true
+    }
+    return json(null)
+  }
+}

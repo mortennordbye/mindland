@@ -1,0 +1,36 @@
+<style>
+  /* This lies over the garden in a shadow root, so its names and styles do not meet those of the window. */
+  * { box-sizing: border-box } [hidden] { display: none !important }
+  :host { position: fixed; inset: 0; z-index: 2; pointer-events: none; color: #ece6da; font: 15px/1.5 -apple-system, system-ui, sans-serif } :host([hidden]) { display: none }
+  button, input { font: inherit; color: inherit } button { cursor: pointer } :focus-visible { outline: 2px solid #d9a86c; outline-offset: 2px }
+  #him, #sheet { position: absolute; background: #1b1a17d9; border-radius: 10px; pointer-events: auto; scrollbar-width: thin; scrollbar-color: #ffffff40 transparent }
+  #him { left: 16px; top: 134px; width: 290px; max-height: calc(100vh - 366px); overflow: auto; padding: 14px 16px }
+  #sheet { right: 16px; top: 64px; bottom: 84px; width: min(480px, calc(100vw - 32px)); display: flex; flex-direction: column }
+  #pages { overflow: auto; padding: 14px 18px 18px; flex: 1; scrollbar-width: thin; scrollbar-color: #ffffff40 transparent }
+  nav { display: flex; flex-wrap: wrap; gap: 0 10px; padding: 10px 18px 0; border-bottom: 1px solid #ffffff1f } nav button { background: none; border: 0; border-bottom: 2px solid transparent; color: #bdb5a6; padding: 2px 0 7px } nav [aria-current] { color: #ece6da; border-color: #d9a86c }
+  #him.then { top: 190px; max-height: calc(100vh - 422px) } #top { margin-left: auto; white-space: nowrap; color: #bdb5a6; font-size: 14px } .lost #top { color: #ffb08f }
+  @media (max-width: 900px) { nav { flex-wrap: wrap; gap: 0 14px } #him { display: none } #sheet { background: #1b1a17f2; top: 116px; bottom: 236px } }
+  h2 { font-size: 14px; color: #d9a86c; margin: 16px 0 5px; font-weight: 600 } h2:first-child { margin-top: 0 } p { margin: 0 } img, canvas { width: 100%; border-radius: 6px; display: block }
+  .q { color: #bdb5a6; font-size: 14px } .big { font-size: 22px; color: #e6c79c } .own { font: 16px/1.5 Georgia, serif; white-space: pre-wrap; overflow-wrap: anywhere }
+  .pick { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; font-size: 14px } .pick button { padding: 3px 9px; border-radius: 6px; border: 0; background: #ffffff14 } .pick [aria-pressed=true] { background: #d9a86c; color: #1b1a17 }
+  article { padding: 12px 0 14px; border-bottom: 1px solid #ffffff1f } article header { display: flex; gap: 12px; color: #bdb5a6; font-size: 14px; margin-bottom: 5px } header .f { color: #e6c79c } header button { margin-left: auto; background: none; border: 0; padding: 0; color: #bdb5a6; text-decoration: underline; text-underline-offset: 3px }
+  .line { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 12px; padding: 3px 0 } .line b { font-weight: 400; color: #bdb5a6; font-size: 14px; line-height: 1.6 } .line span { overflow-wrap: anywhere; white-space: pre-wrap }
+  .self span, .thought span, .dream span { font: italic 16px/1.5 Georgia, serif; color: #d8cfe8 } .thought span { color: #b3abc4 } .said span { background: #f6f0e2; color: #2b2620; border-radius: 10px; padding: 6px 11px; justify-self: start } .heard span { color: #a8cbe6 } .kept span, .mind span, .wish span { color: #b9d79a } .mind span { opacity: .75 } .not span { color: #ffb08f }
+  .page { padding: 0 } .item { padding: 9px 0; border-top: 1px solid #ffffff1f } .item small { color: #bdb5a6; display: block; font-size: 13px }
+  #find { width: 100%; background: #ffffff14; border: 0; border-radius: 6px; padding: 9px 12px; margin-bottom: 14px } .draws { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 14px; margin-top: 10px }
+  pre { white-space: pre-wrap; overflow-wrap: anywhere; font: 13px/1.55 ui-monospace, Menlo, monospace; background: #ffffff0c; border-radius: 6px; padding: 12px; margin: 6px 0 14px }
+  #angel { padding: 14px 18px 16px; border-bottom: 1px solid #ffffff1f } #angel h2 { font-size: 17px; color: #ece6da; margin: 0 0 6px } #angel p { margin: 6px 0; color: #cfc7b8 } #angel .bad { color: #ff9a76 }
+  #angel button { background: #f6f0e2; color: #2b2620; border: 0; border-radius: 8px; padding: 9px 16px; margin: 8px 8px 0 0 } #angel .soft { background: #38342c; color: #ece6da } #angel :disabled { opacity: .5; cursor: default }
+  #more, .more { background: #ffffff14; border: 0; border-radius: 6px; padding: 7px 14px; margin: 16px 0 }
+</style>
+<section id="him"><h2>His name</h2><p id="called" class="big"></p><div id="seen"><h2>What he sees</h2><img id="eyes" alt="The view from his eyes" hidden><p id="noeyes" class="q">No picture yet.</p></div><h2>What he does</h2><p id="doing"></p><h2>What he feels</h2><p id="feeling" class="big"></p><p id="why" class="q"></p><h2>Who he thinks he is</h2><p id="self" class="own"></p><p id="selves" class="q"></p></section>
+<section id="sheet"><div id="angel" aria-live="polite" hidden></div><nav><button data-page="now" aria-current="page">Now</button><button data-page="wishes">Wishes</button><button data-page="habits">Habits</button><button data-page="people">People</button><button data-page="memory">Memory</button><button data-page="days">Days</button><button data-page="raw">Raw</button><span id="top"></span></nav>
+<div id="pages">
+  <div id="now"><div class="pick" id="pick"></div><div id="steps"></div><button id="more" hidden>Show older</button></div>
+  <div id="wishes" class="page" hidden></div>
+  <div id="habits" class="page" hidden></div>
+  <div id="people" class="page" hidden></div>
+  <div id="memory" class="page" hidden></div>
+  <div id="days" class="page" hidden></div>
+  <div id="raw" class="page" hidden></div>
+</div></section>

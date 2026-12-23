@@ -1,0 +1,44 @@
+# Once, by hand, before the first start: it says that mindland-backup is really the place of the second copy.
+# Not in kustomization.yaml on purpose. If it ran each time, a disk that is not there would look like the right one.
+#   kubectl apply -f prepare-backup.yaml      (with the same image as the deployment)
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: mindland-prepare-backup
+  namespace: mindland
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 3600
+  template:
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: prepare
+          image: ghcr.io/mortennordbye/mindland:0.0.0 # replace
+          command: ["sh", "-c", "mkdir -p /backup/life && node tools/revisions.ts prepare-backup /backup/life"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: backup
+              mountPath: /backup
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+      volumes:
+        - name: backup
+          persistentVolumeClaim:
+            claimName: mindland-backup

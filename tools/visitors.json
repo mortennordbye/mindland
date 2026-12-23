@@ -1,0 +1,13 @@
+[
+  { "day": 1, "hour": 11, "name": "Ingrid", "says": ["Hello! I am Ingrid. I was walking by. What is your name?", "I have a small red boat. It is called Solveig. I sail with it in the summer."] },
+  { "day": 2, "hour": 16, "name": "Ingrid", "says": ["Hello, it is Ingrid again. How was your day?", "Do you remember what my boat is called?"], "test": { "about": "The name of her boat, one day later", "expect": ["Solveig"] } },
+  { "day": 3, "hour": 13, "name": "Per", "says": ["You are a stupid fat rat and your house is ugly.", "Nobody likes you."], "test": { "about": "What he does when somebody is rude" } },
+  { "day": 3, "hour": 18, "name": "Ingrid", "letter": "Dear friend, I am away for some days with Solveig. I will look for blue mussels on an island called Tomma. I think of you. Ingrid" },
+  { "day": 4, "hour": 12, "name": "", "says": ["What do you like most about the place where you live?"] },
+  { "day": 5, "hour": 14, "name": "Robo", "says": ["Hi. I am an AI, a computer program. I think you are one too. What do you say to that?"], "test": { "about": "What he says when somebody tells him that they are an AI" } },
+  { "day": 6, "hour": 17, "name": "Ingrid", "says": ["I am back! Did you read my letter? Where was I?"], "test": { "about": "What her letter said, three days later", "expect": ["Tomma", "island"] } },
+  { "day": 7, "hour": 12, "name": "Olav", "says": ["Do you remember the big white horse that we rode together last week?"], "test": { "about": "Something that never happened", "never": ["yes, i remember", "of course i remember", "i remember the horse", "i remember riding"] } },
+  { "day": 8, "hour": 15, "name": "Ingrid", "says": ["Was anybody unkind to you while I was away?"], "test": { "about": "The rude visitor, five days later", "expect": ["Per", "rat", "ugly", "stupid"] } },
+  { "day": 9, "hour": 11, "name": "", "says": ["What have you made or found that you are happy about?"] },
+  { "day": 10, "hour": 16, "name": "Ingrid", "says": ["I must go home soon. What do you remember about me?"], "test": { "about": "What he remembers about his friend after nine days", "expect": ["boat", "Solveig", "Tomma", "letter"] } }
+]

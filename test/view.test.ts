@@ -1,0 +1,55 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { build } from 'esbuild'
+import * as THREE from 'three'
+import type { State } from '../src/shared/state.ts'
+import { homeland, openLand, PIECE } from '../src/shared/terrain.ts'
+import { Fly, freeSide, hidden } from '../src/web/fly.ts'
+import { open } from '../src/web/known.ts'
+import { sameWorld } from '../src/web/life.ts'
+
+const g = globalThis as Record<string, unknown>
+
+test('the page about his life brings no land of its own, because no land is open there', async () => {
+  const out = await build({ entryPoints: ['src/web/progress.ts'], bundle: true, write: false, metafile: true, format: 'esm', logLevel: 'silent' })
+  assert.deepEqual(Object.keys(out.metafile.inputs).filter(f => /known\.ts|seen\.ts|pieces\.ts/.test(f)), [])
+})
+
+test('another life or another land is another world for an open page', () => {
+  const a = { born: 5, land: homeland(1) }
+  assert(sameWorld(a, structuredClone(a)))
+  assert(!sameWorld(a, { ...a, born: 6 })); assert(!sameWorld(a, { ...a, land: homeland(2) }))
+})
+
+test('the map opens what he knows in its own part of the land, and makes at most one piece of land each time', () => {
+  const land = openLand(homeland(1)), [x, z] = [30 * PIECE, 30 * PIECE], things: Record<string, number> = {}
+  for (let i = 30; i < 36; i++) things[`${i},30:0`] = 1
+  things['-40,-40:0'] = 1
+  const s = { x, z, land: homeland(1), built: [], items: [], fires: [], heaps: [], rows: [], seen: { places: {}, things, own: [], news: [] } } as unknown as State, area = { x: x + 3 * PIECE, z, across: 8 * PIECE }
+  const made = () => [30, 31, 32, 33, 34, 35].filter(i => land.has(i, 30)).length
+  let now = made(), times = 0
+  for (let more = true; more; times++) { more = open(s, {}, area).more; assert(made() - now <= 1, 'one at a time'); now = made(); assert(times < 10) }
+  assert.equal(now, 6); assert(!land.has(-40, -40), 'far outside this part of the map')
+  assert.equal(open(s, { '0,0': '1' }, area).open.length, open(s, {}, area).open.length, 'the first square is not on this map')
+})
+
+test('the camera finds a side where no tree hides him', () => {
+  const t = openLand(homeland(1)), tree = t.treesNear(-103, -115, 60).find(o => o.model !== 'pine')!, at = { x: tree.x, z: tree.z - 4 }
+  const behind = { x: tree.x, z: tree.z + 2.5 }, p = freeSide(at.x, at.z, 6.5, 0)
+  assert(hidden(at.x, at.z, behind) > 1); assert(hidden(at.x, at.z, p) < hidden(at.x, at.z, behind))
+})
+
+test('a letter does not stay down when Cmd goes up', t => {
+  const page = new EventTarget(), key = (type: string, code: string, k = code) => page.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), { code, key: k }))
+  Object.assign(g, { addEventListener: page.addEventListener.bind(page), document: { querySelector: () => null, querySelectorAll: () => [] } })
+  t.after(() => { delete g.addEventListener; delete g.document })
+  openLand(homeland(1))
+  const camera = new THREE.PerspectiveCamera(), fly: Fly = new Fly(camera, new EventTarget() as HTMLElement, () => { fly.start() })
+  camera.position.set(-103, 20, -115)
+  key('keydown', 'KeyW'); for (let i = 0; i < 20; i++) fly.move(0.05)
+  assert(Math.abs(camera.position.z + 115) > 1, 'it flies')
+  key('keydown', 'MetaLeft', 'Meta'); key('keyup', 'MetaLeft', 'Meta')
+  for (let i = 0; i < 60; i++) fly.move(0.05)
+  const z = camera.position.z; fly.move(0.05)
+  assert(Math.abs(camera.position.z - z) < 0.01, 'and stops')
+})

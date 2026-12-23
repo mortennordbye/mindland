@@ -1,0 +1,12 @@
+node_modules/
+dist/
+data/
+worlds/
+.playwright-cli/
+.env
+.DS_Store
+plan/
+assets/garden-src/
+.env*
+.claude/worktrees/
+!.env.example

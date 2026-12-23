@@ -1,0 +1,16 @@
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: mindland
+  namespace: mindland
+  labels:
+    # Matches the serviceMonitorSelector of Prometheus.
+    release: kube-prometheus-stack
+spec:
+  selector:
+    matchLabels:
+      app: mindland
+  endpoints:
+    - port: metrics
+      path: /metrics
+      interval: 30s

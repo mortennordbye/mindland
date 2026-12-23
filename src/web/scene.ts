@@ -1,0 +1,311 @@
+import * as THREE from 'three'
+import { ground, height, WATER } from '../shared/land.ts'
+import { mist, moonAt, moonLight, moonPhase, rainAt, rainbow, snowfall, sunAt, wind, yearAt } from '../shared/seasons.ts'
+import { isFruit } from '../shared/finds.ts'
+import { design, standing } from '../shared/made.ts'
+import { type State } from '../shared/state.ts'
+import { air, NO_MIRROR, UNDER, underAir, type Garden, type Quality } from './garden.ts'
+import { Wildlife } from './wildlife.ts'
+import { onBoard } from './things.ts'
+import { Falling } from './falling.ts'
+import { piece } from './goods.ts'
+import { Parts } from './parts.ts'
+import { Grave } from './grave.ts'
+import { SCALE, EYE_HEIGHT, type Raccoon } from './raccoon.ts'
+
+type V3 = [number, number, number]
+type Part = { p: V3; r?: V3; s: V3; c?: THREE.Color }
+const std = (color: number, o: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.9, ...o })
+
+// The look of the sky at a height of the sun, in degrees. Between two rows the values are mixed.
+// Shadows are drawn only near the camera. They fade out at the edge of that square and do not stop at a line.
+THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fragment.replaceAll('return mix( 1.0, shadow, shadowIntensity );', 'vec2 edge=min(shadowCoord.xy,1.-shadowCoord.xy);return mix(1.,shadow,shadowIntensity*smoothstep(0.,.12,min(edge.x,edge.y)));')
+type Look = { low: number; mid: number; top: number; fog: number; light: number; power: number; sky: number; ground: number; fill: number; stars: number }
+const LOOKS: [number, Look][] = [
+  [-14, { low: 0x25304f, mid: 0x141c38, top: 0x070b1c, fog: 0x1c2540, light: 0x9db8ff, power: 1.9, sky: 0x6f86c8, ground: 0x1c2233, fill: 1.15, stars: 1 }],
+  [-6, { low: 0x6a5a7c, mid: 0x34406e, top: 0x131c40, fog: 0x4a4a6c, light: 0xa9bcff, power: 1.6, sky: 0x8090cc, ground: 0x2b2a35, fill: 1.2, stars: 0.6 }],
+  [0, { low: 0xf09058, mid: 0x9d8fa6, top: 0x4a6597, fog: 0xb98474, light: 0xff9a58, power: 3.2, sky: 0x9fb0e8, ground: 0x4a3a26, fill: 1.1, stars: 0 }],
+  [7, { low: 0xf6c795, mid: 0x9db4cf, top: 0x4c7bb4, fog: 0xd2b9a0, light: 0xffc890, power: 3.8, sky: 0xb4c8ee, ground: 0x5a4a30, fill: 1, stars: 0 }],
+  [30, { low: 0xd5e4ea, mid: 0x8dbbe0, top: 0x3f7fc4, fog: 0xc3d5da, light: 0xfff0d8, power: 3.6, sky: 0xbcd4f4, ground: 0x66603c, fill: 1, stars: 0 }],
+]
+function lookAt(e: number): Look {
+  let i = LOOKS.findIndex(([d]) => d > e)
+  if (i === 0) return LOOKS[0]![1]
+  if (i < 0) return LOOKS.at(-1)![1]
+  const [a, A] = LOOKS[i - 1]!, [b, B] = LOOKS[i]!, k = (e - a) / (b - a)
+  const c = (x: number, y: number) => new THREE.Color(x).lerp(new THREE.Color(y), k).getHex()
+  const n = (x: number, y: number) => x + (y - x) * k
+  return { low: c(A.low, B.low), mid: c(A.mid, B.mid), top: c(A.top, B.top), fog: c(A.fog, B.fog), light: c(A.light, B.light), power: n(A.power, B.power), sky: c(A.sky, B.sky), ground: c(A.ground, B.ground), fill: n(A.fill, B.fill), stars: n(A.stars, B.stars) }
+}
+
+/** The light, the sky, the small things and the raccoon in the garden. */
+export class Scene {
+  scene = new THREE.Scene()
+  raccoon: Raccoon
+  #grave = new Grave()
+  #r: THREE.WebGLRenderer
+  #sky: THREE.ShaderMaterial
+  #skyOnly = new THREE.Scene()
+  #pmrem: THREE.PMREMGenerator
+  #env: THREE.WebGLRenderTarget | undefined
+  #sun = new THREE.DirectionalLight()
+  #hemi = new THREE.HemisphereLight()
+  #fill = new THREE.DirectionalLight(0xffffff, 1)
+  #flies: THREE.InstancedMesh
+  #items = new Map<string, THREE.Object3D>()
+  #seed = 7
+  #lit = ''
+  #wild: Wildlife
+  #falling: Falling
+  #asHim = false // the picture is what he sees
+  #grey = 0
+  #drops!: THREE.LineSegments<THREE.BufferGeometry, THREE.ShaderMaterial>
+  #night = false
+  #garden: Garden
+  #meal = new THREE.Group()
+  #food = ''
+  #haze = 0.0072
+  #thin: number // the haze is never thinner than this, so that it hides the end of the land
+  #dome: THREE.Mesh
+  #center = new THREE.Vector3()
+  #toSun = new THREE.Vector3(0, 1, 0)
+  #shadow = { frame: 0, key: '' }
+
+  constructor(renderer: THREE.WebGLRenderer, raccoon: Raccoon, garden: Garden, q: Quality) {
+    this.#garden = garden
+    this.#thin = 1.87 / q.reach
+    this.#meal.scale.setScalar(1 / SCALE)
+    this.#meal.position.set(0, -0.06, 0.02)
+    raccoon.paw.add(this.#meal, ...Object.values(garden.made.tools))
+    for (const g of Object.values(garden.made.tools)) g.scale.setScalar(1 / SCALE)
+    this.#r = renderer
+    this.raccoon = raccoon
+    this.#pmrem = new THREE.PMREMGenerator(renderer)
+    renderer.shadowMap.enabled = true
+    renderer.shadowMap.autoUpdate = false
+    renderer.shadowMap.type = THREE.PCFShadowMap
+    renderer.toneMapping = THREE.ACESFilmicToneMapping
+    renderer.toneMappingExposure = 1.15
+    this.#sky = new THREE.ShaderMaterial({
+      side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false,
+      uniforms: { low: { value: new THREE.Color() }, mid: { value: new THREE.Color() }, top: { value: new THREE.Color() }, glow: { value: new THREE.Color() }, to: { value: new THREE.Vector3() }, stars: { value: 0 }, haze: air.haze, near: air.glow, moon: { value: new THREE.Vector4() }, phase: { value: 0 }, bow: { value: 0 }, t: { value: 0 } },
+      vertexShader: 'varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position.z=0.;}', // z: the mirror of the water must not cut it
+      fragmentShader: `varying vec3 p;uniform vec3 low,mid,top,glow,to,haze,near;uniform vec4 moon;uniform float stars,phase,bow,t;
+        float h(vec3 q){q=fract(q*.1031);q+=dot(q,q.zyx+31.32);return fract((q.x+q.y)*q.z);}
+        void main(){vec3 d=normalize(p);vec3 c=mix(low,mid,smoothstep(0.,.2,d.y));c=mix(c,top,smoothstep(.12,.65,d.y));float s=max(dot(d,to),0.);c=mix(haze+near*pow(s,5.)*.3,c,smoothstep(-.01,.13,d.y)); // the far land ends in the same haze
+        c+=glow*(pow(s,14.)*.45+smoothstep(.9994,.9997,s)*2.);
+        if(stars>0.){float band=exp(-pow(dot(d,normalize(vec3(.5,.45,-.74)))*3.6,2.)),away=smoothstep(.9,.8,dot(d,moon.xyz));
+        for(int i=0;i<2;i++){vec3 g=d*(i==0?120.:230.),k=floor(g);float r=h(k+float(i)*17.);
+        c+=stars*step(i==0?.9972:.9965-.006*band,r)*(i==0?1.1:.5)*(.75+.25*sin(t*2.+r*900.))*mix(vec3(1.,.86,.7),vec3(.75,.86,1.),h(k+3.))*smoothstep(.34,.05,length(fract(g)-.5))*smoothstep(.03,.3,d.y);}
+        c+=stars*band*vec3(.05,.055,.085)*smoothstep(.05,.4,d.y);}
+        if(moon.w>0.){float m=dot(d,moon.xyz);c+=moon.w*vec3(.5,.6,.85)*(pow(max(m,0.),260.)*.3+pow(max(m,0.),24.)*.07);
+        vec3 r=normalize(cross(vec3(0.,1.,0.),moon.xyz)),u=cross(moon.xyz,r);vec2 q=vec2(dot(d,r),dot(d,u))/.036;float w=dot(q,q);
+        if(m>0.&&w<1.){float z=sqrt(1.-w),a=phase*6.28318,lit=smoothstep(-.06,.12,q.x*sin(a)*-1.-z*cos(a)),sea=.82+.18*sin(q.x*5.+sin(q.y*4.)*1.7)*sin(q.y*6.+1.);
+        c=mix(c,mix(vec3(.035,.045,.075),vec3(1.05,1.02,.93)*sea,lit),smoothstep(1.,.93,w));}}
+        if(bow>0.){float a=degrees(acos(clamp(dot(d,-to),-1.,1.))),x=(a-40.2)/2.2;vec3 b=clamp(vec3(1.5-abs(x-1.)*2.4,1.2-abs(x-.55)*2.6,1.4-abs(x-.1)*2.6),0.,1.)*step(-.6,x)*step(x,1.7);
+        float y=(a-52.)/3.;vec3 b2=clamp(vec3(1.4-abs(y)*2.4,1.1-abs(y-.45)*2.6,1.3-abs(y-.9)*2.6),0.,1.)*.25;c+=bow*(b+b2+step(x,0.)*.06)*.6*smoothstep(-.02,.12,d.y);}
+        gl_FragColor=vec4(c,1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+        }`,
+    })
+    const dome = (this.#dome = new THREE.Mesh(new THREE.SphereGeometry(q.reach * 1.2, 48, 24), this.#sky))
+    dome.renderOrder = -1; dome.frustumCulled = false // behind all, and always round the camera
+    this.scene.add(dome)
+    this.#skyOnly.add(dome.clone())
+    this.scene.fog = new THREE.FogExp2(0, 0.0085)
+    this.scene.environmentIntensity = 0.1 // the light of the sun and the sky lamp was chosen with almost none of this
+    this.#sun.castShadow = true
+    this.#sun.shadow.mapSize.set(q.shadow, q.shadow)
+    this.#sun.shadow.bias = -0.0006
+    this.#sun.shadow.normalBias = 0.03
+    Object.assign(this.#sun.shadow.camera, { left: -28, right: 28, bottom: -24, top: 24, near: 1, far: 125 })
+    this.scene.add(this.#sun, this.#sun.target, this.#hemi, this.#fill, this.#fill.target)
+    this.scene.add(garden.root)
+    this.#rain()
+    this.#wild = new Wildlife(this.scene)
+    this.#falling = new Falling(this.scene)
+    this.#flies = this.#many(new THREE.SphereGeometry(0.013, 6, 5), new THREE.MeshBasicMaterial({ color: 0xffd860 }), Array.from({ length: 60 }, () => ({ p: [this.#rr(-9, 9), this.#rr(0.4, 2.4), this.#rr(-9, 6)], s: [1, 1, 1] })), false)
+    this.scene.add(raccoon.root, this.#grave.root)
+  }
+
+  // The world must look the same in each window, so the scenery uses its own fixed random numbers.
+  #rnd() { return (this.#seed = (this.#seed * 16807) % 2147483647) / 2147483647 }
+  #rr(a: number, b: number) { return a + (b - a) * this.#rnd() }
+
+  #many(g: THREE.BufferGeometry, m: THREE.Material, parts: Part[], cast: boolean) {
+    const a = new THREE.InstancedMesh(g, m, parts.length), M = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler()
+    parts.forEach((o, i) => {
+      q.setFromEuler(e.set(...(o.r ?? [0, 0, 0])))
+      a.setMatrixAt(i, M.compose(new THREE.Vector3(...o.p), q, new THREE.Vector3(...o.s)))
+      if (o.c) a.setColorAt(i, o.c)
+    })
+    a.castShadow = cast
+    a.receiveShadow = true
+    a.frustumCulled = false
+    this.scene.add(a)
+    return a
+  }
+
+  #item(id: string): THREE.Object3D {
+    const g = new THREE.Group(), add = (geo: THREE.BufferGeometry, m: THREE.Material, p: V3 = [0, 0, 0], r: V3 = [0, 0, 0], s: V3 = [1, 1, 1]) => {
+      const a = new THREE.Mesh(geo, m); a.position.set(...p); a.rotation.set(...r); a.scale.set(...s); a.castShadow = a.receiveShadow = true; g.add(a)
+    }
+    const tin = std(0xc9ccce, { metalness: 0.8, roughness: 0.3 })
+    if (id === 'cap') { add(new THREE.CylinderGeometry(0.075, 0.09, 0.035, 21), std(0xb32a24, { roughness: 0.4, metalness: 0.3, flatShading: true }), [0, 0.018, 0]) }
+    else if (id === 'spoon') { add(new THREE.SphereGeometry(0.05, 20, 12), tin, [0, 0.02, 0.13], [0, 0, 0], [1, 0.3, 1.4]); add(new THREE.CapsuleGeometry(0.012, 0.2, 4, 8), tin, [0, 0.025, -0.03], [Math.PI / 2, 0, 0]) }
+    else if (id === 'stone') add(new THREE.SphereGeometry(0.09, 28, 18), std(0x7f8790, { roughness: 0.35 }), [0, 0.045, 0], [0, 0.4, 0], [1.25, 0.6, 1])
+    else if (id === 'marble') { add(new THREE.SphereGeometry(0.065, 28, 18), new THREE.MeshPhysicalMaterial({ color: 0x7fd0c0, roughness: 0.03, clearcoat: 1, transparent: true, opacity: 0.72 }), [0, 0.065, 0]); add(new THREE.SphereGeometry(0.03, 16, 10), std(0xe0762e), [0, 0.065, 0], [0.5, 0, 0.6], [1.6, 0.5, 1]) }
+    else if (id === 'feather') {
+      const s = new THREE.Shape(); s.moveTo(0, 0); s.quadraticCurveTo(0.06, 0.14, 0, 0.32); s.quadraticCurveTo(-0.05, 0.16, 0, 0)
+      add(new THREE.ShapeGeometry(s, 10), std(0x3f78c2, { side: THREE.DoubleSide, roughness: 0.6 }), [0, 0.02, 0], [-1.1, 0.5, 0.2]); add(new THREE.CylinderGeometry(0.004, 0.006, 0.36, 6), std(0xe8e2d2), [0, 0.09, -0.12], [-1.1, 0.5, 0.2])
+    } else for (let i = 0; i < 6; i++) add(new THREE.ConeGeometry(0.075 - Math.abs(i - 1.5) * 0.013, 0.05, 9), std(0x6b4a2c, { flatShading: true }), [0, 0.03 + i * 0.026, 0])
+    this.scene.add(g)
+    return g
+  }
+
+  /** Light and sky for a time. The dome is drawn again only when the sun has moved. */
+  #light(now: number, life: State) {
+    const s = sunAt(now, life), wet = Math.max(rainAt(now, life), 0.7 * snowfall(now, life)), grey = Math.round(Math.min(1, wet * 1.6) * 12) / 12, fog = Math.round(mist(now, life) * 20) / 20, bow = Math.round(rainbow(now, life) * 20) / 20
+    const y = yearAt(now, life), key = [Math.round(s.elevation * 2.5), grey, fog, bow, Math.round(y.snow * 10)].join()
+    this.#sky.uniforms.t!.value = (now / 1000) % 1000
+    if (key === this.#lit) return
+    this.#lit = key
+    this.#garden.season(y, wind(now), this.#r)
+    this.#grey = grey
+    const L = lookAt(s.elevation), dim = 0.12 + 0.88 * Math.min(1, Math.max(0, (s.elevation + 8) / 14))
+    if (grey) { // clouds: less colour, less sun, more light from all sides
+      const c = (h: number, to: number) => new THREE.Color(h).lerp(new THREE.Color(to).multiplyScalar(dim), 0.85 * grey).getHex()
+      Object.assign(L, { low: c(L.low, 0x8f9a9e), mid: c(L.mid, 0x78848c), top: c(L.top, 0x5c6872), fog: c(L.fog, 0x87939a), light: new THREE.Color(L.light).lerp(new THREE.Color(0xc8d4dc), 0.8 * grey).getHex(), power: L.power * (1 - 0.7 * grey), fill: L.fill * (1 + 0.25 * grey), stars: L.stars * (1 - grey) })
+    }
+    this.#haze = 0.0072 + 0.0115 * grey + 0.03 * fog
+    const night = s.elevation < -4, u = this.#sky.uniforms
+    const moon = moonAt(now, life), lit = moonLight(now, life), shows = Math.min(1, Math.max(0, (-1 - s.elevation) / 6)) * (1 - grey) // the light of the night comes from the moon
+    const high = (night ? moon.elevation : Math.max(s.elevation, 9)) * (Math.PI / 180), az = (night ? moon.azimuth : s.azimuth) * (Math.PI / 180)
+    // South is behind the great tree, so at midday the light comes through its leaves.
+    const dir = (h: number) => new THREE.Vector3(-Math.sin(az) * Math.cos(h), Math.sin(h), Math.cos(az) * Math.cos(h))
+    this.#toSun.copy(dir(high)); this.#center.y = Infinity // the light is placed again
+    this.#sun.color.set(L.light); this.#sun.intensity = L.power * (night ? 0.7 + 0.45 * lit : 1)
+    {
+      const e = moon.elevation * (Math.PI / 180), a = moon.azimuth * (Math.PI / 180)
+      u.moon!.value.set(-Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e), shows * (0.15 + 0.85 * lit)); u.phase!.value = moonPhase(now, life); u.bow!.value = bow
+    }
+    this.#hemi.color.set(L.sky); this.#hemi.groundColor.set(L.ground).lerp(new THREE.Color(L.sky), 0.45 * y.snow); this.#hemi.intensity = L.fill
+    this.#fill.color.set(L.light).lerp(new THREE.Color(0xffffff), 0.4)
+    this.#fill.intensity = night ? 0.5 : 0.9
+    ;(this.scene.fog as THREE.FogExp2).color.set(L.fog)
+    air.haze.value.set(L.fog)
+    for (const k of ['low', 'mid', 'top'] as const) u[k]!.value.set(L[k])
+    u.glow!.value.set(L.light).multiplyScalar(night ? 0 : 1)
+    u.to!.value.copy(dir(night ? high : s.elevation * (Math.PI / 180)))
+    u.stars!.value = L.stars * (1 - 0.35 * lit)
+    this.#flies.visible = s.elevation < 3 && y.warm > -4 && !grey
+    this.#night = s.elevation < 0
+    air.to.value.copy(dir(night ? high : s.elevation * (Math.PI / 180)))
+    air.glow.value.set(L.light).multiplyScalar(night ? 0.12 : 0.85 - 0.7 * grey)
+    this.#shadow.key = ''
+    const old = this.#env
+    this.#env = this.#pmrem.fromScene(this.#skyOnly)
+    this.scene.environment = this.#env.texture
+    old?.dispose()
+  }
+
+  /** The sky, the shadows and the small lights are where the camera is. Shadows move in large steps, so they do not swim. */
+  #follow(camera: THREE.Camera) {
+    this.#dome.position.copy(camera.position)
+    ;(this.scene.fog as THREE.FogExp2).density = Math.max(this.#thin, this.#haze / (1 + Math.max(0, camera.position.y - Math.max(0, ground(camera.position.x, camera.position.z)) - 6) / 16)) // the haze lies low
+    const him = this.raccoon.root.position, c = camera.position, near = Math.hypot(him.x - c.x, him.z - c.z) < 22, look = near ? him : camera.getWorldDirection(new THREE.Vector3()).setY(0).normalize().multiplyScalar(7).add(c), step = 5
+    const x = Math.round(look.x / step) * step, z = Math.round(look.z / step) * step
+    if (x === this.#center.x && z === this.#center.z && this.#center.y !== Infinity) return
+    this.#center.set(x, Math.max(0, ground(x, z)), z)
+    this.#sun.target.position.copy(this.#center); this.#sun.position.copy(this.#toSun).multiplyScalar(60).add(this.#center); this.#sun.target.updateMatrixWorld()
+    this.#shadow.key = ''
+  }
+
+  /** all: a picture of another place or for his eyes. Nothing in it may come later. */
+  update(s: State, now: number, dt: number, camera: THREE.Camera, all = false) {
+    this.#light(now, s)
+    const t = (now / 1000) % 100000
+    const a = s.activity, eating = a.kind === 'eat'
+    this.#garden.update(t, camera, all)
+    this.#meal.visible = a.kind === 'eat' && !a.dish
+    if (a.kind === 'eat' && !a.dish && a.what !== this.#food) {
+      this.#food = a.what
+      for (const m of [...this.#meal.children]) { m.removeFromParent(); (m as THREE.Mesh).geometry.dispose() }
+      const o = new Parts(3); piece(o, a.what, 0); o.into(this.#meal, this.#garden.made.materials)
+    }
+    this.#garden.made.drawings(s, now)
+    this.raccoon.update(s, now, dt, camera.position)
+    this.raccoon.root.visible = !this.#grave.update(s, now)
+    this.#follow(camera)
+    this.#garden.sources.update(s, now, camera)
+    this.#garden.made.update(s, now, t, this.#night, camera.position, this.raccoon.root, this.raccoon.paw, this.raccoon.raised, !this.#asHim)
+    const wet = rainAt(now, s)
+    this.#drops.visible = wet > 0.02
+    air.year.value.z = wind(now)
+    this.#wild.update(s, now, camera)
+    this.#falling.update(s, now, camera, this.#r.domElement.height / 2)
+    const drops = this.#drops.material.uniforms
+    drops.t!.value = t % 1000; drops.c!.value.copy(camera.position); drops.k!.value = wet
+    this.#fill.position.copy(camera.position)
+    this.#fill.target.position.copy(this.raccoon.root.position)
+    if (this.#flies.visible) {
+      const M = new THREE.Matrix4(), v = new THREE.Vector3(), near = (at: number, c: number) => ((((at - c + 11) % 22) + 22) % 22) - 11 + c // the same ones again in the next square
+      for (let i = 0; i < this.#flies.count; i++) {
+        const x = near(Math.sin(i * 12.9) * 97, camera.position.x), z = near(Math.cos(i * 7.7) * 83, camera.position.z), k = Math.max(0, Math.sin(t * 0.8 + i * 2.1))
+        M.makeScale(k, k, k).setPosition(v.set(x + Math.sin(t * 0.2 + i) * 0.7, Math.max(WATER, height(x, z)) + 1 + 0.7 * Math.sin(t * 0.27 + i * 1.7), z + Math.cos(t * 0.17 + i * 3) * 0.7))
+        this.#flies.setMatrixAt(i, M)
+      }
+      this.#flies.instanceMatrix.needsUpdate = true
+    }
+    s.items.forEach(it => {
+      let o = this.#items.get(it.id)
+      if (!o) this.#items.set(it.id, o = isFruit(it.id) ? this.#garden.fruit() : this.#wild.thing(it.id) ?? this.#item(it.id))
+      const held = s.holding === it.id, parent = held ? this.raccoon.paw : this.scene
+      if (o.parent !== parent) parent.add(o)
+      if (held) { o.position.set(0, 0, 0); o.scale.setScalar(1 / SCALE) }
+      else { o.scale.setScalar(isFruit(it.id) ? 1.7 : 1); const table = s.built.find(b => b.id === it.on), shelf = table?.what === 'shelf'; o.position.set(it.x, standing(s.built, it.x, it.z) + ((table && design(table.what).surface) ?? 0), it.z); o.rotation.y = shelf ? table!.turn : 0; onBoard(o, it.id, shelf) }
+      o.visible = !(held && (!['idle', 'walk', 'rest', 'sing'].includes(a.kind)))
+    })
+    for (const [id, o] of this.#items) if (!s.items.some(i => i.id === id)) { o.removeFromParent(); this.#items.delete(id); if (!isFruit(id)) o.traverse(m => { if (m instanceof THREE.Mesh) m.geometry.dispose() }) }
+    // Trees stand still: a new shadow map only when the sun or the body moves, and then not in each frame.
+    const p = this.raccoon.root.position, key = `${p.x.toFixed(2)},${p.z.toFixed(2)},${a.kind},${s.holding},${this.#garden.made.changed},${this.#garden.made.hearth.changed},${this.#garden.sources.changed},${this.#garden.land.all.size}`
+    if (key !== this.#shadow.key && this.#shadow.frame <= 0) { this.#shadow = { key, frame: 5 }; this.#r.shadowMap.needsUpdate = true }
+    this.#shadow.frame--
+  }
+
+  /** Rain in a box around the camera. None falls inside the house. */
+  #rain() {
+    const n = 5000, p = new Float32Array(n * 6), e = new Float32Array(n * 2)
+    for (let i = 0; i < n; i++) { const a = [Math.random() * 16, Math.random() * 10, Math.random() * 16]; p.set([...a, ...a], i * 6); e[i * 2 + 1] = 1 }
+    const g = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('e', new THREE.BufferAttribute(e, 1))
+    this.#drops = new THREE.LineSegments(g, new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false,
+      uniforms: { t: { value: 0 }, k: { value: 0 }, c: { value: new THREE.Vector3() }, ...underAir },
+      vertexShader: `attribute float e;uniform float t,k;uniform vec3 c;${UNDER}varying float a;void main(){vec3 p=position;float some=step(fract(p.x*7.3+p.z*3.1),k);
+        p.xz=mod(p.xz-c.xz+8.,16.)-8.+c.xz;p.y=mod(p.y-t*8.5,10.)+c.y-4.;
+        float roof=step(fract(position.x*3.1+position.z*5.7),under(p,.12)*.999);
+        a=some*(1.-roof)*(1.-e*.7)*smoothstep(.6,2.5,distance(p,c));p.y+=e*.24;p.x+=e*.025;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
+      fragmentShader: 'varying float a;void main(){if(a<.01)discard;gl_FragColor=vec4(.86,.91,.95,a*.42);}',
+    }))
+    this.#drops.frustumCulled = false
+    this.#drops.layers.set(NO_MIRROR)
+    this.scene.add(this.#drops)
+  }
+
+  /** The view from the raccoon's own head. The land must be there: see Pieces.ready. */
+  eyes(s: State, now: number, camera: THREE.PerspectiveCamera) {
+    camera.position.set(s.x, standing(s.built, s.x, s.z) + EYE_HEIGHT, s.z)
+    camera.lookAt(s.x + Math.sin(s.heading) * 4, camera.position.y - 0.85, s.z + Math.cos(s.heading) * 4)
+    camera.updateMatrixWorld()
+    this.#asHim = true
+    this.update(s, now, 0, camera, true)
+    this.#asHim = false
+    const held = this.#items.get(s.holding ?? '')
+    if (held) { this.scene.add(held); held.scale.setScalar(1); held.position.set(-0.16, -0.27, -0.55).applyMatrix4(camera.matrixWorld) }
+    this.raccoon.root.visible = false
+    this.#r.shadowMap.needsUpdate = true
+    this.#r.render(this.scene, camera)
+  }
+}

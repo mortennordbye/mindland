@@ -1,0 +1,17 @@
+# The world in a cluster with Argo CD, External Secrets, Cilium, a Gateway API gateway and kube-prometheus-stack.
+# Copy this folder into the repository of your cluster and change every line with "replace". Then, in this order:
+#   1. the key into the secret store   2. prepare-backup.yaml once   3. the first start with MIND "off"   4. MIND "on"
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+- namespace.yaml
+- externalsecret.yaml
+- volumes.yaml
+- deployment.yaml
+- httproute.yaml
+- ciliumnetworkpolicy.yaml
+- servicemonitor.yaml
+- alerts.yaml
+images:
+- name: ghcr.io/mortennordbye/mindland
+  newTag: 0.0.0 # replace, never "latest"

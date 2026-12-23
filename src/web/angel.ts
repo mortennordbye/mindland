@@ -1,0 +1,32 @@
+/** The question to the guardian angel on the admin page: his life is in danger, or he is dead. Words only, so a test can read them. */
+import { clockTime, dayNumber, HOUR } from '../shared/clock.ts'
+import { stepOf } from '../shared/age.ts'
+import { ends, killer } from '../shared/body.ts'
+import { roundAt, type State } from '../shared/state.ts'
+
+/** died: when, if he is dead. sure: the words to ask once more. */
+export type Ask = { title: string; bad: string; more: string; button: string; sure?: string; died?: number }
+
+/** Time outside, about. */
+function about(ms: number): string {
+  const m = ms / 60_000, n = m < 90 ? Math.max(5, Math.round(m / 5) * 5) : Math.round(m / 60)
+  return m < 90 ? `${n} minutes` : `${n} hours`
+}
+export function asks(s: State, now: number, name = ''): Ask | undefined {
+  const he = name || 'The raccoon', d = s.died, step = stepOf(s)
+  if (d) {
+    const of = d.why === 'old age' ? ' His body is old, so he comes back only for a short time.' : ''
+    return {
+      title: `${he} is dead`, bad: `He died on day ${dayNumber(s.born, d.at)} at ${clockTime(d.at)}, of ${d.why}.`, more: `He wakes where he died. He loses most of his last day.${of}`, button: 'Bring him back', died: d.at,
+      sure: `Bring him back now? He loses most of his last day, and a fear stays with him.${of} A copy of him from before is kept.`,
+    }
+  }
+  if (step !== 'danger' && step !== 'dying') return undefined
+  const r = roundAt(s, now, s), why = killer(s.body, r), left = ends(s.body, r) * HOUR, old = why === 'old age'
+  const how = `${he} is ${step === 'dying' ? 'dying' : 'in danger'}${why ? `${step === 'dying' ? ' of' : ' from'} ${why}` : ''}.`
+  return {
+    title: 'His life is in danger', button: 'Heal him',
+    bad: `${how} ${s.waits ? 'His body waits now, so it does not get worse.' : left < Infinity ? `If nothing changes, he dies in about ${about(left)}.` : 'It does not get worse now.'}`,
+    more: `${old ? 'His body is old, so this helps only for a short time. ' : ''}He does not know that you are there.`,
+  }
+}

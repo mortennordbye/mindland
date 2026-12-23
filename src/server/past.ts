@@ -1,0 +1,302 @@
+import { mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
+import type { IncomingMessage, ServerResponse } from 'node:http'
+import { join } from 'node:path'
+import { gunzipSync, gzipSync } from 'node:zlib'
+import { DAY, dayOf, HOUR } from '../shared/clock.ts'
+import { apply, dayStart, diff, indexAt, OFF, replay, stood, thingsOf, tidy, walkedOn, wayOf, type Been, type Break, type DayRecord, type DaySum, type Life, type Line, type Mark, type Moment, type Patch, type Sum } from '../shared/past.ts'
+import { live, needs, SPEED, type Drawing, type State, type View } from '../shared/state.ts'
+import { append, put } from './keep.ts'
+import { isSpeech } from './speech.ts'
+import { real } from './time.ts'
+
+/** What the record keeps: all that a window gets, but whole. What a window may know is decided when it is read. */
+export type Kept = Omit<View, 'now' | 'cost'>
+/** Raise this when windows may know less than before, or when a day is summed up in another way. Then the long view is made again. */
+const RULE = 4
+type Row = { v: number; d: number; lines: number; marks: Mark[]; off: [number, number][]; open: Patch; own: Patch }
+const EACH = 6 // requests of one address that may wait: a page asks for some things at once
+const NONE: Sum = { bars: {}, low: {}, skills: {}, did: {}, things: {}, made: 0, at: [0, 0], been: {} }
+
+const folder = (dir: string) => join(dir, 'past')
+const breaksFile = (dir: string) => join(folder(dir), 'breaks.jsonl')
+function* linesOf<T>(text: string): Generator<T> { for (const l of text.split('\n')) if (l) { let v: T; try { v = JSON.parse(l) as T } catch { continue /* cut by a crash */ } yield v } }
+const textOf = (file: string) => { try { const b = readFileSync(file); return (file.endsWith('.gz') ? gunzipSync(b) : b).toString('utf8') } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return ''; throw e } }
+/** The world was put back to an older moment. The record goes on, and says so. */
+export function putBack(dir: string, at: number, to: number) { mkdirSync(folder(dir), { recursive: true }); append(breaksFile(dir), JSON.stringify({ at, to } satisfies Break) + '\n') }
+
+// ---- the big moments, from the events in the state
+
+const BIG: [Mark['kind'], RegExp][] = [['end', /^died\b/i], ['ill', /^caught a cold|\b(ill|sick|hurt|wounded|in danger|almost dead)\b/i], ['made', /^(built|finished|burned a pot of clay hard)\b/i], ['name', /^(named|took the name)\b/i]]
+const SMALL = /^(walked|stood|sat|picked|put|said)\b/i
+/** The first words of an event say what kind it is. */
+const kindOf = (text: string) => {
+  // The first fire, the first axe and the first wall are each a first time.
+  if (/^(made|built) /i.test(text)) return text.toLowerCase().replace(/\b(front|back|left|right|\d+|the|an?)\b/g, '').replace(/\s+/g, ' ').trim()
+  const w = text.toLowerCase().replace(/["“:].*$/s, '').replace(/[^\p{L}\s]/gu, '').trim().split(/\s+/), first = w[0] ?? ''
+  return w.slice(0, /^(a|an|the|it|something)$/.test(first) ? 3 : /^(a|an|the|to|up|out|down|in|on|behind|asleep)$/.test(w[1] ?? '') ? 2 : 1).join(' ')
+}
+
+/** How often he did what on this day, and what stands out. known: the kinds of events that he had before, it grows here. */
+function told(day: Moment<Kept>[], from: number, known: Set<string>): { marks: Mark[]; did: Record<string, number> } {
+  const marks: Mark[] = [], did: Record<string, number> = {}, seen = new Set<string>()
+  let visit = -Infinity, back = from - 1
+  for (const { v } of day) for (const { at } of v.state.back ?? []) if (at > back) { back = at; marks.push({ at, kind: 'back', text: 'Came back' }) }
+  for (const { v } of day) for (const e of (v.state.events ?? []).slice(-12)) {
+    const id = `${e.at} ${e.text}`
+    if (e.at < from || seen.has(id)) continue
+    seen.add(id)
+    if (isSpeech(e.text)) { if (e.at - visit > HOUR) marks.push({ at: e.at, kind: 'visit', text: 'Somebody spoke to him' }); visit = e.at; continue }
+    const kind = kindOf(e.text), verb = /^(used|lit|went) /i.test(e.text) ? e.text.toLowerCase().split(' ').slice(0, 3).join(' ') : kind.split(' ')[0]!, first = !known.has(kind) && !SMALL.test(e.text), big = BIG.find(([, r]) => r.test(e.text))?.[0]
+    known.add(kind)
+    if (!/^(a|an|the|it|something|stood)$/.test(verb)) did[verb] = (did[verb] ?? 0) + 1 // what he did, not what he saw
+    if (big || first) marks.push({ at: e.at, kind: big ?? 'first', text: `${e.text.replace(/\.$/, '').replace(/\byou\b/g, 'him')}${first ? ', for the first time' : ''}` })
+  }
+  return { marks: marks.sort((a, b) => a.at - b.at), did }
+}
+
+function sumOf(day: Moment<Kept>[], d: number, did: Record<string, number>, been: Been): Sum {
+  const bars: Record<string, number> = {}, low: Record<string, number> = {}, from = dayStart(d), n = 12
+  let seen = 0
+  for (let i = 0; i < n; i++) {
+    const t = from + ((i + 0.5) * DAY) / n, m = day[indexAt(day, t)]
+    if (!m || t - m.t > OFF || t > day.at(-1)!.t + OFF) continue
+    seen++
+    for (const [k, x] of Object.entries(needs(live(m.v.state, t), t))) { bars[k] = (bars[k] ?? 0) + x; low[k] = Math.min(low[k] ?? 100, Math.round(x)) }
+  }
+  for (const k of Object.keys(bars)) bars[k] = Math.round(bars[k]! / seen)
+  const s = day.at(-1)!.v.state, things = thingsOf(s)
+  const skills = Object.fromEntries(Object.entries(s.skills ?? {}).map(([k, p]) => [k, Math.round((typeof p === 'number' ? p : p?.level ?? 0) * 1000) / 1000]))
+  return { bars, low, skills, did, things, made: typeof s.made === 'number' ? s.made : Object.values(things).reduce((n, l) => n + l.length, 0), at: [Math.round(s.x * 10) / 10, Math.round(s.z * 10) / 10], been }
+}
+const waysOf = (day: Moment<Kept>[], end = Infinity) => wayOf(day.map(m => ({ t: m.t, s: m.v.state })), end, SPEED)
+
+/**
+ * Everything that is needed to show any moment of his life again. One file for each of his days in DATA_DIR/past, packed when the day is over
+ * and then never written again. It only listens to the world. He never learns of it.
+ */
+export class Past {
+  #dir: string
+  #data: string
+  #what: () => Kept
+  #outside: (v: Kept) => Kept
+  #now: () => number
+  #empty: Partial<State>
+  #last: unknown
+  #day = 0
+  #file = ''
+  #days = new Map<number, string[]>() // the files of each day, in the order of the time
+  #rows = new Map<number, Row>()
+  #sums: { open: unknown; own: unknown } = { open: NONE, own: NONE }
+  #known = new Set<string>()
+  #ready = new Map<string, Buffer>()
+  #today: { size: number; key: string; body: Buffer } | undefined
+  #queue: Promise<unknown> = Promise.resolve()
+  #waiting = 0
+  #asked = new Map<string, number>() // how many requests of each address wait
+  #story = new Map<boolean, { day: number; rows: number; till: number; body: Buffer }>()
+  #sorry = false
+
+  /** what: the state now. outside: what a window may know of it. world: its time, and what a new one has. */
+  constructor(dir: string, what: () => Kept, outside: (v: Kept) => Kept, world: { now: () => number; empty(): Partial<State> }) {
+    const now = () => world.now()
+    this.#data = dir; this.#dir = folder(dir); this.#what = what; this.#now = now; this.#empty = world.empty()
+    this.#outside = outside
+    this.#try(() => {
+      mkdirSync(this.#dir, { recursive: true })
+      const today = dayOf(now())
+      const files = readdirSync(this.#dir).flatMap(f => { const m = /^(\d+)(?:-(\d+))?\.jsonl(\.gz)?$/.exec(f); return m ? [{ f, d: Number(m[1]), part: Number(m[2] ?? 0), gz: !!m[3] }] : [] })
+      for (const { f, d, gz } of files.sort((a, b) => a.d - b.d || a.part - b.part || Number(a.gz) - Number(b.gz))) {
+        const name = join(this.#dir, f)
+        const open = name.slice(0, -3)
+        if (gz && this.#days.get(d)?.includes(open)) { // a crash between packing and removing, or a second copy with both: the longer one is whole
+          let long = 0
+          try { long = gunzipSync(readFileSync(name)).length } catch { /* cut */ }
+          if (long < statSync(open).size) continue
+          rmSync(open)
+          this.#days.set(d, this.#days.get(d)!.filter(o => o !== open))
+        }
+        this.#days.set(d, [...(this.#days.get(d) ?? []), name])
+      }
+      this.#open(today)
+      const text = textOf(this.#file)
+      if (text.endsWith('\n')) this.#last = replay(linesOf<Line>(text)).at(-1)?.v // else a crash cut the last line, and a full picture comes next
+      this.#read()
+    })
+    this.note()
+    setImmediate(() => this.#tidyUp())
+  }
+
+  #try(f: () => void) { try { f() } catch (e) { this.#last = undefined; if (!this.#sorry) console.error('The record of the past has a problem:', e instanceof Error ? e.message : e); this.#sorry = true } }
+
+  /** The file for new lines of a day. A packed file never gets another line. */
+  #open(d: number) {
+    const have = this.#days.get(d) ?? [], last = have.at(-1)
+    this.#day = d
+    this.#file = last && !last.endsWith('.gz') ? last : join(this.#dir, `${d}${have.length ? `-${have.length}` : ''}.jsonl`)
+    if (!have.includes(this.#file)) this.#days.set(d, [...have, this.#file])
+  }
+
+  /** Something in the world has changed. A failure here must not stop his life. */
+  note = () => this.#try(() => {
+    const t = Math.round(this.#now()), d = dayOf(t), kept = this.#what()
+    if (d !== this.#day) {
+      const before = this.#last, old = this.#day
+      this.#open(d)
+      if (before && d === old + 1) this.#write({ t: dayStart(d), all: before }) // each day can be read alone, from its first minute
+      else this.#last = undefined
+      setImmediate(() => this.#tidyUp())
+    }
+    if (!this.#last) { this.#last = tidy(kept); return this.#write({ t, all: this.#last }) }
+    const p = diff(this.#last, kept)
+    if (!p) return
+    this.#last = apply(this.#last, p)
+    this.#write({ t, d: p })
+  })
+  #write(l: Line<unknown>) { append(this.#file, JSON.stringify(l) + '\n'); this.#sorry = false }
+
+  // ---- packing and the long view
+
+  #index() { return join(this.#dir, 'days.jsonl') }
+  #read() {
+    const rows = [...linesOf<Row>(textOf(this.#index()))].filter(r => r.v === RULE), full = this.#full()
+    // Each row says what is new after the one before it, so a hole makes the rest useless.
+    if (rows.length > full.length || rows.some((r, i) => r.d !== full[i])) return rmSync(this.#index(), { force: true })
+    for (const r of rows) this.#take(r)
+  }
+  #take(r: Row) {
+    this.#rows.set(r.d, r)
+    this.#sums = { open: apply(this.#sums.open, r.open), own: apply(this.#sums.own, r.own) }
+    for (const m of r.marks) if (m.kind === 'first' || m.text.endsWith('for the first time')) this.#known.add(kindOf(m.text.replace(/, for the first time$/, '')))
+  }
+  /** The days that are over. */
+  #full() { return [...this.#days.keys()].filter(d => d !== this.#day).sort((a, b) => a - b) }
+
+  /** One day at a time, so that a long record never holds up the world. */
+  #tidyUp() {
+    this.#try(() => {
+      for (const d of this.#full()) for (const f of this.#days.get(d)!) {
+        if (f.endsWith('.gz')) continue
+        const body = readFileSync(f), packed = gzipSync(body, { level: 9 })
+        put(f + '.gz', packed)
+        if (!gunzipSync(readFileSync(f + '.gz')).equals(body)) throw new Error(`${f} was not packed well`)
+        this.#days.set(d, this.#days.get(d)!.map(o => (o === f ? f + '.gz' : o)))
+        rmSync(f)
+        setImmediate(() => this.#tidyUp())
+        return
+      }
+      const d = this.#full().find(d => !this.#rows.has(d))
+      if (d === undefined) return
+      if ([...this.#rows.keys()].some(o => o > d)) { this.#rows.clear(); this.#sums = { open: NONE, own: NONE }; this.#known.clear(); rmSync(this.#index(), { force: true }) }
+      else {
+        let r: Row
+        try { r = this.#row(d) } catch { r = { v: RULE, d, lines: 0, marks: [], off: [], open: {}, own: {} } } // a damaged day has no numbers, and the next days go on
+        append(this.#index(), JSON.stringify(r) + '\n')
+        this.#take(r)
+      }
+      setImmediate(() => this.#tidyUp())
+    })
+  }
+  #row(d: number): Row {
+    const day = this.lines(d), { marks, did } = told(day, dayStart(d), new Set(this.#known)), off = stood(day, dayStart(d + 1)), been = walkedOn((this.#sums.own as Sum).been, waysOf(day))
+    const sum = (v: (v: Kept) => Kept) => (day.length ? sumOf(day.map((m, i) => (i === day.length - 1 ? { t: m.t, v: v(m.v) } : m)), d, did, been) : NONE)
+    return { v: RULE, d, lines: day.length, marks, off, open: diff(this.#sums.open, sum(this.#outside)) ?? {}, own: diff(this.#sums.own, sum(v => v)) ?? {} }
+  }
+
+  // ---- reading
+
+  /** Every moment of a day, whole. */
+  lines(d: number): Moment<Kept>[] {
+    const all = replay((this.#days.get(d) ?? []).flatMap(f => { try { return [...linesOf<Line<Kept>>(textOf(f))].map(l => ('all' in l && l.all ? { ...l, all: { ...l.all, state: { ...this.#empty, ...l.all.state } } } : l)) } catch { return [] /* one broken file */ } }))
+    return all.some((m, i) => i > 0 && m.t < all[i - 1]!.t) ? all.sort((a, b) => a.t - b.t) : all // somebody set the clock back
+  }
+  at(t: number): Moment<Kept> | undefined { const day = this.lines(dayOf(t)); return day[indexAt(day, t)] }
+  get breaks(): Break[] { return [...linesOf<Break>(textOf(breaksFile(this.#data)))] }
+
+  #record(d: number, own: boolean): DayRecord<Kept> {
+    const day = this.lines(d), lines: Line<Kept>[] = [], end = d === this.#day ? undefined : dayStart(d + 1), row = this.#rows.get(d)
+    let last: unknown
+    for (const m of day) {
+      const v = own ? m.v : this.#outside(m.v)
+      if (last === undefined) { last = tidy(v); lines.push({ t: m.t, all: last as Kept }); continue }
+      const p = diff(last, v)
+      // What changed only inside him is no line for a window, but the world was there.
+      if (p) { last = apply(last, p); lines.push({ t: m.t, d: p }) } else if (m.t - lines.at(-1)!.t > OFF / 4) lines.push({ t: m.t, d: {} })
+    }
+    return { d, lines, marks: row?.marks ?? told(day, dayStart(d), new Set(this.#known)).marks, off: stood(day, end), been: this.#before(d) }
+  }
+  #body(d: number, own: boolean): Buffer {
+    const key = `${d} ${own}`
+    if (d === this.#day) {
+      const size = statSync(this.#file, { throwIfNoEntry: false })?.size ?? 0
+      if (this.#today?.size !== size || this.#today.key !== key) this.#today = { size, key, body: gzipSync(JSON.stringify(this.#record(d, own))) }
+      return this.#today.body
+    }
+    let b = this.#ready.get(key)
+    if (!b) b = gzipSync(JSON.stringify(this.#record(d, own)))
+    this.#ready.delete(key); this.#ready.set(key, b) // the last used ones stay
+    if (this.#ready.size > 24) this.#ready.delete(this.#ready.keys().next().value!)
+    return b
+  }
+  life(): Life {
+    const all = [...this.#days.keys()].sort((a, b) => a - b), days: [number, number][] = []
+    for (const d of all) if (days.at(-1)?.[1] === d - 1) days.at(-1)![1] = d; else days.push([d, d])
+    return { born: this.#what().state.born, days, marks: [...this.#rows.values()].flatMap(r => r.marks.filter(m => m.kind !== 'visit' && (m.kind === 'end' || m.kind === 'back' || m.text.endsWith('for the first time')))), breaks: this.breaks }
+  }
+  progress(own: boolean): { born: number; days: DaySum[]; breaks: Break[] } {
+    const today = this.#days.has(this.#day) ? [this.#row(this.#day)] : []
+    return { born: this.#what().state.born, days: [...this.#rows.values(), ...today].map(r => ({ d: r.d, marks: r.marks, off: r.off, sum: own ? r.own : r.open })), breaks: this.breaks }
+  }
+  /** The long view, packed. After years it is large, so it is made again only when a day is over, or when it did not take more than a small part of the time. */
+  #told(own: boolean): Buffer {
+    const old = this.#story.get(own), start = performance.now()
+    if (old && old.day === this.#day && old.rows === this.#rows.size && start < old.till) return old.body
+    const body = gzipSync(JSON.stringify(this.progress(own))), end = performance.now()
+    this.#story.set(own, { day: this.#day, rows: this.#rows.size, till: end + 50 * (end - start), body })
+    return body
+  }
+  /** Where he walked today, for the map. */
+  way() { return { way: waysOf(this.lines(this.#day), this.#now()), been: (this.#sums.own as Sum).been } }
+  /** Where he had been before a day began. */
+  #before(d: number) { let v: unknown = NONE; for (const r of this.#rows.values()) if (r.d < d) v = apply(v, r.own); return (v as Sum).been }
+  /** Every drawing was on the board for all to see. The newest first, some at a time. */
+  drawings(before: number): { at: number; list: Drawing[] } {
+    const all = textOf(join(this.#data, 'drawings.jsonl')).split('\n').filter(Boolean), end = Math.min(all.length, before), at = Math.max(0, end - 24)
+    return { at, list: [...linesOf<Drawing>(all.slice(at, end).join('\n'))].reverse() }
+  }
+
+  /** Answers GET under /past/, from anywhere, or for the page behind the scenes. Reading a day takes some time, so there is a line, with rests in it. */
+  answer(path: string, ask: URLSearchParams, res: ServerResponse, own: boolean, dreams: () => Mark[] = () => [], who = ''): void {
+    const no = (code: number) => void res.writeHead(code, { 'Cache-Control': 'no-store' }).end()
+    const n = (key: string) => { const v = ask.get(key) ?? ''; return /^\d{1,7}$/.test(v) ? Number(v) : NaN }
+    const send = (body: Buffer, keep = false) => { if (!res.destroyed) res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Encoding': 'gzip', 'Cache-Control': keep && !own ? 'max-age=3600' : 'no-store' }).end(body) }
+    const json = (f: () => unknown) => {
+      const mine = this.#asked.get(who) ?? 0
+      if (this.#waiting >= 30 || (who && mine >= EACH)) return no(503)
+      this.#waiting++; this.#asked.set(who, mine + 1)
+      this.#queue = this.#queue.then(async () => {
+        const start = performance.now()
+        try { if (!res.destroyed) { const b = f(); send(Buffer.isBuffer(b) ? b : gzipSync(JSON.stringify(b)), path === 'day' && n('d') !== this.#day) } } catch (e) {
+          console.error('The past could not be read:', e instanceof Error ? e.message : e)
+          if (!res.headersSent) no(500)
+        }
+        this.#waiting--
+        const left = this.#asked.get(who)! - 1
+        if (left) this.#asked.set(who, left); else this.#asked.delete(who)
+        await real.wait(Math.min(200, performance.now() - start)) // for the computer, so not in his time
+      })
+    }
+    if (path === 'life') return json(() => { const l = this.life(); return own ? { ...l, marks: [...l.marks, ...dreams()].sort((a, b) => a.at - b.at) } : l })
+    if (path === 'progress') return json(() => this.#told(own))
+    if (path === 'way') return json(() => this.way())
+    if (path === 'day') { const d = n('d'); return Number.isNaN(d) ? no(400) : this.#days.has(d) ? json(() => this.#body(d, own)) : no(404) }
+    if (path === 'drawings') { const b = ask.has('before') ? n('before') : 1e7; return Number.isNaN(b) ? no(400) : json(() => this.drawings(b)) }
+    no(404)
+  }
+  /** For the window: true when the request was for the past. */
+  public = (req: IncomingMessage, res: ServerResponse, who = ''): boolean => {
+    const [path = '', query] = (req.url ?? '').split('?')
+    if (!path.startsWith('/past/')) return false
+    this.answer(path.slice(6), new URLSearchParams(query), res, false, undefined, who)
+    return true
+  }
+}

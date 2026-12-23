@@ -1,0 +1,34 @@
+{
+  "name": "mindland",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "esbuild src/web/main.ts src/web/admin.ts src/web/progress.ts --bundle --minify --format=esm --outdir=dist && cp -R src/web/index.html src/web/admin.html assets/icon.svg assets/raccoon.bin assets/raccoon.LICENSE assets/garden.bin assets/garden dist/",
+    "check": "tsc --noEmit",
+    "test": "node --test test/*.test.ts",
+    "name": "node --env-file-if-exists=.env tools/name.ts",
+    "new-life": "node --env-file-if-exists=.env tools/new-life.ts",
+    "revisions": "node --env-file-if-exists=.env tools/revisions.ts",
+    "saves": "node tools/saves.ts",
+    "trial": "node --env-file-if-exists=.env tools/trial.ts",
+    "lives": "node tools/lives.ts",
+    "pictures": "node tools/doc-pictures.ts",
+    "start": "node --env-file-if-exists=.env src/server/index.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
+    "playwright-core": "^1.66.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.188.0",
+    "esbuild": "^0.28.2",
+    "three": "^0.188.0",
+    "typescript": "^7.1.2"
+  }
+}

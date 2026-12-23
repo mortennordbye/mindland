@@ -1,0 +1,12 @@
+# Nothing goes into the image but what is named here. So .env, data, plan and worktrees can never slip in.
+*
+!package.json
+!package-lock.json
+!src
+!assets
+assets/garden-src
+!tools/name.ts
+!tools/new-life.ts
+!tools/revisions.ts
+**/.DS_Store
+**/.env*

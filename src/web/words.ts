@@ -1,0 +1,51 @@
+import { clockTime } from '../shared/clock.ts'
+import { lightHours, type Since } from '../shared/seasons.ts'
+import { stuff, type Action } from '../shared/craft.ts'
+import { COLOURS, PAPER, type Drawing, type State } from '../shared/state.ts'
+
+const DOING = { wash: 'Washing', drink: 'Drinking', water: 'Watering his plants', draw: 'Drawing', write: 'Writing', sing: 'Singing' }
+const ACT: Record<Action, string> = { tie: 'Tying', stack: 'Stacking', lean: 'Leaning', hit: 'Hitting', cut: 'Cutting', dig: 'Digging', weave: 'Weaving', spread: 'Spreading', press: 'Pressing', rub: 'Rubbing', burn: 'Busy with fire', hang: 'Hanging', dry: 'Drying', cook: 'Cooking', plant: 'Planting' }
+/** What he does, in words. */
+export function doing(s: State, sitting = false): string {
+  const a = s.activity, name = (id: string) => { const b = s.built.find(b => b.id === id); return b ? (b.site && ['wall', 'roof'].includes(b.what) ? `${b.side} ${b.what === 'roof' ? 'half of the roof' : b.what}` : b.name) : 'work' }
+  if (s.died) return `Dead, of ${s.died.why}`
+  switch (a.kind) {
+    case 'walk': return `Walking to ${a.to}`
+    case 'rest': return `Resting ${a.on ? `on the ${name(a.on)} ` : ''}until ${clockTime(a.until)}`
+    case 'sleep': return `Asleep${a.on ? ` in the ${name(a.on)}` : ''} until about ${clockTime(a.until)}`
+    case 'toilet': return a.on ? 'At the latrine' : 'Behind a tree'
+    case 'eat': return `Eating ${a.dish ?? stuff(a.what)?.many ?? a.what}`
+    case 'gather': return `Gathering ${stuff(a.what)?.many ?? a.what}`
+    case 'try': return ACT[a.act]
+    case 'work': return `${a.mend ? 'Mending' : 'Working on'} the ${name(a.id)}`
+    case 'apart': return `Taking the ${name(a.id)} apart`
+    case 'idle': return sitting ? 'Sitting on the ground' : 'Standing still'
+    default: return DOING[a.kind]
+  }
+}
+
+/** The light over one day as a strip of colours. It follows the season: the light is shorter in winter. */
+export function lightOf(now: number, life: Since): string {
+  const l = lightHours(now, life), at = (hour: number) => `${((hour / 24) * 100).toFixed(1)}%`
+  return `linear-gradient(90deg, #1d2748 0 ${at(l.from - 0.8)}, #e08a5c ${at(l.from + 0.4)}, #8fc3ea ${at(l.from + 2.3)} ${at(l.to - 3.1)}, #e98a4c ${at(l.to - 0.7)}, #1d2748 ${at(l.to + 0.7)} 100%)`
+}
+
+/** Draws the lines of a picture on paper, up to a number of points. */
+export function paint(c: HTMLCanvasElement, d: Drawing | undefined, left = Infinity) {
+  const x = c.getContext('2d')!, k = c.width / PAPER[0]
+  x.fillStyle = '#efe6d2'; x.fillRect(0, 0, c.width, c.height)
+  x.lineCap = x.lineJoin = 'round'
+  const shake = d?.hand === undefined ? 0 : (1 - d.hand) * 0.85 * k // a paw that draws often is more sure
+  for (const s of d?.strokes ?? []) {
+    const n = Math.min(s.points.length / 2, left)
+    left -= n
+    if (n < 1) break
+    x.strokeStyle = COLOURS[s.colour]; x.lineWidth = s.width * k
+    x.beginPath(); x.moveTo(s.points[0]! * k, s.points[1]! * k)
+    for (let j = 1, far = 0; j < n; j++) {
+      const [a, b, c, e] = s.points.slice(j * 2 - 2, j * 2 + 2).map(v => v * k) as [number, number, number, number], parts = shake ? Math.max(1, Math.ceil(Math.hypot(c - a, e - b) / (1.6 * k))) : 1
+      for (let i = 1; i <= parts; i++, far++) x.lineTo(a + ((c - a) * i) / parts + shake * Math.sin(far * 1.7 + a) * Math.sin(far * 0.63), b + ((e - b) * i) / parts + shake * Math.sin(far * 1.3 + b) * Math.cos(far * 0.71))
+    }
+    x.stroke()
+  }
+}

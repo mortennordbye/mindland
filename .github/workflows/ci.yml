@@ -1,0 +1,153 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+# On main each run goes to its end, so no image is half published.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run check
+      - run: npm test
+      - run: npm run build
+      - name: The manifests can be read
+        run: kustomize build deploy > /dev/null
+
+  # An agent that is named in a commit shows up as a contributor, and only a rewrite of the history takes it away again.
+  attribution:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: No AI attribution in commit messages
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          hits=$(git log --format='%H%n%B' "$BASE..$HEAD" \
+            | grep -inE '^(claude-session:|co-authored-by:.*(claude|anthropic|codex|openai|chatgpt|gemini|antigravity|jules)|[^a-z]*generated (with|by) \[?(claude|codex|openai|chatgpt|gemini|antigravity))' || true)
+          if [ -n "$hits" ]; then
+            echo "::error::AI attribution found in commit messages"
+            echo "$hits"
+            exit 1
+          fi
+
+  # Built, started and stopped on both kinds of processor, each on its own runner. Only main pushes, and only after the tests.
+  # The push has no tag yet: "publish" gives the tags when both are good.
+  image:
+    name: image (${{ matrix.arch }})
+    needs: test
+    strategy:
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      amd64: ${{ steps.digest.outputs.amd64 }}
+      arm64: ${{ steps.digest.outputs.arm64 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: .
+          load: true
+          tags: mindland:ci
+          provenance: false
+          cache-from: type=gha,scope=${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.arch }}
+      # As in the cluster: not root, nothing can be written but the volume and /tmp. Without a key and without a mind.
+      - name: A world starts, answers and is saved at the end
+        run: |
+          docker run -d --name mindland --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges \
+            -e SEED=111 -v mindland:/data -p 127.0.0.1:8940:8940 mindland:ci
+          for _ in $(seq 60); do curl -sf http://127.0.0.1:8940/healthz && break; sleep 1; done
+          status() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
+          test "$(status http://127.0.0.1:8940/)" = 200
+          test "$(status http://127.0.0.1:8940/icon.svg)" = 200
+          test "$(status http://127.0.0.1:8940/admin)" = 404
+          test "$(status -H 'Host: evil.example' http://127.0.0.1:8940/)" = 421
+          docker stop -t 60 mindland
+          docker logs mindland
+          test "$(docker inspect -f '{{.State.ExitCode}}' mindland)" = 0
+          docker run --rm -v mindland:/data mindland:ci test -s /data/life/world.json
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # The same build again, from the cache.
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        id: push
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          context: .
+          outputs: type=image,name=ghcr.io/${{ github.repository }},push-by-digest=true,name-canonical=true,push=true
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          provenance: false
+          cache-from: type=gha,scope=${{ matrix.arch }}
+      - id: digest
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          ARCH: ${{ matrix.arch }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: echo "$ARCH=$DIGEST" >> "$GITHUB_OUTPUT"
+
+  # Kargo promotes the tag 0.0.<run_number>, because it can sort it.
+  publish:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      packages: write
+    steps:
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: One name for both images
+        env:
+          IMAGE: ghcr.io/${{ github.repository }}
+          AMD64: ${{ needs.image.outputs.amd64 }}
+          ARM64: ${{ needs.image.outputs.arm64 }}
+          VERSION: 0.0.${{ github.run_number }}
+        run: |
+          test -n "$AMD64" && test -n "$ARM64"
+          docker buildx imagetools create -t "$IMAGE:$VERSION" -t "$IMAGE:sha-${GITHUB_SHA::7}" -t "$IMAGE:latest" \
+            "$IMAGE@$AMD64" "$IMAGE@$ARM64"
+          docker buildx imagetools inspect "$IMAGE:$VERSION"

@@ -1,0 +1,91 @@
+/** What he sees when he looks at something that is no thing and no animal: the water, the sky, the ground, a tree, or a place that he knows. Facts of this moment. */
+import { treesNear, waterNear, type Place, type Pt } from '../shared/land.ts'
+import { groupIn, list, plainOf, stuffIn } from '../shared/craft.ts'
+import { amountAt, inSeason, sourcesNear } from '../shared/nature.ts'
+import { knownPlaces, knownSource, knownWater, standAt } from '../shared/seen.ts'
+import { isLight, mist, moonLight, rainAt, snowfall, yearAt, type Since } from '../shared/seasons.ts'
+import type { Material } from '../shared/nature.ts'
+import type { State } from '../shared/state.ts'
+
+const IN_SIGHT = 14, CLOSE = 12 // metres: water and trees that he finds by looking round, and from where he sees what hangs on a bush
+/** Things that somebody builds: "bed of leaves" is no leaves. */
+export const BUILT = /\b(bed|nest|shelter|house|hut|wall|fence|ring|table|roof|mat)\b/i
+const WATER = /^(some |clear |open |the )*(water|stream|river|brook|pool|lake|pond)$/
+/** His word without what the list says after a name: "bed of leaves (not far, to your right)". */
+export const bare = (target: string) => target.replace(/\s*\(.*$/, '').trim() || target
+const far = (s: State, [x, z]: readonly [number, number]) => Math.hypot(x - s.x, z - s.z)
+
+/** The nearest water that he sees, else the nearest one that he knows. */
+export function waterOf(s: State): Pt | undefined {
+  const known = knownWater(s)[0]
+  return waterNear(s.x, s.z, IN_SIGHT) ?? (known && standAt(s, known))
+}
+const treeOf = (s: State) => treesNear(s.x, s.z, IN_SIGHT + 4).sort((a, b) => far(s, [a.x, a.z]) - far(s, [b.x, b.z]))[0]
+export const isWater = (word: string) => WATER.test(word.trim().toLowerCase())
+
+/** Berry bushes that carry nothing now. */
+export const bareBushes = (now: number, life: Since) => (yearAt(now, life).leaves > 0.3 ? 'Only leaves are on the bushes now.' : 'The twigs of the bushes are bare now.')
+
+/** Does he stand between berry bushes where nothing hangs? Then this is what he sees. */
+export function noBerries(s: State, now: number): string | undefined {
+  const all = sourcesNear([s.x, s.z], 7).filter(o => o.what === 'berries')
+  return all.length && all.every(o => !amountAt(o.id, s.taken, now, s)) ? bareBushes(now, s) : undefined
+}
+
+/** A place that he knows: what he can see of it from here. */
+export function lookPlace(s: State, now: number, p: Place): string {
+  const the = `You look at ${/^\p{Lu}/u.test(p.name) ? p.name : `the ${p.name}`}.`, d = Math.min(far(s, p.at), far(s, p.stand)), all = sourcesNear(p.at, CLOSE).map(o => ({ what: o.what, d: Math.hypot(o.at[0] - p.at[0], o.at[1] - p.at[1]), n: amountAt(o.id, s.taken, now, s) })), bushes = all.filter(o => o.what === 'berries')
+  if (bushes.some(o => o.d < 1)) return d > CLOSE ? `${the} It is too far away to see if anything hangs there.` : bushes.some(o => o.n) ? `${the} Dark berries hang there.` : `${the} No berries hang there. ${inSeason('berries', now, s) > 0 ? 'Only leaves are left.' : bareBushes(now, s)}`
+  if (d > CLOSE) return `${the} It is too far away to see what lies there.`
+  const lies = [...new Set([...all.filter(o => o.d < 5 && o.n).map(o => plainOf(o.what)), ...s.heaps.filter(h => !h.in && Math.hypot(h.x - p.at[0], h.z - p.at[1]) < 3).flatMap(h => Object.keys(h.has).map(plainOf))])]
+  return lies.length ? `${the} What you see there: ${list(lies)}.` : `${the} You see nothing there that you could take.`
+}
+
+/** What has no name of its own. at: where he turns to. */
+export function sight(s: State, now: number, target: string): { text: string; at: Pt } {
+  const t = bare(target).toLowerCase().replace(/^(the|a|an|some|my|your) /, ''), me: Pt = [s.x, s.z], rain = rainAt(now, s), snow = snowfall(now, s), light = isLight(now, s), year = yearAt(now, s), say = (text: string, at = me) => ({ text, at })
+  if (isWater(t)) {
+    const at = waterOf(s)
+    return !at ? say('You see no water near you.') : far(s, at) > IN_SIGHT ? say('You see no water near you. You know of some that is further away.', at) : say(light ? 'The water is clear, and it moves a little.' : 'The water is dark, and it moves a little.', at)
+  }
+  if (/^(sky|clouds?)$/.test(t)) return say(snow > 0 ? 'The sky is grey, and snow falls out of it.' : rain > 0 ? 'The sky is grey, and rain falls out of it.' : mist(now, s) > 0.4 ? 'There is only mist above you.' : light ? 'The sky is light, and nothing falls out of it.' : 'The sky is dark, and nothing falls out of it.')
+  if (t === 'sun') return say(!light || rain > 0 || snow > 0 ? 'You do not see the sun now.' : 'The sun is so bright that you turn your eyes away.')
+  if (t === 'moon') return say(light || rain > 0 || snow > 0 || moonLight(now, s) < 0.1 ? 'You do not see the moon now.' : 'The moon is white, and it gives a little light.')
+  if (/^(paws?|hands?)$/.test(t)) return say(s.body.hurt > 0.1 ? 'Your paws are dark, and one of them is hurt.' : s.body.wet > 0.4 ? 'Your paws are dark and wet.' : 'Your paws are dark, with thin claws.')
+  if (/^(ground|earth|soil|grass)$/.test(t) && (t !== 'grass' || !s.carry.grass)) {
+    const lies = [...new Set(sourcesNear(me, 3).filter(o => amountAt(o.id, s.taken, now, s) > 0).map(o => plainOf(o.what)))]
+    return say(`${year.snow > 0.5 ? 'Snow lies on the ground.' : 'You look at the ground in front of you.'} ${lies.length ? `What you see there: ${list(lies)}.` : 'You see nothing there that you could take.'}`)
+  }
+  if (/^(\w+ )?trees?$/.test(t)) {
+    const o = treeOf(s)
+    return o ? say(o.model === 'pine' ? 'The tree has dark needles.' : year.leaves < 0.3 ? 'The branches of the tree are bare.' : year.fall > 0.5 ? 'The leaves of the tree are yellow and brown.' : 'The tree has green leaves.', [o.x, o.z]) : say('You see no tree near you.')
+  }
+  if (BUILT.test(t)) return say(`You see no ${t} here.`)
+  const what = (stuffIn(t) ?? groupIn(t, k => knownSource(s, k as Material))?.what) as Material | undefined, at = what && knownSource(s, what)
+  if (what) return at && far(s, at.at) < 4 ? say(`You see no ${plainOf(what)} here now.`, at.at) : at ? say(`You are too far away from the ${plainOf(what)} to see more.`, at.at) : say(`You see no ${plainOf(what)} here.`)
+  const like = likely(s, t)
+  if (like) return say(lookPlace(s, now, like), like.at)
+  return say(`You look for "${target}". You do not see more than before.`)
+}
+/** A place with this word in its name: "bushes", "meadow". */
+function likely(s: State, t: string): Place | undefined {
+  const w = t.split(' '), one = (x: string) => x.replace(/(?<=\w{3})s$/, '')
+  return knownPlaces(s).filter(p => { const n = p.name.toLowerCase().split(' ').map(one); return w.every(x => n.includes(one(x))) }).sort((a, b) => far(s, a.at) - far(s, b.at))[0]
+}
+
+/** The way to what has no name of its own. A text: there is no way, and why. */
+export function wayTo(s: State, target: string): { name: string; to: Pt; face: Pt } | string {
+  const t = bare(target).toLowerCase().replace(/^(the|a|an|some|my) /, '')
+  if (isWater(t)) { const at = waterOf(s); return at ? { name: 'the water', to: at, face: at } : 'You do not know where there is water.' }
+  if (/^(nearest |next )?trees?$/.test(t)) { const o = treeOf(s); return o ? { name: 'the nearest tree', to: [o.x + ((s.x - o.x) * (o.trunk + 0.6)) / far(s, [o.x, o.z]), o.z + ((s.z - o.z) * (o.trunk + 0.6)) / far(s, [o.x, o.z])], face: [o.x, o.z] } : 'You see no tree near you.' }
+  if (/^(sky|sun|moon|stars?|clouds?)$/.test(t)) return `No way goes up to the ${t}.`
+  if (/^(ground|earth|soil)$/.test(t)) return 'You stand on it.'
+  const what = BUILT.test(t) ? undefined : stuffIn(t), p = likely(s, t)
+  if (what && !p) return `You do not know a place with ${plainOf(what)}.`
+  return p ? { name: `the ${p.name}`, to: standAt(s, p), face: p.at } : `You know no "${bare(target)}" to walk to.`
+}
+/** What stops him between two points. */
+export function inTheWay(from: Pt, to: Pt): string {
+  const d = Math.hypot(to[0] - from[0], to[1] - from[1]) || 1, at: Pt = [from[0] + ((to[0] - from[0]) / d) * 0.7, from[1] + ((to[1] - from[1]) / d) * 0.7]
+  return waterNear(...at, 0.5) ? 'The water is in the way.' : treesNear(...at, 4).some(t => Math.hypot(t.x - at[0], t.z - at[1]) < t.trunk + 0.5) ? 'A tree is in the way.' : 'Something is in the way.'
+}

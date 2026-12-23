@@ -1,0 +1,284 @@
+/** What he makes with his paws: the parts of his homes, the things in them, dishes, and how his work gets better. Pure functions, for the world and the windows. */
+import { blocked, cellPt, ground, height, inCave, land, landWith, nearestFree, reachedFrom, treesNear, waterNear, type Grid, type Place, type Pt } from './land.ts'
+import { DAY, dayOf } from './clock.ts'
+import { form, goodness, type FormName, type Mix, type Side, type Skill } from './craft.ts'
+
+export const CROPS = ['carrots', 'tomatoes', 'beans', 'pumpkins'] as const
+export type Crop = (typeof CROPS)[number]
+export type DesignName = FormName | 'mailbox'
+type Design = { w: number; d: number; seat?: number; surface?: number; keeps?: number; fixed?: true; part?: 'house' | 'shelter' }
+const MAILBOX: Design = { w: 0.44, d: 0.44, fixed: true }
+export const design = (what: DesignName): Design => (what === 'mailbox' ? MAILBOX : form(what))
+export const MOST_BUILT = 70
+/**
+ * One thing, or one part of a home. turn: radians, its front looks to +z at 0. craft: how well it was made, 0 to 1. held: he carries it.
+ * work: his hours that it takes in all, left: what is left of them. wear: 0 to 1. A part has the place of its whole home, the home (site) and its side. home: his name for the whole home, on one of its parts. water: in a stone basin, 0 to 1.
+ */
+export type Built = { id: string; what: DesignName; name: string; words?: string; x: number; z: number; turn: number; craft: number; at: number; held?: true; mix: Mix; work: number; left: number; wear: number; site?: string; side?: Side; home?: string; water?: number }
+export type Batch = { n: number; old: number; wet: number } // old: 0 fresh, 1 bad. wet: 0 to 1
+export type Goods = Record<string, Batch>
+/** What lies somewhere: on the ground, or in or on a thing that keeps it. */
+export type Heap = { id: string; x: number; z: number; in?: string; has: Goods }
+/** A place where a fire burned. until: when it has eaten its wood. After that the ash is warm for some time. */
+export type Fire = { id: string; x: number; z: number; until: number; coal?: number } // coal: pieces of charcoal that lie in it
+/** What this file needs to know of the world. */
+export type Mine = { built: Built[]; heaps: Heap[]; fires: Fire[] }
+export const done = (b: Built) => (b.work ? 1 - b.left / b.work : 1)
+/** How good it is now: its material, his paw, what is done and what is worn. */
+export function quality(b: Built): number {
+  if (b.what === 'mailbox') return 1
+  const fit = goodness(form(b.what), b.mix), f = b.mix.fill
+  return Math.min(1, fit + (f ? (0.55 * f.has) / f.need : 0)) * (0.7 + 0.3 * b.craft) * done(b) * (1 - b.wear)
+}
+
+/** A point in the directions of a thing: to its side, and to its front. */
+type At = { x: number; z: number; turn: number }
+export const local = (b: At, x: number, z: number): Pt => { const c = Math.cos(b.turn), s = Math.sin(b.turn), a = x - b.x, k = z - b.z; return [a * c - k * s, a * s + k * c] }
+export const outOf = (b: At, u: number, v: number): Pt => { const c = Math.cos(b.turn), s = Math.sin(b.turn); return [b.x + u * c + v * s, b.z - u * s + v * c] }
+
+// ---- homes. A house is 3.6 m by 3.4 m, a shelter is small and open to the front
+
+export const HU = 1.8, HV = 1.7, HIGH = 1.75, TOP = 3.05
+const LOW = { u: 1.05, back: -1, front: 0.45 }
+export type Home = At & { id: string; kind: 'house' | 'shelter'; parts: Built[] }
+const homes = new WeakMap<Built[], Home[]>()
+export function homesOf(built: Built[]): Home[] {
+  let all = homes.get(built)
+  if (all) return all
+  const by = new Map<string, Home>()
+  for (const b of built) if (b.site) {
+    const h = by.get(b.site) ?? { id: b.site, kind: design(b.what).part!, x: b.x, z: b.z, turn: b.turn, parts: [] }
+    h.parts.push(b); by.set(b.site, h)
+  }
+  homes.set(built, all = [...by.values()])
+  return all
+}
+export const partOf = (h: Home, what: DesignName, side?: Side) => h.parts.find(p => p.what === what && (side === undefined || p.side === side))
+/** The height of the floor of a house: a little over the highest corner. */
+export const level = (h: At) => Math.max(...[[-HU, -HV], [HU, -HV], [-HU, HV], [HU, HV]].map(([u, v]) => ground(...outOf(h, u!, v!)))) + 0.1
+export const within = (h: Home, x: number, z: number, d = 0) => { const [u, v] = local(h, x, z); return h.kind === 'house' ? Math.abs(u) < HU + d && Math.abs(v) < HV + d : Math.abs(u) < LOW.u + d && v > LOW.back - d && v < LOW.front + d }
+export const homeAt = (built: Built[], x: number, z: number, d = 0) => homesOf(built).find(h => within(h, x, z, d))
+/** Has it a roof that keeps off some rain? Then it is a home. */
+export const roofed = (h: Home) => (h.kind === 'shelter' ? (partOf(h, 'cover') && done(partOf(h, 'cover')!) > 0.6) : ['left', 'right'].every(s => { const r = partOf(h, 'roof', s as Side); return r && done(r) > 0.6 })) || false
+
+/** How much of the rain and the wind comes to a spot, 0 to 1. It follows from the parts round it, so half a roof is half dry. */
+export function exposure(built: Built[], x: number, z: number): { rain: number; wind: number; floor: boolean; home?: Home } {
+  const h = homeAt(built, x, z)
+  let rain = 1, wind = 1, floor = false
+  if (h?.kind === 'shelter') { const c = partOf(h, 'cover'), q = c ? Math.min(1, 1.25 * quality(c)) : 0; rain = 1 - q; wind = 1 - 0.7 * q }
+  else if (h) {
+    const roof = partOf(h, 'roof', local(h, x, z)[0] < 0 ? 'left' : 'right')
+    rain = 1 - (roof ? Math.min(1, 1.25 * quality(roof)) : 0)
+    for (const [side, much] of [['back', 0.29], ['left', 0.24], ['right', 0.24], ['front', 0.13]] as const) { const w = partOf(h, 'wall', side); if (w) wind -= much * Math.min(1, 1.2 * quality(w)) }
+    const d = partOf(h, 'door')
+    if (d) wind -= 0.1 * done(d)
+    floor = done(partOf(h, 'floor') ?? { work: 1, left: 1 } as Built) > 0.7
+  }
+  if (inCave(x, z)) { rain = 0; wind = Math.min(wind, 0.25) }
+  if (rain > 0.6 && treesNear(x, z, 5).some(t => Math.hypot(t.x - x, t.z - z) < t.trunk + 2)) rain = 0.6 // the leaves hold some of it back
+  return { rain, wind, floor, ...(h && { home: h }) }
+}
+
+// ---- the space that things take
+
+type Box = [u: number, v: number, w: number, d: number]
+const CORNER: Partial<Record<Side, Pt>> = { 'back left': [-HU, -HV], 'back right': [HU, -HV], 'front left': [-HU, HV], 'front right': [HU, HV] }
+export const cornerOf = (side: Side | undefined): Pt => CORNER[side ?? ''] ?? [0, 0]
+/** The boxes that nobody can walk through, in the directions of the thing. */
+export function boxes(b: Built): Box[] {
+  const D = design(b.what)
+  if (b.held || (b.site && done(b) < 0.1)) return []
+  switch (b.what) {
+    case 'post': return [[...cornerOf(b.side), 0.2, 0.2]]
+    case 'wall': return b.side === 'back' ? [[0, -HV, 2 * HU, 0.14]] : b.side === 'front' ? [[-1.375, HV, 0.85, 0.14], [0.875, HV, 1.85, 0.14]] : [[b.side === 'left' ? -HU : HU, 0, 0.14, 2 * HV]]
+    case 'frame': return [[-0.92, 0.32, 0.1, 0.1], [0.92, 0.32, 0.1, 0.1], [0, -0.92, 2.1, 0.3]]
+    case 'floor': case 'beams': case 'roof': case 'cover': case 'door': case 'steps': case 'bed of leaves': case 'fish trap': return []
+    default: return [[0, 0, D.w, D.d]]
+  }
+}
+const away = (b: Built, x: number, z: number) => { const [u, v] = local(b, x, z); let best = Infinity; for (const [a, c, w, d] of boxes(b)) best = Math.min(best, Math.hypot(Math.max(0, Math.abs(u - a) - w / 2), Math.max(0, Math.abs(v - c) - d / 2))); return best }
+/** Metres from the edge of a thing, or of the home that a part belongs to. */
+export function distanceTo(b: Built, x: number, z: number): number {
+  const D = design(b.what), [u, v] = local(b, x, z)
+  return b.site ? Math.hypot(Math.max(0, Math.abs(u) - (D.part === 'house' ? HU : LOW.u)), Math.max(0, Math.abs(v) - (D.part === 'house' ? HV : 1))) : Math.hypot(Math.max(0, Math.abs(u) - D.w / 2), Math.max(0, Math.abs(v) - D.d / 2))
+}
+
+// ---- the bridge: a low arch over a stream
+
+const DECK = 0.33 // half of the width where he walks
+export const deckY = (b: Built, v: number) => {
+  const L = design(b.what).d, k = Math.min(1, Math.max(0, v / L + 0.5)), a = ground(...outOf(b, 0, -L / 2)), c = ground(...outOf(b, 0, L / 2))
+  return a + (c - a) * k + 0.07 + 0.3 * (1 - (2 * k - 1) ** 2)
+}
+const open = (b: Built) => b.what === 'bridge' && !b.held && b.left <= 0
+export const onDeck = (b: Built, x: number, z: number) => { if (!open(b)) return false; const [u, v] = local(b, x, z); return Math.abs(u) < DECK && Math.abs(v) < design(b.what).d / 2 + 0.1 }
+/** Height of what stands or lies at a point: the ground, a floor, or a bridge. */
+export function standing(built: Built[], x: number, z: number): number {
+  const h = height(x, z)
+  for (const b of built) {
+    if (b.what === 'bridge' && onDeck(b, x, z)) return Math.max(h, deckY(b, local(b, x, z)[1]))
+    if (b.what === 'floor' && done(b) > 0.5) {
+      const [u, v] = local(b, x, z)
+      if (Math.abs(u) < HU + 0.1 && Math.abs(v) < HV + 0.1) return level(b)
+      if (u > -1.15 && u < 0.15 && v >= HV + 0.1 && v < HV + 0.9) return level(b) + (h - level(b)) * ((v - HV - 0.1) / 0.8) // the way up to it
+    }
+  }
+  return h
+}
+
+// ---- walking round the things
+
+const BODY = 0.17 // he keeps this far from an edge
+function gridOf(built: Built[], bridges: boolean): Grid {
+  const list = built.filter(b => !b.held && (b.what === 'bridge' ? bridges && b.left <= 0 : boxes(b).length))
+  if (!list.length) return land()
+  const at = (x: number, z: number) => {
+    let hit = false
+    for (const b of list) {
+      if (Math.abs(b.x - x) > 3.2 || Math.abs(b.z - z) > 3.2) continue
+      if (b.what === 'bridge') { if (onDeck(b, x, z)) return false } else if (away(b, x, z) < BODY) hit = true
+    }
+    return hit || blocked(x, z)
+  }
+  return landWith(at, list.map(b => ({ x: b.x, z: b.z, r: (b.site ? 2.5 : Math.hypot(design(b.what).w, design(b.what).d) / 2) + 0.5 })))
+}
+const all = new WeakMap<Grid, Map<string, Grid>>() // for each land its own
+/** Where he can walk now. Only the places of things count, so work on a wall does not make a new grid. */
+export function walkable(built: Built[]): Grid {
+  const key = built.map(b => (b.held || !(b.what === 'bridge' ? b.left <= 0 : boxes(b).length) ? '' : `${b.what}${b.side ?? ''}${b.x.toFixed(2)},${b.z.toFixed(2)},${b.turn.toFixed(2)}`)).join('|')
+  const bare = land()
+  let grids = all.get(bare)
+  if (!grids) all.set(bare, grids = new Map())
+  let g = grids.get(key)
+  if (!g) { if (grids.size > 12) grids.delete(grids.keys().next().value!); grids.set(key, g = gridOf(built, true)) }
+  return g
+}
+
+const isReached = (seen: ReturnType<typeof reachedFrom>, g: Grid, x: number, z: number, near = 0.5) => { const c = nearestFree(x, z, g, undefined, 8); if (!c) return false; const [a, b] = cellPt(c); return Math.hypot(a - x, b - z) < near && seen(c) }
+export const treeNear = (x: number, z: number, more = 1.5) => treesNear(x, z, 4).find(t => Math.hypot(t.x - x, t.z - z) < t.trunk + more)
+/** Where he stands to use a thing. */
+export function standOf(b: Built, me?: { x: number; z: number }): Pt {
+  const D = design(b.what), h: Home = { id: '', kind: D.part ?? 'house', parts: [], x: b.x, z: b.z, turn: b.turn }
+  if (b.site) return h.kind === 'shelter' ? outOf(b, 0, 0.05) : outOf(b, -0.5, HV + 0.7)
+  if (b.what === 'bed of leaves') return [b.x, b.z]
+  const v = D.d / 2 + (b.what === 'bridge' ? 0.15 : 0.4), a = outOf(b, 0, v), c = outOf(b, 0, -v), free = walkable([b])
+  if (b.what === 'fish trap') { const c = nearestFree(b.x, b.z); return c ? cellPt(c) : [b.x, b.z] }
+  if (b.what === 'bridge' && me) return Math.hypot(c[0] - me.x, c[1] - me.z) < Math.hypot(a[0] - me.x, a[1] - me.z) ? c : a
+  return free.blocked(...a) && !free.blocked(...c) ? c : a
+}
+
+const flatEnough = (pts: Pt[], most: number) => { const h = pts.map(p => ground(...p)); return Math.max(...h) - Math.min(...h) <= most }
+const spread = (b: At, w: number, d: number, step = 0.12) => { const pts: Pt[] = []; for (let i = 0, n = Math.max(1, Math.ceil(w / step)); i <= n; i++) for (let j = 0, m = Math.max(1, Math.ceil(d / step)); j <= m; j++) pts.push(outOf(b, (i / n - 0.5) * w, (j / m - 0.5) * d)); return pts }
+/** Can this thing stand here? It is on dry and nearly flat ground, it does not stand in another one, and he can still reach what he could reach before. */
+export function fits(b: Built, built: Built[], me: Pt, goals: Pt[]): boolean {
+  const D = design(b.what), others = built.filter(o => o.id !== b.id && !o.held), pts = spread(b, D.w, D.d)
+  if (b.what === 'bridge') {
+    const ends = [outOf(b, 0, -D.d / 2), outOf(b, 0, D.d / 2)] as const
+    if (ends.some(p => blocked(...p) || ground(...p) < -0.34) || !pts.some(p => ground(...p) < -0.6) || pts.some(p => blocked(...p) && ground(...p) > -0.2)) return false
+  } else if (b.what === 'fish trap') return !!waterNear(b.x, b.z, 0.3)
+  else if (pts.some(p => blocked(...p) || ground(...p) < -0.3) || !flatEnough(pts, homeAt(built, b.x, b.z) ? 1.2 : 0.35)) return false
+  if (pts.some(p => others.some(o => o.what !== 'bed of leaves' && away(o, ...p) < 0.08))) return false
+  if (b.what !== 'bed of leaves' && Math.hypot(...local(b, ...me).map((v, i) => Math.max(0, Math.abs(v) - (i ? D.d : D.w) / 2)) as [number, number]) < BODY + 0.04) return false
+  if (others.some(o => o.what === 'bridge' && [-1, 1].some(s => pts.some(p => Math.hypot(outOf(o, 0, s * (design(o.what).d / 2 + 0.3))[0] - p[0], outOf(o, 0, s * (design(o.what).d / 2 + 0.3))[1] - p[1]) < 0.4)))) return false
+  if (b.what === 'swing' && !treesNear(b.x, b.z, 5).some(t => t.model !== 'far' && Math.hypot(t.x - b.x, t.z - b.z) < t.trunk + 1.5)) return false
+  const home = homeAt(built, b.x, b.z)
+  if (home?.kind === 'house') { const [u, v] = local(home, b.x, b.z); if (u - D.w / 2 < 0.1 && u + D.w / 2 > -1.1 && v + D.d / 2 > HV - 0.75) return false } // the opening stays free
+  if (b.what === 'bed of leaves' || !boxes(b).length) return true
+  const was = walkable(others), before = reachedFrom(me, was, 1), all = [...others, b], g = gridOf(all, true), seen = reachedFrom(me, g, 1)
+  return goals.every(p => !isReached(before, was, ...p, 1.1) || isReached(seen, g, ...p, 1.1)) && [[0, 1], [0, -1], [1, 0], [-1, 0]].some(([u, v]) => isReached(seen, g, ...outOf(b, u! * (D.w / 2 + 0.4), v! * (D.d / 2 + 0.4)), 0.45))
+}
+/** The place for a thing that he puts down, as near to the front of him as it goes. turn: how far the thing turns from him. */
+export function placeFor(b: Built, built: Built[], me: { x: number; z: number; heading: number }, turn: number, goals: Pt[]): Built | null {
+  const D = design(b.what), along = b.what === 'bridge', under = b.what === 'bed of leaves', reach = under ? 0 : D.d / 2 + (along ? 0.15 : 0.5)
+  for (const more of along ? [0, 0.3, 0.6, 0.9, 1.2] : [0, 0.3, 0.6, 0.9]) for (const off of [0, 0.35, -0.35, 0.7, -0.7, 1.2, -1.2, 1.9, -1.9, Math.PI]) {
+    const h = me.heading + off, home = homeAt(built, me.x, me.z), to = { ...b, x: me.x + Math.sin(h) * (reach + more), z: me.z + Math.cos(h) * (reach + more), turn: home && !along ? home.turn + Math.round((h + Math.PI + turn - home.turn) / (Math.PI / 2)) * (Math.PI / 2) : h + (along ? 0 : Math.PI + turn) }
+    if (under && home?.kind === 'shelter' && !more) [to.x, to.z] = outOf(home, 0, -0.12), to.turn = home.turn
+    delete to.held
+    if (fits(to, built, [me.x, me.z], goals)) return to
+  }
+  return null
+}
+/** The place for a new home in front of him. Its front looks back at him. */
+export function siteFor(kind: 'house' | 'shelter', built: Built[], me: { x: number; z: number; heading: number }, goals: Pt[]): At | string {
+  const w = kind === 'house' ? 2 * HU + 0.3 : 2.2, d = kind === 'house' ? 2 * HV + 0.3 : 1.5, reach = kind === 'house' ? HV + 0.7 : 0.9
+  let why = 'There is no room for it here.'
+  for (const off of [0, 0.4, -0.4, 0.8, -0.8, 1.3, -1.3, ...(kind === 'shelter' ? [1.9, -1.9, 2.5, -2.5, 3.1] : [])]) for (const more of [0, 0.5, 1]) {
+    const h = me.heading + off, at = { x: me.x + Math.sin(h) * (reach + more), z: me.z + Math.cos(h) * (reach + more), turn: h + Math.PI }, pts = spread(at, w, d, 0.3)
+    if (pts.some(p => blocked(...p) || ground(...p) < -0.25)) { why = 'There is no room for it here. Water, a tree or a stone is in the way.'; continue }
+    if (!flatEnough(pts, kind === 'house' ? 0.9 : 0.55)) { why = 'The ground is too steep here. Everything leans to one side and slides down.'; continue }
+    if (pts.some(p => built.some(b => !b.held && b.what !== 'bed of leaves' && (away(b, ...p) < 0.15 || (b.site && homeAt(built, ...p)))))) { why = 'Something else that you made stands in the way.'; continue }
+    if (kind === 'house' && goals.some(p => pts.some(q => Math.hypot(p[0] - q[0], p[1] - q[1]) < 0.2))) { why = 'Something lies in the way here.'; continue }
+    return at
+  }
+  return why
+}
+
+/** The places that he made. The nearest one of a name is the one he means. */
+export function placesOf(s: Mine): Place[] {
+  const out: Place[] = []
+  for (const h of homesOf(s.built)) {
+    const own = h.parts.find(p => p.home)?.home
+    out.push({ name: own ?? (h.kind === 'shelter' ? 'shelter' : roofed(h) || h.parts.some(p => p.what === 'wall') ? 'house' : 'posts'), at: [h.x, h.z], stand: h.kind === 'shelter' ? outOf(h, 0, 0.05) : outOf(h, -0.5, HV - 0.5) })
+  }
+  for (const b of s.built) if (!b.site && !b.held) { const D = design(b.what); out.push({ name: b.name, at: [b.x, b.z], stand: standOf(b), ...(D.surface && b.left <= 0 && { surface: D.surface }) }) }
+  for (const f of s.fires) out.push({ name: 'fire', at: [f.x, f.z], stand: fireStand(f, s.built) })
+  for (const h of s.heaps) if (!h.in) out.push({ name: 'heap', at: [h.x, h.z], stand: [h.x, h.z] })
+  return out
+}
+const fireStand = (f: Fire, built: Built[]): Pt => { const g = walkable(built); for (let i = 0; i < 12; i++) { const a = 0.6 + i * 0.52, p: Pt = [f.x + Math.sin(a) * 0.95, f.z + Math.cos(a) * 0.95]; if (!g.blocked(...p)) return p } return [f.x, f.z] }
+
+// ---- sitting
+
+export const ROPE = 3.1
+/** How far the swing is from hanging straight, in radians. It moves only with him on it. */
+export function swingAngle(a: { start: number; until: number } | null, now: number): number {
+  if (!a) return 0
+  return 0.2 * Math.max(0, Math.min(1, (now - a.start - 900) / 5000, (a.until - 900 - now) / 3000)) * Math.sin(((now - a.start) / 3550) * 2 * Math.PI)
+}
+export function seatOf(b: Built, a: { start: number; until: number }, now: number, built: Built[] = []): { x: number; y: number; z: number; heading: number } {
+  const D = design(b.what), k = b.what === 'swing' ? swingAngle(a, now) : 0, [x, z] = outOf(b, 0, (b.what === 'swing' ? 0 : 0.07) + Math.sin(k) * ROPE)
+  return { x, y: standing(built, b.x, b.z) + D.seat! + (1 - Math.cos(k)) * ROPE, z, heading: b.turn }
+}
+
+// ---- cooking
+
+export const FOOD = ['fruit', 'berries', 'nuts', 'roots', 'fish', 'herbs', 'mushrooms', ...CROPS] as const
+export type Food = (typeof FOOD)[number]
+export type Dish = { key: string; name: string; plain: string; taste: string; good: number; at: number; bowls: number; food?: number; x?: number; z?: number } // food: what one bowl gives. x, z: the fire where the pot hangs
+export type Recipe = { key: string; name: string; times: number }
+export const DISH_KEEPS = 2 * DAY
+export const inPot = (pot: Dish | null, now: number) => (pot && pot.bowls > 0 && now - pot.at < DISH_KEEPS ? pot : null)
+// sweet, sour, earthy, fresh, hearty
+const TASTE: Record<Food, readonly [number, number, number, number, number]> = { fruit: [3, 2, 0, 0, 0], berries: [2, 3, 0, 0, 0], nuts: [1, 0, 1, 0, 2], roots: [0, 0, 2, 0, 2], fish: [0, 0, 1, 1, 3], herbs: [0, 0, 0, 3, 0], mushrooms: [0, 0, 3, 0, 1], carrots: [2, 0, 1, 0, 0], tomatoes: [0, 2, 0, 1, 1], beans: [0, 0, 1, 0, 3], pumpkins: [1, 0, 0, 0, 2] }
+const TASTES = ['sweet', 'sour', 'earthy', 'fresh', 'hearty'] as const
+const ONE: Record<Food, string> = { fruit: 'fruit', berries: 'berry', nuts: 'nut', roots: 'root', fish: 'fish', herbs: 'herb', mushrooms: 'mushroom', carrots: 'carrot', tomatoes: 'tomato', beans: 'bean', pumpkins: 'pumpkin' }
+// Some things together do something of their own. The same things always do the same.
+const TURNS = [
+  { good: 0.2, says: 'It turned a deep red and smells of honey.' }, { good: 0.22, says: 'There is a taste in it that none of its parts has.' }, { good: 0.15, says: 'It became thick and smooth like cream.' },
+  { good: 0.12, says: 'It has a crust that cracks.' }, { good: -0.18, says: 'The parts do not go together well. It makes the mouth pull.' }, { good: -0.1, says: 'It came out grey, but it is warm.' }, { good: 0.18, says: 'It tastes a little of smoke, like the fire itself.' },
+]
+export function hash(text: string): number { let h = 7; for (const c of text) h = Math.imul(h ^ c.codePointAt(0)!, 0x5bd1e995) ^ (h >>> 13); return (h ^ (h >>> 15)) >>> 0 }
+export const keyOf = (parts: Food[]) => [...parts].sort().join('+')
+/** What comes out of the pot. skill: 0 to 1. */
+export function cook(parts: Food[], skill: number, now: number): Dish {
+  const key = keyOf(parts), kinds = [...new Set(parts)], sum = TASTES.map((_, i) => parts.reduce((n, p) => n + TASTE[p][i]!, 0)), order = [...sum.keys()].sort((a, b) => sum[b]! - sum[a]!)
+  const main = kinds.sort((a, b) => parts.filter(p => p === b).length - parts.filter(p => p === a).length || (a < b ? -1 : 1)).slice(0, 2).map(p => ONE[p]).join(' and ')
+  const form = kinds.length === 1 && kinds[0] === 'herbs' ? 'tea' : kinds.length === 1 && kinds[0] === 'fruit' ? 'compote' : sum[4]! >= 4 ? 'stew' : sum[4]! === 0 && sum[0]! >= 4 ? 'compote' : 'soup'
+  const turn = kinds.length > 1 && hash(key) % 5 < 3 ? TURNS[hash(key) % TURNS.length]! : null
+  const first = TASTES[order[0]!]!, second = sum[order[1]!]! > 0 ? TASTES[order[1]!]! : '', plain = `${first} ${main} ${form}`
+  const good = Math.min(1, Math.max(0.2, 0.42 + 0.06 * kinds.length + 0.32 * skill + (turn?.good ?? 0)))
+  return { key, name: plain, plain, taste: [`It is ${first}${second ? ` and a little ${second}` : ''}.`, turn?.says, skill < 0.2 && good < 0.6 ? 'A little of it is burnt.' : ''].filter(Boolean).join(' '), good, at: now, bowls: 2 }
+}
+
+// ---- getting better
+
+export type Practice = { level: number; at: number; day: number; times: number; told: number } // times: on that day. told: how many steps he knows of
+export const STEPS = [0.25, 0.5, 0.75, 0.9, 0.98] // the last ones need years
+/** It stays for some days without use, and then fades slowly. */
+export const skillAt = (p: Practice | undefined, now: number) => (p ? p.level * 0.5 ** (Math.max(0, (now - p.at) / DAY - 5) / 40) : 0)
+/** Once more. The same work many times on one day teaches less each time. */
+export function practise(p: Practice | undefined, now: number, much = 0.045): Practice {
+  const day = dayOf(now), times = p?.day === day ? p.times : 0, was = skillAt(p, now)
+  return { level: was + much * (1 - was) * 0.6 ** times, at: now, day, times: times + 1, told: p?.told ?? 0 }
+}
+export const WALL_PLACES = 5 // for drawings on the back wall of his house

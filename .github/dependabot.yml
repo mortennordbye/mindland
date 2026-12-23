@@ -1,0 +1,35 @@
+# The image and the actions are pinned, so something must move the pins. Once a week, and only what is a week old.
+# Security updates are a setting of the repository. They do not wait for this file.
+# dependabot-automerge.yml merges what is below a major when the checks are green. Majors come alone, for a person to read.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+    groups:
+      minor-and-patch: { update-types: [minor, patch] }
+      # The auto-merge workflow reads this exact group name.
+      security: { applies-to: security-updates, patterns: ["*"] }
+    ignore:
+      # It describes the runtime, so it moves together with the node image.
+      - dependency-name: "@types/node"
+        update-types: [version-update:semver-major]
+  - package-ecosystem: docker
+    directory: /
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+    groups:
+      docker-minor-and-patch: { update-types: [minor, patch] }
+      security: { applies-to: security-updates, patterns: ["*"] }
+    ignore:
+      # Which Node major he runs on is a decision, not an update.
+      - dependency-name: node
+        update-types: [version-update:semver-major]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+    groups:
+      actions-minor-and-patch: { update-types: [minor, patch] }
+      security: { applies-to: security-updates, patterns: ["*"] }
