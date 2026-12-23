@@ -92,7 +92,7 @@ test('a joined memory says only what is true of all its parts, and no number', t
 
 test('food that made him ill stays as one memory, and it is never called good', t => {
   const m = new Memory(folder(t))
-  live(m, 0, [[1, 'Ate mushrooms'], [2, 'Ate berries'], [3, 'Became ill from food', { ...mark, mood: 20 }], [3, 'Ate mushrooms'], [5, 'Ate berries']])
+  live(m, 0, [[1, 'Ate mushrooms'], [2, 'Ate berries'], [3, 'Became ill from the mushrooms', { ...mark, mood: 20 }], [3, 'Ate mushrooms'], [5, 'Ate berries']])
   night(m, 0, 9); assert.deepEqual(texts(m), ['Got ill from eating mushrooms.'])
 })
 
@@ -134,7 +134,7 @@ test('many visitors on one day do not push out his own life, and who spoke stays
 
 test('after years he still has what he needs to live, near death too, and he is not full of walks to the water', t => {
   const m = new Memory(folder(t)), DAYS = 240, needs = ['Found out how to make fire: flint, grass and sticks, hit', 'Got ill from eating mushrooms.', 'Was almost dead from thirst']
-  live(m, 0, [[1, needs[0]!, { ...mark, strength: 0.55 }], [2, 'Became ill from food', mark], [2, 'Ate mushrooms'], [3, needs[2]!, { ...mark, strength: 1, deep: true, mood: 5 }]])
+  live(m, 0, [[1, needs[0]!, { ...mark, strength: 0.55 }], [2, 'Became ill from the mushrooms', mark], [2, 'Ate mushrooms'], [3, needs[2]!, { ...mark, strength: 1, deep: true, mood: 5 }]])
   let most = 0
   for (let d = 0; d < DAYS; d++) {
     live(m, d, [[4, 'Walked to the pool'], [4.1, 'Drank water', { place: 'pool' }], [5, 'Gathered 3 reeds', { place: 'pool' }], [6, `Gathered ${d} sticks`, { place: 'forest' }], [7, 'Walked to the pool'], [8, 'Drank water', { place: 'pool' }], [9, 'Sat down to rest'], [10, `I thought of ${d}`, { kind: 'kept', strength: 0.65 }], [11, 'Built the wall', mark]])

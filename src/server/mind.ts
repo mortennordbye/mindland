@@ -166,6 +166,7 @@ export class Mind {
     this.#o = o
     this.#inner = new Inner(world, memory)
     world.startName(o.name)
+    world.on('wentBack', (now: number, by: number) => memory.wentBack(now, by))
     world.on('event', (text: string) => this.#notice(text))
     world.on('habit', (text: string) => { this.#told.add(memory.keep({ ...this.#here(), text, kind: 'happened', strength: 0.35, held: true }).id); o.journal.write({ ...this.#here(), kind: 'event', text }) })
     world.on('heard', (s: Speech) => { if (s.name) memory.people.hear(s.name, s.at) })
@@ -433,7 +434,7 @@ export class Mind {
       const all = [
         ...s.events.filter(e => e.at >= from && !this.#left.events.has(`${e.at} ${e.text}`) && !/^(Said(:| something)|Wrote in the diary|Kept a thought)/.test(e.text)).map(e => ({ at: e.at, text: e.text.replace(/^Heard a voice/, 'A voice said') })),
         ...s.diary.filter(e => e.at >= from).map(e => ({ at: e.at, text: `${world.making.pages.all.length ? 'Your diary' : 'You thought'}: ${e.text}` })),
-        ...journal.steps.filter(j => j.kind === 'thought' && j.at >= from && (j.stop === 'tool_use' || j.stop === 'end_turn')).flatMap(j => [
+        ...journal.steps.filter(j => j.kind === 'thought' && j.at >= from && j.at <= now && (j.stop === 'tool_use' || j.stop === 'end_turn')).flatMap(j => [
           ...selfLines(j),
           ...(j.did ?? []).filter(d => d.ok).flatMap(d => { // only what he really did
             const i = d.input as Record<string, string>

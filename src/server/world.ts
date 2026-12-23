@@ -35,6 +35,8 @@ import { Making } from './making.ts'
 import { ASLEEP, awakeHours, BURSTS, DROPS, feelingOf, funAt, held, live, LOW, needs, pathLength, poseAt, reliefHours, roundAt, STARTLED, STEP, walkEnd, whyNow, wideAwake, type Item, type Row, type State, type Stroke, type Waits } from '../shared/state.ts'
 
 const REACH = 1.3, RISES = 900 // so long he needs to get up from the grass
+/** How each sleep begins in what happened. */
+const LAY_DOWN = /^(Went to sleep|Fell asleep)/
 const KEEP_EVENTS = 200, KEEP_KNOWN = 400
 const TOILET = 30_000, TREE = 12_000, WASHING = 16_000
 const KEEP_DRAWINGS = 4
@@ -161,6 +163,7 @@ export class World extends EventEmitter {
   /** The guardian angel ends his sleep. He does not know why he is awake, and for some hours he cannot sleep again. dreamed: he had a dream in this sleep. */
   wake(dreamed = false) {
     this.#live()
+    if (this.state.waits?.why === 'off') this.canAct() // the program was off, and now it runs again
     const s = this.state, a = s.activity, now = this.now()
     if (s.died || a.kind !== 'sleep') throw new Error(s.died ? 'He is dead.' : 'He does not sleep.')
     if (s.waits) throw new Error('His body waits now, so he cannot wake up.')
@@ -211,7 +214,7 @@ export class World extends EventEmitter {
   #live() {
     this.#believe()
     const ahead = this.state.body.at - this.now()
-    if (ahead > AHEAD) { this.state = wentBack(this.state, this.now(), ahead); this.#looked = Math.min(this.#looked, this.now()) } // the clock of the computer was wrong and is right again: see steady(). Else his body would stand still until that time
+    if (ahead > AHEAD) { this.state = wentBack(this.state, this.now(), ahead); this.emit('wentBack', this.now(), ahead); this.#looked = Math.min(this.#looked, this.now()) } // the clock of the computer was wrong and is right again: see steady(). Else his body would stand still until that time
     if (!this.state.woke) return void (this.state.body.at = this.now()) // he has not begun yet
     if (this.state.died) return void (this.state = live(this.state, this.now())) // the weather and the plants go on without him
     const from = this.state.body.at, now = this.now(), a = this.state.activity
@@ -303,7 +306,9 @@ export class World extends EventEmitter {
     if (event) {
       queueMicrotask(() => this.emit('event', event))
       this.state.events.push({ at: this.now(), text: event })
-      this.state.events.splice(0, this.state.events.length - KEEP_EVENTS)
+      // The moment when he lay down last stays: without it his day would not be sorted, and it would be lost.
+      const { events } = this.state, lay = events.findLastIndex(e => LAY_DOWN.test(e.text)), over = events.length - KEEP_EVENTS
+      if (over > 0) this.state.events = lay >= 0 && lay < over ? [events[lay]!, ...events.slice(over + 1)] : events.slice(over)
       this.habits.saw(event)
     }
     this.save()
@@ -835,9 +840,9 @@ export class World extends EventEmitter {
   misses() { const b = this.state.body; b.company = Math.max(0, b.company - 8); this.changed() }
 
   /** A person outside speaks. It is the only thing a window can do in the world, and it changes nothing but this. */
-  hear(words: string, who = '') {
+  hear(words: string, who = ''): number {
     this.#live()
-    if (this.state.died) return
+    if (this.state.died) return 0
     const s = this.state, now = this.now(), speech: Speech = { at: now, name: visitorName(who, s.name), text: cleanWords(words) }
     s.heard = [...s.heard.filter(t => now - t < 10 * 60_000), now]
     s.unheard = [...s.unheard, speech].slice(-5)
@@ -848,12 +853,15 @@ export class World extends EventEmitter {
     this.mine() // he stops and listens
     this.#stir()
     this.emit('heard', speech)
+    return now
   }
 
   #low: Heart[] = [] // what he was low on in the last look, so that he feels it when it is over
   #told = () => {}
+  /** When the last words were spoken that have reached his mind, for the visitor who said them. */
+  reached: number[] = []
   /** He has what describe() gave last. Only now is it gone from what he is told once. What came in between stays. */
-  told() { this.#told(); this.#told = () => {} }
+  told() { const n = this.reached; this.#told(); this.#told = () => {}; if (n !== this.reached) this.changed() }
 
   /** What the raccoon knows without a picture. Facts only, no hints. open: it may not reach him, so told() has to say that it did. */
   describe(open = false): string {
@@ -861,6 +869,7 @@ export class World extends EventEmitter {
     const s = this.state, { unheard, news, seen: { news: seen } } = s, own = this.#byItself
     this.#told = () => {
       const s = this.state, rest = <T>(all: T[], had: T[]) => (had.length ? all.filter(x => !had.includes(x)) : all)
+      if (unheard.length) this.reached = [...this.reached, ...unheard.map(u => u.at)].slice(-50)
       s.unheard = rest(s.unheard, unheard); s.news = rest(s.news, news)
       if (seen.length) s.seen = { ...s.seen, news: rest(s.seen.news, seen) }
       if (this.#byItself === own) this.#byItself = ''

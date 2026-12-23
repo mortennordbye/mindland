@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import { DAY, dayNumber, HOUR, timeWords } from '../shared/clock.ts'
 import { load, save, saveLater } from './keep.ts'
+import { setBack } from './pause.ts'
 import { PALE_FOR, sleepsIn, sorted, stays, UNCLEAR, weigh, wornOf, type Know, type Night, type Part, type Sleep } from './night.ts'
 import { piece } from './angel.ts'
 import { People } from './people.ts'
@@ -90,6 +91,13 @@ export class Memory {
     this.#dreams = new Shelf(dir, 'dreams'); this.#selves = new Shelf(dir, 'selves')
     this.#f = load(this.#file, { next: 1, moments: [], selves: [], dreams: [], dreamed: 0, slept: 0, waited: 0 })
     this.#spoken = this.#f.moments.filter(speech).length
+  }
+
+  /** The clock of the computer was ahead and is right again: his times go back, as those of his world do. Else his last dream would lie days ahead, and he would not dream until then. */
+  wentBack(now: number, by: number) {
+    this.#save() // what still waits for the disk goes first
+    for (const name of ['memory', 'wishes', 'people', 'tastes', 'will']) { const file = join(this.dir, `${name}.json`), o = load<unknown>(file, undefined); if (o) save(file, setBack(o, now, by)) }
+    this.again()
   }
 
   #save() { save(this.#file, this.#f) }
