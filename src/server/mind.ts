@@ -554,7 +554,7 @@ export class Mind {
         case 'keep_thought': result = w.writeDiary(str('thought')); break
         case 'go_over_thoughts': case 'read_diary': result = w.readDiary(input.day === undefined ? undefined : Math.round(num('day'))); break
         case 'eat': result = w.eat(or('what')?.toLowerCase()); break
-        case 'sleep': result = w.sleep(); break
+        case 'sleep': result = w.sleep(); if (w.state.activity.kind !== 'sleep') return [result, false]; break // he lay awake
         case 'relieve_yourself': result = w.relieve(); break
         case 'wash': result = w.wash(); break
         case 'drink': result = w.drink(); break

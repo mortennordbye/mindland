@@ -11,6 +11,7 @@ import { Memory } from '../src/server/memory.ts'
 import { Mind } from '../src/server/mind.ts'
 import { World } from '../src/server/world.ts'
 import { HOUR } from '../src/shared/clock.ts'
+import { STARTLED } from '../src/shared/state.ts'
 import { Virtual } from '../tools/virtual.ts'
 
 const usage = { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, cache_creation: null }
@@ -30,4 +31,15 @@ test('he thinks more often while somebody looks in, at once when they come, and 
   w.watch(false); await count(1000); const again = await count(20 * 60_000); assert(again >= 8 && again <= 11, `alone again: ${again}`)
   assert.doesNotMatch(sent.join(), /window|watch|looks in/i)
   stop.abort(); void life
+})
+
+test('when no sleep comes he hears only that, and it does not count as a sleep', async t => {
+  const at = Date.UTC(2027, 0, 1) + 22 * HOUR, clock = new Virtual(at), dir = mkdtempSync(join(tmpdir(), 'ai-awake-')), w = new World(dir, clock.now, clock), journal = new Journal(dir)
+  t.after(() => w.stop())
+  Object.assign(w.state, { woke: at, events: [{ at, text: STARTLED }] })
+  const create = async () => ({ content: [{ type: 'tool_use', id: 'a', name: 'sleep', input: {} }], stop_reason: 'tool_use', usage }) as unknown as Anthropic.Message
+  const mind = new Mind({ world: w, client: { messages: { create } }, purse: new Purse(dir, 1, clock.now), memory: new Memory(dir), journal, see: async () => Buffer.from('x'), model: 'claude-haiku-5-5', gap: 0 })
+  const thought = mind.think(); await clock.run(clock.now() + 1000); await thought
+  const did = journal.steps.find(s => s.kind === 'thought')!.did![0]!
+  assert.equal(did.result, 'You lie still with closed eyes, but no sleep comes. You are wide awake.'); assert.equal(did.ok, false); assert.equal(w.state.activity.kind, 'idle')
 })
