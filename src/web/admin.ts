@@ -75,7 +75,7 @@ function linesOf(s: StepView): [Kind, string][] {
 function article(s: StepView): HTMLElement | null {
   const lines = linesOf(s).filter(([k]) => !filter.length || filter.includes(k))
   if (!lines.length) return null
-  const head = el('header', '', el('span', '', `Day ${s.day}, ${s.clock}`), el('span', 'f', `${s.feeling}, ${s.mood}`))
+  const head = el('header', '', el('span', '', `Day ${s.day}, ${s.clock}`), el('span', 'f', [s.feeling, s.mood].filter(f => f !== '').join(', ')))
   if (s.usd !== undefined) { const b = el('button', '', `${money(s.usd)}, raw text`); b.onclick = () => { page('raw'); picked = s.id; void raw() }; head.append(b) }
   return el('article', '', head, ...lines.map(([k, t]) => el('p', `line ${k}`, el('b', '', KINDS[k]), el('span', '', t))))
 }
@@ -94,7 +94,7 @@ function filters() { $('pick').append(...FILTERS.map(([name, kinds]) => {
 })) }
 
 // ---- what is now
-const memo = (m: MomentView) => el('div', 'item', m.text, el('small', '', `Day ${m.day}, ${m.clock}${m.place ? `, ${m.place}` : ''}. Felt ${m.feeling}. ${{ happened: 'It happened', kept: 'He kept it', night: 'Stayed after a night', dream: 'A dream' }[m.kind]}. Strength ${Math.round(m.now * 100)}, came back ${m.back} times`))
+const memo = (m: MomentView) => el('div', 'item', m.text, el('small', '', `Day ${m.day}, ${m.clock}${m.place ? `, ${m.place}` : ''}. ${m.feeling && `Felt ${m.feeling}. `}${{ happened: 'It happened', kept: 'He kept it', night: 'Stayed after a night', dream: 'A dream' }[m.kind]}. Strength ${Math.round(m.now * 100)}, came back ${m.back} times`))
 function drawNow(n: Now) {
   const s = n.state
   openLand(s.land) // this page is a program of its own beside the window, and how he is depends on where he is
@@ -109,6 +109,7 @@ function drawNow(n: Now) {
   $('selves').textContent = n.selves ? `Version ${n.selves}. The older ones are under Memory.` : ''
   const img = $<HTMLImageElement>('eyes'), src = `eyes.jpg?${s.lastThought}`
   $('seen').hidden = then !== undefined // his pictures are not kept
+  $('sheet').classList.toggle('past', then !== undefined) // on a small screen the bar of the past stays under it
   $('him').classList.toggle('then', then !== undefined || !!howHeIs(s, n.now)) // the box with the time is higher in the past
   if (then === undefined && s.lastThought && img.getAttribute('src') !== src) { img.onload = () => { img.hidden = false; $('noeyes').hidden = true }; img.src = src }
 }

@@ -24,6 +24,11 @@ export function doing(s: State, sitting = false): string {
   }
 }
 
+/** What a visitor reads after his words went out. thinks: he has a mind now. */
+export const heard = (s: State, thinks: boolean) => (s.activity.kind !== 'sleep' ? `He heard you.${thinks ? '' : ' He cannot answer yet, because he has no mind.'}` : thinks ? 'He sleeps. He hears your words when he wakes up.' : 'He sleeps, and he did not wake up.')
+/** Somebody wrote so often that he must wait. */
+export const enough = (seconds: number) => `That is enough for now. Try again in ${seconds <= 60 ? 'a minute' : seconds <= 5400 ? 'some minutes' : 'some hours'}.`
+
 /** The light over one day as a strip of colours. It follows the season: the light is shorter in winter. */
 export function lightOf(now: number, life: Since): string {
   const l = lightHours(now, life), at = (hour: number) => `${((hour / 24) * 100).toFixed(1)}%`

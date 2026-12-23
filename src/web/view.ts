@@ -15,7 +15,7 @@ import { openMap } from './map.ts'
 import { earAt, openSound } from './sound.ts'
 import { places } from './known.ts'
 import { ageOf, howHeIs, sameWorld } from './life.ts'
-import { doing, lightOf } from './words.ts'
+import { doing, enough, heard, lightOf } from './words.ts'
 import { openPage } from './page.ts'
 import { Raccoon } from './raccoon.ts'
 import { letters } from './letters.ts'
@@ -179,7 +179,7 @@ if (eyes) {
   $('show').onclick = () => showBars(true)
   showBars(read('bars') !== 'off')
   const used = names($<HTMLInputElement>('who'), $<HTMLInputElement>('from'))
-  talk(() => !!view?.cost, used)
+  talk(() => (view ? heard(view.state, !!view.cost) : 'He heard you.'), used)
   const mail = letters(used)
   $('follow').onclick = () => setFollow(true)
   const sound = openSound()
@@ -290,7 +290,7 @@ function showBars(on: boolean) {
 }
 
 /** The box to talk to him. */
-function talk(thinks: () => boolean, used: (name: string) => void) {
+function talk(answer: () => string, used: (name: string) => void) {
   const form = $<HTMLFormElement>('talk'), who = $<HTMLInputElement>('who'), field = $<HTMLInputElement>('words'), send = $<HTMLButtonElement>('send'), note = $('note')
   const tell = (text: string) => { note.textContent = text; note.hidden = !text }
   form.onsubmit = async e => {
@@ -301,11 +301,11 @@ function talk(thinks: () => boolean, used: (name: string) => void) {
     let wait = 0
     try {
       const r = await fetch('say', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, name: who.value.trim() }) })
-      if (r.ok) { used(who.value.trim()); field.value = ''; wait = 20; tell(thinks() ? 'He heard you.' : 'He heard you. He cannot answer yet, because he has no mind.') }
-      else if (r.status === 429) { wait = Number(r.headers.get('Retry-After')) || 20; tell(`Too fast. Try again in ${wait} seconds.`) }
+      if (r.ok) { used(who.value.trim()); field.value = ''; wait = 20; tell(answer()) }
+      else if (r.status === 429) { wait = Number(r.headers.get('Retry-After')) || 20; tell(enough(wait)) }
       else tell('He did not hear you. The world did not take the message.')
     } catch { tell('He did not hear you. No contact with the world.') }
-    setTimeout(() => { send.disabled = false; tell('') }, Math.max(wait, 4) * 1000)
+    setTimeout(() => { send.disabled = false; tell('') }, Math.min(60, Math.max(wait, 4)) * 1000)
   }
 }
 
