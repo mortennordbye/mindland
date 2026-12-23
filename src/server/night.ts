@@ -65,7 +65,7 @@ export function wornOf(m: Moment, now: number, waited = 0): number {
 // In wishes and in each day, so they do not show that a moment belongs to a wish.
 const PLAIN = new Set('find make more other some thing want good know learn never always again water river lake pool pond tree grass near place safe dry sleep food drink eat ate morning evening night walk'.split(' '))
 // What each body does all day. It says nothing about his wishes, and how he feels at that time comes from something else.
-const ROUTINE = /^(Walked to|Went behind a tree|Drank|Washed|Sat down|Lay down|Fell asleep|Ate|Gathered|Harvested)\b| lands (in|on) /
+export const ROUTINE = /^(?:(?:Walked to|Went behind a tree|Drank|Washed|Sat down|Lay down|Fell asleep|Ate|Gathered|Harvested)\b|[^":]* lands (?:in|on) )/
 const shares = (a: Set<string>, b: Set<string>) => { let n = 0; for (const w of a) if (b.has(w)) n++; return n }
 const speaker = (text: string) => /^([^":]{1,40}) said: "/.exec(text)?.[1]?.replace(/^A letter from /, '')
 

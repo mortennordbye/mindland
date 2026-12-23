@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { Memory, type Moment } from '../src/server/memory.ts'
-import { howWas, PALE_FOR, sleepsIn, UNCLEAR, unslept, type Night } from '../src/server/night.ts'
+import { ROUTINE, howWas, PALE_FOR, sleepsIn, UNCLEAR, unslept, type Night } from '../src/server/night.ts'
 import { DAY, HOUR, hourOf } from '../src/shared/clock.ts'
 import { STEPS, type Files } from '../src/server/upgrade.ts'
 import { eachCut } from './cut.ts'
@@ -225,4 +225,9 @@ test('what has nothing left in words is not said, and the night before last does
   const m = new Memory(folder(t)); live(m, 0, [[2, 'Walked to the pool', { kind: 'small', strength: 0.1 }], [3, 'Built the fence', { kind: 'happened', strength: 0.45 }]]); night(m, 0, 9)
   const pale = m.moments.find(o => o.pale)!; assert.doesNotMatch(m.say(pale, MORNING, MORNING + DAY), /Walked to the pool|day 1/)
   assert.equal(m.yesterday(MORNING + DAY, 8).length, 1); assert.equal(m.yesterday(MORNING + 2.5 * DAY, 8).length, 0)
+})
+
+test('a bird that lands is a plain moment, and what somebody says about landing is not', () => {
+  for (const t of ['A crow lands in the tree', 'Drank water', 'Walked to the lake']) assert(ROUTINE.test(t), t)
+  for (const t of ['A voice (Ingrid) said: "My boat lands on the lake"', 'Found out how the stone lands']) assert(!ROUTINE.test(t), t)
 })
