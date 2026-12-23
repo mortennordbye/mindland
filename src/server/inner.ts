@@ -97,7 +97,7 @@ export class Inner {
     if (this.#world.state.body.fear >= 50) return undefined // with fear there is no room for small wishes and for being bored
     return will.passing(this.#world.state, this.#memory, place, now, told, () => {
       const t = tastes.news(now), f = feelingOf(this.#world.state, now)
-      if (t) this.#then.push(() => told.add(this.#memory.keep({ at: now, text: t, kind: 'happened', place, feeling: f.word, mood: Math.round(this.#world.state.mood.level), strength: 0.5 }).id))
+      if (t) this.#then.push(() => told.add(this.#memory.keep({ at: now, text: t, kind: 'happened', place, feeling: f.word, mood: Math.round(this.#world.state.mood.level), strength: 0.5, held: true }).id))
       return t
     })
   }

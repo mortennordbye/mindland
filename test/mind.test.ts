@@ -158,7 +158,7 @@ test('what he keeps comes back when it fits, and also after a restart. What does
   memory.keep({ at: Date.now(), text: 'The olive tree has rough bark.', kind: 'kept', place: 'olive tree', feeling: 'calm', mood: 60, strength: 0.6 })
   const again = new Memory(dir)
   assert.deepEqual(again.moments, memory.moments)
-  assert.match(again.recall('What marbles does Ingrid like?', '', 60, Date.now() + 2 * DAY, new Set(), 6)[0]!.text, /Ingrid/)
+  assert.match(again.recall('What marbles does Ingrid like?', '', 60, Date.now() + DAY, new Set(), 6)[0]!.text, /Ingrid/)
   assert.deepEqual(again.recall('Have you met Bernard with the trumpet?', '', 60, Date.now(), new Set(), 6), [])
   world.hear('Who is Ingrid?')
   await mind.think()

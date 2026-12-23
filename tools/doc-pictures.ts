@@ -50,7 +50,9 @@ const from = (x: number, z: number, [dx, dy, dz]: [number, number, number], up =
 
 type Shot = { at?: number; cam?: string; bare?: boolean; admin?: string; part?: string; key?: string; click?: string }
 const noon = when((_, t) => Math.abs(hourOf(t) - 12) < 0.5, 0), night = when((_, t) => hourOf(t) > 22.5, 0), work = does('work')
-const asleep = does('sleep', false)
+/** He sleeps, and still does so when the picture is taken: under the shelter when the life has that. */
+const sleeps = (s: State, t: number) => s.activity.kind === 'sleep' && stateAt(t + 60_000).activity.kind === 'sleep'
+const asleep = either(() => when((s, t) => { const h = homeIn(s, 'shelter'); return sleeps(s, t) && !!h && Math.hypot(s.x - h.x, s.z - h.z) < 1.5 }, 30_000), () => when(sleeps, 30_000))
 const wet = (x: number, z: number) => [0, 1, 2, 3, 4, 5, 6, 7].some(i => land.ground(x + 2.5 * Math.sin(i * 0.785), z + 2.5 * Math.cos(i * 0.785)) < WATER)
 /** No high grass in front of a low camera. */
 const short = (x: number, z: number) => land.kinds(x, z)['wild meadow'] < 0.2

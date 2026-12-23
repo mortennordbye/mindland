@@ -16,6 +16,18 @@ function curl(o: Parts, p: V3, r: V3, colour: number) {
   for (let i = 0; i < a.count; i++) { const t = a.getX(i) + 0.5, w = t * turns * 6.283, l = 0.011 + 0.011 * t; a.setXYZ(i, Math.cos(w) * l, Math.sin(w) * l, a.getY(i) * wide + (t - 0.5) * slip) }
   g.computeVertexNormals(); o.plain(g, colour, p, r)
 }
+/** A bunch of herbs: it lies on its side, the stems go through one tie, and each stem has its own leaves and its flower. */
+function bunch(o: Parts) {
+  const S = 11, L = 0.27
+  for (let j = 0; j < S; j++) {
+    const a = j * 2.4, q = Math.sqrt((j + 0.5) / S), l = L * o.rr(0.82, 1), at = (t: number): V3 => { const w = 0.012 + 0.075 * Math.max(0, t - 0.28) ** 1.3 + 0.012 * Math.max(0, 0.28 - t); return [(t - 0.5) * l, 0.05 + Math.sin(a) * q * w * 0.8, Math.cos(a) * q * w] }
+    const pts = [0, 0.28, 0.65, 1].map(t => new THREE.Vector3(...at(t)))
+    o.plain(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 8, 0.0032, 5), 0x6f9a55)
+    for (let i = 0; i < 6; i++) { const t = 0.4 + i * 0.09, p = at(t), way = i % 2 ? 1 : -1; o.plain(new THREE.PlaneGeometry(0.016, 0.05, 2, 3).translate(0, 0.025, 0), (i + j) % 3 ? 0x7fae72 : 0x9cc48a, p, [a + way * 0.9, 0, -1 + 0.3 * way]) }
+    if (j % 3) { const [x, y, z] = at(1); for (let i = 0; i < 5; i++) o.plain(ball(0.0085 - 0.0008 * i, 6, 5), i % 2 ? 0x9a7fc8 : 0xb096d8, [x - 0.012 + i * 0.0085, y + 0.004 * Math.sin(i * 2.4), z + 0.004 * Math.cos(i * 2.4)]) }
+  }
+  o.plain(new THREE.TorusGeometry(0.014, 0.004, 5, 14), 0xb59a6c, [(0.28 - 0.5) * L, 0.05, 0], [0, H, 0])
+}
 /** One piece of a stuff, on the ground at 0. Long ones lie along x. */
 function one(o: Parts, what: string, i: number) {
   const k = o.rnd()
@@ -40,7 +52,7 @@ function one(o: Parts, what: string, i: number) {
     case 'nuts': for (let j = 0; j < 5; j++) o.plain(ball(0.023, 8, 6), j % 2 ? 0x8a5a2e : 0xa06c38, [Math.cos(j * 2.4) * 0.04, 0.02, Math.sin(j * 2.4) * 0.04]); break
     case 'roots': for (let j = 0; j < 3; j++) o.plain(new THREE.ConeGeometry(0.026, 0.2, 7), 0xb08a5e, [0, 0.025, (j - 1) * 0.045], [0, j * 0.3, H]); break
     case 'mushrooms': for (let j = 0; j < 3; j++) { const x = Math.cos(j * 2.2) * 0.05, z = Math.sin(j * 2.2) * 0.05, h = 0.06 + 0.02 * j; o.plain(rod(0.011, 0.015, h), 0xe9dcc2, [x, h / 2, z]); o.plain(new THREE.SphereGeometry(0.04, 12, 7, 0, 6.284, 0, 1.6).scale(1, 0.75, 1), j % 2 ? 0xb5612c : 0xc7793a, [x, h, z]) } break
-    case 'herbs': for (let j = 0; j < 8; j++) { const a = j * 2.4, l = 0.16 + 0.06 * k; o.plain(new THREE.PlaneGeometry(0.025, l, 1, 2).translate(0, l / 2, 0), j % 2 ? 0x7fae72 : 0x9cc48a, [0, 0, 0], [0.5, a, 0]); if (j % 2) o.plain(ball(0.012, 6, 5), 0x9a7fc8, [Math.sin(a) * l * 0.48, l * 0.86, Math.cos(a) * l * 0.48]) } break
+    case 'herbs': bunch(o); break
     case 'seeds': for (let j = 0; j < 10; j++) o.plain(ball(0.008, 5, 4), 0xc8ab6a, [Math.cos(j * 2.4) * 0.006 * j, 0.008, Math.sin(j * 2.4) * 0.006 * j]); break
     case 'fish': o.plain(ball(1, 14, 9).scale(0.15, 0.03, 0.045), 0x8a9aa0, [0, 0.03, 0]); o.plain(new THREE.ConeGeometry(0.05, 0.08, 4).scale(1, 1, 0.25), 0x74858c, [-0.17, 0.03, 0], [H, 0, -H]); o.plain(ball(0.008, 6, 5), 0x111111, [0.11, 0.045, 0.02]); break
     case 'sharp stone': o.stone(0.065, [0, 0.02, 0], 0.3, [0.5, 0.5, 0.54], false); break
@@ -77,20 +89,20 @@ export function tool(o: Parts, what: string, at = new THREE.Matrix4()) {
 const LONG = new Set(['stick', 'pole', 'log', 'board', 'reed', 'spear', 'digging stick'])
 const MOST: Record<string, number> = { leaves: 9, log: 10, pole: 8, stick: 14, grass: 8, reed: 9, board: 9 }
 export const goodsKey = (g: Goods) => Object.entries(g).map(([k, b]) => `${k}${Math.min(MOST[k] ?? 9, b.n)}`).join()
-/** A heap: long things lie side by side and in layers, the rest is a mound. Each kind has its own place. */
-export function heap(o: Parts, g: Goods, close = 1) {
+/** A heap: long things lie side by side and in layers, the rest is a mound. Each kind has its own place. In his paws all is together: the small things lie on the long ones. */
+export function heap(o: Parts, g: Goods, close = 1, held = false) {
   const kinds = Object.entries(g).sort((a, b) => Number(LONG.has(b[0])) - Number(LONG.has(a[0])) || b[1].n * stuff(b[0]).kg - a[1].n * stuff(a[0]).kg).slice(0, 8)
-  let back = 0, side = 0
+  let back = 0, side = 0, top = 0
   for (const [what, b] of kinds) {
     const n = Math.min(MOST[what] ?? 9, b.n)
     if (LONG.has(what)) {
       const w = what === 'log' ? 0.19 : what === 'board' ? 0.16 : what === 'pole' ? 0.09 : what === 'reed' ? 0.1 : 0.05, h = what === 'log' ? 0.165 : what === 'board' ? 0.03 : what === 'pole' ? 0.08 : what === 'reed' ? 0.05 : 0.035
       const row = Math.max(1, Math.ceil((Math.sqrt(8 * n + 1) - 1) / 2))
-      for (let i = 0, r = 0, k = 0; i < n; i++) { o.at(turned([o.rr(-0.04, 0.04), r * h, back + (k + r * 0.5) * w * close], [0, o.rr(-0.06, 0.06), 0]), () => one(o, what, i)); if (++k >= row - r) { r++; k = 0 } }
+      for (let i = 0, r = 0, k = 0; i < n; i++) { o.at(turned([o.rr(-0.04, 0.04), r * h, back + (k + r * 0.5) * w * close], [0, o.rr(-0.06, 0.06), 0]), () => one(o, what, i)); if (++k >= row - r) { r++; k = 0 }; top = Math.max(top, (r + 0.6) * h) }
       back += row * w * close + 0.06
     } else {
-      const a = side++ * 2.4 + 0.6, r = kinds.length > 1 ? 0.24 * Math.sqrt(side) * close : 0, x = Math.cos(a) * r, z = Math.abs(Math.sin(a) * r) * -1 - (back ? 0.12 : 0), big = ['leaves', 'fern', 'grass', 'bark', 'pumpkins', 'flat stone', 'basket', 'pot', 'dry pot', 'soft pot'].includes(what)
-      for (let i = 0; i < n; i++) { const t = i * 2.4, q = (big ? 0.085 : 0.055) * Math.sqrt(i) * close, up = (big ? 0.03 : 0.022) * Math.max(0, i - 3) * (what === 'basket' || what.endsWith('pot') ? 0 : 1); o.at(turned([x + Math.cos(t) * q, up, z + Math.sin(t) * q], [0, t * 1.7, 0]), () => one(o, what, i)) }
+      const a = side++ * 2.4 + 0.6, r = kinds.length > 1 ? (held ? 0.075 : 0.24) * Math.sqrt(side) * close : 0, x = Math.cos(a) * r, z = held ? Math.sin(a) * r * 0.6 + Math.max(0, back - 0.06) / 2 : Math.abs(Math.sin(a) * r) * -1 - (back ? 0.12 : 0), big = ['leaves', 'fern', 'grass', 'bark', 'pumpkins', 'flat stone', 'basket', 'pot', 'dry pot', 'soft pot'].includes(what)
+      for (let i = 0; i < n; i++) { const t = i * 2.4, q = (big ? 0.085 : 0.055) * Math.sqrt(i) * close, up = (big ? 0.03 : 0.022) * Math.max(0, i - 3) * (what === 'basket' || what.endsWith('pot') ? 0 : 1) + (held ? top : 0); o.at(turned([x + Math.cos(t) * q, up, z + Math.sin(t) * q], [0, held && what === 'herbs' ? 0.25 * Math.sin(t) : t * 1.7, 0]), () => one(o, what, i)) }
     }
   }
 }

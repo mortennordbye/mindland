@@ -6,6 +6,17 @@ export const FACE: FaceBone[] = [
   { name: 'ear.L', head: [0.23, 2, -0.02], parent: 'head' },
   { name: 'ear.R', head: [-0.23, 2, -0.02], parent: 'head' },
 ]
+/** His paws have no bones for the fingers. Two for each paw are enough to close it: all fingers together, and their ends. The thumb stays with the paw. */
+export const FINGERS: FaceBone[] = (['L', 'R'] as const).flatMap(side => { const k = side === 'L' ? 1 : -1; return [{ name: `fingers.${side}`, head: [k * 0.94, 1.3, 0.04], parent: `hand.${side}` }, { name: `tips.${side}`, head: [k * 1.02, 1.29, 0.04], parent: `fingers.${side}` }] as FaceBone[] })
+/** first: the number of the first new bone. Changes the two arrays. */
+export function fingerWeights(at: Float32Array, index: Uint8Array, weight: Uint8Array, first: number) {
+  for (let i = 0; i < at.length / 3; i++) {
+    const x = at[i * 3]!, side = Math.abs(x)
+    if (side < 0.92 || at[i * 3 + 2]! > 0.112 || at[i * 3 + 2]! < -0.1 || Math.abs(at[i * 3 + 1]! - 1.3) > 0.1) continue // the end of the tail is as far to the side
+    const all = step(0.92, 0.965, side), tip = step(1.0, 1.045, side), hand = [0, 1, 2, 3].reduce((a, b) => (weight[i * 4 + b]! > weight[i * 4 + a]! ? b : a)), from = index[i * 4 + hand]!, bone = first + (x > 0 ? 0 : 2), end = Math.round(255 * tip), mid = Math.round(255 * all) - end
+    index.set([from, bone, bone + 1, 0], i * 4); weight.set([255 - mid - end, mid, end, 0], i * 4)
+  }
+}
 /** first: the number of the first new bone. Changes the two arrays. */
 export function faceWeights(at: Float32Array, index: Uint8Array, weight: Uint8Array, color: Uint8Array, head: number, first: number) {
   for (let i = 0; i < at.length / 3; i++) {

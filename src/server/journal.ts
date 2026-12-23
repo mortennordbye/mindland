@@ -3,11 +3,12 @@ import { EventEmitter } from 'node:events'
 import { join } from 'node:path'
 import { gunzipSync, gzipSync } from 'node:zlib'
 import { dayOf } from '../shared/clock.ts'
+import type { Night } from './night.ts'
 import { addLine, append, load, put as write, save } from './keep.ts'
 
 /** One step of his life, for the admin page. Nothing here goes back to him. */
 export type Step = {
-  id: number; at: number; kind: 'thought' | 'dream' | 'event' | 'trouble'
+  id: number; at: number; kind: 'thought' | 'dream' | 'event' | 'trouble' | 'night'
   feeling: string; mood: number; place: string
   heard?: string[]; recalled?: string[]
   thinking?: string // a summary from the API
@@ -15,6 +16,7 @@ export type Step = {
   did?: { name: string; input: unknown; result?: string; ok?: boolean }[]
   text?: string // an event, a dream or a problem
   stays?: string[]; who?: string; wishes?: string[] // what changed in the night
+  night?: Night // what a sleep did with each moment of his day
   usd?: number; model?: string; stop?: string | null; tokens?: { new: number; cached: number; out: number }
   first?: boolean // a new conversation starts here
 }

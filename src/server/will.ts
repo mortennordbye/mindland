@@ -5,7 +5,7 @@ import { knownPlaces } from '../shared/seen.ts'
 import { placesOf } from '../shared/made.ts'
 import { funAt, LOW, type State } from '../shared/state.ts'
 import { load, save } from './keep.ts'
-import { PIECE, words, type Memory } from './memory.ts'
+import { words, type Memory } from './memory.ts'
 
 type Begun = { at: number; text: string; met: number; back: number } // something he said he would do. back: how often it came to him again
 type Act = { name: string; input: Record<string, unknown>; ok?: boolean; done?: boolean } // done: false when it did not work
@@ -105,12 +105,11 @@ export class Will {
   }
 
   #old(s: State, memory: Memory, now: number, told: Set<number>): string | undefined {
-    const all = memory.moments.filter(m => !told.has(m.id) && now - m.at > DAY / 2 && memory.strength(m, now) > 0.03)
+    const all = memory.moments.filter(m => !told.has(m.id) && now - m.at > DAY / 2 && m.kind !== 'small' && memory.strength(m, now) > 0.03)
     const m = all[Math.floor(Math.random() * all.length)]
     if (!m) return undefined
     this.#then.push(() => memory.came([m], now)); told.add(m.id)
-    if (m.piece) return `For no reason you think of this: ${PIECE} ${m.text}`
-    return `For no reason you think of this: (day ${dayNumber(s.born, m.at)}${m.place ? `, ${m.place}` : ''}${m.kind === 'dream' ? ', a dream' : ''}) ${m.text}`
+    return `For no reason you think of this: ${memory.say(m, s.born, now)}`
   }
 
   /** Something near that he never looked at, or a place where he has never been. Each one comes once. */

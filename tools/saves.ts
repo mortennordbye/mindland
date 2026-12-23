@@ -67,6 +67,11 @@ function example(to: string) {
   const w = JSON.parse(readFileSync(join(dir, 'world.json'), 'utf8')) as { born: number; x: number; z: number; fires: unknown[]; body: { at: number }; diary: unknown[]; drawings: unknown[] }, now = w.body.at
   const memory = new Memory(dir), pages = new Pages(dir), anna = memory.people.hear('Anna', now)
   memory.keep({ at: now, text: 'I found a smooth stone at the pool.', kind: 'kept', place: 'pool', feeling: 'calm', mood: 60, strength: 0.6 })
+  // One day with a night that ended too early, and one moment that no sleep has stored yet.
+  const lay = now - 5 * 3_600_000 / 3, up = lay + 3_600_000, day = { place: 'pool', feeling: 'calm', mood: 60, held: true as const }
+  for (const [text, strength] of [['Built the fence', 0.45], ['Drew a picture: moon', 0.45], ['Fell into the pool', 0.6], ['Ate nuts', 0.1]] as const) memory.keep({ ...day, at: lay - 3_600_000, text, kind: strength > 0.1 ? 'happened' : 'small', strength })
+  memory.sort([{ at: lay, text: 'Fell asleep on the ground' }, { at: up, text: 'Woke up from the cold' }], 0, now); memory.keep({ ...day, at: now, text: 'Saw a red beetle', kind: 'small', strength: 0.1 })
+  memory.failed([memory.moments.find(m => m.kind === 'kept')!.id], 'There is nothing to eat here.')
   memory.night(now, now, 'I walked on the water.', 'I am Test. I live by the pool.')
   memory.people.keep(anna, 'She likes rain.', now); memory.wishes.add('See the hill', 'tomorrow', now, w.born)
   memory.tastes.live([{ key: 'rain', name: 'rain', much: 1 }], 0.8, 'pool', now, w.born)

@@ -195,3 +195,11 @@ test('an older life starts, keeps all, and its tastes begin with what it remembe
   await b.mind.think()
   assert(readdirSync(l.dir).filter(f => /tastes|will|senses/.test(f)).length === 3)
 })
+
+test('a walk to the water does not come up by itself', t => {
+  const l = life(t), w = new Will(newDir()), now = l.clock.at, s = l.world.state, said: string[] = []
+  l.memory.keep({ at: now, text: 'Walked to the pool', kind: 'small', place: 'pool', feeling: 'calm', mood: 60, strength: 0.3 }); l.memory.keep({ at: now, text: 'Built the fence', kind: 'happened', place: 'pool', feeling: 'calm', mood: 60, strength: 0.8 })
+  w.after([], [], 'pool', now)
+  for (let i = 13; i < 60; i++) { s.fun = { at: now + i * HOUR, level: 80 }; const p = w.passing(s, l.memory, 'pool', now + i * HOUR, new Set(), () => undefined); w.told(); if (p) said.push(p) }
+  assert(said.some(p => /For no reason.*Built the fence/.test(p))); assert(!said.some(p => /Walked to the pool/.test(p)))
+})

@@ -38,9 +38,9 @@ function dead(t: TestContext, why = 'cold', at = T0 + 10 * DAY) {
   const dir = folder(), clock = new Virtual(at), w = new World(dir, clock.now, clock), m = new Memory(dir), from = at - LOST
   t.after(() => w.stop())
   m.keep({ at: from - DAY, text: 'Ate berries by the lake', kind: 'happened', place: 'lake', feeling: 'good', mood: 70, strength: 0.5 })
-  m.keep({ at: at - 20 * HOUR, text: 'He fell into the river when he looked for reeds', kind: 'happened', place: 'river', feeling: 'afraid', mood: 30, strength: 0.6 })
-  m.air = ['cold ash']; m.keep({ at: at - 15 * HOUR, text: 'The fire went out in the rain, and there were no dry sticks', kind: 'kept', place: 'fire', feeling: 'sad', mood: 20, strength: 0.6 }); m.air = []
-  m.keep({ at: at - 3 * HOUR, text: 'Was almost dead from cold', kind: 'happened', place: 'great tree', feeling: 'very afraid', mood: 10, strength: 1, deep: true })
+  m.keep({ at: at - 20 * HOUR, text: 'He fell into the river when he looked for reeds', kind: 'happened', place: 'river', feeling: 'afraid', mood: 30, strength: 0.6, held: true })
+  m.air = ['cold ash']; m.keep({ at: at - 15 * HOUR, text: 'The fire went out in the rain, and there were no dry sticks', kind: 'kept', place: 'fire', feeling: 'sad', mood: 20, strength: 0.6, held: true }); m.air = []
+  m.keep({ at: at - 3 * HOUR, text: 'Was almost dead from cold', kind: 'happened', place: 'great tree', feeling: 'very afraid', mood: 10, strength: 1, deep: true, held: true })
   m.night(from - DAY, from - DAY, 'I flew over the lake.', 'I like the lake.'); m.night(at - 14 * HOUR, at - 12 * HOUR, 'I was dying in the snow.', 'I am the one who dies of cold.')
   m.wishes.add('a warm house', '', from - DAY, T0); m.wishes.add('not to die tonight', '', at - 5 * HOUR, T0)
   const old = m.wishes.add('see the hill', '', from - DAY, T0)!; m.wishes.change(old, 'see the hill before I die', undefined, at - 5 * HOUR, T0)
@@ -81,12 +81,18 @@ test('a piece is short, true to what was there, and says no time, no place, no n
 })
 
 test('the nearer to his death, the less is left, and a memory from before is whole', () => {
-  const died = T0 + 5 * DAY, all = Array.from({ length: 480 }, (_, i) => moment(i + 1, died - 2 * DAY + i * 0.1 * HOUR, `Saw ${['a tree', 'the river', 'some moss', 'a bird', 'the snow'][i % 5]} number ${i}`))
-  const left = broken(all, died, died + DAY), old = left.filter(m => !m.piece), pieces = left.filter(m => m.piece)
-  assert.deepEqual(old, all.filter(m => m.at < died - LOST)); assert(pieces.length > 1 && pieces.length < 30, String(pieces.length))
+  const died = T0 + 5 * DAY, all = Array.from({ length: 480 }, (_, i) => moment(i + 1, died - 2 * DAY + i * 0.1 * HOUR, `Saw ${['a tree', 'the river', 'some moss', 'a bird', 'the snow'][i % 5]} number ${i}`, { held: true }))
+  const days = all.map(m => (m.at < died - LOST ? moment(m.id, m.at, m.text) : m)), left = broken(days, died, died + DAY), old = left.filter(m => !m.piece), pieces = left.filter(m => m.piece)
+  assert.equal(old.length, all.filter(m => m.at < died - LOST).length); assert(left.every(m => !m.held)); assert(pieces.length > 1 && pieces.length < 30, String(pieces.length))
   assert(pieces.every(m => m.at < died - GONE && !m.place && !m.feeling && m.strength < 0.3)); assert.equal(new Set(pieces.map(m => m.text)).size, pieces.length)
   assert(pieces.some((m, i) => i > 0 && m.at < pieces[i - 1]!.at), 'without order')
-  assert.deepEqual(broken(all, died, died + DAY), left, 'the same each time')
+  assert.deepEqual(broken(days, died, died + DAY), left, 'the same each time')
+})
+
+test('what a sleep had stored stays also from his last day, but not its last hours, his end, or the words of somebody he does not know any more', () => {
+  const died = T0 + 5 * DAY, at = (h: number) => died - h * HOUR
+  const left = broken([moment(1, at(20), 'Built the wall of sticks'), moment(2, at(19), 'Built the door of sticks', { held: true }), moment(3, at(18), 'Was in danger from cold', { deep: true }), moment(4, at(17), 'Tom said: "I came"'), moment(5, at(16), 'Tom waved'), moment(6, at(2), 'Drew a picture: moon'), moment(7, at(15), 'I will die by the river', { kind: 'kept' }), moment(8, at(60), 'Saw the snow and no bed', { held: true }), moment(9, at(16.5), 'Ingrid said: "You look so weak"')], died, died, ['Tom'])
+  assert.deepEqual(left.filter(m => !m.piece).map(m => m.id), [1]); assert(left.every(m => !m.held && m.id !== 6))
 })
 
 test('back: he lives, no older, and nothing that he gets says that he died', t => {
@@ -106,7 +112,8 @@ test('back: he lives, no older, and nothing that he gets says that he died', t =
 })
 
 test('the words about the people of that day are true', t => {
-  const { files, at, dir } = dead(t), now = at + 2 * DAY, f = comeBack(files, now, { at: [0, 0] })
+  const { files, at, dir } = dead(t), now = at + 2 * DAY; Object.assign(files['memory.json'], { nights: [{ start: at - DAY, end: at - HOUR, how: 'whole', lines: [] }], part: { first: at - DAY, end: at - HOUR, slept: HOUR } })
+  const f = comeBack(files, now, { at: [0, 0] }); assert(!('nights' in f['memory.json']) && !('part' in f['memory.json']), 'the log keeps no night that is a hole for him'); assert.equal(f['memory.json'].slept, now)
   writeFileSync(join(dir, 'people.json'), JSON.stringify(f['people.json']))
   const { people } = new Memory(dir), ingrid = people.hear('Ingrid', now), tom = people.hear('Tom', now)
   assert.match(people.about(ingrid, T0), /^You remember somebody called Ingrid\. The last time that you know of was .*she likes fish$/)

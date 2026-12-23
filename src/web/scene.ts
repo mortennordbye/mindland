@@ -240,7 +240,8 @@ export class Scene {
     this.#follow(camera)
     this.#garden.sources.update(s, now, camera)
     if (this.#paws) this.#paws.visible = false
-    this.#garden.made.update(s, now, t, this.#night, camera.position, this.raccoon.root, this.raccoon.paw, this.raccoon.raised, !this.#asHim)
+    this.#garden.made.update(s, now, t, this.#night, camera.position, this.raccoon.root, this.raccoon.paw, this.raccoon.raised, this.raccoon.between, !this.#asHim)
+    this.raccoon.span = this.#garden.made.span
     const wet = rainAt(now, s)
     this.#drops.visible = wet > 0.02
     air.year.value.z = wind(now)
@@ -264,8 +265,12 @@ export class Scene {
       if (!o) this.#items.set(it.id, o = isFruit(it.id) ? this.#garden.fruit() : this.#wild.thing(it.id) ?? this.#item(it.id))
       const held = s.holding === it.id, parent = held ? this.raccoon.paw : this.scene
       if (o.parent !== parent) parent.add(o)
-      if (held) { o.position.set(0, 0, 0); o.rotation.set(0, 0, 0); o.scale.setScalar(1 / SCALE) }
-      else { o.scale.setScalar(isFruit(it.id) ? 1.7 : 1); const table = s.built.find(b => b.id === it.on), shelf = table?.what === 'shelf'; o.position.set(it.x, standing(s.built, it.x, it.z) + ((table && design(table.what).surface) ?? 0), it.z); o.rotation.y = shelf ? table!.turn : 0; onBoard(o, it.id, shelf) }
+      if (held) { // it stands upright on his palm
+        if (!o.userData.foot) { o.removeFromParent(); o.position.set(0, 0, 0); o.rotation.set(0, 0, 0); o.scale.setScalar(1); const box = new THREE.Box3().setFromObject(o), foot = box.getCenter(new THREE.Vector3()); foot.y = box.min.y; o.userData.foot = foot; parent.add(o) }
+        parent.getWorldQuaternion(o.quaternion).invert().multiply(this.raccoon.root.quaternion)
+        o.scale.setScalar(1 / SCALE); o.position.copy(o.userData.foot).multiplyScalar(-1 / SCALE).applyQuaternion(o.quaternion)
+      }
+      else { o.scale.setScalar(isFruit(it.id) ? 1.7 : 1); const table = s.built.find(b => b.id === it.on), shelf = table?.what === 'shelf'; o.position.set(it.x, standing(s.built, it.x, it.z) + ((table && design(table.what).surface) ?? 0), it.z); o.rotation.set(0, shelf ? table!.turn : 0, 0); onBoard(o, it.id, shelf) }
       o.visible = !(held && (!['idle', 'walk', 'rest', 'sing'].includes(a.kind)))
     })
     for (const [id, o] of this.#items) if (!s.items.some(i => i.id === id)) { o.removeFromParent(); this.#items.delete(id); if (!isFruit(id)) o.traverse(m => { if (m instanceof THREE.Mesh) m.geometry.dispose() }) }

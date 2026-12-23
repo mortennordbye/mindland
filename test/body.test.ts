@@ -148,6 +148,41 @@ test('no joint jumps: not in an act, not when it is broken off, and not when he 
   assert(worst < 20, `${worst.toFixed(1)} radians a second: ${where}`)
 })
 
+test('asleep he is curled up on the ground and breathes, dead he lies long and still, and the way down and up is soft', t => {
+  const w = world(t), file = readFileSync(new URL('../assets/raccoon.bin', import.meta.url)), eye = new THREE.Vector3(HERE[0] + 8, ground(...HERE) + 2, HERE[1] + 5.6), F = 1000 / 60
+  const his = () => new Raccoon(file.buffer.slice(file.byteOffset, file.byteOffset + file.length) as ArrayBuffer, 1)
+  const sleep = { activity: { kind: 'sleep', start: NOON, until: NOON + 8 * HOUR, bed: false } } as const, lies = state(w, sleep), dead = state(w, { ...sleep, died: { at: NOON, of: 'hunger' } as unknown as NonNullable<State['died']> })
+  const run = (rac: Raccoon, s: State, from: number, seconds: number, each?: () => void) => { for (let i = 0; i < seconds * 60; i++) { rac.update(s, from + i * F, F / 1000, eye); rac.root.updateMatrixWorld(true); each?.() } }
+  const at = (rac: Raccoon, n: string) => rac.root.getObjectByName(n)!.getWorldPosition(new THREE.Vector3()), JOINTS = ['hips', 'chest', 'head', 'hand.L', 'hand.R', 'foot.L', 'foot.R', 'tail1', 'tail4', 'tail6']
+  const long = (rac: Raccoon) => Math.max(...JOINTS.flatMap(a => JOINTS.map(b => at(rac, a).distanceTo(at(rac, b))))), high = (rac: Raccoon) => JOINTS.map(n => { const p = at(rac, n); return p.y - ground(p.x, p.z) })
+  const one = his(), other = his(); let last: THREE.Vector3[] | undefined, fast = 0
+  const soft = () => { const now = JOINTS.map(n => at(one, n)); if (last) now.forEach((p, i) => { fast = Math.max(fast, p.distanceTo(last![i]!) * 60) }); last = now }
+  run(one, state(w), NOON - 5000, 5); run(one, lies, NOON, 6, soft)
+  assert(long(one) < 0.85, `${long(one)} m long`); assert(at(one, 'tail6').distanceTo(at(one, 'head')) < 0.65, 'the tail goes round him')
+  assert(high(one).every(h => h > 0 && h < 0.5), high(one).join(' '))
+  const sides: number[] = []; run(one, lies, NOON + 6000, 6, () => { sides.push(at(one, 'chest').y) }); assert(Math.max(...sides) - Math.min(...sides) > 0.001, 'he breathes')
+  run(other, state(w), NOON - 5000, 5); run(other, dead, NOON, 6)
+  assert(long(other) > 1.2, `${long(other)} m long`); assert(high(other).every(h => h > -0.02 && h < 0.45), high(other).join(' '))
+  const still = at(other, 'chest'); run(other, dead, NOON + 6000, 2); assert(at(other, 'chest').distanceTo(still) < 1e-4)
+  run(one, state(w), NOON + 12_000, 5, soft); assert(at(one, 'head').y - at(one, 'foot.L').y > 0.7, 'he stands again')
+  assert(fast < 3, `${fast.toFixed(1)} m a second`)
+})
+
+test('his arms bend at the elbow, the wrists are straight, and both paws hold what he carries', t => {
+  const w = world(t), file = readFileSync(new URL('../assets/raccoon.bin', import.meta.url)), eye = new THREE.Vector3(HERE[0] + 8, ground(...HERE) + 2, HERE[1] + 5.6), F = 1000 / 60
+  const run = (o: Partial<State>, span: number) => {
+    const rac = new Raccoon(file.buffer.slice(file.byteOffset, file.byteOffset + file.length) as ArrayBuffer, 1), at = (n: string) => rac.root.getObjectByName(n)!.getWorldPosition(new THREE.Vector3())
+    rac.span = span; for (let i = 0; i < 180; i++) rac.update(state(w, o), NOON + i * F, F / 1000, eye)
+    const angle = (a: string, b: string, c: string) => at(b).sub(at(a)).angleTo(at(c).sub(at(b)))
+    for (const side of ['L', 'R']) { const elbow = angle(`upperarm.${side}`, `forearm.${side}`, `hand.${side}`), wrist = angle(`forearm.${side}`, `hand.${side}`, `fingers.${side}`); assert(elbow > 0.15 && elbow < 2.4, `elbow ${elbow}`); assert(wrist < 0.35, `wrist ${wrist}`) }
+    const chest = at('chest'), front = new THREE.Vector3(Math.sin(rac.root.rotation.y), 0, Math.cos(rac.root.rotation.y))
+    return { apart: at('hand.L').distanceTo(at('hand.R')), out: ['L', 'R'].map(k => at(`hand.${k}`).sub(chest).dot(front)), off: rac.between.distanceTo(at('fingers.L').add(at('fingers.R')).multiplyScalar(0.5)) }
+  }
+  const herbs = { carry: { herbs: { n: 2, old: 0, wet: 0 } } } as Partial<State>, none = run({ carry: {} }, 0.1), small = run(herbs, 0.1), wide = run(herbs, 0.4)
+  assert(none.out.every(z => z < 0.15), 'the arms hang when he carries nothing'); assert(small.out.every(z => z > 0.18) && wide.out.every(z => z > 0.18), 'the paws are in front of him')
+  assert(small.apart < wide.apart && wide.apart < none.apart); assert(small.off < 0.08 && wide.off < 0.08, 'the load is between his palms')
+})
+
 // ---- habits
 
 /** One of his days as he chooses it: after waking he drinks at the pool, in the evening he sits by the fire. */

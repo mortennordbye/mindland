@@ -108,8 +108,9 @@ export const LOW = 30
 const bar = (hours: number, low: number, empty: number) => Math.min(100, Math.max(0, hours < low ? 100 - ((100 - LOW) * hours) / low : LOW * (1 - (hours - low) / (empty - low))))
 /** The event when the guardian angel ends his sleep. From it follows how long he cannot sleep, so the state needs no field for it. */
 export const STARTLED = 'Woke up all at once'
+export const WIDE = 4 * HOUR // so long after it he cannot sleep
 /** For some hours after it he lies awake. A body that falls asleep where it stands is stronger. */
-export const wideAwake = (s: State, now: number) => awakeHours(s, now) < DROPS && s.events.some(e => e.text === STARTLED && e.at <= now && now - e.at < 4 * HOUR)
+export const wideAwake = (s: State, now: number) => awakeHours(s, now) < DROPS && s.events.some(e => e.text === STARTLED && e.at <= now && now - e.at < WIDE)
 export const DROPS = 22, BURSTS = 8 // hours until it falls asleep, or goes behind a tree, by itself
 /** In its sleep the body needs the toilet later. */
 export const ASLEEP = 1 / 3
