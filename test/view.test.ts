@@ -7,6 +7,7 @@ import { homeland, openLand, PIECE } from '../src/shared/terrain.ts'
 import { Fly, freeSide, hidden } from '../src/web/fly.ts'
 import { open } from '../src/web/known.ts'
 import { sameWorld } from '../src/web/life.ts'
+import { enough, heard } from '../src/web/words.ts'
 
 const g = globalThis as Record<string, unknown>
 
@@ -52,4 +53,13 @@ test('a letter does not stay down when Cmd goes up', t => {
   for (let i = 0; i < 60; i++) fly.move(0.05)
   const z = camera.position.z; fly.move(0.05)
   assert(Math.abs(camera.position.z - z) < 0.01, 'and stops')
+})
+
+test('a visitor reads what is true: he sleeps, he has no mind, or it was enough for now', () => {
+  const s = (kind: string) => ({ activity: { kind } }) as unknown as State
+  assert.equal(heard(s('idle'), true), 'He heard you.')
+  assert.match(heard(s('idle'), false), /^He heard you\. .*no mind/)
+  for (const thinks of [true, false]) assert.match(heard(s('sleep'), thinks), /^He sleeps/)
+  for (const [n, words] of [[20, 'a minute'], [533, 'some minutes'], [80_000, 'some hours']] as const) assert(enough(n).endsWith(`in ${words}.`))
+  assert.doesNotMatch(enough(533), /\d|second/)
 })

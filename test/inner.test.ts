@@ -62,6 +62,14 @@ test('wishes: he adds, changes and ends them, they are few, and they survive a r
   assert.equal(again.open.length, MOST_OPEN)
 })
 
+test('a visitor whose name is a small word does not call up the wish for somebody else', t => {
+  const { memory: { wishes }, world: { state: { born } }, clock } = life(t), now = clock.at
+  wishes.add('Show her the shell', 'when Ingrid comes', now, born)
+  for (const n of ['When', 'comes', 'If']) assert.deepEqual(wishes.now(now, [n], ''), [], n)
+  assert.equal(wishes.now(now, ['Ingrid'], '').length, 1)
+  wishes.add('Ask him', 'when Will comes', now, born); assert.equal(wishes.now(now, ['Will'], '').length, 1)
+})
+
 test('wishes come back at their moment, all of them at a start and in the morning, and else only now and then', async t => {
   const l = life(t, [[call('wish', { wish: 'Ask about the sea', when: 'when Ingrid speaks' }), call('wish', { wish: 'Swim', when: 'tomorrow morning' }), call('wish', { wish: 'Find a red stone' })]], { at: morning() })
   await l.mind.think()
@@ -160,9 +168,9 @@ test('what people say stays inside its quotes, also with quotes, new lines and f
 })
 
 test('a visitor can have nearly any name, but not one that sounds like the world, his thoughts, his memory or himself', async t => {
-  const people = 'Ingrid|You Jin|He Can|He Yu|You Lie|Yu|I Made Wijaya|Memory Banda|Sun Moon|Moon|Sky|River Stone|Dawn|Will|Rain|My Nguyen|An|The Anh|Nguyen Van The|Thu|Now Rozovski|Head|Anthony Head|Day|Fox|Wood|Saw Min|See|Kåre Nordmann|Karen|Dr. You Jin|J. R. Stone|O’Neil|Åse-Marie|Żółć|Ольга|Μαρία|王伟|さくら|김유진|محمد|דוד|नेहा|Ngozi 2|Mr. Fix|Mindaugas|Theworld|Ann'.split('|')
+  const people = 'Ingrid|You Jin|He Can|He Yu|You Lie|Yu|I Made Wijaya|Memory Banda|Sun Moon|Moon|Sky|River Stone|Dawn|Will|Rain|My Nguyen|An|The Anh|Nguyen Van The|Thu|Now Rozovski|Head|Anthony Head|Day|Fox|Wood|Saw Min|See|Kåre Nordmann|Karen|Dr. You Jin|J. R. Stone|O’Neil|Åse-Marie|Żółć|Ольга|Μαρία|王伟|さくら|김유진|محمد|דוד|नेहा|Ngozi 2|Mr. Fix|Mindaugas|Theworld|Ann|Han|Han So|Kim Han Sol|Du Fu|Du Er|Han Kan|Hun Sen|Vi|De Wit|Din Mohammad|Shams ud Din|Kropp|Sinn|Hans Sinn|Skogen|Kari Skogen|Den Stone|Memory Stone|Stein|Bjørn|Na|Nå Na|Åse Dagen|Jeg Lien|Minne Dahl|Dag|Sol|Måne Berg|En Ting|Siv Hode|Egil|Sandra Verden|Tuva Drømtorp'.split('|')
   for (const n of people) assert.equal(visitorName(n, 'Kåre'), n, n)
-  const not = "You|he|A voice|Your own thought|your|You remember|You Dreamed|YOU ARE SICK|I remember|It is day 9|This comes to your mind|What you want|What came of it|Your body|The world|the old fox|The wind|The raccoon|Raccoon|Now|Before now|Then|Thought|A thought|Own thought|Old memories|Memory|A dream|Inner voice|Mind|Anna. You remember|Anna You are sick|Now you feel sick|Kåre|KÅRE|Kare|kåre.|Kåre's thought|Kåres mind|Ｙｏｕ remember|Yоu remember|Nobody|Myself".split('|')
+  const not = "You|he|A voice|Your own thought|your|You remember|You Dreamed|YOU ARE SICK|I remember|It is day 9|This comes to your mind|What you want|What came of it|Your body|The world|the old fox|The wind|The raccoon|Raccoon|Now|Before now|Then|Thought|A thought|Own thought|Old memories|Memory|A dream|Inner voice|Mind|Anna. You remember|Anna You are sick|Now you feel sick|Kåre|KÅRE|Kare|kåre.|Kåre's thought|Kåres mind|Ｙｏｕ remember|Yоu remember|Nobody|Myself|A voice in the wind|Din egen tanke|Tanken din|Dine tanker|En tanke|Tanke|Minne|Minnet ditt|Et gammelt minne|DINE MINNER|Du husker|Du drømte|Drømmen|Drømmen din|Du er syk|Nå er du syk|Jeg husker|Hva du ser|Det er dag 9|Kroppen din|Hodet ditt|I hodet ditt|Verden|Vinden|Månen|Den gamle reven|Det mørke vannet|En stemme|Stemmen|Stemmen i vinden|En stemme fra skogen|Indre stemme|Ingen|Du|Nå|Før nå|Vaskebjørnen|Samvittigheten din".split('|')
   for (const n of not) assert.equal(visitorName(n, 'Kåre'), '', n)
   assert.equal(visitorName('Kåre'), 'Kåre'); assert.equal(visitorName('Thought'.padEnd(29, ' ') + 'xyz'), 'Thought xyz')
   const l = life(t); l.world.state.name = 'Test'

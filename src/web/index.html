@@ -16,7 +16,7 @@
   #time { background: #1b1a17cc; font-size: 14px; width: min(330px, calc(100vw - 124px)); border-radius: 10px; padding: 9px 15px 15px }
   #low { position: fixed; left: 16px; right: 16px; bottom: max(16px, env(safe-area-inset-bottom)); container: low / inline-size; pointer-events: none; z-index: 1 } .details #low { right: 396px }
   #foot { display: grid; gap: 8px; align-items: end; grid-template: "needs near talk" auto / auto minmax(0, 1fr) 400px } .past #foot { grid-template: ". near" auto "needs past" auto / auto minmax(0, 1fr) }
-  #near { grid-area: near; pointer-events: none !important; display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: flex-end; gap: 8px }
+  #near { grid-area: near; pointer-events: none !important; display: flex; flex-wrap: wrap-reverse; align-items: flex-start; justify-content: flex-end; gap: 8px } /* what comes new goes above, so the buttons under a finger stay where they are */
   @container low (max-width: 989px) { #foot { grid-template: "needs near" 1fr "needs talk" auto / auto minmax(0, 1fr) } .past #foot { grid-template: "needs near" 1fr "needs past" auto / auto minmax(0, 1fr) } #letter { min-height: 40px !important } }
   @container low (max-width: 519px) { #foot { grid-template: "near" auto "talk" auto "needs" auto / minmax(0, 1fr) } .past #foot { grid-template: "near" auto "past" auto "needs" auto / minmax(0, 1fr) } #foot #needs { width: auto; padding: 9px 12px 10px; grid-template-columns: 46px 1fr 62px 1fr; font-size: 13px } #foot #who { width: 98px } #foot #words, #foot #who { padding: 8px 9px } }
   #move { display: none; gap: 4px; margin-right: auto } @media (pointer: coarse) { #move { display: flex } #follow kbd { display: none } }
@@ -29,6 +29,7 @@
   #follow { margin: 0 auto; white-space: nowrap; background: #f6f0e2; color: #2b2620; border: 0; border-radius: 8px; padding: 9px 16px; font: inherit; cursor: pointer; min-height: 40px }
   #time { visibility: hidden } .here #time, .lost #time { visibility: visible }
   #loading { position: fixed; inset: 0; display: grid; place-content: center; color: #a79f90; pointer-events: none } .ready #loading { display: none }
+  body:not(.ready) :is(#low, #buttons, #keys) { visibility: hidden } /* nothing to press before it works */
   #buttons { position: fixed; right: 16px; top: max(16px, env(safe-area-inset-top)); display: flex; gap: 8px; z-index: 3 }
   #open, #admin { background: #1b1a17cc; border-radius: 8px; padding: 7px 13px; border: 0; color: inherit; font: inherit; font-size: 14px; cursor: pointer; min-height: 36px }
   #moved { position: fixed; top: 64px; left: 50%; transform: translateX(-50%); max-width: calc(100vw - 32px); margin: 0; background: #1b1a17; border-radius: 8px; padding: 9px 14px; z-index: 4 }
@@ -52,6 +53,7 @@
   #note { order: -1; flex-basis: 100%; font-size: 14px; padding: 2px 4px }
   #letter { background: #1b1a17cc; color: inherit; border: 0; border-radius: 10px; padding: 0 15px; min-height: 54px; font: inherit; font-size: 14px; cursor: pointer }
   #post { position: fixed; right: 16px; bottom: calc(max(16px, env(safe-area-inset-bottom)) + 64px); width: min(430px, calc(100vw - 32px)); max-height: calc(100vh - 170px); overflow-y: auto; display: grid; gap: 8px; background: #1b1a17; border-radius: 10px; padding: 14px; margin: 0; z-index: 4 }
+  #post:focus { outline: 0 }
   #post textarea, #post input { width: 100%; background: #ffffff18; color: inherit; border: 0; border-radius: 6px; padding: 8px 11px; font: inherit; font-size: 16px; resize: vertical } #post ::placeholder { color: #cfc7b8 }
   #post button { background: #f6f0e2; color: #2b2620; border: 0; border-radius: 6px; padding: 8px 14px; font: inherit; cursor: pointer } #post div { display: flex; justify-content: space-between } #post #shut { background: #ffffff18; color: inherit } #post button:disabled { opacity: .5; cursor: default }
   #answers h2 { margin-top: 0 } #answers li { display: block; font: 16px/1.5 Georgia, serif; overflow-wrap: anywhere; padding: 8px 0 } #answers time { display: block; width: auto; font: 14px/1.5 -apple-system, system-ui, sans-serif }
@@ -67,8 +69,9 @@
   }
   .details #post { right: 396px } body:has(#admin[aria-expanded=true]) #open-text { display: none }
   @media (max-width: 360px) and (max-height: 640px) { body:has(#follow:not([hidden])) #open-text, .details #open-text { display: none } }
-  @media (min-width: 601px) and (max-width: 900px) { .details #map { display: none } } @media (max-height: 500px) { #follow { margin: 0 auto 0 0 } #move { margin-right: 0 } } /* the map comes down to here */
+  @media (min-width: 601px) and (max-width: 900px) { .details #map { display: none } } @media (max-height: 500px) { #near { justify-content: flex-start } #follow { margin: 0 } #move { margin-right: 0 } #letter { margin-left: auto } } /* the map comes down to here */
   @media (max-width: 600px), (max-height: 500px) { .details #low, .details #post { display: none } } /* no room beside the details */
+  @media (max-width: 700px), (max-height: 500px) { body:has(#admin[aria-expanded=true]) :is(#head, #needs, #show, #near, #talk, #post) { display: none !important } } /* the admin page takes the screen, and only the bar of the past stays */
   @media (prefers-reduced-motion: reduce) { aside, #world, #needs i { transition: none } }
   h1 { font-size: 22px; margin: 0 } h2 { font-size: 14px; font-weight: 600; color: #d9a86c; margin: 22px 0 7px }
   p { margin: 0 } .quiet { color: #a79f90; font-size: 14px }
@@ -90,7 +93,7 @@
 <form id="talk"><input id="who" list="names" maxlength="30" autocomplete="nickname" placeholder="Your name" aria-label="Your name. You can leave it empty"><input id="words" maxlength="300" autocomplete="off" placeholder="Say something to him" aria-label="Say something to him"><button id="send">Send</button><span id="note" role="status" hidden></span></form>
 </div></div>
 <datalist id="names"></datalist>
-<form id="post" hidden><section id="answers" hidden><h2>Letters from him</h2><ul></ul></section><textarea id="page" rows="6" maxlength="1000" placeholder="Write a letter to him" aria-label="Your letter"></textarea><input id="from" list="names" maxlength="30" autocomplete="off" placeholder="Your name, if you want" aria-label="Your name"><span id="posted" role="status" class="quiet"></span><div><button type="button" id="shut">Close</button> <button id="deliver">Put it in his mailbox</button></div></form>
+<form id="post" tabindex="-1" hidden><section id="answers" hidden><h2>Letters from him</h2><ul></ul></section><textarea id="page" rows="6" maxlength="1000" placeholder="Write a letter to him" aria-label="Your letter"></textarea><input id="from" list="names" maxlength="30" autocomplete="off" placeholder="Your name, if you want" aria-label="Your name"><span id="posted" role="status" class="quiet"></span><div><button type="button" id="shut">Close</button> <button id="deliver">Put it in his mailbox</button></div></form>
 <p id="keys" aria-label="Keys for flying"><span><kbd data-key="KeyW ArrowUp">W</kbd><kbd data-key="KeyA ArrowLeft">A</kbd><kbd data-key="KeyS ArrowDown">S</kbd><kbd data-key="KeyD ArrowRight">D</kbd> fly</span><span><kbd data-key="Space">Space</kbd> up</span><span><kbd data-key="ShiftLeft ShiftRight">Shift</kbd> down</span><span class="more"><kbd data-key="">W W</kbd> fast</span><span class="more"><kbd data-key="">Click</kbd> look with the mouse</span></p>
 <p id="moved" role="status" hidden>The admin page is not at this address. On the computer of the world, this opens it: just admin</p>
 <div id="buttons"><button id="admin" aria-expanded="false" hidden>Admin</button><button id="open" aria-expanded="false" aria-controls="panel">Details</button></div>

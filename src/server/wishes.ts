@@ -31,6 +31,9 @@ export function timeOf(when: string, now: number, born: number): number | null {
 
 const plain = (s: string) => ` ${s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `
 
+// A visitor can be called "When" or "Comes". These words in his wish are no names.
+const NO_NAME = new Set('a and as at back by come comes for from he her him i if in into is it me my near next of on or our says she somebody someone speak speaks stands talks that the them there they this time to us visits voice want wants we when who with you your'.split(' '))
+
 /** What he wants. Only he writes here. */
 export class Wishes {
   #file: string
@@ -70,7 +73,7 @@ export class Wishes {
   say(w: Wish, born: number) { return `${w.id}. ${w.text} (since day ${dayNumber(born, w.at)}${w.when ? `, for: ${w.when}` : ''})` }
 
   /** Does he mean this wish for one of the people who speak? */
-  #calls(w: Wish, names: string[]) { const when = plain(w.when); return w.due === null && !!w.when && names.some(n => (n && when.includes(plain(n))) || / (someone|somebody|anyone|anybody|voice|visitor) /.test(when)) }
+  #calls(w: Wish, names: string[]) { const when = plain(w.when); return w.due === null && !!w.when && names.some(n => (n && !NO_NAME.has(plain(n).trim()) && when.includes(plain(n))) || / (someone|somebody|anyone|anybody|voice|visitor) /.test(when)) }
   /** The ones whose moment is now: the hour, a person who begins to speak, or a place. It changes nothing: came() does, when they have reached him. */
   now(now: number, names: string[], place: string): Wish[] {
     return this.open.filter(w => {

@@ -11,7 +11,7 @@ import { PIECE, type Memory, type Moment } from './memory.ts'
 import { cleanName, cleanWords, isSpeech, saidLine, type Speech } from './speech.ts'
 import { outcomes, TalkFile } from './talk.ts'
 import { MOST_OPEN, type Wish } from './wishes.ts'
-import { LATER_TOOLS, make, MAKING_TOOLS, toolsNow } from './making-tools.ts'
+import { LATER_TOOLS, make, MAKING_TOOLS, toolsNow, unclear } from './making-tools.ts'
 import type { World } from './world.ts'
 
 const tool = (name: string, description: string, properties: Record<string, unknown> = {}, required = Object.keys(properties)): Anthropic.Tool =>
@@ -43,7 +43,7 @@ export const TOOLS: Anthropic.Tool[] = [
   tool('look_at', 'Look closely at a thing or an animal near you.', { target: text('Its name.') }),
   tool('offer_food', 'Give some of your food to an animal near you.', { animal: text('Its name.') }),
   tool('name_it', 'Give an animal a name.', { animal: text('What it is called now.'), name: text('Its new name.') }),
-  tool('rest', 'Sit down for some time.', { minutes: number('From 1 to 720.') }),
+  tool('rest', 'Sit down for some time.', { minutes: number('How long, up to half a day.') }),
   ...MAKING_TOOLS,
 ]
 const PAGES = { day: { type: 'number', description: 'The day where you open it. Without it, the last pages.' } }, EARLIER = { day: { type: 'number', description: 'The day where you begin. Without it, the last ones.' } }
@@ -313,7 +313,7 @@ export class Mind {
     const { world, client, purse, model, gap, journal } = this.#o
     if (world.state.died) return
     world.here() // his legs may be on the way
-    if (this.#newDay || this.#at < world.state.slept) { this.#newDay = false; this.#forget(false) } // after a night it starts from what stayed
+    if (this.#newDay || this.#at < world.state.slept) { this.#newDay = false; this.#forget(this.#at >= Math.max(world.state.slept, world.state.woke)) } // after a night it starts from what stayed. When the dream came late, he has done something since he woke
     const first = !this.#talk.length, look = await this.#look()
     if (world.state.died) return // the look brings his body to now, and that can be his end
     if (first) this.#system = this.system
@@ -406,10 +406,10 @@ export class Mind {
         ...s.events.filter(e => e.at >= from && !this.#left.events.has(`${e.at} ${e.text}`) && !/^(Said(:| something)|Wrote in the diary|Kept a thought)/.test(e.text)).map(e => ({ at: e.at, text: e.text.replace(/^Heard a voice/, 'A voice said') })),
         ...s.diary.filter(e => e.at >= from).map(e => ({ at: e.at, text: `${world.making.pages.all.length ? 'Your diary' : 'You thought'}: ${e.text}` })),
         ...journal.steps.filter(j => j.kind === 'thought' && j.at >= from && (j.stop === 'tool_use' || j.stop === 'end_turn')).flatMap(j => [
-          ...(j.self ?? []).map(text => ({ at: j.at, text: `To yourself: ${text}` })),
+          ...(j.self ?? []).map(text => ({ at: j.at, text: `To yourself: ${text.slice(0, 600)}` })),
           ...(j.did ?? []).filter(d => d.ok).flatMap(d => { // only what he really did
             const i = d.input as Record<string, string>
-            return d.name === 'say' ? [{ at: j.at, text: `You said: "${i.words}"` }] : d.name === 'talk_to_yourself' ? [{ at: j.at, text: `To yourself: ${i.words}` }] : d.name === 'feel' ? [{ at: j.at, text: `You felt ${i.feeling}: ${i.why}` }] : d.name === 'remember' ? [{ at: j.at, text: `You kept: ${i.memory}` }] : []
+            return d.name === 'say' ? [{ at: j.at, text: `You said: "${i.words}"` }] : d.name === 'talk_to_yourself' ? [{ at: j.at, text: `To yourself: ${i.words?.slice(0, 600)}` }] : d.name === 'feel' ? [{ at: j.at, text: `You felt ${i.feeling}: ${i.why}` }] : d.name === 'remember' ? [{ at: j.at, text: `You kept: ${i.memory}` }] : []
           }),
         ]),
       ].sort((x, y) => x.at - y.at)
@@ -432,10 +432,12 @@ export class Mind {
       if (m.stop_reason === 'refusal') this.#leaveOut([], past.map(m => m.id))
       if (m.stop_reason !== 'end_turn') throw new Error(`The dream ended with ${m.stop_reason}`)
       const d = JSON.parse(m.content.flatMap(b => (b.type === 'text' ? [b.text] : [])).join('')) as { dream: string; stays: string[]; i_am: string; wishes?: { number: number; wish: string; is: string }[] }
-      const dream = d.dream.trim().slice(0, 1500), who = d.i_am.trim().slice(0, 1500), stays = d.stays.map(t => t.trim().slice(0, 300)).filter(Boolean).slice(0, 8), here = this.#here()
+      const dream = d.dream.trim().slice(0, 1500), i_am = d.i_am.trim().slice(0, 1500), who = i_am.length * 5 < memory.self.length ? '' : i_am, stays = d.stays.map(t => t.trim().slice(0, 300)).filter(Boolean).slice(0, 8), here = this.#here()
       for (const text of stays) memory.keep({ ...here, place: '', text, kind: 'night', strength: 0.6 })
       if (dream) memory.keep({ ...here, place: '', text: dream, kind: 'dream', strength: 0.12 }) // a dream fades soon
-      const wishes = (d.wishes ?? []).slice(0, 2 * MOST_OPEN).flatMap(({ number, wish, is }) => {
+      // First what ends, then what changes, then what is new: so there is room for it. A change of a wish that he does not have is a new one.
+      const kinds = (d.wishes ?? []).slice(0, 2 * MOST_OPEN).map(n => (n.is === 'changed' && !memory.wishes.find(n.number) ? { ...n, is: 'new' } : n)), turn = (is: string) => ['changed', 'new'].indexOf(is)
+      const wishes = kinds.sort((a, b) => turn(a.is) - turn(b.is)).flatMap(({ number, wish, is }) => {
         const w = is === 'new' ? undefined : memory.wishes.find(number), text = wish.trim() // a new one is new, whatever its number
         if (w && (is === 'came true' || is === 'let go')) this.#end(w, is === 'came true')
         else if (w && text && text !== w.text) memory.wishes.change(w, text, undefined, now, s.born)
@@ -483,8 +485,8 @@ export class Mind {
 
   #act(name: string, input: Record<string, unknown>): [string, boolean] {
     const w = this.#o.world, { memory } = this.#o, now = w.now(), { born } = w.state
-    const str = (k: string) => { const v = input[k]; if (typeof v !== 'string' || !v.trim()) throw new TypeError(`Nothing happened. The ${k} was not clear.`); return v.trim() }
-    const num = (k: string) => { const v = input[k]; if (typeof v !== 'number' || !Number.isFinite(v)) throw new TypeError(`Nothing happened. The ${k === 'turn_degrees' ? 'turn' : k} was not a clear number.`); return v }
+    const str = (k: string) => { const v = input[k]; if (typeof v !== 'string' || !v.trim()) throw new TypeError(unclear(k)); return v.trim() }
+    const num = (k: string) => { const v = input[k]; if (typeof v !== 'number' || !Number.isFinite(v)) throw new TypeError(unclear(k)); return v }
     const degrees = (k: string) => num(k) % 360
     const or = (k: string) => (input[k] === undefined ? undefined : str(k))
     const thing = (v: string) => v.replace(/^the /i, '').toLowerCase()

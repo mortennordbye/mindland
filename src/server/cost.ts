@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { APIConnectionTimeoutError } from '@anthropic-ai/sdk'
+import { APIConnectionError } from '@anthropic-ai/sdk'
 import type Anthropic from '@anthropic-ai/sdk'
 import { save } from './keep.ts'
 import type { Client } from './mind.ts'
@@ -21,15 +21,19 @@ export function priceOf(model: string, u: Anthropic.Usage): number {
   return (u.input_tokens * p[0] + five * p[0] * 1.25 + hour * p[0] * 2 + (u.cache_read_input_tokens ?? 0) * p[2] + u.output_tokens * p[1]) / 1e6
 }
 
-/** A request that got no answer in time can cost money all the same, and nobody says how much. So it counts as all that was sent, and an answer of the usual length. */
+/** The line was never open, so nothing was sent. */
+const NEVER = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'ENETUNREACH', 'EHOSTUNREACH', 'UND_ERR_CONNECT_TIMEOUT'])
+const sent = (e: unknown) => { for (let c: unknown = e; c instanceof Error; c = c.cause) if (NEVER.has((c as NodeJS.ErrnoException).code ?? '') || (c instanceof AggregateError && c.errors.some(o => NEVER.has(o?.code)))) return false; return true }
+/** A request that got no answer in time, or whose line broke, can cost money all the same, and nobody says how much. So it counts as all that was sent, and an answer of the usual length. */
 const ANSWER = 2000, PICTURE = 400 // tokens
 export const counted = (client: Client, purse: Pick<Purse, 'pay'>): Client => ({
   messages: { async create(body) {
     try { return await client.messages.create(body) } catch (e) {
-      if (e instanceof APIConnectionTimeoutError) {
+      if (e instanceof APIConnectionError && sent(e)) {
         let pictures = 0
         const text = JSON.stringify([body.system, body.tools, body.messages], (_, v) => (v?.type === 'image' ? (pictures++, 0) : v))
-        purse.pay(priceOf(body.model, { input_tokens: Math.ceil(text.length / 4) + pictures * PICTURE, output_tokens: ANSWER } as Anthropic.Usage))
+        const all = Math.ceil(text.length / 4) + pictures * PICTURE, keep = body.cache_control // what goes into the cache costs more
+        purse.pay(priceOf(body.model, { input_tokens: keep ? 0 : all, cache_creation_input_tokens: keep ? all : 0, cache_creation: { ephemeral_1h_input_tokens: keep?.ttl === '1h' ? all : 0 }, output_tokens: ANSWER } as Anthropic.Usage))
       }
       throw e
     }
