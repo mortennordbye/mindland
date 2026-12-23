@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { done, hash, type Built } from '../shared/made.ts'
+import { done, hash, standing, type Built } from '../shared/made.ts'
 
 export type V3 = [number, number, number]
 export type Kind = 'wood' | 'stone' | 'plain' | 'glow'
@@ -9,6 +9,11 @@ export const KINDS = ['wood', 'stone', 'plain', 'glow'] as const
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), A = new THREE.Vector3(), B = new THREE.Vector3()
 export const UP = new THREE.Vector3(0, 1, 0), ONE = new THREE.Vector3(1, 1, 1)
 export const turned = (p: V3, r: V3, m = new THREE.Matrix4()) => m.compose(new THREE.Vector3(...p), Q.setFromEuler(E.set(...r)), ONE)
+/** How a thing lies that he laid on the ground: turned, and tilted with the slope under it. wide: metres from its middle to its edge. */
+export function lying(built: Built[], x: number, z: number, turn: number, wide: number): THREE.Quaternion {
+  const h = (a: number, b: number) => standing(built, x + a, z + b), n = new THREE.Vector3(h(-wide, 0) - h(wide, 0), 2 * wide, h(0, -wide) - h(0, wide)).normalize()
+  return new THREE.Quaternion().setFromUnitVectors(UP, n).multiply(new THREE.Quaternion().setFromAxisAngle(UP, turn))
+}
 // Colours of the wood texture.
 export const LIGHT: V3 = [2.3, 1.85, 1.4], DARK: V3 = [1.45, 1.05, 0.78], BARK: V3 = [1.1, 0.82, 0.62], GREY: V3 = [1.25, 1.22, 1.12], CLAY: V3 = [2, 1.72, 1.36]
 const OLD: V3 = [0.62, 0.66, 0.62]
@@ -23,11 +28,13 @@ export class Parts {
   #done = 1
   #wear = 0
   base = new THREE.Matrix4()
+  /** For something soft and thin: how much higher the ground is at a point than at the middle of the thing. Each part of it goes down to the ground there. */
+  lies: ((x: number, z: number) => number) | null = null
   constructor(seed: number) { this.#seed = (seed % 2147483646) + 1 }
   rnd() { return (this.#seed = (this.#seed * 16807) % 2147483647) / 2147483647 }
   rr(a: number, b: number) { return a + (b - a) * this.rnd() }
   /** The next parts belong to this thing. far: how much of it is done, 0 to 1. */
-  begin(b: Pick<Built, 'id' | 'craft'> & Partial<Built>, base: THREE.Matrix4, far = b.work === undefined ? 1 : done(b as Built)) { this.#end(); this.#seed = (hash(b.id) % 2147483646) + 1; this.#off = 1 - b.craft; this.#done = far; this.#wear = b.wear ?? 0; this.base.copy(base) }
+  begin(b: Pick<Built, 'id' | 'craft'> & Partial<Built>, base: THREE.Matrix4, far = b.work === undefined ? 1 : done(b as Built)) { this.#end(); this.#seed = (hash(b.id) % 2147483646) + 1; this.#off = 1 - b.craft; this.#done = far; this.#wear = b.wear ?? 0; this.lies = null; this.base.copy(base) }
   #end() {
     const n = Math.ceil(this.#done * this.#now.length)
     this.#now.forEach((p, i) => { if (i >= n || (p.weak && ((i * 0.618034) % 1) < this.#wear * 0.75)) p.g.dispose(); else { const l = this.#list.get(p.kind); if (l) l.push(p.g); else this.#list.set(p.kind, [p.g]) } })
@@ -38,6 +45,7 @@ export class Parts {
   put(kind: Kind, g: THREE.BufferGeometry, colour: V3, p: V3 = [0, 0, 0], r: V3 = [0, 0, 0], weak = false, vary = 0.28) {
     const c = this.#off, j = (k: number) => (this.rnd() - 0.5) * k * c, flat = g.index ? g.toNonIndexed() : g, n = flat.attributes.position!.count, k = 1 + vary * (this.rnd() - 0.5), old = kind === 'glow' ? 0 : this.#wear
     flat.applyMatrix4(turned([p[0] + j(0.03), p[1] + j(0.025), p[2] + j(0.03)], [r[0] + j(0.13), r[1] + j(0.13), r[2] + j(0.13)], M)).applyMatrix4(this.base)
+    if (this.lies) { const a = flat.attributes.position!; for (let i = 0; i < n; i++) a.setY(i, a.getY(i) + this.lies(a.getX(i), a.getZ(i))); flat.computeVertexNormals() }
     flat.setAttribute('color', new THREE.Float32BufferAttribute(Float32Array.from({ length: n * 3 }, (_, i) => colour[i % 3]! * k * (1 - old + old * OLD[i % 3]!)), 3))
     this.#now.push({ kind, g: flat, weak })
   }
