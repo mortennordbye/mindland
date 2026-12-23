@@ -118,6 +118,8 @@ const SMALL = /^(?!(Woke up|Went to sleep|Fell asleep|Stood up|Walked to another
 const BY_ITSELF = /^(Was (almost dead|in danger|out of danger|alive)|Died of|Woke up|Became ill|Was well again|The cover of the shelter burned|Went behind a tree|Fell asleep|Went to sleep)/
 const clean = (m: Anthropic.MessageParam) => (m.content as Anthropic.ContentBlockParam[]).map(b => (b.type === 'image' ? '[a picture of what he sees]' : b.type === 'tool_result' ? { result_of: b.tool_use_id, text: b.content } : b.type === 'text' ? b.text : b))
 
+// "Was anybody unkind?" has no word in common with what the unkind one said.
+const ASKS_HARM = /\b(unkind|rude|mean to|nasty|cruel|unfriendly|not (nice|kind|friendly))\b/i, HARM = /\b(stupid|ugly|idiot|hates?|nobody likes|unkind|rude|cruel|insult\w*|shouted|it (stung|hurt))\b/i
 // What only looks changes nothing, also when it works.
 const LOOKS = new Set(['look_at', 'read_text', 'look_at_drawing', 'read_letter'])
 const NO = /^(There is no |There are no |There is nothing |You know no |You do not |You have no |You cannot |You carry nothing|You hold nothing|Nothing happened|Your paws are full|You hold the .{1,60} already\.|You know where there (was|were) |This tree has no |The bark is gone |The .{1,60} is too far away)/
@@ -284,7 +286,7 @@ export class Mind {
     }
     const last = this.#talk.at(-1), said = last?.role === 'assistant' && Array.isArray(last.content) ? last.content.map(b => (b.type === 'text' ? b.text : b.type === 'tool_use' ? thoughtIn(b.input) : '')).join(' ') : ''
     const spoken = heard.map(h => `${h.name} ${h.text}`), told = new Set([...heard.map(saidLine), ...events.map(e => e.text)])
-    const found = memory.recall([...spoken, ...spoken, here.place, world.held()?.name ?? '', said, this.#inner.scent].join(' '), here.place, here.mood, here.at, this.#told, heard.length ? 6 : first ? 5 : 2, this.#inner.pull).filter(m => !told.has(m.text) && memory.say(m, s.born, here.at))
+    const found = memory.recall([...spoken, ...spoken, here.place, world.held()?.name ?? '', said, this.#inner.scent].join(' '), here.place, here.mood, here.at, this.#told, heard.length ? 6 : first ? 5 : 2, heard.some(h => ASKS_HARM.test(h.text)) ? m => this.#inner.pull(m) + (HARM.test(m.text) ? 0.8 : 0) : this.#inner.pull).filter(m => !told.has(m.text) && memory.say(m, s.born, here.at))
     const memories = found.map(m => memory.say(m, s.born, here.at)), wanted = this.#wanted(first, [...new Set(heard.map(h => h.name))], here.place)
     for (const m of found) this.#told.add(m.id)
     if (heard.length) for (const m of memory.moments) if (told.has(m.text)) this.#told.add(m.id) // what somebody says now is no memory a moment later
@@ -416,8 +418,11 @@ export class Mind {
     if (size + u.output_tokens > this.#began + LONGER) this.#forget()
   }
 
-  /** Is this the sleep of his night? A nap brings no dream, but when he has had none for a whole day, any long sleep does. */
-  #isNight({ start, until }: { start: number; until: number }) { const { world, memory } = this.#o, h = hourOf(start), last = Math.max(memory.dreamed, world.state.born); return start - last >= (h < 5 || h >= 18 || until - start >= 6 * HOUR ? (memory.dreamed ? 6 : 0) : 24) * HOUR }
+  /** Is this the sleep of his night? A nap brings no dream, but when he has had none for a whole day, any long sleep does.
+   *  When he falls asleep again in the same night he dreams only if something came between that leaves a mark. Without a dream the lines wait for the next one. */
+  #isNight({ start, until }: { start: number; until: number }) { const { world, memory } = this.#o, h = hourOf(start), last = Math.max(memory.dreamed, world.state.born)
+    if (memory.dreamed && start - last < 14 * HOUR && !memory.moments.some(m => m.kind === 'happened' && m.strength >= 0.5 && m.at > last && m.at <= start)) return false
+    return start - last >= (h < 5 || h >= 18 || until - start >= 6 * HOUR ? (memory.dreamed ? 6 : 0) : 24) * HOUR }
 
   /** Once in each night: a dream, what stays from the day, and who he is. It is a request of its own, so no thinking goes from one model to the other. */
   async dream(): Promise<void> {

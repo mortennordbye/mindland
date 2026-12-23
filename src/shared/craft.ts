@@ -11,7 +11,7 @@ export type Stuff = {
   tight?: number; leafy?: number; flat?: number; soft?: number; heavy?: number; tool?: true
   food?: number; drink?: number; keeps?: number; risk?: number; fuel?: number // fuel: hours that one keeps a fire alive
 }
-const MADE_STUFF = ['rope', 'sharp stone', 'stone axe', 'digging stick', 'spear', 'basket', 'soft pot', 'dry pot', 'pot', 'board', 'shavings', 'charcoal', 'berry colour', 'carrots', 'tomatoes', 'beans', 'pumpkins'] as const
+const MADE_STUFF = ['rope', 'sharp stone', 'stone axe', 'digging stick', 'spear', 'basket', 'soft pot', 'dry pot', 'pot', 'board', 'shavings', 'charcoal', 'berry colour', 'carrots', 'tomatoes', 'beans', 'pumpkins', 'grubs'] as const
 export type MadeStuff = (typeof MADE_STUFF)[number]
 const RAW: Record<Material | MadeStuff, Stuff> = {
   stick: { one: 'stick', many: 'sticks', kg: 0.3, long: 0.5, stiff: 0.6, burns: 0.9, fuel: 0.4 },
@@ -34,6 +34,7 @@ const RAW: Record<Material | MadeStuff, Stuff> = {
   roots: { one: 'root', many: 'roots', kg: 0.25, food: 7, keeps: 320, risk: 0.008 },
   mushrooms: { one: 'mushroom', many: 'mushrooms', kg: 0.1, food: 6, keeps: 40, risk: 0.14 },
   herbs: { one: 'bunch of herbs', many: 'bunches of herbs', kg: 0.05, food: 2, keeps: 60, leafy: 0.1, tinder: 0.2 },
+  grubs: { one: 'grub', many: 'grubs', kg: 0.01, food: 2, keeps: 20 },
   seeds: { one: 'handful of seeds', many: 'handfuls of seeds', kg: 0.05, food: 3 },
   fish: { one: 'fish', many: 'fish', kg: 0.4, food: 16, keeps: 16, risk: 0.12 },
   rope: { one: 'rope', many: 'ropes', kg: 0.3, bend: 1.6, burns: 0.5, fuel: 0.2 },
@@ -68,7 +69,7 @@ const NUMBER = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'ei
 export const some = (n: number, what: string) => `${n} ${n === 1 ? stuff(what).one : stuff(what).many}`
 export const list = (a: string[]) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a.at(-1)}`)
 const NAMES: [string, string][] = Object.entries(STUFF).flatMap(([key, s]) => [key, s.one, s.many, `${key}s`].map(n => [n.toLowerCase(), key] as [string, string]))
-NAMES.push(['leaf', 'leaves'], ['branch', 'stick'], ['branches', 'stick'], ['twig', 'stick'], ['twigs', 'stick'], ['berry', 'berries'], ['nut', 'nuts'], ['root', 'roots'], ['mushroom', 'mushrooms'], ['seed', 'seeds'], ['herb', 'herbs'], ['straw', 'grass'], ['axe', 'stone axe'], ['mud', 'clay'], ['dark stone', 'flint'], ['smooth stone', 'flint'], ['black stone', 'flint'], ['colour', 'berry colour'], ['color', 'berry colour'], ['carrot', 'carrots'], ['tomato', 'tomatoes'], ['bean', 'beans'], ['pumpkin', 'pumpkins'], ['plank', 'board'], ['planks', 'board'], ['trunk', 'log'], ['clay pot', 'pot'], ['cord', 'rope'],
+NAMES.push(['worm', 'grubs'], ['worms', 'grubs'], ['insect', 'grubs'], ['insects', 'grubs'], ['beetle', 'grubs'], ['beetles', 'grubs'], ['larva', 'grubs'], ['larvae', 'grubs'], ['leaf', 'leaves'], ['branch', 'stick'], ['branches', 'stick'], ['twig', 'stick'], ['twigs', 'stick'], ['berry', 'berries'], ['nut', 'nuts'], ['root', 'roots'], ['mushroom', 'mushrooms'], ['seed', 'seeds'], ['herb', 'herbs'], ['straw', 'grass'], ['axe', 'stone axe'], ['mud', 'clay'], ['dark stone', 'flint'], ['smooth stone', 'flint'], ['black stone', 'flint'], ['colour', 'berry colour'], ['color', 'berry colour'], ['carrot', 'carrots'], ['tomato', 'tomatoes'], ['bean', 'beans'], ['pumpkin', 'pumpkins'], ['plank', 'board'], ['planks', 'board'], ['trunk', 'log'], ['clay pot', 'pot'], ['cord', 'rope'],
   ['wood shavings', 'shavings'], ['shaving', 'shavings'], ['hay', 'grass'], ['bracken', 'fern'], ['fronds', 'fern'], ['bough', 'stick'], ['boughs', 'stick'], ['rock', 'stone'], ['rocks', 'stone'], ['pebble', 'stone'], ['pebbles', 'stone'], ['flat rock', 'flat stone'], ['flat rocks', 'flat stone'], ['creeper', 'vine'], ['creepers', 'vine'], ['rushes', 'reed'], ['sap', 'resin'])
 NAMES.sort((a, b) => b[0].length - a[0].length)
 /** Which stuff he means: the longest name in his words. */
@@ -138,7 +139,7 @@ export const FORMS = {
   'soft pot': { by: ['press', 'spread', 'stack', 'weave'], idea: /\b(hold|holds|keep|keeps|carry) (the |some )?water\b/, skill: 'crafting', hours: 0.8, good: 1, w: 0, d: 0, roles: { clay: { need: 3, is: s => (s.sticky && s.sticky < 1 ? 1 : 0), counts: () => 1, miss: 'It does not keep the form of your paws. When you let go, it is as before.' } }, works: 'It keeps the form of your paws: a round pot. It is still soft and wet.' },
   'berry colour': { by: ['press', 'rub', 'hit'], idea: /\b(red|draw|drawing|write|writing)\b/, skill: 'crafting', hours: 0.2, good: 2, w: 0, d: 0, roles: { berries: { need: 2, is: s => (s.food && s.soft ? 1 : 0), counts: () => 1, miss: 'It leaves no colour on your paw.' } }, works: 'Dark red juice runs out. It stays on your paws, and it stays on everything you touch.' },
   // ---- a shelter of sticks
-  frame: { by: ['lean', 'stack', 'tie', 'hang'], idea: /\b(hide|hiding|frame)\b/, part: 'shelter', fixed: true, skill: 'building', hours: 2, w: 2.2, d: 1.5, roles: { ridge: { need: 1, is: s => Math.max(beam(s), s.bend && s.bend >= 1 ? 0.8 : 0), counts: () => 1, miss: 'The sticks slide apart. Nothing holds them at the top.' }, lean: { need: 10, is: leg, counts: s => ((s.long ?? 0) < 0.6 ? 1 : 2), miss: 'It bends to the ground. It is not stiff enough to stand.' } }, works: 'The sticks stand in a row, and their upper ends rest on something firm. They do not slide.' },
+  frame: { by: ['lean', 'stack', 'tie', 'hang'], idea: /\b(hide|hiding|frame)\b/, part: 'shelter', fixed: true, skill: 'building', hours: 2, w: 2.2, d: 1.5, roles: { ridge: { need: 1, is: s => Math.max(beam(s), s.bend && s.bend >= 1 ? 0.8 : 0), counts: () => 1, miss: 'The sticks slide apart. Nothing holds them at the top: there is nothing long and stiff that they lean on.' }, lean: { need: 10, is: leg, counts: s => ((s.long ?? 0) < 0.6 ? 1 : 2), miss: 'It bends to the ground. It is not stiff enough to stand.' } }, works: 'The sticks stand in a row, and their upper ends rest on something firm. They do not slide.' },
   cover: { by: ['spread', 'stack', 'lean', 'hang', 'weave', 'tie', 'press'], idea: /\b((from|off|against) the rain|rain (out|off|away))\b/, part: 'shelter', fixed: true, skill: 'building', hours: 2, w: 2.2, d: 1.5, roles: { cover: { need: 12, is: roofing, counts: () => 1, miss: 'It falls through between the sticks.', poor: 'It does not lie close together. The wind takes some of it away again, and you see the sky through it.' } }, works: 'It lies on the leaning sticks, one layer over the other.' },
   // ---- a house
   post: { by: ['dig', 'hit', 'lean', 'stack', 'press'], idea: /\b(corners?|upright)\b/, part: 'house', fixed: true, skill: 'building', hours: 2, w: 0.16, d: 0.16, tool: 'dig', roles: { post: { need: 1, is: s => (s.heavy && !s.flat ? beam(s) : (s.heavy ?? 0) >= 1 && s.stiff ? 1 : 0), counts: () => 1, miss: 'It is too thin. It bends when you lean on it.' } }, works: 'It stands upright in the hole, and the earth is firm round it. It does not move when you push it.' },
@@ -321,9 +322,11 @@ export function bedSides(idea: string, on: string): boolean {
 export const toDry = (idea: string) => /\b((to|they|it|leaves|grass) (get |become )?(dry|dries)|dry(ing)? (it|them)|dr(y|ies) (in|at|by|over) the (sun|wind|air|fire))\b/i.test(idea)
 
 /** What he sees when nothing comes of it, with this stuff. */
-export function nothing(act: Action, have: Have): string {
+export function nothing(act: Action, have: Have, idea = ''): string {
   const kinds = Object.keys(have), all = (f: (s: Stuff) => unknown) => kinds.length > 0 && kinds.every(k => f(stuff(k))), any = (f: (s: Stuff) => unknown) => kinds.some(k => f(stuff(k)))
   const clay = (s: Stuff) => s.sticky && s.sticky < 1
+  // Short sticks that stick together at the top make no roof, and he sees why.
+  if (act === 'tie' && have.stick && any(s => binds(s)) && !any(s => beam(s)) && /\b(roof|shelter|frame|tripod|hut|house|stand|top)/i.test(idea)) return 'The sticks hold together at the top for a moment. They are short, and what stands there does not reach to your chin. Then the feet slide out, and it lies flat.'
   if (act === 'tie') return !any(s => binds(s)) ? 'Nothing here goes round the rest and holds it. When you let go, it falls apart.' : kinds.length > 1 ? 'It is one bundle for a moment, and it is only a bundle. You open it again.' : NOTHING.tie
   if ((act === 'cut' || act === 'hit') && have.nuts && any(s => s.hard)) return 'The shells crack. The inside is pale and smells of food.'
   if (act === 'cut' && any(s => s.sharp) && any(s => !s.hard) && !any(s => s.tool && !s.sharp)) return 'The edge goes into it, and small pieces fall off. The rest is as it was.'

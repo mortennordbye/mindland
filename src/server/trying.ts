@@ -2,7 +2,7 @@ import { connected, waterNear, type Pt } from '../shared/land.ts'
 import { DAY, HOUR } from '../shared/clock.ts'
 import { ACTIONS, bedSides, fill, form, fuelOf, goodness, groupIn, list, meant, namesIn, nothing, NOTHING, parse, partsOf, plainOf, share, some, spark, STEADY, stuff, STUFF, stuffIn, toDry, type Action, type FormName, type Have, type Mix, type Side, type Skill } from '../shared/craft.ts'
 import { cook, CROPS, design, distanceTo, done, exposure, FOOD, hash, homeAt, homesOf, inPot, MOST_BUILT, outOf, partOf, placeFor, placesOf, siteFor, treeNear, walkable, type Batch, type Built, type Crop, type Food, type Goods, type Heap, type Home } from '../shared/made.ts'
-import { amountAt, inSeason, MATERIALS, sourcesNear, take as takeFrom, type Material } from '../shared/nature.ts'
+import { amountAt, grubsNear, inSeason, MATERIALS, sourcesNear, take as takeFrom, type Material } from '../shared/nature.ts'
 import { isLandmark, knownPlaces, knownSource, placeCalled } from '../shared/seen.ts'
 import { BUILT, howFar, noBerries, sideOf } from './sights.ts'
 import { nearFire } from '../shared/body.ts'
@@ -21,7 +21,6 @@ const MOST_WOOD = 14, ONE_FEED = 4 // hours that a full fire burns, and that he 
 const STRETCH = 2 // hours of work before he looks up again
 export type Try = { action: string; things: string[]; on?: string; where?: string; idea?: string }
 const OPEN_SIDE = ' One side is open. You go in and out there.'
-const NO_WORMS = 'Dug for worms, and found none'
 const PAST: Record<Action, string> = { tie: 'tied', stack: 'stacked', lean: 'leaned together', hit: 'hit', cut: 'cut', dig: 'dug', weave: 'woven', spread: 'spread out', press: 'pressed', rub: 'rubbed', burn: 'put to the fire', hang: 'hung up', dry: 'dried', cook: 'cooked', plant: 'put into the earth' }
 const CUTS = 4, TREE_BACK = 30, BARK_BACK = 40 // how often one tree gives wood, and his days until it can give all of it again
 /** A tree by its place, because trees have no number. */
@@ -33,7 +32,7 @@ const BY = /^(beside|by|near|under|next to|in front of) /i // the ground there, 
 const THIN = ' It is thin, and you feel the ground through it.' // a bed that is only begun
 export const called = (b: Built) => (b.name !== b.what ? b.name : `${b.side && ['wall', 'roof'].includes(b.what) ? `${b.side} ` : ''}${b.what === 'roof' && b.side ? 'half of the roof' : LOOKS[b.what as FormName] ?? b.what}`)
 /** What his nose says of raw food. For the rest it only smells like food. A mushroom can make him ill, and his nose does not know which one. */
-const NOSE: Record<string, string> = { roots: 'It smells sweet, of earth and of food, and your mouth gets wet.', mushrooms: 'It smells of earth and a little of food. Your nose does not tell you if it is good.', herbs: 'It smells strong and green, and like food. It weighs almost nothing.', fish: 'It smells of water and of food, and your mouth gets wet.' }
+const NOSE: Record<string, string> = { roots: 'It smells sweet, of earth and of food, and your mouth gets wet.', grubs: 'It is soft and white, and it bends in your paw. It smells of wet earth and of food.', mushrooms: 'It smells of earth and a little of food. Your nose does not tell you if it is good.', herbs: 'It smells strong and green, and like food. It weighs almost nothing.', fish: 'It smells of water and of food, and your mouth gets wet.' }
 /** The name of a thing out of his idea: a few words for a thing, and not a sentence about what he wants. */
 const ownName = (idea: string) => { const all = idea.split(/[,;:(]/)[0]!.replace(/^(a|an|the|my) /i, '').trim(), t = all.split(/\s+/).length > 5 ? all.replace(/ (around|round|for|to|so|that|beside|near|by|in|on|with|where|which) .*$/i, '') : all; return t.split(/\s+/).length > 5 || t.length > 40 || /^(to|close|fill|make|build|put|cover|fix|mend|block|keep|hold|stop|try|see) /i.test(t) ? '' : t }
 /** How a meal feels in his belly. gives: what it gave, had: what was in his belly before. */
@@ -263,7 +262,7 @@ export class Trying {
     const risk = 1 - (1 - (one.risk ?? 0) * (1 + f.old)) ** n, ill = this.#luck('eat') < risk
     this.#b.start({ kind: 'eat', what: f.what, food: one.food! * n * (f.old > 0.7 ? 0.8 : 1), drink: (one.drink ?? 0) * n, ...(ill && { ill: true as const }), start: now, until: now + 12_000 + 5000 * n })
     this.#b.changed()
-    const raw = f.what === 'roots' ? ' They are hard, and you chew for long. They taste of earth, and in the end a little sweet.' : f.what === 'fish' ? ' It is raw and cold.' : f.what === 'mushrooms' ? ' They taste of earth.' : f.old > 0.7 ? ' It did not smell fresh.' : ''
+    const raw = f.what === 'roots' ? ' They are hard, and you chew for long. They taste of earth, and in the end a little sweet.' : f.what === 'fish' ? ' It is raw and cold.' : f.what === 'grubs' ? ' They are soft and fat, and they taste of nuts and earth.' : f.what === 'mushrooms' ? ' They taste of earth.' : f.old > 0.7 ? ' It did not smell fresh.' : ''
     return `You ate ${some(n, f.what)}.${raw} ${filled(one.food! * n * (f.old > 0.7 ? 0.8 : 1), s.body.food)}`
   }
 
@@ -307,10 +306,10 @@ export class Trying {
 
   #do(act: Action, hours: number, then: Then) { const now = this.#now; this.#b.start({ kind: 'try', act, then, start: now, until: now + Math.max(4000, hours * HOUR) }) }
   /** It did not work. It cost time, and now and then a small piece of what he used. Wood as thick as his arm does not go away in one try. */
-  #fail(act: Action, says: string, have: Have = {}, hours = 0.25, event = 'Tried something. It did not work'): string {
+  #fail(act: Action, says: string, have: Have = {}, hours = 0.25, ): string {
     const thin = ['spread', 'dry', 'hang', 'plant', 'press'].includes(act) ? undefined : Object.keys(have).find(k => !stuff(k).tool && !stuff(k).hard && !stuff(k).food && !stuff(k).sticky && stuff(k).kg < 1), lost = thin && this.#luck('lost') < 0.3
     if (lost) this.#use({ [thin]: 1 })
-    this.#do(act, hours, { event })
+    this.#do(act, hours, { event: 'Tried something. It did not work' })
     return `${says}${lost ? ` ${big(some(1, thin))} ${(stuff(thin).stiff ?? 0) > 0.5 ? 'broke' : 'fell to pieces'}.` : ''}`
   }
   /** It is his now: he knows how it went. */
@@ -361,7 +360,7 @@ export class Trying {
       frame: !!shelter && done(partOf(shelter, 'frame') ?? { work: 1, left: 1 } as Built) >= 0.5, cover: !!shelter && !!partOf(shelter, 'cover'), posts, beams: !!house && partOf(house, 'beams')?.left === 0, wall: !!house?.parts.some(p => p.what === 'wall'),
       water: !!waterNear(s.x, s.z, REACH), tree: !!treeNear(s.x, s.z),
     })
-    if (!what) return this.#fail(act, nothing(act, have), have)
+    if (!what) return this.#fail(act, nothing(act, have, idea), have)
     const f = form(what)
     return f.good ? this.#good(what, act, have) : this.#build(what, act, have, on, idea)
   }
@@ -445,13 +444,23 @@ export class Trying {
     }
     // He looks for something in the ground.
     if (act === 'dig' && !kinds.some(k => !stuff(k).tool && !stuff(k).long) && !namesIn(idea).some(o => o.first)) {
-      const under = /\b(roots?|clay|stones?|worms?|insects?)\b/.exec(`${idea} ${words}`.toLowerCase())?.[1], k = under && stuffIn(under), winter = yearAt(now, s).snow > 0.3, opens = winter ? 'You open the hard, cold ground and feel in it.' : 'You open the ground a little and feel in it.'
-      const old = !idea && !kinds.some(k => stuff(k).heavy && !stuff(k).tool) && !s.built.some(b => b.what === 'garden bed' && b.left > 0 && distanceTo(b, s.x, s.z) < BESIDE)
+      const under = /\b(roots?|clay|stones?|worms?|insects?|grubs?|beetles?|larvae?)\b/.exec(`${idea} ${words}`.toLowerCase())?.[1], k = under && stuffIn(under), winter = yearAt(now, s).snow > 0.3, opens = winter ? 'You open the hard, cold ground and feel in it.' : 'You open the ground a little and feel in it.'
+      const food = /\b(food|eat|meal)\b/i.test(idea), old = (!idea || (food && !under)) && !kinds.some(k => stuff(k).heavy && !stuff(k).tool) && !s.built.some(b => b.what === 'garden bed' && b.left > 0 && distanceTo(b, s.x, s.z) < BESIDE)
       if (k && this.#sources(k).length) return this.gather(under)
       if ((under === undefined ? old : /root/.test(under)) && sourcesNear([s.x, s.z], REACH).some(o => o.what === 'roots') && !inSeason('roots', now, s)) return this.#fail(act, `${opens} What is left of the roots is brown and soft, and there is nothing in it to eat.`, {}, 0.3)
-      if (under && /worm|insect/.test(under)) {
-        const before = s.events.filter(e => e.text === NO_WORMS).length
-        return this.#fail(act, `${opens} There are no ${under.replace(/s?$/, 's')} in it here.${before >= 2 ? ' You have dug many times now, and you never found one.' : ''}`, {}, 0.3, NO_WORMS)
+      const alive = under !== undefined && k === 'grubs'
+      if (alive || (old && !this.#sources().some(o => o.what === 'roots' || o.what === 'clay'))) {
+        const here = grubsNear([s.x, s.z], s.taken, now, s)
+        if ('left' in here && here.left > 0) {
+          const n = Math.min(here.left, Math.floor((this.room - this.load) / stuff('grubs').kg + 1e-6))
+          if (n < 1) return 'Your paws are full. There is no room in them for what moves in the ground.'
+          if (Math.hypot(here.at[0] - s.x, here.at[1] - s.z) > 0.3) this.#b.face(here.at)
+          s.taken = { ...s.taken, [here.id]: { at: now, left: here.left - n } }
+          this.#b.start({ kind: 'gather', what: 'grubs', many: n, start: now, until: now + 0.3 * HOUR }); this.#b.changed()
+          return `${opens} Something soft bends between your paws. You have ${some(n, 'grubs')} now, white and fat.`
+        }
+        if (alive && !winter) return this.#fail(act, 'left' in here ? `${opens} It is loose here, and nothing in it moves now.` : here.wet ? `${opens} It is wet and cold, and nothing in it moves.` : `${opens} It is dry and firm here, and nothing in it moves.`, {}, 0.3)
+        if (alive) return this.#fail(act, `${opens} Nothing in it moves.`, {}, 0.3)
       }
       if (under) return this.#fail(act, `${opens} There ${under === 'clay' ? 'is no clay' : `are no ${under.replace(/s?$/, 's')}`} in it here.`, {}, 0.3)
       // Without an idea he only looks what is in it. A garden does not begin by itself.
