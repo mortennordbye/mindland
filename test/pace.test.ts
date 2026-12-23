@@ -13,6 +13,7 @@ import { World } from '../src/server/world.ts'
 import { HOUR } from '../src/shared/clock.ts'
 import { STARTLED } from '../src/shared/state.ts'
 import { Virtual } from '../tools/virtual.ts'
+import './home.ts' // always the same land
 
 const usage = { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, cache_creation: null }
 

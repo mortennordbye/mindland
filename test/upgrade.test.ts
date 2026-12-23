@@ -16,6 +16,7 @@ import { VERSION as LAND } from '../src/shared/terrain.ts'
 import { cut, eachCut } from './cut.ts'
 import { known, shape } from '../tools/saves.ts'
 import { Virtual } from '../tools/virtual.ts'
+import './home.ts' // always the same land
 
 const saves = join(import.meta.dirname, 'saves')
 const copyOf = (name: string) => { const dir = join(mkdtempSync(join(tmpdir(), 'ai-up-')), 'life'); cpSync(join(saves, name), dir, { recursive: true }); return dir }
