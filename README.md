@@ -63,7 +63,7 @@ You pay for the Claude API with your own key. Measured with Claude Haiku: 15 to 
 - Without `HOST`, only your own computer can open the window. The window has no sign-in: anybody who can open it can watch and speak to him.
 - What visitors say, their names and their letters go to the Claude API, and he keeps them in his memory. They are in your data folder. A window shows them only with `ADMIN_IN_WINDOW=on`. There are limits for each address and for each day.
 - The admin page shows his thoughts, his memories and what people said. It listens only on 127.0.0.1, on its own port. Do not put a proxy in front of it.
-- `ADMIN_IN_WINDOW=on` puts the admin page into the window too, for everybody who can open the window. They can also use the guardian angel: heal him, or bring him back after a death. There is no sign-in. Use it only at home, and set it to `off` before the window is public.
+- `ADMIN_IN_WINDOW=on` puts the admin page into the window too, for everybody who can open the window. They can also use the guardian angel: heal him, wake him, or bring him back after a death. There is no sign-in. Use it only at home, and set it to `off` before the window is public.
 - The API key is only in `.env` or in the environment. It never goes to a browser.
 - The window opens only under `127.0.0.1`, `localhost` and the names in `WINDOW_HOSTS`. To open it from another device by the address of this computer, put that address there too, for example `WINDOW_HOSTS=192.168.1.20`.
 - Behind a proxy, set `WINDOW_HOSTS` and `TRUSTED_PROXY`. Before it is public, also give the proxy a limit of open requests for each address.

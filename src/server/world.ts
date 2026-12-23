@@ -32,7 +32,7 @@ import { STUFF, stuff, stuffIn } from '../shared/craft.ts'
 import { ends, freshBody, spared } from '../shared/body.ts'
 import { inside, type Heart } from '../shared/senses.ts'
 import { Making } from './making.ts'
-import { ASLEEP, awakeHours, BURSTS, DROPS, feelingOf, funAt, held, live, LOW, needs, pathLength, poseAt, reliefHours, roundAt, STEP, walkEnd, whyNow, type Item, type Row, type State, type Stroke, type Waits } from '../shared/state.ts'
+import { ASLEEP, awakeHours, BURSTS, DROPS, feelingOf, funAt, held, live, LOW, needs, pathLength, poseAt, reliefHours, roundAt, STARTLED, STEP, walkEnd, whyNow, wideAwake, type Item, type Row, type State, type Stroke, type Waits } from '../shared/state.ts'
 
 const REACH = 1.3, RISES = 900 // so long he needs to get up from the grass
 const KEEP_EVENTS = 200, KEEP_KNOWN = 400
@@ -154,6 +154,23 @@ export class World extends EventEmitter {
     this.changed()
   }
 
+  /** The guardian angel ends his sleep. He does not know why he is awake, and for some hours he cannot sleep again. dreamed: he had a dream in this sleep. */
+  wake(dreamed = false) {
+    this.#live()
+    const s = this.state, a = s.activity, now = this.now()
+    if (s.died || a.kind !== 'sleep') throw new Error(s.died ? 'He is dead.' : 'He does not sleep.')
+    if (!s.woke) throw new Error('This is the night before his first morning. He has not begun yet.')
+    if (s.waits) throw new Error('His body waits now, so he cannot wake up.')
+    a.short = this.#lost(a, now)
+    a.until = now
+    this.#byItself = `All at once you are awake${dreamed ? ', in the middle of a dream' : ''}. You do not know what woke you.`
+    this.#startled = true
+    this.#finish()
+  }
+  #startled = false
+  /** The sleep that he does not get: he stays as tired as he still is. */
+  #lost(a: { start: number; until: number }, at: number) { return a.until > a.start ? (awakeHours(this.state, a.start) * Math.max(0, a.until - at)) / (a.until - a.start) / 2 : 0 }
+
   #load(): State {
     let text: string
     try { text = readFileSync(this.#file, 'utf8') } catch (e) {
@@ -209,7 +226,7 @@ export class World extends EventEmitter {
       if (turn.wakes && this.state.activity === a) { if (a.kind === 'sleep' && a.until - now > HOUR / 2) { a.until = now; this.#byItself = 'Your body woke you.'; this.#arm() } else this.#stir() }
     }
     const at = this.now(), b = this.state.body
-    const free = this.state.activity === a && !this.state.waits, short = () => (a.kind === 'sleep' ? (awakeHours(this.state, a.start) * (a.until - at)) / (a.until - a.start) / 2 : 0) // the sleep that he does not get: he stays as tired as he still is
+    const free = this.state.activity === a && !this.state.waits, short = () => (a.kind === 'sleep' ? this.#lost(a, at) : 0)
     if (a.kind === 'sleep' && free && b.warm < CHILLED && at - a.start > 1.5 * HOUR && a.until - at > HOUR / 2) { // nobody sleeps on while he freezes
       a.short = short()
       a.until = at
@@ -363,7 +380,9 @@ export class World extends EventEmitter {
       s.activity = { kind: 'idle' }
       s.woke = end - 2 * (a.short ?? 0) * HOUR // he is still tired by the sleep that he did not get
       if (first) { const now = this.now(); Object.assign(s, { relieved: now, washed: now, ate: now, drank: now, body: freshBody(now), fun: { at: now, level: 70 }, mood: { at: now, level: 62 }, events: [] }) } // the night before his life is nothing that he remembers
-      this.changed(a.short && this.#byItself === 'The cold woke you.' ? 'Woke up from the cold' : 'Woke up')
+      const startled = this.#startled
+      this.#startled = false
+      this.changed(startled ? STARTLED : a.short && this.#byItself === 'The cold woke you.' ? 'Woke up from the cold' : 'Woke up')
     } else if (a.kind === 'eat') {
       const s = this.state, b = s.body
       s.activity = { kind: 'idle' }
@@ -675,7 +694,9 @@ export class World extends EventEmitter {
 
   /** One hour of sleep for two hours awake. A bed within reach is where he lies down. */
   sleep(): string {
-    const s = this.state, now = this.now(), bed = this.making.beside('bed') ?? this.making.beside('bed of leaves')
+    const s = this.state, now = this.now()
+    if (wideAwake(s, now)) return 'You lie still with closed eyes, but no sleep comes. You are wide awake.'
+    const bed = this.making.beside('bed') ?? this.making.beside('bed of leaves')
     // At night he sleeps until the morning, when he is tired or it is dark. In the day it takes one hour for two hours awake.
     const half = Math.min(Math.max((awakeHours(s, now) / 2) * (1 + 0.35 * oldness(s, now)), 0.5), 9), h = hourOf(now), night = (h >= 20 || h < MORNING - 0.5) && (half > 4 || !isLight(now, s))
     const hours = night ? Math.min(10 + 2 * oldness(s, now), Math.max(half * 0.7, (MORNING - h + 24) % 24)) : half

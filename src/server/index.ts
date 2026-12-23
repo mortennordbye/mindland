@@ -69,14 +69,14 @@ const past = new Past(dir, () => { const { now, cost, ...kept } = view(); return
 world.on('change', past.note)
 let mind: Mind | undefined
 const names = namesOf(env.WINDOW_HOSTS, host), both = env.ADMIN_IN_WINDOW === 'on'
-const garden = openWindow(world, view, () => eyes.last, dist, names, admin({ world, view, journal, memory, mind: () => mind, dir, dist, past, angel: { heal: () => angel.heal(), back: () => angel.back() }, ...(both && { names }) }), past.public, whoIs, both)
+const garden = openWindow(world, view, () => eyes.last, dist, names, admin({ world, view, journal, memory, mind: () => mind, dir, dist, past, angel: { heal: () => angel.heal(), back: () => angel.back(), wake: () => angel.wake() }, ...(both && { names }) }), past.public, whoIs, both)
 // Each on its own port. The window shows the page behind the scenes only with ADMIN_IN_WINDOW=on, and never the numbers.
 const metrics = (safe: Safe) => env.METRICS_PORT && openMetrics({ world, journal, get purse() { return purse }, safe, dir, mind: () => mind, windows: garden.windows }).on('error', e => console.error('There are no numbers for Prometheus:', e.message)).listen(Number(env.METRICS_PORT), host, () => console.log(`The numbers for Prometheus are on port ${env.METRICS_PORT}`))
 try { await listens(garden.admin, adminPort, '127.0.0.1'); await listens(garden, port, host) } catch (e) { stop(e) }
 const inside = own('127.0.0.1', portOf(garden.admin))
 hold.tell({ url: own(host, port), admin: inside })
 console.log(`The window is open on http://${host}:${port}`)
-console.log(both ? 'ADMIN_IN_WINDOW=on: there is no sign-in, and everybody who can open the window can read his thoughts and what people told him, and can heal him or bring him back. Set it to off before the window is open to others than your home.' : `The admin page is only on this computer: ${inside}/?admin`)
+console.log(both ? 'ADMIN_IN_WINDOW=on: there is no sign-in, and everybody who can open the window can read his thoughts and what people told him, and can heal him, wake him or bring him back. Set it to off before the window is open to others than your home.' : `The admin page is only on this computer: ${inside}/?admin`)
 const safe = watchOver(dir, () => world.save(), backup) // only now, because a start that fails must not leave a copy each time
 world.on('died', () => { safe.keep('death'); void eyes.close(); console.log(`${name()} died of ${world.state.died!.why}. The world goes on without him.`) })
 const angel = guardian({ dir, world, memory, journal, safe, begins, stop })
