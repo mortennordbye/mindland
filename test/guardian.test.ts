@@ -51,7 +51,7 @@ type Life = ReturnType<typeof life>
 async function dies(l: Life, why = 'cold') {
   const { w, clock } = l
   l.memory.keep({ at: clock.now() - 3 * DAY, text: 'Ate berries by the lake', kind: 'happened', place: 'lake', feeling: 'good', mood: 70, strength: 0.6 })
-  l.memory.keep({ at: clock.now() - 10 * HOUR, text: 'The fire went out in the rain, and there were no dry sticks', kind: 'kept', place: 'fire', feeling: 'sad', mood: 20, strength: 0.6 })
+  l.memory.keep({ at: clock.now() - 10 * HOUR, text: 'The fire went out in the rain, and there were no dry sticks', kind: 'kept', place: 'fire', feeling: 'sad', mood: 20, strength: 0.6, held: true })
   Object.assign(w.state.body, { health: 1, fade: 0.95, fear: 90 })
   for (let i = 0; i < 400 && !w.state.died; i++) {
     Object.assign(w.state.body, KILL[why], why === 'illness' && { sick: clock.now() + DAY }); w.state.woke = w.state.relieved = w.state.washed = clock.now()

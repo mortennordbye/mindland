@@ -2,13 +2,14 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { gzipSync } from 'node:zlib'
-import { clockTime, dayNumber, dayOf } from '../shared/clock.ts'
+import { clockTime, DAY, dayNumber, dayOf, HOUR, hourOf } from '../shared/clock.ts'
 import { sits } from '../shared/gestures.ts'
 import { inWords, strengthOf } from '../shared/habits.ts'
 import { OFF } from '../shared/past.ts'
 import { feelingOf, live, needs, type Drawing, type View } from '../shared/state.ts'
 import type { Journal, Step } from './journal.ts'
-import type { Memory } from './memory.ts'
+import type { Memory, Moment } from './memory.ts'
+import type { Night } from './night.ts'
 import { ALL_TOOLS, type Mind } from './mind.ts'
 import type { Past } from './past.ts'
 import { failed, message } from './window.ts'
@@ -19,6 +20,7 @@ export type AdminParts = { world: World; view: () => View; journal: Journal; mem
 export type Angel = { heal(): void; back(): void; wake(): void }
 const LOCAL = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']), NAMES = ['127.0.0.1', 'localhost']
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e))
+const NIGHTS = 10, SORTED = 3 * DAY, FAR = 40 * DAY // SORTED: after so long, each moment of a day has had its night. FAR: so far one question for nights goes back
 const PAGE = 60, DAYS = 30, STUCK = 2e7 // a page that takes nothing any more is closed
 const OPEN = 60, OPEN_EACH = 20 // pages that get the news, in all and from one address
 /** Our own page, or somebody who opens the address by hand. Another page of the same domain is a strange one too. */
@@ -46,7 +48,29 @@ export function admin(o: AdminParts): (req: IncomingMessage, res: ServerResponse
   }
   const remembered = (list: readonly (typeof memory.moments)[number][]) => list.map(m => ({ ...m, ...when(m.at), now: memory.strength(m, world.now()) }))
   // As it was then: what came later is left out, and what is only counted now is not told as if it was so then.
-  const rememberedAt = (at: number) => memory.moments.filter(m => m.at <= at).map(m => { const o = m.last <= at ? m : { ...m, back: 0, last: m.at }; return { ...o, ...when(o.at), now: memory.strength(o, at) } })
+  // What the next nights changed or let go is in the log as it was before.
+  const rememberedAt = (at: number) => {
+    const was = new Map<number, Moment>(), made = new Set<string>()
+    for (const s of journal.back(journal.after(at + SORTED))) {
+      if (s.at <= at) break
+      for (const l of s.night?.lines ?? []) { if (l.into) made.add(l.into); if (l.at <= at) was.set(l.id, { ...l, back: 0, last: l.at, held: true }) } // the oldest one comes last, and counts
+    }
+    const all = [...memory.moments.filter(m => m.at <= at && !was.has(m.id) && !made.has(m.text)), ...was.values()].sort((a, b) => a.at - b.at)
+    return all.map(m => { const { pale, ...o } = m.last <= at ? m : { ...m, back: 0, last: m.at }; return { ...o, ...(pale && pale <= at && { pale }), ...when(o.at) } }).map(o => ({ ...o, now: o.held ? o.strength : memory.strength(o, at) }))
+  }
+  /** His nights, the newest first, each with its dream. */
+  const nights = (before: number, at = Infinity) => {
+    const out: (Night & { id: number; night: number; slept: number; dream: string })[] = []
+    let from: number | undefined
+    for (const s of journal.back(Math.min(before, at === Infinity ? before : journal.after(at)))) {
+      if (s.at < (from ??= s.at) - FAR) break
+      if (s.kind === 'dream' && out.length) { const n = out.at(-1)!; if (s.at >= n.start - HOUR && s.at <= n.end) n.dream ||= s.text ?? ''; else if (out.length >= NIGHTS) break }
+      if (!s.night) continue
+      if (out.length >= NIGHTS) break
+      out.push({ ...s.night, id: s.id, night: dayNumber(world.state.born, s.night.start - (hourOf(s.night.start) < 12 && s.night.how !== 'nap' ? DAY / 2 : 0)), slept: (s.night.end - s.night.start) / HOUR, dream: '' })
+    }
+    return out
+  }
   /** Some of his days, the newest first. All days with all drawings would be many megabytes. */
   const days = (before: number, at?: number) => {
     const out = new Map<number, { day: number; usd: number; thoughts: number; mood: number | null; diary: { clock: string; text: string }[]; drawings: Drawing[]; dream: string }>()
@@ -107,6 +131,7 @@ export function admin(o: AdminParts): (req: IncomingMessage, res: ServerResponse
     if (path === '/admin/raw') return json(raw(Number(ask.get('id'))))
     if (path === '/admin/days') return json(days(Number(ask.get('before')) || Infinity, at))
     if (path === '/admin/memory') return json({ moments: at === undefined ? remembered(memory.moments) : rememberedAt(at), selves: memory.selves.filter(s => s.at <= till).map(s => ({ ...s, ...when(s.at) })), dreams: memory.dreams.filter(s => s.at <= till).map(s => ({ ...s, ...when(s.at) })) })
+    if (path === '/admin/nights') return json(nights(Number(ask.get('before')) || Infinity, at))
     if (path === '/admin/tastes') return json(at !== undefined ? [] /* only how it is now is kept */ : memory.tastes.all.filter(t => t.told || (t.n > 2 && Math.abs(t.v) > 0.15)).sort((a, b) => Math.abs(b.told) - Math.abs(a.told) || Math.abs(b.v) - Math.abs(a.v)).slice(0, 24).map(t => ({ ...t, from: t.from.map(f => ({ ...f, ...when(f.at) })) })))
     if (path === '/admin/habits') { const now = at ?? world.now(), all = (at === undefined ? world.state : o.past?.at(at)?.v.state)?.habits?.all ?? []; return json([...all].filter(h => strengthOf(h, now) > 0.2).sort((a, b) => strengthOf(b, now) - strengthOf(a, now)).slice(0, 24).map(h => inWords(h, now))) }
     if (path === '/admin/wishes') return json(memory.wishes.all.filter(w => w.at <= till).map(w => (at !== undefined && w.ended && w.ended > at ? { ...w, is: 'open' as const, ended: null } : w)).reverse().map(w => ({ ...w, ...when(w.at), end: w.ended && when(w.ended), back: w.due && when(w.due) })))

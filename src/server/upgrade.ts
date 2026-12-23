@@ -45,6 +45,8 @@ export const STEPS: readonly Step[] = [
   },
   // 1 to 2: he can come back from death. The times when he did, and the warmth after it.
   files => { const s = files['world.json']; s.back ??= []; s.glow ??= 0 },
+  // 2 to 3: his sleep stores the day. All that he remembers from before counts as stored, and the sleeps from before are over.
+  files => { const s = files['world.json'], m = files['memory.json']; if (m) { m.slept ??= s.body?.at ?? 0; m.waited ??= s.away ?? 0 } },
 ]
 /** The version of a life that this program writes. */
 export const VERSION = STEPS.length

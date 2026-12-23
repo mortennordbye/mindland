@@ -388,6 +388,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
    "what": "The body lives between two thoughts: it turns to a bird, shivers, yawns. What he does often becomes a routine.",
    "how": [
     "He turns to a bird, a fish or a voice, yawns, scratches, shivers and warms his paws. This follows his body, his mood, the weather and the place.",
+    "What he carries lies in his paws: a small thing between both palms, a wide load on both arms. Asleep he lies curled up on his side with the tail round him.",
     "A habit grows only from what he does himself, and fades without use. The body starts at most 3 in one of his days.",
     "His own thought or a voice always wins, at once.",
     "It costs nothing, because Claude is not asked."
@@ -539,7 +540,12 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "What comes back on many days stays longer, but all of it gets paler with the years. So his last years come to mind the most, a part of the strong early days stays for life, and any old day can come back when it fits.",
     "A dream is made of the day, of some moments from the last weeks, and of a few from long ago. They are never always the same.",
     "He keeps at most 4000 moments.",
-    "After he came back from a death, the memory of his last day has a hole, and only some pieces are left.",
+    "In the day each moment is only held, also the small ones. His sleep decides what he keeps. It weighs how strong he felt, what was new, if somebody was there, if it belongs to a wish, and if he meant to keep it. This is plain code and costs nothing.",
+    "Then it stores the strong moments, makes one memory of those that are alike, and lets the small ones go. What he let go is pale for five days: a smell, a place or a word can bring a piece of it back once. Then it is gone.",
+    "Five hours of sleep or more is a whole night. When cold wakes him and he sleeps on within four hours, the parts count together. After a shorter night only the strongest is stored, and the rest gets weak and loses its time and place. A nap stores one or two moments. Without any sleep the day gets unclear bit by bit.",
+    "How he made something, what made him ill, and a time near death always stay. What he knows about things and places is not in these moments, so no night can take it.",
+    "A sleep is sorted when he wakes up, in one save. When the program was off in the night, it is sorted at the next start, one time only. It is sorted also when no money is left and when the dream failed.",
+    "After he came back from a death, the memory of his last day has a hole. What a sleep had stored of it stays, but not the last hours. Of the rest only some pieces are left.",
     "His diary, his texts, his dreams and his old wishes have no end. The last ones are in the files that are saved at each change. Older ones go to files that only grow (diary-old, pages-old, dreams-old, selves-old and wishes-old), so a save is as quick after years as on the first day.",
     "He can turn back in his diary to any day. With many texts he sees those on top, and a word that he still knows leads him to an old one."
    ],
@@ -549,6 +555,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
    },
    "files": [
     "src/server/memory.ts",
+    "src/server/night.ts",
     "src/server/diary.ts",
     "src/server/pages.ts",
     "src/server/shelf.ts"
@@ -582,6 +589,11 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
    "how": [
     "The text about himself starts empty. Only he writes it.",
     "He sleeps until the morning when it is dark or when he is tired at night. A nap in the day brings no dream.",
+    "The dream gets the strongest moments of the day first, and then the whole day. When it says well what stays, his words take the place of the plain ones. What was only in the dream does not stay as something that he knows: the dream stays a dream.",
+    "What he kept in the same moment in which something did not work stands there with what came of it. So he does not remember a thing that never happened.",
+    "When you wake him, it is a night that ended too early. He cannot sleep for four hours then, and this time does not count against him: when he sleeps on after it, the parts count together and nothing of the day is lost.",
+    "In the morning a new conversation begins. Of the day before he has only what the night made of it.",
+    "The page behind the scenes has a list of his nights: each moment that was stored, joined or let go, with the reason, and the dream. This is in the log and never comes to him.",
     "The dream gets only what he really did, from the whole day. When an act did not work, the answer of the world stands behind the thought that went with it, so a plan does not become a memory. When a dream fails, it is tried again later in the same night, with at most three answers that cost money.",
     "Another model can dream: set DREAM_MODEL. Its cost counts in the same daily limit. When its answer is bad, or when it cannot be reached two times, the model of the day dreams. When that fails too, he wakes up without a dream and keeps his memories, his wishes and his text about himself as they were.",
     "The dream is a question of its own. No thinking goes from one model to the other."
@@ -592,7 +604,8 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "thoughts": "he wakes up with a view of himself"
    },
    "files": [
-    "src/server/mind.ts"
+    "src/server/mind.ts",
+    "src/server/night.ts"
    ],
    "state": "built",
    "pics": [

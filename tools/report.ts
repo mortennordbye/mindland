@@ -149,7 +149,7 @@ export function report(dir: string): string {
   }).join('')
 
   const pictures = existsSync(join(dir, 'pictures')) ? readdirSync(join(dir, 'pictures')).filter(f => /^\d+\.jpg$/.test(f)).sort((a, b) => parseInt(a) - parseInt(b)) : [], some = pictures.filter((_, i) => i % Math.ceil(pictures.length / 12) === 0)
-  const wishes = memory.wishes.all, kinds = { happened: 'happened to him', kept: 'he kept on purpose', night: 'stayed after a night', dream: 'dreams' } as const
+  const wishes = memory.wishes.all, kinds = { happened: 'happened to him', kept: 'he kept on purpose', night: 'stayed after a night', dream: 'dreams', small: 'small things of the day' } as const
   const NEEDS = ['food', 'water', 'sleep', 'toilet', 'warm', 'clean', 'health', 'calm', 'fun', 'company', 'purpose'], mood = samples.map(s => s.mood!), mean = mood.length ? Math.round(mood.reduce((a, b) => a + b) / mood.length) : 0
   const costs = daily.map(n => ({ name: `day ${n}`, value: steps.filter(s => day(s.at) === n).reduce((a, s) => a + (s.usd ?? 0), 0), n: thoughts.filter(s => day(s.at) === n).length, kinds: new Set(did.filter(d => day(d.at) === n).map(d => d.name)).size }))
   const tile = (name: string, value: string, small = '') => `<div class="tile"><small>${esc(name)}</small><strong>${esc(value)}</strong><span>${esc(small)}</span></div>`

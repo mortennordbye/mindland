@@ -411,8 +411,9 @@ export class Made {
     })
   }
 
+  span = 0.1 // how far the load goes to each side of him
   /** What he carries in his paws: a thing he made, or what he gathered. */
-  #paws(s: State, him: THREE.Object3D) {
+  #paws(s: State, him: THREE.Object3D, between: THREE.Vector3) {
     const held = s.built.find(b => b.held), goods = Object.fromEntries(Object.entries(s.carry).filter(([k]) => !stuff(k)?.tool || k === 'basket').sort((a, b) => b[1].n * stuff(b[0]).kg - a[1].n * stuff(a[0]).kg).slice(0, 3)), key = held ? this.#look(held, done(held)) : goodsKey(goods), g = this.#load.on
     if (key !== this.#load.key) {
       this.#load.key = key
@@ -422,24 +423,29 @@ export class Made {
         o.begin(held, new THREE.Matrix4())
         if (held.what === 'bridge') for (let i = 0; i < 6; i++) o.board(0.9, 0.04, 0.12, [0, 0.05 + Math.floor(i / 3) * 0.05, (i % 3 - 1) * 0.13])
         else model(o, { ...held, x: 0, z: 0, turn: 0 })
-      } else if (key) heap(o, Object.fromEntries(Object.entries(goods).map(([k, b]) => [k, { ...b, n: Math.min(6, b.n) }])), 0.75)
+      } else if (key) heap(o, Object.fromEntries(Object.entries(goods).map(([k, b]) => [k, { ...b, n: Math.min(6, b.n) }])), 0.75, true)
       o.into(g, this.#m)
-      g.userData.wide = held ? Math.max(design(held.what).w, 0.8) : 0.85
+      const box = new THREE.Box3(); for (const m of g.children) { const a = (m as THREE.Mesh).geometry; a.computeBoundingBox(); box.union(a.boundingBox!) }
+      g.userData.box = box
     }
-    const a = s.activity, busy = !['idle', 'walk', 'sing', 'eat'].includes(a.kind), h = him.rotation.y
+    const a = s.activity, busy = !['idle', 'walk', 'sing'].includes(a.kind), h = him.rotation.y
     g.visible = !!key && a.kind !== 'sleep' && a.kind !== 'toilet' && !(busy && !held)
-    g.scale.setScalar(busy ? 1 : (held ? 0.8 : 0.72) * Math.min(1, 0.95 / (g.userData.wide ?? 1)))
-    g.position.copy(him.position).add(new THREE.Vector3(Math.sin(h) * (busy ? 0.6 : 0.36), busy ? 0 : 0.6, Math.cos(h) * (busy ? 0.6 : 0.36)))
+    if (!g.visible) return
+    // It lies between his palms, wherever they are. A wide one rests on his arms, a small one is in the middle of his paws.
+    const box = g.userData.box as THREE.Box3, long = box.max.x - box.min.x, k = busy ? 1 : (held ? 0.8 : 0.72) * Math.min(1, 1.1 / Math.max(long, 0.1)), rests = THREE.MathUtils.smoothstep((this.span = (long / 2) * k), 0.1, 0.19)
+    g.scale.setScalar(k)
+    if (busy) g.position.copy(him.position).add(new THREE.Vector3(Math.sin(h) * 0.6, 0, Math.cos(h) * 0.6))
+    else { const x = -k * (box.min.x + box.max.x) / 2, z = -k * (box.min.z + box.max.z) / 2 + rests * k * (box.max.z - box.min.z) * 0.2, y = -k * THREE.MathUtils.lerp((box.min.y + box.max.y) / 2, box.min.y, rests); g.position.copy(between).add(new THREE.Vector3(x * Math.cos(h) + z * Math.sin(h), y, z * Math.cos(h) - x * Math.sin(h))) }
     g.rotation.y = h
   }
 
   /** open: he is in his house, and the front wall goes away so that one sees him. */
-  update(s: State, now: number, t: number, night: boolean, camera: THREE.Vector3, him: THREE.Object3D, paw: THREE.Object3D, raised: number, open: boolean) {
+  update(s: State, now: number, t: number, night: boolean, camera: THREE.Vector3, him: THREE.Object3D, paw: THREE.Object3D, raised: number, between: THREE.Vector3, open: boolean) {
     const a = s.activity, rows = s.rows.map(r => Math.round((r?.wet ?? 0) * 3)).join('')
     if (s.built !== this.#last.built || s.heaps !== this.#last.heaps || rows !== this.#last.rows || (a.kind === 'work' && Math.abs(now - this.#last.at) > 1000) || this.bare.key === '') { this.#last = { built: s.built, heaps: s.heaps, at: now, rows }; this.#make(s, now) }
     this.hearth.update(s, now, t, night, camera, paw)
     for (const set of this.#sets.values()) if (set.home?.kind === 'house') set.front.visible = !(open && within(set.home, him.position.x, him.position.z))
-    this.#paws(s, him)
+    this.#paws(s, him, between)
     ;(this.#m.glow as THREE.MeshBasicMaterial).color.set(night ? 0xffc672 : 0xd8a55a)
     this.#halo.visible = night && this.#lamps.length > 0
     // One light is enough: it goes to the lantern that is nearest to the one who looks.
@@ -461,7 +467,7 @@ export class Made {
       if (k !== tool) continue
       paw.getWorldPosition(g.position)
       if (k === 'pen') { g.position.y -= 0.02; g.rotation.set(-0.5, him.rotation.y, 0.25, 'YXZ') }
-      else if (k === 'digging stick') g.rotation.set(-1.25 + 0.15 * raised, him.rotation.y, 0, 'YXZ')
+      else if (k === 'digging stick') g.rotation.set(-1.25 + 0.15 * raised, him.rotation.y + 0.75, 0, 'YXZ') // past his cheek, not through his face
       else g.rotation.set(0.12 - 1.25 * raised, him.rotation.y - 0.15, 0, 'YXZ')
     }
     const desk = this.#text ? this.#built.find(b => (b.what === 'table' || b.what === 'workbench') && b.left <= 0) : undefined, page = this.#page.mesh

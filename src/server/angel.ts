@@ -12,6 +12,7 @@ import { SENSES } from '../shared/senses.ts'
 import type { Entry, State } from '../shared/state.ts'
 import { chance } from '../shared/weather.ts'
 import type { Moment } from './memory.ts'
+import { unslept } from './night.ts'
 import type { Person } from './people.ts'
 import { isSpeech } from './speech.ts'
 import type { Taste } from './taste.ts'
@@ -72,9 +73,16 @@ export function piece(m: Pick<Moment, 'text' | 'kind' | 'feeling' | 'with'>): st
   return (lot(2, 5) ? two.reverse() : two).join(' ')
 }
 
-/** What he has instead of the memories of his last day. The nearer to his death, the less is left. */
-export function broken(all: readonly Moment[], died: number, now: number): Moment[] {
-  const from = died - LOST, out = all.filter(m => m.at < from), had = new Set<string>(), can = all.filter(m => m.at >= from).flatMap((m): (Moment & { luck: number })[] => {
+/** In his own words about what he wants. A wish from before that he changed on that day can speak of it. */
+const END = /\b(die|dies|died|dying|dead|death|alive|surviv\w*|last (hours?|breath|day|night))\b/i
+
+/**
+ * What he has instead of the memories of his last day. What a sleep had stored stays. The rest was never stored: the nearer to his death, the less is left.
+ * Of the last hours, and of what speaks of the end, nothing stays also when it was stored. names: the people that he does not know any more from that day.
+ */
+export function broken(all: readonly Moment[], died: number, now: number, names: readonly string[] = []): Moment[] {
+  const from = died - LOST, { stored, held } = unslept(all), whole = (m: Moment) => m.at < from || (m.at < died - GONE && !m.deep && !m.piece && m.kind !== 'dream' && !isSpeech(m.text) && !END.test(m.text) && !names.some(n => m.text.includes(n)))
+  const out = stored.filter(whole), had = new Set<string>(), can = [...stored.filter(m => !whole(m)), ...held].flatMap((m): (Moment & { luck: number })[] => {
     if (m.piece) return [{ ...m, strength: 0.6 * m.strength, luck: 0 }] // from the time before
     const far = (died - m.at - GONE) / (LOST - GONE), text = far > 0 && m.kind !== 'dream' ? piece(m) : ''
     if (!text || had.has(text)) return []
@@ -89,9 +97,6 @@ export function broken(all: readonly Moment[], died: number, now: number): Momen
 // Of the end itself only this stays, without a thing that explains it. His body told him the same words then.
 const DARK: Record<string, string> = { thirst: 'Your mouth was dry like dust.', hunger: 'Your belly was empty and hurt.', cold: 'You could not feel your paws.', illness: 'You were hot and cold, and everything was heavy.', 'a wound': 'Something hurt at each move.', 'old age': 'Everything was heavy.' }
 export const darkPiece = (of: string) => ['It got dark before your eyes.', Object.hasOwn(DARK, of) && DARK[of]].filter(Boolean).join(' ')
-
-/** In his own words about what he wants. A wish from before that he changed on that day can speak of it. */
-const END = /\b(die|dies|died|dying|dead|death|alive|surviv\w*|last (hours?|breath|day|night))\b/i
 
 /** Where and how he wakes. bed: its name, when he lies in one. scents: what he could smell and hear when he died. */
 export type Where = { at: Pt; bed?: string; scents?: string[] }
@@ -118,9 +123,11 @@ export function comeBack(old: Files, now: number, where: Where): Files {
   }
   const m = files['memory.json']
   if (m) {
-    const kept = (e: { at: number; text: string }, i: number): Moment => ({ id: -1 - i, at: e.at, text: e.text, kind: 'kept', place: '', feeling: '', mood: 50, strength: 0.6, back: 0, last: e.at })
-    m.moments = broken([...m.moments, ...head.map(kept)], died.at, now).map(o => (o.id < 0 ? { ...o, id: m.next++ } : o))
+    const kept = (e: { at: number; text: string }, i: number): Moment => ({ id: -1 - i, at: e.at, text: e.text, kind: 'kept', place: '', feeling: '', mood: 50, strength: 0.6, back: 0, last: e.at, held: true })
+    const lost = (files['people.json']?.people ?? []).filter((p: Person) => p.last >= from).map((p: Person) => p.name)
+    m.moments = broken([...m.moments, ...head.map(kept)], died.at, now, lost).map(o => (o.id < 0 ? { ...o, id: m.next++ } : o))
     m.moments.push({ id: m.next++, at: died.at, text: darkPiece(died.why), kind: 'happened', place: '', feeling: '', mood: 10, strength: 0.7, back: 0, last: now, piece: true, ...(where.scents?.length && { with: where.scents }) } satisfies Moment)
+    m.slept = now; m.waited = older.away; delete m.nights; delete m.part // he wakes up from no sleep
     m.selves = m.selves.filter(before); m.dreams = m.dreams.filter(before)
   }
   const wishes = files['wishes.json']

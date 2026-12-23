@@ -6,6 +6,7 @@ import type { Drawing, Needs, View } from '../shared/state.ts'
 import { openLand } from '../shared/terrain.ts'
 import type { Step } from '../server/journal.ts'
 import type { Moment, Self } from '../server/memory.ts'
+import type { Night } from '../server/night.ts'
 import type { Person } from '../server/people.ts'
 import type { Taste } from '../server/taste.ts'
 import type { Wish } from '../server/wishes.ts'
@@ -40,6 +41,7 @@ const steps = new Map<number, StepView>()
 
 function linesOf(s: StepView): [Kind, string][] {
   if (s.kind === 'event') return [['did', s.text ?? '']]
+  if (s.kind === 'night') { const n = (...f: string[]) => s.night!.lines.filter(l => f.includes(l.fate)).length; return [['kept', `After his sleep: ${n('stored')} stored, ${n('joined')} joined, ${n('faint')} weak, ${n('gone')} let go. See Nights.`]] }
   if (s.kind === 'trouble') return [['not', s.text ?? '']]
   const out: [Kind, string][] = []
   if (s.kind === 'dream') {
@@ -94,7 +96,7 @@ function filters() { $('pick').append(...FILTERS.map(([name, kinds]) => {
 })) }
 
 // ---- what is now
-const memo = (m: MomentView) => el('div', 'item', m.text, el('small', '', `Day ${m.day}, ${m.clock}${m.place ? `, ${m.place}` : ''}. ${m.feeling && `Felt ${m.feeling}. `}${{ happened: 'It happened', kept: 'He kept it', night: 'Stayed after a night', dream: 'A dream' }[m.kind]}. Strength ${Math.round(m.now * 100)}, came back ${m.back} times`))
+const memo = (m: MomentView) => el('div', 'item', m.text, el('small', '', `Day ${m.day}, ${m.clock}${m.place ? `, ${m.place}` : ''}. ${m.feeling && `Felt ${m.feeling}. `}${{ happened: 'It happened', kept: 'He kept it', night: 'Stayed after a night', dream: 'A dream', small: 'A small thing of the day' }[m.kind]}. ${m.pale ? 'Let go. Only a piece of it can come back. ' : m.held ? `Of the day, not stored yet${m.worn ? ', and weak' : ''}. ` : m.worn || m.piece ? 'Unclear. ' : ''}Strength ${Math.round(m.now * 100)}, came back ${m.back} times`))
 function drawNow(n: Now) {
   const s = n.state
   openLand(s.land) // this page is a program of its own beside the window, and how he is depends on where he is
@@ -181,6 +183,29 @@ async function memory() {
   box.replaceChildren(el('h2', '', 'Who he thinks he is, the newest first'), ...texts(m.selves, 'Nothing yet.'), el('h2', '', 'What he likes and does not like'), ...(tastes.length ? tastes.map(taste) : [el('p', 'q', then === undefined ? 'Nothing yet. It grows out of his days.' : 'Only how it is now is kept.')]), el('h2', '', 'Dreams'), ...texts(m.dreams, 'No dreams yet.'), el('h2', '', 'Memories'), find, list)
   if (writes) { find.focus({ preventScroll: true }); find.setSelectionRange(caret, caret) }
 }
+type NightView = Night & { id: number; night: number; slept: number; dream: string }
+/** How he slept, in one line. */
+function howSlept({ how, again, slept }: NightView) {
+  const h = Math.round(slept), long = slept < 0.75 ? 'less than one hour' : `about ${h === 1 ? 'one hour' : `${h} hours`}`
+  return how === 'whole' ? (again ? `He fell asleep again and slept ${long} more. So it was a whole night after all.` : `He slept well, for ${long}.`) : how === 'broken' ? `${again ? 'He fell asleep again, but only for' : 'He woke up too early, after'} ${long}.` : `He slept ${long}${again ? ' more' : ''}.`
+}
+function nightOf(n: NightView): HTMLElement[] {
+  // Moments with the same end and the same reason stand in one row, as he would tell them.
+  const rows = [...Map.groupBy(n.lines, l => (l.fate === 'stored' ? `${l.id}` : `${l.fate} ${l.into ?? l.why}`)).values()].sort((a, b) => ORDER.indexOf(a[0]!.fate) - ORDER.indexOf(b[0]!.fate) || Number(!!b[0]!.strong) - Number(!!a[0]!.strong))
+  // Those that differ only in the number are one: "Gathered berries, 5 times".
+  const texts = (all: Night['lines']) => [...Map.groupBy(all, l => l.text.replace(/^(\w+) \d+ /, '$1 '))].map(([t, same]) => { const n = same.reduce((n, l) => n + (l.times ?? 1), 0); return n > 1 ? `${t}, ${n} times` : same[0]!.text })
+  const row = (all: Night['lines']) => { const l = all[0]!; return el('div', `row ${l.fate}`, el('p', '', texts(all).join('. ')), el('p', '', el('b', '', l.strong ? 'Stored, strong.' : FATES[l.fate]), l.into ? ` "${l.into}"` : ` ${l.why}`)) }
+  return [el('section', 'night', el('h3', '', n.how === 'nap' ? `Some sleep on day ${n.night}` : `The night after day ${n.night}`), el('p', 'q', howSlept(n)), ...rows.map(row), ...(n.dream ? [el('p', 'dreamt', `Dream: ${n.dream}`)] : []))]
+}
+const ORDER = ['stored', 'joined', 'faint', 'gone'], FATES = { stored: 'Stored.', joined: 'Joined to one:', faint: 'Weak and mixed up.', gone: 'Let go.' }
+async function nights(before = Infinity) {
+  const ok = newest('nights'), list = await get<NightView[]>(`admin/nights?before=${before}${at('&')}`) ?? [], box = $('nights')
+  if (!ok()) return
+  const older = el('button', 'more', 'Older nights')
+  older.onclick = () => { older.remove(); void nights(list.at(-1)!.id) }
+  if (before === Infinity) box.replaceChildren(...(list.length ? [] : [el('p', 'q', 'No night yet. After each sleep it stands here what he keeps of his day, and why.')]))
+  box.append(...list.flatMap(nightOf), ...(list.length >= 10 ? [older] : []))
+}
 let shownDays = ''
 async function days(before = Infinity, again = false) {
   type D = { day: number; usd: number; thoughts: number; mood: number | null; diary: { clock: string; text: string }[]; drawings: Drawing[]; dream: string }
@@ -214,7 +239,7 @@ async function raw(again = false) {
   $('pages').scrollTop = r.messages.length > 2 ? $('pages').scrollHeight : 0 // the newest is at the end
 }
 
-const PAGES: Record<string, () => unknown> = { now: () => undefined, wishes, habits, people, memory, days, raw: () => raw() }
+const PAGES: Record<string, () => unknown> = { now: () => undefined, wishes, habits, people, memory, nights: () => nights(), days, raw: () => raw() }
 /** The same page for another moment. */
 const again: typeof PAGES = { ...PAGES, days: () => days(Infinity, true), raw: () => raw(true) }
 function page(name: string) {
@@ -262,6 +287,6 @@ export default async function overlay() {
   document.body.append(host)
   filters()
   $('more').onclick = () => void older()
-  for (const b of root.querySelectorAll<HTMLElement>('nav button')) b.onclick = () => { page(b.dataset.page!); picked = undefined; PAGES[b.dataset.page!]!() }
+  for (const b of root.querySelectorAll<HTMLElement>('nav button')) b.onclick = () => { page(b.dataset.page!); picked = undefined; void PAGES[b.dataset.page!]!() }
   return { show, follow, isOpen: () => !host.hidden }
 }
