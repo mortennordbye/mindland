@@ -370,3 +370,21 @@ test('the night knows what a meal gave him, not only how it tasted to him', asyn
   await mind.think(); asleep(world); await mind.dream()
   assert.match(JSON.stringify(sent.at(-1)!.messages), /To yourself: Hard and dry\. What came of it: You ate 2 roots\..{0,120}Your belly has something in it now/)
 })
+
+test('a second sleep in the same night brings a dream only when something came between', async t => {
+  const { mind, sent, world, memory } = setup(t, [night(), night(), night(), night()]); let at = Date.now(); world.now = () => at
+  const sleep = async () => { asleep(world, at); await mind.dream(); at += 7 * HOUR; world.state.activity = { kind: 'idle' }; world.state.woke = at }
+  await sleep(); assert.equal(sent.length, 1)
+  await sleep(); assert.equal(sent.length, 1, 'nothing happened between')
+  at += 12 * HOUR; await sleep(); assert.equal(sent.length, 2, 'a new night')
+  memory.keep({ at, text: 'Per said: "Wake up!"', kind: 'happened', place: '', feeling: '', mood: 50, strength: 0.5 }); at += MINUTE
+  await sleep(); assert.equal(sent.length, 3, 'somebody spoke to him')
+})
+
+test('a question about unkind people brings back what the unkind one said', async t => {
+  const { mind, sent, world, memory } = setup(t, [{ content: [call('say', { words: 'Yes.' })] }]), now = world.now()
+  for (let i = 0; i < 12; i++) memory.keep({ at: now - DAY - i, text: `Ingrid said: "I was away on the island ${i}."`, kind: 'happened', place: '', feeling: '', mood: 60, strength: 0.6 })
+  memory.keep({ at: now - 5 * DAY, text: 'Per called me a stupid fat rat and said my house is ugly.', kind: 'night', place: '', feeling: '', mood: 60, strength: 0.6 })
+  world.hear('Was anybody unkind to you while I was away?', 'Ingrid')
+  await mind.think(); assert.match(JSON.stringify(sent[0]!.messages), /Per called me a stupid fat rat/)
+})

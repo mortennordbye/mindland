@@ -53,6 +53,7 @@ function one(o: Parts, what: string, i: number) {
     case 'roots': for (let j = 0; j < 3; j++) o.plain(new THREE.ConeGeometry(0.026, 0.2, 7), 0xb08a5e, [0, 0.025, (j - 1) * 0.045], [0, j * 0.3, H]); break
     case 'mushrooms': for (let j = 0; j < 3; j++) { const x = Math.cos(j * 2.2) * 0.05, z = Math.sin(j * 2.2) * 0.05, h = 0.06 + 0.02 * j; o.plain(rod(0.011, 0.015, h), 0xe9dcc2, [x, h / 2, z]); o.plain(new THREE.SphereGeometry(0.04, 12, 7, 0, 6.284, 0, 1.6).scale(1, 0.75, 1), j % 2 ? 0xb5612c : 0xc7793a, [x, h, z]) } break
     case 'herbs': bunch(o); break
+    case 'grubs': for (let j = 0; j < 3; j++) o.plain(ball(0.012, 6, 5), 0xe9dfc4, [(j - 1) * 0.017, 0.011, 0.005 * (j % 2)]); break
     case 'seeds': for (let j = 0; j < 10; j++) o.plain(ball(0.008, 5, 4), 0xc8ab6a, [Math.cos(j * 2.4) * 0.006 * j, 0.008, Math.sin(j * 2.4) * 0.006 * j]); break
     case 'fish': o.plain(ball(1, 14, 9).scale(0.15, 0.03, 0.045), 0x8a9aa0, [0, 0.03, 0]); o.plain(new THREE.ConeGeometry(0.05, 0.08, 4).scale(1, 1, 0.25), 0x74858c, [-0.17, 0.03, 0], [H, 0, -H]); o.plain(ball(0.008, 6, 5), 0x111111, [0.11, 0.045, 0.02]); break
     case 'sharp stone': o.stone(0.065, [0, 0.02, 0], 0.3, [0.5, 0.5, 0.54], false); break

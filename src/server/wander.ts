@@ -3,7 +3,7 @@ import { dayNumber, HOUR, hourOf } from '../shared/clock.ts'
 import { stuff, type Action, type FormName, type Have } from '../shared/craft.ts'
 import { design, homesOf, inPot, outOf, partOf, quality, roofed, siteFor, walkable, type Built, type Home } from '../shared/made.ts'
 import { awakeHours, LOW, needs, type Stroke, wideAwake } from '../shared/state.ts'
-import { sourcesNear } from '../shared/nature.ts'
+import { grubsNear, sourcesNear } from '../shared/nature.ts'
 import { knownPlaces, knownSources, knownWater, standAt } from '../shared/seen.ts'
 import { rainAt, yearAt, yearDay } from '../shared/seasons.ts'
 import type { World } from './world.ts'
@@ -178,6 +178,9 @@ export class Sense {
     if (winter && this.#base && Object.keys(all).some(good) && this.#to(this.#base, 1.2)) { const k = Object.keys(this.#t.have()).find(good); if (k) this.#w.eat(k); return this.#busy() }
     if (winter && this.#base && Object.keys(all).some(good)) return true
     if (grows) { if (this.#to(grows.at, 0.9)) { this.#w.eat(grows.k); return this.#busy() } return true }
+    // Wet ground and old wood: he opens it once at each spot in a day.
+    const dig = `dig ${Math.round(s.x / 3)},${Math.round(s.z / 3)}`, grubs = level < 40 && yearAt(now, s).snow < 0.1 && !this.#off(dig) ? grubsNear([s.x, s.z], s.taken, now, s) : undefined
+    if (grubs && ('left' in grubs || grubs.wet)) { this.#leave(dig, 24); this.#t.attempt({ action: 'dig', things: [], idea: 'grubs' }); return this.#busy() }
     const fish = this.#source('fish')
     if (fish && level < 40) { if (all.spear && !s.carry.spear && this.#base && this.#far(this.#base) < 30) { if (this.#to(this.#base, 0.8)) this.#t.gather('spear'); return true } if (this.#to(fish, 1)) { this.#t.gather('fish'); return this.#busy() } return true }
     if (this.#explore()) return true

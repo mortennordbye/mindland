@@ -59,7 +59,7 @@ function drawn(t: Tile): HTMLCanvasElement {
   const c = document.createElement('canvas'), k = SHARP / side, x = (c.width = c.height = SHARP, c.getContext('2d')!), to = (a: number, from: number) => (a - from * side) * k
   x.imageSmoothingQuality = 'high'; x.drawImage(soft, 0, 0, SHARP, SHARP)
   for (const r of t.rocks) { const u = to(r.x, t.i), v = to(r.z, t.j), w = r.r * k; x.fillStyle = '#23261f66'; x.beginPath(); x.ellipse(u + w * 0.25, v + w * 0.3, w, w * 0.85, r.x, 0, 7); x.fill(); x.fillStyle = '#8b877b'; x.beginPath(); x.ellipse(u, v, w, w * 0.85, r.x, 0, 7); x.fill(); x.fillStyle = '#b4b0a2'; x.beginPath(); x.ellipse(u - w * 0.2, v - w * 0.25, w * 0.55, w * 0.4, r.x, 0, 7); x.fill() }
-  for (const o of t.trees.sort((a, b) => a.z - b.z)) {
+  for (const o of [...t.trees].sort((a, b) => a.z - b.z)) {
     const u = to(o.x, t.i), v = to(o.z, t.j), r = Math.max(2.5, (o.model === 'great' ? 5.2 : o.model === 'olive' ? 1.6 * o.size : o.model === 'pine' ? 0.24 * o.size : 5 * o.size) * k)
     x.fillStyle = '#1d2c1255'; x.beginPath(); x.ellipse(u + r * 0.25, v + r * 0.3, r, r, 0, 0, 7); x.fill()
     if (o.model === 'pine') { // a dark star

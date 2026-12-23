@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { ground, numbers, steep, WATER, type Pt } from '../shared/land.ts'
-import { amountAt, KINDS, MATERIALS, type Material } from '../shared/nature.ts'
+import { amountAt, KINDS, MATERIALS, sourcesNear, type Material } from '../shared/nature.ts'
 import { terrain, type Source } from '../shared/terrain.ts'
 import type { State } from '../shared/state.ts'
 import { material, NO_MIRROR, tinted, type Piece } from './garden.ts'
@@ -109,7 +109,7 @@ export class Sources {
     const { x, z } = camera.position
     if (Math.hypot(x - this.#far.x, z - this.#far.z) < 2 && s.taken === this.#seen && Math.abs(now - this.#last) < 20_000) return
     this.#far.copy(camera.position); this.#seen = s.taken; this.#last = now
-    const all = terrain().sourcesNear(x, z, BUSHES), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), base = new THREE.Matrix4(), UP = new THREE.Vector3(0, 1, 0), N = new THREE.Vector3()
+    const all = sourcesNear([x, z], BUSHES), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), base = new THREE.Matrix4(), UP = new THREE.Vector3(0, 1, 0), N = new THREE.Vector3()
     for (const k of this.#kinds) {
       const list = all.flatMap(o => { const n = o.what === k.what && Math.hypot(o.at[0] - x, o.at[1] - z) < FAR ? amountAt(o, s.taken, now, s) : 0; return n ? [{ o, n }] : [] }), key = list.map(({ o, n }) => `${o.id}:${n}`).join()
       if (key === k.key) continue

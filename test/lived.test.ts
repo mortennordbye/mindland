@@ -1,20 +1,23 @@
 /** What the first long trial showed: he died with food in his paw and far from his home. The world must tell what he senses and what he has lived. */
 import assert from 'node:assert/strict'
-import { mkdtempSync } from 'node:fs'
+import { cpSync, mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { Inner } from '../src/server/inner.ts'
 import { Memory } from '../src/server/memory.ts'
+import { keepBefore } from '../src/server/revisions.ts'
+import { upgrade } from '../src/server/upgrade.ts'
 import { World } from '../src/server/world.ts'
 import { DAY, HOUR, MINUTE } from '../src/shared/clock.ts'
 import type { Have } from '../src/shared/craft.ts'
 import { rainAt } from '../src/shared/seasons.ts'
-import { blocked, canReach, waterNear } from '../src/shared/land.ts'
+import { blocked, canReach, ground, waterNear } from '../src/shared/land.ts'
 import { landmarksNear, WET } from '../src/shared/landmarks.ts'
-import { sourcesNear } from '../src/shared/nature.ts'
+import { amountAt, grubsNear, sourceOf, sourcesNear } from '../src/shared/nature.ts'
 import { allSeen, freshSeen, knownWater } from '../src/shared/seen.ts'
 import type { State } from '../src/shared/state.ts'
+import { terrain } from '../src/shared/terrain.ts'
 import { at as free, LAND, settle, shelter } from './home.ts'
 
 const DRY = (() => { let t = Date.UTC(2027, 0, 1) + 9 * HOUR; while ([0, 1, 2, 3, 4, 5, 6].some(h => rainAt(t + h * HOUR, { born: t }))) t += DAY; return t })()
@@ -48,7 +51,7 @@ test('what he ate and was well after is known to him, for as long as he lives', 
   for (let i = 0; i < 500; i++) w.state.known[`place ${i}`] = w.now() - MINUTE
   w.state.items = [{ id: 'cone', name: 'pine cone', x: w.state.x, z: w.state.z }]; w.pickUp('pine cone')
   assert(w.state.known['well roots'])
-  carry(w, {}); assert.doesNotMatch(w.describe(), /eaten roots/)
+  carry(w, {}); assert.equal(/eaten roots/.test(w.describe()), /roots/.test(w.describe().replaceAll('eaten roots', '')), 'only when there are some here')
 })
 
 test('a food that made him ill is known too, and is not called good', t => {
@@ -215,15 +218,14 @@ test('a root tastes of what it is, and he knows which food filled him the most',
   carry(w, { herbs: 1 }); assert.match(w.describe(), /Of all that you have eaten, roots filled you the most\. You have eaten herbs before|Of all that you have eaten, roots filled you the most\.\n/)
 })
 
-test('he digs with a stick, a spoon or a paw, and after many times without a worm he is told so', t => {
+test('he digs with a stick, a spoon or a paw, and he hears what is in the ground', t => {
   const w = world(t, { stick: 5 }), dig = (thing: string, idea?: string) => { w.state.activity = { kind: 'idle' }; return w.making.tries.attempt({ action: 'dig', things: [thing], on: 'soft earth', ...(idea && { idea }) }) }
   t.mock.method(Math, 'random', () => 0.9)
   assert.match(dig('1 stick'), /There is only dark earth in it here\.$/)
   w.state.items = [{ id: 'spoon', name: 'tin spoon', x: 0, z: 0 }]; w.state.holding = 'spoon'
   for (const thing of ['1 tin spoon', 'tin spoon', '1 paw']) assert.match(dig(thing), /There is only dark earth/, thing)
   assert.match(w.making.tries.attempt({ action: 'hit', things: ['1 tin spoon'] }), /^The tin spoon stays as it is/)
-  const worms = Array.from({ length: 3 }, () => { const says = dig('1 stick', 'find worms to eat'); settle(t, w); return says })
-  assert.doesNotMatch(worms[1]!, /never/); assert.match(worms[2]!, /There are no worms in it here\. You have dug many times now, and you never found one\./)
+  assert.match(dig('1 stick', 'find worms to eat'), /You open the ground a little and feel in it\. It is dry and firm here, and nothing in it moves\./)
 })
 
 test('a name ends where the sentence goes on, and he finds the thing by the first words of its name', t => {
@@ -231,4 +233,42 @@ test('a name ends where the sentence goes on, and he finds the thing by the firs
   assert.match(w.making.tries.attempt({ action: 'stack', things: ['5 sticks'], idea: 'a standing frame of sticks, held by stones at the base, to carry a roof' }), /standing frame of sticks,? for|standing frame of sticks\./)
   settle(t, w); assert.equal(w.state.built[0]!.name, 'standing frame of sticks')
   w.state.built[0]!.name = 'standing frame of sticks, held'; assert.equal(w.making.find('standing frame of sticks')?.id, w.state.built[0]!.id)
+})
+
+test('grubs are in the wet ground at the water: he digs them out, they fill him little, and the place needs a day', t => {
+  const w = world(t), s = w.state, wet: [number, number][] = []
+  for (let x = -60; x < 60; x += 2) for (let z = -60; z < 60; z += 2) { const o = grubsNear([s.x + x, s.z + z], {}, w.now(), s); if ('left' in o && ground(s.x + x, s.z + z) > 0 && waterNear(s.x + x, s.z + z, 1.4)) wet.push([s.x + x, s.z + z]) }
+  assert(wet.length > 5, `${wet.length}`)
+  const [at] = wet.filter(p => !sourcesNear(p, 2).length); [s.x, s.z] = at!; s.body.food = 20
+  const dig = () => { s.activity = { kind: 'idle' }; return w.making.tries.attempt({ action: 'dig', things: ['paws'], idea: 'worms' }) }
+  assert.match(dig(), /Something soft bends between your paws\. You have [123] grubs? now, white and fat\.$/); settle(t, w)
+  assert(w.state.carry.grubs!.n >= 1 && w.state.carry.grubs!.n <= 3); assert.match(dig(), /It is loose here, and nothing in it moves now\./); settle(t, w)
+  assert.match(w.eat('worms'), /^You ate \d grubs?\. They are soft and fat/)
+  const later = grubsNear([w.state.x, w.state.z], w.state.taken, w.now() + DAY, w.state); assert('left' in later && later.left > 0)
+  const winter = { ...s, born: s.born - 41 * DAY }; const cold = grubsNear([w.state.x, w.state.z], {}, w.now(), winter); assert('left' in cold && cold.left === 0, 'none in the frozen ground')
+})
+
+test('the roots that came later have ids of their own, and stand where nothing of the first land is', t => {
+  const w = world(t), first = terrain().sourcesNear(w.state.x, w.state.z, 200), all = sourcesNear([w.state.x, w.state.z], 200), later = all.filter(o => !first.includes(o))
+  assert.deepEqual(all.filter(o => first.includes(o)), first); assert(later.length > 20 && later.every(o => o.what === 'roots' && /:r[0-3]$/.test(o.id)))
+  for (const o of later) { assert(!first.some(f => Math.hypot(f.at[0] - o.at[0], f.at[1] - o.at[1]) < 2.6)); assert(ground(...o.at) > 0); assert.equal(sourceOf(o.id)?.at, o.at); assert(amountAt(o.id, {}, w.now(), w.state) > 0) }
+})
+
+test('three short sticks with resin: he sees why they do not stand', t => {
+  const w = world(t, { stick: 3, resin: 2 }); t.mock.method(Math, 'random', () => 0.9)
+  assert.match(w.making.tries.attempt({ action: 'tie', things: ['3 sticks', '2 lumps of resin'], idea: 'a tripod frame of sticks bound with resin for a shelter' }), /hold together at the top for a moment\. They are short/)
+})
+
+test('a life that was saved before the new roots keeps its things, its places and all that it knows of the land', t => {
+  for (const name of ['v1', 'v2', 'v3']) {
+    const dir = join(mkdtempSync(join(tmpdir(), 'ai-kept-')), 'life'); cpSync(join(import.meta.dirname, 'saves', name), dir, { recursive: true })
+    const was = JSON.parse(readFileSync(join(dir, 'world.json'), 'utf8')) as State; upgrade(dir, keepBefore)
+    t.mock.timers.reset(); t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: was.body.at })
+    const w = new World(dir), s = w.state; t.after(() => w.stop())
+    assert.deepEqual([s.x, s.z, s.land], [was.x, was.z, was.land], name)
+    assert.deepEqual(s.items.map(o => [o.id, o.x, o.z]), was.items.map(o => [o.id, o.x, o.z])); assert.deepEqual(s.built.map(o => [o.id, o.what, o.x, o.z]), was.built.map(o => [o.id, o.what, o.x, o.z]))
+    assert.deepEqual([s.seen.places, s.seen.own, s.seen.things, s.taken], [was.seen.places, was.seen.own, was.seen.things, was.taken])
+    const ids = [...Object.keys(s.seen.things), ...Object.keys(s.taken)]; assert(ids.length > 5)
+    for (const id of ids) assert.deepEqual(sourceOf(id), terrain().source(id), id)
+  }
 })

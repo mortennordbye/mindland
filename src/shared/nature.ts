@@ -3,8 +3,8 @@
  * Where it is comes from terrain.ts. What he takes comes back slowly, and only as much as the season gives.
  */
 import { DAY } from './clock.ts'
-import type { Pt } from './land.ts'
-import { openedLand, terrain, type Source, type Terrain } from './terrain.ts'
+import { waterNear, type Pt } from './land.ts'
+import { openedLand, PIECE, terrain, WATER, type Source, type Terrain } from './terrain.ts'
 import { yearDay, type Since } from './seasons.ts'
 
 export const MATERIALS = ['stick', 'pole', 'log', 'leaves', 'fern', 'grass', 'reed', 'bark', 'vine', 'stone', 'flat stone', 'flint', 'clay', 'resin', 'fruit', 'berries', 'nuts', 'roots', 'mushrooms', 'herbs', 'seeds', 'fish'] as const
@@ -59,11 +59,53 @@ export function sourceOf(id: string): Source | undefined {
   const land = terrain()
   let all = byId.get(land)
   if (!all) byId.set(land, all = new Map())
-  if (!all.has(id)) { if (all.size >= MOST_IDS) all.clear(); all.set(id, /^-?\d+,-?\d+:\d+$/.test(id) ? land.source(id) : undefined) }
+  if (!all.has(id)) { if (all.size >= MOST_IDS) all.clear(); all.set(id, /^-?\d+,-?\d+:\d+$/.test(id) ? land.source(id) : /^-?\d+,-?\d+:r\d$/.test(id) ? rootsOf(land, ...(id.split(':')[0]!.split(',').map(Number) as [number, number])).find(s => s.id === id) : undefined) }
   return all.get(id)
 }
 /** What lies or grows round a point, full or empty. */
-export const sourcesNear = ([x, z]: Pt, r: number): Source[] => terrain().sourcesNear(x, z, r)
+export function sourcesNear([x, z]: Pt, r: number): Source[] {
+  const land = terrain(), out = land.sourcesNear(x, z, r)
+  for (let j = Math.floor((z - r) / PIECE); j <= Math.floor((z + r) / PIECE); j++) for (let i = Math.floor((x - r) / PIECE); i <= Math.floor((x + r) / PIECE); i++) for (const s of rootsOf(land, i, j)) if (far(s.at, x, z) <= r) out.push(s)
+  return out
+}
+
+// ---- more food than the first land had. It came later, so it has ids of its own and nothing of the first land moves: a life that is saved keeps all that it knows.
+
+const far = (at: readonly [number, number], x: number, z: number) => Math.sqrt((at[0] - x) * (at[0] - x) + (at[1] - z) * (at[1] - z))
+const more = new WeakMap<Terrain, Map<string, Source[]>>()
+/** More roots, on open ground: up to four places in a piece, one in each quarter of it. */
+function rootsOf(land: Terrain, i: number, j: number): Source[] {
+  let all = more.get(land)
+  if (!all) more.set(land, all = new Map())
+  const key = `${i},${j}`, had = all.get(key)
+  if (had) return had
+  const out: Source[] = [], side = PIECE / 2, luck = (q: number, k: number) => land.chance(2 * i + (q % 2) + land.from[0] / side, 2 * j + (q >> 1) + land.from[1] / side, k)
+  const free = (x: number, z: number) => {
+    const h = land.ground(x, z)
+    return h > 0.05 && land.kindAt(x, z) !== 'stone hill' && Math.max(Math.abs(land.ground(x + 0.5, z) - h), Math.abs(land.ground(x, z + 0.5) - h)) < 0.3
+      && !land.treesNear(x, z, 4).some(t => far([t.x, t.z], x, z) < t.trunk + 0.4) && !land.rocksNear(x, z, 5).some(o => far([o.x, o.z], x, z) < o.r + 0.4) && !land.cavesNear(x, z, 5).length && !land.sourcesNear(x, z, 2.6).length
+  }
+  for (let q = 0; q < 4; q++) if (luck(q, 500) < 0.6) for (let k = 0; k < 6; k++) {
+    const x = Math.round((i * PIECE + ((q % 2) + 0.04 + 0.92 * luck(q, 510 + k)) * side) * 100) / 100, z = Math.round((j * PIECE + ((q >> 1) + 0.04 + 0.92 * luck(q, 520 + k)) * side) * 100) / 100
+    if (free(x, z)) { out.push({ id: `${key}:r${q}`, what: 'roots', at: [x, z], area: land.kindAt(x, z) }); break }
+  }
+  if (all.size >= 600) all.clear()
+  all.set(key, out)
+  return out
+}
+
+/** Grubs live in the wet ground at the water, in about half of the squares of 4 m, and under logs and old bark. Nobody sees them before he digs. In the frozen ground there are none.
+ *  left: how many are at the best place here. wet: there is wet ground or old wood here, with or without grubs. */
+export function grubsNear([x, z]: Pt, taken: Taken, now: number, life: Since): { id: string; at: Pt; left: number } | { wet: boolean } {
+  const land = terrain(), side = 4, n = PIECE / side, spots: { id: string; at: Pt; most: number }[] = [], some = (v: number) => 1 + Math.floor(v * 3), wet = land.ground(x, z) < 0.6 && !!waterNear(x, z, 2)
+  const a = Math.floor(x / side), b = Math.floor(z / side), i = Math.floor(a / n), j = Math.floor(b / n), luck = (k: number) => land.chance(a + land.from[0] / side, b + land.from[1] / side, k)
+  if (wet && luck(530) < 0.6) spots.push({ id: `${i},${j}:g${(b - j * n) * n + a - i * n}`, at: [x, z], most: some(luck(533)) })
+  const wood = land.sourcesNear(x, z, 2).filter(s => s.what === 'log' || s.what === 'bark')
+  for (const s of wood) { const luck = (k: number) => land.chance(Math.round(s.at[0] * 100) + land.from[0] * 100, Math.round(s.at[1] * 100) + land.from[1] * 100, k); if (luck(534) < 0.7) spots.push({ id: s.id.replace(':', ':w'), at: s.at, most: some(luck(535)) }) }
+  const warm = inSeason('roots', now, life) > 0
+  const all = spots.map(({ most, ...o }) => { const t = taken[o.id]; return { ...o, left: warm ? Math.floor(Math.min(most, t ? t.left + (most * Math.max(0, now - t.at)) / DAY : most) + 1e-6) : 0 } }).sort((a, b) => Number(b.left > 0) - Number(a.left > 0) || far(a.at, x, z) - far(b.at, x, z))
+  return all[0] ?? { wet: wet || wood.length > 0 }
+}
 /** Some things are rare, and there is more of them in one place far from where his life began. */
 const RARE = new Set<Material>(['flint', 'nuts', 'clay', 'resin'])
 const mostOf = (s: Source) => {
