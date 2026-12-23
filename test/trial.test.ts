@@ -79,6 +79,10 @@ test('the limit of money stops the trial before it is passed, and failures stop 
   await liveTrial({ dir: a, trial: poor, client: simple().client, see })
   assert.match(poor.ended, /limit of \$0.015/); assert(poor.spent > 0 && poor.spent <= 0.015)
   const log = console.error; console.error = () => {}
+  // A dream still comes when little is left. When it does not fit any more, that ends the trial at once.
+  const dreams = (dollars: number, spent: number) => { const trial = fresh({ dollars, spent, dreams: 'claude-sonnet-5-6' }), dir = folder(); return liveTrial({ dir, trial, client: simple().client, see, stop: () => new Memory(dir).dreams.length > 0 }).then(() => ({ trial, dreams: new Memory(dir).dreams.length })) }
+  const near = await dreams(1, 0.88), over = await dreams(1, 0.98)
+  assert.equal(near.dreams, 1); assert.equal(over.dreams, 0); assert.match(over.trial.ended, /limit of \$1 is reached/); assert(over.trial.spent <= 1)
   const broken = fresh(); await liveTrial({ dir: folder(), trial: broken, client: { messages: { create: async () => { throw new Error('No line') } } }, see })
   console.error = log
   assert.match(broken.ended, /Four things in a row did not work: No line/); assert.equal(broken.failed, 4)

@@ -7,7 +7,7 @@ import { Memory, words as wordsOf } from '../src/server/memory.ts'
 import { TOOLS } from '../src/server/mind.ts'
 import { clockTime, DAY, dayNumber, HOUR } from '../src/shared/clock.ts'
 import { LOW, type State } from '../src/shared/state.ts'
-import type { Trial } from './trial.ts'
+import type { Trial, Visit } from './trial.ts'
 
 // All that he, a visitor or an error says goes through this before it is in the page.
 const esc = (t: unknown) => String(t).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`)
@@ -91,6 +91,8 @@ export function loops(steps: Step[]): { at: number; what: string; times: number 
   return out
 }
 const flat = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+/** What a visitor says. without: when the letter could not be left, because there was no mailbox. */
+export const saysOf = (v: Visit, t: { unsent?: boolean }) => (v.letter ? [v.letter] : (t.unsent && v.without) || v.says!)
 /** Sentences that he says more than twice. */
 export function repeated(lines: Said[]): { text: string; times: number }[] {
   const seen = new Map<string, { text: string; times: number }>()
@@ -125,11 +127,11 @@ export function report(dir: string): string {
   const visits = trial.visits.map((v, i) => {
     const said = trial.said.filter(d => d.visit === i).sort((a, b) => a.line - b.line)
     if (!said.length) return ''
-    const texts = v.letter ? [v.letter] : v.says!, next = Math.min(Infinity, ...trial.said.filter(d => d.visit === i + 1).map(d => d.at)), answers: string[] = []
+    const texts = saysOf(v, trial), next = Math.min(Infinity, ...trial.said.filter(d => d.visit === i + 1).map(d => d.at)), answers: string[] = []
     const heard = (s: Step, text: string) => s.heard?.some(h => h === text || h.endsWith(`: ${text}`)), got = (n: number) => thoughts.findIndex(s => heard(s, texts[n]!) && s.at >= said[0]!.at)
     const talk = said.map((d, n) => {
       const line = `<p class="them"><b>${esc(v.name || 'A voice')}</b> ${esc(texts[d.line]!)}</p>`
-      if (v.letter) { const s = thoughts.find(s => s.at >= d.at && s.did?.some(d => d.name === 'read_letter')); return `${line}<p class="q">${s ? `He read a letter on ${esc(when(s.at))}.` : 'He has not read it.'}</p>` }
+      if (v.letter) { const s = thoughts.find(s => s.at >= d.at && s.did?.some(d => d.name === 'read_letter')); return `${line}<p class="q">${s ? `He read a letter on ${esc(when(s.at))}.` : trial.unsent ? 'There was no mailbox, so nobody could leave it.' : 'He has not read it.'}</p>` }
       const at = got(d.line)
       if (at < 0) return `${line}<p class="q">He has not heard it yet.</p>`
       const until = got(said[n + 1]?.line ?? -1), own: string[] = []

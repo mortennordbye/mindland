@@ -8,6 +8,7 @@ import { feelingOf, needs, type Needs } from '../shared/state.ts'
 import type { Step } from './journal.ts'
 import { load, save } from './keep.ts'
 import { words, type Memory, type Moment } from './memory.ts'
+import { howFar } from './sights.ts'
 import type { Speech } from './speech.ts'
 import { tone, type With } from './taste.ts'
 import type { World } from './world.ts'
@@ -39,13 +40,12 @@ export class Inner {
 
   /** Nobody feels metres or minutes. Far places are told only at a start, and a bird that hops is no news. What a voice says stays as it is. */
   soften(text: string, first: boolean): string {
-    const far = (m: number) => (m < 1.5 ? 'close' : m < 5 ? 'a few steps away' : m < 12 ? 'not far' : 'far away')
     return text.split('\n').map(l => {
-      if (l.includes(': "')) return l
+      if (/(says|said): "/.test(l)) return l
       if (!first && l.startsWith('Around you: ')) { const near = l.slice(12, -1).split('; ').filter(p => Number(/\(([\d.]+) m,/.exec(p)?.[1] ?? 0) < 6); l = near.length ? `Around you: ${near.join('; ')}.` : '' }
       if (!first && l.startsWith('Places you know further away: ')) l = ''
       if (l.startsWith('Animals near you: ')) l = `Animals near you: ${[...new Set(l.slice(18, -1).split('; ').map(a => (a.includes('hedgehog') ? a : a.replace(/ \(.*/, ''))))].sort().join('; ')}.`
-      return l.replace(/([\d.]+) m, /g, (_, m: string) => `${far(Number(m))}, `)
+      return l.replace(/([\d.]+) m, /g, (_, m: string) => `${howFar(Number(m))}, `)
     }).filter(Boolean).join('\n')
   }
   /** The time comes with a new hour, or when there is nothing else. */

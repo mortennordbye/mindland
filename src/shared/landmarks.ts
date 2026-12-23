@@ -5,15 +5,15 @@
 import { blocked, caveToWorld, cellPt, ground, keeper, land, nearestFree, reachedFrom, STAGE, waterNear, WADE, WATER, type Grid, type Place, type Pt, type Work } from './land.ts'
 import { PIECE, terrain, type Piece, type Terrain } from './terrain.ts'
 
-export const LANDMARKS = ['lake', 'pool', 'river', 'ford', 'cave', 'great tree', 'tall rocks', 'thick pines', 'berry bushes', 'clay bank', 'long grass'] as const
+export const LANDMARKS = ['lake', 'pool', 'river', 'ford', 'cave', 'great tree', 'tall rocks', 'thick pines', 'berry bushes', 'clay bank', 'long grass', 'stream'] as const // a stream is no landmark of the land: he knows it from where he drank
 export type LandmarkName = (typeof LANDMARKS)[number]
 export type Landmark = Required<Omit<Place, 'surface' | 'name'>> & { name: LandmarkName }
 /** high and far: how tall it is, and from how far he can see it on a clear day. */
 const LOOKS: Record<LandmarkName, [high: number, far: number]> = {
-  lake: [0.1, 34], pool: [0.1, 24], river: [0.1, 20], ford: [0.2, 16], cave: [1.6, 28], 'great tree': [8, 45], 'tall rocks': [3, 32], 'thick pines': [8, 36], 'berry bushes': [1.3, 30], 'clay bank': [0.6, 24], 'long grass': [1, 28],
+  lake: [0.1, 34], pool: [0.1, 24], river: [0.1, 20], ford: [0.2, 16], cave: [1.6, 28], 'great tree': [8, 45], 'tall rocks': [3, 32], 'thick pines': [8, 36], 'berry bushes': [1.3, 30], 'clay bank': [0.6, 24], 'long grass': [1, 28], stream: [0.1, 20],
 }
 /** Where there is water to drink. A ford is a part of a river, and there is water too, but it is not where he goes to drink. */
-export const WET: ReadonlySet<string> = new Set<LandmarkName>(['lake', 'pool', 'river'])
+export const WET: ReadonlySet<string> = new Set<LandmarkName>(['lake', 'pool', 'river', 'stream'])
 /** He can see a landmark from no further away than this. */
 export const FURTHEST = Math.max(...Object.values(LOOKS).map(l => l[1]))
 

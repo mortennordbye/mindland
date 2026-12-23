@@ -197,6 +197,18 @@ test('he dreams once in a long sleep, and wakes with what stayed and with who he
   assert.match(morning, /Who you are, in your own words:.{0,4}I am the one who lights the fire/); assert.match(morning, /You dreamed: The pool was full of marbles/)
 })
 
+test('the night gets what really came of his acts, and not only the plan that was in his head', async t => {
+  const plan = 'Curls of dry bark from the great tree. Keep them in the basket.'
+  const { mind, sent, world, memory, journal } = setup(t, [{ content: [call('gather', { in_your_head: plan, what: 'bark' })] }, { content: [call('turn', { in_your_head: 'There is a bird.', degrees: 20 })] }, night()])
+  await mind.think(); await mind.think()
+  const { id: _, ...step } = journal.steps.at(-1)!
+  journal.write({ ...step, self: ['A spark, please.'], did: [{ name: 'try', input: { action: 'hit' }, result: 'There is a dull sound. No spark comes.', ok: true }] })
+  asleep(world); await mind.dream()
+  const day = JSON.stringify(sent.at(-1)!.messages)
+  assert.match(day, /Keep them in the basket\. What came of it: There is no bark/); assert.match(day, /A spark, please\. What came of it: There is a dull sound/)
+  assert.match(day, /There is a bird\.\\n/); assert(memory.dreams.length)
+})
+
 test('the end of the night: the new wish finds room, a few words do not replace who he is, and a very long thought is cut', async t => {
   const long = 'I am the one who lights the fire. '.repeat(10).trim(), changes = [{ number: 0, wish: 'See the sea', is: 'new' }, { number: 99, wish: 'Learn to sing', is: 'changed' }, { number: 1, wish: '', is: 'let go' }, { number: 2, wish: '', is: 'came true' }, { number: 3, wish: 'Swim far', is: 'changed' }]
   const { mind, sent, world, memory } = setup(t, [{ content: [{ type: 'text', text: `begin ${'x'.repeat(42_000)}` }, call('talk_to_yourself', { words: `aloud ${'y'.repeat(42_000)}` })] }, night({ i_am: 'I am.', wishes: changes })])

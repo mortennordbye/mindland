@@ -6,6 +6,7 @@ import type { State } from '../src/shared/state.ts'
 import { homeland, openLand, PIECE } from '../src/shared/terrain.ts'
 import { Fly, freeSide, hidden } from '../src/web/fly.ts'
 import { open } from '../src/web/known.ts'
+import { HOLD, paws } from '../src/web/paws.ts'
 import { sameWorld } from '../src/web/life.ts'
 import { enough, heard } from '../src/web/words.ts'
 
@@ -53,6 +54,16 @@ test('a letter does not stay down when Cmd goes up', t => {
   for (let i = 0; i < 60; i++) fly.move(0.05)
   const z = camera.position.z; fly.move(0.05)
   assert(Math.abs(camera.position.z - z) < 0.01, 'and stops')
+})
+
+test('his two paws are round the thing that he holds, low in what he sees', () => {
+  const p = paws(), c = new THREE.PerspectiveCamera(70, 4 / 3, 0.05, 50), skin: THREE.Vector3[] = []
+  assert.equal(p.visible, false)
+  p.position.set(...HOLD); p.updateMatrixWorld(true); c.updateMatrixWorld()
+  p.traverse(o => { if (o instanceof THREE.Mesh) { o.geometry.computeBoundingSphere(); skin.push(o.localToWorld(o.geometry.boundingSphere!.center.clone())) } })
+  const thing = new THREE.Vector3(...HOLD), near = skin.filter(v => v.distanceTo(thing) < 0.09)
+  assert(near.some(v => v.x < -0.02) && near.some(v => v.x > 0.02), 'a paw on each side')
+  for (const v of near) { const s = v.clone().project(c); assert(Math.abs(s.x) < 0.4 && s.y > -1 && s.y < -0.3, `in the picture and low: ${s.x} ${s.y}`) }
 })
 
 test('a visitor reads what is true: he sleeps, he has no mind, or it was enough for now', () => {

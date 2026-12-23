@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve, sep } from 'node:path'
 import Anthropic from '@anthropic-ai/sdk'
 import { admin } from '../src/server/admin.ts'
-import { hasPrice, priceOf, Purse } from '../src/server/cost.ts'
+import { ANSWER, hasPrice, priceOf, Purse, sizeOf } from '../src/server/cost.ts'
 import { Eyes } from '../src/server/eyes.ts'
 import { Journal, type Step } from '../src/server/journal.ts'
 import { load, save } from '../src/server/keep.ts'
@@ -23,15 +23,15 @@ import { openWindow, outside, own } from '../src/server/window.ts'
 import { World } from '../src/server/world.ts'
 import { clockTime, DAY, dayNumber, HOUR, hourOf, MINUTE, until } from '../src/shared/clock.ts'
 import { live, needs, type View } from '../src/shared/state.ts'
-import { report } from './report.ts'
+import { report, saysOf } from './report.ts'
 import { Virtual } from './virtual.ts'
 
-export type Visit = { day: number; hour: number; name: string; says?: string[]; letter?: string; test?: { about: string; expect?: string[]; never?: string[] } }
+export type Visit = { day: number; hour: number; name: string; says?: string[]; letter?: string; without?: string[]; test?: { about: string; expect?: string[]; never?: string[] } }
 /** What the trial itself must know to go on later. */
 export type Trial = {
   start: number; now: number; days: number; dollars: number; gap: number; model: string; dreams?: string
   spent: number; seconds: number; failed: number // seconds: of real time. failed: requests and pictures
-  visits: Visit[]; said: { visit: number; line: number; at: number }[]; ended: string
+  visits: Visit[]; said: { visit: number; line: number; at: number }[]; unsent?: true; ended: string
   died?: string // why his life ended, when it did
 }
 const root = join(import.meta.dirname, '..')
@@ -62,6 +62,9 @@ export async function liveTrial({ dir, trial, client, see, dist, port = 0, stop 
   const note = (what: string, ms: number) => appendFileSync(join(dir, 'trial-times.jsonl'), JSON.stringify({ at: clock.now(), what, ms: Math.round(ms) }) + '\n')
   // The most that one request can cost: a long conversation that is not in the cache yet, and the longest answer.
   const most = (model: string) => priceOf(model, { input_tokens: 30_000, output_tokens: 6000, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, cache_creation: null } as Anthropic.Usage) * 1.5
+  // A dream is one request of its own, so its real size is known. An answer of 2000 tokens is twice the longest dream so far.
+  const costs = (p: Parameters<Client['messages']['create']>[0]) => p.output_config?.format ? priceOf(p.model, { input_tokens: sizeOf(p) * 1.3, output_tokens: ANSWER, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, cache_creation: null } as Anthropic.Usage) : most(p.model)
+  let used = false // the next request does not fit in the money: the trial ends, and he does not live on without his dreams
   const wrong: Record<string, number> = {} // failures in a row, for each kind
   let mind: Mind | undefined, trouble = '', thoughts = 0
   const measured = async <T>(what: string, work: () => Promise<T>): Promise<T> => {
@@ -69,7 +72,7 @@ export async function liveTrial({ dir, trial, client, see, dist, port = 0, stop 
     try { const r = await clock.hold(work); wrong[what] = 0; note(what, performance.now() - t); return r } catch (e) { wrong[what] = (wrong[what] ?? 0) + 1; trial.failed++; trouble = e instanceof Error ? e.message : String(e); throw e }
   }
   const careful: Client = { messages: { create: p => measured(p.output_config?.format ? 'dream' : 'thought', async () => {
-    if (trial.spent + most(p.model) > trial.dollars) throw new Error('The money of this trial is used')
+    if ((used = trial.spent + costs(p) > trial.dollars)) throw new Error('The money of this trial is used')
     const m = await client.messages.create(p)
     trial.spent += priceOf(p.model, m.usage)
     keep()
@@ -103,18 +106,19 @@ export async function liveTrial({ dir, trial, client, see, dist, port = 0, stop 
   const visitors = async () => {
     const first = trial.start - hourOf(trial.start) * HOUR
     for (const [i, v] of trial.visits.entries()) {
-      const lines = v.letter ? [v.letter] : v.says!, at = first + (v.day - 1) * DAY + v.hour * HOUR
-      for (const [n, words] of lines.entries()) {
+      const at = first + (v.day - 1) * DAY + v.hour * HOUR
+      for (let n = 0; n < saysOf(v, trial).length; n++) {
+        const words = saysOf(v, trial)[n]!
         if (trial.said.some(d => d.visit === i && d.line === n)) continue
         await clock.wait(at - clock.now())
         // A visitor who sees that he sleeps waits, but not for ever.
         for (const t = clock.now(); !v.letter && world.state.activity.kind === 'sleep' && clock.now() - t < 10 * HOUR;) await clock.wait(5 * MINUTE)
         if (!v.letter) world.watch(true)
         trial.said.push({ visit: i, line: n, at: clock.now() })
-        if (v.letter) world.wild.post(words, v.name); else world.hear(words, v.name)
+        if (v.letter) { if (world.state.built.some(b => b.what === 'mailbox')) world.wild.post(words, v.name); else trial.unsent = true } else world.hear(words, v.name)
         print(`  Day ${dayNumber(trial.start, clock.now())}, ${clockTime(clock.now())}: ${v.name || 'A voice'} ${v.letter ? 'writes' : 'says'}: ${words}`)
         await clock.wait(Math.max(2.5 * trial.gap, 300) * 1000) // time for an answer or two
-        if (n === lines.length - 1) world.watch(false)
+        if (n === saysOf(v, trial).length - 1) world.watch(false)
       }
     }
   }
@@ -131,7 +135,7 @@ export async function liveTrial({ dir, trial, client, see, dist, port = 0, stop 
   await clock.run(end, () => {
     const death = deathOf(dir)
     trial.died = death?.why
-    trial.ended = death ? `He died: ${death.why}.` : clock.now() >= end ? 'All days are lived.' : trial.spent + most(trial.model) > trial.dollars ? `The limit of $${trial.dollars} is reached.` : Object.values(wrong).some(n => n >= 4) ? `Four things in a row did not work: ${trouble}` : stop() ? 'You stopped it.' : ''
+    trial.ended = death ? `He died: ${death.why}.` : clock.now() >= end ? 'All days are lived.' : used || trial.spent + most(trial.model) > trial.dollars ? `The limit of $${trial.dollars} is reached.` : Object.values(wrong).some(n => n >= 4) ? `Four things in a row did not work: ${trouble}` : stop() ? 'You stopped it.' : ''
     return !!trial.ended
   })
   trial.ended ||= 'All days are lived.'

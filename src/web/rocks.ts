@@ -7,8 +7,8 @@ import { ROW } from './worker.ts'
 
 type Spot = { x: number; y: number; z: number; turn: number; s: number }
 type Rocky = Piece & { m: number }
-/** Metres from the camera: up to where a rock has its own shape, any shape at all, and up to where small stones and caves are drawn. */
-const NEAR = 75, FAR = 230, SMALL = 46, CAVES = 190
+/** Metres from the camera: up to where a rock has its own shape, any shape at all (further when the camera is high and the haze thin), and up to where small stones and caves are drawn. */
+const NEAR = 75, FAR = 230, FROM_HIGH = 330, SMALL = 46, CAVES = 190
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), P = new THREE.Vector3(), S = new THREE.Vector3()
 
 /** Copies of one shape. There is always room for all of them. */
@@ -37,6 +37,7 @@ export class Rocks {
   #small = new WeakMap<Loaded, { wet: (Spot & { k: number })[]; flat: Spot[] }>()
   #at = [1e6, 0]
   #changed = -1
+  #reach = FAR
 
   constructor(rock: Rocky[], mats: THREE.Material[]) {
     this.#shapes = rock.map(r => ({ rock: r, many: new Many(r.g, mats[r.m]!, this.root) }))
@@ -72,12 +73,12 @@ export class Rocks {
   }
 
   update(camera: THREE.Camera, land: Pieces) {
-    const { x, z } = camera.position
-    if (Math.hypot(x - this.#at[0]!, z - this.#at[1]!) < 6 && land.changed === this.#changed) return
-    this.#at = [x, z]; this.#changed = land.changed
+    const { x, y, z } = camera.position, up = y - Math.max(0, ground(x, z)), reach = up > (this.#reach > FAR ? 10 : 14) ? FROM_HIGH : FAR
+    if (Math.hypot(x - this.#at[0]!, z - this.#at[1]!) < 6 && land.changed === this.#changed && reach === this.#reach) return
+    this.#at = [x, z]; this.#reach = reach; this.#changed = land.changed
     const by: Spot[][] = this.#shapes.map(() => []), big = this.#shapes.flatMap((s, i) => (s.rock.m === 0 ? [i] : [])), far: Spot[] = [], caves: Spot[] = [], flat: Spot[] = []
     const put = (x: number, z: number, size: number, turn: number, sink: number, k: number) => { const n = big[k % big.length]!; by[n]!.push({ x, y: ground(x, z) - size * sink, z, turn, s: size / this.#shapes[n]!.rock.long }) }
-    for (const l of land.near(x, z, FAR)) {
+    for (const l of land.near(x, z, reach)) {
       for (const r of l.piece.rocks) { if (Math.hypot(r.x - x, r.z - z) < NEAR) put(r.x, r.z, r.size, r.turn, 0.06, Math.floor(r.turn * 97)); else far.push({ x: r.x, y: ground(r.x, r.z), z: r.z, turn: r.turn, s: r.size }) }
       for (const c of l.piece.caves) {
         const d = Math.hypot(c.x - x, c.z - z), turn = caveTurn(c), to = (u: number, v: number) => [c.x + u * Math.cos(turn) + v * Math.sin(turn), c.z - u * Math.sin(turn) + v * Math.cos(turn)] as const

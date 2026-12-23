@@ -60,7 +60,7 @@ test('it carries a thing from one place to another', t => {
   assert.match(w.pickUp('red cap'), /too far/)
   go(t, w, 'red cap')
   assert.equal(w.pickUp('red cap'), 'You hold the red cap.')
-  assert.match(w.pickUp('smooth stone'), /full/)
+  assert.equal(w.pickUp('smooth stone'), 'You hold the red cap already. One paw does not hold the smooth stone too.')
   w.walkTo('lake'); t.mock.timers.tick(60_000)
   w.putDown()
   const cap = w.state.items.find(i => i.id === 'cap')!
