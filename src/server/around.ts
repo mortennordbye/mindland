@@ -4,17 +4,21 @@ import { homesOf, placesOf } from '../shared/made.ts'
 import { KINDS, MATERIALS } from '../shared/nature.ts'
 import type { State } from '../shared/state.ts'
 
+const HOMES = 2, LONG_WAY = 90 // so many homes that he is away from are told, and from so many metres on it is a long way back
 const NEAR = 25, FAR_PLACES = 8, HERE = 8, MOST = 7
 /** What he knows of the land round him, in lines. What is far away has no distance, so that the line stays the same while he walks and is told only once. */
 export function around(s: State, where: (x: number, z: number) => string): string {
   const far = ([x, z]: readonly [number, number]) => Math.hypot(x - s.x, z - s.z), mine = placesOf(s), homes = homesOf(s.built)
   // What he made and what stands near him has its own line. Of the rest of his things the nearest one of each name.
   const all = knownPlaces(s).filter(p => { const o = mine.find(m => m.name === p.name && m.at[0] === p.at[0] && m.at[1] === p.at[1]); return !o || homes.some(h => h.x === p.at[0] && h.z === p.at[1]) || (far(p.at) >= 9 && !mine.some(m => m.name === p.name && far(m.at) < far(p.at))) })
-  const near = all.filter(p => far(p.at) < NEAR), away = all.filter(p => far(p.at) >= NEAR)
+  // His home never falls out of what he knows, so it has a line of its own, however far he goes.
+  const home = all.filter(p => homes.some(h => h.x === p.at[0] && h.z === p.at[1]) || (!homes.length && s.built.some(b => /^bed/.test(b.what) && b.left <= 0 && b.x === p.at[0] && b.z === p.at[1])))
+  const near = all.filter(p => far(p.at) < NEAR), away = all.filter(p => far(p.at) >= NEAR && !home.includes(p)), left = home.filter(p => far(p.at) >= NEAR).sort((a, b) => far(a.at) - far(b.at)).slice(0, HOMES)
   const list = away.length > FAR_PLACES ? new Set([...away].sort((a, b) => far(a.at) - far(b.at)).slice(0, FAR_PLACES)) : null
   const out: string[] = [], fresh = s.seen.news.flatMap(n => all.filter(p => p.id === n && far(p.at) >= NEAR))
   if (near.length) out.push(`Around you: ${near.map(p => `${p.name} (${where(...p.at)})`).join('; ')}.`)
   if (fresh.length) out.push(`You see something in the distance: ${fresh.map(p => `${p.name} (${where(...p.at)})`).join('; ')}.`)
+  for (const p of left) out.push(`${/^\p{Lu}/u.test(p.name) ? p.name : `Your ${p.name}`} is ${far(p.at) > LONG_WAY ? 'a long way from here' : 'far from here'}.`)
   if (away.length) out.push(`Places you know further away: ${[...new Set(away.filter(p => !list || list.has(p)).map(p => p.name))].join(', ')}.`)
   // Of each kind only the nearest one.
   const seen = knownSources(s), here = MATERIALS.flatMap(what => { const o = seen.filter(o => o.what === what && s.seen.things[o.id]! > 0 && far(o.at) < HERE).sort((a, b) => far(a.at) - far(b.at))[0]; return o ? [o] : [] }).sort((a, b) => far(a.at) - far(b.at)).slice(0, MOST)

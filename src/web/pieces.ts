@@ -27,7 +27,7 @@ function groundOf(m: Made, level: number): THREE.BufferGeometry {
   const put = (o: number, a: number, b: number, down: number) => { // a and b count points of the finest grid
     const k = b * ROW + a, y = h[k]! / 1000, i = Math.min(CELLS - 2, Math.floor(a / per)), j = Math.min(CELLS - 2, Math.floor(b / per)), u = a / per - i, v = b / per - j, c = (j * CELLS + i) * M, mix = (q: number) => (m.mix[c + q]! * (1 - u) + m.mix[c + M + q]! * u) * (1 - v) + (m.mix[c + CELLS * M + q]! * (1 - u) + m.mix[c + (CELLS + 1) * M + q]! * u) * v
     p[3 * o] = a * STEP; p[3 * o + 1] = y - down; p[3 * o + 2] = b * STEP
-    const x = m.slopes[2 * k]!, z = m.slopes[2 * k + 1]!
+    const s = step < 4 ? m.slopes : m.wide, e = step < 4 ? 2 * k : 2 * ((b / 4) * ((ROW - 1) / 4 + 1) + a / 4), x = s[e]!, z = s[e + 1]!
     normal[4 * o] = x; normal[4 * o + 1] = Math.sqrt(Math.max(0, 16129 - x * x - z * z)); normal[4 * o + 2] = z
     uv[2 * o] = a * STEP * GRAIN; uv[2 * o + 1] = b * STEP * GRAIN
     for (let q = 0; q < 4; q++) k0[4 * o + q] = mix(q)
@@ -39,7 +39,10 @@ function groundOf(m: Made, level: number): THREE.BufferGeometry {
   for (let side = 0, o = n * n, e = ROW - 1; side < 4; side++) for (let q = 0; q < n; q++) { const s = q * step; put(o++, side === 0 ? s : side === 1 ? e : side === 2 ? e - s : 0, side === 0 ? 0 : side === 1 ? s : side === 2 ? e : e - s, DEEP) }
   const g = new THREE.BufferGeometry()
   g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(normal, 4, true)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('aK', new THREE.BufferAttribute(k0, 4, true)); g.setAttribute('aL', new THREE.BufferAttribute(k1, 4, true))
-  g.setIndex(indexes[level]!)
+  // A square is two triangles. On a steep bank the cut goes along the bank, or the rock wall looks like the teeth of a saw.
+  const index = indexes[level]!.clone(), I = index.array as Uint16Array, at = (o: number) => p[3 * o + 1]!
+  for (let b = 0, q = 0; b < n - 1; b++) for (let a = 0; a < n - 1; a++, q += 6) { const o = b * n + a; if (Math.abs(at(o + 1) - at(o + n)) - Math.abs(at(o) - at(o + n + 1)) > 0.3 * step) { I[q + 2] = I[q + 3] = o + n + 1; I[q + 4] = o + 1; I[q + 5] = o } }
+  g.setIndex(index)
   const mid = (low - DEEP + high) / 2
   g.boundingSphere = new THREE.Sphere(new THREE.Vector3(PIECE / 2, mid, PIECE / 2), Math.hypot(PIECE / 2, PIECE / 2, high - mid))
   return g

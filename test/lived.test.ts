@@ -1,0 +1,209 @@
+/** What the first long trial showed: he died with food in his paw and far from his home. The world must tell what he senses and what he has lived. */
+import assert from 'node:assert/strict'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { test, type TestContext } from 'node:test'
+import { Inner } from '../src/server/inner.ts'
+import { Memory } from '../src/server/memory.ts'
+import { World } from '../src/server/world.ts'
+import { DAY, HOUR, MINUTE } from '../src/shared/clock.ts'
+import type { Have } from '../src/shared/craft.ts'
+import { rainAt } from '../src/shared/seasons.ts'
+import { blocked, canReach, waterNear } from '../src/shared/land.ts'
+import { landmarksNear, WET } from '../src/shared/landmarks.ts'
+import { sourcesNear } from '../src/shared/nature.ts'
+import { allSeen, freshSeen, knownWater } from '../src/shared/seen.ts'
+import type { State } from '../src/shared/state.ts'
+import { at as free, LAND, settle, shelter } from './home.ts'
+
+const DRY = (() => { let t = Date.UTC(2027, 0, 1) + 9 * HOUR; while ([0, 1, 2, 3, 4, 5, 6].some(h => rainAt(t + h * HOUR, { born: t }))) t += DAY; return t })()
+/** He stands on free grass on a dry day of spring, and knows nothing yet. */
+function world(t: TestContext, has: Have = {}, day = 0) {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: DRY })
+  const w = new World(mkdtempSync(join(tmpdir(), 'ai-lived-'))); t.after(() => w.stop())
+  Object.assign(w.state, { born: DRY - day * DAY, woke: DRY, activity: { kind: 'idle' }, items: [], ...free(4, 4) })
+  carry(w, has)
+  return w
+}
+const carry = (w: World, has: Have) => { w.state.carry = Object.fromEntries(Object.entries(has).map(([k, n]) => [k, { n, old: 0, wet: 0 }])) }
+const NEVER = /\d (m|hours?|points?)\b|\b(should|must|need to|have to|you could|try to|game|system|percent)\b/i
+
+test('his nose tells a root from a mushroom', t => {
+  const w = world(t, { roots: 1, mushrooms: 1, herbs: 1 })
+  assert.match(w.lookAt('root'), /your mouth gets wet/); assert.match(w.lookAt('mushroom'), /does not tell you if it is good/); assert.match(w.lookAt('herbs'), /weighs almost nothing/)
+  for (const f of ['root', 'mushroom', 'herbs']) assert.doesNotMatch(w.lookAt(f), NEVER)
+})
+
+test('what he ate and was well after is known to him, for as long as he lives', t => {
+  const w = world(t, { roots: 3 })
+  t.mock.method(Math, 'random', () => 0.5)
+  w.state.body.food = 60; carry(w, { roots: 1 }); w.eat('root'); settle(t, w)
+  carry(w, { roots: 2 })
+  assert.match(w.lookAt('root'), /You have eaten this before\.$/); assert.doesNotMatch(w.describe(), /well after it/)
+  t.mock.timers.tick(3 * HOUR); assert.doesNotMatch(w.describe(), /well after it/)
+  t.mock.timers.tick(1.5 * HOUR)
+  assert.match(w.describe(), /You have eaten roots before, and you were well after it\./); assert.match(w.lookAt('root'), /well after it\.$/)
+  assert.deepEqual(w.state.events.map(e => e.text).filter(e => /^Was well/.test(e)), ['Was well after eating roots for the first time'])
+  for (let i = 0; i < 500; i++) w.state.known[`place ${i}`] = w.now() - MINUTE
+  w.state.items = [{ id: 'cone', name: 'pine cone', x: w.state.x, z: w.state.z }]; w.pickUp('pine cone')
+  assert(w.state.known['well roots'])
+  carry(w, {}); assert.doesNotMatch(w.describe(), /eaten roots/)
+})
+
+test('a food that made him ill is known too, and is not called good', t => {
+  const w = world(t, { mushrooms: 1 }), { state: s } = w
+  s.activity = { kind: 'eat', what: 'mushrooms', food: 6, drink: 0, ill: true, start: w.now(), until: w.now() + 1000 }
+  carry(w, { mushrooms: 1 }); w.changed(); w.again(); t.mock.timers.tick(2000)
+  assert(w.state.body.sick); assert.match(w.state.events.map(e => e.text).join(), /Became ill from the mushrooms/)
+  t.mock.timers.tick(5 * HOUR); carry(w, { mushrooms: 1 })
+  assert.match(w.describe(), /You were ill one time after you ate mushrooms\./); assert.match(w.lookAt('mushroom'), /ill after it\.$/); assert.doesNotMatch(w.describe(), /well after it/)
+})
+
+test('his home never falls out of what he knows, however far he goes and whatever he calls it', t => {
+  const w = world(t), s = w.state, h = shelter(w)
+  s.seen = allSeen(LAND.at, 260)
+  assert.doesNotMatch(w.describe(), /from here\./)
+  Object.assign(s, { x: h.x + 40, z: h.z }); assert.match(w.describe(), /\nYour shelter is far from here\./)
+  Object.assign(s, { x: h.x + 190, z: h.z })
+  const says = w.describe()
+  assert.match(says, /\nYour shelter is a long way from here\./); assert.match(says, /Places you know further away: /)
+  for (const name of ['shelter', 'roof', 'reed roof', 'the roof of reeds', 'my shelter', 'my own home', 'leaning sticks']) {
+    Object.assign(s, { ...free(20, 4), activity: { kind: 'idle' } })
+    assert.match(w.walkTo(name), /^You walked to the (shelter|roof)\.$/, name)
+    const a = s.activity as Extract<State['activity'], { kind: 'walk' }>, [x, z] = a.goal ?? a.path.at(-1)!
+    assert(Math.hypot(x - h.x, z - h.z) < 3, name)
+  }
+  Object.assign(s, { x: h.x, z: h.z, activity: { kind: 'idle' } }); assert.match(w.lookAt('roof'), /cover on the sticks/)
+  assert.match(w.walkTo('bird house'), /You know no/)
+  s.built = []; assert.match(w.walkTo('roof'), /You know no "roof"/); assert.doesNotMatch(w.describe(), /shelter/)
+})
+
+test('"fire" is the one that burns, and not the cold ash beside him', t => {
+  const w = world(t), s = w.state, far = free(16, 4)
+  s.fires = [{ id: 'f1', x: s.x + 1, z: s.z, until: w.now() - 9 * HOUR }, { id: 'f2', ...far, until: w.now() + 5 * HOUR }]
+  assert.equal(w.walkTo('fire'), 'You walked to the fire.')
+  settle(t, w); assert(Math.hypot(w.state.x - far.x, w.state.z - far.z) < 2)
+})
+
+test('where he drank he finds water again, also at a stream that is no landmark', t => {
+  const w = world(t)
+  // A bank that is not at a landmark with water.
+  let bank: { x: number; z: number } | undefined
+  for (let r = 10; r < 160 && !bank; r += 3) for (let i = 0; i < 40 && !bank; i++) {
+    const x = LAND.at[0] + r * Math.cos(i * 0.157), z = LAND.at[1] + r * Math.sin(i * 0.157)
+    if (!blocked(x, z) && waterNear(x, z, 1) && !landmarksNear(x, z, 60).some(l => WET.has(l.name) && Math.hypot(l.stand[0] - x, l.stand[1] - z) < 14) && canReach(LAND.at)([x, z])) bank = { x, z }
+  }
+  assert(bank)
+  w.state.seen = { ...freshSeen() }; Object.assign(w.state, bank)
+  assert.equal(w.drink(), 'You drank water.'); settle(t, w); w.state.seen = { ...w.state.seen, news: [] }
+  Object.assign(w.state, free(4, 4))
+  assert.match(w.describe(), /(Around you|Places you know further away): .*(stream|river|lake|pool)/)
+  for (const word of ['water', 'stream', 'the stream', 'river']) { w.state.activity = { kind: 'idle' }; assert.match(w.walkTo(word), /^You walked to the (water|stream|river)\.$/, word) }
+  assert(knownWater(w.state).length)
+})
+
+test('when the food that he knew is gone, he is told where it was', t => {
+  const w = world(t), herb = sourcesNear(LAND.at, 60).find(o => o.what === 'herbs')!
+  w.state.seen = { ...allSeen(), things: { [herb.id]: 0 } }; Object.assign(w.state, free(4, 4))
+  assert.match(w.walkTo('herbs'), /^You know where there were herbs(, by the [a-z ]+)?\. When you last looked, nothing was left there\.$/)
+  w.state.seen = { ...allSeen(), things: {} }; assert.equal(w.walkTo('herbs'), 'You do not know a place with herbs.')
+})
+
+test('he feels in his belly how much a meal was, and when it is gone again', t => {
+  const w = world(t, { herbs: 1 }); t.mock.method(Math, 'random', () => 0.5)
+  w.state.body.food = 1
+  const small = w.eat('herbs'); assert.match(small, /hardly feels it\. You are almost as empty as before\.$/); settle(t, w)
+  assert.doesNotMatch(w.describe(), /nothing of it is left/)
+  t.mock.timers.tick(2 * HOUR); assert.match(w.describe(), /You ate not long ago, and nothing of it is left in your belly\./)
+  carry(w, { 'cooked roots': 4 }); w.state.body.food = 10
+  assert.match(w.eat('cooked roots'), /It lies heavy and good in your belly\.$/); settle(t, w)
+  t.mock.timers.tick(3 * HOUR); assert.doesNotMatch(w.describe(), /nothing of it is left/)
+  carry(w, { roots: 1 }); w.state.body.food = 50; assert.match(w.eat('root'), /hard and bitter\. It is a little in your belly\.$/)
+  for (const text of [small, w.describe()]) assert.doesNotMatch(text.replace(/[\d.]+ m, /g, ''), NEVER)
+})
+
+test('a spear in the water is for the fish, in his own words', t => {
+  const w = world(t, { spear: 1 }), can = canReach(LAND.at), fish = sourcesNear(LAND.at, 120).find(o => o.what === 'fish' && sourcesNear(o.at, 0.1).length)!
+  t.mock.method(Math, 'random', () => 0.5); assert(fish)
+  const tries = (on?: string, idea = '') => { w.state.activity = { kind: 'idle' }; return w.making.tries.attempt({ action: 'hit', things: ['1 spear'], ...(on && { on }), idea }) }
+  assert.equal(tries('river water', 'a fish caught in the open water for food'), 'There is no water within reach.')
+  let there = false
+  for (let r = 0.2; r < 1.4 && !there; r += 0.2) for (let i = 0; i < 24 && !there; i++) { const x = fish.at[0] + r * Math.cos(i * 0.262), z = fish.at[1] + r * Math.sin(i * 0.262); if (!blocked(x, z) && waterNear(x, z, 1.5) && can([x, z])) { there = true; Object.assign(w.state, { x, z }) } }
+  assert(there)
+  assert.match(tries('river water', 'a fish caught in the open water for food'), /You have (a|two) fish|The fish turns away faster/)
+  assert.match(tries('stream'), /fish/)
+  w.state.taken = { ...w.state.taken, [fish.id]: { at: w.now(), left: 0, what: 'fish' } }
+  assert.match(tries('water'), /meets only water\. You see no fish here\.$/)
+  assert.doesNotMatch(tries('stone'), /fish/)
+})
+
+test('the way to fire is told with the names that he sees, and only when enough is here for it', t => {
+  const w = world(t, { flint: 1, grass: 1, stick: 3 })
+  w.state.ways = [{ key: 'fire', by: 'hit', of: ['flint', 'grass', 'stick'], at: 1, times: 1 }]
+  assert.doesNotMatch(w.describe(), /You know a way/)
+  assert.match(w.making.tries.attempt({ action: 'hit', things: ['1 dark smooth stone', '1 bunch of long grass'], idea: 'fire' }), /Only one stone is there, and it hits nothing hard/)
+  carry(w, { flint: 2, grass: 1, stick: 3 }); w.state.activity = { kind: 'idle' }
+  assert.match(w.describe(), /You know a way with what you have here: fire \(dark smooth stones, long grass and sticks, hit\)\./)
+  carry(w, {})
+  w.state.seen = { ...allSeen(), things: Object.fromEntries(sourcesNear(LAND.at, 60).filter(o => o.what === 'flint').map(o => [o.id, 2])) }
+  assert.doesNotMatch(w.describe() + w.making.tries.known() + w.walkTo('flint'), /flint/); w.state.activity = { kind: 'idle' }; assert.doesNotMatch(w.making.tries.gather('flint'), /flint/)
+})
+
+test('he is told why he cannot take the grass, and where the nearest is', t => {
+  const w = world(t, { grass: 6 }), grass = sourcesNear(LAND.at, 60).find(o => o.what === 'grass' && !sourcesNear([o.at[0] + 8, o.at[1]], 1.6).some(n => n.what === 'grass'))
+  assert(grass, 'grass with a bare spot 8 metres from it')
+  w.state.seen = { ...freshSeen() }
+  w.making.tries.attempt({ action: 'spread', things: ['6 bunches of long grass'], idea: 'a soft bed' }); settle(t, w); w.state.taken = {}
+  assert.equal(w.making.tries.gather('long grass'), 'There is no loose long grass within reach. The long grass here is in the bed of long grass.')
+  w.state.built = []; Object.assign(w.state, { x: grass.at[0] + 8, z: grass.at[1], heading: Math.PI / 2 }); w.state.seen = { ...freshSeen(), things: { [grass.id]: 3 } }
+  assert.equal(w.making.tries.gather('grass'), 'There is no long grass within reach. The nearest that you have seen is not far, behind you.')
+})
+
+test('no metres reach him, also when a thing has a name with quotes', t => {
+  const w = world(t), inner = new Inner(w, new Memory(mkdtempSync(join(tmpdir(), 'ai-lived-m-'))))
+  assert.equal(inner.soften('What stands here: "the red tower" (0.8 m, in front of you).', true), 'What stands here: "the red tower" (close, in front of you).')
+  assert.equal(inner.soften('Ada says: "I am 0.8 m, tall"', true), 'Ada says: "I am 0.8 m, tall"')
+})
+
+test('in winter the ground gives no roots, and digging without an idea starts no garden', t => {
+  const w = world(t, { 'digging stick': 1 }), can = canReach(LAND.at), root = sourcesNear(LAND.at, 200).find(o => o.what === 'roots' && !blocked(...o.at) && can(o.at) && can([o.at[0] + 3, o.at[1]]))
+  assert(root, 'roots that he can walk to')
+  const dig = (idea?: string, on?: string) => { w.state.activity = { kind: 'idle' }; return w.making.tries.attempt({ action: 'dig', things: ['1 digging stick'], ...(idea && { idea }), ...(on && { on }) }) }
+  assert.match(dig(), /There is only dark earth in it here\.$/); assert.equal(w.state.built.length, 0)
+  const side = [0, 1, 2, 3, 4, 5, 6, 7].map(i => ({ x: root.at[0] + Math.cos(i * 0.785) * 0.5, z: root.at[1] + Math.sin(i * 0.785) * 0.5 })).find(p => !blocked(p.x, p.z))!
+  Object.assign(w.state, side)
+  assert.match(dig(), /root/); assert(w.state.carry.roots || w.state.activity.kind !== 'idle')
+  w.state.born = w.now() - 41 * 24 * HOUR; w.state.taken = {}; w.state.carry = { 'digging stick': { n: 1, old: 0, wet: 0 } }
+  for (const text of [dig(), dig(undefined, 'the roots'), dig('roots to eat')]) assert.match(text, /What is left of the roots is brown and soft, and there is nothing in it to eat\.$/)
+  assert.equal(w.state.built.length, 0)
+  // He walks to where they grew, and sees it when he is there.
+  Object.assign(w.state, { x: root.at[0] + 3, z: root.at[1], activity: { kind: 'idle' } }); w.state.seen = { ...allSeen(), things: { [root.id]: 3 } }
+  assert.equal(w.walkTo('roots'), 'You walked to the roots.'); settle(t, w)
+  assert.match(w.describe(), /There are no roots here now\./); assert.match(w.state.events.at(-1)!.text, /Walked to where the roots were/)
+  assert.match(dig('a garden for my seeds'), /garden bed/)
+})
+
+test('a sentence is no name, and sticks in the gap of the shelter are for the shelter', t => {
+  const w = world(t, { stick: 5 })
+  assert.match(w.making.tries.attempt({ action: 'stack', things: ['5 sticks'], idea: 'to see how high they go before they fall' }), /heap of sticks/)
+  t.mock.reset(); t.mock.timers.reset()
+  const b = world(t, { stick: 5 }), home = shelter(b), out = [1.4, 1.7, 2].flatMap(r => [0, 1, 2, 3, 4, 5, 6, 7].map(i => ({ x: home.x + r * Math.cos(i * 0.785), z: home.z + r * Math.sin(i * 0.785) }))).find(p => !blocked(p.x, p.z))!
+  Object.assign(b.state, out); b.state.built = b.state.built.map(o => ({ ...o, side: '' as const })) // as when he builds it himself
+  const says = b.making.tries.attempt({ action: 'stack', things: ['5 sticks'], on: 'shelter', idea: 'close the gap in the shelter with the sticks' })
+  assert.match(says, /is whole.* One side is open\. You go in and out there\./); assert(!b.state.built.some(o => o.what === 'figure'))
+})
+
+test('he puts down each thing that he names, and knows why a paw does not hold one more', t => {
+  const w = world(t, { reed: 5, bark: 2 })
+  w.making.tries.layDown('3 reeds and 1 piece of bark')
+  assert.equal(w.state.carry.reed?.n, 2); assert.equal(w.state.carry.bark?.n, 1)
+  w.state.items = [{ id: 'feather', name: 'blue feather', x: w.state.x, z: w.state.z }, { id: 'spoon', name: 'spoon', x: w.state.x, z: w.state.z }]
+  w.pickUp('blue feather'); assert.equal(w.pickUp('spoon'), 'You hold the blue feather already. One paw does not hold the spoon too.')
+})
+
+test('the green plants and the flowers of the picture are nothing to eat', t => {
+  const w = world(t)
+  assert.match(w.lookAt('green leafy plant'), /It does not smell like food\.$/)
+  assert.match(w.lookAt('white flowers'), /do not smell like food|no flowers here now/)
+})

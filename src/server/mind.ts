@@ -72,7 +72,7 @@ function lines(v: unknown, has: string[]): Stroke[] {
 }
 
 export type Client = { messages: { create(p: Anthropic.MessageCreateParamsNonStreaming): Promise<Anthropic.Message> } }
-export type Options = { world: World; client: Client; purse: Purse; see: () => Promise<Buffer>; name?: string; model: string; gap: number; memory: Memory; journal: Journal; dreams?: string } // dreams: the model for the night. Without it, the same as by day
+export type Options = { world: World; client: Client; purse: Purse; see: () => Promise<Buffer>; name?: string; model: string; gap: number; near?: number; memory: Memory; journal: Journal; dreams?: string } // dreams: the model for the night. Without it, the same as by day
 
 /** What is true about what reaches him. Not an instruction. */
 export const FACTS = ' You have the body of a raccoon, with dark grey fur, a ringed tail and paws that feel every small thing. You walk on two legs, you think and speak, and your paws can hold and make things. You live outside, between trees, grass and water. Your body needs water, food, warmth and sleep. Your days are your own. What reaches you is what you see, hear, smell, feel and remember yourself, and somebody else speaks only where it says so. What you do not say out loud is only a thought. It makes no sound, and nobody waits for it.' + KNOWS
@@ -107,7 +107,7 @@ export const NIGHT = {
 // What the animals, the seasons and the letters leave in him.
 const WILD_MARKS: [RegExp, number][] = [[/^Something new lies/, 0.35], [/comes through the grass|sits down beside you|^Named the/, 0.5], [/ate the fruit|rolled up into a ball|^A rainbow|^Snow falls/, 0.4], [/^It is (spring|summer|autumn|winter)|^The full moon|jumps out of the water/, 0.25]]
 // What happens to him without a choice becomes a memory by itself.
-const MARKS: [RegExp, number][] = [[/^Was almost dead/, 1], [/^Was in danger from/, 0.9], [/^Was (out of danger|alive and out)/, 0.7], [/^Drew a picture/, 0.45], [/^Became ill|burned|^Got a small wound/, 0.5], [/^Found out how/, 0.55], [/^Planted/, 0.3], [/^Built/, 0.45], [/^Made a fire/, 0.35], [/^Cooked/, 0.25], [/^A mailbox/, 0.5], [/^Went behind a tree/, 0.1], ...WILD_MARKS, [/^Fell asleep on the ground/, 0.25]]
+const MARKS: [RegExp, number][] = [[/^Was almost dead/, 1], [/^Was in danger from/, 0.9], [/^Was (out of danger|alive and out)/, 0.7], [/^Drew a picture/, 0.45], [/^Was well after eating/, 0.55], [/^Became ill|burned|^Got a small wound/, 0.5], [/^Found out how/, 0.55], [/^Planted/, 0.3], [/^Built/, 0.45], [/^Made a fire/, 0.35], [/^Cooked/, 0.25], [/^A mailbox/, 0.5], [/^Went behind a tree/, 0.1], ...WILD_MARKS, [/^Fell asleep on the ground/, 0.25]]
 // How near death was, he does not forget.
 const DEEP = /^Was (almost dead|in danger from|alive and out of danger)/
 const BY_ITSELF = /^(Was (almost dead|in danger|out of danger|alive)|Died of|Woke up|Became ill|Was well again|The cover of the shelter burned|Went behind a tree|Fell asleep|Went to sleep)/
@@ -115,8 +115,15 @@ const clean = (m: Anthropic.MessageParam) => (m.content as Anthropic.ContentBloc
 
 // What only looks changes nothing, also when it works.
 const LOOKS = new Set(['look_at', 'read_text', 'look_at_drawing', 'read_letter'])
-const NO = /^(There is no |There are no |There is nothing |You know no |You do not |You have no |You cannot |You carry nothing|You hold nothing|Nothing happened|Your paws are full|This tree has no |The bark is gone |The .{1,60} is too far away)/
+const NO = /^(There is no |There are no |There is nothing |You know no |You do not |You have no |You cannot |You carry nothing|You hold nothing|Nothing happened|Your paws are full|You hold the .{1,60} already\.|You know where there (was|were) |This tree has no |The bark is gone |The .{1,60} is too far away)/
 const NOTHING_CAME = /^(Tried something|Tried to make a fire|Caught no fish)/
+
+/** What he said to himself, and what really came of it when his act did not work or was a try. Without this, a plan in his head becomes a memory of something that he did. */
+function selfLines(j: Step): { at: number; text: string }[] {
+  const self = (j.self ?? []).map(text => `To yourself: ${text.slice(0, 600)}`), not = (j.did ?? []).filter(d => d.result && !INSIDE.has(d.name) && !LOOKS.has(d.name) && (d.ok === false || d.name === 'try' || NO.test(d.result) || /gave way|found no way/.test(d.result))).map(d => d.result!.slice(0, 200))
+  if (not.length) self.push(`${self.pop() ?? 'You tried something.'} What came of it: ${[...new Set(not)].join(' ')}`)
+  return self.map(text => ({ at: j.at, text }))
+}
 
 /** The thought that goes with an act, and the act without it. */
 const thoughtIn = (input: unknown) => { const t = (input as Record<string, unknown> | null)?.[HEAD]; return typeof t === 'string' ? t.trim() : '' }
@@ -406,7 +413,7 @@ export class Mind {
         ...s.events.filter(e => e.at >= from && !this.#left.events.has(`${e.at} ${e.text}`) && !/^(Said(:| something)|Wrote in the diary|Kept a thought)/.test(e.text)).map(e => ({ at: e.at, text: e.text.replace(/^Heard a voice/, 'A voice said') })),
         ...s.diary.filter(e => e.at >= from).map(e => ({ at: e.at, text: `${world.making.pages.all.length ? 'Your diary' : 'You thought'}: ${e.text}` })),
         ...journal.steps.filter(j => j.kind === 'thought' && j.at >= from && (j.stop === 'tool_use' || j.stop === 'end_turn')).flatMap(j => [
-          ...(j.self ?? []).map(text => ({ at: j.at, text: `To yourself: ${text.slice(0, 600)}` })),
+          ...selfLines(j),
           ...(j.did ?? []).filter(d => d.ok).flatMap(d => { // only what he really did
             const i = d.input as Record<string, string>
             return d.name === 'say' ? [{ at: j.at, text: `You said: "${i.words}"` }] : d.name === 'talk_to_yourself' ? [{ at: j.at, text: `To yourself: ${i.words?.slice(0, 600)}` }] : d.name === 'feel' ? [{ at: j.at, text: `You felt ${i.feeling}: ${i.why}` }] : d.name === 'remember' ? [{ at: j.at, text: `You kept: ${i.memory}` }] : []
@@ -554,17 +561,20 @@ export class Mind {
     return [result, true]
   }
 
-  /** Waits, but a voice ends the wait. */
+  /** The rest between two thoughts. When somebody looks in, he thinks more often. He is not told about it. */
+  get #gap() { const { world, gap, near = gap } = this.#o; return world.state.watched ? Math.min(gap, near) : gap }
+
+  /** Waits, but a voice ends the wait. So does somebody who begins to look in. */
   async #until(ms: number) {
     if (this.#o.world.state.unheard.length) return
     const stop = new AbortController(), heard = () => stop.abort()
-    this.#o.world.once('heard', heard)
+    this.#o.world.once('heard', heard).once('watched', heard)
     await this.#o.world.clock.wait(ms, stop.signal)
-    this.#o.world.off('heard', heard)
+    this.#o.world.off('heard', heard).off('watched', heard)
   }
 
   async live(signal?: AbortSignal): Promise<void> {
-    const { world, purse, gap } = this.#o
+    const { world, purse } = this.#o, left = () => { const gap = this.#gap; return Math.min(gap, (world.state.lastThought ?? 0) + gap - world.now()) } // a clock that was put back must not make him wait for days
     while (!signal?.aborted) {
       await world.settled()
       if (world.state.died) return // no thought and no cost any more
@@ -577,10 +587,11 @@ export class Mind {
         world.rest((24 * 60 - h * 60 - m + 1) * (60_000 / MINUTE), true) // a rest counts minutes of his day
         continue
       }
-      const wait = Math.min(gap, (world.state.lastThought ?? 0) + gap - world.now()) // a clock that was put back must not make him wait for days
+      const wait = left()
       if (wait > 0) {
         await this.#until(wait)
         if (world.state.activity.kind !== 'idle' && !world.alone) continue // the body began something by itself
+        if (!world.state.unheard.length && left() > 0) continue // somebody began to look in, or went away
       }
       if (world.state.died) return
       const began = world.now(), late = world.clock.after(SLOW, () => world.cannotAct('contact', began)) // a request can hang for long

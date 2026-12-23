@@ -210,7 +210,7 @@ const LEVEL = 'loud', ON = 'sound'
 export function openSound() {
   const button = document.createElement('button'), slider = document.createElement('input')
   let c: AudioContext | undefined, master: GainNode | undefined, sounds: Sounds | undefined, on = false, hush = false, loud = Math.min(100, Math.max(0, Number(read(LEVEL) ?? 60) || 0))
-  Object.assign(button, { textContent: 'Sound off', title: 'Turn the sound on or off. Key: V' })
+  Object.assign(button, { textContent: 'Sound: off', title: 'Turn the sound on or off. Key: V' })
   Object.assign(slider, { type: 'range', min: '0', max: '100', value: String(loud), hidden: true, title: 'How loud' })
   slider.setAttribute('aria-label', 'How loud')
   const level = () => { if (c && master) master.gain.setTargetAtTime(on && !hush && !document.hidden ? (loud / 100) ** 2 * 1.6 : 0, c.currentTime, 0.12) }
@@ -225,7 +225,7 @@ export function openSound() {
     if (on) void c!.resume()
     level()
     if (!on) setTimeout(() => { if (!on) void c?.suspend() }, 600)
-    button.textContent = on ? 'Sound on' : 'Sound off'; button.setAttribute('aria-pressed', String(on)); slider.hidden = !on
+    button.textContent = on ? 'Sound: on' : 'Sound: off'; button.setAttribute('aria-pressed', String(on)); slider.hidden = !on
     keep(ON, on ? 'on' : 'off')
   }
   button.setAttribute('aria-pressed', 'false')

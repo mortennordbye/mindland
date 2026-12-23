@@ -28,7 +28,7 @@ export const KINDS: Record<Material, Kind> = {
   vine: { most: 3, back: 9, far: 8, many: 'vines' },
   stone: { most: 5, back: 40, far: 9, many: 'stones' },
   'flat stone': { most: 3, back: 40, far: 9, many: 'flat stones' },
-  flint: { most: 2, back: 44, far: 6, many: 'flint' },
+  flint: { most: 2, back: 44, far: 6, many: 'dark smooth stones' },
   clay: { most: 6, back: 24, far: 14, many: 'clay' },
   resin: { most: 2, back: 12, far: 6, many: 'resin' },
   fruit: { most: 3, back: 4, far: 11, many: 'fruit', season: [[0, 0.7], [10, 0.5], [16, 1], [32, 1], [37, 0.3], [39, 0], [45, 0], [48, 0.7]] },

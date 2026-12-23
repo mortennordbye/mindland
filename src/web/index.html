@@ -21,7 +21,7 @@
   @container low (max-width: 519px) { #foot { grid-template: "near" auto "talk" auto "needs" auto / minmax(0, 1fr) } .past #foot { grid-template: "near" auto "past" auto "needs" auto / minmax(0, 1fr) } #foot #needs { width: auto; padding: 9px 12px 10px; grid-template-columns: 46px 1fr 62px 1fr; font-size: 13px } #foot #who { width: 98px } #foot #words, #foot #who { padding: 8px 9px } }
   #move { display: none; gap: 4px; margin-right: auto } @media (pointer: coarse) { #move { display: flex } #follow kbd { display: none } }
   #move button { background: #1b1a17cc; color: inherit; border: 0; border-radius: 8px; min-width: 38px; min-height: 40px; padding: 0 8px; font: inherit; font-size: 14px; cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none } #move button:active { background: #d9a86c; color: #1b1a17 }
-  #time p { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 9px; color: #d8d0c0 } #clock { font-size: 21px; font-weight: 600; color: #ece6da; font-variant-numeric: tabular-nums } #next { margin-left: auto; color: #cfc7b8 }
+  #time p { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 9px; color: #d8d0c0 } #clock { font-size: 21px; font-weight: 600; color: #ece6da; font-variant-numeric: tabular-nums } #whose { color: #e6c79c; font-weight: 600; overflow-wrap: anywhere } #next { margin-left: auto; color: #cfc7b8 }
   #band { position: relative; height: 12px; border-radius: 6px; margin: 8px 6px 0; background: linear-gradient(90deg, #1d2748 0 20%, #e08a5c 25%, #8fc3ea 33% 72%, #e98a4c 82%, #1d2748 88% 100%) }
   #orb { position: absolute; top: 50%; width: 24px; height: 24px; margin: -12px; border-radius: 50%; background: #ffd873; box-shadow: 0 0 0 3px #1b1a17; overflow: hidden }
   #orb.moon { background: #dfe6f5 } #orb.moon::after { content: ""; position: absolute; left: 8px; top: -3px; width: 22px; height: 22px; border-radius: 50%; background: #3a466c }
@@ -71,6 +71,8 @@
   @media (max-width: 360px) and (max-height: 640px) { body:has(#follow:not([hidden])) #open-text, .details #open-text { display: none } }
   @media (min-width: 601px) and (max-width: 900px) { .details #map { display: none } } @media (max-height: 500px) { #near { justify-content: flex-start } #follow { margin: 0 } #move { margin-right: 0 } #letter { margin-left: auto } } /* the map comes down to here */
   @media (max-width: 600px), (max-height: 500px) { .details #low, .details #post { display: none } } /* no room beside the details */
+  @media (max-height: 500px) { #head { gap: 4px } #time { padding: 6px 15px 10px } #post { bottom: 16px; max-height: calc(100vh - 76px) } #post textarea { height: 84px } }
+  @media (pointer: coarse) { #open, #admin, #show { min-height: 40px } }
   @media (max-width: 700px), (max-height: 500px) { body:has(#admin[aria-expanded=true]) :is(#head, #needs, #show, #near, #talk, #post) { display: none !important } } /* the admin page takes the screen, and only the bar of the past stays */
   @media (prefers-reduced-motion: reduce) { aside, #world, #needs i { transition: none } }
   h1 { font-size: 22px; margin: 0 } h2 { font-size: 14px; font-weight: 600; color: #d9a86c; margin: 22px 0 7px }
@@ -83,17 +85,17 @@
 </head>
 <body>
 <canvas id="world" role="img" aria-label="Wild land where a raccoon lives"></canvas>
-<p id="loading" role="status">The land loads</p>
-<div id="head"><div id="time"><p><span id="clock"></span><span id="day"></span><span id="next"></span></p><div id="band" aria-hidden="true"><i id="orb"></i></div><p id="how" role="status" hidden></p><span id="lost">No contact with the world.</span></div></div>
-<div id="bubble" aria-live="polite" hidden></div>
+<p id="loading" role="status">The land is loading</p>
+<div id="head"><div id="time"><p><span id="whose"></span><span id="next"></span></p><p><span id="clock"></span><span id="day"></span></p><div id="band" aria-hidden="true"><i id="orb"></i></div><p id="how" role="status" hidden></p><span id="lost">No contact with the world.</span></div></div>
+<div id="bubble" dir="auto" aria-live="polite" hidden></div>
 <div id="low"><div id="foot">
 <dl id="needs" title="Click or press B to hide" hidden></dl>
-<button id="show" title="Key: B" hidden>Bars</button>
+<button id="show" title="Key: B" hidden>How he is</button>
 <div id="near"><div id="move" role="group" aria-label="Fly"></div><button id="follow" title="Key: F" hidden>Back to him <kbd>F</kbd></button><button id="letter" aria-expanded="false" aria-controls="post">Letter</button></div>
-<form id="talk"><input id="who" list="names" maxlength="30" autocomplete="nickname" placeholder="Your name" aria-label="Your name. You can leave it empty"><input id="words" maxlength="300" autocomplete="off" placeholder="Say something to him" aria-label="Say something to him"><button id="send">Send</button><span id="note" role="status" hidden></span></form>
+<form id="talk"><input id="who" list="names" maxlength="30" autocomplete="nickname" dir="auto" placeholder="Your name" aria-label="Your name. You can leave it empty"><input id="words" maxlength="300" autocomplete="off" dir="auto" placeholder="Say something to him" aria-label="Say something to him"><button id="send">Send</button><span id="note" role="status" hidden></span></form>
 </div></div>
 <datalist id="names"></datalist>
-<form id="post" tabindex="-1" hidden><section id="answers" hidden><h2>Letters from him</h2><ul></ul></section><textarea id="page" rows="6" maxlength="1000" placeholder="Write a letter to him" aria-label="Your letter"></textarea><input id="from" list="names" maxlength="30" autocomplete="off" placeholder="Your name, if you want" aria-label="Your name"><span id="posted" role="status" class="quiet"></span><div><button type="button" id="shut">Close</button> <button id="deliver">Put it in his mailbox</button></div></form>
+<form id="post" tabindex="-1" hidden><section id="answers" hidden><h2>Letters from him</h2><ul></ul></section><textarea id="page" dir="auto" rows="6" maxlength="1000" placeholder="Write a letter to him" aria-label="Your letter"></textarea><input id="from" dir="auto" list="names" maxlength="30" autocomplete="off" placeholder="Your name, if you want" aria-label="Your name"><span id="posted" role="status" class="quiet"></span><div><button type="button" id="shut">Close</button> <button id="deliver">Send the letter</button></div></form>
 <p id="keys" aria-label="Keys for flying"><span><kbd data-key="KeyW ArrowUp">W</kbd><kbd data-key="KeyA ArrowLeft">A</kbd><kbd data-key="KeyS ArrowDown">S</kbd><kbd data-key="KeyD ArrowRight">D</kbd> fly</span><span><kbd data-key="Space">Space</kbd> up</span><span><kbd data-key="ShiftLeft ShiftRight">Shift</kbd> down</span><span class="more"><kbd data-key="">W W</kbd> fast</span><span class="more"><kbd data-key="">Click</kbd> look with the mouse</span></p>
 <p id="moved" role="status" hidden>The admin page is not at this address. On the computer of the world, this opens it: just admin</p>
 <div id="buttons"><button id="admin" aria-expanded="false" hidden>Admin</button><button id="open" aria-expanded="false" aria-controls="panel">Details</button></div>

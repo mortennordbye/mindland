@@ -10,6 +10,12 @@ const turnedPot = (s: number) => new THREE.LatheGeometry([[0, 0], [0.09, 0.005],
 function frond(o: Parts, l: number, colours: number[]) {
   o.leaves(18, i => { const t = i / 18, s = i % 2 ? 1 : -1, w = 0.13 * Math.sin(0.3 + t * 2.6); return { p: [s * w * 0.55, 0.05 + 0.1 * Math.sin(t * 2.6), (t - 0.5) * l], r: [0.2, s * 1.15, s * 0.2], s: w * 1.35 } }, colours, false)
 }
+/** A thin strip of wood that rolled up when it was cut. */
+function curl(o: Parts, p: V3, r: V3, colour: number) {
+  const wide = o.rr(0.012, 0.024), turns = o.rr(1.1, 2.1), slip = o.rr(0.02, 0.06), g = new THREE.PlaneGeometry(1, 1, 14, 1), a = g.attributes.position!
+  for (let i = 0; i < a.count; i++) { const t = a.getX(i) + 0.5, w = t * turns * 6.283, l = 0.011 + 0.011 * t; a.setXYZ(i, Math.cos(w) * l, Math.sin(w) * l, a.getY(i) * wide + (t - 0.5) * slip) }
+  g.computeVertexNormals(); o.plain(g, colour, p, r)
+}
 /** One piece of a stuff, on the ground at 0. Long ones lie along x. */
 function one(o: Parts, what: string, i: number) {
   const k = o.rnd()
@@ -27,6 +33,7 @@ function one(o: Parts, what: string, i: number) {
     case 'flat stone': o.stone(0.13, [0, 0.03, 0], 0.28); break
     case 'flint': o.stone(0.07, [0, 0.035, 0], 0.6, [0.42, 0.42, 0.46], false); break
     case 'clay': case 'soft clay': o.stone(0.09, [0, 0.045, 0], 0.62, [1.15, 0.78, 0.52]); break
+    case 'shavings': for (let j = 0; j < 11; j++) { const a = j * 2.4, q = 0.024 * Math.sqrt(j); curl(o, [Math.cos(a) * q, 0.05 - 0.4 * q, Math.sin(a) * q], [o.rr(-0.5, 0.5), o.rr(0, 6), 0], [0xe0bd85, 0xd2a86c, 0xecd0a0][j % 3]!) } break
     case 'resin': o.plain(ball(0.035), 0xd08a20, [0, 0.03, 0]); break
     case 'fruit': o.plain(ball(0.065, 14, 10), 0xa8231f, [0, 0.062, 0]); o.plain(rod(0.012, 0.007, 0.022, 6), 0x7a3a20, [0, 0.13, 0]); break
     case 'berries': for (let j = 0; j < 7; j++) o.plain(ball(0.016, 8, 6), j % 3 ? 0x7d1530 : 0x99203c, [Math.cos(j * 2.4) * 0.035, 0.016 + (j % 3) * 0.015, Math.sin(j * 2.4) * 0.035]); break

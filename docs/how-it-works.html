@@ -48,7 +48,9 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "The search for a way runs in small steps, and other work runs between them. For a far goal he can stand for some seconds first. The land round him is made ready before he needs it. When a goal is closed in all round, he goes as near as he can.",
     "Things that stand out are landmarks: a lake, a pool, a river, a ford, a cave, a great tree, tall rocks, thick pines, berry bushes, a clay bank and long grass. They come from the land, so the same piece always has the same ones.",
     "The program looks only at the land near a point, and keeps only the last pieces that somebody used. So a far walk does not make it slow.",
-    "The window draws grass and flowers only near the camera. Trees far away are flat pictures of themselves. So the large land is not slower than the small one."
+    "The window draws the land up to 420 m round the camera, and up to 260 m on a phone. Two helpers beside the page make the pieces, the nearest first. Grass and flowers stand only near the camera, far ground has fewer points, and trees far away are flat pictures of themselves.",
+    "Haze hides where the drawn land ends. It lies low: from high up it is thin, and you see far. The lakes mirror the banks and the trees.",
+    "Steep rock has its picture from the side, and flowers and ferns have clean edges."
    ],
    "to": {
     "acts": "says where he can walk and what is within reach",
@@ -72,7 +74,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
    "pics": [
     [
      "pictures/land.jpg",
-     "The garden from above, at midday."
+     "The land round his first spot from above, at midday."
     ]
    ]
   },
@@ -136,7 +138,9 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "He knows landmarks by what they are, until he gives them a name. Two pools side by side are one place for him.",
     "He remembers 150 places and 1500 spots with things. When it is more, he forgets what is far from him and from his first home. Places with a name of his own stay.",
     "He can give a place a name of his own, and walk there by that name.",
+    "Of the places far away he is told the nearest ones. His home is always told, however far he is, and he finds it by any word for it: home, shelter, roof.",
     "He remembers how much was at a place when he last saw it. It can be different now.",
+    "Where he drank he finds water again, also at a small stream that is no landmark. When all that he has seen of a food is gone, he is told where it was.",
     "When he looks at a place from near, he is told what lies or hangs there now, also when it is nothing. He can also look at the water, the sky, the ground and a tree, and walk to water that he sees or knows.",
     "When water or a tree stops a walk, he is told so, and also when he did not move at all."
    ],
@@ -216,7 +220,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
    "pics": [
     [
      "pictures/animals.jpg",
-     "The hedgehog, out for a walk in the garden."
+     "The hedgehog, out for a walk."
     ]
    ]
   },
@@ -297,10 +301,15 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "Grass that he weaves is a mat, and leaves that he spreads are a bed. Both are the same soft place, and a mat is no second one. While it is thin, he is told that he feels the ground through it.",
     "Wood for a fire that does not burn yet lies in a heap, and he can take it again. Only wood on other wood gets hot, so he is told when his wood rubs on something soft or on stone.",
     "Nothing stands up beside a loose bed. He is told that, and that the bed is as it was, so he does not try the same for days.",
+    "A spear that he pushes into the water is for the fish, whatever words he uses. When no fish is there, he is told that he sees none.",
     "With a sharp edge he cuts thin shavings from wood, and they catch a spark well. Without an edge nothing thin comes off.",
     "A place with a name that he gave is a place to lay things and to work, when he stands there. When he is further away, he is told that it is too far.",
     "Work on a large thing takes hours, and a voice or an animal can stop it. How far it came is told only when he looks up from it.",
-    "What he made well once becomes his knowledge, with his own name for it.",
+    "What he made well once becomes his knowledge, with his own name for it. He is told that he knows a way only when enough for it is here: a spark needs two hard stones. The dark smooth stones have one name everywhere.",
+    "Digging without an idea only looks what is in the ground. Out of season the roots are soft and brown, and a walk to food that is gone ends with that fact. A long sentence is never the name of a thing, and sticks for the gap of the shelter go to the shelter.",
+    "When he cannot take a thing, he is told why: it is a part of his bed, or the nearest that he has seen is some way off.",
+    "His nose tells him what a food smells like. Some hours after he ate a thing for the first time, he knows that it did him no harm, or he was ill. That stays with him for life, and he is told it when the same food is near.",
+    "He feels in his belly if a meal was small or large, and when a small one is gone again after some hours.",
     "The first steps of a skill take days, the last ones years. When he does not do a thing for long, his paws get slower at it. Better skill gives straighter furniture, faster work and larger plants."
    ],
    "to": {
@@ -469,6 +478,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
    "name": "His eyes",
    "what": "A picture of what is in front of him, from his own height.",
    "how": [
+    "A thing that he holds is in his own two paws in the picture, low and small. Without paws it hung in the air, and he thought that it lay there.",
     "A hidden browser draws it with the same scene that you see. Its first picture can take some minutes on a slow computer, and then his body waits.",
     "This browser never gets the key or other secrets. It runs in its own sandbox. In the container the sandbox is off, because it needs rights that the container does not have. There the walls of the container and the network rules hold it.",
     "He gets a new picture only when the view has changed. This saves money."
@@ -477,6 +487,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "thoughts": "he sees it before he thinks"
    },
    "files": [
+    "src/web/paws.ts",
     "src/server/eyes.ts",
     "src/web/scene.ts"
    ],
@@ -500,6 +511,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "Each act has a place for what is in his head while he does it. Without it he told what he did, like a report. Only you see these thoughts, on the admin page.",
     "He has no clock. The time comes to him in words, like \"late in the morning\".",
     "An act that did not work is kept as that. It ends no plan of his, and it does not become something that he likes. When he sleeps or rests much shorter than he meant to, he is told so.",
+    "He rests about two minutes between two thoughts. While somebody has the window open, it is less than one minute, so there is more to see. A hidden tab does not count, and he is not told about it.",
     "A long conversation starts again from his memory, so it stays cheap. Only what came after its beginning counts, because a late life begins with more to remember. What came of his last acts goes over into the new one.",
     "When Claude gives no good answer (no contact, a refusal, or an answer that was cut), it is our fault and not his: his body waits, the next try comes later each time, and all that he was not told comes again.",
     "Words that Claude refused to answer are not sent again. They stay in the log, and he is told nothing about it."
@@ -570,7 +582,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
    "how": [
     "The text about himself starts empty. Only he writes it.",
     "He sleeps until the morning when it is dark or when he is tired at night. A nap in the day brings no dream.",
-    "The dream gets only what he really did, from the whole day. When a dream fails, it is tried again later in the same night, with at most three answers that cost money.",
+    "The dream gets only what he really did, from the whole day. When an act did not work, the answer of the world stands behind the thought that went with it, so a plan does not become a memory. When a dream fails, it is tried again later in the same night, with at most three answers that cost money.",
     "Another model can dream: set DREAM_MODEL. Its cost counts in the same daily limit. When its answer is bad, or when it cannot be reached two times, the model of the day dreams. When that fails too, he wakes up without a dream and keeps his memories, his wishes and his text about himself as they were.",
     "The dream is a question of its own. No thinking goes from one model to the other."
    ],
@@ -668,8 +680,11 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
    "what": "The 3D page. You look in, fly around and see his day and his bars.",
    "how": [
     "It only looks. The world goes on without it.",
-    "You can fly as in Minecraft: W A S D, Space up, Shift down. F brings you back to him. On a touch screen there are small buttons for this: hold one to fly.",
+    "You can fly as in Minecraft: W A S D, Space up, Shift down. You can go up to 60 m over the ground. F brings you back to him. On a touch screen there are small buttons for this: hold one to fly.",
+    "While you follow him, the camera goes round trees that hide him. In a low shelter he cannot stand, so the window shows him in the opening.",
     "The world sends a sign of life every 25 seconds. When nothing came for about a minute, the page says that there is no contact and tries again.",
+    "His name stands over the clock. The time until dark or light is in your time, because his clock goes three times as fast.",
+    "Escape closes one thing at a time: the letter, then Admin, then Details.",
     "When you speak to him while he sleeps, the page says so: he hears it when he wakes up.",
     "His letters and the text on his table open at their beginning.",
     "The browser keeps your name, the sound and the bars for next time. When it may not, the page still works.",
@@ -735,7 +750,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "Only our own page and a direct visit get an answer, no other web page.",
     "It also has its own address, only on this computer, and without that setting the window does not have it at all. \"just admin\" opens it, and the program prints the address at the start.",
     "The port is a free one, or the one in ADMIN_PORT. On a server, set ADMIN_PORT and reach it from your computer with ssh -L or kubectl port-forward.",
-    "When the window shows a moment of the past, every list here stops at that moment, also his days and the raw text."
+    "When the window shows a moment of the past, every list here stops at that moment, also his days and the text that was sent."
    ],
    "to": {
     "angel": "has the buttons to heal him, to wake him and to bring him back"
@@ -749,7 +764,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
    "pics": [
     [
      "pictures/admin.jpg",
-     "The admin page lies over the garden. This is a made-up life."
+     "The admin page lies over the land. This is a made-up life."
     ]
    ]
   },
@@ -765,7 +780,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "A public window never gets his thoughts, feelings, letters or what people said to him. Only the page behind the scenes does.",
     "When the world is put back to an older moment, the record goes on and says which time was taken back.",
     "Days on which the computer was off have no record. The way forward or back goes over them to the next day that has one.",
-    "The map shows the ground, what he built, the way he walked today and the names of the places. A click flies there.",
+    "The map shows the ground, what he built, the way he walked today and the names of the places. A click flies there. The large map shows what he knows, with mist over the rest, or all the land, from 50 m to 2600 m wide.",
     "It only looks. He does not know about it."
    ],
    "to": {
@@ -801,6 +816,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
    "what": "Counts each request and stops at the limit of $1 a day.",
    "how": [
     "At the limit he rests until midnight.",
+    "What is the same in each request (his acts, the first text, and the conversation up to now) comes from the cache of Claude, and that costs a tenth.",
     "A request that gets no answer in time, or whose line breaks, counts too, with a guess of its cost.",
     "Measured in a trial life of two of his days, without pictures: about 16 cents for one of our days, with three of his nights in it. Half of that is the dreams."
    ],
@@ -953,7 +969,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
   "tools/export_raccoon.py": "makes the raccoon model file",
   "tools/set-key.sh": "stores the Claude key without showing it",
   "tools/doc-pictures.ts": "makes the pictures of this page again",
-  "tools/dev.ts": "starts the garden for work on the code: just dev"
+  "tools/dev.ts": "starts the world for work on the code: just dev"
  }
 }
 </script>

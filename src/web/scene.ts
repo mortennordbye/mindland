@@ -11,7 +11,8 @@ import { Falling } from './falling.ts'
 import { piece } from './goods.ts'
 import { Parts } from './parts.ts'
 import { Grave } from './grave.ts'
-import { SCALE, EYE_HEIGHT, type Raccoon } from './raccoon.ts'
+import { HELD, HOLD, paws } from './paws.ts'
+import { SCALE, EYE_HEIGHT, upright, type Raccoon } from './raccoon.ts'
 
 type V3 = [number, number, number]
 type Part = { p: V3; r?: V3; s: V3; c?: THREE.Color }
@@ -58,6 +59,7 @@ export class Scene {
   #wild: Wildlife
   #falling: Falling
   #asHim = false // the picture is what he sees
+  #paws: THREE.Group | undefined // his own ones, only in the picture for him
   #grey = 0
   #drops!: THREE.LineSegments<THREE.BufferGeometry, THREE.ShaderMaterial>
   #night = false
@@ -65,7 +67,6 @@ export class Scene {
   #meal = new THREE.Group()
   #food = ''
   #haze = 0.0072
-  #thin: number // the haze is never thinner than this, so that it hides the end of the land
   #dome: THREE.Mesh
   #center = new THREE.Vector3()
   #toSun = new THREE.Vector3(0, 1, 0)
@@ -73,7 +74,6 @@ export class Scene {
 
   constructor(renderer: THREE.WebGLRenderer, raccoon: Raccoon, garden: Garden, q: Quality) {
     this.#garden = garden
-    this.#thin = 1.87 / q.reach
     this.#meal.scale.setScalar(1 / SCALE)
     this.#meal.position.set(0, -0.06, 0.02)
     raccoon.paw.add(this.#meal, ...Object.values(garden.made.tools))
@@ -213,7 +213,7 @@ export class Scene {
   /** The sky, the shadows and the small lights are where the camera is. Shadows move in large steps, so they do not swim. */
   #follow(camera: THREE.Camera) {
     this.#dome.position.copy(camera.position)
-    ;(this.scene.fog as THREE.FogExp2).density = Math.max(this.#thin, this.#haze / (1 + Math.max(0, camera.position.y - Math.max(0, ground(camera.position.x, camera.position.z)) - 6) / 16)) // the haze lies low
+    ;(this.scene.fog as THREE.FogExp2).density = this.#haze / (1 + Math.max(0, camera.position.y - Math.max(0, ground(camera.position.x, camera.position.z)) - 6) / 16) // the haze lies low, so from above it is thin
     const him = this.raccoon.root.position, c = camera.position, near = Math.hypot(him.x - c.x, him.z - c.z) < 22, look = near ? him : camera.getWorldDirection(new THREE.Vector3()).setY(0).normalize().multiplyScalar(7).add(c), step = 5
     const x = Math.round(look.x / step) * step, z = Math.round(look.z / step) * step
     if (x === this.#center.x && z === this.#center.z && this.#center.y !== Infinity) return
@@ -239,6 +239,7 @@ export class Scene {
     this.raccoon.root.visible = !this.#grave.update(s, now)
     this.#follow(camera)
     this.#garden.sources.update(s, now, camera)
+    if (this.#paws) this.#paws.visible = false
     this.#garden.made.update(s, now, t, this.#night, camera.position, this.raccoon.root, this.raccoon.paw, this.raccoon.raised, !this.#asHim)
     const wet = rainAt(now, s)
     this.#drops.visible = wet > 0.02
@@ -263,7 +264,7 @@ export class Scene {
       if (!o) this.#items.set(it.id, o = isFruit(it.id) ? this.#garden.fruit() : this.#wild.thing(it.id) ?? this.#item(it.id))
       const held = s.holding === it.id, parent = held ? this.raccoon.paw : this.scene
       if (o.parent !== parent) parent.add(o)
-      if (held) { o.position.set(0, 0, 0); o.scale.setScalar(1 / SCALE) }
+      if (held) { o.position.set(0, 0, 0); o.rotation.set(0, 0, 0); o.scale.setScalar(1 / SCALE) }
       else { o.scale.setScalar(isFruit(it.id) ? 1.7 : 1); const table = s.built.find(b => b.id === it.on), shelf = table?.what === 'shelf'; o.position.set(it.x, standing(s.built, it.x, it.z) + ((table && design(table.what).surface) ?? 0), it.z); o.rotation.y = shelf ? table!.turn : 0; onBoard(o, it.id, shelf) }
       o.visible = !(held && (!['idle', 'walk', 'rest', 'sing'].includes(a.kind)))
     })
@@ -296,14 +297,17 @@ export class Scene {
 
   /** The view from the raccoon's own head. The land must be there: see Pieces.ready. */
   eyes(s: State, now: number, camera: THREE.PerspectiveCamera) {
-    camera.position.set(s.x, standing(s.built, s.x, s.z) + EYE_HEIGHT, s.z)
-    camera.lookAt(s.x + Math.sin(s.heading) * 4, camera.position.y - 0.85, s.z + Math.cos(s.heading) * 4)
+    const [x, z] = upright(s.built, s.x, s.z)
+    camera.position.set(x, standing(s.built, x, z) + EYE_HEIGHT, z)
+    camera.lookAt(x + Math.sin(s.heading) * 4, camera.position.y - 0.85, z + Math.cos(s.heading) * 4)
     camera.updateMatrixWorld()
     this.#asHim = true
     this.update(s, now, 0, camera, true)
     this.#asHim = false
     const held = this.#items.get(s.holding ?? '')
-    if (held) { this.scene.add(held); held.scale.setScalar(1); held.position.set(-0.16, -0.27, -0.55).applyMatrix4(camera.matrixWorld) }
+    if (held) { this.scene.add(held); held.visible = true; held.scale.setScalar(HELD); held.position.set(...HOLD).applyMatrix4(camera.matrixWorld); held.quaternion.copy(camera.quaternion) }
+    if (held && !this.#paws) this.scene.add(this.#paws = paws())
+    if (this.#paws) { this.#paws.visible = !!held; this.#paws.position.set(...HOLD).applyMatrix4(camera.matrixWorld); this.#paws.quaternion.copy(camera.quaternion) }
     this.raccoon.root.visible = false
     this.#r.shadowMap.needsUpdate = true
     this.#r.render(this.scene, camera)

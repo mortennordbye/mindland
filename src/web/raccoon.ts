@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { NO_MIRROR } from './garden.ts'
-import { outOf } from '../shared/made.ts'
+import { homeAt, local, outOf, standing, type Built } from '../shared/made.ts'
 import { moves, reach, sits, type Moves, type Pose } from '../shared/gestures.ts'
 import { stuff } from '../shared/craft.ts'
 import { poseAt, type State } from '../shared/state.ts'
@@ -81,6 +81,14 @@ const ON_BACK = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4()
 const STRAIGHT = new THREE.Quaternion(), ON_SIDE = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2)
 const mix = (a: number, b: number, k: number) => a + (b - a) * k
 
+/** A shelter is too low to stand in: his head would come through the cover. In it he stands in the opening, a little in front of where the world has him. */
+export function upright(built: Built[], x: number, z: number): [number, number] {
+  const h = homeAt(built, x, z, 0.4)
+  if (h?.kind !== 'shelter') return [x, z]
+  const [u, v] = local(h, x, z), k = THREE.MathUtils.smoothstep(1.4 - Math.abs(u), 0, 0.35) * THREE.MathUtils.smoothstep(v, -1.4, -1), free = 0.74 + 0.06 * Math.max(0, v + 1)
+  return v > free ? [x, z] : outOf(h, u, mix(v, free, k))
+}
+
 export class Raccoon {
   root = new THREE.Group()
   paw = new THREE.Group()
@@ -88,6 +96,7 @@ export class Raccoon {
   #bones: Record<string, THREE.Bone> = {}
   #hips = new THREE.Vector3()
   #lids: THREE.Mesh[] = []
+  #out = 1; #stepped = 0 // how far he is out of a low shelter, and the way that this took
   #walk = 0; #rest = 0; #sleep = 0; #eat = 0; #wash = 0; #work = 0; #draw = 0; #drink = 0; #shells: THREE.Mesh[] = []; #hold = 0; #hammer = 0; #stir = 0; #sing = 0; #carry = 0; #reach = 0; #dig = 0; #bed: { x: number; y: number; z: number; turn: number } | null = null; #heading: number | null = null; #lastHeading = 0; #curl = 0; #moves: Moves | null = null; #old: Pose | null = null; #fade = 0; #into = 1; #free = 1; #frail = 0; #see = { k: 0, yaw: 0, pitch: 0, window: 0, jolt: 0, L: { back: 0, out: 0 }, R: { back: 0, out: 0 } }
 
   constructor(file: ArrayBuffer, shells: number) {
@@ -163,15 +172,23 @@ export class Raccoon {
   detail(distance: number) { const step = distance > 9 ? 4 : distance > 4.5 ? 2 : 1; this.#shells.forEach((m, i) => { m.visible = i % step === 0 }) }
 
   update(s: State, now: number, dt: number, eye: THREE.Vector3) {
-    const p = poseAt(s, now), dead = !!s.died, t = dead ? 0 : now / 1000 % 100000 // a dead one does not breathe
+    const where = poseAt(s, now), p = { ...where }, dead = !!s.died, doing = s.activity.kind, t = dead ? 0 : now / 1000 % 100000 // a dead one does not breathe
     const ease = (v: number, to: number, speed: number) => mix(v, to, 1 - Math.exp(-dt * speed))
-    this.#walk = ease(this.#walk, p.moving ? 1 : 0, 7)
     this.#rest = ease(this.#rest, s.activity.kind === 'rest' || s.activity.kind === 'toilet' || sits(s, now) || (s.activity.kind === 'idle' && frailty(s.body) > 0.72) ? 1 : 0, p.moving ? 6 : s.activity.kind === 'walk' ? 3.5 : 1.6)
-    this.#sleep = ease(this.#sleep, s.activity.kind === 'sleep' ? 1 : 0, 1.6)
+    this.#sleep = ease(this.#sleep, doing === 'sleep' ? 1 : 0, 1.6)
+    // Out of the shelter to stand up, and back in to sit, on his own feet. Into his bed he goes from where he stood.
+    if (doing === 'sleep') { p.x = s.x; p.z = s.z }
+    const [ox, oz] = s.activity.kind === 'rest' && s.activity.on ? [p.x, p.z] : upright(s.built, p.x, p.z), far = Math.hypot(ox - p.x, oz - p.z), out = this.#out
+    this.#out = ease(out, this.#rest > 0.5 ? 0.45 : 1, 3)
+    const step = Math.abs(this.#out - out) * far
+    this.#stepped += step
+    if (far > 0.01) { p.x += (ox - p.x) * this.#out; p.z += (oz - p.z) * this.#out }
+    if (far > 0.01 || doing === 'sleep') p.y = standing(s.built, p.x, p.z)
+    this.#walk = ease(this.#walk, p.moving || (dt > 0 && step / dt > 0.12) ? 1 : 0, 7)
     this.#frail = ease(this.#frail, dead ? 0 : frailty(s.body), 1)
     old.value = oldness(s, now)
     this.#eat = ease(this.#eat, s.activity.kind === 'eat' ? 1 : 0, 4)
-    const doing = s.activity.kind, way = wayOf(s)
+    const way = wayOf(s)
     this.#wash = ease(this.#wash, doing === 'wash' || doing === 'drink' ? 1 : 0, 3)
     this.#drink = ease(this.#drink, doing === 'drink' ? 1 : 0, 3)
     this.#work = ease(this.#work, way === 'low' ? 1 : 0, 3)
@@ -197,7 +214,7 @@ export class Raccoon {
 
     const w = this.#walk, r = this.#rest, h = this.#hold
     // One step moves the body by the reach of one leg swing, so the feet do not slide.
-    const phase = (p.walked / (2 * LEG * Math.sin(SWING))) * Math.PI, sw = Math.sin(phase) * w, co = Math.cos(phase) * w
+    const phase = ((p.walked + this.#stepped) / (2 * LEG * Math.sin(SWING))) * Math.PI, sw = Math.sin(phase) * w, co = Math.cos(phase) * w
     const breath = mix(Math.sin(t * 1.7), Math.sin(t * 0.9), r), free = (1 - w * 0.75) * (doing === 'idle' || doing === 'rest' || doing === 'walk' ? 1 : 0), look = this.#free = ease(this.#free, free, 4)
     const set = (n: string, x: number, y: number, z: number) => this.#bones[n]!.rotation.set(x, y, z)
     set('hips', 0.04 * w - 0.12 * r, 0.09 * sw, 0.05 * co)
@@ -351,7 +368,7 @@ export class Raccoon {
     this.#bones.hips!.position.y += mix(mix(0.09 - lowest, -0.27, r), 0, z)
     if (z > 0.01) { // it lies on its back, in the bed or where it stood
       const a = s.activity
-      if (a.kind === 'sleep') { const bed = a.on ? s.built.find(b => b.id === a.on) : undefined, turn = bed?.turn ?? p.heading, [x, c] = outOf({ x: p.x, z: p.z, turn }, bed ? 0.55 : 0.45, 0); this.#bed = { x, y: p.y + (bed ? 0.06 : -0.06), z: c, turn } }
+      if (a.kind === 'sleep') { const bed = a.on ? s.built.find(b => b.id === a.on) : undefined, turn = bed?.turn ?? p.heading, [x, c] = outOf({ x: where.x, z: where.z, turn }, bed ? 0.55 : 0.45, 0); this.#bed = { x, y: where.y + (bed ? 0.06 : -0.06), z: c, turn } }
       const b = this.#bed ?? { x: p.x, y: p.y - 0.06, z: p.z, turn: this.#heading }, turn = b.turn
       this.root.position.lerp(v.set(b.x, b.y + (dead ? 0.17 : 0), b.z), z)
       this.root.quaternion.slerp(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), turn).multiply(ON_BACK).multiply(dead ? ON_SIDE : STRAIGHT), z)

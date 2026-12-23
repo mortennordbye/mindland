@@ -259,6 +259,7 @@ export function meant(action: Action, have: Have, idea: string, on: string, near
   const leafy = any(s => roofing(s) > 0), clay = kinds.length > 0 && kinds.every(k => (stuff(k).sticky ?? 0) > 0.5 && stuff(k).sticky! < 1), upright = any(s => form('post').roles.post!.is(s)), sticks = any(s => leg(s) > 0), soft = any(s => s.soft && !s.food)
   if (words && bedSides(idea, on) && !near.posts && !near.wall && !full('bed') && !kinds.every(k => stuff(k).soft)) return undefined // loose leaves hold nothing up: see #sides in trying.ts
   if (/\bbundle\b/.test(words) && action === 'tie') return undefined
+  if (near.frame && kinds.length > 0 && kinds.every(k => leg(stuff(k)) > 0) && !near.posts && ['stack', 'lean', 'tie', 'hang'].includes(action) && /\b(gaps?|holes?|opening|open side|close)\b/.test(words)) return 'frame' // he closes the shelter with sticks
   let lost = false // he named a thing that cannot come of this act and this stuff
   if (words) {
     // A bed is soft stuff in a heap, or poles that are tied. Sticks that lean round a bed are a frame.
@@ -344,7 +345,7 @@ export const NOTHING: Record<Action, string> = {
 /** What he sees when nothing here can get hot: one piece of wood on something soft slides, two of wood get hot. */
 function cold(have: Have, act: Action, wood: number, stones: number): string {
   const kinds = Object.keys(have), one = kinds.find(k => stuff(k).long && stuff(k).stiff! > 0.5), soft = kinds.find(k => stuff(k).tinder && !stuff(k).hard)
-  if (act === 'hit') return stones > 1 ? 'The stones only make a dull sound. No spark comes.' : stones ? 'There is a dull sound. No spark comes.' : wood ? 'The wood knocks and stays cool. No spark comes.' : 'It makes no sound, and it stays cool. No spark comes.'
+  if (act === 'hit') return stones > 1 ? 'The stones only make a dull sound. No spark comes.' : stones ? 'There is a dull sound. No spark comes. Only one stone is there, and it hits nothing hard.' : wood ? 'The wood knocks and stays cool. No spark comes.' : 'It makes no sound, and it stays cool. No spark comes.'
   if (act !== 'rub' && act !== 'burn') return 'All of it lies there, and it is cool. Nothing begins to burn.'
   if (one && stones) return `You rub the ${one} on the stone. The wood gets smooth there and stays cool.`
   if (one && soft) return `You rub the ${one} on the ${plainOf(soft)}. ${/s$/.test(plainOf(soft)) && !/grass$/.test(plainOf(soft)) ? 'They are' : 'It is'} soft and slide${/s$/.test(plainOf(soft)) && !/grass$/.test(plainOf(soft)) ? '' : 's'} away under it, and the wood stays cool. No other wood is there that it rubs on.`

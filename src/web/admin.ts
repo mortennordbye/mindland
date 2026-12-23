@@ -76,7 +76,7 @@ function article(s: StepView): HTMLElement | null {
   const lines = linesOf(s).filter(([k]) => !filter.length || filter.includes(k))
   if (!lines.length) return null
   const head = el('header', '', el('span', '', `Day ${s.day}, ${s.clock}`), el('span', 'f', [s.feeling, s.mood].filter(f => f !== '').join(', ')))
-  if (s.usd !== undefined) { const b = el('button', '', `${money(s.usd)}, raw text`); b.onclick = () => { page('raw'); picked = s.id; void raw() }; head.append(b) }
+  if (s.usd !== undefined) { const b = el('button', '', `${money(s.usd)}, sent text`); b.onclick = () => { page('raw'); picked = s.id; void raw() }; head.append(b) }
   return el('article', '', head, ...lines.map(([k, t]) => el('p', `line ${k}`, el('b', '', KINDS[k]), el('span', '', t))))
 }
 function drawSteps() {
@@ -99,7 +99,7 @@ function drawNow(n: Now) {
   const s = n.state
   openLand(s.land) // this page is a program of its own beside the window, and how he is depends on where he is
   angel(n)
-  $('top').textContent = then !== undefined ? `Day ${n.day}, ${n.clock}` : n.cost ? `$${n.cost.today.toFixed(3)} of $${n.cost.limit.toFixed(2)}` : s.died ? 'He is dead' : 'No mind yet'
+  $('top').textContent = then !== undefined ? `Day ${n.day}, ${n.clock}` : n.cost ? `$${n.cost.today.toFixed(3)} of $${n.cost.limit.toFixed(2)}` : s.died ? 'He is dead' : s.lastThought ? 'His mind is off' : 'No mind yet'
   $('called').textContent = n.named ? n.name : 'He has none'
   $('doing').textContent = [howHeIs(s, n.now, n.name), s.died ? 'He has no thoughts any more, and nothing costs money. His diary, his memories and his days stay. You can bring him back here. A new life comes only if you decide it: npm run new-life.' : doing(s, n.sitting)].filter(Boolean).join(' ')
   $('feeling').textContent = n.feeling.word[0]!.toUpperCase() + n.feeling.word.slice(1)
@@ -123,6 +123,7 @@ function angel(n: Now) {
   box.hidden = !a
   if (key === drawn) return // the button under your finger stays the same one
   drawn = key
+  box.classList.toggle('calm', !!a?.calm)
   if (!a) return void box.replaceChildren()
   const b = (text: string, what: () => void, cls = '') => { const e = el('button', cls, text) as HTMLButtonElement; e.disabled = busy; e.onclick = () => { what(); angel(n) }; return e }
   const act = () => { busy = true; sure = false; no = ''; void help(a, n) }
@@ -206,7 +207,7 @@ async function raw(again = false) {
   if (!r) return box.replaceChildren(el('p', 'q', 'There is no request to show yet.'))
   const text = (c: unknown) => (Array.isArray(c) ? c.map(p => (typeof p === 'string' ? p : JSON.stringify(p, null, 1))).join('\n\n') : JSON.stringify(c, null, 1))
   box.replaceChildren(
-    el('p', 'q', `Step ${id}. ${r.model}. New text ${r.tokens?.new} tokens, repeated text ${r.tokens?.cached}, answer ${r.tokens?.out}. ${money(r.usd)}. Pictures are left out here.`),
+    el('p', 'q', `Step ${id}. ${r.model}. New text ${r.tokens?.new} word parts, repeated text ${r.tokens?.cached}, answer ${r.tokens?.out}. ${money(r.usd)}. Pictures are left out here.`),
     el('h2', '', 'The text about him'), el('pre', '', r.system),
     ...(r.tools.length ? [el('h2', '', 'What he can do'), el('pre', '', r.tools.map(t => `${t.name}: ${t.description}`).join('\n'))] : []),
     ...r.messages.flatMap(m => [el('h2', '', m.from === 'him' ? 'He answers' : 'The world tells him'), el('pre', '', text(m.content))]))

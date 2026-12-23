@@ -6,8 +6,8 @@ export const ROW = PIECE / STEP + 1
 export const COARSE = 4, CELLS = PIECE / COARSE + 1
 /** The order of the kinds in a mix. The garden is what is left. */
 export const MIX: Kind[] = ['old forest', 'stone hill', 'pine slope', 'wild meadow', 'berry slope', 'clay bank']
-/** A piece with all that the picture needs. slopes: the direction of the surface at each point, x and z. mix: how much of each kind, and how dark it is under the trees. */
-export type Made = { piece: Piece; slopes: Int8Array; mix: Uint8Array; shade: Uint8Array; wet: [number, number][] }
+/** A piece with all that the picture needs. slopes: the direction of the surface at each point, x and z. wide: the same for each 4th point, measured over 4 m, for ground that is far away: else a rock wall has a stripe at each point of the coarse grid. mix: how much of each kind, and how dark it is under the trees. */
+export type Made = { piece: Piece; slopes: Int8Array; wide: Int8Array; mix: Uint8Array; shade: Uint8Array; wet: [number, number][] }
 /** A square of the map. fine ones have the trees, the others only their colour. */
 export type Tile = { fine: boolean; i: number; j: number; pixels: Uint8ClampedArray<ArrayBuffer>; trees: Tree[]; rocks: { x: number; z: number; r: number }[] }
 export const FINE = { side: 96, wide: 192 }, WIDE = { side: 384, wide: 128 }
@@ -17,11 +17,16 @@ const CROWN: Record<Tree['model'], number> = { great: 7.5, olive: 2.4, far: 6.5,
 export const crown = (t: Tree) => (t.model === 'great' ? 7.5 : CROWN[t.model] * t.size)
 
 export function makePiece(t: Terrain, i: number, j: number): Made {
-  const piece = t.piece(i, j), h = piece.heights, x0 = i * PIECE, z0 = j * PIECE, slopes = new Int8Array(ROW * ROW * 2), mix = new Uint8Array(CELLS * CELLS * MIX.length), shade = new Uint8Array(ROW * ROW), wet: [number, number][] = []
+  const piece = t.piece(i, j), h = piece.heights, x0 = i * PIECE, z0 = j * PIECE, slopes = new Int8Array(ROW * ROW * 2), wide = new Int8Array(((ROW - 1) / 4 + 1) ** 2 * 2), mix = new Uint8Array(CELLS * CELLS * MIX.length), shade = new Uint8Array(ROW * ROW), wet: [number, number][] = []
   const out = (a: number, b: number) => Math.round(t.shape(x0 + a * STEP, z0 + b * STEP) * 1000)
   for (let b = 0, k = 0; b < ROW; b++) for (let a = 0; a < ROW; a++, k++) {
     const dx = (a ? h[k - 1]! : out(-1, b)) - (a < ROW - 1 ? h[k + 1]! : out(ROW, b)), dz = (b ? h[k - ROW]! : out(a, -1)) - (b < ROW - 1 ? h[k + ROW]! : out(a, ROW)), l = Math.sqrt(dx * dx + dz * dz + 1e6 * 4 * STEP * STEP)
     slopes[2 * k] = Math.round((dx / l) * 127); slopes[2 * k + 1] = Math.round((dz / l) * 127)
+  }
+  const far = (a: number, b: number) => (a < 0 || b < 0 || a >= ROW || b >= ROW ? out(a, b) : h[b * ROW + a]!)
+  for (let b = 0, k = 0; b < ROW; b += 4) for (let a = 0; a < ROW; a += 4, k += 2) {
+    const dx = far(a - 4, b) - far(a + 4, b), dz = far(a, b - 4) - far(a, b + 4), l = Math.sqrt(dx * dx + dz * dz + 1e6 * 64 * STEP * STEP)
+    wide[k] = Math.round((dx / l) * 127); wide[k + 1] = Math.round((dz / l) * 127)
   }
   for (let b = 0, k = 0; b < CELLS; b++) for (let a = 0; a < CELLS; a++) { const w = t.kinds(x0 + a * COARSE, z0 + b * COARSE); for (const m of MIX) mix[k++] = w[m] * 255 }
   // Also the trees of the next pieces, whose branches hang over the border.
@@ -30,7 +35,7 @@ export function makePiece(t: Terrain, i: number, j: number): Made {
     for (let b = Math.max(0, Math.ceil(v - q)); b <= Math.min(ROW - 1, v + q); b++) for (let a = Math.max(0, Math.ceil(u - q)); a <= Math.min(ROW - 1, u + q); a++) { const d = Math.hypot(a - u, b - v) / q; if (d < 1) shade[b * ROW + a] = Math.max(shade[b * ROW + a]!, 255 * Math.min(1, (1 - d) * 1.8)) }
   }
   for (let b = 0; b < 8; b++) for (let a = 0; a < 8; a++) { let low = 1e6; for (let y = b * 12; y <= b * 12 + 12; y += 2) for (let x = a * 12; x <= a * 12 + 12; x += 2) low = Math.min(low, h[y * ROW + x]!); if (low < WATER * 1000) wet.push([x0 + a * 6 + 3, z0 + b * 6 + 3]) }
-  return { piece, slopes, mix, shade, wet }
+  return { piece, slopes, wide, mix, shade, wet }
 }
 
 // ---- the map
@@ -81,6 +86,6 @@ export function work() {
     if ('land' in m) { t = new Terrain(m.land.seed, m.land.from); return }
     if ('tile' in m) { const made = makeTile(t!, m.tile, m.i, m.j); return post(made, [made.pixels.buffer]) }
     const made = makePiece(t!, m.i, m.j)
-    post(made, [made.slopes.buffer, made.mix.buffer, made.shade.buffer]) // the heights stay here too: the next piece asks for them
+    post(made, [made.slopes.buffer, made.wide.buffer, made.mix.buffer, made.shade.buffer]) // the heights stay here too: the next piece asks for them
   })
 }

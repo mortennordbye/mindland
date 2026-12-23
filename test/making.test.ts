@@ -75,7 +75,7 @@ test('what lies and grows can be taken where it is, only as much as his paws hol
   stand(w, stick.at)
   assert.equal(w.pickUp('sticks'), `You have ${KINDS.stick.most} sticks now.`); settle(t, w)
   assert.match(w.making.tries.gather('fish'), /no fish within reach/); assert.match(w.making.tries.gather('gold'), /no gold within reach/)
-  assert.match(w.making.tries.layDown('stone'), /no stone in your paws/)
+  assert.match(w.making.tries.layDown('stone'), /no stones in your paws/)
   assert.equal(w.making.tries.layDown('2 sticks'), '2 sticks lie on the ground beside you now.')
   assert.equal(w.state.carry.stick!.n, KINDS.stick.most - 2)
   w.state.taken = { [stick.id]: { at: Date.now(), left: 0 } }; w.making.tries.layDown()

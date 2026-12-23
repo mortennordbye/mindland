@@ -27,7 +27,7 @@ export const FINDS: Find[] = [
   { id: 'boat', name: 'paper boat', where: 'pool', text: 'A boat folded from white paper. It is dry inside.' },
   { id: 'tin', name: 'tin box', where: 'garden', text: 'A flat tin box, blue with a yellow star on the lid. It smells of tea.' },
   { id: 'egg', name: 'blue eggshell', where: 'garden', text: 'Half an eggshell, pale blue with small brown spots. The bird has left it.' },
-  { id: 'ring', name: 'silver ring', where: 'pool', text: 'A thin silver ring with a green stone. It is too small for your fingers.' },
+  { id: 'ring', name: 'silver ring', where: 'pool', text: 'A thin silver ring with a green stone. It is too small for your paw.' },
   { id: 'lens', name: 'magnifying glass', where: 'garden', text: 'A round glass with a wooden handle. A blade of grass looks huge behind it.' },
   { id: 'whistle', name: 'wooden whistle', where: 'garden', text: 'A short whistle of pale wood with two holes. It makes a high, soft note.' },
   { id: 'horseshoe', name: 'horseshoe', where: 'garden', text: 'A rusty horseshoe with seven holes for nails. It is heavy.' },

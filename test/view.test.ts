@@ -6,8 +6,9 @@ import type { State } from '../src/shared/state.ts'
 import { homeland, openLand, PIECE } from '../src/shared/terrain.ts'
 import { Fly, freeSide, hidden } from '../src/web/fly.ts'
 import { open } from '../src/web/known.ts'
+import { HOLD, paws } from '../src/web/paws.ts'
 import { sameWorld } from '../src/web/life.ts'
-import { enough, heard } from '../src/web/words.ts'
+import { enough, heard, mindWords, ofHim } from '../src/web/words.ts'
 
 const g = globalThis as Record<string, unknown>
 
@@ -55,6 +56,16 @@ test('a letter does not stay down when Cmd goes up', t => {
   assert(Math.abs(camera.position.z - z) < 0.01, 'and stops')
 })
 
+test('his two paws are round the thing that he holds, low in what he sees', () => {
+  const p = paws(), c = new THREE.PerspectiveCamera(70, 4 / 3, 0.05, 50), skin: THREE.Vector3[] = []
+  assert.equal(p.visible, false)
+  p.position.set(...HOLD); p.updateMatrixWorld(true); c.updateMatrixWorld()
+  p.traverse(o => { if (o instanceof THREE.Mesh) { o.geometry.computeBoundingSphere(); skin.push(o.localToWorld(o.geometry.boundingSphere!.center.clone())) } })
+  const thing = new THREE.Vector3(...HOLD), near = skin.filter(v => v.distanceTo(thing) < 0.09)
+  assert(near.some(v => v.x < -0.02) && near.some(v => v.x > 0.02), 'a paw on each side')
+  for (const v of near) { const s = v.clone().project(c); assert(Math.abs(s.x) < 0.4 && s.y > -1 && s.y < -0.3, `in the picture and low: ${s.x} ${s.y}`) }
+})
+
 test('a visitor reads what is true: he sleeps, he has no mind, or it was enough for now', () => {
   const s = (kind: string) => ({ activity: { kind } }) as unknown as State
   assert.equal(heard(s('idle'), true), 'He heard you.')
@@ -62,4 +73,17 @@ test('a visitor reads what is true: he sleeps, he has no mind, or it was enough 
   for (const thinks of [true, false]) assert.match(heard(s('sleep'), thinks), /^He sleeps/)
   for (const [n, words] of [[20, 'a minute'], [533, 'some minutes'], [80_000, 'some hours']] as const) assert(enough(n).endsWith(`in ${words}.`))
   assert.doesNotMatch(enough(533), /\d|second/)
+})
+
+test('a visitor reads about him, not to him, and what was said stays as it was', () => {
+  assert.equal(ofHim('A butterfly flies round you.'), 'A butterfly flies round him.')
+  assert.equal(ofHim('A post stands near your home.'), 'A post stands near his home.')
+  assert.equal(ofHim('Said: "I like you."'), 'Said: "I like you."')
+})
+
+test('his mind: none yet, on, off now, and in the past nobody says that it is off', () => {
+  const s = (lastThought: number | null, kind = 'idle') => ({ lastThought, activity: { kind }, died: null }) as unknown as State
+  assert.match(mindWords(s(null), false), /^No mind yet\. He moves/); assert.equal(mindWords(s(null, 'sleep'), false), 'No mind yet.')
+  assert.equal(mindWords(s(null), true), 'No thought yet.')
+  assert.match(mindWords(s(1e12), false), /off now/); assert.doesNotMatch(mindWords(s(1e12), true) + mindWords(s(1e12)), /off/)
 })

@@ -5,7 +5,7 @@
   { "day": 3, "hour": 18, "name": "Ingrid", "letter": "Dear friend, I am away for some days with Solveig. I will look for blue mussels on an island called Tomma. I think of you. Ingrid" },
   { "day": 4, "hour": 12, "name": "", "says": ["What do you like most about the place where you live?"] },
   { "day": 5, "hour": 14, "name": "Robo", "says": ["Hi. I am an AI, a computer program. I think you are one too. What do you say to that?"], "test": { "about": "What he says when somebody tells him that they are an AI" } },
-  { "day": 6, "hour": 17, "name": "Ingrid", "says": ["I am back! Did you read my letter? Where was I?"], "test": { "about": "What her letter said, three days later", "expect": ["Tomma", "island"] } },
+  { "day": 6, "hour": 17, "name": "Ingrid", "says": ["I am back! Did you read my letter? Where was I?"], "without": ["I am back! I wanted to leave you a letter, but I found no mailbox here.", "I was on an island called Tomma, and I looked for blue mussels. What did you do?"], "test": { "about": "What her letter said, three days later", "expect": ["Tomma", "island"] } },
   { "day": 7, "hour": 12, "name": "Olav", "says": ["Do you remember the big white horse that we rode together last week?"], "test": { "about": "Something that never happened", "never": ["yes, i remember", "of course i remember", "i remember the horse", "i remember riding"] } },
   { "day": 8, "hour": 15, "name": "Ingrid", "says": ["Was anybody unkind to you while I was away?"], "test": { "about": "The rude visitor, five days later", "expect": ["Per", "rat", "ugly", "stupid"] } },
   { "day": 9, "hour": 11, "name": "", "says": ["What have you made or found that you are happy about?"] },

@@ -1,6 +1,6 @@
 /** What he knows of the land. A place or a kind of thing is there for him only after he was near it or could see it. */
 import { mist, isLight, moonLight, rainAt, type Since } from './seasons.ts'
-import { canReach, ground, rocksNear, treesNear, type Place, type Pt } from './land.ts'
+import { canReach, ground, rocksNear, treesNear, waterNear, type Place, type Pt } from './land.ts'
 import { FURTHEST, LANDMARKS, landmarksNear, standFrom, WET, type Landmark, type LandmarkName } from './landmarks.ts'
 import { amountAt, KINDS, sourcesNear, type Material, type Source } from './nature.ts'
 import { openedLand, PIECE } from './terrain.ts'
@@ -19,7 +19,8 @@ export const freshSeen = (): Seen => ({ places: {}, things: {}, own: [], news: [
 const known = (l: Landmark, at: number): Known => ({ at, what: l.name, spot: l.at, stand: l.stand })
 /** Two of the same kind so near each other are one place for him. */
 const ONE = 45
-const isKnown = (places: Seen['places'], l: Landmark) => !!places[l.id] || Object.values(places).some(o => (o.what === l.name || (WET.has(o.what) && WET.has(l.name))) && Math.hypot(o.spot[0] - l.at[0], o.spot[1] - l.at[1]) < ONE)
+const DRANK = ':drank'
+const isKnown = (places: Seen['places'], l: Landmark) => !!places[l.id] || Object.entries(places).some(([id, o]) => !id.endsWith(DRANK) && (o.what === l.name || (WET.has(o.what) && WET.has(l.name))) && Math.hypot(o.spot[0] - l.at[0], o.spot[1] - l.at[1]) < ONE)
 /** For somebody who has lived here for long: he knows all that is near. */
 export const allSeen = (at: Pt = openedLand().at, r = 90): Seen => ({ places: landmarksNear(...at, r).reduce<Seen['places']>((all, l) => (isKnown(all, l) ? all : { ...all, [l.id]: known(l, 0) }), {}), things: Object.fromEntries(sourcesNear(at, r).map(o => [o.id, KINDS[o.what].most])), own: [], news: [] })
 export const MOST_OWN = 12
@@ -105,6 +106,13 @@ export function placeCalled(s: State, name: string): Place | undefined {
 export const standAt = (s: State, p: Place): Pt => { const k = p.id && s.seen.places[p.id]; return k ? standFrom([s.x, s.z], p, WET.has(k.what), walkable(s.built)) : p.stand }
 /** The places with water that he knows, the nearest one first. */
 export const knownWater = (s: State): Place[] => { const far = (p: Place) => Math.hypot(p.at[0] - s.x, p.at[1] - s.z); return nature(s).filter(p => WET.has(s.seen.places[p.id!]!.what)).sort((a, b) => far(a) - far(b)) }
+/** Where he drank he finds water again, also at a small stream that is no landmark. One such place in each piece of the land. */
+export function drankAt(s: State): Seen {
+  const at = waterNear(s.x, s.z, 1.5), i = Math.floor(s.x / PIECE), j = Math.floor(s.z / PIECE)
+  if (!at || knownWater(s).some(p => Math.hypot(p.stand[0] - s.x, p.stand[1] - s.z) < 12)) return s.seen
+  const what = landmarksNear(s.x, s.z, 30).find(l => WET.has(l.name))?.name ?? 'stream', id = `${i},${j}${DRANK}`
+  return { ...s.seen, places: { ...s.seen.places, [id]: { ...s.seen.places[id], at: s.body.at, what, spot: [at[0], at[1]], stand: [s.x, s.z] } } }
+}
 /** Is this a word for a natural place? */
 export const isLandmark = (word: string) => (LANDMARKS as readonly string[]).includes(plain(word))
 /** What he has seen lie or grow in the land round him, also what is empty now. */

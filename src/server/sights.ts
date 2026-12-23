@@ -2,7 +2,7 @@
 import { treesNear, waterNear, type Place, type Pt } from '../shared/land.ts'
 import { groupIn, list, plainOf, stuffIn } from '../shared/craft.ts'
 import { amountAt, inSeason, sourcesNear } from '../shared/nature.ts'
-import { knownPlaces, knownSource, knownWater, standAt } from '../shared/seen.ts'
+import { knownPlaces, knownSource, knownSources, knownWater, standAt } from '../shared/seen.ts'
 import { isLight, mist, moonLight, rainAt, snowfall, yearAt, type Since } from '../shared/seasons.ts'
 import type { Material } from '../shared/nature.ts'
 import type { State } from '../shared/state.ts'
@@ -14,6 +14,13 @@ const WATER = /^(some |clear |open |the )*(water|stream|river|brook|pool|lake|po
 /** His word without what the list says after a name: "bed of leaves (not far, to your right)". */
 export const bare = (target: string) => target.replace(/\s*\(.*$/, '').trim() || target
 const far = (s: State, [x, z]: readonly [number, number]) => Math.hypot(x - s.x, z - s.z)
+
+/** How far a thing is, and on which side of him, in his words. */
+export const howFar = (m: number) => (m < 1.5 ? 'close' : m < 5 ? 'a few steps away' : m < 12 ? 'not far' : 'far away')
+export function sideOf(s: { x: number; z: number; heading: number }, x: number, z: number): string {
+  const a = Math.atan2(x - s.x, z - s.z) - s.heading, r = Math.atan2(Math.sin(a), Math.cos(a)) * (180 / Math.PI)
+  return Math.abs(r) < 25 ? 'in front of you' : Math.abs(r) > 140 ? 'behind you' : r < 0 ? 'to your right' : 'to your left'
+}
 
 /** The nearest water that he sees, else the nearest one that he knows. */
 export function waterOf(s: State): Pt | undefined {
@@ -65,6 +72,9 @@ export function sight(s: State, now: number, target: string): { text: string; at
   if (what) return at && far(s, at.at) < 4 ? say(`You see no ${plainOf(what)} here now.`, at.at) : at ? say(`You are too far away from the ${plainOf(what)} to see more.`, at.at) : say(`You see no ${plainOf(what)} here.`)
   const like = likely(s, t)
   if (like) return say(lookPlace(s, now, like), like.at)
+  // What the picture shows and nobody can use: he learns that it is nothing for him.
+  if (/\b(flowers?|blossoms?)\b/.test(t)) return say(year.flowers > 0.15 ? 'Small flowers stand in the grass. They do not smell like food.' : 'You see no flowers here now.')
+  if (/\b(plants?|fronds?|leafy|bracken)\b/.test(t)) return say(year.snow > 0.5 ? 'It is a plant with long green leaves in the snow. It does not smell like food.' : 'It is a plant with long green leaves. It does not smell like food.')
   return say(`You look for "${target}". You do not see more than before.`)
 }
 /** A place with this word in its name: "bushes", "meadow". */
@@ -81,7 +91,10 @@ export function wayTo(s: State, target: string): { name: string; to: Pt; face: P
   if (/^(sky|sun|moon|stars?|clouds?)$/.test(t)) return `No way goes up to the ${t}.`
   if (/^(ground|earth|soil)$/.test(t)) return 'You stand on it.'
   const what = BUILT.test(t) ? undefined : stuffIn(t), p = likely(s, t)
-  if (what && !p) return `You do not know a place with ${plainOf(what)}.`
+  if (what && !p) { // where it was, when he has seen it before
+    const was = knownSources(s).filter(o => o.what === what).sort((a, b) => far(s, a.at) - far(s, b.at))[0], by = was && knownPlaces(s).filter(k => k.name !== 'heap' && Math.hypot(k.at[0] - was.at[0], k.at[1] - was.at[1]) < 15).sort((a, b) => Math.hypot(a.at[0] - was.at[0], a.at[1] - was.at[1]) - Math.hypot(b.at[0] - was.at[0], b.at[1] - was.at[1]))[0]
+    return was ? `You know where there ${/s$/.test(plainOf(what)) && !/grass$/.test(plainOf(what)) ? 'were' : 'was'} ${plainOf(what)}${by ? `, by ${/^\p{Lu}/u.test(by.name) ? by.name : `the ${by.name}`}` : ''}. When you last looked, nothing was left there.` : `You do not know a place with ${plainOf(what)}.`
+  }
   return p ? { name: `the ${p.name}`, to: standAt(s, p), face: p.at } : `You know no "${bare(target)}" to walk to.`
 }
 /** What stops him between two points. */

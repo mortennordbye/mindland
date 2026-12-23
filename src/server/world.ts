@@ -3,9 +3,9 @@ import { mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { addLine, save, unsaved } from './keep.ts'
 import { around } from './around.ts'
-import { bare, inTheWay, wayTo } from './sights.ts'
-import { freshSeen, isLandmark, knownPlaces, looked, MOST_OWN, namePlace, placeCalled, standAt } from '../shared/seen.ts'
-import { materialOf } from '../shared/nature.ts'
+import { bare, inTheWay, sideOf, wayTo } from './sights.ts'
+import { drankAt, freshSeen, isLandmark, knownPlaces, looked, MOST_OWN, namePlace, placeCalled, standAt } from '../shared/seen.ts'
+import { materialOf, amountAt, sourcesNear } from '../shared/nature.ts'
 import { behindTree, blocked, findPath, lookAhead, numbers, treesNear, Walk, waterNear, type Grid, type Place, type Pt, type Work } from '../shared/land.ts'
 import { landmarksAhead } from '../shared/landmarks.ts'
 import { openedLand, openLand } from '../shared/terrain.ts'
@@ -18,7 +18,7 @@ import { oldness, stepOf } from '../shared/age.ts'
 import { heal } from './angel.ts'
 import { AHEAD, GAP, howLong, sleptThrough, steady, wentBack } from './pause.ts'
 import { cleanName, cleanWords, LONGEST_NAME, saidLine, saysLine, visitorName, type Speech } from './speech.ts'
-import { degreesAt, isLight, rainAt, snowfall } from '../shared/seasons.ts'
+import { degreesAt, isLight, rainAt, snowfall, yearAt } from '../shared/seasons.ts'
 import { freshWild } from '../shared/animals.ts'
 import { sits } from '../shared/gestures.ts'
 import { isFruit, textOf } from '../shared/finds.ts'
@@ -28,7 +28,7 @@ import { HabitKeeper, onward } from './habits.ts'
 import { Wild } from './wild.ts'
 import { mustBeReady, noLand, VERSION } from './upgrade.ts'
 import { distanceTo, homeAt, homesOf, placesOf, walkable } from '../shared/made.ts'
-import { STUFF, stuff, stuffIn } from '../shared/craft.ts'
+import { plainOf, STUFF, stuff, stuffIn } from '../shared/craft.ts'
 import { ends, freshBody, spared } from '../shared/body.ts'
 import { inside, type Heart } from '../shared/senses.ts'
 import { Making } from './making.ts'
@@ -43,6 +43,10 @@ const MORNING = 6.5
 // Short work of the body: how long it takes, and what the diary of events says.
 const WORK = { wash: [WASHING, 'Washed'], drink: [10_000, 'Drank water'], water: [15_000, 'Watered the plants'], draw: [30_000, 'Drew a picture'] } as const
 
+/** What he can call the place where he lives. "Reed roof" and "roof of reeds" too, but a bird house is none. */
+const HOME_WORDS = /^((?!bird)\w+ ){0,2}(home|house|hut|shelter|cabin|den|roof|leaning sticks)( of [\w ]+)?$/
+const GONE_SOON = 5 * HOUR // when his belly is empty again so soon after a meal, he feels that the meal was small
+const KNOWS_AFTER = 4 * HOUR // so long after a new food he knows that it did not harm him
 const CHILLED = 12 // of his warmth: this wakes him
 /** Small things that lie round the spot where he wakes up for the first time. */
 const THINGS = [['cap', 'red cap'], ['spoon', 'tin spoon'], ['stone', 'smooth stone'], ['feather', 'blue feather'], ['marble', 'glass marble'], ['cone', 'pine cone']] as const
@@ -242,7 +246,18 @@ export class World extends EventEmitter {
       }
     }
     if (!was !== !this.state.body.sick) { this.#touch(was ? 8 : -15); this.changed(was ? 'Was well again' : 'Became ill') }
+    this.#wellAfter(now)
     this.making.tries.traps()
+  }
+  /** Some hours after he ate something for the first time, he knows that it did him no harm. */
+  #wellAfter(now: number) {
+    const k = this.state.known
+    for (const [name, at] of Object.entries(k)) {
+      const what = name.startsWith('ate ') && name.slice(4)
+      if (!what || !STUFF[what] || k[`well ${what}`] || (k[`ill ${what}`] ?? 0) >= at || now - at < KNOWS_AFTER) continue
+      k[`well ${what}`] = now
+      this.changed(`Was well after eating ${plainOf(what)} for the first time`)
+    }
   }
   /** The end of his life. After it nobody thinks, nothing is asked from Claude, and only the land goes on. */
   #die() {
@@ -333,8 +348,16 @@ export class World extends EventEmitter {
     const s = this.state, now = this.now()
     if (now - (s.known[name] ?? -Infinity) > 3 * HOUR) { this.#touch(2); s.fun = { at: now, level: Math.min(100, funAt(s, now) + much) } }
     s.known[name] = now
-    const all = Object.entries(s.known)
+    const all = Object.entries(s.known).filter(([name]) => !/^(ate|well|ill) /.test(name)) // how a food was for him he keeps
     if (all.length > KEEP_KNOWN) delete s.known[all.reduce((a, b) => (b[1] < a[1] ? b : a))[0]] // each letter has its own name
+  }
+
+  /** He came for something that grows or lies here, and it is gone. */
+  #noneLeft(to: string): string {
+    const s = this.state, what = this.place(to) || this.making.find(to.replace(/^the /, '')) ? undefined : stuffIn(to), now = this.now()
+    if (!what || to !== `the ${plainOf(what)}` || s.heaps.some(h => h.has[what] && Math.hypot(h.x - s.x, h.z - s.z) < 2)) return ''
+    const here = sourcesNear([s.x, s.z], 2).filter(o => o.what === what), many = /s$/.test(plainOf(what)) && !/grass$/.test(plainOf(what))
+    return here.length && here.every(o => !amountAt(o, s.taken, now, s)) ? `There ${many ? 'are' : 'is'} no ${plainOf(what)} here now.${yearAt(now, s).snow > 0.5 ? ` Snow lies where ${many ? 'they' : 'it'} grew.` : ''}` : ''
   }
 
   #finish() {
@@ -365,7 +388,9 @@ export class World extends EventEmitter {
       }
       const place = this.place(a.to)
       if (place) this.#enjoy(place.name, 25)
-      this.changed(`Walked to ${a.to}`)
+      const none = this.#noneLeft(a.to)
+      if (none) this.#byItself = none
+      this.changed(`Walked to ${none ? `where ${a.to} ${/s$/.test(a.to) && !/grass$/.test(a.to) ? 'were' : 'was'}` : a.to}`)
     } else if (a.kind === 'rest') {
       if (a.deep) this.state = sleptThrough(this.state, a.start, this.now()) // nobody was there to act for him
       this.state.activity = { kind: 'idle' }
@@ -390,7 +415,8 @@ export class World extends EventEmitter {
       s.relieved -= HOUR
       b.food = Math.min(100, b.food + a.food); b.water = Math.min(100, b.water + a.drink)
       if (a.dish) this.making.ate(a.dish)
-      if (a.ill && !b.sick && this.mortal) { b.sick = this.now() + 20 * HOUR; b.food = Math.max(0, b.food - 15); s.news = [...s.news, 'Your belly hurts, and it does not keep the food. Something in it was bad.'].slice(-6); this.#touch(-12); this.changed('Became ill from food') }
+      if (STUFF[a.what] && !a.dish && (!s.known[`ate ${a.what}`] || s.known[`ill ${a.what}`])) s.known[`ate ${a.what}`] = a.until
+      if (a.ill && !b.sick && this.mortal) { s.known[`ill ${a.what}`] = a.until; b.sick = this.now() + 20 * HOUR; b.food = Math.max(0, b.food - 15); s.news = [...s.news, 'Your belly hurts, and it does not keep the food. Something in it was bad.'].slice(-6); this.#touch(-12); this.changed(`Became ill from the ${STUFF[a.what] ? plainOf(a.what) : 'food'}`) }
       this.changed(`Ate ${a.dish ?? STUFF[a.what]?.many ?? a.what}`)
     } else if (a.kind === 'toilet') {
       this.state.activity = { kind: 'idle' }
@@ -401,7 +427,7 @@ export class World extends EventEmitter {
       const s = this.state, title = s.drawings.at(-1)?.title
       s.activity = { kind: 'idle' }
       if (a.kind === 'wash') s.washed = a.until
-      else if (a.kind === 'drink') { s.drank = a.until; s.body.water = 100; s.relieved -= HOUR / 2 }
+      else if (a.kind === 'drink') { s.drank = a.until; s.seen = drankAt(s); s.body.water = 100; s.relieved -= HOUR / 2 }
       else if (a.kind === 'draw') this.#proud(40)
       else { const bed = this.making.beside('garden bed'), rows = bed ? this.making.tries.rowsOf(bed) : []; if (rows.some(r => r && r.wet < 0.5)) this.#proud(15); for (const r of rows) if (r) r.wet = 1 }
       if (a.kind !== 'wash' && a.kind !== 'drink') this.making.practised(a.kind)
@@ -435,7 +461,7 @@ export class World extends EventEmitter {
   canAct() { if (this.state.waits && !unsaved()) { this.#live(); this.state.waits = null; this.changed() } }
 
   /** Is somebody at a window? */
-  watch(on: boolean) { if (on !== this.state.watched) { this.#live(); this.state.watched = on } }
+  watch(on: boolean) { if (on !== this.state.watched) { this.#live(); this.state.watched = on; if (on) this.emit('watched') } }
 
   /** Something ends a light rest, or work that can go on later. */
   #stir() { const a = this.state.activity; if ((a.kind === 'rest' && !a.deep) || a.kind === 'work') { a.until = Math.min(a.until, this.now()); this.#arm() } }
@@ -476,15 +502,20 @@ export class World extends EventEmitter {
   place(name: string): Place | undefined {
     const s = this.state, n = name.trim().toLowerCase().replace(/^the /, ''), all = knownPlaces(s), far = (p: Place) => Math.hypot(p.stand[0] - s.x, p.stand[1] - s.z), homes = homesOf(s.built)
     const hit = all.filter(p => p.name.toLowerCase() === n)
+    if (n === 'fire') { const burns = hit.filter(p => s.fires.some(f => f.until > this.now() && f.x === p.at[0] && f.z === p.at[1])); if (burns.length) hit.splice(0, hit.length, ...burns) } // cold ash is not the one that he means
     return (hit.length ? hit : ['home', 'house', 'hut', 'shelter', 'cabin'].includes(n) ? all.filter(p => homes.some(h => h.x === p.at[0] && h.z === p.at[1])) : []).sort((a, b) => far(a) - far(b))[0] ?? placeCalled(s, name)
   }
+
+  /** His words for the place where he lives, when nothing else has this name. */
+  #homeCalled(name: string): Place | undefined { const n = name.trim().toLowerCase().replace(/^((the|my|own|your) )+/, ''); return HOME_WORDS.test(n) && !this.place(n) && !this.making.find(n) ? this.place('home') : this.place(n) }
 
   /** Does the place have a name that he gave it? Then it needs no "the". */
   #his(name: string) { const { own, places } = this.state.seen; return own.some(o => o.name === name) || Object.values(places).some(p => p.name === name) }
 
   walkTo(target: string): string {
     target = bare(target)
-    const place = this.place(target)
+    const home = this.#homeCalled(target), place = this.place(target) ?? home
+    if (place === home && home) target = home.name
     const item = this.state.items.find(i => i.name === target && i.id !== this.state.holding)
     const animal = place || item ? null : this.wild.find(target)
     if (animal) return this.#walk(animal.stand, animal.name, animal.at)
@@ -492,7 +523,7 @@ export class World extends EventEmitter {
     if (made) return this.#walk(this.making.stand(made), `the ${target}`, [made.x, made.z])
     if (source) { // he stops a step in front of it
       const [x, z] = source, d = Math.hypot(x - this.state.x, z - this.state.z), k = Math.min(0.5, d) / (d || 1), to: Pt = [x + (this.state.x - x) * k, z + (this.state.z - z) * k]
-      return this.#walk(walkable(this.state.built).blocked(...to) ? source : to, `the ${stuffIn(target) ?? target}`, source)
+      return this.#walk(walkable(this.state.built).blocked(...to) ? source : to, `the ${stuffIn(target) ? plainOf(stuffIn(target)!) : target}`, source)
     }
     if (!place && !item) {
       const way = this.wild.missing(target) ?? wayTo(this.state, target)
@@ -624,7 +655,7 @@ export class World extends EventEmitter {
     const made = item ? undefined : this.making.find(name)
     if (!item && !made) return stuffIn(name) ? this.making.tries.gather(name) : `There is no "${name}".`
     if (item && s.holding === item.id) return `You already hold the ${name}.`
-    if (s.holding) return `Your paws are full. You hold the ${this.held()!.name}.`
+    if (s.holding) return `You hold the ${this.held()!.name} already. One paw does not hold the ${name} too.`
     if (!item) return this.making.pickUp(made!)
     if (!reach(item)) return `The ${name} is too far away to reach.`
     s.holding = item.id
@@ -836,11 +867,7 @@ export class World extends EventEmitter {
       this.#low = low
       this.wild.told(); this.habits.told()
     }
-    const where = (x: number, z: number) => {
-      const a = Math.atan2(x - s.x, z - s.z) - s.heading, r = Math.atan2(Math.sin(a), Math.cos(a)) * (180 / Math.PI)
-      const side = Math.abs(r) < 25 ? 'in front of you' : Math.abs(r) > 140 ? 'behind you' : r < 0 ? 'to your right' : 'to your left'
-      return `${Math.hypot(x - s.x, z - s.z).toFixed(1)} m, ${side}`
-    }
+    const where = (x: number, z: number) => `${Math.hypot(x - s.x, z - s.z).toFixed(1)} m, ${sideOf(s, x, z)}`
     const now = this.now(), n = needs(s, now), body = s.body
     const items = s.items.filter(i => i.id !== s.holding && Math.hypot(i.x - s.x, i.z - s.z) < 5)
       .map(i => `${i.name} (${i.on ? `on the ${this.making.nameOf(i.on)}, ` : ''}${where(i.x, i.z)})`)
@@ -849,6 +876,7 @@ export class World extends EventEmitter {
       this.#byItself, this.habits.tell(), ...why,
       n.sleep < 10 && !about('eyes') ? 'You are very tired.' : n.sleep < LOW ? 'You are tired.' : '',
       about('belly is empty') ? '' : n.food < 8 ? 'You are very hungry. Your belly hurts.' : n.food < LOW ? 'You are hungry.' : n.food < 55 ? 'Your stomach growls.' : n.food >= 85 ? 'Your belly is full.' : '',
+      n.food < 1 && now - s.ate < GONE_SOON ? 'You ate not long ago, and nothing of it is left in your belly.' : '',
       about('mouth') ? '' : n.water < 8 ? 'You are very thirsty. Your mouth is dry.' : n.water < LOW ? 'You are thirsty.' : '',
       n.toilet < LOW ? 'Your bladder is full, and it presses.' : '', n.clean < LOW ? 'You are dirty.' : '',
       about('cold') || about('shake') ? '' : n.warm < LOW ? 'You are cold, and you shiver.' : n.warm < 48 ? 'The cold goes into your fur.' : '', body.wet > 0.4 ? 'You are wet.' : '',
