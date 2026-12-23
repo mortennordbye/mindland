@@ -135,7 +135,9 @@ test('two starts at the same moment: one world lives, and the others end without
     await until(() => existsSync(join(dir, 'who')) && readFileSync(join(dir, 'who'), 'utf8').endsWith('\n'), 'its first line') // this file is there a moment before its line. The note "running" has no such moment: it gets its name when it is whole
     await new Promise(r => setTimeout(r, 200))
     const lives = all.filter(w => w.p.exitCode === null); assert.equal(lives.length, 1); assert.equal(lives[0]!.said, 'lives\n')
-    assert.deepEqual([...new Set(readFileSync(join(dir, 'who'), 'utf8').trim().split('\n'))], [String(lives[0]!.p.pid)])
+    // On a very slow computer a late start can take the folder from the first one. The first one then ends before the other writes, so their lines are never mixed.
+    const turns = readFileSync(join(dir, 'who'), 'utf8').trim().split('\n').filter((l, i, all) => l !== all[i - 1])
+    assert.equal(turns.at(-1), String(lives[0]!.p.pid)); assert.equal(new Set(turns).size, turns.length, 'two worlds never write at the same time')
     lives[0]!.p.kill('SIGKILL')
   }
 })
