@@ -87,7 +87,7 @@ const notPlace = (backup: string) => `The folder for the second copy (${backup})
 /** By hand, once: this folder is the place of the second copy. */
 export const isPlace = (backup: string) => { try { return readdirSync(backup).includes(PLACE) } catch { return false } }
 export const prepare = (backup: string) => { readdirSync(backup); put(join(backup, PLACE), 'The second copy of him lives in this folder. This file says that the disk is really there.\n') }
-const worldOf = (r: Revision) => JSON.parse(r.files['world.json']!) as { born?: number; version?: number; land?: unknown; died?: unknown; body?: { at?: number } }
+const worldOf = (r: Revision) => JSON.parse(r.files['world.json']!) as { born?: number; version?: number; land?: unknown; died?: unknown; body?: { at?: number }; woke?: number }
 const born = (r: Revision) => worldOf(r).born
 /**
  * The second copy: all revisions that are here and not there, on another disk or a share. Each one is read again there before it counts.
@@ -99,7 +99,7 @@ export async function copy(dir: string, backup: string, now = Date.now()): Promi
   if (!names.includes(PLACE)) throw new Error(notPlace(backup))
   if (!names.includes('revisions')) await mkdir(to)
   const inside = await readdir(to), there = entries(inside), here = list(dir)
-  // Two lives in one folder would push each other out.
+  // Two lives in one folder would push each other out. A life that had not begun yet has nothing to lose, and its first moment can still change: see wake() in world.ts.
   let mine: number | undefined, sure = !here.length
   for (const e of here.toReversed()) try { mine = born(open(await readFile(join(folder(dir), e.name)))); sure = true; break } catch { /* a broken one */ }
   if (!sure) throw new Error('No copy here can be read')
@@ -107,7 +107,7 @@ export async function copy(dir: string, backup: string, now = Date.now()): Promi
   for (const e of there.toReversed()) {
     let r: Revision
     try { r = open(await readFile(join(to, e.name))) } catch { continue }
-    if (born(r) !== mine) throw new Error('Another life has its copies in this folder')
+    if (born(r) !== mine && worldOf(r).woke !== 0) throw new Error('Another life has its copies in this folder')
     good = true
     break
   }

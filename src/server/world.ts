@@ -159,8 +159,8 @@ export class World extends EventEmitter {
     this.#live()
     const s = this.state, a = s.activity, now = this.now()
     if (s.died || a.kind !== 'sleep') throw new Error(s.died ? 'He is dead.' : 'He does not sleep.')
-    if (!s.woke) throw new Error('This is the night before his first morning. He has not begun yet.')
     if (s.waits) throw new Error('His body waits now, so he cannot wake up.')
+    if (!s.woke) s.born = now // the night before his first morning: then his life begins here, and today is his day 1
     a.short = this.#lost(a, now)
     a.until = now
     this.#byItself = `All at once you are awake${dreamed ? ', in the middle of a dream' : ''}. You do not know what woke you.`

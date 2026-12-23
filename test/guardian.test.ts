@@ -13,13 +13,13 @@ import { Memory } from '../src/server/memory.ts'
 import { openMetrics } from '../src/server/metrics.ts'
 import { Mind } from '../src/server/mind.ts'
 import { Past } from '../src/server/past.ts'
-import { copy, deathOf, heal, list, prepare, read, sameWay, watchOver, type Safe } from '../src/server/revisions.ts'
+import { copy, deathOf, heal, keep, list, prepare, read, sameWay, watchOver, type Safe } from '../src/server/revisions.ts'
 import { finish } from '../src/server/upgrade.ts'
 import { Sense } from '../src/server/wander.ts'
 import { outside } from '../src/server/window.ts'
 import { World } from '../src/server/world.ts'
 import { stepOf, yearsOf } from '../src/shared/age.ts'
-import { DAY, dayOf, HOUR } from '../src/shared/clock.ts'
+import { DAY, dayNumber, dayOf, HOUR } from '../src/shared/clock.ts'
 import { degreesAt } from '../src/shared/seasons.ts'
 import { awakeHours, STARTLED, wideAwake, type State } from '../src/shared/state.ts'
 import { asks } from '../src/web/angel.ts'
@@ -219,11 +219,21 @@ test('woken by hand: he does not know why, he stays tired, and he cannot sleep a
   w.state.woke = now - 23 * HOUR; w.sleep(); assert.equal(w.state.activity.kind, 'sleep', 'a body that cannot go on sleeps')
 })
 
-test('nobody wakes him before his first morning, or while his body waits', t => {
+test('nobody wakes him while his body waits', t => {
   const { w, angel } = life(t), s = w.state
   s.activity = { kind: 'sleep', start: w.now(), until: w.now() + 5 * HOUR, bed: false }
-  const woke = s.woke; s.woke = 0
-  assert.throws(() => angel.wake(), /first morning/); assert.equal(asks(s, w.now()), undefined)
-  s.woke = woke; s.waits = { why: 'money', since: w.now() }
-  assert.throws(() => angel.wake(), /waits/); assert.equal(s.activity.kind, 'sleep')
+  s.waits = { why: 'money', since: w.now() }
+  assert.throws(() => angel.wake(), /waits/); assert.equal(asks(s, w.now()), undefined); assert.equal(s.activity.kind, 'sleep')
+})
+
+test('woken in the night before his first morning: his life begins there, on day 1', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'ai-first-')), backup = mkdtempSync(join(tmpdir(), 'ai-first-copy-')), clock = new Virtual(T0 - 9 * HOUR + 20 * HOUR), w = new World(dir, clock.now, clock), memory = new Memory(dir), journal = new Journal(dir)
+  t.after(() => w.stop())
+  w.begin(); w.save(); prepare(backup); keep(dir, 'by-hand', clock.now()); await copy(dir, backup, clock.now())
+  await clock.run(clock.now() + HOUR)
+  assert.equal(w.state.woke, 0); assert(w.state.born > clock.now()); assert.match(asks(w.state, clock.now(), 'Kåre')!.bad, /his life begins now/)
+  guardian({ dir, world: w, memory, journal, safe: { second: () => {} }, begins: () => {}, stop: e => { throw e } }).wake()
+  const s = w.state; assert.equal(s.born, clock.now()); assert.equal(dayNumber(s.born, clock.now()), 1); assert.equal(s.woke, clock.now()); assert.equal(s.activity.kind, 'idle')
+  assert.deepEqual(s.events.map(e => e.text), [STARTLED]); assert.match(w.describe(), /All at once you are awake\. You do not know what woke you\./); assert.match(w.sleep(), /no sleep comes/)
+  await clock.run(clock.now() + 2 * HOUR); w.save(); keep(dir, 'by-hand', clock.now()); assert(await copy(dir, backup, clock.now()) > 0, 'the second copy goes on')
 })
