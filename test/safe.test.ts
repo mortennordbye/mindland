@@ -7,7 +7,7 @@ import { connect, createServer, type AddressInfo, type Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
-import { APIConnectionTimeoutError } from '@anthropic-ai/sdk'
+import { APIConnectionError, APIConnectionTimeoutError } from '@anthropic-ai/sdk'
 import { counted } from '../src/server/cost.ts'
 import { Eyes, type Hidden } from '../src/server/eyes.ts'
 import { Journal } from '../src/server/journal.ts'
@@ -151,7 +151,13 @@ test('a request without an answer in time counts as money, and another fault doe
   let paid = 0
   const ask = (e: Error) => counted({ messages: { create: async () => { throw e } } }, { pay: usd => { paid += usd } }).messages.create({ model: 'claude-haiku-5-5', max_tokens: 16_000, messages: [{ role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: 'x'.repeat(1e6) } }, { type: 'text', text: 'word '.repeat(8000) }] }] })
   await assert.rejects(ask(new Error('529')), /529/); assert.equal(paid, 0)
+  const down = (code: string) => new APIConnectionError({ message: 'Connection error.', cause: new TypeError('fetch failed', { cause: Object.assign(new Error(code), { code }) }) })
+  for (const code of ['ECONNREFUSED', 'ENOTFOUND']) { await assert.rejects(ask(down(code))); assert.equal(paid, 0) }
   await assert.rejects(ask(new APIConnectionTimeoutError())); assert(paid > 0.0019 && paid < 0.0022, `${paid}`)
+  paid = 0; await assert.rejects(ask(down('UND_ERR_SOCKET'))); assert(paid > 0.0019, 'the line broke after all was sent')
+  const dear = (cache_control?: { type: 'ephemeral'; ttl?: '1h' }) => { paid = 0; return counted({ messages: { create: async () => { throw new APIConnectionTimeoutError() } } }, { pay: usd => { paid += usd } }).messages.create({ model: 'claude-haiku-5-5', max_tokens: 1, messages: [{ role: 'user', content: 'x'.repeat(400_000) }], ...(cache_control && { cache_control }) }).catch(() => paid) }
+  const plain = await dear(), five = await dear({ type: 'ephemeral' }), hour = await dear({ type: 'ephemeral', ttl: '1h' })
+  assert(five > plain && hour > five, 'what goes into the cache costs more')
 })
 
 test('a hidden browser that hangs is ended, and the next look starts a new one', async () => {

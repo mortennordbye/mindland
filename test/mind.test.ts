@@ -13,7 +13,7 @@ import { priceOf, Purse } from '../src/server/cost.ts'
 import { Journal } from '../src/server/journal.ts'
 import { Memory } from '../src/server/memory.ts'
 import { FACTS, Mind, type Client } from '../src/server/mind.ts'
-import { DAY, dayOf, HOUR } from '../src/shared/clock.ts'
+import { DAY, dayOf, HOUR, MINUTE } from '../src/shared/clock.ts'
 import { heap, thing } from './home.ts'
 import { allSeen } from '../src/shared/seen.ts'
 import { World } from '../src/server/world.ts'
@@ -195,6 +195,38 @@ test('he dreams once in a long sleep, and wakes with what stayed and with who he
   const morning = JSON.stringify(sent[2]!.messages)
   assert.equal(sent[2]!.messages.length, 1)
   assert.match(morning, /Who you are, in your own words:.{0,4}I am the one who lights the fire/); assert.match(morning, /You dreamed: The pool was full of marbles/)
+})
+
+test('the end of the night: the new wish finds room, a few words do not replace who he is, and a very long thought is cut', async t => {
+  const long = 'I am the one who lights the fire. '.repeat(10).trim(), changes = [{ number: 0, wish: 'See the sea', is: 'new' }, { number: 99, wish: 'Learn to sing', is: 'changed' }, { number: 1, wish: '', is: 'let go' }, { number: 2, wish: '', is: 'came true' }, { number: 3, wish: 'Swim far', is: 'changed' }]
+  const { mind, sent, world, memory } = setup(t, [{ content: [{ type: 'text', text: `begin ${'x'.repeat(42_000)}` }, call('talk_to_yourself', { words: `aloud ${'y'.repeat(42_000)}` })] }, night({ i_am: 'I am.', wishes: changes })])
+  memory.night(1, 1, '', long); world.state.born -= DAY
+  for (let i = 1; i <= 7; i++) assert(memory.wishes.add(`wish ${i}`, '', Date.now(), world.state.born))
+  await mind.think(); asleep(world); await mind.dream()
+  const words = String(sent[1]!.messages[0]!.content); assert.match(words, /begin x{100}/); assert.match(words, /aloud y{100}/); assert(words.length < 8000, `${words.length}`)
+  assert.equal(memory.self, long)
+  assert.deepEqual(memory.wishes.open.map(w => w.text), ['Swim far', 'wish 4', 'wish 5', 'wish 6', 'wish 7', 'See the sea', 'Learn to sing'])
+})
+
+test('a dream that comes after he woke takes nothing away of what he has just done', async t => {
+  let come = () => {}
+  const { world, memory, journal, purse, sent, client } = setup(t, [{ content: [{ type: 'text', text: 'hm' }] }, { content: [call('look_at', { target: 'smooth stone' })] }, night()]), at = { now: Date.now() }
+  world.now = () => at.now
+  const slow: Client = { messages: { create: async p => { if (p.output_config?.format) await new Promise<void>(r => { come = r }); return client.messages.create(p) } } }
+  const mind = new Mind({ world, client: slow, purse, see: async () => Buffer.from('x'), name: 'Test', model: 'claude-haiku-5-5', gap: 0, memory, journal })
+  await mind.think()
+  asleep(world, at.now); at.now += HOUR; const dream = mind.dream()
+  world.state.activity = { kind: 'idle' }; world.state.woke = at.now += MINUTE; at.now += MINUTE
+  await mind.think(); at.now += MINUTE; come(); await dream; await mind.think()
+  const next = sent.at(-1)!.messages; assert.equal(next.length, 1); assert.match(JSON.stringify(next), /What came of the last things that you did:.{0,4}The smooth stone is too far away/)
+})
+
+test('an input that nobody can read is told in his words, not with a name from the program', async t => {
+  const bad = [call('rest', { minutes: 'x' }), call('walk', { turn_degrees: null, metres: 2 }, 'w1'), call('walk', { turn_degrees: 0 }, 'w2'), call('eat', { what: 5 }), call('gather', { how_many: 'x' }), call('try', { action: 'hit', things: 'x' }), call('go_on', { hours: {} }), call('change_wish', {}), call('say', {})]
+  const { mind, sent } = setup(t, [{ content: bad }]); await mind.think(); await mind.think()
+  const told = blocks(sent[1]!.messages.at(-1)!).filter(b => b.type === 'tool_result').map(b => String(b.content))
+  assert.equal(told.length, bad.length)
+  for (const s of told) { assert.match(s, /^Nothing happened\. It was not clear (how|which|what) [a-z ,]+\.$/); assert.doesNotMatch(s, /minutes|metres|degrees|_|number/) }
 })
 
 test('no dream in a nap or without money, an empty dream is fine, and a broken one is tried three times at most', async t => {

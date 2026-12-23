@@ -281,6 +281,14 @@ test('drawings: he hangs them, looks at old ones again, and the ones that hung b
   assert.match(w.describe(), /On the wall: "a" in place 3; "c" in place 4\./)
 })
 
+test('a try that fails now and then costs a leaf or a stick, but never a whole log', t => {
+  const w = world(t)
+  for (let i = 0; i < 40; i++) {
+    w.state.activity = { kind: 'idle' }; w.state.carry = { log: { n: 1, old: 0, wet: 0 } }
+    const said = w.making.tries.attempt({ action: 'cut', things: ['log'] }); assert.equal(w.state.carry.log?.n, 1, said); assert.doesNotMatch(said, /log broke/)
+  }
+})
+
 test('getting better: slowly, less from the same work again and again, a little lost without use, and told once', t => {
   clock(t)
   let often: Practice | undefined, calm: Practice | undefined, days = 0

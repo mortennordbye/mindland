@@ -16,20 +16,31 @@ const DOES = set('are is was were have has had can cannot could does did see saw
 const WHO = set('you i he she it we they this that these those what who something somebody someone nobody')
 const SMALL = set('a an the this that these those my own old new last first inner another some of to in on from for and or now then here before after all what')
 const ALONE = set('you i it he she we they me myself yourself himself this that what who now before then here thought thoughts memory memories mind dream dreams body world diary voice voices nobody somebody someone something everybody everything conscience raccoon')
+// The same in Norwegian, because most visitors at home speak it. Written as alike() makes them: å is a, ø is o. Words that are names of real people alone (Han, Kropp, Sinn, Skogen, Na) stand only in the lists for more than one word.
+const add = (to: Set<string>, s: string) => { for (const w of set(s)) to.add(w) }
+const LAND_NO = set('vinden manen solen sola regnet snoen himmelen ilden balet vannet havet dammen skogen treet steinen dyret reven ugla pinnsvinet natten natta dagen kvelden morgenen lyset morket brevet postkassen huset gresset')
+add(HEAD, 'tanke tanken tanker tankene minne minnet minner minnene drom drommen drommer drommene kropp kroppen verden stemme stemmen stemmer stemmene sinn sinnet hode hodet dagbok dagboken dagboka folelse folelsen folelser folelsene samvittighet samvittigheten vaskebjorn vaskebjornen')
+add(DOES, 'er var har hadde kan kunne ser horer horte lukter luktet foler folte kjenner kjente vet visste tenker tenkte husker husket minnes drommer dromte vil ville onsker onsket trenger kommer kom sover sov sovner sovnet vakner vaknet sitter satt gikk fant mistet glemmer glemte lever levde')
+add(WHO, 'du jeg han hun det den vi de dette hva hvem noen ingen')
+add(SMALL, 'en ei et den det denne dette din ditt dine min mitt mine egen eget egne gammel gammelt gamle ny nytt nye siste forste indre annen av til pa fra om og eller for etter inni i')
+add(ALONE, 'du jeg det dette ingen noen tanke tanken tanker tankene minne minnet minner minnene drom drommen drommer drommene kroppen verden stemme stemmen stemmer stemmene dagbok dagboken dagboka samvittighet samvittigheten vaskebjorn vaskebjornen vinden manen solen regnet snoen himmelen vannet havet morket')
 const alike = (s: string) => s.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[øœ]/g, 'o').replace(/æ/g, 'ae')
 const wordsOf = (s: string) => alike(s).replace(/['’]/g, '').split(/[^\p{L}\p{N}]+/u).filter(Boolean)
 /** Does this name read like something of his own, or like the world that speaks? "You remember" does. "You Jin", "Memory Banda" and "Sun Moon" are people. */
 function notAPerson(name: string, his: string): boolean {
   const all = wordsOf(name), him = wordsOf(his), own = all.length > 0 && him.length > 0
   if (own && (all.join(' ') === him.join(' ') || all.join(' ').startsWith(`${him.join(' ')}s `))) return true // he, or something of his
-  if (/^(before|just|right) now$/.test(all.join(' ')) || (all.length === 1 && ALONE.has(all[0]!))) return true
+  if (/^((before|just|right) now|(akkurat |før )?nå)$/.test(name.normalize('NFC').toLowerCase()) || (all.length === 1 && ALONE.has(all[0]!))) return true
   if (all.some(w => /^your(s|self)?$/.test(w))) return true
   if (/\p{Script=Latin}/u.test(name) && name.split(/[^\p{L}\p{M}]+/u).some(w => /\p{Script=Latin}/u.test(w) && /[\p{Script=Cyrillic}\p{Script=Greek}]/u.test(w))) return true // letters that only look the same
   return name.split(/\.\s+/).map(wordsOf).some(w => {
     const [one = '', ...more] = w
-    // "You remember", "It is day 9", "This comes". But He Can, You Lie and I Made Wijaya are people.
-    if (w.some((m, i) => WHO.has(m) && DOES.has(w[i + 1] ?? '') && !(m === 'i' && w[i + 1] === 'made') && !(/^(can|lie)$/.test(w[i + 1]!) && w.length === i + 2))) return true
+    // "You remember", "It is day 9", "Du husker". But He Can, You Lie, Du Er and I Made Wijaya are people.
+    if (w.some((m, i) => WHO.has(m) && DOES.has(w[i + 1] ?? '') && !(m === 'i' && w[i + 1] === 'made') && !(/^(can|lie|er|kan|kom|var)$/.test(w[i + 1]!) && w.length === i + 2))) return true
+    if (w.length > 2 && w.some((m, i) => DOES.has(m) && w[i + 1] === 'du')) return true // "Nå er du syk"
     if (/^(the|this|that|a)$/.test(one) && more.some(m => HEAD.has(m) || LAND.has(m))) return true // "The world", "The old fox"
+    if (/^(den|det|denne|dette)$/.test(one) && more.some(m => LAND_NO.has(m))) return true // "Den gamle reven"
+    if (w.some(m => SMALL.has(m)) && w.some(m => HEAD.has(m)) && w.every(m => HEAD.has(m) || SMALL.has(m) || WHO.has(m) || LAND.has(m) || LAND_NO.has(m))) return true // "A voice in the wind", "Stemmen fra skogen"
     return w.length > 1 && w.some(m => HEAD.has(m)) && w.every(m => HEAD.has(m) || SMALL.has(m) || DOES.has(m) || WHO.has(m)) // "Own thought", "Before now a dream"
   })
 }
