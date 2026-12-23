@@ -8,7 +8,7 @@ import { Fly, freeSide, hidden } from '../src/web/fly.ts'
 import { open } from '../src/web/known.ts'
 import { HOLD, paws } from '../src/web/paws.ts'
 import { sameWorld } from '../src/web/life.ts'
-import { enough, heard } from '../src/web/words.ts'
+import { enough, heard, mindWords, ofHim } from '../src/web/words.ts'
 
 const g = globalThis as Record<string, unknown>
 
@@ -73,4 +73,17 @@ test('a visitor reads what is true: he sleeps, he has no mind, or it was enough 
   for (const thinks of [true, false]) assert.match(heard(s('sleep'), thinks), /^He sleeps/)
   for (const [n, words] of [[20, 'a minute'], [533, 'some minutes'], [80_000, 'some hours']] as const) assert(enough(n).endsWith(`in ${words}.`))
   assert.doesNotMatch(enough(533), /\d|second/)
+})
+
+test('a visitor reads about him, not to him, and what was said stays as it was', () => {
+  assert.equal(ofHim('A butterfly flies round you.'), 'A butterfly flies round him.')
+  assert.equal(ofHim('A post stands near your home.'), 'A post stands near his home.')
+  assert.equal(ofHim('Said: "I like you."'), 'Said: "I like you."')
+})
+
+test('his mind: none yet, on, off now, and in the past nobody says that it is off', () => {
+  const s = (lastThought: number | null, kind = 'idle') => ({ lastThought, activity: { kind }, died: null }) as unknown as State
+  assert.match(mindWords(s(null), false), /^No mind yet\. He moves/); assert.equal(mindWords(s(null, 'sleep'), false), 'No mind yet.')
+  assert.equal(mindWords(s(null), true), 'No thought yet.')
+  assert.match(mindWords(s(1e12), false), /off now/); assert.doesNotMatch(mindWords(s(1e12), true) + mindWords(s(1e12)), /off/)
 })

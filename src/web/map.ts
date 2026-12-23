@@ -130,10 +130,12 @@ const css = `
 .details #map { right: 396px } #buttons:has(#admin[aria-expanded=true]) ~ #map { right: 512px }
 @media (max-width: 900px) { #buttons:has(#admin[aria-expanded=true]) ~ #map { display: none } }
 @media (max-width: 700px) { #map { width: 104px; height: 104px } #open-text { max-width: calc(100vw - 152px) !important } }
+@media (max-height: 500px) { .past #map { width: 104px; height: 104px } }
 @media (max-width: 600px) { .details #map { right: 16px } }
 #bigmap { border: 0; border-radius: 12px; padding: 12px; background: #1b1a17f5; color: #ece6da; max-width: none; max-height: none; width: min(calc(100vw - 24px), calc(100dvh - 96px)); overflow: hidden } #bigmap::backdrop { background: #0007 }
 #bigmap .land { position: relative; width: 100%; aspect-ratio: 1; border-radius: 8px; overflow: hidden; cursor: grab; touch-action: none }
 #bigmap .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px } #bigmap button { background: #ffffff18; color: inherit; border: 0; border-radius: 6px; padding: 7px 12px; min-height: 40px; font: inherit; font-size: 14px; cursor: pointer } #bigmap [aria-pressed=true] { background: #d9a86c; color: #1b1a17 } #bigmap .end { margin-left: auto }
+@media (max-height: 500px) { #bigmap[open] { display: flex; flex-direction: row-reverse; gap: 10px; width: fit-content; height: calc(100dvh - 24px) } #bigmap .land { width: auto; height: 100% } #bigmap .row { flex-flow: column; align-items: stretch; margin: 0 } #bigmap .end { margin: auto 0 0 } }
 @media (prefers-reduced-motion: reduce) { #map { transition: none } }`
 
 const el = <K extends keyof HTMLElementTagNameMap>(name: K, o: Partial<HTMLElementTagNameMap[K]> = {}, ...inside: Node[]) => { const e = Object.assign(document.createElement(name), o); e.append(...inside); return e }
@@ -146,7 +148,7 @@ export function openMap(o: { tile: Make; shown(): Shown | undefined; fly(x: numb
   document.head.append(el('style', { textContent: css }))
   const small = [el('canvas'), el('canvas')] as const, big = [el('canvas'), el('canvas')] as const
   const round = el('div', { title: 'Click on a spot to look there' }, ...small), larger = el('button', { id: 'larger', textContent: '\u2922', title: 'Large map. Key: M' })
-  const whole = el('button', { textContent: 'All the land' }), knows = el('button', { textContent: 'What he knows' }), nearer = el('button', { textContent: '+', title: 'Nearer' }), farther = el('button', { textContent: '\u2212', title: 'Farther' }), toHim = el('button', { textContent: 'Go to him', className: 'end' }), shut = el('button', { textContent: 'Close' })
+  const whole = el('button', { textContent: 'All the land' }), knows = el('button', { textContent: 'What he knows' }), nearer = el('button', { textContent: '+', title: 'Nearer' }), farther = el('button', { textContent: '\u2212', title: 'Farther' }), toHim = el('button', { textContent: 'Back to him', className: 'end' }), shut = el('button', { textContent: 'Close' })
   const square = el('div', { className: 'land' }, ...big), sheet = el('dialog', { id: 'bigmap' }, el('div', { className: 'row' }, knows, whole, nearer, farther, toHim, shut), square)
   larger.setAttribute('aria-label', 'Open the large map'); sheet.setAttribute('aria-label', 'Map')
   nearer.setAttribute('aria-label', 'Nearer'); farther.setAttribute('aria-label', 'Farther')
@@ -166,7 +168,7 @@ export function openMap(o: { tile: Make; shown(): Shown | undefined; fly(x: numb
     if (had.get(c) === key) return
     had.set(c, key)
     c.width = c.height = size
-    const x = c.getContext('2d')!, { k, to } = scale(size, a), dot = size / (names ? 640 : 150)
+    const x = c.getContext('2d')!, { k, to } = scale(size, a), dot = names ? Math.max(size / 640, 0.85 * Math.min(devicePixelRatio, 2)) : size / 150 // on a small screen the names stay large enough to read
     land.draw(x, size, a)
     if (snow) { x.fillStyle = `rgba(240,244,250,${0.5 * snow})`; x.fillRect(0, 0, size, size) }
     things(x, k, to, all)
@@ -240,7 +242,7 @@ export function openMap(o: { tile: Make; shown(): Shown | undefined; fly(x: numb
   square.onpointercancel = e => { fingers.delete(e.pointerId) }
   square.addEventListener('wheel', e => { e.preventDefault(); zoom(Math.exp(Math.min(60, Math.max(-60, e.deltaY)) * 0.004), spot(e, square, look)) }, { passive: false })
   nearer.onclick = () => zoom(1 / 1.6); farther.onclick = () => zoom(1.6)
-  const open = (on: boolean) => { if (on === sheet.open) return; if (on) { Object.assign(look, his(), { across: LARGE }); sheet.showModal(); tick(true) } else sheet.close() }
+  const open = (on: boolean) => { if (on === sheet.open) return; if (on) { Object.assign(look, his(), { across: LARGE }); sheet.showModal(); (known ? knows : whole).focus(); tick(true) } else sheet.close() }
   sheet.onclose = () => tick(true)
   sheet.onclick = e => { if (e.target === sheet) open(false) }
   larger.onclick = () => open(true)

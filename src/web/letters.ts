@@ -13,7 +13,7 @@ export function letters(used: (name: string) => void): (v: View) => void {
   button.onclick = () => show(!!form.hidden)
   const close = () => { show(false); button.focus() }
   $('shut').onclick = close
-  addEventListener('keydown', e => { if (e.key === 'Escape' && !form.hidden) close() })
+  addEventListener('keydown', e => { if (e.key === 'Escape' && form.getClientRects().length) close() })
   form.onsubmit = async e => {
     e.preventDefault()
     const text = page.value.trim(), name = from.value.trim()

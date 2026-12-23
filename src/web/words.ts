@@ -25,7 +25,15 @@ export function doing(s: State, sitting = false): string {
 }
 
 /** What a visitor reads after his words went out. thinks: he has a mind now. */
-export const heard = (s: State, thinks: boolean) => (s.activity.kind !== 'sleep' ? `He heard you.${thinks ? '' : ' He cannot answer yet, because he has no mind.'}` : thinks ? 'He sleeps. He hears your words when he wakes up.' : 'He sleeps, and he did not wake up.')
+export const heard = (s: State, thinks: boolean) => (s.activity.kind !== 'sleep' ? `He heard you.${thinks ? '' : s.lastThought ? ' He cannot answer, because his mind is off now.' : ' He cannot answer yet, because he has no mind.'}` : thinks ? 'He sleeps. He hears your words when he wakes up.' : 'He sleeps, and he did not wake up.')
+/** An event tells it to him. A visitor reads about him. What somebody said stays as it is. */
+export const ofHim = (text: string) => (text.includes('"') ? text : text.replace(/\byour\b/g, 'his').replace(/\byou\b/g, 'him'))
+/** What the details say of his mind. thinks: undefined in the past, where nobody knows if it was on. */
+export function mindWords(s: State, thinks?: boolean): string {
+  if (s.died && !s.lastThought) return ''
+  if (!s.lastThought) return thinks ? 'No thought yet.' : `No mind yet.${s.activity.kind === 'sleep' ? '' : ' He moves by chance.'}`
+  return `Last thought at ${clockTime(s.lastThought)}.${thinks === false && !s.died ? ' His mind is off now.' : ''}`
+}
 /** Somebody wrote so often that he must wait. */
 export const enough = (seconds: number) => `That is enough for now. Try again in ${seconds <= 60 ? 'a minute' : seconds <= 5400 ? 'some minutes' : 'some hours'}.`
 

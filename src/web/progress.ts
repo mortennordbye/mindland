@@ -97,19 +97,21 @@ export default async function story(o: Given) {
   box.onclose = () => { open = false; o.cover(false) }
   o.cover(true)
   box.showModal()
-  const base = o.own ? 'admin/past/' : 'past/', [data] = await Promise.all([get<{ born: number; days: DaySum[]; breaks: Break[] }>(`${base}progress`), o.map.ready])
-  const shut = el('button', { textContent: 'Close', onclick: () => box.close() }), head = el('header', {}, el('h1', { textContent: `The life of ${o.name || 'the raccoon'}` }), shut)
+  const base = o.own ? 'admin/past/' : 'past/', [data] = await Promise.all([get<{ born: number; days: DaySum[]; breaks: Break[] }>(`${base}progress`).catch(() => null), o.map.ready])
+  const shut = el('button', { textContent: 'Close', onclick: () => box.close() }), head = el('header', {}, el('h1', { textContent: `The life of ${(o.name || 'the raccoon').replace(/^The /, 'the ')}` }), shut)
   if (!data?.days.length) return inside.replaceChildren(head, el('p', { textContent: data ? 'There is no record yet.' : 'The record could not be read.' }))
 
+  if (o.past.latest !== undefined && o.past.latest < data.born) return inside.replaceChildren(head, el('p', { textContent: 'His life begins in the morning.' }))
   let sum: unknown = NONE, had = new Set<string>()
   const days: Day[] = data.days.map(r => {
     sum = apply(sum, r.sum)
     const s = sum as Sum, now = new Map(built(s).map(t => [String(t.id), t])), fresh = [...now].filter(([id]) => !had.has(id)).map(([, t]) => nameOf(t))
     const gone = [...had].filter(id => !now.has(id)).length
     had = new Set(now.keys())
-    return { d: r.d, n: dayNumber(data.born, dayStart(r.d)), sum: s, marks: r.marks, fresh: [...fresh.map(f => `New: ${f}`), ...(gone ? [`${gone} ${gone === 1 ? 'thing' : 'things'} gone`] : [])] }
+    const times = [...new Set(fresh)].map(f => { const n = fresh.filter(o => o === f).length; return n > 1 ? `${f} (${n})` : f })
+    return { d: r.d, n: dayNumber(data.born, dayStart(r.d)), sum: s, marks: r.marks, fresh: [...(times.length ? [`New: ${times.join(', ')}`] : []), ...(gone ? [`${gone} ${gone === 1 ? 'thing' : 'things'} gone`] : [])] }
   }), last = days.at(-1)!
-  const caption = (d: Day) => { const m = d.marks.filter(m => m.kind !== 'visit').map(m => m.text); return [...d.fresh, ...m.filter(t => !/^built\b/i.test(t) || !d.fresh.length)].slice(0, 6).join('. ') || 'A quiet day' }
+  const caption = (d: Day) => { const m = d.marks.filter(m => m.kind !== 'visit' && !/^Caught no /.test(m.text)).map(m => m.text); return [...d.fresh, ...m.filter(t => !/^built\b/i.test(t) || !d.fresh.length)].slice(0, 6).join('. ') || 'A quiet day' }
 
   // ---- the line of days
   const photo = el('canvas', { width: 960, height: 600 }), plan = el('canvas', { width: 640, height: 640 }), about = el('p'), visit = el('button', { textContent: 'Go to this day' }), strip = el('div', { className: 'strip' })

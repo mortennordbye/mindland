@@ -15,7 +15,7 @@ import { openMap } from './map.ts'
 import { earAt, openSound } from './sound.ts'
 import { places } from './known.ts'
 import { ageOf, howHeIs, sameWorld } from './life.ts'
-import { doing, enough, heard, lightOf } from './words.ts'
+import { doing, enough, heard, lightOf, mindWords, ofHim } from './words.ts'
 import { openPage } from './page.ts'
 import { Raccoon } from './raccoon.ts'
 import { letters } from './letters.ts'
@@ -83,8 +83,9 @@ if (eyes) {
     renderer.setSize(innerWidth, innerHeight, false)
     camera.aspect = innerWidth / innerHeight
     camera.fov = wide()
-    // With the overlay open, he stands in the middle of the free part.
-    if (behind?.isOpen() && innerWidth > 1000) camera.setViewOffset(innerWidth, innerHeight, 85, 0, innerWidth, innerHeight)
+    // With the overlay or the details open, he stands in the middle of the free part.
+    const aside = innerHeight <= 500 || innerWidth <= 700 ? 0 : innerWidth <= 900 ? (innerWidth - 362) / 2 : 85, by = behind?.isOpen() ? aside : document.body.classList.contains('details') && innerWidth > 600 ? 190 : 0
+    if (by) camera.setViewOffset(innerWidth, innerHeight, by, 0, innerWidth, innerHeight)
     else camera.clearViewOffset()
     camera.updateProjectionMatrix()
   }
@@ -107,14 +108,15 @@ if (eyes) {
   }
   // Between two messages the window works out the weather, the warmth and the plants itself, with the same rules as the world.
   const refresh = () => { if (view) { const now = Date.now() + skew; view.state = live(view.state, now); if (!past.on) { bars(needs(view.state, now)); $('doing').textContent = doing(view.state, sits(view.state, now)); how({ ...view, now }) } } }
-  const write = (v: View) => { document.body.classList.toggle('gone', !!view?.state.died); panel(v); how(v); garden.made.page(v.page?.title ?? null); page(v.page ?? null) }
+  const write = (v: View) => { document.body.classList.toggle('gone', !!view?.state.died); panel(v, !past.on); how(v); garden.made.page(v.page?.title ?? null); page(v.page ?? null) }
   // The window can show a moment of the past. The news from the world still come, and wait.
   let linked = false
   const past = lookBack({ live: () => view && { view, now: Date.now() + skew }, own: () => !!behind?.isOpen(), changed: whole => { const v = past.now ?? view; if (!v) return; if (whole) write(v); else how(v); bars(needs(v.state, v.now)); behind?.follow?.(past.at) } })
   // His life as a page. It takes pictures of old days with this same scene, so the scene itself waits while it is open.
   let covered = false, settle = false
   past.story.onclick = async () => {
-    const path = '/progress.js', page = await import(path) as { default(o: object): void }
+    const path = '/progress.js', page = await (import(path) as Promise<{ default(o: object): void }>).catch(() => null)
+    if (!page) return past.tell('His life could not be read.')
     page.default({ map, past, own: !!behind?.isOpen(), name: view?.name ?? '', state: view?.state, cover: (on: boolean) => { covered = on; sound.quiet(on); settle = true; was = last = performance.now(); if (!on) { resize(); const v = past.now ?? view; if (v) write(v) } }, picture, places })
   }
   /** One picture of a moment, from a side where no tree stands in the way. */
@@ -152,7 +154,8 @@ if (eyes) {
   addEventListener('keydown', e => {
     if (typing(e) || e.metaKey || e.ctrlKey || e.altKey) return
     if (e.code === 'KeyF') setFollow(true)
-    if (e.code === 'Escape' && behind?.isOpen()) $('admin').click()
+    // One press closes one thing: the letter (letters.ts), then the admin page, then the details.
+    if (e.code === 'Escape' && !$('post').getClientRects().length) { if (behind?.isOpen()) $('admin').click(); else if (document.body.classList.contains('details')) $('open').click() }
     if (e.code === 'KeyB' && !e.repeat) showBars(!!$('needs').hidden)
   })
   // The button is there when this address has the page behind the scenes. It lies over the garden, so you see him while you read.
@@ -293,6 +296,7 @@ function showBars(on: boolean) {
 function talk(answer: () => string, used: (name: string) => void) {
   const form = $<HTMLFormElement>('talk'), who = $<HTMLInputElement>('who'), field = $<HTMLInputElement>('words'), send = $<HTMLButtonElement>('send'), note = $('note')
   const tell = (text: string) => { note.textContent = text; note.hidden = !text }
+  field.onkeydown = e => { if (e.key === 'Enter' && send.disabled && field.value.trim()) tell('Wait a moment before you say more.') } // a form with a disabled button does not send, and says nothing
   form.onsubmit = async e => {
     e.preventDefault()
     const text = field.value.trim()
@@ -338,7 +342,7 @@ function dayBar(life: State, now: number) {
   if ($('band').dataset.band !== band) { $('band').dataset.band = band; $('band').style.background = band }
   $('clock').textContent = clockTime(now)
   $('day').textContent = now < life.born ? 'Before his first morning' : `Day ${dayNumber(life.born, now)}, ${partOfDay(now)}`
-  $('next').textContent = `${bright ? 'Dark' : 'Light'} in ${left(until(bright ? l.to : l.from, now))}`
+  $('next').textContent = `${bright ? 'Dark' : 'Light'} in ${left(until(bright ? l.to : l.from, now))}, your time`
   $('orb').className = bright ? '' : 'moon'
   $('orb').style.left = `${(h / 24) * 100}%`
 }
@@ -372,22 +376,22 @@ function how(v: View) {
   document.body.classList.toggle('dead', !!v.state.died)
 }
 
-function panel(v: View) {
+function panel(v: View, now: boolean) {
   const s = v.state, today = dayOf(v.now)
-  document.title = `${$('name').textContent = v.name} · Mindland`
+  document.title = `${$('name').textContent = $('whose').textContent = v.name} · Mindland`
   $('doing').textContent = doing(s, sits(s, v.now))
-  $('season').textContent = `It is ${seasonOf(v.now, s)}. ${ageOf(s, v.now)}`
-  $('thought').textContent = s.lastThought ? `Last thought at ${clockTime(s.lastThought)}.` : s.died ? '' : 'No mind yet. He moves by chance.'
+  $('season').textContent = `It is ${seasonOf(Math.max(v.now, s.born), s)}. ${ageOf(s, v.now)}`
+  $('thought').textContent = mindWords(s, now ? !!v.cost : undefined)
   const img = $<HTMLImageElement>('eyes'), src = `eyes.jpg?${s.lastThought}`
   // Only a picture that came is shown: after a new start there is none until he looks again.
   if (!s.lastThought || !v.cost) { $('sees').hidden = true; img.removeAttribute('src') }
   else if (img.getAttribute('src') !== src) { img.onload = () => { $('sees').hidden = false }; img.onerror = () => { $('sees').hidden = true }; img.src = src }
   const d = s.diary.at(-1)
   $('diary').textContent = d?.text ?? 'Nothing yet.'
-  rows($('today'), s.events.filter(e => dayOf(e.at) === today).slice(-12).reverse())
+  rows($('today'), s.events.filter(e => dayOf(e.at) === today).slice(-12).reverse().map(e => ({ ...e, text: ofHim(e.text) })))
   $('cost').hidden = !v.cost
   if (v.cost) $('spent').textContent = `$${v.cost.today.toFixed(3)} of $${v.cost.limit.toFixed(2)}`
 }
 
-$('open').onclick = () => { const on = document.body.classList.toggle('details'); $('open').setAttribute('aria-expanded', String(on)); $('open').textContent = on ? 'Close' : 'Details' }
+$('open').onclick = () => { const on = document.body.classList.toggle('details'); $('open').setAttribute('aria-expanded', String(on)); $('open').textContent = on ? 'Close' : 'Details'; dispatchEvent(new Event('resize')) }
 document.body.classList.add('ready')

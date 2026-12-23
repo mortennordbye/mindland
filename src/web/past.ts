@@ -4,7 +4,7 @@ import { type Been, dayStart, dayTo, indexAt, OFF, replay, wayOf, type DayRecord
 import { sits } from '../shared/gestures.ts'
 import { live, SPEED, type State, type View } from '../shared/state.ts'
 import { typing } from './keys.ts'
-import { doing, lightOf } from './words.ts'
+import { doing, lightOf, ofHim } from './words.ts'
 
 type Kept = Omit<View, 'now' | 'cost'>
 type Day = { d: number; list: Moment<Kept>[]; walks: { t: number; s: State }[]; events: Mark[]; marks: Mark[]; off: [number, number][]; been: Been; got: number; grows: boolean }
@@ -30,6 +30,8 @@ const css = `
 #life { display: block; width: 100%; height: 20px; margin: 1px 0 0; accent-color: #d9a86c; cursor: pointer; background: none }
 @container low (max-width: 1208px) { #past { flex-wrap: wrap } #past .lines { order: -1; flex-basis: 100% } #past .play { margin-left: auto } }
 @container low (max-width: 519px) { #past { padding: 7px 10px; gap: 6px } #past button { padding: 0 8px } #past > div { gap: 4px } #past .word { display: none } #past input[type=number] { width: 56px } }
+@media (pointer: coarse) { #time .ways button { min-height: 40px } }
+@media (pointer: coarse) and (min-height: 501px) { #past button, #past input[type=number] { min-height: 40px } #hours { height: 40px; border: 8px solid transparent; border-width: 8px 0 } #life { height: 32px } }
 @media (max-width: 700px) { #time .ways { gap: 0 12px; flex-wrap: wrap } }
 @media (max-width: 519px) and (max-height: 640px) { .past #needs { display: none !important } /* the smallest phones have room for one of the two */ }`
 
@@ -75,7 +77,7 @@ export function lookBack(o: { live(): { view: View; now: number } | undefined; c
     p = get<DayRecord<Kept>>(`past/day?d=${d}`).then(r => {
       if (!r) return null
       const list = replay(r.lines), seen = new Set<string>(), events: Mark[] = []
-      for (const m of list) for (const e of m.v.state.events.slice(-12)) { const id = `${e.at} ${e.text}`; if (e.at >= dayStart(d) && !seen.has(id)) { seen.add(id); events.push({ ...e, kind: 'first' }) } }
+      for (const m of list) for (const e of m.v.state.events.slice(-12)) { const id = `${e.at} ${e.text}`; if (e.at >= dayStart(d) && !seen.has(id)) { seen.add(id); events.push({ ...e, text: ofHim(e.text), kind: 'first' }) } }
       return { d, list, walks: list.map(m => ({ t: m.t, s: m.v.state })), events: [...events, ...r.marks].sort((a, b) => a.at - b.at), marks: r.marks, off: r.off, been: r.been, got: performance.now(), grows }
     }).catch(() => null)
     days.set(d, p)
@@ -83,7 +85,7 @@ export function lookBack(o: { live(): { view: View; now: number } | undefined; c
     if (days.size > KEEP) days.delete(days.keys().next().value!)
     return p
   }
-  async function readLife() { mine = o.own(); life = await get<Life>(`${mine ? 'admin/' : ''}past/life`).catch(() => null); dreams = life?.marks.filter(m => m.kind === 'dream') ?? []; lifeGot = performance.now() }
+  async function readLife() { mine = o.own(); life = await get<Life>(`${mine ? 'admin/' : ''}past/life`).catch(() => null) ?? life; dreams = life?.marks.filter(m => m.kind === 'dream') ?? []; lifeGot = performance.now() }
 
   // ---- going there
   /** Shows a moment. A day without a record gives the nearest one that has, or the next one on the way there. hour: it keeps the hour. stay: the time goes on by itself. */
@@ -94,7 +96,7 @@ export function lookBack(o: { live(): { view: View; now: number } | undefined; c
     loading = true
     if (!life || !there(dayOf(to))) await readLife()
     if (mark !== call) return
-    if (!life?.days.length) { loading = false; return tell('There is no record yet.') }
+    if (!life?.days.length) { loading = false; return tell(life ? 'There is no record yet.' : 'The record could not be read.') }
     if (to >= now.now - 1000) { loading = false; return leave() }
     to = Math.max(to, first())
     const d = dayTo(life.days, dayOf(to), way)
@@ -126,7 +128,7 @@ export function lookBack(o: { live(): { view: View; now: number } | undefined; c
   }
   const tell = (text: string) => { note = text; if (on) paint(); else { then.hidden = !text; said.textContent = text; rest.textContent = ''; setTimeout(() => { if (!on) then.hidden = true }, 4000) } }
   const step = (n: -1 | 1) => void go(t + n * DAY, n, { hour: true })
-  const run = (yes: boolean) => { playing = yes; link(); paint() }
+  const run = (yes: boolean) => { playing = yes; if (yes) note = '' /* it was about the moment before */; link(); paint() }
   let linked = 0
   /** The address opens the same moment again. */
   function link() { const s = life && linkOf(life.born, t); if (!s || location.hash === s || performance.now() - linked < 400) return; linked = performance.now(); history.replaceState(null, '', s) }
@@ -239,7 +241,7 @@ export function lookBack(o: { live(): { view: View; now: number } | undefined; c
   }
   whole.oninput = () => { const d = Number(whole.value); number.value = String(dayNumber(life!.born, dayStart(d))); void go(dayStart(d) + (t - dayStart(dayOf(t)))) }
   number.oninput = () => { written = true }; number.onblur = () => { written = false; paint() }
-  number.onchange = () => { const n = Math.round(Number(number.value)); written = false; if (!life || !(n >= 1)) return paint(); void go(dayStart(dayOf(life.born) + n - 1) + (t - dayStart(dayOf(t)))) }
+  number.onchange = () => { const n = Math.round(Number(number.value)); written = false; if (!life || !(n >= 1)) return paint(); void go(Math.min(dayStart(dayOf(life.born) + n - 1) + (t - dayStart(dayOf(t))), (o.live()?.now ?? Infinity) - MINUTE)) }
   number.onkeydown = e => { if (e.key === 'Enter') number.blur() }
   const start = () => void go((o.live()?.now ?? 0) - HOUR)
   enter.onclick = () => (on ? leave() : start())
@@ -257,7 +259,7 @@ export function lookBack(o: { live(): { view: View; now: number } | undefined; c
   // ---- the way of the day, for the map
   let lately: { t: number; s: Pick<State, 'activity'> }[] = [], before: { way: Pt[][]; been: Been } = { way: [], been: {} }, wayDay = 0
   return {
-    frame, fromLink, go, story,
+    frame, fromLink, go, story, tell,
     get on() { return on },
     get latest() { return o.live()?.now },
     get now(): View | null { return on ? view : null },
