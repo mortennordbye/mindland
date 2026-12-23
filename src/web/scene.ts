@@ -29,10 +29,11 @@ const LOOKS: [number, Look][] = [
   [7, { low: 0xf6c795, mid: 0x9db4cf, top: 0x4c7bb4, fog: 0xd2b9a0, light: 0xffc890, power: 3.8, sky: 0xb4c8ee, ground: 0x5a4a30, fill: 1, stars: 0 }],
   [30, { low: 0xd5e4ea, mid: 0x8dbbe0, top: 0x3f7fc4, fog: 0xc3d5da, light: 0xfff0d8, power: 3.6, sky: 0xbcd4f4, ground: 0x66603c, fill: 1, stars: 0 }],
 ]
-function lookAt(e: number): Look {
+/** Always a new one: the clouds change it, and a change in the table would stay for ever. */
+export function lookAt(e: number): Look {
   let i = LOOKS.findIndex(([d]) => d > e)
-  if (i === 0) return LOOKS[0]![1]
-  if (i < 0) return LOOKS.at(-1)![1]
+  if (i === 0) return { ...LOOKS[0]![1] }
+  if (i < 0) return { ...LOOKS.at(-1)![1] }
   const [a, A] = LOOKS[i - 1]!, [b, B] = LOOKS[i]!, k = (e - a) / (b - a)
   const c = (x: number, y: number) => new THREE.Color(x).lerp(new THREE.Color(y), k).getHex()
   const n = (x: number, y: number) => x + (y - x) * k
