@@ -71,6 +71,7 @@ test('there is an example of each version, and he lives a day in each one and is
 test('the form of what is saved changes only together with the version', () => {
   const was = known(), is = shape()
   assert(Object.keys(is).length > 50 && is['src/shared/state.ts Activity'] && is['src/shared/state.ts State'])
+  assert(is['src/shared/craft.ts STUFF']?.includes('grubs') && is['src/shared/craft.ts FORMS']?.includes('frame'), 'a new thing that he can have asks for a new version too')
   assert.equal(was.version, VERSION, 'there is a new step: run "npm run saves" and commit test/saves')
   const other = [...new Set([...Object.keys(was.types), ...Object.keys(is)])].filter(k => was.types[k] !== is[k])
   assert.deepEqual(other, [], 'the form of what is saved has changed. Add a step in src/server/upgrade.ts, then run "npm run saves". See the text at the top of upgrade.ts')

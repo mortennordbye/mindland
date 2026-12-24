@@ -12,7 +12,7 @@ import { SENSES } from '../shared/senses.ts'
 import type { Entry, State } from '../shared/state.ts'
 import { chance } from '../shared/weather.ts'
 import type { Moment } from './memory.ts'
-import { unslept } from './night.ts'
+import { THOUGHT, unslept } from './night.ts'
 import type { Person } from './people.ts'
 import { isSpeech } from './speech.ts'
 import type { Taste } from './taste.ts'
@@ -65,7 +65,7 @@ export function piece(m: Pick<Moment, 'text' | 'kind' | 'feeling' | 'with'>): st
   const text = m.text.toLowerCase(), lot = (n: number, salt: number) => Math.floor(chance(hash(m.text), salt) * n), some = <T>(a: T[], salt: number) => a[lot(a.length, salt)]
   const thing = some(THINGS.filter(([r]) => r.test(text)).map(([, t]) => t), 1), sense = some((m.with ?? []).flatMap(k => SENSES.find(s => s.key === k)?.name ?? []), 2)
   // Only what happened can say how it was. In his own words and in those of others it can be a wish or a question.
-  const was = m.kind === 'happened' && !isSpeech(m.text) ? some(WAS.flatMap(([r, t]) => { const at = r.exec(text); return at && !NOT.test(text.slice(0, at.index)) ? [t] : [] }), 3) : undefined
+  const was = m.kind === 'happened' && !isSpeech(m.text) && !THOUGHT.test(m.text) ? some(WAS.flatMap(([r, t]) => { const at = r.exec(text); return at && !NOT.test(text.slice(0, at.index)) ? [t] : [] }), 3) : undefined
   const felt = FELT.find(([r]) => r.test(m.feeling.toLowerCase()) && !NOT.test(m.feeling.toLowerCase()))?.[1]
   const about = thing && (lot(2, 4) ? `Something about ${thing}.` : `${big(thing)}, and then nothing.`)
   const all = [sense && `${big(sense)}.`, about, was, felt].filter(x => !!x) as string[]
@@ -125,7 +125,7 @@ export function comeBack(old: Files, now: number, where: Where): Files {
   if (m) {
     const kept = (e: { at: number; text: string }, i: number): Moment => ({ id: -1 - i, at: e.at, text: e.text, kind: 'kept', place: '', feeling: '', mood: 50, strength: 0.6, back: 0, last: e.at, held: true })
     const lost = (files['people.json']?.people ?? []).filter((p: Person) => p.last >= from).map((p: Person) => p.name)
-    m.moments = broken([...m.moments, ...head.map(kept)], died.at, now, lost).map(o => (o.id < 0 ? { ...o, id: m.next++ } : o))
+    m.moments = broken([...m.moments, ...head.filter(e => !m.moments.some((o: Moment) => o.at === e.at && THOUGHT.test(o.text))).map(kept)], died.at, now, lost).map(o => (o.id < 0 ? { ...o, id: m.next++ } : o))
     m.moments.push({ id: m.next++, at: died.at, text: darkPiece(died.why), kind: 'happened', place: '', feeling: '', mood: 10, strength: 0.7, back: 0, last: now, piece: true, ...(where.scents?.length && { with: where.scents }) } satisfies Moment)
     m.slept = now; m.waited = older.away; delete m.nights; delete m.part // he wakes up from no sleep
     m.selves = m.selves.filter(before); m.dreams = m.dreams.filter(before)

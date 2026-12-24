@@ -5,7 +5,7 @@
  */
 import { DAY, HOUR, hourOf } from '../shared/clock.ts'
 import { STUFF } from '../shared/craft.ts'
-import { STARTLED, WIDE } from '../shared/state.ts'
+import { RESTED, STARTLED, WIDE } from '../shared/state.ts'
 import type { Moment } from './memory.ts'
 import { isSpeech } from './speech.ts'
 
@@ -28,7 +28,7 @@ export const PALE_FOR = 5 * DAY
 const KEEPS = 0.45, STRONG = 0.75 // from this weight on it is stored, or stored strong
 const MOST_A_NIGHT = 12, MOST_VOICES = 6, MOST_BROKEN = 4, MOST_NAP = 2 // MOST_VOICES: a day with many visitors must not push out his own life
 export const WHOLE = 4 * HOUR // so long is a whole night
-const BROKEN = HOUR, SOON = 4 * HOUR // in a normal night he sleeps 5 to 8 hours. SOON: awake for less than this, it is still the same night
+const BROKEN = HOUR, SOON = (RESTED + 1) * HOUR // in a normal night he sleeps 5 to 8 hours. SOON: awake for less than this, it is still the same night. It must be longer than RESTED, because before that he cannot sleep on
 const DIM = 0.5 // so much a night that ended too early takes from what it did not store
 const CLEAR_FOR = 17 * HOUR, FOG = DAY // so long a moment is clear without sleep, and so long it takes until nothing is left of it
 export const UNCLEAR = 0.35 // from here on he does not know any more when and where it was
@@ -56,6 +56,11 @@ export function sleepsIn(events: readonly { at: number; text: string }[], slept:
 
 /** Near death, and what he must know to live. Nothing takes that from him. */
 export const stays = (m: Pick<Moment, 'text' | 'deep'>) => !!m.deep || /^(Found out how|Became ill from |Got ill from eating|Was well after eating)/.test(m.text)
+/** How a thought that he kept begins in his memory, and one that was not so. */
+export const THOUGHT = /^You (thought|wrote in your diary): /, WRONG = 'Once you thought: '
+const SAFE = /\b(ill|sick\w*|poison\w*|die[ds]?|dead|death|danger\w*)\b|\b(I|you) (made|built|found out how)\b/i // what he must know to live, also in his own words
+/** Can a day show that it was not so? Only what he thinks, never what happened, and never what must stay. */
+export const canBeWrong = (m: Moment) => !stays(m) && !m.piece && !m.pale && !SAFE.test(m.text) && !m.text.startsWith(WRONG) && (m.kind === 'kept' || m.kind === 'night' || THOUGHT.test(m.text) || m.text.startsWith('Something you wanted came true: '))
 /** How far it is worn, from 0 to 1: by a bad sleep, and by the time without any. waited: how long his body only waited since the last sleep. That is no time for him. */
 export function wornOf(m: Moment, now: number, waited = 0): number {
   const old = m.held ? Math.max(0, now - Math.max(m.at, m.dim ?? 0) - waited - CLEAR_FOR) / FOG : 0

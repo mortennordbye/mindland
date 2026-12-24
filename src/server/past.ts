@@ -6,13 +6,14 @@ import { DAY, dayOf, HOUR } from '../shared/clock.ts'
 import { apply, dayStart, diff, indexAt, OFF, replay, stood, thingsOf, tidy, walkedOn, wayOf, type Been, type Break, type DayRecord, type DaySum, type Life, type Line, type Mark, type Moment, type Patch, type Sum } from '../shared/past.ts'
 import { live, needs, SPEED, type Drawing, type State, type View } from '../shared/state.ts'
 import { append, put } from './keep.ts'
+import { visible } from '../shared/visible.ts'
 import { isSpeech } from './speech.ts'
 import { real } from './time.ts'
 
 /** What the record keeps: all that a window gets, but whole. What a window may know is decided when it is read. */
 export type Kept = Omit<View, 'now' | 'cost'>
 /** Raise this when windows may know less than before, or when a day is summed up in another way. Then the long view is made again. */
-const RULE = 4
+const RULE = 5
 type Row = { v: number; d: number; lines: number; marks: Mark[]; off: [number, number][]; open: Patch; own: Patch }
 const EACH = 6 // requests of one address that may wait: a page asks for some things at once
 const NONE: Sum = { bars: {}, low: {}, skills: {}, did: {}, things: {}, made: 0, at: [0, 0], been: {} }
@@ -36,9 +37,17 @@ const kindOf = (text: string) => {
   return w.slice(0, /^(a|an|the|it|something)$/.test(first) ? 3 : /^(a|an|the|to|up|out|down|in|on|behind|asleep)$/.test(w[1] ?? '') ? 2 : 1).join(' ')
 }
 
+const FIRST = ', for the first time', plain = (text: string) => (text.endsWith(FIRST) ? text.slice(0, -FIRST.length) : text)
+/** What a window may know of the big moments: what one beside him could see, his names, and what it says of danger and death anyway. */
+const open = (marks: Mark[]): Mark[] => marks.flatMap(m => {
+  if (['end', 'back', 'visit', 'name'].includes(m.kind) || (m.kind === 'ill' && /^Was (in danger|almost dead|out of danger|alive)/.test(m.text))) return [m]
+  const text = visible(plain(m.text))
+  return text ? [{ ...m, text: m.text.endsWith(FIRST) ? text + FIRST : text }] : []
+})
+
 /** How often he did what on this day, and what stands out. known: the kinds of events that he had before, it grows here. */
-function told(day: Moment<Kept>[], from: number, known: Set<string>): { marks: Mark[]; did: Record<string, number> } {
-  const marks: Mark[] = [], did: Record<string, number> = {}, seen = new Set<string>()
+function told(day: Moment<Kept>[], from: number, known: Set<string>): { marks: Mark[]; did: Record<string, number>; seen: Record<string, number> } {
+  const marks: Mark[] = [], did: Record<string, number> = {}, outside: Record<string, number> = {}, seen = new Set<string>() // outside: only what one beside him could see
   let visit = -Infinity, back = from - 1
   for (const { v } of day) for (const { at } of v.state.back ?? []) if (at > back) { back = at; marks.push({ at, kind: 'back', text: 'Came back' }) }
   for (const { v } of day) for (const e of (v.state.events ?? []).slice(-12)) {
@@ -48,10 +57,10 @@ function told(day: Moment<Kept>[], from: number, known: Set<string>): { marks: M
     if (isSpeech(e.text)) { if (e.at - visit > HOUR) marks.push({ at: e.at, kind: 'visit', text: 'Somebody spoke to him' }); visit = e.at; continue }
     const kind = kindOf(e.text), verb = /^(used|lit|went) /i.test(e.text) ? e.text.toLowerCase().split(' ').slice(0, 3).join(' ') : kind.split(' ')[0]!, first = !known.has(kind) && !SMALL.test(e.text), big = BIG.find(([, r]) => r.test(e.text))?.[0]
     known.add(kind)
-    if (!/^(a|an|the|it|something|stood)$/.test(verb)) did[verb] = (did[verb] ?? 0) + 1 // what he did, not what he saw
+    if (!/^(a|an|the|it|something|stood)$/.test(verb)) for (const all of visible(e.text) ? [did, outside] : [did]) all[verb] = (all[verb] ?? 0) + 1 // what he did, not what he saw
     if (big || first) marks.push({ at: e.at, kind: big ?? 'first', text: `${e.text.replace(/\.$/, '').replace(/\byou\b/g, 'him')}${first ? ', for the first time' : ''}` })
   }
-  return { marks: marks.sort((a, b) => a.at - b.at), did }
+  return { marks: marks.sort((a, b) => a.at - b.at), did, seen: outside }
 }
 
 function sumOf(day: Moment<Kept>[], d: number, did: Record<string, number>, been: Been): Sum {
@@ -197,9 +206,9 @@ export class Past {
     })
   }
   #row(d: number): Row {
-    const day = this.lines(d), { marks, did } = told(day, dayStart(d), new Set(this.#known)), off = stood(day, dayStart(d + 1)), been = walkedOn((this.#sums.own as Sum).been, waysOf(day))
-    const sum = (v: (v: Kept) => Kept) => (day.length ? sumOf(day.map((m, i) => (i === day.length - 1 ? { t: m.t, v: v(m.v) } : m)), d, did, been) : NONE)
-    return { v: RULE, d, lines: day.length, marks, off, open: diff(this.#sums.open, sum(this.#outside)) ?? {}, own: diff(this.#sums.own, sum(v => v)) ?? {} }
+    const day = this.lines(d), { marks, did, seen } = told(day, dayStart(d), new Set(this.#known)), off = stood(day, dayStart(d + 1)), been = walkedOn((this.#sums.own as Sum).been, waysOf(day))
+    const sum = (v: (v: Kept) => Kept, did: Record<string, number>) => (day.length ? sumOf(day.map((m, i) => (i === day.length - 1 ? { t: m.t, v: v(m.v) } : m)), d, did, been) : NONE)
+    return { v: RULE, d, lines: day.length, marks, off, open: diff(this.#sums.open, sum(this.#outside, seen)) ?? {}, own: diff(this.#sums.own, sum(v => v, did)) ?? {} }
   }
 
   // ---- reading
@@ -222,7 +231,8 @@ export class Past {
       // What changed only inside him is no line for a window, but the world was there.
       if (p) { last = apply(last, p); lines.push({ t: m.t, d: p }) } else if (m.t - lines.at(-1)!.t > OFF / 4) lines.push({ t: m.t, d: {} })
     }
-    return { d, lines, marks: row?.marks ?? told(day, dayStart(d), new Set(this.#known)).marks, off: stood(day, end), been: this.#before(d) }
+    const marks = row?.marks ?? told(day, dayStart(d), new Set(this.#known)).marks
+    return { d, lines, marks: own ? marks : open(marks), off: stood(day, end), been: this.#before(d) }
   }
   #body(d: number, own: boolean): Buffer {
     const key = `${d} ${own}`
@@ -237,14 +247,14 @@ export class Past {
     if (this.#ready.size > 24) this.#ready.delete(this.#ready.keys().next().value!)
     return b
   }
-  life(): Life {
+  life(own = false): Life {
     const all = [...this.#days.keys()].sort((a, b) => a - b), days: [number, number][] = []
     for (const d of all) if (days.at(-1)?.[1] === d - 1) days.at(-1)![1] = d; else days.push([d, d])
-    return { born: this.#what().state.born, days, marks: [...this.#rows.values()].flatMap(r => r.marks.filter(m => m.kind !== 'visit' && (m.kind === 'end' || m.kind === 'back' || m.text.endsWith('for the first time')))), breaks: this.breaks }
+    return { born: this.#what().state.born, days, marks: [...this.#rows.values()].flatMap(r => (own ? r.marks : open(r.marks)).filter(m => m.kind !== 'visit' && (m.kind === 'end' || m.kind === 'back' || m.text.endsWith('for the first time')))), breaks: this.breaks }
   }
   progress(own: boolean): { born: number; days: DaySum[]; breaks: Break[] } {
     const today = this.#days.has(this.#day) ? [this.#row(this.#day)] : []
-    return { born: this.#what().state.born, days: [...this.#rows.values(), ...today].map(r => ({ d: r.d, marks: r.marks, off: r.off, sum: own ? r.own : r.open })), breaks: this.breaks }
+    return { born: this.#what().state.born, days: [...this.#rows.values(), ...today].map(r => ({ d: r.d, marks: own ? r.marks : open(r.marks), off: r.off, sum: own ? r.own : r.open })), breaks: this.breaks }
   }
   /** The long view, packed. After years it is large, so it is made again only when a day is over, or when it did not take more than a small part of the time. */
   #told(own: boolean): Buffer {
@@ -285,7 +295,7 @@ export class Past {
         await real.wait(Math.min(200, performance.now() - start)) // for the computer, so not in his time
       })
     }
-    if (path === 'life') return json(() => { const l = this.life(); return own ? { ...l, marks: [...l.marks, ...dreams()].sort((a, b) => a.at - b.at) } : l })
+    if (path === 'life') return json(() => { const l = this.life(own); return own ? { ...l, marks: [...l.marks, ...dreams()].sort((a, b) => a.at - b.at) } : l })
     if (path === 'progress') return json(() => this.#told(own))
     if (path === 'way') return json(() => this.way())
     if (path === 'day') { const d = n('d'); return Number.isNaN(d) ? no(400) : this.#days.has(d) ? json(() => this.#body(d, own)) : no(404) }

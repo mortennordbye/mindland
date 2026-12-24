@@ -1,9 +1,24 @@
 import { dayNumber } from '../shared/clock.ts'
 import type { Entry } from '../shared/state.ts'
+import { alike } from './memory.ts'
 import { Shelf } from './shelf.ts'
 
 const NEAR = 60 // so many of the last entries stay in the state, which is saved at each change
 const LONG = 6000 // so many letters he reads at one time
+
+const START = 3, START_LONG = 4000 // so many entries, and so many letters, stand at the beginning of a conversation
+/** What he has in his head at the beginning of a conversation: the last ones since this time, and none that is nearly the same as a newer one. */
+export function lately(all: readonly Entry[], since: number): Entry[] {
+  const out: Entry[] = []
+  let size = 0
+  for (const e of all.toReversed()) {
+    if (e.at < since || out.length === START) break
+    if (out.some(n => alike(e.text, n.text))) continue
+    if ((size += e.text.length) > START_LONG && out.length) break
+    out.unshift(e)
+  }
+  return out
+}
 
 /** All that he ever wrote in his diary, or kept in his head before he could write. The last entries are in the state, the older ones on the shelf. */
 export class Diary {

@@ -7,7 +7,7 @@ import { isLandmark, knownPlaces, knownSource, placeCalled } from '../shared/see
 import { BUILT, howFar, noBerries, sideOf } from './sights.ts'
 import { nearFire } from '../shared/body.ts'
 import { isLight, rainAt, wetness, wind, type Since, yearAt } from '../shared/seasons.ts'
-import { LOW, needs, type Activity, type Then, type Way } from '../shared/state.ts'
+import { FAILED, LOW, needs, type Activity, type State, type Then, type Way } from '../shared/state.ts'
 import { oldness } from '../shared/age.ts'
 import { NO_STRENGTH, tooWeak } from './death.ts'
 import type { Body } from './making.ts'
@@ -77,6 +77,13 @@ export class Trying {
   heaps(): Heap[] {
     const s = this.#s, h = homeAt(s.built, s.x, s.z, 0.8)
     return s.heaps.filter(o => this.#near(o) < BESIDE || (h && homeAt(s.built, o.x, o.z, 0.8) === h)).sort((a, b) => this.#near(a) - this.#near(b))
+  }
+  /** What he gets now, and how much of it he has with what was in his paws before. */
+  #gets(got: Have, verb = 'got', end = ''): string {
+    const all = (g: Have) => list(Object.entries(g).map(([k, n]) => some(n, k))), had = this.#s.carry, kinds = Object.keys(got)
+    if (!kinds.some(k => had[k])) return `You have ${all(got)}${end}.`
+    const now = Object.fromEntries(Object.entries(got).map(([k, n]) => [k, n + (had[k]?.n ?? 0)]))
+    return `You ${verb} ${all(got)}. You have ${kinds.length > 1 ? all(now) : now[kinds[0]!]} now.`
   }
   /** All that he can use now: in his paws, and beside him. */
   have(): Have {
@@ -162,7 +169,7 @@ export class Trying {
       if (m < 1) return 'You took nothing.'
       many = m; from()
       this.#b.start({ kind: 'gather', what: k, many: m, ...(old && { old }), ...(wet && { wet }), start: now, until: now + slow * (0.015 + 0.02 * stuff(k).kg) * m * HOUR + 3000 })
-      return `You have ${some(m, k)} now.${m < n && m === free ? ' More does not go into your paws.' : ''}`
+      return `${this.#gets({ [k]: m }, 'took', ' now')}${m < n && m === free ? ' More does not go into your paws.' : ''}`
     }
     const ash = s.fires.find(f => f.coal && this.#near(f) < REACH)
     if (ash && (what === 'charcoal' || (!what && !this.#sources().length))) return ash.until > now ? 'The fire burns. It is too hot to touch.' : take('charcoal', ash.coal!, () => { s.fires = s.fires.map(f => (f === ash ? { ...f, coal: ash.coal! - many! } : f)) })
@@ -196,7 +203,7 @@ export class Trying {
     const n = Math.min(spear && luck < chance * 0.3 ? 2 : 1, amountAt(id, s.taken, now, s))
     this.#took(id, n)
     this.#b.start({ kind: 'try', act: spear ? 'hit' : 'dig', start: now, until, then: { good: { fish: n }, event: 'Caught a fish', skill: 'fishing' } })
-    return `You have ${n > 1 ? 'two fish' : 'a fish'}. ${n > 1 ? 'They are' : 'It is'} cold and strong, and ${n > 1 ? 'they do' : 'it does'} not move any more.`
+    return `${s.carry.fish ? this.#gets({ fish: n }, 'caught') : `You have ${n > 1 ? 'two fish' : 'a fish'}.`} ${n > 1 ? 'They are' : 'It is'} cold and strong, and ${n > 1 ? 'they do' : 'it does'} not move any more.`
   }
 
   /** Lays down some or all of what he carries, on the ground or in a thing that keeps it. */
@@ -265,7 +272,8 @@ export class Trying {
     const bare = own === 'berries' && noBerries(s, now)
     if (bare) return `There are no berries here that you can eat. ${bare}`
     if (!f) return name ? `There ${isAre(name)} no ${name} here that you can eat.${own && stuff(own).food ? this.#nearest(own) : ''}` : 'There is nothing to eat within reach.'
-    const one = stuff(f.what), most = parse(name)?.n || 5 // "1 grub" is one, so that he can taste with care
+    const one = stuff(f.what), last = (t: string) => t.split(' ').at(-1)!, single = last(one.one) !== last(one.many) && !f.what.endsWith('fruit') && new RegExp(`\\b${last(one.one)}$`, 'i').test(name.trim())
+    const most = parse(name)?.n || (single ? 1 : 5) // "1 grub" and "grub" are one, so that he can taste with care. "Fruit" is any number
     const n = Math.max(1, Math.min(f.n, 5, most, Math.ceil((98 - s.body.food) / one.food!)))
     if (s.body.food > 97) return 'Your belly is full.'
     f.take(n)
@@ -319,7 +327,7 @@ export class Trying {
   #fail(act: Action, says: string, have: Have = {}, hours = 0.25): string {
     const thin = ['spread', 'dry', 'hang', 'plant', 'press'].includes(act) ? undefined : Object.keys(have).find(k => !stuff(k).tool && !stuff(k).hard && !stuff(k).food && !stuff(k).sticky && stuff(k).kg < 1), lost = thin && this.#luck('lost') < 0.3
     if (lost) this.#use({ [thin]: 1 })
-    this.#do(act, hours, { event: 'Tried something. It did not work' })
+    this.#do(act, hours, { event: FAILED })
     return `${says}${lost ? ` ${big(some(1, thin))} ${(stuff(thin).stiff ?? 0) > 0.5 ? 'broke' : 'fell to pieces'}.` : ''}`
   }
   /** It is his now: he knows how it went. */
@@ -349,14 +357,18 @@ export class Trying {
     const place = t.on && !this.#thing(t.on) && !parse(t.on) ? this.#at(t.on) : undefined
     if (place && !place.here && s.seen.own.some(o => o.name === place.name)) return `${place.name} is too far away to reach.`
     if (place?.here && !/tree|water/.test(on)) on = 'ground'
+    // Things that he found, like the pine cone. Nothing can be made of them, but he can hit one, and the smooth stone is hard.
+    const lies = (name: string) => { const n = name.toLowerCase().trim(), only = n.replace(/^(the|my|an?|one|\d+) /, ''); return s.items.find(i => (parse(n) ? only === i.name : n.endsWith(i.name)) && (s.holding === i.id || this.#near(i) < REACH)) }
+    let found: State['items'][number] | undefined, blow = false
     for (const thing of t.things) {
       if (/^((my|your|both|bare|two|one|\d+) )*(paws?|hands?|claws?|teeth|mouth)$/i.test(thing.trim())) continue
       const p = parse(thing) ?? groupIn(thing, k => all[k]), here = p && all[p.what]
       if (here) { have[p.what] = Math.min(here, (have[p.what] ?? 0) + (p.n || here)); if (!p.n) open.add(p.what) }
+      else if (act === 'hit' && lies(thing)) { const item = lies(thing)!; if (item.id === 'stone') blow = true; else found ??= item }
       else if (p && (act === 'cut' || act === 'hit') && ['stick', 'pole', 'log', 'bark'].includes(p.what) && treeNear(s.x, s.z)) on += ` tree ${thing.toLowerCase()}`
       else if (p && !/tree|fire|water|ground/.test(thing.toLowerCase()) && !this.#thing(thing)) return `You have no ${plainOf(p.what)} in your paws or beside you.`
       else if (p || /tree|fire|water|ground|earth|grass|soil/.test(thing.toLowerCase()) || this.#thing(thing)) on += ` ${thing.toLowerCase()}`
-      else { const item = s.items.find(i => thing.toLowerCase().trim().endsWith(i.name) && (s.holding === i.id || this.#near(i) < REACH)); if (item?.id === 'spoon' && act === 'dig') continue; return item ? `The ${item.name} stays as it is, and nothing comes of it.` : `There is no "${thing.slice(0, 40)}" in your paws or beside you.` }
+      else { const item = lies(thing); if (item?.id === 'spoon' && act === 'dig') continue; return item ? `The ${item.name} stays as it is, and nothing comes of it.` : `There is no "${thing.slice(0, 40)}" in your paws or beside you.` }
     }
     const beside = t.on && !this.#thing(t.on) ? parse(t.on) : undefined // "hit the flint on a stone". A bed of leaves is no leaves
     if (beside && act === 'dig' && !stuff(beside.what).tool) { /* "dig on the grass" is the ground there */ }
@@ -364,9 +376,13 @@ export class Trying {
     else if (beside && have[beside.what] === 1 && all[beside.what]! > 1 && stuff(beside.what).hard) have[beside.what] = 2
     const idea = (t.idea ?? '').trim()
     if (!Object.keys(have).length && !on.trim() && !['dig', 'burn', 'cut', 'hit'].includes(act)) return this.#fail(act, `You ${act} with empty paws. Nothing comes of it.`, {}, 0.05)
-    const found = act === 'hit' && t.on ? s.items.find(i => t.on!.toLowerCase().trim().endsWith(i.name) && (s.holding === i.id || this.#near(i) < REACH)) : undefined
+    const under = act === 'hit' && t.on ? s.items.find(i => t.on!.toLowerCase().trim().endsWith(i.name) && (s.holding === i.id || this.#near(i) < REACH)) : undefined
+    if (found && under?.id === 'stone') blow = true
+    found ??= under
+    if (blow && !found) return 'The smooth stone stays as it is, and nothing comes of it.'
     if (found) { // a thing that he found: it is nothing to make something of, and what he holds is hard or not
-      const hard = Object.keys(have).some(k => stuff(k).hard)
+      const hard = blow || Object.keys(have).some(k => stuff(k).hard)
+      if (!hard && !under) return `The ${found.name} stays as it is, and nothing comes of it.`
       if (!hard) return this.#fail(act, `You hit the ${found.name} with nothing hard, and it stays as it is.`, {}, 0.05)
       return this.#fail(act, found.id === 'cone' ? `The blow breaks some scales off the ${found.name}. No seeds are under them. They fell out long ago.` : `The blow knocks on the ${found.name}. It stays whole, and nothing comes out of it.`, {}, 0.1)
     }
@@ -419,7 +435,7 @@ export class Trying {
       this.#use({ [what]: n })
       this.#do('cook', 0.3 + 0.05 * n, { good: { [done_]: n - burnt }, event: `Cooked ${what} over the fire`, skill: 'cooking', key: 'cooked' })
       this.#learn('cooked', act, [what])
-      return `${what === 'roots' ? 'The roots get soft and smell sweet.' : what === 'fish' ? 'The skin gets brown and cracks, and it smells very good.' : 'It gets soft and warm, and it smells good.'} You have ${some(n - burnt, done_)}.${burnt ? ' One fell into the fire.' : ''}`
+      return `${what === 'roots' ? 'The roots get soft and smell sweet.' : what === 'fish' ? 'The skin gets brown and cracks, and it smells very good.' : 'It gets soft and warm, and it smells good.'} ${this.#gets({ [done_]: n - burnt })}${burnt ? ' One fell into the fire.' : ''}`
     }
     if (food.length && (act === 'dry' || act === 'hang' || act === 'spread')) {
       const what = food.find(k => STUFF[`dried ${k}`]), wet = wetness(now, s) * exposure(s.built, s.x, s.z).rain > 0.1
@@ -430,7 +446,7 @@ export class Trying {
       this.#use({ [what]: n })
       this.#do('hang', (burns ? 0.5 : 0.9) + 0.04 * n, { good: { [`dried ${what}`]: n }, event: `Dried ${what}`, skill: 'cooking', key: 'dried' })
       this.#learn('dried', act, [what])
-      return `${burns ? 'In the warm smoke' : 'In the sun and the wind'} the water goes out of it. It gets small, hard and light. You have ${some(n, `dried ${what}`)}.`
+      return `${burns ? 'In the warm smoke' : 'In the sun and the wind'} the water goes out of it. It gets small, hard and light. ${this.#gets({ [`dried ${what}`]: n })}`
     }
     const clay = kinds.find(k => k === 'soft pot' || k === 'dry pot')
     if (clay && act === 'dry') {
@@ -474,7 +490,7 @@ export class Trying {
           if (Math.hypot(here.at[0] - s.x, here.at[1] - s.z) > 0.3) this.#b.face(here.at)
           s.taken = { ...s.taken, [here.id]: { at: now, left: here.left - n } }
           this.#b.start({ kind: 'gather', what: 'grubs', many: n, start: now, until: now + 0.3 * HOUR }); this.#b.changed()
-          return `${opens} Something soft bends between your paws. You have ${some(n, 'grubs')} now, white and fat.`
+          return `${opens} Something soft bends between your paws. ${this.#gets({ grubs: n }, 'took', ' now').slice(0, -1)}, white and fat.`
         }
         if ((alive || 'left' in here || here.wet) && !winter) return this.#fail(act, `${opens} ${'left' in here ? 'It is loose here, and nothing in it moves now.' : here.wet ? 'It is wet and cold, and nothing in it moves.' : `It is ${here.wood || wetness(now, s) * exposure(s.built, s.x, s.z).rain > 0.1 ? '' : 'dry and '}firm here, and nothing in it moves.`}`, {}, 0.3)
         if (alive) return this.#fail(act, `${opens} Nothing in it moves.`, {}, 0.3)
@@ -495,7 +511,7 @@ export class Trying {
       this.#worn(tool, axe ? 0.04 : 0.09)
       s.trees = { ...Object.fromEntries(Object.entries(s.trees).filter(([k, o]) => grown(o, k.endsWith(' bark'), now) < CUTS)), [placeOf(tree, bark)]: { at: now, left: left - 1 } }
       this.#do('cut', bark ? 0.7 : axe ? 1.5 : 1.8, { good, event: bark ? 'Took bark from a tree' : 'Cut branches from a tree', skill: 'crafting' })
-      return `${bark ? 'The bark comes off in long pieces.' : axe ? 'The chips fly. A thick branch cracks and comes down.' : 'It takes long. You cut round a branch until it breaks.'} You have ${list(Object.entries(good).map(([k, n]) => some(n, k)))}.`
+      return `${bark ? 'The bark comes off in long pieces.' : axe ? 'The chips fly. A thick branch cracks and comes down.' : 'It takes long. You cut round a branch until it breaks.'} ${this.#gets(good)}`
     }
     // Fire.
     const forFire = act === 'burn' || (wantsFire && (['rub', 'hit'].includes(act) || (!!fire && now - fire.until < 3 * HOUR && ['press', 'stack', 'spread', 'lean', 'tie'].includes(act)))) || (!idea && act === 'rub' && all(k => stuff(k).burns || stuff(k).hard) && (kinds.length > 1 || (have.stick ?? 0) + (have.pole ?? 0) >= 2) && !kinds.every(k => stuff(k).bend) && !(kinds.length === 2 && have.stick === 1 && kinds.some(k => stuff(k).hard))) || (!idea && act === 'hit' && have.flint && kinds.some(k => stuff(k).tinder))
@@ -586,7 +602,7 @@ export class Trying {
     this.#do(act, f.hours / (this.#rate(what, mix) * (what === 'board' && tool === 'sharp stone' ? 0.6 : 1)), { good: { [what]: n }, event: `Made ${n > 1 ? `${n} ${stuff(what).many}` : `a ${stuff(what).one}`}`, skill: f.skill, much: 0.06, ...(cut && { hurt: cut }) })
     this.#learn(what, act, [...new Set([...Object.values(mix).map(m => m.of), ...(tool ? [tool] : [])])])
     const poor = Object.entries(f.roles).find(([k, r]) => r.poor && mix[k] && mix[k]!.fit < 0.62)?.[1].poor
-    return `${f.works}${poor ? ` ${poor}` : ''} You have ${some(n, what)}.${cut ? ' The edge went into your paw, and it bleeds a little.' : ''}`
+    return `${f.works}${poor ? ` ${poor}` : ''} ${this.#gets({ [what]: n })}${cut ? ' The edge went into your paw, and it bleeds a little.' : ''}`
   }
 
   /** Something that stands: a thing, or a part of a home. It begins now and goes on until it is done. */

@@ -5,7 +5,8 @@ import { join } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import { freshHabits } from '../shared/habits.ts'
 import type { View } from '../shared/state.ts'
-import { cleanName, isSpeech, LONGEST_NAME } from './speech.ts'
+import { visible } from '../shared/visible.ts'
+import { cleanName, LONGEST_NAME } from './speech.ts'
 import { Turns, type Most, type WhoIs } from './visitors.ts'
 import type { World } from './world.ts'
 
@@ -19,8 +20,8 @@ const FILES: Record<string, [string, string]> = {
 /** The parts of the built page that are not there. Without them no window opens. */
 export const missing = (dist: string) => [...Object.values(FILES).map(([f]) => f), 'admin.html', 'admin.js', 'garden'].filter(f => !existsSync(join(dist, f)))
 
-/** What anybody at a window may know. What he feels and thinks inside is only for the admin page: of the diary, a window gets only what he wrote. */
-export const outside = (v: View): View => ({ ...v, state: { ...v.state, feeling: null, unheard: [], events: v.state.events.filter(e => !isSpeech(e.text)), known: {}, skills: {}, news: [], recipes: [], ways: [], used: {}, seen: { ...v.state.seen, news: [] }, habits: freshHabits(), back: v.state.back.map(b => ({ at: b.at, of: '' })), glow: 0, waits: v.state.waits && { ...v.state.waits, why: 'off' }, diary: v.state.diary.filter(e => e.wrote === true).slice(-1), wild: closed(v.state.wild) } })
+/** What anybody at a window may know. What he feels and thinks inside is only for the admin page: of the diary, a window gets only what he wrote, and of the events only what one beside him could see. */
+export const outside = (v: View): View => ({ ...v, state: { ...v.state, feeling: null, unheard: [], events: v.state.events.flatMap(e => { const text = visible(e.text); return text ? [{ ...e, text }] : [] }), known: {}, skills: {}, news: [], recipes: [], ways: [], used: {}, seen: { ...v.state.seen, news: [] }, habits: freshHabits(), back: v.state.back.map(b => ({ at: b.at, of: '' })), glow: 0, waits: v.state.waits && { ...v.state.waits, why: 'off' }, diary: v.state.diary.filter(e => e.wrote === true).slice(-1), wild: closed(v.state.wild) } })
 /** Letters are for him. A window sees how many wait, and what he wrote back. */
 const closed = (w: View['state']['wild']): View['state']['wild'] => ({ ...w, hog: { ...w.hog, trust: 0, gained: 0 }, mail: w.mail.map(l => ({ at: l.at, from: '', text: '' })), read: {}, news: [], told: {}, noticed: [] })
 
@@ -81,10 +82,16 @@ export function openWindow(world: World, view: () => View, eyes: () => Buffer | 
     const raw = readFileSync(join(dist, file)), body = gzipSync(raw)
     return [url, { type, body, size: raw.length, tag: `"${createHash('sha256').update(body).digest('base64url').slice(0, 20)}"` }]
   }))
+  // Which page this is. An open page sees from it that the program is a new one.
+  const build = createHash('sha256').update([...files].map(([url, f]) => url + f.tag).join()).update(existsSync(join(dist, 'admin.js')) ? readFileSync(join(dist, 'admin.js')) : '').digest('base64url').slice(0, 12)
+  { // the page says which one it is, so it is right also when the program was a new one before its first news came
+    const page = files.get('/')!, raw = Buffer.from(String(readFileSync(join(dist, FILES['/']![0]))).replace('<html ', `<html data-build="${build}" `)), body = gzipSync(raw)
+    files.set('/', { ...page, body, size: raw.length, tag: `"${createHash('sha256').update(body).digest('base64url').slice(0, 20)}"` })
+  }
   const busy = new Map<string, number>(), count = (who: string, by: number) => { const n = (busy.get(who) ?? 0) + by; if (n > 0) busy.set(who, n); else busy.delete(who); return n } // how many places each address has
   const windows = new Map<ServerResponse, string>(), words = new Turns(WORDS), letters = new Turns(LETTERS)
   const late = (res: ServerResponse, ms: number) => void res.writeHead(429, { 'Retry-After': Math.ceil(ms / 1000) }).end()
-  const all = () => `data: ${JSON.stringify({ ...outside(view()), words: { waiting: world.state.unheard.map(u => u.at), reached: world.reached } })}\n\n`
+  const all = () => `data: ${JSON.stringify({ ...outside(view()), words: { waiting: world.state.unheard.map(u => u.at), reached: world.reached }, build })}\n\n`
   world.on('change', () => { if (windows.size) { const m = all(); for (const w of windows.keys()) if (w.writableLength > STUCK) w.destroy(); else w.write(m) } })
   setInterval(() => { for (const w of windows.keys()) w.write('event: alive\ndata: 1\n\n') }, 25000).unref()
 

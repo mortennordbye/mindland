@@ -3,6 +3,7 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:f
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
+import { RESTED } from '../src/shared/state.ts'
 import { Memory, type Moment } from '../src/server/memory.ts'
 import { ROUTINE, howWas, PALE_FOR, sleepsIn, UNCLEAR, unslept, type Night } from '../src/server/night.ts'
 import { DAY, HOUR, hourOf } from '../src/shared/clock.ts'
@@ -230,4 +231,18 @@ test('what has nothing left in words is not said, and the night before last does
 test('a bird that lands is a plain moment, and what somebody says about landing is not', () => {
   for (const t of ['A crow lands in the tree', 'Drank water', 'Walked to the lake']) assert(ROUTINE.test(t), t)
   for (const t of ['A voice (Ingrid) said: "My boat lands on the lake"', 'Found out how the stone lands']) assert(!ROUTINE.test(t), t)
+})
+
+test('two short sleeps with the time between in which no sleep can come are one whole night', () => {
+  const h = (n: number) => MORNING + (n - 7) * HOUR, first = { start: h(19), end: h(21) }, start = h(21 + RESTED) + 60_000
+  assert.equal(howWas(first), 'broken'); assert.equal(howWas({ start, end: start + 3 * HOUR }, { first: first.start, end: first.end, slept: 2 * HOUR }), 'whole')
+  assert.equal(howWas({ start: h(28), end: h(31) }, { first: first.start, end: first.end, slept: 2 * HOUR }), 'broken', 'seven hours awake is another night')
+})
+
+test('a new thought in the place of an old one is clear, and what the day showed finds its memory also when it is another object now', () => {
+  const m = new Memory(mkdtempSync(join(tmpdir(), 'ai-fresh-'))), at = MORNING, base = { kind: 'happened' as const, place: '', feeling: '', mood: 60, strength: 0.35, held: true as const }
+  const old = m.thought({ ...base, at, text: 'You thought: the willow basket needs reeds' }); old.worn = 0.5; old.dim = at
+  const now = m.thought({ ...base, at: at + HOUR, text: 'You thought: the willow basket needs reeds and a handle' })
+  assert.equal(now.id, old.id); assert.equal(now.worn, undefined); assert(!now.dim)
+  m.night(at, at + HOUR, '', '', [], [{ m: { ...now }, found: 'It held without a handle.' }]); assert.match(m.moments.find(o => o.id === now.id)!.text, /Later you found: It held without a handle/)
 })

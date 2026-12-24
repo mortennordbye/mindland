@@ -203,7 +203,7 @@ test('the look back tells the truth, a window gets only that he came back, and t
 })
 
 test('woken by hand: he does not know why, he stays tired, and he cannot sleep again for some hours', async t => {
-  const { w, clock, angel, memory, journal } = life(t), s = w.state
+  const { w, clock, angel, memory, journal } = life(t, START + DAY), s = w.state // in a night without rain, which would wake him
   assert.throws(() => angel.wake(), /does not sleep/)
   s.woke = clock.now() - 15 * HOUR; w.sleep(); const a = s.activity as { start: number; until: number }, whole = a.until - a.start
   assert.equal(asks(s, clock.now(), 'Kåre')?.act, 'wake')
@@ -214,9 +214,9 @@ test('woken by hand: he does not know why, he stays tired, and he cannot sleep a
   assert.equal(w.state.events.at(-1)!.text, STARTLED)
   assert.match(w.describe(), /All at once you are awake, in the middle of a dream\. You do not know what woke you\./); assert.doesNotMatch(w.describe(), NEVER)
   assert.match(journal.steps.at(-1)!.text ?? '', /Was woken by the guardian angel/)
-  assert.match(w.sleep(), /no sleep comes/); assert.equal(w.state.activity.kind, 'idle'); assert.equal(asks(w.state, now), undefined)
+  assert.match(w.sleep(), /no sleep comes/); assert.equal((w.state.activity as State['activity']).kind, 'rest'); assert.equal(asks(w.state, now), undefined)
   assert.equal(wideAwake(w.state, now + 3.9 * HOUR), true); assert.equal(wideAwake(w.state, now + 4.1 * HOUR), false)
-  w.state.woke = now - 23 * HOUR; w.sleep(); assert.equal(w.state.activity.kind, 'sleep', 'a body that cannot go on sleeps')
+  w.state.woke = now - 23 * HOUR; w.sleep(); assert.equal((w.state.activity as State['activity']).kind, 'sleep', 'a body that cannot go on sleeps')
 })
 
 test('an update of the program in the night does not keep him asleep: he can still be woken by hand', async t => {

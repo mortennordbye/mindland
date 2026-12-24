@@ -21,7 +21,7 @@ const css = `
 #past[hidden] { display: none }
 #past button { background: #ffffff18; color: inherit; border: 0; border-radius: 6px; min-width: 36px; min-height: 36px; padding: 0 10px; font: inherit; cursor: pointer; white-space: nowrap } #past button:disabled { opacity: .4; cursor: default } #past [aria-pressed=true] { background: #d9a86c; color: #1b1a17 } #past .now { background: #f6f0e2; color: #2b2620 }
 #past > div { display: flex; align-items: center; gap: 6px } #past label { white-space: nowrap; color: #cfc7b8 }
-#past input[type=number] { width: 62px; background: #ffffff18; color: inherit; border: 0; border-radius: 6px; padding: 6px 4px 6px 9px; min-height: 36px; font: inherit; font-size: 16px }
+#past input[type=number] { color-scheme: dark; width: 62px; background: #ffffff18; color: inherit; border: 0; border-radius: 6px; padding: 6px 4px 6px 9px; min-height: 36px; font: inherit; font-size: 16px }
 #past .lines { flex: 1; min-width: 180px; display: block; position: relative; padding: 0 9px }
 #hours { position: relative; height: 24px; cursor: pointer; touch-action: none; border-radius: 6px } #hours::before { content: ""; position: absolute; inset: 7px 0; border-radius: 5px; background: var(--day) }
 #hours i { position: absolute; top: 8px; width: 8px; height: 8px; margin-left: -4px; border-radius: 50%; background: #f6f0e2; box-shadow: 0 0 0 2px #1b1a17; pointer-events: none } #hours i.big { background: #ffb35c } #hours i.ill, #hours i.end { background: #ff8a6b } #hours i.dream { background: #c9b6ff }
@@ -53,7 +53,8 @@ export function lookBack(o: { live(): { view: View; now: number } | undefined; c
   // ---- the parts on the page
   const enter = el('button', { textContent: 'Look back', title: 'Go back in time. Key: T' }), story = el('button', { textContent: 'His life', title: 'How he has changed' }), then = el('p', { id: 'then', hidden: true }), said = el('b'), rest = el('span')
   then.append(said, rest); then.setAttribute('role', 'status')
-  document.getElementById('time')!.append(then, el('div', { className: 'ways' }, enter, story))
+  document.getElementById('last')!.before(then) // it stands where else the window says what he does
+  document.getElementById('time')!.append(el('div', { className: 'ways' }, enter, story))
   const button = (text: string, label: string, f: () => void) => { const b = el('button', { textContent: text, title: label, onclick: f }); b.setAttribute('aria-label', label); return b }
   const back = button('\u2039', 'The day before. Key: Page Up', () => step(-1)), next = button('\u203a', 'The next day. Key: Page Down', () => step(1))
   const number = el('input', { type: 'number', min: '1', inputMode: 'numeric' }), many = el('span'), hours = el('div', { id: 'hours', tabIndex: 0 }), hand = el('b'), whole = el('input', { id: 'life', type: 'range', step: '1' })

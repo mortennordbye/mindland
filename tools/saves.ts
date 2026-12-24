@@ -7,6 +7,7 @@ import { dirname, join, relative, resolve } from 'node:path'
 import { Memory } from '../src/server/memory.ts'
 import { Pages } from '../src/server/pages.ts'
 import { VERSION } from '../src/server/upgrade.ts'
+import { FORM_NAMES, STUFF } from '../src/shared/craft.ts'
 
 const root = join(import.meta.dirname, '..'), saves = join(root, 'test/saves')
 export type Shape = { version: number; types: Record<string, string> }
@@ -56,6 +57,8 @@ export function shape(): Record<string, string> {
     if (name !== 'talk.ts') add(file, 'File') // the conversation in his head may be lost at any start
     for (const [, text] of readFileSync(file, 'utf8').matchAll(/^  #f: (\{.*\})(?: \/\/.*)?$/gm)) { out[`${relative(root, file)} #f`] = tidy(text!); follow(file, text!) }
   }
+  // The names of what he can carry and make are saved too. An older program does not know a new one, and he cannot think there. With a new step it refuses his life.
+  out['src/shared/craft.ts STUFF'] = Object.keys(STUFF).sort().join(', '); out['src/shared/craft.ts FORMS'] = [...FORM_NAMES].sort().join(', ')
   return Object.fromEntries(Object.entries(out).sort(([a], [b]) => (a < b ? -1 : 1)))
 }
 export const known = (): Shape => JSON.parse(readFileSync(join(saves, 'shape.json'), 'utf8')) as Shape

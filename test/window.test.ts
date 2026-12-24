@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { slides, typing } from '../src/web/keys.ts'
+import { renewal } from '../src/web/renew.ts'
 import { keep, read } from '../src/web/store.ts'
 import { stream } from '../src/web/stream.ts'
 
@@ -36,6 +37,24 @@ test('a connection that dies without a word is seen, and a new one is made', t =
   assert.equal(Source.all.length, 3)
   stop(); pass(200)
   assert.equal(Source.all.length, 3)
+})
+
+test('after an update an open page loads itself again, one time for each build, and not while somebody would lose something', t => {
+  const kept = new Map<string, string>(), store = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) }
+  Object.defineProperty(g, 'sessionStorage', { configurable: true, value: store })
+  t.after(() => { delete g.sessionStorage })
+  let busy = false, loads = 0
+  const page = () => { const r = renewal(() => busy, () => { loads++ }); return (b?: string) => { r.build(b); r.look(); r.look() } }
+  let see = page()
+  see(); see('a'); see('a'); see(undefined); assert.equal(loads, 0, 'the same program, or an old one that names no build')
+  busy = true; see('b'); assert.equal(loads, 0, 'it waits')
+  see('a'); busy = false; see('a'); assert.equal(loads, 0, 'the old program is back')
+  busy = true; see('b'); busy = false; see('b'); assert.equal(loads, 1); see('b'); assert.equal(loads, 1, 'only once')
+  see = page(); see('b'); assert.equal(loads, 1, 'also when a proxy gave out the old file: the new page takes what it hears first')
+  for (let i = 0; i < 20; i++) { see = page(); see(i % 2 ? 'a' : 'b'); see(i % 2 ? 'b' : 'a') }
+  assert.equal(loads, 2, 'two programs in turn behind one address do not make it go round')
+  Object.defineProperty(g, 'sessionStorage', { configurable: true, get() { throw new Error('SecurityError') } })
+  see = page(); see('a'); see('c'); assert.equal(loads, 2)
 })
 
 test('a browser that keeps nothing still keeps it while the page is open', t => {

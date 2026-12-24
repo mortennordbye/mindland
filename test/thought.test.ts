@@ -36,7 +36,7 @@ test('he sleeps one hour for three hours awake, at night up to a half longer tow
   for (const [hour, awake, hours] of [[23, 17, 7.5], [21, 15, 7.5], [2, 20, 6.7], [18, 12, 4], [13, 6, 2]] as const) assert(Math.abs(slept(hour, awake, t) - hours) < 0.3, `${hour}: ${slept(hour, awake, t)}`)
   // In the dark after a good sleep he lies awake. One who is ill can always sleep.
   const { world, s, at } = life(t, 1); s.woke = at - 2 * HOUR
-  assert.match(world.sleep(), /no sleep comes\. You have slept enough\.$/); assert.notEqual(s.activity.kind, 'sleep')
+  assert.match(world.sleep(), /no sleep comes\. You have slept enough\.$/); assert.equal(s.activity.kind, 'rest', 'he lies there for a while, so he does not think of it again at once'); s.activity = { kind: 'idle' }
   s.body.sick = at + DAY; world.sleep(); assert.equal(s.activity.kind, 'sleep')
 })
 

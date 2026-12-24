@@ -13,7 +13,7 @@ import { replay, type Line, type Moment } from '../src/shared/past.ts'
 import { homesOf } from '../src/shared/made.ts'
 import type { State } from '../src/shared/state.ts'
 import { openLand, WATER } from '../src/shared/terrain.ts'
-import { hidden } from '../src/web/fly.ts'
+import { openSide } from '../src/web/fly.ts'
 import { rainAt } from '../src/shared/seasons.ts'
 
 type Kept = { state: State }
@@ -64,13 +64,8 @@ const first = life.find(m => homeIn(m.v.state, 'shelter')?.parts.every(p => p.le
 const last = when((s, t) => light(t) && !rainAt(t, s) && !!homeIn(s, 'house'), 0)
 /** From the front, a little to one side: the side and the distance with the fewest branches between, and no other home. */
 function front(h: { x: number; z: number; turn: number }, far: number, up: number, others: { x: number; z: number }[] = [], most = 1.1) {
-  let best = '', least = Infinity
-  for (let side = -most; side <= most; side += 0.1) for (let d = 0.6 * far; d <= far; d += 0.1 * far) {
-    const dx = Math.sin(h.turn + side) * d, dz = Math.cos(h.turn + side) * d, bad = hidden(h.x, h.z, { x: h.x + dx, z: h.z + dz }) + 0.3 * Math.abs(Math.abs(side) - 0.5) + 0.8 * (1 - d / far)
-      + others.reduce((n, o) => n + [0.4, 0.7, 1].reduce((m, k) => m + 3 * Math.max(0, 3.4 - Math.hypot(h.x + dx * k - o.x, h.z + dz * k - o.z)), 0), 0)
-    if (bad < least) { least = bad; best = from(h.x, h.z, [dx, up * (d / far), dz], 0.7) }
-  }
-  return best
+  const { side, far: d } = openSide(h, [1, 0.9, 0.8, 0.7, 0.6].map(k => k * far), others, most)
+  return from(h.x, h.z, [Math.sin(side) * d, up * (d / far), Math.cos(side) * d], 0.7)
 }
 const byWater = either(() => when((s, t) => s.activity.kind === 'gather' && light(t) && wet(s.x, s.z) && short(s.x, s.z)), () => does('gather')) // not in a bush
 const looks = (p: number[], to: number[]) => [...p, ...to].map(n => n.toFixed(2)).join(',')

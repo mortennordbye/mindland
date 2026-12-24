@@ -283,7 +283,7 @@ test('a dead one stays dead, whatever is lost or broken', () => {
 })
 
 test('the power goes at each point when the old life is laid away: no half of him lives, and the same command goes on', () => {
-  const make = () => { const { dir, put } = life(), backup = place(); mkdirSync(join(dir, 'past')); put('past/1.json', 'day'); setDeath(dir, { at: T0, why: 'cold' }); keep(dir, 'death', T0); for (const f of ['revisions', 'past']) cpSync(join(dir, f), join(backup, f), { recursive: true }); mkdirSync(join(dir, 'lost+found')); chmodSync(join(dir, 'lost+found'), 0o500); mkdirSync(join(dir, '.of-the-disk')); return { dir, backup } } // the disk makes these, and nobody else may move them
+  const make = () => { const { dir, put } = life(), backup = place(); mkdirSync(join(dir, 'past')); put('past/1.json', 'day'); setDeath(dir, { at: T0, why: 'cold' }); keep(dir, 'death', T0); for (const f of ['revisions', 'past', 'journal.jsonl']) cpSync(join(dir, f), join(backup, f), { recursive: true }); mkdirSync(join(dir, 'lost+found')); chmodSync(join(dir, 'lost+found'), 0o500); mkdirSync(join(dir, '.of-the-disk')); return { dir, backup } } // the disk makes these, and nobody else may move them
   let half = 0
   const cuts = eachCut((cut, at) => {
     const { dir, backup } = make()
@@ -293,7 +293,7 @@ test('the power goes at each point when the old life is laid away: no half of hi
     assert.deepEqual(readdirSync(dir).sort(), ['.of-the-disk', 'archive', 'cost.json', 'lost+found'], `cut ${at}`); assert.deepEqual(readdirSync(backup).sort(), ['archive', 'copies-of-him.txt'])
     const [old] = readdirSync(join(dir, 'archive')), kept = join(dir, 'archive', old!)
     for (const f of ['world.json', 'memory.json', 'died.json', 'journal.jsonl', 'past', 'revisions', 'cost.json']) assert(existsSync(join(kept, f)), `cut ${at}: ${f}`)
-    assert.deepEqual(readdirSync(join(backup, 'archive', old!)).sort(), ['past', 'revisions'])
+    assert.deepEqual(readdirSync(join(backup, 'archive', old!)).sort(), ['journal.jsonl', 'past', 'revisions'])
     assert.equal(heal(dir, T0 + 2, backup), undefined)
     return true
   })
@@ -345,7 +345,7 @@ test('copies do not fill the disk: half ones go away, many starts are thinned ou
   assert.throws(() => keep(dir, 'hours', T0 + 3 * DAY), /ENOSPC/); back(); assert.deepEqual(names(), before)
   // A broken copy here does not stop the others on their way to the second copy.
   const m = life(), there = place(); keep(m.dir, 'hours', T0); break_(m.dir, keep(m.dir, 'hours', T0 + 1)); keep(m.dir, 'hours', T0 + 2); mkdirSync(join(m.dir, 'past')); m.put('past/1.json', 'day')
-  assert.equal(await copy(m.dir, there, T0 + 3), 3); assert.deepEqual(list(there).map(e => e.n), [1, 3]); break_(m.dir, keep(m.dir, 'hours', T0 + 4)); assert.equal(await copy(m.dir, there, T0 + 5), 0)
+  assert.equal(await copy(m.dir, there, T0 + 3), 4); assert.deepEqual(list(there).map(e => e.n), [1, 3]); break_(m.dir, keep(m.dir, 'hours', T0 + 4)); assert.equal(await copy(m.dir, there, T0 + 5), 0)
   // Nobody knows whose life lies in the second copy.
   const backup = place(); mkdirSync(join(backup, 'revisions')); break_(backup, '2027-01-01T00-00-00.000Z_hours_1.json.gz')
   await assert.rejects(copy(dir, backup, T0), /nobody knows whose/); assert.equal(readdirSync(join(backup, 'revisions')).length, 1)

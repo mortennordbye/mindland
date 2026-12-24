@@ -1,6 +1,7 @@
 import { clockTime } from '../shared/clock.ts'
 import { lightHours, type Since } from '../shared/seasons.ts'
 import { stuff, type Action } from '../shared/craft.ts'
+import { visible } from '../shared/visible.ts'
 import { COLOURS, PAPER, type Drawing, type State } from '../shared/state.ts'
 
 const DOING = { wash: 'Washing', drink: 'Drinking', water: 'Watering his plants', draw: 'Drawing', write: 'Writing', sing: 'Singing' }
@@ -32,6 +33,20 @@ export function heard(s: State, thinks: boolean, late = false): string {
 }
 /** An event tells it to him. A visitor reads about him. What somebody said stays as it is. */
 export const ofHim = (text: string) => (text.includes('"') ? text : text.replace(/\byour\b/g, 'his').replace(/\byou\b/g, 'him'))
+/** The time in the time of the person who looks. */
+export function left(ms: number): string { const m = Math.max(1, Math.round(ms / 60_000)); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}` }
+const LONG = 140
+/** While he rests: the last thing that he said aloud or did, and how long ago. Else nothing. then: now is a moment of the past. */
+export function lastOf(s: State, now: number, then = false): string {
+  if (s.died || !['idle', 'rest', 'sleep'].includes(s.activity.kind)) return ''
+  const did = s.events.findLast(e => e.at <= now && !e.text.startsWith('Said:') && visible(e.text)), said = s.said && s.said.at <= now ? s.said : null
+  const last = said && said.at >= (did?.at ?? -Infinity) ? said : did
+  if (!last) return ''
+  const ago = now - last.at, when = ago < 60_000 ? (then ? 'Just then' : 'Just now') : `${left(ago)} ${then ? 'before' : 'ago'}`
+  if (last === said) { const t = said.text.replace(/\s+/g, ' ').trim(); return `${when}, he ${said.song ? 'sang' : 'said'}: "${t.length > LONG ? `${t.slice(0, LONG).trimEnd()}...` : t}"` }
+  const t = ofHim(visible(last.text)!).replace(/\.$/, '')
+  return `${when}, he ${t[0]!.toLowerCase()}${t.slice(1)}.`
+}
 /** What the details say of his mind. thinks: undefined in the past, where nobody knows if it was on. */
 export function mindWords(s: State, thinks?: boolean): string {
   if (s.died && !s.lastThought) return ''
