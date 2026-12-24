@@ -31,11 +31,13 @@ export class Parts {
   base = new THREE.Matrix4()
   /** For something soft and thin: how much higher the ground is at a point than at the middle of the thing. Each part of it goes down to the ground there. */
   lies: ((x: number, z: number) => number) | null = null
+  /** The colour of a new kind that the next parts are made of, for example a red bark. The light and dark of the part stays. null: its own colour. */
+  dye: V3 | null = null
   constructor(seed: number) { this.#seed = (seed % 2147483646) + 1 }
   rnd() { return (this.#seed = (this.#seed * 16807) % 2147483647) / 2147483647 }
   rr(a: number, b: number) { return a + (b - a) * this.rnd() }
   /** The next parts belong to this thing. far: how much of it is done, 0 to 1. */
-  begin(b: Pick<Built, 'id' | 'craft'> & Partial<Built>, base: THREE.Matrix4, far = b.work === undefined ? 1 : done(b as Built)) { this.#end(); this.#seed = (hash(b.id) % 2147483646) + 1; this.#off = 1 - b.craft; this.#done = far; this.#wear = b.wear ?? 0; this.lies = null; this.base.copy(base) }
+  begin(b: Pick<Built, 'id' | 'craft'> & Partial<Built>, base: THREE.Matrix4, far = b.work === undefined ? 1 : done(b as Built)) { this.#end(); this.#seed = (hash(b.id) % 2147483646) + 1; this.#off = 1 - b.craft; this.#done = far; this.#wear = b.wear ?? 0; this.lies = null; this.dye = null; this.base.copy(base) }
   #end() {
     const n = Math.ceil(this.#done * this.#now.length)
     this.#now.forEach((p, i) => { if (i >= n || (p.weak && ((i * 0.618034) % 1) < this.#wear * 0.75)) p.g.dispose(); else { const l = this.#list.get(p.kind); if (l) l.push(p.g); else this.#list.set(p.kind, [p.g]) } })
@@ -44,6 +46,7 @@ export class Parts {
   /** Parts in the directions of another place, for example a wall. */
   at(m: THREE.Matrix4, f: () => void) { const was = this.base.clone(); this.base.multiply(m); f(); this.base.copy(was) }
   put(kind: Kind, g: THREE.BufferGeometry, colour: V3, p: V3 = [0, 0, 0], r: V3 = [0, 0, 0], weak = false, vary = 0.28) {
+    if (this.dye) { const l = 0.3 * colour[0] + 0.6 * colour[1] + 0.1 * colour[2]; colour = [this.dye[0] * l, this.dye[1] * l, this.dye[2] * l] }
     const c = this.#off, j = (k: number) => (this.rnd() - 0.5) * k * c, flat = g.index ? g.toNonIndexed() : g, n = flat.attributes.position!.count, k = 1 + vary * (this.rnd() - 0.5), old = kind === 'glow' ? 0 : this.#wear
     flat.applyMatrix4(turned([p[0] + j(0.03), p[1] + j(0.025), p[2] + j(0.03)], [r[0] + j(0.13), r[1] + j(0.13), r[2] + j(0.13)], M)).applyMatrix4(this.base)
     if (this.lies) { const a = flat.attributes.position!; for (let i = 0; i < n; i++) a.setY(i, a.getY(i) + this.lies(a.getX(i), a.getZ(i))); flat.computeVertexNormals() }

@@ -47,7 +47,7 @@ const UNDO: [RegExp, string][] = [[/-/g, ' '], [/\s+/g, ' '], [/^dry (?!clay pot
 /** One name for one real thing. */
 export const real = (is: string): string => { const t = UNDO.reduce((t, [r, to]) => t.replace(r, to), is.trim().toLowerCase()); return Object.hasOwn(SAME, t) ? SAME[t]! : t }
 /** The stuff itself, whatever form it has: whole, cracked, smooth, in pieces or as dust. */
-export const bareOf = (is: string) => is.replace(/^((smooth|cracked|broken|ground|melted) )+(?=.)/, '')
+export const bareOf = (is: string) => is.replace(/^((smooth|cracked|broken|ground|melted|beaten) )+(?=.)/, '')
 const byWord = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
 
 /** Air that is blown changes only a fire. */

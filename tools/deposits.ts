@@ -2,6 +2,7 @@
  * Pictures of raw nature in the land, in the real page: node tools/deposits.ts [out=folder] [only=sand,salt] [size=800x500]. Build first: npm run build
  * It takes the real page of a made-up life in a hidden Chrome and says to it that raw kinds lie in its land. The files of the page stay as they are.
  * deposits.jpg: six places, from near and from a walk away. deposits-more.jpg: the others. deposits-map.png: where all of it lies within 400 m of the start of world 33.
+ * close=0.5: only one sheet, deposits-close.jpg, with every kind from so many metres. port=8985: the port of the page.
  * only=map: only the map. nth=1: the second best place for a picture. hour=10: the time of the day. It prints how many draw calls each view costs more.
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -80,9 +81,9 @@ const home = homeland(33); openLand({ ...home, clear: [] })
 const { chromium } = await import('playwright-core'), browser = await chromium.launch({ ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : { channel: 'chrome' }) })
 const flat = async (html: string, file: string, w: number, h: number) => { const p = await browser.newPage({ viewport: { width: w, height: h } }); await p.setContent(html); await p.waitForTimeout(300); await p.screenshot({ path: file, ...(file.endsWith('.jpg') && { type: 'jpeg' as const, quality: 88 }) }); await p.close() }
 try {
-  if (!said.only) await flat(map(home.at), join(out, 'deposits-map.png'), 1330, 1040)
+  if (!said.only && !said.close) await flat(map(home.at), join(out, 'deposits-map.png'), 1330, 1040)
   if (said.only !== 'map') {
-    const world = await realPage({ port: 8985, host: '127.0.0.1', got: () => {} })
+    const world = await realPage({ port: Number(said.port ?? 8985), host: '127.0.0.1', got: () => {} })
     try {
       const page: Page = await browser.newPage({ viewport: { width: W, height: H } }), script = await wired(), wrong: string[] = []
       page.on('pageerror', e => wrong.push(e.message)); page.on('console', m => { if (m.type() === 'error' && /THREE|shader|WebGL/i.test(m.text())) wrong.push(m.text()) })
@@ -97,7 +98,16 @@ try {
         return got.url
       }
       const nth = Number(said.nth ?? 0)
-      for (const [name, kinds] of [['deposits', SIX], ['deposits-more', RAWS.filter(r => !SIX.includes(r))]] as [string, RawName[]][]) {
+      if (said.close) {
+        const cells: string[] = []
+        for (const what of RAWS) {
+          if (said.only && !said.only.split(',').includes(what)) continue
+          const d = near.filter(d => d.what === what).slice(0, 14).sort((a, b) => eye(a, 5.2, 1.5).bad - eye(b, 5.2, 1.5).bad)[nth]
+          if (d) cells.push(`<div><img src="${await take(d, Number(said.close) * 0.8, Number(said.close) * 0.6, 48)}"><p>${label[what]}</p></div>`)
+        }
+        await flat(`<!doctype html><meta charset="utf-8"><style>body{margin:0;background:#f4f1e8;font:600 19px system-ui;color:#222;display:grid;grid-template-columns:repeat(3,${W}px);gap:10px;padding:10px}p{margin:4px 0 0}img{display:block}</style>${cells.join('')}`, join(out, 'deposits-close.jpg'), 3 * W + 40, Math.ceil(cells.length / 3) * (H + 40) + 20)
+      }
+      if (!said.close) for (const [name, kinds] of [['deposits', SIX], ['deposits-more', RAWS.filter(r => !SIX.includes(r))]] as [string, RawName[]][]) {
         const rows: string[] = []
         for (const what of kinds) {
           if (said.only && !said.only.split(',').includes(what)) continue
@@ -107,7 +117,7 @@ try {
         }
         if (rows.length) await flat(`<!doctype html><meta charset="utf-8"><style>body{margin:0;background:#f4f1e8;font:600 19px system-ui;color:#222}table{border-spacing:10px}th{width:150px;text-align:left;vertical-align:middle}img{display:block;width:${W}px;height:${H}px}</style><table><tr><th></th><th>From near</th><th>From a walk away</th></tr>${rows.join('')}</table>`, join(out, `${name}${said.only ? '-some' : ''}.jpg`), 2 * W + 200, rows.length * (H + 10) + 50)
       }
-      if (!said.only || said.only === 'weather') {
+      if (!said.close && (!said.only || said.only === 'weather')) {
         const rows: string[] = [], best = (what: RawName) => near.filter(d => d.what === what).slice(0, 9).sort((a, b) => eye(a, 5.2, 1.5).bad - eye(b, 5.2, 1.5).bad)[0]!
         for (const [name, when] of [['Snow, at midday', 'snow'], ['Rain', 'rain'], ['Night, with a moon', 'night']] as const) {
           const t = await page.evaluate(w => (window as unknown as { when(w: string): number }).when(w), when), cells: string[] = []

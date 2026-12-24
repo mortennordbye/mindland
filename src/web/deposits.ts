@@ -4,6 +4,7 @@ import { HOUR } from '../shared/clock.ts'
 import { depositsNear, lies, mostAt, offIt, RAWS, type Deposit, type Dug, type Lie, type RawName } from '../shared/deposits.ts'
 import { ground, numbers } from '../shared/land.ts'
 import { wetness, type Since } from '../shared/seasons.ts'
+import { fineOf, lobe, RISE, upOf, wavy } from '../shared/outcrops.ts'
 import { shapeOf, type Shape } from '../shared/shape.ts'
 import { PIECE, terrain } from '../shared/terrain.ts'
 import type { Bare } from './cover.ts'
@@ -21,8 +22,6 @@ const FAR = 130, LOOSE = 48, SHADE = 34 // metres from the camera: up to where a
 const TURF = 9.01, BLADE = 9.4
 const LIES: Record<RawName, number> = { sand: 0, gravel: 1, shell: 2, salt: 3, chalk: 4, 'red ochre': 4, 'yellow ochre': 4, ash: 5, magnetite: 6, malachite: 7, bitumen: 8 }
 const SHAPES = Object.fromEntries(RAWS.map(r => [r, shapeOf(CANON_KINDS.find(k => k.is === r)!)])) as Record<RawName, Shape>
-/** How high it rises out of the ground in its middle, in metres. A person or an animal walks over it. */
-const RISE: Record<Lie, number> = { bank: 0.09, scar: 0.65, vein: 0.3, crust: 0.03, bed: 0.1, seep: 0.1 }
 /** In the ground a colour is duller than a clean piece of it in his paws: it is mixed with these. */
 const EARTH: Partial<Record<RawName, number>> = { sand: 0xb9a37c, 'red ochre': 0x775039, 'yellow ochre': 0xb0803a, malachite: 0x1d6b4b, gravel: 0xa39d92, chalk: 0xd6cbb2 }
 const inLand = (what: RawName) => { const c = new THREE.Color().setHex(SHAPES[what].colour), e = EARTH[what]; return e === undefined ? c : c.lerp(new THREE.Color(e), 0.85) }
@@ -32,7 +31,9 @@ const EDGE = (at: number, soft: number, big = 0.5, small = 0.3) => `1.-smoothste
 const NOISE = `float r2(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 float n2(vec2 p){vec2 i=floor(p),f=p-i;f=f*f*(3.-2.*f);return mix(mix(r2(i),r2(i+vec2(1.,0.)),f.x),mix(r2(i+vec2(0.,1.)),r2(i+vec2(1.,1.)),f.x),f.y);}
 float w2(vec2 p){return .55*n2(p)+.3*n2(p*2.1+7.)+.15*n2(p*4.3+3.);}
-vec2 cells(vec2 p){vec2 i=floor(p),f=p-i;float a=9.,b=9.;for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 g=vec2(float(x),float(y)),o=vec2(r2(i+g),r2(i+g+57.)),d=g+.15+.7*o-f;float l=length(d);if(l<a){b=a;a=l;}else if(l<b)b=l;}return vec2(a,b-a);}`
+vec2 cells(vec2 p){vec2 i=floor(p),f=p-i;float a=9.,b=9.;for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 g=vec2(float(x),float(y)),o=vec2(r2(i+g),r2(i+g+57.)),d=g+.15+.7*o-f;float l=length(d);if(l<a){b=a;a=l;}else if(l<b)b=l;}return vec2(a,b-a);}
+float oct(vec2 p,float f,float px){return (n2(p*f+f)-.5)*smoothstep(.4,.14,px*f);}
+float dome(float d,float r){return sqrt(max(0.,1.-d*d/(r*r)));}`
 /** aT: its colour, and how it lies. aQ: metres along it and down or across it, how near to its edge (1), and how much is left (1: all). */
 function skin(wet: THREE.IUniform<number>): THREE.MeshStandardMaterial {
   const m = material({ transparent: true, roughness: 0.9 }, {
@@ -42,39 +43,43 @@ function skin(wet: THREE.IUniform<number>): THREE.MeshStandardMaterial {
     vend: `{float far_=length(mvPosition.xyz);vec4 near_=projectionMatrix*vec4(mvPosition.xyz*(1.-min(.8,.015+.011*far_)/max(far_,.1)),1.);gl_Position.z=near_.z/near_.w*gl_Position.w;}`,
     head: `varying vec4 vT,vQ;varying vec3 vW;uniform sampler2D uBed,uRock,uGrass;uniform float uWet;float rough_=.92,bump_=0.;${NOISE}`,
     body: `{float lie=floor(mod(vT.w,10.)),up=fract(vT.w),e=vQ.z,left=vQ.w;bool loose=vT.w>9.5;vec2 q=vQ.xy;vec3 c=vT.rgb,N=inverseTransformDirection(normalize(vNormal),viewMatrix);
-      float px=length(fwidth(q)),fine=smoothstep(.09,.015,px),mid=smoothstep(.5,.1,px),a=w2(q*1.1),b=w2(q*3.7+11.),g=n2(q*38.)-.5,grain=r2(floor(q*110.))-.5;vec3 k=c,p=vW*.55;
-      vec3 rock=abs(N.y)>.6?texture2D(uRock,p.xz).rgb:abs(N.x)>abs(N.z)?texture2D(uRock,p.zy).rgb:texture2D(uRock,p.xy).rgb;float tone=dot(rock,vec3(.333))*3.2;
+      float px=length(fwidth(q)),fine=smoothstep(.09,.015,px),mid=smoothstep(.5,.1,px),a=w2(q*1.1),b=w2(q*3.7+11.),g=n2(q*38.)-.5,near=smoothstep(.005,.0018,px);
+      // From near a picture has too few dots and a grain is a square: there the small detail is noise, and each part of it is only there when it is wider than some dots of the screen.
+      float dust=oct(q,55.,px)+.7*oct(q,140.,px)+.5*oct(q,330.,px)+.35*oct(q,760.,px),grain=mix(r2(floor(q*110.))-.5,.8*dust,near);vec3 k=c,p=vW*.55;
+      vec3 rock=abs(N.y)>.6?texture2D(uRock,p.xz).rgb:abs(N.x)>abs(N.z)?texture2D(uRock,p.zy).rgb:texture2D(uRock,p.xy).rgb;float tone=dot(rock,vec3(.333))*3.2,rise=tone*fine*(1.-near);
       float f_=(n2(q*13.)-.5)*smoothstep(.2,.05,px),edge=${EDGE(0.84, 0.05)};
       if(lie<.5){ // sand: soft waves, and dark where it is wet
-        float wave=sin((q.y+.25*sin(q.x*1.3+a*4.))*24.+b*5.)*mid*smoothstep(.2,.6,a);k=c*(.86+.22*a+.05*wave+.22*fine*g+.3*fine*grain);k*=mix(.52,1.,smoothstep(-.5,-.24,vW.y+.12*(a-.5)));bump_=.007*wave+.003*g*fine;edge=${EDGE(0.8, 0.13)};rough_=mix(.45,.95,smoothstep(-.5,-.24,vW.y));
+        float wave=sin((q.y+.25*sin(q.x*1.3+a*4.))*24.+b*5.)*mid*smoothstep(.2,.6,a);k=c*(.86+.22*a+.05*wave+.22*fine*g+.3*fine*grain);k*=mix(.52,1.,smoothstep(-.5,-.24,vW.y+.12*(a-.5)));k*=1.+near*(.6*smoothstep(.05,.4,oct(q,420.,px)+.6*oct(q,800.,px))-.5*smoothstep(.08,.4,oct(q+3.,300.,px))-.08);bump_=.007*wave+.003*g*fine+.0012*dust*near;edge=${EDGE(0.8, 0.13)};rough_=mix(.45,.95,smoothstep(-.5,-.24,vW.y));
       }else if(lie<1.5){ // gravel
         vec3 bed=texture2D(uBed,vW.xz*.55).rgb,small=texture2D(uBed,vW.zx*1.3+.3).rgb;float one=n2(q*21.),l=dot(mix(bed,small,.45),vec3(.33));
-        k=mix(vec3(l)*vec3(1.04,1.,.95),mix(bed,small,.4),.45)*(1.1+.6*one)*1.7;k*=mix(.5,1.,smoothstep(-.5,-.24,vW.y));bump_=.10*l*mid+.012*one*fine;edge=${EDGE(0.82, 0.06, 0.5, 0.5)};rough_=mix(.4,.92,smoothstep(-.5,-.24,vW.y));
+        k=mix(vec3(l)*vec3(1.04,1.,.95),mix(bed,small,.4),.45)*(1.1+.6*one)*1.7;vec2 s=cells(q*24.+.3*vec2(b,a)),t=cells(q*61.);float close=smoothstep(.013,.004,px),pebble=max(dome(s.x,.62),.45*dome(t.x,.6));k=mix(k,(vec3(.30,.285,.26)+.5*k)*(.38+.75*pebble)*(.8+.5*n2(floor(q*24.)*3.1))*(1.+.5*dust),close*.85);k*=mix(.5,1.,smoothstep(-.5,-.24,vW.y));bump_=.10*l*mid*(1.-close)+.012*one*fine+close*(.011*pebble+.0008*dust);edge=${EDGE(0.82, 0.06, 0.5, 0.5)};rough_=mix(.4,.92,smoothstep(-.5,-.24,vW.y));
         if(loose){k=c*tone*(1.1+.5*n2(q*3.));bump_=0.;}
       }else if(lie<2.5){ // shells in pale mud and sand
-        vec2 s=cells(q*13.);float bit=smoothstep(.36,.2,s.x+.25*n2(q*4.))*mid;k=mix(vec3(.30,.24,.16)*(.75+.5*a+.3*g*fine),c*(.75+.35*n2(q*30.)),clamp(bit*.9+.22*(1.-mid),0.,1.));k*=mix(.6,1.,smoothstep(-.5,-.24,vW.y));bump_=.02*bit;rough_=.6;
+        vec2 s=cells(q*13.);float bit=smoothstep(.36,.2,s.x+.25*n2(q*4.))*mid;k=mix(vec3(.30,.24,.16)*(.75+.5*a+.3*g*fine),c*(.75+.35*n2(q*30.)),clamp(bit*.9+.22*(1.-mid),0.,1.));k*=mix(.6,1.,smoothstep(-.5,-.24,vW.y));k*=1.+.3*near*dust;bump_=.02*bit*(1.-.6*near)+.0012*near*dust;rough_=mix(.6,.85,near*(1.-bit));
         if(loose){float r=length(q);k=mix(c*1.05,vec3(.30,.25,.19),.55*smoothstep(.2,.9,.5+.5*sin(r*95.))*smoothstep(0.,.06,r))*(.8+.3*b);bump_=0.;rough_=.35;}
       }else if(lie<3.5){ // salt: a white crust with cracks, and grey mud at its edge
         vec2 s=cells(q*1.9+.35*vec2(a,b));float crack=1.-smoothstep(.015,.09,s.y),rim=smoothstep(.22,.06,s.y)*(1.-crack);float white=smoothstep(.95,.35,e+(a-.5)*.9+(b-.5)*.5)*left;
-        vec3 mud=vec3(.27,.225,.165)*(.8+.4*b);k=mix(mud,c*(.92+.14*b+.1*grain*fine),clamp(white*(1.-.45*crack*mid)+.2*rim*white,0.,1.));bump_=.003*b*mid+.003*g*fine;rough_=mix(.9,.62,white);edge=${EDGE(0.88, 0.1)};
-        if(loose){k=c*(1.+.25*(b-.5));bump_=0.;rough_=.45;}
+        vec3 mud=vec3(.27,.225,.165)*(.8+.4*b);k=mix(mud,c*(.92+.14*b+.1*grain*fine),clamp(white*(1.-.45*crack*mid)+.2*rim*white,0.,1.));k*=1.+.16*near*dust;bump_=.003*b*mid+.003*g*fine+.0011*near*dust;rough_=mix(.9,.62,white)-.2*near*white*smoothstep(.15,.5,dust);edge=${EDGE(0.88, 0.1)};
+        if(loose){k=c*(1.+.25*(b-.5)+.3*near*dust);bump_=.0008*near*dust;rough_=.5-.25*near*dust;}
       }else if(lie<4.5){ // a cut in a slope: layers that one sees from the side, and what fell down before it. up: 1 at the top of the wall, .4 at its foot, less in what fell down
-        float wall=smoothstep(.36,.44,up),h=vW.y+.10*(w2(vec2(q.x*.7,3.))-.5)+.02*(b-.5),lay=n2(vec2(h*9.,q.x*.15)),thin=n2(vec2(h*31.,q.x*.5+4.)),rill=n2(vec2(q.x*7.,h*1.2)),pit=smoothstep(.26,.14,cells(vec2(q.x*8.,h*12.)+.5*b).x)*smoothstep(.62,.78,n2(vec2(q.x*2.3,h*4.)));
+        float wall=smoothstep(.36,.44,up),wx=length(fwidth(vW)),flat_=1.-smoothstep(.005,.0018,wx)*smoothstep(1.35,1.9,px/wx),h=vW.y+.10*(w2(vec2(q.x*.7,3.))-.5)+.02*(b-.5),lay=n2(vec2(h*9.,q.x*.15)),thin=n2(vec2(h*31.,q.x*.5+4.)),rill=n2(vec2(q.x*7.,h*1.2)),pit=smoothstep(.26,.14,cells(vec2(q.x*8.,h*12.)+.5*b).x)*smoothstep(.62,.78,n2(vec2(q.x*2.3,h*4.)));
         vec3 host=vec3(.17,.118,.075)*(.6+.55*tone),pure=c*(.62+.4*tone)*(.70+.55*lay)*(.84+.32*thin);
         vec3 side=mix(pure,host,.75*smoothstep(.62,.80,lay)*(.4+.6*thin)+.55*(1.-left));side*=(.80+.36*rill)*(1.-.3*pit);side=mix(side,vec3(.052,.036,.022)*(.7+.9*b),smoothstep(.84,.93,up+.10*(b-.5)));side*=mix(.62,1.,smoothstep(.38,.52,up));
-        vec2 qq=q+.05*vec2(n2(q*9.),n2(q*9.+5.));float crumb=min(cells(qq*9.).x,1.25*cells(qq*19.).x);vec3 low=mix(pure,host,clamp(.30+.5*smoothstep(.30,.02,up)+.5*(a-.5),0.,1.))*(1.08-.38*smoothstep(.15,.6,crumb)*mid);
-        k=mix(low,side,wall);k*=.92+.2*g*fine;bump_=mix(.022*(1.-crumb)*mid,(.022*lay+.010*thin+.012*rill-.02*pit)*mid,wall)+.003*g*fine;rough_=.97;
+        vec2 qq=q+.05*vec2(n2(q*9.),n2(q*9.+5.));float big_=cells(qq*9.).x,small_=cells(qq*19.).x,crumb=mix(.3,min(big_,1.25*small_),flat_);vec3 low=mix(pure,host,clamp(.30+.5*smoothstep(.30,.02,up)+.5*(a-.5),0.,1.))*(1.08-.38*smoothstep(.15,.6,crumb)*mid);
+        k=mix(low,side,wall);k*=(.92+.2*g*fine)*(1.+.34*near*dust);bump_=mix(mix(.022*(1.-crumb),max(.020*dome(big_,.5+.2*b),.010*dome(small_,.55))*flat_,near)*mid,(.022*lay+.010*thin+.012*rill-.02*pit)*mid*(1.-.85*near),wall)+.003*g*fine+.0016*near*dust;rough_=.97;
         edge=mix(1.-smoothstep(-.05,.05,crumb-1.35*(1.-e)-.5*(a-.5)+.1),1.-smoothstep(.93,.99,e),wall);
-        if(loose){k=mix(c*(.62+.4*tone),host,.35*step(.72,r2(floor(q*.7))))*(.8+.4*b);bump_=0.;}
+        if(loose){k=mix(c*(.62+.4*tone),host,.35*step(.72,r2(floor(q*.7))))*(.8+.4*b)*(1.+.34*near*dust);bump_=.0012*near*dust;}
       }else if(lie<5.5){ // ash of an old fire
-        float d=smoothstep(.45,.85,e+(b-.5)*.7),coal=smoothstep(.70,.78,n2(q*19.+a*3.));k=c*1.25*(.8+.35*a+.2*g*fine);k=mix(k,vec3(.024,.02,.017)*(.7+b),clamp(d*.92+coal*.75*mid,0.,1.));bump_=.02*b;rough_=1.;edge=${EDGE(0.86, 0.09)};
+        float d=smoothstep(.45,.85,e+(b-.5)*.7),coal=smoothstep(.70,.78,n2(q*19.+a*3.));k=c*1.25*(.8+.35*a+.2*g*fine);k=mix(k,vec3(.024,.02,.017)*(.7+b),clamp(d*.92+coal*.75*mid,0.,1.));k*=1.+.4*near*dust;bump_=.02*b+.0012*near*dust;rough_=1.;edge=${EDGE(0.86, 0.09)};
         if(loose){vec2 s=cells(q*vec2(7.,16.));k=vec3(.026,.022,.019)*(.6+.9*smoothstep(.02,.16,s.y))+vec3(.05)*smoothstep(.72,.8,b);bump_=.02*smoothstep(0.,.15,s.y);rough_=.75;}
       }else if(lie<7.5){ // ore in the rock of a hill
-        bool green=lie>6.5;vec3 at=vW*1.;vec2 v=vec2(q.x+.55*sin(q.y*1.7+a*3.),q.y+.4*sin(q.x*1.2))+at.y*.8;float t=abs(w2(v*vec2(.7,1.7)+3.)-.5),t2=abs(w2(v*vec2(1.7,3.6)+17.)-.5),w=green?.030:.055,vein=max(smoothstep(w,w*.45,t),.85*smoothstep(.022,.008,t2))*smoothstep(1.,.6,e);
+        bool green=lie>6.5;vec3 at=vW*1.;vec2 v=vec2(q.x+.55*sin(q.y*1.7+a*3.),q.y+.4*sin(q.x*1.2))+at.y*.8;float s1=w2(v*vec2(.7,1.7)+3.)-.5,s2=w2(v*vec2(1.7,3.6)+17.)-.5,t=abs(s1),t2=abs(s2),w=green?.030:.055,ft=length(vec2(dFdx(s1),dFdy(s1))),ft2=length(vec2(dFdx(s2),dFdy(s2))),v1=smoothstep(w+ft,w*.45-ft,t),v2=.85*smoothstep(.022+ft2,.008-ft2,t2),out_=smoothstep(1.,.6,e),vein=max(v1,v2)*out_;
+        // An edge that is thinner than some dots of the screen would be a row of bright dots, so it stands out only from near.
+        float high=max(v1*smoothstep(.22,.06,ft/w),v2*smoothstep(.22,.06,ft2/.022))*out_*left;
         vec3 host=mix(vec3(.20,.19,.165),rock*.62,.75)*(.62+.7*b);float stain=smoothstep(w*3.4,w,t)*smoothstep(1.,.5,e)*(.35+.65*left);vein*=left;
-        if(green){float ring=.5+.5*sin(t*420.+b*5.);host=mix(host,vec3(.13,.20,.14)*(.6+.8*b),stain*.55);k=mix(host,c*mix(.55,1.35,ring*.55+.45*n2(q*23.)),vein);rough_=mix(.95,.5,vein);}
-        else{host=mix(host,vec3(.17,.092,.05)*(.6+.8*b),stain*.5);k=mix(host,vec3(.022,.023,.027)*(1.+2.*smoothstep(.25,.5,grain)*fine),vein);rough_=mix(.95,.36,vein);}
-        bump_=.006*vein*mid+.03*b*mid+.004*tone*fine;edge=${EDGE(0.84, 0.05)};if(loose)bump_*=.3;
+        if(green){float ring=.5+.5*sin(t/w*15.+b*4.)*smoothstep(.16,.05,ft/w),thin=.5+.5*sin(t/w*47.+b*9.);ring=mix(ring,.7*ring+.3*thin,near);host=mix(host,vec3(.13,.20,.14)*(.6+.8*b),stain*.55);k=mix(host*(1.+.34*near*dust),c*mix(.45,1.5,ring*.75+.25*n2(q*23.))*(1.+.14*near*dust),vein);rough_=mix(.95,.5,vein);}
+        else{host=mix(host,vec3(.17,.092,.05)*(.6+.8*b),stain*.5);k=mix(host*(1.+.34*near*dust),vec3(.022,.023,.027)*(1.+2.*smoothstep(.25,.5,grain)*fine),vein);rough_=mix(.95,.36,vein);}
+        bump_=.006*high*mid+.03*b*mid*(1.-.5*near)+.004*rise+.0016*near*dust*(1.-.5*vein);edge=${EDGE(0.84, 0.05)};if(loose)bump_*=.3;
       }else if(lie>8.5){ // the grass on its edge, mixed as the ground is in garden.ts. c: forest, pines, stone. q: meadow, clay. up: how steep the ground is. left: dark where it hangs over
         vec2 w=vW.xz*.4167;float n=.5+.25*sin(vW.x*.5+sin(vW.z*.37)*2.)+.25*sin(vW.z*.61-vW.x*.23),m1=.5+.5*sin(vW.x*1.9+sin(vW.z*2.3)*1.4)*sin(vW.z*1.7-vW.x*.6),n3=w2(vW.xz*4.);bool blade=up>.3;
         if(blade){k=mix(vec3(.07,.10,.02),mix(vec3(.20,.33,.05),vec3(.42,.34,.11),max(uYear.x*.8,.35*(1.-left))),e)*(.7+.6*r2(floor(q*3.)));edge=1.;}
@@ -86,12 +91,13 @@ function skin(wet: THREE.IUniform<number>): THREE.MeshStandardMaterial {
       }else{ // bitumen: it runs down, black and glossy, and it gets dull and wrinkled where it is old
         float run=e+.05*(b-.5)+.03*f_,old=smoothstep(.45,.75,w2(q*1.7+30.)),fold=sin(e*30.+7.*a+4.*b),speck=smoothstep(.62,.78,w2(q*9.+8.)+.35*(a-.5))*(.35+.65*fine),soil=smoothstep(.93,.97,run);
         float sky=pow(1.-clamp(dot(N,normalize(cameraPosition-vW)),0.,1.),3.);k=mix(vec3(.016,.013,.011),vec3(.034,.028,.023),old)*(.8+.4*b)+uHaze*sky*.16*(1.-old*.6);k=mix(k,vec3(.15,.115,.08)*(.7+.6*b),speck*.55);k=mix(k,vec3(.10,.066,.042)*(.6+.8*b),soil);
-        bump_=(.007*fold*(.35+.65*old)+.004*b)*mid+.0012*g*fine;rough_=mix(mix(.26,.46,old),.92,max(speck*.8,soil));edge=1.-smoothstep(.98,1.0,run+.05*(a-.5));if(loose){k=c*(.75+.5*b);rough_=.85;bump_=0.;}
+        bump_=(.007*fold*(.35+.65*old)+.004*b)*mid+.0012*g*fine;k*=1.+.3*near*dust*max(speck,soil);bump_+=.0012*near*dust*max(speck,soil);rough_=mix(mix(.26,.46,old),.92,max(speck*.8,soil));edge=1.-smoothstep(.98,1.0,run+.05*(a-.5));if(loose){k=c*(.75+.5*b);rough_=.85;bump_=0.;}
       }
       if(lie<2.5||lie>3.5&&lie<7.5||lie>8.5){k*=1.-.42*uWet;rough_=mix(rough_,.42,uWet*.75);}else if(lie<3.5)k*=1.-.18*uWet; // earth and stone get dark in the rain
       diffuseColor=vec4(k,loose?1.:edge*(1.-smoothstep(${(FAR - 25).toFixed(1)},${(FAR - 4).toFixed(1)},vFogDepth)));if(diffuseColor.a<.02)discard;}`,
     normal: `{vec3 dx_=dFdx(vViewPosition),dy_=dFdy(vViewPosition),r1_=cross(dy_,normal),r2_=cross(normal,dx_);float det_=dot(dx_,r1_),lie_=mod(vT.w,10.);vec3 face_=normalize(cross(dx_,dy_));if(vT.w>9.5&&(lie_<2.||lie_>=3.))normal=normalize(mix(normal,face_,lie_<2.?.25:.8));else if(vT.w>9.3&&vT.w<9.5)normal=normalize((viewMatrix*vec4(0.,1.,0.,0.)).xyz);else if(lie_>=4.&&lie_<5.)normal=normalize(mix(normal,face_,.35));else if(lie_>=6.&&lie_<8.)normal=normalize(mix(normal,face_,.45));normal=normalize(abs(det_)*normal+sign(det_)*(dFdx(bump_)*r1_+dFdy(bump_)*r2_));}`,
   })
+  m.shadowSide = THREE.BackSide // else a steep wall lies in its own shadow, in stripes
   const first = m.onBeforeCompile
   m.onBeforeCompile = (s, r) => { first(s, r); s.fragmentShader = s.fragmentShader.replace('#include <roughnessmap_fragment>', 'float roughnessFactor=rough_;') }
   return m
@@ -115,21 +121,16 @@ function stump(): THREE.BufferGeometry {
 
 type V3 = [number, number, number]
 type Out = { p: number[]; t: number[]; q: number[]; index: number[] }
-const wavy = (x: number, z: number, s: number) => 0.5 * Math.sin(x * 1.9 + s) * Math.cos(z * 2.3 - s) + 0.3 * Math.sin(x * 4.1 - z * 3.2 + s) + 0.2 * Math.sin(z * 7.3 + x * 5.1)
 const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3(), V = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), N = new THREE.Vector3(), Q2 = new THREE.Quaternion()
 const facing = (x: number, z: number, e = 0.5) => N.set(ground(x - e, z) - ground(x + e, z), 2 * e, ground(x, z - e) - ground(x, z + e)).normalize()
 
-/** The edge of a pool of tar is lobed, and further out where it runs down. */
-const lobe = (d: Deposit, u: number, v: number) => { const a = Math.atan2(v, u), s = d.n * 9; return 0.8 + 0.1 * Math.cos(a) + 0.07 * Math.sin(a * 3 + s) + 0.05 * Math.sin(a * 5 - s * 2) + 0.03 * Math.sin(a * 9 + s) }
 /** Where a point of the patch is. u along it and v across it, both from -1 to 1. */
 function onIt(d: Deposit, u: number, v: number, to: THREE.Vector3): THREE.Vector3 {
-  const a = (u * d.long) / 2, b = (v * d.wide) / 2, x = d.at[0] + a * d.way[0] - b * d.way[1], z = d.at[1] + a * d.way[1] + b * d.way[0], e = Math.sqrt(u * u + v * v), k = Math.max(0, 1 - e * e), rough = d.lie === 'vein' ? 0.75 : d.lie === 'scar' ? 0.6 : 0.3
-  const w = d.lie === 'seep' ? e / lobe(d, u, v) : 0 // tar: flat in the middle, with a thick round rim
-  const up = d.lie === 'seep' ? (w > 1.12 ? -0.03 : 0.045 + 0.065 * Math.exp(-(((w - 0.86) / 0.11) ** 2)) + 0.012 * wavy(x * 2, z * 2, 3) - 0.075 * Math.min(1, Math.max(0, (w - 0.9) / 0.2))) : RISE[d.lie] * (k ** 0.7) * (1 - rough + 2 * rough * (d.lie === 'vein' ? Math.round(3 * (0.5 + 0.5 * wavy(x * 1.5, z * 1.5, d.n * 9))) / 3 : 0.5 + 0.5 * wavy(x, z, d.n * 9))) + 0.004, n = facing(x, z)
+  const a = (u * d.long) / 2, b = (v * d.wide) / 2, x = d.at[0] + a * d.way[0] - b * d.way[1], z = d.at[1] + a * d.way[1] + b * d.way[0], up = upOf(d, u, v, x, z) + 0.004, n = facing(x, z)
   return to.set(x, ground(x, z), z).addScaledVector(n, up)
 }
 function patch(o: Out, d: Deposit, ox: number, oz: number, left: number) {
-  const per = d.lie === 'seep' ? 11 : 4.4, nu = Math.ceil(d.long * per), nv = Math.ceil(d.wide * per), first = o.p.length / 3
+  const [nu, nv] = fineOf(d), first = o.p.length / 3
   C.copy(inLand(d.what))
   for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
     const u = ((i / nu) * 2 - 1) * 1.12, v = ((j / nv) * 2 - 1) * 1.12, w = onIt(d, u, v, V)

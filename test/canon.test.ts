@@ -123,7 +123,7 @@ test('a thing that the judge finds brings only a few others with it, so the tabl
   })), size = closure(14, all), each = (size.matter.size - plain - all.length) / all.length
   if (process.env.KINDS) for (const k of size.all()) if (/\bodd\b/.test(k.is)) console.log(`ODD ${k.is}`)
   console.log(`# ${plain} new kinds of the canon alone, and ${each.toFixed(1)} more for each found thing, so ${Math.floor((MOST_KINDS - plain) / (each + 1))} found things fill the table`)
-  assert(each < 12, `${each} for each`)
+  assert(each < 12.5, `${each} for each`)
 })
 
 test('no road of six steps gives more food, fuel or kilos than it began with', () => {

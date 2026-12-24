@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { showBeds } from '../shared/outcrops.ts'
 import { ground, height, WATER } from '../shared/land.ts'
 import { frost, mist, moonAt, moonLight, moonPhase, rainAt, rainbow, snowfall, sunAt, wind, yearAt } from '../shared/seasons.ts'
 import { isFruit } from '../shared/finds.ts'
@@ -239,6 +240,7 @@ export class Scene {
 
   /** all: a picture of another place or for his eyes. Nothing in it may come later. */
   update(s: State, now: number, dt: number, camera: THREE.Camera, all = false) {
+    showBeds(!!s.dug)
     this.#light(now, s)
     const t = (now / 1000) % 100000
     const a = s.activity, eating = a.kind === 'eat'

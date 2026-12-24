@@ -12,7 +12,8 @@ import { findAll, lies, mostAt, offIt, type Deposit, type RawName } from '../src
 import { growsIn, setGrow } from '../src/shared/grow.ts'
 import { blocked, blockedByLand, findPath, ground, type Pt } from '../src/shared/land.ts'
 import type { Kind } from '../src/shared/matter.ts'
-import { stonesOf } from '../src/shared/outcrops.ts'
+import { standing } from '../src/shared/made.ts'
+import { bedAt, stonesOf } from '../src/shared/outcrops.ts'
 import { isRawPlace, keyOf } from '../src/shared/raws.ts'
 import { rainAt } from '../src/shared/seasons.ts'
 import { poseAt } from '../src/shared/state.ts'
@@ -79,11 +80,16 @@ const byRed = (w: World) => Object.keys({ ...w.state.carry, ...w.state.heaps[0]?
 
 // ---- the large stones
 
-/** All points of the drawn mesh of a place, in the land. */
-function drawn(d: Deposit): THREE.Vector3[] {
+/** The drawn mesh of a place. */
+function patchOf(d: Deposit): THREE.Mesh {
   const [i, j] = d.id.split(':')[0]!.split(',').map(Number) as [number, number], l = { key: `${i},${j}`, i, j, x: (i + 0.5) * PIECE, z: (j + 0.5) * PIECE }, camera = new THREE.PerspectiveCamera(); camera.position.set(l.x, 0, l.z)
   const all = new Deposits(); all.update({}, DRY, { born: DRY }, camera, { changed: 1, near: () => [l], all: new Map([[l.key, l]]) } as never, true)
-  const mesh = all.root.children[0] as THREE.Mesh, p = mesh.geometry.attributes.position!
+  const mesh = all.root.children[0] as THREE.Mesh; mesh.updateMatrixWorld(true); (mesh.material as THREE.Material).side = THREE.DoubleSide
+  return mesh
+}
+/** All its points, in the land. */
+function drawn(d: Deposit): THREE.Vector3[] {
+  const mesh = patchOf(d), p = mesh.geometry.attributes.position!
   return Array.from({ length: p.count }, (_, k) => new THREE.Vector3(p.getX(k) + mesh.position.x, p.getY(k), p.getZ(k) + mesh.position.z))
 }
 
@@ -99,6 +105,20 @@ test('the stones that stop him are the ones that the window draws, and only with
   }
 })
 
+test('he stands on the low rock that the window draws and not in it, and without the flag the ground is the ground', () => {
+  for (const raw of ['malachite', 'magnetite', 'sand', 'bitumen'] as const) {
+    const d = findAll(raw, LAND.at, 1500)[0]!, mesh = patchOf(d), ray = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0); ray.layers.enableAll()
+    let near = 0, all = 0, top = 0
+    for (let u = -0.8; u <= 0.8; u += 0.1) for (let v = -0.8; v <= 0.8; v += 0.1) {
+      const x = d.at[0] + (u * d.long * d.way[0] - v * d.wide * d.way[1]) / 2, z = d.at[1] + (u * d.long * d.way[1] + v * d.wide * d.way[0]) / 2, h = ground(x, z)
+      setGrow([]); assert.equal(bedAt(x, z), 0); assert.equal(standing([], x, z), h)
+      setGrow(['matter']); const up = bedAt(x, z); assert.equal(standing([], x, z), h + up); setGrow([])
+      ray.set(new THREE.Vector3(x, h + 9, z), down); const hits = ray.intersectObject(mesh, true); assert(hits.length, `${d.id}: no rock at ${u} ${v}`)
+      all++; top = Math.max(top, up); if (hits.some(o => Math.abs(o.point.y - h - up) < 0.05)) near++
+    }
+    assert(near > 0.93 * all, `${raw}: ${near} of ${all}`); assert(top > (raw === 'malachite' || raw === 'magnetite' ? 0.2 : 0.05), `${raw}: ${top}`)
+  }
+})
 test('he stands in a stone, or walks through one, at the moment when the flag goes on: then he is beside it, and free', t => {
   const dir = newDir(t), w = world(t, '', dir), d = findAll('malachite', LAND.at, 1500)[0]!, o = stonesOf(d).sort((a, b) => b.r - a.r)[0]!
   Object.assign(w.state, { x: o.x, z: o.z, activity: { kind: 'idle' } }); w.save(); w.stop()
