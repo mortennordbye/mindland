@@ -6,11 +6,15 @@ import { SHAPES, type ShapeBase } from '../shared/matter.ts'
 import { CLEAR, groupOf, type Shape } from '../shared/shape.ts'
 
 export type Piece = { shape: Shape; x: number; y: number; z: number; turn: number; scale?: number }
-/** Metres within which a piece is drawn by itself, and how many of them at most: the nearest. A small piece must be nearer. All others are simple bodies in the one mesh of their area. */
-export const FAR = 60, MOST_NEAR = 1500
+/**
+ * How much the window may spend. most: pieces with their full form. px: a piece that is lower than this on the screen, in dots, is a simple body. detail: 0 all corners, 1 about half of them.
+ * The page chooses it once, as it chooses its Quality: PHONE for a small screen.
+ */
+export type Level = { most: number; px: number; detail: 0 | 1 }
+export const FINE: Level = { most: 1500, px: 14, detail: 0 }, PHONE: Level = { most: 400, px: 20, detail: 1 }
 const STEP = 2 // metres that the camera goes before the near ones are chosen again
-// The size of a piece against its distance. Under SMALL it is less than a dot on the screen, and under PLAIN it is about eight dots, where nobody can tell a simple body from its real form.
-const SMALL = 0.001, PLAIN = 0.008
+const SOFT = 1.5 // from this many times px down to px, a form turns slowly into its simple body
+const TINY = 0.8 // dots: a piece that is smaller is not drawn
 
 // ---- the forms. Each is 1 long, stands on y = 0, and has two bodies with the same corners: a round one, and "sharp", which is broken with edges. Each piece takes its own mix of the two.
 
@@ -31,9 +35,9 @@ function body(p: number[], q: number[], g: number[], index: number[]) {
   o.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); o.setAttribute('aSharp', new THREE.Float32BufferAttribute(q, 3)); o.setAttribute('aRun', new THREE.Float32BufferAttribute(g, 3)); o.setIndex(index)
   return o
 }
-/** A body from a ball of triangles, or with no detail from a small cube. */
-function ball(detail: number, f: (d: V3) => { p: V3; q?: V3 }) {
-  let g: THREE.BufferGeometry = detail ? new THREE.IcosahedronGeometry(1, detail) : new THREE.BoxGeometry(1.3, 1.3, 1.3); g.deleteAttribute('uv'); g.deleteAttribute('normal'); g = mergeVertices(g, 1e-4)
+/** A body from a ball of triangles, or from a small cube. */
+function ball(detail: number | 'cube', f: (d: V3) => { p: V3; q?: V3 }) {
+  let g: THREE.BufferGeometry = detail === 'cube' ? new THREE.BoxGeometry(1.3, 1.3, 1.3) : new THREE.IcosahedronGeometry(1, detail); g.deleteAttribute('uv'); g.deleteAttribute('normal'); g = mergeVertices(g, 1e-4)
   const a = g.attributes.position!, p: number[] = [], q: number[] = []
   for (let i = 0; i < a.count; i++) { const o = f([a.getX(i), a.getY(i), a.getZ(i)]); p.push(...o.p); q.push(...(o.q ?? o.p)) }
   return body(p, q, p, [...g.index!.array])
@@ -54,32 +58,40 @@ function tube(n: number, m: number, line: (v: number) => V3, r: number, across =
 }
 const moved = (g: THREE.BufferGeometry, x: number, y: number, z: number) => { for (const k of ['position', 'aSharp']) g.attributes[k]!.applyMatrix4(new THREE.Matrix4().makeTranslation(x, y, z)); return g }
 /** speck: how much the material is made of small bits, for the colour. edge: how much of its sharpness the form can show: a jar is round, however hard it is. */
-const FORMS: Record<ShapeBase, { speck: number; edge?: number; make: () => THREE.BufferGeometry }> = {
-  lump: { speck: 0.35, make: () => { const cut = broken(15, 2.3); return ball(2, d => { const k = 1 + 0.17 * bumpy(d[0] * 1.3, d[1] * 1.3, d[2] * 1.3, 1.7), c = cut(d), low = (y: number) => Math.max(y, -0.62); return { p: [d[0] * k, low(d[1] * k * 0.78), d[2] * k * 0.88], q: [d[0] * c * 1.08, low(d[1] * c * 0.86), d[2] * c * 0.84] } }) } },
-  grain: { speck: 1, make: () => {
+/** make: 0 with all corners, 1 with about half of them, 2 the simple body for far away: 16 to 42 triangles, and no underside. */
+type Detail = 0 | 1 | 2
+const FORMS: Record<ShapeBase, { speck: number; edge?: number; make: (k: Detail) => THREE.BufferGeometry }> = {
+  lump: { speck: 0.35, make: k => { const cut = broken(15, 2.3); return ball(2 - k, d => { const fat = k === 2 ? 1.12 : 1, b = fat * (1 + 0.17 * bumpy(d[0] * 1.3, d[1] * 1.3, d[2] * 1.3, 1.7)), c = fat * cut(d), low = (y: number) => Math.max(y, -0.62); return { p: [d[0] * b, low(d[1] * b * 0.78), d[2] * b * 0.88], q: [d[0] * c * 1.08, low(d[1] * c * 0.86), d[2] * c * 0.84] } }) } },
+  grain: { speck: 1, make: k => {
     const high = (r: number, a: number) => 0.36 * (1 - r * r) ** 1.3 + 0.035 * Math.sin(a * 3 + r * 5) * r * (1 - r) * 4, edge = (a: number) => 1 + 0.07 * Math.sin(a * 3 + 1) + 0.05 * Math.sin(a * 5)
-    const parts = [grid(14, 4, (u, v) => { const a = u * TURN, r = v * edge(a); return { p: [Math.cos(a) * r, high(v, a), -Math.sin(a) * r] } })]
-    for (let i = 0; i < 22; i++) { // single bits on the heap and round it. The sharper the stuff, the larger they are
-      const r = 0.12 + 1.06 * Math.sqrt((i + 0.5) / 22), a = i * 2.39996, y = high(Math.min(1, r), a), w = 0.6 + 0.8 * fixed(i), s = r > 0.9 ? 0.03 * w : 0.001, b = 0.14 * w
+    const parts = [grid([14, 10, 7][k]!, [4, 3, 2][k]!, (u, v) => { const a = u * TURN, r = v * edge(a); return { p: [Math.cos(a) * r, high(v, a), -Math.sin(a) * r] } })]
+    const bits = [22, 10, 0][k]!
+    for (let i = 0; i < bits; i++) { // single bits on the heap and round it. The sharper the stuff, the larger they are
+      const r = 0.12 + 1.06 * Math.sqrt((i + 0.5) / bits), a = i * 2.39996, y = high(Math.min(1, r), a), w = 0.6 + 0.8 * fixed(i), s = r > 0.9 ? 0.03 * w : 0.001, b = 0.14 * w
       const e = new THREE.Euler(fixed(i + 40) * 3, i, fixed(i + 80) * 3), lay = (d: V3): V3 => new THREE.Vector3(d[0], d[1] * 0.75, d[2] * (1 + 0.25 * d[0])).applyEuler(e).toArray()
-      parts.push(moved(ball(0, d => { const [x, y, z] = lay(d); return { p: [x * s, y * s, z * s], q: [x * b, y * b, z * b] } }), Math.cos(a) * r, y + 0.02, Math.sin(a) * r))
+      parts.push(moved(ball('cube', d => { const [x, y, z] = lay(d); return { p: [x * s, y * s, z * s], q: [x * b, y * b, z * b] } }), Math.cos(a) * r, y + 0.02, Math.sin(a) * r))
     }
-    return mergeGeometries(parts)!
+    const g = mergeGeometries(parts)! // the bits at the edge lie in the ground, and the heap on it
+    for (const k of ['position', 'aSharp']) { const a = g.attributes[k]!; for (let i = 0; i < a.count; i++) a.setY(i, Math.max(0, a.getY(i))) }
+    return g
   } },
-  rod: { speck: 0.15, make: () => grid(7, 7, (u, v) => { // the sharp one is a crystal with a point
-    const end = v === 0 || v === 1, t = end ? v : (v * 7 - 1) / 5, x = (t - 0.5) * 2, a = u * TURN, r = (end ? 0 : 1) * (0.08 - 0.02 * t) * (1 + 0.12 * Math.sin(t * 9 + a * 2)), k = v === 0 ? 0 : v === 1 ? 0 : t > 0.99 ? 0.03 : 0.2 - 0.04 * Math.abs(x)
-    const bend = 0.035 * Math.sin(t * 4.2) + 0.012 * Math.sin(t * 11)
-    return { p: [x, Math.sin(a) * r, Math.cos(a) * r + bend], q: [t > 0.79 && t < 0.99 ? 0.66 : x, Math.sin(a) * k, Math.cos(a) * k * 0.9], g: [x * 0.9, Math.sin(a) * 0.7, Math.cos(a) * 0.7] }
-  }) },
-  sheet: { speck: 0.1, make: () => {
-    const side = (up: number) => grid(9, 7, (u, v) => {
+  rod: { speck: 0.15, make: k => { // the sharp one is a crystal with a point
+    const m = [7, 5, 4][k]!
+    return grid([7, 5, 4][k]!, m, (u, v) => {
+      const j = Math.round(v * m), end = j === 0 || j === m, t = end ? v : (j - 1) / (m - 2), x = (t - 0.5) * 2, a = u * TURN, r = (end ? 0 : 1) * (0.08 - 0.02 * t) * (1 + 0.12 * Math.sin(t * 9 + a * 2)), w = end ? 0 : t > 0.99 ? 0.03 : 0.2 - 0.04 * Math.abs(x)
+      const bend = 0.035 * Math.sin(t * 4.2) + 0.012 * Math.sin(t * 11)
+      return { p: [x, Math.sin(a) * r, Math.cos(a) * r + bend], q: [j === m - 2 ? 0.66 : x, Math.sin(a) * w, Math.cos(a) * w * 0.9], g: [x * 0.9, Math.sin(a) * 0.7, Math.cos(a) * 0.7] }
+    })
+  } },
+  sheet: { speck: 0.1, make: k => {
+    const side = (up: number) => grid([9, 6, 3][k]!, [7, 4, 2][k]!, (u, v) => {
       const s = up > 0 ? u : 1 - u, a = s * 2 - 1, b = v * 2 - 1, x = a * (1 + 0.05 * Math.sin(b * 5)) , z = b * (0.72 + 0.05 * Math.sin(a * 4 + 1)), rim = Math.max(Math.abs(a), Math.abs(b)), thin = rim > 0.99 ? 0 : 0.011 * up
-      return { p: [x, 0.09 + 0.055 * Math.sin(x * 3.1 + z * 1.4) + 0.045 * Math.sin(z * 5 - x * 1.7) + 0.12 * Math.max(0, x * z) * Math.abs(x) + thin, z], q: [a * (1 + 0.09 * fixed(Math.round(v * 7))), 0.04 + 0.03 * a * b + 1.6 * thin, b * (0.7 + 0.08 * fixed(Math.round(s * 9) + 20))], g: [x, thin * 9, z * 1.2] }
+      return { p: [x, 0.09 + 0.055 * Math.sin(x * 3.1 + z * 1.4) + 0.045 * Math.sin(z * 5 - x * 1.7) + 0.12 * Math.max(0, x * z) * Math.abs(x) + thin, z], q: [a * (1 + 0.09 * fixed(Math.round(v * 7 + 0.01))), 0.04 + 0.03 * a * b + 1.6 * thin, b * (0.7 + 0.08 * fixed(Math.round(s * 9 + 0.01) + 20))], g: [x, thin * 9, z * 1.2] }
     }, false)
     return mergeGeometries([side(1), side(-1)])!
   } },
-  block: { speck: 0.4, make: () => {
-    let g: THREE.BufferGeometry = new THREE.BoxGeometry(2, 2, 2, 4, 3, 3); g.deleteAttribute('uv'); g.deleteAttribute('normal'); g = mergeVertices(g, 1e-4)
+  block: { speck: 0.4, make: d => {
+    let g: THREE.BufferGeometry = new THREE.BoxGeometry(2, 2, 2, [4, 2, 1][d], [3, 2, 1][d], [3, 2, 1][d]); g.deleteAttribute('uv'); g.deleteAttribute('normal'); g = mergeVertices(g, 1e-4)
     const a = g.attributes.position!, p: number[] = [], q: number[] = [], out = (v: number) => (Math.abs(v) > 0.99 ? v : Math.abs(v) > 0.3 ? v * (0.88 / Math.max(Math.abs(v), 0.33)) * (Math.abs(v) > 0.45 ? 1 : 0.42) : v)
     for (let i = 0; i < a.count; i++) {
       const x = out(a.getX(i)), y = out(a.getY(i)), z = out(a.getZ(i)), k = 1 / Math.max(1, (Math.abs(x) ** 9 + Math.abs(y) ** 9 + Math.abs(z) ** 9) ** (1 / 9)), b = 1 + 0.025 * bumpy(x, y, z, 4)
@@ -87,83 +99,109 @@ const FORMS: Record<ShapeBase, { speck: number; edge?: number; make: () => THREE
     }
     return body(p, q, p, [...g.index!.array])
   } },
-  vessel: { speck: 0.2, edge: 0.15, make: () => { // the last points are the inside
-    const line = [[0, 0], [0.5, 0], [0.86, 0.34], [0.98, 0.78], [0.8, 1.2], [0.72, 1.32], [0.84, 1.45], [0.76, 1.45], [0.64, 1.3], [0.86, 0.8], [0.5, 0.12], [0, 0.1]] as const
-    return grid(15, line.length - 1, (u, v) => { const [r, y] = line[Math.round(v * (line.length - 1))]!, a = u * TURN, w = 1 + 0.025 * Math.sin(a * 2 + y * 2); return { p: [Math.cos(a) * r * w, y, Math.sin(a) * r * w], g: [a * 0.2, y * 1.6, 0] } })
+  vessel: { speck: 0.2, edge: 0.15, make: k => { // the last points are the inside
+    const line = k === 2 ? [[0.5, 0], [0.98, 0.75], [0.8, 1.45], [0, 1.05]] as const : [[0, 0], [0.5, 0], [0.86, 0.34], [0.98, 0.78], [0.8, 1.2], [0.72, 1.32], [0.84, 1.45], [0.76, 1.45], [0.64, 1.3], [0.86, 0.8], [0.5, 0.12], [0, 0.1]] as const
+    return grid([15, 9, 7][k]!, line.length - 1, (u, v) => { const [r, y] = line[Math.round(v * (line.length - 1))]!, a = u * TURN, w = 1 + 0.025 * Math.sin(a * 2 + y * 2); return { p: [Math.cos(a) * r * w, y, Math.sin(a) * r * w], g: [a * 0.2, y * 1.6, 0] } })
   } },
-  thread: { speck: 0.05, edge: 0, make: () => tube(4, 58, v => { const a = v * TURN * 3.35, out = v > 0.93 ? (v - 0.93) * 5 : 0, r = 0.78 + 0.1 * Math.sin(v * 17) - 0.05 * Math.cos(a) + out; return [Math.cos(a) * r, out ? 0.075 : 0.075 + 0.1 * Math.sin(v * 3.3) ** 2 + 0.05 * Math.sin(a * 1.5) ** 2, Math.sin(a) * r * 0.86] }, 0.062) },
-  drop: { speck: 0.05, make: () => {
-    const pool = (n: number, r: number, h: number, s: number) => grid(n, 3, (u, v) => { const a = u * TURN, w = r * (1 + 0.13 * Math.sin(a * 2 + s) + 0.09 * Math.sin(a * 3 - s) + 0.03 * Math.sin(a * 5)), t = [0, 0.6, 0.93, 1][Math.round(v * 3)]!; return { p: [Math.cos(a) * w * t, h * Math.sqrt(1 - t ** 4) * (1 + 0.1 * Math.cos(a + s)), -Math.sin(a) * w * t] } })
+  thread: { speck: 0.05, edge: 0, make: k => k === 2 ? grid(3, 7, (u, v) => { const a = u * TURN + 0.5, b = v * TURN; return { p: [Math.cos(b) * (0.8 + Math.cos(a) * 0.15), 0.1 + Math.sin(a) * 0.09, -Math.sin(b) * (0.8 + Math.cos(a) * 0.15) * 0.86] } }) : tube(4 - k, k ? 32 : 58, v => { const a = v * TURN * 3.35, out = v > 0.93 ? (v - 0.93) * 5 : 0, r = 0.78 + 0.1 * Math.sin(v * 17) - 0.05 * Math.cos(a) + out; return [Math.cos(a) * r, out ? 0.075 : 0.075 + 0.1 * Math.sin(v * 3.3) ** 2 + 0.05 * Math.sin(a * 1.5) ** 2, Math.sin(a) * r * 0.86] }, 0.062) },
+  drop: { speck: 0.05, make: k => {
+    const pool = (n: number, r: number, h: number, s: number) => grid(k ? Math.ceil(n * 0.6) : n, k === 2 ? 2 : 3, (u, v) => { const a = u * TURN, w = r * (1 + 0.13 * Math.sin(a * 2 + s) + 0.09 * Math.sin(a * 3 - s) + 0.03 * Math.sin(a * 5)), t = (k === 2 ? [0, 0.8, 1] : [0, 0.6, 0.93, 1])[Math.round(v * (k === 2 ? 2 : 3))]!; return { p: [Math.cos(a) * w * t, h * Math.sqrt(1 - t ** 4) * (1 + 0.1 * Math.cos(a + s)), -Math.sin(a) * w * t] } })
+    if (k === 2) return pool(12, 0.86, 0.2, 1)
     return mergeGeometries([pool(18, 0.86, 0.2, 1), moved(pool(9, 0.15, 0.11, 2), 1.12, 0, 0.34), moved(pool(8, 0.09, 0.07, 3), 0.98, 0, 0.66), moved(pool(8, 0.11, 0.08, 4), -0.95, 0, -0.62)])!
   } },
-  ring: { speck: 0.15, edge: 0.5, make: () => grid(8, 18, (u, v) => { const a = u * TURN, b = v * TURN, r = 0.19 * (1 + 0.07 * Math.sin(b * 3 + 1)), s = 0.16 / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a))); return { p: [Math.cos(b) * (0.8 + Math.cos(a) * r), Math.sin(a) * r, -Math.sin(b) * (0.8 + Math.cos(a) * r)], q: [Math.cos(b) * (0.8 + Math.cos(a) * s), Math.sin(a) * s * 0.8, -Math.sin(b) * (0.8 + Math.cos(a) * s)], g: [b * 0.8, Math.sin(a) * 0.6, Math.cos(a) * 0.6] } }) },
-  plate: { speck: 0.3, make: () => { // two thin layers, the upper one broken off a little earlier
-    const line = [[0, 0], [0.96, 0], [1, 0.07], [0.97, 0.12], [0.9, 0.125], [0.86, 0.19], [0.5, 0.2], [0, 0.2]] as const, corners = [1.02, 0.9, 1.05, 0.84, 0.98, 1.08, 0.88]
-    return grid(14, line.length - 1, (u, v) => {
+  ring: { speck: 0.15, edge: 0.5, make: k => grid([8, 6, 3][k]!, [18, 12, 7][k]!, (u, v) => { const a = u * TURN, b = v * TURN, r = 0.19 * (1 + 0.07 * Math.sin(b * 3 + 1)), s = 0.16 / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a))); return { p: [Math.cos(b) * (0.8 + Math.cos(a) * r), Math.sin(a) * r, -Math.sin(b) * (0.8 + Math.cos(a) * r)], q: [Math.cos(b) * (0.8 + Math.cos(a) * s), Math.sin(a) * s * 0.8, -Math.sin(b) * (0.8 + Math.cos(a) * s)], g: [b * 0.8, Math.sin(a) * 0.6, Math.cos(a) * 0.6] } }) },
+  plate: { speck: 0.3, make: d => { // two thin layers, the upper one broken off a little earlier
+    const line = d === 2 ? [[1, 0], [0.93, 0.18], [0, 0.2]] as const : [[0, 0], [0.96, 0], [1, 0.07], [0.97, 0.12], [0.9, 0.125], [0.86, 0.19], [0.5, 0.2], [0, 0.2]] as const, corners = [1.02, 0.9, 1.05, 0.84, 0.98, 1.08, 0.88]
+    return grid(d ? 7 : 14, line.length - 1, (u, v) => {
       const [r, y] = line[Math.round(v * (line.length - 1))]!, a = u * TURN, c = u * 7, i = Math.floor(c + 1e-6) % 7, f = c - Math.floor(c + 1e-6), A = corners[i]!, B = corners[(i + 1) % 7]!, p = (k: number, w: number): V3 => [Math.cos((k / 7) * TURN) * w * r, y, Math.sin((k / 7) * TURN) * w * r * 0.78], [x, , z] = p(i, A), [X, , Z] = p(i + 1, B)
       const w = 1 + 0.05 * Math.sin(a * 2 + 1) + 0.03 * Math.sin(a * 5), soft = y * 0.92 + 0.012 * Math.sin(a * 3) * r
       return { p: [Math.cos(a) * r * w, soft, Math.sin(a) * r * w * 0.8], q: [x + (X - x) * f, y, z + (Z - z) * f], g: [Math.cos(a) * r, y * 3, Math.sin(a) * r * 0.8] }
     })
   } },
 }
-const made = new Map<ShapeBase, THREE.BufferGeometry>()
-/** The form of one base, made once for the whole window. */
-export function formOf(base: ShapeBase): THREE.BufferGeometry {
-  const has = made.get(base)
+const made = new Map<string, THREE.BufferGeometry>()
+/** The form of one base, made once for the whole window. Its aPlain and aPlainSharp say where each corner goes when the form turns into its simple body. */
+export function formOf(base: ShapeBase, detail: Detail = 0): THREE.BufferGeometry {
+  const has = made.get(base + detail)
   if (has) return has
-  const g = FORMS[base].make(); g.computeBoundingBox()
-  const { min, max } = g.boundingBox!, k = 1 / Math.max(max.x - min.x, max.z - min.z, max.y - min.y), sharp = g.attributes.aSharp!, x = -(min.x + max.x) / 2, z = -(min.z + max.z) / 2
+  const g = FORMS[base].make(detail), whole = detail ? FORMS[base].make(0) : g // all details of a form have the size and the place of the whole one
+  whole.computeBoundingBox()
+  const { min, max } = whole.boundingBox!, k = 1 / Math.max(max.x - min.x, max.z - min.z, max.y - min.y), sharp = whole.attributes.aSharp!, x = -(min.x + max.x) / 2, z = -(min.z + max.z) / 2
   let low = Infinity
   for (let i = 0; i < sharp.count; i++) low = Math.min(low, sharp.getY(i))
-  g.attributes.position!.applyMatrix4(new THREE.Matrix4().makeScale(k, k, k).multiply(new THREE.Matrix4().makeTranslation(x, -min.y, z)))
-  sharp.applyMatrix4(new THREE.Matrix4().makeScale(k, k, k).multiply(new THREE.Matrix4().makeTranslation(x, -low, z)))
+  const to = (y: number) => new THREE.Matrix4().makeScale(k, k, k).multiply(new THREE.Matrix4().makeTranslation(x, -y, z)), run = g.attributes.aRun!, at = new Float32Array(run.count * 4), was = min.y
+  g.attributes.position!.applyMatrix4(to(was)); g.attributes.aSharp!.applyMatrix4(to(low))
   g.computeVertexNormals(); g.computeBoundingBox()
-  const run = g.attributes.aRun!, at = new Float32Array(run.count * 4)
   for (let i = 0; i < run.count; i++) at.set([run.getX(i), run.getY(i), run.getZ(i), FORMS[base].speck], i * 4)
   g.setAttribute('aRun', new THREE.BufferAttribute(at, 4))
-  made.set(base, g)
+  if (detail < 2) onto(g, formOf(base, 2))
+  made.set(base + detail, g)
   return g
 }
-/** The simple body for far away: 8 corners, 12 sides, as wide and high as the form. top: how much narrower it is above. */
-const TOP: Record<ShapeBase, number> = { lump: 0.72, grain: 0.25, rod: 1, sheet: 0.95, block: 0.95, vessel: 0.8, thread: 0.85, drop: 0.7, ring: 0.9, plate: 0.9 }
-const SIDES = [0, 5, 4, 0, 1, 5, 1, 6, 5, 1, 2, 6, 2, 7, 6, 2, 3, 7, 3, 4, 7, 3, 0, 4, 4, 6, 7, 4, 5, 6, 0, 2, 1, 0, 3, 2] // looking from outside
-const simple = new Map<ShapeBase, Float32Array>()
-function simpleOf(base: ShapeBase): Float32Array {
-  let a = simple.get(base)
-  if (!a) {
-    const s = formOf(base).boundingBox!.getSize(new THREE.Vector3()), t = TOP[base], w = s.x * 0.46, d = s.z * 0.46
-    simple.set(base, (a = Float32Array.from([-w, 0, d, w, 0, d, w, 0, -d, -w, 0, -d, -w * t, s.y, d * t, w * t, s.y, d * t, w * t, s.y, -d * t, -w * t, s.y, -d * t])))
+/** For each corner the nearest point of the simple body, on its round and on its sharp one. */
+function onto(g: THREE.BufferGeometry, simple: THREE.BufferGeometry) {
+  const a = g.attributes.position as THREE.BufferAttribute, b = simple.attributes.position as THREE.BufferAttribute, c = simple.attributes.aSharp as THREE.BufferAttribute, light = simple.attributes.normal as THREE.BufferAttribute, index = simple.index!.array, round = new Float32Array(a.count * 3), sharp = new Float32Array(a.count * 3), normal = new Float32Array(a.count * 3)
+  const p = new THREE.Vector3(), q = new THREE.Vector3(), w = new THREE.Vector3(), best = new THREE.Vector3(), t = new THREE.Triangle(), u = new THREE.Triangle()
+  for (let i = 0; i < a.count; i++) {
+    let least = Infinity; p.fromBufferAttribute(a, i)
+    for (let f = 0; f < index.length; f += 3) {
+      t.setFromAttributeAndIndices(b, index[f]!, index[f + 1]!, index[f + 2]!)
+      if (t.getArea() < 1e-9) continue
+      const d = t.closestPointToPoint(p, q).distanceToSquared(p)
+      if (d >= least || !t.getBarycoord(q, w)) continue
+      least = d; best.copy(q)
+      for (const [from, to] of [[c, sharp], [light, normal]] as const) { u.setFromAttributeAndIndices(from, index[f]!, index[f + 1]!, index[f + 2]!); new THREE.Vector3().addScaledVector(u.a, w.x).addScaledVector(u.b, w.y).addScaledVector(u.c, w.z).toArray(to, i * 3) }
+    }
+    round.set([best.x, best.y, best.z], i * 3)
   }
-  return a
+  g.setAttribute('aPlain', new THREE.BufferAttribute(round, 3)); g.setAttribute('aPlainSharp', new THREE.BufferAttribute(sharp, 3)); g.setAttribute('aPlainNormal', new THREE.BufferAttribute(normal, 3))
 }
 
 // ---- how they look
 
-/** aLook: gloss, how much light goes through, roughness, edges. aMore: lines along it, metal, glow, and a number of its own. */
-const IN = 'attribute vec3 aSharp;attribute vec4 aRun,aLook,aMore;varying vec4 vRun,vLook,vMore;varying float vUp;\n'
-const MOVE = '#include <begin_vertex>\ntransformed=mix(position,aSharp,smoothstep(.12,.6,aLook.w));vRun=aRun;vLook=aLook;vMore=aMore;vUp=transformed.y;'
-const NOISE = `varying vec4 vRun,vLook,vMore;varying float vUp;
+/**
+ * aTint: colour and size in metres. aLook: gloss, how much light goes through, roughness, edges. aMore: lines along it, metal, glow, and a number of its own (for a simple body: how high the corner is).
+ * How large a piece is on the screen decides alone if its form or its simple body is drawn, so there is always one of them. It is worked out from the middle of the piece, in the same way for the picture, the shadow and the mirror.
+ * uBase is a corner of the land near the camera in whole metres, and uLow is the camera from there: far from the start the numbers stay exact.
+ */
+const EYE = `uniform vec3 uBase,uLow;uniform float uScale;uniform vec2 uPx;attribute vec4 aTint,aLook,aMore;varying vec4 vTint,vRun,vLook,vMore;varying float vUp,vFade;
+float dots(vec3 at){return aTint.w*uScale/max(length((modelMatrix[3].xyz-uBase)+(at-uLow)),.01);}\n`
+const IN = `${EYE}attribute vec3 aSharp,aPlain,aPlainSharp,aPlainNormal;attribute vec4 aRun;\n`, IN_FAR = `${EYE}attribute vec3 aAt;\n`
+const GIVE = 'vTint=aTint;vLook=aLook;vMore=aMore;'
+const MOVE = `#include <begin_vertex>
+  float px=dots(instanceMatrix[3].xyz),sharp=smoothstep(.12,.6,aLook.w);vFade=1.-smoothstep(uPx.x,uPx.x*${SOFT.toFixed(2)},px);
+  transformed=px<=uPx.x?vec3(0.):mix(mix(position,aSharp,sharp),mix(aPlain,aPlainSharp,sharp),vFade);vRun=aRun;vUp=transformed.y;${GIVE}`
+/** Its light goes over to that of the simple body too. */
+const BEND = '#include <beginnormal_vertex>\nobjectNormal=normalize(mix(objectNormal,aPlainNormal,1.-smoothstep(uPx.x,uPx.x*' + SOFT.toFixed(2) + ',dots(instanceMatrix[3].xyz)))+vec3(0.,1e-4,0.));'
+const MOVE_FAR = `#include <begin_vertex>
+  float px=dots(aAt);if(px>uPx.x||px<uPx.y)transformed=aAt;vFade=1.;vRun=vec4(0.);vUp=aMore.w;${GIVE}`
+const NOISE = `varying vec4 vTint,vRun,vLook,vMore;varying float vUp,vFade;
 float dot1(vec3 p){p=fract(p*.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*p.z);}
 float soft(vec3 p){vec3 i=floor(p),f=p-i;f=f*f*(3.-2.*f);vec2 e=vec2(0.,1.);return mix(mix(mix(dot1(i),dot1(i+e.yxx),f.x),mix(dot1(i+e.xyx),dot1(i+e.yyx),f.x),f.y),mix(mix(dot1(i+e.xxy),dot1(i+e.yxy),f.x),mix(dot1(i+e.xyy),dot1(i+e.yyy),f.x),f.y),f.z);}\n`
-function look(clear: boolean): THREE.MeshStandardMaterial {
-  const m = new THREE.MeshStandardMaterial({ transparent: clear, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -8 }) // the offset: a thin sheet lies over the ground, also from far away
+type Uniforms = Record<'uBase' | 'uLow' | 'uScale' | 'uPx', THREE.IUniform>
+function look(what: 'solid' | 'clear' | 'far', u: Uniforms): THREE.MeshStandardMaterial {
+  const clear = what === 'clear', far = what === 'far', m = new THREE.MeshStandardMaterial({ transparent: clear, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -8 }) // the offset: a thin sheet lies over the ground, also from far away
   m.onBeforeCompile = s => {
-    s.vertexShader = IN + s.vertexShader.replace('#include <begin_vertex>', MOVE)
+    Object.assign(s.uniforms, u)
+    s.vertexShader = (far ? IN_FAR : IN) + s.vertexShader.replace('#include <begin_vertex>', far ? MOVE_FAR : MOVE).replace('#include <beginnormal_vertex>', far ? '#include <beginnormal_vertex>' : BEND)
     s.fragmentShader = NOISE + s.fragmentShader
-      // Large spots, small bits, and lines along its fibres. What is glossy and clear has little of it.
-      .replace('#include <color_fragment>', `#include <color_fragment>
-        vec3 at=vRun.xyz+vMore.w*vec3(17.,31.,53.);float wide=length(fwidth(vRun.xyz)),fine=smoothstep(.12,.02,wide);
-        float big=soft(at*2.6)-.5,small=(soft(at*17.)-.5)*fine,bit=(soft(at*42.)-.5)*smoothstep(.04,.008,wide),line=(soft(at*vec3(1.4,15.,15.))-.5)*smoothstep(.16,.04,wide)+.6*(soft(at*vec3(3.,38.,38.))-.5)*smoothstep(.05,.015,wide);
-        float dull=(.35+.65*vLook.z)*(1.-.75*vLook.y);
+      // Large spots, small bits, and lines along its fibres. What is glossy and clear has little of it. Of all this nothing is left when it is a simple body.
+      .replace('#include <color_fragment>', `diffuseColor.rgb=vTint.rgb;float form=1.-vFade,wide=length(fwidth(vRun.xyz)),big=0.,small=0.,bit=0.,line=0.,dull=(.35+.65*vLook.z)*(1.-.75*vLook.y)*form;
+        ${far ? '' : `vec3 at=vRun.xyz+vMore.w*vec3(17.,31.,53.);
+        if(vFade<1.){float fine=smoothstep(.12,.02,wide);big=soft(at*2.6)-.5;small=(soft(at*17.)-.5)*fine;bit=(soft(at*42.)-.5)*smoothstep(.04,.008,wide);line=((soft(at*vec3(1.4,15.,15.))-.5)*smoothstep(.16,.04,wide)+.6*(soft(at*vec3(3.,38.,38.))-.5)*smoothstep(.05,.015,wide))*form;}
         float tone=dull*(.5*big+mix(.3,.75,vRun.w)*small+vRun.w*1.1*bit)+.95*vMore.x*line+.16*vLook.w*dull*sin(at.y*9.+big*5.);
-        diffuseColor.rgb*=max(.25,1.+tone);diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.13,1.,.82),clamp(big*1.6*dull,-.6,.6));
+        diffuseColor.rgb*=max(.25,1.+tone);diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.13,1.,.82),clamp(big*1.6*dull,-.6,.6));`}
+        big*=form;small*=form;diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.),.25*vLook.y*vFade);
         diffuseColor.rgb*=mix(.58,1.,smoothstep(0.,.17,vUp));`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=clamp(vLook.z+.25*dull*small,.07,1.);')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=vMore.y*.5;')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         vec3 dx=dFdx(vViewPosition),dy=dFdy(vViewPosition);normal=normalize(mix(normal,normalize(cross(dx,dy)),smoothstep(.25,.6,vLook.w)));
-        {float h=dull*(.018*small+.012*vRun.w*bit)+.02*vMore.x*line+.03*dull*big+.03*vMore.y*soft(at*6.);vec2 dh=vec2(dFdx(h),dFdy(h))*length(dx)/max(wide,1e-5);
-        vec3 r1=cross(-dy,normal),r2=cross(normal,-dx);float det=dot(-dx,r1);vec3 grad=sign(det)*(dh.x*r1+dh.y*r2);normal=normalize(abs(det)*normal-grad*1.4);}`)
+        ${far ? '' : '#define BUMPS'}
+        #ifdef BUMPS
+        if(vFade<1.){float h=dull*(.018*small+.012*vRun.w*bit)+.02*vMore.x*line+.03*dull*big+.03*vMore.y*soft(at*6.)*form;vec2 dh=vec2(dFdx(h),dFdy(h))*length(dx)/max(wide,1e-5);
+        vec3 r1=cross(-dy,normal),r2=cross(normal,-dx);float det=dot(-dx,r1);vec3 grad=sign(det)*(dh.x*r1+dh.y*r2);normal=normalize(abs(det)*normal-grad*1.4);}
+        #endif`)
       // The sky and the ground in its gloss come from the lamp of the sky, so they go dark with the night.
       .replace('#include <opaque_fragment>', `vec3 tint=diffuseColor.rgb/max(.08,max(diffuseColor.r,max(diffuseColor.g,diffuseColor.b))),way=normalize(vViewPosition),back=reflect(-way,normal);float rim=pow(1.-saturate(dot(way,normal)),4.);
         #if NUM_HEMI_LIGHTS>0
@@ -173,167 +211,181 @@ function look(clear: boolean): THREE.MeshStandardMaterial {
         #endif
         outgoingLight+=sky*mix(vec3(1.),tint,vMore.y)*vLook.x*mix(mix(.07,.8,rim),1.25+rim,vMore.y)*(1.2-vLook.z);
         outgoingLight+=mix(tint,vec3(1.),.1)*vMore.z*(.12+1.5*pow(saturate(dot(way,normal)),2.)*(.75+.8*big+.4*small));
-        ${clear ? `float through=saturate((vLook.y-.2)*1.25)*(1.-.4*vLook.z);vec3 in1=refract(-way,normal,.67);float vein=smoothstep(.42,.75,soft(vRun.xyz*3.+in1*2.2+vMore.w*9.));
+        ${clear ? `float through=saturate((vLook.y-.2)*1.25)*(1.-.4*vLook.z)*form;vec3 in1=refract(-way,normal,.67);float vein=smoothstep(.42,.75,soft(vRun.xyz*3.+in1*2.2+vMore.w*9.));
         outgoingLight*=1.-.45*through;outgoingLight+=mix(tint,vec3(1.),.25)*(sky+directLight.color*.08)*through*(.3*smoothstep(.4,0.,vUp)+.9*vein*vLook.w+.6*rim);diffuseColor.a=mix(1.-.72*through,1.,rim);` : ''}
         #include <opaque_fragment>`)
   }
-  m.customProgramCacheKey = () => `kinds ${clear}`
+  m.customProgramCacheKey = () => `kinds ${what}`
   return m
 }
-function shade(): THREE.MeshDepthMaterial {
+function shade(far: boolean, u: Uniforms): THREE.MeshDepthMaterial {
   const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking })
-  m.onBeforeCompile = s => { s.vertexShader = IN + s.vertexShader.replace('#include <begin_vertex>', MOVE) }
-  m.customProgramCacheKey = () => 'kinds shade'
+  m.onBeforeCompile = s => { Object.assign(s.uniforms, u); s.vertexShader = (far ? IN_FAR : IN) + s.vertexShader.replace('#include <begin_vertex>', far ? MOVE_FAR : MOVE) }
+  m.customProgramCacheKey = () => `kinds shade ${far}`
   return m
 }
 
 // ---- the crowd
 
-type Group = { base: ShapeBase; clear: boolean; mesh: THREE.InstancedMesh; look: THREE.InstancedBufferAttribute; more: THREE.InstancedBufferAttribute; n: number; room: number }
-type Area = { key: string; list: Piece[]; mesh: THREE.Mesh; big: number; near: number }
+type Group = { base: ShapeBase; clear: boolean; mesh: THREE.InstancedMesh; tint: THREE.InstancedBufferAttribute; look: THREE.InstancedBufferAttribute; more: THREE.InstancedBufferAttribute; n: number; room: number }
+type Area = { list: Piece[]; mesh: THREE.Mesh; big: number }
+type Near = { p: Piece; d: number; px: number }
 const TALL: ReadonlySet<ShapeBase> = new Set(['lump', 'rod', 'block', 'vessel', 'ring'])
-const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), P = new THREE.Vector3(), S = new THREE.Vector3(), C = new THREE.Color()
+const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), P = new THREE.Vector3(), S = new THREE.Vector3(), C = new THREE.Color(), V = new THREE.Vector3(), W = new THREE.Vector3()
 /** A number of its own for each place, always the same, so that two pieces of one kind are not twins. */
 const own = (p: Piece) => fixed(Math.round(p.x * 100) * 0.0131 + Math.round(p.z * 100) * 0.0377)
 const wide = (p: Piece) => p.shape.size * (p.scale ?? 1)
-const alike = (a: Piece, b: Piece) => a === b || (a.x === b.x && a.y === b.y && a.z === b.z && a.turn === b.turn && a.scale === b.scale && (a.shape === b.shape || (Object.keys(a.shape) as (keyof Shape)[]).every(k => a.shape[k] === b.shape[k])))
+const alike = (a: Piece, b: Piece) => a.x === b.x && a.y === b.y && a.z === b.z && a.turn === b.turn && a.scale === b.scale && (Object.keys(a.shape) as (keyof Shape)[]).every(k => a.shape[k] === b.shape[k])
+const good = (p: Piece) => Number.isFinite(p.x + p.y + p.z + p.turn + wide(p)) && wide(p) > 0 // one broken piece may not take the others away
+const mixed = (edge: number) => { const t = Math.min(1, Math.max(0, (edge - 0.12) / 0.48)); return t * t * (3 - 2 * t) } // as smoothstep in the shader
+const edgeOf = (s: Shape) => s.edge * (FORMS[s.base].edge ?? 1)
+/** Where a piece lies, from a point near it, with the small differences of its own. The form and the simple body are both made with it. */
+function lie(p: Piece, x: number, z: number): THREE.Matrix4 {
+  const w = wide(p), o = own(p), a = 0.88 + 0.24 * o, b = 0.88 + 0.24 * fixed(o * 97)
+  return M.compose(P.set(p.x - x, p.y, p.z - z), Q.setFromAxisAngle(UP, p.turn), S.set(w * a, w * b, w / Math.sqrt(a * b)))
+}
+const tintOf = (p: Piece) => C.setHex(p.shape.colour).multiplyScalar(0.94 + 0.12 * fixed(own(p) * 31))
+/** Pieces in their squares of the land, as set() takes them. */
+export function byArea(pieces: readonly Piece[]): { i: number; j: number; pieces: Piece[] }[] {
+  const by = new Map<string, { i: number; j: number; pieces: Piece[] }>()
+  for (const p of pieces) { const i = Math.floor(p.x / AREA), j = Math.floor(p.z / AREA), k = `${i},${j}`, l = by.get(k); if (l) l.pieces.push(p); else by.set(k, { i, j, pieces: [p] }) }
+  return [...by.values()]
+}
 
 /**
- * Many pieces in few draw calls. The nearest pieces that are not tiny there, at most "most" and not over FAR, are drawn by themselves: one InstancedMesh for each group.
- * All others are simple bodies in one mesh for each area. That mesh holds every piece of its area, and the shader folds away those that are near now: so a walk makes no new mesh.
+ * Many pieces in few draw calls. The pieces that are large on the screen, at most level.most, are drawn with their form: one InstancedMesh for each group.
+ * All others are simple bodies in one mesh for each area. That mesh holds every piece of its area, and the shader folds away those that show their form: so a walk makes no new mesh.
+ * A form turns slowly into its simple body before the change, so nobody sees the change.
  */
 export class Crowd {
-  /** For the owner of the scene: layers, or a haze on the materials. */
-  readonly root = new THREE.Group()
-  readonly materials = { solid: look(false), clear: look(true), far: new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9 }) }
-  #shade = shade()
-  #most: number
+  readonly root = new THREE.Group() // it stays at 0
+  /** For the owner of the scene, for example for a haze. */
+  readonly materials: Record<'solid' | 'clear' | 'far', THREE.MeshStandardMaterial>
+  #uniforms = { uBase: { value: new THREE.Vector3() }, uLow: { value: new THREE.Vector3() }, uScale: { value: 1 }, uPx: { value: new THREE.Vector2(1, TINY) } }
+  #shade = shade(false, this.#uniforms)
+  #shadeFar = shade(true, this.#uniforms)
+  #level: Level
+  #layer: number
   #groups = new Map<string, Group>()
   #areas = new Map<string, Area>()
-  #uniforms = { uFrom: { value: new THREE.Vector3() }, uNear: { value: 0 }, uSmall: { value: SMALL }, uPlain: { value: PLAIN } }
-  #from = new THREE.Vector3(Infinity, 0, 0)
-  constructor(scene: THREE.Scene, most = MOST_NEAR) {
-    this.#most = Math.max(0, most)
-    const m = this.materials.far
-    m.onBeforeCompile = s => {
-      Object.assign(s.uniforms, this.#uniforms)
-      s.vertexShader = 'uniform vec3 uFrom;uniform float uNear,uSmall,uPlain;attribute vec4 aAt;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
-        float far=distance((modelMatrix*vec4(aAt.xyz,1.)).xyz,uFrom);if((far<uNear&&aAt.w>=far*uPlain)||aAt.w<far*uSmall)transformed=aAt.xyz;`)
-    }
-    m.customProgramCacheKey = () => 'kinds far'
+  #eye = new THREE.Vector3()
+  #from = new THREE.Vector3()
+  #scale = 0
+  #new = true
+  /** layer: every mesh is in this layer, and in no other. Children do not take the layers of their parent, so it is said here. NO_MIRROR of garden.ts keeps them out of the water. */
+  constructor(scene: THREE.Scene, o: { level?: Level; layer?: number } = {}) {
+    this.#level = o.level ?? FINE; this.#layer = o.layer ?? 0
+    this.materials = { solid: look('solid', this.#uniforms), clear: look('clear', this.#uniforms), far: look('far', this.#uniforms) }
     scene.add(this.root)
   }
-  /** All pieces there are now. Only the areas where something changed are made again. */
-  set(pieces: readonly Piece[]): void {
-    const by = new Map<string, Piece[]>()
-    for (const p of pieces) {
-      if (![p.x, p.y, p.z, p.turn, wide(p)].every(Number.isFinite) || wide(p) <= 0) continue // one broken piece may not take the others away
-      const key = `${Math.floor(p.x / AREA)},${Math.floor(p.z / AREA)}`, l = by.get(key)
-      if (l) l.push(p); else by.set(key, [p])
-    }
-    for (const [key, a] of this.#areas) if (!by.has(key)) { this.root.remove(a.mesh); a.mesh.geometry.dispose(); this.#areas.delete(key) }
-    for (const [key, list] of by) {
-      const a = this.#areas.get(key)
-      if (a && a.list.length === list.length && list.every((p, i) => alike(p, a.list[i]!))) continue
-      const big = list.reduce((m, p) => Math.max(m, wide(p)), 0), [i, j] = key.split(',').map(Number) as [number, number], g = this.#merged(list, i * AREA, j * AREA)
-      if (a) { a.mesh.geometry.dispose(); a.mesh.geometry = g; a.list = list; a.big = big; continue }
-      const mesh = new THREE.Mesh(g, this.materials.far); mesh.position.set(i * AREA, 0, j * AREA); mesh.receiveShadow = true; mesh.updateMatrixWorld()
-      this.root.add(mesh); this.#areas.set(key, { key, list, mesh, big, near: 0 })
-    }
-    const at = this.#from.x === Infinity ? undefined : this.#from.clone()
-    this.#from.x = Infinity
-    if (at) this.look(at)
+  /** All pieces of one area. An area that did not change needs no call, and costs nothing. None: the area goes away. The pieces are copied, so the caller may change its own ones. The picture is right after the next look(). */
+  set(i: number, j: number, pieces: readonly Piece[]): void {
+    const key = `${i},${j}`, a = this.#areas.get(key), list = pieces.filter(good)
+    if (a && a.list.length === list.length && list.every((p, n) => alike(p, a.list[n]!))) return
+    if (a) a.mesh.geometry.dispose()
+    if (!list.length) { if (a) { this.root.remove(a.mesh); this.#areas.delete(key); this.#new = true } return }
+    const own = list.map(p => ({ ...p, shape: { ...p.shape } })), g = this.#merged(own, i * AREA, j * AREA), big = own.reduce((m, p) => Math.max(m, wide(p)), 0)
+    this.#new = true
+    if (a) { a.mesh.geometry = g; a.list = own; a.big = big; return }
+    const mesh = new THREE.Mesh(g, this.materials.far)
+    mesh.position.set(i * AREA, 0, j * AREA); mesh.castShadow = mesh.receiveShadow = true; mesh.customDepthMaterial = this.#shadeFar; mesh.layers.set(this.#layer)
+    this.root.add(mesh); this.#areas.set(key, { list: own, mesh, big })
   }
-  /** The camera is here. Call it in each frame: it does something only after some steps. */
-  look(from: THREE.Vector3): void {
-    if (this.#from.distanceToSquared(from) < STEP * STEP) return
-    this.#from.copy(from)
-    const near: { p: Piece; d: number; a: Area }[] = [], R = FAR + 1
+  /** What the camera sees now. Call it before each picture. high: the height of the picture in dots, with the pixel ratio. The near ones are chosen again only after some steps. */
+  look(camera: THREE.PerspectiveCamera, high: number): void {
+    const eye = this.#eye.setFromMatrixPosition(camera.matrixWorld), scale = (camera.projectionMatrix.elements[5]! * high) / 2, u = this.#uniforms // scale: dots of something 1 m high, 1 m away
+    if (!Number.isFinite(eye.x + eye.y + eye.z + scale)) return
+    const base = u.uBase.value.set(Math.round(eye.x / AREA) * AREA, 0, Math.round(eye.z / AREA) * AREA)
+    u.uLow.value.copy(eye).sub(base); u.uScale.value = scale
+    if (this.#new || scale !== this.#scale || this.#from.distanceToSquared(eye) >= STEP * STEP) { this.#new = false; this.#scale = scale; this.#from.copy(eye); this.#choose(eye, base, scale) }
+  }
+  #choose(eye: THREE.Vector3, base: THREE.Vector3, scale: number) {
+    const near: Near[] = [], { px, most } = this.#level, small = this.#uniforms.uPx.value
+    // Until the next choice the camera goes less than STEP, so each size is worked out for the largest that it can become.
     for (const a of this.#areas.values()) {
-      a.near = 0
-      if (from.x < a.mesh.position.x - R || from.x > a.mesh.position.x + AREA + R || from.z < a.mesh.position.z - R || from.z > a.mesh.position.z + AREA + R) continue
-      for (const p of a.list) { const d = Math.hypot(p.x - from.x, p.y - from.y, p.z - from.z); if (d < R && wide(p) >= d * PLAIN) near.push({ p, d, a }) }
+      const s = a.mesh.geometry.boundingSphere!, d = Math.max(0.01, eye.distanceTo(P.copy(s.center).add(a.mesh.position)) - s.radius - STEP), large = (a.big * scale) / d
+      a.mesh.visible = large > TINY
+      if (large <= px) continue
+      let plain = false
+      for (const p of a.list) {
+        const d = Math.hypot(p.x - eye.x, p.y - eye.y, p.z - eye.z), w = wide(p) * scale, q = w / Math.max(0.01, d - STEP)
+        if (q > px) near.push({ p, d, px: q })
+        if (w / (d + STEP) <= px && q > TINY) plain = true
+      }
+      a.mesh.visible = plain
     }
-    near.sort((a, b) => a.d - b.d)
-    // The edge between near and far lies in a gap between two distances, so that the shader and this list always agree about each piece.
-    let n = near.findIndex(q => q.d >= FAR); if (n < 0) n = near.length
-    n = Math.min(n, this.#most)
-    const edge = (k: number) => [k ? near[k - 1]!.d : 0, k < near.length ? near[k]!.d : R] as const
-    while (n && edge(n)[1] - edge(n)[0] < 0.002) n--
-    const [a, b] = edge(n)
-    this.#uniforms.uFrom.value.copy(from); this.#uniforms.uNear.value = n ? (a + b) / 2 : 0
-    near.length = n
+    small.x = px
+    if (near.length > most) { near.sort((a, b) => b.px - a.px); small.x = near[most]!.px; near.length = most; for (const a of this.#areas.values()) a.mesh.visible ||= a.big * scale > TINY * Math.max(0.01, eye.distanceTo(P.copy(a.mesh.geometry.boundingSphere!.center).add(a.mesh.position)) - a.mesh.geometry.boundingSphere!.radius - STEP) }
+    near.sort((a, b) => b.d - a.d) // the furthest first, because clear things are painted over each other
 
-    const count = new Map<string, number>()
-    for (const q of near) { q.a.near++; const k = groupOf(q.p.shape); count.set(k, (count.get(k) ?? 0) + 1) }
+    const count = new Map<string, Near[]>()
+    for (const q of near) { const k = groupOf(q.p.shape), l = count.get(k); if (l) l.push(q); else count.set(k, [q]) }
     for (const g of this.#groups.values()) g.n = 0
-    for (const [k, c] of count) this.#room(k, near, c)
-    for (let i = n - 1; i >= 0; i--) this.#put(near[i]!.p) // the furthest first, because clear things are painted over each other
+    for (const [k, l] of count) { const g = this.#room(k, l[0]!.p.shape, l.length); g.mesh.position.copy(base); for (const q of l) this.#put(g, q.p, base) }
     for (const g of this.#groups.values()) {
       g.mesh.count = g.n; g.mesh.visible = g.n > 0
-      if (g.n) for (const x of [g.mesh.instanceMatrix, g.mesh.instanceColor!, g.look, g.more]) { x.clearUpdateRanges(); x.addUpdateRange(0, g.n * x.itemSize); x.needsUpdate = true }
+      if (g.n) for (const x of [g.mesh.instanceMatrix, g.tint, g.look, g.more]) { x.clearUpdateRanges(); x.addUpdateRange(0, g.n * x.itemSize); x.needsUpdate = true }
     }
-    for (const q of this.#areas.values()) { const s = q.mesh.geometry.boundingSphere!; q.mesh.visible = q.near < q.list.length && q.big > SMALL * Math.max(0, from.distanceTo(P.copy(s.center).add(q.mesh.position)) - s.radius) }
   }
-  /** The most draw calls that one picture can cost now, with the shadows. What is behind the camera costs less. */
+  /** The most draw calls that one picture can cost now, with the shadows. What is behind the camera, or far from the shadows, costs less. */
   get calls(): number {
     let n = 0
-    for (const g of this.#groups.values()) if (g.mesh.visible) n += g.mesh.castShadow ? 2 : 1
-    for (const a of this.#areas.values()) if (a.mesh.visible) n++
+    for (const o of this.root.children) if (o.visible) n += o.castShadow ? 2 : 1
     return n
   }
   dispose(): void {
     for (const g of this.#groups.values()) this.#drop(g)
     for (const a of this.#areas.values()) a.mesh.geometry.dispose()
     this.#groups.clear(); this.#areas.clear()
-    for (const m of [...Object.values(this.materials), this.#shade]) m.dispose()
+    for (const m of [...Object.values(this.materials), this.#shade, this.#shadeFar]) m.dispose()
     this.root.clear(); this.root.removeFromParent()
   }
   #drop(g: Group) { this.root.remove(g.mesh); g.mesh.geometry.dispose(); g.mesh.dispose() }
   /** Room for so many pieces in a group. It grows by doubling, and never gets smaller. */
-  #room(key: string, near: { p: Piece }[], count: number) {
+  #room(key: string, like: Shape, count: number): Group {
     const has = this.#groups.get(key)
-    if (has && has.room >= count) return
-    const s = has ? { base: has.base, clear: has.clear } : (() => { const { base, clear } = near.find(q => groupOf(q.p.shape) === key)!.p.shape; return { base, clear: clear >= CLEAR } })()
+    if (has && has.room >= count) return has
     if (has) this.#drop(has)
     let room = 16; while (room < count) room *= 2
-    const g = formOf(s.base).clone() // its own corners: shared ones would go away for all groups when one group is made again
-    const look = new THREE.InstancedBufferAttribute(new Float32Array(room * 4), 4), more = new THREE.InstancedBufferAttribute(new Float32Array(room * 4), 4)
-    g.setAttribute('aLook', look); g.setAttribute('aMore', more)
-    const mesh = new THREE.InstancedMesh(g, s.clear ? this.materials.clear : this.materials.solid, room)
-    mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(room * 3), 3)
-    for (const x of [mesh.instanceMatrix, mesh.instanceColor, look, more]) x.setUsage(THREE.DynamicDrawUsage)
-    mesh.frustumCulled = false; mesh.castShadow = !s.clear || TALL.has(s.base); // a flat clear thing has no shadow that one would miss, and that saves draw calls
-    mesh.receiveShadow = !s.clear; mesh.customDepthMaterial = this.#shade; mesh.matrixAutoUpdate = false
+    const base = like.base, clear = like.clear >= CLEAR, g = formOf(base, this.#level.detail).clone() // its own corners: shared ones would go away for all groups when one group is made again
+    const four = () => new THREE.InstancedBufferAttribute(new Float32Array(room * 4), 4), tint = four(), look = four(), more = four()
+    g.setAttribute('aTint', tint); g.setAttribute('aLook', look); g.setAttribute('aMore', more)
+    const mesh = new THREE.InstancedMesh(g, clear ? this.materials.clear : this.materials.solid, room)
+    for (const x of [mesh.instanceMatrix, tint, look, more]) x.setUsage(THREE.DynamicDrawUsage)
+    mesh.frustumCulled = false; mesh.castShadow = !clear || TALL.has(base) // a flat clear thing has no shadow that one would miss, and that saves draw calls
+    mesh.receiveShadow = !clear; mesh.customDepthMaterial = this.#shade; mesh.layers.set(this.#layer)
     this.root.add(mesh)
-    this.#groups.set(key, { ...s, mesh, look, more, n: 0, room })
+    const made = { base, clear, mesh, tint, look, more, n: 0, room }
+    this.#groups.set(key, made)
+    return made
   }
-  #put(p: Piece) {
-    const g = this.#groups.get(groupOf(p.shape))!, s = p.shape, i = g.n++, w = wide(p), o = own(p), a = 0.88 + 0.24 * o, b = 0.88 + 0.24 * fixed(o * 97)
-    g.mesh.setMatrixAt(i, M.compose(P.set(p.x, p.y, p.z), Q.setFromAxisAngle(UP, p.turn), S.set(w * a, w * b, w / Math.sqrt(a * b))))
-    const k = 0.94 + 0.12 * fixed(o * 31); C.setHex(s.colour); g.mesh.instanceColor!.setXYZ(i, C.r * k, C.g * k, C.b * k)
-    g.look.setXYZW(i, s.shine, s.clear, s.rough, s.edge * (FORMS[s.base].edge ?? 1)); g.more.setXYZW(i, s.streak, s.metal, s.glow, o)
+  #put(g: Group, p: Piece, base: THREE.Vector3) {
+    const s = p.shape, i = g.n++
+    g.mesh.setMatrixAt(i, lie(p, base.x, base.z)); tintOf(p); g.tint.setXYZW(i, C.r, C.g, C.b, wide(p))
+    g.look.setXYZW(i, s.shine, s.clear, s.rough, edgeOf(s)); g.more.setXYZW(i, s.streak, s.metal, s.glow, own(p))
   }
   /** One mesh for all pieces of an area. x and z: where the area begins, so that its numbers stay small and exact. */
   #merged(list: readonly Piece[], x: number, z: number): THREE.BufferGeometry {
-    const n = list.length, p = new Float32Array(n * 24), at = new Float32Array(n * 32), c = new Uint8Array(n * 24), index = n * 8 > 65535 ? new Uint32Array(n * 36) : new Uint16Array(n * 36)
-    list.forEach((q, i) => {
-      const s = q.shape, w = wide(q), form = simpleOf(s.base), cos = Math.cos(q.turn) * w, sin = Math.sin(q.turn) * w, X = q.x - x, Z = q.z - z
-      C.setHex(s.colour).multiplyScalar(0.86).lerp(WHITE, 0.25 * s.clear)
-      for (let v = 0; v < 8; v++) {
-        const a = form[v * 3]!, y = form[v * 3 + 1]! * w, b = form[v * 3 + 2]!, k = i * 8 + v
-        p[k * 3] = X + a * cos + b * sin; p[k * 3 + 1] = q.y + y; p[k * 3 + 2] = Z - a * sin + b * cos
-        at[k * 4] = X; at[k * 4 + 1] = q.y; at[k * 4 + 2] = Z; at[k * 4 + 3] = w
-        c[k * 3] = C.r * 255; c[k * 3 + 1] = C.g * 255; c[k * 3 + 2] = C.b * 255
+    let n = 0, t = 0
+    for (const p of list) { const f = formOf(p.shape.base, 2); n += f.attributes.position!.count; t += f.index!.count }
+    const at = new Float32Array(n * 3), place = new Float32Array(n * 3), normal = new Int8Array(n * 4), tint = new Float32Array(n * 4), look = new Uint8Array(n * 4), more = new Uint8Array(n * 4), index = n > 65535 ? new Uint32Array(t) : new Uint16Array(t)
+    let k = 0, e = 0
+    for (const p of list) {
+      const s = p.shape, f = formOf(s.base, 2), a = f.attributes, sharp = mixed(edgeOf(s)), w = wide(p), m = lie(p, x, z), first = k
+      tintOf(p)
+      for (let v = 0; v < a.position!.count; v++, k++) {
+        V.fromBufferAttribute(a.position as THREE.BufferAttribute, v).lerp(W.fromBufferAttribute(a.aSharp as THREE.BufferAttribute, v), sharp)
+        more.set([255 * s.streak, 255 * s.metal, 255 * s.glow, 255 * Math.min(1, Math.max(0, V.y))], k * 4)
+        V.applyMatrix4(m).toArray(place, k * 3); W.fromBufferAttribute(a.normal as THREE.BufferAttribute, v).applyQuaternion(Q)
+        normal.set([127 * W.x, 127 * W.y, 127 * W.z], k * 4); tint.set([C.r, C.g, C.b, w], k * 4); look.set([255 * s.shine, 255 * s.clear, 255 * s.rough, 255 * edgeOf(s)], k * 4); at.set([p.x - x, p.y, p.z - z], k * 3)
       }
-      for (let e = 0; e < 36; e++) index[i * 36 + e] = i * 8 + SIDES[e]!
-    })
-    const g = new THREE.BufferGeometry()
-    g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('aAt', new THREE.BufferAttribute(at, 4)); g.setAttribute('color', new THREE.BufferAttribute(c, 3, true)); g.setIndex(new THREE.BufferAttribute(index, 1))
+      for (const i of f.index!.array) index[e++] = first + i
+    }
+    const g = new THREE.BufferGeometry(), add = (name: string, a: THREE.TypedArray, size: number, part = false) => g.setAttribute(name, new THREE.BufferAttribute(a, size, part))
+    add('position', place, 3); add('normal', normal, 4, true); add('aAt', at, 3); add('aTint', tint, 4); add('aLook', look, 4, true); add('aMore', more, 4, true); g.setIndex(new THREE.BufferAttribute(index, 1))
     g.computeBoundingSphere()
     return g
   }
 }
-const WHITE = new THREE.Color(1, 1, 1)
 /** All forms, for the test and the bench. */
-export const forms = () => SHAPES.map(base => ({ base, form: formOf(base) }))
+export const forms = (detail: Detail = 0) => SHAPES.map(base => ({ base, form: formOf(base, detail) }))
