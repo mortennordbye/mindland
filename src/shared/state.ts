@@ -1,3 +1,4 @@
+import type { Grounds } from './ground.ts'
 import { design, distanceTo, done, exposure, homeAt, level, local, outOf, quality, seatOf, standing, type Batch, type Built, type Crop, type Dish, type Fire, type Goods, type Heap, type Practice, type Recipe } from './made.ts'
 import { waterNear, type Pt } from './land.ts'
 import { HOUR } from './clock.ts'
@@ -7,6 +8,8 @@ import { nearFire, reasons, step as bodyStep, type Body, type Round } from './bo
 import { stuff, type Action, type FormName, type Skill } from './craft.ts'
 import type { Wild } from './animals.ts'
 import type { Taken } from './nature.ts'
+import type { Dug } from './deposits.ts'
+import type { Kinds } from './kinds.ts'
 import type { Seen } from './seen.ts'
 import type { Homeland } from './terrain.ts'
 import type { Habits } from './habits.ts'
@@ -29,7 +32,11 @@ export type Activity =
   | { kind: 'wash' | 'drink' | 'water' | 'draw'; start: number; until: number }
   | Making
 /** What comes of a try when the time is over. */
-export type Then = { good?: Record<string, number>; fire?: { id?: string; x: number; z: number; hours: number }; dish?: Dish; row?: Crop | ''; hurt?: number; own?: Built; event: string; skill?: Skill; much?: number; key?: string }
+export type Then = { good?: Record<string, number>; fire?: { id?: string; x: number; z: number; hours: number }; dish?: Dish; row?: Crop | ''; hurt?: number; own?: Built; event: string; skill?: Skill; much?: number; key?: string; ask?: Asked; earth?: EarthWork }
+/** Work in the ground: see src/server/digging.ts. x, z: its middle, and edge: how far from it he stands. n, did: loads of earth or pieces in this stretch. from, to: how much of all of it is done at the start and at the end, 0 to 1. of: what he lays. */
+export type EarthWork = { id: string; how: 'dig' | 'lay'; x: number; z: number; edge: number; n: number; did: number; from: number; to: number; of?: string }
+/** Nobody knows yet what comes of this try: see grown.ts. have: what he took for it. words, at: round what he did it. says: the answer of today, when no law comes. No window gets it. */
+export type Asked = { have: Record<string, number>; words: string; says: string; at: { fire: boolean; water: boolean; sun: number; light: boolean; wet: boolean } }
 /** Work with the paws. What comes out of it is written here, so that a restart keeps it. rate: hours of work done in one hour. */
 export type Making = { start: number; until: number } & (
   | { kind: 'gather'; what: string; many: number; old?: number; wet?: number }
@@ -63,7 +70,7 @@ export type State = {
   ate: number // the last meal
   relieved: number // the last time on the toilet
   washed: number
-  fun: { at: number; level: number } // it goes down from here
+  fun: { at: number; level: number; least?: number } // it goes down from here, and not under the least: see leastFun() in drive.ts
   known: Record<string, number> // the last time at each place and with each thing
   drank: number
   body: Body
@@ -78,6 +85,8 @@ export type State = {
   heaps: Heap[]
   wears?: Worn | undefined // the cloak on his body
   taken: Taken // what he took of what grows and lies there
+  dug?: Dug // the same of the raw kinds, only for places that he touched. Not there until he takes the first
+  whole?: number // which state of the files of the ground belongs to this world, see src/server/together.ts. Not there until the ground is another one for the first time
   trees: Record<string, { at: number; left: number }> // the trees that he cut, by their place: when, and how often he can cut there still
   used: Record<string, number> // how worn his tools are, 0 to 1
   ways: Way[] // what he found out
@@ -139,7 +148,7 @@ export const DROPS = 22, BURSTS = 8 // hours until it falls asleep, or goes behi
 export const ASLEEP = 1 / 3
 const slower = (s: State, now: number) => (s.activity.kind === 'sleep' ? (now - s.activity.start) * (1 - ASLEEP) : 0)
 export const reliefHours = (s: State, now: number) => (now - s.relieved - slower(s, now)) / HOUR
-export const funAt = (s: State, now: number) => Math.max(0, s.fun.level - (10 * ((s.activity.kind === 'sleep' ? s.activity.start : now) - s.fun.at)) / HOUR)
+export const funAt = (s: State, now: number) => Math.max(Math.min(s.fun.least ?? 0, s.fun.level), s.fun.level - (10 * ((s.activity.kind === 'sleep' ? s.activity.start : now) - s.fun.at)) / HOUR)
 export type Needs = Record<'food' | 'water' | 'sleep' | 'toilet' | 'warm' | 'clean' | 'health' | 'calm' | 'fun' | 'company' | 'purpose' | 'happy', number>
 /** How it is, from 0 to 100. "happy" is a number made from the others. It is not what the mind feels. */
 export function needs(s: State, now: number): Needs {
@@ -264,7 +273,7 @@ export function feelingOf(s: State, now: number): { word: string; why: string; o
 }
 
 /** What a window gets: the state, the server clock and the cost of today. */
-export type View = { now: number; name: string; state: State; cost: { today: number; limit: number } | null; page?: { title: string; at: number } | null; words?: { waiting: number[]; reached: number[] }; build?: string; place?: Place | null } // page: what lies open on the table. words: when somebody spoke, and if it has reached him. build: which page the world gives out now place: where he works, as the world has chosen it. It is never saved
+export type View = { now: number; name: string; state: State; cost: { today: number; limit: number } | null; page?: { title: string; at: number } | null; words?: { waiting: number[]; reached: number[] }; build?: string; place?: Place | null; kinds?: Kinds; ground?: Grounds } // page: what lies open on the table. words: when somebody spoke, and if it has reached him. build: which page the world gives out now kinds: the look and the words of the new kinds that the state names. place: where he works, as the world has chosen it. It is never saved
 
 export const pathLength = (p: Pt[]) => p.slice(1).reduce((s, b, i) => s + Math.hypot(b[0] - p[i]![0], b[1] - p[i]![1]), 0)
 type Walk = Extract<Activity, { kind: 'walk' }>

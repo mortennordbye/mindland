@@ -4,7 +4,9 @@ import { join } from 'node:path'
 import { gunzipSync, gzipSync } from 'node:zlib'
 import { DAY, dayOf, HOUR } from '../shared/clock.ts'
 import { apply, dayStart, diff, indexAt, OFF, replay, stood, thingsOf, tidy, walkedOn, wayOf, type Been, type Break, type DayRecord, type DaySum, type Life, type Line, type Mark, type Moment, type Patch, type Sum } from '../shared/past.ts'
-import { live, needs, SPEED, type Drawing, type State, type View } from '../shared/state.ts'
+import { touches, type Grounds } from '../shared/ground.ts'
+import { live, needs, poseAt, SPEED, type Drawing, type State, type View } from '../shared/state.ts'
+import { older } from './grown.ts'
 import { append, put } from './keep.ts'
 import { isStrange } from '../shared/hand.ts'
 import { visible } from '../shared/visible.ts'
@@ -81,6 +83,12 @@ function sumOf(day: Moment<Kept>[], d: number, did: Record<string, number>, been
   const skills = Object.fromEntries(Object.entries(s.skills ?? {}).map(([k, p]) => [k, Math.round((typeof p === 'number' ? p : p?.level ?? 0) * 1000) / 1000]))
   return { bars, low, skills, did, things, made: typeof s.made === 'number' ? s.made : Object.values(things).reduce((n, l) => n + l.length, 0), at: [Math.round(s.x * 10) / 10, Math.round(s.z * 10) / 10], been }
 }
+/** The ground that he left behind is as it was, so it stays in the picture. Else each way there and back would write all of it once more. Only an area near him that is gone is as the seed made it again. */
+export function left(was: Grounds, now: Grounds, at: { x: number; z: number }): Grounds {
+  const gone = Object.entries(was.areas).filter(([k, a]) => !now.areas[k] && !touches(a, at.x, at.z, HERE))
+  return gone.length ? { ...now, areas: { ...now.areas, ...Object.fromEntries(gone) } } : now
+}
+const HERE = 60 // metres: he only changes the ground near him, and the view of him goes further
 const waysOf = (day: Moment<Kept>[], end = Infinity) => wayOf(day.map(m => ({ t: m.t, s: m.v.state })), end, SPEED)
 
 /**
@@ -153,13 +161,17 @@ export class Past {
 
   /** Something in the world has changed. A failure here must not stop his life. */
   note = () => this.#try(() => {
-    const t = Math.round(this.#now()), d = dayOf(t), kept = this.#what()
+    const t = Math.round(this.#now()), d = dayOf(t), now = this.#what(), last = this.#last as Kept | undefined, kept = now.ground && last?.ground ? { ...now, ground: left(last.ground, now.ground, poseAt(now.state, t)) } : now
     if (d !== this.#day) {
-      const before = this.#last, old = this.#day
+      const before = this.#last as Kept | undefined, old = this.#day
       this.#open(d)
-      if (before && d === old + 1) this.#write({ t: dayStart(d), all: before }) // each day can be read alone, from its first minute
-      else this.#last = undefined
+      if (before && d === old + 1) { // each day can be read alone, from its first minute. The ground that he left yesterday does not come along
+        const g = before.ground, near = now.ground?.areas
+        this.#last = g && near ? { ...before, ground: { ...g, areas: Object.fromEntries(Object.entries(g.areas).filter(([k]) => near[k])) } } : before
+        this.#write({ t: dayStart(d), all: this.#last })
+      } else this.#last = undefined
       setImmediate(() => this.#tidyUp())
+      return this.note()
     }
     if (!this.#last) { this.#last = tidy(kept); return this.#write({ t, all: this.#last }) }
     const p = diff(this.#last, kept)
@@ -228,11 +240,11 @@ export class Past {
   get breaks(): Break[] { return [...linesOf<Break>(textOf(breaksFile(this.#data)))] }
 
   #marks(d: number, day = this.lines(d)) { return told(day, dayStart(d), new Set(this.#known)).marks }
-  #record(d: number, own: boolean): DayRecord<Kept> {
+  #record(d: number, own: boolean, old = false): DayRecord<Kept> {
     const day = this.lines(d), lines: Line<Kept>[] = [], end = d === this.#day ? undefined : dayStart(d + 1), row = this.#rows.get(d)
     let last: unknown
     for (const m of day) {
-      const v = own ? m.v : this.#outside(m.v)
+      const w = own ? m.v : this.#outside(m.v), v = old ? older(w as View) as Kept : w
       if (last === undefined) { last = tidy(v); lines.push({ t: m.t, all: last as Kept }); continue }
       const p = diff(last, v)
       // What changed only inside him is no line for a window, but the world was there.
@@ -241,15 +253,16 @@ export class Past {
     const marks = row?.marks ?? this.#marks(d, day)
     return { d, lines, marks: own ? marks : open(marks), off: stood(day, end), been: this.#before(d) }
   }
-  #body(d: number, own: boolean): Buffer {
-    const key = `${d} ${own}`
+  /** old: for a page that was open before the windows knew new kinds. */
+  #body(d: number, own: boolean, old: boolean): Buffer {
+    const key = `${d} ${own} ${old}`
     if (d === this.#day) {
       const size = statSync(this.#file, { throwIfNoEntry: false })?.size ?? 0
-      if (this.#today?.size !== size || this.#today.key !== key) this.#today = { size, key, body: gzipSync(JSON.stringify(this.#record(d, own))) }
+      if (this.#today?.size !== size || this.#today.key !== key) this.#today = { size, key, body: gzipSync(JSON.stringify(this.#record(d, own, old))) }
       return this.#today.body
     }
     let b = this.#ready.get(key)
-    if (!b) b = gzipSync(JSON.stringify(this.#record(d, own)))
+    if (!b) b = gzipSync(JSON.stringify(this.#record(d, own, old)))
     this.#ready.delete(key); this.#ready.set(key, b) // the last used ones stay
     if (this.#ready.size > 24) this.#ready.delete(this.#ready.keys().next().value!)
     return b
@@ -306,7 +319,7 @@ export class Past {
     if (path === 'progress') return json(() => this.#told(own))
     if (path === 'wrapped') return json(() => this.#wrapped.asked(ask, own ? mine : undefined))
     if (path === 'way') return json(() => this.way())
-    if (path === 'day') { const d = n('d'); return Number.isNaN(d) ? no(400) : this.#days.has(d) ? json(() => this.#body(d, own)) : no(404) }
+    if (path === 'day') { const d = n('d'); return Number.isNaN(d) ? no(400) : this.#days.has(d) ? json(() => this.#body(d, own, !ask.has('kinds'))) : no(404) }
     if (path === 'drawings') { const b = ask.has('before') ? n('before') : 1e7; return Number.isNaN(b) ? no(400) : json(() => this.drawings(b)) }
     no(404)
   }

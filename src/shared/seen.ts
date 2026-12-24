@@ -6,6 +6,9 @@ import { LOOKS as OLD } from './stories.ts'
 import type { Olden } from './olden.ts'
 import { amountAt, KINDS, sourcesNear, type Material, type Source } from './nature.ts'
 import { openedLand, PIECE } from './terrain.ts'
+import { depositsNear, lies, RULES } from './deposits.ts'
+import { grows } from './grow.ts'
+import { FURTHEST_RAW, NONE } from './raws.ts'
 import { placesOf, walkable } from './made.ts'
 import { poseAt, type State } from './state.ts'
 
@@ -85,6 +88,10 @@ export function looked(s: State, from: number, now: number): Seen {
         if (Math.abs(o.at[0] - p.x) > k.far || Math.abs(o.at[1] - p.z) > k.far) continue
         const many = amountAt(o, s.taken, t, s)
         if (things[o.id] !== many && (many || things[o.id]) && sees(me, o.at, 0.4, k.far, clear)) { if (things === s.seen.things) things = { ...things }; things[o.id] = many } // an empty one that he never saw full says nothing to him
+      }
+      if (grows('matter')) for (const d of depositsNear([p.x, p.z], FURTHEST_RAW)) {
+        const many = lies(d, s.dug ?? NONE, t)
+        if (things[d.id] !== many && (many || things[d.id]) && sees(me, d.at, 0.3, RULES[d.what].far, clear)) { if (things === s.seen.things) things = { ...things }; things[d.id] = many }
       }
     }
     if (t >= now) break

@@ -3,6 +3,7 @@ import type { Goods } from '../shared/made.ts'
 import { OVER } from '../shared/clothes.ts'
 import { stuff } from '../shared/craft.ts'
 import { clothPiece } from './clothes.ts'
+import { kindPiece, sizeOf } from './newkind.ts'
 import { BARK, DARK, GREY, LIGHT, turned, type Parts, type V3 } from './parts.ts'
 
 export const LEAF = [0x6f7a2c, 0x8a7a30, 0x5d6a28, 0x9a6c30, 0x77632a], FROND = [0x4c6b24, 0x5f7f2c, 0x3f5c20, 0x71803a], STRAW = [0xb3a05a, 0x9c9148, 0xc4ae6a, 0x8f8a44], REED = [0xa9985a, 0x8f8a4e, 0xbfa870]
@@ -38,7 +39,7 @@ export function axeHead(): THREE.BufferGeometry {
 }
 /** One piece of a stuff, on the ground at 0. Long ones lie along x. */
 function one(o: Parts, what: string, i: number) {
-  const k = o.rnd()
+  if (what[0] === '~') return kindPiece(o, what, i)
   switch (what) {
     case 'stick': o.branch(0.018, 0.75, [-0.37, 0.02, 0], BARK, [0, 0, -H]); break
     case 'pole': o.branch(0.042, 1.7, [-0.85, 0.045, 0], BARK, [0, 0, -H]); break
@@ -107,7 +108,11 @@ export function heap(o: Parts, g: Goods, close = 1, held = false) {
   let back = 0, side = 0, top = 0
   for (const [what, b] of kinds) {
     const n = Math.min(MOST[what] ?? 9, b.n)
-    if (LONG.has(what)) {
+    if (what[0] === '~') { // in the place of a small thing, and as large as it is
+      const { size, high, loose, long } = sizeOf(what), wide = Math.max(1, size / 0.13), a = side++ * 2.4 + 0.6, r = kinds.length > 1 ? (held ? 0.075 : 0.18) * Math.sqrt(side) * close * Math.min(1.4, wide) : 0, x = Math.cos(a) * r, z = held ? Math.sin(a) * r * 0.6 + Math.max(0, back - 0.06) / 2 : -Math.abs(Math.sin(a) * r) - (back ? 0.12 : 0)
+      if (loose) o.at(turned([x, held ? top : 0, z], [0, 0, 0]), () => kindPiece(o, what, 0, n))
+      else for (let i = 0; i < n; i++) { const t = i * 2.4, q = long ? 0 : 0.5 * size * Math.sqrt(i) * close, up = high * (long ? i * 0.4 : Math.max(0, i - 2) * 0.5) + (held ? top : 0); o.at(turned([x + Math.cos(t) * q, up, z + Math.sin(t) * q + (long ? (i % 3 - 1) * 0.12 * size : 0)], [0, long ? 0 : t * 1.7, 0]), () => kindPiece(o, what, i)) }
+    } else if (LONG.has(what)) {
       const w = what === 'log' ? 0.19 : what === 'board' ? 0.16 : what === 'pole' ? 0.09 : what === 'reed' ? 0.1 : 0.05, h = what === 'log' ? 0.165 : what === 'board' ? 0.03 : what === 'pole' ? 0.08 : what === 'reed' ? 0.05 : 0.035
       const row = Math.max(1, Math.ceil((Math.sqrt(8 * n + 1) - 1) / 2))
       for (let i = 0, r = 0, k = 0; i < n; i++) { o.at(turned([o.rr(-0.04, 0.04), r * h, back + (k + r * 0.5) * w * close], [0, o.rr(-0.06, 0.06), 0]), () => one(o, what, i)); if (++k >= row - r) { r++; k = 0 }; top = Math.max(top, (r + 0.6) * h) }

@@ -2,6 +2,7 @@ import { clockTime, DAY, dayNumber, dayOf, HOUR, hourOf, MINUTE } from '../share
 import type { Pt } from '../shared/land.ts'
 import { type Been, dayStart, dayTo, indexAt, OFF, replay, wayOf, type DayRecord, type Life, type Mark, type Moment } from '../shared/past.ts'
 import { sits } from '../shared/gestures.ts'
+import { learn } from '../shared/kinds.ts'
 import { live, SPEED, type State, type View } from '../shared/state.ts'
 import { typing } from './keys.ts'
 import { doing, lightOf, ofHim } from './words.ts'
@@ -75,9 +76,10 @@ export function lookBack(o: { live(): { view: View; now: number } | undefined; c
     let p = days.get(d)
     if (p) { days.delete(d); days.set(d, p); return p }
     const grows = d >= today()
-    p = get<DayRecord<Kept>>(`past/day?d=${d}`).then(r => {
+    p = get<DayRecord<Kept>>(`past/day?d=${d}&kinds`).then(r => {
       if (!r) return null
-      const list = replay(r.lines), seen = new Set<string>(), events: Mark[] = []
+      const list = replay(r.lines); for (const m of list) learn(m.v.kinds)
+      const seen = new Set<string>(), events: Mark[] = []
       for (const m of list) for (const e of m.v.state.events.slice(-12)) { const id = `${e.at} ${e.text}`; if (e.at >= dayStart(d) && !seen.has(id)) { seen.add(id); events.push({ ...e, text: ofHim(e.text), kind: 'first' }) } }
       return { d, list, walks: list.map(m => ({ t: m.t, s: m.v.state })), events: [...events, ...r.marks].sort((a, b) => a.at - b.at), marks: r.marks, off: r.off, been: r.been, got: performance.now(), grows }
     }).catch(() => null)

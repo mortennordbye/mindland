@@ -4,11 +4,14 @@ import { ground } from '../shared/land.ts'
 import { stuff } from '../shared/craft.ts'
 import { leaning } from '../shared/work.ts'
 import { BARK, CLAY, DARK, LIGHT, turned, type Parts, type V3 } from './parts.ts'
+import { dyeOf, likeOf } from './newkind.ts'
 import { FROND, LEAF, REED, STRAW } from './goods.ts'
 
 const H = Math.PI / 2, SLOPE = Math.atan2(TOP - HIGH, HU), LEN = Math.hypot(TOP - HIGH, HU) + 0.5
 /** What a thing is mostly made of, in one of its roles. */
-export const madeOf = (b: Built, role: string) => b.mix[role]?.of ?? ''
+export const madeOf = (b: Built, role: string) => likeOf(b.mix[role]?.of ?? '')
+/** The parts that f draws have the colour of what this role is made of. */
+export const inColour = (o: Parts, b: Built, role: string, f: () => void) => { const was = o.dye; o.dye = dyeOf(b.mix[role]?.of); f(); o.dye = was }
 const colours = (of: string) => (of === 'reed' ? REED : of === 'grass' ? STRAW : of === 'fern' ? FROND : LEAF)
 const round = (of: string) => (of === 'log' ? 0.085 : of === 'pole' ? 0.05 : 0.024)
 const flat = (of: string) => (stuff(of)?.flat ?? 0) > 0.9 && !!stuff(of).stiff
@@ -21,9 +24,11 @@ export function housePart(o: Parts, b: Built, h: Home) {
     case 'floor': {
       const of = madeOf(b, 'floor')
       for (const u of [-1.5, 0, 1.5]) o.pole([u, -0.1, -HV - 0.12], [u, -0.1, HV + 0.12], 0.05, DARK)
+      inColour(o, b, 'floor', () => {
       if (of === 'clay') { for (let i = 0; i < 24; i++) o.put('stone', new THREE.BoxGeometry(0.63, 0.1, 0.92), [1.35, 1.02, 0.76], [-1.55 + (i % 6) * 0.62, -0.05, -1.35 + Math.floor(i / 6) * 0.9]) }
       else if (flat(of)) for (let i = 0; i < 20; i++) o.board(0.182, 0.05, 2 * HV + 0.32 + o.rr(-0.05, 0.05), [-HU - 0.07 + i * 0.196, -0.026, 0], LIGHT)
       else { const r = round(of) * 0.9, n = Math.floor((2 * HU + 0.2) / (r * 1.9)); for (let i = 0; i < n; i++) { const u = -HU - 0.1 + (i + 0.5) * r * 1.9; o.pole([u, -r * 0.9, -HV - 0.14 + o.rr(-0.05, 0.05)], [u, -r * 0.9, HV + 0.14 + o.rr(-0.05, 0.05)], r, BARK) } }
+      })
       const rim = (a: V3, c: V3, n: number) => { for (let i = 0; i < n; i++) o.pole([a[0], a[1] - i * 0.16, a[2]], [c[0], c[1] - i * 0.16, c[2]], 0.082, BARK) }
       const deep = (...p: [number, number][]) => Math.max(1, Math.min(6, Math.ceil((-0.12 - Math.min(...p.map(q => low(...q)))) / 0.16)))
       rim([-HU - 0.2, -0.16, HV + 0.1], [HU + 0.2, -0.16, HV + 0.1], deep([-HU, HV], [HU, HV])); rim([-HU - 0.12, -0.16, -HV - 0.2], [-HU - 0.12, -0.16, HV + 0.2], deep([-HU, -HV], [-HU, HV])); rim([HU + 0.12, -0.16, -HV - 0.2], [HU + 0.12, -0.16, HV + 0.2], deep([HU, -HV], [HU, HV])); rim([-HU - 0.2, -0.16, -HV - 0.1], [HU + 0.2, -0.16, -HV - 0.1], deep([-HU, -HV], [HU, -HV]))
@@ -44,9 +49,11 @@ export function housePart(o: Parts, b: Built, h: Home) {
       for (let i = 0; i < 6; i++) { const v = -HV - 0.25 + i * ((2 * HV + 0.5) / 5); o.pole(at(LEN, v), at(-0.04, v), r, BARK) }
       for (let i = 0; i < 4; i++) o.pole(at(0.35 + i * 0.55, -HV - 0.32, 0.05), at(0.35 + i * 0.55, HV + 0.32, 0.05), 0.022, BARK)
       const long = 2 * HV + 0.75
+      inColour(o, b, 'cover', () => {
       if (flat(of)) for (let k = 8; k >= 0; k--) for (let i = 0; i < 12; i++) o.board(0.34, 0.032, long / 12 - 0.01, [...at((k + 0.5) * (LEN / 9), -long / 2 + (i + 0.5) * (long / 12) + (k % 2) * 0.08, 0.1)] as V3, [1.9, 1.62, 1.35], [o.rr(-0.02, 0.02), 0, tip], true)
       else if (of === 'bark') for (let k = 4; k >= 0; k--) for (let i = 0; i < 9; i++) o.at(turned(at((k + 0.1) * (LEN / 5), -long / 2 + (i + 0.5) * (long / 9), 0.08 + 0.02 * (i % 2)), [0, s * H, 0]), () => o.at(turned([0, 0, 0], [-(H - SLOPE) + 0.08, 0, 0]), () => o.bark(long / 9 + 0.09, 0.62, [0, -0.25, 0], [0, 0, 0], [0.95, 0.7, 0.52])))
       else for (let k = 8; k >= 0; k--) for (let i = 0; i < 16; i++) thatched(o, at((k - 0.35) * (LEN / 9) + 0.02, -long / 2 + (i + 0.5) * (long / 16), 0.13), s, of, long / 16)
+      })
       o.pole([s * 0.06, TOP + 0.17, -HV - 0.4], [s * 0.06, TOP + 0.17, HV + 0.4], 0.05, BARK)
       if (partOf(h, 'wall', 'back')) for (let i = 0; i < 9; i++) { const y = HIGH + 0.18 + i * 0.13, w = HU * (1 - (y - HIGH) / (TOP - HIGH)); if (w > 0.1) o.board(w, 0.14, 0.04, [(s * w) / 2, y, -HV], DARK) }
       break
@@ -55,9 +62,11 @@ export function housePart(o: Parts, b: Built, h: Home) {
       const of = madeOf(b, 'leaf'), at = turned([-0.95, 0, HV + 0.05], [0, -0.5, 0])
       o.at(at, () => {
         for (const y of [0.3, 1.25]) o.board(0.8, 0.09, 0.03, [0.44, y, -0.03], DARK)
+        inColour(o, b, 'leaf', () => {
         if (of === 'bark') for (let i = 0; i < 6; i++) o.bark(0.46, 0.62, [0.22 + (i % 2) * 0.42, 0.33 + Math.floor(i / 2) * 0.45, 0.01], [0, 0, 0], [0.95, 0.68, 0.5], false)
         else if (flat(of)) for (let i = 0; i < 5; i++) o.board(0.165, 1.5, 0.032, [0.09 + i * 0.175, 0.78, 0], LIGHT)
         else for (let i = 0; i < 15; i++) o.branch(0.024, 1.5, [0.05 + i * 0.058, 0.03, 0], BARK)
+        })
         for (const y of [0.3, 1.25]) o.plain(new THREE.TorusGeometry(0.05, 0.011, 5, 12), 0xb59a6c, [0, y, -0.02], [H, 0, 0])
       })
       break
@@ -86,6 +95,7 @@ function wall(o: Parts, b: Built, h: Home, low: (u: number, v: number) => number
   const L = runs.reduce((n, r) => n + r[1], 0), panels = runs.map(([m, l, e]) => ({ m, l: l - 0.12, y: partOf(h, 'floor') ? -0.1 : Math.min(low(e[0], e[1]), low(e[2], e[3])) - 0.05 }))
   const each = (f: (l: number, y: number, tall: number) => void) => { for (const p of panels) o.at(p.m, () => f(p.l, p.y, HIGH - p.y)) }
   const covered = much > 0.8
+  inColour(o, b, 'body', () => {
   if (of === 'log' || of === 'pole') each((l, y, tall) => { const r = of === 'log' ? 0.09 : 0.052, n = Math.ceil(tall / (r * 1.86)); for (let i = 0; i < n; i++) o.pole([-l / 2 - 0.14, y + r + i * r * 1.86, 0], [l / 2 + 0.14, y + r + i * r * 1.86, 0], r, BARK) })
   else if (flat(of)) each((l, y, tall) => { for (const k of [0.25, 0.75]) o.pole([-l / 2, y + tall * k, -0.04], [l / 2, y + tall * k, -0.04], 0.03, BARK); const n = Math.round(l / 0.18); for (let i = 0; i < n; i++) o.board(l / n - 0.012, tall - 0.02 - 0.03 * o.rnd(), 0.034, [-l / 2 + (i + 0.5) * (l / n), y + tall / 2, 0.01], LIGHT) })
   else if (stuff(of)?.hard) each((l, y, tall) => { const n = Math.ceil(tall / 0.15), m = Math.ceil(l / 0.25); for (let j = 0; j < n; j++) for (let i = 0; i < m; i++) o.stone(0.14, [-l / 2 + (i + 0.5 + (j % 2) * 0.35) * (l / m), y + 0.07 + j * 0.15, o.rr(-0.02, 0.02)], 0.68, [1.1 * o.rr(0.8, 1.15), 1.08, 1], false) })
@@ -94,6 +104,7 @@ function wall(o: Parts, b: Built, h: Home, low: (u: number, v: number) => number
     if (of === 'bark') each((l, y, tall) => { const n = Math.ceil(l / 0.4); for (let j = 0; j < 4; j++) for (let i = 0; i < n; i++) o.bark(l / n + 0.08, tall / 4 + 0.1, [-l / 2 + (i + 0.5) * (l / n), y + (j + 0.5) * (tall / 4), 0.03 + 0.012 * ((i + j) % 2)], [-0.03, 0, 0]) })
     else each((l, y, tall) => { const step = covered ? 0.12 : 0.058, n = Math.floor(tall / step); for (let i = 0; i < n; i++) o.woven(l + 0.06, of === 'vine' || of === 'reed' ? 0.012 : 0.017, i % 2 ? 1 : -1, [0, y + 0.04 + i * step, 0], of === 'reed' ? [1.9, 1.7, 1.05] : of === 'vine' ? [0.8, 0.9, 0.5] : i % 3 ? BARK : DARK) })
   }
+  })
   if (much > 0) { // clay from the ground up, in fields, so that one sees how far it is
     const rows = 9, up = Math.max(1, Math.round(rows * Math.min(1, much)))
     for (let j = 0; j < up; j++) each((l, y, tall) => { const n = Math.max(1, Math.round((l / L) * 9)); for (let i = 0; i < n; i++) plaster(o, l / n + 0.02, tall / rows + 0.02, [-l / 2 + (i + 0.5) * (l / n), y + (j + 0.5) * (tall / rows), 0], of === 'log' || of === 'pole' ? 0.13 : 0.1) })
@@ -119,7 +130,7 @@ export function shelterPart(o: Parts, b: Built, h: Home) {
   }
   if (of === 'fern') return // many copies of the real fern, see covers()
   const slope = Math.atan2(top + 0.1, 1.42), long = Math.hypot(top + 0.1, 1.42), at = (t: number, u: number, lift: number): V3 => [u, low(u, -1.05) * (1 - t) + t * (top + 0.06) + lift * Math.cos(slope), -1.08 + t * 1.44 - lift * Math.sin(slope)], rows = 6
-  for (let k = 0; k < rows; k++) for (let i = 0; i < 9; i++) {
+  inColour(o, b, 'cover', () => { for (let k = 0; k < rows; k++) for (let i = 0; i < 9; i++) {
     const t = (k + 1.1) / rows, u = -1 + (i + 0.5) * (2 / 9)
     o.at(turned(at(Math.min(1, t), u, 0.06), [0, Math.PI, 0]), () => {
       const tip: V3 = [-(H - slope) + 0.08, 0, 0]
@@ -128,7 +139,7 @@ export function shelterPart(o: Parts, b: Built, h: Home) {
       else if (of === 'reed' || of === 'grass') o.thatch(0.3, 0.44, [0, 0, 0], tip, colours(of), 13)
       else o.at(turned([0, 0, 0], tip), () => o.leaves(16, j => ({ p: [o.rr(-0.16, 0.16), -0.4 * (j / 16), o.rr(0, 0.07)], r: [H - 0.3, o.rr(-0.6, 0.6), o.rr(-0.4, 0.4)], s: 0.19 }), LEAF))
     })
-  }
+  } })
 }
 /** The places of real ferns, on a shelter or in a bed. In metres in the directions of the thing. */
 export function covers(b: Built, h: Home | undefined, rnd: () => number, put: (p: V3, r: [tip: number, turn: number], s: number, flat: number) => void) {

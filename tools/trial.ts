@@ -3,20 +3,25 @@
  *  npm run trial report <folder>                                                     writes the report again
  *  npm run trial look <folder>                                                       opens a window on a copy of it, to look back at his days
  *  plans=off: the model of the night never thinks by day, so that two trials can be compared.
+ *  GROW=drive,matter,laws in the environment: the flags of a new trial. A trial that goes on keeps its own.
  *  gap: seconds between two thoughts. dollars: the most that this folder may cost in all. Ctrl+C stops after the thought that is running. */
-import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import type { Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve, sep } from 'node:path'
+import { parseEnv } from 'node:util'
 import Anthropic from '@anthropic-ai/sdk'
 import { admin } from '../src/server/admin.ts'
-import { ANSWER, hasPrice, priceOf, Purse, sizeOf, worst } from '../src/server/cost.ts'
+import { ANSWER, dayIn, hasPrice, priceOf, Purse, sizeOf, worst } from '../src/server/cost.ts'
 import { Eyes } from '../src/server/eyes.ts'
 import { Journal, type Step } from '../src/server/journal.ts'
 import { load, save } from '../src/server/keep.ts'
 import { Memory } from '../src/server/memory.ts'
+import { drawable } from '../src/server/grown.ts'
+import { Judge } from '../src/server/judge.ts'
 import { Mind, type Client } from '../src/server/mind.ts'
+import { grows, growsIn, setGrow } from '../src/shared/grow.ts'
 import { Past } from '../src/server/past.ts'
 import { deathOf, keepBefore } from '../src/server/revisions.ts'
 import { upgrade } from '../src/server/upgrade.ts'
@@ -30,16 +35,31 @@ import { Virtual } from './virtual.ts'
 export type Visit = { day: number; hour: number; name: string; says?: string[]; letter?: string; without?: string[]; test?: { about: string; expect?: string[]; never?: string[] } }
 /** What the trial itself must know to go on later. */
 export type Trial = {
-  start: number; now: number; days: number; dollars: number; gap: number; model: string; dreams?: string; long?: false // long: false when the model of the night never thinks by day
+  start: number; now: number; days: number; dollars: number; gap: number; model: string; dreams?: string; grow?: string; long?: false; bored?: true // grow: the flags of this life, as in GROW. long: false when the model of the night never thinks by day. bored: it thinks when he is truly bored, also with long: false
   spent: number; seconds: number; failed: number // seconds: of real time. failed: requests and pictures
   visits: Visit[]; said: { visit: number; line: number; at: number }[]; unsent?: true; ended: string
   died?: string // why his life ended, when it did
 }
 const root = join(import.meta.dirname, '..')
-const real = (path: string): string => { try { return realpathSync(path) } catch { const up = dirname(path); return up === path ? path : join(real(up), path.slice(up.length)) } }
+// native: on a Mac "DATA" and "data" are one folder, and only this one says so.
+const real = (path: string): string => { try { return realpathSync.native(path) } catch { const up = dirname(path); return up === path ? path : join(real(up), path.slice(up.length)) } }
 
+/** The checkout that this one hangs on: a git worktree has a file ".git" that names it, and the real life can lie there. Else it is this one. It throws when it cannot be found, because then nobody knows where the real life is. */
+export function mainOf(checkout: string): string {
+  const git = join(checkout, '.git')
+  if (!existsSync(git) || statSync(git).isDirectory()) return checkout
+  const at = resolve(checkout, /^gitdir: (.+)$/m.exec(readFileSync(git, 'utf8'))![1]!.trim())
+  return dirname(resolve(at, readFileSync(join(at, 'commondir'), 'utf8').trim()))
+}
+/** Every folder where the real life can be, or its second copy: what the environment says, and "data" and what .env says in this checkout and in the main one. */
+export function realFolders(checkout = root, env: NodeJS.ProcessEnv = process.env): string[] {
+  return [...new Set([checkout, mainOf(checkout)])].flatMap(c => {
+    const file = join(c, '.env'), said = existsSync(file) ? parseEnv(readFileSync(file, 'utf8')) : {}
+    return [join(c, 'data'), ...[said.DATA_DIR, said.BACKUP_DIR].flatMap(d => (d ? [resolve(c, d)] : []))]
+  }).concat([env.DATA_DIR, env.BACKUP_DIR].flatMap(d => (d ? [resolve(d)] : [])))
+}
 /** Throws when a trial must not live in this folder. */
-export function checkFolder(folder: string, theReal = [join(root, 'data'), process.env.DATA_DIR ?? '', process.env.BACKUP_DIR ?? '']): void {
+export function checkFolder(folder: string, theReal = realFolders()): void {
   const dir = real(resolve(folder))
   for (const r of theReal.filter(Boolean).map(r => real(resolve(r)))) if (dir === r || dir.startsWith(r + sep) || r.startsWith(dir + sep)) throw new Error(`${folder} belongs to the real raccoon. Name a new folder.`)
   if (existsSync(dir) && readdirSync(dir).length && !existsSync(join(dir, 'trial.json'))) throw new Error(`${folder} is not empty, and no trial lives there. Name a new folder.`)
@@ -50,13 +70,14 @@ export function checkVisits(v: unknown): Visit[] {
   return (v as Visit[]).toSorted((a, b) => a.day - b.day || a.hour - b.hour)
 }
 
-export type Life = { dir: string; trial: Trial; client: Client; see?: (view: View) => Promise<Buffer>; dist?: string; port?: number; stop?: () => boolean; print?: (line: string) => void }
+export type Life = { dir: string; trial: Trial; client: Client | ((world: World) => Client); see?: (view: View) => Promise<Buffer>; dist?: string; port?: number; stop?: () => boolean; print?: (line: string) => void }
 /** Lives until the last day, the last dollar or stop(). The same parts as in src/server/index.ts, with another clock. */
 export async function liveTrial({ dir, trial, client, see, dist, port = 0, stop = () => false, print = () => {} }: Life): Promise<void> {
   const from = trial.now, file = join(dir, 'trial.json'), clock = new Virtual(trial.now), began = Date.now(), before = trial.seconds
+  setGrow(growsIn(trial.grow))
   upgrade(dir, keepBefore)
   const world = new World(dir, clock.now, clock), purse = new Purse(dir, 1, clock.now), memory = new Memory(dir), journal = new Journal(dir)
-  const view = (): View => ({ now: clock.now(), name: world.state.name || 'The raccoon', state: world.state, cost: { today: purse.today, limit: purse.limit } })
+  const view = (): View => drawable({ now: clock.now(), name: world.state.name || 'The raccoon', state: world.state, cost: { today: purse.today, limit: purse.limit }, ...world.ground })
   const past = new Past(dir, () => { const { now, cost, ...kept } = view(); return kept }, v => outside({ ...v, now: 0, cost: null }), world) // to look back at this life too
   world.on('change', past.note)
   const keep = () => { trial.now = clock.now(); trial.seconds = before + (Date.now() - began) / 1000; save(file, trial) }
@@ -65,6 +86,7 @@ export async function liveTrial({ dir, trial, client, see, dist, port = 0, stop 
   const most = (model: string) => priceOf(model, { input_tokens: 30_000, output_tokens: 6000, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, cache_creation: null } as Anthropic.Usage) * 1.5
   // A dream is one request of its own, so its real size is known. An answer of 2000 tokens is twice the longest dream so far.
   const costs = (p: Parameters<Client['messages']['create']>[0]) => p.output_config?.format ? priceOf(p.model, { input_tokens: sizeOf(p) * 1.3, output_tokens: ANSWER, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, cache_creation: null } as Anthropic.Usage) : p.model !== trial.model ? worst(p) : most(p.model)
+  const mindOf = typeof client === 'function' ? client(world) : client
   let used = false // the next request does not fit in the money: the trial ends, and he does not live on without his dreams
   const wrong: Record<string, number> = {} // failures in a row, for each kind
   let mind: Mind | undefined, trouble = '', thoughts = 0
@@ -74,7 +96,7 @@ export async function liveTrial({ dir, trial, client, see, dist, port = 0, stop 
   }
   const careful: Client = { messages: { create: p => measured(p.output_config?.format ? 'dream' : 'thought', async () => {
     if ((used = trial.spent + costs(p) > trial.dollars)) throw new Error('The money of this trial is used')
-    const m = await client.messages.create(p)
+    const m = await mindOf.messages.create(p)
     trial.spent += priceOf(p.model, m.usage)
     keep()
     return m
@@ -96,7 +118,8 @@ export async function liveTrial({ dir, trial, client, see, dist, port = 0, stop 
     if (v.now - pictured > 6 * HOUR) writeFileSync(join(dir, 'pictures', `${pictured = v.now}.jpg`), jpg) // some for the report
     return jpg
   }
-  mind = new Mind({ world, client: careful, purse, see: look, name: process.env.RACCOON_NAME, model: trial.model, dreams: trial.dreams, long: trial.long !== false && (usd => trial.spent + usd <= trial.dollars), gap: trial.gap * 1000, memory, journal })
+  if (grows('judge')) world.judged((book, matter) => new Judge({ client: careful, purse, model: process.env.JUDGE_MODEL ?? trial.dreams ?? trial.model, book, matter, now: clock.now, day: () => dayIn(clock.now()) }))
+  mind = new Mind({ world, client: careful, purse, see: look, name: process.env.RACCOON_NAME, model: trial.model, dreams: trial.dreams, long: trial.long !== false && (usd => trial.spent + usd <= trial.dollars), bored: !!trial.bored && (usd => trial.spent + usd <= trial.dollars), gap: trial.gap * 1000, memory, journal })
   world.on('change', () => { trial.now = clock.now() })
 
   const bars = () => {
@@ -147,12 +170,13 @@ export async function liveTrial({ dir, trial, client, see, dist, port = 0, stop 
 
 /** A window on a trial that is over. It works on a copy, and time stands still, so nothing in the trial changes. */
 export function lookAt(from: string, dist: string, port = 0) {
-  const dir = mkdtempSync(join(tmpdir(), 'ai-look-')), { now: end } = load<Trial>(join(from, 'trial.json'), {} as Trial), clock = new Virtual(end)
+  const dir = mkdtempSync(join(tmpdir(), 'ai-look-')), { now: end } = load<Trial>(join(from, 'trial.json'), {} as Trial), clock = new Virtual(end), { grow } = load<Partial<Trial>>(join(from, 'trial.json'), {})
+  setGrow(growsIn(grow))
   const away = () => rmSync(dir, { recursive: true, force: true }) // it is a whole life, so it does not stay in the folder for other things
   process.once('exit', away)
   cpSync(from, dir, { recursive: true })
   upgrade(dir, keepBefore)
-  const world = new World(dir, clock.now, clock), memory = new Memory(dir), journal = new Journal(dir), view = (): View => ({ now: end, name: world.state.name || 'The raccoon', state: world.state, cost: null })
+  const world = new World(dir, clock.now, clock), memory = new Memory(dir), journal = new Journal(dir), view = (): View => drawable({ now: end, name: world.state.name || 'The raccoon', state: world.state, cost: null, ...world.ground })
   const past = new Past(dir, () => { const { now, cost, ...kept } = view(); return kept }, v => outside({ ...v, now: 0, cost: null }), world)
   return openWindow(world, view, () => undefined, dist, undefined, admin({ world, view, journal, memory, mind: () => undefined, dir, dist, past }), past.public).admin.listen(port, '127.0.0.1').once('close', () => { world.stop(); away(); process.off('exit', away) })
 }
@@ -181,8 +205,9 @@ if (import.meta.main) {
     if (old && ask.plans && (ask.plans === 'off') !== (old.long === false)) stop('A trial goes on with or without the long thoughts, as it began.')
     const model = old?.model ?? env.MODEL ?? 'claude-haiku-5-5'
     const dreams = old ? old.dreams : (env.DREAM_MODEL ?? 'claude-sonnet-5-6')
+    try { growsIn(old ? old.grow : env.GROW) } catch (e) { stop((e as Error).message) }
     for (const m of [model, dreams ?? model]) if (!hasPrice(m)) stop(`No price for the model "${m}".`)
-    const trial: Trial = { ...(old ?? { start, now: start, model, dreams, ...(ask.plans === 'off' && { long: false as const }), gap: number('gap', 120), spent: 0, seconds: 0, failed: 0, said: [], visits: checkVisits(JSON.parse(readFileSync(ask.visitors ?? join(import.meta.dirname, 'visitors.json'), 'utf8'))) }), days: number('days', old?.days ?? 10), dollars: number('dollars', old?.dollars ?? 1), ended: '' }
+    const trial: Trial = { ...(old ?? { start, now: start, model, dreams, ...(env.GROW && { grow: env.GROW }), ...(ask.plans === 'off' && { long: false as const }), gap: number('gap', 120), spent: 0, seconds: 0, failed: 0, said: [], visits: checkVisits(JSON.parse(readFileSync(ask.visitors ?? join(import.meta.dirname, 'visitors.json'), 'utf8'))) }), days: number('days', old?.days ?? 10), dollars: number('dollars', old?.dollars ?? 1), ended: '' }
     if (old?.died) { console.log(`His life has ended: ${old.died}. It does not go on.`); write(); process.exit(0) }
     mkdirSync(dir, { recursive: true }); save(file, trial)
     let enough = false

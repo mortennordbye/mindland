@@ -1,0 +1,231 @@
+/** All that "grow" adds to one world, behind its flags: his drive, the kinds of stuff, the laws, the judge and the ground. world.ts, trying.ts and own.ts ask here. With no flag, and no file of it in the folder, nothing of it is there. */
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
+import { ACTIONS, plainOf, STUFF, stuff, stuffIn, type Action, type Have } from '../shared/craft.ts'
+import { grows } from '../shared/grow.ts'
+import { heatOf, MOST_OF, type Law, type Question } from '../shared/laws.ts'
+import { HUES, LIMITS, type Kind, type Prop } from '../shared/matter.ts'
+import { does, partsIn } from '../shared/own.ts'
+import { careAt } from '../shared/drive.ts'
+import { kindLook, MOST_LOOKS, type Kinds } from '../shared/kinds.ts'
+import { meansOfFire } from '../shared/fire.ts'
+import { homesOf, type Built } from '../shared/made.ts'
+import { funAt, type Activity, type State, type View, type Way } from '../shared/state.ts'
+import { putOver } from '../shared/land.ts'
+import { Earth } from './earth.ts'
+import { CANON_KINDS } from '../shared/canon.ts'
+import { RULES, type Lie } from '../shared/deposits.ts'
+import { isRawPlace, rawAt } from '../shared/raws.ts'
+import { Drives } from './drives.ts'
+import type { Invention } from './inventions.ts'
+import type { Judge } from './judge.ts'
+import { LawBook } from './lawbook.ts'
+import { knownOf, Matters } from './matters.ts'
+import { wallsOf, type Walls } from './walls.ts'
+
+/** What is true round him now. fire: one burns beside him. wet: rain or snow falls on him. */
+export type Round = { fire: boolean; water: boolean; sun: number; light: boolean; wet: boolean }
+/** What came of a law. uses and good are by the keys of STUFF. fresh: the kinds that this world did not have before. */
+export type Came = { uses: Have; good: Have; hours: number; sees: string; fresh: Kind[] }
+/** Words that no act of today knows. As long as the laws do not answer, he does not know how. */
+export const MIXES: Readonly<Record<string, { act: Action; more?: string }>> = {
+  mix: { act: 'press' }, stir: { act: 'press' }, blend: { act: 'press' }, wash: { act: 'float', more: 'water' }, soak: { act: 'float', more: 'water' }, rinse: { act: 'float', more: 'water' }, pour: { act: 'float', more: 'water' }, melt: { act: 'cook' },
+}
+/** What he does for his fire, in words that no act of today knows. */
+export const FEEDS = /^(add|bank|stoke|keep|tend|fuel|refuel|rekindle|relight|maintain)$/
+/** Acts that change stuff by itself. How sticks stand, lean, are tied or lie on each other is not in a question, so nobody can answer it. */
+const CHANGES: readonly Action[] = ['press', 'rub', 'hit', 'burn', 'cook', 'dry', 'hang', 'float', 'spread']
+const STANDS = /\b(stand\w*|lean\w*|upright|roof\w*|walls?|posts?|beams?|house|home|hut|shelter|den|fence|frame|door|floor|bed|nest|table|bench|chair|shelf|box|basket|trap|cage|cloak|blanket|hat|rope|knot\w*|tie\w*|tied|bind\w*|bound|hold\w*|support\w*|bridge|raft|tower|heap|pile|stack\w*|row|ring|circle|path|spear|axe|handle|tool|swing|kite|toy|puppet|figure|digging|dig|shade|cover|sign|mark)\b/
+const BLOWN = /\b(blow\w*|bellows|fan(ning|ned)?)\b/, IN_FIRE = /\b(fire|flames?|embers?|coals?)\b/, WET = /\b(water|stream|river|pool|pond|lake|soak\w*|wash\w*|wet)\b/
+const LONGEST = 2 // hours. The rest of a long wait goes by without him: a try keeps his paws, and he must eat and sleep
+const ALONE: readonly Action[] = ['dry', 'hang', 'burn', 'cook', 'float'] // the sun, the fire and the water work on all of it at once
+const OWN = 'own' // in the place of the law: he put it together himself. It is no stuff of nature, so no question is about it
+const WHERE: Record<Lie, string> = { bank: 'Along the water', scar: 'Where the earth lies open in the slope', vein: 'In the rock that looks out of the hill', crust: 'On the flat ground', bed: 'Round a burnt tree', seep: 'Where something dark comes out of the ground' }
+const ID = /~[1-9a-z][0-9a-z]*/g
+
+/** What he does, in one word: the act of a try and of his work, and else the kind of what keeps his body busy. */
+export const doing = (a: Activity): string => (a.kind === 'try' || a.kind === 'work' ? a.act : a.kind === 'idle' ? '' : a.kind)
+const numbers = (k: object): Partial<Record<Prop, number>> => Object.fromEntries(Object.entries(k).flatMap(([p, v]) => (typeof v === 'number' && Object.hasOwn(LIMITS, p) ? [[p, v]] : p === 'hue' ? [[p, HUES.indexOf(v as never)]] : [])))
+/** No id may reach him or a window, also when some old text puts a key where a word belongs. */
+export const sayable = (text: string): string => (text.includes('~') ? text.replace(ID, id => (STUFF[id] ? plainOf(id) : id)) : text)
+
+/** Stands for a new kind in a thing that he built, for a window that is older than new kinds. */
+const LIKES: Record<string, string> = { grain: 'clay', rod: 'stick', sheet: 'bark', thread: 'vine', plate: 'flat stone', vessel: 'soft pot', drop: 'resin' }
+const like = (id: string) => LIKES[(STUFF[id] as Kind | undefined)?.shape ?? ''] ?? 'stone'
+/** An id can also stand inside a longer text, like the key of what he played with. */
+const word = (v: unknown): unknown => (typeof v === 'string' ? (v.includes('~') ? v.replace(ID, id => (STUFF[id] ? like(id) : id)) : v) : plain(v))
+const isId = (v: unknown): v is string => typeof v === 'string' && /^~[1-9a-z][0-9a-z]*$/.test(v)
+/** The same without new kinds: what lies in a heap is not there, and in a thing that he built another stuff stands for it. What does not change stays the same object. */
+function plain<T>(v: T): T {
+  if (!v || typeof v !== 'object') return v
+  if (Array.isArray(v)) { let other = false; const all = v.map(o => { const p = word(o); if (p !== o) other = true; return p }); return (other ? all : v) as T }
+  const out: Record<string, unknown> = {}
+  let other = false
+  for (const [k, o] of Object.entries(v)) {
+    if (isId(k) || k === 'ask') { other = true; continue }
+    const p = word(o), name = word(k) as string
+    if (p !== o || name !== k) other = true
+    out[name] = p
+  }
+  return (other ? out : v) as T
+}
+/** The ids that a part of the state names, in their order. */
+function idsIn(v: unknown, out: Set<string>): void {
+  if (typeof v === 'string') { if (v.includes('~')) for (const id of v.match(ID) ?? []) if (STUFF[id]) out.add(id) } else if (Array.isArray(v)) for (const o of v) idsIn(o, out)
+  else if (v && typeof v === 'object') for (const [k, o] of Object.entries(v)) { if (isId(k) && STUFF[k]) out.add(k); idsIn(o, out) }
+}
+/** A window gets the words and the look of each new kind that the state names, those near him first, and never what it really is. What the judge is asked stays here. With no new kind it is the same object. */
+export function named(v: View): View {
+  const s = v.state, a = s.activity, asks = a.kind === 'try' && !!a.then.ask, any = Object.keys(STUFF).at(-1)!.startsWith('~')
+  if (!asks && !any && !v.kinds) return v
+  const ids = new Set<string>(), far = (o: { x: number; z: number }) => (o.x - s.x) ** 2 + (o.z - s.z) ** 2, near = <T extends { x: number; z: number }>(all: T[]) => [...all].sort((a, b) => far(a) - far(b))
+  for (const o of [s.carry, s.wears, a, near(s.heaps), near(s.built), s]) idsIn(o, ids)
+  const kinds: Kinds = Object.fromEntries([...ids].slice(0, MOST_LOOKS).map(id => [id, v.kinds?.[id] ?? kindLook(STUFF[id] as Kind)])), { kinds: _, ...rest } = v
+  return { ...rest, ...(ids.size && { kinds }), ...(asks && { state: { ...s, activity: { ...a, then: { ...a.then, ask: undefined } } } }) }
+}
+/** The same for how it is now. With raw kinds in the land the state always says how much is gone of them: from that a window knows that it draws them. */
+export function drawable(v: View): View {
+  const n = named(v), { dug, ...rest } = n.state
+  return grows('matter') === !!dug ? n : { ...n, state: dug ? rest : { ...rest, dug: {} } }
+}
+/** For a page that was open before the windows knew new kinds. It would stop at the first one. */
+export function older(v: View): View { const { kinds, ...rest } = v; return kinds || v.state.dug ? { ...rest, state: plain(v.state) as State } : v }
+
+/** Can the question hold what he tries? Only stuff that changes by itself. A thing that he builds or puts somewhere, and stiff wood that lies there, is no such question. */
+function seen(q: Question, idea: string): boolean {
+  const p = (o: Question['of'][number], k: Prop) => o.props[k] ?? 0, wood = q.of.every(o => p(o, 'stiff') > 0.5 && p(o, 'long') > 0), some = (k: Prop, least: number) => q.of.some(o => p(o, k) >= least)
+  if (!CHANGES.includes(q.act) || (!['press', 'rub', 'burn', 'cook'].includes(q.act) && STANDS.test(idea.toLowerCase()))) return false // a paint for the wall is still a question about the paint
+  if (['dry', 'hang'].includes(q.act)) return some('wet', 0.1) && !some('long', 0.5)
+  if (q.act === 'burn' || q.act === 'cook') return true
+  if (wood) return false
+  if (q.act === 'hit') return some('hard', 0.6) || some('brittle', 0.4)
+  return q.of.length > 1 && ['sticky', 'dye', 'grain', 'wet', 'dissolves', 'bites', 'salt'].some(k => some(k as Prop, 0.3)) || q.act === 'float' && some('dissolves', 0.1)
+}
+
+export class Grown {
+  readonly drives?: Drives
+  #home = '' // which one he was told about
+  readonly matters?: Matters
+  readonly book?: LawBook
+  readonly earth?: Earth
+  judge: Judge | undefined
+  #send: (what: 'kind' | 'law', it: Kind | Law) => void
+  constructor(dir: string, send: (what: 'kind' | 'law', it: Kind | Law) => void = () => {}) {
+    this.#send = send
+    if (grows('drive')) this.drives = new Drives(dir)
+    // A life that has new kinds keeps them when the flag goes off again. Without them his heaps would hold something that nobody knows.
+    if (grows('matter') || existsSync(join(dir, 'matter.json'))) { this.matters = new Matters(dir); this.matters.matter.open() }
+    if (grows('laws')) this.book = new LawBook(dir, this.matters!.matter)
+    if (grows('ground')) this.earth = new Earth(dir); else putOver()
+  }
+  /** Another life lies in the folder from now on, or an older hour of this one. What the judge still says belongs to nobody. gives: the money of today, which is spent all the same. */
+  end(): LawBook['today'] | undefined { this.judge = undefined; this.close(); return this.book?.end() }
+  close(): void { this.matters?.matter.close(); this.earth?.close() }
+  /** The ground goes to the disk together with the world. The kinds are there before it, see answer(), and his drive goes with any file of the folder. world: writes world.json. */
+  save(state: State, world: () => void): void { if (this.earth) this.earth.save(state, world); else world() }
+
+  // ---- his drive
+
+  /** Two facts at most: how bored he is, and how his home looks when he is there. told() says that they reached him. */
+  tell(s: State, now: number): string[] {
+    const d = this.drives
+    if (!d) return []
+    const [home] = homesOf(s.built), at = home && Math.hypot(home.x - s.x, home.z - s.z) < 9 ? home : undefined, care = at && careAt(s.built, at.x, at.z)
+    if (at && at.id !== this.#home) { if (this.#home) d.settle(care!, now); this.#home = at.id } // another home: nothing to compare it with
+    return d.tell(funAt(s, now), now, care)
+  }
+
+  // ---- kinds
+
+  #met: Record<string, number> | undefined
+  /** He sees places with raw kinds. What this world did not have is in the table from now on, so its words stay the same. One sentence for each that is new to him: only what he sees. */
+  meets(things: Record<string, number>, now: number): string[] {
+    if (!this.matters || !grows('matter') || things === this.#met) return []
+    this.#met = things
+    const m = this.matters.matter, out: string[] = []
+    for (const raw of new Set(Object.keys(things).filter(isRawPlace).map(rawAt))) {
+      const kind = raw && !m.byIs(raw) && CANON_KINDS.find(k => k.is === raw), k = kind && m.add(kind, now)
+      if (!k) continue
+      this.#send('kind', k)
+      out.push(`${WHERE[RULES[raw].lie]} you see ${plainOf(k.id)}. You have not seen this before.`)
+    }
+    if (out.length) this.matters.save() // before anything of it can be in a heap
+    return out
+  }
+
+  /** The kind of a key of STUFF. */
+  #kind(key: string): Kind | undefined { return this.matters?.matter.byId(key) }
+  /** What he put together himself, when it is small, is a kind too. His own name for it never gets in: only what it is made of. */
+  own(b: Built, now: number): void {
+    if (!grows('matter') || !does(b).small) return
+    try {
+      const parts = Object.entries(partsIn(b)), of = parts.map(([k]) => this.#kind(k)?.is).filter(k => k !== undefined), kilos = parts.reduce((sum, [k, n]) => sum + stuff(k).kg * n, 0)
+      const props: Record<string, number> = {}
+      for (const [k, n] of parts) for (const [p, v] of Object.entries(numbers(this.#kind(k) ?? stuff(k)))) if (!['kg', 'hue', 'food', 'drink', 'keeps', 'risk', 'melts', 'fires'].includes(p)) props[p] = (props[p] ?? 0) + (v * stuff(k).kg * n) / kilos
+      const m = this.matters!.matter, had = m.size, k = m.add({ ...props, kg: kilos, is: `own thing of ${of.sort().join(' and ')}`.replace(/[^a-z' -]/g, ' ').slice(0, 40).trim(), shape: 'lump', depth: 1 + Math.max(0, ...parts.map(([k]) => this.#kind(k)?.depth ?? 0)), of, law: OWN }, now)
+      if (k && m.size > had) { this.matters!.save(); this.#send('kind', k) }
+    } catch (e) { this.#broken(e) }
+  }
+  /** His own name for a kind, by any word that means it. undefined: these are no words for a new kind. */
+  name(what: string, name: string): string | undefined {
+    const id = this.matters && stuffIn(what)
+    if (!id?.startsWith('~')) return
+    const m = this.matters!.matter
+    m.name(id, name)
+    const named = m.byId(id)?.named
+    if (!named || !name.toLowerCase().includes(named.toLowerCase())) return `"${name.slice(0, 40)}" cannot be its name. It means something else already, or it is no name.`
+    this.matters!.save()
+    return `For you it is "${named}" now.`
+  }
+  /** What he found out about the stuff that is in his paws and beside him. What he put together himself is told elsewhere. */
+  known(have: Have, ways: readonly Way[]): string[] { return this.matters?.matter.size ? knownOf(have, ways, this.matters.matter) : [] }
+
+  // ---- laws
+
+  /** The question that this try is. undefined: something is missing that he can see himself, like a fire or water, and the answer of today says it. */
+  question(act: Action, have: Have, words: string, at: Round, all: Have = have): Question | undefined {
+    if (!this.book || !ACTIONS.includes(act)) return
+    const t = words.toLowerCase(), hot = act === 'burn' || act === 'cook', fire = hot || IN_FIRE.test(t), wet = act === 'float' || WET.test(t), keys = Object.keys(have)
+    const inPot = keys.length > 1 && !!have.pot || !!all.pot && !have.pot && (act === 'cook' || /\bpot\b/.test(t)), of = keys.filter(k => !(inPot && k === 'pot'))
+    if (!of.length || of.length > MOST_OF || (hot && !at.fire) || (wet && !at.water && !(inPot && act === 'cook')) || (['dry', 'hang'].includes(act) && at.wet)) return
+    const kinds = of.map(k => this.#kind(k))
+    if (kinds.some(k => !k || k.law === OWN)) return
+    return {
+      act, of: kinds.map((k, i) => ({ is: k!.is, n: have[of[i]!]!, kg: stuff(of[i]!).kg, props: numbers(k!) })),
+      around: { heat: heatOf({ fire: fire && at.fire, coal: false, walls: 0, blown: BLOWN.test(t), sun: at.sun }), water: wet, air: meansOfFire(t) === 'coal' ? 'closed' : BLOWN.test(t) ? 'blown' : 'open', light: at.light, ...(inPot && { vessel: this.#kind('pot')!.is }) },
+    }
+  }
+  /** What nature does with it, when a law covers it. A law that cannot be used, also because the table is full, is none: he gets the answer of today. */
+  answer(q: Question, now: number): Came | undefined {
+    try {
+      const m = this.matters!.matter, had = m.size, hit = this.book!.find(q)
+      if (!hit || (!hit.law.gives.length && hit.law.inputs.every(i => i.stays))) return // "nothing comes of it" is no better than what he hears today, and that can have a hint
+      // The work of his paws has an end. He does so many rounds as fit into it, and the rest of his stuff stays.
+      const most = ALONE.includes(q.act) ? hit.rounds : Math.max(1, Math.floor(LONGEST / hit.law.hours)), r = this.book!.work(hit.rounds > most ? { ...q, of: q.of.map(o => ({ ...o, n: Math.min(o.n, (hit.law.inputs.reduce((n, i) => Math.max(n, i.n), 1)) * most) })) } : q, now)
+      if (!r) return
+      const fresh = Object.keys(r.gives).filter(k => k.startsWith('~')).map(k => m.byId(k)!).filter(k => k.at === now && k.law === r.law.id && !this.#told.has(k.id))
+      if (m.size > had) this.matters!.save() // at once: a heap must never name a kind that a power cut took away
+      for (const k of fresh) { this.#told.add(k.id); this.#send('kind', k) }
+      this.#send('law', r.law)
+      return { uses: r.uses, good: r.gives, hours: Math.min(LONGEST, r.hours), sees: r.sees, fresh }
+    } catch (e) { this.#broken(e) }
+  }
+  #told = new Set<string>() // the kinds that were sent
+  /** A law makes something of this, and he only has too little of it. */
+  tooLittle(q: Question): boolean { return this.book!.tooLittle(q) }
+  /** Nobody knows what comes of it. true: the judge thinks about it while he works. false: it is written down as an open question. */
+  asks(q: Question, now: number, idea = ''): boolean {
+    try {
+      if (!seen(q, idea)) return false
+      if (this.book!.knows(q)) return false
+      if (this.book!.refused(q)) { this.book!.refuse(q, now); return false }
+      if (this.judge?.can) { void this.judge.decide(q); return true }
+      this.book!.wall(q, this.judge ? 'no money' : 'no answer', now)
+    } catch (e) { this.#broken(e) }
+    return false
+  }
+  #broken(e: unknown): undefined { console.error('The laws:', e instanceof Error ? e.message : e) }
+
+  /** The list for the workshop, without a word of his. */
+  walls(inventions: readonly Invention[], day: number): Walls | undefined { return grows('walls') && this.book ? wallsOf({ book: this.book, matter: this.matters!.matter, inventions, day }) : undefined }
+}

@@ -65,6 +65,8 @@ export class Sources {
   #far = new THREE.Vector3(1e6, 0, 0)
   #last = 0
   #seen: State['taken'] | null = null
+  /** He changed the ground: all of it is put on it again. */
+  again() { this.#seen = null; this.#bushes.key = '?'; for (const k of this.#kinds) k.key = '?' }
   /** The shadows must be drawn again. */
   changed = 0
 

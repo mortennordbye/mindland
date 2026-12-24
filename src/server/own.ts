@@ -1,3 +1,4 @@
+import { JOY } from '../shared/drive.ts'
 import { waterNear, type Pt } from '../shared/land.ts'
 import { HOUR } from '../shared/clock.ts'
 import { ACTIONS, actOf, fuelOf, list, plainOf, stuff, stuffIn, type Action, type Have } from '../shared/craft.ts'
@@ -13,7 +14,7 @@ import type { Try } from './trying.ts'
 /** What the trying lends to this file. */
 export type Hands = {
   body: Body; use(h: Have): void; lay(what: string, n: number): void; goals(): Pt[]; skill(): number; taken(name: string): boolean
-  do(act: Action, hours: number, then: Then): void; fail(act: Action, says: string): string; again(t: Try, lend: string, worn: (much: number) => void): string
+  do(act: Action, hours: number, then: Then): void; fail(act: Action, says: string): string; noFire(): string; again(t: Try, lend: string, worn: (much: number) => void): string
 }
 const NEAR = 3, SMELLS = 9 // metres: what lies beside him, and from where he sees that it falls to pieces
 const MOST_IN = 26, HEAVIEST = 45 // pieces and kilos in one thing
@@ -91,7 +92,7 @@ export class Owns {
     if (b.held && s.holding && s.holding !== b.id) b = this.#before(b)
     if (b.held) s.holding = b.id
     s.built = old ? s.built.map(o => (o.id === b.id ? b : o)) : [...s.built, b]
-    if (!old) { this.#h.body.proud(8); this.#h.body.enjoy(b.name, 15); this.#room(b) }
+    if (!old) { this.#h.body.proud(8); this.#h.body.enjoy(b.name, this.#h.body.grown?.drives ? JOY.made : 15, `own ${b.how} ${Object.keys(partsIn(b)).sort().join()}`); this.#h.body.grown?.own(b, this.#now); this.#room(b) }
   }
 
   // ---- changing it, and trying it out
@@ -149,7 +150,7 @@ export class Owns {
   }
   #burn(b: Built): string {
     const s = this.#s, now = this.#now, fire = s.fires.find(f => f.until > now && Math.hypot(f.x - s.x, f.z - s.z) < 2), h = partsIn(b)
-    if (!fire) return this.#h.fail('burn', 'There is no fire here that burns.')
+    if (!fire) return this.#h.fail('burn', this.#h.noFire())
     if (!does(b).burns) { this.#worn(b, 0.2); this.#h.do('burn', 0.1, { event: `Tried out ${theOwn(b.name)}` }); return `${big(theOwn(b.name))} gets black at the edges. It does not burn, and you take it out again.` }
     this.#gone(b)
     for (const [k, n] of Object.entries(h)) if (!stuff(k).burns) this.#h.lay(k, n)

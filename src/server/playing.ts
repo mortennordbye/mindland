@@ -1,7 +1,7 @@
 import { BIRDS, birdAt, hogAt, stayOf } from '../shared/animals.ts'
 import { DAY, HOUR } from '../shared/clock.ts'
 import { list, namesIn, parse, groupIn, plainOf, stuff, stuffIn, STUFF, type Action, type Have, type Skill } from '../shared/craft.ts'
-import { ground, height, treesNear, waterNear, WATER, type Pt } from '../shared/land.ts'
+import { ground, height, treesNear, water as levelAt, waterNear, WATER, type Pt } from '../shared/land.ts'
 import { distanceTo, exposure, hash, type Heap } from '../shared/made.ts'
 import { amountAt, sourcesNear, take } from '../shared/nature.ts'
 import { across, blownDown, breaks, canGet, drifting, echoes, endOf, filledBy, FILLS, floating, floats, flowAt, flying, freshPlay, highOf, HOLE_STAYS, light, openWater, POOL, rise, rolling, rolls, runsOver, shaky, sinking, skipping, smallFish, softGround, TALL, TIGHT, tight, TRAIL_STAYS, drop, weighs, whereIs, WIDEST, windWay, type Dam, type Going, type Play, type Spot, type Tower } from '../shared/play.ts'
@@ -135,7 +135,7 @@ export class Playing {
   #joy(kind: string, how: string, fact = '') {
     const p = this.#p, s = this.#s, b = this.#b, key = `play ${kind}: ${how}`, last = p.last[kind], fresh = !(key in s.known), other = !fresh && last?.how !== how, times = last?.how === how ? last.times + 1 : 1
     if (fresh) { b.proud(6); b.touch(3) } else if (other) { b.proud(2); b.touch(1) }
-    b.enjoy(key, fresh ? 20 : other ? 11 : Math.max(1, 8 - 2 * times))
+    b.enjoy(key, fresh || b.grown?.drives ? 20 : other ? 11 : Math.max(1, 8 - 2 * times)) // his drive counts by itself how often it was the same
     this.#set({ last: { ...p.last, [kind]: { how, times } } })
     if (fresh && fact) b.changed(`Found out that ${fact}`)
   }
@@ -188,7 +188,7 @@ export class Playing {
     const [x, z] = g.path[Math.min(5, g.path.length - 1)]!, them = many ? 'them' : 'it'
     return flowAt(g.path[0]![0], g.path[0]![1]) ? `The stream takes ${them} along, ${sideOf(this.#s, x, z)}, and ${many ? 'they turn' : 'it turns'} slowly round.` : `The water stands still here. ${many ? 'They hardly move' : 'It hardly moves'}.`
   }
-  #sank(names: string[], many: boolean, g: Going) { const [x, z] = g.path.at(-1)!, deep = !g.item && WATER - ground(x, z) > DEEP; return `The ${list(names)} ${many ? 'go' : 'goes'} down at once. ${deep ? `The water is dark there, and you do not see ${many ? 'them' : 'it'} any more.` : `You see ${many ? 'them' : 'it'} on the ground under the water.`}` }
+  #sank(names: string[], many: boolean, g: Going) { const [x, z] = g.path.at(-1)!, deep = !g.item && levelAt(x, z) - ground(x, z) > DEEP; return `The ${list(names)} ${many ? 'go' : 'goes'} down at once. ${deep ? `The water is dark there, and you do not see ${many ? 'them' : 'it'} any more.` : `You see ${many ? 'them' : 'it'} on the ground under the water.`}` }
 
   #throw(o: Thing, words: string, skip: boolean): string {
     const s = this.#s, now = this.#now, id = o.item?.id, name = this.#name({ ...o, n: 1 }), kg = weighs(o.what, id), skill = this.#g.skill('throwing'), luck = this.#luck('throw')
@@ -247,7 +247,7 @@ export class Playing {
   /** To the nearest water, or where the most of it lies in one line. */
   #waterWay(reach: number, long: boolean): { way: number; d: number } | undefined {
     const s = this.#s, all: { way: number; d: number; open: number }[] = []
-    for (let i = 0; i < 48; i++) { const way = s.heading + (i / 48) * 2 * Math.PI; for (let d = 0.6; d < reach; d += 0.3) if (ground(s.x + Math.sin(way) * d, s.z + Math.cos(way) * d) < WATER - 0.05) { all.push({ way, d, open: long ? openWater(s.x + Math.sin(way) * d, s.z + Math.cos(way) * d, way) : 0 }); break } }
+    for (let i = 0; i < 48; i++) { const way = s.heading + (i / 48) * 2 * Math.PI; for (let d = 0.6; d < reach; d += 0.3) if (ground(s.x + Math.sin(way) * d, s.z + Math.cos(way) * d) < levelAt(s.x + Math.sin(way) * d, s.z + Math.cos(way) * d) - 0.05) { all.push({ way, d, open: long ? openWater(s.x + Math.sin(way) * d, s.z + Math.cos(way) * d, way) : 0 }); break } }
     return all.sort((a, b) => (long ? Math.min(b.open, 12) - Math.min(a.open, 12) + (a.d - b.d) * 1.5 : a.d - b.d))[0]
   }
   #atTree(o: Thing, name: string, words: string, reach: number, paw: (way: number) => Spot, skill: number): string | undefined {
@@ -321,7 +321,7 @@ export class Playing {
     const s = this.#s
     for (const d of [0.75, 1, 1.25]) for (const off of [0, 0.5, -0.5, 1, -1, 1.7, -1.7, 2.5, -2.5]) {
       const x = s.x + Math.sin(s.heading + off) * d, z = s.z + Math.cos(s.heading + off) * d
-      if (!this.#b.blocked(x, z) && ground(x, z) > WATER + 0.05 && Math.abs(ground(x + 0.15, z) - ground(x - 0.15, z)) + Math.abs(ground(x, z + 0.15) - ground(x, z - 0.15)) < 0.14 && !s.built.some(b => !b.held && distanceTo(b, x, z) < 0.3) && !s.heaps.some(h => !h.in && far(h.x - x, h.z - z) < 0.45) && !s.fires.some(f => far(f.x - x, f.z - z) < 0.8) && !this.#p.towers.some(t => far(t.x - x, t.z - z) < 0.5)) return { x: Math.round(x * 1000) / 1000, z: Math.round(z * 1000) / 1000 }
+      if (!this.#b.blocked(x, z) && ground(x, z) > levelAt(x, z) + 0.05 && Math.abs(ground(x + 0.15, z) - ground(x - 0.15, z)) + Math.abs(ground(x, z + 0.15) - ground(x, z - 0.15)) < 0.14 && !s.built.some(b => !b.held && distanceTo(b, x, z) < 0.3) && !s.heaps.some(h => !h.in && far(h.x - x, h.z - z) < 0.45) && !s.fires.some(f => far(f.x - x, f.z - z) < 0.8) && !this.#p.towers.some(t => far(t.x - x, t.z - z) < 0.5)) return { x: Math.round(x * 1000) / 1000, z: Math.round(z * 1000) / 1000 }
     }
   }
 
@@ -430,7 +430,7 @@ export class Playing {
   #rests(g: Going) {
     const s = this.#s, now = this.#now, [x, z] = g.path.at(-1)!, item = g.item ? s.items.find(i => i.id === g.item) : undefined, near = this.#near({ x, z }) < SEES && this.#awake, name = g.has ? 'small boat' : item?.name ?? (STUFF[g.what] ? this.#name({ what: g.what, n: g.n }) : ''), many = !g.has && !item && g.n > 1
     let heap: string | undefined
-    if (g.item ? !item : !canGet(x, z, 1.3) || (g.how === 'sinks' && WATER - ground(x, z) > DEEP)) return // deep in the water it is gone
+    if (g.item ? !item : !canGet(x, z, 1.3) || (g.how === 'sinks' && levelAt(x, z) - ground(x, z) > DEEP)) return // deep in the water it is gone
     if (!item) heap = this.#lay(g.has ?? { [g.what]: g.n }, x, z, g.old ?? 0, g.how === 'floats' || g.how === 'sinks' ? 1 : 0)
     if (g.how !== 'floats') return // he saw where it went when he did it
     const where = g.end === 'stone' ? `${many ? 'hang' : 'hangs'} at a stone in the water` : g.end === 'dam' ? `came to your dam and ${many ? 'stay' : 'stays'} there` : g.end === 'still' ? `came into still water and ${many ? 'lie' : 'lies'} at its edge` : `came to the bank and ${many ? 'lie' : 'lies'} there`

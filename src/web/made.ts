@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { ground } from '../shared/land.ts'
+import { asMade, ground } from '../shared/land.ts'
 import { HOUR } from '../shared/clock.ts'
 import { stuff } from '../shared/craft.ts'
 import { CROPS, deckY, design, done, HIGH, homesOf, HU, HV, level, outOf, partOf, ROPE, hash, standing, swingAngle, within, type Built, type Crop, type Home } from '../shared/made.ts'
@@ -8,8 +8,9 @@ import type { Drawing, Row, State } from '../shared/state.ts'
 import { air, material, NO_MIRROR, tinted } from './garden.ts'
 import { rolls } from '../shared/apart.ts'
 import { goodsKey, heap, LEAF, piece, REED, STRAW } from './goods.ts'
+import { kindSkin } from './newkind.ts'
 import { Hearth, inPaw } from './hearth.ts'
-import { covers, housePart, madeOf, shelterPart } from './home.ts'
+import { covers, housePart, inColour, madeOf, shelterPart } from './home.ts'
 import { BARK, DARK, LIGHT, lying, ONE, Parts, turned, UP, type Kind, type Made as Shapes, type V3 } from './parts.ts'
 import { ownThing } from './own.ts'
 import { atWork, FRAME, frameParts, leaning, placeOf } from '../shared/work.ts'
@@ -20,10 +21,12 @@ const DOWN = 0.3 // legs go into the ground, for a slope
 const FLAT = (of: string) => (stuff(of)?.flat ?? 0) >= 0.7 && !!stuff(of)?.stiff
 /** A flat side of boards, of bark, or of round wood when he has nothing better. */
 function top(o: Parts, b: Built, w: number, d: number, y: number, role = 'top') {
+  inColour(o, b, role, () => {
   const of = madeOf(b, role)
   if (of === 'bark') for (let i = 0; i < Math.max(1, Math.round(w / 0.4)); i++) { const n = Math.max(1, Math.round(w / 0.4)); o.bark(w / n + 0.05, d, [-w / 2 + (i + 0.5) * (w / n), y, 0], [-H, 0, 0], undefined, false) }
   else if (FLAT(of) || !of) { const n = Math.max(2, Math.round(d / 0.16)); for (let i = 0; i < n; i++) o.board(w, 0.035, d / n - 0.01, [0, y, (i - (n - 1) / 2) * (d / n)]) }
   else { const r = of === 'log' ? 0.075 : of === 'pole' ? 0.036 : 0.02, n = Math.max(2, Math.round(d / (2 * r))); for (let i = 0; i < n; i++) { const z = (i - (n - 1) / 2) * (d / n); o.pole([-w / 2, y - r * 0.4, z], [w / 2, y - r * 0.4, z], r) } }
+  })
 }
 /** Soft things that lie in a bed. */
 function soft(o: Parts, of: string, w: number, d: number, y: number) {
@@ -90,10 +93,10 @@ function model(o: Parts, b: Built, rows: Row[] = []) {
       for (const z of [-1, 1]) o.pole([-w / 2, h - 0.04, z * (d / 2 - 0.05)], [w / 2, h - 0.04, z * (d / 2 - 0.05)], 0.042)
       for (let i = 0; i < 9; i++) o.pole([-w / 2 + 0.12 + i * ((w - 0.24) / 8), h, -d / 2 + 0.02], [-w / 2 + 0.12 + i * ((w - 0.24) / 8), h, d / 2 - 0.02], 0.026)
       o.pole([-w / 2 + 0.05, 0.47, -d / 2 + 0.02], [-w / 2 + 0.05, 0.47, d / 2 - 0.02], 0.028)
-      soft(o, madeOf(b, 'soft'), w - 0.16, d - 0.14, h + 0.02)
+      inColour(o, b, 'soft', () => soft(o, madeOf(b, 'soft'), w - 0.16, d - 0.14, h + 0.02))
       break
     }
-    case 'bed of leaves': soft(o, madeOf(b, 'soft'), w, d, 0); break
+    case 'bed of leaves': inColour(o, b, 'soft', () => soft(o, madeOf(b, 'soft'), w, d, 0)); break
     case 'latrine': {
       const n = b.mix.screen ? 15 : 0
       o.plain(new THREE.CircleGeometry(0.27, 20).rotateX(-H), 0x0d0907, [0, 0.035, 0.1]); for (let i = 0; i < 12; i++) { const a = i * 0.524; o.stone(0.12, [Math.cos(a) * 0.36, 0.01, 0.1 + Math.sin(a) * 0.36], 0.45, [0.55, 0.4, 0.28], false) }
@@ -208,6 +211,8 @@ type Set = { key: string; all: THREE.Group; front: THREE.Group; home?: Home }
 /** How much of a part is done now, with the work that he does at this moment. */
 export const doneNow = (b: Built, a: State['activity'], now: number) => (b.what === 'roof' && b.left === b.work && !b.mix.cover ? 0.07 /* only its wood lies there */ : a.kind === 'work' && a.id === b.id && b.work ? 1 - Math.max(0, b.left - (Math.max(0, Math.min(now, a.until) - a.start) / HOUR) * a.rate) / b.work : done(b))
 
+/** How high the ground is where a thing is, for its key. Nothing on ground that he did not change. */
+const lifted = (o: { x: number; z: number }) => { const by = ground(o.x, o.z) - asMade(() => ground(o.x, o.z)); return by ? `^${by.toFixed(2)}` : '' }
 /** Everything that he makes and uses with his paws. Each home, all other things and all heaps are some meshes, one for each material, and are made again only when they look different. */
 export class Made {
   root = new THREE.Group()
@@ -248,7 +253,7 @@ export class Made {
   constructor(flower: Flower) {
     const wood = tinted('rough_wood', 1, 1, 1), stone = tinted('grey_plaster', 1, 1, 1)
     wood.vertexColors = stone.vertexColors = true; wood.side = THREE.FrontSide
-    this.#m = { wood, stone, plain: material({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.75 }, { through: 0.25 }), glow: new THREE.MeshBasicMaterial() }
+    this.#m = { wood, stone, plain: material({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.75 }, { through: 0.25 }), glow: new THREE.MeshBasicMaterial(), kind: kindSkin(false), clear: kindSkin(true) }
     this.#flower = flower
     this.hearth = new Hearth(this.#m)
     this.root.add(this.#carried, this.#load.on, this.#light, this.hearth.root)
@@ -314,7 +319,9 @@ export class Made {
     return true
   }
   #drop(s: Set) { for (const g of [s.all, s.front]) { g.removeFromParent(); g.traverse(o => { if (o instanceof THREE.Mesh) o.geometry.dispose() }) } }
-  #look(b: Built, far: number) { return `${b.id}${b.side ?? ''},${b.x.toFixed(2)},${b.z.toFixed(2)},${b.turn.toFixed(2)},${b.what === 'frame' ? `${frameParts(b, far)}/${leaning(b)}` : Math.ceil(far * 14)},${Math.round(b.wear * 5)},${Object.values(b.mix).map(m => m.of + Math.round((9 * m.has) / m.need) + (m.parts && b.what === 'own' ? b.how + JSON.stringify(m.parts) : '')).join('.')},${b.words ?? ''}` }
+  /** He changed the ground: what stands or lies on it is looked at again. */
+  again() { this.#last.built = null }
+  #look(b: Built, far: number) { return `${b.id}${b.side ?? ''}${lifted(b)},${b.x.toFixed(2)},${b.z.toFixed(2)},${b.turn.toFixed(2)},${b.what === 'frame' ? `${frameParts(b, far)}/${leaning(b)}` : Math.ceil(far * 14)},${Math.round(b.wear * 5)},${Object.values(b.mix).map(m => m.of + Math.round((9 * m.has) / m.need) + (m.parts && b.what === 'own' ? b.how + JSON.stringify(m.parts) : '')).join('.')},${b.words ?? ''}` }
 
   /** Makes what looks different now. */
   #make(s: State, now: number) {
@@ -333,7 +340,7 @@ export class Made {
     this.#many('work', works ? [one(works)] : [], levels)
     ids.add('heaps')
     const kept = (h: State['heaps'][number]) => (h.in ? things.find(b => b.id === h.in && b.what === 'shelf') : undefined)
-    this.#many('heaps', s.heaps.map(h => ({ id: h.id, key: `${h.id}${h.in ?? ''}${kept(h)?.turn.toFixed(2) ?? ''}${h.x.toFixed(1)},${h.z.toFixed(1)},${goodsKey(h.has)}`, make: all => {
+    this.#many('heaps', s.heaps.map(h => ({ id: h.id, key: `${h.id}${h.in ?? ''}${kept(h)?.turn.toFixed(2) ?? ''}${h.x.toFixed(1)},${h.z.toFixed(1)}${lifted(h)},${goodsKey(h.has)}`, make: all => {
       const b = kept(h)
       if (h.in && !b) return // in a box or a basket one does not see it
       if (!b) { all.begin({ id: h.id, craft: 1 }, new THREE.Matrix4().compose(new THREE.Vector3(h.x, standing(up, h.x, h.z), h.z), lying(up, h.x, h.z, hash(h.id) % 6, 0.35), ONE)); return heap(all, h.has) }

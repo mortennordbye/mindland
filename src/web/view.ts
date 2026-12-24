@@ -5,6 +5,7 @@ import { terrain } from '../shared/terrain.ts'
 import { homeAt, homesOf, local as placeIn, within } from '../shared/made.ts'
 import { clockTime, dayNumber, dayOf, hourOf, partOfDay, until } from '../shared/clock.ts'
 import { sits } from '../shared/gestures.ts'
+import { learn } from '../shared/kinds.ts'
 import { live, LOW, needs, type Needs, type State, type View } from '../shared/state.ts'
 import { shifted } from '../shared/beasts.ts'
 import { isLight, lightHours, seasonOf } from '../shared/seasons.ts'
@@ -58,8 +59,9 @@ let forgot = false
 renderer.domElement.addEventListener('webglcontextlost', () => { forgot = true })
 renderer.domElement.addEventListener('webglcontextrestored', () => { if (!eyes) location.reload() })
 // The news begin before the models are here, so the land is made in the same time.
+let told: View['ground'] // the world says all of it when the contact begins, and then only when it is another one
 let first: View | undefined, take: ((v: View) => void) | undefined, contact = (_: boolean) => {}
-if (!eyes) stream('news', { message: d => { const v = JSON.parse(d) as View; keepPlace(v.state.activity, v.place); if (!openLand(v.state)) return location.reload(); if (take) take(v); else first = v } }, ok => contact(ok))
+if (!eyes) stream('news?kinds', { message: d => { const v = JSON.parse(d) as View; learn(v.kinds); if (v.ground) told = v.ground; else if (told) v.ground = told; keepPlace(v.state.activity, v.place); if (!openLand(v.state)) return location.reload(); if (take) take(v); else first = v } }, ok => { if (ok) told = undefined; contact(ok) })
 const [garden, body] = await Promise.all([Garden.load(quality, pieces), file('raccoon.bin', 0, 0)])
 const raccoon = new Raccoon(body, eyes ? 2 : phone ? 14 : 22)
 const land = new Scene(renderer, raccoon, garden, quality)
@@ -72,11 +74,13 @@ if (eyes) {
   camera.layers.enable(NO_MIRROR)
   // The picture waits for all the land that he can see, so he never sees half of it.
   Object.assign(window, { see: async (v: View) => {
+    learn(v.kinds)
     const well = () => { if (forgot || renderer.getContext().isContextLost()) throw new Error('the graphics card forgot the pictures') } // the server then opens a new browser
     well()
     if (!openLand(v.state)) throw new Error('this is another world')
     await pieces.ready(v.state.x, v.state.z, quality.reach)
     garden.made.page(v.page?.title ?? null)
+    land.ground.take(v.ground)
     land.eyes(v.state, v.now, camera)
     const picture = renderer.domElement.toDataURL('image/jpeg', 0.82)
     well()
@@ -146,6 +150,7 @@ if (eyes) {
     cam.position.set(px, Math.max(y, height(px, pz)) + 3.6, pz); cam.lookAt(x, y + 0.9, z); cam.updateMatrixWorld()
     renderer.setPixelRatio(1); renderer.setSize(c.width, c.height, false)
     garden.made.page(v.page?.title ?? null)
+    land.ground.take(v.ground)
     land.update(v.state, v.now, 100, cam, true)
     renderer.shadowMap.needsUpdate = true
     renderer.render(land.scene, cam)
@@ -153,7 +158,7 @@ if (eyes) {
     settle = true
   }
   const atNow = () => { const v = past.now ?? view; return v && { s: v.state, now: past.now ? v.now : Date.now() + skew, way: past.way, been: past.been } }, flyTo = (x: number, z: number) => { if (!fly.on) { orbit.enabled = false; fly.start(); setFollow(false) } fly.to(x, z) }
-  const map = openMap({ tile: (how, i, j) => pieces.tile(how, i, j), shown: atNow, fly: flyTo, back: () => setFollow(true) })
+  const map = openMap({ tile: (how, i, j) => pieces.tile(how, i, j), shown: atNow, wet: () => land.ground.wet, fly: flyTo, back: () => setFollow(true) })
   setInterval(openThings({ map, shown: atNow, fly: flyTo }), 500)
   setInterval(refresh, 1000)
   setInterval(renew.look, 1000)
@@ -182,7 +187,7 @@ if (eyes) {
   })
   // The button is there when this address has the page behind the scenes. It lies over the garden, so you see him while you read.
   const eye: Eye = { // for the hand of the owner, which is a part of that page
-    canvas: renderer.domElement, world: () => (view && !past.on ? { s: view.state, now: Date.now() + skew } : undefined),
+    canvas: renderer.domElement, world: () => (view && !past.on ? { s: view.state, now: Date.now() + skew, kinds: view.kinds } : undefined),
     ray: (x, y) => { const p = new THREE.Vector3((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2, 0.5).unproject(camera), c = camera.position; return { from: c.toArray(), way: p.sub(c).normalize().toArray() } },
     screen: p => { const v = new THREE.Vector3(...p).project(camera); return v.z > 1 ? null : [((v.x + 1) / 2) * innerWidth, ((1 - v.y) / 2) * innerHeight] },
     kit: () => ({
@@ -262,6 +267,7 @@ if (eyes) {
     const then = past.frame(dt), v = then?.view ?? view, now = then?.now ?? Date.now() + skew, by = then ? 0 : shift
     // Light uses the shifted time, the body the real one.
     pieces.him = [raccoon.root.position.x, raccoon.root.position.z]
+    land.ground.take(v.ground)
     land.update(by ? shiftState(v, by) : v.state, now + by, then?.fresh || settle ? 100 : dt * (then?.rate ?? 1), camera)
     goal.copy(raccoon.root.position).y += 0.8
     const a = v.state.activity, walks = a.kind === 'walk'

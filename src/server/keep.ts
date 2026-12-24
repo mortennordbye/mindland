@@ -34,6 +34,10 @@ const waiting = new Map<string, () => unknown>(), lines = new Map<string, string
 let failed: string | undefined
 /** Why the last write did not work, or undefined when all is on the disk. */
 export const unsaved = () => failed
+/** Does this file still wait for the disk? */
+export const waits = (file: string) => waiting.has(file)
+/** It does not go to the disk by itself any more. Only for who writes it again at once. */
+export const drop = (file: string) => { waiting.delete(file) }
 const MOST = 5e6 // so much text can wait for a full disk
 
 /** One file that does not work must not hold up the others. */

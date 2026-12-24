@@ -20,6 +20,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          fetch-depth: 0 # the test of "all flags off" needs the version before
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
@@ -27,6 +28,9 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts
       - run: npm run check
+      # The last digit of a calculation is not the same on each kind of processor. So the version before lives its days here too, and the test compares like with like.
+      - name: The version before lives the same days on this processor
+        run: node tools/golden.ts "ref=$(node -p 'require("./test/golden.json").commit')"
       - run: npm test
       - run: npm run build
       - name: The manifests can be read

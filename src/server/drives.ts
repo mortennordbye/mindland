@@ -1,0 +1,54 @@
+import { join } from 'node:path'
+import { DAY } from '../shared/clock.ts'
+import { boredom, boredWords, careWords, did, fresh, met, type DriveFile } from '../shared/drive.ts'
+import { load, save, saveLater } from './keep.ts'
+import { setBack } from './pause.ts'
+
+const MOST_NO = 8 // things that did not work
+const KNOWN = 2 * DAY // before the file covers so much, nobody can say that his days were like each other
+
+/** drive.json in the folder of his life. It is a file of him, not of the world. */
+export class Drives {
+  #file: string
+  #f: DriveFile
+  #bored = 0 // how bored he was when he was last told. After a new start he can hear it once more
+  #opened = false
+  #then: (() => void) | undefined
+  constructor(dir: string) { this.#file = join(dir, 'drive.json'); this.#f = { ...fresh(), ...load<Partial<DriveFile>>(this.#file, {}) } }
+  get file(): DriveFile { return this.#f }
+  /** For World#enjoy: what this meeting gives now. id: the place or the thing itself, not its name. kind: what he does, as in did(). */
+  enjoy(id: string, much: number, now: number, kind = ''): number { this.#goesOn(now); const m = met(this.#f, id, much, now, kind); this.#set(m.drive); return m.much }
+  did(kind: string, pleased: number, now: number): void { this.#goesOn(now); this.#set(did(this.#f, kind, pleased, now)) }
+
+  /** He tried something, and it did not work. The same again is the same one, with what he saw the last time. */
+  failed(what: string, why: string, now: number): void { this.#set({ ...this.#f, no: [...(this.#f.no ?? []).filter(o => o.what !== what), { at: now, what, why }].slice(-MOST_NO) }) }
+
+  /** Once after each start. When nothing was written for more than a day, his drive was switched off, and nobody knows what he met in that time. */
+  #goesOn(now: number) { if (this.#opened) return; this.#opened = true; const last = Math.max(0, ...Object.values(this.#f.used).map(h => h.at), ...Object.values(this.#f.acts).map(h => h.at)); if (last && now - last > DAY)  this.#set({ ...this.#f, from: now }) }
+
+  /** How bored he is now, 0 to 1. 0 as long as too few of his days are written down to say it. */
+  bored(fun: number, now: number): number { this.#goesOn(now); return this.#f.from === undefined || now - this.#f.from < KNOWN ? 0 : boredom(this.#f, fun, now) }
+
+  /** The facts about himself for one thought: how bored he is, and how his place looks. care: careAt() of his home, when he is there. What he was told is only kept after told(). */
+  tell(fun: number, now: number, care?: number): string[] {
+    this.#goesOn(now)
+    const level = boredom(this.#f, fun, now), bored = this.#f.from === undefined || now - this.#f.from < KNOWN ? undefined : boredWords(level, this.#bored)
+    if (care !== undefined && !this.#f.care.at) this.settle(care, now) // the first look: there is no "before" yet
+    const place = care === undefined ? undefined : careWords(care, this.#f.care.level)
+    this.#then = () => { if (bored) this.#bored = level; if (place) this.settle(care!, now) }
+    return [bored, place].filter(t => t !== undefined)
+  }
+  told(): void { this.#then?.(); this.#then = undefined }
+  /** From here on his place is compared with this. Without a word: for a new home, where "before" would be another place. */
+  settle(care: number, now: number): void { this.#set({ ...this.#f, care: { at: now, level: care } }) }
+
+  /** For so long he could not act because of us, and his fun stood still. So what was new stays as new as it was. */
+  held(by: number): void { if (by > 0 && this.#any) { const f = this.#f, later = <T extends { at: number }>(r: Record<string, T>) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, { ...v, at: v.at + by }])); this.#set({ ...f, ...(f.from !== undefined && { from: f.from + by }), used: later(f.used), acts: later(f.acts) }) } }
+  /** The clock was wrong, and his world went back with it: see pause.ts. */
+  wentBack(now: number, by: number): void { this.#set(setBack(this.#f, now, by)) }
+
+  /** It goes to the disk with the next file of his folder, and that is the world after each change. */
+  #set(f: DriveFile) { this.#f = f; if (this.#any) saveLater(this.#file, f) }
+  get #any() { return Object.keys(this.#f.used).length > 0 } // before the first joy there is no file
+  save(): void { if (this.#any) save(this.#file, this.#f) }
+}

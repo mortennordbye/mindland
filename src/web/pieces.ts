@@ -1,10 +1,12 @@
 import * as THREE from 'three'
 import { openLand, PIECE, STEP, terrain, type Homeland } from '../shared/terrain.ts'
 import { holdSquare } from '../shared/stories.ts'
+import { changes } from './ground.ts'
+import { cutOut } from './ground-draw.ts'
 import { CELLS, COARSE, makePiece, makeTile, MIX, ROW, type Made, type Tile } from './worker.ts'
 
 /** A piece of the land that is in the picture. level: how fine its ground is drawn now. */
-export type Loaded = Made & { key: string; i: number; j: number; x: number; z: number; slot: number; level: number }
+export type Loaded = Made & { raw: Made; key: string; i: number; j: number; x: number; z: number; slot: number; level: number }
 /** Points of the grid from one point to the next, and up to how many metres from the camera. */
 const LEVELS = [{ step: 1, far: 16 }, { step: 2, far: 90 }, { step: 4, far: 180 }, { step: 8, far: Infinity }]
 const DEEP = 1.6 // the ground hangs down so far at each border, so that no gap shows between a fine and a coarse piece
@@ -43,6 +45,7 @@ function groundOf(m: Made, level: number): THREE.BufferGeometry {
   // A square is two triangles. On a steep bank the cut goes along the bank, or the rock wall looks like the teeth of a saw.
   const index = indexes[level]!.clone(), I = index.array as Uint16Array, at = (o: number) => p[3 * o + 1]!
   for (let b = 0, q = 0; b < n - 1; b++) for (let a = 0; a < n - 1; a++, q += 6) { const o = b * n + a; if (Math.abs(at(o + 1) - at(o + n)) - Math.abs(at(o) - at(o + n + 1)) > 0.3 * step) { I[q + 2] = I[q + 3] = o + n + 1; I[q + 4] = o + 1; I[q + 5] = o } }
+  cutOut(I, step, changes.hole(m.piece.i, m.piece.j))
   g.setIndex(index)
   const mid = (low - DEEP + high) / 2
   g.boundingSphere = new THREE.Sphere(new THREE.Vector3(PIECE / 2, mid, PIECE / 2), Math.hypot(PIECE / 2, PIECE / 2, high - mid))
@@ -176,7 +179,7 @@ export class Pieces {
     terrain().hold(m.piece); holdSquare(m.square)
     const d = this.#far(i, j, this.#at[0]!, this.#at[1]!)
     if (this.all.has(key) || d > this.reach + PIECE) return
-    const level = this.#level(d, -1), l: Loaded = { ...m, key, i, j, x: (i + 0.5) * PIECE, z: (j + 0.5) * PIECE, slot: this.#grounds[level]!.add(m), level }
+    const level = this.#level(d, -1), l: Loaded = { ...changes.piece(m), raw: m, key, i, j, x: (i + 0.5) * PIECE, z: (j + 0.5) * PIECE, slot: this.#grounds[level]!.add(m), level }
     this.all.set(key, l); this.changed++
     for (const w of this.#watchers) w.add(l)
   }
@@ -187,6 +190,8 @@ export class Pieces {
     while (this.#arrived.length && performance.now() < end) this.#add(this.#arrived.shift()!)
     this.#waits = this.#waits.filter(w => { const n = this.#missing(w.x, w.z, w.r).length; if (n) { w.most ??= n; w.share?.(1 - n / w.most); return true } w.done(); return false })
   }
+  /** He changed the ground of this piece. */
+  again(i: number, j: number) { const l = this.all.get(`${i},${j}`); if (!l) return; this.#grounds[l.level]!.drop(l.slot); Object.assign(l, changes.piece(l.raw)); l.slot = this.#grounds[l.level]!.add(l); this.changed++ }
   #drop(l: Loaded) { this.#grounds[l.level]!.drop(l.slot); this.all.delete(l.key); this.changed++; for (const w of this.#watchers) w.drop(l) }
 
   /** all: everything at once, for a picture that must be right. */

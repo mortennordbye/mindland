@@ -2,6 +2,7 @@
 import { blocked, cellPt, ground, height, inCave, land, landWith, nearestFree, reachedFrom, treesNear, waterNear, type Grid, type Place, type Pt } from './land.ts'
 import { DAY, dayOf } from './clock.ts'
 import { form, goodness, type Action, type FormName, type Mix, type Side, type Skill } from './craft.ts'
+import { bedAt } from './outcrops.ts'
 import { dryUnder, inTheWay, isOwn } from './own.ts'
 
 export const CROPS = ['carrots', 'tomatoes', 'beans', 'pumpkins'] as const
@@ -115,9 +116,9 @@ export const deckY = (b: Built, v: number) => {
 }
 const open = (b: Built) => b.what === 'bridge' && !b.held && b.left <= 0
 export const onDeck = (b: Built, x: number, z: number) => { if (!open(b)) return false; const [u, v] = local(b, x, z); return Math.abs(u) < DECK && Math.abs(v) < design(b.what).d / 2 + 0.1 }
-/** Height of what stands or lies at a point: the ground, a floor, or a bridge. */
+/** Height of what stands or lies at a point: the ground, raw nature on it, a floor, or a bridge. */
 export function standing(built: Built[], x: number, z: number): number {
-  const h = height(x, z)
+  const h = height(x, z) + bedAt(x, z)
   for (const b of built) {
     if (b.what === 'bridge' && onDeck(b, x, z)) return Math.max(h, deckY(b, local(b, x, z)[1]))
     if (b.what === 'floor' && done(b) > 0.5) {

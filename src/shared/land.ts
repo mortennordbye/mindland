@@ -4,11 +4,31 @@
  */
 import { KINDS, PIECE, STEP, terrain, WADE, WATER, type Cave, type Kind, type Rock, type Terrain, type Tree } from './terrain.ts'
 import { solidsNear, storiesAhead } from './stories.ts'
+import { outcropsIn } from './outcrops.ts'
+import { grows } from './grow.ts'
 
 export { WADE, WATER, type Cave, type Rock, type Tree }
 export type Pt = [x: number, z: number]
 /** high and far: how tall it is, and from how far he can see it. Only for natural places. id: its landmark, see landmarks.ts. */
 export type Place = { name: string; at: Pt; stand: Pt; surface?: number; high?: number; far?: number; id?: string }
+
+// ---- what he changed
+
+/** What he added to the land or took away, in metres, and how much higher the water stands at a point behind a wall of his. The world and the window each put their own here: see earth.ts and ground-live.ts. */
+type Over = { high(x: number, z: number): number; water(x: number, z: number): number; feet?(x: number, z: number): number } // feet: only in a picture. How much higher the stones and clods are there than the ground that all calculate with
+const NONE: Over = { high: () => 0, water: () => 0 }
+let over = NONE, made = false
+/** From now on this is what he changed. undefined: nothing. */
+export function putOver(o?: Over, only?: Over): void { // only: take this one away, and leave another one
+  if ((over === NONE && !o) || (only && only !== over)) return
+  over = o ?? NONE; changedWays = new WeakMap(); of = null
+}
+/** The land as the seed made it, for all that is chosen once and must stay: the landmarks, and where the animals live. */
+export function asMade<T>(f: () => T): T { if (made || over === NONE) return f(); made = true; try { return f() } finally { made = false } }
+/** How high the water stands at a point, when it is in the water there. */
+export const water = (x: number, z: number): number => WATER + (made ? 0 : over.water(x, z))
+/** Is there water at this point? */
+export const isWet = (x: number, z: number): boolean => ground(x, z) < water(x, z)
 
 /** The kinds of land. These words are for us: he sees what is there, and gives his own names. */
 export const AREAS = KINDS
@@ -17,11 +37,11 @@ export const areaAt = (x: number, z: number): Area => terrain().kindAt(x, z)
 /** How much a point belongs to a kind of land, 0 to 1. */
 export const belongs = (a: Area, x: number, z: number): number => terrain().kinds(x, z)[a]
 /** Height of the bare ground, also under water. */
-export const ground = (x: number, z: number): number => terrain().ground(x, z)
+export const ground = (x: number, z: number): number => terrain().ground(x, z) + (made ? 0 : over.high(x, z))
 /** Height of what he stands on. At a ford that is the bed of the river. What he built is in standing(), see made.ts. */
-export const height = ground
+export const height = (x: number, z: number): number => ground(x, z) + (made ? 0 : over.feet?.(x, z) ?? 0)
 /** How steep the ground is: metres up for each metre. */
-export const steep = (x: number, z: number) => { const t = terrain(), a = t.ground(x + 0.3, z) - t.ground(x - 0.3, z), b = t.ground(x, z + 0.3) - t.ground(x, z - 0.3); return Math.sqrt(a * a + b * b) / 0.6 }
+export const steep = (x: number, z: number) => { const a = ground(x + 0.3, z) - ground(x - 0.3, z), b = ground(x, z + 0.3) - ground(x, z - 0.3); return Math.sqrt(a * a + b * b) / 0.6 }
 export const treesNear = (x: number, z: number, r: number): Tree[] => terrain().treesNear(x, z, r)
 export const rocksNear = (x: number, z: number, r: number): Rock[] => terrain().rocksNear(x, z, r)
 /** Numbers that are the same in every window. */
@@ -64,7 +84,7 @@ function now<T>(work: Work<T>): T { for (;;) { const r = work.next(); if (r.done
 
 const CALM = PIECE / STEP
 /** The squares between the points of the ground where it is surely dry and not steep, also in the squares round them. Not on the side of a piece: that needs the next one. */
-function calmOf(h: Int16Array): Uint8Array {
+function calmOf(h: ArrayLike<number>): Uint8Array {
   const flat = new Uint8Array(CALM * CALM), out = new Uint8Array(CALM * CALM), row = CALM + 1, most = 0.73 * 1000 * STEP // so steep to one side, and as steep to the other, is less than what stops him
   for (let b = 0; b < CALM; b++) for (let a = 0; a < CALM; a++) {
     const k = b * row + a, p = h[k]!, q = h[k + 1]!, r = h[k + row]!, s = h[k + row + 1]!
@@ -113,7 +133,7 @@ function doorsOf(g: Grid, i: number, j: number, down: boolean): Door[] {
   return out
 }
 /** A small store for pieces: what nobody asked for the longest time goes first. */
-export function keeper<T>(most: number, make: (i: number, j: number) => T): ((i: number, j: number) => T) & { has(i: number, j: number): boolean } {
+export function keeper<T>(most: number, make: (i: number, j: number) => T): ((i: number, j: number) => T) & { has(i: number, j: number): boolean; forget(i: number, j: number): void } {
   const all = new Map<number, T>()
   let last: T | undefined, at = NaN
   const get = (i: number, j: number) => {
@@ -124,7 +144,7 @@ export function keeper<T>(most: number, make: (i: number, j: number) => T): ((i:
     all.set(key, v); at = key
     return last = v
   }
-  return Object.assign(get, { has: (i: number, j: number) => all.has(i * 4194304 + j) })
+  return Object.assign(get, { has: (i: number, j: number) => all.has(i * 4194304 + j), forget: (i: number, j: number) => { if (all.delete(i * 4194304 + j)) at = NaN } })
 }
 
 const KEEP = 200, KEEP_DOORS = 4000 // doors are small, and a long way needs many of them
@@ -137,11 +157,22 @@ class Ways implements Grid {
     const x0 = i * PIECE, z0 = j * PIECE, squares: Things['squares'] = Array.from({ length: Q * Q }, () => []), all: { x: number; z: number; r: number }[] = []
     for (const p of this.#t.piecesNear(x0 + PIECE / 2, z0 + PIECE / 2, PIECE / 2 + 3)) { for (const t of p.trees) all.push({ x: t.x, z: t.z, r: t.trunk }); for (const o of p.rocks) all.push(o) }
     if (this.#old) all.push(...solidsNear(i, j)) // the places with a story
+    if (this.#raw) all.push(...outcropsIn(i, j)) // the large stones of a vein, only with "matter"
     for (const o of all) for (let b = Math.max(0, Math.floor((o.z - o.r - z0) / SQUARE)); b <= Math.min(Q - 1, Math.floor((o.z + o.r - z0) / SQUARE)); b++) for (let a = Math.max(0, Math.floor((o.x - o.r - x0) / SQUARE)); a <= Math.min(Q - 1, Math.floor((o.x + o.r - x0) / SQUARE)); a++) squares[b * Q + a]!.push(o)
     return { squares, caves: this.#t.cavesNear(x0 + PIECE / 2, z0 + PIECE / 2, PIECE * 0.71 + 5) }
   })
   #old: boolean
-  constructor(t: Terrain, old = true) { this.#t = t; this.#old = old }
+  #own: boolean // with what he changed
+  #raw: boolean // with the large stones of raw kinds
+  constructor(t: Terrain, old = true, own = false, raw = false) { this.#t = t; this.#old = old; this.#own = own; this.#raw = raw }
+  #ground = (x: number, z: number) => (this.#own ? this.#t.ground(x, z) + over.high(x, z) : this.#t.ground(x, z))
+  /** The ground of this piece is another one now. */
+  forget(i: number, j: number) { this.nav.forget(i, j); for (const d of [this.#right, this.#down]) d.forget(i, j); this.#right.forget(i - 1, j); this.#down.forget(i, j - 1) }
+  /** The heights of a piece in millimetres, at each point. */
+  #heights(i: number, j: number): ArrayLike<number> {
+    const h = this.#t.piece(i, j).heights
+    return this.#own ? Float64Array.from(h, (v, k) => v + 1000 * over.high((i * CALM + (k % (CALM + 1))) * STEP, (j * CALM + Math.floor(k / (CALM + 1))) * STEP)) : h
+  }
   caves(x: number, z: number): Cave[] { const { caves } = this.#things(Math.floor(x / PIECE), Math.floor(z / PIECE)); return caves.length ? caves.filter(c => Math.abs(c.x - x) <= 4 && Math.abs(c.z - z) <= 4) : caves }
   blocked = (x: number, z: number): boolean => {
     const t = this.#t, i = Math.floor(x / PIECE), j = Math.floor(z / PIECE), near = this.#things(i, j)
@@ -151,12 +182,13 @@ class Ways implements Grid {
       const [u, v] = toCave(c, x, z)
       if (u * u + v * v <= (CAVE.out + 0.15) ** 2) return !(v > 0 ? Math.abs(u) < 1.05 : (u / CAVE.wide) ** 2 + (v / CAVE.deep) ** 2 < 0.8)
     }
-    const g = t.ground(x, z)
-    if (g < 0.1 && (g < WADE || t.ground(x + 0.2, z) < WADE || t.ground(x - 0.2, z) < WADE || t.ground(x, z + 0.2) < WADE || t.ground(x, z - 0.2) < WADE)) return true
-    return steep(x, z) > 1.05
+    const h = this.#ground, g = h(x, z), low = this.#own ? WADE + over.water(x, z) : WADE // behind a wall of his the water is deeper
+    if (g < 0.1 && (g < low || h(x + 0.2, z) < low || h(x - 0.2, z) < low || h(x, z + 0.2) < low || h(x, z - 0.2) < low)) return true
+    const a = h(x + 0.3, z) - h(x - 0.3, z), b = h(x, z + 0.3) - h(x, z - 0.3)
+    return Math.sqrt(a * a + b * b) / 0.6 > 1.05
   }
   nav = keeper<Nav>(KEEP, (i, j) => {
-    const free = new Uint8Array(CELLS), calm = calmOf(this.#t.piece(i, j).heights), { squares, caves } = this.#things(i, j), wide = SQUARE / CELL
+    const free = new Uint8Array(CELLS), calm = calmOf(this.#heights(i, j)), { squares, caves } = this.#things(i, j), wide = SQUARE / CELL
     for (let b = 0, c = 0; b < S; b++) for (let a = 0; a < S; a++, c++) {
       const x = (i * S + a) * CELL, z = (j * S + b) * CELL
       // On flat, dry ground only the trees and rocks can be in the way. This is most of the land, and it is much quicker.
@@ -179,25 +211,35 @@ class Ways implements Grid {
     }
   }
 }
-const all = new WeakMap<Terrain, Ways>()
-let last: Ways | null = null, of: Terrain | null = null
+const plain = new WeakMap<Terrain, Ways>(), withRaw = new WeakMap<Terrain, Ways>()
+let changedWays = new WeakMap<Terrain, { ways: Ways; grid: Grid; raw: boolean }>()
+let last: Ways | null = null, of: Terrain | null = null, was = false
+const bare = (t: Terrain): Ways => { const raw = grows('matter'), all = raw ? withRaw : plain; let w = all.get(t); if (!w) all.set(t, w = new Ways(t, true, false, raw)); return w }
+const gridOf = (w: Ways): Grid => ({ blocked: w.blocked, nav: w.nav, doors: w.doors, ready: (i, j, doors) => w.ready(i, j, doors) })
+function changedNow(t: Terrain) { const raw = grows('matter'); let w = changedWays.get(t); if (!w || w.raw !== raw) { const ways = new Ways(t, true, true, raw); changedWays.set(t, w = { ways, grid: gridOf(ways), raw }) } return w }
 function ways(): Ways {
-  const t = terrain()
-  if (t === of) return last!
-  let w = all.get(t)
-  if (!w) all.set(t, w = new Ways(t))
-  of = t
-  return last = w
+  const t = terrain(), raw = grows('matter')
+  if (made) return bare(t)
+  if (t === of && raw === was) return last!
+  of = t; was = raw
+  return last = over === NONE ? bare(t) : changedNow(t).ways
 }
-/** Where he can walk on the bare land. */
-export const land = (): Grid => ways()
+/** Where he can walk on the bare land. After a change of the ground it is another object, because all ways that were found before are kept with the old one. */
+export const land = (): Grid => (made || over === NONE ? ways() : changedNow(terrain()).grid)
+/** He changed the ground in this circle, or the water there stands higher or lower: only these pieces are looked at again. */
+export function groundIsNew(x: number, z: number, r: number): void {
+  if (over === NONE) return
+  const w = changedNow(terrain()), d = r + 0.8 // the slope of a point comes from what is beside it
+  for (let j = Math.floor((z - d) / PIECE); j <= Math.floor((z + d) / PIECE); j++) for (let i = Math.floor((x - d) / PIECE); i <= Math.floor((x + d) / PIECE); i++) w.ways.forget(i, j)
+  w.grid = gridOf(w.ways)
+}
 export const blocked = (x: number, z: number): boolean => ways().blocked(x, z)
 const first = new WeakMap<Terrain, Ways>()
 /** The same without the places with a story. The landmarks of the land ask here, so that none of them moves for such a place. */
 export const blockedByLand = (x: number, z: number): boolean => { const t = terrain(); let w = first.get(t); if (!w) first.set(t, w = new Ways(t, false)); return w.blocked(x, z) }
 
 /** The land with other rules near some spots: only the cells there are looked at again. */
-export function landWith(at: (x: number, z: number) => boolean, spots: { x: number; z: number; r: number }[], base: Grid = ways()): Grid {
+export function landWith(at: (x: number, z: number) => boolean, spots: { x: number; z: number; r: number }[], base: Grid = land()): Grid {
   const mine = new Map<string, typeof spots>(), navs = new Map<string, Nav>(), doors = new Map<string, Door[]>()
   for (const s of spots) for (let j = Math.floor((s.z - s.r) / PIECE); j <= Math.floor((s.z + s.r) / PIECE); j++) for (let i = Math.floor((s.x - s.r) / PIECE); i <= Math.floor((s.x + s.r) / PIECE); i++) mine.set(`${i},${j}`, [...(mine.get(`${i},${j}`) ?? []), s])
   const g: Grid = {
@@ -227,10 +269,9 @@ export function landWith(at: (x: number, z: number) => boolean, spots: { x: numb
 
 /** The nearest water within reach, or null. */
 export function waterNear(x: number, z: number, reach: number): Pt | null {
-  const t = terrain()
   for (let r = 0.2; r <= reach; r += 0.1) for (let i = 0; i < 24; i++) {
     const p: Pt = [x + Math.cos(i * 0.2618) * r, z + Math.sin(i * 0.2618) * r]
-    if (t.ground(...p) < WATER) return p
+    if (isWet(...p)) return p
   }
   return null
 }

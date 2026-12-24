@@ -11,6 +11,7 @@ import { words } from './memory.ts'
 import { Pages, type Page } from './pages.ts'
 import { called, Trying } from './trying.ts'
 import { does, isOwn, seatHere } from '../shared/own.ts'
+import type { Grown } from './grown.ts'
 import { isMat, matCalled, onBed, rolls, weighs } from '../shared/apart.ts'
 import { restsOn } from '../shared/clothes.ts'
 
@@ -18,7 +19,10 @@ import { restsOn } from '../shared/clothes.ts'
 export type Body = {
   readonly state: State; now(): number; changed(event?: string): void
   heavy(): string; blocked(x: number, z: number): boolean; face(p: Pt): void; start(a: Activity): void
-  proud(much: number): void; touch(much: number): void; enjoy(name: string, much: number): void
+  proud(much: number): void; touch(much: number): void
+  /** id: the thing or the place itself, when its name can be the name of another one too. */
+  enjoy(name: string, much: number, id?: string): void
+  readonly grown?: Grown // what the flags of "grow" add: see grown.ts
 }
 const REACH = 1.3
 const SIP = 0.25 // of a full basin, for one drink or one wash
@@ -164,7 +168,7 @@ export class Making {
     const b = this.#s.built.filter(b => !b.held && b.left <= 0 && design(b.what).seat && (!isOwn(b) || seatHere(b)) && distanceTo(b, ...this.#me()) < 1).sort((a, b) => distanceTo(a, ...this.#me()) - distanceTo(b, ...this.#me()))[0]
     return b && { on: b.id }
   }
-  sat(on: string) { const b = this.#s.built.find(b => b.id === on); if (b) { this.#b.enjoy(b.what === 'swing' ? 'swing' : b.name, b.what === 'swing' ? 35 : 15); this.#b.touch(b.what === 'swing' ? 3 : 1) } }
+  sat(on: string) { const b = this.#s.built.find(b => b.id === on); if (b) { this.#b.enjoy(b.what === 'swing' ? 'swing' : b.name, b.what === 'swing' ? 35 : 15, b.id); this.#b.touch(b.what === 'swing' ? 3 : 1) } }
 
   /** A stone basin holds the rain that fell into it. */
   basin(): Pt | undefined { const b = this.beside('stone basin'); return b && (b.water ?? 0) >= SIP ? [b.x, b.z] : undefined }
@@ -184,7 +188,7 @@ export class Making {
   ate(name: string) {
     const s = this.#s, good = s.pot?.name === name ? s.pot.good : 0.6, b = s.body
     b.warm = Math.min(100, b.warm + 25); b.calm = Math.min(100, b.calm + 10 + 15 * good)
-    this.#b.enjoy(name, 10 + 30 * good); this.#b.touch(2 + 6 * good)
+    this.#b.enjoy(name, 10 + 30 * good, `dish ${s.recipes.find(r => r.name === name)?.key ?? name}`); this.#b.touch(2 + 6 * good)
   }
 
   /** A name for a thing that he built, for his home, for a dish, a text, or something that he found out. */
@@ -213,7 +217,7 @@ export class Making {
       return `The dish is called "${to}" now. You know what goes in: ${r.key.replaceAll('+', ', ')}.`
     }
     const page = this.pages.find(what)
-    if (!page) return this.tries.nameWay(what, to) ?? `You made nothing that is called "${what}".`
+    if (!page) return this.tries.nameWay(what, to) ?? this.#b.grown?.name(what, to) ?? `You made nothing that is called "${what}".`
     if (this.pages.find(to)) return `Another text is already called "${to}".`
     const named = this.pages.rename(page, to)
     this.#b.changed()

@@ -4,6 +4,7 @@ import { openHand, type Eye } from './hand.ts'
 import { howHeIs } from './life.ts'
 import { doing, paint } from './words.ts'
 import { LOW, needs, type Drawing, type Needs, type View } from '../shared/state.ts'
+import { learn } from '../shared/kinds.ts'
 import { openLand } from '../shared/terrain.ts'
 import type { Step } from '../server/journal.ts'
 import type { Moment, Self } from '../server/memory.ts'
@@ -78,7 +79,7 @@ function linesOf(s: StepView): [Kind, string][] {
 }
 
 /** "claude-haiku-5-5" is "Haiku 5.5". When the model of the night thought by day, it says why. */
-const nameOf = (s: StepView) => { const [, name = '', of = ''] = /^claude-([a-z]+)-([\d-]+)$/.exec(s.model ?? '') ?? []; return [name ? `${name[0]!.toUpperCase()}${name.slice(1)} ${of.replaceAll('-', '.')}` : s.model ?? '', s.long === 'morning' ? 'after the night' : s.long ? 'because he was stuck' : ''].filter(Boolean).join(', ') }
+const nameOf = (s: StepView) => { const [, name = '', of = ''] = /^claude-([a-z]+)-([\d-]+)$/.exec(s.model ?? '') ?? []; return [name ? `${name[0]!.toUpperCase()}${name.slice(1)} ${of.replaceAll('-', '.')}` : s.model ?? '', s.long === 'morning' ? 'after the night' : s.long === 'bored' ? 'because he was bored' : s.long ? 'because he was stuck' : ''].filter(Boolean).join(', ') }
 function article(s: StepView): HTMLElement | null {
   const lines = linesOf(s).filter(([k]) => !filter.length || filter.includes(k))
   if (!lines.length) return null
@@ -104,6 +105,7 @@ function filters() { $('pick').append(...FILTERS.map(([name, kinds]) => {
 // ---- what is now
 const memo = (m: MomentView) => el('div', 'item', m.text, el('small', '', `Day ${m.day}, ${m.clock}${m.place ? `, ${m.place}` : ''}. ${m.feeling && `Felt ${m.feeling}. `}${{ happened: 'It happened', kept: 'He kept it', night: 'Stayed after a night', dream: 'A dream', small: 'A small thing of the day' }[m.kind]}. ${m.pale ? 'Let go. Only a piece of it can come back. ' : m.held ? `Of the day, not stored yet${m.worn ? ', and weak' : ''}. ` : m.worn || m.piece ? 'Unclear. ' : ''}Strength ${Math.round(m.now * 100)}, came back ${m.back} times`))
 function drawNow(n: Now) {
+  learn(n.kinds)
   const s = n.state
   openLand(s.land) // this page is a program of its own beside the window, and how he is depends on where he is
   angel(n); gifts(n)

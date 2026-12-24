@@ -1,11 +1,11 @@
 <!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>How Mindland works</title><link rel="icon" href="../assets/icon.svg" type="image/svg+xml"><style>
-:root{--bg:#fafafa;--ink:#1d1d1f;--soft:#666;--line:#ddd;--card:#fff;--world:#3f7d4e;--body:#b0602b;--mind:#5b55a8;--you:#24749a;--care:#77706a}
-@media(prefers-color-scheme:dark){:root{--bg:#191816;--ink:#ece6da;--soft:#a79f90;--line:#3a362f;--card:#23211e;--world:#7fbf8d;--body:#e29a66;--mind:#a9a3ee;--you:#77bfe2;--care:#b8afa6}}
+:root{--bg:#fafafa;--ink:#1d1d1f;--soft:#666;--line:#ddd;--card:#fff;--world:#3f7d4e;--body:#b0602b;--mind:#5b55a8;--you:#24749a;--care:#77706a;--grow:#a3486f}
+@media(prefers-color-scheme:dark){:root{--bg:#191816;--ink:#ece6da;--soft:#a79f90;--line:#3a362f;--card:#23211e;--world:#7fbf8d;--body:#e29a66;--mind:#a9a3ee;--you:#77bfe2;--care:#b8afa6;--grow:#e68fb2}}
 body{font:16px/1.55 -apple-system,system-ui,sans-serif;max-width:1100px;margin:32px auto;padding:0 20px;color:var(--ink);background:var(--bg)}
 h1{font-size:28px;margin-bottom:4px}h2{font-size:20px;margin:38px 0 12px;border-bottom:1px solid var(--line);padding-bottom:4px}h3{font-size:16px;margin:0}
 .sub,.cap{color:var(--soft)}.sub{margin-top:0}.cap{font-size:14px}li{margin:4px 0}a{color:inherit}
 #loop{width:100%;height:auto;display:block}#loop text{fill:var(--ink);text-anchor:middle}#loop .n{font:600 17px system-ui}#loop .d,#loop .e{font:13.5px system-ui;fill:var(--soft)}
-#web{position:relative;display:grid;grid-template-columns:repeat(5,1fr);gap:12px 34px;align-items:start}#web svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+#web{position:relative;display:grid;grid-template-columns:repeat(6,1fr);gap:12px 28px;align-items:start}#web svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
 #web div{display:grid;gap:10px}#web b{font-size:14px;color:var(--c)}button{font:inherit;font-size:14px;line-height:1.3;text-align:left;color:inherit;background:var(--card);border:1px solid var(--line);border-left:4px solid var(--c);border-radius:6px;padding:8px 10px;min-height:44px;cursor:pointer;width:100%}
 button.off{opacity:.32}button[aria-pressed=true]{outline:2px solid var(--c)}.tag{font-size:12px;color:var(--soft);display:block}
 #one{border:1px solid var(--line);border-radius:8px;background:var(--card);padding:16px 20px;margin-top:18px;min-height:150px}#one h3{font-size:18px}#one .two{display:grid;grid-template-columns:1fr 1fr;gap:20px}#one h4{font-size:14px;margin:14px 0 2px;color:var(--soft)}#one ul{margin:4px 0;padding-left:20px}
@@ -34,7 +34,8 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
   "body": "His body",
   "mind": "His mind",
   "you": "You",
-  "care": "Care"
+  "care": "Care",
+  "grow": "Grow"
  },
  "parts": [
   {
@@ -720,6 +721,8 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "Two moments count more than others: the first thought after a whole night, and when he is stuck. Then the same request goes to Claude Sonnet 5.6, the model of his nights, and it gets more room to think. It is the same conversation with the same acts, so it is still his own mind. He is not told about it.",
     "He is stuck when something did not work in three thoughts in a row and he made nothing in between, or when he is well and made nothing that lasts in four of his hours. Nobody may be speaking to him at that moment.",
     "This happens in the morning and at most three more times in one of his days, with two of his hours between two times. The count is in the log, so a restart does not begin it again. It does not happen when its dearest answer would bring the money of the day over nine tenths of the limit. When it fails, is refused, is cut or says nothing, Haiku thinks at once.",
+    "LONG_BORED=on turns on a third kind alone, and it is off until then. It needs his drive. When he is bored, and is well, safe and not spoken to, Claude Sonnet 5.6 has one thought. It comes at most once in one of his days, never while a plan of his went on in the last day, and never when its dearest answer would bring the money of the day over six tenths of the limit.",
+    "In that thought his own days stand before him, as facts: what is old to him, what fills his days, what he saw and does not remember to have touched, tried or stood at, what he has and knows how to make, what did not work and what he saw then, his wishes, what he gave up and why, and what he liked. Nothing says that he can make a plan. The tool for a wish with steps is there as always. The facts stay in the conversation, so Haiku reads them too. When the answer fails, Haiku thinks without them.",
     "Sonnet can read the thinking of Haiku. Haiku cannot read the thinking of Sonnet, and the API leaves it out without a fault. So what goes on from a long thought is what he said, what he did and the plan that he wrote. Nothing in the conversation is changed.",
     "The admin page shows which model had each thought, and why."
    ],
@@ -733,7 +736,8 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
    "files": [
     "src/server/mind.ts",
     "src/server/talk.ts",
-    "src/server/long.ts"
+    "src/server/long.ts",
+    "src/server/ahead.ts"
    ],
    "state": "built"
   },
@@ -839,7 +843,10 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "When he carries 7 and his body needs something now, that wish takes the place of the oldest one that is not about his body. He is told which one goes.",
     "A wish can have a plan in his own words: the wish is what he wants to have in the end, and the plan has at most eight steps to it. He writes it with the wish, changes it, and says which steps are done. Nobody checks that, and the text says that he called it done.",
     "At most one plan is what he works on now. A plan for another wish waits, and he can go back to it. When the wish ends, its plan ends too.",
-    "He sees this plan, with the first step that is not done, at the start of each conversation and again after three of his hours. He does not see it at each thought, so that it is no list that he only says again and again. What he has begun and does not see from where he is stands beside it."
+    "He sees this plan, with the first step that is not done, at the start of each conversation and again after three of his hours. He does not see all of it at each thought, so that it is no list that he only says again and again. What he has begun and does not see from where he is stands beside it.",
+    "With his drive on, the plan also comes in one short line in each thought: the wish, the open step, and the last thing that he found out on the way. When no step is open the line is gone.",
+    "Then he can also give up a step, and his reason is kept with it, as it is with a step that is done. What came of his own acts for the plan is kept too, at most a few lines. What he finds out by another act is not a part of it, and does not count as work on the plan.",
+    "A plan that he did not touch for three of his days does not hold him. The line and the steps go away, and he only hears that he has not touched it for some days. It is one fact, and no more. Time in which nobody was there for him does not count."
    ],
    "to": {
     "thoughts": "an open wish comes back to him",
@@ -926,6 +933,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "While he works, gathers or tries something, a bar and a line stand there too: until when he is at it, on his clock and in your minutes. For a thing that he builds, the bar is about the whole thing: the full part is done, and the striped part comes in this stretch. The line below says how it stands then, and what is missing when the material is not enough. So it never says that a thing gets done when it does not. Mending, gathering, taking apart and tries have a bar for that act only, and nothing says what comes out. Under one minute, in the past and after his death there is none. A voice or an animal can stop him earlier.",
     "The window shows four bars: Happy, Food, Health and Sleep. A bar that is low is always there too, and More shows all twelve. On a phone his bars are closed at first.",
     "After an update of the program an open page loads itself again when it has contact with the world again. It waits while words or a letter are not sent, and while you look at the past or at the page of his life. One tab does it one time for each build. His own eyes need nothing for this: they are a new browser after each start of the program.",
+    "The ground that he changed is large, so a window gets all of what is round him when its contact begins, and then only when it is another one than the one that this window has.",
     "His letters and the text on his table open at their beginning.",
     "The browser keeps your name, the sound, the bars and the box \"On his mind\" for next time. When it may not, the page still works.",
     "Of his diary you see only the last page that he wrote. What he only thought is not shown, except to who can open Admin.",
@@ -1028,6 +1036,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "Each change of the state is one line in a file for his day. A day that is over is packed and never written again.",
     "The long view of his life is kept ready, so many visitors do not hold up the world.",
     "The window works out any moment again from these lines, with the same rules as the live picture.",
+    "The ground that he left behind stays in the picture of the day as it was. So a way out and home again does not write it once more, and the next day begins only with what is round him then.",
     "A public window never gets his thoughts, feelings, letters or what people said to him. Only the page behind the scenes does.",
     "When the world is put back to an older moment, the record goes on and says which time was taken back.",
     "Days on which the computer was off have no record. The way forward or back goes over them to the next day that has one.",
@@ -1109,6 +1118,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "A request that gets no answer in time, or whose line breaks, counts too, with a guess of its cost.",
     "Measured in a trial life of 13 of his days, before the long thoughts: about 6.5 cents for one of his days, or 20 cents for one of our days. Half of that is the dreams.",
     "With LONG_THOUGHTS=on, measured in a test life of four and a half of his days: eleven long thoughts cost about 2 cents each, and one of his days cost about 11 cents. Without them it was about 5 cents.",
+    "With LONG_BORED=on, worked out and not measured: one such thought costs about 2 to 4 cents, and at the most 15. There are at most three in one of our days. So it is likely less than 10 cents a day and 3 dollars a month, and at the very worst 45 cents a day.",
     "A long thought puts nothing into the cache, because nobody would read it there in time. The cache of Haiku is its own and stays as it is.",
     "When the line breaks in a long thought, it counts as the longest answer. So the limit holds with both models."
    ],
@@ -1251,7 +1261,414 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "deploy/application.yaml"
    ],
    "state": "built"
+  },
+
+  {
+   "id": "grow",
+   "group": "grow",
+   "name": "Switches",
+   "what": "Turns the parts of this group on and off. All are off when nothing is said, and then he lives as before.",
+   "how": [
+    "Each part has one word: drive, matter, laws, judge, ground, shapes or walls. The words are read once at the start. A wrong word, or a part without what it needs, stops the start.",
+    "It also says which sentences may reach him: plain ones, with no number and no software word."
+   ],
+   "to": {
+    "grown": "which parts are there"
+   },
+   "files": [
+    "src/shared/grow.ts"
+   ],
+   "state": "work"
+  },
+
+  {
+   "id": "grown",
+   "group": "grow",
+   "name": "Grow in his life",
+   "what": "The one place where the parts of \"grow\" meet his world. All of it is behind its switches, and each switch is off.",
+   "how": [
+    "With no switch nothing of it is made: no file, no word, no other answer. A test lets three short lives run and compares each request and each file with hashes that the version before made itself (node tools/golden.ts). The hashes count for one kind of processor, so the checks on GitHub make them again there from the same version. Only the log is different: it says of each act if his body began something with it.",
+    "When a try comes to an end where no form of today fits, the laws are asked. A law takes what it says from his things and gives the new stuff at the end of the work. A try that needs too little gets a sentence about that. When nothing holds, a law says that nothing comes of it, or the table of kinds is full, he gets the answer of today, with its hint.",
+    "His fire comes first. When he feeds, keeps, banks or lights it, in whatever words, the wood goes into the fire. It gets black only when he covers the wood itself or says that he wants charcoal. New stuff that burns feeds a fire too, and ash or earth on the coals puts it out only when he wants that.",
+    "A form counts pieces, and new stuff can be small. So what he makes of new stuff never weighs, burns or feeds more than what went in.",
+    "The judge is asked only about stuff that changes by itself. How sticks stand, lean or are tied is not in the question, so nobody asks it.",
+    "Words that no act of today knows, like mix, stir, wash, soak, pour and melt, only work when a law answers. Without one he still does not know how.",
+    "With the judge he hears that he begins, and he sees at the end of the work what came of it. When no answer came by then, it is the answer of today. When he goes back to an hour before, a late answer belongs to nobody, and the money of the day stays spent.",
+    "A new kind is on the disk before anything in his world names it.",
+    "What he puts together himself, when it is small, is also a kind. It has a mark, and what it is says only the stuff in it. So his own name for it never goes to the judge or to the workshop.",
+    "No hidden name goes out: one function takes it from all that he reads, and the message to a window has only the words, the weight and the look of each new kind that it names, with what one feels of it. What it really is, how deep it is and which law made it never go out. A page that was open before the windows knew new kinds still gets a message without them.",
+    "When he sees a raw kind of the land for the first time, it gets a place in the table of kinds, and he hears one sentence about it: where it lies and what it looks like.",
+    "When the switch goes off again, a life with new kinds keeps them, so his heaps still have words. Only no new ones come.",
+    "The program from before does not start with his new files, and it changes nothing in them. The way back: stop him, and with the old program do node tools/revisions.ts list and then node tools/revisions.ts restore with the newest copy that is named before-upgrade. What he lived since then lies in the folder set-aside."
+   ],
+   "to": {
+    "acts": "an answer where there was none",
+    "window": "the words and the look of the new kinds",
+    "drive": "what he met and did",
+    "kinds": "what came out of a try",
+    "laws": "a question: the act, the stuff and what is round it",
+    "judge": "a question that no law covers",
+    "thoughts": "what he found out about the stuff beside him",
+    "caretaker": "a trial life can have switches too"
+   },
+   "files": [
+    "src/server/grown.ts",
+    "src/shared/fire.ts",
+    "tools/golden.ts"
+   ],
+   "state": "work"
+  },
+
+  {
+   "id": "kinds",
+   "group": "grow",
+   "name": "New kinds of stuff",
+   "what": "Stuff that the fixed table does not have. A new kind is what its properties say: how hard, how clear, how it burns.",
+   "how": [
+    "The table of stuff has a door for a new kind: it gets its words there, and goes away again. The kinds that were there from the start never change.",
+    "A new kind has a hidden name for what it really is, so two roads to the same thing give the same kind. He never gets that name.",
+    "Its words come from what he can see and feel: \"hard clear lump\", \"fine white grains\". What only a try shows is not in them. When two kinds look the same, the second one gets more words, or is \"of a second kind\".",
+    "He can give it a name of his own. The words from before still mean it. A name that means something else already is not taken.",
+    "Every number is kept inside its limits, and a kind without a weight, a known shape or a plain name for what it is cannot be. The weight is only ever rounded down.",
+    "The kinds of his world are in one small file, which is written only when a kind is new or gets a name. At most 5000 kinds go in. When the table is full, nothing new comes of a try, and nothing is used up.",
+    "One table says what the fixed stuff is like for the laws, the judge and the look. craft.ts does not see what it adds.",
+    "He is told at most six short lines about the things in his paws and beside him: what became what, and what he made with it. That does not grow with the number of kinds."
+   ],
+   "to": {},
+   "files": [
+    "src/shared/matter.ts",
+    "src/server/matters.ts"
+   ],
+   "state": "work"
+  },
+
+  {
+   "id": "laws",
+   "group": "grow",
+   "name": "Laws of nature",
+   "what": "What comes of an act with things that are like this, in surroundings like these. The laws are data, and not code.",
+   "how": [
+    "A law names an act, what goes in, what must be true round it (heat, water, air, a vessel), what comes out, how long it takes, and one sentence that he sees. All that he brings must have a part in it, else it is another question.",
+    "The canon is the same for every world. It speaks about what things are like and never about one made thing: what is sticky and wet gets stiff when it dries, what burns with little air gets black. It also has the raw stuff that the land can have, such as sand, salt, chalk and coloured earth.",
+    "Each world has its own book beside the canon. A law can be switched off there: it gives nothing more, what was made stays, and the same question is not asked again. A question without an answer stays open in the book, at most 200 of them. One that was paid and gave no law is kept for ever, in a short form.",
+    "Where nothing comes of a try, the words fit what he holds: grains run through his claws, and what is no wood gets hot in the fire and does not burn. When a fire burns some steps away, he hears that it is too far, and not that there is none.",
+    "One real thing has one name: dry clay that was fired is fired clay, and crushed clay that gets wet is clay again. So each new kind brings only a few others with it, and the table lasts.",
+    "What comes out never weighs more, feeds more or burns longer than what went in. One function keeps that true for the canon, for the judge and at each use: of a known kind fewer pieces come, and a new kind gets lighter or feeds less. A test walks roads of six steps and finds nothing for nothing. Water is not weighed.",
+    "The canon answers first, then the book, and in each the law with the most demands. So a law of the canon is only as wide as it is true, and where nature has more to say (sand with ash in the hottest fire, a dark stone with charcoal) it is silent, and the judge is asked. The canon names its raw stuff by what it truly is. He gets only words for what it looks like. A test follows all that can come of the canon: the list has an end, and no question has two answers.",
+    "Colour is a law too. A powder with a colour and a little water is a soft mass. It colours bark, wood, stone and cloth, and a soft rock leaves its colour on wood where it rubs. Claws take dust off a soft rock, a stone makes wood smooth, and a blow makes bark and vines soft. What is coloured has its old weight and burns as long as before. Where plainly nothing happens, such as a stick that leans or dry earth that is hung up, the canon says so in a true sentence, nothing is used up, and the judge is not asked."
+   ],
+   "to": {
+    "kinds": "a law says what a new kind is like"
+   },
+   "files": [
+    "src/shared/laws.ts",
+    "src/shared/canon.ts",
+    "src/server/lawbook.ts"
+   ],
+   "state": "work"
+  },
+
+  {
+   "id": "judge",
+   "group": "grow",
+   "name": "The judge",
+   "what": "When no law covers what he tried, a model is asked once what nature does. The answer becomes a law of his world.",
+   "how": [
+    "The judge gets only fixed fields: the act, the real name and the weight of one piece of each thing with its properties, and the heat, water, air and vessel round it. How many he holds and if the sun shines are not in it, so one try with too little closes nothing. No word of his or of a visitor goes out. It fills in a form: does something happen, what is used up, what comes of it, how long it takes, and what the eyes see.",
+    "Code checks the form before it is a law. Kilos, food and fuel are cut down to what went in, and each number stays inside its limits. No metal comes without its ore, nothing fired without a fire, and no known thing out of stuff that has nothing to do with it. A sentence with a digit, a software word, advice or a real name in any form is changed for a plain one. The law holds only in surroundings like those that were asked about: a law of a pot is not for a basket, and it holds for the steps of heat that the judge names.",
+    "It may use a tenth of the money of a day, and at most 12 questions, one at a time. The most that a question can cost is paid and saved before it goes out, and what was too much comes back after, so a crash makes no question free. What was answered is never asked again, also when the owner switched the law off. When there is no money or no answer, the question goes on the list of the walls, and he can ask it on another day.",
+    "The bench asks 150 questions with a known answer from nature and 30 that wish for magic, each one twice. It costs money, so it runs only when somebody names the most dollars that it may cost."
+   ],
+   "to": {
+    "laws": "a new law, or a question that stays open"
+   },
+   "files": [
+    "src/server/judge.ts",
+    "tools/judge-bench.ts",
+    "test/judge/golden.ts"
+   ],
+   "state": "work"
+  },
+
+  {
+   "id": "drive",
+   "group": "grow",
+   "name": "His drive",
+   "what": "How used he is to things, what he likes to do, and how cared-for his place is.",
+   "how": [
+    "It is not switched on yet. Until then a known place is as good as new after 3 of his hours. What he is used to is counted for the place or the thing itself, so eight streams of one name are eight places.",
+    "Something new gives all of its joy. The third time gives less than half, and what he meets each day gives nearly nothing. It is forgotten slowly: after 10 of his days half of it is gone, and after a month away an old place is almost new again.",
+    "To go to and fro in one hour wins nothing. What he does with his paws, like gathering and working, never loses as much of its joy as a walk or a look.",
+    "What he knows well gives little fun, but it is his own, and it does his mood as much good as something new, a little more than before his drive, because his fun is lower now. So to be bored hurts a little, and it never makes him ill or without hope. A small rest of his fun always stays, and a place that he cares for makes that rest larger.",
+    "After a start with nothing written down for more than a day, his drive was switched off for that time. His days are counted from there again, so nobody tells him that they were alike.",
+    "To make something gives more than to see something, and a try that he never made is a little joy in itself. One joy does more when his fun is low, so one new thing more or less in a day makes the day a little better or worse.",
+    "He is bored when his fun is low and little that was new came in the last days. One day of rest after days of making is no dull day.",
+    "What did not work lately is kept with what he saw then, the last eight things. It is told to him only in the long thought of a bored day.",
+    "After each kind of act, how he felt goes slowly into what he likes to do. What he likes gives a little more joy, and what he does not like gives no less. We choose nothing for him.",
+    "How cared-for his place looks comes from how many different things stand within 30 m, how whole they are, and how much of the ground is laid. Ten equal things count once.",
+    "He hears it as a fact about himself, once when it has clearly changed, and never as advice."
+   ],
+   "to": {
+    "feelings": "new things give joy, and the same walks do not",
+    "thoughts": "he knows that he is bored, and how his place looks"
+   },
+   "files": [
+    "src/shared/drive.ts",
+    "src/server/drives.ts"
+   ],
+   "state": "work"
+  },
+
+  {
+   "id": "ground",
+   "group": "grow",
+   "name": "Changed ground",
+   "what": "Where he took earth away, put earth, laid something on the ground or coloured it.",
+   "how": [
+    "The land stays what its number makes it. His changes are a thin layer on top: how many centimetres a point is lower or higher, what lies on it, and its colour. A point is half a metre from the next one.",
+    "The layer is cut into squares of 192 metres. A square gets a small file only after a change in it. Nine squares at most are in memory, and one that was changed is on the disk before it leaves.",
+    "The ground and his world go to the disk as one: all that changed goes into one file first (ground-next.json), then his world with the number of that state, and only then each file of the ground. When the power goes in between, the next start finds all as it was before, or does the rest. So no stone and no earth comes from nothing or gets lost.",
+    "A dig is a bowl, and it gives loads of earth. One load is one centimetre at one point, about four kilos. The same loads put back in the same place make the land as it was, when no limit was in the way.",
+    "No point goes more than one and a half metres down or up, and two points beside each other never differ by more than 1.2 metres. Earth that finds no place stays in his paws.",
+    "A work over the edge of two or four squares is done once, as if there was no edge, and then cut into the squares. The height has no jump there.",
+    "A square that is as it was before keeps an empty file, because a file that is gone counts as a loss, and his life would go back to an older copy.",
+    "Each point also keeps the day on which it was worked on for the last time, or on which he last stood there.",
+    "All that asks how high the ground is gets the land and his changes together: where he stands, where he can walk, his way, the animals, the water and the picture. Landmarks and the homes of the animals were chosen on the land as it was made, and stay.",
+    "The files go into each copy of his life, so when he goes back in time, the ground goes back too. When a file is lost while the program runs, the log says it one time, the ground there is as it was at the beginning, nobody can change it, and nothing is written over it. At the next start a lost file is a loss like any other, and the last good copy comes back."
+   ],
+   "to": {
+    "land": "how high the ground and the water are now",
+    "ground-look": "what a window draws",
+    "past": "what the ground was like on that day"
+   },
+   "files": [
+    "src/shared/ground.ts",
+    "src/server/areas.ts",
+    "src/server/earth.ts",
+    "src/server/together.ts"
+   ],
+   "state": "work"
+  },
+
+  {
+   "id": "digging",
+   "group": "grow",
+   "name": "Work in the ground",
+   "what": "He digs, heaps earth up, makes the ground flat, lays stones, boards, gravel or sand, and puts a wall of earth into a stream.",
+   "how": [
+    "It goes through the try that he has always had, and nothing tells him that it can be done. When he digs without an idea, the place stays open now, where before the grass closed over it.",
+    "No earth comes from nothing, and none goes away. What he takes out of a hole lies beside it, a heap comes from the ground round it, and flat ground gets its low side from its high side. Earth never lies in his paws as a thing.",
+    "With a digging stick he moves about forty loads, a tenth of a cubic metre, in one of his hours, and about twenty with his bare paws. The rain, the dark, hunger and practice count as in his other work. A stone in the ground takes a tenth of an hour. A small hole is an afternoon, a yard of four by four metres some days, and a wall across a stream a week or more.",
+    "He works for two of his hours, or up to four when he goes on with it, and the ground changes while he works. He can stop, and it stays as it is.",
+    "No side that he makes is too steep to walk on, only a wall in a stream has steep sides. So he can always leave his own hole.",
+    "At a tree, at a rock, in a cave, under what he built, at a fire, at an old thing and under the water the ground stays as it is, and he hears why.",
+    "A wall that closes a stream holds the water back. It rises over some hours, 36 cm at most, never over the wall and never into a thing that he built. He can drink there and wash there, and where it is deep he cannot walk.",
+    "He reads what he made near him and how far it is, if grass grows on it again, and what he stands on. He can give each such place a name.",
+    "What he laid he can take up again, and a hole he can fill. The map shows bare earth in brown, what is laid in grey, and the wider pool behind a wall in blue.",
+    "What he laid is not loose: when he wants to gather such stones, he hears that they lie in the ground where he laid them. When he takes them up, the same number lies beside him and the earth there is bare.",
+    "The switch ground belongs together with drive. Without drive each kind of work in the ground is a joy only once in three hours, and in the lab the fun of a digger fell to about 17 of 100. With drive it was about 62, as much as a life at home has. The log says it at the start when drive is missing."
+   ],
+   "to": {
+    "ground": "changes it",
+    "acts": "answers for digging, heaping up and laying",
+    "thoughts": "what he made in the ground near him"
+   },
+   "files": [
+    "src/server/digging.ts",
+    "src/shared/pond.ts"
+   ],
+   "state": "work"
+  },
+
+  {
+   "id": "ground-look",
+   "group": "grow",
+   "name": "Look of changed ground",
+   "what": "How the land looks where he dug, put earth, or laid stones, wood, gravel or sand, and the water behind a wall of earth.",
+   "how": [
+    "The land is cut into squares of 4 metres. A square with a change in it is drawn with points of 12 centimetres, and the usual ground has a hole there. At the edge the height, the light and the grass are the same on both sides, so no line shows.",
+    "Bare earth shows where the ground moved. It is dark where he dug deep and light where it lies high. It has marks of paws, crumbs and loose lumps, and the grass at its edge is torn and leans to the open side.",
+    "Each stone has its own form, size and colour, and is cut to fit beside its neighbours. Small ones lie between large ones, some lie deep and some have one edge up, and moss comes into some of the gaps. Poles and boards are long and thin and lie beside each other across the way. On a steep bank they are steps.",
+    "Feet stand on what the picture shows: on the stones, the boards and the clods, and not in them. The calculations of the world keep the plain height. In deep snow the loose clods are covered. All of it comes from the place and the saved change. The same data gives the same picture in each window.",
+    "Open earth, stones and wood are dark and have a shine in the rain, and dry over some hours. Snow lies on all that looks up, and not on the side of a step or a dam.",
+    "Where nobody works or walks for twelve of his days, grass begins to come back, and after sixty days all of it is green. The form of the ground stays.",
+    "One more dig makes only the squares near it again. Far away the usual ground shows the new height without the finer points.",
+    "A wall of earth in a stream holds water when no way goes round it. The land has one height for all water, so the pool goes down to that height again some metres up the stream.",
+    "tools/ground-look.ts opens the real garden with made-up work of his, for pictures and numbers. The window gets the ground round him when it opens, and then only when it is another one. His own eyes, a look back and the page of his life show it too."
+   ],
+   "to": {
+    "ground": "reads what he changed"
+   },
+   "files": [
+    "src/web/ground.ts",
+    "src/web/ground-live.ts",
+    "src/web/ground-draw.ts",
+    "src/web/ground-bench.ts",
+    "tools/ground-look.ts"
+   ],
+   "state": "work"
+  },
+
+  {
+   "id": "shapes",
+   "group": "grow",
+   "name": "Looks of new kinds",
+   "what": "What a piece of any kind looks like, from its properties, and how many pieces are drawn at once.",
+   "how": [
+    "Nobody draws a new kind by hand. Its properties give its form, its size, its colour, its gloss, how sharp its edges are, how much light goes through it and if it has fibres. The same properties always give the same look. Its true name and his name for it are never read.",
+    "There are ten forms, such as a lump, a heap of grains, a rod and a jar. Each form has a round body and a broken body, and each piece is a mix of the two.",
+    "Pieces of the same form are one draw call, and clear ones have their own. A piece that is only a few dots high on the screen is a simple body in the one mesh of its area. The form turns slowly into that body before the change, so nobody sees it. How far away that is follows from the height of the picture and the angle of the camera.",
+    "Only an area where something changed is made again. A phone draws fewer pieces with their form, and those have about half of the corners.",
+    "tools/bench.ts measures it with made-up pieces in a hidden Chrome, in the real page of a made-up life, and on the disk. It can also give that page to a real phone, and it makes a picture of kinds side by side.",
+    "In a heap, in his paws, in a thing that he built and in the small pictures of the hand, each piece gets its form and its look from the same place, and it becomes one shape with the rest of the heap. Pieces of loose stuff, like grains, lie as one low cone, with a thin foot and single crumbs round it. A heavy stone with a colour and some gloss shows bands of light and dark, as in its vein. A wall, a floor, a roof, a door, a bench or a bed of a new kind is drawn as the stuff that is most like it, in the colour of the kind, so a wall of red bark is red. A kind that a window knows nothing about is a plain piece with the word \"thing\", so nothing stops."
+   ],
+   "to": {
+    "window": "how a new kind is drawn"
+   },
+   "files": [
+    "src/shared/shape.ts",
+    "src/shared/kinds.ts",
+    "src/web/newkind.ts",
+    "src/web/shapes.ts",
+    "src/web/bench.ts",
+    "tools/bench.ts"
+   ],
+   "state": "work"
+  },
+
+  {
+   "id": "deposits",
+   "group": "grow",
+   "name": "Raw nature in the land",
+   "what": "Where sand, gravel, shells, salt, chalk, ochre, ash and ore lie in the land, how much there is, and how it looks.",
+   "how": [
+    "Each lies where it makes sense. Sand lies at the inner side of a bend, where the water is slow. Gravel lies where the water is shallow and fast, and shells at still water. Salt lies on flat, bare ground where water dried up. Chalk and ochre show in slopes, where the grass slid down. Ash lies where lightning burnt a tree. Magnetite and malachite are in the rock of the stony hills, and bitumen seeps out of clay.",
+    "The number of the land decides it, so each window and the world see the same. These places came later than the land: they have ids of their own, and no tree, stone, plant or story moves for them.",
+    "Common kinds are decided for each piece of 48 m. A rare kind has one place in a large square, so he has to walk far for it. In 20 lands he can walk to every kind: to chalk, sand and yellow ochre in less than 400 m, and to bitumen in less than 1000 m.",
+    "Sand, gravel, shells, salt and bitumen come back, sand the quickest. Chalk, ochre, ash and ore do not: what he took is gone for ever.",
+    "None lies in a tree, in a rock, in deep water, on another thing or where his life began. Where something of his life is already, none comes.",
+    "In the picture each is a patch that follows the ground, with loose pieces on it. Chalk and ochre are a real cut in the slope: a wall with layers, grass that hangs over its edge, and crumbs that fell down before it. Bitumen has a thick, dull rim, and leaves stick in it. Snow lies on all of them, and rain makes them dark for some hours. All of them in one piece of the land are one draw call, and one more for the shadow. What is far away is not there.",
+    "From near, a grain is noise that is only there when it is wider than some dots of the screen. tools/deposits.ts takes pictures of them in the real page, also of all from half a metre, and draws a map of world 33.",
+    "With the switch for new kinds he sees these places, reads what lies there by its look, walks to them and takes of it. With his paws he gets little of what sits in a slope or a rock, and with a digging tool he gets more. The state keeps how much is gone of a place that he touched, and only of those.",
+    "He stands on the low rock, on the sand and on the tar, and not in them: the world and the window ask the same function how high they lie. The five large stones of a vein stop him. When the switch goes on and he stands in one of them, or is on a way through one, he stands beside it. Without the switch the window draws none of it, and nothing stops him."
+   ],
+   "to": {
+    "acts": "what he can take there",
+    "thoughts": "which raw kinds lie near him, and where he saw them",
+    "window": "how much is gone of each place",
+    "shapes": "takes the colours and the forms of the loose pieces from there"
+   },
+   "files": [
+    "src/shared/deposits.ts",
+    "src/shared/raws.ts",
+    "src/shared/outcrops.ts",
+    "src/web/deposits.ts",
+    "tools/deposits.ts"
+   ],
+   "state": "work"
+  },
+
+  {
+   "id": "lab",
+   "group": "grow",
+   "name": "The lab",
+   "what": "Lives without a model and without cost, and one measure to compare them.",
+   "how": [
+    "Each life goes through the real mind, the real tools and the real world. Only the model is not there: small rules give the moves of each thought.",
+    "There are seven of them. The stayer goes only to the same few places and rests. The digger has the good sense of the homebody now and then, and else works in the ground. The walker walks, looks and cares for his body. The homebody has the good sense of the life without a mind, with its work. The tinkerer cares for his body and does random acts with random things, without any idea in words, so it shows what the world can answer. The finder is a homebody now and then, and else he tries one thing at a time, takes new stuff more often, and brings it to a fire. So he shows what the laws give. The replay does the acts of a saved life again.",
+    "The same number of land and life gives the same life to the last act, on each computer. Time jumps, chance is counted from the number, and no search looks at how long the computer works.",
+    "The measure reads only the saved files: his acts and tries, new kinds and the longest chain, laws, open questions, wishes with a plan, fun, mood, changed ground, and the size of a request. It counts chains by itself from what each kind was made of. Raw nature and two names for the same properties do not count as new.",
+    "Two lives share a kind when it is the same stuff by its word or by its properties, so another word for the same thing does not make two worlds.",
+    "Fun is measured over the whole time, and once more only while he is awake.",
+    "A thought that fails ends the life with an error, so a fault never looks like a quiet life. A life of 15 days takes about 15 seconds.",
+    "With long=on there is also a stand-in for the long thought of a bored day. It reads only the text that he gets, takes a stuff, some acts and a place out of the facts, and writes a wish with steps. Another stand-in follows the open step that it reads. They prove only that the way works, and they say nothing about what the real models do.",
+    "It lives only in a new folder, and never in that of the real life. It finds that one from each checkout of the code."
+   ],
+   "to": {},
+   "files": [
+    "tools/minds.ts",
+    "tools/grow-lives.ts",
+    "tools/measure.ts"
+   ],
+   "state": "work"
+  },
+
+  {
+   "id": "walls",
+   "group": "grow",
+   "name": "Walls and workshop",
+   "what": "Where he tried something and the world had no answer, as a list without his words, and the rules for the workshop that reads it.",
+   "how": [
+    "The list says for each place where he pushed: the act, what the things really are, how hot it was, if air came to it, how often he tried, over how many of his days, and why no answer came. It also counts his kinds, the laws and his longest chain.",
+    "Visitors speak to him, and he can use their words as a name. So the list has only words from our own tables and from the laws, and numbers. A thing that he put together and named himself is only \"own thing\". The names of his inventions stay out. Only the owner can ask for them, by hand, with the tool. Then each one is cut to a to z and spaces, and to 30 letters.",
+    "Nothing is saved. The list is worked out when somebody asks for it.",
+    "The workshop is a set of texts: its rules, what the scout looks for, how the build works, and what the owner lets it do. It works on copies, and only asks with pull requests. It merges nothing.",
+    "Until the owner says that eight conditions are true, the workshop only writes issues.",
+    "Three tools judge a branch, from a fresh clone of the main branch. The first lets only three things change: the canon, new test files, and the words on this page. It looks at each commit, and refuses commits that join others. The second reads the canon without running it: only rows of data may change, and not more than fifteen laws in seven days. The third lets made-up lives run with both versions and fails when the numbers fall. When a tool cannot do its work, that is a fail."
+   ],
+   "to": {
+    "laws": "What the workshop may ask for: wider general laws of nature. The owner says yes or no."
+   },
+   "files": [
+    "src/server/walls.ts",
+    "tools/walls.ts",
+    "tools/no-go.ts",
+    "tools/canon-data.ts",
+    "tools/lab-gate.ts",
+    "workshop/RULES.md",
+    "workshop/scout.md",
+    "workshop/build.md",
+    "workshop/maintainer.md",
+    "workshop/ci-example.yml"
+   ],
+   "state": "work"
+  },
+
+  {
+   "id": "probe",
+   "group": "grow",
+   "name": "Probe of his mind",
+   "what": "The same moment of a trial life, asked once with and once without the facts of boredom, to see if he then tries more.",
+   "how": [
+    "It reads the log of trial lives and changes nothing in them. It refuses the folder of the real one.",
+    "It takes only moments by day in which nobody speaks, his body needs nothing, he is not bored already, and at least two days are behind him. What he did then never decides if a moment is taken. Two moments of one life are at least an hour of his day apart, and a copy of a life counts once.",
+    "It builds the request as his mind sent it, with what he knows today. The log keeps no pictures, so both requests go without them. The second one differs only in how he feels: the plain line about feeling good goes, and the lines of being bored come.",
+    "Both are asked one after the other, and chance says which one is first. It starts a pair only when the money is enough for the worst of both. Without a limit in dollars it sends nothing, and says how many moments there are and what they would cost.",
+    "It counts the first thing that he does in each answer, with the range in which the true share can lie, and how much more often he tries when he is bored."
+   ],
+   "to": {
+    "drive": "shows if the words of boredom make him try more"
+   },
+   "files": [
+    "tools/probe.ts"
+   ],
+   "state": "work"
+  },
+
+  {
+   "id": "bet",
+   "group": "grow",
+   "name": "Test of the long thought",
+   "what": "Two lives from one start, one with and one without the long thought of a bored day, to see if he then does more that is new.",
+   "how": [
+    "The start is a copy of a saved test life with some days behind it. It goes on without a model, always at the same few places, until he is bored and a long thought is due. That is free. The saved life is not changed, and the real one is refused.",
+    "Then both lives go on with the real models, the same land, the same weather, the same hour and no visitors. They go day by day in turn, so when the money ends both have the same days. A part of a day is not counted.",
+    "Before each request it counts the dearest answer that can come. When that could pass the limit, nothing more is sent. A request without an answer counts as the dearest one. Each answer goes into a file at once, and the same words again go on where it stopped.",
+    "Without a limit in dollars it sends nothing. It lives all of it with stand-ins and says what the real test would cost.",
+    "It counts for each day: tries of something new, new kinds, changed ground, things finished, wishes with steps and the steps that are done, mood and deaths. The tries of something new decide, and that was chosen before anybody asked.",
+    "All starts are made first, before any money goes out. A copy that dies or is not bored in time is made again with other chances.",
+    "When one of the two lives dies, the other one lives to the end of the same day, and then the pair is over. It counts up to that day. When four things in a row fail, all of it stops, and nothing of a whole day is lost.",
+    "Each pair counts once, and never each day, because the days of one life hang together. Many short pairs tell more than few long ones for the same money: three pairs that all agree happen by luck in one of four such tests, and ten in two of a thousand."
+   ],
+   "to": {
+    "thoughts": "shows if the long thought of a bored day is worth its money"
+   },
+   "files": [
+    "tools/bet-a2.ts"
+   ],
+   "state": "work"
   }
+
  ],
  "other": {
   "README.md": "what this is and how to start it",
