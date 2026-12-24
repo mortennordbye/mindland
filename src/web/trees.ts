@@ -114,6 +114,14 @@ export class Trees {
   #leaves = -1
   #frustum = new THREE.Frustum(); #ball = new THREE.Sphere()
 
+  #trunks = new Map<Name, THREE.BufferGeometry>()
+  /** The bark of one tree, to lay something on it: how far it is from the middle of the trunk to the side `turn`, so high over the ground, and `side` metres to the right. undefined: the trunk is not there. */
+  bark(t: Tree): (turn: number, high: number, side: number) => number | undefined {
+    const s = at(t), wood = new THREE.Mesh(this.#trunks.get(s.name)!, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })), ray = new THREE.Raycaster(), low = ground(t.x, t.z), out = new THREE.Vector3(), from = new THREE.Vector3()
+    wood.matrixAutoUpdate = false; wood.matrix.copy(matrix(s)); wood.updateMatrixWorld(true)
+    return (turn, high, side) => { out.set(Math.sin(turn), 0, Math.cos(turn)); ray.set(from.set(t.x + out.x * 3 + out.z * side, low + high, t.z + out.z * 3 - out.x * side), out.clone().negate()); const hit = ray.intersectObject(wood)[0]; return hit && 3 - hit.distance }
+  }
+
   constructor(get: (n: string) => Piece[], q: Quality) {
     this.#reach = 0.7 + 0.3 * Math.min(1, q.grass / 34000)
     const leaves = (n: string, r: number, g: number, b: number, leafy?: 1, body = '') => material({ map: image(`${n}_d`), normalMap: image(`${n}_n`, false), color: new THREE.Color(r, g, b), side: THREE.DoubleSide, roughness: 0.6 }, { through: 0.9, body, ...(leafy && { leafy }) })
@@ -125,6 +133,7 @@ export class Trees {
       pine: { leaves: needles, trunk: tinted('jac_trunk', 1.15, 0.85, 0.7) },
     }
     const models: Record<Name, Piece[]> = { olive: get('olive'), ever: get('olive'), far: get('tree_far'), pine: pine() }
+    for (const name of NAMES) this.#trunks.set(name, models[name].find(p => p.part === 'trunk')!.g)
     for (const name of NAMES) {
       const kind: Kind = { near: [], middle: [], key: '-' }
       for (const p of models[name]) {

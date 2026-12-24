@@ -104,6 +104,11 @@ export class Terrain {
     const a = w(x + 2, z) - v, b = w(x, z + 2) - v
     return Math.abs(v) / Math.max(0.0045, Math.sqrt(a * a + b * b) / 2)
   }
+  /** Which way a river runs at a spot: along the line of its wave, so it is one way all along it. off: metres to its middle, less than 0 on the left bank. null: no river is near. It only reads the land and moves nothing in it. */
+  flow(x: number, z: number): { way: [number, number]; off: number } | null {
+    const v = (a: number, b: number) => { const c = this.#climate(a, b); return this.#waves(c.bx / 150, c.bz / 150, 40, 2) }, a = (v(x + 1, z) - v(x - 1, z)) / 2, b = (v(x, z + 1) - v(x, z - 1)) / 2, l = far(a, b), off = v(x, z) / Math.max(l, 1e-6)
+    return l < 1e-5 || Math.abs(off) > 6 ? null : { way: [-b / l, a / l], off }
+  }
   /** How much a spot belongs to each kind of land. Together about 1. */
   kinds(x: number, z: number): Record<Kind, number> { const c = this.#climate(x, z); return this.#kindsOf({ rough: c.rough, wet: this.#waves(c.bx / 105, c.bz / 105, 10, 2), sun: this.#waves(c.bx / 95, c.bz / 95, 30, 2) }) }
   #kindsOf(c: { rough: number; wet: number; sun: number }): Record<Kind, number> {
@@ -337,14 +342,16 @@ export class Terrain {
 // ---- the land of this world. The server opens it from the saved life, and a window from the news, before anything else asks for it.
 
 /** What a saved world keeps about its land. at: where his life begins. */
-export type Homeland = { version: number; seed: number; from: [number, number]; at: [number, number] }
+/** clear: where his life already was when the places with a story came. None of them stands there. It is set once and stays. See stories.ts. */
+export type Homeland = { version: number; seed: number; from: [number, number]; at: [number, number]; clear?: { x: number; z: number; r: number }[] }
 let now: Terrain | null = null, home: Homeland | null = null
 /** Can this program make that land? The same land, to the last tree. */
 export const knowsLand = (h: Pick<Homeland, 'version'>) => h.version === VERSION
 export function openLand(h: Homeland): Terrain {
   if (!knowsLand(h)) throw new Error(`the land has version ${h.version}, and this program makes version ${VERSION}`)
+  const same = JSON.stringify(home?.clear ?? []) === JSON.stringify(h.clear ?? []), at = home?.at.join() === h.at.join()
   home = h
-  if (now && now.seed === (h.seed | 0) && now.from[0] === h.from[0] && now.from[1] === h.from[1]) return now // it is open already, with all pieces that were made
+  if (same && at && now && now.seed === (h.seed | 0) && now.from[0] === h.from[0] && now.from[1] === h.from[1]) return now // it is open already, with all pieces that were made
   return now = new Terrain(h.seed, h.from)
 }
 export function terrain(): Terrain { if (!now) throw new Error('no land is open yet'); return now }

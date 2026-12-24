@@ -10,6 +10,7 @@ import { goodsKey, heap, LEAF, piece } from './goods.ts'
 import { Hearth, inPaw } from './hearth.ts'
 import { covers, housePart, madeOf, shelterPart } from './home.ts'
 import { BARK, DARK, LIGHT, lying, ONE, Parts, turned, UP, type Kind, type Made as Shapes, type V3 } from './parts.ts'
+import { ownThing } from './own.ts'
 import { paint } from './words.ts'
 
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), H = Math.PI / 2
@@ -34,6 +35,7 @@ function model(o: Parts, b: Built, rows: Row[] = []) {
   const D = design(b.what), w = D.w, d = D.d, c = 1 - b.craft, leg = (x: number, z: number, h: number, r = 0.034) => o.branch(r, h + DOWN, [x, -DOWN, z], BARK, [0, 0, (o.rnd() - 0.5) * 0.12 * c])
   const knots = (x: number, y: number, z: number) => o.plain(new THREE.TorusGeometry(0.046, 0.009, 5, 12), 0xb59a6c, [x, y, z], [H + 0.3, 0, 0.3])
   switch (b.what) {
+    case 'own': ownThing(o, b); break
     case 'bench':
       for (const x of [-1, 1]) for (const z of [-1, 1]) leg(x * (w / 2 - 0.1), z * (d / 2 - 0.09), 0.27)
       for (const x of [-1, 1]) o.board(0.06, 0.05, d - 0.04, [x * (w / 2 - 0.1), 0.25, 0], DARK)
@@ -297,7 +299,7 @@ export class Made {
     return true
   }
   #drop(s: Set) { for (const g of [s.all, s.front]) { g.removeFromParent(); g.traverse(o => { if (o instanceof THREE.Mesh) o.geometry.dispose() }) } }
-  #look(b: Built, far: number) { return `${b.id}${b.side ?? ''},${b.x.toFixed(2)},${b.z.toFixed(2)},${b.turn.toFixed(2)},${Math.ceil(far * 14)},${Math.round(b.wear * 5)},${Object.values(b.mix).map(m => m.of + Math.round((9 * m.has) / m.need)).join('.')},${b.words ?? ''}` }
+  #look(b: Built, far: number) { return `${b.id}${b.side ?? ''},${b.x.toFixed(2)},${b.z.toFixed(2)},${b.turn.toFixed(2)},${Math.ceil(far * 14)},${Math.round(b.wear * 5)},${Object.values(b.mix).map(m => m.of + Math.round((9 * m.has) / m.need) + (m.parts && b.what === 'own' ? b.how + JSON.stringify(m.parts) : '')).join('.')},${b.words ?? ''}` }
 
   /** Makes what looks different now. */
   #make(s: State, now: number) {
@@ -421,7 +423,7 @@ export class Made {
     const first = a.kind !== 'draw' && s.board && s.board.until > now ? s.board.drawing : s.drawings.at(-1), list = [first, ...s.wall], part = a.kind === 'draw' ? Math.max(0, (now - a.start) / (a.until - a.start)) : 1
     this.#papers.forEach((p, i) => {
       const d = list[i] ?? undefined, left = i === 0 && part < 1 ? Math.floor(part * (d ? d.strokes.reduce((n, s) => n + s.points.length / 2, 0) : 0)) : Infinity
-      p.mesh.visible = !!d && (i === 0 ? !!s.drew || !!board : !!home)
+      p.mesh.visible = !!d && (i === 0 ? s.drew?.on !== 'rock' && (!!s.drew || !!board) : !!home)
       if (!d || !p.mesh.visible) return
       const m = p.mesh
       if (i === 0 && s.drew && (!board || a.kind === 'draw')) { m.position.set(s.drew.x, standing(this.#built, s.drew.x, s.drew.z) + 0.05, s.drew.z); m.quaternion.copy(lying(this.#built, s.drew.x, s.drew.z, 0, 0.25)).multiply(Q.setFromEuler(new THREE.Euler(-H, 0, (d.at % 60) / 10, 'YXZ'))); m.scale.setScalar(0.6) }
@@ -452,8 +454,8 @@ export class Made {
       const box = new THREE.Box3(); for (const m of g.children) { const a = (m as THREE.Mesh).geometry; a.computeBoundingBox(); box.union(a.boundingBox!) }
       g.userData.box = box
     }
-    const a = s.activity, busy = !['idle', 'walk', 'sing'].includes(a.kind), h = him.rotation.y
-    g.visible = !!key && a.kind !== 'sleep' && a.kind !== 'toilet' && !(busy && !held)
+    const a = s.activity, busy = !['idle', 'walk', 'sing'].includes(a.kind) && !(a.kind === 'try' && a.then?.event.startsWith('Tried out ')), h = him.rotation.y
+    g.visible = !!key && a.kind !== 'sleep' && a.kind !== 'toilet' && !((busy || a.kind === 'try') && !held)
     if (!g.visible) return
     // It lies between his palms, wherever they are. A wide one rests on his arms, a small one is in the middle of his paws.
     const box = g.userData.box as THREE.Box3, long = box.max.x - box.min.x, k = busy ? 1 : (held ? 0.8 : 0.72) * Math.min(1, 1.1 / Math.max(long, 0.1)), rests = THREE.MathUtils.smoothstep((this.span = (long / 2) * k), 0.1, 0.19)

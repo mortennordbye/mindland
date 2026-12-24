@@ -277,7 +277,8 @@ test('a life that was saved before the new roots keeps its things, its places an
     const was = JSON.parse(readFileSync(join(dir, 'world.json'), 'utf8')) as State; upgrade(dir, keepBefore)
     t.mock.timers.reset(); t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: was.body.at })
     const w = new World(dir), s = w.state; t.after(() => w.stop())
-    assert.deepEqual([s.x, s.z, s.land], [was.x, was.z, was.land], name)
+    const { clear, ...land } = s.land; assert(clear?.length) // written down when it is loaded: no place with a story comes onto his land
+    assert.deepEqual([s.x, s.z, land], [was.x, was.z, was.land], name)
     assert.deepEqual(s.items.map(o => [o.id, o.x, o.z]), was.items.map(o => [o.id, o.x, o.z])); assert.deepEqual(s.built.map(o => [o.id, o.what, o.x, o.z]), was.built.map(o => [o.id, o.what, o.x, o.z]))
     assert.deepEqual([s.seen.places, s.seen.own, s.seen.things, s.taken], [was.seen.places, was.seen.own, was.seen.things, was.taken])
     const ids = [...Object.keys(s.seen.things), ...Object.keys(s.taken)]; assert(ids.length > 5)

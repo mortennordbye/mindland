@@ -1,3 +1,4 @@
+import { HAND_MARKS } from '../shared/hand.ts'
 import type Anthropic from '@anthropic-ai/sdk'
 import { knownPlaces } from '../shared/seen.ts'
 import { dayNumber, HOUR, hourOf, MINUTE, timeWords } from '../shared/clock.ts'
@@ -124,9 +125,9 @@ export const NIGHT = {
   },
 }
 // What the animals, the seasons and the letters leave in him.
-const WILD_MARKS: [RegExp, number][] = [[/^Something new lies/, 0.35], [/comes through the grass|sits down beside you|^Named the/, 0.5], [/ate the fruit|rolled up into a ball|^A rainbow|^Snow falls/, 0.4], [/^It is (spring|summer|autumn|winter)|^The full moon|jumps out of the water/, 0.25], [/^The grass is white and stiff|^The dark comes earlier|^Your breath stands white|^Many leaves have fallen|^There are fewer/, 0.4]]
+const WILD_MARKS: [RegExp, number][] = [[/^Something new lies/, 0.35], [/comes through the grass|sits down beside you|^Named the|^Saw .*(fly off|bring|the place of|young|asleep in|run away)/, 0.5], [/^Saw (a|the) |^(Climbed up to|Shook the tree)/, 0.35], [/ate the fruit|rolled up into a ball|^A rainbow|^Snow falls/, 0.4], [/^It is (spring|summer|autumn|winter)|^The full moon|jumps out of the water/, 0.25], [/^The grass is white and stiff|^The dark comes earlier|^Your breath stands white|^Many leaves have fallen|^There are fewer/, 0.4]]
 // What happens to him without a choice becomes a memory by itself.
-const MARKS: [RegExp, number][] = [[/^Was almost dead/, 1], [/^Was in danger from/, 0.9], [/^Was (out of danger|alive and out)/, 0.7], [/^Drew a picture/, 0.45], [/^Was well after eating/, 0.55], [/^Became ill|burned|^Got a small wound/, 0.5], [/^Found out how/, 0.55], [/^Planted/, 0.3], [/^Built/, 0.45], [/^Made a fire/, 0.35], [/^Cooked/, 0.25], [/^A mailbox/, 0.5], [/^Went behind a tree/, 0.1], ...WILD_MARKS, [/^Fell asleep on the ground/, 0.25]]
+const MARKS: [RegExp, number][] = [...HAND_MARKS, [/^Was almost dead/, 1], [/^Was in danger from/, 0.9], [/^Was (out of danger|alive and out)/, 0.7], [/^Drew a picture/, 0.45], [/^Was well after eating/, 0.55], [/^Became ill|burned|^Got a small wound/, 0.5], [/^Found out how/, 0.55], [/^(Found out that|The dam broke|The tower of stones fell|Found the .+ again that the water took)/, 0.4], [/^(Came to|Opened an old|Broke an old|Found (something|an iron key|a piece of a plate)|Dug something|Got an axe head)/, 0.6], [/^(Saw (smoke|old cuts|footprints|feathers|new flowers)|Put the pieces of a plate|Put strange seeds|Knocked on a standing|Left the print|Played on a wooden)/, 0.4], [/^Planted/, 0.3], [/^Built/, 0.45], [/^Made a fire/, 0.35], [/^Cooked/, 0.25], [/^A mailbox/, 0.5], [/^Went behind a tree/, 0.1], ...WILD_MARKS, [/^Fell asleep on the ground/, 0.25]]
 // How near death was, he does not forget.
 const DEEP = /^Was (almost dead|in danger from|alive and out of danger)/
 // What each day has: what he did and what he noticed. Not how he got up and lay down, and not what he said or wrote, because that stands in other places.

@@ -336,6 +336,15 @@ test('who shivers does not sit still for long, and he feels what the rest did fo
   sits(60); assert.doesNotMatch(w.describe(), /You shivered, and/, 'at a fire he can stay, because it warms him') // an animal can still make him get up
 })
 
+test('a fire that warms him slowly keeps him, also over a new start and when he only lies awake, and what he feels is true', t => {
+  const d = dir(), w = world(t, d), cold = (x: World) => { Object.assign(x.state, { x: LAND.at[0], z: LAND.at[1], born: NOON - 3 * DAY, woke: Date.now() - HOUR, relieved: Date.now(), washed: Date.now(), ate: Date.now(), drank: Date.now(), items: [], fires: [{ ...FIRE, x: LAND.at[0] + 1, z: LAND.at[1], until: Date.now() + 9 * HOUR }], activity: { kind: 'idle' } }); Object.assign(x.state.body, { food: 80, water: 80, warm: 8, health: 90, wet: 0, sick: 0, at: Date.now() }) }
+  const heard = (x: World) => { const says = x.describe(); assert.doesNotMatch(says, /You shivered, and|as cold as|colder than/); return says }
+  cold(w); w.rest(60); pass(t, 8 * MINUTE); w.save(); w.stop()
+  const again = new World(d); t.after(() => again.stop()); pass(t, 30 * MINUTE); heard(again)
+  cold(again); again.state.woke = Date.now(); again.sleep(); assert.equal(again.state.activity.kind, 'rest', 'he has slept enough, so he lies awake')
+  if (again.state.activity.kind === 'rest') { pass(t, 30 * MINUTE); heard(again) }
+})
+
 test('walking and working warm him, and sitting on a mat is warmer than sitting on the ground', () => {
   const r: Round = { air: 9, rain: 0, wind: 0, fire: 0, roof: 0, walls: 0, bed: 0, asleep: false, still: false, dirty: false, tired: false }
   assert(felt({ ...r, busy: true }) > felt({ ...r, still: true }) + 3); assert(felt({ ...r, still: true, bed: 6 }) > felt({ ...r, still: true }) + 2)

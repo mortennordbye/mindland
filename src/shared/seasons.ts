@@ -3,12 +3,13 @@
  * It is long enough to get used to a season, and short enough that he lives to see it come back. He was born on the first day of spring.
  */
 import { DAWN, DAY, DUSK, HOUR, hourOf, sun } from './clock.ts'
-import { chance, degrees, rain } from './weather.ts'
+import { chance, degrees, rain as own } from './weather.ts'
+import { skyAt, type Sky } from './hand.ts'
 
 export const YEAR = 48, MOON = 8 // the days of a year, and from one full moon to the next
 export const SEASONS = ['spring', 'summer', 'autumn', 'winter'] as const
 /** The one whose year it is. away: the time in which he waited because of us. His year waited too, so he never wakes in a winter that he could not get ready for. Day and night follow the clock. */
-export type Since = { born: number; away?: number }
+export type Since = { born: number; away?: number; sky?: Sky[] } // sky: weather that was sent for a time, see hand.ts
 const days = (now: number, { born, away = 0 }: Since) => (now - away - (born - hourOf(born) * HOUR)) / DAY
 /** The day of the year, from 0 to 48. */
 export const yearDay = (now: number, life: Since) => ((days(now, life) % YEAR) + YEAR) % YEAR
@@ -45,22 +46,24 @@ export function sunAt(now: number, life: Since) {
 export const lightHours = (now: number, life: Since) => { const y = yearAt(now, life); return { from: y.dawn - 0.4, to: y.dusk + 0.4 } }
 export const isLight = (now: number, life: Since) => { const h = hourOf(now), l = lightHours(now, life); return h >= l.from && h < l.to }
 
+/** The rain of this land, and what was sent: a shower, or a clear sky. */
+const rain = (now: number, life?: Since) => (life?.sky?.length ? Math.max(own(now) * (1 - skyAt('sun', now, life.sky)), 0.75 * skyAt('rain', now, life.sky)) : own(now))
 const cold = (now: number, life: Since) => { const d = yearDay(now, life); return d >= 37 && d < 45 }
-export const degreesAt = (now: number, life: Since) => { const y = yearAt(now, life); return degrees(now, y.warm, y.swing) }
+export const degreesAt = (now: number, life: Since) => { const y = yearAt(now, life); return degrees(now, y.warm, y.swing) + 3 * (own(now) - rain(now, life)) }
 /** In winter it snows and does not rain. The first snow always comes, in the first night of the winter. */
 export function snowfall(now: number, life: Since): number {
   if (!cold(now, life)) return 0
   const d = yearDay(now, life)
-  return Math.max(0.8 * rain(now), 0.7 * Math.min(1, Math.max(0, Math.min(d - 37, 38.4 - d) * 6)))
+  return Math.max(0.8 * rain(now, life), 0.7 * Math.min(1, Math.max(0, Math.min(d - 37, 38.4 - d) * 6)))
 }
-export const rainAt = (now: number, life: Since) => (cold(now, life) ? 0 : rain(now))
+export const rainAt = (now: number, life: Since) => (cold(now, life) ? 0 : rain(now, life))
 /** How wet it makes him and the soil. Snow on fur is almost dry. */
-export const wetness = (now: number, life: Since) => (cold(now, life) ? 0.25 * rain(now) : rain(now))
+export const wetness = (now: number, life: Since) => (cold(now, life) ? 0.25 * rain(now, life) : rain(now, life))
 
 /** White frost on the grass, 0 to 1: after a cold night, until the sun has stood in the sky for a while. The ground is some degrees colder than the air. Under snow and in the rain there is none. */
 export function frost(now: number, life: Since): number {
   const y = yearAt(now, life), h = hourOf(now)
-  if (h > 12 || y.snow > 0.3 || rain(now) > 0) return 0
+  if (h > 12 || y.snow > 0.3 || rain(now, life) > 0) return 0
   return Math.min(1, Math.max(0, (4.5 - degreesAt(now, life)) / 2)) * Math.min(1, Math.max(0, (y.dawn + 3.5 - h) / 1.5))
 }
 
@@ -77,20 +80,23 @@ const bell = (x: number, a: number, b: number, c: number) => Math.max(0, x < b ?
 /** Mist lies in the garden on some mornings, most often in autumn. */
 export function mist(now: number, life: Since): number {
   const y = yearAt(now, life), n = Math.floor(days(now, life))
-  return chance(n, 11) < 0.25 + 0.3 * y.fall ? (0.6 + 0.4 * chance(n, 12)) * Math.min(1, 1.6 * bell(hourOf(now), y.dawn - 1.5, y.dawn + 0.2, y.dawn + 3)) : 0
+  const sent = 0.9 * skyAt('fog', now, life.sky), clear = 1 - skyAt('sun', now, life.sky)
+  return Math.max(sent, chance(n, 11) < 0.25 + 0.3 * y.fall ? clear * (0.6 + 0.4 * chance(n, 12)) * Math.min(1, 1.6 * bell(hourOf(now), y.dawn - 1.5, y.dawn + 0.2, y.dawn + 3)) : 0)
 }
 /** A rainbow after some showers, when the sun is not too high. */
 export function rainbow(now: number, life: Since): number {
-  const e = sunAt(now, life).elevation, wet = rain(now)
+  const e = sunAt(now, life).elevation, wet = rain(now, life)
   if (e < 3 || e > 41 || wet > 0.35 || cold(now, life)) return 0
+  const sent = skyAt('bow', now, life.sky)
+  if (sent > 0) return sent * Math.min(1, (41 - e) / 5)
   for (let i = 1; i <= 14; i++) {
     const t = now - (i * HOUR) / 10
-    if (rain(t) > 0.35) return chance(Math.floor(t / DAY), 13) < 0.5 ? Math.min(1, (0.35 - wet) * 4) * Math.min(1, (15 - i) / 8) * Math.min(1, (41 - e) / 5) : 0
+    if (rain(t, life) > 0.35) return chance(Math.floor(t / DAY), 13) < 0.5 ? Math.min(1, (0.35 - wet) * 4) * Math.min(1, (15 - i) / 8) * Math.min(1, (41 - e) / 5) : 0
   }
   return 0
 }
 /** The wind, from 0 to 1. It changes slowly, and a shower brings more. */
-export function wind(now: number): number {
+export function wind(now: number, life?: Since): number {
   const n = now / (2 * HOUR), i = Math.floor(n), k = n - i, e = k * k * (3 - 2 * k)
-  return Math.min(1, chance(i, 14) ** 2 * (1 - e) + chance(i + 1, 14) ** 2 * e + 0.5 * rain(now))
+  return Math.min(1, chance(i, 14) ** 2 * (1 - e) + chance(i + 1, 14) ** 2 * e + 0.5 * rain(now, life) + 0.8 * skyAt('wind', now, life?.sky))
 }

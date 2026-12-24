@@ -1,11 +1,11 @@
 import { clockTime } from '../shared/clock.ts'
 import { lightHours, type Since } from '../shared/seasons.ts'
 import { stuff, type Action } from '../shared/craft.ts'
-import { visible } from '../shared/visible.ts'
+import { isHis, visible } from '../shared/visible.ts'
 import { COLOURS, PAPER, type Drawing, type State } from '../shared/state.ts'
 
 const DOING = { wash: 'Washing', drink: 'Drinking', water: 'Watering his plants', draw: 'Drawing', write: 'Writing', sing: 'Singing' }
-const ACT: Record<Action, string> = { tie: 'Tying', stack: 'Stacking', lean: 'Leaning', hit: 'Hitting', cut: 'Cutting', dig: 'Digging', weave: 'Weaving', spread: 'Spreading', press: 'Pressing', rub: 'Rubbing', burn: 'Busy with fire', hang: 'Hanging', dry: 'Drying', cook: 'Cooking', plant: 'Planting' }
+const ACT: Record<Action, string> = { tie: 'Tying', stack: 'Stacking', lean: 'Leaning', hit: 'Hitting', cut: 'Cutting', dig: 'Digging', weave: 'Weaving', spread: 'Spreading', press: 'Pressing', rub: 'Rubbing', burn: 'Busy with fire', hang: 'Hanging', dry: 'Drying', cook: 'Cooking', plant: 'Planting', throw: 'Throwing', float: 'At the water', roll: 'Rolling something', blow: 'Blowing' }
 /** What he does, in words. */
 export function doing(s: State, sitting = false): string {
   const a = s.activity, name = (id: string) => { const b = s.built.find(b => b.id === id); return b ? (b.site && ['wall', 'roof'].includes(b.what) ? `${b.side} ${b.what === 'roof' ? 'half of the roof' : b.what}` : b.name) : 'work' }
@@ -17,7 +17,7 @@ export function doing(s: State, sitting = false): string {
     case 'toilet': return a.on ? 'At the latrine' : 'Behind a tree'
     case 'eat': return `Eating ${a.dish ?? stuff(a.what)?.many ?? a.what}`
     case 'gather': return `Gathering ${stuff(a.what)?.many ?? a.what}`
-    case 'try': return ACT[a.act]
+    case 'try': return a.then?.event.startsWith('Tried out ') ? `Trying out ${a.then.event.slice(10)}` : ACT[a.act]
     case 'work': return `${a.mend ? 'Mending' : 'Working on'} the ${name(a.id)}`
     case 'apart': return `Taking the ${name(a.id)} apart`
     case 'idle': return sitting ? 'Sitting on the ground' : 'Standing still'
@@ -45,7 +45,7 @@ export function lastOf(s: State, now: number, then = false): string {
   const ago = now - last.at, when = ago < 60_000 ? (then ? 'Just then' : 'Just now') : `${left(ago)} ${then ? 'before' : 'ago'}`
   if (last === said) { const t = said.text.replace(/\s+/g, ' ').trim(); return `${when}, he ${said.song ? 'sang' : 'said'}: "${t.length > LONG ? `${t.slice(0, LONG).trimEnd()}...` : t}"` }
   const t = ofHim(visible(last.text)!).replace(/\.$/, '')
-  return `${when}, he ${t[0]!.toLowerCase()}${t.slice(1)}.`
+  return isHis(t) ? `${when}, he ${t[0]!.toLowerCase()}${t.slice(1)}.` : `${when}: ${t}.`
 }
 /** What the details say of his mind. thinks: undefined in the past, where nobody knows if it was on. */
 export function mindWords(s: State, thinks?: boolean): string {
@@ -63,9 +63,9 @@ export function lightOf(now: number, life: Since): string {
 }
 
 /** Draws the lines of a picture on paper, up to a number of points. */
-export function paint(c: HTMLCanvasElement, d: Drawing | undefined, left = Infinity) {
+export function paint(c: HTMLCanvasElement, d: Drawing | undefined, left = Infinity, bare = false) { // bare: on rock, without paper
   const x = c.getContext('2d')!, k = c.width / PAPER[0]
-  x.fillStyle = '#efe6d2'; x.fillRect(0, 0, c.width, c.height)
+  if (!bare) x.fillStyle = '#efe6d2', x.fillRect(0, 0, c.width, c.height)
   x.lineCap = x.lineJoin = 'round'
   const shake = d?.hand === undefined ? 0 : (1 - d.hand) * 0.85 * k // a paw that draws often is more sure
   for (const s of d?.strokes ?? []) {

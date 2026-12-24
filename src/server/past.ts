@@ -6,9 +6,12 @@ import { DAY, dayOf, HOUR } from '../shared/clock.ts'
 import { apply, dayStart, diff, indexAt, OFF, replay, stood, thingsOf, tidy, walkedOn, wayOf, type Been, type Break, type DayRecord, type DaySum, type Life, type Line, type Mark, type Moment, type Patch, type Sum } from '../shared/past.ts'
 import { live, needs, SPEED, type Drawing, type State, type View } from '../shared/state.ts'
 import { append, put } from './keep.ts'
+import { isStrange } from '../shared/hand.ts'
 import { visible } from '../shared/visible.ts'
 import { isSpeech } from './speech.ts'
 import { real } from './time.ts'
+import { Wrapped } from './wrapped.ts'
+import type { Own } from '../shared/story.ts'
 
 /** What the record keeps: all that a window gets, but whole. What a window may know is decided when it is read. */
 export type Kept = Omit<View, 'now' | 'cost'>
@@ -55,6 +58,7 @@ function told(day: Moment<Kept>[], from: number, known: Set<string>): { marks: M
     if (e.at < from || seen.has(id)) continue
     seen.add(id)
     if (isSpeech(e.text)) { if (e.at - visit > HOUR) marks.push({ at: e.at, kind: 'visit', text: 'Somebody spoke to him' }); visit = e.at; continue }
+    if (isStrange(e.text)) { did.strange = outside.strange = (did.strange ?? 0) + 1; marks.push({ at: e.at, kind: 'strange', text: e.text }); continue } // what the hand of the owner did, as he saw it
     const kind = kindOf(e.text), verb = /^(used|lit|went) /i.test(e.text) ? e.text.toLowerCase().split(' ').slice(0, 3).join(' ') : kind.split(' ')[0]!, first = !known.has(kind) && !SMALL.test(e.text), big = BIG.find(([, r]) => r.test(e.text))?.[0]
     known.add(kind)
     if (!/^(a|an|the|it|something|stood)$/.test(verb)) for (const all of visible(e.text) ? [did, outside] : [did]) all[verb] = (all[verb] ?? 0) + 1 // what he did, not what he saw
@@ -104,6 +108,7 @@ export class Past {
   #asked = new Map<string, number>() // how many requests of each address wait
   #story = new Map<boolean, { day: number; rows: number; till: number; body: Buffer }>()
   #sorry = false
+  #wrapped: Wrapped
 
   /** what: the state now. outside: what a window may know of it. world: its time, and what a new one has. */
   constructor(dir: string, what: () => Kept, outside: (v: Kept) => Kept, world: { now: () => number; empty(): Partial<State> }) {
@@ -132,6 +137,7 @@ export class Past {
       this.#read()
     })
     this.note()
+    this.#wrapped = new Wrapped(this.#dir, { days: () => [...this.#days.keys()], today: () => this.#day, now, name: () => what().name, born: () => what().state.born, breaks: () => this.breaks, open: d => ({ list: this.lines(d).map(m => ({ t: m.t, v: outside(m.v) })), marks: open(this.#rows.get(d)?.marks ?? this.#marks(d)) }) })
     setImmediate(() => this.#tidyUp())
   }
 
@@ -194,7 +200,7 @@ export class Past {
         return
       }
       const d = this.#full().find(d => !this.#rows.has(d))
-      if (d === undefined) return
+      if (d === undefined) { if (this.#wrapped.work()) real.after(50, () => this.#tidyUp()); return }
       if ([...this.#rows.keys()].some(o => o > d)) { this.#rows.clear(); this.#sums = { open: NONE, own: NONE }; this.#known.clear(); rmSync(this.#index(), { force: true }) }
       else {
         let r: Row
@@ -221,6 +227,7 @@ export class Past {
   at(t: number): Moment<Kept> | undefined { const day = this.lines(dayOf(t)); return day[indexAt(day, t)] }
   get breaks(): Break[] { return [...linesOf<Break>(textOf(breaksFile(this.#data)))] }
 
+  #marks(d: number, day = this.lines(d)) { return told(day, dayStart(d), new Set(this.#known)).marks }
   #record(d: number, own: boolean): DayRecord<Kept> {
     const day = this.lines(d), lines: Line<Kept>[] = [], end = d === this.#day ? undefined : dayStart(d + 1), row = this.#rows.get(d)
     let last: unknown
@@ -231,7 +238,7 @@ export class Past {
       // What changed only inside him is no line for a window, but the world was there.
       if (p) { last = apply(last, p); lines.push({ t: m.t, d: p }) } else if (m.t - lines.at(-1)!.t > OFF / 4) lines.push({ t: m.t, d: {} })
     }
-    const marks = row?.marks ?? told(day, dayStart(d), new Set(this.#known)).marks
+    const marks = row?.marks ?? this.#marks(d, day)
     return { d, lines, marks: own ? marks : open(marks), off: stood(day, end), been: this.#before(d) }
   }
   #body(d: number, own: boolean): Buffer {
@@ -275,7 +282,7 @@ export class Past {
   }
 
   /** Answers GET under /past/, from anywhere, or for the page behind the scenes. Reading a day takes some time, so there is a line, with rests in it. */
-  answer(path: string, ask: URLSearchParams, res: ServerResponse, own: boolean, dreams: () => Mark[] = () => [], who = ''): void {
+  answer(path: string, ask: URLSearchParams, res: ServerResponse, own: boolean, dreams: () => Mark[] = () => [], who = '', mine?: (from: number, to: number) => Own): void {
     const no = (code: number) => void res.writeHead(code, { 'Cache-Control': 'no-store' }).end()
     const n = (key: string) => { const v = ask.get(key) ?? ''; return /^\d{1,7}$/.test(v) ? Number(v) : NaN }
     const send = (body: Buffer, keep = false) => { if (!res.destroyed) res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Encoding': 'gzip', 'Cache-Control': keep && !own ? 'max-age=3600' : 'no-store' }).end(body) }
@@ -297,6 +304,7 @@ export class Past {
     }
     if (path === 'life') return json(() => { const l = this.life(own); return own ? { ...l, marks: [...l.marks, ...dreams()].sort((a, b) => a.at - b.at) } : l })
     if (path === 'progress') return json(() => this.#told(own))
+    if (path === 'wrapped') return json(() => this.#wrapped.asked(ask, own ? mine : undefined))
     if (path === 'way') return json(() => this.way())
     if (path === 'day') { const d = n('d'); return Number.isNaN(d) ? no(400) : this.#days.has(d) ? json(() => this.#body(d, own)) : no(404) }
     if (path === 'drawings') { const b = ask.has('before') ? n('before') : 1e7; return Number.isNaN(b) ? no(400) : json(() => this.drawings(b)) }

@@ -24,7 +24,7 @@ const css = `
 #past input[type=number] { color-scheme: dark; width: 62px; background: #ffffff18; color: inherit; border: 0; border-radius: 6px; padding: 6px 4px 6px 9px; min-height: 36px; font: inherit; font-size: 16px }
 #past .lines { flex: 1; min-width: 180px; display: block; position: relative; padding: 0 9px }
 #hours { position: relative; height: 24px; cursor: pointer; touch-action: none; border-radius: 6px } #hours::before { content: ""; position: absolute; inset: 7px 0; border-radius: 5px; background: var(--day) }
-#hours i { position: absolute; top: 8px; width: 8px; height: 8px; margin-left: -4px; border-radius: 50%; background: #f6f0e2; box-shadow: 0 0 0 2px #1b1a17; pointer-events: none } #hours i.big { background: #ffb35c } #hours i.ill, #hours i.end { background: #ff8a6b } #hours i.dream { background: #c9b6ff }
+#hours i { position: absolute; top: 8px; width: 8px; height: 8px; margin-left: -4px; border-radius: 50%; background: #f6f0e2; box-shadow: 0 0 0 2px #1b1a17; pointer-events: none } #hours i.big { background: #ffb35c } #hours i.ill, #hours i.end { background: #ff8a6b } #hours i.dream { background: #c9b6ff } #hours i.strange { background: #8fe0c8 }
 #hours s { position: absolute; top: 7px; bottom: 7px; background: repeating-linear-gradient(45deg, #1b1a17 0 3px, #6b6558 3px 6px); pointer-events: none }
 #hours b { position: absolute; top: 0; width: 4px; height: 24px; margin-left: -2px; border-radius: 2px; background: #fff; box-shadow: 0 0 0 2px #1b1a17; pointer-events: none }
 #life { display: block; width: 100%; height: 20px; margin: 1px 0 0; accent-color: #d9a86c; cursor: pointer; background: none }
@@ -270,6 +270,20 @@ export function lookBack(o: { live(): { view: View; now: number } | undefined; c
     async moment(to: number): Promise<View | null> {
       const r = await load(dayOf(to)), m = r?.list[Math.max(0, indexAt(r.list, to))]
       return m ? { ...m.v, now: to, cost: null, state: live(m.v.state, Math.max(m.t, Math.min(to, m.t + OFF))) } : null
+    },
+    /** The moments of the day of this time, to play them again. */
+    async reel(to: number): Promise<((now: number) => View) | null> {
+      const had = await days.get(dayOf(to))
+      if (had && old(had) && to > (had.list.at(-1)?.t ?? 0)) days.delete(had.d)
+      const r = await load(dayOf(to))
+      if (!r?.list.length) return null
+      let i = -1, made = 0, v = {} as View
+      return now => {
+        const j = Math.max(0, indexAt(r.list, now)), m = r.list[j]!, t = performance.now()
+        if (j !== i || t - made > 200 || now < v.now) { i = j; made = t; v = { ...m.v, now, cost: null, state: live(m.v.state, Math.max(m.t, Math.min(now, m.t + OFF))) } }
+        v.now = now
+        return v
+      }
     },
     /** Each new view from the world. */
     news(v: View) {

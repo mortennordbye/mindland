@@ -4,6 +4,7 @@ import { ground, height, WATER } from '../shared/land.ts'
 import { type State } from '../shared/state.ts'
 import { air, material, NO_MIRROR, tinted } from './garden.ts'
 import { bit, joined, thing, type V3 } from './things.ts'
+import { Beasts } from './beasts.ts'
 
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(0, 0, 0, 'YXZ'), P = new THREE.Vector3(), ONE = new THREE.Vector3(1, 1, 1)
 // Fixed random numbers, so that each window shows the same animals.
@@ -171,7 +172,10 @@ export class Wildlife {
   #post = new THREE.Group()
   #roll = 0; #last = 0; #heading = 0
 
-  constructor(scene: THREE.Scene) {
+  #beasts: Beasts
+
+  /** item: the shape of a thing that thing() does not know. */
+  constructor(scene: THREE.Scene, item: (id: string) => THREE.Object3D) {
     const c = document.createElement('canvas')
     c.width = c.height = 64
     const x = c.getContext('2d')!, r = x.createRadialGradient(32, 32, 4, 32, 32, 32)
@@ -184,6 +188,7 @@ export class Wildlife {
     this.#birds.mesh.receiveShadow = this.#wings.mesh.receiveShadow = true
     scene.add(this.#body, this.#birds.mesh, this.#wings.mesh, this.#fish.mesh, this.#home)
     this.#mailbox(scene)
+    this.#beasts = new Beasts(scene, this.#shade.material as THREE.MeshBasicMaterial, () => { const { mesh, uniforms } = hedgehog(); mesh.frustumCulled = false; mesh.receiveShadow = true; return { mesh, gait: uniforms.uGait } }, item)
     for (const o of [this.#hog.mesh, this.#shade, this.#birds.mesh, this.#wings.mesh, this.#fish.mesh]) o.layers.set(NO_MIRROR)
   }
 
@@ -223,6 +228,7 @@ export class Wildlife {
   update(s: State, now: number, camera: THREE.Camera) {
     const t = (now / 1000) % 100000, dt = Math.min(0.2, Math.max(0, (now - this.#last) / 1000)), first = now - this.#last > 5000 || now < this.#last, ease = (k: number) => (first ? 1 : 1 - Math.exp(-dt * k))
     this.#last = now
+    this.#beasts.update(s, now, camera)
     // The hedgehog
     const { den, door } = animalSpots() // its bed, and where it comes out
     this.#home.position.set(den[0], ground(...den), den[1]); this.#home.rotation.y = Math.atan2(door[0] - den[0], door[1] - den[1])

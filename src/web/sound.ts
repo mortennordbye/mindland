@@ -6,6 +6,7 @@ import { BIRDS, birdAt, FISH, fishAt, jumpOf, JUMP } from '../shared/animals.ts'
 import type { Action } from '../shared/craft.ts'
 import { height } from '../shared/land.ts'
 import { homeAt, onDeck, partOf, standing } from '../shared/made.ts'
+import { noises } from '../shared/play.ts'
 import { airOf, SENSES } from '../shared/senses.ts'
 import { poseAt, type State } from '../shared/state.ts'
 
@@ -44,7 +45,7 @@ const LOUD: Record<Bed, number> = { fire: 0.5, leaves: 0.2, roof: 0.34, wind: 0.
 /** The noise of each kind of work: seconds between two, how long one is, from and to which height, how loud, and how clear. */
 type Noise = readonly [every: number, long: number, low: number, high: number, loud: number, sharp: number]
 const RUSTLE: Noise = [0.45, 0.16, 2400, 4200, 0.07, 0.6]
-const WORK: Partial<Record<Action, Noise>> = { hit: [0.6, 0.07, 420, 620, 0.4, 5], cut: [0.5, 0.06, 760, 1100, 0.34, 4], stack: [1.1, 0.09, 260, 420, 0.32, 3.5], lean: [1.2, 0.08, 320, 520, 0.24, 3.5], dig: [0.8, 0.26, 420, 800, 0.17, 0.7], rub: [0.3, 0.14, 1400, 2000, 0.09, 1.2], press: [0.9, 0.2, 300, 600, 0.09, 0.8], plant: [0.9, 0.2, 500, 900, 0.09, 0.7] }
+const WORK: Partial<Record<Action, Noise>> = { hit: [0.6, 0.07, 420, 620, 0.4, 5], cut: [0.5, 0.06, 760, 1100, 0.34, 4], stack: [1.1, 0.09, 260, 420, 0.32, 3.5], lean: [1.2, 0.08, 320, 520, 0.24, 3.5], dig: [0.8, 0.26, 420, 800, 0.17, 0.7], rub: [0.3, 0.14, 1400, 2000, 0.09, 1.2], press: [0.9, 0.2, 300, 600, 0.09, 0.8], plant: [0.9, 0.2, 500, 900, 0.09, 0.7], throw: [2.6, 0.12, 900, 1700, 0.07, 1], roll: [0.7, 0.12, 200, 420, 0.2, 2], float: [1.4, 0.2, 500, 1200, 0.1, 1], blow: [1.7, 0.95, 760, 800, 0.24, 30] }
 const between = (a: number, b: number) => a + Math.random() * (b - a)
 
 /** All that makes sound. It works with the sound card, and also with a context that only writes to memory. */
@@ -172,6 +173,12 @@ export class Sounds {
     if (!runs) return
     const p = poseAt(s, now), near = Math.max(0, 1 - Math.hypot(p.x - ear.x, p.z - ear.z, Math.max(0, ear.high - 1)) / 14)
     this.#body(s, p, near, t)
+    for (const n of noises(s.play, now - went, now)) {
+      const k = Math.max(0, 1 - Math.hypot(n.x - ear.x, n.z - ear.z) / 22)
+      if (k <= 0) continue
+      if (n.what === 'splash') { this.#call('plop', k); this.#puff(t + 0.03, 0.16, 1100, 0.3 * k, 'bandpass', 0.8, this.#far) }
+      else for (let i = 0; i < (n.what === 'clatter' ? 9 : 1); i++) this.#puff(t + 0.01 + i * between(0.06, 0.12), 0.05, between(380, 900), 0.35 * k * (1 - i / 14), 'bandpass', 4, this.#far)
+    }
     // Birds that sit near, all day long.
     if (Math.random() < dt / 4) { const i = Math.floor(Math.random() * BIRDS.length), b = birdAt(s, i, now), d = b?.perch ? Math.hypot(b.x - ear.x, b.z - ear.z) : 99; if (d < 22) this.#bird(BIRDS[i]!, 0.07 * (1 - d / 24)) }
     const n = Math.floor(now / JUMP), j = jumpOf(n)
@@ -209,22 +216,24 @@ const LEVEL = 'loud', ON = 'sound'
 /** The button and the slider. A browser lets a page make sound only after a click or a key, so a sound from last time waits for the first one. */
 export function openSound() {
   const button = document.createElement('button'), slider = document.createElement('input')
-  let c: AudioContext | undefined, master: GainNode | undefined, sounds: Sounds | undefined, on = false, hush = false, loud = Math.min(100, Math.max(0, Number(read(LEVEL) ?? 60) || 0))
+  let c: AudioContext | undefined, master: GainNode | undefined, all: GainNode | undefined, sounds: Sounds | undefined, on = false, hush = false, film = false, loud = Math.min(100, Math.max(0, Number(read(LEVEL) ?? 60) || 0))
   Object.assign(button, { textContent: 'Sound: off', title: 'Turn the sound on or off. Key: V' })
   Object.assign(slider, { type: 'range', min: '0', max: '100', value: String(loud), hidden: true, title: 'How loud' })
   slider.setAttribute('aria-label', 'How loud')
   const level = () => { if (c && master) master.gain.setTargetAtTime(on && !hush && !document.hidden ? (loud / 100) ** 2 * 1.6 : 0, c.currentTime, 0.12) }
+  const make = () => {
+    if (c) return
+    c = new AudioContext(); master = c.createGain(); master.gain.value = 0; all = c.createGain(); all.connect(master)
+    const most = c.createDynamicsCompressor() // nothing gets too loud when much happens at once
+    master.connect(most).connect(c.destination)
+    sounds = new Sounds(c, all)
+  }
   const set = (yes: boolean) => {
     on = yes
-    if (on && !c) {
-      c = new AudioContext(); master = c.createGain(); master.gain.value = 0
-      const most = c.createDynamicsCompressor() // nothing gets too loud when much happens at once
-      master.connect(most).connect(c.destination)
-      sounds = new Sounds(c, master)
-    }
+    if (on) make()
     if (on) void c!.resume()
     level()
-    if (!on) setTimeout(() => { if (!on) void c?.suspend() }, 600)
+    if (!on) setTimeout(() => { if (!on && !film) void c?.suspend() }, 600)
     button.textContent = on ? 'Sound: on' : 'Sound: off'; button.setAttribute('aria-pressed', String(on)); slider.hidden = !on
     keep(ON, on ? 'on' : 'off')
   }
@@ -239,5 +248,6 @@ export function openSound() {
     const wake = (e: Event) => { for (const k of ['pointerup', 'keyup']) removeEventListener(k, wake); if (!on && e.target !== button && !(e instanceof KeyboardEvent && e.code === 'KeyV')) set(true) }
     for (const k of ['pointerup', 'keyup']) addEventListener(k, wake)
   }
-  return { nodes: [button, slider], frame(s: State, now: number, ear: () => Ear) { if (on && c?.state === 'running' && !document.hidden) sounds?.frame(s, now, ear()) }, quiet: (yes: boolean) => { hush = yes; level() } }
+  return { nodes: [button, slider], frame(s: State, now: number, ear: () => Ear) { if ((on || film) && c?.state === 'running' && !document.hidden) sounds?.frame(s, now, ear()) }, /** The sound of a film, also when the page itself is quiet. */
+    record() { make(); film = true; void c!.resume(); const to = c!.createMediaStreamDestination(); all!.connect(to); return { tracks: to.stream.getAudioTracks(), end() { film = false; all!.disconnect(to); set(on) } } }, quiet: (yes: boolean) => { hush = yes; level() } }
 }

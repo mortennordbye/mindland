@@ -2,15 +2,17 @@
  * What stands out in the land, so that he can see it from far away, remember it and give it a name: a lake, a ford, a cave, a great tree.
  * They come from the land itself, piece by piece. The same piece always has the same ones, with the same ids.
  */
-import { blocked, caveToWorld, cellPt, ground, keeper, land, nearestFree, reachedFrom, STAGE, waterNear, WADE, WATER, type Grid, type Place, type Pt, type Work } from './land.ts'
+import { blockedByLand as blocked, caveToWorld, cellPt, ground, keeper, land, nearestFree, reachedFrom, STAGE, waterNear, WADE, WATER, type Grid, type Place, type Pt, type Work } from './land.ts'
+import { LOOKS as OLD, oldIn, storiesAhead, type OldName } from './stories.ts'
 import { PIECE, terrain, type Piece, type Terrain } from './terrain.ts'
 
 export const LANDMARKS = ['lake', 'pool', 'river', 'ford', 'cave', 'great tree', 'tall rocks', 'thick pines', 'berry bushes', 'clay bank', 'long grass', 'stream'] as const // a stream is no landmark of the land: he knows it from where he drank
-export type LandmarkName = (typeof LANDMARKS)[number]
+/** Also the places with a story. */
+export type LandmarkName = (typeof LANDMARKS)[number] | OldName
 export type Landmark = Required<Omit<Place, 'surface' | 'name'>> & { name: LandmarkName }
 /** high and far: how tall it is, and from how far he can see it on a clear day. */
 const LOOKS: Record<LandmarkName, [high: number, far: number]> = {
-  lake: [0.1, 34], pool: [0.1, 24], river: [0.1, 20], ford: [0.2, 16], cave: [1.6, 28], 'great tree': [8, 45], 'tall rocks': [3, 32], 'thick pines': [8, 36], 'berry bushes': [1.3, 30], 'clay bank': [0.6, 24], 'long grass': [1, 28], stream: [0.1, 20],
+  lake: [0.1, 34], pool: [0.1, 24], river: [0.1, 20], ford: [0.2, 16], cave: [1.6, 28], 'great tree': [8, 45], 'tall rocks': [3, 32], 'thick pines': [8, 36], 'berry bushes': [1.3, 30], 'clay bank': [0.6, 24], 'long grass': [1, 28], stream: [0.1, 20], ...OLD,
 }
 /** Where there is water to drink. A ford is a part of a river, and there is water too, but it is not where he goes to drink. */
 export const WET: ReadonlySet<string> = new Set<LandmarkName>(['lake', 'pool', 'river', 'stream'])
@@ -63,6 +65,7 @@ function find(p: Piece): Landmark[] {
   if (berries.length >= 4) { const m = middle(berries); add('berry bushes', m, standBy(m, 4)) }
   if (clay.length >= 2) { const m = middle(clay); add('clay bank', m, standBy(m, 4)) }
   if (grass.length >= 4) { const m = middle(grass); add('long grass', m, standBy(m, 4)) }
+  for (const o of oldIn(p.i, p.j)) out.push({ id: o.id, name: o.name, at: o.at, stand: o.stand, high: OLD[o.name][0], far: OLD[o.name][1] })
   return out
 }
 const all = new WeakMap<Terrain, (i: number, j: number) => Landmark[]>()
@@ -74,6 +77,7 @@ export function landmarksOf(i: number, j: number): Landmark[] {
 }
 /** Looks for the landmarks that he can come to see on the next part of a walk, piece by piece, before he needs them. */
 export function* landmarksAhead([x, z]: Pt, r = STAGE + FURTHEST): Work {
+  yield* storiesAhead(x, z, r + PIECE)
   for (let j = Math.floor((z - r) / PIECE); j <= Math.floor((z + r) / PIECE); j++) for (let i = Math.floor((x - r) / PIECE); i <= Math.floor((x + r) / PIECE); i++) { landmarksOf(i, j); yield }
 }
 /** All landmarks within r metres, the nearest one first. */

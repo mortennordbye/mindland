@@ -31,6 +31,8 @@ export const caveTurn = (c: { out: [number, number] }) => Math.atan2(c.out[0], c
 export class Rocks {
   root = new THREE.Group()
   #shapes: { rock: Rocky; many: Many }[]
+  /** The form of each cave: its way in is to +z. */
+  form!: THREE.BufferGeometry
   #far: Many
   #caves: Many
   #flat: Many
@@ -45,7 +47,7 @@ export class Rocks {
     for (let i = 0; i < p.count; i++) { const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)], k = 1 + 0.16 * Math.sin(x * 9 + z * 5) + 0.12 * Math.sin(y * 11 - x * 4); p.setXYZ(i, x * k * 0.8, y * k * 0.62 + 0.14, z * k) }
     lump.computeVertexNormals()
     this.#far = new Many(lump, material({ color: 0x57523f, roughness: 0.95 }), this.root, false)
-    this.#caves = new Many(cave(), caveSkin(), this.root)
+    this.#caves = new Many(this.form = cave(), caveSkin(), this.root)
     const g = new THREE.CylinderGeometry(0.27, 0.36, 0.5, 11, 3), v = g.attributes.position!
     for (let i = 0; i < v.count; i++) { const a = Math.atan2(v.getZ(i), v.getX(i)), k = 1 + 0.1 * Math.sin(a * 2 + 1) + 0.06 * Math.sin(a * 5); v.setX(i, v.getX(i) * k); v.setZ(i, v.getZ(i) * k) }
     g.computeVertexNormals()

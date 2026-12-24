@@ -43,18 +43,18 @@ export function heal(s: State, now: number): State {
 
 /** What he feels when it comes. He never learns from where. */
 export const GIFTS = {
-  food: 'Your belly is full all at once, and you ate nothing. You do not know why.',
-  water: 'Your mouth is wet and your thirst is gone, and you drank nothing. You do not know why.',
+  food: 'Your belly is full all at once. You do not know why.',
+  water: 'Your mouth is wet and your thirst is gone. You do not know why.',
   sleep: 'The tiredness goes out of you all at once, as after a long night. You do not know why.',
   toilet: 'The press in your belly is gone all at once. You do not know why.',
-  warm: 'A warmth goes through you, from your ears to your tail. There is nothing here that it comes from.',
-  clean: 'Your fur is clean and light all at once, and you did not wash. You do not know why.',
+  warm: 'A warmth goes through you, from your ears to your tail. You do not know why.',
+  clean: 'Your fur is clean and light all at once. You do not know why.',
   health: 'Your body feels whole and strong all at once. You do not know why.',
   calm: 'All at once your heart is calm, and nothing presses on you. You do not know why.',
-  fun: 'All at once you are in high spirits, and nothing happened. You do not know why.',
-  company: 'For a moment it feels as if a good friend sits beside you. You see nobody.',
+  fun: 'All at once you are in high spirits. You do not know why.',
+  company: 'For a moment it feels as if a good friend sits beside you. You do not know why.',
   purpose: 'All at once it feels good and right to be here. You do not know why.',
-  all: 'All at once nothing in you is missing. You are full, warm, rested and calm. You do not know why.',
+  all: 'All at once nothing in you is missing. You are full, warm and calm. You do not know why.',
 }
 export type Gift = keyof typeof GIFTS
 export const isGift = (x: string): x is Gift => Object.hasOwn(GIFTS, x)

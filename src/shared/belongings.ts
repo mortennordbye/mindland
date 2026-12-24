@@ -1,4 +1,5 @@
 import { plainOf, some, stuff } from './craft.ts'
+import { stateOf } from './clothes.ts'
 import { homesOf, type Built, type Goods } from './made.ts'
 import { poseAt, type State } from './state.ts'
 
@@ -7,7 +8,7 @@ export type Owned = { id: string; name: string; note: string; at?: [number, numb
 export type Belongings = { on: Owned[]; lies: Owned[]; built: Owned[] }
 
 const big = (t: string) => t[0]!.toUpperCase() + t.slice(1), near = 14 // metres: so near to a place it lies "at" it
-const howOld = (g: Goods[string], k: string) => [stuff(k).food && g.old > 0.7 && 'going bad', g.wet > 0.5 && 'wet'].filter(Boolean).join(', ')
+const howOld = (g: Goods[string], k: string) => [stuff(k).food && g.old > 0.7 && 'going bad', ...(stateOf(k, g).length ? stateOf(k, g) : [g.wet > 0.5 && 'wet'])].filter(Boolean).join(', ')
 const share = (b: Built) => (b.work ? 1 - b.left / b.work : 1)
 const state = (done: number, wear: number) => (done < 0.995 ? `${Math.max(1, Math.floor(done * 100))} % done` : wear > 0.5 ? 'worn' : 'done')
 
@@ -15,14 +16,15 @@ const state = (done: number, wear: number) => (done < 0.995 ? `${Math.max(1, Mat
 export function belongings(s: State, now: number, places: readonly { name: string; at: readonly [number, number] }[] = []): Belongings {
   const me = poseAt(s, now), dist = (x: number, z: number) => Math.hypot(x - me.x, z - me.z)
   const by = (a: Owned, b: Owned) => a.far! - b.far!
-  const where = (x: number, z: number) => {
-    const p = places.filter(p => !/heap$/.test(p.name)).map(p => ({ name: p.name, d: Math.hypot(p.at[0] - x, p.at[1] - z) })).filter(p => p.d < near).sort((a, b) => a.d - b.d)[0]
+  const where = (x: number, z: number, self = '') => {
+    const p = places.filter(p => !/heap$/.test(p.name) && !(self && Math.hypot(p.at[0] - x, p.at[1] - z) < 0.5)).map(p => ({ name: p.name, d: Math.hypot(p.at[0] - x, p.at[1] - z) })).filter(p => p.d < near).sort((a, b) => a.d - b.d)[0]
     return p ? `at the ${p.name.replace(/^the /i, '')}` : ''
   }
   const spot = (x: number, z: number) => ({ at: [x, z] as [number, number], far: dist(x, z) }), note = (...all: string[]) => all.filter(Boolean).join(', ')
   const holds = s.items.find(i => i.id === s.holding), lifted = s.built.filter(b => b.held)
   const on: Owned[] = [
     ...(holds ? [{ id: holds.id, name: big(holds.name), note: 'in his paw' }] : []), ...lifted.map(b => ({ id: b.id, name: big(b.name), note: 'in his arms' })),
+    ...(s.wears ? [{ id: 'wears', name: big(stuff(s.wears.what).one), note: note('he wears it', ...stateOf(s.wears.what, s.wears)) }] : []),
     ...Object.entries(s.carry).filter(([, g]) => g.n > 0).map(([k, g]) => ({ id: `carry ${k}`, name: big(some(g.n, k)), note: howOld(g, k) })),
   ]
   const lies: Owned[] = [
@@ -36,7 +38,7 @@ export function belongings(s: State, now: number, places: readonly { name: strin
     ...homesOf(s.built).map(h => { const parts = h.parts.filter(p => !p.held), whole = parts.filter(p => p.left <= 0).length
       const name = parts.find(p => p.home)?.home ?? (h.kind === 'shelter' ? 'Shelter' : 'House')
       return { id: h.id, name: big(name), note: note(`${whole} of ${parts.length} parts that he began ${whole === 1 ? 'is' : 'are'} done`, where(h.x, h.z)), ...spot(h.x, h.z) } }),
-    ...s.built.filter(b => !b.site && !b.held).map(b => ({ id: b.id, name: big(b.name), note: note(state(share(b), b.wear), where(b.x, b.z)), ...spot(b.x, b.z) })),
+    ...s.built.filter(b => !b.site && !b.held).map(b => ({ id: b.id, name: big(b.name), note: note(s.burns?.some(o => o.of === b.id) ? 'it burns' : state(share(b), b.wear), where(b.x, b.z, b.id)), ...spot(b.x, b.z) })),
   ].sort(by)
   return { on, lies, built }
 }

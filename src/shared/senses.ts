@@ -35,7 +35,7 @@ export function airOf(s: State, now: number): Air {
     s, now, rain, damp, far, inside: (!!e.home && e.rain < 0.5) || inCave(s.x, s.z), house: e.home?.kind === 'house' && e.floor && e.rain < 0.5, light: isLight(now, s), hour: hourOf(now), season: seasonOf(now, s), year: yearAt(now, s),
     fire: next(s.fires.filter(f => f.until > now).map(at)), ash: next(s.fires.filter(f => f.until <= now && now - f.until < DAY).map(at)), soil: next(s.built.filter(o => o.what === 'garden bed' && o.left <= 0).map(at)),
     ate: s.events.findLast(o => o.text.startsWith('Ate '))?.text.slice(4) ?? '',
-    snow: snowfall(now, s), wind: wind(now), warm: degreesAt(now, s), mist: mist(now, s),
+    snow: snowfall(now, s), wind: wind(now, s), warm: degreesAt(now, s), mist: mist(now, s),
     just: (t, minutes = 12) => t > b && t > s.slept && now - t >= 0 && now - t < minutes * MINUTE,
   }
 }

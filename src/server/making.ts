@@ -10,6 +10,7 @@ import { COLOURS, type Activity, type Drawing, type Making as Work, type State }
 import { words } from './memory.ts'
 import { Pages, type Page } from './pages.ts'
 import { called, Trying } from './trying.ts'
+import { does, isOwn, seatHere } from '../shared/own.ts'
 
 /** What the body lends to this file. */
 export type Body = {
@@ -39,6 +40,7 @@ const BETTER: Record<Skill, (last: string) => string[]> = {
   drawing: () => ['The lines go more where you want them.', 'Your paw does not shake any more when you draw.', 'One line is enough now where it was three before.'],
   writing: () => ['The words stand in a straight line.', 'The words come faster than they did in the first texts.', 'You can read your own writing at one look. It was not so with your first words.'],
   singing: () => ['You hold a long note now without a break.', 'The high notes are as clear as the low ones.', 'Your voice carries over the water to the other side.'],
+  throwing: () => ['What you throw goes more often where you look.', 'Your whole back is in the throw now, not only your paw.', 'You know where it comes down before it leaves your paw.'],
 }
 
 /** Writing, singing, drawings, names, what he carries that he built, and how all of his work gets better. The trying and the building are in trying.ts. */
@@ -50,7 +52,7 @@ export class Making {
 
   constructor(body: Body, dir: string) {
     this.#b = body; this.#dir = dir; this.pages = new Pages(dir)
-    this.tries = new Trying(body, k => this.skill(k), (k, what, much) => this.#better(k, what, much))
+    this.tries = new Trying(body, k => this.skill(k), (k, what, much) => this.#better(k, what, much), dir, n => !!this.#badName(n) || !!this.pages.find(n))
   }
 
   static fresh() { return { wall: Array.from({ length: WALL_PLACES }, () => null), board: null, built: [], made: 0, pot: null, recipes: [], skills: {}, news: [], ...Trying.fresh() } }
@@ -81,6 +83,8 @@ export class Making {
 
   #near(p: Pt) { return Math.hypot(p[0] - this.#s.x, p[1] - this.#s.z) }
   held(): Built | undefined { return this.#s.built.find(b => b.id === this.#s.holding) }
+  /** What fills his paws, so that he can do nothing else. A small own thing does not. */
+  heavy() { const b = this.held(); return b && !(isOwn(b) && does(b).small) ? b.name : '' }
   find(name: string): Built | undefined {
     const n = plain(name), all = this.#s.built.filter(b => !b.held), hit = all.filter(b => plain(b.name) === n)
     const found = hit.length ? hit : all.filter(b => (n.includes(' ') && /^\W/.test(plain(b.name).startsWith(n) ? plain(b.name).slice(n.length) : 'x')) || b.what === n || called(b) === n || `${b.what} "${plain(b.name)}"` === n)
@@ -106,7 +110,7 @@ export class Making {
     if (distanceTo(b, ...this.#me()) > REACH) return `The ${b.name} is too far away to reach.`
     if (b.site || b.what === 'mailbox' || (design(b.what).fixed ?? false) || b.what === 'bed of leaves' || b.what === 'fish trap') return `The ${called(b)} stays where it is. You cannot carry it.`
     if (b.left > 0) return `The ${b.name} is not done. It would fall apart.`
-    const no = this.#cannotMove(b)
+    const no = this.#cannotMove(b) || this.tries.own.stays(b)
     if (no) return no
     s.built = s.built.map(o => (o === b ? { ...b, held: true as const } : o))
     s.holding = b.id
@@ -132,7 +136,7 @@ export class Making {
 
   /** The seat beside him, if there is one. */
   seat() {
-    const b = this.#s.built.filter(b => !b.held && b.left <= 0 && design(b.what).seat && distanceTo(b, ...this.#me()) < 1).sort((a, b) => distanceTo(a, ...this.#me()) - distanceTo(b, ...this.#me()))[0]
+    const b = this.#s.built.filter(b => !b.held && b.left <= 0 && design(b.what).seat && (!isOwn(b) || seatHere(b)) && distanceTo(b, ...this.#me()) < 1).sort((a, b) => distanceTo(a, ...this.#me()) - distanceTo(b, ...this.#me()))[0]
     return b && { on: b.id }
   }
   sat(on: string) { const b = this.#s.built.find(b => b.id === on); if (b) { this.#b.enjoy(b.what === 'swing' ? 'swing' : b.name, b.what === 'swing' ? 35 : 15); this.#b.touch(b.what === 'swing' ? 3 : 1) } }
@@ -171,6 +175,7 @@ export class Making {
       return `Your ${homes[0].kind} is called "${to}" now.`
     }
     if (b) {
+      if (isOwn(b)) this.tries.own.list.renamed(b.name, to)
       s.built = s.built.map(o => (o === b ? { ...b, name: to } : o))
       this.#b.changed()
       return `The ${called(b)} is called "${to}" now.`
@@ -197,7 +202,7 @@ export class Making {
   /** Takes what a text or a picture needs: something flat, and a little of what leaves a mark. Returns what is missing, in words. */
   #marks(sheet: boolean): string {
     const have = this.tries.have(), ink = ['charcoal', 'berry colour'].find(k => have[k]), flat = SHEETS.find(k => have[k])
-    if (this.held()) return `Your paws are full. You hold the ${this.held()!.name}.`
+    if (this.heavy()) return `Your paws are full. You hold the ${this.heavy()}.`
     if (!ink) return 'You have nothing here that leaves a mark.'
     if (sheet && !flat) return 'You have nothing flat here that a mark stays on.'
     this.tries.spend(ink, 0.3)
@@ -235,10 +240,13 @@ export class Making {
     this.#b.start({ kind: 'sing', start: now, until: now + TIME.sing })
     return 'You sang it.'
   }
+  /** Does he stand at a rock wall that takes a drawing? */
+  wall?: () => boolean
   /** A place for a new picture: on the drawing board, or on something flat that he has. */
   canvas(): string {
-    const s = this.#s, board = this.beside('drawing board'), no = this.#marks(!board), a = s.heading
+    const s = this.#s, board = this.beside('drawing board'), rock = !board && !!this.wall?.(), no = this.#marks(!board && !rock), a = s.heading
     if (no) return no
+    if (rock) return '' // on the rock itself: see stories.ts
     if (board) this.#b.face([board.x, board.z])
     s.drew = board ? null : { x: s.x + Math.sin(a) * 0.5, z: s.z + Math.cos(a) * 0.5, on: 'bark' }
     return ''

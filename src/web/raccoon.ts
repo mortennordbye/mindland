@@ -76,7 +76,8 @@ export function wayOf(s: State): Way {
   if (a.kind === 'gather' || a.kind === 'water' || a.kind === 'apart') return 'low'
   if (a.kind !== 'try' && a.kind !== 'work') return ''
   if (a.kind === 'try' && a.then.dish) return 'stir'
-  if (a.act === 'hit' || a.act === 'cut') return 'hit'
+  if (a.act === 'hit' || a.act === 'cut' || a.act === 'throw') return 'hit'
+  if (a.act === 'blow') return ''
   if (a.act === 'dig') return 'dig'
   return a.act === 'hang' || (a.kind === 'work' && HIGH.has(s.built.find(b => b.id === a.id)?.what ?? '')) ? 'high' : 'low'
 }
@@ -277,6 +278,9 @@ export class Raccoon {
     thigh.quaternion.slerp(hips.invert().multiply(T), q); end.quaternion.slerp(S.clone().invert().multiply(foot), q); shin.quaternion.slerp(T.invert().multiply(S), q)
   }
 
+  get skin() { return this.#shells[0] as THREE.SkinnedMesh }
+  /** How far he has lain down, 0 to 1. */
+  get lying() { return this.#sleep }
   /** Point over the head, for the speech bubble. */
   top(out: THREE.Vector3) { return out.copy(this.root.position).setY(this.root.position.y + mix(1.42, 0.95, Math.max(this.#rest, this.#sleep))) }
 
@@ -306,7 +310,7 @@ export class Raccoon {
     this.#walk = comes('walk', this.#walk, p.moving || (dt > 0 && step / dt > 0.12) ? 1 : 0, 7)
     this.#frail = ease(this.#frail, dead ? 0 : frailty(s.body), 1)
     old.value = oldness(s, now)
-    this.#eat = comes('eat', this.#eat, s.activity.kind === 'eat' ? 1 : 0, 4)
+    this.#eat = comes('eat', this.#eat, s.activity.kind === 'eat' || (s.activity.kind === 'try' && s.activity.act === 'blow') ? 1 : 0, 4)
     const way = wayOf(s)
     this.#wash = comes('wash', this.#wash, doing === 'wash' || doing === 'drink' ? 1 : 0, 3)
     this.#drink = comes('drink', this.#drink, doing === 'drink' ? 1 : 0, 3)
@@ -413,7 +417,8 @@ export class Raccoon {
     if (pen > 0.01) { to('spine', pen, 0.28, 0, 0); to('chest', pen, 0.26, 0, 0); this.#arm('L', pen, { at: [0.2, -0.06, 0.44], elbow: [0.8, -0.5, -0.3], palm: [-0.3, -1, 0], close: 0.3 }); to('head', pen, 0.32, -0.08 + 0.05 * Math.sin(t * 1.1), 0) }
     const f = this.#hammer, g = this.#stir, o = this.#sing, l = this.#carry
     if (f > 0.01) { // up slowly, down fast, and now and then it looks at the work
-      const q = (t * 1.35) % 1, up = q < 0.62 ? THREE.MathUtils.smoothstep(q, 0, 0.62) : 1 - THREE.MathUtils.smoothstep(q, 0.62, 0.78), look = THREE.MathUtils.smoothstep(Math.sin(t * 0.7), 0.75, 0.95), k = this.raised = up * (1 - look)
+      const a = s.activity, since = a.kind === 'try' && a.act === 'throw' ? (now - a.start) / 1000 : -1 // a throw is one swing: it leaves his paw in the middle of the way down
+      const q = since < 0 ? (t * 1.35) % 1 : since < 1.15 ? since * 0.61 : Math.min(0.99, 0.7 + (since - 1.15) * 0.8), up = q < 0.62 ? THREE.MathUtils.smoothstep(q, 0, 0.62) : 1 - THREE.MathUtils.smoothstep(q, 0.62, 0.78), look = THREE.MathUtils.smoothstep(Math.sin(t * 0.7), 0.75, 0.95), k = this.raised = up * (1 - look)
       to('spine', f, 0.3 - 0.1 * k, 0, 0); to('chest', f, 0.26 - 0.12 * k, 0.1 * k, 0); to('head', f, 0.22 + 0.15 * look, 0, 0.12 * look)
       this.#arm('R', f, { at: mixed([0.14, 0, 0.47], [0.3, 0.45, 0.26], k), elbow: [0.9, -0.3, -0.5], palm: [-1, -0.1, 0], close: 1 })
       this.#arm('L', f, { at: [0.13, -0.08, 0.46], elbow: [0.9, 0, -0.4], palm: [-0.5, -1, 0], close: 0.6 })

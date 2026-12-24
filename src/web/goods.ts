@@ -1,6 +1,8 @@
 import * as THREE from 'three'
 import type { Goods } from '../shared/made.ts'
+import { OVER } from '../shared/clothes.ts'
 import { stuff } from '../shared/craft.ts'
+import { clothPiece } from './clothes.ts'
 import { BARK, DARK, GREY, LIGHT, turned, type Parts, type V3 } from './parts.ts'
 
 export const LEAF = [0x6f7a2c, 0x8a7a30, 0x5d6a28, 0x9a6c30, 0x77632a], FROND = [0x4c6b24, 0x5f7f2c, 0x3f5c20, 0x71803a], STRAW = [0xb3a05a, 0x9c9148, 0xc4ae6a, 0x8f8a44], REED = [0xa9985a, 0x8f8a4e, 0xbfa870]
@@ -27,6 +29,12 @@ function bunch(o: Parts) {
     if (j % 3) { const [x, y, z] = at(1); for (let i = 0; i < 5; i++) o.plain(ball(0.0085 - 0.0008 * i, 6, 5), i % 2 ? 0x9a7fc8 : 0xb096d8, [x - 0.012 + i * 0.0085, y + 0.004 * Math.sin(i * 2.4), z + 0.004 * Math.cos(i * 2.4)]) }
   }
   o.plain(new THREE.TorusGeometry(0.014, 0.004, 5, 14), 0xb59a6c, [(0.28 - 0.5) * L, 0.05, 0], [0, H, 0])
+}
+/** The head of an old axe: a wedge of iron, thick at its back and wide at its edge. The edge is to -y. */
+export function axeHead(): THREE.BufferGeometry {
+  const g = new THREE.BoxGeometry(0.1, 0.2, 0.05, 3, 5, 1), a = g.attributes.position!
+  for (let i = 0; i < a.count; i++) { const t = 0.5 - a.getY(i) / 0.2; a.setX(i, a.getX(i) * (0.8 + 0.75 * t * t) + 0.02 * t); a.setZ(i, a.getZ(i) * (1.06 - t)) }
+  g.computeVertexNormals(); return g
 }
 /** One piece of a stuff, on the ground at 0. Long ones lie along x. */
 function one(o: Parts, what: string, i: number) {
@@ -57,6 +65,8 @@ function one(o: Parts, what: string, i: number) {
     case 'seeds': for (let j = 0; j < 10; j++) o.plain(ball(0.008, 5, 4), 0xc8ab6a, [Math.cos(j * 2.4) * 0.006 * j, 0.008, Math.sin(j * 2.4) * 0.006 * j]); break
     case 'fish': o.plain(ball(1, 14, 9).scale(0.15, 0.03, 0.045), 0x8a9aa0, [0, 0.03, 0]); o.plain(new THREE.ConeGeometry(0.05, 0.08, 4).scale(1, 1, 0.25), 0x74858c, [-0.17, 0.03, 0], [H, 0, -H]); o.plain(ball(0.008, 6, 5), 0x111111, [0.11, 0.045, 0.02]); break
     case 'sharp stone': o.stone(0.065, [0, 0.02, 0], 0.3, [0.5, 0.5, 0.54], false); break
+    case 'old knife': o.plain(new THREE.BoxGeometry(0.13, 0.006, 0.026), 0x7d7f80, [0.075, 0.012, 0]); o.plain(new THREE.CapsuleGeometry(0.013, 0.08, 3, 8), 0x4a2f1c, [-0.045, 0.013, 0], [0, 0, H]); break
+    case 'axe head': o.plain(axeHead(), 0x7a4526, [0, 0.028, 0], [H, 0, 0]); break
     case 'stone axe': tool(o, what, turned([-0.3, 0.03, 0], [0, 0, -H])); break
     case 'digging stick': case 'spear': tool(o, what, turned([-0.45, 0.03, 0], [0, 0, -H])); break
     case 'basket': {
@@ -73,6 +83,7 @@ function one(o: Parts, what: string, i: number) {
     case 'beans': for (let j = 0; j < 4; j++) o.plain(new THREE.CapsuleGeometry(0.01, 0.1, 3, 6), 0x86b84a, [0, 0.012, (j - 1.5) * 0.025], [0, j * 0.2, H]); break
     case 'pumpkins': o.plain(ball(0.11, 16, 10).scale(1, 0.78, 1), 0xdf7a1c, [0, 0.085, 0]); o.plain(rod(0.01, 0.016, 0.05, 6), 0x6a7a35, [0, 0.18, 0]); break
     default: { // cooked and dried food has the form of the raw one, and is smaller and darker
+      if (clothPiece(o, what)) break
       const raw = what.replace(/^(cooked|dried) /, '')
       if (raw !== what) { const m = new THREE.Matrix4().makeScale(0.85, what.startsWith('dried') ? 0.6 : 0.85, 0.85); o.at(m, () => one(o, raw, i)) } else o.stone(0.05, [0, 0.03, 0], 0.7, GREY, false)
     }
@@ -102,8 +113,8 @@ export function heap(o: Parts, g: Goods, close = 1, held = false) {
       for (let i = 0, r = 0, k = 0; i < n; i++) { o.at(turned([o.rr(-0.04, 0.04), r * h, back + (k + r * 0.5) * w * close], [0, o.rr(-0.06, 0.06), 0]), () => one(o, what, i)); if (++k >= row - r) { r++; k = 0 }; top = Math.max(top, (r + 0.6) * h) }
       back += row * w * close + 0.06
     } else {
-      const a = side++ * 2.4 + 0.6, r = kinds.length > 1 ? (held ? 0.075 : 0.24) * Math.sqrt(side) * close : 0, x = Math.cos(a) * r, z = held ? Math.sin(a) * r * 0.6 + Math.max(0, back - 0.06) / 2 : Math.abs(Math.sin(a) * r) * -1 - (back ? 0.12 : 0), big = ['leaves', 'fern', 'grass', 'bark', 'pumpkins', 'flat stone', 'basket', 'pot', 'dry pot', 'soft pot'].includes(what)
-      for (let i = 0; i < n; i++) { const t = i * 2.4, q = (big ? 0.085 : 0.055) * Math.sqrt(i) * close, up = (big ? 0.03 : 0.022) * Math.max(0, i - 3) * (what === 'basket' || what.endsWith('pot') ? 0 : 1) + (held ? top : 0); o.at(turned([x + Math.cos(t) * q, up, z + Math.sin(t) * q], [0, held && what === 'herbs' ? 0.25 * Math.sin(t) : t * 1.7, 0]), () => one(o, what, i)) }
+      const a = side++ * 2.4 + 0.6, r = kinds.length > 1 ? (held ? 0.075 : 0.24) * Math.sqrt(side) * close : 0, x = Math.cos(a) * r, z = held ? Math.sin(a) * r * 0.6 + Math.max(0, back - 0.06) / 2 : Math.abs(Math.sin(a) * r) * -1 - (back ? 0.12 : 0), big = ['leaves', 'fern', 'grass', 'bark', 'pumpkins', 'flat stone', 'basket', 'pot', 'dry pot', 'soft pot', 'cloth', 'pillow'].includes(what) || !!OVER[what]
+      for (let i = 0; i < n; i++) { const t = i * 2.4, q = (big ? 0.085 : 0.055) * Math.sqrt(i) * close, up = (big ? 0.03 : 0.022) * Math.max(0, OVER[what] ? 2 * i : i - 3) * (what === 'basket' || what.endsWith('pot') ? 0 : 1) + (held ? top : 0); o.at(turned([x + Math.cos(t) * q, up, z + Math.sin(t) * q], [0, held && what === 'herbs' ? 0.25 * Math.sin(t) : t * 1.7, 0]), () => one(o, what, i)) }
     }
   }
 }

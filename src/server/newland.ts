@@ -9,7 +9,7 @@ const found = new Map<number, Homeland>() // the search for a fair start takes a
 export function landOf(seed: number): Homeland {
   if (!Number.isInteger(seed) || seed < 0 || seed > 2147483647) throw new Error(`The number of a world is a whole number from 0 to 2147483647, and not "${seed}".`)
   let h = found.get(seed)
-  if (!h) { h = homeland(seed); found.set(seed, h = { ...h, from: [h.from[0] + 0, h.from[1] + 0] }) } // no -0: it would not stay the same in a file
+  if (!h) { h = homeland(seed); found.set(seed, h = { ...h, from: [h.from[0] + 0, h.from[1] + 0], clear: [] }) } // no -0: it would not stay the same in a file
   return structuredClone(h)
 }
 export const anyNumber = () => 1 + Math.floor(Math.random() * 999_999)

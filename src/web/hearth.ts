@@ -7,8 +7,8 @@ import { Parts, turned, type Kind } from './parts.ts'
 import { tool } from './goods.ts'
 
 const MOST = 6 // fires with a flame at one time
-const NOISE = 'float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}'
-const FACING = 'varying vec2 u;void main(){u=uv;vec4 c=modelViewMatrix*vec4(0.,position.y,0.,1.);c.x+=position.x*length(modelMatrix[0].xyz);gl_Position=projectionMatrix*c;}'
+export const NOISE = 'float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}'
+export const FACING = 'varying vec2 u;void main(){u=uv;vec4 c=modelViewMatrix*vec4(0.,position.y,0.,1.);c.x+=position.x*length(modelMatrix[0].xyz);gl_Position=projectionMatrix*c;}'
 
 /** The fires that he made: wood and flames while they burn, warm ash after that, and the pot with its three sticks. */
 export class Hearth {
@@ -74,21 +74,22 @@ export class Hearth {
   }
 
   update(s: State, now: number, t: number, night: boolean, eye: THREE.Vector3, paw: THREE.Object3D) {
-    const want = s.fires.map(f => { const left = (f.until - now) / HOUR; return { f, left, big: left > 0 ? Math.ceil(Math.min(4, left / 1.5)) : 0, y: standing(s.built, f.x, f.z) } })
-    const key = want.map(w => `${w.f.id}${w.big},${w.f.x.toFixed(2)},${w.y.toFixed(2)}`).join()
+    const own = new Set(s.burns?.map(b => b.fire)) // a thing that burns has flames of its own: wonders.ts
+    const want = s.fires.map(f => { const left = (f.until - now) / HOUR; return { f, left, big: left > 0 ? Math.ceil(Math.min(4, left / 1.5)) : 0, y: standing(s.built, f.x, f.z) } }), wood = want.filter(w => !own.has(w.f.id))
+    const key = wood.map(w => `${w.f.id}${w.big},${w.f.x.toFixed(2)},${w.y.toFixed(2)}`).join()
     if (key !== this.#key) {
       this.#key = key; this.changed++
       for (const w of this.#woods) { w.removeFromParent(); w.traverse(o => { if (o instanceof THREE.Mesh) o.geometry.dispose() }) }
-      this.#woods = want.map(w => { const on = this.#wood(w.f, w.big, w.y, s.built); this.root.add(on); return on })
+      this.#woods = wood.map(w => { const on = this.#wood(w.f, w.big, w.y, s.built); this.root.add(on); return on })
     }
     const far = (w: { f: Fire }) => Math.hypot(w.f.x - eye.x, w.f.z - eye.z), burns = want.filter(w => w.left > 0).sort((a, b) => far(a) - far(b))
     this.#flames.forEach((m, i) => {
       const w = burns[i]
-      m.visible = !!w
+      m.visible = !!w && !own.has(w.f.id)
       if (w) { m.position.set(w.f.x, w.y + 0.06, w.f.z); m.scale.setScalar((0.55 + 0.5 * Math.min(1, w.left / 4)) * Math.min(1, 0.25 + w.left * 2)) }
     })
     const near = burns[0] // one light is enough: the nearest fire has it
-    this.#light.intensity = near ? ((night ? 20 : 6) + 3 * Math.sin(t * 9) * Math.sin(t * 5.3)) * Math.min(1, 0.4 + near.left / 3) : 0
+    this.#light.intensity = near ? ((night ? 20 : 6) + 3 * Math.sin(t * 9) * Math.sin(t * 5.3)) * Math.min(1, (own.has(near.f.id) ? 0.05 : 0.4) + near.left / 3) : 0
     if (near) this.#light.position.set(near.f.x, near.y + 0.75, near.f.z)
 
     const a = s.activity, cooks = a.kind === 'try' && a.then.dish ? a.then.dish : null, dish = cooks ?? inPot(s.pot, now)

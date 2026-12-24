@@ -6,6 +6,7 @@ import { gzipSync } from 'node:zlib'
 import { freshHabits } from '../shared/habits.ts'
 import type { View } from '../shared/state.ts'
 import { visible } from '../shared/visible.ts'
+import { closedBeasts } from '../shared/beasts.ts'
 import { cleanName, LONGEST_NAME } from './speech.ts'
 import { Turns, type Most, type WhoIs } from './visitors.ts'
 import type { World } from './world.ts'
@@ -21,9 +22,9 @@ const FILES: Record<string, [string, string]> = {
 export const missing = (dist: string) => [...Object.values(FILES).map(([f]) => f), 'admin.html', 'admin.js', 'garden'].filter(f => !existsSync(join(dist, f)))
 
 /** What anybody at a window may know. What he feels and thinks inside is only for the admin page: of the diary, a window gets only what he wrote, and of the events only what one beside him could see. */
-export const outside = (v: View): View => ({ ...v, state: { ...v.state, feeling: null, unheard: [], events: v.state.events.flatMap(e => { const text = visible(e.text); return text ? [{ ...e, text }] : [] }), known: {}, skills: {}, news: [], recipes: [], ways: [], used: {}, seen: { ...v.state.seen, news: [] }, habits: freshHabits(), back: v.state.back.map(b => ({ at: b.at, of: '' })), glow: 0, waits: v.state.waits && { ...v.state.waits, why: 'off' }, diary: v.state.diary.filter(e => e.wrote === true).slice(-1), wild: closed(v.state.wild) } })
+export const outside = (v: View): View => ({ ...v, state: { ...v.state, feeling: null, unheard: [], events: v.state.events.flatMap(e => { const text = visible(e.text); return text ? [{ ...e, text }] : [] }), known: {}, skills: {}, news: [], recipes: [], ways: [], used: {}, seen: { ...v.state.seen, news: [] }, habits: freshHabits(), back: v.state.back.map(b => ({ at: b.at, of: '' })), glow: 0, waits: v.state.waits && { ...v.state.waits, why: 'off' }, diary: v.state.diary.filter(e => e.wrote === true).slice(-1), wild: closed(v.state.wild), hand: undefined, burns: v.state.burns?.map(b => ({ ...b, deed: 0 })), hid: v.state.hid?.map((h, i) => ({ ...h, id: `${i}`, pieces: [], deed: 0 })) } })
 /** Letters are for him. A window sees how many wait, and what he wrote back. */
-const closed = (w: View['state']['wild']): View['state']['wild'] => ({ ...w, hog: { ...w.hog, trust: 0, gained: 0 }, mail: w.mail.map(l => ({ at: l.at, from: '', text: '' })), read: {}, news: [], told: {}, noticed: [] })
+const closed = (w: View['state']['wild']): View['state']['wild'] => ({ ...w, hog: { ...w.hog, trust: 0, gained: 0 }, mail: w.mail.map(l => ({ at: l.at, from: '', text: '' })), read: {}, news: [], told: {}, noticed: [], gone: [], beasts: closedBeasts(w) })
 
 /** The names under which people may open the window: this computer, the address in HOST when it is a certain one, and WINDOW_HOSTS. */
 export const namesOf = (more = '', host = '') => [...new Set(['127.0.0.1', 'localhost', '[::1]', ['0.0.0.0', '::'].includes(host) ? '' : host.includes(':') ? `[${host}]` : host, ...more.split(',')].map(n => n.trim().toLowerCase()).filter(Boolean))]
@@ -77,7 +78,7 @@ export const failed = (res: ServerResponse) => (e: unknown) => {
  */
 export function openWindow(world: World, view: () => View, eyes: () => Buffer | undefined, dist: string, hosts = ['127.0.0.1', 'localhost'], behind?: (req: IncomingMessage, res: ServerResponse, who?: string) => boolean, past?: (req: IncomingMessage, res: ServerResponse, who: string) => boolean, whoIs: WhoIs = req => req.socket.remoteAddress ?? '', both = false): Server & { windows: () => number; admin: Server } {
   const textures = readdirSync(join(dist, 'garden')).map(f => [`/garden/${f}`, [`garden/${f}`, 'image/webp']] as const)
-  const more = ([['progress.js', 'text/javascript; charset=utf-8'], ['icon.svg', 'image/svg+xml']] as const).filter(([f]) => existsSync(join(dist, f))).map(([f, type]) => [`/${f}`, [f, type]] as const)
+  const more = ([['progress.js', 'text/javascript; charset=utf-8'], ['wrapped.js', 'text/javascript; charset=utf-8'], ['icon.svg', 'image/svg+xml']] as const).filter(([f]) => existsSync(join(dist, f))).map(([f, type]) => [`/${f}`, [f, type]] as const)
   const files = new Map([...Object.entries(FILES), ...more, ...textures].map(([url, [file, type]]) => {
     const raw = readFileSync(join(dist, file)), body = gzipSync(raw)
     return [url, { type, body, size: raw.length, tag: `"${createHash('sha256').update(body).digest('base64url').slice(0, 20)}"` }]

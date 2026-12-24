@@ -13,6 +13,8 @@ import { knownPlaces, placeCalled } from '../shared/seen.ts'
 import { openedLand } from '../shared/terrain.ts'
 import { cleanWords, visitorName } from './speech.ts'
 import type { Clock } from './time.ts'
+import { Beasts } from './beasts.ts'
+import { sleepsIn } from '../shared/beasts.ts'
 
 const LOOK = 40_000 // how often it looks round for something new
 const AN_HOUR = 3, WAKES = 2 * HOUR // at most so many facts in one of his hours, and so long between two that end a rest
@@ -27,11 +29,11 @@ const an = (name: string) => (/^[aeiou]/.test(name) ? 'an ' : 'a ') + name
 const big = (text: string) => text[0]!.toUpperCase() + text.slice(1)
 const far = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z)
 /** Is he in a house or in the cave? There he does not see the sky. */
-const indoors = (s: State, p: { x: number; z: number }) => inCave(p.x, p.z) || homeAt(s.built, p.x, p.z)?.kind === 'house' && homeAt(s.built, p.x, p.z)!.parts.some(b => b.what === 'roof' && b.left <= 0)
+export const indoors = (s: State, p: { x: number; z: number }) => inCave(p.x, p.z) || homeAt(s.built, p.x, p.z)?.kind === 'house' && homeAt(s.built, p.x, p.z)!.parts.some(b => b.what === 'roof' && b.left <= 0)
 const near = (s: State, x: number, z: number) => { const all = knownPlaces(s).filter(p => p.name !== 'heap' && !p.name.startsWith('bed') && Math.hypot(p.at[0] - x, p.at[1] - z) < 25); return all.length ? `near the ${all.reduce((a, b) => (Math.hypot(b.at[0] - x, b.at[1] - z) < Math.hypot(a.at[0] - x, a.at[1] - z) ? b : a)).name}` : 'not far from you' }
 
 /** What the world lets the animals do. */
-export type Host = { state: State; now(): number; clock: Clock; changed(event?: string): void; held(): { id: string; name: string } | undefined; readonly making: { post(moved: boolean): 'new' | 'moved' | false; tries: { look(name: string): { text: string; at: Pt } | undefined } } }
+export type Host = { state: State; now(): number; clock: Clock; changed(event?: string): void; acts(a: State['activity']): void; held(): { id: string; name: string } | undefined; readonly making: { post(moved: boolean): 'new' | 'moved' | false; tries: { look(name: string): { text: string; at: Pt } | undefined } } }
 
 /** The hedgehog, the things that arrive, the letters, and what he notices of all this. No requests to Claude: habits and chance are enough. */
 export class Wild {
@@ -43,6 +45,7 @@ export class Wild {
   #scare: (() => void) | undefined
   #looked: number
   #soft = -Infinity
+  readonly beasts: Beasts
 
   /** fun: something is new to him. stir: it ends a rest. food: takes one piece of what he has to eat, and says what it was. */
   constructor(world: Host, fun: (name: string, much: number) => void, stir: () => void, food: () => string | undefined) {
@@ -51,12 +54,15 @@ export class Wild {
     this.#fun = fun
     this.#stir = stir
     this.#looked = world.now()
+    this.beasts = new Beasts({
+      host: world, notice: (...a) => this.#notice(...a), result: (text, event) => this.#result(text, event), near: (x, z) => near(this.#s, x, z), indoors: p => indoors(this.#s, p), hog: { go: (to, stay) => this.#go(to, 'ball', stay) },
+    })
     this.#arm()
   }
 
   get #s() { return this.#w.state }
   get #d() { return this.#w.state.wild }
-  stop() { this.#timer?.(); this.#scare?.() }
+  stop() { this.#timer?.(); this.#scare?.(); this.beasts.stop() }
 
   #arm() {
     this.#timer?.()
@@ -73,7 +79,9 @@ export class Wild {
       this.#looked = now
       this.#arrive()
       this.#closeness((now - from) / HOUR)
+      this.beasts.closeness((now - from) / HOUR)
       this.#look(from)
+      this.beasts.sees()
     }
     this.#arm()
   }
@@ -90,7 +98,7 @@ export class Wild {
   #awake() { return this.#s.activity.kind !== 'sleep' && this.#s.activity.kind !== 'toilet' }
 
   /** A fact, told once. "every" keeps the same kind of fact away for some time. A rare one ends a rest. */
-  #notice(kind: string, text: string, every: number, much: number, rare = false): boolean {
+  #notice(kind: string, text: string, every: number, much: number, rare = false, event = text): boolean {
     const d = this.#d, now = this.#w.now()
     d.noticed = d.noticed.filter(t => now - t < HOUR)
     if (!this.#awake() || now - (d.told[kind] ?? -Infinity) < every || d.noticed.length >= AN_HOUR) return false
@@ -99,11 +107,11 @@ export class Wild {
     this.#tell(text)
     this.#fun(kind, much)
     if (rare && now - (d.told.wake ?? -Infinity) > WAKES) { d.told.wake = now; this.#stir() }
-    this.#w.changed(text)
+    this.#w.changed(event)
     return true
   }
   /** What comes from his own act is told always. */
-  #result(text: string) { this.#tell(text); this.#w.changed(text) }
+  #result(text: string, event = text) { this.#tell(text); this.#w.changed(event) }
   #tell(text: string) { const d = this.#d; d.news = [...d.news.filter(n => n.text !== text), { at: this.#w.now(), text }].slice(-6) }
 
   /** Late in the autumn the land shows, step by step, that the year goes on. Each is true at this moment, and most of the time he hears of none. */
@@ -130,7 +138,7 @@ export class Wild {
     if (!this.#awake()) return
     const me = poseAt(s, now), hog = hogAt(d.hog, now)
     for (const i of s.items) if (i.came && !i.mine && !isFruit(i.id) && far(i, me) < 6) this.#notice(i.id, `Something new lies ${near(s, i.x, i.z)}: ${an(i.name)}.`, Infinity, 20, true)
-    if (hog.does !== 'den' && far(hog, me) < 7) {
+    if (hog.does !== 'den' && far(hog, me) < 7 && !sleepsIn(s, now)) {
       if (!d.hog.met) { if (this.#notice(FRIEND, `A ${FRIEND} comes through the grass ${near(s, hog.x, hog.z)}.`, Infinity, 25, true)) d.hog.met = true }
       else if (hog.does === 'sit' && far(hog, me) < 1.6) this.#notice('beside', `${this.name()} sits down beside you.`, 12 * HOUR, 15, true)
       else this.#notice(FRIEND, `${this.name()} is back, ${near(s, hog.x, hog.z)}.`, 12 * HOUR, 12, true)
@@ -157,6 +165,7 @@ export class Wild {
     const does = { walk: 'it walks', sniff: 'it looks for food', eat: 'it eats', drink: 'it drinks', look: 'it stands still', sit: 'it sits', ball: 'it is rolled up', den: '' }
     if (hog.does !== 'den' && far(hog, me) < 6) animals.push(`${d.hog.name ? `${d.hog.name} the ${FRIEND}` : FRIEND} (${where(hog.x, hog.z)}, ${does[hog.does]})`)
     for (let i = 0; i < BIRDS.length; i++) { const b = birdAt(s, i, now); if (b?.perch && far(b, me) < 5) animals.push(`${BIRDS[i]} (${b.perch.on}, ${where(b.x, b.z)})`) }
+    animals.push(...this.beasts.near(where))
     const news = d.news.map(n => `${now - n.at > HOUR / 2 ? `Earlier, ${timeWords(n.at)}: ` : ''}${n.text}\n`).join('')
     this.#read = d.news
     return {
@@ -214,6 +223,9 @@ export class Wild {
         if (far(me, at) < 6 && this.#awake()) { this.#trust(7); this.#with(6); this.#result(`${this.name()} ate the food.`) } else this.#trust(2)
       }
     }
+    const bed = this.beasts.hogSleeps()
+    if (bed === 'yes') { g.until = now + HOUR / 3; return }
+    if (bed !== 'no') return this.#go(bed, 'ball', HOUR / 2)
     if (!this.#hours(now) || (at.does === 'ball' && g.trust < 20 && Math.random() < 0.5)) {
       if (at.does === 'den') { g.until = now + HOUR / 3; return }
       return this.#go(animalSpots().door, 'den', HOUR / 2)
@@ -257,6 +269,7 @@ export class Wild {
   /** He walks: birds on the way fly up, and the hedgehog may be afraid. Called at the start of each walk. */
   walks() {
     this.#scare?.()
+    this.beasts.walks()
     const s = this.#s, d = this.#d, a = s.activity, now = this.#w.now()
     if (a.kind !== 'walk') return
     const end = walkEnd(a)
@@ -269,7 +282,7 @@ export class Wild {
       if (t) { d.flushed[i] = [n, t]; break }
     }
     const g = d.hog, at = hogAt(g, now)
-    if (at.does === 'den') return
+    if (at.does === 'den' || sleepsIn(s, now)) return
     const it = a.to === hogName(d), reach = a.soft ? (g.trust < 25 ? 0.6 : 0) : g.trust < 30 ? 2.4 : g.trust < 60 ? 1.4 : 0
     if (it && at.does !== 'ball') this.#stand('look', Math.max(20_000, end - now + 25_000), s) // it stops and looks who comes
     const t = reach ? first(t => hogAt(g, t), reach) : undefined
@@ -292,6 +305,7 @@ export class Wild {
   /** What he says near it. A soft voice is good, a loud one is not. */
   said(text: string) {
     this.#birds()
+    this.beasts.said(text)
     const now = this.#w.now(), g = hogAt(this.#d.hog, now)
     if (g.does === 'den' || far(this.#s, g) > 4) return
     if (text.includes('!') || (text.length > 6 && text === text.toUpperCase())) { this.#trust(-3); if (this.#d.hog.trust < 50) this.#stand('ball', 20_000) }
@@ -307,12 +321,14 @@ export class Wild {
     if (t === FRIEND || (own && [own, `${own} the ${FRIEND}`].includes(t))) return hog.does === 'den' || far(hog, s) > 14 ? null : { name: hogName(d), at: [hog.x, hog.z], stand: by(hog.x, hog.z, 0.7) }
     if (t === 'fish') { const w = animalSpots().water, l = far(s, w) || 1, k = Math.min(1, w.r / l), beside = waterNear(s.x, s.z, 1.3); return l > 40 && !beside ? null : beside && l > w.r + 4 ? { name: 'the fish', at: beside, stand: [s.x, s.z] } : { name: 'the fish', at: [w.x + (s.x - w.x) * k * 0.6, w.z + (s.z - w.z) * k * 0.6], stand: beside ? [s.x, s.z] : w.stand } }
     const [bird] = BIRDS.map((name, i) => ({ name, b: birdAt(s, i, now) })).filter(o => o.b?.perch && (t === 'bird' || t === 'birds' || t === o.name)).sort((a, b) => far(a.b!, s) - far(b.b!, s))
-    return bird ? { name: `the ${bird.name}`, at: [bird.b!.x, bird.b!.z], stand: by(bird.b!.x, bird.b!.z, bird.b!.perch!.low ? 1.3 : 0.6), on: bird.b!.perch!.on } : null
+    return bird ? { name: `the ${bird.name}`, at: [bird.b!.x, bird.b!.z], stand: by(bird.b!.x, bird.b!.z, bird.b!.perch!.low ? 1.3 : 0.6), on: bird.b!.perch!.on } : this.beasts.find(target)
   }
   /** What to answer for an animal that is not in sight, or null when it is no animal at all. */
   missing(target: string): string | null {
     const own = this.#d.hog.name
     if (own && own.toLowerCase() === target.toLowerCase()) return `You do not see ${own} now.`
+    const kind = this.beasts.kind(target)
+    if (kind) return `You do not see ${/^(the )?[A-Z]/.test(target) ? target : `a ${kind}`} now.`
     return this.#kind(target) ? `You do not see ${/^(fish|birds)$/i.test(target) ? `any ${target}` : `a ${target}`} now.` : null
   }
   #kind(target: string) { return target.toLowerCase() === FRIEND || /^(birds?|fish)$/i.test(target) || (BIRDS as readonly string[]).includes(target.toLowerCase()) }
@@ -326,7 +342,7 @@ export class Wild {
       return { text: letter ? this.#quote(letter) : (!item.what && textOf(item.id)) || `It is ${an(item.name)}.`, at: s.holding === item.id ? [s.x, s.z] : [item.x, item.z] }
     }
     if (/^splinters?\b.*\b(palm|paw|hand|finger|skin)/i.test(target)) return { text: 'The skin of your paw is whole. There is no splinter in it.', at: [s.x, s.z] } // an older world said that one sat there, and he can still remember it
-    const made = this.#w.making.tries.look(target)
+    const made = this.#w.making.tries.look(target) ?? this.beasts.look(target)
     if (made) return made
     const place = placeCalled(s, target)
     if (place) return { text: lookPlace(s, this.#w.now(), place), at: place.at }
@@ -345,9 +361,11 @@ export class Wild {
 
   nameIt(animal: string, name: string): string {
     const d = this.#d, t = animal.toLowerCase(), n = name.replace(/[^\p{L}\p{M}\p{N}' -]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 24).trim()
+    const taken = !n || this.#kind(n) || !!placeCalled(this.#s, n) || this.#s.items.some(i => i.name === n.toLowerCase()), other = this.beasts.nameIt(animal, taken || n.toLowerCase() === d.hog.name?.toLowerCase() ? '' : n, name)
+    if (other) return other
     if (t !== FRIEND && t !== d.hog.name?.toLowerCase()) return this.#kind(animal) ? `You cannot tell one ${animal.replace(/s$/, '')} from another.` : `There is no "${animal}" to name.`
     if (!d.hog.met) return `You have not seen a ${FRIEND} yet.`
-    if (!n || this.#kind(n) || placeCalled(this.#s, n) || this.#s.items.some(i => i.name === n.toLowerCase())) return `"${name.slice(0, 40)}" cannot be its name.`
+    if (taken || this.beasts.kind(n)) return `"${name.slice(0, 40)}" cannot be its name.`
     d.hog.name = n
     this.#w.changed(`Named the ${FRIEND} ${n}`)
     return `The ${FRIEND} is ${n} now.`
@@ -366,6 +384,8 @@ export class Wild {
   }
 
   offer(animal: string, reach: number): string {
+    const other = this.beasts.offer(animal, () => this.#piece())
+    if (other) return other
     const s = this.#s, d = this.#d, now = this.#w.now(), found = this.find(animal)
     if (!found) return this.missing(animal) ?? `There is no "${animal}" here.`
     const hog = found.name === hogName(d), fish = found.name === 'the fish', water = fish ? waterNear(s.x, s.z, reach) : null, away = Math.hypot(found.at[0] - s.x, found.at[1] - s.z)
@@ -461,6 +481,7 @@ export class Wild {
   /** The words are from outside: in quotes, and without quotes of their own, so that they cannot look like a fact. */
   #quote(l: Letter) { return `The letter${l.from ? ` is from "${cleanWords(l.from)}". It` : ''} says: "${cleanWords(l.text)}"` }
 
+  letterIn(id: string) { const l = this.#d.read[id]; return l ? this.#quote(l) : '' }
   read(): string {
     const s = this.#s, d = this.#d, held = this.#w.held()
     if (!d.mail.length) return 'The mailbox is empty.'

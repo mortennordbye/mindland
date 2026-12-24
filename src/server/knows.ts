@@ -12,6 +12,9 @@ export const MAKING = [
   'A stick cut to a point opens the earth.',
   'Vines or reeds woven round and round become a basket that holds more than two paws.',
   'Reeds, vines or sticks woven to a cage in shallow water catch fish by themselves.',
+  // against the cold
+  'Bark, vine or long grass twist to thread, and thread weaves to cloth.',
+  'Cloth, or woven grass or reeds, over a sleeper or a walker keeps him warmer while dry.',
   // a shelter
   'Sticks that lean need a long, strong pole or log at the top, or they slide apart.',
   'Loose leaves on them let the rain through, and thick reeds, long grass, ferns or bark keep most of it out.',

@@ -17,6 +17,7 @@ import { cleanName, cleanWords, visitorName } from '../src/server/speech.ts'
 import { openWindow } from '../src/server/window.ts'
 import { MOST_OPEN, timeOf, Wishes } from '../src/server/wishes.ts'
 import { allSeen } from '../src/shared/seen.ts'
+import { Virtual } from '../tools/virtual.ts'
 import { World } from '../src/server/world.ts'
 import { at as free, thing } from './home.ts'
 import { DAY, dayNumber, HOUR, hourOf, until } from '../src/shared/clock.ts'
@@ -30,8 +31,8 @@ const call = (name: string, input: object) => ({ type: 'tool_use', id: `${name}$
 type Reply = object[] | Error
 
 /** A life on a clock of its own. The same folder again is a restart. */
-function life(t: TestContext, replies: Reply[] = [], o: { dir?: string; at?: number; name?: string } = {}) {
-  const dir = o.dir ?? newDir(), clock = { at: o.at ?? Date.now() }, world = new World(dir, () => clock.at), memory = new Memory(dir), journal = new Journal(dir)
+function life(t: TestContext, replies: Reply[] = [], o: { dir?: string; at?: number; name?: string; quick?: Virtual } = {}) {
+  const dir = o.dir ?? newDir(), clock = { at: o.at ?? Date.now() }, world = o.quick ? new World(dir, o.quick.now, o.quick) : new World(dir, () => clock.at), memory = new Memory(dir), journal = new Journal(dir)
   world.state.seen = allSeen() // he has lived here for some time
   const sent: Anthropic.MessageCreateParamsNonStreaming[] = []
   const client: Client = { messages: { async create(p) {
@@ -327,9 +328,10 @@ test('an older world keeps all, and gets the new fields', t => {
 test('no word that reaches him sounds like software or tells him what to do', async t => {
   const bad = /\b(simulat\w*|game|AI|model|user|prompt|system|server|token|page|website|virtual|assistant|chat|error|invalid|input|parameter|function|tool|test|should|must|need to|undefined|null|NaN)\b/i
   const wrong = ['walk_to', 'walk', 'turn', 'pick_up', 'put_down', 'say', 'talk_to_yourself', 'remember', 'feel', 'write_diary', 'eat', 'wash', 'drink', 'try', 'gather', 'go_on', 'lay_down', 'take_apart', 'give_name', 'relieve_yourself', 'water_plants', 'draw', 'rest', 'wish', 'change_wish', 'choose_name', 'fly'].flatMap(n => [call(n, {}), call(n, { target: 'moon', thing: 'moon', on: 'moon', wish: 'x', number: 9, turn_degrees: 'x', title: 'x', lines: [{ colour: 'gold', points: [1, 2, 3, 4] }] })]).filter(c => c.name !== 'say')
-  const l = life(t, [wrong, [call('write_diary', { entry: 'hm' })]], { at: morning() })
+  const at = morning(), quick = new Virtual(at) // his walks take no real time
+  const l = life(t, [wrong, [call('write_diary', { entry: 'hm' })]], { at, quick })
   Object.assign(l.world.state, { x: 0.6, z: 9.6 }) // far from the water
-  await l.mind.think(); await l.mind.think(); await l.mind.think()
+  for (let i = 0; i < 3; i++) { let done = false; void l.mind.think().finally(() => { done = true }); await quick.run(Infinity, () => done) }
   const results = (l.sent[1]!.messages.at(-1)!.content as Anthropic.ContentBlockParam[]).flatMap(b => (b.type === 'tool_result' ? [String(b.content)] : []))
   assert.equal(results.length, wrong.length)
   for (const s of [l.told(0), l.told(2), ...results, l.mind.system, ...TOOLS.map(x => x.description!), ...JSON.stringify([TOOLS, NIGHT]).match(/"description":"[^"]*"/g)!.map(d => d.slice(15))]) assert.doesNotMatch(s, bad, s)

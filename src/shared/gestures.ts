@@ -10,6 +10,7 @@ import { exposure } from './made.ts'
 import { isLight, rainAt, snowfall, yearAt } from './seasons.ts'
 import { fell } from './nature.ts'
 import { LOW, needs, poseAt, type State } from './state.ts'
+import { whereIs } from './play.ts'
 import { chance } from './weather.ts'
 
 export type V3 = readonly [number, number, number]
@@ -74,6 +75,7 @@ function events(s: State, now: number, me: { x: number; z: number; heading: numb
     if (now > g.start && now < g.start + 5000) { const p = hogAt(g, now, s.built); if (p.does !== 'den') out.push({ at: g.start + 200, hold: 3.2, x: p.x, y: p.y + 0.1, z: p.z, k: open, loud: 3 }) }
     for (const { at, x, z } of fell(s.taken, now)) if (now < at + 5000) out.push({ at, hold: 2.4, x, y: height(x, z), z, k: open, loud: 6 }) // a ripe fruit falls from a tree
   }
+  for (const g of s.play?.going ?? []) { const q = whereIs(g, now), hold = Math.min(7, ((g.path.length - 1) * g.step) / 1000 + 1); if (q && now < g.at + hold * 1000) out.push({ at: g.at, hold, x: q.x, y: q.y, z: q.z, k: 1, loud: 5 }) } // what he threw or laid on the water
   const mail = s.wild.mail.at(-1), box = s.built.find(b => b.what === 'mailbox')
   if (box && mail && now > mail.at && now < mail.at + 5000) { const { x, z } = box; out.push({ at: mail.at + 150, hold: 2.2, x, y: height(x, z) + 1, z, k: 1, loud: 7 }) }
   return out

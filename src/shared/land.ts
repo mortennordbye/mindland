@@ -3,6 +3,7 @@
  * Each function looks only near a point. What it works out for a piece stays in memory for some time, and never for too many pieces.
  */
 import { KINDS, PIECE, STEP, terrain, WADE, WATER, type Cave, type Kind, type Rock, type Terrain, type Tree } from './terrain.ts'
+import { solidsNear, storiesAhead } from './stories.ts'
 
 export { WADE, WATER, type Cave, type Rock, type Tree }
 export type Pt = [x: number, z: number]
@@ -135,10 +136,12 @@ class Ways implements Grid {
   #things = keeper<Things>(KEEP, (i, j) => {
     const x0 = i * PIECE, z0 = j * PIECE, squares: Things['squares'] = Array.from({ length: Q * Q }, () => []), all: { x: number; z: number; r: number }[] = []
     for (const p of this.#t.piecesNear(x0 + PIECE / 2, z0 + PIECE / 2, PIECE / 2 + 3)) { for (const t of p.trees) all.push({ x: t.x, z: t.z, r: t.trunk }); for (const o of p.rocks) all.push(o) }
+    if (this.#old) all.push(...solidsNear(i, j)) // the places with a story
     for (const o of all) for (let b = Math.max(0, Math.floor((o.z - o.r - z0) / SQUARE)); b <= Math.min(Q - 1, Math.floor((o.z + o.r - z0) / SQUARE)); b++) for (let a = Math.max(0, Math.floor((o.x - o.r - x0) / SQUARE)); a <= Math.min(Q - 1, Math.floor((o.x + o.r - x0) / SQUARE)); a++) squares[b * Q + a]!.push(o)
     return { squares, caves: this.#t.cavesNear(x0 + PIECE / 2, z0 + PIECE / 2, PIECE * 0.71 + 5) }
   })
-  constructor(t: Terrain) { this.#t = t }
+  #old: boolean
+  constructor(t: Terrain, old = true) { this.#t = t; this.#old = old }
   caves(x: number, z: number): Cave[] { const { caves } = this.#things(Math.floor(x / PIECE), Math.floor(z / PIECE)); return caves.length ? caves.filter(c => Math.abs(c.x - x) <= 4 && Math.abs(c.z - z) <= 4) : caves }
   blocked = (x: number, z: number): boolean => {
     const t = this.#t, i = Math.floor(x / PIECE), j = Math.floor(z / PIECE), near = this.#things(i, j)
@@ -171,6 +174,7 @@ class Ways implements Grid {
     for (const [a, b] of doors ? [[i, j], [i + 1, j], [i, j + 1], [i - 1, j], [i, j - 1]] as const : [[i, j]] as const) {
       if (this.nav.has(a, b)) continue
       for (let q = b - 1; q <= b + 1; q++) for (let p = a - 1; p <= a + 1; p++) if (!this.#t.has(p, q)) { this.#t.piece(p, q); yield }
+      if (this.#old) yield* storiesAhead((a + 0.5) * PIECE, (b + 0.5) * PIECE, PIECE / 2 + 7)
       this.nav(a, b); yield
     }
   }
@@ -188,6 +192,9 @@ function ways(): Ways {
 /** Where he can walk on the bare land. */
 export const land = (): Grid => ways()
 export const blocked = (x: number, z: number): boolean => ways().blocked(x, z)
+const first = new WeakMap<Terrain, Ways>()
+/** The same without the places with a story. The landmarks of the land ask here, so that none of them moves for such a place. */
+export const blockedByLand = (x: number, z: number): boolean => { const t = terrain(); let w = first.get(t); if (!w) first.set(t, w = new Ways(t, false)); return w.blocked(x, z) }
 
 /** The land with other rules near some spots: only the cells there are looked at again. */
 export function landWith(at: (x: number, z: number) => boolean, spots: { x: number; z: number; r: number }[]): Grid {

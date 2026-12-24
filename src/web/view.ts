@@ -6,7 +6,9 @@ import { homeAt, homesOf, local as placeIn, within } from '../shared/made.ts'
 import { clockTime, dayNumber, dayOf, hourOf, partOfDay, until } from '../shared/clock.ts'
 import { sits } from '../shared/gestures.ts'
 import { live, LOW, needs, type Needs, type State, type View } from '../shared/state.ts'
+import { shifted } from '../shared/beasts.ts'
 import { isLight, lightHours, seasonOf } from '../shared/seasons.ts'
+import type { Eye } from './hand.ts'
 import { Fly, freeSide, hidden, openSide } from './fly.ts'
 import { names } from './names.ts'
 import { stream } from './stream.ts'
@@ -31,6 +33,8 @@ import { Pace } from './pace.ts'
 import { Pieces } from './pieces.ts'
 import { caveTurn } from './rocks.ts'
 import { Scene } from './scene.ts'
+import { openStage } from './stage.ts'
+import { wrappedButton } from './ready.ts'
 
 watchLoading()
 type Behind = { show(on: boolean): void; isOpen(): boolean; follow?(at: number | undefined): void }
@@ -110,7 +114,7 @@ if (eyes) {
     view = v; past.news(view); refresh(); mail(view); words(view)
     if (!past.on) write(view)
     document.body.classList.add('here')
-    if (!linked) { linked = true; past.fromLink() }
+    if (!linked) { linked = true; past.fromLink(); wrap.sign(); wrap.link(params) }
   }
   const typed = (id: string) => !!$<HTMLInputElement>(id).value.trim()
   const renew = renewal(() => past.on || covered || typed('words') || typed('page') || document.body.classList.contains('lost'), () => location.reload(), document.documentElement.dataset.build)
@@ -172,6 +176,12 @@ if (eyes) {
     if (e.code === 'KeyB' && !e.repeat) showBars(!!$('needs').hidden)
   })
   // The button is there when this address has the page behind the scenes. It lies over the garden, so you see him while you read.
+  const eye: Eye = { // for the hand of the owner, which is a part of that page
+    canvas: renderer.domElement, world: () => (view && !past.on ? { s: view.state, now: Date.now() + skew } : undefined),
+    ray: (x, y) => { const p = new THREE.Vector3((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2, 0.5).unproject(camera), c = camera.position; return { from: c.toArray(), way: p.sub(c).normalize().toArray() } },
+    screen: p => { const v = new THREE.Vector3(...p).project(camera); return v.z > 1 ? null : [((v.x + 1) / 2) * innerWidth, ((1 - v.y) / 2) * innerHeight] },
+  }
+  fly.clicks = () => !!behind?.isOpen()
   const behindScenes = (has: boolean) => {
     const button = $('admin'), path = '/admin.js'
     if (!has) { if (params.has('admin')) $('moved').hidden = false; return }
@@ -179,7 +189,7 @@ if (eyes) {
     button.onclick = async () => {
       button.setAttribute('disabled', '')
       try {
-        behind ??= await (await import(path) as { default: () => Promise<Behind> }).default()
+        behind ??= await (await import(path) as { default: (eye: Eye) => Promise<Behind> }).default(eye)
         const on = !behind.isOpen()
         if (on && document.body.classList.contains('details')) $('open').click()
         behind.show(on); behind.follow?.(past.at); past.repaint()
@@ -200,7 +210,13 @@ if (eyes) {
   const mail = letters(used)
   $('follow').onclick = () => setFollow(true)
   const sound = openSound()
-  past.story.after(...sound.nodes)
+  // Wrapped plays moments of the past in this same scene, so the scene itself waits, as for the page of his life.
+  const stage = openStage({ renderer, land, garden, pieces, reach: quality.reach })
+  const wrap = wrappedButton({ now: () => view && { now: view.state.died?.at ?? Date.now() + skew, life: view.state, dead: !!view.state.died }, failed: () => past.tell('Wrapped could not be read.'), given: () => ({
+    own: !!behind?.isOpen(), stage, reel: past.reel, record: sound.record, hear: (v, now) => sound.frame(v.state, now, () => earAt(raccoon.root.position.x, raccoon.root.position.y, raccoon.root.position.z)),
+    cover: (on: boolean) => { covered = on; settle = true; last = performance.now(); if (!on) { resize(); const v = past.now ?? view; if (v) write(v) } },
+  }) })
+  past.story.after(wrap.button, ...sound.nodes)
 
   if (first) take(first)
 
@@ -305,7 +321,7 @@ if (eyes) {
 
 function shiftState(v: View, by: number): View['state'] {
   const a = v.state.activity
-  return { ...v.state, activity: a.kind === 'walk' ? { ...a, start: a.start + by } : a.kind === 'idle' ? { ...a, ...(a.start && { start: a.start + by }) } : 'until' in a ? { ...a, start: a.start + by, until: a.until + by } : a, woke: v.state.woke + by, ate: v.state.ate + by, fires: v.state.fires.map(f => ({ ...f, until: f.until + by })), wild: { ...v.state.wild, hog: { ...v.state.wild.hog, start: v.state.wild.hog.start + by, until: v.state.wild.hog.until + by } }, heard: v.state.heard.map(t => t + by) }
+  return { ...v.state, activity: a.kind === 'walk' ? { ...a, start: a.start + by } : a.kind === 'idle' ? { ...a, ...(a.start && { start: a.start + by }) } : 'until' in a ? { ...a, start: a.start + by, until: a.until + by } : a, burns: v.state.burns?.map(b => ({ ...b, at: b.at + by })), sky: v.state.sky?.map(o => ({ ...o, from: o.from + by, until: o.until + by })), woke: v.state.woke + by, ate: v.state.ate + by, fires: v.state.fires.map(f => ({ ...f, until: f.until + by })), wild: { ...v.state.wild, hog: { ...v.state.wild.hog, start: v.state.wild.hog.start + by, until: v.state.wild.hog.until + by }, beasts: shifted(v.state.wild, by) }, heard: v.state.heard.map(t => t + by) }
 }
 
 function openBars(on: boolean) { $('needs').hidden = !on; $('show').hidden = on }

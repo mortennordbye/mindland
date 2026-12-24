@@ -49,18 +49,22 @@ export const STEPS: readonly Step[] = [
   files => { const s = files['world.json'], m = files['memory.json']; if (m) { m.slept ??= s.body?.at ?? 0; m.waited ??= s.away ?? 0 } },
   // 3 to 4: a wish can have a plan, and the log says when the model of the night thought by day. An old life has no plan, so there is nothing to fill in.
   () => {},
+  // 4 to 5: he can have own things, made of ideas that no form fits, and inventions.json lists those ideas. The hand of the owner can leave things in his world. His play with water, stones and wind is kept too. The magpie, the fox, the squirrel and the mouse are made by the world when a life has none. Thread, cloth, blankets and cloaks are new, and what he wears. What he did at the places with a story (seen.old), an old knife and an axe head are new. An old life has none of it, so there is nothing to fill in. Where his life already was goes into land.clear when it is loaded.
+  () => {},
 ]
 /** The version of a life that this program writes. */
 export const VERSION = STEPS.length
 
 type Kind = 'number' | 'text' | 'yes or no' | 'list' | 'group' | 'group or nothing' | 'text or nothing' | 'number or nothing'
-/** Each field of the state, and what is in it. A life is only taken over when all of them are there. */
+/** Each field of the state that is always there. */
+type Always = { [K in keyof State]-?: undefined extends State[K] ? never : K }[keyof State]
+/** Each of these fields, and what is in it. A life is only taken over when all of them are there. A field that can be missing is not in the list. */
 const FIELDS = {
   version: 'number', land: 'group', born: 'number', x: 'number', z: 'number', heading: 'number', activity: 'group', holding: 'text or nothing', items: 'list', said: 'group or nothing', diary: 'list', events: 'list', lastThought: 'number or nothing',
   woke: 'number', ate: 'number', relieved: 'number', washed: 'number', fun: 'group', known: 'group', drank: 'number', body: 'group', fires: 'list', rows: 'list', drawings: 'list', wall: 'list', board: 'group or nothing', built: 'list', made: 'number',
   carry: 'group', heaps: 'list', taken: 'group', trees: 'group', used: 'group', ways: 'list', drew: 'group or nothing', seen: 'group', pot: 'group or nothing', recipes: 'list', skills: 'group', news: 'list', heard: 'list', unheard: 'list', watched: 'yes or no',
   mood: 'group', feeling: 'group or nothing', name: 'text', slept: 'number', wild: 'group', waits: 'group or nothing', habits: 'group', time: 'number', began: 'text', away: 'number', died: 'group or nothing', brink: 'number', back: 'list', glow: 'number',
-} as const satisfies Record<keyof State, Kind>
+} as const satisfies Record<Always, Kind>
 
 /** A life from the small fixed land has no other land to go to. No real life was ever saved there. */
 export const noLand = (dir: string) => `The life in ${dir} is on the small fixed land from before. This version has land without an end, and it cannot go on with that life. ${NOTHING} Make a new world (just new), or start with an empty folder (DATA_DIR=/another/folder).`
