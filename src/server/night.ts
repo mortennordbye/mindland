@@ -5,7 +5,7 @@
  */
 import { DAY, HOUR, hourOf } from '../shared/clock.ts'
 import { STUFF } from '../shared/craft.ts'
-import { STARTLED, WIDE } from '../shared/state.ts'
+import { RESTED, STARTLED, WIDE } from '../shared/state.ts'
 import type { Moment } from './memory.ts'
 import { isSpeech } from './speech.ts'
 
@@ -28,7 +28,7 @@ export const PALE_FOR = 5 * DAY
 const KEEPS = 0.45, STRONG = 0.75 // from this weight on it is stored, or stored strong
 const MOST_A_NIGHT = 12, MOST_VOICES = 6, MOST_BROKEN = 4, MOST_NAP = 2 // MOST_VOICES: a day with many visitors must not push out his own life
 export const WHOLE = 4 * HOUR // so long is a whole night
-const BROKEN = HOUR, SOON = 4 * HOUR // in a normal night he sleeps 5 to 8 hours. SOON: awake for less than this, it is still the same night
+const BROKEN = HOUR, SOON = (RESTED + 1) * HOUR // in a normal night he sleeps 5 to 8 hours. SOON: awake for less than this, it is still the same night. It must be longer than RESTED, because before that he cannot sleep on
 const DIM = 0.5 // so much a night that ended too early takes from what it did not store
 const CLEAR_FOR = 17 * HOUR, FOG = DAY // so long a moment is clear without sleep, and so long it takes until nothing is left of it
 export const UNCLEAR = 0.35 // from here on he does not know any more when and where it was

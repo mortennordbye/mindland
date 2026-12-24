@@ -29,6 +29,18 @@ export function freeSide(x: number, z: number, far: number, first = 0.2): { x: n
   return best
 }
 
+/** The open side of a home, a little to one side: from there one sees who is in it. The side and the distance with the fewest branches between, and no other home.
+ *  It looks at some hundred spots, so ask it once and not in each picture. fars: the distances, the best one first. most: how far to the side of the front, in radians. */
+export function openSide(h: { x: number; z: number; turn: number }, fars: number[], others: { x: number; z: number }[] = [], most = 1.1): { side: number; far: number } {
+  let best = { side: h.turn, far: fars[0]! }, least = Infinity
+  for (let side = -most; side <= most; side += 0.1) for (const d of fars) {
+    const dx = Math.sin(h.turn + side) * d, dz = Math.cos(h.turn + side) * d, bad = hidden(h.x, h.z, { x: h.x + dx, z: h.z + dz }) + 0.3 * Math.abs(Math.abs(side) - Math.min(0.5, most)) + 0.8 * Math.abs(1 - d / fars[0]!)
+      + others.reduce((n, o) => n + [0.4, 0.7, 1].reduce((m, k) => m + 3 * Math.max(0, 3.4 - Math.hypot(h.x + dx * k - o.x, h.z + dz * k - o.z)), 0), 0)
+    if (bad < least) { least = bad; best = { side: h.turn + side, far: d } }
+  }
+  return best
+}
+
 /** You are a ghost and fly as in Minecraft: W A S D, Space up, Shift down, W twice is fast, the wheel sets the speed. Only this window moves. */
 export class Fly {
   on = false

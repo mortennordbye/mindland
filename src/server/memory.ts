@@ -137,7 +137,7 @@ export class Memory {
     const old = this.#f.moments.find(o => o.held && THOUGHT.test(o.text) && m.at - o.at < DAY && alike(o.text, m.text))
     if (!old) return this.keep(m)
     Object.assign(old, m, { last: m.at })
-    delete old.but
+    delete old.but; delete old.worn; delete old.dim // a new thought is clear, whatever a bad night did to the old one
     this.#words.delete(old)
     this.#save()
     return old
@@ -242,7 +242,7 @@ export class Memory {
   /** After a night: the dream, what stays with him, and who he is now, when that is new. All in one write.
    *  wrong: what the day showed to be not so. It gets weaker, and it says what he thought and what he found instead. */
   night(start: number, now: number, dream: string, self: string, stays: readonly Fresh[] = [], wrong: readonly { m: Moment; found: string }[] = []) {
-    for (const { m, found } of wrong) { m.text = `${WRONG}"${mine(m.text)}" Later you found: ${found}`; m.strength /= 2; this.#words.delete(m) }
+    for (const { m: { id }, found } of wrong) { const m = this.#f.moments.find(o => o.id === id); if (!m) continue; m.text = `${WRONG}"${mine(m.text)}" Later you found: ${found}`; m.strength /= 2; this.#words.delete(m) }
     for (const m of stays) this.#add(m)
     this.#f.dreamed = start
     if (dream) this.#f.dreams.push({ at: now, text: dream })

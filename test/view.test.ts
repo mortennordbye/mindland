@@ -4,7 +4,7 @@ import { build } from 'esbuild'
 import * as THREE from 'three'
 import type { State } from '../src/shared/state.ts'
 import { homeland, openLand, PIECE } from '../src/shared/terrain.ts'
-import { Fly, freeSide, hidden } from '../src/web/fly.ts'
+import { Fly, freeSide, hidden, openSide } from '../src/web/fly.ts'
 import { Pace } from '../src/web/pace.ts'
 import { open } from '../src/web/known.ts'
 import { HOLD, paws } from '../src/web/paws.ts'
@@ -40,6 +40,14 @@ test('the camera finds a side where no tree hides him', () => {
   const t = openLand(homeland(1)), tree = t.treesNear(-103, -115, 60).find(o => o.model !== 'pine')!, at = { x: tree.x, z: tree.z - 4 }
   const behind = { x: tree.x, z: tree.z + 2.5 }, p = freeSide(at.x, at.z, 6.5, 0)
   assert(hidden(at.x, at.z, behind) > 1); assert(hidden(at.x, at.z, p) < hidden(at.x, at.z, behind))
+})
+
+test('the camera looks into the open side of a home, always from the same spot, and not through another home', () => {
+  openLand(homeland(1))
+  const h = { x: -103, z: -115, turn: 1 }, a = openSide(h, [4.6, 4, 3.4])
+  assert(Math.abs(a.side - h.turn) <= 1.11 && [4.6, 4, 3.4].includes(a.far)); assert.deepEqual(openSide(h, [4.6, 4, 3.4]), a)
+  const o = { x: h.x + 3 * Math.sin(a.side), z: h.z + 3 * Math.cos(a.side) }, b = openSide(h, [4.6, 4, 3.4], [o])
+  assert(Math.abs(b.side - a.side) > 0.3, 'it goes round the other one'); assert(Math.abs(openSide(h, [6.5], [o], 0.35).side - h.turn) <= 0.36, 'in a house it stays before the open wall')
 })
 
 test('a letter does not stay down when Cmd goes up', t => {

@@ -193,7 +193,7 @@ test('a window outside gets the past without his inner life, and without what pe
   const { w, base, memory } = await serve(t), d = dayOf(Date.now())
   w.hear('A secret word: walnut', 'Annabel'); w.feel('jealous', 'because of the walnut'); w.wild.post('Dear walnut', 'Bobby')
   w.state.news.push('walnut news'); w.state.recipes.push({ key: 'k', name: 'walnut soup', times: 1 }); w.state.skills.drawing = { level: 0.7, at: 1, day: 1, times: 1, told: 0 }
-  w.writeDiary('A walnut thought.'); w.making.pages.write('A page', 'Text', 1, Date.now()); w.writeDiary('First walnut page.'); w.writeDiary('Second page.'); w.state.diary.push({ at: Date.now(), text: 'A walnut thought from an old record' }); w.changed('Lit the fire')
+  w.writeDiary('A walnut thought.'); w.making.pages.write('A page', 'Text', 1, Date.now()); w.writeDiary('First walnut page.'); w.writeDiary('Second page.'); w.state.diary.push({ at: Date.now(), text: 'A walnut thought from an old record' }); w.changed('Kept a thought'); w.changed('Drew a picture: walnut and me'); w.changed('Hung a drawing on the wall: walnut'); w.changed('Became ill'); w.say('A fine day'); w.changed('Made a fire')
   memory.night(1, Date.now(), 'A walnut dream', 'I am a walnut')
   for (const path of [`past/day?d=${d}`, 'past/life', 'past/progress', 'past/way', 'past/drawings']) {
     const r = await fetch(`${base}/${path}`), text = await r.text()
@@ -203,7 +203,12 @@ test('a window outside gets the past without his inner life, and without what pe
     if (path === 'past/progress') assert.deepEqual((apply({ bars: {}, low: {}, skills: {}, did: {}, things: {}, made: 0, at: [0, 0], been: {} }, (JSON.parse(text) as { days: { sum: Patch }[] }).days[0]!.sum) as Sum).skills, {})
   }
   const day = await (await fetch(`${base}/past/day?d=${d}`)).json() as DayRecord<Kept>, last = replay(day.lines as Line<Kept>[]).at(-1)!.v
-  assert.deepEqual(last.state.diary.map(e => e.text), ['Second page.']); assert.equal(last.state.feeling, null); assert.equal(last.state.events.at(-1)!.text, 'Lit the fire')
+  assert.deepEqual(last.state.diary.map(e => e.text), ['Second page.']); assert.equal(last.state.feeling, null); assert.deepEqual(last.state.events.slice(-5).map(e => e.text), ['Wrote in the diary', 'Drew a picture', 'Hung a drawing on the wall', 'Said: "A fine day"', 'Made a fire'])
+  // The big moments and the counts follow the same list. The page behind the scenes has everything.
+  const all = async (path: string) => (await fetch(`${base}/${path}`)).text()
+  for (const path of [`past/day?d=${d}`, 'past/life', 'past/progress']) assert.doesNotMatch(await all(path), /Kept a thought|Became ill|"kept"|"became"/, path)
+  for (const path of [`admin/past/day?d=${d}`, 'admin/past/progress']) { const text = await all(path); assert(/Kept a thought, for the first time/.test(text) && /Became ill/.test(text) && /Drew a picture: walnut and me/.test(text), path) }
+  assert(day.marks.some(m => m.text === 'Drew a picture, for the first time'))
   assert(day.marks.some(m => m.kind === 'visit'))
   const own = await (await fetch(`${base}/admin/past/day?d=${d}`)).text(), dreams = await (await fetch(`${base}/admin/past/life`)).json() as Life
   assert(own.includes('jealous') && dreams.marks.some(m => m.kind === 'dream'))

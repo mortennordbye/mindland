@@ -40,7 +40,8 @@ test('when no sleep comes he hears only that, and it does not count as a sleep',
   Object.assign(w.state, { woke: at, events: [{ at, text: STARTLED }] })
   const create = async () => ({ content: [{ type: 'tool_use', id: 'a', name: 'sleep', input: {} }], stop_reason: 'tool_use', usage }) as unknown as Anthropic.Message
   const mind = new Mind({ world: w, client: { messages: { create } }, purse: new Purse(dir, 1, clock.now), memory: new Memory(dir), journal, see: async () => Buffer.from('x'), model: 'claude-haiku-5-5', gap: 0 })
-  const thought = mind.think(); await clock.run(clock.now() + 1000); await thought
+  const thought = mind.think(); await clock.run(clock.now() + HOUR); await thought
   const did = journal.steps.find(s => s.kind === 'thought')!.did![0]!
-  assert.equal(did.result, 'You lie still with closed eyes, but no sleep comes. You are wide awake.'); assert.equal(did.ok, false); assert.equal(w.state.activity.kind, 'idle')
+  assert.equal(did.result, 'You lie still with closed eyes, but no sleep comes. You are wide awake.'); assert.equal(did.ok, false)
+  assert.equal(w.state.activity.kind, 'idle'); assert(!w.state.events.some(e => /^(Fell|Went to sleep)/.test(e.text)))
 })

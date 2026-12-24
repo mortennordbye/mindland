@@ -477,4 +477,6 @@ test('from the third time on a day the same answer says that it is not new', t =
   assert.doesNotMatch(w.repeats('look', w.lookAt('sky')), /already today/, 'another answer is new')
   const earth = dig(); assert.equal(dig(), earth); assert.equal(dig(), `${earth} You have tried more than once already today, and it was the same.`)
   t.mock.timers.setTime(Date.now() + DAY); assert.equal(look(), first)
+  for (let i = 0; i < 4; i++) { s.activity = { kind: 'try', act: 'tie', then: { event: 'Made a rope' }, start: 0, until: 1 }; assert.equal(w.repeats('twist', 'You have a rope.', 'grass'), 'You have a rope.', 'what works is not in vain') }
+  s.activity = { kind: 'idle' }; for (const what of ['a stone', 'a leaf', 'a reed', 'a shell']) assert.equal(w.repeats('hit', 'Nothing comes of it.', what), 'Nothing comes of it.', 'another thing is another try')
 })

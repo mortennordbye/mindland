@@ -7,7 +7,7 @@ import { isLandmark, knownPlaces, knownSource, placeCalled } from '../shared/see
 import { BUILT, howFar, noBerries, sideOf } from './sights.ts'
 import { nearFire } from '../shared/body.ts'
 import { isLight, rainAt, wetness, wind, type Since, yearAt } from '../shared/seasons.ts'
-import { LOW, needs, type Activity, type State, type Then, type Way } from '../shared/state.ts'
+import { FAILED, LOW, needs, type Activity, type State, type Then, type Way } from '../shared/state.ts'
 import { oldness } from '../shared/age.ts'
 import { NO_STRENGTH, tooWeak } from './death.ts'
 import type { Body } from './making.ts'
@@ -327,7 +327,7 @@ export class Trying {
   #fail(act: Action, says: string, have: Have = {}, hours = 0.25): string {
     const thin = ['spread', 'dry', 'hang', 'plant', 'press'].includes(act) ? undefined : Object.keys(have).find(k => !stuff(k).tool && !stuff(k).hard && !stuff(k).food && !stuff(k).sticky && stuff(k).kg < 1), lost = thin && this.#luck('lost') < 0.3
     if (lost) this.#use({ [thin]: 1 })
-    this.#do(act, hours, { event: 'Tried something. It did not work' })
+    this.#do(act, hours, { event: FAILED })
     return `${says}${lost ? ` ${big(some(1, thin))} ${(stuff(thin).stiff ?? 0) > 0.5 ? 'broke' : 'fell to pieces'}.` : ''}`
   }
   /** It is his now: he knows how it went. */

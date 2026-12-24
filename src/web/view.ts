@@ -2,12 +2,12 @@ import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { height, inCave } from '../shared/land.ts'
 import { terrain } from '../shared/terrain.ts'
-import { homeAt } from '../shared/made.ts'
+import { homeAt, homesOf, local as placeIn, within } from '../shared/made.ts'
 import { clockTime, dayNumber, dayOf, hourOf, partOfDay, until } from '../shared/clock.ts'
 import { sits } from '../shared/gestures.ts'
 import { live, LOW, needs, type Needs, type State, type View } from '../shared/state.ts'
 import { isLight, lightHours, seasonOf } from '../shared/seasons.ts'
-import { Fly, freeSide, hidden } from './fly.ts'
+import { Fly, freeSide, hidden, openSide } from './fly.ts'
 import { names } from './names.ts'
 import { stream } from './stream.ts'
 import { renewal } from './renew.ts'
@@ -112,7 +112,7 @@ if (eyes) {
     if (!linked) { linked = true; past.fromLink() }
   }
   const typed = (id: string) => !!$<HTMLInputElement>(id).value.trim()
-  const renew = renewal(() => past.on || covered || typed('words') || typed('page') || document.body.classList.contains('lost'), () => location.reload())
+  const renew = renewal(() => past.on || covered || typed('words') || typed('page') || document.body.classList.contains('lost'), () => location.reload(), document.documentElement.dataset.build)
   // Between two messages the window works out the weather, the warmth and the plants itself, with the same rules as the world.
   const refresh = () => { if (view && !document.hidden) { const now = Date.now() + skew; view.state = live(view.state, now); if (!past.on) { bars(needs(view.state, now)); $('doing').textContent = $('does').textContent = doing(view.state, sits(view.state, now)); how({ ...view, now }) } } }
   const write = (v: View) => { document.body.classList.toggle('gone', !!view?.state.died); panel(v, !past.on); how(v); garden.made.page(v.page?.title ?? null); page(v.page ?? null) }
@@ -154,6 +154,7 @@ if (eyes) {
       camera.getWorldDirection(ahead)
       fly.stop(); orbit.enabled = true
       orbit.target.copy(camera.position).addScaledVector(ahead, 6.4)
+      due = front !== null; moved = -1e9
     }
     follow = on; $('follow').hidden = on; flying = fly.on; document.body.classList.toggle('flies', flying)
   }
@@ -214,9 +215,9 @@ if (eyes) {
     else if (n < 340) { const p = (renderer.info.programs as unknown as { isReady(): boolean; getUniforms(): unknown }[]).find(p => !ready.has(p) && p.isReady()); if (p) { p.getUniforms(); ready.add(p) } } // a shader is done only when its list of numbers is read
   }
 
-  let front: number | null = null, turning = false // when it goes into its house, the camera turns to the open front
+  let front: number | null = null, turning = false, due = false, inside = '', open = { side: 0, far: 0 }, lift = 0.75 // when it is in its house or under its shelter, the camera turns to the open front. due: it has not done so yet
   let aside: number | null = null, looked = 0, moved = -1e9, away: number | null = null, usual: number | null = null // a tree came between: the camera turns to this side, and goes so far away
-  orbit.addEventListener('start', () => { turning = false; aside = away = usual = null; moved = Infinity })
+  orbit.addEventListener('start', () => { turning = due = false; aside = away = usual = null; moved = Infinity })
   orbit.addEventListener('end', () => { moved = performance.now() })
   const goal = new THREE.Vector3(), step = new THREE.Vector3(), head = new THREE.Vector3()
   renderer.setAnimationLoop(beat => {
@@ -230,11 +231,26 @@ if (eyes) {
     pieces.him = [raccoon.root.position.x, raccoon.root.position.z]
     land.update(by ? shiftState(v, by) : v.state, now + by, then?.fresh || settle ? 100 : dt * (then?.rate ?? 1), camera)
     goal.copy(raccoon.root.position).y += 0.8
-    if (!placed) { orbit.target.copy(goal); camera.position.copy(goal).add(step.set(0, 1.25, 0)); const c = freeSide(goal.x, goal.z, innerWidth < innerHeight ? 7.6 : 6.5); camera.position.x = c.x; camera.position.z = c.z; placed = true }
-    const a = v.state.activity
-    // In his house and in the cave the camera looks in from the front, where the wall goes away. When he draws, it looks past him to the drawing.
-    const h = homeAt(v.state.built, goal.x, goal.z), into = h?.kind === 'house' ? h.turn + 0.12 : inCave(goal.x, goal.z) ? caveTurn(terrain().cavesNear(goal.x, goal.z, 5)[0] ?? { out: [0, 1] }) + 0.12 : a.kind === 'draw' ? v.state.heading + 2.4 : null
-    if (into !== front) { front = into; turning = into !== null }
+    const a = v.state.activity, walks = a.kind === 'walk'
+    // In his house, under his shelter and in the cave the camera looks in from the front, where the house loses its wall. When he draws, it looks past him to the drawing.
+    // A shelter is so low that he stands a little in front of it, so his place in the world counts. He can walk through it without a turn of the camera.
+    const h = walks ? homeAt(v.state.built, goal.x, goal.z) : homeAt(v.state.built, v.state.x, v.state.z), at = h && `${h.id} ${h.kind}`
+    if (!at) inside = ''
+    else if (at !== inside && (h.kind === 'house' || !walks)) {
+      const far = Math.hypot(camera.position.x - orbit.target.x, camera.position.z - orbit.target.z), most = placed ? Math.max(3.4, Math.min(8, usual ?? far)) : 6.5
+      const others = homesOf(v.state.built).filter(o => o !== h), low = others.some(o => o.kind === 'shelter' && within(h, o.x, o.z, 4) && placeIn(h, o.x, o.z)[1] > 0)
+      inside = at; open = h.kind === 'house' ? openSide(h, [most], others, 0.35) : openSide(h, [Math.min(camera.aspect < 1 ? 5.6 : 4.6, most), Math.min(4, most), 3.4], others)
+      lift = h.kind === 'house' && low ? 2.1 : 0.75 // over the shelter that stands before his house
+    }
+    const into = inside ? open.side : inCave(goal.x, goal.z) ? caveTurn(terrain().cavesNear(goal.x, goal.z, 5)[0] ?? { out: [0, 1] }) + 0.12 : a.kind === 'draw' ? v.state.heading + 2.4 : null
+    if (!inside) lift = 0.75
+    if (into !== front) { front = into; turning = false; due = into !== null }
+    if (!placed) { orbit.target.copy(goal); camera.position.copy(goal).add(step.set(0, 1.25, 0)); const r = inside ? open.far : innerWidth < innerHeight ? 7.6 : 6.5, c = front !== null ? { x: goal.x + Math.sin(front) * r, z: goal.z + Math.cos(front) * r } : freeSide(goal.x, goal.z, r); camera.position.x = c.x; camera.position.z = c.z; placed = true }
+    if (due && follow && t - moved > 20_000) { // who moved the camera has it so for a while, and who moves it now keeps it
+      const far = Math.hypot(camera.position.x - orbit.target.x, camera.position.z - orbit.target.z) // to what it looks at: after a jump in time he is far away for a moment
+      due = false; turning = far < 14
+      if (turning && inside && far > open.far + 0.3) { usual ??= far; away = open.far }
+    }
     if (follow && front === null && t - looked > 1200) {
       looked = t
       const c = camera.position, far = Math.hypot(c.x - goal.x, c.z - goal.z), a = Math.atan2(c.x - goal.x, c.z - goal.z), bad = hidden(goal.x, goal.z, c)
@@ -255,8 +271,8 @@ if (eyes) {
     if (follow && turning) {
       const to = camera.position.clone().sub(orbit.target), off = Math.atan2(to.x, to.z) - (front ?? aside ?? 0), turn = Math.atan2(Math.sin(off), Math.cos(off)), k = 1 - Math.exp(-dt * 1.5)
       camera.position.copy(orbit.target).add(to.applyAxisAngle(step.set(0, 1, 0), -turn * k))
-      if (front !== null) camera.position.y += (orbit.target.y + 0.75 - camera.position.y) * k
-      if (Math.abs(turn) < 0.02) { turning = false; aside = null }
+      if (front !== null) camera.position.y += (orbit.target.y + lift - camera.position.y) * k
+      if (Math.abs(turn) < 0.02 && (front === null || Math.abs(orbit.target.y + lift - camera.position.y) < 0.05)) { turning = false; aside = null }
     }
     settle = false
     if (Math.abs(camera.fov - wide()) > 0.05) { camera.fov += (wide() - camera.fov) * (1 - Math.exp(-dt * 6)); camera.updateProjectionMatrix() } // a wider view while you fly

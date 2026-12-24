@@ -32,7 +32,7 @@ import { plainOf, STUFF, stuff, stuffIn } from '../shared/craft.ts'
 import { ends, freshBody, spared } from '../shared/body.ts'
 import { inside, type Heart } from '../shared/senses.ts'
 import { Making } from './making.ts'
-import { ASLEEP, awakeHours, BURSTS, cutShort, DROPS, feelingOf, funAt, held, live, LOW, needs, pathLength, PER_SLEEP, poseAt, reliefHours, rested, roundAt, STARTLED, STEP, walkEnd, whyNow, wideAwake, type Item, type Row, type State, type Stroke, type Waits } from '../shared/state.ts'
+import { ASLEEP, awakeHours, BURSTS, cutShort, DROPS, FAILED, feelingOf, funAt, held, live, LOW, needs, pathLength, PER_SLEEP, poseAt, reliefHours, rested, roundAt, STARTLED, STEP, walkEnd, whyNow, wideAwake, type Item, type Row, type State, type Stroke, type Waits } from '../shared/state.ts'
 
 const REACH = 1.3, RISES = 900 // so long he needs to get up from the grass
 /** How each sleep begins in what happened. */
@@ -55,6 +55,7 @@ const WET = 0.4, SOAKED = 0.6 // of his fur: he feels that he is wet, and rain t
 const FELL = /^Slept in the (rain|snow)$/
 /** The first time in an evening that he lies down without his bed. He can still get up. */
 const LAY = 'Lay down on the bare ', EVENING = 6 * HOUR, BED_NEAR = 20
+const STILL = 45 // minutes that he lies there when no sleep comes
 /** Small things that lie round the spot where he wakes up for the first time. */
 const THINGS = [['cap', 'red cap'], ['spoon', 'tin spoon'], ['stone', 'smooth stone'], ['feather', 'blue feather'], ['marble', 'glass marble'], ['cone', 'pine cone']] as const
 function startItems([mx, mz]: Pt): Item[] {
@@ -427,7 +428,7 @@ export class World extends EventEmitter {
       s.relieved = Math.min(end, s.relieved + (a.until - a.start) * (1 - ASLEEP))
       // Without a bed the ground takes his warmth, so he feels it when he wakes.
       const thin = a.bed && s.built.some(b => b.id === a.on && b.left > 0)
-      if ((!a.bed || thin) && !first && s.body.warm < 40 && end - a.start > HOUR && !/ground/.test(this.#byItself)) this.#byItself = `${this.#byItself} ${thin ? 'Your bed is thin, and the cold came up from the ground through it.' : 'You lay on the bare ground, and the cold came up from it.'}`.trim()
+      if ((!a.bed || thin) && !first && s.body.warm < 40 && end - a.start > HOUR && !/ground/.test(this.#byItself)) this.#byItself = `${this.#byItself} ${thin ? 'Your bed is thin, and the cold came up from the ground through it.' : `You lay on the bare ${homeAt(s.built, s.x, s.z) ? 'floor' : 'ground'}, and the cold came up from it.`}`.trim()
       const fell = this.#fell(a.start)
       if (fell && !first && !/^The (rain|snow) woke/.test(this.#byItself)) this.#byItself = `${this.#byItself} ${fell === 'snow' ? 'Snow' : 'Rain'} fell on you while you slept, and your fur was wet.`.trim()
       if (!a.bed) s.washed -= GROUND * Math.max(0, end - a.start)
@@ -579,8 +580,10 @@ export class World extends EventEmitter {
 
   #answers = { day: 0, times: new Map<string, number>() }
   /** The same act with the same answer on one day: from the third time on he knows that it is not new. It is not saved, so after a new start of the program it counts from the beginning. */
-  repeats(act: string, says: string): string {
-    const day = dayNumber(this.state.born, this.now()), key = `${act} ${says}`
+  repeats(act: string, says: string, of = ''): string {
+    const a = this.state.activity
+    if (act !== 'look' && a.kind === 'try' && a.then.event !== FAILED) return says // it worked, so nothing was in vain
+    const day = dayNumber(this.state.born, this.now()), key = `${act} ${of} ${says}`
     if (this.#answers.day !== day) this.#answers = { day, times: new Map() }
     const n = (this.#answers.times.get(key) ?? 0) + 1
     this.#answers.times.set(key, n)
@@ -778,8 +781,11 @@ export class World extends EventEmitter {
   /** One hour of sleep for three hours awake. A bed within reach is where he lies down. feels: his mind can still think again when he lies on the ground. */
   sleep(feels = false): string {
     const s = this.state, now = this.now()
-    if (wideAwake(s, now)) return 'You lie still with closed eyes, but no sleep comes. You are wide awake.'
-    if (rested(s, now)) return 'You lie still with closed eyes, but no sleep comes. You have slept enough.'
+    const wide = wideAwake(s, now)
+    if (wide || rested(s, now)) { // he lies there for a while. Without it each new try is a thought that costs money
+      s.activity = { kind: 'rest', start: now, until: now + STILL * MINUTE }; this.#arm(); this.changed()
+      return `You lie still with closed eyes, but no sleep comes. You ${wide ? 'are wide awake' : 'have slept enough'}.`
+    }
     const bed = this.making.beside('bed') ?? this.making.beside('bed of leaves') ?? s.built.find(b => b.what === 'bed of leaves' && !b.held && b.left < b.work && distanceTo(b, s.x, s.z) < REACH) // a thin bed is better than none
     const lies = feels && !bed && this.#liesDown()
     if (lies) return lies
