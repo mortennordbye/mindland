@@ -320,7 +320,7 @@ export class Mind {
   async #look(): Promise<{ content: Anthropic.ContentBlockParam[]; heard: Speech[]; recalled: string[] }> {
     const { world, see, memory } = this.#o, s = world.state, { people } = memory, content: Anthropic.ContentBlockParam[] = []
     this.#then = []
-    const view = JSON.stringify([s.x, s.z, s.heading, s.holding, s.items, s.built.map(b => [b.id, b.x, b.z, Math.ceil(3 * (1 - b.left / (b.work || 1))), Math.round(b.wear * 3)]), s.heaps.map(h => [h.id, Object.keys(h.has).length]), Object.keys(s.carry), s.drew, s.wall.map(d => d?.at), s.board?.drawing.at, s.drawings.at(-1)?.at, s.fires.map(f => f.until > world.now()), rainAt(world.now(), s) > 0.2, s.rows.map(r => r && Math.round(r.grown * 4)), Math.round(sunAt(world.now(), s).elevation / 8), s.wild.noticed.at(-1)])
+    const view = JSON.stringify([s.x, s.z, s.heading, s.holding, s.items, s.built.map(b => [b.id, b.x, b.z, Math.ceil(3 * (1 - b.left / (b.work || 1))), Math.round(b.wear * 3)]), s.heaps.map(h => [h.id, Object.keys(h.has).length]), Object.keys(s.carry), s.drew, s.wall.map(d => d?.at), s.board?.drawing.at, s.drawings.at(-1)?.at, s.fires.map(f => f.until > world.now()), rainAt(world.now(), s) > 0.2, s.rows.map(r => r && Math.round(r.grown * 4)), Math.round(sunAt(world.now(), s).elevation / 8), s.wild.noticed.at(-1), world.grown.earth?.changed])
     if (view !== this.#seen) {
       content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: (await see()).toString('base64') } })
       this.#seen = view

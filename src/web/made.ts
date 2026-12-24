@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { ground } from '../shared/land.ts'
+import { asMade, ground } from '../shared/land.ts'
 import { HOUR } from '../shared/clock.ts'
 import { stuff } from '../shared/craft.ts'
 import { CROPS, deckY, design, done, HIGH, homesOf, HU, HV, level, outOf, partOf, ROPE, hash, standing, swingAngle, within, type Built, type Crop, type Home } from '../shared/made.ts'
@@ -208,6 +208,8 @@ type Set = { key: string; all: THREE.Group; front: THREE.Group; home?: Home }
 /** How much of a part is done now, with the work that he does at this moment. */
 export const doneNow = (b: Built, a: State['activity'], now: number) => (b.what === 'roof' && b.left === b.work && !b.mix.cover ? 0.07 /* only its wood lies there */ : a.kind === 'work' && a.id === b.id && b.work ? 1 - Math.max(0, b.left - (Math.max(0, Math.min(now, a.until) - a.start) / HOUR) * a.rate) / b.work : done(b))
 
+/** How high the ground is where a thing is, for its key. Nothing on ground that he did not change. */
+const lifted = (o: { x: number; z: number }) => { const by = ground(o.x, o.z) - asMade(() => ground(o.x, o.z)); return by ? `^${by.toFixed(2)}` : '' }
 /** Everything that he makes and uses with his paws. Each home, all other things and all heaps are some meshes, one for each material, and are made again only when they look different. */
 export class Made {
   root = new THREE.Group()
@@ -314,7 +316,9 @@ export class Made {
     return true
   }
   #drop(s: Set) { for (const g of [s.all, s.front]) { g.removeFromParent(); g.traverse(o => { if (o instanceof THREE.Mesh) o.geometry.dispose() }) } }
-  #look(b: Built, far: number) { return `${b.id}${b.side ?? ''},${b.x.toFixed(2)},${b.z.toFixed(2)},${b.turn.toFixed(2)},${b.what === 'frame' ? `${frameParts(b, far)}/${leaning(b)}` : Math.ceil(far * 14)},${Math.round(b.wear * 5)},${Object.values(b.mix).map(m => m.of + Math.round((9 * m.has) / m.need) + (m.parts && b.what === 'own' ? b.how + JSON.stringify(m.parts) : '')).join('.')},${b.words ?? ''}` }
+  /** He changed the ground: what stands or lies on it is looked at again. */
+  again() { this.#last.built = null }
+  #look(b: Built, far: number) { return `${b.id}${b.side ?? ''}${lifted(b)},${b.x.toFixed(2)},${b.z.toFixed(2)},${b.turn.toFixed(2)},${b.what === 'frame' ? `${frameParts(b, far)}/${leaning(b)}` : Math.ceil(far * 14)},${Math.round(b.wear * 5)},${Object.values(b.mix).map(m => m.of + Math.round((9 * m.has) / m.need) + (m.parts && b.what === 'own' ? b.how + JSON.stringify(m.parts) : '')).join('.')},${b.words ?? ''}` }
 
   /** Makes what looks different now. */
   #make(s: State, now: number) {
@@ -333,7 +337,7 @@ export class Made {
     this.#many('work', works ? [one(works)] : [], levels)
     ids.add('heaps')
     const kept = (h: State['heaps'][number]) => (h.in ? things.find(b => b.id === h.in && b.what === 'shelf') : undefined)
-    this.#many('heaps', s.heaps.map(h => ({ id: h.id, key: `${h.id}${h.in ?? ''}${kept(h)?.turn.toFixed(2) ?? ''}${h.x.toFixed(1)},${h.z.toFixed(1)},${goodsKey(h.has)}`, make: all => {
+    this.#many('heaps', s.heaps.map(h => ({ id: h.id, key: `${h.id}${h.in ?? ''}${kept(h)?.turn.toFixed(2) ?? ''}${h.x.toFixed(1)},${h.z.toFixed(1)}${lifted(h)},${goodsKey(h.has)}`, make: all => {
       const b = kept(h)
       if (h.in && !b) return // in a box or a basket one does not see it
       if (!b) { all.begin({ id: h.id, craft: 1 }, new THREE.Matrix4().compose(new THREE.Vector3(h.x, standing(up, h.x, h.z), h.z), lying(up, h.x, h.z, hash(h.id) % 6, 0.35), ONE)); return heap(all, h.has) }

@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { animalSpots, BIRDS, birdAt, BUTTERFLIES, butterflies, butterflyAt, FISH, fishAt, hogAt } from '../shared/animals.ts'
-import { ground, height, WATER } from '../shared/land.ts'
+import { ground, height, water } from '../shared/land.ts'
 import { type State } from '../shared/state.ts'
 import { air, material, NO_MIRROR, tinted } from './garden.ts'
 import { bit, joined, thing, type V3 } from './things.ts'
@@ -270,7 +270,7 @@ export class Wildlife {
     }
     for (let i = 0; i < FISH; i++) {
       const f = fishAt(s, i, now), k = f.up, size = 1.5 + 0.35 * Math.sin(i * 5)
-      this.#fish.mesh.setMatrixAt(i, M.compose(P.set(f.x, WATER + 0.008 + 0.001 * i + 0.5 * 4 * k * (1 - k), f.z), Q.setFromEuler(E.set(k ? -(1 - 2 * k) * 1.1 : 0, f.heading, k ? 1.2 : 0)), ONE).scale(new THREE.Vector3(size, size, size)))
+      this.#fish.mesh.setMatrixAt(i, M.compose(P.set(f.x, water(f.x, f.z) + 0.008 + 0.001 * i + 0.5 * 4 * k * (1 - k), f.z), Q.setFromEuler(E.set(k ? -(1 - 2 * k) * 1.1 : 0, f.heading, k ? 1.2 : 0)), ONE).scale(new THREE.Vector3(size, size, size)))
       this.#fish.up.setX(i, k ? 1 : 0)
     }
     this.#fish.mesh.instanceMatrix.needsUpdate = this.#fish.up.needsUpdate = true

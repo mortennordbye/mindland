@@ -58,8 +58,9 @@ let forgot = false
 renderer.domElement.addEventListener('webglcontextlost', () => { forgot = true })
 renderer.domElement.addEventListener('webglcontextrestored', () => { if (!eyes) location.reload() })
 // The news begin before the models are here, so the land is made in the same time.
+let told: View['ground'] // the world says it only when it is another one
 let first: View | undefined, take: ((v: View) => void) | undefined, contact = (_: boolean) => {}
-if (!eyes) stream('news', { message: d => { const v = JSON.parse(d) as View; keepPlace(v.state.activity, v.place); if (!openLand(v.state)) return location.reload(); if (take) take(v); else first = v } }, ok => contact(ok))
+if (!eyes) stream('news', { message: d => { const v = JSON.parse(d) as View; if (v.ground) told = v.ground; else if (told) v.ground = told; keepPlace(v.state.activity, v.place); if (!openLand(v.state)) return location.reload(); if (take) take(v); else first = v } }, ok => contact(ok))
 const [garden, body] = await Promise.all([Garden.load(quality, pieces), file('raccoon.bin', 0, 0)])
 const raccoon = new Raccoon(body, eyes ? 2 : phone ? 14 : 22)
 const land = new Scene(renderer, raccoon, garden, quality)
@@ -77,6 +78,7 @@ if (eyes) {
     if (!openLand(v.state)) throw new Error('this is another world')
     await pieces.ready(v.state.x, v.state.z, quality.reach)
     garden.made.page(v.page?.title ?? null)
+    land.ground.take(v.ground)
     land.eyes(v.state, v.now, camera)
     const picture = renderer.domElement.toDataURL('image/jpeg', 0.82)
     well()
@@ -146,6 +148,7 @@ if (eyes) {
     cam.position.set(px, Math.max(y, height(px, pz)) + 3.6, pz); cam.lookAt(x, y + 0.9, z); cam.updateMatrixWorld()
     renderer.setPixelRatio(1); renderer.setSize(c.width, c.height, false)
     garden.made.page(v.page?.title ?? null)
+    land.ground.take(v.ground)
     land.update(v.state, v.now, 100, cam, true)
     renderer.shadowMap.needsUpdate = true
     renderer.render(land.scene, cam)
@@ -262,6 +265,7 @@ if (eyes) {
     const then = past.frame(dt), v = then?.view ?? view, now = then?.now ?? Date.now() + skew, by = then ? 0 : shift
     // Light uses the shifted time, the body the real one.
     pieces.him = [raccoon.root.position.x, raccoon.root.position.z]
+    land.ground.take(v.ground)
     land.update(by ? shiftState(v, by) : v.state, now + by, then?.fresh || settle ? 100 : dt * (then?.rate ?? 1), camera)
     goal.copy(raccoon.root.position).y += 0.8
     const a = v.state.activity, walks = a.kind === 'walk'

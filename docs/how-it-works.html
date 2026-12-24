@@ -1407,12 +1407,47 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "No point goes more than one and a half metres down or up, and two points beside each other never differ by more than 1.2 metres. Earth that finds no place stays in his paws.",
     "A work over the edge of two or four squares is done once, as if there was no edge, and then cut into the squares. The height has no jump there.",
     "A square that is as it was before keeps an empty file, because a file that is gone counts as a loss, and his life would go back to an older copy.",
-    "Nothing uses it yet: the ground that he walks on and the drawing of the land do not read it."
+    "Each point also keeps the day on which it was worked on for the last time, or on which he last stood there.",
+    "All that asks how high the ground is gets the land and his changes together: where he stands, where he can walk, his way, the animals, the water and the picture. Landmarks and the homes of the animals were chosen on the land as it was made, and stay.",
+    "The files go into each copy of his life, so when he goes back in time, the ground goes back too. When a file is lost while the program runs, the log says it one time, the ground there is as it was at the beginning, nobody can change it, and nothing is written over it. At the next start a lost file is a loss like any other, and the last good copy comes back."
    ],
-   "to": {},
+   "to": {
+    "land": "how high the ground and the water are now",
+    "ground-look": "what a window draws",
+    "past": "what the ground was like on that day"
+   },
    "files": [
     "src/shared/ground.ts",
-    "src/server/areas.ts"
+    "src/server/areas.ts",
+    "src/server/earth.ts"
+   ],
+   "state": "work"
+  },
+
+  {
+   "id": "digging",
+   "group": "grow",
+   "name": "Work in the ground",
+   "what": "He digs, heaps earth up, makes the ground flat, lays stones, boards, gravel or sand, and puts a wall of earth into a stream.",
+   "how": [
+    "It goes through the try that he has always had, and nothing tells him that it can be done. When he digs without an idea, the place stays open now, where before the grass closed over it.",
+    "No earth comes from nothing, and none goes away. What he takes out of a hole lies beside it, a heap comes from the ground round it, and flat ground gets its low side from its high side. Earth never lies in his paws as a thing.",
+    "With a digging stick he moves about forty loads, a tenth of a cubic metre, in one of his hours, and about twenty with his bare paws. The rain, the dark, hunger and practice count as in his other work. A stone in the ground takes a tenth of an hour. A small hole is an afternoon, a yard of four by four metres some days, and a wall across a stream a week or more.",
+    "He works for two of his hours, or up to four when he goes on with it, and the ground changes while he works. He can stop, and it stays as it is.",
+    "No side that he makes is too steep to walk on, only a wall in a stream has steep sides. So he can always leave his own hole.",
+    "At a tree, at a rock, in a cave, under what he built, at a fire, at an old thing and under the water the ground stays as it is, and he hears why.",
+    "A wall that closes a stream holds the water back. It rises over some hours, 36 cm at most, never over the wall and never into a thing that he built. He can drink there and wash there, and where it is deep he cannot walk.",
+    "He reads what he made near him and how far it is, if grass grows on it again, and what he stands on. He can give each such place a name.",
+    "What he laid he can take up again, and a hole he can fill. The map shows bare earth in brown, and what is laid in grey."
+   ],
+   "to": {
+    "ground": "changes it",
+    "acts": "answers for digging, heaping up and laying",
+    "thoughts": "what he made in the ground near him"
+   },
+   "files": [
+    "src/server/digging.ts",
+    "src/shared/pond.ts"
    ],
    "state": "work"
   },
@@ -1428,16 +1463,17 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "Each stone has its own form, size and colour, and is cut to fit beside its neighbours. Small ones lie between large ones, some lie deep and some have one edge up, and moss comes into some of the gaps. Poles and boards are long and thin and lie beside each other across the way. On a steep bank they are steps.",
     "All of it comes from the place and the saved change. The same data gives the same picture in each window.",
     "Open earth, stones and wood are dark and have a shine in the rain, and dry over some hours. Snow lies on all that looks up, and not on the side of a step or a dam.",
-    "Grass does not come back on bare earth yet, because the saved change does not say when it was made.",
+    "Where nobody works or walks for twelve of his days, grass begins to come back, and after sixty days all of it is green. The form of the ground stays.",
     "One more dig makes only the squares near it again. Far away the usual ground shows the new height without the finer points.",
     "A wall of earth in a stream holds water when no way goes round it. The land has one height for all water, so the pool goes down to that height again some metres up the stream.",
-    "tools/ground-look.ts opens the real garden with made-up work of his, for pictures and numbers. It also holds the lines that join this part to the window. The window does not use this part yet."
+    "tools/ground-look.ts opens the real garden with made-up work of his, for pictures and numbers. The window gets the ground round him when it opens, and then only when it is another one. His own eyes, a look back and the page of his life show it too."
    ],
    "to": {
     "ground": "reads what he changed"
    },
    "files": [
     "src/web/ground.ts",
+    "src/web/ground-live.ts",
     "src/web/ground-draw.ts",
     "src/web/ground-bench.ts",
     "tools/ground-look.ts"
@@ -1499,7 +1535,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
    "what": "Lives without a model and without cost, and one measure to compare them.",
    "how": [
     "Each life goes through the real mind, the real tools and the real world. Only the model is not there: small rules give the moves of each thought.",
-    "There are five of them. The walker walks, looks and cares for his body. The homebody has the good sense of the life without a mind, with its work. The tinkerer cares for his body and does random acts with random things, without any idea in words, so it shows what the world can answer. The finder is a homebody now and then, and else he tries one thing at a time, takes new stuff more often, and brings it to a fire. So he shows what the laws give. The replay does the acts of a saved life again.",
+    "There are six of them. The digger has the good sense of the homebody now and then, and else works in the ground. The walker walks, looks and cares for his body. The homebody has the good sense of the life without a mind, with its work. The tinkerer cares for his body and does random acts with random things, without any idea in words, so it shows what the world can answer. The finder is a homebody now and then, and else he tries one thing at a time, takes new stuff more often, and brings it to a fire. So he shows what the laws give. The replay does the acts of a saved life again.",
     "The same number of land and life gives the same life to the last act, on each computer. Time jumps, chance is counted from the number, and no search looks at how long the computer works.",
     "The measure reads only the saved files: his acts and tries, new kinds and the longest chain, laws, open questions, wishes with a plan, fun, mood, changed ground, and the size of a request. It counts chains by itself from what each kind was made of. Raw nature and two names for the same properties do not count as new.",
     "Two lives share a kind when it is the same stuff by its word or by its properties, so another word for the same thing does not make two worlds.",

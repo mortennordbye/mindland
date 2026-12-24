@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { chance } from '../shared/weather.ts'
-import { ground, height, WATER, type Pt } from '../shared/land.ts'
+import { ground, height, water, WATER, type Pt } from '../shared/land.ts'
 import { hash } from '../shared/made.ts'
 import { endOf, FILLS, filledBy, HOLDS, HOLE, holeWater, POOL, RADIUS, rise, runsOver, smallFish, smallFishAt, softGround, TALL, trailLeft, upstream, whereIs, type Dam, type Going, type Hole, type Tower } from '../shared/play.ts'
 import { poseAt, type State } from '../shared/state.ts'
@@ -115,8 +115,8 @@ export class Playthings {
     if (g.how === 'drifts') { o.position.set(q.x, q.y + r, q.z); const k = q.moves ? 1 : 0; o.quaternion.setFromEuler(E.set(k * 0.7 * Math.sin(t * 2.3 + seed), seed + t * 1.6 * k, k * 0.6 * Math.sin(t * 3.1 + seed))); return }
     if (g.how === 'sinks') { o.position.set(q.x + 0.05 * Math.sin(t * 9), q.y, q.z); o.quaternion.setFromEuler(E.set(0.3 * Math.sin(t * 6), seed, 0.2)); return }
     // On the water: half of it is under, it rises and falls a little, and it turns slowly.
-    const live = q.moves ? 1 : 0.35, ashore = Math.max(0, ground(q.x, q.z) - WATER)
-    o.position.set(q.x, WATER + ashore - (g.has ? 0.005 : Math.min(0.045, r * 0.7)) * (ashore ? 0 : 1) + 0.008 * live * Math.sin(now / 520 + seed), q.z)
+    const live = q.moves ? 1 : 0.35, ashore = Math.max(0, ground(q.x, q.z) - water(q.x, q.z))
+    o.position.set(q.x, water(q.x, q.z) + ashore - (g.has ? 0.005 : Math.min(0.045, r * 0.7)) * (ashore ? 0 : 1) + 0.008 * live * Math.sin(now / 520 + seed), q.z)
     o.quaternion.setFromEuler(E.set(0.05 * live * Math.sin(now / 610 + seed), g.has ? q.way + 0.35 * Math.sin(t * 0.21 + seed) : seed + t * 0.16 + 0.7 * Math.sin(t * 0.11 + seed), 0.06 * live * Math.sin(now / 470 + seed), 'YXZ'))
   }
 
@@ -127,8 +127,8 @@ export class Playthings {
       const age = (now - at) / 1000, [x, z] = g.path[i]!
       if (age < 0 || age > 2.4 || n >= RINGS * 2 - 1) continue
       const hard = g.how === 'floats' ? 0.55 : 1
-      for (const late of [0, 0.35]) { const a = age - late; if (a <= 0 || a > 2) continue; const r = hard * (0.08 + 0.55 * a); this.#rings.setMatrixAt(n, M.makeScale(r, 1, r).setPosition(x, WATER + 0.012, z)); this.#rings.setColorAt(n++, C.setScalar(1 - a / 2)) }
-      if (age < 0.6 && hard === 1 && d + DROPS <= RINGS * DROPS) for (let j = 0; j < DROPS; j++) { const a = j * 0.9 + x * 7, v = 1.4 + 1.1 * chance(j, 71); this.#drops.setMatrixAt(d++, M.makeScale(1, 1, 1).setPosition(x + Math.cos(a) * age * 0.55, WATER + v * age - 4.9 * age * age, z + Math.sin(a) * age * 0.55)) }
+      for (const late of [0, 0.35]) { const a = age - late; if (a <= 0 || a > 2) continue; const r = hard * (0.08 + 0.55 * a); this.#rings.setMatrixAt(n, M.makeScale(r, 1, r).setPosition(x, water(x, z) + 0.012, z)); this.#rings.setColorAt(n++, C.setScalar(1 - a / 2)) }
+      if (age < 0.6 && hard === 1 && d + DROPS <= RINGS * DROPS) for (let j = 0; j < DROPS; j++) { const a = j * 0.9 + x * 7, v = 1.4 + 1.1 * chance(j, 71); this.#drops.setMatrixAt(d++, M.makeScale(1, 1, 1).setPosition(x + Math.cos(a) * age * 0.55, water(x, z) + v * age - 4.9 * age * age, z + Math.sin(a) * age * 0.55)) }
     }
     show(this.#rings, n); show(this.#drops, d)
   }

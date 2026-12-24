@@ -16,6 +16,7 @@ import { Grave } from './grave.ts'
 import { HELD, HOLD, paws } from './paws.ts'
 import { Clothes } from './clothes.ts'
 import { WorkThings } from './workthings.ts'
+import { GroundLive } from './ground-live.ts'
 import { SCALE, EYE_HEIGHT, upright, type Raccoon } from './raccoon.ts'
 
 type V3 = [number, number, number]
@@ -82,8 +83,10 @@ export class Scene {
   #toSun = new THREE.Vector3(0, 1, 0)
   #shadow = { frame: 0, key: '' }
 
+  /** The ground that he changed. */
+  readonly ground: GroundLive
   constructor(renderer: THREE.WebGLRenderer, raccoon: Raccoon, garden: Garden, q: Quality) {
-    this.#garden = garden
+    this.#garden = garden; this.ground = new GroundLive(garden)
     this.#meal.scale.setScalar(1 / SCALE)
     this.#meal.position.set(0, -0.06, 0.02)
     raccoon.paw.add(this.#meal, ...Object.values(garden.made.tools))
@@ -243,6 +246,7 @@ export class Scene {
     const t = (now / 1000) % 100000
     const a = s.activity, eating = a.kind === 'eat'
     this.#garden.update(t, camera, all)
+    this.ground.update(s, now, camera, all)
     this.#meal.visible = a.kind === 'eat' && !a.dish
     if (a.kind === 'eat' && !a.dish && a.what !== this.#food) {
       this.#food = a.what
@@ -297,7 +301,7 @@ export class Scene {
     })
     for (const [id, o] of this.#items) if (!s.items.some(i => i.id === id)) { o.removeFromParent(); this.#items.delete(id); if (!isFruit(id)) o.traverse(m => { if (m instanceof THREE.Mesh) m.geometry.dispose() }) }
     // Trees stand still: a new shadow map only when the sun or the body moves, and then not in each frame.
-    const p = this.raccoon.root.position, key = `${this.raccoon.job ? Math.floor(t * 8) : ''}${p.x.toFixed(2)},${p.z.toFixed(2)},${a.kind},${s.holding},${this.#garden.made.changed},${this.#garden.made.hearth.changed},${this.#wonders.changed},${this.#play.changed},${this.#garden.sources.changed},${this.#garden.old.changed},${this.#garden.land.all.size}`
+    const p = this.raccoon.root.position, key = `${this.raccoon.job ? Math.floor(t * 8) : ''}${p.x.toFixed(2)},${p.z.toFixed(2)},${a.kind},${s.holding},${this.#garden.made.changed},${this.#garden.made.hearth.changed},${this.#wonders.changed},${this.#play.changed},${this.#garden.sources.changed},${this.#garden.old.changed},${this.#garden.land.all.size},${this.ground.changed}`
     this.#garden.shadows = key !== this.#shadow.key && this.#shadow.frame <= 0
     if (this.#garden.shadows) { this.#shadow = { key, frame: 5 }; this.#r.shadowMap.needsUpdate = true }
     this.#shadow.frame--

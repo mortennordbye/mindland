@@ -1,3 +1,4 @@
+import type { Grounds } from './ground.ts'
 import { design, distanceTo, done, exposure, homeAt, level, local, outOf, quality, seatOf, standing, type Batch, type Built, type Crop, type Dish, type Fire, type Goods, type Heap, type Practice, type Recipe } from './made.ts'
 import { waterNear, type Pt } from './land.ts'
 import { HOUR } from './clock.ts'
@@ -29,7 +30,9 @@ export type Activity =
   | { kind: 'wash' | 'drink' | 'water' | 'draw'; start: number; until: number }
   | Making
 /** What comes of a try when the time is over. */
-export type Then = { good?: Record<string, number>; fire?: { id?: string; x: number; z: number; hours: number }; dish?: Dish; row?: Crop | ''; hurt?: number; own?: Built; event: string; skill?: Skill; much?: number; key?: string; ask?: Asked }
+export type Then = { good?: Record<string, number>; fire?: { id?: string; x: number; z: number; hours: number }; dish?: Dish; row?: Crop | ''; hurt?: number; own?: Built; event: string; skill?: Skill; much?: number; key?: string; ask?: Asked; earth?: EarthWork }
+/** Work in the ground: see src/server/digging.ts. x, z: its middle, and edge: how far from it he stands. n, did: loads of earth or pieces in this stretch. from, to: how much of all of it is done at the start and at the end, 0 to 1. of: what he lays. */
+export type EarthWork = { id: string; how: 'dig' | 'lay'; x: number; z: number; edge: number; n: number; did: number; from: number; to: number; of?: string }
 /** Nobody knows yet what comes of this try: see grown.ts. have: what he took for it. words, at: round what he did it. says: the answer of today, when no law comes. No window gets it. */
 export type Asked = { have: Record<string, number>; words: string; says: string; at: { fire: boolean; water: boolean; sun: number; light: boolean; wet: boolean } }
 /** Work with the paws. What comes out of it is written here, so that a restart keeps it. rate: hours of work done in one hour. */
@@ -266,7 +269,7 @@ export function feelingOf(s: State, now: number): { word: string; why: string; o
 }
 
 /** What a window gets: the state, the server clock and the cost of today. */
-export type View = { now: number; name: string; state: State; cost: { today: number; limit: number } | null; page?: { title: string; at: number } | null; words?: { waiting: number[]; reached: number[] }; build?: string; place?: Place | null } // page: what lies open on the table. words: when somebody spoke, and if it has reached him. build: which page the world gives out now place: where he works, as the world has chosen it. It is never saved
+export type View = { now: number; name: string; state: State; cost: { today: number; limit: number } | null; page?: { title: string; at: number } | null; words?: { waiting: number[]; reached: number[] }; build?: string; place?: Place | null; ground?: Grounds } // page: what lies open on the table. words: when somebody spoke, and if it has reached him. build: which page the world gives out now place: where he works, as the world has chosen it. It is never saved
 
 export const pathLength = (p: Pt[]) => p.slice(1).reduce((s, b, i) => s + Math.hypot(b[0] - p[i]![0], b[1] - p[i]![1]), 0)
 type Walk = Extract<Activity, { kind: 'walk' }>

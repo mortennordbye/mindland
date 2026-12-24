@@ -9,7 +9,8 @@ import { does, partsIn } from '../shared/own.ts'
 import { careAt } from '../shared/drive.ts'
 import { homesOf, type Built } from '../shared/made.ts'
 import { funAt, type Activity, type State, type View, type Way } from '../shared/state.ts'
-import { Areas } from './areas.ts'
+import { putOver } from '../shared/land.ts'
+import { Earth } from './earth.ts'
 import { Drives } from './drives.ts'
 import type { Invention } from './inventions.ts'
 import type { Judge } from './judge.ts'
@@ -68,7 +69,7 @@ export class Grown {
   #home = '' // which one he was told about
   readonly matters?: Matters
   readonly book?: LawBook
-  readonly areas?: Areas
+  readonly earth?: Earth
   judge: Judge | undefined
   #send: (what: 'kind' | 'law', it: Kind | Law) => void
   constructor(dir: string, send: (what: 'kind' | 'law', it: Kind | Law) => void = () => {}) {
@@ -77,11 +78,11 @@ export class Grown {
     // A life that has new kinds keeps them when the flag goes off again. Without them his heaps would hold something that nobody knows.
     if (grows('matter') || existsSync(join(dir, 'matter.json'))) { this.matters = new Matters(dir); this.matters.matter.open() }
     if (grows('laws')) this.book = new LawBook(dir, this.matters!.matter)
-    if (grows('ground')) this.areas = new Areas(dir)
+    if (grows('ground')) this.earth = new Earth(dir); else putOver()
   }
-  close(): void { this.matters?.matter.close() }
+  close(): void { this.matters?.matter.close(); this.earth?.close() }
   /** Goes to the disk with the world. The kinds are there before it, see #add, and his drive goes with any file of the folder. */
-  save(): void { this.areas?.save() }
+  save(): void { this.earth?.save() }
 
   // ---- his drive
 

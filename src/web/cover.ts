@@ -2,6 +2,8 @@ import * as THREE from 'three'
 import { ground, numbers, steep } from '../shared/land.ts'
 import { terrain, type Cave } from '../shared/terrain.ts'
 import { chance } from '../shared/weather.ts'
+import { changes } from './ground.ts'
+import { lean } from './ground-draw.ts'
 import { air, material, NO_MIRROR, type Piece, type Quality } from './garden.ts'
 
 /**
@@ -119,6 +121,12 @@ export class Cover {
     this.#todo = true; this.#last = 0 // all at once, so that no hole is seen
   }
 
+  /** The ground is different here now: what grows on it is made again, all at once. */
+  again(x: number, z: number, r: number) {
+    for (const [key, s] of this.#squares) if (Math.abs(s.x - x) < r + s.kind.side / 2 && Math.abs(s.z - z) < r + s.kind.side / 2) { s.a.removeFromParent(); s.kind.free.push(s.a); this.#squares.delete(key) }
+    for (const [key, [a, b]] of this.#empty) if (Math.abs(a - x) < r + 8 && Math.abs(b - z) < r + 8) this.#empty.delete(key)
+    this.#todo = true; this.#last = 0
+  }
   #fill(kind: Kind, i: number, j: number): Square | null {
     const a = kind.free.pop() ?? new THREE.InstancedMesh(kind.g, kind.m, kind.most), { rnd } = numbers(1 + Math.floor(chance(i * 1009 + j, kind.seed) * 2147483000)), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), P = new THREE.Vector3(), S = new THREE.Vector3(), E = new THREE.Euler(), SIDE = kind.side, per = SIDE / PATCH, area = (SIDE / 8) ** 2
     let n = 0
@@ -131,9 +139,12 @@ export class Cover {
       if (y < -0.36 || this.#bare.at(x, z) || (kind.clump !== undefined && drift(x, z, kind.clump) < -0.1)) continue
       if (caves.some(o => Math.hypot(x - o.x, z - o.z) < 3.4)) continue
       if (kind.what === 'grass' && steep(x, z) > 1.3) continue
-      const s = kind.size(corner[c]!, big)
+      const grown = changes.growth(x, z, big)
+      if (grown === null) continue
+      const s = kind.size(corner[c]!, big) * (grown?.small ?? 1)
       if (kind.flat) Q.setFromEuler(E.set(rnd() * 0.7 - 0.35, turn, rnd() * 0.7 - 0.35)); else Q.setFromAxisAngle(UP, turn)
-      a.setMatrixAt(n++, M.compose(P.set(x, y + (kind.flat ? 0.02 + 0.03 * rnd() : -0.02), z), Q, S.setScalar(s)))
+      if (grown) lean(Q, grown.lean)
+      a.setMatrixAt(n++, M.compose(P.set(x, (grown?.y ?? y) + (kind.flat ? 0.02 + 0.03 * rnd() : -0.02), z), Q, S.setScalar(s)))
     }
     if (!n) { kind.free.push(a); return null }
     a.instanceMatrix.needsUpdate = true; a.instanceMatrix.clearUpdateRanges(); a.instanceMatrix.addUpdateRange(0, n * 16)

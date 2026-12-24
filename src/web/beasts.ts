@@ -1,7 +1,7 @@
 /** The look of the animals in src/shared/beasts.ts. Where they are comes from there. Here are their shapes, how they move, and what belongs to them: the nest, the den, the holes for nuts. */
 import * as THREE from 'three'
 import { beastAt, birdHouse, batAt, ducksAt, DUCKLINGS, frogAt, greyOf, hatched, hogletsAt, lived, mudNest, swallowAt, titsAt, WALKERS, type Bird, type Pose, type Walker } from '../shared/beasts.ts'
-import { ground, height, WATER } from '../shared/land.ts'
+import { ground, height, water, WATER } from '../shared/land.ts'
 import { outOf } from '../shared/made.ts'
 import type { State } from '../shared/state.ts'
 import { material, NO_MIRROR } from './garden.ts'
@@ -372,7 +372,7 @@ export class Beasts {
     if (by) for (const o of [this.#mud, this.#under.mesh]) { o.position.set(mudAt.x, mudAt.y, mudAt.z); o.rotation.y = mudAt.turn; o.scale.setScalar(1.5) }
     this.#under.u.uCall.value = sw && !sw.open ? 1 : 0.1
     this.#swallow.set([sw]); this.#bat.set([batAt(s, now)])
-    const ducks = ducksAt(s, now), float = (o: (typeof ducks)[number] | undefined): Bird | null => (o && off(o) < 70 ? { x: o.x, y: WATER - (o.small ? 0.012 : 0.025) + 0.004 * Math.sin(t * 2 + o.x * 3) - 0.03 * o.dips, z: o.z, heading: o.heading, pitch: -1.45 * o.dips, open: 0, flap: 0, peck: 0 } : null)
+    const ducks = ducksAt(s, now), float = (o: (typeof ducks)[number] | undefined): Bird | null => (o && off(o) < 70 ? { x: o.x, y: water(o.x, o.z) - (o.small ? 0.012 : 0.025) + 0.004 * Math.sin(t * 2 + o.x * 3) - 0.03 * o.dips, z: o.z, heading: o.heading, pitch: -1.45 * o.dips, open: 0, flap: 0, peck: 0 } : null)
     this.#duck.set([float(ducks[0])]); this.#small.set(Array.from({ length: DUCKLINGS }, (_, i) => float(ducks[i + 1])))
     const g = frogAt(s, now), m = this.#frog.mesh
     m.visible = !!g && off(g) < 25

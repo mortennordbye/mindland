@@ -23,7 +23,7 @@ const chance = (seed: number) => () => { seed = (seed * 16807) % 2147483647; ret
 
 /** Square metres of changed ground, as a made-up area file: heights in half of it, a laid kind in a quarter, a colour in some of it. A point is a quarter of a square metre. */
 export function madeArea(i: number, j: number, metres: number): AreaFile {
-  const r = chance(1 + (i + 50) * 100 + j + 50), a: AreaFile = { v: 1, i, j, high: {}, laid: {}, hue: {} }, across = Math.round(AREA / 0.5), n = Math.min(across * across, metres * 4), side = Math.ceil(Math.sqrt(n)), from = Math.floor((across - side) / 2)
+  const r = chance(1 + (i + 50) * 100 + j + 50), a: AreaFile = { v: 1, i, j, high: {}, laid: {}, hue: {}, day: {} }, across = Math.round(AREA / 0.5), n = Math.min(across * across, metres * 4), side = Math.ceil(Math.sqrt(n)), from = Math.floor((across - side) / 2)
   for (let p = 0; p < n; p++) {
     const key = `${from + (p % side)},${from + Math.floor(p / side)}`
     a.high[key] = Math.round((r() * 3 - 1.5) * 100) / 100

@@ -1,10 +1,11 @@
 import { quench } from './hand.ts'
+import { Digging } from './digging.ts'
 import { connected, waterNear, type Pt } from '../shared/land.ts'
 import { DAY, HOUR } from '../shared/clock.ts'
 import { actOf, bedSides, fill, form, fuelOf, goodness, groupIn, list, meant, missing, namesIn, noneOf, nothing, NOTHING, parse, partsOf, plainOf, share, some, spark, STEADY, stuff, STUFF, stuffIn, takes, toDry, type Action, type FormName, type Have, type Mix, type Side, type Skill } from '../shared/craft.ts'
 import { cook, CROPS, design, distanceTo, done, exposure, FOOD, hash, homeAt, homesOf, inPot, MOST_BUILT, outOf, partOf, placeFor, placesOf, siteFor, treeNear, walkable, type Batch, type Built, type Crop, type Food, type Goods, type Heap, type Home } from '../shared/made.ts'
 import { amountAt, grubsNear, inSeason, MATERIALS, sourcesNear, take as takeFrom, type Material } from '../shared/nature.ts'
-import { isLandmark, knownPlaces, knownSource, placeCalled } from '../shared/seen.ts'
+import { isLandmark, namePlace, knownPlaces, knownSource, placeCalled } from '../shared/seen.ts'
 import { BUILT, howFar, noBerries, sideOf } from './sights.ts'
 import { nearFire } from '../shared/body.ts'
 import { isLight, rainAt, sunAt, wetness, wind, type Since, yearAt } from '../shared/seasons.ts'
@@ -81,6 +82,17 @@ export class Trying {
   /** What he puts together with ideas that no form fits: own.ts. */
   readonly own: Owns
   #lent: { what: string; worn: (much: number) => void } | undefined // an own thing that cuts does the work of a sharp stone just now
+
+  /** His work in the ground, with the flag for it. The world can get another ground, so it is asked for each time. */
+  #digging: { of: unknown; is: Digging } | undefined
+  get digging(): Digging | undefined {
+    const earth = this.#b.grown?.earth
+    if (earth && this.#digging?.of !== earth) this.#digging = { of: earth, is: new Digging(earth, {
+      body: this.#b, have: () => this.have(), use: u => this.#use(u), lay: (k, n) => this.#lay(k, n), rate: () => this.#rate('latrine', {}), do: (act, hours, then) => this.#do(act, hours, then), fail: (act, says) => this.#fail(act, says, {}, 0.1), at: name => this.#at(name),
+      practised: () => this.#practised('building', '', 0.03), news: says => { this.#s.news = [...this.#s.news, says].slice(-6) }, free: event => this.#free(event),
+    }) }
+    return earth && this.#digging!.is
+  }
 
   constructor(body: Body, skill: (k: Skill) => number, practised: (k: Skill, what?: string, much?: number) => void, dir: string, taken: (name: string) => boolean) {
     this.#b = body; this.#skill = skill; this.#practised = practised
@@ -414,7 +426,7 @@ export class Trying {
     if (natural) return natural
     // A thing that he invented has its own answers. All other throwing, floating and rolling is play.
     const own = !this.#lent && t.things.some(o => this.own.find(o))
-    const was = s.activity, says = (own ? undefined : this.play.attempt(t)) ?? this.play.dug(this.#attempt(t)), a = s.activity
+    const was = s.activity, says = (own || tooWeak(s, 'dig') || this.#b.heavy() ? undefined : this.digging?.attempt(t)) ?? (own ? undefined : this.play.attempt(t)) ?? this.play.dug(this.#attempt(t)), a = s.activity
     if (a !== was && a.kind === 'try' && a.then.event === FAILED) s.activity = samePlace(a, { ...a, then: { ...a.then, event: failedAt(this.#aim(t)) } })
     return says
   }
@@ -657,7 +669,7 @@ export class Trying {
       }
       if (under) return this.#fail(act, `${opens} There ${under === 'clay' ? 'is no clay' : `are no ${under.replace(/s?$/, 's')}`} in it here.`, {}, 0.3)
       // Without an idea he only looks what is in it. A garden does not begin by itself.
-      if (old) { const [here] = this.#sources().filter(o => o.what === 'roots' || o.what === 'clay'); return here ? this.gather(here.what) : this.#fail(act, `${opens} There is only dark earth in it here.`, {}, 0.3) }
+      if (old) { const [here] = this.#sources().filter(o => o.what === 'roots' || o.what === 'clay'); const only = `${opens} There is only dark earth in it here.`; return here ? this.gather(here.what) : this.digging?.bare(only) ?? this.#fail(act, only, {}, 0.3) }
     }
     // A tree: branches and bark.
     if ((act === 'cut' || act === 'hit') && (/tree|branch|trunk/.test(words)) && !have.log) {
@@ -903,6 +915,8 @@ export class Trying {
     const mended = name && this.clothes.mend(name)
     if (mended) return mended
     const open = (b: Built) => b.left > 0 || b.wear > 0.1, b = name ? this.#thing(name, open) ?? this.#thing(name) ?? this.own.find(name) : s.built.filter(o => !o.held && o.left > 0 && distanceTo(o, s.x, s.z) < BESIDE).sort((a, b) => b.at - a.at)[0]
+    const ground = !b || (!name && b.left <= 0) ? this.digging?.goOn(name, hours) : undefined
+    if (ground) return ground
     if (!b) {
       const other = this.#unfinished(name)
       return `${name ? `There is no "${name.slice(0, 40)}" beside you.` : 'There is no work beside you that is not done.'}${other ? ` ${this.#standsAt(other)}` : ''}`
@@ -957,6 +971,8 @@ export class Trying {
   takeApart(name: string): string {
     const s = this.#s, now = this.#now, b = this.#thing(name) ?? this.own.find(name) ?? this.#inPaws(name), stands = !b && this.play.find(name)
     if (stands) return this.play.apart(stands)
+    const up = b ? undefined : this.digging?.takeUp(name)
+    if (up) return up
     const small = b ? undefined : this.#open(name)
     if (small) return small
     if (!b || b.what === 'mailbox') return b ? 'It stands firm. You cannot move it.' : `There is no "${name.slice(0, 40)}" beside you that you made.`
@@ -1004,6 +1020,7 @@ export class Trying {
     }
     if (a.kind !== 'try') return false
     const t = a.then
+    if (t.earth) { this.digging ? this.digging.end(a) : this.#free(''); return true }
     const asked = t.ask && this.#asked(a.act, t.ask)
     for (const [k, n] of Object.entries(t.good ?? {})) if (n > 0) { this.give(k, n); if (k.startsWith('~')) b.enjoy(k, b.grown?.drives ? JOY.made : 15) }
     if (t.own) this.own.born(t.own)
@@ -1048,6 +1065,7 @@ export class Trying {
   traps() {
     this.own.age()
     this.play.tick()
+    this.digging?.tick()
     const s = this.#s, now = this.#now
     for (const t of s.built) if (t.what === 'fish trap' && t.left <= 0) {
       const h = s.heaps.find(h => h.in === t.id), n = h?.has.fish?.n ?? 0, n_ = Math.floor((now - t.at) / (TRAP_EACH * HOUR))
@@ -1131,12 +1149,14 @@ export class Trying {
     if (found.length) out.push(`What you found out: ${found.join(' ')}`)
     this.#noticed = this.#notice()
     if (this.#noticed) out.push(this.#noticed.says)
-    return [...out, ...this.play.tell(where), ...this.#eaten()]
+    return [...out, ...(this.digging?.tell(where) ?? []), ...this.play.tell(where), ...this.#eaten()]
   }
   /** All that he found out, in words. */
   known(): string { return this.#s.ways.map(w => `${w.name ? `"${w.name}": ` : ''}${this.#what(w.key)} (${this.#from(w)})`).join('; ') }
   nameWay(what: string, name: string): string | undefined {
     const s = this.#s, n = what.toLowerCase().replace(/^(the|a|an) /, ''), w = s.ways.findLast(w => w.name?.toLowerCase() === n || w.key === n || this.#what(w.key).replace(/^(a|an) /, '') === n)
+    const spot = w ? undefined : this.digging?.spot(what), seen = spot && namePlace({ ...s, x: spot[0], z: spot[1] }, 'here', name)
+    if (seen) { s.seen = seen; this.#b.changed(); return `For you this place is "${name}" now.` }
     if (!w) return
     s.ways = s.ways.map(o => (o === w ? { ...o, name } : o)); this.#b.changed()
     return `For you it is "${name}" now.`

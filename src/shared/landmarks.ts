@@ -2,7 +2,7 @@
  * What stands out in the land, so that he can see it from far away, remember it and give it a name: a lake, a ford, a cave, a great tree.
  * They come from the land itself, piece by piece. The same piece always has the same ones, with the same ids.
  */
-import { blockedByLand as blocked, caveToWorld, cellPt, ground, keeper, land, nearestFree, reachedFrom, STAGE, waterNear, WADE, WATER, type Grid, type Place, type Pt, type Work } from './land.ts'
+import { asMade, blockedByLand as blocked, caveToWorld, cellPt, ground, keeper, land, nearestFree, reachedFrom, STAGE, waterNear, WADE, WATER, type Grid, type Place, type Pt, type Work } from './land.ts'
 import { LOOKS as OLD, oldIn, storiesAhead, type OldName } from './stories.ts'
 import { PIECE, terrain, type Piece, type Terrain } from './terrain.ts'
 
@@ -72,7 +72,7 @@ const all = new WeakMap<Terrain, (i: number, j: number) => Landmark[]>()
 export function landmarksOf(i: number, j: number): Landmark[] {
   const land = terrain()
   let of = all.get(land)
-  if (!of) all.set(land, of = keeper(300, (i, j) => find(land.piece(i, j))))
+  if (!of) all.set(land, of = keeper(300, (i, j) => asMade(() => find(land.piece(i, j)))))
   return of(i, j)
 }
 /** Looks for the landmarks that he can come to see on the next part of a walk, piece by piece, before he needs them. */

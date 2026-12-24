@@ -7,7 +7,8 @@ import { load, save, unsaved } from './keep.ts'
 export const MOST = 9
 const NAME = /^area\.(0|-?[1-9]\d*)_(0|-?[1-9]\d*)\.json$/
 const FAR = 2 ** 22, idOf = (i: number, j: number) => i * FAR + j // one number for both: quicker than a text, and no two are the same within 400 000 km
-const LAYERS = ['high', 'laid', 'hue'] as const
+const LAYERS = ['high', 'laid', 'hue', 'day'] as const
+type File = AreaFile // what is saved, one for each square
 type Open = { area: AreaFile; used: number; dirty: boolean }
 
 /**
@@ -16,18 +17,22 @@ type Open = { area: AreaFile; used: number; dirty: boolean }
  */
 export class Areas {
   #dir: string; #most: number; #tick = 0
+  #lost = new Set<number>(); #say: ((why: string) => void) | undefined
   #known = new Map<number, [i: number, j: number]>(); #open = new Map<number, Open>()
   #get = (i: number, j: number): AreaFile | undefined => {
     const id = idOf(i, j), o = this.#open.get(id)
     if (o) { o.used = ++this.#tick; return o.area }
     if (!this.#known.has(id)) return undefined
-    const area = this.#read(i, j)
+    if (this.#lost.has(id)) return undefined
+    let area: AreaFile
+    try { area = this.#read(i, j) } catch (e) { if (!this.#say) throw e; this.#lost.add(id); this.#say(e instanceof Error ? e.message : String(e)); return undefined }
     this.#open.set(id, { area, used: ++this.#tick, dirty: false })
     this.#trim()
     return area
   }
-  constructor(dir: string, most = MOST) {
-    this.#dir = dir; this.#most = Math.max(1, most)
+  /** say: gets the reason once when a file cannot be read, and then the ground there is as the seed made it, and nobody can change it. Without say it is an error at once. */
+  constructor(dir: string, most = MOST, say?: (why: string) => void) {
+    this.#dir = dir; this.#say = say; this.#most = Math.max(1, most)
     for (const f of this.list()) { const m = NAME.exec(f)!, i = Number(m[1]), j = Number(m[2]); this.#known.set(idOf(i, j), [i, j]) }
   }
   /** How many are in memory now. More than most only while the disk takes nothing. */
@@ -37,9 +42,11 @@ export class Areas {
   /** All changed areas that touch this circle. A change reaches one step over the low edges of its area, because the ground goes evenly from point to point. */
   near(x: number, z: number, r: number): AreaFile[] {
     const off = (p: number, i: number) => Math.max(i * AREA - STEP - p, 0, p - (i + 1) * AREA)
-    return [...this.#known.values()].filter(([i, j]) => Math.hypot(off(x, i), off(z, j)) <= r).map(([i, j]) => this.#get(i, j)!).filter(a => !isEmpty(a))
+    return [...this.#known.values()].filter(([i, j]) => Math.hypot(off(x, i), off(z, j)) <= r).map(([i, j]) => this.#get(i, j)).filter(a => a !== undefined && !isEmpty(a)) as AreaFile[]
   }
-  /** For land.ts ground(), later. */
+  /** Is a file lost whose ground this circle touches? Then nothing may be changed here, or its loss would become the truth. */
+  lost(x: number, z: number, r: number): boolean { return this.#lost.size > 0 && [...this.#lost].some(id => { const [i, j] = this.#known.get(id)!; return Math.hypot(Math.max(i * AREA - 1 - x, 0, x - 1 - (i + 1) * AREA), Math.max(j * AREA - 1 - z, 0, z - 1 - (j + 1) * AREA)) <= r }) }
+  /** For ground() in land.ts. */
   high(x: number, z: number): number { return this.#known.size ? highOver(this.#get, x, z) : 0 }
   /**
    * f gets the area of the middle, once, and gives back the changed one. When the circle comes to an edge, f gets a patch instead: only the points round the circle, of all the areas that it touches. The result is cut into the areas here.
@@ -48,6 +55,7 @@ export class Areas {
   change(x: number, z: number, r: number, f: (a: AreaFile) => AreaFile): void {
     if (![x, z, r].every(Number.isFinite)) return
     const [i, j] = areaOf(x, z), R = Math.max(r, STEP)
+    if (this.lost(x, z, R + 2 * STEP)) throw new Error('The ground here is not known, because its file is lost. Nothing was changed.')
     // One point more on each side: the neighbours that say how steep it is.
     const u = x / STEP - i * N, v = z / STEP - j * N, box: Box = [Math.floor(u - R / STEP) - 1, Math.floor(v - R / STEP) - 1, Math.ceil(u + R / STEP) + 1, Math.ceil(v + R / STEP) + 1]
     if (box[0] >= 0 && box[1] >= 0 && box[2] < N && box[3] < N) {
@@ -105,7 +113,7 @@ export class Areas {
   #read(i: number, j: number): AreaFile {
     const name = fileOf(i, j), a = load<AreaFile | null>(join(this.#dir, name), null), group = (v: unknown) => typeof v === 'object' && v !== null && !Array.isArray(v)
     if (!a && !existsSync(join(this.#dir, name))) throw new Error(`${name} was there, and now it is gone. The ground there is not known, and nothing was changed.`)
-    if (!a || !group(a) || a.v !== 1 || a.i !== i || a.j !== j || !LAYERS.every(l => group(a[l]))) throw new Error(`${name} is not an area that this program knows. Nothing was changed.`)
-    return a
+    if (!a || !group(a) || a.v !== 1 || a.i !== i || a.j !== j || !LAYERS.every(l => group(a[l] ?? (l === 'day' ? {} : undefined)))) throw new Error(`${name} is not an area that this program knows. Nothing was changed.`)
+    return a.day ? a : { ...a, day: {} } // one from before the days were counted
   }
 }

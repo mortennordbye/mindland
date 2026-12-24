@@ -21,7 +21,8 @@ export function doing(s: State, sitting = false): string {
     case 'toilet': return a.on ? 'At the latrine' : 'Behind a tree'
     case 'eat': return `Eating ${a.dish ?? stuff(a.what)?.many ?? a.what}`
     case 'gather': return `Gathering ${stuff(a.what)?.many ?? a.what}`
-    case 'try': return a.then?.event.startsWith('Tried out ') ? `Trying out ${a.then.event.slice(10)}` : ACT[a.act]
+    case 'try': if (a.then?.earth) return a.then.earth.how === 'lay' ? `Laying ${stuff(a.then.earth.of ?? 'stone')?.many ?? 'stones'}` : a.act === 'press' ? 'Making the ground flat' : 'Digging'
+      return a.then?.event.startsWith('Tried out ') ? `Trying out ${a.then.event.slice(10)}` : ACT[a.act]
     case 'work': return `${a.mend ? 'Mending' : builds(s, a.id) ? 'Building' : 'Working on'} the ${name(a.id)}`
     case 'apart': return `Taking the ${name(a.id)} apart`
     case 'idle': return sitting ? 'Sitting on the ground' : 'Standing still'
@@ -39,6 +40,8 @@ export function progress(s: State, now: number): { whole: boolean; now: number; 
   const a = s.activity
   if (s.died || (a.kind !== 'work' && a.kind !== 'gather' && a.kind !== 'try' && a.kind !== 'apart') || a.until - a.start < LEAST || now > a.until + AFTER) return null
   const until = `Until ${clockTime(a.until)}, ${left(a.until - now)}`, b = a.kind === 'work' && !a.mend ? s.built.find(b => b.id === a.id) : undefined
+  const dug = a.kind === 'try' ? a.then.earth : undefined, part = (k: number) => PART.find(([most]) => k < most)?.[1] ?? 'almost done'
+  if (dug) { const { from, to } = dug, k = from + (to - from) * Math.min(1, Math.max(0, (now - a.start) / (a.until - a.start))); return { whole: true, now: k, then: to, until, facts: to > 0.995 ? 'Then it is done' : `Then it is ${part(to)}` } }
   if (a.kind !== 'work' || !b?.work || b.what === 'mailbox') return { whole: false, now: Math.min(1, Math.max(0, (now - a.start) / (a.until - a.start))), then: 1, until, facts: '' }
   const rest = (t: number) => Math.max(0, b.left - (Math.max(0, Math.min(t, a.until) - a.start) / HOUR) * a.rate), done = 1 - rest(now) / b.work, then = 1 - rest(a.until) / b.work
   if (rest(a.until) < 0.01) return { whole: true, now: done, then: 1, until, facts: `Then the ${named(b)} ${b.what === 'beams' || b.what === 'steps' ? 'are' : 'is'} done` }
@@ -46,7 +49,7 @@ export function progress(s: State, now: number): { whole: boolean; now: number; 
   const { roles } = form(b.what), enough = share({ roles } as Form, b.mix), has = (k: string) => (b.mix[k]?.has ?? 0) / roles[k]!.need
   const k = then > enough - 0.02 ? Object.keys(roles).filter(k => !roles[k]!.may && !roles[k]!.stays && has(k) < 1).sort((x, y) => has(x) - has(y))[0] : undefined
   const m = k ? b.mix[k] : undefined, counts = m && Object.keys(partsOf(m)).length === 1 && m.n === m.has // one kind, and each piece counts as one
-  return { whole: true, now: done, then, until, facts: `Then it is ${PART.find(([most]) => then < most)?.[1] ?? 'almost done'}${!k ? '' : counts ? `: ${m.n} of ${roles[k]!.need} ${stuff(m.of).many} ${m.n === 1 ? 'is' : 'are'} in it` : ', because more has to go into it'}` }
+  return { whole: true, now: done, then, until, facts: `Then it is ${part(then)}${!k ? '' : counts ? `: ${m.n} of ${roles[k]!.need} ${stuff(m.of).many} ${m.n === 1 ? 'is' : 'are'} in it` : ', because more has to go into it'}` }
 }
 
 /** What a visitor reads under his own words, until he has heard them. thinks: he has a mind now. late: they wait for a while already. */

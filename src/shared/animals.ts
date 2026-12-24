@@ -4,7 +4,7 @@
  * Birds, fish and butterflies need no state, only what he did to them. The hedgehog has a mind of its own on the server: see src/server/wild.ts.
  */
 import { HOUR, hourOf } from './clock.ts'
-import { areaAt, blocked, connected, findPath, ground, height, numbers, treesNear, WATER, waterNear, type Pt, type Tree } from './land.ts'
+import { areaAt, asMade, blocked, connected, findPath, ground, height, numbers, treesNear, WATER, waterNear, type Pt, type Tree } from './land.ts'
 import { homesOf, level, outOf, roofed, TOP } from './made.ts'
 import { atPool } from './play.ts'
 import { lightHours, rainAt, yearAt } from './seasons.ts'
@@ -53,8 +53,12 @@ type Spots = {
 }
 const spots = new WeakMap<Terrain, Spots>()
 export function animalSpots(): Spots {
-  const land = terrain(), had = spots.get(land)
-  if (had) return had
+  const land = terrain()
+  let all = spots.get(land)
+  if (!all) spots.set(land, all = asMade(() => findSpots(land)))
+  return all
+}
+function findSpots(land: Terrain): Spots {
   const [mx, mz] = openedLand().at, { rnd } = numbers(4242 + Math.abs(openedLand().seed % 100000))
   const free = (x: number, z: number, d = 0.4) => ![[0, 0], [d, 0], [-d, 0], [0, d], [0, -d]].some(([a, b]) => blocked(x + a!, z + b!)) && ground(x, z) > 0
   const round = (from: number, to: number): Pt => { const a = rnd() * 6.283, r = from + (to - from) * rnd(); return [mx + Math.cos(a) * r, mz + Math.sin(a) * r] }
@@ -90,13 +94,11 @@ export function animalSpots(): Spots {
   for (let r = water.r; r < water.r + 8 && !waterNear(...stand, 1); r += 0.5) for (let i = 0; i < 24; i++) { const p: Pt = [water.x + Math.cos(i * 0.2618) * r, water.z + Math.sin(i * 0.2618) * r]; if (free(...p, 0.2) && waterNear(...p, 1)) { stand = p; break } }
   const drink = some(1, 1, 30, 1, (x, z) => free(x, z, 0.2) && !!waterNear(x, z, 0.8) && near([x, z])).map(at => ({ at, then: 'drink' as const }))
   const noTree = (x: number, z: number) => !treesNear(x, z, 5).some(t => Math.hypot(t.x - x, t.z - z) < t.trunk + 2)
-  const out: Spots = {
+  return {
     perches, den, door, water: { ...water, stand },
     rounds: [...drink, ...some(8, 1, 14, 2, (x, z) => free(x, z)).map((at, i) => ({ at, then: i % 4 === 3 ? 'look' as const : 'sniff' as const }))],
     flowers: [...some(9, 2, 16, 2, (x, z) => ground(x, z) > 0.05 && noTree(x, z)), ...some(BUTTERFLIES - 9, 10, 75, 3, (x, z) => { const k = land.kinds(x, z); return k['wild meadow'] + 0.6 * k['berry slope'] + 0.4 * k.garden + 0.2 * k['clay bank'] > 0.35 + 0.3 * rnd() && noTree(x, z) })],
   }
-  spots.set(land, out)
-  return out
 }
 const onWhat = (x: number, z: number) => (/stone|clay/.test(areaAt(x, z)) ? 'on the ground' : 'on the grass')
 /** So far from the middle birds sit near him, and not on their old spots. */

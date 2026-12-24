@@ -49,7 +49,7 @@ const clean = (w: World, says: string) => { assert(!/~[1-9a-z]/.test(says), says
 
 test('off: no file, no word and no answer of it, and "mix" is no act', async t => {
   const w = world(t, ''), g = w.grown
-  assert.deepEqual([g.drives, g.matters, g.book, g.areas, g.judge, g.walls([], 1)], [undefined, undefined, undefined, undefined, undefined, undefined])
+  assert.deepEqual([g.drives, g.matters, g.book, g.earth, g.judge, g.walls([], 1)], [undefined, undefined, undefined, undefined, undefined, undefined])
   heap(w, { clay: 3, stone: 1, leaves: 2 })
   assert.equal(attempt(t, w, 'dry', ['3 clay']), 'It lies in the air. Nothing about it changes.')
   assert.match(attempt(t, w, 'mix', ['1 clay', '1 leaves']), /^You do not know how to "mix"/)

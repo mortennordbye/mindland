@@ -5,9 +5,9 @@
 import { CANON_KINDS } from '../shared/canon.ts'
 import { HOUR } from '../shared/clock.ts'
 import { STUFF } from '../shared/craft.ts'
-import { highAt, N, type AreaFile } from '../shared/ground.ts'
+import { highAt, N, type AreaFile, openStill } from '../shared/ground.ts'
 import type { Hue, More } from '../shared/matter.ts'
-import { HOLDS, POOL } from '../shared/play.ts'
+import { pondOf, type Pond } from '../shared/pond.ts'
 import { wetness } from '../shared/seasons.ts'
 import { shapeOf } from '../shared/shape.ts'
 import { PIECE, STEP, terrain, WATER } from '../shared/terrain.ts'
@@ -22,6 +22,7 @@ export const PER = PIECE / TILE
 /** The land of the seed: metres at a point of the grid. */
 export type Seed = (gx: number, gz: number) => number
 export type Pt = [x: number, z: number]
+export type { Pond }
 
 // ---- numbers that look like chance, the same in each window
 
@@ -113,21 +114,31 @@ export class Changes {
   /** How many changed points are near a square. Most of the land has none, and then nothing has to be looked up. */
   #marks = new Map<string, number>()
   #holes = new Map<string, Uint8Array | null>()
+  /** The day now: the grass comes back where nobody worked or went for long. */
+  today = 0
   constructor(seed: Seed) { this.#seed = seed }
   #area = (i: number, j: number) => this.#areas.get(`${i},${j}`)
   /** Is nothing changed here at all? Then all questions about the ground are answered at once. */
   get empty() { return this.#areas.size === 0 }
 
+  /** It counts up with each change. */
+  version = 0
+  /** All points that are open, laid or higher and lower than before, for the map. */
+  each(f: (x: number, z: number, laid: boolean) => void): void {
+    for (const a of this.#areas.values()) for (const [r, laid] of [[a.high, false], [a.laid, true]] as const) for (const k in r) if (laid || Math.abs(a.high[k]!) > 0.03) { const c = k.indexOf(','); f((a.i * N + Number(k.slice(0, c))) * STEP, (a.j * N + Number(k.slice(c + 1))) * STEP, laid) }
+  }
+
   /** Another state of one area. It gives the squares that look different now, and only those. gone: the area is not needed any more. */
   set(a: AreaFile, gone = false): [i: number, j: number][] {
     const key = `${a.i},${a.j}`, old = this.#areas.get(key), near = new Set<string>()
     // A point has a part in the squares up to M points away.
-    for (const [r, was] of [[a.high, old?.high], [a.laid, old?.laid], [a.hue, old?.hue]] as const) for (const [p, q] of [[gone ? {} : r, was ?? {}], [was ?? {}, gone ? {} : r]] as [Record<string, unknown>, Record<string, unknown>][]) for (const k in p) if (p[k] !== q[k]) {
+    for (const [r, was] of [[a.high, old?.high], [a.laid, old?.laid], [a.hue, old?.hue], [a.day, old?.day]] as const) for (const [p, q] of [[gone ? {} : r, was ?? {}], [was ?? {}, gone ? {} : r]] as [Record<string, unknown>, Record<string, unknown>][]) for (const k in p) if (p[k] !== q[k]) {
       const c = k.indexOf(','), gx = a.i * N + Number(k.slice(0, c)), gz = a.j * N + Number(k.slice(c + 1))
       for (let j = Math.floor((gz - M) / SIDE); j <= Math.floor((gz + M) / SIDE); j++) for (let i = Math.floor((gx - M) / SIDE); i <= Math.floor((gx + M) / SIDE); i++) near.add(tileKey(i, j))
     }
     const before = new Map([...near].map(k => [k, this.#window(...(k.split(',').map(Number) as [number, number]))]))
     if (gone) this.#areas.delete(key); else this.#areas.set(key, a)
+    this.version++
     for (const [r, was] of [[a.high, old?.high], [a.laid, old?.laid], [a.hue, old?.hue]] as [Record<string, unknown>, Record<string, unknown> | undefined][]) { // one more or one less for all squares round a point
       const to = gone ? {} : r, from = was ?? {}
       for (const [p, q, by] of [[to, from, 1], [from, to, -1]] as const) for (const k in p) if (!(k in q)) this.#mark(a.i * N + Number(k.slice(0, k.indexOf(','))), a.j * N + Number(k.slice(k.indexOf(',') + 1)), by)
@@ -144,6 +155,8 @@ export class Changes {
 
   #high(gx: number, gz: number): number { const a = this.#area(Math.floor(gx / N), Math.floor(gz / N)); return a ? highAt(a, gx * STEP, gz * STEP) : 0 }
   #laid(gx: number, gz: number): string | undefined { return this.#area(Math.floor(gx / N), Math.floor(gz / N))?.laid[`${mod(gx, N)},${mod(gz, N)}`] }
+  /** How open the earth still is, 0 to 1. */
+  #open(gx: number, gz: number): number { const d = this.#area(Math.floor(gx / N), Math.floor(gz / N))?.day?.[`${mod(gx, N)},${mod(gz, N)}`]; return d === undefined || !this.today ? 1 : Math.round(openStill(this.today - d) * 20) / 20 }
   #hue(gx: number, gz: number): Hue | undefined { return this.#area(Math.floor(gx / N), Math.floor(gz / N))?.hue[`${mod(gx, N)},${mod(gz, N)}`] }
   /** Metres at a point of the grid, with his changes. */
   point(gx: number, gz: number): number { return this.#seed(gx, gz) + this.#high(gx, gz) }
@@ -170,8 +183,9 @@ export class Changes {
       let some = false
       for (let b = -M, k = 0; b <= SIDE + M; b++) for (let a = -M; a <= SIDE + M; a++, k++) {
         H[k] = this.#high(x + a, z + b); laid[k] = this.#laid(x + a, z + b); hue[k] = this.#hue(x + a, z + b)
-        raw[k] = laid[k] ? 1 : ease(0.012, 0.075, Math.abs(H[k]!))
-        if (H[k] || laid[k] || hue[k]) { some = true; sign.push(`${k}:${H[k]},${laid[k] ?? ''},${hue[k] ?? ''}`) }
+        const open = H[k] && !laid[k] ? this.#open(x + a, z + b) : 1
+        raw[k] = laid[k] ? 1 : open * ease(0.012, 0.075, Math.abs(H[k]!))
+        if (H[k] || laid[k] || hue[k]) { some = true; sign.push(`${k}:${H[k]},${laid[k] ?? ''},${hue[k] ?? ''}${open < 1 ? `,${open}` : ''}`) }
       }
       if (some) {
         // A gap of one point between two changes is trodden down too. Then the edge gets soft.
@@ -424,50 +438,9 @@ export class Changes {
 
   // ---- water behind a dam
 
-  /**
-   * The water that a wall of earth in a stream holds back, or null when there is none. x, z: a point of the wall. up: the way against the stream.
-   * The water of this land has one height everywhere, so a pool has no other end up the stream: it goes down to the usual water over POOL metres, as the pools of his small dams do.
-   */
-  pond(x: number, z: number, up: Pt): Pond | null {
-    const R = Math.ceil((POOL + 4) / STEP), n = 2 * R + 1, cx = Math.round(x / STEP), cz = Math.round(z / STEP), T = new Float64Array(n * n), wall: number[] = []
-    for (let b = 0, k = 0; b < n; b++) for (let a = 0; a < n; a++, k++) {
-      const gx = cx + a - R, gz = cz + b - R; T[k] = this.point(gx, gz)
-      if (this.#seed(gx, gz) < WATER && T[k]! > WATER && Math.hypot(a - R, b - R) < 7 / STEP) wall.push(k)
-    }
-    if (!wall.length) return null
-    const side = (k: number) => ((k % n) - R) * STEP * up[0] + (Math.floor(k / n) - R) * STEP * up[1], from: number[] = [], low = Math.max(...wall.map(k => Math.abs(side(k)))) + 1.5
-    // It begins in the water just above the wall.
-    for (const k of wall) for (let s = 1; s < 8; s++) { const a = Math.round((k % n) + up[0] * s), b = Math.round(Math.floor(k / n) + up[1] * s), c = b * n + a; if (a > 0 && b > 0 && a < n - 1 && b < n - 1 && T[c]! < WATER) { from.push(c); break } }
-    if (!from.length) return null
-    const flood = (rise: number): Float64Array | null => {
-      const way = new Float64Array(n * n).fill(Infinity), open = [...new Set(from)]
-      for (const k of open) way[k] = 0
-      for (let q = 0; q < open.length; q++) {
-        const k = open[q]!, a = k % n, b = (k - a) / n
-        if (side(k) < -low && T[k]! < WATER) return null // it found a way round the wall or over it
-        for (const e of [1, -1, n, -n]) {
-          const c = k + e, l = way[k]! + STEP
-          if (a < 1 || b < 1 || a > n - 2 || b > n - 2 || way[c]! <= l || l > POOL) continue
-          if (T[c]! < surfaceAt(rise, l)) { way[c] = l; open.push(c) }
-        }
-      }
-      return way
-    }
-    let rise = 0, way: Float64Array | null = null
-    for (let r = 0.04; r <= HOLDS + 1e-9; r += 0.02) { const w = flood(r); if (!w) break; rise = r; way = w }
-    if (!way) return null
-    // A little further than its edge, so that the land cuts it and not the grid.
-    const high = new Map<number, number>()
-    for (let k = 0; k < n * n; k++) if (way[k]! < Infinity) for (const e of [0, 1, -1, n, -n, n + 1, n - 1, 1 - n, -1 - n]) { const c = k + e; if (way[c] === Infinity || e === 0) high.set(c, Math.min(high.get(c) ?? Infinity, way[k]!)) }
-    const p: number[] = [], index: number[] = [], spot = new Map<number, number>(), wet: Pt[] = []
-    for (const [k, l] of high) { const gx = cx + (k % n) - R, gz = cz + Math.floor(k / n) - R; spot.set(k, p.length / 3); p.push(gx * STEP, surfaceAt(rise, l), gz * STEP); if (way[k]! < Infinity) wet.push([gx * STEP, gz * STEP]) }
-    for (const k of high.keys()) { const a = spot.get(k)!, b = spot.get(k + 1), c = spot.get(k + n), d = spot.get(k + n + 1); if (b !== undefined && c !== undefined && d !== undefined) index.push(a, c, b, b, c, d) }
-    return { rise, position: Float32Array.from(p), index, wet }
-  }
+  /** The pool behind a wall of earth: see pond.ts. */
+  pond(x: number, z: number, up: readonly [number, number], most?: number): Pond | null { return pondOf((a, b) => this.point(a, b), this.#seed, x, z, up, most) }
 }
-/** rise: how much higher the water stands at the wall. wet: the points under it. */
-export type Pond = { rise: number; position: Float32Array; index: number[]; wet: Pt[] }
-const surfaceAt = (rise: number, l: number) => WATER - 0.02 + (rise + 0.02) * (1 - ease(POOL * 0.45, POOL, l))
 const NOTHING = new Float64Array(0), PLAIN: Window = { S: NOTHING, H: NOTHING, T: NOTHING, b: NOTHING, laid: [], hue: [], any: false, sign: '' }
 /** How wet the open ground is, 0 to 1: it is wet at once in the rain, and dries over some hours. */
 export function damp(now: number, life: Parameters<typeof wetness>[1]): number { let k = 0; for (let h = 0; h < 8; h += 0.5) k = Math.max(k, Math.min(1, wetness(now - h * HOUR, life) * 2.2) * (1 - h / 8)); return k }

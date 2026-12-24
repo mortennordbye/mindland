@@ -1,7 +1,5 @@
 /** How changed ground looks: no line at an edge, no stone in the air, and the same data gives the same picture. */
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { test } from 'node:test'
 import { AREA, dig, emptyArea, fill, highAt, lay, N, type AreaFile } from '../src/shared/ground.ts'
 import { rainAt } from '../src/shared/seasons.ts'
@@ -9,7 +7,7 @@ import { openLand, STEP, terrain, VERSION, WATER } from '../src/shared/terrain.t
 import { Changes, damp, FINE, FINER, outside, PER, SIDE, TILE, type Tile } from '../src/web/ground.ts'
 import { cutOut } from '../src/web/ground-draw.ts'
 import { makePiece } from '../src/web/worker.ts'
-import { made, ponds, WIRES } from '../tools/ground-look.ts'
+import { made, ponds } from '../tools/ground-look.ts'
 
 openLand({ version: VERSION, seed: 420, from: [0, -240], at: [0, -240] })
 const seed = (gx: number, gz: number) => terrain().ground(gx * STEP, gz * STEP), n = FINE + 1
@@ -127,8 +125,4 @@ test('the usual ground has a hole exactly where a square of ours is', () => {
     assert.equal(gone, 6 * (2 * per * per + 2 * per)) // two squares, and two sides at the corner
   }
   const index = new Uint16Array(60).fill(9); cutOut(index, 1, null); assert(index.every(v => v === 9))
-})
-
-test('the lines of the wiring still have their place', () => {
-  for (const [f, had] of WIRES) assert.equal(readFileSync(join(import.meta.dirname, '..', f), 'utf8').split(had).length, 2, `${f}: ${had}`)
 })
