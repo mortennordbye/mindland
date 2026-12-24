@@ -1,5 +1,5 @@
 {
- "commit": "682004c",
+ "commit": "0af0885",
  "version": 6,
  "refuses": "The life in DIR has version 6, and this program knows only up to version 5. A newer program wrote it. Nothing was changed. Start the newer program again, or put back a copy from before (npm run revisions).",
  "lives": {
