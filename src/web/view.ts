@@ -23,6 +23,7 @@ import { doing, lastOf, left, lightOf, mindWords, ofHim } from './words.ts'
 import { far, file, watchLoading } from './loading.ts'
 import { talk } from './talk.ts'
 import { openPage } from './page.ts'
+import { openMind } from './onmind.ts'
 import { Raccoon } from './raccoon.ts'
 import { letters } from './letters.ts'
 import { typing } from './keys.ts'
@@ -186,6 +187,8 @@ if (eyes) {
     const button = $('admin'), path = '/admin.js'
     if (!has) { if (params.has('admin')) $('moved').hidden = false; return }
     button.hidden = false
+    const mind = openMind(() => { const v = past.now ?? view; return v && { at: past.at, thought: v.state.lastThought, day: dayNumber(v.state.born, past.now ? v.now : Date.now() + skew), dead: !!v.state.died } })
+    setInterval(mind, 500)
     button.onclick = async () => {
       button.setAttribute('disabled', '')
       try {

@@ -908,8 +908,8 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "The window shows four bars: Happy, Food, Health and Sleep. A bar that is low is always there too, and More shows all twelve. On a phone his bars are closed at first.",
     "After an update of the program an open page loads itself again when it has contact with the world again. It waits while words or a letter are not sent, and while you look at the past or at the page of his life. One tab does it one time for each build. His own eyes need nothing for this: they are a new browser after each start of the program.",
     "His letters and the text on his table open at their beginning.",
-    "The browser keeps your name, the sound and the bars for next time. When it may not, the page still works.",
-    "Of his diary you see only the last page that he wrote. What he only thought is not shown.",
+    "The browser keeps your name, the sound, the bars and the box \"On his mind\" for next time. When it may not, the page still works.",
+    "Of his diary you see only the last page that he wrote. What he only thought is not shown, except to who can open Admin.",
     "One visitor can say 6 things in 10 minutes and 40 in a day, and write 5 letters in a day. All visitors together: 300 things and 20 letters in a day. So nobody can fill his day or his memory. All computers of one home count as one visitor.",
     "At most 200 windows are open at the same time, and 20 from one home. No more than 500 connections are open in all, and 100 from one home. Who begins a request must end it in about 15 seconds. The health check and his own eyes have another way in, so visitors cannot take their place.",
     "It opens only under the names 127.0.0.1 and localhost, and the names and addresses in WINDOW_HOSTS. Under another name it says which setting is missing. So a strange web page cannot read it in secret.",
@@ -977,7 +977,9 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "Only our own page and a direct visit get an answer, no other web page.",
     "It also has its own address, only on this computer, and without that setting the window does not have it at all. \"just admin\" opens it, and the program prints the address at the start.",
     "The port is a free one, or the one in ADMIN_PORT. On a server, set ADMIN_PORT and reach it from your computer with ssh -L or kubectl port-forward.",
-    "When the window shows a moment of the past, every list here stops at that moment, also his days and the text that was sent."
+    "When the window shows a moment of the past, every list here stops at that moment, also his days and the text that was sent.",
+    "\"On his mind\" stands under the clock, for the same people who can open Admin. It shows only the most important part, in his own words: his newest thought, the sentence in it that says what he will or wants to do, and the steps of his plan. When he works on no plan, it shows at most three wishes. A window without Admin does not get it.",
+    "\"On his mind\" follows you into the past. The steps of a plan are not shown there, because only how they are now is kept. It costs nothing: no AI is asked for it."
    ],
    "to": {
     "angel": "has the buttons to heal him, to wake him and to bring him back",
@@ -985,8 +987,10 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
    },
    "files": [
     "src/server/admin.ts",
+    "src/server/onmind.ts",
     "src/server/journal.ts",
-    "src/web/admin.ts"
+    "src/web/admin.ts",
+    "src/web/onmind.ts"
    ],
    "state": "built",
    "pics": [
