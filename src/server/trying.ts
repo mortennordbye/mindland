@@ -542,7 +542,10 @@ export class Trying {
     // Fire.
     const forFire = act === 'burn' || (wantsFire && (['rub', 'hit'].includes(act) || (!!fire && now - fire.until < 3 * HOUR && ['press', 'stack', 'spread', 'lean', 'tie'].includes(act)))) || (!idea && act === 'rub' && all(k => stuff(k).burns || stuff(k).hard) && (kinds.length > 1 || (have.stick ?? 0) + (have.pole ?? 0) >= 2) && !kinds.every(k => stuff(k).bend) && !(kinds.length === 2 && have.stick === 1 && kinds.some(k => stuff(k).hard))) || (!idea && act === 'hit' && have.flint && kinds.some(k => stuff(k).tinder))
     if (forFire && !kinds.length) return this.#fail(act, 'There is nothing in your paws that can burn.', {}, 0.05)
-    if (forFire) return this.#fire(act, have, fire, open)
+    if (forFire) { // "on dry grass" that still grows there is not in his paws, and he sees that
+      const says = this.#fire(act, have, fire, open), fine = parse(on)?.what
+      return fine && stuff(fine).tinder && !have[fine] && / nothing (fine )?that catches /.test(says) ? `${says}${this.#loose(fine)}` : says
+    }
     return undefined
   }
 

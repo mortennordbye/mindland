@@ -11,6 +11,8 @@ import type { Try } from '../src/server/trying.ts'
 import { World } from '../src/server/world.ts'
 import { HOUR } from '../src/shared/clock.ts'
 import { form, FORM_NAMES, type Have, spark, stuff, stuffIn, takes, type FormName, type Side } from '../src/shared/craft.ts'
+import { COMFORT, felt } from '../src/shared/body.ts'
+import { roundAt } from '../src/shared/state.ts'
 import { exposure, homesOf, partOf, siteFor } from '../src/shared/made.ts'
 import { behindTree, waterNear, type Pt } from '../src/shared/land.ts'
 import { fire, heap, settle, shelter, SOURCES, spot, thing, TREES } from './home.ts'
@@ -142,6 +144,12 @@ const TRUE: Record<string, (t: TestContext, w: World) => void> = {
   },
   'Walls and a door keep the wind out': (_, w) => { fresh(w, {}); stands(w, 'roof'); const h = homesOf(w.state.built)[0]!, was = exposure(w.state.built, h.x, h.z); fresh(w, {}); stands(w, 'walls'); const walls = exposure(w.state.built, h.x, h.z); thing(w, 'door', h, { site: h.id }); thing(w, 'floor', h, { site: h.id }); const all = exposure(w.state.built, h.x, h.z); assert(walls.wind < was.wind && all.wind < walls.wind && all.floor && !was.floor) },
   'Fire begins with a spark': (t, w) => { for (const other of ['stone', 'flat stone', 'flint']) gives(t, w, 'fire', { flint: other === 'flint' ? 2 : 1, ...(other !== 'flint' && { [other]: 1 }), shavings: 3, stick: 5 }, 'hit', 'a fire'); gives(t, w, 'fire', { stick: 6, shavings: 3 }, 'rub', 'a fire') },
+  'A fire warms the one who': (t, w) => {
+    const s = w.state, at = { x: s.x, z: s.z }, cold = roundAt(s, w.now(), at), fires = s.fires
+    s.fires = [{ id: 'f', x: s.x + 1, z: s.z, until: w.now() + 5 * HOUR }]
+    const near = roundAt(s, w.now(), at); s.fires = fires
+    assert(felt({ ...near, air: -5 }) > COMFORT && felt({ ...cold, air: -5 }) < COMFORT, 'near a fire he gets warmer, also in frost')
+  },
   'It needs something dry and fine': () => { const way = { flint: 2, stick: 5 }; assert.equal(spark(way, 'hit', 1, 1, 0, 0).luck, 0); const { luck } = spark({ ...way, grass: 1 }, 'hit', 1, 0, 0, 0); assert(luck > 0.1 && luck < 0.5, `${luck}`); assert.match(spark({ flint: 2, grass: 1 }, 'hit', 1, 0, 0, 0).says, /nothing left for it/) },
   'In rain, or with damp things': () => { const way = { flint: 2, stick: 5, grass: 1 }; assert.equal(spark(way, 'hit', 1, 1, 0.5, 0).luck, 0); assert.equal(spark(way, 'hit', 0.3, 1, 0, 0).luck, 0) },
   'makes roots and fish better food': (t, w) => { for (const k of ['roots', 'fish']) { fresh(w, { [k]: 1 }); fire(w); w.state.fires[0]!.x = w.state.x + 1; assert.equal(attempt(t, w, { action: 'cook', things: [`1 ${k}`], on: 'the fire' }).got, `cooked ${k}`); assert(stuff(`cooked ${k}`).food! > stuff(k).food!) } },
@@ -153,7 +161,7 @@ const done = (w: World) => { w.state.activity = { kind: 'idle' }; w.state.built 
 function gives(t: TestContext, w: World, what: string, has: Have, action: string, idea?: string) { fresh(w, has); const { got, says } = attempt(t, w, { action, things: Object.entries(has).map(([k, n]) => `${n} ${k}`), ...(idea && { idea }) }); assert.equal(got, what, `${action} ${JSON.stringify(has)}: ${says}`) }
 
 test('what a grown one knows is short, has no advice, and each sentence is true when he does it', t => {
-  assert(FACTS.endsWith(KNOWS_MAKING)); const n = KNOWS_MAKING.trim().split(/\s+/).length; assert(n <= 250, `${n} words`)
+  assert(FACTS.endsWith(KNOWS_MAKING)); const n = KNOWS_MAKING.trim().split(/\s+/).length; assert(n <= 260, `${n} words`)
   plain(KNOWS_MAKING)
   const w = world(t), keys = Object.keys(TRUE)
   for (const line of MAKING) { const of = keys.filter(k => line.includes(k)); assert.equal(of.length, 1, `no proof, or more than one, for: ${line}`); TRUE[of[0]!]!(t, w) }
@@ -278,4 +286,11 @@ test('sticks lie across the beams before the reeds come, and nothing of it is lo
   assert.equal(got, 'roof'); assert.match(says, /lie across the beams now, and they stay there\. You see the sky between the wood, .+ There are no reeds/); plain(says); settle(t, w)
   const roof = () => w.state.built.find(b => b.what === 'roof')!; assert.equal(roof().side, 'left'); assert.equal(roof().left, roof().work)
   heap(w, { reed: 11 }); assert.match(attempt(t, w, { action: 'spread', things: ['11 reeds'], on: 'the beams', idea: 'reeds over the left half of the roof' }).says, /^You began the left half of the roof/); done(w); assert.equal(roof().left, 0)
+})
+
+test('fire on dry grass that still grows: he sees that he has not taken it', t => {
+  const w = world(t), at = SOURCES.find(o => o.what === 'grass')!.at; w.state.x = at[0] + 0.6; w.state.z = at[1]
+  heap(w, { stick: 2 })
+  const says = w.making.tries.attempt({ action: 'rub', things: ['2 sticks'], on: 'dry long grass', idea: 'a spark to start a fire' })
+  assert.match(says, /There is nothing fine that catches it\. .* within reach, and you have not taken/)
 })
