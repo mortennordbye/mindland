@@ -13,10 +13,11 @@ import { ACTIONS, fill, form, FORM_NAMES, meant, spark, STUFF, type Action, type
 import { sleptThrough } from '../src/server/pause.ts'
 import { exposure, homesOf, outOf, partOf, quality, treeNear } from '../src/shared/made.ts'
 import { live, needs, type State } from '../src/shared/state.ts'
-import { inSeason } from '../src/shared/nature.ts'
+import { inSeason, sourcesNear } from '../src/shared/nature.ts'
 import { isLight, rainAt, seasonOf, sunAt, yearDay } from '../src/shared/seasons.ts'
 import { allSeen } from '../src/shared/seen.ts'
 import { blocked } from '../src/shared/land.ts'
+import { animalSpots } from '../src/shared/animals.ts'
 import { terrain } from '../src/shared/terrain.ts'
 import { at as free, fire, heap, house, LAND, settle, shelter, SOURCES, spot, thing, TREES } from './home.ts'
 
@@ -67,6 +68,17 @@ test('different ways lead to the same thing, and a thing that fails says what he
   const no = t_.attempt({ action: 'tie', things: ['2 stones'] })
   assert(no.length > 10 && !w.state.built.length); assert.doesNotMatch(no, NEVER)
   assert.match(t_.attempt({ action: 'stack', things: ['3 logs'] }), /no log/)
+})
+
+test('to the fish: he goes to one that he can catch, and not to those that only play in the pool', t => {
+  const w = world(t), pool = animalSpots().water, tries = w.making.tries
+  const src = sourcesNear([pool.x, pool.z], 200).filter(o => o.what === 'fish' && Math.hypot(o.at[0] - pool.stand[0], o.at[1] - pool.stand[1]) > 6).sort((a, b) => Math.hypot(a.at[0] - pool.x, a.at[1] - pool.z) - Math.hypot(b.at[0] - pool.x, b.at[1] - pool.z))[0]!
+  Object.assign(w.state, { x: pool.stand[0], z: pool.stand[1], heaps: [], activity: { kind: 'idle' } })
+  assert(w.wild.find('fish'), 'fish play in the pool beside him')
+  const known = tries.lies('fish')!, far = (p: readonly number[]) => Math.hypot(p[0]! - known[0], p[1]! - known[1])
+  assert(src && known, 'he knows of a fish that he can catch'); const from = far(pool.stand); assert(from > 2, `${from}`)
+  w.walkTo('fish'); const a = w.state.activity
+  assert(a.kind === 'walk', a.kind); assert(far(a.path.at(-1)!) < from, `${a.path.at(-1)} is no nearer to ${known}`)
 })
 
 test('grass that he puts down on the leaning sticks is a cover, and a stone or grass under them is none', t => {
