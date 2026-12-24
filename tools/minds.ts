@@ -1,10 +1,182 @@
 /** Minds without a model, for the lab. They cost nothing. */
+import type Anthropic from '@anthropic-ai/sdk'
 import type { Client } from '../src/server/mind.ts'
+import { Sense } from '../src/server/wander.ts'
 import type { World } from '../src/server/world.ts'
+import { HOUR } from '../src/shared/clock.ts'
+import { ACTIONS, some, stuff } from '../src/shared/craft.ts'
+import { findPath, waterNear, type Pt } from '../src/shared/land.ts'
+import { distanceTo, walkable } from '../src/shared/made.ts'
+import { MATERIALS } from '../src/shared/nature.ts'
+import { knownPlaces, standAt } from '../src/shared/seen.ts'
+import type { State, Stroke } from '../src/shared/state.ts'
+import { stepsOf } from './measure.ts'
+
 /** One use of a tool, as the model would give it. */
 export type Move = { name: string; input: Record<string, unknown> }
-/** A mind without a model. It gets the world to read, never to change, and gives the moves of one thought. */
+/** A mind without a model. It gets the world to read, never to change, and gives the moves of one thought. n: the number of this thought, from 0. */
 export type Policy = (w: World, chance: () => number, n: number) => Move[]
-export const POLICIES: Record<'walker' | 'homebody' | 'tinkerer' | 'replay', (o?: { from?: string }) => Policy> = { walker: () => { throw new Error('not built yet') }, homebody: () => { throw new Error('not built yet') }, tinkerer: () => { throw new Error('not built yet') }, replay: () => { throw new Error('not built yet') } }
-/** A Client for Mind: each request gets the moves of the policy as tool_use blocks, with a usage of 0 tokens. */
-export function scripted(world: () => World, policy: Policy, chance: () => number): Client { throw new Error('not built yet') }
+
+// ---- the good sense of wander.ts, through the tools
+
+const LEG = 19, SAME = 0.3, AGAIN = 2 * HOUR // metres of one walk (the tool takes 20). The same act at the same spot is not tried again for so long, when nothing began the last time
+const far = (a: Pt, b: Pt) => Math.hypot(a[0] - b[0], a[1] - b[1])
+/** The point on this way that is still one walk from its beginning. */
+export function legOf(path: Pt[], most = LEG): Pt {
+  const from = path[0]!
+  let at = from
+  for (let i = 1; i < path.length; i++) {
+    const [a, b] = [path[i - 1]!, path[i]!], steps = Math.max(1, Math.ceil(far(a, b) / 0.5))
+    for (let k = 1; k <= steps; k++) { const p: Pt = k === steps ? b : [a[0] + ((b[0] - a[0]) * k) / steps, a[1] + ((b[1] - a[1]) * k) / steps]; if (far(from, p) > most) return at; at = p }
+  }
+  return at
+}
+
+/**
+ * Sense moves a World by itself. Here it gets one that only looks like it: it reads the real one, and what it wants to do becomes a move.
+ * It decides on what came of an act at once ("is he busy now?"), but here he acts after the thought. So each act counts as begun. When nothing began, the next thought asks Sense the same again, and the same act at the same spot says so.
+ * Whatever Sense uses and this does not know is an error, so that a change of wander.ts cannot reach the real world in silence.
+ */
+class Hands {
+  #w!: World
+  #s!: State
+  #moves: Move[] = []
+  #sense: Sense | undefined
+  #asked: { key: string; at: Pt; began: boolean; ended: string; was: State['activity'] } | undefined
+  #nothing = new Map<string, { at: Pt; until: number }>()
+  #ended = new Map<string, string>() // how a try ended the last time
+
+  /** The moves of the next step that is worth a thought, and what it was for. only: other steps give nothing. */
+  step(w: World, chance: () => number, only?: 'body'): Move[] {
+    if (this.#w !== w) { this.#w = w; w.on('change', () => this.#saw()); this.#sense = undefined }
+    this.#sense ??= new Sense(this.#shadow(), chance)
+    const a = this.#asked
+    if (a) { if (!a.began) this.#nothing.set(a.key, { at: a.at, until: w.now() + AGAIN }); if (a.ended) this.#ended.set(a.key, a.ended) }
+    this.#asked = undefined
+    for (let i = 0; i < 12; i++) {
+      this.#moves = []
+      this.#s = { ...w.state, activity: { kind: 'idle' } }
+      const what = this.#sense.step()
+      if (only && what !== only) { this.#asked = undefined; return [] }
+      if (this.#moves.length) return this.#moves
+    }
+    return []
+  }
+  /** Did the last move begin something? What his body does alone is not it. */
+  #saw() {
+    const a = this.#asked, now = this.#w.state.activity
+    if (!a || a.began || now === a.was || now.kind === 'idle' || this.#w.alone) return
+    a.began = true
+    if (now.kind === 'try') a.ended = now.then.event
+  }
+  #now(name: string, input: Record<string, unknown> = {}): string { this.#moves.push({ name, input }); return '' }
+  /** An act that keeps his body busy. */
+  #busy(name: string, input: Record<string, unknown> = {}, key = JSON.stringify([name, input])): string {
+    const at: Pt = [this.#s.x, this.#s.z], no = this.#nothing.get(key), start = this.#w.now()
+    if (no && far(no.at, at) < SAME && start < no.until) return ''
+    this.#moves.push({ name, input })
+    this.#asked = { key, at, began: false, ended: '', was: this.#w.state.activity }
+    this.#s.activity = name === 'try' ? { kind: 'try', act: 'hit', start, until: start + 1, then: { event: this.#ended.get(key) ?? '' } } : { kind: 'rest', start, until: start + 1 }
+    return ''
+  }
+  #goTo(to: Pt): string {
+    const s = this.#s, from: Pt = [s.x, s.z], d = far(from, to)
+    if (d < 0.15) return ''
+    const name = d > LEG && this.#called(to)
+    if (name) return this.#busy('walk_to', { target: name })
+    const p = d > LEG ? legOf(findPath(from, to, walkable(s.built))) : to, long = far(from, p)
+    if (long < 0.15) return '' // there is no way that is nearer
+    const turn = ((s.heading - Math.atan2(p[0] - from[0], p[1] - from[1])) * 180) / Math.PI
+    return this.#busy('walk', { turn_degrees: turn - 360 * Math.round(turn / 360), metres: long }, `walk ${to.map(v => v.toFixed(1))}`)
+  }
+  /** The word that brings him there: what grows or lies there, or the name of the place. */
+  #called(to: Pt): string | undefined {
+    const w = this.#w, s = w.state, t = w.making.tries, what = MATERIALS.find(k => { const at = t.source(k); return at && far(at, to) < SAME && far(t.lies(k)!, to) < SAME })
+    if (what && !knownPlaces(s).some(p => p.name === what)) return what
+    return knownPlaces(s).find(p => far(standAt(s, p), to) < SAME && w.place(p.name)?.at.join() === p.at.join())?.name
+  }
+
+  #shadow(): World {
+    const it = this, only = (what: string, o: object) => new Proxy(o, { get(o, k) { if (typeof k === 'string' && !(k in o)) throw new Error(`Sense uses ${what}.${k}, and the lab has no tool for it`); return Reflect.get(o, k) } })
+    const optional = (o: Record<string, unknown>) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined))
+    const tries = only('tries', {
+      have: () => it.#w.making.tries.have(), source: (k: string) => it.#w.making.tries.source(k), branches: (t: { x: number; z: number }) => it.#w.making.tries.branches(t),
+      get room() { return it.#w.making.tries.room }, get load() { return it.#w.making.tries.load },
+      gather: (what?: string, how_many?: number) => it.#busy('gather', optional({ what, how_many })),
+      attempt: (t: { action: string; things: string[]; on?: string; where?: string; idea?: string }) => it.#busy('try', optional(t), `try ${t.action} ${t.idea} ${t.on}`),
+      goOn: (thing?: string) => it.#busy('go_on', optional({ thing })),
+      layDown: (what?: string, on?: string) => it.#now('put_down', optional({ what, on })),
+    })
+    const making = only('making', { tries, colours: () => it.#w.making.colours(), sing: (words: string) => it.#busy('sing', { words }) })
+    return only('world', {
+      get state() { return it.#s }, now: () => it.#w.now(), making,
+      goTo: (p: Pt) => it.#goTo(p), walk: (turn_degrees: number, metres: number) => it.#busy('walk', { turn_degrees, metres }), walkTo: (target: string) => it.#busy('walk_to', { target }),
+      turn: (degrees: number) => { it.#now('turn', { degrees }); it.#s.heading = (it.#s.heading - (degrees * Math.PI) / 180) % (2 * Math.PI) },
+      drink: () => it.#busy('drink'), wash: () => it.#busy('wash'), relieve: () => it.#busy('relieve_yourself'), eat: (what?: string) => it.#busy('eat', optional({ what })),
+      sleep: () => it.#busy('sleep'), rest: (minutes: number) => it.#busy('rest', { minutes }), putDown: () => it.#now('put_down'),
+      draw: (title: string, lines: Stroke[]) => it.#busy('draw', { title, lines }),
+    }) as World
+  }
+}
+
+// ---- the free time of the others
+
+const pick = <T>(all: readonly T[], chance: () => number): T => all[Math.floor(chance() * all.length)]!
+const rest = (chance: () => number): Move[] => [{ name: 'rest', input: { minutes: Math.round(20 + 40 * chance()) } }]
+
+/** Known places again and again, and now and then a way that he does not know. */
+function walks(w: World, chance: () => number): Move[] {
+  const s = w.state, dice = chance(), known = [...knownPlaces(s), ...s.items.filter(i => i.id !== s.holding).map(i => ({ name: i.name, at: [i.x, i.z] as Pt }))]
+  if (dice < 0.15 || !known.length) return [{ name: 'walk', input: { turn_degrees: Math.round(chance() * 360 - 180), metres: 15 } }]
+  if (dice < 0.3) return rest(chance)
+  if (dice < 0.65) return [{ name: 'walk_to', input: { target: pick(known, chance).name } }]
+  const near = known.filter(p => far(p.at, [s.x, s.z]) < 12)
+  return [{ name: 'look_at', input: { target: pick(near.length ? near : known, chance).name } }]
+}
+
+const ENOUGH = 3 // kinds of stuff beside him: then most of his free time is for trying
+/** An act by chance with things by chance. He says no idea: what comes of it must come from the act and the things, and not from a word. */
+function tries(w: World, chance: () => number): Move[] {
+  const s = w.state, t = w.making.tries, have = t.have(), kinds = Object.keys(have)
+  if (s.holding) return [{ name: 'put_down', input: {} }]
+  if (kinds.length < ENOUGH || chance() < 0.3) {
+    const known = MATERIALS.filter(k => t.source(k)), what = known.length ? pick(known, chance) : undefined
+    if (!what) return walks(w, chance)
+    return [...(t.room - t.load < Math.max(1.5, stuff(what).kg) && Object.keys(s.carry).length ? [{ name: 'put_down', input: {} }] : []), { name: 'walk_to', input: { target: what } }, { name: 'gather', input: { what, how_many: 1 + Math.floor(4 * chance()) } }]
+  }
+  const things: string[] = [], left = [...kinds]
+  for (let n = 1 + Math.floor(3 * chance()); n > 0 && left.length; n--) { const [k] = left.splice(Math.floor(chance() * left.length), 1); things.push(some(1 + Math.floor(chance() * Math.min(5, have[k!]!)), k!)) }
+  const now = w.now(), at: Pt = [s.x, s.z], round = ['ground', ...(s.fires.some(f => f.until > now && far([f.x, f.z], at) < 3) ? ['fire', 'fire'] : []), ...(waterNear(...at, 1.4) ? ['water'] : []), ...s.built.filter(b => !b.held && distanceTo(b, ...at) < 2.5).map(b => b.name).slice(0, 3)]
+  return [{ name: 'try', input: { action: pick(ACTIONS, chance), things, ...(chance() < 0.4 && { on: pick(round, chance) }) } }]
+}
+
+/** What he did in a saved life, one list for each thought. */
+const savedMoves = (from: string): Move[][] => stepsOf(from).filter(s => s.kind === 'thought').map(s => (s.did ?? []).map(d => ({ name: d.name, input: d.input as Record<string, unknown> })))
+
+/**
+ * walker: walks and looks, and cares for his body. The life of today.
+ * homebody: the good sense of wander.ts, with its work.
+ * tinkerer: cares for his body, and in free time does a random act with random things. It is the measure of what the world can answer.
+ * replay: the moves of a saved life again. After its end he rests.
+ */
+export const POLICIES: Record<'walker' | 'homebody' | 'tinkerer' | 'replay', (o?: { from?: string }) => Policy> = {
+  walker: () => { const body = new Hands(); return (w, chance) => { const m = body.step(w, chance, 'body'); return m.length ? m : walks(w, chance) } },
+  homebody: () => { const all = new Hands(); return (w, chance) => { const m = all.step(w, chance); return m.length ? m : rest(chance) } },
+  tinkerer: () => { const body = new Hands(); return (w, chance) => { const m = body.step(w, chance, 'body'); return m.length ? m : tries(w, chance) } },
+  replay: o => {
+    if (!o?.from) throw new Error('A replay needs the folder of a saved life: from=folder')
+    const all = savedMoves(o.from)
+    return (_, chance, n) => (n < all.length ? all[n]! : rest(chance))
+  },
+}
+
+const NIGHT = JSON.stringify({ dream: '', stays: [], i_am: '', wishes: [], no_longer_true: [] }) // he sleeps without a dream, and nothing of the day stays by choice
+/** A Client for Mind: each request gets the moves of the policy as tool_use blocks, with a usage of 0 tokens. The request of the night gets an empty dream. */
+export function scripted(world: () => World, policy: Policy, chance: () => number): Client {
+  let n = 0
+  return { messages: { async create(p) {
+    const night = !!p.output_config?.format, id = night ? 'night' : `t${n}`, moves = night ? [] : policy(world(), chance, n++)
+    const content = moves.length ? moves.map((m, i) => ({ type: 'tool_use', id: `${id}_${i}`, name: m.name, input: m.input })) : [{ type: 'text', text: night ? NIGHT : '...' }]
+    return { id, type: 'message', role: 'assistant', model: p.model, content, stop_reason: moves.length ? 'tool_use' : 'end_turn', stop_sequence: null, usage: { input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, cache_creation: null } } as unknown as Anthropic.Message
+  } } }
+}
