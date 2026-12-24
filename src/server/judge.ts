@@ -3,10 +3,9 @@
  * What it says becomes a law only after the checks in code: no kilos out of nothing, no number outside the limits, no sentence that may not reach him.
  */
 import type Anthropic from '@anthropic-ai/sdk'
-import { SAME } from '../shared/canon.ts'
 import { ACTIONS, list } from '../shared/craft.ts'
 import { mayReachHim } from '../shared/grow.ts'
-import { covers, keyOf, type Input, type Law, type Need, type Output, type Question } from '../shared/laws.ts'
+import { keyOf, MOST_OF, real, type Input, type Law, type Need, type Output, type Question } from '../shared/laws.ts'
 import { HUES, LIMITS, SHAPES, type Heat, type Hue, type Kind, type Matter, type Prop, type ShapeBase } from '../shared/matter.ts'
 import { counted, priceOf, worst, type Purse } from './cost.ts'
 import type { LawBook } from './lawbook.ts'
@@ -30,7 +29,7 @@ const PROPS = Object.keys(MEANS) as Prop[]
 const USUAL: Partial<Record<Prop, [number, number]>> = { kg: [0.001, 60], melts: [0, 5], fires: [0, 5], food: [0, 60], drink: [0, 60], keeps: [0, 2000], fuel: [0, 10] }
 /** The most that one kilo can give. Nuts, fruit and resin are the best that the land has, and stay under it. */
 const A_KILO: Partial<Record<Prop, number>> = { food: 100, drink: 60, fuel: 10 }
-const MOST_N = 60, MOST_GIVES = 4, MOST_USES = 12, MOST_THINGS = 8, MOST_PROPS = 14, LEAST_HOURS = 0.1, MOST_HOURS = 12
+const MOST_N = 60, MOST_GIVES = 4, MOST_USES = 12, MOST_PROPS = 14, LEAST_HOURS = 0.1, MOST_HOURS = 12
 /** Nobody can make these: they lie at places with a story. By their id, because their real name is another one. */
 const OLD = new Set(['old knife', 'axe head'])
 
@@ -70,6 +69,8 @@ const FORM = row({
 const NAME = /^[a-z][a-z' -]{1,39}$/
 /** A name of a kind, or it throws: whatever else is in that place never goes out. */
 const nameOf = (is: string) => { if (typeof is !== 'string' || !NAME.test(is)) throw new TypeError('This is not the name of a kind.'); return is }
+/** A colour, by its name or by its place in the list. */
+const hueOf = (v: unknown) => { const hue = typeof v === 'number' ? HUES[v] : HUES.find(h => h === v); return hue && { hue } }
 const near = (v: number) => Math.round(v * 1000) / 1000
 
 /**
@@ -82,7 +83,7 @@ export function asks(q: Question, model: string): Anthropic.MessageCreateParamsN
   if (![0, 1, 2, 3, 4, 5].includes(heat) || !['open', 'closed', 'blown'].includes(air)) throw new TypeError('These are no surroundings.')
   const things = q.of.map(o => ({
     is: nameOf(o.is), n: Number(o.n), kg: near(Number(o.kg)),
-    ...((HUES as readonly unknown[]).includes(o.props.hue) && { hue: o.props.hue }),
+    ...hueOf(o.props.hue),
     ...Object.fromEntries(PROPS.flatMap(p => { const v = o.props[p] as unknown; return typeof v === 'number' && Number.isFinite(v) ? [[p, near(v)]] : [] })),
   }))
   const asked = { act: q.act, things, around: { heat, water: !!water, air, ...(vessel !== undefined && { in: nameOf(vessel) }), light: !!light } }
@@ -140,7 +141,7 @@ function propsOf(raw: Partial<Record<Prop, number>>, kg: number): Partial<Record
 }
 /** One name for the same real thing, as the world has it already when it does. */
 function realName(is: string, matter: Matter): string {
-  const plain = is.toLowerCase().trim().replace(/\s+/g, ' ').replace(/^(an?|the|some) /, ''), same = Object.hasOwn(SAME, plain) ? SAME[plain]! : plain
+  const same = real(is.toLowerCase().trim().replace(/\s+/g, ' ').replace(/^(an?|the|some) /, ''))
   if (!NAME.test(same)) return ''
   for (const n of [same, same.replace(/s$/, ''), `${same}s`]) { const k = matter.byIs(n); if (k) return k.is }
   return same
@@ -237,9 +238,8 @@ export class Judge {
   #room(usd: number): boolean {
     const { purse, book, day } = this.#o
     if (purse.empty) return false
-    const t: { spent: number; asked: number; day?: string } = book.today
-    if (t.day !== undefined && t.day !== day()) return usd <= purse.limit * JUDGE_SHARE // the book still counts the day before
-    return t.asked < JUDGE_MOST && t.spent + usd <= purse.limit * JUDGE_SHARE + 1e-9
+    const { spent, asked } = book.today.day === day() ? book.today : { spent: 0, asked: 0 } // the book learns of a new day only when something is paid
+    return asked < JUDGE_MOST && spent + usd <= purse.limit * JUDGE_SHARE + 1e-9
   }
   /** Can it ask now? Not when the day's money of the judge is gone, the purse is empty, the count is full, or a question is on its way. */
   get can(): boolean { return !this.#running && this.#room(this.#usual) }
@@ -263,11 +263,10 @@ export class Judge {
     const { purse, book, matter, model, now, day } = this.#o, kindOf = (is: string) => matter.byIs(is)
     const wall = (why: 'no money' | 'no answer' | 'refused') => { book.wall(q, why, now()); book.save(); return undefined }
     // A law that is off, or that needs more than he holds, is an answer too.
-    const plenty: Question = { ...q, of: q.of.map(o => ({ ...o, n: 1000 })) }, known = book.all.filter(l => covers({ ...l, on: true }, plenty, kindOf))
-    if (known.length) return known.find(l => l.on && covers(l, q, kindOf)) ?? wall('refused')
+    if (book.knows({ ...q, of: q.of.map(o => ({ ...o, n: 1000 })) })) return book.find(q)?.law ?? wall('refused')
     if (book.open.some(o => o.key === key && o.why === 'refused')) return wall('refused')
     // Only names that the world itself gave go out, and no law speaks about a whole heap of things.
-    if (![...q.of.map(o => o.is), ...(q.around.vessel === undefined ? [] : [q.around.vessel])].every(kindOf) || new Set(q.of.map(o => o.is)).size > MOST_THINGS) return wall('refused')
+    if (![...q.of.map(o => o.is), ...(q.around.vessel === undefined ? [] : [q.around.vessel])].every(kindOf) || new Set(q.of.map(o => o.is)).size > MOST_OF) return wall('refused')
     if (!free || this.#silent.get(key) === day()) return wall('no answer')
     let body: ReturnType<typeof asks>
     try { body = asks(q, model) } catch { return wall('refused') }

@@ -1,52 +1,19 @@
 /** The judge: what goes out, what comes back, the checks, the money, and the bench with a client that costs nothing. */
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-import { registerHooks } from 'node:module'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import type Anthropic from '@anthropic-ai/sdk'
 import { APIConnectionError, APIConnectionTimeoutError } from '@anthropic-ai/sdk'
+import { asks, Judge, JUDGE_MOST, JUDGE_SHARE, JUDGE_TOKENS, lawOf, mostFor, plainSees, read, type Answer, type JudgeParts } from '../src/server/judge.ts'
+import { LawBook } from '../src/server/lawbook.ts'
 import { ACTIONS, actOf, parse, STUFF } from '../src/shared/craft.ts'
 import { mayReachHim } from '../src/shared/grow.ts'
-import type { Law, Question } from '../src/shared/laws.ts'
-import type { Kind, Matter, Prop } from '../src/shared/matter.ts'
-import type { Answer, JudgeParts } from '../src/server/judge.ts'
-import type { LawBook } from '../src/server/lawbook.ts'
-import { EXTRA, GOLDEN, type Golden } from './judge/golden.ts'
-
-// While the laws and the table of matter are not built, small stand-ins made from the contract take their place. The day the real ones are there, these tests run on them.
-const LAWS = `
-export const keyOf = q => JSON.stringify([q.act, q.of.map(o => o.is).sort(), q.around.heat, q.around.water, q.around.air, q.around.vessel ?? '', q.around.light])
-export function covers(l, q, kindOf) {
-  const a = l.around, o = q.around
-  if (l.act !== q.act || l.inputs.length !== q.of.length || (a.heat && (o.heat < a.heat[0] || o.heat > a.heat[1])) || (a.water !== undefined && a.water !== o.water) || (a.air && !a.air.includes(o.air)) || (a.light !== undefined && a.light !== o.light)) return
-  if (a.vessel && !a.vessel.length) { if (o.vessel) return } else if (a.vessel) { const k = o.vessel && kindOf(o.vessel); if (!k || !a.vessel.every(n => (k[n.prop] ?? 0) >= (n.least ?? -Infinity) && (k[n.prop] ?? 0) <= (n.most ?? Infinity))) return }
-  const rounds = Math.min(...l.inputs.map(i => { const h = q.of.find(o => o.is === i.is); return !h || h.n < i.n ? 0 : i.stays ? Infinity : Math.floor(h.n / i.n) }))
-  return rounds > 0 ? { rounds } : undefined
-}
-export function lawful(l, kindOf) {
-  const into = l.inputs.reduce((s, i) => s + (i.stays ? 0 : i.n * kindOf(i.is).kg), 0), out = l.gives.reduce((s, g) => s + g.n * (kindOf(g.is)?.kg ?? g.make.props.kg), 0)
-  if (out > into + 1e-9) return 'more kilos'
-  if (![...l.inputs, ...l.gives].every(o => Number.isInteger(o.n) && o.n > 0)) return 'no whole pieces'
-  if (!(l.hours > 0)) return 'no time'
-  return l.gives.every(g => kindOf(g.is) || (g.make && g.make.props.kg > 0)) || 'nothing to make it from'
-}`
-const MATTER = `
-import { STUFF } from './craft.ts'
-export const HUES = ['white', 'grey', 'black', 'brown', 'red', 'orange', 'yellow', 'green', 'blue', 'violet', 'clear'], SHAPES = ['lump', 'grain', 'rod', 'sheet', 'block', 'vessel', 'thread', 'drop', 'ring', 'plate'], LIMITS = {}
-const IS = { 'soft pot': 'wet clay pot', 'dry pot': 'dry clay pot', pot: 'fired clay pot', 'berry colour': 'berry juice', grubs: 'insect larvae', 'old knife': 'iron knife', 'axe head': 'iron axe head' }
-export class Matter {
-  #all = new Map()
-  byIs(is) { const id = Object.keys(IS).find(k => IS[k] === is) ?? is; return this.#all.get(is) ?? (STUFF[id] ? { ...STUFF[id], id, is: IS[id] ?? id, shape: 'lump', depth: 0, of: [], at: 0 } : undefined) }
-  add(k, at) { const kind = { one: 'thing', many: 'things', ...k, id: '~' + this.#all.size.toString(36), at }; this.#all.set(k.is, kind); return kind }
-}`
-registerHooks({ load(url, context, next) {
-  const fake = url.endsWith('/src/shared/laws.ts') ? LAWS : url.endsWith('/src/shared/matter.ts') ? MATTER : undefined
-  return fake && readFileSync(new URL(url), 'utf8').includes('not built yet') ? { format: 'module', source: fake, shortCircuit: true } : next(url, context)
-} })
-const { asks, Judge, JUDGE_MOST, JUDGE_SHARE, JUDGE_TOKENS, lawOf, mostFor, plainSees, read } = await import('../src/server/judge.ts')
-const { bench, linesOf, matterOf, means, mostOf, nameOf } = await import('../tools/judge-bench.ts')
-const { covers, keyOf, lawful } = await import('../src/shared/laws.ts')
-const { HUES, LIMITS, SHAPES } = await import('../src/shared/matter.ts')
+import { apply, covers, keyOf, kindFrom, lawful, type Law, type Question } from '../src/shared/laws.ts'
+import { HUES, LIMITS, SHAPES, type Matter, type Prop } from '../src/shared/matter.ts'
+import { bench, linesOf, means, mostOf, nameOf } from '../tools/judge-bench.ts'
+import { EXTRA, GOLDEN, matterOf, type Golden } from './judge/golden.ts'
 
 const SONNET = 'claude-sonnet-5-6', HAIKU = 'claude-haiku-5-5'
 const golden = (name: string) => { const g = GOLDEN.find(g => nameOf(g).startsWith(name)); assert(g, name); return g }
@@ -120,12 +87,12 @@ test('a law of it: kilos are cut, a made thing never weighs more, and what is kn
   const l = whole(law({}))
   assert.deepEqual(l.inputs, [{ as: 'thing0', is: 'sand', n: 4 }, { as: 'thing1', is: 'soda ash', n: 1 }])
   assert.deepEqual([l.gives, l.around, l.source, l.at, l.model], [[{ is: 'glass', n: 1 }], { heat: [4, 4], water: false, air: ['blown'], light: true, vessel: [] }, 'judge', 7, SONNET])
-  // 1.4 kilos go in. The known glass is 0.3 a piece, whatever the judge says, so at most 4 come out.
-  assert.deepEqual(whole(law({ gives: [item('glass', 50, { kg: 0.001 })] })).gives, [{ is: 'glass', n: 4 }])
+  // 2.2 kilos go in. The known glass is 0.3 a piece, whatever the judge says, so at most 7 come out.
+  assert.deepEqual(whole(law({ gives: [item('glass', 50, { kg: 0.001 })] })).gives, [{ is: 'glass', n: 7 }])
   const made = whole(law({ gives: [item('frit', 2, { kg: 40 })] })).gives[0]!
-  assert.equal(made.n, 2); assert(made.make!.props.kg! <= 0.7 && made.make!.props.kg! > 0.69)
+  assert.equal(made.n, 2); assert(made.make!.props.kg! <= 1.1 && made.make!.props.kg! > 1.09)
   // Exact kilos lose no piece to the dust of the numbers.
-  assert.equal(whole(law({ uses: [{ is: 'sand', n: 3 }], gives: [item('glass', 3)] })).gives[0]!.n, 3)
+  assert.equal(whole(law({ uses: [{ is: 'sand', n: 3 }], gives: [item('glass', 5)] })).gives[0]!.n, 5)
   // Too little for one piece: one round needs more of the same.
   const more = whole(law({ uses: [{ is: 'soda ash', n: 1 }], gives: [item()] }))
   assert.deepEqual([more.inputs, more.gives], [[{ as: 'thing0', is: 'sand', n: 1, stays: true }, { as: 'thing1', is: 'soda ash', n: 2 }], [{ is: 'glass', n: 1 }]])
@@ -174,45 +141,46 @@ test('5000 random answers: each is refused, or it is a lawful law with every num
     const into = law.inputs.reduce((s, o) => s + ('is' in o && !o.stays ? o.n * m.byIs(o.is)!.kg : 0), 0), out = law.gives.reduce((s, o) => s + o.n * (o.make?.props.kg ?? m.byIs(o.is)!.kg), 0)
     assert(out <= into + 1e-9, `${into} in, ${out} out`)
     if (a.gives.some(o => o.props.kg! > 100)) cut++
-    for (const o of law.gives) for (const [p, v] of Object.entries(o.make?.props ?? {})) { const [least, most] = LIMITS[p] ?? (p === 'kg' ? [0.001, 60] : ['food', 'fuel', 'keeps', 'melts', 'fires'].includes(p) ? [0, 2000] : [0, 1]); assert((v as number) >= least && (v as number) <= most, `${p} ${v}`) }
+    for (const o of law.gives) for (const [p, v] of Object.entries(o.make?.props ?? {})) { const [least, most] = LIMITS[p]!; assert((v as number) >= least && (v as number) <= most, `${p} ${v}`) }
   }
   assert(laws > 2000 && cut > 300, `${laws} laws, ${cut} cut`)
 })
 
-/** A book of laws as the contract says, without a disk. Like the real one, it learns of a new day only from paid(), and says which day it counts. */
-class Book {
-  all: Law[] = []; open: { key: string; q: Question; why: string; times: number }[] = []; today = { spent: 0, asked: 0, day: '' }; saves = 0
-  matter: Matter
-  constructor(matter: Matter) { this.matter = matter }
-  add(l: Omit<Law, 'id' | 'used' | 'on'>) { const law = { ...l, id: `j:${this.all.length}`, used: 0, on: true }, ok = lawful(law, is => this.matter.byIs(is)); if (ok !== true) return ok; this.all.push(law); return law }
-  wall(q: Question, why: string) { const key = keyOf(q), had = this.open.find(o => o.key === key); if (had) { had.times++; had.why = why } else this.open.push({ key, q, why, times: 1 }) }
-  paid(usd: number, day: string) { const t = this.today.day === day ? this.today : { spent: 0, asked: 0 }; this.today = { spent: t.spent + usd, asked: t.asked + 1, day } }
-  save() { this.saves++ }
-}
 const purse = (limit = 1, spent = 0) => ({ limit, today: spent, get empty() { return this.today >= this.limit }, pay(usd: number) { this.today += usd } })
 type Fake = (p: Anthropic.MessageCreateParamsNonStreaming) => Anthropic.Message | Promise<Anthropic.Message>
-function setup(t: TestContext, answer: Fake = () => message(form()), more: Partial<JudgeParts> & { book?: LawBook } = {}) {
-  const said = t.mock.method(console, 'error', () => {}).mock, matter = matterOf(), book = new Book(matter), sent: Anthropic.MessageCreateParamsNonStreaming[] = [], when = { day: 'Monday' }, p = purse()
-  const parts: JudgeParts = { client: { messages: { create: async b => { sent.push(b); return answer(b) } } }, purse: p, model: SONNET, book: book as unknown as LawBook, matter, now: () => 5, day: () => when.day, ...more }
-  return { judge: new Judge(parts), parts, book, sent, when, purse: p, said }
+function setup(t: TestContext, answer: Fake = () => message(form()), more: Partial<JudgeParts> = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'judge-')); t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const said = t.mock.method(console, 'error', () => {}).mock, matter = matterOf(), book = new LawBook(dir, matter), sent: Anthropic.MessageCreateParamsNonStreaming[] = [], when = { day: 'Monday' }, p = purse()
+  const parts: JudgeParts = { client: { messages: { create: async b => { sent.push(b); return answer(b) } } }, purse: p, model: SONNET, book, matter, now: () => 5, day: () => when.day, ...more }
+  return { judge: new Judge(parts), dir, parts, book, sent, when, purse: p, said }
 }
-/** Questions that are all different. */
-const many = (n: number) => { const all = GOLDEN.slice(0, n).map(g => g.q); assert.equal(all.length, n); return all }
+/** Questions that are all different, and that no law of the canon answers. */
+const many = (() => { const dir = mkdtempSync(join(tmpdir(), 'judge-')), book = new LawBook(dir, matterOf()), all = GOLDEN.map(g => g.q).filter(q => q !== SAND && !book.knows(q)); rmSync(dir, { recursive: true }); return (n: number) => { assert(all.length >= n); return all.slice(0, n) } })()
+const judged = (b: LawBook) => b.all.filter(l => l.source === 'judge')
 
 test('it asks once, the law goes into the book, and what was answered is never asked again', async t => {
-  const { judge, book, sent, when, purse: p } = setup(t), law = await judge.decide(SAND)
-  assert.equal(law, book.all[0]); assert.equal(sent.length, 1); assert(book.saves > 0)
+  const { judge, dir, parts, book, sent, when, purse: p } = setup(t); assert(!existsSync(join(dir, 'laws.json'))); const law = await judge.decide(SAND)
+  assert.deepEqual(judged(book), [law]); assert.equal(sent.length, 1)
   assert(Math.abs(p.today - (2000 * 2 + 300 * 10) / 1e6) < 1e-12); assert.deepEqual(book.today, { spent: p.today, asked: 1, day: when.day })
   assert.equal(await judge.decide(SAND), law) // it covers the same question, so no money goes
-  book.all[0] = { ...law!, on: false }
+  book.turn(law!.id, false)
   assert.equal(await judge.decide(SAND), undefined) // the owner switched it off: no law, and no new question
-  const few = { ...SAND, of: SAND.of.map(o => ({ ...o, n: 1 })) }; book.all[0] = law!
+  const few = { ...SAND, of: SAND.of.map(o => ({ ...o, n: 1 })) }; book.turn(law!.id, true)
   assert.equal(await judge.decide(few), undefined) // the answer is there, he only holds too little
+  const later = new LawBook(dir, parts.matter); assert.deepEqual(later.today, { spent: p.today, asked: 1, day: 'Monday' }) // the file has it all
+  assert.deepEqual(await new Judge({ ...parts, book: later }).decide(SAND), law)
   assert.equal(sent.length, 1)
+})
+test('what a judge found can be used, and what came of it can be asked about', async t => {
+  const { judge, book, parts: { matter } } = setup(t, () => message(form({ gives: [item('odd frit', 1, { kg: 9 })] }))), law = (await judge.decide(SAND))!, kindOf = (is: string) => matter.byIs(is)
+  assert.equal(book.find(SAND)!.law, law)
+  const r = apply(law, SAND, 1, kindOf), k = matter.add(kindFrom(r.gives[0]!, r.uses, kindOf, law.id)!, 5)
+  assert.deepEqual([k.is, k.of, k.law, k.depth, k.clear], ['odd frit', ['sand', 'soda ash'], law.id, 1, 0.9])
+  assert((await judge.decide({ ...SAND, act: 'hit', of: [{ is: 'odd frit', n: 1, kg: k.kg, props: { clear: 0.9, hue: HUES.indexOf('clear') } }] })) !== undefined || book.open.length)
 })
 test('an answer that can be no law is a wall, and is not asked again, also after a restart', async t => {
   for (const f of ['no form', form({ uses: [] }), form({ gives: [item('axe head')] })]) {
-    const { judge, book, sent, parts, when, purse: p } = setup(t, () => message(f))
+    const { book, judge, sent, parts, when, purse: p } = setup(t, () => message(f))
     assert.equal(await judge.decide(SAND), undefined); assert.deepEqual(book.open.map(o => o.why), ['refused']); assert(p.today > 0)
     when.day = 'Tuesday'
     assert.equal(await new Judge(parts).decide(SAND), undefined); assert.equal(sent.length, 1); assert.equal(book.open[0]!.times, 2)
@@ -237,9 +205,9 @@ test('when nobody answers it is a wall, he can ask again on another day, and a l
   fail = undefined; when.day = 'Thursday'; assert((await judge.decide(SAND))!.gives.length)
 })
 test('decide never throws, whatever breaks', async t => {
-  const { parts, said } = setup(t), boom = () => { throw new Error('the disk is full') }, book = parts.book as unknown as Book
+  const { parts, said } = setup(t), boom = () => { throw new Error('the disk is full') }, book = parts.book
   assert.equal(await new Judge(parts).decide(undefined as unknown as Question), undefined)
-  assert.equal(await new Judge(parts).decide({ ...SAND, of: [{ ...SAND.of[0]!, is: 'unknown thing' }] }), undefined); assert.equal(book.open.at(-1)!.why, 'refused')
+  assert.equal(await new Judge(parts).decide({ ...SAND, of: [{ is: 'unknown thing', n: 1, kg: 1, props: {} }] }), undefined); assert.equal(book.open.at(-1)!.why, 'refused')
   book.add = boom; assert.equal(await new Judge(parts).decide(SAND), undefined)
   book.save = boom; book.wall = boom; const last = new Judge(parts); assert.equal(await last.decide(many(3)[2]!), undefined); assert(last.can)
   assert(said.callCount() >= 3)
@@ -251,7 +219,7 @@ test('it can not ask: at its share of the day, at the count, with an empty purse
   for (const q of many(30)) await a.judge.decide(q)
   assert(!a.judge.can); assert(a.book.today.spent <= JUDGE_SHARE && a.book.today.spent > JUDGE_SHARE * 0.7, String(a.book.today.spent)); assert(a.sent.length < JUDGE_MOST)
   assert(a.book.open.some(o => o.why === 'no money'))
-  a.when.day = 'Tuesday'; a.purse.today = 0
+  a.when.day = 'Tuesday'; a.purse.today = 0; assert.equal(a.book.today.day, 'Monday')
   assert(a.judge.can) // a new day, though nobody told the book
   const open = many(30).find(q => a.book.open.some(o => o.why === 'no money' && o.key === keyOf(q)))!, before = a.sent.length
   await a.judge.decide(open); assert.equal(a.sent.length, before + 1) // a question without money was never asked, so now it is

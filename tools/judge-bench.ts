@@ -7,10 +7,9 @@ import Anthropic from '@anthropic-ai/sdk'
 import { counted, hasPrice, priceOf } from '../src/server/cost.ts'
 import { asks, lawOf, mostFor, read, type Answer } from '../src/server/judge.ts'
 import type { Client } from '../src/server/mind.ts'
-import { SAME } from '../src/shared/canon.ts'
-import { lawful } from '../src/shared/laws.ts'
-import { Matter } from '../src/shared/matter.ts'
-import { ALSO, EXTRA, GOLDEN, type Golden } from '../test/judge/golden.ts'
+import { lawful, real } from '../src/shared/laws.ts'
+import type { Matter } from '../src/shared/matter.ts'
+import { ALSO, GOLDEN, matterOf, type Golden } from '../test/judge/golden.ts'
 
 const AT_ONCE = 4
 const plain = (is: string) => is.toLowerCase().trim().replace(/^(an?|the|some) /, '').replace(/-/g, ' ')
@@ -19,7 +18,7 @@ const one = (is: string) => is.replace(/s$/, '')
 export function means(said: string, meant: string): boolean {
   const s = ` ${one(plain(said))}`
   // The world has its own word for some of them, and an answer comes back with that one.
-  return [meant, ...(Object.hasOwn(ALSO, meant) ? ALSO[meant]! : [])].flatMap(n => (Object.hasOwn(SAME, n) ? [n, SAME[n]!] : [n])).some(n => s.endsWith(` ${one(n)}`))
+  return [meant, ...(Object.hasOwn(ALSO, meant) ? ALSO[meant]! : [])].flatMap(n => [n, real(n)]).some(n => s.endsWith(` ${one(n)}`))
 }
 /** What came of one question. gives: after the checks. law: false when the checks let no law through. */
 export type Verdict = { happens: boolean; gives: string[]; law: boolean; cut: boolean; broke: boolean }
@@ -30,12 +29,6 @@ export function right(g: Golden, v: Verdict): boolean {
 export type Score = { asked: number; lost: number; right: number; of: number; magic: number; magicOf: number; same: number; pairs: number; cut: number; broke: number; usd: number; full: boolean; wrong: string[] }
 export const nameOf = ({ q: { act, of, around: o } }: Golden) => `${act} ${of.map(t => `${t.n} ${t.is}`).join(', ')}, heat ${o.heat}${o.water ? ', water' : ''}${o.air === 'open' ? '' : `, ${o.air}`}${o.vessel ? `, in a ${o.vessel}` : ''}`
 
-/** The table of a world that knows all kinds of the questions. */
-export function matterOf(): Matter {
-  const matter = new Matter()
-  for (const [is, { shape = 'lump', ...props }] of Object.entries(EXTRA)) matter.add({ ...props, is, shape, depth: 0, of: [] }, 0)
-  return matter
-}
 /** What all questions together can cost at most. */
 export const mostOf = (model: string, times: number, golden: readonly Golden[] = GOLDEN) => times * golden.reduce((sum, g) => sum + mostFor(asks(g.q, model)), 0)
 

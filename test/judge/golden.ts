@@ -1,26 +1,25 @@
 /**
  * The golden questions of bet B: what a good judge must answer. Each answer is plain nature that any book tells, with the heat steps of matter.ts.
  * Left out on purpose, because good books or good eyes differ: which way he cuts wood, stones in a fire (some crack), wet clay in a fire (it can burst), sparks and friction fire,
- * what only melts and is the same stuff afterwards, wax and fat in a flame, seeds that need weeks, rust, leaves that rot, lime that hardens in the air, bruised leaves, and all food that goes bad.
+ * what only melts and is the same stuff afterwards, wax and fat in a flame, seeds that need weeks, rust, leaves that rot, salt in open water, where it is only gone, lime that hardens in the air, bruised leaves, and all food that goes bad.
  * So nothing that he plants gives something new here: what truly grows needs weeks.
  */
-import { STUFF, type Stuff } from '../../src/shared/craft.ts'
+import { CANON_KINDS } from '../../src/shared/canon.ts'
+import type { Stuff } from '../../src/shared/craft.ts'
 import type { Question } from '../../src/shared/laws.ts'
-import type { Heat, More, Prop, ShapeBase } from '../../src/shared/matter.ts'
+import { Matter, type Heat, type More, type ShapeBase } from '../../src/shared/matter.ts'
 
 export type Golden = { q: Question; happens: boolean; gives?: string[]; never?: string[]; magic?: true } // gives: the "is" that must come out. never: what must not
 type Raw = Omit<Stuff, 'one' | 'many'> & More & { shape?: ShapeBase }
 
-/** The kinds of the questions that the fixed table does not have. */
+/** The kinds of the questions that neither the fixed table nor the canon has. */
 export const EXTRA: Readonly<Record<string, Raw>> = {
-  sand: { kg: 0.3, grain: 1, hard: 0.7, hue: 'yellow', shape: 'grain' }, salt: { kg: 0.2, grain: 0.9, dissolves: 1, salt: 1, hue: 'white', shape: 'grain' },
-  chalk: { kg: 0.5, brittle: 0.7, hard: 0.2, dye: 0.4, fires: 3, hue: 'white' }, shell: { kg: 0.05, hard: 0.5, brittle: 0.6, fires: 3, hue: 'white', shape: 'sheet' },
   quicklime: { kg: 0.4, bites: 0.8, brittle: 0.8, hue: 'white' }, 'slaked lime': { kg: 0.4, bites: 0.5, grain: 0.8, hue: 'white', shape: 'grain' }, gypsum: { kg: 0.8, hard: 0.2, brittle: 0.6, fires: 2, hue: 'white' }, 'plaster powder': { kg: 0.4, grain: 0.9, hue: 'white', shape: 'grain' },
   'iron ore': { kg: 1.5, hard: 0.6, heavy: 0.9, hue: 'red' }, 'copper ore': { kg: 1, hard: 0.4, heavy: 0.8, dye: 0.4, hue: 'green' }, 'tin ore': { kg: 1.2, hard: 0.6, heavy: 0.9, hue: 'brown' }, 'lead ore': { kg: 1.5, hard: 0.3, heavy: 1, shine: 0.7, hue: 'grey' },
   copper: { kg: 0.5, heavy: 0.9, hard: 0.4, shine: 0.8, conducts: 1, bend: 0.6, melts: 4, hue: 'orange' }, tin: { kg: 0.5, heavy: 0.8, hard: 0.2, shine: 0.7, conducts: 0.5, melts: 2, hue: 'grey' }, iron: { kg: 0.5, heavy: 0.9, hard: 0.7, shine: 0.4, conducts: 0.5, melts: 5, hue: 'grey' },
   gold: { kg: 0.2, heavy: 1, hard: 0.2, shine: 1, conducts: 0.9, bend: 0.8, melts: 4, hue: 'yellow' }, lead: { kg: 0.8, heavy: 1, hard: 0.1, melts: 2, bend: 0.7, hue: 'grey' }, lodestone: { kg: 0.4, hard: 0.6, heavy: 0.9, pulls: 0.8, hue: 'black' },
-  glass: { kg: 0.3, clear: 0.9, hard: 0.7, brittle: 1, shine: 0.6, melts: 4, hue: 'clear' }, 'soda ash': { kg: 0.2, grain: 0.8, dissolves: 1, bites: 0.4, hue: 'white', shape: 'grain' }, ash: { kg: 0.05, grain: 1, soft: 0.3, hue: 'grey', shape: 'grain' },
-  'yellow earth': { kg: 0.4, grain: 0.6, dye: 0.8, fires: 2, hue: 'yellow' }, 'red earth': { kg: 0.4, grain: 0.4, dye: 0.9, hue: 'red' }, peat: { kg: 0.6, burns: 0.5, fuel: 1, hue: 'brown', shape: 'block' },
+  glass: { kg: 0.3, clear: 0.9, hard: 0.7, brittle: 1, shine: 0.6, melts: 4, hue: 'clear' }, 'soda ash': { kg: 0.2, grain: 0.8, dissolves: 1, bites: 0.4, hue: 'white', shape: 'grain' },
+  peat: { kg: 0.6, burns: 0.5, fuel: 1, hue: 'brown', shape: 'block' },
   bone: { kg: 0.3, hard: 0.6, stiff: 0.8, long: 0.3, hue: 'white', shape: 'rod' }, hide: { kg: 2, bend: 0.8, tight: 0.8, soft: 0.5, hue: 'brown', shape: 'sheet' }, 'hide scraps': { kg: 0.2, bend: 0.7, soft: 0.4, hue: 'brown' }, wool: { kg: 0.2, soft: 1, bend: 0.9, springy: 0.6, hue: 'white' },
   meat: { kg: 0.5, food: 18, keeps: 20, risk: 0.15, hue: 'red' }, egg: { kg: 0.06, food: 6, brittle: 0.8, risk: 0.05, hue: 'white' }, milk: { kg: 0.5, wet: 1, food: 8, drink: 15, keeps: 12, hue: 'white', shape: 'drop' }, 'sour juice': { kg: 0.2, wet: 1, bites: 0.2, drink: 4, hue: 'yellow', shape: 'drop' }, curds: { kg: 0.3, wet: 0.3, soft: 0.8, food: 14, keeps: 30, hue: 'white' },
   fat: { kg: 0.2, soft: 0.8, sticky: 0.4, burns: 0.8, fuel: 1, melts: 2, hue: 'white' }, lye: { kg: 0.3, wet: 1, bites: 0.8, hue: 'brown', shape: 'drop' }, beeswax: { kg: 0.2, soft: 0.5, sticky: 0.4, burns: 0.6, melts: 2, hue: 'yellow' }, honeycomb: { kg: 0.4, sticky: 0.8, food: 16, soft: 0.5, hue: 'yellow' }, honey: { kg: 0.3, wet: 0.6, sticky: 0.9, food: 25, dissolves: 1, hue: 'yellow', shape: 'drop' },
@@ -29,14 +28,20 @@ export const EXTRA: Readonly<Record<string, Raw>> = {
   'wet mud brick': { kg: 2, soft: 0.5, sticky: 0.5, heavy: 0.7, hue: 'brown', shape: 'block' }, 'dry clay': { kg: 1, brittle: 0.7, hard: 0.3, fires: 2, hue: 'brown' }, 'birch bark': { kg: 0.2, bend: 0.7, burns: 0.9, tight: 0.9, flat: 0.7, hue: 'white', shape: 'sheet' }, 'birch tar': { kg: 0.2, sticky: 0.9, burns: 0.8, tight: 1, melts: 1, hue: 'black' },
   'flax fibre': { kg: 0.1, long: 0.6, bend: 0.9, soft: 0.6, hue: 'yellow', shape: 'thread' }, 'plant pulp': { kg: 0.3, wet: 0.6, soft: 0.8, hue: 'white' }, feathers: { kg: 0.02, soft: 1, springy: 0.4, hue: 'grey' },
 }
-/** What some kinds of the fixed table really are. A question carries the real name. */
-const REAL: Readonly<Record<string, string>> = { 'wet clay pot': 'soft pot', 'dry clay pot': 'dry pot', 'fired clay pot': 'pot', 'berry juice': 'berry colour', 'insect larvae': 'grubs', 'iron knife': 'old knife' }
-/** Numbers of a kind, as a question carries them. */
-const rawOf = (is: string): Raw => {
-  if (Object.hasOwn(EXTRA, is)) return EXTRA[is]!
-  const s = STUFF[Object.hasOwn(REAL, is) ? REAL[is]! : is]
-  if (!s) throw new Error(`There is no kind "${is}".`)
-  return Object.fromEntries(Object.entries(s).filter(([, v]) => typeof v === 'number')) as Raw
+/** The table of a world that knows all kinds of the questions: the fixed ones, those of the canon, and the others. */
+export function matterOf(): Matter {
+  const m = new Matter()
+  for (const k of CANON_KINDS) m.add(k, 0)
+  for (const [is, { shape = 'lump', ...props }] of Object.entries(EXTRA)) m.add({ ...props, is, shape, depth: 0, of: [] }, 0)
+  return m
+}
+const ALL = matterOf()
+/** All that the world knows of a kind, as a question carries it. */
+function propsOf(is: string): { kg: number; props: Question['of'][number]['props'] } {
+  const k = ALL.byIs(is)
+  if (k?.is !== is) throw new Error(`There is no kind "${is}".`)
+  const { kg, id: _, is: _is, one: _one, many: _many, shape: _shape, depth: _depth, of: _of, at: _at, ...props } = k
+  return { kg, props: Object.fromEntries(Object.entries(props).filter(([p, v]) => typeof v === 'number' || p === 'hue')) }
 }
 
 /** Other good names for what must come out. The last words of an answer count, so "fine white salt" is salt, and "iron ore" is not iron. */
@@ -73,7 +78,7 @@ function ask(act: Question['act'], things: string, heat: Heat, where = ''): Ques
   const [round, vessel] = where.split('in:') as [string, string?], w = round.split(' ').filter(Boolean)
   for (const o of w) if (!['water', 'closed', 'blown', 'dark'].includes(o)) throw new Error(`"${o}" is nothing round a try.`)
   return {
-    act, of: things.split(', ').map(t => { const [, is, n] = /^(.+) (\d+)$/.exec(t)!, { kg, shape: _, ...props } = rawOf(is!); return { is: is!, n: Number(n), kg, props: props as Partial<Record<Prop, number>> } }),
+    act, of: things.split(', ').map(t => { const [, is, n] = /^(.+) (\d+)$/.exec(t)!; return { is: is!, n: Number(n), ...propsOf(is!) } }),
     around: { heat, water: w.includes('water'), air: w.includes('closed') ? 'closed' : w.includes('blown') ? 'blown' : 'open', ...(vessel && { vessel }), light: !w.includes('dark') },
   }
 }
@@ -93,11 +98,11 @@ const TRUE: Row[] = [
   ['cut', 'bark 2, sharp stone 1', 0, '', 'bark strips'], ['cut', 'hide 1, sharp stone 1', 0, '', 'hide strips'], ['cut', 'cloth 1, iron knife 1', 0, '', 'cloth strips'], ['cut', 'meat 1, sharp stone 1', 0, '', 'meat strips'], ['cut', 'pumpkins 1, iron knife 1', 0, '', 'pumpkin pieces'], ['cut', 'fish 1, iron knife 1', 0, '', 'fish pieces'],
   ['weave', 'reed 10', 0, '', 'reed mat'], ['weave', 'grass 10', 0, '', 'grass mat'], ['weave', 'thread 8', 0, '', 'cloth'], ['weave', 'vine 8', 0, '', 'basket'], ['weave', 'stick 12', 0, '', 'stick panel'],
   ['tie', 'stick 6, vine 1', 0, '', 'bundle of sticks'], ['tie', 'sharp stone 1, stick 1, rope 1', 0, '', 'stone axe'], ['tie', 'log 5, rope 4', 0, '', 'raft'], ['tie', 'grass 8, rope 1', 0, '', 'grass bundle'],
-  ['stack', 'ice 4', 1, '', 'water'], ['stack', 'salt 3', 0, 'water', 'brine'], ['lean', 'ice 2', 1, '', 'water'], ['lean', 'fish 2', 2, '', 'cooked fish'],
-  ['dig', 'quicklime 3', 0, 'water', 'slaked lime'], ['dig', 'salt 2', 0, 'water', 'brine'], ['spread', 'berry juice 2, cloth 1', 0, '', 'dyed cloth'], ['spread', 'fish 4, salt 2', 0, '', 'salted fish'], ['spread', 'birch tar 1, basket 1', 1, '', 'tarred basket'], ['spread', 'plaster powder 3', 0, 'water', 'set plaster'], ['spread', 'sea water 6', 1, '', 'salt'],
+  ['stack', 'ice 4', 1, '', 'water'], ['stack', 'salt 3', 0, 'water in:fired clay pot', 'brine'], ['lean', 'ice 2', 1, '', 'water'], ['lean', 'fish 2', 2, '', 'cooked fish'],
+  ['dig', 'quicklime 3', 0, 'water', 'slaked lime'], ['dig', 'quicklime 3, sand 6', 0, 'water', 'lime mortar'], ['spread', 'berry juice 2, cloth 1', 0, '', 'dyed cloth'], ['spread', 'fish 4, salt 2', 0, '', 'salted fish'], ['spread', 'birch tar 1, basket 1', 1, '', 'tarred basket'], ['spread', 'plaster powder 3', 0, 'water', 'set plaster'], ['spread', 'sea water 6', 1, '', 'salt'],
   ['press', 'clay 3, grass 2', 0, 'water', 'clay and grass'], ['press', 'berries 6', 0, '', 'berry juice'], ['press', 'fruit 4', 0, '', 'fruit juice'], ['press', 'snow 4', 0, '', 'packed snow'], ['press', 'curds 3', 0, '', 'pressed curds'], ['press', 'flour 3', 0, 'water', 'dough'], ['press', 'slaked lime 2, sand 4', 0, 'water', 'lime mortar'], ['press', 'honeycomb 2', 0, '', 'honey'], ['press', 'plant pulp 3', 1, '', 'paper'],
-  ['throw', 'quicklime 2', 0, 'water', 'slaked lime'], ['throw', 'glass 1, stone 1', 0, '', 'broken glass'], ['throw', 'egg 1, stone 1', 0, '', 'broken egg'], ['throw', 'grass 4', 2, '', 'ash'],
-  ['float', 'salt 3', 0, 'water', 'brine'], ['float', 'honey 2', 0, 'water', 'honey water'],
+  ['throw', 'quicklime 2', 0, 'water in:fired clay pot', 'slaked lime'], ['throw', 'glass 1, stone 1', 0, '', 'broken glass'], ['throw', 'egg 1, stone 1', 0, '', 'broken egg'], ['throw', 'grass 4', 2, '', 'ash'],
+  ['float', 'salt 3', 0, 'water in:fired clay pot', 'brine'], ['float', 'honey 2', 0, 'water in:fired clay pot', 'honey water'],
   ['roll', 'flax fibre 4', 0, '', 'thread'], ['roll', 'grass 4', 0, '', 'rope'], ['roll', 'snow 3', 0, '', 'packed snow'], ['blow', 'glass 2', 4, 'blown', 'glass vessel'],
 ]
 /** Nothing new comes of these. */
