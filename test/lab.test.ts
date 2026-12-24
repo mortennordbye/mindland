@@ -1,10 +1,11 @@
 /** The lab: lives without a model through the real Mind, and the one measure. All later work is judged by it, so it must be the same each time and hard to fool. */
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
+import { checkFolder, mainOf, realFolders } from '../tools/trial.ts'
 import { DAY, HOUR } from '../src/shared/clock.ts'
 import type { Kind } from '../src/shared/matter.ts'
 import { live } from '../tools/grow-lives.ts'
@@ -49,6 +50,9 @@ test('a tinkerer tries on each day, with acts and things of many kinds, and says
 test('a replay does the same acts again, and the same comes of them', async () => {
   const { m, dir } = await tinker(), again = await run(POLICIES.replay({ from: dir }), 2)
   assert.deepEqual(story(again.dir), story(dir)); assert.deepEqual(again.m, m)
+  // An answer that the mind threw away stands in the log with its acts, but without what came of them.
+  const saved = folder(); mkdirSync(saved); writeFileSync(join(saved, 'journal.jsonl'), [{ id: 1, kind: 'thought', did: [{ name: 'sleep', input: {} }] }, { id: 2, kind: 'thought', did: [{ name: 'drink', input: {}, result: 'There is no water within reach.', ok: true }, { name: 'rest', input: { minutes: 5 } }] }].map(o => JSON.stringify(o)).join('\n'))
+  const moves = POLICIES.replay({ from: saved }); assert.deepEqual([0, 1].map(n => moves(null as never, () => 0, n)), [[], [{ name: 'drink', input: {} }]])
   assert.throws(() => POLICIES.replay(), /needs the folder/)
 })
 
@@ -101,19 +105,22 @@ test('kinds and depth are counted from what they were made of, and not from what
   assert(m([kind('~1', ['~2'], 9), kind('~2', ['~1'], 9)]).depth <= 2)
   // Other names for the same thing are one kind.
   assert.equal(m([kind('~1', ['clay'], 1, { hard: 0.5 }), kind('~2', ['clay'], 1, { hard: 0.51, is: 'burnt clay' }), kind('~3', ['clay'], 1, { hard: 0.9 })]).n, 2)
+  // A name that he gives adds words to the table, and nothing new to his world.
+  const had = kind('~1', ['clay'], 1), twin = kind('~2', ['clay'], 1, { hard: 0.1 })
+  assert.equal(m([had, { ...twin, named: 'glim', one: 'glim', many: 'glims', before: ['hard lump', 'hard lumps'] }]).n, 1)
 })
 
 test('laws, walls, ground, wishes and the bars', () => {
   const at = (JSON.parse(readFileSync(join(import.meta.dirname, 'saves/v5/world.json'), 'utf8')) as { body: { at: number } }).body.at, area = (o: object) => ({ v: 1, i: 0, j: 0, high: {}, laid: {}, hue: {}, ...o })
   const wish = (id: number, is: string, plan?: object[]) => ({ id, at, text: `w${id}`, when: '', due: null, is, ended: null, met: at, ...(plan && { plan }) })
   const m = measure(life({
-    'laws.json': { v: 1, next: 3, laws: [{ id: 'j:1', used: 2 }, { id: 'j:2', used: 0 }], open: [{}, {}, {}] }, 'matter.json': { v: 1, next: 2, kinds: [kind('~1', ['clay'], 1, { law: 'c:burn' })] },
+    'laws.json': { v: 1, next: 3, laws: [{ id: 'j:1', used: 2 }, { id: 'j:2', used: 0 }], canon: { 'c:dry': { used: 1 }, 'c:off': { used: 0, off: true } }, open: [{}, {}, {}] }, 'matter.json': { v: 1, next: 2, kinds: [kind('~1', ['clay'], 1, { law: 'c:burn' })] },
     'area.0_0.json': area({ high: { '1,1': 0.2, '1,2': 0 }, laid: { '1,1': 'stone', '3,3': 'stone' } }), 'area.-1_2.json': area({ hue: { '5,5': 'red' } }), 'area.note.json': 'no area',
     'wishes.json': { next: 9, wishes: [wish(1, 'done', [{ text: 'a' }]), wish(2, 'open', [{ text: 'a' }]), wish(3, 'done'), wish(4, 'dropped', [])] },
-    'trial-bars.jsonl': `${[[at - HOUR, 80, 60], [at, 20, 40], [at + HOUR, 0, 0]].map(([at, fun, mood]) => JSON.stringify({ at, fun, mood })).join('\n')}\n{"at":`,
+    'trial-bars.jsonl': `${[[at - HOUR, 80, 60, 'sleep'], [at, 20, 40, 'walk'], [at + HOUR, 0, 0, 'idle']].map(([at, fun, mood, does]) => JSON.stringify({ at, fun, mood, does })).join('\n')}\n{"at":`,
   }))
-  assert.deepEqual([m.laws, m.walls, m.ground], [2, 3, 0.75]) // a law counts when it was used
-  assert.deepEqual(m.goals, { set: 2, done: 1 }); assert.deepEqual([m.fun, m.mood], [{ mean: 50, low: 20 }, { mean: 50, low: 40 }])
+  assert.deepEqual([m.laws, m.walls, m.ground], [3, 3, 0.75]) // a law counts when it was used
+  assert.deepEqual(m.goals, { set: 2, done: 1 }); assert.deepEqual([m.fun, m.mood], [{ mean: 50, awake: 20, low: 20 }, { mean: 50, low: 40 }])
 })
 
 test('an act counts when the world began it', () => {
@@ -123,11 +130,45 @@ test('an act counts when the world began it', () => {
   writeFileSync(join(dir, 'journal.jsonl'), [step(1, [d('try', 'It holds.')]), step(1, [d('try', 'It holds.'), d('try', 'You have no clay in your paws or beside you.'), d('try', 'It did not work.')]), step(2, [d('walk_to', 'You walked to the pool.'), d('walk_to', 'You are already at the pool.'), d('say', 'You spoke aloud.'), d('try'), d('eat', 'x', false)])].join('\n'))
   const m = measure(dir)
   assert.deepEqual([m.acts, m.tries, m.walks], [3, 2, 1]); assert.deepEqual(m.request, { mean: 200, most: 250 })
+  // Where the log has the mark of the world, the words of the answer do not count. An act of a moment has no such mark.
+  const b = (name: string, result: string, begun: boolean, ok = true) => ({ name, input: {}, result, ok, begun })
+  writeFileSync(join(dir, 'journal.jsonl'), step(1, [b('try', 'There is no fire here that burns.', true), b('try', 'Somebody wrote a new sentence for a refusal.', false), b('walk_to', 'You walked to the pool.', true), b('turn', 'You turned.', false), b('put_down', 'You carry nothing.', false)]))
+  const n = measure(dir); assert.deepEqual([n.acts, n.tries, n.walks], [3, 1, 1])
+})
+
+test('a law counts when the log says that it answered a try, whatever the book says', () => {
+  const dir = life({ 'laws.json': { v: 1, laws: [{ id: 'j:1', used: 9 }, { id: 'j:2', used: 9 }], open: [] } })
+  assert.equal(measure(dir).laws, 2)
+  writeFileSync(join(dir, 'journal.jsonl'), [1, 2].map(id => JSON.stringify({ id, at: id, kind: 'event', mood: 50, text: 'A law answered.', law: 'j:1' })).join('\n'))
+  assert.equal(measure(dir).laws, 1)
 })
 
 test('how much two lives share', () => {
-  const m = (...isOf: string[]) => ({ ...measure(life()), isOf }), a = m('glass', 'lime')
-  assert.equal(shared(a, a), 1); assert.equal(shared(a, m('soap')), 0); assert.equal(shared(a, m('glass', 'soap')), 1 / 3); assert.equal(shared(m('glass'), a), shared(a, m('glass'))); assert.equal(shared(m(), m()), 0)
+  const m = (...kinds: Kind[]) => measure(life({ 'matter.json': { v: 1, next: 9, kinds } })), of = (id: string, is: string, more: Partial<Kind> = {}) => kind(id, ['clay'], 1, { is, ...more })
+  const glass = { hard: 0.8, clear: 0.9 }, lime = { hard: 0.1, bites: 0.7 }, soap = { soft: 0.6, dissolves: 0.8 }, a = m(of('~1', 'glass', glass), of('~2', 'quicklime', lime))
+  assert.equal(shared(a, a), 1); assert.equal(shared(a, m(of('~1', 'soap', soap))), 0); assert.equal(shared(m(), m()), 0)
+  const b = m(of('~5', 'glass', glass), of('~6', 'soap', soap)); assert.equal(shared(a, b), 1 / 3); assert.equal(shared(b, a), 1 / 3)
+  // A judge that says it in other words, or with numbers a little apart, makes no other world. The same word is enough too.
+  assert.equal(shared(a, m(of('~1', 'clear melted sand', { hard: 0.86, clear: 0.84 }), of('~2', 'burnt chalk', lime))), 1)
+  assert.equal(shared(m(of('~1', 'glass', glass)), m(of('~1', 'glass', soap))), 1)
+  assert.equal(shared(m(of('~1', 'glass', glass)), m(of('~1', 'red glass', { ...glass, hue: 'red' }))), 0)
+})
+
+test('the real life is known from every checkout', () => {
+  const main = realpathSync(mkdtempSync(join(all, 'main-'))), tree = join(main, '.claude/worktrees/one'), far = join(all, 'elsewhere'), git = (cwd: string, ...a: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd, stdio: 'pipe' })
+  git(main, 'init', '-q'); git(main, 'commit', '-q', '--allow-empty', '-m', 'x'); git(main, 'worktree', 'add', '-q', tree)
+  mkdirSync(join(main, 'data')); writeFileSync(join(main, '.env'), `RACCOON_NAME=x\nDATA_DIR="${far}"\n`)
+  assert.equal(mainOf(tree), main); assert.equal(mainOf(main), main); assert.equal(mainOf(all), all)
+  for (const at of [tree, main]) {
+    const real = realFolders(at, { BACKUP_DIR: join(all, 'second') })
+    for (const f of [join(main, 'data'), join(main, 'data/new'), main, far, join(far, 'in'), join(all, 'second')]) assert.throws(() => checkFolder(f, real), /belongs to the real raccoon/, `${f} from ${at}`)
+    checkFolder(join(main, 'trials/one'), real); checkFolder(join(tree, 'new'), real)
+  }
+  const DATA = join(main, 'DATA'); if (existsSync(DATA)) assert.throws(() => checkFolder(DATA, realFolders(tree, {})), /real raccoon/) // a Mac: the same folder
+  // This checkout itself, wherever the test runs.
+  assert.throws(() => checkFolder(join(mainOf(ROOT), 'data')), /real raccoon/)
+  // A worktree whose main checkout is gone: nobody knows where he lives, so nothing begins.
+  const lost = folder(); mkdirSync(lost); writeFileSync(join(lost, '.git'), 'gitdir: /nowhere/at/all\n'); assert.throws(() => realFolders(lost))
 })
 
 test('a long way is cut where one walk ends', () => {

@@ -23,7 +23,7 @@ import { checkFolder, type Trial } from './trial.ts'
 export type Arm = 'as it was' | 'bored'
 export const ARMS: Arm[] = ['as it was', 'bored']
 /** One real moment: all that he was told in this conversation, up to the thought that came then. */
-export type Moment = { life: string; id: number; at: number; model: string; name: string; tools: string[]; talk: Anthropic.MessageParam[]; out: number; did: string } // out: tokens of the real answer, only for the cost. did: the first tool that he really used then, only to compare
+export type Moment = { life: string; one: string; id: number; at: number; model: string; name: string; tools: string[]; talk: Anthropic.MessageParam[]; out: number; did: string } // life: the folder. one: which life it is, the same in each copy of it. out: tokens of the real answer, only for the cost. did: the first tool that he really used then, only to compare
 export type Picked = { moments: Moment[]; thoughts: number; dropped: Record<string, number> }
 
 const SOME = LOW + 5 // under LOW the world says that he needs it. The bars are up to half an hour old, so a little above it
@@ -72,11 +72,12 @@ export function momentsOf(folder: string): Picked {
   const dir = resolve(folder)
   checkFolder(dir)
   if (!existsSync(join(dir, 'trial.json'))) throw new Error(`No trial lives in ${folder}.`)
-  const trial = JSON.parse(readFileSync(join(dir, 'trial.json'), 'utf8')) as Trial, name = (JSON.parse(readFileSync(join(dir, 'world.json'), 'utf8')) as { name?: string }).name ?? ''
+  const trial = JSON.parse(readFileSync(join(dir, 'trial.json'), 'utf8')) as Trial, { name = '', born } = JSON.parse(readFileSync(join(dir, 'world.json'), 'utf8')) as { name?: string; born?: number }
   const steps = new Map(parsed<Step>([...linesOf(join(dir, 'journal'), /^[\d-]{10}\.jsonl\.gz$/), ...linesOf(dir, /^journal\.jsonl$/)]).map(s => [s.id, s])), raws = new Map(parsed<Raw>(linesOf(join(dir, 'raw'), /^[\d-]{10}\.jsonl(\.gz)?$/)).map(r => [r.id, r]))
   const bars = parsed<Bars>(linesOf(dir, /^trial-bars\.jsonl$/)), out: Picked = { moments: [], thoughts: 0, dropped: {} }, used = new Set<string>()
+  const all = [...steps.values()].filter(s => s.kind === 'thought').sort((a, b) => a.id - b.id), one = createHash('sha256').update(JSON.stringify([born, all[0]?.at, all[0]?.self, all[0]?.did])).digest('hex') // two trials can be born at the same minute, so his first thought counts too
   let talk: Anthropic.MessageParam[] | undefined, acts: { id: string; ok?: boolean }[] = [], voice = -Infinity, b = -1, diary = false
-  for (const s of [...steps.values()].filter(s => s.kind === 'thought').sort((a, b) => a.id - b.id)) {
+  for (const s of all) {
     out.thoughts++
     while (bars[b + 1] && bars[b + 1]!.at <= s.at) b++
     if (s.first) { talk = []; acts = [] }
@@ -84,7 +85,7 @@ export function momentsOf(folder: string): Picked {
     if (next) diary ||= /(^|\n)From your diary:\n/.test(textOf(next))
     const why = next ? busy(s, [...talk!, next], bars[b], voice, trial.start) : 'not whole in the log'
     if (why) out.dropped[why] = (out.dropped[why] ?? 0) + 1
-    else out.moments.push({ life: dir, id: s.id, at: s.at, model: trial.model, name, tools: toolsThen(used, diary), talk: [...talk!, next!], out: s.tokens?.out ?? 0, did: s.did?.[0]?.name ?? 'no act' })
+    else out.moments.push({ life: dir, one, id: s.id, at: s.at, model: trial.model, name, tools: toolsThen(used, diary), talk: [...talk!, next!], out: s.tokens?.out ?? 0, did: s.did?.[0]?.name ?? 'no act' })
     if (s.heard?.length) voice = s.at
     const answer = Array.isArray(raw?.answer) ? raw.answer as Anthropic.ContentBlock[] : undefined, calls = answer?.filter(c => c.type === 'tool_use') ?? []
     for (const c of calls) used.add(c.name)
@@ -113,12 +114,12 @@ function shuffle<T>(all: readonly T[], roll: () => number): T[] {
 const keyOf = (m: Moment) => createHash('sha256').update(JSON.stringify([m.at, m.talk])).digest('hex')
 /** The same moment is in two folders when one is a copy of the other. */
 export const once = (all: Moment[]): Moment[] => [...new Map(all.map(m => [keyOf(m), m] as const).reverse()).values()].reverse()
-/** So many moments by chance: one from each life in turn, and never two from the same hour of a life, because those are almost the same one. */
+/** So many moments by chance: one from each life in turn, and never two from the same hour of a life, also when one is from a copy of it, because those are almost the same one. */
 export function choose(all: Moment[], most: number, roll: () => number): Moment[] {
-  const lives = shuffle([...Map.groupBy(once(all), m => m.life).values()].map(l => shuffle(l, roll)), roll), out: Moment[] = []
+  const lives = shuffle([...Map.groupBy(once(all), m => m.one).values()].map(l => shuffle(l, roll)), roll), out: Moment[] = []
   for (let some = true; some && out.length < most;) {
     some = false
-    for (const l of lives) for (let m = l.shift(); m && out.length < most; m = l.shift()) if (!out.some(o => o.life === m!.life && Math.abs(o.at - m!.at) < HOUR)) { out.push(m); some = true; break }
+    for (const l of lives) for (let m = l.shift(); m && out.length < most; m = l.shift()) if (!out.some(o => o.one === m!.one && Math.abs(o.at - m!.at) < HOUR)) { out.push(m); some = true; break }
   }
   return out
 }
