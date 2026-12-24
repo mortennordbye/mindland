@@ -13,10 +13,11 @@ export type Place = { name: string; at: Pt; stand: Pt; surface?: number; high?: 
 // ---- what he changed
 
 /** What he added to the land or took away, in metres, and how much higher the water stands at a point behind a wall of his. The world and the window each put their own here: see earth.ts and ground-live.ts. */
-const NONE = { high: (_x: number, _z: number): number => 0, water: (_x: number, _z: number): number => 0 }
+type Over = { high(x: number, z: number): number; water(x: number, z: number): number; feet?(x: number, z: number): number } // feet: only in a picture. How much higher the stones and clods are there than the ground that all calculate with
+const NONE: Over = { high: () => 0, water: () => 0 }
 let over = NONE, made = false
 /** From now on this is what he changed. undefined: nothing. */
-export function putOver(o?: typeof NONE, only?: typeof NONE): void { // only: take this one away, and leave another one
+export function putOver(o?: Over, only?: Over): void { // only: take this one away, and leave another one
   if ((over === NONE && !o) || (only && only !== over)) return
   over = o ?? NONE; changedWays = new WeakMap(); of = null
 }
@@ -36,7 +37,7 @@ export const belongs = (a: Area, x: number, z: number): number => terrain().kind
 /** Height of the bare ground, also under water. */
 export const ground = (x: number, z: number): number => terrain().ground(x, z) + (made ? 0 : over.high(x, z))
 /** Height of what he stands on. At a ford that is the bed of the river. What he built is in standing(), see made.ts. */
-export const height = ground
+export const height = (x: number, z: number): number => ground(x, z) + (made ? 0 : over.feet?.(x, z) ?? 0)
 /** How steep the ground is: metres up for each metre. */
 export const steep = (x: number, z: number) => { const a = ground(x + 0.3, z) - ground(x - 0.3, z), b = ground(x, z + 0.3) - ground(x, z - 0.3); return Math.sqrt(a * a + b * b) / 0.6 }
 export const treesNear = (x: number, z: number, r: number): Tree[] => terrain().treesNear(x, z, r)

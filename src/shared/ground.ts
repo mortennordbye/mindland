@@ -21,7 +21,7 @@ const boxOf = (a: AreaFile): Box => (a as Partial<Patch>).box ?? OWN
 export const areaOf = (x: number, z: number): [i: number, j: number] => [Math.floor(Math.floor(x / STEP) / N) + 0, Math.floor(Math.floor(z / STEP) / N) + 0]
 export const fileOf = (i: number, j: number): string => `area.${i}_${j}.json`
 export const emptyArea = (i: number, j: number): AreaFile => ({ v: 1, i, j, high: {}, laid: {}, hue: {}, day: {} })
-export const isEmpty = (a: AreaFile): boolean => { for (const r of [a.high, a.laid, a.hue]) for (const _ in r) return false; return true }
+export const isEmpty = (a: AreaFile): boolean => { for (const r of [a.high, a.laid, a.hue, a.day]) for (const _ in r) return false; return true }
 export const pointOf = (key: string): [cx: number, cz: number] => { const c = key.indexOf(','); return [Number(key.slice(0, c)), Number(key.slice(c + 1))] }
 
 // The heights of an area in blocks of 16 by 16 points. To look up a text key for each corner is several times slower.

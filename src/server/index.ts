@@ -81,6 +81,7 @@ const metrics = (safe: Safe) => env.METRICS_PORT && openMetrics({ world, journal
 try { await listens(garden.admin, adminPort, '127.0.0.1'); await listens(garden, port, host) } catch (e) { stop(e) }
 const inside = own('127.0.0.1', portOf(garden.admin))
 hold.tell({ url: own(host, port), admin: inside })
+if (grows('ground') && !grows('drive')) console.warn('GROW has ground without drive. The two belong together: without drive his work in the ground gives him very little fun, and he is sad after some days of it.')
 console.log(`The window is open on http://${host}:${port}`)
 console.log(both ? 'ADMIN_IN_WINDOW=on: there is no sign-in, and everybody who can open the window can read his thoughts and what people told him, can heal him, wake him or bring him back, and can take, burn or put things in his world. Set it to off before the window is open to others than your home.' : `The admin page is only on this computer: ${inside}/?admin`)
 const safe = watchOver(dir, () => world.save(), backup) // only now, because a start that fails must not leave a copy each time

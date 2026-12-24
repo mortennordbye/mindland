@@ -236,7 +236,8 @@ export class Trying {
     // It can be in a thing of his that lies here. That comes first, also where the land has no more of it.
     const plain = plainOf(what), bed = s.built.find(b => !b.held && distanceTo(b, s.x, s.z) < BESIDE && Object.values(b.mix).some(m => partsOf(m)[what])), small = bed ? undefined : this.heaps().flatMap(h => Object.keys(h.has)).find(k => { const o = stuff(k).tool ? undefined : this.#opens(k); return !!o && 'gives' in o && !!o.gives[what] }), inn = bed ? called(bed) : small && stuff(small).one
     if (!inn && sourcesNear([s.x, s.z], REACH).some(o => o.what === what)) return `There ${isAre(plain)} no ${plain} here now.`
-    return `There ${isAre(plain)} no ${inn ? 'loose ' : ''}${plain} within reach.${inn ? ` The ${plain} here ${isAre(plain)} in the ${inn}.` : ''}${this.#nearest(what)}`
+    const his = !inn && this.digging?.under(what) // what he laid is no loose stuff: he hears where it is, and it stays there until he takes it up
+    return `There ${isAre(plain)} no ${inn || his ? 'loose ' : ''}${plain} within reach.${inn ? ` The ${plain} here ${isAre(plain)} in the ${inn}.` : his ? ` The ${plain} here lie in the ground, where you laid them.` : ''}${this.#nearest(what)}`
   }
   /** All of them, in one order that stays: a row belongs to its bed by its number, also when another bed is not done yet. */
   #beds() { return this.#s.built.filter(b => b.what === 'garden bed') }

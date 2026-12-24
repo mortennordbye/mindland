@@ -74,8 +74,8 @@ export class Earth {
   /** Grass does not come back where he goes. */
   tread(x: number, z: number, now: number): void {
     const today = Math.floor(now / DAY), near = [-1, -0.5, 0, 0.5, 1]
-    if (!this.areas.at(x, z) || this.areas.lost(x, z, 3) || !near.some(a => near.some(b => Math.abs(this.high(x + a, z + b)) > 0.012 && this.day(x + a, z + b) !== today))) return
-    this.areas.change(x, z, 1.5, a => { const day = { ...a.day }; for (const u of near) for (const v of near) { const gx = Math.round((x + u) / STEP) - a.i * N, gz = Math.round((z + v) / STEP) - a.j * N, k = `${gx},${gz}`; if (a.high[k] !== undefined) day[k] = today } return { ...a, day } })
+    if (!this.areas.at(x, z) || this.areas.lost(x, z, 3) || !near.some(a => near.some(b => this.day(x + a, z + b) && this.day(x + a, z + b) !== today))) return
+    this.areas.change(x, z, 1.5, a => { const day = { ...a.day }; for (const u of near) for (const v of near) { const gx = Math.round((x + u) / STEP) - a.i * N, gz = Math.round((z + v) / STEP) - a.j * N, k = `${gx},${gz}`; if (a.day[k] !== undefined) day[k] = today } return { ...a, day } })
     this.changed++
   }
 

@@ -146,7 +146,7 @@ const el = <K extends keyof HTMLElementTagNameMap>(name: K, o: Partial<HTMLEleme
  * A small round map that goes with him, and a large one to drag and to zoom. They follow the moment that is shown, also in the past. He never gets them.
  * tile: makes a square of the land.  * fly: the camera goes to a spot. back: it goes back to him.
  */
-export function openMap(o: { tile: Make; shown(): Shown | undefined; fly(x: number, z: number): void; back(): void }): LandMap {
+export function openMap(o: { tile: Make; shown(): Shown | undefined; wet(): Pt[]; fly(x: number, z: number): void; back(): void }): LandMap {
   document.head.append(el('style', { textContent: css }))
   const small = [el('canvas'), el('canvas')] as const, big = [el('canvas'), el('canvas')] as const
   const round = el('div', { title: 'Click on a spot to look there' }, ...small), larger = el('button', { id: 'larger', textContent: '\u2922', title: 'Large map. Key: M' })
@@ -164,17 +164,18 @@ export function openMap(o: { tile: Make; shown(): Shown | undefined; fly(x: numb
 
   /** The quiet part: ground, things, names. It is drawn again only when one of them is new. */
   function still(c: HTMLCanvasElement, v: Shown, size: number, names: boolean, a: Area) {
-    const s = v.s, snow = Math.round(yearAt(v.now, s).snow * 5) / 5, places = placesOf(s), all = thingsOf(s), known_ = known && seenOf(s) ? openIn(s, walkedOn(v.been, v.way()), a) : null, mist_ = known_?.open ?? null
+    const s = v.s, snow = Math.round(yearAt(v.now, s).snow * 5) / 5, pools = o.wet(), places = placesOf(s), all = thingsOf(s), known_ = known && seenOf(s) ? openIn(s, walkedOn(v.been, v.way()), a) : null, mist_ = known_?.open ?? null
     if (known_?.more) more = true
-    const key = JSON.stringify([size, a, land.fresh, snow, all, places.map(p => [p.name, p.at]), mist_, changes.version])
+    const key = JSON.stringify([size, a, land.fresh, snow, all, places.map(p => [p.name, p.at]), mist_, changes.version, pools.length])
     if (had.get(c) === key) return
     had.set(c, key)
     c.width = c.height = size
     const x = c.getContext('2d')!, { k, to } = scale(size, a), dot = names ? Math.max(size / 640, 0.85 * Math.min(devicePixelRatio, 2)) : size / 150 // on a small screen the names stay large enough to read
     land.draw(x, size, a)
     if (snow) { x.fillStyle = `rgba(240,244,250,${0.5 * snow})`; x.fillRect(0, 0, size, size) }
-    const wide = Math.max(1, 0.5 * k + 1) // where he worked in the ground: brown earth, and grey where something lies on it
-    changes.each((a, b, laid) => { const [u, w] = to([a, b]); if (u < 0 || w < 0 || u > size || w > size) return; x.fillStyle = laid ? '#a9a59b' : '#80633f'; x.fillRect(u - wide / 2, w - wide / 2, wide, wide) })
+    const spot = ([a, b]: Pt, colour: string) => { const [u, w] = to([a, b]); if (u < 0 || w < 0 || u > size || w > size) return; x.fillStyle = colour; x.fillRect(u - wide / 2, w - wide / 2, wide, wide) }, wide = Math.max(1, 0.5 * k + 1) // where he worked in the ground: brown earth, and grey where something lies on it
+    changes.each((a, b, laid) => spot([a, b], laid ? '#a9a59b' : '#80633f'))
+    for (const p of pools) spot(p, '#457782') // the water that a wall of earth holds back stands over its banks
     things(x, k, to, all)
     if (mist_) mist(x, size, a, mist_)
     const home = homeOf(places)

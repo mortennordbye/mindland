@@ -156,7 +156,7 @@ if (eyes) {
     settle = true
   }
   const atNow = () => { const v = past.now ?? view; return v && { s: v.state, now: past.now ? v.now : Date.now() + skew, way: past.way, been: past.been } }, flyTo = (x: number, z: number) => { if (!fly.on) { orbit.enabled = false; fly.start(); setFollow(false) } fly.to(x, z) }
-  const map = openMap({ tile: (how, i, j) => pieces.tile(how, i, j), shown: atNow, fly: flyTo, back: () => setFollow(true) })
+  const map = openMap({ tile: (how, i, j) => pieces.tile(how, i, j), shown: atNow, wet: () => land.ground.wet, fly: flyTo, back: () => setFollow(true) })
   setInterval(openThings({ map, shown: atNow, fly: flyTo }), 500)
   setInterval(refresh, 1000)
   setInterval(renew.look, 1000)

@@ -1,7 +1,7 @@
 /** The ground that he changed, in the window and in his own eyes: it takes what the world says of it, and only the squares that are different are made again. */
 import type * as THREE from 'three'
 import type { AreaFile, Grounds } from '../shared/ground.ts'
-import { groundIsNew, putOver } from '../shared/land.ts'
+import { asMade, ground, groundIsNew, putOver, WATER } from '../shared/land.ts'
 import { standing, type Pond } from '../shared/pond.ts'
 import type { State } from '../shared/state.ts'
 import type { Garden } from './garden.ts'
@@ -13,6 +13,8 @@ export class GroundLive {
   #had = new Map<string, AreaFile>(); #today = 0; #pools = new Map<string, { of: string; pond: Pond | null }>(); #said: Grounds | undefined
   #water = (_x: number, _z: number) => 0
   constructor(garden: Garden) { this.#garden = garden }
+  /** The points where a wall of earth makes the stream wider or higher, for the map. */
+  get wet() { return [...this.#pools.values()].flatMap(o => o.pond?.wet.filter(p => asMade(() => ground(...p)) > WATER - 0.05) ?? []) }
   /** It counts up when the picture is another one, for the shadows. */
   get changed() { return this.#drawn?.changed ?? 0 }
   /** What the ground is like at the moment that is shown. undefined: as the land was made. It can also be a day long ago, so what is there can go away. */
@@ -25,7 +27,7 @@ export class GroundLive {
       const { land, root } = this.#garden
       this.#drawn = new ChangedGround(changes, (land.root.children[0] as THREE.Mesh).material as THREE.MeshStandardMaterial, () => this.#garden.surface)
       root.add(this.#drawn.root)
-      putOver({ high: (x, z) => changes.high(x, z), water: (x, z) => this.#water(x, z) })
+      putOver({ high: (x, z) => changes.high(x, z), feet: (x, z) => changes.feet(x, z), water: (x, z) => this.#water(x, z) })
     }
     const squares: [number, number][] = []
     for (const [k, a] of this.#had) if (!now.has(k) || today !== this.#today) squares.push(...changes.set(a, true)) // on another day the grass is another one
