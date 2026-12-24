@@ -12,6 +12,7 @@ import { Hearth, inPaw } from './hearth.ts'
 import { covers, housePart, madeOf, shelterPart } from './home.ts'
 import { BARK, DARK, LIGHT, lying, ONE, Parts, turned, UP, type Kind, type Made as Shapes, type V3 } from './parts.ts'
 import { ownThing } from './own.ts'
+import { atWork, FRAME, leaning } from './work.ts'
 import { paint } from './words.ts'
 
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), H = Math.PI / 2
@@ -313,7 +314,7 @@ export class Made {
     return true
   }
   #drop(s: Set) { for (const g of [s.all, s.front]) { g.removeFromParent(); g.traverse(o => { if (o instanceof THREE.Mesh) o.geometry.dispose() }) } }
-  #look(b: Built, far: number) { return `${b.id}${b.side ?? ''},${b.x.toFixed(2)},${b.z.toFixed(2)},${b.turn.toFixed(2)},${Math.ceil(far * 14)},${Math.round(b.wear * 5)},${Object.values(b.mix).map(m => m.of + Math.round((9 * m.has) / m.need) + (m.parts && b.what === 'own' ? b.how + JSON.stringify(m.parts) : '')).join('.')},${b.words ?? ''}` }
+  #look(b: Built, far: number) { return `${b.id}${b.side ?? ''},${b.x.toFixed(2)},${b.z.toFixed(2)},${b.turn.toFixed(2)},${Math.ceil(far * (b.what === 'frame' ? FRAME.posts + leaning(b) : 14))},${Math.round(b.wear * 5)},${Object.values(b.mix).map(m => m.of + Math.round((9 * m.has) / m.need) + (m.parts && b.what === 'own' ? b.how + JSON.stringify(m.parts) : '')).join('.')},${b.words ?? ''}` }
 
   /** Makes what looks different now. */
   #make(s: State, now: number) {
@@ -483,7 +484,7 @@ export class Made {
   /** open: he is in his house, and the front wall goes away so that one sees him. */
   update(s: State, now: number, t: number, night: boolean, camera: THREE.Vector3, him: THREE.Object3D, paw: THREE.Object3D, raised: number, between: THREE.Vector3, open: boolean) {
     const a = s.activity, rows = s.rows.map(r => Math.round((r?.wet ?? 0) * 3)).join('')
-    if (s.built !== this.#last.built || s.heaps !== this.#last.heaps || rows !== this.#last.rows || (a.kind === 'work' && Math.abs(now - this.#last.at) > 1000) || this.bare.key === '') { this.#last = { built: s.built, heaps: s.heaps, at: now, rows }; this.#make(s, now) }
+    if (s.built !== this.#last.built || s.heaps !== this.#last.heaps || rows !== this.#last.rows || (a.kind === 'work' && Math.abs(now - this.#last.at) > 250) || this.bare.key === '') { this.#last = { built: s.built, heaps: s.heaps, at: now, rows }; this.#make(s, now) }
     this.hearth.update(s, now, t, night, camera, paw)
     for (const set of this.#sets.values()) if (set.home?.kind === 'house') set.front.visible = !(open && within(set.home, him.position.x, him.position.z))
     this.#paws(s, him, between)
@@ -502,7 +503,7 @@ export class Made {
     }
 
     // The tool that he works with: up, and then down on the wood.
-    const act = a.kind === 'work' || a.kind === 'try' ? a.act : '', has = (k: string) => !!s.carry[k], tool = a.kind === 'write' ? 'pen' : act === 'hit' ? (has('stone axe') ? 'stone axe' : 'stone') : act === 'cut' ? (has('stone axe') ? 'stone axe' : 'stone') : act === 'dig' && has('digging stick') ? 'digging stick' : ''
+    const act = a.kind === 'work' || a.kind === 'try' ? a.act : '', has = (k: string) => !!s.carry[k], tool = atWork(s, now) ? '' : a.kind === 'write' ? 'pen' : act === 'hit' ? (has('stone axe') ? 'stone axe' : 'stone') : act === 'cut' ? (has('stone axe') ? 'stone axe' : 'stone') : act === 'dig' && has('digging stick') ? 'digging stick' : ''
     for (const [k, g] of Object.entries(this.#hold)) {
       g.visible = k === tool
       if (k !== tool) continue
