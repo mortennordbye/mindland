@@ -18,6 +18,7 @@ export function lying(built: Built[], x: number, z: number, turn: number, wide: 
 export const LIGHT: V3 = [2.3, 1.85, 1.4], DARK: V3 = [1.45, 1.05, 0.78], BARK: V3 = [1.1, 0.82, 0.62], GREY: V3 = [1.25, 1.22, 1.12], CLAY: V3 = [2, 1.72, 1.36]
 const OLD: V3 = [0.62, 0.66, 0.62]
 
+export type Made = Map<Kind, THREE.BufferGeometry>
 type Piece = { kind: Kind; g: THREE.BufferGeometry; weak: boolean }
 /** Collects the parts of things, so that all things together are a few meshes. The paw of a beginner makes them a little crooked. What is half done has only its first parts. */
 export class Parts {
@@ -123,6 +124,10 @@ export class Parts {
   }
   plain(g: THREE.BufferGeometry, colour: number, p: V3 = [0, 0, 0], r: V3 = [0, 0, 0], kind: Kind = 'plain') { const c = new THREE.Color(colour); this.put(kind, g, [c.r, c.g, c.b], p, r) }
   merged(kind: Kind) { this.#end(); const l = this.#list.get(kind); return l ? mergeGeometries(l) : null }
+  /** All parts of a material as one shape, for each material. */
+  all(): Made { return new Map(KINDS.flatMap(k => { const g = this.merged(k); return g ? [[k, g] as const] : [] })) }
+  /** Parts that were made before. */
+  add(made: Made) { for (const [k, g] of made) { const l = this.#list.get(k); if (l) l.push(g); else this.#list.set(k, [g]) } }
   /** Adds a mesh for each material to a group. */
   into(to: THREE.Object3D, materials: Record<Kind, THREE.Material>) {
     for (const k of KINDS) { const g = this.merged(k); if (g) { const a = new THREE.Mesh(g, materials[k]); a.castShadow = k !== 'glow'; a.receiveShadow = true; to.add(a) } }

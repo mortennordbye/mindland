@@ -5,6 +5,7 @@ import * as THREE from 'three'
 import type { State } from '../src/shared/state.ts'
 import { homeland, openLand, PIECE } from '../src/shared/terrain.ts'
 import { Fly, freeSide, hidden } from '../src/web/fly.ts'
+import { Pace } from '../src/web/pace.ts'
 import { open } from '../src/web/known.ts'
 import { HOLD, paws } from '../src/web/paws.ts'
 import { sameWorld } from '../src/web/life.ts'
@@ -95,4 +96,34 @@ test('rain at midday does not change the light of the days after it', async () =
     for (let i = 0; i < 40; i++) { const o = lookAt(e); Object.assign(o, { fill: o.fill * 1.25, power: o.power * 0.3, low: 0 }) }
     assert.deepEqual(lookAt(e), was, `the sun at ${e}`)
   }
+})
+
+/** Draws for some seconds on a screen with so many pictures a second. cost: how many ms a picture takes with this many pixels. */
+function draws(pace: Pace, hertz: number, seconds: number, cost: (sharp: number) => number, from = 1000) {
+  const gaps: number[] = [], beat = 1000 / hertz
+  let last = from, busy = 0
+  for (let t = from; t < from + seconds * 1000; t += beat) { if (t < busy - 0.01) continue; if (pace.takes(t)) { gaps.push(t - last); last = t; busy = t + cost(pace.sharp) } }
+  return gaps.slice(1)
+}
+test('on a fast screen the window draws a steady 60, and on others each picture', () => {
+  for (const [hertz, gap] of [[60, 16.67], [120, 16.67], [75, 13.33], [144, 13.89], [50, 20]] as const) for (const g of draws(new Pace(1.5), hertz, 5, () => 5)) assert.ok(Math.abs(g - gap) < 0.1, `${hertz}: ${g}`)
+})
+test('a slow computer gets fewer pixels and stays there, and one slow moment changes nothing', () => {
+  const quick = new Pace(1.5)
+  draws(quick, 60, 20, () => 5)
+  assert.equal(quick.sharp, 1.5)
+  let n = 0
+  draws(quick, 60, 20, () => (++n % 300 ? 5 : 200), 21_000)
+  assert.equal(quick.sharp, 1.5)
+  const slow = new Pace(1.5)
+  draws(slow, 60, 60, s => 13 * s * s)
+  const found = slow.sharp
+  assert.ok(found > 0.9 && found < 1.13, String(found))
+  draws(slow, 60, 60, s => 13 * s * s, 61_000)
+  assert.equal(slow.sharp, found)
+})
+test('when fewer pixels do not help, they come back', () => {
+  const saves = new Pace(1.5)
+  draws(saves, 30, 60, () => 5)
+  assert.equal(saves.sharp, 1.25)
 })

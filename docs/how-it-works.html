@@ -48,8 +48,8 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "The search for a way runs in small steps, and other work runs between them. For a far goal he can stand for some seconds first. The land round him is made ready before he needs it. When a goal is closed in all round, he goes as near as he can.",
     "Things that stand out are landmarks: a lake, a pool, a river, a ford, a cave, a great tree, tall rocks, thick pines, berry bushes, a clay bank and long grass. They come from the land, so the same piece always has the same ones.",
     "The program looks only at the land near a point, and keeps only the last pieces that somebody used. So a far walk does not make it slow.",
-    "The window draws the land up to 420 m round the camera, and up to 260 m on a phone. Two helpers beside the page make the pieces, the nearest first. Grass and flowers stand only near the camera, far ground has fewer points, and trees far away are flat pictures of themselves.",
-    "Haze hides where the drawn land ends. It lies low: from high up it is thin, and you see far. The lakes mirror the banks and the trees.",
+    "The window draws the land up to 420 m round the camera, and up to 260 m on a phone. Two helpers beside the page make the pieces, the nearest first. Grass and flowers stand only near the camera, those further away have a simpler shape, far ground has fewer points, and trees far away are flat pictures of themselves.",
+    "Haze hides where the drawn land ends. It lies low: from high up it is thin, and you see far. The lakes mirror the banks and the trees. When a hill hides the water, nothing is made for the mirror, and only what the mirror can show is drawn in it.",
     "Steep rock has its picture from the side, and flowers and ferns have clean edges."
    ],
    "to": {
@@ -701,6 +701,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
    "what": "The 3D page. You look in, fly around and see his day and his bars.",
    "how": [
     "It only looks. The world goes on without it.",
+    "It draws about 60 pictures a second, also on a faster screen: a steady 60 looks smoother than a change between 60 and 120. When many pictures come late, it draws with fewer pixels, and with more again when there is time. A tab that nobody sees draws nothing.",
     "At night the moon gives his fur a weak cool light, so that you see him on dark ground. Only the window has it, and his own eyes do not.",
     "You can fly as in Minecraft: W A S D, Space up, Shift down. You can go up to 60 m over the ground. F brings you back to him. On a touch screen there are small buttons for this: hold one to fly.",
     "While you follow him, the camera goes round trees that hide him. In a low shelter he cannot stand, so the window shows him in the opening.",
@@ -729,6 +730,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "src/web/main.ts",
     "src/web/view.ts",
     "src/web/scene.ts",
+    "src/web/pace.ts",
     "src/web/stream.ts",
     "src/web/names.ts",
     "src/web/letters.ts",

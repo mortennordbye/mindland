@@ -11,8 +11,8 @@ import type { Year } from '../shared/seasons.ts'
 import { ground, numbers, WATER } from '../shared/land.ts'
 import { terrain } from '../shared/terrain.ts'
 
-/** reach: how many metres of land there are round the camera. */
-export type Quality = { grass: number; flowers: number; shadow: number; mirror: number; reach: number }
+/** reach: how many metres of land there are round the camera. exact: for his eyes, where nothing is made simpler. */
+export type Quality = { exact?: true; grass: number; flowers: number; shadow: number; mirror: number; reach: number }
 
 /** Shared by all materials here: the time, and the direction and colour of the light in the haze. */
 export const air = { time: { value: 0 }, to: { value: new THREE.Vector3(0, 0.2, -1) }, glow: { value: new THREE.Color() }, haze: { value: new THREE.Color() }, year: { value: new THREE.Vector4() }, small: { value: new THREE.Vector4(1e6, 0, 1e6, 0) }, kinds: { value: null as THREE.Texture | null }, cave: { value: new THREE.Vector3(1e6, 0, 0) }, eye: { value: new THREE.Vector3() }, end: { value: 400 },
@@ -151,6 +151,7 @@ export class Garden {
     this.trees = new Trees(get, q)
     this.rocks = new Rocks([...get('rock_moss_set_01').map(p => ({ ...p, m: 0 })), ...get('rock_moss_set_02').map(p => ({ ...p, m: 1 }))], [scan('rock_moss_set_01'), scan('rock_moss_set_02')])
     land.show(this.#ground(), this.trees)
+    if (!q.exact) for (const m of land.root.children) m.renderOrder = 1 // after all that stands on it, so that the graphics card does not paint ground that nobody sees
     this.root.add(this.land.root, this.trees.root, this.rocks.root)
 
     // Fruit hangs in the great trees that are near: 44 in each.
@@ -230,12 +231,12 @@ export class Garden {
     swap('vec3 reflectionSample =', 'vec2 mv = mirrorCoord.xy / mirrorCoord.w; distortion *= min(1., 1. / (14. * invDistance)) * smoothstep(0., .07, min(min(mv.x, 1. - mv.x), min(mv.y, 1. - mv.y)));\nvec3 reflectionSample =')
     water.rotation.x = -Math.PI / 2; water.position.y = WATER
     const mirror = water.onBeforeRender
-    // While the camera stands still, the waves move but the reflection can stay for some frames.
+    // While the camera stands still, the waves move but the reflection can stay for some frames. While it goes slowly, each second frame is enough. In a frame with new shadows it waits, so that no frame has both.
     const seen = new THREE.Matrix4()
     let age = 0
     water.onBeforeRender = (...a) => {
-      const now = (a[2] as THREE.Camera).matrixWorld, still = now.elements.every((v, i) => Math.abs(v - seen.elements[i]!) < 1e-4)
-      if (still && ++age < 6) return
+      const now = (a[2] as THREE.Camera).matrixWorld, moved = now.elements.reduce((n, v, i) => Math.max(n, Math.abs(v - seen.elements[i]!) * (i < 12 ? 4 : 1)), 0), wait = moved < 1e-4 ? 6 : moved < 0.04 && !this.#whole ? 2 : 1 // a turn counts more than a step
+      if (++age < wait + (wait > 1 && this.shadows && !this.#whole ? 1 : 0) || !this.#mirrors) return
       age = 0
       seen.copy(now)
       // The mirror has the land to 25 cm below the water too, or a wave shows sky between a bank and its picture. Only the land, or a stone in the water shows its wet part. Not deeper: there hang the borders of the pieces of land, and they are straight bars in the lake.
@@ -258,11 +259,32 @@ export class Garden {
     ;(water.material as THREE.ShaderMaterial).uniforms.time!.value = t * 0.12
     water.position.x = x; water.position.z = z
     this.cover.clear(this.made.bare)
-    this.trees.update(camera, this.land)
+    this.trees.update(camera, this.land, all)
     this.rocks.update(camera, this.land)
     this.#fruit(x, z)
     this.cover.update(camera, all)
     water.visible = this.#wet(camera)
+    this.#whole = all; this.#mirrors = all || (water.visible && this.#open(camera))
+  }
+  /** The shadows are drawn again in this frame. */
+  shadows = false
+  #whole = false
+  #mirrors = true
+  #lastOpen = [0, 0] as [number, number]
+  /** Does a hill hide all the water? Then nobody sees what it mirrors. The ground counts 40 cm lower than it is, because far ground is drawn with fewer points. */
+  #open(camera: THREE.Camera) {
+    const { x, y, z } = camera.position, far = 62 + 2 * Math.max(0, y - 5)
+    const free = (a: number, b: number) => { const dx = a - x, dz = b - z, n = Math.ceil(Math.hypot(dx, dz) / 2); for (let i = 1; i < n; i++) { const k = i / n; if (ground(x + dx * k, z + dz * k) - 0.4 > y + (WATER - y) * k) return false } return true }
+    const sees = ([a, b]: [number, number]) => { this.#ball.center.set(a, WATER, b); return this.#view.intersectsSphere(this.#ball) && (free(a, b) || free(a - 3, b - 3) || free(a + 3, b - 3) || free(a - 3, b + 3) || free(a + 3, b + 3)) }
+    if (sees(this.#lastOpen) && Math.hypot(this.#lastOpen[0] - x, this.#lastOpen[1] - z) < far) return true // mostly the same as in the last frame
+    for (const w of this.land.water(x, z, far)) if (sees(w)) { this.#lastOpen = w; return true }
+    return false
+  }
+  /** Can the water show a thing at this point? Only when there is water between it and the camera. */
+  reflects(x: number, z: number, camera: THREE.Camera) {
+    const c = camera.position, dx = c.x - x, dz = c.z - z, long = dx * dx + dz * dz || 1
+    for (const [a, b] of this.land.water(x, z, Math.sqrt(long) + 7)) { const k = Math.min(1, Math.max(0, ((a - x) * dx + (b - z) * dz) / long)); if (Math.hypot(a - x - dx * k, b - z - dz * k) < 7) return true }
+    return false
   }
   #ripe = 1
   #greats = ''
