@@ -5,6 +5,7 @@ import { moves, reach, sits, type Moves, type Pose } from '../shared/gestures.ts
 import { stuff } from '../shared/craft.ts'
 import { poseAt, type State } from '../shared/state.ts'
 import { frailty, oldness } from '../shared/age.ts'
+import { atWork, type Doing, type Grip } from '../shared/work.ts'
 import { FACE, faceWeights, FINGERS, fingerWeights } from './face.ts'
 
 type Head = { arrays: [string, 'f4' | 'u2' | 'u1', number][]; bones: { name: string; head: [number, number, number]; parent: string | null }[]; eyes: { at: [number, number, number]; r: number }[] }
@@ -124,7 +125,7 @@ const SIDES = [['L', 1], ['R', -1]] as const
 export function upright(built: Built[], x: number, z: number): [number, number] {
   const h = homeAt(built, x, z, 0.4)
   if (h?.kind !== 'shelter') return [x, z]
-  const [u, v] = local(h, x, z), k = THREE.MathUtils.smoothstep(1.4 - Math.abs(u), 0, 0.35) * THREE.MathUtils.smoothstep(v, -1.4, -1), free = 0.74 + 0.06 * Math.max(0, v + 1)
+  const [u, v] = local(h, x, z), k = THREE.MathUtils.smoothstep(1.4 - Math.abs(u), 0, 0.35) * THREE.MathUtils.smoothstep(v, -1.1, -0.75), free = 0.74 + 0.06 * Math.max(0, v + 1)
   return v > free ? [x, z] : outOf(h, u, mix(v, free, k))
 }
 
@@ -132,6 +133,11 @@ export class Raccoon {
   root = new THREE.Group()
   paw = new THREE.Group()
   between = new THREE.Vector3() // the middle between his two palms: what he carries is there
+  palms = { L: new THREE.Vector3(), R: new THREE.Vector3() }
+  job: Doing | null = null // his work, while his paws are at it
+  #job: Doing | null = null; #busy = 0 // the last work, and how much of its pose shows
+  #tries = 4 // how often a paw looks for its place. From far away nobody sees it
+  #slip = { x: 0, z: 0 }; #last?: { x: number; z: number } // he is seen so far from where the state has him, for a moment
   span = 0.1 // how far the thing that he carries goes to each side, in metres
   #balls: THREE.Group[] = []
   #rests: Record<string, THREE.Quaternion> = {} // turns the bone of an arm to the side, along x
@@ -226,6 +232,15 @@ export class Raccoon {
     for (const [n, much] of [['fingers', 0.9], ['tips', 1.1]] as const) { const o = this.#bones[`${n}.${side}`]!.rotation; o.z = mix(o.z, -k * much * close, q) }
   }
 
+  /** Brings the middle of a palm to a point in the world. The wrist is not there, so it is tried, measured and tried again. */
+  #grip(side: 'L' | 'R', q: number, { at, close = 0.7, elbow = [0.9, -0.4, -0.4], palm = [-0.6, -0.6, 0.3] }: Grip) {
+    const k = side === 'L' ? 1 : -1, bones = ['upperarm', 'forearm', 'hand', 'fingers', 'tips'].map(n => this.#bones[`${n}.${side}`]!), was = bones.map(b => b.quaternion.clone()), chest = this.#bones.chest!, goal = new THREE.Vector3(...at), aim = goal.clone(), v = new THREE.Vector3(), back = () => bones.forEach((b, i) => b.quaternion.copy(was[i]!))
+    const reach = (much: number) => { chest.worldToLocal(v.copy(aim)); this.#arm(side, much, { at: [k * v.x, v.y, v.z], elbow, palm, close }); chest.updateMatrixWorld(true) }
+    for (let i = 0; i < this.#tries; i++) { back(); reach(1); aim.add(goal).sub(this.#palm(side, v)) }
+    back(); reach(q)
+  }
+  #palm(side: 'L' | 'R', out: THREE.Vector3) { return this.#bones[`hand.${side}`]!.localToWorld(out.set((side === 'L' ? 1 : -1) * 0.11, -0.05, 0.03)) }
+
   /** Each foot stays where it stands until the body has gone or turned too far from it. Then it makes a step, one foot after the other. */
   #step(p: { x: number; z: number; walked: number; moving: boolean }, dt: number) {
     if (this.#feet && dt > 0 && dt <= 0.5 && Math.hypot(p.x - this.#was.x, p.z - this.#was.z) > 0.5) { // no step is so long: he was set to another place, and his feet come with him
@@ -291,27 +306,41 @@ export class Raccoon {
   mirrored(on: boolean) { this.#shells.forEach((m, i) => { if (i % 4 === 0) m.layers.set(on ? 0 : NO_MIRROR) }) }
 
   /** From far away, fewer layers of fur look the same. */
-  detail(distance: number) { const step = distance > 9 ? 4 : distance > 4.5 ? 2 : 1; this.#shells.forEach((m, i) => { m.visible = i % step === 0 }) }
+  detail(distance: number) { this.#tries = distance < 8 ? 4 : distance < 25 ? 1 : 0; const step = distance > 9 ? 4 : distance > 4.5 ? 2 : 1; this.#shells.forEach((m, i) => { m.visible = i % step === 0 }) }
 
   update(s: State, now: number, dt: number, eye: THREE.Vector3) {
     const where = poseAt(s, now), p = { ...where }, dead = !!s.died, doing = s.activity.kind, t = dead ? 0 : now / 1000 % 100000 // a dead one does not breathe
     const ease = (v: number, to: number, speed: number) => mix(v, to, 1 - Math.exp(-dt * speed))
     /** How much of a pose shows. It begins softly and ends softly. */
     const comes = (name: string, v: number, to: number, speed: number) => mix(v, (this.#soft[name] = ease(this.#soft[name] ?? to, to, 2.4 * speed)), 1 - Math.exp(-dt * 2.4 * speed))
-    this.#rest = comes('rest', this.#rest, s.activity.kind === 'rest' || s.activity.kind === 'toilet' || sits(s, now) || (s.activity.kind === 'idle' && frailty(s.body) > 0.72) ? 1 : 0, p.moving ? 6 : s.activity.kind === 'walk' ? 3.5 : 1.6)
+    this.#rest = comes('rest', this.#rest, s.activity.kind === 'rest' || s.activity.kind === 'toilet' || sits(s, now) || atWork(s, now)?.sit || (s.activity.kind === 'idle' && frailty(s.body) > 0.72) ? 1 : 0, p.moving ? 6 : s.activity.kind === 'walk' ? 3.5 : 1.6)
     this.#sleep = THREE.MathUtils.clamp(this.#sleep + (doing === 'sleep' ? dt : -dt) / DOWN, 0, 1) // first he curls up, and then he rolls over
     // Out of the shelter to stand up, and back in to sit, on his own feet. Into his bed he goes from where he stood.
     if (doing === 'sleep') { p.x = s.x; p.z = s.z }
-    const [ox, oz] = s.activity.kind === 'rest' && s.activity.on ? [p.x, p.z] : upright(s.built, p.x, p.z), far = Math.hypot(ox - p.x, oz - p.z), out = this.#out
+    // His work, and when the world sets him to another place in it, he goes there on his own feet and does not jump.
+    const job = atWork(s, now), last = this.#last, jump = last ? Math.hypot(p.x - last.x, p.z - last.z) : 0, slip = this.#slip
+    this.#last = { x: p.x, z: p.z }
+    if (dt > 0.5 || !last) slip.x = slip.z = 0
+    else {
+      if (jump > 0.1 && jump < 4 && !p.moving && (job || this.#busy > 0.01)) { slip.x += last.x - p.x; slip.z += last.z - p.z }
+      const off = Math.hypot(slip.x, slip.z), k = off > 1e-4 ? Math.max(0, 1 - (dt * 0.8) / off) : 0
+      slip.x *= k; slip.z *= k
+    }
+    const slid = Math.hypot(slip.x, slip.z)
+    if (slid) { p.x += slip.x; p.z += slip.z; p.y = standing(s.built, p.x, p.z) }
+    const [ox, oz] = job || slid || (s.activity.kind === 'rest' && s.activity.on) ? [p.x, p.z] : upright(s.built, p.x, p.z), far = Math.hypot(ox - p.x, oz - p.z), out = this.#out
     this.#out = ease(out, this.#rest > 0.5 ? 0.45 : 1, 3)
-    const step = Math.abs(this.#out - out) * far
+    if (job) { this.#job = job; p.heading = job.heading }
+    this.#busy = comes('busy', this.#busy, job && slid < 0.1 ? 1 : 0, 3)
+    this.job = job && this.#busy > 0.5 ? job : null
+    const step = Math.max(Math.abs(this.#out - out) * far, slid > 0.02 ? dt * 0.8 : 0)
     if (far > 0.01) { p.x += (ox - p.x) * this.#out; p.z += (oz - p.z) * this.#out }
     if (far > 0.01 || doing === 'sleep') p.y = standing(s.built, p.x, p.z)
     this.#walk = comes('walk', this.#walk, p.moving || (dt > 0 && step / dt > 0.12) ? 1 : 0, 7)
     this.#frail = ease(this.#frail, dead ? 0 : frailty(s.body), 1)
     old.value = oldness(s, now)
     this.#eat = comes('eat', this.#eat, s.activity.kind === 'eat' || (s.activity.kind === 'try' && s.activity.act === 'blow') ? 1 : 0, 4)
-    const way = wayOf(s)
+    const way = job ? '' : wayOf(s)
     this.#wash = comes('wash', this.#wash, doing === 'wash' || doing === 'drink' ? 1 : 0, 3)
     this.#drink = comes('drink', this.#drink, doing === 'drink' ? 1 : 0, 3)
     this.#work = comes('work', this.#work, way === 'low' ? 1 : 0, 3)
@@ -435,6 +464,11 @@ export class Raccoon {
       for (const [side, k] of [['L', 1], ['R', -1]] as const) { to(`thigh.${side}`, dg, -0.35, 0, 0); to(`shin.${side}`, dg, 0.55, 0, 0); to(`foot.${side}`, dg, -0.2, 0, 0) }
       both(dg, k => ({ at: [k < 0 ? 0.1 : 0.12, (k < 0 ? 0.12 : -0.06) + 0.2 * y, 0.47], elbow: [1, -0.2, -0.3], palm: [-1, 0, 0], close: 1 }))
     }
+    const n = this.#busy, j = this.#job
+    if (n > 0.01 && j) { // at his work: the back bends, and the paws go to it when the feet stand (below)
+      const down = j.sit ? 0.5 : 0
+      to('spine', n, (j.sit ? 0.5 : 0.3) * j.lean + down * 0.45, 0.45 * j.yaw, 0); to('chest', n, (j.sit ? 0.5 : 0.3) * j.lean + down * 0.5, 0.55 * j.yaw, 0); to('head', n, j.look + (j.sit ? 0.42 : 0.12), 0.08 * Math.sin(t * 0.8) - (j.sit ? 0 : 0.7 * j.yaw), 0.03 * Math.sin(t * 0.5))
+    }
     if (g > 0.01) { // the spoon goes round in the pot
       const x = Math.cos(t * 2.4), y = Math.sin(t * 2.4)
       to('spine', g, 0.2, 0, 0); to('chest', g, 0.16 + 0.03 * y, 0.05 * x, 0); to('head', g, 0.2, 0.06 * x, 0.05)
@@ -492,6 +526,7 @@ export class Raccoon {
     const v = new THREE.Vector3(), feet = this.#feet!, soles = SIDES.map(([k]) => this.root.worldToLocal(this.#bones[`foot.${k}`]!.getWorldPosition(v)).clone())
     hips.y += mix(mix(0.09 - Math.min(soles[0]!.y, soles[1]!.y), -0.27, r), 0, z)
     hips.z -= stands * ((soles[0]!.z + soles[1]!.z) / 2 + 0.07) // when he bends his knees, the body goes back over the feet
+    if (this.#job && !this.#job.sit) { hips.y -= (this.#busy * this.#job.crouch) / SCALE; hips.z -= this.#busy * 0.1 * Math.min(1, this.#job.lean); this.#bones.hips!.rotation.x += this.#busy * 0.4 * this.#job.lean }
     // Each foot is on the ground under it. When a leg is too short for that, the body goes down a little.
     const goals = SIDES.map(([side]) => {
       const f = feet[side], up = f.k < 1 ? Math.sin(Math.PI * f.k) * (0.018 + 0.03 * w) : 0, tip = f.tip + (side === 'R' ? tap : 0), end = tip > 0 ? TOE : HEEL, c = Math.cos(tip), q = Math.sin(tip)
@@ -527,6 +562,8 @@ export class Raccoon {
       this.root.position.y += up * Math.min(1, over * 6)
     }
     this.root.updateMatrixWorld(true)
+    if (this.#busy > 0.01 && this.#job) for (const side of ['L', 'R'] as const) this.#grip(side, this.#busy * this.#job[side].k * (1 - z), this.#job[side])
+    for (const side of ['L', 'R'] as const) this.#palm(side, this.palms[side])
     this.between.set(0, 0, 0)
     for (const [side, k] of [['L', 1], ['R', -1]] as const) this.between.addScaledVector(this.#bones[`hand.${side}`]!.localToWorld(v.set(k * 0.11, -0.05, 0.03)), 0.5)
     // When he looks at the window, both eyes look at it, as far as eyes can turn.

@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { HIGH, HU, HV, level, outOf, partOf, TOP, cornerOf, type Built, type Home } from '../shared/made.ts'
 import { ground } from '../shared/land.ts'
 import { stuff } from '../shared/craft.ts'
+import { leaning } from '../shared/work.ts'
 import { BARK, CLAY, DARK, LIGHT, turned, type Parts, type V3 } from './parts.ts'
 import { FROND, LEAF, REED, STRAW } from './goods.ts'
 
@@ -112,7 +113,7 @@ export function shelterPart(o: Parts, b: Built, h: Home) {
   if (b.what === 'frame') {
     for (const s of [-1, 1]) { o.pole([s * 0.95, low(s, 0.35) - 0.2, 0.35], [s * 0.91, top, 0.31], 0.042); o.pole([s * 0.93, top - 0.25, 0.32], [s * 0.93 + 0.14, top + 0.08, 0.32], 0.026) }
     o.pole([-1.12, top - 0.05, 0.3], [1.15, top - 0.02, 0.3], 0.04)
-    const thick = of === 'pole' ? 0.045 : 0.026, n = of === 'pole' ? 8 : 14
+    const thick = of === 'pole' ? 0.045 : 0.026, n = leaning(b)
     for (let i = 0; i < n; i++) { const u = -1 + (i * 2) / (n - 1); o.pole([u + o.rr(-0.03, 0.03), low(u, -1.05) - 0.06, -1.05 + o.rr(-0.06, 0.06)], [u + o.rr(-0.06, 0.06), top + 0.12 + o.rr(-0.03, 0.08), 0.43], thick * o.rr(0.8, 1.2)) }
     return
   }

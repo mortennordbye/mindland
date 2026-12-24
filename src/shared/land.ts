@@ -197,8 +197,8 @@ const first = new WeakMap<Terrain, Ways>()
 export const blockedByLand = (x: number, z: number): boolean => { const t = terrain(); let w = first.get(t); if (!w) first.set(t, w = new Ways(t, false)); return w.blocked(x, z) }
 
 /** The land with other rules near some spots: only the cells there are looked at again. */
-export function landWith(at: (x: number, z: number) => boolean, spots: { x: number; z: number; r: number }[]): Grid {
-  const base = ways(), mine = new Map<string, typeof spots>(), navs = new Map<string, Nav>(), doors = new Map<string, Door[]>()
+export function landWith(at: (x: number, z: number) => boolean, spots: { x: number; z: number; r: number }[], base: Grid = ways()): Grid {
+  const mine = new Map<string, typeof spots>(), navs = new Map<string, Nav>(), doors = new Map<string, Door[]>()
   for (const s of spots) for (let j = Math.floor((s.z - s.r) / PIECE); j <= Math.floor((s.z + s.r) / PIECE); j++) for (let i = Math.floor((s.x - s.r) / PIECE); i <= Math.floor((s.x + s.r) / PIECE); i++) mine.set(`${i},${j}`, [...(mine.get(`${i},${j}`) ?? []), s])
   const g: Grid = {
     blocked: at,

@@ -11,6 +11,7 @@ import { isLight, rainAt, wetness, wind, type Since, yearAt } from '../shared/se
 import { could, type Key } from './could.ts'
 import { begun, called, coverSays, farOf, LOOKS } from './begun.ts'
 import { FAILED, failedAt, LOW, needs, type Activity, type State, type Then, type Way } from '../shared/state.ts'
+import { samePlace } from '../shared/work.ts'
 import { oldness, stepOf } from '../shared/age.ts'
 import { NO_STRENGTH, tooWeak } from './death.ts'
 import { back, isMat, lie, matCalled, named, onBed, opened, rolls, weighs } from '../shared/apart.ts'
@@ -401,7 +402,7 @@ export class Trying {
     // A thing that he invented has its own answers. All other throwing, floating and rolling is play.
     const own = !this.#lent && t.things.some(o => this.own.find(o))
     const was = s.activity, says = (own ? undefined : this.play.attempt(t)) ?? this.play.dug(this.#attempt(t)), a = s.activity
-    if (a !== was && a.kind === 'try' && a.then.event === FAILED) s.activity = { ...a, then: { ...a.then, event: failedAt(this.#aim(t)) } }
+    if (a !== was && a.kind === 'try' && a.then.event === FAILED) s.activity = samePlace(a, { ...a, then: { ...a.then, event: failedAt(this.#aim(t)) } })
     return says
   }
   /** What somebody beside him sees him try: the act and the things. Never his own words for what it should become. */
