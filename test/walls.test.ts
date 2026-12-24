@@ -308,7 +308,7 @@ test('at most 15 new laws in seven days, on main and in all waiting branches tog
 // ---- the lab
 
 test('the lab fails when a number falls, and leaves room for chance', () => {
-  const m = (more: Partial<Measure> = {}): Measure => ({ days: 5, died: false, acts: 200, tries: 80, walks: 50, kinds: 10, depth: 3, laws: 6, walls: 5, goals: { set: 0, done: 0 }, fun: { mean: 80, awake: 80, low: 50 }, mood: { mean: 75, low: 50 }, ground: 0, request: { mean: 8000, most: 9000 }, isOf: [], made: [], ...more })
+  const m = (more: Partial<Measure> = {}): Measure => ({ days: 5, died: false, acts: 200, tries: 80, walks: 50, kinds: 10, depth: 3, laws: 6, walls: 5, goals: { set: 0, done: 0 }, steps: { set: 0, done: 0, gone: 0 }, fresh: 40, long: 0, things: 0, fun: { mean: 80, awake: 80, low: 50 }, mood: { mean: 75, low: 50 }, ground: 0, request: { mean: 8000, most: 9000 }, isOf: [], made: [], ...more })
   const six = (more: Partial<Measure> = {}, n = 6) => Array.from({ length: 6 }, (_, i) => m(i < n ? more : {})), base = six()
   assert.deepEqual(compare(base, six()).faults, []); assert.deepEqual(compare(base, six({ kinds: 30, depth: 6 })).faults, []); assert.deepEqual(compare(base, six({ kinds: 9, fun: { mean: 78, awake: 78, low: 0 } })).faults, [])
   for (const [what, more] of Object.entries<Partial<Measure>>({ kinds: { kinds: 8 }, depth: { depth: 2 }, laws: { laws: 4 }, tries: { tries: 60 }, fun: { fun: { mean: 70, awake: 70, low: 0 } }, mood: { mood: { mean: 60, low: 0 } }, request: { request: { mean: 9000, most: 0 } } })) assert.equal(compare(base, six(more)).faults.length, 1, what)

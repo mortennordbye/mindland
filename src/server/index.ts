@@ -82,6 +82,7 @@ try { await listens(garden.admin, adminPort, '127.0.0.1'); await listens(garden,
 const inside = own('127.0.0.1', portOf(garden.admin))
 hold.tell({ url: own(host, port), admin: inside })
 if (grows('ground') && !grows('drive')) console.warn('GROW has ground without drive. The two belong together: without drive his work in the ground gives him very little fun, and he is sad after some days of it.')
+if (env.LONG_BORED === 'on' && !grows('drive')) console.warn('LONG_BORED is on, but GROW has no drive. Without his drive nobody knows if he is bored, so there are no long thoughts of this kind.')
 console.log(`The window is open on http://${host}:${port}`)
 console.log(both ? 'ADMIN_IN_WINDOW=on: there is no sign-in, and everybody who can open the window can read his thoughts and what people told him, can heal him, wake him or bring him back, and can take, burn or put things in his world. Set it to off before the window is open to others than your home.' : `The admin page is only on this computer: ${inside}/?admin`)
 const safe = watchOver(dir, () => world.save(), backup) // only now, because a start that fails must not leave a copy each time
@@ -98,7 +99,7 @@ function begins() {
     purse ??= new Purse(dir, limit)
     if (!mind && grows('judge')) { const pays = purse, client = new Anthropic(CONTACT); world.judged((book, matter) => new Judge({ client, purse: pays, model: judges, book, matter, now: world.now, day: () => dayIn(world.now()) })) } // it counts by itself what a lost request costs
     if (!mind) console.log(`${name()} thinks with ${model} and dreams with ${dreams}, at most $${purse.limit} a day`)
-    mind ??= new Mind({ world, client: counted(new Anthropic(CONTACT), purse), purse, see: () => eyes.see(view()), model, dreams, gap: Number(env.THOUGHT_GAP_SECONDS ?? 120) * 1000, near: Number(env.WATCHED_GAP_SECONDS ?? 25) * 1000, memory, journal, long: env.LONG_THOUGHTS === 'on' })
+    mind ??= new Mind({ world, client: counted(new Anthropic(CONTACT), purse), purse, see: () => eyes.see(view()), model, dreams, gap: Number(env.THOUGHT_GAP_SECONDS ?? 120) * 1000, near: Number(env.WATCHED_GAP_SECONDS ?? 25) * 1000, memory, journal, long: env.LONG_THOUGHTS === 'on', bored: env.LONG_BORED === 'on' })
   } else console.log('He has no mind: the body moves by chance')
   lives = lives.then(() => (mind ? mind.live() : wander(world)))
 }

@@ -6,7 +6,7 @@ import { done, quality, type Built } from './made.ts'
 export type Habit = { n: number; at: number }
 export type Liking = { n: number; liked: number; at: number }     // liked: -1 to 1, a slow mean of how he felt after it
 /** from: since when his meetings are written down. used: by the id of a place or a thing, never by its name: eight streams are eight places, and a new name makes nothing new. */
-export type DriveFile = { v: 1; from?: number; used: Record<string, Habit>; acts: Record<string, Liking>; care: { at: number; level: number } }
+export type DriveFile = { v: 1; from?: number; used: Record<string, Habit>; acts: Record<string, Liking>; care: { at: number; level: number }; no?: { at: number; what: string; why: string }[] } // no: what did not work lately, and what he saw then
 export const HALF = 10 * DAY         // 10 of his days
 export const MOST_USED = 2000        // names. The one that he met longest ago goes
 export const FLOOR = 0.08            // the least share of joy that an old thing still gives
@@ -65,7 +65,9 @@ export function boredom(d: DriveFile, fun: number, now: number): number {
   return clamp((EASY - fun) / (EASY - FLAT)) * 0.5 ** (news / NEWS)
 }
 
-const band = (level: number) => (level >= 0.85 ? 3 : level >= 0.6 ? 2 : level >= 0.35 ? 1 : 0)
+/** From here on he is bored and feels it: his fun is low, and too little that was new came to lift it. In the lab a life of making never comes here, and a life of walking does after some days. */
+export const BORED_FROM = 0.35
+const band = (level: number) => (level >= 0.85 ? 3 : level >= 0.6 ? 2 : level >= BORED_FROM ? 1 : 0)
 // Each one is true for its band, also for one who sat still for days. From 0.6 on, little was new in the last days, whatever his fun is. Under that only his fun is known to be low.
 const BORED = [
   ['The itch in your paws is gone.', 'The time does not feel slow any more.'],

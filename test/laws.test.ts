@@ -149,23 +149,24 @@ test('canon goes before local, the more exact law first, and a law that is off i
   assert.equal(find([], q, kindOf), undefined)
 })
 
-test('five thousand laws of one world: the right one is found fast', () => {
-  const kinds = T.all().map(k => k.is), seen = new Set<string>(), laws: Law[] = [...CANON_LAWS], qs: Question[] = [], r = chance(3)
+test('five thousand laws of one world: the right one is found, and only a few of them are looked at', () => {
+  // The count of the laws that it looks at, and no clock: a busy computer is no slower search. Each law that it looks at is asked if it is on.
+  let looked = 0
+  const kinds = T.all().map(k => k.is), seen = new Set<string>(), qs: Question[] = [], r = chance(3), counts = (l: Law): Law => { const { on, ...rest } = l; return Object.defineProperty(rest as Law, 'on', { enumerable: true, get: () => { looked++; return on } }) }, laws: Law[] = CANON_LAWS.map(counts)
   while (laws.length < CANON_LAWS.length + 5000) {
     const [a, b, c] = [0, 0, 0].map(() => kinds[Math.floor(r() * kinds.length)]!) as [string, string, string], act = ACTIONS[laws.length % 3]!, key = [act, ...[a, b, c].sort()].join()
     if (new Set([a, b, c]).size < 3 || seen.has(key)) continue
     seen.add(key)
-    laws.push({ ...LAW, id: `j:${laws.length}`, act, inputs: [a, b, c].map((is, k) => ({ as: `p${k}`, is, n: 1 })), gives: [] })
+    laws.push(counts({ ...LAW, id: `j:${laws.length}`, act, inputs: [a, b, c].map((is, k) => ({ as: `p${k}`, is, n: 1 })), gives: [] }))
     qs.push(ask(act, { [c]: 1, [a]: 2, [b]: 1 }))
   }
-  find(laws, qs[0]!, kindOf) // puts the list in order
-  const t0 = performance.now()
-  for (const [k, q] of qs.entries()) assert.equal(find(laws, q, kindOf)?.law, laws[CANON_LAWS.length + k])
-  const each = (performance.now() - t0) / qs.length
-  const none = ask('tie', { stick: 1, 'red earth': 1 }), t1 = performance.now()
-  for (let k = 0; k < 1000; k++) assert.equal(find(laws, none, kindOf), undefined)
-  console.log(`# find in 5000 laws: ${each.toFixed(4)} ms, and ${((performance.now() - t1) / 1000).toFixed(4)} ms when there is none`)
-  assert(each < 0.5, `${each} ms`)
+  let most = 0
+  for (const [k, q] of qs.entries()) { const was = looked; assert.equal(find(laws, q, kindOf)?.law, laws[CANON_LAWS.length + k]); most = Math.max(most, looked - was) }
+  const each = looked / qs.length
+  assert(each > 0, 'the count works')
+  looked = 0; assert.equal(find(laws, ask('tie', { stick: 1, 'red earth': 1 }), kindOf), undefined)
+  console.log(`# of 5000 laws it looks at ${each.toFixed(0)}, at most ${most}, and at ${looked} when there is none`)
+  assert(each < 100 && most < 250 && looked < 250, `${each}, ${most}, ${looked}`)
 })
 
 test('the heat follows from what stands there', () => {

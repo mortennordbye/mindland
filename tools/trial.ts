@@ -35,7 +35,7 @@ import { Virtual } from './virtual.ts'
 export type Visit = { day: number; hour: number; name: string; says?: string[]; letter?: string; without?: string[]; test?: { about: string; expect?: string[]; never?: string[] } }
 /** What the trial itself must know to go on later. */
 export type Trial = {
-  start: number; now: number; days: number; dollars: number; gap: number; model: string; dreams?: string; grow?: string; long?: false // grow: the flags of this life, as in GROW. long: false when the model of the night never thinks by day
+  start: number; now: number; days: number; dollars: number; gap: number; model: string; dreams?: string; grow?: string; long?: false; bored?: true // grow: the flags of this life, as in GROW. long: false when the model of the night never thinks by day. bored: it thinks when he is truly bored, also with long: false
   spent: number; seconds: number; failed: number // seconds: of real time. failed: requests and pictures
   visits: Visit[]; said: { visit: number; line: number; at: number }[]; unsent?: true; ended: string
   died?: string // why his life ended, when it did
@@ -70,7 +70,7 @@ export function checkVisits(v: unknown): Visit[] {
   return (v as Visit[]).toSorted((a, b) => a.day - b.day || a.hour - b.hour)
 }
 
-export type Life = { dir: string; trial: Trial; client: Client; see?: (view: View) => Promise<Buffer>; dist?: string; port?: number; stop?: () => boolean; print?: (line: string) => void }
+export type Life = { dir: string; trial: Trial; client: Client | ((world: World) => Client); see?: (view: View) => Promise<Buffer>; dist?: string; port?: number; stop?: () => boolean; print?: (line: string) => void }
 /** Lives until the last day, the last dollar or stop(). The same parts as in src/server/index.ts, with another clock. */
 export async function liveTrial({ dir, trial, client, see, dist, port = 0, stop = () => false, print = () => {} }: Life): Promise<void> {
   const from = trial.now, file = join(dir, 'trial.json'), clock = new Virtual(trial.now), began = Date.now(), before = trial.seconds
@@ -86,6 +86,7 @@ export async function liveTrial({ dir, trial, client, see, dist, port = 0, stop 
   const most = (model: string) => priceOf(model, { input_tokens: 30_000, output_tokens: 6000, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, cache_creation: null } as Anthropic.Usage) * 1.5
   // A dream is one request of its own, so its real size is known. An answer of 2000 tokens is twice the longest dream so far.
   const costs = (p: Parameters<Client['messages']['create']>[0]) => p.output_config?.format ? priceOf(p.model, { input_tokens: sizeOf(p) * 1.3, output_tokens: ANSWER, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, cache_creation: null } as Anthropic.Usage) : p.model !== trial.model ? worst(p) : most(p.model)
+  const mindOf = typeof client === 'function' ? client(world) : client
   let used = false // the next request does not fit in the money: the trial ends, and he does not live on without his dreams
   const wrong: Record<string, number> = {} // failures in a row, for each kind
   let mind: Mind | undefined, trouble = '', thoughts = 0
@@ -95,7 +96,7 @@ export async function liveTrial({ dir, trial, client, see, dist, port = 0, stop 
   }
   const careful: Client = { messages: { create: p => measured(p.output_config?.format ? 'dream' : 'thought', async () => {
     if ((used = trial.spent + costs(p) > trial.dollars)) throw new Error('The money of this trial is used')
-    const m = await client.messages.create(p)
+    const m = await mindOf.messages.create(p)
     trial.spent += priceOf(p.model, m.usage)
     keep()
     return m
@@ -118,7 +119,7 @@ export async function liveTrial({ dir, trial, client, see, dist, port = 0, stop 
     return jpg
   }
   if (grows('judge')) world.judged((book, matter) => new Judge({ client: careful, purse, model: process.env.JUDGE_MODEL ?? trial.dreams ?? trial.model, book, matter, now: clock.now, day: () => dayIn(clock.now()) }))
-  mind = new Mind({ world, client: careful, purse, see: look, name: process.env.RACCOON_NAME, model: trial.model, dreams: trial.dreams, long: trial.long !== false && (usd => trial.spent + usd <= trial.dollars), gap: trial.gap * 1000, memory, journal })
+  mind = new Mind({ world, client: careful, purse, see: look, name: process.env.RACCOON_NAME, model: trial.model, dreams: trial.dreams, long: trial.long !== false && (usd => trial.spent + usd <= trial.dollars), bored: !!trial.bored && (usd => trial.spent + usd <= trial.dollars), gap: trial.gap * 1000, memory, journal })
   world.on('change', () => { trial.now = clock.now() })
 
   const bars = () => {

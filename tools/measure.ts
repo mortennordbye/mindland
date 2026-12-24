@@ -5,6 +5,7 @@ import { gunzipSync } from 'node:zlib'
 import type { Step } from '../src/server/journal.ts'
 import { Wishes } from '../src/server/wishes.ts'
 import { DAY } from '../src/shared/clock.ts'
+import { parse } from '../src/shared/craft.ts'
 import type { AreaFile } from '../src/shared/ground.ts'
 import { real } from '../src/shared/laws.ts'
 import type { Kind, MatterFile } from '../src/shared/matter.ts'
@@ -17,6 +18,9 @@ export type Measure = {
   kinds: number; depth: number                          // new kinds, and the longest chain
   laws: number; walls: number                           // laws used, and open questions
   goals: { set: number; done: number }                  // wishes with a plan, and those that came true
+  steps: { set: number; done: number; gone: number }    // the steps of these plans as they stand at the end
+  fresh: number; long: number                           // tries with an act and things that he had not put together before, and long thoughts by day
+  things: number                                        // whole things that stand, built by him
   fun: { mean: number; awake: number; low: number }; mood: { mean: number; low: number }
   ground: number                                        // square metres changed
   request: { mean: number; most: number }               // size of one request to his mind, as sizeOf() of cost.ts counts it
@@ -87,6 +91,11 @@ function ground(dir: string): number {
   return readdirSync(dir).filter(f => /^area\.-?\d+_-?\d+\.json$/.test(f)).reduce((n, f) => { const a = read<AreaFile>(join(dir, f))!; return n + new Set([...Object.keys(a.high ?? {}).filter(k => a.high[k]), ...Object.keys(a.laid ?? {}), ...Object.keys(a.hue ?? {})]).size }, 0) * 0.25
 }
 
+/** Which try it is: the act and the kinds of things, not how many and not his words for it. */
+export const tryOf = (input: unknown): string => { const { action, things, on } = (input ?? {}) as { action?: unknown; things?: unknown; on?: unknown }, kind = (v: unknown) => (typeof v === 'string' ? parse(v)?.what ?? v.toLowerCase().replace(/^(\d+|an?|the|some) /, '') : ''); return [String(action).toLowerCase(), [things].flat().map(kind).filter(Boolean).sort().join(), kind(on)].join(' ') }
+/** The acts of a thought that really began. */
+export const actsOf = (o: Step): Did[] => ((o.did ?? []) as Did[]).filter(isAct)
+
 /**
  * The measure of the life in this folder.
  * fun and mood come from trial-bars.jsonl, one look in each half hour of his day (the lab and the trials write it). Without it mood comes from the steps of the log, and fun is only that of the last moment.
@@ -97,7 +106,7 @@ export function measure(dir: string): Measure {
   const s = read<State>(join(dir, 'world.json'))
   if (!s) throw new Error(`There is no life in ${dir}`)
   const steps: Marked[] = stepsOf(dir), thoughts = steps.filter(o => o.kind === 'thought'), end = s.died?.at ?? s.body.at
-  const acts = thoughts.flatMap(o => (o.did ?? []) as Did[]).filter(isAct)
+  const acts = thoughts.flatMap(actsOf)
   const bars = lines<{ at: number; fun: number; mood: number; does?: string }>(join(dir, 'trial-bars.jsonl')).filter(b => b.at <= end), fun = bars.length ? bars.map(b => b.fun) : [funAt(s, end)], awake = bars.filter(b => b.does !== 'sleep').map(b => b.fun), mood = bars.length ? bars.map(b => b.mood) : steps.length ? steps.map(o => o.mood) : [s.mood.level]
   const { kinds, depth } = made(read<MatterFile>(join(dir, 'matter.json'))), book = read<{ laws?: { id: string; used: number }[]; canon?: Record<string, { used: number }>; open?: unknown[] }>(join(dir, 'laws.json'))
   // A law counts when the log says that a try got its answer from it. In a log without this mark, the book itself has to say it.
@@ -109,6 +118,8 @@ export function measure(dir: string): Measure {
     kinds: new Set(kinds.map(k => like(propsOf(k)))).size, depth,
     laws: new Set([...used, ...kinds.flatMap(k => k.law ?? [])]).size, walls: book?.open?.length ?? 0,
     goals: { set: wishes.length, done: wishes.filter(w => w.is === 'done').length },
+    steps: { set: wishes.reduce((n, w) => n + w.plan!.length, 0), done: wishes.reduce((n, w) => n + w.plan!.filter(p => p.done).length, 0), gone: wishes.reduce((n, w) => n + w.plan!.filter(p => p.gone).length, 0) },
+    fresh: new Set(acts.filter(d => d.name === 'try').map(d => tryOf(d.input))).size, long: thoughts.filter(o => o.long).length, things: s.built.filter(b => b.left <= 0 && b.what !== 'mailbox').length,
     fun: { mean: mean(fun), awake: mean(awake.length ? awake : fun), low: least(fun) }, mood: { mean: mean(mood), low: least(mood) },
     ground: ground(dir), request: { mean: mean(sizes), most: sizes.reduce((n, v) => Math.max(n, v), 0) },
     isOf: [...new Set(kinds.map(k => plain(k.is)))].sort(), made: kinds.map(k => ({ is: plain(k.is), props: propsOf(k) })),
