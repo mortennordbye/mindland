@@ -8,6 +8,7 @@ export const MOST = 9
 const NAME = /^area\.(0|-?[1-9]\d*)_(0|-?[1-9]\d*)\.json$/
 const FAR = 2 ** 22, idOf = (i: number, j: number) => i * FAR + j // one number for both: quicker than a text, and no two are the same within 400 000 km
 const LAYERS = ['high', 'laid', 'hue', 'day'] as const
+type File = AreaFile // what is saved, one for each square
 type Open = { area: AreaFile; used: number; dirty: boolean }
 
 /**

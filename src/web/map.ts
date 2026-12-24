@@ -173,8 +173,8 @@ export function openMap(o: { tile: Make; shown(): Shown | undefined; fly(x: numb
     const x = c.getContext('2d')!, { k, to } = scale(size, a), dot = names ? Math.max(size / 640, 0.85 * Math.min(devicePixelRatio, 2)) : size / 150 // on a small screen the names stay large enough to read
     land.draw(x, size, a)
     if (snow) { x.fillStyle = `rgba(240,244,250,${0.5 * snow})`; x.fillRect(0, 0, size, size) }
-    const wide = Math.max(1, 0.5 * k) // where he worked in the ground: brown earth, and grey where something lies on it
-    changes.each((a, b, laid) => { const [u, w] = to([a, b]); if (u < 0 || w < 0 || u > size || w > size) return; x.fillStyle = laid ? '#a9a59b' : '#7a5b3cb0'; x.fillRect(u - wide / 2, w - wide / 2, wide, wide) })
+    const wide = Math.max(1, 0.5 * k + 1) // where he worked in the ground: brown earth, and grey where something lies on it
+    changes.each((a, b, laid) => { const [u, w] = to([a, b]); if (u < 0 || w < 0 || u > size || w > size) return; x.fillStyle = laid ? '#a9a59b' : '#80633f'; x.fillRect(u - wide / 2, w - wide / 2, wide, wide) })
     things(x, k, to, all)
     if (mist_) mist(x, size, a, mist_)
     const home = homeOf(places)

@@ -18,7 +18,7 @@ export type How = 'hole' | 'heap' | 'bank' | 'flat' | 'path' | 'close' | 'dam' |
  * name: what it is in words.
  */
 export type Job = { id: string; how: How; name: string; x: number; z: number; turn: number; r: number; l: number; deep: number; level?: number; kind?: string; all: number; did: number; at: number; done?: true }
-type Kept = { v: 1; next: number; jobs: Job[]; pools: (Pool & { at: number })[] }
+type File = { v: 1; next: number; jobs: Job[]; pools: (Pool & { at: number })[] }
 const MOST_JOBS = 60, SEES = 140 // metres round him that a window and his own eyes get: never more than nine areas
 const UP = 0.04, EACH = 0.6 * HOUR // so much higher the water comes behind a wall, and how long that takes
 
@@ -26,13 +26,13 @@ export class Earth {
   readonly areas: Areas
   /** It counts up when the ground or the water on it is another one. */
   changed = 0
-  #file: string; #kept: Kept; #dirty = false
+  #file: string; #kept: File; #dirty = false
   #over = { high: (x: number, z: number) => this.areas.high(x, z), water: (x: number, z: number) => this.#water(x, z) }
   #stands: ReturnType<typeof standing> | undefined
   constructor(dir: string) {
     this.#file = join(dir, 'ground.json')
     this.areas = new Areas(dir, undefined, why => console.error(`A part of the ground that he changed is lost: ${why} Until the file is back, the ground there is as it was at the beginning, and he cannot change it.`))
-    this.#kept = load<Kept>(this.#file, { v: 1, next: 1, jobs: [], pools: [] })
+    this.#kept = load<File>(this.#file, { v: 1, next: 1, jobs: [], pools: [] })
     putOver(this.#over)
   }
   close(): void { putOver(undefined, this.#over) }
@@ -91,7 +91,7 @@ export class Earth {
   }
   /** The pool as it would be when the water has come so high. */
   pond(p: Pick<Pool, 'x' | 'z' | 'up'>, most: number) { const land = terrain(); return pondOf((a, b) => land.ground(a * STEP, b * STEP) + this.areas.high(a * STEP, b * STEP), (a, b) => land.ground(a * STEP, b * STEP), p.x, p.z, p.up, most) }
-  #look(p: Kept['pools'][number], now: number, most: number) {
+  #look(p: File['pools'][number], now: number, most: number) {
     const rise = most > 0 ? this.pond(p, most)?.rise ?? 0 : 0
     if (Math.abs(rise - p.rise) < 1e-6 && now < p.at) return
     if (Math.abs(rise - p.rise) > 1e-6) { p.rise = rise; this.changed++; groundIsNew(p.x, p.z, POOL + 4) }

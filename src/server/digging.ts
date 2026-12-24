@@ -41,7 +41,7 @@ const big = (t: string) => t[0]!.toUpperCase() + t.slice(1), ease = (a: number, 
 const local = (j: Pick<Job, 'x' | 'z' | 'turn'>, x: number, z: number): [f: number, v: number] => { const s = Math.sin(j.turn), c = Math.cos(j.turn), a = x - j.x, b = z - j.z; return [a * s + b * c, a * c - b * s] }
 const out = (j: Pick<Job, 'x' | 'z' | 'turn'>, f: number, v: number): Pt => { const s = Math.sin(j.turn), c = Math.cos(j.turn); return [j.x + f * s + v * c, j.z + f * c - v * s] }
 /** So far round its middle a piece of work changes the ground. */
-const reach = (j: Job) => (j.how === 'hole' ? j.r + 1 + 2 * heapOf(j) : j.how === 'heap' ? j.r + 1.4 : j.how === 'bank' ? j.l + 1.2 : j.how === 'close' ? j.r : j.how === 'dam' ? j.r + 5 : Math.hypot(j.l, j.r + 0.7) + 0.4)
+const reach = (j: Job) => (j.how === 'hole' ? j.r + 1 + 2 * heapOf(j) : j.how === 'heap' ? j.r + 1.4 : j.how === 'bank' ? j.l + 1.2 : j.how === 'close' ? j.r : j.how === 'dam' ? j.r + 5.6 : Math.hypot(j.l, j.r + 0.7) + 0.4)
 /** Half of the width of the heap beside a hole. */
 const heapOf = (j: Job) => Math.max(0.9, 1.15 * j.r)
 const farOf = (k: number) => (k < 0.2 ? 'only begun' : k < 0.45 ? 'less than half done' : k < 0.6 ? 'half done' : k < 0.85 ? 'more than half done' : 'almost done')
@@ -97,7 +97,8 @@ export class Digging {
     if (j.how === 'dam') return (x, z) => {
       const [f, v] = local(j, x, z), a = Math.abs(v), seed = E.seed(x, z), top = WATER + CREST - Math.max(0, Math.abs(f) - 0.35) * 1.15
       if (a <= j.r + 0.9 && Math.abs(f) < 2) return seed < top && v > -j.r - 1.2 ? Math.max(h(x, z), top - seed) : undefined
-      return v > j.r + 1.2 && v < j.r + 4.6 && Math.abs(f) < 2.2 ? Math.min(h(x, z), -0.35) : undefined
+      const e = Math.hypot(f / 2.6, (v - j.r - 3.3) / 2.1) // the earth comes from a round place on the bank
+      return e < 1 ? Math.min(h(x, z), -0.42 * (1 - ease(0.5, 1.05, e))) : undefined
     }
     return (x, z) => { const [f, v] = local(j, x, z); return Math.abs(f) <= j.l && Math.abs(v) <= j.r ? j.level! - E.seed(x, z) : undefined } // flat
   }
