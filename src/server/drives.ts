@@ -4,6 +4,7 @@ import { boredom, boredWords, careWords, did, fresh, met, type DriveFile } from 
 import { load, save, saveLater } from './keep.ts'
 import { setBack } from './pause.ts'
 
+const MOST_NO = 8 // things that did not work
 const KNOWN = 2 * DAY // before the file covers so much, nobody can say that his days were like each other
 
 /** drive.json in the folder of his life. It is a file of him, not of the world. */
@@ -19,8 +20,14 @@ export class Drives {
   enjoy(id: string, much: number, now: number, kind = ''): number { this.#goesOn(now); const m = met(this.#f, id, much, now, kind); this.#set(m.drive); return m.much }
   did(kind: string, pleased: number, now: number): void { this.#goesOn(now); this.#set(did(this.#f, kind, pleased, now)) }
 
+  /** He tried something, and it did not work. The same again is the same one, with what he saw the last time. */
+  failed(what: string, why: string, now: number): void { this.#set({ ...this.#f, no: [...(this.#f.no ?? []).filter(o => o.what !== what), { at: now, what, why }].slice(-MOST_NO) }) }
+
   /** Once after each start. When nothing was written for more than a day, his drive was switched off, and nobody knows what he met in that time. */
   #goesOn(now: number) { if (this.#opened) return; this.#opened = true; const last = Math.max(0, ...Object.values(this.#f.used).map(h => h.at), ...Object.values(this.#f.acts).map(h => h.at)); if (last && now - last > DAY)  this.#set({ ...this.#f, from: now }) }
+
+  /** How bored he is now, 0 to 1. 0 as long as too few of his days are written down to say it. */
+  bored(fun: number, now: number): number { this.#goesOn(now); return this.#f.from === undefined || now - this.#f.from < KNOWN ? 0 : boredom(this.#f, fun, now) }
 
   /** The facts about himself for one thought: how bored he is, and how his place looks. care: careAt() of his home, when he is there. What he was told is only kept after told(). */
   tell(fun: number, now: number, care?: number): string[] {

@@ -720,6 +720,8 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "Two moments count more than others: the first thought after a whole night, and when he is stuck. Then the same request goes to Claude Sonnet 5.6, the model of his nights, and it gets more room to think. It is the same conversation with the same acts, so it is still his own mind. He is not told about it.",
     "He is stuck when something did not work in three thoughts in a row and he made nothing in between, or when he is well and made nothing that lasts in four of his hours. Nobody may be speaking to him at that moment.",
     "This happens in the morning and at most three more times in one of his days, with two of his hours between two times. The count is in the log, so a restart does not begin it again. It does not happen when its dearest answer would bring the money of the day over nine tenths of the limit. When it fails, is refused, is cut or says nothing, Haiku thinks at once.",
+    "LONG_BORED=on turns on a third kind alone, and it is off until then. It needs his drive. When he is bored, and is well, safe and not spoken to, Claude Sonnet 5.6 has one thought. It comes at most once in one of his days, never while a plan of his went on in the last day, and never when its dearest answer would bring the money of the day over six tenths of the limit.",
+    "In that thought his own days stand before him, as facts: what is old to him, what fills his days, what he saw and does not remember to have touched, tried or stood at, what he has and knows how to make, what did not work and what he saw then, his wishes, what he gave up and why, and what he liked. Nothing says that he can make a plan. The tool for a wish with steps is there as always. The facts stay in the conversation, so Haiku reads them too. When the answer fails, Haiku thinks without them.",
     "Sonnet can read the thinking of Haiku. Haiku cannot read the thinking of Sonnet, and the API leaves it out without a fault. So what goes on from a long thought is what he said, what he did and the plan that he wrote. Nothing in the conversation is changed.",
     "The admin page shows which model had each thought, and why."
    ],
@@ -733,7 +735,8 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
    "files": [
     "src/server/mind.ts",
     "src/server/talk.ts",
-    "src/server/long.ts"
+    "src/server/long.ts",
+    "src/server/ahead.ts"
    ],
    "state": "built"
   },
@@ -839,7 +842,10 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "When he carries 7 and his body needs something now, that wish takes the place of the oldest one that is not about his body. He is told which one goes.",
     "A wish can have a plan in his own words: the wish is what he wants to have in the end, and the plan has at most eight steps to it. He writes it with the wish, changes it, and says which steps are done. Nobody checks that, and the text says that he called it done.",
     "At most one plan is what he works on now. A plan for another wish waits, and he can go back to it. When the wish ends, its plan ends too.",
-    "He sees this plan, with the first step that is not done, at the start of each conversation and again after three of his hours. He does not see it at each thought, so that it is no list that he only says again and again. What he has begun and does not see from where he is stands beside it."
+    "He sees this plan, with the first step that is not done, at the start of each conversation and again after three of his hours. He does not see all of it at each thought, so that it is no list that he only says again and again. What he has begun and does not see from where he is stands beside it.",
+    "With his drive on, the plan also comes in one short line in each thought: the wish, the open step, and the last thing that he found out on the way. When no step is open the line is gone.",
+    "Then he can also give up a step, and his reason is kept with it, as it is with a step that is done. What came of his own acts for the plan is kept too, at most a few lines.",
+    "A plan that he did not touch for three of his days does not hold him. The line and the steps go away, and he only hears that he has not touched it for some days. It is one fact, and no more. Time in which nobody was there for him does not count."
    ],
    "to": {
     "thoughts": "an open wish comes back to him",
@@ -1109,6 +1115,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "A request that gets no answer in time, or whose line breaks, counts too, with a guess of its cost.",
     "Measured in a trial life of 13 of his days, before the long thoughts: about 6.5 cents for one of his days, or 20 cents for one of our days. Half of that is the dreams.",
     "With LONG_THOUGHTS=on, measured in a test life of four and a half of his days: eleven long thoughts cost about 2 cents each, and one of his days cost about 11 cents. Without them it was about 5 cents.",
+    "With LONG_BORED=on, worked out and not measured: one such thought costs about 2 to 4 cents, and at the most 15. There are at most three in one of our days. So it is likely less than 10 cents a day and 3 dollars a month, and at the very worst 45 cents a day.",
     "A long thought puts nothing into the cache, because nobody would read it there in time. The cache of Haiku is its own and stays as it is.",
     "When the line breaks in a long thought, it counts as the longest answer. So the limit holds with both models."
    ],
@@ -1389,6 +1396,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "After a start with nothing written down for more than a day, his drive was switched off for that time. His days are counted from there again, so nobody tells him that they were alike.",
     "To make something gives more than to see something, and a try that he never made is a little joy in itself. One joy does more when his fun is low, so one new thing more or less in a day makes the day a little better or worse.",
     "He is bored when his fun is low and little that was new came in the last days. One day of rest after days of making is no dull day.",
+    "What did not work lately is kept with what he saw then, the last eight things. It is told to him only in the long thought of a bored day.",
     "After each kind of act, how he felt goes slowly into what he likes to do. What he likes gives a little more joy, and what he does not like gives no less. We choose nothing for him.",
     "How cared-for his place looks comes from how many different things stand within 30 m, how whole they are, and how much of the ground is laid. Ten equal things count once.",
     "He hears it as a fact about himself, once when it has clearly changed, and never as advice."
@@ -1546,12 +1554,13 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
    "what": "Lives without a model and without cost, and one measure to compare them.",
    "how": [
     "Each life goes through the real mind, the real tools and the real world. Only the model is not there: small rules give the moves of each thought.",
-    "There are six of them. The digger has the good sense of the homebody now and then, and else works in the ground. The walker walks, looks and cares for his body. The homebody has the good sense of the life without a mind, with its work. The tinkerer cares for his body and does random acts with random things, without any idea in words, so it shows what the world can answer. The finder is a homebody now and then, and else he tries one thing at a time, takes new stuff more often, and brings it to a fire. So he shows what the laws give. The replay does the acts of a saved life again.",
+    "There are seven of them. The stayer goes only to the same few places and rests. The digger has the good sense of the homebody now and then, and else works in the ground. The walker walks, looks and cares for his body. The homebody has the good sense of the life without a mind, with its work. The tinkerer cares for his body and does random acts with random things, without any idea in words, so it shows what the world can answer. The finder is a homebody now and then, and else he tries one thing at a time, takes new stuff more often, and brings it to a fire. So he shows what the laws give. The replay does the acts of a saved life again.",
     "The same number of land and life gives the same life to the last act, on each computer. Time jumps, chance is counted from the number, and no search looks at how long the computer works.",
     "The measure reads only the saved files: his acts and tries, new kinds and the longest chain, laws, open questions, wishes with a plan, fun, mood, changed ground, and the size of a request. It counts chains by itself from what each kind was made of. Raw nature and two names for the same properties do not count as new.",
     "Two lives share a kind when it is the same stuff by its word or by its properties, so another word for the same thing does not make two worlds.",
     "Fun is measured over the whole time, and once more only while he is awake.",
     "A thought that fails ends the life with an error, so a fault never looks like a quiet life. A life of 15 days takes about 15 seconds.",
+    "With long=on there is also a stand-in for the long thought of a bored day. It reads only the text that he gets, takes a stuff, some acts and a place out of the facts, and writes a wish with steps. Another stand-in follows the open step that it reads. They prove only that the way works, and they say nothing about what the real models do.",
     "It lives only in a new folder, and never in that of the real life. It finds that one from each checkout of the code."
    ],
    "to": {},

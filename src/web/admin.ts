@@ -78,7 +78,7 @@ function linesOf(s: StepView): [Kind, string][] {
 }
 
 /** "claude-haiku-5-5" is "Haiku 5.5". When the model of the night thought by day, it says why. */
-const nameOf = (s: StepView) => { const [, name = '', of = ''] = /^claude-([a-z]+)-([\d-]+)$/.exec(s.model ?? '') ?? []; return [name ? `${name[0]!.toUpperCase()}${name.slice(1)} ${of.replaceAll('-', '.')}` : s.model ?? '', s.long === 'morning' ? 'after the night' : s.long ? 'because he was stuck' : ''].filter(Boolean).join(', ') }
+const nameOf = (s: StepView) => { const [, name = '', of = ''] = /^claude-([a-z]+)-([\d-]+)$/.exec(s.model ?? '') ?? []; return [name ? `${name[0]!.toUpperCase()}${name.slice(1)} ${of.replaceAll('-', '.')}` : s.model ?? '', s.long === 'morning' ? 'after the night' : s.long === 'bored' ? 'because he was bored' : s.long ? 'because he was stuck' : ''].filter(Boolean).join(', ') }
 function article(s: StepView): HTMLElement | null {
   const lines = linesOf(s).filter(([k]) => !filter.length || filter.includes(k))
   if (!lines.length) return null

@@ -5,8 +5,8 @@ import { LOW, type Needs } from '../shared/state.ts'
 import { load, save } from './keep.ts'
 import { Shelf } from './shelf.ts'
 
-/** One step of his plan, in his own words. done: he said so. */
-export type PlanStep = { text: string; done?: true }
+/** One step of his plan, in his own words. done, gone: he said so. gone: he gave it up. why: his words for it. */
+export type PlanStep = { text: string; done?: true; gone?: true; why?: string }
 export type Wish = {
   id: number; at: number; text: string
   when: string // his own words for when it comes back, or empty
@@ -16,6 +16,10 @@ export type Wish = {
   met: number // when it last came to him
   plan?: PlanStep[] // the way to it. Older lives have none
   works?: true // it is what he works on now. At most one wish has this
+  // Only with his drive:
+  moved?: number // the time of his life when something last came of the plan: it was made or changed, he worked on it, or a step was over
+  found?: string[] // what he found out while he worked on it, the newest last
+  why?: string // his words when it ended
 }
 export const MOST_OPEN = 7
 export const MOST_STEPS = 8 // more is a list to say again and again, and no plan
@@ -23,6 +27,16 @@ const STEP_LONG = 120
 const BODY: [keyof Needs, RegExp][] = [['warm', /\b(warm\w*|cold|fire|bed|shelter|roof|dry place)\b/i], ['food', /\b(food|eat|belly|hungry|hunger|roots?|nuts?|berries|fish|grubs?|herbs?|mushrooms?)\b/i], ['water', /\b(drink|water|thirst\w*)\b/i], ['sleep', /\b(sleep|bed)\b/i]]
 const LONG = 300, AGAIN = 6 * HOUR
 const ENDED = 60 // so many that are over stay in this file
+export const UNTOUCHED = 3 * DAY // after so long without anything done for it, a plan is no longer before him in each thought
+const FOUND = 3, SHORT = 110
+/** A short piece of a text: whole sentences when they fit, else whole words. */
+export function brief(text: string, most = SHORT): string {
+  const t = text.replace(/\s+/g, ' ').trim()
+  if (t.length <= most) return t
+  const cut = t.slice(0, most + 1), end = Math.max(...['. ', '! ', '? '].map(e => cut.lastIndexOf(e)))
+  return end > 20 ? cut.slice(0, end + 1) : `${cut.slice(0, cut.lastIndexOf(' ')).replace(/[\s,;:]+$/, '')} ...`
+}
+const stop = (t: string) => t.replace(/[\s.]+$/, '')
 
 const PARTS: [RegExp, number][] = [[/dawn|sunrise/, 6], [/morning/, 7], [/afternoon/, 15], [/noon|midday/, 12], [/evening|sunset|dusk/, 18], [/night/, 21]]
 const SMALL: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, three: 3 }
@@ -91,26 +105,45 @@ export class Wishes {
   /** He works on this one now, and on no other. */
   #works(w: Wish) { for (const o of this.#f.wishes) if (o !== w) delete o.works; w.works = true }
   /** A new plan takes the place of the old one. A step with the same words stays done. works: this is what he works on now. */
-  plan(w: Wish, steps: readonly PlanStep[], works = true) {
-    const done = new Set((w.plan ?? []).filter(s => s.done).map(s => plain(s.text))), plan = steps.map(s => ({ ...s, text: s.text.trim().slice(0, STEP_LONG) })).filter(s => s.text).slice(0, MOST_STEPS)
-    if (plan.length) w.plan = plan.map(s => (s.done || done.has(plain(s.text)) ? { text: s.text, done: true } : { text: s.text }))
+  plan(w: Wish, steps: readonly PlanStep[], works = true, lived?: number) {
+    const had = w.plan ?? [], over = new Map(had.filter(s => s.gone || s.why).map(s => [plain(s.text), s])), was = had.map(s => plain(s.text)).join('|')
+    const done = new Set(had.filter(s => s.done).map(s => plain(s.text))), plan = steps.map(s => ({ ...s, text: s.text.trim().slice(0, STEP_LONG) })).filter(s => s.text).slice(0, MOST_STEPS)
+    if (plan.length) w.plan = plan.map(s => { const o = over.get(plain(s.text)); return { text: s.text, ...(s.done || done.has(plain(s.text)) ? { done: true as const } : o?.gone && { gone: true as const }), ...(o?.why && { why: o.why }) } })
     else { delete w.plan; delete w.works }
     if (works && w.plan) this.#works(w)
+    if (lived !== undefined && w.plan?.map(s => plain(s.text)).join('|') !== was) w.moved = lived
     this.#save()
   }
-  /** These steps are done, he says. The numbers are the ones that he sees. It gives the steps that were not done before. */
-  stepsDone(w: Wish, numbers: readonly number[]): PlanStep[] {
-    const now = (w.plan ?? []).filter((s, i) => !s.done && numbers.includes(i + 1))
-    for (const s of now) s.done = true
+  /** These steps are done, he says. The numbers are the ones that he sees. It gives the steps that were not done before. how: with his drive he can also give a step up, and say why. */
+  stepsDone(w: Wish, numbers: readonly number[], how?: { lived: number; gone?: boolean; why?: string }): PlanStep[] {
+    const now = (w.plan ?? []).filter((s, i) => !s.done && !(how?.gone && s.gone) && numbers.includes(i + 1))
+    for (const s of now) { if (how?.gone) s.gone = true; else { s.done = true; delete s.gone } if (how?.why) s.why = brief(how.why) }
+    if (how && now.length) w.moved = how.lived
     if (w.plan) this.#works(w)
     this.#save()
     return now
   }
-  workOn(w: Wish) { this.#works(w); this.#save() }
+  workOn(w: Wish, lived?: number) { this.#works(w); if (lived !== undefined) w.moved = lived; this.#save() }
+  /** He did something for it. found: what came of it that he did not know. */
+  worked(w: Wish, lived: number, found?: string) {
+    w.moved = lived
+    if (found) { const t = brief(found); w.found = [...(w.found ?? []).filter(f => f !== t), t].slice(-FOUND) }
+    this.#save()
+  }
+  /** Has nothing come of its plan for some days? A plan from before this was counted begins to count now. */
+  untouched(w: Wish, lived: number): boolean {
+    if (w.moved === undefined) { w.moved = lived; this.#save() }
+    return lived - w.moved >= UNTOUCHED
+  }
+  /** The plan in few words, for each thought: what he wants, the step that is open, and the last thing that he learned on the way. Nothing when no step is open: what is over does not hold him. */
+  sayShort(w: Wish): string | undefined {
+    const plan = w.plan ?? [], next = plan.find(s => !s.done && !s.gone), learned = w.found?.at(-1) ?? plan.findLast(s => s.why)?.why
+    return next && `You work on this: ${stop(brief(w.text, 70))}. The step that is open: ${stop(next.text)}.${learned ? ` On the way you found out: ${stop(brief(learned, 90))}.` : ''}`
+  }
   /** The plan as he reads it. What is done is done because he said so. */
   sayPlan(w: Wish): string {
-    const plan = w.plan ?? [], next = plan.findIndex(s => !s.done)
-    return `What you work on now is wish ${w.id}: ${w.text}\nYour plan for it:\n${plan.map((s, i) => `${i + 1}. ${s.text}${s.done ? ' (done)' : ''}`).join('\n')}\n${next < 0 ? 'You called each step of it done.' : `The first step that is not done: ${plan[next]!.text}`}`
+    const plan = w.plan ?? [], next = plan.findIndex(s => !s.done && !s.gone), found = w.found?.filter(f => !plan.some(s => s.why && (f.startsWith(s.why.slice(0, 40)) || s.why.startsWith(f.slice(0, 40))))), over = (s: PlanStep) => (s.done || s.gone ? ` (${s.done ? 'done' : 'given up'}${s.why ? `: ${stop(s.why)}` : ''})` : '')
+    return `What you work on now is wish ${w.id}: ${w.text}\nYour plan for it:\n${plan.map((s, i) => `${i + 1}. ${s.text}${over(s)}`).join('\n')}${found?.length ? `\nWhat you found out on the way: ${found.map(f => `${stop(f)}.`).join(' ')}` : ''}\n${next < 0 ? (plan.some(s => s.gone) ? 'No step of it is open.' : 'You called each step of it done.') : `The first step that is not done: ${plan[next]!.text}`}`
   }
 
   /** The old wish that makes room for this one, or undefined. Only for what his body needs now, and never one that is itself about his body or that waits for its hour. */
@@ -129,8 +162,9 @@ export class Wishes {
     w.met = now
     this.#save()
   }
-  end(w: Wish, is: 'done' | 'dropped', now: number) {
+  end(w: Wish, is: 'done' | 'dropped', now: number, why?: string) {
     w.is = is; w.ended = now
+    if (why) w.why = brief(why)
     delete w.works // the steps stay only for the page behind the scenes
     const over = this.#f.wishes.filter(w => w.is !== 'open')
     if (over.length > ENDED) this.#f.wishes = this.#old.put(over.slice(0, ENDED / 2), this.#f.wishes)

@@ -134,6 +134,12 @@ function walks(w: World, chance: () => number): Move[] {
   return [{ name: 'look_at', input: { target: pick(near.length ? near : known, chance).name } }]
 }
 
+/** The same few places near him, and rest. Nothing in it is new after some days. */
+function stays(w: World, chance: () => number): Move[] {
+  const s = w.state, near = knownPlaces(s).map(p => ({ name: p.name, d: far(p.at, [s.x, s.z]) })).sort((a, b) => a.d - b.d).slice(0, 4)
+  return near.length && chance() < 0.4 ? [{ name: 'walk_to', input: { target: pick(near, chance).name } }] : rest(chance)
+}
+
 const ENOUGH = 3 // kinds of stuff beside him: then most of his free time is for trying
 function gathers(w: World, chance: () => number): Move[] {
   const t = w.making.tries, known = MATERIALS.filter(k => t.source(k)), what = known.length ? pick(known, chance) : undefined
@@ -192,14 +198,16 @@ const savedMoves = (from: string): Move[][] => stepsOf(from).filter(s => s.kind 
 
 /**
  * walker: walks and looks, and cares for his body. The life of today.
+ * stayer: only the same few places and rest. A saved life gets bored this way before a test, see bet-a2.ts.
  * homebody: the good sense of wander.ts, with its work.
  * tinkerer: cares for his body, and in free time does a random act with random things. It is the measure of what the world can answer.
  * digger: he has the good sense of the homebody now and then, and in the rest of his time he works in the ground. It is the measure of what digging does to a life, and it needs the switch ground.
  * replay: the moves of a saved life again. After its end he rests.
  * finder: he has the good sense of the homebody now and then, and in the rest of his time he tries one thing at a time and goes on with what is new. It is the measure of what the laws give.
  */
-export const POLICIES: Record<'walker' | 'homebody' | 'tinkerer' | 'finder' | 'digger' | 'replay', (o?: { from?: string }) => Policy> = {
+export const POLICIES: Record<'walker' | 'stayer' | 'homebody' | 'tinkerer' | 'finder' | 'digger' | 'replay', (o?: { from?: string }) => Policy> = {
   walker: () => { const body = new Hands(); return (w, chance) => { const m = body.step(w, chance, 'body'); return m.length ? m : walks(w, chance) } },
+  stayer: () => { const body = new Hands(); return (w, chance) => { const m = body.step(w, chance, 'body'); return m.length ? m : stays(w, chance) } },
   homebody: () => { const all = new Hands(); return (w, chance) => { const m = all.step(w, chance); return m.length ? m : rest(chance) } },
   tinkerer: () => { const body = new Hands(); return (w, chance) => { const m = body.step(w, chance, 'body'); return m.length ? m : tries(w, chance) } },
   finder: () => { const home = new Hands(); return (w, chance, n) => { const m = home.step(w, chance, n % 4 ? 'body' : undefined); return m.length ? m : seeks(w, chance) } },
@@ -217,6 +225,69 @@ export function scripted(world: () => World, policy: Policy, chance: () => numbe
   let n = 0
   return { messages: { async create(p) {
     const night = !!p.output_config?.format, id = night ? 'night' : `t${n}`, moves = night ? [] : policy(world(), chance, n++)
+    const content = moves.length ? moves.map((m, i) => ({ type: 'tool_use', id: `${id}_${i}`, name: m.name, input: m.input })) : [{ type: 'text', text: night ? NIGHT : '...' }]
+    return { id, type: 'message', role: 'assistant', model: p.model, content, stop_reason: moves.length ? 'tool_use' : 'end_turn', stop_sequence: null, usage: { input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, cache_creation: null } } as unknown as Anthropic.Message
+  } } }
+}
+
+// ---- a stand-in for the long thought and for the one who follows its plan. It shows only that the way works: the facts come, a plan is made of them, and the plan is before him until its steps are over. It says nothing about what a real mind does
+
+const textsOf = (m: Anthropic.MessageParam): string[] => (typeof m.content === 'string' ? [m.content] : m.content.flatMap(b => (b.type === 'text' ? [b.text] : b.type === 'tool_result' && typeof b.content === 'string' ? [b.content] : [])))
+const namesIn = (words: string | undefined): string[] => (words ? words.split(/, | and /).map(t => t.replace(/^(the|to) /, '').trim()).filter(Boolean) : [])
+/** A plan out of the facts and of nothing else: something that he saw and never had, then acts that he never tried, then a place where he never was. */
+export function farMind(text: string, chance: () => number): Move[] {
+  const line = (r: RegExp) => namesIn(r.exec(text)?.[1]), never = line(/ever had it in your paws: (.+)\.$/m), idle = line(/ever tried anything with it: (.+)\.$/m), lies = line(/lies with you or in your heaps: (.+)\.$/m), acts = line(/your paws ever tried this: (.+)\.$/m), places = line(/ever stood there: (.+)\.$/m)
+  const what = [never, idle, lies].find(l => l.length), it = what && pick(what, chance), some = [...acts].sort(() => chance() - 0.5).slice(0, FEW_ACTS)
+  const steps = [...(it && what === never ? [`Take some ${it}`] : []), ...(it ? some.map(a => `Try to ${a} the ${it}`) : []), ...(places.length ? [`Walk to the ${pick(places, chance)}`] : [])]
+  return steps.length ? [{ name: 'wish', input: { wish: it ? `To know what can become of ${it}` : 'To know the land further away', steps } }] : []
+}
+const FEW_ACTS = 3, PATIENCE = 3 // times that he takes one step up again
+/** What stands about his plan in this request: the number of the wish and its steps, as he sees them, and the one that is open. undefined: nothing is open before him now. */
+export function planIn(messages: Anthropic.MessageParam[]): { wish: number; at: number; step: string } | undefined {
+  let wish = 0, steps: string[] = []
+  for (const m of messages) {
+    if (m.role === 'assistant' && Array.isArray(m.content)) for (const b of m.content) if (b.type === 'tool_use' && b.name === 'wish' && Array.isArray((b.input as { steps?: unknown }).steps)) steps = (b.input as { steps: string[] }).steps
+    for (const t of textsOf(m)) {
+      wish = Number(/(?:It is|What you work on now is) wish (\d+)/.exec(t)?.[1] ?? wish)
+      const all = /Your plan for it:\n((?:\d+\. .+\n?)+)/.exec(t)?.[1]
+      if (all) steps = all.trim().split('\n').map(l => l.replace(/^\d+\. /, '').replace(/ \((done|given up)(: .*)?\)$/, ''))
+    }
+  }
+  const step = /(?:The step that is open|The first step that is not done): (.+?)(?:\. On the way|\.?$)/m.exec(textsOf(messages.at(-1)!).join('\n'))?.[1], at = step ? steps.findIndex(s => s === step) + 1 : 0
+  return wish && at && step ? { wish, at, step } : undefined
+}
+const NO_USE = /^(There (is|are) no |You know no |You have no |You cannot |Your paws are full|You found no way|You are already at |Nothing happened)|too far away/
+/** Goes on with the open step when his body needs nothing. A step that worked is done, and one that did not work some times is given up, with what he saw. Without a plan he does what the other policy does. */
+function follower(other: Policy): (w: World, chance: () => number, n: number, messages: Anthropic.MessageParam[]) => Move[] {
+  const body = new Hands()
+  let on = { step: '', times: 0, asked: false }
+  return (w, chance, n, messages) => {
+    const p = planIn(messages), last = messages.at(-1)!, came = Array.isArray(last.content) ? last.content.flatMap(b => (b.type === 'tool_result' && typeof b.content === 'string' ? [b.content] : [])).at(-1) : undefined
+    if (p && on.asked && on.step === p.step && came) {
+      const good = !NO_USE.test(came) || (/^Walk to/.test(p.step) && /already at/.test(came)), close = (how: object): Move[] => { on = { step: '', times: 0, asked: false }; return [{ name: 'change_wish', input: { number: p.wish, ...how, why: came.replace(/\d+/g, 'some').slice(0, 100) } }] }
+      if (good) return close({ done: [p.at] })
+      if (on.times >= PATIENCE) return close({ gave_up: [p.at] })
+    }
+    on.asked = false
+    const m = body.step(w, chance, 'body')
+    if (m.length) return m
+    if (!p) return other(w, chance, n)
+    if (on.step !== p.step) on = { step: p.step, times: 0, asked: false }
+    on.times++; on.asked = true
+    const [, act, what] = /^Try to (\w+) the (.+)$/.exec(p.step) ?? [], some = /^Take some (.+)$/.exec(p.step)?.[1], place = /^Walk to the (.+)$/.exec(p.step)?.[1]
+    const free: Move[] = w.state.holding || w.making.tries.room - w.making.tries.load < 1.5 ? [{ name: 'put_down', input: {} }] : []
+    if (act && what) return [{ name: 'try', input: { action: act, things: [what] } }]
+    if (some) return [...free, { name: 'walk_to', input: { target: some } }, { name: 'gather', input: { what: some, how_many: 4 } }]
+    return place ? [{ name: 'walk_to', input: { target: place } }] : other(w, chance, n)
+  }
+}
+/** scripted() with a long thought: a request to the model far gets a plan out of the facts in it. All others get the follower. */
+export function planning(world: () => World, policy: Policy, chance: () => number, far: string): Client {
+  const small = follower(policy)
+  let n = 0
+  return { messages: { async create(p) {
+    const night = !!p.output_config?.format, long = !night && p.model === far, id = night ? 'night' : `t${n}`, moves = night ? [] : long ? farMind(textsOf(p.messages.at(-1)!).join('\n'), chance) : small(world(), chance, n, p.messages)
+    if (!night) n++
     const content = moves.length ? moves.map((m, i) => ({ type: 'tool_use', id: `${id}_${i}`, name: m.name, input: m.input })) : [{ type: 'text', text: night ? NIGHT : '...' }]
     return { id, type: 'message', role: 'assistant', model: p.model, content, stop_reason: moves.length ? 'tool_use' : 'end_turn', stop_sequence: null, usage: { input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, cache_creation: null } } as unknown as Anthropic.Message
   } } }
