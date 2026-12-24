@@ -11,6 +11,7 @@ import { upgrade } from '../src/server/upgrade.ts'
 import { World } from '../src/server/world.ts'
 import { DAY, HOUR, MINUTE } from '../src/shared/clock.ts'
 import type { Have } from '../src/shared/craft.ts'
+import { BIRDS, birdAt } from '../src/shared/animals.ts'
 import { rainAt } from '../src/shared/seasons.ts'
 import { blocked, canReach, ground, waterNear } from '../src/shared/land.ts'
 import { landmarksNear, WET } from '../src/shared/landmarks.ts'
@@ -18,7 +19,11 @@ import { amountAt, grubsNear, sourceOf, sourcesNear } from '../src/shared/nature
 import { allSeen, freshSeen, knownWater } from '../src/shared/seen.ts'
 import { roundAt, type State } from '../src/shared/state.ts'
 import { terrain } from '../src/shared/terrain.ts'
-import { at as free, LAND, settle, shelter, thing } from './home.ts'
+import { outOf } from '../src/shared/made.ts'
+import { open } from '../src/web/known.ts'
+import { lying } from '../src/web/parts.ts'
+import { Vector3 } from 'three'
+import { at as free, house, LAND, settle, shelter, thing } from './home.ts'
 
 const DRY = (() => { let t = Date.UTC(2027, 0, 1) + 9 * HOUR; while ([0, 1, 2, 3, 4, 5, 6].some(h => rainAt(t + h * HOUR, { born: t }))) t += DAY; return t })()
 /** He stands on free grass on a dry day of spring, and knows nothing yet. */
@@ -217,7 +222,7 @@ test('a root tastes of what it is, and he knows which food filled him the most',
   const w = world(t, { herbs: 2, roots: 2 }); w.state.body.food = 20; t.mock.method(Math, 'random', () => 0.5)
   const says = w.eat('roots'); assert.match(says, /a little sweet\. Your belly has something in it now, and it is quieter\./); assert.doesNotMatch(says, /bitter/)
   settle(t, w); w.eat('herbs'); settle(t, w); t.mock.timers.tick(5 * HOUR); w.state.activity = { kind: 'idle' }
-  carry(w, { herbs: 1 }); assert.match(w.describe(), /Of all that you have eaten, roots filled you the most\. You have eaten herbs before|Of all that you have eaten, roots filled you the most\.\n/)
+  carry(w, { herbs: 1 }); assert.match(w.describe(), /Of all that you have eaten and were well after, roots filled you the most\. You have eaten herbs before|Of all that you have eaten and were well after, roots filled you the most\.\n/)
 })
 
 test('he digs with a stick, a spoon or a paw, and he hears what is in the ground', t => {
@@ -275,6 +280,51 @@ test('a life that was saved before the new roots keeps its things, its places an
     const ids = [...Object.keys(s.seen.things), ...Object.keys(s.taken)]; assert(ids.length > 5)
     for (const id of ids) assert.deepEqual(sourceOf(id), terrain().source(id), id)
   }
+})
+
+test('of a bird in a tree or on the snow nobody says that it picks in the grass', t => {
+  const w = world(t), said = { grass: 0, not: 0 }
+  for (let i = 0; i < 400; i++) {
+    t.mock.timers.tick(10_000)
+    for (const name of new Set(BIRDS)) {
+      const found = w.wild.look(name), on = BIRDS.flatMap((n, i) => (n === name ? birdAt(w.state, i, w.now())?.perch?.on ?? [] : [])); if (typeof found === 'string' || !on.length) continue
+      if (/picks out of the grass/.test(found.text)) { said.grass++; assert(on.includes('on the grass'), on.join()) } else said.not++
+    }
+  }
+  assert(said.grass > 0 && said.not > 0, JSON.stringify(said))
+})
+
+test('what filled him the most is only said of food that he was well after, and not when he cooked in a pot', t => {
+  const w = world(t, { herbs: 1 }), s = w.state; Object.assign(s.known, { 'well herbs': 1, 'well roots': 1, 'ill fish': 1 })
+  assert.match(w.describe(), /Of all that you have eaten and were well after, roots filled you the most\./) // the fish filled him more, and made him ill
+  s.recipes = [{ key: 'roots', name: 'earthy root stew', times: 1 }]; assert.doesNotMatch(w.describe(), /filled you the most/)
+})
+
+test('a hole for food or earth to grow food in is no search for food', t => {
+  const dig = (idea: string) => { const w = world(t, { 'digging stick': 1 }), says = w.making.tries.attempt({ action: 'dig', things: ['digging stick'], on: 'ground', idea }); t.mock.timers.reset(); return says }
+  for (const idea of ['a hole to keep food', 'a pit to store food']) assert.match(dig(idea), /^You began the hole/, idea)
+  for (const idea of ['open the ground to grow food', 'loose earth, so that I can plant food']) assert.match(dig(idea), /^You began the garden bed/, idea)
+  for (const idea of ['find food', 'something to eat']) assert.match(dig(idea), /only dark earth in it here/, idea)
+})
+
+test('the ground is not called dry in the rain, and not wet because old wood lies there', t => {
+  let rain = DRY; while (rainAt(rain, { born: rain }) < 0.5) rain += HOUR / 4
+  const dig = (w: World) => w.making.tries.attempt({ action: 'dig', things: ['paws'], idea: 'worms' }), w = world(t); w.now = () => rain; w.state.born = rain
+  assert.match(dig(w), /It is firm here, and nothing in it moves/); t.mock.timers.reset()
+  const dry = world(t), s = dry.state, wood = sourcesNear([s.x, s.z], 90).find(o => (o.what === 'bark' || o.what === 'log') && !waterNear(...o.at, 4) && !('left' in grubsNear(o.at, {}, dry.now(), s)))!
+  ;[s.x, s.z] = wood.at; assert.match(dig(dry), /It is firm here, and nothing in it moves/)
+})
+
+test('the map shows the places of the later roots that he knows', t => {
+  const { state: s } = world(t), root = sourcesNear([s.x, s.z], 60).find(o => /:r/.test(o.id))!; s.seen.things = { [root.id]: 3 }
+  assert(open(s, {}, { x: s.x, z: s.z, across: 200 }).open.some(o => o[0] === root.at[0] && o[1] === root.at[1]))
+})
+
+test('a thing on the ground beside a floor lies flat, and on a slope it follows the slope', t => {
+  const w = world(t), h = house(w), tilt = (x: number, z: number) => new Vector3(0, 1, 0).applyQuaternion(lying(w.state.built, x, z, 0, 0.12)).y
+  for (let v = -2.4; v < 2.4; v += 0.02) for (const u of [-2.2, 2.2, 0.8]) assert(tilt(...outOf(h, u, v)) > 0.85, `${u} ${v}`)
+  let slope = 1; for (let i = 0; i < 400; i++) { const p: [number, number] = [w.state.x + (i % 20) * 3 - 30, w.state.z + Math.floor(i / 20) * 3 - 30]; if (!blocked(...p)) slope = Math.min(slope, tilt(...p)) }
+  assert(slope < 0.99)
 })
 
 test('he digs in the grass with grass in his paws, lays a thing at his bed, and walks to the cold ash', t => {
@@ -342,4 +392,13 @@ test('a row of leaning sticks that is not done says how much of it is open', t =
   const tie = () => { const says = w.making.tries.attempt({ action: 'tie', things: ['3 vines'], on: 'row of leaning sticks', idea: 'a roof of sticks tied together to shed rain' }); w.state.activity = { kind: 'idle' }; return says }
   assert.match(has(7), /is not done\. All the sticks here are in it already\. There are wide gaps in it\.$/)
   assert.match(has(9), /in it already\. Only a narrow gap is left in it\.$/)
+})
+
+test('he hits a thing that he found with a stone, and hears what is true', t => {
+  const w = world(t, { stone: 1 }); Object.assign(w.state, { items: [{ id: 'cone', name: 'pine cone', x: w.state.x, z: w.state.z }, { id: 'marble', name: 'glass marble', x: w.state.x, z: w.state.z }] })
+  const hit = (on: string) => { w.state.activity = { kind: 'idle' }; return w.making.tries.attempt({ action: 'hit', things: ['1 stone'], on, idea: 'pine cone split open, seeds loose to eat' }) }
+  assert.equal(hit('pine cone'), 'The blow breaks some scales off the pine cone. No seeds are under them. They fell out long ago.')
+  assert.equal(hit('the glass marble'), 'The blow knocks on the glass marble. It stays whole, and nothing comes out of it.')
+  w.state.carry = {}; w.state.activity = { kind: 'idle' }
+  assert.match(w.making.tries.attempt({ action: 'hit', things: [], on: 'pine cone', idea: '' }), /with nothing hard/)
 })

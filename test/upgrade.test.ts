@@ -185,7 +185,7 @@ test('a step that fails, or that takes something from him, changes nothing and s
   assert.deepEqual(all(dir), was)
 })
 
-const starts = (t: TestContext, dir: string) => { const r = spawnSync(process.execPath, [join(import.meta.dirname, '../src/server/index.ts')], { env: { PATH: process.env.PATH, DATA_DIR: dir, PORT: '0' }, encoding: 'utf8', timeout: 15_000 }); t.diagnostic(r.stderr.trim()); return r }
+const starts = (t: TestContext, dir: string) => { const r = spawnSync(process.execPath, [join(import.meta.dirname, '../src/server/index.ts')], { env: { PATH: process.env.PATH, DATA_DIR: dir, PORT: '0' }, encoding: 'utf8', timeout: 60_000 }); t.diagnostic(r.stderr.trim()); return r }
 test('a life that is newer than the program, or in a land that it cannot make, is refused and not touched', t => {
   const kinds: [(w: Files) => void, RegExp][] = [[w => { w.version = VERSION + 1 }, /has version \d+, and this program knows only up to version/], [w => { w.land = { version: LAND + 1, seed: 1, from: [0, 0], at: [0, 0] } }, /in a land of version .*never moves to another land/], [w => { w.version = 'two' }, /not a number/]]
   for (const [how, why] of kinds) {

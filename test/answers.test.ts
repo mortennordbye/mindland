@@ -9,6 +9,7 @@ import { DAY, HOUR } from '../src/shared/clock.ts'
 import { type State } from '../src/shared/state.ts'
 import { allSeen, knownPlaces } from '../src/shared/seen.ts'
 
+process.env.SEED = '500000' // always the same land: the places in these tests are of this one
 const T0 = 1_800_000_000_000
 /** A dry day in the spring, and he stands on free grass at a place that he called Fire Ring. */
 function land(t: TestContext, has: Record<string, number> = {}, day = 3): World {

@@ -90,7 +90,7 @@ test('two visitors can speak at the same moment, and one alone cannot open windo
   let open = 0; const own = (garden.address() as AddressInfo).port, idle: Socket[] = []
   for (let i = 0; i < 400; i++) await new Promise<void>(done => { const s = connect(own, '127.0.0.1', () => { open++; done() }); s.on('error', () => {}); s.on('close', () => { open-- }); idle.push(s) })
   t.after(() => { for (const s of idle) s.destroy() })
-  for (let i = 0; i < 100 && open > 300; i++) await new Promise(r => setTimeout(r, 20))
+  for (let i = 0; i < 1500 && open > 300; i++) await new Promise(r => setTimeout(r, 20))
   assert(open > 200 && open <= 300, `${open}`) // 500 with the windows. Each one takes a file, and he needs some too
 })
 

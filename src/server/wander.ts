@@ -180,7 +180,7 @@ export class Sense {
     if (grows) { if (this.#to(grows.at, 0.9)) { this.#w.eat(grows.k); return this.#busy() } return true }
     // Wet ground and old wood: he opens it once at each spot in a day.
     const dig = `dig ${Math.round(s.x / 3)},${Math.round(s.z / 3)}`, grubs = level < 40 && yearAt(now, s).snow < 0.1 && !this.#off(dig) ? grubsNear([s.x, s.z], s.taken, now, s) : undefined
-    if (grubs && ('left' in grubs || grubs.wet)) { this.#leave(dig, 24); this.#t.attempt({ action: 'dig', things: [], idea: 'grubs' }); return this.#busy() }
+    if (grubs && ('left' in grubs || grubs.wet || grubs.wood)) { this.#leave(dig, 24); this.#t.attempt({ action: 'dig', things: [], idea: 'grubs' }); return this.#busy() }
     const fish = this.#source('fish')
     if (fish && level < 40) { if (all.spear && !s.carry.spear && this.#base && this.#far(this.#base) < 30) { if (this.#to(this.#base, 0.8)) this.#t.gather('spear'); return true } if (this.#to(fish, 1)) { this.#t.gather('fish'); return this.#busy() } return true }
     if (this.#explore()) return true

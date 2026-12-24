@@ -1,5 +1,6 @@
 /** What he knows of the land, for the map. */
 import type { Pt } from '../shared/land.ts'
+import { sourceOf } from '../shared/nature.ts'
 import { SQUARE, squaresOf, thingsOf, type Been } from '../shared/past.ts'
 import { knownPlaces } from '../shared/seen.ts'
 import type { State } from '../shared/state.ts'
@@ -24,7 +25,7 @@ export function open(s: State, been: Been, a: { x: number; z: number; across: nu
       const [i, j] = id.split(':')[0]!.split(',').map(Number) as Pt
       if (!near((i + 0.5) * PIECE, (j + 0.5) * PIECE, PIECE)) continue
       if (!terrain().has(i, j)) { if (made) { more = true; continue } made = true }
-      spots.set(id, at = terrain().source(id)?.at ?? null)
+      spots.set(id, at = sourceOf(id)?.at ?? null)
     }
     if (at) add(...at, 9)
   }

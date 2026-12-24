@@ -12,6 +12,7 @@ import { Mind } from '../src/server/mind.ts'
 import { World } from '../src/server/world.ts'
 import { DAY, HOUR } from '../src/shared/clock.ts'
 import { Virtual } from '../tools/virtual.ts'
+import './home.ts' // always the same land
 
 const T0 = Date.UTC(2027, 0, 1) + 9 * HOUR
 const usage = { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, cache_creation: null }

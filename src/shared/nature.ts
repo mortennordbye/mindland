@@ -95,8 +95,8 @@ function rootsOf(land: Terrain, i: number, j: number): Source[] {
 }
 
 /** Grubs live in the wet ground at the water, in about half of the squares of 4 m, and under logs and old bark. Nobody sees them before he digs. In the frozen ground there are none.
- *  left: how many are at the best place here. wet: there is wet ground or old wood here, with or without grubs. */
-export function grubsNear([x, z]: Pt, taken: Taken, now: number, life: Since): { id: string; at: Pt; left: number } | { wet: boolean } {
+ *  left: how many are at the best place here. wet: the ground is wet here. wood: old wood lies here. With or without grubs. */
+export function grubsNear([x, z]: Pt, taken: Taken, now: number, life: Since): { id: string; at: Pt; left: number } | { wet: boolean; wood: boolean } {
   const land = terrain(), side = 4, n = PIECE / side, spots: { id: string; at: Pt; most: number }[] = [], some = (v: number) => 1 + Math.floor(v * 3), wet = land.ground(x, z) < 0.6 && !!waterNear(x, z, 2)
   const a = Math.floor(x / side), b = Math.floor(z / side), i = Math.floor(a / n), j = Math.floor(b / n), luck = (k: number) => land.chance(a + land.from[0] / side, b + land.from[1] / side, k)
   if (wet && luck(530) < 0.6) spots.push({ id: `${i},${j}:g${(b - j * n) * n + a - i * n}`, at: [x, z], most: some(luck(533)) })
@@ -104,7 +104,7 @@ export function grubsNear([x, z]: Pt, taken: Taken, now: number, life: Since): {
   for (const s of wood) { const luck = (k: number) => land.chance(Math.round(s.at[0] * 100) + land.from[0] * 100, Math.round(s.at[1] * 100) + land.from[1] * 100, k); if (luck(534) < 0.7) spots.push({ id: s.id.replace(':', ':w'), at: s.at, most: some(luck(535)) }) }
   const warm = inSeason('roots', now, life) > 0
   const all = spots.map(({ most, ...o }) => { const t = taken[o.id]; return { ...o, left: warm ? Math.floor(Math.min(most, t ? t.left + (most * Math.max(0, now - t.at)) / DAY : most) + 1e-6) : 0 } }).sort((a, b) => Number(b.left > 0) - Number(a.left > 0) || far(a.at, x, z) - far(b.at, x, z))
-  return all[0] ?? { wet: wet || wood.length > 0 }
+  return all[0] ?? { wet, wood: wood.length > 0 }
 }
 /** Some things are rare, and there is more of them in one place far from where his life began. */
 const RARE = new Set<Material>(['flint', 'nuts', 'clay', 'resin'])
