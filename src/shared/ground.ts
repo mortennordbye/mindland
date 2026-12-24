@@ -11,7 +11,7 @@ export const N = AREA / STEP
 export const LOAD = 0.01 * STEP * STEP
 /** His changes in one square of the land. The key of each record is "cx,cz": the point inside the area, in steps of 0.5 m. high: metres added to the land of the seed. laid: the kind that lies on the ground there. hue: a colour on it. Never change one in place: the heights are read once and kept. */
 export type AreaFile = { v: 1; i: number; j: number; high: Record<string, number>; laid: Record<string, string>; hue: Record<string, Hue> }
-/** Only during a change over an edge: an area that also holds points of the areas round it. box: the first and last point on each axis, from the corner of the area (i, j). It is never saved. */
+/** Only during a change over an edge: the points round the circle, of all the areas that it touches. box: the first and last point on each axis, counted from the corner of the area (i, j). It is never saved. */
 export type Patch = AreaFile & { box: Box }
 export type Box = readonly [x0: number, z0: number, x1: number, z1: number]
 const OWN: Box = [0, 0, N - 1, N - 1]

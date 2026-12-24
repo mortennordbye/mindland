@@ -1,4 +1,4 @@
-import { readdirSync } from 'node:fs'
+import { existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { AREA, areaOf, emptyArea, fileOf, highOver, isEmpty, N, pointOf, type AreaFile, type Box, type Patch } from '../shared/ground.ts'
 import { STEP } from '../shared/terrain.ts'
@@ -42,23 +42,23 @@ export class Areas {
   /** For land.ts ground(), later. */
   high(x: number, z: number): number { return this.#known.size ? highOver(this.#get, x, z) : 0 }
   /**
-   * f gets the area of the middle, once, and gives back the changed one. When the circle comes to an edge, f gets a patch that holds the points of the other areas too, and the result is cut into the areas here.
+   * f gets the area of the middle, once, and gives back the changed one. When the circle comes to an edge, f gets a patch instead: only the points round the circle, of all the areas that it touches. The result is cut into the areas here.
    * So earth is counted once, a hole over an edge is the same as one inside, and the steepness holds over the edge. r: all that f changes must be within it.
    */
   change(x: number, z: number, r: number, f: (a: AreaFile) => AreaFile): void {
     if (![x, z, r].every(Number.isFinite)) return
-    const [i, j] = areaOf(x, z), base = this.#get(i, j) ?? emptyArea(i, j), R = Math.max(r, STEP)
+    const [i, j] = areaOf(x, z), R = Math.max(r, STEP)
     // One point more on each side: the neighbours that say how steep it is.
-    const u = x / STEP - i * N, v = z / STEP - j * N, box: Box = [Math.min(0, Math.floor(u - R / STEP) - 1), Math.min(0, Math.floor(v - R / STEP) - 1), Math.max(N - 1, Math.ceil(u + R / STEP) + 1), Math.max(N - 1, Math.ceil(v + R / STEP) + 1)]
-    if (box[0] === 0 && box[1] === 0 && box[2] === N - 1 && box[3] === N - 1) {
-      const next = f(base)
+    const u = x / STEP - i * N, v = z / STEP - j * N, box: Box = [Math.floor(u - R / STEP) - 1, Math.floor(v - R / STEP) - 1, Math.ceil(u + R / STEP) + 1, Math.ceil(v + R / STEP) + 1]
+    if (box[0] >= 0 && box[1] >= 0 && box[2] < N && box[3] < N) {
+      const base = this.#get(i, j) ?? emptyArea(i, j), next = f(base)
       if (next !== base) this.#put([next])
       return
     }
-    const patch: Patch = { ...base, high: { ...base.high }, laid: { ...base.laid }, hue: { ...base.hue }, box }
+    const patch: Patch = { ...emptyArea(i, j), box }
     for (let q = Math.floor(box[1] / N); q <= Math.floor(box[3] / N); q++) for (let p = Math.floor(box[0] / N); p <= Math.floor(box[2] / N); p++) {
-      const a = p || q ? this.#get(i + p, j + q) : undefined
-      if (!a || isEmpty(a)) continue
+      const a = this.#get(i + p, j + q)
+      if (!a) continue
       for (let cz = Math.max(box[1], q * N); cz <= Math.min(box[3], q * N + N - 1); cz++) for (let cx = Math.max(box[0], p * N); cx <= Math.min(box[2], p * N + N - 1); cx++) {
         const from = `${cx - p * N},${cz - q * N}`, to = `${cx},${cz}`
         for (const l of LAYERS) if (Object.hasOwn(a[l], from)) (patch[l] as Record<string, unknown>)[to] = a[l][from]
@@ -66,13 +66,14 @@ export class Areas {
     }
     const next = f(patch)
     if (next === patch) return
-    const cut = new Map<number, AreaFile>()
+    const cut = new Map<number, AreaFile>(), copied = new Set<unknown>()
     const put = (l: (typeof LAYERS)[number], key: string, value: unknown) => {
       const [cx, cz] = pointOf(key)
       if (!(cx >= box[0] && cz >= box[1] && cx <= box[2] && cz <= box[3])) throw new Error(`a change of the ground went out of its circle: ${key}`)
       const p = Math.floor(cx / N), q = Math.floor(cz / N), id = idOf(i + p, j + q)
       let a = cut.get(id)
-      if (!a) { const was = this.#get(i + p, j + q) ?? emptyArea(i + p, j + q); cut.set(id, a = { ...was, high: { ...was.high }, laid: { ...was.laid }, hue: { ...was.hue } }) }
+      if (!a) cut.set(id, a = { ...(this.#get(i + p, j + q) ?? emptyArea(i + p, j + q)) })
+      if (!copied.has(a[l])) copied.add((a as Record<typeof l, unknown>)[l] = { ...a[l] }) // only the layer that changes: a full one is slow to copy
       const layer = a[l] as Record<string, unknown>, own = `${cx - p * N},${cz - q * N}`
       if (value === undefined) delete layer[own]; else layer[own] = value
     }
@@ -102,8 +103,9 @@ export class Areas {
   }
   #write(o: Open) { save(join(this.#dir, fileOf(o.area.i, o.area.j)), o.area); if (!unsaved()) o.dirty = false }
   #read(i: number, j: number): AreaFile {
-    const name = fileOf(i, j), a = load<AreaFile>(join(this.#dir, name), emptyArea(i, j)), group = (v: unknown) => typeof v === 'object' && v !== null && !Array.isArray(v)
-    if (!group(a) || a.v !== 1 || a.i !== i || a.j !== j || !LAYERS.every(l => group(a[l]))) throw new Error(`${name} is not an area that this program knows. Nothing was changed.`)
+    const name = fileOf(i, j), a = load<AreaFile | null>(join(this.#dir, name), null), group = (v: unknown) => typeof v === 'object' && v !== null && !Array.isArray(v)
+    if (!a && !existsSync(join(this.#dir, name))) throw new Error(`${name} was there, and now it is gone. The ground there is not known, and nothing was changed.`)
+    if (!a || !group(a) || a.v !== 1 || a.i !== i || a.j !== j || !LAYERS.every(l => group(a[l]))) throw new Error(`${name} is not an area that this program knows. Nothing was changed.`)
     return a
   }
 }
