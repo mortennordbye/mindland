@@ -37,7 +37,7 @@
   button:focus-visible { outline: 2px solid #d9a86c; outline-offset: 2px }
   #does { margin-bottom: 2px } .past #does, .dead #does { display: none !important }
   /* How far his work is. It opens and closes softly, so what stands below does not jump. */
-  #far-on, #after { display: grid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows .4s, visibility .4s } #far-on.on, #after.on { grid-template-rows: 1fr; visibility: inherit } #far-on > div, #after > span { min-height: 0; overflow: hidden } .past #far-on, .dead #far-on { display: none !important }
+  #far-on, #after { display: grid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows .4s, visibility .4s } #time #after { display: grid } #far-on.on, #after.on { grid-template-rows: 1fr; visibility: inherit } #far-on > div, #after > span { min-height: 0; overflow: hidden } .past #far-on, .dead #far-on { display: none !important }
   #part { position: relative; height: 7px; border-radius: 4px; background: #ffffff24; overflow: hidden; margin: 5px 0 } #part i, #part b { position: absolute; left: 0; top: 0; bottom: 0; background: #d9a86c; transition: width 1.5s } #part b { background: repeating-linear-gradient(115deg, #d9a86c66 0 3px, #d9a86c26 3px 6px) }
   #time #far-on p { color: #cfc7b8; line-height: 1.4; font-size: 13px; column-gap: 4px } #far-on > div::after { content: ""; display: block; height: 6px }
   #time #last { color: #cfc7b8; margin-bottom: 2px; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden }

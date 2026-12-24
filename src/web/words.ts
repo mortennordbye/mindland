@@ -1,15 +1,18 @@
 import { clockTime, HOUR } from '../shared/clock.ts'
 import { lightHours, type Since } from '../shared/seasons.ts'
 import { form, partsOf, share, stuff, type Action, type Form } from '../shared/craft.ts'
+import type { Built } from '../shared/made.ts'
 import { isHis, visible } from '../shared/visible.ts'
 import { COLOURS, PAPER, type Drawing, type State } from '../shared/state.ts'
 
 const DOING = { wash: 'Washing', drink: 'Drinking', water: 'Watering his plants', draw: 'Drawing', write: 'Writing', sing: 'Singing' }
 const ACT: Record<Action, string> = { tie: 'Tying', stack: 'Stacking', lean: 'Leaning', hit: 'Hitting', cut: 'Cutting', dig: 'Digging', weave: 'Weaving', spread: 'Spreading', press: 'Pressing', rub: 'Rubbing', burn: 'Busy with fire', hang: 'Hanging', dry: 'Drying', cook: 'Cooking', plant: 'Planting', throw: 'Throwing', float: 'At the water', roll: 'Rolling something', blow: 'Blowing' }
 const builds = (s: State, id: string) => { const b = s.built.find(b => b.id === id); return !!b && b.what !== 'mailbox' && form(b.what).skill === 'building' }
+/** A thing that he made, by its name. Of a home it is one part: the left wall, or one half of the roof. */
+const named = (b: Built) => (b.site && ['wall', 'roof'].includes(b.what) ? `${b.side} ${b.what === 'roof' ? 'half of the roof' : b.what}` : b.name)
 /** What he does, in words. */
 export function doing(s: State, sitting = false): string {
-  const a = s.activity, name = (id: string) => { const b = s.built.find(b => b.id === id); return b ? (b.site && ['wall', 'roof'].includes(b.what) ? `${b.side} ${b.what === 'roof' ? 'half of the roof' : b.what}` : b.name) : 'work' }
+  const a = s.activity, name = (id: string) => { const b = s.built.find(b => b.id === id); return b ? named(b) : 'work' }
   if (s.died) return `Dead, of ${s.died.why}`
   switch (a.kind) {
     case 'walk': return a.about ? 'Walking about' : `Walking to ${a.to}`
@@ -38,12 +41,12 @@ export function progress(s: State, now: number): { whole: boolean; now: number; 
   const until = `Until ${clockTime(a.until)}, ${left(a.until - now)}`, b = a.kind === 'work' && !a.mend ? s.built.find(b => b.id === a.id) : undefined
   if (a.kind !== 'work' || !b?.work || b.what === 'mailbox') return { whole: false, now: Math.min(1, Math.max(0, (now - a.start) / (a.until - a.start))), then: 1, until, facts: '' }
   const rest = (t: number) => Math.max(0, b.left - (Math.max(0, Math.min(t, a.until) - a.start) / HOUR) * a.rate), done = 1 - rest(now) / b.work, then = 1 - rest(a.until) / b.work
-  if (rest(a.until) < 0.01) return { whole: true, now: done, then: 1, until, facts: `Then the ${b.name} is done` }
-  // When the material is not enough for all of it, he stops there.
+  if (rest(a.until) < 0.01) return { whole: true, now: done, then: 1, until, facts: `Then the ${named(b)} ${b.what === 'beams' || b.what === 'steps' ? 'are' : 'is'} done` }
+  // When what is in it is not enough for all of it, he stops there. More can lie beside him, so this speaks only of what is in it.
   const { roles } = form(b.what), enough = share({ roles } as Form, b.mix), has = (k: string) => (b.mix[k]?.has ?? 0) / roles[k]!.need
   const k = then > enough - 0.02 ? Object.keys(roles).filter(k => !roles[k]!.may && !roles[k]!.stays && has(k) < 1).sort((x, y) => has(x) - has(y))[0] : undefined
   const m = k ? b.mix[k] : undefined, counts = m && Object.keys(partsOf(m)).length === 1 && m.n === m.has // one kind, and each piece counts as one
-  return { whole: true, now: done, then, until, facts: `Then it is ${PART.find(([most]) => then < most)?.[1] ?? 'almost done'}${!k ? '' : counts ? `: ${m.n} of ${roles[k]!.need} ${stuff(m.of).many} ${m.n === 1 ? 'is' : 'are'} there` : ', and there is no more to build it with'}` }
+  return { whole: true, now: done, then, until, facts: `Then it is ${PART.find(([most]) => then < most)?.[1] ?? 'almost done'}${!k ? '' : counts ? `: ${m.n} of ${roles[k]!.need} ${stuff(m.of).many} ${m.n === 1 ? 'is' : 'are'} in it` : ', because more has to go into it'}` }
 }
 
 /** What a visitor reads under his own words, until he has heard them. thinks: he has a mind now. late: they wait for a while already. */

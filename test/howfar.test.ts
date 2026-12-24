@@ -53,13 +53,23 @@ test('it says done only when it gets done, and the world agrees', t => {
 })
 test('when the material is not enough, the striped part ends there and the words say what is there', t => {
   const w = world(t), facts = (left: number, hours: number, mix: Mix) => progress(w.state, frame(w, left, hours, mix))!
-  const p = facts(2, 1, sticks(5)); near(p.then, 0.5); assert.equal(p.facts, 'Then it is half done: 5 of 10 sticks are there')
-  assert.match(facts(2, 0.2, sticks(1)).facts, /: 1 of 10 sticks is there$/)
+  const p = facts(2, 1, sticks(5)); near(p.then, 0.5); assert.equal(p.facts, 'Then it is half done: 5 of 10 sticks are in it')
+  assert.match(facts(2, 0.2, sticks(1)).facts, /: 1 of 10 sticks is in it$/)
   assert.equal(facts(2, 0.5, sticks(5)).facts, 'Then it is a quarter done', 'this stretch ends before the sticks do')
   // Two kinds, or poles that count for more than one: a number of pieces would not be true.
-  assert.equal(facts(2, 1, { ...sticks(5), lean: { of: 'stick', n: 4, has: 5, need: 10, fit: 1, parts: { stick: 3, pole: 1 } } }).facts, 'Then it is half done, and there is no more to build it with')
-  assert.equal(facts(2, 0.8, { ...sticks(5), lean: { of: 'pole', n: 2, has: 4, need: 10, fit: 1 } }).facts, 'Then it is almost half done, and there is no more to build it with')
+  assert.equal(facts(2, 1, { ...sticks(5), lean: { of: 'stick', n: 4, has: 5, need: 10, fit: 1, parts: { stick: 3, pole: 1 } } }).facts, 'Then it is half done, because more has to go into it')
+  assert.equal(facts(2, 0.8, { ...sticks(5), lean: { of: 'pole', n: 2, has: 4, need: 10, fit: 1 } }).facts, 'Then it is almost half done, because more has to go into it')
 })
+test('a part of a home has its side, and beams are more than one', t => {
+  const w = world(t), says = (what: 'roof' | 'wall' | 'beams' | 'frame', side: 'left' | '') => {
+    const b = thing(w, what, { ...at(8, 8), turn: 0 }, { left: 0.5, work: 2, site: 'h1', side, name: what }), start = w.now()
+    w.state.activity = { kind: 'work', id: b.id, act: 'tie', rate: 1, start, until: start + 0.5 * HOUR }
+    return progress(w.state, start)!.facts
+  }
+  assert.equal(says('roof', 'left'), 'Then the left half of the roof is done'); assert.equal(says('wall', 'left'), 'Then the left wall is done')
+  assert.equal(says('beams', ''), 'Then the beams are done'); assert.equal(says('frame', ''), 'Then the frame is done')
+})
+
 test('real work that he begins with too little says the same as what is there when he stops', t => {
   const w = world(t)
   heap(w, { stick: 5, vine: 1 })
@@ -72,7 +82,7 @@ test('real work that he begins with too little says the same as what is there wh
     const p = progress(w.state, w.now())!; seen.push(p.facts)
     settle(t, w); const b = w.state.built.find(b => b.id === a.id)!; near(1 - b.left / b.work, p.then, 0.006)
   }
-  assert(seen.length > 0); assert.match(seen.at(-1)!, /5 of 10 sticks are there$/); assert(!seen.some(f => / is done$/.test(f)))
+  assert(seen.length > 0); assert.match(seen.at(-1)!, /5 of 10 sticks are in it$/); assert(!seen.some(f => / is done$/.test(f)))
 })
 test('mending, gathering, taking apart and a try have a bar for this act only, and tell nothing of what comes out', t => {
   const w = world(t), start = frame(w, 0, 1), id = w.state.built[0]!.id, all = { start, until: start + HOUR }
