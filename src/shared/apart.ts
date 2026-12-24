@@ -30,7 +30,8 @@ export function named(name: string, has: (what: string) => unknown): string | un
   const t = name.toLowerCase().replace(/[^\p{L}\d]+/gu, ' ').trim().replace(/^(the|my) /, '').replace(/^(an?|\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve) /, '').replace(/^(grass|reed|straw) (?=(blanket|cloak)s?$)/, 'woven ')
   const k = stuffIn(t), one = !t.includes(' ')
   if (k && (one || t === 'clay pot' || [k, `${k}s`, stuff(k).one, stuff(k).many].includes(t))) return k
-  return one ? clothIn(t, has) : undefined
+  const [head, of] = t.split(/ (?:of|from) (.+)/) // "rope of vines"
+  return one ? clothIn(t, has) : head && of && STUFF[stuffIn(of) ?? ''] ? named(head, has) : undefined
 }
 
 /** How much of a part is still good when a thing that stands is taken apart. An own thing has few parts, and he only opens what holds them. */

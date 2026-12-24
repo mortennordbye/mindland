@@ -12,7 +12,7 @@ import { Past } from '../src/server/past.ts'
 import { list as copies } from '../src/server/revisions.ts'
 import { MAKING_TOOLS } from '../src/server/making-tools.ts'
 import { World } from '../src/server/world.ts'
-import { opened, openHeap, weighs } from '../src/shared/apart.ts'
+import { named, opened, openHeap, weighs } from '../src/shared/apart.ts'
 import { DAY, HOUR } from '../src/shared/clock.ts'
 import { fill, form, FORM_NAMES, stuff, type Action, type FormName, type Have } from '../src/shared/craft.ts'
 import { isStrange } from '../src/shared/hand.ts'
@@ -45,6 +45,10 @@ const knows = (w: World, key: FormName, ...of: string[]) => { w.state.ways = [..
 const apart = (t: TestContext, w: World, name: string) => { const says = w.making.tries.takeApart(name); settle(t, w); return says }
 
 // ---- the mat
+
+test('a small thing keeps its name when he says what it is made of', () => {
+  for (const [said, is] of [['rope of vines', 'rope'], ['the rope of long grass', 'rope'], ['basket of reeds', 'basket'], ['rope', 'rope'], ['roof of cloth', undefined], ['swing of rope', undefined], ['pillow of my bed', undefined]] as const) assert.equal(named(said, () => true), is, said)
+})
 
 test('a mat is rolled up, carried and laid down, and it weighs what is in it', t => {
   const w = world(t), b = mat(w, { wear: 0.5 }), s = w.state, free = w.making.tries.room
