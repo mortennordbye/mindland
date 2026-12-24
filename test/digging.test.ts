@@ -223,6 +223,15 @@ test('a lost area: the world goes on, says it one time, and never writes over it
   writeFileSync(join(dir, file), good); const c = new World(dir); assert(jobs(c).length); c.stop(); cpSync(dir, `${dir}x`, { recursive: true }); rmSync(`${dir}x`, { recursive: true })
 })
 
+test('an hour of digging costs his body what an hour of other work costs, also in the cold', t => {
+  const costs = (work: (w: World) => string) => {
+    const w = world(t); heap(w, { stick: 20, pole: 3 }); w.state.born = w.now() - 41 * DAY; well(w); w.state.body.warm = 60; const was = { ...w.state.body }
+    assert(work(w)); t.mock.timers.tick(HOUR / 2); w.describe(); assert.notEqual(w.state.activity.kind, 'idle'); const b = w.state.body; w.stop(); t.mock.timers.reset(); return [b.food - was.food, b.water - was.water, b.warm - was.warm, b.health - was.health].map(v => Math.round(v * 10))
+  }
+  const dig = costs(w => w.making.tries.attempt({ action: 'dig', things: [], idea: 'a big hole' })); assert(dig[0]! < 0)
+  assert.deepEqual(dig, costs(w => w.making.tries.attempt({ action: 'lean', things: ['3 poles', '20 sticks'], idea: 'a shelter' })))
+})
+
 test('grass comes back where he does not go, and his body and the bar show the work', t => {
   const w = world(t)
   well(w); w.making.tries.attempt({ action: 'dig', things: [], idea: 'a hole' })
@@ -277,6 +286,7 @@ test('a window gets the ground when it opens, and then only when it is another o
   await change(); await change(); assert.equal(a.got, 1); assert.equal(a.view.ground, undefined)
   // The first change of an area, and a second and a third one of the same area.
   for (const [i, deep] of [0.1, 0.2, 0.3].entries()) { hole(w, x + 3, z, deep); await change(); assert.equal(a.got, 2 + i); assert.deepEqual(a.ground, plain(w.ground.ground)); await change(); assert.equal(a.got, 2 + i) }
+  w.save(); await change(); assert(w.state.whole && !('whole' in a.view.state), 'the number of a save is no matter of a window')
   assert.equal(Object.keys(a.ground!.areas).length, 1)
   const b = await open(); assert.deepEqual(b.ground, plain(w.ground.ground)); await change(); assert.deepEqual([a.got, b.got], [4, 1], 'another window that opens is no news for the first one')
   hole(w, x + 3, z + 2); await change(); for (const o of [a, b]) assert.deepEqual(o.ground, plain(w.ground.ground)); assert.deepEqual([a.got, b.got], [5, 2])

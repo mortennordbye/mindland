@@ -17,6 +17,7 @@ import { outside } from '../src/server/window.ts'
 import { World } from '../src/server/world.ts'
 import { DAY, HOUR } from '../src/shared/clock.ts'
 import { some, STUFF, stuff, stuffIn, type Have } from '../src/shared/craft.ts'
+import { COMFORT } from '../src/shared/drive.ts'
 import { BANNED, growsIn, mayReachHim, setGrow } from '../src/shared/grow.ts'
 import { BEGUN, type Law } from '../src/shared/laws.ts'
 import { MOST_KINDS, type Kind } from '../src/shared/matter.ts'
@@ -235,6 +236,13 @@ test('two streams of one name are two joys, a new name is none, and his fun move
   const w = world(t, 'drive'), d = w.grown.drives!; w.state.fun = { at: w.now(), level: 30 }
   assert.equal(doing({ kind: 'try', act: 'hit' } as never), 'hit')
   const joy = (id: string) => d.enjoy(id, 25, w.now(), 'walk'); assert.equal(joy('l1'), 25); assert.equal(joy('l2'), 25); assert.equal(joy('l1'), 0)
+})
+
+test('what he knows well lifts his mood as much as when it was new, and his fun hardly at all', t => {
+  const w = world(t, 'drive'), s = w.state, item = s.items[0]!, gain = () => { Object.assign(item, { x: w.state.x, z: w.state.z }); w.state.mood = { at: w.now(), level: 40 }; w.state.fun = { at: w.now(), level: 40 }; w.state.holding = null; w.pickUp(item.name); return [w.state.mood.level - 40, w.state.fun.level - 40] as const }
+  const first = gain(); for (let i = 0; i < 20; i++) { t.mock.timers.tick(6 * HOUR); w.state.activity = { kind: 'idle' }; gain() }
+  t.mock.timers.tick(6 * HOUR); w.state.activity = { kind: 'idle' }; const last = gain()
+  assert.equal(first[0], COMFORT); assert(Math.abs(last[0] - COMFORT) < 0.01, `${last}`); assert(last[1] < first[1] / 4, `${first} ${last}`)
 })
 
 test('his drive was off for 17 days: nobody tells him that his days were alike, until it knows them again', t => {
