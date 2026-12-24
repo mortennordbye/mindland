@@ -1,15 +1,62 @@
+# Paths that a pull request of the workshop may not change. tools/no-go.ts reads this list from main, not from the branch.
+# A folder ends with "/". "**/" at the beginning means in each folder. Big and small letters are the same. Only the owner changes this file.
+
+# Its own rules, and what tells an agent what to do or runs by itself
 workshop/
-CLAUDE.md
+tools/no-go.ts
+**/CLAUDE.md
+**/CLAUDE.local.md
+**/AGENTS.md
+**/.claude/
+**/.mcp.json
 .github/
-deploy/
-Dockerfile
+
+# What it may read of him
+src/server/walls.ts
+tools/walls.ts
+src/server/metrics.ts
+
+# Money, ports, the switches, and the change-over of his life
 src/server/cost.ts
 src/server/judge.ts
+src/server/index.ts
+src/server/admin.ts
 src/shared/grow.ts
 src/server/upgrade.ts
+tools/trial.ts
+
+# What runs, with what, and where. The checks start from package.json
+deploy/
+Dockerfile
+.dockerignore
+package.json
+package-lock.json
+tsconfig.json
+justfile
+.env
+.env.example
+**/.npmrc
+
+# What hides a change from the one who reads it
+**/.gitattributes
+**/.gitignore
+**/.gitmodules
+
+# The measure, and the tests that hold these rules
 tools/minds.ts
 tools/measure.ts
 tools/grow-lives.ts
-tools/no-go.ts
+tools/virtual.ts
 test/judge/
+test/saves/
+test/canon.test.ts
+test/grow.test.ts
+test/walls.test.ts
+
+# A life, and what the owner made or signed
+data/
+worlds/
+plan/
 assets/
+LICENSE
+SECURITY.md
