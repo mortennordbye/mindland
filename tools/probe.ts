@@ -1,5 +1,6 @@
 /** node tools/probe.ts <trial folder> [more folders] [pairs=100] [seed=1] [show=2]   picks the moments and says what it would cost. It sends nothing
  *  node --env-file-if-exists=.env tools/probe.ts <folders> most=1 [pairs=100] [seed=1] [out=file.jsonl]   asks, for at most so many dollars
+ *  model=<name> asks another mind about the same moments. same=<answers.jsonl> takes only moments of an earlier run.
  *  Bet A: the same real moment of a trial life, once as it was and once with the facts of boredom. How often is the first thing that he does a try?
  *  It only reads the folders. A moment is picked by what he was told and how his body was, never by what he did then.
  *  The log has no pictures and no signed thinking, so both requests of a pair go without them. */
@@ -249,7 +250,7 @@ export function costOf(moments: Moment[], roll: () => number): { most: number; u
 if (import.meta.main) {
   const fail = (why: string): never => { console.error(why); process.exit(1) }
   const args = process.argv.slice(2), given = Object.fromEntries(args.filter(a => /^[a-z]+=/.test(a)).map(a => [a.slice(0, a.indexOf('=')), a.slice(a.indexOf('=') + 1)])), folders = args.filter(a => !/^[a-z]+=/.test(a))
-  if (!folders.length || Object.keys(given).some(k => !['pairs', 'seed', 'most', 'show', 'out'].includes(k))) fail('Use: node tools/probe.ts <trial folder> [more folders] [pairs=100] [seed=1] [show=2] [most=dollars] [out=file.jsonl]. Without most= it sends nothing.')
+  if (!folders.length || Object.keys(given).some(k => !['pairs', 'seed', 'most', 'show', 'out', 'model', 'same'].includes(k))) fail('Use: node tools/probe.ts <trial folder> [more folders] [pairs=100] [seed=1] [show=2] [most=dollars] [out=file.jsonl] [model=other mind] [same=answers.jsonl]. Without most= it sends nothing.')
   const number = (k: string, or: number) => { const n = Number(given[k] ?? or); return n > 0 && Number.isFinite(n) ? n : fail(`${k} must be a number above 0.`) }
   const pairs = Math.round(number('pairs', 100)), seed = Math.round(number('seed', 1)), all: Moment[] = [], dropped: Record<string, number> = {}
   let thoughts = 0
@@ -261,7 +262,9 @@ if (import.meta.main) {
       console.log(`${f}: ${p.thoughts} thoughts, ${p.moments.length} free moments`)
     }
   } catch (e) { fail((e as Error).message) }
-  const different = once(all), chosen = choose(all, pairs, dice(seed)), apartAll = choose(all, Infinity, dice(seed)), cost = costOf(chosen, dice(seed + 1))
+  // same: only moments that an earlier run asked about. model: another mind answers them
+  const asked = given.same === undefined ? undefined : new Set(readFileSync(given.same, 'utf8').split('\n').filter(Boolean).map(l => { const a = JSON.parse(l) as { id: number; at: number }; return `${a.id} ${a.at}` }))
+  const different = once(all), chosen = choose(asked ? all.filter(m => asked.has(`${m.id} ${m.at}`)) : all, pairs, dice(seed)).map(m => (given.model ? { ...m, model: given.model } : m)), apartAll = choose(all, Infinity, dice(seed)), cost = costOf(chosen, dice(seed + 1))
   for (const m of chosen) if (!hasPrice(m.model)) fail(`No price for the model "${m.model}".`)
   console.log(`\n${thoughts} thoughts. Not used, by the first reason: ${Object.entries(dropped).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(', ') || 'none'}.`)
   console.log(`${all.length} free moments, ${different.length} without copies, ${apartAll.length} at least an hour of his day apart. Chosen: ${chosen.length} from ${new Set(chosen.map(m => m.life)).size} lives.`)
