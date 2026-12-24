@@ -5,7 +5,7 @@ import { DAY, HOUR } from '../shared/clock.ts'
 import { list, STUFF, stuff, type Skill } from '../shared/craft.ts'
 import { landmarksNear } from '../shared/landmarks.ts'
 import { placeCalled } from '../shared/seen.ts'
-import { cook, design, distanceTo, done, homeAt, homesOf, inPot, onDeck, partOf, placeFor, placesOf, practise, roofed, skillAt, standOf, STEPS, WALL_PLACES, type Built, type Food } from '../shared/made.ts'
+import { cook, design, distanceTo, done, homeAt, homesOf, inPot, onDeck, partOf, placeFor, placesOf, practise, roofed, skillAt, standOf, STEPS, WALL_PLACES, type Built, type Food, type Home } from '../shared/made.ts'
 import { COLOURS, type Activity, type Drawing, type Making as Work, type State } from '../shared/state.ts'
 import { words } from './memory.ts'
 import { Pages, type Page } from './pages.ts'
@@ -87,9 +87,10 @@ export class Making {
   held(): Built | undefined { return this.#s.built.find(b => b.id === this.#s.holding) }
   /** What fills his paws, so that he can do nothing else. A small own thing does not. */
   heavy() { const b = this.held(); return b && !(isOwn(b) && does(b).small) ? b.name : '' }
-  find(name: string): Built | undefined {
+  /** loose: also by what a mat can be called, such as "nest". */
+  find(name: string, loose = true): Built | undefined {
     const n = plain(name), all = this.#s.built.filter(b => !b.held), hit = all.filter(b => plain(b.name) === n)
-    const found = hit.length ? hit : all.filter(b => (n.includes(' ') && /^\W/.test(plain(b.name).startsWith(n) ? plain(b.name).slice(n.length) : 'x')) || b.what === n || called(b) === n || matCalled(b, n) || `${b.what} "${plain(b.name)}"` === n)
+    const found = hit.length ? hit : all.filter(b => (n.includes(' ') && /^\W/.test(plain(b.name).startsWith(n) ? plain(b.name).slice(n.length) : 'x')) || b.what === n || called(b) === n || (loose && matCalled(b, n)) || `${b.what} "${plain(b.name)}"` === n)
     return found.sort((a, b) => this.#near([a.x, a.z]) - this.#near([b.x, b.z]))[0]
   }
   stand(b: Built): Pt { return standOf(b, this.#s) }
@@ -135,16 +136,27 @@ export class Making {
   }
   /** Does he mean the mat that he carries? */
   holdsMat(name: string) { const b = this.held(); return !!b && matCalled(b, name) }
-  /** turn: degrees. At 0 it faces him. */
-  putDown(turn: number): string {
+  /** turn: degrees. At 0 it faces him. on: where he wants it, in his words. */
+  putDown(turn: number, on = ''): string {
     const s = this.#s, b = this.held()!, to = placeFor(b, s.built, s, (turn * Math.PI) / 180, this.#goals())
     if (!to) return b.what === 'swing' ? 'There is no room for the swing here, and no strong branch above you.' : b.what === 'bridge' ? 'The bridge does not reach over water here, from bank to bank.' : `There is no room for the ${b.name} here.`
     s.built = s.built.map(o => (o === b ? to : o))
     s.holding = null
     this.#b.face([to.x, to.z])
     this.#b.changed(`Put down the ${b.name}`)
-    if (isMat(b)) { const home = homeAt(s.built, to.x, to.z); return `The ${b.name} lies ${home && (home.kind === 'shelter' || roofed(home)) ? `in your ${home.kind}` : 'there'} now.` }
+    if (isMat(b)) {
+      const home = homeAt(s.built, to.x, to.z), meant = this.#homeMeant(on)
+      return `The ${b.name} lies ${home && (home.kind === 'shelter' || roofed(home)) ? `in your ${home.kind}` : meant && meant.id !== home?.id ? `on the ground outside your ${meant.kind}` : 'there'} now.`
+    }
     return `The ${b.name} stands ${b.what === 'bridge' ? 'over the water' : 'there'} now.`
+  }
+
+  /** The home that he wants a thing to lie in. "Beside the shelter" is not in it. */
+  #homeMeant(on: string) {
+    const n = plain(on), own = (h: Home) => plain(h.parts.find(p => p.home)?.home ?? '')
+    if (/^(beside|by|near|next to|in front of|outside|behind) /.test(n)) return
+    const all = homesOf(this.#s.built).sort((a, b) => this.#near([a.x, a.z]) - this.#near([b.x, b.z])), any = /\b(shelter|cover|roof|frame|house|home|hut|cabin|lean[- ]to)\b/.test(n)
+    return all.find(h => own(h) && n.includes(own(h))) ?? (any ? all.find(h => n.includes(h.kind)) ?? all[0] : undefined)
   }
 
   /** The seat beside him, if there is one. */

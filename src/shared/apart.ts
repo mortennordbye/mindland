@@ -1,5 +1,6 @@
 /** What is still good when a thing is taken apart, by him or by the hand of the owner, and a sleeping mat that is carried. Pure functions, for the world and the windows. */
 import { list, partsOf, some, stuff, STUFF, stuffIn, type Have } from './craft.ts'
+import { clothIn } from './clothes.ts'
 import type { Built, Goods, Heap } from './made.ts'
 import { isOwn } from './own.ts'
 import type { Way } from './state.ts'
@@ -12,12 +13,25 @@ const madeWith = (b: Built) => b.mix.soft?.of ?? ''
 export const rolls = (b: Built) => isMat(b) && (stuff(madeWith(b))?.bend ?? 0) > 0.5 && !/^bed\b/.test(b.name)
 /** Kilos of all that is in it. */
 export const weighs = (b: Built) => Object.values(b.mix).reduce((n, m) => n + Object.entries(partsOf(m)).reduce((n, [k, many]) => n + many * (stuff(k)?.kg ?? 0), 0), 0)
-/** Does he mean this mat? "The mat", "my sleeping mat", "mat of grass". */
-export const matCalled = (b: Built, name: string) => { const m = /^(?:(?:the|my) )?(?:sleeping )?(?:bed|mat|rug|nest)( of .+)?$/i.exec(name.trim()); return isMat(b) && !!m && (!m[1] || stuffIn(m[1]) === madeWith(b)) }
+/** Does he mean this mat? "The mat", "my rolled-up sleeping mat", "woven mat", "grass mat", "mat of grass". */
+export function matCalled(b: Built, name: string) {
+  const m = /^(?:(?:the|my|a) )?((?:\S+ )*)(?:bed|mat|rug|nest)( of .+)?$/.exec(name.trim().toLowerCase())
+  if (!isMat(b) || !m) return false
+  const of = m[1]!.replace(/\b(sleeping|woven|rolled([- ]up)?|long|dry) /g, '').trim()
+  return (!of || (!of.includes(' ') && stuffIn(of) === madeWith(b))) && (!m[2] || stuffIn(m[2]) === madeWith(b))
+}
 /** What lies on a bed: it has the same middle. */
 export const onBed = (heaps: Heap[], b: Built) => (isMat(b) || b.what === 'bed' ? heaps.filter(h => !h.in && h.x === b.x && h.z === b.z) : [])
 
 // ---- what comes back
+
+/** The small thing that he names, with nothing beside its name but the, my, a or a number. "Rope bridge" is no rope. has: what is there, for a blanket or a cloak without its stuff. */
+export function named(name: string, has: (what: string) => unknown): string | undefined {
+  const t = name.toLowerCase().replace(/[^\p{L}\d]+/gu, ' ').trim().replace(/^(the|my) /, '').replace(/^(an?|\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve) /, '').replace(/^(grass|reed|straw) (?=(blanket|cloak)s?$)/, 'woven ')
+  const k = stuffIn(t), one = !t.includes(' ')
+  if (k && (one || t === 'clay pot' || [k, `${k}s`, stuff(k).one, stuff(k).many].includes(t))) return k
+  return one ? clothIn(t, has) : undefined
+}
 
 /** How much of a part is still good when a thing that stands is taken apart. An own thing has few parts, and he only opens what holds them. */
 export const back = (b: Built, n: number) => (isOwn(b) ? n - Math.floor(n * b.wear) : Math.floor(n * 0.7 * (1 - b.wear)))

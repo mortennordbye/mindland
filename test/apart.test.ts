@@ -1,11 +1,14 @@
 /** A sleeping mat that he carries, and small things that come apart: by his own paws, and by the hand of the owner. */
 import assert from 'node:assert/strict'
-import { mkdtempSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
+import { comeBack } from '../src/server/angel.ts'
+import { die } from '../src/server/death.ts'
 import { Hand, type Ask } from '../src/server/hand.ts'
 import { Journal } from '../src/server/journal.ts'
+import { Past } from '../src/server/past.ts'
 import { list as copies } from '../src/server/revisions.ts'
 import { MAKING_TOOLS } from '../src/server/making-tools.ts'
 import { World } from '../src/server/world.ts'
@@ -13,13 +16,15 @@ import { opened, openHeap, weighs } from '../src/shared/apart.ts'
 import { DAY, HOUR } from '../src/shared/clock.ts'
 import { fill, form, FORM_NAMES, stuff, type Action, type FormName, type Have } from '../src/shared/craft.ts'
 import { isStrange } from '../src/shared/hand.ts'
+import { ground } from '../src/shared/land.ts'
 import { homeAt, homesOf, outOf, type Built } from '../src/shared/made.ts'
 import { sourcesNear } from '../src/shared/nature.ts'
+import { thingsOf } from '../src/shared/past.ts'
 import { rainAt } from '../src/shared/seasons.ts'
 import { allSeen } from '../src/shared/seen.ts'
 import { live } from '../src/shared/state.ts'
 import { Virtual } from '../tools/virtual.ts'
-import { at, heap, house, LAND, settle, shelter, SOURCES, spot, thing } from './home.ts'
+import { at, go, heap, house, LAND, settle, shelter, SOURCES, spot, thing } from './home.ts'
 
 const START = Date.UTC(2026, 11, 23, 6)
 function world(t: TestContext) {
@@ -173,6 +178,116 @@ test('the basket that he needs for his load stays, and another one comes apart',
   heap(w, { basket: 1 }); assert.match(apart(t, w, 'basket'), /^You took the basket apart\. 1 reed lies beside you now\./); assert.equal(w.state.carry.basket!.n, 1); assert.equal(lying(w).basket, undefined)
   carry(w, { basket: 1, stone: 2 }); assert.match(apart(t, w, 'basket'), /^You took the basket apart/); assert.equal(w.state.carry.stone!.n, 2)
   assert(w.making.tries.load <= w.making.tries.room)
+})
+
+// ---- words that mean something else, and a mat in his arms
+
+/** He holds this mat from the start. */
+const holding = (w: World) => { const b = mat(w); w.state.built = w.state.built.map(o => (o.id === b.id ? { ...o, held: true as const } : o)); w.state.holding = b.id; return b }
+
+test('only the name of a small thing takes it apart, and not a word that has the name in it', t => {
+  const w = world(t); knows(w, 'rope', 'vine'); knows(w, 'basket', 'reed')
+  carry(w, { rope: 1, cloth: 1, basket: 1, 'stone axe': 1, 'woven blanket': 1, pillow: 1 }); const had = structuredClone(w.state.carry)
+  for (const name of ['rope bridge', 'swing with rope', 'the rope swing', 'cloth roof', 'basket shelf', 'axe rack', 'blanket rack', 'cloth blanket', 'pillow of my bed', 'bed with a pillow']) assert.equal(w.making.tries.takeApart(name), `There is no "${name}" beside you that you made.`)
+  assert.deepEqual(w.state.carry, had); assert.deepEqual(lying(w), {})
+  w.state.wears = { what: 'woven cloak', old: 0, wet: 0 }; assert.match(w.making.tries.takeApart('cloak hook'), /^There is no/); assert.match(w.making.tries.takeApart('my cloak'), /^You wear/)
+  for (const [k, name] of [['rope', 'my rope'], ['rope', '2 ropes'], ['rope', 'a rope'], ['cloth', 'the piece of cloth'], ['basket', 'one basket'], ['stone axe', 'the axe'], ['stone axe', 'stone axe'], ['woven blanket', 'my grass blanket'], ['woven blanket', 'blanket'], ['cloth blanket', 'blanket of cloth'], ['pillow', 'the pillow'], ['soft pot', 'soft pot of clay']] as const) {
+    w.state.heaps = []; carry(w, { [k]: 1 }); assert.match(apart(t, w, name), new RegExp(`^(You took the ${stuff(k).one} apart|The strands of the ${stuff(k).one} are)`), name)
+  }
+})
+
+test('he wants the mat under the cover and it lies outside: he is told so', t => {
+  const w = world(t), h = shelter(w)
+  const from = (v: number, on: string | undefined, heading = h.turn) => { w.state.built = w.state.built.filter(b => b.what !== 'bed of leaves'); const [x, z] = outOf(h, 0, v); Object.assign(w.state, { x, z, heading }); const b = holding(w), says = w.putDown(on), o = w.state.built.find(o => o.id === b.id)!; return { says, in: homeAt(w.state.built, o.x, o.z)?.id === h.id } }
+  for (const v of [3.7, 1.25]) for (const on of ['under the cover', 'shelter', 'in my shelter', 'under the roof', 'the frame', 'my house']) assert.deepEqual(from(v, on), { says: 'The mat of long grass lies on the ground outside your shelter now.', in: false }, `${v} ${on}`)
+  w.state.built = w.state.built.map((b, i) => (i ? b : { ...b, home: 'Leafy' })); assert.match(from(3.7, 'inside Leafy').says, /outside your shelter now/)
+  for (const on of [undefined, 'ground', 'beside the shelter', 'in front of the house']) assert.deepEqual(from(3.7, on), { says: 'The mat of long grass lies there now.', in: false })
+  assert.deepEqual(from(0.05, 'under the cover'), { says: 'The mat of long grass lies in your shelter now.', in: true })
+  w.state.built = []; Object.assign(w.state, at(12, 1, 2.2)); holding(w); assert.equal(w.putDown('shelter'), 'The mat of long grass lies there now.', 'he has no shelter')
+})
+
+test('the mat has more names, and none of them is the loose grass in his paws', t => {
+  const w = world(t), b = holding(w), yes = ['woven mat', 'rolled mat', 'rolled-up mat', 'my rolled up mat', 'grass mat', 'the long grass mat', 'woven grass mat', 'rolled sleeping mat', 'Grass bed', 'woven mat of grass']
+  for (const n of yes) assert(w.making.holdsMat(n), n)
+  for (const n of ['reed mat', 'garden bed', 'flower bed', 'grass', 'woven blanket', 'mat of reeds', 'grass mat of reeds']) assert(!w.making.holdsMat(n), n)
+  w.putDown(); for (const n of yes) assert.equal(w.making.find(n)?.id, b.id, n)
+})
+
+test('he holds the mat: he is told so when he wants to pick it up, and he can look at it', t => {
+  const w = world(t), b = holding(w)
+  for (const n of ['mat', 'grass mat', 'mat of long grass']) assert.equal(w.pickUp(n), 'You already hold the mat of long grass.')
+  assert.equal(w.lookAt('mat'), 'A mat of long grass. You hold it, rolled up.')
+  assert.equal(w.lookAt('the rolled-up mat'), 'A mat of long grass. You hold it, rolled up.')
+  w.state.built = w.state.built.map(o => ({ ...o, wear: 0.6 })); assert.equal(w.lookAt('my mat'), 'A mat of long grass. You hold it, rolled up. The weather has torn large holes in it.')
+  w.state.built = [{ ...b, held: true, name: 'bed of leaves', mix: fill(form('bed of leaves'), { leaves: 6 }).mix }]; assert.equal(w.lookAt('bed'), 'A bed of leaves. You hold it in your arms.')
+  w.putDown(); assert.equal(w.lookAt('bed'), 'A bed of leaves. It is thick and soft.')
+})
+
+test('sticks are not in his axe: a search names only what lies here and is no tool', t => {
+  const w = world(t); knows(w, 'basket', 'reed'); knows(w, 'woven blanket', 'grass')
+  const src = SOURCES.find(o => o.what === 'stick')!; Object.assign(w.state, { x: src.at[0], z: src.at[1] }); w.state.taken = Object.fromEntries(sourcesNear(src.at, 6).map(o => [o.id, { at: Date.now(), left: 0 }]))
+  carry(w, { 'stone axe': 1, basket: 1, 'woven blanket': 1 })
+  for (const what of ['sticks', 'reeds', 'long grass']) assert.doesNotMatch(w.making.tries.gather(what), / in the /, what)
+  w.state.carry = {}; heap(w, { 'stone axe': 1, basket: 1 }); for (const what of ['sticks', 'reeds']) assert.doesNotMatch(w.making.tries.gather(what), / in the /, what)
+})
+
+test('a place can be called Nest while a mat is there', t => {
+  const w = world(t); mat(w)
+  assert.equal(w.namePlace('here', 'Nest'), 'This place is Nest now.')
+  assert.match(w.namePlace('here', 'mat of long grass')!, /cannot be the name of a place/)
+})
+
+test('what he lays down beside a mat with a pillow lies on the ground, and the mat has only the pillow on it', t => {
+  const w = world(t), b = mat(w); carry(w, { pillow: 1, stick: 2 })
+  assert.match(w.making.tries.layDown('pillow', 'mat'), /on the mat of long grass now/); assert.match(w.making.tries.layDown('sticks'), /on the ground beside you now/)
+  assert.deepEqual(w.state.heaps.map(h => [h.x === b.x && h.z === b.z, Object.keys(h.has)]), [[true, ['pillow']], [false, ['stick']]])
+  assert.equal(w.pickUp('mat'), 'The pillow lies on the mat of long grass.')
+})
+
+test('weak paws carry less without the basket, also when the load is small', t => {
+  const w = world(t); knows(w, 'basket', 'reed'); carry(w, { basket: 1, stone: 3 }); w.state.body.health = 15
+  assert(w.making.tries.load < 6 && w.making.tries.load <= w.making.tries.room)
+  assert.equal(w.making.tries.takeApart('basket'), 'The basket is full of what you carry. Your paws alone do not hold all of it.'); assert.equal(w.state.carry.basket!.n, 1)
+})
+
+test('two mats do not lie on the same spot in the shelter', t => {
+  const w = world(t), h = shelter(w), [x, z] = outOf(h, 0, 0.05); Object.assign(w.state, { x, z, heading: h.turn })
+  const a = holding(w); assert.match(w.putDown('shelter'), /in your shelter/)
+  const b = holding(w), says = w.putDown('shelter'), [p, q] = [a, b].map(m => w.state.built.find(o => o.id === m.id)!) as [Built, Built]
+  assert(!q.held); assert(Math.hypot(p.x - q.x, p.z - q.z) >= 0.69, says)
+  assert.equal(says, homeAt(w.state.built, q.x, q.z) ? 'The mat of long grass lies in your shelter now.' : 'The mat of long grass lies on the ground outside your shelter now.')
+})
+
+test('he dies with the mat in his arms and comes back: it lies beside him, and he can take it', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ai-apart-')), clock = new Virtual(START), w = new World(dir, clock.now, clock), [x, z] = spot(12, 1, 2.2)
+  Object.assign(w.state, { seen: allSeen(), items: [], x, z, woke: START, relieved: START }); const b = holding(w)
+  w.state = die(dir, w.state, clock.now()); w.save(); w.stop()
+  const dead = w.state.built.find(o => o.id === b.id)!; assert(!dead.held && w.state.holding === null && w.state.died)
+  const files = Object.fromEntries(readdirSync(dir).filter(f => f.endsWith('.json')).map(f => [f, JSON.parse(readFileSync(join(dir, f), 'utf8'))])), back = comeBack(files, clock.now() + DAY, { at: [x, z], scents: [] })
+  const dir2 = mkdtempSync(join(tmpdir(), 'ai-apart-')); for (const [f, v] of Object.entries(back)) writeFileSync(join(dir2, f), JSON.stringify(v))
+  const clock2 = new Virtual(START + DAY), again = new World(dir2, clock2.now, clock2)
+  try {
+    assert(!again.state.died); assert.equal(again.state.holding, null); assert.equal(again.state.built.filter(o => o.id === b.id).length, 1); assert.doesNotMatch(again.describe(), /You hold the mat/)
+    again.state.activity = { kind: 'idle' }; assert.equal(again.pickUp('mat'), 'You rolled up the mat of long grass, and you hold it now.'); assert.equal(again.putDown(), 'The mat of long grass lies there now.')
+  } finally { again.stop() }
+})
+
+test('he goes to the water and washes with the mat in his arms, and lays it on dry land', t => {
+  const w = world(t), b = holding(w); go(t, w, 'pool'); settle(t, w); fresh(w)
+  assert.equal(w.wash(), 'You washed.'); settle(t, w); assert.equal(w.state.holding, b.id)
+  assert.equal(w.putDown('water'), 'The mat of long grass lies there now.')
+  const o = w.state.built.find(o => o.id === b.id)!; assert(!o.held && w.state.holding === null); assert(ground(o.x, o.z) > -0.3 && Math.hypot(o.x - w.state.x, o.z - w.state.z) < 1.2)
+})
+
+test('a look back at a moment when he held the mat shows it in his arms, and not on the ground', t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: START })
+  const d = mkdtempSync(join(tmpdir(), 'ai-apart-')), w = new World(d), [x, z] = spot(12, 1, 2.2); t.after(() => w.stop())
+  const p = new Past(d, () => ({ name: '', state: w.state, page: null }), v => v, w); w.on('change', p.note)
+  Object.assign(w.state, { seen: allSeen(), items: [], x, z }); fresh(w); const b = mat(w), view = (at: number) => p.at(at)!.v.state!
+  w.pickUp('mat'); const held = Date.now(); t.mock.timers.tick(60_000); w.putDown(); const down = Date.now(); t.mock.timers.tick(60_000); w.changed()
+  const was = view(held), then = view(down)
+  assert.equal(was.holding, b.id); assert(was.built[0]!.held); assert.equal(thingsOf(was).built, undefined)
+  assert.equal(then.holding, null); assert(!then.built[0]!.held); assert.equal(thingsOf(then).built!.length, 1)
 })
 
 test('the tool says that it is for what he built and what he made', () => assert.match(MAKING_TOOLS.find(o => o.name === 'take_apart')!.description!, /built or made/))

@@ -13,7 +13,7 @@ import { begun, called, coverSays, farOf, LOOKS } from './begun.ts'
 import { FAILED, failedAt, LOW, needs, type Activity, type State, type Then, type Way } from '../shared/state.ts'
 import { oldness, stepOf } from '../shared/age.ts'
 import { NO_STRENGTH, tooWeak } from './death.ts'
-import { back, isMat, lie, matCalled, opened, weighs } from '../shared/apart.ts'
+import { back, isMat, lie, matCalled, named, onBed, opened, rolls, weighs } from '../shared/apart.ts'
 import { does, isOwn, joins } from '../shared/own.ts'
 import { actIn, Owns } from './own.ts'
 import type { Body } from './making.ts'
@@ -135,7 +135,7 @@ export class Trying {
     return n - fits
   }
   #lay(what: string, n: number, old = 0, wet = 0, into?: Heap) {
-    const s = this.#s, h = into ?? s.heaps.filter(o => !o.in && this.#near(o) < 1.6).sort((a, b) => this.#near(a) - this.#near(b))[0]
+    const s = this.#s, h = into ?? s.heaps.filter(o => !o.in && this.#near(o) < 1.6 && !s.built.some(b => !b.held && onBed([o], b).length)).sort((a, b) => this.#near(a) - this.#near(b))[0]
     if (h && s.heaps.some(o => o.id === h.id)) { s.heaps = s.heaps.map(o => (o.id === h.id ? { ...o, has: put(o.has, what, n, old, wet) } : o)); return }
     const a = s.heading + 0.5, x = s.x + Math.sin(a) * 0.6, z = s.z + Math.cos(a) * 0.6
     s.heaps = [...s.heaps, h ? { ...h, has: put({}, what, n, old, wet) } : { id: `h${++s.made}`, x, z, has: put({}, what, n, old, wet) }]
@@ -215,7 +215,7 @@ export class Trying {
     if (bare) return `There are no berries within reach. ${bare}`
     if (!what) return 'There is nothing within reach that you can take.'
     // It can be in a thing of his that lies here. That comes first, also where the land has no more of it.
-    const plain = plainOf(what), bed = s.built.find(b => !b.held && distanceTo(b, s.x, s.z) < BESIDE && Object.values(b.mix).some(m => partsOf(m)[what])), small = bed ? undefined : Object.keys(this.have()).find(k => { const o = this.#opens(k); return !!o && 'gives' in o && !!o.gives[what] }), inn = bed ? called(bed) : small && stuff(small).one
+    const plain = plainOf(what), bed = s.built.find(b => !b.held && distanceTo(b, s.x, s.z) < BESIDE && Object.values(b.mix).some(m => partsOf(m)[what])), small = bed ? undefined : this.heaps().flatMap(h => Object.keys(h.has)).find(k => { const o = stuff(k).tool ? undefined : this.#opens(k); return !!o && 'gives' in o && !!o.gives[what] }), inn = bed ? called(bed) : small && stuff(small).one
     if (!inn && sourcesNear([s.x, s.z], REACH).some(o => o.what === what)) return `There ${isAre(plain)} no ${plain} here now.`
     return `There ${isAre(plain)} no ${inn ? 'loose ' : ''}${plain} within reach.${inn ? ` The ${plain} here ${isAre(plain)} in the ${inn}.` : ''}${this.#nearest(what)}`
   }
@@ -878,12 +878,13 @@ export class Trying {
   #taken(k: string): Batch | undefined { return this.heaps().find(h => h.has[k])?.has[k] ?? this.#s.carry[k] }
   /** Takes a small thing apart that he carries or that lies beside him. undefined: he names no such thing. */
   #open(name: string): string | undefined {
-    if (this.clothes.worn(name)) return `You wear the ${stuff(this.#s.wears!.what).one} now.`
-    const s = this.#s, words = this.clothes.exact(name.trim().toLowerCase()), has = this.have(), k = [words.split(/ (?:of|with|from|in) /)[0]!, words].map(stuffIn).find(k => k && has[k] && this.#opens(k)), o = k && this.#opens(k)
+    const s = this.#s, has = this.have(), k = named(name, k => has[k]), on = s.wears?.what
+    if (on && !has[on] && named(name, k => k === on) === on) return `You wear the ${stuff(on).one} now.`
+    const o = k && has[k] && this.#opens(k)
     if (!k || !o) return
     if (this.#b.heavy()) return `Your paws are full. You hold the ${this.#b.heavy()}.`
     if ('no' in o) return o.no
-    if (k === 'basket' && this.load > PAWS && !this.heaps().some(h => h.has.basket) && s.carry.basket!.n === 1) { const all = s.carry; s.carry = less(all, k, 1); const over = this.load > this.room + 1e-6; s.carry = all; if (over) return 'The basket is full of what you carry. Your paws alone do not hold all of it.' }
+    if (k === 'basket' && !this.heaps().some(h => h.has.basket) && s.carry.basket!.n === 1) { const all = s.carry; s.carry = less(all, k, 1); const over = this.load > this.room + 1e-6; s.carry = all; if (over) return 'The basket is full of what you carry. Your paws alone do not hold all of it.' }
     const { wet } = this.#taken(k)!, worn = s.used[k]
     this.#use({ [k]: 1 })
     if (stuff(k).tool && worn) s.used = { ...s.used, [k]: 0, ...(o.gives['sharp stone'] && { 'sharp stone': Math.min(0.95, (s.used['sharp stone'] ?? 0) + worn) }) } // the edge is as blunt as before
@@ -892,8 +893,10 @@ export class Trying {
     return `You took the ${stuff(k).one} apart. ${Object.keys(o.gives).length ? `${lie(o.gives)} beside you now. ` : ''}${o.says}`
   }
 
+  /** What he built and carries now, by its name. */
+  #inPaws(name: string) { const n = name.trim().toLowerCase().replace(/^(the|my) /, ''); return this.#s.built.find(b => b.held && (matCalled(b, n) || [b.name.toLowerCase(), b.what].includes(n))) }
   takeApart(name: string): string {
-    const s = this.#s, now = this.#now, n = name.trim().toLowerCase().replace(/^(the|my) /, ''), b = this.#thing(name) ?? this.own.find(name) ?? s.built.find(b => b.held && (matCalled(b, n) || [b.name.toLowerCase(), b.what].includes(n))), stands = !b && this.play.find(name)
+    const s = this.#s, now = this.#now, b = this.#thing(name) ?? this.own.find(name) ?? this.#inPaws(name), stands = !b && this.play.find(name)
     if (stands) return this.play.apart(stands)
     const small = b ? undefined : this.#open(name)
     if (small) return small
@@ -1001,10 +1004,10 @@ export class Trying {
 
   /** What he sees when he looks closely at a material, a heap or something that he built. */
   look(name: string): { text: string; at: Pt } | undefined {
-    const own = this.own.look(name) ?? (this.#thing(name) ? undefined : this.play.look(name))
+    const holds = this.#inPaws(name), own = this.own.look(name) ?? (holds || this.#thing(name) ? undefined : this.play.look(name))
     if (own) return own
-    const s = this.#s, b = this.#thing(name), what = (isLandmark(name) && placeCalled(s, name)) || /\bbush/i.test(name) || BUILT.test(name) ? undefined : stuffIn(name) // the bushes are a place, and not the berries
-    if (b && b.what !== 'mailbox') return { at: [b.x, b.z], text: `${b.left > 0 ? `It is ${farOf(b)}.${b.what === 'bed of leaves' ? THIN : ''}` : b.what === 'bed of leaves' ? `${big(an(called(b)))}. It is thick and soft.` : `${big(an(called(b)))}${Object.keys(b.mix).length ? ` of ${list([...new Set(Object.values(b.mix).map(m => m.of))])}` : ''}.`}${b.wear > 0.5 ? ' The weather has torn large holes in it.' : b.wear > 0.2 ? ' The weather has worn it.' : ''}${b.words ? ` It says "${b.words}".` : ''}` }
+    const s = this.#s, b = holds ?? this.#thing(name), what = (isLandmark(name) && placeCalled(s, name)) || /\bbush/i.test(name) || BUILT.test(name) ? undefined : stuffIn(name) // the bushes are a place, and not the berries
+    if (b && b.what !== 'mailbox') return { at: holds ? [s.x, s.z] : [b.x, b.z], text: `${holds && isMat(b) ? `${big(an(called(b)))}. You hold it${rolls(b) ? ', rolled up' : ' in your arms'}.` : b.left > 0 ? `It is ${farOf(b)}.${b.what === 'bed of leaves' ? THIN : ''}` : b.what === 'bed of leaves' ? `${big(an(called(b)))}. It is thick and soft.` : `${big(an(called(b)))}${Object.keys(b.mix).length ? ` of ${list([...new Set(Object.values(b.mix).map(m => m.of))])}` : ''}.`}${b.wear > 0.5 ? ' The weather has torn large holes in it.' : b.wear > 0.2 ? ' The weather has worn it.' : ''}${b.words ? ` It says "${b.words}".` : ''}` }
     const cloth = this.clothes.look(name)
     if (cloth) return { at: [s.x, s.z], text: cloth }
     const at = what && (this.have()[what] ? [s.x, s.z] as Pt : this.#sources(what)[0]?.at)

@@ -761,6 +761,7 @@ export class World extends EventEmitter {
     const s = this.state, reach = (i: Item) => Math.hypot(i.x - s.x, i.z - s.z) <= REACH
     const item = s.items.find(i => i.name === name && reach(i)) ?? s.items.find(i => i.name === name)
     const made = item ? undefined : this.making.find(name)
+    if (!item && !made && this.making.holdsMat(name)) return `You already hold the ${this.making.held()!.name}.`
     if (!item && !made) return stuffIn(name) ? this.making.tries.gather(name) : `There is no "${name}".`
     if (item && s.holding === item.id) return `You already hold the ${name}.`
     if (s.holding) return `You hold the ${this.held()!.name} already. One paw does not hold the ${name} too.`
@@ -782,7 +783,7 @@ export class World extends EventEmitter {
   /** turn: only for a thing that he built, in degrees. At 0 it faces him. */
   putDown(on?: string, turn = 0): string {
     const s = this.state, item = s.items.find(i => i.id === s.holding)
-    if (this.making.held()) return this.making.putDown(turn)
+    if (this.making.held()) return this.making.putDown(turn, on)
     if (!item) return 'You hold nothing.'
     const opens = this.stories.putDown(on)
     if (opens) return opens
@@ -939,7 +940,7 @@ export class World extends EventEmitter {
     this.#live()
     const to = cleanName(name).slice(0, LONGEST_NAME).trim(), was = this.state.seen
     if (what.trim().toLowerCase().replace(/^the /, '') !== 'here' && !this.place(what)) return undefined
-    if (!to || this.place(to) || isLandmark(to) || materialOf(to) || this.state.items.some(i => i.name === to.toLowerCase()) || this.making.find(to)) return `"${to || name.slice(0, 40)}" cannot be the name of a place.`
+    if (!to || this.place(to) || isLandmark(to) || materialOf(to) || this.state.items.some(i => i.name === to.toLowerCase()) || this.making.find(to, false)) return `"${to || name.slice(0, 40)}" cannot be the name of a place.`
     const seen = namePlace(this.state, what.replace(/^the /i, ''), to)
     if (!seen) return undefined // something that he made: that has its own way
     this.state.seen = seen
