@@ -18,6 +18,11 @@
     "saves": "node tools/saves.ts",
     "trial": "node --env-file-if-exists=.env tools/trial.ts",
     "lives": "node tools/lives.ts",
+    "grow-lives": "node tools/grow-lives.ts",
+    "bench": "node tools/bench.ts",
+    "judge-bench": "node --env-file-if-exists=.env tools/judge-bench.ts",
+    "probe": "node --env-file-if-exists=.env tools/probe.ts",
+    "walls": "node tools/walls.ts",
     "pictures": "node tools/doc-pictures.ts",
     "start": "node --env-file-if-exists=.env src/server/index.ts"
   },

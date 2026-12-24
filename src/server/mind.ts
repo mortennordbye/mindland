@@ -14,6 +14,7 @@ import type { Journal, Step } from './journal.ts'
 import { LONG_ANSWER, NEAR_LIMIT, stepsIn, whyLong } from './long.ts'
 import { alike, words as wordsIn, type Memory } from './memory.ts'
 import { canBeWrong, onlyDreamt, THOUGHT, UNCLEAR, WHOLE } from './night.ts'
+import { sayable } from './grown.ts'
 import { cleanName, cleanWords, isSpeech, saidLine, type Speech } from './speech.ts'
 import { outcomes, TalkFile } from './talk.ts'
 import { MOST_OPEN, MOST_STEPS, type Wish } from './wishes.ts'
@@ -700,7 +701,7 @@ export class Mind {
       if (e instanceof TypeError) return [e.message, false]
       throw e
     }
-    return [result, true]
+    return [sayable(result), true]
   }
 
   /** The rest between two thoughts. When somebody looks in, he thinks more often. He is not told about it. */

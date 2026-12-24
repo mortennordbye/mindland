@@ -5,7 +5,8 @@ import { done, quality, type Built } from './made.ts'
 /** How used he is to one thing. n fades by half in HALF. at: the last time. */
 export type Habit = { n: number; at: number }
 export type Liking = { n: number; liked: number; at: number }     // liked: -1 to 1, a slow mean of how he felt after it
-export type DriveFile = { v: 1; used: Record<string, Habit>; acts: Record<string, Liking>; care: { at: number; level: number } }
+/** from: since when his meetings are written down. used: by the id of a place or a thing, never by its name: eight streams are eight places, and a new name makes nothing new. */
+export type DriveFile = { v: 1; from?: number; used: Record<string, Habit>; acts: Record<string, Liking>; care: { at: number; level: number } }
 export const HALF = 10 * DAY         // 10 of his days
 export const MOST_USED = 2000        // names. The one that he met longest ago goes
 export const FLOOR = 0.08            // the least share of joy that an old thing still gives
@@ -34,14 +35,12 @@ export const fresh: () => DriveFile = () => ({ v: 1, used: {}, acts: {}, care: {
 export function usedTo(h: Habit | undefined, now: number): number { return h ? h.n * 0.5 ** (Math.max(0, now - h.at) / HALF) : 0 }
 /** The share of joy that is left when he is so used to it. */
 const joyLeft = (n: number) => Math.max(FLOOR, 1 / (1 + (n / DULLS) ** 2))
-/** What he does when he gets this joy, as far as its name says it: "gather clay" is gather, "sing" is sing. */
-const kindOf = (name: string) => /^(gather|build) /.exec(name)?.[1] ?? name
-/** The joy that this meeting gives, and the file after it. much: what it would give when it is new. Pure. */
-export function met(d: DriveFile, name: string, much: number, now: number): { much: number; drive: DriveFile } {
-  const h = own(d.used, name), n = usedTo(h, now), part = h ? clamp((now - h.at) / AGAIN) : 1
+/** The joy that this meeting gives, and the file after it. id: which place or thing it is. much: what it would give when it is new. kind: what he does there, in the words of did(). Pure. */
+export function met(d: DriveFile, id: string, much: number, now: number, kind = ''): { much: number; drive: DriveFile } {
+  const h = own(d.used, id), n = usedTo(h, now), part = h ? clamp((now - h.at) / AGAIN) : 1
   // What he does not like gives no less: a bad day must not take his joy away for ever.
-  const joy = much * joyLeft(n) * part * (1 + BONUS * Math.max(0, likes(d, kindOf(name))))
-  return { much: joy, drive: { ...d, used: put(d.used, name, { n: n + part * (1 - n / BY_HEART), at: now }, MOST_USED) } }
+  const joy = much * joyLeft(n) * part * (1 + BONUS * Math.max(0, likes(d, kind)))
+  return { much: joy, drive: { ...d, from: d.from ?? now, used: put(d.used, id, { n: n + part * (1 - n / BY_HEART), at: now }, MOST_USED) } }
 }
 /** 0 to 1. High when little that he met in the last days was new, and his fun is low. */
 export function boredom(d: DriveFile, fun: number, now: number): number {

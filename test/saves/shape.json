@@ -1,5 +1,5 @@
 {
- "version": 5,
+ "version": 6,
  "types": {
   "src/server/inner.ts #f": "{ told: Record<string, [at: number, times: number]>; last: number }",
   "src/server/inventions.ts File": "{ list: Invention[] }",
@@ -99,6 +99,7 @@
   "src/shared/seen.ts Known": "{ at: number; what: LandmarkName; spot: Pt; stand: Pt; name?: string }",
   "src/shared/seen.ts Seen": "{ places: Record<string, Known>; things: Record<string, number>; own: { name: string; at: Pt }[]; news: string[]; old?: Olden; }",
   "src/shared/state.ts Activity": "| { kind: 'idle'; start?: number }; | { kind: 'walk'; path: Pt[]; start: number; to: string; relief?: true; tempo?: number; soft?: true; before?: number; goal?: Pt; near?: number; about?: true }; | { kind: 'rest'; start: number; until: number; deep?: true; on?: string }; | { kind: 'sleep'; start: number; until: number; bed: boolean; on?: string; short?: number }; | { kind: 'eat'; start: number; until: number; what: string; dish?: string; food: number; drink: number; ill?: true }; | { kind: 'toilet'; start: number; until: number; on?: string }; | { kind: 'wash' | 'drink' | 'water' | 'draw'; start: number; until: number }; | Making",
+  "src/shared/state.ts Asked": "{ have: Record<string, number>; words: string; says: string; at: { fire: boolean; water: boolean; sun: number; light: boolean; wet: boolean } }",
   "src/shared/state.ts Drawing": "{ at: number; title: string; strokes: Stroke[]; hand?: number }",
   "src/shared/state.ts Entry": "{ at: number; text: string; wrote?: boolean }",
   "src/shared/state.ts Item": "{ id: string; name: string; x: number; z: number; on?: string; slot?: number; came?: number; mine?: true; what?: string }",
@@ -106,7 +107,7 @@
   "src/shared/state.ts Row": "{ planted: number; grown: number; wet: number; old: number; what?: Crop; size?: number } | null",
   "src/shared/state.ts State": "{ version: number; land: Homeland; born: number; x: number; z: number; heading: number; activity: Activity; holding: string | null; items: Item[]; said: (Entry & { song?: true }) | null; diary: Entry[]; events: Entry[]; lastThought: number | null; woke: number; ate: number; relieved: number; washed: number; fun: { at: number; level: number }; known: Record<string, number>; drank: number; body: Body; fires: Fire[]; rows: Row[]; drawings: Drawing[]; wall: (Drawing | null)[]; board: { drawing: Drawing; until: number } | null; built: Built[]; made: number; carry: Goods; heaps: Heap[]; wears?: Worn | undefined; taken: Taken; trees: Record<string, { at: number; left: number }>; used: Record<string, number>; ways: Way[]; drew: { x: number; z: number; on: string } | null; seen: Seen; pot: Dish | null; recipes: Recipe[]; skills: Partial<Record<Skill, Practice>>; news: string[]; heard: number[]; unheard: { at: number; name: string; text: string }[]; watched: boolean; mood: { at: number; level: number }; feeling: { at: number; word: string; why: string } | null; name: string; slept: number; wild: Wild; waits: Waits | null; away: number; died: Died | null; brink: 0 | 1 | 2; back: Scar[]; glow: number; habits: Habits; play?: Play; time: 8; sky?: Sky[]; burns?: Burn[]; hid?: Hid[]; hand?: HandState; began: 'with nothing'; }",
   "src/shared/state.ts Stroke": "{ colour: keyof typeof COLOURS; width: number; points: number[] }",
-  "src/shared/state.ts Then": "{ good?: Record<string, number>; fire?: { id?: string; x: number; z: number; hours: number }; dish?: Dish; row?: Crop | ''; hurt?: number; own?: Built; event: string; skill?: Skill; much?: number; key?: string }",
+  "src/shared/state.ts Then": "{ good?: Record<string, number>; fire?: { id?: string; x: number; z: number; hours: number }; dish?: Dish; row?: Crop | ''; hurt?: number; own?: Built; event: string; skill?: Skill; much?: number; key?: string; ask?: Asked }",
   "src/shared/state.ts Waits": "{ why: 'off' | 'money' | 'contact' | 'errors'; since: number }",
   "src/shared/state.ts Way": "{ key: FormName | 'fire' | 'cooked' | 'dried' | 'pot'; by: Action; of: string[]; at: number; times: number; name?: string }",
   "src/shared/stories.ts OldName": "keyof typeof LOOKS",

@@ -91,7 +91,7 @@ export class Owns {
     if (b.held && s.holding && s.holding !== b.id) b = this.#before(b)
     if (b.held) s.holding = b.id
     s.built = old ? s.built.map(o => (o.id === b.id ? b : o)) : [...s.built, b]
-    if (!old) { this.#h.body.proud(8); this.#h.body.enjoy(b.name, 15); this.#room(b) }
+    if (!old) { this.#h.body.proud(8); this.#h.body.enjoy(b.name, 15, `own ${b.how} ${Object.keys(partsIn(b)).sort().join()}`); this.#h.body.grown?.own(b, this.#now); this.#room(b) }
   }
 
   // ---- changing it, and trying it out

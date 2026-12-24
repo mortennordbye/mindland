@@ -10,9 +10,10 @@ import type { Journal, Step } from './journal.ts'
 import { unsaved } from './keep.ts'
 import type { Mind } from './mind.ts'
 import { deathOf, type Safe } from './revisions.ts'
+import type { Walls } from './walls.ts'
 import type { World } from './world.ts'
 
-export type MetricParts = { world: World; journal: Journal; purse: Purse | undefined; safe: Safe; dir: string; mind: () => Mind | undefined; windows: () => number }
+export type MetricParts = { world: World; journal: Journal; purse: Purse | undefined; safe: Safe; dir: string; mind: () => Mind | undefined; windows: () => number; walls?: () => Walls | undefined }
 const SIZE_LASTS = 10 * 60_000 // the size of the folder is counted only so often
 
 /** The one place that says if he is in danger: his body is near its end, or he is dying. A dead one is in no danger. */
@@ -110,6 +111,12 @@ export function openMetrics(o: MetricParts): Server {
   }
   return createServer({ headersTimeout: 15_000, requestTimeout: 15_000 }, (req, res) => {
     if (req.url === '/healthz') return void res.end('ok')
+    if (req.method === 'GET' && req.url === '/walls') { // only with its flag: where he pushed and the world had no answer. No word of his is in it
+      try { const w = o.walls?.(); return void (w ? res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify(w)) : res.writeHead(404).end()) } catch (e) {
+        console.error('The walls failed:', e instanceof Error ? e.message : e)
+        return void res.writeHead(500).end()
+      }
+    }
     if (req.method !== 'GET' || req.url?.split('?')[0] !== '/metrics') return void res.writeHead(404).end()
     try { const body = text(); res.writeHead(200, { 'Content-Type': 'text/plain; version=0.0.4; charset=utf-8' }).end(body) } catch (e) {
       console.error('The metrics failed:', e instanceof Error ? e.message : e)

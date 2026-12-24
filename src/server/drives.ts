@@ -1,6 +1,10 @@
 import { join } from 'node:path'
+import { DAY } from '../shared/clock.ts'
 import { boredom, boredWords, careWords, did, fresh, met, type DriveFile } from '../shared/drive.ts'
 import { load, save, saveLater } from './keep.ts'
+import { setBack } from './pause.ts'
+
+const KNOWN = 2 * DAY // before the file covers so much, nobody can say that his days were like each other
 
 /** drive.json in the folder of his life. It is a file of him, not of the world. */
 export class Drives {
@@ -10,13 +14,13 @@ export class Drives {
   #then: (() => void) | undefined
   constructor(dir: string) { this.#file = join(dir, 'drive.json'); this.#f = { ...fresh(), ...load<Partial<DriveFile>>(this.#file, {}) } }
   get file(): DriveFile { return this.#f }
-  /** For World#enjoy: what this meeting gives now. */
-  enjoy(name: string, much: number, now: number): number { const m = met(this.#f, name, much, now); this.#set(m.drive); return m.much }
+  /** For World#enjoy: what this meeting gives now. id: the place or the thing itself, not its name. kind: what he does, as in did(). */
+  enjoy(id: string, much: number, now: number, kind = ''): number { const m = met(this.#f, id, much, now, kind); this.#set(m.drive); return m.much }
   did(kind: string, pleased: number, now: number): void { this.#set(did(this.#f, kind, pleased, now)) }
 
   /** The facts about himself for one thought: how bored he is, and how his place looks. care: careAt() of his home, when he is there. What he was told is only kept after told(). */
   tell(fun: number, now: number, care?: number): string[] {
-    const level = boredom(this.#f, fun, now), bored = boredWords(level, this.#bored)
+    const level = boredom(this.#f, fun, now), bored = this.#f.from === undefined || now - this.#f.from < KNOWN ? undefined : boredWords(level, this.#bored)
     if (care !== undefined && !this.#f.care.at) this.settle(care, now) // the first look: there is no "before" yet
     const place = care === undefined ? undefined : careWords(care, this.#f.care.level)
     this.#then = () => { if (bored) this.#bored = level; if (place) this.settle(care!, now) }
@@ -25,6 +29,11 @@ export class Drives {
   told(): void { this.#then?.(); this.#then = undefined }
   /** From here on his place is compared with this. Without a word: for a new home, where "before" would be another place. */
   settle(care: number, now: number): void { this.#set({ ...this.#f, care: { at: now, level: care } }) }
+
+  /** For so long he could not act because of us, and his fun stood still. So what was new stays as new as it was. */
+  held(by: number): void { if (by > 0 && this.#any) { const f = this.#f, later = <T extends { at: number }>(r: Record<string, T>) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, { ...v, at: v.at + by }])); this.#set({ ...f, ...(f.from !== undefined && { from: f.from + by }), used: later(f.used), acts: later(f.acts) }) } }
+  /** The clock was wrong, and his world went back with it: see pause.ts. */
+  wentBack(now: number, by: number): void { this.#set(setBack(this.#f, now, by)) }
 
   /** It goes to the disk with the next file of his folder, and that is the world after each change. */
   #set(f: DriveFile) { this.#f = f; if (this.#any) saveLater(this.#file, f) }
