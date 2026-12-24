@@ -1,19 +1,25 @@
 /** His work in the ground, in the real world and behind the flag: what he digs, heaps up, makes flat, lays and holds back, what he reads of it, and that everything asks the same ground. */
 import assert from 'node:assert/strict'
-import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
+import { Hand } from '../src/server/hand.ts'
+import { Journal } from '../src/server/journal.ts'
 import { keepBefore, list, restore } from '../src/server/revisions.ts'
+import { Past } from '../src/server/past.ts'
+import { openWindow, outside } from '../src/server/window.ts'
 import { World } from '../src/server/world.ts'
 import { DAY, HOUR } from '../src/shared/clock.ts'
 import type { Have } from '../src/shared/craft.ts'
 import { BANNED, growsIn, setGrow } from '../src/shared/grow.ts'
-import type { AreaFile, Grounds } from '../src/shared/ground.ts'
+import { dig, type AreaFile, type Grounds } from '../src/shared/ground.ts'
 import { blocked, blockedByLand, connected, findPath, ground, rocksNear, steep, treesNear, water, waterNear, WATER, type Pt } from '../src/shared/land.ts'
 import { landmarksOf } from '../src/shared/landmarks.ts'
 import { across, HOLDS } from '../src/shared/play.ts'
 import { allSeen } from '../src/shared/seen.ts'
+import type { View } from '../src/shared/state.ts'
 import { STEP, terrain } from '../src/shared/terrain.ts'
 import { atWork } from '../src/shared/work.ts'
 import { Changes } from '../src/web/ground.ts'
@@ -185,4 +191,51 @@ test('grass comes back where he does not go, and his body and the bar show the w
 test('every word of it can reach him: no number, no word of ours', () => {
   assert(told.length > 60)
   for (const s of told) { assert(!/\d|undefined|NaN|~/.test(s.replace(/^(\d+ [a-z ]+)/, '')), s); assert(!BANNED.test(s), s) }
+})
+
+test('at most nine squares are in memory, however far he goes and digs', t => {
+  const w = world(t), e = w.grown.earth!, dug: Pt[] = []
+  for (let k = 0; k < 16; k++) {
+    const x = AT[0] + 192 * (k % 4), z = AT[1] + 192 * Math.floor(k / 4)
+    e.change(x, z, 1, w.now(), a => dig(a, x, z, 0.5, 0.1).area); dug.push([x, z]); e.view(x, z, w.now())
+    assert(e.areas.open <= 9, `${e.areas.open}`)
+  }
+  e.areas.save(); assert.equal(e.areas.list().length, 16)
+  for (const [x, z] of dug) assert(ground(x, z) < terrain().ground(x, z) - 0.05) // and what left the memory is still true
+  assert(e.areas.open <= 9)
+})
+
+test('a window gets the ground when it opens, and then only when it is another one', async t => {
+  setGrow(growsIn('ground')); t.after(() => setGrow([]))
+  const w = new World(newDir(t)), dist = newDir(t); mkdirSync(join(dist, 'garden')); for (const f of ['index.html', 'main.js', 'raccoon.bin', 'garden.bin']) writeFileSync(join(dist, f), '<html ')
+  const s = openWindow(w, () => ({ now: w.now(), name: 'Bo', state: w.state, cost: null, ...w.ground }), () => undefined, dist); await new Promise<void>(r => s.listen(0, '127.0.0.1', r))
+  const stop = new AbortController(), read = (await fetch(`http://127.0.0.1:${(s.address() as AddressInfo).port}/news`, { signal: stop.signal })).body!.getReader(); let had = ''
+  t.after(() => { w.stop(); stop.abort(); s.closeAllConnections(); s.close() })
+  const next = async (): Promise<View> => { let m; while (!(m = /data: (\{.*\})\n\n/.exec(had))) had += new TextDecoder().decode((await read.read()).value); had = had.slice(m.index + m[0].length); return JSON.parse(m[1]!) as View }
+  assert((await next()).ground); w.changed(); await next()
+  w.changed(); assert.equal((await next()).ground, undefined)
+  const { x, z } = w.state; w.grown.earth!.change(x + 3, z, 1, w.now(), a => dig(a, x + 3, z, 0.5, 0.1).area); w.changed()
+  assert(Object.keys((await next()).ground!.areas).length > 0)
+  w.changed(); assert.equal((await next()).ground, undefined)
+})
+
+test('what the hand of the owner puts on changed ground stands on it, not in the air and not under water', t => {
+  const w = world(t), dir = newDir(t), hand = new Hand({ world: w, journal: new Journal(dir), dir, second: () => {} }), at = spot(12, 1, 2.2), j = { x: at[0] + 7, z: at[1] }, it = thing(w, 'box', { x: at[0], z: at[1] - 2, turn: 0 })
+  w.grown.earth!.change(j.x, j.z, 4, w.now(), a => { const high = { ...a.high }; for (let x = -6; x <= 6; x++) for (let z = -6; z <= 6; z++) high[`${Math.round(j.x * 2) + x - a.i * 384},${Math.round(j.z * 2) + z - a.j * 384}`] = 0.3; return { ...a, high } }) // a wide low table of earth
+  well(w); Object.assign(w.state, { x: at[0] - 30, z: at[1] }); const r = hand.act({ act: 'move', of: `built:${it.id}`, x: j.x, z: j.z }); assert('done' in r, JSON.stringify(r))
+  const now = w.state.built.find(i => i.id === it.id)!
+  assert(Math.hypot(now.x - j.x, now.z - j.z) < 2, `it is on the earth: ${JSON.stringify([now.x, now.z, j, w.state.x, w.state.z])}`)
+  assert(Math.abs(ground(now.x, now.z) - terrain().ground(now.x, now.z) - 0.3) < 0.02) // the one height that he, his eyes and the picture ask for it
+})
+
+test('a look back at an hour long ago shows the ground of that hour', t => {
+  const dir = newDir(t), w = world(t, 'ground', dir), kept = () => ({ name: 'Bo', state: w.state, ...w.ground }) as View, past = new Past(dir, kept, v => outside(v as View), w)
+  w.on('change', past.note)
+  const high = (g?: Grounds) => Object.values(g?.areas ?? {}).map(a => a.high)
+  go(t, w, { action: 'dig', idea: 'a hole' }); w.changed()
+  const then = w.now(), was = structuredClone(high(w.ground.ground)); assert(was.length)
+  t.mock.timers.tick(HOUR); go(t, w, 'hole'); w.changed()
+  assert.notDeepEqual(high(w.ground.ground), was)
+  assert.deepEqual(high(past.at(then)!.v.ground), was)
+  assert.deepEqual(high(past.at(w.now())!.v.ground), high(w.ground.ground))
 })
