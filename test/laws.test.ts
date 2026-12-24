@@ -6,8 +6,8 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { ACTIONS } from '../src/shared/craft.ts'
 import { CANON_LAWS } from '../src/shared/canon.ts'
-import { apply, covers, find, heatOf, keyOf, kindFrom, lawful, TOO_LITTLE, type Around, type Law, type Output, type Question } from '../src/shared/laws.ts'
-import { LIMITS, SHAPES, type Heat, type Prop } from '../src/shared/matter.ts'
+import { apply, comesOf, covers, find, heatOf, keyOf, kindFrom, lawful, real, sumOf, TOO_LITTLE, worthOf, type Around, type Law, type Output, type Question } from '../src/shared/laws.ts'
+import { LIMITS, MOST_KINDS, SHAPES, type Heat, type Prop } from '../src/shared/matter.ts'
 import { LawBook, MOST_OPEN } from '../src/server/lawbook.ts'
 import { table } from './laws/table.ts'
 
@@ -23,7 +23,9 @@ test('the same question has the same key, and another one has another', () => {
   assert.equal(keyOf(ask('press', { ash: 1, sand: 9, clay: 1 })), key) // how many is no other question
   assert.equal(keyOf({ ...q, of: [...q.of, q.of[0]!] }), key)
   assert.equal(keyOf(ask('press', { ashes: 1, sand: 1, clay: 1 })), key) // another word for the same
-  const others = [ask('rub', { clay: 2, sand: 1, ash: 3 }), ask('press', { clay: 2, sand: 1 }), ...[{ heat: 1 }, { water: true }, { air: 'closed' }, { vessel: 'fired clay pot' }, { light: false }].map(a => ({ ...q, around: { ...q.around, ...a } as Around })), ask('press', { 'clay sand': 1, ash: 1 })]
+  const others = [ask('rub', { clay: 2, sand: 1, ash: 3 }), ask('press', { clay: 2, sand: 1 }), ...[{ heat: 1 }, { water: true }, { air: 'closed' }, { vessel: 'fired clay pot' }].map(a => ({ ...q, around: { ...q.around, ...a } as Around })), ask('press', { 'clay sand': 1, ash: 1 })]
+  for (const a of [{ light: false }, { air: 'blown' }] as Partial<Around>[]) assert.equal(keyOf({ ...q, around: { ...q.around, ...a } }), key) // blown air changes only a fire
+  const fire = (air: Around['air']) => keyOf({ ...q, around: { ...q.around, heat: 3, air } }); assert.notEqual(fire('blown'), fire('open'))
   assert.equal(new Set([key, ...others.map(keyOf)]).size, others.length + 1)
 })
 
@@ -39,6 +41,7 @@ test('a law covers what it names, all of it and nothing else', () => {
   const good: Partial<Around> = { heat: 2, vessel: 'fired clay pot' }
   assert.equal(rounds(near, { clay: 2, sand: 1 }, good), 1)
   for (const bad of [{ heat: 1 }, { heat: 4 }, { water: true }, { air: 'closed' }, { vessel: undefined }, { vessel: 'stick' }, { light: false }] as Partial<Around>[]) assert.equal(rounds(near, { clay: 2, sand: 1 }, { ...good, ...bad }), undefined, JSON.stringify(bad))
+  assert.equal(rounds({ ...LAW, around: { vessel: [] } }, { clay: 2, sand: 1 }, { vessel: 'fish' }), 1, 'a fish is no vessel')
   assert.equal(rounds({ ...LAW, around: { vessel: [] } }, { clay: 2, sand: 1 }), 1); assert.equal(rounds({ ...LAW, around: { vessel: [] } }, { clay: 2, sand: 1 }, { vessel: 'fired clay pot' }), undefined)
   // Two patterns that the first thing also fits: the search goes back and finds the other way round.
   const two: Law = { ...LAW, inputs: [{ as: 'any', n: 1, needs: [{ prop: 'kg', least: 0 }] }, { as: 'soft', n: 1, needs: [{ prop: 'sticky', least: 0.5 }] }], gives: [{ is: 'soft {any}', n: 1, make: { from: 'any', props: {}, shape: 'lump' } }] }
@@ -54,7 +57,9 @@ test('what a law gives is worked out: names, numbers, hue, weight, hours', () =>
   const two = apply(LAW, ask('press', { clay: 5, sand: 2 }), 2, kindOf)
   assert.deepEqual([two.uses, two.gives.map(g => [g.is, g.n]), two.hours, two.sees], [{ clay: 4, sand: 2 }, [['stiff clay', 4]], 1, 'It gets stiff.'])
   assert.throws(() => apply(LAW, ask('press', { clay: 5, sand: 2 }), 3, kindOf)); assert.throws(() => apply(LAW, ask('press', { clay: 5, sand: 2 }), 0, kindOf)); assert.throws(() => apply(LAW, ask('hit', { clay: 5, sand: 2 }), 1, kindOf))
-  assert.throws(() => apply({ ...LAW, gives: [{ ...LAW.gives[0]!, n: 3 }] }, ask('press', { clay: 2, sand: 1 }), 1, kindOf), /kg out of/)
+  // A law that says too much gives less: a new kind gets lighter, and of a known one fewer pieces come.
+  const much = apply({ ...LAW, gives: [{ ...LAW.gives[0]!, n: 4 }] }, ask('press', { clay: 2, sand: 1 }), 1, kindOf).gives[0]!; assert.equal(much.n, 4); assert(Math.abs(much.make!.props.kg! - 2.9 / 4) < 1e-9)
+  assert.deepEqual(apply({ ...LAW, gives: [{ is: 'flat stone', n: 9 }] }, ask('press', { clay: 2, sand: 1 }), 1, kindOf).gives, [{ is: 'flat stone', n: 1 }])
   const dry: Law = { ...LAW, act: 'dry', inputs: [{ as: 'it', n: 1, needs: [{ prop: 'wet', least: 0.1 }] }], gives: [{ is: 'dried {it}', n: 1, make: { from: 'it', props: { wet: 0, sticky: 0 }, shape: 'plate' } }] }
   const r = apply(dry, ask('dry', { clay: 3 }), 3, kindOf), k = kindFrom(r.gives[0]!, r.uses, kindOf, dry.id)!
   assert.equal(r.hours, 0.5, 'three lumps dry at the same time')
@@ -89,27 +94,46 @@ test('what is not lawful cannot be a law', () => {
   assert.equal(lawful({ ...LAW, gives: [] }, kindOf), true, 'nothing comes of it is an answer')
 })
 
-test('ten thousand made-up laws never give more kilos than they took: they throw, or it holds', () => {
+test('ten thousand made-up laws never give more than they took, lawful or not, and none of them throws', () => {
   const r = chance(7), pick = <T>(a: readonly T[]) => a[Math.floor(r() * a.length)]!, is = T.all().map(k => k.is), props = Object.keys(LIMITS) as Prop[]
-  let held = 0, threw = 0, good = 0
+  let much = 0, good = 0
   for (let n = 0; n < 10_000; n++) {
     const names = [...new Set([pick(is), pick(is), pick(is)])].slice(0, 1 + Math.floor(r() * 3)), pattern = r() < 0.5
     const inputs: Law['inputs'] = names.map((is, k) => ({ as: `p${k}`, n: 1 + Math.floor(r() * 3), ...(pattern ? { needs: [{ prop: 'kg' as Prop, least: 0 }] } : { is }), ...(r() < 0.2 && { stays: true as const }) }))
     const gives: Output[] = Array.from({ length: Math.floor(r() * 4) }, (_, k) => r() < 0.3 ? { is: pick(is), n: 1 + Math.floor(r() * 4), ...(r() < 0.6 && { share: r() * 0.7 }) }
-      : { is: r() < 0.5 ? `new {p${Math.floor(r() * names.length)}}` : `thing ${'abcd'[k]}`, n: 1 + Math.floor(r() * 4), ...(r() < 0.4 && { share: r() * 0.7 }), make: { props: { ...(r() < 0.6 && { kg: r() * 2 }), [pick(props)]: r() }, shape: pick(SHAPES), ...(r() < 0.5 && { from: `p${Math.floor(r() * names.length)}` }) } })
+      : { is: r() < 0.5 ? `new {p${Math.floor(r() * names.length)}}` : `thing ${'abcd'[k]}`, n: 1 + Math.floor(r() * 4), ...(r() < 0.4 && { share: r() * 0.7 }), make: { props: { ...(r() < 0.6 && { kg: r() * 2 }), ...(r() < 0.4 && { food: r() * 40, fuel: r() * 10 }), [pick(props)]: r() }, shape: pick(SHAPES), ...(r() < 0.5 && { from: `p${Math.floor(r() * names.length)}` }) } })
     const l: Law = { ...LAW, act: pick(ACTIONS), inputs, gives }, q = ask(l.act, Object.fromEntries(names.map(is => [is, 3 + Math.floor(r() * 20)])))
     const c = covers(l, q, kindOf); assert(c, 'it was made to fit')
-    const ok = lawful(l, kindOf) === true
-    try {
-      const a = apply(l, q, c.rounds, kindOf), kg = (is: string, g?: Output) => kindOf(is)?.kg ?? g!.make!.props.kg!
-      const into = Object.entries(a.uses).reduce((s, [is, n]) => s + n * kg(is), 0), out = a.gives.reduce((s, g) => s + g.n * kg(g.is, g), 0)
-      assert(out <= into + 1e-6, `${out} out of ${into}`); assert(a.gives.every(g => Number.isInteger(g.n) && g.n > 0))
-      for (const [is, n] of Object.entries(a.uses)) assert(n <= q.of.find(o => o.is === is)!.n)
-      held++
-      if (ok) good++
-    } catch (e) { if (e instanceof assert.AssertionError) throw e; threw++; assert(!ok, `a lawful law threw: ${(e as Error).message} ${JSON.stringify(l)}`) }
+    if (lawful(l, kindOf) === true) good++
+    const a = apply(l, q, c.rounds, kindOf), worth = (is: string, g?: Output) => worthOf(kindOf(is) ?? g!.make!.props)
+    const into = sumOf(Object.entries(a.uses).map(([is, n]) => ({ n, worth: worth(is) }))), out = sumOf(a.gives.map(g => ({ n: g.n, worth: worth(g.is, g) })))
+    for (const w of ['kg', 'food', 'fuel'] as const) assert(out[w] <= into[w] * (1 + 1e-6) + 1e-6, `${w}: ${out[w]} out of ${into[w]} by ${JSON.stringify(l)}`)
+    assert(a.gives.every(g => Number.isInteger(g.n) && g.n > 0))
+    for (const [is, n] of Object.entries(a.uses)) assert(n <= q.of.find(o => o.is === is)!.n)
+    if (a.gives.length < gives.length) much++
   }
-  assert(held > 2000 && threw > 1000 && good > 500, `${held} held, ${threw} threw, ${good} lawful`)
+  assert(much > 1000 && good > 500, `${much} cut, ${good} lawful`)
+})
+
+test('two laws that give the same new thing with another weight: both go on, and none throws', () => inFolder(dir => {
+  const { matter: m } = table(), book = new LawBook(dir, m), law = (is: string, kg: number) => book.add({ ...NEW, inputs: [{ as: 'a', is, n: 1 }], gives: [{ is: 'frit', n: 1, make: { props: { kg }, shape: 'lump' } }] })
+  assert(typeof law('magnetite', 2) !== 'string'); assert(typeof law('sand', 0.2) !== 'string')
+  assert.deepEqual(book.work(ask('press', { magnetite: 1 }), 0)!.gives, { [m.byIs('frit')!.id]: 1 })
+  const sand = book.work(ask('press', { sand: 1 }), 0)!; assert.deepEqual(sand.gives, {}); assert(sand.sees.endsWith(TOO_LITTLE))
+  assert.deepEqual(book.work(ask('press', { magnetite: 1, clay: 1 }), 0), undefined)
+}))
+
+test('a full table is an answer: nothing comes of it, and nothing is used', () => inFolder(dir => {
+  const { matter: m } = table(), book = new LawBook(dir, m), letters = (n: number) => [...n.toString(26)].map(c => String.fromCharCode(97 + parseInt(c, 26))).join('')
+  for (let i = 0; m.room > 0; i++) m.add({ is: `made up ${letters(i)}`, kg: 1, shape: 'lump', depth: 1, of: [] }, 0)
+  assert(book.find(ask('dry', { clay: 2 }))); assert.equal(book.work(ask('dry', { clay: 2 }), 0), undefined); assert.equal(m.size, MOST_KINDS)
+  assert.deepEqual(book.work(ask('burn', { log: 1 }, { heat: 2 }), 0)!.gives, { [m.byIs('ash')!.id]: 2 }, 'what the world has already still comes')
+}))
+
+test('no thing comes of what does not hold it', () => {
+  const can = (is: string, act: Law['act'], from: string[], heat: Heat = 0) => comesOf(is, act, from, heat, kindOf)
+  for (const [is, act, from, heat] of [['fish', 'hit', ['stone']], ['iron axe', 'cut', ['log']], ['copper', 'burn', ['sand', 'charcoal'], 5], ['fired clay pot', 'press', ['clay']], ['fired clay pot', 'press', ['dry clay pot']], ['cooked fish', 'cook', ['roots'], 2], ['stone axe', 'tie', ['stick', 'vine']], ['cloth', 'weave', ['log']], ['clay', 'press', ['sand']], ['stick', 'cut', ['stone']], ['bread', 'press', ['seeds']], ['ash', 'rub', ['log']], ['nuts', 'press', ['seeds']], ['charcoal', 'burn', ['stone'], 2]] as [string, Law['act'], string[], Heat?][]) assert.equal(typeof can(is, act, from, heat), 'string', `${is} from ${from}`)
+  for (const [is, act, from, heat] of [['iron', 'burn', ['magnetite', 'charcoal'], 5], ['copper', 'burn', ['malachite', 'charcoal'], 4], ['fired clay pot', 'burn', ['dry clay pot'], 2], ['broken fired clay pot', 'hit', ['fired clay pot', 'stone']], ['cooked fish', 'cook', ['fish'], 2], ['stone axe', 'tie', ['sharp stone', 'stick', 'rope']], ['cloth', 'weave', ['thread']], ['wax', 'press', ['resin']], ['iron ore', 'cut', ['stone']], ['stick', 'cut', ['stick', 'stone']]] as [string, Law['act'], string[], Heat?][]) assert.equal(can(is, act, from, heat), true, `${is} from ${from}`)
 })
 
 test('canon goes before local, the more exact law first, and a law that is off is not found', () => {
@@ -190,7 +214,7 @@ test('a law that is off gives nothing, and its question is still known', () => i
 }))
 
 test('at most two hundred open questions, and the one that was asked longest ago goes', () => inFolder(dir => {
-  const book = new LawBook(dir, matter), kinds = T.all().map(k => k.is), q = (n: number) => ask(ACTIONS[n % ACTIONS.length]!, { [kinds[n % kinds.length]!]: 1 }, { heat: (n % 6) as Heat, light: n % 7 < 3 })
+  const book = new LawBook(dir, matter), kinds = T.all().map(k => k.is), q = (n: number) => ask(ACTIONS[n % ACTIONS.length]!, { [kinds[n % kinds.length]!]: 1 }, { heat: (n % 6) as Heat, water: n % 7 < 3 })
   const n = MOST_OPEN + 30, keys = Array.from({ length: n }, (_, k) => keyOf(q(k))); assert.equal(new Set(keys).size, n)
   for (let k = 0; k < MOST_OPEN; k++) book.wall(q(k), 'no answer', k)
   book.wall(q(0), 'refused', 900) // asked again
@@ -199,6 +223,23 @@ test('at most two hundred open questions, and the one that was asked longest ago
   assert.deepEqual({ ...book.open.find(o => o.key === keys[0]), q: 0 }, { key: keys[0], q: 0, times: 2, at: 0, last: 900, why: 'refused' })
   assert.deepEqual(keys.map((k, i) => (book.open.some(o => o.key === k) ? -1 : i)).filter(i => i >= 0), Array.from({ length: 30 }, (_, i) => i + 1))
   assert.equal(new LawBook(dir, matter).open.length, MOST_OPEN)
+}))
+
+test('one real thing has one name', () => {
+  for (const same of [['dry clay', 'dried clay'], ['fired dry clay pot', 'fired clay pot'], ['fired dried clay', 'fired clay'], ['wet dried clay', 'clay'], ['water with potash', 'lye'], ['blue-vitriol', 'blue vitriol'], ['Burnt Lime', 'quicklime'], ['melted broken glass', 'glass'], ['ground broken clay', 'ground clay'], ['cracked smooth stone', 'cracked stone'], ['wet ground dried clay', 'clay']]) assert.equal(real(same[0]!), same[1])
+  assert.equal(real('dry clay pot'), 'dry clay pot')
+})
+
+test('he holds too little: the law is there, nobody is asked again, and he can be told', () => inFolder(dir => {
+  const book = new LawBook(dir, matter), few = ask('press', { clay: 1, sand: 1 }), l = { ...NEW, inputs: [{ as: 'a', is: 'clay', n: 4 }, { as: 'b', is: 'ash', n: 1 }] }, some = ask('press', { clay: 1, ash: 1 })
+  assert(typeof book.add(l) !== 'string'); assert.deepEqual([book.find(some), book.knows(some), book.tooLittle(some)], [undefined, true, true]); assert.equal(book.tooLittle(ask('press', { clay: 4, ash: 1 })), false)
+  assert.equal(book.tooLittle(ask('press', { magnetite: 1, ash: 1 })), false); assert(book.knows(few))
+}))
+
+test('what was refused stays refused, also when the walls forgot it', () => inFolder(dir => {
+  const book = new LawBook(dir, matter), q = ask('tie', { clay: 1, stick: 1 }); book.refuse(q, 0); book.refuse(q, 1)
+  for (let i = 1; i <= MOST_OPEN + 20; i++) book.wall({ ...ask(ACTIONS[i % ACTIONS.length]!, { [T.all()[i % 60]!.is]: 1 }), around: { ...AT, heat: (i % 6) as Heat } }, 'no money', 100 + i)
+  assert(!book.open.some(o => o.key === keyOf(q))); const again = new LawBook(dir, matter); assert(again.refused({ ...q, around: { ...AT, light: false } })); assert(!again.refused(ask('tie', { clay: 1 })))
 }))
 
 test('a book of another form stops the start', () => inFolder(dir => {

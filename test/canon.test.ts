@@ -1,11 +1,16 @@
 /** The canon: true, without a goal in it, never two answers, never more weight, and an end to all that can come of it. */
 import assert from 'node:assert/strict'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { test } from 'node:test'
-import { STUFF } from '../src/shared/craft.ts'
+import { lawOf } from '../src/server/judge.ts'
+import { LawBook } from '../src/server/lawbook.ts'
+import { ACTIONS, STUFF } from '../src/shared/craft.ts'
 import { mayReachHim } from '../src/shared/grow.ts'
-import { apply, covers, find, kindFrom, lawful, real, TOO_LITTLE, type Around, type Law, type Question } from '../src/shared/laws.ts'
-import { CANON_KINDS, CANON_LAWS, LIKE, SAME } from '../src/shared/canon.ts'
-import { HUES, LIMITS, SHAPES, lookOf, wordsOf, type Heat, type Kind } from '../src/shared/matter.ts'
+import { apply, covers, find, kindFrom, lawful, real, sumOf, TOO_LITTLE, worthOf, type Around, type Law, type Question } from '../src/shared/laws.ts'
+import { CANON_KINDS, CANON_LAWS, SAME } from '../src/shared/canon.ts'
+import { HUES, isOf, LIMITS, MOST_KINDS, SHAPES, lookOf, wordsOf, type Heat, type Kind } from '../src/shared/matter.ts'
 import { GOLDEN, matterOf } from './judge/golden.ts'
 import { table } from './laws/table.ts'
 import { nameOf, right } from '../tools/judge-bench.ts'
@@ -38,7 +43,6 @@ test('every law and every raw kind is in order', () => {
     for (const w of [k.one, k.many]) assert(mayReachHim(`You see ${w}.`), w)
     assert(!k.hard || k.hard >= 0.6, k.is)
   }
-  for (const is of Object.keys(LIKE)) assert(kindOf(is)?.is === is, is)
   for (const [from, to] of Object.entries(SAME)) { assert(!CANON_KINDS.some(k => k.is === from) && !(from in STUFF) && !(to in SAME), from); assert.equal(real(from), to) }
 })
 
@@ -55,9 +59,10 @@ test('no law names a goal: no sentence knows a made thing or gives advice, and n
 })
 
 /** All kinds that can come of the canon in so many rounds, from all that the land and his paws have today. Every use of a law on the way is checked. */
-function closure(rounds: number) {
+function closure(rounds: number, more: Parameters<ReturnType<typeof table>['matter']['add']>[0][] = []) {
   const t = table(), done = new Set<string>()
   let uses = 0, last = 0
+  for (const k of more) t.matter.add(k, 0)
   const starved = new Set(CANON_LAWS.map(l => l.id))
   for (let r = 0; r < rounds; r++) {
     const kinds = t.all(), sum = kinds.length
@@ -109,6 +114,58 @@ test('all that can come of the canon is a list with an end, no question has two 
   assert.deepEqual([...c.starved].filter(id => !LATER.test(id)), [], 'laws that nothing can ever meet')
 })
 
+test('a thing that the judge finds brings only a few others with it, so the table lasts for years', { timeout: 60_000 }, () => {
+  const plain = closure(14).matter.size, HUE = ['black', 'brown', 'green', 'white', 'violet', 'orange'] as const
+  // The worst of them: a brittle hard lump that melts, dissolves or changes in fire. And a sheet, a powder and a thread.
+  const all = Array.from({ length: 24 }, (_, i) => ({
+    is: `odd ${'abcdefghijklmnopqrstuvwx'[i]} stuff`, kg: 0.5, depth: 3, of: ['sand'], hue: HUE[i % 6]!,
+    ...[{ shape: 'lump' as const, brittle: 0.7, hard: 0.7, heavy: 0.5 }, { shape: 'lump' as const, brittle: 0.4, hard: 0.8, heavy: 0.5 }, { shape: 'lump' as const, brittle: 0.8, melts: 3 as Heat }, { shape: 'lump' as const, brittle: 0.6, dissolves: 0.9 }, { shape: 'lump' as const, brittle: 0.7, fires: 2 as Heat, dissolves: 0.3 }, { shape: 'sheet' as const, soft: 0.6, burns: 0.5, flat: 0.8 }, { shape: 'grain' as const, grain: 0.9, dye: 0.8, brittle: 0.5 }, { shape: 'lump' as const, fires: 2 as Heat, sticky: 0.8, wet: 0.3 }][i % 8]!,
+  })), size = closure(14, all), each = (size.matter.size - plain - all.length) / all.length
+  if (process.env.KINDS) for (const k of size.all()) if (/\bodd\b/.test(k.is)) console.log(`ODD ${k.is}`)
+  console.log(`# ${plain} new kinds of the canon alone, and ${each.toFixed(1)} more for each found thing, so ${Math.floor((MOST_KINDS - plain) / (each + 1))} found things fill the table`)
+  assert(each < 12, `${each} for each`)
+})
+
+test('no road of six steps gives more food, fuel or kilos than it began with', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'canon-')), seed = { n: 11 }, r = () => (seed.n = (seed.n * 1664525 + 1013904223) % 4294967296) / 4294967296, pick = <T>(a: readonly T[]) => a[Math.floor(r() * a.length)]!
+  try {
+    let steps = 0, found = 0, long = 0
+    for (let world = 0; world < 4; world++) {
+      const at = join(dir, String(world)); mkdirSync(at)
+      const matter = matterOf(), book = new LawBook(at, matter), stuffOr = (is: string) => matter.byIs(is), stuff = (is: string) => matter.byIs(is)!, start = [...CANON_KINDS.map(k => k.is), ...Object.keys(STUFF).filter(k => k[0] !== '~').map(k => matter.byIs(isOf(k))!.is), ...matter.file.kinds.map(k => k.is)]
+      for (let road = 0; road < 250; road++) {
+        let bag = new Map(Array.from({ length: 5 }, (_, i) => [i ? pick(start) : 'stone', 5 + Math.floor(r() * 60)])), done = 0
+        const worth = () => sumOf([...bag].map(([is, n]) => ({ n, worth: worthOf(stuff(is)) }))), began = worth()
+        for (let tries = 0; done < 6 && tries < 300; tries++) {
+          // Mostly he does what a law speaks about, with what he has for it. Sometimes anything with anything.
+          const names = [...bag.keys()], l = r() < 0.97 ? pick(book.all) : undefined, ar = l?.around ?? {}
+          const of = [...new Set(l ? l.inputs.flatMap(i => { const fit = names.filter(is => covers({ ...l, inputs: [i], gives: [], around: {} }, ask(stuffOr, l.act, { [is]: 1000 }), stuffOr)); return fit.length ? [pick(fit)] : [] }) : [pick(names), pick(names)])]
+          if (of.length < (l?.inputs.length ?? 1)) continue
+          const q: Question = { act: l?.act ?? pick(ACTIONS), of: of.map(is => ({ is, n: bag.get(is)!, kg: stuff(is).kg, props: {} })), around: { heat: ar.heat ? pick(ar.heat) : pick([0, 2, 4] as const), water: ar.water ?? r() < 0.3, air: ar.air ? pick(ar.air) : 'open', light: true, ...(ar.vessel?.length && { vessel: 'fired clay pot' }) } }
+          if (!book.knows(q) && r() < 0.2) {
+            // A judge that is as generous as it can be.
+            const l = lawOf({ happens: true, hours: 1, sees: 'It is there.', uses: of.map(is => ({ is, n: 1 + Math.floor(r() * 5) })), gives: Array.from({ length: 1 + Math.floor(r() * 2) }, () => ({ is: r() < 0.4 ? pick(start) : `odd ${pick(['crumb', 'bar', 'cake', 'brew'])} ${pick(['a', 'b', 'c', 'd', 'e'])}`, n: 1 + Math.floor(r() * 9), shape: 'lump' as const, props: { kg: r() * 2, food: r() * 60, drink: r() * 60, fuel: r() * 10, burns: 1, keeps: 9 } })) }, q, matter, 0, 'x')
+            if (typeof l !== 'string' && typeof book.add(l) !== 'string') found++
+          }
+          const w = book.work(q, tries)
+          if (!w) continue
+          const next = new Map(bag), key = (id: string) => (matter.byId(id) ?? stuff(isOf(id))).is
+          for (const [id, n] of Object.entries(w.uses)) { const is = key(id), left = next.get(is)! - n; assert(left >= 0); if (left) next.set(is, left); else next.delete(is) }
+          for (const [id, n] of Object.entries(w.gives)) next.set(key(id), (next.get(key(id)) ?? 0) + n)
+          if (Object.keys(w.gives).length) { done++; steps++ }
+          if (!next.size) break
+          bag = next
+          const now = worth()
+          for (const p of ['kg', 'food', 'fuel'] as const) assert(now[p] <= began[p] * (1 + 1e-6) + 1e-6, `${p}: ${began[p]} became ${now[p]} by ${w.law.id} ${JSON.stringify(w.law.gives)}`)
+        }
+        if (done === 6) long++
+      }
+    }
+    console.log(`# 1000 roads, ${steps} steps, ${long} roads of six steps, ${found} laws of a generous judge: nothing for nothing`)
+    assert(long > 200 && found > 100, `${long} ${found}`)
+  } finally { rmSync(dir, { recursive: true, force: true }) }
+})
+
 test('what comes of real things is what comes of them in nature', () => {
   const { does, kindOf } = doing(), kg = (is: string) => kindOf(is)!.kg
   // Clay: dry it, and water makes it soft again. Fire it, and nothing does.
@@ -116,17 +173,17 @@ test('what comes of real things is what comes of them in nature', () => {
   assert.deepEqual(does('press', { 'dried clay': 2 }, { water: true })!.got, { clay: 2 })
   assert.deepEqual(does('burn', { 'dried clay': 2 }, { heat: 2 })!.got, { 'fired clay': 2 })
   assert.equal(does('burn', { 'dried clay': 2 }, { heat: 1 }), undefined)
-  assert(kindOf('fired clay')!.hard! >= 0.6 && kindOf('fired clay')!.fires === undefined && kg('fired clay') < kg('clay')); assert.equal(does('press', { 'fired clay': 1 }, { water: true }), undefined)
+  assert(kindOf('fired clay')!.hard! >= 0.6 && kindOf('fired clay')!.fires === undefined && kg('fired clay') <= kg('clay')); assert.equal(does('press', { 'fired clay': 1 }, { water: true }), undefined)
   // Wood: ash in the open, charcoal without air. Nothing below the heat of a fire.
-  assert.deepEqual(does('burn', { log: 1 }, { heat: 2 })!.got, { ash: 2 }); assert.deepEqual(does('burn', { log: 1 }, { heat: 2, air: 'closed' })!.got, { charcoal: 22 })
+  assert.deepEqual(does('burn', { log: 1 }, { heat: 2 })!.got, { ash: 2 }); assert.deepEqual(does('burn', { log: 1 }, { heat: 2, air: 'closed' })!.got, { charcoal: 5 }, 'two fifths of the heat are left')
   assert.equal(does('burn', { log: 1 }, { heat: 1 }), undefined); assert(does('burn', { stick: 1 }, { heat: 2 })!.sees.endsWith(TOO_LITTLE))
   // Salt goes into water and all of it comes back. In a stream it is gone.
   assert.deepEqual(does('float', { salt: 4 }, { water: true, vessel: 'fired clay pot' })!.got, { 'water with salt': 4 }); assert(kindOf('water with salt')!.salt)
   assert.deepEqual(does('cook', { 'water with salt': 4 }, { heat: 2, vessel: 'fired clay pot' })!.got, { salt: 4 }); assert.deepEqual(does('float', { salt: 4 }, { water: true })!.got, {})
   // Shell and chalk are one stuff. An open fire is not hot enough for them.
   assert.equal(does('burn', { chalk: 2 }, { heat: 2 }), undefined); assert.deepEqual(does('burn', { chalk: 2 }, { heat: 3 })!.got, { quicklime: 4 }); assert.deepEqual(does('burn', { shell: 8 }, { heat: 3 })!.got, { quicklime: 2 })
-  assert.deepEqual(does('float', { quicklime: 2 }, { water: true })!.got, { 'slaked lime': 2 }); assert.deepEqual(does('press', { 'slaked lime': 5, sand: 5 })!.got, { 'slaked lime with sand': 5 })
-  assert.deepEqual(does('hang', { 'slaked lime with sand': 1 })!.got, { 'set slaked lime with sand': 1 }); assert(kindOf('set slaked lime with sand')!.hard)
+  assert.deepEqual(does('float', { quicklime: 2 }, { water: true })!.got, { 'slaked lime': 2 }); assert.deepEqual(does('press', { 'slaked lime': 5, sand: 5 })!.got, { 'slaked lime with grit': 5 })
+  assert.equal(does('hang', { 'slaked lime with grit': 1 }), undefined, 'that takes weeks')
   // Ash: a part goes into the water, and what the fire leaves of that water is potash. Potash in water is that water again.
   assert.deepEqual(does('float', { ash: 40 }, { water: true, vessel: 'fired clay pot' })!.got, { lye: 20, 'washed ash': 40 }); assert.deepEqual(does('cook', { lye: 20 }, { heat: 2, vessel: 'fired clay pot' })!.got, { potash: 4 })
   assert.deepEqual(does('float', { potash: 4 }, { water: true, vessel: 'fired clay pot' })!.got, { lye: 20 })
@@ -139,9 +196,9 @@ test('what comes of real things is what comes of them in nature', () => {
   assert.equal(kindOf('cracked stone'), undefined); assert.deepEqual(does('throw', { stone: 2 }, { heat: 2, water: true })!.got, { 'cracked stone': 2 }); assert.deepEqual(does('hit', { 'cracked stone': 2, 'flat stone': 1 })!.uses, { 'cracked stone': 2 })
   assert.deepEqual(does('hit', { stone: 2, 'flat stone': 1 }), undefined, 'a sound stone does not break so easily')
   // Fish with salt keeps, and it is still food.
-  does('rub', { fish: 2, salt: 1 }); assert(kindOf('salted fish')!.keeps! > 500 && kindOf('salted fish')!.food === STUFF.fish!.food && kindOf('salted fish')!.risk === STUFF.fish!.risk)
+  assert.equal(does('rub', { fish: 2, salt: 1 }), undefined, 'a moment with salt is not enough'); does('hang', { fish: 2, salt: 1 }); assert(kindOf('salted fish')!.keeps! > STUFF.fish!.keeps! && kindOf('salted fish')!.keeps! < 200 && kindOf('salted fish')!.food === STUFF.fish!.food && kindOf('salted fish')!.risk === STUFF.fish!.risk)
   // A stone that can be something is still that in small pieces.
-  does('throw', { magnetite: 1 }, { heat: 2, water: true }); assert.deepEqual(does('hit', { 'cracked magnetite': 1, stone: 1 })!.got, { 'broken cracked magnetite': 1 })
+  does('throw', { magnetite: 1 }, { heat: 2, water: true }); assert.deepEqual(does('hit', { 'cracked magnetite': 1, stone: 1 })!.got, { 'broken magnetite': 1 })
 })
 
 /** What nature answers and the canon does not know. It must stay silent, because after a law of the canon nobody is asked. */
@@ -199,7 +256,7 @@ test('where the canon answers a golden question, its answer is the right one', (
     known++
     const gives = apply(f.law, { ...g.q, of: g.q.of.map(o => ({ ...o, n: 1000 })) }, f.rounds, kindOf).gives.map(o => o.is)
     // Its own words for some of them.
-    const said = gives.map(is => ({ 'slaked lime with sand': 'lime mortar', 'clay with grass': 'clay and grass', 'red cloth': 'dyed cloth', 'broken fired clay pot': 'pot shards', 'broken dry clay': 'clay powder', 'ground dry clay': 'clay powder', 'broken shell': 'crushed shell' })[is] ?? is)
+    const said = gives.map(is => ({ 'slaked lime with grit': 'lime mortar', 'clay with fibre': 'clay and grass', 'red cloth': 'dyed cloth', 'broken fired clay pot': 'pot shards', 'broken dried clay': 'clay powder', 'ground dried clay': 'clay powder', 'broken shell': 'crushed shell' })[is] ?? is)
     if (!right(g, { happens: gives.length > 0, gives: said, law: true, cut: false, broke: false })) wrong.push(`${nameOf(g)}: ${gives.join(', ') || 'nothing'} by ${f.law.id}. Meant: ${g.gives ?? 'nothing'}`)
   }
   console.log(`# the canon answers ${known} of ${GOLDEN.length} golden questions itself`)
