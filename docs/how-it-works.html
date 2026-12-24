@@ -1420,7 +1420,8 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "Visitors speak to him, and he can use their words as a name. So the list has only words from our own tables and from the laws, and numbers. A thing that he put together and named himself is only \"own thing\". The names of his inventions stay out. Only the owner can ask for them, by hand, with the tool. Then each one is cut to a to z and spaces, and to 30 letters.",
     "Nothing is saved. The list is worked out when somebody asks for it.",
     "The workshop is a set of texts: its rules, what the scout looks for, how the build works, and what the owner lets it do. It works on copies, and only asks with pull requests. It merges nothing.",
-    "A tool looks at each branch of the workshop and fails when a path of the no-go list is touched. It reads the list from the main branch. It sees files that moved, went away, got another mode or became a link, and names in other letter cases. When it cannot read something, that is a fail."
+    "Until the owner says that eight conditions are true, the workshop only writes issues.",
+    "Three tools judge a branch, from a fresh clone of the main branch. The first lets only three things change: the canon, new test files, and the words on this page. It looks at each commit, and refuses commits that join others. The second reads the canon without running it: only rows of data may change, and not more than fifteen laws in seven days. The third lets made-up lives run with both versions and fails when the numbers fall. When a tool cannot do its work, that is a fail."
    ],
    "to": {
     "laws": "What the workshop may ask for: wider general laws of nature. The owner says yes or no."
@@ -1429,11 +1430,13 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "src/server/walls.ts",
     "tools/walls.ts",
     "tools/no-go.ts",
+    "tools/canon-data.ts",
+    "tools/lab-gate.ts",
     "workshop/RULES.md",
     "workshop/scout.md",
     "workshop/build.md",
     "workshop/maintainer.md",
-    "workshop/no-go.txt"
+    "workshop/ci-example.yml"
    ],
    "state": "work"
   },

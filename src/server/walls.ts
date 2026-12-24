@@ -36,9 +36,17 @@ const short = (t: string) => createHash('sha256').update(t).digest('hex').slice(
  */
 export function wallsOf(o: { book: LawBook; matter: Matter; inventions: readonly Invention[]; day: number; names?: boolean }): Walls {
   const { book, matter } = o, laws = book.all, kinds = matter.file.kinds, given = new Set(laws.flatMap(l => l.gives.map(g => g.is))), ids = new Set(laws.map(l => l.id))
-  // A kind of the table, one that the land has, or one that a law gave: then no word of his made its name. What he put together himself can have his name.
-  const real = (k: Kind | undefined): string => (!k ? UNKNOWN : k.id.startsWith('~') && k.depth > 0 && !given.has(k.is) && !(k.law && ids.has(k.law)) ? OWN : /^[a-z][a-z -]{0,39}$/.test(k.is) ? k.is : UNKNOWN)
-  const called = (key: string) => (!key.startsWith('~') && key in STUFF ? key : real(matter.byId(key) ?? matter.byIs(key)))
+  // A kind of the table, one that the land has, or one that a law gave: then no word of his made its name. What he put together himself can have his name,
+  // and a law can put that name into the next one ("dried ..."). So one own thing among all that it was made of is enough.
+  const part = (key: string) => matter.byId(key) ?? matter.byIs(key), done = new Map<string, boolean>()
+  const clean = (k: Kind | undefined): boolean => {
+    if (!k) return false
+    if (!k.id.startsWith('~')) return true
+    if (!done.has(k.id)) { done.set(k.id, true); done.set(k.id, k.depth === 0 || ((given.has(k.is) || (!!k.law && ids.has(k.law))) && k.of.every(o => clean(part(o))))) } // true at first: a ring of kinds has an end
+    return done.get(k.id)!
+  }
+  const real = (k: Kind | undefined): string => (!k ? UNKNOWN : !clean(k) ? OWN : /^[a-z][a-z -]{0,59}$/.test(k.is) ? k.is : UNKNOWN)
+  const called = (key: string) => (!key.startsWith('~') && key in STUFF ? key : real(part(key)))
   const sorted = (all: string[]) => [...new Set(all)].sort().slice(0, MOST_OF), same = (w: Pick<Wall, 'act' | 'of'>) => `${w.act}|${w.of.join()}`
   const walls: Wall[] = book.open.map(({ key, q, times, at, last, why }) => ({
     key: short(key), act: oneOf(ACTIONS, q.act), of: sorted(q.of.map(i => real(matter.byIs(i.is)))), heat: count(q.around.heat, 5), air: oneOf(AIR, q.around.air),
@@ -55,7 +63,7 @@ export function wallsOf(o: { book: LawBook; matter: Matter; inventions: readonly
   const deepest: string[] = [], seen = new Set<string>()
   for (let k: Kind | undefined = kinds.reduce<Kind | undefined>((a, b) => (a && a.depth >= b.depth ? a : b), undefined); k && deepest.length < MOST_CHAIN;) {
     deepest.push(real(k)); seen.add(k.id)
-    k = k.of.map(p => matter.byId(p) ?? matter.byIs(p)).filter(p => p && !seen.has(p.id)).reduce<Kind | undefined>((a, b) => (a && (!b || a.depth >= b.depth) ? a : b), undefined)
+    k = k.of.map(part).filter(p => p && !seen.has(p.id)).reduce<Kind | undefined>((a, b) => (a && (!b || a.depth >= b.depth) ? a : b), undefined)
   }
   return {
     v: 1, day: count(o.day), kinds: count(matter.size), depth: count(kinds.reduce((a, k) => Math.max(a, k.depth), 0)),
