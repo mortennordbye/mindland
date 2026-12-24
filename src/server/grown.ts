@@ -7,11 +7,15 @@ import { heatOf, MOST_OF, type Law, type Question } from '../shared/laws.ts'
 import { HUES, LIMITS, type Kind, type Prop } from '../shared/matter.ts'
 import { does, partsIn } from '../shared/own.ts'
 import { careAt } from '../shared/drive.ts'
+import { kindLook, MOST_LOOKS, type Kinds } from '../shared/kinds.ts'
 import { meansOfFire } from '../shared/fire.ts'
 import { homesOf, type Built } from '../shared/made.ts'
 import { funAt, type Activity, type State, type View, type Way } from '../shared/state.ts'
 import { putOver } from '../shared/land.ts'
 import { Earth } from './earth.ts'
+import { CANON_KINDS } from '../shared/canon.ts'
+import { RULES, type Lie } from '../shared/deposits.ts'
+import { isRawPlace, rawAt } from '../shared/raws.ts'
 import { Drives } from './drives.ts'
 import type { Invention } from './inventions.ts'
 import type { Judge } from './judge.ts'
@@ -36,6 +40,7 @@ const BLOWN = /\b(blow\w*|bellows|fan(ning|ned)?)\b/, IN_FIRE = /\b(fire|flames?
 const LONGEST = 2 // hours. The rest of a long wait goes by without him: a try keeps his paws, and he must eat and sleep
 const ALONE: readonly Action[] = ['dry', 'hang', 'burn', 'cook', 'float'] // the sun, the fire and the water work on all of it at once
 const OWN = 'own' // in the place of the law: he put it together himself. It is no stuff of nature, so no question is about it
+const WHERE: Record<Lie, string> = { bank: 'Along the water', scar: 'Where the earth lies open in the slope', vein: 'In the rock that looks out of the hill', crust: 'On the flat ground', bed: 'Round a burnt tree', seep: 'Where something dark comes out of the ground' }
 const ID = /~[1-9a-z][0-9a-z]*/g
 
 /** What he does, in one word: the act of a try and of his work, and else the kind of what keeps his body busy. */
@@ -44,7 +49,7 @@ const numbers = (k: object): Partial<Record<Prop, number>> => Object.fromEntries
 /** No id may reach him or a window, also when some old text puts a key where a word belongs. */
 export const sayable = (text: string): string => (text.includes('~') ? text.replace(ID, id => (STUFF[id] ? plainOf(id) : id)) : text)
 
-/** Stands for a new kind in a thing that he built, as long as the windows do not know new kinds. */
+/** Stands for a new kind in a thing that he built, for a window that is older than new kinds. */
 const LIKES: Record<string, string> = { grain: 'clay', rod: 'stick', sheet: 'bark', thread: 'vine', plate: 'flat stone', vessel: 'soft pot', drop: 'resin' }
 const like = (id: string) => LIKES[(STUFF[id] as Kind | undefined)?.shape ?? ''] ?? 'stone'
 /** An id can also stand inside a longer text, like the key of what he played with. */
@@ -64,11 +69,27 @@ function plain<T>(v: T): T {
   }
   return (other ? out : v) as T
 }
-/** What a window can draw. Until it knows new kinds, it gets none: no id, and never what a kind really is. */
-export function drawable(v: View): View {
-  const a = v.state.activity, asks = a.kind === 'try' && !!a.then.ask
-  return asks || Object.keys(STUFF).at(-1)!.startsWith('~') ? { ...v, state: plain(v.state) as State } : v
+/** The ids that a part of the state names, in their order. */
+function idsIn(v: unknown, out: Set<string>): void {
+  if (typeof v === 'string') { if (v.includes('~')) for (const id of v.match(ID) ?? []) if (STUFF[id]) out.add(id) } else if (Array.isArray(v)) for (const o of v) idsIn(o, out)
+  else if (v && typeof v === 'object') for (const [k, o] of Object.entries(v)) { if (isId(k) && STUFF[k]) out.add(k); idsIn(o, out) }
 }
+/** A window gets the words and the look of each new kind that the state names, those near him first, and never what it really is. What the judge is asked stays here. With no new kind it is the same object. */
+export function named(v: View): View {
+  const s = v.state, a = s.activity, asks = a.kind === 'try' && !!a.then.ask, any = Object.keys(STUFF).at(-1)!.startsWith('~')
+  if (!asks && !any && !v.kinds) return v
+  const ids = new Set<string>(), far = (o: { x: number; z: number }) => (o.x - s.x) ** 2 + (o.z - s.z) ** 2, near = <T extends { x: number; z: number }>(all: T[]) => [...all].sort((a, b) => far(a) - far(b))
+  for (const o of [s.carry, s.wears, a, near(s.heaps), near(s.built), s]) idsIn(o, ids)
+  const kinds: Kinds = Object.fromEntries([...ids].slice(0, MOST_LOOKS).map(id => [id, v.kinds?.[id] ?? kindLook(STUFF[id] as Kind)])), { kinds: _, ...rest } = v
+  return { ...rest, ...(ids.size && { kinds }), ...(asks && { state: { ...s, activity: { ...a, then: { ...a.then, ask: undefined } } } }) }
+}
+/** The same for how it is now. With raw kinds in the land the state always says how much is gone of them: from that a window knows that it draws them. */
+export function drawable(v: View): View {
+  const n = named(v), { dug, ...rest } = n.state
+  return grows('matter') === !!dug ? n : { ...n, state: dug ? rest : { ...rest, dug: {} } }
+}
+/** For a page that was open before the windows knew new kinds. It would stop at the first one. */
+export function older(v: View): View { const { kinds, ...rest } = v; return kinds || v.state.dug ? { ...rest, state: plain(v.state) as State } : v }
 
 /** Can the question hold what he tries? Only stuff that changes by itself. A thing that he builds or puts somewhere, and stiff wood that lies there, is no such question. */
 function seen(q: Question, idea: string): boolean {
@@ -115,6 +136,22 @@ export class Grown {
   }
 
   // ---- kinds
+
+  #met: Record<string, number> | undefined
+  /** He sees places with raw kinds. What this world did not have is in the table from now on, so its words stay the same. One sentence for each that is new to him: only what he sees. */
+  meets(things: Record<string, number>, now: number): string[] {
+    if (!this.matters || !grows('matter') || things === this.#met) return []
+    this.#met = things
+    const m = this.matters.matter, out: string[] = []
+    for (const raw of new Set(Object.keys(things).filter(isRawPlace).map(rawAt))) {
+      const kind = raw && !m.byIs(raw) && CANON_KINDS.find(k => k.is === raw), k = kind && m.add(kind, now)
+      if (!k) continue
+      this.#send('kind', k)
+      out.push(`${WHERE[RULES[raw].lie]} you see ${plainOf(k.id)}. You have not seen this before.`)
+    }
+    if (out.length) this.matters.save() // before anything of it can be in a heap
+    return out
+  }
 
   /** The kind of a key of STUFF. */
   #kind(key: string): Kind | undefined { return this.matters?.matter.byId(key) }

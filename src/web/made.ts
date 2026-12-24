@@ -8,8 +8,9 @@ import type { Drawing, Row, State } from '../shared/state.ts'
 import { air, material, NO_MIRROR, tinted } from './garden.ts'
 import { rolls } from '../shared/apart.ts'
 import { goodsKey, heap, LEAF, piece, REED, STRAW } from './goods.ts'
+import { kindSkin } from './newkind.ts'
 import { Hearth, inPaw } from './hearth.ts'
-import { covers, housePart, madeOf, shelterPart } from './home.ts'
+import { covers, housePart, inColour, madeOf, shelterPart } from './home.ts'
 import { BARK, DARK, LIGHT, lying, ONE, Parts, turned, UP, type Kind, type Made as Shapes, type V3 } from './parts.ts'
 import { ownThing } from './own.ts'
 import { atWork, FRAME, frameParts, leaning, placeOf } from '../shared/work.ts'
@@ -20,10 +21,12 @@ const DOWN = 0.3 // legs go into the ground, for a slope
 const FLAT = (of: string) => (stuff(of)?.flat ?? 0) >= 0.7 && !!stuff(of)?.stiff
 /** A flat side of boards, of bark, or of round wood when he has nothing better. */
 function top(o: Parts, b: Built, w: number, d: number, y: number, role = 'top') {
+  inColour(o, b, role, () => {
   const of = madeOf(b, role)
   if (of === 'bark') for (let i = 0; i < Math.max(1, Math.round(w / 0.4)); i++) { const n = Math.max(1, Math.round(w / 0.4)); o.bark(w / n + 0.05, d, [-w / 2 + (i + 0.5) * (w / n), y, 0], [-H, 0, 0], undefined, false) }
   else if (FLAT(of) || !of) { const n = Math.max(2, Math.round(d / 0.16)); for (let i = 0; i < n; i++) o.board(w, 0.035, d / n - 0.01, [0, y, (i - (n - 1) / 2) * (d / n)]) }
   else { const r = of === 'log' ? 0.075 : of === 'pole' ? 0.036 : 0.02, n = Math.max(2, Math.round(d / (2 * r))); for (let i = 0; i < n; i++) { const z = (i - (n - 1) / 2) * (d / n); o.pole([-w / 2, y - r * 0.4, z], [w / 2, y - r * 0.4, z], r) } }
+  })
 }
 /** Soft things that lie in a bed. */
 function soft(o: Parts, of: string, w: number, d: number, y: number) {
@@ -90,10 +93,10 @@ function model(o: Parts, b: Built, rows: Row[] = []) {
       for (const z of [-1, 1]) o.pole([-w / 2, h - 0.04, z * (d / 2 - 0.05)], [w / 2, h - 0.04, z * (d / 2 - 0.05)], 0.042)
       for (let i = 0; i < 9; i++) o.pole([-w / 2 + 0.12 + i * ((w - 0.24) / 8), h, -d / 2 + 0.02], [-w / 2 + 0.12 + i * ((w - 0.24) / 8), h, d / 2 - 0.02], 0.026)
       o.pole([-w / 2 + 0.05, 0.47, -d / 2 + 0.02], [-w / 2 + 0.05, 0.47, d / 2 - 0.02], 0.028)
-      soft(o, madeOf(b, 'soft'), w - 0.16, d - 0.14, h + 0.02)
+      inColour(o, b, 'soft', () => soft(o, madeOf(b, 'soft'), w - 0.16, d - 0.14, h + 0.02))
       break
     }
-    case 'bed of leaves': soft(o, madeOf(b, 'soft'), w, d, 0); break
+    case 'bed of leaves': inColour(o, b, 'soft', () => soft(o, madeOf(b, 'soft'), w, d, 0)); break
     case 'latrine': {
       const n = b.mix.screen ? 15 : 0
       o.plain(new THREE.CircleGeometry(0.27, 20).rotateX(-H), 0x0d0907, [0, 0.035, 0.1]); for (let i = 0; i < 12; i++) { const a = i * 0.524; o.stone(0.12, [Math.cos(a) * 0.36, 0.01, 0.1 + Math.sin(a) * 0.36], 0.45, [0.55, 0.4, 0.28], false) }
@@ -250,7 +253,7 @@ export class Made {
   constructor(flower: Flower) {
     const wood = tinted('rough_wood', 1, 1, 1), stone = tinted('grey_plaster', 1, 1, 1)
     wood.vertexColors = stone.vertexColors = true; wood.side = THREE.FrontSide
-    this.#m = { wood, stone, plain: material({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.75 }, { through: 0.25 }), glow: new THREE.MeshBasicMaterial() }
+    this.#m = { wood, stone, plain: material({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.75 }, { through: 0.25 }), glow: new THREE.MeshBasicMaterial(), kind: kindSkin(false), clear: kindSkin(true) }
     this.#flower = flower
     this.hearth = new Hearth(this.#m)
     this.root.add(this.#carried, this.#load.on, this.#light, this.hearth.root)

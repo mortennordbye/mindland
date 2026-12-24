@@ -1,8 +1,11 @@
-import { knownPlaces, knownSources } from '../shared/seen.ts'
+import { knownPlaces, knownSources, KNOWS } from '../shared/seen.ts'
 import { some } from '../shared/craft.ts'
 import { homesOf, placesOf } from '../shared/made.ts'
 import { KINDS, MATERIALS } from '../shared/nature.ts'
 import type { State } from '../shared/state.ts'
+import { plainOf } from '../shared/craft.ts'
+import { offIt } from '../shared/deposits.ts'
+import { knownRaws } from '../shared/raws.ts'
 
 const HOMES = 2, LONG_WAY = 90 // so many homes that he is away from are told, and from so many metres on it is a long way back
 const NEAR = 25, FAR_PLACES = 8, HERE = 8, MOST = 7
@@ -22,8 +25,12 @@ export function around(s: State, where: (x: number, z: number) => string): strin
   if (away.length) out.push(`Places you know further away: ${[...new Set(away.filter(p => !list || list.has(p)).map(p => p.name))].join(', ')}.`)
   // Of each kind only the nearest one.
   const seen = knownSources(s), here = MATERIALS.flatMap(what => { const o = seen.filter(o => o.what === what && s.seen.things[o.id]! > 0 && far(o.at) < HERE).sort((a, b) => far(a.at) - far(b.at))[0]; return o ? [o] : [] }).sort((a, b) => far(a.at) - far(b.at)).slice(0, MOST)
-  if (here.length) out.push(`On the ground and on the plants near you: ${here.map(o => `${some(s.seen.things[o.id]!, o.what)} (${where(...o.at)})`).join('; ')}.`)
-  const also = MATERIALS.filter(what => !here.some(o => o.what === what) && seen.some(o => o.what === what && s.seen.things[o.id]! > 0)).map(what => KINDS[what].many)
+  // The raw kinds lie in wide places, so what counts is how far their edge is.
+  const raws = knownRaws(s, KNOWS).filter(o => o.n > 0).map(o => ({ ...o, off: offIt(o.d, s.x, s.z) })).sort((a, b) => a.off - b.off), lie = raws.filter((o, i) => o.off < HERE && raws.findIndex(r => r.what === o.what) === i)
+  const say = [...here.map(o => `${some(s.seen.things[o.id]!, o.what)} (${where(...o.at)})`), ...lie.map(o => { const k = o.off / (far(o.at) || 1); return `${some(o.n, o.what)} (${o.off ? where(s.x + (o.at[0] - s.x) * k, s.z + (o.at[1] - s.z) * k) : 'under your paws'})` })]
+  if (say.length) out.push(`On the ground and on the plants near you: ${say.join('; ')}.`)
+  const also = MATERIALS.filter(what => !here.some(o => o.what === what) && seen.some(o => o.what === what && s.seen.things[o.id]! > 0)).map(what => KINDS[what].many as string)
+  for (const o of raws) if (!lie.some(r => r.what === o.what) && !also.includes(plainOf(o.what))) also.push(plainOf(o.what))
   if (also.length) out.push(`You have also seen: ${also.join(', ')}.`)
   return out.join('\n')
 }

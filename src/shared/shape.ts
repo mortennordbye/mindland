@@ -7,9 +7,9 @@ import type { Hue, More, Prop, ShapeBase } from './matter.ts'
 
 /**
  * How one piece of a kind looks. size: metres, along its longest side. colour: 0xRRGGBB. All from the properties, always the same. The others are from 0 to 1.
- * edge: 0 round like a pebble, 1 broken with sharp edges. streak: lines along it, like wood, straw and thread. metal: it throws light back in its own colour. glow: it gives light.
+ * edge: 0 round like a pebble, 1 broken with sharp edges. band: rings of light and dark in it, as an ore has that grew in water, one layer after the other. streak: lines along it, like wood, straw and thread. metal: it throws light back in its own colour. glow: it gives light.
  */
-export type Shape = { base: ShapeBase; size: number; colour: number; shine: number; clear: number; rough: number; edge: number; streak: number; metal: number; glow: number }
+export type Shape = { base: ShapeBase; size: number; colour: number; shine: number; clear: number; rough: number; edge: number; streak: number; metal: number; glow: number; band: number }
 type Like = Stuff & More & { shape?: ShapeBase }
 
 const HUE: Record<Exclude<Hue, 'clear'>, number> = { white: 0xd9d1bf, grey: 0x827f78, black: 0x2b2824, brown: 0x6c4c33, red: 0x844f3f, orange: 0xa8693c, yellow: 0xb59a5a, green: 0x5d7048, blue: 0x4a6480, violet: 0x685070 }
@@ -89,6 +89,7 @@ export function shapeOf(k: Like): Shape {
     rough: exact(inside(0.95 - 0.8 * shine + 0.25 * grain + 0.15 * soft, 0.08, 1)),
     edge: exact(inside(Math.max(brittle, 0.75 * hard, part(k.sharp), 0.5 * clear) - 0.7 * soft - 0.8 * wet - 0.5 * sticky - 0.6 * metal, 0, 1)),
     streak: exact(inside(fibre - 0.5 * wet, 0, 1)), metal: exact(metal), glow: exact(part(k.glows)),
+    band: exact(grain < 0.3 && !part(k.burns) && !part(k.hard) && part(k.dye) >= 0.3 ? part(k.heavy) * Math.min(1, part(k.shine) * 4) : 0),
   }
 }
 export const MOST_GROUPS = 96

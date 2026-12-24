@@ -5,8 +5,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { Purse } from '../src/server/cost.ts'
-import { doing, drawable, sayable } from '../src/server/grown.ts'
+import { doing, drawable, older, sayable } from '../src/server/grown.ts'
 import { Drives } from '../src/server/drives.ts'
+import { Hand } from '../src/server/hand.ts'
 import { Journal } from '../src/server/journal.ts'
 import { Judge } from '../src/server/judge.ts'
 import { keepBefore, list } from '../src/server/revisions.ts'
@@ -15,14 +16,16 @@ import { same, STEPS, upgrade, VERSION } from '../src/server/upgrade.ts'
 import { outside } from '../src/server/window.ts'
 import { World } from '../src/server/world.ts'
 import { DAY, HOUR } from '../src/shared/clock.ts'
-import { STUFF, stuffIn, type Have } from '../src/shared/craft.ts'
+import { some, STUFF, stuff, stuffIn, type Have } from '../src/shared/craft.ts'
 import { BANNED, growsIn, mayReachHim, setGrow } from '../src/shared/grow.ts'
 import { BEGUN, type Law } from '../src/shared/laws.ts'
 import { MOST_KINDS, type Kind } from '../src/shared/matter.ts'
 import { rainAt } from '../src/shared/seasons.ts'
 import { allSeen } from '../src/shared/seen.ts'
-import type { View } from '../src/shared/state.ts'
-import { live } from '../tools/grow-lives.ts'
+import { kindLook, learn, lookOf } from '../src/shared/kinds.ts'
+import { shapeOf } from '../src/shared/shape.ts'
+import { live, type View } from '../src/shared/state.ts'
+import { live as lives } from '../tools/grow-lives.ts'
 import { stepsOf } from '../tools/measure.ts'
 import { POLICIES } from '../tools/minds.ts'
 import { fire, heap, settle, spot } from './home.ts'
@@ -59,7 +62,7 @@ test('off: no file, no word and no answer of it, and "mix" is no act', async t =
 })
 
 test('two days off, through the real mind: the log says what began, and neither his state nor a request knows of it', async t => {
-  const dir = join(newDir(t), 'life'), m = await live({ dir, policy: POLICIES.homebody(), days: 2, seed: 420, life: 1 })
+  const dir = join(newDir(t), 'life'), m = await lives({ dir, policy: POLICIES.homebody(), days: 2, seed: 420, life: 1 })
   assert(m.acts > 50); assert(!readdirSync(dir).some(f => FILES.includes(f)))
   const did = stepsOf(dir).flatMap(s => s.did ?? []); assert(did.some(d => d.begun === true) && did.some(d => d.begun === false))
   assert(stepsOf(dir).every(s => !s.law))
@@ -129,13 +132,22 @@ test('what he put together himself is a kind with a mark, and no question and no
   assert.doesNotMatch(JSON.stringify(w.grown.book!.open), /secret|own thing/)
 })
 
-test('a window never gets a hidden name or an id, and nothing else in the state changes', t => {
+test('a window gets the words and the look of a new kind, never what it really is, how deep it is or by which law it came, and a window from before gets none of it', t => {
   const w = world(t); heap(w, { clay: 4, stone: 1, leaves: 2 }); attempt(t, w, 'dry', ['4 clay']); const k = byIs(w, 'dried clay')
   assert(JSON.stringify(w.state).includes(k.id))
-  for (const v of [drawable(view(w)), outside(view(w))]) { const text = JSON.stringify(v); assert(!text.includes('~') && !text.includes('dried clay') && !text.includes('"ask"'), text.slice(0, 200)); assert(text.includes('leaves')) }
-  assert.equal(drawable(view(w)).state.body, w.state.body)
+  for (const v of [drawable(view(w)), outside(view(w)), outside(drawable(view(w)))]) {
+    const text = JSON.stringify(v), got = v.kinds![k.id]!; assert(!/dried clay|"(is|law|depth|of|at|fires|dissolves|melts)"/.test(JSON.stringify(v.kinds)) && !text.includes('dried clay') && !text.includes('"ask"'), JSON.stringify(v.kinds))
+    assert.deepEqual(Object.keys(v.kinds!), [k.id]); assert.deepEqual([got.one, got.many, got.kg], [k.one, k.many, k.kg]); assert.deepEqual(got.look, shapeOf(k)); assert(text.includes('leaves'))
+  }
+  assert.equal(drawable(view(w)).state.body, w.state.body); assert.deepEqual(drawable(view(w)).state.dug, {}) // from this a window knows that raw kinds lie there
+  for (const v of [older(outside(view(w))), older(drawable(view(w)))]) { const text = JSON.stringify(v); assert(!text.includes('~') && !text.includes('"kinds"') && text.includes('leaves'), text.slice(0, 200)) }
+  // Without the flag nothing says it, and a kind that a window was never told about has words and a form too.
+  setGrow([]); assert.equal(drawable({ ...view(w), state: { ...w.state, dug: {} } }).state.dug, undefined)
+  assert.equal(stuff('~zzz'), undefined, 'in the world it stays unknown'); learn(undefined)
+  assert.equal(some(2, '~zzz'), '2 things'); assert(lookOf('~zzz').size > 0); assert(live({ ...w.state, carry: { '~zzz': { n: 2, old: 0, wet: 0 } } }, w.now() + HOUR).carry['~zzz'])
   // Also inside a longer text, where no list of ids looks for it.
-  Object.assign(w.state, { play: { last: { float: { how: `${k.id} a bed` } } } }); for (const v of [drawable(view(w)), outside(view(w))]) assert(!JSON.stringify(v).includes('~'))
+  setGrow(['matter', 'laws']); Object.assign(w.state, { carry: {}, heaps: [], play: { last: { float: { how: `${k.id} a bed` } } } })
+  for (const v of [drawable(view(w)), outside(view(w))]) { assert(v.kinds?.[k.id], 'the window can say what it is'); assert(!JSON.stringify(older(v)).includes('~')) }
   assert.equal(sayable(`a ${k.id} here`).includes(k.id), false); assert.equal(sayable('about ~zzz'), 'about ~zzz')
 })
 
@@ -261,10 +273,27 @@ test('step 6: the life of version 5 comes over as it was, with a copy kept', t =
 })
 
 test('five days of a finder, through the real mind: no fault, and no request has an id, a hidden name or a word of ours', async t => {
-  const dir = join(newDir(t), 'life'), asked: string[] = [], seek = POLICIES.finder(), m = await live({ dir, seed: 420, life: 2, days: 5, grow: ['drive', 'matter', 'laws'], policy: (w, c, n) => { asked.push(w.describe()); return seek(w, c, n) } })
+  const dir = join(newDir(t), 'life'), asked: string[] = [], seek = POLICIES.finder(), m = await lives({ dir, seed: 420, life: 2, days: 5, grow: ['drive', 'matter', 'laws'], policy: (w, c, n) => {
+    asked.push(w.describe())
+    // What he finds by himself changes with each small thing in his days. So he also gets clay, and dries it until a law has made a kind of it.
+    if (n % 20 === 0 && !w.grown.matters!.matter.byIs('dried clay')) { w.state.carry = { ...w.state.carry, clay: { n: 4, old: 0, wet: 0 } }; return [{ name: 'try', input: { action: 'dry', things: ['4 clay'] } }] }
+    return seek(w, c, n)
+  } })
   assert(m.tries > 50 && m.laws > 0, JSON.stringify(m)); assert(m.request.mean < 8255 * 1.1)
-  const all = (JSON.parse(readFileSync(join(dir, 'matter.json'), 'utf8')) as { kinds: Kind[] }).kinds; assert(all.length)
+  const all = (JSON.parse(readFileSync(join(dir, 'matter.json'), 'utf8')) as { kinds: Kind[] }).kinds; assert(all.some(k => k.depth === 1) && all.filter(k => !k.depth).length >= 2, 'a kind that a law made, and raw ones that he saw')
   const heard = [...asked, ...stepsOf(dir).flatMap(s => [s.text ?? '', ...(s.did ?? []).map(d => d.result ?? '')])].filter(o => o !== 'A law answered a try')
-  for (const o of heard) { assert(!/~[1-9a-z]/.test(o), o.slice(0, 300)); for (const k of all) assert(!o.includes(k.is) || !!STUFF[k.is], `${k.is}: ${o.slice(0, 300)}`) }
+  for (const o of heard) { assert(!/~[1-9a-z]/.test(o), o.slice(0, 300)); for (const k of all) assert(k.is === 'ash' || !!STUFF[k.is] || !new RegExp(`\\b${k.is}\\b`).test(o), `${k.is}: ${o.slice(0, 300)}`) } // ash: his world had this word for a cold fire before
   for (const s of stepsOf(dir).flatMap(s => (s.did ?? []).flatMap(d => d.result ?? []))) assert(!BANNED.test(s.replace(/"[^"]*"/g, '')), s)
+})
+
+test('the hand takes, moves and gives back a heap of new kinds, and the record of the past knows them by their words', t => {
+  const w = world(t); heap(w, { clay: 4, leaves: 1 }); attempt(t, w, 'dry', ['4 clay']); const k = byIs(w, 'dried clay')
+  const h = w.state.heaps.find(h => h.has[k.id]) ?? (() => { const o = { id: 'hx', x: w.state.x + 1.2, z: w.state.z, has: { [k.id]: { n: 3, old: 0, wet: 0 } } }; w.state.heaps = [...w.state.heaps, o]; return o })()
+  const hand = new Hand({ world: w, journal: new Journal(dirOf(w)), dir: dirOf(w) }), says = (o: object) => JSON.stringify(o)
+  const shown = hand.show(`heaps:${h.id}`)!; clean(w, says(shown)); assert.match(says(shown), new RegExp(k.many.split(' ').at(-1)!))
+  Object.assign(w.state, { x: h.x + 40, activity: { kind: 'idle' } }) // he is somewhere else
+  for (const act of [{ act: 'move', of: `heaps:${h.id}`, x: h.x + 0.8, z: h.z }, { act: 'take', of: `heaps:${h.id}` }, { act: 'back', what: h.id, x: h.x, z: h.z }]) { const r = hand.act(act as never); clean(w, says(r)); assert('done' in r, says(r)) }
+  assert.deepEqual(w.state.heaps.find(o => o.id === h.id)!.has, h.has)
+  // A window from the outside learns only these words, and its own table then has nothing hidden.
+  const got = { [k.id]: kindLook(k) }, was = STUFF[k.id]!; learn(got); assert.equal(stuff(k.id).one, k.one); assert(!('is' in stuff(k.id))); assert.deepEqual(lookOf(k.id), shapeOf(k)); learn({ [k.id]: was as never })
 })

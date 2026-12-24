@@ -12,6 +12,7 @@ import { materialOf, amountAt, sourcesNear } from '../shared/nature.ts'
 import { behindTree, blocked, findPath, lookAhead, numbers, treesNear, Walk, waterNear, type Grid, type Place, type Pt, type Work } from '../shared/land.ts'
 import { landmarksAhead } from '../shared/landmarks.ts'
 import { openedLand, openLand } from '../shared/terrain.ts'
+import { outOfStone } from '../shared/outcrops.ts'
 import { newLand } from './newland.ts'
 import { Diary } from './diary.ts'
 import { DAY, dayNumber, HOUR, hourOf, MINUTE, timeWords, until } from '../shared/clock.ts'
@@ -105,6 +106,13 @@ function some(path: Pt[], metres: number): Pt[] {
     left -= long
   }
   return path
+}
+
+/** The large stones of the veins become solid when "matter" goes on. If he stands in one just then, he stands beside it, and a way through one ends where he is. */
+function beside(s: State): State {
+  if (!grows('matter')) return s
+  const a = s.activity, p = a.kind === 'walk' ? poseAt(s, s.body.at) : s, out = outOfStone([p.x, p.z], a.kind === 'walk' ? a.path : [], walkable(s.built))
+  return out ? { ...s, x: out.at[0], z: out.at[1], ...(a.kind === 'walk' && { heading: p.heading, activity: { kind: 'idle' as const } }) } : s
 }
 
 /** The world. Only the raccoon changes it. A window gets a copy and has no way in. Emits "change". */
@@ -235,7 +243,7 @@ export class World extends EventEmitter {
     s.land.clear ??= lived(s) // before the places with a story come into his land for the first time
     openLand(s.land)
     s.watched = false // no window is open yet
-    return { ...this.#fresh(), ...s, body: { ...freshBody(this.now()), ...s.body } }
+    return beside({ ...this.#fresh(), ...s, body: { ...freshBody(this.now()), ...s.body } })
   }
 
   /** What a new world has. A record that is older than a part of the state takes that part from here. */
@@ -361,7 +369,7 @@ export class World extends EventEmitter {
   /** Where he sleeps when nothing keeps him: his bed, else his home. */
   #nest(): Place | undefined { const all = placesOf(this.state), bed = this.state.built.find(b => (b.what === 'bed' || b.what === 'bed of leaves') && !b.held && b.left <= 0), home = homesOf(this.state.built)[0]; return bed ? all.find(p => p.at[0] === bed.x && p.at[1] === bed.z) : home && all.find(p => p.at[0] === home.x && p.at[1] === home.z) }
   /** What he saw since the last look goes into what he knows. */
-  #seeing() { const now = this.now(); this.state.seen = looked(this.state, this.#looked, now); this.#looked = now; this.stories.pass() }
+  #seeing() { const now = this.now(), s = this.state; s.seen = looked(s, this.#looked, now); const first = this.grown.meets(s.seen.things, now); if (first.length) s.news = [...s.news, ...first].slice(-6); this.#looked = now; this.stories.pass() }
   #sat?: { start: number; warm: number } // how warm he was when he sat down. After a new start of the program nobody knows it
   #satAt(start: number) { return this.#sat?.start === start ? this.#sat.warm : undefined }
   #beat() { this.#pulse = this.clock.after(STEP, () => { this.#live(); this.changed(); this.#beat() }) }

@@ -8,6 +8,8 @@ import { nearFire, reasons, step as bodyStep, type Body, type Round } from './bo
 import { stuff, type Action, type FormName, type Skill } from './craft.ts'
 import type { Wild } from './animals.ts'
 import type { Taken } from './nature.ts'
+import type { Dug } from './deposits.ts'
+import type { Kinds } from './kinds.ts'
 import type { Seen } from './seen.ts'
 import type { Homeland } from './terrain.ts'
 import type { Habits } from './habits.ts'
@@ -83,6 +85,7 @@ export type State = {
   heaps: Heap[]
   wears?: Worn | undefined // the cloak on his body
   taken: Taken // what he took of what grows and lies there
+  dug?: Dug // the same of the raw kinds, only for places that he touched. Not there until he takes the first
   trees: Record<string, { at: number; left: number }> // the trees that he cut, by their place: when, and how often he can cut there still
   used: Record<string, number> // how worn his tools are, 0 to 1
   ways: Way[] // what he found out
@@ -269,7 +272,7 @@ export function feelingOf(s: State, now: number): { word: string; why: string; o
 }
 
 /** What a window gets: the state, the server clock and the cost of today. */
-export type View = { now: number; name: string; state: State; cost: { today: number; limit: number } | null; page?: { title: string; at: number } | null; words?: { waiting: number[]; reached: number[] }; build?: string; place?: Place | null; ground?: Grounds } // page: what lies open on the table. words: when somebody spoke, and if it has reached him. build: which page the world gives out now place: where he works, as the world has chosen it. It is never saved
+export type View = { now: number; name: string; state: State; cost: { today: number; limit: number } | null; page?: { title: string; at: number } | null; words?: { waiting: number[]; reached: number[] }; build?: string; place?: Place | null; kinds?: Kinds; ground?: Grounds } // page: what lies open on the table. words: when somebody spoke, and if it has reached him. build: which page the world gives out now kinds: the look and the words of the new kinds that the state names. place: where he works, as the world has chosen it. It is never saved
 
 export const pathLength = (p: Pt[]) => p.slice(1).reduce((s, b, i) => s + Math.hypot(b[0] - p[i]![0], b[1] - p[i]![1]), 0)
 type Walk = Extract<Activity, { kind: 'walk' }>

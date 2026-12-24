@@ -117,9 +117,9 @@ test('ten thousand made-up laws never give more than they took, lawful or not, a
 
 test('two laws that give the same new thing with another weight: both go on, and none throws', () => inFolder(dir => {
   const { matter: m } = table(), book = new LawBook(dir, m), law = (is: string, kg: number) => book.add({ ...NEW, inputs: [{ as: 'a', is, n: 1 }], gives: [{ is: 'frit', n: 1, make: { props: { kg }, shape: 'lump' } }] })
-  assert(typeof law('magnetite', 2) !== 'string'); assert(typeof law('sand', 0.2) !== 'string')
+  assert(typeof law('magnetite', 2) !== 'string'); assert(typeof law('gravel', 0.2) !== 'string')
   assert.deepEqual(book.work(ask('press', { magnetite: 1 }), 0)!.gives, { [m.byIs('frit')!.id]: 1 })
-  const sand = book.work(ask('press', { sand: 1 }), 0)!; assert.deepEqual(sand.gives, {}); assert(sand.sees.endsWith(TOO_LITTLE))
+  const sand = book.work(ask('press', { gravel: 1 }), 0)!; assert.deepEqual(sand.gives, {}); assert(sand.sees.endsWith(TOO_LITTLE))
   assert.deepEqual(book.work(ask('press', { magnetite: 1, clay: 1 }), 0), undefined)
 }))
 

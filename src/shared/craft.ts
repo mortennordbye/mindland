@@ -75,7 +75,10 @@ for (const [what, more] of [['roots', 2.1], ['mushrooms', 1.7], ['fish', 1.6], [
 for (const what of ['fruit', 'berries', 'mushrooms', 'fish', 'herbs'] as const) { const s = RAW[what]; STUFF[`dried ${what}`] = { ...s, one: `dried ${s.one}`, many: `dried ${s.many}`, kg: s.kg / 2, food: s.food! * 0.95, drink: 0, keeps: 900, risk: (s.risk ?? 0) / 3 } }
 Object.setPrototypeOf(STUFF, null) // his words are looked up here
 
-export const stuff = (what: string): Stuff => STUFF[what]!
+let unknown: Stuff | undefined
+/** Only for a window: a new kind that it was not told about has these words and this weight, so that nothing stops. In the world such a kind stays unknown. */
+export const standIn = (s: Stuff): void => { unknown = s }
+export const stuff = (what: string): Stuff => STUFF[what] ?? (unknown && what?.[0] === '~' ? unknown : undefined)!
 const NUMBER = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve']
 export const some = (n: number, what: string) => `${n} ${n === 1 ? stuff(what).one : stuff(what).many}`
 export const list = (a: string[]) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a.at(-1)}`)

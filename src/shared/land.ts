@@ -4,6 +4,8 @@
  */
 import { KINDS, PIECE, STEP, terrain, WADE, WATER, type Cave, type Kind, type Rock, type Terrain, type Tree } from './terrain.ts'
 import { solidsNear, storiesAhead } from './stories.ts'
+import { outcropsIn } from './outcrops.ts'
+import { grows } from './grow.ts'
 
 export { WADE, WATER, type Cave, type Rock, type Tree }
 export type Pt = [x: number, z: number]
@@ -155,12 +157,14 @@ class Ways implements Grid {
     const x0 = i * PIECE, z0 = j * PIECE, squares: Things['squares'] = Array.from({ length: Q * Q }, () => []), all: { x: number; z: number; r: number }[] = []
     for (const p of this.#t.piecesNear(x0 + PIECE / 2, z0 + PIECE / 2, PIECE / 2 + 3)) { for (const t of p.trees) all.push({ x: t.x, z: t.z, r: t.trunk }); for (const o of p.rocks) all.push(o) }
     if (this.#old) all.push(...solidsNear(i, j)) // the places with a story
+    if (this.#raw) all.push(...outcropsIn(i, j)) // the large stones of a vein, only with "matter"
     for (const o of all) for (let b = Math.max(0, Math.floor((o.z - o.r - z0) / SQUARE)); b <= Math.min(Q - 1, Math.floor((o.z + o.r - z0) / SQUARE)); b++) for (let a = Math.max(0, Math.floor((o.x - o.r - x0) / SQUARE)); a <= Math.min(Q - 1, Math.floor((o.x + o.r - x0) / SQUARE)); a++) squares[b * Q + a]!.push(o)
     return { squares, caves: this.#t.cavesNear(x0 + PIECE / 2, z0 + PIECE / 2, PIECE * 0.71 + 5) }
   })
   #old: boolean
   #own: boolean // with what he changed
-  constructor(t: Terrain, old = true, own = false) { this.#t = t; this.#old = old; this.#own = own }
+  #raw: boolean // with the large stones of raw kinds
+  constructor(t: Terrain, old = true, own = false, raw = false) { this.#t = t; this.#old = old; this.#own = own; this.#raw = raw }
   #ground = (x: number, z: number) => (this.#own ? this.#t.ground(x, z) + over.high(x, z) : this.#t.ground(x, z))
   /** The ground of this piece is another one now. */
   forget(i: number, j: number) { this.nav.forget(i, j); for (const d of [this.#right, this.#down]) d.forget(i, j); this.#right.forget(i - 1, j); this.#down.forget(i, j - 1) }
@@ -207,17 +211,17 @@ class Ways implements Grid {
     }
   }
 }
-const all = new WeakMap<Terrain, Ways>()
-let changedWays = new WeakMap<Terrain, { ways: Ways; grid: Grid }>()
-let last: Ways | null = null, of: Terrain | null = null
-const bare = (t: Terrain): Ways => { let w = all.get(t); if (!w) all.set(t, w = new Ways(t)); return w }
+const plain = new WeakMap<Terrain, Ways>(), withRaw = new WeakMap<Terrain, Ways>()
+let changedWays = new WeakMap<Terrain, { ways: Ways; grid: Grid; raw: boolean }>()
+let last: Ways | null = null, of: Terrain | null = null, was = false
+const bare = (t: Terrain): Ways => { const raw = grows('matter'), all = raw ? withRaw : plain; let w = all.get(t); if (!w) all.set(t, w = new Ways(t, true, false, raw)); return w }
 const gridOf = (w: Ways): Grid => ({ blocked: w.blocked, nav: w.nav, doors: w.doors, ready: (i, j, doors) => w.ready(i, j, doors) })
-function changedNow(t: Terrain) { let w = changedWays.get(t); if (!w) { const ways = new Ways(t, true, true); changedWays.set(t, w = { ways, grid: gridOf(ways) }) } return w }
+function changedNow(t: Terrain) { const raw = grows('matter'); let w = changedWays.get(t); if (!w || w.raw !== raw) { const ways = new Ways(t, true, true, raw); changedWays.set(t, w = { ways, grid: gridOf(ways), raw }) } return w }
 function ways(): Ways {
-  const t = terrain()
+  const t = terrain(), raw = grows('matter')
   if (made) return bare(t)
-  if (t === of) return last!
-  of = t
+  if (t === of && raw === was) return last!
+  of = t; was = raw
   return last = over === NONE ? bare(t) : changedNow(t).ways
 }
 /** Where he can walk on the bare land. After a change of the ground it is another object, because all ways that were found before are kept with the old one. */

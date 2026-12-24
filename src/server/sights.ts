@@ -4,10 +4,11 @@ import { DAY } from '../shared/clock.ts'
 import { WET } from '../shared/landmarks.ts'
 import { groupIn, list, plainOf, stuffIn } from '../shared/craft.ts'
 import { amountAt, inSeason, sourcesNear } from '../shared/nature.ts'
-import { knownPlaces, knownSource, knownSources, knownWater, standAt } from '../shared/seen.ts'
+import { knownPlaces, knownSource, knownSources, knownWater, KNOWS, standAt } from '../shared/seen.ts'
 import { isLight, mist, moonLight, rainAt, snowfall, yearAt, type Since } from '../shared/seasons.ts'
 import type { Material } from '../shared/nature.ts'
 import type { State } from '../shared/state.ts'
+import { knownRaws, rawsNear } from '../shared/raws.ts'
 
 const IN_SIGHT = 14, CLOSE = 12 // metres: water and trees that he finds by looking round, and from where he sees what hangs on a bush
 /** Things that somebody builds: "bed of leaves" is no leaves. */
@@ -47,7 +48,7 @@ export function lookPlace(s: State, now: number, p: Place): string {
   const the = `You look at ${/^\p{Lu}/u.test(p.name) ? p.name : `the ${p.name}`}.`, d = Math.min(far(s, p.at), far(s, p.stand)), all = sourcesNear(p.at, CLOSE).map(o => ({ what: o.what, d: Math.hypot(o.at[0] - p.at[0], o.at[1] - p.at[1]), n: amountAt(o.id, s.taken, now, s) })), bushes = all.filter(o => o.what === 'berries')
   if (bushes.some(o => o.d < 1)) return d > CLOSE ? `${the} It is too far away to see if anything hangs there.` : bushes.some(o => o.n) ? `${the} Dark berries hang there.` : `${the} No berries hang there. ${inSeason('berries', now, s) > 0 ? 'Only leaves are left.' : bareBushes(now, s)}`
   if (d > CLOSE) return `${the} It is too far away to see what lies there.`
-  const lies = [...new Set([...all.filter(o => o.d < 5 && o.n).map(o => plainOf(o.what)), ...s.heaps.filter(h => !h.in && Math.hypot(h.x - p.at[0], h.z - p.at[1]) < 3).flatMap(h => Object.keys(h.has).map(plainOf))])]
+  const lies = [...new Set([...all.filter(o => o.d < 5 && o.n).map(o => plainOf(o.what)), ...rawsNear(s, p.at, 2, now).filter(o => o.n).map(o => plainOf(o.what)), ...s.heaps.filter(h => !h.in && Math.hypot(h.x - p.at[0], h.z - p.at[1]) < 3).flatMap(h => Object.keys(h.has).map(plainOf))])]
   const wet = p.id && WET.has(s.seen.places[p.id]?.what ?? '') ? ` ${waterLook(now, s)}` : ''
   return `${the}${wet} ${lies.length ? `What you see there: ${list(lies)}.` : 'You see nothing there that you could take.'}`
 }
@@ -64,7 +65,7 @@ export function sight(s: State, now: number, target: string): { text: string; at
   if (t === 'moon') return say(light || rain > 0 || snow > 0 || moonLight(now, s) < 0.1 ? 'You do not see the moon now.' : 'The moon is white, and it gives a little light.')
   if (/^(paws?|hands?)$/.test(t)) return say(s.body.hurt > 0.1 ? 'Your paws are dark, and one of them is hurt.' : s.body.wet > 0.4 ? 'Your paws are dark and wet.' : 'Your paws are dark, with thin claws.')
   if (/^(ground|earth|soil|grass)$/.test(t) && (t !== 'grass' || !s.carry.grass)) {
-    const lies = [...new Set(sourcesNear(me, 3).filter(o => amountAt(o.id, s.taken, now, s) > 0).map(o => plainOf(o.what)))]
+    const lies = [...new Set([...rawsNear(s, me, 1.5, now).filter(o => o.n).map(o => plainOf(o.what)), ...sourcesNear(me, 3).filter(o => amountAt(o.id, s.taken, now, s) > 0).map(o => plainOf(o.what))])]
     return say(`${year.snow > 0.5 ? 'Snow lies on the ground.' : 'You look at the ground in front of you.'} ${lies.length ? `What you see there: ${list(lies)}.` : 'You see nothing there that you could take.'}`)
   }
   if (/^(\w+ )?trees?$/.test(t)) {
@@ -72,7 +73,10 @@ export function sight(s: State, now: number, target: string): { text: string; at
     return o ? say(o.model === 'pine' ? 'The tree has dark needles.' : year.leaves < 0.3 ? 'The branches of the tree are bare.' : year.fall > 0.5 ? 'The leaves of the tree are yellow and brown.' : 'The tree has green leaves.', [o.x, o.z]) : say('You see no tree near you.')
   }
   if (BUILT.test(t)) return say(`You see no ${t} here.`)
-  const what = (stuffIn(t) ?? groupIn(t, k => knownSource(s, k as Material))?.what) as Material | undefined, at = what && knownSource(s, what)
+  const word = stuffIn(t), raw = word?.startsWith('~') ? knownRaws(s, KNOWS).filter(o => o.what === word).sort((a, b) => far(s, a.at) - far(s, b.at))[0] : undefined
+  if (raw) return say(raw.n ? `You are too far away from the ${plainOf(raw.what)} to see more.` : `You see no ${plainOf(raw.what)} here now.`, raw.at)
+  if (word?.startsWith('~')) return say(`You see no ${plainOf(word)} here.`)
+  const what = (word ?? groupIn(t, k => knownSource(s, k as Material))?.what) as Material | undefined, at = what && knownSource(s, what)
   if (what) return at && far(s, at.at) < 4 && !amountAt(at.id, s.taken, now, s) ? say(`You see no ${plainOf(what)} here now.`, at.at) : at ? say(`You are too far away from the ${plainOf(what)} to see more.`, at.at) : say(`You see no ${plainOf(what)} here.`)
   const like = likely(s, t)
   if (like) return say(lookPlace(s, now, like), like.at)
@@ -98,9 +102,9 @@ export function wayTo(s: State, target: string, now: number): { name: string; to
   const what = BUILT.test(t) ? undefined : stuffIn(t), p = likely(s, t)
   if (what && !p) { // where it was, when he has seen it before
     // It grows again. After some days he can go and look, and then he sees what is there.
-    const long = inSeason(what as Material, now, s) > 0 && knownSources(s).filter(o => o.what === what && s.taken[o.id] && now - s.taken[o.id]!.at > 3 * DAY).sort((a, b) => far(s, a.at) - far(s, b.at))[0]
+    const long = !what.startsWith('~') && inSeason(what as Material, now, s) > 0 && knownSources(s).filter(o => o.what === what && s.taken[o.id] && now - s.taken[o.id]!.at > 3 * DAY).sort((a, b) => far(s, a.at) - far(s, b.at))[0]
     if (long && far(s, long.at) > 2) return { name: `the place where the ${plainOf(what)} grew`, to: long.at, face: long.at }
-    const was = knownSources(s).filter(o => o.what === what).sort((a, b) => far(s, a.at) - far(s, b.at))[0], by = was && knownPlaces(s).filter(k => k.name !== 'heap' && Math.hypot(k.at[0] - was.at[0], k.at[1] - was.at[1]) < 15).sort((a, b) => Math.hypot(a.at[0] - was.at[0], a.at[1] - was.at[1]) - Math.hypot(b.at[0] - was.at[0], b.at[1] - was.at[1]))[0]
+    const was = [...knownSources(s), ...knownRaws(s, KNOWS)].filter(o => o.what === what).sort((a, b) => far(s, a.at) - far(s, b.at))[0], by = was && knownPlaces(s).filter(k => k.name !== 'heap' && Math.hypot(k.at[0] - was.at[0], k.at[1] - was.at[1]) < 15).sort((a, b) => Math.hypot(a.at[0] - was.at[0], a.at[1] - was.at[1]) - Math.hypot(b.at[0] - was.at[0], b.at[1] - was.at[1]))[0]
     return was ? `You know where there ${/s$/.test(plainOf(what)) && !/grass$/.test(plainOf(what)) ? 'were' : 'was'} ${plainOf(what)}${by ? `, by ${/^\p{Lu}/u.test(by.name) ? by.name : `the ${by.name}`}` : ''}. When you last looked, nothing was left there.` : `You do not know a place with ${plainOf(what)}.`
   }
   return p ? { name: `the ${p.name}`, to: standAt(s, p), face: p.at } : `You know no "${bare(target)}" to walk to.`

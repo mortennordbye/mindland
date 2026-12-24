@@ -78,7 +78,17 @@ const WOOD: Like = { ...FUEL, long: [0.4], stiff: [0.2] }
 const GREY_STONE: Like = { brittle: [0.5], grain: [0, 0.29], hard: [0.65, 0.75], hue: hue('grey'), heavy: [0.4, 0.95], melts: 0, fires: 0, conducts: 0, pulls: 0, burns: 0, food: 0 }
 const HAMMER: Like = { hard: [0.8], heavy: [0.4], brittle: [0, 0.5] }
 const LOOSE: Like = { grain: [0.3], heavy: [0, 0.75], fires: 0, melts: 0, dissolves: [0, 0.2], burns: 0, food: 0, wet: [0, 0.05], bites: [0, 0.15] }
-const STAIN: Like = { wet: [0.5], dye: [0.5], salt: 0, sticky: 0, food: 0 }                                            // a colour that runs
+const STAIN: Like = { wet: [0.5], dye: [0.4], salt: 0, sticky: 0, food: 0 }                                            // a colour that runs
+const DUST: Like = { dye: [0.4], grain: [0.3], heavy: [0, 0.75], hard: [0, 0.59], wet: [0, 0.05], sticky: 0, dissolves: [0, 0.2], bites: [0, 0.2], melts: 0, food: 0 }
+const SOFT_ROCK: Like = { ...DUST, grain: [0, 0.29], brittle: [0.5], shine: [0, 0.2], tool: 0 } // chalk and charcoal: it leaves a line where it goes
+/** What a colour can lie on, when none is on it yet. No thing is two of them, so no question has two answers. */
+const BARE: Like = { dye: [0, 0.05], food: 0, wet: [0, 0.05], sticky: 0, conducts: 0, melts: 0, dissolves: 0, grain: [0, 0.1] }
+const HARD: Like = { ...BARE, hard: [0.65], heavy: [0.6], brittle: [0, 0.5], flat: [0, 0.69], clear: [0, 0.3], shine: [0, 0.35], tool: 0, burns: 0 }, ROD: Like = { ...BARE, long: [0.4], stiff: [0.2], flat: [0, 0.69], hard: 0, burns: [0.1], tool: 0, leafy: [0, 0.2], soft: [0, 0.49] }
+const BOARD: Like = { ...BARE, flat: [0.7], hard: [0, 0.59], soft: [0, 0.49] }, BARKY: Like = { ...BOARD, dye: [0.15, 0.3], leafy: [0.5] }, SLAB: Like = { ...BARE, hard: [0.65], heavy: [0.6], brittle: [0, 0.5], flat: [0.7], clear: [0, 0.3], shine: [0, 0.35], tool: 0 }, SKIN: Like = { ...BARE, soft: [0.5], leafy: 0, burns: [0.1], flat: [0, 0.69] }
+const painted = (shape: 'lump' | 'rod' | 'plate' | 'sheet'): Output[] => [{ is: '{dye.hue} {it}', n: 1, make: { from: 'it', same: true, shape, dyed: 'dye', props: { dye: 0.1 } } }]
+/** For "nothing comes of it": it is dry, and it is no food, no lodestone and no metal, that can do more than one sees. */
+const DEAD: Like = { wet: [0, 0.05], sticky: 0, food: 0, pulls: 0, conducts: 0, heavy: [0, 0.95], bites: [0, 0.5], glows: 0, melts: 0, tool: 0 }
+const RUNS: Like = { ...DEAD, grain: [0.5] }, FIRM: Like = { ...DEAD, grain: [0, 0.29], bend: [0, 0.59], spun: 0, cloth: 0 }, GUM: Like = { sticky: [0.8], burns: [0.5], grain: [0, 0.1], wet: [0, 0.05], food: 0 }
 
 /** Every input is a pattern. */
 export const CANON_LAWS: readonly Law[] = [
@@ -149,7 +159,7 @@ export const CANON_LAWS: readonly Law[] = [
   ...([['stone grinds', { hard: [0, 0.64], grain: [0, 0.79], food: 0 }], ['stone grinds seeds', { hard: 0, grain: [0.2, 0.79], food: [0.1] }], ['stone grinds broken stuff', { hard: [0.65, 0.75], grain: [0, 0.29], hue: hue('black', 'violet'), food: 0 }]] as [string, Like][]).flatMap(([name, how]) =>
     law(name, ['rub', 'press'], [some('it', { brittle: [0.5], sticky: 0, wet: [0, 0.05], clear: [0, 0.5], ...how }), by('stone', HAMMER)], { water: false }, 0.8, [{ is: 'ground {it.bare}', n: 1, make: { from: 'it', shape: 'grain', props: { ...PIECES, grain: 0.95 } } }],
       'Under the stone it gets smaller and smaller. In the end it is fine dust that runs between your claws.')),
-  ...law('grains make smooth', ['rub'], [some('it', { hard: [0.7], grain: [0, 0.1], shine: [0, 0.35], sharp: 0, clear: 0, conducts: 0, burns: 0, tool: 0 }), some('grain', { grain: [0.9], heavy: [0.4], dye: [0, 0.3], dissolves: 0 })], {}, 3, [{ is: 'smooth {it.bare}', n: 1, make: { from: 'it', same: true, shape: 'lump', props: { shine: 0.5 } } }],
+  ...law('grains make smooth', ['rub'], [some('it', { hard: [0.7], dye: [0, 0.05], grain: [0, 0.1], shine: [0, 0.35], sharp: 0, clear: 0, conducts: 0, burns: 0, tool: 0 }), some('grain', { grain: [0.9], heavy: [0.4], dye: [0, 0.3], dissolves: 0 })], {}, 3, [{ is: 'smooth {it.bare}', n: 1, make: { from: 'it', same: true, shape: 'lump', props: { shine: 0.5 } } }],
     'The grains scratch, and then the scratches get finer. Now it is smooth under your paw, and light lies on it.'),
   ...law('breath on dust', ['blow'], [some('it', { grain: [0.95], heavy: [0, 0.3], wet: [0, 0.05], dissolves: [0, 0.2], food: 0 })], { water: false, heat: [0, 1] }, 0.05, [],
     'It flies up from your paw as a small cloud. The air takes it away, and nothing comes back.'),
@@ -192,6 +202,63 @@ export const CANON_LAWS: readonly Law[] = [
     'The colour goes into it, deeper and deeper. Most of it stays there when you press the water out.'),
   ...law('colour on flat stuff', ['press', 'rub', 'spread'], [some('it', { flat: [0.7], dye: [0, 0.05], soft: [0, 0.49], conducts: 0, food: 0, wet: [0, 0.05] }), some('dye', { ...STAIN, bites: [0, 0.6] })], { heat: [0, 1], water: false }, 0.4, [{ is: '{dye.hue} {it}', n: 1, make: { from: 'it', same: true, shape: 'plate', dyed: 'dye', props: { dye: 0.1 } } }],
     'The colour lies on it, wet and strong. It dries and gets a little lighter. When you rub it, some of it comes off on your paw.'),
+
+  // On a hard stone only an earth or an ore stays. Juice and soot go off again with the next rain.
+  ...([['hard stuff', HARD, 'lump', [0.3]], ['wood', ROD, 'rod', [0]], ['brown flat stuff', BARKY, 'sheet', [0]]] as [string, Like, 'lump' | 'rod' | 'sheet', [number]][]).flatMap(([on, how, shape, heavy]) => law(`colour on ${on}`, ['press', 'rub', 'spread'], [some('it', how), some('dye', { ...STAIN, heavy, bites: [0, 0.2] })], { heat: [0, 1], water: false }, 0.4, painted(shape),
+    'The colour lies on it, wet and strong. It dries and gets a little lighter, and it is still there.')),
+  // Dry. A stone grinds what is brittle (above), so on a stone only a powder leaves its colour.
+  ...([['flat stuff', BOARD, 'plate'], ['brown flat stuff', BARKY, 'sheet'], ['wood', ROD, 'rod'], ['soft stuff', SKIN, 'sheet']] as [string, Like, 'plate' | 'rod' | 'sheet'][]).flatMap(([on, how, shape]) => [['dust', DUST], ['soft rock', SOFT_ROCK]].flatMap(([what, dye]) =>
+    law(`${what as string} on ${on}`, ['rub'], [some('it', how), some('dye', dye as Like)], { heat: [0, 1], water: false }, 0.6, painted(shape), what === 'dust' ? 'It goes into each small line and crack, and its colour stays there. What is loose falls off.' : 'It leaves a line where it goes. You go on, and the lines come together, until all of it has the colour.'))),
+  ...([['hard stuff', HARD, 'lump'], ['flat hard stuff', SLAB, 'plate']] as [string, Like, 'lump' | 'plate'][]).flatMap(([on, how, shape]) => law(`dust on ${on}`, ['rub'], [some('it', how), some('dye', { ...DUST, heavy: [0.3, 0.75], brittle: [0, 0.49] })], { heat: [0, 1], water: false }, 0.8, painted(shape),
+    'It goes into each small hole, and its colour stays there. What is loose falls off.')),
+
+  // ---- a powder that has a colour, with only a little water: it is not thin enough to run away
+  ...law('powder takes water', ['press', 'rub'], [some('it', { ...DUST, grain: [0.6], heavy: [0, 0.8], burns: 0 })], { ...STREAM, heat: [0, 1] }, 0.3, [{ is: '{it.bare} paste', n: 1, make: { from: 'it', shape: 'lump', props: { grain: 0, brittle: 0, shine: 0, wet: 0.6 } } }],
+    'It drinks the water from your paws and gets dark. Now it is a thick soft mass, and your paws have its colour too.'),
+  ...law('soft colour dries', ['dry', 'hang'], [some('it', { wet: [0.55, 0.65], dye: [0.4], sticky: 0, salt: 0, bites: [0, 0.2], burns: 0, food: 0, soft: 0, clear: [0, 0.3] })], { ...COOL, ...AIR }, 4, [{ is: 'dried {it}', n: 1, make: { from: 'it', same: true, shape: 'lump', props: { wet: 0, grain: 0.3, brittle: 0.4, fires: 0 } } }],
+    'It gets lighter in colour, and thin lines go through it. Now it is one dry piece, and it still leaves its colour on all that it touches.'),
+  ...law('dry colour in water', ['press', 'rub'], [some('it', { ...DUST, grain: [0.3, 0.3], brittle: [0.4, 0.4], burns: 0 })], { water: true, heat: [0, 1] }, 0.5, [{ is: 'wet {it}', n: 1, make: { from: 'it', same: true, shape: 'lump', props: { wet: 0.6, grain: 0, brittle: 0 } } }],
+    'It drinks the water and falls apart, and under your paws it gets soft again.'),
+  ...law('stream takes colour', ['float', 'throw'], [some('it', { ...DUST, grain: [0.6], heavy: [0, 0.8] })], { ...STREAM, heat: [0, 1] }, 0.1, [],
+    'For a short way the water has its colour. Then it is clear again, and nothing is left in your paw.'),
+  ...law('stream moves grains', ['press', 'rub', 'float'], [by('it', { ...LOOSE, heavy: [0.4, 0.75], dye: [0, 0.3], bites: 0 })], { ...STREAM, heat: [0, 1] }, 0.1, [],
+    'It gets dark, and it holds together for a moment. Then it falls apart, and it is as before, only wet.'),
+
+  // ---- claws, and what gives way to them
+  ...law('claw in soft rock', ['cut', 'dig'], [some('it', { brittle: [0.5], hard: 0, grain: [0, 0.29], heavy: [0, 0.5], shine: [0, 0.2], clear: [0, 0.3], rings: 0, tight: 0, bites: [0, 0.2], burns: 0, food: 0, wet: [0, 0.05], tool: 0, melts: 0 })], { water: false }, 1, [{ is: 'ground {it.bare}', n: 1, make: { from: 'it', shape: 'grain', props: { ...PIECES, grain: 0.95 } } }],
+    'Your claw goes into it, and fine dust comes off. You go on, until there is more dust than rock, and then only dust.'),
+  ...law('claw in leaves', ['cut'], [some('it', { leafy: [0.3], soft: [0.4], hard: 0, flat: [0, 0.6], stiff: 0, long: 0, grain: [0, 0.1], sticky: 0, food: 0, tool: 0, spun: 0, cloth: 0 })], { water: false }, 0.3, [{ is: 'broken {it.bare}', n: 1, make: { from: 'it', shape: 'grain', props: { ...PIECES, grain: 0.4, soft: 0.5 } } }],
+    'You go through it again and again. Now there are only short pieces, and they do not hold together.'),
+  // The hard parts between the fibres break, and the fibres stay.
+  ...law('blow makes plants soft', ['hit'], [some('it', { bend: [0.6, 1], soft: [0, 0.49], burns: [0.3], hard: 0, sticky: 0, food: 0, tool: 0, spun: 0, cloth: 0 }), by('hammer', HAMMER)], { water: false }, 0.8, [{ is: 'beaten {it.bare}', n: 1, make: { from: 'it', shape: 'sheet', props: { soft: 0.7, stiff: 0, leafy: 0, tight: 0.3, flat: 0, wet: 0 } } }],
+    'Its hard parts break and fall out. What is left are many thin strings that hold together, and it is soft now.'),
+  ...law('stone makes wood smooth', ['rub'], [some('it', { ...WOOD, shine: [0, 0.2], dye: [0, 0.05], hard: 0 }), by('stone', HAMMER)], { water: false, heat: [0, 1] }, 1.5, [{ is: 'smooth {it.bare}', n: 1, make: { from: 'it', same: true, shape: 'rod', props: { shine: 0.3 } } }],
+    'What was rough comes off as fine dust. Now it is light in colour, and smooth under your paw.'),
+  ...law('dry leaf in the paw', ['rub'], [some('it', { leafy: [0.3], soft: [0.3], tinder: [0.6], bend: [0, 0.1], flat: [0, 0.6], long: 0, grain: [0, 0.1], wet: [0, 0.05], sticky: 0, food: 0, tool: 0 })], { water: false }, 0.2, [{ is: 'broken {it.bare}', n: 1, make: { from: 'it', shape: 'grain', props: { ...PIECES, grain: 0.4, soft: 0.5 } } }],
+    'It makes a dry sound and falls apart. In your paws there are only small light pieces.'),
+
+  // ---- what does nothing, and he sees that it does nothing
+  ...law('loose stuff has no form', ['hang', 'lean', 'tie', 'stack', 'weave', 'cut', 'dig', 'dry'], [by('it', RUNS)], { water: false, heat: [0, 1] }, 0.05, [], 'It runs out between your claws and lies there. It does not keep any form that you give it.'),
+  ...law('blow on dust', ['hit'], [by('it', { ...RUNS, grain: [0.8] })], { water: false, heat: [0, 1] }, 0.05, [], 'The blow goes into it, and some of it flies up. Then it lies there as before.'),
+  ...law('dust under the paw', ['press'], [by('it', { ...RUNS, grain: [0.8] })], { water: false, heat: [0, 1] }, 0.1, [], 'You see your paw in it. When you take it up, it falls apart again.'),
+  ...law('dust on the ground', ['spread'], [by('it', RUNS)], { water: false, heat: [0, 1] }, 0.1, [], 'It lies thin and flat, and the ground looks through it. Your paw makes lines in it.'),
+  ...law('firm stuff stands', ['lean', 'stack'], [by('it', FIRM)], { water: false, heat: [0, 1] }, 0.05, [], 'It stays where you put it for a while. Nothing about it changes.'),
+  ...law('dry stuff hangs', ['hang'], [by('it', FIRM)], { water: false, heat: [0, 1] }, 0.1, [], 'It moves a little when the air moves. There is no water in it that goes out, and nothing about it changes.'),
+  ...law('dry stuff stays', ['dry'], [by('it', { ...FIRM, bites: [0, 0.3] })], { ...COOL, ...AIR }, 0.3, [], 'The air goes over it, and there is no water in it that goes out. Nothing about it changes.'),
+  ...law('firm stuff goes round nothing', ['tie'], [by('it', FIRM)], { water: false, heat: [0, 1] }, 0.1, [], 'It does not go round itself. You let it go, and it is as before.'),
+  ...law('small stuff goes round nothing', ['weave'], [by('it', { ...FIRM, long: 0 })], { water: false, heat: [0, 1] }, 0.1, [], 'You put it over and under itself, and it comes apart. It is as before.'),
+  ...law('firm stuff lies as one', ['spread'], [by('it', { ...FIRM, soft: [0, 0.49] })], { water: false, heat: [0, 1] }, 0.05, [], 'It lies there as one piece. It does not run, and it does not get wider.'),
+  ...law('soft stuff goes into no ground', ['dig'], [by('it', { soft: [0.5], hard: 0, long: [0, 0.39], stiff: 0, wet: [0, 0.3], sticky: 0, food: 0, tool: 0 })], { water: false }, 0.05, [], 'It bends on the ground. The ground stays as it is, and it does too.'),
+  ...law('blow on soft stuff', ['hit'], [by('it', { ...DEAD, leafy: [0.3], soft: [0.5], long: 0, grain: [0, 0.29], flat: [0, 0.6], brittle: [0, 0.49], cloth: 0 })], { water: false, heat: [0, 1] }, 0.05, [], 'It gives way under the blow, and a little of it flies up. Then it lies there as before.'),
+  ...law('paw on wood', ['press'], [by('it', { ...DEAD, long: [0.4], stiff: [0.2], burns: [0.3], brittle: [0, 0.49] })], { water: false, heat: [0, 1] }, 0.05, [], 'It gives way a little under your weight. When you take your paw away, it comes back.'),
+  ...law('blow on wood', ['hit'], [by('it', { ...DEAD, long: [0.4], stiff: [0.2], burns: [0.3], brittle: [0, 0.49] })], { water: false, heat: [0, 1] }, 0.05, [], 'It jumps under the blow. A small mark is on it, and it is as strong as before.'),
+  ...law('limp stuff falls', ['lean', 'stack'], [by('it', { ...DEAD, bend: [0.6], grain: [0, 0.29] })], { water: false, heat: [0, 1] }, 0.05, [], 'It does not stand. It bends and lies as it falls, and nothing about it changes.'),
+  ...law('limp stuff bends back', ['press', 'spread'], [by('it', { ...DEAD, wet: [0, 0.3], long: [0, 0.39], bend: [0.6], grain: [0, 0.29], cloth: 0, spun: 0 })], { water: false, heat: [0, 1] }, 0.05, [], 'It lies flat under your paw. When you take your paw away, it bends back as it was.'),
+  ...law('claw on wood', ['cut'], [by('it', { ...DEAD, long: [0.4], stiff: [0.2], burns: [0.3], brittle: [0, 0.49] })], { water: false, heat: [0, 1] }, 0.1, [], 'A line stays where you cut. The rest of it is as strong as before.'),
+  ...law('paw on food', ['rub'], [by('it', { food: [1], hard: 0, grain: [0, 0.1], brittle: [0, 0.2], melts: 0, wet: [0, 0.05], leafy: 0 })], { water: false, heat: [0, 1] }, 0.05, [], 'It gets warm and smells stronger, and a little of its smell stays on your paw.'),
+  ...law('food stays food', ['lean', 'stack', 'tie', 'weave'], [by('it', { food: [0.1], wet: [0, 0.05], long: 0, melts: 0 })], { water: false, heat: [0, 1] }, 0.05, [], 'It lies there, and it smells as before.'),
+  ...law('hard stuff under the paw', ['rub'], [by('it', { ...DEAD, hard: [0.8], brittle: [0, 0.5], grain: [0, 0.1] })], { water: false, heat: [0, 1] }, 0.1, [], 'It gets a little warm under your paw. It is as hard as before, and nothing comes off.'),
+  ...law('gum in the paw', ['press', 'lean', 'stack', 'hang', 'tie', 'cut', 'dig'], [by('it', GUM)], { water: false, heat: [0, 1] }, 0.1, [], 'It takes another form, and it holds on to your paw. What was two parts is one part again when they touch.'),
 
   // ---- food
   // A night in salt keeps it for some days. For months it needs weeks.
