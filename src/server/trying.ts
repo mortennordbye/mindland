@@ -15,8 +15,10 @@ import { JOY } from '../shared/drive.ts'
 import { BEGUN } from '../shared/laws.ts'
 import { lookOf, type Kind } from '../shared/matter.ts'
 import { MIXES, SHUT, type Came, type Round } from './grown.ts'
+import { samePlace } from '../shared/work.ts'
 import { oldness, stepOf } from '../shared/age.ts'
 import { NO_STRENGTH, tooWeak } from './death.ts'
+import { back, isMat, lie, matCalled, named, onBed, opened, rolls, weighs } from '../shared/apart.ts'
 import { does, isOwn, joins } from '../shared/own.ts'
 import { actIn, Owns } from './own.ts'
 import type { Body } from './making.ts'
@@ -65,8 +67,6 @@ export function wishesFire(idea: string, act: Action): boolean {
   if (/\b(fire|flame|spark|smoke|campfire)/.test(t.replace(/\b(by|near|beside|besides|around|round|for|from|over|above|under|at|behind|before|after|against|without|next to|close to|in front of|away from|out of) (the |a |an |my |our |this |that )?(\w+ )?(fire|flame|spark|smoke|campfire)\w*/g, strikes ? '$&' : ' '))) return true
   return strikes && /\b(warm|heat|light)/.test(t) && !/\b(sleep|lie|lying|house|home|hut|small and light)\b/.test(t)
 }
-/** How much of a part is still good when he takes the thing apart. An own thing has few parts, and he only opens what holds them. */
-const back = (b: Built, n: number) => (isOwn(b) ? n - Math.floor(n * b.wear) : Math.floor(n * 0.7 * (1 - b.wear)))
 const fibrous = (what: string) => (stuff(what).bend ?? 0) > 0.5
 const isAre = (what: string) => (/[^s]s$/.test(what.trim()) && !/^a |glass|grass/.test(what) ? 'are' : 'is')
 const EDGES = ['sharp stone', 'old knife', 'axe head'] // small sharp ones, each as good as the other
@@ -103,7 +103,7 @@ export class Trying {
 
   // ---- what he has
 
-  get room() { const s = this.#s; return (PAWS + (this.#s.carry.basket ? IN_BASKET : s.built.some(b => b.held && isOwn(b) && does(b).room) ? IN_BASKET / 3 : 0) - (s.holding ? 0.5 : 0)) * (s.body.health < 20 ? 0.5 : 1) * (1 - 0.3 * oldness(s, this.#now)) }
+  get room() { const s = this.#s, mat = s.built.find(b => b.held && isMat(b)); return (PAWS + (this.#s.carry.basket ? IN_BASKET : s.built.some(b => b.held && isOwn(b) && does(b).room) ? IN_BASKET / 3 : 0) - (mat ? weighs(mat) : s.holding ? 0.5 : 0)) * (s.body.health < 20 ? 0.5 : 1) * (1 - 0.3 * oldness(s, this.#now)) }
   get load() { return kilos(this.#s.carry) }
   /** The heaps, boxes and shelves within reach. Inside a house and round it, all of it is near. */
   heaps(): Heap[] {
@@ -141,7 +141,7 @@ export class Trying {
     return n - fits
   }
   #lay(what: string, n: number, old = 0, wet = 0, into?: Heap) {
-    const s = this.#s, h = into ?? s.heaps.filter(o => !o.in && this.#near(o) < 1.6).sort((a, b) => this.#near(a) - this.#near(b))[0]
+    const s = this.#s, h = into ?? s.heaps.filter(o => !o.in && this.#near(o) < 1.6 && !s.built.some(b => !b.held && onBed([o], b).length)).sort((a, b) => this.#near(a) - this.#near(b))[0]
     if (h && s.heaps.some(o => o.id === h.id)) { s.heaps = s.heaps.map(o => (o.id === h.id ? { ...o, has: put(o.has, what, n, old, wet) } : o)); return }
     const a = s.heading + 0.5, x = s.x + Math.sin(a) * 0.6, z = s.z + Math.cos(a) * 0.6
     s.heaps = [...s.heaps, h ? { ...h, has: put({}, what, n, old, wet) } : { id: `h${++s.made}`, x, z, has: put({}, what, n, old, wet) }]
@@ -219,10 +219,11 @@ export class Trying {
     for (const h of this.heaps()) for (const [k, b] of Object.entries(h.has)) if (!what || k === what) return take(k, b.n, () => { s.heaps = s.heaps.map(o => (o.id === h.id ? { ...o, has: less(o.has, k, many!) } : o)).filter(o => Object.keys(o.has).length) }, 0.2, b.old, b.wet)
     const bare = what === 'berries' && noBerries(s, now)
     if (bare) return `There are no berries within reach. ${bare}`
-    if (what && sourcesNear([s.x, s.z], REACH).some(o => o.what === what)) return `There ${isAre(plainOf(what))} no ${plainOf(what)} here now.`
     if (!what) return 'There is nothing within reach that you can take.'
-    const plain = plainOf(what), bed = s.built.find(b => !b.held && distanceTo(b, s.x, s.z) < BESIDE && Object.values(b.mix).some(m => partsOf(m)[what]))
-    return `There ${isAre(plain)} no ${bed ? 'loose ' : ''}${plain} within reach.${bed ? ` The ${plain} here ${isAre(plain)} in the ${called(bed)}.` : ''}${this.#nearest(what)}`
+    // It can be in a thing of his that lies here. That comes first, also where the land has no more of it.
+    const plain = plainOf(what), bed = s.built.find(b => !b.held && distanceTo(b, s.x, s.z) < BESIDE && Object.values(b.mix).some(m => partsOf(m)[what])), small = bed ? undefined : this.heaps().flatMap(h => Object.keys(h.has)).find(k => { const o = stuff(k).tool ? undefined : this.#opens(k); return !!o && 'gives' in o && !!o.gives[what] }), inn = bed ? called(bed) : small && stuff(small).one
+    if (!inn && sourcesNear([s.x, s.z], REACH).some(o => o.what === what)) return `There ${isAre(plain)} no ${plain} here now.`
+    return `There ${isAre(plain)} no ${inn ? 'loose ' : ''}${plain} within reach.${inn ? ` The ${plain} here ${isAre(plain)} in the ${inn}.` : ''}${this.#nearest(what)}`
   }
   /** All of them, in one order that stays: a row belongs to its bed by its number, also when another bed is not done yet. */
   #beds() { return this.#s.built.filter(b => b.what === 'garden bed') }
@@ -414,7 +415,7 @@ export class Trying {
     // A thing that he invented has its own answers. All other throwing, floating and rolling is play.
     const own = !this.#lent && t.things.some(o => this.own.find(o))
     const was = s.activity, says = (own ? undefined : this.play.attempt(t)) ?? this.play.dug(this.#attempt(t)), a = s.activity
-    if (a !== was && a.kind === 'try' && a.then.event === FAILED) s.activity = { ...a, then: { ...a.then, event: failedAt(this.#aim(t)) } }
+    if (a !== was && a.kind === 'try' && a.then.event === FAILED) s.activity = samePlace(a, { ...a, then: { ...a.then, event: failedAt(this.#aim(t)) } })
     return says
   }
   /** What somebody beside him sees him try: the act and the things. Never his own words for what it should become. */
@@ -930,9 +931,34 @@ export class Trying {
     return `You put ${of === m.of ? 'new ' : ''}${of} where the ${of === m.of ? 'old' : m.of} ${isAre(m.of) === 'are' && of !== m.of ? 'were' : 'was'} gone. The ${called(b)} is ${have < need ? 'better than before' : 'whole again'}.`
   }
 
+  /** What comes out of a small thing that he has. A tool is as worn as he used it. */
+  #opens(k: string) { return opened(k, this.#s.ways, stuff(k).tool ? this.#s.used[k] ?? 0 : this.#taken(k)?.old ?? 0) }
+  /** The one that #use takes first: what lies on the ground, and then what is in his paws. */
+  #taken(k: string): Batch | undefined { return this.heaps().find(h => h.has[k])?.has[k] ?? this.#s.carry[k] }
+  /** Takes a small thing apart that he carries or that lies beside him. undefined: he names no such thing. */
+  #open(name: string): string | undefined {
+    const s = this.#s, has = this.have(), k = named(name, k => has[k]), on = s.wears?.what
+    if (on && !has[on] && named(name, k => k === on) === on) return `You wear the ${stuff(on).one} now.`
+    const o = k && has[k] && this.#opens(k)
+    if (!k || !o) return
+    if (this.#b.heavy()) return `Your paws are full. You hold the ${this.#b.heavy()}.`
+    if ('no' in o) return o.no
+    if (k === 'basket' && !this.heaps().some(h => h.has.basket) && s.carry.basket!.n === 1) { const all = s.carry; s.carry = less(all, k, 1); const over = this.load > this.room + 1e-6; s.carry = all; if (over) return 'The basket is full of what you carry. Your paws alone do not hold all of it.' }
+    const { wet } = this.#taken(k)!, worn = s.used[k]
+    this.#use({ [k]: 1 })
+    if (stuff(k).tool && worn) s.used = { ...s.used, [k]: 0, ...(o.gives['sharp stone'] && { 'sharp stone': Math.min(0.95, (s.used['sharp stone'] ?? 0) + worn) }) } // the edge is as blunt as before
+    for (const [what, n] of Object.entries(o.gives)) this.#lay(what, n, 0, wet)
+    this.#do('tie', 0.2, { event: `Took the ${stuff(k).one} apart` })
+    return `You took the ${stuff(k).one} apart. ${Object.keys(o.gives).length ? `${lie(o.gives)} beside you now. ` : ''}${o.says}`
+  }
+
+  /** What he built and carries now, by its name. */
+  #inPaws(name: string) { const n = name.trim().toLowerCase().replace(/^(the|my) /, ''); return this.#s.built.find(b => b.held && (matCalled(b, n) || [b.name.toLowerCase(), b.what].includes(n))) }
   takeApart(name: string): string {
-    const s = this.#s, now = this.#now, b = this.#thing(name) ?? this.own.find(name), stands = !b && this.play.find(name)
+    const s = this.#s, now = this.#now, b = this.#thing(name) ?? this.own.find(name) ?? this.#inPaws(name), stands = !b && this.play.find(name)
     if (stands) return this.play.apart(stands)
+    const small = b ? undefined : this.#open(name)
+    if (small) return small
     if (!b || b.what === 'mailbox') return b ? 'It stands firm. You cannot move it.' : `There is no "${name.slice(0, 40)}" beside you that you made.`
     const on = s.items.find(i => i.on === b.id) ?? (s.heaps.find(h => h.in === b.id) && { name: 'things in it' })
     if (on) return `The ${on.name} would fall down.`
@@ -1039,10 +1065,10 @@ export class Trying {
 
   /** What he sees when he looks closely at a material, a heap or something that he built. */
   look(name: string): { text: string; at: Pt } | undefined {
-    const own = this.own.look(name) ?? (this.#thing(name) ? undefined : this.play.look(name))
+    const holds = this.#inPaws(name), own = this.own.look(name) ?? (holds || this.#thing(name) ? undefined : this.play.look(name))
     if (own) return own
-    const s = this.#s, b = this.#thing(name), what = (isLandmark(name) && placeCalled(s, name)) || /\bbush/i.test(name) || BUILT.test(name) ? undefined : stuffIn(name) // the bushes are a place, and not the berries
-    if (b && b.what !== 'mailbox') return { at: [b.x, b.z], text: `${b.left > 0 ? `It is ${farOf(b)}.${b.what === 'bed of leaves' ? THIN : ''}` : b.what === 'bed of leaves' ? `${big(an(called(b)))}. It is thick and soft.` : `${big(an(called(b)))}${Object.keys(b.mix).length ? ` of ${list([...new Set(Object.values(b.mix).map(m => m.of))])}` : ''}.`}${b.wear > 0.5 ? ' The weather has torn large holes in it.' : b.wear > 0.2 ? ' The weather has worn it.' : ''}${b.words ? ` It says "${b.words}".` : ''}` }
+    const s = this.#s, b = holds ?? this.#thing(name), what = (isLandmark(name) && placeCalled(s, name)) || /\bbush/i.test(name) || BUILT.test(name) ? undefined : stuffIn(name) // the bushes are a place, and not the berries
+    if (b && b.what !== 'mailbox') return { at: holds ? [s.x, s.z] : [b.x, b.z], text: `${holds && isMat(b) ? `${big(an(called(b)))}. You hold it${rolls(b) ? ', rolled up' : ' in your arms'}.` : b.left > 0 ? `It is ${farOf(b)}.${b.what === 'bed of leaves' ? THIN : ''}` : b.what === 'bed of leaves' ? `${big(an(called(b)))}. It is thick and soft.` : `${big(an(called(b)))}${Object.keys(b.mix).length ? ` of ${list([...new Set(Object.values(b.mix).map(m => m.of))])}` : ''}.`}${b.wear > 0.5 ? ' The weather has torn large holes in it.' : b.wear > 0.2 ? ' The weather has worn it.' : ''}${b.words ? ` It says "${b.words}".` : ''}` }
     const cloth = this.clothes.look(name)
     if (cloth) return { at: [s.x, s.z], text: cloth }
     const at = what && (this.have()[what] ? [s.x, s.z] as Pt : this.#sources(what)[0]?.at)

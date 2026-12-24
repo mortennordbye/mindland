@@ -6,11 +6,13 @@ import { stuff } from '../shared/craft.ts'
 import { CROPS, deckY, design, done, HIGH, homesOf, HU, HV, level, outOf, partOf, ROPE, hash, standing, swingAngle, within, type Built, type Crop, type Home } from '../shared/made.ts'
 import type { Drawing, Row, State } from '../shared/state.ts'
 import { air, material, NO_MIRROR, tinted } from './garden.ts'
-import { goodsKey, heap, LEAF, piece } from './goods.ts'
+import { rolls } from '../shared/apart.ts'
+import { goodsKey, heap, LEAF, piece, REED, STRAW } from './goods.ts'
 import { Hearth, inPaw } from './hearth.ts'
 import { covers, housePart, madeOf, shelterPart } from './home.ts'
 import { BARK, DARK, LIGHT, lying, ONE, Parts, turned, UP, type Kind, type Made as Shapes, type V3 } from './parts.ts'
 import { ownThing } from './own.ts'
+import { atWork, FRAME, frameParts, leaning, placeOf } from '../shared/work.ts'
 import { paint } from './words.ts'
 
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), H = Math.PI / 2
@@ -28,6 +30,19 @@ function soft(o: Parts, of: string, w: number, d: number, y: number) {
   if (of === 'fern') return // copies of the real fern, see covers()
   if (of === 'grass' || of === 'reed') for (let i = 0; i < 16; i++) { const a = o.rr(0, 6.28); o.thatch(0.3, 0.5, [o.rr(-0.5, 0.5) * (w - 0.3) - Math.sin(a) * 0.2, y + 0.03 + i * 0.004, o.rr(-0.5, 0.5) * (d - 0.3) - Math.cos(a) * 0.2], [-H + 0.12, a, 0], of === 'reed' ? [0xa9985a, 0x8f8a4e] : [0xb3a05a, 0x9c9148, 0xc4ae6a], 12) }
   else for (let k = 0; k < 6; k++) o.leaves(40, () => { const x = o.rr(-1, 1), z = o.rr(-1, 1); return { p: [(x * w) / 2, y + 0.11 * Math.max(0, 1 - x * x) * Math.max(0, 1 - z * z) * o.rnd() + 0.015, (z * d) / 2], r: [o.rr(-0.5, 0.5), o.rr(0, 6), o.rr(-0.5, 0.5)], s: 0.13 } }, LEAF)
+}
+
+/** A mat that he carries: strands in a roll along x, with a tie near each end. Loose leaves are an armful. */
+function rolled(o: Parts, b: Built) {
+  const of = madeOf(b, 'soft'), L = 0.7
+  if (!rolls(b)) return heap(o, { [stuff(of) ? of : 'leaves']: { n: 9, old: 0, wet: 0 } }, 0.9, true)
+  const tone = of === 'reed' ? REED : STRAW
+  const sheet = new THREE.PlaneGeometry(L, 1, 1, 96), a = sheet.attributes.position!, TURNS = 4.2, at = (k: number) => { const w = k * TURNS * 6.283, r = 0.018 + 0.08 * k; return [0.11 + r * Math.sin(w), r * Math.cos(w)] as const }
+  for (let i = 0; i < a.count; i++) { const [y, z] = at(a.getY(i) + 0.5); a.setXYZ(i, a.getX(i), y, z) }
+  sheet.computeVertexNormals(); o.plain(sheet, tone[3 % tone.length]!)
+  for (let i = 0; i < 150; i++) { const [y, z] = at(0.01 + (0.99 * i) / 150); o.plain(new THREE.CylinderGeometry(0.0045, 0.0045, L * o.rr(0.95, 1.05), 5), tone[Math.floor(o.rnd() * tone.length)]!, [o.rr(-0.01, 0.01), y, z], [0, o.rr(-0.02, 0.02), H]) } // the strands go along it, round and round
+  for (let i = 0; i < 9; i++) o.plain(new THREE.TorusGeometry(0.093, 0.0035, 4, 26), tone[(i * 2) % tone.length]!, [(i - 4) * 0.075, 0.11, 0], [0, H, 0]) // and others go across them
+  for (const s of [-1, 1]) o.plain(new THREE.TorusGeometry(0.097, 0.0075, 6, 26), 0x7a6236, [s * 0.2, 0.11, 0], [0, H, 0])
 }
 
 /** The model of one thing. It stands on y 0 and looks to +z. */
@@ -299,7 +314,7 @@ export class Made {
     return true
   }
   #drop(s: Set) { for (const g of [s.all, s.front]) { g.removeFromParent(); g.traverse(o => { if (o instanceof THREE.Mesh) o.geometry.dispose() }) } }
-  #look(b: Built, far: number) { return `${b.id}${b.side ?? ''},${b.x.toFixed(2)},${b.z.toFixed(2)},${b.turn.toFixed(2)},${Math.ceil(far * 14)},${Math.round(b.wear * 5)},${Object.values(b.mix).map(m => m.of + Math.round((9 * m.has) / m.need) + (m.parts && b.what === 'own' ? b.how + JSON.stringify(m.parts) : '')).join('.')},${b.words ?? ''}` }
+  #look(b: Built, far: number) { return `${b.id}${b.side ?? ''},${b.x.toFixed(2)},${b.z.toFixed(2)},${b.turn.toFixed(2)},${b.what === 'frame' ? `${frameParts(b, far)}/${leaning(b)}` : Math.ceil(far * 14)},${Math.round(b.wear * 5)},${Object.values(b.mix).map(m => m.of + Math.round((9 * m.has) / m.need) + (m.parts && b.what === 'own' ? b.how + JSON.stringify(m.parts) : '')).join('.')},${b.words ?? ''}` }
 
   /** Makes what looks different now. */
   #make(s: State, now: number) {
@@ -308,7 +323,7 @@ export class Made {
     for (const h of homes) {
       const id = `home ${h.id}`, base = new THREE.Matrix4().compose(new THREE.Vector3(h.x, h.kind === 'house' ? level(h) : ground(h.x, h.z), h.z), new THREE.Quaternion().setFromAxisAngle(UP, h.turn), ONE)
       ids.add(id)
-      this.#many(id, h.parts.map(p => ({ id: p.id, key: this.#look(p, far(p)), front: h.kind === 'house' && (p.what === 'door' || (p.what === 'wall' && p.side === 'front')), make: o => { o.begin(p, base, far(p)); if (h.kind === 'house') housePart(o, p, h); else shelterPart(o, p, h) } })), h.parts.map(p => p.what + (p.side ?? '')).join(), h)
+      this.#many(id, h.parts.map(p => ({ id: p.id, key: this.#look(p, far(p)), front: h.kind === 'house' && (p.what === 'door' || (p.what === 'wall' && p.side === 'front')), make: o => { o.begin(p, base, p.what === 'frame' ? (frameParts(p, far(p)) - 0.5) / (FRAME.posts + leaning(p)) : far(p)); if (h.kind === 'house') housePart(o, p, h); else shelterPart(o, p, h) } })), h.parts.map(p => p.what + (p.side ?? '')).join(), h)
     }
     const rowsOf = (b: Built) => { const i = things.filter(o => o.what === 'garden bed').indexOf(b); return s.rows.slice(i * 3, i * 3 + 3) }, levels = homes.map(h => done(partOf(h, 'floor') ?? { work: 1, left: 1 } as Built) > 0.5).join()
     // What he works on now changes often, so it is a group of its own.
@@ -439,7 +454,7 @@ export class Made {
 
   span = 0.1 // how far the load goes to each side of him
   /** What he carries in his paws: a thing he made, or what he gathered. */
-  #paws(s: State, him: THREE.Object3D, between: THREE.Vector3) {
+  #paws(s: State, now: number, him: THREE.Object3D, between: THREE.Vector3) {
     const held = s.built.find(b => b.held), goods = Object.fromEntries(Object.entries(s.carry).filter(([k]) => !stuff(k)?.tool || k === 'basket').sort((a, b) => b[1].n * stuff(b[0]).kg - a[1].n * stuff(a[0]).kg).slice(0, 3)), key = held ? this.#look(held, done(held)) : goodsKey(goods), g = this.#load.on
     if (key !== this.#load.key) {
       this.#load.key = key
@@ -448,6 +463,7 @@ export class Made {
       if (held) { // a long one is small, as if it is in parts
         o.begin(held, new THREE.Matrix4())
         if (held.what === 'bridge') for (let i = 0; i < 6; i++) o.board(0.9, 0.04, 0.12, [0, 0.05 + Math.floor(i / 3) * 0.05, (i % 3 - 1) * 0.13])
+        else if (held.what === 'bed of leaves') rolled(o, held)
         else model(o, { ...held, x: 0, z: 0, turn: 0 })
       } else if (key) heap(o, Object.fromEntries(Object.entries(goods).map(([k, b]) => [k, { ...b, n: Math.min(6, b.n) }])), 0.75, true)
       o.into(g, this.#m)
@@ -457,6 +473,12 @@ export class Made {
     const a = s.activity, busy = !['idle', 'walk', 'sing'].includes(a.kind) && !(a.kind === 'try' && a.then?.event.startsWith('Tried out ')), h = him.rotation.y
     g.visible = !!key && a.kind !== 'sleep' && a.kind !== 'toilet' && !((busy || a.kind === 'try') && !held)
     if (!g.visible) return
+    const lap = held && busy ? atWork(s, now)?.holds.mine : undefined
+    if (lap) { // he works on it, and it lies on his knees
+      const box = g.userData.box as THREE.Box3, k = Math.min(0.85, 0.6 / Math.max(box.max.x - box.min.x, box.max.z - box.min.z, 0.1))
+      g.scale.setScalar(k); g.position.set(...lap.at); g.position.y -= k * box.min.y; g.rotation.y = lap.turn
+      return
+    }
     // It lies between his palms, wherever they are. A wide one rests on his arms, a small one is in the middle of his paws.
     const box = g.userData.box as THREE.Box3, long = box.max.x - box.min.x, k = busy ? 1 : (held ? 0.8 : 0.72) * Math.min(1, 1.1 / Math.max(long, 0.1)), rests = THREE.MathUtils.smoothstep((this.span = (long / 2) * k), 0.1, 0.19)
     g.scale.setScalar(k)
@@ -468,10 +490,10 @@ export class Made {
   /** open: he is in his house, and the front wall goes away so that one sees him. */
   update(s: State, now: number, t: number, night: boolean, camera: THREE.Vector3, him: THREE.Object3D, paw: THREE.Object3D, raised: number, between: THREE.Vector3, open: boolean) {
     const a = s.activity, rows = s.rows.map(r => Math.round((r?.wet ?? 0) * 3)).join('')
-    if (s.built !== this.#last.built || s.heaps !== this.#last.heaps || rows !== this.#last.rows || (a.kind === 'work' && Math.abs(now - this.#last.at) > 1000) || this.bare.key === '') { this.#last = { built: s.built, heaps: s.heaps, at: now, rows }; this.#make(s, now) }
+    if (s.built !== this.#last.built || s.heaps !== this.#last.heaps || rows !== this.#last.rows || (a.kind === 'work' && Math.abs(now - this.#last.at) > 250) || this.bare.key === '') { this.#last = { built: s.built, heaps: s.heaps, at: now, rows }; this.#make(s, now) }
     this.hearth.update(s, now, t, night, camera, paw)
     for (const set of this.#sets.values()) if (set.home?.kind === 'house') set.front.visible = !(open && within(set.home, him.position.x, him.position.z))
-    this.#paws(s, him, between)
+    this.#paws(s, now, him, between)
     ;(this.#m.glow as THREE.MeshBasicMaterial).color.set(night ? 0xffc672 : 0xd8a55a)
     this.#halo.visible = night && this.#lamps.length > 0
     // One light is enough: it goes to the lantern that is nearest to the one who looks.
@@ -487,7 +509,7 @@ export class Made {
     }
 
     // The tool that he works with: up, and then down on the wood.
-    const act = a.kind === 'work' || a.kind === 'try' ? a.act : '', has = (k: string) => !!s.carry[k], tool = a.kind === 'write' ? 'pen' : act === 'hit' ? (has('stone axe') ? 'stone axe' : 'stone') : act === 'cut' ? (has('stone axe') ? 'stone axe' : 'stone') : act === 'dig' && has('digging stick') ? 'digging stick' : ''
+    const act = a.kind === 'work' || a.kind === 'try' ? a.act : '', has = (k: string) => !!s.carry[k], tool = atWork(s, now) || placeOf(s) ? '' : a.kind === 'write' ? 'pen' : act === 'hit' ? (has('stone axe') ? 'stone axe' : 'stone') : act === 'cut' ? (has('stone axe') ? 'stone axe' : 'stone') : act === 'dig' && has('digging stick') ? 'digging stick' : ''
     for (const [k, g] of Object.entries(this.#hold)) {
       g.visible = k === tool
       if (k !== tool) continue

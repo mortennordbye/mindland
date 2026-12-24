@@ -15,6 +15,7 @@ import { lying, Parts } from './parts.ts'
 import { Grave } from './grave.ts'
 import { HELD, HOLD, paws } from './paws.ts'
 import { Clothes } from './clothes.ts'
+import { WorkThings } from './workthings.ts'
 import { SCALE, EYE_HEIGHT, upright, type Raccoon } from './raccoon.ts'
 
 type V3 = [number, number, number]
@@ -65,6 +66,7 @@ export class Scene {
   #falling: Falling
   #wonders: Wonders
   #play: Playthings
+  #work: WorkThings
   #asHim = false // the picture is what he sees
   #paws: THREE.Group | undefined // his own ones, only in the picture for him
   #grey = 0
@@ -134,6 +136,7 @@ export class Scene {
     this.#wild = new Wildlife(this.scene, id => this.#item(id))
     this.#falling = new Falling(this.scene)
     this.#wonders = new Wonders(this.scene, garden.made.materials)
+    this.#work = new WorkThings(garden.made.materials); this.scene.add(this.#work.root)
     this.#play = new Playthings(this.scene, () => garden.made.materials, () => garden.surface)
     this.#flies = this.#many(new THREE.SphereGeometry(0.013, 6, 5), new THREE.MeshBasicMaterial({ color: 0xffd860 }), Array.from({ length: 60 }, () => ({ p: [this.#rr(-9, 9), this.#rr(0.4, 2.4), this.#rr(-9, 6)], s: [1, 1, 1] })), false)
     this.scene.add(raccoon.root, this.#grave.root)
@@ -257,6 +260,7 @@ export class Scene {
     if (this.#paws) this.#paws.visible = false
     this.#garden.made.update(this.#clothes.update(s, dt, !this.#asHim), now, t, this.#night, camera.position, this.raccoon.root, this.raccoon.paw, this.raccoon.raised, this.raccoon.between, !this.#asHim)
     this.raccoon.span = this.#garden.made.span
+    this.#work.update(this.raccoon.job, this.raccoon.palms); if (this.#asHim) this.#work.root.visible = false
     const wet = rainAt(now, s)
     this.#drops.visible = wet > 0.02
     air.year.value.z = wind(now, s); air.year.value.w = frost(now, s)
@@ -293,7 +297,7 @@ export class Scene {
     })
     for (const [id, o] of this.#items) if (!s.items.some(i => i.id === id)) { o.removeFromParent(); this.#items.delete(id); if (!isFruit(id)) o.traverse(m => { if (m instanceof THREE.Mesh) m.geometry.dispose() }) }
     // Trees stand still: a new shadow map only when the sun or the body moves, and then not in each frame.
-    const p = this.raccoon.root.position, key = `${p.x.toFixed(2)},${p.z.toFixed(2)},${a.kind},${s.holding},${this.#garden.made.changed},${this.#garden.made.hearth.changed},${this.#wonders.changed},${this.#play.changed},${this.#garden.sources.changed},${this.#garden.old.changed},${this.#garden.land.all.size}`
+    const p = this.raccoon.root.position, key = `${this.raccoon.job ? Math.floor(t * 8) : ''}${p.x.toFixed(2)},${p.z.toFixed(2)},${a.kind},${s.holding},${this.#garden.made.changed},${this.#garden.made.hearth.changed},${this.#wonders.changed},${this.#play.changed},${this.#garden.sources.changed},${this.#garden.old.changed},${this.#garden.land.all.size}`
     this.#garden.shadows = key !== this.#shadow.key && this.#shadow.frame <= 0
     if (this.#garden.shadows) { this.#shadow = { key, frame: 5 }; this.#r.shadowMap.needsUpdate = true }
     this.#shadow.frame--

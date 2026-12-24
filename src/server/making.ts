@@ -2,16 +2,18 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { blocked, waterNear, type Pt } from '../shared/land.ts'
 import { DAY, HOUR } from '../shared/clock.ts'
-import { STUFF, type Skill } from '../shared/craft.ts'
+import { list, STUFF, stuff, type Skill } from '../shared/craft.ts'
 import { landmarksNear } from '../shared/landmarks.ts'
 import { placeCalled } from '../shared/seen.ts'
-import { cook, design, distanceTo, done, homeAt, homesOf, inPot, onDeck, partOf, placeFor, placesOf, practise, roofed, skillAt, standOf, STEPS, WALL_PLACES, type Built, type Food } from '../shared/made.ts'
+import { cook, design, distanceTo, done, homeAt, homesOf, inPot, onDeck, partOf, placeFor, placesOf, practise, roofed, skillAt, standOf, STEPS, WALL_PLACES, type Built, type Food, type Home } from '../shared/made.ts'
 import { COLOURS, type Activity, type Drawing, type Making as Work, type State } from '../shared/state.ts'
 import { words } from './memory.ts'
 import { Pages, type Page } from './pages.ts'
 import { called, Trying } from './trying.ts'
 import { does, isOwn, seatHere } from '../shared/own.ts'
 import type { Grown } from './grown.ts'
+import { isMat, matCalled, onBed, rolls, weighs } from '../shared/apart.ts'
+import { restsOn } from '../shared/clothes.ts'
 
 /** What the body lends to this file. */
 export type Body = {
@@ -89,9 +91,10 @@ export class Making {
   held(): Built | undefined { return this.#s.built.find(b => b.id === this.#s.holding) }
   /** What fills his paws, so that he can do nothing else. A small own thing does not. */
   heavy() { const b = this.held(); return b && !(isOwn(b) && does(b).small) ? b.name : '' }
-  find(name: string): Built | undefined {
+  /** loose: also by what a mat can be called, such as "nest". */
+  find(name: string, loose = true): Built | undefined {
     const n = plain(name), all = this.#s.built.filter(b => !b.held), hit = all.filter(b => plain(b.name) === n)
-    const found = hit.length ? hit : all.filter(b => (n.includes(' ') && /^\W/.test(plain(b.name).startsWith(n) ? plain(b.name).slice(n.length) : 'x')) || b.what === n || called(b) === n || `${b.what} "${plain(b.name)}"` === n)
+    const found = hit.length ? hit : all.filter(b => (n.includes(' ') && /^\W/.test(plain(b.name).startsWith(n) ? plain(b.name).slice(n.length) : 'x')) || b.what === n || called(b) === n || (loose && matCalled(b, n)) || `${b.what} "${plain(b.name)}"` === n)
     return found.sort((a, b) => this.#near([a.x, a.z]) - this.#near([b.x, b.z]))[0]
   }
   stand(b: Built): Pt { return standOf(b, this.#s) }
@@ -112,30 +115,52 @@ export class Making {
   pickUp(b: Built): string {
     const s = this.#s
     if (distanceTo(b, ...this.#me()) > REACH) return `The ${b.name} is too far away to reach.`
-    if (b.site || b.what === 'mailbox' || (design(b.what).fixed ?? false) || b.what === 'bed of leaves' || b.what === 'fish trap') return `The ${called(b)} stays where it is. You cannot carry it.`
+    if (b.site || b.what === 'mailbox' || (design(b.what).fixed ?? false) || b.what === 'fish trap') return `The ${called(b)} stays where it is. You cannot carry it.`
     if (b.left > 0) return `The ${b.name} is not done. It would fall apart.`
     const no = this.#cannotMove(b) || this.tries.own.stays(b)
     if (no) return no
+    if (isMat(b)) {
+      const a = s.activity
+      if (a.kind === 'sleep' ? a.on === b.id : a.kind === 'rest' && restsOn(s, s, a.on) === b) return `You ${a.kind === 'sleep' ? 'lie' : 'sit'} on the ${b.name}.`
+      if (weighs(b) > this.tries.room - this.tries.load + 1e-6) return `Your paws are full. The ${b.name} is too much on top of it.`
+    }
     s.built = s.built.map(o => (o === b ? { ...b, held: true as const } : o))
     s.holding = b.id
     this.#b.changed(`Picked up the ${b.name}`)
+    if (isMat(b)) return rolls(b) ? `You rolled up the ${b.name}, and you hold it now.` : `You took up the ${b.name}, and you hold it in your arms now.`
     return `You hold the ${b.name}.`
   }
   #cannotMove(b: Built): string {
     const s = this.#s, on = s.items.find(i => i.on === b.id) ?? (b.what === 'bridge' ? s.items.find(i => i.id !== s.holding && onDeck(b, i.x, i.z)) : undefined)
     if (on) return `The ${on.name} lies on the ${b.name}.`
+    const over = onBed(s.heaps, b).flatMap(h => Object.entries(h.has))
+    if (over.length) return `The ${list(over.map(([k, o]) => (o.n > 1 ? stuff(k).many : stuff(k).one)))} ${over.length > 1 || over[0]![1].n > 1 ? 'lie' : 'lies'} on the ${b.name}.`
     if (s.heaps.some(h => h.in === b.id)) return `There are things in the ${b.name}. It is too heavy.`
     return b.what === 'bridge' && onDeck(b, s.x, s.z) && Math.hypot(b.x - s.x, b.z - s.z) < design(b.what).d / 2 - 0.1 ? `You stand on the ${b.name}.` : ''
   }
-  /** turn: degrees. At 0 it faces him. */
-  putDown(turn: number): string {
+  /** Does he mean the mat that he carries? */
+  holdsMat(name: string) { const b = this.held(); return !!b && matCalled(b, name) }
+  /** turn: degrees. At 0 it faces him. on: where he wants it, in his words. */
+  putDown(turn: number, on = ''): string {
     const s = this.#s, b = this.held()!, to = placeFor(b, s.built, s, (turn * Math.PI) / 180, this.#goals())
     if (!to) return b.what === 'swing' ? 'There is no room for the swing here, and no strong branch above you.' : b.what === 'bridge' ? 'The bridge does not reach over water here, from bank to bank.' : `There is no room for the ${b.name} here.`
     s.built = s.built.map(o => (o === b ? to : o))
     s.holding = null
     this.#b.face([to.x, to.z])
     this.#b.changed(`Put down the ${b.name}`)
+    if (isMat(b)) {
+      const home = homeAt(s.built, to.x, to.z), meant = this.#homeMeant(on)
+      return `The ${b.name} lies ${home && (home.kind === 'shelter' || roofed(home)) ? `in your ${home.kind}` : meant && meant.id !== home?.id ? `on the ground outside your ${meant.kind}` : 'there'} now.`
+    }
     return `The ${b.name} stands ${b.what === 'bridge' ? 'over the water' : 'there'} now.`
+  }
+
+  /** The home that he wants a thing to lie in. "Beside the shelter" is not in it. */
+  #homeMeant(on: string) {
+    const n = plain(on), own = (h: Home) => plain(h.parts.find(p => p.home)?.home ?? '')
+    if (/^(beside|by|near|next to|in front of|outside|behind) /.test(n)) return
+    const all = homesOf(this.#s.built).sort((a, b) => this.#near([a.x, a.z]) - this.#near([b.x, b.z])), any = /\b(shelter|cover|roof|frame|house|home|hut|cabin|lean[- ]to)\b/.test(n)
+    return all.find(h => own(h) && n.includes(own(h))) ?? (any ? all.find(h => n.includes(h.kind)) ?? all[0] : undefined)
   }
 
   /** The seat beside him, if there is one. */

@@ -97,11 +97,11 @@ test('each thing can be put down, moved, used and taken apart, and some of the m
     const b = thing(w, what, to, { ...(what === 'garden bed' && { mix: {} }) }), D = design(what)
     if (!['bridge', 'bed of leaves'].includes(what)) assert(walkable(w.state.built).blocked(b.x, b.z), what)
     allOpen(w.state.built)
-    if (D.fixed || what === 'bed of leaves') assert.match(w.pickUp(what), /stays where it is/, what)
+    if (D.fixed) assert.match(w.pickUp(what), /stays where it is/, what)
     else {
       if (what === 'bridge') go(t, w, 'lake')
       go(t, w, what); settle(t, w)
-      assert.match(w.pickUp(what), /^You hold the/, what)
+      assert.match(w.pickUp(what), what === 'bed of leaves' ? /^You took up the bed of leaves, and you hold it in your arms now\.$/ : /^You hold the/, what)
       assert.match(w.making.tries.gather('stick'), /paws are full/)
       stand(w, at, heading)
       assert.match(w.putDown(undefined, what === 'bridge' ? 0 : 30), /now\.$/, what)

@@ -43,6 +43,7 @@ import type { LawBook } from './lawbook.ts'
 import type { Matter } from '../shared/matter.ts'
 import { lived, Stories } from './stories.ts'
 import { ASLEEP, awakeHours, BURSTS, cutShort, didFail, DROPS, feelingOf, funAt, held, live, LOW, needs, pathLength, PER_SLEEP, poseAt, reliefHours, rested, roundAt, SPEED, STARTLED, STEP, walkEnd, whyNow, wideAwake, type Item, type Row, type State, type Stroke, type Waits } from '../shared/state.ts'
+import { placeOf, workPlace } from '../shared/work.ts'
 
 const REACH = 1.3, RISES = 900 // so long he needs to get up from the grass
 /** How each sleep begins in what happened. */
@@ -390,6 +391,7 @@ export class World extends EventEmitter {
   #arm() {
     this.#timer?.()
     if (this.state.died) return
+    placeOf(this.state) // chosen now, before other things come and go
     const a = this.state.activity
     const left = (a.kind === 'walk' ? walkEnd(a) : a.kind === 'idle' ? Math.min(this.state.woke + DROPS * HOUR, this.state.relieved + BURSTS * HOUR) : a.until) - this.now()
     this.#timer = this.clock.after(Math.max(left, 0), () => this.#finish())
@@ -452,6 +454,8 @@ export class World extends EventEmitter {
     this.#live()
     if (this.state.died) return
     const a = this.state.activity
+    const at = workPlace(this.state, this.now())
+    if (at) Object.assign(this.state, { x: at.x, z: at.z, heading: at.heading }) // he went to his work, and there he is
     if (a.kind === 'walk' && a.about) { this.state.activity = { kind: 'idle', start: this.#stood }; this.changed(); if (!this.#must()) this.#free(); return } // he stands where he stood before
     if (a.kind === 'walk') {
       const p = poseAt(this.state, walkEnd(a) + 1)
@@ -791,6 +795,7 @@ export class World extends EventEmitter {
     const s = this.state, reach = (i: Item) => Math.hypot(i.x - s.x, i.z - s.z) <= REACH
     const item = s.items.find(i => i.name === name && reach(i)) ?? s.items.find(i => i.name === name)
     const made = item ? undefined : this.making.find(name)
+    if (!item && !made && this.making.holdsMat(name)) return `You already hold the ${this.making.held()!.name}.`
     if (!item && !made) return stuffIn(name) ? this.making.tries.gather(name) : `There is no "${name}".`
     if (item && s.holding === item.id) return `You already hold the ${name}.`
     if (s.holding) return `You hold the ${this.held()!.name} already. One paw does not hold the ${name} too.`
@@ -812,7 +817,7 @@ export class World extends EventEmitter {
   /** turn: only for a thing that he built, in degrees. At 0 it faces him. */
   putDown(on?: string, turn = 0): string {
     const s = this.state, item = s.items.find(i => i.id === s.holding)
-    if (this.making.held()) return this.making.putDown(turn)
+    if (this.making.held()) return this.making.putDown(turn, on)
     if (!item) return 'You hold nothing.'
     const opens = this.stories.putDown(on)
     if (opens) return opens
@@ -969,7 +974,7 @@ export class World extends EventEmitter {
     this.#live()
     const to = cleanName(name).slice(0, LONGEST_NAME).trim(), was = this.state.seen
     if (what.trim().toLowerCase().replace(/^the /, '') !== 'here' && !this.place(what)) return undefined
-    if (!to || this.place(to) || isLandmark(to) || materialOf(to) || this.state.items.some(i => i.name === to.toLowerCase()) || this.making.find(to)) return `"${to || name.slice(0, 40)}" cannot be the name of a place.`
+    if (!to || this.place(to) || isLandmark(to) || materialOf(to) || this.state.items.some(i => i.name === to.toLowerCase()) || this.making.find(to, false)) return `"${to || name.slice(0, 40)}" cannot be the name of a place.`
     const seen = namePlace(this.state, what.replace(/^the /i, ''), to)
     if (!seen) return undefined // something that he made: that has its own way
     this.state.seen = seen
