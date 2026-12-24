@@ -153,7 +153,7 @@ test('a broken newest copy never brings his death back', async t => {
 test('after a restart as a dead one, twice, and with a second copy that knew only his death', async t => {
   const first = life(t), backup = mkdtempSync(join(tmpdir(), 'ai-guardian-')); prepare(backup); await dies(first); first.w.stop()
   const log = console.error; console.error = () => {}; t.after(() => { console.error = log })
-  const l = life(t, first.clock.now() + 2 * DAY, first.dir), safe = watchOver(l.dir, () => l.w.save(), backup), done = async (n: number) => { for (let i = 0; i < 400 && list(backup).length < n; i++) await new Promise(r => setTimeout(r, 10)); await new Promise(r => setTimeout(r, 50)) }
+  const l = life(t, first.clock.now() + 2 * DAY, first.dir), safe = watchOver(l.dir, () => l.w.save(), backup), done = async (n: number) => { for (let i = 0; i < 3000 && list(backup).length < n; i++) await new Promise(r => setTimeout(r, 10)); await new Promise(r => setTimeout(r, 50)) }
   await done(1); assert.equal(list(backup).at(-1)?.why, 'death', 'the copy that could not be made at his death')
   l.safe.second = () => safe.second(); l.angel.back(); await done(3)
   assert.deepEqual(list(backup).map(e => e.why), ['death', 'by-hand', 'came-back']); await sameWay(l.dir, backup); assert.equal(await copy(l.dir, backup), 0)

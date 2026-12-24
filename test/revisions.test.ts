@@ -122,7 +122,7 @@ function start(dir: string) {
   p.stdout.on('data', d => { it.said += d })
   return it
 }
-const until = async (ok: () => boolean, what: string) => { for (let i = 0; !ok(); i++) { if (i > 400) throw new Error(`It took too long: ${what}`); await new Promise(r => setTimeout(r, 25)) } }
+const until = async (ok: () => boolean, what: string) => { for (let i = 0; !ok(); i++) { if (i > 2000) throw new Error(`It took too long: ${what}`); await new Promise(r => setTimeout(r, 25)) } }
 
 test('two starts at the same moment: one world lives, and the others end without a word', async t => {
   for (const old of [false, true]) for (let round = 0; round < 3; round++) {

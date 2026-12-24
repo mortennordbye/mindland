@@ -9,9 +9,9 @@ export const KINDS = ['wood', 'stone', 'plain', 'glow'] as const
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), A = new THREE.Vector3(), B = new THREE.Vector3()
 export const UP = new THREE.Vector3(0, 1, 0), ONE = new THREE.Vector3(1, 1, 1)
 export const turned = (p: V3, r: V3, m = new THREE.Matrix4()) => m.compose(new THREE.Vector3(...p), Q.setFromEuler(E.set(...r)), ONE)
-/** How a thing lies that he laid on the ground: turned, and tilted with the slope under it. wide: metres from its middle to its edge. */
+/** How a thing lies that he laid on the ground: turned, and tilted with the slope under it. wide: metres from its middle to its edge. The step up to a floor is no slope. */
 export function lying(built: Built[], x: number, z: number, turn: number, wide: number): THREE.Quaternion {
-  const h = (a: number, b: number) => standing(built, x + a, z + b), n = new THREE.Vector3(h(-wide, 0) - h(wide, 0), 2 * wide, h(0, -wide) - h(0, wide)).normalize()
+  const at = standing(built, x, z), h = (a: number, b: number) => { const y = standing(built, x + a, z + b); return Math.abs(y - at) > wide ? at : y }, n = new THREE.Vector3(h(-wide, 0) - h(wide, 0), 2 * wide, h(0, -wide) - h(0, wide)).normalize()
   return new THREE.Quaternion().setFromUnitVectors(UP, n).multiply(new THREE.Quaternion().setFromAxisAngle(UP, turn))
 }
 // Colours of the wood texture.

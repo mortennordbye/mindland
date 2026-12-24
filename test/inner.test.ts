@@ -229,7 +229,7 @@ test('a restart is nothing that happens to him: the conversation goes on, and an
   const a = life(t, [[call('say', { words: 'Hello Ingrid' }), call('rest', { minutes: 10 }), call('turn', { degrees: 90 })]], { at: morning() })
   a.world.hear('Do you like the sea?', 'Ingrid')
   void a.mind.think()
-  await new Promise(r => setTimeout(r, 4300)) // he sits now, and the turn has not begun
+  for (let i = 0; i < 1200 && a.world.state.activity.kind !== 'rest'; i++) await new Promise(r => setTimeout(r, 25)) // after his words he sits, and the turn has not begun
   assert.equal(a.world.state.activity.kind, 'rest')
   a.world.save(); a.world.stop()
   const b = life(t, [], { dir: a.dir, at: a.clock.at + 5 * MIN })

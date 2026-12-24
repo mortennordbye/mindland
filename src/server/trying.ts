@@ -316,7 +316,7 @@ export class Trying {
 
   #do(act: Action, hours: number, then: Then) { const now = this.#now; this.#b.start({ kind: 'try', act, then, start: now, until: now + Math.max(4000, hours * HOUR) }) }
   /** It did not work. It cost time, and now and then a small piece of what he used. Wood as thick as his arm does not go away in one try. */
-  #fail(act: Action, says: string, have: Have = {}, hours = 0.25, ): string {
+  #fail(act: Action, says: string, have: Have = {}, hours = 0.25): string {
     const thin = ['spread', 'dry', 'hang', 'plant', 'press'].includes(act) ? undefined : Object.keys(have).find(k => !stuff(k).tool && !stuff(k).hard && !stuff(k).food && !stuff(k).sticky && stuff(k).kg < 1), lost = thin && this.#luck('lost') < 0.3
     if (lost) this.#use({ [thin]: 1 })
     this.#do(act, hours, { event: 'Tried something. It did not work' })
@@ -364,6 +364,12 @@ export class Trying {
     else if (beside && have[beside.what] === 1 && all[beside.what]! > 1 && stuff(beside.what).hard) have[beside.what] = 2
     const idea = (t.idea ?? '').trim()
     if (!Object.keys(have).length && !on.trim() && !['dig', 'burn', 'cut', 'hit'].includes(act)) return this.#fail(act, `You ${act} with empty paws. Nothing comes of it.`, {}, 0.05)
+    const found = act === 'hit' && t.on ? s.items.find(i => t.on!.toLowerCase().trim().endsWith(i.name) && (s.holding === i.id || this.#near(i) < REACH)) : undefined
+    if (found) { // a thing that he found: it is nothing to make something of, and what he holds is hard or not
+      const hard = Object.keys(have).some(k => stuff(k).hard)
+      if (!hard) return this.#fail(act, `You hit the ${found.name} with nothing hard, and it stays as it is.`, {}, 0.05)
+      return this.#fail(act, found.id === 'cone' ? `The blow breaks some scales off the ${found.name}. No seeds are under them. They fell out long ago.` : `The blow knocks on the ${found.name}. It stays whole, and nothing comes out of it.`, {}, 0.1)
+    }
     const says = this.#sides(act, have, on, idea) ?? this.#pile(act, have, idea) ?? this.#special(act, have, on, idea, open)
     if (says !== undefined) return says
     const shelter = this.#home('shelter'), house = this.#home('house'), posts = house?.parts.filter(p => p.what === 'post' && p.left <= 0).length ?? 0
@@ -456,7 +462,7 @@ export class Trying {
     // He looks for something in the ground.
     if (act === 'dig' && !kinds.some(k => !stuff(k).tool && !stuff(k).long) && !namesIn(idea).some(o => o.first)) {
       const under = /\b(roots?|clay|stones?|worms?|insects?|grubs?|beetles?|larvae?)\b/.exec(`${idea} ${words}`.toLowerCase())?.[1], k = under && stuffIn(under), winter = yearAt(now, s).snow > 0.3, opens = winter ? 'You open the hard, cold ground and feel in it.' : 'You open the ground a little and feel in it.'
-      const food = /\b(food|eat|meal)\b/i.test(idea), old = (!idea || (food && !under)) && !kinds.some(k => stuff(k).heavy && !stuff(k).tool) && !s.built.some(b => b.what === 'garden bed' && b.left > 0 && distanceTo(b, s.x, s.z) < BESIDE)
+      const food = /\b(food|eat|meal)\b/i.test(idea) && !/\b(holes?|pits?|grow\w*|plant\w*|seeds?|garden|keep\w*|stor(e|es|ing)|hid(e|es|ing))\b/i.test(idea), old = (!idea || (food && !under)) && !kinds.some(k => stuff(k).heavy && !stuff(k).tool) && !s.built.some(b => b.what === 'garden bed' && b.left > 0 && distanceTo(b, s.x, s.z) < BESIDE)
       if (k && this.#sources(k).length) return this.gather(under)
       if ((under === undefined ? old : /root/.test(under)) && sourcesNear([s.x, s.z], REACH).some(o => o.what === 'roots') && !inSeason('roots', now, s)) return this.#fail(act, `${opens} What is left of the roots is brown and soft, and there is nothing in it to eat.`, {}, 0.3)
       const alive = /\b(worms?|insects?|grubs?|beetles?|larvae?)\b/i.test(`${idea} ${words}`) // "roots or grubs": he takes what is there
@@ -470,7 +476,7 @@ export class Trying {
           this.#b.start({ kind: 'gather', what: 'grubs', many: n, start: now, until: now + 0.3 * HOUR }); this.#b.changed()
           return `${opens} Something soft bends between your paws. You have ${some(n, 'grubs')} now, white and fat.`
         }
-        if ((alive || 'left' in here || here.wet) && !winter) return this.#fail(act, 'left' in here ? `${opens} It is loose here, and nothing in it moves now.` : here.wet ? `${opens} It is wet and cold, and nothing in it moves.` : `${opens} It is dry and firm here, and nothing in it moves.`, {}, 0.3)
+        if ((alive || 'left' in here || here.wet) && !winter) return this.#fail(act, `${opens} ${'left' in here ? 'It is loose here, and nothing in it moves now.' : here.wet ? 'It is wet and cold, and nothing in it moves.' : `It is ${here.wood || wetness(now, s) * exposure(s.built, s.x, s.z).rain > 0.1 ? '' : 'dry and '}firm here, and nothing in it moves.`}`, {}, 0.3)
         if (alive) return this.#fail(act, `${opens} Nothing in it moves.`, {}, 0.3)
       }
       if (under) return this.#fail(act, `${opens} There ${under === 'clay' ? 'is no clay' : `are no ${under.replace(/s?$/, 's')}`} in it here.`, {}, 0.3)
@@ -829,9 +835,9 @@ export class Trying {
   /** Food that he has here or sees close to him, and that he ate before. */
   #eaten(): string[] {
     const s = this.#s, here = Object.keys(STUFF).filter(k => stuff(k).food && (s.known[`ill ${k}`] || s.known[`well ${k}`]) && (this.have()[k] || (MATERIALS.includes(k as Material) && !!this.source(k, 8)))), ill = here.filter(k => s.known[`ill ${k}`]), well = here.filter(k => !ill.includes(k))
-    // What fed him best, of all that he has eaten and was well after.
-    const ate = Object.keys(STUFF).filter(k => stuff(k).food && s.known[`well ${k}`] && !s.known[`ill ${k}`]).sort((a, b) => stuff(b).food! - stuff(a).food!), best = here.length && ate.length > 1 && stuff(ate[0]!).food! > stuff(ate[1]!).food! && ate[0]
-    return [best && `Of all that you have eaten, ${plainOf(best)} filled you the most.`, well.length && `You have eaten ${list(well.map(plainOf))} before, and you were well after it.`, ill.length && `You were ill one time after you ate ${list(ill.map(plainOf))}.`].filter(o => typeof o === 'string')
+    // What fed him best, of all that he has eaten and was well after. What he cooked in a pot can fill him more, and nothing says how much.
+    const ate = Object.keys(STUFF).filter(k => stuff(k).food && s.known[`well ${k}`] && !s.known[`ill ${k}`]).sort((a, b) => stuff(b).food! - stuff(a).food!), best = here.length && !s.recipes.length && ate.length > 1 && stuff(ate[0]!).food! > stuff(ate[1]!).food! && ate[0]
+    return [best && `Of all that you have eaten and were well after, ${plainOf(best)} filled you the most.`, well.length && `You have eaten ${list(well.map(plainOf))} before, and you were well after it.`, ill.length && `You were ill one time after you ate ${list(ill.map(plainOf))}.`].filter(o => typeof o === 'string')
   }
 
   /** Facts about what he carries, what lies and stands near him, and what he knows of it. */

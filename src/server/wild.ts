@@ -292,13 +292,13 @@ export class Wild {
   // ---- what he can do with animals and things
 
   /** An animal by its name: where it is, and where to stand to be near it. */
-  find(target: string): { name: string; at: Pt; stand: Pt } | null {
+  find(target: string): { name: string; at: Pt; stand: Pt; on?: string } | null {
     const s = this.#s, d = this.#d, now = this.#w.now(), hog = hogAt(d.hog, now), t = target.toLowerCase(), own = d.hog.name?.toLowerCase()
     const by = (x: number, z: number, gap: number): Pt => { const l = Math.hypot(s.x - x, s.z - z) || 1, k = Math.min(gap, l) / l; return [x + (s.x - x) * k, z + (s.z - z) * k] }
     if (t === FRIEND || (own && [own, `${own} the ${FRIEND}`].includes(t))) return hog.does === 'den' || far(hog, s) > 14 ? null : { name: hogName(d), at: [hog.x, hog.z], stand: by(hog.x, hog.z, 0.7) }
     if (t === 'fish') { const w = animalSpots().water, l = far(s, w) || 1, k = Math.min(1, w.r / l), beside = waterNear(s.x, s.z, 1.3); return l > 40 && !beside ? null : beside && l > w.r + 4 ? { name: 'the fish', at: beside, stand: [s.x, s.z] } : { name: 'the fish', at: [w.x + (s.x - w.x) * k * 0.6, w.z + (s.z - w.z) * k * 0.6], stand: beside ? [s.x, s.z] : w.stand } }
     const [bird] = BIRDS.map((name, i) => ({ name, b: birdAt(s, i, now) })).filter(o => o.b?.perch && (t === 'bird' || t === 'birds' || t === o.name)).sort((a, b) => far(a.b!, s) - far(b.b!, s))
-    return bird ? { name: `the ${bird.name}`, at: [bird.b!.x, bird.b!.z], stand: by(bird.b!.x, bird.b!.z, bird.b!.perch!.low ? 1.3 : 0.6) } : null
+    return bird ? { name: `the ${bird.name}`, at: [bird.b!.x, bird.b!.z], stand: by(bird.b!.x, bird.b!.z, bird.b!.perch!.low ? 1.3 : 0.6), on: bird.b!.perch!.on } : null
   }
   /** What to answer for an animal that is not in sight, or null when it is no animal at all. */
   missing(target: string): string | null {
@@ -330,7 +330,7 @@ export class Wild {
         t < 25 ? 'It watches you and keeps away.' : t < 50 ? 'It sniffs towards you, and goes on with what it does.' : t < 75 ? 'It looks up at you and stays calm.' : 'It knows you. It comes close when you are still.'}`,
     }
     if (found.name === 'the fish') return { at: found.at, text: far(s, animalSpots().water) < animalSpots().water.r + 6 ? 'Red, white and golden fish swim slowly round in the water.' : 'You see only the water here.' }
-    const what: Record<string, string> = { robin: 'A small brown bird with an orange breast.', 'blue tit': 'A tiny bird with a blue back and a yellow breast.', blackbird: 'A black bird with a yellow beak.', sparrow: 'A small brown and grey bird.' }, picks = ' What it picks out of the grass is smaller than the tip of your claw.'
+    const what: Record<string, string> = { robin: 'A small brown bird with an orange breast.', 'blue tit': 'A tiny bird with a blue back and a yellow breast.', blackbird: 'A black bird with a yellow beak.', sparrow: 'A small brown and grey bird.' }, picks = found.on === 'on the grass' && yearAt(this.#w.now(), s).snow < 0.1 ? ' What it picks out of the grass is smaller than the tip of your claw.' : ''
     return { at: found.at, text: `${what[found.name.slice(4)]!}${picks}` }
   }
 

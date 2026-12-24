@@ -36,6 +36,8 @@ function setup(t: TestContext, replies: Reply[], limit = 1) {
   const mind = new Mind({ world, client, purse, see: async () => { looks++; return Buffer.from('x') }, name: 'Test', model: 'claude-haiku-5-5', gap: 0, memory, journal })
   return { client, memory, journal, dir, world, purse, sent, mind, looks: () => looks }
 }
+/** Waits until it is so, also on a slow computer. The test itself says then if it is. */
+const soon = async (so: () => boolean) => { for (let i = 0; i < 1200 && !so(); i++) await new Promise(r => setTimeout(r, 25)) }
 const firstText = (p?: Anthropic.MessageCreateParamsNonStreaming) => (typeof p?.system === 'string' ? p.system : p?.system?.map(b => b.text).join(''))
 const blocks = (m: Anthropic.MessageParam) => m.content as Anthropic.ContentBlockParam[]
 
@@ -121,7 +123,7 @@ test('at the daily limit it sends no request and rests until midnight, also afte
   assert(new Purse(dir, 0.5).empty)
   const stop = new AbortController()
   void mind.live(stop.signal)
-  await new Promise(r => setTimeout(r, 50))
+  await soon(() => world.state.activity.kind === 'rest'); await new Promise(r => setTimeout(r, 50)) // and no request comes after it
   stop.abort()
   assert.equal(sent.length, 0)
   assert.equal(world.state.activity.kind, 'rest')
@@ -142,7 +144,7 @@ test('it draws: the lines go to the board, and a bad drawing is an error for the
   await mind.think(); await mind.think()
   assert.equal(world.state.drawings.length, 0)
   const third = mind.think()
-  await new Promise(r => setTimeout(r, 50))
+  await soon(() => world.state.drawings.length > 0)
   assert.deepEqual(world.state.drawings[0]!.strokes, [{ colour: 'yellow', width: 3, points: [10, 10, 100, 0] }])
   world.state.activity = { kind: 'draw', start: 0, until: 0 }
   world.rest(1); (world.state.activity as { until: number }).until = 0; world.hear('stop')
