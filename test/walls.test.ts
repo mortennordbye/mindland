@@ -156,7 +156,7 @@ test('the canon takes rows of data', () => {
   assert.deepEqual(canonFaults(canon, withRow(ROW)), [])
   assert.deepEqual(canonFaults(canon, withRow(ROW).replace('/** Every input is a pattern. */', "const SOFT_STUFF: Like = { ...EARTH, soft: [0.5], hue: hue('red') }\n/** Every input is a pattern. */").replace("some('it', { soft: [0.5] })", "some('it', SOFT_STUFF)")), [])
   assert.deepEqual(canonFaults(canon, before("  raw('ash',", "  raw('grey earth', { one: 'handful of grey earth', many: 'handfuls of grey earth', kg: 0.25, shape: 'grain', hue: 'grey', grain: 0.8 }),\n")), [])
-  assert.deepEqual(canonFaults(canon, before('  cloth: {', "  roots: { hue: 'brown' },\n")), [])
+  assert.deepEqual(canonFaults(canon, before('  char: ', "  cinders: 'charcoal',\n")), [])
   assert.equal(lawsOf(withRow(ROW)).length, lawsOf(canon).length + 1)
 })
 

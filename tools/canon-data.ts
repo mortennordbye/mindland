@@ -1,7 +1,7 @@
 /**
  * The canon is a file of code, and the workshop may change it. So this fails when a change of it is more than data, or when there are too many new laws.
  *   node tools/canon-data.ts head=<commit, 40 signs>     from a fresh clone of main with its own node_modules, as tools/no-go.ts
- * Nothing of the branch is run. What may change: rows of the four tables, and new names for a pattern. A row is made of words, numbers, lists, objects,
+ * Nothing of the branch is run. What may change: rows of the three tables, and new names for a pattern. A row is made of words, numbers, lists, objects,
  * and calls of the small helpers of the file. The helpers, the imports and the patterns that are there stay as they are, sign for sign. A row that is made by a function can only stay or go.
  */
 import { stripTypeScriptTypes } from 'node:module'
@@ -11,7 +11,7 @@ import { API } from 'typescript/sync'
 import { CANON, cloneAt, joined, report, wordsOf, type Git } from './no-go.ts'
 
 export const MOST_NEW = 15, DAYS = 7
-const TABLES = ['LIKE', 'CANON_KINDS', 'SAME', 'CANON_LAWS']
+const TABLES = ['CANON_KINDS', 'SAME', 'CANON_LAWS']
 /** The parts of a node that are read here. */
 type Tree = Node & { name?: Tree; text?: string; expression?: Tree; arguments?: readonly Tree[]; typeArguments?: unknown; questionDotToken?: unknown; elements?: readonly Tree[]; properties?: readonly Tree[]; initializer?: Tree; operand?: Tree; operator?: SyntaxKind; declarationList?: { declarations: readonly Tree[] }; importClause?: { phaseModifier?: SyntaxKind } }
 type File = { rows: { text: string; node: Tree; name?: string; value?: Tree }[]; textOf: (n: Tree) => string }
