@@ -37,6 +37,8 @@ const BANK: Said[] = [['bank', ['ash'], 'fire', 'keep the fire alive until morni
 /** And these put it out, as before. */
 const OUT: Said[] = [['smother', ['earth'], 'fire'], ['put', ['earth'], 'fire', 'put the fire out']]
 
+const AROUND: Said[] = [['stack', ['5 sticks'], 'fire', 'a windbreak so the fire stays alive'], ['lean', ['5 sticks'], undefined, 'a wall that keeps the fire burning in the wind'], ['stack', ['5 sticks'], undefined, 'a screen that keeps the fire going']]
+
 const DRY = (() => { let t = Date.UTC(2027, 3, 1) + 9 * HOUR; while ([0, 1, 2, 3].some(h => rainAt(t + h * HOUR, { born: t }))) t += DAY; return t })(), AT = spot(12, 1, 2.2)
 function world(t: TestContext, grow = 'drive,matter,laws') {
   const dir = mkdtempSync(join(tmpdir(), 'ai-fire-')); t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: DRY }); setGrow(growsIn(grow))
@@ -67,6 +69,11 @@ test('12 ways to ask for charcoal: the wood gets black, and the fire gets no hou
   const w = world(t), bad: string[] = []
   for (const said of BLACK) { const o = say(t, w, said); if (!((o.has.charcoal ?? 0) > 0) || o.more > 0.01) bad.push(`${JSON.stringify(said)} ${o.more.toFixed(2)} ${o.says}`) }
   assert.deepEqual(bad, [])
+})
+
+test('what stands round a fire to hold the wind off goes the way it goes without the laws', t => {
+  const all = (grow: string) => { const w = world(t, grow), out = AROUND.map(said => { const o = say(t, w, said); return [o.more > 0.01, o.has.stick] }); w.stop(); t.mock.timers.reset(); return out }
+  assert.deepEqual(all('drive,matter,laws'), all(''))
 })
 
 test('new stuff that burns feeds his fire like the wood does, by what it weighs, and what does not burn feeds nothing', t => {

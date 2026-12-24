@@ -37,7 +37,7 @@ import { inside, type Heart } from '../shared/senses.ts'
 import { Making, type Body } from './making.ts'
 import { doing, Grown, sayable } from './grown.ts'
 import { grows } from '../shared/grow.ts'
-import { JOY, lift } from '../shared/drive.ts'
+import { comfort, JOY, leastFun, lift } from '../shared/drive.ts'
 import type { Judge } from './judge.ts'
 import type { LawBook } from './lawbook.ts'
 import type { Matter } from '../shared/matter.ts'
@@ -426,8 +426,8 @@ export class World extends EventEmitter {
   #enjoy(name: string, much: number, id = name) {
     const s = this.state, now = this.now(), { drives } = this.grown
     if (drives) {
-      const joy = drives.enjoy(id, much, now, doing(s.activity))
-      if (joy > 0) { this.#touch((2 * joy) / much); this.#pleased += joy / 20; s.fun = { at: now, level: lift(funAt(s, now), joy) } }
+      const was = drives.file, joy = drives.enjoy(id, much, now, doing(s.activity))
+      if (joy > 0) { this.#touch(2 * comfort(was, id, now)); this.#pleased += joy / 20; s.fun = { at: now, level: lift(funAt(s, now), joy), least: leastFun(drives.file.care.level) } }
     } else if (now - (s.known[name] ?? -Infinity) > 3 * HOUR) { this.#touch(2); s.fun = { at: now, level: Math.min(100, funAt(s, now) + much) } }
     s.known[name] = now
     const all = Object.entries(s.known).filter(([name]) => !/^(ate|well|ill|saw) /.test(name)) // how a food was for him he keeps, and what he noticed
@@ -494,7 +494,7 @@ export class World extends EventEmitter {
     } else if (a.kind === 'sleep') {
       const s = this.state, first = !s.woke
       const end = s.waits ? this.now() : a.until
-      s.fun = { at: end, level: funAt(s, a.until) }
+      s.fun = { ...s.fun, at: end, level: funAt(s, a.until) }
       s.relieved = Math.min(end, s.relieved + (a.until - a.start) * (1 - ASLEEP))
       // Without a bed the ground takes his warmth, so he feels it when he wakes.
       const thin = a.bed && s.built.some(b => b.id === a.on && b.left > 0)
@@ -996,7 +996,7 @@ export class World extends EventEmitter {
   /** Something that he wanted came true. */
   cameTrue() { this.#proud(16); this.changed() }
   /** He met something that he likes, or not: from -1 to 1 and a little more. */
-  pleases(much: number) { const m = Math.min(1, Math.max(-1, much)), now = this.now(); if (!m) return; this.#live(); this.#touch(2 * m); this.state.fun = { at: now, level: Math.min(100, Math.max(0, funAt(this.state, now) + 4 * m)) }; this.changed() }
+  pleases(much: number) { const m = Math.min(1, Math.max(-1, much)), now = this.now(); if (!m) return; this.#live(); this.#touch(2 * m); this.state.fun = { ...this.state.fun, at: now, level: Math.min(100, Math.max(Math.min(this.state.fun.least ?? 0, funAt(this.state, now)), funAt(this.state, now) + 4 * m)) }; this.changed() }
   /** Somebody he knows well has been away for long. */
   #thought = 0
   /** Somebody he likes comes to his mind. It warms him a little, not for long and not many times a day. */

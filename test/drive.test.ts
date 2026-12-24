@@ -7,7 +7,7 @@ import { test, type TestContext } from 'node:test'
 import { Drives } from '../src/server/drives.ts'
 import { freshBody } from '../src/shared/body.ts'
 import { DAY, HOUR } from '../src/shared/clock.ts'
-import { boredom, boredWords, careAt, careWords, did, FLOOR, fresh, HALF, JOY, lift, likes, met, MOST_USED, usedTo, type DriveFile } from '../src/shared/drive.ts'
+import { boredom, boredWords, careAt, careWords, comfort, did, FLOOR, fresh, HALF, JOY, leastFun, lift, likes, met, MOST_USED, usedTo, type DriveFile } from '../src/shared/drive.ts'
 import { mayReachHim } from '../src/shared/grow.ts'
 import type { Built } from '../src/shared/made.ts'
 import { funAt, needs, type State } from '../src/shared/state.ts'
@@ -28,10 +28,10 @@ function day(l: Life, joys: Joy[], enjoy: (l: Life, name: string, much: number, 
   const start = l.now, step = (16 * HOUR) / joys.length, seen: number[] = []
   joys.forEach(([name, much], i) => {
     const now = start + (i + 1) * step, fun = funAt(at(now, l.fun), now)
-    seen.push(fun); l.fun = { at: now, level: enjoy === easy ? lift(fun, easy(l, name, much, now)) : Math.min(100, fun + enjoy(l, name, much, now)) }
+    seen.push(fun); l.fun = enjoy === easy ? { at: now, level: lift(fun, easy(l, name, much, now)), least: leastFun(0) } : { at: now, level: Math.min(100, fun + enjoy(l, name, much, now)) }
   })
   const evening = start + 16 * HOUR, end = funAt(at(evening, l.fun), evening), bored = boredom(l.d, end, evening)
-  l.fun = { at: start + DAY, level: end }; l.now = start + DAY // in his sleep it does not fall
+  l.fun = { ...l.fun, at: start + DAY, level: end }; l.now = start + DAY // in his sleep it does not fall
   return { end, bored, mean: seen.reduce((a, b) => a + b, 0) / seen.length }
 }
 /** A day of today, as his real days were: 38 walks and looks at a dozen known places, and 2 tries of the same kind. */
@@ -112,8 +112,23 @@ test('a day of rest after days of making is no dull day, and after the same walk
   const maker = begin(), walker = begin()
   for (let n = 0; n < 15; n++) { day(maker, makes(n, 5)); day(walker, walks(n)) }
   const a = day(maker, rests), b = day(walker, rests)
-  assert(a.bored < 0.5, `${a.bored}`); assert(b.bored > 0.8, `${b.bored}`)
-  assert(boredom(maker.d, a.end, maker.now + 5 * DAY) > 0.6) // but not for a week
+  assert(a.bored < 0.5, `${a.bored}`); assert(b.bored > 0.6, `${b.bored}`)
+  const week = boredom(maker.d, a.end, maker.now + 5 * DAY); assert(week > 0.4 && week > a.bored + 0.3, `${week} ${a.bored}`) // but not for a week
+})
+
+test('to be bored hurts a little and never takes all: 40 days of the same walks leave some fun, and a place that he cares for leaves more', () => {
+  const l = begin(), all = Array.from({ length: 40 }, (_, n) => day(l, walks(n))), last = all.slice(-10), mean = last.reduce((a, d) => a + d.mean, 0) / 10
+  assert(last.every(d => d.end >= leastFun(0) && d.bored > 0.8), 'and he knows that he is bored'); assert(mean >= leastFun(0) && mean <= 40, `${mean}`)
+  assert(leastFun(0) >= 12 && leastFun(0.5) > leastFun(0) + 5 && leastFun(1) < 60); assert.equal(leastFun(NaN), leastFun(0))
+  const fun = (f: State['fun'], hours: number) => funAt(at(T0 + hours * HOUR, f), T0 + hours * HOUR)
+  assert.equal(fun({ at: T0, level: 70, least: 22 }, 100), 22); assert.equal(fun({ at: T0, level: 10, least: 22 }, 100), 10, 'time alone never gives him fun'); assert.equal(fun({ at: T0, level: 70 }, 100), 0, 'as before without his drive')
+})
+
+test('what he knows gives little fun and still does his mood good, but not to and fro', () => {
+  let d = fresh(), last = 1; for (let k = 0; k < 40; k++) { const m = met(d, 'the pond', 1, T0 + k * 6 * HOUR, 'walk'); if (k) assert.equal(comfort(d, 'the pond', T0 + k * 6 * HOUR), 1); d = m.drive; last = m.much }
+  const end = T0 + 39 * 6 * HOUR; assert(last < 0.15); assert(comfort(d, 'the pond', end + HOUR / 10) < 0.05); assert.equal(comfort(d, 'the hill', end), 1)
+  // Work that he knows pleases him more than a walk that he knows.
+  assert(met(d, 'the pond', 1, end + 6 * HOUR, 'gather').much > 1.5 * met(d, 'the pond', 1, end + 6 * HOUR, 'walk').much)
 })
 
 test('with no fun at all his mood goes to "low" at the worst, and not even there when his body is well', () => {

@@ -27,7 +27,7 @@ export function meansOfFire(words: string, place = false): 'keep' | 'coal' | 'as
 /** He says that the fire itself shall get it or shall live, so the stuff in his paws goes into the fire, whatever he calls the work. */
 export const feedsIt = (words: string): boolean => {
   const t = words.toLowerCase()
-  return !/\b(bed|sleep|lie|sit|dry|roof|shelter|wall|cook|roast|eat)\b/.test(t) && /\b(feed\w*|stok\w*|bank\w*|tend\w*|keep\w*|hold\w*|save) (the |my |our |this |a )?(\w+ )?(fire|flames?|embers?|coals|hearth|glow)\b|\b(fire|flames?|embers?|coals|hearth|glow)( \w+){0,3}? (lives?|living|alive|awake|lasts?|stays?|burn(s|ing)?|going|grows?|bigger|higher|warm|hot|red|till|until|through|all night)\b/.test(t)
+  return !/\b(bed|lie|sit|dry|roof|shelter|walls?|screen|shield|windbreak|wind|rain|fence|ring|torch|cook|roast|eat)\b/.test(t) && /\b(feed\w*|stok\w*|bank\w*|tend\w*|keep\w*|hold\w*|save) (the |my |our |this |a )?(\w+ )?(fire|flames?|embers?|coals|hearth|glow)\b|\b(fire|flames?|embers?|coals|hearth|glow)( \w+){0,3}? (lives?|living|alive|awake|lasts?|stays?|burn(s|ing)?|going|grows?|bigger|higher|warm|hot|red|till|until|through|all night)\b/.test(t)
 }
 /** Earth, ash and the like, which cover something and are no wood. */
 export const covering = (thing: string): boolean => /^(the |some |a |an |\d+ |wet |damp |loose |cold |warm |fine |grey |handfuls? of |lumps? of |heaps? of |layer of )*(earth|soil|dirt|mud|turf|sod|ash(es)?|sand|clay)$/.test(thing.toLowerCase().trim())
