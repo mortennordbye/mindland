@@ -13,9 +13,10 @@ export type Step = {
   heard?: string[]; recalled?: string[]
   thinking?: string // a summary from the API
   self?: string[] // what he says to himself
-  did?: { name: string; input: unknown; result?: string; ok?: boolean }[]
+  did?: { name: string; input: unknown; result?: string; ok?: boolean; begun?: boolean }[] // begun: his body began something with it
   text?: string // an event, a dream or a problem
   stays?: string[]; who?: string; wishes?: string[] // what changed in the night
+  law?: string // the law of nature that answered a try, by its id
   night?: Night // what a sleep did with each moment of his day
   usd?: number; model?: string; stop?: string | null; tokens?: { new: number; cached: number; out: number }
   first?: boolean // a new conversation starts here
