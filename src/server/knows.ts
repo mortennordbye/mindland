@@ -23,7 +23,8 @@ export const MAKING = [
   'Fire begins with a spark from a dark smooth stone on another hard stone, or with wood rubbed on wood.',
   'It needs something dry and fine, then wood, and often many tries.',
   'In rain, or with damp things, it does not begin.',
-  'Fire makes roots and fish better food.',
+  'A fire warms the one who is near it.',
+  'It makes roots and fish better food.',
   'Fruit, berries, mushrooms and fish dried in sun or smoke keep for long, and nuts always do.',
 ]
 export const KNOWS_MAKING = ` ${MAKING.join(' ')}`
