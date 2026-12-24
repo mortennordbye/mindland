@@ -257,6 +257,9 @@ export class Trying {
     // Something soft that he lays on his bed makes it thicker, as when he spreads it there.
     const bed = on && !/\b(beside|next to|near|edge)\b/i.test(on) ? this.#thing(on) : undefined
     if (bed?.what === 'bed of leaves' && (bed.left > 0 || bed.wear > 0.1) && distanceTo(bed, s.x, s.z) < BESIDE && all.every(([k]) => stuff(k).soft && !stuff(k).food)) return this.attempt({ action: 'spread', things: all.map(([k, b]) => `${Math.min(n, b.n)} ${k}`), idea: 'a bed to sleep on', on: 'bed' })
+    // Grass or reeds that he lays on the leaning sticks are a cover, as when he spreads them there. "In" and "under" the shelter stay the ground.
+    const over = /\b(leaning (sticks|poles)|(sticks|poles|cover|roof) (of|on|over) (the |my )?(shelter|(leaning )?(sticks|poles))|shelter (roof|cover|sticks|poles)|cover)\b/i.test(on) && !/\b(in|into|inside|under|below|beside|next to|near|by|edge|ground|floor|house)\b/i.test(on) ? this.#home('shelter') : undefined, rows = over && partOf(over, 'frame')
+    if (rows && done(rows) >= 0.5 && all.every(([k]) => form('cover').roles.cover!.is(stuff(k)) > 0)) return this.attempt({ action: 'spread', things: all.map(([k, b]) => `${Math.min(n, b.n)} ${k}`), idea: 'a cover that keeps the rain off', on: 'leaning sticks' })
     if (/^(the )?fire$/.test(on.trim().toLowerCase())) return this.attempt({ action: 'burn', things: all.map(([k, b]) => `${Math.min(n, b.n)} ${k}`), on: 'fire' })
     let into: Heap | undefined, holder: Built | undefined, slid = ''
     const flat = !on || /\b(ground|grass|floor|heap|here)\b/.test(on.toLowerCase()), near = flat || BY.test(on) ? undefined : this.#thing(on)
