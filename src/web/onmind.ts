@@ -72,5 +72,6 @@ export function openMind(now: () => { at: number | undefined; thought: number | 
     if (!open || !mind || !fits) return
     draw(mind, n.day, n.dead); fit()
   }
+  new ResizeObserver(() => { if (!box.hidden) fit() }).observe(document.getElementById('time')!) // the box above it grows and shrinks
   return tick
 }
