@@ -22,6 +22,7 @@
     "bench": "node tools/bench.ts",
     "judge-bench": "node --env-file-if-exists=.env tools/judge-bench.ts",
     "probe": "node --env-file-if-exists=.env tools/probe.ts",
+    "bet-a2": "node --env-file-if-exists=.env tools/bet-a2.ts",
     "walls": "node tools/walls.ts",
     "pictures": "node tools/doc-pictures.ts",
     "start": "node --env-file-if-exists=.env src/server/index.ts"
