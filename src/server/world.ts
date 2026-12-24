@@ -15,7 +15,7 @@ import { DAY, dayNumber, HOUR, hourOf, MINUTE, timeWords, until } from '../share
 import { heart as heart_ } from './heart.ts'
 import { agree, ageWords, die, FEW_STEPS, over, tells, turned } from './death.ts'
 import { oldness, stepOf } from '../shared/age.ts'
-import { heal } from './angel.ts'
+import { give, heal, type Gift } from './angel.ts'
 import { AHEAD, GAP, howLong, sleptThrough, steady, wentBack } from './pause.ts'
 import { cleanName, cleanWords, LONGEST_NAME, saidLine, saysLine, visitorName, type Speech } from './speech.ts'
 import { degreesAt, isLight, rainAt, snowfall, yearAt } from '../shared/seasons.ts'
@@ -162,6 +162,14 @@ export class World extends EventEmitter {
   heal() {
     this.#live()
     this.state = heal(this.state, this.now())
+    this.#arm()
+    this.changed()
+  }
+
+  /** The guardian angel meets one of his needs, or all. He feels it, and he does not know from where it comes. */
+  give(what: Gift) {
+    this.#live()
+    this.state = give(this.state, what, this.now())
     this.#arm()
     this.changed()
   }

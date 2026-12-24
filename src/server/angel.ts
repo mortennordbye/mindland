@@ -39,6 +39,41 @@ export function heal(s: State, now: number): State {
   return { ...s, body: healed(s.body, mostHealth(s, now)), glow: now + WARM_FOR, woke: Math.max(s.woke, now - TIRED), news: [...s.news, WARMTH].slice(-6) }
 }
 
+// ---- a gift: one of his needs is met, at any time
+
+/** What he feels when it comes. He never learns from where. */
+export const GIFTS = {
+  food: 'Your belly is full all at once, and you ate nothing. You do not know why.',
+  water: 'Your mouth is wet and your thirst is gone, and you drank nothing. You do not know why.',
+  sleep: 'The tiredness goes out of you all at once, as after a long night. You do not know why.',
+  toilet: 'The press in your belly is gone all at once. You do not know why.',
+  warm: 'A warmth goes through you, from your ears to your tail. There is nothing here that it comes from.',
+  clean: 'Your fur is clean and light all at once, and you did not wash. You do not know why.',
+  health: 'Your body feels whole and strong all at once. You do not know why.',
+  calm: 'All at once your heart is calm, and nothing presses on you. You do not know why.',
+  fun: 'All at once you are in high spirits, and nothing happened. You do not know why.',
+  company: 'For a moment it feels as if a good friend sits beside you. You see nobody.',
+  purpose: 'All at once it feels good and right to be here. You do not know why.',
+  all: 'All at once nothing in you is missing. You are full, warm, rested and calm. You do not know why.',
+}
+export type Gift = keyof typeof GIFTS
+export const isGift = (x: string): x is Gift => Object.hasOwn(GIFTS, x)
+const STAYS = 8 * HOUR // so long a given warmth goes out of him, slowly. Else cold air takes it in a moment
+export function give(s: State, what: Gift, now: number): State {
+  if (s.died) throw new Error('He is dead.')
+  if (s.waits) throw new Error('His body waits now, so nothing reaches him.')
+  const sleeps = s.activity.kind === 'sleep', on = (k: Gift) => what === k || (what === 'all' && !(k === 'sleep' && sleeps)), b = s.body
+  if (what === 'sleep' && sleeps) throw new Error('He sleeps now, so he gets it by himself.')
+  const body: Body = {
+    ...b, ...(on('food') && { food: 100 }), ...(on('water') && { water: 100 }), ...(on('warm') && { warm: 100, wet: 0, chill: 0 }), ...(on('calm') && { calm: 100, fear: 0 }),
+    ...(on('company') && { company: 100 }), ...(on('purpose') && { purpose: 100 }), ...(on('health') && { health: mostHealth(s, now), sick: 0, hurt: 0, chill: 0, fade: 0 }),
+  }
+  return {
+    ...s, body, ...(on('warm') && { glow: Math.max(s.glow ?? 0, now + STAYS) }), ...(on('sleep') && s.woke > 0 && { woke: now }), ...(on('toilet') && { relieved: now }), ...(on('clean') && { washed: now }), ...(on('fun') && { fun: { at: now, level: 100 } }),
+    news: [...s.news.filter(n => n !== GIFTS[what]), GIFTS[what]].slice(-6),
+  }
+}
+
 // ---- the broken memory
 
 /** About one of his days is broken, and of its last hours nothing is left. */
