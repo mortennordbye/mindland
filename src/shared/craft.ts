@@ -1,6 +1,7 @@
 /**
  * What things are like, and what can become of them. A result follows from the properties of the materials (long, stiff, sticky, sharp and so on), not from
- * their names, so different ways lead to the same thing. Nothing in this file is ever told to him as a list: he sees only what his own try did.
+ * their names, so different ways lead to the same thing. Nothing in this file is told to him as a list: he sees what his own try did, what his things could become (could.ts),
+ * and he knows a few general facts from the start (knows.ts). A test keeps those facts true to the rules here.
  */
 import type { Material } from './nature.ts'
 
@@ -98,6 +99,25 @@ export const plainOf = (what: string) => stuff(what).many.replace(/^\w+ of /, ''
 export const ACTIONS = ['tie', 'stack', 'lean', 'hit', 'cut', 'dig', 'weave', 'spread', 'press', 'rub', 'burn', 'hang', 'dry', 'cook', 'plant'] as const
 export type Action = (typeof ACTIONS)[number]
 
+const MAKE = /^(make|build|craft|construct|create|assemble|form|shape|do|use|try)$/
+const ACTS: [Action, RegExp][] = [
+  ['tie', /^(bind|attach|lash|fasten|fix|knot|wrap|wind|join|secure|connect|strap|hold)$/], ['lean', /^(prop|rest|support)$/], ['hit', /^(strike|knock|break|smash|chip|crack|pound|hammer|bang|beat|crush|flake|knap|shatter|throw)$/],
+  ['cut', /^(carve|sharpen|chop|split|slice|whittle|saw|trim|shave|strip|peel|scrape|point)$/], ['weave', /^(braid|plait|twist|twine|interlace|knit|thread)$/], ['spread', /^(lay|cover|thatch|roof|place|put|layer|scatter|line|roll|unroll)$/],
+  ['stack', /^(pile|heap|raise|balance)$/], ['press', /^(push|squeeze|mold|mould|knead|stuff|pack|smear|seal|flatten|plaster|daub|fill)$/], ['rub', /^(grind|polish|drill|spin|smooth)$/], ['burn', /^(light|ignite|kindle|start|feed|blow)$/],
+  ['dig', /^(bury|set|stand|erect|drive|plunge|scoop|hollow|open)$/], ['hang', /^(suspend)$/], ['dry', /^(smoke|air)$/], ['cook', /^(roast|boil|bake|grill|heat|warm)$/], ['plant', /^(sow)$/],
+]
+/** Another word for one of the acts. "Make" and "build" say nothing about the paws, so there his idea and what he holds decide. undefined: no word for work with the paws. */
+export function actOf(word: string, idea: string, have: Have): Action | undefined {
+  const w = word.toLowerCase().trim().split(/\s+/)[0]!
+  if ((ACTIONS as readonly string[]).includes(w)) return w as Action
+  if (!MAKE.test(w)) return ACTS.find(([, r]) => r.test(w))?.[0]
+  const first = namesIn(idea).filter(o => o.first).map(o => o.what), named = first[0]
+  if (!named) return /\b(fire|flame|campfire)\b/i.test(idea) ? ((have.flint ?? 0) + (have.stone ?? 0) > 1 && have.flint ? 'hit' : 'burn') : undefined
+  if (named === 'some shelter') return 'lean'
+  if (named === 'some roof' || named === 'some bed') return 'spread'
+  return form(named).by.find(a => a !== 'press') ?? form(named).by[0]
+}
+
 /** One thing that a form is made of. is: how good a material is for it. counts: how much of it one piece is. miss and poor: what he sees when it is not there, or not good. */
 export type Role = { need: number; is: (s: Stuff) => number; counts?: (s: Stuff) => number; miss: string; poor?: string; may?: true; stays?: true }
 export type Side = 'left' | 'right' | 'back' | 'front' | 'back left' | 'back right' | 'front left' | 'front right' | ''
@@ -127,8 +147,8 @@ const roofing = (s: Stuff) => (s.leafy && !s.food ? s.tight ?? 0 : 0)
 /** What can become of things. The order matters: the first one that fits is taken. */
 export const FORMS = {
   // ---- for the paws
-  'stone axe': { by: ['tie', 'press'], idea: /\b(chop|chops|chopping)\b/, skill: 'crafting', hours: 0.8, good: 1, w: 0, d: 0, roles: { head: { need: 1, is: s => (s.sharp && s.sharp < 1 ? 1 : 0), miss: 'The round stone hits the wood and jumps back. It has no edge.' }, handle: { need: 1, is: s => (s.long && s.long < 0.6 && s.stiff && s.stiff > 0.5 ? 1 : 0), counts: () => 1, miss: 'There is nothing to hold it by. The edge cuts your own paw.' }, lace: { ...lace, miss: 'The stone slides off the stick at the first blow. Nothing holds it there.' } }, works: 'The stone sits tight on the end of the stick. It bites deep into wood.' },
-  spear: { by: ['tie', 'press'], idea: /\b(stab|catch fish|hunt)\b/, skill: 'crafting', hours: 0.8, good: 1, w: 0, d: 0, roles: { point: { need: 1, is: s => (s.sharp && s.sharp < 1 ? 1 : 0), miss: 'The end is blunt. It slides off everything.' }, shaft: { need: 1, is: beam, counts: () => 1, miss: 'It is too short. The point does not get far from your paw.' }, lace: { ...lace, miss: 'The point falls off when it hits something. Nothing holds it there.' } }, works: 'The point sits tight at the end of the long pole.' },
+  'stone axe': { by: ['tie', 'press', 'weave'], idea: /\b(chop|chops|chopping)\b/, skill: 'crafting', hours: 0.8, good: 1, w: 0, d: 0, roles: { head: { need: 1, is: s => (s.sharp && s.sharp < 1 ? 1 : 0), miss: 'The round stone hits the wood and jumps back. It has no edge.' }, handle: { need: 1, is: s => (s.long && s.long < 0.6 && s.stiff && s.stiff > 0.5 ? 1 : 0), counts: () => 1, miss: 'There is nothing to hold it by. The edge cuts your own paw.' }, lace: { ...lace, miss: 'The stone slides off the stick at the first blow. Nothing holds it there.' } }, works: 'The stone sits tight on the end of the stick. It bites deep into wood.' },
+  spear: { by: ['tie', 'press', 'weave'], idea: /\b(stab|catch fish|hunt)\b/, skill: 'crafting', hours: 0.8, good: 1, w: 0, d: 0, roles: { point: { need: 1, is: s => (s.sharp && s.sharp < 1 ? 1 : 0), miss: 'The end is blunt. It slides off everything.' }, shaft: { need: 1, is: beam, counts: () => 1, miss: 'It is too short. The point does not get far from your paw.' }, lace: { ...lace, miss: 'The point falls off when it hits something. Nothing holds it there.' } }, works: 'The point sits tight at the end of the long pole.' },
   'fish trap': { by: ['weave', 'tie'], idea: /\b(trap|fish)\b/, skill: 'crafting', hours: 2, w: 0.5, d: 0.8, roles: { weave: { need: 7, is: s => Math.max(fibre(s) >= 0.65 ? fibre(s) : 0, s.long && s.long < 0.6 ? 0.55 : 0), miss: 'It falls to pieces in your paws. The parts do not go round each other.' } }, works: 'It is a long cage with a narrow mouth. It lies in the shallow water.' },
   rope: { by: ['weave', 'tie', 'rub', 'press'], idea: /\b(line|braid|twist|twisted)\b/, skill: 'crafting', hours: 0.5, good: 1, w: 0, d: 0, roles: { fibre: { need: 3, is: s => (s.bend && s.bend <= 1 ? s.bend : 0), miss: 'It does not bend round itself. It breaks.', poor: 'It is thin and rough, and some of it breaks.' } }, works: 'The strands turn round each other and hold. You pull with both paws, and it does not break.' },
   'sharp stone': { by: ['hit', 'rub', 'press'], idea: /\b(sharp|sharper|cut|cuts|cutting|point)\b/, skill: 'crafting', hours: 0.3, good: 1, w: 0, d: 0, roles: { core: { need: 1, is: s => (s.hard && !s.sharp ? (s.hard >= 1 ? 0.9 : 0.35) : 0), counts: () => 1, miss: 'It gets a dent, and no edge.' }, hammer: { need: 1, is: s => (s.hard && !s.sharp ? 1 : 0), counts: () => 1, stays: true, miss: 'No other hard thing is there to hit it with.' } }, works: 'A thin piece jumps off with a clear sound. Its edge is so sharp that it cuts a hair.' },
@@ -139,11 +159,11 @@ export const FORMS = {
   'soft pot': { by: ['press', 'spread', 'stack', 'weave'], idea: /\b(hold|holds|keep|keeps|carry) (the |some )?water\b/, skill: 'crafting', hours: 0.8, good: 1, w: 0, d: 0, roles: { clay: { need: 3, is: s => (s.sticky && s.sticky < 1 ? 1 : 0), counts: () => 1, miss: 'It does not keep the form of your paws. When you let go, it is as before.' } }, works: 'It keeps the form of your paws: a round pot. It is still soft and wet.' },
   'berry colour': { by: ['press', 'rub', 'hit'], idea: /\b(red|draw|drawing|write|writing)\b/, skill: 'crafting', hours: 0.2, good: 2, w: 0, d: 0, roles: { berries: { need: 2, is: s => (s.food && s.soft ? 1 : 0), counts: () => 1, miss: 'It leaves no colour on your paw.' } }, works: 'Dark red juice runs out. It stays on your paws, and it stays on everything you touch.' },
   // ---- a shelter of sticks
-  frame: { by: ['lean', 'stack', 'tie', 'hang'], idea: /\b(hide|hiding|frame)\b/, part: 'shelter', fixed: true, skill: 'building', hours: 2, w: 2.2, d: 1.5, roles: { ridge: { need: 1, is: s => Math.max(beam(s), s.bend && s.bend >= 1 ? 0.8 : 0), counts: () => 1, miss: 'The sticks slide apart. Nothing holds them at the top: there is nothing long and stiff that they lean on.' }, lean: { need: 10, is: leg, counts: s => ((s.long ?? 0) < 0.6 ? 1 : 2), miss: 'It bends to the ground. It is not stiff enough to stand.' } }, works: 'The sticks stand in a row, and their upper ends rest on something firm. They do not slide.' },
+  frame: { by: ['lean', 'stack', 'tie', 'hang', 'spread'], idea: /\b(hide|hiding|frame)\b/, part: 'shelter', fixed: true, skill: 'building', hours: 2, w: 2.2, d: 1.5, roles: { ridge: { need: 1, is: s => Math.max(beam(s), s.bend && s.bend >= 1 ? 0.8 : 0), counts: () => 1, miss: 'The sticks slide apart. Nothing holds them at the top: there is nothing long and stiff that they lean on.' }, lean: { need: 10, is: leg, counts: s => ((s.long ?? 0) < 0.6 ? 1 : 2), miss: 'It bends to the ground. It is not stiff enough to stand.' } }, works: 'The sticks stand in a row, and their upper ends rest on something firm. They do not slide.' },
   cover: { by: ['spread', 'stack', 'lean', 'hang', 'weave', 'tie', 'press'], idea: /\b((from|off|against) the rain|rain (out|off|away))\b/, part: 'shelter', fixed: true, skill: 'building', hours: 2, w: 2.2, d: 1.5, roles: { cover: { need: 12, is: roofing, counts: () => 1, miss: 'It falls through between the sticks.', poor: 'It does not lie close together. The wind takes some of it away again, and you see the sky through it.' } }, works: 'It lies on the leaning sticks, one layer over the other.' },
   // ---- a house
   post: { by: ['dig', 'hit', 'lean', 'stack', 'press'], idea: /\b(corners?|upright)\b/, part: 'house', fixed: true, skill: 'building', hours: 2, w: 0.16, d: 0.16, tool: 'dig', roles: { post: { need: 1, is: s => (s.heavy && !s.flat ? beam(s) : (s.heavy ?? 0) >= 1 && s.stiff ? 1 : 0), counts: () => 1, miss: 'It is too thin. It bends when you lean on it.' } }, works: 'It stands upright in the hole, and the earth is firm round it. It does not move when you push it.' },
-  beams: { by: ['tie', 'stack', 'lean', 'hang'], idea: /\bacross the top\b/, part: 'house', fixed: true, skill: 'building', hours: 6, w: 3.6, d: 3.4, tool: 'cut', roles: { long: { need: 4, is: s => (s.heavy && !(s.flat && s.flat > 0.9) ? beam(s) || 0.9 * (s.long ?? 0) * (s.stiff ?? 0) : 0), counts: () => 1, miss: 'It does not reach from one post to the next.' }, lace: { ...laces(4), miss: 'It lies on the posts for a moment. Then it rolls off and falls, because nothing holds it there.' } }, works: 'It lies across from post to post, and it stays there.' },
+  beams: { by: ['tie', 'stack', 'lean', 'hang', 'spread'], idea: /\bacross the top\b/, part: 'house', fixed: true, skill: 'building', hours: 6, w: 3.6, d: 3.4, tool: 'cut', roles: { long: { need: 4, is: s => (s.heavy && !(s.flat && s.flat > 0.9) ? beam(s) || 0.9 * (s.long ?? 0) * (s.stiff ?? 0) : 0), counts: () => 1, miss: 'It does not reach from one post to the next.' }, lace: { ...laces(4), miss: 'It lies on the posts for a moment. Then it rolls off and falls, because nothing holds it there.' } }, works: 'It lies across from post to post, and it stays there.' },
   door: { by: ['hang', 'tie', 'weave', 'lean'], part: 'house', fixed: true, skill: 'building', hours: 2, w: 0.9, d: 0.1, roles: { leaf: { need: 3, is: s => (s.leafy && (s.stiff || s.flat) ? 1 : s.long && s.stiff && s.stiff > 0.5 ? 0.6 : 0), counts: s => (s.flat ? 1 : 0.4), miss: 'It hangs down like a rag. The wind goes past it.' }, lace: laces(2) }, works: 'It hangs in the opening. It swings, and it closes.' },
   steps: { by: ['stack', 'spread', 'dig'], idea: /\bclimb\b/, part: 'house', fixed: true, skill: 'building', hours: 1, w: 1, d: 0.8, roles: { step: { need: 2, is: s => (s.flat && s.heavy ? 1 : s.heavy && s.stiff ? 0.7 : s.hard && s.heavy ? 0.5 : 0), counts: () => 1, miss: 'It gives way under your feet.' } }, works: 'You can stand on it, and it does not tip.' },
   floor: { by: ['spread', 'stack', 'tie', 'press'], idea: /\b(dry feet|walk on)\b/, part: 'house', fixed: true, skill: 'building', hours: 7, w: 3.6, d: 3.4, tool: 'cut', roles: { floor: { need: 12, is: s => (s.flat && s.flat > 0.9 ? 1 : (s.long ?? 0) >= 0.9 && s.stiff ? 0.75 : s.sticky && s.sticky < 1 ? 0.6 : 0), counts: s => ((s.heavy ?? 0) >= 1 && s.stiff ? 2.5 : s.flat && s.stiff ? 1.5 : 1), miss: 'It sinks into the grass, and you feel the wet earth through it.' } }, works: 'It lies side by side, and it is firm and dry to stand on.' },
@@ -207,6 +227,19 @@ export function fill(f: Form, have: Have, into: Mix = {}, kept: Have = {}): { mi
   }
   return { mix, used, ...(short && { short }), ...(tool && { tool }) }
 }
+/** What goes into a part, in plain words. Each thing that is named here fits there: a test says so. A name with its form counts before the name alone. */
+const TAKES: Record<string, string> = {
+  ridge: 'a long, strong pole or log', lean: 'sticks or poles', cover: 'reeds, long grass, ferns or bark', post: 'poles or logs', long: 'poles or logs', lace: 'vines or rope', rafters: 'sticks or poles',
+  'wall body': 'logs, boards, bark, stones or sticks', fill: 'clay', floor: 'boards, flat stones or poles', leaf: 'boards or bark', step: 'flat stones, logs or stones', soft: 'long grass, ferns or leaves', legs: 'sticks or poles', posts: 'sticks or poles', 'bed frame': 'poles or boards',
+  top: 'boards, bark or flat stones', 'drawing board top': 'boards or bark', 'sign top': 'boards or bark', sides: 'boards or bark', 'fish trap weave': 'reeds, vines or sticks', light: 'lumps of resin', bells: 'stones', seat: 'boards, bark or flat stones', rope: 'ropes or vines', stones: 'stones', seal: 'clay or resin', body: 'stones, clay or wood', screen: 'sticks or poles',
+  // for the paws
+  head: 'a sharp stone', handle: 'a stick', point: 'a sharp stone', shaft: 'a pole or a log', 'digging stick shaft': 'a stick or a pole', core: 'a dark smooth stone', hammer: 'a stone', wood: 'a stick or a pole', 'board wood': 'a log', edge: 'a sharp stone or an axe', 'basket weave': 'vines, reeds or long grass', fibre: 'vines, long grass or reeds', clay: 'clay', berries: 'berries',
+}
+export const takes = (what: FormName, role: string): string => TAKES[`${what} ${role}`] ?? TAKES[role] ?? 'something else'
+/** Says that a kind of part is not there: "There is no stick in it." */
+export const noneOf = (words: string) => `There ${/^(an? |clay)/.test(words) ? 'is' : 'are'} no ${words.replace(/^an? /, '').replace(/ or an? /g, ' or ')} in it.`
+/** How much is missing, in words. part: 0 to 1, what is there. */
+export const missing = (part: number) => (part >= 0.75 ? 'Only a little is missing' : part >= 0.35 ? 'A good part is missing' : 'Most of it is missing')
 /** How much of it can be done with what is there, 0 to 1. */
 export const share = (f: Form, mix: Mix) => Math.min(1, ...Object.entries(f.roles).filter(([, r]) => !r.may && !r.stays).map(([k, r]) => (mix[k]?.has ?? 0) / r.need))
 /** How good its material is, 0 to 1. */
@@ -225,8 +258,8 @@ const NAMED: [Named, string][] = [
   ['sharp stone', 'sharp (stones?|edge|piece|flake|flint)|knife|blade|flake|cutter|edge'], ['board', 'boards?|planks?|shingles?'], ['digging stick', 'digging (stick|tool)|(sharp|pointed) (stick|pole)|digger|spade|shovel'],
   ['shavings', '(wood )?shavings?|(thin )?curls? of wood|(wood ?)?chips|splinters?'],
   ['basket', 'baskets?|bag|sack|net|pouch|backpack'], ['soft pot', '(clay |cooking )?(pots?|bowls?|cups?|jars?|jug|vessel|pan|mug|plates?|dish)'], ['berry colour', '(berry )?(colou?rs?|paint|ink|dye|juice)'],
-  ['some shelter', 'shelters?|tent|lean to|den|hideout|(row of )?leaning sticks'], ['some roof', 'sides? of (the |a |my )?roof|roofs?|roofing|thatch|(?<!to )covers?|covering'],
-  ['post', '(corner )?(posts?|pillars?|columns?)'], ['beams', 'beams?|cross ?beams?'], ['door', 'doors?|gate'], ['steps', 'steps?|stairs?'], ['floor', 'floors?|platform'], ['wall', 'walls?|(?<!on )(the )?(open )?sides?(?! of (the |a |my )?roof)'],
+  ['some shelter', 'shelters?|tent|lean to|den|hideout|(row of )?leaning (sticks|poles)|(sticks|poles) (that lean|leaning)'], ['some roof', 'sides? of (the |a |my )?roof|roofs?|roofing|thatch|(?<!to )covers?|covering'],
+  ['post', '(corner )?(posts?|pillars?|columns?)'], ['beams', 'beams?|cross ?beams?'], ['door', 'doors?|gate'], ['steps', 'steps?|stairs?'], ['floor', 'floors?|platform'], ['wall', 'walls?|(?<!on )(?<!side by )(the )?(open )?sides?(?! by side)(?! of (the |a |my )?roof)'],
   ['workbench', 'work ?(bench|table)|(bench|table) to work'], ['table', 'tables?|desk'], ['chair', 'chairs?|stools?|seats?'], ['bench', 'bench(es)?'], ['shelf', 'shel(f|ves)|rack'], ['box', '(storage )?(box|boxes|chest|crate|container)'],
   ['latrine', 'latrine|toilet|privy|outhouse'], ['garden bed', '(garden|flower|vegetable|seed|planting) ?(beds?|plot|patch|rows?)|gardens?|field|bed for (my |the |some )?(seeds|plants|vegetables)'], ['drawing board', 'drawing board|board to (draw|paint) on|easel|canvas'],
   ['fence', 'fences?|fencing|railing'], ['bird house', 'bird ?(house|box|home)|nest(ing)? box|(house|home|box) for (a |the |some )?(small |little )?birds?'], ['lantern', 'lanterns?|lamp|torch'], ['wind chime', '(wind ?)?chimes?|bells?'], ['swing', 'swing'],
@@ -243,7 +276,9 @@ export function namesIn(idea: string): { what: Named; first: boolean }[] {
   const own = all.filter(a => !all.some(b => b !== a && b.from <= a.from && b.to >= a.to && b.to - b.from > a.to - a.from)).sort((a, b) => a.from - b.from)
   // "To make a table by the bed": the first part that says more than "make" is what he means. In it the last name counts, as in "a garden fence".
   const cuts = [...words.matchAll(PART)].map(m => m.index).filter(i => !own.some(o => o.from < i && o.to > i)), parts = [0, ...cuts].map((from, i) => ({ from, to: cuts[i] ?? words.length }))
-  const main = parts.find(p => words.slice(p.from, p.to).replace(PART, ' ').replace(MAKES, ' ').trim()), isFirst = (o: { from: number }) => !!main && o.from >= main.from && o.from < main.to
+  const says = parts.find(p => words.slice(p.from, p.to).replace(PART, ' ').replace(MAKES, ' ').trim()), inPart = (p: { from: number; to: number }) => own.some(o => o.from >= p.from && o.from < p.to)
+  // "Wrap the vine round the stick to make an axe": the thing comes after "to make".
+  const main = says && !inPart(says) ? parts.find(p => /^to (make|build|form|get|become|have)\b/.test(words.slice(p.from, p.to)) && inPart(p)) ?? says : says, isFirst = (o: { from: number }) => !!main && o.from >= main.from && o.from < main.to
   return [...own.filter(isFirst).reverse().map(o => ({ what: o.what, first: true })), ...own.filter(o => !isFirst(o)).map(o => ({ what: o.what, first: false }))]
 }
 
@@ -251,25 +286,39 @@ export function namesIn(idea: string): { what: Named; first: boolean }[] {
  * What comes of it. The act and the material decide first: only a form that this act can make of this stuff is possible. His idea chooses between those: the thing that he names, then looser words.
  * undefined: nothing comes of it, and he is told what the stuff did. near: the parts of homes and the things that stand beside him.
  */
-export function meant(action: Action, have: Have, idea: string, on: string, near: { frame: boolean; cover: boolean; posts: number; beams: boolean; wall: boolean; water: boolean; tree: boolean }): FormName | undefined {
+export function meant(action: Action, have: Have, idea: string, on: string, near: { frame: boolean; frameOpen?: boolean; cover: boolean; posts: number; beams: boolean; wall: boolean; water: boolean; tree: boolean }): FormName | undefined {
   const can = (n: FormName) => form(n).by.includes(action), kinds = Object.keys(have), any = (f: (s: Stuff) => unknown) => kinds.some(k => f(stuff(k)))
   const full = (n: FormName) => !fill(form(n), have).short
   /** Enough of it is right that what he sees afterwards is about this stuff. */
   const partly = (n: FormName) => { const { mix, tool } = fill(form(n), have); return !!tool || Object.keys(mix).length > 0 || (n !== 'post' && Object.values(form(n).roles).filter(r => !r.may && !r.stays).length === 1 && !form(n).part) }
-  const words = idea.toLowerCase(), at = on.toLowerCase(), names = namesIn(idea), house = /\b(house|home|hut|cabin)\b/.test(words) && !names.some(o => o.what === 'bird house') || (!words && /post|beam|house|corner/.test(at))
+  const words = idea.toLowerCase(), at = on.toLowerCase(), names = namesIn(idea).filter(o => !(have[o.what] && !(o.what in FORMS && full(o.what as FormName))) && !(o.what === 'beams' && near.beams) && !(o.what === 'post' && near.posts >= 4)) // what stands there already, and "the sharp stone on the stick": what he holds is not what he makes
+  const house = (/\b(house|home|hut|cabin)\b/.test(words) && !names.some(o => o.what === 'bird house')) || (!names.some(o => o.first) && /\b(posts?|beams?|house|corner)\b/.test(at))
   const leafy = any(s => roofing(s) > 0), clay = kinds.length > 0 && kinds.every(k => (stuff(k).sticky ?? 0) > 0.5 && stuff(k).sticky! < 1), upright = any(s => form('post').roles.post!.is(s)), sticks = any(s => leg(s) > 0), soft = any(s => s.soft && !s.food)
   if (words && bedSides(idea, on) && !near.posts && !near.wall && !full('bed') && !kinds.every(k => stuff(k).soft)) return undefined // loose leaves hold nothing up: see #sides in trying.ts
   if (/\bbundle\b/.test(words) && action === 'tie') return undefined
+  // Sticks and poles that he brings to a shelter with open places go into it, whatever he calls that work.
+  if (near.frameOpen && !(near.frame && leafy) && !near.posts && can('frame') && sticks && /\b(shelter|lean to|leaning|hut|frame|den)\b/.test(`${words} ${at}`)) return 'frame'
   if (near.frame && kinds.length > 0 && kinds.every(k => leg(stuff(k)) > 0) && !near.posts && ['stack', 'lean', 'tie', 'hang'].includes(action) && /\b(gaps?|holes?|opening|open side|close)\b/.test(words)) return 'frame' // he closes the shelter with sticks
+  // Sticks that lean on a strong one are a shelter, also when he calls it a hut or a wall against the wind. A house stands on posts.
+  if (!near.posts && !near.frame && can('frame') && full('frame') && fill(form('frame'), have).mix.lean!.has >= 4 && ['lean', 'stack', 'tie'].includes(action) && (house || /\bwind ?(break|shield|screen)\b/.test(words) || names.some(o => o.first && o.what === 'wall')) && names.every(o => !o.first || ['wall', 'some roof', 'some shelter'].includes(o.what))) return 'frame'
+  // "The left half of the roof, poles laid across the beams": left is a side of the roof, and no wall. Without beams he hears what is missing.
+  if (names.some(o => o.what === 'some roof') && !names.some(o => o.what !== 'some roof' && o.what !== 'beams' && o.what !== 'post' && (o.first || o.what === 'wall')) && !(names.some(o => o.first && o.what === 'beams') && !near.beams) && !near.frame && !clay && can('roof') && (near.beams || near.posts >= 4)) return near.beams || !can('beams') || !full('beams') ? 'roof' : 'beams'
   let lost = false // he named a thing that cannot come of this act and this stuff
   if (words) {
     // A bed is soft stuff in a heap, or poles that are tied. Sticks that lean round a bed are a frame.
     const bed = (): FormName => (can('bed') && (full('bed') || (any(s => beam(s) > 0) && any(s => binds(s) > 0))) ? 'bed' : soft ? 'bed of leaves' : sticks && action === 'lean' ? 'frame' : 'bed of leaves')
-    const roof = (): FormName => (near.beams ? 'roof' : near.frame && leafy ? 'cover' : near.posts || house ? 'roof' : sticks || !leafy ? 'frame' : 'cover')
+    const roof = (): FormName => (near.beams ? 'roof' : near.frame && !near.posts && (leafy || !can('frame')) ? 'cover' : near.posts || house ? 'roof' : sticks || !leafy ? 'frame' : 'cover')
     const shelter = (): FormName => (near.frame && leafy ? 'cover' : sticks || !leafy ? 'frame' : 'cover')
     const is = (n: Named): FormName => (n === 'some bed' ? bed() : n === 'some roof' ? roof() : n === 'some shelter' ? shelter() : n === 'wall' && near.frame && !near.posts && leafy && !sticks && can('cover') ? 'cover' : n === 'beams' && !full('beams') && full('post') && can('post') ? 'post' : n)
     const first = names.filter(o => o.first).map(o => is(o.what)).filter(can)
     if (near.posts >= 4 && !near.beams && can('beams') && upright && /\b(on|over|across)\b.*\bposts?\b/.test(words) && !first.some(n => n !== 'post')) return 'beams'
+    if (!names.some(o => o.first)) { // he only says where it goes: over the posts, over the beams, into the opening
+      const where = `${words} ${at}`
+      if (near.posts >= 4 && !near.beams && can('beams') && upright && any(s => binds(s) > 0) && /\bposts?\b/.test(where)) return 'beams'
+      if (near.beams && can('roof') && leafy && !clay && /\b(beams?|rafters?)\b/.test(where)) return 'roof'
+      if (near.posts >= 2 && can('wall') && full('wall') && /\bbetween\b.*\bposts?\b/.test(where)) return 'wall'
+      if (near.posts >= 4 && near.wall && can('door') && !clay && full('door') && /\b(opening|entrance|way in)\b/.test(where)) return 'door'
+    }
     const own = first.find(full) ?? first.find(n => partly(n) || (n === 'cover' && leafy) || form(n).part === 'house')
     if (own) return own
     lost = names.some(o => o.first)
@@ -290,6 +339,7 @@ export function meant(action: Action, have: Have, idea: string, on: string, near
     if (near.posts >= 4 && !near.beams && upright && action !== 'weave') return 'beams'
     if (near.beams || near.posts >= 2) return 'wall'
     if (upright && ['lean', 'hit', 'press'].includes(action)) return 'post'
+    if (near.posts && sticks && !upright && ['tie', 'weave', 'stack', 'lean'].includes(action)) return 'wall'
     if (['spread', 'stack', 'tie'].includes(action)) return 'floor'
   }
   if (lost && ['tie', 'weave', 'stack', 'hang', 'dig', 'spread', 'press', 'lean'].includes(action)) return undefined
@@ -302,9 +352,9 @@ export function meant(action: Action, have: Have, idea: string, on: string, near
     case 'dig': return upright ? 'post' : kinds.length && !any(s => s.tool) ? undefined : 'garden bed'
     case 'lean': return any(leg) ? 'frame' : undefined
     case 'spread': return any(s => s.soft && !s.food) ? 'bed of leaves' : clay ? undefined : any(s => (s.flat ?? 0) > 0.9 || (s.long ?? 0) >= 0.9) ? 'floor' : undefined
-    case 'press': return clay ? 'soft pot' : any(s => s.food && s.soft) ? 'berry colour' : any(s => s.soft && !s.food) && !any(s => s.sticky) ? 'bed of leaves' : undefined
+    case 'press': return full('stone axe') ? 'stone axe' : full('spear') ? 'spear' : clay ? 'soft pot' : any(s => s.food && s.soft) ? 'berry colour' : any(s => s.soft && !s.food) && !any(s => s.sticky) ? 'bed of leaves' : undefined
     case 'stack': return any(s => s.soft && !s.food) && !any(s => s.stiff) ? 'bed of leaves' : full('figure') ? 'figure' : undefined
-    case 'weave': return any(s => s.long && s.bend) && full('basket') ? 'basket' : full('rope') ? 'rope' : 'basket'
+    case 'weave': return (any(s => s.long && s.bend) && full('basket')) || (have.vine && share(form('basket'), fill(form('basket'), have).mix) > 0.99) ? 'basket' : full('rope') ? 'rope' : 'basket'
     case 'tie': return full('stone axe') ? 'stone axe' : full('spear') ? 'spear' : near.posts >= 4 && !near.beams && upright ? 'beams' : any(s => s.sharp) && any(s => s.long) ? 'stone axe' : !own && kinds.length && kinds.every(k => fibre(stuff(k))) ? 'rope' : undefined
     case 'hit': case 'cut': return any(s => (s.heavy ?? 0) >= 1 && s.stiff) ? 'board' : sticks && any(s => s.sharp || s.hard) && !/\b(short|shorter|half|halves|two|pieces|break|snap)\b/.test(words) ? 'digging stick' : any(s => s.food && s.soft) ? 'berry colour' : any(s => s.hard && !s.tool) && kinds.every(k => stuff(k).hard) ? 'sharp stone' : undefined
     case 'rub': return any(s => s.food && s.soft) ? 'berry colour' : any(s => s.long && s.stiff) && any(s => s.hard) ? 'digging stick' : kinds.length && kinds.every(k => fibre(stuff(k))) ? 'rope' : undefined
@@ -326,7 +376,7 @@ export function nothing(act: Action, have: Have, idea = ''): string {
   const kinds = Object.keys(have), all = (f: (s: Stuff) => unknown) => kinds.length > 0 && kinds.every(k => f(stuff(k))), any = (f: (s: Stuff) => unknown) => kinds.some(k => f(stuff(k)))
   const clay = (s: Stuff) => s.sticky && s.sticky < 1
   // Short sticks that stick together at the top make no roof, and he sees why.
-  if (act === 'tie' && have.stick && any(s => binds(s)) && !any(s => beam(s)) && /\b(roof|shelter|frame|tripod|hut|house|stand|top)/i.test(idea)) return 'The sticks hold together at the top for a moment. They are short, and what stands there does not reach to your chin. Then the feet slide out, and it lies flat.'
+  if (act === 'tie' && have.stick && any(s => binds(s)) && !any(s => beam(s)) && /\b(roof|shelter|frame|tripod|hut|house|stand|top)/i.test(idea)) return 'The sticks hold together at the top for a moment. They are short, and what stands there does not reach to your chin. Then the feet slide out, and it lies flat. There is no long, strong pole or log in it.'
   if (act === 'tie') return !any(s => binds(s)) ? 'Nothing here goes round the rest and holds it. When you let go, it falls apart.' : kinds.length > 1 ? 'It is one bundle for a moment, and it is only a bundle. You open it again.' : NOTHING.tie
   if ((act === 'cut' || act === 'hit') && have.nuts && any(s => s.hard)) return 'The shells crack. The inside is pale and smells of food.'
   if (act === 'cut' && any(s => s.sharp) && any(s => !s.hard) && !any(s => s.tool && !s.sharp)) return 'The edge goes into it, and small pieces fall off. The rest is as it was.'
@@ -348,7 +398,7 @@ export const NOTHING: Record<Action, string> = {
 /** What he sees when nothing here can get hot: one piece of wood on something soft slides, two of wood get hot. */
 function cold(have: Have, act: Action, wood: number, stones: number): string {
   const kinds = Object.keys(have), one = kinds.find(k => stuff(k).long && stuff(k).stiff! > 0.5), soft = kinds.find(k => stuff(k).tinder && !stuff(k).hard)
-  if (act === 'hit') return stones > 1 ? 'The stones only make a dull sound. No spark comes.' : stones ? 'There is a dull sound. No spark comes. Only one stone is there, and it hits nothing hard.' : wood ? 'The wood knocks and stays cool. No spark comes.' : 'It makes no sound, and it stays cool. No spark comes.'
+  if (act === 'hit') return stones > 1 ? `The stones only make a dull sound. No spark comes.${have.flint ? '' : ' None of them is a dark smooth one.'}` : stones ? 'There is a dull sound. No spark comes. Only one stone is there, and it hits nothing hard.' : wood ? 'The wood knocks and stays cool. No spark comes.' : 'It makes no sound, and it stays cool. No spark comes.'
   if (act !== 'rub' && act !== 'burn') return 'All of it lies there, and it is cool. Nothing begins to burn.'
   if (one && stones) return `You rub the ${one} on the stone. The wood gets smooth there and stays cool.`
   if (one && soft) return `You rub the ${one} on the ${plainOf(soft)}. ${/s$/.test(plainOf(soft)) && !/grass$/.test(plainOf(soft)) ? 'They are' : 'It is'} soft and slide${/s$/.test(plainOf(soft)) && !/grass$/.test(plainOf(soft)) ? '' : 's'} away under it, and the wood stays cool. No other wood is there that it rubs on.`

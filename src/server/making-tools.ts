@@ -24,7 +24,7 @@ const DRAW = tool('draw', `Draw a picture on something flat, with something that
 })
 
 const UNCLEAR: Record<string, string> = {
-  minutes: 'how long', hours: 'how long', metres: 'how far', degrees: 'how far you turn', turn_degrees: 'how far you turn', how_many: 'how many', number: 'which wish', day: 'which day', place: 'which place', target: 'where to, or at what', thing: 'which thing', things: 'which things', on: 'on what',
+  minutes: 'how long', hours: 'how long', metres: 'how far', degrees: 'how far you turn', turn_degrees: 'how far you turn', how_many: 'how many', number: 'which wish', steps: 'which steps', done: 'which steps', day: 'which day', place: 'which place', target: 'where to, or at what', thing: 'which thing', things: 'which things', on: 'on what',
   where: 'where', animal: 'which animal', name: 'which name', title: 'which title', words: 'which words', text: 'which words', entry: 'which words', action: 'what you do', about: 'about whom', when: 'when',
 }
 /** What he is told when Claude left something out, or sent something that nobody can read. In his words, not in ours. */
@@ -74,7 +74,7 @@ export function make(world: World, name: string, input: Record<string, unknown>)
     case 'try': {
       const things = input.things ?? []
       if (!Array.isArray(things) || !things.every(p => typeof p === 'string') || things.length > 12) throw new TypeError(unclear('things'))
-      return world.repeats(str('action'), m.tries.attempt({ action: str('action'), things: things as string[], on: may('on'), where: may('where'), idea: may('idea')?.slice(0, 200) }), [...things, may('on')].join())
+      return world.repeats(str('action'), m.tries.attempt({ action: str('action'), things: things as string[], on: may('on'), where: may('where'), idea: may('idea')?.slice(0, 200) }), things.join())
     }
     case 'go_on': return m.tries.goOn(may('thing'), count('hours', 0.25, 4))
     case 'take_apart': return m.tries.takeApart(str('thing'))

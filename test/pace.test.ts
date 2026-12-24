@@ -10,8 +10,8 @@ import { Journal } from '../src/server/journal.ts'
 import { Memory } from '../src/server/memory.ts'
 import { Mind } from '../src/server/mind.ts'
 import { World } from '../src/server/world.ts'
-import { HOUR } from '../src/shared/clock.ts'
-import { STARTLED } from '../src/shared/state.ts'
+import { DAY, HOUR } from '../src/shared/clock.ts'
+import { poseAt, STARTLED, walkEnd } from '../src/shared/state.ts'
 import { Virtual } from '../tools/virtual.ts'
 import './home.ts' // always the same land
 
@@ -44,4 +44,18 @@ test('when no sleep comes he hears only that, and it does not count as a sleep',
   const did = journal.steps.find(s => s.kind === 'thought')!.did![0]!
   assert.equal(did.result, 'You lie still with closed eyes, but no sleep comes. You are wide awake.'); assert.equal(did.ok, false)
   assert.equal(w.state.activity.kind, 'idle'); assert(!w.state.events.some(e => /^(Fell|Went to sleep)/.test(e.text)))
+})
+
+test('while somebody looks in he walks some steps round between two thoughts, and is back before the next one', async t => {
+  const at = Date.UTC(2027, 0, 1) + 9 * HOUR, clock = new Virtual(at), w = new World(mkdtempSync(join(tmpdir(), 'ai-stroll-')), clock.now, clock), s = () => w.state; t.after(() => w.stop())
+  Object.assign(w.state, { woke: at, events: [{ at, text: 'Walked to the lake' }], activity: { kind: 'idle', start: at - 5000 } }); Object.assign(w.state.body, { food: 80, water: 80, warm: 80 })
+  const { x, z, heading } = s(); let far = 0, went = 0
+  for (let i = 0; i < 12; i++) {
+    const from = clock.now(); if (!w.stroll(25_000)) continue
+    went++; const a = s().activity; assert(a.kind === 'walk' && a.about && walkEnd(a) <= from + 25_000, 'it ends before the next thought')
+    for (let k = from; k < walkEnd(a); k += 300) { const p = poseAt(s(), k); far = Math.max(far, Math.hypot(p.x - x, p.z - z)) }
+    await clock.run(from + 25_000); assert.deepEqual([s().x, s().z, s().heading], [x, z, heading]); assert.deepEqual(s().activity, { kind: 'idle', start: at - 5000 })
+  }
+  assert(went >= 4, `went: ${went}`); assert(far > 1 && far < 5, `far: ${far}`); assert.equal(s().events.filter(e => /^Walked/.test(e.text)).length, 1, 'it is no act of his'); assert.doesNotMatch(w.describe(), /[Ww]alked (to|about|round)/)
+  assert.equal(w.stroll(3000), false, 'too short'); w.state.body.sick = clock.now() + DAY; assert.equal(w.stroll(25_000), false, 'one who is ill stands still')
 })

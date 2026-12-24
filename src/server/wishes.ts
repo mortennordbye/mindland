@@ -5,6 +5,8 @@ import { LOW, type Needs } from '../shared/state.ts'
 import { load, save } from './keep.ts'
 import { Shelf } from './shelf.ts'
 
+/** One step of his plan, in his own words. done: he said so. */
+export type PlanStep = { text: string; done?: true }
 export type Wish = {
   id: number; at: number; text: string
   when: string // his own words for when it comes back, or empty
@@ -12,8 +14,12 @@ export type Wish = {
   is: 'open' | 'done' | 'dropped'
   ended: number | null
   met: number // when it last came to him
+  plan?: PlanStep[] // the way to it. Older lives have none
+  works?: true // it is what he works on now. At most one wish has this
 }
 export const MOST_OPEN = 7
+export const MOST_STEPS = 8 // more is a list to say again and again, and no plan
+const STEP_LONG = 120
 const BODY: [keyof Needs, RegExp][] = [['warm', /\b(warm\w*|cold|fire|bed|shelter|roof|dry place)\b/i], ['food', /\b(food|eat|belly|hungry|hunger|roots?|nuts?|berries|fish|grubs?|herbs?|mushrooms?)\b/i], ['water', /\b(drink|water|thirst\w*)\b/i], ['sleep', /\b(sleep|bed)\b/i]]
 const LONG = 300, AGAIN = 6 * HOUR
 const ENDED = 60 // so many that are over stay in this file
@@ -80,6 +86,33 @@ export class Wishes {
     this.#save()
     return w
   }
+  /** The one that he works on now, when it has a plan. */
+  get working(): Wish | undefined { return this.open.find(w => w.works && w.plan?.length) }
+  /** He works on this one now, and on no other. */
+  #works(w: Wish) { for (const o of this.#f.wishes) if (o !== w) delete o.works; w.works = true }
+  /** A new plan takes the place of the old one. A step with the same words stays done. works: this is what he works on now. */
+  plan(w: Wish, steps: readonly PlanStep[], works = true) {
+    const done = new Set((w.plan ?? []).filter(s => s.done).map(s => plain(s.text))), plan = steps.map(s => ({ ...s, text: s.text.trim().slice(0, STEP_LONG) })).filter(s => s.text).slice(0, MOST_STEPS)
+    if (plan.length) w.plan = plan.map(s => (s.done || done.has(plain(s.text)) ? { text: s.text, done: true } : { text: s.text }))
+    else { delete w.plan; delete w.works }
+    if (works && w.plan) this.#works(w)
+    this.#save()
+  }
+  /** These steps are done, he says. The numbers are the ones that he sees. It gives the steps that were not done before. */
+  stepsDone(w: Wish, numbers: readonly number[]): PlanStep[] {
+    const now = (w.plan ?? []).filter((s, i) => !s.done && numbers.includes(i + 1))
+    for (const s of now) s.done = true
+    if (w.plan) this.#works(w)
+    this.#save()
+    return now
+  }
+  workOn(w: Wish) { this.#works(w); this.#save() }
+  /** The plan as he reads it. What is done is done because he said so. */
+  sayPlan(w: Wish): string {
+    const plan = w.plan ?? [], next = plan.findIndex(s => !s.done)
+    return `What you work on now is wish ${w.id}: ${w.text}\nYour plan for it:\n${plan.map((s, i) => `${i + 1}. ${s.text}${s.done ? ' (done)' : ''}`).join('\n')}\n${next < 0 ? 'You called each step of it done.' : `The first step that is not done: ${plan[next]!.text}`}`
+  }
+
   /** The old wish that makes room for this one, or undefined. Only for what his body needs now, and never one that is itself about his body or that waits for its hour. */
   gives(text: string, n: Needs): Wish | undefined {
     const needed = BODY.some(([k, words]) => n[k] < (k === 'warm' ? 48 : LOW) && words.test(text))
@@ -87,7 +120,10 @@ export class Wishes {
   }
   change(w: Wish, text: string | undefined, when: string | undefined, now: number, born: number, away = 0) {
     const twin = text ? this.same(text) : undefined
-    if (twin && twin !== w) this.end(twin, 'dropped', now) // now they are one
+    if (twin && twin !== w) { // now they are one
+      if (twin.plan && !w.plan) { w.plan = twin.plan; if (twin.works) this.#works(w) }
+      this.end(twin, 'dropped', now)
+    }
     if (text) w.text = text.slice(0, LONG)
     if (when !== undefined) { w.when = when.slice(0, 80); w.due = timeOf(when, now, born, away) }
     w.met = now
@@ -95,12 +131,13 @@ export class Wishes {
   }
   end(w: Wish, is: 'done' | 'dropped', now: number) {
     w.is = is; w.ended = now
+    delete w.works // the steps stay only for the page behind the scenes
     const over = this.#f.wishes.filter(w => w.is !== 'open')
     if (over.length > ENDED) this.#f.wishes = this.#old.put(over.slice(0, ENDED / 2), this.#f.wishes)
     this.#save()
   }
 
-  say(w: Wish, born: number) { return `${w.id}. ${w.text} (since day ${dayNumber(born, w.at)}${w.when ? `, for: ${w.when}` : ''})` }
+  say(w: Wish, born: number) { return `${w.id}. ${w.text} (since day ${dayNumber(born, w.at)}${w.when ? `, for: ${w.when}` : ''}${w.plan && !w.works ? ', with a plan that waits' : ''})` }
 
   /** Does he mean this wish for one of the people who speak? */
   #calls(w: Wish, names: string[]) { const when = plain(w.when); return w.due === null && !!w.when && names.some(n => (n && !NO_NAME.has(plain(n).trim()) && when.includes(plain(n))) || / (someone|somebody|anyone|anybody|voice|visitor) /.test(when)) }

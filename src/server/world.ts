@@ -32,7 +32,7 @@ import { plainOf, STUFF, stuff, stuffIn } from '../shared/craft.ts'
 import { ends, freshBody, spared } from '../shared/body.ts'
 import { inside, type Heart } from '../shared/senses.ts'
 import { Making } from './making.ts'
-import { ASLEEP, awakeHours, BURSTS, cutShort, DROPS, FAILED, feelingOf, funAt, held, live, LOW, needs, pathLength, PER_SLEEP, poseAt, reliefHours, rested, roundAt, STARTLED, STEP, walkEnd, whyNow, wideAwake, type Item, type Row, type State, type Stroke, type Waits } from '../shared/state.ts'
+import { ASLEEP, awakeHours, BURSTS, cutShort, DROPS, FAILED, feelingOf, funAt, held, live, LOW, needs, pathLength, PER_SLEEP, poseAt, reliefHours, rested, roundAt, SPEED, STARTLED, STEP, walkEnd, whyNow, wideAwake, type Item, type Row, type State, type Stroke, type Waits } from '../shared/state.ts'
 
 const REACH = 1.3, RISES = 900 // so long he needs to get up from the grass
 /** How each sleep begins in what happened. */
@@ -373,7 +373,7 @@ export class World extends EventEmitter {
     const s = this.state, now = this.now()
     if (now - (s.known[name] ?? -Infinity) > 3 * HOUR) { this.#touch(2); s.fun = { at: now, level: Math.min(100, funAt(s, now) + much) } }
     s.known[name] = now
-    const all = Object.entries(s.known).filter(([name]) => !/^(ate|well|ill) /.test(name)) // how a food was for him he keeps
+    const all = Object.entries(s.known).filter(([name]) => !/^(ate|well|ill|saw) /.test(name)) // how a food was for him he keeps, and what he noticed
     if (all.length > KEEP_KNOWN) delete s.known[all.reduce((a, b) => (b[1] < a[1] ? b : a))[0]] // each letter has its own name
   }
 
@@ -389,6 +389,7 @@ export class World extends EventEmitter {
     this.#live()
     if (this.state.died) return
     const a = this.state.activity
+    if (a.kind === 'walk' && a.about) { this.state.activity = { kind: 'idle', start: this.#stood }; this.changed(); if (!this.#must()) this.#free(); return } // he stands where he stood before
     if (a.kind === 'walk') {
       const p = poseAt(this.state, walkEnd(a) + 1)
       Object.assign(this.state, { x: p.x, z: p.z, heading: p.heading, activity: { kind: 'idle' } })
@@ -645,6 +646,29 @@ export class World extends EventEmitter {
     this.changed()
     if (short) return `You walked some steps to ${name}. Then your legs gave way, and you are not there yet.`
     return left > 3 && !long && name !== 'another spot' ? `You walked towards ${name}. You found no way to go nearer.` : `You walked to ${name}.`
+  }
+  #stood = 0 // since when he stands at that spot
+  /** Between two thoughts he walks some steps round and comes back to the same spot, turned as before, so all that he knows about what lies near him stays true. It is no act of his: no event, and nobody tells him.
+   *  ms: so much time is free. */
+  stroll(ms: number): boolean {
+    const s = this.state, now = this.now(), n = needs(s, now)
+    if (s.activity.kind !== 'idle' || this.alone || s.died || s.waits || s.unheard.length || s.body.sick || stepOf(s) !== 'well' || n.sleep < 15 || s.built.some(b => b.held) || homeAt(s.built, s.x, s.z)) return false
+    const land = walkable(s.built), from: Pt = [s.x, s.z], turn = Math.random() < 0.5 ? 1 : -1, way: Pt[] = [from]
+    const tempo = 0.55, most = ((ms / 1000 - 2) * tempo * SPEED), size = Math.min(2.6, most / 5) * (0.7 + 0.3 * Math.random()), first = s.heading + turn * (0.3 + 0.6 * Math.random())
+    if (size < 0.7) return false
+    for (const [k, far] of [[0, 1], [0.9, 1.35], [1.8, 1]] as const) { // a round, not to and fro
+      const to: Pt = [from[0] + Math.sin(first + turn * k) * size * far, from[1] + Math.cos(first + turn * k) * size * far]
+      if (land.blocked(...to)) return false
+      way.push(to)
+    }
+    way.push(from)
+    for (let i = 1; i < way.length; i++) for (let k = 0.1; k < 1; k += 0.1) if (land.blocked(way[i - 1]![0] + (way[i]![0] - way[i - 1]![0]) * k, way[i - 1]![1] + (way[i]![1] - way[i - 1]![1]) * k)) return false
+    way.push([from[0] + Math.sin(s.heading) * 0.02, from[1] + Math.cos(s.heading) * 0.02])
+    if (pathLength(way) > most) return false
+    this.#stood = s.activity.start ?? now
+    s.activity = { kind: 'walk', path: way, start: now, to: '', tempo, about: true }
+    this.#arm(); this.changed()
+    return true
   }
   /** He stands, and does not turn. */
   #still(): Pt[] { const { x, z, heading } = this.state; return [[x, z], [x + Math.sin(heading) * 0.001, z + Math.cos(heading) * 0.001]] }
@@ -930,7 +954,7 @@ export class World extends EventEmitter {
       if (seen.length) s.seen = { ...s.seen, news: rest(s.seen.news, seen) }
       if (this.#byItself === own) this.#byItself = ''
       this.#low = low
-      this.wild.told(); this.habits.told()
+      this.wild.told(); this.habits.told(); this.making.tries.told()
     }
     const where = (x: number, z: number) => `${Math.hypot(x - s.x, z - s.z).toFixed(1)} m, ${sideOf(s, x, z)}`
     const now = this.now(), n = needs(s, now), body = s.body
