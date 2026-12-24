@@ -6,7 +6,8 @@ import { stuff } from '../shared/craft.ts'
 import { CROPS, deckY, design, done, HIGH, homesOf, HU, HV, level, outOf, partOf, ROPE, hash, standing, swingAngle, within, type Built, type Crop, type Home } from '../shared/made.ts'
 import type { Drawing, Row, State } from '../shared/state.ts'
 import { air, material, NO_MIRROR, tinted } from './garden.ts'
-import { goodsKey, heap, LEAF, piece } from './goods.ts'
+import { rolls } from '../shared/apart.ts'
+import { goodsKey, heap, LEAF, piece, REED, STRAW } from './goods.ts'
 import { Hearth, inPaw } from './hearth.ts'
 import { covers, housePart, madeOf, shelterPart } from './home.ts'
 import { BARK, DARK, LIGHT, lying, ONE, Parts, turned, UP, type Kind, type Made as Shapes, type V3 } from './parts.ts'
@@ -28,6 +29,19 @@ function soft(o: Parts, of: string, w: number, d: number, y: number) {
   if (of === 'fern') return // copies of the real fern, see covers()
   if (of === 'grass' || of === 'reed') for (let i = 0; i < 16; i++) { const a = o.rr(0, 6.28); o.thatch(0.3, 0.5, [o.rr(-0.5, 0.5) * (w - 0.3) - Math.sin(a) * 0.2, y + 0.03 + i * 0.004, o.rr(-0.5, 0.5) * (d - 0.3) - Math.cos(a) * 0.2], [-H + 0.12, a, 0], of === 'reed' ? [0xa9985a, 0x8f8a4e] : [0xb3a05a, 0x9c9148, 0xc4ae6a], 12) }
   else for (let k = 0; k < 6; k++) o.leaves(40, () => { const x = o.rr(-1, 1), z = o.rr(-1, 1); return { p: [(x * w) / 2, y + 0.11 * Math.max(0, 1 - x * x) * Math.max(0, 1 - z * z) * o.rnd() + 0.015, (z * d) / 2], r: [o.rr(-0.5, 0.5), o.rr(0, 6), o.rr(-0.5, 0.5)], s: 0.13 } }, LEAF)
+}
+
+/** A mat that he carries: strands in a roll along x, with a tie near each end. Loose leaves are an armful. */
+function rolled(o: Parts, b: Built) {
+  const of = madeOf(b, 'soft'), L = 0.7
+  if (!rolls(b)) return heap(o, { [stuff(of) ? of : 'leaves']: { n: 9, old: 0, wet: 0 } }, 0.9, true)
+  const tone = of === 'reed' ? REED : STRAW
+  const sheet = new THREE.PlaneGeometry(L, 1, 1, 96), a = sheet.attributes.position!, TURNS = 4.2, at = (k: number) => { const w = k * TURNS * 6.283, r = 0.018 + 0.08 * k; return [0.11 + r * Math.sin(w), r * Math.cos(w)] as const }
+  for (let i = 0; i < a.count; i++) { const [y, z] = at(a.getY(i) + 0.5); a.setXYZ(i, a.getX(i), y, z) }
+  sheet.computeVertexNormals(); o.plain(sheet, tone[3 % tone.length]!)
+  for (let i = 0; i < 150; i++) { const [y, z] = at(0.01 + (0.99 * i) / 150); o.plain(new THREE.CylinderGeometry(0.0045, 0.0045, L * o.rr(0.95, 1.05), 5), tone[Math.floor(o.rnd() * tone.length)]!, [o.rr(-0.01, 0.01), y, z], [0, o.rr(-0.02, 0.02), H]) } // the strands go along it, round and round
+  for (let i = 0; i < 9; i++) o.plain(new THREE.TorusGeometry(0.093, 0.0035, 4, 26), tone[(i * 2) % tone.length]!, [(i - 4) * 0.075, 0.11, 0], [0, H, 0]) // and others go across them
+  for (const s of [-1, 1]) o.plain(new THREE.TorusGeometry(0.097, 0.0075, 6, 26), 0x7a6236, [s * 0.2, 0.11, 0], [0, H, 0])
 }
 
 /** The model of one thing. It stands on y 0 and looks to +z. */
@@ -448,6 +462,7 @@ export class Made {
       if (held) { // a long one is small, as if it is in parts
         o.begin(held, new THREE.Matrix4())
         if (held.what === 'bridge') for (let i = 0; i < 6; i++) o.board(0.9, 0.04, 0.12, [0, 0.05 + Math.floor(i / 3) * 0.05, (i % 3 - 1) * 0.13])
+        else if (held.what === 'bed of leaves') rolled(o, held)
         else model(o, { ...held, x: 0, z: 0, turn: 0 })
       } else if (key) heap(o, Object.fromEntries(Object.entries(goods).map(([k, b]) => [k, { ...b, n: Math.min(6, b.n) }])), 0.75, true)
       o.into(g, this.#m)

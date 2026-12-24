@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { blocked, waterNear, type Pt } from '../shared/land.ts'
 import { DAY, HOUR } from '../shared/clock.ts'
-import { STUFF, type Skill } from '../shared/craft.ts'
+import { list, STUFF, stuff, type Skill } from '../shared/craft.ts'
 import { landmarksNear } from '../shared/landmarks.ts'
 import { placeCalled } from '../shared/seen.ts'
 import { cook, design, distanceTo, done, homeAt, homesOf, inPot, onDeck, partOf, placeFor, placesOf, practise, roofed, skillAt, standOf, STEPS, WALL_PLACES, type Built, type Food } from '../shared/made.ts'
@@ -11,6 +11,8 @@ import { words } from './memory.ts'
 import { Pages, type Page } from './pages.ts'
 import { called, Trying } from './trying.ts'
 import { does, isOwn, seatHere } from '../shared/own.ts'
+import { isMat, matCalled, onBed, rolls, weighs } from '../shared/apart.ts'
+import { restsOn } from '../shared/clothes.ts'
 
 /** What the body lends to this file. */
 export type Body = {
@@ -87,7 +89,7 @@ export class Making {
   heavy() { const b = this.held(); return b && !(isOwn(b) && does(b).small) ? b.name : '' }
   find(name: string): Built | undefined {
     const n = plain(name), all = this.#s.built.filter(b => !b.held), hit = all.filter(b => plain(b.name) === n)
-    const found = hit.length ? hit : all.filter(b => (n.includes(' ') && /^\W/.test(plain(b.name).startsWith(n) ? plain(b.name).slice(n.length) : 'x')) || b.what === n || called(b) === n || `${b.what} "${plain(b.name)}"` === n)
+    const found = hit.length ? hit : all.filter(b => (n.includes(' ') && /^\W/.test(plain(b.name).startsWith(n) ? plain(b.name).slice(n.length) : 'x')) || b.what === n || called(b) === n || matCalled(b, n) || `${b.what} "${plain(b.name)}"` === n)
     return found.sort((a, b) => this.#near([a.x, a.z]) - this.#near([b.x, b.z]))[0]
   }
   stand(b: Built): Pt { return standOf(b, this.#s) }
@@ -108,21 +110,31 @@ export class Making {
   pickUp(b: Built): string {
     const s = this.#s
     if (distanceTo(b, ...this.#me()) > REACH) return `The ${b.name} is too far away to reach.`
-    if (b.site || b.what === 'mailbox' || (design(b.what).fixed ?? false) || b.what === 'bed of leaves' || b.what === 'fish trap') return `The ${called(b)} stays where it is. You cannot carry it.`
+    if (b.site || b.what === 'mailbox' || (design(b.what).fixed ?? false) || b.what === 'fish trap') return `The ${called(b)} stays where it is. You cannot carry it.`
     if (b.left > 0) return `The ${b.name} is not done. It would fall apart.`
     const no = this.#cannotMove(b) || this.tries.own.stays(b)
     if (no) return no
+    if (isMat(b)) {
+      const a = s.activity
+      if (a.kind === 'sleep' ? a.on === b.id : a.kind === 'rest' && restsOn(s, s, a.on) === b) return `You ${a.kind === 'sleep' ? 'lie' : 'sit'} on the ${b.name}.`
+      if (weighs(b) > this.tries.room - this.tries.load + 1e-6) return `Your paws are full. The ${b.name} is too much on top of it.`
+    }
     s.built = s.built.map(o => (o === b ? { ...b, held: true as const } : o))
     s.holding = b.id
     this.#b.changed(`Picked up the ${b.name}`)
+    if (isMat(b)) return rolls(b) ? `You rolled up the ${b.name}, and you hold it now.` : `You took up the ${b.name}, and you hold it in your arms now.`
     return `You hold the ${b.name}.`
   }
   #cannotMove(b: Built): string {
     const s = this.#s, on = s.items.find(i => i.on === b.id) ?? (b.what === 'bridge' ? s.items.find(i => i.id !== s.holding && onDeck(b, i.x, i.z)) : undefined)
     if (on) return `The ${on.name} lies on the ${b.name}.`
+    const over = onBed(s.heaps, b).flatMap(h => Object.entries(h.has))
+    if (over.length) return `The ${list(over.map(([k, o]) => (o.n > 1 ? stuff(k).many : stuff(k).one)))} ${over.length > 1 || over[0]![1].n > 1 ? 'lie' : 'lies'} on the ${b.name}.`
     if (s.heaps.some(h => h.in === b.id)) return `There are things in the ${b.name}. It is too heavy.`
     return b.what === 'bridge' && onDeck(b, s.x, s.z) && Math.hypot(b.x - s.x, b.z - s.z) < design(b.what).d / 2 - 0.1 ? `You stand on the ${b.name}.` : ''
   }
+  /** Does he mean the mat that he carries? */
+  holdsMat(name: string) { const b = this.held(); return !!b && matCalled(b, name) }
   /** turn: degrees. At 0 it faces him. */
   putDown(turn: number): string {
     const s = this.#s, b = this.held()!, to = placeFor(b, s.built, s, (turn * Math.PI) / 180, this.#goals())
@@ -131,6 +143,7 @@ export class Making {
     s.holding = null
     this.#b.face([to.x, to.z])
     this.#b.changed(`Put down the ${b.name}`)
+    if (isMat(b)) { const home = homeAt(s.built, to.x, to.z); return `The ${b.name} lies ${home && (home.kind === 'shelter' || roofed(home)) ? `in your ${home.kind}` : 'there'} now.` }
     return `The ${b.name} stands ${b.what === 'bridge' ? 'over the water' : 'there'} now.`
   }
 

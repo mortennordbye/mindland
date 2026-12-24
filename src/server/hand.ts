@@ -15,6 +15,7 @@ import { sourcesNear } from '../shared/nature.ts'
 import { isLight, rainAt, snowfall, sunAt, wetness, yearAt, yearDay } from '../shared/seasons.ts'
 import { knownPlaces } from '../shared/seen.ts'
 import { feelingOf, poseAt, type Item, type State } from '../shared/state.ts'
+import { back, isMat, onBed, openHeap } from '../shared/apart.ts'
 import { called } from './begun.ts'
 import type { Journal } from './journal.ts'
 import { unsaved } from './keep.ts'
@@ -46,7 +47,7 @@ const get = (s: State, r: Ref): Piece | undefined => { const o = listOf(s, r.lis
 function bundle(s: State, p: Piece): Piece[] {
   if (p.list !== 'built') return [p]
   const bed = p.o.what === 'garden bed' ? s.built.filter(b => b.what === 'garden bed').findIndex(b => b.id === p.o.id) : -1
-  return [{ ...p, ...(bed >= 0 && { rows: s.rows.slice(bed * 3, bed * 3 + 3) }) }, ...s.heaps.filter(h => h.in === p.o.id).map(o => ({ list: 'heaps' as const, o })), ...s.items.filter(i => i.on === p.o.id).map(o => ({ list: 'items' as const, o }))]
+  return [{ ...p, ...(bed >= 0 && { rows: s.rows.slice(bed * 3, bed * 3 + 3) }) }, ...[...s.heaps.filter(h => h.in === p.o.id), ...onBed(s.heaps, p.o)].map(o => ({ list: 'heaps' as const, o })), ...s.items.filter(i => i.on === p.o.id).map(o => ({ list: 'items' as const, o }))]
 }
 const main = (h: Heap) => Object.entries(h.has).sort((a, b) => b[1].n * stuff(b[0]).kg - a[1].n * stuff(a[0]).kg)[0]?.[0] ?? 'stick'
 /** A name without what could close a quote or a sentence. */
@@ -163,7 +164,7 @@ const liesAt = (s: State, g: Sign) => s.holding !== g.of && [...s.items, ...s.he
 export type Ask = { act: string; of?: string; x?: number; z?: number; what?: string; n?: number; words?: string; gift?: boolean; sure?: boolean }
 type Ctx = { hand: Hand; s: State; now: number; ask: Ask; p?: Piece; at?: { x: number; z: number }; deed: Deed }
 type Act = {
-  label: string; on: 'thing' | 'pocket' | 'place' | 'sky'
+  label: string; named?(p: Piece): string; on: 'thing' | 'pocket' | 'place' | 'sky'
   why?(c: Omit<Ctx, 'deed'>): string | undefined // why it cannot be done with this thing now, for the owner. "-" leaves it out of the menu
   destroys?: true // it asks once more, and a copy is kept
   sky?: SkyKind
@@ -172,13 +173,16 @@ type Act = {
 const still = (s: State, p: Piece) => (p.list === 'built' && p.o.what === 'mailbox' ? 'The mailbox stays. It is the way for letters.' : undefined), whole = (p: Piece) => (p.list === 'built' && (p.o.site || p.o.what === 'bridge' || p.o.what === 'fish trap') ? 'It is a part of the place, and cannot be carried away.' : undefined)
 /** One who is so weak needs all that he has, and no worse weather. */
 const isWeak = ({ body: b }: State) => b.health < 45 || b.sick > 0 || b.fade > 0 || b.warm < 20 || b.food < 12 || b.water < 12, WEAK = 'He is weak now. Leave him alone until he is better.'
+/** What comes out of the made things in a heap. A tool lies there as worn as he used it, when he has no other one with him. */
+const opens = (s: State, h: Heap) => openHeap(h.has, s.ways, k => (s.carry[k] ? 0 : s.used[k] ?? 0))
+const labelOf = (a: Act, p?: Piece) => (p && a.named?.(p)) ?? a.label
 const sky = (label: string, kind: SkyKind, text: string, why: Act['why'] = () => undefined): Act => ({ label, on: 'sky', sky: kind, why, do: ({ hand }) => { hand.send(kind); return text } })
 
 export const ACTS: Record<string, Act> = {
   take: { label: 'Take', on: 'thing', why: ({ s, p }) => still(s, p!) ?? whole(p!), do: c => c.hand.take(c) },
   move: { label: 'Move', on: 'thing', why: ({ s, p }) => still(s, p!) ?? whole(p!), do: c => c.hand.move(c) },
   hide: { label: 'Hide', on: 'thing', why: ({ s, p }) => still(s, p!) ?? whole(p!), do: c => c.hand.hide(c) },
-  break: { label: 'Break', on: 'thing', destroys: true, why: ({ s, p }) => (p!.list === 'heaps' || (p!.list === 'items' && !SOFT.test(p!.o.id)) || (p!.list === 'built' && p!.o.what === 'bed of leaves') ? '-' : still(s, p!)), do: c => c.hand.break(c) },
+  break: { label: 'Break', named: p => (p.list === 'items' ? 'Break' : 'Take apart'), on: 'thing', destroys: true, why: ({ s, p }) => { if (p!.list === 'heaps') { const o = opens(s, p!.o); return !o ? '-' : 'no' in o ? o.no : undefined } return p!.list === 'items' && !SOFT.test(p!.o.id) ? '-' : still(s, p!) }, do: c => c.hand.break(c) },
   burn: { label: 'Burn', on: 'thing', destroys: true, why: ({ s, p }) => (burns(p!) ? still(s, p!) : '-'), do: c => c.hand.burn(c) },
   put: { label: 'Put here', on: 'place', do: c => c.hand.put(c) },
   back: { label: 'Put it here', on: 'pocket', do: c => c.hand.out(c) },
@@ -230,7 +234,7 @@ export class Hand {
   show(of?: string, s = this.#s, now = this.#now) {
     const h = s.hand ?? freshHand(), today = this.#today(s, now), c = { hand: this, s, now, ask: { act: '' } }
     const p = of ? this.#piece(of, s) : undefined
-    const label = (on: Act['on'], p?: Piece) => Object.entries(ACTS).filter(([, a]) => a.on === on).map(([act, a]) => ({ act, label: a.label, no: a.why?.({ ...c, ...(p && { p }) }) })).filter(a => a.no !== '-')
+    const label = (on: Act['on'], p?: Piece) => Object.entries(ACTS).filter(([, a]) => a.on === on).map(([act, a]) => ({ act, label: labelOf(a, p), no: a.why?.({ ...c, ...(p && { p }) }) })).filter(a => a.no !== '-')
     return {
       ...(of && { of, name: p ? big(nameOf(s, p)) : '', acts: p ? label('thing', p) : [] }), sky: label('sky'), put: GIFTS,
       pocket: h.pocket.map(o => ({ id: o.id, name: o.name })), waits: this.#waits.map(w => w.text), today, most: A_DAY,
@@ -259,8 +263,8 @@ export class Hand {
     if (p) { this.#free(p); if (ask.act !== 'move' || far(at!, p.o) > 30) this.#harm(ask.act, p) }
     if (ask.act === 'burn') this.#mayBurn(p!)
     // Questions first. One yes is for all of them.
-    const asks: string[] = [], strange = a.on !== 'sky', hits = p && a.destroys ? [p, ...(ask.act === 'burn' ? reach(s, p) : [])] : [], made = hits.filter(o => o.list === 'built' && o.o.what !== 'mailbox')
-    if (made.length) asks.push(ask.act === 'burn' ? `He made ${nameOf(s, made[0]!) === nameOf(s, p!) ? 'this' : `the ${nameOf(s, made[0]!)}`} with his own paws. The fire begins small, and he can put it out.${hits.length > 1 ? ` It can go over to: ${andList([...new Set(hits.slice(1).map(o => `the ${nameOf(s, o)}`))].slice(0, 6))}.` : ' Nothing else touches it.'} A copy of his life is kept first. Burn it?` : `He made the ${nameOf(s, p!)} with his own paws. It falls into its parts, and a copy of his life is kept first. Break it?`)
+    const asks: string[] = [], strange = a.on !== 'sky', hits = p && a.destroys ? [p, ...(ask.act === 'burn' ? reach(s, p) : [])] : [], made = hits.filter(o => (o.list === 'built' && o.o.what !== 'mailbox') || (o.list === 'heaps' && ask.act === 'break'))
+    if (made.length) asks.push(ask.act === 'burn' ? `He made ${nameOf(s, made[0]!) === nameOf(s, p!) ? 'this' : `the ${nameOf(s, made[0]!)}`} with his own paws. The fire begins small, and he can put it out.${hits.length > 1 ? ` It can go over to: ${andList([...new Set(hits.slice(1).map(o => `the ${nameOf(s, o)}`))].slice(0, 6))}.` : ' Nothing else touches it.'} A copy of his life is kept first. Burn it?` : p!.list === 'heaps' ? `This takes the ${this.#opened(p!.o)} apart, and only some of the material is still good. A copy of his life is kept first. Take it apart?` : `He made the ${nameOf(s, p!)} with his own paws. It falls into its parts, and a copy of his life is kept first. Take it apart?`)
     // What waits comes too, so it counts already. Then nobody is asked again when it happens.
     const today = this.#today() + (was ? 0 : this.#waits.filter(w => w.ask.act !== 'undo').length)
     if (strange && today >= A_DAY) asks.push(`Today he has ${today} strange things to wonder about already. More on one day can make him afraid. Do it all the same?`)
@@ -269,7 +273,7 @@ export class Hand {
     // Nothing comes or goes before his eyes.
     const spots = a.on === 'sky' ? [] : [...(p ? [spotOf(s, p)] : []), ...(at && ask.act !== 'burn' ? [at] : [])]
     if (spots.some(o => this.#looksAt(o))) {
-      const text = `${a.label}: ${p ? `the ${nameOf(s, p)}` : ask.act === 'put' ? this.#words(ask) : `the ${s.hand?.pocket.find(o => o.id === ask.what)?.name ?? 'thing'} from your pocket`}`
+      const text = `${labelOf(a, p)}: ${p ? `the ${nameOf(s, p)}` : ask.act === 'put' ? this.#words(ask) : `the ${s.hand?.pocket.find(o => o.id === ask.what)?.name ?? 'thing'} from your pocket`}`
       if (!was) this.#wait({ ask: { ...ask, sure: true }, key: this.#key(ask), until: now + WAITS, text, made: made.map(o => o.o.id) })
       return { waits: 'He looks there now. It happens as soon as he looks away.' }
     }
@@ -315,7 +319,7 @@ export class Hand {
   #harm(act: string, p: Piece) {
     const s = this.#s, b = s.body, now = this.#now, cold = yearAt(now, s).warm < 0
     if (isWeak(s)) no('He is weak now and needs all that he has. Leave his things until he is better.')
-    const all = act === 'burn' ? [p, ...reach(s, p)] : bundle(s, p), homes = homesOf(s.built)
+    const has = act === 'break' && p.list === 'heaps' ? opens(s, p.o) : undefined, all: Piece[] = act === 'burn' ? [p, ...reach(s, p)] : has && 'kinds' in has && p.list === 'heaps' ? [{ ...p, o: { ...p.o, has: Object.fromEntries(has.kinds.map(k => [k, p.o.has[k]!])) } }] : bundle(s, p), homes = homesOf(s.built)
     // What burns already, and what those flames can come to, he has no more.
     const burning = (s.burns ?? []).flatMap(o => { const q = get(s, { list: o.list, id: o.of }); return q ? [q, ...reach(s, q)] : [] }), own = new Set(all.map(o => o.o.id)), lost = new Set([...own, ...burning.map(o => o.o.id)])
     const food = (g: Goods) => Object.entries(g).reduce((n, [k, o]) => n + (stuff(k)?.food ?? 0) * (o.old < 0.8 ? o.n : 0), 0), rest = s.heaps.filter(h => !lost.has(h.id)).reduce((n, h) => n + food(h.has), food(s.carry))
@@ -430,6 +434,7 @@ export class Hand {
     return `Hid the ${name} under leaves${best.behind && ` ${best.behind === 'tree' ? 'behind a tree' : 'in a bush'}`}`
   }
   break({ s, p, deed }: Ctx): string {
+    if (p!.list === 'heaps') return this.#openHeap(p!, deed.id)
     const name = nameOf(s, p!), text = his(s, p!), are = many(name), o = p!.o
     this.#h.signs = this.#h.signs.filter(g => g.of !== o.id)
     if (p!.list === 'items') {
@@ -441,13 +446,26 @@ export class Hand {
     }
     if (p!.list !== 'built') return no('That cannot be broken.')
     const b = p!.o, [x, z] = flameAt(s.built, b), rest = bundle(s, p!).slice(1), has: Goods = {}
-    for (const m of Object.values(b.mix)) for (const [k, n] of Object.entries(partsOf(m))) { const good = Math.floor(n * 0.7 * (b.work ? 1 - b.left / b.work : 1)); if (STUFF[k] && good > 0) has[k] = { n: (has[k]?.n ?? 0) + good, old: 0, wet: 0 } }
+    for (const m of Object.values(b.mix)) for (const [k, n] of Object.entries(partsOf(m))) { const good = isMat(b) ? back(b, n) : Math.floor(n * 0.7 * (b.work ? 1 - b.left / b.work : 1)); if (STUFF[k] && good > 0) has[k] = { n: (has[k]?.n ?? 0) + good, old: 0, wet: 0 } }
     for (const q of rest) this.#fall(deed.id, q)
     this.#set(deed.id, 'built', b.id, null)
     if (Object.keys(has).length) { const id = `h${++s.made}`; this.#set(deed.id, 'heaps', id, { list: 'heaps', o: { id, x, z, has } }) }
-    const fact = `${text} ${are ? 'are' : 'is'} broken. Its parts lie on the ground.`
-    this.#sign({ of: b.id, kind: 'other', x, z, far: SEES, text: Object.keys(has).length ? (dear(p!) ? madeIt(fact) : fact) : `${text} is not where it stood.`, deed: deed.id })
-    return `Broke the ${name}`
+    const fact = `${text} ${are ? 'are' : 'is'} ${isMat(b) ? 'taken apart' : 'broken'}. Its parts lie on the ground.`
+    this.#sign({ of: b.id, kind: 'other', x, z, far: SEES, text: Object.keys(has).length ? (dear(p!) ? madeIt(fact) : fact) : `${text} is not where it ${stood(p!)}.`, deed: deed.id })
+    return isMat(b) ? `Took the ${name} apart` : `Broke the ${name}`
+  }
+  /** The made things in a heap, in words: "basket", "rope and spear". */
+  #opened(h: Heap): string { const o = opens(this.#s, h); return o && 'kinds' in o ? andList(o.kinds.map(k => (h.has[k]!.n > 1 ? stuff(k).many : stuff(k).one))) : 'heap' }
+  /** What he made and laid down comes apart, and the rest of the heap stays as it is. */
+  #openHeap(p: Piece & { list: 'heaps' }, deed: number): string {
+    const s = this.#s, o = opens(s, p.o), name = this.#opened(p.o), known = knows(s, p)
+    if (!o || 'no' in o) return no(o?.no ?? 'That cannot be taken apart.')
+    const are = o.kinds.length > 1 || p.o.has[o.kinds[0]!]!.n > 1, left = Object.keys(o.has).length > 0, to: Piece = { list: 'heaps', o: { ...p.o, has: o.has } }
+    this.#h.signs = this.#h.signs.filter(g => g.of !== p.o.id)
+    this.#set(deed, 'heaps', p.o.id, left ? to : null)
+    if (known) this.#sign({ of: p.o.id, kind: 'other', x: p.o.x, z: p.o.z, far: SEES, deed, text: left ? `The ${name} ${are ? 'are' : 'is'} taken apart. ${are ? 'Their' : 'Its'} parts lie there.` : `The ${name} ${are ? 'are' : 'is'} not where ${are ? 'they' : 'it'} lay.` })
+    else if (left) this.#here(to, deed, false)
+    return `Took the ${name} apart`
   }
   /** What lay on or in a thing that is gone lies on the ground now. */
   #fall(deed: number, q: Piece) { const o = structuredClone(q.o) as Item & Heap; delete o.on; delete o.slot; delete o.in; this.#set(deed, q.list, o.id, { ...q, o } as Piece) }

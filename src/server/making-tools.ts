@@ -39,7 +39,7 @@ export const MAKING_TOOLS: Anthropic.Tool[] = [
     on: text('What you do it on or to, if that matters.'), where: text('Which side or corner, if that matters: back, left, right, front.'), idea: text('What you want it to become, in your own words.'),
   }, ['action', 'things']),
   tool('go_on', 'Go on with work beside you that is not done, or mend what the weather has worn. You can stop and go on later.', { thing: text('What you work on.'), hours: number('How long, up to 4.') }, []),
-  tool('take_apart', 'Take a thing that you built apart. What is still good lies beside you after that.', { thing: text('Its name.') }),
+  tool('take_apart', 'Take apart a thing that you built or made. What is still good lies beside you then.', { thing: text('Its name.') }),
   tool('give_name', 'Give a name to a place, to a thing you built, to your home, to a dish, to a text or to something that you found out.', { thing: text('What it is called now, "here" for the spot where you stand, or "dish" for the food in the pot.'), name: text('The new name.') }),
   tool('sing', 'Sing or hum out loud.', { words: text('What you sing.') }),
 ]

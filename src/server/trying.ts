@@ -13,6 +13,7 @@ import { begun, called, coverSays, farOf, LOOKS } from './begun.ts'
 import { FAILED, failedAt, LOW, needs, type Activity, type State, type Then, type Way } from '../shared/state.ts'
 import { oldness, stepOf } from '../shared/age.ts'
 import { NO_STRENGTH, tooWeak } from './death.ts'
+import { back, isMat, lie, matCalled, opened, weighs } from '../shared/apart.ts'
 import { does, isOwn, joins } from '../shared/own.ts'
 import { actIn, Owns } from './own.ts'
 import type { Body } from './making.ts'
@@ -60,8 +61,6 @@ export function wishesFire(idea: string, act: Action): boolean {
   if (/\b(fire|flame|spark|smoke|campfire)/.test(t.replace(/\b(by|near|beside|besides|around|round|for|from|over|above|under|at|behind|before|after|against|without|next to|close to|in front of|away from|out of) (the |a |an |my |our |this |that )?(\w+ )?(fire|flame|spark|smoke|campfire)\w*/g, strikes ? '$&' : ' '))) return true
   return strikes && /\b(warm|heat|light)/.test(t) && !/\b(sleep|lie|lying|house|home|hut|small and light)\b/.test(t)
 }
-/** How much of a part is still good when he takes the thing apart. An own thing has few parts, and he only opens what holds them. */
-const back = (b: Built, n: number) => (isOwn(b) ? n - Math.floor(n * b.wear) : Math.floor(n * 0.7 * (1 - b.wear)))
 const fibrous = (what: string) => (stuff(what).bend ?? 0) > 0.5
 const isAre = (what: string) => (/[^s]s$/.test(what.trim()) && !/^a |glass|grass/.test(what) ? 'are' : 'is')
 const EDGES = ['sharp stone', 'old knife', 'axe head'] // small sharp ones, each as good as the other
@@ -98,7 +97,7 @@ export class Trying {
 
   // ---- what he has
 
-  get room() { const s = this.#s; return (PAWS + (this.#s.carry.basket ? IN_BASKET : s.built.some(b => b.held && isOwn(b) && does(b).room) ? IN_BASKET / 3 : 0) - (s.holding ? 0.5 : 0)) * (s.body.health < 20 ? 0.5 : 1) * (1 - 0.3 * oldness(s, this.#now)) }
+  get room() { const s = this.#s, mat = s.built.find(b => b.held && isMat(b)); return (PAWS + (this.#s.carry.basket ? IN_BASKET : s.built.some(b => b.held && isOwn(b) && does(b).room) ? IN_BASKET / 3 : 0) - (mat ? weighs(mat) : s.holding ? 0.5 : 0)) * (s.body.health < 20 ? 0.5 : 1) * (1 - 0.3 * oldness(s, this.#now)) }
   get load() { return kilos(this.#s.carry) }
   /** The heaps, boxes and shelves within reach. Inside a house and round it, all of it is near. */
   heaps(): Heap[] {
@@ -214,10 +213,11 @@ export class Trying {
     for (const h of this.heaps()) for (const [k, b] of Object.entries(h.has)) if (!what || k === what) return take(k, b.n, () => { s.heaps = s.heaps.map(o => (o.id === h.id ? { ...o, has: less(o.has, k, many!) } : o)).filter(o => Object.keys(o.has).length) }, 0.2, b.old, b.wet)
     const bare = what === 'berries' && noBerries(s, now)
     if (bare) return `There are no berries within reach. ${bare}`
-    if (what && sourcesNear([s.x, s.z], REACH).some(o => o.what === what)) return `There ${isAre(plainOf(what))} no ${plainOf(what)} here now.`
     if (!what) return 'There is nothing within reach that you can take.'
-    const plain = plainOf(what), bed = s.built.find(b => !b.held && distanceTo(b, s.x, s.z) < BESIDE && Object.values(b.mix).some(m => partsOf(m)[what]))
-    return `There ${isAre(plain)} no ${bed ? 'loose ' : ''}${plain} within reach.${bed ? ` The ${plain} here ${isAre(plain)} in the ${called(bed)}.` : ''}${this.#nearest(what)}`
+    // It can be in a thing of his that lies here. That comes first, also where the land has no more of it.
+    const plain = plainOf(what), bed = s.built.find(b => !b.held && distanceTo(b, s.x, s.z) < BESIDE && Object.values(b.mix).some(m => partsOf(m)[what])), small = bed ? undefined : Object.keys(this.have()).find(k => { const o = this.#opens(k); return !!o && 'gives' in o && !!o.gives[what] }), inn = bed ? called(bed) : small && stuff(small).one
+    if (!inn && sourcesNear([s.x, s.z], REACH).some(o => o.what === what)) return `There ${isAre(plain)} no ${plain} here now.`
+    return `There ${isAre(plain)} no ${inn ? 'loose ' : ''}${plain} within reach.${inn ? ` The ${plain} here ${isAre(plain)} in the ${inn}.` : ''}${this.#nearest(what)}`
   }
   /** All of them, in one order that stays: a row belongs to its bed by its number, also when another bed is not done yet. */
   #beds() { return this.#s.built.filter(b => b.what === 'garden bed') }
@@ -872,9 +872,31 @@ export class Trying {
     return `You put ${of === m.of ? 'new ' : ''}${of} where the ${of === m.of ? 'old' : m.of} ${isAre(m.of) === 'are' && of !== m.of ? 'were' : 'was'} gone. The ${called(b)} is ${have < need ? 'better than before' : 'whole again'}.`
   }
 
+  /** What comes out of a small thing that he has. A tool is as worn as he used it. */
+  #opens(k: string) { return opened(k, this.#s.ways, stuff(k).tool ? this.#s.used[k] ?? 0 : this.#taken(k)?.old ?? 0) }
+  /** The one that #use takes first: what lies on the ground, and then what is in his paws. */
+  #taken(k: string): Batch | undefined { return this.heaps().find(h => h.has[k])?.has[k] ?? this.#s.carry[k] }
+  /** Takes a small thing apart that he carries or that lies beside him. undefined: he names no such thing. */
+  #open(name: string): string | undefined {
+    if (this.clothes.worn(name)) return `You wear the ${stuff(this.#s.wears!.what).one} now.`
+    const s = this.#s, words = this.clothes.exact(name.trim().toLowerCase()), has = this.have(), k = [words.split(/ (?:of|with|from|in) /)[0]!, words].map(stuffIn).find(k => k && has[k] && this.#opens(k)), o = k && this.#opens(k)
+    if (!k || !o) return
+    if (this.#b.heavy()) return `Your paws are full. You hold the ${this.#b.heavy()}.`
+    if ('no' in o) return o.no
+    if (k === 'basket' && this.load > PAWS && !this.heaps().some(h => h.has.basket) && s.carry.basket!.n === 1) { const all = s.carry; s.carry = less(all, k, 1); const over = this.load > this.room + 1e-6; s.carry = all; if (over) return 'The basket is full of what you carry. Your paws alone do not hold all of it.' }
+    const { wet } = this.#taken(k)!, worn = s.used[k]
+    this.#use({ [k]: 1 })
+    if (stuff(k).tool && worn) s.used = { ...s.used, [k]: 0, ...(o.gives['sharp stone'] && { 'sharp stone': Math.min(0.95, (s.used['sharp stone'] ?? 0) + worn) }) } // the edge is as blunt as before
+    for (const [what, n] of Object.entries(o.gives)) this.#lay(what, n, 0, wet)
+    this.#do('tie', 0.2, { event: `Took the ${stuff(k).one} apart` })
+    return `You took the ${stuff(k).one} apart. ${Object.keys(o.gives).length ? `${lie(o.gives)} beside you now. ` : ''}${o.says}`
+  }
+
   takeApart(name: string): string {
-    const s = this.#s, now = this.#now, b = this.#thing(name) ?? this.own.find(name), stands = !b && this.play.find(name)
+    const s = this.#s, now = this.#now, n = name.trim().toLowerCase().replace(/^(the|my) /, ''), b = this.#thing(name) ?? this.own.find(name) ?? s.built.find(b => b.held && (matCalled(b, n) || [b.name.toLowerCase(), b.what].includes(n))), stands = !b && this.play.find(name)
     if (stands) return this.play.apart(stands)
+    const small = b ? undefined : this.#open(name)
+    if (small) return small
     if (!b || b.what === 'mailbox') return b ? 'It stands firm. You cannot move it.' : `There is no "${name.slice(0, 40)}" beside you that you made.`
     const on = s.items.find(i => i.on === b.id) ?? (s.heaps.find(h => h.in === b.id) && { name: 'things in it' })
     if (on) return `The ${on.name} would fall down.`
