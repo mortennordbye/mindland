@@ -2,7 +2,7 @@ import { stream } from './stream.ts'
 import { asks, type Ask } from './angel.ts'
 import { howHeIs } from './life.ts'
 import { doing, paint } from './words.ts'
-import type { Drawing, Needs, View } from '../shared/state.ts'
+import { LOW, needs, type Drawing, type Needs, type View } from '../shared/state.ts'
 import { openLand } from '../shared/terrain.ts'
 import type { Step } from '../server/journal.ts'
 import type { Moment, Self } from '../server/memory.ts'
@@ -104,7 +104,7 @@ const memo = (m: MomentView) => el('div', 'item', m.text, el('small', '', `Day $
 function drawNow(n: Now) {
   const s = n.state
   openLand(s.land) // this page is a program of its own beside the window, and how he is depends on where he is
-  angel(n)
+  angel(n); gifts(n)
   $('top').textContent = then !== undefined ? `Day ${n.day}, ${n.clock}` : n.cost ? `$${n.cost.today.toFixed(3)} of $${n.cost.limit.toFixed(2)}` : s.died ? 'He is dead' : s.lastThought ? 'His mind is off' : 'No mind yet'
   $('called').textContent = n.named ? n.name : 'He has none'
   $('doing').textContent = [howHeIs(s, n.now, n.name), s.died ? 'He has no thoughts any more, and nothing costs money. His diary, his memories and his days stay. You can bring him back here. A new life comes only if you decide it: npm run new-life.' : doing(s, n.sitting)].filter(Boolean).join(' ')
@@ -138,9 +138,25 @@ function angel(n: Now) {
     ...(sure ? [b('Yes, bring him back', act), b('No', () => { sure = false }, 'soft')] : [b(a.button, a.sure ? () => { sure = true } : act), ...(a.died ? [b('Leave him in peace', () => { left = a.died! }, 'soft')] : [])]),
   ]))
 }
-async function help(a: Ask, n: Now) {
+/** One of his needs is met when you press it. The low ones have a frame. */
+const NEEDS: [string, string][] = [['food', 'Food'], ['water', 'Water'], ['sleep', 'Sleep'], ['toilet', 'Toilet'], ['warm', 'Warmth'], ['clean', 'Clean'], ['health', 'Health'], ['calm', 'Calm'], ['fun', 'Fun'], ['company', 'Company'], ['purpose', 'Purpose'], ['all', 'All of it']]
+let gave = '', given = ''
+function gifts(n: Now) {
+  const box = $('give'), s = n.state, off = then !== undefined || !!s.died || !!s.waits, has = needs(s, n.now), low = (k: string) => (has[k as keyof Needs] ?? 100) < LOW, key = JSON.stringify([off, busy, no, gave, s.activity.kind === 'sleep', NEEDS.map(([k]) => low(k))])
+  box.hidden = off
+  if (off) gave = ''
+  if (key === given) return
+  given = key
+  box.replaceChildren(el('h2', '', 'Give him'), el('div', '', ...NEEDS.map(([k, name]) => {
+    const e = el('button', low(k) ? 'low' : '', name) as HTMLButtonElement
+    e.disabled = busy || (k === 'sleep' && s.activity.kind === 'sleep')
+    e.onclick = () => { busy = true; no = ''; gave = name; gifts(n); void help({ act: 'give' }, n, k) }
+    return e
+  })), el('p', no && gave ? 'bad' : 'q', no && gave ? no : gave && !busy ? `${gave}: he has it now. He feels it, and he does not know from where it came.` : 'It fills at once. He feels it, and he does not know from where it comes.'))
+}
+async function help(a: { act: string }, n: Now, text = 'yes') {
   try {
-    const r = await fetch(`admin/${a.act}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"text":"yes"}' })
+    const r = await fetch(`admin/${a.act}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) })
     no = r.ok ? '' : (await r.text()) || 'It did not work.'
   } catch { no = 'No contact with the world.' }
   busy = false

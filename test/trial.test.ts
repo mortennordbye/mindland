@@ -56,7 +56,10 @@ test('three of his days in some seconds: he thinks, sleeps, dreams and meets peo
   assert.equal(saved.now, start + 3 * DAY)
   assert(asked.length > before && saved.spent > spent)
   for (let i = 1; i < thoughts.length; i++) assert(thoughts[i]!.at - thoughts[i - 1]!.at >= 120_000 || thoughts[i]!.heard?.length, 'two minutes between two thoughts')
-  assert.equal(new Memory(dir).dreams.length, 3)
+  // Each night that began has one dream, also when rain woke him in it. The third evening can come just after the end of the trial.
+  const beds = steps.filter(s => s.kind === 'event' && /^Fell asleep/.test(s.text ?? '')).map(s => s.at).filter((at, i, l) => !i || at - l[i - 1]! > DAY / 2)
+  assert(beds.length === 3 || (beds.length === 2 && saved.now - beds[1]! > 0.95 * DAY), `${beds.length} evenings`)
+  assert.equal(new Memory(dir).dreams.length, beds.length)
   assert.deepEqual(saved.said.map(s => dayNumber(start, s.at)), [1, 1, 2])
   assert(saved.said.every(s => hourOf(s.at) >= 11 && hourOf(s.at) < 22))
   assert.equal(asked.filter(a => a.includes('What is my boat called?') && / says: "/.test(a)).length, 1)

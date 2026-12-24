@@ -28,12 +28,13 @@
   #angel { padding: 14px 18px 16px; border-bottom: 1px solid #ffffff1f } #angel h2 { font-size: 17px; color: #ece6da; margin: 0 0 6px } #angel p { margin: 6px 0; color: #cfc7b8 } #angel .bad { color: #ff9a76 }
   #angel button { background: #f6f0e2; color: #2b2620; border: 0; border-radius: 8px; padding: 9px 16px; margin: 8px 8px 0 0 } #angel .soft { background: #38342c; color: #ece6da } #angel :disabled { opacity: .5; cursor: default }
   @media (max-width: 700px), (max-height: 500px) { #angel.calm:not([hidden]) { display: grid; grid-template-columns: 1fr auto; gap: 2px 14px; align-items: center; padding: 8px 18px } #angel.calm h2 { display: none } #angel.calm p { grid-column: 1; margin: 0; font-size: 14px } #angel.calm button { grid-column: 2; grid-row: 1 / span 4; margin: 0; min-height: 40px } }
+  #give { padding: 0 0 12px; margin: 0 0 12px; border-bottom: 1px solid #ffffff1f } #give h2 { margin-top: 0 } #give div { display: flex; flex-wrap: wrap; gap: 6px } #give button { background: #ffffff14; color: #ece6da; border: 1px solid transparent; border-radius: 6px; padding: 6px 11px } #give .low { border-color: #ff9a76 } #give :disabled { opacity: .5 } #give p { margin: 8px 0 0 }
   #more, .more { background: #ffffff14; border: 0; border-radius: 6px; padding: 7px 14px; margin: 16px 0 }
 </style>
 <section id="him"><h2>His name</h2><p id="called" class="big"></p><div id="seen"><h2>What he sees</h2><img id="eyes" alt="The view from his eyes" hidden><p id="noeyes" class="q">No picture yet.</p></div><h2>What he does</h2><p id="doing"></p><h2>What he feels</h2><p id="feeling" class="big"></p><p id="why" class="q"></p><h2>Who he thinks he is</h2><p id="self" class="own"></p><p id="selves" class="q"></p></section>
 <section id="sheet"><div id="angel" aria-live="polite" hidden></div><nav><button data-page="now" aria-current="page">Now</button><button data-page="wishes">Wishes</button><button data-page="habits">Habits</button><button data-page="people">People</button><button data-page="memory">Memory</button><button data-page="nights">Nights</button><button data-page="days">Days</button><button data-page="raw">Sent</button><span id="top"></span></nav>
 <div id="pages">
-  <div id="now"><div class="pick" id="pick"></div><div id="steps"></div><button id="more" hidden>Show older</button></div>
+  <div id="now"><div id="give" hidden></div><div class="pick" id="pick"></div><div id="steps"></div><button id="more" hidden>Show older</button></div>
   <div id="wishes" class="page" hidden></div>
   <div id="habits" class="page" hidden></div>
   <div id="people" class="page" hidden></div>

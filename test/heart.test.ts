@@ -146,8 +146,9 @@ test('what he said and did not do comes back as his own words. What he did does 
   const l = life(t), w = new Will(newDir()), now = l.clock.at, s = l.world.state
   w.after([{ name: 'rest', input: {} }], ['I will draw the pool one day. I\'ll stay here for a while. I want to see the "olive tree" at night.'], 'pool', now)
   assert.deepEqual(w.begun.map(b => b.text), ['I will draw the pool one day.', "I want to see the 'olive tree' at night."])
+  s.items = [{ id: 'test cap', name: 'red cap', x: s.x + 3, z: s.z }] // what else lies near him is chance
   const back: string[] = [], told = new Set<number>()
-  for (let i = 1; i < 30; i++) { const p = w.passing(s, l.memory, 'pool', now + i * HOUR, told, () => undefined); if (p) back.push(p) }
+  for (let i = 1; i < 60; i++) { s.fun = { at: now + i * HOUR, level: 80 }; const p = w.passing(s, l.memory, 'pool', now + i * HOUR, told, () => undefined); if (p) back.push(p) }
   assert(back.some(b => /^(Today|On day).* these were your words: "I will draw the pool one day\."$/.test(b)), back.join('\n'))
   assert(back.some(b => /^You have never been at|^There is a .* You have never looked at it closely\.$/.test(b)))
   for (const b of back) assert.doesNotMatch(b, BAD, b)

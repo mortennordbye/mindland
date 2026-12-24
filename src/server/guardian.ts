@@ -4,12 +4,14 @@ import { walkable } from '../shared/made.ts'
 import { sensed } from '../shared/senses.ts'
 import { feelingOf } from '../shared/state.ts'
 import type { Angel } from './admin.ts'
-import { canHeal, comeBack, type Where } from './angel.ts'
+import { canHeal, comeBack, isGift, type Gift, type Where } from './angel.ts'
 import type { Journal } from './journal.ts'
 import { unsaved } from './keep.ts'
 import type { Memory } from './memory.ts'
 import { endDeath, Halfway, keep, type Safe } from './revisions.ts'
 import type { World } from './world.ts'
+
+const SAYS: Record<Gift, string> = { food: 'a full belly', water: 'water', sleep: 'rest', toilet: 'relief', warm: 'warmth', clean: 'clean fur', health: 'health', calm: 'calm', fun: 'joy', company: 'company', purpose: 'purpose', all: 'all that he needs' }
 
 /** begins: his mind goes on, or begins. stop: ends the program, because his files are half changed and the next start must put them right. */
 type Parts = { dir: string; world: World; memory: Memory; journal: Journal; safe: Pick<Safe, 'second'>; begins: () => void; stop: (e: unknown) => void }
@@ -38,6 +40,11 @@ export function guardian(o: Parts): Angel {
       world.heal()
       o.safe.second()
       note('Was healed by the guardian angel. He does not know it')
+    },
+    give(what) {
+      if (!isGift(what)) throw new Error('He has no such need.')
+      world.give(what)
+      note(`The guardian angel gave him ${SAYS[what]}. He does not know it`)
     },
     wake() {
       const a = world.state.activity
