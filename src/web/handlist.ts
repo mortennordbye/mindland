@@ -77,7 +77,7 @@ export function openList(el: El, photos: ReturnType<typeof openPhotos>, on: { ch
     box, choose, label,
     get chosen() { return chosen },
     /** A letter is gone when it lies there, so the next one is a new one. */
-    clear() { words.value = '' },
+    clear(sent?: string) { if (words.value === sent) words.value = '' },
     /** at: a spot was chosen before the thing. */
     fix(at: boolean) { if (at !== fixed) { fixed = at; feet() } },
     fill(put: typeof GIFTS, pocket: Thing[]) {

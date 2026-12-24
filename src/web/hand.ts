@@ -76,13 +76,15 @@ export function openHand(eye: Eye, behind: ShadowRoot, el: El) {
   side.id = 'side'; hint.id = 'hint'; ring.id = 'ring'; hint.setAttribute('role', 'status')
   behind.append(el('style', '', STYLE)); root.append(el('style', '', STYLE + OVER), all); all.append(ring, side); side.append(hint); document.body.append(host)
   let menu: HTMLElement | undefined, moving: { of: string; name: string } | undefined, spot: Hit | undefined, mouse: { x: number; y: number } | undefined, note: { text: string; bad: boolean; undo?: number | undefined } | undefined
-  let shown = 0, page: HTMLElement | undefined, born = 0, on = false, admin = false, past = false, listed = false, turns = false, later: ReturnType<typeof setTimeout> | undefined
-  const photos = openPhotos(eye.kit), list = openList(el, photos, { changed: () => { note = undefined; paint() }, shut: () => shut(), put: () => { const at = spot && eye.screen([spot.x, standing(world()?.s.built ?? [], spot.x, spot.z), spot.z]); if (spot) void lay(spot, ...(at ?? [innerWidth / 2 - 140, innerHeight / 3])) } })
+  let shown = 0, page: HTMLElement | undefined, born = 0, on = false, admin = false, past = false, listed = false, turns = false, later: ReturnType<typeof setTimeout> | undefined, filled = 0, answer: ((yes: boolean) => void) | undefined, line = Promise.resolve(), last = { x: 0, y: 0, t: -1e9 }
+  const busy = new Set<string>() // what is on its way to the world
+  const photos = openPhotos(eye.kit), list = openList(el, photos, { changed: () => { note = undefined; paint() }, shut: () => shut(), put: () => { const at = spot && eye.screen([spot.x, standing(world()?.s.built ?? [], spot.x, spot.z), spot.z]); if (spot) lay(spot, ...(at ?? [innerWidth / 2 - 140, innerHeight / 3])) } })
   side.append(list.box)
   /** The world as the window shows it, and nothing in the past. This file is in a program of its own beside the window, so it opens the land for itself. */
   const world = () => { const w = eye.world(); if (w) openLand(w.s.land); return w }
-  const close = () => { menu?.remove(); menu = undefined; shown++ }
-  const get = async (of?: string, at?: number) => { const r = await fetch(`admin/hand?${new URLSearchParams({ ...(of && { of }), ...(at !== undefined && { at: String(at) }) })}`).catch(() => undefined); return r?.ok ? r.json() as Promise<Shown> : null }
+  const works = () => !past && (on || admin)
+  const close = () => { menu?.remove(); menu = undefined; shown++; answer?.(false) }
+  const get = async (of?: string, at?: number) => { const r = await fetch(`admin/hand?${new URLSearchParams({ ...(of && { of }), ...(at !== undefined && { at: String(at) }) })}`).catch(() => undefined); return r?.ok ? (r.json() as Promise<Shown>).catch(() => null) : null }
   const post = async (act: Ask): Promise<{ done?: string; ask?: string; waits?: string; no?: string }> => {
     try {
       const r = await fetch('admin/hand', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: JSON.stringify(act) }) })
@@ -103,7 +105,7 @@ export function openHand(eye: Eye, behind: ShadowRoot, el: El) {
     const text = past ? (on && !admin ? 'This is the past. The hand works only now.' : '') : note ? note.text : moving ? `${press} where the ${moving.name.toLowerCase()} goes.${esc('leave it there.')}`
       : c && spot ? `Press "Put here", or ${press.toLowerCase()} on another place.${esc('put it back in the list.')}` : c ? `${press} where the ${what} ${many ? 'go' : 'goes'}.${esc(`put ${many ? 'them' : 'it'} back in the list.`)}` : spot ? `Choose in the list what goes there.${esc('leave it.')}` : ''
     hint.hidden = !text
-    hint.replaceChildren(el('span', note?.bad ? 'bad' : '', text), ...(note?.undo ? [button('Undo', 'soft', () => { const n = note!.undo!; note = undefined; void putIt({ act: 'undo', n }, innerWidth / 2 - 140, innerHeight / 3) })] : []))
+    hint.replaceChildren(el('span', note?.bad ? 'bad' : '', text), ...(note?.undo ? [button('Undo', 'soft', () => { const n = note!.undo!; note = undefined; putIt({ act: 'undo', n }, innerWidth / 2 - 140, innerHeight / 3) })] : []))
     document.body.style.setProperty('--hand', `${moving || c ? side.offsetHeight : 100}px`) // on a phone the buttons for flying stand above it
     eye.canvas.style.cursor = moving || c ? 'crosshair' : ''
     if (!busy) ring.hidden = true
@@ -124,10 +126,10 @@ export function openHand(eye: Eye, behind: ShadowRoot, el: El) {
   const shut = () => { stay(); if (on) show(false); else listing(false) }
   function show(now: boolean) { on = now; close(); if (!now) stay(); listed = now; paint(); eye.changed() }
   async function fill() {
-    const o = await get()
-    if (!o) return
-    list.fill(o.put, o.pocket)
-    clearTimeout(later); if (o.waits.length) later = setTimeout(() => { if (listed && !past) void fill() }, 5000) // what waits can still come into the pocket, or out of it
+    const mine = ++filled, o = await get()
+    if (mine !== filled) return // a newer one is on its way
+    if (o) list.fill(o.put, o.pocket)
+    clearTimeout(later); if (!o || o.waits.length) later = setTimeout(() => { if (listed && !past) void fill() }, 5000) // what waits can still come into the pocket, or out of it
   }
 
   /** A box beside the spot that was clicked, whole on the page. */
@@ -140,33 +142,52 @@ export function openHand(eye: Eye, behind: ShadowRoot, el: El) {
     box.style.left = `${Math.max(12, x + 302 < right ? x + 26 : Math.min(right - 288, x - 302))}px`; box.style.top = `${Math.max(12, Math.min(innerHeight - box.offsetHeight - 12, y - 20))}px`
     return box
   }
-  const undoOf = async (a: Ask, r: { done?: string }) => (r.done && a.act !== 'undo' ? (await get())?.log.find(d => d.undo)?.id : undefined)
-  const after = () => { if (listed) void fill(); if (page?.isConnected && !page.hidden) void draw(page) }
-  /** Does the act. When the world asks first, the question stands in the box with a yes and a no. */
+  const undoOf = async (a: Ask, r: { done?: string }) => (r.done && a.act !== 'undo' ? (await get())?.log.find(d => d.undo && `${d.text}.` === r.done)?.id : undefined)
+  const after = () => { if (listed) void fill(); if (page?.isConnected && !page.hidden && !past) void draw(page) }
+  /** Does the act. When the world asks first, the question stands in the box with a yes and a no. A second press while it is on its way does nothing. */
   const act = async (a: Ask, x: number, y: number, title: string) => {
-    const r = await post(a)
-    if (r.ask) { open(x, y, title, el('p', '', r.ask), el('div', 'foot', button('Yes', 'go', () => void act({ ...a, sure: true }, x, y, title)), button('No', 'soft', close))); return }
-    const box = open(x, y, title, el('p', r.no ? 'bad' : '', r.done ?? r.waits ?? r.no ?? '')), n = await undoOf(a, r)
-    after()
-    if (menu !== box) return
-    if (n) box.append(el('div', 'foot', button('Undo', 'soft', () => void act({ act: 'undo', n }, x, y, title))))
+    const key = JSON.stringify(a)
+    if (busy.has(key)) return
+    busy.add(key)
+    const r = await post(a), n = await undoOf(a, r)
+    busy.delete(key); after()
+    if (!works()) return // in the past, or with the hand off, a yes would still act on now
+    if (r.ask) return void open(x, y, title, el('p', '', r.ask), el('div', 'foot', button('Yes', 'go', () => void act({ ...a, sure: true }, x, y, title)), button('No', 'soft', close)))
+    open(x, y, title, el('p', r.no ? 'bad' : '', r.done ?? r.waits ?? r.no ?? ''), ...(n ? [el('div', 'foot', button('Undo', 'soft', () => void act({ act: 'undo', n }, x, y, title)))] : []))
     if (r.done && !n) { const mine = shown; setTimeout(() => { if (shown === mine) close() }, 3500) }
   }
-  /** The same for what comes from the list. The answer stands in the line above, so the ground stays free for the next one. */
-  const putIt = async (a: Ask, x: number, y: number) => {
-    const r = await post(a)
-    if (r.ask) { open(x, y, 'Put it there?', el('p', '', r.ask), el('div', 'foot', button('Yes', 'go', () => { close(); void putIt({ ...a, sure: true }, x, y) }), button('No', 'soft', close))); return }
-    if (!r.no && a.act === 'put' && a.what === 'note') list.clear()
-    if (!r.no && a.act !== 'undo') { spot = undefined; if (a.act === 'back' && list.chosen?.id === a.what) list.choose() }
-    const mine = note = { text: r.done ?? r.waits ?? r.no ?? '', bad: !!r.no, undo: await undoOf(a, r) }
-    paint(); after()
-    setTimeout(() => { if (note === mine) { note = undefined; paint() } }, 7000)
+  /** The same for what comes from the list. The answer stands in the line above, so the ground stays free for the next one. Quick ones go one after the other, and each waits for the answer to the question before it. */
+  const putIt = (a: Ask, x: number, y: number) => {
+    const key = a.what === 'note' ? 'note' : a.act === 'back' ? `back ${a.what}` : JSON.stringify(a) // there is only one of a letter and of a thing in the pocket
+    if (busy.has(key)) return
+    busy.add(key)
+    line = line.then(async () => {
+      let r = await post(a)
+      if (r.ask) {
+        busy.delete(key)
+        if (!works()) return
+        const yes = new Promise<boolean>(done => { open(x, y, 'Put it there?', el('p', '', r.ask!), el('div', 'foot', button('Yes', 'go', () => answer?.(true)), button('No', 'soft', close))); answer = done })
+        const sure = await yes
+        answer = undefined
+        if (!sure) return
+        close(); busy.add(key)
+        r = await post({ ...a, sure: true })
+      }
+      const undo = await undoOf(a, r)
+      if (!r.no && a.act === 'put' && a.what === 'note') list.clear(a.words)
+      if (!r.no && a.act !== 'undo') { if (spot && spot.x === a.x && spot.z === a.z) spot = undefined; if (a.act === 'back' && list.chosen?.id === a.what) list.choose() }
+      after()
+      if (!works()) return
+      const mine = note = { text: r.done ?? r.waits ?? r.no ?? '', bad: !!r.no, undo }
+      paint()
+      setTimeout(() => { if (note === mine) { note = undefined; paint() } }, 7000)
+    }).catch(() => undefined).finally(() => busy.delete(key))
   }
   const lay = (at: Hit, x: number, y: number) => {
     const a = list.ask()
     close()
     if (a.what === 'note' && !a.words?.trim()) { note = { text: 'The letter has no words.', bad: true }; return paint() }
-    return putIt({ ...a, x: at.x, z: at.z }, x, y)
+    putIt({ ...a, x: at.x, z: at.z }, x, y)
   }
   /** A place for the next thing: the list opens, and the ring stays there. */
   const here = (hit: Hit) => { close(); note = undefined; spot = hit; listing(true); paint() }
@@ -184,7 +205,7 @@ export function openHand(eye: Eye, behind: ShadowRoot, el: El) {
     if (list.chosen) return void (hit && lay(hit, x, y))
     if (!hit) return close()
     const mine = ++shown, o = await get(hit.of)
-    if (mine !== shown || !o || past || !(on || admin)) return
+    if (mine !== shown || !o || !works()) return
     if (!hit.of || !o.name) return here(hit)
     const { of } = hit, name = o.name, why = [...new Set(o.acts!.flatMap(a => (a.no ? [a.no] : [])))]
     void photos.make(Object.values(o.put).flat().map(t => t.id))
@@ -198,10 +219,14 @@ export function openHand(eye: Eye, behind: ShadowRoot, el: El) {
   addEventListener('pointerup', e => {
     const d = down; down = undefined
     if (!d || d.id !== e.pointerId || !(on || admin) || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 5) return // a drag turns the picture
+    const twice = e.timeStamp - last.t < 400 && Math.hypot(e.clientX - last.x, e.clientY - last.y) < 8 // a double click is one click
+    last = { x: e.clientX, y: e.clientY, t: e.timeStamp }
+    if (twice) return
     void click(e.clientX, e.clientY)
   })
   addEventListener('pointermove', e => { mouse = e.pointerType !== 'touch' && e.composedPath()[0] === eye.canvas ? { x: e.clientX, y: e.clientY } : undefined })
-  root.addEventListener('click', e => { if ((e as MouseEvent).detail) (e.target as HTMLElement).closest('button')?.blur() }) // so Space goes on to be for flying
+  // After a press with the mouse a button or a box to tick does not keep the keys: they go on to be for flying. With the keyboard it stays where it is.
+  root.addEventListener('click', e => { if ((e as MouseEvent).detail) setTimeout(() => { const o = root.activeElement; if (o instanceof HTMLButtonElement || (o instanceof HTMLInputElement && o.type === 'checkbox')) o.blur() }) })
   // One press closes one thing: the menu, then what is in the hand, then the list. After that come the letter, the admin page and the details.
   addEventListener('keydown', e => {
     if (e.code !== 'Escape' || document.querySelector('dialog[open]')) return

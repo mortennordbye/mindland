@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { build } from 'esbuild'
 import { admin } from '../src/server/admin.ts'
-import { A_DAY, GIFTS, Hand, LASTS, UNDO, type Ask } from '../src/server/hand.ts'
+import { A_DAY, GIFTS, Hand, LASTS, MOST_WAIT, UNDO, type Ask } from '../src/server/hand.ts'
 import { Journal } from '../src/server/journal.ts'
 import { Memory } from '../src/server/memory.ts'
 import { list } from '../src/server/revisions.ts'
@@ -70,6 +70,57 @@ test('what goes and comes does so only when he does not look', async t => {
   l.s().heading = -Math.PI / 2
   await l.clock.run(l.clock.now() + 15_000)
   assert.equal(l.s().built.length, 0)
+})
+
+/** He stands at a table and looks past it at some places in front of him. Then he turns away, and all that waited has its time. */
+const watches = (l: Life) => { stand(l, ...LAND.at, 0); return Array.from({ length: 14 }, (_, i) => ({ x: LAND.at[0]! + (i % 5) - 2, z: LAND.at[1]! + 4 + Math.floor(i / 5) * 1.5 })) }
+const turns = async (l: Life) => { l.s().heading = Math.PI; await l.clock.run(l.clock.now() + 15_000) }
+const waits = (l: Life, a: Ask) => { const r = l.hand.act(a); assert('waits' in r, JSON.stringify(r)) }
+
+test('all that waits happens: the same thing at more places, letters, things from the pocket, and each can be taken back', async t => {
+  const l = life(t), to = watches(l), put = (i: number, o: Partial<Ask> = {}): Ask => ({ act: 'put', what: 'stick', n: 3, ...to[i]!, ...o })
+  waits(l, put(0)); waits(l, put(1)); waits(l, put(1)); assert.deepEqual(l.hand.show().waits, ['Put here: 3 sticks', 'Put here: 3 sticks'], 'an exact repeat is one')
+  waits(l, put(1, { n: 2 }))
+  assert('ask' in l.hand.act(put(2, { what: 'note', words: 'One.' })), 'what waits counts as strange already')
+  waits(l, put(2, { what: 'note', words: 'One.', sure: true })); waits(l, put(2, { what: 'note', words: 'Two.', sure: true })); waits(l, put(2, { gift: true, sure: true }))
+  assert.equal(l.hand.show().waits.length, 6); assert.equal(l.s().heaps.length, 0)
+  await turns(l)
+  assert.deepEqual(l.hand.show().waits, []); assert.deepEqual(l.s().heaps.map(h => h.has.stick!.n), [3, 3, 2]); assert.equal(new Set(l.s().heaps.map(h => h.id)).size, 3)
+  assert.deepEqual(Object.values(l.s().wild.read!).map(r => r.text).sort(), ['One.', 'Two.']); assert.equal(l.s().items.filter(i => i.id.startsWith('gift')).length, 1)
+  const deeds = l.hand.show().log; assert.equal(deeds.length, 6); assert(deeds.every(d => d.undo && d.strange))
+  for (const d of deeds.toReversed()) assert.match(l.did({ act: 'undo', n: d.id }), /^Taken back/)
+  assert.deepEqual([l.s().heaps.length, l.s().items.length], [0, 0])
+})
+
+test('two things from the pocket wait, and one of them cannot wait for two places', async t => {
+  const l = life(t), a = table(l), b = table(l, 25, 6); stand(l, ...LAND.at, 0)
+  l.did({ act: 'take', of: `built:${a.id}` }); l.did({ act: 'take', of: `built:${b.id}` })
+  const to = watches(l), back = (what: string, i: number): Ask => ({ act: 'back', what, ...to[i]!, sure: true })
+  waits(l, back(a.id, 0)); waits(l, back(b.id, 13))
+  assert.throws(() => l.hand.act(back(a.id, 4)), /waits already/); assert.equal(l.hand.show().waits.length, 2)
+  await turns(l)
+  assert.deepEqual([l.s().built.length, l.hand.show().pocket.length], [2, 0])
+  const [y, x] = l.hand.show().log; l.did({ act: 'undo', n: x!.id }); l.did({ act: 'undo', n: y!.id }); assert.deepEqual([l.s().built.length, l.hand.show().pocket.length], [0, 2])
+})
+
+test('a full list says no and loses none, and what waits too long is told', async t => {
+  const l = life(t), to = watches(l), put = (i: number): Ask => ({ act: 'put', what: 'stick', n: 1, ...to[i]!, sure: true })
+  for (let i = 0; i < MOST_WAIT; i++) waits(l, put(i))
+  assert.throws(() => l.hand.act(put(MOST_WAIT)), /things wait already/); waits(l, put(0)); assert.equal(l.hand.show().waits.length, MOST_WAIT)
+  await turns(l)
+  assert.equal(l.s().heaps.length, MOST_WAIT); assert(l.hand.show().log.every(d => d.undo)); assert.equal(l.hand.show().today, MOST_WAIT)
+  l.did({ act: 'undo', n: l.hand.show().log.at(-1)!.id }); stand(l, ...LAND.at, 0); waits(l, put(12))
+  for (let i = 0; i < 70; i++) { stand(l, ...LAND.at, 0); await l.clock.run(l.clock.now() + 10_000) }
+  assert.deepEqual(l.hand.show().waits, []); assert([...l.journal.back()].some(j => /could not do this: Put here: 1 stick\. He looked there for too long/.test(j.text ?? '')))
+})
+
+test('a yes that was given for one thing is not a yes for another one that he made since', async t => {
+  const l = life(t), b = table(l, 6, 0); stand(l, b.x - 8, b.z, Math.PI / 2)
+  waits(l, { act: 'burn', of: `built:${b.id}`, sure: true })
+  thing(l.w, 'bench', { x: b.x, z: b.z + 0.7, turn: 0 })
+  l.s().heading = -Math.PI / 2; await l.clock.run(l.clock.now() + 15_000)
+  assert([...l.journal.back()].some(j => /it needs a new yes/.test(j.text ?? '')))
+  assert.equal(l.s().burns?.length ?? 0, 0); assert.deepEqual(l.hand.show().waits, [])
 })
 
 test('a moved thing lies in the new place with all that is in it, and he sees that it lay elsewhere', async t => {
