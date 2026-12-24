@@ -26,8 +26,8 @@ const bottle: [number, number][] = [[0, 0], [0.042, 0], [0.047, 0.012], [0.047, 
 const plume = (color: number): Bit[] => {
   const s = new THREE.Shape()
   s.moveTo(0, 0.05); s.quadraticCurveTo(0.055, 0.14, 0, 0.32); s.quadraticCurveTo(-0.045, 0.16, 0, 0.05)
-  const g = new THREE.ShapeGeometry(s, 10), back = g.clone().scale(-1, 1, 1).rotateY(Math.PI)
-  return [['dull', color, g, [0, 0.03, -0.14], [1.35, 0, 0.1]], ['dull', color, back, [0, 0.028, -0.14], [1.35, 0, 0.1]], ['dull', 0xeee7d6, rod(0.002, 0.005, 0.32, 6), [0, 0.034, 0.015], [1.35, 0, 0.1]]]
+  const g = new THREE.ShapeGeometry(s, 10), back = g.clone().rotateY(Math.PI) // a flat shape has one side, so a second one looks the other way
+  return [['dull', color, g, [0.016, -0.002, -0.14], [1.35, 0, 0.1]], ['dull', color, back, [0.016, 0, -0.14], [1.35, 0, 0.1]], ['dull', 0xeee7d6, rod(0.002, 0.005, 0.32, 6), [0, 0.034, 0.015], [1.35, 0, 0.1]]]
 }
 const shard: [number, number][] = [[-0.05, -0.03], [0.01, -0.045], [0.055, -0.01], [0.03, 0.04], [-0.035, 0.035]]
 const watch = (color: number, face: Bit[]): Bit[] => [['metal', color, rod(0.058, 0.058, 0.022, 30), [0, 0.012, 0]], ['dull', 0xf7f3e6, rod(0.049, 0.049, 0.002, 30), [0, 0.0245, 0]], ['metal', color, loop(0.052, 0.006), [0, 0.024, 0], [H, 0, 0]], ['metal', color, rod(0.008, 0.008, 0.02, 10), [0, 0.012, -0.066], [H, 0, 0]], ['metal', color, loop(0.016, 0.003), [0, 0.012, -0.088], [H, 0, 0]], ...face]
@@ -39,7 +39,7 @@ const SHAPES: Record<string, () => Bit[]> = {
   snail: () => [...Array.from({ length: 26 }, (_, i): Bit => { const a = i * 0.52, k = 1 - i / 30, r = 0.044 * k; return ['dull', i % 4 === 0 ? 0x7b5436 : 0xd9b98c, ball(0.03 * k, 12, 8), [Math.cos(a) * r, 0.045 + Math.sin(a) * r, i * 0.0008]] })],
   bottle: () => [['glass', 0x3a78c8, lathe(bottle), [0, 0.048, -0.1], [H, 0, 0]], ['dull', 0xb78a5c, rod(0.013, 0.011, 0.03, 12), [0, 0.048, 0.14], [H, 0, 0]]],
   message: () => [['glass', 0x3f8f4e, lathe(bottle), [0, 0.048, -0.1], [H, 0, 0]], ['dull', 0xf1e6c8, rod(0.018, 0.018, 0.11, 14), [0, 0.04, -0.03], [H, 0, 0]], ['dull', 0xb78a5c, rod(0.013, 0.011, 0.03, 12), [0, 0.048, 0.14], [H, 0, 0]]],
-  pie: () => [...plume(0x181b26), ...plume(0xf2f1ec).slice(0, 2).map(([a, b, g]): Bit => [a, b, g, [0.002, 0.034, -0.085], [1.35, 0, 0.1], [0.55, 0.62, 1]])], redfeather: () => plume(0xb8322a), goldfeather: () => plume(0xe3b13c),
+  pie: () => [...plume(0x181b26), ...plume(0xf2f1ec).slice(0, 2).map(([a, b, g], i): Bit => [a, b, g, [0.0105, i ? 0.0145 : 0.0085, -0.085], [1.35, 0, 0.1], [0.55, 0.62, 1]])], redfeather: () => plume(0xb8322a), goldfeather: () => plume(0xe3b13c),
   key: () => [['metal', 0x55504c, loop(0.032, 0.008), [0, 0.01, -0.075], [H, 0, 0]], ['metal', 0x55504c, rod(0.008, 0.008, 0.14, 10), [0, 0.01, 0.025], [H, 0, 0]], ['metal', 0x55504c, box(0.032, 0.01, 0.012), [0.018, 0.01, 0.085]], ['metal', 0x55504c, box(0.026, 0.01, 0.012), [0.015, 0.01, 0.06]]],
   goldkey: () => [...[-1, 0, 1].map((k): Bit => ['metal', 0xf0c050, loop(0.013, 0.004), [k * 0.015, 0.006, -0.04 - (k ? 0 : 0.014)], [H, 0, 0]]), ['metal', 0xf0c050, rod(0.0045, 0.0045, 0.075, 8), [0, 0.006, 0.005], [H, 0, 0]], ['metal', 0xf0c050, box(0.018, 0.006, 0.014), [0.01, 0.006, 0.035]]],
   blueglass: () => [['glass', 0x3f86d6, flat(shard, 0.012), [0, 0.018, 0], [-H, 0, 0.3]]], redglass: () => [['glass', 0xd43c34, flat(shard.map(([x, y]) => [y * 1.1, x] as [number, number]).reverse(), 0.012), [0, 0.018, 0], [-H, 0, 1.2]]],

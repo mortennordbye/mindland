@@ -1,11 +1,12 @@
 /** The hand of the owner: what it does, what he sees of it, that it can be taken back, that it never harms him, and that no visitor has it. */
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
+import { build } from 'esbuild'
 import { admin } from '../src/server/admin.ts'
-import { A_DAY, Hand, LASTS, UNDO, type Ask } from '../src/server/hand.ts'
+import { A_DAY, GIFTS, Hand, LASTS, UNDO, type Ask } from '../src/server/hand.ts'
 import { Journal } from '../src/server/journal.ts'
 import { Memory } from '../src/server/memory.ts'
 import { list } from '../src/server/revisions.ts'
@@ -308,6 +309,41 @@ test('a click finds the thing under the mouse, else the ground, and what the han
   assert.ok(!ground.of && Math.hypot(ground.x - m.x + 1.2, ground.z - m.z) < 0.4)
   assert.equal(pick(s, { from, way: [0, 1, 0] }), undefined, 'the sky is no place')
   assert.deepEqual(['gift12', 'branch3', 'bits7', 'note9'].map(id => looksLike(id).id), ['gift', 'branch', 'bits', 'message'])
+})
+
+test('each thing that the hand can put there has its own model for its picture', async () => {
+  const { pictureOf, recipeOf } = await import('../src/web/photos.ts'), { piece } = await import('../src/web/goods.ts'), { Parts } = await import('../src/web/parts.ts'), { thing: shape } = await import('../src/web/things.ts')
+  const form = (what: string) => { const o = new Parts(7); piece(o, what, 0); return JSON.stringify([...o.all()].map(([k, g]) => [k, [...g.attributes.position!.array]])) }
+  const none = new Set(['nothing', 'cooked nothing', 'dried nothing'].map(form)) // a stuff without a form of its own is a grey stone
+  const bad = Object.values(GIFTS).flat().filter(({ id }) => { const r = recipeOf(id); return !r || ('goods' in r ? none.has(form(r.goods)) : !shape(r.find)) }).map(g => g.id)
+  assert.deepEqual(bad, [], 'give these a form in src/web/goods.ts or src/web/things.ts')
+  assert.equal(recipeOf('nothing'), undefined)
+  assert.deepEqual([pictureOf('h12', 'Heap of sticks'), pictureOf('h3', 'basket'), pictureOf('redfeather~38', 'red feather with a blue thread'), pictureOf('note4', 'green bottle with a paper in it'), pictureOf('b2', 'Table')], ['stick', 'basket', 'redfeather', 'message', undefined])
+})
+
+test('a feather is seen from above and from below', async () => {
+  const { thing: shape } = await import('../src/web/things.ts'), { Mesh } = await import('three')
+  for (const id of ['redfeather', 'goldfeather', 'pie']) {
+    let up = 0, down = 0
+    shape(id)!.traverse(m => {
+      if (!(m instanceof Mesh)) return
+      const p = m.geometry.attributes.position!, c = m.geometry.attributes.color!
+      for (let i = 0; i < p.count; i += 3) {
+        if (id !== 'pie' && c.getX(i) - c.getZ(i) < 0.3) continue // the stem is pale
+        const [ax, az, bx, bz] = [p.getX(i + 1) - p.getX(i), p.getZ(i + 1) - p.getZ(i), p.getX(i + 2) - p.getX(i), p.getZ(i + 2) - p.getZ(i)], area = az * bx - ax * bz
+        if (area > 0) up += area; else down -= area
+      }
+    })
+    assert.ok(up > 0.005 && Math.abs(up - down) < 0.1 * up, `${id}: ${up} from above, ${down} from below`)
+  }
+})
+
+test('the file for visitors has no hand and no list, and the one of the owner has no second three.js', async () => {
+  const of = async (file: string) => Object.keys((await build({ entryPoints: [`src/web/${file}`], bundle: true, write: false, metafile: true, format: 'esm', logLevel: 'silent' })).metafile.inputs)
+  const [visitor, owner] = await Promise.all([of('main.ts'), of('admin.ts')]), hand = /web\/(hand|handlist|photos|admin)\.ts$|server\//
+  assert.deepEqual(visitor.filter(f => hand.test(f)), [])
+  assert.ok(['hand', 'handlist', 'photos'].every(f => owner.includes(`src/web/${f}.ts`))); assert.deepEqual(owner.filter(f => /node_modules|server\//.test(f)), [])
+  assert.match(readFileSync('src/web/index.html', 'utf8'), /<button id="hand"[^>]* hidden>/, 'only a window with the admin page shows it')
 })
 
 // ---- found in the review: each of these was wrong once
