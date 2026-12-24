@@ -9,8 +9,8 @@ export const STEEPEST = 1.2                      // the most that two points bes
 export const N = AREA / STEP
 /** Cubic metres of one load: one centimetre at one point, about 4 kilos. All heights are whole centimetres, so loads are whole numbers and no earth is lost by rounding. */
 export const LOAD = 0.01 * STEP * STEP
-/** His changes in one square of the land. The key of each record is "cx,cz": the point inside the area, in steps of 0.5 m. high: metres added to the land of the seed. laid: the kind that lies on the ground there. hue: a colour on it. Never change one in place: the heights are read once and kept. */
-export type AreaFile = { v: 1; i: number; j: number; high: Record<string, number>; laid: Record<string, string>; hue: Record<string, Hue> }
+/** His changes in one square of the land. The key of each record is "cx,cz": the point inside the area, in steps of 0.5 m. high: metres added to the land of the seed. laid: the kind that lies on the ground there. hue: a colour on it. day: the day on which a point was worked on for the last time, or on which he last stood on it. Never change one in place: the heights are read once and kept. */
+export type AreaFile = { v: 1; i: number; j: number; high: Record<string, number>; laid: Record<string, string>; hue: Record<string, Hue>; day: Record<string, number> }
 /** Only during a change over an edge: the points round the circle, of all the areas that it touches. box: the first and last point on each axis, counted from the corner of the area (i, j). It is never saved. */
 export type Patch = AreaFile & { box: Box }
 export type Box = readonly [x0: number, z0: number, x1: number, z1: number]
@@ -20,7 +20,7 @@ const boxOf = (a: AreaFile): Box => (a as Partial<Patch>).box ?? OWN
 /** Over the whole points and not over metres, so that a number just beside an edge never falls between two areas. The 0 takes the sign from a -0. */
 export const areaOf = (x: number, z: number): [i: number, j: number] => [Math.floor(Math.floor(x / STEP) / N) + 0, Math.floor(Math.floor(z / STEP) / N) + 0]
 export const fileOf = (i: number, j: number): string => `area.${i}_${j}.json`
-export const emptyArea = (i: number, j: number): AreaFile => ({ v: 1, i, j, high: {}, laid: {}, hue: {} })
+export const emptyArea = (i: number, j: number): AreaFile => ({ v: 1, i, j, high: {}, laid: {}, hue: {}, day: {} })
 export const isEmpty = (a: AreaFile): boolean => { for (const r of [a.high, a.laid, a.hue]) for (const _ in r) return false; return true }
 export const pointOf = (key: string): [cx: number, cz: number] => { const c = key.indexOf(','); return [Number(key.slice(0, c)), Number(key.slice(c + 1))] }
 
@@ -122,12 +122,54 @@ export const COVERS = 0.25
 /** How far from the middle n pieces reach. Areas.change needs it as r when he lays them. */
 export const reachOf = (n: number): number => Math.sqrt((Math.max(0, n) * COVERS) / Math.PI) + 0.75 * STEP // the half of a square of points on top, so that all n find a point
 /** He lays a kind on the ground. One piece covers COVERS = 0.25 square metres: one point. The nearest points come first. Where something lies already it stays, and the pieces that find no place are not used. */
-export function lay(a: AreaFile, x: number, z: number, kind: string, n: number): { area: AreaFile; used: number } {
+export function lay(a: AreaFile, x: number, z: number, kind: string, n: number, ok: (x: number, z: number) => boolean = () => true, r = reachOf(Math.floor(n))): { area: AreaFile; used: number } { // ok: may something lie there? r: how far he looks for a place
   const most = Math.floor(n)
   if (!kind || !(most >= 1)) return { area: a, used: 0 }
-  const free = circle(a, x, z, reachOf(most)).map(p => ({ key: `${p.cx},${p.cz}`, d: p.d })).filter(p => !Object.hasOwn(a.laid, p.key)).sort((p, q) => p.d - q.d).slice(0, most)
+  const free = circle(a, x, z, r).map(p => ({ key: `${p.cx},${p.cz}`, d: p.d, at: [(a.i * N + p.cx) * STEP, (a.j * N + p.cz) * STEP] as const })).filter(p => !Object.hasOwn(a.laid, p.key) && ok(...p.at)).sort((p, q) => p.d - q.d).slice(0, most)
   return free.length ? { area: { ...a, laid: { ...a.laid, ...Object.fromEntries(free.map(p => [p.key, kind])) } }, used: free.length } : { area: a, used: 0 }
 }
+/**
+ * Moves earth inside a circle, from the points that are higher than they should be to those that are lower. No earth comes or goes: what is taken at one point lies at another one.
+ * want: the change of the ground that a point should have, in metres. undefined: he leaves it as it is. land: the land of the seed. may: false where he cannot work, for the height that the ground would get there, in metres of the land.
+ * most: loads. No step gets steeper than EASY on the way, so he can always walk out of what he dug, and a bank that was steeper before does not get worse.
+ */
+export const EASY = 0.36
+export function even(a: AreaFile, x: number, z: number, r: number, want: (x: number, z: number) => number | undefined, most: number, land: (x: number, z: number) => number, may: (x: number, z: number, y: number, up: boolean) => boolean = () => true, steep = EASY): { area: AreaFile; moved: number; left: number } {
+  const g = gridOf(a), all = new Map<number, { key: string; x: number; z: number; h: number; was: number; to: number | undefined; base: number }>(), id = (cx: number, cz: number) => (cz + 4096) * 8192 + cx + 4096, step = [1, -1, 8192, -8192], easy = steep * CM
+  const add = (cx: number, cz: number, to: number | undefined) => { const k = id(cx, cz), px = (a.i * N + cx) * STEP, pz = (a.j * N + cz) * STEP, h = Math.round(point(g, cx, cz) * CM), o = all.get(k); if (o) o.to ??= to; else all.set(k, { key: `${cx},${cz}`, x: px, z: pz, h, was: h, to, base: land(px, pz) * CM }) }
+  for (const p of circle(a, x, z, r)) { const w = want((a.i * N + p.cx) * STEP, (a.j * N + p.cz) * STEP); if (w === undefined) continue; add(p.cx, p.cz, Math.max(LOW, Math.min(TOP, Math.round(w * CM)))); for (const [u, v] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) add(p.cx + u, p.cz + v, undefined) }
+  const points = [...all].filter(([, o]) => o.to !== undefined).map(([k, o]) => ({ k, o })), near = (k: number) => step.map(s => all.get(k + s)!)
+  const can = (k: number, by: 1 | -1) => { const o = all.get(k)!, y = o.base + o.h; return may(o.x, o.z, (y + by) / CM, by > 0) && near(k).every(q => { const to = q.base + q.h, d = Math.abs(y + by - to); return Math.abs(o.h + by - q.h) <= STEEP && (d <= easy || d <= Math.abs(y - to)) }) }
+  // The one that is furthest from where it should be comes first. One that cannot move waits until something beside it has moved.
+  const best = (by: 1 | -1) => { let top = 0, it: number | undefined; for (const { k, o } of points) { const d = (o.to! - o.h) * by; if (d > top && can(k, by)) { top = d; it = k } } return it }
+  let moved = 0
+  while (moved < Math.floor(most)) { const from = best(-1); if (from === undefined) break; all.get(from)!.h--; const to = best(1); if (to === undefined) { all.get(from)!.h++; break } all.get(to)!.h++; moved++ }
+  const over = (by: 1 | -1) => points.reduce((n, { o }) => n + Math.max(0, (o.to! - o.h) * by), 0), left = Math.min(over(1), over(-1))
+  if (!moved) return { area: a, moved, left }
+  const high = { ...a.high }
+  for (const { o } of points) if (o.h !== o.was) { if (o.h) high[o.key] = o.h / CM; else delete high[o.key] }
+  return { area: { ...a, high }, moved, left }
+}
+/** He takes up what lies in a circle, the nearest first. got: how many of each kind. */
+export function lift(a: AreaFile, x: number, z: number, r: number, n = Infinity): { area: AreaFile; got: Record<string, number> } {
+  const all = circle(a, x, z, r).map(p => ({ key: `${p.cx},${p.cz}`, d: p.d })).filter(p => Object.hasOwn(a.laid, p.key)).sort((p, q) => p.d - q.d).slice(0, Math.max(0, n)), got: Record<string, number> = {}
+  if (!all.length) return { area: a, got }
+  const laid = { ...a.laid }
+  for (const { key } of all) { got[laid[key]!] = (got[laid[key]!] ?? 0) + 1; delete laid[key] }
+  return { area: { ...a, laid }, got }
+}
+/** The points that are not the same in two states of an area get this day. */
+export function dated(was: AreaFile, now: AreaFile, day: number): AreaFile {
+  const keys = (['high', 'laid', 'hue'] as const).flatMap(l => (was[l] === now[l] ? [] : [...new Set([...Object.keys(was[l]), ...Object.keys(now[l])])].filter(k => was[l][k] !== now[l][k])))
+  return keys.length ? { ...now, day: { ...now.day, ...Object.fromEntries(keys.map(k => [k, day])) } } : now
+}
+/** How much of the open earth is left where nobody worked or walked for so many days: 1 open, 0 all green again. */
+export const BARE = 12, GREEN = 60
+export const openStill = (days: number): number => Math.min(1, Math.max(0, (GREEN - days) / (GREEN - BARE)))
+/** What a window gets of the ground round him. rise: how much higher the water stands behind a wall of earth now, in metres. up: the way against the stream. today: the day, for the grass that comes back. */
+export type Pool = { id: string; x: number; z: number; up: readonly [number, number]; rise: number }
+export type Grounds = { areas: Record<string, AreaFile>; pools: Pool[]; today: number }
+
 /** A colour on the ground. A clear one leaves nothing to see, so it changes nothing. */
 export function colour(a: AreaFile, x: number, z: number, r: number, hue: Hue): AreaFile {
   const keys = hue === 'clear' ? [] : circle(a, x, z, r).map(p => `${p.cx},${p.cz}`).filter(k => a.hue[k] !== hue)

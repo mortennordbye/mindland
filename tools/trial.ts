@@ -77,7 +77,7 @@ export async function liveTrial({ dir, trial, client, see, dist, port = 0, stop 
   setGrow(growsIn(trial.grow))
   upgrade(dir, keepBefore)
   const world = new World(dir, clock.now, clock), purse = new Purse(dir, 1, clock.now), memory = new Memory(dir), journal = new Journal(dir)
-  const view = (): View => drawable({ now: clock.now(), name: world.state.name || 'The raccoon', state: world.state, cost: { today: purse.today, limit: purse.limit } })
+  const view = (): View => drawable({ now: clock.now(), name: world.state.name || 'The raccoon', state: world.state, cost: { today: purse.today, limit: purse.limit }, ...world.ground })
   const past = new Past(dir, () => { const { now, cost, ...kept } = view(); return kept }, v => outside({ ...v, now: 0, cost: null }), world) // to look back at this life too
   world.on('change', past.note)
   const keep = () => { trial.now = clock.now(); trial.seconds = before + (Date.now() - began) / 1000; save(file, trial) }
@@ -175,7 +175,7 @@ export function lookAt(from: string, dist: string, port = 0) {
   process.once('exit', away)
   cpSync(from, dir, { recursive: true })
   upgrade(dir, keepBefore)
-  const world = new World(dir, clock.now, clock), memory = new Memory(dir), journal = new Journal(dir), view = (): View => drawable({ now: end, name: world.state.name || 'The raccoon', state: world.state, cost: null })
+  const world = new World(dir, clock.now, clock), memory = new Memory(dir), journal = new Journal(dir), view = (): View => drawable({ now: end, name: world.state.name || 'The raccoon', state: world.state, cost: null, ...world.ground })
   const past = new Past(dir, () => { const { now, cost, ...kept } = view(); return kept }, v => outside({ ...v, now: 0, cost: null }), world)
   return openWindow(world, view, () => undefined, dist, undefined, admin({ world, view, journal, memory, mind: () => undefined, dir, dist, past }), past.public).admin.listen(port, '127.0.0.1').once('close', () => { world.stop(); away(); process.off('exit', away) })
 }

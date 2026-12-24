@@ -35,6 +35,7 @@ import { plainOf, STUFF, stuff, stuffIn } from '../shared/craft.ts'
 import { ends, freshBody, spared } from '../shared/body.ts'
 import { inside, type Heart } from '../shared/senses.ts'
 import { Making, type Body } from './making.ts'
+import type { Grounds } from '../shared/ground.ts'
 import { doing, Grown, sayable } from './grown.ts'
 import { grows } from '../shared/grow.ts'
 import { JOY, lift } from '../shared/drive.ts'
@@ -363,6 +364,9 @@ export class World extends EventEmitter {
   #sat?: { start: number; warm: number } // how warm he was when he sat down. After a new start of the program nobody knows it
   #satAt(start: number) { return this.#sat?.start === start ? this.#sat.warm : undefined }
   #beat() { this.#pulse = this.clock.after(STEP, () => { this.#live(); this.changed(); this.#beat() }) }
+
+  /** What a window and his own eyes get of the ground that he changed: { ground }, or nothing without the flag. */
+  get ground(): { ground?: Grounds } { const { earth } = this.grown, now = this.now(); if (!earth) return {}; const p = poseAt(this.state, now); return { ground: earth.view(p.x, p.z, now) } }
 
   save() { this.grown.save(); save(this.#file, this.state) }
   /** No hour of his life may be lost, so while the disk takes nothing, his body waits. */

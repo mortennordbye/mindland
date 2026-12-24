@@ -1,7 +1,7 @@
 /** How his body works: where he stands, how he bends, what his paws reach, and what he holds. All of it follows from the state and the time, so the world and each window know the same. */
 import { HOUR } from './clock.ts'
 import { form, STUFF, stuff, type Action, type Mix } from './craft.ts'
-import { findPath, ground, land, landWith, WATER, type Pt } from './land.ts'
+import { findPath, ground, land, landWith, water, WATER, type Pt } from './land.ts'
 import { boxes, cornerOf, design, distanceTo, done, HU, HV, level, local, outOf, standing, walkable, type Built } from './made.ts'
 import type { State } from './state.ts'
 
@@ -333,26 +333,29 @@ const fishes = (a: Extract<Activity, { kind: 'try' }>) => a.then.skill === 'fish
 /** At the edge of the water, with the water before his paws. */
 const LOW = 0.2 // so high over the water a bank is low
 function shore(s: State): Spot[] {
-  const out: Spot[] = [], wet = (x: number, z: number, turn: number, far: number, deep: number) => ground(x + Math.sin(turn) * far, z + Math.cos(turn) * far) < WATER - deep
+  const out: Spot[] = [], wet = (x: number, z: number, turn: number, far: number, deep: number) => ground(x + Math.sin(turn) * far, z + Math.cos(turn) * far) < water(x + Math.sin(turn) * far, z + Math.cos(turn) * far) - deep
   for (let r = 0; r <= 5; r += 0.2) for (let i = 0; i < (r ? 20 : 1); i++) { // a few steps further only for a low bank
     const x = s.x + Math.sin(i * 0.314) * r, z = s.z + Math.cos(i * 0.314) * r
     let turn: number | undefined, less = Infinity
-    if (ground(x, z) > WATER - 0.08 && ground(x, z) < WATER + (r > 2.2 ? LOW : 0.6)) for (let k = 0; k < 24; k++) { const t = k * 0.2618, off = Math.abs(Math.atan2(Math.sin(t - s.heading), Math.cos(t - s.heading))); if (off < less && [-0.4, 0, 0.4].every(o => wet(x, z, t + o, 0.5, 0.03)) && wet(x, z, t, 0.36, 0) && wet(x, z, t, 0.6, 0.08)) { turn = t; less = off } }
+    if (ground(x, z) > water(x, z) - 0.08 && ground(x, z) < WATER + (r > 2.2 ? LOW : 0.6)) for (let k = 0; k < 24; k++) { const t = k * 0.2618, off = Math.abs(Math.atan2(Math.sin(t - s.heading), Math.cos(t - s.heading))); if (off < less && [-0.4, 0, 0.4].every(o => wet(x, z, t + o, 0.5, 0.03)) && wet(x, z, t, 0.36, 0) && wet(x, z, t, 0.6, 0.08)) { turn = t; less = off } }
     if (turn !== undefined) out.push({ x, z, turn })
   }
   return out
 }
+/** Round a piece of work in the ground. He looks to its middle. */
+const rim = (d: { x: number; z: number; edge: number }): Spot[] => Array.from({ length: 40 }, (_, i) => { const a = (i % 20) * 0.314, r = d.edge + (i < 20 ? 0 : 0.45); return { x: d.x - Math.sin(a) * r, z: d.z - Math.cos(a) * r, turn: a } })
 function find(s: State, a: Works): Place | undefined {
   const beds = s.built.filter(b => b.what === 'garden bed'), b = a.kind === 'work' || a.kind === 'apart' ? s.built.find(b => b.id === a.id) : a.kind === 'water' ? beds.filter(b => !b.held && b.left <= 0).sort((p, q) => distanceTo(p, s.x, s.z) - distanceTo(q, s.x, s.z))[0] : a.act === 'plant' && a.then.row !== undefined ? beds[Math.floor(Number(a.then.key ?? 0) / 3)] : undefined
   const fish = a.kind === 'try' && fishes(a)
-  if (!fish && (!b || b.held || b.what === 'mailbox')) return
-  const way = a.kind === 'water' ? 'pour' : a.kind === 'try' ? 'dig' : wayOf(b!, a.kind === 'work' ? a.act : undefined, a.kind === 'apart' || !!a.mend, done(b!))
+  const dug = a.kind === 'try' ? a.then.earth : undefined
+  if (!fish && !dug && (!b || b.held || b.what === 'mailbox')) return
+  const way = a.kind === 'water' ? 'pour' : a.kind === 'try' ? (dug?.how === 'lay' ? 'lay' : 'dig') : wayOf(b!, a.kind === 'work' ? a.act : undefined, a.kind === 'apart' || !!a.mend, done(b!))
   if (way === 'weave' || way === 'lap') return // small work, or what hangs: he sits down where he is and has the pieces in his lap
-  const mid = fish ? s : b!, others = s.built.filter(o => o !== b && !o.held && Math.hypot(o.x - mid.x, o.z - mid.z) < 7), grid = walkable(others), bare = land()
+  const mid = dug ?? (fish ? s : b!), others = s.built.filter(o => o !== b && !o.held && Math.hypot(o.x - mid.x, o.z - mid.z) < 7), grid = walkable(others), bare = land()
   // On free ground: no tree, no stone, no water, no other thing, and no fire that burns or that is hot still. The things that lie beside him now are beside him there too.
   const hot = s.fires.filter(f => f.until > a.start - HOUR && Math.hypot(f.x - mid.x, f.z - mid.z) < APART), cool = (x: number, z: number, far = HOT) => hot.every(f => Math.hypot(f.x - x, f.z - z) >= far)
   const beside = s.heaps.filter(h => Math.hypot(h.x - s.x, h.z - s.z) < 3), free = (p: Pick<Spot, 'x' | 'z'>) => !bare.blocked(p.x, p.z) && !grid.blocked(p.x, p.z) && cool(p.x, p.z) && beside.every(h => Math.hypot(h.x - p.x, h.z - p.z) < 3)
-  let spots = fish ? shore(s) : round(s, a, b!, way), row: Place['row']
+  let spots = dug ? rim(dug) : fish ? shore(s) : round(s, a, b!, way), row: Place['row']
   if (way === 'frame' && a.kind === 'work') { // he goes along it, as far as each place on the way is free
     const { u } = stick(b!, a, a.start), rows: [number, number][] = [], on = (u: number) => { const [x, z] = outOf(b!, u + HERE, BACK); return { x, z } }
     let open = false
@@ -433,7 +436,8 @@ function tries(s: State, a: Extract<State['activity'], { kind: 'try' }>, t: numb
   const { act, then } = a, here: Spot = { x: s.x, z: s.z, turn: s.heading }
   if (then.dish || act === 'cook' || act === 'throw' || act === 'float' || act === 'roll' || act === 'blow' || then.event.startsWith('Tried out ')) return null
   if (fishes(a) && (then.skill || placeOf(s))) return s.carry.spear ? dig(s, here, t, 'spear') : scratch(s, here, t, true)
-  if (act === 'dig') return s.carry['digging stick'] ? dig(s, here, t) : scratch(s, here, t)
+  if (then.earth?.how === 'lay') { const of = then.earth.of ?? 'stone', wait = Math.max(0, Math.ceil(then.earth.n * (1 - far)) - 1); return lay(s, here, t, of, wait, { at: [0, 0.03 + (HALF[of] ?? 0.03), 0.42], along: [1, 0, 0.1], lean: 1.1, crouch: 0.17 }) }
+  if (act === 'dig' || then.earth) return s.carry['digging stick'] ? dig(s, here, t) : scratch(s, here, t)
   const undo = /^Took the (.+) apart/.exec(then.event)?.[1]
   if (undo) { const k = Object.keys(STUFF).find(k => stuff(k).one === undo) ?? 'stick'; return craft(s, 8 - (t % 8), 'tie', k, 'stone') } // the rope comes off it
   if (act === 'plant') return scratch(s, here, t)

@@ -1,7 +1,7 @@
 /**
  * How changed ground looks, before the game uses it: node tools/ground-look.ts out=<folder> [only=hollow,dam,snow,place]   Pictures of made-up work of his in the real garden.
  * node tools/ground-look.ts numbers=on [sizes=1280x800,412x915] [sec=12]   Pictures a second, draw calls and the time to draw again after a dig, without and with 40 changed areas.
- * Build first, for the models. It opens a hidden Chrome on port 8986 and never touches a real life. The files of the window stay as they are: WIRES is put into them only for this page, and it is also the list of lines that the game needs.
+ * Build first, for the models. It opens a hidden Chrome on port 8986 and never touches a real life.
  */
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
@@ -19,43 +19,9 @@ import type { Look, Numbers, Shot } from '../src/web/ground-bench.ts'
 
 const root = join(import.meta.dirname, '..'), PORT = 8986
 
-/** The lines that the wiring puts into the window: the file, the text that is there, and what stands there then. It throws when a file has changed. */
-export const WIRES: [file: string, had: string, now: string][] = [
-  ['src/shared/land.ts', 'export const ground = (x: number, z: number): number => terrain().ground(x, z)', `/** What he added to the land or took away: the window and the server each put their own here. */
-export const over = { high: (_x: number, _z: number): number => 0 }
-export const ground = (x: number, z: number): number => terrain().ground(x, z) + over.high(x, z)`],
-  ['src/shared/land.ts', 'const t = terrain(), a = t.ground(x + 0.3, z) - t.ground(x - 0.3, z), b = t.ground(x, z + 0.3) - t.ground(x, z - 0.3)', 'const a = ground(x + 0.3, z) - ground(x - 0.3, z), b = ground(x, z + 0.3) - ground(x, z - 0.3)'],
-  ['src/web/pieces.ts', "import { holdSquare } from '../shared/stories.ts'", "import { holdSquare } from '../shared/stories.ts'\nimport { over } from '../shared/land.ts'\nimport { changes } from './ground.ts'\nimport { cutOut } from './ground-draw.ts'\nover.high = (x, z) => changes.high(x, z)"],
-  ['src/web/pieces.ts', '  g.setIndex(index)\n', '  cutOut(I, step, changes.hole(m.piece.i, m.piece.j))\n  g.setIndex(index)\n'],
-  ['src/web/pieces.ts', 'l: Loaded = { ...m, key,', 'l: Loaded = { ...changes.piece(m), raw: m, key,'],
-  ['src/web/pieces.ts', '  #drop(l: Loaded) {', `  /** He changed the ground of this piece. */
-  again(i: number, j: number) { const l = this.all.get(\`\${i},\${j}\`); if (!l) return; this.#grounds[l.level]!.drop(l.slot); Object.assign(l, changes.piece(l.raw)); l.slot = this.#grounds[l.level]!.add(l); this.changed++ }
-  #drop(l: Loaded) {`],
-  ['src/web/cover.ts', "import { chance } from '../shared/weather.ts'", "import { chance } from '../shared/weather.ts'\nimport { changes } from './ground.ts'\nimport { lean } from './ground-draw.ts'"],
-  ['src/web/cover.ts', "if (kind.what === 'grass' && steep(x, z) > 1.3) continue", "if (kind.what === 'grass' && steep(x, z) > 1.3) continue\n      const grown = changes.growth(x, z, big)\n      if (grown === null) continue"],
-  ['src/web/cover.ts', 'const s = kind.size(corner[c]!, big)', 'const s = kind.size(corner[c]!, big) * (grown?.small ?? 1)'],
-  ['src/web/cover.ts', 'a.setMatrixAt(n++, M.compose(P.set(x, y + (kind.flat', 'if (grown) lean(Q, grown.lean)\n      a.setMatrixAt(n++, M.compose(P.set(x, (grown?.y ?? y) + (kind.flat'],
-  ['src/web/cover.ts', '  #fill(kind: Kind, i: number, j: number)', `  /** The ground is different here now: what grows on it is made again, all at once. */
-  again(x: number, z: number, r: number) {
-    for (const [key, s] of this.#squares) if (Math.abs(s.x - x) < r + s.kind.side / 2 && Math.abs(s.z - z) < r + s.kind.side / 2) { s.a.removeFromParent(); s.kind.free.push(s.a); this.#squares.delete(key) }
-    for (const [key, [a, b]] of this.#empty) if (Math.abs(a - x) < r + 8 && Math.abs(b - z) < r + 8) this.#empty.delete(key)
-    this.#todo = true; this.#last = 0
-  }
-  #fill(kind: Kind, i: number, j: number)`],
-]
 export async function bundle(): Promise<string> {
-  const { build } = await import('esbuild'), used = new Set<number>()
-  const o = await build({
-    stdin: { contents: "import { work } from './src/web/worker.ts'\nif (typeof document === 'undefined') work(); else await import('./src/web/ground-bench.ts')", resolveDir: root, loader: 'ts' }, bundle: true, minify: true, format: 'esm', write: false,
-    plugins: [{ name: 'wires', setup(b) {
-      b.onLoad({ filter: /src\/(web|shared)\/(land|pieces|cover)\.ts$/ }, ({ path }) => {
-        let text = readFileSync(path, 'utf8')
-        WIRES.forEach(([f, had, now], i) => { if (!path.endsWith(f)) return; if (text.split(had).length !== 2) throw new Error(`${f} has no place for this line any more: ${had}`); text = text.replace(had, () => now); used.add(i) })
-        return { contents: text, loader: 'ts' }
-      })
-    } }],
-  })
-  if (used.size !== WIRES.length) throw new Error('some lines of the wiring were not used')
+  const { build } = await import('esbuild')
+  const o = await build({ stdin: { contents: "import { work } from './src/web/worker.ts'\nif (typeof document === 'undefined') work(); else await import('./src/web/ground-bench.ts')", resolveDir: root, loader: 'ts' }, bundle: true, minify: true, format: 'esm', write: false })
   return o.outputFiles[0]!.text
 }
 

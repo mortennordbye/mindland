@@ -5,7 +5,7 @@
  */
 import { HOUR } from './clock.ts'
 import { stuff, STUFF } from './craft.ts'
-import { blocked, cellPt, ground, nearestFree, numbers, rocksNear, treesNear, WATER, type Pt } from './land.ts'
+import { blocked, cellPt, ground, isWet, nearestFree, numbers, rocksNear, treesNear, WATER, type Pt } from './land.ts'
 import { rainAt, wetness, yearAt, type Since } from './seasons.ts'
 import { terrain } from './terrain.ts'
 import { chance } from './weather.ts'
@@ -32,7 +32,7 @@ export const freshPlay = (): Play => ({ going: [], towers: [], dams: [], holes: 
 
 const far = (a: number, b: number) => Math.sqrt(a * a + b * b)
 const round = (v: number) => Math.round(v * 1000) / 1000
-const wet = (x: number, z: number) => ground(x, z) < WATER
+const wet = isWet
 
 // ---- the way of the water
 

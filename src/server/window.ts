@@ -94,8 +94,11 @@ export function openWindow(world: World, view: () => View, eyes: () => Buffer | 
   const busy = new Map<string, number>(), count = (who: string, by: number) => { const n = (busy.get(who) ?? 0) + by; if (n > 0) busy.set(who, n); else busy.delete(who); return n } // how many places each address has
   const windows = new Map<ServerResponse, string>(), words = new Turns(WORDS), letters = new Turns(LETTERS)
   const late = (res: ServerResponse, ms: number) => void res.writeHead(429, { 'Retry-After': Math.ceil(ms / 1000) }).end()
-  const all = () => `data: ${JSON.stringify({ ...outside(view()), words: { waiting: world.state.unheard.map(u => u.at), reached: world.reached }, build, place: placeOf(world.state) })}\n\n`
-  world.on('change', () => { if (windows.size) { const m = all(); for (const w of windows.keys()) if (w.writableLength > STUCK) w.destroy(); else w.write(m) } })
+  let told: View['ground']
+  /** The ground is large and does not often change, so who listens gets it only when it is another one. A window that opens gets all. */
+  const news = () => { const v = outside(view()), g = v.ground; if (!g || !told || g.today !== told.today || JSON.stringify(g.pools) !== JSON.stringify(told.pools) || Object.keys(g.areas).length !== Object.keys(told.areas).length || Object.entries(g.areas).some(([k, a]) => told!.areas[k] !== a)) { told = g; return v } const { ground: _, ...rest } = v; return rest }
+  const all = (v = outside(view())) => `data: ${JSON.stringify({ ...v, words: { waiting: world.state.unheard.map(u => u.at), reached: world.reached }, build, place: placeOf(world.state) })}\n\n`
+  world.on('change', () => { if (windows.size) { const m = all(news()); for (const w of windows.keys()) if (w.writableLength > STUCK) w.destroy(); else w.write(m) } })
   setInterval(() => { for (const w of windows.keys()) w.write('event: alive\ndata: 1\n\n') }, 25000).unref()
 
   // One strange request must never stop his world.

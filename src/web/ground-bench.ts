@@ -1,7 +1,7 @@
 /** The page that tools/ground-look.ts opens. It is not in the build of the window. It is the real garden, land, water, light and raccoon, with made-up changes of the ground, for pictures and for numbers. */
 import * as THREE from 'three'
 import type { AreaFile } from '../shared/ground.ts'
-import { height } from '../shared/land.ts'
+import { height, putOver } from '../shared/land.ts'
 import type { State } from '../shared/state.ts'
 import { WATER } from '../shared/terrain.ts'
 import { Garden, loaded, NO_MIRROR, type Quality } from './garden.ts'
@@ -12,8 +12,6 @@ import { Pieces } from './pieces.ts'
 import { Raccoon } from './raccoon.ts'
 import { Scene } from './scene.ts'
 
-/** What the tool adds to the files of the window while it bundles them: see WIRES there. */
-type Wired = { again(i: number, j: number): void }
 /** cam and at: metres, and the height is over the ground there. pond: a wall of earth that holds water, and the way against the stream. */
 export type Shot = { state: State; now: number; areas: AreaFile[]; ponds?: { x: number; z: number; up: Pt }[]; cam: [number, number, number]; at: [number, number, number]; fov?: number }
 export type Numbers = { fps: number; slow: number; script: number; whole: number; calls: number; most: number; triangles: number; squares: number; again: number[]; first: number }
@@ -23,12 +21,12 @@ const SIZE = { exact: undefined, grass: 34000, flowers: 1, shadow: 2048, mirror:
 async function open(first: State, phone: boolean) {
   const canvas = document.querySelector('canvas')!, renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true }), q: Quality = phone ? PHONE : SIZE, pieces = new Pieces(q.reach)
   pieces.open(first.land, first.x, first.z)
+  putOver({ high: (x, z) => changes.high(x, z), water: () => 0 })
   const [garden, body] = await Promise.all([Garden.load(q, pieces), file('raccoon.bin', 0, 0)]), raccoon = new Raccoon(body, phone ? 14 : 22), land = new Scene(renderer, raccoon, garden, q)
   const usual = (pieces.root.children[0] as THREE.Mesh).material as THREE.MeshStandardMaterial, drawn = new ChangedGround(changes, usual, () => garden.surface)
   garden.root.add(drawn.root)
   await loaded()
   const camera = new THREE.PerspectiveCamera(34, 1, 0.05, 900); camera.layers.enable(NO_MIRROR)
-  const cover = garden.cover as unknown as Wired & { again(x: number, z: number, r: number): void }, ground = pieces as unknown as Wired
   let had = new Map<string, AreaFile>()
   /** One state of the areas. Only what changed is made again. */
   const set = (areas: readonly AreaFile[]) => {
@@ -36,8 +34,8 @@ async function open(first: State, phone: boolean) {
     for (const [k, a] of had) if (!now.has(k)) squares.push(...changes.set(a, true))
     for (const a of now.values()) squares.push(...changes.set(a))
     had = now
-    for (const k of new Set(squares.map(([i, j]) => `${Math.floor(i / PER)},${Math.floor(j / PER)}`))) { const [i, j] = k.split(',').map(Number); ground.again(i!, j!) }
-    for (const [i, j] of squares) cover.again((i + 0.5) * 4, (j + 0.5) * 4, 2.9)
+    for (const k of new Set(squares.map(([i, j]) => `${Math.floor(i / PER)},${Math.floor(j / PER)}`))) { const [i, j] = k.split(',').map(Number); pieces.again(i!, j!) }
+    for (const [i, j] of squares) garden.cover.again((i + 0.5) * 4, (j + 0.5) * 4, 2.9)
     drawn.again(squares)
     renderer.shadowMap.needsUpdate = true
     return squares.length

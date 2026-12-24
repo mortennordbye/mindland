@@ -4,7 +4,7 @@
  */
 import { animalSpots, hogAt, type Wild } from './animals.ts'
 import { DAY, HOUR, hourOf } from './clock.ts'
-import { blocked, connected, ground, height, rocksNear, treesNear, WATER, waterNear, type Pt } from './land.ts'
+import { asMade, blocked, connected, ground, height, rocksNear, treesNear, WATER, waterNear, type Pt } from './land.ts'
 import { homesOf, HV, level, outOf, roofed, TOP, type Built, type Home } from './made.ts'
 import { lightHours, rainAt, yearAt, yearDay, type Since } from './seasons.ts'
 import { poseAt, SPEED, type Item, type State } from './state.ts'
@@ -192,7 +192,7 @@ function banks(): Pt[] {
   const w = animalSpots().water, key = `${w.x},${w.z},${w.r}`, had = shore.get(key)
   if (had) return had
   const all: Pt[] = []
-  if (w.r) for (let i = 0; i < 24; i++) for (let r = w.r * 0.8; r < w.r + 6; r += 0.2) { const a = i * 0.2618, x = w.x + Math.cos(a) * r, z = w.z + Math.sin(a) * r; if (ground(x, z) > WATER + 0.05) { if (!blocked(x, z) && waterNear(x, z, 0.6)) all.push([x, z]); break } }
+  if (w.r) asMade(() => { for (let i = 0; i < 24; i++) for (let r = w.r * 0.8; r < w.r + 6; r += 0.2) { const a = i * 0.2618, x = w.x + Math.cos(a) * r, z = w.z + Math.sin(a) * r; if (ground(x, z) > WATER + 0.05) { if (!blocked(x, z) && waterNear(x, z, 0.6)) all.push([x, z]); break } } })
   if (shore.size > 4) shore.clear()
   shore.set(key, all)
   return all

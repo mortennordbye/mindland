@@ -5,6 +5,7 @@ import { poseAt, type State } from '../shared/state.ts'
 import { typing } from './keys.ts'
 import { open as openIn, places as placesOf, seenOf, type Named } from './known.ts'
 import { FINE, WIDE, type Tile } from './worker.ts'
+import { changes } from './ground.ts'
 
 /** What the map shows: a state, its time, where he walked on that day, and the squares where he walked before. */
 export type Shown = { s: State; now: number; way: () => Pt[][]; been: Been }
@@ -165,13 +166,15 @@ export function openMap(o: { tile: Make; shown(): Shown | undefined; fly(x: numb
   function still(c: HTMLCanvasElement, v: Shown, size: number, names: boolean, a: Area) {
     const s = v.s, snow = Math.round(yearAt(v.now, s).snow * 5) / 5, places = placesOf(s), all = thingsOf(s), known_ = known && seenOf(s) ? openIn(s, walkedOn(v.been, v.way()), a) : null, mist_ = known_?.open ?? null
     if (known_?.more) more = true
-    const key = JSON.stringify([size, a, land.fresh, snow, all, places.map(p => [p.name, p.at]), mist_])
+    const key = JSON.stringify([size, a, land.fresh, snow, all, places.map(p => [p.name, p.at]), mist_, changes.version])
     if (had.get(c) === key) return
     had.set(c, key)
     c.width = c.height = size
     const x = c.getContext('2d')!, { k, to } = scale(size, a), dot = names ? Math.max(size / 640, 0.85 * Math.min(devicePixelRatio, 2)) : size / 150 // on a small screen the names stay large enough to read
     land.draw(x, size, a)
     if (snow) { x.fillStyle = `rgba(240,244,250,${0.5 * snow})`; x.fillRect(0, 0, size, size) }
+    const wide = Math.max(1, 0.5 * k) // where he worked in the ground: brown earth, and grey where something lies on it
+    changes.each((a, b, laid) => { const [u, w] = to([a, b]); if (u < 0 || w < 0 || u > size || w > size) return; x.fillStyle = laid ? '#a9a59b' : '#7a5b3cb0'; x.fillRect(u - wide / 2, w - wide / 2, wide, wide) })
     things(x, k, to, all)
     if (mist_) mist(x, size, a, mist_)
     const home = homeOf(places)
