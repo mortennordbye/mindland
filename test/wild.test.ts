@@ -15,7 +15,7 @@ import { DAY, HOUR, hourOf, MINUTE } from '../src/shared/clock.ts'
 import { FINDS } from '../src/shared/finds.ts'
 import { blocked, canReach, findPath, ground, height, WATER, waterNear } from '../src/shared/land.ts'
 import { landmarksNear, WET } from '../src/shared/landmarks.ts'
-import { degreesAt, isLight, moonLight, rainbow, SEASONS, seasonOf, snowfall, sunAt, yearAt, YEAR } from '../src/shared/seasons.ts'
+import { degreesAt, frost, isLight, moonLight, rainbow, SEASONS, seasonOf, snowfall, sunAt, yearAt, YEAR } from '../src/shared/seasons.ts'
 import { type State, type View } from '../src/shared/state.ts'
 import { siteFor, standOf, walkable } from '../src/shared/made.ts'
 import { at, heap, LAND, NATURE, spot, thing, TREES } from './home.ts'
@@ -329,4 +329,34 @@ test('when he looks for the splinter that he remembers, his paw is whole, and no
   for (const what of ['splinter in my palm', 'splinter in my paw', 'splinters in my fingers']) assert.equal(w.lookAt(what), 'The skin of your paw is whole. There is no splinter in it.')
   assert.doesNotMatch(w.lookAt('splinter of wood'), /skin/)
   for (const s of SENSES) for (const line of s.say) assert.doesNotMatch(line, /\b(splinter|thorn) sits\b/)
+})
+
+test('late in the autumn the land shows that the year goes on: each sign is true when he hears it, there are few, and none is advice', t => {
+  const w = world(t), s = w.state, told: { day: number; text: string }[] = [], SIGN = /^(The dark comes earlier|Your breath stands|Many leaves have fallen|There are fewer|Frost has come)/
+  const year = (at: number) => (at - (s.born - hourOf(s.born) * HOUR)) / DAY
+  for (let day = 15; day < 44; day++) for (let h = 5; h < 21; h += 0.5) {
+    t.mock.timers.setTime(BORN - 8 * HOUR + (day * 24 + h) * HOUR); const now = w.now(), l = w.state
+    Object.assign(l, { ...at(4, 4), activity: { kind: 'idle' }, body: { ...l.body, warm: 90, food: 90, water: 90, health: 100, at: now }, woke: now - HOUR, relieved: now, events: [] }); delete (l as Partial<State>).died
+    w.wild.sign(now)
+    for (const n of l.wild.news.filter(n => n.at === now && SIGN.test(n.text))) {
+      told.push({ day: year(now), text: n.text }); const y = yearAt(now, l), air = degreesAt(now, l)
+      if (/Frost has/.test(n.text)) assert(frost(now, l) > 0.4 && air < 4 && y.snow < 0.31)
+      if (/breath/.test(n.text)) assert(air < 5)
+      if (/dark comes/.test(n.text)) assert(y.dusk < yearAt(now - 4 * DAY, l).dusk - 0.2)
+      if (/leaves have/.test(n.text)) assert(y.leaves < yearAt(now - 4 * DAY, l).leaves - 0.1)
+    }
+  }
+  assert(told.every(o => o.day >= 28), JSON.stringify(told)); assert(told.length >= 5 && told.length <= 16, JSON.stringify(told))
+  assert(new Set(told.map(o => o.text)).size >= 4); assert(told.some(o => o.day < 35), 'the first ones come some days before the snow')
+  assert(told.every(o => !/\b(should|must|need|better)\b|\d|winter/i.test(o.text)))
+})
+
+test('frost has its name also in the dark, when he may take the white ground for snow, and another sign does not hold it back', t => {
+  const w = world(t), l = w.state
+  let now = 0
+  for (let h = 28 * 24; h < 40 * 24 && !now; h += 0.5) { const at = BORN - 8 * HOUR + h * HOUR; if (frost(at, l) > 0.6 && !isLight(at, l)) now = at }
+  assert(now, 'no frost in the dark')
+  t.mock.timers.setTime(now); Object.assign(w.state, { activity: { kind: 'idle' }, events: [] }); w.state.wild.told.sign = now - HOUR
+  w.wild.sign(now)
+  assert(w.state.wild.news.some(n => /^Frost has come/.test(n.text)), JSON.stringify(w.state.wild.news))
 })

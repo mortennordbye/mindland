@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import { DAY, dayNumber, HOUR, hourOf } from '../shared/clock.ts'
+import { LOW, type Needs } from '../shared/state.ts'
 import { load, save } from './keep.ts'
 import { Shelf } from './shelf.ts'
 
@@ -12,6 +13,7 @@ export type Wish = {
   met: number // when it last came to him
 }
 export const MOST_OPEN = 7
+const BODY: [keyof Needs, RegExp][] = [['warm', /\b(warm\w*|cold|fire|bed|shelter|roof|dry place)\b/i], ['food', /\b(food|eat|belly|hungry|hunger|roots?|nuts?|berries|fish|grubs?|herbs?|mushrooms?)\b/i], ['water', /\b(drink|water|thirst\w*)\b/i], ['sleep', /\b(sleep|bed)\b/i]]
 const LONG = 300, AGAIN = 6 * HOUR
 const ENDED = 60 // so many that are over stay in this file
 
@@ -56,6 +58,11 @@ export class Wishes {
     this.#f.wishes = [...this.#f.wishes, w]
     this.#save()
     return w
+  }
+  /** The old wish that makes room for this one, or undefined. Only for what his body needs now, and never one that is itself about his body or that waits for its hour. */
+  gives(text: string, n: Needs): Wish | undefined {
+    const needed = BODY.some(([k, words]) => n[k] < (k === 'warm' ? 48 : LOW) && words.test(text))
+    return needed ? this.open.filter(w => w.due === null && !BODY.some(([, words]) => words.test(w.text))).sort((a, b) => a.at - b.at)[0] : undefined
   }
   change(w: Wish, text: string | undefined, when: string | undefined, now: number, born: number) {
     if (text) w.text = text.slice(0, LONG)

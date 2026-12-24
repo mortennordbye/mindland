@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { ground, height, WATER } from '../shared/land.ts'
-import { mist, moonAt, moonLight, moonPhase, rainAt, rainbow, snowfall, sunAt, wind, yearAt } from '../shared/seasons.ts'
+import { frost, mist, moonAt, moonLight, moonPhase, rainAt, rainbow, snowfall, sunAt, wind, yearAt } from '../shared/seasons.ts'
 import { isFruit } from '../shared/finds.ts'
 import { design, standing } from '../shared/made.ts'
 import { type State } from '../shared/state.ts'
@@ -248,7 +248,7 @@ export class Scene {
     this.raccoon.span = this.#garden.made.span
     const wet = rainAt(now, s)
     this.#drops.visible = wet > 0.02
-    air.year.value.z = wind(now)
+    air.year.value.z = wind(now); air.year.value.w = frost(now, s)
     this.#wild.update(s, now, camera)
     this.#falling.update(s, now, camera, this.#r.domElement.height / 2)
     const drops = this.#drops.material.uniforms

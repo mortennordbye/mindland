@@ -185,7 +185,7 @@ export class Garden {
           a=mix(a,g,steepness);rock=mix(rock,r,steepness);
         }
         float l=dot(a,vec3(.3,.6,.1));
-        a=mix(a,l*mix(mix(vec3(.62,1.25,.20),vec3(1.05,1.30,.28),n),mix(vec3(1.1,1.,.26),vec3(1.5,1.12,.4),n),uYear.x*.7),.82)*mix(.7,1.15,n);
+        a=mix(a,l*mix(mix(vec3(.62,1.25,.20),vec3(1.05,1.30,.28),n),mix(vec3(1.1,1.,.26),vec3(1.5,1.12,.4),n),uYear.x*.7),.82)*mix(.7,1.15,n);a=mix(a,vec3(.42,.47,.50)*(.7+.5*n),uYear.w*.3);
         vec4 K=vK,L=vL;float m1=.5+.5*sin(vW.x*1.9+sin(vW.z*2.3)*1.4)*sin(vW.z*1.7-vW.x*.6),fine=l*3.;
         a=mix(a,mix(vec3(.13,.075,.03),vec3(.09,.13,.025),m1*.7)*(.55+fine),K.x*.8);a=mix(a,mix(vec3(.21,.115,.05),vec3(.12,.12,.035),m1*.45)*(.55+fine),K.z*.85);
         a=mix(a,mix(rock*vec3(.5,.49,.45),a,.1+.45*m1),K.y*smoothstep(.15,.5,K.y+.25*m1));a=mix(a,vec3(.33,.30,.09)*(.5+fine),K.w*.4);a=mix(a,vec3(.31,.128,.06)*(.65+.7*fine),L.y*smoothstep(.35,.75,L.y*.75+.35*m1));

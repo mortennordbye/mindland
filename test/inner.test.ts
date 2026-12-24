@@ -62,6 +62,17 @@ test('wishes: he adds, changes and ends them, they are few, and they survive a r
   assert.equal(again.open.length, MOST_OPEN)
 })
 
+test('what his body needs takes the place of the oldest wish when he carries as many as he can, and other new wishes do not', async t => {
+  const l = life(t, [[call('wish', { wish: 'Learn a song' })], [call('wish', { wish: 'Warmth coming back into my paws' })], [{ type: 'text', text: '...' }]]), { wishes } = l.memory, now = l.clock.at, born = l.world.state.born
+  wishes.add('A warm bed', '', now, born); for (let i = 1; i < MOST_OPEN; i++) wishes.add(`See boat ${i}`, '', now + i, born)
+  l.world.state.body.warm = 10
+  await l.mind.think(); await l.mind.think()
+  assert.match(l.told(), /There is no room for one more/)
+  l.world.state.body.warm = 10; await l.mind.think()
+  assert.match(l.told(), /It is stronger than an older one, and that one goes: See boat 1/)
+  assert.equal(wishes.open.length, MOST_OPEN); assert(wishes.open.some(w => w.text === 'A warm bed')); assert(!wishes.open.some(w => w.text === 'See boat 1'))
+})
+
 test('a visitor whose name is a small word does not call up the wish for somebody else', t => {
   const { memory: { wishes }, world: { state: { born } }, clock } = life(t), now = clock.at
   wishes.add('Show her the shell', 'when Ingrid comes', now, born)
