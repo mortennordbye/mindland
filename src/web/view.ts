@@ -38,6 +38,7 @@ import { Pieces } from './pieces.ts'
 import { caveTurn } from './rocks.ts'
 import { Scene } from './scene.ts'
 import { openStage } from './stage.ts'
+import { keepPlace, samePlace } from '../shared/work.ts'
 import { wrappedButton } from './ready.ts'
 
 watchLoading()
@@ -58,7 +59,7 @@ renderer.domElement.addEventListener('webglcontextlost', () => { forgot = true }
 renderer.domElement.addEventListener('webglcontextrestored', () => { if (!eyes) location.reload() })
 // The news begin before the models are here, so the land is made in the same time.
 let first: View | undefined, take: ((v: View) => void) | undefined, contact = (_: boolean) => {}
-if (!eyes) stream('news', { message: d => { const v = JSON.parse(d) as View; if (!openLand(v.state)) return location.reload(); if (take) take(v); else first = v } }, ok => contact(ok))
+if (!eyes) stream('news', { message: d => { const v = JSON.parse(d) as View; keepPlace(v.state.activity, v.place); if (!openLand(v.state)) return location.reload(); if (take) take(v); else first = v } }, ok => contact(ok))
 const [garden, body] = await Promise.all([Garden.load(quality, pieces), file('raccoon.bin', 0, 0)])
 const raccoon = new Raccoon(body, eyes ? 2 : phone ? 14 : 22)
 const land = new Scene(renderer, raccoon, garden, quality)
@@ -334,7 +335,7 @@ if (eyes) {
 
 function shiftState(v: View, by: number): View['state'] {
   const a = v.state.activity
-  return { ...v.state, activity: a.kind === 'walk' ? { ...a, start: a.start + by } : a.kind === 'idle' ? { ...a, ...(a.start && { start: a.start + by }) } : 'until' in a ? { ...a, start: a.start + by, until: a.until + by } : a, burns: v.state.burns?.map(b => ({ ...b, at: b.at + by })), sky: v.state.sky?.map(o => ({ ...o, from: o.from + by, until: o.until + by })), woke: v.state.woke + by, ate: v.state.ate + by, fires: v.state.fires.map(f => ({ ...f, until: f.until + by })), wild: { ...v.state.wild, hog: { ...v.state.wild.hog, start: v.state.wild.hog.start + by, until: v.state.wild.hog.until + by }, beasts: shifted(v.state.wild, by) }, heard: v.state.heard.map(t => t + by) }
+  return { ...v.state, activity: samePlace(a, a.kind === 'walk' ? { ...a, start: a.start + by } : a.kind === 'idle' ? { ...a, ...(a.start && { start: a.start + by }) } : 'until' in a ? { ...a, start: a.start + by, until: a.until + by } : a), burns: v.state.burns?.map(b => ({ ...b, at: b.at + by })), sky: v.state.sky?.map(o => ({ ...o, from: o.from + by, until: o.until + by })), woke: v.state.woke + by, ate: v.state.ate + by, fires: v.state.fires.map(f => ({ ...f, until: f.until + by })), wild: { ...v.state.wild, hog: { ...v.state.wild.hog, start: v.state.wild.hog.start + by, until: v.state.wild.hog.until + by }, beasts: shifted(v.state.wild, by) }, heard: v.state.heard.map(t => t + by) }
 }
 
 function openBars(on: boolean) { $('needs').hidden = !on; $('show').hidden = on }

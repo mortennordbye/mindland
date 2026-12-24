@@ -37,6 +37,7 @@ import { inside, type Heart } from '../shared/senses.ts'
 import { Making, type Body } from './making.ts'
 import { lived, Stories } from './stories.ts'
 import { ASLEEP, awakeHours, BURSTS, cutShort, didFail, DROPS, feelingOf, funAt, held, live, LOW, needs, pathLength, PER_SLEEP, poseAt, reliefHours, rested, roundAt, SPEED, STARTLED, STEP, walkEnd, whyNow, wideAwake, type Item, type Row, type State, type Stroke, type Waits } from '../shared/state.ts'
+import { placeOf, workPlace } from '../shared/work.ts'
 
 const REACH = 1.3, RISES = 900 // so long he needs to get up from the grass
 /** How each sleep begins in what happened. */
@@ -373,6 +374,7 @@ export class World extends EventEmitter {
   #arm() {
     this.#timer?.()
     if (this.state.died) return
+    placeOf(this.state) // chosen now, before other things come and go
     const a = this.state.activity
     const left = (a.kind === 'walk' ? walkEnd(a) : a.kind === 'idle' ? Math.min(this.state.woke + DROPS * HOUR, this.state.relieved + BURSTS * HOUR) : a.until) - this.now()
     this.#timer = this.clock.after(Math.max(left, 0), () => this.#finish())
@@ -422,7 +424,8 @@ export class World extends EventEmitter {
     this.#live()
     if (this.state.died) return
     const a = this.state.activity
-    if (a.kind === 'work' || a.kind === 'apart' || a.kind === 'water') { const { x, z, heading } = poseAt(this.state, this.now()); Object.assign(this.state, { x, z, heading }) } // he went to his work, and there he is
+    const at = workPlace(this.state, this.now())
+    if (at) Object.assign(this.state, { x: at.x, z: at.z, heading: at.heading }) // he went to his work, and there he is
     if (a.kind === 'walk' && a.about) { this.state.activity = { kind: 'idle', start: this.#stood }; this.changed(); if (!this.#must()) this.#free(); return } // he stands where he stood before
     if (a.kind === 'walk') {
       const p = poseAt(this.state, walkEnd(a) + 1)
