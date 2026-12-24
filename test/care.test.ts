@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import fs, { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { syncBuiltinESMExports } from 'node:module'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -40,6 +41,29 @@ test('the whole data folder is lost, and he comes back from the second copy with
   // By hand, on a new computer.
   const other = join(folder(), 'new'); restore(other, list(backup)[0]!.name, T0, backup)
   assert.equal(readFileSync(join(other, 'memory.json'), 'utf8'), '{"moments":[1]}')
+})
+
+test('the log of the last two weeks is in the second copy too, and goes back to the moment of the copy', async () => {
+  const { dir, put, get } = life(), backup = place(), line = (id: number, at: number) => `{"id":${id},"at":${at}}\n`
+  put('journal.jsonl', line(1, T0 - 5)); keep(dir, 'hours', T0); assert.equal(await copy(dir, backup, T0), 2); assert.equal(await copy(dir, backup, T0), 0)
+  put('journal.jsonl', line(1, T0 - 5) + line(2, T0 + 5)); assert.equal(await copy(dir, backup, T0 + 10), 1)
+  heal(lose(dir), T0 + 20, backup); assert.equal(get('journal.jsonl'), line(1, T0 - 5)) // he does not know the second step
+})
+
+test('the copies of another life that has not woken yet are not called a second way of his life', async () => {
+  const mine = life(1), backup = place(), other = life(2); other.put('world.json', { born: 2, woke: 0 })
+  keep(other.dir, 'start', T0); await copy(other.dir, backup, T0); keep(mine.dir, 'start', T0 + 1)
+  await assert.rejects(copy(mine.dir, backup, T0 + 1), /Another life/); assert.equal(list(backup).length, 1)
+})
+
+test('while a copy is made, no question to the second place can hold up his world', async t => {
+  const { dir, put } = life(), backup = place(), real = fs.existsSync, asked: string[] = []
+  mkdirSync(join(dir, 'past')); put('past/1.jsonl', 'day'); keep(dir, 'hours', T0); await copy(dir, backup, T0)
+  rmSync(join(dir, 'past/1.jsonl')); put('past/1.jsonl.gz', 'packed')
+  t.after(() => { fs.existsSync = real; syncBuiltinESMExports() })
+  fs.existsSync = f => { if (String(f).startsWith(backup)) asked.push(String(f)); return real(f) }; syncBuiltinESMExports()
+  await copy(dir, backup, T0 + 1)
+  assert.deepEqual([asked, readdirSync(join(backup, 'past'))], [[], ['1.jsonl.gz']])
 })
 
 test('no new life when a second copy cannot be read, is broken, or has an old life. A new life only with an empty one', async () => {

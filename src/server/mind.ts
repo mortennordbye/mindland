@@ -5,10 +5,11 @@ import { COLOURS, feelingOf, needs, PAPER, type Stroke } from '../shared/state.t
 import { rainAt, sunAt } from '../shared/seasons.ts'
 import { hasPrice, priceOf, type Purse } from './cost.ts'
 import { KNOWS } from './death.ts'
+import { lately } from './diary.ts'
 import { Inner } from './inner.ts'
 import type { Journal, Step } from './journal.ts'
-import { words as wordsIn, type Memory } from './memory.ts'
-import { onlyDreamt, UNCLEAR, WHOLE } from './night.ts'
+import { alike, words as wordsIn, type Memory } from './memory.ts'
+import { canBeWrong, onlyDreamt, THOUGHT, UNCLEAR, WHOLE } from './night.ts'
 import { cleanName, cleanWords, isSpeech, saidLine, type Speech } from './speech.ts'
 import { outcomes, TalkFile } from './talk.ts'
 import { MOST_OPEN, type Wish } from './wishes.ts'
@@ -32,7 +33,7 @@ export const TOOLS: Anthropic.Tool[] = [
   tool('talk_to_yourself', 'Say something to yourself. Nobody hears it.', { words: text('What you say to yourself.') }),
   maybe(tool('remember', 'Keep something in your memory.', { memory: text('What you keep.') }), { about: text('The name of a person, when it is about them.') }),
   maybe(tool('wish', 'Something that you want, hope for or look forward to, big or small. It stays with you and comes back.', { wish: text('What you want.') }), { when: text('When it comes back to you: a time (this evening, tomorrow morning), a place, or the name of a person who speaks.') }),
-  maybe(tool('change_wish', 'Change a wish, or end it when it came true or when you let it go.', { number: number('The number of the wish.') }), { wish: text('What you want now.'), when: text('When it comes back to you.'), end: { type: 'string', enum: ['came true', 'let go'] } }),
+  maybe(tool('change_wish', 'Change a wish, or end it: when it came true, when it could not be, or when you let it go.', { number: number('The number of the wish.') }), { wish: text('What you want now.'), when: text('When it comes back to you.'), end: { type: 'string', enum: ['came true', 'could not be', 'let go'] } }),
   tool('choose_name', 'Take a name, or change your name.', { name: text('The name.') }),
   tool('feel', 'Put a word on what you feel.', { feeling: text('One or a few words.'), why: text('What it comes from.') }),
   tool('eat', 'Eat something that you have or that grows within reach.', { what: text('What you eat.') }, []),
@@ -82,11 +83,13 @@ export const FACTS = ' You have the body of a raccoon, with dark grey fur, a rin
 /** How Claude is asked. A new try is only for live(): it waits longer each time, and the purse counts each one. */
 export const CONTACT = { timeout: 120_000, maxRetries: 0 }
 const AGAIN = [5, 15, 30].map(m => m * 60_000) // after a dream that failed, so long until the next try. These are minutes outside
+const DENIED = /\b(no|not|none|nothing|never|wrong)\b|n['’]t\b/i, DOUBTED = 3 // so many older memories that belong to such a line of the day go into a dream too
 const YESTERDAY = 8 // so many moments of the day before stand at the beginning of a conversation
 const STRONGEST = 8 // so many moments of the day come first in a dream
 const DAY_LINES = 160 // so much of a day goes into a dream
 /** So many of them, from the first to the last. */
 const evenly = <T>(all: T[], most: number): T[] => (all.length <= most ? all : Array.from({ length: most }, (_, i) => all[Math.floor((i * all.length) / most)]!))
+const OWN_TIME = /^day \d+,? (?:(?:early|late|deep|in|the|middle|of) )*(?:morning|midday|day|afternoon|evening|night): /i // he often begins a thought with the time, and it stands there already
 const SPEAKS = /^[^":]{1,60} said: "/ // somebody else, also in a letter
 const SLOW = 60_000 // a thought takes some seconds. After this time something is wrong
 const SILENT = 3 // so many empty answers in a row can be quiet moments. After them it is a fault, and his body waits
@@ -95,7 +98,7 @@ const oslo = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Oslo', hour: '
 
 
 export const NIGHT = {
-  type: 'object', required: ['dream', 'stays', 'i_am', 'wishes'], additionalProperties: false,
+  type: 'object', required: ['dream', 'stays', 'i_am', 'wishes', 'no_longer_true'], additionalProperties: false,
   properties: {
     dream: { type: 'string', description: 'What you dream.' },
     stays: { type: 'array', items: { type: 'string' }, description: 'What stays with you from the day, one thing in each. Nothing that was only in the dream. It can be empty.' },
@@ -104,8 +107,12 @@ export const NIGHT = {
       type: 'array', description: 'What you want, where it is new or not the same as before. It can be empty.',
       items: {
         type: 'object', required: ['number', 'wish', 'is'], additionalProperties: false,
-        properties: { number: { type: 'integer', description: 'The number of the wish, or 0 for a new one.' }, wish: text('What you want.'), is: { type: 'string', enum: ['new', 'changed', 'came true', 'let go'] } },
+        properties: { number: { type: 'integer', description: 'The number of the wish, or 0 for a new one.' }, wish: text('What you want.'), is: { type: 'string', enum: ['new', 'changed', 'came true', 'could not be', 'let go'] } },
       },
+    },
+    no_longer_true: {
+      type: 'array', description: 'Older memories that this day showed to be not so. It can be empty.',
+      items: { type: 'object', required: ['number', 'found'], additionalProperties: false, properties: { number: { type: 'integer', description: 'The number of the older memory.' }, found: text('What you found instead on this day.') } },
     },
   },
 }
@@ -127,9 +134,9 @@ const LOOKS = new Set(['look_at', 'read_text', 'look_at_drawing', 'read_letter']
 const NO = /^(There is no |There are no |There is nothing |You know no |You do not |You have no |You cannot |You carry nothing|You hold nothing|Nothing happened|Your paws are full|You hold the .{1,60} already\.|You know where there (was|were) |This tree has no |The bark is gone |The .{1,60} is too far away)/
 const NOTHING_CAME = /^(Tried something|Tried to make a fire|Caught no fish)/
 
-/** What he said to himself, and what really came of it when his act did not work, was a try or was a meal. Without this, a plan in his head becomes a memory of something that he did. */
+/** What he said to himself, and what really came of it when his act did not work, was a try or was a meal, or when he looked closely and a thing was not there. Without this, a plan in his head becomes a memory of something that he did. */
 function selfLines(j: Step): { at: number; text: string }[] {
-  const self = (j.self ?? []).map(text => `To yourself: ${text.slice(0, 600)}`), not = (j.did ?? []).filter(d => d.result && !INSIDE.has(d.name) && !LOOKS.has(d.name) && (d.ok === false || d.name === 'try' || d.name === 'eat' || NO.test(d.result) || /gave way|found no way/.test(d.result))).map(d => d.result!.slice(0, 200))
+  const self = (j.self ?? []).map(text => `To yourself: ${text.slice(0, 600)}`), not = (j.did ?? []).filter(d => d.result && !INSIDE.has(d.name) && (LOOKS.has(d.name) ? /\. There is no /.test(d.result) : d.ok === false || d.name === 'try' || d.name === 'eat' || NO.test(d.result) || /gave way|found no way/.test(d.result))).map(d => d.result!.slice(0, 200))
   if (not.length) self.push(`${self.pop() ?? 'You tried something.'} What came of it: ${[...new Set(not)].join(' ')}`)
   return self.map(text => ({ at: j.at, text }))
 }
@@ -245,7 +252,7 @@ export class Mind {
   /** What he wants, when it fits: all of it at a start and in the morning, else what belongs to this moment, or one now and then. */
   #wanted(first: boolean, names: string[], place: string): string[] {
     const { world, memory: { wishes } } = this.#o, now = world.now(), { born } = world.state, today = dayNumber(born, now)
-    const due = wishes.now(now, names, place), out = due.map(w => `This is a moment that you meant for a wish of yours: ${wishes.say(w, born)}`)
+    const due = wishes.now(now, names, place, world.state), out = due.map(w => `This is a moment that you meant for a wish of yours: ${wishes.say(w, born)}`)
     this.#then.push(() => wishes.came(due, now, names))
     if (first || (today !== this.#day && hourOf(now) >= 5)) {
       this.#day = today
@@ -257,11 +264,12 @@ export class Mind {
     if (one) this.#then.push(() => wishes.came([one], now))
     return one ? [`A wish of yours comes to your mind: ${wishes.say(one, born)}`] : out
   }
-  #end(w: Wish, true_: boolean) {
+  #end(w: Wish, is: 'came true' | 'could not be' | 'let go') {
     const { world, memory } = this.#o, now = world.now()
+    const true_ = is === 'came true'
     memory.wishes.end(w, true_ ? 'done' : 'dropped', now)
     if (true_ && now - w.at >= HOUR) world.cameTrue()
-    this.#told.add(memory.keep({ ...this.#here(), text: `${true_ ? 'Something you wanted came true' : 'You let go of something you wanted'}: ${w.text}`, kind: 'happened', strength: true_ ? 0.6 : 0.4, held: true }).id)
+    this.#told.add(memory.keep({ ...this.#here(), text: `${is === 'let go' ? 'You let go of something you wanted' : `Something you wanted ${is}`}: ${w.text}`, kind: 'happened', strength: true_ ? 0.6 : 0.4, held: true }).id)
   }
 
   /** What it sees and knows now. A picture goes along only when the view is a new one. What is told one time only is not used up here: #reached() does that. */
@@ -274,6 +282,9 @@ export class Mind {
       this.#seen = view
     }
     const heard = [...world.state.unheard], here = this.#here(), first = !this.#talk.length
+    // Only what he thought since his last night. All from before it comes back through his memory, or when he goes over his thoughts.
+    const thoughts = first ? lately(s.diary, memory.last?.start ?? 0) : []
+    for (const m of memory.moments) if (thoughts.some(e => e.at === m.at && THOUGHT.test(m.text))) this.#told.add(m.id)
     const now = this.#inner.soften(world.describe(true), first).split('\n'), about: string[] = [], events = first ? s.events.filter(e => e.at >= (memory.last?.start ?? 0) && !this.#left.events.has(`${e.at} ${e.text}`) && !heard.some(h => h.at === e.at && saidLine(h) === e.text) && !(now.includes(e.text) && here.at - e.at < HOUR)).slice(-25).map(e => ({ at: e.at, text: e.text.replace(/^Heard a voice/, 'A voice said') })) : []
     // Only what is new, and always what people say. Then what he smells, hears and feels on his skin.
     const senses = this.#inner.sense(heard)
@@ -288,7 +299,7 @@ export class Mind {
     }
     const last = this.#talk.at(-1), said = last?.role === 'assistant' && Array.isArray(last.content) ? last.content.map(b => (b.type === 'text' ? b.text : b.type === 'tool_use' ? thoughtIn(b.input) : '')).join(' ') : ''
     const spoken = heard.map(h => `${h.name} ${h.text}`), told = new Set([...heard.map(saidLine), ...events.map(e => e.text)])
-    const found = memory.recall([...spoken, ...spoken, here.place, world.held()?.name ?? '', said, this.#inner.scent].join(' '), here.place, here.mood, here.at, this.#told, heard.length ? 6 : first ? 5 : 2, heard.some(h => ASKS_HARM.test(h.text)) ? m => this.#inner.pull(m) + (HARM.test(m.text) ? 0.8 : 0) : this.#inner.pull).filter(m => !told.has(m.text) && memory.say(m, s.born, here.at))
+    const found = memory.recall([...spoken, ...spoken, here.place, world.held()?.name ?? '', said, this.#inner.scent].join(' '), here.place, here.mood, here.at, this.#told, heard.length ? 6 : first ? 5 : 2, heard.some(h => ASKS_HARM.test(h.text)) ? m => this.#inner.pull(m) + (HARM.test(m.text) ? 0.8 : 0) : this.#inner.pull).filter(m => !told.has(m.text) && !thoughts.some(e => alike(m.text, e.text)) && memory.say(m, s.born, here.at))
     const memories = found.map(m => memory.say(m, s.born, here.at)), wanted = this.#wanted(first, [...new Set(heard.map(h => h.name))], here.place)
     for (const m of found) this.#told.add(m.id)
     if (heard.length) for (const m of memory.moments) if (told.has(m.text)) this.#told.add(m.id) // what somebody says now is no memory a moment later
@@ -300,13 +311,13 @@ export class Mind {
     for (const m of night) { this.#told.add(m.id); if (!clear.includes(m)) memories.push(memory.say(m, s.born, here.at)) }
     if (memories.length) words += `\nThis comes to your mind:\n${memories.join('\n')}`
     if (first) {
-      const diary = world.readDiary(undefined, 4000), came = this.#before.filter(b => !diary.includes(b)), dream = memory.dreams.at(-1), away = people.away(here.at, s.born)
+      const diary = thoughts.map(e => `${world.when(e.at)}: ${e.text.replace(OWN_TIME, '')}`).join('\n'), came = this.#before.filter(b => !diary.includes(b)), dream = memory.dreams.at(-1), away = people.away(here.at, s.born)
       if (away) { about.push(away); this.#then.push(() => { people.missed(here.at); world.misses() }) }
       words = [
         !s.name && 'You have no name.',
         memory.self && `Who you are, in your own words:\n${memory.self}`,
         dream && here.at - dream.at < 14 * HOUR && `You dreamed: ${dream.text}`,
-        s.diary.length > 0 && `${world.making.pages.all.length ? 'Your diary' : 'Thoughts that you kept'}:\n${diary}`,
+        thoughts.length > 0 && `${world.making.pages.all.length ? 'From your diary' : 'Thoughts that you kept'}:\n${diary}`,
         clear.length > 0 && `Before you slept:\n${clear.map(m => memory.say(m, s.born, here.at)).join('\n')}`,
         events.length > 0 && `Before now:\n${events.map(e => `${world.when(e.at)}: ${e.text}`).join('\n')}`, came.length > 0 && `What came of the last things that you did:\n${came.join('\n')}`, away, ...wanted, `Now:\n${words}`,
       ].filter(Boolean).join('\n\n')
@@ -454,7 +465,10 @@ export class Mind {
       const kept = evenly(all.filter(large), Math.max(DAY_LINES * 0.75, DAY_LINES - rest.length)), lines = new Set([...kept, ...evenly(rest, DAY_LINES - kept.length)])
       const day = all.filter(e => lines.has(e)).map(e => `${world.when(e.at)}: ${e.text}`)
       // Strong memories and some old ones by chance: dreams are made of both.
-      const past = memory.forNight(from, now, m => this.#left.moments.has(m.id)), old = past.map(m => memory.say(m, s.born, now)), strongest = memory.day(a.start).filter(o => o.m.at >= from && o.m.kind !== 'small' && !this.#left.moments.has(o.m.id)).slice(0, STRONGEST).map(o => memory.textOf(o.m))
+      const some = memory.forNight(from, now, m => this.#left.moments.has(m.id)), no = all.filter(e => DENIED.test(e.text)).map(e => e.text).join(' ')
+      const doubted = no ? memory.recall(no, '', this.#here().mood, now, new Set(memory.moments.filter(m => m.at >= from || some.includes(m) || !canBeWrong(m) || this.#left.moments.has(m.id)).map(m => m.id)), DOUBTED) : []
+      // Only what he thinks gets a number, so what happened and what must stay cannot be taken for wrong.
+      const past = [...some, ...doubted].sort((a, b) => a.at - b.at), beliefs = past.filter(canBeWrong), old = past.map(m => `${canBeWrong(m) ? `${beliefs.indexOf(m) + 1}. ` : ''}${memory.say(m, s.born, now)}`), strongest = memory.day(a.start).filter(o => o.m.at >= from && o.m.kind !== 'small' && !this.#left.moments.has(o.m.id)).slice(0, STRONGEST).map(o => memory.textOf(o.m))
       const wants = memory.wishes.open.map(w => memory.wishes.say(w, s.born))
       const words = [memory.self && `Who you are, in your own words:\n${memory.self}`, old.length && `Older memories:\n${old.join('\n')}`, wants.length && `What you want:\n${wants.join('\n')}`, memory.tastes.words(), strongest.length > 0 && `The strongest of your day:\n${strongest.join('\n')}`, `Your day:\n${day.join('\n')}`, s.body.fear >= 25 && (s.body.fear >= 50 ? 'You fell asleep with a deep fear in you, and your heart still beats fast.' : 'You fell asleep uneasy.'), 'You are asleep. This was your day, and now you dream.'].filter(Boolean).join('\n\n')
       const m = await client.messages.create({
@@ -467,18 +481,23 @@ export class Mind {
       if (world.state.died || (world.state.back.at(-1)?.at ?? 0) > now) return
       if (m.stop_reason === 'refusal') this.#leaveOut([], past.map(m => m.id))
       if (m.stop_reason !== 'end_turn') throw new Error(`The dream ended with ${m.stop_reason}`)
-      const d = JSON.parse(m.content.flatMap(b => (b.type === 'text' ? [b.text] : [])).join('')) as { dream: string; stays: string[]; i_am: string; wishes?: { number: number; wish: string; is: string }[] }
+      const d = JSON.parse(m.content.flatMap(b => (b.type === 'text' ? [b.text] : [])).join('')) as { dream: string; stays: string[]; i_am: string; wishes?: { number: number; wish: string; is: string }[]; no_longer_true?: { number: number; found: string }[] }
       const dream = d.dream.trim().slice(0, 1500), i_am = d.i_am.trim().slice(0, 1500), who = i_am.length * 5 < memory.self.length ? '' : i_am, awake = wordsIn([words, ...all.map(e => e.text)].join('\n')), dreamt = wordsIn(dream), stays = d.stays.map(t => t.trim().slice(0, 300)).filter(t => t && !onlyDreamt(wordsIn(t), dreamt, awake)).slice(0, 8), here = this.#here()
       // First what ends, then what changes, then what is new: so there is room for it. A change of a wish that he does not have is a new one.
       const kinds = (d.wishes ?? []).slice(0, 2 * MOST_OPEN).map(n => (n.is === 'changed' && !memory.wishes.find(n.number) ? { ...n, is: 'new' } : n)), turn = (is: string) => ['changed', 'new'].indexOf(is)
       const wishes = kinds.sort((a, b) => turn(a.is) - turn(b.is)).flatMap(({ number, wish, is }) => {
         const w = is === 'new' ? undefined : memory.wishes.find(number), text = wish.trim() // a new one is new, whatever its number
-        if (w && (is === 'came true' || is === 'let go')) this.#end(w, is === 'came true')
-        else if (w && text && text !== w.text) memory.wishes.change(w, text, undefined, now, s.born)
-        else if (w || is !== 'new' || !text || memory.wishes.open.some(o => o.text === text) || !memory.wishes.add(text, '', now, s.born)) return []
-        return [`${is === 'new' ? 'A new wish' : is === 'changed' ? 'A wish changed' : is === 'came true' ? 'A wish came true' : 'Let go of a wish'}: ${w?.text ?? text}`]
+        if (w && (is === 'came true' || is === 'could not be' || is === 'let go')) this.#end(w, is)
+        else if (w && text && text !== w.text) memory.wishes.change(w, text, undefined, now, s.born, s.away)
+        else if (w || is !== 'new' || !text || memory.wishes.same(text) || !memory.wishes.add(text, '', now, s.born, s.away)) return []
+        return [`${is === 'new' ? 'A new wish' : is === 'changed' ? 'A wish changed' : is === 'came true' ? 'A wish came true' : is === 'could not be' ? 'A wish could not be' : 'Let go of a wish'}: ${w?.text ?? text}`]
       })
-      memory.night(a.start, now, dream, who, [...stays.map(text => ({ ...here, place: '', text, kind: 'night' as const, strength: 0.6 })), ...(dream ? [{ ...here, place: '', text: dream, kind: 'dream' as const, strength: 0.12 }] : [])]) // a dream fades soon
+      // What he found instead must be from this day, and not from the dream.
+      const today = wordsIn(all.map(e => e.text).join('\n')), wrong = (d.no_longer_true ?? []).flatMap(({ number, found }, i, l) => {
+        const m = beliefs[number - 1], text = found.trim().slice(0, 200), has = wordsIn(text)
+        return m && text && l.findIndex(o => o.number === number) === i && !onlyDreamt(has, dreamt, awake) && [...has].some(w => today.has(w)) ? [{ m, found: text }] : []
+      })
+      memory.night(a.start, now, dream, who, [...stays.map(text => ({ ...here, place: '', text, kind: 'night' as const, strength: 0.6 })), ...(dream ? [{ ...here, place: '', text: dream, kind: 'dream' as const, strength: 0.12 }] : [])], wrong) // a dream fades soon
       this.#refused = 0
       this.#newDay = true
       this.#file.drop()
@@ -545,15 +564,17 @@ export class Mind {
         }
         case 'wish': {
           // What his body needs now is stronger than an old wish, when there is no room for both.
-          const text = str('wish'), old = memory.wishes.open.length >= MOST_OPEN ? memory.wishes.gives(text, needs(w.state, now)) : undefined
-          if (old) this.#end(old, false)
-          const a = memory.wishes.add(text, or('when') ?? '', now, born); result = a ? `You want this now. It is wish ${a.id}.${old ? ` It is stronger than an older one, and that one goes: ${old.text}` : ''}` : `You already carry ${MOST_OPEN} wishes. There is no room for one more.`; break }
+          const text = str('wish'), when = or('when') ?? '', had = memory.wishes.same(text)
+          if (had) { memory.wishes.add(text, when, now, born, w.state.away); result = `You carry this wish already. It is wish ${had.id}.${when ? ' It comes back to you at another moment now.' : ''}`; break }
+          const old = memory.wishes.open.length >= MOST_OPEN ? memory.wishes.gives(text, needs(w.state, now)) : undefined
+          if (old) this.#end(old, 'let go')
+          const a = memory.wishes.add(text, when, now, born, w.state.away); result = a ? `You want this now. It is wish ${a.id}.${old ? ` It is stronger than an older one, and that one goes: ${old.text}` : ''}` : `You already carry ${MOST_OPEN} wishes. There is no room for one more.`; break }
         case 'change_wish': {
           const n = num('number'), a = memory.wishes.find(n), end = or('end'), text = or('wish'), when = or('when')
           if (!a) { result = `You have no wish ${n}.`; break }
-          if (text || when) memory.wishes.change(a, text, when, now, born)
-          if (end) this.#end(a, end === 'came true')
-          result = end === 'came true' ? 'It came true.' : end ? 'You let it go.' : text || when ? 'Your wish is different now.' : 'Your wish is the same as before.'; break
+          if (text || when) memory.wishes.change(a, text, when, now, born, w.state.away)
+          if (end) this.#end(a, end === 'came true' || end === 'could not be' ? end : 'let go')
+          result = end === 'came true' ? 'It came true.' : end === 'could not be' ? 'It could not be.' : end ? 'You let it go.' : text || when ? 'Your wish is different now.' : 'Your wish is the same as before.'; break
         }
         case 'choose_name': {
           const old = w.state.name
@@ -562,18 +583,22 @@ export class Mind {
           break
         }
         case 'feel': result = w.feel(str('feeling'), str('why')); break
-        case 'write_diary': result = w.writeDiary(str('entry')); break
-        case 'keep_thought': result = w.writeDiary(str('thought')); break
+        case 'write_diary': case 'keep_thought': {
+          const wrote = name === 'write_diary', kept = str(wrote ? 'entry' : 'thought')
+          result = w.writeDiary(kept)
+          // The night weighs it like all of his day, so what belongs to a wish or is new can come back to him.
+          const m = memory.thought({ ...this.#here(), at: w.state.diary.at(-1)!.at, text: `${wrote ? 'You wrote in your diary' : 'You thought'}: ${kept.slice(0, 600)}`, kind: 'happened', strength: 0.35, held: true }); this.#told.add(m.id); this.#kept.push(m.id); break
+        }
         case 'go_over_thoughts': case 'read_diary': result = w.readDiary(input.day === undefined ? undefined : Math.round(num('day'))); break
         case 'eat': result = w.eat(or('what')?.toLowerCase()); break
-        case 'sleep': result = w.sleep(); if (w.state.activity.kind !== 'sleep') return [result, false]; break // he lay awake
+        case 'sleep': result = w.sleep(true); if (w.state.activity.kind !== 'sleep') return [result, false]; break // he lay awake
         case 'relieve_yourself': result = w.relieve(); break
         case 'wash': result = w.wash(); break
         case 'drink': result = w.drink(); break
         case 'water_plants': result = w.water(); break
         case 'draw': result = w.draw(str('title'), lines(input.lines, w.making.colours())); break
         case 'walk_softly_to': result = w.walkSoftly(thing(str('target'))); break
-        case 'look_at': result = w.lookAt(thing(str('target'))); break
+        case 'look_at': result = w.repeats('look', w.lookAt(thing(str('target')))); break
         case 'offer_food': result = w.offer(thing(str('animal'))); break
         case 'name_it': result = w.wild.nameIt(thing(str('animal')), str('name')); break
         case 'read_letter': result = this.#letter(); break

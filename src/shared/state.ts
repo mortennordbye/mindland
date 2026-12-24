@@ -18,7 +18,7 @@ export type Activity =
   | { kind: 'idle'; start?: number } // start: since when he stands there
   | { kind: 'walk'; path: Pt[]; start: number; to: string; relief?: true; tempo?: number; soft?: true; before?: number; goal?: Pt; near?: number } // relief: it goes behind a tree by itself. before: metres of the same walk before this part. goal: the end of a long walk, when this path is only a part of it. near: from before, and not used any more
   | { kind: 'rest'; start: number; until: number; deep?: true; on?: string } // deep: a voice does not end it. on: the seat, a thing he built
-  | { kind: 'sleep'; start: number; until: number; bed: boolean; on?: string; short?: number } // on: the bed that he made. short: hours of sleep that the cold took from him
+  | { kind: 'sleep'; start: number; until: number; bed: boolean; on?: string; short?: number } // on: the bed that he made. short: hours of sleep that the cold or the rain took from him
   | { kind: 'eat'; start: number; until: number; what: string; dish?: string; food: number; drink: number; ill?: true }
   | { kind: 'toilet'; start: number; until: number; on?: string } // on: the latrine
   | { kind: 'wash' | 'drink' | 'water' | 'draw'; start: number; until: number }
@@ -113,9 +113,11 @@ export const WIDE = 4 * HOUR // so long after it he cannot sleep
 export const wideAwake = (s: State, now: number) => awakeHours(s, now) < DROPS && s.events.some(e => e.text === STARTLED && e.at <= now && now - e.at < WIDE)
 /** One hour of sleep makes good so many hours awake. */
 export const PER_SLEEP = 3
+/** The cold or the rain ended his last sleep. What he lost of it he can still sleep. */
+export const cutShort = (s: State) => /^Woke up from the /.test(s.events.findLast(e => e.text.startsWith('Woke up'))?.text ?? '')
 /** So long after a good sleep no new one comes, also when it is dark. One who is ill or weak can always sleep. */
 export const RESTED = 5
-export const rested = (s: State, now: number) => !!s.woke && awakeHours(s, now) * (1 + 0.35 * oldness(s, now)) < RESTED && !s.body.sick && s.body.health >= 60
+export const rested = (s: State, now: number) => !!s.woke && awakeHours(s, now) * (1 + 0.35 * oldness(s, now)) < RESTED && !cutShort(s) && !s.body.sick && s.body.health >= 60
 export const DROPS = 22, BURSTS = 8 // hours until it falls asleep, or goes behind a tree, by itself
 /** In its sleep the body needs the toilet later. */
 export const ASLEEP = 1 / 3
@@ -243,7 +245,7 @@ export function feelingOf(s: State, now: number): { word: string; why: string; o
 }
 
 /** What a window gets: the state, the server clock and the cost of today. */
-export type View = { now: number; name: string; state: State; cost: { today: number; limit: number } | null; page?: { title: string; at: number } | null; words?: { waiting: number[]; reached: number[] } } // page: what lies open on the table. words: when somebody spoke, and if it has reached him
+export type View = { now: number; name: string; state: State; cost: { today: number; limit: number } | null; page?: { title: string; at: number } | null; words?: { waiting: number[]; reached: number[] }; build?: string } // page: what lies open on the table. words: when somebody spoke, and if it has reached him. build: which page the world gives out now
 
 export const pathLength = (p: Pt[]) => p.slice(1).reduce((s, b, i) => s + Math.hypot(b[0] - p[i]![0], b[1] - p[i]![1]), 0)
 type Walk = Extract<Activity, { kind: 'walk' }>

@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import { DAY, dayNumber, HOUR, hourOf } from '../shared/clock.ts'
+import { seasonOf, SEASONS, YEAR, yearDay, type Since } from '../shared/seasons.ts'
 import { LOW, type Needs } from '../shared/state.ts'
 import { load, save } from './keep.ts'
 import { Shelf } from './shelf.ts'
@@ -19,8 +20,23 @@ const ENDED = 60 // so many that are over stay in this file
 
 const PARTS: [RegExp, number][] = [[/dawn|sunrise/, 6], [/morning/, 7], [/afternoon/, 15], [/noon|midday/, 12], [/evening|sunset|dusk/, 18], [/night/, 21]]
 const SMALL: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, three: 3 }
+const LEN = YEAR / SEASONS.length, EARLY = LEN / 2 // days: "before winter" comes so long before it
+/** The season that his words name. "spring" alone can be water, so a word for a time must stand before it. The first snow comes with the winter. */
+function seasonIn(when: string): { before: boolean; now: boolean; of: number } | undefined {
+  const m = /\b(before|until|till|in|during|when|once|after|next|this|as soon as|(?:start|beginning|first \w+) of) (?:(?:it|is|the|a|next|first|early) )*(spring|summer|autumn|fall|winter|snow|frost)\b(?! asleep)( (?:(?:is|has) (?:over|gone|passed|melted|ended)|ends|melts|goes)\b)?/.exec(when.toLowerCase())
+  if (!m) return undefined
+  const over = m[1] === 'after' || !!m[3], name = m[2] === 'fall' ? 'autumn' : /snow|frost/.test(m[2]!) ? 'winter' : m[2]!
+  return { before: /^(before|until|till)$/.test(m[1]!) && !m[3], now: /^(?:in|during|this|when (?:it )?is) (?!.*\bnext\b)/.test(m[0]), of: (SEASONS.indexOf(name as 'winter') + (over ? 1 : 0)) % SEASONS.length }
+}
 /** The time that his words name, or null when they name something else, such as a person. */
-export function timeOf(when: string, now: number, born: number): number | null {
+export function timeOf(when: string, now: number, born: number, away = 0): number | null {
+  const season = seasonIn(when)
+  if (season) {
+    const to = (((season.of * LEN - yearDay(now, { born, away })) % YEAR) + YEAR) % YEAR // days until it begins
+    if (season.now && to > YEAR - LEN) return null // it is that season already
+    const start = now + to * DAY
+    return season.before ? Math.max(start - EARLY * DAY, (now + start) / 2) : start + 7 * HOUR
+  }
   const w = when.toLowerCase(), later = w.match(/\bin (\d{1,3}|an?|one|two|three) (minute|hour|day)s?\b/)
   if (later) return now + (SMALL[later[1]!] ?? Number(later[1])) * { minute: HOUR / 60, hour: HOUR, day: DAY }[later[2] as 'minute' | 'hour' | 'day']
   const clock = w.match(/\b([01]?\d|2[0-3])[:.]([0-5]\d)\b/), part = PARTS.find(([r]) => r.test(w)), day = w.match(/\bday (\d{1,5})\b/)
@@ -51,10 +67,15 @@ export class Wishes {
   get open(): readonly Wish[] { return this.#f.wishes.filter(w => w.is === 'open') }
   find(id: number) { return this.open.find(w => w.id === id) }
 
-  /** A new wish, or undefined when there are too many open ones. */
-  add(text: string, when: string, now: number, born: number): Wish | undefined {
+  /** The open wish with these words. */
+  same(text: string) { return this.open.find(w => plain(w.text) === plain(text.slice(0, LONG))) }
+
+  /** A new wish, or undefined when there are too many open ones. The same words again are the same wish, with the new time when he names one. */
+  add(text: string, when: string, now: number, born: number, away = 0): Wish | undefined {
+    const had = this.same(text)
+    if (had) { this.change(had, undefined, when || undefined, now, born, away); return had }
     if (this.open.length >= MOST_OPEN) return undefined
-    const w: Wish = { id: this.#f.next++, at: now, text: text.slice(0, LONG), when: when.slice(0, 80), due: timeOf(when, now, born), is: 'open', ended: null, met: now }
+    const w: Wish = { id: this.#f.next++, at: now, text: text.slice(0, LONG), when: when.slice(0, 80), due: timeOf(when, now, born, away), is: 'open', ended: null, met: now }
     this.#f.wishes = [...this.#f.wishes, w]
     this.#save()
     return w
@@ -64,9 +85,11 @@ export class Wishes {
     const needed = BODY.some(([k, words]) => n[k] < (k === 'warm' ? 48 : LOW) && words.test(text))
     return needed ? this.open.filter(w => w.due === null && !BODY.some(([, words]) => words.test(w.text))).sort((a, b) => a.at - b.at)[0] : undefined
   }
-  change(w: Wish, text: string | undefined, when: string | undefined, now: number, born: number) {
+  change(w: Wish, text: string | undefined, when: string | undefined, now: number, born: number, away = 0) {
+    const twin = text ? this.same(text) : undefined
+    if (twin && twin !== w) this.end(twin, 'dropped', now) // now they are one
     if (text) w.text = text.slice(0, LONG)
-    if (when !== undefined) { w.when = when.slice(0, 80); w.due = timeOf(when, now, born) }
+    if (when !== undefined) { w.when = when.slice(0, 80); w.due = timeOf(when, now, born, away) }
     w.met = now
     this.#save()
   }
@@ -82,9 +105,12 @@ export class Wishes {
   /** Does he mean this wish for one of the people who speak? */
   #calls(w: Wish, names: string[]) { const when = plain(w.when); return w.due === null && !!w.when && names.some(n => (n && !NO_NAME.has(plain(n).trim()) && when.includes(plain(n))) || / (someone|somebody|anyone|anybody|voice|visitor) /.test(when)) }
   /** The ones whose moment is now: the hour, a person who begins to speak, or a place. It changes nothing: came() does, when they have reached him. */
-  now(now: number, names: string[], place: string): Wish[] {
+  now(now: number, names: string[], place: string, life?: Since): Wish[] {
     return this.open.filter(w => {
-      if (w.due !== null) return now >= w.due
+      if (w.due !== null) {
+        const season = life && now >= w.due && seasonIn(w.when)
+        return now >= w.due && (!season || season.before || seasonOf(now, life) === SEASONS[season.of]) // the year waited when nobody was there for him: see Since
+      }
       if (!w.when) return false
       if (this.#calls(w, names)) return now - (this.#spoke.get(w.id) ?? -Infinity) > HOUR
       return !!place && plain(w.when).includes(` ${place} `) && now - w.met > 3 * HOUR

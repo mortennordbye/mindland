@@ -9,7 +9,7 @@ import { Pace } from '../src/web/pace.ts'
 import { open } from '../src/web/known.ts'
 import { HOLD, paws } from '../src/web/paws.ts'
 import { sameWorld } from '../src/web/life.ts'
-import { enough, heard, mindWords, ofHim } from '../src/web/words.ts'
+import { enough, heard, lastOf, mindWords, ofHim } from '../src/web/words.ts'
 
 const g = globalThis as Record<string, unknown>
 
@@ -80,6 +80,36 @@ test('a visitor reads about him, not to him, and what was said stays as it was',
   assert.equal(ofHim('A butterfly flies round you.'), 'A butterfly flies round him.')
   assert.equal(ofHim('A post stands near your home.'), 'A post stands near his home.')
   assert.equal(ofHim('Said: "I like you."'), 'Said: "I like you."')
+})
+
+const MIN = 60_000, T = 1e12
+const rests = (events: [number, string][], o: object = {}) => ({ activity: { kind: 'rest' }, died: null, said: null, events: events.map(([m, text]) => ({ at: T - m * MIN, text })), ...o }) as unknown as State
+const says = (m: number, text: string, song?: true) => ({ said: { at: T - m * MIN, text, ...(song && { song }) } })
+
+test('while he rests, a visitor reads what he said or did last, and how long ago', () => {
+  const s = rests([[90, 'Ate berries'], [12, 'Built the left wall'], [3, 'Sat down to rest'], [2, 'Kept a thought']])
+  assert.equal(lastOf(s, T), '12 min ago, he built the left wall.')
+  assert.equal(lastOf({ ...s, ...says(5, 'It is\nwarm.') } as State, T), '5 min ago, he said: "It is warm."')
+  assert.equal(lastOf({ ...s, ...says(0.5, 'La la', true) } as State, T), 'Just now, he sang: "La la"')
+  assert.equal(lastOf({ ...s, ...says(40, 'Old words') } as State, T), '12 min ago, he built the left wall.')
+  assert(lastOf({ ...s, ...says(5, 'word '.repeat(120)) } as State, T).length < 180, 'long words are cut')
+  for (const kind of ['idle', 'sleep']) assert(lastOf({ ...s, activity: { kind } } as State, T))
+  for (const kind of ['walk', 'work', 'eat', 'toilet']) assert.equal(lastOf({ ...s, activity: { kind } } as State, T), '')
+  assert.equal(lastOf({ ...s, died: { at: T, why: 'old age' } } as State, T), '')
+})
+test('in the past it counts from that moment, and nothing later is told', () => {
+  const s = rests([[90, 'Ate berries'], [12, 'Built the left wall']], says(5, 'It is warm.'))
+  assert.equal(lastOf(s, T - 20 * MIN, true), '1 h 10 min before, he ate berries.')
+  assert.equal(lastOf(s, T - 90 * MIN, true), 'Just then, he ate berries.')
+  assert.equal(lastOf(s, T - 100 * MIN, true), '')
+})
+test('a visitor never reads there what is only his: thoughts, feelings, his body, and what others said', () => {
+  for (const text of ['Kept a thought', 'Took the name Bo', 'Named a place sad hill', 'Found out how to make fire: bark and sticks', 'Became ill', 'Was in danger from hunger', 'Was well again', 'Got a small wound', 'Fell asleep on the ground', 'Went to sleep in the bed', 'Woke up', 'Sat down to rest', 'Stood up again', 'Went behind a tree', 'Used the latrine', 'Relieved himself', 'Walked to another spot', 'A robin lands on the grass.', 'You are sad.', 'Something new that nobody put on the list',
+    'Anna said: "I am ill."', 'A voice said: "Hello"', 'Walked to Bo said: "Hello"', 'Ate said: "a secret"', 'Said: "It is warm."', 'A letter from Anna: Dear Bo']) assert.equal(lastOf(rests([[5, text]]), T), '', text)
+  assert.equal(lastOf(rests([[5, 'Drew a picture: I miss Anna']]), T), '5 min ago, he drew a picture.')
+  assert.equal(lastOf(rests([[5, 'Hung a drawing on the wall: I miss Anna']]), T), '5 min ago, he hung a drawing on the wall.')
+  const own = { feeling: { at: T, word: 'SECRET', why: 'SECRET' }, diary: [{ at: T, text: 'SECRET' }], unheard: [{ at: T, name: 'SECRET', text: 'SECRET' }], news: ['SECRET'] }
+  assert.equal(lastOf(rests([[5, 'Made a basket']], own), T), '5 min ago, he made a basket.')
 })
 
 test('his mind: none yet, on, off now, and in the past nobody says that it is off', () => {

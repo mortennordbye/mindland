@@ -20,6 +20,8 @@ const HOUR = 3_600_000, DAY = 24 * HOUR
 const EVERY = 2 * HOUR
 // Folders with one file for each day, which grow and are never written again. Too large for a revision, so only the second copy has them too.
 const DAILY = ['past', 'journal']
+// The log of the last two weeks, before it is packed by the day. It is no part of him, so no revision has it. The second copy has it as it is.
+const LOG = 'journal.jsonl'
 const folder = (dir: string) => join(dir, 'revisions')
 const stamp = (at: number) => new Date(at).toISOString().replaceAll(':', '-')
 
@@ -103,17 +105,17 @@ export async function copy(dir: string, backup: string, now = Date.now()): Promi
   let mine: number | undefined, sure = !here.length
   for (const e of here.toReversed()) try { mine = born(open(await readFile(join(folder(dir), e.name)))); sure = true; break } catch { /* a broken one */ }
   if (!sure) throw new Error('No copy here can be read')
-  let good = !there.length
+  let good = !there.length, other = false
   for (const e of there.toReversed()) {
     let r: Revision
     try { r = open(await readFile(join(to, e.name))) } catch { continue }
-    if (born(r) !== mine && worldOf(r).woke !== 0) throw new Error('Another life has its copies in this folder')
-    good = true
+    if (born(r) !== mine && worldOf(r).woke !== 0) throw new Error(ANOTHER)
+    other = born(r) !== mine; good = true
     break
   }
   if (!good) throw new Error(`No copy in ${to} can be read, so nobody knows whose they are. Nothing was changed there. Look at the disk, or lay that folder "revisions" aside`)
   const two = apart(dir, there)
-  if (two) throw new Error(two)
+  if (two) throw new Error(other ? ANOTHER : two) // one that had not begun yet is still not him
   for (const f of inside) if (f.endsWith('.tmp')) await rm(join(to, f), { force: true }) // a copy that was cut
   const all = [...there, ...here.filter(e => !there.some(o => o.name === e.name))].sort(byAge), gone = new Set(old(all, now).map(e => e.name))
   let made = 0
@@ -149,7 +151,13 @@ export async function copy(dir: string, backup: string, now = Date.now()): Promi
     for (const f of (await readdir(a)).filter(daily)) if (!have.has(f) || (await size(join(a, f)).catch(() => 0)) > (await size(join(b, f)))) {
       try { await take(join(a, f), join(b, f), undefined, true) } catch (x) { if (existsSync(join(a, f))) throw x } // the file of today can still grow, and it goes away when the day is packed
     }
-    for (const f of have) if (existsSync(join(a, f + '.gz')) && existsSync(join(b, f + '.gz')) && !existsSync(join(a, f))) await rm(join(b, f), { force: true }) // the packed one has all of it
+    const now = new Set(await readdir(b))
+    for (const f of have) if (now.has(f + '.gz') && existsSync(join(a, f + '.gz')) && !existsSync(join(a, f))) await rm(join(b, f), { force: true }) // the packed one has all of it
+  }
+  const log = join(dir, LOG), held = join(backup, LOG)
+  if (existsSync(log)) {
+    const [one, two] = await Promise.all([log, held].map(f => readFile(f).catch((x: NodeJS.ErrnoException) => { if (x.code !== 'ENOENT') throw x; return undefined })))
+    if (one && !(two && one.equals(two))) await take(log, held, undefined, true)
   }
   return made
 }
@@ -159,6 +167,7 @@ export async function copy(dir: string, backup: string, now = Date.now()): Promi
 const KNOWN = 'known.txt'
 const knownIn = (dir: string) => { try { return readFileSync(join(folder(dir), KNOWN), 'utf8').split('\n').filter(Boolean) } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; return [] } }
 function know(dir: string, name: string) { const all = knownIn(dir); if (all.includes(name)) return; mkdirSync(folder(dir), { recursive: true }); put(join(folder(dir), KNOWN), [...all, name].slice(-20).join('\n') + '\n') }
+const ANOTHER = 'Another life has its copies in this folder'
 /** Did he live on somewhere else? Then the newest copy there is not from this folder, and this folder has never seen it. */
 function apart(dir: string, there: Entry[]): string | undefined {
   const last = there.at(-1), here = list(dir)
@@ -210,12 +219,13 @@ function putIn(dir: string, name: string, r: Revision, now: number, from: string
   if (existsSync(dir)) try { ready(dir) } catch (e) { if (why.startsWith('healed')) throw e; giveUp(dir, aside) }
   mkdirSync(aside, { recursive: true })
   try {
-    for (const f of [...parts(dir), 'journal.jsonl']) if (existsSync(join(dir, f))) cpSync(join(dir, f), join(aside, f))
+    for (const f of [...parts(dir), LOG]) if (existsSync(join(dir, f))) cpSync(join(dir, f), join(aside, f))
     // Only what is not here. So a cut in between takes nothing away, and it is done again.
     if (from !== dir) for (const name of DAILY) if (existsSync(join(from, name))) for (const f of readdirSync(join(from, name)).filter(daily)) if (!existsSync(join(dir, name, f))) {
       mkdirSync(join(dir, name), { recursive: true }); put(join(dir, name, f), readFileSync(join(from, name, f)))
       if (name === 'journal') rmSync(join(dir, name, 'index.json'), { force: true }) // made again
     }
+    if (from !== dir && !existsSync(join(dir, LOG)) && existsSync(join(from, LOG))) put(join(dir, LOG), readFileSync(join(from, LOG)))
     // The same files as a new copy. It is the newest one then, so that heal() does not bring back what was left behind.
     draft(dir, r.files, { copy: pack(dir, why, now, r.files, from), note: JSON.stringify({ at: now, to: r.at, aside, ...(from !== dir && { known: list(from).at(-1)?.name }) } satisfies Back) })
     commit(dir)
@@ -317,7 +327,7 @@ const isDisk = (e: unknown) => /^E[A-Z]+$/.test((e as NodeJS.ErrnoException)?.co
 /** Before the start: when a part of him is lost or broken, the newest good revision comes back. When it is not sure what is right, it changes nothing and throws. */
 export function heal(dir: string, now = Date.now(), backup?: string): string | undefined {
   const said = existsSync(dir) && ready(dir) ? 'A change of his files was cut. It is done now.' : undefined // a new version, or a copy that came back
-  const none = !existsSync(dir) || !(list(dir).length || parts(dir).length || existsSync(join(dir, 'journal.jsonl')))
+  const none = !existsSync(dir) || !(list(dir).length || parts(dir).length || existsSync(join(dir, LOG)))
   if (none) return backup ? comeBack(dir, now, backup) : undefined
   let broken: string | undefined, world: World | undefined
   for (const f of parts(dir).filter(f => f.endsWith('.json'))) {
@@ -390,7 +400,7 @@ export function layAway(dir: string, backup?: string): string[] {
     folderToDisk(place); folderToDisk(join(from, 'archive')); folderToDisk(from)
     places.push(place)
   }
-  if (backup) away(backup, f => ['revisions', ...DAILY].includes(f))
+  if (backup) away(backup, f => ['revisions', ...DAILY, LOG].includes(f))
   away(dir, f => f !== 'archive' && f !== LEAVING && f !== 'lost+found' && !/^(\.|running(\.|$))/.test(f)) // the last two are from the computer: nobody but it may move them
   rmSync(mark); folderToDisk(dir)
   return places

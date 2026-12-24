@@ -9,7 +9,10 @@ import { Memory } from '../src/server/memory.ts'
 import { keepBefore } from '../src/server/revisions.ts'
 import { upgrade } from '../src/server/upgrade.ts'
 import { World } from '../src/server/world.ts'
-import { DAY, HOUR, MINUTE } from '../src/shared/clock.ts'
+import { DAY, HOUR, MINUTE, until } from '../src/shared/clock.ts'
+import { freshBody } from '../src/shared/body.ts'
+import { rain } from '../src/shared/weather.ts'
+import { make } from '../src/server/making-tools.ts'
 import type { Have } from '../src/shared/craft.ts'
 import { BIRDS, birdAt } from '../src/shared/animals.ts'
 import { rainAt } from '../src/shared/seasons.ts'
@@ -401,4 +404,77 @@ test('he hits a thing that he found with a stone, and hears what is true', t => 
   assert.equal(hit('the glass marble'), 'The blow knocks on the glass marble. It stays whole, and nothing comes out of it.')
   w.state.carry = {}; w.state.activity = { kind: 'idle' }
   assert.match(w.making.tries.attempt({ action: 'hit', things: [], on: 'pine cone', idea: '' }), /with nothing hard/)
+})
+
+// ---- the rain in his sleep, his bed near him, what is in his paws, and the same answer again
+
+/** A time in a night of spring, some hours after he lay down at 21, when a strong shower begins. dry: no rain before it in this night. */
+const SHOWER = (() => { for (let day = Date.UTC(2027, 0, 1) + until(21, Date.UTC(2027, 0, 1)); ; day += DAY) { const wet = Array.from({ length: 85 }, (_, i) => rain(day + (i * HOUR) / 10)), at = wet.findIndex(r => r > 0); if (at > 20 && at < 45 && Math.max(...wet) > 0.8 && wet.slice(at).findIndex(r => r === 0) > 13) return { lies: day, from: day + (at * HOUR) / 10 } } })()
+function night(t: TestContext) {
+  const w = world(t); t.mock.timers.setTime(SHOWER.lies)
+  Object.assign(w.state, { born: SHOWER.lies - 6 * DAY, woke: SHOWER.lies - 15 * HOUR, relieved: SHOWER.lies, washed: SHOWER.lies, events: [] }); Object.assign(w.state.body, freshBody(SHOWER.lies), { warm: 100, food: 90, water: 90 })
+  return { w, wakes: () => w.state.events.filter(e => /^Woke up/.test(e.text)).map(e => e.text), on: (hours: number) => { for (let i = 0; i < hours * 12; i++) t.mock.timers.tick(HOUR / 12) } }
+}
+
+test('rain that falls on him wakes him one time, and he can sleep on in it', t => {
+  const { w, wakes, on } = night(t); w.sleep()
+  for (let i = 0; i < 200 && w.state.activity.kind === 'sleep'; i++) on(0.1)
+  assert.deepEqual(wakes(), ['Woke up from the rain']); assert(Date.now() - SHOWER.from < 1.5 * HOUR && w.state.body.wet > 0.6)
+  const says = w.describe(); assert.match(says, /The rain woke you\. No roof was over you, and it fell on your face\./); assert.doesNotMatch(says, /bare ground/)
+  assert.equal(w.sleep(true), 'You slept on the bare ground.'); w.state.body.warm = 100; on(2)
+  assert.equal(w.state.activity.kind, 'sleep', 'the same rain does not wake him again')
+  on(8); assert.equal(wakes().length, 2); assert.match(w.describe(), /Rain fell on you while you slept, and your fur was wet\./)
+})
+
+test('sleep that the rain or the cold took from him he can still sleep, also near the morning', t => {
+  const { w } = night(t), s = w.state; s.woke = Date.now() - 2 * HOUR
+  assert.match(w.sleep(), /You have slept enough/)
+  for (const why of ['rain', 'snow', 'cold']) { s.activity = { kind: 'idle' }; s.events = [{ at: Date.now(), text: `Woke up from the ${why}` }]; w.sleep(); assert.equal(s.activity.kind, 'sleep', why) }
+  s.activity = { kind: 'idle' }; s.events = [...s.events, { at: Date.now(), text: 'Woke up' }]; assert.match(w.sleep(), /You have slept enough/)
+})
+
+test('under a roof the rain does not wake him, and after rain and cold he hears of both', t => {
+  const a = night(t), h = shelter(a.w); Object.assign(a.w.state, { x: h.x, z: h.z }); a.w.state.built = a.w.state.built.map(b => ({ ...b, craft: 1, mix: Object.fromEntries(Object.entries(b.mix).map(([k, m]) => [k, { ...m, fit: 1 }])) }))
+  a.w.sleep(); a.on(7); assert(!a.wakes().includes('Woke up from the rain')); assert.doesNotMatch(a.w.describe(), /Rain fell/)
+  t.mock.timers.reset()
+  const { w, wakes, on } = night(t); w.state.body.wet = 0.7; w.sleep(); t.mock.timers.setTime(SHOWER.from); w.state.body.at = Date.now(); w.state.body.wet = 0.7; on(1); w.state.body.warm = 8; on(0.5)
+  assert.deepEqual(wakes(), ['Woke up from the cold'])
+  assert.match(w.describe(), /The cold woke you\. You lay on the bare ground, and the cold came up from it\. Rain fell on you while you slept, and your fur was wet\./)
+})
+
+test('with his bed near, the first sleep of an evening only lays him down, and the next one sleeps', t => {
+  const { w } = night(t), bed = (d: number) => { w.state.built = []; w.state.activity = { kind: 'idle' }; w.state.events = []; return thing(w, 'bed of leaves', { x: w.state.x + Math.sin(w.state.heading) * d, z: w.state.z + Math.cos(w.state.heading) * d, turn: 0 }, { name: 'mat of reeds', mix: { soft: { of: 'reed', n: 6, has: 6, need: 6, fit: 0.9 } } }) }
+  bed(8); const says = w.sleep(true)
+  assert.match(says, /^You lay down on the bare ground\. It is hard( and co(ol|ld))?, and you are still awake\. Your mat of reeds is not far, in front of you\.$/); assert.doesNotMatch(says, NEVER)
+  assert.equal(w.state.activity.kind, 'idle'); assert.equal(w.sleep(true), 'You slept on the bare ground.'); assert.equal(w.state.activity.kind, 'sleep')
+  bed(15); assert.match(w.sleep(true), /some way off, in front of you/)
+  const sleeps = (why: string, act = () => w.sleep(true)) => { act(); assert.equal(w.state.activity.kind, 'sleep', why) }
+  bed(8); sleeps('no mind', () => w.sleep()); bed(40); sleeps('far away'); bed(0.5); sleeps('in the bed'); w.state.built = []; w.state.activity = { kind: 'idle' }; sleeps('no bed')
+  for (const ill of [{ sick: Date.now() + DAY }, { health: 30 }, { fade: 0.1 }, { food: 0 }]) { bed(8); const was = { ...w.state.body }; Object.assign(w.state.body, ill); sleeps(JSON.stringify(ill)); w.state.body = was }
+  bed(8); w.state.woke = Date.now() - 23 * HOUR; w.state.relieved = Date.now(); w.rest(1); t.mock.timers.tick(2 * MINUTE); assert.equal(w.state.activity.kind, 'sleep', 'he falls asleep by himself')
+})
+
+test('what he hears about his paws is true', t => {
+  const w = world(t, { stone: 1 }), heap = (has: Have) => { w.state.activity = { kind: 'idle' }; w.state.heaps = [{ id: 'h1', x: w.state.x + 0.3, z: w.state.z, has: Object.fromEntries(Object.entries(has).map(([k, n]) => [k, { n, old: 0, wet: 0 }])) }] }
+  assert.doesNotMatch(w.describe(), /You hold nothing/)
+  heap({ stone: 3 }); assert.match(w.making.tries.gather('stones', 2), /^You took 2 stones\. You have 3 now\./); settle(t, w); assert.equal(w.state.carry.stone!.n, 3)
+  w.state.carry = {}; assert.match(w.describe(), /You hold nothing\./); heap({ stone: 3 }); assert.match(w.making.tries.gather('stones', 2), /^You have 2 stones now\./); settle(t, w)
+  carry(w, { roots: 3 }); w.state.body.food = 40; assert.match(w.eat('root'), /^You ate 1 root\./); settle(t, w); assert.match(w.eat('roots'), /^You ate 2 roots\./)
+})
+
+test('he hits a thing that he found, also when he names it with the things that he uses', t => {
+  const w = world(t, { stone: 1 }), s = w.state, at = { x: s.x, z: s.z }; s.items = [{ id: 'cone', name: 'pine cone', ...at }, { id: 'stone', name: 'smooth stone', ...at }]
+  const hit = (things: string[], on?: string) => { s.activity = { kind: 'idle' }; return w.making.tries.attempt({ action: 'hit', things, on, idea: 'seeds to eat' }) }
+  for (const says of [hit(['1 stone', '1 pine cone']), hit(['pine cone', '1 stone'], 'pine cone'), hit(['the pine cone'], 'stone')]) assert.match(says, /^The blow breaks some scales off the pine cone\./)
+  s.heaps = []; s.carry = {}
+  assert.match(hit(['smooth stone', 'pine cone']), /^The blow breaks some scales/); assert.match(hit(['pine cone'], 'smooth stone'), /^The blow breaks some scales/); assert.match(hit(['pine cone']), /stays as it is/); assert.match(hit(['smooth stone']), /smooth stone stays as it is/)
+})
+
+test('from the third time on a day the same answer says that it is not new', t => {
+  const w = world(t), s = w.state; s.items = [{ id: 'cone', name: 'pine cone', x: s.x, z: s.z }]
+  const look = () => w.repeats('look', w.lookAt('pine cone')), dig = () => { s.activity = { kind: 'idle' }; return make(w, 'try', { action: 'dig', things: [], idea: 'a look at the clay' })! }
+  const first = look(); assert.equal(look(), first); assert.equal(look(), `${first} You have looked more than once already today, and it was the same.`); assert.doesNotMatch(look(), NEVER)
+  assert.doesNotMatch(w.repeats('look', w.lookAt('sky')), /already today/, 'another answer is new')
+  const earth = dig(); assert.equal(dig(), earth); assert.equal(dig(), `${earth} You have tried more than once already today, and it was the same.`)
+  t.mock.timers.setTime(Date.now() + DAY); assert.equal(look(), first)
 })

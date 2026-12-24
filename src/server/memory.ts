@@ -2,7 +2,7 @@ import { join } from 'node:path'
 import { DAY, dayNumber, HOUR, timeWords } from '../shared/clock.ts'
 import { load, save, saveLater } from './keep.ts'
 import { setBack } from './pause.ts'
-import { PALE_FOR, sleepsIn, sorted, stays, UNCLEAR, weigh, wornOf, type Know, type Night, type Part, type Sleep } from './night.ts'
+import { PALE_FOR, sleepsIn, THOUGHT, WRONG, sorted, stays, UNCLEAR, weigh, wornOf, type Know, type Night, type Part, type Sleep } from './night.ts'
 import { piece } from './angel.ts'
 import { People } from './people.ts'
 import { Shelf } from './shelf.ts'
@@ -58,6 +58,10 @@ export function words(text: string): Set<string> {
   }
   return out
 }
+
+const mine = (text: string) => text.replace(THOUGHT, '')
+/** Does the older one say nearly the same as the newer one? More than half of its words are in it. */
+export function alike(older: string, newer: string): boolean { const a = words(mine(older)), b = words(mine(newer)); return a.size > 0 && [...a].filter(w => b.has(w)).length > a.size / 2 }
 
 /** How a piece without a time stands before its words. */
 export const PIECE = '(only a piece, and you do not know from when)'
@@ -128,6 +132,16 @@ export class Memory {
 
   /** held: it is of the day, and only a sleep can store it. */
   keep(m: Fresh): Moment { const made = this.#add(m); if (m.kind === 'small') saveLater(this.#file, this.#f); else this.#save(); return made }
+  /** A thought that he kept. When it says nearly the same as another one of this day, the new one takes its place: his diary has both. */
+  thought(m: Fresh): Moment {
+    const old = this.#f.moments.find(o => o.held && THOUGHT.test(o.text) && m.at - o.at < DAY && alike(o.text, m.text))
+    if (!old) return this.keep(m)
+    Object.assign(old, m, { last: m.at })
+    delete old.but
+    this.#words.delete(old)
+    this.#save()
+    return old
+  }
   #add(m: Fresh): Moment {
     const f = this.#f, small = m.kind === 'small', same = f.moments.find(o => o.text === m.text && m.at - o.at < 2 * DAY && !o.pale && (!small || (o.held && o.place === m.place)))
     if (same) { if (!small) same.back++; delete same.but; if (same.held) same.times = (same.times ?? 1) + 1; same.last = m.at; return same } // the same thing again makes it stronger, not double
@@ -225,8 +239,10 @@ export class Memory {
     return `(day ${dayNumber(born, m.at)}, ${timeWords(m.at)}${m.place ? `, ${m.place}` : ''}${m.kind === 'dream' ? ', a dream' : ''}) ${this.textOf(m)}`
   }
 
-  /** After a night: the dream, what stays with him, and who he is now, when that is new. All in one write. */
-  night(start: number, now: number, dream: string, self: string, stays: readonly Fresh[] = []) {
+  /** After a night: the dream, what stays with him, and who he is now, when that is new. All in one write.
+   *  wrong: what the day showed to be not so. It gets weaker, and it says what he thought and what he found instead. */
+  night(start: number, now: number, dream: string, self: string, stays: readonly Fresh[] = [], wrong: readonly { m: Moment; found: string }[] = []) {
+    for (const { m, found } of wrong) { m.text = `${WRONG}"${mine(m.text)}" Later you found: ${found}`; m.strength /= 2; this.#words.delete(m) }
     for (const m of stays) this.#add(m)
     this.#f.dreamed = start
     if (dream) this.#f.dreams.push({ at: now, text: dream })

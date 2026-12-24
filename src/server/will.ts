@@ -1,11 +1,16 @@
 import { join } from 'node:path'
 import { DAY, dayNumber, HOUR, MINUTE, timeWords } from '../shared/clock.ts'
 import { isFruit, isLetter } from '../shared/finds.ts'
-import { knownPlaces } from '../shared/seen.ts'
-import { placesOf } from '../shared/made.ts'
-import { funAt, LOW, type State } from '../shared/state.ts'
+import { clearness, knownPlaces, KNOWS, sees } from '../shared/seen.ts'
+import { homeAt, placesOf } from '../shared/made.ts'
+import { isLight } from '../shared/seasons.ts'
+import { landmarksNear, FURTHEST } from '../shared/landmarks.ts'
+import { inCave } from '../shared/land.ts'
+import { sourcesNear } from '../shared/nature.ts'
+import { funAt, LOW, needs, type State } from '../shared/state.ts'
 import { load, save } from './keep.ts'
 import { words, type Memory } from './memory.ts'
+import { howFar, sideOf } from './sights.ts'
 
 type Begun = { at: number; text: string; met: number; back: number } // something he said he would do. back: how often it came to him again
 type Act = { name: string; input: Record<string, unknown>; ok?: boolean; done?: boolean } // done: false when it did not work
@@ -72,10 +77,10 @@ export class Will {
     if (fun < LOW && now - f.dull > DULL) { f.dull = now; return this.#bored(s, place, now) }
     if (now - f.quiet < QUIET || !this.#calm) return undefined
     const ways: Record<string, () => string | undefined> = {
-      new: () => this.#never(s, memory, now), empty: () => this.#empty(memory, now), begun: () => this.#open(s, now), old: () => this.#old(s, memory, now, told), wish: () => { const w = [...memory.wishes.open].sort((a, b) => a.met - b.met)[0]; if (!w || now - w.met < 2 * HOUR) return undefined; this.#then.push(() => memory.wishes.came([w], now)); return `A wish of yours comes to your mind: ${memory.wishes.say(w, s.born)}` }, taste: tastes,
+      new: () => this.#never(s, memory, now), edge: () => this.#edge(s, now), empty: () => this.#empty(memory, now), begun: () => this.#open(s, now), old: () => this.#old(s, memory, now, told), wish: () => { const w = [...memory.wishes.open].sort((a, b) => a.met - b.met)[0]; if (!w || now - w.met < 2 * HOUR) return undefined; this.#then.push(() => memory.wishes.came([w], now)); return `A wish of yours comes to your mind: ${memory.wishes.say(w, s.born)}` }, taste: tastes,
     }
     // By chance, but not the same kind twice. What he left open comes first a little more often.
-    for (const k of Object.keys(ways).filter(k => k !== f.last).map(k => [Math.random() + (k === 'begun' || k === 'empty' ? 0.3 : 0), k] as const).sort((a, b) => b[0] - a[0]).map(x => x[1])) {
+    for (const k of Object.keys(ways).filter(k => k !== f.last).map(k => [Math.random() + (k === 'begun' || k === 'empty' || k === 'edge' ? 0.3 : 0), k] as const).sort((a, b) => b[0] - a[0]).map(x => x[1])) {
       const t = ways[k]!()
       if (t) { f.quiet = now; f.last = k; return t }
     }
@@ -110,6 +115,32 @@ export class Will {
     if (!m) return undefined
     this.#then.push(() => memory.came([m], now)); told.add(m.id)
     return `For no reason you think of this: ${memory.say(m, s.born, now)}`
+  }
+
+  /** Where what he has seen ends, about once a day: behind something that he sees from here, else only the side. Not in the dark, and not when his body needs something. */
+  #edge(s: State, now: number): string | undefined {
+    const f = this.#f, n = needs(s, now)
+    if (now - (f.told['the edge'] ?? -Infinity) < DAY || !isLight(now, s) || s.body.sick > 0 || (['food', 'water', 'sleep', 'warm', 'health', 'calm'] as const).some(k => n[k] < LOW + 15) || inCave(s.x, s.z) || homeAt(s.built, s.x, s.z)) return undefined
+    const spots = [...sourcesNear([s.x, s.z], KNOWS).map(o => ({ at: o.at, seen: s.seen.things[o.id] !== undefined })), ...Object.values(s.seen.places).map(p => ({ at: p.spot, seen: true }))]
+      .map(o => ({ seen: o.seen, d: Math.hypot(o.at[0] - s.x, o.at[1] - s.z), a: Math.atan2(o.at[0] - s.x, o.at[1] - s.z) }))
+    /** How far he knows the land on this side, or undefined when no more of it lies behind that. */
+    const ends = (a: number) => {
+      const side = spots.filter(o => Math.abs(Math.atan2(Math.sin(o.a - a), Math.cos(o.a - a))) < 0.4), far = Math.max(0, ...side.filter(o => o.seen).map(o => o.d))
+      return side.filter(o => o.d > far + 5).length >= 3 ? far : undefined
+    }
+    const clear = clearness(now, s), me = { x: s.x, z: s.z, heading: s.heading, wide: Math.PI }
+    const mark = landmarksNear(s.x, s.z, FURTHEST).flatMap(l => {
+      const known = s.seen.places[l.id], d = Math.hypot(l.at[0] - s.x, l.at[1] - s.z), name = known?.name ?? l.name, end = known && d > 5 && now - (f.told[`behind ${l.id}`] ?? -Infinity) > OLD && sees(me, l.at, l.high, l.far, clear) ? ends(Math.atan2(l.at[0] - s.x, l.at[1] - s.z)) : undefined
+      return end !== undefined && end < d + 8 ? [{ l, d, the: /^\p{Lu}/u.test(name) ? name : `the ${name}` }] : []
+    }).sort((a, b) => a.d - b.d)[0]
+    if (mark) {
+      f.told['the edge'] = f.told[`behind ${mark.l.id}`] = now
+      return `You see ${mark.the} from here, ${howFar(mark.d)}, ${sideOf(s, ...mark.l.at)}. You have never been in the land behind ${mark.the}.`
+    }
+    const side = [0, 1, 2, 3].map(i => ({ a: s.heading + (i * Math.PI) / 2, end: ends(s.heading + (i * Math.PI) / 2) })).filter(o => o.end !== undefined).sort((a, b) => a.end! - b.end!)[0]
+    if (!side) return undefined
+    f.told['the edge'] = now
+    return `The land goes on ${sideOf(s, s.x + Math.sin(side.a), s.z + Math.cos(side.a))}, further than you have ever been.`
   }
 
   /** Something near that he never looked at, or a place where he has never been. Each one comes once. */

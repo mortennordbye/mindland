@@ -35,12 +35,14 @@
   #moved { position: fixed; top: 64px; left: 50%; transform: translateX(-50%); max-width: calc(100vw - 32px); margin: 0; background: #1b1a17; border-radius: 8px; padding: 9px 14px; z-index: 4 }
   button:focus-visible { outline: 2px solid #d9a86c; outline-offset: 2px }
   #does { margin-bottom: 2px } .past #does, .dead #does { display: none !important }
+  #time #last { color: #cfc7b8; margin-bottom: 2px; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden }
   #lost { display: none } .lost #lost { display: block; margin-top: 12px }
   #bubble { position: fixed; left: 0; top: 0; max-width: min(340px, calc(100vw - 24px)); background: #f6f0e2; color: #2b2620; border-radius: 14px; padding: 11px 15px; font-size: 16px; overflow-wrap: anywhere; pointer-events: none; z-index: 1 }
   aside { position: fixed; top: 0; right: 0; bottom: 0; width: min(380px, 100%); background: #1b1a17f2; padding: 62px 22px 28px; overflow-y: auto; visibility: hidden; transform: translateX(100%); transition: transform .3s, visibility .3s; z-index: 2 }
   .details aside { visibility: visible; transform: none }
   @media (max-width: 600px) { aside { top: 42%; width: 100%; padding-top: 20px; transform: translateY(100%); border-radius: 14px 14px 0 0 } }
   #needs { grid-area: needs; width: min(344px, 50cqw); background: #1b1a17cc; border-radius: 10px; padding: 11px 14px 12px; margin: 0; font-size: 14px; display: grid; grid-template-columns: 56px 1fr 66px 1fr; gap: 7px 10px; align-items: center; cursor: pointer }
+  #bars { display: contents } #more { grid-column: 3 / -1; justify-self: end; background: #ffffff18; color: inherit; border: 0; border-radius: 6px; padding: 3px 11px; min-height: 26px; font: inherit; cursor: pointer }
   #needs dt, #needs dd { margin: 0; line-height: 1.2 }
   #needs dd { height: 9px; border-radius: 5px; background: #ffffff24; overflow: hidden }
   #needs i { display: block; height: 100%; border-radius: 5px; transition: width 1.5s, background 1.5s }
@@ -74,8 +76,8 @@
   @media (max-width: 360px) and (max-height: 640px) { body:has(#follow:not([hidden])) #open-text, .details #open-text { display: none } }
   @media (min-width: 601px) and (max-width: 900px) { .details #map { display: none } } @media (max-height: 500px) { #near { justify-content: flex-start } #follow { margin: 0 } #move { margin-right: 0 } #letter { margin-left: auto } } /* the map comes down to here */
   @media (max-width: 600px), (max-height: 500px) { .details #low, .details #post { display: none } } /* no room beside the details */
-  @media (max-height: 500px) { body:has(#needs:not([hidden])) #does { display: none } #head { gap: 4px } #time { padding: 6px 15px 10px } #post { bottom: 16px; max-height: calc(100vh - 76px) } #post textarea { height: 84px } }
-  @media (pointer: coarse) { #open, #admin, #show { min-height: 40px } }
+  @media (max-height: 500px) { body:has(#needs:not([hidden])) :is(#does, #last) { display: none } #time #last { -webkit-line-clamp: 1 } #head { gap: 4px } #time { padding: 6px 15px 10px } #post { bottom: 16px; max-height: calc(100vh - 76px) } #post textarea { height: 84px } }
+  @media (pointer: coarse) { #open, #admin, #show, #more { min-height: 40px } #more { margin: -5px 0 } }
   @media (max-width: 700px), (max-height: 500px) { body:has(#admin[aria-expanded=true]) :is(#head, #needs, #show, #near, #talk, #post) { display: none !important } } /* the admin page takes the screen, and only the bar of the past stays */
   @media (prefers-reduced-motion: reduce) { aside, #world, #needs i { transition: none } }
   h1 { font-size: 22px; margin: 0 } h2 { font-size: 14px; font-weight: 600; color: #d9a86c; margin: 22px 0 7px }
@@ -89,10 +91,10 @@
 <body>
 <canvas id="world" role="img" aria-label="Wild land where a raccoon lives"></canvas>
 <div id="loading"><b>Mindland</b><p>This is the land of a raccoon. It goes on when nobody looks.</p><span role="status">The land is loading</span><progress id="far" max="100" value="3" aria-label="How far the land is"></progress></div>
-<div id="head"><div id="time"><p><span id="whose"></span><span id="next"><span></span><span class="yours">, your time</span></span></p><p><span id="clock"></span><span id="day"></span></p><p id="does"></p><div id="band" aria-hidden="true"><i id="orb"></i></div><p id="how" role="status" hidden></p><span id="lost">No contact with the world.</span></div></div>
+<div id="head"><div id="time"><p><span id="whose"></span><span id="next"><span></span><span class="yours">, your time</span></span></p><p><span id="clock"></span><span id="day"></span></p><p id="does"></p><p id="last" dir="auto" hidden></p><div id="band" aria-hidden="true"><i id="orb"></i></div><p id="how" role="status" hidden></p><span id="lost">No contact with the world.</span></div></div>
 <div id="bubble" dir="auto" aria-live="polite" hidden></div>
 <div id="low"><div id="foot">
-<dl id="needs" title="Click or press B to hide" hidden></dl>
+<div id="needs" title="Click or press B to hide" hidden><dl id="bars"></dl><button id="more"></button></div>
 <button id="show" title="Key: B" hidden>How he is</button>
 <div id="near"><div id="move" role="group" aria-label="Fly"></div><button id="follow" title="Key: F" hidden>Back to him <kbd>F</kbd></button><button id="letter" aria-expanded="false" aria-controls="post">Letter</button></div>
 <form id="talk"><input id="who" list="names" maxlength="30" autocomplete="nickname" dir="auto" placeholder="Your name" aria-label="Your name. You can leave it empty"><input id="words" maxlength="300" autocomplete="off" dir="auto" placeholder="Say something to him" aria-label="Say something to him"><button id="send">Send</button><p id="mine" role="status" hidden><q dir="auto"></q> <span></span></p><span id="note" role="status" hidden></span></form>

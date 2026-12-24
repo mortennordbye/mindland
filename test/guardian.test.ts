@@ -203,7 +203,7 @@ test('the look back tells the truth, a window gets only that he came back, and t
 })
 
 test('woken by hand: he does not know why, he stays tired, and he cannot sleep again for some hours', async t => {
-  const { w, clock, angel, memory, journal } = life(t), s = w.state
+  const { w, clock, angel, memory, journal } = life(t, START + DAY), s = w.state // in a night without rain, which would wake him
   assert.throws(() => angel.wake(), /does not sleep/)
   s.woke = clock.now() - 15 * HOUR; w.sleep(); const a = s.activity as { start: number; until: number }, whole = a.until - a.start
   assert.equal(asks(s, clock.now(), 'Kåre')?.act, 'wake')

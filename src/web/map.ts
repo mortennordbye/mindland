@@ -134,6 +134,7 @@ const css = `
 @media (max-width: 600px) { .details #map { right: 16px } }
 #bigmap { border: 0; border-radius: 12px; padding: 12px; background: #1b1a17f5; color: #ece6da; max-width: none; max-height: none; width: min(calc(100vw - 24px), calc(100dvh - 96px)); overflow: hidden } #bigmap::backdrop { background: #0007 }
 #bigmap .land { position: relative; width: 100%; aspect-ratio: 1; border-radius: 8px; overflow: hidden; cursor: grab; touch-action: none }
+#bigmap .land p { position: absolute; left: 8px; bottom: 8px; background: #1b1a17cc; border-radius: 6px; padding: 4px 10px; font-size: 14px; pointer-events: none }
 #bigmap .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px } #bigmap button { background: #ffffff18; color: inherit; border: 0; border-radius: 6px; padding: 7px 12px; min-height: 40px; font: inherit; font-size: 14px; cursor: pointer } #bigmap [aria-pressed=true] { background: #d9a86c; color: #1b1a17 } #bigmap .end { margin-left: auto }
 @media (max-height: 500px) { #bigmap[open] { display: flex; flex-direction: row-reverse; gap: 10px; width: fit-content; height: calc(100dvh - 24px) } #bigmap .land { width: auto; height: 100% } #bigmap .row { flex-flow: column; align-items: stretch; margin: 0 } #bigmap .end { margin: auto 0 0 } }
 @media (prefers-reduced-motion: reduce) { #map { transition: none } }`
@@ -149,7 +150,7 @@ export function openMap(o: { tile: Make; shown(): Shown | undefined; fly(x: numb
   const small = [el('canvas'), el('canvas')] as const, big = [el('canvas'), el('canvas')] as const
   const round = el('div', { title: 'Click on a spot to look there' }, ...small), larger = el('button', { id: 'larger', textContent: '\u2922', title: 'Large map. Key: M' })
   const whole = el('button', { textContent: 'All the land' }), knows = el('button', { textContent: 'What he knows' }), nearer = el('button', { textContent: '+', title: 'Nearer' }), farther = el('button', { textContent: '\u2212', title: 'Farther' }), toHim = el('button', { textContent: 'Back to him', className: 'end' }), shut = el('button', { textContent: 'Close' })
-  const square = el('div', { className: 'land' }, ...big), sheet = el('dialog', { id: 'bigmap' }, el('div', { className: 'row' }, knows, whole, nearer, farther, toHim, shut), square)
+  const part = el('p', { textContent: 'He knows only this part.' }), square = el('div', { className: 'land' }, ...big, part), sheet = el('dialog', { id: 'bigmap' }, el('div', { className: 'row' }, knows, whole, nearer, farther, toHim, shut), square)
   larger.setAttribute('aria-label', 'Open the large map'); sheet.setAttribute('aria-label', 'Map')
   nearer.setAttribute('aria-label', 'Nearer'); farther.setAttribute('aria-label', 'Farther')
   round.setAttribute('role', 'img'); round.setAttribute('aria-label', 'Map of the land. Press M for the large one')
@@ -212,7 +213,7 @@ export function openMap(o: { tile: Make; shown(): Shown | undefined; fly(x: numb
     const can = !!seenOf(v.s)
     whole.hidden = knows.hidden = !can
     if (!can) known = false
-    whole.setAttribute('aria-pressed', String(!known)); knows.setAttribute('aria-pressed', String(known))
+    whole.setAttribute('aria-pressed', String(!known)); knows.setAttribute('aria-pressed', String(known)); part.hidden = !known
     const sharp = Math.min(devicePixelRatio, 2), list = sheet.open ? big : small, size = Math.round((sheet.open ? square : round).clientWidth * sharp)
     if (!size) return
     const a = sheet.open ? look : { x: Math.round(p.x), z: Math.round(p.z), across: SMALL }

@@ -56,6 +56,11 @@ export function sleepsIn(events: readonly { at: number; text: string }[], slept:
 
 /** Near death, and what he must know to live. Nothing takes that from him. */
 export const stays = (m: Pick<Moment, 'text' | 'deep'>) => !!m.deep || /^(Found out how|Became ill from |Got ill from eating|Was well after eating)/.test(m.text)
+/** How a thought that he kept begins in his memory, and one that was not so. */
+export const THOUGHT = /^You (thought|wrote in your diary): /, WRONG = 'Once you thought: '
+const SAFE = /\b(ill|sick\w*|poison\w*|die[ds]?|dead|death|danger\w*)\b|\b(I|you) (made|built|found out how)\b/i // what he must know to live, also in his own words
+/** Can a day show that it was not so? Only what he thinks, never what happened, and never what must stay. */
+export const canBeWrong = (m: Moment) => !stays(m) && !m.piece && !m.pale && !SAFE.test(m.text) && !m.text.startsWith(WRONG) && (m.kind === 'kept' || m.kind === 'night' || THOUGHT.test(m.text) || m.text.startsWith('Something you wanted came true: '))
 /** How far it is worn, from 0 to 1: by a bad sleep, and by the time without any. waited: how long his body only waited since the last sleep. That is no time for him. */
 export function wornOf(m: Moment, now: number, waited = 0): number {
   const old = m.held ? Math.max(0, now - Math.max(m.at, m.dim ?? 0) - waited - CLEAR_FOR) / FOG : 0

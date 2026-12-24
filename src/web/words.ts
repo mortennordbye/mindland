@@ -32,6 +32,22 @@ export function heard(s: State, thinks: boolean, late = false): string {
 }
 /** An event tells it to him. A visitor reads about him. What somebody said stays as it is. */
 export const ofHim = (text: string) => (text.includes('"') ? text : text.replace(/\byour\b/g, 'his').replace(/\byou\b/g, 'him'))
+/** The time in the time of the person who looks. */
+export function left(ms: number): string { const m = Math.max(1, Math.round(ms / 60_000)); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}` }
+/** The events that somebody beside him could see. Only these are told: a new kind of event stays out until it stands here. */
+const SEEN = /^(Walked (to|a part of the way to) (?!another spot)|Picked up |Put |Laid down |Hung a drawing|Took (a drawing off|bark from|the .+ apart$)|Left a text open|Wrote (in the diary|a text)$|Read a letter$|Sang a song$|Washed$|Drank water$|Watered the plants$|Drew a picture|Ate |Gathered |Harvested |Planted seeds$|Mended |Built |Worked on |Made |Cooked |Dried |Burned a pot|Cut branches|Caught (a|no) fish$|Tried (to make a fire|something)|Gave food to )/
+const LONG = 140
+/** While he rests: the last thing that he said aloud or did, and how long ago. Else nothing. then: now is a moment of the past. */
+export function lastOf(s: State, now: number, then = false): string {
+  if (s.died || !['idle', 'rest', 'sleep'].includes(s.activity.kind)) return ''
+  const did = s.events.findLast(e => e.at <= now && !e.text.includes('"') && SEEN.test(e.text)), said = s.said && s.said.at <= now ? s.said : null
+  const last = said && said.at >= (did?.at ?? -Infinity) ? said : did
+  if (!last) return ''
+  const ago = now - last.at, when = ago < 60_000 ? (then ? 'Just then' : 'Just now') : `${left(ago)} ${then ? 'before' : 'ago'}`
+  if (last === said) { const t = said.text.replace(/\s+/g, ' ').trim(); return `${when}, he ${said.song ? 'sang' : 'said'}: "${t.length > LONG ? `${t.slice(0, LONG).trimEnd()}...` : t}"` }
+  const t = ofHim(last.text).replace(/^(Hung a drawing on the wall|Drew a picture): .*$/s, '$1').replace(/\.$/, '') // the title is his own thought
+  return `${when}, he ${t[0]!.toLowerCase()}${t.slice(1)}.`
+}
 /** What the details say of his mind. thinks: undefined in the past, where nobody knows if it was on. */
 export function mindWords(s: State, thinks?: boolean): string {
   if (s.died && !s.lastThought) return ''

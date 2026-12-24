@@ -10,12 +10,13 @@ import { isLight, lightHours, seasonOf } from '../shared/seasons.ts'
 import { Fly, freeSide, hidden } from './fly.ts'
 import { names } from './names.ts'
 import { stream } from './stream.ts'
+import { renewal } from './renew.ts'
 import { lookBack } from './past.ts'
 import { openMap } from './map.ts'
 import { earAt, openSound } from './sound.ts'
 import { places } from './known.ts'
 import { ageOf, howHeIs, sameWorld } from './life.ts'
-import { doing, lightOf, mindWords, ofHim } from './words.ts'
+import { doing, lastOf, left, lightOf, mindWords, ofHim } from './words.ts'
 import { far, file, watchLoading } from './loading.ts'
 import { talk } from './talk.ts'
 import { openPage } from './page.ts'
@@ -104,11 +105,14 @@ if (eyes) {
   take = async v => {
     skew = v.now - Date.now()
     if (!view) { early = v; await pieces.ready(v.state.x, v.state.z, 45, share => far(90 + 10 * share)); if (early !== v) return }
+    renew.build(v.build)
     view = v; past.news(view); refresh(); mail(view); words(view)
     if (!past.on) write(view)
     document.body.classList.add('here')
     if (!linked) { linked = true; past.fromLink() }
   }
+  const typed = (id: string) => !!$<HTMLInputElement>(id).value.trim()
+  const renew = renewal(() => past.on || covered || typed('words') || typed('page') || document.body.classList.contains('lost'), () => location.reload())
   // Between two messages the window works out the weather, the warmth and the plants itself, with the same rules as the world.
   const refresh = () => { if (view && !document.hidden) { const now = Date.now() + skew; view.state = live(view.state, now); if (!past.on) { bars(needs(view.state, now)); $('doing').textContent = $('does').textContent = doing(view.state, sits(view.state, now)); how({ ...view, now }) } } }
   const write = (v: View) => { document.body.classList.toggle('gone', !!view?.state.died); panel(v, !past.on); how(v); garden.made.page(v.page?.title ?? null); page(v.page ?? null) }
@@ -140,6 +144,7 @@ if (eyes) {
   }
   const map = openMap({ tile: (how, i, j) => pieces.tile(how, i, j), shown: () => { const v = past.now ?? view; return v && { s: v.state, now: past.now ? v.now : Date.now() + skew, way: past.way, been: past.been } }, fly: (x, z) => { if (!fly.on) { orbit.enabled = false; fly.start(); setFollow(false) } fly.to(x, z) }, back: () => setFollow(true) })
   setInterval(refresh, 1000)
+  setInterval(renew.look, 1000)
   document.addEventListener('visibilitychange', refresh)
 
   // You are a ghost: moving changes only this window. The camera follows the raccoon until you move.
@@ -183,6 +188,7 @@ if (eyes) {
   }
   void fetch('/admin.js', { method: 'HEAD' }).then(r => r.ok, () => false).then(behindScenes)
   $('needs').onclick = () => showBars(false)
+  $('more').onclick = e => { e.stopPropagation(); keep('all bars', read('all bars') === 'on' ? 'off' : 'on'); if (shown) bars(shown) }
   $('show').onclick = () => showBars(true)
   openBars(read('bars') ? read('bars') !== 'off' : !phone) // on a phone they take half of the picture
   const used = names($<HTMLInputElement>('who'), $<HTMLInputElement>('from'))
@@ -288,9 +294,14 @@ function showBars(on: boolean) { openBars(on); keep('bars', on ? 'on' : 'off') }
 
 // Mostly the body on the left, mostly the mind on the right.
 const BARS: [keyof Needs, string][] = [['happy', 'Happy'], ['food', 'Food'], ['health', 'Health'], ['water', 'Water'], ['calm', 'Calm'], ['sleep', 'Sleep'], ['fun', 'Fun'], ['toilet', 'Toilet'], ['company', 'Company'], ['warm', 'Warm'], ['purpose', 'Purpose'], ['clean', 'Clean']]
+/** These are always there. The others come with "More", or when they are low. */
+const FIRST: (keyof Needs)[] = ['happy', 'food', 'health', 'sleep']
+let shown: Needs | undefined
 /** A full bar is good. The mind does not get these numbers. */
 function bars(n: Needs) {
-  const el = $('needs')
+  const el = $('bars'), all = read('all bars') === 'on'
+  shown = n
+  if ($('more').textContent !== (all ? 'Fewer' : 'More')) { $('more').textContent = all ? 'Fewer' : 'More'; $('more').setAttribute('aria-label', all ? 'Fewer bars' : 'More bars') }
   if (!el.children.length) for (const [, name] of BARS) {
     const dt = document.createElement('dt'), dd = document.createElement('dd')
     dt.textContent = name
@@ -300,16 +311,15 @@ function bars(n: Needs) {
     el.append(dt, dd)
   }
   BARS.forEach(([key], i) => {
-    const v = Math.round(n[key]), dt = el.children[i * 2]!, dd = el.children[i * 2 + 1]!, fill = dd.firstElementChild as HTMLElement
+    const v = Math.round(n[key]), dt = el.children[i * 2] as HTMLElement, dd = el.children[i * 2 + 1] as HTMLElement, fill = dd.firstElementChild as HTMLElement
     dt.classList.toggle('low', v < LOW)
+    dt.hidden = dd.hidden = !all && v >= LOW && !FIRST.includes(key)
     dd.setAttribute('aria-valuenow', String(v))
     fill.style.width = `${v}%`
     fill.style.background = v < LOW ? '#e0633f' : v < 55 ? '#e3b04b' : '#8fbf5a'
   })
 }
 
-/** The time that is left, in the time of the person who looks. */
-function left(ms: number) { const m = Math.max(1, Math.round(ms / 60_000)); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}` }
 function dayBar(life: State, now: number) {
   const h = hourOf(now), bright = isLight(now, life), l = lightHours(now, life), band = lightOf(now, life)
   if ($('band').dataset.band !== band) { $('band').dataset.band = band; $('band').style.background = band }
@@ -341,8 +351,11 @@ function rows(el: HTMLElement, list: { at: number; text: string }[]) {
   }))
 }
 
-/** Is he in danger, or dead? A dead one is not spoken to, and gets no letters. */
+/** Is he in danger, or dead? A dead one is not spoken to, and gets no letters. And while he rests: what he did last. */
 function how(v: View) {
+  const last = lastOf(v.state, v.now, document.body.classList.contains('past'))
+  if ($('last').textContent !== last) $('last').textContent = last
+  $('last').hidden = !last
   const text = howHeIs(v.state, v.now, v.state.name)
   if ($('how').textContent !== text) $('how').textContent = text
   $('how').hidden = !text
