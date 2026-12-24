@@ -254,7 +254,7 @@ export class Digging {
     if (says) return says
     const time = long > 1.6 ? ' It takes a long time.' : ''
     if (!first && j.did) return j.how === 'close' ? `You go on and push more earth back into the hole.${time}` : `You go on with the ${j.name}.${time}`
-    const what = lays ? `You lay ${plainOf(this.#key(j.kind!)!)} into the ground, one beside the other, and press them down.` : {
+    const what = lays ? `You lay ${plainOf(this.#key(j.kind!)!)} into the ground${this.#p.body.grown?.matters?.matter.byId(this.#key(j.kind!)!)?.shape === 'grain' ? '' : ', one beside the other,'} and press them down.` : {
       hole: 'You dig. The earth that you take out lies in a heap beside the hole.', heap: 'You take earth from the ground all round and heap it up in the middle.', bank: 'You take earth from both sides and heap it up in a long line.', path: 'You take the grass off in a long line and put it to both sides. Bare earth is under it.',
       flat: 'You take earth away where the ground is high, and put it where it is low.', close: 'You push the earth back to where it came from.', dam: 'You carry earth from the bank and press it into the stream. The water goes round it, and it is brown now.',
     }[j.how as Exclude<How, 'lay'>]!
