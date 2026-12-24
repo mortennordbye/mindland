@@ -7,11 +7,10 @@ import { test } from 'node:test'
 import { ACTIONS } from '../src/shared/craft.ts'
 import { CANON_LAWS } from '../src/shared/canon.ts'
 import { apply, covers, find, heatOf, keyOf, kindFrom, lawful, TOO_LITTLE, type Around, type Law, type Output, type Question } from '../src/shared/laws.ts'
-import { LIMITS, SHAPES, type Heat, type Matter, type Prop } from '../src/shared/matter.ts'
+import { LIMITS, SHAPES, type Heat, type Prop } from '../src/shared/matter.ts'
 import { LawBook, MOST_OPEN } from '../src/server/lawbook.ts'
-import { limits, table } from './laws/table.ts'
+import { table } from './laws/table.ts'
 
-limits()
 const T = table(), kindOf = T.kindOf
 const AT: Around = { heat: 0, water: false, air: 'open', light: true }
 const ask = (act: Law['act'], of: Record<string, number>, around: Partial<Around> = {}): Question => ({ act, of: Object.entries(of).map(([is, n]) => ({ is, n, kg: kindOf(is)?.kg ?? 1, props: {} })), around: { ...AT, ...around } })
@@ -24,7 +23,7 @@ test('the same question has the same key, and another one has another', () => {
   assert.equal(keyOf(ask('press', { ash: 1, sand: 9, clay: 1 })), key) // how many is no other question
   assert.equal(keyOf({ ...q, of: [...q.of, q.of[0]!] }), key)
   assert.equal(keyOf(ask('press', { ashes: 1, sand: 1, clay: 1 })), key) // another word for the same
-  const others = [ask('rub', { clay: 2, sand: 1, ash: 3 }), ask('press', { clay: 2, sand: 1 }), ...[{ heat: 1 }, { water: true }, { air: 'closed' }, { vessel: 'pot' }, { light: false }].map(a => ({ ...q, around: { ...q.around, ...a } as Around })), ask('press', { 'clay sand': 1, ash: 1 })]
+  const others = [ask('rub', { clay: 2, sand: 1, ash: 3 }), ask('press', { clay: 2, sand: 1 }), ...[{ heat: 1 }, { water: true }, { air: 'closed' }, { vessel: 'fired clay pot' }, { light: false }].map(a => ({ ...q, around: { ...q.around, ...a } as Around })), ask('press', { 'clay sand': 1, ash: 1 })]
   assert.equal(new Set([key, ...others.map(keyOf)]).size, others.length + 1)
 })
 
@@ -37,16 +36,17 @@ test('a law covers what it names, all of it and nothing else', () => {
   const stays: Law = { ...LAW, inputs: [LAW.inputs[0]!, { ...LAW.inputs[1]!, stays: true }] }
   assert.equal(rounds(stays, { clay: 8, sand: 1 }), 4, 'what stays does not run out')
   const near: Law = { ...LAW, around: { heat: [2, 3], water: false, air: ['open', 'blown'], vessel: [{ prop: 'tight', least: 0.8 }], light: true } }
-  const good: Partial<Around> = { heat: 2, vessel: 'pot' }
+  const good: Partial<Around> = { heat: 2, vessel: 'fired clay pot' }
   assert.equal(rounds(near, { clay: 2, sand: 1 }, good), 1)
   for (const bad of [{ heat: 1 }, { heat: 4 }, { water: true }, { air: 'closed' }, { vessel: undefined }, { vessel: 'stick' }, { light: false }] as Partial<Around>[]) assert.equal(rounds(near, { clay: 2, sand: 1 }, { ...good, ...bad }), undefined, JSON.stringify(bad))
-  assert.equal(rounds({ ...LAW, around: { vessel: [] } }, { clay: 2, sand: 1 }), 1); assert.equal(rounds({ ...LAW, around: { vessel: [] } }, { clay: 2, sand: 1 }, { vessel: 'pot' }), undefined)
+  assert.equal(rounds({ ...LAW, around: { vessel: [] } }, { clay: 2, sand: 1 }), 1); assert.equal(rounds({ ...LAW, around: { vessel: [] } }, { clay: 2, sand: 1 }, { vessel: 'fired clay pot' }), undefined)
   // Two patterns that the first thing also fits: the search goes back and finds the other way round.
   const two: Law = { ...LAW, inputs: [{ as: 'any', n: 1, needs: [{ prop: 'kg', least: 0 }] }, { as: 'soft', n: 1, needs: [{ prop: 'sticky', least: 0.5 }] }], gives: [{ is: 'soft {any}', n: 1, make: { from: 'any', props: {}, shape: 'lump' } }] }
   assert.equal(rounds(two, { clay: 1, sand: 1 }), 1)
-  // Several kinds are one input when no output speaks about it, and they count together.
-  const heap: Law = { ...LAW, inputs: [{ as: 'wood', n: 3, needs: [{ prop: 'burns', least: 0.3 }] }], gives: [{ is: 'ash', n: 1, share: 0.05 }] }
+  // Several kinds are one input only when the law says so, and they count together.
+  const heap: Law = { ...LAW, inputs: [{ as: 'wood', n: 3, mixed: true, needs: [{ prop: 'burns', least: 0.3 }] }], gives: [{ is: 'ash', n: 1, share: 0.05 }] }
   assert.equal(rounds(heap, { stick: 4, pole: 2 }), 2)
+  assert.equal(rounds({ ...heap, inputs: [{ as: 'wood', n: 3, needs: [{ prop: 'burns', least: 0.3 }] }] }, { stick: 4, pole: 2 }), undefined, 'two kinds together can be another question')
   assert.deepEqual(apply(heap, ask('press', { stick: 4, pole: 2 }), 2, kindOf).uses, { pole: 2, stick: 4 })
 })
 
@@ -58,7 +58,7 @@ test('what a law gives is worked out: names, numbers, hue, weight, hours', () =>
   const dry: Law = { ...LAW, act: 'dry', inputs: [{ as: 'it', n: 1, needs: [{ prop: 'wet', least: 0.1 }] }], gives: [{ is: 'dried {it}', n: 1, make: { from: 'it', props: { wet: 0, sticky: 0 }, shape: 'plate' } }] }
   const r = apply(dry, ask('dry', { clay: 3 }), 3, kindOf), k = kindFrom(r.gives[0]!, r.uses, kindOf, dry.id)!
   assert.equal(r.hours, 0.5, 'three lumps dry at the same time')
-  assert.deepEqual(k, { is: 'dried clay', kg: 1.2, tight: 0.7, heavy: 0.6, holdsHeat: 0.6, fires: 2, hue: 'grey', shape: 'plate', depth: 1, of: ['clay'], law: 'j:1' })
+  assert.deepEqual(k, { is: 'dried clay', kg: 1.2, tight: 0.7, heavy: 0.6, holdsHeat: 0.6, fires: 2, dye: 0.2, hue: 'brown', shape: 'plate', depth: 1, of: ['clay'], law: 'j:1' })
   // A share follows the weight: a log gives more than a stick, and one stick gives too little.
   const burn: Law = { ...LAW, act: 'burn', inputs: [{ as: 'it', n: 1, needs: [{ prop: 'burns', least: 0.3 }] }], gives: [{ is: 'ash', n: 1, share: 0.01 }] }
   assert.deepEqual(apply(burn, ask('burn', { log: 1 }), 1, kindOf).gives, [{ is: 'ash', n: 2 }])
@@ -152,7 +152,7 @@ test('the heat follows from what stands there', () => {
 
 // ---- the book
 
-const matter = { byIs: kindOf } as unknown as Matter
+const { matter } = T
 const NEW = (({ id: _, used: __, on: ___, ...l }) => l)(LAW)
 function inFolder(f: (dir: string) => void) { const dir = mkdtempSync(join(tmpdir(), 'laws-')); try { f(dir) } finally { rmSync(dir, { recursive: true, force: true }) } }
 

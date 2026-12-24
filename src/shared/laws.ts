@@ -8,11 +8,11 @@ import { HUES, LIMITS, SHAPES, type Heat, type Hue, type Kind, type Prop, type S
 export type Around = { heat: Heat; water: boolean; air: 'open' | 'closed' | 'blown'; vessel?: string; light: boolean }
 /** A demand on one property. What a thing does not have counts as 0. A hue counts as its place in HUES. */
 export type Need = { prop: Prop; least?: number; most?: number }
-/** One group of inputs. as: its part in the law, for the texts. is: a real identity (local laws). needs: a pattern (canon laws). n: how many go into one round. stays: it is not used up. */
-export type Input = { as: string; n: number; stays?: true } & ({ is: string } | { needs: Need[] })
+/** One group of inputs. as: its part in the law, for the texts. is: a real identity (local laws). needs: a pattern (canon laws). n: how many go into one round. stays: it is not used up. mixed: several kinds together can be this input, because they do nothing to each other. Else a second kind is another question. */
+export type Input = { as: string; n: number; stays?: true; mixed?: true } & ({ is: string } | { needs: Need[] })
 /**
  * What comes out. A kind by its real identity. When no such kind exists yet, make is there, and the kind is made from it.
- * is may hold "{as}" (the identity of that input), "{as.head}" (the same without what was mixed into it) and "{as.hue}" (its colour), because one pattern covers many kinds: "dried {it}". apply() fills them in.
+ * is may hold "{as}" (the identity of that input), "{as.head}" (the same as it is called in a mix: "grog" and not "broken fired clay with sand") and "{as.hue}" (its colour), because one pattern covers many kinds: "dried {it}". apply() fills them in.
  * share: this part of all kilos that were used becomes it, so a log gives more than a stick. The number then follows from the weight of one, and n only says into how many a round is divided when nothing gives that weight.
  */
 export type Output = {
@@ -40,10 +40,10 @@ type KindOf = (is: string) => Kind | undefined
 export type Question = { act: Action; of: { is: string; n: number; kg: number; props: Partial<Record<Prop, number>> }[]; around: Around }
 
 export const MOST_OF = 8       // different things in one try. More than that is a heap, and no law speaks about it
-const MOST_GIVES = 4, LONGEST = 80, MOST_HOURS = 200
+const MOST_GIVES = 4, LONGEST = 40, MOST_HOURS = 200
 const TINY = 1e-9              // a sum of weights is never exact
 /** Two states that take each other away, or one that holds the other. Without this a name would grow for ever. */
-const UNDO: [RegExp, string][] = [[/\bwet ((broken|ground) )?dried /g, ''], [/\bfired dried /g, 'fired '], [/\bground broken /g, 'ground '], [/\bmelted ((broken|ground) )?melted /g, 'melted '], [/\bground melted /g, ''], [/\bwater with (melted|ground) /g, 'water with ']]
+const UNDO: [RegExp, string][] = [[/\bwet ((broken|ground) )?dried /g, ''], [/\bfired dried /g, 'fired '], [/\bground broken /g, 'ground '], [/\bmelted (melted|broken|ground) /g, 'melted '], [/\bground melted /g, ''], [/\bwater with (melted|ground) /g, 'water with ']]
 /** One name for one real thing. */
 export const real = (is: string): string => { const t = UNDO.reduce((t, [r, to]) => t.replace(r, to), is.trim().toLowerCase()); return Object.hasOwn(SAME, t) ? SAME[t]! : t }
 const byWord = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
@@ -60,7 +60,8 @@ type Item = { is: string; n: number; kg: number; props: Props }
 /** All that is known of a kind, as numbers: what the laws add to the fixed table, then the kind, then what the question says. */
 function propsOf(is: string, kindOf: KindOf, said: Props = {}): Props {
   const out: Props = {}
-  for (const from of [Object.hasOwn(LIKE, is) ? LIKE[is] : undefined, kindOf(is), said]) for (const [p, v] of Object.entries<unknown>(from ?? {})) {
+  const kind = kindOf(is), name = kind?.is ?? is
+  for (const from of [Object.hasOwn(LIKE, name) ? LIKE[name] : undefined, kind, said]) for (const [p, v] of Object.entries<unknown>(from ?? {})) {
     if (p === 'hue') { const n = typeof v === 'number' ? v : HUES.indexOf(v as Hue); if (n >= 0) out.hue = n }
     else if (typeof v === 'number' && p !== 'depth' && p !== 'at') out[p] = v
     else if (v === true) out[p] = 1
@@ -90,6 +91,10 @@ function fits(l: Law, a: Around, kindOf: KindOf): boolean {
   return a.vessel === undefined ? !o.vessel.length : o.vessel.length > 0 && meets(propsOf(real(a.vessel), kindOf), o.vessel)
 }
 const REF = /\{(\w+)(?:\.(head|hue))?\}/g
+/** What a kind is called when it is a part of a mix. */
+const inMix = (is: string) => { const t = is.split(' with ')[0]!.replace(/^(broken|ground) (?=.)/, ''); return /^fired .*clay/.test(t) ? 'grog' : t }
+/** The real name of what comes out. */
+const nameOf = (g: Output, at: (as: string) => Item): string => real(g.is.replace(REF, (_, as: string, what?: string) => { const o = at(as); return what === 'hue' ? HUES[o.props.hue!]! : what === 'head' ? inMix(o.is) : o.is }))
 /** The inputs that the outputs speak about. Only one kind can be such an input. */
 const spokenOf = (l: Law) => new Set(l.gives.flatMap(g => [g.make?.from, g.make?.dyed, ...[...g.is.matchAll(REF)].map(m => m[1])]).filter(as => as !== undefined))
 type Match = { rounds: number; by: Item[][] } // by: the things for each input of the law
@@ -106,7 +111,7 @@ function match(l: Law, items: readonly Item[]): Match | undefined {
       return rounds === Infinity ? 1 : rounds
     }
     for (const [k, i] of l.inputs.entries()) {
-      if (!ok[k]![at] || by[k]!.length && one.has(i.as)) continue
+      if (!ok[k]![at] || by[k]!.length && (!i.mixed || one.has(i.as))) continue
       by[k]!.push(items[at]!)
       const rounds = put(at + 1)
       if (rounds >= 1) return rounds
@@ -115,7 +120,8 @@ function match(l: Law, items: readonly Item[]): Match | undefined {
     return 0
   }
   const rounds = put(0)
-  return rounds >= 1 ? { rounds, by } : undefined
+  // A name that is too long for a kind is too much for a general law.
+  return rounds >= 1 && l.gives.every(g => nameOf(g, as => by[l.inputs.findIndex(i => i.as === as)]![0]!).length <= LONGEST) ? { rounds, by } : undefined
 }
 /** Does this law cover the question? rounds: how many times it fits into what he holds. It does not ask if the law is on. */
 export function covers(l: Law, q: Question, kindOf: KindOf): { rounds: number } | undefined {
@@ -141,8 +147,7 @@ export function apply(l: Law, q: Question, rounds: number, kindOf: KindOf): { us
   const gives: Output[] = []
   let out = 0
   for (const g of l.gives) {
-    const is = real(g.is.replace(REF, (_, as: string, what?: string) => { const o = at(as); return what === 'hue' ? HUES[o.props.hue!]! : what === 'head' ? o.is.split(' with ')[0]! : o.is }))
-    const there = kindOf(is), from = g.make?.from === undefined ? undefined : at(g.make.from)
+    const is = nameOf(g, at), there = kindOf(is), from = g.make?.from === undefined ? undefined : at(g.make.from)
     const kg = there?.kg ?? g.make?.props.kg ?? (g.share !== undefined ? g.share * kilos / (g.n * rounds) : from?.kg)
     if (!(kg! > 0)) throw new Error(`${l.id}: nothing says how heavy "${is}" is`)
     // With from alone it is still that thing, so it cannot be more than there was of it.
@@ -170,7 +175,7 @@ export function kindFrom(g: Output, uses: Record<string, number>, kindOf: KindOf
 
 const FLAGS: ReadonlySet<string> = new Set(['tool', 'spun', 'cloth'])
 const limitOf = (p: string): [number, number] | undefined => (p === 'hue' ? [0, HUES.length - 1] : FLAGS.has(p) ? [0, 1] : Object.hasOwn(LIMITS, p) ? LIMITS[p] : undefined)
-const NAME = /^\p{Ll}[\p{Ll} '-]*$/u, AIRS: readonly string[] = ['open', 'closed', 'blown']
+const NAME = /^[a-z][a-z '-]*$/, AIRS: readonly string[] = ['open', 'closed', 'blown']
 const isHeat = (h: unknown) => Number.isInteger(h) && (h as number) >= 0 && (h as number) <= 5
 const count = (n: unknown) => Number.isInteger(n) && (n as number) >= 1 && (n as number) <= 100
 function badNeed(d: Need): string | undefined {
