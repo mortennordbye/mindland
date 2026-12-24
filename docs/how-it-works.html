@@ -627,14 +627,17 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
    "name": "Hand",
    "what": "You can act in his world: take, move, hide, break or burn a thing, put something there, and send weather and small wonders. Only by hand, and only with the admin page. No visitor has these acts.",
    "how": [
-    "Open Admin and click on a thing or on the ground. A small menu opens at that point. \"Take\" puts the thing in your pocket, and from there you can put it back. After \"Move\" you click on the new place. \"Hide\" puts it under leaves, behind a tree or in a bush near there, and he can find it.",
-    "On the ground you can put things to build with, food, tools, finds, a branch with fruit and a letter in a bottle. A thing can be wrapped in a leaf, and he opens it when he takes it.",
+    "Press \"Hand\", beside Admin. While it is on, a click acts on things. While it is off, a click moves the camera. A click on a thing opens a small menu. It has a picture when the thing is one of those in the list; what he built has none. \"Take\" puts the thing in your pocket, and from there you can put it back. After \"Move\" you click on the new place. \"Hide\" puts it under leaves, behind a tree or in a bush near there, and he can find it.",
+    "The list at the side shows what you can put there, each with its picture: things to build with, food, tools, finds, a branch with fruit and a letter in a bottle. What is in your pocket stands first. Press one, then click on the ground. It stays chosen, so you can put more, until you press Esc. A thing can be wrapped in a leaf, and he opens it when he takes it.",
+    "You can also click on the ground first, then choose in the list and press \"Put here\". While Admin is open, clicks act in the same way, and a click on the ground opens the list. On a phone the list takes the lower half, and after you choose it is only one line.",
+    "The page makes the pictures from the real models, some at a time, when the list or a menu opens for the first time. It uses a second small renderer for this and closes it after. So a new thing gets its picture by itself, and a test fails when a thing of the list has no model.",
+    "In the past the hand does nothing.",
     "The Hand page has the weather: a rain shower, a clear sky, a gust of wind, fog, a rainbow, a shooting star, and an animal that comes by. Each one ends by itself, and the season can forbid it. When his body is weak, the cold and the wet of weather that you send do not reach him.",
     "A fire begins small, with smoke. He can see it and smell it. Water, earth, or taking things away puts it out, and rain helps him. It stays at the thing that you chose, and goes over only to what touches it. A home can burn only while he is not in it, and the flames go out when he comes in.",
     "No act of the hand can kill him or hurt him. There is no fire on him. The hand does not take most of his food, and not his only roof, bed or flint in the cold, and it does nothing hard while he is weak.",
     "Before an act that destroys something he made, the window asks once more, and a copy of his life is kept.",
     "\"Undo\" works for ten minutes, if he has not touched the thing since.",
-    "Nothing comes or goes before his eyes. When he looks there, the act or the undo waits until he looks away, for ten minutes at most.",
+    "Nothing comes or goes before his eyes. When he looks there, the act or the undo waits until he looks away, for ten minutes at most. Up to ten acts can wait, and each of them happens. The same act at the same place counts as one. When ten wait already, the window says no to the next one. What waits counts as a strange thing of the day already, so the question comes before it and not after.",
     "He notices only the result, and only when he sees the place: \"The red cap is not where it lay.\" Nobody tells him who it was, and it is never blamed on him. It becomes a memory, and it is stronger for a thing that he made or loves.",
     "More than three strange things on one of his days make him a little afraid. So from the fourth on, the window asks first. You can go on.",
     "The Hand page has a log: what you did, when, the words that he got, and his next thought about it. The look back shows the results and marks the strange things.",
@@ -652,6 +655,8 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "src/shared/hand.ts",
     "src/server/hand.ts",
     "src/web/hand.ts",
+    "src/web/handlist.ts",
+    "src/web/photos.ts",
     "src/web/wonders.ts"
    ],
    "state": "built"
@@ -901,11 +906,12 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "While you follow him, the camera goes round trees that hide him. In a low shelter he cannot stand, so the window shows him in the opening. When he sleeps, rests or works there or in his house, the camera turns once to the open side, past other homes, and looks over a shelter that stands before the house. It chooses the side one time, when he goes in. Who turns the camera keeps his own side.",
     "The world sends a sign of life every 25 seconds. When nothing came for about a minute, the page says that there is no contact and tries again.",
     "His name stands over the clock. The time until dark or light is in your time, because his clock goes three times as fast.",
-    "Escape closes one thing at a time: the letter, then Admin, then Details.",
+    "Escape closes one thing at a time: what the hand holds, then its list, the letter, Admin, and Details.",
     "Your own words stay over the field until he has heard them, also when you close the page and come back on the same day. While he sleeps the page says that he hears them when he wakes up. Other windows learn only that somebody spoke, and not what.",
     "In Admin, the page Nights shows each night: what happened on the day, what stays of it, and why.",
     "While the land loads, a bar shows how far it is. When it cannot come, the page says so.",
     "Under the clock stands what he does now. While he rests, sleeps or stands still, the last thing that he said aloud or did stands under it, and how long ago that was in your time. It shows only what somebody beside him could hear or see: a list in the code names these events, and a new kind of event stays out until it is on the list. The list Today, the way back in time and the page of his life follow the same list, and the world sends nothing else to a window. His thoughts, the titles of his drawings, how he feels inside and what others said to him never stand there. Admin shows everything.",
+    "While he works, gathers or tries something, a bar and a line stand there too: until when he is at it, on his clock and in your minutes. For a thing that he builds, the bar is about the whole thing: the full part is done, and the striped part comes in this stretch. The line below says how it stands then, and what is missing when the material is not enough. So it never says that a thing gets done when it does not. Mending, gathering, taking apart and tries have a bar for that act only, and nothing says what comes out. Under one minute, in the past and after his death there is none. A voice or an animal can stop him earlier.",
     "The window shows four bars: Happy, Food, Health and Sleep. A bar that is low is always there too, and More shows all twelve. On a phone his bars are closed at first.",
     "After an update of the program an open page loads itself again when it has contact with the world again. It waits while words or a letter are not sent, and while you look at the past or at the page of his life. One tab does it one time for each build. His own eyes need nothing for this: they are a new browser after each start of the program.",
     "His letters and the text on his table open at their beginning.",
@@ -972,7 +978,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
    "what": "What he thinks, says to himself, remembers, wants and dreams.",
    "how": [
     "It shows, and it changes nothing of him, except when you use the guardian angel or the hand.",
-    "With ADMIN_IN_WINDOW=on the window has an Admin button, for everybody who can open the window. They can use the guardian angel and the hand too. So use it only at home, and turn it off before the window is public. \"just dev\" has it on. At most 60 admin pages are open at once, 20 from one home.",
+    "With ADMIN_IN_WINDOW=on the window has an Admin button and a Hand button, for everybody who can open the window. They can use the guardian angel and the hand too. So use it only at home, and turn it off before the window is public. \"just dev\" has it on. At most 60 admin pages are open at once, 20 from one home.",
     "Inventions shows each idea that the land has no form for, also those that failed, the most wanted first. The same name counts together, and at most 120 are kept. \"npm run inventions\" prints the same list. The first ones are worth a real form.",
     "On a phone it takes the whole screen. When you look back, the bar of the past stays under it.",
     "Only our own page and a direct visit get an answer, no other web page.",
@@ -984,7 +990,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
    ],
    "to": {
     "angel": "has the buttons to heal him, to wake him and to bring him back",
-    "hand": "has the menu to act in his world, and the log of it"
+    "hand": "has the weather of the hand and the log of what it did"
    },
    "files": [
     "src/server/admin.ts",
@@ -1244,9 +1250,41 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "Each part has one word: drive, matter, laws, judge, ground, shapes or walls. The words are read once at the start. A wrong word, or a part without what it needs, stops the start.",
     "It also says which sentences may reach him: plain ones, with no number and no software word."
    ],
-   "to": {},
+   "to": {
+    "grown": "which parts are there"
+   },
    "files": [
     "src/shared/grow.ts"
+   ],
+   "state": "work"
+  },
+
+  {
+   "id": "grown",
+   "group": "grow",
+   "name": "Grow in his life",
+   "what": "The one place where the parts of \"grow\" meet his world. All of it is behind its switches, and each switch is off.",
+   "how": [
+    "With no switch nothing of it is made: no file, no word, no other answer. Lives with the version before and with this one were compared, file by file and request by request. Only the log is different: it says of each act if his body began something with it.",
+    "When a try comes to an end where no form of today fits, the laws are asked. A law takes what it says from his things and gives the new stuff at the end of the work. A try that needs too little gets a sentence about that. When nothing holds, or the table of kinds is full, he gets the answer of today.",
+    "Words that no act of today knows, like mix, stir, wash, soak, pour and melt, only work when a law answers. Without one he still does not know how.",
+    "With the judge he hears that he begins, and he sees at the end of the work what came of it. When no answer came by then, it is the answer of today.",
+    "A new kind is on the disk before anything in his world names it.",
+    "What he puts together himself, when it is small, is also a kind. It has a mark, and what it is says only the stuff in it. So his own name for it never goes to the judge or to the workshop.",
+    "No hidden name goes out: one function takes it from all that he reads, and another one from what a window gets. As long as the windows cannot draw new kinds, they do not see them.",
+    "When the switch goes off again, a life with new kinds keeps them, so his heaps still have words. Only no new ones come."
+   ],
+   "to": {
+    "acts": "an answer where there was none",
+    "drive": "what he met and did",
+    "kinds": "what came out of a try",
+    "laws": "a question: the act, the stuff and what is round it",
+    "judge": "a question that no law covers",
+    "thoughts": "what he found out about the stuff beside him",
+    "caretaker": "a trial life can have switches too"
+   },
+   "files": [
+    "src/server/grown.ts"
    ],
    "state": "work"
   },
@@ -1326,9 +1364,10 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
    "name": "His drive",
    "what": "How used he is to things, what he likes to do, and how cared-for his place is.",
    "how": [
-    "It is not switched on yet. Until then a known place is as good as new after 3 of his hours.",
-    "Something new gives all of its joy. The third time gives about half, and what he meets each day gives nearly nothing. It is forgotten slowly: after 10 of his days half of it is gone, and after a month away an old place is almost new again.",
+    "It is not switched on yet. Until then a known place is as good as new after 3 of his hours. What he is used to is counted for the place or the thing itself, so eight streams of one name are eight places.",
+    "Something new gives all of its joy. The third time gives less than half, and what he meets each day gives nearly nothing. It is forgotten slowly: after 10 of his days half of it is gone, and after a month away an old place is almost new again.",
     "To go to and fro in one hour wins nothing.",
+    "To make something gives more than to see something, and a try that he never made is a little joy in itself. One joy does more when his fun is low, so one new thing more or less in a day makes the day a little better or worse.",
     "He is bored when his fun is low and little that was new came in the last days. One day of rest after days of making is no dull day.",
     "After each kind of act, how he felt goes slowly into what he likes to do. What he likes gives a little more joy, and what he does not like gives no less. We choose nothing for him.",
     "How cared-for his place looks comes from how many different things stand within 30 m, how whole they are, and how much of the ground is laid. Ten equal things count once.",
@@ -1396,7 +1435,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
    "what": "Lives without a model and without cost, and one measure to compare them.",
    "how": [
     "Each life goes through the real mind, the real tools and the real world. Only the model is not there: small rules give the moves of each thought.",
-    "There are four of them. The walker walks, looks and cares for his body. The homebody has the good sense of the life without a mind, with its work. The tinkerer cares for his body and does random acts with random things, without any idea in words, so it shows what the world can answer. The replay does the acts of a saved life again.",
+    "There are five of them. The walker walks, looks and cares for his body. The homebody has the good sense of the life without a mind, with its work. The tinkerer cares for his body and does random acts with random things, without any idea in words, so it shows what the world can answer. The finder is a homebody now and then, and else he tries one thing at a time, takes new stuff more often, and brings it to a fire. So he shows what the laws give. The replay does the acts of a saved life again.",
     "The same number of land and life gives the same life to the last act, on each computer. Time jumps, chance is counted from the number, and no search looks at how long the computer works.",
     "The measure reads only the saved files: his acts and tries, new kinds and the longest chain, laws, open questions, wishes with a plan, fun, mood, changed ground, and the size of a request. It counts chains by itself from what each kind was made of. Raw nature and two names for the same properties do not count as new.",
     "Two lives share a kind when it is the same stuff by its word or by its properties, so another word for the same thing does not make two worlds.",

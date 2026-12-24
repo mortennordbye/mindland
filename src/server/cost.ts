@@ -12,6 +12,8 @@ const PRICES: Record<string, [number, number, number]> = {
   'claude-opus-5-6': [4, 20, 0.2],
 }
 const oslo = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Oslo' })
+/** The day that money is counted for. */
+export const dayIn = (now: number): string => oslo.format(now)
 
 export const hasPrice = (model: string) => model in PRICES
 export function priceOf(model: string, u: Anthropic.Usage): number {

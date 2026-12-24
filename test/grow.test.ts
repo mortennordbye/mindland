@@ -23,7 +23,7 @@ test('the switches: all off at first, a wrong word throws, and so does one witho
 test('no digit, no software word and no strange sign may reach him', () => {
   for (const good of ['It is hard and clear.', "It breaks, and it doesn't bend.", 'Kåre sees ash.', BEGUN, 'A'.repeat(200)]) assert(mayReachHim(good), good)
   for (let n = 0; n < 10; n++) assert(!mayReachHim(`You see ${n} stones.`))
-  const words = BANNED.source.replace(/^.*\(|\).*$/g, '').split('|'); assert.equal(words.length, 17)
+  const words = ['api', 'model', 'token', 'json', 'file', 'server', 'code', 'data', 'flag', 'version', 'schema', 'prompt', 'ai', 'bug', 'null', 'undefined', 'error', 'files', 'models', 'errors', 'NaN', 'Infinity']; assert(words.every(w => BANNED.test(w)))
   for (const w of words) for (const t of [`It has ${w} in it.`, `It has ${w.toUpperCase()} in it.`]) assert(!mayReachHim(t), t)
   assert(mayReachHim('The clay said nothing, and the rain fell.')) // "ai" inside a word is fine
   for (const bad of ['', 'Ash', 'it is hard.', ' It is hard.', 'It is hard!', 'It is <b>hard</b>.', 'It is hard.\nIt is clear.', 'A'.repeat(201)]) assert(!mayReachHim(bad), bad)

@@ -7,6 +7,7 @@ import { freshHabits } from '../shared/habits.ts'
 import type { View } from '../shared/state.ts'
 import { visible } from '../shared/visible.ts'
 import { closedBeasts } from '../shared/beasts.ts'
+import { drawable } from './grown.ts'
 import { cleanName, LONGEST_NAME } from './speech.ts'
 import { Turns, type Most, type WhoIs } from './visitors.ts'
 import type { World } from './world.ts'
@@ -22,7 +23,7 @@ const FILES: Record<string, [string, string]> = {
 export const missing = (dist: string) => [...Object.values(FILES).map(([f]) => f), 'admin.html', 'admin.js', 'garden'].filter(f => !existsSync(join(dist, f)))
 
 /** What anybody at a window may know. What he feels and thinks inside is only for the admin page: of the diary, a window gets only what he wrote, and of the events only what one beside him could see. */
-export const outside = (v: View): View => ({ ...v, state: { ...v.state, feeling: null, unheard: [], events: v.state.events.flatMap(e => { const text = visible(e.text); return text ? [{ ...e, text }] : [] }), known: {}, skills: {}, news: [], recipes: [], ways: [], used: {}, seen: { ...v.state.seen, news: [] }, habits: freshHabits(), back: v.state.back.map(b => ({ at: b.at, of: '' })), glow: 0, waits: v.state.waits && { ...v.state.waits, why: 'off' }, diary: v.state.diary.filter(e => e.wrote === true).slice(-1), wild: closed(v.state.wild), hand: undefined, burns: v.state.burns?.map(b => ({ ...b, deed: 0 })), hid: v.state.hid?.map((h, i) => ({ ...h, id: `${i}`, pieces: [], deed: 0 })) } })
+export const outside = (all: View): View => { const v = drawable(all); return { ...v, state: { ...v.state, feeling: null, unheard: [], events: v.state.events.flatMap(e => { const text = visible(e.text); return text ? [{ ...e, text }] : [] }), known: {}, skills: {}, news: [], recipes: [], ways: [], used: {}, seen: { ...v.state.seen, news: [] }, habits: freshHabits(), back: v.state.back.map(b => ({ at: b.at, of: '' })), glow: 0, waits: v.state.waits && { ...v.state.waits, why: 'off' }, diary: v.state.diary.filter(e => e.wrote === true).slice(-1), wild: closed(v.state.wild), hand: undefined, burns: v.state.burns?.map(b => ({ ...b, deed: 0 })), hid: v.state.hid?.map((h, i) => ({ ...h, id: `${i}`, pieces: [], deed: 0 })) } } }
 /** Letters are for him. A window sees how many wait, and what he wrote back. */
 const closed = (w: View['state']['wild']): View['state']['wild'] => ({ ...w, hog: { ...w.hog, trust: 0, gained: 0 }, mail: w.mail.map(l => ({ at: l.at, from: '', text: '' })), read: {}, news: [], told: {}, noticed: [], gone: [], beasts: closedBeasts(w) })
 

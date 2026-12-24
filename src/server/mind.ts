@@ -14,6 +14,7 @@ import type { Journal, Step } from './journal.ts'
 import { LONG_ANSWER, NEAR_LIMIT, stepsIn, whyLong } from './long.ts'
 import { alike, words as wordsIn, type Memory } from './memory.ts'
 import { canBeWrong, onlyDreamt, THOUGHT, UNCLEAR, WHOLE } from './night.ts'
+import { sayable } from './grown.ts'
 import { cleanName, cleanWords, isSpeech, saidLine, type Speech } from './speech.ts'
 import { outcomes, TalkFile } from './talk.ts'
 import { MOST_OPEN, MOST_STEPS, type Wish } from './wishes.ts'
@@ -196,6 +197,7 @@ export class Mind {
     this.#o = o
     this.#inner = new Inner(world, memory)
     world.startName(o.name)
+    world.on('law', (l: { id: string }) => o.journal.write({ ...this.#here(), kind: 'event', text: 'A law answered a try', law: l.id }))
     world.on('wentBack', (now: number, by: number) => memory.wentBack(now, by))
     world.on('event', (text: string) => this.#notice(text))
     world.on('habit', (text: string) => { this.#told.add(memory.keep({ ...this.#here(), text, kind: 'happened', strength: 0.35, held: true }).id); o.journal.write({ ...this.#here(), kind: 'event', text }) })
@@ -483,9 +485,9 @@ export class Mind {
       const slept = world.state.activity.kind === 'sleep' // his body was faster than his mind
       await world.settled()
       if (over()) return
-      const had = new Set(world.state.events), [content, ok, worked] = slept ? ['You fell asleep before you did it.', false, false] as const : this.#do(c.name, actIn(c.input)), from = world.now()
+      const had = new Set(world.state.events), body = world.state.activity, [content, ok, worked] = slept ? ['You fell asleep before you did it.', false, false] as const : this.#do(c.name, actIn(c.input)), from = world.now()
       this.#results.push({ type: 'tool_result', tool_use_id: c.id, content, is_error: !ok })
-      Object.assign(did[i]!, { result: content, ok })
+      Object.assign(did[i]!, { result: content, ok, begun: world.state.activity !== body && world.state.activity.kind !== 'idle' }) // for the log only
       if (ok && !worked) failed.add(i)
       // All is on disk before the body is done, so a restart in between loses nothing.
       this.#save()
@@ -700,7 +702,7 @@ export class Mind {
       if (e instanceof TypeError) return [e.message, false]
       throw e
     }
-    return [result, true]
+    return [sayable(result), true]
   }
 
   /** The rest between two thoughts. When somebody looks in, he thinks more often. He is not told about it. */

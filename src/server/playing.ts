@@ -135,7 +135,7 @@ export class Playing {
   #joy(kind: string, how: string, fact = '') {
     const p = this.#p, s = this.#s, b = this.#b, key = `play ${kind}: ${how}`, last = p.last[kind], fresh = !(key in s.known), other = !fresh && last?.how !== how, times = last?.how === how ? last.times + 1 : 1
     if (fresh) { b.proud(6); b.touch(3) } else if (other) { b.proud(2); b.touch(1) }
-    b.enjoy(key, fresh ? 20 : other ? 11 : Math.max(1, 8 - 2 * times))
+    b.enjoy(key, fresh || b.grown?.drives ? 20 : other ? 11 : Math.max(1, 8 - 2 * times)) // his drive counts by itself how often it was the same
     this.#set({ last: { ...p.last, [kind]: { how, times } } })
     if (fresh && fact) b.changed(`Found out that ${fact}`)
   }

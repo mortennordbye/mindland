@@ -25,6 +25,7 @@ import type { World } from './world.ts'
 
 export const A_DAY = 3 // strange things in one of his days. More make him afraid, so the page asks first
 export const UNDO = 10 * MINUTE, WAITS = 10 * MINUTE
+export const MOST_WAIT = 10 // acts that wait until he looks away. Fewer than the acts that can be taken back, so that this works for each of them
 const POCKET = 20, LOG = 80, AT_ONCE = 4, TICK = 10_000, SEES = 7, SMOKE = 14, LONGEST_LETTER = 600
 /** How long each weather lasts, in real time. */
 export const LASTS: Record<SkyKind, number> = { rain: 20 * MINUTE, sun: 40 * MINUTE, wind: 4 * MINUTE, fog: 25 * MINUTE, bow: 8 * MINUTE, star: 1800 }
@@ -201,7 +202,7 @@ export const GIFTS = {
 }
 
 type Parts = { world: World; journal: Journal; dir: string; second?: () => void }
-type Waiting = { ask: Ask; until: number; text: string }
+type Waiting = { ask: Ask; key: string; until: number; text: string; made: string[] } // key: two asks that are the same in all have the same one. made: his own things that the owner said yes for
 
 export class Hand {
   #o: Parts
@@ -241,10 +242,10 @@ export class Hand {
 
   // ---- one act
 
-  /** Does it, or asks first, or waits until he looks away. Throws in plain words when it cannot be done. */
-  act(ask: Ask): { done: string } | { ask: string } | { waits: string } {
+  /** Does it, or asks first, or waits until he looks away. Throws in plain words when it cannot be done. was: it waited, and this is the next try. */
+  act(ask: Ask, was?: Waiting): { done: string } | { ask: string } | { waits: string } {
     const { world } = this.#o, s = this.#s, now = this.#now
-    if (ask.act === 'undo') return this.#undo(Number(ask.n))
+    if (ask.act === 'undo') return this.#undo(Number(ask.n), was)
     const a = Object.hasOwn(ACTS, ask.act) ? ACTS[ask.act]! : no('There is no such act.')
     if (s.died) no('He is dead. The hand does nothing now.')
     if (s.waits) no('His world waits now. Try again when he can act.')
@@ -260,13 +261,16 @@ export class Hand {
     // Questions first. One yes is for all of them.
     const asks: string[] = [], strange = a.on !== 'sky', hits = p && a.destroys ? [p, ...(ask.act === 'burn' ? reach(s, p) : [])] : [], made = hits.filter(o => o.list === 'built' && o.o.what !== 'mailbox')
     if (made.length) asks.push(ask.act === 'burn' ? `He made ${nameOf(s, made[0]!) === nameOf(s, p!) ? 'this' : `the ${nameOf(s, made[0]!)}`} with his own paws. The fire begins small, and he can put it out.${hits.length > 1 ? ` It can go over to: ${andList([...new Set(hits.slice(1).map(o => `the ${nameOf(s, o)}`))].slice(0, 6))}.` : ' Nothing else touches it.'} A copy of his life is kept first. Burn it?` : `He made the ${nameOf(s, p!)} with his own paws. It falls into its parts, and a copy of his life is kept first. Break it?`)
-    if (strange && this.#today() >= A_DAY) asks.push(`Today he has ${this.#today()} strange things to wonder about already. More on one day can make him afraid. Do it all the same?`)
+    // What waits comes too, so it counts already. Then nobody is asked again when it happens.
+    const today = this.#today() + (was ? 0 : this.#waits.filter(w => w.ask.act !== 'undo').length)
+    if (strange && today >= A_DAY) asks.push(`Today he has ${today} strange things to wonder about already. More on one day can make him afraid. Do it all the same?`)
     if (asks.length && !ask.sure) return { ask: asks.join(' ') }
+    if (was && made.some(o => !was.made.includes(o.o.id))) no('It would also hit something else that he made now, so it needs a new yes.')
     // Nothing comes or goes before his eyes.
     const spots = a.on === 'sky' ? [] : [...(p ? [spotOf(s, p)] : []), ...(at && ask.act !== 'burn' ? [at] : [])]
     if (spots.some(o => this.#looksAt(o))) {
-      const text = `${a.label}: ${p ? `the ${nameOf(s, p)}` : ask.act === 'put' ? this.#words(ask) : 'from your pocket'}`
-      this.#waits = [...this.#waits.filter(w => w.text !== text), { ask: { ...ask, sure: true }, until: now + WAITS, text }].slice(-5)
+      const text = `${a.label}: ${p ? `the ${nameOf(s, p)}` : ask.act === 'put' ? this.#words(ask) : `the ${s.hand?.pocket.find(o => o.id === ask.what)?.name ?? 'thing'} from your pocket`}`
+      if (!was) this.#wait({ ask: { ...ask, sure: true }, key: this.#key(ask), until: now + WAITS, text, made: made.map(o => o.o.id) })
       return { waits: 'He looks there now. It happens as soon as he looks away.' }
     }
     if (made.length) { world.save(); const bad = unsaved(); if (bad) no(`His files cannot be written now (${bad}). Nothing was changed.`); keep(this.#o.dir, 'by-hand') }
@@ -278,6 +282,15 @@ export class Hand {
     this.#note(`The hand: ${deed.text}. He does not know it`)
     world.changed()
     return { done: `${deed.text}.` }
+  }
+  /** All of an ask that makes it another act. The words count only for a letter, and the number only where one can choose it. */
+  #key(ask: Ask) { return JSON.stringify([ask.act, ask.of ?? '', ask.what ?? '', ask.act === 'put' ? this.#n(ask) : ask.act === 'undo' ? ask.n : 0, ask.x ?? 0, ask.z ?? 0, ask.what === 'note' ? ask.words ?? '' : '', !!ask.gift]) }
+  /** One more that waits. The same one twice is one, and none goes away for a new one. */
+  #wait(w: Waiting) {
+    const all = this.#waits.filter(o => o.key !== w.key)
+    if (w.ask.act === 'back' && all.some(o => o.ask.act === 'back' && o.ask.what === w.ask.what)) no('It waits already, to go to another place.')
+    if (all.length >= MOST_WAIT) no(`${MOST_WAIT} things wait already until he looks away. Try again when some of them have happened.`)
+    this.#waits = [...all, w]
   }
   /** Only the page behind the scenes reads it. */
   #note(text: string) { const s = this.#s; this.#o.journal.write({ at: this.#now, kind: 'event', feeling: feelingOf(s, this.#now).word, mood: Math.round(s.mood.level), place: '', text }) }
@@ -522,7 +535,7 @@ export class Hand {
 
   // ---- undo
 
-  #undo(id: number): { done: string } | { waits: string } {
+  #undo(id: number, was?: Waiting): { done: string } | { waits: string } {
     const h = this.#h, s = this.#s, now = this.#now, u = h.undo.find(u => u.deed === id && u.until > now) ?? no('It is too late to take this back.'), d = h.log.find(d => d.id === id)!
     if (h.undo.some(o => o.deed > id && o.changes.some(c => u.changes.some(k => k.id === c.id)))) no('The hand did something else with it after that. Take that back first.')
     if (d.act === 'take' && !h.pocket.some(o => u.changes.some(c => c.id === o.id))) no('It is not in your pocket any more.')
@@ -530,8 +543,8 @@ export class Hand {
     if (s.fires.some(f => u.fires.includes(f.id) && this.#fed(f))) no('He has put wood on the fire. It is his now.')
     if (u.changes.some(c => this.#print(get(s, c)) !== c.is)) no('He has touched it since. It stays as it is.')
     if (u.changes.some(c => [c.was?.o, get(s, c)?.o].some(o => o && this.#looksAt(o)))) {
-      const text = `Undo: ${d.text}`
-      this.#waits = [...this.#waits.filter(w => w.text !== text), { ask: { act: 'undo', n: id }, until: u.until, text }].slice(-5)
+      const ask = { act: 'undo', n: id }
+      if (!was) this.#wait({ ask, key: this.#key(ask), until: u.until, text: `Undo: ${d.text}`, made: [] })
       return { waits: 'He looks there now. It goes back as soon as he looks away.' }
     }
     for (const c of u.changes) if (!c.was) this.#place(c.list, c.id, null)
@@ -560,9 +573,11 @@ export class Hand {
   /** The fires go on, what waited is done, and he sees what is near him. */
   tick() {
     const s = this.#s, now = this.#now
-    if (this.#waits.length) {
-      this.#waits = this.#waits.filter(w => w.until > now)
-      for (const w of [...this.#waits]) { this.#waits = this.#waits.filter(o => o !== w); try { if ('waits' in this.act(w.ask)) this.#waits.at(-1)!.until = w.until } catch (e) { this.#note(`The hand could not do this: ${w.text}. ${e instanceof Error ? e.message : ''}`) } }
+    for (const w of [...this.#waits]) {
+      let stays = false, why = 'He looked there for too long.'
+      if (w.until > now) try { stays = 'waits' in this.act(w.ask, w); why = '' } catch (e) { why = e instanceof Error ? e.message : '-' }
+      if (!stays) this.#waits = this.#waits.filter(o => o !== w)
+      if (why) this.#note(`The hand could not do this: ${w.text}. ${why}`)
     }
     if (!s.hand) return
     if (s.burns?.length) this.#fires(now)

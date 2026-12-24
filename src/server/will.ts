@@ -7,6 +7,7 @@ import { isLight } from '../shared/seasons.ts'
 import { landmarksNear, FURTHEST } from '../shared/landmarks.ts'
 import { inCave } from '../shared/land.ts'
 import { sourcesNear } from '../shared/nature.ts'
+import { grows } from '../shared/grow.ts'
 import { funAt, LOW, needs, type State } from '../shared/state.ts'
 import { load, save } from './keep.ts'
 import { words, type Memory } from './memory.ts'
@@ -74,7 +75,7 @@ export class Will {
     const was = structuredClone(this.#f); this.#back = () => { this.#f = was }; this.#then = []
     const f = this.#f, fun = funAt(s, now)
     if (fun >= LOW + 15) f.times = 0
-    if (fun < LOW && now - f.dull > DULL) { f.dull = now; return this.#bored(s, place, now) }
+    if (fun < LOW && now - f.dull > DULL && !grows('drive')) { f.dull = now; return this.#bored(s, place, now) }
     if (now - f.quiet < QUIET || !this.#calm) return undefined
     const ways: Record<string, () => string | undefined> = {
       new: () => this.#never(s, memory, now), edge: () => this.#edge(s, now), empty: () => this.#empty(memory, now), begun: () => this.#open(s, now), old: () => this.#old(s, memory, now, told), wish: () => { const w = [...memory.wishes.open].sort((a, b) => a.met - b.met)[0]; if (!w || now - w.met < 2 * HOUR) return undefined; this.#then.push(() => memory.wishes.came([w], now)); return `A wish of yours comes to your mind: ${memory.wishes.say(w, s.born)}` }, taste: tastes,

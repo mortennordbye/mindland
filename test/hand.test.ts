@@ -1,11 +1,12 @@
 /** The hand of the owner: what it does, what he sees of it, that it can be taken back, that it never harms him, and that no visitor has it. */
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
+import { build } from 'esbuild'
 import { admin } from '../src/server/admin.ts'
-import { A_DAY, Hand, LASTS, UNDO, type Ask } from '../src/server/hand.ts'
+import { A_DAY, GIFTS, Hand, LASTS, MOST_WAIT, UNDO, type Ask } from '../src/server/hand.ts'
 import { Journal } from '../src/server/journal.ts'
 import { Memory } from '../src/server/memory.ts'
 import { list } from '../src/server/revisions.ts'
@@ -69,6 +70,57 @@ test('what goes and comes does so only when he does not look', async t => {
   l.s().heading = -Math.PI / 2
   await l.clock.run(l.clock.now() + 15_000)
   assert.equal(l.s().built.length, 0)
+})
+
+/** He stands at a table and looks past it at some places in front of him. Then he turns away, and all that waited has its time. */
+const watches = (l: Life) => { stand(l, ...LAND.at, 0); return Array.from({ length: 14 }, (_, i) => ({ x: LAND.at[0]! + (i % 5) - 2, z: LAND.at[1]! + 4 + Math.floor(i / 5) * 1.5 })) }
+const turns = async (l: Life) => { l.s().heading = Math.PI; await l.clock.run(l.clock.now() + 15_000) }
+const waits = (l: Life, a: Ask) => { const r = l.hand.act(a); assert('waits' in r, JSON.stringify(r)) }
+
+test('all that waits happens: the same thing at more places, letters, things from the pocket, and each can be taken back', async t => {
+  const l = life(t), to = watches(l), put = (i: number, o: Partial<Ask> = {}): Ask => ({ act: 'put', what: 'stick', n: 3, ...to[i]!, ...o })
+  waits(l, put(0)); waits(l, put(1)); waits(l, put(1)); assert.deepEqual(l.hand.show().waits, ['Put here: 3 sticks', 'Put here: 3 sticks'], 'an exact repeat is one')
+  waits(l, put(1, { n: 2 }))
+  assert('ask' in l.hand.act(put(2, { what: 'note', words: 'One.' })), 'what waits counts as strange already')
+  waits(l, put(2, { what: 'note', words: 'One.', sure: true })); waits(l, put(2, { what: 'note', words: 'Two.', sure: true })); waits(l, put(2, { gift: true, sure: true }))
+  assert.equal(l.hand.show().waits.length, 6); assert.equal(l.s().heaps.length, 0)
+  await turns(l)
+  assert.deepEqual(l.hand.show().waits, []); assert.deepEqual(l.s().heaps.map(h => h.has.stick!.n), [3, 3, 2]); assert.equal(new Set(l.s().heaps.map(h => h.id)).size, 3)
+  assert.deepEqual(Object.values(l.s().wild.read!).map(r => r.text).sort(), ['One.', 'Two.']); assert.equal(l.s().items.filter(i => i.id.startsWith('gift')).length, 1)
+  const deeds = l.hand.show().log; assert.equal(deeds.length, 6); assert(deeds.every(d => d.undo && d.strange))
+  for (const d of deeds.toReversed()) assert.match(l.did({ act: 'undo', n: d.id }), /^Taken back/)
+  assert.deepEqual([l.s().heaps.length, l.s().items.length], [0, 0])
+})
+
+test('two things from the pocket wait, and one of them cannot wait for two places', async t => {
+  const l = life(t), a = table(l), b = table(l, 25, 6); stand(l, ...LAND.at, 0)
+  l.did({ act: 'take', of: `built:${a.id}` }); l.did({ act: 'take', of: `built:${b.id}` })
+  const to = watches(l), back = (what: string, i: number): Ask => ({ act: 'back', what, ...to[i]!, sure: true })
+  waits(l, back(a.id, 0)); waits(l, back(b.id, 13))
+  assert.throws(() => l.hand.act(back(a.id, 4)), /waits already/); assert.equal(l.hand.show().waits.length, 2)
+  await turns(l)
+  assert.deepEqual([l.s().built.length, l.hand.show().pocket.length], [2, 0])
+  const [y, x] = l.hand.show().log; l.did({ act: 'undo', n: x!.id }); l.did({ act: 'undo', n: y!.id }); assert.deepEqual([l.s().built.length, l.hand.show().pocket.length], [0, 2])
+})
+
+test('a full list says no and loses none, and what waits too long is told', async t => {
+  const l = life(t), to = watches(l), put = (i: number): Ask => ({ act: 'put', what: 'stick', n: 1, ...to[i]!, sure: true })
+  for (let i = 0; i < MOST_WAIT; i++) waits(l, put(i))
+  assert.throws(() => l.hand.act(put(MOST_WAIT)), /things wait already/); waits(l, put(0)); assert.equal(l.hand.show().waits.length, MOST_WAIT)
+  await turns(l)
+  assert.equal(l.s().heaps.length, MOST_WAIT); assert(l.hand.show().log.every(d => d.undo)); assert.equal(l.hand.show().today, MOST_WAIT)
+  l.did({ act: 'undo', n: l.hand.show().log.at(-1)!.id }); stand(l, ...LAND.at, 0); waits(l, put(12))
+  for (let i = 0; i < 70; i++) { stand(l, ...LAND.at, 0); await l.clock.run(l.clock.now() + 10_000) }
+  assert.deepEqual(l.hand.show().waits, []); assert([...l.journal.back()].some(j => /could not do this: Put here: 1 stick\. He looked there for too long/.test(j.text ?? '')))
+})
+
+test('a yes that was given for one thing is not a yes for another one that he made since', async t => {
+  const l = life(t), b = table(l, 6, 0); stand(l, b.x - 8, b.z, Math.PI / 2)
+  waits(l, { act: 'burn', of: `built:${b.id}`, sure: true })
+  thing(l.w, 'bench', { x: b.x, z: b.z + 0.7, turn: 0 })
+  l.s().heading = -Math.PI / 2; await l.clock.run(l.clock.now() + 15_000)
+  assert([...l.journal.back()].some(j => /it needs a new yes/.test(j.text ?? '')))
+  assert.equal(l.s().burns?.length ?? 0, 0); assert.deepEqual(l.hand.show().waits, [])
 })
 
 test('a moved thing lies in the new place with all that is in it, and he sees that it lay elsewhere', async t => {
@@ -308,6 +360,41 @@ test('a click finds the thing under the mouse, else the ground, and what the han
   assert.ok(!ground.of && Math.hypot(ground.x - m.x + 1.2, ground.z - m.z) < 0.4)
   assert.equal(pick(s, { from, way: [0, 1, 0] }), undefined, 'the sky is no place')
   assert.deepEqual(['gift12', 'branch3', 'bits7', 'note9'].map(id => looksLike(id).id), ['gift', 'branch', 'bits', 'message'])
+})
+
+test('each thing that the hand can put there has its own model for its picture', async () => {
+  const { pictureOf, recipeOf } = await import('../src/web/photos.ts'), { piece } = await import('../src/web/goods.ts'), { Parts } = await import('../src/web/parts.ts'), { thing: shape } = await import('../src/web/things.ts')
+  const form = (what: string) => { const o = new Parts(7); piece(o, what, 0); return JSON.stringify([...o.all()].map(([k, g]) => [k, [...g.attributes.position!.array]])) }
+  const none = new Set(['nothing', 'cooked nothing', 'dried nothing'].map(form)) // a stuff without a form of its own is a grey stone
+  const bad = Object.values(GIFTS).flat().filter(({ id }) => { const r = recipeOf(id); return !r || ('goods' in r ? none.has(form(r.goods)) : !shape(r.find)) }).map(g => g.id)
+  assert.deepEqual(bad, [], 'give these a form in src/web/goods.ts or src/web/things.ts')
+  assert.equal(recipeOf('nothing'), undefined)
+  assert.deepEqual([pictureOf('h12', 'Heap of sticks'), pictureOf('h3', 'basket'), pictureOf('redfeather~38', 'red feather with a blue thread'), pictureOf('note4', 'green bottle with a paper in it'), pictureOf('b2', 'Table')], ['stick', 'basket', 'redfeather', 'message', undefined])
+})
+
+test('a feather is seen from above and from below', async () => {
+  const { thing: shape } = await import('../src/web/things.ts'), { Mesh } = await import('three')
+  for (const id of ['redfeather', 'goldfeather', 'pie']) {
+    let up = 0, down = 0
+    shape(id)!.traverse(m => {
+      if (!(m instanceof Mesh)) return
+      const p = m.geometry.attributes.position!, c = m.geometry.attributes.color!
+      for (let i = 0; i < p.count; i += 3) {
+        if (id !== 'pie' && c.getX(i) - c.getZ(i) < 0.3) continue // the stem is pale
+        const [ax, az, bx, bz] = [p.getX(i + 1) - p.getX(i), p.getZ(i + 1) - p.getZ(i), p.getX(i + 2) - p.getX(i), p.getZ(i + 2) - p.getZ(i)], area = az * bx - ax * bz
+        if (area > 0) up += area; else down -= area
+      }
+    })
+    assert.ok(up > 0.005 && Math.abs(up - down) < 0.1 * up, `${id}: ${up} from above, ${down} from below`)
+  }
+})
+
+test('the file for visitors has no hand and no list, and the one of the owner has no second three.js', async () => {
+  const of = async (file: string) => Object.keys((await build({ entryPoints: [`src/web/${file}`], bundle: true, write: false, metafile: true, format: 'esm', logLevel: 'silent' })).metafile.inputs)
+  const [visitor, owner] = await Promise.all([of('main.ts'), of('admin.ts')]), hand = /web\/(hand|handlist|photos|admin)\.ts$|server\//
+  assert.deepEqual(visitor.filter(f => hand.test(f)), [])
+  assert.ok(['hand', 'handlist', 'photos'].every(f => owner.includes(`src/web/${f}.ts`))); assert.deepEqual(owner.filter(f => /node_modules|server\//.test(f)), [])
+  assert.match(readFileSync('src/web/index.html', 'utf8'), /<button id="hand"[^>]* hidden>/, 'only a window with the admin page shows it')
 })
 
 // ---- found in the review: each of these was wrong once

@@ -28,7 +28,9 @@ export type Activity =
   | { kind: 'wash' | 'drink' | 'water' | 'draw'; start: number; until: number }
   | Making
 /** What comes of a try when the time is over. */
-export type Then = { good?: Record<string, number>; fire?: { id?: string; x: number; z: number; hours: number }; dish?: Dish; row?: Crop | ''; hurt?: number; own?: Built; event: string; skill?: Skill; much?: number; key?: string }
+export type Then = { good?: Record<string, number>; fire?: { id?: string; x: number; z: number; hours: number }; dish?: Dish; row?: Crop | ''; hurt?: number; own?: Built; event: string; skill?: Skill; much?: number; key?: string; ask?: Asked }
+/** Nobody knows yet what comes of this try: see grown.ts. have: what he took for it. words, at: round what he did it. says: the answer of today, when no law comes. No window gets it. */
+export type Asked = { have: Record<string, number>; words: string; says: string; at: { fire: boolean; water: boolean; sun: number; light: boolean; wet: boolean } }
 /** Work with the paws. What comes out of it is written here, so that a restart keeps it. rate: hours of work done in one hour. */
 export type Making = { start: number; until: number } & (
   | { kind: 'gather'; what: string; many: number; old?: number; wet?: number }

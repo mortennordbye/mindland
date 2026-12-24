@@ -7,7 +7,7 @@ import { test, type TestContext } from 'node:test'
 import { Drives } from '../src/server/drives.ts'
 import { freshBody } from '../src/shared/body.ts'
 import { DAY, HOUR } from '../src/shared/clock.ts'
-import { boredom, boredWords, careAt, careWords, did, FLOOR, fresh, HALF, likes, met, MOST_USED, usedTo, type DriveFile } from '../src/shared/drive.ts'
+import { boredom, boredWords, careAt, careWords, did, FLOOR, fresh, HALF, JOY, lift, likes, met, MOST_USED, usedTo, type DriveFile } from '../src/shared/drive.ts'
 import { mayReachHim } from '../src/shared/grow.ts'
 import type { Built } from '../src/shared/made.ts'
 import { funAt, needs, type State } from '../src/shared/state.ts'
@@ -16,36 +16,38 @@ const T0 = Date.UTC(2026, 10, 2) // one of his mornings at 6, see MIDNIGHT in cl
 const newDir = (t: TestContext) => { const d = mkdtempSync(join(tmpdir(), 'ai-drive-')); t.after(() => rmSync(d, { recursive: true, force: true })); return d }
 const near = (a: number, b: number, by = 1e-9) => assert(Math.abs(a - b) <= by, `${a} is not ${b}`)
 
-// ---- days of a life. The amounts are the ones of the game: a place 25, a new thing or a finished form 15, a song 18, gathering 4, to sit on something 15.
+// ---- days of a life. The amounts are the ones of the game: the ones of JOY, and a song 18, gathering 4, to sit on something 15.
 type Joy = [name: string, much: number]
 type Life = { d: DriveFile; fun: State['fun']; now: number }
 const at = (now: number, fun: State['fun']) => ({ activity: { kind: 'idle' }, fun }) as State
 const begin = (): Life => ({ d: fresh(), fun: { at: T0, level: 70 }, now: T0 })
+/** As World#enjoy does it with his drive. */
+const easy = (l: Life, name: string, much: number, now: number) => { const m = met(l.d, name, much, now); l.d = m.drive; return m.much }
 /** One day: 16 hours awake with these joys spread over it, then 8 hours of sleep. least and mean are of his fun at each joy, before it comes. */
-function day(l: Life, joys: Joy[], enjoy: (l: Life, name: string, much: number, now: number) => number = (l, name, much, now) => { const m = met(l.d, name, much, now); l.d = m.drive; return m.much }) {
+function day(l: Life, joys: Joy[], enjoy: (l: Life, name: string, much: number, now: number) => number = easy) {
   const start = l.now, step = (16 * HOUR) / joys.length, seen: number[] = []
   joys.forEach(([name, much], i) => {
     const now = start + (i + 1) * step, fun = funAt(at(now, l.fun), now)
-    seen.push(fun); l.fun = { at: now, level: Math.min(100, fun + enjoy(l, name, much, now)) }
+    seen.push(fun); l.fun = { at: now, level: enjoy === easy ? lift(fun, easy(l, name, much, now)) : Math.min(100, fun + enjoy(l, name, much, now)) }
   })
   const evening = start + 16 * HOUR, end = funAt(at(evening, l.fun), evening), bored = boredom(l.d, end, evening)
   l.fun = { at: start + DAY, level: end }; l.now = start + DAY // in his sleep it does not fall
   return { end, bored, mean: seen.reduce((a, b) => a + b, 0) / seen.length }
 }
 /** A day of today, as his real days were: 38 walks and looks at a dozen known places, and 2 tries of the same kind. */
-const walks = (n: number): Joy[] => Array.from({ length: 40 }, (_, k) => (k % 20 === 19 ? ['try hit', 15] : [`place ${(k * 5 + n) % 12}`, 25]))
+const walks = (n: number): Joy[] => Array.from({ length: 40 }, (_, k) => (k % 20 === 19 ? ['try hit', JOY.attempt] : [`place ${(k * 5 + n) % 12}`, JOY.place]))
 /** A day of one who makes things: 13 walks, 6 times gathering, a song, a form that he has built before, and some new things. Each second one is large, so it is a place too, and he goes to see it the next day. */
 const makes = (n: number, things: number): Joy[] => {
-  const all: Joy[] = [...Array.from({ length: 10 }, (_, k): Joy => [`place ${k % 5}`, 25]), ...Array.from({ length: 3 }, (_, k): Joy => [`place ${5 + ((n * 3 + k) % 15)}`, 25]), ...Array.from({ length: 6 }, (_, k): Joy => [`gather ${k}`, 4]), ['sing', 18], [`build ${n % 8}`, 15], ...Array.from({ length: things }, (_, k): Joy => [`thing ${n} ${k}`, 15]), ...(n ? Array.from({ length: things >> 1 }, (_, k): Joy => [`thing ${n - 1} ${k}`, 25]) : [])]
+  const all: Joy[] = [...Array.from({ length: 10 }, (_, k): Joy => [`place ${k % 5}`, JOY.place]), ...Array.from({ length: 3 }, (_, k): Joy => [`place ${5 + ((n * 3 + k) % 15)}`, JOY.place]), ...Array.from({ length: 6 }, (_, k): Joy => [`gather ${k}`, 4]), ['sing', 18], [`build ${n % 8}`, JOY.made], ...Array.from({ length: things }, (_, k): Joy => [`thing ${n} ${k}`, JOY.made]), ...(n ? Array.from({ length: things >> 1 }, (_, k): Joy => [`thing ${n - 1} ${k}`, JOY.place]) : [])]
   return all.map((j, i) => [((i * 7919 + n * 31) % 101), j] as const).sort((a, b) => a[0] - b[0]).map(x => x[1]) // mixed over the day, and the same in each run
 }
 /** Three meals of a known dish, and the bench by the fire. */
 const rests: Joy[] = [['soup', 20], ['bench', 15], ['soup', 20], ['bench', 15], ['soup', 20]]
 
-test('new gives all, the third time half, and the same again and again nearly nothing', () => {
+test('new gives all, the third time under half, and the same again and again nearly nothing', () => {
   let d = fresh()
   const gave = [0, 1, 2, 3, 4].map(k => { const m = met(d, 'the pond', 25, T0 + k * 3 * HOUR); d = m.drive; return m.much })
-  assert.equal(gave[0], 25); near(gave[1]!, 20, 0.5); near(gave[2]!, 13.7, 0.5)
+  assert.equal(gave[0], 25); assert(gave[1]! > 16 && gave[1]! < 20, `${gave[1]}`); assert(gave[2]! > 8 && gave[2]! < 13, `${gave[2]}`)
   for (let k = 1; k < 5; k++) assert(gave[k]! < gave[k - 1]!)
   assert.equal(met(d, 'the hill', 25, T0 + DAY).much, 25) // to be used to one thing says nothing about another
   assert.equal(met(d, 'constructor', 25, T0).much, 25); assert.equal(met(met(d, '__proto__', 25, T0).drive, '__proto__', 25, T0 + DAY).much < 25, true)
@@ -94,14 +96,14 @@ test('days of today: under the old rule his fun is nearly full, and now he gets 
   }
   assert(was.end > 90, `${was.end}`); assert(is.end < 40 && is.bored > 0.9, `${is.end} ${is.bored}`)
   // One new valley with eight new places, and the day is good again.
-  const out = day(life, [...walks(15).slice(0, 20), ...Array.from({ length: 8 }, (_, k): Joy => [`valley ${k}`, 25])])
+  const out = day(life, [...walks(15).slice(0, 20), ...Array.from({ length: 8 }, (_, k): Joy => [`valley ${k}`, JOY.place])])
   assert(out.end > 60 && out.bored < 0.1, `${out.end} ${out.bored}`)
 })
 
 test('the days of one who makes things stay good, with four new things a day. With one they do not', () => {
   const live = (things: number) => { const l = begin(); return Array.from({ length: 30 }, (_, n) => day(l, makes(n, things))).slice(10) }
   const four = live(4), mean = four.reduce((a, d) => a + d.mean, 0) / four.length
-  assert(mean > 60 && four.at(-1)!.end > 60 && four.every(d => d.bored < 0.35), `mean ${mean}, ends ${four.map(d => Math.round(d.end))}`)
+  assert(mean > 55 && four.at(-1)!.end >= 60 && four.every(d => d.bored < 0.35), `mean ${mean}, ends ${four.map(d => Math.round(d.end))}`)
   const one = live(1)
   assert(one.at(-1)!.end < 40, `${one.at(-1)!.end}`)
 })
@@ -135,8 +137,8 @@ test('what he likes grows slowly out of how he felt, and gives a little more joy
   d = did(d, 'sing', 1, T0); assert(likes(d, 'sing') > 0 && likes(d, 'sing') < 0.2, 'one good time is no love')
   for (let k = 0; k < 30; k++) { d = did(d, 'sing', 1, T0 + k * HOUR); d = did(d, 'walk', -0.3, T0 + k * HOUR); d = did(d, 'gather', 0.9, T0 + k * HOUR) }
   assert(likes(d, 'sing') > 0.9 && likes(d, 'sing') <= 1); assert(likes(d, 'walk') < -0.2)
-  const more = met(d, 'sing', 20, T0).much; assert(more > 23 && more <= 25, `${more}`)
-  assert(met(d, 'gather clay', 4, T0).much > 4); assert.equal(met(d, 'walk', 20, T0).much, 20) // what he does not like gives no less
+  const more = met(d, 'the song of the rain', 20, T0, 'sing').much; assert(more > 23 && more <= 25, `${more}`)
+  assert(met(d, 'the clay by the stream', 4, T0, 'gather').much > 4); assert.equal(met(d, 'the pond', 20, T0, 'walk').much, 20); assert.equal(met(d, 'sing', 20, T0).much, 20, 'a name says nothing of the kind') // what he does not like gives no less
   assert.equal(d.acts.sing!.n, 31)
   for (const odd of [NaN, Infinity, -Infinity, 1e9]) assert(Math.abs(likes(did(d, 'sing', odd, T0), 'sing')) <= 1)
   assert.equal(did(d, 'sing', NaN, T0), d); assert.equal(did(d, '', 1, T0), d)
@@ -187,8 +189,39 @@ test('no file before the first joy, and after a new start he is as he was', t =>
   const again = b.enjoy('the pond', 25, T0 + 3 * HOUR); assert(again > 15 && again < 25)
 })
 
-test('he hears a change once, only when it has reached him, and the first look at his place says nothing', t => {
+test('a file that has just begun knows nothing of his days, so it says nothing of them', t => {
   const d = new Drives(newDir(t))
+  assert.deepEqual(d.tell(0, T0), []); d.enjoy('p1', 25, T0); assert.deepEqual(d.tell(0, T0 + 47 * HOUR), [])
+  assert.equal(d.tell(0, T0 + 6 * DAY).length, 1)
+})
+
+test('streams with the same name are places of their own, and a new name makes no new place', t => {
+  // The game gives the id. The eight far streams are all called "stream".
+  const d = new Drives(newDir(t)), places = Array.from({ length: 8 }, (_, k) => ({ id: `s${k}`, name: 'stream' }))
+  const all = places.map((p, k) => d.enjoy(p.id, 25, T0 + k * HOUR, 'walk')); assert.deepEqual(all, places.map(() => 25))
+  places[0]!.name = 'my silver water'
+  assert(d.enjoy(places[0]!.id, 25, T0 + 9 * HOUR, 'walk') < 20)
+})
+
+test('after hours in which he could not act, what was new is as new as before', t => {
+  const life = (held: number) => { const d = new Drives(newDir(t)); d.enjoy('p1', 25, T0); d.enjoy('p2', 25, T0 + HOUR); d.held(held); return [d.enjoy('p1', 25, T0 + DAY + held), d.tell(30, T0 + 3 * DAY + held)] }
+  assert.deepEqual(life(3 * DAY), life(0))
+})
+
+test('a clock that was ahead does not lock his boredom', t => {
+  const d = new Drives(newDir(t)); d.enjoy('p1', 25, T0 + 300 * DAY); d.did('walk', 1, T0 + 300 * DAY); d.wentBack(T0, 300 * DAY)
+  assert(Object.values(d.file.used).every(h => h.at <= T0)); assert(d.file.from! <= T0); assert.equal(d.tell(0, T0 + 9 * DAY).length, 1)
+})
+
+test('one joy more or less makes a day a little better, and never all or nothing', () => {
+  const mean = (things: number) => { const l = begin(), all = Array.from({ length: 30 }, (_, n) => day(l, makes(n, things))).slice(10); return all.reduce((a, d) => a + d.mean, 0) / all.length }
+  const all = [0, 1, 2, 3, 4].map(mean); for (let k = 1; k < 5; k++) assert(all[k]! > all[k - 1]! && all[k]! < all[k - 1]! + 25, all.join())
+  assert(all[2]! > 50 && all[2]! < 60, `two new things: ${all[2]}`)
+  assert.equal(lift(100, 25), 100); assert(lift(20, 10) > lift(80, 10) - 60 + 10 && lift(0, 10) > 20)
+})
+
+test('he hears a change once, only when it has reached him, and the first look at his place says nothing', t => {
+  const d = new Drives(newDir(t)); d.enjoy('p1', 25, T0 - 9 * DAY)
   const first = d.tell(0, T0, 0.5); assert.equal(first.length, 1); assert.match(first[0]!, /bored|One hour|round you/)
   assert.deepEqual(d.tell(0, T0, 0.5), first) // it did not reach him, so it comes again
   d.told(); assert.deepEqual(d.tell(0, T0 + HOUR, 0.5), [])
