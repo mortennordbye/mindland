@@ -203,7 +203,7 @@ test('cold wakes him once and he sleeps on: the hours add up, and nothing of the
   const b = night(two, 0, 4.5, 18)!; assert.deepEqual([a.how, b.how, b.again], ['broken', 'whole', true])
   assert.deepEqual(texts(two).sort(), texts(one).sort()); assert(two.moments.every(o => !o.held && !o.worn && o.dim === undefined))
   // Awake for half a day between them: these are two nights that were too short.
-  night(far, 0, 3); const c = night(far, 0, 4.5, 24)!; assert.equal(c.how, 'nap'); assert(!c.again && far.moments.some(o => o.worn))
+  night(far, 0, 3); const c = night(far, 0, 3.9, 24)!; assert.equal(c.how, 'nap'); assert(!c.again && far.moments.some(o => o.worn))
   // Three short parts that are no whole night together take from the day only once.
   const m = new Memory(folder(t)); live(m, 0, DAY_ONE); night(m, 0, 1.2); const was = m.moments.filter(o => o.held).length; night(m, 0, 1.2, 16); night(m, 0, 1.2, 18); assert(m.moments.every(o => !o.pale) && was > 5 && m.moments.filter(o => o.held).every(o => o.worn === 0.5))
 })

@@ -111,6 +111,11 @@ export const STARTLED = 'Woke up all at once'
 export const WIDE = 4 * HOUR // so long after it he cannot sleep
 /** For some hours after it he lies awake. A body that falls asleep where it stands is stronger. */
 export const wideAwake = (s: State, now: number) => awakeHours(s, now) < DROPS && s.events.some(e => e.text === STARTLED && e.at <= now && now - e.at < WIDE)
+/** One hour of sleep makes good so many hours awake. */
+export const PER_SLEEP = 3
+/** So long after a good sleep no new one comes, also when it is dark. One who is ill or weak can always sleep. */
+export const RESTED = 5
+export const rested = (s: State, now: number) => !!s.woke && awakeHours(s, now) * (1 + 0.35 * oldness(s, now)) < RESTED && !s.body.sick && s.body.health >= 60
 export const DROPS = 22, BURSTS = 8 // hours until it falls asleep, or goes behind a tree, by itself
 /** In its sleep the body needs the toilet later. */
 export const ASLEEP = 1 / 3
@@ -120,7 +125,7 @@ export const funAt = (s: State, now: number) => Math.max(0, s.fun.level - (10 * 
 export type Needs = Record<'food' | 'water' | 'sleep' | 'toilet' | 'warm' | 'clean' | 'health' | 'calm' | 'fun' | 'company' | 'purpose' | 'happy', number>
 /** How it is, from 0 to 100. "happy" is a number made from the others. It is not what the mind feels. */
 export function needs(s: State, now: number): Needs {
-  const a = s.activity, tires = 1 + 0.25 * oldness(s, now), awake = (at: number) => bar(awakeHours(s, at) * tires, 16, DROPS)
+  const a = s.activity, tires = 1 + 0.25 * oldness(s, now), awake = (at: number) => bar(awakeHours(s, at) * tires, 18, DROPS + 2)
   const n = {
     food: s.body.food, water: s.body.water,
     sleep: a.kind === 'sleep' ? awake(a.start) + (100 - awake(a.start)) * Math.min(1, Math.max(0, (now - a.start) / (a.until - a.start))) : awake(now),

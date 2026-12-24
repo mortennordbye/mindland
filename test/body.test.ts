@@ -189,7 +189,7 @@ test('his arms bend at the elbow, the wrists are straight, and both paws hold wh
 function day(t: TestContext, w: World, own: { drink?: boolean; fire?: boolean } = { drink: true, fire: true }) {
   const now = () => Date.now(), go = (place: string) => { w.mine(); w.walkTo(place); pass(t, 90_000) }
   const meal = () => { go('table'); if (!(w.making.tries.have().fruit! > 6)) heap(w, { fruit: 12 }); w.eat(); pass(t, 60_000); go('latrine'); w.relieve(); pass(t, 50_000) }
-  pass(t, until(7, now())); if (w.state.activity.kind === 'sleep') pass(t, w.state.activity.until - now() + 1000)
+  if (w.state.activity.kind === 'sleep') pass(t, w.state.activity.until - now() + 1000); else pass(t, until(7, now()))
   if (own.drink) { go('lake'); w.drink(); pass(t, 15_000); go('great tree') }
   pass(t, until(9.6, now())); meal()
   pass(t, until(14, now())); meal()

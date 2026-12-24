@@ -115,12 +115,12 @@ test('he sleeps in the bed, wakes up by himself and is not tired any more', t =>
   const w = world(t), hour = HOUR
   thing(w, 'bed', { ...at(0.9, 5), turn: 0 })
   assert.doesNotMatch(w.describe(), /tired|hungry/)
-  for (let m = 0; m < 17 * 60; m++) t.mock.timers.tick(MINUTE) // small steps: he goes behind a tree on the way
+  for (let m = 0; m < 18.5 * 60; m++) t.mock.timers.tick(MINUTE) // small steps: he goes behind a tree on the way
   assert.match(w.describe(), /You are tired\./)
   w.walkTo('bed'); t.mock.timers.tick(60_000)
   w.sleep()
   assert.deepEqual([w.state.activity.kind, 'bed' in w.state.activity && w.state.activity.bed], ['sleep', true])
-  t.mock.timers.tick(5 * hour)
+  t.mock.timers.tick(4 * hour)
   assert.equal(w.state.activity.kind, 'sleep')
   t.mock.timers.tick(5 * hour)
   assert.equal(w.state.activity.kind, 'idle')
@@ -362,7 +362,7 @@ test('a voice ends a rest, but not sleep, and many voices are too much', t => {
   const w = world(t)
   w.rest(60); w.hear('a'); t.mock.timers.tick(10)
   assert.equal(w.state.activity.kind, 'idle')
-  w.sleep(); w.hear('b'); t.mock.timers.tick(10)
+  w.state.woke -= 16 * HOUR; w.sleep(); w.hear('b'); t.mock.timers.tick(10)
   assert.equal(w.state.activity.kind, 'sleep')
   const calm = w.state.body.calm
   for (let i = 0; i < 5; i++) w.hear('c')

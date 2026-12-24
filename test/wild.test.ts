@@ -360,3 +360,12 @@ test('frost has its name also in the dark, when he may take the white ground for
   w.wild.sign(now)
   assert(w.state.wild.news.some(n => /^Frost has come/.test(n.text)), JSON.stringify(w.state.wild.news))
 })
+
+test('birds near him are a little company when he speaks, and only a little', t => {
+  const w = world(t), near = () => BIRDS.some((_, i) => { const b = birdAt(w.state, i, Date.now()); return !!b?.perch && Math.hypot(b.x - w.state.x, b.z - w.state.z) < 9 }), says = () => { const was = w.state.body.company; w.wild.said('hello little one'); return w.state.body.company - was }
+  const wait = (want: boolean) => { for (let i = 0; i < 3000 && near() !== want; i++) t.mock.timers.tick(10_000); assert.equal(near(), want) }
+  w.state.wild.hog.path = [[w.state.x + 90, w.state.z], [w.state.x + 90, w.state.z + 1]]
+  wait(false); w.state.body.company = 5; assert.equal(says(), 0, 'nobody is there')
+  wait(true); w.state.body.company = 5; assert.equal(says(), 4); assert.equal(says(), 0, 'not again at once')
+  pass(t, HOUR); wait(true); w.state.body.company = 19; assert.equal(says(), 1); pass(t, HOUR); wait(true); w.state.body.company = 40; assert.equal(says(), 0)
+})

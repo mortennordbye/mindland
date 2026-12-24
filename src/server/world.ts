@@ -32,7 +32,7 @@ import { plainOf, STUFF, stuff, stuffIn } from '../shared/craft.ts'
 import { ends, freshBody, spared } from '../shared/body.ts'
 import { inside, type Heart } from '../shared/senses.ts'
 import { Making } from './making.ts'
-import { ASLEEP, awakeHours, BURSTS, DROPS, feelingOf, funAt, held, live, LOW, needs, pathLength, poseAt, reliefHours, roundAt, STARTLED, STEP, walkEnd, whyNow, wideAwake, type Item, type Row, type State, type Stroke, type Waits } from '../shared/state.ts'
+import { ASLEEP, awakeHours, BURSTS, DROPS, feelingOf, funAt, held, live, LOW, needs, pathLength, PER_SLEEP, poseAt, reliefHours, rested, roundAt, STARTLED, STEP, walkEnd, whyNow, wideAwake, type Item, type Row, type State, type Stroke, type Waits } from '../shared/state.ts'
 
 const REACH = 1.3, RISES = 900 // so long he needs to get up from the grass
 /** How each sleep begins in what happened. */
@@ -176,7 +176,7 @@ export class World extends EventEmitter {
   }
   #startled = false
   /** The sleep that he does not get: he stays as tired as he still is. */
-  #lost(a: { start: number; until: number }, at: number) { return a.until > a.start ? (awakeHours(this.state, a.start) * Math.max(0, a.until - at)) / (a.until - a.start) / 2 : 0 }
+  #lost(a: { start: number; until: number }, at: number) { return a.until > a.start ? (awakeHours(this.state, a.start) * Math.max(0, a.until - at)) / (a.until - a.start) / PER_SLEEP : 0 }
 
   #load(): State {
     let text: string
@@ -230,7 +230,7 @@ export class World extends EventEmitter {
     const turn = this.state.waits ? undefined : turned(this.state, now)
     if (turn) {
       this.changed(turn.event)
-      if (turn.wakes && this.state.activity === a) { if (a.kind === 'sleep' && a.until - now > HOUR / 2) { a.until = now; this.#byItself = 'Your body woke you.'; this.#arm() } else this.#stir() }
+      if (turn.wakes && this.state.activity === a) { if (a.kind === 'sleep' && a.until - now > HOUR / 2) { a.short = this.#lost(a, now); a.until = now; this.#byItself = 'Your body woke you.'; this.#arm() } else this.#stir() }
     }
     const at = this.now(), b = this.state.body
     const free = this.state.activity === a && !this.state.waits, short = () => (a.kind === 'sleep' ? this.#lost(a, at) : 0)
@@ -411,7 +411,7 @@ export class World extends EventEmitter {
       if ((!a.bed || thin) && !first && s.body.warm < 40 && end - a.start > HOUR && !/ground/.test(this.#byItself)) this.#byItself = `${this.#byItself} ${thin ? 'Your bed is thin, and the cold came up from the ground through it.' : 'You lay on the bare ground, and the cold came up from it.'}`.trim()
       if (!a.bed) s.washed -= GROUND * Math.max(0, end - a.start)
       s.activity = { kind: 'idle' }
-      s.woke = end - 2 * (a.short ?? 0) * HOUR // he is still tired by the sleep that he did not get
+      s.woke = end - PER_SLEEP * (a.short ?? 0) * HOUR // he is still tired by the sleep that he did not get
       if (first) { const now = this.now(); Object.assign(s, { relieved: now, washed: now, ate: now, drank: now, body: freshBody(now), fun: { at: now, level: 70 }, mood: { at: now, level: 62 }, events: [] }) } // the night before his life is nothing that he remembers
       const startled = this.#startled
       this.#startled = false
@@ -733,14 +733,15 @@ export class World extends EventEmitter {
     return on ? `You rested on the ${on}.` : 'You rested.'
   }
 
-  /** One hour of sleep for two hours awake. A bed within reach is where he lies down. */
+  /** One hour of sleep for three hours awake. A bed within reach is where he lies down. */
   sleep(): string {
     const s = this.state, now = this.now()
     if (wideAwake(s, now)) return 'You lie still with closed eyes, but no sleep comes. You are wide awake.'
+    if (rested(s, now)) return 'You lie still with closed eyes, but no sleep comes. You have slept enough.'
     const bed = this.making.beside('bed') ?? this.making.beside('bed of leaves') ?? s.built.find(b => b.what === 'bed of leaves' && !b.held && b.left < b.work && distanceTo(b, s.x, s.z) < REACH) // a thin bed is better than none
-    // At night he sleeps until the morning, when he is tired or it is dark. In the day it takes one hour for two hours awake.
-    const half = Math.min(Math.max((awakeHours(s, now) / 2) * (1 + 0.35 * oldness(s, now)), 0.5), 9), h = hourOf(now), night = (h >= 20 || h < MORNING - 0.5) && (half > 4 || !isLight(now, s))
-    const hours = night ? Math.min(10 + 2 * oldness(s, now), Math.max(half * 0.7, (MORNING - h + 24) % 24)) : half
+    // When he is tired at night he sleeps on towards the morning, up to a half longer than he needs.
+    const need = Math.min(Math.max((awakeHours(s, now) / PER_SLEEP) * (1 + 0.35 * oldness(s, now)), 0.5), 8), h = hourOf(now), night = h >= 20 || h < MORNING - 0.5
+    const hours = night ? Math.min(need * 1.5, Math.max(need, (MORNING - h + 24) % 24)) : need
     s.activity = { kind: 'sleep', start: now, until: now + hours * HOUR, bed: !!bed, ...(bed && { on: bed.id }) }
     this.#arm()
     this.changed(bed ? `Went to sleep ${/^mat/.test(bed.name) ? 'on' : 'in'} the ${bed.name}` : homeAt(s.built, s.x, s.z) ? 'Fell asleep on the floor' : 'Fell asleep on the ground')
