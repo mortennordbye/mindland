@@ -1,4 +1,4 @@
-import { design, done, exposure, homeAt, level, local, outOf, quality, seatOf, standing, type Batch, type Built, type Crop, type Dish, type Fire, type Goods, type Heap, type Practice, type Recipe } from './made.ts'
+import { design, distanceTo, done, exposure, homeAt, level, local, outOf, quality, seatOf, standing, type Batch, type Built, type Crop, type Dish, type Fire, type Goods, type Heap, type Practice, type Recipe } from './made.ts'
 import { waterNear, type Pt } from './land.ts'
 import { HOUR } from './clock.ts'
 import { degreesAt, isLight, snowfall, wetness as wetnessAt, wind as windAt, yearAt } from './seasons.ts'
@@ -151,14 +151,16 @@ const FRAIL: Record<string, number> = { leaves: 3, fern: 1.7, grass: 1.3, reed: 
 const OUTSIDE = new Set(['frame', 'cover', 'roof', 'wall', 'door', 'beams', 'bed of leaves', 'fence', 'floor'])
 /** The warmth that stays in him after the guardian angel: some degrees, and it goes away slowly in its last hours. */
 const glowAt = (s: State, t: number) => 14 * Math.min(1, Math.max(0, ((s.glow ?? 0) - t) / (12 * HOUR)))
+/** The bed or the mat that he sits on. seat: what he sat down on. */
+export const restsOn = (s: Pick<State, 'built'>, p: { x: number; z: number }, seat?: string): Built | undefined => s.built.find(b => (b.what === 'bed' || b.what === 'bed of leaves') && !b.held && b.left < b.work && (seat ? b.id === seat : distanceTo(b, p.x, p.z) < 0.9))
 /** What is round him at one moment, for his body. */
 export function roundAt(s: State, t: number, p: { x: number; z: number }): Round {
-  const a = s.activity, asleep = a.kind === 'sleep', e = exposure(s.built, p.x, p.z), on = asleep && a.on ? s.built.find(b => b.id === a.on) : undefined, y = yearAt(t, s), scars = s.back ?? []
+  const a = s.activity, asleep = a.kind === 'sleep', e = exposure(s.built, p.x, p.z), on = asleep ? (a.on ? s.built.find(b => b.id === a.on) : undefined) : a.kind === 'rest' ? restsOn(s, p, a.on) : undefined, y = yearAt(t, s), scars = s.back ?? []
   const n = needs(s, t)
   return {
     // In winter his fur is thicker, but it does not take all of the cold away.
     air: glowAt(s, t) + degreesAt(t, s) - 0.5 * Math.min(0, y.warm + 1), rain: wetnessAt(t, s) * e.rain, wind: windAt(t) * e.wind, fire: nearFire(s.fires, [p.x, p.z], t, e.home?.kind === 'house' && e.wind < 0.5), roof: 1 - e.rain, walls: 1 - e.wind,
-    bed: on ? (on.what === 'bed' ? 8 : 7) * Math.min(1, 0.4 + quality(on)) * (on.left > 0 ? done(on) : 1) : e.floor ? 1.5 : 0, asleep, still: a.kind === 'rest', dirty: n.clean <= 0, tired: n.sleep <= 0, dark: !isLight(t, s), most: mostHealth(s, t), ...(scars.length > 0 && { dread: dread(scars, s.body, t) }),
+    bed: on ? (on.what === 'bed' ? 8 : 7) * Math.min(1, 0.4 + quality(on)) * (on.left > 0 ? done(on) : 1) : e.floor ? 1.5 : 0, asleep, still: a.kind === 'rest', busy: ['walk', 'gather', 'work', 'apart', 'try'].includes(a.kind), dirty: n.clean <= 0, tired: n.sleep <= 0, dark: !isLight(t, s), most: mostHealth(s, t), ...(scars.length > 0 && { dread: dread(scars, s.body, t) }),
   }
 }
 /** What lies loose under the open sky: the days until a quarter of it is gone. Under a roof or in a box it stays. */

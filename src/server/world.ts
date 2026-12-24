@@ -32,7 +32,7 @@ import { plainOf, STUFF, stuff, stuffIn } from '../shared/craft.ts'
 import { ends, freshBody, spared } from '../shared/body.ts'
 import { inside, type Heart } from '../shared/senses.ts'
 import { Making } from './making.ts'
-import { ASLEEP, awakeHours, BURSTS, cutShort, DROPS, FAILED, feelingOf, funAt, held, live, LOW, needs, pathLength, PER_SLEEP, poseAt, reliefHours, rested, roundAt, SPEED, STARTLED, STEP, walkEnd, whyNow, wideAwake, type Item, type Row, type State, type Stroke, type Waits } from '../shared/state.ts'
+import { ASLEEP, awakeHours, BURSTS, cutShort, DROPS, FAILED, feelingOf, funAt, held, live, LOW, needs, pathLength, PER_SLEEP, poseAt, reliefHours, rested, roundAt, SPEED, STARTLED, STEP, walkEnd, whyNow, wideAwake, type Item, type Row, type State, type Stroke, type Waits, restsOn } from '../shared/state.ts'
 
 const REACH = 1.3, RISES = 900 // so long he needs to get up from the grass
 /** How each sleep begins in what happened. */
@@ -50,6 +50,7 @@ const HOME_WORDS = /^((?!bird)\w+ ){0,2}(home|house|hut|shelter|cabin|den|roof|l
 const GONE_SOON = 5 * HOUR // when his belly is empty again so soon after a meal, he feels that the meal was small
 const KNOWS_AFTER = 4 * HOUR // so long after a new food he knows that it did not harm him
 const CHILLED = 12 // of his warmth: this wakes him
+const SHIVERS = 35, WARMS = 4 // so cold that he cannot sit still, and how much warmer he must get to stay
 const WET = 0.4, SOAKED = 0.6 // of his fur: he feels that he is wet, and rain that falls on him wakes him
 /** What the weather did to him in his sleep. It stands in what happened, so the state needs no field for it. */
 const FELL = /^Slept in the (rain|snow)$/
@@ -262,10 +263,22 @@ export class World extends EventEmitter {
         this.#arm()
       }
     }
+    if (a.kind === 'rest' && !a.deep && this.state.activity === a && free && b.warm < SHIVERS && !b.sick && stepOf(this.state) === 'well' && at - a.start >= HOUR / 6 && a.until - at > MINUTE && b.warm - (this.#began ?? b.warm) < WARMS) { // who shivers does not sit still for long, if it does not get better
+      a.until = at
+      this.#byItself = 'You shivered, and you could not sit still any longer.'
+      this.#arm()
+    }
     if (a.kind === 'sleep' && free && b.wet > WET) this.#rainsOn(a, before.wet, b.wet, at)
     if (!was !== !this.state.body.sick) { this.#touch(was ? 8 : -15); this.changed(was ? 'Was well again' : 'Became ill') }
     this.#wellAfter(now)
     this.making.tries.traps()
+  }
+  /** He gets up and is still cold: he feels what the rest did for him. */
+  #satCold(on?: string) {
+    const b = this.state.body, more = b.warm - (this.#began ?? b.warm)
+    if (this.#began === undefined || b.warm >= 45 || b.sick) return
+    const how = more > WARMS ? 'You are warmer than when you sat down, but you are still cold.' : `You are ${more < -1 ? 'colder than' : 'as cold as'} when you sat down.${on ? ` Less of the cold came up from the ground through the ${on}, but ${b.wet > 0.3 ? 'your fur is wet' : 'the air is cold'}.` : ''}`
+    this.#byItself = `${this.#byItself} ${how}`.trim()
   }
   /** Rain or snow falls on him while he sleeps. It wakes him when his fur gets really wet, and not again in the same rain: then it is wet already. */
   #rainsOn(a: Extract<State['activity'], { kind: 'sleep' }>, was: number, wet: number, at: number) {
@@ -320,6 +333,7 @@ export class World extends EventEmitter {
   #nest(): Place | undefined { const all = placesOf(this.state), bed = this.state.built.find(b => (b.what === 'bed' || b.what === 'bed of leaves') && !b.held && b.left <= 0), home = homesOf(this.state.built)[0]; return bed ? all.find(p => p.at[0] === bed.x && p.at[1] === bed.z) : home && all.find(p => p.at[0] === home.x && p.at[1] === home.z) }
   /** What he saw since the last look goes into what he knows. */
   #seeing() { const now = this.now(); this.state.seen = looked(this.state, this.#looked, now); this.#looked = now }
+  #began?: number // how warm he was when he sat down
   #beat() { this.#pulse = this.clock.after(STEP, () => { this.#live(); this.changed(); this.#beat() }) }
 
   save() { save(this.#file, this.state) }
@@ -427,6 +441,7 @@ export class World extends EventEmitter {
       this.changed(`Walked to ${none ? `where ${a.to} ${/s$/.test(a.to) && !/grass$/.test(a.to) ? 'were' : 'was'}` : a.to}`)
     } else if (a.kind === 'rest') {
       if (a.deep) this.state = sleptThrough(this.state, a.start, this.now()) // nobody was there to act for him
+      this.#satCold(restsOn(this.state, this.state, a.on)?.name)
       this.state.activity = { kind: 'idle' }
       if (a.on) this.making.sat(a.on)
       this.changed('Stood up again')
@@ -795,6 +810,7 @@ export class World extends EventEmitter {
     const now = this.now(), m = Math.min(Math.max(minutes, 1), 12 * 60), seat = deep ? undefined : this.making.seat()
     this.state.activity = { kind: 'rest', start: now, until: now + m * MINUTE, ...(deep && { deep: true as const }), ...seat }
     this.#arm()
+    this.#began = this.state.body.warm
     const on = seat && this.making.nameOf(seat.on)
     this.changed(on ? `Sat down on the ${on}` : 'Sat down to rest')
     return on ? `You rested on the ${on}.` : 'You rested.'

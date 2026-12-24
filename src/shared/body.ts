@@ -17,7 +17,7 @@ const ASLEEP = 0.6 // in his sleep he needs less
 export const SICK_FOR = 40
 
 /** What is round him at one moment. air: what the skin feels, in degrees. fire: 0 to 1, how near. bed: how much a bed keeps the cold of the ground away, in degrees. */
-export type Round = { air: number; rain: number; wind: number; fire: number; roof: number; walls: number; bed: number; asleep: boolean; still: boolean; dirty: boolean; tired: boolean; dark?: boolean; most?: number; dread?: number } // most: the health that his age allows. dread: 0 to 1, a fear without a reason that he knows, see scar.ts
+export type Round = { air: number; rain: number; wind: number; fire: number; roof: number; walls: number; bed: number; asleep: boolean; still: boolean; dirty: boolean; tired: boolean; dark?: boolean; most?: number; dread?: number; busy?: boolean } // busy: he walks or works, and that warms him. most: the health that his age allows. dread: 0 to 1, a fear without a reason that he knows, see scar.ts
 type How = Pick<Round, 'asleep' | 'still' | 'dirty' | 'tired' | 'most'>
 export type Why = 'thirst' | 'hunger' | 'cold' | 'illness' | 'wound' | 'no sleep' | 'dirt' | 'age' | 'rest' | 'warmth and food'
 /** perHour: points of health in one hour. words: what he feels of it, or empty. */
@@ -61,7 +61,11 @@ export function ends(b: Body, r: How): number {
 }
 
 /** What his skin feels, in degrees: the air, the wind, a roof and walls, the bed and the fire. */
-export const felt = (r: Round) => r.air - 4 * r.wind + 2 * r.roof + 5 * r.walls + (r.asleep ? r.bed - 1.5 : 0) + 26 * r.fire
+export const felt = (r: Round) => r.air - 4 * r.wind + 2 * r.roof + 5 * r.walls + (r.asleep ? r.bed - 1.5 : r.still ? SITS * r.bed : 0) + (r.busy ? BUSY : 0) + 26 * r.fire
+/** Who sits or lies awake on his bed has a smaller part of him on it than who sleeps in it. */
+export const SITS = 0.5
+/** Degrees that walking and working give him. Who sits still makes less warmth. */
+export const BUSY = 4
 export const COMFORT = 8
 
 /** One small step of his body: h hours. */
