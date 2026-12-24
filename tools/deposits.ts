@@ -25,10 +25,14 @@ async function wired(): Promise<string> {
       return { contents: swap(t, 'this.cover.clear(this.old.clear(this.made.bare))', 'this.cover.clear(this.deposits.clear(this.old.clear(this.made.bare)))'), loader: 'ts' }
     })
     b.onLoad({ filter: /src\/web\/scene\.ts$/ }, ({ path }) => {
-      const t = swap(read(path), 'this.#garden.sources.update(s, now, camera)', 'this.#garden.sources.update(s, now, camera); this.#garden.deposits.update((globalThis as any).dug ?? {}, now, camera, this.#garden.land, all)')
+      const t = swap(read(path), 'this.#garden.sources.update(s, now, camera)', 'this.#garden.sources.update(s, now, camera); this.#garden.deposits.update((globalThis as any).dug ?? {}, now, s, camera, this.#garden.land, all)')
       return { contents: swap(t, '${this.#garden.old.changed},', '${this.#garden.old.changed},${this.#garden.deposits.changed},'), loader: 'ts' }
     })
-    b.onLoad({ filter: /src\/web\/view\.ts$/ }, ({ path }) => ({ contents: swap(read(path), '  const atNow = ', `  Object.assign(window, { shot: async (from: number[], to: number[], w: number, h: number, fov: number, at: number) => {
+    b.onLoad({ filter: /src\/web\/view\.ts$/ }, ({ path }) => ({ contents: `import { rainAt as rain_, yearAt as year_, moonLight as moon_ } from '../shared/seasons.ts'\n` + `import { hourOf as hour_ } from '../shared/clock.ts'\n` + swap(read(path), '  const atNow = ', `  Object.assign(window, { when: (what: string) => { // the next time with this weather
+    const s = view!.state, from = Date.now()
+    for (let t = from; t < from + 200 * 86400000; t += 600000) { const h = hour_(t), rain = rain_(t, s), y = year_(t, s); if (what === 'snow' ? y.snow > 0.95 && h > 11 && h < 12 : what === 'rain' ? rain > 0.6 && y.warm > 0 && h > 10 && h < 15 : h < 1 && moon_(t, s) > 0.7 && rain === 0 && y.warm > 3) return t }
+    throw new Error('no such time: ' + what)
+  }, shot: async (from: number[], to: number[], w: number, h: number, fov: number, at: number) => {
     covered = true
     const cam = new THREE.PerspectiveCamera(fov, w / h, 0.05, 900), v = view!, r = renderer
     await pieces.ready(from[0]!, from[2]!, 300)
@@ -52,10 +56,11 @@ function eye(d: Deposit, r: number, up: number): { at: [number, number, number];
     const a = (k / 48) * 6.2832, px = x + Math.cos(a) * r * s, pz = z + Math.sin(a) * r * s, g = Math.max(t.ground(px, pz), WATER), py = Math.max(g + up, y + (open ? 0.3 : 0.12 * r))
     let bad = open ? 3 * (1 - (Math.cos(a) * d.down[0] + Math.sin(a) * d.down[1])) : 1.5 * Math.abs(Math.cos(a) * d.way[0] + Math.sin(a) * d.way[1])
     bad += Math.max(0, py - g - up) * 1.5 + 0.8 * Math.max(0, -Math.sin(a)) // the sun stands at -z: with it from the side the ground shows its form
-    for (let q = 0.04; q < 1; q += 0.04) { const u = px + (x - px) * q, v = pz + (z - pz) * q, h = py + (y - py) * q; if (q < 0.93 && t.ground(u, v) > h - 0.12) bad += 12; for (const o of t.treesNear(u, v, 3.5)) if (Math.hypot(o.x - u, o.z - v) < 3.4) bad += 1.5; for (const o of t.rocksNear(u, v, 3)) if (Math.hypot(o.x - u, o.z - v) < o.r + 0.3) bad += 1; if (r > 10 && t.sourcesNear(u, v, 1.8).some(o => o.what === 'berries')) bad += 3 }
+    for (let q = 0.04; q < 1; q += 0.04) { const u = px + (x - px) * q, v = pz + (z - pz) * q, h = py + (y - py) * q; if (q < 0.93 && t.ground(u, v) > h - 0.12) bad += 12; for (const o of t.treesNear(u, v, 3.5)) if (Math.hypot(o.x - u, o.z - v) < 3.4) bad += 1.5; for (const o of t.rocksNear(u, v, 3)) if (Math.hypot(o.x - u, o.z - v) < o.r + 0.3) bad += 1; if (t.sourcesNear(u, v, r > 10 ? 2.6 : 1.2).some(o => o.what === 'berries')) bad += 6 }
+    if (d.lie === 'bank' && r > 10) for (let q = 0.02; q < 0.85; q += 0.04) if (t.ground(px + (x - px) * q, pz + (z - pz) * q) > WATER) bad += q < 0.3 ? 1.2 : 0.5 // over the water no grass is between
     if (bad < least) { least = bad; best = [px, py, pz] }
   }
-  return { at: best, bad: least + (open ? 3 * (1 + d.down[1]) : 0) } // a slope that looks to the sun
+  return { at: best, bad: least + (open || d.what === 'gravel' ? 3 * (1 + d.down[1]) : 0) } // a slope that looks to the sun
 }
 const label: Record<RawName, string> = { sand: 'Sand, at the inner side of a bend', gravel: 'Gravel, where the water is shallow and fast', shell: 'Shells, at still water', salt: 'Salt, where water dried up', chalk: 'Chalk, in a slope', 'red ochre': 'Red ochre, in a slope', 'yellow ochre': 'Yellow ochre, in a slope', ash: 'Ash, where lightning burnt a tree', magnetite: 'Magnetite, in the rock of a hill', malachite: 'Malachite, in the rock of a hill', bitumen: 'Bitumen, it seeps out of the ground' }
 
@@ -91,8 +96,8 @@ try {
       await page.goto(`http://127.0.0.1:${world.port}/`)
       await page.waitForFunction(() => document.body.classList.contains('here'), undefined, { timeout: 90_000 })
       const near = depositsNear(home.at, 700).sort((a, b) => Math.hypot(a.at[0] - home.at[0], a.at[1] - home.at[1]) - Math.hypot(b.at[0] - home.at[0], b.at[1] - home.at[1])), noon = new Date(); noon.setHours(Number(said.hour ?? 10), 0, 0, 0)
-      const take = async (d: Deposit, r: number, up: number, fov: number) => {
-        const y = terrain().ground(...d.at), got = await page.evaluate(a => (window as unknown as { shot(...a: unknown[]): Promise<{ url: string; calls: number; triangles: number }> }).shot(...a), [eye(d, r, up).at, [d.at[0], y + (r > 10 ? 0.8 : 0.05), d.at[1]], W, H, fov, noon.getTime()] as const)
+      const take = async (d: Deposit, r: number, up: number, fov: number, when = noon.getTime()) => {
+        const y = terrain().ground(...d.at), got = await page.evaluate(a => (window as unknown as { shot(...a: unknown[]): Promise<{ url: string; calls: number; triangles: number }> }).shot(...a), [eye(d, r, up).at, [d.at[0], y + (r > 10 ? 0.8 : 0.05), d.at[1]], W, H, fov, when] as const)
         if (wrong.length) throw new Error(wrong.slice(0, 2).join('\n').slice(0, 2500))
         console.log(`${d.what} ${d.id} at ${d.at.map(Math.round).join()} ${d.area}, from ${r} m: ${got.calls} calls and ${got.triangles} triangles more`)
         return got.url
@@ -102,11 +107,20 @@ try {
         const rows: string[] = []
         for (const what of kinds) {
           if (said.only && !said.only.split(',').includes(what)) continue
-          const d = near.filter(d => d.what === what).slice(0, 9).map(d => ({ d, bad: eye(d, 5.2, 1.5).bad + eye(d, 26, 2).bad })).sort((a, b) => a.bad - b.bad)[nth]?.d
+          const d = near.filter(d => d.what === what).slice(0, 14).map(d => ({ d, bad: eye(d, 5.2, 1.5).bad + eye(d, 26, 2).bad })).sort((a, b) => a.bad - b.bad)[nth]?.d
           if (!d) { console.log(`no ${what}`); continue }
           rows.push(`<tr><th>${label[what]}</th><td><img src="${await take(d, d.lie === 'vein' ? 4.2 : 5.2, 1.5, 48)}"></td><td><img src="${await take(d, 26, 2, 40)}"></td></tr>`)
         }
         if (rows.length) await flat(`<!doctype html><meta charset="utf-8"><style>body{margin:0;background:#f4f1e8;font:600 19px system-ui;color:#222}table{border-spacing:10px}th{width:150px;text-align:left;vertical-align:middle}img{display:block;width:${W}px;height:${H}px}</style><table><tr><th></th><th>From near</th><th>From a walk away</th></tr>${rows.join('')}</table>`, join(out, `${name}${said.only ? '-some' : ''}.jpg`), 2 * W + 200, rows.length * (H + 10) + 50)
+      }
+      if (!said.only || said.only === 'weather') {
+        const rows: string[] = [], best = (what: RawName) => near.filter(d => d.what === what).slice(0, 9).sort((a, b) => eye(a, 5.2, 1.5).bad - eye(b, 5.2, 1.5).bad)[0]!
+        for (const [name, when] of [['Snow, at midday', 'snow'], ['Rain', 'rain'], ['Night, with a moon', 'night']] as const) {
+          const t = await page.evaluate(w => (window as unknown as { when(w: string): number }).when(w), when), cells: string[] = []
+          for (const what of ['red ochre', 'gravel', 'bitumen'] as const) cells.push(`<td><img src="${await take(best(what), 5.2, 1.5, 48, t)}"></td>`)
+          rows.push(`<tr><th>${name}</th>${cells.join('')}</tr>`)
+        }
+        await flat(`<!doctype html><meta charset="utf-8"><style>body{margin:0;background:#f4f1e8;font:600 19px system-ui;color:#222}table{border-spacing:10px}th{width:150px;text-align:left}img{display:block;width:640px}</style><table><tr><th></th><th>Red ochre</th><th>Gravel</th><th>Bitumen</th></tr>${rows.join('')}</table>`, join(out, 'deposits-weather.jpg'), 2120, 1290)
       }
     } finally { await world.close() }
   }
