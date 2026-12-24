@@ -12,6 +12,7 @@ import { names } from './names.ts'
 import { stream } from './stream.ts'
 import { renewal } from './renew.ts'
 import { lookBack } from './past.ts'
+import { openThings } from './belongings.ts'
 import { openMap } from './map.ts'
 import { earAt, openSound } from './sound.ts'
 import { places } from './known.ts'
@@ -142,7 +143,9 @@ if (eyes) {
     c.getContext('2d')!.drawImage(renderer.domElement, 0, 0, c.width, c.height)
     settle = true
   }
-  const map = openMap({ tile: (how, i, j) => pieces.tile(how, i, j), shown: () => { const v = past.now ?? view; return v && { s: v.state, now: past.now ? v.now : Date.now() + skew, way: past.way, been: past.been } }, fly: (x, z) => { if (!fly.on) { orbit.enabled = false; fly.start(); setFollow(false) } fly.to(x, z) }, back: () => setFollow(true) })
+  const atNow = () => { const v = past.now ?? view; return v && { s: v.state, now: past.now ? v.now : Date.now() + skew, way: past.way, been: past.been } }, flyTo = (x: number, z: number) => { if (!fly.on) { orbit.enabled = false; fly.start(); setFollow(false) } fly.to(x, z) }
+  const map = openMap({ tile: (how, i, j) => pieces.tile(how, i, j), shown: atNow, fly: flyTo, back: () => setFollow(true) })
+  setInterval(openThings({ map, shown: atNow, fly: flyTo }), 500)
   setInterval(refresh, 1000)
   setInterval(renew.look, 1000)
   document.addEventListener('visibilitychange', refresh)

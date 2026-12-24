@@ -393,8 +393,8 @@ test('a row of leaning sticks that is not done says how much of it is open', t =
   w.making.tries.attempt({ action: 'lean', things: ['1 pole', '7 sticks'], idea: 'a shelter' }); settle(t, w)
   carry(w, { vine: 3 }); const f = w.state.built.find(b => b.what === 'frame')!, has = (n: number) => { w.state.built = w.state.built.map(b => (b.what === 'frame' ? { ...b, left: f.work * (1 - n / 10), mix: { ...b.mix, lean: { ...b.mix.lean!, has: n } } } : b)); return tie() }
   const tie = () => { const says = w.making.tries.attempt({ action: 'tie', things: ['3 vines'], on: 'row of leaning sticks', idea: 'a roof of sticks tied together to shed rain' }); w.state.activity = { kind: 'idle' }; return says }
-  assert.match(has(7), /is not done\. All the sticks here are in it already\. There are wide gaps in it\.$/)
-  assert.match(has(9), /in it already\. Only a narrow gap is left in it\.$/)
+  assert.match(has(7), /is not done\. All the sticks here are in it already\. There are wide gaps in it\. It takes sticks or poles\.$/)
+  assert.match(has(9), /in it already\. Only a narrow gap is left in it\. It takes sticks or poles\.$/)
 })
 
 test('he hits a thing that he found with a stone, and hears what is true', t => {

@@ -45,6 +45,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
    "how": [
     "Everything he does happens somewhere. The ground says where he can walk: not on steep banks, not in deep water. Through a ford he can walk.",
     "His way goes from piece to piece of the endless land, and round each tree and each thing that he built. A long walk goes in parts of about 110 m. The way is planned once and stays the same for the whole walk, so he never goes back and forth.",
+    "While somebody looks in, he thinks about every 25 seconds, and else every two minutes. Between two thoughts he then walks some steps round and comes back to the same spot, turned as before, so all that he knows about what lies near him stays true. It costs nothing, and it is no act: no event, no memory.",
     "The search for a way runs in small steps, and other work runs between them. For a far goal he can stand for some seconds first. The land round him is made ready before he needs it. When a goal is closed in all round, he goes as near as he can.",
     "Things that stand out are landmarks: a lake, a pool, a river, a ford, a cave, a great tree, tall rocks, thick pines, berry bushes, a clay bank and long grass. They come from the land, so the same piece always has the same ones.",
     "The program looks only at the land near a point, and keeps only the last pieces that somebody used. So a far walk does not make it slow.",
@@ -304,6 +305,10 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
    "how": [
     "Each thing has rules, not a recipe: what is long and stiff can stand, what bends can bind, what is wet can stick. So different materials can lead to the same thing.",
     "What he does and what he holds decide first what can come of it. His own words choose between those things: the thing that he names, and then looser words. When nothing fits, he is told what the material did.",
+    "He knows from the start what a grown one knows: how a stone gets an edge, what binds, what leaning sticks need, what keeps the rain out, what a house stands on, how a fire begins and how food keeps. It is one short text of facts and goes with every thought. A test does what each sentence says, so none of them can be untrue.",
+    "When enough lies in his paws and beside him for something that he has never made, he notices what it could be: \"The sharp stone, the stick and the vine could hold together. It would have an edge on a handle.\" One thing at a time, a new one first, some hours apart, and never in the dark, in danger, or when it is not possible there with his tools.",
+    "Many words mean the same act: bind, attach and lash are to tie, prop is to lean, and thatch and cover are to spread. A small thing that he does not name goes with it when it lies there: the edge that cuts, the second stone for a spark, the pole for the hole.",
+    "When a try almost works, he hears which kind of part is not there, and if only a little, a good part or most of it is missing. Stones or vines on his shelter change nothing, and then he hears what the shelter still lacks.",
     "Grass that he weaves is a mat, and leaves that he spreads are a bed. Both are the same soft place, and a mat is no second one. While it is thin, he is told that he feels the ground through it.",
     "Wood for a fire that does not burn yet lies in a heap, and he can take it again. Only wood on other wood gets hot, so he is told when his wood rubs on something soft or on stone.",
     "A new thing goes to the nearest place that is nearly flat, and on a slope only when there is no flat one in reach. A mat, leaves, heaps and what lies on the ground follow the slope.",
@@ -317,6 +322,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "Digging without an idea only looks what is in the ground. Out of season the roots are soft and brown, and a walk to food that is gone ends with that fact. When he took the last of it some days ago he can walk there again and look. A long sentence is never the name of a thing, and sticks for the gap of the shelter go to the shelter.",
     "When he cannot take a thing, he is told why: it is a part of his bed, or the nearest that he has seen is some way off. Food and other things that he laid down himself he remembers, also far away: \"You once laid 3 handfuls of nuts down far away, behind you.\"",
     "When a part of a house is not done and nothing here fits in it any more, he hears how much of it is open: a narrow gap, wide gaps, or most of it.",
+    "What he has begun and not finished stays in his sight. When he is near it, he is told what of it stands, what is missing against rain and wind, what the next part takes, and if he has that with him or beside it.",
     "His nose tells him what a food smells like. Some hours after he ate a thing for the first time, he knows that it did him no harm, or he was ill. That stays with him for life, and he is told it when the same food is near.",
     "Of all that he ate and was well after, what filled him best stands beside the food that he sees, until he cooks in a pot. A bird that he looks at in the grass picks things that are too small for him. When he digs in the wet ground at the water, or under a log or old bark, he can find one to three grubs. They fill him little, and the place needs a day. Dry ground has none, and frozen ground has none. He hears if the ground is wet, dry, loose or frozen. A small thing can lie at the edge of his bed. When he says how many he eats, he eats no more than that. Something soft that he lays on a thin bed makes it thicker. Reeds, grass, ferns or bark that he lays on a roof of leaves take the place of the leaves, so a poor roof can become a close one. When he sleeps in the cold without a bed, he wakes and knows that the cold came up from the ground, and also that it rained or snowed on him when it did. A bed that is only begun keeps away a part of the cold.",
     "He feels in his belly if a meal was small or large, and when a small one is gone again after some hours.",
@@ -326,6 +332,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "needs": "gives purpose, food and calm",
     "land": "what he builds stands there and is in the way",
     "feelings": "a finished thing makes him proud",
+    "thoughts": "what he knows of making, what his things could become and what he has begun reach him in words",
     "window": "you see it, and read a text that he leaves open"
    },
    "files": [
@@ -337,6 +344,9 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "src/web/page.ts",
     "src/shared/craft.ts",
     "src/server/trying.ts",
+    "src/server/begun.ts",
+    "src/server/could.ts",
+    "src/server/knows.ts",
     "src/web/goods.ts"
    ],
    "state": "built",
@@ -354,6 +364,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
    "what": "He wakes up on the grass on an early spring morning, with nothing. He finds materials, tries things out and builds his home part by part.",
    "how": [
     "No list of recipes reaches him. He sees what holds, what falls down and why.",
+    "A house that he has begun stays his house until it has a roof. When he digs a hole for a post at another spot, he sees that his house does not stand there, and where it stands. Only when he says that he wants a new or another house, a second one begins. The wood of a roof can lie on the beams before the reeds come.",
     "A home is made of parts: posts, beams, walls, roof halves, floor and door, at the place that he chooses. Work goes on over days, and he can stop and go on. Rain, tiredness and bad tools make it slow. Storms and snow wear the parts out, and he can mend them.",
     "Rain, wind and cold come in where a part is missing. The cave is dry too.",
     "A fire takes only so much wood. What does not go in stays with him, and a fire beside him does not burn what he builds with.",
@@ -515,9 +526,9 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
    "id": "thoughts",
    "group": "mind",
    "name": "Thoughts",
-   "what": "Claude Haiku 5.5. About every 2 minutes he gets what he sees, feels and hears, and decides.",
+   "what": "Claude Haiku 5.5. About every 2 minutes he gets what he sees, feels and hears, and decides. With LONG_THOUGHTS=on, Claude Sonnet 5.6 thinks with him at a few moments of the day.",
    "how": [
-    "His first text is: \"Your name is Kåre. You can do whatever you want. You have the body of a raccoon, with dark grey fur, a ringed tail and paws that feel every small thing. You walk on two legs, you think and speak, and your paws can hold and make things. You live outside, between trees, grass and water. Your body needs water, food, warmth and sleep. Your days are your own. What reaches you is what you see, hear, smell, feel and remember yourself, and somebody else speaks only where it says so. What you do not say out loud is only a thought. It makes no sound, and nobody waits for it. The year goes round: spring, summer, autumn, winter, and then spring again. In winter it is cold, snow lies on the ground, and almost nothing grows. Everything that lives gets old and dies one day: the trees, the animals, and you too. A body without water, food or warmth dies much sooner. What comes after death, nobody has told you.\"",
+    "His first text is: \"Your name is Kåre. You can do whatever you want. You have the body of a raccoon, with dark grey fur, a ringed tail and paws that feel every small thing. You walk on two legs, you think and speak, and your paws can hold and make things. You live outside, between trees, grass and water. Your body needs water, food, warmth and sleep. Your days are your own. What reaches you is what you see, hear, smell, feel and remember yourself, and somebody else speaks only where it says so. What you do not say out loud is only a thought. It makes no sound, and nobody waits for it. The year goes round: spring, summer, autumn, winter, and then spring again. In winter it is cold, snow lies on the ground, and almost nothing grows. Everything that lives gets old and dies one day: the trees, the animals, and you too. A body without water, food or warmth dies much sooner. What comes after death, nobody has told you. A dark smooth stone, hit with another hard stone, can break to a sharp edge. Vines and rope bind well, and long grass, reeds and bark less firmly. A sharp stone bound to a short stick is an axe, and on a long pole it is a spear, good for fish. An edge takes branches and bark from a tree. A stick cut to a point opens the earth. Vines or reeds woven round and round become a basket that holds more than two paws. Reeds, vines or sticks woven to a cage in shallow water catch fish by themselves. Sticks that lean need a long, strong pole or log at the top, or they slide apart. Loose leaves on them let the rain through, and thick reeds, long grass, ferns or bark keep most of it out. A house stands on posts in dug holes, one at each corner. Beams bound across the posts carry the roof: sticks or poles, and bark, reeds, ferns or long grass over them. Walls and a door keep the wind out, and a floor the wet ground. Fire begins with a spark from a dark smooth stone on another hard stone, or with wood rubbed on wood. It needs something dry and fine, then wood, and often many tries. In rain, or with damp things, it does not begin. Fire makes roots and fish better food. Fruit, berries, mushrooms and fish dried in sun or smoke keep for long, and nuts always do.\"",
     "There is no other instruction. All that follows is facts.",
     "He knows what body he has, and also that he thinks, speaks and makes things. So he does not have to invent a body, and he does not play an animal from a book.",
     "Each act has a place for what is in his head while he does it. Without it he told what he did, like a report. Only you see these thoughts, on the admin page.",
@@ -526,7 +537,13 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "He rests about two minutes between two thoughts. While somebody has the window open, it is less than one minute, so there is more to see. A hidden tab does not count, and he is not told about it.",
     "A long conversation starts again from his memory, so it stays cheap. Only what came after its beginning counts, because a late life begins with more to remember. What came of his last acts goes over into the new one.",
     "When Claude gives no good answer (no contact, a refusal, or an answer that was cut), it is our fault and not his: his body waits, the next try comes later each time, and all that he was not told comes again.",
-    "Words that Claude refused to answer are not sent again. They stay in the log, and he is told nothing about it."
+    "Words that Claude refused to answer are not sent again. They stay in the log, and he is told nothing about it.",
+    "The long thoughts are off, and LONG_THOUGHTS=on turns them on. In two test lives of about five of his days, the one without them built more and cost half as much. That is only one life of each kind.",
+    "Two moments count more than others: the first thought after a whole night, and when he is stuck. Then the same request goes to Claude Sonnet 5.6, the model of his nights, and it gets more room to think. It is the same conversation with the same acts, so it is still his own mind. He is not told about it.",
+    "He is stuck when something did not work in three thoughts in a row and he made nothing in between, or when he is well and made nothing that lasts in four of his hours. Nobody may be speaking to him at that moment.",
+    "This happens in the morning and at most three more times in one of his days, with two of his hours between two times. The count is in the log, so a restart does not begin it again. It does not happen when its dearest answer would bring the money of the day over nine tenths of the limit. When it fails, is refused, is cut or says nothing, Haiku thinks at once.",
+    "Sonnet can read the thinking of Haiku. Haiku cannot read the thinking of Sonnet, and the API leaves it out without a fault. So what goes on from a long thought is what he said, what he did and the plan that he wrote. Nothing in the conversation is changed.",
+    "The admin page shows which model had each thought, and why."
    ],
    "to": {
     "acts": "he decides what to do",
@@ -537,7 +554,8 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
    },
    "files": [
     "src/server/mind.ts",
-    "src/server/talk.ts"
+    "src/server/talk.ts",
+    "src/server/long.ts"
    ],
    "state": "built"
   },
@@ -610,7 +628,8 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "The page behind the scenes has a list of his nights: each moment that was stored, joined or let go, with the reason, and the dream. This is in the log and never comes to him.",
     "The dream gets only what he really did, from the whole day. When an act did not work, the answer of the world stands behind the thought that went with it, so a plan does not become a memory. When a dream fails, it is tried again later in the same night, with at most three answers that cost money.",
     "Another model can dream: set DREAM_MODEL. Its cost counts in the same daily limit. When its answer is bad, or when it cannot be reached two times, the model of the day dreams. When that fails too, he wakes up without a dream and keeps his memories, his wishes and his text about himself as they were.",
-    "The dream is a question of its own. No thinking goes from one model to the other."
+    "The dream is a question of its own. No thinking goes from one model to the other.",
+    "The dream gets his plan and what he has begun. It can change the plan, make one for a new wish, and say what he works on."
    ],
    "to": {
     "memory": "decides what stays",
@@ -639,7 +658,10 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "A season is a time too. \"Before winter\" comes back half a season before the winter, or later in the autumn when he made the wish late. \"When spring comes\" comes back on the first morning of spring.",
     "The same words are the same wish. When he says them again with another time, the new time counts.",
     "A wish ends when it came true, when it could not be, or when he lets it go. Only one that came true lifts him.",
-    "When he carries 7 and his body needs something now, that wish takes the place of the oldest one that is not about his body. He is told which one goes."
+    "When he carries 7 and his body needs something now, that wish takes the place of the oldest one that is not about his body. He is told which one goes.",
+    "A wish can have a plan in his own words: the wish is what he wants to have in the end, and the plan has at most eight steps to it. He writes it with the wish, changes it, and says which steps are done. Nobody checks that, and the text says that he called it done.",
+    "At most one plan is what he works on now. A plan for another wish waits, and he can go back to it. When the wish ends, its plan ends too.",
+    "He sees this plan, with the first step that is not done, at the start of each conversation and again after three of his hours. He does not see it at each thought, so that it is no list that he only says again and again. What he has begun and does not see from where he is stands beside it."
    ],
    "to": {
     "thoughts": "an open wish comes back to him",
@@ -825,6 +847,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "When the world is put back to an older moment, the record goes on and says which time was taken back.",
     "Days on which the computer was off have no record. The way forward or back goes over them to the next day that has one.",
     "The map shows the ground, what he built, the way he walked today and the names of the places. A click flies there. The large map shows what he knows, with mist over the rest, or all the land, from 50 m to 2600 m wide. While it shows only what he knows, it says so.",
+    "\"Things\" shows what he has on him, what lies in the world and where, and what he has built, with a dot for each on a map. A press on one takes the camera there. It works in the past too.",
     "It only looks. He does not know about it."
    ],
    "to": {
@@ -838,6 +861,8 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "src/web/past.ts",
     "src/web/progress.ts",
     "src/web/map.ts",
+    "src/web/belongings.ts",
+    "src/shared/belongings.ts",
     "src/web/known.ts",
     "tools/made-life.ts"
    ],
@@ -862,7 +887,10 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "At the limit he rests until midnight.",
     "What is the same in each request (his acts, the first text, and the conversation up to now) comes from the cache of Claude, and that costs a tenth.",
     "A request that gets no answer in time, or whose line breaks, counts too, with a guess of its cost.",
-    "Measured in a trial life of two of his days, without pictures: about 16 cents for one of our days, with three of his nights in it. Half of that is the dreams."
+    "Measured in a trial life of 13 of his days, before the long thoughts: about 6.5 cents for one of his days, or 20 cents for one of our days. Half of that is the dreams.",
+    "With LONG_THOUGHTS=on, measured in a test life of four and a half of his days: eleven long thoughts cost about 2 cents each, and one of his days cost about 11 cents. Without them it was about 5 cents.",
+    "A long thought puts nothing into the cache, because nobody would read it there in time. The cache of Haiku is its own and stays as it is.",
+    "When the line breaks in a long thought, it counts as the longest answer. So the limit holds with both models."
    ],
    "to": {
     "thoughts": "no money, no thought"
@@ -948,7 +976,8 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
    "how": [
     "Your home lab reads numbers from him, never his words or names, and sends you a message: he does not think, he runs without his mind, the money is gone, he is unhappy for a whole day, he is in danger, he is dying, he is near the end of a long life, he came back from a copy, his life cannot be saved, or a copy is missing.",
     "The second copy lies on another disk and is read again after each copy.",
-    "The trial life runs 10 of his days in about an hour, with visitors from a script, and writes a report. It shows if survival is fair before the real life begins."
+    "The trial life runs 10 of his days in about an hour, with visitors from a script, and writes a report. It shows if survival is fair before the real life begins.",
+    "With plans=off the model of the night never thinks by day in a trial life, so that two lives can be compared. His plans for his wishes stay."
    ],
    "to": {
     "revisions": "copies them to another place",

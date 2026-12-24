@@ -1,7 +1,8 @@
-/** npm run trial <new folder> [days=10] [dollars=1] [gap=120] [visitors=file.json]   lets a test raccoon live there, faster than time
+/** npm run trial <new folder> [days=10] [dollars=1] [gap=120] [visitors=file.json] [plans=off]   lets a test raccoon live there, faster than time
  *  npm run trial <the same folder> [days=...] [dollars=...]                           goes on where it stopped
  *  npm run trial report <folder>                                                     writes the report again
  *  npm run trial look <folder>                                                       opens a window on a copy of it, to look back at his days
+ *  plans=off: the model of the night never thinks by day, so that two trials can be compared.
  *  gap: seconds between two thoughts. dollars: the most that this folder may cost in all. Ctrl+C stops after the thought that is running. */
 import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import type { Server } from 'node:http'
@@ -10,7 +11,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve, sep } from 'node:path'
 import Anthropic from '@anthropic-ai/sdk'
 import { admin } from '../src/server/admin.ts'
-import { ANSWER, hasPrice, priceOf, Purse, sizeOf } from '../src/server/cost.ts'
+import { ANSWER, hasPrice, priceOf, Purse, sizeOf, worst } from '../src/server/cost.ts'
 import { Eyes } from '../src/server/eyes.ts'
 import { Journal, type Step } from '../src/server/journal.ts'
 import { load, save } from '../src/server/keep.ts'
@@ -29,7 +30,7 @@ import { Virtual } from './virtual.ts'
 export type Visit = { day: number; hour: number; name: string; says?: string[]; letter?: string; without?: string[]; test?: { about: string; expect?: string[]; never?: string[] } }
 /** What the trial itself must know to go on later. */
 export type Trial = {
-  start: number; now: number; days: number; dollars: number; gap: number; model: string; dreams?: string
+  start: number; now: number; days: number; dollars: number; gap: number; model: string; dreams?: string; long?: false // long: false when the model of the night never thinks by day
   spent: number; seconds: number; failed: number // seconds: of real time. failed: requests and pictures
   visits: Visit[]; said: { visit: number; line: number; at: number }[]; unsent?: true; ended: string
   died?: string // why his life ended, when it did
@@ -63,7 +64,7 @@ export async function liveTrial({ dir, trial, client, see, dist, port = 0, stop 
   // The most that one request can cost: a long conversation that is not in the cache yet, and the longest answer.
   const most = (model: string) => priceOf(model, { input_tokens: 30_000, output_tokens: 6000, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, cache_creation: null } as Anthropic.Usage) * 1.5
   // A dream is one request of its own, so its real size is known. An answer of 2000 tokens is twice the longest dream so far.
-  const costs = (p: Parameters<Client['messages']['create']>[0]) => p.output_config?.format ? priceOf(p.model, { input_tokens: sizeOf(p) * 1.3, output_tokens: ANSWER, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, cache_creation: null } as Anthropic.Usage) : most(p.model)
+  const costs = (p: Parameters<Client['messages']['create']>[0]) => p.output_config?.format ? priceOf(p.model, { input_tokens: sizeOf(p) * 1.3, output_tokens: ANSWER, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, cache_creation: null } as Anthropic.Usage) : p.model !== trial.model ? worst(p) : most(p.model)
   let used = false // the next request does not fit in the money: the trial ends, and he does not live on without his dreams
   const wrong: Record<string, number> = {} // failures in a row, for each kind
   let mind: Mind | undefined, trouble = '', thoughts = 0
@@ -95,7 +96,7 @@ export async function liveTrial({ dir, trial, client, see, dist, port = 0, stop 
     if (v.now - pictured > 6 * HOUR) writeFileSync(join(dir, 'pictures', `${pictured = v.now}.jpg`), jpg) // some for the report
     return jpg
   }
-  mind = new Mind({ world, client: careful, purse, see: look, name: process.env.RACCOON_NAME, model: trial.model, dreams: trial.dreams, gap: trial.gap * 1000, memory, journal })
+  mind = new Mind({ world, client: careful, purse, see: look, name: process.env.RACCOON_NAME, model: trial.model, dreams: trial.dreams, long: trial.long !== false && (usd => trial.spent + usd <= trial.dollars), gap: trial.gap * 1000, memory, journal })
   world.on('change', () => { trial.now = clock.now() })
 
   const bars = () => {
@@ -160,7 +161,7 @@ if (import.meta.main) {
   const stop = (why: string): never => { console.error(why); process.exit(1) }
   const args = process.argv.slice(2), ask = Object.fromEntries(args.filter(a => a.includes('=')).map(a => [a.slice(0, a.indexOf('=')), a.slice(a.indexOf('=') + 1)])), words = args.filter(a => !a.includes('='))
   const again = words[0] === 'report', look = words[0] === 'look', folder = words[again || look ? 1 : 0], env = process.env
-  if (!folder || words.length > (again || look ? 2 : 1) || Object.keys(ask).some(k => !['days', 'dollars', 'gap', 'visitors'].includes(k))) stop('Use: npm run trial <new folder> [days=10] [dollars=1] [gap=120] [visitors=file.json], or: npm run trial report <folder>, or: npm run trial look <folder>')
+  if (!folder || words.length > (again || look ? 2 : 1) || Object.keys(ask).some(k => !['days', 'dollars', 'gap', 'visitors', 'plans'].includes(k)) || !['on', 'off', undefined].includes(ask.plans)) stop('Use: npm run trial <new folder> [days=10] [dollars=1] [gap=120] [visitors=file.json] [plans=off], or: npm run trial report <folder>, or: npm run trial look <folder>')
   const dir = resolve(folder!), file = join(dir, 'trial.json'), dist = join(root, 'dist')
   const number = (k: string, or: number) => { const n = Number(ask[k] ?? or); return n > 0 && Number.isFinite(n) ? n : stop(`${k} must be a number above 0.`) }
   try { checkFolder(dir) } catch (e) { stop((e as Error).message) }
@@ -177,10 +178,11 @@ if (import.meta.main) {
     if (!existsSync(join(dist, 'main.js'))) stop('Run "npm run build" first. He sees through the page.')
     const start = Date.now() + until(7.5, Date.now()), old = load<Trial | null>(file, null)
     if (old && (ask.visitors || (ask.gap && Number(ask.gap) !== old.gap))) stop('A trial goes on with the same visitors and the same gap.')
+    if (old && ask.plans && (ask.plans === 'off') !== (old.long === false)) stop('A trial goes on with or without the long thoughts, as it began.')
     const model = old?.model ?? env.MODEL ?? 'claude-haiku-5-5'
     const dreams = old ? old.dreams : (env.DREAM_MODEL ?? 'claude-sonnet-5-6')
     for (const m of [model, dreams ?? model]) if (!hasPrice(m)) stop(`No price for the model "${m}".`)
-    const trial: Trial = { ...(old ?? { start, now: start, model, dreams, gap: number('gap', 120), spent: 0, seconds: 0, failed: 0, said: [], visits: checkVisits(JSON.parse(readFileSync(ask.visitors ?? join(import.meta.dirname, 'visitors.json'), 'utf8'))) }), days: number('days', old?.days ?? 10), dollars: number('dollars', old?.dollars ?? 1), ended: '' }
+    const trial: Trial = { ...(old ?? { start, now: start, model, dreams, ...(ask.plans === 'off' && { long: false as const }), gap: number('gap', 120), spent: 0, seconds: 0, failed: 0, said: [], visits: checkVisits(JSON.parse(readFileSync(ask.visitors ?? join(import.meta.dirname, 'visitors.json'), 'utf8'))) }), days: number('days', old?.days ?? 10), dollars: number('dollars', old?.dollars ?? 1), ended: '' }
     if (old?.died) { console.log(`His life has ended: ${old.died}. It does not go on.`); write(); process.exit(0) }
     mkdirSync(dir, { recursive: true }); save(file, trial)
     let enough = false

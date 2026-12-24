@@ -16,7 +16,7 @@ export const SPEED = 0.55 // metres each second
 export type Item = { id: string; name: string; x: number; z: number; on?: string; slot?: number; came?: number; mine?: true; what?: string } // came: when it arrived. mine: he picked it up, so it stays. what: which food it is, when it is no fruit
 export type Activity =
   | { kind: 'idle'; start?: number } // start: since when he stands there
-  | { kind: 'walk'; path: Pt[]; start: number; to: string; relief?: true; tempo?: number; soft?: true; before?: number; goal?: Pt; near?: number } // relief: it goes behind a tree by itself. before: metres of the same walk before this part. goal: the end of a long walk, when this path is only a part of it. near: from before, and not used any more
+  | { kind: 'walk'; path: Pt[]; start: number; to: string; relief?: true; tempo?: number; soft?: true; before?: number; goal?: Pt; near?: number; about?: true } // about: some steps round while he thinks, back to the same spot. relief: it goes behind a tree by itself. before: metres of the same walk before this part. goal: the end of a long walk, when this path is only a part of it. near: from before, and not used any more
   | { kind: 'rest'; start: number; until: number; deep?: true; on?: string } // deep: a voice does not end it. on: the seat, a thing he built
   | { kind: 'sleep'; start: number; until: number; bed: boolean; on?: string; short?: number } // on: the bed that he made. short: hours of sleep that the cold or the rain took from him
   | { kind: 'eat'; start: number; until: number; what: string; dish?: string; food: number; drink: number; ill?: true }

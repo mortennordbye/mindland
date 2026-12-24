@@ -9,6 +9,7 @@ export type Talk = {
   at: number; system: string; tools: Anthropic.Tool[]; talk: Anthropic.MessageParam[]; results: Anthropic.ToolResultBlockParam[]; told: number[]; known: string[]; lines: string[]; day: number
   before: string[] // what came of his last acts in the conversation before this one, when he has not been told yet
   began?: number // tokens in its first request. Older files do not have it
+  planned?: number; tries?: number // when he last saw his plan, and thoughts in a row in which something did not work. Older files do not have them
 }
 
 /** What came of the acts of the last answer, in words, for a conversation that starts again. That nobody heard his words to himself says nothing without them. */

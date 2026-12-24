@@ -59,7 +59,7 @@ export function openMetrics(o: MetricParts): Server {
     last = s.id
     if (s.kind === 'thought') { if (!s.stop || s.stop === 'tool_use' || s.stop === 'end_turn') count.thoughts++ } // a refused or cut answer is no thought. It is counted as a failed one
     else if (s.kind === 'dream') count.dreams++
-    else if (s.kind === 'trouble') count[s.text?.startsWith('A dream') ? 'badDreams' : 'failed']++
+    else if (s.kind === 'trouble' && !s.long) count[s.text?.startsWith('A dream') ? 'badDreams' : 'failed']++
   })
   const text = () => {
     const { purse } = o, now = world.now(), s = live(world.state, now), n = needs(s, now), { happy: _, ...bars } = n, a = s.activity, death = deathOf(o.dir), steps = journal.steps, memory = process.memoryUsage()

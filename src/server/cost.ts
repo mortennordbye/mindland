@@ -32,12 +32,16 @@ export function sizeOf(body: Parameters<Client['messages']['create']>[0]): numbe
   const text = JSON.stringify([body.system, body.tools, body.messages], (_, v) => (v?.type === 'image' ? (pictures++, 0) : v))
   return Math.ceil(text.length / 4) + pictures * PICTURE
 }
+/** The most that this request can cost: nothing of it in the cache, and the longest answer. */
+export const worst = (body: Parameters<Client['messages']['create']>[0]) => priceOf(body.model, { input_tokens: sizeOf(body) * 1.3, output_tokens: body.max_tokens } as Anthropic.Usage)
+/** An answer of the usual length is for one with little thinking. With more, nobody knows, so it counts as the longest one. */
+const answerOf = ({ output_config, max_tokens }: Parameters<Client['messages']['create']>[0]) => ((output_config?.effort ?? 'low') === 'low' ? ANSWER : max_tokens)
 export const counted = (client: Client, purse: Pick<Purse, 'pay'>): Client => ({
   messages: { async create(body) {
     try { return await client.messages.create(body) } catch (e) {
       if (e instanceof APIConnectionError && sent(e)) {
         const all = sizeOf(body), keep = body.cache_control // what goes into the cache costs more
-        purse.pay(priceOf(body.model, { input_tokens: keep ? 0 : all, cache_creation_input_tokens: keep ? all : 0, cache_creation: { ephemeral_1h_input_tokens: keep?.ttl === '1h' ? all : 0 }, output_tokens: ANSWER } as Anthropic.Usage))
+        purse.pay(priceOf(body.model, { input_tokens: keep ? 0 : all, cache_creation_input_tokens: keep ? all : 0, cache_creation: { ephemeral_1h_input_tokens: keep?.ttl === '1h' ? all : 0 }, output_tokens: answerOf(body) } as Anthropic.Usage))
       }
       throw e
     }

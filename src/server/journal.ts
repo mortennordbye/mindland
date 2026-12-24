@@ -19,6 +19,7 @@ export type Step = {
   night?: Night // what a sleep did with each moment of his day
   usd?: number; model?: string; stop?: string | null; tokens?: { new: number; cached: number; out: number }
   first?: boolean // a new conversation starts here
+  long?: 'morning' | 'stuck' // the model of the night thought with him by day, or tried to, and why
 }
 /** The raw text of a request and its answer, without pictures. It is large, so it is only on disk, in one file a day. A file older than 2 days is packed. */
 export type Raw = { id: number; sent: unknown; answer: unknown }

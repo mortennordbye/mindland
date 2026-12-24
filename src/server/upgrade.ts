@@ -47,6 +47,8 @@ export const STEPS: readonly Step[] = [
   files => { const s = files['world.json']; s.back ??= []; s.glow ??= 0 },
   // 2 to 3: his sleep stores the day. All that he remembers from before counts as stored, and the sleeps from before are over.
   files => { const s = files['world.json'], m = files['memory.json']; if (m) { m.slept ??= s.body?.at ?? 0; m.waited ??= s.away ?? 0 } },
+  // 3 to 4: a wish can have a plan, and the log says when the model of the night thought by day. An old life has no plan, so there is nothing to fill in.
+  () => {},
 ]
 /** The version of a life that this program writes. */
 export const VERSION = STEPS.length

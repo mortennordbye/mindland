@@ -39,6 +39,7 @@ const FILTERS: [string, Kind[]][] = [['All', []], ['To himself', ['self', 'thoug
 let filter: Kind[] = []
 const steps = new Map<number, StepView>()
 
+const planOf = (i: Record<string, unknown>) => (i.steps ? `. His plan: ${[i.steps].flat().join('; ')}` : '')
 function linesOf(s: StepView): [Kind, string][] {
   if (s.kind === 'event') return [['did', s.text ?? '']]
   if (s.kind === 'night') { const n = (...f: string[]) => s.night!.lines.filter(l => f.includes(l.fate)).length; return [['kept', `After his sleep: ${n('stored')} stored, ${n('joined')} joined, ${n('faint')} weak, ${n('gone')} let go. See Nights.`]] }
@@ -61,8 +62,8 @@ function linesOf(s: StepView): [Kind, string][] {
     if (d.ok === false) out.push(['not', `${d.name.replaceAll('_', ' ')}: ${d.result}`])
     else if (d.name === 'say') out.push(['said', t('words')])
     else if (d.name === 'talk_to_yourself') out.push(['self', t('words')])
-    else if (d.name === 'wish') out.push(['wish', `${t('wish')}${i.when ? ` (${t('when')})` : ''}`])
-    else if (d.name === 'change_wish') out.push(['wish', `Wish ${t('number')}: ${[t('wish'), t('when'), t('end')].filter(Boolean).join(', ')}. ${d.result ?? ''}`])
+    else if (d.name === 'wish') out.push(['wish', `${t('wish')}${i.when ? ` (${t('when')})` : ''}${planOf(i)}`])
+    else if (d.name === 'change_wish') out.push(['wish', `Wish ${t('number')}: ${[t('wish'), t('when'), t('end')].filter(Boolean).join(', ')}${planOf(i)}. ${d.result ?? ''}`])
     else if (d.name === 'choose_name') out.push(['self', `My name is ${t('name')}.`])
     else if (d.name === 'remember') out.push(['kept', t('memory')])
     else if (d.name === 'feel') out.push(['self', `I feel ${t('feeling')}. ${t('why')}`])
@@ -74,10 +75,13 @@ function linesOf(s: StepView): [Kind, string][] {
   return out
 }
 
+/** "claude-haiku-5-5" is "Haiku 5.5". When the model of the night thought by day, it says why. */
+const nameOf = (s: StepView) => { const [, name = '', of = ''] = /^claude-([a-z]+)-([\d-]+)$/.exec(s.model ?? '') ?? []; return [name ? `${name[0]!.toUpperCase()}${name.slice(1)} ${of.replaceAll('-', '.')}` : s.model ?? '', s.long === 'morning' ? 'after the night' : s.long ? 'because he was stuck' : ''].filter(Boolean).join(', ') }
 function article(s: StepView): HTMLElement | null {
   const lines = linesOf(s).filter(([k]) => !filter.length || filter.includes(k))
   if (!lines.length) return null
   const head = el('header', '', el('span', '', `Day ${s.day}, ${s.clock}`), el('span', 'f', [s.feeling, s.mood].filter(f => f !== '').join(', ')))
+  if (s.model) head.append(el('span', '', nameOf(s)))
   if (s.usd !== undefined) { const b = el('button', '', `${money(s.usd)}, sent text`); b.onclick = () => { page('raw'); picked = s.id; void raw() }; head.append(b) }
   return el('article', '', head, ...lines.map(([k, t]) => el('p', `line ${k}`, el('b', '', KINDS[k]), el('span', '', t))))
 }
@@ -150,7 +154,7 @@ async function wishes() {
   if (!ok()) return
   const part = (name: string, is: Wish['is'], none: string) => {
     const some = list.filter(w => w.is === is)
-    return [el('h2', '', name), ...(some.length ? some.map(w => el('div', 'item', el('p', 'own', w.text), el('small', '', `Since day ${w.day}, ${w.clock}${w.end ? `. Ended on day ${w.end.day}, ${w.end.clock}` : ''}${w.when ? `. For: ${w.when}` : ''}${w.back && !w.end ? `. Comes back on day ${w.back.day}, ${w.back.clock}` : ''}`))) : [el('p', 'q', none)])]
+    return [el('h2', '', name), ...(some.length ? some.map(w => el('div', 'item', el('p', 'own', w.text), ...(w.plan && then === undefined ? [el('p', '', w.works ? 'He works on this now. His plan:' : is === 'open' ? 'He has a plan that waits:' : 'His plan was:'), ...w.plan.map((p, i) => el('p', p.done ? 'q' : '', `${i + 1}. ${p.text}${p.done ? ' (done)' : ''}`))] : []), el('small', '', `Since day ${w.day}, ${w.clock}${w.end ? `. Ended on day ${w.end.day}, ${w.end.clock}` : ''}${w.when ? `. For: ${w.when}` : ''}${w.back && !w.end ? `. Comes back on day ${w.back.day}, ${w.back.clock}` : ''}`))) : [el('p', 'q', none)])]
   }
   $('wishes').replaceChildren(...part('What he wants', 'open', 'Nothing now. Only he writes here.'), ...part('Came true', 'done', 'Nothing yet.'), ...part('Let go', 'dropped', 'Nothing yet.'))
 }

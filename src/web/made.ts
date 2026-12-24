@@ -189,7 +189,7 @@ type Flower = (name: string) => { g: THREE.BufferGeometry; m: THREE.Material }[]
 type One = { id: string; key: string; make: (all: Parts) => void; front?: boolean }
 type Set = { key: string; all: THREE.Group; front: THREE.Group; home?: Home }
 /** How much of a part is done now, with the work that he does at this moment. */
-export const doneNow = (b: Built, a: State['activity'], now: number) => (a.kind === 'work' && a.id === b.id && b.work ? 1 - Math.max(0, b.left - (Math.max(0, Math.min(now, a.until) - a.start) / HOUR) * a.rate) / b.work : done(b))
+export const doneNow = (b: Built, a: State['activity'], now: number) => (b.what === 'roof' && b.left === b.work && !b.mix.cover ? 0.07 /* only its wood lies there */ : a.kind === 'work' && a.id === b.id && b.work ? 1 - Math.max(0, b.left - (Math.max(0, Math.min(now, a.until) - a.start) / HOUR) * a.rate) / b.work : done(b))
 
 /** Everything that he makes and uses with his paws. Each home, all other things and all heaps are some meshes, one for each material, and are made again only when they look different. */
 export class Made {

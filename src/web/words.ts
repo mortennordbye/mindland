@@ -11,7 +11,7 @@ export function doing(s: State, sitting = false): string {
   const a = s.activity, name = (id: string) => { const b = s.built.find(b => b.id === id); return b ? (b.site && ['wall', 'roof'].includes(b.what) ? `${b.side} ${b.what === 'roof' ? 'half of the roof' : b.what}` : b.name) : 'work' }
   if (s.died) return `Dead, of ${s.died.why}`
   switch (a.kind) {
-    case 'walk': return `Walking to ${a.to}`
+    case 'walk': return a.about ? 'Walking about' : `Walking to ${a.to}`
     case 'rest': return `Resting ${a.on ? `on the ${name(a.on)} ` : ''}until ${clockTime(a.until)}`
     case 'sleep': return `Asleep${a.on ? ` in the ${name(a.on)}` : ''} until about ${clockTime(a.until)}`
     case 'toilet': return a.on ? 'At the latrine' : 'Behind a tree'
