@@ -1257,7 +1257,13 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
    "name": "New kinds of stuff",
    "what": "Stuff that the fixed table does not have. A new kind is what its properties say: how hard, how clear, how it burns.",
    "how": [
-    "The table of stuff has a door for a new kind: it gets its words there, and goes away again. The kinds that were there from the start never change."
+    "The table of stuff has a door for a new kind: it gets its words there, and goes away again. The kinds that were there from the start never change.",
+    "A new kind has a hidden name for what it really is, so two roads to the same thing give the same kind. He never gets that name.",
+    "Its words come from what he can see and feel: \"hard clear lump\", \"fine white grains\". What only a try shows is not in them. When two kinds look the same, the second one gets more words, or is \"of a second kind\".",
+    "He can give it a name of his own. The words from before still mean it. A name that means something else already is not taken.",
+    "Every number is kept inside its limits, and a kind without a weight, a known shape or a plain name for what it is cannot be. The weight is only ever rounded down.",
+    "The kinds of his world are in one small file, which is written only when a kind is new or gets a name. At most 5000 kinds go in.",
+    "He is told at most six short lines about the things in his paws and beside him: what became what, and what he made with it. That does not grow with the number of kinds."
    ],
    "to": {},
    "files": [
@@ -1273,9 +1279,15 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
    "name": "Laws of nature",
    "what": "What comes of an act with things that are like this, in surroundings like these. The laws are data, and not code.",
    "how": [
-    "Not built yet."
+    "A law names an act, what goes in, what must be true round it (heat, water, air, a vessel, light), what comes out, how long it takes, and one sentence that he sees. All that he brings must have a part in it, else it is another question.",
+    "The canon is the same for every world. It speaks about what things are like and never about one made thing: what is sticky and wet gets stiff when it dries, what burns with little air gets black. It also has the raw stuff that the land can have, such as sand, salt, chalk and coloured earth.",
+    "Each world has its own book beside the canon. A law can be switched off there: it gives nothing more, what was made stays, and the same question is not asked again. A question without an answer stays open in the book, at most 200 of them.",
+    "What comes out never weighs more than what went in. A pattern gives a part of the weight, so a log gives more ash than a stick. Water is not weighed.",
+    "The canon answers first, then the book, and in each the law with the most demands. A test follows all that can come of the canon: the list has an end, and no question has two answers."
    ],
-   "to": {},
+   "to": {
+    "kinds": "a law says what a new kind is like"
+   },
    "files": [
     "src/shared/laws.ts",
     "src/shared/canon.ts",
@@ -1312,9 +1324,18 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
    "name": "His drive",
    "what": "How used he is to things, what he likes to do, and how cared-for his place is.",
    "how": [
-    "Not built yet."
+    "It is not switched on yet. Until then a known place is as good as new after 3 of his hours.",
+    "Something new gives all of its joy. The third time gives about half, and what he meets each day gives nearly nothing. It is forgotten slowly: after 10 of his days half of it is gone, and after a month away an old place is almost new again.",
+    "To go to and fro in one hour wins nothing.",
+    "He is bored when his fun is low and little that was new came in the last days. One day of rest after days of making is no dull day.",
+    "After each kind of act, how he felt goes slowly into what he likes to do. What he likes gives a little more joy, and what he does not like gives no less. We choose nothing for him.",
+    "How cared-for his place looks comes from how many different things stand within 30 m, how whole they are, and how much of the ground is laid. Ten equal things count once.",
+    "He hears it as a fact about himself, once when it has clearly changed, and never as advice."
    ],
-   "to": {},
+   "to": {
+    "feelings": "new things give joy, and the same walks do not",
+    "thoughts": "he knows that he is bored, and how his place looks"
+   },
    "files": [
     "src/shared/drive.ts",
     "src/server/drives.ts"
@@ -1328,7 +1349,13 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
    "name": "Changed ground",
    "what": "Where he took earth away, put earth, laid something on the ground or coloured it.",
    "how": [
-    "Not built yet."
+    "The land stays what its number makes it. His changes are a thin layer on top: how many centimetres a point is lower or higher, what lies on it, and its colour. A point is half a metre from the next one.",
+    "The layer is cut into squares of 192 metres. A square gets a small file only after a change in it. Nine squares at most are in memory, and one that was changed goes to the disk before it leaves.",
+    "A dig is a bowl, and it gives loads of earth. One load is one centimetre at one point, about four kilos. The same loads put back in the same place make the land as it was, when no limit was in the way.",
+    "No point goes more than one and a half metres down or up, and two points beside each other never differ by more than 1.2 metres. Earth that finds no place stays in his paws.",
+    "A work over the edge of two or four squares is done once, as if there was no edge, and then cut into the squares. The height has no jump there.",
+    "A square that is as it was before keeps an empty file, because a file that is gone counts as a loss, and his life would go back to an older copy.",
+    "Nothing uses it yet: the ground that he walks on and the drawing of the land do not read it."
    ],
    "to": {},
    "files": [
@@ -1362,7 +1389,12 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
    "name": "The lab",
    "what": "Lives without a model and without cost, and one measure to compare them.",
    "how": [
-    "Not built yet."
+    "Each life goes through the real mind, the real tools and the real world. Only the model is not there: small rules give the moves of each thought.",
+    "There are four of them. The walker walks, looks and cares for his body. The homebody has the good sense of the life without a mind, with its work. The tinkerer cares for his body and does random acts with random things, without any idea in words, so it shows what the world can answer. The replay does the acts of a saved life again.",
+    "The same number of land and life gives the same life to the last act, on each computer. Time jumps, chance is counted from the number, and no search looks at how long the computer works.",
+    "The measure reads only the saved files: his acts and tries, new kinds and the longest chain, laws, open questions, wishes with a plan, fun, mood, changed ground, and the size of a request. It counts chains by itself from what each kind was made of. Raw nature and two names for the same properties do not count as new.",
+    "A thought that fails ends the life with an error, so a fault never looks like a quiet life. A life of 15 days takes about 15 seconds.",
+    "It lives only in a new folder, and never in that of the real life."
    ],
    "to": {},
    "files": [
@@ -1379,9 +1411,15 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
    "name": "Walls and workshop",
    "what": "Where he tried something and the world had no answer, as a list without his words, and the rules for the workshop that reads it.",
    "how": [
-    "Not built yet."
+    "The list says for each place where he pushed: the act, what the things really are, how hot it was, if air came to it, how often he tried, over how many of his days, and why no answer came. It also counts his kinds, the laws and his longest chain.",
+    "Visitors speak to him, and he can use their words as a name. So the list has only words from our own tables and from the laws, and numbers. A thing that he put together and named himself is only \"own thing\". The names of his inventions stay out. Only the owner can ask for them, by hand, with the tool. Then each one is cut to a to z and spaces, and to 30 letters.",
+    "Nothing is saved. The list is worked out when somebody asks for it.",
+    "The workshop is a set of texts: its rules, what the scout looks for, how the build works, and what the owner lets it do. It works on copies, and only asks with pull requests. It merges nothing.",
+    "A tool looks at each branch of the workshop and fails when a path of the no-go list is touched. It reads the list from the main branch. It sees files that moved, went away, got another mode or became a link, and names in other letter cases. When it cannot read something, that is a fail."
    ],
-   "to": {},
+   "to": {
+    "laws": "What the workshop may ask for: wider general laws of nature. The owner says yes or no."
+   },
    "files": [
     "src/server/walls.ts",
     "tools/walls.ts",
@@ -1401,9 +1439,15 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
    "name": "Probe of his mind",
    "what": "The same moment of a trial life, asked once with and once without the facts of boredom, to see if he then tries more.",
    "how": [
-    "Not built yet."
+    "It reads the log of trial lives and changes nothing in them. It refuses the folder of the real one.",
+    "It takes only moments by day in which nobody speaks, his body needs nothing, he is not bored already, and at least two days are behind him. What he did then never decides if a moment is taken. Two moments of one life are at least an hour of his day apart, and a copy of a life counts once.",
+    "It builds the request as his mind sent it, with what he knows today. The log keeps no pictures, so both requests go without them. The second one differs only in how he feels: the plain line about feeling good goes, and the lines of being bored come.",
+    "Both are asked one after the other, and chance says which one is first. It starts a pair only when the money is enough for the worst of both. Without a limit in dollars it sends nothing, and says how many moments there are and what they would cost.",
+    "It counts the first thing that he does in each answer, with the range in which the true share can lie, and how much more often he tries when he is bored."
    ],
-   "to": {},
+   "to": {
+    "drive": "shows if the words of boredom make him try more"
+   },
    "files": [
     "tools/probe.ts"
    ],
