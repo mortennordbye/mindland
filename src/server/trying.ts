@@ -11,6 +11,7 @@ import { isLight, rainAt, sunAt, wetness, wind, type Since, yearAt } from '../sh
 import { could, type Key } from './could.ts'
 import { begun, called, coverSays, farOf, LOOKS } from './begun.ts'
 import { FAILED, failedAt, LOW, needs, type Activity, type Asked, type State, type Then, type Way } from '../shared/state.ts'
+import { JOY } from '../shared/drive.ts'
 import { BEGUN } from '../shared/laws.ts'
 import { lookOf, type Kind } from '../shared/matter.ts'
 import { MIXES, SHUT, type Came, type Round } from './grown.ts'
@@ -30,6 +31,7 @@ const TRAP_EACH = 9, TRAP_TORN = 0.9, TRAPS_APART = 2 // hours between two looks
 const MOST_WAYS = 60, MOST_DISHES = 60
 const MOST_WOOD = 14, ONE_FEED = 4 // hours that a full fire burns, and that he puts on it when he says no number
 const NOTICES = 2 * HOUR, ONCE_MORE = 20 * HOUR // so long between two things that he notices, and until the same one can come again
+const SO_LITTLE = 'Something in it begins to change, but it is too little. Nothing comes of so little.'
 const STRETCH = 2 // hours of work before he looks up again
 export type Try = { action: string; things: string[]; on?: string; where?: string; idea?: string }
 const OPEN_SIDE = ' One side is open. You go in and out there.'
@@ -396,6 +398,12 @@ export class Trying {
   }
 
   attempt(t: Try): string {
+    const s = this.#s, was = s.activity, says = this.#start(t), a = s.activity
+    // To try what he never tried is a little joy in itself, whatever comes of it. The same again gives less and less.
+    if (this.#b.grown?.drives && a !== was && a.kind === 'try') this.#b.enjoy('', JOY.attempt, `try ${a.act} ${[...new Set([...t.things, t.on ?? ''].map(o => parse(o)?.what).filter(o => o))].sort().join()}`)
+    return says
+  }
+  #start(t: Try): string {
     const s = this.#s, wet = tooWeak(s, 'spread') ? undefined : quench(s, this.#now, t) // water or earth on a fire
     if (wet) { if (wet.event) this.#do('spread', 0.1, { event: wet.event }); return wet.says }
     const taken = this.clothes.before(t) // what he wears and names comes off first
@@ -435,6 +443,7 @@ export class Trying {
     const stone = ['hit', 'rub', 'press'].includes(act) && !have.stone && all.stone ? { ...have, stone: 1 } : undefined, q = g.question(act, have, words, at, all), more = stone && g.question(act, stone, words, at, all)
     const came = (q && g.answer(q, now)) ?? (more && g.answer(more, now))
     if (came) return this.#came(act, came)
+    if (q && says !== undefined && g.tooLittle(q)) return this.#fail(act, SO_LITTLE, {}, 0.2)
     if (!q || says === undefined || !g.asks(q, now)) return
     this.#do(act, Math.min(1.5, 0.25 + 0.1 * kilos(Object.fromEntries(Object.entries(have).map(([k, n]) => [k, { n, old: 0, wet: 0 }])))), { event: FAILED, ask: { have, words, says, at } })
     return BEGUN
@@ -529,7 +538,8 @@ export class Trying {
       return this.#fail(act, nothing(act, have, idea), have)
     }
     if (what === 'figure') this.own.known(act, have, idea)
-    const f = form(what)
+    const f = form(what), short = guess && this.#b.grown?.book && !/tree/.test(on) && fill(f, have).short, other = short ? this.#nature(act, have, `${on} ${idea}`, this.#without(what, short, have)) : undefined // the act made him think of a form, and this stuff is not for it
+    if (other !== undefined) return other
     return f.good ? this.#good(what, act, have) : this.#build(what, act, have, on, idea)
   }
 
@@ -665,7 +675,8 @@ export class Trying {
     // Fire.
     const forFire = act === 'burn' || (wantsFire && (['rub', 'hit'].includes(act) || (!!fire && now - fire.until < 3 * HOUR && ['press', 'stack', 'spread', 'lean', 'tie'].includes(act)))) || (!idea && act === 'rub' && all(k => stuff(k).burns || stuff(k).hard) && (kinds.length > 1 || (have.stick ?? 0) + (have.pole ?? 0) >= 2) && !kinds.every(k => stuff(k).bend) && !(kinds.length === 2 && have.stick === 1 && kinds.some(k => stuff(k).hard))) || (!idea && act === 'hit' && have.flint && kinds.some(k => stuff(k).tinder))
     if (forFire && !kinds.length) return this.#fail(act, 'There is nothing in your paws that can burn.', {}, 0.05)
-    const cold = forFire && burns && act === 'burn' && !all(k => stuff(k).fuel) ? this.#nature(act, have, words, NOTHING.burn) : undefined // the fire does not eat it
+    const cold = forFire && burns && act === 'burn' && !all(k => stuff(k).fuel) ? this.#nature(act, have, words, NOTHING.burn) // the fire does not eat it
+      : forFire && !wantsFire && act !== 'burn' && !spark(have, act, 1, 0, 0, 0).luck ? this.#nature(act, have, words, spark(have, act, 1, 0, 0, 0).says) : undefined // he said nothing of a fire, and none can come of it
     if (cold !== undefined) return cold
     if (forFire) { // "on dry grass" that still grows there is not in his paws, and he sees that
       const says = this.#fire(act, have, fire, open), fine = parse(on)?.what
@@ -750,7 +761,7 @@ export class Trying {
     for (const [, r] of Object.entries(f.roles)) if (r.stays && !Object.keys(more).some(k => r.is(stuff(k)) > 0)) { const k = Object.keys(this.#s.carry).filter(k => stuff(k).tool && r.is(stuff(k)) > 0)[0]; if (k) more[k] = 1 }
     if (what === 'sharp stone' && have.flint && !have.stone && !have['flat stone'] && (have.flint < 2)) { const k = ['stone', 'flat stone'].find(k => this.#s.carry[k] || all[k]); if (k) more[k] = 1 }
     const { mix, used, short, tool } = fill(f, more)
-    if (short) return this.#fail(act, this.#without(what, short, more), have)
+    if (short) return this.#nature(act, have, '') ?? this.#fail(act, this.#without(what, short, more), have)
     const part = share(f, mix)
     if (part < 0.99) { const r = Object.entries(f.roles).find(([k, r]) => !r.may && !r.stays && (mix[k]?.has ?? 0) < r.need)!; return this.#fail(act, `It begins to be ${an(what)}. Then the ${plainOf(mix[r[0]]!.of)} ${isAre(plainOf(mix[r[0]]!.of))} at an end. ${missing(part)}: ${takes(what, r[0])}.`, {}, 0.3) }
     const fit = goodness(f, mix), skill = this.#skill(f.skill), risky = what === 'sharp stone' || what === 'board', small = what === 'board' && !!tool && EDGES.includes(tool), sure = risky ? 0.2 + 0.6 * fit * (small ? 0.6 : 1) + 0.3 * skill : 1
@@ -948,7 +959,8 @@ export class Trying {
       if (!a.mend) s.news = [...s.news, this.#stopped(s.built.find(p => p.id === o.id)!)].slice(-6)
       if (a.mend) { b.proud(8); this.#free(`Mended the ${called(o)}`); return true }
       b.proud(4 + (ends ? 14 : 0))
-      if (ends) { b.enjoy(`build ${o.what}`, 15); this.#learn(o.what as FormName, a.act, Object.values(o.mix).filter(m => m.n).map(m => m.of)); if (o.what === 'garden bed') while (s.rows.length < 3 * this.#beds().length) s.rows = [...s.rows, null] }
+      if (b.grown?.drives) b.enjoy('', JOY.stretch, `work ${o.id}`) // he sees that it goes on
+      if (ends) { b.enjoy(`build ${o.what}`, b.grown?.drives ? JOY.made : 15); this.#learn(o.what as FormName, a.act, Object.values(o.mix).filter(m => m.n).map(m => m.of)); if (o.what === 'garden bed') while (s.rows.length < 3 * this.#beds().length) s.rows = [...s.rows, null] }
       this.#free(ends ? `Built the ${called(o)}` : `Worked on the ${called(o)}`)
       return true
     }
@@ -967,7 +979,7 @@ export class Trying {
     if (a.kind !== 'try') return false
     const t = a.then
     const asked = t.ask && this.#asked(a.act, t.ask)
-    for (const [k, n] of Object.entries(t.good ?? {})) if (n > 0) { this.give(k, n); if (k.startsWith('~')) b.enjoy(k, 15) }
+    for (const [k, n] of Object.entries(t.good ?? {})) if (n > 0) { this.give(k, n); if (k.startsWith('~')) b.enjoy(k, b.grown?.drives ? JOY.made : 15) }
     if (t.own) this.own.born(t.own)
     if (t.fire) {
       const now = this.#now, f = s.fires.find(o => o.id === t.fire!.id), until = Math.min(now + MOST_WOOD * HOUR, Math.max(now, f?.until ?? 0) + t.fire.hours * HOUR), coal = Math.min(6, (f?.coal ?? 0) + (t.fire.hours > 0.8 ? 2 : 0))

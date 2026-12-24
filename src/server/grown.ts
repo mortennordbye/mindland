@@ -1,11 +1,10 @@
 /** All that "grow" adds to one world, behind its flags: his drive, the kinds of stuff, the laws, the judge and the ground. world.ts, trying.ts and own.ts ask here. With no flag, and no file of it in the folder, nothing of it is there. */
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { CANON_KINDS, LIKE } from '../shared/canon.ts'
 import { ACTIONS, plainOf, STUFF, stuff, stuffIn, type Action, type Have } from '../shared/craft.ts'
 import { grows } from '../shared/grow.ts'
-import { apply, heatOf, keyOf, kindFrom, MOST_OF, real, type Law, type Question } from '../shared/laws.ts'
-import { checked, HUES, LIMITS, MOST_KINDS, type Kind, type Prop } from '../shared/matter.ts'
+import { heatOf, MOST_OF, type Law, type Question } from '../shared/laws.ts'
+import { HUES, LIMITS, type Kind, type Prop } from '../shared/matter.ts'
 import { does, partsIn } from '../shared/own.ts'
 import { careAt } from '../shared/drive.ts'
 import { homesOf, type Built } from '../shared/made.ts'
@@ -30,6 +29,7 @@ export const MIXES: Readonly<Record<string, { act: Action; more?: string }>> = {
 export const SHUT = /\b(cover\w*|bur(y|ied)|clos\w+|seal\w*|under)\b.*\b(earth|clay|sand|ash|mud|ground)\b|\b(lid|without air|no air|closed pot)\b/
 const BLOWN = /\b(blow\w*|bellows|fan(ning|ned)?)\b/, IN_FIRE = /\b(fire|flames?|embers?|coals?)\b/, WET = /\b(water|stream|river|pool|pond|lake|soak\w*|wash\w*|wet)\b/
 const LONGEST = 2 // hours. The rest of a long wait goes by without him: a try keeps his paws, and he must eat and sleep
+const ALONE: readonly Action[] = ['dry', 'hang', 'burn', 'cook', 'float'] // the sun, the fire and the water work on all of it at once
 const OWN = 'own' // in the place of the law: he put it together himself. It is no stuff of nature, so no question is about it
 const ID = /~[1-9a-z][0-9a-z]*/g
 
@@ -98,14 +98,6 @@ export class Grown {
 
   /** The kind of a key of STUFF. */
   #kind(key: string): Kind | undefined { return this.matters?.matter.byId(key) }
-  /** Into the table, and to the disk at once: a heap must never name a kind that a power cut took away. */
-  #add(all: Parameters<Matters['matter']['add']>[0][], now: number): Kind[] | undefined {
-    const m = this.matters!.matter, fresh = all.filter(k => !m.byIs(k.is))
-    if (m.size + fresh.length > MOST_KINDS || fresh.some(k => typeof checked({ ...k, id: '', at: now }) === 'string')) return
-    const out = fresh.map(k => m.add(k, now))
-    if (out.length) { this.matters!.save(); for (const k of out) this.#send('kind', k) }
-    return out
-  }
   /** What he put together himself, when it is small, is a kind too. His own name for it never gets in: only what it is made of. */
   own(b: Built, now: number): void {
     if (!grows('matter') || !does(b).small) return
@@ -113,7 +105,8 @@ export class Grown {
       const parts = Object.entries(partsIn(b)), of = parts.map(([k]) => this.#kind(k)?.is).filter(k => k !== undefined), kilos = parts.reduce((sum, [k, n]) => sum + stuff(k).kg * n, 0)
       const props: Record<string, number> = {}
       for (const [k, n] of parts) for (const [p, v] of Object.entries(numbers(this.#kind(k) ?? stuff(k)))) if (!['kg', 'hue', 'food', 'drink', 'keeps', 'risk', 'melts', 'fires'].includes(p)) props[p] = (props[p] ?? 0) + (v * stuff(k).kg * n) / kilos
-      this.#add([{ ...props, kg: kilos, is: `own thing of ${of.sort().join(' and ')}`.replace(/[^a-z' -]/g, ' ').slice(0, 40).trim(), shape: 'lump', depth: 1 + Math.max(0, ...parts.map(([k]) => this.#kind(k)?.depth ?? 0)), of, law: OWN }], now)
+      const m = this.matters!.matter, had = m.size, k = m.add({ ...props, kg: kilos, is: `own thing of ${of.sort().join(' and ')}`.replace(/[^a-z' -]/g, ' ').slice(0, 40).trim(), shape: 'lump', depth: 1 + Math.max(0, ...parts.map(([k]) => this.#kind(k)?.depth ?? 0)), of, law: OWN }, now)
+      if (k && m.size > had) { this.matters!.save(); this.#send('kind', k) }
     } catch (e) { this.#broken(e) }
   }
   /** His own name for a kind, by any word that means it. undefined: these are no words for a new kind. */
@@ -141,33 +134,33 @@ export class Grown {
     const kinds = of.map(k => this.#kind(k))
     if (kinds.some(k => !k || k.law === OWN)) return
     return {
-      act, of: kinds.map((k, i) => ({ is: k!.is, n: have[of[i]!]!, kg: stuff(of[i]!).kg, props: { ...numbers(LIKE[k!.is] ?? {}), ...numbers(k!) } })),
+      act, of: kinds.map((k, i) => ({ is: k!.is, n: have[of[i]!]!, kg: stuff(of[i]!).kg, props: numbers(k!) })),
       around: { heat: heatOf({ fire: fire && at.fire, coal: false, walls: 0, blown: BLOWN.test(t), sun: at.sun }), water: wet, air: SHUT.test(t) ? 'closed' : BLOWN.test(t) ? 'blown' : 'open', light: at.light, ...(inPot && { vessel: this.#kind('pot')!.is }) },
     }
   }
   /** What nature does with it, when a law covers it. A law that cannot be used, also because the table is full, is none: he gets the answer of today. */
   answer(q: Question, now: number): Came | undefined {
     try {
-      const m = this.matters!.matter, kindOf = (is: string) => m.byIs(is), hit = this.book!.find(q)
+      const m = this.matters!.matter, had = m.size, hit = this.book!.find(q)
       if (!hit) return
-      const hands = !['dry', 'hang', 'burn', 'cook', 'float'].includes(q.act), rounds = hands ? Math.min(hit.rounds, Math.max(1, Math.floor(LONGEST / hit.law.hours))) : hit.rounds
-      const r = apply(hit.law, q, rounds, kindOf), key = new Map(q.of.map(o => [real(o.is), m.byIs(o.is)!.id]))
-      const add = r.gives.filter(g => !m.byIs(g.is)).map(g => { const raw = CANON_KINDS.find(k => k.is === g.is); return raw ? { ...raw, of: Object.keys(r.uses), law: hit.law.id } : kindFrom(g, r.uses, kindOf, hit.law.id) })
-      if (add.some(k => !k)) return
-      const fresh = this.#add(add as Kind[], now)
-      if (!fresh) return
-      const by = (h: [string, number][]) => { const out: Have = {}; for (const [k, n] of h) out[k] = (out[k] ?? 0) + n; return out }
-      const came = { uses: by(Object.entries(r.uses).map(([is, n]) => [key.get(is)!, n])), good: by(r.gives.map(g => [m.byIs(g.is)!.id, g.n])), hours: Math.min(LONGEST, r.hours), sees: r.sees, fresh }
-      this.book!.used(hit.law.id)
-      this.#send('law', hit.law)
-      return came
+      // The work of his paws has an end. He does so many rounds as fit into it, and the rest of his stuff stays.
+      const most = ALONE.includes(q.act) ? hit.rounds : Math.max(1, Math.floor(LONGEST / hit.law.hours)), r = this.book!.work(hit.rounds > most ? { ...q, of: q.of.map(o => ({ ...o, n: Math.min(o.n, (hit.law.inputs.reduce((n, i) => Math.max(n, i.n), 1)) * most) })) } : q, now)
+      if (!r) return
+      const fresh = Object.keys(r.gives).filter(k => k.startsWith('~')).map(k => m.byId(k)!).filter(k => k.at === now && k.law === r.law.id && !this.#told.has(k.id))
+      if (m.size > had) this.matters!.save() // at once: a heap must never name a kind that a power cut took away
+      for (const k of fresh) { this.#told.add(k.id); this.#send('kind', k) }
+      this.#send('law', r.law)
+      return { uses: r.uses, good: r.gives, hours: Math.min(LONGEST, r.hours), sees: r.sees, fresh }
     } catch (e) { this.#broken(e) }
   }
+  #told = new Set<string>() // the kinds that were sent
+  /** A law makes something of this, and he only has too little of it. */
+  tooLittle(q: Question): boolean { return this.book!.tooLittle(q) }
   /** Nobody knows what comes of it. true: the judge thinks about it while he works. false: it is written down as an open question. */
   asks(q: Question, now: number): boolean {
     try {
-      if (this.book!.knows({ ...q, of: q.of.map(o => ({ ...o, n: 1000 })) })) return false // he has too little of it, and that is no open question
-      if (this.book!.open.some(o => o.why === 'refused' && o.key === keyOf(q))) { this.book!.wall(q, 'refused', now); return false } // it was answered: nature does nothing here
+      if (this.book!.knows(q)) return false
+      if (this.book!.refused(q)) { this.book!.refuse(q, now); return false }
       if (this.judge?.can) { void this.judge.decide(q); return true }
       this.book!.wall(q, this.judge ? 'no money' : 'no answer', now)
     } catch (e) { this.#broken(e) }

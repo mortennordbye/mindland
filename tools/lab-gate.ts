@@ -31,7 +31,7 @@ export function compare(base: readonly Measure[], head: readonly Measure[]): { f
 }
 /** The lives of one folder. Only what a program needs to start is given to it. */
 function lives(dir: string, words: string[], count: number): Measure[] {
-  const r = spawnSync(process.execPath, [join(dir, 'tools/grow-lives.ts'), 'policy=tinkerer', `grow=${GROW}`, ...words], { cwd: dir, env: { PATH: process.env.PATH, HOME: process.env.TMPDIR ?? '/tmp', TMPDIR: process.env.TMPDIR ?? '/tmp' }, encoding: 'utf8', maxBuffer: 2 ** 26 })
+  const r = spawnSync(process.execPath, [join(dir, 'tools/grow-lives.ts'), 'policy=finder', `grow=${GROW}`, ...words], { cwd: dir, env: { PATH: process.env.PATH, HOME: process.env.TMPDIR ?? '/tmp', TMPDIR: process.env.TMPDIR ?? '/tmp' }, encoding: 'utf8', maxBuffer: 2 ** 26 })
   if (r.status !== 0) throw new Error(`The lab failed in ${dir}: ${(r.stderr || String(r.error ?? r.signal)).trim().slice(-300)}`)
   const out = r.stdout.split('\n').filter(l => l.startsWith('{')).map(l => JSON.parse(l) as Measure)
   if (out.length !== count) throw new Error(`The lab gave ${out.length} lives in ${dir}, not ${count}.`)

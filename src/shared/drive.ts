@@ -12,12 +12,13 @@ export const MOST_USED = 2000        // names. The one that he met longest ago g
 export const FLOOR = 0.08            // the least share of joy that an old thing still gives
 const MOST_ACTS = 300                // kinds of acts, the same way
 
-const DULLS = 2                      // so many meetings take half of the joy: 1, 0.8, 0.5, 0.4 and so on
+const DULLS = 1.4                    // so many meetings take half of the joy: 1, 0.7, 0.4 and so on
 const BY_HEART = DULLS * Math.sqrt(1 / FLOOR - 1) // n never gets higher. Here the joy is at FLOOR, so an old friend can become fresh again: a month away gives most of it back
 const AGAIN = 3 * HOUR               // sooner than this it is still a part of the same meeting. Then it gives, and counts, only for the time that went by, so going to and fro wins nothing
 const BONUS = 0.25                   // so much more joy from what he likes most
 const SLOW = 0.12                    // how far one act moves what he likes
-const EASY = 60, FLAT = 15           // fun: above the first he is never bored, under the second only something new helps
+const MIDDLE = 46                    // fun at which a joy gives as much as it is called
+const EASY = 60, FLAT = 20           // fun: above the first he is never bored, under the second only something new helps
 const LATELY = 2 * DAY               // what was new counts half after this. So a day of rest after days of making is no dull day
 const NEWS = 4                       // so much that was new takes half of the boredom. One new thing each day comes to 3.4 of it. What gives half of its joy or less is not new
 
@@ -29,6 +30,9 @@ function put<T extends { at: number }>(r: Record<string, T>, k: string, v: T, mo
   if (all.length >= most) for (const [name] of all.sort((a, b) => a[1].at - b[1].at).slice(0, all.length + 1 - most)) delete out[name]
   return out
 }
+
+/** Fun, of what is new to him, when his drive counts. To make something gives more than to see something, or he would only walk from place to place. stretch: some work on one thing. attempt: a try that he never made. */
+export const JOY = { place: 18, made: 30, stretch: 28, attempt: 3 } as const
 
 export const fresh: () => DriveFile = () => ({ v: 1, used: {}, acts: {}, care: { at: 0, level: 0 } })
 /** 0: new to him. It grows with each meeting and fades with time. */
@@ -42,6 +46,8 @@ export function met(d: DriveFile, id: string, much: number, now: number, kind = 
   const joy = much * joyLeft(n) * part * (1 + BONUS * Math.max(0, likes(d, kind)))
   return { much: joy, drive: { ...d, from: d.from ?? now, used: put(d.used, id, { n: n + part * (1 - n / BY_HEART), at: now }, MOST_USED) } }
 }
+/** What a joy does to his fun: much when he has little of it, and little when he is full of it. So one new thing more or less in a day makes the day a little better or worse, and never all or nothing. */
+export const lift = (fun: number, joy: number): number => clamp(fun + (joy * (100 - fun)) / MIDDLE, 0, 100)
 /** 0 to 1. High when little that he met in the last days was new, and his fun is low. */
 export function boredom(d: DriveFile, fun: number, now: number): number {
   let news = 0

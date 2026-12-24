@@ -135,15 +135,27 @@ function walks(w: World, chance: () => number): Move[] {
 }
 
 const ENOUGH = 3 // kinds of stuff beside him: then most of his free time is for trying
+function gathers(w: World, chance: () => number): Move[] {
+  const t = w.making.tries, known = MATERIALS.filter(k => t.source(k)), what = known.length ? pick(known, chance) : undefined
+  if (!what) return walks(w, chance)
+  return [...(t.room - t.load < Math.max(1.5, stuff(what).kg) && Object.keys(w.state.carry).length ? [{ name: 'put_down', input: {} }] : []), { name: 'walk_to', input: { target: what } }, { name: 'gather', input: { what, how_many: 1 + Math.floor(4 * chance()) } }]
+}
+/** He knows no law. But he takes one thing at a time, or one and a stone, and what is new to him more often than what he knows. With what a fire needs beside him he makes one. He brings things to it, and now and then he covers it there. */
+function seeks(w: World, chance: () => number): Move[] {
+  const s = w.state, now = w.now(), have = w.making.tries.have(), kinds = Object.keys(have), at: Pt = [s.x, s.z], lit = s.fires.filter(f => f.until > now), near = lit.some(f => far([f.x, f.z], at) < 1.9)
+  if (s.holding) return [{ name: 'put_down', input: {} }]
+  if (kinds.length < ENOUGH || chance() < 0.12) return gathers(w, chance)
+  const fine = ['grass', 'bark', 'leaves'].find(k => have[k]), wood = ['stick', 'pole'].find(k => have[k])
+  if (!lit.length && have.flint! >= 2 && fine && wood) return [{ name: 'try', input: { action: 'hit', things: ['2 flint', `1 ${fine}`, some(Math.min(5, have[wood]!), wood)], idea: 'fire' } }]
+  if (!near && Object.keys(s.carry).length && lit.some(f => far([f.x, f.z], at) < 60) && chance() < 0.4) return [{ name: 'walk_to', input: { target: 'fire' } }]
+  const fresh = kinds.filter(k => k.startsWith('~')), it = pick(fresh.length && chance() < 0.6 ? fresh : kinds, chance), rest = kinds.filter(k => k !== it), other = chance() < 0.5 ? undefined : have.stone && it !== 'stone' && chance() < 0.5 ? 'stone' : pick(rest, chance), covers = near && chance() < 0.4
+  return [{ name: 'try', input: { action: covers ? 'burn' : pick(ACTIONS, chance), things: [some(Math.min(5, have[it]!), it), ...(other && !covers ? [some(1 + Math.floor(chance() * Math.min(3, have[other]!)), other)] : [])], ...(near && { on: 'fire' }), ...(covers && { idea: 'covered with earth' }) } }]
+}
 /** An act by chance with things by chance. He says no idea: what comes of it must come from the act and the things, and not from a word. */
 function tries(w: World, chance: () => number): Move[] {
   const s = w.state, t = w.making.tries, have = t.have(), kinds = Object.keys(have)
   if (s.holding) return [{ name: 'put_down', input: {} }]
-  if (kinds.length < ENOUGH || chance() < 0.3) {
-    const known = MATERIALS.filter(k => t.source(k)), what = known.length ? pick(known, chance) : undefined
-    if (!what) return walks(w, chance)
-    return [...(t.room - t.load < Math.max(1.5, stuff(what).kg) && Object.keys(s.carry).length ? [{ name: 'put_down', input: {} }] : []), { name: 'walk_to', input: { target: what } }, { name: 'gather', input: { what, how_many: 1 + Math.floor(4 * chance()) } }]
-  }
+  if (kinds.length < ENOUGH || chance() < 0.3) return gathers(w, chance)
   const things: string[] = [], left = [...kinds]
   for (let n = 1 + Math.floor(3 * chance()); n > 0 && left.length; n--) { const [k] = left.splice(Math.floor(chance() * left.length), 1); things.push(some(1 + Math.floor(chance() * Math.min(5, have[k!]!)), k!)) }
   const now = w.now(), at: Pt = [s.x, s.z], round = ['ground', ...(s.fires.some(f => f.until > now && far([f.x, f.z], at) < 3) ? ['fire', 'fire'] : []), ...(waterNear(...at, 1.4) ? ['water'] : []), ...s.built.filter(b => !b.held && distanceTo(b, ...at) < 2.5).map(b => b.name).slice(0, 3)]
@@ -158,11 +170,13 @@ const savedMoves = (from: string): Move[][] => stepsOf(from).filter(s => s.kind 
  * homebody: the good sense of wander.ts, with its work.
  * tinkerer: cares for his body, and in free time does a random act with random things. It is the measure of what the world can answer.
  * replay: the moves of a saved life again. After its end he rests.
+ * finder: he has the good sense of the homebody now and then, and in the rest of his time he tries one thing at a time and goes on with what is new. It is the measure of what the laws give.
  */
-export const POLICIES: Record<'walker' | 'homebody' | 'tinkerer' | 'replay', (o?: { from?: string }) => Policy> = {
+export const POLICIES: Record<'walker' | 'homebody' | 'tinkerer' | 'finder' | 'replay', (o?: { from?: string }) => Policy> = {
   walker: () => { const body = new Hands(); return (w, chance) => { const m = body.step(w, chance, 'body'); return m.length ? m : walks(w, chance) } },
   homebody: () => { const all = new Hands(); return (w, chance) => { const m = all.step(w, chance); return m.length ? m : rest(chance) } },
   tinkerer: () => { const body = new Hands(); return (w, chance) => { const m = body.step(w, chance, 'body'); return m.length ? m : tries(w, chance) } },
+  finder: () => { const home = new Hands(); return (w, chance, n) => { const m = home.step(w, chance, n % 4 ? 'body' : undefined); return m.length ? m : seeks(w, chance) } },
   replay: o => {
     if (!o?.from) throw new Error('A replay needs the folder of a saved life: from=folder')
     const all = savedMoves(o.from)

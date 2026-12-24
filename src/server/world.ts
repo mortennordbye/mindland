@@ -37,6 +37,7 @@ import { inside, type Heart } from '../shared/senses.ts'
 import { Making, type Body } from './making.ts'
 import { doing, Grown, sayable } from './grown.ts'
 import { grows } from '../shared/grow.ts'
+import { JOY, lift } from '../shared/drive.ts'
 import type { Judge } from './judge.ts'
 import type { LawBook } from './lawbook.ts'
 import type { Matter } from '../shared/matter.ts'
@@ -423,7 +424,7 @@ export class World extends EventEmitter {
     const s = this.state, now = this.now(), { drives } = this.grown
     if (drives) {
       const joy = drives.enjoy(id, much, now, doing(s.activity))
-      if (joy > 0) { this.#touch((2 * joy) / much); this.#pleased += joy / 20; s.fun = { at: now, level: Math.min(100, funAt(s, now) + joy) } }
+      if (joy > 0) { this.#touch((2 * joy) / much); this.#pleased += joy / 20; s.fun = { at: now, level: lift(funAt(s, now), joy) } }
     } else if (now - (s.known[name] ?? -Infinity) > 3 * HOUR) { this.#touch(2); s.fun = { at: now, level: Math.min(100, funAt(s, now) + much) } }
     s.known[name] = now
     const all = Object.entries(s.known).filter(([name]) => !/^(ate|well|ill|saw) /.test(name)) // how a food was for him he keeps, and what he noticed
@@ -475,7 +476,7 @@ export class World extends EventEmitter {
         }
       }
       const place = this.place(a.to)
-      if (place) this.#enjoy(place.name, 25, this.#idOf(place))
+      if (place) this.#enjoy(place.name, this.grown.drives ? JOY.place : 25, this.#idOf(place))
       const none = this.#noneLeft(a.to)
       if (none) this.#byItself = none
       this.changed(`Walked to ${none ? `where ${a.to} ${/s$/.test(a.to) && !/grass$/.test(a.to) ? 'were' : 'was'}` : a.to}`)
