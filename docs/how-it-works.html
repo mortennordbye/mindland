@@ -1046,7 +1046,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
    "name": "Wrapped",
    "what": "His last day, the time while you were away, his season or his year, told as a story of one or two minutes.",
    "how": [
-    "The button Wrapped under the clock opens it, and the links ?wrapped=day, ?wrapped=away, ?wrapped=season and ?wrapped=year do too. A small sign on the button says when a day or a season is over that this browser has not shown yet.",
+    "The button Wrapped under the clock opens it, and the links ?wrapped=day, ?wrapped=away, ?wrapped=season and ?wrapped=year do too. The two arrows beside the tabs go to the day, season or year before and after, and ?wrapped=day&n=2 is the link to day 2. Each day that is over stays there. A small sign on the button says when a day or a season is over that this browser has not shown yet.",
     "After his death the last day and the last season are over too, and they can be opened.",
     "Cards with large words go on by themselves. Between them the camera flies to his best moments and plays them again from the record of the past. What took long goes by fast, and the card says how many times as fast.",
     "When a day is over, the server writes its facts in one short line: how far he walked, what he ate, what he made, what failed and how often, the weather, who came near, and up to 12 good moments. A season or a year reads only these lines, so it is quick also after many years.",
@@ -1055,8 +1055,9 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "A season is compared with the one before only when both have a record of about the same length. A quiet day is short, and says so. His last day has no jokes.",
     "The facts are made from what a window may know, so no thought, no unread letter and no word of another visitor can get into a story. Only when it is opened with the admin page open does it have his best line of thought and his last dream too.",
     "At the end one can save a picture, tall or wide, with the real land and the main facts. From the admin page one can also make a film with the sounds of the land. The film and the pictures never have his thoughts or dreams.",
-    "The list of moments (src/shared/story.ts) knows nothing of drawing, so another program can use it later. GET /past/wrapped?of=day gives it.",
+    "The list of moments (src/shared/story.ts) knows nothing of drawing, so another program can use it later. GET /past/wrapped?of=day gives it, and &n=2 gives day 2.",
     "Tap or right arrow: next. Tap on the left side or left arrow: back. Space: pause. Escape: close. Who asked the computer for less motion gets cards and a camera that stand still.",
+    "The card 'What did not work' names each try that failed, such as 'Hit the pine cone, 3 times'. It says the act and the things that somebody beside him could see, and never his own words for what it should become. Tries from before 24 December 2026 have no names.",
     "A new kind of event needs nothing here: its first time is told in its own words. To count it or to give it better words, add it to the list in src/server/wrapped.ts and to the words in src/shared/story.ts."
    ],
    "to": {

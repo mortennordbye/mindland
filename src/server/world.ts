@@ -36,7 +36,7 @@ import { ends, freshBody, spared } from '../shared/body.ts'
 import { inside, type Heart } from '../shared/senses.ts'
 import { Making, type Body } from './making.ts'
 import { lived, Stories } from './stories.ts'
-import { ASLEEP, awakeHours, BURSTS, cutShort, DROPS, FAILED, feelingOf, funAt, held, live, LOW, needs, pathLength, PER_SLEEP, poseAt, reliefHours, rested, roundAt, SPEED, STARTLED, STEP, walkEnd, whyNow, wideAwake, type Item, type Row, type State, type Stroke, type Waits } from '../shared/state.ts'
+import { ASLEEP, awakeHours, BURSTS, cutShort, didFail, DROPS, feelingOf, funAt, held, live, LOW, needs, pathLength, PER_SLEEP, poseAt, reliefHours, rested, roundAt, SPEED, STARTLED, STEP, walkEnd, whyNow, wideAwake, type Item, type Row, type State, type Stroke, type Waits } from '../shared/state.ts'
 
 const REACH = 1.3, RISES = 900 // so long he needs to get up from the grass
 /** How each sleep begins in what happened. */
@@ -621,7 +621,7 @@ export class World extends EventEmitter {
   /** The same act with the same answer on one day: from the third time on he knows that it is not new. It is not saved, so after a new start of the program it counts from the beginning. */
   repeats(act: string, says: string, of = ''): string {
     const a = this.state.activity
-    if (act !== 'look' && a.kind === 'try' && a.then.event !== FAILED) return says // it worked, so nothing was in vain
+    if (act !== 'look' && a.kind === 'try' && !didFail(a.then.event)) return says // it worked, so nothing was in vain
     const day = dayNumber(this.state.born, this.now()), key = `${act} ${of} ${says}`
     if (this.#answers.day !== day) this.#answers = { day, times: new Map() }
     const n = (this.#answers.times.get(key) ?? 0) + 1

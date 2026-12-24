@@ -120,6 +120,9 @@ const bar = (hours: number, low: number, empty: number) => Math.min(100, Math.ma
 export const STARTLED = 'Woke up all at once'
 /** The event of a try that came to nothing. */
 export const FAILED = 'Tried something. It did not work'
+/** A try that failed, and what it was when that is known: "Tried to hit the pine cone. It did not work". */
+export const failedAt = (what: string) => (what ? `Tried to ${what}. It did not work` : FAILED)
+export const didFail = (event: string) => /^Tried (something|to .+)\. It did not work$/.test(event)
 export const WIDE = 4 * HOUR // so long after it he cannot sleep
 /** For some hours after it he lies awake. A body that falls asleep where it stands is stronger. */
 export const wideAwake = (s: State, now: number) => awakeHours(s, now) < DROPS && s.events.some(e => e.text === STARTLED && e.at <= now && now - e.at < WIDE)

@@ -30,12 +30,12 @@ export function wrappedButton(o: { now(): { now: number; life: Since; dead: bool
     button.title = season ? `His ${all.name} is over. See it in two minutes` : day ? 'A day of his is over. See it in a minute' : 'His day, his season and his year, in a minute or two'
   }
   setInterval(sign, 20_000)
-  const show = async (of: Of, film = false) => {
+  const show = async (of: Of, film = false, n?: number) => {
     const path = '/wrapped.js', page = await (import(path) as Promise<{ default(o: Given): void }>).catch(() => null)
     if (!page) return o.failed()
-    page.default({ ...o.given(), of, film, ...(away() && { since: was }), seen: (s: Story) => { if (!s.id.endsWith('-part')) keep(`wrapped ${s.of}`, s.id); sign() } })
+    page.default({ ...o.given(), of, film, ...(n !== undefined && { n }), ...(away() && { since: was }), seen: (s: Story) => { if (!s.id.endsWith('-part')) keep(`wrapped ${s.of}`, s.id); sign() } })
   }
   button.onclick = () => { const n = o.now(), all = n && newest(n.now, n.life, n.dead); void show(all?.season && read('wrapped season') !== all.season ? 'season' : away() && Date.now() - was > DAY ? 'away' : 'day') }
   addEventListener('wrapped', e => { const { of, film } = (e as CustomEvent<{ of: Of; film?: boolean }>).detail; void show(of, film) }) // from the page behind the scenes
-  return { button, sign, link(params: URLSearchParams) { const of = params.get('wrapped'); if (of !== null) void show((['day', 'away', 'season', 'year'].includes(of) ? of : 'day') as Of) } }
+  return { button, sign, link(params: URLSearchParams) { const of = params.get('wrapped'); if (of !== null) void show((['day', 'away', 'season', 'year'].includes(of) ? of : 'day') as Of, false, /^\d{1,6}$/.test(params.get('n') ?? '') ? Number(params.get('n')) : undefined) } }
 }

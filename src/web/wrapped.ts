@@ -5,7 +5,7 @@ import type { Stage } from './stage.ts'
 import { paint } from './words.ts'
 
 /** What the window gives: this file is a program of its own and has no land. reel: the moments of a day, to play again. film: only make the film and close. */
-export type Given = { of: Of; film?: boolean; own: boolean; since?: number; stage: Stage; reel(at: number): Promise<((now: number) => View) | null>; hear(v: View, now: number): void; record(): { tracks: MediaStreamTrack[]; end(): void }; cover(on: boolean): void; seen(s: Story): void }
+export type Given = { of: Of; n?: number; film?: boolean; own: boolean; since?: number; stage: Stage; reel(at: number): Promise<((now: number) => View) | null>; hear(v: View, now: number): void; record(): { tracks: MediaStreamTrack[]; end(): void }; cover(on: boolean): void; seen(s: Story): void }
 
 const css = `
 #wrapped { border: 0; padding: 0; margin: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none; background: transparent; color: #fffaf0; overflow: hidden; font: 15px/1.4 "Avenir Next", "Segoe UI", system-ui, sans-serif; outline: 0; user-select: none; -webkit-user-select: none } #wrapped::backdrop { background: transparent }
@@ -17,7 +17,8 @@ const css = `
 #wrapped button { background: #150b14b8; color: #fffaf0; border: 0; border-radius: 8px; min-height: 40px; min-width: 40px; padding: 0 13px; font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap } #wrapped button[aria-pressed=true] { background: #fffaf0; color: #2b1420 } #wrapped button:focus-visible { outline: 3px solid #fffaf0; outline-offset: 2px; box-shadow: 0 0 0 2px #150b14 } #wrapped button:disabled { opacity: .55; cursor: default }
 #wrapped .acts { position: absolute; left: 0; right: 0; bottom: 0; padding: 0 max(14px, env(safe-area-inset-right)) max(18px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); display: flex; flex-wrap: wrap; gap: 8px; justify-content: center } #wrapped .acts button { background: #fffaf0; color: #2b1420; min-height: 44px; padding: 0 18px } #wrapped .acts .soft { background: #150b14b8; color: #fffaf0 }
 #wrapped .note { position: absolute; left: 0; right: 0; bottom: 14px; margin: 0 auto; width: max-content; max-width: 90vw; background: #150b14e0; border-radius: 8px; padding: 8px 14px; pointer-events: none } #wrapped .live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) } #wrapped [hidden] { display: none }
-@media (max-width: 519px) { #wrapped .row { gap: 4px } #wrapped .row button { padding: 0 8px; font-size: 14px } #wrapped .acts button { padding: 0 12px } }`
+#wrapped .others { display: flex; align-items: center; gap: 4px; margin-left: 8px } #wrapped .others[hidden] { display: none } #wrapped .which { background: #150b14b8; color: #fffaf0; border-radius: 8px; padding: 0 12px; line-height: 40px; font-weight: 600; white-space: nowrap } #wrapped .others button { font-size: 22px; line-height: 1 } #wrapped .others button:disabled { opacity: .35; cursor: default }
+@media (max-width: 519px) { #wrapped .row { flex-wrap: wrap } #wrapped .others { order: 9; width: 100%; margin: 4px 0 0 } #wrapped .row { gap: 4px } #wrapped .row button { padding: 0 8px; font-size: 14px } #wrapped .acts button { padding: 0 12px } }`
 const el = <K extends keyof HTMLElementTagNameMap>(name: K, o: Partial<HTMLElementTagNameMap[K]> = {}, ...inside: (Node | string)[]): HTMLElementTagNameMap[K] => { const e = document.createElement(name); Object.assign(e, o); e.append(...inside); return e }
 const get = async <T>(path: string): Promise<T | null | undefined> => { try { const r = await fetch(path); return r.ok ? await r.json() as T : undefined } catch { return undefined } }
 const NAMES: [Of, string][] = [['day', 'Day'], ['away', 'While away'], ['season', 'Season'], ['year', 'Year']]
@@ -47,25 +48,30 @@ export default async function wrapped(o: Given) {
   const button = (text: string, label: string, f: () => void) => { const b = el('button', { textContent: text, title: label, onclick: () => { f() } }); b.setAttribute('aria-label', label); return b }
   const tabs = NAMES.filter(([k]) => k !== 'away' || o.since || o.of === 'away').map(([k, name]) => { const b = button(k === 'away' && !o.since ? '3 days' : name, { day: 'His last day', away: o.since ? 'While you were away' : 'His last three days', season: 'His season', year: 'His year' }[k], () => void load(k)); b.dataset.of = k; return b })
   const pause = button('\u23f8\ufe0e', 'Pause. Key: Space', () => play(!playing)), shut = button('\u2715', 'Close. Key: Escape', () => box.close())
-  const bar = el('div', { className: 'bar' }, far, el('div', { className: 'row' }, ...tabs, el('span', { className: 'gap' }), pause, shut))
+  const earlier = button('\u2039', 'The one before. Key: Page Up', () => step(-1)), later = button('\u203a', 'The one after. Key: Page Down', () => step(1)), which = el('span', { className: 'which' })
+  const others = el('div', { className: 'others', hidden: true }, earlier, which, later)
+  const step = (by: number) => { const l = story?.others ?? [], to = l[l.indexOf(story?.which ?? -1) + by]; if (to !== undefined && !film) void load(of, to) }
+  const bar = el('div', { className: 'bar' }, far, el('div', { className: 'row' }, ...tabs, others, el('span', { className: 'gap' }), pause, shut))
   box.className = ''
   box.replaceChildren(canvas, bar, acts, live, note); note.setAttribute('role', 'status')
   const play = (yes: boolean) => { playing = yes; pause.textContent = yes ? '\u23f8\ufe0e' : '\u25b6\ufe0e'; pause.title = yes ? 'Pause. Key: Space' : 'Play. Key: Space'; pause.setAttribute('aria-label', pause.title) }
-  const url = (k: Of | null) => { const u = new URL(location.href); if (k) u.searchParams.set('wrapped', k); else u.searchParams.delete('wrapped'); history.replaceState(null, '', u) }
+  const url = (k: Of | null, n?: number) => { const u = new URL(location.href); if (k) u.searchParams.set('wrapped', k); else u.searchParams.delete('wrapped'); if (k && n !== undefined) u.searchParams.set('n', String(n)); else u.searchParams.delete('n'); history.replaceState(null, '', u) }
 
   // ---- the story
-  async function load(k: Of) {
+  async function load(k: Of, n?: number) {
     const mark = ++call
     of = k; story = null; cards = []; at = 0; sec = 0; aimed = -1; ready = false; acts.hidden = true; far.replaceChildren()
     for (const b of tabs) b.setAttribute('aria-pressed', String(b.dataset.of === k))
-    if (!film) url(k)
-    const s = await get<Story>(`${o.own ? 'admin/' : ''}past/wrapped?of=${k}${k === 'away' && o.since ? `&since=${Math.floor(o.since)}` : ''}`)
+    if (!film) url(k, n)
+    const s = await get<Story>(`${o.own ? 'admin/' : ''}past/wrapped?of=${k}${k === 'away' && o.since ? `&since=${Math.floor(o.since)}` : ''}${n === undefined ? '' : `&n=${n}`}`)
     if (mark !== call || !open) return
     story = s ?? null
     cards = s ? s.cards : [{ kind: 'words', theme: 'night', seconds: 60, top: 'Wrapped', big: s === null ? 'Nothing to tell yet' : 'The story could not be read', small: s === null ? 'Come back when he has lived a little.' : 'Try again in a moment.' }]
     if (o.film) cards = cards.filter(c => !c.private) // a film can go to others
     far.replaceChildren(...(s ? cards.map(() => el('i', {}, el('b'))) : []))
-    if (s) o.seen(s)
+    const all = s?.others ?? [], i = all.indexOf(s?.which ?? -1)
+    others.hidden = all.length < 2; earlier.disabled = i <= 0; later.disabled = i >= all.length - 1; which.textContent = !s ? '' : k === 'day' ? `Day ${s.which}` : s.when
+    if (s && i === all.length - 1) o.seen(s)
     play(true); go(0)
   }
   function go(n: number) {
@@ -181,13 +187,13 @@ export default async function wrapped(o: Given) {
     e.stopPropagation()
     if (e.metaKey || e.ctrlKey || e.altKey || film) return
     const on = e.target instanceof HTMLButtonElement
-    if (e.key === 'ArrowRight' || (e.key === 'Enter' && !on)) go(at + 1); else if (e.key === 'ArrowLeft') go(at - 1); else if (e.key === ' ' && !on) play(!playing); else return
+    if (e.key === 'PageUp') step(-1); else if (e.key === 'PageDown') step(1); else if (e.key === 'ArrowRight' || (e.key === 'Enter' && !on)) go(at + 1); else if (e.key === 'ArrowLeft') go(at - 1); else if (e.key === ' ' && !on) play(!playing); else return
     e.preventDefault()
   }
   box.onclose = () => { open = false; call++; if (film) film.rec.stop(); url(null); document.body.classList.remove('wraps'); if (quiet) o.hear(quiet.v, quiet.now); o.stage.end(); o.cover(false) }
   o.cover(true); document.body.classList.add('wraps')
   box.showModal(); box.tabIndex = -1; box.focus()
   frame()
-  await load(of)
+  await load(of, o.n)
   if (o.film && story && open) await shoot()
 }

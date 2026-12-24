@@ -6,7 +6,7 @@ import { distanceTo, exposure, hash, type Heap } from '../shared/made.ts'
 import { amountAt, sourcesNear, take } from '../shared/nature.ts'
 import { across, blownDown, breaks, canGet, drifting, echoes, endOf, filledBy, FILLS, floating, floats, flowAt, flying, freshPlay, highOf, HOLE_STAYS, light, openWater, POOL, rise, rolling, rolls, runsOver, shaky, sinking, skipping, smallFish, softGround, TALL, TIGHT, tight, TRAIL_STAYS, drop, weighs, whereIs, WIDEST, windWay, type Dam, type Going, type Play, type Spot, type Tower } from '../shared/play.ts'
 import { wind } from '../shared/seasons.ts'
-import { FAILED, type Item, type Then } from '../shared/state.ts'
+import { didFail, FAILED, type Item, type Then } from '../shared/state.ts'
 import { NO_STRENGTH, tooWeak } from './death.ts'
 import type { Body } from './making.ts'
 import { howFar, sideOf } from './sights.ts'
@@ -378,7 +378,7 @@ export class Playing {
   /** After he has dug: near the water the ground is wet, and his hole fills. */
   dug(says: string): string {
     const a = this.#s.activity
-    if (a.kind !== 'try' || a.act !== 'dig' || a.start !== this.#now || a.then.event !== FAILED || !/^You open/.test(says)) return says
+    if (a.kind !== 'try' || a.act !== 'dig' || a.start !== this.#now || !didFail(a.then.event) || !/^You open/.test(says)) return says
     const at = this.#wetSpot()
     return at ? says + this.#fills(at) : says
   }
