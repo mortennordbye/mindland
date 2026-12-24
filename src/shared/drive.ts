@@ -10,6 +10,7 @@ export type DriveFile = { v: 1; from?: number; used: Record<string, Habit>; acts
 export const HALF = 10 * DAY         // 10 of his days
 export const MOST_USED = 2000        // names. The one that he met longest ago goes
 export const FLOOR = 0.08            // the least share of joy that an old thing still gives
+const WORK = 0.25                    // and the same for what he does with his paws: work that he knows still pleases
 const MOST_ACTS = 300                // kinds of acts, the same way
 
 const DULLS = 1.4                    // so many meetings take half of the joy: 1, 0.7, 0.4 and so on
@@ -18,7 +19,8 @@ const AGAIN = 3 * HOUR               // sooner than this it is still a part of t
 const BONUS = 0.25                   // so much more joy from what he likes most
 const SLOW = 0.12                    // how far one act moves what he likes
 const MIDDLE = 46                    // fun at which a joy gives as much as it is called
-const EASY = 60, FLAT = 20           // fun: above the first he is never bored, under the second only something new helps
+const LEAST = 16, HOME = 43          // fun that is always left, and what a place that he cares for adds to it
+const EASY = 70, FLAT = LEAST       // fun: above the first he is never bored, under the second only something new helps
 const LATELY = 2 * DAY               // what was new counts half after this. So a day of rest after days of making is no dull day
 const NEWS = 4                       // so much that was new takes half of the boredom. One new thing each day comes to 3.4 of it. What gives half of its joy or less is not new
 
@@ -38,16 +40,21 @@ export const fresh: () => DriveFile = () => ({ v: 1, used: {}, acts: {}, care: {
 /** 0: new to him. It grows with each meeting and fades with time. */
 export function usedTo(h: Habit | undefined, now: number): number { return h ? h.n * 0.5 ** (Math.max(0, now - h.at) / HALF) : 0 }
 /** The share of joy that is left when he is so used to it. */
-const joyLeft = (n: number) => Math.max(FLOOR, 1 / (1 + (n / DULLS) ** 2))
+const joyLeft = (n: number, least = FLOOR) => Math.max(least, 1 / (1 + (n / DULLS) ** 2))
+const partOf = (h: Habit | undefined, now: number) => (h ? clamp((now - h.at) / AGAIN) : 1)
 /** The joy that this meeting gives, and the file after it. id: which place or thing it is. much: what it would give when it is new. kind: what he does there, in the words of did(). Pure. */
 export function met(d: DriveFile, id: string, much: number, now: number, kind = ''): { much: number; drive: DriveFile } {
-  const h = own(d.used, id), n = usedTo(h, now), part = h ? clamp((now - h.at) / AGAIN) : 1
+  const h = own(d.used, id), n = usedTo(h, now), part = partOf(h, now)
   // What he does not like gives no less: a bad day must not take his joy away for ever.
-  const joy = much * joyLeft(n) * part * (1 + BONUS * Math.max(0, likes(d, kind)))
+  const joy = much * joyLeft(n, !kind || /^(walk|look|rest)$/.test(kind) ? FLOOR : WORK) * part * (1 + BONUS * Math.max(0, likes(d, kind)))
   return { much: joy, drive: { ...d, from: d.from ?? now, used: put(d.used, id, { n: n + part * (1 - n / BY_HEART), at: now }, MOST_USED) } }
 }
+/** How good a meeting does his mood, 0 to 1. What he knows well gives little fun, but it is his own, and it comforts him like what is new. To and fro in one hour does nothing here too. d: before the meeting. */
+export const comfort = (d: DriveFile, id: string, now: number): number => partOf(own(d.used, id), now)
 /** What a joy does to his fun: much when he has little of it, and little when he is full of it. So one new thing more or less in a day makes the day a little better or worse, and never all or nothing. */
 export const lift = (fun: number, joy: number): number => clamp(fun + (joy * (100 - fun)) / MIDDLE, 0, 100)
+/** His fun never falls under this. To be bored hurts a little, and it is no illness. A place that he cares for holds him, also on a day without anything new. */
+export const leastFun = (care: number): number => LEAST + HOME * (1 - Math.exp(-clamp(care) / 0.25))
 /** 0 to 1. High when little that he met in the last days was new, and his fun is low. */
 export function boredom(d: DriveFile, fun: number, now: number): number {
   let news = 0

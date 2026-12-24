@@ -81,7 +81,7 @@ export class LawBook {
     l.used++
     if (l.source === 'canon') this.#canon(l)
     this.#new = true
-    saveLater(this.#file, this.#f)
+    if (!this.#over) saveLater(this.#file, this.#f)
   }
   /** The owner switches a law. Off: it gives nothing more. What was made stays. A canon law can be switched off for this world too. */
   turn(id: string, on: boolean): void {
@@ -125,6 +125,16 @@ export class LawBook {
     if (never) f.asked = Math.max(0, f.asked - 1)
     this.#write()
   }
+  /** Nothing more goes to the disk from here: the folder holds another hour of this life now. */
+  end(): { spent: number; asked: number; day: string } { this.#over = true; return this.today }
+  #over = false
+  /** The money of today is spent, also when he went back to an hour before it. */
+  carry(t: { spent: number; asked: number; day: string }): void {
+    const f = this.#f
+    if (t.day < f.day || !t.day) return
+    if (t.day === f.day) Object.assign(f, { spent: Math.max(f.spent, t.spent), asked: Math.max(f.asked, t.asked) }); else Object.assign(f, t)
+    this.#write()
+  }
   #write() { this.#new = true; this.save() }
-  save(): void { if (this.#new) { save(this.#file, this.#f); this.#new = false } }
+  save(): void { if (this.#new && !this.#over) { save(this.#file, this.#f); this.#new = false } }
 }

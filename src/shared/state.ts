@@ -68,7 +68,7 @@ export type State = {
   ate: number // the last meal
   relieved: number // the last time on the toilet
   washed: number
-  fun: { at: number; level: number } // it goes down from here
+  fun: { at: number; level: number; least?: number } // it goes down from here, and not under the least: see leastFun() in drive.ts
   known: Record<string, number> // the last time at each place and with each thing
   drank: number
   body: Body
@@ -144,7 +144,7 @@ export const DROPS = 22, BURSTS = 8 // hours until it falls asleep, or goes behi
 export const ASLEEP = 1 / 3
 const slower = (s: State, now: number) => (s.activity.kind === 'sleep' ? (now - s.activity.start) * (1 - ASLEEP) : 0)
 export const reliefHours = (s: State, now: number) => (now - s.relieved - slower(s, now)) / HOUR
-export const funAt = (s: State, now: number) => Math.max(0, s.fun.level - (10 * ((s.activity.kind === 'sleep' ? s.activity.start : now) - s.fun.at)) / HOUR)
+export const funAt = (s: State, now: number) => Math.max(Math.min(s.fun.least ?? 0, s.fun.level), s.fun.level - (10 * ((s.activity.kind === 'sleep' ? s.activity.start : now) - s.fun.at)) / HOUR)
 export type Needs = Record<'food' | 'water' | 'sleep' | 'toilet' | 'warm' | 'clean' | 'health' | 'calm' | 'fun' | 'company' | 'purpose' | 'happy', number>
 /** How it is, from 0 to 100. "happy" is a number made from the others. It is not what the mind feels. */
 export function needs(s: State, now: number): Needs {

@@ -7,6 +7,7 @@ import { heatOf, MOST_OF, type Law, type Question } from '../shared/laws.ts'
 import { HUES, LIMITS, type Kind, type Prop } from '../shared/matter.ts'
 import { does, partsIn } from '../shared/own.ts'
 import { careAt } from '../shared/drive.ts'
+import { meansOfFire } from '../shared/fire.ts'
 import { homesOf, type Built } from '../shared/made.ts'
 import { funAt, type Activity, type State, type View, type Way } from '../shared/state.ts'
 import { putOver } from '../shared/land.ts'
@@ -26,8 +27,11 @@ export type Came = { uses: Have; good: Have; hours: number; sees: string; fresh:
 export const MIXES: Readonly<Record<string, { act: Action; more?: string }>> = {
   mix: { act: 'press' }, stir: { act: 'press' }, blend: { act: 'press' }, wash: { act: 'float', more: 'water' }, soak: { act: 'float', more: 'water' }, rinse: { act: 'float', more: 'water' }, pour: { act: 'float', more: 'water' }, melt: { act: 'cook' },
 }
-/** He shuts the air out: under earth, or with a lid on it. */
-export const SHUT = /\b(cover\w*|bur(y|ied)|clos\w+|seal\w*|under)\b.*\b(earth|clay|sand|ash|mud|ground)\b|\b(lid|without air|no air|closed pot)\b/
+/** What he does for his fire, in words that no act of today knows. */
+export const FEEDS = /^(add|bank|stoke|keep|tend|fuel|refuel|rekindle|relight|maintain)$/
+/** Acts that change stuff by itself. How sticks stand, lean, are tied or lie on each other is not in a question, so nobody can answer it. */
+const CHANGES: readonly Action[] = ['press', 'rub', 'hit', 'burn', 'cook', 'dry', 'hang', 'float', 'spread']
+const STANDS = /\b(stand\w*|lean\w*|upright|roof\w*|walls?|posts?|beams?|house|home|hut|shelter|den|fence|frame|door|floor|bed|nest|table|bench|chair|shelf|box|basket|trap|cage|cloak|blanket|hat|rope|knot\w*|tie\w*|tied|bind\w*|bound|hold\w*|support\w*|bridge|raft|tower|heap|pile|stack\w*|row|ring|circle|path|spear|axe|handle|tool|swing|kite|toy|puppet|figure|digging|dig|shade|cover|sign|mark)\b/
 const BLOWN = /\b(blow\w*|bellows|fan(ning|ned)?)\b/, IN_FIRE = /\b(fire|flames?|embers?|coals?)\b/, WET = /\b(water|stream|river|pool|pond|lake|soak\w*|wash\w*|wet)\b/
 const LONGEST = 2 // hours. The rest of a long wait goes by without him: a try keeps his paws, and he must eat and sleep
 const ALONE: readonly Action[] = ['dry', 'hang', 'burn', 'cook', 'float'] // the sun, the fire and the water work on all of it at once
@@ -43,18 +47,20 @@ export const sayable = (text: string): string => (text.includes('~') ? text.repl
 /** Stands for a new kind in a thing that he built, as long as the windows do not know new kinds. */
 const LIKES: Record<string, string> = { grain: 'clay', rod: 'stick', sheet: 'bark', thread: 'vine', plate: 'flat stone', vessel: 'soft pot', drop: 'resin' }
 const like = (id: string) => LIKES[(STUFF[id] as Kind | undefined)?.shape ?? ''] ?? 'stone'
+/** An id can also stand inside a longer text, like the key of what he played with. */
+const word = (v: unknown): unknown => (typeof v === 'string' ? (v.includes('~') ? v.replace(ID, id => (STUFF[id] ? like(id) : id)) : v) : plain(v))
 const isId = (v: unknown): v is string => typeof v === 'string' && /^~[1-9a-z][0-9a-z]*$/.test(v)
 /** The same without new kinds: what lies in a heap is not there, and in a thing that he built another stuff stands for it. What does not change stays the same object. */
 function plain<T>(v: T): T {
   if (!v || typeof v !== 'object') return v
-  if (Array.isArray(v)) { let other = false; const all = v.map(o => { const p = isId(o) ? like(o) : plain(o); if (p !== o) other = true; return p }); return (other ? all : v) as T }
+  if (Array.isArray(v)) { let other = false; const all = v.map(o => { const p = word(o); if (p !== o) other = true; return p }); return (other ? all : v) as T }
   const out: Record<string, unknown> = {}
   let other = false
   for (const [k, o] of Object.entries(v)) {
     if (isId(k) || k === 'ask') { other = true; continue }
-    const p = isId(o) ? like(o) : plain(o)
-    if (p !== o) other = true
-    out[k] = p
+    const p = word(o), name = word(k) as string
+    if (p !== o || name !== k) other = true
+    out[name] = p
   }
   return (other ? out : v) as T
 }
@@ -62,6 +68,17 @@ function plain<T>(v: T): T {
 export function drawable(v: View): View {
   const a = v.state.activity, asks = a.kind === 'try' && !!a.then.ask
   return asks || Object.keys(STUFF).at(-1)!.startsWith('~') ? { ...v, state: plain(v.state) as State } : v
+}
+
+/** Can the question hold what he tries? Only stuff that changes by itself. A thing that he builds or puts somewhere, and stiff wood that lies there, is no such question. */
+function seen(q: Question, idea: string): boolean {
+  const p = (o: Question['of'][number], k: Prop) => o.props[k] ?? 0, wood = q.of.every(o => p(o, 'stiff') > 0.5 && p(o, 'long') > 0), some = (k: Prop, least: number) => q.of.some(o => p(o, k) >= least)
+  if (!CHANGES.includes(q.act) || (!['press', 'rub', 'burn', 'cook'].includes(q.act) && STANDS.test(idea.toLowerCase()))) return false // a paint for the wall is still a question about the paint
+  if (['dry', 'hang'].includes(q.act)) return some('wet', 0.1) && !some('long', 0.5)
+  if (q.act === 'burn' || q.act === 'cook') return true
+  if (wood) return false
+  if (q.act === 'hit') return some('hard', 0.6) || some('brittle', 0.4)
+  return q.of.length > 1 && ['sticky', 'dye', 'grain', 'wet', 'dissolves', 'bites', 'salt'].some(k => some(k as Prop, 0.3)) || q.act === 'float' && some('dissolves', 0.1)
 }
 
 export class Grown {
@@ -80,6 +97,8 @@ export class Grown {
     if (grows('laws')) this.book = new LawBook(dir, this.matters!.matter)
     if (grows('ground')) this.earth = new Earth(dir); else putOver()
   }
+  /** Another life lies in the folder from now on, or an older hour of this one. What the judge still says belongs to nobody. gives: the money of today, which is spent all the same. */
+  end(): LawBook['today'] | undefined { this.judge = undefined; this.close(); return this.book?.end() }
   close(): void { this.matters?.matter.close(); this.earth?.close() }
   /** Goes to the disk with the world. The kinds are there before it, see #add, and his drive goes with any file of the folder. */
   save(): void { this.earth?.save() }
@@ -136,14 +155,14 @@ export class Grown {
     if (kinds.some(k => !k || k.law === OWN)) return
     return {
       act, of: kinds.map((k, i) => ({ is: k!.is, n: have[of[i]!]!, kg: stuff(of[i]!).kg, props: numbers(k!) })),
-      around: { heat: heatOf({ fire: fire && at.fire, coal: false, walls: 0, blown: BLOWN.test(t), sun: at.sun }), water: wet, air: SHUT.test(t) ? 'closed' : BLOWN.test(t) ? 'blown' : 'open', light: at.light, ...(inPot && { vessel: this.#kind('pot')!.is }) },
+      around: { heat: heatOf({ fire: fire && at.fire, coal: false, walls: 0, blown: BLOWN.test(t), sun: at.sun }), water: wet, air: meansOfFire(t) === 'coal' ? 'closed' : BLOWN.test(t) ? 'blown' : 'open', light: at.light, ...(inPot && { vessel: this.#kind('pot')!.is }) },
     }
   }
   /** What nature does with it, when a law covers it. A law that cannot be used, also because the table is full, is none: he gets the answer of today. */
   answer(q: Question, now: number): Came | undefined {
     try {
       const m = this.matters!.matter, had = m.size, hit = this.book!.find(q)
-      if (!hit) return
+      if (!hit || (!hit.law.gives.length && hit.law.inputs.every(i => i.stays))) return // "nothing comes of it" is no better than what he hears today, and that can have a hint
       // The work of his paws has an end. He does so many rounds as fit into it, and the rest of his stuff stays.
       const most = ALONE.includes(q.act) ? hit.rounds : Math.max(1, Math.floor(LONGEST / hit.law.hours)), r = this.book!.work(hit.rounds > most ? { ...q, of: q.of.map(o => ({ ...o, n: Math.min(o.n, (hit.law.inputs.reduce((n, i) => Math.max(n, i.n), 1)) * most) })) } : q, now)
       if (!r) return
@@ -158,8 +177,9 @@ export class Grown {
   /** A law makes something of this, and he only has too little of it. */
   tooLittle(q: Question): boolean { return this.book!.tooLittle(q) }
   /** Nobody knows what comes of it. true: the judge thinks about it while he works. false: it is written down as an open question. */
-  asks(q: Question, now: number): boolean {
+  asks(q: Question, now: number, idea = ''): boolean {
     try {
+      if (!seen(q, idea)) return false
       if (this.book!.knows(q)) return false
       if (this.book!.refused(q)) { this.book!.refuse(q, now); return false }
       if (this.judge?.can) { void this.judge.decide(q); return true }
