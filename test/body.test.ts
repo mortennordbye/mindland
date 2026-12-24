@@ -20,6 +20,7 @@ import { allSeen } from '../src/shared/seen.ts'
 import { KINDS } from '../src/shared/nature.ts'
 import { needs, poseAt, type State } from '../src/shared/state.ts'
 import { rain } from '../src/shared/weather.ts'
+import { felt, type Round } from '../src/shared/body.ts'
 import { Raccoon } from '../src/web/raccoon.ts'
 
 const dir = () => mkdtempSync(join(tmpdir(), 'ai-body-'))
@@ -319,4 +320,23 @@ test('two weeks: a few times a day at most, his body stays well, and an old worl
   t.after(() => again.stop())
   assert.deepEqual(again.state.habits.all, []); assert.equal(again.state.born, old.born); assert(again.describe())
   assert(hourOf(Date.now()) >= 0)
+})
+
+// ---- cold, and what sitting still does for it
+
+test('who shivers does not sit still for long, and he feels what the rest did for him', t => {
+  const at = NOON, w = world(t, dir(), at), cold = () => { Object.assign(w.state.body, { food: 80, water: 80, warm: 23, health: 90, wet: 0, sick: 0, at: Date.now() }); w.state.activity = { kind: 'idle' } }
+  Object.assign(w.state, { x: LAND.at[0], z: LAND.at[1], born: at - 3 * DAY, woke: at - 2 * HOUR, relieved: at, washed: at, ate: at, drank: at, fires: [] })
+  const sits = (long: number) => { const from = Date.now(); w.rest(long); while (w.state.activity.kind === 'rest' && Date.now() - from < 2 * HOUR) t.mock.timers.tick(MINUTE); return (Date.now() - from) / MINUTE }
+  let says = ''
+  for (let i = 0; i < 12 && !/You shivered, and/.test(says); i++) { cold(); assert(sits(60) < 25, 'the cold ends it'); says = w.describe() } // sometimes an animal is there before
+  assert.match(says, /You shivered, and you could not sit still any longer\. You are (as cold as|colder than|warmer than) when you sat down/); assert.doesNotMatch(says.match(/You shivered.*/)![0], ADVICE)
+  assert.doesNotMatch(w.describe(), /You shivered, and/, 'he hears it one time')
+  cold(); w.state.fires = [{ ...FIRE, x: w.state.x + 1, z: w.state.z, until: Date.now() + 5 * HOUR }]
+  sits(60); assert.doesNotMatch(w.describe(), /You shivered, and/, 'at a fire he can stay, because it warms him') // an animal can still make him get up
+})
+
+test('walking and working warm him, and sitting on a mat is warmer than sitting on the ground', () => {
+  const r: Round = { air: 9, rain: 0, wind: 0, fire: 0, roof: 0, walls: 0, bed: 0, asleep: false, still: false, dirty: false, tired: false }
+  assert(felt({ ...r, busy: true }) > felt({ ...r, still: true }) + 3); assert(felt({ ...r, still: true, bed: 6 }) > felt({ ...r, still: true }) + 2)
 })

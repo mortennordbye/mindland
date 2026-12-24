@@ -24,6 +24,7 @@ export const MAKING = [
   'It needs something dry and fine, then wood, and often many tries.',
   'In rain, or with damp things, it does not begin.',
   'A fire warms the one who is near it.',
+  'Who walks and works stays warmer than who sits still.',
   'It makes roots and fish better food.',
   'Fruit, berries, mushrooms and fish dried in sun or smoke keep for long, and nuts always do.',
 ]

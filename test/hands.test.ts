@@ -144,6 +144,11 @@ const TRUE: Record<string, (t: TestContext, w: World) => void> = {
   },
   'Walls and a door keep the wind out': (_, w) => { fresh(w, {}); stands(w, 'roof'); const h = homesOf(w.state.built)[0]!, was = exposure(w.state.built, h.x, h.z); fresh(w, {}); stands(w, 'walls'); const walls = exposure(w.state.built, h.x, h.z); thing(w, 'door', h, { site: h.id }); thing(w, 'floor', h, { site: h.id }); const all = exposure(w.state.built, h.x, h.z); assert(walls.wind < was.wind && all.wind < walls.wind && all.floor && !was.floor) },
   'Fire begins with a spark': (t, w) => { for (const other of ['stone', 'flat stone', 'flint']) gives(t, w, 'fire', { flint: other === 'flint' ? 2 : 1, ...(other !== 'flint' && { [other]: 1 }), shavings: 3, stick: 5 }, 'hit', 'a fire'); gives(t, w, 'fire', { stick: 6, shavings: 3 }, 'rub', 'a fire') },
+  'Who walks and works stays warmer': (_t, w) => {
+    const s = w.state, at = { x: s.x, z: s.z }, was = s.activity, now = w.now(), as = (a: typeof was) => { s.activity = a; return felt({ ...roundAt(s, now, at), air: 5 }) }
+    const sits = as({ kind: 'rest', start: now, until: now + HOUR }), works = as({ kind: 'gather', what: 'stick', many: 1, start: now, until: now + HOUR }), walks = as({ kind: 'walk', path: [[s.x, s.z], [s.x + 5, s.z]], start: now, to: 'x' }); s.activity = was
+    assert(works > sits && walks > sits)
+  },
   'A fire warms the one who': (t, w) => {
     const s = w.state, at = { x: s.x, z: s.z }, cold = roundAt(s, w.now(), at), fires = s.fires
     s.fires = [{ id: 'f', x: s.x + 1, z: s.z, until: w.now() + 5 * HOUR }]
@@ -161,7 +166,7 @@ const done = (w: World) => { w.state.activity = { kind: 'idle' }; w.state.built 
 function gives(t: TestContext, w: World, what: string, has: Have, action: string, idea?: string) { fresh(w, has); const { got, says } = attempt(t, w, { action, things: Object.entries(has).map(([k, n]) => `${n} ${k}`), ...(idea && { idea }) }); assert.equal(got, what, `${action} ${JSON.stringify(has)}: ${says}`) }
 
 test('what a grown one knows is short, has no advice, and each sentence is true when he does it', t => {
-  assert(FACTS.endsWith(KNOWS_MAKING)); const n = KNOWS_MAKING.trim().split(/\s+/).length; assert(n <= 260, `${n} words`)
+  assert(FACTS.endsWith(KNOWS_MAKING)); const n = KNOWS_MAKING.trim().split(/\s+/).length; assert(n <= 270, `${n} words`)
   plain(KNOWS_MAKING)
   const w = world(t), keys = Object.keys(TRUE)
   for (const line of MAKING) { const of = keys.filter(k => line.includes(k)); assert.equal(of.length, 1, `no proof, or more than one, for: ${line}`); TRUE[of[0]!]!(t, w) }
