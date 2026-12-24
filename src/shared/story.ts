@@ -16,7 +16,7 @@ export type Facts = {
   hours: Record<'seen' | 'asleep' | 'rain' | 'wet' | 'snow' | 'hog', number>
   cold: number; walked: number; happy: number; stands: number; made: number; voices: number
   far: { m: number; name: string } // how far from his home, and what is there
-  did: Record<string, number>; ate: Record<string, number>; mended: Record<string, number>; spots: Record<string, number> // spots: hours awake near each place
+  did: Record<string, number>; ate: Record<string, number>; mended: Record<string, number>; tried?: Record<string, number>; spots: Record<string, number> // tried: what did not work, when that is known. spots: hours awake near each place
   gone: string[]; firsts: string[]; hog: string | null; step: 'young' | 'grown' | 'old'
   big: Big[]; said: { at: number; text: string }[]; drew: number[]; view: Spot | null
 }
@@ -34,7 +34,7 @@ export type Card = {
   shot?: Shot; drawing?: number; private?: true // private: only for the page behind the scenes
 }
 /** facts: the lines for the still picture. */
-export type Story = { id: string; of: Of; name: string; title: string; when: string; theme: Theme; from: number; to: number; quiet: boolean; cards: Card[]; facts: string[]; view: Spot | null }
+export type Story = { id: string; of: Of; name: string; title: string; when: string; theme: Theme; from: number; to: number; quiet: boolean; cards: Card[]; facts: string[]; view: Spot | null; which?: number; others?: number[] } // which: the number of this day, season or year. others: all that can be told
 /** What only the owner gets. */
 export type Own = { thought?: { at: number; text: string }; dream?: { at: number; text: string } }
 export type Told = { of: Of; name: string; born: number; days: Facts[]; before?: Facts[]; all: boolean; own?: Own; since?: boolean } // all: the time is over, so nothing more comes to it
@@ -66,10 +66,10 @@ export function asFar(m: number, pick: (l: string[]) => string = l => l[0]!): st
 
 type Sum = Omit<Facts, 'v' | 'd' | 'from' | 'to' | 'day' | 'age' | 'view'>
 export function together(days: Facts[]): Sum {
-  const z: Sum = { hours: { seen: 0, asleep: 0, rain: 0, wet: 0, snow: 0, hog: 0 }, cold: 99, walked: 0, happy: 0, stands: 0, made: 0, voices: 0, far: { m: 0, name: '' }, did: {}, ate: {}, mended: {}, spots: {}, gone: [], firsts: [], hog: null, step: 'young', big: [], said: [], drew: [] }
+  const z: Sum = { hours: { seen: 0, asleep: 0, rain: 0, wet: 0, snow: 0, hog: 0 }, cold: 99, walked: 0, happy: 0, stands: 0, made: 0, voices: 0, far: { m: 0, name: '' }, did: {}, ate: {}, mended: {}, tried: {}, spots: {}, gone: [], firsts: [], hog: null, step: 'young', big: [], said: [], drew: [] }
   let seen = 0
   for (const f of days) {
-    add(z.hours, f.hours); add(z.did, f.did); add(z.ate, f.ate); add(z.mended, f.mended); add(z.spots, f.spots)
+    add(z.hours, f.hours); add(z.did, f.did); add(z.ate, f.ate); add(z.mended, f.mended); add(z.tried!, f.tried ?? {}); add(z.spots, f.spots)
     z.cold = Math.min(z.cold, f.cold); z.walked += f.walked; z.voices += f.voices; z.happy += f.happy * f.hours.seen; seen += f.hours.seen
     if (f.far.m > z.far.m) z.far = f.far
     Object.assign(z, { stands: f.stands, made: f.made, hog: f.hog ?? z.hog, step: f.step })
@@ -179,6 +179,8 @@ export function titleOf(word: string, days: Facts[], before?: Facts[]): string {
 const DAY_THEME: Record<string, Theme> = { rain: 'water', wetsleep: 'water', nofish: 'water', fish: 'water', fire: 'fire', nofire: 'fire', cooked: 'fire', snow: 'snow', song: 'dawn', end: 'night', danger: 'night', back: 'dawn' }
 const SEASON_THEME: Theme[] = ['moss', 'dawn', 'leaf', 'snow']
 export const seasonNo = (f: Pick<Facts, 'age'>) => Math.floor(f.age / (YEAR / 4))
+/** The number of a day, a season or a year in his life. */
+export const numberOf = (of: 'day' | 'season' | 'year') => (f: Pick<Facts, 'day' | 'age'>) => (of === 'day' ? f.day : of === 'season' ? seasonNo(f) : yearNo(f))
 export const yearNo = (f: Pick<Facts, 'age'>) => Math.floor(f.age / YEAR)
 
 /** The best ones, in the order of time. Not five times the same kind, and not all from the first days. */
@@ -252,6 +254,10 @@ export function tell(o: Told): Story {
     }
     next()
   }
+  if (!long && !sad) {
+    const tried = best(s.tried ?? {}), n = tried.reduce((k, [, x]) => k + x, 0)
+    if (n) card({ kind: 'list', theme: 'moss', seconds: 6, top: 'What did not work', big: n === 1 ? 'One try' : some(n, 'try', 'tries'), rows: tried.slice(0, 5).map(([name, k]) => ({ name: up(name), n: times(k) })) })
+  }
   const said = words(s.said.filter(t => !bigs.some(b => b.of && t.text.startsWith(b.of.slice(0, 30)))))
   if (said && sentence(said.text) > 1 && !sad) card({ kind: 'quote', theme: 'night', seconds: 5 + said.text.length / 40, top: 'He said', big: said.text, small: dayName(said) })
   if (o.own?.thought) card({ kind: 'quote', theme: 'night', seconds: 5 + o.own.thought.text.length / 40, top: 'He thought', big: o.own.thought.text, small: dayName(o.own.thought), private: true })
@@ -275,7 +281,12 @@ export function tell(o: Told): Story {
 }
 
 /** The whole days that a story of this kind is about, and those before them. The last time that is over, or when there is none, what there is of it. */
-export function daysFor(of: 'day' | 'season' | 'year', days: Facts[]): { days: Facts[]; before: Facts[]; all: boolean } {
+export function daysFor(of: 'day' | 'season' | 'year', days: Facts[], at?: number): { days: Facts[]; before: Facts[]; all: boolean } {
+  if (at !== undefined) { // one of before, by its number
+    const no = numberOf(of), l = days.filter(d => d.hours.seen > 0), end = l.at(-1)
+    const over = of === 'day' || !end || no(end) > at || end.age >= (at + 1) * (of === 'season' ? YEAR / 4 : YEAR) - 1 || (!!end.did.end && !end.did.back)
+    return { days: l.filter(d => no(d) === at), before: of === 'day' ? [] : l.filter(d => no(d) === at - 1), all: over }
+  }
   const full = days.filter(d => d.hours.seen > 0), last = full.at(-1)
   if (!last || of === 'day') return { days: last ? [last] : [], before: [], all: true }
   const no = of === 'season' ? seasonNo : yearNo, size = of === 'season' ? YEAR / 4 : YEAR, now = no(last), done = last.age >= (now + 1) * size - 1 || (!!last.did.end && !last.did.back), which = done || !full.some(d => no(d) === now - 1) ? now : now - 1

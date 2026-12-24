@@ -141,7 +141,7 @@ const ASKS_HARM = /\b(unkind|rude|mean to|nasty|cruel|unfriendly|not (nice|kind|
 const MAKES = new Set(['try', 'go_on', 'draw', 'write_text', 'water_plants'])
 const LOOKS = new Set(['look_at', 'read_text', 'look_at_drawing', 'read_letter'])
 const NO = /^(There is no |There are no |There is nothing |You know no |You do not |You have no |You cannot |You carry nothing|You hold nothing|Nothing happened|Your paws are full|You hold the .{1,60} already\.|You know where there (was|were) |This tree has no |The bark is gone |The .{1,60} is too far away)/
-const NOTHING_CAME = /^(Tried something|Tried to make a fire|Caught no fish)/
+const NOTHING_CAME = /^(Tried (something|to )|Caught no fish)/
 
 /** What he said to himself, and what really came of it when his act did not work, was a try or was a meal, or when he looked closely and a thing was not there. Without this, a plan in his head becomes a memory of something that he did. */
 function selfLines(j: Step): { at: number; text: string }[] {

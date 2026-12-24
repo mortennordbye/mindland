@@ -8,7 +8,7 @@ import { test } from 'node:test'
 import { build } from 'esbuild'
 import { Past } from '../src/server/past.ts'
 import { outside } from '../src/server/window.ts'
-import { factsOf, ownOf } from '../src/server/wrapped.ts'
+import { factsOf, ownOf, Wrapped } from '../src/server/wrapped.ts'
 import { World } from '../src/server/world.ts'
 import { LAND } from './home.ts'
 import { DAY, dayOf, HOUR, MINUTE } from '../src/shared/clock.ts'
@@ -158,4 +158,29 @@ test('the program of Wrapped brings no land of its own, and the list of moments 
   assert.deepEqual((await files('src/shared/story.ts')).filter(f => /web|server/.test(f)), [])
   assert.equal(spoken({ kind: 'number', theme: 'dawn', seconds: 1, top: 'He walked', big: '2 km', small: 'Far.', rows: [{ name: 'Roots', n: 'twice' }] }), 'He walked. 2 km. Far. Roots: twice')
   assert.equal(dayOf(dayStart(D0)), D0)
+})
+
+test('each day, season and year that is over can be seen again, by its number', async () => {
+  const days = [0, 1, 2, 12, 13].map(n => day(n)), nos = (l: Facts[]) => l.map(f => f.day)
+  assert.deepEqual(nos(daysFor('day', days, 2).days), [2]); assert.deepEqual(daysFor('day', days, 9).days, [])
+  const one = daysFor('season', days, 0), two = daysFor('season', days, 1)
+  assert.deepEqual([nos(one.days), one.all, nos(two.days), nos(two.before), two.all], [[1, 2, 3], true, [13, 14], [1, 2, 3], false])
+  const folder = dir(); writeFileSync(join(folder, 'wrapped.jsonl'), days.map(d => JSON.stringify(d)).join('\n') + '\n')
+  const w = new Wrapped(folder, { days: () => [], today: () => D0 + 14, now: () => dayStart(D0 + 14) + HOUR, open: () => ({ list: [], marks: [] }), name: () => 'Kåre', born: () => dayStart(D0), breaks: () => [] }), ask = (q: string) => w.asked(new URLSearchParams(q))
+  assert.deepEqual([ask('of=day')!.which, ask('of=day')!.others], [14, [1, 2, 3, 13, 14]])
+  assert.deepEqual([ask('of=day&n=2')!.which, ask('of=day&n=2')!.when, ask('of=season&n=0')!.which], [2, 'Day 2', 0])
+  assert.equal(ask('of=day&n=5'), null); assert.equal(ask('of=day&n=x'), null)
+})
+
+test('a day tells what he tried in vain, with the things that one could see, and never with his own words', t => {
+  const w = new World(dir()); t.after(() => w.stop()); w.state.items = [{ id: 'cone', name: 'pine cone', x: w.state.x, z: w.state.z }]
+  const aim = (action: string, things: string[], more = {}) => { w.state.activity = { kind: 'idle' }; w.making.tries.attempt({ action, things, ...more }); const a = w.state.activity as State['activity']; return a.kind === 'try' ? a.then.event : '' }
+  w.state.carry = { stone: { n: 1, at: 0 } } as unknown as State['carry']
+  assert.equal(aim('hit', ['1 stone'], { on: 'pine cone', idea: 'a secret for Ola' }), 'Tried to hit the pine cone. It did not work')
+  assert.equal(aim('hit', ['1 stone'], { on: 'the thing that my friend told me about' }), 'Tried to hit with the stone. It did not work')
+  const at = (m: number) => T0 + m * MINUTE, e = 'Tried to hit the pine cone. It did not work', list = life(t)([{ t: T0 }, ...[5, 15, 25].map(m => ({ t: at(m), event: e })), { t: at(35), event: 'Tried something. It did not work' }])
+  const f = factsOf(list, [], dayStart(D0), dayStart(D0 + 1))!
+  assert.deepEqual([f.did.fail, f.tried], [4, { 'hit the pine cone': 3 }])
+  const s = tell({ of: 'day', name: 'Kåre', born: dayStart(D0), days: [f], all: true }), card = s.cards.find(c => c.top === 'What did not work')
+  assert.deepEqual(card?.rows, [{ name: 'Hit the pine cone', n: '3 times' }])
 })

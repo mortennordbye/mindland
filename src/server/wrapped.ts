@@ -9,8 +9,8 @@ import { homeAt, homesOf, roofed } from '../shared/made.ts'
 import { dayStart, indexAt, OFF, wayOf, type Break, type Mark, type Moment } from '../shared/past.ts'
 import { degreesAt, rainAt, rainbow, snowfall, sunAt } from '../shared/seasons.ts'
 import { knownPlaces } from '../shared/seen.ts'
-import { FAILED, live, needs, pathLength, poseAt, SPEED } from '../shared/state.ts'
-import { daysFor, OF, sentence, tell, type Big, type Facts, type Of, type Own, type Spot, type Story } from '../shared/story.ts'
+import { live, needs, pathLength, poseAt, SPEED } from '../shared/state.ts'
+import { daysFor, numberOf, OF, sentence, tell, type Big, type Facts, type Of, type Own, type Spot, type Story } from '../shared/story.ts'
 import { append } from './keep.ts'
 import type { Kept } from './past.ts'
 
@@ -22,7 +22,7 @@ const FIRST = ', for the first time', FIRSTS = new RegExp(`${FIRST}$`)
 
 /** What an event counts as, how good it is for a story, and what it is about. Only events that a window gets come here. A new kind of event needs nothing here: its first time is told in its own words. */
 const KINDS: [key: string, is: RegExp, k: number][] = [
-  ['built', /^(?:Built|Finished) (.+)$/, 46], ['nofire', /^Tried to make a fire/, 0], ['fire', /^Made a fire/, 20], ['made', /^Made (.+)$/, 40], ['fail', new RegExp(`^${FAILED}`), 0],
+  ['built', /^(?:Built|Finished) (.+)$/, 46], ['nofire', /^Tried to make a fire/, 0], ['fire', /^Made a fire/, 20], ['made', /^Made (.+)$/, 40], ['fail', /^Tried (?:something|to (.+))\. It did not work/, 0],
   ['nofish', /^Caught no fish/, 0], ['fish', /^Caught (?:a|\d+) fish|^Gathered \d+ fish/, 30], ['fed', /^(?:Gave food to|Put food on the grass for) (.+)$/, 38], ['cooked', /^Cooked (.+?)(?: over the fire)?$/, 27], ['mended', /^Mended (.+)$/, 24],
   ['song', /^Sang a song/, 25], ['drew', /^Drew a picture/, 36], ['planted', /^Planted seeds/, 33], ['harvest', /^Harvested (.+)$/, 36], ['letter', /^Put a letter in the mailbox/, 40], ['wrote', /^Wrote /, 0], ['drank', /^Drank water/, 0], ['washed', /^Washed/, 0], ['ate', /^Ate (.+)$/, 0],
 ]
@@ -73,6 +73,7 @@ export function factsOf(list: Moment<Kept>[], marks: Mark[], from: number, to: n
       inc(f.did, key)
       if (key === 'ate') inc(f.ate, plainFood(of!))
       if (key === 'mended') inc(f.mended, of!)
+      if (key === 'fail' && of) inc((f.tried ??= {}), of)
       if (key === 'drew') f.drew.push(e.at)
       if (key === 'fail' || key === 'nofire' || key === 'nofish') {
         const r = (row[key] ??= { n: 0, from: start, at: e.at, acts: [] })
@@ -178,8 +179,8 @@ export class Wrapped {
   }
 
   /** The story of a time, or null when there is nothing to tell yet. since: only for "away". own: what only the owner gets, for a time. */
-  story(of: Of, since = 0, own?: (from: number, to: number) => Own): Story | null {
-    const now = this.#from.now(), today = this.#from.today(), key = `${of} ${of === 'away' ? since : ''} ${!!own}`, had = this.#ready.get(key)
+  story(of: Of, since = 0, own?: (from: number, to: number) => Own, which?: number): Story | null {
+    const now = this.#from.now(), today = this.#from.today(), key = `${of} ${of === 'away' ? since : ''} ${!!own} ${which ?? ''}`, had = this.#ready.get(key)
     if (had && of !== 'away') return had
     // What was taken back later, he did not live, so it is in no story.
     const breaks = this.#from.breaks(), real = (f: Facts | null): f is Facts => !!f && !breaks.some(b => (f.from + f.to) / 2 > b.to && (f.from + f.to) / 2 < b.at)
@@ -190,20 +191,21 @@ export class Wrapped {
       const part = (d: number) => (this.#from.days().includes(d) ? [this.#of(d, Math.max(from, dayStart(d)), Math.min(now, dayStart(d + 1)))].filter(real) : [])
       days = [...part(first), ...full.filter(f => f.d > first && f.d < today), ...(first === today ? [] : part(today))]
     } else {
-      ({ days, before, all } = daysFor(of, full))
-      if (!days.length) { days = [this.#of(today, dayStart(today), now)].filter(real); all = false } // his first day is not over yet
+      ({ days, before, all } = daysFor(of, full, which))
+      if (!days.length && which === undefined) { days = [this.#of(today, dayStart(today), now)].filter(real); all = false } // his first day is not over yet
     }
     days = days.filter(f => f.hours.seen > 0 || f.big.length)
     if (!days.length) return null
     const told = tell({ of, name: this.#from.name(), born: this.#from.born(), days, before, all, since: since > 0, own: own?.(days[0]!.from, days.at(-1)!.to) })
+    if (of !== 'away') { const no = numberOf(of); Object.assign(told, { which: no(days.at(-1)!), others: [...new Set([...full.filter(f => f.hours.seen > 0), ...days].map(no))].sort((a, b) => a - b) }) }
     if (all) this.#ready.set(key, told)
     return told
   }
   /** For GET past/wrapped. */
   asked(ask: URLSearchParams, own?: (from: number, to: number) => Own): Story | null {
-    const of = (ask.get('of') ?? 'day') as Of, since = ask.get('since') ?? '', now = this.#from.now()
-    if (!OF.includes(of) || (since && !/^\d{13}$/.test(since))) return null
-    return this.story(of, since ? Math.floor(Math.min(now - HOUR / 2, Number(since)) / 60_000) * 60_000 : 0, own)
+    const of = (ask.get('of') ?? 'day') as Of, since = ask.get('since') ?? '', n = ask.get('n') ?? '', now = this.#from.now()
+    if (!OF.includes(of) || (since && !/^\d{13}$/.test(since)) || (n && !/^\d{1,6}$/.test(n))) return null
+    return this.story(of, since ? Math.floor(Math.min(now - HOUR / 2, Number(since)) / 60_000) * 60_000 : 0, own, n ? Number(n) : undefined)
   }
 }
 

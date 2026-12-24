@@ -10,7 +10,7 @@ import { nearFire } from '../shared/body.ts'
 import { isLight, rainAt, wetness, wind, type Since, yearAt } from '../shared/seasons.ts'
 import { could, type Key } from './could.ts'
 import { begun, called, coverSays, farOf, LOOKS } from './begun.ts'
-import { FAILED, LOW, needs, type Activity, type State, type Then, type Way } from '../shared/state.ts'
+import { FAILED, failedAt, LOW, needs, type Activity, type State, type Then, type Way } from '../shared/state.ts'
 import { oldness, stepOf } from '../shared/age.ts'
 import { NO_STRENGTH, tooWeak } from './death.ts'
 import { does, isOwn, joins } from '../shared/own.ts'
@@ -400,7 +400,17 @@ export class Trying {
     t = taken
     // A thing that he invented has its own answers. All other throwing, floating and rolling is play.
     const own = !this.#lent && t.things.some(o => this.own.find(o))
-    return (own ? undefined : this.play.attempt(t)) ?? this.play.dug(this.#attempt(t))
+    const was = s.activity, says = (own ? undefined : this.play.attempt(t)) ?? this.play.dug(this.#attempt(t)), a = s.activity
+    if (a !== was && a.kind === 'try' && a.then.event === FAILED) s.activity = { ...a, then: { ...a.then, event: failedAt(this.#aim(t)) } }
+    return says
+  }
+  /** What somebody beside him sees him try: the act and the things. Never his own words for what it should become. */
+  #aim(t: Try): string {
+    const s = this.#s, act = t.action.toLowerCase().trim(), name = (o = '') => { const n = o.toLowerCase().trim(), p = parse(n) ?? groupIn(n, () => 1); return s.items.find(i => n.endsWith(i.name))?.name ?? (p ? (p.n === 1 ? stuff(p.what).one : plainOf(p.what)) : this.#thing(n)?.name) }
+    if (!/^[a-z]{2,12}$/.test(act)) return ''
+    const on = name(t.on), all = [...new Set(t.things.map(o => name(o)).filter(o => o !== undefined))], tool = /^(cut|hit|dig|carve|scrape|saw)$/.test(act), soft = all.filter(o => o !== 'tin spoon' && !Object.keys(STUFF).some(k => (plainOf(k) === o || stuff(k).one === o) && (stuff(k).hard || stuff(k).tool || stuff(k).sharp)))
+    if (tool && (on ?? soft[0])) return `${act} the ${on ?? soft[0]}`
+    return all.length ? `${act}${tool ? ' with' : ''} the ${all.slice(0, 2).join(' and the ')}` : ''
   }
   #attempt(t: Try): string {
     const s = this.#s, idea = (t.idea ?? '').trim() || (/^(roof|thatch|cover)$/i.test(t.action.trim()) ? t.action.trim().toLowerCase() : '')
