@@ -14,6 +14,7 @@ import type { Memory, Moment } from './memory.ts'
 import type { Night } from './night.ts'
 import { ALL_TOOLS, type Mind } from './mind.ts'
 import type { Past } from './past.ts'
+import { onMind } from './onmind.ts'
 import { failed, message } from './window.ts'
 import type { World } from './world.ts'
 import { ownOf } from './wrapped.ts'
@@ -141,6 +142,7 @@ export function admin(o: AdminParts): (req: IncomingMessage, res: ServerResponse
     if (path === '/admin/now') return json(now())
     if (path === '/admin/hand') { const then = at === undefined ? undefined : o.past?.at(at)?.v.state; return json(at !== undefined && !then ? null : o.hand?.()?.show(ask.get('of') ?? undefined, then, at) ?? null) }
     if (path === '/admin/steps') return json(steps())
+    if (path === '/admin/mind') return json({ mind: onMind(journal, memory.wishes, world.state.born, at) }) // the box under the clock
     if (path === '/admin/then') return json(at === undefined ? null : now(at))
     if (path.startsWith('/admin/past/') && o.past) return o.past.answer(path.slice(12), ask, res, true, () => memory.dreams.map(d => ({ at: d.at, kind: 'dream' as const, text: d.text })), '', (from, to) => ownOf(journal.back(journal.after(to)), memory.dreams, from, to)), true
     if (path === '/admin/raw') return json(raw(Number(ask.get('id'))))

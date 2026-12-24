@@ -115,3 +115,16 @@ test('the example for a cluster is safe as it is', () => {
   assert.doesNotMatch(rules, /matchPattern/); assert.equal([...rules.matchAll(/matchName: (.*)/g)].every(m => m[1] === 'api.anthropic.com'), true)
   assert.match(read('Dockerfile'), /CHROMIUM_SANDBOX=off/); assert.match(read('deploy/httproute.yaml'), /ADMIN_IN_WINDOW must be "off"/)
 })
+
+test('what is on his mind is only for a window that has the admin page', async t => {
+  const { garden } = await serve(t), path = '/admin/mind'
+  assert.deepEqual(await ask(garden, { path }), { code: 200, body: '{"mind":null}' })
+  assert.equal((await ask(garden, { path, head: { 'Sec-Fetch-Site': 'cross-site' } })).code, 404)
+  assert.equal((await ask(garden, { path: '/admin/mind?at=x' })).code, 400)
+  const dir = folder(), dist = folder(); mkdirSync(join(dist, 'garden')); for (const f of ['index.html', 'main.js', 'raccoon.bin', 'garden.bin', 'admin.html', 'admin.js']) writeFileSync(join(dist, f), f)
+  const clock = new Virtual(T0), world = new World(dir, clock.now, clock), view = (): View => ({ now: T0, name: 'Test', state: world.state, cost: null }), names = namesOf('home.example')
+  const shut = openWindow(world, view, () => undefined, dist, names, admin({ world, view, journal: new Journal(dir), memory: new Memory(dir), mind: () => undefined, dir, dist }))
+  await new Promise<void>(r => shut.listen(0, '127.0.0.1', () => r()))
+  t.after(() => { shut.close(); shut.closeAllConnections(); world.stop() })
+  assert.equal((await ask(shut, { path })).code, 404)
+})
