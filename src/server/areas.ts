@@ -1,14 +1,109 @@
-import type { AreaFile } from '../shared/ground.ts'
+import { readdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { AREA, areaOf, emptyArea, fileOf, highOver, isEmpty, N, pointOf, type AreaFile, type Box, type Patch } from '../shared/ground.ts'
+import { STEP } from '../shared/terrain.ts'
+import { load, save, unsaved } from './keep.ts'
 
 export const MOST = 9
-/** The area files in the folder of his world. Only MOST = 9 are in memory. A file is written only after a change, and an empty area has no file. */
+const NAME = /^area\.(0|-?[1-9]\d*)_(0|-?[1-9]\d*)\.json$/
+const FAR = 2 ** 22, idOf = (i: number, j: number) => i * FAR + j // one number for both: quicker than a text, and no two are the same within 400 000 km
+const LAYERS = ['high', 'laid', 'hue'] as const
+type Open = { area: AreaFile; used: number; dirty: boolean }
+
+/**
+ * The area files in the folder of his world. Only MOST = 9 are in memory. A file is written only after a change, and an area that he never changed has no file.
+ * An area that is as the seed made it again keeps its file, with nothing in it: heal() takes a file that is gone for a loss, and would put his whole life back to the last copy.
+ */
 export class Areas {
-  constructor(dir: string, most?: number) { throw new Error('not built yet') }
-  at(x: number, z: number): AreaFile | undefined { throw new Error('not built yet') } // undefined: nothing was ever changed there. Makes no file
-  near(x: number, z: number, r: number): AreaFile[] { throw new Error('not built yet') }
-  high(x: number, z: number): number { throw new Error('not built yet') } // for land.ts ground(), later
-  change(x: number, z: number, r: number, f: (a: AreaFile) => AreaFile): void { throw new Error('not built yet') }
+  #dir: string; #most: number; #tick = 0
+  #known = new Map<number, [i: number, j: number]>(); #open = new Map<number, Open>()
+  #get = (i: number, j: number): AreaFile | undefined => {
+    const id = idOf(i, j), o = this.#open.get(id)
+    if (o) { o.used = ++this.#tick; return o.area }
+    if (!this.#known.has(id)) return undefined
+    const area = this.#read(i, j)
+    this.#open.set(id, { area, used: ++this.#tick, dirty: false })
+    this.#trim()
+    return area
+  }
+  constructor(dir: string, most = MOST) {
+    this.#dir = dir; this.#most = Math.max(1, most)
+    for (const f of this.list()) { const m = NAME.exec(f)!, i = Number(m[1]), j = Number(m[2]); this.#known.set(idOf(i, j), [i, j]) }
+  }
+  /** How many are in memory now. More than most only while the disk takes nothing. */
+  get open(): number { return this.#open.size }
+  /** undefined: nothing is changed there. Makes no file. */
+  at(x: number, z: number): AreaFile | undefined { const a = this.#get(...areaOf(x, z)); return a && !isEmpty(a) ? a : undefined }
+  /** All changed areas that touch this circle. A change reaches one step over the low edges of its area, because the ground goes evenly from point to point. */
+  near(x: number, z: number, r: number): AreaFile[] {
+    const off = (p: number, i: number) => Math.max(i * AREA - STEP - p, 0, p - (i + 1) * AREA)
+    return [...this.#known.values()].filter(([i, j]) => Math.hypot(off(x, i), off(z, j)) <= r).map(([i, j]) => this.#get(i, j)!).filter(a => !isEmpty(a))
+  }
+  /** For land.ts ground(), later. */
+  high(x: number, z: number): number { return this.#known.size ? highOver(this.#get, x, z) : 0 }
+  /**
+   * f gets the area of the middle, once, and gives back the changed one. When the circle comes to an edge, f gets a patch that holds the points of the other areas too, and the result is cut into the areas here.
+   * So earth is counted once, a hole over an edge is the same as one inside, and the steepness holds over the edge. r: all that f changes must be within it.
+   */
+  change(x: number, z: number, r: number, f: (a: AreaFile) => AreaFile): void {
+    if (![x, z, r].every(Number.isFinite)) return
+    const [i, j] = areaOf(x, z), base = this.#get(i, j) ?? emptyArea(i, j), R = Math.max(r, STEP)
+    // One point more on each side: the neighbours that say how steep it is.
+    const u = x / STEP - i * N, v = z / STEP - j * N, box: Box = [Math.min(0, Math.floor(u - R / STEP) - 1), Math.min(0, Math.floor(v - R / STEP) - 1), Math.max(N - 1, Math.ceil(u + R / STEP) + 1), Math.max(N - 1, Math.ceil(v + R / STEP) + 1)]
+    if (box[0] === 0 && box[1] === 0 && box[2] === N - 1 && box[3] === N - 1) {
+      const next = f(base)
+      if (next !== base) this.#put([next])
+      return
+    }
+    const patch: Patch = { ...base, high: { ...base.high }, laid: { ...base.laid }, hue: { ...base.hue }, box }
+    for (let q = Math.floor(box[1] / N); q <= Math.floor(box[3] / N); q++) for (let p = Math.floor(box[0] / N); p <= Math.floor(box[2] / N); p++) {
+      const a = p || q ? this.#get(i + p, j + q) : undefined
+      if (!a || isEmpty(a)) continue
+      for (let cz = Math.max(box[1], q * N); cz <= Math.min(box[3], q * N + N - 1); cz++) for (let cx = Math.max(box[0], p * N); cx <= Math.min(box[2], p * N + N - 1); cx++) {
+        const from = `${cx - p * N},${cz - q * N}`, to = `${cx},${cz}`
+        for (const l of LAYERS) if (Object.hasOwn(a[l], from)) (patch[l] as Record<string, unknown>)[to] = a[l][from]
+      }
+    }
+    const next = f(patch)
+    if (next === patch) return
+    const cut = new Map<number, AreaFile>()
+    const put = (l: (typeof LAYERS)[number], key: string, value: unknown) => {
+      const [cx, cz] = pointOf(key)
+      if (!(cx >= box[0] && cz >= box[1] && cx <= box[2] && cz <= box[3])) throw new Error(`a change of the ground went out of its circle: ${key}`)
+      const p = Math.floor(cx / N), q = Math.floor(cz / N), id = idOf(i + p, j + q)
+      let a = cut.get(id)
+      if (!a) { const was = this.#get(i + p, j + q) ?? emptyArea(i + p, j + q); cut.set(id, a = { ...was, high: { ...was.high }, laid: { ...was.laid }, hue: { ...was.hue } }) }
+      const layer = a[l] as Record<string, unknown>, own = `${cx - p * N},${cz - q * N}`
+      if (value === undefined) delete layer[own]; else layer[own] = value
+    }
+    for (const l of LAYERS) if (next[l] !== patch[l]) {
+      for (const key in next[l]) if (next[l][key] !== patch[l][key]) put(l, key, next[l][key])
+      for (const key in patch[l]) if (!Object.hasOwn(next[l], key)) put(l, key, undefined)
+    }
+    this.#put([...cut.values()])
+  }
   /** All area files that exist, by name, without reading them. */
-  list(): string[] { throw new Error('not built yet') }
-  save(): void { throw new Error('not built yet') }
+  list(): string[] { try { return readdirSync(this.#dir).filter(f => NAME.test(f)).sort() } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; return [] } }
+  save(): void { for (const o of this.#open.values()) if (o.dirty) this.#write(o); this.#trim() }
+
+  /** All parts of one change come into memory before any of them goes to the disk. */
+  #put(all: AreaFile[]) {
+    for (const area of all) { const id = idOf(area.i, area.j); this.#known.set(id, [area.i, area.j]); this.#open.set(id, { area, used: ++this.#tick, dirty: true }) }
+    if (all.length) this.#trim()
+  }
+  /** The one that was not used for the longest time goes. A change that the disk did not take stays in memory, and is tried again. */
+  #trim() {
+    if (this.#open.size <= this.#most) return
+    for (const [id, o] of [...this.#open].sort((a, b) => a[1].used - b[1].used)) {
+      if (this.#open.size <= this.#most) return
+      if (o.dirty) this.#write(o)
+      if (!o.dirty) this.#open.delete(id)
+    }
+  }
+  #write(o: Open) { save(join(this.#dir, fileOf(o.area.i, o.area.j)), o.area); if (!unsaved()) o.dirty = false }
+  #read(i: number, j: number): AreaFile {
+    const name = fileOf(i, j), a = load<AreaFile>(join(this.#dir, name), emptyArea(i, j)), group = (v: unknown) => typeof v === 'object' && v !== null && !Array.isArray(v)
+    if (!group(a) || a.v !== 1 || a.i !== i || a.j !== j || !LAYERS.every(l => group(a[l]))) throw new Error(`${name} is not an area that this program knows. Nothing was changed.`)
+    return a
+  }
 }
