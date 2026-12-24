@@ -1,6 +1,7 @@
 /** What he sees when he looks at something that is no thing and no animal: the water, the sky, the ground, a tree, or a place that he knows. Facts of this moment. */
 import { treesNear, waterNear, type Place, type Pt } from '../shared/land.ts'
 import { DAY } from '../shared/clock.ts'
+import { WET } from '../shared/landmarks.ts'
 import { groupIn, list, plainOf, stuffIn } from '../shared/craft.ts'
 import { amountAt, inSeason, sourcesNear } from '../shared/nature.ts'
 import { knownPlaces, knownSource, knownSources, knownWater, standAt } from '../shared/seen.ts'
@@ -40,13 +41,15 @@ export function noBerries(s: State, now: number): string | undefined {
   return all.length && all.every(o => !amountAt(o.id, s.taken, now, s)) ? bareBushes(now, s) : undefined
 }
 
+const waterLook = (now: number, life: Since) => `The water is ${isLight(now, life) ? 'clear' : 'dark'}, and it moves a little.`
 /** A place that he knows: what he can see of it from here. */
 export function lookPlace(s: State, now: number, p: Place): string {
   const the = `You look at ${/^\p{Lu}/u.test(p.name) ? p.name : `the ${p.name}`}.`, d = Math.min(far(s, p.at), far(s, p.stand)), all = sourcesNear(p.at, CLOSE).map(o => ({ what: o.what, d: Math.hypot(o.at[0] - p.at[0], o.at[1] - p.at[1]), n: amountAt(o.id, s.taken, now, s) })), bushes = all.filter(o => o.what === 'berries')
   if (bushes.some(o => o.d < 1)) return d > CLOSE ? `${the} It is too far away to see if anything hangs there.` : bushes.some(o => o.n) ? `${the} Dark berries hang there.` : `${the} No berries hang there. ${inSeason('berries', now, s) > 0 ? 'Only leaves are left.' : bareBushes(now, s)}`
   if (d > CLOSE) return `${the} It is too far away to see what lies there.`
   const lies = [...new Set([...all.filter(o => o.d < 5 && o.n).map(o => plainOf(o.what)), ...s.heaps.filter(h => !h.in && Math.hypot(h.x - p.at[0], h.z - p.at[1]) < 3).flatMap(h => Object.keys(h.has).map(plainOf))])]
-  return lies.length ? `${the} What you see there: ${list(lies)}.` : `${the} You see nothing there that you could take.`
+  const wet = p.id && WET.has(s.seen.places[p.id]?.what ?? '') ? ` ${waterLook(now, s)}` : ''
+  return `${the}${wet} ${lies.length ? `What you see there: ${list(lies)}.` : 'You see nothing there that you could take.'}`
 }
 
 /** What has no name of its own. at: where he turns to. */
@@ -54,7 +57,7 @@ export function sight(s: State, now: number, target: string): { text: string; at
   const t = bare(target).toLowerCase().replace(/^(the|a|an|some|my|your) /, ''), me: Pt = [s.x, s.z], rain = rainAt(now, s), snow = snowfall(now, s), light = isLight(now, s), year = yearAt(now, s), say = (text: string, at = me) => ({ text, at })
   if (isWater(t)) {
     const at = waterOf(s)
-    return !at ? say('You see no water near you.') : far(s, at) > IN_SIGHT ? say('You see no water near you. You know of some that is further away.', at) : say(light ? 'The water is clear, and it moves a little.' : 'The water is dark, and it moves a little.', at)
+    return !at ? say('You see no water near you.') : far(s, at) > IN_SIGHT ? say('You see no water near you. You know of some that is further away.', at) : say(waterLook(now, s), at)
   }
   if (/^(sky|clouds?)$/.test(t)) return say(snow > 0 ? 'The sky is grey, and snow falls out of it.' : rain > 0 ? 'The sky is grey, and rain falls out of it.' : mist(now, s) > 0.4 ? 'There is only mist above you.' : light ? 'The sky is light, and nothing falls out of it.' : 'The sky is dark, and nothing falls out of it.')
   if (t === 'sun') return say(!light || rain > 0 || snow > 0 ? 'You do not see the sun now.' : 'The sun is so bright that you turn your eyes away.')
@@ -70,7 +73,7 @@ export function sight(s: State, now: number, target: string): { text: string; at
   }
   if (BUILT.test(t)) return say(`You see no ${t} here.`)
   const what = (stuffIn(t) ?? groupIn(t, k => knownSource(s, k as Material))?.what) as Material | undefined, at = what && knownSource(s, what)
-  if (what) return at && far(s, at.at) < 4 ? say(`You see no ${plainOf(what)} here now.`, at.at) : at ? say(`You are too far away from the ${plainOf(what)} to see more.`, at.at) : say(`You see no ${plainOf(what)} here.`)
+  if (what) return at && far(s, at.at) < 4 && !amountAt(at.id, s.taken, now, s) ? say(`You see no ${plainOf(what)} here now.`, at.at) : at ? say(`You are too far away from the ${plainOf(what)} to see more.`, at.at) : say(`You see no ${plainOf(what)} here.`)
   const like = likely(s, t)
   if (like) return say(lookPlace(s, now, like), like.at)
   // What the picture shows and nobody can use: he learns that it is nothing for him.

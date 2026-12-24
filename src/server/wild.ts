@@ -326,7 +326,7 @@ export class Wild {
     const hog = hogAt(d.hog, this.#w.now()), t = d.hog.trust
     if (found.name === hogName(d)) return {
       at: found.at,
-      text: hog.does === 'ball' ? 'It is a ball of brown spines. You cannot see its face.' : `It has a brown coat of spines, a pale face, a black wet nose and small round ears. ${
+      text: hog.does === 'ball' ? 'It is a ball of brown spines. You cannot see its face.' : `It has a brown coat of spines, a pale face, a black wet nose and small round ears.${yearAt(this.#w.now(), s).snow < 0.1 ? ' There is dark earth on its nose.' : ''} ${
         t < 25 ? 'It watches you and keeps away.' : t < 50 ? 'It sniffs towards you, and goes on with what it does.' : t < 75 ? 'It looks up at you and stays calm.' : 'It knows you. It comes close when you are still.'}`,
     }
     if (found.name === 'the fish') return { at: found.at, text: far(s, animalSpots().water) < animalSpots().water.r + 6 ? 'Red, white and golden fish swim slowly round in the water.' : 'You see only the water here.' }

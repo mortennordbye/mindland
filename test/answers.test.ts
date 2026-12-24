@@ -8,6 +8,7 @@ import { World } from '../src/server/world.ts'
 import { DAY, HOUR } from '../src/shared/clock.ts'
 import { type State } from '../src/shared/state.ts'
 import { allSeen, knownPlaces } from '../src/shared/seen.ts'
+import { sourcesNear } from '../src/shared/nature.ts'
 
 process.env.SEED = '500000' // always the same land: the places in these tests are of this one
 const T0 = 1_800_000_000_000
@@ -83,6 +84,16 @@ test('he can look at the water, the sky, the ground and a tree', t => {
   const w = land(t); go(w, 'pool')
   for (const what of ['water', 'the stream', 'sky', 'ground', 'trees', 'my paws']) assert.doesNotMatch(w.lookAt(what), /There is no|do not see more|You see no (water|tree)/, what)
   assert.equal(w.lookAt('bed of leaves (not far, to your right)'), 'You see no bed of leaves here.')
+})
+
+test('the grass at his feet is there when he looks at it, and a stream is more than its bank', t => {
+  const w = land(t), grass = sourcesNear([5, -8], 60).filter(o => o.what === 'grass').sort((a, b) => Math.hypot(a.at[0] - 5, a.at[1] + 8) - Math.hypot(b.at[0] - 5, b.at[1] + 8))[0]!
+  w.state.seen = { ...w.state.seen, places: {}, own: [], things: { [grass.id]: 3 } }; at(w, grass.at[0] + 0.5, grass.at[1])
+  assert.doesNotMatch(w.lookAt('long grass'), /You see no|too far away/)
+  at(w, grass.at[0] + 2.5, grass.at[1]); assert.doesNotMatch(w.lookAt('long grass'), /You see no/)
+  at(w, grass.at[0] + 0.5, grass.at[1]); w.state.taken = Object.fromEntries(sourcesNear([5, -8], 200).map(o => [o.id, { left: 0, at: T0 }])); assert.match(w.lookAt('long grass'), /^You see no long grass here now\.$/)
+  w.state.seen = { ...allSeen(), own: [] } as State['seen']; go(w, 'pool')
+  assert.match(w.lookAt('pool'), /^You look at the pool\. The water is (clear|dark), and it moves a little\. (What you see there|You see nothing there)/)
 })
 
 test('his words for a stuff are the stuff, and what he holds is not missing', t => {
