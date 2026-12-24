@@ -5,6 +5,7 @@ import { Cover } from './cover.ts'
 import { OldPlaces } from './olden.ts'
 import { GRAIN, type Pieces } from './pieces.ts'
 import { Rocks } from './rocks.ts'
+import { Deposits } from './deposits.ts'
 import { each, file } from './loading.ts'
 import { Sources } from './sources.ts'
 import { Trees } from './trees.ts'
@@ -132,6 +133,7 @@ export class Garden {
   old!: OldPlaces
   land!: Pieces
   rocks!: Rocks
+  deposits!: Deposits
   #red!: THREE.InstancedMesh
   #water!: Water
 
@@ -163,6 +165,7 @@ export class Garden {
     this.made = new Made(name => get(name).map(p => ({ g: p.g, m: scan(name, name === 'fern_02' ? 1.15 : 2, true) })))
     this.cover = new Cover(get, scan, q)
     this.sources = new Sources([fruit.g, red], [get('fern_02')[0]!.g, scan('fern_02', 1.6, true)])
+    this.root.add((this.deposits = new Deposits()).root); this.deposits.root.visible = false
     this.old = new OldPlaces(this.made.materials, this.rocks.form, t => this.trees.bark(t))
     this.root.add(this.made.root, this.cover.root, this.sources.root, this.old.root)
     this.#pond(q.mirror, land.reach * 0.96)
@@ -261,7 +264,7 @@ export class Garden {
     const water = this.#water
     ;(water.material as THREE.ShaderMaterial).uniforms.time!.value = t * 0.12
     water.position.x = x; water.position.z = z
-    this.cover.clear(this.old.clear(this.made.bare))
+    const bare = this.old.clear(this.made.bare); this.cover.clear(this.deposits.root.visible ? this.deposits.clear(bare) : bare)
     this.trees.update(camera, this.land, all)
     this.rocks.update(camera, this.land)
     this.#fruit(x, z)

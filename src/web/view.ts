@@ -5,6 +5,7 @@ import { terrain } from '../shared/terrain.ts'
 import { homeAt, homesOf, local as placeIn, within } from '../shared/made.ts'
 import { clockTime, dayNumber, dayOf, hourOf, partOfDay, until } from '../shared/clock.ts'
 import { sits } from '../shared/gestures.ts'
+import { learn } from '../shared/kinds.ts'
 import { live, LOW, needs, type Needs, type State, type View } from '../shared/state.ts'
 import { shifted } from '../shared/beasts.ts'
 import { isLight, lightHours, seasonOf } from '../shared/seasons.ts'
@@ -59,7 +60,7 @@ renderer.domElement.addEventListener('webglcontextlost', () => { forgot = true }
 renderer.domElement.addEventListener('webglcontextrestored', () => { if (!eyes) location.reload() })
 // The news begin before the models are here, so the land is made in the same time.
 let first: View | undefined, take: ((v: View) => void) | undefined, contact = (_: boolean) => {}
-if (!eyes) stream('news', { message: d => { const v = JSON.parse(d) as View; keepPlace(v.state.activity, v.place); if (!openLand(v.state)) return location.reload(); if (take) take(v); else first = v } }, ok => contact(ok))
+if (!eyes) stream('news?kinds', { message: d => { const v = JSON.parse(d) as View; learn(v.kinds); keepPlace(v.state.activity, v.place); if (!openLand(v.state)) return location.reload(); if (take) take(v); else first = v } }, ok => contact(ok))
 const [garden, body] = await Promise.all([Garden.load(quality, pieces), file('raccoon.bin', 0, 0)])
 const raccoon = new Raccoon(body, eyes ? 2 : phone ? 14 : 22)
 const land = new Scene(renderer, raccoon, garden, quality)
@@ -72,6 +73,7 @@ if (eyes) {
   camera.layers.enable(NO_MIRROR)
   // The picture waits for all the land that he can see, so he never sees half of it.
   Object.assign(window, { see: async (v: View) => {
+    learn(v.kinds)
     const well = () => { if (forgot || renderer.getContext().isContextLost()) throw new Error('the graphics card forgot the pictures') } // the server then opens a new browser
     well()
     if (!openLand(v.state)) throw new Error('this is another world')
@@ -182,7 +184,7 @@ if (eyes) {
   })
   // The button is there when this address has the page behind the scenes. It lies over the garden, so you see him while you read.
   const eye: Eye = { // for the hand of the owner, which is a part of that page
-    canvas: renderer.domElement, world: () => (view && !past.on ? { s: view.state, now: Date.now() + skew } : undefined),
+    canvas: renderer.domElement, world: () => (view && !past.on ? { s: view.state, now: Date.now() + skew, kinds: view.kinds } : undefined),
     ray: (x, y) => { const p = new THREE.Vector3((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2, 0.5).unproject(camera), c = camera.position; return { from: c.toArray(), way: p.sub(c).normalize().toArray() } },
     screen: p => { const v = new THREE.Vector3(...p).project(camera); return v.z > 1 ? null : [((v.x + 1) / 2) * innerWidth, ((1 - v.y) / 2) * innerHeight] },
     kit: () => ({

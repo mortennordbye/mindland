@@ -4,8 +4,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { done, hash, standing, type Built } from '../shared/made.ts'
 
 export type V3 = [number, number, number]
-export type Kind = 'wood' | 'stone' | 'plain' | 'glow'
-export const KINDS = ['wood', 'stone', 'plain', 'glow'] as const
+export type Kind = 'wood' | 'stone' | 'plain' | 'glow' | 'kind' | 'clear' // kind and clear: stuff that his world made, see newkind.ts
+export const KINDS = ['wood', 'stone', 'plain', 'glow', 'kind', 'clear'] as const
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), A = new THREE.Vector3(), B = new THREE.Vector3()
 export const UP = new THREE.Vector3(0, 1, 0), ONE = new THREE.Vector3(1, 1, 1)
 export const turned = (p: V3, r: V3, m = new THREE.Matrix4()) => m.compose(new THREE.Vector3(...p), Q.setFromEuler(E.set(...r)), ONE)

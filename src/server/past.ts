@@ -5,6 +5,7 @@ import { gunzipSync, gzipSync } from 'node:zlib'
 import { DAY, dayOf, HOUR } from '../shared/clock.ts'
 import { apply, dayStart, diff, indexAt, OFF, replay, stood, thingsOf, tidy, walkedOn, wayOf, type Been, type Break, type DayRecord, type DaySum, type Life, type Line, type Mark, type Moment, type Patch, type Sum } from '../shared/past.ts'
 import { live, needs, SPEED, type Drawing, type State, type View } from '../shared/state.ts'
+import { older } from './grown.ts'
 import { append, put } from './keep.ts'
 import { isStrange } from '../shared/hand.ts'
 import { visible } from '../shared/visible.ts'
@@ -228,11 +229,11 @@ export class Past {
   get breaks(): Break[] { return [...linesOf<Break>(textOf(breaksFile(this.#data)))] }
 
   #marks(d: number, day = this.lines(d)) { return told(day, dayStart(d), new Set(this.#known)).marks }
-  #record(d: number, own: boolean): DayRecord<Kept> {
+  #record(d: number, own: boolean, old = false): DayRecord<Kept> {
     const day = this.lines(d), lines: Line<Kept>[] = [], end = d === this.#day ? undefined : dayStart(d + 1), row = this.#rows.get(d)
     let last: unknown
     for (const m of day) {
-      const v = own ? m.v : this.#outside(m.v)
+      const w = own ? m.v : this.#outside(m.v), v = old ? older(w as View) as Kept : w
       if (last === undefined) { last = tidy(v); lines.push({ t: m.t, all: last as Kept }); continue }
       const p = diff(last, v)
       // What changed only inside him is no line for a window, but the world was there.
@@ -241,15 +242,16 @@ export class Past {
     const marks = row?.marks ?? this.#marks(d, day)
     return { d, lines, marks: own ? marks : open(marks), off: stood(day, end), been: this.#before(d) }
   }
-  #body(d: number, own: boolean): Buffer {
-    const key = `${d} ${own}`
+  /** old: for a page that was open before the windows knew new kinds. */
+  #body(d: number, own: boolean, old: boolean): Buffer {
+    const key = `${d} ${own} ${old}`
     if (d === this.#day) {
       const size = statSync(this.#file, { throwIfNoEntry: false })?.size ?? 0
-      if (this.#today?.size !== size || this.#today.key !== key) this.#today = { size, key, body: gzipSync(JSON.stringify(this.#record(d, own))) }
+      if (this.#today?.size !== size || this.#today.key !== key) this.#today = { size, key, body: gzipSync(JSON.stringify(this.#record(d, own, old))) }
       return this.#today.body
     }
     let b = this.#ready.get(key)
-    if (!b) b = gzipSync(JSON.stringify(this.#record(d, own)))
+    if (!b) b = gzipSync(JSON.stringify(this.#record(d, own, old)))
     this.#ready.delete(key); this.#ready.set(key, b) // the last used ones stay
     if (this.#ready.size > 24) this.#ready.delete(this.#ready.keys().next().value!)
     return b
@@ -306,7 +308,7 @@ export class Past {
     if (path === 'progress') return json(() => this.#told(own))
     if (path === 'wrapped') return json(() => this.#wrapped.asked(ask, own ? mine : undefined))
     if (path === 'way') return json(() => this.way())
-    if (path === 'day') { const d = n('d'); return Number.isNaN(d) ? no(400) : this.#days.has(d) ? json(() => this.#body(d, own)) : no(404) }
+    if (path === 'day') { const d = n('d'); return Number.isNaN(d) ? no(400) : this.#days.has(d) ? json(() => this.#body(d, own, !ask.has('kinds'))) : no(404) }
     if (path === 'drawings') { const b = ask.has('before') ? n('before') : 1e7; return Number.isNaN(b) ? no(400) : json(() => this.drawings(b)) }
     no(404)
   }

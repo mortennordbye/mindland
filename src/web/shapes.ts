@@ -175,9 +175,10 @@ const MOVE = `#include <begin_vertex>
 const BEND = '#include <beginnormal_vertex>\nobjectNormal=normalize(mix(objectNormal,aPlainNormal,1.-smoothstep(uPx.x,uPx.x*' + SOFT.toFixed(2) + ',dots(instanceMatrix[3].xyz)))+vec3(0.,1e-4,0.));'
 const MOVE_FAR = `#include <begin_vertex>
   float px=dots(aAt);if(px>uPx.x||px<uPx.y)transformed=aAt;vFade=1.;vRun=vec4(0.);vUp=aMore.w;${GIVE}`
-const NOISE = `varying vec4 vTint,vRun,vLook,vMore;varying float vUp,vFade;
-float dot1(vec3 p){p=fract(p*.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*p.z);}
+/** soft(p): spots from 0 to 1 that go over into each other. */
+export const SOFT_NOISE = `float dot1(vec3 p){p=fract(p*.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*p.z);}
 float soft(vec3 p){vec3 i=floor(p),f=p-i;f=f*f*(3.-2.*f);vec2 e=vec2(0.,1.);return mix(mix(mix(dot1(i),dot1(i+e.yxx),f.x),mix(dot1(i+e.xyx),dot1(i+e.yyx),f.x),f.y),mix(mix(dot1(i+e.xxy),dot1(i+e.yxy),f.x),mix(dot1(i+e.xyy),dot1(i+e.yyy),f.x),f.y),f.z);}\n`
+const NOISE = `varying vec4 vTint,vRun,vLook,vMore;varying float vUp,vFade;\n${SOFT_NOISE}`
 type Uniforms = Record<'uBase' | 'uLow' | 'uScale' | 'uPx', THREE.IUniform>
 function look(what: 'solid' | 'clear' | 'far', u: Uniforms): THREE.MeshStandardMaterial {
   const clear = what === 'clear', far = what === 'far', m = new THREE.MeshStandardMaterial({ transparent: clear, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -8 }) // the offset: a thin sheet lies over the ground, also from far away
@@ -237,8 +238,8 @@ const own = (p: Piece) => fixed(Math.round(p.x * 100) * 0.0131 + Math.round(p.z 
 const wide = (p: Piece) => p.shape.size * (p.scale ?? 1)
 const alike = (a: Piece, b: Piece) => a.x === b.x && a.y === b.y && a.z === b.z && a.turn === b.turn && a.scale === b.scale && (Object.keys(a.shape) as (keyof Shape)[]).every(k => a.shape[k] === b.shape[k])
 const good = (p: Piece) => Number.isFinite(p.x + p.y + p.z + p.turn + wide(p)) && wide(p) > 0 // one broken piece may not take the others away
-const mixed = (edge: number) => { const t = Math.min(1, Math.max(0, (edge - 0.12) / 0.48)); return t * t * (3 - 2 * t) } // as smoothstep in the shader
-const edgeOf = (s: Shape) => s.edge * (FORMS[s.base].edge ?? 1)
+export const mixed = (edge: number) => { const t = Math.min(1, Math.max(0, (edge - 0.12) / 0.48)); return t * t * (3 - 2 * t) } // as smoothstep in the shader
+export const edgeOf = (s: Shape) => s.edge * (FORMS[s.base].edge ?? 1)
 /** Where a piece lies, from a point near it, with the small differences of its own. The form and the simple body are both made with it. */
 function lie(p: Piece, x: number, z: number): THREE.Matrix4 {
   const w = wide(p), o = own(p), a = 0.88 + 0.24 * o, b = 0.88 + 0.24 * fixed(o * 97)

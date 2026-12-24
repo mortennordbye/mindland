@@ -1,6 +1,6 @@
 /**
- * Pictures of raw nature in the land, before it is in the game: node tools/deposits.ts [out=folder] [only=sand,salt] [size=800x500]. Build first: npm run build
- * It takes the real page of a made-up life in a hidden Chrome and puts src/web/deposits.ts into it with the same lines that the wiring needs. The files of the page stay as they are.
+ * Pictures of raw nature in the land, in the real page: node tools/deposits.ts [out=folder] [only=sand,salt] [size=800x500]. Build first: npm run build
+ * It takes the real page of a made-up life in a hidden Chrome and says to it that raw kinds lie in its land. The files of the page stay as they are.
  * deposits.jpg: six places, from near and from a walk away. deposits-more.jpg: the others. deposits-map.png: where all of it lies within 400 m of the start of world 33.
  * only=map: only the map. nth=1: the second best place for a picture. hour=10: the time of the day. It prints how many draw calls each view costs more.
  */
@@ -13,20 +13,14 @@ import { homeland, openLand, terrain, WATER } from '../src/shared/terrain.ts'
 import { realPage } from './bench.ts'
 
 const root = join(import.meta.dirname, '..'), SIX: RawName[] = ['sand', 'salt', 'chalk', 'red ochre', 'malachite', 'bitumen']
-/** The lines of the wiring, put in when the page is made. It throws when the page is no longer built as they expect. */
+/** The page with raw kinds in its land, and with a camera for this tool. It throws when the page is no longer built as they expect. */
 async function wired(): Promise<string> {
   const { build } = await import('esbuild'), read = (p: string) => readFileSync(p, 'utf8')
   const swap = (text: string, a: string, b: string) => { if (text.split(a).length !== 2) throw new Error(`The page has no place for this any more: ${a}`); return text.replace(a, () => b) }
   const o = await build({ entryPoints: [join(root, 'src/web/main.ts')], bundle: true, minify: true, format: 'esm', write: false, plugins: [{ name: 'deposits', setup(b) {
-    b.onLoad({ filter: /src\/web\/garden\.ts$/ }, ({ path }) => {
-      let t = swap(read(path), "import { Rocks } from './rocks.ts'", "import { Rocks } from './rocks.ts'\nimport { Deposits } from './deposits.ts'")
-      t = swap(t, '  rocks!: Rocks\n', '  rocks!: Rocks\n  deposits!: Deposits\n')
-      t = swap(t, 'this.old = new OldPlaces(', 'this.root.add((this.deposits = new Deposits()).root); this.old = new OldPlaces(')
-      return { contents: swap(t, 'this.cover.clear(this.old.clear(this.made.bare))', 'this.cover.clear(this.deposits.clear(this.old.clear(this.made.bare)))'), loader: 'ts' }
-    })
-    b.onLoad({ filter: /src\/web\/scene\.ts$/ }, ({ path }) => {
-      const t = swap(read(path), 'this.#garden.sources.update(s, now, camera)', 'this.#garden.sources.update(s, now, camera); this.#garden.deposits.update((globalThis as any).dug ?? {}, now, s, camera, this.#garden.land, all)')
-      return { contents: swap(t, '${this.#garden.old.changed},', '${this.#garden.old.changed},${this.#garden.deposits.changed},'), loader: 'ts' }
+    b.onLoad({ filter: /src\/web\/scene\.ts$/ }, ({ path }) => { // this made-up life has no flag, and its page shows them all the same
+      const t = swap(read(path), '(this.#garden.deposits.root.visible = !!s.dug)', '(this.#garden.deposits.root.visible = true)')
+      return { contents: swap(t, 'this.#garden.deposits.update(s.dug!,', 'this.#garden.deposits.update(s.dug ?? {},'), loader: 'ts' }
     })
     b.onLoad({ filter: /src\/web\/view\.ts$/ }, ({ path }) => ({ contents: `import { rainAt as rain_, yearAt as year_, moonLight as moon_ } from '../shared/seasons.ts'\n` + `import { hourOf as hour_ } from '../shared/clock.ts'\n` + swap(read(path), '  const atNow = ', `  Object.assign(window, { when: (what: string) => { // the next time with this weather
     const s = view!.state, from = Date.now()

@@ -51,7 +51,7 @@ export const STEPS: readonly Step[] = [
   () => {},
   // 4 to 5: he can have own things, made of ideas that no form fits, and inventions.json lists those ideas. The hand of the owner can leave things in his world. His play with water, stones and wind is kept too. The magpie, the fox, the squirrel and the mouse are made by the world when a life has none. Thread, cloth, blankets and cloaks are new, and what he wears. What he did at the places with a story (seen.old), an old knife and an axe head are new. An old life has none of it, so there is nothing to fill in. Where his life already was goes into land.clear when it is loaded.
   () => {},
-  // 5 to 6: a try can wait for an answer of nature, and with the flags of "grow" there are files of kinds, laws and his drive. Each begins empty by itself, so there is nothing to fill in.
+  // 5 to 6: a try can wait for an answer of nature, and with the flags of "grow" there are files of kinds, laws and his drive. Each begins empty by itself. What he took from the places with raw kinds (dug) is not there until he takes the first, and then it means that nothing is taken. So there is nothing to fill in.
   () => {},
 ]
 /** The version of a life that this program writes. */

@@ -8,6 +8,7 @@ import type { Drawing, Row, State } from '../shared/state.ts'
 import { air, material, NO_MIRROR, tinted } from './garden.ts'
 import { rolls } from '../shared/apart.ts'
 import { goodsKey, heap, LEAF, piece, REED, STRAW } from './goods.ts'
+import { kindSkin } from './newkind.ts'
 import { Hearth, inPaw } from './hearth.ts'
 import { covers, housePart, madeOf, shelterPart } from './home.ts'
 import { BARK, DARK, LIGHT, lying, ONE, Parts, turned, UP, type Kind, type Made as Shapes, type V3 } from './parts.ts'
@@ -248,7 +249,7 @@ export class Made {
   constructor(flower: Flower) {
     const wood = tinted('rough_wood', 1, 1, 1), stone = tinted('grey_plaster', 1, 1, 1)
     wood.vertexColors = stone.vertexColors = true; wood.side = THREE.FrontSide
-    this.#m = { wood, stone, plain: material({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.75 }, { through: 0.25 }), glow: new THREE.MeshBasicMaterial() }
+    this.#m = { wood, stone, plain: material({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.75 }, { through: 0.25 }), glow: new THREE.MeshBasicMaterial(), kind: kindSkin(false), clear: kindSkin(true) }
     this.#flower = flower
     this.hearth = new Hearth(this.#m)
     this.root.add(this.#carried, this.#load.on, this.#light, this.hearth.root)

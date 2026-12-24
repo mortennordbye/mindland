@@ -4,6 +4,7 @@ import type { Deed } from '../shared/hand.ts'
 import { clockTime, dayNumber } from '../shared/clock.ts'
 import { design, distanceTo, homesOf, HU, HV, level, local, standing, within, type Built } from '../shared/made.ts'
 import { some } from '../shared/craft.ts'
+import { learn, type Kinds } from '../shared/kinds.ts'
 import { poseAt, type State } from '../shared/state.ts'
 import { openLand } from '../shared/terrain.ts'
 import { LIST_STYLE, openList, type El } from './handlist.ts'
@@ -11,7 +12,7 @@ import { openPhotos, pictureOf, type Kit } from './photos.ts'
 
 type V3 = [number, number, number]
 /** What the hand needs of the window. x and y are pixels of the page. changed: the list or the button changed. */
-export type Eye = { canvas: HTMLCanvasElement; ray(x: number, y: number): { from: V3; way: V3 }; screen(p: V3): [number, number] | null; world(): { s: State; now: number } | undefined; kit(): Kit; changed(): void }
+export type Eye = { canvas: HTMLCanvasElement; ray(x: number, y: number): { from: V3; way: V3 }; screen(p: V3): [number, number] | null; world(): { s: State; now: number; kinds?: Kinds } | undefined; kit(): Kit; changed(): void }
 export type Hit = { x: number; z: number; of?: string }
 type Shown = { of?: string; name?: string; acts?: Button[]; sky: Button[]; put: typeof GIFTS; pocket: { id: string; name: string }[]; waits: string[]; today: number; most: number; log: (Deed & { undo: boolean })[] }
 type Button = { act: string; label: string; no?: string }
@@ -81,7 +82,7 @@ export function openHand(eye: Eye, behind: ShadowRoot, el: El) {
   const photos = openPhotos(eye.kit), list = openList(el, photos, { changed: () => { note = undefined; paint() }, shut: () => shut(), put: () => { const at = spot && eye.screen([spot.x, standing(world()?.s.built ?? [], spot.x, spot.z), spot.z]); if (spot) lay(spot, ...(at ?? [innerWidth / 2 - 140, innerHeight / 3])) } })
   side.append(list.box)
   /** The world as the window shows it, and nothing in the past. This file is in a program of its own beside the window, so it opens the land for itself. */
-  const world = () => { const w = eye.world(); if (w) openLand(w.s.land); return w }
+  const world = () => { const w = eye.world(); if (w) { openLand(w.s.land); learn(w.kinds) } return w }
   const works = () => !past && (on || admin)
   const close = () => { menu?.remove(); menu = undefined; shown++; answer?.(false) }
   const get = async (of?: string, at?: number) => { const r = await fetch(`admin/hand?${new URLSearchParams({ ...(of && { of }), ...(at !== undefined && { at: String(at) }) })}`).catch(() => undefined); return r?.ok ? (r.json() as Promise<Shown>).catch(() => null) : null }
