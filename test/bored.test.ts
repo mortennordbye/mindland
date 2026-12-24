@@ -110,6 +110,14 @@ test('the open step is before him in each thought in few words, a step is done o
   assert.match(JSON.stringify(a.sent[0]!.tools), /"gave_up"/); assert.deepEqual(new Wishes(a.dir).working!.plan!.map(p => [!!p.done, !!p.gone]), [[true, false], [false, true], [true, false]])
 })
 
+test('what he finds out by an act that has nothing to do with his plan is not kept with it, and does not hold the plan alive', async t => {
+  const a = life(t); await a.think(PLAN); const moved = () => new Wishes(a.dir).working!, was = moved().moved
+  const during = (text: string) => { const settled = a.world.settled.bind(a.world); let n = 0; a.world.settled = () => { if (++n === 2) a.world.changed(text); return settled() } } // the second time is after the act began
+  a.dull = false; a.go(1); during('Found out that water comes into a hole near the stream'); await a.think({ content: [call('turn', { degrees: 40 })] })
+  assert(a.world.state.events.some(e => /^Found out that water/.test(e.text)))
+  assert.equal(moved().moved, was); assert.equal(moved().found, undefined)
+})
+
 test('a plan that nothing comes of for some days leaves only that fact, and a touch brings it back', async t => {
   const a = life(t); await a.think(PLAN); a.dull = false; const last = () => wordsOf(a.sent.at(-1)!), days = UNTOUCHED / DAY
   a.go(24 * days - 1); await a.think(); assert.match(last(), /Your plan for it:/)

@@ -11,6 +11,7 @@ import Anthropic from '@anthropic-ai/sdk'
 import { priceOf, sizeOf } from '../src/server/cost.ts'
 import { whyBored } from '../src/server/long.ts'
 import { CONTACT, type Client } from '../src/server/mind.ts'
+import { Wishes } from '../src/server/wishes.ts'
 import type { World } from '../src/server/world.ts'
 import { DAY } from '../src/shared/clock.ts'
 import { funAt, type State } from '../src/shared/state.ts'
@@ -80,6 +81,7 @@ async function on(dir: string, more: Partial<Trial>, days: number, seed: number,
   return trialOf(dir)
 }
 const MARGIN = 0.03 // a little more bored than he must be, so that some seconds change nothing
+const AGAIN = 4 // so many copies of a start at the most
 const WARM = [3, 20] as const // days without a model: his drive says nothing before two whole days are written down, and at the end he should be bored
 /** A copy of the saved life that goes on without a model, always the same few places, until he is bored. It costs nothing. */
 export async function prepare(from: string, to: string, seed: number): Promise<{ days: number; bored: boolean }> {
@@ -94,7 +96,7 @@ export async function prepare(from: string, to: string, seed: number): Promise<{
   const quiet = POLICIES.stayer(), dice = chanceOf(seed)
   let n = 0, bored = false, world: World | undefined
   // Not only bored, but at a moment when the long thought really comes. So the two lives are apart from their first thought on, and no money goes into days that are the same in both.
-  const now = () => { if (!world) return false; const at = world.now(); return !!whyBored({ state: world.state, now: at, steps: () => [], heard: false, bored: world.grown.drives!.bored(funAt(world.state, at), at) - MARGIN, plan: undefined, lived: at - (world.state.away ?? 0) }) }
+  const now = () => { if (!world || world.state.activity.kind !== 'idle') return false; const at = world.now(); return !!whyBored({ state: world.state, now: at, steps: () => [], heard: false, bored: world.grown.drives!.bored(funAt(world.state, at), at) - MARGIN, plan: new Wishes(draft).working, lived: at - (world.state.away ?? 0) }) }
   for (; n < WARM[1] && !bored; n++) {
     const t = await on(draft, { bored: undefined }, lived(old) + n + 1, seed + n, w => scripted(() => (world = w), quiet, dice), { see: async () => Buffer.from('x'), stop: () => n >= WARM[0] && now() })
     if (t.died) throw new Error(`He died without a model before the test began: ${t.died}. Take another saved life.`)
@@ -117,7 +119,7 @@ export function rowOf(dir: string, pair: number, arm: Arm, day: number, from: nu
   }
 }
 
-const T95 = [NaN, 12.71, 4.3, 3.18, 2.78] // for the range of a mean, by the number of pairs less one
+const T95 = [NaN, 12.71, 4.3, 3.18, 2.78, 2.57, 2.45, 2.36, 2.31, 2.26, 2.23, 2.2] // for the range of a mean, by the number of pairs less one
 type Sum = Record<'fresh' | 'tries' | 'kinds' | 'ground' | 'things' | 'plans' | 'done' | 'gone' | 'long' | 'mood' | 'fun' | 'deaths' | 'usd' | 'days', number>
 /** One life of the test, for one day: counts of its days divided by them. */
 export function sumOf(rows: Row[], start: Row): Sum {
@@ -128,36 +130,56 @@ const LINES: [keyof Sum, string][] = [['fresh', 'tries of something new'], ['tri
 /** The table: for each count the two arms, and how much more there is with the long thought, pair by pair. Only days that both lives of a pair have. */
 export function tell(rows: readonly Row[], till?: Pick<Till, 'spent' | 'asked' | 'lost'>): string {
   const pairs = [...Map.groupBy(rows, r => r.pair)].sort((a, b) => a[0] - b[0]).flatMap(([, all]) => {
-    const of = (a: Arm) => all.filter(r => r.arm === a && r.day > 0).sort((x, y) => x.day - y.day), start = (a: Arm) => all.find(r => r.arm === a && r.day === 0), [a, b] = ARMS.map(of) as [Row[], Row[]], whole = (l: Row[], n: number) => l.slice(0, n), ends = (l: Row[]) => (l.at(-1)?.died ? Infinity : l.length), n = Math.min(ends(a), ends(b)), days = n === Infinity ? Math.max(a.length, b.length) : n
-    return start('without') && start('with') && days ? [{ without: sumOf(whole(a, days), start('without')!), with: sumOf(whole(b, days), start('with')!) }] : [] // a life that ended has no more days, and the other one is counted up to the same time
+    const of = (a: Arm) => all.filter(r => r.arm === a && r.day > 0).sort((x, y) => x.day - y.day), start = (a: Arm) => all.find(r => r.arm === a && r.day === 0), [a, b] = ARMS.map(of) as [Row[], Row[]], whole = (l: Row[], n: number) => l.slice(0, n), days = Math.min(a.length, b.length)
+    return start('without') && start('with') && days ? [{ without: sumOf(whole(a, days), start('without')!), with: sumOf(whole(b, days), start('with')!) }] : [] // a life that ended has no more days, and the other one is counted up to the same day
   }), k = pairs.length
   if (!k) return 'No pair has a whole day in both lives yet.'
   const mean = (a: number[]) => a.reduce((n, v) => n + v, 0) / a.length, f = (v: number) => v.toFixed(2), more = (key: keyof Sum) => pairs.map(p => p.with[key] - p.without[key])
   const range = (d: number[]) => { const m = mean(d), e = k > 1 && k <= T95.length ? T95[k - 1]! * Math.sqrt(mean(d.map(v => (v - m) ** 2)) * k / (k - 1) / k) : NaN; return Number.isNaN(e) ? '' : ` (${f(m - e)} to ${f(m + e)})` }
-  const main = more('fresh'), up = main.filter(v => v > 0).length
+  const main = more('fresh'), up = main.filter(v => v > 0).length, down = main.filter(v => v < 0).length
   return [
     ...(till ? [`${till.asked} requests, ${till.lost} lost, $${till.spent.toFixed(4)}.`, ''] : []), `${'for one of his days'.padEnd(26)}${'without'.padStart(9)}${'with'.padStart(9)}   more with it, for each pair, and the mean`,
     ...LINES.map(([key, name]) => `${name.padEnd(26)}${f(mean(pairs.map(p => p.without[key]))).padStart(9)}${f(mean(pairs.map(p => p.with[key]))).padStart(9)}   ${more(key).map(f).join(', ')}; ${f(mean(more(key)))}${range(more(key))}`), '',
-    `The first line decides. In ${up} of ${k} pairs he tried more that was new with the long thought. ${sure(k, up)}`,
+    `The first line decides. With the long thought he tried more that was new in ${up} of ${k} pairs, and less in ${down}. ${sure(main)}`,
   ].join('\n')
 }
-/** What so many pairs can say at the most: when nothing changes, each pair falls to one side like a coin. */
-export const sure = (k: number, up: number) => (k === 1 ? 'One pair is a story and no answer.' : up === k || up === 0 ? `Luck alone gives all ${k} on the same side in ${Math.round(100 * 2 * 0.5 ** k)} of 100 such tests, so this is ${k < 3 ? 'a hint and no answer' : k < 6 ? 'a good hint and still no proof' : 'an answer'}.` : 'The pairs do not agree, so it shows nothing.')
+/** When the long thought changes nothing, each difference could as well have the other sign. The share of all such signs that give a mean at least as far from zero as this one. */
+export function luck(d: readonly number[]): number {
+  const far = Math.abs(d.reduce((a, b) => a + b, 0)) - 1e-9, all = 2 ** d.length; let n = 0
+  for (let i = 0; i < all; i++) if (Math.abs(d.reduce((a, b, k) => a + ((i >> k) & 1 ? b : -b), 0)) >= far) n++
+  return n / all
+}
+export function sure(d: readonly number[]): string {
+  if (d.length < 2) return 'One pair is a story and no answer.'
+  const p = luck(d), of = p * 100 < 1 ? 'fewer than 1' : `${Math.round(p * 100)}`
+  return `Luck alone gives a difference like this in ${of} of 100 such tests, so this is ${p <= 0.05 ? 'an answer for these starts' : p <= 0.15 ? 'a hint and no answer' : 'no answer'}.`
+}
 
 export type Plan = { from: string[]; out: string; pairs: number; days: number; seed: number }
 /** The whole test, or what is left of it. ask: the mind behind the till. For the dry run it is a stand-in. */
 export async function run(plan: Plan, till: Till, ask: (w: World, pair: number, arm: Arm) => Client, o: { see?: () => Promise<Buffer>; stop?: () => boolean; print?: (l: string) => void } = {}): Promise<Row[]> {
   const { print = () => {}, stop = () => false } = o, file = join(plan.out, 'days.jsonl'), rows: Row[] = existsSync(file) ? readFileSync(file, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l) as Row) : []
   const write = (r: Row) => { rows.push(r); appendFileSync(file, JSON.stringify(r) + '\n') }, ends = () => stop() || till.out
+  const place = (pair: number) => { const at = join(plan.out, `pair${pair}`); return { at, start: join(at, 'start'), seed: plan.seed * 1000 + pair * 100 } }
+  // All starts first, so a poor one costs nothing. A copy that dies or is not bored in time is made again with other chances.
   for (let pair = 1; pair <= plan.pairs && !ends(); pair++) {
-    const at = join(plan.out, `pair${pair}`), start = join(at, 'start'), seed = plan.seed * 1000 + pair * 100
+    const { at, start, seed } = place(pair), from = plan.from[(pair - 1) % plan.from.length]!
     mkdirSync(at, { recursive: true })
-    if (!existsSync(start)) { const r = await prepare(plan.from[(pair - 1) % plan.from.length]!, start, seed); print(`Pair ${pair}: he lived ${r.days} days without a model and is ${r.bored ? 'bored' : 'NOT bored. This start is a poor one'}.`) }
+    for (let k = 0; !existsSync(start); k++) {
+      if (k === AGAIN) throw new Error(`No start for pair ${pair}: in ${AGAIN} copies of ${from} he died or was not bored. Take another saved life.`)
+      const r = await prepare(from, start, seed + k * 100_000).catch((e: Error) => { print(`Pair ${pair}: ${e.message}`); return undefined })
+      if (r && !r.bored) rmSync(start, { recursive: true, force: true })
+      if (r) print(`Pair ${pair}, from ${basename(from)}: he lived ${r.days} days without a model and is ${r.bored ? 'bored' : 'not bored. Once more'}.`)
+    }
+  }
+  for (let pair = 1; pair <= plan.pairs && !ends(); pair++) {
+    const { at, start, seed } = place(pair)
     const zero = trialOf(start)
     for (const arm of ARMS) if (!rows.some(r => r.pair === pair && r.arm === arm)) { rmSync(join(at, arm), { recursive: true, force: true }); cpSync(start, join(at, arm), { recursive: true }); write(rowOf(join(at, arm), pair, arm, 0, zero.now, 0)) }
     for (let day = 1; day <= plan.days && !ends(); day++) for (const arm of (day + pair) % 2 ? ARMS : ARMS.toReversed()) {
       const dir = join(at, arm), was = rows.filter(r => r.pair === pair && r.arm === arm).at(-1)!
-      if (was.died || was.day >= day || ends()) continue
+      // When one of them dies, the other one lives to the end of the same day, and then the pair is over. No money goes into days that nothing can be compared with.
+      if (was.day >= day || ends() || rows.some(r => r.pair === pair && r.died && r.day < day)) continue
       const spent = till.spent, t = await on(dir, { bored: arm === 'with' ? true : undefined }, lived(zero) + day, seed + 50 + day, w => till.client(ask(w, pair, arm), { pair, arm }), { ...(o.see && { see: o.see }), stop: ends })
       if (!t.died && t.now < zero.now + day * DAY - 1000) { if (!ends()) throw new Error(`The life "${arm}" of pair ${pair} stopped: ${t.ended}`); break } // a part of a day is not counted. The same words again finish it
       write(rowOf(dir, pair, arm, day, zero.now + (day - 1) * DAY, till.spent - spent))
@@ -195,7 +217,7 @@ if (import.meta.main) {
     console.log(`\n${tell(rows, till)}`)
     if (dry) {
       const of = (arm: Arm) => { const l = rows.filter(r => r.arm === arm && r.day > 0); return l.reduce((n, r) => n + r.usd, 0) / (l.length || 1) }, long = (12_000 * 2 + OUT.long * 10) / 1e6, most = of('without') + long, pair = (n: number) => n * plan.days * (of('without') + most)
-      console.log(`\nWHAT IT WOULD COST, from the size of these requests. The table above says nothing about him: the stand-ins only show that the way works.\nOne of his days: $${of('without').toFixed(3)} without, $${of('with').toFixed(3)} with it, and $${most.toFixed(3)} when he is bored each day.\n${[1, 2, 3].map(n => `${n} ${n > 1 ? 'pairs' : 'pair'} of ${plan.days} days: up to about $${pair(n).toFixed(2)}, so most=${(Math.ceil(pair(n) * 1.3 * 4) / 4).toFixed(2)}. ${sure(n, n)}`).join('\n')}\nNothing was sent.`)
+      console.log(`\nWHAT IT WOULD COST, from the size of these requests. The table above says nothing about him: the stand-ins only show that the way works.\nOne of his days: $${of('without').toFixed(3)} without, $${of('with').toFixed(3)} with it, and $${most.toFixed(3)} when he is bored each day.\n${[...new Set([1, 3, plan.pairs])].map(n => `${n} ${n > 1 ? 'pairs' : 'pair'} of ${plan.days} days: about $${(n * plan.days * (of('without') + of('with'))).toFixed(2)} to $${pair(n).toFixed(2)}. When all pairs agree, luck alone does that in ${n > 1 ? (200 * 0.5 ** n).toFixed(1) : 100} of 100 tests.`).join('\n')}\nNothing was sent.`)
     } else if (till.out) console.log(`The limit of $${till.most} stopped it. Only whole days are in the table.`)
   } catch (e) { log(e instanceof Error ? e.message : e); console.log(`$${till.spent.toFixed(4)} was spent. The same words again go on from here.`); process.exit(1) }
   process.exit(0)

@@ -10,7 +10,7 @@ import Anthropic from '@anthropic-ai/sdk'
 import { worst } from '../src/server/cost.ts'
 import type { Client } from '../src/server/mind.ts'
 import { setGrow } from '../src/shared/grow.ts'
-import { ARMS, prepare, rowOf, run, sure, tell, Till, top, weighed, type Row } from '../tools/bet-a2.ts'
+import { ARMS, luck, prepare, rowOf, run, sure, tell, Till, top, weighed, type Row } from '../tools/bet-a2.ts'
 import { chanceOf, live } from '../tools/grow-lives.ts'
 import { planning, POLICIES } from '../tools/minds.ts'
 
@@ -59,14 +59,18 @@ test('both lives begin as the same copy, only one of them has the long thought, 
   assert.equal((await run(plan, till, () => { throw new Error('not again') }, { see })).length, 4, 'what is done is not done again')
   const more = await run({ ...plan, days: 2 }, till, standIn, { see }); assert.equal(more.length, 6); assert.deepEqual(rowOf(join(out, 'pair1', 'with'), 1, 'with', 2, JSON.parse(readFileSync(join(start, 'trial.json'), 'utf8')).now + 8 * 3_600_000, more.at(-1)!.usd).tries, more.find(r => r.arm === 'with' && r.day === 2)!.tries)
   const poor = new Till(till.spent + 0.01, join(out, 'answers.jsonl')); await run({ ...plan, days: 3 }, poor, standIn, { see }); assert(poor.out && poor.spent <= poor.most); assert.equal(readFileSync(join(out, 'days.jsonl'), 'utf8').trim().split('\n').length, 6, 'a part of a day is not counted')
+  const days = join(out, 'days.jsonl'), broken = new Till(Infinity, join(out, 'answers.jsonl')), had = readFileSync(days, 'utf8')
+  await assert.rejects(run({ ...plan, days: 4 }, broken, () => ({ messages: { create: async () => { throw new Anthropic.APIError(500, undefined, 'down', undefined) } } }), { see }), /stopped: Four/); assert(broken.lost < 9); assert.equal(readFileSync(days, 'utf8'), had, 'the whole days stay')
+  writeFileSync(days, had.trim().split('\n').map(l => JSON.parse(l) as Row).filter(r => !(r.arm === 'without' && r.day === 2)).map(r => JSON.stringify({ ...r, died: r.arm === 'with' && r.day === 2 }) + '\n').join(''))
+  assert.deepEqual((await run({ ...plan, days: 4 }, new Till(Infinity, join(out, 'answers.jsonl')), standIn, { see })).map(r => `${r.arm} ${r.day}`).sort(), ['with 0', 'with 1', 'with 2', 'without 0', 'without 1', 'without 2'], 'after a death the other one ends the day, and no more')
 })
 
 test('the table counts only days that both lives have, and does not say more than so few pairs can', () => {
   const row = (pair: number, arm: Row['arm'], day: number, fresh: number, o: Partial<Row> = {}): Row => ({ pair, arm, day, fresh, tries: fresh, kinds: 0, ground: 0, things: ['bed'], plans: 0, done: 0, gone: 0, long: 0, mood: 50, fun: 50, died: false, usd: 0.06, ...o })
   const pair = (k: number, up: number) => [row(k, 'without', 0, 0), row(k, 'with', 0, 0), row(k, 'without', 1, 1), row(k, 'with', 1, 1 + up, { things: ['bed', 'chair'] }), row(k, 'without', 2, 1), row(k, 'with', 2, 1 + up), row(k, 'with', 3, 90)]
   assert.match(tell([...pair(1, 2)]), /^tries of something new +1\.00 +3\.00 +2\.00; 2\.00$/m); assert.match(tell(pair(1, 2)), /things finished +0\.00 +0\.50/); assert.match(tell(pair(1, 2)), /a story and no answer/)
-  assert.match(tell([...pair(1, 2), ...pair(2, 4)]), /2\.00, 4\.00; 3\.00 \(-9\.71 to 15\.71\)/); assert.match(sure(2, 2), /50 of 100.*no answer/); assert.match(sure(3, 3), /25 of 100.*no proof/); assert.match(sure(3, 1), /do not agree/); assert.match(tell([]), /No pair/)
-  const dead = [row(1, 'without', 0, 0), row(1, 'with', 0, 0), row(1, 'without', 1, 1), row(1, 'with', 1, 5, { died: true }), row(1, 'without', 2, 1)]; assert.match(tell(dead), /deaths \(in all\) +0\.00 +1\.00/)
+  assert.match(tell([...pair(1, 2), ...pair(2, 4)]), /2\.00, 4\.00; 3\.00 \(-9\.71 to 15\.71\)/); assert.equal(luck([1, 2, 3]), 0.25); assert.equal(luck([0, 0]), 1); assert.equal(luck(Array(10).fill(1)), 2 / 1024); assert.match(sure([1, 2]), /50 of 100.*no answer/); assert.match(sure([1, 2, 1, 3, 2, 1]), /3 of 100.*an answer for these starts/); assert.match(sure([1, -2, 1]), /no answer/); assert.match(tell([]), /No pair/)
+  const dead = [row(1, 'without', 0, 0), row(1, 'with', 0, 0), row(1, 'without', 1, 1), row(1, 'with', 1, 5, { died: true }), row(1, 'without', 2, 90)]; assert.match(tell(dead), /deaths \(in all\) +0\.00 +1\.00/); assert.match(tell(dead), /something new +1\.00 +5\.00/, 'counted up to the day of the death')
 })
 
 test('without most= nothing can be sent, and the real life and a folder in this repository are refused', t => {

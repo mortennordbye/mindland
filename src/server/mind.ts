@@ -544,7 +544,7 @@ export class Mind {
     if (!w || INSIDE.has(name) || !world.grown.drives) return
     // Did he do it for his plan? His own words for the wish and the open step say it, and only an act that changes something counts.
     const step = w.plan?.find(s => !s.done && !s.gone), about = wordsIn(`${w.text} ${step?.text ?? ''}`), of = wordsIn([name === 'try' ? input.action : name, input.what, input.things, input.on, input.idea, input.thing, input.target].flat().filter(v => typeof v === 'string').join(' ')), mine = [...of].some(x => about.has(x))
-    if (!mine && !found) return
+    if (!mine) return // what he found out by another act is no step on this way, and it does not hold the plan alive
     const learned = found ? without(`You ${found[0]!.toLowerCase()}${found.slice(1)}.`) : failed && tried ? why : ''
     if (learned || (!failed && (MAKES.has(name) || name === 'gather'))) wishes.worked(w, this.#lived!, learned || undefined)
   }
