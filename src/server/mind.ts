@@ -636,7 +636,7 @@ export class Mind {
         case 'pick_up': result = w.pickUp(thing(str('thing'))); break
         case 'put_down': {
           const what = or('what'), on = or('on'), many = input.how_many === undefined ? undefined : Math.max(1, Math.round(num('how_many'))), held = w.held()
-          result = held && (!what || thing(what) === held.name.toLowerCase()) ? w.putDown(on && thing(on), input.turn_degrees === undefined ? 0 : degrees('turn_degrees')) : w.making.tries.layDown(what, on, many); break
+          result = held && (!what || thing(what) === held.name.toLowerCase() || w.making.holdsMat(thing(what))) ? w.putDown(on && thing(on), input.turn_degrees === undefined ? 0 : degrees('turn_degrees')) : w.making.tries.layDown(what, on, many); break
         }
         case 'say': result = w.say(str('words')); break
         case 'talk_to_yourself': str('words'); result = 'Nobody heard it.'; break

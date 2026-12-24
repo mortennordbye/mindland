@@ -182,6 +182,7 @@ export function fits(b: Built, built: Built[], me: Pt, goals: Pt[], uneven = UNE
   } else if (b.what === 'fish trap') return !!waterNear(b.x, b.z, 0.3)
   else if (pts.some(p => blocked(...p) || ground(...p) < -0.3) || !flatEnough(pts, homeAt(built, b.x, b.z) ? 1.2 : uneven)) return false
   if (pts.some(p => others.some(o => o.what !== 'bed of leaves' && away(o, ...p) < 0.08))) return false
+  if (b.what === 'bed of leaves' && pts.some(p => others.some(o => o.what === 'bed of leaves' && distanceTo(o, ...p) <= 0))) return false // no mat lies on another one
   if (b.what !== 'bed of leaves' && Math.hypot(...local(b, ...me).map((v, i) => Math.max(0, Math.abs(v) - (i ? D.d : D.w) / 2)) as [number, number]) < BODY + 0.04) return false
   if (others.some(o => o.what === 'bridge' && [-1, 1].some(s => pts.some(p => Math.hypot(outOf(o, 0, s * (design(o.what).d / 2 + 0.3))[0] - p[0], outOf(o, 0, s * (design(o.what).d / 2 + 0.3))[1] - p[1]) < 0.4)))) return false
   if (b.what === 'swing' && !treesNear(b.x, b.z, 5).some(t => t.model !== 'far' && Math.hypot(t.x - b.x, t.z - b.z) < t.trunk + 1.5)) return false

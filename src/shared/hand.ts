@@ -33,7 +33,7 @@ export const freshHand = (): HandState => ({ log: [], pocket: [], signs: [], und
 
 const OWN = ' You made it with your own paws.'
 export const madeIt = (text: string) => text + OWN
-const STRANGE = /(is|are) not where (it|they) (stood|lay)\.|not there before\.$|^Under the leaves .+ lies? |stood somewhere else before\.|lay somewhere else before\.|in (its|their) old place again\.| is broken\. Its (parts|pieces) lie | burns?\. Smoke comes up from (it|them)\.|^Black ash lies where |black on one side\. The flames are gone\.|^Found .+ in a leaf$/
+const STRANGE = /(is|are) not where (it|they) (stood|lay)\.|not there before\.$|^Under the leaves .+ lies? |stood somewhere else before\.|lay somewhere else before\.|in (its|their) old place again\.| (is|are) (broken|taken apart)\. (Its|Their) (parts|pieces) lie | burns?\. Smoke comes up from (it|them)\.|^Black ash lies where |black on one side\. The flames are gone\.|^Found .+ in a leaf$/
 const STAR = 'A star falls across the sky, and then it is gone.'
 export { STAR }
 /** Is this one of the strange things that the hand did, as he saw it? For the count in his days, and for what a visitor may know. */
