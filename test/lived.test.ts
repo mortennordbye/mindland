@@ -16,9 +16,9 @@ import { blocked, canReach, ground, waterNear } from '../src/shared/land.ts'
 import { landmarksNear, WET } from '../src/shared/landmarks.ts'
 import { amountAt, grubsNear, sourceOf, sourcesNear } from '../src/shared/nature.ts'
 import { allSeen, freshSeen, knownWater } from '../src/shared/seen.ts'
-import type { State } from '../src/shared/state.ts'
+import { roundAt, type State } from '../src/shared/state.ts'
 import { terrain } from '../src/shared/terrain.ts'
-import { at as free, LAND, settle, shelter } from './home.ts'
+import { at as free, LAND, settle, shelter, thing } from './home.ts'
 
 const DRY = (() => { let t = Date.UTC(2027, 0, 1) + 9 * HOUR; while ([0, 1, 2, 3, 4, 5, 6].some(h => rainAt(t + h * HOUR, { born: t }))) t += DAY; return t })()
 /** He stands on free grass on a dry day of spring, and knows nothing yet. */
@@ -110,6 +110,8 @@ test('when the food that he knew is gone, he is told where it was', t => {
   const w = world(t), herb = sourcesNear(LAND.at, 60).find(o => o.what === 'herbs')!
   w.state.seen = { ...allSeen(), things: { [herb.id]: 0 } }; Object.assign(w.state, free(4, 4))
   assert.match(w.walkTo('herbs'), /^You know where there were herbs(, by the [a-z ]+)?\. When you last looked, nothing was left there\.$/)
+  w.state.taken = { [herb.id]: { at: w.now() - DAY, left: 0, what: 'herbs' } }; assert.match(w.walkTo('herbs'), /nothing was left there/)
+  w.state.taken = { [herb.id]: { at: w.now() - 4 * DAY, left: 0, what: 'herbs' } }; assert.equal(w.walkTo('herbs'), 'You walked to the place where the herbs grew.', 'after some days he can go and look'); w.state.activity = { kind: 'idle' }
   w.state.seen = { ...allSeen(), things: {} }; assert.equal(w.walkTo('herbs'), 'You do not know a place with herbs.')
 })
 
@@ -122,7 +124,7 @@ test('he feels in his belly how much a meal was, and when it is gone again', t =
   carry(w, { 'cooked roots': 4 }); w.state.body.food = 10
   assert.match(w.eat('cooked roots'), /It lies heavy and good in your belly\.$/); settle(t, w)
   t.mock.timers.tick(3 * HOUR); assert.doesNotMatch(w.describe(), /nothing of it is left/)
-  carry(w, { roots: 1 }); w.state.body.food = 50; assert.match(w.eat('root'), /taste of earth, and in the end a little sweet\. It is a little in your belly\.$/)
+  carry(w, { roots: 1 }); w.state.body.food = 50; assert.match(w.eat('root'), /tastes of earth, and in the end a little sweet\. It is a little in your belly\.$/)
   for (const text of [small, w.describe()]) assert.doesNotMatch(text.replace(/[\d.]+ m, /g, ''), NEVER)
 })
 
@@ -243,7 +245,9 @@ test('grubs are in the wet ground at the water: he digs them out, they fill him 
   const dig = () => { s.activity = { kind: 'idle' }; return w.making.tries.attempt({ action: 'dig', things: ['paws'], idea: 'worms' }) }
   assert.match(dig(), /Something soft bends between your paws\. You have [123] grubs? now, white and fat\.$/); settle(t, w)
   assert(w.state.carry.grubs!.n >= 1 && w.state.carry.grubs!.n <= 3); assert.match(dig(), /It is loose here, and nothing in it moves now\./); settle(t, w)
-  assert.match(w.eat('worms'), /^You ate \d grubs?\. They are soft and fat/)
+  s.activity = { kind: 'idle' }; w.state.activity = { kind: 'idle' }; assert.match(w.making.tries.attempt({ action: 'dig', things: ['paws'], idea: 'roots or grubs to eat', on: 'wet bank' }), /loose here/); w.state.activity = { kind: 'idle' }
+  assert.match(w.making.tries.attempt({ action: 'dig', things: ['paws'], on: 'damp bank' }), /loose here/, 'also without an idea'); settle(t, w)
+  assert.match(w.eat('worms'), /^You ate \d grubs?\. (They are|It is) soft and fat/)
   const later = grubsNear([w.state.x, w.state.z], w.state.taken, w.now() + DAY, w.state); assert('left' in later && later.left > 0)
   const winter = { ...s, born: s.born - 41 * DAY }; const cold = grubsNear([w.state.x, w.state.z], {}, w.now(), winter); assert('left' in cold && cold.left === 0, 'none in the frozen ground')
 })
@@ -271,4 +275,52 @@ test('a life that was saved before the new roots keeps its things, its places an
     const ids = [...Object.keys(s.seen.things), ...Object.keys(s.taken)]; assert(ids.length > 5)
     for (const id of ids) assert.deepEqual(sourceOf(id), terrain().source(id), id)
   }
+})
+
+test('he digs in the grass with grass in his paws, lays a thing at his bed, and walks to the cold ash', t => {
+  const w = world(t, { grass: 3 }), s = w.state
+  assert.match(w.making.tries.attempt({ action: 'dig', things: ['paws'], on: 'green grass' }), /You open the ground a little and feel in it/); settle(t, w); assert.equal(w.state.carry.grass!.n, 3)
+  thing(w, 'bed of leaves', { x: s.x + 1, z: s.z, turn: 0 }, { name: 'mat of reeds' }); w.state.items = [{ id: 'cone', name: 'pine cone', x: s.x, z: s.z }]; w.state.holding = 'cone'
+  assert.equal(w.putDown('mat of reeds'), 'You put down the pine cone at the edge of the mat of reeds.'); assert.equal(w.state.holding, null)
+  w.state.fires = [{ id: 'f1', x: w.state.x + 6, z: w.state.z, until: w.now() - HOUR }] as State['fires']
+  assert.match(w.walkTo('cold ash'), /^You walked to the ash of the fire\.|^You walked/)
+})
+
+test('when he wants to taste one, he eats one', t => {
+  const w = world(t, { grubs: 3 }); w.state.body.food = 20
+  assert.match(w.eat('1 grub'), /^You ate 1 grub\./); settle(t, w); assert.equal(w.state.carry.grubs!.n, 2)
+  assert.match(w.eat('grubs'), /^You ate 2 grubs\./)
+})
+
+test('grass that he lays on a thin bed makes it thicker', t => {
+  const w = world(t, { grass: 2 }), s = w.state, bed = thing(w, 'bed of leaves', { x: s.x + 0.5, z: s.z, turn: 0 }, { name: 'bed of leaves', left: 0.33, mix: { soft: { of: 'leaves', n: 1, has: 1, need: 6, fit: 0.9 } } })
+  w.making.tries.layDown('2 bunches of long grass', 'bed of leaves'); settle(t, w)
+  const now = w.state.built.find(b => b.id === bed.id)!
+  assert(now.mix.soft!.has >= 3, 'the grass is in the bed'); assert(now.left < 0.33); assert.equal(w.state.heaps.length, 0)
+})
+
+test('a roof of leaves becomes close when he lays better stuff over it', t => {
+  const w = world(t, { reed: 10 }), h = shelter(w), roof = () => w.state.built.find(b => b.what === 'cover')!
+  w.state.built = w.state.built.map(b => (b.what === 'cover' ? { ...b, side: '', mix: { cover: { of: 'leaves', n: 12, has: 12, need: 12, fit: 0.3 } } } : b))
+  Object.assign(w.state, { x: h.x, z: h.z })
+  assert.match(w.making.tries.attempt({ action: 'spread', things: ['reeds'], idea: 'a roof with no thin places', on: 'cover on the sticks' }), /^You lay the reeds over the leaves, where it was thin\. It lies on the leaning sticks/)
+  assert(roof().mix.cover!.fit > 0.62); assert.equal(roof().left, 0); assert.deepEqual(roof().mix.cover!.parts, { leaves: 2, reed: 10 }); settle(t, w)
+  w.state.carry = { leaves: { n: 3, old: 0, wet: 0 } } as unknown as State['carry']
+  assert.match(w.making.tries.attempt({ action: 'spread', things: ['leaves'], idea: 'a thicker roof', on: 'cover on the sticks' }), /no room for more/)
+})
+
+test('after a cold sleep without a bed he knows where the cold came from', t => {
+  const w = world(t, {}, 40), sleep = (bed: boolean) => { w.state.body.warm = 25; w.state.relieved = w.now(); w.state.activity = { kind: 'sleep', start: w.now(), until: w.now() + 2 * HOUR, bed }; settle(t, w); return w.describe() }
+  assert.match(sleep(false), /You lay on the bare ground, and the cold came up from it\./); assert.doesNotMatch(sleep(true), /bare ground/)
+})
+
+test('a bed that is only begun keeps away a part of the cold', t => {
+  const w = world(t, {}, 40), s = w.state, warm = (left: number) => {
+    w.state.built = []; const b = thing(w, 'bed of leaves', { x: s.x + 0.3, z: s.z, turn: 0 }, { mix: { soft: { of: 'leaves', n: 6, has: 6, need: 6, fit: 0.9 } }, left })
+    w.state.activity = { kind: 'idle' }; w.state.woke = w.now() - 20 * HOUR; w.sleep(); const a = w.state.activity as State['activity']
+    assert(a.kind === 'sleep' && a.on === b.id, 'he lies on it'); return roundAt(w.state, w.now(), w.state).bed
+  }
+  const whole = warm(0), half = warm(0.2)
+  assert(half > 1.5 && half < whole * 0.7, `${half} of ${whole}`)
+  w.state.body.warm = 10; w.state.relieved = w.now(); settle(t, w); assert.match(w.describe(), /Your bed is thin, and the cold came up from the ground through it\./)
 })

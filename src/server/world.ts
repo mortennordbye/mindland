@@ -406,13 +406,16 @@ export class World extends EventEmitter {
       const end = s.waits ? this.now() : a.until
       s.fun = { at: end, level: funAt(s, a.until) }
       s.relieved = Math.min(end, s.relieved + (a.until - a.start) * (1 - ASLEEP))
+      // Without a bed the ground takes his warmth, so he feels it when he wakes.
+      const thin = a.bed && s.built.some(b => b.id === a.on && b.left > 0)
+      if ((!a.bed || thin) && !first && s.body.warm < 40 && end - a.start > HOUR && !/ground/.test(this.#byItself)) this.#byItself = `${this.#byItself} ${thin ? 'Your bed is thin, and the cold came up from the ground through it.' : 'You lay on the bare ground, and the cold came up from it.'}`.trim()
       if (!a.bed) s.washed -= GROUND * Math.max(0, end - a.start)
       s.activity = { kind: 'idle' }
       s.woke = end - 2 * (a.short ?? 0) * HOUR // he is still tired by the sleep that he did not get
       if (first) { const now = this.now(); Object.assign(s, { relieved: now, washed: now, ate: now, drank: now, body: freshBody(now), fun: { at: now, level: 70 }, mood: { at: now, level: 62 }, events: [] }) } // the night before his life is nothing that he remembers
       const startled = this.#startled
       this.#startled = false
-      this.changed(startled ? STARTLED : a.short && this.#byItself === 'The cold woke you.' ? 'Woke up from the cold' : 'Woke up')
+      this.changed(startled ? STARTLED : a.short && this.#byItself.startsWith('The cold woke you.') ? 'Woke up from the cold' : 'Woke up')
     } else if (a.kind === 'eat') {
       const s = this.state, b = s.body
       s.activity = { kind: 'idle' }
@@ -531,7 +534,7 @@ export class World extends EventEmitter {
       return this.#walk(walkable(this.state.built).blocked(...to) ? source : to, `the ${stuffIn(target) ? plainOf(stuffIn(target)!) : target}`, source)
     }
     if (!place && !item) {
-      const way = this.wild.missing(target) ?? wayTo(this.state, target)
+      const way = this.wild.missing(target) ?? wayTo(this.state, target, this.now())
       return typeof way === 'string' ? way : this.#walk(way.to, way.name, way.face)
     }
     const surface = item?.on ? this.making.surface(item.on) : undefined
@@ -678,16 +681,18 @@ export class World extends EventEmitter {
     const s = this.state, item = s.items.find(i => i.id === s.holding)
     if (this.making.held()) return this.making.putDown(turn)
     if (!item) return 'You hold nothing.'
-    const place = on && !/^(ground|grass|floor)$/.test(on) ? this.making.surface(on) : undefined
-    if (on && !place && !/^(ground|grass|floor)$/.test(on)) return `You cannot put things on "${on}".`
+    // A bed is no table, but a small thing can lie at its edge.
+    const bed = on ? this.making.find(on) : undefined, by = bed?.what === 'bed of leaves' && Math.hypot(bed.x - s.x, bed.z - s.z) < 3 ? on!.replace(/^the /i, '') : ''
+    const place = on && !by && !/^(ground|grass|floor)$/.test(on) ? this.making.surface(on) : undefined
+    if (on && !by && !place && !/^(ground|grass|floor)$/.test(on)) return `You cannot put things on "${on}".`
     if (place && Math.hypot(place.at[0] - s.x, place.at[1] - s.z) > REACH) return `The ${on} is too far away to reach.`
     if (place) {
       const n = s.items.filter(i => i.on === place.name).length // side by side on the surface
       Object.assign(item, { x: place.at[0] + 0.15 * Math.sin(n * 2.4), z: place.at[1] + 0.15 * Math.cos(n * 2.4), on: place.name })
     } else Object.assign(item, { x: s.x + Math.sin(s.heading) * 0.45, z: s.z + Math.cos(s.heading) * 0.45 })
     s.holding = null
-    this.changed(`Put the ${item.name} ${place ? `on the ${on}` : 'on the ground'}`)
-    return `You put down the ${item.name}.`
+    this.changed(`Put the ${item.name} ${place ? `on the ${on}` : by ? `at the edge of the ${by}` : 'on the ground'}`)
+    return by ? `You put down the ${item.name} at the edge of the ${by}.` : `You put down the ${item.name}.`
   }
 
   held(): { id: string; name: string } | undefined { return this.state.items.find(i => i.id === this.state.holding) ?? this.making.held() }
@@ -732,7 +737,7 @@ export class World extends EventEmitter {
   sleep(): string {
     const s = this.state, now = this.now()
     if (wideAwake(s, now)) return 'You lie still with closed eyes, but no sleep comes. You are wide awake.'
-    const bed = this.making.beside('bed') ?? this.making.beside('bed of leaves')
+    const bed = this.making.beside('bed') ?? this.making.beside('bed of leaves') ?? s.built.find(b => b.what === 'bed of leaves' && !b.held && b.left < b.work && distanceTo(b, s.x, s.z) < REACH) // a thin bed is better than none
     // At night he sleeps until the morning, when he is tired or it is dark. In the day it takes one hour for two hours awake.
     const half = Math.min(Math.max((awakeHours(s, now) / 2) * (1 + 0.35 * oldness(s, now)), 0.5), 9), h = hourOf(now), night = (h >= 20 || h < MORNING - 0.5) && (half > 4 || !isLight(now, s))
     const hours = night ? Math.min(10 + 2 * oldness(s, now), Math.max(half * 0.7, (MORNING - h + 24) % 24)) : half

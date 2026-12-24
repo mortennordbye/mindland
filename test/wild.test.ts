@@ -9,6 +9,7 @@ import { TOOLS } from '../src/server/mind.ts'
 import { openWindow } from '../src/server/window.ts'
 import { allSeen } from '../src/shared/seen.ts'
 import { World } from '../src/server/world.ts'
+import { SENSES } from '../src/shared/senses.ts'
 import { BIRDS, birdAt, animalSpots, BUTTERFLIES, butterflyAt, FISH, fishAt, hogAt } from '../src/shared/animals.ts'
 import { DAY, HOUR, hourOf, MINUTE } from '../src/shared/clock.ts'
 import { FINDS } from '../src/shared/finds.ts'
@@ -321,4 +322,11 @@ test('the hedgehog stays near its den, and goes round trees and water on its way
     g.until = Date.now(); t.mock.timers.tick(41_000)
   }
   assert(legs > 0 && hogAt(w.state.wild.hog, Date.now()).does === 'den', `${legs} steps, and it is not at home`)
+})
+
+test('when he looks for the splinter that he remembers, his paw is whole, and no sense leaves something in his body that never goes away', t => {
+  const w = world(t)
+  for (const what of ['splinter in my palm', 'splinter in my paw', 'splinters in my fingers']) assert.equal(w.lookAt(what), 'The skin of your paw is whole. There is no splinter in it.')
+  assert.doesNotMatch(w.lookAt('splinter of wood'), /skin/)
+  for (const s of SENSES) for (const line of s.say) assert.doesNotMatch(line, /\b(splinter|thorn) sits\b/)
 })
