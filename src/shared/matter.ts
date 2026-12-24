@@ -26,7 +26,7 @@ export type More = {
 }
 export const HUES = ['white', 'grey', 'black', 'brown', 'red', 'orange', 'yellow', 'green', 'blue', 'violet', 'clear'] as const
 export type Hue = (typeof HUES)[number]
-/** How hot. 0 cold, 1 warm like the sun on a stone, 2 an open fire, 3 a fire with walls round it, 4 a fire with walls and blown air, 5 hotter than any fire of wood. */
+/** How hot. 0 cold, 1 warm like the sun on a stone, 2 an open fire, 3 a fire with walls round it, 4 a fire with walls and blown air, 5 the same with charcoal: hotter than any fire of wood, and still not hot enough for sand alone. */
 export type Heat = 0 | 1 | 2 | 3 | 4 | 5
 export type Prop = Exclude<keyof Stuff, 'one' | 'many'> | keyof More
 /** The numbers among them, and the most that each can be. Used by every check. */
@@ -49,15 +49,15 @@ export type MatterFile = { v: 1; next: number; kinds: Kind[] }
 
 /** What a fixed kind really is, where its key does not say it. */
 const IS: Record<string, string> = { 'soft pot': 'wet clay pot', 'dry pot': 'dry clay pot', pot: 'fired clay pot', 'berry colour': 'berry juice', grubs: 'insect larvae', 'old knife': 'iron knife', 'axe head': 'iron axe head' }
-/** What the fixed table does not say about its own kinds. Only the laws read it, through byIs. */
-const ALSO: Record<string, More & { shape?: ShapeBase }> = {
+/** What the fixed table does not say about its own kinds. It is the only such list: byIs() has it all, and the laws, the judge and the look read a fixed kind like any other. craft.ts does not see it. wet: also a little, like clay or a green plant. */
+const ALSO: Record<string, More & { shape?: ShapeBase; soft?: number; tight?: number }> = {
   stick: { hue: 'brown', brittle: 0.3, shape: 'rod' }, pole: { hue: 'brown', shape: 'rod' }, log: { hue: 'brown', shape: 'rod' }, board: { hue: 'brown', shape: 'plate' }, bark: { hue: 'brown', dye: 0.2, shape: 'sheet' },
-  leaves: { hue: 'green', shape: 'sheet' }, fern: { hue: 'green', shape: 'sheet' }, grass: { hue: 'green', shape: 'thread' }, reed: { hue: 'green', shape: 'rod' }, vine: { hue: 'green', springy: 0.3, shape: 'thread' },
+  leaves: { hue: 'green', shape: 'sheet' }, fern: { hue: 'green', wet: 0.15, dye: 0.2, shape: 'sheet' }, grass: { hue: 'green', shape: 'thread' }, reed: { hue: 'green', shape: 'rod' }, vine: { hue: 'green', wet: 0.15, springy: 0.3, shape: 'thread' },
   stone: { hue: 'grey', holdsHeat: 0.7, brittle: 0.4 }, 'flat stone': { hue: 'grey', holdsHeat: 0.7, brittle: 0.5, shape: 'plate' }, flint: { hue: 'black', shine: 0.3, brittle: 0.8, rings: 0.4, holdsHeat: 0.5 }, 'sharp stone': { hue: 'grey', brittle: 0.7, shape: 'plate' },
-  clay: { hue: 'brown', wet: 0.3, fires: 2, holdsHeat: 0.6, dye: 0.2 }, 'soft pot': { hue: 'brown', wet: 0.3, fires: 2, shape: 'vessel' }, 'dry pot': { hue: 'brown', fires: 2, brittle: 0.8, shape: 'vessel' }, pot: { hue: 'red', brittle: 0.7, holdsHeat: 0.6, rings: 0.4, shape: 'vessel' },
-  resin: { hue: 'orange', clear: 0.4, shine: 0.5, melts: 1 }, charcoal: { hue: 'black', dye: 0.7, brittle: 0.8 }, 'berry colour': { hue: 'red', dye: 0.8, wet: 0.9, shape: 'drop' }, shavings: { hue: 'yellow', springy: 0.3, shape: 'grain' }, seeds: { shape: 'grain' },
+  clay: { hue: 'brown', wet: 0.3, fires: 2, holdsHeat: 0.6, dye: 0.2 }, 'soft pot': { hue: 'brown', wet: 0.3, fires: 2, shape: 'vessel' }, 'dry pot': { hue: 'brown', fires: 2, dissolves: 0.3, brittle: 0.8, shape: 'vessel' }, pot: { hue: 'red', tight: 0.9, brittle: 0.7, holdsHeat: 0.6, rings: 0.4, shape: 'vessel' },
+  resin: { hue: 'orange', clear: 0.4, shine: 0.5, melts: 1 }, charcoal: { hue: 'black', dye: 0.7, brittle: 0.8 }, 'berry colour': { hue: 'red', dye: 0.8, wet: 0.9, shape: 'drop' }, shavings: { hue: 'yellow', springy: 0.3, shape: 'grain' }, seeds: { grain: 0.4, brittle: 0.5, shape: 'grain' }, nuts: { grain: 0.3, brittle: 0.5 }, beans: { grain: 0.3, brittle: 0.5 },
   'old knife': { hue: 'grey', shine: 0.4, conducts: 0.6, pulls: 0.1, rings: 0.5, springy: 0.3, shape: 'plate' }, 'axe head': { hue: 'grey', shine: 0.2, conducts: 0.6, pulls: 0.1, rings: 0.6, shape: 'block' },
-  rope: { hue: 'green', shape: 'thread' }, thread: { shape: 'thread' }, cloth: { shape: 'sheet' }, basket: { hue: 'brown', shape: 'vessel' }, 'stone axe': { shape: 'rod' }, 'digging stick': { hue: 'brown', shape: 'rod' }, spear: { hue: 'brown', shape: 'rod' },
+  rope: { hue: 'green', shape: 'thread' }, thread: { soft: 0.6, shape: 'thread' }, cloth: { soft: 0.7, shape: 'sheet' }, basket: { hue: 'brown', shape: 'vessel' }, 'stone axe': { shape: 'rod' }, 'digging stick': { hue: 'brown', shape: 'rod' }, spear: { hue: 'brown', shape: 'rod' },
   'woven blanket': { shape: 'sheet' }, 'cloth blanket': { shape: 'sheet' }, 'woven cloak': { shape: 'sheet' }, 'cloth cloak': { shape: 'sheet' },
 }
 const raw: ReadonlySet<string> = new Set(MATERIALS)
@@ -120,6 +120,8 @@ export const MOST_BYTES = 600 // one kind as JSON
 const FOR_WORDS = 290, MOST_OF = 6
 /** These stay when a kind has more properties than its record holds: without them it would be another thing. */
 const STAYS = new Set(['kg', 'food', 'drink', 'keeps', 'risk', 'melts', 'fires'])
+/** May this be what a kind is? Plain lower-case words, at most 40 letters. The one rule for the table, the laws and the judge. */
+export const isName = (is: string) => /^[a-z][a-z' -]{0,39}$/.test(is)
 export const isId = (id: string) => /^~[1-9a-z][0-9a-z]*$/.test(id)
 const plainIs = (t: string) => t.toLowerCase().replace(/\s+/g, ' ').trim()
 const goodWords = (one: unknown, many: unknown) => [one, many].every(w => typeof w === 'string' && w.length <= 120 && w === w.trim() && mayReachHim(`You see ${w}.`))
@@ -127,7 +129,7 @@ const goodWords = (one: unknown, many: unknown) => [one, many].every(w => typeof
 export function checked(k: Partial<Kind>): Kind | string {
   try {
     const is = typeof k.is === 'string' ? plainIs(k.is) : ''
-    if (!/^[a-z][a-z' -]{0,39}$/.test(is)) return 'it does not say in plain words what it is'
+    if (!isName(is)) return 'it does not say in plain words what it is'
     if (!SHAPES.includes(k.shape!)) return 'its shape is not known'
     if (typeof k.kg !== 'number' || !(k.kg >= LIMITS.kg![0])) return 'it has no weight'
     if (k.hue != null && !HUES.includes(k.hue)) return 'its colour is not known'
@@ -204,6 +206,8 @@ export class Matter {
   get file(): MatterFile { return (this.#file ??= { v: 1, next: this.#next, kinds: [...this.#ids.values()] }) }
   /** How many new kinds. The fixed ones do not count. */
   get size(): number { return this.#ids.size }
+  /** How many new kinds still go in. */
+  get room(): number { return MOST_KINDS - this.size }
   /** A new kind by its id, or a fixed one by its key. */
   byId(id: string): Kind | undefined { return this.#ids.get(id) ?? FIXED.get(id) }
   /** The fixed table counts too: byIs('clay') gives a Kind made from STUFF.clay with id 'clay'. A key of the fixed table always works. */
@@ -224,13 +228,12 @@ export class Matter {
       if (this.#free(w, id)) { this.#nth.set(last.one, n + 1); return w }
     }
   }
-  /** A new kind, or the one that is there with the same "is", as it was. at: now. Words that are given stay only when they are short and nothing else has them. Throws when checked() refuses it, and when the table is full: ask both before. */
-  add(k: Omit<Kind, 'id' | 'at' | 'one' | 'many'> & Partial<Pick<Kind, 'one' | 'many'>>, now: number): Kind {
+  /** A new kind, or the one that is there with the same "is", as it was. at: now. Words that are given stay only when they are short and nothing else has them. undefined: checked() refuses it, or the table is full. Then nothing comes of it, and that is no fault. */
+  add(k: Omit<Kind, 'id' | 'at' | 'one' | 'many'> & Partial<Pick<Kind, 'one' | 'many'>>, now: number): Kind | undefined {
     const there = typeof k.is === 'string' ? this.byIs(k.is) : undefined
     if (there) return there
     const id = `~${this.#next.toString(36)}`, c = checked({ ...k, id, at: now, named: undefined, before: undefined })
-    if (typeof c === 'string') throw new Error(`matter: ${c}`)
-    if (this.size >= MOST_KINDS) throw new Error('matter: the table is full')
+    if (typeof c === 'string' || this.room < 1) return
     const given = k.one !== undefined && c.one === k.one && c.many === k.many && Math.max(c.one.length, c.many.length) <= LONGEST && this.#free(c, id) && !allOf(c).some(isFixed)
     const it: Kind = { ...c, ...(!given && this.#wordsFor(c, id)) }
     this.#next++; this.#file = undefined; this.#put(it)

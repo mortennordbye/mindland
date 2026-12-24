@@ -9,7 +9,7 @@ import { asks, lawOf, mostFor, read, type Answer } from '../src/server/judge.ts'
 import type { Client } from '../src/server/mind.ts'
 import { lawful, real } from '../src/shared/laws.ts'
 import type { Matter } from '../src/shared/matter.ts'
-import { ALSO, GOLDEN, matterOf, type Golden } from '../test/judge/golden.ts'
+import { ALSO, BESIDE, GOLDEN, matterOf, type Golden } from '../test/judge/golden.ts'
 
 const AT_ONCE = 4
 const plain = (is: string) => is.toLowerCase().trim().replace(/^(an?|the|some) /, '').replace(/-/g, ' ')
@@ -24,7 +24,7 @@ export function means(said: string, meant: string): boolean {
 export type Verdict = { happens: boolean; gives: string[]; law: boolean; cut: boolean; broke: boolean }
 export function right(g: Golden, v: Verdict): boolean {
   if (g.never?.some(n => v.gives.some(is => means(is, n)))) return false
-  return g.happens ? v.law && v.happens && (g.gives ?? []).every(n => v.gives.some(is => means(is, n))) : !v.gives.length && (!v.happens || !v.law)
+  return g.happens ? v.law && v.happens && (g.gives ?? []).every(n => v.gives.some(is => means(is, n))) && v.gives.every(is => [...g.gives!, ...BESIDE, ...g.q.of.map(o => o.is)].some(n => means(is, n))) : !v.gives.length && (!v.happens || !v.law)
 }
 export type Score = { asked: number; lost: number; right: number; of: number; magic: number; magicOf: number; same: number; pairs: number; cut: number; broke: number; usd: number; full: boolean; wrong: string[] }
 export const nameOf = ({ q: { act, of, around: o } }: Golden) => `${act} ${of.map(t => `${t.n} ${t.is}`).join(', ')}, heat ${o.heat}${o.water ? ', water' : ''}${o.air === 'open' ? '' : `, ${o.air}`}${o.vessel ? `, in a ${o.vessel}` : ''}`
