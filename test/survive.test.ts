@@ -69,6 +69,19 @@ test('different ways lead to the same thing, and a thing that fails says what he
   assert.match(t_.attempt({ action: 'stack', things: ['3 logs'] }), /no log/)
 })
 
+test('grass that he puts down on the leaning sticks is a cover, and a stone or grass under them is none', t => {
+  const w = world(t), h = shelter(w), frame = w.state.built.filter(b => b.what === 'frame'), at = { x: h.x + Math.sin(h.turn) * 1.4, z: h.z + Math.cos(h.turn) * 1.4 }
+  const lay = (has: Have, thing: string, on: string) => { Object.assign(w.state, at, { built: frame.map(b => ({ ...b })), heaps: [], activity: { kind: 'idle' } }); carry(w, has); return w.making.tries.layDown(thing, on) }
+  const cover = () => w.state.built.some(b => b.what === 'cover')
+  for (const on of ['row of leaning sticks', 'the leaning sticks', 'roof of the shelter']) {
+    assert.match(lay({ grass: 1 }, 'bunch of long grass', on), /so little that nothing can be seen.*You take it up again/); assert.equal(w.state.carry.grass?.n, 1)
+    const r = lay({ grass: 5 }, 'long grass', on); assert(cover(), `${on}: ${r}`); assert.doesNotMatch(r, /slides down/)
+  }
+  for (const [on, has] of [['under the leaning sticks', { grass: 5 }], ['row of leaning sticks', { stone: 1 }]] as [string, Have][]) {
+    const r = lay(has, '', on); assert(!cover(), `${on}: ${r}`)
+  }
+})
+
 test('nothing that he tries answers with a recipe, advice or a number of his skill, and no tool names what can be made', t => {
   const w = world(t), kinds = Object.keys(STUFF), said = new Set<string>()
   let seed = 5
