@@ -3,10 +3,12 @@
  * Every number here comes from a point of the whole land and never from a square, so two squares, or two areas, always agree at their edge.
  */
 import { CANON_KINDS } from '../shared/canon.ts'
+import { HOUR } from '../shared/clock.ts'
 import { STUFF } from '../shared/craft.ts'
 import { highAt, N, type AreaFile } from '../shared/ground.ts'
 import type { Hue, More } from '../shared/matter.ts'
 import { HOLDS, POOL } from '../shared/play.ts'
+import { wetness } from '../shared/seasons.ts'
 import { shapeOf } from '../shared/shape.ts'
 import { PIECE, STEP, terrain, WATER } from '../shared/terrain.ts'
 import { CELLS, COARSE, MIX, ROW, type Made } from './worker.ts'
@@ -14,7 +16,7 @@ import { CELLS, COARSE, MIX, ROW, type Made } from './worker.ts'
 /** Metres and points along one side of a square, and how many finer ones there are between two points of the land. */
 export const TILE = 4, SIDE = TILE / STEP, FINER = 4, FINE = SIDE * FINER
 /** How many points round a square can have a part in it. */
-const M = 7, W = SIDE + 2 * M + 1
+const M = 10, W = SIDE + 2 * M + 1
 /** Squares along one side of a piece of the land. */
 export const PER = PIECE / TILE
 /** The land of the seed: metres at a point of the grid. */
@@ -60,13 +62,14 @@ export function bedOf(kind: string): Bed {
   if (STUFF[kind] === k) beds.set(kind, bed) // a kind that comes later may still get its place in the table
   return bed
 }
+const MOSS = [0.075, 0.105, 0.028].map(c => Math.round(255 * Math.sqrt(c)))
 const solid = (kind: string | undefined) => { if (!kind) return false; const h = bedOf(kind).how; return h === 'flat' || h === 'round' }
 const hues = new Map<Hue, [number, number, number]>()
 const hueOf = (h: Hue) => { let c = hues.get(h); if (!c) hues.set(h, c = rgb(shapeOf({ one: '', many: '', kg: 1, hue: h }).colour)); return c }
 
 /** One thing that lies in the ground. line: its outline from above, to the left all the way round. rim and foot: the height of its upper and lower edge at each point of the line. */
 export type Laid = { x: number; z: number; how: 'flat' | 'round' | 'wood'; line: Pt[]; rim: number[]; foot: number[]; top: number; colour: [number, number, number]; seed: number; along?: Pt }
-type Outline = { gx: number; gz: number; how: 'flat' | 'round' | 'wood'; x: number; z: number; r: number; line: Pt[]; kind: string; seed: number; along?: Pt }
+type Outline = { gx: number; gz: number; how: 'flat' | 'round' | 'wood'; x: number; z: number; r: number; line: Pt[]; kind: string; seed: number; along?: Pt; little?: boolean }
 
 /** What is left of a form on this side of a line. */
 function cut(line: Pt[], nx: number, nz: number, d: number): Pt[] {
@@ -213,7 +216,7 @@ export class Changes {
     const wx = (noise(x * 2.3, z * 2.3, 11) - 0.5) * 0.24 * bare, wz = (noise(x * 2.3, z * 2.3, 12) - 0.5) * 0.24 * bare, c = u + wx, d = v + wz, m = Math.floor(c), n = Math.floor(d)
     const smooth = cubic(w.T, at(m, n), c - m, d - n), h = mixed(w.H, k, p, q), laid = (w.laid[k] ? (1 - p) * (1 - q) : 0) + (w.laid[k + 1] ? p * (1 - q) : 0) + (w.laid[k + W] ? (1 - p) * q : 0) + (w.laid[k + W + 1] ? p * q : 0), rough = 1 - 0.75 * laid
     const dug = ease(0, 0.12, -h), put = ease(0, 0.12, h), clods = noise(x * 5.1, z * 5.1, 13) * 0.6 + noise(x * 11, z * 11, 14) * 0.4 - 0.5
-    return plain + bare * (smooth - plain + rough * (dug * (0.024 - 0.06 * scoops(x, z)) + 0.016 * clods + put * (0.1 * clods + 0.07 * (noise(x * 2.7, z * 2.7, 16) - 0.5) + 0.02 - 0.04 * scoops(x + 31, z))))
+    return plain + bare * (smooth - plain + rough * (dug * (0.038 - 0.095 * scoops(x, z)) + 0.016 * clods + put * (0.1 * clods + 0.07 * (noise(x * 2.7, z * 2.7, 16) - 0.5) + 0.02 - 0.04 * scoops(x + 31, z))))
   }
   /** The height that is drawn. Outside of his changes it is the same as the ground that he walks on. */
   drawn(x: number, z: number): number {
@@ -253,55 +256,78 @@ export class Changes {
     this.#lines.set(w, out = [])
     if (!w.any) return out
     const kind = (a: number, b: number) => (Math.min(a, b) < -M || Math.max(a, b) > SIDE + M ? undefined : w.laid[at(a, b)]), x = i * SIDE, z = j * SIDE
-    /** Where a stone lies, a little off its point, and how large it is. */
-    const spot = (a: number, b: number) => { const gx = x + a, gz = z + b, flat = bedOf(kind(a, b)!).how === 'flat', off = flat ? 0.34 : 0.26, big = chance(gx, gz, 23); return { x: (gx + (chance(gx, gz, 21) - 0.5) * off) * STEP, z: (gz + (chance(gx, gz, 22) - 0.5) * off) * STEP, r: flat ? 0.27 + 0.11 * big : 0.2 + 0.09 * big } }
-    for (let b = -2; b <= SIDE + 2; b++) for (let a = -2; a <= SIDE + 2; a++) {
-      const what = kind(a, b)
-      if (!what) continue
-      const bed = bedOf(what), gx = x + a, gz = z + b, r = (k: number) => chance(gx, gz, k)
-      if (bed.how === 'wood') { if (a > -2 && b > -2 && a < SIDE + 2 && b < SIDE + 2) out.push(...this.#wood(w, kind, a, b, gx, gz, what)); continue }
-      if (bed.how !== 'flat' && bed.how !== 'round') continue
-      const o = spot(a, b), n = bed.how === 'flat' ? 7 : 8, from = r(24) * 6.283, long = 1 + 0.3 * r(25), way = r(26) * 3.1416
+    /** Where a stone lies, a good way off its point, and how large it is. small: one that he put into the hole between four others. */
+    const spot = (a: number, b: number) => { const gx = x + a, gz = z + b, flat = bedOf(kind(a, b)!).how === 'flat', off = flat ? 0.5 : 0.34, big = chance(gx, gz, 23); return { x: (gx + (chance(gx, gz, 21) - 0.5) * off) * STEP, z: (gz + (chance(gx, gz, 22) - 0.5) * off) * STEP, r: flat ? 0.17 + 0.26 * big : 0.16 + 0.14 * big } }
+    const small = (a: number, b: number) => {
+      const gx = x + a, gz = z + b, all = [kind(a, b), kind(a + 1, b), kind(a, b + 1), kind(a + 1, b + 1)].filter(solid)
+      return all.length > 2 && chance(gx, gz, 33) < 0.72 ? { x: (gx + 0.5 + 0.36 * (chance(gx, gz, 34) - 0.5)) * STEP, z: (gz + 0.5 + 0.36 * (chance(gx, gz, 35) - 0.5)) * STEP, r: 0.06 + 0.075 * chance(gx, gz, 36), kind: all[Math.floor(chance(gx, gz, 37) * all.length)]! } : null
+    }
+    const stone = (o: { x: number; z: number; r: number }, a: number, b: number, what: string, little: boolean) => {
+      const gx = x + a, gz = z + b, f = little ? 60 : 0, r = (k: number) => chance(gx, gz, k + f), flat = bedOf(what).how === 'flat', n = little ? 6 : flat ? 7 : 8, from = r(24) * 6.283, long = 1 + 0.45 * r(25), way = r(26) * 3.1416
       let line: Pt[] = Array.from({ length: n }, (_, q) => {
-        const t = from + ((q + 0.55 * (chance(gx * 8 + q, gz, 27) - 0.5)) / n) * 6.283, s = o.r * (0.86 + 0.28 * chance(gx * 8 + q, gz, 28)), c = Math.cos(t - way) * s * long, d = Math.sin(t - way) * s
+        const t = from + ((q + 0.6 * (chance(gx * 8 + q, gz, 27 + f) - 0.5)) / n) * 6.283, s = o.r * (0.82 + 0.34 * chance(gx * 8 + q, gz, 28 + f)), c = Math.cos(t - way) * s * long, d = Math.sin(t - way) * s
         return [o.x + c * Math.cos(way) - d * Math.sin(way), o.z + c * Math.sin(way) + d * Math.cos(way)]
       })
-      // He turned it until it lay well beside its neighbours. The larger one of two takes more room.
-      for (let q = -2; q <= 2; q++) for (let p = -2; p <= 2; p++) if ((p || q) && solid(kind(a + p, b + q))) {
-        const s = spot(a + p, b + q), dx = s.x - o.x, dz = s.z - o.z, l = Math.hypot(dx, dz)
-        if (l > 1.1 || l < 0.01) continue
-        const nx = dx / l, nz = dz / l, gap = 0.012 + 0.022 * chance(gx + s.r * 1000 | 0, gz + gx, 29), share = clamp(0.5 + 0.5 * (o.r * o.r - s.r * s.r) / (l * l))
+      // He turned it until it lay well beside its neighbours. The larger one of two takes more room, and the gaps are not the same.
+      const beside = (s: { x: number; z: number; r: number } | null) => {
+        if (!s) return
+        const dx = s.x - o.x, dz = s.z - o.z, l = Math.hypot(dx, dz)
+        if (l > 1.2 || l < 0.01) return
+        const nx = dx / l, nz = dz / l, gap = 0.008 + 0.03 * chance(Math.round((o.x + s.x) * 100), Math.round((o.z + s.z) * 100), 29), share = Math.max(0.22, Math.min(0.78, 0.5 + (0.3 * (o.r * o.r - s.r * s.r)) / (l * l)))
         line = cut(line, nx, nz, o.x * nx + o.z * nz + l * share - gap)
       }
+      for (let q = -2; q <= 2; q++) for (let p = -2; p <= 2; p++) { if ((p || q || little) && solid(kind(a + p, b + q))) beside(spot(a + p, b + q)); if (p || q || !little) beside(small(a + p, b + q)) }
+      const size = line.reduce((n, p, i) => { const q = line[(i + 1) % line.length]!; return n + p[0] * q[1] - p[1] * q[0] }, 0) / 2
+      if (line.length < 3 || size < 0.004) return // no room was left for it
+      const m = line.reduce((s, p) => [s[0] + p[0] / line.length, s[1] + p[1] / line.length], [0, 0]); o = { x: m[0]!, z: m[1]!, r: Math.min(o.r, Math.sqrt(size / 3)) } // its middle is where it lies now
       // On a steep side it lies along the slope, so from above it looks short.
       const p = Math.round(o.x / STEP - x), q = Math.round(o.z / STEP - z), sx = w.T[at(p + 1, q)]! - w.T[at(p - 1, q)]!, sz = w.T[at(p, q + 1)]! - w.T[at(p, q - 1)]!, s = Math.hypot(sx, sz), less = 1 - 1 / Math.sqrt(1 + s * s * 1.3)
       if (s > 0.05) line = line.map(([a, b]): Pt => { const d = (((a - o.x) * sx + (b - o.z) * sz) / s) * less; return [a - (d * sx) / s, b - (d * sz) / s] })
-      if (line.length >= 3) out.push({ gx, gz, how: bed.how, x: o.x, z: o.z, r: o.r, line: rounded(line, bed.how === 'flat' ? 0.16 : 0.27), kind: what, seed: r(30) })
+      out.push({ gx, gz, how: flat ? 'flat' : 'round', x: o.x, z: o.z, r: o.r, line: rounded(line, flat ? 0.16 : 0.27), kind: what, seed: r(30), ...(little && { little }) })
+    }
+    for (let b = -3; b <= SIDE + 2; b++) for (let a = -3; a <= SIDE + 2; a++) {
+      const what = kind(a, b), little = Math.min(a, b) > -3 ? small(a, b) : null
+      if (what && bedOf(what).how === 'wood') out.push(...this.#wood(w, kind, a, b, x + a, z + b, what))
+      else if (solid(what) && Math.min(a, b) > -3) stone(spot(a, b), a, b, what!, false)
+      if (little) stone(little, a, b, little.kind, true)
     }
     return out
   }
-  /** Poles and boards lie across the way that he laid, two for each point, and one piece goes over up to four points. */
+  /**
+   * Poles and boards lie across the way that he laid, two beside each other for each point, and one piece goes over up to four points. The joints of two rows are not in one line.
+   * On a slope they turn until they lie level, as the steps of a stair, and none lies quite as its neighbour.
+   */
   #wood(w: Window, kind: (a: number, b: number) => string | undefined, a: number, b: number, gx: number, gz: number, what: string): Outline[] {
-    const run = (p: number, q: number, dx: number, dz: number) => { let n = 0; while (n < 3 && kind(p + dx * (n + 1), q + dz * (n + 1)) === what) n++; return n }, way = (p: number, q: number) => run(p, q, 1, 0) + run(p, q, -1, 0) <= run(p, q, 0, 1) + run(p, q, 0, -1), across = way(a, b), [dx, dz] = across ? [1, 0] : [0, 1], same = (n: number) => kind(a + dx * n, b + dz * n) === what && way(a + dx * n, b + dz * n) === across, bent = (n: number) => { const p = a + dx * n, q = b + dz * n; return Math.abs(w.T[at(p - dx, q - dz)]! - 2 * w.T[at(p, q)]! + w.T[at(p + dx, q + dz)]!) > 0.07 }
-    const first = (n: number) => !mod((across ? gx : gz) + n, 4) || bent(n) || bent(n - 1) // where the ground bends he took a short piece
+    const run = (p: number, q: number, dx: number, dz: number) => { let n = 0; while (n < 3 && kind(p + dx * (n + 1), q + dz * (n + 1)) === what) n++; return n }, way = (p: number, q: number) => { const fx = Math.abs(w.T[at(p + 1, q)]! - w.T[at(p - 1, q)]!), fz = Math.abs(w.T[at(p, q + 1)]! - w.T[at(p, q - 1)]!); return Math.max(fx, fz) > 0.4 ? fx < fz : run(p, q, 1, 0) + run(p, q, -1, 0) <= run(p, q, 0, 1) + run(p, q, 0, -1) }, across = way(a, b), [dx, dz] = across ? [1, 0] : [0, 1], same = (n: number) => kind(a + dx * n, b + dz * n) === what && way(a + dx * n, b + dz * n) === across
+    // A row that one piece can go over has no joint. In a longer one the joints of two rows are not in one line.
+    let back = 0, on = 0; while (back < 4 && same(-back - 1)) back++; while (on < 4 && same(on + 1)) on++
+    const row = across ? gz : gx, first = (n: number) => back + on > 3 && !mod((across ? gx : gz) + n + Math.floor(4 * chance(row, 7, 39)), 4)
     if (!first(0) && same(-1)) return [] // it is part of the piece that begins before it
     let more = 0; while (more < 3 && !first(more + 1) && same(more + 1)) more++
-    const board = !!bedOf(what).board
-    return [0, 1].map(q => {
-      const r = (k: number) => chance(gx * 2 + q, gz, k + 40), half = (more + 1) * 0.25 + 0.03 + 0.09 * r(1), wide = board ? 0.105 + 0.01 * r(2) : 0.07 + 0.045 * r(2), mid = more * 0.25 + 0.1 * (r(3) - 0.5), side = (q - 0.5) * 0.25 + 0.02 * (r(4) - 0.5), t = 0.09 * (r(5) - 0.5)
-      const ax = dx + (dx ? 0 : t), az = dz + (dz ? 0 : t), l = Math.hypot(ax, az), ux = ax / l, uz = az / l, x = gx * STEP + dx * mid + dz * side, z = gz * STEP + dz * mid + dx * side, p = (u: number, v: number): Pt => [x + ux * u - uz * v, z + uz * u + ux * v]
-      return { gx, gz, how: 'wood' as const, x, z, r: half, line: [p(-half, -wide), p(half, -wide * (0.85 + 0.15 * r(6))), p(half + 0.015 * r(7), wide * 0.9), p(-half, wide)], kind: what, seed: r(8), along: [ux, uz] as Pt }
-    })
+    const board = !!bedOf(what).board, T = (u: number, v: number) => { const p = Math.max(-M, Math.min(SIDE + M - 1, Math.floor(u))), q = Math.max(-M, Math.min(SIDE + M - 1, Math.floor(v))); return mixed(w.T, at(p, q), clamp(u - p), clamp(v - q)) }
+    const ma = a + (dx * more) / 2, mb = b + (dz * more) / 2, along = (T(ma + dx, mb + dz) - T(ma - dx, mb - dz)) / 2, over = (T(ma - dz, mb + dx) - T(ma + dz, mb - dx)) / 2, steep = Math.hypot(along, over)
+    // The turn that makes it level: it goes a little to the side where the land falls less.
+    const turn = ease(0.08, 0.3, steep) * Math.max(-0.75, Math.min(0.75, Math.abs(over) < 1e-6 ? (along ? 0.75 : 0) : Math.atan(-along / over)))
+    const c = Math.cos(turn), d = Math.sin(turn), ex = dx * c - dz * d, ez = dz * c + dx * d, h = (n: number) => T(ma + ex * n, mb + ez * n), bend = more > 1 && Math.abs(h(-more / 2) - 2 * h(0) + h(more / 2)) > 0.36 // over a sharp bend he took two short ones
+    return [0, 1].flatMap(q => (bend ? [-1, 1] : [0]).map(part => {
+      const r = (k: number) => chance(gx * 2 + q, gz, k + 40 + 20 * (part + 1)), full = (more + 1) * 0.25, half = (part ? full / 2 : full) + 0.02 + 0.11 * r(1), wide = board ? 0.094 + 0.018 * r(2) : 0.062 + 0.045 * r(2), mid = (part * full) / 2 + 0.12 * (r(3) - 0.5), side = ((q - 0.5) * 0.25 + 0.02 * (r(4) - 0.5)) * c, t = (r(5) > 0.8 ? 0.16 : 0.07) * (r(6) - 0.5) * Math.min(1, 1 / half)
+      const l = Math.hypot(ex - ez * t, ez + ex * t), ux = (ex - ez * t) / l, uz = (ez + ex * t) / l, x = (gx + (dx * more) / 2) * STEP + ex * mid - ez * side, z = (gz + (dz * more) / 2) * STEP + ez * mid + ex * side, p = (u: number, v: number): Pt => [x + ux * u - uz * v, z + uz * u + ux * v]
+      // Its ends are worn: no corner is left, and one side is shorter.
+      const e = (k: number) => 0.012 + 0.05 * r(k), n = half - 0.05 * r(12), taper = 0.86 + 0.14 * r(7)
+      const line = [p(-half + e(8), -wide), p(n - e(9), -wide * taper), p(n, -wide * 0.45), p(n - 0.01, wide * 0.4), p(n - e(10), wide * taper), p(-half + e(11), wide), p(-half, wide * 0.5), p(-half + 0.012, -wide * 0.4)]
+      return { gx, gz, how: 'wood' as const, x, z, r: half, line, kind: what, seed: r(13), along: [ux, uz] as Pt }
+    }))
   }
   /** Puts a form into the ground: it leans with the land, its foot is under the earth all round, and its top looks out. */
   #lie(o: Outline): Laid {
     const h = (x: number, z: number) => this.drawn(x, z), e = o.how === 'wood' ? Math.min(0.4, o.r * 0.7) : o.r * 0.6
     const most = o.how === 'wood' ? 1.8 : 0.9, tame = (up: number, l: number) => Math.max(-most, Math.min(most, up / l)) // no stone stands on its edge
     const [ax, az] = o.along ?? [1, 0], sa = tame(h(o.x + ax * e, o.z + az * e) - h(o.x - ax * e, o.z - az * e), 2 * e), f = o.how === 'wood' ? 0.09 : e, sb = tame(h(o.x - az * f, o.z + ax * f) - h(o.x + az * f, o.z - ax * f), 2 * f)
-    const own = (k: number) => chance(o.gx, o.gz, k) - 0.5, lean = o.how === 'wood' ? 0.02 : 0.07, up = o.how === 'flat' ? 0.012 + 0.024 * o.seed : o.how === 'round' ? 0.02 + 0.03 * o.seed : 0.03 + 0.02 * o.seed
-    const ground = o.line.map(p => h(p[0], p[1])), plane = (x: number, z: number) => { const u = (x - o.x) * ax + (z - o.z) * az, v = -(x - o.x) * az + (z - o.z) * ax; return u * (sa * 0.95 + lean * own(31)) + v * (sb * 0.95 + lean * own(32)) }
+    // Some lie deep, and some have one edge up. A board is a step on a steep bank: level from its front to its back.
+    const own = (k: number) => chance(o.gx, o.gz, k + (o.little ? 60 : 0)) - 0.5, lean = o.how === 'wood' ? 0.02 : own(38) > 0.22 ? (o.how === 'flat' ? 0.2 : 0.1) : 0.07, up = o.how === 'flat' ? 0.007 + 0.034 * o.seed ** 1.6 : o.how === 'round' ? 0.02 + 0.03 * o.seed : 0.022 + 0.02 * o.seed, flat = o.how === 'wood' ? 0.95 - 0.5 * ease(0.3, 0.75, Math.abs(sb)) : 0.95
+    const ground = o.line.map(p => h(p[0], p[1])), plane = (x: number, z: number) => { const u = (x - o.x) * ax + (z - o.z) * az, v = -(x - o.x) * az + (z - o.z) * ax; return u * (sa * 0.95 + lean * own(31)) + v * (sb * flat + lean * own(32)) }
     // As high as the ground in the middle of its edge: not on the highest clod and not in the deepest dent.
-    const over = ground.map((g, i) => g - plane(...o.line[i]!)).sort((p, q) => p - q), high = Math.max(over[over.length >> 1]!, h(o.x, o.z) - 0.004, over.at(-1)! - (o.how === 'flat' ? 0.012 : 0.035)) + up, base = o.how === 'wood' ? Math.max(Math.min(high, over[0]! + 0.24), h(o.x, o.z) + 0.01) : high // a board over a bend goes into the earth at one end
+    const over = ground.map((g, i) => g - plane(...o.line[i]!)).sort((p, q) => p - q), high = Math.max(over[over.length >> 1]!, h(o.x, o.z) - 0.004, over.at(-1)! - (o.how === 'flat' ? 0.012 : 0.035)) + up, base = o.how === 'flat' ? high : Math.max(Math.min(high, over[0]! + 0.3), h(o.x, o.z) + 0.01) // over a bend it goes into the earth at one end
     const rim = o.line.map(p => base + plane(...p))
     return { x: o.x, z: o.z, how: o.how, line: o.line, rim, foot: rim.map((y, i) => Math.min(y - 0.05, ground[i]! - 0.05)), top: base + (o.how === 'round' ? 0.35 * o.r * (0.5 + 0.4 * o.seed) : 0), colour: bedOf(o.kind).colour, seed: o.seed, ...(o.along && { along: o.along }) }
   }
@@ -338,7 +364,8 @@ export class Changes {
       t.high[o] = y - 0.04 * (1 - ease(-0.09, -0.02, near)) // under a stone the earth is pressed down, so it never comes through
       t.shut[o] = Math.round(255 * shut)
       t.grit[o] = Math.round(255 * mixed(G, k, u, v)); t.fine[o] = Math.round(255 * mixed(F, k, u, v)); t.deep[o] = Math.round(127.5 + 127.5 * Math.max(-1, Math.min(1, mixed(w.H, k, u, v))))
-      const much = mixed(D, k, u, v)
+      const much = mixed(D, k, u, v), stones = (solid(w.laid[k]) ? (1 - u) * (1 - v) : 0) + (solid(w.laid[k + 1]) ? u * (1 - v) : 0) + (solid(w.laid[k + W]) ? (1 - u) * v : 0) + (solid(w.laid[k + W + 1]) ? u * v : 0)
+      if (!much && stones > 0) t.tint.set([...MOSS, Math.round(200 * stones * ease(0.42, 0.68, noise(x * 1.6, z * 1.6, 17)))], 4 * o) // moss comes into some of the gaps
       if (much > 0) t.tint.set([...C.map(c => Math.round(255 * Math.sqrt(mixed(c, k, u, v) / much))), Math.round(255 * much)], 4 * o)
     }
     for (const o of lines) if (o.gx >= i * SIDE && o.gx < (i + 1) * SIDE && o.gz >= j * SIDE && o.gz < (j + 1) * SIDE) t.laid.push(this.#lie(o))
@@ -442,6 +469,8 @@ export class Changes {
 export type Pond = { rise: number; position: Float32Array; index: number[]; wet: Pt[] }
 const surfaceAt = (rise: number, l: number) => WATER - 0.02 + (rise + 0.02) * (1 - ease(POOL * 0.45, POOL, l))
 const NOTHING = new Float64Array(0), PLAIN: Window = { S: NOTHING, H: NOTHING, T: NOTHING, b: NOTHING, laid: [], hue: [], any: false, sign: '' }
+/** How wet the open ground is, 0 to 1: it is wet at once in the rain, and dries over some hours. */
+export function damp(now: number, life: Parameters<typeof wetness>[1]): number { let k = 0; for (let h = 0; h < 8; h += 0.5) k = Math.max(k, Math.min(1, wetness(now - h * HOUR, life) * 2.2) * (1 - h / 8)); return k }
 const slopeOf = (dx: number, dz: number, k = 1): [number, number] => { const l = Math.hypot(dx, dz, 2 * k * STEP); return [Math.round((dx / l) * 127), Math.round((dz / l) * 127)] }
 const mixed = (o: Float64Array, k: number, p: number, q: number) => (o[k]! * (1 - p) + o[k + 1]! * p) * (1 - q) + (o[k + W]! * (1 - p) + o[k + W + 1]! * p) * q
 /** A smooth line through four points. */
