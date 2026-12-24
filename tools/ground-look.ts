@@ -1,5 +1,5 @@
 /**
- * How changed ground looks, before the game uses it: node tools/ground-look.ts out=<folder> [only=hollow,dam]   Pictures of made-up work of his in the real garden.
+ * How changed ground looks, before the game uses it: node tools/ground-look.ts out=<folder> [only=hollow,dam,snow,place]   Pictures of made-up work of his in the real garden.
  * node tools/ground-look.ts numbers=on [sizes=1280x800,412x915] [sec=12]   Pictures a second, draw calls and the time to draw again after a dig, without and with 40 changed areas.
  * Build first, for the models. It opens a hidden Chrome on port 8986 and never touches a real life. The files of the window stay as they are: WIRES is put into them only for this page, and it is also the list of lines that the game needs.
  */
@@ -12,7 +12,7 @@ import { Areas } from '../src/server/areas.ts'
 import { DAY, HOUR, MINUTE } from '../src/shared/clock.ts'
 import { AREA, dig, emptyArea, fill, lay, reachOf, type AreaFile } from '../src/shared/ground.ts'
 import type { Built } from '../src/shared/made.ts'
-import { mist, rainAt, sunAt, yearAt } from '../src/shared/seasons.ts'
+import { mist, moonAt, moonLight, rainAt, snowfall, sunAt, yearAt } from '../src/shared/seasons.ts'
 import type { State } from '../src/shared/state.ts'
 import { openLand, terrain } from '../src/shared/terrain.ts'
 import type { Look, Numbers, Shot } from '../src/web/ground-bench.ts'
@@ -90,7 +90,7 @@ const way = (line: P[], step: number, f: (x: number, z: number, t: number) => vo
   for (let i = 0; i < n; i++) { const a = line[Math.max(0, i - 1)]!, b = line[i]!, d = line[i + 1]!, e = line[Math.min(n, i + 2)]!, m = Math.max(1, Math.round(Math.hypot(d[0] - b[0], d[1] - b[1]) / step)); for (let k = 0; k < m; k++) f(c(a[0], b[0], d[0], e[0], k / m), c(a[1], b[1], d[1], e[1], k / m), (i + k / m) / n) }
 }
 
-const HOLLOW: P = [56, -203.5], YARD: P = [54, -195.6], TERRACE: P = [46.9, -188.4], DAM: P = [43.4, -194], BANK: P[] = [[59.8, -198.6], [60.6, -196.6], [60.3, -194.4], [59.2, -192.6]], PATH: P[] = [[46.6, -200.4], [48.6, -200.9], [49.5, -199.4], [49.6, -197.8], [51, -197.1], [51.9, -196.2]]
+const HOLLOW: P = [56, -203.5], YARD: P = [54, -195.6], TERRACE: P = [46.9, -188.4], DAM: P = [43.4, -194], BANK: P[] = [[59.8, -198.6], [60.6, -196.6], [60.3, -194.4], [59.2, -192.6]], PATH: P[] = [[48.6, -200.9], [49.7, -200.2], [49.7, -198.4], [50.9, -197.2], [51.9, -196.2]]
 const DOES = {
   hollow(w: Work) {
     const [x, z] = HOLLOW; let loads = 0
@@ -100,7 +100,7 @@ const DOES = {
   yard(w: Work) {
     const [x, z] = YARD, y = terrain().ground(x, z) - 0.03, within = (a: number, b: number) => Math.abs(a - x) / 2.5 < 1 - 0.12 * ((b * 1.7) % 1) && Math.abs(b - z) < 1.95
     w.shape(within, YARD, 2.7, () => y)
-    for (let b = -1.5; b <= 1.5; b += 0.5) for (let a = -2; a <= 2; a += 0.5) { const e = Math.abs(a) / 2.2 + Math.abs(b) / 2.4; if (e + w.off(0.32) < 1) w.lay(x + a, z + b, w.off(1) > 0.72 ? 'stone' : 'flat stone', 1) }
+    for (let b = -1.5; b <= 1.5; b += 0.5) for (let a = -2; a <= 2; a += 0.5) { const e = Math.abs(a) / 2.2 + Math.abs(b) / 2.4; if (e + w.off(0.45) < 1) w.lay(x + a, z + b, w.off(1) > 0.72 ? 'stone' : 'flat stone', 1) }
   },
   path(w: Work) { let n = 0; way(PATH, 0.42, (x, z) => { n++; w.lay(x + w.off(0.1), z + w.off(0.1), 'flat stone', n % 3 ? 2 : 1); if (n % 4 === 0) w.lay(x + w.off(0.5), z + w.off(0.5), 'stone', 1) }) },
   bank(w: Work) { for (let k = 0; k < 4; k++) way(BANK, 0.4, (x, z, t) => w.fill(x + w.off(0.16), z + w.off(0.16), 0.52 + w.off(0.1), (13 + w.off(6)) * Math.min(1, 0.35 + 4 * Math.min(t, 1 - t)))) },
@@ -118,30 +118,34 @@ const DOES = {
   mixed(w: Work) { // gravel at the way in, sand, and boards over the wet place at the stream
     for (const [a, b] of [[0, 0], [0.7, 0.2], [0.3, 0.8], [1.1, 0.8]] as P[]) w.lay(51.4 + a, -193.4 + b, 'gravel', 5)
     for (const [a, b] of [[0, 0], [0.7, 0.3], [0.2, 0.8]] as P[]) w.lay(56.4 + a, -193 + b, 'sand', 5)
-    for (let a = 45.5; a <= 47.5; a += 0.5) for (const b of [-201, -200.5, -200]) if (a < 47.4 || b > -201) w.lay(a, b, 'board', 1)
+for (let a = 45.5; a <= 48; a += 0.5) for (let b = -201.5; b <= -200; b += 0.5) w.lay(a, b, 'board', 1)
   },
 }
 type Name = keyof typeof DOES
 /** Each picture: what he did there, where he stands, and the camera from near and from 15 m. */
-const VIEWS: { name: Name; says: string; what: Name[]; him: [number, number, number]; near: Shot['cam']; far: Shot['cam']; at: Shot['at']; frame?: true }[] = [
+const VIEWS: { name: string; says: string; what: Name[]; him: [number, number, number]; near: Shot['cam']; far: Shot['cam']; at: Shot['at']; frame?: true }[] = [
   { name: 'hollow', says: 'A dug hollow, the earth beside it', what: ['hollow'], him: [54.3, -204.6, 1.2], near: [53, 2.4, -198], far: [50.5, 4.6, -190], at: [55.9, 0.25, -203.8] },
   { name: 'yard', says: 'A flat yard with laid stones', what: ['yard', 'mixed'], him: [55.6, -196.9, 3.6], near: [50.6, 2.2, -190.6], far: [47, 4.8, -183], at: [54, 0.1, -195.6] },
   { name: 'path', says: 'A path of stones to a shelter frame', what: ['path'], him: [51.2, -198.8, -1.2], near: [45.4, 2.7, -203.2], far: [40.6, 4.8, -208.6], at: [50, 0.15, -198], frame: true },
+  { name: 'boards', says: 'Boards down to the water', what: ['path', 'mixed'], him: [48.9, -199.4, -2], near: [42.6, 2.1, -204], far: [38.5, 5, -208.6], at: [47.2, 0.2, -200.4] },
   { name: 'bank', says: 'A low bank of earth', what: ['bank'], him: [59, -196.4, 1.4], near: [55.4, 1.6, -200.6], far: [47.4, 4.2, -203], at: [60, 0.2, -195.8] },
   { name: 'dam', says: 'A small dam, the water stands higher behind it', what: ['dam'], him: [45, -194.3, -1.6], near: [40.6, 1.7, -199.4], far: [38, 5, -207.5], at: [43.6, 0, -193.4] },
   { name: 'terrace', says: 'A garden terrace on a slope', what: ['terrace'], him: [47.2, -187, 3.4], near: [41.4, 1.6, -191.2], far: [34, 3.4, -196.5], at: [46.9, 0.1, -188.4] },
 ]
 
+type When = 'clear' | 'snow' | 'rain' | 'night'
 function scene(life: State) {
-  // A clear day in the warm part of the year, in the middle of the morning, when the sun comes from the side.
-  let now = 0
-  for (let d = 0; d < 60 && !now; d++) for (let q = 0; q < 24 * 6; q++) {
-    const t = life.born + 4 * DAY + d * DAY + q * 10 * MINUTE, y = yearAt(t, life), s = sunAt(t, life)
-    if (s.elevation > 30 && s.elevation < 36 && s.azimuth < 180 && y.snow === 0 && y.fall < 0.05 && rainAt(t, life) === 0 && rainAt(t - HOUR, life) === 0 && mist(t, life) < 0.05) { now = t; break }
+  /** The first time that fits: a clear day in the warm part of the year, in the middle of the morning when the sun comes from the side, and the same with snow, in the rain and in the light of the moon. */
+  const find = (fits: (t: number) => boolean) => { for (let t = life.born + 4 * DAY; t < life.born + 64 * DAY; t += 10 * MINUTE) if (fits(t)) return t; throw new Error('no such time') }
+  const day = (t: number, low: number, high: number) => { const s = sunAt(t, life); return s.elevation > low && s.elevation < high && s.azimuth < 180 }, clear = (t: number) => rainAt(t, life) === 0 && snowfall(t, life) === 0 && mist(t, life) < 0.05
+  const times = {
+    clear: find(t => day(t, 30, 36) && yearAt(t, life).snow === 0 && yearAt(t, life).fall < 0.05 && clear(t) && rainAt(t - HOUR, life) === 0),
+    snow: find(t => day(t, 12, 40) && yearAt(t, life).snow > 0.9 && clear(t)),
+    rain: find(t => day(t, 20, 50) && yearAt(t, life).fall < 0.05 && rainAt(t, life) > 0.45),
+    night: find(t => sunAt(t, life).elevation < -12 && moonAt(t, life).elevation > 30 && moonLight(t, life) > 0.8 && yearAt(t, life).snow === 0 && clear(t)),
   }
-  if (!now) throw new Error('no clear day')
   const frame = life.built.filter(b => b.site === life.built.find(b => b.what === 'frame')!.site && b.what === 'frame').map((b): Built => ({ ...b, x: 53, z: -195.2, turn: 3.7, left: 0 }))
-  return (o: { him: [number, number, number]; frame?: boolean }): { state: State; now: number } => ({ now, state: { ...life, x: o.him[0], z: o.him[1], heading: o.him[2], activity: { kind: 'idle' }, holding: null, carry: {}, items: [], said: null, built: o.frame ? frame : [], heaps: [], fires: [], time: now, diary: [], events: [], drawings: [], play: undefined } as unknown as State })
+  return (o: { him: [number, number, number]; frame?: boolean }, when: When = 'clear'): { state: State; now: number } => ({ now: times[when], state: { ...life, x: o.him[0], z: o.him[1], heading: o.him[2], activity: { kind: 'idle' }, holding: null, carry: {}, items: [], said: null, built: o.frame ? frame : [], heaps: [], fires: [], time: times[when], diary: [], events: [], drawings: [], play: undefined } as unknown as State })
 }
 export const ponds = (): NonNullable<Shot['ponds']> => { const f = terrain().flow(...DAM)!; return [{ x: DAM[0], z: DAM[1], up: [-f.way[0], -f.way[1]] }] }
 export function made(what: Name[]): AreaFile[] { const w = new Work(); try { for (const n of what) DOES[n](w); return w.all() } finally { w.close() } }
@@ -207,6 +211,7 @@ async function run() {
     const only = said.only?.split(','), { p, fine } = await opened(1280, 800), W = Number(said.w ?? 1200), H = Number(said.h ?? 750)
     const shoot = async (name: string, s: Shot) => { const url = await p.evaluate(([s, w, h]) => (window as unknown as { look: Look }).look.show(s, w, h, 1.5), [s, W, H] as const); fine(); writeFileSync(join(out, `${name}.jpg`), Buffer.from(url.split(',')[1]!, 'base64')); console.log(name) }
     for (const v of VIEWS) if (!only || only.includes(v.name)) for (const k of ['near', 'far'] as const) await shoot(`${v.name}-${k}`, { ...at(v), areas: made(v.what), ponds: v.what.includes('dam') ? ponds() : [], cam: v[k], at: v.at })
+    for (const when of ['snow', 'rain', 'night'] as const) if (!only || only.includes(when)) for (const v of VIEWS) if (['yard', 'dam', 'hollow'].includes(v.name) || only?.includes(v.name)) await shoot(`${v.name}-${when}`, { ...at(v, when), areas: made(v.what), ponds: v.what.includes('dam') ? ponds() : [], cam: v.near, at: v.at })
     if (!only || only.includes('place')) for (const k of ['before', 'after'] as const) await shoot(`place-${k}`, { ...at({ him: [51.2, -199.2, 1.2], frame: k === 'after' }), areas: k === 'after' ? made(['hollow', 'yard', 'path', 'bank', 'dam', 'terrace', 'mixed']) : [], ponds: k === 'after' ? ponds() : [], cam: [38, 6.6, -209.5], at: [51.2, -0.4, -196.8], fov: 42 })
     if (said.cam) { const n = said.cam.split(',').map(Number); await shoot('own', { ...at({ him: [51.2, -199.2, 1.2], frame: true }), areas: made((said.what ?? 'hollow,yard,path,bank,dam,terrace,mixed').split(',') as Name[]), ponds: ponds(), cam: n.slice(0, 3) as Shot['cam'], at: n.slice(3, 6) as Shot['at'], fov: n[6] ?? 34 }) }
   } finally { await browser.close(); server.close(); server.closeAllConnections(); rmSync(temp, { recursive: true, force: true }) }

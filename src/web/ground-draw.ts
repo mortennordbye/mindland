@@ -31,7 +31,12 @@ vec3 gn(vec2 p){vec2 i=floor(p),f=p-i,u=f*f*(3.-2.*f),d=6.*f*(1.-f),e=vec2(1.,0.
 /* crumbs: round lumps beside each other, x: how high, yz: how it goes up */
 vec3 gc(vec2 p){vec2 i=floor(p),f=p-i,to=vec2(0.);float n=9.;for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 o=vec2(float(x),float(y)),r=o+.15+.7*vec2(gh(i+o),gh(i+o+57.))-f;float l=dot(r,r)*(.7+.9*gh(i+o+23.));if(l<n){n=l;to=r;}}return vec3(max(0.,1.-1.7*n),n<.588?3.4*to:vec2(0.));}
 struct Soil{float mid,small,crumb,dust;vec2 up;};
-Soil soilAt(vec2 q,float near){vec3 m=gn(q*5.3),s=gn(q*19.),c=near>0.?gc(q*13.+m.yz*.25):vec3(.4,0.,0.),d=near>0.?gn(q*67.):vec3(.5,0.,0.);return Soil(m.x,s.x,c.x,d.x,.050*c.yz+.17*s.yz+.13*d.yz+.05*m.yz);}\n`
+Soil soilAt(vec2 q,float near){vec3 m=gn(q*5.3),s=gn(q*19.),c=near>0.?gc(q*13.+m.yz*.25):vec3(.4,0.,0.),d=near>0.?gn(q*67.):vec3(.5,0.,0.);return Soil(m.x,s.x,c.x,d.x,.050*c.yz+.17*s.yz+.13*d.yz+.05*m.yz);}
+/* the marks of his claws: four lines beside each other, a little bent. x: how deep, yz: how it goes up */
+vec3 claws(vec2 q){vec2 i=floor(q);vec3 all=vec3(0.);for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 o=i+vec2(float(x),float(y));float a=6.283*gh(o+3.);vec2 r=(q-o-.2-.6*vec2(gh(o+11.),gh(o+29.)))*.34,c=vec2(cos(a),sin(a));float u=dot(r,c),v=dot(r,vec2(-c.y,c.x))+u*u*1.6*(gh(o+41.)-.5);
+  float k=smoothstep(.15,.06,abs(u+.02*sin(v*90.)))*smoothstep(.066,.056,abs(v)),s=v*6.283/.033;if(k>all.x)all=vec3(k*(.5+.5*cos(s+3.1416)),-k*sin(s+3.1416)*vec2(-c.y,c.x));}return all;}\n`
+/** How wet the ground is, 0 to 1. The light of the day does the rest. */
+const wet = { value: 0 }
 /** Over the colour of the usual ground, which this material works out first and in the same way. So no line shows where the two meet. */
 const EARTH = `#include <color_fragment>
   vec3 gUp=vec3(0.);float gBare=0.,gFar=1.-smoothstep(9.,26.,vFogDepth);
@@ -50,6 +55,7 @@ const EARTH = `#include <color_fragment>
       soil*=.78+.30*o.mid+.34*(o.small-.5)+.42*(o.crumb-.35)*gFar+.3*(o.dust-.5)*gFar;
       soil=mix(soil,vec3(.235,.178,.112)*(.6+.6*o.small),.4*smoothstep(.6,.85,o.mid)*(1.-wet)*(1.-deep));
       soil=mix(soil,stones*.75,.5*smoothstep(.76,.88,gn(q*8.+3.).x)*gFar); // small stones that were in it
+      if(deep>0.&&gFar>0.){vec3 paw=claws(q/.34)*smoothstep(.05,.4,deep)*gFar*(1.-side_*.6);soil*=1.-.5*paw.x;gUp-=.42*vec3(paw.y,0.,paw.z);}
       vec3 tint=vT.rgb*vT.rgb;tint=mix(vec3(dot(tint,vec3(.3,.6,.1))),tint,.72);
       float grit=smoothstep(.35,.62,vE.y+(small.x-.5)*.4),fineE=smoothstep(.30,.62,vE.z+(mid.x-.5)*.45+(small.x-.5)*.2);
       if(grit>0.){vec3 g1=gc(q*24.),g2=gc(q*41.+9.);float g=max(g1.x,g2.x*.8);vec3 pebbles=texture2D(uBed,w*1.15+.37).rgb;float own=gh(floor(q*24.))*.5+gh(floor(q*41.+9.))*.5;
@@ -57,15 +63,17 @@ const EARTH = `#include <color_fragment>
       soil=mix(soil,tint*1.12*(.84+.18*mid.x+.2*(o.dust-.5)*gFar+.16*(big.x-.5))*mix(1.,.55,wet),fineE);vec2 g4=.05*cos((q.x*.8+q.y)*19.+3.*mid.x)*vec2(.6,.8);gUp=mix(gUp,gUp*.5+vec3(g4.x,0.,g4.y),fineE);
       soil=mix(soil,soil*.35+tint*(.4+.5*small.x),vT.a*(1.-grit)*(1.-fineE)*smoothstep(.2,.7,vT.a+(small.x-.5)*.5)); // a colour that he put there
       soil=mix(soil,texture2D(uBed,w).rgb*.33*vec3(1.,.95,.8),bed*.7);
+      float rain_=uWet*(1.-under(vW,0.));soil*=1.-.5*rain_*(1.-.35*smoothstep(.3,.7,big.x));
       soil*=1.-.62*vL.w; // in the gaps and dents
       soil*=1.-.5*vL.z*smoothstep(22.,45.,vFogDepth);
       diffuseColor.rgb=mix(diffuseColor.rgb,soil,gBare);
+      bumps*=1.-gBare; // earth has no bumps of rock, and snow lies smooth on it
       // The torn edge of the grass, with its dark roots.
       float torn=smoothstep(.36,.47,edge)*(1.-smoothstep(.50,.66,edge));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.058,.040,.018)*(.7+.6*small.x),torn*.6);
     }
   }`
 const BUMP = `
-  if(gBare>0.)normal=normalize(normal-(viewMatrix*vec4(gUp,0.)).xyz*gBare*gFar);`
+  if(gBare>0.)normal=normalize(normal-(viewMatrix*vec4(gUp,0.)).xyz*gBare*gFar*(1.-.85*smoothstep(.45,.75,diffuseColor.b))); // under snow the crumbs do not show`
 
 /** The ground material of the garden with bare earth on top. Its own shader runs first, so it always has the look of the ground beside it. */
 export function earth(ground: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
@@ -73,8 +81,9 @@ export function earth(ground: THREE.MeshStandardMaterial): THREE.MeshStandardMat
   m.map = ground.map; m.normalMap = ground.normalMap // the same pictures, and not copies of them
   m.onBeforeCompile = (s, r) => {
     ground.onBeforeCompile(s, r)
+    s.uniforms.uWet = wet
     s.vertexShader = 'attribute vec4 aE,aT;varying vec4 vE,vT;\n' + put(s.vertexShader, 'vK=aK;vL=aL;', 'vK=aK;vL=aL;vE=aE;vT=aT;')
-    s.fragmentShader = `varying vec4 vE,vT;\n${NOISE}` + put(put(put(s.fragmentShader, '#include <color_fragment>', EARTH), '#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.97,gBare);'), '#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal=normalize(mix(normal,nonPerturbedNormal,gBare*.85));') // the bumps of the grass are not in the earth
+    s.fragmentShader = `uniform float uWet;varying vec4 vE,vT;\n${NOISE}` + put(put(put(s.fragmentShader, '#include <color_fragment>', EARTH), '#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.97-.42*uWet*(1.-under(vW,0.)),gBare);'), '#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal=normalize(mix(normal,nonPerturbedNormal,gBare*mix(.85,1.,min(1.,uYear.y*2.))));') // the bumps of the grass are not in the earth
     s.fragmentShader = put(s.fragmentShader, '#include <clearcoat_normal_fragment_begin>', `${BUMP}\n#include <clearcoat_normal_fragment_begin>`)
   }
   m.customProgramCacheKey = () => `changed ${ground.customProgramCacheKey()}`
@@ -115,7 +124,7 @@ function squareForm(t: Tile, l: Loaded, every: number, sides: number[]): THREE.B
 }
 
 type Rows = { p: number[]; n: number[]; c: number[]; uv: number[]; index: number[] }
-const DIRT = [0.085, 0.055, 0.03]
+const DIRT = [0.085, 0.055, 0.03], GREEN = [0.07, 0.095, 0.026], STEP_EARTH = [0.07, 0.044, 0.024]
 /** Where the top of it looks to. */
 function level(o: Laid): [number, number, number] {
   let x = 0, y = 0, z = 0
@@ -125,26 +134,29 @@ function level(o: Laid): [number, number, number] {
 }
 /** A stone or a piece of wood in the ground: its side, a worn edge and its top. */
 function bedded(o: Laid, every: number, x0: number, z0: number, to: Rows) {
-  const from = to.p.length / 3, m = o.line.length, own = o.seed, wood = o.how === 'wood', shade = wood ? 0.6 + 0.4 * own : 0.55 + 0.6 * own, warm = ((own * 7.3) % 1) - 0.3, old = 0.3 * o.colour[0] + 0.6 * o.colour[1] + 0.1 * o.colour[2], pale = wood ? 0.6 : 0 // wood on the ground gets grey
+  const from = to.p.length / 3, m = o.line.length, own = o.seed, wood = o.how === 'wood', shade = wood ? 0.95 + 0.6 * own : 0.55 + 0.6 * own, warm = ((own * 7.3) % 1) - 0.3, old = 0.3 * o.colour[0] + 0.6 * o.colour[1] + 0.1 * o.colour[2], pale = wood ? 0.62 : 0 // wood on the ground gets grey
   const tone = [o.colour[0] * (1 + 0.3 * warm), o.colour[1] * (1 + 0.08 * warm), o.colour[2] * (1 - 0.24 * warm)].map(c => shade * (c + (old - c) * pale))
   const [ax, az] = o.along ?? [Math.cos(own * 40), Math.sin(own * 40)], up = level(o), mean = o.rim.reduce((a, b) => a + b, 0) / m
   // How much of the outline is left, metres over the edge, how much earth is on it, and how much it looks to the side. A foot has NaN metres.
   const flat = every === 1 ? [[1, NaN, 1, 1], [1, -0.016, 0.6, 0.9], [0.965, -0.004, 0.25, 0.55], [0.9, 0.001, 0.05, 0.16], [0.5, 0.003, 0, 0.03]] : every === 2 ? [[1, NaN, 1, 1], [0.975, -0.005, 0.3, 0.6], [0.86, 0.002, 0, 0.1]] : [[1, -0.006, 0.3, 0.2]]
   const round = every === 1 ? [[1, NaN, 1, 1], [0.97, 0, 0.5, 0.93], [0.84, 0.5, 0.15, 0.75], [0.6, 0.84, 0, 0.5], [0.3, 0.98, 0, 0.22]] : every === 2 ? [[1, NaN, 1, 1], [0.9, 0.4, 0.2, 0.8], [0.55, 0.9, 0, 0.45]] : [[1, 0, 0.4, 0.9], [0.6, 0.85, 0, 0.45]]
-  const rings = o.how === 'round' ? round : flat, tall = o.top - mean
+  // A board is thin. Under it, where the bank goes down, is the earth of the step.
+  const wooden = every === 1 ? [[0.8, NaN, 1, 1], [0.8, -0.05, 1, 1], [0.985, -0.05, 0.5, 0.9], [1, -0.04, 0.3, 0.95], [1, -0.007, 0.05, 0.75], [0.985, 0.002, 0, 0.2], [0.6, 0.003, 0, 0.05]] : [[0.8, NaN, 1, 1], [0.8, -0.05, 1, 1], [1, -0.045, 0.4, 0.9], [1, 0, 0, 0.25]]
+  const moss = wood ? 0 : Math.min(1, Math.max(0, ((own * 31.7) % 1) * 1.8 - 0.7))
+  const rings = wood ? wooden : o.how === 'round' ? round : flat, tall = o.top - mean
   for (const [k, high, dirt, out] of rings) for (let i = 0; i < m; i++) {
     const [lx, lz] = o.line[i]!, x = o.x + (lx - o.x) * k!, z = o.z + (lz - o.z) * k!, side = Number.isNaN(high!)
     // Wood is round over its whole length, and a stone has a face that is not quite flat.
-    const over = wood ? 0.012 * (k! < 1 ? 1 : 0) : o.how === 'round' ? high! * tall : high! + (k! < 0.9 ? 0.004 * Math.sin(x * 13 + own * 9) * Math.cos(z * 11 + own * 5) : 0)
+    const over = wood ? high! : o.how === 'round' ? high! * tall : high! + (k! < 0.9 ? 0.004 * Math.sin(x * 13 + own * 9) * Math.cos(z * 11 + own * 5) : 0)
     const y = side ? o.foot[i]! : (o.how === 'round' ? o.rim[i]! * k! + mean * (1 - k!) : mean + (o.rim[i]! - mean) * k!) + (side ? 0 : over)
     to.p.push(x - x0, y, z - z0)
     const L = Math.hypot(lx - o.x, lz - o.z) || 1, wob = 0.1 * (((own * 91 + i * 0.37) % 1) - 0.5), c = Math.sqrt(1 - Math.min(1, out! * out!)); to.n.push(up[0] * c + ((lx - o.x) / L) * out! + wob, up[1] * c + 0.05, up[2] * c + ((lz - o.z) / L) * out! - wob)
-    const s = 1 + (k! > 0.95 ? 0.12 * Math.sin(i * 2.1 + own * 20) : 0), l = (q: number) => tone[q]! * s * (1 - dirt!) + DIRT[q]! * dirt!
+    const s = 1 + (k! > 0.95 ? 0.12 * Math.sin(i * 2.1 + own * 20) : 0), l = (q: number) => tone[q]! * s * (1 - dirt!) + (wood ? STEP_EARTH[q]! : DIRT[q]! + (GREEN[q]! - DIRT[q]!) * moss) * dirt!
     to.c.push(l(0), l(1), l(2))
     const u = (x - o.x) * ax + (z - o.z) * az, v = -(x - o.x) * az + (z - o.z) * ax
-    to.uv.push(wood ? u * 0.8 + own * 5 : u * 1.3 + own * 5, (wood ? v * 1.9 : v * 1.3) + own * 3 + (side ? 0.1 : 0))
+    if (wood) to.uv.push(v * 1.7 * (dirt! > 0.9 ? 0.1 : 1) + own * 5, u * 0.7 * (dirt! > 0.9 ? 0.1 : 1) + own * 3); else to.uv.push(u * 1.3 + own * 5, v * 1.3 + own * 3 + (side ? 0.1 : 0)) // the lines of the wood go from end to end
   }
-  to.p.push(o.x - x0, o.how === 'round' ? o.top : mean + (wood ? 0.014 : 0.003), o.z - z0); to.n.push(...up); to.c.push(tone[0]!, tone[1]!, tone[2]!); to.uv.push(own * 5, own * 3)
+  to.p.push(o.x - x0, o.how === 'round' ? o.top : mean + 0.003, o.z - z0); to.n.push(...up); to.c.push(tone[0]!, tone[1]!, tone[2]!); to.uv.push(own * 5, own * 3)
   for (let r = 0; r < rings.length - 1; r++) for (let i = 0; i < m; i++) { const a = from + r * m + i, b = from + r * m + ((i + 1) % m); to.index.push(a, a + m, b, b, a + m, b + m) }
   const last = from + (rings.length - 1) * m, mid = last + m
   for (let i = 0; i < m; i++) to.index.push(last + i, mid, last + ((i + 1) % m))
@@ -214,7 +226,9 @@ export class ChangedGround {
   /** ground: the material of the usual ground. surface: the water of the garden for a surface that stands higher. */
   constructor(changes: Changes, ground: THREE.MeshStandardMaterial, surface: () => THREE.Material) {
     this.#changes = changes; this.#surface = surface
-    const n = (FINE + 1) ** 2, stone = material({ map: image('grey_plaster_d'), normalMap: image('grey_plaster_n', false), vertexColors: true, roughness: 0.92 }), wood = material({ map: image('rough_wood_d'), normalMap: image('rough_wood_n', false), vertexColors: true, roughness: 0.9 })
+    // A wet stone is darker and has a shine. Not under a roof.
+    const rainy = { uniforms: { uWet: wet }, head: 'uniform float uWet;', normal: '{float k_=uWet*(1.-under(cameraPosition+(vec4(-vViewPosition,0.)*viewMatrix).xyz,0.));diffuseColor.rgb*=1.-.42*k_;roughnessFactor*=1.-.55*k_;}' }
+    const n = (FINE + 1) ** 2, stone = material({ map: image('grey_plaster_d'), normalMap: image('grey_plaster_n', false), vertexColors: true, roughness: 0.92 }, rainy), wood = material({ map: image('rough_wood_d'), normalMap: image('rough_wood_n', false), vertexColors: true, roughness: 0.9 }, rainy)
     stone.color.setRGB(3.4, 3.7, 4.9); wood.color.setRGB(5.6, 6.6, 8.3) // the pictures give only light and dark: the kind gives the colour
     this.#ground = new Batch(64, 24 * n, 24 * FINE * FINE * 6, earth(ground)); this.#stones = new Batch(64, 30_000, 120_000, stone); this.#wood = new Batch(32, 6000, 24_000, wood)
     this.#ground.mesh.renderOrder = 1 // as the usual ground
@@ -222,6 +236,8 @@ export class ChangedGround {
     this.root.add(this.#ground.mesh, this.#stones.mesh, this.#wood.mesh)
   }
 
+  /** How wet the open ground is, 0 to 1: see damp() in ground.ts. */
+  set wet(k: number) { wet.value = k }
   /** These squares look different now: they are drawn again in the next picture, all at once. */
   again(squares: readonly [number, number][]) { for (const [i, j] of squares) this.#dirty.add(tileKey(i, j)); this.#at[0] = 1e6 }
 

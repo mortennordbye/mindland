@@ -5,7 +5,7 @@ import { height } from '../shared/land.ts'
 import type { State } from '../shared/state.ts'
 import { WATER } from '../shared/terrain.ts'
 import { Garden, loaded, NO_MIRROR, type Quality } from './garden.ts'
-import { changes, PER, type Pt } from './ground.ts'
+import { changes, damp, PER, type Pt } from './ground.ts'
 import { ChangedGround } from './ground-draw.ts'
 import { file } from './loading.ts'
 import { Pieces } from './pieces.ts'
@@ -45,7 +45,7 @@ async function open(first: State, phone: boolean) {
   const size = (w: number, h: number, sharp: number, fov: number) => { renderer.setPixelRatio(sharp); renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = fov; camera.updateProjectionMatrix() }
   const place = (c: [number, number, number], at: [number, number, number]) => { camera.position.set(c[0], Math.max(WATER, height(c[0], c[2])) + c[1], c[2]); camera.lookAt(at[0], height(at[0], at[2]) + at[1], at[2]); camera.updateMatrixWorld() }
   let ids: string[] = []
-  const picture = (s: Shot, all: boolean) => { pieces.him = [s.state.x, s.state.z]; land.update(s.state, s.now, all ? 100 : 1 / 60, camera, all); drawn.update(camera, pieces, all); renderer.render(land.scene, camera) }
+  const picture = (s: Shot, all: boolean) => { pieces.him = [s.state.x, s.state.z]; land.update(s.state, s.now, all ? 100 : 1 / 60, camera, all); drawn.wet = damp(s.now, s.state); drawn.update(camera, pieces, all); renderer.render(land.scene, camera) }
   const show = async (s: Shot, w: number, h: number, sharp: number) => {
     await pieces.ready(s.state.x, s.state.z, Math.min(300, q.reach))
     set(s.areas)

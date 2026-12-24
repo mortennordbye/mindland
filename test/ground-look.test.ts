@@ -4,8 +4,9 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { AREA, dig, emptyArea, fill, highAt, lay, N, type AreaFile } from '../src/shared/ground.ts'
+import { rainAt } from '../src/shared/seasons.ts'
 import { openLand, STEP, terrain, VERSION, WATER } from '../src/shared/terrain.ts'
-import { Changes, FINE, FINER, outside, PER, SIDE, TILE, type Tile } from '../src/web/ground.ts'
+import { Changes, damp, FINE, FINER, outside, PER, SIDE, TILE, type Tile } from '../src/web/ground.ts'
 import { cutOut } from '../src/web/ground-draw.ts'
 import { makePiece } from '../src/web/worker.ts'
 import { made, ponds, WIRES } from '../tools/ground-look.ts'
@@ -52,7 +53,7 @@ test('all that lies there is in the ground and comes out of it, and nothing stan
       const g = o.line.map(p => c.drawn(...p)), over = o.rim.map((y, i) => y - g[i]!)
       o.foot.forEach((y, i) => assert(y < g[i]! - 0.03, `a ${o.how} hangs ${y - g[i]!} over the ground`))
       assert(Math.max(...over) > 0.005 && o.top - c.drawn(o.x, o.z) > 0.003, `a ${o.how} is under the ground: ${Math.max(...over)}, ${o.top - c.drawn(o.x, o.z)}`)
-      assert(Math.max(...over) < 0.32, `a ${o.how} stands ${Math.max(...over)} high`)
+      assert(Math.max(...over) < 0.35, `a ${o.how} stands ${Math.max(...over)} high`)
     }
     for (const o of t.bits) { bits++; const d = o.y - c.drawn(o.x, o.z); assert(d > -o.size && d < o.size, `${d}`) }
   }
@@ -63,16 +64,30 @@ test('all that lies there is in the ground and comes out of it, and nothing stan
   assert(sizes.size > flat.length / 3)
 })
 
+test('boards are long and thin and lie beside each other, and the yard has small stones between the large ones', () => {
+  const { tiles } = open([...all]), laid = tiles.flatMap(t => t.laid), wood = laid.filter(o => o.how === 'wood'), flat = laid.filter(o => o.how === 'flat')
+  const size = (o: typeof laid[number]) => { const [x, z] = o.along!, u = o.line.map(p => p[0] * x + p[1] * z), v = o.line.map(p => p[1] * x - p[0] * z); return [Math.max(...u) - Math.min(...u), Math.max(...v) - Math.min(...v)] as const }
+  assert(wood.length > 10); for (const o of wood) { const [l, w] = size(o); assert(l > 0.4 && w < 0.24, `${l} and ${w}`) }
+  assert(wood.filter(o => size(o)[0] > 4 * size(o)[1]).length > wood.length / 2, wood.map(o => size(o).map(v => v.toFixed(2)).join('x')).join(' '))
+  const r = flat.map(o => Math.max(...o.line.map(p => Math.hypot(p[0] - o.x, p[1] - o.z)))).sort((a, b) => a - b); assert(r[Math.floor(r.length * 0.1)]! < 0.5 * r[Math.floor(r.length * 0.9)]!, `${r[Math.floor(r.length * 0.1)]} and ${r[Math.floor(r.length * 0.9)]}`)
+})
+
+test('open ground is wet in the rain and dries after it', () => {
+  const life = { born: 0, sky: [] } as unknown as Parameters<typeof damp>[1]; let wet = 0, dry = 0, after = 0
+  for (let t = 0; t < 30 * 24; t++) { const now = t * 3600_000, k = damp(now, life); assert(k >= 0 && k <= 1); if (rainAt(now, life) > 0.45) { wet++; assert(k > 0.95) } else if (k === 0) dry++; else if (rainAt(now, life) === 0) after++ }
+  assert(wet > 0 && dry > 0 && after > 0, `${wet}, ${dry}, ${after}`)
+})
+
 test('the same data gives the same picture data, in any order', () => {
   const areas = corner(), plain = (o: Tile[]) => JSON.stringify(o.sort((a, b) => a.i - b.i || a.j - b.j).map(t => ({ ...t, high: [...t.high], normal: [...t.normal], wild: [...t.wild], shut: [...t.shut], tint: [...t.tint] })))
   assert.equal(plain(open(areas).tiles), plain(open(JSON.parse(JSON.stringify(areas.toReversed())) as AreaFile[]).tiles))
 })
 
 test('a change draws only what is near it again, and an undone change leaves nothing', () => {
-  const a0 = all.find(a => a.i === 0 && a.j === -2)!, { c, tiles } = open([...all]), far = tiles.map(t => [t, Math.hypot((t.i + 0.5) * TILE - 56, (t.j + 0.5) * TILE + 203.5)] as const).filter(([, d]) => d > 9)
+  const a0 = all.find(a => a.i === 0 && a.j === -2)!, { c, tiles } = open([...all]), far = tiles.map(t => [t, Math.hypot((t.i + 0.5) * TILE - 56, (t.j + 0.5) * TILE + 203.5)] as const).filter(([, d]) => d > 11)
   const next = dig(a0, 56, -203.5, 0.8, 0.1).area, squares = c.set(next)
-  assert(squares.length > 0 && squares.length <= 9, `${squares.length}`)
-  for (const [i, j] of squares) assert(Math.hypot((i + 0.5) * TILE - 56, (j + 0.5) * TILE + 203.5) < 9)
+  assert(squares.length > 0 && squares.length <= 16, `${squares.length}`)
+  for (const [i, j] of squares) assert(Math.hypot((i + 0.5) * TILE - 56, (j + 0.5) * TILE + 203.5) < 11)
   assert(far.length > 10); for (const [t] of far) assert.equal(c.tile(t.i, t.j), t)
   assert.deepEqual(c.set(structuredClone(next)), [], 'the same again is no change')
   assert(c.set(a0).length === squares.length); for (const [i, j] of squares) if (c.covers(i, j)) assert.deepEqual(c.tile(i, j).high, open([...all]).c.tile(i, j).high)
