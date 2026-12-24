@@ -377,7 +377,7 @@ export class World extends EventEmitter {
   /** What a window and his own eyes get of the ground that he changed: { ground }, or nothing without the flag. */
   get ground(): { ground?: Grounds } { const { earth } = this.grown, now = this.now(); if (!earth) return {}; const p = poseAt(this.state, now); return { ground: earth.view(p.x, p.z, now) } }
 
-  save() { this.grown.save(); save(this.#file, this.state) }
+  save() { this.grown.save(this.state, () => save(this.#file, this.state)) }
   /** No hour of his life may be lost, so while the disk takes nothing, his body waits. */
   #kept() {
     if (!unsaved()) { this.#full = false; this.canAct() } else if (!this.state.waits) { this.#full = true; this.state.waits = { why: 'errors', since: this.now() } }

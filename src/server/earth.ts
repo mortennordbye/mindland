@@ -1,6 +1,6 @@
 /**
  * The ground that he changed, in one world: the areas, the work that is begun, and the water behind his walls of earth. Everything that asks how high the ground is gets it from here, through putOver() in land.ts.
- * The areas are in area.<i>_<j>.json, and the work and the pools in ground.json, so both go back in time with him.
+ * The areas are in area.<i>_<j>.json, and the work and the pools in ground.json, so both go back in time with him. Together with world.json they are always of one moment: see together.ts.
  */
 import { join } from 'node:path'
 import { DAY, HOUR } from '../shared/clock.ts'
@@ -10,7 +10,8 @@ import { HOLDS, POOL } from '../shared/play.ts'
 import { pondOf, standing } from '../shared/pond.ts'
 import { STEP, terrain } from '../shared/terrain.ts'
 import { Areas } from './areas.ts'
-import { load, save } from './keep.ts'
+import { load } from './keep.ts'
+import { Together } from './together.ts'
 
 export type How = 'hole' | 'heap' | 'bank' | 'flat' | 'path' | 'close' | 'dam' | 'lay'
 /**
@@ -19,24 +20,31 @@ export type How = 'hole' | 'heap' | 'bank' | 'flat' | 'path' | 'close' | 'dam' |
  */
 export type Job = { id: string; how: How; name: string; x: number; z: number; turn: number; r: number; l: number; deep: number; level?: number; kind?: string; all: number; did: number; at: number; done?: true }
 type File = { v: 1; next: number; jobs: Job[]; pools: (Pool & { at: number })[] }
-const MOST_JOBS = 60, SEES = 140 // metres round him that a window and his own eyes get: never more than nine areas
+const FILE = 'ground.json', MOST_JOBS = 60, SEES = 140 // metres round him that a window and his own eyes get: never more than nine areas
 const UP = 0.04, EACH = 0.6 * HOUR // so much higher the water comes behind a wall, and how long that takes
 
 export class Earth {
   readonly areas: Areas
   /** It counts up when the ground or the water on it is another one. */
   changed = 0
-  #file: string; #kept: File; #dirty = false
+  #together: Together; #kept: File; #dirty = false
   #over = { high: (x: number, z: number) => this.areas.high(x, z), water: (x: number, z: number) => this.#water(x, z) }
   #stands: ReturnType<typeof standing> | undefined
   constructor(dir: string) {
-    this.#file = join(dir, 'ground.json')
-    this.areas = new Areas(dir, undefined, why => console.error(`A part of the ground that he changed is lost: ${why} Until the file is back, the ground there is as it was at the beginning, and he cannot change it.`))
-    this.#kept = load<File>(this.#file, { v: 1, next: 1, jobs: [], pools: [] })
+    this.#together = new Together(dir) // it can bring files that a cut save left behind
+    this.areas = new Areas(dir, undefined, why => console.error(`A part of the ground that he changed is lost: ${why} Until the file is back, the ground there is as it was at the beginning, and he cannot change it.`), true)
+    this.#kept = load<File>(join(dir, FILE), { v: 1, next: 1, jobs: [], pools: [] })
     putOver(this.#over)
   }
   close(): void { putOver(undefined, this.#over) }
-  save(): void { this.areas.save(); if (this.#dirty) { save(this.#file, this.#kept); this.#dirty = false } }
+  /** The ground and his world, as one. state: what world() writes to world.json. */
+  save(state: { whole?: number }, world: () => void): void {
+    const { changed } = this.areas, { jobs, pools } = this.#kept
+    if (!this.#dirty && !Object.keys(changed).length) return world()
+    const mine = { ...this.#kept, jobs: [...jobs], pools: pools.map(p => ({ ...p })) } satisfies File // it must not change any more while it waits
+    if (!this.#together.save(state, { ...changed, ...(this.#dirty && { [FILE]: mine }) }, world)) return
+    this.areas.written(changed); this.#dirty = false
+  }
 
   // ---- the work
 

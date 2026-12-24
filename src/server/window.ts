@@ -95,11 +95,22 @@ export function openWindow(world: World, view: () => View, eyes: () => Buffer | 
   const windows = new Map<ServerResponse, string>(), words = new Turns(WORDS), letters = new Turns(LETTERS)
   const late = (res: ServerResponse, ms: number) => void res.writeHead(429, { 'Retry-After': Math.ceil(ms / 1000) }).end()
   const old = new Set<ServerResponse>() // pages from before the new kinds
-  let told: View['ground']
-  /** The ground is large and does not often change, so who listens gets it only when it is another one. A window that opens gets all. */
-  const news = () => { const v = outside(view()), g = v.ground; if (!g || !told || g.today !== told.today || JSON.stringify(g.pools) !== JSON.stringify(told.pools) || Object.keys(g.areas).length !== Object.keys(told.areas).length || Object.entries(g.areas).some(([k, a]) => told!.areas[k] !== a)) { told = g; return v } const { ground: _, ...rest } = v; return rest }
-  const all = (v = outside(view()), was = false) => `data: ${JSON.stringify({ ...(was ? older(v) : v), words: { waiting: world.state.unheard.map(u => u.at), reached: world.reached }, build, place: placeOf(world.state) })}\n\n`
-  world.on('change', () => { if (windows.size) { const v = news(), m = all(v), was = old.size ? all(v, true) : m; for (const w of windows.keys()) if (w.writableLength > STUCK) w.destroy(); else w.write(old.has(w) ? was : m) } })
+  /** The ground is large and does not often change, so each window gets it when it opens, and then only when it is another one than the one that this window has. */
+  const has = new Map<ServerResponse, View['ground']>()
+  const same = (a: NonNullable<View['ground']>, b: View['ground']) => a === b || (!!b && a.today === b.today && Object.keys(a.areas).length === Object.keys(b.areas).length && Object.entries(a.areas).every(([k, o]) => b.areas[k] === o) && JSON.stringify(a.pools) === JSON.stringify(b.pools))
+  const all = (v: View, was: boolean) => `data: ${JSON.stringify({ ...(was ? older(v) : v), words: { waiting: world.state.unheard.map(u => u.at), reached: world.reached }, build, place: placeOf(world.state) })}\n\n`
+  world.on('change', () => {
+    if (!windows.size) return
+    const v = outside(view()), { ground: g, ...rest } = v, made = new Map<string, string>(), known = new Map<View['ground'], boolean>()
+    for (const w of windows.keys()) {
+      if (w.writableLength > STUCK) { w.destroy(); continue }
+      const had = has.get(w), was = old.has(w)
+      if (g && !known.has(had)) known.set(had, same(g, had))
+      const less = !!g && known.get(had)!, key = `${less} ${was}`
+      if (!made.has(key)) made.set(key, all(less ? rest as View : v, was))
+      has.set(w, g); w.write(made.get(key)!)
+    }
+  })
   setInterval(() => { for (const w of windows.keys()) w.write('event: alive\ndata: 1\n\n') }, 25000).unref()
 
   // One strange request must never stop his world.
@@ -176,8 +187,9 @@ export function openWindow(world: World, view: () => View, eyes: () => Buffer | 
       windows.set(res, who)
       const was = !/[?&]kinds\b/.test(req.url ?? ''); if (was) old.add(res)
       world.watch(true)
-      res.write(all(undefined, was))
-      return void res.on('close', () => { windows.delete(res); old.delete(res); world.watch(windows.size > 0) })
+      const v = outside(view())
+      has.set(res, v.ground); res.write(all(v, was))
+      return void res.on('close', () => { windows.delete(res); old.delete(res); has.delete(res); world.watch(windows.size > 0) })
     }
     res.writeHead(404).end()
   }

@@ -321,8 +321,9 @@ export class Digging {
     E.change(s.x, s.z, 1.6, this.#now, a => { const only = Object.fromEntries(Object.entries(a.laid).filter(([, k]) => k === lie)), o = lift({ ...a, laid: only }, s.x, s.z, 1.5, 12); Object.assign(got, o.got); if (!o.got[lie]) return a; const laid = { ...a.laid }; for (const k in only) if (!(k in o.area.laid)) delete laid[k]; return { ...a, laid } })
     const many = got[lie] ?? 0, key = this.#key(lie)
     if (!many || !key) return
-    this.#p.lay(key, many); this.#p.do('dig', many * PIECE_TAKES * 0.5, { event: `Took ${plainOf(key)} up from the ground` })
+    this.#p.lay(key, many)
     for (const j of E.jobs) if (j.how === 'lay' && j.kind === lie && this.#far(j) < NEAR + j.l) { const { done: _, ...rest } = j; E.put({ ...rest, did: Math.max(0, j.did - many) }) }
+    this.#p.do('dig', many * PIECE_TAKES * 0.5, { event: `Took ${plainOf(key)} up from the ground` })
     this.#p.body.changed()
     return `You take the ${plainOf(key)} up from the ground. They lie beside you now, and where they were the earth is bare.`
   }

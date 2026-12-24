@@ -86,6 +86,7 @@ export type State = {
   wears?: Worn | undefined // the cloak on his body
   taken: Taken // what he took of what grows and lies there
   dug?: Dug // the same of the raw kinds, only for places that he touched. Not there until he takes the first
+  whole?: number // which state of the files of the ground belongs to this world, see src/server/together.ts. Not there until the ground is another one for the first time
   trees: Record<string, { at: number; left: number }> // the trees that he cut, by their place: when, and how often he can cut there still
   used: Record<string, number> // how worn his tools are, 0 to 1
   ways: Way[] // what he found out

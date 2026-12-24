@@ -1,13 +1,15 @@
 /** His work in the ground, in the real world and behind the flag: what he digs, heaps up, makes flat, lays and holds back, what he reads of it, and that everything asks the same ground. */
 import assert from 'node:assert/strict'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
+import { Eyes } from '../src/server/eyes.ts'
 import { Hand } from '../src/server/hand.ts'
 import { Journal } from '../src/server/journal.ts'
-import { keepBefore, list, restore } from '../src/server/revisions.ts'
+import { forLife } from '../src/server/keep.ts'
+import { heal, keepBefore, list, restore } from '../src/server/revisions.ts'
 import { Past } from '../src/server/past.ts'
 import { openWindow, outside } from '../src/server/window.ts'
 import { World } from '../src/server/world.ts'
@@ -24,6 +26,7 @@ import { STEP, terrain } from '../src/shared/terrain.ts'
 import { atWork } from '../src/shared/work.ts'
 import { Changes, outside as edgeOf } from '../src/web/ground.ts'
 import { doing, progress } from '../src/web/words.ts'
+import { eachCut } from './cut.ts'
 import { heap, LAND, settle, spot, thing } from './home.ts'
 
 const NOON = Date.UTC(2027, 5, 1) + 9 * HOUR, AT = spot(12, 1, 2.2)
@@ -83,6 +86,15 @@ test('a deep hole and a high heap on level ground never have a side that he cann
   let n = 0
   for (let x = -7; x <= 7; x += 0.25) for (let z = -7; z <= 7; z += 0.25) { const p: Pt = [AT[0] + x, AT[1] + z]; if (Math.abs(ground(...p) - terrain().ground(...p)) > 0.05 && !blockedByLand(...p)) { n++; assert(steep(...p) <= 1.05, `${p}: ${steep(...p)}`); assert(!blocked(...p)) } }
   assert(n > 100, `${n}`)
+})
+test('the deepest hole that he can dig is done, and from its middle he walks out on each side', t => {
+  const w = world(t), e = w.grown.earth!
+  for (let i = 0; i < 12; i++) { go(t, w, { action: 'dig', things: ['earth'], idea: 'a big deep hole' }); for (let k = 0; k < 12 && !jobs(w)[0]!.done; k++) go(t, w, 'hole') }
+  const j = jobs(w)[0]!; assert(j.done && j.deep === 1.1); assert(e.high(j.x, j.z) < -1, `${e.high(j.x, j.z)}`)
+  let n = 0
+  for (let x = -5; x <= 5; x += 0.125) for (let z = -5; z <= 5; z += 0.125) { const p: Pt = [j.x + x, j.z + z]; if (Math.abs(ground(...p) - terrain().ground(...p)) > 0.05 && !blockedByLand(...p)) { n++; assert(!blocked(...p), `${p}: ${steep(...p)}`) } }
+  assert(n > 500, `${n}`)
+  for (let a = 0; a < 6.28; a += 0.785) { const to: Pt = [j.x + Math.sin(a) * 6, j.z + Math.cos(a) * 6]; if (blocked(...to)) continue; const way = findPath([j.x, j.z], to), end = way.at(-1)!; assert(Math.hypot(end[0] - to[0], end[1] - to[1]) < 0.3, `${a}`); assert(way.slice(1).reduce((n, p, i) => n + Math.hypot(p[0] - way[i]![0], p[1] - way[i]![1]), 0) < 9, 'and nearly straight') }
 })
 
 test('a yard gets flat, earth goes from the high side to the low one, and the hole gets full again', t => {
@@ -153,6 +165,40 @@ test('a wall of earth across a stream: the water behind it rises slowly, all tha
   assert(Math.abs(c.pond(g.pools[0]!.x, g.pools[0]!.z, g.pools[0]!.up, g.pools[0]!.rise)!.rise - p.rise) < 1e-6)
 })
 
+/** What must fit together: the pieces in the ground and in his heaps, the earth, and how far the work is. */
+const all = (w: World) => ({ laid: pieces(w), has: has(w)['flat stone'] ?? 0, earth: earth(w), high: areas(w).map(a => a.high), jobs: structuredClone(jobs(w)), pools: structuredClone(w.grown.earth!.pools) })
+const edge = ((): Pt => { for (let z = AT[1] - 90; z < AT[1] + 90; z += 3) for (const x of [0, 192, -192]) if (!blocked(x + 1.2, z) && ground(x, z) > 0.5 && !treesNear(x, z, 4).length && !rocksNear(x, z, 4).length) return [x + 1.2, z]; throw new Error('no free edge') })()
+for (const [place, at] of [['inside an area', AT], ['over the edge of two', edge]] as const) for (const [what, work] of [
+  ['digs', (w: World) => w.making.tries.attempt({ action: 'dig', things: [], idea: 'a big hole' })],
+  ['lays', (w: World) => w.making.tries.attempt({ action: 'lay', things: ['flat stones'], idea: 'a yard' })],
+  ['takes up', (w: World) => w.making.tries.takeApart('yard')],
+] as const) test(`the power goes at each write of a save while he ${what}, ${place}: all is as before or all is as after, and nothing comes from nothing`, t => {
+  const dir = newDir(t), w = world(t, 'drive,matter,laws,ground', dir, at); heap(w, { 'flat stone': 40 }); w.state.heading = -Math.PI / 2
+  if (what === 'takes up') { go(t, w, { action: 'lay', things: ['flat stones'], idea: 'a yard' }); go(t, w, 'yard'); const j = jobs(w)[0]!; [w.state.x, w.state.z] = [j.x, j.z] }
+  well(w); w.save()
+  const old = join(newDir(t), 'old'), before = all(w), total = (o: typeof before) => o.laid + o.has; assert.equal(total(before), 40); assert.equal(before.earth, 0)
+  cpSync(dir, old, { recursive: true }); w.save = () => {}
+  const says = work(w); if (what === 'takes up') assert.match(says, /^You take the flat stones up/); else { t.mock.timers.tick(HOUR / 2); assert(jobs(w).at(-1)!.did > 0, says) }
+  const after = all(w); assert.notDeepEqual(after.high.concat(after.laid as never), before.high.concat(before.laid as never)); assert.equal(total(after), 40); w.stop()
+  let was = 0, is = 0
+  const cuts = eachCut(cutHere => {
+    rmSync(dir, { recursive: true }); cpSync(old, dir, { recursive: true })
+    const off = cutHere(() => World.prototype.save.call(w)); assert.equal(heal(dir, w.now()), undefined)
+    const next = new World(dir), found = all(next); next.stop()
+    assert.equal(total(found), 40); assert.equal(found.earth, 0)
+    if (JSON.stringify(found) === JSON.stringify(before)) was++; else { assert.deepEqual(found, after); is++ }
+    const once = new World(dir); assert.deepEqual(all(once), found, 'and the start after it finds the same'); once.stop()
+    return off
+  })
+  assert(cuts >= 6 && was && is > 1, `${cuts} cuts, ${was} old, ${is} new`)
+})
+test('while the disk takes nothing neither his world nor the ground goes on alone, and then all of it is there', t => {
+  const dir = newDir(t), w = world(t, 'ground', dir); t.mock.method(console, 'error', () => {}); heap(w, { 'flat stone': 40 }); w.save()
+  forLife({ mine: () => {} }); t.after(() => forLife(undefined))
+  chmodSync(dir, 0o555); hole(w, AT[0] + 3, AT[1]); w.save(); hole(w, AT[0] + 6, AT[1]); w.save(); assert(!readdirSync(dir).some(f => f.startsWith('area'))); chmodSync(dir, 0o755)
+  w.save(); const now = all(w); w.stop(); const next = new World(dir); t.after(() => next.stop()); assert.deepEqual(all(next).high, now.high); assert.equal(all(next).has, 40)
+})
+
 test('it comes back with him: a new start, and a copy of before', t => {
   const dir = newDir(t), a = world(t, 'ground', dir)
   a.save(); keepBefore(dir)
@@ -168,6 +214,7 @@ test('a lost area: the world goes on, says it one time, and never writes over it
   const dir = newDir(t), a = world(t, 'ground', dir), said: string[] = []
   go(t, a, { action: 'dig', idea: 'a hole' }); a.save(); a.stop()
   const file = readdirSync(dir).find(f => f.startsWith('area.'))!, good = readFileSync(join(dir, file)); writeFileSync(join(dir, file), '{"v":1,"half')
+  new World(dir).stop(); assert.deepEqual(readFileSync(join(dir, file)), good, 'its last state is still in the file that goes first'); rmSync(join(dir, 'ground-next.json')); writeFileSync(join(dir, file), '{"v":1,"half')
   t.mock.method(console, 'error', (...o: unknown[]) => { said.push(o.join(' ')) })
   const b = new World(dir); [b.state.x, b.state.z] = AT
   assert.match(go(t, b, { action: 'dig', idea: 'a hole' }), /^You cannot dig here now\./)
@@ -198,26 +245,57 @@ test('at most nine squares are in memory, however far he goes and digs', t => {
   const w = world(t), e = w.grown.earth!, dug: Pt[] = []
   for (let k = 0; k < 16; k++) {
     const x = AT[0] + 192 * (k % 4), z = AT[1] + 192 * Math.floor(k / 4)
-    e.change(x, z, 1, w.now(), a => dig(a, x, z, 0.5, 0.1).area); dug.push([x, z]); e.view(x, z, w.now())
+    e.change(x, z, 1, w.now(), a => dig(a, x, z, 0.5, 0.1).area); dug.push([x, z]); e.view(x, z, w.now()); w.save()
     assert(e.areas.open <= 9, `${e.areas.open}`)
   }
-  e.areas.save(); assert.equal(e.areas.list().length, 16)
+  assert.equal(e.areas.list().length, 16)
   for (const [x, z] of dug) assert(ground(x, z) < terrain().ground(x, z) - 0.05) // and what left the memory is still true
   assert(e.areas.open <= 9)
 })
 
+type Page = { view: View; ground: Grounds | undefined; got: number; close(): Promise<void> }
+/** A server with windows. Each one keeps the ground that it was told last, as the page does. */
+async function windowsOf(t: TestContext, w: World) {
+  const dist = newDir(t); mkdirSync(join(dist, 'garden')); for (const f of ['index.html', 'main.js', 'raccoon.bin', 'garden.bin']) writeFileSync(join(dist, f), '<html ')
+  const s = openWindow(w, () => ({ now: w.now(), name: 'Bo', state: w.state, cost: null, ...w.ground }), () => undefined, dist); await new Promise<void>(r => s.listen(0, '127.0.0.1', r))
+  t.after(() => { w.stop(); s.closeAllConnections(); s.close() })
+  const pages: { o: Page; next: () => Promise<View> }[] = [], take = async (p: (typeof pages)[number]) => { const v = p.o.view = await p.next(); if (v.ground) { p.o.ground = v.ground; p.o.got++ } }
+  const open = async (): Promise<Page> => {
+    const stop = new AbortController(), read = (await fetch(`http://127.0.0.1:${(s.address() as AddressInfo).port}/news`, { signal: stop.signal })).body!.getReader(), words = new TextDecoder(); let had = ''
+    const next = async () => { let end; while ((end = had.indexOf('\n\n')) < 0) had += words.decode((await read.read()).value, { stream: true }); const m = had.slice(0, end); had = had.slice(end + 2); return JSON.parse(m.slice(m.indexOf('data: ') + 6)) as View }
+    const n = s.windows(), p = { next, o: { view: {} as View, ground: undefined, got: 0, close: async () => { pages.splice(pages.indexOf(p), 1); stop.abort(); while (s.windows() > n) await new Promise(r => setImmediate(r)) } } as Page }
+    await take(p); pages.push(p); return p.o
+  }
+  return { open, change: async () => { w.changed(); for (const p of pages) await take(p) } }
+}
+const plain = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T
+const hole = (w: World, x: number, z: number, deep = 0.1) => w.grown.earth!.change(x, z, 1, w.now(), a => dig(a, x, z, 0.5, deep).area)
+
 test('a window gets the ground when it opens, and then only when it is another one', async t => {
   setGrow(growsIn('ground')); t.after(() => setGrow([]))
-  const w = new World(newDir(t)), dist = newDir(t); mkdirSync(join(dist, 'garden')); for (const f of ['index.html', 'main.js', 'raccoon.bin', 'garden.bin']) writeFileSync(join(dist, f), '<html ')
-  const s = openWindow(w, () => ({ now: w.now(), name: 'Bo', state: w.state, cost: null, ...w.ground }), () => undefined, dist); await new Promise<void>(r => s.listen(0, '127.0.0.1', r))
-  const stop = new AbortController(), read = (await fetch(`http://127.0.0.1:${(s.address() as AddressInfo).port}/news`, { signal: stop.signal })).body!.getReader(); let had = ''
-  t.after(() => { w.stop(); stop.abort(); s.closeAllConnections(); s.close() })
-  const next = async (): Promise<View> => { let m; while (!(m = /data: (\{.*\})\n\n/.exec(had))) had += new TextDecoder().decode((await read.read()).value); had = had.slice(m.index + m[0].length); return JSON.parse(m[1]!) as View }
-  assert((await next()).ground); w.changed(); await next()
-  w.changed(); assert.equal((await next()).ground, undefined)
-  const { x, z } = w.state; w.grown.earth!.change(x + 3, z, 1, w.now(), a => dig(a, x + 3, z, 0.5, 0.1).area); w.changed()
-  assert(Object.keys((await next()).ground!.areas).length > 0)
-  w.changed(); assert.equal((await next()).ground, undefined)
+  const w = new World(newDir(t)), { open, change } = await windowsOf(t, w), { x, z } = w.state, a = await open(); assert(a.ground)
+  await change(); await change(); assert.equal(a.got, 1); assert.equal(a.view.ground, undefined)
+  // The first change of an area, and a second and a third one of the same area.
+  for (const [i, deep] of [0.1, 0.2, 0.3].entries()) { hole(w, x + 3, z, deep); await change(); assert.equal(a.got, 2 + i); assert.deepEqual(a.ground, plain(w.ground.ground)); await change(); assert.equal(a.got, 2 + i) }
+  assert.equal(Object.keys(a.ground!.areas).length, 1)
+  const b = await open(); assert.deepEqual(b.ground, plain(w.ground.ground)); await change(); assert.deepEqual([a.got, b.got], [4, 1], 'another window that opens is no news for the first one')
+  hole(w, x + 3, z + 2); await change(); for (const o of [a, b]) assert.deepEqual(o.ground, plain(w.ground.ground)); assert.deepEqual([a.got, b.got], [5, 2])
+})
+test('each window has the ground that he stands on, also when he went away and came back while another one or nobody looked', async t => {
+  setGrow(growsIn('ground')); t.after(() => setGrow([]))
+  const w = new World(newDir(t)), { open, change } = await windowsOf(t, w), { x, z } = w.state, go = async (dx: number) => { w.state.x = x + dx; await change() }, right = (o: Page, why: string) => { assert.equal(Object.keys(o.ground!.areas).length, 1, why); assert.deepEqual(o.ground, plain(w.ground.ground), why) }
+  hole(w, x + 3, z); hole(w, x + 803, z)
+  await go(800); const first = await open(); await change(); right(first, 'at the second hole'); await first.close()
+  await go(0); const second = await open(); right(second, 'it opens at home') // nobody looked while he went
+  await go(800); right(second, 'he goes back to the hole that the closed window saw')
+  const late = await open(); right(late, 'one more opens there'); await go(0); right(second, 'both are told'); right(late, 'both are told')
+  await second.close(); hole(w, x + 3, z, 0.3); const again = await open(); right(again, 'a new contact gets all'); await change(); right(late, 'and the one that stayed gets the change')
+})
+test('his own eyes get all the ground with each look, also in a browser that is new', async t => {
+  const w = world(t), seen: (Grounds | undefined)[] = [], eyes = new Eyes('', undefined, async (_, tell) => { const b = { close: async () => {}, kill: async () => {} }; tell(b); return { ...b, page: { evaluate: (async (_: unknown, v: View) => { seen.push(v.ground); return 'data:,aGk=' }) as never } } })
+  hole(w, AT[0] + 3, AT[1]); const view = () => ({ now: w.now(), name: 'Bo', state: w.state, cost: null, ...w.ground })
+  await eyes.see(view()); await eyes.see(view()); await eyes.close(); await eyes.see(view())
+  assert.equal(seen.length, 3); for (const g of seen) assert.deepEqual(plain(g), plain(w.ground.ground)); assert.equal(Object.keys(seen[2]!.areas).length, 1)
 })
 
 test('what the hand of the owner puts on changed ground stands on it, not in the air and not under water', t => {
@@ -239,6 +317,22 @@ test('a look back at an hour long ago shows the ground of that hour', t => {
   assert.notDeepEqual(high(w.ground.ground), was)
   assert.deepEqual(high(past.at(then)!.v.ground), was)
   assert.deepEqual(high(past.at(w.now())!.v.ground), high(w.ground.ground))
+})
+
+test('a way out and home again is no new ground for the record: what he left stays in it as it was', t => {
+  const dir = newDir(t), w = world(t, 'ground', dir), kept = () => ({ name: 'Bo', state: w.state, ...w.ground }) as View, past = new Past(dir, kept, v => outside(v as View), w), size = () => readdirSync(join(dir, 'past')).reduce((n, f) => n + statSync(join(dir, 'past', f)).size, 0)
+  const [x, z] = AT, e = w.grown.earth!, deep = (dx: number, r: number) => e.change(x + dx, z, r + 1, w.now(), a => dig(a, x + dx, z, r, 0.4).area), go = (dx: number) => { w.state.x = x + dx; past.note() }
+  for (let i = 0; i < 6; i++) deep(20 + i * 12, 5); deep(800, 1); past.note() // a much dug home, and one hole far away
+  const home = JSON.stringify(w.ground.ground!.areas).length, before = size(); assert(home > 20_000, `${home}`)
+  for (let i = 0; i < 5; i++) { go(800); go(0) }
+  assert(size() - before < 5000, `${size() - before} bytes for five ways, and the ground at home is ${home}`)
+  for (const [k, a] of Object.entries(w.ground.ground!.areas)) assert.deepEqual(past.at(w.now())!.v.ground!.areas[k], plain(a))
+  // What changes at home is written, and an area that is as the seed made it again is gone from the picture.
+  const was = size(); deep(20, 6); past.note(); assert(size() > was); for (const [k, a] of Object.entries(w.ground.ground!.areas)) assert.deepEqual(past.at(w.now())!.v.ground!.areas[k], plain(a))
+  go(800); const key = Object.keys(w.ground.ground!.areas)[0]!; e.change(x + 800, z, 3, w.now(), a => ({ ...a, high: {}, day: {} })); e.areas.change(x + 800, z, 3, a => ({ ...a, day: {} })); past.note()
+  assert.equal(w.ground.ground!.areas[key], undefined); const g = past.at(w.now())!.v.ground!.areas; assert.equal(g[key], undefined); assert(Object.keys(g).length, 'home is still there')
+  // The next day begins with what is round him, and not with all that he ever saw.
+  t.mock.timers.setTime(w.now() + DAY); past.note(); assert.deepEqual(Object.keys(past.at(w.now())!.v.ground!.areas), []); go(0); assert.deepEqual(past.at(w.now())!.v.ground!.areas, plain(w.ground.ground!.areas))
 })
 
 /** Does the window draw open earth here, and no grass? */
