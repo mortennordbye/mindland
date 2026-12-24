@@ -1,5 +1,6 @@
 import type Anthropic from '@anthropic-ai/sdk'
 import { ACTIONS } from '../shared/craft.ts'
+import { OVER } from '../shared/clothes.ts'
 import { WALL_PLACES } from '../shared/made.ts'
 import { COLOURS, PAPER } from '../shared/state.ts'
 import type { World } from './world.ts'
@@ -34,7 +35,7 @@ export const unclear = (k: string) => `Nothing happened. It was not clear ${UNCL
 export const MAKING_TOOLS: Anthropic.Tool[] = [
   tool('gather', 'Take what lies or grows within reach. Your paws hold a little.', { what: text('What you take.'), how_many: number('Without this, as many as you can carry.') }, []),
   tool('try', 'Do something with things that you carry or that lie beside you, and see what comes of it. It takes time.', {
-    action: { type: 'string', enum: [...ACTIONS] }, things: { type: 'array', items: { type: 'string' }, description: 'What you use, and how many, like "2 stones".' },
+    action: { type: 'string', enum: [...ACTIONS, 'use'] }, things: { type: 'array', items: { type: 'string' }, description: 'What you use, and how many, like "2 stones".' },
     on: text('What you do it on or to, if that matters.'), where: text('Which side or corner, if that matters: back, left, right, front.'), idea: text('What you want it to become, in your own words.'),
   }, ['action', 'things']),
   tool('go_on', 'Go on with work beside you that is not done, or mend what the weather has worn. You can stop and go on later.', { thing: text('What you work on.'), hours: number('How long, up to 4.') }, []),
@@ -52,6 +53,7 @@ const LATER: [(w: World) => boolean, Anthropic.Tool[]][] = [
   ]],
   [w => marks(w) && w.state.built.some(b => b.what === 'table'), [tool('leave_text_open', 'Leave a text open on a table within reach, where others can read it. Without a title, you close it.', { title: text('The title.') }, [])]],
   [w => marks(w) && w.state.built.some(b => b.what === 'wall' && b.side === 'back'), [tool('hang_drawing', `Hang a drawing on the back wall inside your house, in place 1 to ${WALL_PLACES}. Without a title, you take down what hangs there.`, { place: number(`From 1 to ${WALL_PLACES}.`), title: text('The title.') }, ['place'])]],
+  [w => !!w.state.wears || Object.keys(w.making.tries.have()).some(k => OVER[k]), [tool('wear', 'Put on something that you made for your body. Without a thing, you take off what you wear.', { thing: text('What you put on.') }, [])]],
   [w => w.state.built.some(b => b.what === 'garden bed'), [tool('water_plants', 'Water the plants that you planted, when you are next to them.')]],
   [w => w.state.built.some(b => b.what === 'mailbox'), [
     tool('read_letter', 'Take a letter out of the mailbox and read it, when you are next to the mailbox.'),
@@ -70,13 +72,15 @@ export function make(world: World, name: string, input: Record<string, unknown>)
   const str = (k: string) => { const v = may(k); if (!v) throw new TypeError(unclear(k)); return v }
   const count = (k: string, low = 1, high = 60) => { const v = input[k]; if (v === undefined) return; if (typeof v !== 'number' || !Number.isFinite(v)) throw new TypeError(unclear(k)); return Math.min(high, Math.max(low, low === 1 ? Math.round(v) : v)) }
   switch (name) {
-    case 'gather': return m.tries.gather(may('what')?.toLowerCase(), count('how_many'))
+    case 'gather': return world.stories.gather(may('what')) ?? m.tries.gather(may('what')?.toLowerCase(), count('how_many'))
     case 'try': {
       const things = input.things ?? []
       if (!Array.isArray(things) || !things.every(p => typeof p === 'string') || things.length > 12) throw new TypeError(unclear('things'))
-      return world.repeats(str('action'), m.tries.attempt({ action: str('action'), things: things as string[], on: may('on'), where: may('where'), idea: may('idea')?.slice(0, 200) }), things.join())
+      const t = { action: str('action'), things: things as string[], on: may('on'), where: may('where'), idea: may('idea')?.slice(0, 200) }
+      return world.repeats(t.action, world.wild.beasts.tries(t.action, [...things, t.on, t.where, t.idea].join(' ')) ?? world.stories.attempt(t) ?? m.tries.attempt(t), things.join())
     }
     case 'go_on': return m.tries.goOn(may('thing'), count('hours', 0.25, 4))
+    case 'wear': return (/^(the |my )?warm cloth$/i.test(may('thing') ?? '') ? world.stories.attempt({ action: 'spread', things: [may('thing')!] }) : undefined) ?? (may('thing') && m.tries.own.find(may('thing')!) ? m.tries.attempt({ action: 'press', things: [may('thing')!], on: 'my head', idea: 'to wear it' }) : m.tries.clothes.wear(may('thing')))
     case 'take_apart': return m.tries.takeApart(str('thing'))
     case 'give_name': return world.namePlace(str('thing'), str('name')) ?? m.name(str('thing'), str('name'))
     case 'write_text': return m.write(str('title'), str('text'))

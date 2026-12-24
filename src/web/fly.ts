@@ -44,6 +44,8 @@ export function openSide(h: { x: number; z: number; turn: number }, fars: number
 /** You are a ghost and fly as in Minecraft: W A S D, Space up, Shift down, W twice is fast, the wheel sets the speed. Only this window moves. */
 export class Fly {
   on = false
+  /** A click is for something else now, so it does not take the mouse. */
+  clicks = () => false
   #camera: THREE.PerspectiveCamera
   #at: HTMLElement
   #keys = new Set<string>()
@@ -87,7 +89,7 @@ export class Fly {
     })
     addEventListener('pointerup', e => {
       if (drag?.id !== e.pointerId) return
-      if (this.on && drag.far < 4 && e.pointerType === 'mouse' && document.pointerLockElement !== at) void Promise.resolve(at.requestPointerLock()).catch(() => undefined) // the browser may say no. Dragging still works
+      if (this.on && !this.clicks() && drag.far < 4 && e.pointerType === 'mouse' && document.pointerLockElement !== at) void Promise.resolve(at.requestPointerLock()).catch(() => undefined) // the browser may say no. Dragging still works
       drag = null
     })
     addEventListener('pointercancel', () => { drag = null })

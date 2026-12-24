@@ -200,7 +200,7 @@ test('his own plans: an act that fits closes them, and nothing is said about wha
   }
   const w = new Will(newDir()), out: string[] = []
   w.after([], ['I will see the red hill.'], '', now)
-  for (let i = 1; i < 40; i++) { const p = w.passing(l.world.state, l.memory, '', now + i * HOUR, new Set(), () => undefined); if (p) out.push(p) }
+  for (let i = 1; i < 60; i++) { l.world.state.fun = { at: now + i * HOUR, level: 80 }; const p = w.passing(l.world.state, l.memory, '', now + i * HOUR, new Set(), () => undefined); if (p) out.push(p) }
   assert(out.some(o => o.includes('these were your words: "I will see the red hill."'))); assert(!out.some(o => /not happened|to yourself/.test(o)))
 })
 

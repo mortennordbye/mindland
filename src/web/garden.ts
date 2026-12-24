@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { Water } from 'three/addons/objects/Water.js'
 import { Made } from './made.ts'
 import { Cover } from './cover.ts'
+import { OldPlaces } from './olden.ts'
 import { GRAIN, type Pieces } from './pieces.ts'
 import { Rocks } from './rocks.ts'
 import { each, file } from './loading.ts'
@@ -128,6 +129,7 @@ export class Garden {
   trees!: Trees
   cover!: Cover
   sources!: Sources
+  old!: OldPlaces
   land!: Pieces
   rocks!: Rocks
   #red!: THREE.InstancedMesh
@@ -161,7 +163,8 @@ export class Garden {
     this.made = new Made(name => get(name).map(p => ({ g: p.g, m: scan(name, name === 'fern_02' ? 1.15 : 2, true) })))
     this.cover = new Cover(get, scan, q)
     this.sources = new Sources([fruit.g, red], [get('fern_02')[0]!.g, scan('fern_02', 1.6, true)])
-    this.root.add(this.made.root, this.cover.root, this.sources.root)
+    this.old = new OldPlaces(this.made.materials, this.rocks.form, t => this.trees.bark(t))
+    this.root.add(this.made.root, this.cover.root, this.sources.root, this.old.root)
     this.#pond(q.mirror, land.reach * 0.96)
   }
 
@@ -258,7 +261,7 @@ export class Garden {
     const water = this.#water
     ;(water.material as THREE.ShaderMaterial).uniforms.time!.value = t * 0.12
     water.position.x = x; water.position.z = z
-    this.cover.clear(this.made.bare)
+    this.cover.clear(this.old.clear(this.made.bare))
     this.trees.update(camera, this.land, all)
     this.rocks.update(camera, this.land)
     this.#fruit(x, z)
@@ -306,6 +309,18 @@ export class Garden {
   }
   #view = new THREE.Frustum()
   #ball = new THREE.Sphere(new THREE.Vector3(), 4.4)
+
+  #surface?: THREE.ShaderMaterial
+  /** The same water for a small surface that stands higher, for example behind a dam. It has no mirror of its own: each point shows what the big water shows at the same point of the picture. */
+  get surface(): THREE.Material {
+    if (this.#surface) return this.#surface
+    const m = this.#water.material as THREE.ShaderMaterial, had = 'mirrorCoord = textureMatrix * mirrorCoord;'
+    if (!m.vertexShader.includes(had)) throw new Error(`Water has changed: ${had}`)
+    return (this.#surface = new THREE.ShaderMaterial({
+      uniforms: m.uniforms, lights: m.lights, fog: m.fog, transparent: true, side: THREE.DoubleSide, fragmentShader: m.fragmentShader,
+      vertexShader: m.vertexShader.replace(had, `float up_ = max(.02, cameraPosition.y - worldPosition.y); mirrorCoord = textureMatrix * vec4(cameraPosition * up_ + (worldPosition.xyz - cameraPosition) * (cameraPosition.y - (${WATER.toFixed(3)})), up_);`),
+    }))
+  }
 
   /** A fruit for the paw. */
   fruit() { return new THREE.Mesh(this.#red.geometry, this.#red.material) }

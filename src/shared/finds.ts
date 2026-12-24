@@ -1,3 +1,4 @@
+import { isOld, textOfOld } from './olden.ts'
 /** Things that arrive in the garden, one at a time. The words must be true for the shape in src/web/things.ts. */
 export type Find = { id: string; name: string; where: 'pool' | 'garden'; text: string }
 export const FINDS: Find[] = [
@@ -47,7 +48,8 @@ export function lateFind(n: number): Find {
   return { ...f, id: `${f.id}~${n}`, name: `${f.name} with ${/^[aeiou]/.test(colour) ? 'an' : 'a'} ${colour} thread`, text: `${f.text} ${/^[aeiou]/.test(colour) ? 'An' : 'A'} ${colour} thread is tied round it, with ${knots}.` }
 }
 /** The shape of a find and the colour of its thread. */
-export const looksLike = (id: string): { id: string; thread?: number } => { const [base, n] = id.split('~'); return n === undefined ? { id } : { id: base!, thread: THREADS[COLOURS[Math.floor(Number(n) / FINDS.length) % COLOURS.length]!] } }
-export const textOf = (id: string) => (id.includes('~') ? lateFind(Number(id.split('~')[1])).text : undefined) ?? FINDS.find(f => f.id === id)?.text ?? START[id] ?? (id.startsWith('fruit') ? 'A ripe red fruit with a small crown.' : '')
+const PUT: Record<string, string> = { gift: 'gift', branch: 'branch', bits: 'bits', note: 'message' } // what the hand of the owner puts there
+export const looksLike = (id: string): { id: string; thread?: number } => { const put = PUT[/^([a-z]+)\d+$/.exec(id)?.[1] ?? '']; if (put) return { id: put }; const [base, n] = id.split('~'); return n === undefined ? { id } : { id: base!, thread: THREADS[COLOURS[Math.floor(Number(n) / FINDS.length) % COLOURS.length]!] } }
+export const textOf = (id: string) => (isOld(id) ? textOfOld(id) : undefined) ?? (id.includes('~') ? lateFind(Number(id.split('~')[1])).text : undefined) ?? FINDS.find(f => f.id === id)?.text ?? START[id.replace(/^cone\d+$/, 'cone')] ?? (id.startsWith('pie.') ? 'A long feather, white in the middle and black at the tip. In the light the black shines green and blue.' : undefined) ?? (id.startsWith('fruit') ? 'A ripe red fruit with a small crown.' : '')
 export const isFruit = (id: string) => id.startsWith('fruit')
 export const isLetter = (id: string) => id.startsWith('letter')

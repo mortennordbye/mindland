@@ -1,5 +1,6 @@
 /** Makes pieces of the land and squares of the map beside the window, so that no picture waits for them. */
-import { KINDS, PIECE, STEP, Terrain, WATER, type Homeland, type Kind, type Piece, type Tree } from '../shared/terrain.ts'
+import { KINDS, PIECE, STEP, openLand, Terrain, WATER, type Homeland, type Kind, type Piece, type Tree } from '../shared/terrain.ts'
+import { squaresNear, type Square } from '../shared/stories.ts'
 
 export const ROW = PIECE / STEP + 1
 /** The kinds of land are asked for each 4 m. */
@@ -7,9 +8,9 @@ export const COARSE = 4, CELLS = PIECE / COARSE + 1
 /** The order of the kinds in a mix. The garden is what is left. */
 export const MIX: Kind[] = ['old forest', 'stone hill', 'pine slope', 'wild meadow', 'berry slope', 'clay bank']
 /** A piece with all that the picture needs. slopes: the direction of the surface at each point, x and z. wide: the same for each 4th point, measured over 4 m, for ground that is far away: else a rock wall has a stripe at each point of the coarse grid. mix: how much of each kind, and how dark it is under the trees. */
-export type Made = { piece: Piece; slopes: Int8Array; wide: Int8Array; mix: Uint8Array; shade: Uint8Array; wet: [number, number][] }
+export type Made = { piece: Piece; slopes: Int8Array; wide: Int8Array; mix: Uint8Array; shade: Uint8Array; wet: [number, number][]; square: Square }
 /** A square of the map. fine ones have the trees, the others only their colour. */
-export type Tile = { fine: boolean; i: number; j: number; pixels: Uint8ClampedArray<ArrayBuffer>; trees: Tree[]; rocks: { x: number; z: number; r: number }[] }
+export type Tile = { fine: boolean; i: number; j: number; pixels: Uint8ClampedArray<ArrayBuffer>; trees: Tree[]; rocks: { x: number; z: number; r: number; wood?: true }[] }
 export const FINE = { side: 96, wide: 192 }, WIDE = { side: 384, wide: 128 }
 export type Ask = { land: Homeland } | { i: number; j: number } | { tile: 'fine' | 'wide'; i: number; j: number }
 
@@ -35,7 +36,7 @@ export function makePiece(t: Terrain, i: number, j: number): Made {
     for (let b = Math.max(0, Math.ceil(v - q)); b <= Math.min(ROW - 1, v + q); b++) for (let a = Math.max(0, Math.ceil(u - q)); a <= Math.min(ROW - 1, u + q); a++) { const d = Math.hypot(a - u, b - v) / q; if (d < 1) shade[b * ROW + a] = Math.max(shade[b * ROW + a]!, 255 * Math.min(1, (1 - d) * 1.8)) }
   }
   for (let b = 0; b < 8; b++) for (let a = 0; a < 8; a++) { let low = 1e6; for (let y = b * 12; y <= b * 12 + 12; y += 2) for (let x = a * 12; x <= a * 12 + 12; x += 2) low = Math.min(low, h[y * ROW + x]!); if (low < WATER * 1000) wet.push([x0 + a * 6 + 3, z0 + b * 6 + 3]) }
-  return { piece, slopes, wide, mix, shade, wet }
+  return { piece, slopes, wide, mix, shade, wet, square: squaresNear(x0 + PIECE / 2, z0 + PIECE / 2, 0)[0]! }
 }
 
 // ---- the map
@@ -74,6 +75,7 @@ export function makeTile(t: Terrain, how: 'fine' | 'wide', i: number, j: number)
     const p = Math.round(x0 / PIECE), q = Math.round(z0 / PIECE), over = (o: { x: number; z: number }) => o.x > x0 - 8 && o.z > z0 - 8 && o.x < x0 + side + 8 && o.z < z0 + side + 8
     for (let b = -1; b <= 2; b++) for (let a = -1; a <= 2; a++) trees.push(...t.treesOf(p + a, q + b).filter(over))
     for (let b = 0; b < 2; b++) for (let a = 0; a < 2; a++) { const o = t.piece(p + a, q + b); rocks.push(...o.rocks.map(r => ({ x: r.x, z: r.z, r: r.size / 2 })), ...o.caves.map(c => ({ x: c.x, z: c.z, r: 2.9 }))) }
+    for (const s of squaresNear(x0 + side / 2, z0 + side / 2, side / 2 + 4)) for (const o of s.all) rocks.push(...o.solids.filter(over).map(c => ({ ...c, ...(/tree|stump|boat|cart|chest/.test(o.name) && { wood: true as const }) }))) // the places with a story
   }
   return { fine, i, j, pixels, trees, rocks }
 }
@@ -83,7 +85,7 @@ export function work() {
   let t: Terrain | null = null
   addEventListener('message', (e: MessageEvent<Ask>) => {
     const m = e.data, post = postMessage as (m: unknown, give?: Transferable[]) => void
-    if ('land' in m) { t = new Terrain(m.land.seed, m.land.from); return }
+    if ('land' in m) { t = openLand(m.land); return }
     if ('tile' in m) { const made = makeTile(t!, m.tile, m.i, m.j); return post(made, [made.pixels.buffer]) }
     const made = makePiece(t!, m.i, m.j)
     post(made, [made.slopes.buffer, made.wide.buffer, made.mix.buffer, made.shade.buffer]) // the heights stay here too: the next piece asks for them

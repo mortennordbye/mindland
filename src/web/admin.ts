@@ -1,5 +1,6 @@
 import { stream } from './stream.ts'
 import { asks, type Ask } from './angel.ts'
+import { openHand, type Eye } from './hand.ts'
 import { howHeIs } from './life.ts'
 import { doing, paint } from './words.ts'
 import { LOW, needs, type Drawing, type Needs, type View } from '../shared/state.ts'
@@ -7,6 +8,7 @@ import { openLand } from '../shared/terrain.ts'
 import type { Step } from '../server/journal.ts'
 import type { Moment, Self } from '../server/memory.ts'
 import type { Night } from '../server/night.ts'
+import type { Invention } from '../server/inventions.ts'
 import type { Person } from '../server/people.ts'
 import type { Taste } from '../server/taste.ts'
 import type { Wish } from '../server/wishes.ts'
@@ -179,6 +181,14 @@ async function habits() {
   if (!ok()) return
   $('habits').replaceChildren(el('h2', '', 'What he does often, the strongest first'), ...(list.length ? list.map(h => el('div', 'item', el('p', 'own', h.text), el('small', '', h.how))) : [el('p', 'q', 'Nothing yet. A habit comes only from what he does himself, day after day.')]))
 }
+/** The ideas that this land has no form for. The first ones are worth a real form. */
+async function inventions() {
+  const ok = newest('inventions'), all = await get<(Invention & { parts: string; first: Dated; ended: Dated; later: boolean })[]>(`admin/inventions${at()}`) ?? [], times = (n: number) => (n === 1 ? 'once' : `${n} times`)
+  if (!ok()) return
+  $('inventions').replaceChildren(el('h2', '', 'What he tried to invent, the most wanted first'), ...(all.length ? all.map(o => el('div', 'item', el('p', 'big', `${o.name}${o.called ? `, now called "${o.called}"` : ''}`), ...(o.idea && o.idea.toLowerCase().replace(/^(an?|the) /, '') !== o.name ? [el('p', 'own', o.idea)] : []),
+    el('p', '', `${o.act[0]!.toUpperCase()}${o.act.slice(1)}${o.parts ? `: ${o.parts}` : ''}.`), el('p', 'q', o.says), el('small', '', `${o.later ? `First on day ${o.first.day}, ${o.first.clock}` : `Tried ${times(o.tries)}, ${o.made ? `made ${times(o.made)}` : 'never made'}${o.used ? `, used ${times(o.used)}` : ''}. First on day ${o.first.day}, ${o.first.clock}, last on day ${o.ended.day}, ${o.ended.clock}`}.`)))
+    : [el('p', 'q', 'Nothing yet. Here stands each idea of his that this land has no form for.')]))
+}
 async function people() {
   const ok = newest('people'), list = await get<(Person & { met: Dated; seen: Dated; later: boolean })[]>(`admin/people${at()}`) ?? []
   if (!ok()) return
@@ -259,11 +269,13 @@ async function raw(again = false) {
   $('pages').scrollTop = r.messages.length > 2 ? $('pages').scrollHeight : 0 // the newest is at the end
 }
 
-const PAGES: Record<string, () => unknown> = { now: () => undefined, wishes, habits, people, memory, nights: () => nights(), days, raw: () => raw() }
+let hand: ReturnType<typeof openHand> | undefined
+const PAGES: Record<string, () => unknown> = { now: () => undefined, wishes, habits, inventions, people, memory, nights: () => nights(), days, hand: () => hand?.draw($('hand'), then), raw: () => raw() }
 /** The same page for another moment. */
 const again: typeof PAGES = { ...PAGES, days: () => days(Infinity, true), raw: () => raw(true) }
 function page(name: string) {
   open = name
+  $('sheet').classList.toggle('half', name === 'hand') // on a phone he must see the land that he clicks on
   for (const p of Object.keys(PAGES)) $(p).hidden = p !== name
   $('pages').scrollTop = 0
   for (const b of root.querySelectorAll<HTMLElement>('nav button')) if (b.dataset.page === name) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current')
@@ -272,10 +284,11 @@ function page(name: string) {
 /** Shows or hides the overlay. The news comes only while it is open. */
 function show(on: boolean) {
   host.hidden = !on
+  if (!on) hand?.close()
   stop?.()
   stop = on ? stream('admin/news', {
     now: d => { if (then === undefined) drawNow(JSON.parse(d) as Now) },
-    step: d => { if (then !== undefined) return; const s = JSON.parse(d) as StepView; steps.set(s.id, s); drawSteps() },
+    step: d => { if (then !== undefined) return; const s = JSON.parse(d) as StepView; steps.set(s.id, s); drawSteps(); if (open === 'hand') void PAGES.hand!() },
   }, ok => {
     $('sheet').classList.toggle('lost', !ok)
     if (!ok) return void ($('top').textContent = 'No contact with the world.')
@@ -302,11 +315,13 @@ function follow(to: number | undefined) {
   soon ??= setTimeout(() => void load().finally(() => { soon = undefined; if (then !== undefined && then !== to) { const last = then; then = to; follow(last) } }), 500)
 }
 
-export default async function overlay() {
+export default async function overlay(eye: Eye) {
   root.innerHTML = await (await fetch('admin/panel')).text() // our own file, without any text from him
   document.body.append(host)
+  hand = openHand(eye, root, el, () => !host.hidden && then === undefined)
   filters()
   $('more').onclick = () => void older()
+  for (const b of root.querySelectorAll<HTMLElement>('#film button')) b.onclick = () => dispatchEvent(new CustomEvent('wrapped', { detail: { of: b.dataset.of, film: !!b.dataset.film } }))
   for (const b of root.querySelectorAll<HTMLElement>('nav button')) b.onclick = () => { page(b.dataset.page!); picked = undefined; void PAGES[b.dataset.page!]!() }
   return { show, follow, isOpen: () => !host.hidden }
 }

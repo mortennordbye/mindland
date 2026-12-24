@@ -12,8 +12,8 @@ import { World } from '../src/server/world.ts'
 import { HOUR } from '../src/shared/clock.ts'
 import { form, FORM_NAMES, type Have, spark, stuff, stuffIn, takes, type FormName, type Side } from '../src/shared/craft.ts'
 import { COMFORT, felt } from '../src/shared/body.ts'
-import { roundAt } from '../src/shared/state.ts'
 import { exposure, homesOf, partOf, siteFor } from '../src/shared/made.ts'
+import { roundAt } from '../src/shared/state.ts'
 import { behindTree, waterNear, type Pt } from '../src/shared/land.ts'
 import { fire, heap, settle, shelter, SOURCES, spot, thing, TREES } from './home.ts'
 import { WAYS, type Stands } from './ways.ts'
@@ -134,6 +134,12 @@ const TRUE: Record<string, (t: TestContext, w: World) => void> = {
   'cut to a point opens the earth': (t, w) => { gives(t, w, 'digging stick', { stick: 1, 'sharp stone': 1 }, 'cut', 'a point'); gives(t, w, 'garden bed', { 'digging stick': 1 }, 'dig', 'open earth for seeds') },
   'become a basket': (t, w) => { gives(t, w, 'basket', { vine: 8 }, 'weave'); gives(t, w, 'basket', { reed: 8 }, 'weave'); fresh(w, {}); const had = w.making.tries.room; w.state.carry = { basket: { n: 1, old: 0, wet: 0 } }; assert(w.making.tries.room > 2 * had) },
   'woven to a cage in shallow water': (t, w) => { const at = SOURCES.find(o => o.what === 'fish' && waterNear(...o.at, 1.4))!.at; for (const k of ['reed', 'vine', 'stick']) { const n = k === 'stick' ? 14 : 8; fresh(w, { [k]: n }, at); assert.equal(attempt(t, w, { action: 'weave', things: [`${n} ${k}`], idea: 'a cage in the water that catches fish' }).got, 'fish trap', k) } },
+  'twist to thread': (t, w) => { for (const k of ['bark', 'vine', 'grass']) gives(t, w, 'thread', { [k]: 4 }, 'weave', 'thread'); gives(t, w, 'cloth', { thread: 4 }, 'weave', 'cloth') },
+  'over a sleeper or a walker': (_, w) => {
+    const feels = () => felt({ ...roundAt(w.state, w.now(), w.state), fire: 0 })
+    for (const what of ['cloth', 'woven']) for (const does of ['sleep', 'idle'] as const) { fresh(w, {}); w.state.wears = undefined; if (does === 'sleep') w.state.activity = { kind: 'sleep', start: w.now(), until: w.now() + HOUR, bed: false }; const bare = feels(), on = (wet: number) => { if (does === 'sleep') w.state.carry = { [`${what} blanket`]: { n: 1, old: 0, wet } }; else w.state.wears = { what: `${what} cloak`, old: 0, wet }; return feels() - bare }; assert(on(0) > 0.7 && on(1) < 0.75 * on(0), `${what} ${does}`) }
+    w.state.wears = undefined
+  },
   'Sticks that lean need': (t, w) => { gives(t, w, 'frame', { stick: 10, pole: 1 }, 'lean'); gives(t, w, 'frame', { stick: 10, log: 1 }, 'lean'); fresh(w, { stick: 11 }); const { got, says } = attempt(t, w, { action: 'lean', things: ['11 sticks'] }); assert.equal(got, 'nothing'); assert.match(says, /slide apart/) },
   'Loose leaves on them let the rain through': (t, w) => { for (const k of ['leaves', 'reed', 'grass', 'fern', 'bark']) { fresh(w, { [k]: 12 }); stands(w, 'sticks'); assert.equal(attempt(t, w, { action: 'spread', things: [`12 ${k}`], on: 'the leaning sticks' }).got, 'cover'); done(w); const h = homesOf(w.state.built)[0]!, { rain } = exposure(w.state.built, h.x, h.z); assert.equal(rain < 0.5, k !== 'leaves', `${k}: ${rain}`) } },
   'stands on posts in dug holes': (t, w) => { fresh(w, { pole: 4 }); for (let i = 0; i < 4; i++) { assert.equal(attempt(t, w, { action: 'dig', things: ['1 pole'], idea: 'a post in a hole, at a corner of a house' }).got, 'post'); done(w) } assert.equal(new Set(w.state.built.map(b => b.side)).size, 4) },
@@ -166,7 +172,7 @@ const done = (w: World) => { w.state.activity = { kind: 'idle' }; w.state.built 
 function gives(t: TestContext, w: World, what: string, has: Have, action: string, idea?: string) { fresh(w, has); const { got, says } = attempt(t, w, { action, things: Object.entries(has).map(([k, n]) => `${n} ${k}`), ...(idea && { idea }) }); assert.equal(got, what, `${action} ${JSON.stringify(has)}: ${says}`) }
 
 test('what a grown one knows is short, has no advice, and each sentence is true when he does it', t => {
-  assert(FACTS.endsWith(KNOWS_MAKING)); const n = KNOWS_MAKING.trim().split(/\s+/).length; assert(n <= 270, `${n} words`)
+  assert(FACTS.endsWith(KNOWS_MAKING)); const n = KNOWS_MAKING.trim().split(/\s+/).length; assert(n <= 300, `${n} words`)
   plain(KNOWS_MAKING)
   const w = world(t), keys = Object.keys(TRUE)
   for (const line of MAKING) { const of = keys.filter(k => line.includes(k)); assert.equal(of.length, 1, `no proof, or more than one, for: ${line}`); TRUE[of[0]!]!(t, w) }

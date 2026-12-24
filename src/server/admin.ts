@@ -5,8 +5,10 @@ import { gzipSync } from 'node:zlib'
 import { clockTime, DAY, dayNumber, dayOf, HOUR, hourOf } from '../shared/clock.ts'
 import { sits } from '../shared/gestures.ts'
 import { inWords, strengthOf } from '../shared/habits.ts'
+import { list, some } from '../shared/craft.ts'
 import { OFF } from '../shared/past.ts'
 import { feelingOf, live, needs, type Drawing, type View } from '../shared/state.ts'
+import type { Ask, Hand } from './hand.ts'
 import type { Journal, Step } from './journal.ts'
 import type { Memory, Moment } from './memory.ts'
 import type { Night } from './night.ts'
@@ -14,8 +16,9 @@ import { ALL_TOOLS, type Mind } from './mind.ts'
 import type { Past } from './past.ts'
 import { failed, message } from './window.ts'
 import type { World } from './world.ts'
+import { ownOf } from './wrapped.ts'
 
-export type AdminParts = { world: World; view: () => View; journal: Journal; memory: Memory; mind: () => Mind | undefined; dir: string; dist: string; past?: Past; angel?: Angel; names?: string[] } // names: the window has it too, for everybody who can open the window under one of these names
+export type AdminParts = { world: World; view: () => View; journal: Journal; memory: Memory; mind: () => Mind | undefined; dir: string; dist: string; past?: Past; angel?: Angel; hand?: () => Hand | undefined; names?: string[] } // names: the window has it too, for everybody who can open the window under one of these names
 /** What only the owner can do, by hand. Each one throws in plain words when it cannot be done now. */
 export type Angel = { heal(): void; back(): void; wake(): void; give(what: string): void }
 const LOCAL = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']), NAMES = ['127.0.0.1', 'localhost']
@@ -31,7 +34,7 @@ function ours(req: IncomingMessage): boolean {
   try { return new URL(origin).host === host } catch { return false }
 }
 
-/** The page behind the scenes. It shows, and it has the acts of the guardian angel. It answers only for our own page, and only on its own port on this computer, if the owner did not open it for the window (names). */
+/** The page behind the scenes. It shows, and it has the acts of the guardian angel and those of the hand. It answers only for our own page, and only on its own port on this computer, if the owner did not open it for the window (names). */
 export function admin(o: AdminParts): (req: IncomingMessage, res: ServerResponse, who?: string) => boolean {
   const { world, journal, memory } = o, files: Record<string, [string, Buffer]> = {
     '/admin/panel': ['text/html; charset=utf-8', gzipSync(readFileSync(join(o.dist, 'admin.html')))],
@@ -108,6 +111,17 @@ export function admin(o: AdminParts): (req: IncomingMessage, res: ServerResponse
     const away = !LOCAL.has(req.socket.remoteAddress ?? '') || !!req.headers['x-forwarded-for'] || !!req.headers.forwarded
     if ((!o.names && away) || !(o.names ?? NAMES).includes(name) || site === 'cross-site') return void res.writeHead(404).end(), true
     res.setHeader('Cache-Control', 'no-store')
+    if (req.method === 'POST' && path === '/admin/hand') {
+      void message(req, o.names ?? NAMES, 1500, 4000).then(({ text }) => {
+        const hand = o.hand?.(), say = (code: number, data: unknown) => void res.writeHead(code, { 'Content-Type': 'application/json' }).end(JSON.stringify(data))
+        let act: Ask | null
+        try { act = JSON.parse(text) as Ask | null } catch { throw 400 }
+        if (!act || typeof act !== 'object' || typeof act.act !== 'string' || [act.of, act.what, act.words].some(o => o !== undefined && typeof o !== 'string') || [act.x, act.z, act.n].some(o => o !== undefined && o !== null && !Number.isFinite(o))) throw 400
+        if (!hand) throw 404
+        try { say(200, hand.act(act)) } catch (e) { say(409, { no: messageOf(e) }) }
+      }).catch(failed(res))
+      return true
+    }
     if (req.method === 'POST') {
       const act = path === '/admin/heal' ? o.angel?.heal : path === '/admin/back' ? o.angel?.back : path === '/admin/wake' ? o.angel?.wake : path === '/admin/give' ? o.angel?.give : undefined
       if (!act) return void res.writeHead(405, { Allow: 'GET, HEAD' }).end(), true
@@ -125,9 +139,10 @@ export function admin(o: AdminParts): (req: IncomingMessage, res: ServerResponse
     if (at !== undefined && !(at > 0 && at < 1e14)) return void res.writeHead(400).end(), true
     const steps = () => { const before = Number(ask.get('before')) || Infinity; return journal.page(at === undefined ? before : Math.min(before, journal.after(at)), PAGE).map(short) }
     if (path === '/admin/now') return json(now())
+    if (path === '/admin/hand') { const then = at === undefined ? undefined : o.past?.at(at)?.v.state; return json(at !== undefined && !then ? null : o.hand?.()?.show(ask.get('of') ?? undefined, then, at) ?? null) }
     if (path === '/admin/steps') return json(steps())
     if (path === '/admin/then') return json(at === undefined ? null : now(at))
-    if (path.startsWith('/admin/past/') && o.past) return o.past.answer(path.slice(12), ask, res, true, () => memory.dreams.map(d => ({ at: d.at, kind: 'dream' as const, text: d.text }))), true
+    if (path.startsWith('/admin/past/') && o.past) return o.past.answer(path.slice(12), ask, res, true, () => memory.dreams.map(d => ({ at: d.at, kind: 'dream' as const, text: d.text })), '', (from, to) => ownOf(journal.back(journal.after(to)), memory.dreams, from, to)), true
     if (path === '/admin/raw') return json(raw(Number(ask.get('id'))))
     if (path === '/admin/days') return json(days(Number(ask.get('before')) || Infinity, at))
     if (path === '/admin/memory') return json({ moments: at === undefined ? remembered(memory.moments) : rememberedAt(at), selves: memory.selves.filter(s => s.at <= till).map(s => ({ ...s, ...when(s.at) })), dreams: memory.dreams.filter(s => s.at <= till).map(s => ({ ...s, ...when(s.at) })) })
@@ -135,6 +150,7 @@ export function admin(o: AdminParts): (req: IncomingMessage, res: ServerResponse
     if (path === '/admin/tastes') return json(at !== undefined ? [] /* only how it is now is kept */ : memory.tastes.all.filter(t => t.told || (t.n > 2 && Math.abs(t.v) > 0.15)).sort((a, b) => Math.abs(b.told) - Math.abs(a.told) || Math.abs(b.v) - Math.abs(a.v)).slice(0, 24).map(t => ({ ...t, from: t.from.map(f => ({ ...f, ...when(f.at) })) })))
     if (path === '/admin/habits') { const now = at ?? world.now(), all = (at === undefined ? world.state : o.past?.at(at)?.v.state)?.habits?.all ?? []; return json([...all].filter(h => strengthOf(h, now) > 0.2).sort((a, b) => strengthOf(b, now) - strengthOf(a, now)).slice(0, 24).map(h => inWords(h, now))) }
     if (path === '/admin/wishes') return json(memory.wishes.all.filter(w => w.at <= till).map(w => (at !== undefined && w.ended && w.ended > at ? { ...w, is: 'open' as const, ended: null } : w)).reverse().map(w => ({ ...w, ...when(w.at), end: w.ended && when(w.ended), back: w.due && when(w.due) })))
+    if (path === '/admin/inventions') return json(world.making.tries.own.list.all.filter(o => o.at <= till).map(o => ({ ...o, parts: list(Object.entries(o.of).map(([k, n]) => some(n, k))), later: o.last > till, first: when(o.at), ended: when(o.last) })))
     if (path === '/admin/people') return json(memory.people.all.filter(p => p.first <= till).map(p => ({ ...p, kept: p.kept.filter(k => k.at <= till), later: p.last > till })).sort((a, b) => b.last - a.last).map(p => ({ ...p, met: when(p.first), seen: when(p.last) })))
     if (path === '/admin/news' && req.method === 'GET') {
       if (open.size >= OPEN || [...open.values()].filter(w => w === who).length >= OPEN_EACH) return void res.writeHead(503, { 'Retry-After': '60' }).end(), true

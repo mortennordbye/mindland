@@ -4,13 +4,13 @@
   :host { position: fixed; inset: 0; z-index: 2; pointer-events: none; color: #ece6da; font: 15px/1.5 -apple-system, system-ui, sans-serif } :host([hidden]) { display: none }
   button, input { font: inherit; color: inherit } button { cursor: pointer } :focus-visible { outline: 2px solid #d9a86c; outline-offset: 2px }
   #him, #sheet { position: absolute; background: #1b1a17d9; border-radius: 10px; pointer-events: auto; scrollbar-width: thin; scrollbar-color: #ffffff40 transparent }
-  #him { left: 16px; top: 176px; width: 290px; max-height: calc(100vh - 408px); overflow: auto; padding: 14px 16px }
+  #him { left: 16px; top: 250px; width: 290px; max-height: calc(100vh - 482px); overflow: auto; padding: 14px 16px }
   #sheet { right: 16px; top: 64px; bottom: 84px; width: min(480px, calc(100vw - 32px)); display: flex; flex-direction: column }
   #pages { overflow: auto; padding: 14px 18px 18px; flex: 1; scrollbar-width: thin; scrollbar-color: #ffffff40 transparent }
   nav { display: flex; flex-wrap: wrap; gap: 0 10px; padding: 10px 18px 0; border-bottom: 1px solid #ffffff1f } nav button { background: none; border: 0; border-bottom: 2px solid transparent; color: #bdb5a6; padding: 2px 0 7px } nav [aria-current] { color: #ece6da; border-color: #d9a86c }
-  #him.then { top: 211px; max-height: calc(100vh - 443px) } #top { margin-left: auto; white-space: nowrap; color: #bdb5a6; font-size: 14px } .lost #top { color: #ffb08f }
+  #him.then { top: 285px; max-height: calc(100vh - 517px) } #top { margin-left: auto; white-space: nowrap; color: #bdb5a6; font-size: 14px } .lost #top { color: #ffb08f }
   @media (max-width: 900px) { nav { flex-wrap: wrap; gap: 0 14px } #him { display: none } #sheet { background: #1b1a17f2; width: calc(100vw - 378px); bottom: 236px } }
-  @media (max-width: 700px), (max-height: 500px) { #him { display: none } #sheet { background: #1b1a17f2; width: min(700px, calc(100vw - 32px)); bottom: 16px } #sheet.past { bottom: 174px } }
+  @media (max-width: 700px), (max-height: 500px) { #him { display: none } #sheet { background: #1b1a17f2; width: min(700px, calc(100vw - 32px)); bottom: 16px } #sheet.past { bottom: 174px } #sheet.half { top: auto; height: 46vh } }
   @media (pointer: coarse) { nav button, .pick button, article header button, #more, .more { min-height: 40px } }
   @media (pointer: coarse) and (min-height: 501px) { #sheet.past { bottom: 206px } }
   @media (pointer: coarse) and (min-width: 701px) and (max-width: 900px) { #sheet.past { bottom: 252px } }
@@ -32,14 +32,16 @@
   #more, .more { background: #ffffff14; border: 0; border-radius: 6px; padding: 7px 14px; margin: 16px 0 }
 </style>
 <section id="him"><h2>His name</h2><p id="called" class="big"></p><div id="seen"><h2>What he sees</h2><img id="eyes" alt="The view from his eyes" hidden><p id="noeyes" class="q">No picture yet.</p></div><h2>What he does</h2><p id="doing"></p><h2>What he feels</h2><p id="feeling" class="big"></p><p id="why" class="q"></p><h2>Who he thinks he is</h2><p id="self" class="own"></p><p id="selves" class="q"></p></section>
-<section id="sheet"><div id="angel" aria-live="polite" hidden></div><nav><button data-page="now" aria-current="page">Now</button><button data-page="wishes">Wishes</button><button data-page="habits">Habits</button><button data-page="people">People</button><button data-page="memory">Memory</button><button data-page="nights">Nights</button><button data-page="days">Days</button><button data-page="raw">Sent</button><span id="top"></span></nav>
+<section id="sheet"><div id="angel" aria-live="polite" hidden></div><nav><button data-page="now" aria-current="page">Now</button><button data-page="wishes">Wishes</button><button data-page="habits">Habits</button><button data-page="inventions">Inventions</button><button data-page="people">People</button><button data-page="memory">Memory</button><button data-page="nights">Nights</button><button data-page="days">Days</button><button data-page="hand">Hand</button><button data-page="raw">Sent</button><span id="top"></span></nav>
 <div id="pages">
-  <div id="now"><div id="give" hidden></div><div class="pick" id="pick"></div><div id="steps"></div><button id="more" hidden>Show older</button></div>
+  <div id="now"><div id="give" hidden></div><p class="pick" id="film">Wrapped with his thoughts and dreams, or a film of it that anybody may see: <button data-of="day">His last day</button><button data-of="season">His season</button><button data-of="day" data-film="1">Film of the day</button><button data-of="season" data-film="1">Film of the season</button></p><div class="pick" id="pick"></div><div id="steps"></div><button id="more" hidden>Show older</button></div>
   <div id="wishes" class="page" hidden></div>
   <div id="habits" class="page" hidden></div>
+  <div id="inventions" class="page" hidden></div>
   <div id="people" class="page" hidden></div>
   <div id="memory" class="page" hidden></div>
   <div id="nights" class="page" hidden></div>
   <div id="days" class="page" hidden></div>
+  <div id="hand" class="page" hidden></div>
   <div id="raw" class="page" hidden></div>
 </div></section>

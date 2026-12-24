@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { openLand, PIECE, STEP, terrain, type Homeland } from '../shared/terrain.ts'
+import { holdSquare } from '../shared/stories.ts'
 import { CELLS, COARSE, makePiece, makeTile, MIX, ROW, type Made, type Tile } from './worker.ts'
 
 /** A piece of the land that is in the picture. level: how fine its ground is drawn now. */
@@ -172,7 +173,7 @@ export class Pieces {
   #add(m: Made) {
     const { i, j } = m.piece, key = `${i},${j}`
     this.#asked.delete(key)
-    terrain().hold(m.piece)
+    terrain().hold(m.piece); holdSquare(m.square)
     const d = this.#far(i, j, this.#at[0]!, this.#at[1]!)
     if (this.all.has(key) || d > this.reach + PIECE) return
     const level = this.#level(d, -1), l: Loaded = { ...m, key, i, j, x: (i + 0.5) * PIECE, z: (j + 0.5) * PIECE, slot: this.#grounds[level]!.add(m), level }

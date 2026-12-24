@@ -2,6 +2,8 @@
 import { mist, isLight, moonLight, rainAt, type Since } from './seasons.ts'
 import { canReach, ground, rocksNear, treesNear, waterNear, type Place, type Pt } from './land.ts'
 import { FURTHEST, LANDMARKS, landmarksNear, standFrom, WET, type Landmark, type LandmarkName } from './landmarks.ts'
+import { LOOKS as OLD } from './stories.ts'
+import type { Olden } from './olden.ts'
 import { amountAt, KINDS, sourcesNear, type Material, type Source } from './nature.ts'
 import { openedLand, PIECE } from './terrain.ts'
 import { placesOf, walkable } from './made.ts'
@@ -14,6 +16,7 @@ export type Seen = {
   things: Record<string, number> // by the id of the source: how much was there when he last saw it
   own: { name: string; at: Pt }[] // spots that he gave a name
   news: string[] // ids of places that he has not been told about yet
+  old?: Olden // what he did at the places with a story
 }
 export const freshSeen = (): Seen => ({ places: {}, things: {}, own: [], news: [] })
 const known = (l: Landmark, at: number): Known => ({ at, what: l.name, spot: l.at, stand: l.stand })
@@ -114,7 +117,7 @@ export function drankAt(s: State): Seen {
   return { ...s.seen, places: { ...s.seen.places, [id]: { ...s.seen.places[id], at: s.body.at, what, spot: [at[0], at[1]], stand: [s.x, s.z] } } }
 }
 /** Is this a word for a natural place? */
-export const isLandmark = (word: string) => (LANDMARKS as readonly string[]).includes(plain(word))
+export const isLandmark = (word: string) => (LANDMARKS as readonly string[]).includes(plain(word)) || plain(word) in OLD
 /** What he has seen lie or grow in the land round him, also what is empty now. */
 export const knownSources = (s: State): Source[] => sourcesNear([s.x, s.z], KNOWS).filter(o => s.seen.things[o.id] !== undefined)
 /** The nearest place where he saw something of this kind, and where it was not empty when he last saw it. */

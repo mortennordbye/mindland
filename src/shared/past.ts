@@ -162,7 +162,7 @@ export function squaresOf(been: Been): Pt[] {
 
 // ---- what is kept of each day, for the long view over his life
 
-export type Mark = { at: number; kind: 'first' | 'made' | 'visit' | 'ill' | 'name' | 'dream' | 'end' | 'back'; text: string }
+export type Mark = { at: number; kind: 'first' | 'made' | 'visit' | 'ill' | 'name' | 'dream' | 'end' | 'back' | 'strange'; text: string }
 /** Things with a place, such as what he built. Only plain values of each. */
 export type Thing = Record<string, string | number | boolean>
 const plain = (o: object): Thing => Object.fromEntries(Object.entries(o).filter(([, v]) => ['string', 'number', 'boolean'].includes(typeof v)))

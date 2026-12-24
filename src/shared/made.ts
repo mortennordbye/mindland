@@ -1,7 +1,8 @@
 /** What he makes with his paws: the parts of his homes, the things in them, dishes, and how his work gets better. Pure functions, for the world and the windows. */
 import { blocked, cellPt, ground, height, inCave, land, landWith, nearestFree, reachedFrom, treesNear, waterNear, type Grid, type Place, type Pt } from './land.ts'
 import { DAY, dayOf } from './clock.ts'
-import { form, goodness, type FormName, type Mix, type Side, type Skill } from './craft.ts'
+import { form, goodness, type Action, type FormName, type Mix, type Side, type Skill } from './craft.ts'
+import { dryUnder, inTheWay, isOwn } from './own.ts'
 
 export const CROPS = ['carrots', 'tomatoes', 'beans', 'pumpkins'] as const
 export type Crop = (typeof CROPS)[number]
@@ -12,9 +13,9 @@ export const design = (what: DesignName): Design => (what === 'mailbox' ? MAILBO
 export const MOST_BUILT = 70
 /**
  * One thing, or one part of a home. turn: radians, its front looks to +z at 0. craft: how well it was made, 0 to 1. held: he carries it.
- * work: his hours that it takes in all, left: what is left of them. wear: 0 to 1. A part has the place of its whole home, the home (site) and its side. home: his name for the whole home, on one of its parts. water: in a stone basin, 0 to 1.
+ * work: his hours that it takes in all, left: what is left of them. wear: 0 to 1. A part has the place of its whole home, the home (site) and its side. home: his name for the whole home, on one of its parts. water: in a stone basin, 0 to 1. how: the act that put an own thing together, see own.ts.
  */
-export type Built = { id: string; what: DesignName; name: string; words?: string; x: number; z: number; turn: number; craft: number; at: number; held?: true; mix: Mix; work: number; left: number; wear: number; site?: string; side?: Side; home?: string; water?: number }
+export type Built = { id: string; what: DesignName; name: string; words?: string; x: number; z: number; turn: number; craft: number; at: number; held?: true; mix: Mix; work: number; left: number; wear: number; site?: string; side?: Side; home?: string; water?: number; how?: Action }
 export type Batch = { n: number; old: number; wet: number } // old: 0 fresh, 1 bad. wet: 0 to 1
 export type Goods = Record<string, Batch>
 /** What lies somewhere: on the ground, or in or on a thing that keeps it. */
@@ -76,6 +77,7 @@ export function exposure(built: Built[], x: number, z: number): { rain: number; 
   }
   if (inCave(x, z)) { rain = 0; wind = Math.min(wind, 0.25) }
   if (rain > 0.6 && treesNear(x, z, 5).some(t => Math.hypot(t.x - x, t.z - z) < t.trunk + 2)) rain = 0.6 // the leaves hold some of it back
+  for (const b of built) if (isOwn(b)) rain *= 1 - dryUnder(b, x, z)
   return { rain, wind, floor, ...(h && { home: h }) }
 }
 
@@ -93,6 +95,7 @@ export function boxes(b: Built): Box[] {
     case 'wall': return b.side === 'back' ? [[0, -HV, 2 * HU, 0.14]] : b.side === 'front' ? [[-1.375, HV, 0.85, 0.14], [0.875, HV, 1.85, 0.14]] : [[b.side === 'left' ? -HU : HU, 0, 0.14, 2 * HV]]
     case 'frame': return [[-0.92, 0.32, 0.1, 0.1], [0.92, 0.32, 0.1, 0.1], [0, -0.92, 2.1, 0.3]]
     case 'floor': case 'beams': case 'roof': case 'cover': case 'door': case 'steps': case 'bed of leaves': case 'fish trap': return []
+    case 'own': return inTheWay(b) ? [[0, 0, D.w, D.d]] : []
     default: return [[0, 0, D.w, D.d]]
   }
 }
@@ -160,7 +163,7 @@ export const treeNear = (x: number, z: number, more = 1.5) => treesNear(x, z, 4)
 export function standOf(b: Built, me?: { x: number; z: number }): Pt {
   const D = design(b.what), h: Home = { id: '', kind: D.part ?? 'house', parts: [], x: b.x, z: b.z, turn: b.turn }
   if (b.site) return h.kind === 'shelter' ? outOf(b, 0, 0.05) : outOf(b, -0.5, HV + 0.7)
-  if (b.what === 'bed of leaves') return [b.x, b.z]
+  if (b.what === 'bed of leaves' || (isOwn(b) && !inTheWay(b))) return [b.x, b.z]
   const v = D.d / 2 + (b.what === 'bridge' ? 0.15 : 0.4), a = outOf(b, 0, v), c = outOf(b, 0, -v), free = walkable([b])
   if (b.what === 'fish trap') { const c = nearestFree(b.x, b.z); return c ? cellPt(c) : [b.x, b.z] }
   if (b.what === 'bridge' && me) return Math.hypot(c[0] - me.x, c[1] - me.z) < Math.hypot(a[0] - me.x, a[1] - me.z) ? c : a

@@ -6,12 +6,15 @@ import { design, standing } from '../shared/made.ts'
 import { type State } from '../shared/state.ts'
 import { air, NO_MIRROR, UNDER, underAir, type Garden, type Quality } from './garden.ts'
 import { Wildlife } from './wildlife.ts'
+import { Wonders } from './wonders.ts'
 import { onBoard } from './things.ts'
 import { Falling } from './falling.ts'
+import { Playthings } from './play.ts'
 import { piece } from './goods.ts'
 import { lying, Parts } from './parts.ts'
 import { Grave } from './grave.ts'
 import { HELD, HOLD, paws } from './paws.ts'
+import { Clothes } from './clothes.ts'
 import { SCALE, EYE_HEIGHT, upright, type Raccoon } from './raccoon.ts'
 
 type V3 = [number, number, number]
@@ -44,6 +47,7 @@ export function lookAt(e: number): Look {
 export class Scene {
   scene = new THREE.Scene()
   raccoon: Raccoon
+  #clothes: Clothes
   #grave = new Grave()
   #r: THREE.WebGLRenderer
   #sky: THREE.ShaderMaterial
@@ -59,6 +63,8 @@ export class Scene {
   #lit = ''
   #wild: Wildlife
   #falling: Falling
+  #wonders: Wonders
+  #play: Playthings
   #asHim = false // the picture is what he sees
   #paws: THREE.Group | undefined // his own ones, only in the picture for him
   #grey = 0
@@ -125,10 +131,13 @@ export class Scene {
     this.scene.add(this.#sun, this.#sun.target, this.#hemi, this.#fill, this.#fill.target)
     this.scene.add(garden.root)
     this.#rain()
-    this.#wild = new Wildlife(this.scene)
+    this.#wild = new Wildlife(this.scene, id => this.#item(id))
     this.#falling = new Falling(this.scene)
+    this.#wonders = new Wonders(this.scene, garden.made.materials)
+    this.#play = new Playthings(this.scene, () => garden.made.materials, () => garden.surface)
     this.#flies = this.#many(new THREE.SphereGeometry(0.013, 6, 5), new THREE.MeshBasicMaterial({ color: 0xffd860 }), Array.from({ length: 60 }, () => ({ p: [this.#rr(-9, 9), this.#rr(0.4, 2.4), this.#rr(-9, 6)], s: [1, 1, 1] })), false)
     this.scene.add(raccoon.root, this.#grave.root)
+    this.#clothes = new Clothes(raccoon, this.scene)
   }
 
   // The world must look the same in each window, so the scenery uses its own fixed random numbers.
@@ -173,7 +182,7 @@ export class Scene {
     this.#sky.uniforms.t!.value = (now / 1000) % 1000
     if (key === this.#lit) return
     this.#lit = key
-    this.#garden.season(y, wind(now), this.#r)
+    this.#garden.season(y, wind(now, life), this.#r)
     this.#grey = grey
     const L = lookAt(s.elevation), dim = 0.12 + 0.88 * Math.min(1, Math.max(0, (s.elevation + 8) / 14))
     if (grey) { // clouds: less colour, less sun, more light from all sides
@@ -244,14 +253,17 @@ export class Scene {
     this.#follow(camera)
     this.raccoon.mirrored(all || this.#garden.reflects(this.raccoon.root.position.x, this.raccoon.root.position.z, camera))
     this.#garden.sources.update(s, now, camera)
+    this.#garden.old.update(s, now, camera, all)
     if (this.#paws) this.#paws.visible = false
-    this.#garden.made.update(s, now, t, this.#night, camera.position, this.raccoon.root, this.raccoon.paw, this.raccoon.raised, this.raccoon.between, !this.#asHim)
+    this.#garden.made.update(this.#clothes.update(s, dt, !this.#asHim), now, t, this.#night, camera.position, this.raccoon.root, this.raccoon.paw, this.raccoon.raised, this.raccoon.between, !this.#asHim)
     this.raccoon.span = this.#garden.made.span
     const wet = rainAt(now, s)
     this.#drops.visible = wet > 0.02
-    air.year.value.z = wind(now); air.year.value.w = frost(now, s)
+    air.year.value.z = wind(now, s); air.year.value.w = frost(now, s)
     this.#wild.update(s, now, camera)
+    this.#wonders.update(s, now, camera)
     this.#falling.update(s, now, camera, this.#r.domElement.height / 2)
+    this.#play.update(s, now, camera.position, this.raccoon.paw)
     const drops = this.#drops.material.uniforms
     drops.t!.value = t % 1000; drops.c!.value.copy(camera.position); drops.k!.value = wet
     this.#fill.position.copy(camera.position)
@@ -267,7 +279,8 @@ export class Scene {
     }
     s.items.forEach(it => {
       let o = this.#items.get(it.id)
-      if (!o) this.#items.set(it.id, o = isFruit(it.id) ? this.#garden.fruit() : this.#wild.thing(it.id) ?? this.#item(it.id))
+      if (!o) this.#items.set(it.id, o = isFruit(it.id) ? this.#garden.fruit() : this.#garden.old.thing(it.id) ?? this.#wild.thing(it.id) ?? this.#item(it.id))
+      if (this.#play.carries(s, it.id, o, now, this.raccoon.paw)) return
       const held = s.holding === it.id, parent = held ? this.raccoon.paw : this.scene
       if (o.parent !== parent) parent.add(o)
       if (held) { // it stands upright on his palm
@@ -280,7 +293,7 @@ export class Scene {
     })
     for (const [id, o] of this.#items) if (!s.items.some(i => i.id === id)) { o.removeFromParent(); this.#items.delete(id); if (!isFruit(id)) o.traverse(m => { if (m instanceof THREE.Mesh) m.geometry.dispose() }) }
     // Trees stand still: a new shadow map only when the sun or the body moves, and then not in each frame.
-    const p = this.raccoon.root.position, key = `${p.x.toFixed(2)},${p.z.toFixed(2)},${a.kind},${s.holding},${this.#garden.made.changed},${this.#garden.made.hearth.changed},${this.#garden.sources.changed},${this.#garden.land.all.size}`
+    const p = this.raccoon.root.position, key = `${p.x.toFixed(2)},${p.z.toFixed(2)},${a.kind},${s.holding},${this.#garden.made.changed},${this.#garden.made.hearth.changed},${this.#wonders.changed},${this.#play.changed},${this.#garden.sources.changed},${this.#garden.old.changed},${this.#garden.land.all.size}`
     this.#garden.shadows = key !== this.#shadow.key && this.#shadow.frame <= 0
     if (this.#garden.shadows) { this.#shadow = { key, frame: 5 }; this.#r.shadowMap.needsUpdate = true }
     this.#shadow.frame--

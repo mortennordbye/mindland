@@ -6,10 +6,12 @@
 import { HOUR, hourOf } from './clock.ts'
 import { areaAt, blocked, connected, findPath, ground, height, numbers, treesNear, WATER, waterNear, type Pt, type Tree } from './land.ts'
 import { homesOf, level, outOf, roofed, TOP } from './made.ts'
+import { atPool } from './play.ts'
 import { lightHours, rainAt, yearAt } from './seasons.ts'
 import { poseAt, SPEED, type State } from './state.ts'
 import { openedLand, terrain, type Terrain } from './terrain.ts'
 import { chance } from './weather.ts'
+import type { Beasts } from './beasts.ts'
 
 export type Letter = { at: number; from: string; text: string }
 export type HogDoes = 'walk' | 'sniff' | 'eat' | 'drink' | 'look' | 'sit' | 'ball' | 'den'
@@ -31,6 +33,7 @@ export type Wild = {
   answers: { at: number; text: string }[] // his own letters
   news: { at: number; text: string }[] // what he has not been told yet
   told: Record<string, number>; noticed: number[] // when he noticed what
+  beasts?: Beasts // the magpie, the fox, the squirrel and the mouse: see beasts.ts. An older life gets them when the world starts
 }
 
 // ---- the birds
@@ -110,6 +113,8 @@ export function seat(s: State, i: number, n: number): Perch | null {
   const fed = s.wild.fed.findLast(f => f.at < t && t - f.at < 10 * 60_000)
   if (fed && i < 4 && ground(fed.x, fed.z) > WATER) { const a = i * 1.6 + 0.5, x = fed.x + Math.cos(a) * 0.45, z = fed.z + Math.sin(a) * 0.45; return { ...tall(x, z, 0), on: 'on the grass', low: true } }
   if (chance(k, 21) < 0.35) return null
+  const pool = atPool(s.play, i, n, t)
+  if (pool) return { ...tall(pool.x, pool.z, 0), on: 'on the ground', low: true }
   const him = s.wild.roam?.findLast(r => r.at < t)
   if (him && him.far) {
     for (let j = 0; j < 4; j++) { // each bird has its own side of him

@@ -11,6 +11,10 @@ import type { Seen } from './seen.ts'
 import type { Homeland } from './terrain.ts'
 import type { Habits } from './habits.ts'
 import { dread, type Scar } from './scar.ts'
+import { frailOf, isOwn } from './own.ts'
+import type { Burn, HandState, Hid, Sky } from './hand.ts'
+import type { Play } from './play.ts'
+import { airs, clothed, OVER, restsOn, wearing, type Worn } from './clothes.ts'
 
 export const SPEED = 0.55 // metres each second
 export type Item = { id: string; name: string; x: number; z: number; on?: string; slot?: number; came?: number; mine?: true; what?: string } // came: when it arrived. mine: he picked it up, so it stays. what: which food it is, when it is no fruit
@@ -24,7 +28,7 @@ export type Activity =
   | { kind: 'wash' | 'drink' | 'water' | 'draw'; start: number; until: number }
   | Making
 /** What comes of a try when the time is over. */
-export type Then = { good?: Record<string, number>; fire?: { id?: string; x: number; z: number; hours: number }; dish?: Dish; row?: Crop | ''; hurt?: number; event: string; skill?: Skill; much?: number; key?: string }
+export type Then = { good?: Record<string, number>; fire?: { id?: string; x: number; z: number; hours: number }; dish?: Dish; row?: Crop | ''; hurt?: number; own?: Built; event: string; skill?: Skill; much?: number; key?: string }
 /** Work with the paws. What comes out of it is written here, so that a restart keeps it. rate: hours of work done in one hour. */
 export type Making = { start: number; until: number } & (
   | { kind: 'gather'; what: string; many: number; old?: number; wet?: number }
@@ -71,6 +75,7 @@ export type State = {
   made: number // how many things he ever built
   carry: Goods // in his paws, and in the basket that he carries
   heaps: Heap[]
+  wears?: Worn | undefined // the cloak on his body
   taken: Taken // what he took of what grows and lies there
   trees: Record<string, { at: number; left: number }> // the trees that he cut, by their place: when, and how often he can cut there still
   used: Record<string, number> // how worn his tools are, 0 to 1
@@ -96,7 +101,12 @@ export type State = {
   back: Scar[] // the times when he came back from death. A small fear of it stays
   glow: number // until when a warmth stays in him, whatever the air is like, or 0
   habits: Habits // what he does often, and what the body does alone
+  play?: Play // what floats, rolls and flies, his towers, dams and holes. Not there before his first play
   time: 8 // hours in one of his days
+  sky?: Sky[] // weather and wonders that were sent for a time. This and the next three: see shared/hand.ts
+  burns?: Burn[] // things that burn where no hearth is
+  hid?: Hid[] // things that lie under leaves
+  hand?: HandState // what the hand of the owner did. Only the page behind the scenes has it
   began: 'with nothing' // an older world had a house from the start, and is refused
 }
 /** Why his mind cannot act: the program was off, the money of the day is used, Claude does not answer, or something here is broken. */
@@ -151,28 +161,27 @@ const FRAIL: Record<string, number> = { leaves: 3, fern: 1.7, grass: 1.3, reed: 
 const OUTSIDE = new Set(['frame', 'cover', 'roof', 'wall', 'door', 'beams', 'bed of leaves', 'fence', 'floor'])
 /** The warmth that stays in him after the guardian angel: some degrees, and it goes away slowly in its last hours. */
 const glowAt = (s: State, t: number) => 14 * Math.min(1, Math.max(0, ((s.glow ?? 0) - t) / (12 * HOUR)))
-/** The bed or the mat that he sits on. seat: what he sat down on. */
-export const restsOn = (s: Pick<State, 'built'>, p: { x: number; z: number }, seat?: string): Built | undefined => s.built.find(b => (b.what === 'bed' || b.what === 'bed of leaves') && !b.held && b.left < b.work && (seat ? b.id === seat : distanceTo(b, p.x, p.z) < 0.9))
 /** What is round him at one moment, for his body. */
 export function roundAt(s: State, t: number, p: { x: number; z: number }): Round {
-  const a = s.activity, asleep = a.kind === 'sleep', e = exposure(s.built, p.x, p.z), on = asleep ? (a.on ? s.built.find(b => b.id === a.on) : undefined) : a.kind === 'rest' ? restsOn(s, p, a.on) : undefined, y = yearAt(t, s), scars = s.back ?? []
-  const n = needs(s, t)
+  const a = s.activity, asleep = a.kind === 'sleep', e = exposure(s.built, p.x, p.z), on = a.kind === 'rest' ? restsOn(s, p, a.on) : asleep && a.on ? s.built.find(b => b.id === a.on) : undefined, y = yearAt(t, s), scars = s.back ?? []
+  const sky = s.sky?.length && (s.body.warm < 40 || s.body.sick || s.body.health < 60) ? { born: s.born, away: s.away } : s // weather that was sent never comes to a weak body
+  const n = needs(s, t), cloth = clothed(s, p, !on && !e.floor)
   return {
     // In winter his fur is thicker, but it does not take all of the cold away.
-    air: glowAt(s, t) + degreesAt(t, s) - 0.5 * Math.min(0, y.warm + 1), rain: wetnessAt(t, s) * e.rain, wind: windAt(t) * e.wind, fire: nearFire(s.fires, [p.x, p.z], t, e.home?.kind === 'house' && e.wind < 0.5), roof: 1 - e.rain, walls: 1 - e.wind,
-    bed: on ? (on.what === 'bed' ? 8 : 7) * Math.min(1, 0.4 + quality(on)) * (on.left > 0 ? done(on) : 1) : e.floor ? 1.5 : 0, asleep, still: a.kind === 'rest', busy: ['walk', 'gather', 'work', 'apart', 'try'].includes(a.kind), dirty: n.clean <= 0, tired: n.sleep <= 0, dark: !isLight(t, s), most: mostHealth(s, t), ...(scars.length > 0 && { dread: dread(scars, s.body, t) }),
+    air: glowAt(s, t) + degreesAt(t, sky) - 0.5 * Math.min(0, y.warm + 1), rain: wetnessAt(t, sky) * e.rain, wind: windAt(t, sky) * e.wind, fire: nearFire(s.fires, [p.x, p.z], t, e.home?.kind === 'house' && e.wind < 0.5), roof: 1 - e.rain, walls: 1 - e.wind,
+    bed: on ? (on.what === 'bed' ? 8 : 7) * Math.min(1, 0.4 + quality(on)) * (on.left > 0 ? done(on) : 1) : e.floor ? 1.5 : 0, asleep, still: a.kind === 'rest', busy: ['walk', 'gather', 'work', 'apart', 'try'].includes(a.kind), dirty: n.clean <= 0, tired: n.sleep <= 0, dark: !isLight(t, s), most: mostHealth(s, t), ...(scars.length > 0 && { dread: dread(scars, s.body, t) }), ...cloth,
   }
 }
 /** What lies loose under the open sky: the days until a quarter of it is gone. Under a roof or in a box it stays. */
 const LIES: Record<string, number> = { leaves: 5, grass: 5, fern: 5, reed: 10, bark: 16, vine: 16, stick: 16, pole: 40, log: 60, board: 40 }
 const HALF_OLD = 0.7, SMELLS = 5
 /** Food gets old, faster when it is wet and slower where it is cool and dark. Wood and leaves get wet and dry again. */
-function age(g: Goods, h: number, rain: number, dry: number, cool: number, gone: string[], open = 0): Goods {
+function age(g: Goods, h: number, rain: number, dry: number, cool: number, gone: string[], open = 0, cloth = dry): Goods {
   const out: Goods = {}
   for (const [k, b] of Object.entries(g)) {
-    const keeps = stuff(k)?.keeps, wet = Math.min(1, Math.max(0, b.wet + h * (rain > 0.05 ? 1.2 * rain : -dry))), lasts = LIES[k], old = keeps ? b.old + (h / keeps) * cool * (1 + wet) : lasts && open > 0.5 ? b.old + (HALF_OLD * h) / (24 * lasts) : keeps || lasts ? b.old : 0
+    const keeps = stuff(k)?.keeps, wet = Math.min(1, Math.max(0, b.wet + h * (rain > 0.05 ? 1.2 * rain : OVER[k] ? -cloth : -dry))), lasts = LIES[k], old = keeps ? b.old + (h / keeps) * cool * (1 + wet) : lasts && open > 0.5 ? b.old + (HALF_OLD * h) / (24 * lasts) : keeps || lasts || OVER[k] ? b.old : 0
     if (keeps && old >= 1) gone.push(k)
-    else if (!keeps && old >= HALF_OLD) { const n = b.n - Math.ceil(b.n / 4); if (n > 0) out[k] = { n, old: 0, wet } } // a part of what lies in the weather goes back into the ground
+    else if (!keeps && !OVER[k] && old >= HALF_OLD) { const n = b.n - Math.ceil(b.n / 4); if (n > 0) out[k] = { n, old: 0, wet } } // a part of what lies in the weather goes back into the ground
     else out[k] = { n: b.n, old, wet }
   }
   return out
@@ -192,11 +201,11 @@ export function held(s: State, now: number): State {
 export function live(s: State, now: number): State {
   if (s.waits && !s.died) return held(s, now)
   const b = { ...s.body }, rows = s.rows.map(r => r && { ...r }), fires = s.fires.map(f => ({ ...f })), news: string[] = []
-  let { carry, heaps } = s, weather = 0, poured = 0
+  let { carry, heaps, wears } = s, weather = 0, poured = 0
   if (now - b.at > 72 * HOUR) b.at = now - 72 * HOUR // the world stood still
   if (b.at >= now) return s
   while (b.at < now) {
-    const step = Math.min(STEP, now - b.at), t = (b.at += step), h = step / HOUR, wetness = wetnessAt(t, s), a = s.activity, snow = snowfall(t, s), gale = windAt(t), air = degreesAt(t, s)
+    const step = Math.min(STEP, now - b.at), t = (b.at += step), h = step / HOUR, wetness = wetnessAt(t, s), a = s.activity, snow = snowfall(t, s), gale = windAt(t, s), air = degreesAt(t, s)
     for (const f of fires) if (f.until > t && (wetness > 0.05 || snow > 0.1)) f.until = Math.max(t, f.until - step * 5 * Math.max(wetness, 0.3 * snow) * exposure(s.built, f.x, f.z).rain) // a large fire lives through a shower
     const p = a.kind === 'walk' || a.kind === 'sleep' ? poseAt(s, t) : s, asleep = a.kind === 'sleep', still = a.kind === 'rest' || asleep, now_ = { ...s, body: b, fires }, r = roundAt(now_, t, p)
     if (!s.died) bodyStep(b, r, h, t)
@@ -210,9 +219,10 @@ export function live(s: State, now: number): State {
     }
     poured += h * (0.9 * wetness - 0.006) // into a basin. The sun takes a little of it
     weather += h * (0.0006 + 0.012 * wetness + 0.022 * Math.max(0, gale - 0.45) + 0.004 * snow)
-    carry = age(carry, h, r.rain, 0.1 + 0.5 * r.fire, 1, news)
+    carry = age(carry, h, r.rain, 0.1 + 0.5 * r.fire, 1, news, 0, airs(r.fire, r.roof, air, r.dark))
+    if (wears && !s.died) wears = wearing(wears, h, r.rain, airs(r.fire, r.roof, air, r.dark))
     heaps = heaps.map(o => {
-      const e = o.in ? { rain: 0 } : exposure(s.built, o.x, o.z), gone: string[] = [], has = age(o.has, h, wetness * e.rain, 0.07 + 0.4 * nearFire(fires, [o.x, o.z], t), (o.in ? 0.5 : 1) * (air < 3 ? 0.35 : air < 9 ? 0.7 : 1), gone, o.in ? 0 : e.rain)
+      const e = o.in ? { rain: 0 } : exposure(s.built, o.x, o.z), gone: string[] = [], hot = nearFire(fires, [o.x, o.z], t), has = age(o.has, h, wetness * e.rain, 0.07 + 0.4 * hot, (o.in ? 0.5 : 1) * (air < 3 ? 0.35 : air < 9 ? 0.7 : 1), gone, o.in ? 0 : e.rain, airs(hot, 1 - e.rain, air, r.dark))
       if (Math.hypot(o.x - p.x, o.z - p.z) < SMELLS) news.push(...gone.map(k => `${k}\u0001${(o.in && s.built.find(b => b.id === o.in)?.name) || 'heap'}`)) // nobody smells it from far away
       return { ...o, has }
     }).filter(o => Object.keys(o.has).length)
@@ -225,13 +235,14 @@ export function live(s: State, now: number): State {
   }
   const built = weather < 1e-9 ? s.built : s.built.map(o => {
     if (o.what === 'stone basin' && !o.held && o.left <= 0) return { ...o, water: Math.min(1, Math.max(0, (o.water ?? 0) + poured * (poured > 0 ? exposure(s.built, o.x, o.z).rain : 1))) }
+    if (isOwn(o) && !o.held) return { ...o, wear: Math.min(0.95, o.wear + weather * frailOf(o, FRAIL) * exposure(s.built, o.x, o.z).rain) }
     if (!OUTSIDE.has(o.what) || o.held) return o
     const m = o.mix.cover ?? o.mix.fill ?? Object.values(o.mix)[0], under = o.what === 'bed of leaves' || o.what === 'floor' ? exposure(s.built, o.x, o.z).rain : 1
     return { ...o, wear: Math.min(0.95, o.wear + weather * (FRAIL[m?.of ?? ''] ?? 0.4) * under) }
   })
   const bad = news.map(k => (k.includes('\u0001') ? rotten(k.split('\u0001')[0]!, `in the ${k.split('\u0001')[1]}`) : rotten(k, 'in your paws')))
   // A mood goes to where the bars are, in about half a day. What happens can push it away from there.
-  const next = { ...s, body: b, rows, fires, carry, heaps, built, ...(bad.length && { news: [...s.news, ...bad].slice(-6) }) }
+  const next = { ...s, body: b, rows, fires, carry, heaps, ...(wears && { wears }), built, ...(bad.length && { news: [...s.news, ...bad].slice(-6) }) }
   if (s.died) return next
   const n = needs(next, now), gone = Math.max(0, now - s.mood.at) / HOUR
   return { ...next, mood: { at: now, level: n.happy + (s.mood.level - n.happy) * Math.exp(-gone / 5) } }

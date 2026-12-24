@@ -1,9 +1,12 @@
+import { Clothes } from './clothes.ts'
+import { restsOn } from '../shared/clothes.ts'
 import { EventEmitter } from 'node:events'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { addLine, save, unsaved } from './keep.ts'
 import { around } from './around.ts'
 import { bare, howFar, inTheWay, sideOf, wayTo } from './sights.ts'
+import { lostAt, unwrap } from './hand.ts'
 import { drankAt, freshSeen, isLandmark, knownPlaces, looked, MOST_OWN, namePlace, placeCalled, standAt } from '../shared/seen.ts'
 import { materialOf, amountAt, sourcesNear } from '../shared/nature.ts'
 import { behindTree, blocked, findPath, lookAhead, numbers, treesNear, Walk, waterNear, type Grid, type Place, type Pt, type Work } from '../shared/land.ts'
@@ -31,8 +34,9 @@ import { distanceTo, homeAt, homesOf, placesOf, walkable } from '../shared/made.
 import { plainOf, STUFF, stuff, stuffIn } from '../shared/craft.ts'
 import { ends, freshBody, spared } from '../shared/body.ts'
 import { inside, type Heart } from '../shared/senses.ts'
-import { Making } from './making.ts'
-import { ASLEEP, awakeHours, BURSTS, cutShort, DROPS, FAILED, feelingOf, funAt, held, live, LOW, needs, pathLength, PER_SLEEP, poseAt, reliefHours, rested, roundAt, SPEED, STARTLED, STEP, walkEnd, whyNow, wideAwake, type Item, type Row, type State, type Stroke, type Waits, restsOn } from '../shared/state.ts'
+import { Making, type Body } from './making.ts'
+import { lived, Stories } from './stories.ts'
+import { ASLEEP, awakeHours, BURSTS, cutShort, DROPS, FAILED, feelingOf, funAt, held, live, LOW, needs, pathLength, PER_SLEEP, poseAt, reliefHours, rested, roundAt, SPEED, STARTLED, STEP, walkEnd, whyNow, wideAwake, type Item, type Row, type State, type Stroke, type Waits } from '../shared/state.ts'
 
 const REACH = 1.3, RISES = 900 // so long he needs to get up from the grass
 /** How each sleep begins in what happened. */
@@ -50,7 +54,7 @@ const HOME_WORDS = /^((?!bird)\w+ ){0,2}(home|house|hut|shelter|cabin|den|roof|l
 const GONE_SOON = 5 * HOUR // when his belly is empty again so soon after a meal, he feels that the meal was small
 const KNOWS_AFTER = 4 * HOUR // so long after a new food he knows that it did not harm him
 const CHILLED = 12 // of his warmth: this wakes him
-const SHIVERS = 35, WARMS = 4 // so cold that he cannot sit still, and how much warmer he must get to stay
+const SHIVERS = 35, WARMS = 1 // so cold that he cannot sit still, and how much warmer he must get to stay
 const WET = 0.4, SOAKED = 0.6 // of his fur: he feels that he is wet, and rain that falls on him wakes him
 /** What the weather did to him in his sleep. It stands in what happened, so the state needs no field for it. */
 const FELL = /^Slept in the (rain|snow)$/
@@ -115,6 +119,8 @@ export class World extends EventEmitter {
   pauses = false // on at a start, and later when the computer itself can fall asleep. A test that sets the clock forward has it off
   /** Building, cooking, writing and the rest of the work with the paws. */
   readonly making: Making
+  /** The places with a story, and what he does there. */
+  readonly stories: Stories
   habits!: HabitKeeper
   mortal = true // off when he has no mind: the body that moves by chance cannot look after his life. Then nothing harms him, and he gets no older
   busy = false // his mind has a thought, or does what it decided
@@ -130,10 +136,13 @@ export class World extends EventEmitter {
     mkdirSync(dir, { recursive: true })
     this.#dir = dir
     const w = this
-    this.making = new Making({
-      get state() { return w.state }, now: () => w.now(), changed: e => w.changed(e), heavy: () => w.making.held()?.name ?? '', blocked: (x, z) => walkable(w.state.built).blocked(x, z), face: p => w.#face(p),
+    const body: Body = {
+      get state() { return w.state }, now: () => w.now(), changed: e => w.changed(e), heavy: () => w.making.heavy(), blocked: (x, z) => walkable(w.state.built).blocked(x, z), face: p => w.#face(p),
       start: a => { w.state.activity = a; w.#arm(); w.changed() }, proud: n => w.#proud(n), touch: n => w.#touch(n), enjoy: (n, m) => w.#enjoy(n, m),
-    }, dir)
+    }
+    this.making = new Making(body, dir)
+    this.stories = new Stories(body, this.making.tries)
+    this.making.wall = () => this.stories.draws()
     this.#file = join(dir, 'world.json')
     this.state = agree(dir, this.#load())
     this.#go()
@@ -205,6 +214,7 @@ export class World extends EventEmitter {
       }
     }
     const s = JSON.parse(text) as State
+    s.land.clear ??= lived(s) // before the places with a story come into his land for the first time
     openLand(s.land)
     s.watched = false // no window is open yet
     return { ...this.#fresh(), ...s, body: { ...freshBody(this.now()), ...s.body } }
@@ -263,7 +273,7 @@ export class World extends EventEmitter {
         this.#arm()
       }
     }
-    if (a.kind === 'rest' && !a.deep && this.state.activity === a && free && b.warm < SHIVERS && !b.sick && stepOf(this.state) === 'well' && at - a.start >= HOUR / 6 && a.until - at > MINUTE && b.warm - (this.#began ?? b.warm) < WARMS) { // who shivers does not sit still for long, if it does not get better
+    if (a.kind === 'rest' && !a.deep && this.state.activity === a && free && b.warm < SHIVERS && !b.sick && stepOf(this.state) === 'well' && at - a.start >= HOUR / 6 && a.until - at > MINUTE && b.warm - (this.#satAt(a.start) ?? -Infinity) < WARMS) { // who shivers does not sit still for long, if it does not get better
       a.until = at
       this.#byItself = 'You shivered, and you could not sit still any longer.'
       this.#arm()
@@ -274,10 +284,10 @@ export class World extends EventEmitter {
     this.making.tries.traps()
   }
   /** He gets up and is still cold: he feels what the rest did for him. */
-  #satCold(on?: string) {
-    const b = this.state.body, more = b.warm - (this.#began ?? b.warm)
-    if (this.#began === undefined || b.warm >= 45 || b.sick) return
-    const how = more > WARMS ? 'You are warmer than when you sat down, but you are still cold.' : `You are ${more < -1 ? 'colder than' : 'as cold as'} when you sat down.${on ? ` Less of the cold came up from the ground through the ${on}, but ${b.wet > 0.3 ? 'your fur is wet' : 'the air is cold'}.` : ''}`
+  #satCold(was: number | undefined, on?: string) {
+    const b = this.state.body, more = b.warm - (was ?? b.warm)
+    if (was === undefined || b.warm >= 45 || b.sick) return
+    const how = more >= WARMS ? `You are ${more < 5 ? 'a little ' : ''}warmer than when you sat down, but you are still cold.` : `You are ${more < -1 ? 'colder than' : 'as cold as'} when you sat down.${on ? ` Less of the cold came up from the ground through the ${on}, but ${b.wet > 0.3 ? 'your fur is wet' : 'the air is cold'}.` : ''}`
     this.#byItself = `${this.#byItself} ${how}`.trim()
   }
   /** Rain or snow falls on him while he sleeps. It wakes him when his fur gets really wet, and not again in the same rain: then it is wet already. */
@@ -332,8 +342,9 @@ export class World extends EventEmitter {
   /** Where he sleeps when nothing keeps him: his bed, else his home. */
   #nest(): Place | undefined { const all = placesOf(this.state), bed = this.state.built.find(b => (b.what === 'bed' || b.what === 'bed of leaves') && !b.held && b.left <= 0), home = homesOf(this.state.built)[0]; return bed ? all.find(p => p.at[0] === bed.x && p.at[1] === bed.z) : home && all.find(p => p.at[0] === home.x && p.at[1] === home.z) }
   /** What he saw since the last look goes into what he knows. */
-  #seeing() { const now = this.now(); this.state.seen = looked(this.state, this.#looked, now); this.#looked = now }
-  #began?: number // how warm he was when he sat down
+  #seeing() { const now = this.now(); this.state.seen = looked(this.state, this.#looked, now); this.#looked = now; this.stories.pass() }
+  #sat?: { start: number; warm: number } // how warm he was when he sat down. After a new start of the program nobody knows it
+  #satAt(start: number) { return this.#sat?.start === start ? this.#sat.warm : undefined }
   #beat() { this.#pulse = this.clock.after(STEP, () => { this.#live(); this.changed(); this.#beat() }) }
 
   save() { save(this.#file, this.state) }
@@ -415,7 +426,7 @@ export class World extends EventEmitter {
     if (a.kind === 'walk') {
       const p = poseAt(this.state, walkEnd(a) + 1)
       Object.assign(this.state, { x: p.x, z: p.z, heading: p.heading, activity: { kind: 'idle' } })
-      if (pathLength(a.path) > 1) this.#scout()
+      if (pathLength(a.path) > 1) { this.#scout(); this.making.tries.play.walked(a.path, a.start) }
       if (a.relief) {
         const now = this.now()
         const [tree] = treesNear(p.x, p.z, 6).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - a.trunk - Math.hypot(b.x - p.x, b.z - p.z) + b.trunk)
@@ -441,7 +452,7 @@ export class World extends EventEmitter {
       this.changed(`Walked to ${none ? `where ${a.to} ${/s$/.test(a.to) && !/grass$/.test(a.to) ? 'were' : 'was'}` : a.to}`)
     } else if (a.kind === 'rest') {
       if (a.deep) this.state = sleptThrough(this.state, a.start, this.now()) // nobody was there to act for him
-      this.#satCold(restsOn(this.state, this.state, a.on)?.name)
+      this.#satCold(this.#satAt(a.start), restsOn(this.state, this.state, a.on)?.name)
       this.state.activity = { kind: 'idle' }
       if (a.on) this.making.sat(a.on)
       this.changed('Stood up again')
@@ -569,6 +580,10 @@ export class World extends EventEmitter {
 
   walkTo(target: string): string {
     target = bare(target)
+    const trail = this.stories.way(target)
+    if (trail) return this.#walk(trail.to, trail.name, trail.face)
+    const lost = lostAt(this.state, target)
+    if (lost) return this.#walk(lost, `the place where the ${target} was`)
     const home = this.#homeCalled(target), place = this.place(target) ?? home
     if (place === home && home) target = home.name
     const item = this.state.items.find(i => i.name === target && i.id !== this.state.holding)
@@ -595,7 +610,7 @@ export class World extends EventEmitter {
   }
 
   lookAt(target: string): string {
-    const seen = this.wild.look(bare(target))
+    const seen = this.stories.look(bare(target)) ?? this.wild.look(bare(target))
     if (typeof seen === 'string') return seen
     if (Math.hypot(seen.at[0] - this.state.x, seen.at[1] - this.state.z) > 0.1) this.#face(seen.at)
     this.changed()
@@ -614,6 +629,7 @@ export class World extends EventEmitter {
     return n < 3 ? says : `${says} You have ${act === 'look' ? 'looked' : 'tried'} more than once already today, and it was the same.`
   }
 
+  acts(a: State['activity']) { this.state.activity = a; this.#arm(); this.changed() }
   offer(animal: string): string { return this.wild.offer(animal, REACH) }
   readLetter(): string { return this.#box() ?? this.wild.read() }
   writeLetter(text: string): string { return this.#box() ?? this.wild.write(text) }
@@ -675,7 +691,7 @@ export class World extends EventEmitter {
    *  ms: so much time is free. */
   stroll(ms: number): boolean {
     const s = this.state, now = this.now(), n = needs(s, now)
-    if (s.activity.kind !== 'idle' || this.alone || s.died || s.waits || s.unheard.length || s.body.sick || stepOf(s) !== 'well' || n.sleep < 15 || s.built.some(b => b.held) || homeAt(s.built, s.x, s.z)) return false
+    if (s.activity.kind !== 'idle' || this.alone || s.died || s.waits || s.unheard.length || s.body.sick || stepOf(s) !== 'well' || n.sleep < 15 || !!this.making.heavy() || homeAt(s.built, s.x, s.z)) return false
     const land = walkable(s.built), from: Pt = [s.x, s.z], turn = Math.random() < 0.5 ? 1 : -1, way: Pt[] = [from]
     const tempo = 0.55, most = ((ms / 1000 - 2) * tempo * SPEED), size = Math.min(2.6, most / 5) * (0.7 + 0.3 * Math.random()), first = s.heading + turn * (0.3 + 0.6 * Math.random())
     if (size < 0.7) return false
@@ -740,6 +756,8 @@ export class World extends EventEmitter {
   }
 
   pickUp(name: string): string {
+    const hidden = this.stories.pickUp(name)
+    if (hidden) return hidden
     const s = this.state, reach = (i: Item) => Math.hypot(i.x - s.x, i.z - s.z) <= REACH
     const item = s.items.find(i => i.name === name && reach(i)) ?? s.items.find(i => i.name === name)
     const made = item ? undefined : this.making.find(name)
@@ -755,14 +773,20 @@ export class World extends EventEmitter {
     if (first) item.mine = true
     this.#enjoy(item.name, 20)
     this.changed(`Picked up the ${name}`)
-    return `You hold the ${name}.${first ? ` ${textOf(item.id)}` : ''}`
+    return `You hold the ${name}.${first && textOf(item.id) ? ` ${textOf(item.id)}` : ''}${unwrap(this, item)}`
   }
+
+  /** Something is not as it was, and he sees it now. It ends a rest, as all that is rare: see hand.ts. */
+  strange(text: string) { const d = this.state.wild; d.news = [...d.news, { at: this.now(), text }].slice(-6); this.#stir(); this.changed(text) }
 
   /** turn: only for a thing that he built, in degrees. At 0 it faces him. */
   putDown(on?: string, turn = 0): string {
     const s = this.state, item = s.items.find(i => i.id === s.holding)
     if (this.making.held()) return this.making.putDown(turn)
     if (!item) return 'You hold nothing.'
+    const opens = this.stories.putDown(on)
+    if (opens) return opens
+    if (on && /\b(water|pool|stream|river|lake)$/i.test(on) && waterNear(s.x, s.z, REACH)) return this.making.tries.play.float([{ what: item.name, n: 1, item }])
     // A bed is no table, but a small thing can lie at its edge.
     const bed = on ? this.making.find(on) : undefined, by = bed?.what === 'bed of leaves' && Math.hypot(bed.x - s.x, bed.z - s.z) < 3 ? on!.replace(/^the /i, '') : ''
     const place = on && !by && !/^(ground|grass|floor)$/.test(on) ? this.making.surface(on) : undefined
@@ -789,7 +813,7 @@ export class World extends EventEmitter {
     this.state.said = { at: this.now(), text: text.slice(0, 600) }
     this.wild.said(text)
     this.changed(`Said: "${cleanWords(text).slice(0, 200)}"`)
-    return 'You spoke aloud.' // "You said it" looked to him like an answer from somebody
+    return `You spoke aloud.${this.making.tries.play.heard(text)}` // "You said it" looked to him like an answer from somebody
   }
 
   writeDiary(text: string): string {
@@ -809,11 +833,11 @@ export class World extends EventEmitter {
   rest(minutes: number, deep = false): string { // minutes of his day
     const now = this.now(), m = Math.min(Math.max(minutes, 1), 12 * 60), seat = deep ? undefined : this.making.seat()
     this.state.activity = { kind: 'rest', start: now, until: now + m * MINUTE, ...(deep && { deep: true as const }), ...seat }
+    this.#sat = { start: now, warm: this.state.body.warm }
     this.#arm()
-    this.#began = this.state.body.warm
-    const on = seat && this.making.nameOf(seat.on)
-    this.changed(on ? `Sat down on the ${on}` : 'Sat down to rest')
-    return on ? `You rested on the ${on}.` : 'You rested.'
+    const on = seat ? this.making.nameOf(seat.on) : restsOn(this.state, this.state)?.name
+    this.changed(seat ? `Sat down on the ${on}` : 'Sat down to rest')
+    return `You rested${on ? ` on the ${on}` : ''}${Clothes.under(this.state, this.state)}.${Clothes.wet(this.state, this.state)}`
   }
 
   /** His bed is near, but he lies down without it: he feels the ground and knows where the bed is, before he sleeps. One time in an evening, and never when his body is in need. */
@@ -831,7 +855,7 @@ export class World extends EventEmitter {
     const s = this.state, now = this.now()
     const wide = wideAwake(s, now)
     if (wide || rested(s, now)) { // he lies there for a while. Without it each new try is a thought that costs money
-      s.activity = { kind: 'rest', start: now, until: now + STILL * MINUTE }; this.#arm(); this.changed()
+      s.activity = { kind: 'rest', start: now, until: now + STILL * MINUTE }; this.#sat = { start: now, warm: s.body.warm }; this.#arm(); this.changed()
       return `You lie still with closed eyes, but no sleep comes. You ${wide ? 'are wide awake' : 'have slept enough'}.`
     }
     const bed = this.making.beside('bed') ?? this.making.beside('bed of leaves') ?? s.built.find(b => b.what === 'bed of leaves' && !b.held && b.left < b.work && distanceTo(b, s.x, s.z) < REACH) // a thin bed is better than none
@@ -843,7 +867,7 @@ export class World extends EventEmitter {
     s.activity = { kind: 'sleep', start: now, until: now + hours * HOUR, bed: !!bed, ...(bed && { on: bed.id }) }
     this.#arm()
     this.changed(bed ? `Went to sleep ${/^mat/.test(bed.name) ? 'on' : 'in'} the ${bed.name}` : homeAt(s.built, s.x, s.z) ? 'Fell asleep on the floor' : 'Fell asleep on the ground')
-    return bed ? 'You slept.' : `You slept on the bare ${homeAt(s.built, s.x, s.z) ? 'floor' : 'ground'}.`
+    return `You slept${bed ? '' : ` on the bare ${homeAt(s.built, s.x, s.z) ? 'floor' : 'ground'}`}${Clothes.under(s, s)}.${Clothes.wet(s, s)}`
   }
 
   /** A piece of fruit that he holds, a bowl from the pot, or what he has and what grows within reach. */
@@ -873,7 +897,7 @@ export class World extends EventEmitter {
     this.#arm()
     this.changed()
   }
-  #atWater() { const p = waterNear(this.state.x, this.state.z, REACH) ?? this.making.basin(); return !!p && (this.#face(p), true) }
+  #atWater() { const p = waterNear(this.state.x, this.state.z, REACH) ?? this.making.basin() ?? this.stories.water(); return !!p && (this.#face(p), true) }
 
   wash(): string {
     if (!this.#atWater()) return 'There is no water within reach.'
@@ -907,7 +931,7 @@ export class World extends EventEmitter {
     s.board = null
     s.drawings = [...s.drawings, drawing].slice(-KEEP_DRAWINGS)
     this.#work('draw')
-    return `You drew a picture. It ${s.drew ? 'lies' : 'is on the drawing board'} in front of you.`
+    return `You drew a picture. It ${s.drew?.on === 'rock' ? 'is on the rock' : s.drew ? 'lies' : 'is on the drawing board'} in front of you.`
   }
 
   /** He gives a place a name. undefined: it is not a place that he knows. */

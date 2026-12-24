@@ -17,7 +17,7 @@ const ASLEEP = 0.6 // in his sleep he needs less
 export const SICK_FOR = 40
 
 /** What is round him at one moment. air: what the skin feels, in degrees. fire: 0 to 1, how near. bed: how much a bed keeps the cold of the ground away, in degrees. */
-export type Round = { air: number; rain: number; wind: number; fire: number; roof: number; walls: number; bed: number; asleep: boolean; still: boolean; dirty: boolean; tired: boolean; dark?: boolean; most?: number; dread?: number; busy?: boolean } // busy: he walks or works, and that warms him. most: the health that his age allows. dread: 0 to 1, a fear without a reason that he knows, see scar.ts
+export type Round = { air: number; rain: number; wind: number; fire: number; roof: number; walls: number; bed: number; asleep: boolean; still: boolean; dirty: boolean; tired: boolean; dark?: boolean; most?: number; dread?: number; over?: number; shed?: number; lee?: number; busy?: boolean } // busy: he walks or works, and that warms him. over: degrees that a blanket or a cloak gives. shed, lee: how much rain and wind it keeps off, see clothes.ts. most: the health that his age allows. dread: 0 to 1, a fear without a reason that he knows, see scar.ts
 type How = Pick<Round, 'asleep' | 'still' | 'dirty' | 'tired' | 'most'>
 export type Why = 'thirst' | 'hunger' | 'cold' | 'illness' | 'wound' | 'no sleep' | 'dirt' | 'age' | 'rest' | 'warmth and food'
 /** perHour: points of health in one hour. words: what he feels of it, or empty. */
@@ -60,21 +60,21 @@ export function ends(b: Body, r: How): number {
   return sum < 0 && fade > 0 ? Math.max(0, b.health - HEALTH_ENDS) / -sum + (1 - (b.fade ?? 0)) / fade : Infinity
 }
 
-/** What his skin feels, in degrees: the air, the wind, a roof and walls, the bed and the fire. */
-export const felt = (r: Round) => r.air - 4 * r.wind + 2 * r.roof + 5 * r.walls + (r.asleep ? r.bed - 1.5 : r.still ? SITS * r.bed : 0) + (r.busy ? BUSY : 0) + 26 * r.fire
-/** Who sits or lies awake on his bed has a smaller part of him on it than who sleeps in it. */
-export const SITS = 0.5
+/** What his skin feels, in degrees: the air, the wind, a roof and walls, the bed, what lies over him and the fire. */
+export const felt = (r: Round) => r.air - 4 * r.wind * (1 - (r.lee ?? 0)) + (r.over ?? 0) + 2 * r.roof + 5 * r.walls + (r.asleep ? r.bed - 1.5 : r.still ? SITS * r.bed : 0) + (r.busy ? BUSY : 0) + 26 * r.fire
 /** Degrees that walking and working give him. Who sits still makes less warmth. */
 export const BUSY = 4
 export const COMFORT = 8
+/** Who sits or lies awake on his bed has a smaller part of him on it than who sleeps in it. */
+export const SITS = 0.5
 
 /** One small step of his body: h hours. */
 export function step(b: Body, r: Round, h: number, t: number): void {
   const add = (k: 'food' | 'water' | 'warm' | 'health', much: number) => { b[k] = Math.min(100, Math.max(k === 'health' ? HEALTH_ENDS : 0, b[k] + much)) }
-  const use = r.asleep ? ASLEEP : 1
+  const use = r.asleep ? ASLEEP : 1, rain = r.rain * (1 - (r.shed ?? 0))
   add('food', (-100 / FOOD_LASTS) * use * h * (b.warm < 30 ? 1.25 : 1)) // the cold eats too
   add('water', (-100 / WATER_LASTS) * use * h)
-  b.wet = Math.min(1, Math.max(0, b.wet + h * (r.rain > 0.05 ? 3.5 * r.rain : r.fire > 0.2 ? -2.5 : r.roof > 0.5 ? -0.7 : -0.45)))
+  b.wet = Math.min(1, Math.max(0, b.wet + h * (rain > 0.05 ? 3.5 * rain : r.fire > 0.2 ? -2.5 : r.roof > 0.5 ? -0.7 : -0.45)))
   add('warm', h * Math.min(35, Math.max(-22, (felt(r) - COMFORT) * (felt(r) > COMFORT ? 3 : 1.7) - (r.fire > 0.3 ? 5 : 14) * b.wet)))
   // Long cold, or fur that stays wet in the cold, makes him ill.
   b.chill = Math.min(1, Math.max(0, b.chill + h * (b.warm < 15 ? 0.14 : b.warm < 35 && b.wet > 0.5 ? 0.06 : -0.08)))
