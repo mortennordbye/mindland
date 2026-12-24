@@ -69,7 +69,7 @@ const hues = new Map<Hue, [number, number, number]>()
 const hueOf = (h: Hue) => { let c = hues.get(h); if (!c) hues.set(h, c = rgb(shapeOf({ one: '', many: '', kg: 1, hue: h }).colour)); return c }
 
 /** One thing that lies in the ground. line: its outline from above, to the left all the way round. rim and foot: the height of its upper and lower edge at each point of the line. */
-export type Laid = { x: number; z: number; how: 'flat' | 'round' | 'wood'; line: Pt[]; rim: number[]; foot: number[]; top: number; colour: [number, number, number]; seed: number; along?: Pt }
+export type Laid = { x: number; z: number; how: 'flat' | 'round' | 'wood'; line: Pt[]; rim: number[]; foot: number[]; top: number; base: number; tilt: Pt; colour: [number, number, number]; seed: number; along?: Pt }
 type Outline = { gx: number; gz: number; how: 'flat' | 'round' | 'wood'; x: number; z: number; r: number; line: Pt[]; kind: string; seed: number; along?: Pt; little?: boolean }
 
 /** What is left of a form on this side of a line. */
@@ -100,6 +100,7 @@ export type Tile = { i: number; j: number; high: Float32Array; normal: Int8Array
 /** A clod or a pebble that lies loose. */
 export type Bit = { x: number; y: number; z: number; size: number; colour: [number, number, number]; seed: number }
 
+const FOOT: readonly Pt[] = [[0, 0], [0.05, 0], [-0.05, 0], [0, 0.05], [0, -0.05]]
 const at = (a: number, b: number) => (b + M) * W + a + M
 const mod = (v: number, n: number) => ((v % n) + n) % n
 export const tileKey = (i: number, j: number) => `${i},${j}`
@@ -126,6 +127,7 @@ export class Changes {
   /** All points that are open, laid or higher and lower than before, for the map. */
   each(f: (x: number, z: number, laid: boolean) => void): void {
     for (const a of this.#areas.values()) for (const [r, laid] of [[a.high, false], [a.laid, true]] as const) for (const k in r) if (laid || Math.abs(a.high[k]!) > 0.03) { const c = k.indexOf(','); f((a.i * N + Number(k.slice(0, c))) * STEP, (a.j * N + Number(k.slice(c + 1))) * STEP, laid) }
+    for (const a of this.#areas.values()) for (const k in a.day) if (!a.high[k] && !a.laid[k]) { const c = k.indexOf(','), x = a.i * N + Number(k.slice(0, c)), z = a.j * N + Number(k.slice(c + 1)); if (this.#open(x, z) > 0.5) f(x * STEP, z * STEP, false) }
   }
 
   /** Another state of one area. It gives the squares that look different now, and only those. gone: the area is not needed any more. */
@@ -139,8 +141,8 @@ export class Changes {
     const before = new Map([...near].map(k => [k, this.#window(...(k.split(',').map(Number) as [number, number]))]))
     if (gone) this.#areas.delete(key); else this.#areas.set(key, a)
     this.version++
-    for (const [r, was] of [[a.high, old?.high], [a.laid, old?.laid], [a.hue, old?.hue]] as [Record<string, unknown>, Record<string, unknown> | undefined][]) { // one more or one less for all squares round a point
-      const to = gone ? {} : r, from = was ?? {}
+    for (const [r, was] of [[a.high, old?.high], [a.laid, old?.laid], [a.hue, old?.hue], [a.day, old?.day]] as [Record<string, unknown> | undefined, Record<string, unknown> | undefined][]) { // one more or one less for all squares round a point
+      const to = gone ? {} : r ?? {}, from = was ?? {}
       for (const [p, q, by] of [[to, from, 1], [from, to, -1]] as const) for (const k in p) if (!(k in q)) this.#mark(a.i * N + Number(k.slice(0, k.indexOf(','))), a.j * N + Number(k.slice(k.indexOf(',') + 1)), by)
     }
     const out: [number, number][] = []
@@ -155,6 +157,7 @@ export class Changes {
 
   #high(gx: number, gz: number): number { const a = this.#area(Math.floor(gx / N), Math.floor(gz / N)); return a ? highAt(a, gx * STEP, gz * STEP) : 0 }
   #laid(gx: number, gz: number): string | undefined { return this.#area(Math.floor(gx / N), Math.floor(gz / N))?.laid[`${mod(gx, N)},${mod(gz, N)}`] }
+  #worked(gx: number, gz: number): boolean { return this.#area(Math.floor(gx / N), Math.floor(gz / N))?.day?.[`${mod(gx, N)},${mod(gz, N)}`] !== undefined }
   /** How open the earth still is, 0 to 1. */
   #open(gx: number, gz: number): number { const d = this.#area(Math.floor(gx / N), Math.floor(gz / N))?.day?.[`${mod(gx, N)},${mod(gz, N)}`]; return d === undefined || !this.today ? 1 : Math.round(openStill(this.today - d) * 20) / 20 }
   #hue(gx: number, gz: number): Hue | undefined { return this.#area(Math.floor(gx / N), Math.floor(gz / N))?.hue[`${mod(gx, N)},${mod(gz, N)}`] }
@@ -183,9 +186,9 @@ export class Changes {
       let some = false
       for (let b = -M, k = 0; b <= SIDE + M; b++) for (let a = -M; a <= SIDE + M; a++, k++) {
         H[k] = this.#high(x + a, z + b); laid[k] = this.#laid(x + a, z + b); hue[k] = this.#hue(x + a, z + b)
-        const open = H[k] && !laid[k] ? this.#open(x + a, z + b) : 1
-        raw[k] = laid[k] ? 1 : open * ease(0.012, 0.075, Math.abs(H[k]!))
-        if (H[k] || laid[k] || hue[k]) { some = true; sign.push(`${k}:${H[k]},${laid[k] ?? ''},${hue[k] ?? ''}${open < 1 ? `,${open}` : ''}`) }
+        const was = !H[k] && !laid[k] && this.#worked(x + a, z + b), open = (H[k] || was) && !laid[k] ? this.#open(x + a, z + b) : 1 // was: it is as high as before, but the grass is gone: he took up what lay there, or closed a hole
+        raw[k] = laid[k] ? 1 : open * (was ? 1 : ease(0.012, 0.075, Math.abs(H[k]!)))
+        if (H[k] || laid[k] || hue[k] || (was && open > 0)) { some = true; sign.push(`${k}:${H[k]},${laid[k] ?? ''},${hue[k] ?? ''}${was || open < 1 ? `,${open}` : ''}`) }
       }
       if (some) {
         // A gap of one point between two changes is trodden down too. Then the edge gets soft.
@@ -238,6 +241,28 @@ export class Changes {
     if (w.any) return this.#surface(w, x, z, i, j)
     const u = x / STEP, v = z / STEP, a = Math.floor(u), b = Math.floor(v), p = u - a, q = v - b
     return (this.point(a, b) * (1 - p) + this.point(a + 1, b) * p) * (1 - q) + (this.point(a, b + 1) * (1 - p) + this.point(a + 1, b + 1) * p) * q
+  }
+
+  /** Where feet stand in the picture: on the stones, the boards and the clods. In metres over the ground that all calculate with, which knows only the points half a metre apart. A foot is wider than a point, so an edge is no sharp step. */
+  feet(x: number, z: number): number {
+    if (this.empty || !this.#window(Math.floor(x / TILE), Math.floor(z / TILE)).any) return 0
+    let sum = 0
+    for (const [a, b] of FOOT) sum += this.#top(x + a, z + b)
+    const u = x / STEP, v = z / STEP, a = Math.floor(u), b = Math.floor(v), p = u - a, q = v - b
+    return sum / FOOT.length - ((this.point(a, b) * (1 - p) + this.point(a + 1, b) * p) * (1 - q) + (this.point(a, b + 1) * (1 - p) + this.point(a + 1, b + 1) * p) * q)
+  }
+  #top(x: number, z: number): number {
+    const i = Math.floor(x / TILE), j = Math.floor(z / TILE)
+    let y = this.drawn(x, z)
+    for (let n = -1; n <= 1; n++) for (let m = -1; m <= 1; m++) { // a stone can lie over the edge of its square
+      if ((m && Math.floor((x + m) / TILE) !== i + m) || (n && Math.floor((z + n) / TILE) !== j + n) || !this.covers(i + m, j + n)) continue
+      for (const o of this.tile(i + m, j + n).laid) {
+        if (Math.abs(o.x - x) > 1 || Math.abs(o.z - z) > 1) continue
+        const r = -outside(o.line, x, z)
+        if (r > 0) y = Math.max(y, o.base + (x - o.x) * o.tilt[0] + (z - o.z) * o.tilt[1] + (o.top - o.base) * (1 - (1 - Math.min(1, r / 0.09)) ** 2))
+      }
+    }
+    return y
   }
 
   /**
@@ -342,8 +367,8 @@ export class Changes {
     const ground = o.line.map(p => h(p[0], p[1])), plane = (x: number, z: number) => { const u = (x - o.x) * ax + (z - o.z) * az, v = -(x - o.x) * az + (z - o.z) * ax; return u * (sa * 0.95 + lean * own(31)) + v * (sb * flat + lean * own(32)) }
     // As high as the ground in the middle of its edge: not on the highest clod and not in the deepest dent.
     const over = ground.map((g, i) => g - plane(...o.line[i]!)).sort((p, q) => p - q), high = Math.max(over[over.length >> 1]!, h(o.x, o.z) - 0.004, over.at(-1)! - (o.how === 'flat' ? 0.012 : 0.035)) + up, base = o.how === 'flat' ? high : Math.max(Math.min(high, over[0]! + 0.3), h(o.x, o.z) + 0.01) // over a bend it goes into the earth at one end
-    const rim = o.line.map(p => base + plane(...p))
-    return { x: o.x, z: o.z, how: o.how, line: o.line, rim, foot: rim.map((y, i) => Math.min(y - 0.05, ground[i]! - 0.05)), top: base + (o.how === 'round' ? 0.35 * o.r * (0.5 + 0.4 * o.seed) : 0), colour: bedOf(o.kind).colour, seed: o.seed, ...(o.along && { along: o.along }) }
+    const rim = o.line.map(p => base + plane(...p)), tilt: Pt = [plane(o.x + 1, o.z), plane(o.x, o.z + 1)]
+    return { x: o.x, z: o.z, how: o.how, line: o.line, rim, foot: rim.map((y, i) => Math.min(y - 0.05, ground[i]! - 0.05)), top: base + (o.how === 'round' ? 0.35 * o.r * (0.5 + 0.4 * o.seed) : 0), base, tilt, colour: bedOf(o.kind).colour, seed: o.seed, ...(o.along && { along: o.along }) }
   }
 
   /** The whole square, ready to draw. The same data always gives the same numbers. */

@@ -15,14 +15,14 @@ import { DAY, HOUR } from '../src/shared/clock.ts'
 import type { Have } from '../src/shared/craft.ts'
 import { BANNED, growsIn, setGrow } from '../src/shared/grow.ts'
 import { dig, type AreaFile, type Grounds } from '../src/shared/ground.ts'
-import { blocked, blockedByLand, connected, findPath, ground, rocksNear, steep, treesNear, water, waterNear, WATER, type Pt } from '../src/shared/land.ts'
+import { blocked, blockedByLand, connected, findPath, ground, height, rocksNear, steep, treesNear, water, waterNear, WATER, type Pt } from '../src/shared/land.ts'
 import { landmarksOf } from '../src/shared/landmarks.ts'
 import { across, HOLDS } from '../src/shared/play.ts'
 import { allSeen } from '../src/shared/seen.ts'
 import type { View } from '../src/shared/state.ts'
 import { STEP, terrain } from '../src/shared/terrain.ts'
 import { atWork } from '../src/shared/work.ts'
-import { Changes } from '../src/web/ground.ts'
+import { Changes, outside as edgeOf } from '../src/web/ground.ts'
 import { doing, progress } from '../src/web/words.ts'
 import { heap, LAND, settle, spot, thing } from './home.ts'
 
@@ -106,6 +106,7 @@ test('what he lays comes out of his heap, one piece for each point, and he can t
   const j = jobs(w)[0]!; [w.state.x, w.state.z] = [j.x, j.z]
   const n = pieces(w); well(w); assert.match(w.making.tries.takeApart('path'), /^You take the flat stones up from the ground\./); settle(t, w)
   assert(pieces(w) < n); assert.equal(pieces(w) + has(w)['flat stone']!, 30)
+  assert(bareAt(w, j.x, j.z), 'where they lay the earth is open in the picture too')
   assert.match(go(t, w, { action: 'spread', things: ['3 stone'], on: 'the ground' }), /^You lay stones into the ground/)
   assert.equal(w.making.tries.nameWay('path', 'Long Way'), 'For you this place is "Long Way" now.')
   assert(w.making.tries.digging!.tell(() => 'close').some(s => s.includes('path of flat stones, "Long Way"')))
@@ -238,4 +239,30 @@ test('a look back at an hour long ago shows the ground of that hour', t => {
   assert.notDeepEqual(high(w.ground.ground), was)
   assert.deepEqual(high(past.at(then)!.v.ground), was)
   assert.deepEqual(high(past.at(w.now())!.v.ground), high(w.ground.ground))
+})
+
+/** Does the window draw open earth here, and no grass? */
+function bareAt(w: World, x: number, z: number): boolean { const c = new Changes((a, b) => terrain().ground(a * STEP, b * STEP)); c.today = Math.floor(w.now() / DAY); for (const a of areas(w)) c.set(a); return c.growth(x, z, 0.9) === null || (c.growth(x, z, 0.9)?.small ?? 1) < 1 }
+
+test('he wants to gather stones where only laid ones are: he hears that they are his, and none comes from nothing', t => {
+  const w = world(t); heap(w, { 'flat stone': 20 })
+  go(t, w, { action: 'lay', things: ['flat stones'], idea: 'a yard' }); go(t, w, 'yard')
+  const j = jobs(w)[0]!; [w.state.x, w.state.z] = [j.x, j.z]; well(w)
+  const rest = has(w)['flat stone'] ?? 0, n = pieces(w); if (rest) w.state.heaps = []
+  const says = w.making.tries.gather('flat stones'); told.push(says)
+  assert.match(says, /^There are no loose flat stones within reach\. The flat stones here lie in the ground, where you laid them\./)
+  assert.equal(pieces(w), n); assert.equal(has(w)['flat stone'] ?? 0, 0); assert.equal(w.state.activity.kind, 'idle')
+})
+
+test('feet stand on the stones and the clods that are drawn, and the world calculates with the plain ground', t => {
+  const w = world(t); heap(w, { 'flat stone': 30 }); go(t, w, { action: 'lay', things: ['flat stones'], idea: 'a yard' }); go(t, w, 'yard'); go(t, w, { action: 'heap up', things: ['earth'], idea: 'a heap of earth' })
+  const c = new Changes((a, b) => terrain().ground(a * STEP, b * STEP)); for (const a of areas(w)) c.set(a)
+  let under = 0, on = 0, most = 0; const j = jobs(w)[0]!
+  for (let x = -3; x <= 3; x += 0.11) for (let z = -3; z <= 3; z += 0.11) {
+    const p: Pt = [j.x + x, j.z + z], y = ground(...p) + c.feet(...p), sq = [Math.floor(p[0] / 4), Math.floor(p[1] / 4)] as const, stone = (c.covers(...sq) ? c.tile(...sq).laid : []).find(o => edgeOf(o.line, ...p) < -0.08)
+    assert.equal(height(...p), ground(...p), 'the world has no feet in a picture')
+    if (!stone) continue
+    on++; const top = stone.base + (p[0] - stone.x) * stone.tilt[0] + (p[1] - stone.z) * stone.tilt[1]; under = Math.max(under, top - y); most = Math.max(most, top - ground(...p))
+  }
+  assert(on > 40); assert(most > 0.015, 'without this he would stand in the stone'); assert(under < 0.012, `${under}`)
 })

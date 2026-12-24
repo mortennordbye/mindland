@@ -311,6 +311,8 @@ export class Digging {
     return done ? `The ${done.name} is done.` : undefined
   }
   #is(j: Job, n: string) { return j.name.includes(n) || n.includes(j.name) || n.split(/\s+/).at(-1) === j.name.split(' ')[0] || (j.how === 'dam' && /\bdam\b/.test(n)) || (/^(digging|earth|ground)$/.test(n) && j.how !== 'lay') }
+  /** Did he lay this stuff into the ground within his reach? */
+  under(what: string): boolean { const { x, z } = this.#s; for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) { const k = this.#earth.laid(x + a * 0.5, z + b * 0.5); if (k && this.#key(k) === what) return true } return false }
   /** Takes up what he laid. */
   takeUp(name: string): string | undefined {
     const s = this.#s, E = this.#earth, n = name.toLowerCase().replace(/^(the|my|a) /, ''), want = parse(n)?.what, got: Record<string, number> = {}, near: Pt[] = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]
@@ -337,7 +339,7 @@ export class Digging {
     else if (h > 0.2) out.push('You stand on earth that you heaped up, higher than the grass round you.')
     const jobs = E.jobs.filter(j => this.#far(j) < 9).sort((a, b) => this.#far(a) - this.#far(b)).slice(0, 4)
     if (jobs.length) out.push(`What you made in the ground here: ${jobs.map(j => { const bare = j.how !== 'lay' && openStill(Math.floor(this.#now / DAY) - E.day(j.x, j.z)); return `the ${j.name}${own(j)} (${where(j.x, j.z)}${j.done ? '' : `, ${farOf(j.did / j.all)}`}${bare !== false && bare < 0.5 ? ', and grass grows on it again' : ''})` }).join('; ')}.`)
-    else if (!key && Math.abs(h) > 0.04 && openStill(Math.floor(this.#now / DAY) - E.day(s.x, s.z)) > 0.5) out.push('The ground is bare earth here, where you worked in it.')
+    else if (!key && E.day(s.x, s.z) && openStill(Math.floor(this.#now / DAY) - E.day(s.x, s.z)) > 0.5) out.push('The ground is bare earth here, where you worked in it.')
     for (const p of E.pools) if (this.#far(p) < 12 && p.rise > 0) out.push(`Behind your wall of earth ${p.rise < 0.12 ? 'the water begins to rise' : p.rise < 0.26 ? 'the water stands higher than below it' : 'the water stands high, and it is still and dark'} (${where(p.x, p.z)}).`)
     return out
   }

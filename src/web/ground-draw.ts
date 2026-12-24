@@ -123,7 +123,7 @@ function squareForm(t: Tile, l: Loaded, every: number, sides: number[]): THREE.B
   return g
 }
 
-type Rows = { p: number[]; n: number[]; c: number[]; uv: number[]; index: number[] }
+type Rows = { p: number[]; n: number[]; c: number[]; uv: number[]; index: number[]; sinks: number[] } // sinks: how far a clod is under the snow, by its point
 const DIRT = [0.085, 0.055, 0.03], GREEN = [0.07, 0.095, 0.026], STEP_EARTH = [0.07, 0.044, 0.024]
 /** Where the top of it looks to. */
 function level(o: Laid): [number, number, number] {
@@ -164,10 +164,11 @@ function bedded(o: Laid, every: number, x0: number, z0: number, to: Rows) {
 const BALL = (() => { const g = new THREE.IcosahedronGeometry(1, 0).attributes.position!, all: number[][] = [], index: number[] = []; for (let i = 0; i < g.count; i++) { const v = [g.getX(i), g.getY(i), g.getZ(i)]; let k = all.findIndex(o => Math.hypot(o[0]! - v[0]!, o[1]! - v[1]!, o[2]! - v[2]!) < 1e-3); if (k < 0) k = all.push(v) - 1; index.push(k) } return { all, index } })()
 /** A clod or a pebble: a small round thing with dents, and none like the other. */
 function loose(o: Bit, x0: number, z0: number, to: Rows) {
-  const from = to.p.length / 3, s = o.size, a = o.seed * 6.283, c = Math.cos(a), d = Math.sin(a), long = 0.85 + 0.5 * ((o.seed * 13.7) % 1)
+  const from = to.p.length / 3, s = o.size; to.sinks.length = from
+  const a = o.seed * 6.283, c = Math.cos(a), d = Math.sin(a), long = 0.85 + 0.5 * ((o.seed * 13.7) % 1)
   BALL.all.forEach(([x, y, z], i) => {
     const k = 0.78 + 0.44 * ((o.seed * (17.3 + i * 11.7)) % 1), u = x! * k * long, v = z! * k / long, l = y! > 0 ? 1.12 : 0.6
-    to.p.push(o.x - x0 + (u * c - v * d) * s, o.y + y! * k * 0.68 * s, o.z - z0 + (u * d + v * c) * s); to.n.push(x! * c - z! * d, y! + 0.2, x! * d + z! * c); to.c.push(o.colour[0] * l, o.colour[1] * l, o.colour[2] * l); to.uv.push(o.seed * 9 + u * s * 2, v * s * 2)
+    to.p.push(o.x - x0 + (u * c - v * d) * s, o.y + y! * k * 0.68 * s, o.z - z0 + (u * d + v * c) * s); to.n.push(x! * c - z! * d, y! + 0.2, x! * d + z! * c); to.c.push(o.colour[0] * l, o.colour[1] * l, o.colour[2] * l); to.uv.push(o.seed * 9 + u * s * 2, v * s * 2); to.sinks[from + i] = s * 1.8
   })
   for (const i of BALL.index) to.index.push(from + i)
 }
@@ -175,6 +176,7 @@ function formOf(r: Rows): THREE.BufferGeometry | null {
   if (!r.index.length) return null
   const g = new THREE.BufferGeometry()
   g.setAttribute('position', new THREE.Float32BufferAttribute(r.p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(r.c, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(r.uv, 2)); g.setIndex(new THREE.BufferAttribute(new Uint32Array(r.index), 1))
+  g.setAttribute('aSinks', new THREE.BufferAttribute(Float32Array.from({ length: r.p.length / 3 }, (_, i) => r.sinks[i] ?? 0), 1))
   g.setAttribute('normal', new THREE.Float32BufferAttribute(r.n, 3)); g.normalizeNormals()
   return g
 }
@@ -228,7 +230,7 @@ export class ChangedGround {
     this.#changes = changes; this.#surface = surface
     // A wet stone is darker and has a shine. Not under a roof.
     const rainy = { uniforms: { uWet: wet }, head: 'uniform float uWet;', normal: '{float k_=uWet*(1.-under(cameraPosition+(vec4(-vViewPosition,0.)*viewMatrix).xyz,0.));diffuseColor.rgb*=1.-.42*k_;roughnessFactor*=1.-.55*k_;}' }
-    const n = (FINE + 1) ** 2, stone = material({ map: image('grey_plaster_d'), normalMap: image('grey_plaster_n', false), vertexColors: true, roughness: 0.92 }, rainy), wood = material({ map: image('rough_wood_d'), normalMap: image('rough_wood_n', false), vertexColors: true, roughness: 0.9 }, rainy)
+    const n = (FINE + 1) ** 2, stone = material({ map: image('grey_plaster_d'), normalMap: image('grey_plaster_n', false), vertexColors: true, roughness: 0.92 }, { ...rainy, vhead: 'attribute float aSinks;', vbody: 'transformed.y-=aSinks*smoothstep(.2,.8,uYear.y);' }), wood = material({ map: image('rough_wood_d'), normalMap: image('rough_wood_n', false), vertexColors: true, roughness: 0.9 }, rainy)
     stone.color.setRGB(3.4, 3.7, 4.9); wood.color.setRGB(5.6, 6.6, 8.3) // the pictures give only light and dark: the kind gives the colour
     this.#ground = new Batch(64, 24 * n, 24 * FINE * FINE * 6, earth(ground)); this.#stones = new Batch(64, 30_000, 120_000, stone); this.#wood = new Batch(32, 6000, 24_000, wood)
     this.#ground.mesh.renderOrder = 1 // as the usual ground
@@ -271,7 +273,7 @@ export class ChangedGround {
   /** How many squares are in the picture. */
   get count() { return this.#shown.size }
   #make(t: Tile, l: Loaded, every: number, sides: number[], how: string): Shown {
-    const x0 = t.i * TILE, z0 = t.j * TILE, stones: Rows = { p: [], n: [], c: [], uv: [], index: [] }, wood: Rows = { p: [], n: [], c: [], uv: [], index: [] }
+    const x0 = t.i * TILE, z0 = t.j * TILE, stones: Rows = { p: [], n: [], c: [], uv: [], index: [], sinks: [] }, wood: Rows = { p: [], n: [], c: [], uv: [], index: [], sinks: [] }
     for (const o of t.laid) bedded(o, every, x0, z0, o.how === 'wood' ? wood : stones)
     if (every === 1) for (const o of t.bits) loose(o, x0, z0, stones); else if (every === 2) for (const o of t.bits) if (o.size > 0.025) loose(o, x0, z0, stones)
     const a = formOf(stones), b = formOf(wood)
