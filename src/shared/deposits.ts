@@ -137,8 +137,9 @@ export function depositsNear([x, z]: Pt, r: number, clear: readonly Solid[] = op
 }
 /** All places of one kind within r metres, the nearest first. A rare kind is quick to find: only the pieces that have it are made. For the tests and the tools, not for him. */
 export function findAll(what: RawName, at: Pt, r: number): Deposit[] {
+  const gap = (v: number, i: number) => Math.max(0, i * PIECE - v, v - (i + 1) * PIECE), tooFar = (i: number, j: number) => far([gap(at[0], i), gap(at[1], j)], [0, 0]) > r // no spot of that piece is near enough
   const land = terrain(), k = RAWS.indexOf(what), n = RULES[what].square, out = new Map<string, Deposit>(), lo = [Math.floor((at[0] - r) / PIECE), Math.floor((at[1] - r) / PIECE)] as const, hi = [Math.floor((at[0] + r) / PIECE), Math.floor((at[1] + r) / PIECE)] as const
-  for (let j = lo[1]; j < hi[1] + n; j += n) for (let i = lo[0]; i < hi[0] + n; i += n) { const c = n > 1 ? chosen(land, k, i, j) : { i, j }, d = c && depositsIn(c.i, c.j).find(d => d.what === what); if (d && far(d.at, at) <= r) out.set(d.id, d) }
+  for (let j = lo[1]; j < hi[1] + n; j += n) for (let i = lo[0]; i < hi[0] + n; i += n) { const c = n > 1 ? chosen(land, k, i, j) : { i, j }, d = c && !tooFar(c.i, c.j) && depositsIn(c.i, c.j).find(d => d.what === what); if (d && far(d.at, at) <= r) out.set(d.id, d) }
   return [...out.values()].sort((a, b) => far(a.at, at) - far(b.at, at))
 }
 export function depositOf(id: string): Deposit | undefined { const m = /^(-?\d+),(-?\d+):d\d+$/.exec(id); return m ? depositsIn(Number(m[1]), Number(m[2])).find(d => d.id === id) : undefined }
