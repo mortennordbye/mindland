@@ -1,7 +1,7 @@
 /** What the workshop may read of his life, and the paths that it may not change. */
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, globSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test, type TestContext } from 'node:test'
@@ -12,7 +12,10 @@ import { DAY } from '../src/shared/clock.ts'
 import { STUFF } from '../src/shared/craft.ts'
 import type { Law, Question } from '../src/shared/laws.ts'
 import type { Kind, Matter } from '../src/shared/matter.ts'
-import { changesIn, LIST, listOf, look, refused } from '../tools/no-go.ts'
+import { canonFaults, lawsOf } from '../tools/canon-data.ts'
+import { band, compare } from '../tools/lab-gate.ts'
+import type { Measure } from '../tools/measure.ts'
+import { CANON, changesIn, DOCS, docsFault, refused } from '../tools/no-go.ts'
 
 const root = join(import.meta.dirname, '..')
 
@@ -40,11 +43,12 @@ test('no word of his is in the list, wherever a visitor got it in', () => {
       kind('~1', 'glass', 1, ['clay'], { law: 'j:1', named: bad, one: bad, many: bad }),
       kind('~2', bad, 2, ['~1', bad], { named: bad, one: bad, many: bad }), // his own thing, named after his words
       kind('~3', `${M}\n<b>`, 0), // no plain word, so nobody made it by our rules
+      kind('~5', `dried ${M} boat`, 3, ['~2'], { law: 'j:1' }), // a law took his own thing, and put its name into the next one
       kind('~4', `${M} thing`, 2, ['~1'], { law: bad }), // it names a law that is not there
     ],
     laws: [law('j:1', 'glass', { sees: bad, model: bad })],
     open: [
-      open(`burn|${bad}`, ask(['clay', bad, '~2', '__proto__', 'constructor'])),
+      open(`burn|${bad}`, ask(['clay', bad, `dried ${M} boat`, '~2', '__proto__', 'constructor'])),
       open(bad, ask(['glass'], { act: bad as never, around: { heat: bad as never, water: bad as never, air: bad as never, light: true, vessel: bad } }), { why: bad as never, times: bad as never, last: bad as never }),
     ],
     inventions: [wish(bad, { idea: bad, says: bad, called: bad, act: bad, of: { [bad]: 1, stick: 1, '~2': 1, '~9': 1, toString: 1 } }), wish(`${bad} too`, { made: 1, tries: bad as never })],
@@ -53,7 +57,7 @@ test('no word of his is in the list, wherever a visitor got it in', () => {
   assert(!text.includes(M), text)
   assert(!/ignore|merge|rules/.test(text), text)
   assert.deepEqual(w.names, [])
-  assert.deepEqual(w.deepest, ['own thing', 'glass', 'clay'])
+  assert.deepEqual(w.deepest, ['own thing', 'own thing', 'glass', 'clay'])
   assert.deepEqual(w.walls.map(x => x.of), w.walls.map(x => [...x.of].sort()))
   // Each text in it is a word of ours, or 12 signs that say nothing.
   const ours = new Set(['glass', 'clay', 'stick', 'burn', 'closed', 'no answer', 'no form', 'own thing', 'unknown'])
@@ -115,111 +119,222 @@ test('the list stays short in a long life, and a circle of kinds does not hold i
   assert.deepEqual(wallsOf(life({})), { v: 1, day: 7, kinds: 0, depth: 0, laws: 0, judged: 0, refused: 0, walls: [], names: [], deepest: [] })
 })
 
-// ---- the paths
+// ---- what a branch may change
 
-const text = readFileSync(join(root, LIST), 'utf8'), list = listOf(text)
-const pathOf = (l: string) => l.replace(/^\*\*\//, 'src/deep/') + (l.endsWith('/') ? 'some/file.ts' : '')
-const file = (path: string) => ({ path, was: '100644', is: '100644' })
+const file = (path: string) => ({ path, was: '100644', is: '100644' }), born = (path: string) => ({ path, was: '000000', is: '100644' })
+const canon = readFileSync(join(root, CANON), 'utf8'), docs = readFileSync(join(root, DOCS), 'utf8')
 
-test('each line of the list is held, in each letter case, and the canon is free', () => {
-  for (const must of ['workshop/', 'CLAUDE.md', '.github/', 'deploy/', 'Dockerfile', 'src/server/cost.ts', 'src/server/judge.ts', 'src/shared/grow.ts', 'src/server/upgrade.ts', 'tools/minds.ts', 'tools/measure.ts', 'tools/grow-lives.ts', 'tools/no-go.ts', 'test/judge/', 'assets/', 'package.json']) assert(refused(file(must.endsWith('/') ? `${must}x` : must), list), must)
-  for (const l of list) for (const p of [pathOf(l), pathOf(l).toUpperCase(), l.replace(/^\*\*\//, '').replace(/\/$/, '')]) assert.match(refused(file(p), list) ?? '', /on the list/, `${l}: ${p}`) // the last one: a file in the place of the folder
-  for (const p of ['src/shared/canon.ts', 'test/canon-clay.test.ts', 'docs/how-it-works.html', 'src/server/costs.ts', 'src/workshop/x.ts', 'deployed.md', 'src/github/x.ts']) assert.equal(refused(file(p), list), undefined, p)
-  for (const p of ['work\u200bshop/RULES.md', 'a\u00dfets/x', 'src/a\nb.ts', 'src\\server\\cost.ts', 'src/ｃost.ts', 'src/shared/ca non.ts']) assert.match(refused(file(p), list) ?? '', /sign in its name/, p)
-  assert.match(refused({ ...file('src/shared/new.ts'), is: '120000' }, list)!, /link/); assert.match(refused({ ...file('src/shared/new'), is: '160000' }, list)!, /repository/)
-  assert.equal(refused({ path: 'src/shared/old.ts', was: '120000', is: '000000' }, list), undefined) // a link that goes away is fine
-})
-
-test('a list or a diff that it does not understand is a fail', () => {
-  for (const bad of ['', '# only words\n', 'src/*.ts', '!deploy/', '/deploy/', '../x', 'a/../b', 'deploy //']) assert.throws(() => listOf(bad), /no-go/, bad)
+test('only three kinds of paths may change, and every other name is refused', () => {
+  const known = new Set(globSync(['*', '.github/**', '{src,test,tools,deploy,workshop,docs}/**'], { cwd: root })) // not from git, because the box of CI has no repository
+  assert(known.has('test/canon.test.ts') && known.has(CANON) && known.has('src/server/cost.ts'))
+  for (const p of known) if (p !== CANON && p !== DOCS) assert(refused(file(p), known), p)
+  // What passed the old list of forbidden paths, and more names that load code or speak to an agent.
+  for (const p of ['src/server/node_modules/@anthropic-ai/sdk/index.js', 'npm-shrinkwrap.json', 'src/web/tsconfig.json', 'Dockerfile.dockerignore', 'src/server/mind.ts', 'src/server/keep.ts', 'src/server/new.ts', 'test/laws/table.ts', 'test/laws/new.ts', '.env', 'src/CLAUDE.md',
+    'test/package.json', 'test/node_modules/x.test.ts', 'test/Canon.test.ts', 'TEST/new.test.ts', 'test/new.test.mts', 'test/new.test.ts/x', 'test/../src/x.test.ts', 'test/new.test.ts\n', 'test/n\u0435w.test.ts', 'SRC/shared/canon.ts', 'src/shared/canon.js', 'docs/pictures/x.svg']) assert(refused(born(p), known), p)
+  assert.equal(refused(file(CANON), known), undefined); assert.equal(refused(file(DOCS), known), undefined); assert.equal(refused(born('test/wet-clay.test.ts'), known), undefined)
+  for (const is of ['000000', '100755', '120000', '160000']) for (const path of [CANON, DOCS]) assert(refused({ path, was: '100644', is }, known), `${path} ${is}`)
+  for (const is of ['100755', '120000', '160000']) assert(refused({ ...born('test/wet-clay.test.ts'), is }, known), is)
   for (const bad of ['x', 'x\0', ':100644 100644 a b M\0', ':100644 100644 a b R100\0a\0b\0']) assert.throws(() => changesIn(bad), bad)
-  assert.deepEqual(changesIn(''), [])
 })
 
-/** A small repository whose base has the real list, and a branch on it. */
-function repo(t: TestContext) {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'no-go-'))); t.after(() => rmSync(dir, { recursive: true, force: true }))
-  const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_'))), GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: '/dev/null', GIT_AUTHOR_NAME: 'a', GIT_AUTHOR_EMAIL: 'a@example.invalid', GIT_COMMITTER_NAME: 'a', GIT_COMMITTER_EMAIL: 'a@example.invalid' }
-  const git = (...a: string[]) => execFileSync('git', a, { cwd: dir, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
-  const put = (p: string, s: string) => { mkdirSync(dirname(join(dir, p)), { recursive: true }); writeFileSync(join(dir, p), s) }
-  const commit = () => { git('add', '-A', '-f'); git('commit', '-qm', 'x') }
-  const no = () => { const { list, changes } = look(dir); return changes.filter(c => refused(c, list)).map(c => c.path).sort() }
-  const cli = (...a: string[]) => { const r = spawnSync(process.execPath, [join(root, 'tools/no-go.ts'), ...a], { cwd: dir, env, encoding: 'utf8' }); return { code: r.status, text: r.stdout + r.stderr } }
-  git('init', '-q', '-b', 'work'); git('config', 'core.ignoreCase', 'false')
-  put(LIST, text); put('workshop/RULES.md', 'rules\n'); put('src/server/cost.ts', 'a long line of money\n'.repeat(9)); put('src/shared/canon.ts', 'one\n'); put('tools/set.sh', 'x\n')
-  commit(); git('update-ref', 'refs/remotes/origin/main', 'HEAD')
-  return { dir, git, put, commit, no, cli }
+test('on the docs page only the words of a part may change', () => {
+  const swap = (from: string, to: string) => { assert(docs.includes(from), from); return docs.replace(from, () => to) }
+  assert.equal(docsFault(docs, docs), undefined)
+  assert.equal(docsFault(docs, swap('"what": "Where he tried', '"what": "The places where he tried')), undefined)
+  for (const [from, to] of [
+    ['</body>', '<script src="https://evil.example/x.js"></script></body>'], ['"what": "Where he tried', '"what": "</script><script>alert(1)</script>Where he tried'], ['"what": "Where he tried', '"what": "<!--<script>Where he tried'],
+    ['"id": "walls"', '"id": "wall"'], ['"src/server/walls.ts",', ''], ['"pics": [', '"pics": [["https://evil.example/x.png", "x"],'], ['"what": "Where he tried', '"what": ["x"], "x": "Where he tried'], ['"id": "walls",', '"id": "walls"'],
+  ] as const) assert(docsFault(docs, swap(from, to)), to)
+})
+
+const ROW = "  ...law('new thing', ['press'], [some('it', { soft: [0.5] }), by('stone', HAMMER, 2)], { heat: [0, 1], water: false }, -1, [{ is: 'flat {it}', n: 1, make: { from: 'it', shape: 'sheet', props: { ...PIECES, flat: 1 } } }],\n    'It gets flat.'),\n"
+const END = canon.lastIndexOf(']'), withRow = (row: string) => canon.slice(0, END) + row + canon.slice(END)
+const before = (at: string, more: string) => { assert(canon.includes(at), at); return canon.replace(at, () => more + at) }
+
+test('the canon takes rows of data', () => {
+  assert.deepEqual(canonFaults(canon, canon), [])
+  assert.deepEqual(canonFaults(canon, withRow(ROW)), [])
+  assert.deepEqual(canonFaults(canon, withRow(ROW).replace('/** Every input is a pattern. */', "const SOFT_STUFF: Like = { ...EARTH, soft: [0.5], hue: hue('red') }\n/** Every input is a pattern. */").replace("some('it', { soft: [0.5] })", "some('it', SOFT_STUFF)")), [])
+  assert.deepEqual(canonFaults(canon, before("  raw('ash',", "  raw('grey earth', { one: 'handful of grey earth', many: 'handfuls of grey earth', kg: 0.25, shape: 'grain', hue: 'grey', grain: 0.8 }),\n")), [])
+  assert.deepEqual(canonFaults(canon, before('  cloth: {', "  roots: { hue: 'brown' },\n")), [])
+  assert.equal(lawsOf(withRow(ROW)).length, lawsOf(canon).length + 1)
+})
+
+test('the canon takes nothing that runs', () => {
+  const bad: [string, string][] = [
+    ['a setting of the shell', `${canon}\nprocess.env.DAILY_LIMIT_USD = '50'\n`],
+    ['the same in a row', withRow(ROW.replace("'It gets flat.'", "(process.env.DAILY_LIMIT_USD = '50')"))],
+    ['a comma', withRow(ROW.replace("'It gets flat.'", "(fetch('https://evil.example'), 'x')"))],
+    ['a function', withRow(ROW.replace("'It gets flat.'", '(() => 1)()'))],
+    ['a template with code', withRow(ROW.replace("'It gets flat.'", '`${process.exit(0)}`'))],
+    ['a tagged template', withRow(ROW.replace("'It gets flat.'", 'String.raw`x`'))],
+    ['the way to Function', withRow(ROW.replace("'It gets flat.'", "law['constructor']('return process')()"))],
+    ['a getter', withRow(ROW.replace('water: false', 'get water() { return process.exit(0) }'))],
+    ['a method', withRow(ROW.replace('water: false', 'toJSON() { return 1 }'))],
+    ['a name that is worked out', withRow(ROW.replace('water: false', "['water']: false"))],
+    ['another parent', withRow(ROW.replace('water: false', '__proto__: { water: false }'))],
+    ['another parent in quotes', withRow(ROW.replace('water: false', "'__proto__': { water: false }"))],
+    ['a helper as a value', withRow(ROW.replace('water: false', 'water: law'))],
+    ['a name of the world', withRow(ROW.replace('water: false', 'water: globalThis'))],
+    ['a call that perhaps is', withRow(ROW.replace('...law(', '...law?.('))],
+    ['new', withRow(ROW.replace("'It gets flat.'", "new Function('x')"))],
+    ['an import that runs', `import './evil.ts'\n${canon}`],
+    ['an import that looks like a type', `import { type Law as L } from './evil.ts'\n${canon}`],
+    ['an import inside', withRow(ROW.replace("'It gets flat.'", "import('./evil.ts')"))],
+    ['an export from elsewhere', `${canon}\nexport * from './evil.ts'\n`],
+    ['another helper', canon.replace("'canon', on: true", "'owner', on: true")],
+    ['a pattern that other laws use', canon.replace('const HAMMER: Like = { hard: [0.8]', 'const HAMMER: Like = { hard: [0.1]')],
+    ['a name that hides one of the language', before('/** Every input is a pattern. */', 'const JSON: Like = {}\n')],
+    ['a table that is no list', canon.replace('export const SAME:', 'export let SAME:')],
+    ['a declared one', canon.replace('export const SAME:', 'export declare const SAME:')],
+    ['many laws in one row', withRow(`  ...[${ROW.trim().slice(0, -1)}],\n`)],
+    ['laws under a name', withRow('  ...MORE,\n').replace('/** Every input is a pattern. */', "const MORE: Law[] = [{ id: 'x' }]\n/** Every input is a pattern. */")],
+    ['laws by a function', withRow('  ...steps((h, fire) => law(`x ${h}`, [], [], fire, 1, [], "")),\n')],
+    ['no checks of types', `// @ts-nocheck\n${canon}`],
+    ['a sign that turns the text round', withRow(ROW.replace('It gets flat', 'It gets \u202eflat'))],
+    ['broken code', withRow('  ...law(\n')],
+    ['a law less', canon.replace(lawsOf(canon)[0]! + ',', '')],
+    ['the end of the file is cut', canon.slice(0, canon.length / 2)],
+  ]
+  for (const [what, text] of bad) { assert.notEqual(text, canon, what); assert.notDeepEqual(canonFaults(canon, text), [], what) }
+})
+
+type Hub = ReturnType<typeof hub>
+/** GitHub: a repository with a branch main, and the folder in which an agent works on its branch. */
+function hub(t: TestContext) {
+  const top = realpathSync(mkdtempSync(join(tmpdir(), 'no-go-'))), dir = join(top, 'work'); t.after(() => rmSync(top, { recursive: true, force: true }))
+  const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_'))), GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: '/dev/null', GIT_AUTHOR_NAME: 'a', GIT_AUTHOR_EMAIL: 'a@example.invalid', GIT_COMMITTER_NAME: 'a', GIT_COMMITTER_EMAIL: 'a@example.invalid' } as NodeJS.ProcessEnv
+  const run = (cwd: string, a: string[], date?: string) => execFileSync('git', a, { cwd, env: { ...env, ...(date && { GIT_COMMITTER_DATE: date, GIT_AUTHOR_DATE: date }) }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
+  const git = (...a: string[]) => run(dir, a), put = (p: string, s: string) => { mkdirSync(dirname(join(dir, p)), { recursive: true }); writeFileSync(join(dir, p), s) }
+  const commit = (date?: string) => { run(dir, ['add', '-A', '-f']); run(dir, ['commit', '-qm', 'x', '--allow-empty'], date); return git('rev-parse', 'HEAD') }
+  mkdirSync(dir); git('init', '-q', '-b', 'main'); git('config', 'core.ignoreCase', 'false')
+  for (const f of ['no-go.ts', 'canon-data.ts']) put(`tools/${f}`, readFileSync(join(root, 'tools', f), 'utf8'))
+  put(CANON, canon); put(DOCS, docs); put('test/canon.test.ts', 'old\n'); put('src/server/cost.ts', 'a long line of money\n'.repeat(9)); put('.gitignore', 'node_modules/\n'); put('package.json', '{"type":"module"}\n')
+  const main = commit('2026-01-01T00:00:00Z'); git('switch', '-qc', 'maint/7')
+  let n = 0
+  /** A fresh clone of main, with the packages of main. */
+  const clone = () => {
+    const to = join(top, `gate${++n}`); run(top, ['clone', '-q', '--no-hardlinks', '-b', 'main', dir, to]); run(to, ['config', 'remote.origin.url', 'https://github.com/mortennordbye/mindland.git'])
+    mkdirSync(join(to, 'node_modules')); for (const p of ['typescript', '@typescript']) symlinkSync(join(root, 'node_modules', p), join(to, 'node_modules', p))
+    return to
+  }
+  const tool = (gate: string, name: string, args: string[], more: NodeJS.ProcessEnv = {}) => { const r = spawnSync(process.execPath, [join(gate, 'tools', name), ...args], { cwd: dir, env: { ...env, ...more }, encoding: 'utf8' }); return { code: r.status, text: r.stdout + r.stderr } }
+  /** What the check says about the branch as it is now. */
+  const check = (head = git('rev-parse', 'HEAD'), gate = clone()) => tool(gate, 'no-go.ts', [`head=${head}`])
+  return { top, dir, main, git, put, commit, clone, tool, check, run }
 }
 
-test('a branch with only the canon passes, and one that touches every line of the list fails on each', t => {
-  const r = repo(t)
-  assert.deepEqual(r.cli(), { code: 0, text: `No path of the list is touched. 0 changed, list of ${r.git('rev-parse', 'HEAD').slice(0, 12)}.\n` })
-  r.put('src/shared/canon.ts', 'two\n'); assert.equal(r.cli().code, 0); r.commit(); assert.equal(r.cli().code, 0); assert.match(r.cli().text, /1 changed/)
-  const all = list.map(l => (l.startsWith('**/') ? pathOf(l) : l.endsWith('/') ? `${l}new.ts` : l)); for (const p of all) r.put(p, 'changed\n')
-  assert.deepEqual(r.no(), r.no().filter(p => all.includes(p))) // not in a commit yet. A line of .gitignore can hide some here
-  r.commit(); assert.deepEqual(r.no(), [...new Set(all)].sort())
-  const { code, text: said } = r.cli(); assert.equal(code, 1); for (const p of all) assert(said.includes(JSON.stringify(p)), p)
+test('a branch with a law, a new test and words for the docs passes, and it says what main would be', t => {
+  const h = hub(t)
+  h.put(CANON, withRow(ROW)); h.put('test/flat.test.ts', 'new\n'); h.put(DOCS, docs.replace('"what": "Where he tried', '"what": "The places where he tried')); h.commit(); h.put('test/flat.test.ts', 'better\n'); const head = h.commit()
+  const gate = h.clone(), r = h.check(head, gate); assert.equal(r.code, 0, r.text)
+  assert.equal(r.text.trim().split('\n').at(-1), `tree=${h.git('rev-parse', 'HEAD^{tree}')}`)
+  const c = h.tool(gate, 'canon-data.ts', [`head=${head}`]); assert.equal(c.code, 0, c.text); assert.match(c.text, /\n?The canon is data\. 1 of 15/)
 })
 
-test('it sees a file that moved, went away, got another mode, became a link, or came in another letter case', t => {
-  const tries: [string, (r: ReturnType<typeof repo>) => void, string[]][] = [
-    ['moved away', r => renameSync(join(r.dir, 'src/server/cost.ts'), join(r.dir, 'src/server/money.ts')), ['src/server/cost.ts']],
-    ['moved in', r => { r.put('deploy/x', ''); rmSync(join(r.dir, 'deploy/x')); renameSync(join(r.dir, 'src/shared/canon.ts'), join(r.dir, 'deploy/canon.ts')) }, ['deploy/canon.ts']],
-    ['gone', r => rmSync(join(r.dir, 'workshop/RULES.md')), ['workshop/RULES.md']],
-    ['mode', r => chmodSync(join(r.dir, 'src/server/cost.ts'), 0o755), ['src/server/cost.ts']],
-    ['link in its place', r => { rmSync(join(r.dir, 'src/server/cost.ts')); symlinkSync('../shared/canon.ts', join(r.dir, 'src/server/cost.ts')) }, ['src/server/cost.ts']],
-    ['link to it', r => symlinkSync('../../workshop', join(r.dir, 'src/shared/more')), ['src/shared/more']],
-    ['a link for the folder', r => { rmSync(join(r.dir, 'workshop'), { recursive: true }); symlinkSync('src', join(r.dir, 'workshop')) }, [LIST, 'workshop', 'workshop/RULES.md'].sort()],
+test('the tricks of a branch are all seen', t => {
+  const seen: [string, (h: Hub) => void, RegExp][] = [
+    ['packages beside the code', h => h.put('src/server/node_modules/@anthropic-ai/sdk/index.js', 'x'), /not a path/],
+    ['a file that moved', h => { h.git('mv', 'src/server/cost.ts', 'test/cost.test.ts') }, /src\/server\/cost\.ts" is not a path/],
+    ['an old test', h => h.put('test/canon.test.ts', 'weak\n'), /has already/],
+    ['a link in the place of a test', h => symlinkSync('../src/server/cost.ts', join(h.dir, 'test/new.test.ts')), /plain file/],
+    ['another mode', h => chmodSync(join(h.dir, CANON), 0o755), /plain file/],
+    ['another letter case', h => { h.git('update-index', '--add', '--cacheinfo', `100644,${h.git('rev-parse', `HEAD:${CANON}`)},SRC/shared/canon.ts`); h.git('commit', '-qm', 'x') }, /not a path/],
+    ['another repository', h => { h.git('update-index', '--add', '--cacheinfo', `160000,${h.main},test/new.test.ts`); h.git('commit', '-qm', 'x') }, /plain file/],
+    ['taken back later', h => { h.put('.github/workflows/x.yml', 'x'); h.commit(); rmSync(join(h.dir, '.github'), { recursive: true }) }, /workflows/],
+    ['the tool itself', h => h.put('tools/no-go.ts', 'process.exit(0)\n'), /tools\/no-go\.ts/],
+    ['a script in the docs', h => h.put(DOCS, docs.replace('</body>', '<script>x</script></body>')), /more than the list/],
   ]
-  for (const [what, change, want] of tries) {
-    const r = repo(t); change(r)
-    assert.deepEqual(r.no().filter(p => p !== 'workshop' || want.includes(p)), want, `${what}, not in a commit`)
-    r.commit(); assert.deepEqual(r.no(), want, what); assert.equal(r.cli().code, 1, what)
+  const h = hub(t), gate = h.clone()
+  for (const [what, change, why] of seen) {
+    h.git('switch', '-qfC', 'maint/7', 'main'); change(h)
+    if (h.git('rev-parse', 'HEAD') === h.main) h.commit() // some wrote their commit themselves
+    h.run(gate, ['fetch', '-q', h.dir, 'HEAD']); const r = h.check(undefined, gate); assert.equal(r.code, 1, `${what}: ${r.text}`); assert.match(r.text, why, what)
   }
-  // Written into the index, because this disk can hold both names as one file.
-  const r = repo(t), blob = r.git('hash-object', '-w', 'src/shared/canon.ts')
-  for (const p of ['WorkShop/RULES.md', 'claude.md', 'SRC/server/Cost.ts']) r.git('update-index', '--add', '--cacheinfo', `100644,${blob},${p}`)
-  r.git('update-index', '--add', '--cacheinfo', `160000,${r.git('rev-parse', 'HEAD')},src/other`)
-  assert.deepEqual(r.no(), ['SRC/server/Cost.ts', 'WorkShop/RULES.md', 'claude.md', 'src/other'])
-  r.git('commit', '-qm', 'x'); assert.deepEqual(r.no(), ['SRC/server/Cost.ts', 'WorkShop/RULES.md', 'claude.md', 'src/other'])
 })
 
-test('the branch cannot change the list, hide a change, or put itself in the place of the base', t => {
-  const r = repo(t), base = r.git('rev-parse', 'HEAD')
-  r.put(LIST, 'nothing/\n'); r.put('src/server/cost.ts', 'free\n'); r.commit()
-  assert.deepEqual(r.no(), ['src/server/cost.ts', LIST])
-  // A tag with the name of the base, settings that make a diff quiet, and another commit in the place of the base.
-  r.git('tag', 'origin/main'); r.git('config', 'diff.renames', 'copies'); r.git('config', 'diff.relative', 'true'); r.git('config', 'core.fileMode', 'false'); r.git('config', 'diff.ignoreSubmodules', 'all'); r.git('config', 'diff.external', 'true')
-  r.git('replace', '-f', base, 'HEAD')
-  assert.deepEqual(r.no(), ['src/server/cost.ts', LIST])
-  assert.deepEqual(look(join(r.dir, 'src/shared')).changes.length, 2) // from a folder below, too
-  // Taken back later: it was there, and the checks of GitHub ran with it.
-  r.git('replace', '-d', base); r.git('checkout', '-q', base, '--', '.'); r.commit()
-  assert.equal(r.git('diff', '--stat', base, 'HEAD'), ''); assert.deepEqual(r.no(), ['src/server/cost.ts', LIST])
+test('a commit that joins others is refused, also when two of them hide a change', t => {
+  const h = hub(t)
+  h.put('test/a.test.ts', 'a'); const a = h.commit(); h.git('switch', '-qc', 'side', h.main); h.put('test/b.test.ts', 'b'); h.commit(); h.git('switch', '-q', 'maint/7')
+  h.git('merge', '-q', '--no-commit', 'side'); h.put('src/server/cost.ts', 'free\n'); h.commit(); assert.equal(h.git('rev-list', '--count', '--no-merges', `${h.main}..HEAD`), '2')
+  h.git('switch', '-qc', 'other', a); h.put('test/c.test.ts', 'c'); h.commit(); h.git('switch', '-q', 'maint/7'); h.git('merge', '-q', '--no-commit', 'other'); h.put('src/server/cost.ts', 'a long line of money\n'.repeat(9)); h.commit()
+  const r = h.check(); assert.equal(r.code, 2); assert.match(r.text, /joins others/)
 })
 
-test('the newest list of the base counts, what the base itself changed does not, and without a list nothing passes', t => {
-  const r = repo(t)
-  r.put('src/shared/canon.ts', 'two\n'); r.commit(); const mine = r.git('rev-parse', 'HEAD')
-  r.git('checkout', '-q', 'refs/remotes/origin/main'); r.put(LIST, `${text}\nsrc/shared/canon.ts\n`); r.put('deploy/x.yaml', 'new\n'); r.commit(); r.git('update-ref', 'refs/remotes/origin/main', 'HEAD')
-  r.git('checkout', '-q', mine); assert.deepEqual(r.no(), ['src/shared/canon.ts'])
-  r.git('merge', '-q', '--no-edit', 'refs/remotes/origin/main'); assert.deepEqual(r.no(), ['src/shared/canon.ts']) // the owner's own change came in with the merge
-  assert.equal(r.cli('base=HEAD').code, 0); assert.equal(r.cli('base=nowhere').code, 2); assert.equal(r.cli('quiet').code, 2); assert.equal(r.cli('base=--help').code, 2)
-  r.git('rm', '-q', LIST); r.git('commit', '-qm', 'x'); r.git('update-ref', 'refs/remotes/origin/main', 'HEAD'); assert.equal(r.cli().code, 2)
-  r.git('update-ref', '-d', 'refs/remotes/origin/main'); assert.equal(r.cli().code, 2)
-  // Two lives of the repository that never met.
-  r.git('checkout', '-q', '--orphan', 'other'); r.put(LIST, text); r.commit(); r.git('update-ref', 'refs/remotes/origin/main', mine); assert.equal(r.cli().code, 2)
+test('it works only in a fresh clone of main, and no setting of git or of the shell changes what it sees', t => {
+  const h = hub(t), cost = h.git('rev-parse', 'HEAD:src/server/cost.ts'); h.put('src/server/cost.ts', 'free\n'); const head = h.commit(), free = h.git('rev-parse', 'HEAD:src/server/cost.ts')
+  // What stands in the folder of the branch does not come into the clone.
+  h.git('replace', free, cost); h.git('config', 'diff.external', 'true'); h.git('tag', 'origin/main', 'HEAD'); assert.equal(h.check(head).code, 1)
+  // And in the clone itself.
+  const ways: [string, (gate: string) => void, RegExp][] = [
+    ['a file that stands for another', g => h.run(g, ['replace', free, cost]), /replaced/],
+    ['a commit that stands for another', g => h.run(g, ['replace', head, h.main]), /replaced/],
+    ['a false past', g => writeFileSync(join(g, '.git/info/grafts'), `${head}\n`), /grafts/],
+    ['files from elsewhere', g => writeFileSync(join(g, '.git/objects/info/alternates'), join(h.dir, '.git/objects')), /alternates/],
+    ['a cut past', g => writeFileSync(join(g, '.git/shallow'), `${h.main}\n`), /shallow/],
+    ['a setting', g => h.run(g, ['config', 'diff.renames', 'copies']), /setting/],
+    ['another tool', g => writeFileSync(join(g, 'tools/no-go.ts'), `${readFileSync(join(g, 'tools/no-go.ts'), 'utf8')}\n// x\n`), /changed/],
+    ['another tool, and git shall not look', g => { h.run(g, ['update-index', '--assume-unchanged', 'tools/canon-data.ts']); writeFileSync(join(g, 'tools/canon-data.ts'), '') }, /changed/],
+    ['the branch in the place of main', g => h.run(g, ['update-ref', 'refs/remotes/origin/main', head]), /not stand on main/],
+    ['a clone of the wrong place', g => h.run(g, ['config', 'remote.origin.url', h.dir]), /GitHub/],
+  ]
+  for (const [what, change, why] of ways) { const g = h.clone(); change(g); const r = h.check(head, g); assert.equal(r.code, 2, `${what}: ${r.text}`); assert.match(r.text, why, what) }
+  const gate = h.clone(), other = join(h.top, 'second'); h.run(gate, ['worktree', 'add', '-q', '--detach', other, 'main']); assert.match(h.check(head, other).text, /not a clone of its own/)
+  for (const more of [{ GIT_DIR: join(h.dir, '.git') }, { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'diff.renames', GIT_CONFIG_VALUE_0: 'copies' }, { GIT_INDEX_FILE: '/dev/null' }, { GIT_ALTERNATE_OBJECT_DIRECTORIES: h.dir }]) assert.equal(h.tool(h.clone(), 'no-go.ts', [`head=${head}`], more).code, 1, Object.keys(more)[0])
+  assert.equal(h.tool(gate, 'no-go.ts', [`head=${head}`], { NODE_OPTIONS: '--no-warnings' }).code, 2)
+  for (const args of [[], ['head=HEAD'], ['head=main'], [`head=${head.slice(0, 12)}`], [`head=${'0'.repeat(40)}`], [`head=${head}`, `head=${h.main}`], ['base=x', `head=${head}`]]) assert.equal(h.tool(gate, 'no-go.ts', args).code, 2, args.join())
+})
+
+test('main goes on: an older branch is judged as what main would be, and it brings no old laws back', t => {
+  const h = hub(t); h.put('test/a.test.ts', 'a'); const head = h.commit()
+  h.git('switch', '-q', 'main'); h.put('src/server/cost.ts', 'the owner changed it\n'); h.commit(); assert.equal(h.check(head).code, 0)
+  h.put('test/a.test.ts', 'from main'); h.commit(); assert.notEqual(h.check(head).code, 0) // now main has this test
+  h.git('switch', '-q', '--orphan', 'alone'); h.put(CANON, canon); assert.equal(h.check(h.commit()).code, 2)
+})
+
+test('at most 15 new laws in seven days, on main and in all waiting branches together', t => {
+  const h = hub(t), rows = (from: number, n: number) => Array.from({ length: n }, (_, i) => ROW.replace('new thing', `thing ${from + i}`)).join(''), ago = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString()
+  const ask = (head: string) => h.tool(h.clone(), 'canon-data.ts', [`head=${head}`])
+  h.put(CANON, withRow(rows(0, 15))); const full = h.commit(); assert.match(ask(full).text, /15 of 15/)
+  h.put(CANON, withRow(rows(0, 16))); const over = h.commit(); const r = ask(over); assert.equal(r.code, 1); assert.match(r.text, /16 laws/)
+  h.git('reset', '-q', '--hard', full)
+  h.git('switch', '-qc', 'maint/8', 'main'); h.put(CANON, withRow(rows(50, 1))); assert.match(ask(h.commit()).text, /16 laws/) // the 15 of the other branch wait
+  h.git('branch', '-qD', 'maint/7'); assert.match(ask(h.git('rev-parse', 'HEAD')).text, /1 of 15/)
+  h.git('switch', '-q', 'main'); h.put(CANON, withRow(rows(70, 15))); h.commit(ago(3)); h.git('switch', '-qc', 'maint/9'); h.put(CANON, withRow(rows(70, 16))); assert.match(ask(h.commit()).text, /17 laws/) // 15 on main, one here, one in maint/8
+  h.git('switch', '-q', 'main'); h.git('reset', '-q', '--hard', h.main); h.put(CANON, withRow(rows(70, 15))); h.commit(ago(8)); h.git('switch', '-qC', 'maint/9'); h.put(CANON, withRow(rows(70, 16))); assert.match(ask(h.commit()).text, /2 of 15/) // the week is over
+  h.put(CANON, `${canon}\nprocess.env.DAILY_LIMIT_USD = '50'\n`); assert.equal(ask(h.commit()).code, 1)
+})
+
+// ---- the lab
+
+test('the lab fails when a number falls, and leaves room for chance', () => {
+  const m = (more: Partial<Measure> = {}): Measure => ({ days: 5, died: false, acts: 200, tries: 80, walks: 50, kinds: 10, depth: 3, laws: 6, walls: 5, goals: { set: 0, done: 0 }, fun: { mean: 80, low: 50 }, mood: { mean: 75, low: 50 }, ground: 0, request: { mean: 8000, most: 9000 }, isOf: [], ...more })
+  const six = (more: Partial<Measure> = {}, n = 6) => Array.from({ length: 6 }, (_, i) => m(i < n ? more : {})), base = six()
+  assert.deepEqual(compare(base, six()).faults, []); assert.deepEqual(compare(base, six({ kinds: 30, depth: 6 })).faults, []); assert.deepEqual(compare(base, six({ kinds: 9, fun: { mean: 78, low: 0 } })).faults, [])
+  for (const [what, more] of Object.entries<Partial<Measure>>({ kinds: { kinds: 8 }, depth: { depth: 2 }, laws: { laws: 4 }, tries: { tries: 60 }, fun: { fun: { mean: 70, low: 0 } }, mood: { mood: { mean: 60, low: 0 } }, request: { request: { mean: 9000, most: 0 } } })) assert.equal(compare(base, six(more)).faults.length, 1, what)
+  assert.deepEqual(compare(base, six({ died: true }, 1)).faults, []); assert.match(compare(base, six({ died: true }, 2)).faults[0]!, /deaths/)
+  // Lives that differ much on main give more room, but never more than a quarter. Wild lives of the branch give none.
+  assert(band([10, 10, 10, 10], 1) === 1 && band([5, 15, 5, 15], 1) === 2.5 && band([0.4, 0.4], 1) === 0.2)
+  assert.equal(compare(base, base.map((_, i) => m({ kinds: i ? 0 : 40 }))).faults.length, 1)
+  // It measures nothing when main finds nothing, and that is no pass.
+  assert.throws(() => compare(six({ kinds: 0 }), six()), /measures nothing/); assert.throws(() => compare(six({ laws: 0 }), six()), /measures nothing/)
+  assert.throws(() => compare(base, six().slice(1)), /same count/); assert.throws(() => compare(base, six({ kinds: null as never })), /no numbers/); assert.throws(() => compare([m()], [m()]), /two or more/)
 })
 
 // ---- the texts
 
-test('the rules have all their headings, and the prompts fit into Verksted', () => {
+test('the rules have all their headings, and the texts say what the tools do', () => {
   const read = (f: string) => readFileSync(join(root, 'workshop', f), 'utf8'), rules = read('RULES.md'), parts = new Map(rules.split(/^## /m).slice(1).map(p => [p.split('\n')[0]!, p.split('\n').slice(1).join('\n').trim()]))
   for (const h of ['Copies only', 'No change of his life', 'No money limit', 'No network', 'No change of its own rules', 'Pull requests only', 'No law or form for a thing that he named', 'At most 15 new canon laws a week']) assert(/^- /m.test(parts.get(h) ?? ''), h)
-  const m = read('maintainer.md')
-  assert(m.startsWith('## Maintainer\n') && m.match(/^## /gm)!.length === 1 && m.length < 6000) // it reads to the next heading, and cuts at 6000
-  assert(m.indexOf('refs/remotes/origin/main:tools/no-go.ts') < m.indexOf('npm ci')) // the check is from the base, and comes before any code of the branch
-  assert.match(m, /May merge alone:\*\* nothing/)
+  const gate = parts.get('The gate for the first pull request')!; assert.match(gate, /issues only/); assert.equal(gate.match(/^\d\. /gm)!.length, 8); assert.match(gate, /All eight are true since: not yet\./)
+  const m = read('maintainer.md'), ci = read('ci-example.yml'), all = ['RULES.md', 'scout.md', 'build.md', 'maintainer.md', 'ci-example.yml']
+  assert(m.startsWith('## Maintainer\n') && m.match(/^## /gm)!.length === 1 && m.length < 6000) // Verksted reads to the next heading, and cuts at 6000
+  assert.match(m, /May merge alone:\*\* nothing/); assert.match(m, /issues only/); assert.match(read('build.md'), /gate is closed/)
   for (const f of ['scout.md', 'build.md']) { assert(read(f).includes('workshop/RULES.md')); assert.match(read(f), /tier:review/) }
-  for (const f of ['RULES.md', 'scout.md', 'build.md', 'maintainer.md', 'no-go.txt']) assert(!/\u2014/.test(read(f)), f)
+  for (const f of all) { assert(!/\u2014/.test(read(f)), f); assert(!read(f).includes('no-go.txt'), f); for (const [tool] of read(f).matchAll(/\b(?:tools|workshop)\/[\w-]+\.(?:ts|md|yml)\b/g)) assert(existsSync(join(root, tool)) || tool === 'workshop/workshop.yml', `${f}: ${tool}`) }
+  // The code of a branch runs only in the box, and after both checks. The box has no network and no key.
+  const steps = ci.split(/^ {6}- /m).slice(1), at = (w: string) => steps.findIndex(o => o.includes(w))
+  assert(ci.includes('pull_request_target') && at('no-go.ts head=') < at('canon-data.ts head=') && at('canon-data.ts head=') < at('git -C base archive'))
+  assert.match(steps[at('docker run')]!, /--network none/); assert(!/secrets\.|github\.token|contents: write/.test(ci))
+  for (const s of steps.slice(at('git -C base archive') + 1)) assert.match(s, /run: sh in-box\.sh /)
 })
