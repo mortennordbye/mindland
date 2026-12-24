@@ -281,8 +281,17 @@ export class Wild {
     })
   }
 
+  /** Birds near him are a little company when he speaks to them or feeds them, less than the hedgehog that knows him. Once in half an hour. */
+  #birds() {
+    const b = this.#s.body, now = this.#w.now(), most = 20
+    if (b.company >= most || now - this.#sang < HOUR / 2 || !BIRDS.some((_, i) => { const o = birdAt(this.#s, i, now); return !!o?.perch && far(this.#s, o) < 9 })) return
+    this.#sang = now; b.company = Math.min(most, b.company + 4)
+  }
+  #sang = 0
+
   /** What he says near it. A soft voice is good, a loud one is not. */
   said(text: string) {
+    this.#birds()
     const now = this.#w.now(), g = hogAt(this.#d.hog, now)
     if (g.does === 'den' || far(this.#s, g) > 4) return
     if (text.includes('!') || (text.length > 6 && text === text.toUpperCase())) { this.#trust(-3); if (this.#d.hog.trust < 50) this.#stand('ball', 20_000) }
@@ -371,6 +380,7 @@ export class Wild {
       s.items = s.items.filter(i => i !== fruit)
       d.fed = [...d.fed.filter(f => now - f.at < 20 * 60_000), { at: now, x: at[0], z: at[1] }].slice(-4)
       this.#fun(`food for ${fish ? 'fish' : 'birds'}`, 12)
+      if (!fish) this.#birds()
       this.#w.changed(`Gave food to ${fish ? 'the fish' : 'the birds'}`)
       return fish ? found.at[0] === water![0] ? 'You threw small bits of food into the water. They sink.' : 'You threw small bits of food into the water. The fish come up to eat.' : 'You left small bits of food on the grass for the birds.'
     }

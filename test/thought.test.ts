@@ -32,9 +32,12 @@ function life(t: TestContext, hour: number) {
 }
 const slept = (hour: number, awake: number, t: TestContext) => { const { world, at, s } = life(t, hour); s.woke = at - awake * HOUR; world.sleep(); const a = s.activity as { start: number; until: number }; return (a.until - a.start) / HOUR }
 
-test('at night he sleeps until the morning, and in the day he takes a nap', t => {
-  for (const [hour, awake] of [[22, 15], [22, 5], [1, 4], [3, 6]] as const) assert(Math.abs(slept(hour, awake, t) - ((6.5 - hour + 24) % 24)) < 1.6, `${hour}: ${slept(hour, awake, t)}`)
-  assert(slept(13, 6, t) < 4)
+test('he sleeps one hour for three hours awake, at night up to a half longer towards the morning, and not when he is rested', t => {
+  for (const [hour, awake, hours] of [[23, 17, 7.5], [21, 15, 7.5], [2, 20, 6.7], [18, 12, 4], [13, 6, 2]] as const) assert(Math.abs(slept(hour, awake, t) - hours) < 0.3, `${hour}: ${slept(hour, awake, t)}`)
+  // In the dark after a good sleep he lies awake. One who is ill can always sleep.
+  const { world, s, at } = life(t, 1); s.woke = at - 2 * HOUR
+  assert.match(world.sleep(), /no sleep comes\. You have slept enough\.$/); assert.notEqual(s.activity.kind, 'sleep')
+  s.body.sick = at + DAY; world.sleep(); assert.equal(s.activity.kind, 'sleep')
 })
 
 test('a full belly is told, and "You feel good" is not said to a body in need', t => {

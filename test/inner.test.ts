@@ -289,7 +289,7 @@ test('the same when the computer sleeps while the world runs, but a night of his
   l.world.pauses = true
   l.clock.at += 10 * HOUR
   assert.match(l.world.describe(), /You slept for a long time\./)
-  l.world.sleep()
+  l.world.state.woke = l.clock.at - 16 * HOUR; l.world.sleep()
   const end = (l.world.state.activity as { until: number }).until
   l.clock.at = end - MIN
   assert.equal(l.world.state.activity.kind, 'sleep')
