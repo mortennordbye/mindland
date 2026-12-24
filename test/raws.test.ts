@@ -19,7 +19,8 @@ import { rainAt } from '../src/shared/seasons.ts'
 import { poseAt } from '../src/shared/state.ts'
 import { PIECE } from '../src/shared/terrain.ts'
 import { Deposits } from '../src/web/deposits.ts'
-import { LAND, settle } from './home.ts'
+import { CANON_KINDS } from '../src/shared/canon.ts'
+import { fire, heap, LAND, settle } from './home.ts'
 
 THREE.ImageBitmapLoader.prototype.loadAsync = () => new Promise(() => {}) // here is no window that has the pictures: only the shape is measured
 const DRY = (() => { let t = Date.UTC(2027, 3, 1) + 9 * HOUR; while ([0, 1, 2, 3, 4, 5].some(h => rainAt(t + h * HOUR, { born: t }))) t += DAY; return t })()
@@ -132,3 +133,18 @@ test('he stands in a stone, or walks through one, at the moment when the flag go
   const end = findPath([p.x, p.z], d.stand).at(-1)!; assert(offIt(d, ...end) < 1.5) // and he still comes to the ore
 })
 
+
+test('where nothing comes of it, the words are true for grains and lumps too, and a fire some steps away is no fire that is not there', t => {
+  const w = world(t), m = w.grown.matters!.matter, id = (is: string) => (m.byIs(is) ?? m.add(CANON_KINDS.find(k => k.is === is)!, w.now()) as Kind).id, sand = id('sand'), ash = id('ash')
+  const go = (action: string, k: string, on: string, dist: number, idea = '') => {
+    settle(t, w); Object.assign(w.state, { carry: {}, heaps: [], fires: [], energy: 90, food: 90, warmth: 90 }); heap(w, { [k]: 3 })
+    if (dist) { fire(w, 6); Object.assign(w.state.fires[0]!, { x: w.state.x + dist, z: w.state.z }) }
+    const until = w.state.fires[0]?.until, says = w.making.tries.attempt({ action, things: [`3 ${plainOf(k)}`], on, idea }); assert.equal(w.state.fires[0]?.until, until); return says
+  }
+  for (const k of [sand, ash, 'clay', 'stone']) for (const act of ['burn', 'cook']) {
+    assert.match(go(act, k, 'fire', 3), /^The fire burns some steps away from you\./); assert.doesNotMatch(go(act, k, 'fire', 1), /black|no fire/); if (act === 'burn' && k !== 'stone') assert.match(go(act, k, '', 0), /^There is no fire here/)
+  }
+  assert.match(go('put', ash, 'fire', 1, 'cover the coals so they stay red'), /^It lies at the edge of the fire and gets hot\. The fire burns on as before/)
+  for (const act of ['cut', 'hang', 'weave', 'lean', 'hit']) assert.doesNotMatch(go(act, ash, '', 0), /mark on it|breaks|jumps out|slides|to pieces|dull/)
+  assert.doesNotMatch(go('spread', sand, 'the ground', 0), /wind|side by side/)
+})

@@ -20,6 +20,8 @@ const boxOf = (a: AreaFile): Box => (a as Partial<Patch>).box ?? OWN
 /** Over the whole points and not over metres, so that a number just beside an edge never falls between two areas. The 0 takes the sign from a -0. */
 export const areaOf = (x: number, z: number): [i: number, j: number] => [Math.floor(Math.floor(x / STEP) / N) + 0, Math.floor(Math.floor(z / STEP) / N) + 0]
 export const fileOf = (i: number, j: number): string => `area.${i}_${j}.json`
+/** Does this circle touch the area? A change reaches one step over its low edges, because the ground goes evenly from point to point. */
+export const touches = (a: Pick<AreaFile, 'i' | 'j'>, x: number, z: number, r: number): boolean => { const off = (p: number, i: number) => Math.max(i * AREA - STEP - p, 0, p - (i + 1) * AREA); return Math.hypot(off(x, a.i), off(z, a.j)) <= r }
 export const emptyArea = (i: number, j: number): AreaFile => ({ v: 1, i, j, high: {}, laid: {}, hue: {}, day: {} })
 export const isEmpty = (a: AreaFile): boolean => { for (const r of [a.high, a.laid, a.hue, a.day]) for (const _ in r) return false; return true }
 export const pointOf = (key: string): [cx: number, cz: number] => { const c = key.indexOf(','); return [Number(key.slice(0, c)), Number(key.slice(c + 1))] }

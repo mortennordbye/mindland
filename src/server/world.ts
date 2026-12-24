@@ -39,7 +39,7 @@ import { Making, type Body } from './making.ts'
 import type { Grounds } from '../shared/ground.ts'
 import { doing, Grown, sayable } from './grown.ts'
 import { grows } from '../shared/grow.ts'
-import { comfort, JOY, leastFun, lift } from '../shared/drive.ts'
+import { COMFORT, comfort, JOY, leastFun, lift } from '../shared/drive.ts'
 import type { Judge } from './judge.ts'
 import type { LawBook } from './lawbook.ts'
 import type { Matter } from '../shared/matter.ts'
@@ -377,7 +377,7 @@ export class World extends EventEmitter {
   /** What a window and his own eyes get of the ground that he changed: { ground }, or nothing without the flag. */
   get ground(): { ground?: Grounds } { const { earth } = this.grown, now = this.now(); if (!earth) return {}; const p = poseAt(this.state, now); return { ground: earth.view(p.x, p.z, now) } }
 
-  save() { this.grown.save(); save(this.#file, this.state) }
+  save() { this.grown.save(this.state, () => save(this.#file, this.state)) }
   /** No hour of his life may be lost, so while the disk takes nothing, his body waits. */
   #kept() {
     if (!unsaved()) { this.#full = false; this.canAct() } else if (!this.state.waits) { this.#full = true; this.state.waits = { why: 'errors', since: this.now() } }
@@ -439,7 +439,7 @@ export class World extends EventEmitter {
     const s = this.state, now = this.now(), { drives } = this.grown
     if (drives) {
       const was = drives.file, joy = drives.enjoy(id, much, now, doing(s.activity))
-      if (joy > 0) { this.#touch(2 * comfort(was, id, now)); this.#pleased += joy / 20; s.fun = { at: now, level: lift(funAt(s, now), joy), least: leastFun(drives.file.care.level) } }
+      if (joy > 0) { this.#touch(COMFORT * comfort(was, id, now)); this.#pleased += joy / 20; s.fun = { at: now, level: lift(funAt(s, now), joy), least: leastFun(drives.file.care.level) } }
     } else if (now - (s.known[name] ?? -Infinity) > 3 * HOUR) { this.#touch(2); s.fun = { at: now, level: Math.min(100, funAt(s, now) + much) } }
     s.known[name] = now
     const all = Object.entries(s.known).filter(([name]) => !/^(ate|well|ill|saw) /.test(name)) // how a food was for him he keeps, and what he noticed

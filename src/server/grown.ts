@@ -121,8 +121,8 @@ export class Grown {
   /** Another life lies in the folder from now on, or an older hour of this one. What the judge still says belongs to nobody. gives: the money of today, which is spent all the same. */
   end(): LawBook['today'] | undefined { this.judge = undefined; this.close(); return this.book?.end() }
   close(): void { this.matters?.matter.close(); this.earth?.close() }
-  /** Goes to the disk with the world. The kinds are there before it, see #add, and his drive goes with any file of the folder. */
-  save(): void { this.earth?.save() }
+  /** The ground goes to the disk together with the world. The kinds are there before it, see answer(), and his drive goes with any file of the folder. world: writes world.json. */
+  save(state: State, world: () => void): void { if (this.earth) this.earth.save(state, world); else world() }
 
   // ---- his drive
 

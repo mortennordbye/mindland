@@ -9,7 +9,7 @@ import { forLife, unsaved } from '../src/server/keep.ts'
 import { heal, keep } from '../src/server/revisions.ts'
 import { parts } from '../src/server/upgrade.ts'
 import { numbers } from '../src/shared/land.ts'
-import { AREA, areaOf, changed, colour, COVERS, DEEPEST, dig, emptyArea, fileOf, fill, HIGHEST, highAt, isEmpty, lay, LOAD, N, reachOf, STEEPEST, type AreaFile } from '../src/shared/ground.ts'
+import { AREA, areaOf, changed, colour, COVERS, DEEPEST, dig, emptyArea, even, fileOf, fill, HIGHEST, highAt, isEmpty, lay, LOAD, N, reachOf, STEEPEST, type AreaFile } from '../src/shared/ground.ts'
 import { STEP } from '../src/shared/terrain.ts'
 import { eachCut } from './cut.ts'
 
@@ -124,6 +124,15 @@ test('he lays pieces from the middle out, on free ground only, and all of them f
   assert.deepEqual(lay(c.area, 20, 20, 'sand', 9), { area: c.area, used: 0 })
   // A point that was changed in three ways counts once.
   assert.equal(changed(colour(dig(lay(emptyArea(0, 0), 20, 20, 'stone', 1).area, 20, 20, 0.5, 0.2).area, 20, 20, 0.5, 'red')), COVERS)
+})
+
+test('no work that he does in the ground makes a side that he cannot walk on, however steep it shall be', () => {
+  let some = 0
+  for (const want of [(x: number, z: number) => (x > 20 && z > 20 ? -1.2 : 1.2), (x: number, z: number) => (x + z > 40 ? -1.2 : 1.2), (x: number, z: number) => (Math.hypot(x - 20, z - 20) < 2 ? -1.4 : 0.6)]) {
+    const { area, moved } = even(emptyArea(0, 0), 20, 20, 4, want, 1e5, () => 5), at = (x: number, z: number) => highAt(area, x, z); assert(moved > 500)
+    for (let x = 15; x < 25; x += 0.1) for (let z = 15; z < 25; z += 0.1) { const s = Math.hypot(at(x + 0.3, z) - at(x - 0.3, z), at(x, z + 0.3) - at(x, z - 0.3)) / 0.6; if (s > 0.9) some++; assert(s <= 1.05, `${s} at ${x}, ${z}`) } // 1.05 stops him, see blocked() in land.ts
+  }
+  assert(some > 50, 'it is as steep as it can be')
 })
 
 test('10 000 changes over 400 areas: few in memory, one file for each, and the same heights when it is opened again', t => {

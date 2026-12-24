@@ -1,6 +1,6 @@
 import { existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { AREA, areaOf, emptyArea, fileOf, highOver, isEmpty, N, pointOf, type AreaFile, type Box, type Patch } from '../shared/ground.ts'
+import { AREA, areaOf, emptyArea, fileOf, highOver, isEmpty, N, pointOf, touches, type AreaFile, type Box, type Patch } from '../shared/ground.ts'
 import { STEP } from '../shared/terrain.ts'
 import { load, save, unsaved } from './keep.ts'
 
@@ -16,7 +16,7 @@ type Open = { area: AreaFile; used: number; dirty: boolean }
  * An area that is as the seed made it again keeps its file, with nothing in it: heal() takes a file that is gone for a loss, and would put his whole life back to the last copy.
  */
 export class Areas {
-  #dir: string; #most: number; #tick = 0
+  #dir: string; #most: number; #holds: boolean; #tick = 0
   #lost = new Set<number>(); #say: ((why: string) => void) | undefined
   #known = new Map<number, [i: number, j: number]>(); #open = new Map<number, Open>()
   #get = (i: number, j: number): AreaFile | undefined => {
@@ -30,19 +30,19 @@ export class Areas {
     this.#trim()
     return area
   }
-  /** say: gets the reason once when a file cannot be read, and then the ground there is as the seed made it, and nobody can change it. Without say it is an error at once. */
-  constructor(dir: string, most = MOST, say?: (why: string) => void) {
-    this.#dir = dir; this.#say = say; this.#most = Math.max(1, most)
+  /** say: gets the reason once when a file cannot be read, and then the ground there is as the seed made it, and nobody can change it. Without say it is an error at once.
+   *  holds: a change does not go to the disk from here, and stays in memory until written() says that it is there. For who must write it together with something else. */
+  constructor(dir: string, most = MOST, say?: (why: string) => void, holds = false) {
+    this.#dir = dir; this.#holds = holds; this.#say = say; this.#most = Math.max(1, most)
     for (const f of this.list()) { const m = NAME.exec(f)!, i = Number(m[1]), j = Number(m[2]); this.#known.set(idOf(i, j), [i, j]) }
   }
   /** How many are in memory now. More than most only while the disk takes nothing. */
   get open(): number { return this.#open.size }
   /** undefined: nothing is changed there. Makes no file. */
   at(x: number, z: number): AreaFile | undefined { const a = this.#get(...areaOf(x, z)); return a && !isEmpty(a) ? a : undefined }
-  /** All changed areas that touch this circle. A change reaches one step over the low edges of its area, because the ground goes evenly from point to point. */
+  /** All changed areas that touch this circle. */
   near(x: number, z: number, r: number): AreaFile[] {
-    const off = (p: number, i: number) => Math.max(i * AREA - STEP - p, 0, p - (i + 1) * AREA)
-    return [...this.#known.values()].filter(([i, j]) => Math.hypot(off(x, i), off(z, j)) <= r).map(([i, j]) => this.#get(i, j)).filter(a => a !== undefined && !isEmpty(a)) as AreaFile[]
+    return [...this.#known.values()].filter(([i, j]) => touches({ i, j }, x, z, r)).map(([i, j]) => this.#get(i, j)).filter(a => a !== undefined && !isEmpty(a)) as AreaFile[]
   }
   /** Is a file lost whose ground this circle touches? Then nothing may be changed here, or its loss would become the truth. */
   lost(x: number, z: number, r: number): boolean { return this.#lost.size > 0 && [...this.#lost].some(id => { const [i, j] = this.#known.get(id)!; return Math.hypot(Math.max(i * AREA - 1 - x, 0, x - 1 - (i + 1) * AREA), Math.max(j * AREA - 1 - z, 0, z - 1 - (j + 1) * AREA)) <= r }) }
@@ -94,6 +94,10 @@ export class Areas {
   /** All area files that exist, by name, without reading them. */
   list(): string[] { try { return readdirSync(this.#dir).filter(f => NAME.test(f)).sort() } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; return [] } }
   save(): void { for (const o of this.#open.values()) if (o.dirty) this.#write(o); this.#trim() }
+  /** What is not on the disk yet, by the name of its file. */
+  get changed(): Record<string, AreaFile> { return Object.fromEntries([...this.#open.values()].filter(o => o.dirty).map(o => [fileOf(o.area.i, o.area.j), o.area])) }
+  /** These are on the disk now, or will be there after each cut. */
+  written(all: Record<string, AreaFile>): void { for (const o of this.#open.values()) if (all[fileOf(o.area.i, o.area.j)] === o.area) o.dirty = false; this.#trim() }
 
   /** All parts of one change come into memory before any of them goes to the disk. */
   #put(all: AreaFile[]) {
@@ -105,7 +109,7 @@ export class Areas {
     if (this.#open.size <= this.#most) return
     for (const [id, o] of [...this.#open].sort((a, b) => a[1].used - b[1].used)) {
       if (this.#open.size <= this.#most) return
-      if (o.dirty) this.#write(o)
+      if (o.dirty && !this.#holds) this.#write(o)
       if (!o.dirty) this.#open.delete(id)
     }
   }

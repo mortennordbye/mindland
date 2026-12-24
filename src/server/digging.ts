@@ -254,7 +254,7 @@ export class Digging {
     if (says) return says
     const time = long > 1.6 ? ' It takes a long time.' : ''
     if (!first && j.did) return j.how === 'close' ? `You go on and push more earth back into the hole.${time}` : `You go on with the ${j.name}.${time}`
-    const what = lays ? `You lay ${plainOf(this.#key(j.kind!)!)} into the ground, one beside the other, and press them down.` : {
+    const what = lays ? `You lay ${plainOf(this.#key(j.kind!)!)} into the ground${this.#p.body.grown?.matters?.matter.byId(this.#key(j.kind!)!)?.shape === 'grain' ? '' : ', one beside the other,'} and press them down.` : {
       hole: 'You dig. The earth that you take out lies in a heap beside the hole.', heap: 'You take earth from the ground all round and heap it up in the middle.', bank: 'You take earth from both sides and heap it up in a long line.', path: 'You take the grass off in a long line and put it to both sides. Bare earth is under it.',
       flat: 'You take earth away where the ground is high, and put it where it is low.', close: 'You push the earth back to where it came from.', dam: 'You carry earth from the bank and press it into the stream. The water goes round it, and it is brown now.',
     }[j.how as Exclude<How, 'lay'>]!
@@ -321,8 +321,9 @@ export class Digging {
     E.change(s.x, s.z, 1.6, this.#now, a => { const only = Object.fromEntries(Object.entries(a.laid).filter(([, k]) => k === lie)), o = lift({ ...a, laid: only }, s.x, s.z, 1.5, 12); Object.assign(got, o.got); if (!o.got[lie]) return a; const laid = { ...a.laid }; for (const k in only) if (!(k in o.area.laid)) delete laid[k]; return { ...a, laid } })
     const many = got[lie] ?? 0, key = this.#key(lie)
     if (!many || !key) return
-    this.#p.lay(key, many); this.#p.do('dig', many * PIECE_TAKES * 0.5, { event: `Took ${plainOf(key)} up from the ground` })
+    this.#p.lay(key, many)
     for (const j of E.jobs) if (j.how === 'lay' && j.kind === lie && this.#far(j) < NEAR + j.l) { const { done: _, ...rest } = j; E.put({ ...rest, did: Math.max(0, j.did - many) }) }
+    this.#p.do('dig', many * PIECE_TAKES * 0.5, { event: `Took ${plainOf(key)} up from the ground` })
     this.#p.body.changed()
     return `You take the ${plainOf(key)} up from the ground. They lie beside you now, and where they were the earth is bare.`
   }

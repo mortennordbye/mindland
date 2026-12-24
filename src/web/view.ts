@@ -59,9 +59,9 @@ let forgot = false
 renderer.domElement.addEventListener('webglcontextlost', () => { forgot = true })
 renderer.domElement.addEventListener('webglcontextrestored', () => { if (!eyes) location.reload() })
 // The news begin before the models are here, so the land is made in the same time.
-let told: View['ground'] // the world says it only when it is another one
+let told: View['ground'] // the world says all of it when the contact begins, and then only when it is another one
 let first: View | undefined, take: ((v: View) => void) | undefined, contact = (_: boolean) => {}
-if (!eyes) stream('news?kinds', { message: d => { const v = JSON.parse(d) as View; learn(v.kinds); if (v.ground) told = v.ground; else if (told) v.ground = told; keepPlace(v.state.activity, v.place); if (!openLand(v.state)) return location.reload(); if (take) take(v); else first = v } }, ok => contact(ok))
+if (!eyes) stream('news?kinds', { message: d => { const v = JSON.parse(d) as View; learn(v.kinds); if (v.ground) told = v.ground; else if (told) v.ground = told; keepPlace(v.state.activity, v.place); if (!openLand(v.state)) return location.reload(); if (take) take(v); else first = v } }, ok => { if (ok) told = undefined; contact(ok) })
 const [garden, body] = await Promise.all([Garden.load(quality, pieces), file('raccoon.bin', 0, 0)])
 const raccoon = new Raccoon(body, eyes ? 2 : phone ? 14 : 22)
 const land = new Scene(renderer, raccoon, garden, quality)

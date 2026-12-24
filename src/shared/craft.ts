@@ -444,6 +444,23 @@ export const NOTHING: Record<Action, string> = {
   throw: 'It flies a little and falls down.', float: 'It does not come to the water.', roll: 'It turns over once and lies still.', blow: 'Your breath goes over it, and it is as before.',
 }
 
+/** The same with the kinds of nature, which are often grains and lumps: words that are true for them too. loose: all of it runs through his paws. fire: he brings it to a fire that burns beside him. */
+export function nothingNew(act: Action, have: Have, idea: string, loose: boolean, fire: boolean): string {
+  const kinds = Object.keys(have), burns = kinds.some(k => stuff(k).burns), fresh = kinds.some(k => k[0] === '~')
+  if (act === 'burn' && kinds.length && !burns) return kinds.every(k => stuff(k).hard) ? 'It gets so hot in the fire that you cannot touch it. It does not burn. When it lies outside again, it is soon cold.' : 'It gets hot in the fire, and it does not burn. When it is cool again, it is as before.'
+  if (fire && !burns && ['spread', 'throw', 'press', 'stack', 'lean'].includes(act)) return 'It lies at the edge of the fire and gets hot. The fire burns on as before, and you take it back.'
+  if (act === 'cook' && !burns && kinds.length && !kinds.every(k => stuff(k).hard || stuff(k).food)) return 'It gets hot. When it is cool again, it is as before, and it is no food.'
+  if (!fresh) return nothing(act, have, idea)
+  if (act === 'spread') return 'It lies there, spread out on the ground. Nothing more happens with it, and you take it up again.'
+  if (loose && kinds.length === 1) return LOOSE[act] ?? nothing(act, have, idea)
+  return nothing(act, have, idea)
+}
+const LOOSE: Partial<Record<Action, string>> = {
+  cut: 'The edge goes through it, and it runs together again behind the edge.', stack: 'It runs down on all sides and makes a low heap. You take it up again.', lean: 'It runs down and lies flat on the ground. You take it up again.',
+  weave: 'It runs through your claws. Nothing of it holds on to the rest.', tie: 'It runs through your claws. Nothing of it holds on to the rest.', hang: 'It runs through your claws and falls down.', roll: 'It does not roll. It lies where you push it.',
+  hit: 'Your blow goes into it, and it moves to the sides. There is hardly a sound.', press: 'Your paws leave their marks in it. When you touch it again, the marks fall in.',
+}
+
 // ---- fire
 
 /** What he sees when nothing here can get hot: one piece of wood on something soft slides, two of wood get hot. */

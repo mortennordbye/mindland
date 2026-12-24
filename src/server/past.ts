@@ -4,7 +4,8 @@ import { join } from 'node:path'
 import { gunzipSync, gzipSync } from 'node:zlib'
 import { DAY, dayOf, HOUR } from '../shared/clock.ts'
 import { apply, dayStart, diff, indexAt, OFF, replay, stood, thingsOf, tidy, walkedOn, wayOf, type Been, type Break, type DayRecord, type DaySum, type Life, type Line, type Mark, type Moment, type Patch, type Sum } from '../shared/past.ts'
-import { live, needs, SPEED, type Drawing, type State, type View } from '../shared/state.ts'
+import { touches, type Grounds } from '../shared/ground.ts'
+import { live, needs, poseAt, SPEED, type Drawing, type State, type View } from '../shared/state.ts'
 import { older } from './grown.ts'
 import { append, put } from './keep.ts'
 import { isStrange } from '../shared/hand.ts'
@@ -82,6 +83,12 @@ function sumOf(day: Moment<Kept>[], d: number, did: Record<string, number>, been
   const skills = Object.fromEntries(Object.entries(s.skills ?? {}).map(([k, p]) => [k, Math.round((typeof p === 'number' ? p : p?.level ?? 0) * 1000) / 1000]))
   return { bars, low, skills, did, things, made: typeof s.made === 'number' ? s.made : Object.values(things).reduce((n, l) => n + l.length, 0), at: [Math.round(s.x * 10) / 10, Math.round(s.z * 10) / 10], been }
 }
+/** The ground that he left behind is as it was, so it stays in the picture. Else each way there and back would write all of it once more. Only an area near him that is gone is as the seed made it again. */
+export function left(was: Grounds, now: Grounds, at: { x: number; z: number }): Grounds {
+  const gone = Object.entries(was.areas).filter(([k, a]) => !now.areas[k] && !touches(a, at.x, at.z, HERE))
+  return gone.length ? { ...now, areas: { ...now.areas, ...Object.fromEntries(gone) } } : now
+}
+const HERE = 60 // metres: he only changes the ground near him, and the view of him goes further
 const waysOf = (day: Moment<Kept>[], end = Infinity) => wayOf(day.map(m => ({ t: m.t, s: m.v.state })), end, SPEED)
 
 /**
@@ -154,13 +161,17 @@ export class Past {
 
   /** Something in the world has changed. A failure here must not stop his life. */
   note = () => this.#try(() => {
-    const t = Math.round(this.#now()), d = dayOf(t), kept = this.#what()
+    const t = Math.round(this.#now()), d = dayOf(t), now = this.#what(), last = this.#last as Kept | undefined, kept = now.ground && last?.ground ? { ...now, ground: left(last.ground, now.ground, poseAt(now.state, t)) } : now
     if (d !== this.#day) {
-      const before = this.#last, old = this.#day
+      const before = this.#last as Kept | undefined, old = this.#day
       this.#open(d)
-      if (before && d === old + 1) this.#write({ t: dayStart(d), all: before }) // each day can be read alone, from its first minute
-      else this.#last = undefined
+      if (before && d === old + 1) { // each day can be read alone, from its first minute. The ground that he left yesterday does not come along
+        const g = before.ground, near = now.ground?.areas
+        this.#last = g && near ? { ...before, ground: { ...g, areas: Object.fromEntries(Object.entries(g.areas).filter(([k]) => near[k])) } } : before
+        this.#write({ t: dayStart(d), all: this.#last })
+      } else this.#last = undefined
       setImmediate(() => this.#tidyUp())
+      return this.note()
     }
     if (!this.#last) { this.#last = tidy(kept); return this.#write({ t, all: this.#last }) }
     const p = diff(this.#last, kept)

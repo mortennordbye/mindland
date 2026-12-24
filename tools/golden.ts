@@ -6,7 +6,7 @@
  */
 import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Purse, sizeOf } from '../src/server/cost.ts'
@@ -86,6 +86,7 @@ if (import.meta.main) {
       mkdirSync(join(dir, 'tools'), { recursive: true })
       for (const f of ['golden.ts', 'minds.ts', 'virtual.ts']) copyFileSync(join(import.meta.dirname, f), join(dir, 'tools', f)) // the same hands for both
       writeFileSync(join(dir, 'tools', 'measure.ts'), 'export const stepsOf = () => []\n') // only a replay needs it
+      if (!existsSync(join(dir, 'src', 'shared', 'raws.ts'))) writeFileSync(join(dir, 'src', 'shared', 'raws.ts'), 'export const knownRaws = () => []\n') // the hands ask for raw kinds, and the old land has none
       const file = join(dir, 'out.json')
       execFileSync(process.execPath, [join(dir, 'tools', 'golden.ts'), 'tape', file], { stdio: 'inherit', env: { ...process.env, ANTHROPIC_API_KEY: '', GROW: '' } })
       const refuses = wayBack(dir, join(dir, 'back'))

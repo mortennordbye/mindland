@@ -51,6 +51,8 @@ export function met(d: DriveFile, id: string, much: number, now: number, kind = 
 }
 /** How good a meeting does his mood, 0 to 1. What he knows well gives little fun, but it is his own, and it comforts him like what is new. To and fro in one hour does nothing here too. d: before the meeting. */
 export const comfort = (d: DriveFile, id: string, now: number): number => partOf(own(d.used, id), now)
+/** So much each meeting does for his mood. In the lab a life at home then has a mood over 70 for 40 days and one of walks over 50, while the fun of the walks stays low. It is more than the 2 without his drive, because his fun is lower here and takes from his mood. */
+export const COMFORT = 3
 /** What a joy does to his fun: much when he has little of it, and little when he is full of it. So one new thing more or less in a day makes the day a little better or worse, and never all or nothing. */
 export const lift = (fun: number, joy: number): number => clamp(fun + (joy * (100 - fun)) / MIDDLE, 0, 100)
 /** His fun never falls under this. To be bored hurts a little, and it is no illness. A place that he cares for holds him, also on a day without anything new. */
