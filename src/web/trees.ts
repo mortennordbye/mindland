@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { ground, numbers } from '../shared/land.ts'
+import { ground, numbers, WATER } from '../shared/land.ts'
 import { terrain, type Tree } from '../shared/terrain.ts'
 import type { Year } from '../shared/seasons.ts'
 import { air, FALL, image, material, NO_MIRROR, tinted, type Piece, type Quality } from './garden.ts'
@@ -76,17 +76,19 @@ function part(g: THREE.BufferGeometry, share: number) {
 class Copies {
   mesh: THREE.InstancedMesh
   see = 0
+  mirror = 0
   all = 0
   constructor(g: THREE.BufferGeometry, m: THREE.Material, most: number, pass: { mirror: boolean }, cast: boolean) {
     const a = (this.mesh = new THREE.InstancedMesh(g, m, most))
     a.frustumCulled = false; a.receiveShadow = true; a.castShadow = cast
     a.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
-    a.onBeforeRender = () => { a.count = pass.mirror ? this.all : this.see }
+    a.onBeforeRender = () => { a.count = pass.mirror ? this.mirror : this.see }
     a.onBeforeShadow = () => { a.count = this.all }
     a.onAfterRender = a.onAfterShadow = () => { a.count = Math.max(1, this.all) }
   }
-  set(list: Stand[], see: number) {
-    this.see = see; this.all = list.length
+  /** see: how many of the first ones are in the picture, mirror: in the reflection. */
+  set(list: Stand[], see: number, mirror = list.length) {
+    this.see = see; this.mirror = mirror; this.all = list.length
     list.forEach((t, i) => this.mesh.setMatrixAt(i, matrix(t)))
     this.mesh.instanceMatrix.needsUpdate = true
     this.mesh.count = Math.max(1, list.length); this.mesh.visible = list.length > 0
@@ -241,25 +243,26 @@ export class Trees {
   }
 
   /** Which trees are drawn in which way from here. */
-  update(camera: THREE.Camera, land: Pieces) {
+  update(camera: THREE.Camera, land: Pieces, all = false) {
     this.#frustum.setFromProjectionMatrix(M.multiplyMatrices((camera as THREE.PerspectiveCamera).projectionMatrix, camera.matrixWorldInverse))
-    const { x, z } = camera.position, far = (t: Stand) => Math.hypot(t.x - x, t.z - z), seen = (t: Stand) => { const f = FRAME[t.name]; this.#ball.center.set(t.x, t.y + f.y * t.s, t.z); this.#ball.radius = f.r * t.s; return this.#frustum.intersectsSphere(this.#ball) }
-    const by = Object.fromEntries(NAMES.map(n => [n, { near: [], middle: [], rest: [] }])) as unknown as Record<Name, Record<'near' | 'middle' | 'rest', Stand[]>>, greats: Stand[] = []
+    const { x, z } = camera.position, far = (t: Stand) => Math.hypot(t.x - x, t.z - z), seen = (t: Stand, down = false) => { const f = FRAME[t.name], y = t.y + f.y * t.s; this.#ball.center.set(t.x, down ? 2 * WATER - y : y, t.z); this.#ball.radius = f.r * t.s; return this.#frustum.intersectsSphere(this.#ball) }
+    // below: only in the reflection
+    const by = Object.fromEntries(NAMES.map(n => [n, { near: [], middle: [], below: [], rest: [] }])) as unknown as Record<Name, Record<'near' | 'middle' | 'below' | 'rest', Stand[]>>, greats: Stand[] = []
     for (const l of land.near(x, z, GREAT + 2)) for (const t of this.#stands.get(l) ?? []) {
       const d = far(t), more = REACH[t.name] * this.#reach, to = by[t.name]
       if (t.great && d < GREAT) greats.push(t)
       if (d >= Math.max(MIDDLE * more, SHADE)) continue
-      if (d >= MIDDLE * more || !seen(t)) to.rest.push(t)
+      if (d >= MIDDLE * more || !seen(t)) (all || seen(t, true) ? to.below : to.rest).push(t)
       else if (d < NEAR * more) to.near.push(t)
       else to.middle.push(t)
     }
     for (const [name, k] of this.#kinds) {
-      const { near, middle, rest } = by[name], list = [...middle, ...near, ...rest].slice(0, MOST[name]), key = `${middle.length},${near.length},${list.map(t => t.x).join()}`
+      const { near, middle, below, rest } = by[name], list = [...middle, ...near, ...below, ...rest].slice(0, MOST[name]), key = `${middle.length},${near.length},${below.length},${list.map(t => t.x).join()}`
       if (key === k.key) continue
       k.key = key
       near.length = Math.min(near.length, MOST[name])
       for (const c of k.near) c.set(near, near.length)
-      for (const c of k.middle) c.set(list, Math.min(middle.length, list.length))
+      for (const c of k.middle) c.set(list, Math.min(middle.length, list.length), Math.min(middle.length + near.length + below.length, list.length))
     }
     greats.sort((a, b) => far(a) - far(b))
     const key = greats.map(t => t.x).join()

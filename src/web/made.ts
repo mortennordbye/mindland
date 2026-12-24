@@ -9,7 +9,7 @@ import { air, material, NO_MIRROR, tinted } from './garden.ts'
 import { goodsKey, heap, LEAF, piece } from './goods.ts'
 import { Hearth, inPaw } from './hearth.ts'
 import { covers, housePart, madeOf, shelterPart } from './home.ts'
-import { BARK, DARK, LIGHT, lying, ONE, Parts, turned, UP, type Kind, type V3 } from './parts.ts'
+import { BARK, DARK, LIGHT, lying, ONE, Parts, turned, UP, type Kind, type Made as Shapes, type V3 } from './parts.ts'
 import { paint } from './words.ts'
 
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), H = Math.PI / 2
@@ -186,6 +186,7 @@ function crop(what: Crop, ripe: boolean) {
 }
 
 type Flower = (name: string) => { g: THREE.BufferGeometry; m: THREE.Material }[]
+type One = { id: string; key: string; make: (all: Parts) => void; front?: boolean }
 type Set = { key: string; all: THREE.Group; front: THREE.Group; home?: Home }
 /** How much of a part is done now, with the work that he does at this moment. */
 export const doneNow = (b: Built, a: State['activity'], now: number) => (a.kind === 'work' && a.id === b.id && b.work ? 1 - Math.max(0, b.left - (Math.max(0, Math.min(now, a.until) - a.start) / HOUR) * a.rate) / b.work : done(b))
@@ -220,7 +221,7 @@ export class Made {
   #text = false // something lies open on his table
   #hold: Record<string, THREE.Group>
   /** Where the grass is gone, and a word that changes with it. */
-  bare = { key: '', at: (_x: number, _z: number) => false as boolean, near: [] as { x: number; z: number; r: number }[] }
+  bare = { key: '', where: '', at: (_x: number, _z: number) => false as boolean, near: [] as { x: number; z: number; r: number }[] }
   get materials() { return this.#m }
   /** For the paw: a bowl. */
   tools: Record<'eat', THREE.Group>
@@ -267,6 +268,24 @@ export class Made {
   /** A bed of leaves or a mat has no legs: it follows the ground. */
   #lies(b: Built) { const y = standing(this.#built, b.x, b.z); return (x: number, z: number) => standing(this.#built, x, z) - y }
 
+  /** Many things in one group. Only a thing that looks new is made again, so a large home does not stop the picture when one thing changes. front: it goes away when he is in his house. */
+  #many(id: string, list: One[], more: string, home?: Home) {
+    const had = this.#ones.get(id), has = new Map<string, { key: string; parts: Shapes }>()
+    if (!this.#set(id, list.map(o => o.key).join('|') + more, (all, front) => {
+      for (const o of list) {
+        const key = o.key + more, was = had?.get(o.id)
+        let parts = was?.key === key ? was.parts : undefined
+        if (!parts) { const one = new Parts(1); o.make(one); parts = one.all() }
+        has.set(o.id, { key, parts }); (o.front ? front : all).add(parts)
+      }
+    }, home)) return
+    this.#ones.set(id, has)
+    // The graphics card has the group now, and the single things are kept here. So the group itself is not kept twice.
+    const { all, front } = this.#sets.get(id)!
+    for (const m of [...all.children, ...front.children]) for (const a of Object.values((m as THREE.Mesh).geometry.attributes)) (a as THREE.BufferAttribute).onUpload(function (this: THREE.BufferAttribute) { this.array = new Float32Array(0) })
+  }
+  #ones = new Map<string, Map<string, { key: string; parts: Shapes }>>()
+
   /** One group of meshes, made again when its key is new. */
   #set(id: string, key: string, make: (all: Parts, front: Parts) => void, home?: Home) {
     const was = this.#sets.get(id)
@@ -287,25 +306,26 @@ export class Made {
     for (const h of homes) {
       const id = `home ${h.id}`, base = new THREE.Matrix4().compose(new THREE.Vector3(h.x, h.kind === 'house' ? level(h) : ground(h.x, h.z), h.z), new THREE.Quaternion().setFromAxisAngle(UP, h.turn), ONE)
       ids.add(id)
-      this.#set(id, h.parts.map(p => this.#look(p, far(p))).join('|'), (all, front) => { for (const p of h.parts) { const o = h.kind === 'house' && (p.what === 'door' || (p.what === 'wall' && p.side === 'front')) ? front : all; o.begin(p, base, far(p)); if (h.kind === 'house') housePart(o, p, h); else shelterPart(o, p, h) } }, h)
+      this.#many(id, h.parts.map(p => ({ id: p.id, key: this.#look(p, far(p)), front: h.kind === 'house' && (p.what === 'door' || (p.what === 'wall' && p.side === 'front')), make: o => { o.begin(p, base, far(p)); if (h.kind === 'house') housePart(o, p, h); else shelterPart(o, p, h) } })), h.parts.map(p => p.what + (p.side ?? '')).join(), h)
     }
     const rowsOf = (b: Built) => { const i = things.filter(o => o.what === 'garden bed').indexOf(b); return s.rows.slice(i * 3, i * 3 + 3) }, levels = homes.map(h => done(partOf(h, 'floor') ?? { work: 1, left: 1 } as Built) > 0.5).join()
-    ids.add('things')
-    this.#set('things', things.map(b => this.#look(b, far(b)) + (b.what === 'garden bed' ? rowsOf(b).map(r => Math.round((r?.wet ?? 0) * 3)).join('') : '')).join('|') + levels, all => { for (const b of things) { all.begin(b, this.#base(b), far(b)); if (b.what === 'bed of leaves') all.lies = this.#lies(b); model(all, b, rowsOf(b)) } })
+    // What he works on now changes often, so it is a group of its own.
+    const works = a.kind === 'work' ? things.find(b => b.id === a.id) : undefined, one = (b: Built) => ({ id: b.id, key: this.#look(b, far(b)) + (b.what === 'garden bed' ? rowsOf(b).map(r => Math.round((r?.wet ?? 0) * 3)).join('') : ''), make: (all: Parts) => { all.begin(b, this.#base(b), far(b)); if (b.what === 'bed of leaves') all.lies = this.#lies(b); model(all, b, rowsOf(b)) } })
+    ids.add('things').add('work')
+    this.#many('things', things.filter(b => b !== works).map(one), levels)
+    this.#many('work', works ? [one(works)] : [], levels)
     ids.add('heaps')
     const kept = (h: State['heaps'][number]) => (h.in ? things.find(b => b.id === h.in && b.what === 'shelf') : undefined)
-    this.#set('heaps', s.heaps.map(h => `${h.id}${h.in ?? ''}${h.x.toFixed(1)},${h.z.toFixed(1)},${goodsKey(h.has)}`).join('|') + levels, all => {
-      for (const h of s.heaps) {
-        const b = kept(h)
-        if (h.in && !b) continue // in a box or a basket one does not see it
-        if (!b) { all.begin({ id: h.id, craft: 1 }, new THREE.Matrix4().compose(new THREE.Vector3(h.x, standing(up, h.x, h.z), h.z), lying(up, h.x, h.z, hash(h.id) % 6, 0.35), ONE)); heap(all, h.has); continue }
-        all.begin({ id: h.id, craft: 1 }, this.#base(b))
-        Object.entries(h.has).slice(0, 10).forEach(([what, g], i) => { for (let n = 0; n < Math.min(4, g.n); n++) all.at(turned([-0.42 + (i % 5) * 0.21 + (n % 2) * 0.07, [0.13, 0.38][Math.floor(i / 5)]! + (n > 1 ? 0.05 : 0), -0.06 + (n % 2) * 0.1], [0, H + n, 0]).scale(new THREE.Vector3(0.55, 0.55, 0.55)), () => piece(all, what, n)) })
-      }
-    })
-    for (const [id, set] of this.#sets) if (!ids.has(id)) { this.#drop(set); this.#sets.delete(id); this.changed++ }
+    this.#many('heaps', s.heaps.map(h => ({ id: h.id, key: `${h.id}${h.in ?? ''}${kept(h)?.turn.toFixed(2) ?? ''}${h.x.toFixed(1)},${h.z.toFixed(1)},${goodsKey(h.has)}`, make: all => {
+      const b = kept(h)
+      if (h.in && !b) return // in a box or a basket one does not see it
+      if (!b) { all.begin({ id: h.id, craft: 1 }, new THREE.Matrix4().compose(new THREE.Vector3(h.x, standing(up, h.x, h.z), h.z), lying(up, h.x, h.z, hash(h.id) % 6, 0.35), ONE)); return heap(all, h.has) }
+      all.begin({ id: h.id, craft: 1 }, this.#base(b))
+      Object.entries(h.has).slice(0, 10).forEach(([what, g], i) => { for (let n = 0; n < Math.min(4, g.n); n++) all.at(turned([-0.42 + (i % 5) * 0.21 + (n % 2) * 0.07, [0.13, 0.38][Math.floor(i / 5)]! + (n > 1 ? 0.05 : 0), -0.06 + (n % 2) * 0.1], [0, H + n, 0]).scale(new THREE.Vector3(0.55, 0.55, 0.55)), () => piece(all, what, n)) })
+    } })), levels)
+    for (const [id, set] of this.#sets) if (!ids.has(id)) { this.#drop(set); this.#sets.delete(id); this.#ones.delete(id); this.changed++ }
 
-    const key = this.#sets.get('things')!.key + homes.map(h => this.#sets.get(`home ${h.id}`)!.key).join() + s.fires.map(f => f.id).join() + this.#sets.get('heaps')!.key
+    const key = this.#sets.get('things')!.key + this.#sets.get('work')!.key + homes.map(h => this.#sets.get(`home ${h.id}`)!.key).join() + s.fires.map(f => f.id).join() + this.#sets.get('heaps')!.key
     if (key === this.bare.key) return
     // What follows the things: ferns, lamps, chimes, signs, flowers, and the roofs for the rain and the snow.
     let n = 0
@@ -344,7 +364,7 @@ export class Made {
     for (let i = 0; i < 4; i++) { const r = roofs[i]; air.roofs.value[i]!.set(r?.h.x ?? 0, r?.h.z ?? 0, Math.cos(r?.h.turn ?? 0), Math.sin(r?.h.turn ?? 0)); air.caps.value[i]!.set(r?.y ?? -99, r?.l ?? 0, r?.r ?? 0, r?.low ?? 0) }
     const small = things.filter(b => !['swing', 'bridge', 'fish trap'].includes(b.what)), loose = s.heaps.filter(h => !h.in)
     this.bare = {
-      key, near: [...homes.map(h => ({ x: h.x, z: h.z, r: 3 })), ...small.map(b => ({ x: b.x, z: b.z, r: 1.4 })), ...s.fires.map(f => ({ x: f.x, z: f.z, r: 0.6 })), ...loose.map(h => ({ x: h.x, z: h.z, r: 0.5 }))],
+      key, where: [...homes.map(h => `${h.kind},${h.x},${h.z},${h.turn},${h.parts.some(p => p.what === 'floor')}`), ...small.map(b => `${b.what},${b.x},${b.z},${b.turn}`), ...s.fires.map(f => `${f.x},${f.z}`), ...loose.map(h => `${h.x},${h.z}`)].join('|'), near: [...homes.map(h => ({ x: h.x, z: h.z, r: 3 })), ...small.map(b => ({ x: b.x, z: b.z, r: 1.4 })), ...s.fires.map(f => ({ x: f.x, z: f.z, r: 0.6 })), ...loose.map(h => ({ x: h.x, z: h.z, r: 0.5 }))],
       at: (x, z) => homes.some(h => (h.kind === 'house' ? h.parts.some(p => p.what === 'floor') : true) && within(h, x, z, h.kind === 'house' ? 0.35 : -0.1)) || small.some(b => { const D = design(b.what), c = Math.cos(b.turn), k = Math.sin(b.turn), p = x - b.x, q = z - b.z; return Math.abs(p * c - q * k) < D.w / 2 + 0.05 && Math.abs(p * k + q * c) < D.d / 2 + 0.05 }) || s.fires.some(f => Math.hypot(f.x - x, f.z - z) < 0.55) || loose.some(h => Math.hypot(h.x - x, h.z - z) < 0.42),
     }
   }

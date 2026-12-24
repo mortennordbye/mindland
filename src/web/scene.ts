@@ -89,9 +89,9 @@ export class Scene {
     renderer.toneMapping = THREE.ACESFilmicToneMapping
     renderer.toneMappingExposure = 1.15
     this.#sky = new THREE.ShaderMaterial({
-      side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false,
+      side: THREE.BackSide, depthWrite: false, depthTest: !q.exact, fog: false,
       uniforms: { low: { value: new THREE.Color() }, mid: { value: new THREE.Color() }, top: { value: new THREE.Color() }, glow: { value: new THREE.Color() }, to: { value: new THREE.Vector3() }, stars: { value: 0 }, haze: air.haze, near: air.glow, moon: { value: new THREE.Vector4() }, phase: { value: 0 }, bow: { value: 0 }, t: { value: 0 } },
-      vertexShader: 'varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position.z=0.;}', // z: the mirror of the water must not cut it
+      vertexShader: `varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position.z=${q.exact ? '0.' : 'gl_Position.w*.999999'};}`, // z: behind all, and the mirror of the water must not cut it
       fragmentShader: `varying vec3 p;uniform vec3 low,mid,top,glow,to,haze,near;uniform vec4 moon;uniform float stars,phase,bow,t;
         float h(vec3 q){q=fract(q*.1031);q+=dot(q,q.zyx+31.32);return fract((q.x+q.y)*q.z);}
         void main(){vec3 d=normalize(p);vec3 c=mix(low,mid,smoothstep(0.,.2,d.y));c=mix(c,top,smoothstep(.12,.65,d.y));float s=max(dot(d,to),0.);c=mix(haze+near*pow(s,5.)*.3,c,smoothstep(-.01,.13,d.y)); // the far land ends in the same haze
@@ -112,7 +112,7 @@ export class Scene {
         }`,
     })
     const dome = (this.#dome = new THREE.Mesh(new THREE.SphereGeometry(q.reach * 1.2, 48, 24), this.#sky))
-    dome.renderOrder = -1; dome.frustumCulled = false // behind all, and always round the camera
+    dome.renderOrder = q.exact ? -1 : 2; dome.frustumCulled = false // painted last, where nothing stands before it, and always round the camera
     this.scene.add(dome)
     this.#skyOnly.add(dome.clone())
     this.scene.fog = new THREE.FogExp2(0, 0.0085)
@@ -242,6 +242,7 @@ export class Scene {
     this.raccoon.moonlit(this.#asHim ? 0 : this.#moonlit)
     this.raccoon.root.visible = !this.#grave.update(s, now)
     this.#follow(camera)
+    this.raccoon.mirrored(all || this.#garden.reflects(this.raccoon.root.position.x, this.raccoon.root.position.z, camera))
     this.#garden.sources.update(s, now, camera)
     if (this.#paws) this.#paws.visible = false
     this.#garden.made.update(s, now, t, this.#night, camera.position, this.raccoon.root, this.raccoon.paw, this.raccoon.raised, this.raccoon.between, !this.#asHim)
@@ -280,7 +281,8 @@ export class Scene {
     for (const [id, o] of this.#items) if (!s.items.some(i => i.id === id)) { o.removeFromParent(); this.#items.delete(id); if (!isFruit(id)) o.traverse(m => { if (m instanceof THREE.Mesh) m.geometry.dispose() }) }
     // Trees stand still: a new shadow map only when the sun or the body moves, and then not in each frame.
     const p = this.raccoon.root.position, key = `${p.x.toFixed(2)},${p.z.toFixed(2)},${a.kind},${s.holding},${this.#garden.made.changed},${this.#garden.made.hearth.changed},${this.#garden.sources.changed},${this.#garden.land.all.size}`
-    if (key !== this.#shadow.key && this.#shadow.frame <= 0) { this.#shadow = { key, frame: 5 }; this.#r.shadowMap.needsUpdate = true }
+    this.#garden.shadows = key !== this.#shadow.key && this.#shadow.frame <= 0
+    if (this.#garden.shadows) { this.#shadow = { key, frame: 5 }; this.#r.shadowMap.needsUpdate = true }
     this.#shadow.frame--
   }
 

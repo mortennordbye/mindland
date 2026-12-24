@@ -25,6 +25,7 @@ import { typing } from './keys.ts'
 import { touch } from './touch.ts'
 import { keep, read } from './store.ts'
 import { Garden, loaded, NO_MIRROR, type Quality } from './garden.ts'
+import { Pace } from './pace.ts'
 import { Pieces } from './pieces.ts'
 import { caveTurn } from './rocks.ts'
 import { Scene } from './scene.ts'
@@ -35,7 +36,7 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 const params = new URLSearchParams(location.search), eyes = params.has('eyes'), local = location.hostname === '127.0.0.1'
 const phone = Math.min(innerWidth, innerHeight) < 600
 const renderer = new THREE.WebGLRenderer({ canvas: $<HTMLCanvasElement>('world'), antialias: true, preserveDrawingBuffer: eyes })
-const quality: Quality = eyes ? { grass: 9000, flowers: 0.6, shadow: 1024, mirror: 512, reach: 210 } : phone ? { grass: 14000, flowers: 0.5, shadow: 1024, mirror: 512, reach: 260 } : { grass: 34000, flowers: 1, shadow: 2048, mirror: 768, reach: 420 }
+const quality: Quality = eyes ? { exact: true, grass: 9000, flowers: 0.6, shadow: 1024, mirror: 512, reach: 210 } : phone ? { grass: 14000, flowers: 0.5, shadow: 1024, mirror: 512, reach: 260 } : { grass: 34000, flowers: 1, shadow: 2048, mirror: 768, reach: 420 }
 /** The land of this world. It comes with the first news. */
 const pieces = new Pieces(quality.reach)
 let began: View['state'] | undefined
@@ -75,14 +76,13 @@ if (eyes) {
   camera.layers.enable(NO_MIRROR)
   const orbit = new OrbitControls(camera, renderer.domElement), stand = local && params.get('cam')?.split(',').map(Number) // a fixed camera for pictures: x,y,z and what it looks at
   Object.assign(orbit, { enableDamping: true, screenSpacePanning: false, minDistance: 2.2, maxDistance: 45, minPolarAngle: 0.6, maxPolarAngle: 1.62 })
-  // The number of pixels follows the speed of the computer: fewer when a frame takes too long.
-  const most = Math.min(devicePixelRatio, 1.5)
-  let sharp = Math.min(most, 1.25), slow = 16, settled = 0
+  // The number of pixels follows the speed of the computer: fewer when too many frames come late.
+  const most = Math.min(devicePixelRatio, 1.5), pace = new Pace(most)
   let behind: Behind | undefined
   let flying = false
   const wide = () => (flying ? 62 : camera.aspect < 1 ? 48 : 34)
   const resize = () => {
-    renderer.setPixelRatio(sharp)
+    renderer.setPixelRatio(pace.sharp)
     renderer.setSize(innerWidth, innerHeight, false)
     camera.aspect = innerWidth / innerHeight
     camera.fov = wide()
@@ -96,7 +96,7 @@ if (eyes) {
   resize()
 
   const page = openPage()
-  let view: View | undefined, early: View | undefined, skew = 0, last = performance.now(), was = last, best = most, placed = false
+  let view: View | undefined, early: View | undefined, skew = 0, last = performance.now(), placed = false
   // For looking at another time of day on this computer only. It changes the picture, not the world.
   const hour = params.get('hour')
   const shift = !local ? 0 : hour ? until(Number(hour), Date.now()) : params.has('at') ? Date.parse(params.get('at')!) - Date.now() : 0
@@ -110,7 +110,7 @@ if (eyes) {
     if (!linked) { linked = true; past.fromLink() }
   }
   // Between two messages the window works out the weather, the warmth and the plants itself, with the same rules as the world.
-  const refresh = () => { if (view) { const now = Date.now() + skew; view.state = live(view.state, now); if (!past.on) { bars(needs(view.state, now)); $('doing').textContent = $('does').textContent = doing(view.state, sits(view.state, now)); how({ ...view, now }) } } }
+  const refresh = () => { if (view && !document.hidden) { const now = Date.now() + skew; view.state = live(view.state, now); if (!past.on) { bars(needs(view.state, now)); $('doing').textContent = $('does').textContent = doing(view.state, sits(view.state, now)); how({ ...view, now }) } } }
   const write = (v: View) => { document.body.classList.toggle('gone', !!view?.state.died); panel(v, !past.on); how(v); garden.made.page(v.page?.title ?? null); page(v.page ?? null) }
   // The window can show a moment of the past. The news from the world still come, and wait.
   let linked = false
@@ -120,7 +120,7 @@ if (eyes) {
   past.story.onclick = async () => {
     const path = '/progress.js', page = await (import(path) as Promise<{ default(o: object): void }>).catch(() => null)
     if (!page) return past.tell('His life could not be read.')
-    page.default({ map, past, own: !!behind?.isOpen(), name: view?.name ?? '', state: view?.state, cover: (on: boolean) => { covered = on; sound.quiet(on); settle = true; was = last = performance.now(); if (!on) { resize(); const v = past.now ?? view; if (v) write(v) } }, picture, places })
+    page.default({ map, past, own: !!behind?.isOpen(), name: view?.name ?? '', state: view?.state, cover: (on: boolean) => { covered = on; sound.quiet(on); settle = true; last = performance.now(); if (!on) { resize(); const v = past.now ?? view; if (v) write(v) } }, picture, places })
   }
   /** One picture of a moment, from a side where no tree stands in the way. */
   const picture = async (c: HTMLCanvasElement, v: View, [x, z]: [number, number]) => {
@@ -140,6 +140,7 @@ if (eyes) {
   }
   const map = openMap({ tile: (how, i, j) => pieces.tile(how, i, j), shown: () => { const v = past.now ?? view; return v && { s: v.state, now: past.now ? v.now : Date.now() + skew, way: past.way, been: past.been } }, fly: (x, z) => { if (!fly.on) { orbit.enabled = false; fly.start(); setFollow(false) } fly.to(x, z) }, back: () => setFollow(true) })
   setInterval(refresh, 1000)
+  document.addEventListener('visibilitychange', refresh)
 
   // You are a ghost: moving changes only this window. The camera follows the raccoon until you move.
   const ahead = new THREE.Vector3(), before = new THREE.Vector3()
@@ -212,19 +213,12 @@ if (eyes) {
   orbit.addEventListener('start', () => { turning = false; aside = away = usual = null; moved = Infinity })
   orbit.addEventListener('end', () => { moved = performance.now() })
   const goal = new THREE.Vector3(), step = new THREE.Vector3(), head = new THREE.Vector3()
-  renderer.setAnimationLoop(() => {
+  renderer.setAnimationLoop(beat => {
+    if (!view || covered) { last = performance.now(); return }
+    if (!pace.takes(beat)) return
     const t = performance.now(), dt = Math.min((t - last) / 1000, 0.1)
     last = t
-    if (!view || covered) return
-    if (t - was > 250) settled = t + 1500 // the page was hidden: this says nothing about the speed
-    else slow += ((t - was) - slow) * 0.05
-    was = t
-    if (t > settled) {
-      const next = slow > 19 ? Math.max(0.7, sharp * 0.85) : slow < 17.2 && sharp < best ? Math.min(best, sharp * 1.1) : sharp
-      if (next < sharp) best = Math.max(0.7, sharp * 0.95) // it was too much: do not go back up to it
-      if (next !== sharp) { sharp = next; resize() }
-      settled = t + 1500
-    }
+    if (pace.changed) resize()
     const then = past.frame(dt), v = then?.view ?? view, now = then?.now ?? Date.now() + skew, by = then ? 0 : shift
     // Light uses the shifted time, the body the real one.
     pieces.him = [raccoon.root.position.x, raccoon.root.position.z]

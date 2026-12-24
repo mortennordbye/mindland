@@ -179,8 +179,8 @@ export class Raccoon {
     const skeleton = new THREE.Skeleton(list), hair = hairTexture()
     for (let k = 0; k < shells; k++) {
       const m = new THREE.SkinnedMesh(g, furMaterial(k / (shells - 1), hair))
-      m.frustumCulled = false
-      m.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 2) // only for the order of drawing. Three.js would measure each hair of him
+      m.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 2.8) // round him in each pose. Three.js would measure each hair of him
+      m.renderOrder = -0.1 - (0.8 * k) / shells // the outer hairs first: what they hide is not painted
       m.castShadow = k === 0
       m.receiveShadow = true
       m.bind(skeleton, new THREE.Matrix4())
@@ -282,6 +282,9 @@ export class Raccoon {
 
   /** The light of the night on his fur, only for who looks in: 0 by day, 1 under a full moon. */
   moonlit(k: number) { rim.value.setRGB(0.55, 0.72, 1).multiplyScalar(RIM * k) }
+
+  /** Without water near him, the mirror of the water does not need him. */
+  mirrored(on: boolean) { this.#shells.forEach((m, i) => { if (i % 4 === 0) m.layers.set(on ? 0 : NO_MIRROR) }) }
 
   /** From far away, fewer layers of fur look the same. */
   detail(distance: number) { const step = distance > 9 ? 4 : distance > 4.5 ? 2 : 1; this.#shells.forEach((m, i) => { m.visible = i % step === 0 }) }

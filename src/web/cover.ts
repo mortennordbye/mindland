@@ -37,8 +37,8 @@ type Kind = {
   many: (w: Weights) => number; size: (w: Weights, k: number) => number; far: number; what: 'grass' | 'flower' | 'leaf' | 'green'; clump?: number; flat?: true; side: number // of a square: small for the thick grass, large for the rest, which saves draw calls
   free: THREE.InstancedMesh[]; seed: number
 }
-/** Where nothing grows, because something of his is there. near: the circles in which that is. */
-export type Bare = { key: string; at: (x: number, z: number) => boolean; near: { x: number; z: number; r: number }[] }
+/** Where nothing grows, because something of his is there. near: the circles in which that is. key: how his things look, where: only the places. */
+export type Bare = { key: string; where: string; at: (x: number, z: number) => boolean; near: { x: number; z: number; r: number }[] }
 type Square = { a: THREE.InstancedMesh; n: number; kind: Kind; x: number; z: number }
 
 function tuft(blades: number, wide: number, seed: number) {
@@ -54,6 +54,16 @@ function tuft(blades: number, wide: number, seed: number) {
   g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
   return g
 }
+/** The same plant with fewer triangles, for further away: points that are closer than a 32nd of the plant become one. It has the same data as the whole one, and only another list of triangles. */
+function simpler(g: THREE.BufferGeometry, long: number) {
+  const p = g.attributes.position!, uv = g.attributes.uv!, from = g.index!, cell = long / 32, first = new Map<string, number>(), list: number[] = [], had = new Set<string>()
+  const same = Array.from({ length: p.count }, (_, i) => { const key = [p.getX(i) / cell, p.getY(i) / cell, p.getZ(i) / cell, uv.getX(i) * 10, uv.getY(i) * 10].map(Math.round).join(), k = first.get(key) ?? i; first.set(key, k); return k })
+  for (let i = 0; i < from.count; i += 3) { const t = [0, 1, 2].map(q => same[from.getX(i + q)]!), key = [...t].sort().join(); if (new Set(t).size === 3 && !had.has(key)) { had.add(key); list.push(...t) } }
+  const out = new THREE.BufferGeometry()
+  for (const [k, a] of Object.entries(g.attributes)) out.setAttribute(k, a)
+  out.setIndex(list)
+  return out
+}
 const drift = (x: number, z: number, o: number) => Math.sin(x * 0.9 + o) * Math.cos(z * 0.8 - o * 2) + 0.5 * Math.sin(x * 2.1 - z * 1.7 + o)
 
 export class Cover {
@@ -63,7 +73,7 @@ export class Cover {
   #flowers = 1
   #leaves = 0
   #at = new THREE.Vector3(1e6, 0, 0)
-  #bare: Bare = { key: '', at: () => false, near: [] }
+  #bare: Bare = { key: '', where: '', at: () => false, near: [] }
 
   constructor(get: (n: string) => Piece[], scan: (n: string, bright?: number, leafy?: boolean) => THREE.Material, q: Quality) {
     const rich = q.grass / 34000, add = (k: Omit<Kind, 'free' | 'seed' | 'most' | 'side'> & { most?: number }) => this.#kinds.push({ most: 0, side: k.what === 'grass' ? 8 : 16, ...k, free: [], seed: this.#kinds.length + 1 })
@@ -79,7 +89,7 @@ export class Cover {
     add({ g: tuft(18, 1, 11), low: tuft(9, 2.3, 12), m: blade, what: 'grass', far: 34, many: w => rich * 1000 * (w.middle + 0.95 * w.meadow + 0.75 * w.berry + 0.38 * w.clay + 0.32 * w.stone + 0.3 * w.forest + 0.16 * w.pine), size: (w, k) => (0.6 + 0.65 * k) * (1 + 1.5 * w.meadow + 0.35 * w.clay) })
     const flowers = (name: string, small: number, large: number, bright: number, many: (w: Weights) => number, far = 24, what: Kind['what'] = 'flower') => {
       const list = get(name).slice(0, rich < 1 ? 2 : 3), m = scan(name, bright, true)
-      list.forEach((p, i) => add({ g: p.g, m, what, far, clump: this.#kinds.length * 1.7, many: w => (many(w) * q.flowers) / list.length, size: (w, k) => (small + (large - small) * k) * (what === 'flower' ? 1 + 0.9 * w.meadow : 1) }))
+      list.forEach((p, i) => add({ g: p.g, ...(!q.exact && { low: simpler(p.g, p.long) }), m, what, far, clump: this.#kinds.length * 1.7, many: w => (many(w) * q.flowers) / list.length, size: (w, k) => (small + (large - small) * k) * (what === 'flower' ? 1 + 0.9 * w.meadow : 1) }))
     }
     flowers('flower_empodium', 1.4, 2.4, 2, w => 64 * w.middle + 110 * w.meadow + 20 * w.berry)
     flowers('flower_ursinia', 1.6, 2.6, 2.2, w => 20 * w.middle + 60 * w.meadow, 20)
@@ -101,7 +111,7 @@ export class Cover {
 
   /** No grass grows through his floors, his fires and his things. When they go away, it is there again. */
   clear(bare: Bare) {
-    if (bare.key === this.#bare.key) return
+    if (bare.where === this.#bare.where) return
     const near = [...this.#bare.near, ...bare.near], hit = (x: number, z: number, side: number) => near.some(p => Math.abs(p.x - x) < p.r + side / 2 && Math.abs(p.z - z) < p.r + side / 2)
     this.#bare = bare
     for (const [key, s] of this.#squares) if (hit(s.x, s.z, s.kind.side)) { s.a.removeFromParent(); s.kind.free.push(s.a); this.#squares.delete(key) }
