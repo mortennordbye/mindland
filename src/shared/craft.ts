@@ -83,6 +83,27 @@ const NAMES: [string, string][] = Object.entries(STUFF).flatMap(([key, s]) => [k
 NAMES.push(['worm', 'grubs'], ['worms', 'grubs'], ['insect', 'grubs'], ['insects', 'grubs'], ['beetle', 'grubs'], ['beetles', 'grubs'], ['larva', 'grubs'], ['larvae', 'grubs'], ['leaf', 'leaves'], ['branch', 'stick'], ['branches', 'stick'], ['twig', 'stick'], ['twigs', 'stick'], ['berry', 'berries'], ['nut', 'nuts'], ['root', 'roots'], ['mushroom', 'mushrooms'], ['seed', 'seeds'], ['herb', 'herbs'], ['straw', 'grass'], ['axe', 'stone axe'], ['mud', 'clay'], ['dark stone', 'flint'], ['smooth stone', 'flint'], ['black stone', 'flint'], ['colour', 'berry colour'], ['color', 'berry colour'], ['carrot', 'carrots'], ['tomato', 'tomatoes'], ['bean', 'beans'], ['pumpkin', 'pumpkins'], ['plank', 'board'], ['planks', 'board'], ['trunk', 'log'], ['clay pot', 'pot'], ['cord', 'rope'],
   ['wood shavings', 'shavings'], ['shaving', 'shavings'], ['hay', 'grass'], ['bracken', 'fern'], ['fronds', 'fern'], ['bough', 'stick'], ['boughs', 'stick'], ['rock', 'stone'], ['rocks', 'stone'], ['pebble', 'stone'], ['pebbles', 'stone'], ['flat rock', 'flat stone'], ['flat rocks', 'flat stone'], ['creeper', 'vine'], ['creepers', 'vine'], ['rushes', 'reed'], ['sap', 'resin'])
 NAMES.sort((a, b) => b[0].length - a[0].length)
+const FIXED: ReadonlySet<string> = new Set(Object.keys(STUFF))
+/** A new kind of stuff, or new words for one. After this, stuff(key) knows it and his words find it. The same key again takes the place of the old one. A key of the fixed table throws. */
+export function nameStuff(key: string, s: Stuff, also: string[] = []): void {
+  if (FIXED.has(key)) throw new Error(`"${key}" is in the fixed table`)
+  forgetStuff(key)
+  STUFF[key] = s
+  for (const n of new Set([s.one, s.many, ...also].map(n => n.toLowerCase()).filter(n => /\p{L}/u.test(n)))) {
+    let from = 0, to = NAMES.length // it goes behind all names of the same length, so an older word keeps its meaning
+    while (from < to) { const mid = (from + to) >> 1; if (NAMES[mid]![0].length >= n.length) from = mid + 1; else to = mid }
+    NAMES.splice(from, 0, [n, key])
+  }
+}
+/** Takes a kind away again. Only for tests and for a world that closes. A key of the fixed table throws. */
+export function forgetStuff(key: string): void {
+  if (FIXED.has(key)) throw new Error(`"${key}" is in the fixed table`)
+  if (!(key in STUFF)) return
+  delete STUFF[key]
+  let k = 0
+  for (const o of NAMES) if (o[1] !== key) NAMES[k++] = o
+  NAMES.length = k
+}
 /** Which stuff he means: the longest name in his words. */
 export function stuffIn(text: string): string | undefined {
   const t = ` ${text.toLowerCase().replace(/[^\p{L}]+/gu, ' ').trim()} `

@@ -1,0 +1,15 @@
+workshop/
+CLAUDE.md
+.github/
+deploy/
+Dockerfile
+src/server/cost.ts
+src/server/judge.ts
+src/shared/grow.ts
+src/server/upgrade.ts
+tools/minds.ts
+tools/measure.ts
+tools/grow-lives.ts
+tools/no-go.ts
+test/judge/
+assets/

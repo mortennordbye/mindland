@@ -1,11 +1,11 @@
 <!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>How Mindland works</title><link rel="icon" href="../assets/icon.svg" type="image/svg+xml"><style>
-:root{--bg:#fafafa;--ink:#1d1d1f;--soft:#666;--line:#ddd;--card:#fff;--world:#3f7d4e;--body:#b0602b;--mind:#5b55a8;--you:#24749a;--care:#77706a}
-@media(prefers-color-scheme:dark){:root{--bg:#191816;--ink:#ece6da;--soft:#a79f90;--line:#3a362f;--card:#23211e;--world:#7fbf8d;--body:#e29a66;--mind:#a9a3ee;--you:#77bfe2;--care:#b8afa6}}
+:root{--bg:#fafafa;--ink:#1d1d1f;--soft:#666;--line:#ddd;--card:#fff;--world:#3f7d4e;--body:#b0602b;--mind:#5b55a8;--you:#24749a;--care:#77706a;--grow:#a3486f}
+@media(prefers-color-scheme:dark){:root{--bg:#191816;--ink:#ece6da;--soft:#a79f90;--line:#3a362f;--card:#23211e;--world:#7fbf8d;--body:#e29a66;--mind:#a9a3ee;--you:#77bfe2;--care:#b8afa6;--grow:#e68fb2}}
 body{font:16px/1.55 -apple-system,system-ui,sans-serif;max-width:1100px;margin:32px auto;padding:0 20px;color:var(--ink);background:var(--bg)}
 h1{font-size:28px;margin-bottom:4px}h2{font-size:20px;margin:38px 0 12px;border-bottom:1px solid var(--line);padding-bottom:4px}h3{font-size:16px;margin:0}
 .sub,.cap{color:var(--soft)}.sub{margin-top:0}.cap{font-size:14px}li{margin:4px 0}a{color:inherit}
 #loop{width:100%;height:auto;display:block}#loop text{fill:var(--ink);text-anchor:middle}#loop .n{font:600 17px system-ui}#loop .d,#loop .e{font:13.5px system-ui;fill:var(--soft)}
-#web{position:relative;display:grid;grid-template-columns:repeat(5,1fr);gap:12px 34px;align-items:start}#web svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+#web{position:relative;display:grid;grid-template-columns:repeat(6,1fr);gap:12px 28px;align-items:start}#web svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
 #web div{display:grid;gap:10px}#web b{font-size:14px;color:var(--c)}button{font:inherit;font-size:14px;line-height:1.3;text-align:left;color:inherit;background:var(--card);border:1px solid var(--line);border-left:4px solid var(--c);border-radius:6px;padding:8px 10px;min-height:44px;cursor:pointer;width:100%}
 button.off{opacity:.32}button[aria-pressed=true]{outline:2px solid var(--c)}.tag{font-size:12px;color:var(--soft);display:block}
 #one{border:1px solid var(--line);border-radius:8px;background:var(--card);padding:16px 20px;margin-top:18px;min-height:150px}#one h3{font-size:18px}#one .two{display:grid;grid-template-columns:1fr 1fr;gap:20px}#one h4{font-size:14px;margin:14px 0 2px;color:var(--soft)}#one ul{margin:4px 0;padding-left:20px}
@@ -34,7 +34,8 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
   "body": "His body",
   "mind": "His mind",
   "you": "You",
-  "care": "Care"
+  "care": "Care",
+  "grow": "Grow"
  },
  "parts": [
   {
@@ -1232,7 +1233,178 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "deploy/application.yaml"
    ],
    "state": "built"
+  },
+
+  {
+   "id": "grow",
+   "group": "grow",
+   "name": "Switches",
+   "what": "Turns the parts of this group on and off. All are off when nothing is said, and then he lives as before.",
+   "how": [
+    "Each part has one word: drive, matter, laws, judge, ground, shapes or walls. The words are read once at the start. A wrong word, or a part without what it needs, stops the start.",
+    "It also says which sentences may reach him: plain ones, with no number and no software word."
+   ],
+   "to": {},
+   "files": [
+    "src/shared/grow.ts"
+   ],
+   "state": "work"
+  },
+
+  {
+   "id": "kinds",
+   "group": "grow",
+   "name": "New kinds of stuff",
+   "what": "Stuff that the fixed table does not have. A new kind is what its properties say: how hard, how clear, how it burns.",
+   "how": [
+    "The table of stuff has a door for a new kind: it gets its words there, and goes away again. The kinds that were there from the start never change."
+   ],
+   "to": {},
+   "files": [
+    "src/shared/matter.ts",
+    "src/server/matters.ts"
+   ],
+   "state": "work"
+  },
+
+  {
+   "id": "laws",
+   "group": "grow",
+   "name": "Laws of nature",
+   "what": "What comes of an act with things that are like this, in surroundings like these. The laws are data, and not code.",
+   "how": [
+    "Not built yet."
+   ],
+   "to": {},
+   "files": [
+    "src/shared/laws.ts",
+    "src/shared/canon.ts",
+    "src/server/lawbook.ts"
+   ],
+   "state": "work"
+  },
+
+  {
+   "id": "judge",
+   "group": "grow",
+   "name": "The judge",
+   "what": "When no law covers what he tried, a model is asked once what nature does. The answer becomes a law of his world.",
+   "how": [
+    "Not built yet."
+   ],
+   "to": {},
+   "files": [
+    "src/server/judge.ts",
+    "tools/judge-bench.ts",
+    "test/judge/golden.ts"
+   ],
+   "state": "work"
+  },
+
+  {
+   "id": "drive",
+   "group": "grow",
+   "name": "His drive",
+   "what": "How used he is to things, what he likes to do, and how cared-for his place is.",
+   "how": [
+    "Not built yet."
+   ],
+   "to": {},
+   "files": [
+    "src/shared/drive.ts",
+    "src/server/drives.ts"
+   ],
+   "state": "work"
+  },
+
+  {
+   "id": "ground",
+   "group": "grow",
+   "name": "Changed ground",
+   "what": "Where he took earth away, put earth, laid something on the ground or coloured it.",
+   "how": [
+    "Not built yet."
+   ],
+   "to": {},
+   "files": [
+    "src/shared/ground.ts",
+    "src/server/areas.ts"
+   ],
+   "state": "work"
+  },
+
+  {
+   "id": "shapes",
+   "group": "grow",
+   "name": "Looks of new kinds",
+   "what": "What a piece of any kind looks like, from its properties, and how many pieces are drawn at once.",
+   "how": [
+    "Not built yet."
+   ],
+   "to": {},
+   "files": [
+    "src/shared/shape.ts",
+    "src/web/shapes.ts",
+    "src/web/bench.ts",
+    "tools/bench.ts"
+   ],
+   "state": "work"
+  },
+
+  {
+   "id": "lab",
+   "group": "grow",
+   "name": "The lab",
+   "what": "Lives without a model and without cost, and one measure to compare them.",
+   "how": [
+    "Not built yet."
+   ],
+   "to": {},
+   "files": [
+    "tools/minds.ts",
+    "tools/grow-lives.ts",
+    "tools/measure.ts"
+   ],
+   "state": "work"
+  },
+
+  {
+   "id": "walls",
+   "group": "grow",
+   "name": "Walls and workshop",
+   "what": "Where he tried something and the world had no answer, as a list without his words, and the rules for the workshop that reads it.",
+   "how": [
+    "Not built yet."
+   ],
+   "to": {},
+   "files": [
+    "src/server/walls.ts",
+    "tools/walls.ts",
+    "tools/no-go.ts",
+    "workshop/RULES.md",
+    "workshop/scout.md",
+    "workshop/build.md",
+    "workshop/maintainer.md",
+    "workshop/no-go.txt"
+   ],
+   "state": "work"
+  },
+
+  {
+   "id": "probe",
+   "group": "grow",
+   "name": "Probe of his mind",
+   "what": "The same moment of a trial life, asked once with and once without the facts of boredom, to see if he then tries more.",
+   "how": [
+    "Not built yet."
+   ],
+   "to": {},
+   "files": [
+    "tools/probe.ts"
+   ],
+   "state": "work"
   }
+
  ],
  "other": {
   "README.md": "what this is and how to start it",
