@@ -93,13 +93,27 @@ test('it only reads a trial, and never the real life', () => {
   assert.throws(() => run(life), /real raccoon/); assert.match(run(''), /Nothing was sent/); assert.equal(process.env.DATA_DIR, old)
 })
 
-const made = (life: string, i: number, at = start + i * HOUR): Moment => ({ life, id: i, at, model: 'claude-haiku-5-5', name: 'Test', tools: ['walk_to', 'try', 'wish'], talk: [{ role: 'user', content: [{ type: 'text', text: `It is mild.\nYou feel good.\nAround you: tree number ${life} ${i}.` }] }], out: 200, did: 'walk_to' })
+const made = (life: string, i: number, at = start + i * HOUR): Moment => ({ life, one: life, id: i, at, model: 'claude-haiku-5-5', name: 'Test', tools: ['walk_to', 'try', 'wish'], talk: [{ role: 'user', content: [{ type: 'text', text: `It is mild.\nYou feel good.\nAround you: tree number ${life} ${i}.` }] }], out: 200, did: 'walk_to' })
 test('moments come from all lives in turn, an hour apart, and a copy counts once', () => {
   const all = [...Array.from({ length: 200 }, (_, i) => made('a', i, start + (i * HOUR) / 10)), ...Array.from({ length: 5 }, (_, i) => made('b', i))], got = choose([...all, ...all.slice(0, 50).map(m => ({ ...m, life: 'c' }))], 12, dice(3))
   assert.deepEqual([got.length, got.filter(m => m.life === 'b').length, got.filter(m => m.life === 'c').length], [12, 5, 0])
   for (const m of got) for (const o of got) assert(m === o || m.life !== o.life || Math.abs(m.at - o.at) >= HOUR)
   assert.deepEqual(choose(all, 12, dice(3)), choose(all, 12, dice(3))); assert.notDeepEqual(choose(all, 12, dice(3)), choose(all, 12, dice(4)))
   assert.equal(once([...all, ...all]).length, 205)
+  // A trial and its longer copy are one life: other moments of the same hour do not count twice, and the copy gets no turn of its own.
+  const longer = Array.from({ length: 60 }, (_, i) => ({ ...made('a', 300 + i, start + (i * HOUR) / 3 + 120_000), life: 'a longer' })), both = choose([...all, ...longer], Infinity, dice(5)), a = both.filter(m => m.one === 'a')
+  assert(a.some(m => m.life === 'a longer')); for (const m of a) for (const o of a) assert(m === o || Math.abs(m.at - o.at) >= HOUR)
+  assert.equal(both.slice(0, 10).filter(m => m.life === 'b').length, 5)
+})
+
+test('a copy that lived on is the same life, and another one that was born at the same minute is not', () => {
+  const one = (dir: string) => { const all = new Set(momentsOf(dir).moments.map(m => m.one)); assert.equal(all.size, 1); return [...all][0] }
+  const longer = copy('longer'), f = join(longer, 'world.json'); writeFileSync(f, JSON.stringify({ ...JSON.parse(readFileSync(f, 'utf8')), name: 'Later' }))
+  const lines = readFileSync(join(longer, 'journal.jsonl'), 'utf8').trim().split('\n'), end = JSON.parse(lines.at(-1)!) as Step; writeFileSync(join(longer, 'journal.jsonl'), [...lines, JSON.stringify({ ...end, id: end.id + 1, at: end.at + DAY })].join('\n'))
+  assert.equal(one(longer), one(life))
+  const other = copy('other'); let id = 0 // a step stands there more than once, and the last one counts
+  edit(join(other, 'journal.jsonl'), s => (s.kind === 'thought' && s.id === (id ||= s.id) ? { ...s, self: ['Another thought.'] } : s))
+  assert.notEqual(one(other), one(life))
 })
 
 const bored = (p: Body) => /bored/.test(last(p).text)

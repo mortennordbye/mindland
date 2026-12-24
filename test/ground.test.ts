@@ -191,6 +191,11 @@ test('a file that is not an area of this program is not used and not written ove
     writeFileSync(file, text); const w = new Areas(dir)
     assert.throws(() => w.high(5, 5)); assert.throws(() => digIn(w, 5, 5, 1, 1)); w.save(); assert.equal(readFileSync(file, 'utf8'), text)
   }
+  // A file that goes away while the program runs is an error, and never flat land. A file that comes back is good again.
+  const gone = folder(t), full = new Areas(gone, 1), away = join(gone, fileOf(0, 0)); digIn(full, 5, 5, 1, 1); digIn(full, 600, 600, 1, 1); full.save()
+  const was = readFileSync(away); rmSync(away)
+  for (const f of [() => full.high(5, 5), () => full.at(5, 5), () => full.near(5, 5, 1), () => digIn(full, 5, 5, 1, 1), () => digIn(full, -0.5, 5, 2, 1)]) assert.throws(f, /is gone/)
+  full.save(); assert(!existsSync(away)); assert.equal(full.high(900, 5), 0); writeFileSync(away, was); assert(full.high(5, 5) < 0)
   for (const f of ['area.1_2.json.tmp', 'area.-0_1.json', 'area.01_1.json', 'area.1.5_2.json', '._area.1_1.json']) writeFileSync(join(dir, f), '{}')
   assert.deepEqual(new Areas(dir).list(), [fileOf(0, 0)]); assert(!existsSync(join(dir, fileOf(1, 2))))
   // A change that leaves its circle changes nothing at all.

@@ -79,7 +79,7 @@ export async function live({ dir, policy, days, seed, life, grow = [] }: Life): 
 const COLUMNS: [string, (m: Measure) => string | number][] = [
   ['days', m => m.days.toFixed(1)], ['died', m => (m.died ? 'yes' : 'no')], ['acts', m => m.acts], ['tries', m => m.tries], ['tries %', m => ((100 * m.tries) / (m.acts || 1)).toFixed(1)], ['walks', m => m.walks],
   ['kinds', m => m.kinds], ['depth', m => m.depth], ['laws', m => m.laws], ['walls', m => m.walls], ['goals', m => `${m.goals.done}/${m.goals.set}`],
-  ['fun', m => m.fun.mean.toFixed(1)], ['low', m => m.fun.low.toFixed(1)], ['mood', m => m.mood.mean.toFixed(1)], ['low', m => m.mood.low.toFixed(1)], ['ground', m => m.ground], ['request', m => Math.round(m.request.mean)], ['most', m => m.request.most],
+  ['fun', m => m.fun.mean.toFixed(1)], ['awake', m => m.fun.awake.toFixed(1)], ['low', m => m.fun.low.toFixed(1)], ['mood', m => m.mood.mean.toFixed(1)], ['low', m => m.mood.low.toFixed(1)], ['ground', m => m.ground], ['request', m => Math.round(m.request.mean)], ['most', m => m.request.most],
 ]
 const row = (name: string, cells: (string | number)[]) => name.padEnd(13) + cells.map((c, i) => String(c).padStart(Math.max(7, COLUMNS[i]![0].length + 1))).join('')
 

@@ -1,0 +1,69 @@
+# An example. It does nothing here. The owner copies it to .github/workflows/workshop.yml, and makes the check "workshop" required (workshop/RULES.md, the gate).
+# pull_request_target takes this file from main, never from the branch, so a branch cannot change its own check.
+# The rule for it: the code of the branch is only read by the tools of main, and it runs only in a container without a network, without keys and without this folder.
+name: workshop
+
+on:
+  pull_request_target:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# With this a step fails when any command in a pipe fails.
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: workshop-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  workshop:
+    # The owner and Dependabot are free. All others, the workshop too, are held. Both must be free: who opened it, and who sent the last change.
+    if: >-
+      !(contains(fromJSON('["mortennordbye", "dependabot[bot]"]'), github.event.pull_request.user.login)
+      && contains(fromJSON('["mortennordbye", "dependabot[bot]"]'), github.event.sender.login))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      HEAD: ${{ github.event.pull_request.head.sha }}
+      NUMBER: ${{ github.event.pull_request.number }}
+      # Replace this with the tag and its digest. It needs git, so not the slim one.
+      IMAGE: node:26-trixie
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: main
+          path: base
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 26
+      # Only the commit comes, as data. No file of it is laid down yet.
+      - run: git -C base fetch --no-tags origin "refs/pull/$NUMBER/head"
+      - name: Only the paths of the workshop
+        run: |
+          node base/tools/no-go.ts head="$HEAD" | tee paths.txt
+          tail -n 1 paths.txt | grep -E '^tree=[0-9a-f]{40}$' >> "$GITHUB_ENV"
+      - run: npm ci --ignore-scripts
+        working-directory: base
+      - name: The canon is data, and not too much of it
+        run: node base/tools/canon-data.ts head="$HEAD"
+      # From here code of the branch runs. The folder is what main would be after the merge, with the packages of main.
+      - name: Lay down what main would be
+        run: |
+          mkdir head && git -C base archive "$tree" | tar -x -C head
+          cp -R base/node_modules head/ && mkdir head/dist
+          echo 'docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges --read-only --tmpfs /tmp:exec --user 1001:1001 --pids-limit 512 --memory 6g -v "$PWD/base:/base:ro" -v "$PWD/head:/head:ro" --tmpfs /head/dist:uid=1001 -w /head -e HOME=/tmp "$IMAGE" "$@"' > in-box.sh
+      - name: Types and build
+        run: sh in-box.sh sh -c 'npm run check && npm run build'
+      # First the tests of main alone. A new test cannot touch them there.
+      - name: The tests of main
+        run: sh in-box.sh sh -c 'node --test $(cd /base && ls test/*.test.ts)'
+      - name: The new tests
+        run: sh in-box.sh sh -c 'new=$(ls test/*.test.ts | while read -r f; do test -e "/base/$f" || echo "$f"; done); test -z "$new" || node --test $new'
+      - name: The lab does not fall
+        run: sh in-box.sh node /base/tools/lab-gate.ts base=/base head=/head

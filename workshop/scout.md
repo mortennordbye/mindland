@@ -22,5 +22,5 @@ Each issue has:
 - **Title:** what nature does then. "Wet clay with sand in it does not crack in the fire."
 - **Wall:** the key, the act, what the things are, how often and over how many days.
 - **Law:** in one or two sentences, by properties, and why it is true.
-- **Done when:** a test that fails today, and a made-up life that uses the law.
-- **Files:** none of them is in `workshop/no-go.txt`. If one is, do not file it. Say it in the report.
+- **Done when:** a new test, that fails today, passes.
+- **Files:** only the canon, a new test, and the docs page. If it needs another file, it is work for the owner: do not file it, and say it in the report.

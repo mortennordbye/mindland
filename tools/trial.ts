@@ -5,11 +5,12 @@
  *  plans=off: the model of the night never thinks by day, so that two trials can be compared.
  *  GROW=drive,matter,laws in the environment: the flags of a new trial. A trial that goes on keeps its own.
  *  gap: seconds between two thoughts. dollars: the most that this folder may cost in all. Ctrl+C stops after the thought that is running. */
-import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import type { Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve, sep } from 'node:path'
+import { parseEnv } from 'node:util'
 import Anthropic from '@anthropic-ai/sdk'
 import { admin } from '../src/server/admin.ts'
 import { ANSWER, dayIn, hasPrice, priceOf, Purse, sizeOf, worst } from '../src/server/cost.ts'
@@ -40,10 +41,25 @@ export type Trial = {
   died?: string // why his life ended, when it did
 }
 const root = join(import.meta.dirname, '..')
-const real = (path: string): string => { try { return realpathSync(path) } catch { const up = dirname(path); return up === path ? path : join(real(up), path.slice(up.length)) } }
+// native: on a Mac "DATA" and "data" are one folder, and only this one says so.
+const real = (path: string): string => { try { return realpathSync.native(path) } catch { const up = dirname(path); return up === path ? path : join(real(up), path.slice(up.length)) } }
 
+/** The checkout that this one hangs on: a git worktree has a file ".git" that names it, and the real life can lie there. Else it is this one. It throws when it cannot be found, because then nobody knows where the real life is. */
+export function mainOf(checkout: string): string {
+  const git = join(checkout, '.git')
+  if (!existsSync(git) || statSync(git).isDirectory()) return checkout
+  const at = resolve(checkout, /^gitdir: (.+)$/m.exec(readFileSync(git, 'utf8'))![1]!.trim())
+  return dirname(resolve(at, readFileSync(join(at, 'commondir'), 'utf8').trim()))
+}
+/** Every folder where the real life can be, or its second copy: what the environment says, and "data" and what .env says in this checkout and in the main one. */
+export function realFolders(checkout = root, env: NodeJS.ProcessEnv = process.env): string[] {
+  return [...new Set([checkout, mainOf(checkout)])].flatMap(c => {
+    const file = join(c, '.env'), said = existsSync(file) ? parseEnv(readFileSync(file, 'utf8')) : {}
+    return [join(c, 'data'), ...[said.DATA_DIR, said.BACKUP_DIR].flatMap(d => (d ? [resolve(c, d)] : []))]
+  }).concat([env.DATA_DIR, env.BACKUP_DIR].flatMap(d => (d ? [resolve(d)] : [])))
+}
 /** Throws when a trial must not live in this folder. */
-export function checkFolder(folder: string, theReal = [join(root, 'data'), process.env.DATA_DIR ?? '', process.env.BACKUP_DIR ?? '']): void {
+export function checkFolder(folder: string, theReal = realFolders()): void {
   const dir = real(resolve(folder))
   for (const r of theReal.filter(Boolean).map(r => real(resolve(r)))) if (dir === r || dir.startsWith(r + sep) || r.startsWith(dir + sep)) throw new Error(`${folder} belongs to the real raccoon. Name a new folder.`)
   if (existsSync(dir) && readdirSync(dir).length && !existsSync(join(dir, 'trial.json'))) throw new Error(`${folder} is not empty, and no trial lives there. Name a new folder.`)
