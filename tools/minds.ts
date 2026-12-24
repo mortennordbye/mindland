@@ -4,11 +4,12 @@ import type { Client } from '../src/server/mind.ts'
 import { Sense } from '../src/server/wander.ts'
 import type { World } from '../src/server/world.ts'
 import { HOUR } from '../src/shared/clock.ts'
-import { ACTIONS, some, stuff } from '../src/shared/craft.ts'
+import { ACTIONS, plainOf, some, stuff } from '../src/shared/craft.ts'
 import { findPath, waterNear, type Pt } from '../src/shared/land.ts'
 import { distanceTo, walkable } from '../src/shared/made.ts'
 import { MATERIALS } from '../src/shared/nature.ts'
-import { knownPlaces, standAt } from '../src/shared/seen.ts'
+import { knownRaws } from '../src/shared/raws.ts'
+import { knownPlaces, KNOWS, standAt } from '../src/shared/seen.ts'
 import type { State, Stroke } from '../src/shared/state.ts'
 import { stepsOf } from './measure.ts'
 
@@ -134,21 +135,26 @@ function walks(w: World, chance: () => number): Move[] {
   return [{ name: 'look_at', input: { target: pick(near.length ? near : known, chance).name } }]
 }
 
+/** The word that he would say for it. A new kind has no word but the ones that he reads. */
+const called = (k: string) => (k.startsWith('~') ? plainOf(k) : k)
 const ENOUGH = 3 // kinds of stuff beside him: then most of his free time is for trying
-function gathers(w: World, chance: () => number): Move[] {
-  const t = w.making.tries, known = MATERIALS.filter(k => t.source(k)), what = known.length ? pick(known, chance) : undefined
+/** new_: so often he goes to a raw kind when he has seen one. What he sees and does not know draws a finder. */
+function gathers(w: World, chance: () => number, new_ = 0): Move[] {
+  const t = w.making.tries, raws = [...new Set(knownRaws(w.state, KNOWS).filter(o => o.n > 0).map(o => o.what))], known = [...MATERIALS.filter(k => t.source(k)), ...raws], what = known.length ? pick(raws.length && new_ && chance() < new_ ? raws : known, chance) : undefined
   if (!what) return walks(w, chance)
-  return [...(t.room - t.load < Math.max(1.5, stuff(what).kg) && Object.keys(w.state.carry).length ? [{ name: 'put_down', input: {} }] : []), { name: 'walk_to', input: { target: what } }, { name: 'gather', input: { what, how_many: 1 + Math.floor(4 * chance()) } }]
+  return [...(t.room - t.load < Math.max(1.5, stuff(what).kg) && Object.keys(w.state.carry).length ? [{ name: 'put_down', input: {} }] : []), { name: 'walk_to', input: { target: called(what) } }, { name: 'gather', input: { what: called(what), how_many: 1 + Math.floor(4 * chance()) } }]
 }
-/** He knows no law. But he takes one thing at a time, or one and a stone, and what is new to him more often than what he knows. With what a fire needs beside him he makes one. He brings things to it, and now and then he covers it there. */
+/** He knows no law. But he takes one thing at a time, or one and a stone, and what is new to him more often than what he knows. With what a fire needs beside him he makes one. He brings things to it, and what is new also to the water, and now and then he covers it there. */
 function seeks(w: World, chance: () => number): Move[] {
   const s = w.state, now = w.now(), have = w.making.tries.have(), kinds = Object.keys(have), at: Pt = [s.x, s.z], lit = s.fires.filter(f => f.until > now), near = lit.some(f => far([f.x, f.z], at) < 1.9)
   if (s.holding) return [{ name: 'put_down', input: {} }]
-  if (kinds.length < ENOUGH || chance() < 0.12) return gathers(w, chance)
+  if (kinds.length < ENOUGH || chance() < 0.12) return gathers(w, chance, 0.4)
   const fine = ['grass', 'bark', 'leaves'].find(k => have[k]), wood = ['stick', 'pole'].find(k => have[k])
   if (!lit.length && have.flint! >= 2 && fine && wood) return [{ name: 'try', input: { action: 'hit', things: ['2 flint', `1 ${fine}`, some(Math.min(5, have[wood]!), wood)], idea: 'fire' } }]
   if (!near && Object.keys(s.carry).length && lit.some(f => far([f.x, f.z], at) < 60) && chance() < 0.4) return [{ name: 'walk_to', input: { target: 'fire' } }]
-  const fresh = kinds.filter(k => k.startsWith('~')), it = pick(fresh.length && chance() < 0.6 ? fresh : kinds, chance), rest = kinds.filter(k => k !== it), other = chance() < 0.5 ? undefined : have.stone && it !== 'stone' && chance() < 0.5 ? 'stone' : pick(rest, chance), covers = near && chance() < 0.4
+  const fresh = kinds.filter(k => k.startsWith('~'))
+  if (fresh.some(k => s.carry[k]) && !waterNear(...at, 1.4) && chance() < 0.12) return [{ name: 'walk_to', input: { target: 'water' } }]
+  const it = pick(fresh.length && chance() < 0.6 ? fresh : kinds, chance), rest = kinds.filter(k => k !== it), other = chance() < 0.5 ? undefined : have.stone && it !== 'stone' && chance() < 0.5 ? 'stone' : pick(rest, chance), covers = near && chance() < 0.4
   return [{ name: 'try', input: { action: covers ? 'burn' : pick(ACTIONS, chance), things: [some(Math.min(5, have[it]!), it), ...(other && !covers ? [some(1 + Math.floor(chance() * Math.min(3, have[other]!)), other)] : [])], ...(near && { on: 'fire' }), ...(covers && { idea: 'covered with earth' }) } }]
 }
 /** An act by chance with things by chance. He says no idea: what comes of it must come from the act and the things, and not from a word. */
