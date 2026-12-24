@@ -31,6 +31,9 @@ import { touch } from './touch.ts'
 import { keep, read } from './store.ts'
 import { Garden, loaded, NO_MIRROR, type Quality } from './garden.ts'
 import { Pace } from './pace.ts'
+import { Parts } from './parts.ts'
+import { heap } from './goods.ts'
+import { thing } from './things.ts'
 import { Pieces } from './pieces.ts'
 import { caveTurn } from './rocks.ts'
 import { Scene } from './scene.ts'
@@ -38,7 +41,7 @@ import { openStage } from './stage.ts'
 import { wrappedButton } from './ready.ts'
 
 watchLoading()
-type Behind = { show(on: boolean): void; isOpen(): boolean; follow?(at: number | undefined): void }
+type Behind = { show(on: boolean): void; isOpen(): boolean; follow(at: number | undefined): void; hand: { show(on: boolean): void; isOn(): boolean; listed(): boolean } }
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 const params = new URLSearchParams(location.search), eyes = params.has('eyes'), local = location.hostname === '127.0.0.1'
 const phone = Math.min(innerWidth, innerHeight) < 600
@@ -94,7 +97,7 @@ if (eyes) {
     camera.aspect = innerWidth / innerHeight
     camera.fov = wide()
     // With the overlay or the details open, he stands in the middle of the free part.
-    const aside = innerHeight <= 500 || innerWidth <= 700 ? 0 : innerWidth <= 900 ? (innerWidth - 362) / 2 : 85, by = behind?.isOpen() ? aside : document.body.classList.contains('details') && innerWidth > 600 ? 190 : 0
+    const aside = innerHeight <= 500 || innerWidth <= 700 ? 0 : innerWidth <= 900 ? (innerWidth - 362) / 2 : 85, by = behind?.isOpen() || behind?.hand.listed() ? aside : document.body.classList.contains('details') && innerWidth > 600 ? 190 : 0
     if (by) camera.setViewOffset(innerWidth, innerHeight, by, 0, innerWidth, innerHeight)
     else camera.clearViewOffset()
     camera.updateProjectionMatrix()
@@ -124,7 +127,7 @@ if (eyes) {
   const write = (v: View) => { document.body.classList.toggle('gone', !!view?.state.died); panel(v, !past.on); how(v); garden.made.page(v.page?.title ?? null); page(v.page ?? null) }
   // The window can show a moment of the past. The news from the world still come, and wait.
   let linked = false
-  const past = lookBack({ live: () => view && { view, now: Date.now() + skew }, own: () => !!behind?.isOpen(), changed: whole => { const v = past.now ?? view; if (!v) return; if (whole) write(v); else how(v); bars(needs(v.state, v.now)); behind?.follow?.(past.at) } })
+  const past = lookBack({ live: () => view && { view, now: Date.now() + skew }, own: () => !!behind?.isOpen(), changed: whole => { const v = past.now ?? view; if (!v) return; if (whole) write(v); else how(v); bars(needs(v.state, v.now)); behind?.follow(past.at) } })
   // His life as a page. It takes pictures of old days with this same scene, so the scene itself waits while it is open.
   let covered = false, settle = false
   past.story.onclick = async () => {
@@ -181,26 +184,33 @@ if (eyes) {
     canvas: renderer.domElement, world: () => (view && !past.on ? { s: view.state, now: Date.now() + skew } : undefined),
     ray: (x, y) => { const p = new THREE.Vector3((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2, 0.5).unproject(camera), c = camera.position; return { from: c.toArray(), way: p.sub(c).normalize().toArray() } },
     screen: p => { const v = new THREE.Vector3(...p).project(camera); return v.z > 1 ? null : [((v.x + 1) / 2) * innerWidth, ((1 - v.y) / 2) * innerHeight] },
+    kit: () => ({
+      three: { WebGLRenderer: THREE.WebGLRenderer, PMREMGenerator: THREE.PMREMGenerator, Scene: THREE.Scene, FogExp2: THREE.FogExp2, DirectionalLight: THREE.DirectionalLight, HemisphereLight: THREE.HemisphereLight, PerspectiveCamera: THREE.PerspectiveCamera, Box3: THREE.Box3, Sphere: THREE.Sphere, Vector3: THREE.Vector3, Color: THREE.Color, Mesh: THREE.Mesh, BoxGeometry: THREE.BoxGeometry, MeshBasicMaterial: THREE.MeshBasicMaterial },
+      goods: what => { const o = new Parts(7), to = new THREE.Group(); heap(o, { [what]: { n: 1, old: 0, wet: 0 } }); o.into(to, garden.made.materials); return to }, find: thing,
+    }),
+    changed: () => { const on = !!behind?.hand.isOn(); $('hand').setAttribute('aria-pressed', String(on)); if (on && document.pointerLockElement) document.exitPointerLock(); resize() },
   }
-  fly.clicks = () => !!behind?.isOpen()
+  fly.clicks = () => !!behind?.isOpen() || (!!behind?.hand.isOn() && !past.on)
   const behindScenes = (has: boolean) => {
-    const button = $('admin'), path = '/admin.js'
+    const button = $('admin'), hand = $('hand'), path = '/admin.js'
+    // Both buttons are in one file, and the first press on one of them brings it.
+    const load = async () => { behind ??= await (await import(path) as { default: (eye: Eye) => Promise<Behind> }).default(eye); behind.follow(past.at); return behind }
+    const once = (what: (it: Behind) => void) => async () => { for (const o of [button, hand]) o.setAttribute('disabled', ''); try { what(await load()) } finally { for (const o of [button, hand]) o.removeAttribute('disabled') } }
     if (!has) { if (params.has('admin')) $('moved').hidden = false; return }
-    button.hidden = false
+    button.hidden = hand.hidden = false
     const mind = openMind(() => { const v = past.now ?? view; return v && { at: past.at, thought: v.state.lastThought, day: dayNumber(v.state.born, past.now ? v.now : Date.now() + skew), dead: !!v.state.died } })
     setInterval(mind, 500)
-    button.onclick = async () => {
-      button.setAttribute('disabled', '')
-      try {
-        behind ??= await (await import(path) as { default: (eye: Eye) => Promise<Behind> }).default(eye)
-        const on = !behind.isOpen()
-        if (on && document.body.classList.contains('details')) $('open').click()
-        behind.show(on); behind.follow?.(past.at); past.repaint()
-        button.setAttribute('aria-expanded', String(on)); button.textContent = on ? 'Close admin' : 'Admin'
-        $('open').hidden = on
-        resize()
-      } finally { button.removeAttribute('disabled') }
-    }
+    const details = () => { if (document.body.classList.contains('details')) $('open').click() }
+    button.onclick = once(it => {
+      const on = !it.isOpen()
+      if (on) details()
+      it.show(on); past.repaint()
+      button.setAttribute('aria-expanded', String(on)); button.textContent = on ? 'Close admin' : 'Admin'
+      $('open').hidden = on
+      resize()
+    })
+    hand.onclick = once(it => { const on = !it.hand.isOn(); if (on) details(); it.hand.show(on) })
+    $('open').addEventListener('click', () => { if (document.body.classList.contains('details') && behind?.hand.isOn()) behind.hand.show(false) }) // they stand in the same place
     if (params.has('admin')) button.click()
   }
   void fetch('/admin.js', { method: 'HEAD' }).then(r => r.ok, () => false).then(behindScenes)

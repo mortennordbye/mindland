@@ -626,14 +626,17 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
    "name": "Hand",
    "what": "You can act in his world: take, move, hide, break or burn a thing, put something there, and send weather and small wonders. Only by hand, and only with the admin page. No visitor has these acts.",
    "how": [
-    "Open Admin and click on a thing or on the ground. A small menu opens at that point. \"Take\" puts the thing in your pocket, and from there you can put it back. After \"Move\" you click on the new place. \"Hide\" puts it under leaves, behind a tree or in a bush near there, and he can find it.",
-    "On the ground you can put things to build with, food, tools, finds, a branch with fruit and a letter in a bottle. A thing can be wrapped in a leaf, and he opens it when he takes it.",
+    "Press \"Hand\", beside Admin. While it is on, a click acts on things. While it is off, a click moves the camera. A click on a thing opens a small menu. It has a picture when the thing is one of those in the list; what he built has none. \"Take\" puts the thing in your pocket, and from there you can put it back. After \"Move\" you click on the new place. \"Hide\" puts it under leaves, behind a tree or in a bush near there, and he can find it.",
+    "The list at the side shows what you can put there, each with its picture: things to build with, food, tools, finds, a branch with fruit and a letter in a bottle. What is in your pocket stands first. Press one, then click on the ground. It stays chosen, so you can put more, until you press Esc. A thing can be wrapped in a leaf, and he opens it when he takes it.",
+    "You can also click on the ground first, then choose in the list and press \"Put here\". While Admin is open, clicks act in the same way, and a click on the ground opens the list. On a phone the list takes the lower half, and after you choose it is only one line.",
+    "The page makes the pictures from the real models, some at a time, when the list or a menu opens for the first time. It uses a second small renderer for this and closes it after. So a new thing gets its picture by itself, and a test fails when a thing of the list has no model.",
+    "In the past the hand does nothing.",
     "The Hand page has the weather: a rain shower, a clear sky, a gust of wind, fog, a rainbow, a shooting star, and an animal that comes by. Each one ends by itself, and the season can forbid it. When his body is weak, the cold and the wet of weather that you send do not reach him.",
     "A fire begins small, with smoke. He can see it and smell it. Water, earth, or taking things away puts it out, and rain helps him. It stays at the thing that you chose, and goes over only to what touches it. A home can burn only while he is not in it, and the flames go out when he comes in.",
     "No act of the hand can kill him or hurt him. There is no fire on him. The hand does not take most of his food, and not his only roof, bed or flint in the cold, and it does nothing hard while he is weak.",
     "Before an act that destroys something he made, the window asks once more, and a copy of his life is kept.",
     "\"Undo\" works for ten minutes, if he has not touched the thing since.",
-    "Nothing comes or goes before his eyes. When he looks there, the act or the undo waits until he looks away, for ten minutes at most.",
+    "Nothing comes or goes before his eyes. When he looks there, the act or the undo waits until he looks away, for ten minutes at most. Up to ten acts can wait, and each of them happens. The same act at the same place counts as one. When ten wait already, the window says no to the next one. What waits counts as a strange thing of the day already, so the question comes before it and not after.",
     "He notices only the result, and only when he sees the place: \"The red cap is not where it lay.\" Nobody tells him who it was, and it is never blamed on him. It becomes a memory, and it is stronger for a thing that he made or loves.",
     "More than three strange things on one of his days make him a little afraid. So from the fourth on, the window asks first. You can go on.",
     "The Hand page has a log: what you did, when, the words that he got, and his next thought about it. The look back shows the results and marks the strange things.",
@@ -651,6 +654,8 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "src/shared/hand.ts",
     "src/server/hand.ts",
     "src/web/hand.ts",
+    "src/web/handlist.ts",
+    "src/web/photos.ts",
     "src/web/wonders.ts"
    ],
    "state": "built"
@@ -900,7 +905,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "While you follow him, the camera goes round trees that hide him. In a low shelter he cannot stand, so the window shows him in the opening. When he sleeps, rests or works there or in his house, the camera turns once to the open side, past other homes, and looks over a shelter that stands before the house. It chooses the side one time, when he goes in. Who turns the camera keeps his own side.",
     "The world sends a sign of life every 25 seconds. When nothing came for about a minute, the page says that there is no contact and tries again.",
     "His name stands over the clock. The time until dark or light is in your time, because his clock goes three times as fast.",
-    "Escape closes one thing at a time: the letter, then Admin, then Details.",
+    "Escape closes one thing at a time: what the hand holds, then its list, the letter, Admin, and Details.",
     "Your own words stay over the field until he has heard them, also when you close the page and come back on the same day. While he sleeps the page says that he hears them when he wakes up. Other windows learn only that somebody spoke, and not what.",
     "In Admin, the page Nights shows each night: what happened on the day, what stays of it, and why.",
     "While the land loads, a bar shows how far it is. When it cannot come, the page says so.",
@@ -971,7 +976,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
    "what": "What he thinks, says to himself, remembers, wants and dreams.",
    "how": [
     "It shows, and it changes nothing of him, except when you use the guardian angel or the hand.",
-    "With ADMIN_IN_WINDOW=on the window has an Admin button, for everybody who can open the window. They can use the guardian angel and the hand too. So use it only at home, and turn it off before the window is public. \"just dev\" has it on. At most 60 admin pages are open at once, 20 from one home.",
+    "With ADMIN_IN_WINDOW=on the window has an Admin button and a Hand button, for everybody who can open the window. They can use the guardian angel and the hand too. So use it only at home, and turn it off before the window is public. \"just dev\" has it on. At most 60 admin pages are open at once, 20 from one home.",
     "Inventions shows each idea that the land has no form for, also those that failed, the most wanted first. The same name counts together, and at most 120 are kept. \"npm run inventions\" prints the same list. The first ones are worth a real form.",
     "On a phone it takes the whole screen. When you look back, the bar of the past stays under it.",
     "Only our own page and a direct visit get an answer, no other web page.",
@@ -983,7 +988,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
    ],
    "to": {
     "angel": "has the buttons to heal him, to wake him and to bring him back",
-    "hand": "has the menu to act in his world, and the log of it"
+    "hand": "has the weather of the hand and the log of what it did"
    },
    "files": [
     "src/server/admin.ts",

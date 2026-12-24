@@ -284,7 +284,7 @@ function page(name: string) {
 /** Shows or hides the overlay. The news comes only while it is open. */
 function show(on: boolean) {
   host.hidden = !on
-  if (!on) hand?.close()
+  hand?.admin(on)
   stop?.()
   stop = on ? stream('admin/news', {
     now: d => { if (then === undefined) drawNow(JSON.parse(d) as Now) },
@@ -309,7 +309,7 @@ async function load() {
 function follow(to: number | undefined) {
   if (to === then) return
   const back = to === undefined
-  then = to
+  then = to; hand?.past(!back)
   if (host.hidden) return
   if (back) { clearTimeout(soon); soon = undefined; show(true); return void load() }
   soon ??= setTimeout(() => void load().finally(() => { soon = undefined; if (then !== undefined && then !== to) { const last = then; then = to; follow(last) } }), 500)
@@ -318,10 +318,10 @@ function follow(to: number | undefined) {
 export default async function overlay(eye: Eye) {
   root.innerHTML = await (await fetch('admin/panel')).text() // our own file, without any text from him
   document.body.append(host)
-  hand = openHand(eye, root, el, () => !host.hidden && then === undefined)
+  const its = hand = openHand(eye, root, el)
   filters()
   $('more').onclick = () => void older()
   for (const b of root.querySelectorAll<HTMLElement>('#film button')) b.onclick = () => dispatchEvent(new CustomEvent('wrapped', { detail: { of: b.dataset.of, film: !!b.dataset.film } }))
   for (const b of root.querySelectorAll<HTMLElement>('nav button')) b.onclick = () => { page(b.dataset.page!); picked = undefined; void PAGES[b.dataset.page!]!() }
-  return { show, follow, isOpen: () => !host.hidden }
+  return { show, follow, isOpen: () => !host.hidden, hand: { show: its.show, isOn: its.isOn, listed: its.listed } }
 }
