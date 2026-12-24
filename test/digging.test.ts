@@ -262,6 +262,8 @@ test('at most nine squares are in memory, however far he goes and digs', t => {
   assert(e.areas.open <= 9)
 })
 
+/** A world whose clock stands still, so nothing in it happens by itself between two messages. */
+const still = (dir: string) => { const at = Date.now(), now = () => at; return new World(dir, now, { now, after: () => () => {}, wait: async () => {} }) }
 type Page = { view: View; ground: Grounds | undefined; got: number; close(): Promise<void> }
 /** A server with windows. Each one keeps the ground that it was told last, as the page does. */
 async function windowsOf(t: TestContext, w: World) {
@@ -282,7 +284,7 @@ const hole = (w: World, x: number, z: number, deep = 0.1) => w.grown.earth!.chan
 
 test('a window gets the ground when it opens, and then only when it is another one', async t => {
   setGrow(growsIn('ground')); t.after(() => setGrow([]))
-  const w = new World(newDir(t)), { open, change } = await windowsOf(t, w), { x, z } = w.state, a = await open(); assert(a.ground)
+  const w = still(newDir(t)), { open, change } = await windowsOf(t, w), { x, z } = w.state, a = await open(); assert(a.ground)
   await change(); await change(); assert.equal(a.got, 1); assert.equal(a.view.ground, undefined)
   // The first change of an area, and a second and a third one of the same area.
   for (const [i, deep] of [0.1, 0.2, 0.3].entries()) { hole(w, x + 3, z, deep); await change(); assert.equal(a.got, 2 + i); assert.deepEqual(a.ground, plain(w.ground.ground)); await change(); assert.equal(a.got, 2 + i) }
@@ -293,7 +295,7 @@ test('a window gets the ground when it opens, and then only when it is another o
 })
 test('each window has the ground that he stands on, also when he went away and came back while another one or nobody looked', async t => {
   setGrow(growsIn('ground')); t.after(() => setGrow([]))
-  const w = new World(newDir(t)), { open, change } = await windowsOf(t, w), { x, z } = w.state, go = async (dx: number) => { w.state.x = x + dx; await change() }, right = (o: Page, why: string) => { assert.equal(Object.keys(o.ground!.areas).length, 1, why); assert.deepEqual(o.ground, plain(w.ground.ground), why) }
+  const w = still(newDir(t)), { open, change } = await windowsOf(t, w), { x, z } = w.state, go = async (dx: number) => { w.state.x = x + dx; await change() }, right = (o: Page, why: string) => { assert.equal(Object.keys(o.ground!.areas).length, 1, why); assert.deepEqual(o.ground, plain(w.ground.ground), why) }
   hole(w, x + 3, z); hole(w, x + 803, z)
   await go(800); const first = await open(); await change(); right(first, 'at the second hole'); await first.close()
   await go(0); const second = await open(); right(second, 'it opens at home') // nobody looked while he went

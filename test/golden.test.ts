@@ -12,7 +12,7 @@ for (const [i, name] of LIVES.entries()) test(`off: two days of a ${name} are th
   setGrow([])
   const was = lives[name]!, is = await tape(name, i + 1), then = was.requests.split(' '), first = is.requests.findIndex((h, k) => h !== then[k])
   assert(then.length > 100, 'the stored life is long enough')
-  assert.equal(first, -1, `request ${first + 1} of ${then.length} is not the one of ${commit}. Shall he live in another way with all flags off? Then see tools/golden.ts`); assert.equal(is.requests.length, then.length)
+  assert.equal(first, -1, `request ${first + 1} of ${then.length} is not the one of ${commit}. Shall he live in another way with all flags off? Then see tools/golden.ts. On another kind of processor than ARM, first run it with ref=${commit}`); assert.equal(is.requests.length, then.length)
   assert.deepEqual(is.files, was.files)
 })
 test('and with his drive on they are not the same, so this can fail', async () => {
