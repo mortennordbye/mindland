@@ -260,7 +260,7 @@ export class Scene {
     if (this.#paws) this.#paws.visible = false
     this.#garden.made.update(this.#clothes.update(s, dt, !this.#asHim), now, t, this.#night, camera.position, this.raccoon.root, this.raccoon.paw, this.raccoon.raised, this.raccoon.between, !this.#asHim)
     this.raccoon.span = this.#garden.made.span
-    this.#work.update(this.raccoon.job, this.raccoon.palms); this.#work.root.visible = !this.#asHim
+    this.#work.update(this.raccoon.job, this.raccoon.palms); if (this.#asHim) this.#work.root.visible = false
     const wet = rainAt(now, s)
     this.#drops.visible = wet > 0.02
     air.year.value.z = wind(now, s); air.year.value.w = frost(now, s)

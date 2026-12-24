@@ -12,7 +12,7 @@ import { Hearth, inPaw } from './hearth.ts'
 import { covers, housePart, madeOf, shelterPart } from './home.ts'
 import { BARK, DARK, LIGHT, lying, ONE, Parts, turned, UP, type Kind, type Made as Shapes, type V3 } from './parts.ts'
 import { ownThing } from './own.ts'
-import { atWork, FRAME, leaning } from './work.ts'
+import { atWork, FRAME, frameParts, leaning } from '../shared/work.ts'
 import { paint } from './words.ts'
 
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), H = Math.PI / 2
@@ -314,7 +314,7 @@ export class Made {
     return true
   }
   #drop(s: Set) { for (const g of [s.all, s.front]) { g.removeFromParent(); g.traverse(o => { if (o instanceof THREE.Mesh) o.geometry.dispose() }) } }
-  #look(b: Built, far: number) { return `${b.id}${b.side ?? ''},${b.x.toFixed(2)},${b.z.toFixed(2)},${b.turn.toFixed(2)},${Math.ceil(far * (b.what === 'frame' ? FRAME.posts + leaning(b) : 14))},${Math.round(b.wear * 5)},${Object.values(b.mix).map(m => m.of + Math.round((9 * m.has) / m.need) + (m.parts && b.what === 'own' ? b.how + JSON.stringify(m.parts) : '')).join('.')},${b.words ?? ''}` }
+  #look(b: Built, far: number) { return `${b.id}${b.side ?? ''},${b.x.toFixed(2)},${b.z.toFixed(2)},${b.turn.toFixed(2)},${b.what === 'frame' ? `${frameParts(b, far)}/${leaning(b)}` : Math.ceil(far * 14)},${Math.round(b.wear * 5)},${Object.values(b.mix).map(m => m.of + Math.round((9 * m.has) / m.need) + (m.parts && b.what === 'own' ? b.how + JSON.stringify(m.parts) : '')).join('.')},${b.words ?? ''}` }
 
   /** Makes what looks different now. */
   #make(s: State, now: number) {
@@ -323,7 +323,7 @@ export class Made {
     for (const h of homes) {
       const id = `home ${h.id}`, base = new THREE.Matrix4().compose(new THREE.Vector3(h.x, h.kind === 'house' ? level(h) : ground(h.x, h.z), h.z), new THREE.Quaternion().setFromAxisAngle(UP, h.turn), ONE)
       ids.add(id)
-      this.#many(id, h.parts.map(p => ({ id: p.id, key: this.#look(p, far(p)), front: h.kind === 'house' && (p.what === 'door' || (p.what === 'wall' && p.side === 'front')), make: o => { o.begin(p, base, far(p)); if (h.kind === 'house') housePart(o, p, h); else shelterPart(o, p, h) } })), h.parts.map(p => p.what + (p.side ?? '')).join(), h)
+      this.#many(id, h.parts.map(p => ({ id: p.id, key: this.#look(p, far(p)), front: h.kind === 'house' && (p.what === 'door' || (p.what === 'wall' && p.side === 'front')), make: o => { o.begin(p, base, p.what === 'frame' ? (frameParts(p, far(p)) - 0.5) / (FRAME.posts + leaning(p)) : far(p)); if (h.kind === 'house') housePart(o, p, h); else shelterPart(o, p, h) } })), h.parts.map(p => p.what + (p.side ?? '')).join(), h)
     }
     const rowsOf = (b: Built) => { const i = things.filter(o => o.what === 'garden bed').indexOf(b); return s.rows.slice(i * 3, i * 3 + 3) }, levels = homes.map(h => done(partOf(h, 'floor') ?? { work: 1, left: 1 } as Built) > 0.5).join()
     // What he works on now changes often, so it is a group of its own.

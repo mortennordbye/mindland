@@ -12,6 +12,7 @@ import type { Homeland } from './terrain.ts'
 import type { Habits } from './habits.ts'
 import { dread, type Scar } from './scar.ts'
 import { frailOf, isOwn } from './own.ts'
+import { workPlace } from './work.ts'
 import type { Burn, HandState, Hid, Sky } from './hand.ts'
 import type { Play } from './play.ts'
 import { airs, clothed, OVER, restsOn, wearing, type Worn } from './clothes.ts'
@@ -281,6 +282,8 @@ export function poseAt(s: State, now: number): { x: number; y: number; z: number
   }
   const bed = a.kind === 'sleep' && a.on ? s.built.find(b => b.id === a.on) : undefined
   if (bed) return { x: bed.x, y: standing(s.built, bed.x, bed.z) + (bed.what === 'bed' ? 0.3 : 0.1), z: bed.z, heading: bed.turn, walked: 0, moving: false }
+  const work = a.kind === 'work' || a.kind === 'apart' || a.kind === 'water' ? workPlace(s, now) : null // beside it, and first on the way there
+  if (work) return work
   if (a.kind !== 'walk') return { x: s.x, y: standing(s.built, s.x, s.z), z: s.z, heading: s.heading, walked: 0, moving: false }
   const walked = Math.max(0, ((now - a.start) / 1000) * pace(a))
   let left = walked, heading = s.heading

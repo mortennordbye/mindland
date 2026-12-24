@@ -422,6 +422,7 @@ export class World extends EventEmitter {
     this.#live()
     if (this.state.died) return
     const a = this.state.activity
+    if (a.kind === 'work' || a.kind === 'apart' || a.kind === 'water') { const { x, z, heading } = poseAt(this.state, this.now()); Object.assign(this.state, { x, z, heading }) } // he went to his work, and there he is
     if (a.kind === 'walk' && a.about) { this.state.activity = { kind: 'idle', start: this.#stood }; this.changed(); if (!this.#must()) this.#free(); return } // he stands where he stood before
     if (a.kind === 'walk') {
       const p = poseAt(this.state, walkEnd(a) + 1)

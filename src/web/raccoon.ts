@@ -5,7 +5,7 @@ import { moves, reach, sits, type Moves, type Pose } from '../shared/gestures.ts
 import { stuff } from '../shared/craft.ts'
 import { poseAt, type State } from '../shared/state.ts'
 import { frailty, oldness } from '../shared/age.ts'
-import { atWork, type Doing, type Grip } from './work.ts'
+import { atWork, type Doing, type Grip } from '../shared/work.ts'
 import { FACE, faceWeights, FINGERS, fingerWeights } from './face.ts'
 
 type Head = { arrays: [string, 'f4' | 'u2' | 'u1', number][]; bones: { name: string; head: [number, number, number]; parent: string | null }[]; eyes: { at: [number, number, number]; r: number }[] }
@@ -125,7 +125,7 @@ const SIDES = [['L', 1], ['R', -1]] as const
 export function upright(built: Built[], x: number, z: number): [number, number] {
   const h = homeAt(built, x, z, 0.4)
   if (h?.kind !== 'shelter') return [x, z]
-  const [u, v] = local(h, x, z), k = THREE.MathUtils.smoothstep(1.4 - Math.abs(u), 0, 0.35) * THREE.MathUtils.smoothstep(v, -1.4, -1), free = 0.74 + 0.06 * Math.max(0, v + 1)
+  const [u, v] = local(h, x, z), k = THREE.MathUtils.smoothstep(1.4 - Math.abs(u), 0, 0.35) * THREE.MathUtils.smoothstep(v, -1.1, -0.75), free = 0.74 + 0.06 * Math.max(0, v + 1)
   return v > free ? [x, z] : outOf(h, u, mix(v, free, k))
 }
 
@@ -135,7 +135,9 @@ export class Raccoon {
   between = new THREE.Vector3() // the middle between his two palms: what he carries is there
   palms = { L: new THREE.Vector3(), R: new THREE.Vector3() }
   job: Doing | null = null // his work, while his paws are at it
-  #job: Doing | null = null; #at = 0; #busy = 0 // the last work, how far he has gone to its place, and how much of its pose shows
+  #job: Doing | null = null; #busy = 0 // the last work, and how much of its pose shows
+  #tries = 4 // how often a paw looks for its place. From far away nobody sees it
+  #slip = { x: 0, z: 0 }; #last?: { x: number; z: number } // he is seen so far from where the state has him, for a moment
   span = 0.1 // how far the thing that he carries goes to each side, in metres
   #balls: THREE.Group[] = []
   #rests: Record<string, THREE.Quaternion> = {} // turns the bone of an arm to the side, along x
@@ -234,7 +236,7 @@ export class Raccoon {
   #grip(side: 'L' | 'R', q: number, { at, close = 0.7, elbow = [0.9, -0.4, -0.4], palm = [-0.6, -0.6, 0.3] }: Grip) {
     const k = side === 'L' ? 1 : -1, bones = ['upperarm', 'forearm', 'hand', 'fingers', 'tips'].map(n => this.#bones[`${n}.${side}`]!), was = bones.map(b => b.quaternion.clone()), chest = this.#bones.chest!, goal = new THREE.Vector3(...at), aim = goal.clone(), v = new THREE.Vector3(), back = () => bones.forEach((b, i) => b.quaternion.copy(was[i]!))
     const reach = (much: number) => { chest.worldToLocal(v.copy(aim)); this.#arm(side, much, { at: [k * v.x, v.y, v.z], elbow, palm, close }); chest.updateMatrixWorld(true) }
-    for (let i = 0; i < 4; i++) { back(); reach(1); aim.add(goal).sub(this.#palm(side, v)) }
+    for (let i = 0; i < this.#tries; i++) { back(); reach(1); aim.add(goal).sub(this.#palm(side, v)) }
     back(); reach(q)
   }
   #palm(side: 'L' | 'R', out: THREE.Vector3) { return this.#bones[`hand.${side}`]!.localToWorld(out.set((side === 'L' ? 1 : -1) * 0.11, -0.05, 0.03)) }
@@ -304,7 +306,7 @@ export class Raccoon {
   mirrored(on: boolean) { this.#shells.forEach((m, i) => { if (i % 4 === 0) m.layers.set(on ? 0 : NO_MIRROR) }) }
 
   /** From far away, fewer layers of fur look the same. */
-  detail(distance: number) { const step = distance > 9 ? 4 : distance > 4.5 ? 2 : 1; this.#shells.forEach((m, i) => { m.visible = i % step === 0 }) }
+  detail(distance: number) { this.#tries = distance < 8 ? 4 : distance < 25 ? 1 : 0; const step = distance > 9 ? 4 : distance > 4.5 ? 2 : 1; this.#shells.forEach((m, i) => { m.visible = i % step === 0 }) }
 
   update(s: State, now: number, dt: number, eye: THREE.Vector3) {
     const where = poseAt(s, now), p = { ...where }, dead = !!s.died, doing = s.activity.kind, t = dead ? 0 : now / 1000 % 100000 // a dead one does not breathe
@@ -315,20 +317,25 @@ export class Raccoon {
     this.#sleep = THREE.MathUtils.clamp(this.#sleep + (doing === 'sleep' ? dt : -dt) / DOWN, 0, 1) // first he curls up, and then he rolls over
     // Out of the shelter to stand up, and back in to sit, on his own feet. Into his bed he goes from where he stood.
     if (doing === 'sleep') { p.x = s.x; p.z = s.z }
-    const [ox, oz] = s.activity.kind === 'rest' && s.activity.on ? [p.x, p.z] : upright(s.built, p.x, p.z), far = Math.hypot(ox - p.x, oz - p.z), out = this.#out
+    // His work, and when the world sets him to another place in it, he goes there on his own feet and does not jump.
+    const job = atWork(s, now), last = this.#last, jump = last ? Math.hypot(p.x - last.x, p.z - last.z) : 0, slip = this.#slip
+    this.#last = { x: p.x, z: p.z }
+    if (dt > 0.5 || !last) slip.x = slip.z = 0
+    else {
+      if (jump > 0.1 && jump < 4 && !p.moving && (job || this.#busy > 0.01)) { slip.x += last.x - p.x; slip.z += last.z - p.z }
+      const off = Math.hypot(slip.x, slip.z), k = off > 1e-4 ? Math.max(0, 1 - (dt * 0.8) / off) : 0
+      slip.x *= k; slip.z *= k
+    }
+    const slid = Math.hypot(slip.x, slip.z)
+    if (slid) { p.x += slip.x; p.z += slip.z; p.y = standing(s.built, p.x, p.z) }
+    const [ox, oz] = job || slid || (s.activity.kind === 'rest' && s.activity.on) ? [p.x, p.z] : upright(s.built, p.x, p.z), far = Math.hypot(ox - p.x, oz - p.z), out = this.#out
     this.#out = ease(out, this.#rest > 0.5 ? 0.45 : 1, 3)
-    // To the place of his work, on his own feet, and back from it.
-    const job = atWork(s, now), was_ = this.#at
-    if (job) this.#job = job
-    const goes = this.#job ? Math.hypot(this.#job.x - p.x, this.#job.z - p.z) : 0
-    this.#at = dt > 0.5 ? Number(!!job) : THREE.MathUtils.clamp(was_ + ((job ? 1 : -1) * dt * 0.5) / Math.max(goes, 0.1), 0, 1)
-    if (this.#job && this.#at > 0) { p.x += (this.#job.x - p.x) * this.#at; p.z += (this.#job.z - p.z) * this.#at; p.y = standing(s.built, p.x, p.z) }
-    if (job && this.#at > 0) p.heading = job.heading
-    this.#busy = comes('busy', this.#busy, job && this.#at >= 1 ? 1 : 0, 3)
+    if (job) { this.#job = job; p.heading = job.heading }
+    this.#busy = comes('busy', this.#busy, job && slid < 0.1 ? 1 : 0, 3)
     this.job = job && this.#busy > 0.5 ? job : null
-    const step = Math.max(Math.abs(this.#out - out) * far, Math.abs(this.#at - was_) * goes)
-    if (far > 0.01 && !this.#at) { p.x += (ox - p.x) * this.#out; p.z += (oz - p.z) * this.#out }
-    if ((far > 0.01 && !this.#at) || doing === 'sleep') p.y = standing(s.built, p.x, p.z)
+    const step = Math.max(Math.abs(this.#out - out) * far, slid > 0.02 ? dt * 0.8 : 0)
+    if (far > 0.01) { p.x += (ox - p.x) * this.#out; p.z += (oz - p.z) * this.#out }
+    if (far > 0.01 || doing === 'sleep') p.y = standing(s.built, p.x, p.z)
     this.#walk = comes('walk', this.#walk, p.moving || (dt > 0 && step / dt > 0.12) ? 1 : 0, 7)
     this.#frail = ease(this.#frail, dead ? 0 : frailty(s.body), 1)
     old.value = oldness(s, now)

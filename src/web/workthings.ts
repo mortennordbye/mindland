@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { heap, piece, REED, tool } from './goods.ts'
 import { BARK, LIGHT, Parts, turned, UP, type Kind, type V3 } from './parts.ts'
-import type { Doing } from './work.ts'
+import type { Doing } from '../shared/work.ts'
 
 const ROPE = 0xc2a472, H = Math.PI / 2
 /** What he holds while he works, and what lies ready beside him. The poses are in work.ts. */
@@ -32,8 +32,10 @@ export class WorkThings {
 
   /** palms: where his paws are now, for the rope. */
   update(d: Doing | null, palms: { L: THREE.Vector3; R: THREE.Vector3 }) {
+    this.root.visible = !!d
+    if (!d) return
     this.#seen.clear()
-    const h = d?.holds ?? {}, v = (p: V3) => new THREE.Vector3(...p), along = (on: THREE.Object3D, way: V3) => on.quaternion.setFromUnitVectors(UP, v(way).normalize())
+    const h = d.holds, v = (p: V3) => new THREE.Vector3(...p), along = (on: THREE.Object3D, way: V3) => on.quaternion.setFromUnitVectors(UP, v(way).normalize())
     if (h.long) {
       const { of, from, to, thick } = h.long, l = v(from).distanceTo(v(to)), on = this.#one('long', `${of}${thick}`, o => o.branch(thick, 2, [0, 0, 0], BARK))
       on.position.set(...from); along(on, [to[0] - from[0], to[1] - from[1], to[2] - from[2]]); on.scale.set(1, l / 2, 1)
@@ -46,7 +48,8 @@ export class WorkThings {
     if (h.peg) { const p = h.peg, on = this.#one('peg', 'peg', o => o.branch(0.02, 0.16, [0, -0.16, 0], LIGHT, [0, 0, 0], 0)); on.position.set(p.at[0], p.at[1] + p.tall, p.at[2]) }
     if (h.lap) this.#lap(h.lap)
     if (h.armful) { const a = h.armful, on = this.#one('armful', `${a.of}${a.n}`, o => heap(o, { [a.of]: { n: a.n, old: 0, wet: 0 } }, 0.75, true)); on.position.set(...a.at); on.rotation.y = a.turn; on.scale.setScalar(0.85) }
-    h.lies?.forEach((l, i) => { const on = this.#one(`lies ${i}`, l.of, o => piece(o, l.of, 0)); on.position.set(...l.at); on.rotation.y = l.turn; on.scale.setScalar(0.85) })
+    h.lies?.forEach((l, i) => { const on = this.#one(`lies ${i}`, l.of, o => piece(o, l.of, 0)); on.position.set(...l.at); if (l.along) lie(on, l.along, l.up ?? [0, 1, 0]); else on.rotation.set(0, l.turn, 0); on.scale.setScalar(0.85) })
+    if (h.heap) { const p = h.heap, n = Math.min(7, p.n), on = this.#one('heap', `${p.of}${n}`, o => heap(o, { [p.of]: { n, old: 0, wet: 0 } }, 0.8)); on.position.set(...p.at); on.rotation.y = p.turn; on.scale.setScalar(0.85) }
     this.#rope(h.rope, palms)
     this.#earth(h.earth)
     for (const [id, o] of this.#all) if (!this.#seen.has(id)) o.on.visible = false
@@ -59,7 +62,7 @@ export class WorkThings {
       for (let i = 0; i < 12; i++) o.plain(new THREE.BoxGeometry(0.021, 0.005, 0.44 + 0.05 * Math.sin(i * 5)), col(i), [(i - 5.5) * (W / 12), 0, 0.06])
       for (let j = 0; j < n; j++) o.plain(over(W + 0.07 + 0.05 * Math.sin(j * 7), j), col(j + 1), [0.01 * Math.sin(j * 3), 0.001, -0.15 + j * 0.021])
     })
-    on.position.set(...l.at); on.rotation.set(-0.12, l.turn, 0, 'YXZ')
+    on.position.set(...l.at); on.rotation.set(0.2, l.turn, 0, 'YXZ')
     if (l.reed < 1) { // the next one goes through from his right to his left
       const next = this.#one('reed', 'reed', o => o.plain(over(0.6, 1), 0xd8c27a)), go = new THREE.Vector3(-0.42 * (1 - l.reed), 0.006, -0.15 + n * 0.021)
       next.position.copy(go.applyEuler(on.rotation)).add(on.position); next.rotation.copy(on.rotation)
@@ -79,16 +82,22 @@ export class WorkThings {
     })
     if (!r) return
     const on = this.#one('knot', `${Math.ceil(r.turns * 2)}`, o => { for (let j = 0; j < Math.ceil(r.turns * 2); j++) o.plain(new THREE.TorusGeometry(r.thick + 0.006, 0.0095, 6, 16), ROPE, [0, (j - 2) * 0.017, 0], [H + 0.18 * (j % 2 ? 1 : -1), 0, 0]) })
-    on.position.set(...r.knot)
+    on.position.set(...r.knot); on.quaternion.setFromUnitVectors(UP, new THREE.Vector3(...(r.way ?? [0, 1, 0])).normalize())
   }
 
   #earth(e: Doing['holds']['earth']) {
     this.#crumbs.visible = !!e && e.t > 0 && e.t < 1.6
     if (!e || !this.#crumbs.visible) return
+    ;(this.#crumbs.material as THREE.MeshStandardMaterial).color.setHex(e.water ? 0x9ec4d8 : 0x4a3020)
     const m = new THREE.Matrix4()
     for (let i = 0; i < 12; i++) { const r = (j: number) => { const x = Math.sin(i * 12.9 + j * 78.2) * 43758.5; return x - Math.floor(x) }, t = e.t, far = (0.5 + 0.7 * r(1)) * t, size = 0.012 + 0.016 * r(2), y = Math.max(0.01, 0.04 + (1.1 + 0.9 * r(3)) * t - 3 * t * t); m.makeScale(size, size, size).setPosition(e.at[0] + e.side[0] * far + 0.1 * (r(4) - 0.5), e.at[1] + y, e.at[2] + e.side[2] * far + 0.1 * (r(5) - 0.5)); this.#crumbs.setMatrixAt(i, m) }
     this.#crumbs.instanceMatrix.needsUpdate = true
   }
+}
+/** Turns a piece: its long side goes along one way, and its upper side looks to the other. */
+function lie(on: THREE.Object3D, along: V3, up: V3) {
+  const x = new THREE.Vector3(...along).normalize(), y = new THREE.Vector3(...up); y.addScaledVector(x, -x.dot(y)).normalize()
+  on.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, x.clone().cross(y)))
 }
 /** A flat reed that goes over and under the twelve others. */
 function over(l: number, way: number) {
