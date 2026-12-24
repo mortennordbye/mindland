@@ -150,8 +150,8 @@ function tries(w: World, chance: () => number): Move[] {
   return [{ name: 'try', input: { action: pick(ACTIONS, chance), things, ...(chance() < 0.4 && { on: pick(round, chance) }) } }]
 }
 
-/** What he did in a saved life, one list for each thought. */
-const savedMoves = (from: string): Move[][] => stepsOf(from).filter(s => s.kind === 'thought').map(s => (s.did ?? []).map(d => ({ name: d.name, input: d.input as Record<string, unknown> })))
+/** What he did in a saved life, one list for each thought. An act without a result never came to the world: the mind threw the answer away, or his life ended before it. */
+const savedMoves = (from: string): Move[][] => stepsOf(from).filter(s => s.kind === 'thought').map(s => (s.did ?? []).filter(d => d.result !== undefined).map(d => ({ name: d.name, input: d.input as Record<string, unknown> })))
 
 /**
  * walker: walks and looks, and cares for his body. The life of today.
