@@ -11,15 +11,20 @@ export class Drives {
   #file: string
   #f: DriveFile
   #bored = 0 // how bored he was when he was last told. After a new start he can hear it once more
+  #opened = false
   #then: (() => void) | undefined
   constructor(dir: string) { this.#file = join(dir, 'drive.json'); this.#f = { ...fresh(), ...load<Partial<DriveFile>>(this.#file, {}) } }
   get file(): DriveFile { return this.#f }
   /** For World#enjoy: what this meeting gives now. id: the place or the thing itself, not its name. kind: what he does, as in did(). */
-  enjoy(id: string, much: number, now: number, kind = ''): number { const m = met(this.#f, id, much, now, kind); this.#set(m.drive); return m.much }
-  did(kind: string, pleased: number, now: number): void { this.#set(did(this.#f, kind, pleased, now)) }
+  enjoy(id: string, much: number, now: number, kind = ''): number { this.#goesOn(now); const m = met(this.#f, id, much, now, kind); this.#set(m.drive); return m.much }
+  did(kind: string, pleased: number, now: number): void { this.#goesOn(now); this.#set(did(this.#f, kind, pleased, now)) }
+
+  /** Once after each start. When nothing was written for more than a day, his drive was switched off, and nobody knows what he met in that time. */
+  #goesOn(now: number) { if (this.#opened) return; this.#opened = true; const last = Math.max(0, ...Object.values(this.#f.used).map(h => h.at), ...Object.values(this.#f.acts).map(h => h.at)); if (last && now - last > DAY)  this.#set({ ...this.#f, from: now }) }
 
   /** The facts about himself for one thought: how bored he is, and how his place looks. care: careAt() of his home, when he is there. What he was told is only kept after told(). */
   tell(fun: number, now: number, care?: number): string[] {
+    this.#goesOn(now)
     const level = boredom(this.#f, fun, now), bored = this.#f.from === undefined || now - this.#f.from < KNOWN ? undefined : boredWords(level, this.#bored)
     if (care !== undefined && !this.#f.care.at) this.settle(care, now) // the first look: there is no "before" yet
     const place = care === undefined ? undefined : careWords(care, this.#f.care.level)

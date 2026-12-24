@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { Purse } from '../src/server/cost.ts'
 import { doing, drawable, sayable } from '../src/server/grown.ts'
+import { Drives } from '../src/server/drives.ts'
 import { Journal } from '../src/server/journal.ts'
 import { Judge } from '../src/server/judge.ts'
 import { keepBefore, list } from '../src/server/revisions.ts'
@@ -133,6 +134,8 @@ test('a window never gets a hidden name or an id, and nothing else in the state 
   assert(JSON.stringify(w.state).includes(k.id))
   for (const v of [drawable(view(w)), outside(view(w))]) { const text = JSON.stringify(v); assert(!text.includes('~') && !text.includes('dried clay') && !text.includes('"ask"'), text.slice(0, 200)); assert(text.includes('leaves')) }
   assert.equal(drawable(view(w)).state.body, w.state.body)
+  // Also inside a longer text, where no list of ids looks for it.
+  Object.assign(w.state, { play: { last: { float: { how: `${k.id} a bed` } } } }); for (const v of [drawable(view(w)), outside(view(w))]) assert(!JSON.stringify(v).includes('~'))
   assert.equal(sayable(`a ${k.id} here`).includes(k.id), false); assert.equal(sayable('about ~zzz'), 'about ~zzz')
 })
 
@@ -170,11 +173,48 @@ test('the flag of the judge is off: nothing is sent, also when somebody made a j
   attempt(t, w, 'rub', ['2 resin', '2 leaves']); await wait(); assert.equal(made, 0); assert.equal(w.grown.book!.open[0]!.why, 'no answer')
 })
 
-test('the answer that is not lawful gives him the answer of today at the end of the work, and nothing is gone', async t => {
-  t.mock.method(console, 'error', () => {})
-  const { w } = judged(t, 10, { ...GLASS, gives: [{ ...GLASS.gives[0], n: 900 }] }); heap(w, { resin: 4, leaves: 4 })
+/** What he hears without any judge. */
+const today = (t: TestContext) => { const w = world(t, 'matter,laws'); heap(w, { resin: 4, leaves: 4 }); const says = attempt(t, w, 'rub', ['2 resin', '2 leaves']); w.stop(); t.mock.timers.reset(); return says }
+test('an answer that can be no law is refused: he hears what he hears today, nothing is gone, and nobody asks it again', async t => {
+  t.mock.method(console, 'error', () => {}); const says = today(t)
+  const { w, sent } = judged(t, 10, { ...GLASS, gives: [{ ...GLASS.gives[0], is: 'old knife' }] }); heap(w, { resin: 4, leaves: 4 })
   w.state.activity = { kind: 'idle' }; assert.equal(w.making.tries.attempt({ action: 'rub', things: ['2 resin', '2 leaves'] }), BEGUN); await wait(); settle(t, w)
-  const got = has(w); assert(got.resin! >= 2); assert(w.state.news.length > 0); clean(w, w.state.news.join(' '))
+  assert.deepEqual([sent.length, w.grown.book!.open[0]?.why, w.grown.book!.all.some(l => l.source === 'judge'), kinds(w).length], [1, 'refused', false, 0])
+  assert.deepEqual(has(w), { resin: 4, leaves: 4 }); assert(w.state.news.includes(says), w.state.news.join(' '))
+  assert.equal(attempt(t, w, 'rub', ['2 resin', '2 leaves']), says); await wait(); assert.equal(sent.length, 1)
+})
+test('an answer "nothing" does not hide what he hears today, not at the end of the work and not later', async t => {
+  const says = today(t), { w, sent } = judged(t, 10, { ...GLASS, happens: false, sees: 'Nothing comes of it.', uses: [], gives: [] }); heap(w, { resin: 4, leaves: 4 })
+  assert.equal(attempt(t, w, 'rub', ['2 resin', '2 leaves']), BEGUN); await wait(); settle(t, w)
+  w.state.activity = { kind: 'idle' }; assert.equal(attempt(t, w, 'rub', ['2 resin', '2 leaves']), says); await wait(); assert.equal(sent.length, 1); assert.deepEqual(has(w), { resin: 4, leaves: 4 })
+})
+test('nobody asks how sticks stand or lie, but a new mix of stuff is a question', async t => {
+  const { w, sent } = judged(t), no: [string, string[], string][] = [['lean', ['5 sticks'], 'a wall beside the bed'], ['tie', ['4 sticks', '2 vines'], 'a frame that holds the leaves'], ['weave', ['5 sticks', '1 fern'], 'close the side of the bed'], ['stack', ['5 stones'], 'stones along the bed'], ['spread', ['4 leaves', '3 stones'], 'a bed'], ['dig', ['1 stone'], ''], ['press', ['4 sticks'], '']]
+  for (const [action, things, idea] of no) { fresh(w, { stick: 6, vine: 4, fern: 4, stone: 6, leaves: 6 }); attempt(t, w, action, things, { idea }); await wait(); assert.equal(sent.length, 0, `${action} ${idea}`) }
+  assert.deepEqual(w.grown.book!.open, []); fresh(w, { resin: 4, leaves: 4 }); attempt(t, w, 'rub', ['2 resin', '2 leaves']); await wait(); assert.equal(sent.length, 1)
+})
+test('new stuff that is light makes less than the form says, and never more than went in', t => {
+  const w = world(t), light = w.grown.matters!.matter.add({ is: 'light clay', shape: 'lump', depth: 1, of: ['clay'], kg: 0.05, wet: 0.6, soft: 0.9, sticky: 0.6 }, w.now())!
+  fresh(w, { [light.id]: 3 }); const says = attempt(t, w, 'press', [`3 ${light.many}`], { idea: 'a pot' }); clean(w, says)
+  assert.equal(has(w)['soft pot'], undefined, says); assert.equal(has(w)[light.id], 3)
+  const sum = (h: Have) => Object.entries(h).reduce((a, [k, n]) => a + STUFF[k]!.kg * n, 0), wood = w.grown.matters!.matter.add({ is: 'light log', shape: 'rod', depth: 1, of: ['log'], kg: 1.2, long: 1, stiff: 1, burns: 0.5, fuel: 1.3, flat: 0.3, heavy: 1 }, w.now())!
+  fresh(w, { [wood.id]: 1, 'stone axe': 1 }); const was = sum(has(w)); let one = ''
+  for (let i = 0; i < 12 && !has(w).board; i++) { fresh(w, { [wood.id]: 1, 'stone axe': 1 }); one = attempt(t, w, 'cut', [`1 ${wood.many}`, '1 stone axe'], { idea: 'boards' }) }
+  assert.equal(has(w).board, 1, one); assert(sum(has(w)) <= was)
+  fresh(w, { clay: 3 }); attempt(t, w, 'press', ['3 clay'], { idea: 'a pot' }); assert.equal(has(w)['soft pot'], 1, 'old stuff is as it was')
+})
+test('he goes back to an hour before: a late answer changes nothing there, and the money of today stays spent', async t => {
+  const dir = newDir(t), w = world(t, 'matter,laws,judge', dir), purse = new Purse(dir, 10, w.now); let answer = (_: object) => {}
+  const client = { messages: { create: () => new Promise<object>(r => { answer = r }) } }
+  w.judged((book, matter) => new Judge({ client: client as never, purse, model: 'claude-sonnet-5-6', book, matter, now: w.now, day: () => '2027-04-01' }))
+  heap(w, { resin: 4, leaves: 4, clay: 4 }); attempt(t, w, 'dry', ['4 clay']); w.grown.save(); w.save()
+  const laws = join(dir, 'laws.json'), before = existsSync(laws) ? readFileSync(laws, 'utf8') : undefined, old = w.grown.book!
+  w.state.activity = { kind: 'idle' }; assert.equal(w.making.tries.attempt({ action: 'rub', things: ['2 resin', '2 leaves'] }), BEGUN); await wait(); const { spent, asked } = old.today; assert(spent > 0)
+  if (before === undefined) rmSync(laws, { force: true }); else writeFileSync(laws, before)
+  w.again(); const text = readFileSync(laws, 'utf8'), now = w.grown.book!; assert.notEqual(now, old); assert.deepEqual([now.today.spent, now.today.asked], [spent, asked])
+  answer({ content: [{ type: 'text', text: JSON.stringify(GLASS) }], stop_reason: 'end_turn', usage: { input_tokens: 900, output_tokens: 300 } }); await wait()
+  assert(old.all.some(l => l.source === 'judge'), 'the answer came'); old.save(); w.grown.save(); w.save()
+  assert.equal(readFileSync(laws, 'utf8'), text); assert(!now.all.some(l => l.source === 'judge')); assert.equal(typeof STUFF[byIs(w, 'dried clay').id]?.one, 'string')
 })
 
 // ---- his drive
@@ -183,6 +223,16 @@ test('two streams of one name are two joys, a new name is none, and his fun move
   const w = world(t, 'drive'), d = w.grown.drives!; w.state.fun = { at: w.now(), level: 30 }
   assert.equal(doing({ kind: 'try', act: 'hit' } as never), 'hit')
   const joy = (id: string) => d.enjoy(id, 25, w.now(), 'walk'); assert.equal(joy('l1'), 25); assert.equal(joy('l2'), 25); assert.equal(joy('l1'), 0)
+})
+
+test('his drive was off for 17 days: nobody tells him that his days were alike, until it knows them again', t => {
+  const w = world(t, 'drive'), start = w.now(); let d = w.grown.drives!
+  for (let h = 0; h < 80; h++) d.enjoy('the same stone', 20, start + h * HOUR)
+  const last = start + 79 * HOUR; assert.match(d.tell(5, last).join(' '), /new|bored|hour/, 'and here he does hear it')
+  d.told(); d.save(); const on = last + 17 * DAY; d = new Drives(dirOf(w)); assert.deepEqual(d.tell(5, on), []); d.enjoy('the same stone', 20, on)
+  for (let h = 1; h < 47; h++) { d.enjoy('the same stone', 20, on + h * HOUR); assert.deepEqual(d.tell(5, on + h * HOUR), []) }
+  for (let h = 47; h < 60; h++) d.enjoy('the same stone', 20, on + h * HOUR)
+  assert.equal(d.tell(5, on + 60 * HOUR).length, 1)
 })
 
 // ---- numbers for the workshop, and the way over from version 5
@@ -198,14 +248,14 @@ test('GET /walls is there only with its flag, and it has no word of his', async 
   }
 })
 
-test('step 6: the life of version 5 comes over as it was, with a copy kept, and a program that knows less refuses it', t => {
+test('step 6: the life of version 5 comes over as it was, with a copy kept', t => {
   const dir = join(newDir(t), 'life'), world = join(dir, 'world.json'); cpSync(join(import.meta.dirname, 'saves', 'v5'), dir, { recursive: true })
   const get = () => JSON.parse(readFileSync(world, 'utf8')) as Record<string, unknown>, was = get(), files = readdirSync(dir)
   assert.deepEqual([was.version, VERSION, STEPS.length], [5, 6, 6])
   upgrade(dir, keepBefore); const { version, ...now } = get(), { version: before, ...then } = was
   assert.equal(version, 6); assert.equal(before, 5); assert.deepEqual(now, then); assert.equal(list(dir).filter(e => e.why === 'before-upgrade').length, 1)
   assert.deepEqual(readdirSync(dir).filter(f => f !== 'revisions'), files.filter(f => f !== 'revisions')); void same
-  // The image from before knows five versions. It starts nothing and changes nothing.
+  // This program with a life from a later one. What the old program does with version 6 is tried by tools/golden.ts, see golden.test.ts.
   writeFileSync(world, JSON.stringify({ ...now, version: 7 })); const text = readFileSync(world, 'utf8')
   assert.throws(() => upgrade(dir, keepBefore), /version 7, and this program knows only up to version 6/); assert.equal(readFileSync(world, 'utf8'), text); assert(existsSync(world))
 })

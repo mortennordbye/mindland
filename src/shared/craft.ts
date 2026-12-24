@@ -467,4 +467,6 @@ export function spark(have: Have, action: Action, dry: number, skill: number, ra
   const luck = way * (0.3 + 0.7 * tinder) * (0.35 + 0.65 * dry) * (1 - 0.35 * wind) * (0.45 + 1.1 * skill)
   return { luck: Math.min(0.97, luck), says: !fuel ? 'A small flame eats the fine stuff in a moment, and then there is nothing left for it.' : wind > 0.55 ? 'A thin smoke comes up, and the wind blows it out.' : skill < 0.15 ? 'It smokes, and you see a red point. It goes out before you can blow on it. You were near.' : 'A red point glows, and goes out again.' }
 }
-export const fuelOf = (have: Have) => Object.entries(have).reduce((h, [k, n]) => h + (stuff(k).fuel ?? 0) * n, 0)
+/** Hours that one of it feeds a fire. New stuff that burns and says no more feeds it by its weight, as light wood does. */
+export const fuelIn = (k: string) => { const s = stuff(k); return s.fuel ?? (k[0] === '~' && (s.burns ?? 0) >= 0.3 && !s.food ? Math.round(300 * s.burns! * s.kg) / 1000 : 0) }
+export const fuelOf = (have: Have) => Object.entries(have).reduce((h, [k, n]) => h + fuelIn(k) * n, 0)

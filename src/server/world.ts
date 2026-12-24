@@ -178,8 +178,9 @@ export class World extends EventEmitter {
   /** His files are others now, because he came back from death. So all that is held here is read again, as at a start. */
   again() {
     this.stop()
+    const money = this.grown.end()
     this.#byItself = ''; this.#looked = 0; this.#told = () => {}
-    this.grown = this.#grow(); this.judged()
+    this.grown = this.#grow(); if (money) this.grown.book?.carry(money); this.judged()
     this.state = agree(this.#dir, this.#load())
     this.#go()
     this.changed()
