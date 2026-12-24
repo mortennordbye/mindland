@@ -162,6 +162,31 @@ function tries(w: World, chance: () => number): Move[] {
   return [{ name: 'try', input: { action: pick(ACTIONS, chance), things, ...(chance() < 0.4 && { on: pick(round, chance) }) } }]
 }
 
+/** He goes on with his work in the ground until it is done, and then begins another one near the first one: a hole, a yard, a path, a bank, or stones on what is bare. */
+function digs(): Policy {
+  const tried = new Map<string, { did: number; times: number }>()
+  return (w, chance) => {
+    const s = w.state, e = w.grown.earth, at: Pt = [s.x, s.z], have = w.making.tries.have(), t = (action: string, things: string[], idea: string): Move[] => [{ name: 'try', input: { action, things, idea } }]
+    if (!e) return rest(chance)
+    if (s.holding && s.items.some(i => i.id === s.holding)) return [{ name: 'put_down', input: {} }]
+    const to = (p: Pt): Move[] => { const q = legOf(findPath(at, p, walkable(s.built))), turn = ((s.heading - Math.atan2(q[0] - at[0], q[1] - at[1])) * 180) / Math.PI; return far(at, q) < 0.3 ? [] : [{ name: 'walk', input: { turn_degrees: turn - 360 * Math.round(turn / 360), metres: far(at, q) } }] }
+    const open = e.jobs.filter(j => !j.done && far([j.x, j.z], at) < 80 && (tried.get(j.id)?.times ?? 0) < 4 && (!j.kind || (have[j.kind] ?? 0) > 0)).sort((a, b) => far([a.x, a.z], at) - far([b.x, b.z], at))[0]
+    if (open) {
+      const was = tried.get(open.id); tried.set(open.id, { did: open.did, times: was && was.did === open.did ? was.times + 1 : 0 })
+      if (far([open.x, open.z], at) < 3.5) return [{ name: 'go_on', input: { thing: open.name, hours: 4 } }]
+      const go = to([open.x, open.z]); if (go.length) return go
+    }
+    const stone = (['flat stone', 'stone'] as const).find(k => (have[k] ?? 0) >= 3), dice = chance(), from = (['flat stone', 'stone'] as const).find(k => w.making.tries.source(k))
+    if (stone) return t('lay', [some(have[stone]!, stone)], dice < 0.5 ? 'a yard' : 'a path')
+    if (dice < 0.45) return from ? [...(Object.keys(s.carry).length ? [{ name: 'put_down', input: {} }] : []), { name: 'walk_to', input: { target: from } }, { name: 'gather', input: { what: from, how_many: 6 } }] : walks(w, chance)
+    if (dice < 0.58) return t('dig', [], 'a hole')
+    if (dice < 0.7) return t('level', ['ground'], 'a yard')
+    if (dice < 0.8) return t('dig', [], 'a path')
+    if (dice < 0.9) return t('heap up', ['earth'], 'a bank of earth')
+    return [{ name: 'walk', input: { turn_degrees: Math.round(chance() * 360 - 180), metres: 6 } }]
+  }
+}
+
 /** What he did in a saved life, one list for each thought. An act without a result never came to the world: the mind threw the answer away, or his life ended before it. */
 const savedMoves = (from: string): Move[][] => stepsOf(from).filter(s => s.kind === 'thought').map(s => (s.did ?? []).filter(d => d.result !== undefined).map(d => ({ name: d.name, input: d.input as Record<string, unknown> })))
 
@@ -169,14 +194,16 @@ const savedMoves = (from: string): Move[][] => stepsOf(from).filter(s => s.kind 
  * walker: walks and looks, and cares for his body. The life of today.
  * homebody: the good sense of wander.ts, with its work.
  * tinkerer: cares for his body, and in free time does a random act with random things. It is the measure of what the world can answer.
+ * digger: he has the good sense of the homebody now and then, and in the rest of his time he works in the ground. It is the measure of what digging does to a life, and it needs the switch ground.
  * replay: the moves of a saved life again. After its end he rests.
  * finder: he has the good sense of the homebody now and then, and in the rest of his time he tries one thing at a time and goes on with what is new. It is the measure of what the laws give.
  */
-export const POLICIES: Record<'walker' | 'homebody' | 'tinkerer' | 'finder' | 'replay', (o?: { from?: string }) => Policy> = {
+export const POLICIES: Record<'walker' | 'homebody' | 'tinkerer' | 'finder' | 'digger' | 'replay', (o?: { from?: string }) => Policy> = {
   walker: () => { const body = new Hands(); return (w, chance) => { const m = body.step(w, chance, 'body'); return m.length ? m : walks(w, chance) } },
   homebody: () => { const all = new Hands(); return (w, chance) => { const m = all.step(w, chance); return m.length ? m : rest(chance) } },
   tinkerer: () => { const body = new Hands(); return (w, chance) => { const m = body.step(w, chance, 'body'); return m.length ? m : tries(w, chance) } },
   finder: () => { const home = new Hands(); return (w, chance, n) => { const m = home.step(w, chance, n % 4 ? 'body' : undefined); return m.length ? m : seeks(w, chance) } },
+  digger: () => { const home = new Hands(), work = digs(); return (w, chance, n) => { const m = home.step(w, chance, n % 4 ? 'body' : undefined); return m.length ? m : work(w, chance, n) } },
   replay: o => {
     if (!o?.from) throw new Error('A replay needs the folder of a saved life: from=folder')
     const all = savedMoves(o.from)

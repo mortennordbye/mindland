@@ -166,7 +166,7 @@ export class Digging {
     const place = how === 'dam' ? undefined : [t.on, t.where].flatMap(o => (o && !/^(to|towards?|from|between|along) /i.test(o) ? this.#p.at(o) ?? [] : []))[0]
     if (place && !place.here) return `${big(place.name)} is too far away to reach.`
     const act: Action = how === 'lay' ? 'spread' : how === 'flat' ? 'press' : 'dig', old = this.#open(how)
-    if (old && !old.done && how !== 'close' && (how !== 'lay' || this.#key(old.kind!) === kind)) return this.#go(old, STRETCH, undefined, act)
+    if (old && !old.done && how !== 'close' && (how !== 'lay' || (this.#key(old.kind!) === kind && (!IS.path.test(words) && !IS.yard.test(words) || (IS.path.test(words) ? IS.path : IS.yard).test(old.name))))) return this.#go(old, STRETCH, undefined, act)
     const j = this.#plan(how, words, false, kind, n)
     return typeof j === 'string' ? this.#p.fail(act, j) : this.#go(j, STRETCH, undefined, act)
   }
@@ -191,7 +191,7 @@ export class Digging {
     else if (how === 'flat') { const half = IS.yard.test(words) || large ? 2 : 1; tries = ahead(half + 0.5, { r: half, l: half, name: /\byard\b/.test(words) ? 'yard' : /\bterrace\b/.test(words) ? 'terrace' : 'flat ground' }) }
     else if (how === 'lay') {
       const is = STUFF[kind!] && kind!.startsWith('~') ? (stuff(kind!) as Kind).is : kind!, of = plainOf(kind!)
-      tries = IS.path.test(words) ? ahead(3.2, { r: 0.55, l: 3, name: `path of ${of}` }) : IS.yard.test(words) ? ahead(2.6, { r: 2.1, l: 2.1, name: `${/\bterrace\b/.test(words) ? 'terrace' : /\bfloor\b/.test(words) ? 'floor' : 'yard'} of ${of}` }) : ahead(1, { r: 0, l: 0, name: `${of} in the ground`, all: n })
+      tries = IS.path.test(words) ? ahead(3.2, { r: 0.55, l: 3, name: `path of ${of}` }) : IS.yard.test(words) ? ahead(2.6, { r: 2.1, l: 2.1, name: `${/\bterrace\b/.test(words) ? 'terrace' : /\bfloor\b/.test(words) ? 'floor' : 'yard'} of ${of}` }) : ahead(1, { r: 0, l: 0, name: `ground with ${of}`, all: n })
       tries = tries.map(j => ({ ...j, kind: is }))
     } else if (how === 'close') {
       const old = this.#open('hole') ?? this.#open()
@@ -288,7 +288,9 @@ export class Digging {
     const j = done ? E.put({ ...job, done: true }) : job
     this.#p.practised()
     b.proud(4 + (done ? 10 : 0))
-    if (b.grown?.drives) b.enjoy('', done ? JOY.made : JOY.stretch, done ? `earth ${j.how}` : `earth ${j.id}`)
+    const made = done && j.name !== SMALL // to scratch the ground open is no work that he can be glad of again and again
+    if (made) b.enjoy(`earth ${j.how}`, b.grown?.drives ? JOY.made : 15) // the same joy as from something that he built
+    else if (b.grown?.drives) b.enjoy('', JOY.stretch, `earth ${j.id}`)
     const how = this.#like(j), pool = j.how === 'dam' && done ? E.pools.find(p => p.id === j.id) : undefined
     if (j.how === 'close' && done) E.drop(E.jobs.filter(o => o.id !== j.id && !E.pools.some(p => p.id === o.id) && o.how !== 'lay' && Math.hypot(o.x - j.x, o.z - j.z) + o.r < j.r).map(o => o.id).concat(j.id))
     if (j.how === 'close' && !done) this.#p.news('You stopped, and the hole is not full yet.')
