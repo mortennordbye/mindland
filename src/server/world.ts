@@ -634,7 +634,8 @@ export class World extends EventEmitter {
     const home = this.#homeCalled(target), place = this.place(target) ?? home
     if (place === home && home) target = home.name
     const item = this.state.items.find(i => i.name === target && i.id !== this.state.holding)
-    const animal = place || item ? null : this.wild.find(target)
+    const catches = target.toLowerCase() === 'fish' && !!this.making.tries.lies('fish') // the fish that play in the pool he cannot catch. Where he knows of one that he can catch or that lies there, he goes to that one
+    const animal = place || item || catches ? null : this.wild.find(target)
     if (animal) return this.#walk(animal.stand, animal.name, animal.at)
     const made = !place && !item ? this.making.find(target) : undefined, source = place || item || made ? undefined : this.making.tries.lies(target)
     if (made) return this.#walk(this.making.stand(made), `the ${target}`, [made.x, made.z])
