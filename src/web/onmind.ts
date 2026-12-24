@@ -35,15 +35,15 @@ export function openMind(now: () => { at: number | undefined; thought: number | 
     if (text === drawn) return
     drawn = text
     when.textContent = `${m.day === day ? '' : `Day ${m.day}, `}${m.clock}`
-    const out: HTMLElement[] = [], next = m.plan?.steps.findIndex(s => !s.done)
+    const out: HTMLElement[] = [], next = m.plan?.steps.findIndex(s => !s.done), said = dead ? [m.thought, m.next].filter(Boolean).join(' ') : m.thought // for a dead one nothing comes next
     if (m.feeling) out.push(el('div', { className: 'feels', textContent: m.feeling[0]!.toUpperCase() + m.feeling.slice(1) }))
-    if (m.thought) {
-      const b = el('button', { type: 'button', className: 'thought', title: 'Press to see all of it' }, el('span', { textContent: m.thought, dir: 'auto' }))
+    if (said) {
+      const b = el('button', { type: 'button', className: 'thought', title: 'Press to see all of it' }, el('span', { textContent: said, dir: 'auto' }))
       b.setAttribute('aria-expanded', String(long === m.at)); b.onclick = () => { long = long === m.at ? 0 : m.at; tick(); inside.querySelector<HTMLElement>('.thought')?.focus({ preventScroll: true }) }
       out.push(b)
     }
     const part = (name: string, ...what: HTMLElement[]) => out.push(el('h3', { textContent: name }), ...what)
-    if (m.next) part('Next', el('p', { className: 'next', textContent: m.next, dir: 'auto' }))
+    if (!dead && m.next) part('Next', el('p', { className: 'next', textContent: m.next, dir: 'auto' }))
     if (!dead && m.plan) part(`His plan: ${m.plan.wish}`, el('ul', {}, ...m.plan.steps.map((s, i) => { const li = el('li', { className: s.done ? 'done' : i === next ? 'now' : '', textContent: s.text }); if (s.done) li.setAttribute('aria-label', `${s.text}, done`); return li })))
     else if (!dead && m.wants.length) part('What he wants', el('ul', {}, ...m.wants.map(w => el('li', { textContent: w }))))
     inside.replaceChildren(...out)
