@@ -1,6 +1,6 @@
 /** His own drive: how used he is to things, what he likes to do, and how cared-for his place is. Pure: no disk, no clock. */
-import { DAY } from './clock.ts'
-import type { Built } from './made.ts'
+import { DAY, HOUR } from './clock.ts'
+import { done, quality, type Built } from './made.ts'
 
 /** How used he is to one thing. n fades by half in HALF. at: the last time. */
 export type Habit = { n: number; at: number }
@@ -9,18 +9,98 @@ export type DriveFile = { v: 1; used: Record<string, Habit>; acts: Record<string
 export const HALF = 10 * DAY         // 10 of his days
 export const MOST_USED = 2000        // names. The one that he met longest ago goes
 export const FLOOR = 0.08            // the least share of joy that an old thing still gives
-export const fresh: () => DriveFile = () => { throw new Error('not built yet') }
+const MOST_ACTS = 300                // kinds of acts, the same way
+
+const DULLS = 2                      // so many meetings take half of the joy: 1, 0.8, 0.5, 0.4 and so on
+const BY_HEART = DULLS * Math.sqrt(1 / FLOOR - 1) // n never gets higher. Here the joy is at FLOOR, so an old friend can become fresh again: a month away gives most of it back
+const AGAIN = 3 * HOUR               // sooner than this it is still a part of the same meeting. Then it gives, and counts, only for the time that went by, so going to and fro wins nothing
+const BONUS = 0.25                   // so much more joy from what he likes most
+const SLOW = 0.12                    // how far one act moves what he likes
+const EASY = 60, FLAT = 15           // fun: above the first he is never bored, under the second only something new helps
+const LATELY = 2 * DAY               // what was new counts half after this. So a day of rest after days of making is no dull day
+const NEWS = 4                       // so much that was new takes half of the boredom. One new thing each day comes to 3.4 of it. What gives half of its joy or less is not new
+
+const clamp = (v: number, a = 0, b = 1) => (v > a ? Math.min(b, v) : a) // NaN becomes a
+const own = <T>(r: Record<string, T>, k: string): T | undefined => (Object.hasOwn(r, k) ? r[k] : undefined)
+/** With one more name. When there are too many, the one from longest ago goes. */
+function put<T extends { at: number }>(r: Record<string, T>, k: string, v: T, most: number): Record<string, T> {
+  const out = { ...r, [k]: v }, all = Object.entries(out).filter(([name]) => name !== k)
+  if (all.length >= most) for (const [name] of all.sort((a, b) => a[1].at - b[1].at).slice(0, all.length + 1 - most)) delete out[name]
+  return out
+}
+
+export const fresh: () => DriveFile = () => ({ v: 1, used: {}, acts: {}, care: { at: 0, level: 0 } })
 /** 0: new to him. It grows with each meeting and fades with time. */
-export function usedTo(h: Habit | undefined, now: number): number { throw new Error('not built yet') }
+export function usedTo(h: Habit | undefined, now: number): number { return h ? h.n * 0.5 ** (Math.max(0, now - h.at) / HALF) : 0 }
+/** The share of joy that is left when he is so used to it. */
+const joyLeft = (n: number) => Math.max(FLOOR, 1 / (1 + (n / DULLS) ** 2))
+/** What he does when he gets this joy, as far as its name says it: "gather clay" is gather, "sing" is sing. */
+const kindOf = (name: string) => /^(gather|build) /.exec(name)?.[1] ?? name
 /** The joy that this meeting gives, and the file after it. much: what it would give when it is new. Pure. */
-export function met(d: DriveFile, name: string, much: number, now: number): { much: number; drive: DriveFile } { throw new Error('not built yet') }
+export function met(d: DriveFile, name: string, much: number, now: number): { much: number; drive: DriveFile } {
+  const h = own(d.used, name), n = usedTo(h, now), part = h ? clamp((now - h.at) / AGAIN) : 1
+  // What he does not like gives no less: a bad day must not take his joy away for ever.
+  const joy = much * joyLeft(n) * part * (1 + BONUS * Math.max(0, likes(d, kindOf(name))))
+  return { much: joy, drive: { ...d, used: put(d.used, name, { n: n + part * (1 - n / BY_HEART), at: now }, MOST_USED) } }
+}
 /** 0 to 1. High when little that he met in the last days was new, and his fun is low. */
-export function boredom(d: DriveFile, fun: number, now: number): number { throw new Error('not built yet') }
-/** A fact about himself, or nothing. No advice. */
-export function boredWords(level: number, was: number): string | undefined { throw new Error('not built yet') }
+export function boredom(d: DriveFile, fun: number, now: number): number {
+  let news = 0
+  for (const h of Object.values(d.used)) {
+    const before = Math.max(0, (h.n - 1) / (1 - 1 / BY_HEART)) // how used he was when he came to it the last time
+    news += clamp(2 * joyLeft(before) - 1) * 0.5 ** (Math.max(0, now - h.at) / LATELY)
+  }
+  return clamp((EASY - fun) / (EASY - FLAT)) * 0.5 ** (news / NEWS)
+}
+
+const band = (level: number) => (level >= 0.85 ? 3 : level >= 0.6 ? 2 : level >= 0.35 ? 1 : 0)
+// Each one is true for its band, also for one who sat still for days. From 0.6 on, little was new in the last days, whatever his fun is. Under that only his fun is known to be low.
+const BORED = [
+  ['The itch in your paws is gone.', 'The time does not feel slow any more.'],
+  ['The time goes slowly.', 'Your thoughts wander off, and nothing holds them.', 'Your paws are a little restless.'],
+  ['Little that was new to you has come in the last days.', 'Your eyes find little that is new, and your paws are restless.', 'What you know well gives you little joy now, and the time is slow.'],
+  ['You are very bored. Hardly anything new has come to you in the last days.', 'One hour is like the one before, and it itches under your fur.', 'What is round you is as you know it, and none of it holds your eyes.'],
+]
+/** A fact about himself, or nothing. No advice. was: the level when he was last told. It speaks when the feeling has clearly changed. */
+export function boredWords(level: number, was: number): string | undefined {
+  const is = band(level), old = band(was)
+  if (is === old || Math.abs(level - was) < 0.1) return undefined // it does not go to and fro at an edge
+  if (is < old && is > 0) return 'You are less bored than before.'
+  const all = BORED[is]!
+  return all[Math.floor(clamp(level) * 100) % all.length]
+}
+
 /** After an act: how he felt goes into what he likes. kind: 'walk', 'look', 'gather', or the action of a try, or the skill of what he made. */
-export function did(d: DriveFile, kind: string, pleased: number, now: number): DriveFile { throw new Error('not built yet') }
-export function likes(d: DriveFile, kind: string): number { throw new Error('not built yet') } // -1 to 1
+export function did(d: DriveFile, kind: string, pleased: number, now: number): DriveFile {
+  if (!kind || Number.isNaN(pleased)) return d
+  const a = own(d.acts, kind) ?? { n: 0, liked: 0, at: now }
+  return { ...d, acts: put(d.acts, kind, { n: a.n + 1, liked: a.liked + SLOW * (clamp(pleased, -1, 1) - a.liked), at: now }, MOST_ACTS) }
+}
+export function likes(d: DriveFile, kind: string): number { return own(d.acts, kind)?.liked ?? 0 }       // -1 to 1
+
+const ROUND = 30, SOME = 6, PATH = 40, CELL = 0.5 // metres round the point, things and square metres that already do much, and the grid of the ground
 /** How cared-for the place round a point is, 0 to 1: how many different things stand within 30 m, how whole they are, and how much of the ground is laid or coloured. */
-export function careAt(built: readonly Built[], x: number, z: number, laid?: (x: number, z: number) => boolean): number { throw new Error('not built yet') }
-export function careWords(now: number, was: number): string | undefined { throw new Error('not built yet') }
+export function careAt(built: readonly Built[], x: number, z: number, laid?: (x: number, z: number) => boolean): number {
+  const best = new Map<string, number>()
+  let many = 0, whole = 0
+  for (const b of built) {
+    if (b.held || b.what === 'mailbox' || done(b) <= 0 || Math.hypot(b.x - x, b.z - z) > ROUND) continue // the mailbox is not his work, and what he has only begun is nothing yet
+    const kind = b.what === 'own' ? `own ${b.name}` : b.what
+    best.set(kind, Math.max(best.get(kind) ?? 0, clamp(0.5 * done(b) * (1 - b.wear) + 0.5 * quality(b))))
+    many++; whole += 1 - b.wear
+  }
+  // Ten equal mats count once. What is worn takes a little from all that stands round it.
+  const things = many ? (1 - Math.exp(-[...best.values()].reduce((a, v) => a + v, 0) / SOME)) * (whole / many) : 0
+  let cells = 0
+  if (laid) {
+    const first = (v: number) => (Math.ceil((v - ROUND) / CELL) + 0.5) * CELL // the middles of the cells, the same ones wherever he stands
+    for (let px = first(x); px <= x + ROUND; px += CELL) for (let pz = first(z); pz <= z + ROUND; pz += CELL) if (Math.hypot(px - x, pz - z) <= ROUND && laid(px, pz)) cells++
+  }
+  return clamp(0.7 * things + 0.3 * (1 - Math.exp((-cells * CELL * CELL) / PATH)))
+}
+/** The same for his place. was: the level when he was last told. */
+export function careWords(now: number, was: number): string | undefined {
+  if (!(Math.abs(now - was) >= 0.1)) return undefined
+  if (now > was) return now >= 0.6 ? 'Wherever you look round your home, you see the work of your paws.' : now >= 0.3 ? 'Round your home it looks more cared for than before.' : 'The land round your home looks a little less wild than before.'
+  return now >= 0.3 ? 'Round your home it looks less cared for than before.' : now >= 0.05 ? 'Round your home it looks barer and more worn than before.' : 'Almost nothing round your home looks cared for now.'
+}
