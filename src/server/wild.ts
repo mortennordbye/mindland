@@ -2,10 +2,11 @@ import { canReach, findPath, inCave, waterNear, type Pt } from '../shared/land.t
 import { animalSpots, BIRDS, birdAt, ROAM, butterflies, BUTTERFLIES, butterflyAt, FRIEND, hogAt, hogName, hogWalkEnd, jumpOf, JUMP, seat, stayOf, stayStart, type Hog, type Letter } from '../shared/animals.ts'
 import { DAY, dayNumber, dayOf, HOUR, hourOf, timeWords } from '../shared/clock.ts'
 import { FINDS, isFruit, isLetter, LATE, lateFind, textOf } from '../shared/finds.ts'
-import { isLight, mist, moonLight, rainAt, rainbow, seasonOf, snowfall, yearAt } from '../shared/seasons.ts'
+import { degreesAt, frost, isLight, mist, moonLight, rainAt, rainbow, seasonOf, snowfall, yearAt, yearDay } from '../shared/seasons.ts'
 import { homeAt, homesOf, outOf, walkable } from '../shared/made.ts'
 import { lookPlace, sight } from './sights.ts'
-import { stuff } from '../shared/craft.ts'
+import { plainOf, stuff } from '../shared/craft.ts'
+import { inSeason, sourcesNear } from '../shared/nature.ts'
 import { poseAt, walkEnd, type Item, type State } from '../shared/state.ts'
 import { landmarksNear, WET } from '../shared/landmarks.ts'
 import { knownPlaces, placeCalled } from '../shared/seen.ts'
@@ -105,6 +106,24 @@ export class Wild {
   #result(text: string) { this.#tell(text); this.#w.changed(text) }
   #tell(text: string) { const d = this.#d; d.news = [...d.news.filter(n => n.text !== text), { at: this.#w.now(), text }].slice(-6) }
 
+  /** Late in the autumn the land shows, step by step, that the year goes on. Each is true at this moment, and most of the time he hears of none. */
+  sign(now: number) {
+    const s = this.#s, d = this.#d, day = yearDay(now, s), y = yearAt(now, s), h = hourOf(now), light = isLight(now, s), lived = dayNumber(s.born, now)
+    if (day < 28 || day > 45) return
+    const tell = (kind: string, text: string, every: number) => { if (this.#notice(`sign ${kind}`, text, every, 12, true)) { d.told.sign = now; return true } }
+    // Also in the dark, and before every other sign: he sees the white ground, and without the word he takes it for snow.
+    if (frost(now, s) > 0.4 && tell('frost', 'Frost has come in the cold of the night. It lies thin and white on the grass, and the grass is stiff and breaks under your paws.', 2 * DAY)) return
+    if (y.snow > 0.3 || now - (d.told.sign ?? -Infinity) < DAY / 3) return
+    if (h > y.dusk - 0.5 && h < y.dusk + 1 && day > 30 && lived > 4 && tell('dark', 'The dark comes earlier than it did some days ago.', 4 * DAY)) return
+    if (light && degreesAt(now, s) < 5 && tell('breath', 'Your breath stands white in front of your mouth.', 4 * DAY)) return
+    if (light && y.leaves < 0.6 && lived > 4 && tell('leaves', 'Many leaves have fallen. You see more sky between the branches than some days ago.', 24 * DAY)) return
+    if (!light || lived < 4) return
+    // What he knows and what grows here now, but less than before.
+    const less = (['nuts', 'roots', 'mushrooms', 'herbs'] as const).filter(k => { const is = inSeason(k, now, s); return is > 0 && is < 0.7 && inSeason(k, now - 3 * DAY, s) > is + 0.15 })
+    const here = less.length ? sourcesNear([s.x, s.z], 10).find(o => less.some(k => k === o.what) && s.seen.things[o.id] !== undefined) : undefined
+    if (here) tell(here.what, `There are fewer ${plainOf(here.what)} now than some days ago.`, 12 * DAY)
+  }
+
   /** Everything new since the last look round. */
   #look(from: number) {
     const s = this.#s, d = this.#d, now = this.#w.now(), born = s.born
@@ -120,6 +139,7 @@ export class Wild {
     if (dayNumber(born, now) > 1 && isLight(now, s)) this.#notice(`it is ${season}`, SEASON[season], 24 * DAY, 10)
     if (snowfall(now, s) > 0.1) this.#notice('snow', 'Snow falls from the sky.', 6 * DAY, 25, true)
     if (indoors(s, me)) return
+    this.sign(now)
     if (rainbow(now, s) > 0.5) this.#notice('rainbow', 'A rainbow stands over the trees.', DAY, 25, true)
     if (mist(now, s) > 0.6) this.#notice('mist', 'Mist lies over the grass.', 5 * DAY, 10)
     if (!isLight(now, s) && moonLight(now, s) > 0.96 && rainAt(now, s) === 0) this.#notice('moon', 'The full moon is over the trees.', 5 * DAY, 15)

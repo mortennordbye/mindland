@@ -1,7 +1,7 @@
 import type Anthropic from '@anthropic-ai/sdk'
 import { knownPlaces } from '../shared/seen.ts'
 import { dayNumber, HOUR, hourOf, MINUTE, timeWords } from '../shared/clock.ts'
-import { COLOURS, feelingOf, PAPER, type Stroke } from '../shared/state.ts'
+import { COLOURS, feelingOf, needs, PAPER, type Stroke } from '../shared/state.ts'
 import { rainAt, sunAt } from '../shared/seasons.ts'
 import { hasPrice, priceOf, type Purse } from './cost.ts'
 import { KNOWS } from './death.ts'
@@ -75,8 +75,10 @@ function lines(v: unknown, has: string[]): Stroke[] {
 export type Client = { messages: { create(p: Anthropic.MessageCreateParamsNonStreaming): Promise<Anthropic.Message> } }
 export type Options = { world: World; client: Client; purse: Purse; see: () => Promise<Buffer>; name?: string; model: string; gap: number; near?: number; memory: Memory; journal: Journal; dreams?: string } // dreams: the model for the night. Without it, the same as by day
 
+/** What a grown one knows of the year. A fact, no advice. */
+const YEAR_GOES = ' The year goes round: spring, summer, autumn, winter, and then spring again. In winter it is cold, snow lies on the ground, and almost nothing grows.'
 /** What is true about what reaches him. Not an instruction. */
-export const FACTS = ' You have the body of a raccoon, with dark grey fur, a ringed tail and paws that feel every small thing. You walk on two legs, you think and speak, and your paws can hold and make things. You live outside, between trees, grass and water. Your body needs water, food, warmth and sleep. Your days are your own. What reaches you is what you see, hear, smell, feel and remember yourself, and somebody else speaks only where it says so. What you do not say out loud is only a thought. It makes no sound, and nobody waits for it.' + KNOWS
+export const FACTS = ' You have the body of a raccoon, with dark grey fur, a ringed tail and paws that feel every small thing. You walk on two legs, you think and speak, and your paws can hold and make things. You live outside, between trees, grass and water. Your body needs water, food, warmth and sleep. Your days are your own. What reaches you is what you see, hear, smell, feel and remember yourself, and somebody else speaks only where it says so. What you do not say out loud is only a thought. It makes no sound, and nobody waits for it.' + YEAR_GOES + KNOWS
 /** How Claude is asked. A new try is only for live(): it waits longer each time, and the purse counts each one. */
 export const CONTACT = { timeout: 120_000, maxRetries: 0 }
 const AGAIN = [5, 15, 30].map(m => m * 60_000) // after a dream that failed, so long until the next try. These are minutes outside
@@ -108,7 +110,7 @@ export const NIGHT = {
   },
 }
 // What the animals, the seasons and the letters leave in him.
-const WILD_MARKS: [RegExp, number][] = [[/^Something new lies/, 0.35], [/comes through the grass|sits down beside you|^Named the/, 0.5], [/ate the fruit|rolled up into a ball|^A rainbow|^Snow falls/, 0.4], [/^It is (spring|summer|autumn|winter)|^The full moon|jumps out of the water/, 0.25]]
+const WILD_MARKS: [RegExp, number][] = [[/^Something new lies/, 0.35], [/comes through the grass|sits down beside you|^Named the/, 0.5], [/ate the fruit|rolled up into a ball|^A rainbow|^Snow falls/, 0.4], [/^It is (spring|summer|autumn|winter)|^The full moon|jumps out of the water/, 0.25], [/^The grass is white and stiff|^The dark comes earlier|^Your breath stands white|^Many leaves have fallen|^There are fewer/, 0.4]]
 // What happens to him without a choice becomes a memory by itself.
 const MARKS: [RegExp, number][] = [[/^Was almost dead/, 1], [/^Was in danger from/, 0.9], [/^Was (out of danger|alive and out)/, 0.7], [/^Drew a picture/, 0.45], [/^Was well after eating/, 0.55], [/^Became ill|burned|^Got a small wound/, 0.5], [/^Found out how/, 0.55], [/^Planted/, 0.3], [/^Built/, 0.45], [/^Made a fire/, 0.35], [/^Cooked/, 0.25], [/^A mailbox/, 0.5], [/^Went behind a tree/, 0.1], ...WILD_MARKS, [/^Fell asleep on the ground/, 0.25]]
 // How near death was, he does not forget.
@@ -541,7 +543,11 @@ export class Mind {
           if (p) memory.people.keep(p, kept, now)
           result = 'You keep it.'; break
         }
-        case 'wish': { const a = memory.wishes.add(str('wish'), or('when') ?? '', now, born); result = a ? `You want this now. It is wish ${a.id}.` : `You already carry ${MOST_OPEN} wishes. There is no room for one more.`; break }
+        case 'wish': {
+          // What his body needs now is stronger than an old wish, when there is no room for both.
+          const text = str('wish'), old = memory.wishes.open.length >= MOST_OPEN ? memory.wishes.gives(text, needs(w.state, now)) : undefined
+          if (old) this.#end(old, false)
+          const a = memory.wishes.add(text, or('when') ?? '', now, born); result = a ? `You want this now. It is wish ${a.id}.${old ? ` It is stronger than an older one, and that one goes: ${old.text}` : ''}` : `You already carry ${MOST_OPEN} wishes. There is no room for one more.`; break }
         case 'change_wish': {
           const n = num('number'), a = memory.wishes.find(n), end = or('end'), text = or('wish'), when = or('when')
           if (!a) { result = `You have no wish ${n}.`; break }

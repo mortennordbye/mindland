@@ -324,3 +324,22 @@ test('a bed that is only begun keeps away a part of the cold', t => {
   assert(half > 1.5 && half < whole * 0.7, `${half} of ${whole}`)
   w.state.body.warm = 10; w.state.relieved = w.now(); settle(t, w); assert.match(w.describe(), /Your bed is thin, and the cold came up from the ground through it\./)
 })
+
+test('he remembers the food that he laid down himself, also when it lies far away', t => {
+  const w = world(t), s = w.state
+  s.heaps = [{ id: 'h1', x: s.x + 40, z: s.z, has: { nuts: { n: 3, old: 0, wet: 0 } } }]
+  assert.match(w.making.tries.gather('nuts'), /^There are no nuts within reach\..* You once laid 3 handfuls of nuts down far away, (in front of|behind|to your)/)
+  assert.match(w.eat('nuts'), /You once laid 3 handfuls of nuts down far away/)
+  s.heaps = []
+  assert.doesNotMatch(w.making.tries.gather('nuts') + w.eat('nuts'), /once laid/)
+  carry(w, { grass: 1 }); assert.doesNotMatch(w.eat('bunch of long grass'), /nearest/)
+})
+
+test('a row of leaning sticks that is not done says how much of it is open', t => {
+  const w = world(t, { pole: 1, stick: 7 })
+  w.making.tries.attempt({ action: 'lean', things: ['1 pole', '7 sticks'], idea: 'a shelter' }); settle(t, w)
+  carry(w, { vine: 3 }); const f = w.state.built.find(b => b.what === 'frame')!, has = (n: number) => { w.state.built = w.state.built.map(b => (b.what === 'frame' ? { ...b, left: f.work * (1 - n / 10), mix: { ...b.mix, lean: { ...b.mix.lean!, has: n } } } : b)); return tie() }
+  const tie = () => { const says = w.making.tries.attempt({ action: 'tie', things: ['3 vines'], on: 'row of leaning sticks', idea: 'a roof of sticks tied together to shed rain' }); w.state.activity = { kind: 'idle' }; return says }
+  assert.match(has(7), /is not done\. All the sticks here are in it already\. There are wide gaps in it\.$/)
+  assert.match(has(9), /in it already\. Only a narrow gap is left in it\.$/)
+})

@@ -57,6 +57,13 @@ export const rainAt = (now: number, life: Since) => (cold(now, life) ? 0 : rain(
 /** How wet it makes him and the soil. Snow on fur is almost dry. */
 export const wetness = (now: number, life: Since) => (cold(now, life) ? 0.25 * rain(now) : rain(now))
 
+/** White frost on the grass, 0 to 1: after a cold night, until the sun has stood in the sky for a while. The ground is some degrees colder than the air. Under snow and in the rain there is none. */
+export function frost(now: number, life: Since): number {
+  const y = yearAt(now, life), h = hourOf(now)
+  if (h > 12 || y.snow > 0.3 || rain(now) > 0) return 0
+  return Math.min(1, Math.max(0, (4.5 - degreesAt(now, life)) / 2)) * Math.min(1, Math.max(0, (y.dawn + 3.5 - h) / 1.5))
+}
+
 /** 0 is the new moon, 0.5 the full moon. */
 export const moonPhase = (now: number, life: Since) => (((days(now, life) + 2.5) / MOON) % 1 + 1) % 1
 export const moonLight = (now: number, life: Since) => (1 - Math.cos(2 * Math.PI * moonPhase(now, life))) / 2

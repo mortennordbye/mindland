@@ -74,7 +74,7 @@ export class Cover {
         transformed.y*=(1.-.45*uYear.y)*mix(.25,1.,smoothstep(.08,.42,min(distance(vP,uSmall.xy),distance(vP,uSmall.zw))));`,
       head: 'varying float vT;varying vec2 vP;varying vec4 vK;', body: `float n=.5+.25*sin(vP.x*.5+sin(vP.y*.37)*2.)+.25*sin(vP.y*.61-vP.x*.23);vec3 low=vec3(.08,.13,.02),high=mix(vec3(.17,.36,.04),vec3(.36,.46,.08),n);
         high=mix(high,vec3(.10,.24,.05),vK.x*.6);high=mix(high,vec3(.27,.33,.13),vK.y*.6);high=mix(high,vec3(.5,.47,.15),vK.w*(.35+.4*n));diffuseColor.rgb=mix(low,high,vT);
-        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.42,.34,.11)*(.35+.65*vT),uYear.x*(.35+.4*n));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.62,.66,.68),uYear.y*smoothstep(.35,1.,vT)*.75);`,
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.42,.34,.11)*(.35+.65*vT),uYear.x*(.35+.4*n));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.62,.66,.68),max(uYear.y,uYear.w*.9)*smoothstep(.35,1.,vT)*.75);`,
     })
     add({ g: tuft(18, 1, 11), low: tuft(9, 2.3, 12), m: blade, what: 'grass', far: 34, many: w => rich * 1000 * (w.middle + 0.95 * w.meadow + 0.75 * w.berry + 0.38 * w.clay + 0.32 * w.stone + 0.3 * w.forest + 0.16 * w.pine), size: (w, k) => (0.6 + 0.65 * k) * (1 + 1.5 * w.meadow + 0.35 * w.clay) })
     const flowers = (name: string, small: number, large: number, bright: number, many: (w: Weights) => number, far = 24, what: Kind['what'] = 'flower') => {

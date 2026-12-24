@@ -30,6 +30,8 @@ const grown = (o: { at: number; left: number }, bark: boolean, now: number) => M
 const LOOKS: Partial<Record<FormName, string>> = { frame: 'row of leaning sticks', cover: 'cover on the sticks', post: 'post', beams: 'beams on the posts', steps: 'steps', roof: 'roof', wall: 'wall', floor: 'floor', door: 'door' }
 const BY = /^(beside|by|near|under|next to|in front of) /i // the ground there, and not the thing itself
 const THIN = ' It is thin, and you feel the ground through it.' // a bed that is only begun
+/** What is still open in a part of a house, as he sees it. */
+const gaps = (whole: number) => (whole >= 0.999 ? '' : whole >= 0.8 ? ' Only a narrow gap is left in it.' : whole >= 0.4 ? ' There are wide gaps in it.' : ' Most of it is still open.')
 export const called = (b: Built) => (b.name !== b.what ? b.name : `${b.side && ['wall', 'roof'].includes(b.what) ? `${b.side} ` : ''}${b.what === 'roof' && b.side ? 'half of the roof' : LOOKS[b.what as FormName] ?? b.what}`)
 /** What his nose says of raw food. For the rest it only smells like food. A mushroom can make him ill, and his nose does not know which one. */
 const NOSE: Record<string, string> = { roots: 'It smells sweet, of earth and of food, and your mouth gets wet.', grubs: 'It is soft and white, and it bends in your paw. It smells of wet earth and of food.', mushrooms: 'It smells of earth and a little of food. Your nose does not tell you if it is good.', herbs: 'It smells strong and green, and like food. It weighs almost nothing.', fish: 'It smells of water and of food, and your mouth gets wet.' }
@@ -198,7 +200,11 @@ export class Trying {
   }
 
   /** Lays down some or all of what he carries, on the ground or in a thing that keeps it. */
-  #nearest(what: string) { const s = this.#s, at = this.source(what, 30); return at ? ` The nearest that you have seen ${isAre(plainOf(what))} ${howFar(this.#near({ x: at[0], z: at[1] }))}, ${sideOf(s, ...at)}.` : '' }
+  #nearest(what: string) {
+    const s = this.#s, at = this.source(what, 30), said = at ? ` The nearest that you have seen ${isAre(plainOf(what))} ${howFar(this.#near({ x: at[0], z: at[1] }))}, ${sideOf(s, ...at)}.` : ''
+    const own = s.heaps.filter(h => h.has[what] && this.#near(h) >= BESIDE && this.#near(h) < 200).sort((a, b) => this.#near(a) - this.#near(b))[0] // what he put by himself he remembers, also when it is far
+    return own ? `${said} You once laid ${some(own.has[what]!.n, what)} down ${howFar(this.#near(own))}, ${sideOf(s, own.x, own.z)}.` : said
+  }
 
   layDown(thing = '', on = '', many?: number): string {
     const s = this.#s, word = thing ? parse(thing) : undefined, parts = thing.split(/\s*,\s*|\s+and\s+/).filter(Boolean), kinds = parts.map(p => parse(p)?.what)
@@ -258,7 +264,7 @@ export class Trying {
     if (own && !stuff(own).food && this.have()[own]) return `You bite on the ${plainOf(own)}. It is no food, and you spit it out.`
     const bare = own === 'berries' && noBerries(s, now)
     if (bare) return `There are no berries here that you can eat. ${bare}`
-    if (!f) return name ? `There ${isAre(name)} no ${name} here that you can eat.${own ? this.#nearest(own) : ''}` : 'There is nothing to eat within reach.'
+    if (!f) return name ? `There ${isAre(name)} no ${name} here that you can eat.${own && stuff(own).food ? this.#nearest(own) : ''}` : 'There is nothing to eat within reach.'
     const one = stuff(f.what), most = parse(name)?.n || 5 // "1 grub" is one, so that he can taste with care
     const n = Math.max(1, Math.min(f.n, 5, most, Math.ceil((98 - s.body.food) / one.food!)))
     if (s.body.food > 97) return 'Your belly is full.'
@@ -657,7 +663,7 @@ export class Trying {
   #lacks(b: Built, f = form(b.what as FormName)): string {
     const [k] = Object.entries(f.roles).filter(([, r]) => !r.may && !r.stays).sort(([a, x], [c, y]) => (b.mix[a]?.has ?? 0) / x.need - (b.mix[c]?.has ?? 0) / y.need)[0] ?? []
     const of = b.mix[k ?? '']?.of ?? 'wood'
-    return `The ${called(b)} is not done. All the ${STUFF[of] ? stuff(of).many.replace(/^\w+ of /, '') : of} here ${isAre(STUFF[of] ? stuff(of).many : of) === 'are' ? 'are' : 'is'} in it already.${b.what === 'bed of leaves' ? THIN : ''}`
+    return `The ${called(b)} is not done. All the ${STUFF[of] ? stuff(of).many.replace(/^\w+ of /, '') : of} here ${isAre(STUFF[of] ? stuff(of).many : of) === 'are' ? 'are' : 'is'} in it already.${b.what === 'bed of leaves' ? THIN : f.part ? gaps(share(f, b.mix)) : ''}`
   }
 
   /** One stretch of work on a thing that is not done. */
