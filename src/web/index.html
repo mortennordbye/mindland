@@ -36,6 +36,10 @@
   #moved { position: fixed; top: 64px; left: 50%; transform: translateX(-50%); max-width: calc(100vw - 32px); margin: 0; background: #1b1a17; border-radius: 8px; padding: 9px 14px; z-index: 4 }
   button:focus-visible { outline: 2px solid #d9a86c; outline-offset: 2px }
   #does { margin-bottom: 2px } .past #does, .dead #does { display: none !important }
+  /* How far his work is. It opens and closes softly, so what stands below does not jump. */
+  #far-on, #after { display: grid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows .4s, visibility .4s } #time #after { display: grid } #far-on.on, #after.on { grid-template-rows: 1fr; visibility: inherit } #far-on > div, #after > span { min-height: 0; overflow: hidden } .past #far-on, .dead #far-on { display: none !important }
+  #part { position: relative; height: 7px; border-radius: 4px; background: #ffffff24; overflow: hidden; margin: 5px 0 } #part i, #part b { position: absolute; left: 0; top: 0; bottom: 0; background: #d9a86c; transition: width 1.5s } #part b { background: repeating-linear-gradient(115deg, #d9a86c66 0 3px, #d9a86c26 3px 6px) }
+  #time #far-on p { color: #cfc7b8; line-height: 1.4; font-size: 13px; column-gap: 4px } #far-on > div::after { content: ""; display: block; height: 6px }
   #time #last { color: #cfc7b8; margin-bottom: 2px; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden }
   #lost { display: none } .lost #lost { display: block; margin-top: 12px }
   #bubble { position: fixed; left: 0; top: 0; max-width: min(340px, calc(100vw - 24px)); background: #f6f0e2; color: #2b2620; border-radius: 14px; padding: 11px 15px; font-size: 16px; overflow-wrap: anywhere; pointer-events: none; z-index: 1 }
@@ -78,11 +82,12 @@
   @media (max-width: 360px) and (max-height: 640px) { body:has(#follow:not([hidden])) #open-text, .details #open-text { display: none } }
   @media (min-width: 601px) and (max-width: 900px) { .details #map { display: none } } @media (max-height: 500px) { #near { justify-content: flex-start } #follow { margin: 0 } #move { margin-right: 0 } #letter { margin-left: auto } } /* the map comes down to here */
   @media (max-width: 600px), (max-height: 500px) { .details #low, .details #post { display: none } } /* no room beside the details */
-  @media (max-height: 500px) { body:has(#needs:not([hidden])) :is(#does, #last) { display: none } #time #last { -webkit-line-clamp: 1 } #head { gap: 4px } #time { padding: 6px 15px 10px } #post { bottom: 16px; max-height: calc(100vh - 76px) } #post textarea { height: 84px } }
+  @media (max-height: 500px) { body:has(#needs:not([hidden])) :is(#does, #far-on, #last) { display: none } #time #last { -webkit-line-clamp: 1 } #head { gap: 4px } #time { padding: 6px 15px 10px } #post { bottom: 16px; max-height: calc(100vh - 76px) } #post textarea { height: 84px } }
+  @media (max-width: 700px) and (max-height: 700px) { body:has(#mind:not([hidden])) #after { display: none } } @media (max-width: 700px) and (max-height: 655px) { body:has(#mind:not([hidden])) #far-on p { display: none } } @media (max-height: 500px) { body:has(#mind:not([hidden])) #far-on { display: none } } /* what is on his mind needs the room */
   @media (pointer: coarse) { #open, #admin, #hand, #show, #more { min-height: 40px } #more { margin: -5px 0 } }
   @media (max-width: 700px), (max-height: 500px) { body:has(#admin[aria-expanded=true]) :is(#head, #needs, #show, #near, #talk, #post) { display: none !important } } /* the admin page takes the screen, and only the bar of the past stays */
   @media (max-width: 700px), (max-height: 500px) { body:has(#hand[aria-pressed=true]) :is(#needs, #show, #talk, #letter, #post) { display: none !important } } @media (max-width: 700px) { body:has(#hand[aria-pressed=true]):not(.past) #low { bottom: calc(max(16px, env(safe-area-inset-bottom)) + 8px + var(--hand, 100px)) } } /* the list of the hand is there */
-  @media (prefers-reduced-motion: reduce) { aside, #world, #needs i { transition: none } }
+  @media (prefers-reduced-motion: reduce) { aside, #world, #needs i, #far-on, #far-on * { transition: none } }
   h1 { font-size: 22px; margin: 0 } h2 { font-size: 14px; font-weight: 600; color: #d9a86c; margin: 22px 0 7px }
   p { margin: 0 } .quiet { color: #a79f90; font-size: 14px }
   #eyes { width: 100%; border-radius: 8px; display: block }
@@ -94,7 +99,7 @@
 <body>
 <canvas id="world" role="img" aria-label="Wild land where a raccoon lives"></canvas>
 <div id="loading"><b>Mindland</b><p>This is the land of a raccoon. It goes on when nobody looks.</p><span role="status">The land is loading</span><progress id="far" max="100" value="3" aria-label="How far the land is"></progress></div>
-<div id="head"><div id="time"><p><span id="whose"></span><span id="next"><span></span><span class="yours">, your time</span></span></p><p><span id="clock"></span><span id="day"></span></p><p id="does"></p><p id="last" dir="auto" hidden></p><div id="band" aria-hidden="true"><i id="orb"></i></div><p id="how" role="status" hidden></p><span id="lost">No contact with the world.</span></div></div>
+<div id="head"><div id="time"><p><span id="whose"></span><span id="next"><span></span><span class="yours">, your time</span></span></p><p><span id="clock"></span><span id="day"></span></p><p id="does"></p><div id="far-on"><div><div id="part" role="meter" aria-valuemin="0" aria-valuemax="100"><i></i><b></b></div><p id="ends"><span></span><span class="yours"> your time</span></p><p id="after"><span></span></p></div></div><p id="last" dir="auto" hidden></p><div id="band" aria-hidden="true"><i id="orb"></i></div><p id="how" role="status" hidden></p><span id="lost">No contact with the world.</span></div></div>
 <div id="bubble" dir="auto" aria-live="polite" hidden></div>
 <div id="low"><div id="foot">
 <div id="needs" title="Click or press B to hide" hidden><dl id="bars"></dl><button id="more"></button></div>

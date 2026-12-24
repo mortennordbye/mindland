@@ -1,14 +1,18 @@
-import { clockTime } from '../shared/clock.ts'
+import { clockTime, HOUR } from '../shared/clock.ts'
 import { lightHours, type Since } from '../shared/seasons.ts'
-import { stuff, type Action } from '../shared/craft.ts'
+import { form, partsOf, share, stuff, type Action, type Form } from '../shared/craft.ts'
+import type { Built } from '../shared/made.ts'
 import { isHis, visible } from '../shared/visible.ts'
 import { COLOURS, PAPER, type Drawing, type State } from '../shared/state.ts'
 
 const DOING = { wash: 'Washing', drink: 'Drinking', water: 'Watering his plants', draw: 'Drawing', write: 'Writing', sing: 'Singing' }
 const ACT: Record<Action, string> = { tie: 'Tying', stack: 'Stacking', lean: 'Leaning', hit: 'Hitting', cut: 'Cutting', dig: 'Digging', weave: 'Weaving', spread: 'Spreading', press: 'Pressing', rub: 'Rubbing', burn: 'Busy with fire', hang: 'Hanging', dry: 'Drying', cook: 'Cooking', plant: 'Planting', throw: 'Throwing', float: 'At the water', roll: 'Rolling something', blow: 'Blowing' }
+const builds = (s: State, id: string) => { const b = s.built.find(b => b.id === id); return !!b && b.what !== 'mailbox' && form(b.what).skill === 'building' }
+/** A thing that he made, by its name. Of a home it is one part: the left wall, or one half of the roof. */
+const named = (b: Built) => (b.site && ['wall', 'roof'].includes(b.what) ? `${b.side} ${b.what === 'roof' ? 'half of the roof' : b.what}` : b.name)
 /** What he does, in words. */
 export function doing(s: State, sitting = false): string {
-  const a = s.activity, name = (id: string) => { const b = s.built.find(b => b.id === id); return b ? (b.site && ['wall', 'roof'].includes(b.what) ? `${b.side} ${b.what === 'roof' ? 'half of the roof' : b.what}` : b.name) : 'work' }
+  const a = s.activity, name = (id: string) => { const b = s.built.find(b => b.id === id); return b ? named(b) : 'work' }
   if (s.died) return `Dead, of ${s.died.why}`
   switch (a.kind) {
     case 'walk': return a.about ? 'Walking about' : `Walking to ${a.to}`
@@ -18,11 +22,31 @@ export function doing(s: State, sitting = false): string {
     case 'eat': return `Eating ${a.dish ?? stuff(a.what)?.many ?? a.what}`
     case 'gather': return `Gathering ${stuff(a.what)?.many ?? a.what}`
     case 'try': return a.then?.event.startsWith('Tried out ') ? `Trying out ${a.then.event.slice(10)}` : ACT[a.act]
-    case 'work': return `${a.mend ? 'Mending' : 'Working on'} the ${name(a.id)}`
+    case 'work': return `${a.mend ? 'Mending' : builds(s, a.id) ? 'Building' : 'Working on'} the ${name(a.id)}`
     case 'apart': return `Taking the ${name(a.id)} apart`
     case 'idle': return sitting ? 'Sitting on the ground' : 'Standing still'
     default: return DOING[a.kind]
   }
+}
+
+const PART: [number, string][] = [[0.1, 'only begun'], [0.22, 'still far from done'], [0.29, 'a quarter done'], [0.37, 'a third done'], [0.47, 'almost half done'], [0.55, 'half done'], [0.63, 'a little over half done'], [0.71, 'two thirds done'], [0.85, 'three quarters done'], [0.99, 'almost done']]
+const LEAST = 60_000, AFTER = 5000 // AFTER: the world needs a moment to say what comes next
+/**
+ * How far his work is, and until when he is at it, all from the state. whole: it is a thing that he makes in more than one stretch. Else it is only this act.
+ * now and then: how much is done at this moment and at the end of this stretch, 0 to 1. It never says that a thing gets done when the material is not there.
+ */
+export function progress(s: State, now: number): { whole: boolean; now: number; then: number; until: string; facts: string } | null {
+  const a = s.activity
+  if (s.died || (a.kind !== 'work' && a.kind !== 'gather' && a.kind !== 'try' && a.kind !== 'apart') || a.until - a.start < LEAST || now > a.until + AFTER) return null
+  const until = `Until ${clockTime(a.until)}, ${left(a.until - now)}`, b = a.kind === 'work' && !a.mend ? s.built.find(b => b.id === a.id) : undefined
+  if (a.kind !== 'work' || !b?.work || b.what === 'mailbox') return { whole: false, now: Math.min(1, Math.max(0, (now - a.start) / (a.until - a.start))), then: 1, until, facts: '' }
+  const rest = (t: number) => Math.max(0, b.left - (Math.max(0, Math.min(t, a.until) - a.start) / HOUR) * a.rate), done = 1 - rest(now) / b.work, then = 1 - rest(a.until) / b.work
+  if (rest(a.until) < 0.01) return { whole: true, now: done, then: 1, until, facts: `Then the ${named(b)} ${b.what === 'beams' || b.what === 'steps' ? 'are' : 'is'} done` }
+  // When what is in it is not enough for all of it, he stops there. More can lie beside him, so this speaks only of what is in it.
+  const { roles } = form(b.what), enough = share({ roles } as Form, b.mix), has = (k: string) => (b.mix[k]?.has ?? 0) / roles[k]!.need
+  const k = then > enough - 0.02 ? Object.keys(roles).filter(k => !roles[k]!.may && !roles[k]!.stays && has(k) < 1).sort((x, y) => has(x) - has(y))[0] : undefined
+  const m = k ? b.mix[k] : undefined, counts = m && Object.keys(partsOf(m)).length === 1 && m.n === m.has // one kind, and each piece counts as one
+  return { whole: true, now: done, then, until, facts: `Then it is ${PART.find(([most]) => then < most)?.[1] ?? 'almost done'}${!k ? '' : counts ? `: ${m.n} of ${roles[k]!.need} ${stuff(m.of).many} ${m.n === 1 ? 'is' : 'are'} in it` : ', because more has to go into it'}` }
 }
 
 /** What a visitor reads under his own words, until he has heard them. thinks: he has a mind now. late: they wait for a while already. */

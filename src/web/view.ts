@@ -19,7 +19,7 @@ import { openMap } from './map.ts'
 import { earAt, openSound } from './sound.ts'
 import { places } from './known.ts'
 import { ageOf, howHeIs, sameWorld } from './life.ts'
-import { doing, lastOf, left, lightOf, mindWords, ofHim } from './words.ts'
+import { doing, lastOf, left, lightOf, mindWords, ofHim, progress } from './words.ts'
 import { far, file, watchLoading } from './loading.ts'
 import { talk } from './talk.ts'
 import { openPage } from './page.ts'
@@ -123,7 +123,7 @@ if (eyes) {
   const typed = (id: string) => !!$<HTMLInputElement>(id).value.trim()
   const renew = renewal(() => past.on || covered || typed('words') || typed('page') || document.body.classList.contains('lost'), () => location.reload(), document.documentElement.dataset.build)
   // Between two messages the window works out the weather, the warmth and the plants itself, with the same rules as the world.
-  const refresh = () => { if (view && !document.hidden) { const now = Date.now() + skew; view.state = live(view.state, now); if (!past.on) { bars(needs(view.state, now)); $('doing').textContent = $('does').textContent = doing(view.state, sits(view.state, now)); how({ ...view, now }) } } }
+  const refresh = () => { if (view && !document.hidden) { const now = Date.now() + skew; view.state = live(view.state, now); if (!past.on) { bars(needs(view.state, now)); $('doing').textContent = $('does').textContent = doing(view.state, sits(view.state, now)); work(view.state, now); how({ ...view, now }) } } }
   const write = (v: View) => { document.body.classList.toggle('gone', !!view?.state.died); panel(v, !past.on); how(v); garden.made.page(v.page?.title ?? null); page(v.page ?? null) }
   // The window can show a moment of the past. The news from the world still come, and wait.
   let linked = false
@@ -399,6 +399,18 @@ function rows(el: HTMLElement, list: { at: number; text: string }[]) {
   }))
 }
 
+/** How far his work is: the full part is done, the striped part comes in this stretch. When it ends the last words stay in the box while it closes. */
+function work(s: State, now: number) {
+  const p = progress(s, now), el = $('far-on')
+  el.classList.toggle('on', !!p)
+  if (!p) return
+  const bar = $('part'), [done, comes] = bar.children as unknown as [HTMLElement, HTMLElement], at = Math.round(p.now * 1000) / 10
+  done.style.width = `${at}%`; comes.style.left = `${at}%`; comes.style.width = p.whole ? `${Math.max(0, p.then * 100 - at)}%` : '0'
+  bar.setAttribute('aria-valuenow', String(Math.round(at))); bar.setAttribute('aria-label', p.whole ? 'How much of the whole is done' : 'How much of the time is over')
+  $('ends').firstElementChild!.textContent = p.until; $('after').classList.toggle('on', !!p.facts)
+  if (p.facts) $('after').firstElementChild!.textContent = p.facts
+}
+
 /** Is he in danger, or dead? A dead one is not spoken to, and gets no letters. And while he rests: what he did last. */
 function how(v: View) {
   const last = lastOf(v.state, v.now, document.body.classList.contains('past'))
@@ -414,6 +426,7 @@ function panel(v: View, now: boolean) {
   const s = v.state, today = dayOf(v.now)
   document.title = `${$('name').textContent = $('whose').textContent = v.name} · Mindland`
   $('doing').textContent = $('does').textContent = doing(s, sits(s, v.now))
+  work(s, v.now)
   $('is').hidden = !s.lastThought
   $('season').textContent = `It is ${seasonOf(Math.max(v.now, s.born), s)}. ${ageOf(s, v.now)}`
   $('thought').textContent = mindWords(s, now ? !!v.cost : undefined)
