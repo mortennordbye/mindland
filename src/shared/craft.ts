@@ -86,7 +86,7 @@ export function parse(text: string): { what: string; n: number } | undefined {
 /** Words for more than one stuff. They mean the first one of these that is there. */
 const GROUPS: [RegExp, string[]][] = [
   [/\b(wood|firewood|timber|kindling|brushwood)\b/, ['stick', 'pole', 'log', 'board']], [/\b(tinder|fluff)\b/, ['shavings', 'grass', 'leaves', 'bark', 'fern', 'reed']],
-  [/\b(food|something to eat)\b/, ['fruit', 'berries', 'nuts', 'roots', 'fish', 'mushrooms', 'herbs']],
+  [/\b(food|something to eat)\b/, ['fruit', 'berries', 'nuts', 'roots', 'fish', 'mushrooms', 'herbs', 'grubs']],
 ]
 export function groupIn(text: string, has: (what: string) => unknown): { what: string; n: number } | undefined {
   const t = text.toLowerCase(), what = GROUPS.find(([r]) => r.test(t))?.[1].find(has)

@@ -1,4 +1,4 @@
-import { design, exposure, homeAt, level, local, outOf, quality, seatOf, standing, type Batch, type Built, type Crop, type Dish, type Fire, type Goods, type Heap, type Practice, type Recipe } from './made.ts'
+import { design, done, exposure, homeAt, level, local, outOf, quality, seatOf, standing, type Batch, type Built, type Crop, type Dish, type Fire, type Goods, type Heap, type Practice, type Recipe } from './made.ts'
 import { waterNear, type Pt } from './land.ts'
 import { HOUR } from './clock.ts'
 import { degreesAt, isLight, snowfall, wetness as wetnessAt, wind as windAt, yearAt } from './seasons.ts'
@@ -149,7 +149,7 @@ export function roundAt(s: State, t: number, p: { x: number; z: number }): Round
   return {
     // In winter his fur is thicker, but it does not take all of the cold away.
     air: glowAt(s, t) + degreesAt(t, s) - 0.5 * Math.min(0, y.warm + 1), rain: wetnessAt(t, s) * e.rain, wind: windAt(t) * e.wind, fire: nearFire(s.fires, [p.x, p.z], t, e.home?.kind === 'house' && e.wind < 0.5), roof: 1 - e.rain, walls: 1 - e.wind,
-    bed: on ? (on.what === 'bed' ? 8 : 7) * Math.min(1, 0.4 + quality(on)) : e.floor ? 1.5 : 0, asleep, still: a.kind === 'rest', dirty: n.clean <= 0, tired: n.sleep <= 0, dark: !isLight(t, s), most: mostHealth(s, t), ...(scars.length > 0 && { dread: dread(scars, s.body, t) }),
+    bed: on ? (on.what === 'bed' ? 8 : 7) * Math.min(1, 0.4 + quality(on)) * (on.left > 0 ? done(on) : 1) : e.floor ? 1.5 : 0, asleep, still: a.kind === 'rest', dirty: n.clean <= 0, tired: n.sleep <= 0, dark: !isLight(t, s), most: mostHealth(s, t), ...(scars.length > 0 && { dread: dread(scars, s.body, t) }),
   }
 }
 /** What lies loose under the open sky: the days until a quarter of it is gone. Under a roof or in a box it stays. */

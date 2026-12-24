@@ -296,6 +296,7 @@ export class Wild {
       const letter = d.read[item.id]
       return { text: letter ? this.#quote(letter) : (!item.what && textOf(item.id)) || `It is ${an(item.name)}.`, at: s.holding === item.id ? [s.x, s.z] : [item.x, item.z] }
     }
+    if (/^splinters?\b.*\b(palm|paw|hand|finger|skin)/i.test(target)) return { text: 'The skin of your paw is whole. There is no splinter in it.', at: [s.x, s.z] } // an older world said that one sat there, and he can still remember it
     const made = this.#w.making.tries.look(target)
     if (made) return made
     const place = placeCalled(s, target)

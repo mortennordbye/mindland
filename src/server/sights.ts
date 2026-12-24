@@ -1,5 +1,6 @@
 /** What he sees when he looks at something that is no thing and no animal: the water, the sky, the ground, a tree, or a place that he knows. Facts of this moment. */
 import { treesNear, waterNear, type Place, type Pt } from '../shared/land.ts'
+import { DAY } from '../shared/clock.ts'
 import { groupIn, list, plainOf, stuffIn } from '../shared/craft.ts'
 import { amountAt, inSeason, sourcesNear } from '../shared/nature.ts'
 import { knownPlaces, knownSource, knownSources, knownWater, standAt } from '../shared/seen.ts'
@@ -84,14 +85,18 @@ function likely(s: State, t: string): Place | undefined {
 }
 
 /** The way to what has no name of its own. A text: there is no way, and why. */
-export function wayTo(s: State, target: string): { name: string; to: Pt; face: Pt } | string {
+export function wayTo(s: State, target: string, now: number): { name: string; to: Pt; face: Pt } | string {
   const t = bare(target).toLowerCase().replace(/^(the|a|an|some|my) /, '')
   if (isWater(t)) { const at = waterOf(s); return at ? { name: 'the water', to: at, face: at } : 'You do not know where there is water.' }
   if (/^(nearest |next )?trees?$/.test(t)) { const o = treeOf(s); return o ? { name: 'the nearest tree', to: [o.x + ((s.x - o.x) * (o.trunk + 0.6)) / far(s, [o.x, o.z]), o.z + ((s.z - o.z) * (o.trunk + 0.6)) / far(s, [o.x, o.z])], face: [o.x, o.z] } : 'You see no tree near you.' }
   if (/^(sky|sun|moon|stars?|clouds?)$/.test(t)) return `No way goes up to the ${t}.`
+  if (/^((cold|old|warm) )?(ash(es)?|embers|coals|fire ?place|camp ?fire)$/.test(t)) { const f = knownPlaces(s).filter(p => p.name === 'fire').sort((a, b) => far(s, a.at) - far(s, b.at))[0]; if (f) return { name: 'the ash of the fire', to: f.stand, face: f.at } }
   if (/^(ground|earth|soil)$/.test(t)) return 'You stand on it.'
   const what = BUILT.test(t) ? undefined : stuffIn(t), p = likely(s, t)
   if (what && !p) { // where it was, when he has seen it before
+    // It grows again. After some days he can go and look, and then he sees what is there.
+    const long = inSeason(what as Material, now, s) > 0 && knownSources(s).filter(o => o.what === what && s.taken[o.id] && now - s.taken[o.id]!.at > 3 * DAY).sort((a, b) => far(s, a.at) - far(s, b.at))[0]
+    if (long && far(s, long.at) > 2) return { name: `the place where the ${plainOf(what)} grew`, to: long.at, face: long.at }
     const was = knownSources(s).filter(o => o.what === what).sort((a, b) => far(s, a.at) - far(s, b.at))[0], by = was && knownPlaces(s).filter(k => k.name !== 'heap' && Math.hypot(k.at[0] - was.at[0], k.at[1] - was.at[1]) < 15).sort((a, b) => Math.hypot(a.at[0] - was.at[0], a.at[1] - was.at[1]) - Math.hypot(b.at[0] - was.at[0], b.at[1] - was.at[1]))[0]
     return was ? `You know where there ${/s$/.test(plainOf(what)) && !/grass$/.test(plainOf(what)) ? 'were' : 'was'} ${plainOf(what)}${by ? `, by ${/^\p{Lu}/u.test(by.name) ? by.name : `the ${by.name}`}` : ''}. When you last looked, nothing was left there.` : `You do not know a place with ${plainOf(what)}.`
   }
