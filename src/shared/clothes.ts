@@ -1,5 +1,5 @@
 /** What lies over him or hangs on his body: blankets, cloaks and a pillow. What each one does for his warmth, wet and dry, new and worn. Pure functions, for the world and the windows. */
-import { CLOTHS, WRAP } from './cloth-words.ts'
+import { BARE_WRAP, CLOTHS, WRAP } from './cloth-words.ts'
 import { countIn } from './count.ts'
 import { distanceTo, type Batch, type Built, type Goods } from './made.ts'
 import type { State } from './state.ts'
@@ -60,7 +60,7 @@ export function wearing(w: Worn, h: number, rain: number, dries: number): Worn {
 
 // ---- in words
 
-const SAYS = (['blanket', 'cloak', 'pillow'] as const).map(k => [new RegExp(`\\b(${CLOTHS[k]}${k === 'cloak' ? `|${WRAP}|wraps?(?=\\W*$)` : ''})\\b`), k, k === 'pillow' ? '' : k] as const), NEW = new RegExp(`\\bfor (a |the |my )?(new )?(${Object.values(CLOTHS).join('|')})\\b`)
+const SAYS = (['blanket', 'cloak', 'pillow'] as const).map(k => [new RegExp(`\\b(${CLOTHS[k]}${k === 'cloak' ? `|${WRAP}|${BARE_WRAP}` : ''})\\b`), k, k === 'pillow' ? '' : k] as const), NEW = new RegExp(`\\bfor (a |the |my )?(new )?(${Object.values(CLOTHS).join('|')})\\b`)
 /** The key of what he names: "my blanket", "the cloak of grass". It means the one that is there. undefined: his words are about something else. */
 export function clothIn(text: string, has: (what: string) => unknown): string | undefined {
   const t = text.toLowerCase(), one = SAYS.find(([r]) => r.test(t))

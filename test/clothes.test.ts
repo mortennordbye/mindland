@@ -182,6 +182,11 @@ test('under each name that he can make it he can also wear it, look at it and la
     for (const said of [word, `my ${word}`, `the woven ${word}`, `2 ${word}`]) assert.equal(clothIn(said, has), made, said)
     assert.equal(exact(`the two ${word}`, has), `2 ${made}`)
   }
+  // Only the bare word is a cloak that lies there. In a sentence it is work.
+  const has = (k: string) => k === 'woven cloak'
+  for (const said of ['grass to wrap', 'vine I wrap', 'leaves to wrap', 'the fish wrap', 'the cloth to wrap', 'wrap the fish']) assert.equal(clothIn(said, has), undefined, said)
+  for (const said of ['wrap', 'my wrap', 'the grass wrap', 'a warm wrap', 'the two wraps']) assert.equal(clothIn(said, has), 'woven cloak', said)
+  for (const idea of ['the grass wraps round the two sticks', 'the long grass wraps tight around it', 'the vine wraps the stone to the stick', 'the woven grass wraps over the frame', 'I wrap the fish in leaves']) assert(!namesIn(idea).some(o => o.what === 'some cloak'), idea)
   for (const word of ['robe', 'jacket', 'wrap', 'shawl']) {
     const w = world(t); w.state.carry = { grass: { n: 8, old: 0, wet: 0 } }
     assert.match(tries(w, 'weave', ['8 bunches of long grass'], { idea: `a ${word} to wear` }), /You have 1 woven cloak/, word); settle(t, w)
