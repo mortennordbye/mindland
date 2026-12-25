@@ -9,6 +9,8 @@ export type Bank = { at: Pt; stand: Pt; way: Pt }
 type Middle = NonNullable<ReturnType<typeof across>>
 /** Metres between two looks along the water, and how far from a place that he knows the same water still counts as known to him: about what a walk along the bank shows. */
 const STEP = 1.5, KNOWN = 24
+/** Water in sight is the water that he knows only when he comes to the known spot along it, within so many metres. Two streams are two. */
+const SAME = 90
 /** From where he stands he sees running water so far away. */
 const SIGHT = 14
 /** So far he goes along the bank in one walk, the best length first. */
@@ -36,10 +38,17 @@ function edge(p: Middle, side: Way, g: Grid): Bank | undefined {
   }
 }
 
-/** The bank that is nearest to him, of running water that he knows from one spot in it, or that is in sight. He stands at it already: then it is where he stands. undefined: there is none that he can reach. */
+let followed: { x: number; z: number; all: Middle[] } | undefined
+/** Is it one water, from here to there? The way along it is the same for all places that he knows, so it is looked for once from each spot. */
+function joined(from: Middle, to: Pt): boolean {
+  if (off(to, from.x, from.z) > SAME) return false
+  if (followed?.x !== from.x || followed.z !== from.z) followed = { x: from.x, z: from.z, all: [from, ...course(from, 1, SAME), ...course(from, -1, SAME)] }
+  return followed.all.some(p => off(to, p.x, p.z) < p.wide / 2 + 2)
+}
+/** The bank that is nearest to him, of running water that he knows from one spot in it. Without such a spot it is the running water in sight. He stands at it already: then it is where he stands. undefined: there is none that he can reach. */
 export function nearestBank(me: Pt, known: Pt | undefined, g: Grid): Bank | undefined {
-  const near = waterNear(...me, SIGHT), seen = near && across(...near)
-  if (seen && off(near, ...me) <= 1) return { at: near, stand: me, way: seen.way }
+  const near = waterNear(...me, SIGHT), any = near && across(...near), seen = any && (!known || joined(any, known)) ? any : undefined
+  if (seen && near && off(near, ...me) <= 1) return { at: near, stand: me, way: seen.way }
   const spots = [seen, known && across(...known)].flatMap(p => (p ? [p, ...course(p, 1, KNOWN), ...course(p, -1, KNOWN)] : []))
   const all = spots.flatMap(p => [edge(p, 1, g), edge(p, -1, g)]).filter(b => !!b).sort((a, b) => off(a.stand, ...me) - off(b.stand, ...me)), can = reach(me, g)
   return all.find(b => can(b.stand))

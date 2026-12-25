@@ -148,9 +148,19 @@ function bankOf(s: State, k: Known): Bank | undefined {
   banks.set(k, { x: s.x, z: s.z, land, bank })
   return bank
 }
-/** The place as it is for him from here: a stream is where its bank is nearest. A spot with a name of his own stays that spot. by: the word that he used. */
-export function from(s: State, p: Place, by = p.name): Place {
-  const k = p.id ? s.seen.places[p.id] : undefined, bank = k && RUNS.has(k.what) && (!k.name || plain(by) === k.what) ? bankOf(s, k) : undefined
+let seenBank: { x: number; z: number; land: Grid; bank: Bank | undefined } | undefined
+/** The bank of running water in sight, also when he does not know that water yet. */
+function bankInSight(s: State): Bank | undefined {
+  const land = walkable(s.built)
+  if (seenBank?.land !== land || seenBank.x !== s.x || seenBank.z !== s.z) seenBank = { x: s.x, z: s.z, land, bank: nearestBank([s.x, s.z], undefined, land) }
+  return seenBank.bank
+}
+const nearer = (s: State, a: Bank | undefined, b: Bank | undefined) => { const far = (o: Bank) => Math.hypot(o.stand[0] - s.x, o.stand[1] - s.z); return a && b ? (far(b) < far(a) - 0.3 ? b : a) : a ?? b }
+/** The place as it is for him from here: a stream is where its bank is nearest. A spot with a name of his own stays that spot. by: the word that he used. With the plain word he means any such water, so also one in sight that he does not know yet. */
+export function from(s: State, p: Place, by?: string): Place {
+  const k = p.id ? s.seen.places[p.id] : undefined, plainly = by !== undefined && !!k && plain(by) === k.what
+  if (!k || !RUNS.has(k.what) || (k.name && !plainly)) return p
+  const bank = plainly ? nearer(s, bankOf(s, k), bankInSight(s)) : bankOf(s, k)
   return bank ? { ...p, at: bank.at, stand: bank.stand } : p
 }
 /** All places that he knows, as they are for him from here. The same bank of two known pieces of one stream is there once. */
@@ -160,7 +170,7 @@ export const standAt = (s: State, p: Place, by?: string): Pt => { const k = p.id
 /** The bank of the nearest running water that he knows or sees. */
 export function bankHere(s: State): Bank | undefined {
   const all = Object.values(s.seen.places).filter(k => RUNS.has(k.what)).map(k => bankOf(s, k)).filter(b => !!b), far = (b: Bank) => Math.hypot(b.stand[0] - s.x, b.stand[1] - s.z)
-  return all.length ? all.reduce((a, b) => (far(b) < far(a) ? b : a)) : nearestBank([s.x, s.z], undefined, walkable(s.built))
+  return nearer(s, all.length ? all.reduce((a, b) => (far(b) < far(a) ? b : a)) : undefined, bankInSight(s))
 }
 /** Some way along that bank. */
 export const bankAlong = (s: State, bank: Bank, way: Way): Bank | undefined => alongBank(bank, way, walkable(s.built))
@@ -200,6 +210,7 @@ export function namePlace(s: State, what: string, name: string): Seen | null {
   const place = placeCalled(s, n)
   if (place && !place.id && knownSlopes(s.seen.things).some(p => p.name === place.name && p.at === place.at)) return { ...s.seen, own: [...s.seen.own, { name, at: place.stand }].slice(-MOST_OWN) }
   if (!place?.id) return null
-  const at = from(s, place) // the name is for the bank that he means, and it stays there
+  const at = from(s, place), means = from(s, place, n) // the name is for the bank that he means, and it stays there
+  if (means !== place && Math.hypot(means.stand[0] - at.stand[0], means.stand[1] - at.stand[1]) > 1) return { ...s.seen, own: [...s.seen.own, { name, at: means.stand }].slice(-MOST_OWN) } // another water, here before him: the one that he knew stays as it was
   return { ...s.seen, places: { ...s.seen.places, [place.id]: { ...s.seen.places[place.id]!, name, ...(at !== place && { spot: at.at, stand: at.stand }) } } }
 }

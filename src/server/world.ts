@@ -64,6 +64,7 @@ const WORK = { wash: [WASHING, 'Washed'], drink: [10_000, 'Drank water'], water:
 /** What he can call the place where he lives. "Reed roof" and "roof of reeds" too, but a bird house is none. */
 const MANY_WORDS = 40 // messages in ten minutes that are too much for him
 const IN_SIGHT = 14 // metres: so near he can mean a thing that he never touched by a part of its name
+const NATURE_WORDS = /^((nearest|next) )?(trees?|sky|sun|moon|stars?|clouds?|ground|earth|soil|grass|paws?|hands?|ash(es)?|embers|coals)$/ // never a part of the name of a thing
 const HOME_WORDS = /^((?!bird)\w+ ){0,2}(home|house|hut|shelter|cabin|den|roof|leaning sticks)( of [\w ]+)?$/
 const GONE_SOON = 5 * HOUR // when his belly is empty again so soon after a meal, he feels that the meal was small
 const KNOWS_AFTER = 4 * HOUR // so long after a new food he knows that it did not harm him
@@ -633,7 +634,7 @@ export class World extends EventEmitter {
   /** The full name of the single thing that he means by a shorter one, like "key" for the tiny golden key. All that has this very name comes first, and so do places, animals and materials: then these are his own words again. held: how near is what he holds. */
   #meant(words: string, held = Infinity): string {
     const s = this.state, n = words.trim().toLowerCase(), far = (o: { x: number; z: number }) => Math.hypot(o.x - s.x, o.z - s.z), t = this.making.tries
-    if (isStuff(n) || s.items.some(i => i.name === n) || this.place(n) || HOME_WORDS.test(n) || isWater(n) || this.making.find(n) || this.making.holdsMat(n) || this.wild.find(n) || this.wild.missing(n) || t.look(n) || t.lies(n)) return words
+    if (NATURE_WORDS.test(n) || isStuff(n) || s.items.some(i => i.name === n) || this.place(n) || HOME_WORDS.test(n) || isWater(n) || this.making.find(n) || this.making.holdsMat(n) || this.wild.find(n) || this.wild.missing(n) || t.look(n) || t.lies(n)) return words
     const items = s.items.filter(i => i.id === s.holding || i.mine || s.known[i.name] !== undefined || far(i) < IN_SIGHT).map(i => ({ name: i.name, d: i.id === s.holding ? held : far(i) }))
     const gone = (s.hand?.signs ?? []).flatMap(g => (g.kind === 'gone' && g.name ? [{ name: g.name, d: far(g) }] : []))
     const near = (o: { d: number }) => o.d
@@ -647,7 +648,7 @@ export class World extends EventEmitter {
     const lost = lostAt(this.state, target)
     if (lost) return this.#walk(lost, `the place where the ${target} was`)
     const full = this.#meant(target)
-    if (full !== target) return this.walkTo(full)
+    if (full !== target && bare(full) === full) return this.walkTo(full)
     const home = this.#homeCalled(target), place = this.place(target) ?? home
     if (place === home && home) target = home.name
     const item = this.state.items.find(i => i.name === target && i.id !== this.state.holding), follows = place || item ? undefined : alongIn(target)
@@ -673,7 +674,10 @@ export class World extends EventEmitter {
   /** Some way along the running water, on his side of it. way: 0 when he does not say which way. Then he goes on as he is turned. */
   #follow(way: Way | 0): string {
     const s = this.state, bank = bankHere(s)
-    if (!bank) return waterNear(s.x, s.z, REACH) ? 'The water stands still here.' : 'You do not know where there is a stream.'
+    const off = bank ? Math.hypot(bank.stand[0] - s.x, bank.stand[1] - s.z) : Infinity
+    if (off > 3 && waterNear(s.x, s.z, REACH)) return 'The water stands still here.'
+    if (!bank) return 'You do not know where there is a stream.'
+    if (off > IN_SIGHT) return 'You are not at a stream here.'
     const on: Way = Math.sin(s.heading) * bank.way[0] + Math.cos(s.heading) * bank.way[1] < -0.2 ? -1 : 1
     for (const d of way ? [way] : [on, -on as Way]) {
       const to = bankAlong(s, bank, d)

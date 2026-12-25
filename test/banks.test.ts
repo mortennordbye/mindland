@@ -11,7 +11,8 @@ import type { Have } from '../src/shared/craft.ts'
 import { blocked, canReach, waterNear, type Pt } from '../src/shared/land.ts'
 import { across, flowAt } from '../src/shared/play.ts'
 import { rainAt } from '../src/shared/seasons.ts'
-import { bankAlong, bankHere, freshSeen, knownPlaces, placesFrom } from '../src/shared/seen.ts'
+import { bankAlong, bankHere, freshSeen, knownPlaces, namePlace, placesFrom } from '../src/shared/seen.ts'
+import { landmarksNear } from '../src/shared/landmarks.ts'
 import { sourcesNear } from '../src/shared/nature.ts'
 import { LAND, settle, thing } from './home.ts'
 
@@ -145,4 +146,36 @@ test('he sees if a fish is in his trap, and that he stands at the tree now', t =
   assert.equal(/you are there now/.test(says), way > 3)
   carry(w, { leaves: 2 }); w.state.carry.leaves!.wet = 1
   assert.doesNotMatch(w.lookAt('leaves'), /dry/); assert.match(w.lookAt('leaves'), /It is wet now/)
+})
+
+test('two streams are two: the one that he knows far away stays where it is, also when he names the one before him', t => {
+  const w = world(t), rivers = landmarksNear(...LAND.at, 260).filter(l => l.name === 'river')
+  let seen = 0
+  for (const here of rivers) for (const known of rivers) {
+    const d = Math.hypot(here.at[0] - known.at[0], here.at[1] - known.at[1])
+    if (d < 100 || seen > 7 || !waterNear(...here.stand, 1.2) || !across(...waterNear(...here.stand, 1.2)!)) continue
+    seen++
+    put(w, here.stand); w.state.seen = { ...freshSeen(), places: { [known.id]: { at: DRY, what: 'river', spot: known.at, stand: known.stand } } }
+    const p = placesFrom(w.state).find(p => p.id === known.id)!
+    assert(Math.hypot(p.at[0] - known.at[0], p.at[1] - known.at[1]) < 40, `it is ${d} m away and stands in his list at ${p.at}`)
+    assert.equal(w.walkTo('river'), 'You are already at the river.') // the plain word is for any river
+    const named = namePlace(w.state, 'river', 'Longwater')!
+    assert.deepEqual(named.places[known.id]!.spot, known.at); assert.equal(named.places[known.id]!.name, undefined)
+    assert(named.own.some(o => o.name === 'Longwater' && Math.hypot(o.at[0] - here.stand[0], o.at[1] - here.stand[1]) < 2))
+  }
+  assert(seen > 2, `${seen} pairs`)
+})
+test('at a pool or a lake no bank leads him to a stream far away', t => {
+  const w = world(t), all = landmarksNear(...LAND.at, 260), river = all.filter(l => l.name === 'river')
+  let seen = 0
+  for (const q of all.filter(l => l.name === 'lake' || l.name === 'pool')) {
+    const r = river.find(r => Math.hypot(r.at[0] - q.at[0], r.at[1] - q.at[1]) > 70), near = waterNear(...q.stand, 1.2)
+    if (!r || !near || across(...near)) continue
+    put(w, q.stand); w.state.seen = { ...freshSeen(), places: Object.fromEntries([q, r].map(l => [l.id, { at: DRY, what: l.name, spot: l.at, stand: l.stand }])) }
+    const says = w.walkTo('along the bank'), a = w.state.activity
+    if (a.kind === 'walk') assert(Math.hypot(a.path.at(-1)![0] - q.stand[0], a.path.at(-1)![1] - q.stand[1]) < 30, says); else { assert.match(says, /^(The water stands still here|You are not at a stream here)\.$/); seen++ }
+  }
+  assert(seen > 0)
+  put(w, LAND.at); w.state.built = [thing(w, 'own', { x: w.state.x + 9, z: w.state.z, turn: 0 }, { name: 'Wind Tree' })]
+  assert.doesNotMatch(w.walkTo('tree'), /Wind Tree/)
 })
