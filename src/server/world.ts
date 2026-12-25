@@ -272,7 +272,7 @@ export class World extends EventEmitter {
   #live() {
     this.#believe()
     const ahead = this.state.body.at - this.now()
-    if (ahead > AHEAD) { this.state = wentBack(this.state, this.now(), ahead); this.emit('wentBack', this.now(), ahead); this.grown.drives?.wentBack(this.now(), ahead); this.#looked = Math.min(this.#looked, this.now()) } // the clock of the computer was wrong and is right again: see steady(). Else his body would stand still until that time
+    if (ahead > AHEAD) { this.state = wentBack(this.state, this.now(), ahead); this.emit('wentBack', this.now(), ahead); this.grown.drives?.wentBack(this.now(), ahead); this.grown.feels?.wentBack(this.now(), ahead); this.#looked = Math.min(this.#looked, this.now()) } // the clock of the computer was wrong and is right again: see steady(). Else his body would stand still until that time
     if (!this.state.woke) return void (this.state.body.at = this.now()) // he has not begun yet
     if (this.state.died) return void (this.state = live(this.state, this.now())) // the weather and the plants go on without him
     const from = this.state.body.at, now = this.now(), a = this.state.activity
@@ -401,6 +401,7 @@ export class World extends EventEmitter {
       const { events } = this.state, lay = events.findLastIndex(e => LAY_DOWN.test(e.text)), over = events.length - KEEP_EVENTS
       if (over > 0) this.state.events = lay >= 0 && lay < over ? [events[lay]!, ...events.slice(over + 1)] : events.slice(over)
       this.habits.saw(event)
+      this.grown.feels?.saw(event, this.state)
     }
     this.save()
     if (unsaved() || this.#full) this.#kept()
@@ -501,6 +502,7 @@ export class World extends EventEmitter {
       }
       const place = this.place(a.to)
       if (place) this.#enjoy(place.name, this.grown.drives ? JOY.place : 25, this.#idOf(place))
+      if (!this.alone) this.grown.feels?.walked(this.state, this.now(), (a.before ?? 0) + pathLength(a.path), a.path[0]!, place && this.#idOf(place), place)
       const none = this.#noneLeft(a.to)
       if (none) this.#byItself = none
       this.changed(`Walked to ${none ? `where ${a.to} ${/s$/.test(a.to) && !/grass$/.test(a.to) ? 'were' : 'was'}` : a.to}`)
@@ -520,6 +522,7 @@ export class World extends EventEmitter {
       if ((!a.bed || thin) && !first && s.body.warm < 40 && end - a.start > HOUR && !/ground/.test(this.#byItself)) this.#byItself = `${this.#byItself} ${thin ? 'Your bed is thin, and the cold came up from the ground through it.' : `You lay on the bare ${homeAt(s.built, s.x, s.z) ? 'floor' : 'ground'}, and the cold came up from it.`}`.trim()
       const fell = this.#fell(a.start)
       if (fell && !first && !/^The (rain|snow) woke/.test(this.#byItself)) this.#byItself = `${this.#byItself} ${fell === 'snow' ? 'Snow' : 'Rain'} fell on you while you slept, and your fur was wet.`.trim()
+      if (!first) this.grown.feels?.woke(s, a.start, end, a.bed && !thin)
       if (!a.bed) s.washed -= GROUND * Math.max(0, end - a.start)
       s.activity = { kind: 'idle' }
       s.woke = end - PER_SLEEP * (a.short ?? 0) * HOUR // he is still tired by the sleep that he did not get
@@ -702,6 +705,7 @@ export class World extends EventEmitter {
   lookAt(target: string): string {
     const words = bare(target), full = this.#meant(words, 0), seen = this.stories.look(words) ?? this.stories.look(full) ?? this.wild.look(full)
     if (typeof seen === 'string') return seen
+    if (this.wild.find(full)) this.grown.feels?.met(this.state)
     if (Math.hypot(seen.at[0] - this.state.x, seen.at[1] - this.state.z) > 0.1) this.#face(seen.at)
     this.changed()
     return seen.text
@@ -1095,7 +1099,7 @@ export class World extends EventEmitter {
       if (seen.length) s.seen = { ...s.seen, news: rest(s.seen.news, seen) }
       if (this.#byItself === own) this.#byItself = ''
       this.#low = low
-      this.wild.told(); this.habits.told(); this.making.tries.told(); this.grown.drives?.told()
+      this.wild.told(); this.habits.told(); this.making.tries.told(); this.grown.drives?.told(); this.grown.feels?.told()
     }
     const where = (x: number, z: number) => `${Math.hypot(x - s.x, z - s.z).toFixed(1)} m, ${sideOf(s, x, z)}`
     const now = this.now(), n = needs(s, now), body = s.body
@@ -1114,7 +1118,7 @@ export class World extends EventEmitter {
     ].filter(Boolean).join(' ')
     // With a need of the body, "You feel good." would not be true. A word of his own stays when only his heart is in need.
     const need = why.length > 0 || body.fear >= 25 || [n.sleep, n.food, n.water, n.toilet, n.clean, n.warm].some(v => v < LOW), { lines: heart, low } = inside({ ...heart_(s, n, now), ...(this.grown.drives && { fun: 100 }) }, body.fear, this.#low, Math.floor(now / HOUR)), felt = feelingOf(s, now)
-    if (this.grown.drives) heart.push(...this.grown.tell(s, now)) // one voice: his drive says how bored he is
+    if (this.grown.drives) heart.push(...this.grown.tell(s, now), ...(this.grown.feels?.tell(s, now, own) ?? [])) // one voice: his drive says how bored he is
     const mood = need || (low.length && !felt.own) ? '' : `You feel ${felt.word}.`
     const voices = s.unheard.map(u => (now - u.at > HOUR / 2 ? `On ${this.when(u.at)}, ${saidLine(u)}\n` : `${saysLine(u)}\n`)).join('')
     const wet = rainAt(now, s), air = degreesAt(now, s), sky = `It is ${air < 0 ? 'freezing cold' : air < 6 ? 'cold' : air < 11 ? 'chilly' : air < 16 ? 'cool' : air < 20 ? 'mild' : 'warm'}${wet > 0.6 ? ' and it rains hard' : wet > 0 ? ' and it rains' : snowfall(now, s) > 0 ? ' and it snows' : ''}.${isLight(now, s) ? '' : ' It is dark.'}`

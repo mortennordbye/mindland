@@ -287,6 +287,7 @@ export class Trying {
     }
     if (src) { this.#b.face(src.at); return take(src.what, src.n, () => this.#took(src.id, many!), 1, 0, damp(now, s)) }
     for (const h of this.heaps()) for (const [k, b] of Object.entries(what ? h.has : inside(h))) if (!what || k === what) return take(k, b.n, () => { s.heaps = s.heaps.map(o => (o.id === h.id ? { ...o, has: less(o.has, k, many!) } : o)).filter(o => Object.keys(o.has).length) }, 0.2, b.old, b.wet, b.air)
+    if (what) this.#b.grown?.feels?.sought(s, what)
     const why = whyNone(s, now, what)
     if (what === 'berries' && why) return `There are no berries within reach.${why}`
     if (!what) return 'There is nothing within reach that you can take.'

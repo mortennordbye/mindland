@@ -62,6 +62,7 @@ export class Inner {
     this.#who = heard.map(h => h.name).filter(Boolean)
     this.#memory.air = [...here].sort((a, b) => b.strong - a.strong).filter(h => h.strong >= 0.5).slice(0, 5).map(h => h.sense.key)
     const fresh = here.flatMap(({ sense, strong }) => {
+      if (this.#world.grown?.feels?.same.has(sense.key)) return [] // he has it in other words already
       const at = f.told[sense.key]?.[0] ?? -Infinity, sudden = strong >= 0.9
       if (now - at < (sudden ? AGAIN / 2 : AGAIN) || (quiet && !sudden)) return []
       return [{ sense, score: strong + 0.3 * Math.min(2, (now - at) / DAY) + 0.2 * Math.abs(this.#memory.tastes.like(`sense:${sense.key}`, now)) }]

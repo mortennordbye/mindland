@@ -40,15 +40,15 @@ export const isWater = (word: string) => WATER.test(word.trim().toLowerCase())
 export const bareBushes = (now: number, life: Since) => (yearAt(now, life).leaves > 0.3 ? 'Only leaves are on the bushes now.' : 'The twigs of the bushes are bare now.')
 
 /** What grows only for a part of the year, and he sees before that time that it is not there yet. The other kinds are only gone in winter. */
-const EARLY: Partial<Record<Material, (where: string) => string>> = { nuts: where => `The nuts on ${where} are not grown yet.`, seeds: () => 'The seeds here are not grown yet.' }
-const LATE: typeof EARLY = { nuts: where => `No nuts are left on ${where}.` }
-/** It is not the time for it, and he is where it grows: then this is what he sees. Nothing: it is the time for it, or none of it grows here. r: so near to the spot it must be. */
-export function outOfSeason(s: State, now: number, what: Material, r = 7, at: Pt = [s.x, s.z]): string | undefined {
+const EARLY: Partial<Record<Material, (where: string) => string[]>> = { nuts: where => [`The nuts on ${where} are not grown yet.`, `No nuts hang on ${where} yet.`, `You look up into ${where}. There are no nuts in it yet.`], seeds: () => ['The seeds here are not grown yet.', 'The plants here carry no seeds yet.'], berries: () => ['', 'You look into the bushes. No berries hang there yet.', 'The bushes carry no berries yet.'] }
+const LATE: typeof EARLY = { nuts: where => [`No nuts are left on ${where}.`, `You look up into ${where}. Its nuts are gone.`], berries: () => ['', 'No berries hang on the bushes any more.'] }
+/** It is not the time for it, and he is where it grows: then this is what he sees. Nothing: it is the time for it, or none of it grows here. r: so near to the spot it must be. n: how often he was told, for other words. */
+export function outOfSeason(s: State, now: number, what: Material, r = 7, at: Pt = [s.x, s.z], n = 0): string | undefined {
   const all = sourcesNear(at, r).filter(o => o.what === what && !(HANGS.has(what) && bareFoot(...o.at))) // a tree that he cut down has no season
   if (!all.length || all.some(o => amountAt(o, {}, now, s))) return
   const early = beforeSeason(what, now, s)
-  if (what === 'berries') return `${bareBushes(now, s)}${early ? ' The berries are not grown yet.' : ''}`
-  return (early ? EARLY : LATE)[what]?.(all.some(o => Math.hypot(o.at[0] - at[0], o.at[1] - at[1]) < 3) ? 'this tree' : 'the tree near you')
+  const says = (early ? EARLY : LATE)[what]?.(all.some(o => Math.hypot(o.at[0] - at[0], o.at[1] - at[1]) < 3) ? 'this tree' : 'the tree near you')
+  return says && (says[n % says.length] || `${bareBushes(now, s)}${early ? ' The berries are not grown yet.' : ''}`)
 }
 /** What to say after "There are no nuts here", when the time of the year is why. Also for berry bushes that are empty because he took all. */
 export function whyNone(s: State, now: number, what: string | undefined, r?: number): string {
