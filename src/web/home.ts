@@ -5,7 +5,8 @@ import { stuff } from '../shared/craft.ts'
 import { leaning } from '../shared/work.ts'
 import { BARK, DARK, LIGHT, turned, type Parts, type V3 } from './parts.ts'
 import { dyeOf, likeOf } from './newkind.ts'
-import { FROND, LEAF, REED, STRAW, tieColour } from './goods.ts'
+import { frond, FROND, LEAF, REED, STRAW, tieColour } from './goods.ts'
+import { DAY } from '../shared/clock.ts'
 
 const H = Math.PI / 2, SLOPE = Math.atan2(TOP - HIGH, HU), LEN = Math.hypot(TOP - HIGH, HU) + 0.5
 /** What a thing is mostly made of, in one of its roles. */
@@ -20,7 +21,10 @@ const round = (of: string) => (of === 'log' ? 0.085 : of === 'pole' ? 0.05 : 0.0
 const flat = (of: string) => (stuff(of)?.flat ?? 0) > 0.9 && !!stuff(of).stiff
 
 /** One part of a house, in the directions of the house. y 0 is the upper side of the floor. The order of the pieces is the order of the work. */
-export function housePart(o: Parts, b: Built, h: Home) {
+/** How far the fern in a thing is on its way to dry and brown: from the day when he laid it. In steps that one can see. */
+export const dryOf = (b: Built, now: number) => Math.round(5 * Math.max(b.wear, Math.min(1, Math.max(0, now - b.at) / (6 * DAY)))) / 5
+/** dry: see dryOf. */
+export function housePart(o: Parts, b: Built, h: Home, dry = 0) {
   const y0 = level(h), low = (u: number, v: number) => ground(...outOf(h, u, v)) - y0
   switch (b.what) {
     case 'post': { const [u, v] = cornerOf(b.side), t = low(u, v); o.stone(0.13, [u, t + 0.01, v], 0.35, [0.5, 0.38, 0.28]); o.branch(0.095, HIGH - t + 0.35, [u, t - 0.35, v], BARK); break }
@@ -55,7 +59,7 @@ export function housePart(o: Parts, b: Built, h: Home) {
       inColour(o, b, 'cover', () => {
       if (flat(of)) for (let k = 8; k >= 0; k--) for (let i = 0; i < 12; i++) o.board(0.34, 0.032, long / 12 - 0.01, [...at((k + 0.5) * (LEN / 9), -long / 2 + (i + 0.5) * (long / 12) + (k % 2) * 0.08, 0.1)] as V3, [1.9, 1.62, 1.35], [o.rr(-0.02, 0.02), 0, tip], true)
       else if (of === 'bark') for (let k = 4; k >= 0; k--) for (let i = 0; i < 9; i++) o.at(turned(at((k + 0.1) * (LEN / 5), -long / 2 + (i + 0.5) * (long / 9), 0.08 + 0.02 * (i % 2)), [0, s * H, 0]), () => o.at(turned([0, 0, 0], [-(H - SLOPE) + 0.08, 0, 0]), () => o.bark(long / 9 + 0.09, 0.62, [0, -0.25, 0], [0, 0, 0], [0.95, 0.7, 0.52])))
-      else for (let k = 8; k >= 0; k--) for (let i = 0; i < 16; i++) thatched(o, at((k - 0.35) * (LEN / 9) + 0.02, -long / 2 + (i + 0.5) * (long / 16), 0.13), s, of, long / 16)
+      else for (let k = 8; k >= 0; k--) for (let i = 0; i < 16; i++) thatched(o, dry, at((k - 0.35) * (LEN / 9) + 0.02, -long / 2 + (i + 0.5) * (long / 16), 0.13), s, of, long / 16)
       })
       o.pole([s * 0.06, TOP + 0.17, -HV - 0.4], [s * 0.06, TOP + 0.17, HV + 0.4], 0.05, BARK)
       if (partOf(h, 'wall', 'back')) for (let i = 0; i < 9; i++) { const y = HIGH + 0.18 + i * 0.13, w = HU * (1 - (y - HIGH) / (TOP - HIGH)); if (w > 0.1) o.board(w, 0.14, 0.04, [(s * w) / 2, y, -HV], DARK) }
@@ -81,12 +85,13 @@ export function housePart(o: Parts, b: Built, h: Home) {
   }
 }
 /** A bundle of straw, reed, ferns or leaves on a slope that goes down to one side (s) of the house. */
-function thatched(o: Parts, p: V3, s: number, of: string, w: number) {
+function thatched(o: Parts, dry: number, p: V3, s: number, of: string, w: number) {
   // The blades lie on x and y and point down. They are turned to the slope, and look to the side.
   o.at(turned(p, [0, s * H, 0]), () => {
     const tip: V3 = [-(H - SLOPE) + 0.1, 0, 0]
     if (of === 'reed' || of === 'grass') o.thatch(w * 1.25, 0.46, [0, 0, 0], tip, colours(of), 12)
-    else o.at(turned([0, 0, 0], tip), () => o.leaves(of === 'fern' ? 16 : 11, i => ({ p: [o.rr(-0.6, 0.6) * w, -0.42 * ((i % 8) / 8), o.rr(0, 0.05)], r: [H - 0.25, o.rr(-0.5, 0.5), o.rr(-0.3, 0.3)], s: of === 'fern' ? 0.17 : 0.2 }), colours(of)))
+    else if (of === 'fern') { const was = o.dry; o.dry = { to: [1.02, 0.78, 0.3], k: dry }; for (const s of [-1, 1]) frond(o, 0.52, FROND, 8, [s * w * 0.27, 0.02, 0.02], [H + tip[0], s * 0.12 + o.rr(-0.2, 0.2), 0], true); o.dry = was }
+    else o.at(turned([0, 0, 0], tip), () => o.leaves(11, i => ({ p: [o.rr(-0.6, 0.6) * w, -0.42 * ((i % 8) / 8), o.rr(0, 0.05)], r: [H - 0.25, o.rr(-0.5, 0.5), o.rr(-0.3, 0.3)], s: 0.2 }), colours(of)))
   })
 }
 function wall(o: Parts, b: Built, h: Home, low: (u: number, v: number) => number) {
@@ -136,7 +141,7 @@ export function shelterPart(o: Parts, b: Built, h: Home) {
     for (let i = 0; i < n; i++) { const u = -1 + (i * 2) / (n - 1); o.pole([u + o.rr(-0.03, 0.03), low(u, -1.05) - 0.06, -1.05 + o.rr(-0.06, 0.06)], [u + o.rr(-0.06, 0.06), top + 0.12 + o.rr(-0.03, 0.08), 0.43], thick * o.rr(0.8, 1.2)) }
     return
   }
-  if (of === 'fern') return // many copies of the real fern, see covers()
+  if (of === 'fern') return // many copies of one leaf, see covers()
   const slope = Math.atan2(top + 0.1, 1.42), long = Math.hypot(top + 0.1, 1.42), at = (t: number, u: number, lift: number): V3 => [u, low(u, -1.05) * (1 - t) + t * (top + 0.06) + lift * Math.cos(slope), -1.08 + t * 1.44 - lift * Math.sin(slope)], rows = 6
   inColour(o, b, 'cover', () => { for (let k = 0; k < rows; k++) for (let i = 0; i < 9; i++) {
     const t = (k + 1.1) / rows, u = -1 + (i + 0.5) * (2 / 9)
@@ -149,9 +154,10 @@ export function shelterPart(o: Parts, b: Built, h: Home) {
     })
   } })
 }
-/** The places of real ferns, on a shelter or in a bed. In metres in the directions of the thing. */
+/** The places of single leaves of fern, on a shelter or in a bed. In metres in the directions of the thing. */
 export function covers(b: Built, h: Home | undefined, rnd: () => number, put: (p: V3, r: [tip: number, turn: number], s: number, flat: number) => void) {
   const rr = (a: number, c: number) => a + (c - a) * rnd()
-  if (b.what === 'cover' && h) { const y0 = ground(h.x, h.z), slope = Math.atan2(1.3, 1.45), n = 150; for (let i = 0; i < n; i++) { const t = (i / n) * 1.02, u = rr(-1.05, 1.05); put([u, 0.04 + t * 1.24 + (ground(...outOf(h, u, -1.05)) - y0) * (1 - t), -1.05 + t * 1.38], [-slope + rr(-0.1, 0.1), rnd() * 6.28], rr(0.42, 0.72), 0.18) } }
-  else for (let i = 0; i < 34; i++) put([rr(-0.55, 0.55), 0.03 + 0.05 * (i / 34), rr(-0.22, 0.22)], [0, rnd() * 6.28], rr(0.35, 0.5), 0.22)
+  // Each one is laid with its stem up and its tip down, from the ground to the top, so that the upper ones lie over the lower ones.
+  if (b.what === 'cover' && h) { const y0 = ground(h.x, h.z), slope = Math.atan2(1.3, 1.45), n = 150; for (let i = 0; i < n; i++) { const t = 0.2 + 0.84 * (i / n), u = rr(-1.02, 1.02); put([u, 0.05 + t * 1.24 + (ground(...outOf(h, u, -1.05)) - y0) * (1 - t), -1.05 + t * 1.38], [-slope + rr(-0.05, 0.08), Math.PI + rr(-0.4, 0.4)], rr(0.5, 0.72), 0.5) } }
+  else for (let i = 0; i < 34; i++) { const l = rr(0.42, 0.6), a = H * (i % 2 ? 1 : -1) + rr(-0.6, 0.6), x = (((i * 0.382 + 0.1) % 1) - 0.5) * 0.95, z = (((i * 0.618) % 1) - 0.5) * 0.42; put([x - (Math.sin(a) * l) / 2, 0.02 + 0.05 * (i / 34), z - (Math.cos(a) * l) / 2], [0, a], l, 0.35) }
 }

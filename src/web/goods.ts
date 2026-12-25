@@ -6,7 +6,7 @@ import { clothPiece } from './clothes.ts'
 import { kindPiece, sizeOf } from './newkind.ts'
 import { BARK, DARK, GREASY, GREY, LIGHT, turned, type Parts, type V3 } from './parts.ts'
 
-export const LEAF = [0x6f7a2c, 0x8a7a30, 0x5d6a28, 0x9a6c30, 0x77632a], FROND = [0x4c6b24, 0x5f7f2c, 0x3f5c20, 0x71803a], STRAW = [0xb3a05a, 0x9c9148, 0xc4ae6a, 0x8f8a44], REED = [0xa9985a, 0x8f8a4e, 0xbfa870]
+export const LEAF = [0x6f7a2c, 0x8a7a30, 0x5d6a28, 0x9a6c30, 0x77632a], FROND = [0x64892f, 0x739638, 0x567a2b, 0x7f9c42], STRAW = [0xb3a05a, 0x9c9148, 0xc4ae6a, 0x8f8a44], REED = [0xa9985a, 0x8f8a4e, 0xbfa870]
 const H = Math.PI / 2, ball = (r: number, a = 10, b = 7) => new THREE.SphereGeometry(r, a, b), rod = (a: number, b: number, h: number, n = 8) => new THREE.CylinderGeometry(a, b, h, n)
 /** The colour of what he ties with. */
 export const tieColour = (of: string) => (of === 'rope' || of === 'thread' ? 0xb59a6c : of === 'vine' ? 0x8c8650 : of === 'reed' ? 0xa9985a : of === 'bark' ? 0x7d5b3c : of === 'resin' ? 0xb87a20 : 0xa39a55)
@@ -49,9 +49,18 @@ function fish(o: Parts) {
   for (const k of [-1, 1]) o.with(() => { o.plain(ball(0.0085, 7, 5), 0xb9a86a, [0.118, 0.03 + k * 0.0125, 0.008]); o.plain(ball(0.0055, 6, 4), 0x080808, [0.12, 0.03 + k * 0.0165, 0.008]) })
 }
 const turnedPot = (s: number) => new THREE.LatheGeometry([[0, 0], [0.09, 0.005], [0.14, 0.06], [0.15, 0.13], [0.12, 0.2], [0.135, 0.22], [0.12, 0.22], [0.1, 0.2], [0.13, 0.13], [0.08, 0.03], [0, 0.02]].map(([x, y]) => new THREE.Vector2(x! * s, y! * s)), 18)
-/** A frond: a stem with small leaves on both sides, bent down at its end. */
-function frond(o: Parts, l: number, colours: number[]) {
-  o.leaves(18, i => { const t = i / 18, s = i % 2 ? 1 : -1, w = 0.13 * Math.sin(0.3 + t * 2.6); return { p: [s * w * 0.55, 0.05 + 0.1 * Math.sin(t * 2.6), (t - 0.5) * l], r: [0.2, s * 1.15, s * 0.2], s: w * 1.35 } }, colours, false)
+/** What the colour of a fern becomes when it dries: the green goes, and brown stays. */
+export const DRIED: V3 = [1.25, 0.46, 0.75]
+/** One leaf of a fern: a stem with pairs of narrow leaflets, long in the middle and short at the tip, and bent down at its end. It begins at 0 and goes along z. n: pairs. */
+export function frond(o: Parts, l: number, colours: number[], n = 13, p: V3 = [0, 0, 0], r: V3 = [0, 0, 0], weak = false) {
+  const v: number[] = [], c: number[] = [], C = new THREE.Color(colours[Math.floor(o.rnd() * colours.length)]!), k = o.rr(0.85, 1.12), side = o.rr(-0.05, 0.05) * l, at = (t: number): V3 => [side * t * t, 0.22 * l * (Math.sin(t * 2.3) * 0.55), t * l], tri = (a: V3, b: V3, d: V3, m: number[]) => { v.push(...a, ...b, ...d); for (const q of m) c.push(C.r * k * q, C.g * k * q, C.b * k * q) }
+  if (o.dry) { const { to, k } = o.dry, l = 0.3 * C.r + 0.6 * C.g + 0.1 * C.b; C.lerp(new THREE.Color(to[0] * l, to[1] * l, to[2] * l), k) }
+  for (let i = 0; i < n; i++) {
+    const t = 0.13 + (0.85 * i) / n, long = l * 0.3 * Math.sin(Math.min(1, 0.32 + t * 0.95) * 2.75) ** 0.8 * (1 - 0.72 * t * t) + 0.01, a = at(t), b = at(Math.min(1, t + 0.86 / n)), e = at(Math.min(1.02, t + 0.12))
+    for (const s of [-1, 1]) tri(a, b, [e[0] + s * long, e[1] - 0.22 * long + 0.01 * (i % 2), e[2]], [0.5, 0.62, 1.12])
+  }
+  const w = 0.008 * l + 0.002, a = at(0), m = at(0.5), z = at(1); tri([a[0] - w, a[1] + 0.003, a[2]], [a[0] + w, a[1] + 0.003, a[2]], [m[0], m[1] + 0.004, m[2]], [0.75, 0.75, 0.9]); tri([m[0] - w * 0.7, m[1] + 0.004, m[2]], [m[0] + w * 0.7, m[1] + 0.004, m[2]], z, [0.9, 0.9, 1.2])
+  o.sheet(v, c, p, r, weak, 0.7)
 }
 /** A thin strip of wood that rolled up when it was cut. */
 function curl(o: Parts, p: V3, r: V3, colour: number) {
@@ -88,7 +97,7 @@ function one(o: Parts, what: string, i: number) {
     case 'log': o.branch(0.095, 1.1, [-0.55, 0.095, 0], BARK, [0, 0, -H], 0); break
     case 'board': o.board(0.95, 0.028, 0.15, [0, 0.015, 0], LIGHT); break
     case 'leaves': o.leaves(16, () => ({ p: [o.rr(-0.16, 0.16), o.rr(0.01, 0.1), o.rr(-0.16, 0.16)], r: [o.rr(-0.7, 0.7), o.rr(0, 6), o.rr(-0.7, 0.7)], s: 0.12 }), LEAF, false); break
-    case 'fern': frond(o, 0.55, FROND); break
+    case 'fern': for (const s of [0, 1]) frond(o, 0.6 - 0.08 * s, FROND, 13, [0.05 * s, 0.02 + 0.02 * s, -0.3], [0, 0.22 * (s ? 1 : -1), 0]); break
     case 'grass': case 'reed': o.thatch(0.1, what === 'reed' ? 0.95 : 0.55, [what === 'reed' ? -0.47 : -0.27, 0.03, 0], [-H, 0, H], what === 'reed' ? REED : [0x7f9a3c, 0x9aa04a, 0x6c8a34], 12); break
     case 'bark': o.bark(0.24, 0.5, [0, 0.012, 0], [-H, 0, H], [0.95, 0.68, 0.5], false); break
     case 'vine': case 'rope': { const c = what === 'rope' ? 0xb59a6c : 0x5d6b34; for (let j = 0; j < 3; j++) o.plain(new THREE.TorusGeometry(0.1 + j * 0.013, what === 'rope' ? 0.011 : 0.008, 5, 20), c, [0, 0.012 + j * 0.013, 0], [H, 0, j]); break }
