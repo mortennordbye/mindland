@@ -118,6 +118,11 @@ test('one thing that changes in a village makes few meshes again, and what comes
   assert(Math.min(...seen, Infinity) > from.corners / 8, 'nothing is empty on the way'); p.m.view.all = true; p.look(x + 0.6); p.look(x); assert(Math.abs(p.count().corners - seen.at(-1)!) < from.corners / 5)
 })
 
+test('the camera comes back from far beyond the haze: what is near is there in the first picture', t => {
+  const p = page(t, VILLAGE), close = () => p.meshes().filter(o => { o.geometry.computeBoundingSphere(); const b = o.geometry.boundingSphere!; return Math.hypot(b.center.x - p.s.x, b.center.z - p.s.z) < 14 }).length
+  p.look(); const was = close(); p.m.view.all = false; p.look(p.s.x + 2000); p.look(); assert(was > 5 && close() > 0.8 * was, `${close()} of ${was}`)
+})
+
 test('shapes with shorter numbers are the same shapes, and at each fineness the parts stay in their places', () => {
   const make = (fine: 0 | 1 | 2) => { const o = new Parts(5, fine); o.branch(0.04, 1.2, [0, 0, 0], [0.7, 0.5, 0.4]); o.board(0.5, 0.03, 0.2, [1, 0.5, 0]); o.woven(1, 0.01, 1, [0, 1, 0], [0.6, 0.5, 0.4]); o.stone(0.1, [2, 0, 0]); o.thatch(0.5, 0.4, [0, 2, 0], [0, 0, 0], [0xb3a05a]); o.board(0.3, 0.03, 0.2, [3, 0.5, 0]); return o.all() }
   const [a, b, c] = ([0, 1, 2] as const).map(make) as [ReturnType<typeof make>, ReturnType<typeof make>, ReturnType<typeof make>], size = (m: typeof a) => [...m.values()].reduce((n, g) => n + g.attributes.position!.count, 0)

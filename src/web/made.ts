@@ -421,7 +421,7 @@ export class Made {
       if (fine === 3) this.#shown.set(g.id, { fine, key: g.key, ones: new Map(), field: '' })
       // What he did just now is there in the same frame, in the form that it has. A better form can wait.
       else if (was && was.fine < 3 && was.key !== g.key) { this.#shapes(g, was.fine as Fine, Infinity); if (was.fine !== fine) busy = true }
-      else if (!this.#shapes(g, fine, !was && far < 25 ? Infinity : until)) { busy = true; continue }
+      else if (!this.#shapes(g, fine, (!was || was.fine === 3) && far < 25 ? Infinity : until)) { busy = true; continue }
       const is = this.#shown.get(g.id)!
       other ||= was?.fine !== is.fine
       for (const s of [was, is]) if (s?.field) fields.add(s.field)
