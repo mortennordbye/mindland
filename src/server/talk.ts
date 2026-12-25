@@ -21,6 +21,8 @@ export function outcomes(talk: Anthropic.MessageParam[], results: Anthropic.Tool
 
 /** What does not go to Claude for a time, because it can be the reason why no request is read. thought: his last thought then. */
 export type Held = { thought: number | null; unheard: Speech[]; before: string[] }
+/** Not a .json: such a file counts as a part of him in his copies, and when it is rightly gone, a restart would bring the whole copy back, with him as he was then. */
+export const HELD = 'words.held'
 /** The conversation in his head, on disk, so that a restart is nothing that happens to him. */
 export class TalkFile {
   #file: string
@@ -28,7 +30,7 @@ export class TalkFile {
   #key: string
 
   /** With another model, other tools or another first text, an old conversation cannot go on. Then only what came of his last acts goes over. */
-  constructor(dir: string, about: unknown) { this.#file = join(dir, 'talk.json'); this.#held = join(dir, 'held.json'); this.#key = createHash('sha256').update(JSON.stringify(about)).digest('hex') }
+  constructor(dir: string, about: unknown) { this.#file = join(dir, 'talk.json'); this.#held = join(dir, HELD); this.#key = createHash('sha256').update(JSON.stringify(about)).digest('hex') }
 
   save(t: Talk) { save(this.#file, { key: this.#key, ...t }) }
   /** On the disk before the words leave the state of his world, so that no restart loses what somebody said to him. undefined: it is over. */

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { existsSync, mkdtempSync, readFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdtempSync, readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -14,6 +14,9 @@ import { openMetrics } from '../src/server/metrics.ts'
 import { Memory } from '../src/server/memory.ts'
 import { CONTACT, FACTS, Mind, type Client } from '../src/server/mind.ts'
 import { cut, whole } from '../src/server/speech.ts'
+import { forLife, unsaved } from '../src/server/keep.ts'
+import { heal, keep, read } from '../src/server/revisions.ts'
+import { HELD } from '../src/server/talk.ts'
 import { real } from '../src/server/time.ts'
 import { Will } from '../src/server/will.ts'
 import { World } from '../src/server/world.ts'
@@ -393,7 +396,7 @@ test('a 400 that is not about words leaves nothing out: a closed account, a pict
   for (const why of ['400 This organization has been disabled.', '400 messages.0.content.0.image.source.base64: Could not process image', '400 prompt is too long: 210000 tokens > 200000 maximum']) {
     const l = life(t, Array.from({ length: 7 }, () => unread(why))); l.world.hear('My sister is called Berta', 'Ingrid')
     for (let i = 0; i < 7; i++) { await assert.rejects(l.mind.think()); assert.match(l.told(), /Berta/, why); assert.equal(l.world.state.unheard.length, 1, why) }
-    assert(!existsSync(join(l.dir, 'held.json')))
+    assert(!existsSync(join(l.dir, HELD)))
   }
 })
 
@@ -402,7 +405,7 @@ test('when the request fails also without the words, they were not the reason: a
   l.world.hear('My sister is called Berta', 'Ingrid')
   const said: string[] = []; for (let i = 0; i < 9; i++) await l.mind.think().catch((e: Error) => said.push(e.message))
   assert.equal(said.length, 9); assert.match(said[5]!, /So they are not the reason/); assert(said.slice(6).every(x => !/words/.test(x)))
-  assert.equal(l.world.state.unheard.length, 1); assert(!existsSync(join(l.dir, 'held.json')))
+  assert.equal(l.world.state.unheard.length, 1); assert(!existsSync(join(l.dir, HELD)))
   const all = l.sent.map(p => textsOf(p.messages).join('\n')), berta = all.map(x => /Berta/.test(x))
   assert.deepEqual(berta, [false, true, true, true, false, false, false, true, true, true], 'three times with them, three times without, and then with them again')
   await l.mind.think(); assert.match(l.told(), /Berta/); assert.match(l.told(), /moon/); assert.equal(l.world.state.unheard.length, 0)
@@ -412,9 +415,9 @@ test('a restart while words are left out loses nothing that somebody said', asyn
   const l = life(t, [says(call('look_at', { target: 'moon' })), ...Array.from({ length: 4 }, () => unread())]); await l.mind.think()
   l.world.hear('My sister is called Berta', 'Ingrid')
   for (let i = 0; i < 4; i++) await assert.rejects(l.mind.think())
-  assert.equal(l.world.state.unheard.length, 0); assert(existsSync(join(l.dir, 'held.json')))
+  assert.equal(l.world.state.unheard.length, 0); assert(existsSync(join(l.dir, HELD)))
   l.world.save(); l.world.stop()
-  const b = life(t, [], { dir: l.dir, at: l.clock.at + 1000 }); assert.equal(b.world.state.unheard.length, 1); assert(!existsSync(join(l.dir, 'held.json')))
+  const b = life(t, [], { dir: l.dir, at: l.clock.at + 1000 }); assert.equal(b.world.state.unheard.length, 1); assert(!existsSync(join(l.dir, HELD)))
   await b.mind.think(); assert.match(b.told(), /says: "My sister is called Berta"/); assert.match(b.told(), /What came of the last things that you did/)
 })
 
@@ -508,4 +511,32 @@ test('when the next timer of his body cannot be set, the old one still runs', t 
   const rest = { kind: 'rest', start: now, until: now + 2000 } as const
   world.acts({ ...rest }); assert.throws(() => world.acts({ kind: 'walk', start: now, to: 'nowhere' } as unknown as typeof rest))
   world.state.activity = { ...rest }; go(3000); assert.equal(world.state.activity.kind, 'idle')
+})
+
+test('a copy that was made while words waited does not bring him back to that time at the next start', async t => {
+  const l = life(t, Array.from({ length: 3 }, () => unread())); l.world.hear('My sister is called Berta', 'Ingrid')
+  for (let i = 0; i < 3; i++) await assert.rejects(l.mind.think())
+  assert(existsSync(join(l.dir, HELD))); l.world.save()
+  const copy = keep(l.dir, 'hours', l.clock.at)!; assert(!Object.keys(read(l.dir, copy).files).includes(HELD), 'no part of him')
+  await l.mind.think(); assert(!existsSync(join(l.dir, HELD)))
+  l.clock.at += MINUTE; l.world.writeDiary('This I thought after the copy'); l.world.save()
+  assert.equal(heal(l.dir, l.clock.at), undefined); assert.match(readFileSync(join(l.dir, 'world.json'), 'utf8'), /after the copy/)
+})
+
+test('while the disk takes nothing, the words that waited stay in their file, and he hears them once', async t => {
+  const l = life(t, Array.from({ length: 6 }, () => unread())); l.world.hear('My sister is called Berta', 'Ingrid')
+  for (let i = 0; i < 5; i++) await assert.rejects(l.mind.think())
+  l.world.save(); assert(existsSync(join(l.dir, HELD)))
+  t.mock.method(console, 'error', () => {}); forLife({ mine: () => {} }); chmodSync(l.dir, 0o500)
+  t.after(() => { chmodSync(l.dir, 0o700); forLife(undefined) })
+  await l.mind.think().catch(() => {}); assert(unsaved()); assert.equal(l.world.state.unheard.length, 1); assert(existsSync(join(l.dir, HELD)), 'his world is not written yet')
+  chmodSync(l.dir, 0o700); await l.mind.think(); assert.match(l.told(), /Berta/); l.world.save(); await l.mind.think(); assert(!unsaved()); assert(!existsSync(join(l.dir, HELD)))
+  assert.equal(l.world.state.unheard.length, 0)
+})
+
+test('what was said before his death does not come to him after it', async t => {
+  const l = life(t, Array.from({ length: 4 }, () => unread())); l.world.hear('My sister is called Berta', 'Ingrid')
+  for (let i = 0; i < 4; i++) await assert.rejects(l.mind.think())
+  l.clock.at += HOUR; l.world.state.back = [{ at: l.clock.at, of: 'cold' }] as never; l.world.save(); l.world.stop()
+  const b = life(t, [], { dir: l.dir, at: l.clock.at + 1000 }); assert.equal(b.world.state.unheard.length, 0); assert(!existsSync(join(l.dir, HELD)))
 })

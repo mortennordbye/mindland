@@ -20,6 +20,7 @@ import { canBeWrong, onlyDreamt, THOUGHT, UNCLEAR, WHOLE } from './night.ts'
 import { sayable } from './grown.ts'
 import { cleanName, cleanWords, cut, isSpeech, saidLine, whole, type Speech } from './speech.ts'
 import { outcomes, TalkFile, type Held } from './talk.ts'
+import { unsaved } from './keep.ts'
 import { MOST_OPEN, MOST_STEPS, type Wish } from './wishes.ts'
 import { LATER_TOOLS, make, MAKING_TOOLS, toolsNow, Unclear, unclear } from './making-tools.ts'
 import type { World } from './world.ts'
@@ -226,8 +227,7 @@ export class Mind {
     if (!held) return
     this.#hears(held.unheard)
     if (held.thought === world.state.lastThought && (held.thought ?? 0) >= this.#woke) { this.#at ||= world.now(); this.#before = [...held.before.filter(b => !this.#before.includes(b)), ...this.#before]; this.#save() }
-    world.save()
-    this.#file.hold(undefined)
+    this.#release()
   }
   #resume() {
     const { world } = this.#o, t = this.#file.load()
@@ -295,9 +295,12 @@ export class Mind {
   }
   /** Somebody's words wait for him again. */
   #hears(words: Speech[]) {
-    const s = this.#o.world.state
-    if (!s.died) s.unheard = [...words.filter(w => !s.unheard.some(u => u.at === w.at && u.name === w.name && u.text === w.text)), ...s.unheard].sort((a, b) => a.at - b.at)
+    const s = this.#o.world.state, since = s.back.at(-1)?.at ?? -Infinity // what was said before his death stays there
+    if (!s.died) s.unheard = [...words.filter(w => w.at > since && !s.unheard.some(u => u.at === w.at && u.name === w.name && u.text === w.text)), ...s.unheard].sort((a, b) => a.at - b.at)
   }
+  #late = false // a full disk: the words that were left out wait in their file until his world is written
+  /** Nothing waits in the file any more. It goes only when his world is on the disk, so that the words are always in one of the two. */
+  #release() { this.#o.world.save(); this.#late = !!unsaved(); if (!this.#late) this.#file.hold(undefined) }
   /** What was left out in this row goes to him again. said: only what people said to him just then. */
   #putBack(row: Row, said = false) {
     const { held } = row, { events, moments } = this.#left, lines = new Set(held?.unheard.map(saidLine)), texts = new Map(this.#o.memory.moments.map(m => [m.id, m.text]))
@@ -308,7 +311,7 @@ export class Mind {
       this.#hears(held.unheard)
       this.#o.world.changed()
       if (!said) this.#save()
-      this.#file.hold(undefined)
+      this.#release()
     }
     Object.assign(row, { level: 0, events: [], moments: [], held: undefined })
   }
@@ -316,7 +319,7 @@ export class Mind {
   #wasRead(of: 'thought' | 'dream') {
     const row = this.#rows[of]
     if (row.held && row.level > 1) this.#putBack(row, true)
-    else if (row.held) { this.#o.world.save(); this.#file.hold(undefined) }
+    else if (row.held || this.#late) this.#release()
     this.#rows[of] = newRow()
   }
 
