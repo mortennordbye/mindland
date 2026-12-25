@@ -1,7 +1,6 @@
 import * as THREE from 'three'
 import { height, treesNear } from '../shared/land.ts'
 import type { Built } from '../shared/made.ts'
-import { terrain } from '../shared/terrain.ts'
 import { slides, typing } from './keys.ts'
 import { behindBuilt } from './sight.ts'
 
