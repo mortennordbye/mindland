@@ -27,8 +27,11 @@ export type Sign = { of: string; kind: 'gone' | 'here' | 'fire' | 'other'; x: nu
 export type Pocketed = { id: string; name: string; at: number; x: number; z: number; pieces: Piece[] }
 /** was and is: before the act, and after it. When it is another now, he has touched it. */
 export type Undo = { deed: number; until: number; changes: { list: ListName; id: string; was: Piece | null; is: string | null }[]; pocket?: Pocketed[]; hid?: Hid[]; sky?: Sky[]; signs: Sign[]; fires: string[] }
-/** Only the page behind the scenes has this. gifts: what is in a leaf that he has not opened. */
-export type HandState = { log: Deed[]; pocket: Pocketed[]; signs: Sign[]; undo: Undo[]; gifts: Record<string, { find?: string; name?: string; what?: string; n?: number }>; last?: number }
+/** An act that waits until he looks away, and its end. key: two asks that are the same in all have the same one. made: his own things that the owner said yes for. */
+export type Waiting = { ask: Ask; key: string; until: number; text: string; made: string[] }
+export type Ask = { act: string; of?: string; x?: number; z?: number; what?: string; n?: number; words?: string; gift?: boolean; sure?: boolean }
+/** Only the page behind the scenes has this. waits: not there when nothing waits. gifts: what is in a leaf that he has not opened. */
+export type HandState = { log: Deed[]; pocket: Pocketed[]; signs: Sign[]; undo: Undo[]; gifts: Record<string, { find?: string; name?: string; what?: string; n?: number }>; last?: number; waits?: Waiting[] }
 export const freshHand = (): HandState => ({ log: [], pocket: [], signs: [], undo: [], gifts: {} })
 
 const OWN = ' You made it with your own paws.'
