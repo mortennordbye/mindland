@@ -12,6 +12,7 @@ import { isLight, lightHours, seasonOf } from '../shared/seasons.ts'
 import type { Eye } from './hand.ts'
 import { Fly, freeSide, goRound, hidden, openSide } from './fly.ts'
 import { names } from './names.ts'
+import { riseOf } from './sight.ts'
 import { stream } from './stream.ts'
 import { renewal } from './renew.ts'
 import { lookBack } from './past.ts'
@@ -43,7 +44,7 @@ import { keepPlace, samePlace } from '../shared/work.ts'
 import { wrappedButton } from './ready.ts'
 
 watchLoading()
-type Behind = { show(on: boolean): void; isOpen(): boolean; follow(at: number | undefined): void; hand: { show(on: boolean): void; isOn(): boolean; listed(): boolean } }
+type Behind = { show(on: boolean): void; isOpen(): boolean; follow(at: number | undefined): void; hand: { show(on: boolean): void; isOn(): boolean; listed(): boolean; high(): number } }
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 const params = new URLSearchParams(location.search), eyes = params.has('eyes'), local = location.hostname === '127.0.0.1'
 const phone = Math.min(innerWidth, innerHeight) < 600
@@ -96,14 +97,23 @@ if (eyes) {
   let behind: Behind | undefined
   let flying = false
   const wide = () => (flying ? 62 : camera.aspect < 1 ? 48 : 34)
+  let rise = 0, risen = 0 // on a narrow screen the boxes stand over and under him, and the picture goes up or down to the free part. risen: how far it is
+  const room = () => {
+    if (innerWidth > 700 || fly.on) return void (rise = 0)
+    const seen = (all: string) => [...document.querySelectorAll(all)].map(e => e.getBoundingClientRect()).filter(r => r.height), list = behind?.hand.listed() ? 16 + behind.hand.high() : 0
+    rise = riseOf(innerHeight, Math.max(0, ...seen('#head > *').map(r => r.bottom)), Math.min(innerHeight - list, ...(document.body.classList.contains('details') ? [$('panel').offsetTop] : seen('#foot > *').map(r => r.top))))
+  }
   const resize = () => {
     renderer.setPixelRatio(pace.sharp)
     renderer.setSize(innerWidth, innerHeight, false)
     camera.aspect = innerWidth / innerHeight
     camera.fov = wide()
+    shiftView()
+  }
+  const shiftView = () => {
     // With the overlay or the details open, he stands in the middle of the free part.
     const aside = innerHeight <= 500 || innerWidth <= 700 ? 0 : innerWidth <= 900 ? (innerWidth - 362) / 2 : 85, by = behind?.isOpen() || behind?.hand.listed() ? aside : document.body.classList.contains('details') && innerWidth > 600 ? 190 : 0
-    if (by) camera.setViewOffset(innerWidth, innerHeight, by, 0, innerWidth, innerHeight)
+    if (by || risen) camera.setViewOffset(innerWidth, innerHeight, by, risen, innerWidth, innerHeight)
     else camera.clearViewOffset()
     camera.updateProjectionMatrix()
   }
@@ -161,6 +171,7 @@ if (eyes) {
   const map = openMap({ tile: (how, i, j) => pieces.tile(how, i, j), shown: atNow, wet: () => land.ground.wet, fly: flyTo, back: () => setFollow(true) })
   setInterval(openThings({ map, shown: atNow, fly: flyTo }), 500)
   setInterval(refresh, 1000)
+  setInterval(room, 250)
   setInterval(renew.look, 1000)
   document.addEventListener('visibilitychange', refresh)
 
@@ -314,6 +325,7 @@ if (eyes) {
     }
     settle = false
     if (Math.abs(camera.fov - wide()) > 0.05) { camera.fov += (wide() - camera.fov) * (1 - Math.exp(-dt * 6)); camera.updateProjectionMatrix() } // a wider view while you fly
+    if (risen !== rise) { risen = settle || warm === 400 || Math.abs(rise - risen) < 0.5 ? rise : risen + (rise - risen) * (1 - Math.exp(-dt * 5)); shiftView() }
     if (fly.on) fly.move(dt)
     else {
       if (follow) step.copy(goal).sub(orbit.target).multiplyScalar(1 - Math.exp(-dt * 1.8))

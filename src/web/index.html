@@ -81,7 +81,7 @@
   .details #post { right: 396px } body:has(#admin[aria-expanded=true]) #open-text { display: none }
   @media (max-width: 360px) and (max-height: 640px) { body:has(#follow:not([hidden])) #open-text, .details #open-text { display: none } }
   @media (min-width: 601px) and (max-width: 900px) { .details #map { display: none } } @media (max-height: 500px) { #near { justify-content: flex-start } #follow { margin: 0 } #move { margin-right: 0 } #letter { margin-left: auto } } /* the map comes down to here */
-  @media (max-width: 600px), (max-height: 500px) { .details #low, .details #post { display: none } } /* no room beside the details */
+  @media (max-width: 600px), (max-height: 500px) { .details #low, .details #post { display: none } } @media (max-width: 600px) { .details :is(#mind, #show-mind, #last, .ways) { display: none !important } } /* no room beside the details, and he stands between them and the clock */
   @media (max-height: 500px) { body:has(#needs:not([hidden])) :is(#does, #far-on, #last) { display: none } #time #last { -webkit-line-clamp: 1 } #head { gap: 4px } #time { padding: 6px 15px 10px } #post { bottom: 16px; max-height: calc(100vh - 76px) } #post textarea { height: 84px } }
   @media (max-width: 700px) and (max-height: 700px) { body:has(#mind:not([hidden])) #after { display: none } } @media (max-width: 700px) and (max-height: 655px) { body:has(#mind:not([hidden])) #far-on p { display: none } } @media (max-height: 500px) { body:has(#mind:not([hidden])) #far-on { display: none } } /* what is on his mind needs the room */
   @media (pointer: coarse) { #open, #admin, #hand, #show, #more { min-height: 40px } #more { margin: -5px 0 } }

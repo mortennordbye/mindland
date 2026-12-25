@@ -6,7 +6,7 @@ import type { State } from '../src/shared/state.ts'
 import { homesOf, outOf, standing, type Built } from '../src/shared/made.ts'
 import { homeland, openLand, PIECE } from '../src/shared/terrain.ts'
 import { Fly, freeSide, goRound, hidden, openSide } from '../src/web/fly.ts'
-import { behindBuilt } from '../src/web/sight.ts'
+import { behindBuilt, riseOf } from '../src/web/sight.ts'
 import { Pace } from '../src/web/pace.ts'
 import { open } from '../src/web/known.ts'
 import { HOLD, paws } from '../src/web/paws.ts'
@@ -85,6 +85,15 @@ test('the camera is calm: after it went round something it stays, and it never g
     assert(hidden(x, z, there, built) < hidden(x, z, cam, built)); assert(hidden(x, z, there, built) > 0.8 || goRound(x, z, there, built, [to.far, 4.4, 3]) === null)
   }
   assert(went > 40, String(went)); assert.equal(goRound(HOUSE.x + 40, HOUSE.z, { x: HOUSE.x + 40.1, y: 60, z: HOUSE.z }, [], [6.5]), null)
+})
+
+test('on a phone he stands in the middle of the free part, and a press on the picture still hits what is there', () => {
+  assert.equal(riseOf(844, 0, 844), 0); assert.equal(riseOf(844, 512, 677), 422 - 594.5 + 0.5); assert.equal(riseOf(844, 400, 354), 68, 'no room at all: he stands at the edge')
+  const c = new THREE.PerspectiveCamera(48, 390 / 844, 0.05, 900), him = new THREE.Vector3(3, 1, -2), y = (v: THREE.Vector3) => ((1 - v.clone().project(c).y) / 2) * 844
+  c.position.set(3, 2, 5); c.lookAt(him); c.setViewOffset(390, 844, 0, riseOf(844, 512, 677), 390, 844); c.updateMatrixWorld()
+  assert(Math.abs(y(him) - 594.5) < 1, String(y(him)))
+  const way = new THREE.Vector3(0, 1 - (y(him) / 844) * 2, 0.5).unproject(c).sub(c.position).normalize()
+  assert(new THREE.Ray(c.position, way).distanceToPoint(him) < 0.001)
 })
 
 test('a letter does not stay down when Cmd goes up', t => {

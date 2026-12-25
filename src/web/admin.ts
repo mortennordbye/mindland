@@ -325,5 +325,5 @@ export default async function overlay(eye: Eye) {
   $('more').onclick = () => void older()
   for (const b of root.querySelectorAll<HTMLElement>('#film button')) b.onclick = () => dispatchEvent(new CustomEvent('wrapped', { detail: { of: b.dataset.of, film: !!b.dataset.film } }))
   for (const b of root.querySelectorAll<HTMLElement>('nav button')) b.onclick = () => { page(b.dataset.page!); picked = undefined; void PAGES[b.dataset.page!]!() }
-  return { show, follow, isOpen: () => !host.hidden, hand: { show: its.show, isOn: its.isOn, listed: its.listed } }
+  return { show, follow, isOpen: () => !host.hidden, hand: { show: its.show, isOn: its.isOn, listed: its.listed, high: its.high } }
 }

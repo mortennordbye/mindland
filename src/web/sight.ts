@@ -2,6 +2,9 @@ import { ground } from '../shared/land.ts'
 import { design, done, HIGH, homeAt, homesOf, HU, HV, level, local, standing, TOP, within, type Built, type Home } from '../shared/made.ts'
 import { inTheWay } from '../shared/own.ts'
 
+/** On a narrow screen: how many pixels the picture goes up, so that its middle is the middle of the free part, from top to bottom. Below 0 it goes down. */
+export const riseOf = (high: number, top: number, bottom: number) => Math.round(high / 2 - (Math.min(top, bottom) + bottom) / 2)
+
 /** Something flat or square that nobody sees through, in the directions of its thing. from, to: two corners. roof: it hangs under this line instead, y = top - fall * how far to the side (or, for a shelter, to the back). */
 type Pane = { from: [u: number, y: number, v: number]; to: [u: number, y: number, v: number]; roof?: { top: number; fall: number; back?: true }; front?: true }
 type Solid = { x: number; y: number; z: number; turn: number; far: number; home?: Home; panes: Pane[] }
