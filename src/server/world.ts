@@ -59,6 +59,7 @@ const MORNING = 6.5
 const WORK = { wash: [WASHING, 'Washed'], drink: [10_000, 'Drank water'], water: [15_000, 'Watered the plants'], draw: [30_000, 'Drew a picture'] } as const
 
 /** What he can call the place where he lives. "Reed roof" and "roof of reeds" too, but a bird house is none. */
+const MANY_WORDS = 40 // messages in ten minutes that are too much for him
 const HOME_WORDS = /^((?!bird)\w+ ){0,2}(home|house|hut|shelter|cabin|den|roof|leaning sticks)( of [\w ]+)?$/
 const GONE_SOON = 5 * HOUR // when his belly is empty again so soon after a meal, he feels that the meal was small
 const KNOWS_AFTER = 4 * HOUR // so long after a new food he knows that it did not harm him
@@ -1022,10 +1023,11 @@ export class World extends EventEmitter {
     if (this.state.died) return 0
     const s = this.state, now = this.now(), speech: Speech = { at: now, name: visitorName(who, s.name), text: cleanWords(words) }
     s.heard = [...s.heard.filter(t => now - t < 10 * 60_000), now]
-    s.unheard = [...s.unheard, speech].slice(-5)
+    s.unheard = [...s.unheard, speech].slice(-10)
     s.body.company = Math.min(100, s.body.company + 35)
-    if (s.heard.length > 3) s.body.calm = Math.max(0, s.body.calm - 8)
-    this.#touch(s.heard.length > 3 ? -4 : 7)
+    // The first words make him glad, a long talk is only a talk, and one who never stops takes his calm.
+    if (s.heard.length > MANY_WORDS) s.body.calm = Math.max(0, s.body.calm - 8)
+    this.#touch(s.heard.length > MANY_WORDS ? -4 : s.heard.length > 3 ? 0 : 7)
     this.changed(saidLine(speech))
     this.mine() // he stops and listens
     this.#stir()

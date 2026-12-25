@@ -38,7 +38,7 @@ export const own = (host: string, port: number | string) => `http://${['0.0.0.0'
 const STUCK = 2e6 // a phone that went away takes nothing, and its news must not pile up here
 const LONGEST = 300, LETTER = 1000
 // One address, and all together. A word costs a thought, and he keeps it, so nobody may fill his days or his memory.
-const WORDS: Most = { gap: 20_000, ten: 6, day: 40, all: 300 }, LETTERS: Most = { gap: 60_000, ten: 2, day: 5, all: 20 }
+const WORDS: Most = { gap: 1500, ten: 60, day: 500, all: 1000 }, LETTERS: Most = { gap: 60_000, ten: 2, day: 5, all: 20 }
 const WINDOWS = 200, WINDOWS_EACH = 20
 const CONNECTIONS = 500 // each one takes a file, and without files his life cannot be saved
 const EACH = 100 // connections, and requests that are not answered yet, of one address. A page asks for about 45 files at once
