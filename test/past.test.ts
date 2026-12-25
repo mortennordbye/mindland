@@ -4,7 +4,7 @@ import type { ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { gzipSync } from 'node:zlib'
+import { gunzipSync, gzipSync } from 'node:zlib'
 import { test, type TestContext } from 'node:test'
 import { admin } from '../src/server/admin.ts'
 import { Journal } from '../src/server/journal.ts'
@@ -12,6 +12,7 @@ import { Memory } from '../src/server/memory.ts'
 import { Past, type Kept } from '../src/server/past.ts'
 import { copy, keep, prepare, restore } from '../src/server/revisions.ts'
 import { openWindow, outside } from '../src/server/window.ts'
+import { real } from '../src/server/time.ts'
 import { World } from '../src/server/world.ts'
 import { heap } from './home.ts'
 import { DAY, dayOf, HOUR, MINUTE } from '../src/shared/clock.ts'
@@ -226,6 +227,38 @@ test('wrong input at the addresses of the past gives a plain answer', async t =>
   const many = await Promise.all(Array.from({ length: 60 }, () => new Promise<number>(done => { let is = 0; const res = { destroyed: false, headersSent: false, writeHead(c: number) { is = c; return res }, end() { done(is) } }; p.answer('life', new URLSearchParams(), res as unknown as ServerResponse, false) })))
   assert.deepEqual([many.filter(c => c === 200).length, many.filter(c => c === 503).length], [30, 30], 'a crowd does not take all the time of the world')
   assert.equal(w.state.activity.kind, 'idle')
+})
+
+test('one who asks for all days again and again gets a small part of the time, and one who looks back waits for nothing', async t => {
+  const { w, d, p, pass } = life(t), day = 62000, shown = join(d, '.shown')
+  for (let i = 0; i < 8; i++) { w.walkTo(i % 2 ? 'pool' : 'great tree'); pass(10 * HOUR); await turns() }
+  assert(w.state.born && p.life().days[0]![1] >= day + 3)
+  let now = 1000, read = 0; const rests: number[] = [], lines = p.lines.bind(p)
+  t.mock.method(performance, 'now', () => now); t.mock.method(real, 'wait', async (ms: number) => { rests.push(ms); now += ms })
+  p.lines = n => { read++; now += 500; return lines(n) }
+  const ask = (n: number, own = false, q = 'kinds') => new Promise<string>(done => { const res = { destroyed: false, headersSent: false, writeHead() { return res }, end(b?: Buffer) { done(b?.toString('base64') ?? '') } }; p.answer('day', new URLSearchParams(`d=${n}&${q}`), res as unknown as ServerResponse, own) })
+  const first = await ask(day); assert(first); await turns(); assert(rests[0]! <= 200, 'the first days come at once')
+  assert.deepEqual(readdirSync(shown), [`${day}-false-false.gz`]); assert.equal(await ask(day), first); assert.equal(read, 1); assert.equal(rests.length, 1)
+  await ask(day, true); await turns(); assert.equal(readdirSync(shown).length, 1, 'what only the owner may see is not laid down there')
+  // Today is made anew after some seconds, for each of its two forms.
+  const today = dayOf(Date.now()); read = 0
+  for (let i = 0; i < 3; i++) for (const q of ['kinds', '']) { w.changed(`Washed ${i}`); await ask(today, false, q); await turns() }
+  assert(read <= 4 && read >= 2, `${read}`)
+  now += 60_000; read = 0; rests.length = 0; const from = now
+  for (let i = 0; i < 36; i++) { w.changed('Washed'); await ask(today, true); await turns() } // for the owner today is never late
+  assert(rests.every(ms => ms <= 5000) && rests.at(-1)! > 1500, rests.join()); assert(read * 500 < 0.3 * (now - from), 'a small part of the time')
+  // A start begins without any, because a new program can show less.
+  const again = new Past(d, () => ({ name: '', state: w.state, page: null }), v => v, w); assert(!existsSync(shown)); again.note()
+})
+
+test('a ready day that is broken on the disk is made again', async t => {
+  const { w, d, p, pass } = life(t)
+  for (let i = 0; i < 11; i++) { w.walkTo(i % 2 ? 'pool' : 'great tree'); pass(DAY); await turns() }
+  t.mock.method(real, 'wait', async () => {})
+  const ask = (n: number, own = false, q = 'kinds') => new Promise<string>(done => { const res = { destroyed: false, headersSent: false, writeHead() { return res }, end(b?: Buffer) { done(gunzipSync(b!).toString()) } }; p.answer('day', new URLSearchParams(`d=${n}&${q}`), res as unknown as ServerResponse, own) })
+  const file = join(d, '.shown', '62000-false-false.gz'), first = await ask(62000), others = async () => { for (let i = 1; i < 10; i++) { await ask(62000 + i, true); await ask(62000 + i, true, ''); await ask(62000 + i, false, '') } } // more than the 24 that it has at hand
+  await others(); assert.equal(await ask(62000), first); await others()
+  writeFileSync(file, readFileSync(file).subarray(0, 90)); assert.equal(await ask(62000), first); assert(readFileSync(file).length > 90)
 })
 
 test('the thoughts of a packed day are there when one looks back', () => {
