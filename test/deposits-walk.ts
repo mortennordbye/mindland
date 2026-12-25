@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { parentPort, workerData } from 'node:worker_threads'
 import { depositOf, depositsIn, depositsNear, findAll, offIt, RAWS, RULES, type RawName } from '../src/shared/deposits.ts'
 import { blocked, waterNear, type Pt } from '../src/shared/land.ts'
-import { sourceOf, sourcesNear } from '../src/shared/nature.ts'
+import { firstSourcesNear, sourceOf, sourcesNear } from '../src/shared/nature.ts'
 import { oldNear } from '../src/shared/stories.ts'
 import { homeland, openLand, PIECE, WADE, type Homeland, type Terrain } from '../src/shared/terrain.ts'
 
@@ -75,7 +75,7 @@ parentPort!.postMessage(out)
 function land(i: number) {
   const h = homes[i]!, t = openLand(h), high = new Map<number, number>(), wrong: string[] = [], found: Found[] = []
   depositsNear(h.at, 70) // first the raw kinds, then nature: it must not see them
-  const nature = JSON.stringify(sourcesNear(h.at, 70)), looked = i < most ? look(h, t, wrong) : undefined
+  const nature = JSON.stringify(firstSourcesNear(h.at, 70)), looked = i < most ? look(h, t, wrong) : undefined
   for (const what of RAWS) {
     const tried = new Set<string>()
     let way = Infinity

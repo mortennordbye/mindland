@@ -262,8 +262,8 @@ test('grubs are in the wet ground at the water: he digs them out, they fill him 
 
 test('the roots that came later have ids of their own, and stand where nothing of the first land is', t => {
   const w = world(t), first = terrain().sourcesNear(w.state.x, w.state.z, 200), all = sourcesNear([w.state.x, w.state.z], 200), later = all.filter(o => !first.includes(o))
-  assert.deepEqual(all.filter(o => first.includes(o)), first); assert(later.length > 20 && later.every(o => o.what === 'roots' && /:r[0-3]$/.test(o.id)))
-  for (const o of later) { assert(!first.some(f => Math.hypot(f.at[0] - o.at[0], f.at[1] - o.at[1]) < 2.6)); assert(ground(...o.at) > 0); assert.equal(sourceOf(o.id)?.at, o.at); assert(amountAt(o.id, {}, w.now(), w.state) > 0) }
+  assert.deepEqual(all.filter(o => first.includes(o)), first); assert(later.length > 20 && later.every(o => (o.what === 'roots' && /:r[0-3]$/.test(o.id)) || (o.what === 'flint' && /:f\d+$/.test(o.id))))
+  for (const o of later.filter(o => o.what === 'roots')) { assert(!first.some(f => Math.hypot(f.at[0] - o.at[0], f.at[1] - o.at[1]) < 2.6)); assert(ground(...o.at) > 0); assert.equal(sourceOf(o.id)?.at, o.at); assert(amountAt(o.id, {}, w.now(), w.state) > 0) }
 })
 
 test('three short sticks with resin: he sees why they do not stand', t => {

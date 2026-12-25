@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { ground, numbers } from '../shared/land.ts'
+import { ground, numbers, treesNear } from '../shared/land.ts'
 import { terrain, type Tree } from '../shared/terrain.ts'
 import { snowfall, yearAt } from '../shared/seasons.ts'
 import type { State } from '../shared/state.ts'
@@ -52,11 +52,13 @@ export class Falling {
     scene.add(this.#snow)
   }
 
+  /** Other trees stand here now. */
+  again() { this.#at = [1e6, 0] }
   /** Leaves lie under the trees that are near, always at the same spots, and the ones in the air fall from these trees. */
   #move({ position: { x, z } }: THREE.Camera) {
     if (Math.hypot(x - this.#at[0]!, z - this.#at[1]!) < 6) return
     this.#at = [x, z]
-    const far = (t: Tree) => Math.hypot(t.x - x, t.z - z), near = terrain().treesNear(x, z, 30).filter(t => t.model !== 'pine').sort((a, b) => far(a) - far(b)).slice(0, 16), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3()
+    const far = (t: Tree) => Math.hypot(t.x - x, t.z - z), near = treesNear(x, z, 30).filter(t => t.model !== 'pine').sort((a, b) => far(a) - far(b)).slice(0, 16), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3()
     this.#flying.count = near.length ? AIR : 0
     for (let i = 0; i < this.#flying.count; i++) { const t = near[i % near.length]!, a = rnd() * 6.283, r = wide(t) * Math.sqrt(rnd()) + 0.4, p = [t.x + Math.cos(a) * r, t.z + Math.sin(a) * r] as const; this.#flying.setMatrixAt(i, M.makeTranslation(p[0], ground(...p) + 0.05, p[1])) }
     this.#flying.instanceMatrix.needsUpdate = true

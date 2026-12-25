@@ -4,7 +4,7 @@
  * Birds, fish and butterflies need no state, only what he did to them. The hedgehog has a mind of its own on the server: see src/server/wild.ts.
  */
 import { HOUR, hourOf } from './clock.ts'
-import { areaAt, asMade, blocked, connected, findPath, ground, height, numbers, treesNear, WATER, waterNear, type Pt, type Tree } from './land.ts'
+import { areaAt, asMade, blocked, connected, felledAt, findPath, ground, height, numbers, treesNear, WATER, waterNear, type Pt, type Tree } from './land.ts'
 import { homesOf, level, outOf, roofed, TOP } from './made.ts'
 import { atPool } from './play.ts'
 import { lightHours, rainAt, yearAt } from './seasons.ts'
@@ -39,6 +39,9 @@ export type Wild = {
 // ---- the birds
 
 const tall = (x: number, z: number, up: number) => ({ x, y: height(x, z) + up, z })
+/** The tree of a perch that is in one. */
+const treeOf = new WeakMap<Perch, Tree>()
+export const treeUnder = (p: Perch): Tree | undefined => treeOf.get(p)
 export type Perch = { x: number; y: number; z: number; on: string; low?: true }
 /** Where birds sit in each model of a tree, at size 1 and without a turn. */
 const BRANCHES: Record<Tree['model'], [x: number, y: number, z: number][]> = {
@@ -69,7 +72,7 @@ function findSpots(land: Terrain): Spots {
     return out
   }
   const trees = treesNear(mx, mz, 30).sort((a, b) => Math.hypot(a.x - mx, a.z - mz) - Math.hypot(b.x - mx, b.z - mz)), MANY = 3 * BIRDS.length
-  const inTree = trees.flatMap(t => BRANCHES[t.model].map(([x, y, z]): Perch => { const c = Math.cos(t.turn), s = Math.sin(t.turn); return { x: t.x + (x * c + z * s) * t.size, y: ground(t.x, t.z) + y * t.size, z: t.z + (z * c - x * s) * t.size, on: t.model === 'great' ? 'in the great tree' : 'in a tree' } })).slice(0, 7)
+  const inTree = trees.flatMap(t => BRANCHES[t.model].map(([x, y, z]): Perch => { const c = Math.cos(t.turn), s = Math.sin(t.turn); const p: Perch = { x: t.x + (x * c + z * s) * t.size, y: ground(t.x, t.z) + y * t.size, z: t.z + (z * c - x * s) * t.size, on: t.model === 'great' ? 'in the great tree' : 'in a tree' }; treeOf.set(p, t); return p })).slice(0, 7)
   const low = some(MANY - inTree.length, 2, 16, 1.5, (x, z) => free(x, z)).map(([x, z]): Perch => ({ ...tall(x, z, 0), on: waterNear(x, z, 1) ? 'by the water' : onWhat(x, z), low: true }))
   while (low.length && low.length + inTree.length < MANY) low.push(low[low.length % 5]!)
   // Every third one is in a tree, as long as there are trees.
@@ -127,7 +130,7 @@ export function seat(s: State, i: number, n: number): Perch | null {
   }
   return onHis(s, i, chance(k, 29)) ?? perchOf(i, chance(k, 22)) // each bird has its own spots, so two never sit on one
 }
-const perchOf = (i: number, luck: number): Perch | null => { const { perches } = animalSpots(); return perches[i + BIRDS.length * Math.floor(luck * (perches.length / BIRDS.length))] ?? null }
+const perchOf = (i: number, luck: number): Perch | null => { const { perches } = animalSpots(), p = perches[i + BIRDS.length * Math.floor(luck * (perches.length / BIRDS.length))]; return !p || (treeOf.has(p) && felledAt(treeOf.get(p)!)) ? null : p } // no bird sits in the air where he cut the tree down
 /** Some of them like what he built: one the ridge of the roof, one the mailbox, one the drawing board. */
 function onHis(s: State, i: number, luck: number): Perch | null {
   if (i > 2 || luck > 0.3) return null

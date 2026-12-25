@@ -61,6 +61,8 @@ export class Digging {
   #stands(x: number, z: number): string | undefined {
     const s = this.#s, d = (o: { x: number; z: number }) => Math.hypot(o.x - x, o.z - z)
     if (treesNear(x, z, 3).some(t => d(t) < t.trunk + 0.7)) return 'The roots of a tree go all through the ground here. Your paws do not get between them.'
+    const stump = s.woods?.find(f => f.down !== undefined && d(f) < 1)
+    if (stump) return 'The stump and the roots of the old tree sit tight in the ground here. Your paws do not get between them.'
     if (rocksNear(x, z, 5).some(r => d(r) < r.r + 0.4)) return 'Under the grass there is only rock here. Your paws find no end of it.'
     if (inCave(x, z)) return 'The floor of the cave is rock. Your paws find no earth in it.'
     if (oldNear(x, z, 4).some(o => Math.hypot(o.at[0] - x, o.at[1] - z) < 1 || o.solids.some(p => d(p) < p.r + 0.5))) return 'What stands here has stood on this ground for a long time. It would fall.'

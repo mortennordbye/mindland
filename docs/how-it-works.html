@@ -52,7 +52,9 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "The program looks only at the land near a point, and keeps only the last pieces that somebody used. So a far walk does not make it slow.",
     "The window draws the land up to 420 m round the camera, and up to 260 m on a phone. Two helpers beside the page make the pieces, the nearest first. Grass and flowers stand only near the camera, those further away have a simpler shape, far ground has fewer points, and trees far away are flat pictures of themselves.",
     "Haze hides where the drawn land ends. It lies low: from high up it is thin, and you see far. The lakes mirror the banks and the trees. When a hill hides the water, nothing is made for the mirror, and only what the mirror can show is drawn in it.",
-    "Steep rock has its picture from the side, and flowers and ferns have clean edges."
+    "Steep rock has its picture from the side, and flowers and ferns have clean edges.",
+    "The land itself never changes when he cuts a tree down. A short list in his save says which trees are down and how far the young ones are. From sixty on, a cut that he left or a tree that is nearly whole goes from the list, never a stump, and with a very long list he begins no new tree. All that asks for trees sees them through this list: his way, his sight, rain and shade, the birds, the map and the window. A save without the list has all its trees.",
+    "The window shows the open cut in the trunk, the fall with its sound, the tree on the ground for a short time, the stump and the young tree. Look back shows the trees of that moment."
    ],
    "to": {
     "acts": "says where he can walk and what is within reach",
@@ -68,7 +70,9 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "src/web/worker.ts",
     "src/web/garden.ts",
     "src/web/cover.ts",
+    "src/shared/felled.ts",
     "src/web/trees.ts",
+    "src/web/felling.ts",
     "src/web/rocks.ts",
     "tools/build_garden.py"
    ],
@@ -153,7 +157,9 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "Each place has a number of pieces. When he takes some, you see fewer. They grow back slowly, wood and stone slowest.",
     "Berries come in summer and nuts in autumn. In winter there is almost no food outside.",
     "Only the places where he took something are saved, until they are full again.",
-    "Flint, nuts, clay and resin are rare. Far from where his life began there is more of them in one place."
+    "Nuts, clay and resin are rare. Far from where his life began there is more of them in one place.",
+    "Flint is the dark smooth stone that gives him his first edge. Some of it lies in the land, and some at the edge of the water, where the stream washes the earth off it. It is wet and shines, and he sees it from as far as any other stone. The ones at the water came later: they have names of their own, so no older place moved and a saved life keeps all that it knows.",
+    "A tool shows for each thing that he can make which material is missing and why: never seen, too far, out of season, or it needs an edge first. It reads a new life or a saved one."
    ],
    "to": {
     "making": "gives him what he builds and cooks with",
@@ -162,6 +168,8 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
    },
    "files": [
     "src/shared/nature.ts",
+    "src/shared/flints.ts",
+    "tools/first-steps.ts",
     "src/web/sources.ts"
    ],
    "state": "built"
@@ -402,6 +410,11 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "He knows from the start what a grown one knows: how a stone gets an edge, what binds, what leaning sticks need, what keeps the rain out, what a house stands on, how a fire begins and how food keeps. It is one short text of facts and goes with every thought. A test does what each sentence says, so none of them can be untrue.",
     "When enough lies in his paws and beside him for something that he has never made, he notices what it could be: \"The sharp stone, the stick and the vine could hold together. It would have an edge on a handle.\" One thing at a time, a new one first, some hours apart, and never in the dark, in danger, or when it is not possible there with his tools.",
     "Many words mean the same act: bind, attach and lash are to tie, prop is to lean, and thatch and cover are to spread. A small thing that he does not name goes with it when it lies there: the edge that cuts, the second stone for a spark, the pole for the hole.",
+    "His bare paws break thin dead branches off a tree. They are only sticks, a tree has few of them, and they come back in weeks. Bark, poles and logs need an edge.",
+    "With a stone axe, or its head alone, he can cut a whole tree down. It takes some hours in more than one go, and the cut stays as deep as it is when he stops. The tree falls away from him, more down the slope where it is steep, and its whole crown misses what he built. Only words that cut and mean the whole tree do this: work with grass or a log at the trunk does not. Its logs, poles, sticks and bark lie in a heap on free ground some steps from him, and birds that sat near fly up. A sharp stone alone is too small for it.",
+    "Some trees stay: a great tree and the thickest high ones, a tree where something of his stands, a tree with a nest or with the den of the squirrel or the fox, one with old signs in its bark, and one with no free side to fall to. Each time he reads the true reason.",
+    "At the stump a young tree grows step by step, not in the frost, and not into his things. After about seventy of his days or more it is as large as before. Until then he can walk there, and it gives no shade, no nuts and no branches. When he stands at a tree with an axe, he can notice that the whole tree could come down.",
+    "When he cuts at wood for a thing that this land does not know, like a hook or a bowl, he sees that it does not look like one. A boat of four logs or a star of sticks on the ground is no carving. He does not get a stick for digging or boards that he did not want.",
     "When a try almost works, he hears which kind of part is not there, and if only a little, a good part or most of it is missing. Stones or vines on his shelter change nothing, and then he hears what the shelter still lacks.",
     "Grass that he weaves is a mat, when he does not want a blanket or a cloak, and leaves that he spreads are a bed. Both are the same soft place, and a mat is no second one. While it is thin, he is told that he feels the ground through it.",
     "Grass, reeds, ferns or bark that he puts down on the leaning sticks lie there as a cover, as when he spreads them. If it is too little, he takes it up again and hears what is missing.",
@@ -459,6 +472,8 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "src/shared/count.ts", "src/shared/which.ts",
     "src/shared/apart.ts",
     "src/server/trying.ts",
+    "src/server/woodwork.ts",
+    "src/server/felling.ts",
     "src/server/begun.ts",
     "src/server/could.ts",
     "src/server/knows.ts",

@@ -8,6 +8,7 @@ import { nearFire, reasons, step as bodyStep, type Body, type Round } from './bo
 import { stuff, type Action, type FormName, type Skill } from './craft.ts'
 import type { Wild } from './animals.ts'
 import type { Taken } from './nature.ts'
+import type { Felled } from './felled.ts'
 import type { Dug } from './deposits.ts'
 import type { Kinds } from './kinds.ts'
 import type { Seen } from './seen.ts'
@@ -32,7 +33,9 @@ export type Activity =
   | { kind: 'wash' | 'drink' | 'water' | 'draw'; start: number; until: number }
   | Making
 /** What comes of a try when the time is over. */
-export type Then = { good?: Record<string, number>; fire?: { id?: string; x: number; z: number; hours: number }; dish?: Dish; row?: Crop | ''; hurt?: number; own?: Built; event: string; skill?: Skill; much?: number; key?: string; ask?: Asked; earth?: EarthWork }
+export type Then = { good?: Record<string, number>; fire?: { id?: string; x: number; z: number; hours: number }; dish?: Dish; row?: Crop | ''; hurt?: number; own?: Built; event: string; skill?: Skill; much?: number; key?: string; ask?: Asked; earth?: EarthWork; tree?: TreeWork }
+/** Work at a whole tree: see src/server/felling.ts. x, z: the tree, edge: how far from its middle he stands. from, to: how far the cut goes at the start and at the end, 0 to 1. */
+export type TreeWork = { x: number; z: number; edge: number; from: number; to: number }
 /** Work in the ground: see src/server/digging.ts. x, z: its middle, and edge: how far from it he stands. n, did: loads of earth or pieces in this stretch. from, to: how much of all of it is done at the start and at the end, 0 to 1. of: what he lays. */
 export type EarthWork = { id: string; how: 'dig' | 'lay'; x: number; z: number; edge: number; n: number; did: number; from: number; to: number; of?: string }
 /** Nobody knows yet what comes of this try: see grown.ts. have: what he took for it. words, at: round what he did it. says: the answer of today, when no law comes. No window gets it. */
@@ -87,6 +90,7 @@ export type State = {
   taken: Taken // what he took of what grows and lies there
   dug?: Dug // the same of the raw kinds, only for places that he touched. Not there until he takes the first
   whole?: number // which state of the files of the ground belongs to this world, see src/server/together.ts. Not there until the ground is another one for the first time
+  woods?: Felled[] // the trees that he cut down, or began to cut: felled.ts
   trees: Record<string, { at: number; left: number }> // the trees that he cut, by their place: when, and how often he can cut there still
   used: Record<string, number> // how worn his tools are, 0 to 1
   ways: Way[] // what he found out

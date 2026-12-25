@@ -13,6 +13,7 @@ import type { Invention } from '../server/inventions.ts'
 import type { Person } from '../server/people.ts'
 import type { Taste } from '../server/taste.ts'
 import type { Wish } from '../server/wishes.ts'
+import { putFelled } from '../shared/land.ts'
 
 type Dated = { day: number; clock: string }
 type StepView = Step & Dated
@@ -107,7 +108,7 @@ const memo = (m: MomentView) => el('div', 'item', m.text, el('small', '', `Day $
 function drawNow(n: Now) {
   learn(n.kinds)
   const s = n.state
-  openLand(s.land) // this page is a program of its own beside the window, and how he is depends on where he is
+  openLand(s.land); putFelled(s.woods) // this page is a program of its own beside the window, and how he is depends on where he is
   angel(n); gifts(n)
   $('top').textContent = then !== undefined ? `Day ${n.day}, ${n.clock}` : n.cost ? `$${n.cost.today.toFixed(3)} of $${n.cost.limit.toFixed(2)}` : s.died ? 'He is dead' : s.lastThought ? 'His mind is off' : 'No mind yet'
   $('called').textContent = n.named ? n.name : 'He has none'

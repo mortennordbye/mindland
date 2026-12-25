@@ -281,7 +281,7 @@ test('step 6: the life of version 5 comes over as it was, with a copy kept', t =
 })
 
 test('five days of a finder, through the real mind: no fault, and no request has an id, a hidden name or a word of ours', async t => {
-  const dir = join(newDir(t), 'life'), asked: string[] = [], seek = POLICIES.finder(), m = await lives({ dir, seed: 420, life: 2, days: 5, grow: ['drive', 'matter', 'laws'], policy: (w, c, n) => {
+  const dir = join(newDir(t), 'life'), asked: string[] = [], seek = POLICIES.finder(), m = await lives({ dir, seed: 420, life: 4, days: 5, grow: ['drive', 'matter', 'laws'], policy: (w, c, n) => {
     asked.push(w.describe())
     // What he finds by himself changes with each small thing in his days. So he also gets clay, and dries it until a law has made a kind of it.
     if (n % 20 === 0 && !w.grown.matters!.matter.byIs('dried clay')) { w.state.carry = { ...w.state.carry, clay: { n: 4, old: 0, wet: 0 } }; return [{ name: 'try', input: { action: 'dry', things: ['4 clay'] } }] }
