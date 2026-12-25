@@ -1,6 +1,7 @@
 /** What he makes with his paws: the parts of his homes, the things in them, dishes, and how his work gets better. Pure functions, for the world and the windows. */
 import { blocked, cellPt, ground, height, inCave, land, landWith, nearestFree, reachedFrom, treesNear, waterNear, type Grid, type Place, type Pt } from './land.ts'
 import { DAY, dayOf } from './clock.ts'
+import { PIECE } from './terrain.ts'
 import { form, goodness, type Action, type FormName, type Mix, type Side, type Skill } from './craft.ts'
 import { bedAt } from './outcrops.ts'
 import { dryUnder, inTheWay, isOwn } from './own.ts'
@@ -45,6 +46,11 @@ export const outOf = (b: At, u: number, v: number): Pt => { const c = Math.cos(b
 export const HU = 1.8, HV = 1.7, HIGH = 1.75, TOP = 3.05
 const LOW = { u: 1.05, back: -1, front: 0.45 }
 export type Home = At & { id: string; kind: 'house' | 'shelter'; parts: Built[] }
+/** What is asked of one list again and again is worked out once. A list and its things never change: who changes a thing makes another list. */
+const once = <T>(make: (built: Built[]) => T): ((built: Built[]) => T) => { const all = new WeakMap<Built[], { is: T }>(); return built => { let v = all.get(built); if (!v) all.set(built, v = { is: make(built) }); return v.is } }
+const names = once(built => { const all = new Map<string, Built>(); for (const b of built) if (!all.has(b.id)) all.set(b.id, b); return all })
+export const builtBy = (built: Built[], id: string | undefined) => (id === undefined ? undefined : names(built).get(id))
+const steps = once(built => built.filter(b => b.what === 'bridge' || b.what === 'floor')), own = once(built => built.filter(isOwn))
 const homes = new WeakMap<Built[], Home[]>()
 export function homesOf(built: Built[]): Home[] {
   let all = homes.get(built)
@@ -61,7 +67,7 @@ export const partOf = (h: Home, what: DesignName, side?: Side) => h.parts.find(p
 /** The height of the floor of a house: a little over the highest corner. */
 export const level = (h: At) => Math.max(...[[-HU, -HV], [HU, -HV], [-HU, HV], [HU, HV]].map(([u, v]) => ground(...outOf(h, u!, v!)))) + 0.1
 export const within = (h: Home, x: number, z: number, d = 0) => { const [u, v] = local(h, x, z); return h.kind === 'house' ? Math.abs(u) < HU + d && Math.abs(v) < HV + d : Math.abs(u) < LOW.u + d && v > LOW.back - d && v < LOW.front + d }
-export const homeAt = (built: Built[], x: number, z: number, d = 0) => homesOf(built).find(h => within(h, x, z, d))
+export const homeAt = (built: Built[], x: number, z: number, d = 0) => { const far = 2.6 + 1.5 * Math.max(0, d); return homesOf(built).find(h => Math.abs(h.x - x) < far && Math.abs(h.z - z) < far && within(h, x, z, d)) }
 /** Has it a roof that keeps off some rain? Then it is a home. */
 export const roofed = (h: Home) => (h.kind === 'shelter' ? (partOf(h, 'cover') && done(partOf(h, 'cover')!) > 0.6) : ['left', 'right'].every(s => { const r = partOf(h, 'roof', s as Side); return r && done(r) > 0.6 })) || false
 
@@ -80,7 +86,7 @@ export function exposure(built: Built[], x: number, z: number): { rain: number; 
   }
   if (inCave(x, z)) { rain = 0; wind = Math.min(wind, 0.25) }
   if (rain > 0.6 && treesNear(x, z, 5).some(t => Math.hypot(t.x - x, t.z - z) < t.trunk + 2)) rain = 0.6 // the leaves hold some of it back
-  for (const b of built) if (isOwn(b)) rain *= 1 - dryUnder(b, x, z)
+  for (const b of own(built)) rain *= 1 - dryUnder(b, x, z)
   return { rain, wind, floor, ...(h && { home: h }) }
 }
 
@@ -123,7 +129,7 @@ export const onDeck = (b: Built, x: number, z: number) => { if (!open(b)) return
 /** Height of what stands or lies at a point: the ground, raw nature on it, a floor, or a bridge. */
 export function standing(built: Built[], x: number, z: number): number {
   const h = height(x, z) + bedAt(x, z)
-  for (const b of built) {
+  for (const b of steps(built)) {
     if (b.what === 'bridge' && onDeck(b, x, z)) return Math.max(h, deckY(b, local(b, x, z)[1]))
     if (b.what === 'floor' && done(b) > 0.5) {
       const [u, v] = local(b, x, z)
@@ -137,30 +143,46 @@ export function standing(built: Built[], x: number, z: number): number {
 // ---- walking round the things
 
 const BODY = 0.17 // he keeps this far from an edge
+/** A thing in the way, ready to be asked about many points. deck: half of the length of a bridge. r: so far from it the ground is looked at again. is: all that counts here, so two with the same text are in the same way. */
+type Solid = { x: number; z: number; c: number; s: number; boxes: Box[]; deck: number; r: number; readonly is: string }
+function solid(b: Built, bridges: boolean): Solid | undefined {
+  const deck = b.what === 'bridge', all = b.held || (deck && !(bridges && b.left <= 0)) ? [] : boxes(b)
+  if (!all.length) return
+  const D = design(b.what), long = deck ? D.d / 2 + 0.1 : 0, r = (b.site ? 2.5 : Math.hypot(D.w, D.d) / 2) + 0.5
+  return { x: b.x, z: b.z, c: Math.cos(b.turn), s: Math.sin(b.turn), boxes: all, deck: long, r, get is() { return `${b.x},${b.z},${b.turn},${long},${r},${all.join()}` } }
+}
+/** Is it in the way there? null: he stands on a bridge, and then nothing is. */
+function hits(o: Solid, x: number, z: number): boolean | null {
+  const a = x - o.x, k = z - o.z
+  if (Math.abs(a) > FAR || Math.abs(k) > FAR) return false
+  const u = a * o.c - k * o.s, v = a * o.s + k * o.c
+  if (o.deck) return Math.abs(u) < DECK && Math.abs(v) < o.deck ? null : false
+  for (const [p, q, w, d] of o.boxes) if (Math.hypot(Math.max(0, Math.abs(u - p) - w / 2), Math.max(0, Math.abs(v - q) - d / 2)) < BODY) return true
+  return false
+}
+const FAR = 3.2, SQUARE = 8 // no thing is in the way further from its middle than FAR. A square of the land, a part of a piece of it
+const squareOf = (i: number, j: number) => i * 4194304 + j
 function gridOf(built: Built[], bridges: boolean): Grid {
-  const list = built.filter(b => !b.held && (b.what === 'bridge' ? bridges && b.left <= 0 : boxes(b).length))
+  const list = built.flatMap(b => solid(b, bridges) ?? []), near = new Map<number, Solid[]>(), at = (v: number) => Math.floor(v / SQUARE), three = PIECE / SQUARE
   if (!list.length) return land()
-  const at = (x: number, z: number) => {
+  for (const o of list) { const r = Math.max(FAR, o.r) + 0.1; for (let j = at(o.z - r); j <= at(o.z + r); j++) for (let i = at(o.x - r); i <= at(o.x + r); i++) { const k = squareOf(i, j), all = near.get(k); if (all) all.push(o); else near.set(k, [o]) } }
+  return landWith((x, z) => {
     let hit = false
-    for (const b of list) {
-      if (Math.abs(b.x - x) > 3.2 || Math.abs(b.z - z) > 3.2) continue
-      if (b.what === 'bridge') { if (onDeck(b, x, z)) return false } else if (away(b, x, z) < BODY) hit = true
-    }
+    for (const o of near.get(squareOf(at(x), at(z))) ?? []) { const h = hits(o, x, z); if (h === null) return false; if (h) hit = true }
     return hit || blocked(x, z)
-  }
-  return landWith(at, list.map(b => ({ x: b.x, z: b.z, r: (b.site ? 2.5 : Math.hypot(design(b.what).w, design(b.what).d) / 2) + 0.5 })))
+  }, list, undefined, (i, j) => { const all = new Set<Solid>(); for (let b = 0; b < three; b++) for (let a = 0; a < three; a++) for (const o of near.get(squareOf(i * three + a, j * three + b)) ?? []) all.add(o); return [...all].map(o => o.is).join('|') })
 }
 const all = new WeakMap<Grid, Map<string, Grid>>() // for each land its own
 /** Where he can walk now. Only the places of things count, so work on a wall does not make a new grid. */
 export function walkable(built: Built[]): Grid {
-  const key = built.map(b => (b.held || !(b.what === 'bridge' ? b.left <= 0 : boxes(b).length) ? '' : `${b.what}${b.side ?? ''}${b.x.toFixed(2)},${b.z.toFixed(2)},${b.turn.toFixed(2)}`)).join('|')
-  const bare = land()
+  const key = keyFor(built), bare = land()
   let grids = all.get(bare)
   if (!grids) all.set(bare, grids = new Map())
   let g = grids.get(key)
   if (!g) { if (grids.size > 12) grids.delete(grids.keys().next().value!); grids.set(key, g = gridOf(built, true)) }
   return g
 }
+const keyFor = once(built => built.map(b => (b.held || !(b.what === 'bridge' ? b.left <= 0 : boxes(b).length) ? '' : `${b.what}${b.side ?? ''}${b.x.toFixed(2)},${b.z.toFixed(2)},${b.turn.toFixed(2)}`)).join('|'))
 
 const isReached = (seen: ReturnType<typeof reachedFrom>, g: Grid, x: number, z: number, near = 0.5) => { const c = nearestFree(x, z, g, undefined, 8); if (!c) return false; const [a, b] = cellPt(c); return Math.hypot(a - x, b - z) < near && seen(c) }
 export const treeNear = (x: number, z: number, more = 1.5) => treesNear(x, z, 4).find(t => Math.hypot(t.x - x, t.z - z) < t.trunk + more)
@@ -169,27 +191,30 @@ export function standOf(b: Built, me?: { x: number; z: number }): Pt {
   const D = design(b.what), h: Home = { id: '', kind: D.part ?? 'house', parts: [], x: b.x, z: b.z, turn: b.turn }
   if (b.site) return h.kind === 'shelter' ? outOf(b, 0, 0.05) : outOf(b, -0.5, HV + 0.7)
   if (b.what === 'bed of leaves' || (isOwn(b) && !inTheWay(b))) return [b.x, b.z]
-  const v = D.d / 2 + (b.what === 'bridge' ? 0.15 : 0.4), a = outOf(b, 0, v), c = outOf(b, 0, -v), free = walkable([b])
+  const v = D.d / 2 + (b.what === 'bridge' ? 0.15 : 0.4), a = outOf(b, 0, v), c = outOf(b, 0, -v)
   if (b.what === 'fish trap') { const c = nearestFree(b.x, b.z); return c ? cellPt(c) : [b.x, b.z] }
   if (b.what === 'bridge' && me) return Math.hypot(c[0] - me.x, c[1] - me.z) < Math.hypot(a[0] - me.x, a[1] - me.z) ? c : a
-  return free.blocked(...a) && !free.blocked(...c) ? c : a
+  const o = solid(b, true), shut = (p: Pt) => { const h = o ? hits(o, ...p) : false; return h !== null && (h || blocked(...p)) }
+  return shut(a) && !shut(c) ? c : a
 }
 
 const UNEVEN = 0.35, EVEN = 0.15 // metres between the highest and the lowest ground under a thing: at the most, and where it lies well
 const flatEnough = (pts: Pt[], most: number) => { const h = pts.map(p => ground(...p)); return Math.max(...h) - Math.min(...h) <= most }
 const spread = (b: At, w: number, d: number, step = 0.12) => { const pts: Pt[] = []; for (let i = 0, n = Math.max(1, Math.ceil(w / step)); i <= n; i++) for (let j = 0, m = Math.max(1, Math.ceil(d / step)); j <= m; j++) pts.push(outOf(b, (i / n - 0.5) * w, (j / m - 0.5) * d)); return pts }
+/** Only these can come so near to a thing of this size that it matters. The corners of a home are 2.6 m from its middle. */
+const near = (built: Built[], { x, z }: { x: number; z: number }, w: number, d: number) => built.filter(o => { const D = design(o.what), r = (o.site ? 2.7 : Math.hypot(D.w, D.d) / 2 + 0.3) + Math.hypot(w, d) / 2 + 0.5; return Math.abs(o.x - x) < r && Math.abs(o.z - z) < r })
 /** Can this thing stand here? It is on dry and nearly flat ground, it does not stand in another one, and he can still reach what he could reach before. */
 export function fits(b: Built, built: Built[], me: Pt, goals: Pt[], uneven = UNEVEN): boolean {
-  const D = design(b.what), others = built.filter(o => o.id !== b.id && !o.held), pts = spread(b, D.w, D.d)
+  const D = design(b.what), others = built.filter(o => o.id !== b.id && !o.held), pts = spread(b, D.w, D.d), beside = near(others, b, D.w, D.d)
   if (b.what === 'bridge') {
     const ends = [outOf(b, 0, -D.d / 2), outOf(b, 0, D.d / 2)] as const
     if (ends.some(p => blocked(...p) || ground(...p) < -0.34) || !pts.some(p => ground(...p) < -0.6) || pts.some(p => blocked(...p) && ground(...p) > -0.2)) return false
   } else if (b.what === 'fish trap') return !!waterNear(b.x, b.z, 0.3)
   else if (pts.some(p => blocked(...p) || ground(...p) < -0.3) || !flatEnough(pts, homeAt(built, b.x, b.z) ? 1.2 : uneven)) return false
-  if (pts.some(p => others.some(o => o.what !== 'bed of leaves' && away(o, ...p) < 0.08))) return false
-  if (b.what === 'bed of leaves' && pts.some(p => others.some(o => o.what === 'bed of leaves' && distanceTo(o, ...p) <= 0))) return false // no mat lies on another one
+  if (pts.some(p => beside.some(o => o.what !== 'bed of leaves' && away(o, ...p) < 0.08))) return false
+  if (b.what === 'bed of leaves' && pts.some(p => beside.some(o => o.what === 'bed of leaves' && distanceTo(o, ...p) <= 0))) return false // no mat lies on another one
   if (b.what !== 'bed of leaves' && Math.hypot(...local(b, ...me).map((v, i) => Math.max(0, Math.abs(v) - (i ? D.d : D.w) / 2)) as [number, number]) < BODY + 0.04) return false
-  if (others.some(o => o.what === 'bridge' && [-1, 1].some(s => pts.some(p => Math.hypot(outOf(o, 0, s * (design(o.what).d / 2 + 0.3))[0] - p[0], outOf(o, 0, s * (design(o.what).d / 2 + 0.3))[1] - p[1]) < 0.4)))) return false
+  if (beside.some(o => o.what === 'bridge' && [-1, 1].some(s => pts.some(p => Math.hypot(outOf(o, 0, s * (design(o.what).d / 2 + 0.3))[0] - p[0], outOf(o, 0, s * (design(o.what).d / 2 + 0.3))[1] - p[1]) < 0.4)))) return false
   if (b.what === 'swing' && !treesNear(b.x, b.z, 5).some(t => t.model !== 'far' && Math.hypot(t.x - b.x, t.z - b.z) < t.trunk + 1.5)) return false
   const home = homeAt(built, b.x, b.z)
   if (home?.kind === 'house') { const [u, v] = local(home, b.x, b.z); if (u - D.w / 2 < 0.1 && u + D.w / 2 > -1.1 && v + D.d / 2 > HV - 0.75) return false } // the opening stays free
@@ -211,12 +236,13 @@ export function placeFor(b: Built, built: Built[], me: { x: number; z: number; h
 /** The place for a new home in front of him. Its front looks back at him. */
 export function siteFor(kind: 'house' | 'shelter', built: Built[], me: { x: number; z: number; heading: number }, goals: Pt[]): At | string {
   const w = kind === 'house' ? 2 * HU + 0.3 : 2.2, d = kind === 'house' ? 2 * HV + 0.3 : 1.5, reach = kind === 'house' ? HV + 0.7 : 0.9
+  const things = built.filter(b => !b.held && b.what !== 'bed of leaves'), homes = things.some(b => b.site)
   let why = 'There is no room for it here.'
   for (const off of [0, 0.4, -0.4, 0.8, -0.8, 1.3, -1.3, ...(kind === 'shelter' ? [1.9, -1.9, 2.5, -2.5, 3.1] : [])]) for (const more of [0, 0.5, 1]) {
-    const h = me.heading + off, at = { x: me.x + Math.sin(h) * (reach + more), z: me.z + Math.cos(h) * (reach + more), turn: h + Math.PI }, pts = spread(at, w, d, 0.3)
+    const h = me.heading + off, at = { x: me.x + Math.sin(h) * (reach + more), z: me.z + Math.cos(h) * (reach + more), turn: h + Math.PI }, pts = spread(at, w, d, 0.3), beside = near(things, at, w, d)
     if (pts.some(p => blocked(...p) || ground(...p) < -0.25)) { why = 'There is no room for it here. Water, a tree or a stone is in the way.'; continue }
     if (!flatEnough(pts, kind === 'house' ? 0.9 : 0.55)) { why = 'The ground is too steep here. Everything leans to one side and slides down.'; continue }
-    if (pts.some(p => built.some(b => !b.held && b.what !== 'bed of leaves' && (away(b, ...p) < 0.15 || (b.site && homeAt(built, ...p)))))) { why = 'Something else that you made stands in the way.'; continue }
+    if (pts.some(p => beside.some(b => away(b, ...p) < 0.15) || (homes && homeAt(built, ...p)))) { why = 'Something else that you made stands in the way.'; continue }
     if (kind === 'house' && goals.some(p => pts.some(q => Math.hypot(p[0] - q[0], p[1] - q[1]) < 0.2))) { why = 'Something lies in the way here.'; continue }
     return at
   }
