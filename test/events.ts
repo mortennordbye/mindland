@@ -25,7 +25,7 @@ export const SHOWN = [
   'Threw …, and … fell down', 'Threw ……|Threw a stone down the slope', 'Took a drawing off the wall', 'Took bark from a tree', 'Took his dam apart', 'Took off …|Took off the woven cloak',
   'Took the … apart|Took the bench apart', 'Took … from …|Took boards from an old boat', 'Took … up from the ground|Took flat stones up from the ground', 'Tried out |Tried out the hat',
   'Tried out …', 'Tried something', 'Tried something. It did not work', 'Tried to make a fire', 'Walked a part of the way to …', 'Walked to |Walked to the lake', 'Walked to the …',
-  'Walked to …', 'Washed', 'Watered the plants', 'Worked on the …', 'Wrote a text', 'Wrote in the diary', '… fell to pieces|The hat fell to pieces', 'Put|Put a stick into the water', 'Let|Let the reeds go with the water', 'Harvested|Harvested 2 carrots', 'Gathered|Gathered 3 sticks',
+  'Walked to …', 'Washed', 'Watered the plants', 'Worked on the …', 'Wrote a text', 'Wrote in the diary', '… fell to pieces|The hat fell to pieces', 'Put|Put a stick into the water', 'Let|Let the reeds go with the water', 'Harvested|Harvested 2 carrots', 'Gathered|Gathered 3 sticks', 'Gathered …|Gathered 2 reeds',
 ]
 /** What he thinks, feels and learns, how he is inside, how he sleeps, the names that he gives, and what he sees of a certain animal. */
 export const HIDDEN = [

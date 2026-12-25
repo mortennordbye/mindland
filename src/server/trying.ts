@@ -53,8 +53,11 @@ const OPEN_SIDE = ' One side is open. You go in and out there.'
 const PAST: Record<Action, string> = { tie: 'tied', stack: 'stacked', lean: 'leaned together', hit: 'hit', cut: 'cut', dig: 'dug', weave: 'woven', spread: 'spread out', press: 'pressed', rub: 'rubbed', burn: 'put to the fire', hang: 'hung up', dry: 'dried', cook: 'cooked', plant: 'put into the earth', throw: 'thrown', float: 'laid on the water', roll: 'rolled', blow: 'blown into' }
 const CUTS = 4, TREE_BACK = 30, BARK_BACK = 40 // how often one tree gives wood, and his days until it can give all of it again
 const FELL = (cone: string) => (cone === 'cone' ? 'They fell out long ago.' : 'They fell out when it opened.') // the first one lay there open
+/** How long it takes to take so many up from the ground, or off the plant. */
+const takes_ = (what: string, n: number, slow = 1) => slow * (0.015 + 0.02 * stuff(what).kg) * n * HOUR + 3000
 /** A tree by its place, because trees have no number. */
 type Cut = '' | ' bark' | ' dead' // what came off a tree: living branches, bark, or dead branches that his paws break
+type Src = { id: string; what: string; at: Pt; n: number; lie: Lie | undefined } // where something lies or grows within reach
 const placeOf = (t: { x: number; z: number }, bark: Cut) => `${t.x.toFixed(1)},${t.z.toFixed(1)}${bark}`
 const grown = (o: { at: number; left: number }, bark: boolean, now: number) => Math.min(CUTS, o.left + (CUTS * (now - o.at)) / ((bark ? BARK_BACK : TREE_BACK) * DAY))
 /** What holds on to the earth or the rock is slow work, and without a tool he gets only a little of it at a time. */
@@ -245,11 +248,47 @@ export class Trying {
     return [...s.heaps.filter(h => what && h.has[what] && (!h.id.startsWith('w') || this.#near(h) < 14)).map((h): Pt => [h.x, h.z]), ...(at ? [at] : [])].sort((a, b) => far(a) - far(b))[0]
   }
   #raws() { return rawsNear(this.#s, [this.#s.x, this.#s.z], REACH, this.#now) }
-  #sources(what?: string) { const s = this.#s; return [...sourcesNear([s.x, s.z], REACH).map(o => ({ id: o.id, what: o.what as string, at: o.at, n: amountAt(o, s.taken, this.#now, s), lie: undefined as Lie | undefined })), ...this.#raws().map(o => ({ id: o.id, what: o.what, at: o.at, n: o.n, lie: o.d.lie as Lie | undefined }))].filter(o => (!what || o.what === what) && o.n > 0).sort((a, b) => Number(a.lie === 'wash') - Number(b.lie === 'wash') || Math.hypot(a.at[0] - s.x, a.at[1] - s.z) - Math.hypot(b.at[0] - s.x, b.at[1] - s.z)) }
+  #sources(what?: string): Src[] { const s = this.#s; return [...sourcesNear([s.x, s.z], REACH).map(o => ({ id: o.id, what: o.what as string, at: o.at, n: amountAt(o, s.taken, this.#now, s), lie: undefined as Lie | undefined })), ...this.#raws().map(o => ({ id: o.id, what: o.what, at: o.at, n: o.n, lie: o.d.lie as Lie | undefined }))].filter(o => (!what || o.what === what) && o.n > 0).sort((a, b) => Number(a.lie === 'wash') - Number(b.lie === 'wash') || Math.hypot(a.at[0] - s.x, a.at[1] - s.z) - Math.hypot(b.at[0] - s.x, b.at[1] - s.z)) }
   #took(id: string, n: number) {
     const s = this.#s, raw = isRawPlace(id) && this.#raws().find(o => o.id === id)
     if (raw) { s.dug = dig(raw.d, n, s.dug ?? {}, this.#now).dug; s.seen = { ...s.seen, things: { ...s.seen.things, [id]: raw.n - n } }; return }
     s.taken = takeFrom(id, n, s.taken, this.#now, s).taken; s.seen = { ...s.seen, things: { ...s.seen.things, [id]: amountAt(id, s.taken, this.#now, s) } }
+  }
+
+  /** One go at what lies or grows there: how much of it his paws get, how slow that is, and what is gone from there then. */
+  #goAt(src: Src) {
+    const hard = (src.lie && HOLDS[src.lie]) ?? 1, tool = src.lie && DIGS.find(k => this.have()[k])
+    return { n: tool || hard < 2 ? src.n : Math.min(src.n, LITTLE), slow: tool ? hard / 2 : hard, took: (n: number) => { this.#b.face(src.at); this.#took(src.id, n); if (tool) this.#worn(tool, 0.01 * hard) } }
+  }
+  /** With his drive: what he names for a try and does not have, but what lies or grows within reach. He takes it first, as "gather" does, and the time for it goes to the work. When something else that he names is not here, he takes nothing. */
+  #fetch(t: Try): { t: Try; took?: { all: string[]; ms: number } } | string {
+    const s = this.#s, now = this.#now, all = this.have(), act = actOf(t.action, t.idea ?? '', all), none = { t }
+    if (!this.#b.grown?.drives || !act || this.#lent || this.#b.heavy() || tooWeak(s, act)) return none
+    const need: { src: Src; n: number }[] = [], wood = (act === 'cut' || act === 'hit') && !!treeNear(s.x, s.z)
+    const lies = (k: string) => (k === 'fish' ? undefined : this.#sources(k)[0]), other = (o: string) => /tree|fire|water|ground/i.test(o) || !!this.own.find(o) || !!this.#thing(o) || !!this.#lies(o)
+    for (const o of t.things) {
+      const p = other(o) ? undefined : parse(o) ?? groupIn(o, k => all[k] || lies(k)), has = p ? all[p.what] ?? 0 : 0
+      if (!p || (wood && ['stick', 'pole', 'log', 'bark'].includes(p.what))) continue
+      const n = (p.n || (has ? 0 : o.toLowerCase().trim().endsWith(stuff(p.what).one) && stuff(p.what).one !== stuff(p.what).many ? 1 : Infinity)) - has, src = n > 0 ? lies(p.what) : undefined
+      if (src && act === 'dig' && (p.what === 'roots' || p.what === 'clay' || src.lie)) return this.gather(plainOf(p.what))
+      if (src) need.push({ src, n }); else if (!has) return none
+    }
+    const p = t.on && !other(t.on) && !this.#at(t.on) && t.things.length ? parse(t.on) : undefined, src = p && !all[p.what] && !need.some(o => o.src.what === p.what) ? lies(p.what) : undefined
+    if (src && ['stack', 'spread', 'lean'].includes(act) && stuff(src.what).soft && !p!.n) t = { ...t, on: 'ground' } // "on the long grass": it still grows there, and he works on it
+    else if (src && ['hit', 'rub', 'tie', 'lean', 'stack', 'spread'].includes(act) && !(wood && ['stick', 'pole', 'log', 'bark'].includes(src.what))) need.push({ src, n: p!.n || 1 })
+    let load = this.load, ms = 0
+    const takes = need.map(({ src, n }) => { const o = this.#goAt(src), kg = stuff(src.what).kg, m = Math.min(n, o.n, Math.floor((this.room - load) / kg + 1e-6)); load += Math.max(0, m) * kg; return { k: src.what, m, o } }), full = takes.find(o => o.m < 1 && !all[o.k])
+    if (full) return `Your paws are full. ${big(some(1, full.k))} is too much on top of it.`
+    const got = takes.filter(o => o.m > 0)
+    for (const { k, m, o } of got) { o.took(m); this.give(k, m, 0, damp(now, s)); ms += takes_(k, m, o.slow); this.#b.enjoy(`gather ${k}`, 4) }
+    return got.length ? { t, took: { all: got.map(o => some(o.m, o.k)), ms } } : { t }
+  }
+  /** The time for what he took goes to the work, and the work is not further for it. */
+  #after({ all, ms }: { all: string[]; ms: number }, was: Activity, says: string): string {
+    const s = this.#s, a = s.activity, what = list(all), only = a === was || !('until' in a)
+    for (const o of only ? all.slice(1) : all) this.#b.changed(`Gathered ${o}`)
+    this.#b.start(only ? { kind: 'try', act: 'spread', then: { event: `Gathered ${all[0]}` }, start: this.#now, until: this.#now + ms } : samePlace(a, a.kind === 'work' ? { ...a, until: a.until + ms, rate: (a.rate * (a.until - a.start)) / (a.until - a.start + ms) } : { ...a, until: a.until + ms }) as Activity)
+    return `${says} For it you took ${what} that ${all.length < 2 && /^1 /.test(what) ? 'was' : 'were'} within reach.`
   }
 
   gather(thing = '', many?: number): string {
@@ -273,7 +312,7 @@ export class Trying {
       if (free < 1) return `Your paws are full. ${big(some(1, k))} is too much on top of it.`
       if (m < 1) return 'You took nothing.'
       many = m; from()
-      this.#b.start({ kind: 'gather', what: k, many: m, ...(old && { old }), ...(wet && { wet }), ...(air && { air }), start: now, until: now + slow * (0.015 + 0.02 * stuff(k).kg) * m * HOUR + 3000 })
+      this.#b.start({ kind: 'gather', what: k, many: m, ...(old && { old }), ...(wet && { wet }), ...(air && { air }), start: now, until: now + takes_(k, m, slow) })
       return `${this.#gets({ [k]: m }, 'took', ' now')}${m < n && m === free ? ' More does not go into your paws.' : ''}`
     }
     const ash = s.fires.find(f => f.coal && this.#near(f) < REACH)
@@ -283,11 +322,7 @@ export class Trying {
     const src = this.#sources(what)[0]
     if (src?.what === 'fish') return this.#fish(src.id)
     if (what === 'fish' && !src && !this.have().fish && this.play.tiny()) return this.play.tiny()
-    if (src?.lie) {
-      const hard = HOLDS[src.lie] ?? 1, tool = DIGS.find(k => this.have()[k])
-      return take(src.what, tool || hard < 2 ? src.n : Math.min(src.n, LITTLE), () => { this.#b.face(src.at); this.#took(src.id, many!); if (tool) this.#worn(tool, 0.01 * hard) }, tool ? hard / 2 : hard, 0, damp(now, s))
-    }
-    if (src) { this.#b.face(src.at); return take(src.what, src.n, () => this.#took(src.id, many!), 1, 0, damp(now, s)) }
+    if (src) { const o = this.#goAt(src); if (!src.lie) this.#b.face(src.at); return take(src.what, o.n, () => o.took(many!), o.slow, 0, damp(now, s)) }
     for (const h of this.heaps()) for (const [k, b] of Object.entries(what ? h.has : inside(h))) if (!what || k === what) return take(k, b.n, () => { s.heaps = s.heaps.map(o => (o.id === h.id ? { ...o, has: less(o.has, k, many!) } : o)).filter(o => Object.keys(o.has).length) }, 0.2, b.old, b.wet, b.air)
     if (what) this.#b.grown?.feels?.sought(s, what)
     const why = whyNone(s, now, what)
@@ -491,7 +526,13 @@ export class Trying {
     if (wet) { if (wet.event) this.#do('spread', 0.1, { event: wet.event }); return wet.says }
     const taken = this.clothes.before(t) // what he wears and names comes off first
     if (typeof taken === 'string') return taken
-    t = taken
+    const go = this.#fetch(taken)
+    if (typeof go === 'string') return go
+    const was = s.activity, says = this.#tries(go.t)
+    return go.took ? this.#after(go.took, was, says) : says
+  }
+  #tries(t: Try): string {
+    const s = this.#s
     if (this.#b.grown?.book) {
       const natural = this.#natural(t)
       if (natural) return natural
