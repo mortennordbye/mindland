@@ -4,7 +4,7 @@ import { ground } from '../shared/land.ts'
 import { frost, mist, moonAt, moonLight, moonPhase, rainAt, rainbow, snowfall, sunAt, wind, yearAt } from '../shared/seasons.ts'
 import { isFruit } from '../shared/finds.ts'
 import { design, standing } from '../shared/made.ts'
-import { type State } from '../shared/state.ts'
+import { type State, type View } from '../shared/state.ts'
 import { air, NO_MIRROR, UNDER, underAir, type Garden, type Quality } from './garden.ts'
 import { Wildlife } from './wildlife.ts'
 import { Wonders } from './wonders.ts'
@@ -23,6 +23,9 @@ import { Clothes } from './clothes.ts'
 import { WorkThings } from './workthings.ts'
 import { FellingView } from './felling.ts'
 import { GroundLive } from './ground-live.ts'
+import { OtherOne } from './other.ts'
+import { Sprout } from './sprout.ts'
+import { Trails } from './trails.ts'
 import { SCALE, EYE_HEIGHT, upright, type Raccoon } from './raccoon.ts'
 
 type V3 = [number, number, number]
@@ -93,7 +96,13 @@ export class Scene {
 
   /** The ground that he changed. */
   readonly ground: GroundLive
+  /** His paths, the other raccoon and the thick green of the moment that is shown. Each layer is made when it is there for the first time. */
+  next: View['next']
+  /** Makes a second body like his. */
+  another: () => Raccoon = () => { throw new Error('this page makes no second raccoon') }
+  #trails?: Trails; #sprout?: Sprout; #other?: OtherOne; #phone: boolean
   constructor(renderer: THREE.WebGLRenderer, raccoon: Raccoon, garden: Garden, q: Quality) {
+    this.#phone = !q.exact && q.reach < 400
     this.#garden = garden; this.ground = new GroundLive(garden)
     this.#meal.scale.setScalar(1 / SCALE)
     this.#meal.position.set(0, -0.06, 0.02)
@@ -248,6 +257,14 @@ export class Scene {
     this.#shadow.key = ''
   }
 
+  #nexts(s: State, now: number, camera: THREE.Camera) {
+    const n = this.next, made = <T extends { root: THREE.Object3D }>(o: T) => { this.scene.add(o.root); return o }
+    if (n?.trails) this.#trails ??= made(new Trails(this.#garden.made.materials))
+    if (n?.sprout) this.#sprout ??= made(new Sprout(this.#garden.made.materials))
+    if (n?.other) this.#other ??= made(new OtherOne(this.#garden.made.materials, () => this.another()))
+    this.#trails?.update(n?.trails, camera, this.#phone); this.#sprout?.update(n?.sprout, camera, this.#phone); this.#other?.update(n?.other, s, now, camera, this.#phone)
+  }
+
   /** all: a picture of another place or for his eyes. Nothing in it may come later. */
   update(s: State, now: number, dt: number, camera: THREE.Camera, all = false) {
     showBeds(!!s.dug)
@@ -283,6 +300,7 @@ export class Scene {
     air.year.value.z = wind(now, s); air.year.value.w = frost(now, s)
     this.#wild.update(s, now, camera)
     this.#wonders.update(s, now, camera)
+    this.#nexts(s, now, camera)
     this.#falling.update(s, now, camera, this.#r.domElement.height / 2)
     const y = yearAt(now, s), snow = snowfall(now, s), fog = mist(now, s), warm = y.warm + (y.swing - 6), blows = air.year.value.z
     this.#aloft.update({ sun: this.#sunUp, grey: this.#grey, rain: wet, snow, mist: fog, warm, wind: blows }, now, this.#beat.sec, camera, this.#r.domElement.height / 2, () => this.#garden.land.water(camera.position.x, camera.position.z, 62), this.#asHim)

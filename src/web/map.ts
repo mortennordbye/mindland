@@ -1,14 +1,16 @@
 import { standing, woodsNow, type Pt } from '../shared/land.ts'
 import { thingsOf, walkedOn, type Been, type Thing } from '../shared/past.ts'
 import { yearAt } from '../shared/seasons.ts'
-import { poseAt, type State } from '../shared/state.ts'
+import { poseAt, type State, type View } from '../shared/state.ts'
 import { typing } from './keys.ts'
 import { open as openIn, places as placesOf, seenOf, type Named } from './known.ts'
 import { FINE, WIDE, type Tile } from './worker.ts'
 import { changes } from './ground.ts'
+import { drawOnMap as drawOther } from './other.ts'
+import { drawOnMap as drawTrails } from './trails.ts'
 
 /** What the map shows: a state, its time, where he walked on that day, and the squares where he walked before. */
-export type Shown = { s: State; now: number; way: () => Pt[][]; been: Been }
+export type Shown = { s: State; next?: View['next']; now: number; way: () => Pt[][]; been: Been }
 type Area = { x: number; z: number; across: number } // the middle, and the metres from side to side
 export type LandMap = { tick(): void; picture(c: HTMLCanvasElement, things: Record<string, Thing[]>, area: Area, him?: Pt): void; ready: Promise<void> }
 type Make = (how: 'fine' | 'wide', i: number, j: number) => Promise<Tile>
@@ -181,9 +183,9 @@ export function openMap(o: { tile: Make; shown(): Shown | undefined; wet(): Pt[]
 
   /** The quiet part: ground, things, names. It is drawn again only when one of them is new. */
   function still(c: HTMLCanvasElement, v: Shown, size: number, names: boolean, a: Area) {
-    const s = v.s, snow = Math.round(yearAt(v.now, s).snow * 5) / 5, pools = o.wet(), places = placesOf(s), all = thingsOf(s), known_ = known && seenOf(s) ? openIn(s, walkedOn(v.been, v.way()), a) : null, mist_ = known_?.open ?? null
+    const { trails, other } = v.next ?? {}, s = v.s, snow = Math.round(yearAt(v.now, s).snow * 5) / 5, pools = o.wet(), places = placesOf(s), all = thingsOf(s), known_ = known && seenOf(s) ? openIn(s, walkedOn(v.been, v.way()), a) : null, mist_ = known_?.open ?? null
     if (known_?.more) more = true
-    const key = JSON.stringify([size, a, land.fresh, snow, all, places.map(p => [p.name, p.at]), mist_, changes.version, pools.length])
+    const key = JSON.stringify([size, a, land.fresh, snow, all, places.map(p => [p.name, p.at]), mist_, changes.version, pools.length, trails?.key, other?.known && other.camp])
     if (had.get(c) === key) return
     had.set(c, key)
     c.width = c.height = size
@@ -193,6 +195,9 @@ export function openMap(o: { tile: Make; shown(): Shown | undefined; wet(): Pt[]
     const spot = ([a, b]: Pt, colour: string) => { const [u, w] = to([a, b]); if (u < 0 || w < 0 || u > size || w > size) return; x.fillStyle = colour; x.fillRect(u - wide / 2, w - wide / 2, wide, wide) }, wide = Math.max(1, 0.5 * k + 1) // where he worked in the ground: brown earth, and grey where something lies on it
     changes.each((a, b, laid) => spot([a, b], laid ? '#a9a59b' : '#80633f'))
     for (const p of pools) spot(p, '#457782') // the water that a wall of earth holds back stands over its banks
+    const px = (a: number, b: number): [number, number] => to([a, b])
+    if (trails) drawTrails(x, trails, px)
+    if (other?.known) drawOther(x, other, px) // before that only who flies there finds her
     things(x, k, to, all)
     if (mist_) mist(x, size, a, mist_)
     const home = homeOf(places)
@@ -221,7 +226,7 @@ export function openMap(o: { tile: Make; shown(): Shown | undefined; wet(): Pt[]
     const v = o.shown()
     if (!v) return
     last = t; land.trees()
-    const p = poseAt(v.s, v.now), key = `${p.x.toFixed(1)},${p.z.toFixed(1)},${p.heading.toFixed(1)},${sheet.open},${known},${land.fresh},${Math.floor(v.now / 1_200_000)}`
+    const p = poseAt(v.s, v.now), key = `${p.x.toFixed(1)},${p.z.toFixed(1)},${p.heading.toFixed(1)},${sheet.open},${known},${land.fresh},${Math.floor(v.now / 1_200_000)},${v.next?.trails?.key},${v.next?.other?.known}`
     if (!at && !more && key === was && v.s.built === state?.built && v.s.activity === state.activity) return // the rest of a state from the stream is new with it
     was = key; state = v.s; more = false
     const can = !!seenOf(v.s)

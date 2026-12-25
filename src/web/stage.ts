@@ -70,7 +70,7 @@ export function openStage(o: { renderer: THREE.WebGLRenderer; land: Scene; garde
       cam.lookAt(look); cam.updateMatrixWorld()
       o.garden.made.page(v.page?.title ?? null)
       o.pieces.him = [p.x, p.z]
-      o.land.ground.take(v.ground)
+      o.land.ground.take(v.ground); o.land.next = v.next
       o.land.update(v.state, now, fresh ? 100 : dt, cam)
       o.renderer.shadowMap.needsUpdate ||= fresh
       fresh = false

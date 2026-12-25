@@ -67,8 +67,10 @@ let told: View['ground'] // the world says all of it when the contact begins, an
 let first: View | undefined, take: ((v: View) => void) | undefined, contact = (_: boolean) => {}
 if (!eyes) stream('news?kinds', { message: d => { const v = JSON.parse(d) as View; learn(v.kinds); if (v.ground) told = v.ground; else if (told) v.ground = told; keepPlace(v.state.activity, v.place); if (!openLand(v.state)) return location.reload(); if (take) take(v); else first = v } }, ok => { if (ok) told = undefined; contact(ok) })
 const [garden, body] = await Promise.all([Garden.load(quality, pieces), file('raccoon.bin', 0, 0)])
+const bare = body.slice(0) // a body changes the numbers that it is made from
 const raccoon = new Raccoon(body, eyes ? 2 : phone ? 14 : 22)
 const land = new Scene(renderer, raccoon, garden, quality)
+land.another = () => new Raccoon(bare.slice(0), eyes ? 2 : phone ? 8 : 14)
 await loaded(); far(90)
 
 if (eyes) {
@@ -84,7 +86,7 @@ if (eyes) {
     if (!openLand(v.state)) throw new Error('this is another world')
     await pieces.ready(v.state.x, v.state.z, quality.reach)
     garden.made.page(v.page?.title ?? null)
-    land.ground.take(v.ground)
+    land.ground.take(v.ground); land.next = v.next
     land.eyes(v.state, v.now, camera)
     const picture = renderer.domElement.toDataURL('image/jpeg', 0.82)
     well()
@@ -161,14 +163,14 @@ if (eyes) {
     cam.position.set(px, Math.max(y, height(px, pz)) + 0.36 * away, pz); cam.lookAt(x, y + 0.09 * away, z); cam.updateMatrixWorld()
     renderer.setPixelRatio(1); renderer.setSize(c.width, c.height, false)
     garden.made.page(v.page?.title ?? null)
-    land.ground.take(v.ground)
+    land.ground.take(v.ground); land.next = v.next
     land.update(v.state, v.now, 100, cam, true)
     renderer.shadowMap.needsUpdate = true
     renderer.render(land.scene, cam)
     c.getContext('2d')!.drawImage(renderer.domElement, 0, 0, c.width, c.height)
     settle = true
   }
-  const atNow = () => { const v = past.now ?? view; return v && { s: v.state, now: past.now ? v.now : Date.now() + skew, way: past.way, been: past.been } }, flyTo = (x: number, z: number) => { if (!fly.on) { orbit.enabled = false; fly.start(); setFollow(false) } fly.to(x, z) }
+  const atNow = () => { const v = past.now ?? view; return v && { s: v.state, next: v.next, now: past.now ? v.now : Date.now() + skew, way: past.way, been: past.been } }, flyTo = (x: number, z: number) => { if (!fly.on) { orbit.enabled = false; fly.start(); setFollow(false) } fly.to(x, z) }
   const map = openMap({ tile: (how, i, j) => pieces.tile(how, i, j), shown: atNow, wet: () => land.ground.wet, fly: flyTo, back: () => setFollow(true) })
   setInterval(openThings({ map, shown: atNow, fly: flyTo }), 500)
   setInterval(openHowMade({ shown: atNow, areas: () => (past.now ?? view)?.ground?.areas }), 2000)
@@ -296,7 +298,7 @@ if (eyes) {
     const then = past.frame(dt), v = then?.view ?? view, now = then?.now ?? Date.now() + skew, by = then ? 0 : shift
     // Light uses the shifted time, the body the real one.
     pieces.him = [raccoon.root.position.x, raccoon.root.position.z]
-    land.ground.take(v.ground)
+    land.ground.take(v.ground); land.next = v.next
     land.update(by ? shiftState(v, by) : v.state, now + by, then?.fresh || settle ? 100 : dt * (then?.rate ?? 1), camera)
     goal.copy(raccoon.root.position).y += 0.8
     const a = v.state.activity, walks = a.kind === 'walk'
