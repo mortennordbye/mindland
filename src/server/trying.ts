@@ -341,7 +341,7 @@ export class Trying {
     if (ash && (what === 'charcoal' || (!what && !this.#sources().length))) return ash.until > now ? 'The fire burns. It is too hot to touch.' : take('charcoal', ash.coal!, () => { s.fires = s.fires.map(f => (f === ash ? { ...f, coal: ash.coal! - many! } : f)) })
     const row = this.#ripe(what)
     if (row >= 0) { const r = s.rows[row]!, n = 4 + Math.round(3 * (r.size ?? 0)); let rest = 0; const says = take(r.what!, n, () => { s.rows = s.rows.map((o, i) => (i === row ? null : o)); this.#lay('seeds', 1); if ((rest = n - many!) > 0) this.#lay(r.what!, rest) }); return rest ? `${says} ${big(some(rest, r.what!))} ${rest > 1 ? 'lie' : 'lies'} on the ground beside you.` : says }
-    const src = this.#sources(what)[0]
+    const full = what === 'fish' && !!this.#b.grown?.feels && this.heaps().some(h => h.has.fish && s.built.some(b => b.id === h.in && isTrap(b))), src = full ? undefined : this.#sources(what)[0] // with his drive the fish in his trap come before those that still swim
     if (src?.what === 'fish') return this.#fish(src.id)
     if (what === 'fish' && !src && !this.have().fish && this.play.tiny()) return this.play.tiny()
     if (src) { const o = this.#goAt(src); if (!src.lie) this.#b.face(src.at); return take(src.what, o.n, () => o.took(many!), o.slow, 0, damp(now, s)) }

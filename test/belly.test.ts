@@ -169,3 +169,10 @@ test('a meal while he is ill already is written down, and the one that makes him
 test('a start alone leaves nothing waiting for the disk', t => {
   const { w, dir } = world(t), file = join(dir, 'feels.json'); trap(w); w.save(); w.stop(); rmSync(file); const again = new World(dir); again.stop(); assert(!waits(file))
 })
+
+test('the fish in his trap come before those that swim there, and an empty trap leaves all as it is', t => {
+  const wild = SOURCES.filter(o => o.what === 'fish').flatMap(o => [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].flatMap(i => [0.6, 1, 1.4].map((r): Pt => [o.at[0] + Math.cos(i * 0.52) * r, o.at[1] + Math.sin(i * 0.52) * r]))).find(p => !blocked(...p) && waterNear(...p, 1.4)); assert(wild)
+  const water = waterNear(...wild, 1.4)!, run = (grow: boolean, n: number) => { const { w } = world(t, grow), b = trap(w); Object.assign(b, { x: water[0], z: water[1] }); w.state.carry = {}; stand(w, wild); fish(w, b, n); const says = w.making.tries.gather('fish'), kind = w.state.activity.kind; settle(t, w); const left = w.state.heaps.find(h => h.in === b.id)?.has.fish?.n ?? 0, has = w.state.carry.fish?.n; w.stop(); t.mock.timers.reset(); return { says, kind, left, has } }
+  const full = run(true, 2); assert.deepEqual([full.kind, full.left, full.has], ['gather', 0, 2], full.says)
+  const empty = run(true, 0), before = run(false, 0); assert.deepEqual(empty, before); assert.equal(empty.kind, 'try'); assert.deepEqual([run(false, 2).kind, run(false, 2).left], ['try', 2], 'without his drive as before')
+})
