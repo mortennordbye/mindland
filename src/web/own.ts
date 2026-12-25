@@ -2,12 +2,11 @@ import * as THREE from 'three'
 import { stuff, type Have } from '../shared/craft.ts'
 import { hash, type Built } from '../shared/made.ts'
 import { does, partsIn } from '../shared/own.ts'
-import { piece } from './goods.ts'
+import { piece, tieColour } from './goods.ts'
 import { turned, type Parts, type V3 } from './parts.ts'
 
 const H = Math.PI / 2, MOST = 9 // of one kind that one can see
 const TIES = new Set(['vine', 'rope']), WISPS = new Set(['grass', 'reed'])
-const tieColour = (h: Have) => (h.vine ? 0x5d6b34 : h.rope ? 0xb59a6c : h.resin ? 0xb87a20 : 0xa39a55)
 const lengthOf = (k: string) => (k === 'pole' ? 1.7 : k === 'log' ? 1.1 : k === 'spear' ? 1.27 : k === 'digging stick' ? 0.9 : k === 'board' ? 0.95 : 0.75)
 const isLong = (k: string) => ['stick', 'pole', 'log', 'board', 'spear', 'digging stick', 'stone axe'].includes(k)
 const isBroad = (k: string) => !isLong(k) && (!!stuff(k).leafy || k === 'bark') && !stuff(k).food
@@ -17,12 +16,12 @@ const isBroad = (k: string) => !isLong(k) && (!!stuff(k).leafy || k === 'bark') 
  * Its number chooses the rest, so that each one is different and always looks the same. It stands on y 0.
  */
 export function ownThing(o: Parts, b: Built) {
-  const h = partsIn(b), d = does(b), kind = hash(`${b.id} form`) % 3, tie = tieColour(h), all: string[] = Object.entries(h).flatMap(([k, n]) => (TIES.has(k) ? [] : Array.from({ length: Math.min(MOST, n) }, () => k)))
+  const h = partsIn(b), d = does(b), kind = hash(`${b.id} form`) % 3, tie = tieColour(['vine', 'rope', 'resin'].find(k => h[k]) ?? ''), all: string[] = Object.entries(h).flatMap(([k, n]) => (TIES.has(k) ? [] : Array.from({ length: Math.min(MOST, n) }, () => k)))
   const long = all.filter(isLong).sort((a, b) => lengthOf(b) - lengthOf(a)), broad = all.filter(isBroad), rest = all.filter(k => !isLong(k) && !isBroad(k)), bends = Object.entries(h).reduce((n, [k, m]) => n + (TIES.has(k) ? m : 0), 0)
   let count = 0
   const put = (k: string, p: V3, r: V3 = [0, 0, 0], size = 1) => { const m = turned(p, r); if (size !== 1) m.multiply(new THREE.Matrix4().makeScale(size, size, size)); o.at(m, () => piece(o, k, count++)) }
   /** What goes round and holds: some turns side by side. at: the middle, r: how wide, turn: which way it goes round. */
-  const band = (p: V3, r: number, turn: V3 = [H, 0, 0], n = 3) => { for (let i = 0; i < n; i++) { const g = new THREE.TorusGeometry(r * o.rr(0.95, 1.06), 0.0075, 5, 18).translate(0, 0, (i - (n - 1) / 2) * 0.015); o.plain(g, tie, p, [turn[0] + o.rr(-0.12, 0.12), turn[1] + o.rr(-0.12, 0.12), turn[2]]) } }
+  const band = (p: V3, r: number, turn: V3 = [H, 0, 0], n = 3) => { const way = new THREE.Vector3(0, 0, 1).applyEuler(new THREE.Euler(...turn)); o.lash(p, way.toArray() as V3, null, r, r, tie, n) }
   /** A thin line that something hangs on. */
   const line = (a: V3, l: number) => o.plain(new THREE.CylinderGeometry(0.0045, 0.0045, l, 5), tie, [a[0], a[1] - l / 2, a[2]])
   const hung = (what: string[], y: number, r: number) => what.forEach((k, i) => { const a = i * 2.4 + kind, l = 0.12 + 0.07 * (i % 3), at: V3 = [Math.cos(a) * r, y, Math.sin(a) * r]; line(at, l); put(k, [at[0], y - l - 0.05, at[2]], [0, a, 0], 0.8) })
@@ -78,7 +77,11 @@ export function ownThing(o: Parts, b: Built) {
       if (long.length > 2 && !broad.length && ['log', 'board'].includes(long[0]!)) { // side by side, with two lines round them
         const w = long[0] === 'log' ? 0.185 : 0.16, y = long[0] === 'log' ? 0 : 0.03, wide = (long.length * w) / 2
         long.forEach((k, i) => put(k, [o.rr(-0.05, 0.05), y, (i + 0.5) * w - wide], [0, o.rr(-0.03, 0.03), 0]))
-        for (const x of [-0.32, 0.32]) for (let j = 0; j < 3; j++) o.plain(new THREE.CapsuleGeometry(0.009, wide * 2 - 0.05, 3, 6), tie, [x + j * 0.022, y + (long[0] === 'log' ? 0.196 : 0.036), 0], [H, 0, 0])
+        const r = long[0] === 'log' ? 0.1 : 0.022
+        for (const x of [-0.32, 0.32]) for (let j = 0; j < 3; j++) { // over each one and down into the gaps, and under them on the way back
+          const pts: THREE.Vector3[] = []; for (const way of [1, -1]) for (let i = 0; i <= long.length * 4; i++) { const z = way * ((i / 4) * w - wide), t = Math.abs(((i / 4) % 1) - 0.5) * 2; pts.push(new THREE.Vector3(x + j * 0.02 + 0.004 * Math.sin(i + j), y + (long[0] === 'log' ? 0.095 : 0.015) + way * (r + 0.006 - (long[0] === 'log' ? 0.045 : 0) * t ** 3), z)) }
+          o.plain(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true), pts.length * 2, 0.008, 4, true), tie)
+        }
       } else if (kind === 1 && long.length > 2 && !broad.length) { // a thick bundle
         long.forEach((k, i) => { const a = i * 2.4, q = (k === 'log' ? 0.1 : k === 'pole' ? 0.05 : 0.026) * Math.sqrt(i); put(k, [o.rr(-0.04, 0.04), 0.11 + Math.sin(a) * q, Math.cos(a) * q], [o.rr(0, 3), 0, 0]) })
         for (const x of [-0.2, 0.2]) band([x, 0.12, 0], 0.035 + 0.026 * Math.sqrt(long.length), [0, H, 0], 3)

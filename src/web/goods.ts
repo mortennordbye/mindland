@@ -4,14 +4,63 @@ import { OVER } from '../shared/clothes.ts'
 import { stuff } from '../shared/craft.ts'
 import { clothPiece } from './clothes.ts'
 import { kindPiece, sizeOf } from './newkind.ts'
-import { BARK, DARK, GREY, LIGHT, turned, type Parts, type V3 } from './parts.ts'
+import { BARK, DARK, GREASY, GREY, LIGHT, turned, type Parts, type V3 } from './parts.ts'
 
-export const LEAF = [0x6f7a2c, 0x8a7a30, 0x5d6a28, 0x9a6c30, 0x77632a], FROND = [0x4c6b24, 0x5f7f2c, 0x3f5c20, 0x71803a], STRAW = [0xb3a05a, 0x9c9148, 0xc4ae6a, 0x8f8a44], REED = [0xa9985a, 0x8f8a4e, 0xbfa870]
+export const LEAF = [0x6f7a2c, 0x8a7a30, 0x5d6a28, 0x9a6c30, 0x77632a], FROND = [0x64892f, 0x739638, 0x567a2b, 0x7f9c42], STRAW = [0xb3a05a, 0x9c9148, 0xc4ae6a, 0x8f8a44], REED = [0xa9985a, 0x8f8a4e, 0xbfa870]
 const H = Math.PI / 2, ball = (r: number, a = 10, b = 7) => new THREE.SphereGeometry(r, a, b), rod = (a: number, b: number, h: number, n = 8) => new THREE.CylinderGeometry(a, b, h, n)
+/** The colour of what he ties with. */
+export const tieColour = (of: string) => (of === 'rope' || of === 'thread' ? 0xb59a6c : of === 'vine' ? 0x8c8650 : of === 'reed' ? 0xa9985a : of === 'bark' ? 0x7d5b3c : of === 'resin' ? 0xb87a20 : 0xa39a55)
+const mix = (a: number[], b: number[], k: number): V3 => [0, 1, 2].map(i => a[i]! + (b[i]! - a[i]!) * k) as V3
+/** A pot that two paws made: not quite round, with the marks of the fingers that went round it, and darker where the fire was. */
+function pot(o: Parts, colour: number, sooty = false) {
+  const g = turnedPot(1), a = g.attributes.position!, s = o.rnd() * 6, c = new THREE.Color(colour), own: V3[] = []
+  for (let i = 0; i < a.count; i++) {
+    const x = a.getX(i), y = a.getY(i), z = a.getZ(i), w = Math.atan2(z, x), k = 1 + 0.025 * Math.sin(w * 2 + s) + 0.012 * Math.sin(y * 130 + w), l = 0.9 + 0.16 * Math.sin(y * 120 + w * 2 + s) * Math.sin(w * 3 + s * 2)
+    a.setXYZ(i, x * k, y + 0.006 * Math.sin(w * 2 + s * 2) * (y > 0.15 ? 1 : 0), z * k)
+    own.push(mix([c.r * l, c.g * l, c.b * l], [0.05, 0.035, 0.028], sooty ? 0.75 * Math.max(0, 1 - y / 0.13) * (0.7 + 0.3 * Math.sin(w * 4 + s)) : 0))
+  }
+  g.computeVertexNormals(); o.painted(g, i => own[i]!)
+}
+const RIBS = 14
+/** A basket: strands that go in and out between upright ones, each row the other way, a thick rim and a handle of two strands. */
+function basket(o: Parts) {
+  const N = RIBS * 2, rows = 9, v: number[] = [], c: number[] = [], C = new THREE.Color(), at = (i: number, y: number, way: number): V3 => { const w = (i / N) * 6.2832, r = 0.117 + 0.05 * Math.sin((y / 0.17) * 1.25) + 0.0055 * way * (i % 2 ? 1 : -1); return [Math.cos(w) * r, y, Math.sin(w) * r] }
+  const quad = (a: V3, b: V3, d: V3, e: V3, up: number, low: number) => { v.push(...a, ...b, ...d, ...a, ...d, ...e); for (const k of [up, up, low, up, low, low]) c.push(C.r * k, C.g * k, C.b * k) }
+  for (let j = 0; j < rows; j++) for (let i = 0; i < N; i++) {
+    const y = 0.004 + j * 0.019, way = j % 2 ? 1 : -1, mid = y + 0.0095, top = y + 0.019, out = (p: V3): V3 => [p[0] * 1.045, p[1], p[2] * 1.045]; C.set(STRAW[(j * 3 + (i >> 1)) % 4]!).multiplyScalar(0.8 + 0.35 * ((i * 0.618 + j * 0.37) % 1))
+    const a = at(i, y, way), b = at(i + 1, y, way), d = out(at(i + 1, mid, way)), e = out(at(i, mid, way)); quad(a, b, d, e, 0.42, 1.12); quad(e, d, at(i + 1, top, way), at(i, top, way), 1.12, 0.5)
+  }
+  o.sheet(v, c); o.plain(new THREE.CircleGeometry(0.12, 16).rotateX(-H), 0x5b4c2c, [0, 0.012, 0])
+  for (const k of [0, 1]) { o.plain(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(Array.from({ length: 13 }, (_, i) => { const w = (i / 13) * 6.2832; return new THREE.Vector3(Math.cos(w) * (0.165 + 0.006 * Math.sin(w * 6 + k * 3.14)), 0.177 + 0.006 * Math.cos(w * 6 + k * 3.14), Math.sin(w) * (0.165 + 0.006 * Math.sin(w * 6 + k * 3.14))) }), true), 40, 0.0065, 4, true), k ? 0x8a7438 : 0xa39048)
+    o.plain(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(Array.from({ length: 11 }, (_, i) => { const w = (i / 10) * Math.PI; return new THREE.Vector3(Math.cos(w) * 0.162, 0.165 + Math.sin(w) * 0.15 + 0.004 * Math.sin(w * 9 + k * 3.14), 0.006 * Math.cos(w * 9 + k * 3.14)) })), 26, 0.006, 4), k ? 0x8a7438 : 0xa39048) }
+}
+/** A fish: dark over its back, pale below, with fins, gills and a tail that is cut in. */
+function fish(o: Parts) {
+  const L = 14, S = 10, v: number[] = [], index: number[] = [], own: V3[] = [], high = (t: number) => 0.046 * Math.sin(Math.PI * Math.min(1, t * 0.86 + 0.14)) ** 0.75 * (t < 0.12 ? 0.45 + t * 4.6 : 1) + 0.006, s = o.rnd() * 6
+  for (let i = 0; i <= L; i++) for (let j = 0; j < S; j++) {
+    const t = i / L, w = (j / S) * 6.2832, h = high(t), up = Math.sin(w), side = Math.cos(w), bar = 0.5 + 0.5 * Math.sin(t * 34 + s + up)
+    v.push(0.15 - t * 0.28, 0.03 + side * h * 0.5, up * h) // it lies on its side: the back is to +z
+    own.push(mix(mix([0.5, 0.52, 0.47], [0.36, 0.43, 0.42], THREE.MathUtils.smoothstep(up, -0.6, 0.1)), [0.075, 0.105, 0.085], THREE.MathUtils.smoothstep(up + 0.25 * bar, 0.25, 0.8)).map(k => k * (0.86 + 0.24 * bar) * (Math.abs(t - 0.24) < 0.03 ? 0.45 : 1)) as V3)
+  }
+  for (let i = 0; i < L; i++) for (let j = 0; j < S; j++) { const a = i * S + j, b = i * S + ((j + 1) % S); index.push(a, a + S, b, b, a + S, b + S) }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((v.length / 3) * 2), 2)); g.setIndex(index); g.computeVertexNormals(); o.painted(g, i => own[i]!, [0, 0, 0], [0, 0, 0], 'plain', GREASY)
+  const fin = (pts: V3[], k: number): void => { const f: number[] = [], c: number[] = []; for (let i = 1; i < pts.length - 1; i++) { f.push(...pts[0]!, ...pts[i]!, ...pts[i + 1]!); c.push(0.12 * k, 0.12 * k, 0.09 * k, 0.33 * k, 0.29 * k, 0.21 * k, 0.33 * k, 0.29 * k, 0.21 * k) } o.with(() => o.sheet(f, c, [0, 0, 0], [0, 0, 0], false, 0.6)) }
+  fin([[-0.115, 0.03, 0], [-0.205, 0.034, 0.055], [-0.178, 0.03, 0.004], [-0.2, 0.026, -0.05]], 1.1); fin([[0.03, 0.03, 0.038], [0.0, 0.034, 0.074], [-0.045, 0.03, 0.062], [-0.055, 0.03, 0.036]], 0.9); fin([[-0.03, 0.03, -0.036], [-0.05, 0.026, -0.062], [-0.075, 0.03, -0.03]], 0.9); fin([[0.05, 0.05, -0.008], [0.012, 0.06, -0.03], [0.014, 0.055, 0.004]], 1.2)
+  for (const k of [-1, 1]) o.with(() => { o.plain(ball(0.0085, 7, 5), 0xb9a86a, [0.118, 0.03 + k * 0.0125, 0.008]); o.plain(ball(0.0055, 6, 4), 0x080808, [0.12, 0.03 + k * 0.0165, 0.008]) })
+}
 const turnedPot = (s: number) => new THREE.LatheGeometry([[0, 0], [0.09, 0.005], [0.14, 0.06], [0.15, 0.13], [0.12, 0.2], [0.135, 0.22], [0.12, 0.22], [0.1, 0.2], [0.13, 0.13], [0.08, 0.03], [0, 0.02]].map(([x, y]) => new THREE.Vector2(x! * s, y! * s)), 18)
-/** A frond: a stem with small leaves on both sides, bent down at its end. */
-function frond(o: Parts, l: number, colours: number[]) {
-  o.leaves(18, i => { const t = i / 18, s = i % 2 ? 1 : -1, w = 0.13 * Math.sin(0.3 + t * 2.6); return { p: [s * w * 0.55, 0.05 + 0.1 * Math.sin(t * 2.6), (t - 0.5) * l], r: [0.2, s * 1.15, s * 0.2], s: w * 1.35 } }, colours, false)
+/** What the colour of a fern becomes when it dries: the green goes, and brown stays. */
+export const DRIED: V3 = [1.25, 0.46, 0.75]
+/** One leaf of a fern: a stem with pairs of narrow leaflets, long in the middle and short at the tip, and bent down at its end. It begins at 0 and goes along z. n: pairs. */
+export function frond(o: Parts, l: number, colours: number[], n = 13, p: V3 = [0, 0, 0], r: V3 = [0, 0, 0], weak = false) {
+  const v: number[] = [], c: number[] = [], C = new THREE.Color(colours[Math.floor(o.rnd() * colours.length)]!), k = o.rr(0.85, 1.12), side = o.rr(-0.05, 0.05) * l, at = (t: number): V3 => [side * t * t, 0.22 * l * (Math.sin(t * 2.3) * 0.55), t * l], tri = (a: V3, b: V3, d: V3, m: number[]) => { v.push(...a, ...b, ...d); for (const q of m) c.push(C.r * k * q, C.g * k * q, C.b * k * q) }
+  if (o.dry) { const { to, k } = o.dry, l = 0.3 * C.r + 0.6 * C.g + 0.1 * C.b; C.lerp(new THREE.Color(to[0] * l, to[1] * l, to[2] * l), k) }
+  for (let i = 0; i < n; i++) {
+    const t = 0.13 + (0.85 * i) / n, long = l * 0.3 * Math.sin(Math.min(1, 0.32 + t * 0.95) * 2.75) ** 0.8 * (1 - 0.72 * t * t) + 0.01, a = at(t), b = at(Math.min(1, t + 0.86 / n)), e = at(Math.min(1.02, t + 0.12))
+    for (const s of [-1, 1]) tri(a, b, [e[0] + s * long, e[1] - 0.22 * long + 0.01 * (i % 2), e[2]], [0.5, 0.62, 1.12])
+  }
+  const w = 0.008 * l + 0.002, a = at(0), m = at(0.5), z = at(1); tri([a[0] - w, a[1] + 0.003, a[2]], [a[0] + w, a[1] + 0.003, a[2]], [m[0], m[1] + 0.004, m[2]], [0.75, 0.75, 0.9]); tri([m[0] - w * 0.7, m[1] + 0.004, m[2]], [m[0] + w * 0.7, m[1] + 0.004, m[2]], z, [0.9, 0.9, 1.2])
+  o.sheet(v, c, p, r, weak, 0.7)
 }
 /** A thin strip of wood that rolled up when it was cut. */
 function curl(o: Parts, p: V3, r: V3, colour: number) {
@@ -39,16 +88,16 @@ export function axeHead(): THREE.BufferGeometry {
 }
 /** One piece of a stuff, on the ground at 0. Long ones lie along x. */
 /** What is dry is browner and duller than what is fresh. */
-const DRY: Record<string, V3> = { fish: [1.15, 0.72, 0.42], herbs: [1.1, 0.98, 0.55], mushrooms: [0.95, 0.68, 0.45], berries: [0.75, 0.38, 0.42], fruit: [1.05, 0.5, 0.32] }
+export const DRY: Record<string, V3> = { fish: [1.15, 0.72, 0.42], herbs: [1.1, 0.98, 0.55], mushrooms: [0.95, 0.68, 0.45], berries: [0.75, 0.38, 0.42], fruit: [1.05, 0.5, 0.32] }
 function one(o: Parts, what: string, i: number) {
   if (what[0] === '~') return kindPiece(o, what, i)
   switch (what) {
     case 'stick': o.branch(0.018, 0.75, [-0.37, 0.02, 0], BARK, [0, 0, -H]); break
     case 'pole': o.branch(0.042, 1.7, [-0.85, 0.045, 0], BARK, [0, 0, -H]); break
-    case 'log': o.branch(0.095, 1.1, [-0.55, 0.095, 0], BARK, [0, 0, -H], 0); for (const s of [-1, 1]) o.plain(new THREE.CircleGeometry(s > 0 ? 0.079 : 0.093, 14), 0xc79a62, [s * 0.552, 0.095, 0], [0, s * H, 0]); break
+    case 'log': o.branch(0.095, 1.1, [-0.55, 0.095, 0], BARK, [0, 0, -H], 0); break
     case 'board': o.board(0.95, 0.028, 0.15, [0, 0.015, 0], LIGHT); break
     case 'leaves': o.leaves(16, () => ({ p: [o.rr(-0.16, 0.16), o.rr(0.01, 0.1), o.rr(-0.16, 0.16)], r: [o.rr(-0.7, 0.7), o.rr(0, 6), o.rr(-0.7, 0.7)], s: 0.12 }), LEAF, false); break
-    case 'fern': frond(o, 0.55, FROND); break
+    case 'fern': for (const s of [0, 1]) frond(o, 0.6 - 0.08 * s, FROND, 13, [0.05 * s, 0.02 + 0.02 * s, -0.3], [0, 0.22 * (s ? 1 : -1), 0]); break
     case 'grass': case 'reed': o.thatch(0.1, what === 'reed' ? 0.95 : 0.55, [what === 'reed' ? -0.47 : -0.27, 0.03, 0], [-H, 0, H], what === 'reed' ? REED : [0x7f9a3c, 0x9aa04a, 0x6c8a34], 12); break
     case 'bark': o.bark(0.24, 0.5, [0, 0.012, 0], [-H, 0, H], [0.95, 0.68, 0.5], false); break
     case 'vine': case 'rope': { const c = what === 'rope' ? 0xb59a6c : 0x5d6b34; for (let j = 0; j < 3; j++) o.plain(new THREE.TorusGeometry(0.1 + j * 0.013, what === 'rope' ? 0.011 : 0.008, 5, 20), c, [0, 0.012 + j * 0.013, 0], [H, 0, j]); break }
@@ -66,19 +115,16 @@ function one(o: Parts, what: string, i: number) {
     case 'herbs': bunch(o); break
     case 'grubs': for (let j = 0; j < 3; j++) o.plain(ball(0.012, 6, 5), 0xe9dfc4, [(j - 1) * 0.017, 0.011, 0.005 * (j % 2)]); break
     case 'seeds': for (let j = 0; j < 10; j++) o.plain(ball(0.008, 5, 4), 0xc8ab6a, [Math.cos(j * 2.4) * 0.006 * j, 0.008, Math.sin(j * 2.4) * 0.006 * j]); break
-    case 'fish': o.plain(ball(1, 14, 9).scale(0.15, 0.03, 0.045), 0x8a9aa0, [0, 0.03, 0]); o.plain(new THREE.ConeGeometry(0.05, 0.08, 4).scale(1, 1, 0.25), 0x74858c, [-0.17, 0.03, 0], [H, 0, -H]); o.plain(ball(0.008, 6, 5), 0x111111, [0.11, 0.045, 0.02]); break
+    case 'fish': fish(o); break
     case 'sharp stone': o.stone(0.065, [0, 0.02, 0], 0.3, [0.5, 0.5, 0.54], false); break
     case 'old knife': o.plain(new THREE.BoxGeometry(0.13, 0.006, 0.026), 0x7d7f80, [0.075, 0.012, 0]); o.plain(new THREE.CapsuleGeometry(0.013, 0.08, 3, 8), 0x4a2f1c, [-0.045, 0.013, 0], [0, 0, H]); break
     case 'axe head': o.plain(axeHead(), 0x7a4526, [0, 0.028, 0], [H, 0, 0]); break
     case 'stone axe': tool(o, what, turned([-0.3, 0.03, 0], [0, 0, -H])); break
     case 'digging stick': case 'spear': tool(o, what, turned([-0.45, 0.03, 0], [0, 0, -H])); break
-    case 'basket': {
-      for (let j = 0; j < 7; j++) o.plain(new THREE.TorusGeometry(0.12 + 0.007 * j, 0.013, 5, 22), STRAW[j % 4]!, [0, 0.015 + j * 0.024, 0], [H, 0, 0])
-      o.plain(new THREE.CircleGeometry(0.13, 18).rotateX(-H), 0x6b5a34, [0, 0.012, 0]); o.plain(new THREE.TorusGeometry(0.15, 0.009, 5, 18, Math.PI), 0x8a7438, [0, 0.17, 0]); break
-    }
-    case 'soft pot': o.plain(turnedPot(1), 0x7a5a42); break
-    case 'dry pot': o.plain(turnedPot(1), 0xa98a6a); break
-    case 'pot': o.plain(turnedPot(1), 0x8f4a2c); break
+    case 'basket': basket(o); break
+    case 'soft pot': pot(o, 0x7a5a42); break
+    case 'dry pot': pot(o, 0xa98a6a); break
+    case 'pot': pot(o, 0x8f4a2c, true); break
     case 'charcoal': o.stone(0.035, [0, 0.02, 0], 0.6, [0.1, 0.1, 0.1], false); break
     case 'berry colour': o.plain(ball(1, 12, 6).scale(0.05, 0.012, 0.05), 0x6d1230, [0, 0.01, 0]); break
     case 'carrots': o.plain(new THREE.ConeGeometry(0.025, 0.16, 9), 0xe2701f, [0, 0.026, 0], [0, 0, H]); o.plain(new THREE.ConeGeometry(0.02, 0.1, 5), 0x4f8a2e, [0.12, 0.03, 0], [0, 0, -H]); break
@@ -95,7 +141,7 @@ function one(o: Parts, what: string, i: number) {
 /** A tool that stands on the end of its handle, along y. */
 export function tool(o: Parts, what: string, at = new THREE.Matrix4()) {
   o.at(at, () => {
-    if (what === 'stone axe') { o.branch(0.017, 0.62, [0, 0, 0], DARK); o.stone(0.085, [0.045, 0.52, 0], 0.55, [0.5, 0.5, 0.55], false); for (let j = 0; j < 4; j++) o.plain(new THREE.TorusGeometry(0.024, 0.006, 5, 12), 0xb59a6c, [0, 0.47 + j * 0.03, 0], [H + 0.3 * (j % 2 ? 1 : -1), 0, 0]) }
+    if (what === 'stone axe') { o.branch(0.017, 0.62, [0, 0, 0], DARK); o.stone(0.085, [0.045, 0.52, 0], 0.55, [0.5, 0.5, 0.55], false); o.lash([0.012, 0.52, 0], [0, 1, 0], [1, 0, 0], 0.024, 0.036, 0xb59a6c, 3) }
     else if (what === 'digging stick') { o.branch(0.02, 0.85, [0, 0.08, 0], BARK); o.plain(new THREE.ConeGeometry(0.018, 0.11, 7), 0xb08a5e, [0, 0.04, 0], [Math.PI, 0, 0]) }
     else if (what === 'spear') { o.branch(0.016, 1.15, [0, 0, 0], BARK); o.plain(new THREE.ConeGeometry(0.03, 0.12, 4).scale(1, 1, 0.4), 0x55565c, [0, 1.2, 0]) }
     else if (what === 'stone') o.stone(0.07, [0, 0, 0], 0.8)
