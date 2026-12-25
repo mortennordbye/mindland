@@ -599,6 +599,7 @@ export class World extends EventEmitter {
     const done = this.#waiting
     this.#waiting = undefined
     done?.()
+    this.emit('free')
   }
 
   /**
@@ -640,7 +641,7 @@ export class World extends EventEmitter {
     if (this.alone) {
       this.here()
       const a = s.activity
-      if (a.kind === 'eat' || a.kind === 'drink' || a.kind === 'wash' || a.kind === 'toilet') { this.habits.ends(); a.until = now; this.#finish(); return } // what he has in his mouth he swallows first
+      if (a.kind !== 'walk' && a.kind !== 'rest' && a.kind !== 'idle' && a.kind !== 'sleep') { this.habits.ends(); a.until = now; this.#finish(); return } // what he has in his mouth he swallows first, and what he takes is in his paws: it is not where it was any more
       this.habits.leave()
       s.activity = { kind: 'idle', start: now }
       for (const [i, f] of Object.entries(s.wild.flushed)) if (f[1] > now) delete s.wild.flushed[+i] // he does not come that way now

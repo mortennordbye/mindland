@@ -226,6 +226,16 @@ test('a strong habit does it without a thought, and he hears what was there', t 
   assert(!l.w.alone); assert.deepEqual([l.has(b, 'fish'), l.paws('fish')], [0, 2]); assert.equal(fair(l.w.habits.tell()), 'Your legs took you to your fish trap, as on most mornings. A fish trap. Some fish are in it. You have 2 fish now.')
 })
 
+test('a voice or his own act comes while his body takes the fish: they are in his paws, and not lost', t => {
+  for (const by of ['voice', 'act']) {
+    const l = life(t), b = trap(l); l.knows(b, WAY); l.away(); l.put(b, 'fish', 3); l.carry({}); starts(l, b)
+    for (let i = 0; i < 900 && l.s().activity.kind !== 'gather'; i++) t.mock.timers.tick(200)
+    assert.equal(l.has(b, 'fish'), 0); if (by === 'voice') l.w.hear('Hello?', 'Bo'); else l.w.mine()
+    assert(!l.w.alone); assert.equal(l.s().activity.kind, 'idle'); assert.equal(l.paws('fish'), 3, by); assert.match(l.w.habits.tell(), /You have 3 fish now/); assert(l.s().events.some(e => e.text === 'Gathered 3 fish'))
+    l.w.stop(); t.mock.timers.reset()
+  }
+})
+
 test('the program stops in the middle: each fish is there once, and after the start nothing goes on by itself', t => {
   const l = life(t), b = trap(l); l.knows(b, WAY); l.away(); l.put(b, 'fish', 2); starts(l, b)
   for (let i = 0; i < 900 && l.s().activity.kind !== 'gather'; i++) t.mock.timers.tick(200)
