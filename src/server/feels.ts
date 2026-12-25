@@ -10,7 +10,7 @@ import { isDeed, isSpeech } from '../shared/speech.ts'
 import { didFail, type State } from '../shared/state.ts'
 import { stepOf } from '../shared/age.ts'
 import { isHis } from '../shared/visible.ts'
-import { ate, fromBefore, got, mealSays, noMeals, trapSays, trapsNow, type Look, type Meals } from './belly.ts'
+import { ate, filledBy, fromBefore, goods, got, loose, mealSays, noMeals, trapSays, trapsNow, type Look, type Meals } from './belly.ts'
 import { load, saveLater } from './keep.ts'
 import { setBack } from './pause.ts'
 import { howFar, outOfSeason, sideOf } from './sights.ts'
@@ -48,7 +48,6 @@ export class Feels {
   #slept: Slept | undefined
   #home: { at: number; id: string } | undefined // he has just come home
   #then: (() => void)[] = []
-  #opened = false
   /** He is told now what last filled him, so nothing else says it in this thought. */
   fed = false
   /** The keys of senses.ts that would say the same once more in this thought. */
@@ -61,20 +60,27 @@ export class Feels {
 
   // ---- what he ate, and his traps
 
-  /** Once after each start. happened: without what happens just now. */
-  #open(happened: State['events']) {
-    if (this.#opened) return
-    this.#opened = true
-    if (happened.some(e => e.at > (this.#f.by ?? 0))) this.#set({ meals: undefined, traps: undefined })
+  /** Once at each start, with the events as they were on the disk, before the world adds any. It writes nothing: that comes with the first change. */
+  opened(s: State, now: number): void {
+    if (s.events.some(e => e.at > (this.#f.by ?? 0))) this.#f = { ...this.#f, meals: undefined, traps: undefined, by: Math.max(...s.events.map(e => e.at)) }
+    const traps = trapsNow(this.#f.traps ?? {}, s, now)
+    if (traps !== this.#f.traps && Object.keys(traps).length) this.#f = { ...this.#f, traps }
   }
+  #meals(m: Meals): void { if (m !== (this.#f.meals ?? noMeals)) this.#set({ meals: m }) }
   /** What he remembers from before all this was written down. */
-  before(s: State, moments: readonly { at: number; text: string }[]): void { this.#open(s.events); if (!this.#f.meals) { const meals = fromBefore([...moments, ...s.events]); if (meals.last) this.#set({ meals }) } }
-  /** He takes food. trap: out of this trap. */
-  got(s: State, what: string, trap?: Built): void { this.#open(s.events); this.#set({ meals: got(this.#f.meals ?? noMeals, s, what, trap) }) }
+  before(s: State, moments: readonly { at: number; text: string }[]): void { if (!this.#f.meals) { const meals = fromBefore([...moments, ...s.events]); if (meals.last) this.#set({ meals }) } }
+  /** The world has changed, so goods can have come in. */
+  goods(s: State): void { if (this.#f.meals) this.#meals(goods(this.#f.meals, s)) }
+  /** He takes so many of a food. trap: out of this trap. */
+  got(s: State, what: string, n: number, trap?: Built): void { this.#meals(got(this.#f.meals ?? noMeals, s, what, n, trap)) }
+  /** What he eats now was not with his goods. */
+  loose(what: string): void { if (this.#f.meals) this.#meals(loose(this.#f.meals, what)) }
+  /** His belly is full, and nobody knows from what. */
+  filled(): void { this.#meals(filledBy(this.#f.meals ?? noMeals)) }
   /** gave: what it gave him. His belly has it already. */
-  ate(s: State, what: string, gave: number, now: number): void { this.#open(s.events); this.#set({ meals: ate(this.#f.meals ?? noMeals, what, gave, s.body.food, now) }) }
+  ate(s: State, what: string, gave: number, now: number): void { this.#meals(ate(this.#f.meals ?? noMeals, what, gave, s.body.food, now)) }
   /** He sees what is in this trap. */
-  looked(s: State, trap: Built, now: number): void { this.#open(s.events); this.#set({ traps: { ...trapsNow(this.#f.traps ?? {}, s, now), [trap.id]: { at: now, n: 0, ...(this.#f.traps?.[trap.id]?.told && { told: this.#f.traps[trap.id]!.told }) } } }) }
+  looked(s: State, trap: Built, now: number): void { this.#set({ traps: { ...trapsNow(this.#f.traps ?? {}, s, now), [trap.id]: { at: now, n: 0, ...(this.#f.traps?.[trap.id]?.told && { told: this.#f.traps[trap.id]!.told }) } } }) }
   #meal(s: State, now: number): string | undefined {
     const m = this.#f.meals, says = m && mealSays(m, s, now)
     if (says) { this.fed = true; this.#then.push(() => this.#set({ meals: { ...this.#f.meals!, told: now, n: m.n + 1 } })) }
@@ -106,7 +112,6 @@ export class Feels {
   }
   /** Something happened, in the words of the list of events. */
   saw(event: string, s: State): void {
-    this.#open(s.events.slice(0, -1))
     const at = s.events.at(-1)?.at ?? 0, traps = trapsNow(this.#f.traps ?? {}, s, at, event)
     this.#set({ by: Math.max(at, this.#f.by ?? 0), ...((this.#f.traps || Object.keys(traps).length) && { traps }) })
     const voice = isSpeech(event) // somebody that he meets. A butterfly or the first leaves come by themselves
@@ -127,7 +132,7 @@ export class Feels {
   /** The facts for one thought, two at most. What he can only feel now comes first, and the rest waits for the next one. says: what the world tells him already in this one. What he was told is only kept after told(). */
   tell(s: State, now: number, says = ''): string[] {
     this.#then = []; this.same = new Set(); this.fed = false
-    this.#open(s.events); this.#today(now)
+    this.#today(now)
     const out = [this.#circle(s, now) ?? this.#notYet(s, now, says), this.#feels(s, now, says)].filter(t => t !== undefined)
     for (const more of [() => this.#meal(s, now), () => this.#trap(s, now)]) { const t = out.length < 2 && more(); if (t) out.push(t) }
     return out

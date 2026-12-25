@@ -2,9 +2,10 @@
  "version": 7,
  "types": {
   "src/server/areas.ts File": "AreaFile",
+  "src/server/belly.ts From": "{ of: string; n: number }",
   "src/server/belly.ts Look": "{ at: number; is?: 'made' | 'unknown'; told?: number; n: number }",
   "src/server/belly.ts Meal": "{ at: number; of: Record<string, number>; after: number; from?: string; sure?: false }",
-  "src/server/belly.ts Meals": "{ last?: Meal; since: Meal[]; from: Record<string, string>; told?: number; n: number }",
+  "src/server/belly.ts Meals": "{ last?: Meal; since: Meal[]; from: Record<string, From>; told?: number; n: number }",
   "src/server/earth.ts File": "{ v: 1; next: number; jobs: Job[]; pools: (Pool & { at: number })[] }",
   "src/server/earth.ts How": "'hole' | 'heap' | 'bank' | 'flat' | 'path' | 'close' | 'dam' | 'lay'",
   "src/server/earth.ts Job": "{ id: string; how: How; name: string; x: number; z: number; turn: number; r: number; l: number; deep: number; level?: number; kind?: string; all: number; did: number; at: number; done?: true }",
