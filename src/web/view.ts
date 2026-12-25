@@ -133,12 +133,10 @@ if (eyes) {
   contact = ok => document.body.classList.toggle('lost', !ok)
   take = async v => {
     skew = v.now - Date.now()
-    if (!view) { early = v; await pieces.ready(v.state.x, v.state.z, 45, share => far(90 + 10 * share)); if (early !== v) return }
+    if (!view) { early = v; await pieces.ready(v.state.x, v.state.z, 45, share => far(90 + 8 * share)); if (early !== v) return }
     renew.build(v.build)
     view = v; past.news(view); refresh(); mail(view); words(view)
     if (!past.on) write(view)
-    document.body.classList.add('here')
-    if (!linked) { linked = true; past.fromLink(); wrap.sign(); wrap.link(params) }
   }
   const typed = (id: string) => !!$<HTMLInputElement>(id).value.trim()
   const renew = renewal(() => past.on || covered || typed('words') || typed('page') || document.body.classList.contains('lost'), () => location.reload(), document.documentElement.dataset.build)
@@ -146,7 +144,6 @@ if (eyes) {
   const refresh = () => { if (view && !document.hidden) { const now = Date.now() + skew; view.state = live(view.state, now); if (!past.on) { bars(needs(view.state, now)); writeDoes($('does'), $('doing').textContent = doing(view.state, sits(view.state, now))); work(view.state, now); how({ ...view, now }) } } }
   const write = (v: View) => { document.body.classList.toggle('gone', !!view?.state.died); panel(v, !past.on); how(v); garden.made.page(v.page?.title ?? null); page(v.page ?? null) }
   // The window can show a moment of the past. The news from the world still come, and wait.
-  let linked = false
   const past = lookBack({ live: () => view && { view, now: Date.now() + skew }, own: () => !!behind?.isOpen(), changed: whole => { const v = past.now ?? view; if (!v) return; if (whole) write(v); else how(v); bars(needs(v.state, v.now)); behind?.follow(past.at) } })
   // His life as a page. It takes pictures of old days with this same scene, so the scene itself waits while it is open.
   let covered = false, settle = false
@@ -258,16 +255,31 @@ if (eyes) {
 
   // What is not in view yet, such as the water, gets ready one thing after the other, so that no later frame waits for it.
   let warm = 400
-  const pictures: THREE.Texture[] = [], ready = new Set<unknown>()
+  const pictures: THREE.Texture[] = [], ready = new Set<unknown>(), shaders = () => renderer.info.programs as unknown as { isReady(): boolean; getUniforms(): unknown }[]
+  /** The graphics card begins with the shaders of all that is in the scene, many at the same time and beside the window. */
+  const compile = () => {
+    renderer.compile(land.scene, camera)
+    const to = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType }) // the second time for the reflection
+    renderer.setRenderTarget(to); renderer.compile(land.scene, camera); renderer.setRenderTarget(null); to.dispose()
+  }
+  /** He is shown only when the shaders are done: else the first picture waits for them one after the other, and the window stands still. After PATIENCE ms he is shown in any case. */
+  const PATIENCE = 6000
+  let drawn = false, begun = 0
+  const shows = (t: number) => {
+    if (!begun) { begun = t; compile() }
+    if (t - begun < PATIENCE && !shaders().every(p => p.isReady())) return false
+    drawn = true; far(100)
+    document.body.classList.add('here')
+    past.fromLink(); wrap.sign(); wrap.link(params)
+    return true
+  }
   const prepare = (n: number) => {
     if (n === 390) {
-      void renderer.compileAsync(land.scene, camera)
-      const to = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType }) // the second time for the reflection
-      renderer.setRenderTarget(to); void renderer.compileAsync(land.scene, camera); renderer.setRenderTarget(null); to.dispose()
+      compile() // what came since then
       land.scene.traverse(o => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; for (const t of [m?.map, m?.normalMap]) if (t?.image && !pictures.includes(t)) pictures.push(t) })
     }
     if (n < 380 && n % 2) { const t = pictures.pop(); if (t) renderer.initTexture(t) }
-    else if (n < 340) { const p = (renderer.info.programs as unknown as { isReady(): boolean; getUniforms(): unknown }[]).find(p => !ready.has(p) && p.isReady()); if (p) { p.getUniforms(); ready.add(p) } } // a shader is done only when its list of numbers is read
+    else if (n < 340) { const p = shaders().find(p => !ready.has(p) && p.isReady()); if (p) { p.getUniforms(); ready.add(p) } } // a shader is done only when its list of numbers is read
   }
 
   let front: number | null = null, turning = false, due = false, inside = '', open = { side: 0, far: 0 }, lift = 0.75 // when it is in its house or under its shelter, the camera turns to the open front. due: it has not done so yet
@@ -346,6 +358,7 @@ if (eyes) {
     }
     if (stand) { camera.position.set(stand[0]!, stand[1]!, stand[2]!); camera.lookAt(stand[3]!, stand[4]!, stand[5]!); camera.updateMatrixWorld() }
     raccoon.detail(camera.position.distanceTo(raccoon.root.position))
+    if (!drawn && !shows(t)) return
     renderer.render(land.scene, camera)
     if (warm-- > 0) prepare(warm)
     bubble(v, now, raccoon.top(head).project(camera), then?.rate)
