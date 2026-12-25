@@ -1,5 +1,5 @@
 import { clockTime, DAY, dayNumber } from '../shared/clock.ts'
-import { apply, dayStart, type Break, type DaySum, type Mark, type Sum, type Thing } from '../shared/past.ts'
+import { apply, bestTime, dayStart, type Break, type DaySum, type Mark, type Sum, type Thing } from '../shared/past.ts'
 import type { Drawing, State, View } from '../shared/state.ts'
 import type { LandMap } from './map.ts'
 import type { lookBack } from './past.ts'
@@ -134,7 +134,7 @@ export default async function story(o: Given) {
     o.map.picture(plan, d.sum.things, { x: m[0], z: m[1], across: 30 }, d.sum.at)
     jobs.unshift(() => shoot(photo, d, () => chosen === d)); void work()
   }
-  visit.onclick = () => { box.close(); void o.past.go(dayStart(chosen.d) + 0.5 * DAY) }
+  visit.onclick = () => { box.close(); void o.past.go(bestTime(chosen.d, chosen.marks)) }
   // The days on which something new stood there. When there are too many, some of them, spread over his life.
   const news = days.filter(d => d === days[0] || d === last || d.fresh.length || d.marks.some(m => m.kind === 'end' || m.kind === 'back')), some = news.length > 48 ? news.filter((d, i) => d === last || i % Math.ceil(news.length / 47) === 0) : news
   const seen = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) { seen.unobserve(e.target); const b = e.target as HTMLElement, d = days.find(d => String(d.d) === b.dataset.d)!; jobs.push(() => shoot(b.querySelector('canvas')!, d)) } void work() }, { root: strip, rootMargin: '0px 100px' })

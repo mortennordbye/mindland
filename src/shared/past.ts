@@ -4,6 +4,7 @@
  */
 import { DAY, until } from './clock.ts'
 import type { Pt } from './land.ts'
+import { isHis } from './visible.ts'
 
 type Dict = Record<string, unknown>
 /**
@@ -163,6 +164,16 @@ export function squaresOf(been: Been): Pt[] {
 // ---- what is kept of each day, for the long view over his life
 
 export type Mark = { at: number; kind: 'first' | 'made' | 'visit' | 'ill' | 'name' | 'dream' | 'end' | 'back' | 'strange'; text: string }
+const LARGE: Record<Mark['kind'], number> = { end: 20, back: 19, made: 5, ill: 4, name: 3, strange: 2, first: 2, visit: 1, dream: 0 }, SMALL = /^(Ate|Drank|Gathered|Laid down)\b/, HOMELY = /\b(house|shelter|roof|walls?|door|floor|posts?|beams|cover|leaning sticks)\b/
+const sizeOf = (m: Mark) => (m.kind === 'first' && (SMALL.test(m.text) || !isHis(m.text)) ? 0 : LARGE[m.kind] + (m.kind === 'made' ? (HOMELY.test(m.text) ? 2 : 0) + (m.text.endsWith('for the first time') ? 1 : 0) : 0))
+/** The largest thing that happened on a day, and of two as large the newest. Nothing, when he only ate and drank or an animal came by. */
+export const largestMark = (marks: readonly Mark[]): Mark | undefined => marks.filter(m => sizeOf(m) > 0).sort((a, b) => sizeOf(b) - sizeOf(a) || b.at - a.at)[0]
+/** The best moment to look at a day: some seconds before its largest mark, or noon. */
+export const bestTime = (d: number, marks: readonly Mark[]): number => { const m = largestMark(marks); return m ? Math.max(dayStart(d), m.at - 10_000) : dayStart(d) + DAY / 2 }
+/** Where the button for the next event stops. On a day with something larger it goes over meals and what he gathers. */
+export const stopsOf = <T extends { text: string }>(events: readonly T[], marks: readonly Mark[]): T[] => { const busy = !!largestMark(marks); return events.filter(e => !/^(Walked|Stood)\b/.test(e.text) && !(busy && SMALL.test(e.text))) }
+/** The mark at this time on a line that shows one day, so many pixels wide. A finger is not as exact as a mouse. */
+export const markNear = (marks: readonly Mark[], t: number, wide: number, finger: boolean): Mark | undefined => marks.map(m => ({ m, far: (Math.abs(m.at - t) / DAY) * wide })).filter(q => q.far < (finger ? 20 : 7)).sort((a, b) => a.far - b.far)[0]?.m
 /** Things with a place, such as what he built. Only plain values of each. */
 export type Thing = Record<string, string | number | boolean>
 const plain = (o: object): Thing => Object.fromEntries(Object.entries(o).filter(([, v]) => ['string', 'number', 'boolean'].includes(typeof v)))

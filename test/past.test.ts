@@ -17,7 +17,7 @@ import { real } from '../src/server/time.ts'
 import { World } from '../src/server/world.ts'
 import { heap } from './home.ts'
 import { DAY, dayOf, HOUR, MINUTE } from '../src/shared/clock.ts'
-import { apply, dayStart, dayTo, diff, indexAt, replay, squaresOf, stood, thingsOf, tidy, walkedOn, wayOf, type DayRecord, type Life, type Line, type Patch, type Sum } from '../src/shared/past.ts'
+import { apply, bestTime, dayStart, dayTo, diff, indexAt, largestMark, markNear, replay, squaresOf, stood, stopsOf, thingsOf, tidy, walkedOn, wayOf, type DayRecord, type Life, type Line, type Mark, type Patch, type Sum } from '../src/shared/past.ts'
 import type { View } from '../src/shared/state.ts'
 
 const dir = () => mkdtempSync(join(tmpdir(), 'ai-past-')), T0 = dayStart(62000) + 8 * HOUR
@@ -316,6 +316,20 @@ test('the way over days without a record goes on in the same direction', () => {
   assert.deepEqual([dayTo(days, 9, 1), dayTo(days, 10, 1), dayTo(days, 15, 1), dayTo(days, 25, 1)], [9, 11, 18, undefined])
   assert.deepEqual([dayTo(days, 17, -1), dayTo(days, 10, -1), dayTo(days, 0, -1), dayTo(days, 18, -1)], [14, 9, undefined, 18])
   assert.deepEqual([dayTo(days, 15), dayTo(days, 17), dayTo(days, 10), dayTo(days, 0), dayTo(days, 30), dayTo([], 3)], [14, 18, 9, 1, 24, undefined])
+})
+
+test('a day opens just before the largest thing that happened, and the button for the next event does not stop at each meal', () => {
+  const d = 62000, at = (h: number) => dayStart(d) + h * HOUR, mark = (h: number, kind: Mark['kind'], text: string): Mark => ({ at: at(h), kind, text }), first = ', for the first time'
+  const small = [mark(3, 'visit', 'Somebody spoke to him'), mark(4, 'first', `Drank water${first}`), mark(5, 'first', `A robin lands on the grass${first}`)], trap = mark(17, 'made', `Built the fish trap${first}`), roof = mark(9, 'made', 'Built the left half of the roof')
+  assert.equal(largestMark([...small, trap])!.text, trap.text); assert.equal(largestMark([...small, trap, roof])!.text, roof.text, 'a home is larger'); assert.equal(largestMark([roof, mark(11, 'made', 'Built the right half of the roof')])!.at, at(11), 'the newest of two')
+  assert.equal(largestMark([trap, mark(2, 'end', 'Died of old age')])!.kind, 'end'); assert.equal(largestMark(small.slice(1)), undefined); assert.equal(largestMark([]), undefined)
+  const go = bestTime(d, [...small, trap]); assert(go < trap.at && go >= trap.at - MINUTE, 'just before it'); assert.equal(bestTime(d, small.slice(1)), dayStart(d) + DAY / 2); assert.equal(bestTime(d, [mark(0, 'made', 'Built the bench')]), dayStart(d), 'not on the day before')
+  const events = ['Ate a root', 'Walked to the pool', 'Drank water', 'Gathered 3 sticks', 'Laid down 3 sticks', 'Sang a song', 'Stood up'].map((text, i) => mark(10 + i / 10, 'first', text)), said = (marks: Mark[]) => stopsOf(events, marks).map(e => e.text)
+  assert.deepEqual(said([trap]), ['Sang a song']); assert.deepEqual(said([]), ['Ate a root', 'Drank water', 'Gathered 3 sticks', 'Laid down 3 sticks', 'Sang a song'], 'on a day with nothing else they are all there is')
+})
+test('a finger finds a mark from farther away than a mouse', () => {
+  const marks: Mark[] = [{ at: dayStart(62000) + 12 * HOUR, kind: 'made', text: 'Built the bench' }, { at: dayStart(62000) + 13 * HOUR, kind: 'made', text: 'Built the table' }], at = (px: number, finger: boolean) => markNear(marks, dayStart(62000) + 12 * HOUR - (px / 360) * DAY, 360, finger)?.text
+  assert.equal(at(5, false), 'Built the bench'); assert.equal(at(15, false), undefined); assert.equal(at(15, true), 'Built the bench'); assert.equal(at(40, true), undefined); assert.equal(at(-12, true), 'Built the table', 'the nearest one')
 })
 
 test('a window that is open gets a sign of life that a page can see', async t => {
