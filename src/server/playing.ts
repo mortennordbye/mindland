@@ -36,7 +36,7 @@ const MANY = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eigh
 const big = (t: string) => t[0]!.toUpperCase() + t.slice(1)
 const far = (a: number, b: number) => Math.hypot(a, b)
 /** What this file needs from the one that keeps his goods. */
-export type Goods = { have(): Have; use(what: Have): void; old(what: string): number; skill(k: Skill): number; practised(k: Skill, what?: string, much?: number): void }
+export type Goods = { have(): Have; use(what: Have): void; old(what: string): number; skill(k: Skill): number; practised(k: Skill, what?: string, much?: number): void; cone(tree: { x: number; z: number }): boolean; coned(tree: { x: number; z: number }): void }
 type Thing = { what: string; n: number; item?: Item }
 type Part = Pick<Going, 'how' | 'path' | 'step' | 'end' | 'rings'>
 
@@ -252,10 +252,10 @@ export class Playing {
     return all.sort((a, b) => (long ? Math.min(b.open, 12) - Math.min(a.open, 12) + (a.d - b.d) * 1.5 : a.d - b.d))[0]
   }
   #atTree(o: Thing, name: string, words: string, reach: number, paw: (way: number) => Spot, skill: number): string | undefined {
-    const s = this.#s, now = this.#now, trees = treesNear(s.x, s.z, Math.min(7, reach)).filter(t => far(t.x - s.x, t.z - s.z) < Math.min(7, reach)).sort((a, b) => far(a.x - s.x, a.z - s.z) - far(b.x - s.x, b.z - s.z)), cone = /\bcones?\b/.test(words), tree = (cone ? trees.find(t => t.model === 'pine') : trees.find(t => t.model !== 'pine' && sourcesNear([t.x, t.z], 3.5).some(q => q.what === 'fruit' || q.what === 'nuts'))) ?? trees[0]
+    const s = this.#s, now = this.#now, trees = treesNear(s.x, s.z, Math.min(7, reach)).filter(t => far(t.x - s.x, t.z - s.z) < Math.min(7, reach)).sort((a, b) => far(a.x - s.x, a.z - s.z) - far(b.x - s.x, b.z - s.z)), cone = /\bcones?\b/.test(words), tree = (cone ? trees.find(t => t.model === 'pine' && this.#g.cone(t)) ?? trees.find(t => t.model === 'pine') : trees.find(t => t.model !== 'pine' && sourcesNear([t.x, t.z], 3.5).some(q => q.what === 'fruit' || q.what === 'nuts'))) ?? trees[0]
     if (!tree) return
     const src = tree.model === 'pine' ? undefined : sourcesNear([tree.x, tree.z], 3.5).filter(q => (q.what === 'fruit' || q.what === 'nuts') && amountAt(q, s.taken, now, s) > 0)[0], cones = s.items.filter(i => /^cone\d+$/.test(i.id)).length
-    const hangs = src ? src.what : tree.model === 'pine' && cones < MOST_CONES ? 'cone' : '', a = Math.atan2(s.x - tree.x, s.z - tree.z), spot: Pt = src ? src.at : [tree.x + Math.sin(a) * (tree.trunk + 0.5), tree.z + Math.cos(a) * (tree.trunk + 0.5)], up = Math.max(ground(...spot), WATER) + 2.3, way = Math.atan2(spot[0] - s.x, spot[1] - s.z), hit = !!hangs && this.#luck('hit') < 0.34 + 0.55 * skill
+    const hangs = src ? src.what : tree.model === 'pine' && cones < MOST_CONES && this.#g.cone(tree) ? 'cone' : '', a = Math.atan2(s.x - tree.x, s.z - tree.z), spot: Pt = src ? src.at : [tree.x + Math.sin(a) * (tree.trunk + 0.5), tree.z + Math.cos(a) * (tree.trunk + 0.5)], up = Math.max(ground(...spot), WATER) + 2.3, way = Math.atan2(spot[0] - s.x, spot[1] - s.z), hit = !!hangs && this.#luck('hit') < 0.34 + 0.55 * skill
     if (this.#near({ x: spot[0], z: spot[1] }) < 0.4) return
     this.#b.face(spot)
     const to: Pt = hit || !hangs ? spot : [spot[0] + Math.sin(way + 0.5) * 0.7, spot[1] + Math.cos(way + 0.5) * 0.7], arc = flying(paw(way), to, up), down = drop(arc.path, 'ground'), wet = down.end === 'water', last = down.path.at(-1)!
@@ -265,7 +265,7 @@ export class Playing {
     this.#joy('tree', hit ? `${thing} fell` : hangs ? 'past' : 'nothing', hit ? `${this.#a(name)} brings down ${thing === 'nuts' ? 'nuts' : `a ${thing}`} from a tree` : '')
     if (!hit) return hangs ? `The ${name} goes past the ${thing} and falls down between the leaves.` : `The ${name} knocks on a branch. Nothing falls, and it comes down again.`
     const fall = drop([[spot[0] + 0.12, spot[1] + 0.12, up]], 'ground')
-    if (hangs === 'cone') { const id = `cone${++s.made}`, [x, z] = fall.path.at(-1)!; s.items = [...s.items, { id, name: 'pine cone', x, z, mine: true }]; this.#set({ going: [...this.#p.going, { id: `g${id}`, how: 'flies', what: id, item: id, n: 1, at: Math.round(now + at), step: fall.step, path: fall.path, end: fall.end }] }) }
+    if (hangs === 'cone') { this.#g.coned(tree); const id = `cone0${++s.made}`, [x, z] = fall.path.at(-1)!; s.items = [...s.items, { id, name: 'pine cone', x, z, mine: true }]; this.#set({ going: [...this.#p.going, { id: `g${id}`, how: 'flies', what: id, item: id, n: 1, at: Math.round(now + at), step: fall.step, path: fall.path, end: fall.end }] }) }
     else {
       s.taken = take(src!.id, 1, s.taken, now, s).taken
       s.seen = { ...s.seen, things: { ...s.seen.things, [src!.id]: amountAt(src!.id, s.taken, now, s) } }

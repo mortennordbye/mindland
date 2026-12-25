@@ -23,7 +23,9 @@ const WHERE = /\b(under|below|inside|in|from|to|across|along|between|over)\b/, H
 const ALINE = /(?<!\b(?:in|into|to) (?:a |one |the )?(?:straight |long )?|ridge )\blines?\b(?! (the|my|it|its|this|with|them)\b)/, HANGING = /\b(hang|hangs|hanging)\b(?! (down|(\w+ )?(vines?|ropes?|curtain)\b))|\b(to dry|drying|(?<!\bit )dries)\b/, ROPE = /\b(rope|string|cord)\b.*\b(across|under|below|from|between|along)\b/
 const PURPOSE = /\bto (hang|dry)\b|\b(for|from) (hanging|drying)\b|\b(hanging|drying|storage|clothes|washing) ?line\b/, ITSELF = /^to dry( (in|on|under|there|here)\b.*)?$|\b(vines?|ropes?|them|it|these) to dry\b/
 const WORKS = /\b(clos(e|es|ed|ing)|gaps?|holes?|bind(s|ing)?|bound|together|join(s|ed|ing)?|lash|secure|hold(s|ing)?|mend(s|ing)?|cover(s|ed|ing)?|repair(s|ing)?|fix(es|ing)?|patch|fasten|stronger|firmer|tighter|strengthen|curtain|knots|ladder|stays?(?! dry)|fly away|wraps?|open side|door|opening|entrance|blow(s|ing)?|(wind|storm) \w* ?\w* ?(takes?|tears?|pulls?))\b/
-const ONE_MORE = /\b(a|the|my) (second|third|new|bigger|larger|better) (\w+ )?rack\b|\b(another|one more) (\w+ )?rack\b/i
+/** Work on the rack itself, and nothing that he hangs up there. */
+const ON_RACK = /\b(across|cross ?bars?|top bar|lash(ed|es|ing)?|finish(ed|es)?|side by side|woven?|weave|stronger|firm(ly)?)\b/i
+const ONE_MORE = /\b(a|the|my) (second|third|new|bigger|larger|better) (\w+ )?rack\b|\b(another|one more) (\w+ )?rack\b|\b(two|three|more) (\w+ )?racks\b/i
 /** The ground there, and not the thing itself. */
 const SIDE = /^\s*(beside|by|near|close to|under|next to|in front of|behind)\b/i, NEAR_IT = /\b(beside|by|near|close to|under|next to|in front of|behind) (the |my |a )?(drying )?(rack|line)\b/gi
 const OTHER_LID = /\blid (for|on|over|to) (the |my |a )?(\w+ )?(pot|basket|box|jar|bowl|storehouse|store)\b/i
@@ -63,7 +65,8 @@ export class Stores {
     const b = named ?? (airy ? this.#s.built.filter(b => !b.held && hangsOn(b) && roomIn(b) && this.#free(b) >= 0.05 && distanceTo(b, this.#s.x, this.#s.z) < BESIDE).sort((a, b) => distanceTo(a, this.#s.x, this.#s.z) - distanceTo(b, this.#s.x, this.#s.z))[0] : undefined)
     if (!b) return
     // The rack that is only in his idea says where he works ("wood for a fire beside the rack"), when nothing that he took can hang there.
-    return b !== said && b === named && !Object.keys(goods).some(hangs) ? undefined : this.#hang(b, goods)
+    // And grass that binds the sticks of the rack is work on it, and does not hang there to dry.
+    return (b !== said && b === named && !Object.keys(goods).some(hangs)) || (!Object.keys(have).some(k => driesUp(k) || stuff(k).food) && (b.what === 'drying rack' ? act !== 'hang' && act !== 'dry' && (ON_RACK.test(idea) || WORKS.test(idea.toLowerCase())) && (act === 'tie' || act === 'weave' || !Object.keys(goods).every(hangs)) : act === 'tie' && WORKS.test(idea.toLowerCase()) && Object.keys(have).some(k => (stuff(k).bend ?? 0) > 0))) ? undefined : this.#hang(b, goods)
   }
   #hanging(name: string) { return name.trim() ? this.#p.thing(name, b => hangsOn(b) && b.left <= 0) : undefined }
 

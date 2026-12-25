@@ -36,6 +36,7 @@ const IS = {
   close: /\b(fill|close|cover)\w*\b.*\b(hole|pit|hollow|ditch|trench|dent)\b/, flat: /\b(flat\w*|level\w*|even|smooth\w*|terrace)\b/, path: /\b(path|trail|road|track|walkway|way)\b/, yard: /\b(yard|terrace|courtyard|patio|square|paving|pavement|floor)\b/,
   bank: /\b(bank|ridge|rampart|dike|low wall|wall|edge)\b/, heap: /\b(heap|mound|hill|hillock|pile)\b/, hole: /\b(holes?|pit|hollow|ditch|trench|pool|pond|cellar|bowl|dent|den)\b/,
 }
+const ACROSS = /\b(over|across) (the |a |this )?(\w+ )?(stream|water|river)\b/
 const big = (t: string) => t[0]!.toUpperCase() + t.slice(1), ease = (a: number, b: number, v: number) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t) }
 /** Along his look, and to his left. */
 const local = (j: Pick<Job, 'x' | 'z' | 'turn'>, x: number, z: number): [f: number, v: number] => { const s = Math.sin(j.turn), c = Math.cos(j.turn), a = x - j.x, b = z - j.z; return [a * s + b * c, a * c - b * s] }
@@ -131,7 +132,7 @@ export class Digging {
 
   /** undefined: it is no work in the ground, and the answers of always hold. */
   attempt(t: Try): string | undefined {
-    const act = t.action.toLowerCase().trim(), word = act.split(/\s+/)[0]!, idea = (t.idea ?? '').toLowerCase().replace(/^(to |for |so that )?(i |we )?(can |want to |will )?(make |dig |build |have |lay |get )?/, ''), head = idea.replace(/\b(to|from|for|between|beside|near|by|around|round|in front of|behind|so|where|along|with|under)\b.*$/, '').trim()
+    const act = t.action.toLowerCase().trim(), word = act.split(/\s+/)[0]!, idea = (t.idea ?? '').toLowerCase().replace(/^(to |for |so that )?(i |we )?(can |want to |will )?(make |dig |build |have |lay |get )?/, ''), head = idea.replace(/\b(to|from|for|between|beside|near|by|around|round|in front of|behind|so|where|along|with|under)\b.*$/, '').replace(/\b(camp)?fire ?(?=(pit|hole|hollow)\b)/, '').trim()
     const have: Have = {}, all = this.#p.have()
     let soil = false, tool = false
     for (const o of t.things) {
@@ -143,7 +144,7 @@ export class Digging {
     }
     const kinds = Object.keys(have), where = `${t.on ?? ''} ${t.where ?? ''}`.toLowerCase(), said = `${act} ${head}`, whole = `${said} ${idea} ${where}`
     const does = actOf(word, idea, all), digs = does === 'dig' || /^(heap|pile|mound|scoop|level|flatten|even|smooth|clear|close|fill|terrace|pave)$/.test(word), makes = /^(make|build|create|form|shape|construct|do|use)$/.test(word)
-    if (OTHER.test(head)) return
+    if (OTHER.test(head) || (kinds.length && ACROSS.test(idea) && !IS.dam.test(whole) && !/\b(path|trail|road|track|walkway|channel|yard|floor)\b/.test(head) && !IS.hole.test(head))) return // that is a bridge
     if (kinds.length) {
       if (does !== 'spread' && word !== 'pave' && does !== 'press' && !makes && !(does === 'stack' && (IS.path.test(head) || IS.yard.test(head)))) return
       const plain = !head && (!where.trim() || SOIL.test(where) || /\b(grass|here|path|yard)\b/.test(where))
