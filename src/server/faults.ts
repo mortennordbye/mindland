@@ -2,7 +2,7 @@
 import type { Clock } from './time.ts'
 
 /** goOn is on only in the real program. In a test or a trial a fault comes out as it is, so that somebody sees it. */
-export const faults = { goOn: false }
+export const faults = { goOn: false, count: 0 } // count: for the numbers, each one, also when the log has it already
 
 /** What broke, and the first line of our own code where it did. */
 export function faultIn(e: unknown): string {
@@ -16,6 +16,7 @@ const seen = new Set<string>() // the faults that the log has
 export function aside(part: string, what: () => void): boolean {
   try { what(); return true } catch (e) {
     if (!faults.goOn) throw e
+    faults.count++
     const text = `A side part of the world broke, and the world goes on without this step (${part}): ${faultIn(e)}`, kind = `${part} ${text.split(' at ').at(-1)} ${(e as Error | undefined)?.name}`
     if (!seen.has(kind)) { seen.add(kind); console.error(text) }
     return false

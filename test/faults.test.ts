@@ -8,7 +8,9 @@ import { test, type TestContext } from 'node:test'
 import Anthropic from '@anthropic-ai/sdk'
 import { Purse } from '../src/server/cost.ts'
 import { faults } from '../src/server/faults.ts'
+import { Hand } from '../src/server/hand.ts'
 import { Journal } from '../src/server/journal.ts'
+import { openMetrics } from '../src/server/metrics.ts'
 import { Memory } from '../src/server/memory.ts'
 import { CONTACT, FACTS, Mind, type Client } from '../src/server/mind.ts'
 import { cut, whole } from '../src/server/speech.ts'
@@ -16,7 +18,7 @@ import { real } from '../src/server/time.ts'
 import { Will } from '../src/server/will.ts'
 import { World } from '../src/server/world.ts'
 import { DAY, HOUR, MINUTE, until } from '../src/shared/clock.ts'
-import { allSeen } from '../src/shared/seen.ts'
+import { allSeen, knownPlaces } from '../src/shared/seen.ts'
 import { needs } from '../src/shared/state.ts'
 import './home.ts'
 
@@ -327,14 +329,16 @@ test('when our code breaks in an act, he reads a fact, the log says where, and h
 
 test('an act that breaks when his legs are on the way already: the walk still ends, and his mind does not wait for it for ever', async t => {
   goesOn(t); t.mock.timers.enable({ apis: ['setTimeout'] })
-  const l = life(t, [says(call('walk', { turn_degrees: 0, metres: 3 }))]), walks = l.world.wild.walks
+  const l = life(t, [says(call('walk', { turn_degrees: 0, metres: 3 })), says(call('talk_to_yourself', { words: 'hm' }))]), walks = l.world.wild.walks
   l.world.wild.walks = () => { l.world.wild.walks = walks; throw new Error('a broken animal') }
   let free = false; void l.mind.think().then(() => { free = true }) // a thought ends when his body is free
   for (let i = 0; i < 50 && l.world.state.activity.kind !== 'walk'; i++) await turn()
   assert.equal(l.world.state.activity.kind, 'walk'); assert(!free)
   l.clock.at += 60_000; t.mock.timers.tick(60_000); for (let i = 0; i < 50 && !free; i++) await turn()
   assert(free); assert.equal(l.world.state.activity.kind, 'idle')
-  assert.equal(l.journal.steps.find(s => s.did?.length)!.did![0]!.result, 'It did not go as you meant.')
+  const [did] = l.journal.steps.find(s => s.did?.length)!.did!; assert.equal(did!.result, 'You do not know what came of it.'); assert.equal(did!.ok, true)
+  await l.mind.think(); const { tries } = JSON.parse(readFileSync(join(l.dir, 'talk.json'), 'utf8')) as { tries: number }
+  assert.equal(tries, 0, 'nobody knows that it failed, so it is no failed try')
 })
 
 test('in a test a fault in an act comes out as it is', async t => {
@@ -422,4 +426,86 @@ test('when older words were the reason, what somebody has just said still reache
   for (let i = 0; i < 4; i++) await assert.rejects(mind.think())
   await mind.think(); assert.equal(l.world.state.unheard.length, 1); const was = lines(l)
   await mind.think(); assert(lines(l) > was); assert.equal(l.world.state.unheard.length, 0); assert.doesNotMatch(l.told(), /strange/)
+})
+
+test('an animal that breaks in the middle does its first half one time, goes home for an hour, and the others go on', t => {
+  faults.goOn = true
+  const { world, said, go } = timed(t), s = world.state, now = world.now(), d = world.wild.beasts.d
+  s.woke = now; s.body.food = 90; s.body.health = 100; s.heaps = [{ id: 'h1', x: s.x + 30, z: s.z, has: { fish: { n: 40, old: 0, wet: 0 } } }]
+  const [h] = s.heaps, one = { path: [[h!.x, h!.z], [h!.x + 0.001, h!.z]], start: now - 9000, pace: 1, until: now, trust: 8, gained: 0, day: 0, good: 0, bad: 0, nature: 'bold', born: 0, span: 1e12, n: 1, name: null, met: false, next: 0 }
+  d.all = { fox: { ...one, then: 'eat', job: 'steal', goal: 'h1' }, mouse: { ...one, den: d.at, then: 'away', job: 'home' } } as unknown as typeof d.all // the den of the fox is not in the file
+  world.wild.beasts.arm(); const fish: number[] = []
+  for (let i = 0; i < 6; i++) { go(61_000); fish.push(s.heaps.find(o => o.id === 'h1')?.has.fish?.n ?? 0) }
+  assert(fish[0]! >= 39 && fish.every(n => n === fish[0]), `${fish}`)
+  assert.equal(said.filter(m => /the fox/.test(m)).length, 1); const { fox, mouse } = d.all
+  assert.deepEqual([fox!.job, fox!.then, fox!.mouth, fox!.goal], ['home', 'away', undefined, undefined]); assert(fox!.until > now + HOUR * 0.9)
+  assert(mouse!.until > now, 'the mouse after it had its turn')
+})
+test('what the magpie has in its beak when it breaks is not lost', t => {
+  faults.goOn = true
+  const { world, go } = timed(t), s = world.state, now = world.now(), d = world.wild.beasts.d, thing = { id: 'ring', name: 'ring', x: 0, z: 0, mine: true } as unknown as NonNullable<typeof d.beak>
+  s.woke = now; d.nests = []; d.beak = thing; d.all = { magpie: { mouth: 'ring', job: 'carry', then: 'sit', until: now, path: null, born: 0, span: 1e12 } } as unknown as typeof d.all
+  world.wild.beasts.arm(); go(5000)
+  assert.equal(d.beak, undefined); assert([...s.items, ...d.nests.flatMap(n => n.has)].some(i => i.id === 'ring'))
+})
+
+/** He stands at a place where his body begins a rest by itself, for the first time. */
+function habit(t: TestContext) {
+  faults.goOn = true
+  const l = timed(t), { world } = l, s = world.state, told: string[] = []; s.seen = allSeen(); s.woke = world.now(); world.on('habit', (x: string) => { told.push(x) })
+  const p = knownPlaces(s)[0]!; Object.assign(s, { x: p.stand[0], z: p.stand[1] })
+  const doing = () => { s.habits.doing = { when: 'in the morning', act: 'rest', place: p.name, step: 'walk', walked: false, told: 'no', first: true } }
+  return { ...l, s, told, doing }
+}
+test('he is told of a habit only when his body really began it, and one that breaks is not begun again each minute', t => {
+  const { world, s, told, doing } = habit(t), { rest } = world
+  world.rest = () => { throw new TypeError('broken') }
+  doing(); assert.equal(world.habits.next(), false); assert.deepEqual(told, []); assert.equal(s.habits.doing, null); assert.equal(s.habits.ran, world.now(), 'the next habit waits as after a good one')
+  world.rest = rest; doing(); assert.equal(world.habits.next(), true); assert.equal(told.length, 1); assert.match(told[0]!, /^Before you thought of it, you sat down/); assert.equal(s.activity.kind, 'rest')
+})
+test('a habit that breaks where his walk ends does not end the program, and his body and his mind are free', async t => {
+  const { world, s, go, doing } = habit(t), was = faults.count
+  s.activity = { kind: 'walk', path: [[s.x, s.z], [s.x + 1, s.z]], start: world.now(), to: 'another spot' }; world.goesOn()
+  let free = false; void world.settled().then(() => { free = true })
+  doing(); world.rest = () => { throw new TypeError('broken') }
+  go(60_000); await Promise.resolve()
+  assert(free); assert.equal(world.state.activity.kind, 'idle'); assert.equal(world.state.habits.doing, null); assert.equal(faults.count, was + 1)
+})
+test('what counts his habits can break: what happened is still written', t => {
+  const { world, s, said } = habit(t)
+  ;(s.habits as { all?: unknown }).all = undefined
+  world.changed('Drank water'); assert.equal(s.events.at(-1)!.text, 'Drank water'); assert.equal(said.filter(m => /his habits/.test(m)).length, 1)
+})
+
+test('the hand waits a minute after a fault too', t => {
+  faults.goOn = true
+  const { world, go } = timed(t), hand = new Hand({ world, dir: '', journal: { on() {}, write() {} } as unknown as Journal }); let tries = 0
+  t.after(() => hand.stop()); hand.tick = () => { tries++; throw new TypeError('broken') }
+  go(60_000); assert.equal(tries, 1); go(60_000); assert.equal(tries, 2)
+})
+
+test('an act that leaves his body in something without an end: he stands, and has a timer again', t => {
+  const { world, go } = timed(t), s = world.state; s.woke = world.now()
+  s.activity = { kind: 'walk', start: world.now(), to: 'nowhere' } as unknown as typeof s.activity
+  world.goesOn(); assert.equal(s.activity.kind, 'idle')
+  s.relieved = 0; world.goesOn(); go(3000); assert.notEqual(world.state.activity.kind, 'idle', 'his body still does what it must')
+})
+
+test('a number counts what our code broke, and an act that broke is no failed thought', async t => {
+  goesOn(t)
+  const l = life(t, [says(call('look_at', { target: 'sky' }))]), was = faults.count
+  const server = openMetrics({ world: l.world, journal: l.journal, purse: l.purse, safe: { kept: 0, backup: false, copied: 0, copyWorks: true, keep: () => {}, second: () => {} }, dir: l.dir, mind: () => l.mind, windows: () => 0 }).listen(0, '127.0.0.1')
+  await new Promise(r => server.once('listening', r)); t.after(() => { server.close(); server.closeAllConnections() })
+  l.world.lookAt = () => { throw new TypeError('broken') }
+  await l.mind.think()
+  l.world.wild.walks = l.world.wild.walks.bind(l.world.wild); l.world.wild.beasts.walks = () => { throw new TypeError('broken') }; l.world.wild.walks(); l.world.wild.walks()
+  const text = await (await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/metrics`)).text()
+  assert.match(text, new RegExp(`raccoon_faults_total ${was + 3}\n`)); assert.match(text, /raccoon_failed_thoughts_total 0\n/)
+})
+
+test('when the next timer of his body cannot be set, the old one still runs', t => {
+  const { world, go } = timed(t), now = world.now(); world.state.woke = now
+  const rest = { kind: 'rest', start: now, until: now + 2000 } as const
+  world.acts({ ...rest }); assert.throws(() => world.acts({ kind: 'walk', start: now, to: 'nowhere' } as unknown as typeof rest))
+  world.state.activity = { ...rest }; go(3000); assert.equal(world.state.activity.kind, 'idle')
 })

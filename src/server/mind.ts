@@ -154,7 +154,9 @@ const ASKS_HARM = /\b(unkind|rude|mean to|nasty|cruel|unfriendly|not (nice|kind|
 const MAKES = new Set(['try', 'go_on', 'draw', 'write_text', 'water_plants'])
 const LOOKS = new Set(['look_at', 'read_text', 'look_at_drawing', 'read_letter'])
 const NO = /^(There is no |There are no |There is nothing |You know no |You do not |You have no |You cannot |You carry nothing|You hold nothing|Nothing happened|Your paws are full|You hold the .{1,60} already\.|You know where there (was|were) |This tree has no |The bark is gone |The .{1,60} is too far away)/
-const WENT_WRONG = 'It did not go as you meant.'
+const WENT_WRONG = 'It did not go as you meant.', UNSURE = 'You do not know what came of it.' // our code broke in his act: his body did not begin anything, or it did
+/** So the line in the log about it begins. It is no failed thought. */
+export const BROKE = 'An act broke, and he goes on'
 const NOTHING_CAME = /^(Tried (something|to )|Caught no fish)/
 
 /** What he said to himself, and what really came of it when his act did not work, was a try or was a meal, or when he looked closely and a thing was not there. Without this, a plan in his head becomes a memory of something that he did. */
@@ -551,7 +553,7 @@ export class Mind {
     const calls = m.content.filter(b => b.type === 'tool_use'), empty = !calls.length && !m.content.some(b => b.type === 'text' && b.text.trim()) // without words and without acts he did nothing
     this.#silent = empty ? this.#silent + 1 : 0
     const good = calls.length ? m.stop_reason === 'tool_use' : m.stop_reason === 'end_turn' && this.#silent <= SILENT
-    const failed = new Set<number>() // what he did and what did not work
+    const failed = new Set<number>(), unsure = new Set<number>() // what he did and what did not work, and where nobody knows it
     this.#kept = []
     const did: NonNullable<Step['did']> = calls.map(c => ({ name: c.name, input: actIn(c.input) }))
     if (good) {
@@ -585,6 +587,7 @@ export class Mind {
       const had = new Set(world.state.events), body = world.state.activity, [content, ok, worked] = slept ? ['You fell asleep before you did it.', false, false] as const : this.#do(c.name, actIn(c.input)), from = world.now()
       this.#results.push({ type: 'tool_result', tool_use_id: c.id, content, is_error: !ok })
       Object.assign(did[i]!, { result: content, ok, begun: world.state.activity !== body && world.state.activity.kind !== 'idle' }) // for the log only
+      if (content === UNSURE) unsure.add(i)
       if (ok && !worked) failed.add(i)
       // All is on disk before the body is done, so a restart in between loses nothing.
       this.#save()
@@ -593,16 +596,16 @@ export class Mind {
       if (c.name === 'say' && ok) await world.clock.wait(4000)
       await world.settled()
       const short = this.#short(c.name, actIn(c.input), world.now() - from), nothing = world.state.events.some(e => !had.has(e) && NOTHING_CAME.test(e.text))
-      if (ok && nothing) failed.add(i)
+      if (ok && nothing && !unsure.has(i)) failed.add(i)
       const news = world.state.events.filter(e => !had.has(e)).map(e => e.text)
-      if (this.#lived !== undefined && ok) this.#learns(c.name, actIn(c.input), content, news, failed.has(i))
-      if (ok && short) { this.#results.at(-1)!.content = did[i]!.result = content.replace(/\.$/, ', but only for a short time.'); this.#save(); write() }
+      if (this.#lived !== undefined && ok && !unsure.has(i)) this.#learns(c.name, actIn(c.input), content, news, failed.has(i))
+      if (ok && short && !unsure.has(i)) { this.#results.at(-1)!.content = did[i]!.result = content.replace(/\.$/, ', but only for a short time.'); this.#save(); write() }
       const but = cut(did.flatMap((d, i) => (d.result && (!d.ok || failed.has(i)) ? [d.result] : [])).join(' '), 300)
       if (but && this.#kept.length) this.#o.memory.failed(this.#kept, but)
     }
-    this.#inner.after(did.map((d, i) => (failed.has(i) ? { ...d, done: false } : d)), step.self ?? [], this.#here().place)
+    this.#inner.after(did.map((d, i) => (failed.has(i) || unsure.has(i) ? { ...d, done: false } : d)), step.self ?? [], this.#here().place)
     // A try is what he does with his paws, or a way that he wanted to go. What he makes ends the row, and what only keeps him alive changes nothing.
-    const tried = did.flatMap((d, i) => (!d.result || INSIDE.has(d.name) || LOOKS.has(d.name) ? [] : [{ name: d.name, bad: !d.ok || failed.has(i) }]))
+    const tried = did.flatMap((d, i) => (!d.result || unsure.has(i) || INSIDE.has(d.name) || LOOKS.has(d.name) ? [] : [{ name: d.name, bad: !d.ok || failed.has(i) }]))
     if (tried.some(d => !d.bad && MAKES.has(d.name))) this.#tries = 0
     else if (tried.some(d => d.bad)) this.#tries++
     const stays = u.output_tokens - (long ? (u.output_tokens_details?.thinking_tokens ?? 0) : 0) // the long thinking itself is not read again
@@ -730,12 +733,12 @@ export class Mind {
     w.on('change', note)
     try {
       const [result, ok] = this.#act(name, input), a = w.state.activity
-      return [result, ok, ok && !NO.test(result) && (INSIDE.has(name) || LOOKS.has(name) || changed || (a !== was && a.kind !== 'idle'))]
+      return [result, ok, ok && (result === UNSURE || !NO.test(result)) && (INSIDE.has(name) || LOOKS.has(name) || changed || (a !== was && a.kind !== 'idle'))]
     } finally { w.off('change', note) }
   }
 
   #act(name: string, input: Record<string, unknown>): [string, boolean] {
-    const w = this.#o.world, { memory } = this.#o, now = w.now(), { born } = w.state
+    const w = this.#o.world, { memory } = this.#o, now = w.now(), { born } = w.state, was = w.state.activity
     const str = (k: string) => { const v = input[k]; if (typeof v !== 'string' || !v.trim()) throw new Unclear(unclear(k)); return v.trim() }
     const num = (k: string) => { const v = input[k]; if (typeof v !== 'number' || !Number.isFinite(v)) throw new Unclear(unclear(k)); return v }
     const degrees = (k: string) => num(k) % 360
@@ -814,9 +817,10 @@ export class Mind {
       if (e instanceof Unclear) return [e.message, false]
       if (!faults.goOn) throw e
       // Nobody knows how much of it he did. His body goes on with what it does now, and he is told only what is true in any case.
-      this.#trouble(`An act broke, and he goes on (${name})`, faultIn(e))
+      faults.count++
+      this.#trouble(`${BROKE} (${name})`, faultIn(e))
       w.goesOn()
-      return [WENT_WRONG, false]
+      return w.state.activity !== was && w.state.activity.kind !== 'idle' ? [UNSURE, true] : [WENT_WRONG, false]
     }
     return [sayable(result), true]
   }

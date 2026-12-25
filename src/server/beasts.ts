@@ -13,7 +13,7 @@ import { knownPlaces } from '../shared/seen.ts'
 import { poseAt, walkEnd, type Item, type State } from '../shared/state.ts'
 import { openedLand } from '../shared/terrain.ts'
 import { chance } from '../shared/weather.ts'
-import { step } from './faults.ts'
+import { aside, REST, step } from './faults.ts'
 import { sideOf } from './sights.ts'
 import type { Host } from './wild.ts'
 
@@ -77,17 +77,35 @@ export class Beasts {
   arm(least = 0) {
     this.#timer?.()
     const now = this.#now, next = () => (this.#rests ? now + HOUR / 4 : Math.min(...Object.values(this.d.all).map(b => b.until), now + HOUR / 4))
-    this.#timer = step(this.#t.host.clock, PART, () => Math.max(50, least, next() - now), () => this.#tick(), least => this.arm(least))
+    this.#timer = step(this.#t.host.clock, PART, () => Math.max(50, least, next() - now), () => this.#tick(), least => { this.arm(this.#stuck ? REST : least); this.#stuck = false })
   }
   /** They do nothing before his first morning, after his death, and while his time stands still. */
   get #rests() { const s = this.#s; return !!s.died || !s.woke || !!s.waits }
   #tick() {
     const now = this.#now
     if (!this.#rests) {
-      this.#settle(now)
-      this.#hogAges()
-      for (const kind of WALKERS) { const b = this.d.all[kind]; if (b && now >= b.until) this.#plan(kind, b, now) }
+      aside(PART, () => this.#settle(now))
+      aside('the hedgehog', () => this.#hogAges())
+      for (const kind of WALKERS) this.#guard(kind, () => { const b = this.d.all[kind]; if (b && !(now < b.until)) this.#plan(kind, b, now) })
     }
+  }
+
+  /** Each animal alone, so that a fault of one does not stop the others. It could have done half of something, and it must not do that half again and again. */
+  #guard(kind: Walker, what: () => void) { if (!aside(`the ${kind}`, what) && !aside(`the ${kind}`, () => this.#sentHome(kind))) this.#stuck = true }
+  #stuck = false // one could not even go home. Then all of them wait a while, and do not try again at once
+  /** It is in its den for an hour and has forgotten what it was about. Nothing here asks how it stood before, because that can be broken. */
+  #sentHome(kind: Walker) {
+    const d = this.d, b = d.all[kind], now = this.#now, i = this.#held
+    if (!b) return
+    if (kind === 'magpie' && i) { // what it carries is a thing of the world, often his
+      const n = this.#nest, s = this.#s
+      if (n) n.has = [...n.has, i]; else s.items = [...s.items, i]
+      this.#held = undefined
+    }
+    const den = Array.isArray(b.den) ? b.den : d.at
+    delete b.up; delete b.mouth; delete b.goal
+    Object.assign(b, { den, path: [den, den], start: now, pace: PACE[kind].walk, then: 'away', job: 'home', until: now + HOUR })
+    this.#changed()
   }
 
   // ---- who lives here
@@ -100,9 +118,10 @@ export class Beasts {
       for (const kind of WALKERS) { const b = d.all[kind], den = b && this.#den(kind); if (b && den && b.job !== 'carry' && b.job !== 'gift') { b.den = den; this.#away(b, now + this.#from(1, 2) * DAY) } }
     }
     for (const [kind, from] of [['magpie', 2], ['squirrel', 3], ['fox', 4], ['mouse', 6]] as const) {
-      const b = d.all[kind]
-      if (!b) { if (day >= from) this.#born(kind, 1, now); continue }
-      if (lived(s, now) - b.born > b.span && !b.mouth && (b.job === 'home' || b.then === 'away')) this.#young(kind, b, now)
+      this.#guard(kind, () => {
+        const b = d.all[kind]
+        if (!b) { if (day >= from) this.#born(kind, 1, now) } else if (lived(s, now) - b.born > b.span && !b.mouth && (b.job === 'home' || b.then === 'away')) this.#young(kind, b, now)
+      })
     }
     if (winterSleep(s, now)) { if (d.hog.bed === undefined) this.#hogBed() } else delete d.hog.bed
   }

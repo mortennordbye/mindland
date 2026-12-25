@@ -227,7 +227,7 @@ export class Hand {
   get #now() { return this.#o.world.now() }
   get #h(): HandState { return (this.#s.hand ??= freshHand()) }
   stop() { this.#timer?.() }
-  #arm() { this.#timer?.(); this.#timer = step(this.#o.world.clock, 'the hand of the owner', () => TICK, () => this.tick(), () => this.#arm()) }
+  #arm(least = 0) { this.#timer?.(); this.#timer = step(this.#o.world.clock, 'the hand of the owner', () => Math.max(TICK, least), () => this.tick(), least => this.#arm(least)) }
 
   // ---- what the page shows
 

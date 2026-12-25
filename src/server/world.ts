@@ -409,11 +409,11 @@ export class World extends EventEmitter {
 
   /** Ends what the body does when its time has come. */
   #arm() {
-    this.#timer?.()
-    if (this.state.died) return
+    if (this.state.died) return void this.#timer?.()
     placeOf(this.state) // chosen now, before other things come and go
-    const a = this.state.activity
+    const a = this.state.activity // the old timer stays until all that can break is over. Else his body could be without one
     const left = (a.kind === 'walk' ? walkEnd(a) : a.kind === 'idle' ? Math.min(this.state.woke + DROPS * HOUR, this.state.relieved + BURSTS * HOUR) : a.until) - this.now()
+    this.#timer?.()
     this.#timer = this.clock.after(Math.max(left, 0), () => this.#finish())
   }
 
@@ -584,7 +584,10 @@ export class World extends EventEmitter {
   watch(on: boolean) { if (on !== this.state.watched) { this.#live(); this.state.watched = on; if (on) this.emit('watched') } }
 
   /** An act broke in the middle. What his body does now still gets its end. Else his mind would wait for it without an end. */
-  goesOn() { this.#arm(); this.changed() }
+  goesOn() {
+    try { this.#arm() } catch { this.state.activity = { kind: 'idle', start: this.now() }; this.#arm() } // nobody can say when it ends, so he stands
+    this.changed()
+  }
 
   /** Something ends a light rest, or work that can go on later. */
   #stir() { const a = this.state.activity; if ((a.kind === 'rest' && !a.deep) || a.kind === 'work') { a.until = Math.min(a.until, this.now()); this.#arm() } }
