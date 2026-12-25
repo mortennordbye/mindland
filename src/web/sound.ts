@@ -4,14 +4,16 @@ import { typing } from './keys.ts'
 import { keep, read } from './store.ts'
 import { BIRDS, birdAt, FISH, fishAt, jumpOf, JUMP } from '../shared/animals.ts'
 import type { Action } from '../shared/craft.ts'
-import { height } from '../shared/land.ts'
+import { height, waterNear } from '../shared/land.ts'
+import { landmarksNear } from '../shared/landmarks.ts'
+import { rainAt, wind, yearAt } from '../shared/seasons.ts'
 import { homeAt, onDeck, partOf, standing } from '../shared/made.ts'
 import { FALLS } from '../shared/felled.ts'
 import { noises } from '../shared/play.ts'
 import { airOf, SENSES } from '../shared/senses.ts'
 import { poseAt, type State } from '../shared/state.ts'
 
-type Bed = 'fire' | 'leaves' | 'roof' | 'wind' | 'stream' | 'bees' | 'canopy'
+type Bed = 'fire' | 'leaves' | 'roof' | 'wind' | 'stream' | 'bees' | 'canopy' | 'breeze' | 'lap' | 'brook' | 'drops'
 type Call = 'crackle' | 'dawn' | 'blackbird' | 'flutter' | 'plop' | 'cricket' | 'owl' | 'snuffle' | 'gurgle' | 'drop' | 'knock'
 /** For each sound that he can hear: what goes on all the time, and what comes now and then (with the seconds between two). */
 export const HEARD: Record<string, { bed?: Bed; calls?: [Call, seconds: number][] }> = {
@@ -42,7 +44,15 @@ export function heardAt(s: State, now: number, ear: Ear): Map<string, number> {
   return new Map(SENSES.filter(o => o.by === 'sound').map(o => [o.key, Math.min(1, Math.max(0, o.is(air))) * (o.key === 'wind in the trees' ? 1 : low)]))
 }
 
-const LOUD: Record<Bed, number> = { fire: 0.5, leaves: 0.2, roof: 0.34, wind: 0.85, stream: 0.2, bees: 0.035, canopy: 0.12 }
+/** The quiet sounds between these, for who looks in: the same wind, water and rain, also when they are too weak or too far away for him to notice. 0 to 1. */
+const SOFT = ['breeze', 'lap', 'brook', 'drops'] as const
+export function softAt(s: State, now: number, ear: Ear): Record<(typeof SOFT)[number], number> {
+  const low = Math.max(0, 1 - Math.max(0, ear.high - 2) / 14), blows = wind(now, s), at = low > 0 ? waterNear(ear.x, ear.z, 10) : null, near = at ? low * (1 - Math.hypot(at[0] - ear.x, at[1] - ear.z) / 11) : 0
+  const ford = low > 0 ? Math.min(22, ...landmarksNear(ear.x, ear.z, 22).filter(l => l.name === 'ford').map(l => Math.hypot(l.at[0] - ear.x, l.at[1] - ear.z))) : 22, y = yearAt(now, s)
+  return { breeze: (0.3 + 0.7 * Math.min(1, blows * 1.6)) * (0.4 + 0.6 * y.leaves), lap: near * (0.5 + 0.5 * blows), brook: low * (1 - ford / 22) ** 2, drops: near * rainAt(now, s) }
+}
+
+const LOUD: Record<Bed, number> = { breeze: 0.11, lap: 0.075, brook: 0.1, drops: 0.13, fire: 0.5, leaves: 0.2, roof: 0.34, wind: 0.85, stream: 0.2, bees: 0.035, canopy: 0.12 }
 /** The noise of each kind of work: seconds between two, how long one is, from and to which height, how loud, and how clear. */
 type Noise = readonly [every: number, long: number, low: number, high: number, loud: number, sharp: number]
 const RUSTLE: Noise = [0.45, 0.16, 2400, 4200, 0.07, 0.6]
@@ -64,6 +74,7 @@ export class Sounds {
   #levels = new Map<string, number>()
   #at = new Map<string, number>()
   #asked = -1
+  #soft: ReturnType<typeof softAt> = { breeze: 0, lap: 0, brook: 0, drops: 0 }
 
   constructor(c: BaseAudioContext, to: AudioNode) {
     this.#c = c
@@ -89,6 +100,10 @@ export class Sounds {
     bed('wind', [this.#sway(this.#noise(brown, 'bandpass', 420, 0.5, 1.6), 0.09), this.#sway(this.#noise(this.#white, 'highpass', 2600, 0.4, 0.05), 0.13)])
     bed('canopy', [this.#sway(this.#noise(this.#white, 'bandpass', 4600, 0.6), 0.21)])
     bed('stream', [this.#sway(this.#noise(this.#white, 'bandpass', 780, 0.9), 0.7), this.#noise(this.#white, 'bandpass', 2300, 0.8, 0.35)])
+    bed('breeze', [this.#sway(this.#noise(brown, 'bandpass', 300, 0.4, 1.2), 0.07), this.#sway(this.#noise(this.#white, 'bandpass', 3400, 0.5, 0.16), 0.11), this.#sway(this.#noise(this.#white, 'highpass', 5200, 0.4, 0.07), 0.17)])
+    bed('lap', [this.#sway(this.#sway(this.#noise(this.#white, 'bandpass', 520, 1.1, 1), 0.27), 0.41), this.#sway(this.#noise(brown, 'bandpass', 240, 0.8, 1.4), 0.19)])
+    bed('brook', [this.#sway(this.#noise(this.#white, 'bandpass', 640, 0.8), 0.6), this.#noise(this.#white, 'bandpass', 1500, 0.9, 0.3)])
+    bed('drops', [this.#noise(this.#white, 'bandpass', 1900, 0.6), this.#noise(this.#white, 'bandpass', 900, 1.2, 0.5)])
     bed('bees', [this.#sway(this.#hum(188), 0.31), this.#sway(this.#hum(213), 0.23)])
   }
 
@@ -162,7 +177,7 @@ export class Sounds {
     if (dt < 0.03) return
     this.#last = t; this.#then = now
     const runs = went > 0 && went < Math.max(400, dt * 2500) // not in a pause, not after a jump, and not much faster than it was
-    if (t - this.#asked > 0.2 || t < this.#asked) { this.#asked = t; this.#at = heardAt(s, now, ear) } // the weather does not change faster
+    if (t - this.#asked > 0.2 || t < this.#asked) { this.#asked = t; this.#at = heardAt(s, now, ear); this.#soft = softAt(s, now, ear) } // the weather does not change faster
     const beds: Partial<Record<Bed, number>> = {} // two senses can share a bed: the stronger one counts
     for (const [key, k] of this.#at) {
       // It comes and goes softly.
@@ -172,7 +187,8 @@ export class Sounds {
       if (h?.bed) beds[h.bed] = Math.max(beds[h.bed] ?? 0, is)
       if (runs && is > 0.03) for (const [call, seconds] of h?.calls ?? []) if (Math.random() < dt / seconds * (call === 'crackle' || call === 'drop' ? 0.3 + is : 1)) this.#call(call, is)
     }
-    for (const [bed, is] of Object.entries(beds) as [Bed, number][]) this.#beds[bed].gain.setTargetAtTime(is < 0.003 ? 0 : is * LOUD[bed], t, 0.08)
+    for (const k of SOFT) beds[k] = runs ? this.#soft[k] : 0
+    for (const [bed, is] of Object.entries(beds) as [Bed, number][]) this.#beds[bed].gain.setTargetAtTime(is < 0.003 ? 0 : is * LOUD[bed], t, bed in this.#soft ? 0.7 : 0.08)
     if (!runs) { this.#fell = 0; return }
     const p = poseAt(s, now), near = Math.max(0, 1 - Math.hypot(p.x - ear.x, p.z - ear.z, Math.max(0, ear.high - 1)) / 14)
     this.#body(s, p, near, t)
@@ -193,7 +209,7 @@ export class Sounds {
       for (let i = 0; i < 8; i++) this.#puff(t + FALLS + 0.1 + i * between(0.05, 0.12), 0.04, between(900, 2600), 0.3 * k * (1 - i / 10), 'bandpass', 3, this.#far)
     }
     // Birds that sit near, all day long.
-    if (Math.random() < dt / 4) { const i = Math.floor(Math.random() * BIRDS.length), b = birdAt(s, i, now), d = b?.perch ? Math.hypot(b.x - ear.x, b.z - ear.z) : 99; if (d < 22) this.#bird(BIRDS[i]!, 0.07 * (1 - d / 24)) }
+    if (Math.random() < dt / 4) { const i = Math.floor(Math.random() * BIRDS.length), b = birdAt(s, i, now), d = b?.perch ? Math.hypot(b.x - ear.x, b.z - ear.z) : 99; if (d < 48) this.#bird(BIRDS[i]!, 0.07 * Math.max(0.12, 1 - d / 24) * (d < 22 ? 1 : 1.4 - d / 55)) } // one that sits far away is only a small voice
     const n = Math.floor(now / JUMP), j = jumpOf(n)
     if (j && j.fish < FISH && this.#jump !== n && now >= j.at && now - j.at < 1500) {
       this.#jump = n

@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { HOUR, MINUTE } from '../src/shared/clock.ts'
-import { ground, water } from '../src/shared/land.ts'
+import { DAY, HOUR, MINUTE } from '../src/shared/clock.ts'
+import { ground, isWet, water, waterNear } from '../src/shared/land.ts'
 import { mist, rainAt, snowfall, sunAt, type Since } from '../src/shared/seasons.ts'
+import type { State } from '../src/shared/state.ts'
 import { aloft, flockAt, type Weather } from '../src/web/aloft.ts'
 import { Relief } from '../src/web/relief.ts'
 import { cloudy } from '../src/web/sky.ts'
+import { softAt } from '../src/web/sound.ts'
 import { LAND } from './home.ts'
 
 const born = Date.UTC(2026, 0, 1), life: Since = { born }, times = Array.from({ length: 48 * 24 * 2 }, (_, i) => born + (i * HOUR) / 2)
@@ -48,4 +50,13 @@ test('the picture of the ground round the camera is the ground, also after the c
     r.update(a, b, 0, true)
     for (let i = -28; i <= 28; i += 3.5) for (let j = -28; j <= 28; j += 3.5) { const px = Math.round((a + i) * 2) / 2, pz = Math.round((b + j) * 2) / 2, [g, w] = r.says(px, pz); assert(Math.abs(g - ground(px, pz)) < 0.02 && Math.abs(w - water(px, pz)) < 0.002, `${px} ${pz}: ${g}`) }
   }
+})
+
+test('the quiet sounds come from the wind, the water and the rain that are there', () => {
+  const s = { born, built: [], sky: [] } as unknown as State, [x, z] = LAND.at
+  let wet: [number, number] | undefined, far: [number, number] | undefined
+  for (let r = 0; r < 120 && !(wet && far); r += 4) for (let a = 0; a < 6.2; a += 0.5) { const p: [number, number] = [x + Math.cos(a) * r, z + Math.sin(a) * r]; if (isWet(...p)) wet ??= p; else if (!waterNear(...p, 11)) far ??= p }
+  const t = born + 10 * DAY, by = softAt(s, t, { x: wet![0], z: wet![1], high: 1 }), away = softAt(s, t, { x: far![0], z: far![1], high: 1 })
+  assert(by.lap > 0.4 && away.lap === 0 && away.breeze > 0 && softAt(s, t, { x: wet![0], z: wet![1], high: 30 }).lap === 0)
+  for (const t of times.slice(0, 600)) for (const [k, v] of Object.entries(softAt(s, t, { x: wet![0], z: wet![1], high: 1 }))) { assert(v >= 0 && v <= 1); if (k === 'drops') assert.equal(v > 0, rainAt(t, s) > 0) }
 })
