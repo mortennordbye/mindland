@@ -110,9 +110,18 @@ test('what hangs there already takes no room, and a pot that has no room stays i
   // More of what is in the basket already comes from his paws, and not out of the basket.
   s.heaps = [{ id: 'h2', x: s.x + 0.5, z: s.z, into: 'basket', has: { basket: one(1), nuts: one(5) } }]; s.carry = { nuts: one(2) }
   assert.match(tried(w, 'stack', ['7 handfuls of nuts'], 'basket', 'keep them'), /^2 handfuls of nuts are in the basket/); assert.equal(inside(s.heaps.find(h => vesselOf(h))!).nuts!.n, 7)
+  s.heaps = [{ id: 'h3', x: s.x + 0.5, z: s.z, into: 'pot', has: { pot: one(1), nuts: one(5) } }]; s.carry = { log: one(1) }
+  assert.match(tried(w, 'stack', ['5 handfuls of nuts', '1 log'], 'pot', 'keep them'), /^There is no room for it in the pot/)
 })
 
 test('the hand does not carry the pit, the line or the storehouse away', t => {
   const w = world(t), at = { x: 0, z: 0, turn: 0 }
   for (const what of ['cold pit', 'line', 'storehouse'] as const) for (const act of ['take', 'move', 'hide']) assert.match(ACTS[act]!.why!({ s: w.state, now: 0, ask: { act }, hand: null as never, p: { list: 'built', o: { ...own('b', at, {}), what, name: what } } as never }) ?? '', /part of the place/)
+})
+
+test('where his line was until lately, a new line says that it was there', t => {
+  const w = world(t), s = now(w), h = shelter(w); Object.assign(s, { x: h.x, z: h.z }); heap(w, { vine: 3 })
+  const hang = () => { const says = tried(w, 'hang', ['3 vines'], '', 'a line under the roof'); settle(t, w); for (let i = 0; i < 6 && s.built.some(b => b.left > 0); i++) { w.making.tries.goOn(); settle(t, w) } return says }
+  hang(); assert.match(w.making.tries.takeApart('line'), /./); settle(t, w); t.mock.timers.tick(600_000); assert(!s.built.some(b => b.what === 'line'))
+  s.heaps = []; s.carry = {}; heap(w, { vine: 3 }); assert.match(hang(), / Your old line was just here\.$/)
 })

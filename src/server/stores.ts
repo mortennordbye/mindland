@@ -145,10 +145,10 @@ export class Stores {
   #fills(kind: string, have: Have, down = false): string | undefined {
     const s = this.#s, laid: Have = {}
     let to = down ? undefined : this.#standing(kind)
-    const free = VESSELS[kind]!.kg - (to ? kilos(inside(to)) : 0), room = (k: string) => stuff(k).kg <= free + 1e-6
+    const free = VESSELS[kind]!.kg - (to ? kilos(inside(to)) : 0), more = Object.keys(have).filter(k => this.#loose(k, to?.id))
     // First he sees if anything goes in. Until then it stays in his paws.
-    if (!Object.keys(have).some(room)) return down ? undefined : `There is no room for it in the ${kind}.`
-    if (!Object.keys(have).some(k => this.#loose(k, to?.id))) return `It is in the ${kind} already.`
+    if (!more.length) return `It is in the ${kind} already.`
+    if (!more.some(k => stuff(k).kg <= free + 1e-6)) return down ? undefined : `There is no room for it in the ${kind}.`
     if (!to) {
       const own = this.#take(kind, 1)[0]!, [x, z] = this.#spot()
       to = { id: `h${++s.made}`, x, z, into: kind, has: { [kind]: own } }; s.heaps = [...s.heaps, to]

@@ -178,8 +178,12 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "He can give a place a name of his own, and walk there by that name.",
     "Of the places far away he is told the nearest ones. His home is always told, however far he is, and he finds it by any word for it: home, shelter, roof.",
     "He remembers how much was at a place when he last saw it. It can be different now.",
-    "Where he drank he finds water again, also at a small stream that is no landmark. When all that he has seen of a food is gone, he is told where it was.",
+    "Where he drank he finds water again, also at a small stream that is no landmark.",
+    "A stream or a river is long. When he walks to it, he comes to the bank that is nearest to him and that he can reach: of the water in sight, or within about 24 metres along the water from a spot that he knows. When he stands at it already, he is told so. A spot with a name of his own stays that spot. Lakes and pools have one place, as before.",
+    "He can follow running water: 'up the stream', 'down the stream', 'further along the stream'. He goes 8 to 25 metres along his side of it. Down is where the water goes, the same as for a leaf that floats on it. At the stream he is told which way it goes, if the bank goes on, and what he has seen grow further along.",
+    "When all that he has seen of a food is gone, he is told where it was.",
     "When he looks at a place from near, he is told what lies or hangs there now, also when it is nothing. He can also look at the water, the sky, the ground and a tree, and walk to water that he sees or knows. A look at a stream or a pool tells how the water is, and what lies on its bank. A thing a few steps away is there, but too far away to see more.",
+    "Nuts, berries and seeds grow only for a part of the year. When he looks for them, or looks at the tree or the ground there, before their time, he is told what he sees: \"The nuts on this tree are not grown yet.\" After it: \"No nuts are left on this tree.\" It is said only where they really grow, never at a pine, and never when he took them himself.",
     "When water or a tree stops a walk, he is told so, and also when he did not move at all."
    ],
    "to": {
@@ -188,6 +192,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
    },
    "files": [
     "src/shared/seen.ts",
+    "src/shared/bank.ts",
     "src/server/around.ts",
     "src/server/sights.ts"
    ],
@@ -320,6 +325,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
    "what": "Walk, look, eat, drink, sleep, wash, talk, gather, carry, try things, build, cook, draw, write and sing.",
    "how": [
     "He chooses the act. The world checks if it is possible and tells him what happened.",
+    "He can say a shorter name for a single thing: \"golden key\" or \"key\" is the tiny golden key. The whole name comes first. When more than one fits, it is the nearest. It works for what is near him or what he had in his paws before. A word for a material stays the material: \"stone\" is stone, also beside a smooth stone.",
     "Each act takes time, and you see it.",
     "When rain or wet snow falls on him in his sleep and his fur gets really wet, it wakes him: \"The rain woke you. No roof was over you, and it fell on your face.\" The same rain wakes him one time only, and he can sleep on in it.",
     "When he wants to sleep without a bed and his own bed is within about 20 metres, he first only lies down. He feels the ground and hears where his bed is, and he is still awake. When he then sleeps, he sleeps where he is. This comes one time in an evening. It never comes when he falls asleep by himself, when he is ill, weak or dying, or when he has no mind.",
@@ -337,6 +343,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "sound": "steps and work can be heard"
    },
    "files": [
+    "src/shared/names.ts",
     "src/server/world.ts",
     "src/server/wander.ts",
     "src/web/raccoon.ts",
@@ -425,6 +432,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "While he works he stands at the thing and looks at it. The world picks a free place on the side that is nearest, away from walls and from each fire that burns or is still hot, and he goes there on foot. It picks one time, when he begins, and tells the place to each window, so it stays the same when things come and go. The place is not saved: after a restart in the middle of the work, the world picks again. The time of the walk is a part of the work, so the work takes as long as before. When it ends, or a voice ends it, he is still there. When no place is free, he works from where he stands.",
     "The weather and the warmth that his body feels are those of the spot where he began, until the work is over, so the walk changes nothing in the results.",
     "Each kind of work has its own movement with the real material: he sets the sticks of a shelter, ties, weaves in his lap, hits, digs, picks up, puts piece after piece on its place and presses it, lifts wood to the beams and the roof, holds a post, pours water, puts seeds in a row of a garden bed, fishes at the edge of the water, and hits, cuts, rubs or ties a small piece in his lap. Taking apart is the same the other way round. The movement follows from the state and the time, so each window, Look back and Wrapped show the same.",
+    "When he begins a thing at the spot where an old one of the same kind was until lately, he is told once in the answer: 'Your old fish trap lay just here.' The world remembers the last 12 such spots for 10 of his days, from things that he took apart or that fell to pieces.",
     "A whole frame has as many sticks as its material needs, and as many stand there as he has put there. When he is far away, his paws are only about at the place, because nobody can see it."
    ],
    "to": {
@@ -539,6 +547,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "Rain, wind and cold come in where a part is missing. The cave is dry too.",
     "A fire takes only so much wood. What does not go in stays with him, and a fire beside him does not burn what he builds with.",
     "A fire needs dry fine stuff, wood and practice. Rain puts it out, and under a roof of leaves it is dangerous.",
+    "When he looks at his fish trap, he sees if a fish is in it. When he goes behind a tree that stands some way off, he is told that he is there now.",
     "A tree has only so many low branches, and they need a month of his days to grow back. A fish trap wears out, and it takes from the fish that live there.",
     "A stone basin holds only the rain that fell into it. Food in the pot goes where the pot goes.",
     "A row in the garden belongs to its bed. What he does not take from a ripe row lies beside him.",
@@ -971,7 +980,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "His letters and the text on his table open at their beginning.",
     "The browser keeps your name, the sound, the bars and the box \"On his mind\" for next time. When it may not, the page still works.",
     "Of his diary you see only the last page that he wrote. What he only thought is not shown, except to who can open Admin.",
-    "One visitor can say 6 things in 10 minutes and 40 in a day, and write 5 letters in a day. All visitors together: 300 things and 20 letters in a day. So nobody can fill his day or his memory. All computers of one home count as one visitor.",
+    "One visitor can say 60 things in 10 minutes and 500 in a day, with a second or two between them, and write 5 letters in a day. All visitors together: 1000 things and 20 letters in a day. Words that you send too soon go out by themselves a moment later. The first words make him glad. Only one who says more than 40 things in 10 minutes takes his calm. So nobody can fill his day or his memory. All computers of one home count as one visitor.",
     "At most 200 windows are open at the same time, and 20 from one home. No more than 500 connections are open in all, and 100 from one home. Who begins a request must end it in about 15 seconds. The health check and his own eyes have another way in, so visitors cannot take their place.",
     "It opens only under the names 127.0.0.1 and localhost, and the names and addresses in WINDOW_HOSTS. Under another name it says which setting is missing. So a strange web page cannot read it in secret.",
     "On a server with a proxy in front, set TRUSTED_PROXY to its address or block (10.42.0.0/16). Without it all visitors count as one."
@@ -1584,17 +1593,20 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "In the picture each is a patch that follows the ground, with loose pieces on it. Chalk and ochre are a real cut in the slope: a wall with layers, grass that hangs over its edge, and crumbs that fell down before it. Bitumen has a thick, dull rim, and leaves stick in it. Snow lies on all of them, and rain makes them dark for some hours. All of them in one piece of the land are one draw call, and one more for the shadow. What is far away is not there.",
     "From near, a grain is noise that is only there when it is wider than some dots of the screen. tools/deposits.ts takes pictures of them in the real page, also of all from half a metre, and draws a map of world 33.",
     "With the switch for new kinds he sees these places, reads what lies there by its look, walks to them and takes of it. With his paws he gets little of what sits in a slope or a rock, and with a digging tool he gets more. The state keeps how much is gone of a place that he touched, and only of those.",
-    "He stands on the low rock, on the sand and on the tar, and not in them: the world and the window ask the same function how high they lie. The five large stones of a vein stop him. When the switch goes on and he stands in one of them, or is on a way through one, he stands beside it. Without the switch the window draws none of it, and nothing stops him."
+    "He stands on the low rock, on the sand and on the tar, and not in them: the world and the window ask the same function how high they lie. The five large stones of a vein stop him. When the switch goes on and he stands in one of them, or is on a way through one, he stands beside it. Without the switch the window draws none of it, and nothing stops him.",
+    "A large cut of chalk or ochre shows its colour far over the land. On a clear, light day, from up to 110 m, he is told once: \"Far off, a slope is red, to your left.\" He sees a colour and not what it is, so it is no find and no kind that he knows. It is a place for him, \"red slope\", and he can walk there. Hills, trunks and rocks hide it. So does the slope itself: the cut looks down the slope, and from behind he sees only grass. At night, in mist, in heavy rain, under snow and from inside a house or a cave he sees none.",
+    "This look is cheap. Only the pieces of the land that have such a cut are made. The line to one is worked out again only after he has gone 2 m, and never again for one that he has seen."
    ],
    "to": {
     "acts": "what he can take there",
-    "thoughts": "which raw kinds lie near him, and where he saw them",
+    "thoughts": "which raw kinds lie near him, where he saw them, and a colour far away",
     "window": "how much is gone of each place",
     "shapes": "takes the colours and the forms of the loose pieces from there"
    },
    "files": [
     "src/shared/deposits.ts",
     "src/shared/raws.ts",
+    "src/shared/slopes.ts",
     "src/shared/outcrops.ts",
     "src/web/deposits.ts",
     "tools/deposits.ts"

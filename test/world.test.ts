@@ -172,7 +172,7 @@ test('behind a tree, and later at the latrine that he dug', t => {
   const w = world(t)
   t.mock.timers.tick(6 * HOUR)
   assert.match(w.describe(), /Your bladder is full/)
-  assert.equal(w.relieve(), 'You went behind a tree.'); settle(t, w)
+  assert.match(w.relieve(), /^You went behind a tree\./); settle(t, w)
   assert(needs(w.state, Date.now()).toilet > 95)
   t.mock.timers.tick(6 * HOUR)
   const hole = thing(w, 'latrine', { x: w.state.x + 0.9, z: w.state.z, turn: 0 }), { x, z } = w.state
@@ -365,7 +365,9 @@ test('a voice ends a rest, but not sleep, and many voices are too much', t => {
   w.state.woke -= 16 * HOUR; w.sleep(); w.hear('b'); t.mock.timers.tick(10)
   assert.equal(w.state.activity.kind, 'sleep')
   const calm = w.state.body.calm
-  for (let i = 0; i < 5; i++) w.hear('c')
+  for (let i = 0; i < 30; i++) w.hear('c')
+  assert(w.state.body.calm >= calm) // a long talk with one he likes takes nothing from him
+  for (let i = 0; i < 20; i++) w.hear('c')
   assert(w.state.body.calm < calm - 30)
-  assert.equal(w.state.unheard.length, 5)
+  assert.equal(w.state.unheard.length, 10)
 })
