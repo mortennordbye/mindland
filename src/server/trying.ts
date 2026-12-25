@@ -13,7 +13,7 @@ import { could, type Key } from './could.ts'
 import { begun, called, coverSays, farOf, LOOKS } from './begun.ts'
 import { FAILED, failedAt, LOW, needs, type Activity, type Asked, type State, type Then, type Way } from '../shared/state.ts'
 import { JOY } from '../shared/drive.ts'
-import { covering, feedsIt, meansOfFire } from '../shared/fire.ts'
+import { covering, feedsIt, meansOfFire, unwished } from '../shared/fire.ts'
 import { BEGUN, honest, sumOf, worthOf } from '../shared/laws.ts'
 import { lookOf, type Kind } from '../shared/matter.ts'
 import { FEEDS, MIXES, type Came, type Round } from './grown.ts'
@@ -57,7 +57,7 @@ export { called }
 /** What his nose says of raw food. For the rest it only smells like food. A mushroom can make him ill, and his nose does not know which one. */
 const NOSE: Record<string, string> = { roots: 'It smells sweet, of earth and of food, and your mouth gets wet.', grubs: 'It is soft and white, and it bends in your paw. It smells of wet earth and of food.', mushrooms: 'It smells of earth and a little of food. Your nose does not tell you if it is good.', herbs: 'It smells strong and green, and like food. It weighs almost nothing.', fish: 'It smells of water and of food, and your mouth gets wet.' }
 /** The name of a thing out of his idea: a few words for a thing, and not a sentence about what he wants. */
-const ownName = (idea: string) => { const all = idea.split(/[,;:(]/)[0]!.replace(/^(a|an|the|my) /i, '').trim(), t = all.split(/\s+/).length > 5 ? all.replace(/ (around|round|for|to|so|that|beside|near|by|in|on|with|where|which) .*$/i, '') : all; return t.split(/\s+/).length > 5 || t.length > 40 || /^(to|close|fill|make|build|put|cover|fix|mend|block|keep|hold|stop|try|see) /i.test(t) ? '' : t }
+const ownName = (idea: string) => { const all = idea.split(/[,;:(]/)[0]!.replace(/^(a|an|the|my) /i, '').trim(), t = all.split(/\s+/).length > 5 ? all.replace(/ (around|round|for|to|so|that|beside|near|by|in|on|with|where|which) .*$/i, '') : all; return t.split(/\s+/).length > 5 || t.length > 40 || /^(to|close|fill|make|build|put|cover|fix|mend|block|keep|hold|stop|try|see) |^(save|store|dry|protect|hide) (it|them|the|my|this|these)\b/i.test(t) ? '' : t }
 /** How a meal feels in his belly. gives: what it gave, had: what was in his belly before. */
 export const filled = (gives: number, had: number) => `${gives < 5 ? 'It is light, and your belly hardly feels it.' : gives < 14 ? 'It is a little in your belly.' : gives < 26 ? 'Your belly has something in it now, and it is quieter.' : 'It lies heavy and good in your belly.'}${had + gives < 12 ? ' You are almost as empty as before.' : had + gives < LOW ? ' You are still hungry.' : ''}`
 const an = (t: string) => (/^(steps|beams)/.test(t) ? t : `${/^[aeiou]/.test(t) ? 'an' : 'a'} ${t}`), big = (t: string) => t[0]!.toUpperCase() + t.slice(1)
@@ -67,12 +67,13 @@ const less = (g: Goods, what: string, n: number): Goods => { const { [what]: b, 
 /** How wet the ground is: the rain of the last hours. */
 export function damp(now: number, life: Since) { let most = 0; for (let i = 0; i < 6; i++) most = Math.max(most, wetness(now - i * HOUR, life) * (1 - i / 6)); return Math.min(1, most * 1.3) }
 
+const FLAME = /\b(fires?|flames?|sparks?|campfires?)\b/
 /** Does he want to make or feed a fire with it? "By the fire" only says where, and with another thing in his words the fire is not what he makes. */
 export function wishesFire(idea: string, act: Action): boolean {
-  const t = idea.toLowerCase(), strikes = act === 'rub' || act === 'hit'
+  const t = unwished(idea), strikes = act === 'rub' || act === 'hit'
   if (namesIn(idea).some(o => o.first)) return false
   if (/\b(fire|flame|spark|smoke|campfire)/.test(t.replace(/\b(by|near|beside|besides|around|round|for|from|over|above|under|at|behind|before|after|against|without|next to|close to|in front of|away from|out of) (the |a |an |my |our |this |that )?(\w+ )?(fire|flame|spark|smoke|campfire)\w*/g, strikes ? '$&' : ' '))) return true
-  return strikes && /\b(warm|heat|light)/.test(t) && !/\b(sleep|lie|lying|house|home|hut|small and light)\b/.test(t)
+  return strikes && !(FLAME.test(idea.toLowerCase()) && !FLAME.test(t)) && /\b(warm|heat|light)/.test(t) && !/\b(sleep|lie|lying|house|home|hut|small and light)\b/.test(t)
 }
 const fibrous = (what: string) => (stuff(what).bend ?? 0) > 0.5
 const isAre = (what: string) => (/[^s]s$/.test(what.trim()) && !/^a |glass|grass/.test(what) ? 'are' : 'is')

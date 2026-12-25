@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
+import { wishesFire } from '../src/server/trying.ts'
 import { World } from '../src/server/world.ts'
 import { DAY, HOUR } from '../src/shared/clock.ts'
 import { STUFF, type Have } from '../src/shared/craft.ts'
@@ -97,4 +98,21 @@ test('ash on the coals keeps them, and earth on the fire puts it out only when h
 test('without the flag of the laws no word of this is asked: the same wood goes the same way', t => {
   const w = world(t, ''), o = say(t, w, ['burn', ['10 sticks'], 'fire', 'covered with earth'])
   assert(o.more > 0.3, o.says); assert.equal(o.has.charcoal, undefined)
+})
+
+/** He denies the fire, or only says that it must live. */
+const DENIES = ['save them so the fire does not eat them','keep the sticks dry, but not on the fire','dry them where the smoke does not reach','so that it is safe from fire','keep smoke out','keep the smoke out of my eyes','put out the fire','put the fire out','stop the fire','a ring of stones so the fire does not spread','I do not want a fire','do not put them in the fire','not to make a fire, only to keep them','no fire, only a heap','dry wood without smoke','so the flames cannot reach them',"so the fire can't burn them","so the fire doesn't take them",'keep them away from the fire','a heap that no fire touches','so that nothing catches fire','not for the fire','save the wood, the fire must not get it','store them, not to feed the fire','lay them down without making a fire','wood that must never go into the fire','protect them from the flames','a heap, not near the fire','dry in the wind where no smoke comes']
+const WISHES = ['make a fire','so the fire does not go out','do not let the fire die','the fire does not die','I do not want the fire to go out','there is no fire here, so I want a fire','I have no fire, make sparks','feed the fire','put them on the fire','the fire is not big enough','so the fire does not get cold','a fire without smoke','stop the fire from going out','keep the fire from going out','a fire that does not burn the night away','no fire yet, make one','a bigger fire so I am not cold','it is not warm, put wood on the fire','the fire does not burn all night, give it more','not a big fire, a small fire','the fire is not out, wake the flames','a fire so the cold does not reach me','light the fire','more smoke','so the smoke dries the fish','the fire does not catch, more dry grass on the fire', 'never let the fire end']
+test('a fire that he denies is no wish for fire, and one that must not go out is', () => {
+  for (const act of ['stack', 'rub'] as const) { assert.deepEqual(DENIES.filter(t => wishesFire(t, act)), []); assert.deepEqual(WISHES.filter(t => !wishesFire(t, act)), []) }
+})
+test('sticks and grass that he keeps from the fire do not burn', t => {
+  for (const grow of ['', 'drive,matter,laws']) {
+    const w = world(t, grow)
+    for (const said of [['stack', ['10 sticks'], undefined, 'save them so the fire does not eat them'], ['stack', ['10 sticks'], undefined, 'keep the sticks dry, but not on the fire'], ['spread', ['10 bunches of long grass'], undefined, 'dry them where the smoke does not reach']] as Said[]) {
+      const o = say(t, w, said, { grass: 10 }); assert(o.more < 0.01, o.says); assert.doesNotMatch(o.says, /into the fire|burned|the save/)
+    }
+    const o = say(t, w, ['stack', ['10 sticks'], undefined, 'on the fire, so it does not go out']); assert(o.more > 0.3, o.says)
+    w.stop(); t.mock.timers.reset()
+  }
 })
