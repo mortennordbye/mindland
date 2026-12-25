@@ -10,6 +10,7 @@ import { isDeed, isSpeech } from '../shared/speech.ts'
 import { didFail, type State } from '../shared/state.ts'
 import { stepOf } from '../shared/age.ts'
 import { isHis } from '../shared/visible.ts'
+import { ate, fromBefore, got, mealSays, noMeals, trapSays, trapsNow, type Look, type Meals } from './belly.ts'
 import { load, saveLater } from './keep.ts'
 import { setBack } from './pause.ts'
 import { howFar, outOfSeason, sideOf } from './sights.ts'
@@ -17,8 +18,8 @@ import { howFar, outOfSeason, sideOf } from './sights.ts'
 /** One place on this day. n: visits from which nothing came. open: nothing has come of this one yet. here: the kinds that he sees there. drank: he comes for the water. no: what he looked for and did not find. told: n when he was last told. gave: something came of it on this day, or it changed: then the words do not speak of the whole day. */
 type Visit = { x: number; z: number; n: number; open: boolean; at: number; here: string; drank?: true; no?: string[]; told?: number; gave?: true }
 type Told = { at: number; n: number }
-/** feels.json in the folder of his life. An older program does not read it. */
-type File = { v: 1; day: number; circles: number; ways: number; visits: Record<string, Visit>; grows: Record<string, Told>; home: Record<string, Told> }
+/** feels.json in the folder of his life. An older program does not read it. meals, traps: see belly.ts. by: until when this program wrote here. When something happened later than that, another one ran, and nobody knows what he ate and saw. */
+type File = { v: 1; meals?: Meals; traps?: Record<string, Look>; by?: number; day: number; circles: number; ways: number; visits: Record<string, Visit>; grows: Record<string, Told>; home: Record<string, Told> }
 
 const MANY = 3, MORE = 4, MOST_CIRCLES = 2 // visits with nothing before he is told, so many more before he is told of the same place again, and how often in one day
 const AWAY = 4, THERE = 12, OWN = 5 // metres: so far he walked, or it is no new visit. What happens so near to a place came of it. So near to his own things a place is his own
@@ -47,6 +48,9 @@ export class Feels {
   #slept: Slept | undefined
   #home: { at: number; id: string } | undefined // he has just come home
   #then: (() => void)[] = []
+  #opened = false
+  /** He is told now what last filled him, so nothing else says it in this thought. */
+  fed = false
   /** The keys of senses.ts that would say the same once more in this thought. */
   same: ReadonlySet<string> = new Set()
   constructor(dir: string) { this.#file = join(dir, 'feels.json'); this.#f = { v: 1, day: 0, circles: 0, ways: 0, visits: {}, grows: {}, home: {}, ...load<Partial<File>>(this.#file, {}) } }
@@ -54,6 +58,34 @@ export class Feels {
   #today(now: number) { if (this.#f.day !== dayOf(now)) this.#set({ day: dayOf(now), circles: 0, visits: {} }); return this.#f.visits }
   /** The clock was wrong, and his world went back with it: see pause.ts. */
   wentBack(now: number, by: number): void { this.#set(setBack(this.#f, now, by)); this.#came = this.#slept = this.#home = undefined }
+
+  // ---- what he ate, and his traps
+
+  /** Once after each start. happened: without what happens just now. */
+  #open(happened: State['events']) {
+    if (this.#opened) return
+    this.#opened = true
+    if (happened.some(e => e.at > (this.#f.by ?? 0))) this.#set({ meals: undefined, traps: undefined })
+  }
+  /** What he remembers from before all this was written down. */
+  before(s: State, moments: readonly { at: number; text: string }[]): void { this.#open(s.events); if (!this.#f.meals) { const meals = fromBefore([...moments, ...s.events]); if (meals.last) this.#set({ meals }) } }
+  /** He takes food. trap: out of this trap. */
+  got(s: State, what: string, trap?: Built): void { this.#open(s.events); this.#set({ meals: got(this.#f.meals ?? noMeals, s, what, trap) }) }
+  /** gave: what it gave him. His belly has it already. */
+  ate(s: State, what: string, gave: number, now: number): void { this.#open(s.events); this.#set({ meals: ate(this.#f.meals ?? noMeals, what, gave, s.body.food, now) }) }
+  /** He sees what is in this trap. */
+  looked(s: State, trap: Built, now: number): void { this.#open(s.events); this.#set({ traps: { ...trapsNow(this.#f.traps ?? {}, s, now), [trap.id]: { at: now, n: 0, ...(this.#f.traps?.[trap.id]?.told && { told: this.#f.traps[trap.id]!.told }) } } }) }
+  #meal(s: State, now: number): string | undefined {
+    const m = this.#f.meals, says = m && mealSays(m, s, now)
+    if (says) { this.fed = true; this.#then.push(() => this.#set({ meals: { ...this.#f.meals!, told: now, n: m.n + 1 } })) }
+    return says
+  }
+  #trap(s: State, now: number): string | undefined {
+    const all = trapsNow(this.#f.traps ?? {}, s, now), o = trapSays(all, s, now)
+    if (all !== this.#f.traps && Object.keys(all).length) this.#set({ traps: all })
+    if (o) this.#then.push(() => { const is = this.#f.traps?.[o.id]; if (is) this.#set({ traps: { ...this.#f.traps, [o.id]: { ...is, told: now, n: is.n + 1 } } }) })
+    return o?.says
+  }
 
   // ---- what happens
 
@@ -74,6 +106,9 @@ export class Feels {
   }
   /** Something happened, in the words of the list of events. */
   saw(event: string, s: State): void {
+    this.#open(s.events.slice(0, -1))
+    const at = s.events.at(-1)?.at ?? 0, traps = trapsNow(this.#f.traps ?? {}, s, at, event)
+    this.#set({ by: Math.max(at, this.#f.by ?? 0), ...((this.#f.traps || Object.keys(traps).length) && { traps }) })
     const voice = isSpeech(event) // somebody that he meets. A butterfly or the first leaves come by themselves
     if (!voice && (NOTHING.test(event) || didFail(event) || !isHis(event))) return
     if (!voice && REASON.test(event)) return this.#near(s, v => ({ ...v, open: false }))
@@ -89,13 +124,15 @@ export class Feels {
 
   // ---- what he is told
 
-  /** The facts for one thought, two at most. says: what the world tells him already in this one. What he was told is only kept after told(). */
+  /** The facts for one thought, two at most. What he can only feel now comes first, and the rest waits for the next one. says: what the world tells him already in this one. What he was told is only kept after told(). */
   tell(s: State, now: number, says = ''): string[] {
-    this.#then = []; this.same = new Set()
-    this.#today(now)
-    return [this.#circle(s, now) ?? this.#notYet(s, now, says), this.#feels(s, now, says)].filter(t => t !== undefined)
+    this.#then = []; this.same = new Set(); this.fed = false
+    this.#open(s.events); this.#today(now)
+    const out = [this.#circle(s, now) ?? this.#notYet(s, now, says), this.#feels(s, now, says)].filter(t => t !== undefined)
+    for (const more of [() => this.#meal(s, now), () => this.#trap(s, now)]) { const t = out.length < 2 && more(); if (t) out.push(t) }
+    return out
   }
-  told(): void { for (const f of this.#then.splice(0)) f(); this.same = new Set() }
+  told(): void { for (const f of this.#then.splice(0)) f(); this.same = new Set(); this.fed = false }
 
   #circle(s: State, now: number): string | undefined {
     const f = this.#f, id = this.#came?.id, v = id === undefined ? undefined : f.visits[id], place = v && Math.hypot(v.x - s.x, v.z - s.z)

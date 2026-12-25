@@ -539,6 +539,7 @@ export class World extends EventEmitter {
       s.relieved -= HOUR
       b.food = Math.min(100, b.food + a.food); b.water = Math.min(100, b.water + a.drink)
       if (a.dish) this.making.ate(a.dish)
+      if (!a.ill) this.grown.feels?.ate(s, a.dish ?? a.what, a.food, a.until)
       if (STUFF[a.what] && !a.dish && (!s.known[`ate ${a.what}`] || s.known[`ill ${a.what}`])) s.known[`ate ${a.what}`] = a.until
       if (a.ill && !b.sick && this.mortal) { s.known[`ill ${a.what}`] = a.until; b.sick = this.now() + 20 * HOUR; b.food = Math.max(0, b.food - 15); s.news = [...s.news, 'Your belly hurts, and it does not keep the food. Something in it was bad.'].slice(-6); this.#touch(-12); this.changed(`Became ill from the ${STUFF[a.what] ? plainOf(a.what) : 'food'}`) }
       this.changed(`Ate ${a.dish ?? STUFF[a.what]?.many ?? a.what}`)

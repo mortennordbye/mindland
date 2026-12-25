@@ -6,6 +6,7 @@ import { textOf } from '../shared/finds.ts'
 import { WET } from '../shared/landmarks.ts'
 import { flowAt } from '../shared/play.ts'
 import type { Way } from '../shared/bank.ts'
+import { grows } from '../shared/grow.ts'
 import { groupIn, list, plainOf, stuff, stuffIn } from '../shared/craft.ts'
 import { amountAt, beforeSeason, HANGS, inSeason, MATERIALS, sourcesNear } from '../shared/nature.ts'
 import { bankAlong, bankHere, from, knownAlong, knownPlaces, knownSource, knownSources, knownWater, KNOWS, RUNS, standAt } from '../shared/seen.ts'
@@ -76,6 +77,7 @@ const runs = (s: State, now: number, at: Pt) => { const said = [goes({ x: s.x, z
 export function lookPlace(s: State, now: number, p: Place): string {
   const the = `You look at ${/^\p{Lu}/u.test(p.name) ? p.name : `the ${p.name}`}.`, d = Math.min(far(s, p.at), far(s, p.stand)), all = sourcesNear(p.at, CLOSE).map(o => ({ what: o.what, d: Math.hypot(o.at[0] - p.at[0], o.at[1] - p.at[1]), n: amountAt(o.id, s.taken, now, s) })), bushes = all.filter(o => o.what === 'berries')
   if (bushes.some(o => o.d < 1)) return d > CLOSE ? `${the} It is too far away to see if anything hangs there.` : bushes.some(o => o.n) ? `${the} Dark berries hang there.` : `${the} No berries hang there. ${inSeason('berries', now, s) > 0 ? 'Only leaves are left.' : outOfSeason(s, now, 'berries', CLOSE, p.at) ?? bareBushes(now, s)}`
+  if (grows('drive') && s.built.some(b => b.what === 'fish trap' && !b.held && Math.hypot(b.x - p.at[0], b.z - p.at[1]) < 0.1)) return `${the} It is ${howFar(far(s, p.at))}, and you cannot see into it from here.`
   if (d > CLOSE) return `${the} It is too far away to see what lies there.`
   const lies = [...new Set([...all.filter(o => o.d < 5 && o.n).map(o => plainOf(o.what)), ...rawsNear(s, p.at, 2, now).filter(o => o.n).map(o => plainOf(o.what)), ...s.heaps.filter(h => !h.in && Math.hypot(h.x - p.at[0], h.z - p.at[1]) < 3).flatMap(h => Object.keys(h.has).map(plainOf))])]
   const kind = (p.id && s.seen.places[p.id]?.what) || '', wet = WET.has(kind) ? ` ${waterLook(now, s)}${RUNS.has(kind) ? runs(s, now, p.at) : ''}` : ''
