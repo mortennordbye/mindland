@@ -25,6 +25,7 @@ import { NO_STRENGTH, tooWeak } from './death.ts'
 import { back, isMat, lie, matCalled, named, onBed, opened, rolls, weighs } from '../shared/apart.ts'
 import { does, isOwn, joins } from '../shared/own.ts'
 import { actIn, Owns } from './own.ts'
+import { Woodwork } from './woodwork.ts'
 import type { Body } from './making.ts'
 import { NO_PLAY, Playing } from './playing.ts'
 import { Clothes, noted } from './clothes.ts'
@@ -45,7 +46,8 @@ const OPEN_SIDE = ' One side is open. You go in and out there.'
 const PAST: Record<Action, string> = { tie: 'tied', stack: 'stacked', lean: 'leaned together', hit: 'hit', cut: 'cut', dig: 'dug', weave: 'woven', spread: 'spread out', press: 'pressed', rub: 'rubbed', burn: 'put to the fire', hang: 'hung up', dry: 'dried', cook: 'cooked', plant: 'put into the earth', throw: 'thrown', float: 'laid on the water', roll: 'rolled', blow: 'blown into' }
 const CUTS = 4, TREE_BACK = 30, BARK_BACK = 40 // how often one tree gives wood, and his days until it can give all of it again
 /** A tree by its place, because trees have no number. */
-const placeOf = (t: { x: number; z: number }, bark: boolean) => `${t.x.toFixed(1)},${t.z.toFixed(1)}${bark ? ' bark' : ''}`
+type Cut = '' | ' bark' | ' dead' // what came off a tree: living branches, bark, or dead branches that his paws break
+const placeOf = (t: { x: number; z: number }, bark: Cut) => `${t.x.toFixed(1)},${t.z.toFixed(1)}${bark}`
 const grown = (o: { at: number; left: number }, bark: boolean, now: number) => Math.min(CUTS, o.left + (CUTS * (now - o.at)) / ((bark ? BARK_BACK : TREE_BACK) * DAY))
 /** What holds on to the earth or the rock is slow work, and without a tool he gets only a little of it at a time. */
 const HOLDS: Partial<Record<Lie, number>> = { crust: 1.5, seep: 1.5, scar: 2, vein: 3 }, LITTLE = 3, DIGS = ['digging stick', 'stone axe']
@@ -89,6 +91,8 @@ export class Trying {
   readonly own: Owns
   #lent: { what: string; worn: (much: number) => void } | undefined // an own thing that cuts does the work of a sharp stone just now
 
+  /** Wood and his bare paws. */
+  readonly #wood: Woodwork
   /** His work in the ground, with the flag for it. The world can get another ground, so it is asked for each time. */
   #digging: { of: unknown; is: Digging } | undefined
   get digging(): Digging | undefined {
@@ -107,6 +111,7 @@ export class Trying {
       body, use: h => this.#use(h), lay: (k, n) => this.#lay(k, n), goals: () => this.#goals(), skill: () => skill('crafting'), taken: n => taken(n) || !!this.#at(n), do: (act, hours, then) => this.#do(act, hours, then), fail: (act, says) => this.#fail(act, says), noFire: () => this.noFire(),
       again: (t, what, worn) => { this.#lent = { what, worn }; try { return this.attempt(t) } finally { this.#lent = undefined } },
     }, dir)
+    this.#wood = new Woodwork({ body, have: () => this.have(), do: (act, hours, then) => this.#do(act, hours, then), fail: (act, says, hours) => this.#fail(act, says, {}, hours), gets: got => this.#gets(got), left: tree => Math.floor(this.branches(tree, ' dead') / 2), took: tree => this.#cutAt(tree, ' dead', 2) })
     this.clothes = new Clothes({
       body, have: () => this.have(), use: u => this.#use(u), batch: k => this.#batches(k)[0], all: k => this.#batches(k), give: (k, n, old, wet) => this.give(k, n, old, wet), lay: (k, on) => { const s = this.#s, b = this.#batches(k)[0]!; if (!s.carry[k]) { this.#use({ [k]: 1 }); s.carry = put(s.carry, k, 1, b.old, b.wet) } return this.layDown(k, on, 1) }, busy: (act, h, event) => this.#do(act, h, { event }), crafts: () => this.#skill('crafting'),
       change: (k, to) => { const s = this.#s, on = (g: Goods) => (g[k] ? { ...g, [k]: { ...g[k], ...(typeof to === 'function' ? to(g[k]) : to) } } : g), near = this.heaps().map(h => h.id); s.carry = on(s.carry); s.heaps = s.heaps.map(o => (near.includes(o.id) ? { ...o, has: on(o.has) } : o)) },
@@ -392,7 +397,8 @@ export class Trying {
   // ---- trees
 
   /** How often he can still cut at a tree: branches, or bark. It grows back slowly. */
-  branches(tree: { x: number; z: number }, bark = false): number { const o = this.#s.trees[placeOf(tree, bark)]; return o ? Math.floor(grown(o, bark, this.#now) + 1e-6) : CUTS }
+  branches(tree: { x: number; z: number }, what: Cut = ''): number { const o = this.#s.trees[placeOf(tree, what)]; return o ? Math.floor(grown(o, what === ' bark', this.#now) + 1e-6) : CUTS }
+  #cutAt(tree: { x: number; z: number }, what: Cut, n = 1) { const s = this.#s, now = this.#now, left = this.branches(tree, what); s.trees = { ...Object.fromEntries(Object.entries(s.trees).filter(([k, o]) => grown(o, k.endsWith(' bark'), now) < CUTS)), [placeOf(tree, what)]: { at: now, left: left - n } } }
 
   // ---- trying
 
@@ -449,6 +455,7 @@ export class Trying {
       if (natural) return natural
       if (this.#toFire(t)) t = { ...t, action: 'burn' }
     }
+    if (!this.#lent && !tooWeak(s, 'hit') && !this.#b.heavy() && !t.things.some(o => this.own.find(o))) { const wood = this.#wood.before(t); if (typeof wood === 'string') return wood; t = wood }
     // A thing that he invented has its own answers. All other throwing, floating and rolling is play.
     const own = !this.#lent && t.things.some(o => this.own.find(o))
     const was = s.activity, says = (own || tooWeak(s, 'dig') || this.#b.heavy() ? undefined : this.digging?.attempt(t)) ?? (own ? undefined : this.play.attempt(t)) ?? this.play.dug(this.#attempt(t)), a = s.activity
@@ -728,13 +735,13 @@ export class Trying {
     if ((act === 'cut' || act === 'hit') && (/tree|branch|trunk/.test(words)) && !have.log) {
       const tree = treeNear(s.x, s.z), tool = have['stone axe'] ? 'stone axe' : EDGES.find(k => have[k]) ?? (this.have()['stone axe'] ? 'stone axe' : EDGES.find(k => this.have()[k]) ?? '')
       if (!tree) return this.#fail(act, 'There is no tree within reach.', {}, 0.05)
-      const bark = /bark|skin/.test(words), left = this.branches(tree, bark)
+      const bark = /bark|skin/.test(words), left = this.branches(tree, bark ? ' bark' : '')
       this.#b.face([tree.x, tree.z])
       if (left < 1) { this.#b.changed(); return bark ? 'The bark is gone from this tree as high as you reach.' : 'This tree has no low branches any more.' }
       if (!tool) return this.#fail(act, 'The tree does not move. There is a small pale mark on the bark, and your paw hurts.', {}, 0.2)
       const axe = tool === 'stone axe', good: Have = bark ? { bark: axe ? 5 : 4 } : axe ? { pole: 3, log: 1 } : { pole: 1, stick: 4 }
       this.#worn(tool, axe ? 0.04 : 0.09)
-      s.trees = { ...Object.fromEntries(Object.entries(s.trees).filter(([k, o]) => grown(o, k.endsWith(' bark'), now) < CUTS)), [placeOf(tree, bark)]: { at: now, left: left - 1 } }
+      this.#cutAt(tree, bark ? ' bark' : '')
       this.#do('cut', bark ? 0.7 : axe ? 1.5 : 1.8, { good, event: bark ? 'Took bark from a tree' : 'Cut branches from a tree', skill: 'crafting' })
       return `${bark ? 'The bark comes off in long pieces.' : axe ? 'The chips fly. A thick branch cracks and comes down.' : 'It takes long. You cut round a branch until it breaks.'} ${this.#gets(good)}`
     }
@@ -817,8 +824,8 @@ export class Trying {
 
   /** One kind of part is not there at all: what happens then, which kind it is, and if it lies beside him. */
   #without(what: FormName, role: string, have: Have): string {
-    const r = form(what).roles[role]!, here = Object.keys(this.have()).find(k => !have[k] && r.is(stuff(k)) > 0)
-    return `${this.#grains(have) ? 'It runs through your claws. Nothing of it holds on to the rest.' : r.miss}${role === 'hammer' ? '' : ` ${noneOf(takes(what, role))}`}${here ? ` The ${plainOf(here)} beside you ${isAre(plainOf(here)) === 'are' ? 'were' : 'was'} not used.` : ''}`.trim()
+    const r = form(what).roles[role]!, spent = Object.keys(have).find(k => r.is(stuff(k)) > 0), here = Object.keys(this.have()).find(k => !have[k] && r.is(stuff(k)) > 0)
+    return `${this.#grains(have) ? 'It runs through your claws. Nothing of it holds on to the rest.' : r.miss}${role === 'hammer' ? '' : spent ? ` All the ${plainOf(spent)} went into other parts of it.` : ` ${noneOf(takes(what, role))}`}${here ? ` The ${plainOf(here)} beside you ${isAre(plainOf(here)) === 'are' ? 'were' : 'was'} not used.` : ''}`.trim()
   }
   /** Something for the paws. */
   #good(what: FormName, act: Action, have: Have): string {

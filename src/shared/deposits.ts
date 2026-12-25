@@ -6,7 +6,7 @@
  */
 import { DAY } from './clock.ts'
 import type { Pt } from './land.ts'
-import { sourcesNear } from './nature.ts'
+import { firstSourcesNear as sourcesNear } from './nature.ts'
 import { squaresNear, wideOf, type Solid } from './stories.ts'
 import { openedLand, PIECE, terrain, WADE, WATER, type Kind as Area, type Terrain } from './terrain.ts'
 

@@ -73,7 +73,7 @@ export class Sources {
   constructor(fruit: [THREE.BufferGeometry, THREE.Material], fern: [THREE.BufferGeometry, THREE.Material]) {
     const wood = tinted('rough_wood', 1, 1, 1), stone = tinted('grey_plaster', 1, 1, 1), plain = material({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.65 }, { through: 0.25 })
     wood.vertexColors = stone.vertexColors = true
-    const skin = { wood, stone, plain }
+    const skin = { wood, stone, plain }, wet = material({ vertexColors: true, roughness: 0.16 }) // the dark smooth stones shine
     for (const what of MATERIALS) {
       const shape = SHAPES[what]
       let g: THREE.BufferGeometry, m: THREE.Material, lie: Shape['lie'], cast = !!shape?.cast
@@ -85,7 +85,7 @@ export class Sources {
         g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(p.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3))
         m = material({ color: 0x55604a, side: THREE.DoubleSide, roughness: 0.3, transparent: true, opacity: 0.75, depthWrite: false }, { vbody: 'float fq=instanceMatrix[3].x*3.;transformed.x+=sin(uTime*4.+fq+position.z*16.)*.022*smoothstep(.1,-.2,position.z);transformed.xz+=vec2(sin(uTime*.21+fq),cos(uTime*.17+fq*2.))*.16;' })
         lie = i => ({ p: [i * 0.3 - 0.15, 0, 0.1 * i], r: [0, i * 0.9, 0], s: 1.5 })
-      } else { const o = new Parts(71); shape!.make(o); g = o.merged(shape!.skin)!; m = skin[shape!.skin]; lie = shape!.lie }
+      } else { const o = new Parts(71); shape!.make(o); g = o.merged(shape!.skin)!; m = what === 'flint' ? wet : skin[shape!.skin]; lie = shape!.lie }
       const mesh = new THREE.InstancedMesh(g, m, 8 * KINDS[what].most)
       mesh.castShadow = cast; mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.visible = false; mesh.layers.set(NO_MIRROR)
       if (what === 'fish') mesh.renderOrder = 1

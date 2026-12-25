@@ -429,6 +429,7 @@ export function nothing(act: Action, have: Have, idea = ''): string {
   if (act === 'tie') return !any(s => binds(s)) ? 'Nothing here goes round the rest and holds it. When you let go, it falls apart.' : kinds.length > 1 ? 'It is one bundle for a moment, and it is only a bundle. You open it again.' : NOTHING.tie
   if ((act === 'cut' || act === 'hit') && have.nuts && any(s => s.hard)) return 'The shells crack. The inside is pale and smells of food.'
   if (act === 'cut' && any(s => s.sharp) && any(s => !s.hard) && !any(s => s.tool && !s.sharp)) return 'The edge goes into it, and small pieces fall off. The rest is as it was.'
+  if (act === 'cut' && !any(s => s.sharp) && any(s => s.burns && s.stiff)) return 'The wood only gets a dent. Nothing here cuts it.'
   if (act === 'cook' && all(s => s.hard)) return 'It gets hot, and it stays hot for some time. Nothing else about it changes.'
   if (act === 'press' && any(clay)) return 'The clay keeps the marks of your paws. It is a lump with another form, soft and wet as before.'
   if (act === 'spread' && any(clay)) return 'It sticks to everything, cold and wet. You take it off again.'

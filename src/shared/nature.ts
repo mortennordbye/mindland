@@ -6,6 +6,7 @@ import { DAY } from './clock.ts'
 import { waterNear, type Pt } from './land.ts'
 import { openedLand, PIECE, terrain, WATER, type Source, type Terrain } from './terrain.ts'
 import { yearDay, type Since } from './seasons.ts'
+import { flintsOf, isFlint } from './flints.ts'
 
 export const MATERIALS = ['stick', 'pole', 'log', 'leaves', 'fern', 'grass', 'reed', 'bark', 'vine', 'stone', 'flat stone', 'flint', 'clay', 'resin', 'fruit', 'berries', 'nuts', 'roots', 'mushrooms', 'herbs', 'seeds', 'fish'] as const
 export type Material = (typeof MATERIALS)[number]
@@ -28,7 +29,7 @@ export const KINDS: Record<Material, Kind> = {
   vine: { most: 3, back: 9, far: 8, many: 'vines' },
   stone: { most: 5, back: 40, far: 9, many: 'stones' },
   'flat stone': { most: 3, back: 40, far: 9, many: 'flat stones' },
-  flint: { most: 2, back: 44, far: 6, many: 'dark smooth stones' },
+  flint: { most: 2, back: 44, far: 9, many: 'dark smooth stones' },
   clay: { most: 6, back: 24, far: 14, many: 'clay' },
   resin: { most: 2, back: 12, far: 6, many: 'resin' },
   fruit: { most: 3, back: 4, far: 11, many: 'fruit', season: [[0, 0.7], [10, 0.5], [16, 1], [32, 1], [37, 0.3], [39, 0], [45, 0], [48, 0.7]] },
@@ -59,11 +60,17 @@ export function sourceOf(id: string): Source | undefined {
   const land = terrain()
   let all = byId.get(land)
   if (!all) byId.set(land, all = new Map())
-  if (!all.has(id)) { if (all.size >= MOST_IDS) all.clear(); all.set(id, /^-?\d+,-?\d+:\d+$/.test(id) ? land.source(id) : /^-?\d+,-?\d+:r\d$/.test(id) ? rootsOf(land, ...(id.split(':')[0]!.split(',').map(Number) as [number, number])).find(s => s.id === id) : undefined) }
+  if (!all.has(id)) { if (all.size >= MOST_IDS) all.clear(); all.set(id, /^-?\d+,-?\d+:\d+$/.test(id) ? land.source(id) : /^-?\d+,-?\d+:r\d$/.test(id) ? rootsOf(land, ...(id.split(':')[0]!.split(',').map(Number) as [number, number])).find(s => s.id === id) : isFlint(id) ? flintsOf(land, ...(id.split(':')[0]!.split(',').map(Number) as [number, number])).find(s => s.id === id) : undefined) }
   return all.get(id)
 }
 /** What lies or grows round a point, full or empty. */
 export function sourcesNear([x, z]: Pt, r: number): Source[] {
+  const land = terrain(), out = firstSourcesNear([x, z], r)
+  for (let j = Math.floor((z - r) / PIECE); j <= Math.floor((z + r) / PIECE); j++) for (let i = Math.floor((x - r) / PIECE); i <= Math.floor((x + r) / PIECE); i++) for (const s of flintsOf(land, i, j)) if (far(s.at, x, z) <= r) out.push(s)
+  return out
+}
+/** The same without the dark stones at the water. What was chosen before they came asks here, so that it stays where it is: the places with a story, and the raw kinds. */
+export function firstSourcesNear([x, z]: Pt, r: number): Source[] {
   const land = terrain(), out = land.sourcesNear(x, z, r)
   for (let j = Math.floor((z - r) / PIECE); j <= Math.floor((z + r) / PIECE); j++) for (let i = Math.floor((x - r) / PIECE); i <= Math.floor((x + r) / PIECE); i++) for (const s of rootsOf(land, i, j)) if (far(s.at, x, z) <= r) out.push(s)
   return out

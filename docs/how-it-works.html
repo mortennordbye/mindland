@@ -153,7 +153,9 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "Each place has a number of pieces. When he takes some, you see fewer. They grow back slowly, wood and stone slowest.",
     "Berries come in summer and nuts in autumn. In winter there is almost no food outside.",
     "Only the places where he took something are saved, until they are full again.",
-    "Flint, nuts, clay and resin are rare. Far from where his life began there is more of them in one place."
+    "Nuts, clay and resin are rare. Far from where his life began there is more of them in one place.",
+    "Flint is the dark smooth stone that gives him his first edge. Some of it lies in the land, and some at the edge of the water, where the stream washes the earth off it. It is wet and shines, and he sees it from as far as any other stone. The ones at the water came later: they have names of their own, so no older place moved and a saved life keeps all that it knows.",
+    "A tool shows for each thing that he can make which material is missing and why: never seen, too far, out of season, or it needs an edge first. It reads a new life or a saved one."
    ],
    "to": {
     "making": "gives him what he builds and cooks with",
@@ -162,6 +164,8 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
    },
    "files": [
     "src/shared/nature.ts",
+    "src/shared/flints.ts",
+    "tools/first-steps.ts",
     "src/web/sources.ts"
    ],
    "state": "built"
@@ -392,6 +396,8 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "He knows from the start what a grown one knows: how a stone gets an edge, what binds, what leaning sticks need, what keeps the rain out, what a house stands on, how a fire begins and how food keeps. It is one short text of facts and goes with every thought. A test does what each sentence says, so none of them can be untrue.",
     "When enough lies in his paws and beside him for something that he has never made, he notices what it could be: \"The sharp stone, the stick and the vine could hold together. It would have an edge on a handle.\" One thing at a time, a new one first, some hours apart, and never in the dark, in danger, or when it is not possible there with his tools.",
     "Many words mean the same act: bind, attach and lash are to tie, prop is to lean, and thatch and cover are to spread. A small thing that he does not name goes with it when it lies there: the edge that cuts, the second stone for a spark, the pole for the hole.",
+    "His bare paws break thin dead branches off a tree. They are only sticks, a tree has few of them, and they come back in weeks. Bark, poles and logs need an edge.",
+    "When he cuts at wood for a thing that this land does not know, like a hook or a bowl, he sees that it does not look like one. He does not get a stick for digging or boards that he did not want.",
     "When a try almost works, he hears which kind of part is not there, and if only a little, a good part or most of it is missing. Stones or vines on his shelter change nothing, and then he hears what the shelter still lacks.",
     "Grass that he weaves is a mat, when he does not want a blanket or a cloak, and leaves that he spreads are a bed. Both are the same soft place, and a mat is no second one. While it is thin, he is told that he feels the ground through it.",
     "Grass, reeds, ferns or bark that he puts down on the leaning sticks lie there as a cover, as when he spreads them. If it is too little, he takes it up again and hears what is missing.",
@@ -447,6 +453,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "src/shared/craft.ts",
     "src/shared/apart.ts",
     "src/server/trying.ts",
+    "src/server/woodwork.ts",
     "src/server/begun.ts",
     "src/server/could.ts",
     "src/server/knows.ts",

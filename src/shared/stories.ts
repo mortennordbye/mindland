@@ -3,7 +3,7 @@
  * and there are always new ones further out. They came later than the land: nothing of the land moves for them, and each looks for a free spot.
  * Only + - * / and Math.sqrt here, as in terrain.ts, or two windows could have one place at two spots. What they look like, and what he reads there, is in olden.ts.
  */
-import { sourcesNear } from './nature.ts'
+import { firstSourcesNear as sourcesNear } from './nature.ts'
 import { openedLand, PIECE, terrain, WADE, type Cave, type Terrain, type Tree } from './terrain.ts'
 import { PRIZES, SIGNS, type Prize, type Sign } from './olden.ts'
 import type { Pt } from './land.ts'
