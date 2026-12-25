@@ -4,7 +4,7 @@ import { ground, height, water } from '../shared/land.ts'
 import { type State } from '../shared/state.ts'
 import { air, material, NO_MIRROR, tinted } from './garden.ts'
 import { bit, joined, thing, type V3 } from './things.ts'
-import { Beasts } from './beasts.ts'
+import { Beasts, RIM } from './beasts.ts'
 
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(0, 0, 0, 'YXZ'), P = new THREE.Vector3(), ONE = new THREE.Vector3(1, 1, 1)
 // Fixed random numbers, so that each window shows the same animals.
@@ -72,7 +72,7 @@ function hedgehog() {
     uniforms, vhead: 'attribute vec4 aPart;attribute vec3 aBall;uniform vec4 uGait;uniform float uRoll;',
     vbody: `if(aPart.x>.5){vec2 q=transformed.yz-aPart.yz;float an=aPart.x<1.5?sin(uGait.x+aPart.w)*uGait.y*.75:uGait.z;q=mat2(cos(an),sin(an),-sin(an),cos(an))*q;transformed.yz=q+aPart.yz;
       if(aPart.x>1.5){vec2 h=transformed.xz-vec2(0.,aPart.z);transformed.xz=mat2(cos(uGait.w),-sin(uGait.w),sin(uGait.w),cos(uGait.w))*h+vec2(0.,aPart.z);}else transformed.y+=max(0.,cos(uGait.x+aPart.w))*uGait.y*.016;}
-      transformed=mix(transformed,aBall,uRoll);`,
+      transformed=mix(transformed,aBall,uRoll);`, normal: RIM,
   })
   return { mesh: new THREE.Mesh(joined(list), m), uniforms }
 }
@@ -112,7 +112,7 @@ function birds() {
     vbody: `float z=aZone.x;vCoat=z<.5?c_back:z<1.5?c_breast:z<2.5?c_beak:z<3.5?vec3(.01):z<4.5?c_belly:z<5.5?c_cap:z<6.5?vec3(.16,.1,.07):c_wing;
       if(aZone.y!=0.){float s=abs(position.x)-.02,a=aPose.y*(.75+2.2*s)*aZone.y;vec2 q=vec2(position.x-aZone.y*.02,position.y-.092);q=mat2(cos(a),sin(a),-sin(a),cos(a))*q;transformed=mix(aFold,vec3(q.x+aZone.y*.02,q.y+.092,position.z),aPose.x);}
       if(z>5.5&&z<6.5)transformed=mix(transformed,vec3(transformed.x,.05,-.03),aPose.x);`,
-    head: 'varying vec3 vCoat;', body: 'diffuseColor.rgb=vCoat;',
+    head: 'varying vec3 vCoat;', body: 'diffuseColor.rgb=vCoat;', normal: RIM,
   })
   const mesh = new THREE.InstancedMesh(g, m, n)
   return { mesh, pose }
