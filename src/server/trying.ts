@@ -38,6 +38,7 @@ import { inOn, inside, joined, roomIn } from '../shared/store.ts'
 import { AIR, BARK, BRANCHES, CLAY, COAL, COOKS, EDGES, LIGHT, sure as surely } from '../shared/gets.ts'
 import { Stores } from './stores.ts'
 
+const KNOWN = 40 // metres: so far away he still knows where a thing of his stands
 export const REACH = 1.5, BESIDE = 3, SAME_HOUSE = 150 // metres: what his paws reach, what counts as lying beside him, and how far away his begun house is still the one that he means
 export const PAWS = 6, IN_BASKET = 9 // kilos that he can carry
 const MOST_FIRES = 6
@@ -67,6 +68,8 @@ const FEW = 12
 /** How the stuff of a slope looks where a stream carried it. What is grains lies there pressed together, and is grains again in his paw. */
 const washed = (k: Kind) => (k.shape === 'grain' ? ' Here at the water it lies in small round pieces that the water made smooth, and in your paw they fall apart.' : ' It is small and round here, and the water made it smooth.')
 const BED = ['bed', 'mat', 'rug', 'nest']
+const TURNED = /^[^,.;:]*\b(twisted|turned|woven|formed|shaped|wound|braided|plaited|made) (in)?to (?=(an?|one|some|my) )/i // "grass twisted into a thread" is a thread
+const SEEKS = /^(to )?(i )?(dig|find|look|search|get|open|loosen|turn|scratch|reach)\b/i // he digs for something, and makes nothing
 const BY = /^(beside|by|near|under|next to|in front of) /i // the ground there, and not the thing itself
 const THIN = ' It is thin, and you feel the ground through it.' // a bed that is only begun
 /** What is still open in a part of a house, as he sees it. */
@@ -446,8 +449,8 @@ export class Trying {
   // ---- things and homes near him
 
   /** A thing or a part by his words. */
-  #thing(name: string, ok: (b: Built) => boolean = () => true): Built | undefined {
-    const s = this.#s, n = ` ${name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `, near = s.built.filter(b => !b.held && ok(b) && distanceTo(b, s.x, s.z) < BESIDE), whole = homesOf(s.built)
+  #thing(name: string, ok: (b: Built) => boolean = () => true, far = BESIDE): Built | undefined {
+    const s = this.#s, n = ` ${name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `, near = s.built.filter(b => !b.held && ok(b) && distanceTo(b, s.x, s.z) < far), whole = homesOf(s.built)
     const score = (b: Built) => {
       const own = [b.name.toLowerCase(), called(b), isOwn(b) ? '' : b.what, ...(b.what === 'bed of leaves' ? BED : b.what === 'cover' ? ['roof'] : b.what === 'drying rack' ? ['rack'] : b.what === 'line' && !this.have().rope ? ['rope'] : b.what === 'cold pit' ? ['pit', 'cellar', 'hole'] : b.what === 'storehouse' ? ['store', 'shed'] : []), LOOKS[b.what as FormName] ?? '', ...(b.site && b.what !== 'post' ? [whole.find(h => h.id === b.site)!.kind] : [])]
       return own.reduce((best, o, i) => (o && n.includes(` ${o} `) ? Math.max(best, (b.side && n.includes(` ${b.side} `) ? 20 : 0) + 10 - i * 2 + o.length / 20) : best), 0)
@@ -626,16 +629,19 @@ export class Trying {
   }
 
   #attempt(t: Try): string {
-    const s = this.#s, idea = (t.idea ?? '').trim() || (/^(roof|thatch|cover)$/i.test(t.action.trim()) ? t.action.trim().toLowerCase() : '')
+    const s = this.#s, idea = (t.idea ?? '').trim().replace(TURNED, '') || (/^(roof|thatch|cover)$/i.test(t.action.trim()) ? t.action.trim().toLowerCase() : '')
     const use = /^use$/i.test(t.action.trim())
     let act = actOf(t.action, idea, this.have())! ?? (use ? actIn(idea, this.have()) : /^(make|build|craft|create|construct|form|shape|assemble)$/i.test(t.action.trim()) && wished(idea)?.sure ? this.#joiner(t.things) : undefined)
     if (tooWeak(s, act ?? 'hit')) return NO_STRENGTH
+    const kept = !this.#lent && t.on && act && ['tie', 'lean', 'spread', 'stack', 'weave'].includes(act) && t.things.some(o => this.own.find(o)) ? this.#whole(t.on, act, {}, idea, undefined) : undefined // with a thing of his own he works on it too
+    if (kept) return kept
     const own = this.#lent ? undefined : this.own.with({ ...t, idea }, () => this.have(), things => this.#named(things))
     if (own !== undefined) return own
     if (!act) { const says = use ? 'You turn it round in your paws. Nothing comes of it.' : `You do not know how to "${t.action}".`; this.own.failed(t.action, this.#named(t.things, true) as Have, idea, says); return says }
     act = (act === 'throw' || act === 'roll') && this.play.atFire([t.on, t.where].filter(Boolean).join(' ').toLowerCase() || idea.toLowerCase()) ? (t.things.some(o => { const k = parse(o)?.what; return !!k && !!stuff(k).food }) ? 'cook' : 'burn') : NO_PLAY[act] ?? act
     if (this.#b.heavy()) return `Your paws are full. You hold the ${this.#b.heavy()}.`
     if (['cut', 'dig', 'press', 'rub'].includes(act) && this.#coneIn(t) && t.things.some(o => { const k = parse(o)?.what; return !!k && !!(stuff(k).hard || stuff(k).sharp) })) act = 'hit'
+    if (act === 'dig' && t.things.length && namesIn(idea).some(o => o.first && o.what === 'digging stick') && t.things.every(o => { const k = parse(o)?.what; return k === 'stick' || k === 'pole' || !!(k && stuff(k).sharp) })) act = 'cut' // he wants to have one, and has only the stick for it
     const cone = this.#cone(t, act)
     if (cone) return cone
     const all = this.have(), have: Have = {}
@@ -690,12 +696,12 @@ export class Trying {
       frame: !!shelter && done(partOf(shelter, 'frame') ?? { work: 1, left: 1 } as Built) >= 0.5, frameOpen: !!shelter && (partOf(shelter, 'frame')?.left ?? 0) > 0, cover: !!shelter && !!partOf(shelter, 'cover'), posts, beams: !!house && partOf(house, 'beams')?.left === 0, wall: !!house?.parts.some(p => p.what === 'wall'),
       water: !!waterNear(s.x, s.z, REACH), tree: !!treeNear(s.x, s.z),
     }
-    const what = meant(act, have, idea, on, near), guess = !what || (what === meant(act, have, '', on, near) && (what !== 'figure' || Object.keys(have).length > 1)) // his words led to no form: only the act and the stuff did
-    const goesOn = guess && (t.on || /\b(bind|tie|finish|strengthen|firm|stronger|go on|more)\b/i.test(idea)) ? this.#begun(t.on || idea, act, have, idea) : undefined
+    const plain = meant(act, have, idea, on, near), what = plain === 'rope' && !idea && t.on && this.#thing(t.on)?.what === 'bed of leaves' ? 'bed of leaves' : plain, guess = !what || (what === meant(act, have, '', on, near) && (what !== 'figure' || Object.keys(have).length > 1)) // his words led to no form: only the act and the stuff did
+    const goesOn = (guess || what === 'shelf') && (t.on || /\b(bind|tie|finish|strengthen|firm|stronger|go on|more)\b/i.test(idea)) ? this.#begun(t.on || idea, act, have, idea) : undefined
     if (goesOn) return this.#build(goesOn, act, have, on, idea)
-    const whole = t.on ? this.#whole(t.on, act, have, idea, what) : undefined
+    const whole = t.on ? this.#whole(t.on, act, have, idea, what, guess) : undefined
     if (whole) return whole
-    const says = this.#sides(act, have, on, idea) ?? this.#onShelter(act, have, on, idea) ?? this.#pile(act, have, idea) ?? (guess ? this.own.makes(act, have, idea, open, true) : undefined) ?? this.#special(act, have, on, idea, open, t.on)
+    const says = this.#sides(act, have, on, idea) ?? this.#onShelter(act, have, on, idea) ?? this.#pile(act, have, idea) ?? (guess && !(act === 'dig' && SEEKS.test(idea)) ? this.own.makes(act, have, idea, open, true) : undefined) ?? this.#special(act, have, on, idea, open, t.on)
     if (says !== undefined) return says
     if (!what) {
       const own = this.own.makes(act, have, idea, open, false) ?? this.#nature(act, have, `${on} ${idea}`, this.#nothing(act, have, idea, `${t.on ?? ''} ${on} ${idea}`))
@@ -742,9 +748,9 @@ export class Trying {
   /** His idea is about this thing: it has its name, no other thing's name comes first, and it is no second one. "Bind the sticks of the rack so that it holds fish to dry." */
   #says(b: Built, idea: string, have: Have): boolean { return !another(idea) && ` ${idea.toLowerCase()} `.includes(` ${called(b).toLowerCase().split(' ').at(-1)}`) && namesIn(idea).every(o => !o.first || have[o.what] || o.what === b.what || (o.what === 'shelf' && b.what === 'drying rack')) }
   /** The same with one that is done: it is mended, or he sees that it is whole. Else he would begin a second one without a wish for it. */
-  #whole(on: string, act: Action, have: Have, idea: string, what: FormName | undefined): string | undefined {
+  #whole(on: string, act: Action, have: Have, idea: string, what: FormName | undefined, guess = false): string | undefined {
     const b = this.#thing(on, b => b.left <= 0 && !isOwn(b) && !b.site && b.what in FORMS && !['fence', 'figure', 'sign', 'garden bed', 'latrine', 'bed of leaves'].includes(b.what))
-    if (!b || BY.test(on) || !form(b.what as FormName).by.includes(act) || (what !== b.what && what) || !this.#says(b, idea, have) || /\b(longer|larger|bigger|wider|higher)\b/i.test(idea) || this.#aside(b, `${on}, ${idea}`)) return
+    if (!b || BY.test(on) || !form(b.what as FormName).by.includes(act) || (what && what !== b.what && !(b.what === 'drying rack' && (guess || what === 'shelf'))) || !this.#says(b, idea, have) || /\b(longer|larger|bigger|wider|higher)\b/i.test(idea) || this.#aside(b, `${on}, ${idea}`)) return
     return b.wear > 0.1 ? this.goOn(called(b)) : this.#fail(act, `The ${called(b)} is whole. More does not make it firmer, and you keep it.`, {}, 0.05)
   }
 
@@ -1123,8 +1129,8 @@ export class Trying {
     const ground = !b || (!name && b.left <= 0) ? this.#felling.goOn(name, hours) ?? this.digging?.goOn(name, hours) : undefined
     if (ground) return ground
     if (!b) {
-      const other = this.#unfinished(name)
-      return `${name ? `There is no "${name.slice(0, 40)}" beside you.` : 'There is no work beside you that is not done.'}${other ? ` ${this.#standsAt(other)}` : ''}`
+      const other = this.#unfinished(name), there = name && !other ? this.#thing(name, undefined, KNOWN) : undefined
+      return `${name ? `There is no "${name.slice(0, 40)}" beside you.` : 'There is no work beside you that is not done.'}${other ? ` ${this.#standsAt(other)}` : there ? ` The ${called(there)} is ${howFar(this.#near(there))}, ${sideOf(s, there.x, there.z)}.` : ''}`
     }
     if (b.what === 'mailbox') return 'There is nothing to do on it.'
     const f = form(b.what), all = this.have(), same = Object.fromEntries(Object.values(b.mix).filter(m => m.of && all[m.of]).map(m => [m.of, all[m.of]!]))
