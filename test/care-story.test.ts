@@ -11,9 +11,10 @@ import { Journal } from '../src/server/journal.ts'
 import { Memory } from '../src/server/memory.ts'
 import { Mind } from '../src/server/mind.ts'
 import { REST } from '../src/server/pace.ts'
+import { faults } from '../src/server/faults.ts'
 import { World } from '../src/server/world.ts'
 import { EDGES_OF_FEAR, step, type Body } from '../src/shared/body.ts'
-import { DAY, dayNumber, HOUR, hourOf, MINUTE, until } from '../src/shared/clock.ts'
+import { DAY, dayNumber, dayOf, HOUR, hourOf, MINUTE, until } from '../src/shared/clock.ts'
 import { BANNED, setGrow } from '../src/shared/grow.ts'
 import { blocked, connected, waterNear, type Pt } from '../src/shared/land.ts'
 import { standOf, type Built } from '../src/shared/made.ts'
@@ -37,7 +38,7 @@ type Scene = { at: number; day: number; hour: number; text: string; lines: strin
 function life(t: TestContext, o: { grow?: string[]; at?: number; dir?: string; gap?: number; limit?: number } = {}) {
   setGrow((o.grow ?? ['drive', 'needs', 'pace']) as never); t.mock.method(Math, 'random', () => 0.99)
   const clock = new Virtual(o.at ?? EVENING), dir = o.dir ?? mkdtempSync(join(tmpdir(), 'ai-story-')), w = new World(dir, clock.now, clock), memory = new Memory(dir), journal = new Journal(dir), purse = new Purse(dir, o.limit ?? 5, clock.now)
-  const sent: Anthropic.MessageCreateParamsNonStreaming[] = [], nights: string[] = [], scenes: Scene[] = [], set: { acts: (s: Scene) => Call[]; night: (words: string) => Night } = { acts: () => [], night: () => ({}) }
+  const sent: Anthropic.MessageCreateParamsNonStreaming[] = [], nights: string[] = [], scenes: Scene[] = [], set: { acts: (s: Scene) => Call[]; night: (words: string) => Night; slow: number } = { acts: () => [], night: () => ({}), slow: 0 }
   let n = 0
   const words = (p: Anthropic.MessageCreateParamsNonStreaming) => { const c = p.messages.at(-1)!.content; return typeof c === 'string' ? c : c.flatMap(b => (b.type === 'text' ? [b.text] : [])).join('\n') }
   const create = async (p: Anthropic.MessageCreateParamsNonStreaming) => {
@@ -45,6 +46,7 @@ function life(t: TestContext, o: { grow?: string[]; at?: number; dir?: string; g
     if ((p.output_config as { format?: object } | undefined)?.format) { const text = words(p); nights.push(text); return { content: [{ type: 'text', text: JSON.stringify({ dream: '', stays: [], i_am: '', wishes: [], no_longer_true: [], ...set.night(text) }) }], stop_reason: 'end_turn', usage } as unknown as Anthropic.Message }
     sent.push(structuredClone(p))
     const at = clock.now(), text = words(p), scene = { at, day: dayNumber(w.state.born, at), hour: hourOf(at), text, lines: text.split('\n'), quiet: !!w.grown.needs?.quiet, step: w.grown.needs?.step ?? 0, food: w.state.body.food, tools: (p.tools ?? []).map(o => (o as Anthropic.Tool).name) }; scenes.push(scene)
+    if (set.slow) await clock.wait(set.slow)
     const acts = set.acts(scene).map(c => ({ type: 'tool_use', id: `t${++n}`, ...c }))
     return { content: acts.length ? acts : [{ type: 'text', text: '...' }], stop_reason: acts.length ? 'tool_use' : 'end_turn', usage } as unknown as Anthropic.Message
   }
@@ -238,4 +240,28 @@ test('in a quiet evening his way with a thing goes through his head: one time, a
   Object.assign(l.ties().byId(b.id)!, { runs, since: EVENING - 6 * DAY, worth: 0.8, at: l.clock.now() }); const facts = /mornings? you went to your fish trap/
   const evening = async (food: number) => { const all: string[] = []; for (let i = 0; i < 6; i++) { fed(l, food); all.push((await l.think([call('turn', { degrees: 9 })])).text); await l.clock.run(l.clock.now() + HOUR / 2) } return all.filter(x => facts.test(x)) }
   assert.equal((await evening(30)).length, 0, 'he is hungry'); l.w.grown.needs!.told(); const said = await evening(90); assert.equal(said.length, 1, said.join('\n'))
+})
+
+/** A morning on which his body goes to the trap by itself, and an answer of his mind takes as long as in his real life. */
+function routine(t: TestContext) {
+  const l = life(t, { at: EVENING + 14 * HOUR }), b = trap(l), { s, w } = l, now = l.clock.now(), usual = [call('gather', { what: 'fish' }), call('eat', { what: 'fish' })]
+  still(l, b); l.put(b, 'fish', 3); fed(l, 18); l.set.slow = 5000; [s().x, s().z] = spot(0, 0); Object.assign(s(), { woke: now - 2 * HOUR, activity: { kind: 'idle', start: now - HOUR }, carry: {} })
+  Object.assign(l.ties().byId(b.id)!, { usual, last: usual, gave: { food: { at: 1, n: 2 } }, since: now - 6 * DAY })
+  Object.assign(s().habits, { all: [{ when: 'in morning', act: 'tend', place: 'fish trap', tie: b.id, strength: 1, at: now - DAY, days: [5, 4, 3, 2, 1].map(d => dayOf(now) - d), hour: hourOf(now), noticed: true }], ran: 0, today: 0, doing: null, facts: [], last: null })
+  w.describe(); assert.equal(w.worst()!.key, 'food'); assert(w.worst()!.step >= 3)
+  return { ...l, b }
+}
+
+test('his thought waits for what his body does alone, and does not end it', async t => {
+  const l = routine(t), { s, w } = l, all = await alone(l, 0.1)
+  assert(all[0]!.at - s().habits.ran > 10_000, 'he went there first'); assert.match(all[0]!.text, /Your legs took you to your fish trap/)
+  assert(!w.alone); assert.equal(s().heaps.find(h => h.in === l.b.id)?.has.fish?.n ?? 0, 0)
+  const v = routine(t), stop = new AbortController(); void v.mind.live(stop.signal); await v.clock.run(v.clock.now() + 1, () => v.w.alone); await v.clock.run(v.clock.now() + 10_000); assert.equal(v.scenes.length, 0); assert(v.w.alone)
+  const at = v.clock.now(); v.w.hear('Hello, are you there?', 'Bo'); await v.clock.run(at + 2000); assert.equal(v.scenes.length, 1, 'a voice does not wait'); assert.match(v.scenes[0]!.text, /Bo says/); stop.abort()
+})
+
+test('a fault in his habits stops no thought, and not the program', async t => {
+  const l = routine(t), err = t.mock.method(console, 'error', () => {}); t.after(() => { faults.goOn = false }); faults.goOn = true
+  l.w.habits.consider = () => { throw new TypeError('broken') }
+  assert((await alone(l, 0.1)).length > 1); assert(err.mock.calls.some(c => /his habits/.test(String(c.arguments[0]))))
 })

@@ -12,7 +12,7 @@ import { ahead, aheadWords, without } from './ahead.ts'
 import { begun } from './begun.ts'
 import { hasPrice, priceOf, worst, type Purse } from './cost.ts'
 import { KNOWS } from './death.ts'
-import { faultIn, faults } from './faults.ts'
+import { aside, faultIn, faults } from './faults.ts'
 import { lately } from './diary.ts'
 import { Inner } from './inner.ts'
 import { KNOWS_MAKING } from './knows.ts'
@@ -114,6 +114,7 @@ const evenly = <T>(all: T[], most: number): T[] => (all.length <= most ? all : A
 const OWN_TIME = /^day \d+,? (?:(?:early|late|deep|in|the|middle|of) )*(?:morning|midday|day|afternoon|evening|night): /i // he often begins a thought with the time, and it stands there already
 const SPEAKS = /^[^":]{1,60} said: "/ // somebody else, also in a letter
 const SLOW = 60_000 // a thought takes some seconds. After this time something is wrong
+const ALONE = 10 * 60_000 // so long a thought waits for what his body does alone. The longest way of it takes about half of that
 const UNREAD = 3 // so many requests in a row that Claude could not read. After them something in the words can be the reason
 // Many things give 400: a closed account, no money, a picture, a request that is too long. Only these can come from the words in it.
 const OF_WORDS = /valid JSON(?! schema)|surrogate|utf-?(8|16)|unicode|invalid character|control character|content filter/i
@@ -963,6 +964,18 @@ export class Mind {
     this.#o.world.off('heard', heard).off('watched', heard)
   }
 
+  /** Does his body begin what it always does now? A fault in his habits stops no thought, and not the program. */
+  #always(): boolean { let is = false; aside('his habits', () => { is = this.#o.world.habits.consider(true) }); return is }
+  /** Waits until his body has done what it does alone. false: a voice came first, or it took too long. */
+  async #body(): Promise<boolean> {
+    const { world } = this.#o, stop = new AbortController(), look = () => { if (!world.alone || world.state.unheard.length || world.state.died) stop.abort() }, all = ['free', 'heard', 'died'] as const
+    for (const e of all) world.on(e, look)
+    look()
+    await world.clock.wait(ALONE, stop.signal)
+    for (const e of all) world.off(e, look)
+    return !world.alone && !world.state.unheard.length
+  }
+
   async live(signal?: AbortSignal): Promise<void> {
     const { world, purse } = this.#o
     while (!signal?.aborted) {
@@ -984,7 +997,7 @@ export class Mind {
         if (!world.state.unheard.length && this.#wait() > 0) continue // somebody began to look in, or went away
       }
       if (world.state.died) return
-      if (grows('pace') && world.habits.consider(true)) continue // his body does what it always does now, and the thought comes after it
+      if (grows('pace') && (world.alone || this.#always()) && await this.#body()) continue // his body does what it always does now, and the thought comes after it
       const began = world.now(), late = world.clock.after(SLOW, () => world.cannotAct('contact', began)) // a request can hang for long
       try {
         world.busy = true
