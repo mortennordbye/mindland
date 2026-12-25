@@ -48,6 +48,7 @@ const TRAP_EACH = 9, TRAP_TORN = 0.9, TRAPS_APART = 2 // hours between two looks
 const MOST_LAID = 200
 /** His answer says already that he has it. */
 const HAS_IT = /\byou (keep|hold|still hold|take|took)\b|What you hold/i
+const LEAVES = new Set<Action>(['tie', 'stack', 'lean', 'weave', 'spread', 'hang', 'dry', 'cook', 'plant', 'burn']) // with these acts a thing leaves his paws
 /** Can this lie on it? Flat stuff bears all things. From a round stone or a log all rolls off that is not soft or thin. */
 const bears = (base: string, kinds: string[]) => { const b = stuff(base); return (b.flat ?? 0) >= 0.7 || (!b.tool && (b.heavy ?? 0) >= 0.9 && kinds.length > 0 && kinds.every(k => !stuff(k).hard && !stuff(k).heavy && !!(stuff(k).leafy || stuff(k).soft || stuff(k).bend || stuff(k).cloth))) }
 const MOST_WAYS = 60, MOST_DISHES = 60
@@ -599,15 +600,15 @@ export class Trying {
     const s = this.#s, was = s.activity, had = s.carry, says = this.#start(t), a = s.activity
     // To try what he never tried is a little joy in itself, whatever comes of it. The same again gives less and less.
     if (this.#b.grown?.drives && a !== was && a.kind === 'try') this.#b.enjoy('', JOY.attempt, `try ${a.act} ${[...new Set([...t.things, t.on ?? ''].map(o => parse(o)?.what).filter(o => o))].sort().join()}`)
-    return a !== was && a.kind === 'try' && didFail(a.then.event) && !a.then.ask && !HAS_IT.test(says) ? says + this.#still(t, had) : says
+    return a !== was && a.kind === 'try' && didFail(a.then.event) && !a.then.ask && !HAS_IT.test(says) ? says + this.#still(t, had, a.act) : says
   }
-  /** After a try that failed: what he named and still has in his paws. */
-  #still(t: Try, had: Goods): string {
-    const all = [...t.things, t.on ?? ''].map(o => parse(o)).filter(p => p !== undefined), kinds = [...new Set(all.map(p => p.what))], held = kinds.filter(k => had[k] && this.#s.carry[k]), [one] = held
-    if (!one) return ''
+  /** After a try that failed, in which it should have left his paws: what he named and still holds, by its name. A tool that he digs or hits with is in his paws as always. */
+  #still(t: Try, had: Goods, act: Action): string {
+    if (!LEAVES.has(act)) return ''
+    const all = [...t.things, t.on ?? ''].map(o => parse(o)).filter(p => p !== undefined), held = [...new Set(all.map(p => p.what))].filter(k => had[k] && this.#s.carry[k])
+    if (!held.length) return ''
     if (held.some(k => this.#s.carry[k]!.n < had[k]!.n)) return ' You still hold the rest.'
-    const n = all.find(p => p.what === one)!.n || had[one]!.n
-    return held.length < kinds.length ? ` You still hold the ${list(held.map(k => (had[k]!.n === 1 ? stuff(k).one : plainOf(k))))}.` : ` You still hold ${kinds.length === 1 && n === 1 ? 'it' : 'them'}.`
+    return ` You still hold the ${list(held.map(k => ((all.find(p => p.what === k)!.n || had[k]!.n) === 1 ? stuff(k).one : plainOf(k))))}.`
   }
   #start(t: Try): string {
     const s = this.#s, word = t.action.toLowerCase().trim().split(/\s+/)[0]!, banks = !!this.#b.grown?.book && !/^(douse|extinguish|quench|put|smother)$/.test(word) && t.things.length > 0 && t.things.every(covering) && feedsIt(`${word} ${t.on ?? ''} ${t.idea ?? ''}`) && s.fires.some(f => f.until > this.#now && this.#near(f) < 2.6)

@@ -42,7 +42,7 @@ test('a place with a name that he gave is a place to lay things and to work, whe
 
 test('a mat of grass is a mat, a blanket is a blanket, and a thin bed says that it is thin', t => {
   const w = land(t)
-  for (const [idea, says] of [['a soft grass mat for the bed', /^You began the mat of long grass/], ['a warm blanket to lie under', /^It begins to be a woven blanket\. .* Only a little is missing: long grass or reeds\. You still hold them\.$/]] as const) { w.state.built = []; at(w, 5, -8, { grass: 6 }); assert.match(tries(w, 'weave', ['6 bunches of long grass'], idea), says) }
+  for (const [idea, says] of [['a soft grass mat for the bed', /^You began the mat of long grass/], ['a warm blanket to lie under', /^It begins to be a woven blanket\. .* Only a little is missing: long grass or reeds\. You still hold the long grass\.$/]] as const) { w.state.built = []; at(w, 5, -8, { grass: 6 }); assert.match(tries(w, 'weave', ['6 bunches of long grass'], idea), says) }
   bed(w, 0.4)
   assert.match(w.lookAt('bed of leaves'), /thin, and you feel the ground through it/); w.state.built[0]!.left = 0
   assert.equal(w.lookAt('bed of leaves'), 'A bed of leaves. It is thick and soft.')

@@ -71,20 +71,21 @@ test('4: a rack that is half done says what is not there, and a whole one takes 
   const w = world(t), at = { x: w.state.x + 0.9, z: w.state.z, turn: 0 }, b = thing(w, 'drying rack', at, {}, 0.5), left = (k: number) => { w.state.built = w.state.built.map(o => (o.id === b.id ? { ...o, left: o.work * (1 - k) } : o)); w.state.heaps = [] }
   holds(w, { 'dried herbs': 2 })
   const half = 'The drying rack is only half done. There is no stick across it, and the dried bunches of herbs fall through.'
-  assert.equal(tries(w, 'hang', ['dried bunches of herbs'], '', 'drying rack'), `${half} You still hold them.`)
-  assert.equal(tries(w, 'hang', ['dried bunches of herbs'], 'to dry on the rack'), `${half} You still hold them.`)
+  assert.equal(tries(w, 'hang', ['dried bunches of herbs'], '', 'drying rack'), `${half} You still hold the dried bunches of herbs.`)
+  assert.equal(tries(w, 'hang', ['dried bunches of herbs'], 'to dry on the rack'), `${half} You still hold the dried bunches of herbs.`)
   assert.equal(lay(w, 'dried herbs', 'drying rack'), `${half} 2 dried bunches of herbs lie on the ground beside you now.`)
-  holds(w, { 'dried herbs': 1 }); left(0.9); assert.equal(tries(w, 'hang', ['dried herbs'], '', 'drying rack'), 'The drying rack is almost done. Not all the sticks across it are there, and the dried bunch of herbs falls through. You still hold it.')
+  holds(w, { 'dried herbs': 1 }); left(0.9); assert.equal(tries(w, 'hang', ['dried herbs'], '', 'drying rack'), 'The drying rack is almost done. Not all the sticks across it are there, and the dried bunch of herbs falls through. You still hold the dried bunch of herbs.')
   left(1); assert.match(tries(w, 'hang', ['dried herbs'], '', 'drying rack'), /^1 dried bunch of herbs hangs on the drying rack now\./)
-  fresh(w); holds(w, { 'dried herbs': 2 }); assert.equal(tries(w, 'hang', ['dried herbs']), 'The dried bunches of herbs lie in the air. Nothing about them changes. You still hold them.')
+  fresh(w); holds(w, { 'dried herbs': 2 }); assert.equal(tries(w, 'hang', ['dried herbs']), 'The dried bunches of herbs lie in the air. Nothing about them changes. You still hold the dried bunches of herbs.')
   for (const what of ['shelf', 'box', 'storehouse'] as const) { fresh(w); thing(w, what, at, {}, 0.5); holds(w, { nuts: 2 }); assert.match(lay(w, 'nuts', what), new RegExp(`^The ${what} is only half done\\. .* the nuts (fall|slide|roll) \\w+\\. 2 handfuls`), what) }
 })
 
-test('5: what he holds is not only "not within reach", and after a try that failed he hears that he still holds it', t => {
+test('5: what he holds is not only "not within reach", and after a try that failed he hears that he still holds it, but not of a tool', t => {
   const w = world(t); holds(w, { 'dried herbs': 2 })
   assert.match(w.making.tries.gather('dried bunches of herbs'), /^There are no dried bunches of herbs within reach\. You hold 2 dried bunches of herbs\./)
   fresh(w); assert.doesNotMatch(w.making.tries.gather('dried bunches of herbs'), /You hold/)
-  holds(w, { nuts: 1 }); assert.equal(tries(w, 'cook', ['nuts']), 'There is no fire here that burns. You still hold it.')
+  holds(w, { nuts: 1 }); assert.equal(tries(w, 'cook', ['nuts']), 'There is no fire here that burns. You still hold the handful of nuts.')
+  fresh(w); holds(w, { stick: 1 }); assert.doesNotMatch(tries(w, 'dig', ['stick']), /still hold/)
   // What lies beside him he does not hold.
   fresh(w); heap(w, { nuts: 2 }); assert.doesNotMatch(tries(w, 'cook', ['nuts']), /still hold/)
   holds(w, { herbs: 2 }); assert.match(tries(w, 'cook', ['nuts', 'herbs']), / You still hold the herbs\.$/)

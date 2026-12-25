@@ -37,6 +37,7 @@ const called = (a: Act) => { const by = String(a.input.action).toLowerCase(); re
 let known: Set<string> | undefined // made when it is first asked for: memory.ts reads this file before its own words are there
 const KNOWN = () => (known ??= new Set([...words([...Object.values(ALSO), ...Object.values(TRIES), 'make talk speak ask call greet'].join(' ')), ...words([...GOES].join(' '))]))
 
+const NAMELESS = new Set('something some one it them back up down out more good new'.split(' ')) // they name no thing
 /** What he wants to do, out of his words: "carry", with "my mat", "under the shelter". Of more than one deed it is the last one: to go somewhere and fetch a thing is not done by the walk. */
 type Deed = { verb: string; of: Set<string>; to: string }
 function deedIn(text: string): Deed | undefined {
@@ -44,7 +45,7 @@ function deedIn(text: string): Deed | undefined {
   if (!m) return
   const parts = text.slice(m.index + m[0].length).split(/\s+(?:and|then)\s+|,\s*/).map(p => {
     const t = p.toLowerCase().trim().replace(/^(?:(?:to|also|now|then|first|soon|still|just|try to|go and|come and|be able to|i will|i'll) )+/, ''), [verb = '', ...rest] = t.split(/\s+/), all = rest.join(' '), cut = /\b(under|at|by|in|into|inside|to|on|onto|near|for|from|with|before|after|until|when|if|so|because|about|beside|tonight|today|tomorrow|this (?:evening|morning))\b/.exec(all)
-    return { verb: verb.replace(/[^a-z]/g, ''), of: words((cut ? all.slice(0, cut.index) : all).replace(/\b(something|some|one|it|them|back|up|down|out|more|good|new)\b/g, '')), to: cut ? all.slice(cut.index) : '', same: /\b(it|them)\b/.test(all) }
+    return { verb: verb.replace(/[^a-z]/g, ''), of: words((cut ? all.slice(0, cut.index) : all).split(' ').filter(w => !NAMELESS.has(w.replace(/[^a-z]/g, ''))).join(' ')), to: cut ? all.slice(cut.index) : '', same: /\b(it|them)\b/.test(all) }
   }), i = Math.max(0, parts.findLastIndex(p => shares(words(p.verb), KNOWN()))), d = parts[i]!
   if (!d.verb) return
   return { verb: CARRY.has(d.verb) && /^(to|into|inside|in|under|on|onto|near|beside|by)\b/.test(d.to) ? 'carry' : d.verb, of: d.of.size || !d.same ? d.of : (parts.slice(0, i).findLast(p => p.of.size)?.of ?? d.of), to: d.to }
