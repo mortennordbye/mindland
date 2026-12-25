@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import fs, { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import fs, { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import type { ServerResponse } from 'node:http'
 import { syncBuiltinESMExports } from 'node:module'
 import type { AddressInfo } from 'node:net'
@@ -15,9 +15,10 @@ import { copy, keep, prepare, restore } from '../src/server/revisions.ts'
 import { openWindow, outside } from '../src/server/window.ts'
 import { real } from '../src/server/time.ts'
 import { World } from '../src/server/world.ts'
-import { heap } from './home.ts'
+import { older } from '../src/server/grown.ts'
+import { heap, thing } from './home.ts'
 import { DAY, dayOf, HOUR, MINUTE } from '../src/shared/clock.ts'
-import { apply, bestTime, dayStart, dayTo, diff, indexAt, largestMark, markNear, replay, squaresOf, stood, stopsOf, thingsOf, tidy, walkedOn, wayOf, type DayRecord, type Life, type Line, type Mark, type Patch, type Sum } from '../src/shared/past.ts'
+import { apply, bestTime, dayStart, dayTo, diff, indexAt, largestMark, markNear, OFF, replay, squaresOf, stood, stopsOf, thingsOf, tidy, walkedOn, wayOf, type DayRecord, type Life, type Line, type Mark, type Patch, type Sum } from '../src/shared/past.ts'
 import type { View } from '../src/shared/state.ts'
 
 const dir = () => mkdtempSync(join(tmpdir(), 'ai-past-')), T0 = dayStart(62000) + 8 * HOUR
@@ -56,6 +57,65 @@ test('a difference is small: a list that moves on, one field deep inside, a long
   assert.equal(next.log.length, 40, 'of a long log the end is enough')
   assert.equal((over(a, { ...b, deep: { x: { y: 1, z: [1, 2, { q: 1 }] } } }) as typeof b).deep, (a as typeof b).deep, 'what is the same is the same object')
   assert.deepEqual(replay([{ t: 1, d: { a: [1] } }, { t: 2, all: { a: 1 } }, { t: 3, d: { a: [2] } }, { t: 4, d: [0, 1, 1, []] }, { t: 5, d: { a: [9] } }, { t: 6, all: { a: 3 } }]).map(m => [m.t, (m.v as { a: number }).a]), [[2, 1], [3, 2], [6, 3]])
+})
+
+/** Each moment is compared as a whole with the one before it: slow, and what the quick way must give. */
+function whole(day: { t: number; v: Kept }[], own: boolean, old: boolean): Line<Kept>[] {
+  const lines: Line<Kept>[] = []
+  let last: unknown
+  for (const m of day) {
+    const v = own ? m.v : outside({ ...m.v, now: 0, cost: null }), was = old ? older(v as View) : v
+    if (last === undefined) { last = tidy(was); lines.push({ t: m.t, all: last as Kept }); continue }
+    const p = diff(last, was)
+    if (p) { last = apply(last, p); lines.push({ t: m.t, d: p }) } else if (m.t - lines.at(-1)!.t > OFF / 4) lines.push({ t: m.t, d: {} })
+  }
+  return lines
+}
+const FORMS = [[true, false], [false, false], [true, true], [false, true]] as const
+type Got = { day: DayRecord<Kept>; keep: string }
+const dayFrom = (p: Past, d: number, own: boolean, old: boolean) => new Promise<Got>((done, no) => { let keep = ''; const res = { destroyed: false, headersSent: false, once() {}, writeHead(c: number, h: Record<string, string>) { if (c !== 200) no(new Error(`${c}`)); keep = h['Cache-Control']!; return res }, end(b: Buffer) { done({ day: JSON.parse(gunzipSync(b).toString()) as Got['day'], keep }) } }; p.answer('day', new URLSearchParams(`d=${d}${old ? '' : '&kinds'}`), res as unknown as ServerResponse, own) })
+async function sameAs(p: Past, d: number, name: string) {
+  for (const [own, old] of FORMS) {
+    const { day } = await dayFrom(p, d, own, old), slow = JSON.parse(JSON.stringify(whole(p.lines(d), own, old))) as Line<Kept>[]
+    assert.deepEqual(replay(day.lines), replay(slow), `${name}, day ${d}`)
+    assert.equal(JSON.stringify(day.lines), JSON.stringify(slow), `${name}, day ${d}: also the lines are the same`)
+  }
+}
+
+test('the look back compares only what is new, and each moment is the same as when all is compared', async t => {
+  t.mock.method(real, 'wait', async () => {})
+  const saves = join(import.meta.dirname, 'saves')
+  for (const v of readdirSync(saves).filter(f => f.startsWith('v'))) {
+    const d = join(dir(), 'life'), w = new World(dir()); w.stop(); cpSync(join(saves, v), d, { recursive: true })
+    const p = new Past(d, () => ({ name: '', state: w.state, page: null }), v => outside({ ...v, now: 0, cost: null }), w), days = readdirSync(join(d, 'past')).flatMap(f => (/^\d+/.exec(f) ?? []).map(Number)).filter(n => n < dayOf(Date.now()))
+    assert(days.length > 1); for (const n of new Set(days)) await sameAs(p, n, v)
+  }
+})
+
+test('also with many things, over midnight, and while the day grows or ends', async t => {
+  const { w, p, pass } = life(t), some = ['bench', 'table', 'box', 'shelf', 'chair'] as const
+  t.mock.method(real, 'wait', async () => {})
+  for (let i = 0; i < 150; i++) thing(w, some[i % 5]!, { x: w.state.x + 20 + (i % 20) * 3, z: w.state.z + Math.floor(i / 20) * 3, turn: i }, { name: i % 3 ? some[i % 5]! : `bench ${i}` })
+  for (let i = 0; i < 30; i++) heap(w, { stick: 1 + (i % 4), clay: 2 })
+  const act = (i: number) => { // things come, change and go, at the end, at the beginning and in the middle, and some come back as they were
+    const s = w.state, b = s.built
+    if (i % 5 === 0) s.built = b.slice(1); else if (i % 5 === 1) s.built = b.filter((_, k) => k !== 100 + i); else if (i % 5 === 2) s.built = [...b.slice(0, 40), { ...b[40]!, wear: i / 100 }, ...b.slice(41)]; else if (i % 5 === 3) thing(w, 'bench', { x: s.x + 9, z: s.z + 30 + i, turn: 0 }); else s.built = b.map(o => ({ ...o }))
+    if (i % 4 === 0) s.heaps = [s.heaps.at(-1)!, ...s.heaps.slice(0, -1)]
+    w.changed(['Washed', 'Kept a thought', 'Drank water'][i % 3]!)
+  }
+  for (let i = 0; i < 40; i++) { if (i % 6 === 0) w.walkTo(i % 12 ? 'pool' : 'great tree'); act(i); pass(HOUR / 2) }
+  await turns(); const today = dayOf(Date.now()); assert(today > 62000)
+  for (let d = 62000; d <= today; d++) await sameAs(p, d, 'many things')
+  // Each look at the clock is 11 ms later, so the world gets a turn after each moment, and it lives on.
+  let now = 1e9, n = 0; t.mock.method(performance, 'now', () => (now += 11))
+  for (const until of ['grows', 'ends'] as const) for (const [own, old] of FORMS.slice(0, 2)) {
+    act(++n); now += 5000; const d = dayOf(Date.now()), was = JSON.parse(JSON.stringify(whole(p.lines(d), own, old))) as Line<Kept>[]
+    let there = false; const got = dayFrom(p, d, own, old).finally(() => { there = true })
+    await turns(2); assert(!there, 'the world has its turn'); if (until === 'ends') pass(DAY); act(++n)
+    const { day, keep } = await got
+    assert.deepEqual(day.lines, was, `${until}: as it was when it was asked`); assert.equal(keep, 'no-store', 'what is not whole is asked for again')
+    await turns(); now += 5000; await sameAs(p, d, until) // the whole of it
+  }
 })
 
 test('the way he walked ends where he is, and the squares keep it', () => {
