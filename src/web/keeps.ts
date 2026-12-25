@@ -4,7 +4,8 @@ import { stuff } from '../shared/craft.ts'
 import type { Built, Goods } from '../shared/made.ts'
 import { OVER } from '../shared/clothes.ts'
 import { piece } from './goods.ts'
-import { BARK, turned, type Parts, type V3 } from './parts.ts'
+import { madeOf } from './home.ts'
+import { BARK, DARK, turned, type Parts, type V3 } from './parts.ts'
 
 const H = Math.PI / 2, STRING = 0xb59a6c, DOWN = 0.3, MOST = 14, ALL = 34 // pieces of one kind, and of all kinds: more is not seen as more
 /** One bar or line that things hang from. sag: how much lower its middle is. */
@@ -29,6 +30,47 @@ export function line(o: Parts, b: Built, house: boolean) {
 }
 
 const cord = (o: Parts, p: V3, l: number) => o.plain(new THREE.CylinderGeometry(0.0028, 0.0028, l, 4), STRING, [p[0], p[1] - l / 2, p[2]])
+/** A lid over a hole that he dug. One end of it is pushed aside, so that one sees into it. rim: how high the edge of the hole is over its bottom. */
+export function pit(o: Parts, b: Built, rim: number) {
+  const of = madeOf(b, 'lid'), n = of === 'board' ? 9 : of === 'pole' || of === 'log' ? 13 : 24, wide = 1.45 / n, long = of === 'stick' ? 1.02 : 2.05
+  for (let i = 0; i < n; i++) {
+    const z = -0.95 + wide * (i + 0.5), y = rim + 0.045 + (i % 2) * 0.008
+    if (of === 'board') o.board(long, 0.03, wide - 0.012, [0.03 * Math.sin(i * 5), y, z])
+    else if (of === 'stick') for (const s of [-1, 1]) o.pole([s * 1.03, y, z], [s * -0.02, y + 0.02 * (i % 2), z + 0.02 * s], 0.026)
+    else o.pole([-long / 2, y + 0.02, z], [long / 2, y + 0.02, z + 0.03 * Math.sin(i * 7)], wide * 0.48)
+  }
+  for (const s of [-0.75, 0.75]) o.pole([s, rim + 0.1, -1.0], [s * 0.96, rim + 0.1, 0.55], 0.03, BARK)
+  for (const [x, z] of [[-0.45, -0.6], [0.35, -0.2], [0.1, 0.35]] as const) o.stone(0.085, [x, rim + 0.11, z], 0.7)
+}
+const UP = 0.62, WALL = 0.62, U = 0.62, V = 0.47 // the floor of the storehouse over the ground, how high its sides are, and half of its width and depth
+/** A small house for his things on four posts, open at the front, with a ladder. */
+export function storehouse(o: Parts, b: Built) {
+  const under = madeOf(b, 'floor'), side = madeOf(b, 'sides'), cover = madeOf(b, 'cover'), top = UP + WALL
+  for (const x of [-1, 1]) for (const z of [-1, 1]) o.pole([x * U, -DOWN, z * V], [x * U, top + 0.02, z * V], 0.05)
+  for (const z of [-1, 1]) o.pole([-U - 0.1, UP - 0.05, z * V], [U + 0.1, UP - 0.05, z * V], 0.04, BARK)
+  if (under === 'board' || under === 'bark') for (let i = 0; i < 7; i++) o.board(2 * U + 0.14, 0.03, 0.142, [0, UP, (i - 3) * 0.147])
+  else for (let i = 0; i < 12; i++) o.pole([-U - 0.06, UP - 0.01, (i - 5.5) * 0.085], [U + 0.06, UP - 0.01, (i - 5.5) * 0.085], 0.04)
+  // The back and the two ends are closed, and at the front there is only a low edge.
+  const rows = (a: V3, c: V3, high: number) => { const flat = side === 'board' || side === 'bark', step = flat ? 0.13 : side === 'pole' ? 0.082 : 0.055; for (let y = UP + 0.04 + step / 2, i = 0; y < UP + high; y += step, i++) { if (flat) o.board(Math.hypot(c[0] - a[0], c[2] - a[2]), step - 0.008, 0.024, [(a[0] + c[0]) / 2, y, (a[2] + c[2]) / 2], undefined, [0, a[0] === c[0] ? H : 0, 0]); else o.pole([a[0], y, a[2]], [c[0], y + 0.006 * Math.sin(i * 4), c[2]], step * 0.52) } }
+  rows([-U, 0, -V], [U, 0, -V], WALL); for (const x of [-U, U]) rows([x, 0, -V], [x, 0, V], WALL); rows([-U, 0, V], [U, 0, V], 0.17)
+  // The roof goes down to the front and to the back.
+  const ridge = top + 0.34, out_ = V + 0.2, fall = Math.atan2(0.4, out_), long = Math.hypot(0.4, out_)
+  o.pole([-U - 0.2, ridge, 0], [U + 0.2, ridge, 0], 0.036)
+  for (const s of [-1, 1]) for (let i = 0; i < 5; i++) { const x = (i - 2) * 0.33; o.pole([x, ridge, 0], [x, ridge - 0.4, s * out_], 0.022) }
+  for (const s of [-1, 1]) for (let row = 0; row < 4; row++) {
+    const t = 1 - row * 0.25, y = ridge + 0.035 + 0.014 * (3 - row) - 0.4 * (t - 0.25), z = s * out_ * (t - 0.25)
+    if (cover === 'board') o.board(2 * U + 0.46, 0.022, long * 0.29, [0, ridge + 0.045 - 0.4 * (t - 0.125) + 0.01 * row, s * out_ * (t - 0.125)], undefined, [s * fall, 0, 0])
+    else if (cover === 'bark') for (let i = 0; i < 4; i++) o.board(0.41, 0.014, long * 0.31, [(i - 1.5) * 0.42, ridge + 0.045 - 0.4 * (t - 0.125) + 0.01 * row, s * out_ * (t - 0.125)], DARK, [s * fall, 0, 0.02 * Math.sin(i * 5 + row)])
+    else for (let i = 0; i < 5; i++) o.thatch(0.42, long * 0.42, [(i - 2) * 0.33, y + (s < 0 ? 0.03 : 0), z], [s * (-H + fall), 0, 0], cover === 'fern' || cover === 'leaves' ? [0x4f6d2c, 0x5d7a34, 0x6b7f3a] : [0xa9985a, 0xb8a668, 0x94854c, 0xc4b47a], 13)
+  }
+  for (const x of [-0.17, 0.17]) o.pole([x, -DOWN * 0.5, V + 0.42], [x, UP + 0.12, V + 0.05], 0.024, BARK)
+  for (let i = 0; i < 4; i++) { const t = (i + 0.6) / 4.4; o.pole([-0.2, UP * t, V + 0.37 - 0.32 * t], [0.2, UP * t, V + 0.37 - 0.32 * t], 0.018, BARK) }
+}
+/** What is in the storehouse: one small heap for each kind, the first ones at the front. */
+export function stored(o: Parts, has: Goods) {
+  Object.entries(has).slice(0, 12).forEach(([what, g], k) => { for (let n = 0; n < Math.min(9, g.n); n++) o.at(turned([-0.45 + (k % 4) * 0.3 + ((n % 3) - 1) * 0.055, UP + 0.02 + Math.floor(n / 6) * 0.05, 0.27 - Math.floor(k / 4) * 0.28 + ((Math.floor(n / 3) % 2) - 0.5) * 0.09], [0, H + n * 1.3, 0]).scale(new THREE.Vector3(0.55, 0.55, 0.55)), () => piece(o, what, n)) })
+}
+
 /** What hangs there: fish by the tail, herbs with the flowers down, small food in a row on a string, cloth over the bar. */
 export function hung(o: Parts, has: Goods, b: Built, house: boolean) {
   const bars = barsOf(b, house), list: { what: string; n: number; i: number }[] = []

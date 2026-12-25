@@ -11,13 +11,15 @@ import type { Try } from './trying.ts'
 
 /** What the trying lends to this file. */
 type Paws = {
-  over(): boolean; body: Body; have(): Have; heaps(): Heap[]; thing(name: string, ok?: (b: Built) => boolean): Built | undefined; do(act: Action, hours: number, then: Then): void; fail(act: Action, says: string): string
+  over(): boolean; hole(): { x: number; z: number; r: number; deep: number } | undefined; body: Body; have(): Have; heaps(): Heap[]; thing(name: string, ok?: (b: Built) => boolean): Built | undefined; do(act: Action, hours: number, then: Then): void; fail(act: Action, says: string): string
   build(what: FormName, act: Action, have: Have, idea: string): string; learn(act: Action, of: string): void
 }
 const BESIDE = 3, SEES = 4 // metres: what lies beside him, and from where he sees that food became dry
 const HANGS: ReadonlySet<Action> = new Set(['hang', 'dry', 'spread', 'tie', 'stack', 'lean']), ELSE = /\b(fire|flame|ash|coals?|smoke|tree|branch|ground|grass|stones?|water)\b/
 const UNDER = /\b(under|below|inside|in|from|to|across|along|between)\b.*\b(roof|beams?|walls?|shelter|house|home|hut|cover|ridge|sticks|posts?|side)\b|\bto (hang|dry)\b|\bfor (hanging|drying)\b|\b(hanging|drying|storage) ?line\b/
+const LID = /\b(lid|cover|covers|covering|close|closed|roof)\b.*\b(hole|pit|hollow|cellar)\b|\blid\b|\b(hole|pit|hollow|cellar)\b.*\b(lid|cover)\b/i, HOLE = /\b(hole|pit|hollow|cellar)\b/i, DEEP = 0.28
 const KEEPS = /\b(keep|store|save|collect|put|dry place|safe)\b/i
+const COOL = ' The air in it is cool, and it smells of earth.'
 const big = (t: string) => t[0]!.toUpperCase() + t.slice(1), kilos = (g: Goods) => Object.entries(g).reduce((n, [k, b]) => n + stuff(k).kg * b.n, 0)
 const many = (h: Have) => { const all = Object.values(h); return all.length > 1 || all[0]! > 1 }
 const words = (h: Have) => list(Object.entries(h).map(([k, n]) => some(n, k)))
@@ -33,6 +35,8 @@ export class Stores {
   /** Hanging things on the rack or the line, or a new line under his roof. undefined: he means something else. */
   attempt(t: Try): string | undefined {
     const idea = (t.idea ?? '').trim(), all = this.#p.have(), act = actOf(t.action, idea, all), have: Have = {}
+    const lid = act && this.#lid(act, t, all, idea)
+    if (lid) return lid
     if (!act || !HANGS.has(act)) return
     if (act === 'stack' && t.on && (!idea || KEEPS.test(idea))) { const kind = this.#p.thing(t.on) ? undefined : this.#vessel(t.on), goods: Have = {}; if (kind) { for (const o of t.things) { const p = parse(o); if (!p || !all[p.what]) return; if (p.what !== kind) goods[p.what] = Math.min(all[p.what]!, p.n || all[p.what]!) } if (Object.keys(goods).length) return this.#fills(kind, goods) } }
     for (const o of t.things) { const p = parse(o) ?? groupIn(o, k => all[k]), n = p && all[p.what]; if (n) have[p.what] = Math.min(n, (have[p.what] ?? 0) + (p.n || n)); else if (!this.#hanging(o)) return }
@@ -61,6 +65,19 @@ export class Stores {
   /** Where a new line goes. null: nothing is there that it can hang from. */
   lineAt(b: Built): Built | null { const h = this.#home(); if (!h) return null; const [x, z] = this.#middle(h); return { ...b, x, z, turn: h.turn } }
   noLine() { return 'There is no roof over you, and the line has nothing to go to. It falls to the ground.' }
+
+  /** A lid over a hole that he dug: then it is a cold pit. undefined: there is no hole here, or he means something else. */
+  #lid(act: Action, t: Try, all: Have, idea: string): string | undefined {
+    const hole = form('cold pit').by.includes(act) && t.things.length ? this.#p.hole() : undefined, on = [t.on, t.where].filter(Boolean).join(' '), said = `${on} ${idea}`.toLowerCase()
+    if (!hole || !(LID.test(idea) || (HOLE.test(on) && (!idea || HOLE.test(idea) || KEEPS.test(idea))) || /\b(cold pit|cellar)\b/.test(said)) || /\b(sit|stand|path|bridge|trap|fire)\b/.test(said)) return
+    const have: Have = {}
+    for (const o of t.things) { const p = parse(o), n = p && all[p.what]; if (!n) return; have[p.what] = Math.min(n, (have[p.what] ?? 0) + (p.n || n)) }
+    if (fill(form('cold pit'), have).short) return LID.test(idea) ? this.#p.fail(act, form('cold pit').roles.lid!.miss) : undefined
+    const old = this.#s.built.find(b => b.what === 'cold pit' && Math.hypot(b.x - hole.x, b.z - hole.z) < 0.5)
+    if (old?.left === 0) return this.#p.fail(act, 'A lid lies on this hole already.')
+    return hole.deep < DEEP ? this.#p.fail(act, 'The hole is not deep. The lid would lie on the bottom of it, and nothing goes under it.') : this.#p.build('cold pit', act, have, idea)
+  }
+  pitAt(b: Built): Built | null { const h = this.#p.hole(); return h ? { ...b, x: h.x, z: h.z } : null }
 
   /** He lays something on it, in other words. undefined: it is no place where things hang. */
   lay(on: string, have: Have): string | undefined { const b = this.#hanging(on); return b && this.#hang(b, have) }
@@ -168,9 +185,9 @@ export class Stores {
     if (b.held || !roomIn(b)) return ''
     const h = this.#heapOf(b), on = inOn(b, '').startsWith('on') ? 'on' : 'in', verb = hangsOn(b) ? 'hang' : 'lie', p = placeAt(this.#s.built, { x: b.x, z: b.z, in: b.id })
     const finds = this.#finds(b), rain = rainAt(this.#now, this.#s) * p.rain > 0.05 ? ' The rain falls on it.' : ''
-    if (!h) return finds.length ? ` ${big(on)} it ${finds.length > 1 ? 'lie' : 'lies'} ${list(finds)}.${rain}` : ` Nothing ${verb}s ${on} it.`
+    if (!h) return finds.length ? ` ${big(on)} it ${finds.length > 1 ? 'lie' : 'lies'} ${list(finds)}.${rain}` : ` Nothing ${verb}s ${on} it.${p.cool > 0.5 ? COOL : ''}`
     const have = Object.fromEntries(Object.entries(h.has).map(([k, o]) => [k, o.n])), dry = hangsOn(b) && Object.keys(have).some(k => k.startsWith('dried ')) && !Object.keys(have).some(driesUp)
-    return ` ${big(on)} it ${many(have) || finds.length ? verb : `${verb}s`} ${this.#goods(b, h, finds)}.${dry ? ` The food there is hard and dry.` : ''}${rain}`
+    return ` ${big(on)} it ${many(have) || finds.length ? verb : `${verb}s`} ${this.#goods(b, h, finds)}.${dry ? ` The food there is hard and dry.` : ''}${rain}${p.cool > 0.5 ? COOL : ''}`
   }
 
   // ---- while time goes by

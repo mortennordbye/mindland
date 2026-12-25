@@ -97,7 +97,7 @@ export function boxes(b: Built): Box[] {
     case 'post': return [[...cornerOf(b.side), 0.2, 0.2]]
     case 'wall': return b.side === 'back' ? [[0, -HV, 2 * HU, 0.14]] : b.side === 'front' ? [[-1.375, HV, 0.85, 0.14], [0.875, HV, 1.85, 0.14]] : [[b.side === 'left' ? -HU : HU, 0, 0.14, 2 * HV]]
     case 'frame': return [[-0.92, 0.32, 0.1, 0.1], [0.92, 0.32, 0.1, 0.1], [0, -0.92, 2.1, 0.3]]
-    case 'floor': case 'beams': case 'roof': case 'cover': case 'door': case 'steps': case 'bed of leaves': case 'fish trap': case 'line': return []
+    case 'floor': case 'beams': case 'roof': case 'cover': case 'door': case 'steps': case 'bed of leaves': case 'fish trap': case 'line': case 'cold pit': return []
     case 'own': return inTheWay(b) ? [[0, 0, D.w, D.d]] : []
     default: return [[0, 0, D.w, D.d]]
   }

@@ -13,7 +13,7 @@ import { Hearth, inPaw } from './hearth.ts'
 import { covers, housePart, inColour, madeOf, shelterPart } from './home.ts'
 import { BARK, DARK, LIGHT, lying, ONE, Parts, turned, UP, type Kind, type Made as Shapes, type V3 } from './parts.ts'
 import { ownThing } from './own.ts'
-import { filled, hung, line, rack } from './keeps.ts'
+import { filled, hung, line, pit, rack, stored, storehouse } from './keeps.ts'
 import { hangsOn, inside, VESSELS } from '../shared/store.ts'
 import { atWork, FRAME, frameParts, leaning, placeOf } from '../shared/work.ts'
 import { paint } from './words.ts'
@@ -50,6 +50,9 @@ function rolled(o: Parts, b: Built) {
   for (const s of [-1, 1]) o.plain(new THREE.TorusGeometry(0.097, 0.0075, 6, 26), 0x7a6236, [s * 0.2, 0.11, 0], [0, H, 0])
 }
 
+/** How high the edge of a hole is over its bottom, on the lower side of it. The heap of earth beside it does not count. */
+const rim = (b: Built) => { const y = [0, 1, 2, 3, 4, 5, 6, 7].map(i => ground(b.x + 1.12 * Math.cos(i * 0.785), b.z + 1.12 * Math.sin(i * 0.785))).sort((a, c) => a - c); return Math.max(0, y[3]! - ground(b.x, b.z)) }
+
 /** The model of one thing. It stands on y 0 and looks to +z. */
 function model(o: Parts, b: Built, rows: Row[] = [], house = false) {
   const D = design(b.what), w = D.w, d = D.d, c = 1 - b.craft, leg = (x: number, z: number, h: number, r = 0.034) => o.branch(r, h + DOWN, [x, -DOWN, z], BARK, [0, 0, (o.rnd() - 0.5) * 0.12 * c])
@@ -83,6 +86,8 @@ function model(o: Parts, b: Built, rows: Row[] = [], house = false) {
     }
     case 'drying rack': rack(o); break
     case 'line': line(o, b, house); break
+    case 'cold pit': pit(o, b, rim(b)); break
+    case 'storehouse': storehouse(o, b); break
     case 'box': {
       const side = madeOf(b, 'sides'), h = 0.42
       if (side === 'bark') for (const [x, z, a, l] of [[0, d / 2, 0, w], [0, -d / 2, Math.PI, w], [w / 2, 0, H, d], [-w / 2, 0, -H, d]] as const) o.bark(l, h, [x, h / 2 + 0.03, z], [0, a, 0], undefined, false)
@@ -343,13 +348,15 @@ export class Made {
     this.#many('things', things.filter(b => b !== works).map(one), levels)
     this.#many('work', works ? [one(works)] : [], levels)
     ids.add('heaps')
-    const kept = (h: State['heaps'][number]) => (h.in ? things.find(b => b.id === h.in && (b.what === 'shelf' || hangsOn(b))) : undefined)
+    const kept = (h: State['heaps'][number]) => (h.in ? things.find(b => b.id === h.in && (b.what === 'shelf' || b.what === 'cold pit' || b.what === 'storehouse' || hangsOn(b))) : undefined)
     this.#many('heaps', s.heaps.map(h => ({ id: h.id, key: `${h.id}${h.in ?? ''}${vesselOf(h) ?? ''}${kept(h)?.turn.toFixed(2) ?? ''}${h.x.toFixed(1)},${h.z.toFixed(1)}${lifted(h)},${goodsKey(h.has)}`, make: all => {
       const b = kept(h)
       if (h.in && !b) return // in a box or a basket one does not see it
       if (!b) { all.begin({ id: h.id, craft: 1 }, new THREE.Matrix4().compose(new THREE.Vector3(h.x, standing(up, h.x, h.z), h.z), lying(up, h.x, h.z, hash(h.id) % 6, 0.35), ONE)); const v = vesselOf(h), goods = inside(h); return v ? filled(all, goods, v, Object.entries(goods).reduce((n, [k, g]) => n + stuff(k).kg * g.n, 0) / VESSELS[v]!.kg) : heap(all, h.has) }
       all.begin({ id: h.id, craft: 1 }, this.#base(b))
       if (hangsOn(b)) return hung(all, h.has, b, inHouse(b))
+      if (b.what === 'storehouse') return stored(all, h.has)
+      if (b.what === 'cold pit') return all.at(turned([0, 0.02, 0.42], [0, 0, 0]), () => heap(all, h.has, 0.8))
       Object.entries(h.has).slice(0, 10).forEach(([what, g], i) => { for (let n = 0; n < Math.min(8, g.n); n++) all.at(turned([-0.42 + (i % 5) * 0.21 + (n % 2) * 0.07, [0.13, 0.38][Math.floor(i / 5)]! + (n % 4 > 1 ? 0.05 : 0), -0.06 + (n % 2) * 0.1 + (n > 3 ? 0.05 : 0)], [0, H + n, 0]).scale(new THREE.Vector3(0.55, 0.55, 0.55)), () => piece(all, what, n)) })
     } })), levels)
     for (const [id, set] of this.#sets) if (!ids.has(id)) { this.#drop(set); this.#sets.delete(id); this.#ones.delete(id); this.changed++ }
@@ -391,7 +398,7 @@ export class Made {
     this.#write(whole.filter(b => b.what === 'sign'))
     const roofs = homes.map(h => { const on = (p?: Built) => (p ? Math.max(0, Math.min(1, far(p) * 1.15 - 0.15 - p.wear * 0.5)) : 0); return h.kind === 'house' ? { h, y: level(h), l: on(partOf(h, 'roof', 'left')), r: on(partOf(h, 'roof', 'right')), low: 0 } : { h, y: ground(h.x, h.z), l: on(partOf(h, 'cover')), r: on(partOf(h, 'cover')), low: 1 } }).filter(r => r.l + r.r > 0).slice(0, 4)
     for (let i = 0; i < 4; i++) { const r = roofs[i]; air.roofs.value[i]!.set(r?.h.x ?? 0, r?.h.z ?? 0, Math.cos(r?.h.turn ?? 0), Math.sin(r?.h.turn ?? 0)); air.caps.value[i]!.set(r?.y ?? -99, r?.l ?? 0, r?.r ?? 0, r?.low ?? 0) }
-    const small = things.filter(b => !['swing', 'bridge', 'fish trap', 'line'].includes(b.what)), loose = s.heaps.filter(h => !h.in)
+    const small = things.filter(b => !['swing', 'bridge', 'fish trap', 'line', 'cold pit'].includes(b.what)), loose = s.heaps.filter(h => !h.in)
     this.bare = {
       key, where: [...homes.map(h => `${h.kind},${h.x},${h.z},${h.turn},${h.parts.some(p => p.what === 'floor')}`), ...small.map(b => `${b.what},${b.x},${b.z},${b.turn}`), ...s.fires.map(f => `${f.x},${f.z}`), ...loose.map(h => `${h.x},${h.z}`)].join('|'), near: [...homes.map(h => ({ x: h.x, z: h.z, r: 3 })), ...small.map(b => ({ x: b.x, z: b.z, r: 1.4 })), ...s.fires.map(f => ({ x: f.x, z: f.z, r: 0.6 })), ...loose.map(h => ({ x: h.x, z: h.z, r: 0.5 }))],
       at: (x, z) => homes.some(h => (h.kind === 'house' ? h.parts.some(p => p.what === 'floor') : true) && within(h, x, z, h.kind === 'house' ? 0.35 : -0.1)) || small.some(b => { const D = design(b.what), c = Math.cos(b.turn), k = Math.sin(b.turn), p = x - b.x, q = z - b.z; return Math.abs(p * c - q * k) < D.w / 2 + 0.05 && Math.abs(p * k + q * c) < D.d / 2 + 0.05 }) || s.fires.some(f => Math.hypot(f.x - x, f.z - z) < 0.55) || loose.some(h => Math.hypot(h.x - x, h.z - z) < 0.42),

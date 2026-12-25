@@ -112,7 +112,7 @@ export class Trying {
       again: (t, what, worn) => { this.#lent = { what, worn }; try { return this.attempt(t) } finally { this.#lent = undefined } },
     }, dir)
     this.stores = new Stores({
-      over: () => this.load > this.room + 1e-6, body, have: () => this.have(), heaps: () => this.heaps(), thing: (name, ok) => this.#thing(name, ok), do: (act, hours, then) => this.#do(act, hours, then), fail: (act, says) => this.#fail(act, says, {}, 0.1),
+      over: () => this.load > this.room + 1e-6, hole: () => this.digging?.hole(), body, have: () => this.have(), heaps: () => this.heaps(), thing: (name, ok) => this.#thing(name, ok), do: (act, hours, then) => this.#do(act, hours, then), fail: (act, says) => this.#fail(act, says, {}, 0.1),
       build: (what, act, have, idea) => this.#build(what, act, have, '', idea), learn: (act, of) => this.#learn('dried', act, [of]),
     })
     this.clothes = new Clothes({
@@ -381,7 +381,7 @@ export class Trying {
   #thing(name: string, ok: (b: Built) => boolean = () => true): Built | undefined {
     const s = this.#s, n = ` ${name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `, near = s.built.filter(b => !b.held && ok(b) && distanceTo(b, s.x, s.z) < BESIDE), whole = homesOf(s.built)
     const score = (b: Built) => {
-      const own = [b.name.toLowerCase(), called(b), isOwn(b) ? '' : b.what, ...(b.what === 'bed of leaves' ? ['bed', 'mat', 'rug', 'nest'] : b.what === 'cover' ? ['roof'] : b.what === 'drying rack' ? ['rack'] : b.what === 'line' ? ['rope'] : []), LOOKS[b.what as FormName] ?? '', ...(b.site && b.what !== 'post' ? [whole.find(h => h.id === b.site)!.kind] : [])]
+      const own = [b.name.toLowerCase(), called(b), isOwn(b) ? '' : b.what, ...(b.what === 'bed of leaves' ? ['bed', 'mat', 'rug', 'nest'] : b.what === 'cover' ? ['roof'] : b.what === 'drying rack' ? ['rack'] : b.what === 'line' ? ['rope'] : b.what === 'cold pit' ? ['pit', 'cellar', 'hole'] : b.what === 'storehouse' ? ['store', 'shed'] : []), LOOKS[b.what as FormName] ?? '', ...(b.site && b.what !== 'post' ? [whole.find(h => h.id === b.site)!.kind] : [])]
       return own.reduce((best, o, i) => (o && n.includes(` ${o} `) ? Math.max(best, (b.side && n.includes(` ${b.side} `) ? 20 : 0) + 10 - i * 2 + o.length / 20) : best), 0)
     }
     return near.map(b => ({ b, k: score(b) })).filter(o => o.k > 0).sort((a, b) => b.k - a.k || Number(b.b.left > 0) - Number(a.b.left > 0) || distanceTo(a.b, s.x, s.z) - distanceTo(b.b, s.x, s.z))[0]?.b
@@ -916,6 +916,7 @@ export class Trying {
       to = { ...made, x: at.x, z: at.z, turn: at.turn, site: home?.id ?? `s${++s.made}`, side }
     } else if (what === 'fish trap') { const p = waterNear(s.x, s.z, REACH); if (p) to = { ...made, x: p[0], z: p[1] } }
     else if (what === 'line') to = this.stores.lineAt(made)
+    else if (what === 'cold pit') to = this.stores.pitAt(made)
     else to = placeFor(made, s.built, s, 0, this.#goals())
     if (what === 'fish trap' && to && s.built.some(b => b.what === 'fish trap' && Math.hypot(b.x - to.x, b.z - to.z) < TRAPS_APART)) return this.#fail(act, 'Another trap lies in the water here. They push each other over, and the mouths close.', {}, 0.1)
     if (what === 'wall' && to && !this.#wayOut([...s.built, { ...to, left: 0 }], to)) return this.#fail(act, 'Something stands in the opening. With this wall there is no way in or out.', {}, 0.1)

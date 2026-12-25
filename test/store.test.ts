@@ -4,10 +4,11 @@ import { cpSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'n
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
-import { heap, settle, shelter, spot, thing } from './home.ts'
+import { go, heap, settle, shelter, spot, thing } from './home.ts'
 import { upgrade } from '../src/server/upgrade.ts'
 import { World } from '../src/server/world.ts'
 import { DAY, HOUR, MINUTE } from '../src/shared/clock.ts'
+import { growsIn, setGrow } from '../src/shared/grow.ts'
 import { stuff, type FormName, type Have } from '../src/shared/craft.ts'
 import { homesOf, vesselOf, type Batch, type Built, type Goods, type Heap } from '../src/shared/made.ts'
 import { belongings } from '../src/shared/belongings.ts'
@@ -25,7 +26,7 @@ function world(t: TestContext): World {
 /** The state of this moment: the world puts a new one in its place while time goes by. */
 const now = (w: World) => new Proxy({} as State, { get: (_, k) => w.state[k as keyof State], set: (_, k, v) => { (w.state as Record<PropertyKey, unknown>)[k] = v; return true } })
 /** Goes on with a work until it is done. */
-const ends = (t: TestContext, w: World) => { settle(t, w); for (let i = 0; i < 4 && w.state.built.some(b => b.left > 0); i++) { w.making.tries.goOn(); settle(t, w) } }
+const ends = (t: TestContext, w: World) => { settle(t, w); for (let i = 0; i < 9 && w.state.built.some(b => b.left > 0); i++) { w.making.tries.goOn(); settle(t, w) } }
 const one = (n: number, more: Partial<Batch> = {}): Batch => ({ n, old: 0, wet: 0, ...more })
 const built = (what: FormName, at: { x: number; z: number }, more: Partial<Built> = {}): Built => ({ id: 'k', what, name: what, x: at.x, z: at.z, turn: 0, craft: 0.7, at: 0, mix: {}, work: 1, left: 0, wear: 0, ...more })
 const own = (how: Built['how'], parts: Have) => ({ how, mix: { body: { of: Object.keys(parts)[0]!, n: 1, has: 1, need: 1, fit: 0.6, parts } } }) as Partial<Built>
@@ -186,4 +187,43 @@ test('a spoon lies on the shelf, and he sees it there with the rest', t => {
   assert.equal(w.putDown('shelf'), 'You put down the tin spoon.'); assert.equal(s.items[0]!.on, shelf.id); assert.match(w.lookAt('shelf'), /On it lies the tin spoon\./)
   s.carry = { nuts: one(5) }; w.making.tries.layDown('nuts', 'shelf'); assert.match(w.lookAt('shelf'), /On it lie 5 handfuls of nuts and the tin spoon\./)
   const { store, lies } = belongings(w.state, w.now()); assert.deepEqual(store.map(o => [o.name, o.note]).sort(), [['5 handfuls of nuts', 'on the shelf, fresh'], ['Tin spoon', 'on the shelf']]); assert.deepEqual(lies, [])
+})
+
+// ---- the cold pit and the storehouse
+
+/** He works at it until it is over. */
+const dig = (t: TestContext, w: World) => { settle(t, w); for (let i = 0; i < 12 && w.state.activity.kind === 'idle'; i++) { w.state.relieved = w.state.woke = w.now(); w.state.body = { ...w.state.body, food: 90, water: 90, warm: 90, health: 95 }; w.making.tries.goOn('hole', 4); settle(t, w) } }
+
+test('a hole that he dug, with a lid over it, is a cold pit: food in it keeps much longer, and no animal comes to it', t => {
+  t.after(() => setGrow([])); setGrow(growsIn('ground')); const g = world(t)
+  const s = now(g), [x, z] = spot(12, 1, 2.2); Object.assign(s, { x, z, heading: 0, heaps: [] })
+  const lid = { action: 'stack', things: ['4 boards'], on: 'hole', idea: 'a lid over the hole' }, rested = () => { s.body = { ...s.body, food: 90, water: 90, warm: 90, health: 95 } }
+  heap(g, { board: 4 }); g.making.tries.attempt(lid); assert(!s.built.some(b => b.what === 'cold pit'), 'there is no hole yet'); s.built = []; s.heaps = []
+  settle(t, g); g.making.tries.attempt({ action: 'dig', things: [], idea: 'a pit' }); dig(t, g); rested()
+  const hole = g.making.tries.digging!.hole()!; assert(hole.deep > 0.28, `${hole.deep}`)
+  s.heaps = []; s.carry = { board: one(4) }
+  g.making.tries.attempt(lid); ends(t, g)
+  const pit = s.built.find(b => b.what === 'cold pit')!; assert(pit && pit.left === 0); assert.deepEqual([pit.x, pit.z], [hole.x, hole.z]); assert.equal(homesOf(s.built).length, 0)
+  s.carry = { fish: one(3) }; s.heaps = []; assert.match(g.making.tries.layDown('fish', 'pit'), /^3 fish lie in the cold pit now\.$/)
+  assert.match(g.lookAt('cold pit'), /In it lie 3 fish\. The air in it is cool, and it smells of earth\./)
+  const p = placeAt(s.built, s.heaps[0]!); assert(p.cool === 1 && p.closed === 1 && p.rain === 0 && !reaches('fox', p) && !reaches('mouse', p))
+  assert(ages(p, 1) < 0.25, 'much longer than on the ground, and than in a box'); assert.equal(ages(p, 0.35), 0.175, 'in the cold of the winter it is no worse than the air')
+  assert.match(g.making.tries.attempt({ action: 'stack', things: ['1 fish'], on: 'pit', idea: 'a lid over the pit' }), /./)
+  assert.match(g.making.tries.takeApart('cold pit'), /things in it|lies? in/i)
+})
+
+test('with the flag of the ground off there is no pit, and the words mean what they meant', t => {
+  const w = world(t), s = now(w); heap(w, { board: 4 }); tried(w, 'stack', ['4 boards'], { idea: 'a lid over the hole' }); assert(!s.built.some(b => b.what === 'cold pit')); assert.equal(w.making.tries.digging, undefined)
+})
+
+test('a storehouse on posts keeps much, dry and out of reach, and it is no home', t => {
+  const w = world(t), s = now(w), home = shelter(w), was = homesOf(s.built).map(h => h.id)
+  const [x, z] = spot(3, 3); Object.assign(s, { x, z }); heap(w, { pole: 4, board: 4, stick: 10, reed: 10, vine: 4 })
+  const says = tried(w, 'tie', ['4 poles', '4 boards', '10 sticks', '10 reeds', '4 vines'], { idea: 'a small storehouse on posts for my food' }); ends(t, w)
+  const b = s.built.find(b => b.what === 'storehouse')!; assert(b, says); assert.equal(b.left, 0); assert(!b.site)
+  assert.deepEqual(homesOf(s.built).map(h => h.id), was); assert.equal(homesOf(s.built)[0]!.id, home.id)
+  assert.deepEqual([b.mix.posts!.of, b.mix.floor!.of, b.mix.sides!.of, b.mix.cover!.of], ['pole', 'board', 'stick', 'reed'])
+  s.heaps = []; s.carry = { 'dried fish': one(5), nuts: one(6) }; go(t, w, 'storehouse'); const laid = w.making.tries.layDown('', 'storehouse'); assert(s.heaps.length, laid); assert.deepEqual(names(holds(w, b)), { 'dried fish': 5, nuts: 6 })
+  const p = placeAt(s.built, s.heaps[0]!); assert(p.high === 1 && p.closed === 1 && p.dry === 1 && !reaches('mouse', p) && !reaches('fox', p)); assert(roomIn(b) > 45, 'more than a box')
+  assert.match(w.lookAt('storehouse'), /In it lie .*dried fish/); assert.deepEqual(belongings(w.state, w.now()).store.map(o => o.note), ['in the storehouse, hard and dry', 'in the storehouse, fresh'])
 })

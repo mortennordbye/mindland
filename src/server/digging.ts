@@ -328,6 +328,9 @@ export class Digging {
     return `You take the ${plainOf(key)} up from the ground. They lie beside you now, and where they were the earth is bare.`
   }
 
+  /** The hole beside him that he dug: its middle, how wide it is and how deep it is now. For a lid: stores.ts. */
+  hole(): { x: number; z: number; r: number; deep: number } | undefined { const j = this.#earth.jobs.filter(j => j.how === 'hole' && j.name !== SMALL && this.#far(j) < NEAR).sort((a, b) => this.#far(a) - this.#far(b))[0]; return j && { x: j.x, z: j.z, r: j.r, deep: -this.#earth.high(j.x, j.z) } }
+
   // ---- in words
 
   /** A name of his own for a piece of his work beside him. */

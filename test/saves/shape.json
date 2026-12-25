@@ -1,5 +1,5 @@
 {
- "version": 8,
+ "version": 9,
  "types": {
   "src/server/areas.ts File": "AreaFile",
   "src/server/earth.ts File": "{ v: 1; next: number; jobs: Job[]; pools: (Pool & { at: number })[] }",
@@ -48,7 +48,7 @@
   "src/shared/body.ts Body": "{ at: number; food: number; water: number; wet: number; warm: number; calm: number; health: number; company: number; purpose: number; sick: number; chill: number; hurt: number; fade: number; fear: number }",
   "src/shared/clothes.ts Worn": "{ what: string; old: number; wet: number }",
   "src/shared/craft.ts Action": "(typeof ACTIONS)[number]",
-  "src/shared/craft.ts FORMS": "basket, beams, bed, bed of leaves, bench, berry colour, bird house, board, box, bridge, chair, cloth, cloth blanket, cloth cloak, cover, digging stick, door, drawing board, drying rack, fence, figure, fish trap, floor, flower box, frame, garden bed, lantern, latrine, line, own, pillow, post, roof, rope, sharp stone, shavings, shelf, sign, soft pot, spear, steps, stone axe, stone basin, swing, table, thread, wall, wind chime, workbench, woven blanket, woven cloak",
+  "src/shared/craft.ts FORMS": "basket, beams, bed, bed of leaves, bench, berry colour, bird house, board, box, bridge, chair, cloth, cloth blanket, cloth cloak, cold pit, cover, digging stick, door, drawing board, drying rack, fence, figure, fish trap, floor, flower box, frame, garden bed, lantern, latrine, line, own, pillow, post, roof, rope, sharp stone, shavings, shelf, sign, soft pot, spear, steps, stone axe, stone basin, storehouse, swing, table, thread, wall, wind chime, workbench, woven blanket, woven cloak",
   "src/shared/craft.ts FormName": "keyof typeof FORMS",
   "src/shared/craft.ts Have": "Record<string, number>",
   "src/shared/craft.ts Matter": "{ of: string; n: number; has: number; need: number; fit: number; parts?: Record<string, number> }",

@@ -11,7 +11,7 @@ export type Place = { dry: number; cool: number; high: number; closed: number; r
 /** What a thing does for what is in it, wherever it stands. on: a thing lies on it and not in it. hangs: things hang on it, in the air, and food dries there by itself. */
 type Keeper = { kg?: number; cool?: number; high?: number; closed?: number; on?: true; hangs?: true }
 const KEEPERS: Partial<Record<DesignName, Keeper>> = {
-  shelf: { high: 0.6, on: true }, box: { closed: 1 }, 'fish trap': { closed: 1 }, 'drying rack': { high: 1, on: true, hangs: true }, line: { high: 1, on: true, hangs: true },
+  'cold pit': { cool: 1, closed: 1 }, storehouse: { high: 1, closed: 1 }, shelf: { high: 0.6, on: true }, box: { closed: 1 }, 'fish trap': { closed: 1 }, 'drying rack': { high: 1, on: true, hangs: true }, line: { high: 1, on: true, hangs: true },
 }
 /** What stands on the ground with things in it: an open basket, and a pot with a narrow mouth. */
 export const VESSELS: Record<string, { kg: number; closed: number }> = { basket: { kg: 9, closed: 0.2 }, pot: { kg: 4, closed: 0.6 }, 'dry pot': { kg: 4, closed: 0.6 } }
