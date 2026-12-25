@@ -16,8 +16,10 @@ const OUT = 0.06 // his eyes sit on the sides of the head: a little out looks st
 const LOOKS = [new THREE.Vector3(OUT, -0.02, 1), new THREE.Vector3(-OUT, -0.02, 1)].map(v => v.normalize())
 const IRIS = [0xb9c26a, 0xc9aaa8]
 
+let hairs: THREE.Data3DTexture | undefined // the same for each raccoon, so it is made once
 /** Tiled noise for the hairs: R is the distance to the nearest hair, G and B are random numbers of that hair. */
 function hairTexture(): THREE.Data3DTexture {
+  if (hairs) return hairs
   const cells = 10, res = 5, n = cells * res, data = new Uint8Array(n * n * n * 4)
   let seed = 11
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647
@@ -36,7 +38,7 @@ function hairTexture(): THREE.Data3DTexture {
   t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping
   t.minFilter = t.magFilter = THREE.LinearFilter
   t.needsUpdate = true
-  return t
+  return (hairs = t)
 }
 
 const old = { value: 0 } // how grey his face is, for all layers of the fur

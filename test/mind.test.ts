@@ -17,13 +17,21 @@ import { DAY, dayOf, HOUR, MINUTE } from '../src/shared/clock.ts'
 import { heap, thing } from './home.ts'
 import { allSeen } from '../src/shared/seen.ts'
 import { World } from '../src/server/world.ts'
+import { Virtual } from '../tools/virtual.ts'
 
 const usage = (o: object = {}) => ({ input_tokens: 100, output_tokens: 100, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, cache_creation: null, ...o }) as Anthropic.Usage
 const call = (name: string, input: object, id = name) => ({ type: 'tool_use', id, name, input })
 type Reply = { content: object[]; stop_reason?: string; usage?: Anthropic.Usage }
 
+/** The clock of his world goes on until this is done. What he waits for takes no real time. */
+async function goesOn<T>(clock: Virtual, work: Promise<T>): Promise<T> {
+  let over = false; const end = () => { over = true }; work.then(end, end)
+  await clock.run(clock.now() + DAY, () => over); assert(over, 'he waits for something that does not come')
+  return work
+}
+/** still: his thoughts with a clock that only the test moves. */
 function setup(t: TestContext, replies: Reply[], limit = 1) {
-  const dir = mkdtempSync(join(tmpdir(), 'ai-mind-')), world = new World(dir), purse = new Purse(dir, limit), memory = new Memory(dir), journal = new Journal(dir)
+  const dir = mkdtempSync(join(tmpdir(), 'ai-mind-')), clock = new Virtual(Date.now()), world = new World(dir, clock.now, clock), purse = new Purse(dir, limit), memory = new Memory(dir), journal = new Journal(dir)
   world.state.seen = allSeen() // he has lived here for some time
   const sent: Anthropic.MessageCreateParamsNonStreaming[] = []
   let looks = 0
@@ -34,7 +42,8 @@ function setup(t: TestContext, replies: Reply[], limit = 1) {
   } } }
   t.after(() => world.stop())
   const mind = new Mind({ world, client, purse, see: async () => { looks++; return Buffer.from('x') }, name: 'Test', model: 'claude-haiku-5-5', gap: 0, memory, journal })
-  return { client, memory, journal, dir, world, purse, sent, mind, looks: () => looks }
+  const still = mind.think.bind(mind); mind.think = (...a) => goesOn(clock, still(...a))
+  return { client, memory, journal, dir, world, clock, purse, sent, mind, still, looks: () => looks }
 }
 /** Waits until it is so, also on a slow computer. The test itself says then if it is. */
 const soon = async (so: () => boolean) => { for (let i = 0; i < 1200 && !so(); i++) await new Promise(r => setTimeout(r, 25)) }
@@ -125,12 +134,12 @@ test('a long conversation starts again from the diary and the last events', asyn
 })
 
 test('at the daily limit it sends no request and rests until midnight, also after a restart', async t => {
-  const { mind, sent, purse, world, dir } = setup(t, [], 0.5)
+  const { mind, sent, purse, world, clock, dir } = setup(t, [], 0.5)
   purse.pay(0.5)
   assert(new Purse(dir, 0.5).empty)
   const stop = new AbortController()
   void mind.live(stop.signal)
-  await soon(() => world.state.activity.kind === 'rest'); await new Promise(r => setTimeout(r, 50)) // and no request comes after it
+  await soon(() => world.state.activity.kind === 'rest'); await clock.run(clock.now() + 10 * MINUTE) // and no request comes after it
   stop.abort()
   assert.equal(sent.length, 0)
   assert.equal(world.state.activity.kind, 'rest')
@@ -146,16 +155,16 @@ test('the price of a thought', () => {
 
 test('it draws: the lines go to the board, and a bad drawing is an error for the mind', async t => {
   const good = { title: 'sun', lines: [{ colour: 'yellow', width: 3, points: [10, 10, 200, -5] }] }
-  const { mind, sent, world } = setup(t, [{ content: [call('draw', { title: 'x', lines: [{ colour: 'gold', width: 1, points: [1, 1, 2, 2] }] })] }, { content: [call('draw', { title: 'x', lines: [{ colour: 'black', width: 1, points: [1, 1, 2] }] })] }, { content: [call('draw', good)] }])
+  const { mind, sent, world, clock, still } = setup(t, [{ content: [call('draw', { title: 'x', lines: [{ colour: 'gold', width: 1, points: [1, 1, 2, 2] }] })] }, { content: [call('draw', { title: 'x', lines: [{ colour: 'black', width: 1, points: [1, 1, 2] }] })] }, { content: [call('draw', good)] }])
   heap(world, { charcoal: 3, resin: 1 }); thing(world, 'drawing board', { x: world.state.x, z: world.state.z - 0.9, turn: 0 })
   await mind.think(); await mind.think()
   assert.equal(world.state.drawings.length, 0)
-  const third = mind.think()
+  const third = still()
   await soon(() => world.state.drawings.length > 0)
   assert.deepEqual(world.state.drawings[0]!.strokes, [{ colour: 'yellow', width: 3, points: [10, 10, 100, 0] }])
   world.state.activity = { kind: 'draw', start: 0, until: 0 }
   world.rest(1); (world.state.activity as { until: number }).until = 0; world.hear('stop')
-  await third
+  await goesOn(clock, third)
   const all = JSON.stringify(sent.map(p => p.messages))
   assert.match(all, /colour that you do not have/)
   assert.match(all, /pairs of numbers/)
@@ -186,7 +195,7 @@ test('weak memories fade, strong ones and those that come back stay, and a repea
 })
 
 const night = (o: object = {}) => ({ content: [{ type: 'text', text: JSON.stringify({ dream: 'The pool was full of marbles.', stays: ['A voice was kind to me.'], i_am: 'I am the one who lights the fire.', ...o }) }], stop_reason: 'end_turn' })
-const asleep = (w: World, start = Date.now()) => { w.state.activity = { kind: 'sleep', start, until: start + 8 * HOUR, bed: true } }
+const asleep = (w: World, start = w.now()) => { w.state.activity = { kind: 'sleep', start, until: start + 8 * HOUR, bed: true } }
 
 test('he dreams once in a long sleep, and wakes with what stayed and with who he is', async t => {
   const { mind, sent, world, memory, journal } = setup(t, [{ content: [call('say', { words: 'good night' })] }, night()])
@@ -275,7 +284,7 @@ test('Sonnet dreams, and when it cannot, the model of the day does. No thinking 
     return { ...s, mind, all, night: async () => { for (let i = 0; i < 5; i++) { await mind.dream(); at += 31 * 60_000 } } }
   }
   const good = lived([{ content: [{ type: 'thinking', thinking: 'hm', signature: 'day' }, call('say', { words: 'good night' })] }, night()]); good.world.state.activity = { kind: 'idle' }
-  await good.mind.think(); asleep(good.world); const paid = good.purse.today; await good.night()
+  await goesOn(good.clock, good.mind.think()); asleep(good.world); const paid = good.purse.today; await good.night()
   assert.deepEqual(good.all, ['claude-haiku-5-5', 'claude-sonnet-5-6']); assert.equal(good.journal.steps.at(-1)!.model, 'claude-sonnet-5-6')
   assert.equal(good.sent[1]!.messages.length, 1); assert.doesNotMatch(JSON.stringify(good.sent[1]), /signature|"thinking","thinking"|tool_choice|"disabled"/)
   assert(Math.abs(good.purse.today - paid - priceOf('claude-sonnet-5-6', usage())) < 1e-9, 'the night is in the same purse')
