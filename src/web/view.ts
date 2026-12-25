@@ -26,6 +26,7 @@ import { doing, lastOf, left, lightOf, mindWords, ofHim, progress } from './word
 import { far, file, watchLoading } from './loading.ts'
 import { talk } from './talk.ts'
 import { openPage } from './page.ts'
+import { isPhone, onSide, openPhone, writeDoes } from './phone.ts'
 import { openMind } from './onmind.ts'
 import { Raccoon } from './raccoon.ts'
 import { letters } from './letters.ts'
@@ -98,11 +99,13 @@ if (eyes) {
   let behind: Behind | undefined
   let flying = false
   const wide = () => (flying ? 62 : camera.aspect < 1 ? 48 : 34)
-  let rise = 0, risen = 0 // on a narrow screen the boxes stand over and under him, and the picture goes up or down to the free part. risen: how far it is
+  let rise = 0, risen = 0, left = 0, lefts = 0 // on a narrow screen the boxes stand over and under him, and the picture goes up or down to the free part. On a phone on its side they stand to his left. risen, lefts: how far it is
   const room = () => {
-    if (innerWidth > 700 || fly.on) return void (rise = 0)
-    const seen = (all: string) => [...document.querySelectorAll(all)].map(e => e.getBoundingClientRect()).filter(r => r.height), list = behind?.hand.listed() ? 16 + behind.hand.high() : 0
-    rise = riseOf(innerHeight, Math.max(0, ...seen('#head > *').map(r => r.bottom)), Math.min(innerHeight - list, ...(document.body.classList.contains('details') && innerWidth <= 600 ? [$('panel').offsetTop] : seen('#foot > *').map(r => r.top))))
+    const seen = (all: string) => [...document.querySelectorAll(all)].map(e => e.getBoundingClientRect()).filter(r => r.height)
+    left = onSide() && !fly.on && !document.body.classList.contains('details') ? Math.round(Math.max(0, ...seen('#needs, #mind, [data-shows~=time] #time').map(r => r.right)) / 2) : 0
+    if (innerWidth > 700 || fly.on || onSide()) return void (rise = 0)
+    const list = behind?.hand.listed() ? 16 + behind.hand.high() : 0
+    rise = riseOf(innerHeight, Math.max(0, ...seen('#head > *').map(r => r.bottom)), Math.min(innerHeight - list, ...(document.body.classList.contains('details') && innerWidth <= 600 ? [$('panel').offsetTop] : seen('#foot > :not(#menu)').map(r => r.top))))
   }
   const resize = () => {
     renderer.setPixelRatio(pace.sharp)
@@ -113,8 +116,8 @@ if (eyes) {
   }
   const shiftView = () => {
     // With the overlay or the details open, he stands in the middle of the free part.
-    const aside = innerHeight <= 500 || innerWidth <= 700 ? 0 : innerWidth <= 900 ? (innerWidth - 362) / 2 : 85, by = behind?.isOpen() || behind?.hand.listed() ? aside : document.body.classList.contains('details') && innerWidth > 600 ? 190 : 0
-    if (by || risen) camera.setViewOffset(innerWidth, innerHeight, by, risen, innerWidth, innerHeight)
+    const aside = innerHeight <= 500 || innerWidth <= 700 ? 0 : innerWidth <= 900 ? (innerWidth - 362) / 2 : 85, by = behind?.isOpen() || behind?.hand.listed() ? aside : document.body.classList.contains('details') && innerWidth > 600 ? 190 : 0, to = by - lefts
+    if (to || risen) camera.setViewOffset(innerWidth, innerHeight, to, risen, innerWidth, innerHeight)
     else camera.clearViewOffset()
     camera.updateProjectionMatrix()
   }
@@ -139,7 +142,7 @@ if (eyes) {
   const typed = (id: string) => !!$<HTMLInputElement>(id).value.trim()
   const renew = renewal(() => past.on || covered || typed('words') || typed('page') || document.body.classList.contains('lost'), () => location.reload(), document.documentElement.dataset.build)
   // Between two messages the window works out the weather, the warmth and the plants itself, with the same rules as the world.
-  const refresh = () => { if (view && !document.hidden) { const now = Date.now() + skew; view.state = live(view.state, now); if (!past.on) { bars(needs(view.state, now)); $('doing').textContent = $('does').textContent = doing(view.state, sits(view.state, now)); work(view.state, now); how({ ...view, now }) } } }
+  const refresh = () => { if (view && !document.hidden) { const now = Date.now() + skew; view.state = live(view.state, now); if (!past.on) { bars(needs(view.state, now)); writeDoes($('does'), $('doing').textContent = doing(view.state, sits(view.state, now))); work(view.state, now); how({ ...view, now }) } } }
   const write = (v: View) => { document.body.classList.toggle('gone', !!view?.state.died); panel(v, !past.on); how(v); garden.made.page(v.page?.title ?? null); page(v.page ?? null) }
   // The window can show a moment of the past. The news from the world still come, and wait.
   let linked = false
@@ -218,7 +221,7 @@ if (eyes) {
     if (!has) { if (params.has('admin')) $('moved').hidden = false; return }
     button.hidden = hand.hidden = false
     const mind = openMind(() => { const v = past.now ?? view; return v && { at: past.at, thought: v.state.lastThought, day: dayNumber(v.state.born, past.now ? v.now : Date.now() + skew), dead: !!v.state.died } })
-    setInterval(mind, 500)
+    setInterval(mind, 500); small.place()
     const details = () => { if (document.body.classList.contains('details')) $('open').click() }
     button.onclick = once(it => {
       const on = !it.isOpen()
@@ -236,7 +239,6 @@ if (eyes) {
   $('needs').onclick = () => showBars(false)
   $('more').onclick = e => { e.stopPropagation(); keep('all bars', read('all bars') === 'on' ? 'off' : 'on'); if (shown) bars(shown) }
   $('show').onclick = () => showBars(true)
-  openBars(read('bars') ? read('bars') !== 'off' : !phone) // on a phone they take half of the picture
   const used = names($<HTMLInputElement>('who'), $<HTMLInputElement>('from'))
   const words = talk(used)
   const mail = letters(used)
@@ -249,6 +251,8 @@ if (eyes) {
     cover: (on: boolean) => { covered = on; settle = true; last = performance.now(); if (!on) { resize(); const v = past.now ?? view; if (v) write(v) } },
   }) })
   past.story.after(wrap.button, ...sound.nodes)
+  const small = openPhone({ bars: on => { openBars(isPhone() ? on : read('bars') ? read('bars') !== 'off' : !phone); if (shown) bars(shown) } }) // a small tablet has them closed at first
+  const showBars = (on: boolean) => { if (isPhone()) return small.toggle('bars'); openBars(on); keep('bars', on ? 'on' : 'off') }
 
   if (first) take(first)
 
@@ -328,7 +332,7 @@ if (eyes) {
     }
     settle = false
     if (Math.abs(camera.fov - wide()) > 0.05) { camera.fov += (wide() - camera.fov) * (1 - Math.exp(-dt * 6)); camera.updateProjectionMatrix() } // a wider view while you fly
-    if (risen !== rise) { risen = settle || warm === 400 || Math.abs(rise - risen) < 0.5 ? rise : risen + (rise - risen) * (1 - Math.exp(-dt * 5)); shiftView() }
+    if (risen !== rise || lefts !== left) { const near = (is: number, to: number) => (settle || warm === 400 || Math.abs(to - is) < 0.5 ? to : is + (to - is) * (1 - Math.exp(-dt * 5))); risen = near(risen, rise); lefts = near(lefts, left); shiftView() }
     if (fly.on) fly.move(dt)
     else {
       if (follow) step.copy(goal).sub(orbit.target).multiplyScalar(followed(dt, then?.rate))
@@ -359,17 +363,18 @@ function shiftState(v: View, by: number): View['state'] {
 }
 
 function openBars(on: boolean) { $('needs').hidden = !on; $('show').hidden = on }
-function showBars(on: boolean) { openBars(on); keep('bars', on ? 'on' : 'off') }
 
 // Mostly the body on the left, mostly the mind on the right.
 const BARS: [keyof Needs, string][] = [['happy', 'Happy'], ['food', 'Food'], ['health', 'Health'], ['water', 'Water'], ['calm', 'Calm'], ['sleep', 'Sleep'], ['fun', 'Fun'], ['toilet', 'Toilet'], ['company', 'Company'], ['warm', 'Warm'], ['purpose', 'Purpose'], ['clean', 'Clean']]
 /** These are always there. The others come with "More", or when they are low. */
 const FIRST: (keyof Needs)[] = ['happy', 'food', 'health', 'sleep']
 let shown: Needs | undefined
+const colourOf = (v: number) => (v < LOW ? '#e0633f' : v < 55 ? '#e3b04b' : '#8fbf5a')
 /** A full bar is good. The mind does not get these numbers. */
 function bars(n: Needs) {
-  const el = $('bars'), all = read('all bars') === 'on'
+  const el = $('bars'), all = isPhone() || read('all bars') === 'on', happy = $('happy').querySelector('b')!
   shown = n
+  happy.style.width = `${Math.round(n.happy)}%`; happy.style.background = colourOf(n.happy)
   if ($('more').textContent !== (all ? 'Fewer' : 'More')) { $('more').textContent = all ? 'Fewer' : 'More'; $('more').setAttribute('aria-label', all ? 'Fewer bars' : 'More bars') }
   if (!el.children.length) for (const [, name] of BARS) {
     const dt = document.createElement('dt'), dd = document.createElement('dd')
@@ -385,7 +390,7 @@ function bars(n: Needs) {
     dt.hidden = dd.hidden = !all && v >= LOW && !FIRST.includes(key)
     dd.setAttribute('aria-valuenow', String(v))
     fill.style.width = `${v}%`
-    fill.style.background = v < LOW ? '#e0633f' : v < 55 ? '#e3b04b' : '#8fbf5a'
+    fill.style.background = colourOf(v)
   })
 }
 
@@ -406,8 +411,10 @@ function bubble(v: View, now: number, at: THREE.Vector3, rate = 1) {
   if (!show) return
   const text = s.song ? `\u266a ${s.text} \u266a` : s.text
   if (el.textContent !== text) { el.textContent = text; el.style.fontStyle = s.song ? 'italic' : '' }
-  const w = el.offsetWidth, x = Math.min(Math.max(((at.x + 1) / 2) * innerWidth, w / 2 + 12), innerWidth - w / 2 - 12)
-  const y = Math.max(((1 - at.y) / 2) * innerHeight, el.offsetHeight + 60)
+  // On a phone it stays off the box about him: under it, or beside it when the phone lies on its side.
+  const w = el.offsetWidth, box = isPhone() ? $('time').getBoundingClientRect() : null, side = onSide()
+  const y = Math.max(((1 - at.y) / 2) * innerHeight, el.offsetHeight + (box && !side ? Math.min(innerHeight / 3, box.bottom) + 22 : 60)), beside = box && side && y - el.offsetHeight - 14 < box.bottom ? box.right + 8 : 12
+  const x = Math.min(Math.max(((at.x + 1) / 2) * innerWidth, w / 2 + beside), innerWidth - w / 2 - 12)
   el.style.transform = `translate(${x - w / 2}px, ${y - el.offsetHeight - 14}px)`
 }
 
@@ -446,7 +453,7 @@ function how(v: View) {
 function panel(v: View, now: boolean) {
   const s = v.state, today = dayOf(v.now)
   document.title = `${$('name').textContent = $('whose').textContent = v.name} · Mindland`
-  $('doing').textContent = $('does').textContent = doing(s, sits(s, v.now))
+  writeDoes($('does'), $('doing').textContent = doing(s, sits(s, v.now)))
   work(s, v.now)
   $('is').hidden = !s.lastThought
   $('season').textContent = `It is ${seasonOf(Math.max(v.now, s.born), s)}. ${ageOf(s, v.now)}`

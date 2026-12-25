@@ -134,9 +134,9 @@ const css = `
 #larger { position: absolute; right: -2px; bottom: -2px; width: 40px; height: 40px; border: 0; border-radius: 50%; background: #1b1a17e6; color: #ece6da; font: 18px/1 system-ui; cursor: pointer; padding: 0 }
 .details #map { right: 396px } #buttons:has(#admin[aria-expanded=true]) ~ #map { right: 512px }
 @media (max-width: 900px) { #buttons:has(#admin[aria-expanded=true]) ~ #map { display: none } }
-@media (max-width: 700px) { #map { width: 104px; height: 104px } #open-text { max-width: calc(100vw - 152px) !important } }
+.phone #map { width: 104px; height: 104px; right: var(--right) } .phone:not([data-shows~=map]) #map { display: none }
 @media (max-height: 500px) { .past #map { width: 104px; height: 104px } }
-@media (max-width: 600px) { .details #map { right: 16px } }
+@media (min-width: 601px) { .phone.details #map { right: 396px } } @media (max-height: 340px) { .phone:is(.details, .past) #map { display: none } }
 #bigmap { border: 0; border-radius: 12px; padding: 12px; background: #1b1a17f5; color: #ece6da; max-width: none; max-height: none; width: min(calc(100vw - 24px), calc(100dvh - 96px)); overflow: hidden } #bigmap::backdrop { background: #0007 }
 #bigmap .land { position: relative; width: 100%; aspect-ratio: 1; border-radius: 8px; overflow: hidden; cursor: grab; touch-action: none }
 #bigmap .land p { position: absolute; left: 8px; bottom: 8px; background: #1b1a17cc; border-radius: 6px; padding: 4px 10px; font-size: 14px; pointer-events: none }
