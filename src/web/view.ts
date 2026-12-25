@@ -302,7 +302,7 @@ if (eyes) {
     goal.copy(raccoon.root.position).y += 0.8
     const a = v.state.activity, walks = a.kind === 'walk'
     // In his house, under his shelter and in the cave the camera looks in from the front, where the house loses its wall. When he draws, it looks past him to the drawing.
-    // A shelter is so low that he stands a little in front of it, so his place in the world counts. He can walk through it without a turn of the camera.
+    // Under his shelter he sits or lies a little beside his place in the world, so the place in the world counts. He can walk through it without a turn of the camera.
     const h = walks ? homeAt(v.state.built, goal.x, goal.z) : homeAt(v.state.built, v.state.x, v.state.z), at = h && `${h.id} ${h.kind}`
     if (!at) inside = ''
     else if (at !== inside && (h.kind === 'house' || !walks)) {
