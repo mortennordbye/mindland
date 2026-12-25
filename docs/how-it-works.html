@@ -623,7 +623,12 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "He is told of a habit only when his body really began it.",
     "A habit grows only from what he does himself, and fades without use. The body starts at most 3 in one of his days.",
     "His own thought or a voice always wins, at once.",
-    "It costs nothing, because Claude is not asked."
+    "It costs nothing, because Claude is not asked.",
+    "With the switch \"needs\" a new habit is to look after a thing of his, such as a fish trap. It grows fast on a day on which the thing gave something, and slowly on a day with nothing. When the thing is gone, the habit is gone. The rest of the world does not call this yet.",
+    "He can decide such a routine himself, by a wish with \"each morning\". Then it begins higher, and two good mornings make it strong. The world never begins one for him.",
+    "His body does a strong one alone: it goes there and does what he always does there. It stops at 5 things in one of his days, and does not go in the dark, further than 150 metres, or for something else while a need hurts. When that thing helps with the need, it goes first.",
+    "After four days with nothing he hears that fact once, and the body does not go alone any more until the thing gives something again.",
+    "What he does after it follows it. So a round of the morning comes by itself: he wakes, looks into the trap, eats and washes."
    ],
    "to": {
     "acts": "can start a small routine",
@@ -925,7 +930,9 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "He sees this plan, with the first step that is not done, at the start of each conversation and again after three of his hours. He does not see all of it at each thought, so that it is no list that he only says again and again. What he has begun and does not see from where he is stands beside it.",
     "With his drive on, the plan also comes in one short line in each thought: the wish, the open step, and the last thing that he found out on the way. When no step is open the line is gone.",
     "Then he can also give up a step, and his reason is kept with it, as it is with a step that is done. What came of his own acts for the plan is kept too, at most a few lines. What he finds out by another act is not a part of it, and does not count as work on the plan.",
-    "A plan that he did not touch for three of his days does not hold him. The line and the steps go away, and he only hears that he has not touched it for some days. It is one fact, and no more. Time in which nobody was there for him does not count."
+    "A plan that he did not touch for three of his days does not hold him. The line and the steps go away, and he only hears that he has not touched it for some days. It is one fact, and no more. Time in which nobody was there for him does not count.",
+    "With the switch \"needs\" a wish can come each day: \"each morning\", \"every evening\", \"each day\". It comes one time in the day, also when he wakes late, and not on a day on which he did it already. Only his words for the time count, not the word \"each\" in the wish itself. At most 4 such wishes have their own room beside the 7.",
+    "When it came and he did nothing for it five times, it comes each third day. After more than ten days he hears once that he has not done it for many days, and then it is a plain wish."
    ],
    "to": {
     "thoughts": "an open wish comes back to him",
@@ -1093,7 +1100,9 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "The port is a free one, or the one in ADMIN_PORT. On a server, set ADMIN_PORT and reach it from your computer with ssh -L or kubectl port-forward.",
     "When the window shows a moment of the past, every list here stops at that moment, also his days and the text that was sent.",
     "\"On his mind\" stands under the clock, for the same people who can open Admin. It shows only the most important part, in his own words: his newest thought, the sentence in it that says what he will or wants to do, and the steps of his plan. When he works on no plan, it shows at most three wishes. A window without Admin does not get it. While Admin is open it is hidden, because the left box of Admin stands there and says the same.",
-    "\"On his mind\" follows you into the past. The steps of a plan are not shown there, because only how they are now is kept. It costs nothing: no AI is asked for it."
+    "\"On his mind\" follows you into the past. The steps of a plan are not shown there, because only how they are now is kept. It costs nothing: no AI is asked for it.",
+    "With the switch \"needs\", \"On his mind\" also shows how his body is: only the needs that are not well, the worst first, each with four small marks and since when. It is red only when his life is in danger. When it hurts, it says that his plan waits, and the plan is grey with only its next step. A plan about that same need does not wait.",
+    "Under it stands what he looks after: at most three things, what each gave him, when he last looked, and his routine with it. A question mark means that he does not know how it stands now. When it hurts there are two, and what can help comes first. What he learned from a bad time stands there for one day, and again when the same need presses. All of this is only for now, not for the past."
    ],
    "to": {
     "angel": "has the buttons to heal him, to wake him and to bring him back",
@@ -1362,7 +1371,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
    "name": "Switches",
    "what": "Turns the parts of this group on and off. All are off when nothing is said, and then he lives as before.",
    "how": [
-    "Each part has one word: drive, matter, laws, judge, ground, shapes or walls. The words are read once at the start. A wrong word, or a part without what it needs, stops the start.",
+    "Each part has one word: drive, matter, laws, judge, ground, shapes, walls, needs or pace. The words are read once at the start. A wrong word, or a part without what it needs, stops the start.",
     "It also says which sentences may reach him: plain ones, with no number and no software word."
    ],
    "to": {
@@ -1540,6 +1549,138 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "src/server/belly.ts"
    ],
    "state": "built"
+  },
+  {
+   "id": "need-steps",
+   "group": "grow",
+   "name": "Steps of a need",
+   "what": "The four steps of each need of his body, and the words for them.",
+   "how": [
+    "He notices a need, it presses, it hurts, it is critical. A step begins at once when the level falls under its edge. Upward it ends only some points over the edge, so it does not go to and fro.",
+    "The words come again after some time, sooner when it is worse, and they are other words each time. With them comes since when it is so, and if it gets worse or better. After half a day in the same step the pain is dull, and he hears of it less often.",
+    "Pain begins when it hurts. Fear of death comes only when it is critical, and only from hunger, thirst and cold. Dirt gives sore skin and no fear. No line says that hunger makes him walk slower, because it does not.",
+    "The words for more are here too: his thoughts that turn away from his work, the pain that lets go, the event of a bad time, what he remembers of the last one, and how long his food lasts from tomorrow on. For that, what lies in a fish trap does not count: he cannot know it.",
+    "In work: nothing uses it yet."
+   ],
+   "to": {
+    "need-keeper": "which step it is, and the words"
+   },
+   "files": [
+    "src/shared/need.ts"
+   ],
+   "state": "work"
+  },
+  {
+   "id": "need-keeper",
+   "group": "grow",
+   "name": "His needs",
+   "what": "Since when each need goes on, what he heard of it, and his last bad times.",
+   "how": [
+    "When it hurts, his other thoughts are silent, but not a plan about that need. After half a day of pain the plan comes back one time in each six hours. Nothing is forbidden.",
+    "He hears of two needs at most, and the one that harms him first comes first. In one thought two new lines come from here, or three when it is critical, and there is always room for one more about a thing that he depends on. What has no room comes in the next thought.",
+    "In his sleep he feels nothing. What got worse in the night begins for him when he wakes up.",
+    "When nobody knows since when it is so, no line says it, and no bad time begins there: at the first start, after another program, after a long stop and after he came back from death. How dirty he is, his fur knows.",
+    "When food or water is at zero, the world says it in its own words. That counts as one time that he heard it, and then his body speaks on.",
+    "A bad time is one in which it hurt for an hour, or in which he was afraid to die. One root does not end it: the pain must stay away for six hours, or he must be well fed. Then it becomes an event, with what ended it. The last three of each need stay, and he remembers the last one when the same need presses again.",
+    "A gift of the guardian angel ends the pain, and nothing that he ate gets the honour.",
+    "In the evening he hears one time what he has to eat for tomorrow, when that is little and nothing hurts.",
+    "It writes needs.json in the folder of his life, only with the switch \"needs\". A new start of the program keeps all of it.",
+    "In work: nothing uses it yet."
+   ],
+   "to": {
+    "thoughts": "what his body says, and when his plan is silent",
+    "night": "how his body was on that day"
+   },
+   "files": [
+    "src/server/needs.ts"
+   ],
+   "state": "work"
+  },
+  {
+   "id": "tie-rules",
+   "group": "grow",
+   "name": "What a tie is",
+   "what": "The rules for what he depends on: how much a thing is worth to him, and how soon it is another one.",
+   "how": [
+    "A thing matters when it fed him, kept him warm or dry, held his food, or when he made it. There is no list of things.",
+    "What it is worth fades when it gives nothing: half of it in ten days, and in three for a thing that has never given anything.",
+    "He learns from his own looks how fast a thing changes: a fire in hours, a roof in days. What he changed himself teaches nothing.",
+    "How a thing stands is kept as a key that is only compared. No sentence is made from what is there now, only from his last look.",
+    "After some visits there are facts about his way with it: how often, how far, how often it gave food, and if that is another way than before.",
+    "All sentences stand in one list, and a test reads each one."
+   ],
+   "to": {
+    "ties": "the rules and the words"
+   },
+   "files": [
+    "src/shared/ties.ts"
+   ],
+   "state": "work"
+  },
+  {
+   "id": "ties",
+   "group": "grow",
+   "name": "What he depends on",
+   "what": "Keeps the things that did something for his body, and when he last saw how they stand.",
+   "how": [
+    "Four doors make a tie: a thing fed him, it kept him warm or dry, he drank there, or he made it or named it in his plan.",
+    "When his last look is too old, he feels that he does not know how it stands. He is never told what is in it.",
+    "Food has a place only when it can be from nowhere else. When he has more of it than he took, some of it came from a gift, an animal or the owner, and then no place is named.",
+    "What the world tells him beside a thing counts as a look, by day and by night. When nobody wrote down his last look, he is not told when it was.",
+    "A thing that is gone gives one sentence when he comes to its old spot, and then its tie ends.",
+    "It writes ties.json in the folder of his life, only with the switch \"needs\". A new start of the program keeps all of it.",
+    "In work: nothing uses it yet."
+   ],
+   "to": {
+    "habits": "that he went there, and if it gave something",
+    "thoughts": "that he does not know how a thing stands"
+   },
+   "files": [
+    "src/server/ties.ts"
+   ],
+   "state": "work"
+  },
+  {
+   "id": "usual",
+   "group": "grow",
+   "name": "The usual way",
+   "what": "He goes to a thing of his and does there what he did the last times, as one act.",
+   "how": [
+    "It is learned from two visits after each other on which he did the same, at most four acts: take, eat, drink, lay down, hang up, water, mend, and put wood on a fire. A visit on which there was nothing for him changes nothing.",
+    "He goes to where the thing was at his last look, and he looks first. Then each act goes through the same function of the world as his own act.",
+    "It stops when the thing is gone, when something is there that he never saw there or something of his is missing, at old food, near a walking animal, at a voice, when another need gets critical, after a sleep, and when an act fails. After two runs in a row that failed the way is forgotten.",
+    "His body alone feeds no fire and mends nothing. It eats only what he ate there before, only as much as he needs, and no food that can make him ill, so no raw fish. It leaves five in a store.",
+    "A run is not saved. After a stop of the program it is over, and what he had taken is in his paws.",
+    "In work: the act is not among his tools yet."
+   ],
+   "to": {
+    "acts": "some small acts, one after the other",
+    "ties": "what he does there each time"
+   },
+   "files": [
+    "src/server/usual.ts"
+   ],
+   "state": "work"
+  },
+  {
+   "id": "pace",
+   "group": "grow",
+   "name": "When he thinks again",
+   "what": "The rest between two thoughts follows what happened.",
+   "how": [
+    "15 seconds after a look, after what did not work, after a surprise and when a need hurts. 40 seconds after an act of his body. 2, 4 and then 8 minutes when nothing is new. While somebody watches, at most 25 seconds.",
+    "The money has a line that goes up through the day: from 5 percent of the limit at midnight in Oslo to a little under 60 percent, or 80 percent while somebody watches. Under the line nothing holds him. Over it he waits until the line is where the money is, about 9 minutes at most with a limit of one dollar. So money stays for voices, and a voice ends each wait until the limit itself is reached.",
+    "A little under, because a dream can come just before midnight. Dreams and long thoughts do not ask this line, but he goes slower after them.",
+    "A chain of acts stops when one did not work, when something came that he did not make, or when a need got worse. A need that lets go stops nothing.",
+    "In work: until it is switched on, the rest is the same after each thought."
+   ],
+   "to": {
+    "thoughts": "when the next one comes"
+   },
+   "files": [
+    "src/server/pace.ts"
+   ],
+   "state": "work"
   },
   {
    "id": "ground",

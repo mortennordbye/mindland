@@ -1,0 +1,268 @@
+/**
+ * Keeps the needs of his body: needs.json in the folder of his life. Since when each step goes on, what he heard of it, and his last bad times. The words are in src/shared/need.ts. Only with "needs".
+ * What he slept through he did not feel: a pain that came in his sleep begins when he wakes up. When nobody knows since when it is so (the first start, another program in between, a long stop), no line says it, and no bad time begins there.
+ */
+import { join } from 'node:path'
+import type { Body } from '../shared/body.ts'
+import { DAY, dayOf, HOUR, hourOf } from '../shared/clock.ts'
+import { mayReachHim } from '../shared/grow.ts'
+import { eases, EDGES, episodeEvent, FEELS, foodFor, isDull, lessonSays, MOST_NEEDS, NEED_KEYS, needLines, needStep, PULSE, pulseOf, SAID_BY, strays, tomorrowSays, worstFirst, type Episode, type NeedKey, type NeedNow, type NeedStep, type Worst } from '../shared/need.ts'
+import { needs, whyNow, type State } from '../shared/state.ts'
+import type { Tie } from '../shared/ties.ts'
+import { GIFTS, LOST, WARMTH } from './angel.ts'
+import { called } from './begun.ts'
+import { load, saveLater } from './keep.ts'
+import { setBack } from './pause.ts'
+import { aboutNeed } from './wishes.ts'
+
+export const KEEPS = 3 // bad times of each need
+export const PLAN_IN_PAIN = 6 * HOUR // so often the plan comes back when the pain is dull
+export const EVENING = 18 // from this hour he can think of tomorrow
+export const OVER_AFTER = 6 * HOUR // so long without pain, and the bad time is over, also when he is still hungry
+export const LEAST_BAD = HOUR // a shorter pain without fear of death is no bad time
+export const LESSON_AGAIN = 4 * DAY // until he remembers the same bad time once more
+/** New lines of this file in one thought, and words. One line more is left for what he depends on: section 11 of the design. At critical the second numbers. */
+export const NEW_LINES = [2, 3] as const, NEW_WORDS = [60, 90] as const
+const JUST = HOUR // so long the end of a pain is news
+const ENDS_IN = 3 * HOUR // what did him good so long before the pain ended can have ended it
+const UNSEEN = 2 * HOUR // so long after the last word of this file nobody knows what was in between
+const STRAYS_AGAIN = 3 * HOUR // so long without pain until his thoughts can turn away anew
+const WORK_LASTS = 2 * DAY, MOST_HELPS = 12
+
+/** One thing that did him good while it hurt. stale: how long he had not looked at the thing that it came from when the pain began. */
+type Help = { what: string; gave: number; at: number; tie?: { id: string; name: string }; stale?: number }
+/** A bad time that goes on. to: when it last hurt. ended: when he felt that the pain was over. held: how long the world waited in it. */
+type Bad = Episode & { helps?: Help[]; ended?: number; held?: number }
+/**
+ * from: since when it is at this step or worse, for each step up to now. guess: up to this step nobody knows since when. held: how long the world waited in it. told: the pulse that reached him.
+ * said: the words of reasons() that reached him, and in which pulse. hush: until then this line would be too much. mute: he comes from a worse step, so "notices" is no news.
+ */
+type Now = Omit<NeedNow, 'key'> & { from: Partial<Record<NeedStep, number>>; guess?: NeedStep; held?: number; told?: { step: NeedStep; pulse: number }; said?: { words: string; step: NeedStep; pulse: number }; hush?: number; mute?: true }
+/**
+ * open: a bad time that goes on. by: until when this file was kept. asleep: when he fell asleep, as long as he sleeps. heard: when he last heard of each step. eased: the pains that are over and that he has not heard of yet.
+ * events: bad times that are over, and the world has not been told. lessons: which bad time he last remembered, and when. evening: the day on which he last heard of tomorrow. plan: when the plan last came in pain. strayed: when he heard that his thoughts turn away.
+ * hurt: when a need last hurt. silent: his other thoughts were silent in the last thought that reached him.
+ */
+export type NeedsFile = {
+  v: 1; now: Partial<Record<NeedKey, Now>>; open: Partial<Record<NeedKey, Bad>>; past: Episode[]; by?: number; asleep?: number; heard?: Partial<Record<NeedKey, Partial<Record<NeedStep, number>>>>
+  eased?: { key: NeedKey; at: number }[]; events?: string[]; lessons?: Partial<Record<NeedKey, { to: number; at: number }>>; evening?: number; plan?: number; strayed?: number; hurt?: number; silent?: true
+}
+/** lines: each is a line of its own in what he reads, the most important first: the needs, the thoughts that go away, the relief, the lesson, tomorrow. worst: undefined when all is well. room: how many new lines and words are left in this thought for what he depends on and his routines. */
+export type Felt = { lines: string[]; worst: Worst | undefined; quiet: boolean; room: { lines: number; words: number } }
+/** guess: nobody knows since when. */
+export type NeedIs = NeedNow & { guess?: true }
+
+/** What this file says itself, beside need.ts. For the dream. */
+export const NIGHT_SAYS = { still: 'It was not over when you fell asleep.', slept: 'You were … when you fell asleep.' } as const
+
+const words = (t: string) => t.split(/\s+/).length
+const sleeps = (s: State, now: number) => s.activity.kind === 'sleep' && s.activity.until > now
+const gifted = (s: State, key: NeedKey) => s.news.some(n => n === GIFTS[key] || n === GIFTS.all || n === WARMTH)
+/** Since when he is so dirty: his fur knows it. undefined: a time without him lies in between. */
+function dirtySince(s: State, step: NeedStep, now: number): number | undefined {
+  let from = s.washed, to = now
+  while (to - from > 60_000) { const mid = (from + to) / 2; if (needs(s, mid).clean < EDGES.clean[step - 1]!) to = mid; else from = mid }
+  return to >= s.slept && s.washed > 0 ? to : undefined
+}
+
+export class NeedKeeper {
+  #file: string
+  #f: NeedsFile
+  #body: Pick<Body, 'food' | 'water' | 'warm'> | undefined
+  #sleep: Partial<Record<NeedKey, NeedStep>> | undefined // the steps in his sleep, of what he felt before it. What comes in his sleep he feels when he wakes up
+  #last: Set<NeedKey> | undefined // the needs of the last thought that reached him
+  #then: (() => void) | undefined
+  constructor(dir: string) { this.#file = join(dir, 'needs.json'); this.#f = { v: 1, now: {}, open: {}, past: [], ...load<Partial<NeedsFile>>(this.#file, {}) } }
+  #keep() { saveLater(this.#file, this.#f) }
+  /** All needs that are not well, the worst first. */
+  get all(): readonly NeedIs[] {
+    const all = NEED_KEYS.flatMap(key => { const o = this.#f.now[key], step = this.#sleep?.[key] ?? o?.step ?? 0; return o && step ? [{ key, step, since: o.from[step] ?? o.since, pulse: o.pulse, at: o.at, level: o.level, before: o.before, ...((o.guess ?? 0) >= step && { guess: true as const }) }] : [] })
+    const level = (k: NeedKey) => this.#f.now[k]?.level ?? 100
+    return worstFirst(all, this.#body ?? { food: level('food'), water: level('water'), warm: level('warm') })
+  }
+  get worst(): Worst | undefined { const o = this.all[0]; return o && { key: o.key, step: o.step, pulse: o.pulse } }
+  /** The step of his worst need. For slows() and for the pace. */
+  get step(): NeedStep { return this.worst?.step ?? 0 }
+  /** It hurts: his other thoughts are silent. */
+  get quiet(): boolean { return this.step >= 3 }
+  /** Nothing hurts any more, and he has not been told yet: then the full plan stands before him in this thought. */
+  get relieved(): boolean { return !!this.#f.silent && !this.quiet }
+  get episodes(): readonly Episode[] { return this.#f.past }
+  /** May this plan or wish come now? When it hurts, only one that is about a need that hurts. */
+  stays(text: string): boolean { return !this.quiet || this.all.some(o => o.step >= 3 && aboutNeed(text, o.key)) }
+
+  // ---- what happens
+
+  /** Brings the steps to now. World#live calls it after each step of his body, also in his sleep. It gives an event for World.changed() when a bad time is over. When two are over at once, the next call gives the other one. */
+  goesOn(s: State, now: number): string | undefined {
+    const f = this.#f
+    if (s.died || !s.woke || s.waits) return
+    const { by } = f, back = by !== undefined && s.back.some(b => b.at > by), fresh = by === undefined || back || now - by > UNSEEN
+    if (fresh) { // nobody knows what was in between. Who came back from death does not know his last day
+      this.#f = { v: 1, now: {}, open: {}, past: back ? f.past.filter(e => e.to < by! - LOST) : f.past, ...(!back && { lessons: f.lessons, evening: f.evening, events: f.events }) }
+      this.#last = this.#then = undefined
+    }
+    this.#f.by = now
+    const n = needs(s, now)
+    this.#body = { food: n.food, water: n.water, warm: n.warm }
+    this.#sleep = undefined
+    if (sleeps(s, now)) {
+      this.#sleep = Object.fromEntries(NEED_KEYS.map(k => [k, needStep(k, n[k], this.#f.now[k]?.step)]))
+      this.#f.asleep ??= Math.max(by === undefined || fresh ? now : by, Math.min(now, s.activity.kind === 'sleep' ? s.activity.start : now))
+    } else {
+      const woke = this.#f.asleep !== undefined
+      if (woke) { delete this.#f.asleep; this.#last = undefined; for (const h of Object.values(this.#f.heard ?? {})) delete h[1]; for (const o of Object.values(this.#f.now)) { delete o.hush; delete o.mute } } // a new morning: he can feel it anew
+      for (const k of NEED_KEYS) this.#moves(s, k, n[k], now, fresh, woke)
+      if (this.quiet) this.#f.hurt = now
+      else if (this.#f.strayed !== undefined && now - (this.#f.hurt ?? 0) > STRAYS_AGAIN) delete this.#f.strayed
+      if (this.#f.eased) this.#f.eased = this.#f.eased.filter(e => now - e.at <= JUST && (this.#f.now[e.key]?.step ?? 0) < 3)
+    }
+    this.#keep()
+    return this.#f.events?.shift()
+  }
+  #moves(s: State, key: NeedKey, level: number, now: number, fresh: boolean, woke: boolean) {
+    const f = this.#f, was = f.now[key]?.step ?? 0, step = needStep(key, level, was), o: Now = f.now[key] ?? { step: 0, since: now, pulse: 0, at: now, level, before: level, from: {} }
+    if (step > was) for (let i = (was + 1) as NeedStep; i <= step; i++) {
+      const since = !fresh ? now : key === 'clean' ? dirtySince(s, i, now) : undefined
+      o.from[i] = since ?? now
+      if (since === undefined) o.guess = i
+    }
+    const hurt = o.from[3], reached = Math.max(f.heard?.[key]?.[3] ?? 0, f.heard?.[key]?.[4] ?? 0)
+    if (step < was) { for (let i = (step + 1) as NeedStep; i <= was; i++) delete o.from[i]; if (o.guess !== undefined) o.guess = Math.min(o.guess, step) as NeedStep }
+    if (step) {
+      if (step !== was) {
+        const since = o.from[step]!, heard = f.heard?.[key]?.[step]
+        Object.assign(o, { step, since, pulse: pulseOf(step, since, now), at: now, before: step < was ? o.level : level, level }) // the first line after a better step compares with the last one
+        delete o.hush
+        if (step > 1 && heard !== undefined && !woke && heard + PULSE[step] > now) o.hush = heard + PULSE[step] // to and fro at an edge: he does not hear the same step sooner than one pulse later
+        if (step === 1 && was > 1 && !woke) o.mute = true; else delete o.mute
+      } else { const pulse = pulseOf(step, o.since, now); if (pulse > o.pulse) Object.assign(o, { pulse, at: now, before: o.level, level }) }
+      f.now[key] = o
+    } else delete f.now[key]
+    // The pain, and the bad time that it makes.
+    const e = f.open[key]
+    if (step >= 3) {
+      if (e) { e.to = now; e.worst = Math.max(e.worst, step) as 3 | 4; delete e.ended }
+      else if ((o.guess ?? 0) < 3) f.open[key] = { need: key, from: o.from[3]!, to: now, worst: step as 3 | 4, helped: '', small: [] }
+      return
+    }
+    const gift = gifted(s, key)
+    if (was >= 3) {
+      if (hurt !== undefined && reached >= hurt && !gift) (f.eased ??= []).push({ key, at: now })
+      if (e) { if (!woke) e.to = now; e.ended = now; if (gift) e.helps = [] }
+    }
+    if (e && (step <= 1 || now - e.to > OVER_AFTER)) this.#over(e, gift && was >= 3)
+  }
+  /** A bad time is over: the world gets an event, and he can remember it. */
+  #over(e: Bad, gift: boolean) {
+    const f = this.#f
+    delete f.open[e.need]
+    if ((e.held ?? 0) > DAY || (e.worst < 4 && e.to - e.from < LEAST_BAD)) return
+    const past = this.#whole(e, gift)
+    f.past = NEED_KEYS.flatMap(k => [...f.past, past].filter(o => o.need === k).slice(-KEEPS))
+    ;(f.events ??= []).push(episodeEvent(past))
+  }
+  /** What gave the most near its end has ended it. The rest did not fill him. */
+  #whole(e: Bad, gift = false): Episode {
+    const { helps = [], ended = e.to, held: _, ...is } = e, sum = new Map<string, number>()
+    const near = helps.filter(h => h.at >= e.to - ENDS_IN && h.at <= ended + JUST)
+    for (const h of near) sum.set(h.what, (sum.get(h.what) ?? 0) + h.gave)
+    const best = [...sum].sort((a, b) => b[1] - a[1])[0]?.[0], by = near.filter(h => h.what === best).sort((a, b) => b.gave - a.gave)[0]
+    return { ...is, helped: best ?? (e.need === 'sleep' && !gift ? 'sleep' : ''), ...(by?.tie && { tie: by.tie }), ...(by?.stale !== undefined && { stale: by.stale }), small: e.need === 'food' ? [...new Set(helps.filter(h => h.at <= e.to).map(h => h.what))].filter(w => w !== best).slice(-3) : [] }
+  }
+  /** Something did him good. what: as he reads it inside a sentence ("fish", "water", "the fire"). gave: points. tie: where it came from. Before goesOn(), so that the end of a bad time knows it. */
+  helped(key: NeedKey, what: string, gave: number, now: number, tie?: Tie): void {
+    const e = this.#f.open[key]
+    if (!e || !(gave > 0) || !what) return
+    const all = (e.helps ??= []), same = all.find(h => h.what === what && h.tie?.id === tie?.id && now - h.at < HOUR)
+    if (same) { same.gave += gave; same.at = now } else {
+      const seen = !tie || tie.guess ? undefined : [tie.seen, tie.prev].find(t => t !== undefined && t <= e.from) // his last look before the pain. He looked again when he took it
+      all.push({ what, gave, at: now, ...(tie && { tie: { id: tie.id, name: tie.name } }), ...(seen !== undefined && { stale: e.from - seen }) })
+      if (all.length > MOST_HELPS) all.shift()
+    }
+    this.#keep()
+  }
+
+  // ---- what he hears
+
+  /** For describe(), after goesOn(). When reasons() begins to say it in its own words, the line of this need stays out for that pulse, see SAID_BY. After that it comes again. plan: the wish that he works on. It keeps nothing: told() does. */
+  tell(s: State, now: number, plan?: string): Felt {
+    const f = this.#f, all = this.all, worst = this.worst, quiet = this.quiet, most = Number((worst?.step ?? 0) >= 4), done: (() => void)[] = [], lines: string[] = []
+    let left: number = NEW_LINES[most], left_ = NEW_WORDS[most] as number
+    this.#then = undefined
+    if (s.died || sleeps(s, now)) return { lines, worst, quiet, room: { lines: 0, words: 0 } }
+    const why = new Map(whyNow(s, now).flatMap(r => (r.words && SAID_BY[r.why] ? [[SAID_BY[r.why]!, r.words] as const] : [])))
+    const relief = f.eased?.[0], keys = new Set<NeedKey>()
+    let need: NeedIs | undefined // the first need that is new to him now, for what he remembers of it
+    for (const o of all) {
+      if (keys.size >= MOST_NEEDS) break
+      const is = f.now[o.key]!, says = why.get(o.key), at = { step: o.step, pulse: o.pulse }, had = is.told?.step === o.step && is.told.pulse === o.pulse
+      if (says && (is.said?.words !== says || (is.said.step === o.step && is.said.pulse === o.pulse))) { // the world says it, with words that never change
+        keys.add(o.key); done.push(() => { is.said = { words: says, ...at }; this.#heard(o.key, is, at, now) })
+        if (is.said?.words !== says) { left--; left_ -= words(says) }
+        continue
+      }
+      if (o.step === 1 ? quiet || is.mute || f.heard?.[o.key]?.[1] !== undefined : (is.hush ?? 0) > now || relief?.key === o.key || (had && this.#last && !this.#last.has(o.key))) continue
+      const line = needLines([o.guess ? { ...o, pulse: 2 * o.pulse } : o])[0]! // an even pulse does not say since when
+      if (!had && (left < 1 || (lines.length > 0 && words(line) > left_))) continue
+      if (!had) { left--; left_ -= words(line) }
+      if (!o.pulse && o.step >= 2) need ??= o
+      keys.add(o.key); lines.push(line); done.push(() => this.#heard(o.key, is, at, now))
+    }
+    /** What he hears one time. What has no room now comes in the next thought, if it is still so. */
+    const once = (line: string | undefined, then: () => void) => { if (line && left > 0 && words(line) <= left_) { left--; left_ -= words(line); lines.push(line); done.push(then) } }
+    if (quiet && f.strayed === undefined) once(this.#strays(s, now, worst!.key, plan), () => { f.strayed = now })
+    if (relief) once(eases(relief.key, dayOf(relief.at)), () => { f.eased = f.eased?.filter(e => e !== relief); const o = f.now[relief.key]; if (o) o.hush = now + JUST })
+    if (!s.unheard.length) { // somebody speaks to him: then the past and tomorrow wait
+      const e = need && (!quiet || need.key === worst!.key) && (need.step === 3 || !f.open[need.key]) ? f.past.findLast(e => e.need === need!.key) : undefined, last = e && f.lessons?.[e.need]
+      if (e && !(last?.to === e.to && now - last.at < LESSON_AGAIN)) once(lessonSays(e), () => { (f.lessons ??= {})[e.need] = { to: e.to, at: now } })
+      if (!quiet && hourOf(now) >= EVENING && f.evening !== dayOf(now)) once(tomorrowSays(foodFor(s, now), dayOf(now)), () => { f.evening = dayOf(now) })
+    }
+    this.#then = () => { for (const d of done) d(); this.#last = keys; if (quiet) f.silent = true; else delete f.silent }
+    return { lines, worst, quiet, room: { lines: Math.max(0, left + 1), words: Math.max(0, left_) } }
+  }
+  told(): void { if (this.#then) { this.#then(); this.#then = undefined; this.#keep() } }
+  #heard(key: NeedKey, o: Now, at: { step: NeedStep; pulse: number }, now: number) {
+    if (o.told?.step === at.step && o.told.pulse === at.pulse) return
+    o.told = at; ((this.#f.heard ??= {})[key] ??= {})[at.step] = now
+  }
+  /** What his thoughts turn away from: the last thing that he began and that is not done, else his plan. undefined: he works on nothing, or it is for this need. */
+  #strays(s: State, now: number, key: NeedKey, plan?: string): string | undefined {
+    const b = s.built.filter(b => b.left > 0 && !b.held && now - b.at < WORK_LASTS && !aboutNeed(called(b), key)).sort((a, b) => b.at - a.at)[0], name = b && called(b).replace(/^(the|my|your|an?) /i, '')
+    return name ? strays(key, /^\p{Lu}/u.test(name) ? name : `the ${name}`, dayOf(now)) : plan && this.stays(plan) === false ? strays(key, undefined, dayOf(now)) : undefined
+  }
+  /** May the plan come in this thought, although it hurts? Each PLAN_IN_PAIN when the pain is dull. True when it does not hurt. Kept after planCame(). A plan about the need always may: stays(). */
+  plans(now: number): boolean { const o = this.all[0]; return !this.quiet || (isDull(o!.step, o!.since, now) && now - (this.#f.plan ?? 0) >= PLAN_IN_PAIN) }
+  planCame(now: number): void { if (this.quiet) { this.#f.plan = now; this.#keep() } }
+  /** For the dream: how his body was since then. A bad time, what he had not looked at and what did not fill him, what was not over when he fell asleep. */
+  forNight(from: number, _now?: number): string[] {
+    const f = this.#f, out: string[] = [], you = (e: Episode) => `${episodeEvent(e).replace(/^Was /, 'You were ').replace(/^Held/, 'You held')}.`
+    /** A lesson says it too, but a long one has no room for it. So here it is about a short pain, on a day with short words. */
+    const why = (e: Episode) => { const to = e.to - (dayOf(e.to) % 4) * DAY, o = { ...e, worst: 3 as const, from: to, to }; return [...new Set([o, { ...o, tie: undefined, stale: undefined }].flatMap(o => lessonSays(o).match(/(You had not looked at [^.]*|[A-Z][^.]* did not fill you then)\./g) ?? []))].join(' ') }
+    for (const e of f.past) if (e.to >= from) out.push(you(e), why(e))
+    for (const e of Object.values(f.open)) if (e.to >= from) { if (e.ended !== undefined) out.push(you(this.#whole(e)), why(this.#whole(e))); else out.push(`${you({ ...e, helped: '' })} ${NIGHT_SAYS.still}`) }
+    for (const k of NEED_KEYS) { const { bad } = FEELS[k], o = f.now[k]; if (o && o.step >= 2 && k !== 'sleep' && bad && (!f.open[k] || f.open[k].ended !== undefined)) out.push(NIGHT_SAYS.slept.replace('…', bad)) }
+    return out.filter(t => t && mayReachHim(t))
+  }
+
+  // ---- the clock
+
+  /** For so long he could not act because of us, and his body stood still. That is no pain. After a long one nobody says since when it is so. */
+  held(by: number): void {
+    const f = this.#f
+    if (!(by > 0) || f.by === undefined) return
+    f.by += by
+    for (const o of Object.values(f.now)) { o.since += by; o.at += by; for (const k of Object.keys(o.from)) o.from[Number(k) as NeedStep]! += by; o.held = (o.held ?? 0) + by; if (o.held >= HOUR) o.guess = o.step }
+    for (const e of Object.values(f.open)) e.held = (e.held ?? 0) + by // the days in it are the days of his world, so its times stay
+    for (const e of f.eased ?? []) e.at += by
+    for (const k of ['plan', 'strayed', 'hurt'] as const) if (f[k] !== undefined) f[k] += by
+    this.#keep()
+  }
+  /** The clock was wrong, and his world went back with it: see pause.ts. */
+  wentBack(now: number, by: number): void {
+    const f = this.#f = setBack(this.#f, now, by)
+    for (const o of Object.values(f.now)) { o.pulse = pulseOf(o.step, o.since, now); o.at = Math.max(o.since, Math.min(o.at, now)) }
+    for (const e of Object.values(f.open)) e.to = Math.max(e.from, e.to)
+    this.#then = undefined; this.#keep()
+  }
+}

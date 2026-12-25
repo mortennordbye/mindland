@@ -1,7 +1,9 @@
 import { join } from 'node:path'
-import { DAY, dayNumber, HOUR, hourOf } from '../shared/clock.ts'
+import { DAY, dayNumber, HOUR, hourOf, LIGHT, partOfDay } from '../shared/clock.ts'
+import { grows } from '../shared/grow.ts'
 import { seasonOf, SEASONS, YEAR, yearDay, type Since } from '../shared/seasons.ts'
 import { LOW, type Needs } from '../shared/state.ts'
+import type { NeedKey } from '../shared/need.ts'
 import { load, save } from './keep.ts'
 import { Shelf } from './shelf.ts'
 import { cut } from './speech.ts'
@@ -21,11 +23,23 @@ export type Wish = {
   moved?: number // the time of his life when something last came of the plan: it was made or changed, he worked on it, or a step was over
   found?: string[] // what he found out while he worked on it, the newest last
   why?: string // his words when it ended
+  // Only with "needs":
+  each?: Each // it comes on each day at this time. due is then always the next time
+  came?: number // when it last came with its time. HabitKeeper.kept() says if he did it since then
+  missed?: number // so many times in a row it came, and he did nothing for it
 }
+/** "each morning", "every evening". day: he named no time. */
+export type Each = 'morning' | 'midday' | 'afternoon' | 'evening' | 'night' | 'day'
+export const SELDOMER = 5, LET_GO = 10 // so often missed in a row, and it comes only each third day. So many days without it, and he hears it once: then it is a plain wish
 export const MOST_OPEN = 7
+export const MOST_EACH = 4 // so many with "each ..." beside them. What he does each day takes no room from what he wants
+/** The hour at which each comes, and for how many hours it can still come when he was asleep or nobody was there. After that it waits for the next day. */
+export const EACH_AT: Record<Each, number> = { morning: LIGHT, midday: 12, afternoon: 14, evening: 18, night: 21, day: LIGHT }
+const EACH_LASTS: Record<Each, number> = { morning: 12, midday: 8, afternoon: 7, evening: 4, night: 7, day: 16 }
 export const MOST_STEPS = 8 // more is a list to say again and again, and no plan
 const STEP_LONG = 120
 const BODY: [keyof Needs, RegExp][] = [['warm', /\b(warm\w*|cold|fire|bed|shelter|roof|dry place)\b/i], ['food', /\b(food|eat|belly|hungry|hunger|roots?|nuts?|berries|fish|grubs?|herbs?|mushrooms?)\b/i], ['water', /\b(drink|water|thirst\w*)\b/i], ['sleep', /\b(sleep|bed)\b/i]]
+const MORE: typeof BODY = [['clean', /\b(wash\w*|clean\w*|bath\w*)\b/i], ['toilet', /\b(latrine|toilet)\b/i]] // only for aboutNeed()
 const LONG = 300, AGAIN = 6 * HOUR
 const ENDED = 60 // so many that are over stay in this file
 export const UNTOUCHED = 3 * DAY // after so long without anything done for it, a plan is no longer before him in each thought
@@ -40,6 +54,8 @@ export function brief(text: string, most = SHORT): string {
 const stop = (t: string) => t.replace(/[\s.]+$/, '')
 
 const PARTS: [RegExp, number][] = [[/dawn|sunrise/, 6], [/morning/, 7], [/afternoon/, 15], [/noon|midday/, 12], [/evening|sunset|dusk/, 18], [/night/, 21]]
+const TIMES = 'morning|dawn|sunrise|midday|noon|afternoon|evening|sunset|dusk|night'
+const EACH_PARTS: [RegExp, Each][] = [[/dawn|sunrise|morning/, 'morning'], [/afternoon/, 'afternoon'], [/noon|midday/, 'midday'], [/evening|sunset|dusk/, 'evening'], [/night/, 'night']]
 const SMALL: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, three: 3 }
 const LEN = YEAR / SEASONS.length, EARLY = LEN / 2 // days: "before winter" comes so long before it
 /** The season that his words name. "spring" alone can be water, so a word for a time must stand before it. The first snow comes with the winter. */
@@ -68,6 +84,39 @@ export function timeOf(when: string, now: number, born: number, away = 0): numbe
   return at <= now && !days && !day ? at + DAY : at
 }
 
+/** The time that his words name for each day, or undefined. Only asked with "needs". */
+export function eachOf(when: string): Each | undefined {
+  const w = when.toLowerCase().replace(/\s+/g, ' ').trim(), part = (t: string) => EACH_PARTS.find(([r]) => r.test(t))?.[1]
+  if (/\bnot (each|every)\b/.test(w)) return undefined
+  const named = new RegExp(`\\b(?:each|every)(?: (?:and every|single|new|early|late))* (${TIMES})\\b`).exec(w)?.[1] ?? /^(?:in the |at |on )?(mornings|afternoons|evenings|nights)$/.exec(w)?.[1]
+  if (named) return part(named)
+  if (!/\b(each|every)(?: (?:and every|single|new))* day\b|\bdaily\b/.test(w)) return undefined // "each time", "every other day", "when each root is dry"
+  const clock = /\b([01]?\d|2[0-3])[:.][0-5]\d\b/.exec(w), hour = Number(clock?.[1])
+  if (clock) return hour < 5 || hour >= 21 ? 'night' : hour < 12 ? 'morning' : hour < 14 ? 'midday' : hour < 17 ? 'afternoon' : 'evening'
+  if (/\b(when|as soon as|after|once) (i|you) (wake|woke|get up)/.test(w)) return 'morning'
+  if (/\bbefore (i|you|going to|my) (\w+ )?(sleep|bed|lie)/.test(w)) return 'evening'
+  return part(w) ?? (/\b(when|whenever|if|unless|until|before|after|while|once|as soon as)\b/.test(w) ? undefined : 'day') // what waits for something else has no hour
+}
+/** The last time at or before now at which it comes in the day. */
+const lastOf = (each: Each, now: number) => now - ((hourOf(now) - EACH_AT[each] + 24) % 24) * HOUR
+/** When it comes next, always later than now. days: 3 for one that he misses again and again. */
+export const nextOf = (each: Each, now: number, days = 1): number => lastOf(each, now) + days * DAY
+/** Is this plan or wish about the need? Then it stays before him when it hurts. The words of BODY. */
+export const aboutNeed = (text: string, key: NeedKey): boolean => [...BODY, ...MORE].some(([k, words]) => k === key && words.test(text))
+
+/** Its "each ...", when that counts. */
+const eachIn = (w: Wish) => (grows('needs') ? w.each : undefined)
+/** Is it the moment of one with "each ..."? due is the first day on which it may come. After a time in which nobody was there it comes at the next right hour, once. */
+const comes = (w: Wish, each: Each, now: number) => { const at = lastOf(each, now); return at >= (w.due ?? 0) - 1000 && now - at < EACH_LASTS[each] * HOUR }
+/** So many days in a row he did nothing for it. */
+const daysMissed = (missed = 0) => Math.min(missed, SELDOMER) + 3 * Math.max(0, missed - SELDOMER)
+const PASSED: Record<Exclude<Each, 'day'>, [is: string, over: string]> = { morning: ['It is morning.', 'The morning is over.'], midday: ['It is the middle of the day.', 'The middle of the day is over.'], afternoon: ['It is afternoon.', 'The afternoon is over.'], evening: ['It is evening.', 'The evening is over.'], night: ['It is night.', 'The night comes.'] }
+/** "It is morning." It can also come later in the day, and then that is said. */
+const opens = (each: Each, now: number) => { const p = partOfDay(now).replace('late morning', 'morning'); return each === 'day' ? '' : `${PASSED[each][p === each ? 0 : 1]} ` }
+const meant = (w: Wish) => `You meant this for each ${w.each === 'midday' ? 'day around midday' : w.each}: ${brief(w.text).replace(/[\s.!?]+$/, '')}.`
+/** He wants one more thing for each day, and there are MOST_EACH already. */
+export const NO_ROOM_EACH = 'You carry four things already that you want to do each day. There is no room for one more.'
+
 const plain = (s: string) => ` ${s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `
 
 // A visitor can be called "When" or "Comes". These words in his wish are no names.
@@ -95,11 +144,17 @@ export class Wishes {
   add(text: string, when: string, now: number, born: number, away = 0): Wish | undefined {
     const had = this.same(text)
     if (had) { this.change(had, undefined, when || undefined, now, born, away); return had }
-    if (this.open.length >= MOST_OPEN) return undefined
-    const w: Wish = { id: this.#f.next++, at: now, text: cut(text, LONG), when: cut(when, 80), due: timeOf(when, now, born, away), is: 'open', ended: null, met: now }
+    if (this.full(when)) return undefined
+    const each = grows('needs') ? eachOf(when) : undefined
+    const w: Wish = { id: this.#f.next++, at: now, text: cut(text, LONG), when: cut(when, 80), due: each ? nextOf(each, now) : timeOf(when, now, born, away), is: 'open', ended: null, met: now, ...(each && { each }) }
     this.#f.wishes = [...this.#f.wishes, w]
     this.#save()
     return w
+  }
+  /** Is there no room for a new one with these words for its time? Those with "each ..." have their own room. */
+  full(when = ''): boolean {
+    const each = this.open.filter(eachIn).length
+    return grows('needs') && eachOf(when) ? each >= MOST_EACH : this.open.length - each >= MOST_OPEN
   }
   /** The one that he works on now, when it has a plan. */
   get working(): Wish | undefined { return this.open.find(w => w.works && w.plan?.length) }
@@ -150,18 +205,27 @@ export class Wishes {
   /** The old wish that makes room for this one, or undefined. Only for what his body needs now, and never one that is itself about his body or that waits for its hour. */
   gives(text: string, n: Needs): Wish | undefined {
     const needed = BODY.some(([k, words]) => n[k] < (k === 'warm' ? 48 : LOW) && words.test(text))
-    return needed ? this.open.filter(w => w.due === null && !BODY.some(([, words]) => words.test(w.text))).sort((a, b) => a.at - b.at)[0] : undefined
+    return needed ? this.open.filter(w => w.due === null && !eachIn(w) && !BODY.some(([, words]) => words.test(w.text))).sort((a, b) => a.at - b.at)[0] : undefined
   }
   change(w: Wish, text: string | undefined, when: string | undefined, now: number, born: number, away = 0) {
     const twin = text ? this.same(text) : undefined
     if (twin && twin !== w) { // now they are one
       if (twin.plan && !w.plan) { w.plan = twin.plan; if (twin.works) this.#works(w) }
+      if (eachIn(twin) && !eachIn(w) && when === undefined) Object.assign(w, { when: twin.when, due: twin.due, each: twin.each, ...(twin.came && { came: twin.came }), ...(twin.missed && { missed: twin.missed }) })
       this.end(twin, 'dropped', now)
     }
     if (text) w.text = cut(text, LONG)
-    if (when !== undefined) { w.when = cut(when, 80); w.due = timeOf(when, now, born, away) }
+    if (when !== undefined) { this.#at(w, when, now, born, away) }
     w.met = now
     this.#save()
+  }
+  /** Another time for it. */
+  #at(w: Wish, when: string, now: number, born: number, away: number) {
+    const each = grows('needs') ? eachOf(when) : undefined
+    w.when = cut(when, 80); w.due = each ? nextOf(each, now) : timeOf(when, now, born, away)
+    delete w.missed
+    if (each !== w.each) delete w.came
+    if (each) w.each = each; else delete w.each
   }
   end(w: Wish, is: 'done' | 'dropped', now: number, why?: string) {
     w.is = is; w.ended = now
@@ -176,9 +240,11 @@ export class Wishes {
 
   /** Does he mean this wish for one of the people who speak? */
   #calls(w: Wish, names: string[]) { const when = plain(w.when); return w.due === null && !!w.when && names.some(n => (n && !NO_NAME.has(plain(n).trim()) && when.includes(plain(n))) || / (someone|somebody|anyone|anybody|voice|visitor) /.test(when)) }
-  /** The ones whose moment is now: the hour, a person who begins to speak, or a place. It changes nothing: came() does, when they have reached him. */
-  now(now: number, names: string[], place: string, life?: Since): Wish[] {
+  /** The ones whose moment is now: the hour, a person who begins to speak, or a place. It changes nothing: came() does, when they have reached him. done: did he do this one today already? Then it does not come. */
+  now(now: number, names: string[], place: string, life?: Since, done: (w: Wish) => boolean | undefined = () => undefined): Wish[] {
     return this.open.filter(w => {
+      const each = eachIn(w)
+      if (each) return comes(w, each, now) && !done(w)
       if (w.due !== null) {
         const season = life && now >= w.due && seasonIn(w.when)
         return now >= w.due && (!season || season.before || seasonOf(now, life) === SEASONS[season.of]) // the year waited when nobody was there for him: see Since
@@ -188,15 +254,36 @@ export class Wishes {
       return !!place && plain(w.when).includes(` ${place} `) && now - w.met > 3 * HOUR
     })
   }
-  /** These have come to him. names: who spoke to him then. */
-  came(found: readonly Wish[], now: number, names: string[] = []) {
+  /** One with "each ..." as he hears it: "It is morning. You meant this for each morning: look into the fish trap." */
+  sayEach(w: Wish, now: number): string { return w.each ? `${opens(w.each, now)}${meant(w)}` : '' }
+  /** One that he has not done for LET_GO days: "You meant to look into the fish trap each morning. You have not done it for many days." It changes nothing: plainAgain() does, when it has reached him. done: did he do it since it last came? */
+  letGo(now: number, done: (w: Wish) => boolean | undefined = () => undefined): { wish: Wish; says: string } | undefined {
+    const wish = this.open.find(w => eachIn(w) && daysMissed(w.missed) >= LET_GO && !done(w))
+    return wish && { wish, says: `${meant(wish)} You have not done it for many days.` }
+  }
+  /** From now on it is a wish like the others. The caller tells HabitKeeper.meansNot(). */
+  plainAgain(w: Wish): void { w.due = null; w.when = ''; delete w.each; delete w.came; delete w.missed; this.#save() }
+  /** These have come to him. names: who spoke to him then. kept: did he do it since it last came, see HabitKeeper.kept(). undefined does not count as missed. One with "each ..." gets its next time here. */
+  came(found: readonly Wish[], now: number, names: string[] = [], kept: (w: Wish) => boolean | undefined = () => undefined) {
     for (const w of this.open) if (this.#calls(w, names)) this.#spoke.set(w.id, now) // one time in each visit, however much they say
-    for (const w of found) { w.met = now; if (w.due !== null && now >= w.due) { w.due = null; w.when = '' } } // an hour comes once. After that it is a wish like the others
+    for (const w of found) {
+      w.met = now
+      const each = eachIn(w)
+      if (each) {
+        if (!comes(w, each, now)) continue
+        const did = w.came === undefined ? undefined : kept(w) // the first time nobody can have missed it
+        if (did) delete w.missed; else if (did === false) w.missed = (w.missed ?? 0) + 1
+        w.came = now; w.due = nextOf(each, now, (w.missed ?? 0) >= SELDOMER ? 3 : 1)
+        continue
+      }
+      if (w.due !== null && now >= w.due) { w.due = null; w.when = ''; delete w.each; delete w.came; delete w.missed } // an hour comes once. After that it is a wish like the others
+    }
     if (found.length) this.#save()
   }
   /** Now and then one of them comes to him by itself: the one that has been away longest. */
   passing(now: number): Wish | undefined {
-    if (this.open.some(w => now - w.met < AGAIN)) return undefined
-    return [...this.open].sort((a, b) => a.met - b.met)[0]
+    const all = this.open.filter(w => !eachIn(w)) // one with "each ..." has its own time
+    if (all.some(w => now - w.met < AGAIN)) return undefined
+    return all.sort((a, b) => a.met - b.met)[0]
   }
 }
