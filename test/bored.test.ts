@@ -137,7 +137,7 @@ test('the stand-in makes a plan only out of the facts, and follows it to its end
   const [m] = farMind('You have seen this lie or grow, and you do not remember that you ever had it in your paws: clay.\nYou do not remember that your paws ever tried this: to press.\nYou have seen this, and you do not remember that you ever stood there: the hill.', () => 0)
   assert.deepEqual((m!.input as { steps: string[] }).steps, ['Take some clay', 'Try to press the clay', 'Walk to the hill']); assert.equal(planIn([{ role: 'user', content: 'You work on this: X. The step that is open: Y.' }]), undefined, 'a step that nobody told him is none')
   const dir = join(mkdtempSync(join(tmpdir(), 'ai-far-')), 'life'); t.after(() => rmSync(join(dir, '..'), { recursive: true, force: true }))
-  const l = await live({ dir, policy: POLICIES.walker(), days: 6, seed: 420, life: 1, grow: ['drive', 'matter', 'laws', 'ground'], long: true }), steps = stepsOf(dir)
+  const l = await live({ dir, policy: POLICIES.stayer(), days: 6, seed: 420, life: 1, grow: ['drive', 'matter', 'laws', 'ground'], long: true }), steps = stepsOf(dir)
   assert(l.long >= 1 && l.goals.set >= 1 && l.steps.done >= 2, JSON.stringify([l.long, l.goals, l.steps])); assert.equal(l.steps.set, l.steps.done + l.steps.gone); assert(steps.every(s => !s.usd))
   assert(steps.some(s => s.recalled?.some(r => /^You work on this: .* The step that is open: /.test(r))))
 })
