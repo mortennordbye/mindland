@@ -38,6 +38,7 @@ import { mustBeReady, noLand, VERSION } from './upgrade.ts'
 import { distanceTo, homeAt, homesOf, placesOf, walkable } from '../shared/made.ts'
 import { plainOf, STUFF, stuff, stuffIn } from '../shared/craft.ts'
 import { ends, freshBody, spared } from '../shared/body.ts'
+import { isDeed, isSpeech } from '../shared/speech.ts'
 import { inside, type Heart } from '../shared/senses.ts'
 import { Making, type Body } from './making.ts'
 import type { Grounds } from '../shared/ground.ts'
@@ -336,7 +337,7 @@ export class World extends EventEmitter {
     this.#arm()
   }
   /** What fell on him since then in his sleep. */
-  #fell(since: number) { return FELL.exec(this.state.events.findLast(e => e.at >= since && FELL.test(e.text))?.text ?? '')?.[1] }
+  #fell(since: number) { return FELL.exec(this.state.events.findLast(e => e.at >= since && isDeed(FELL, e.text))?.text ?? '')?.[1] }
   /** Some hours after he ate something for the first time, he knows that it did him no harm. */
   #wellAfter(now: number) {
     const k = this.state.known
@@ -398,7 +399,7 @@ export class World extends EventEmitter {
       queueMicrotask(() => this.emit('event', event))
       this.state.events.push({ at: this.now(), text: event })
       // The moment when he lay down last stays: without it his day would not be sorted, and it would be lost.
-      const { events } = this.state, lay = events.findLastIndex(e => LAY_DOWN.test(e.text)), over = events.length - KEEP_EVENTS
+      const { events } = this.state, lay = events.findLastIndex(e => isDeed(LAY_DOWN, e.text)), over = events.length - KEEP_EVENTS
       if (over > 0) this.state.events = lay >= 0 && lay < over ? [events[lay]!, ...events.slice(over + 1)] : events.slice(over)
       this.habits.saw(event)
       this.grown.feels?.saw(event, this.state)
@@ -939,7 +940,7 @@ export class World extends EventEmitter {
   /** His bed is near, but he lies down without it: he feels the ground and knows where the bed is, before he sleeps. One time in an evening, and never when his body is in need. */
   #liesDown(): string | undefined {
     const s = this.state, now = this.now(), far = (b: { x: number; z: number }) => Math.hypot(b.x - s.x, b.z - s.z)
-    if (s.body.sick || stepOf(s) !== 'well' || this.making.tries.weak || cutShort(s) || s.events.some(e => e.text.startsWith(LAY) && now - e.at < EVENING)) return
+    if (s.body.sick || stepOf(s) !== 'well' || this.making.tries.weak || cutShort(s) || s.events.some(e => e.text.startsWith(LAY) && !isSpeech(e.text) && now - e.at < EVENING)) return
     const bed = s.built.filter(b => (b.what === 'bed' || b.what === 'bed of leaves') && !b.held && b.left < b.work && far(b) < BED_NEAR).sort((a, b) => far(a) - far(b))[0]
     if (!bed) return
     const air = degreesAt(now, s), on = homeAt(s.built, s.x, s.z) ? 'floor' : 'ground', d = far(bed)

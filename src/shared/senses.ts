@@ -9,6 +9,7 @@ import { landmarksNear } from './landmarks.ts'
 import { exposure, homeAt } from './made.ts'
 import { amountAt, sourcesNear, type Material } from './nature.ts'
 import { degreesAt, isLight, mist, rainAt, seasonOf, snowfall, sunAt, wind, yearAt, type Year } from './seasons.ts'
+import { isDeed } from './speech.ts'
 import { LOW, type State } from './state.ts'
 import { chance } from './weather.ts'
 
@@ -34,7 +35,7 @@ export function airOf(s: State, now: number): Air {
   return {
     s, now, rain, damp, far, inside: (!!e.home && e.rain < 0.5) || inCave(s.x, s.z), house: e.home?.kind === 'house' && e.floor && e.rain < 0.5, light: isLight(now, s), hour: hourOf(now), season: seasonOf(now, s), year: yearAt(now, s),
     fire: next(s.fires.filter(f => f.until > now).map(at)), ash: next(s.fires.filter(f => f.until <= now && now - f.until < DAY).map(at)), soil: next(s.built.filter(o => o.what === 'garden bed' && o.left <= 0).map(at)),
-    ate: s.events.findLast(o => o.text.startsWith('Ate '))?.text.slice(4) ?? '',
+    ate: s.events.findLast(o => isDeed('Ate ', o.text))?.text.slice(4) ?? '',
     snow: snowfall(now, s), wind: wind(now, s), warm: degreesAt(now, s), mist: mist(now, s),
     just: (t, minutes = 12) => t > b && t > s.slept && now - t >= 0 && now - t < minutes * MINUTE,
   }
@@ -49,7 +50,7 @@ const source = (a: Air, what: Material) => Math.min(Infinity, ...sourcesNear([a.
 const has = (a: Air, ...what: string[]) => what.some(k => a.s.carry[k])
 const home = (a: Air) => homeAt(a.s.built, a.s.x, a.s.z)
 /** Did he do this in the last minutes? */
-const did = (a: Air, r: RegExp, minutes = 12) => { const e = a.s.events.findLast(e => r.test(e.text)); return !!e && a.just(e.at, minutes) }
+const did = (a: Air, r: RegExp, minutes = 12) => { const e = a.s.events.findLast(e => isDeed(r, e.text)); return !!e && a.just(e.at, minutes) }
 /** How far the next ford is: there the river is narrow and loud. */
 const ford = (a: Air) => Math.min(Infinity, ...landmarksNear(a.s.x, a.s.z, 8).filter(l => l.name === 'ford').map(l => a.far(l.at)))
 const bare = (a: Air) => a.year.snow < 0.3

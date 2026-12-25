@@ -15,6 +15,7 @@ import type { Seen } from './seen.ts'
 import type { Homeland } from './terrain.ts'
 import type { Habits } from './habits.ts'
 import { dread, type Scar } from './scar.ts'
+import { isDeed } from './speech.ts'
 import { frailOf, isOwn } from './own.ts'
 import { workPlace, type Place } from './work.ts'
 import type { Burn, HandState, Hid, Sky } from './hand.ts'
@@ -144,7 +145,7 @@ export const wideAwake = (s: State, now: number) => awakeHours(s, now) < DROPS &
 /** One hour of sleep makes good so many hours awake. */
 export const PER_SLEEP = 3
 /** The cold or the rain ended his last sleep. What he lost of it he can still sleep. */
-export const cutShort = (s: State) => /^Woke up from the /.test(s.events.findLast(e => e.text.startsWith('Woke up'))?.text ?? '')
+export const cutShort = (s: State) => /^Woke up from the /.test(s.events.findLast(e => isDeed('Woke up', e.text))?.text ?? '')
 /** So long after a good sleep no new one comes, also when it is dark. One who is ill or weak can always sleep. */
 export const RESTED = 5
 export const rested = (s: State, now: number) => !!s.woke && awakeHours(s, now) * (1 + 0.35 * oldness(s, now)) < RESTED && !cutShort(s) && !s.body.sick && s.body.health >= 60

@@ -6,6 +6,7 @@ import { WET } from '../shared/landmarks.ts'
 import { exposure, hash } from '../shared/made.ts'
 import { knownPlaces, placesFrom } from '../shared/seen.ts'
 import { rainAt } from '../shared/seasons.ts'
+import { isSpeech } from '../shared/speech.ts'
 import { STARTLED, needs, pathLength, poseAt, type Activity, type State } from '../shared/state.ts'
 import { chance } from '../shared/weather.ts'
 import { aside, step } from './faults.ts'
@@ -46,7 +47,7 @@ export class HabitKeeper {
   saw(text: string) { this.#safe(() => this.#saw(text)) }
   #saw(text: string) {
     const h = this.#h, s = this.#w.state, now = this.#w.now(), a = s.activity
-    if (h.doing) return
+    if (h.doing || isSpeech(text)) return
     if (text === 'Woke up' || text === STARTLED) { h.last = { act: 'wake', at: now }; h.visit = null; return }
     const act = DID.find(([r]) => r.test(text))?.[1], place = /^Walked to/.test(text) ? knownPlaces(s).find(p => `Walked to the ${p.name}` === text || `Walked to ${p.name}` === text)?.name : undefined
     if (act) {
