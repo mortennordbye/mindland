@@ -19,8 +19,10 @@ export const MOST_BUILT = 70
 export type Built = { id: string; what: DesignName; name: string; words?: string; x: number; z: number; turn: number; craft: number; at: number; held?: true; mix: Mix; work: number; left: number; wear: number; site?: string; side?: Side; home?: string; water?: number; how?: Action }
 export type Batch = { n: number; old: number; wet: number; air?: number } // old: 0 fresh, 1 bad. wet: 0 to 1. air: food on a rack or a line, 0 fresh, 1 hard and dry
 export type Goods = Record<string, Batch>
-/** What lies somewhere: on the ground, or in or on a thing that keeps it. */
-export type Heap = { id: string; x: number; z: number; in?: string; has: Goods }
+/** What lies somewhere: on the ground, or in or on a thing that keeps it (in). into: the basket or pot of this heap stands there, and all the rest of the heap is in it. */
+export type Heap = { id: string; x: number; z: number; in?: string; into?: string; has: Goods }
+/** The basket or pot that stands there. When it is taken away, what was in it is a heap on the ground. */
+export const vesselOf = (h: Pick<Heap, 'in' | 'into'> & Partial<Heap>) => (!h.in && h.into && h.has?.[h.into] ? h.into : undefined)
 /** A place where a fire burned. until: when it has eaten its wood. After that the ash is warm for some time. */
 export type Fire = { id: string; x: number; z: number; until: number; coal?: number } // coal: pieces of charcoal that lie in it
 /** What this file needs to know of the world. */
@@ -228,7 +230,7 @@ export function placesOf(s: Mine): Place[] {
   }
   for (const b of s.built) if (!b.site && !b.held) { const D = design(b.what); out.push({ name: b.name, at: [b.x, b.z], stand: standOf(b), ...(D.surface && b.left <= 0 && { surface: D.surface }) }) }
   for (const f of s.fires) out.push({ name: 'fire', at: [f.x, f.z], stand: fireStand(f, s.built) })
-  for (const h of s.heaps) if (!h.in) out.push({ name: 'heap', at: [h.x, h.z], stand: [h.x, h.z] })
+  for (const h of s.heaps) if (!h.in) out.push({ name: vesselOf(h) ?? 'heap', at: [h.x, h.z], stand: [h.x, h.z] })
   return out
 }
 const fireStand = (f: Fire, built: Built[]): Pt => { const g = walkable(built); for (let i = 0; i < 12; i++) { const a = 0.6 + i * 0.52, p: Pt = [f.x + Math.sin(a) * 0.95, f.z + Math.cos(a) * 0.95]; if (!g.blocked(...p)) return p } return [f.x, f.z] }

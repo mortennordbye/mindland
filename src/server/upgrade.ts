@@ -55,6 +55,8 @@ export const STEPS: readonly Step[] = [
   () => {},
   // 6 to 7: he can have a drying rack and a line, and food that hangs there can be half dry (air). An old life has none of it, so there is nothing to fill in.
   () => {},
+  // 7 to 8: a basket or a pot can stand on the ground with things in it (into). An old life has none that does, so there is nothing to fill in.
+  () => {},
 ]
 /** The version of a life that this program writes. */
 export const VERSION = STEPS.length

@@ -8,10 +8,11 @@ import { heap, settle, shelter, spot, thing } from './home.ts'
 import { upgrade } from '../src/server/upgrade.ts'
 import { World } from '../src/server/world.ts'
 import { DAY, HOUR, MINUTE } from '../src/shared/clock.ts'
-import { type FormName, type Have } from '../src/shared/craft.ts'
-import { homesOf, type Batch, type Built, type Goods, type Heap } from '../src/shared/made.ts'
+import { stuff, type FormName, type Have } from '../src/shared/craft.ts'
+import { homesOf, vesselOf, type Batch, type Built, type Goods, type Heap } from '../src/shared/made.ts'
+import { belongings } from '../src/shared/belongings.ts'
 import { live, type State } from '../src/shared/state.ts'
-import { ages, dampOf, dried, dryness, hangs, inOn, joined, placeAt, reaches, roomIn } from '../src/shared/store.ts'
+import { ages, dampOf, dried, dryness, hangs, inOn, inside, joined, placeAt, reaches, roomIn } from '../src/shared/store.ts'
 
 const START = Date.UTC(2026, 5, 10, 8)
 function world(t: TestContext): World {
@@ -141,4 +142,48 @@ test('an old save with a shelf and a box loads, and what lies in them is there',
   writeFileSync(file, JSON.stringify(old))
   const w = new World(dir); t.after(() => w.stop()); t.mock.timers.tick(HOUR)
   assert.deepEqual(names(w.state.heaps.find(h => h.id === 'h900')!.has), { nuts: 4 }); assert.equal(w.state.heaps.find(h => h.id === 'h901')!.has.fish!.air, undefined)
+})
+
+// ---- a basket or a pot that stands there
+
+test('he puts things into a basket or a pot, it stands there with them, and he takes it up again with all that is in it', t => {
+  const w = world(t), s = now(w), T = w.making.tries; s.carry = { basket: one(1), berries: one(10), herbs: one(3, { old: 0.4 }), 'sharp stone': one(1) }
+  assert.match(T.layDown('berries', 'in the basket'), /^10 .*berries are in the basket now, and it stands beside you\.$/)
+  const h = () => s.heaps.find(h => vesselOf(h) === 'basket')!
+  assert.deepEqual(names(inside(h())), { berries: 10 }); assert(!s.carry.basket && s.carry.herbs, 'the rest stays in his paws')
+  T.layDown('herbs', 'the basket'); assert.equal(inside(h()).herbs!.old, 0.4)
+  assert(w.describe().includes('In a basket that stands there (') && !w.describe().includes('In a heap'))
+  assert.match(w.lookAt('basket'), /The basket stands beside you\. In it lie .*berries/)
+  // What he lays on the ground is not in it.
+  s.carry = { stone: one(1) }; T.layDown(); assert.equal(inside(h()).stone, undefined); assert.equal(s.heaps.length, 2)
+  // He eats from it, and the basket stays.
+  T.eatable('berries')!.take(2); assert.equal(inside(h()).berries!.n, 8)
+  s.carry = {}; assert.match(w.pickUp('basket'), /^You took up the basket, with .*berries.* in it\.$/)
+  assert.deepEqual(names(s.carry), { basket: 1, berries: 8, herbs: 3 }); assert.equal(s.carry.herbs!.old, 0.4); assert(!h())
+  // All of it at once.
+  settle(t, w); assert.match(T.layDown('basket'), /^The basket stands beside you now, with .* in it\.$/); assert.deepEqual(names(s.carry), {})
+})
+
+test('a basket that is too heavy stays where it is, and a full pot takes no more', t => {
+  const w = world(t), s = now(w), T = w.making.tries, x = s.x + 0.5
+  s.heaps = [{ id: 'h1', x, z: s.z, into: 'basket', has: { basket: one(1), stone: one(9) } }]; s.carry = { log: one(1) }
+  const was = structuredClone(s.heaps); assert.match(w.pickUp('basket'), /^The basket is too heavy with all that is in it and with what you carry\. In it: 9 stones\.$/); assert.deepEqual(s.heaps, was); assert.deepEqual(names(s.carry), { log: 1 })
+  s.carry = { stone: one(4) }; s.heaps = [{ id: 'h1', x, z: s.z, into: 'pot', has: { pot: one(1) } }]; T.layDown('stones', 'pot')
+  const inn = inside(s.heaps[0]!).stone?.n ?? 0; assert(inn < 4 && Object.entries(inside(s.heaps[0]!)).reduce((n, [k, b]) => n + stuff(k).kg * b.n, 0) <= 4)
+  assert.equal((s.carry.stone?.n ?? 0) + inn, 4, 'nothing is lost')
+})
+
+test('a pot keeps the rain and the mouse out, a basket keeps only some of it off, and without the basket all is a heap', () => {
+  const h = (into: string): Heap => ({ id: 'h', x: X, z: Z, into, has: { [into]: one(1), seeds: one(9) } }), [basket, pot] = [placeAt([], h('basket')), placeAt([], h('pot'))]
+  assert(pot.rain < basket.rain && basket.rain < GROUND.rain); assert(reaches('mouse', basket) && !reaches('mouse', pot) && !reaches('fox', pot)); assert(ages(pot, 1) < ages(basket, 1) && ages(basket, 1) < 1)
+  const { basket: _, ...rest } = h('basket').has; assert.deepEqual(placeAt([], { ...h('basket'), has: rest }), GROUND); assert.equal(vesselOf({ ...h('basket'), has: rest }), undefined)
+})
+
+test('a spoon lies on the shelf, and he sees it there with the rest', t => {
+  const w = world(t), s = now(w), shelf = thing(w, 'shelf', { x: s.x + 0.8, z: s.z, turn: 0 })
+  assert.match(w.lookAt('shelf'), /Nothing lies on it/)
+  s.items = [{ id: 'spoon', name: 'tin spoon', x: s.x, z: s.z }]; s.holding = 'spoon'
+  assert.equal(w.putDown('shelf'), 'You put down the tin spoon.'); assert.equal(s.items[0]!.on, shelf.id); assert.match(w.lookAt('shelf'), /On it lies the tin spoon\./)
+  s.carry = { nuts: one(5) }; w.making.tries.layDown('nuts', 'shelf'); assert.match(w.lookAt('shelf'), /On it lie 5 handfuls of nuts and the tin spoon\./)
+  const { store, lies } = belongings(w.state, w.now()); assert.deepEqual(store.map(o => [o.name, o.note]).sort(), [['5 handfuls of nuts', 'on the shelf, fresh'], ['Tin spoon', 'on the shelf']]); assert.deepEqual(lies, [])
 })

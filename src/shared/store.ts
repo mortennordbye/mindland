@@ -3,7 +3,7 @@
  * They decide how fast the food in it gets old (state.ts) and which animal can come to it (beasts.ts). No other file has a list of such places. Pure functions, for the world and the windows.
  */
 import { stuff } from './craft.ts'
-import { design, exposure, homesOf, roofed, within, type Batch, type Built, type DesignName, type Goods, type Heap, type Home } from './made.ts'
+import { design, exposure, homesOf, roofed, vesselOf, within, type Batch, type Built, type DesignName, type Goods, type Heap, type Home } from './made.ts'
 import { does, isOwn, partsIn } from './own.ts'
 
 /** rain: how much of the rain comes to it, so dry is the rest of it. */
@@ -13,6 +13,8 @@ type Keeper = { kg?: number; cool?: number; high?: number; closed?: number; on?:
 const KEEPERS: Partial<Record<DesignName, Keeper>> = {
   shelf: { high: 0.6, on: true }, box: { closed: 1 }, 'fish trap': { closed: 1 }, 'drying rack': { high: 1, on: true, hangs: true }, line: { high: 1, on: true, hangs: true },
 }
+/** What stands on the ground with things in it: an open basket, and a pot with a narrow mouth. */
+export const VESSELS: Record<string, { kg: number; closed: number }> = { basket: { kg: 9, closed: 0.2 }, pot: { kg: 4, closed: 0.6 }, 'dry pot': { kg: 4, closed: 0.6 } }
 const HOLLOW = 8, FOR_ONE = 5, MOST = 25 // kilos: in an own thing with room in it, on each flat piece of one, and at the most
 const known = new WeakMap<Built['mix'], Keeper | null>()
 /** An own thing keeps what its parts say: a hollow one has room, and a flat one carries something on its upper side. */
@@ -37,8 +39,8 @@ export const roofOver = (built: Built[], p: { x: number; z: number }, d = 0): Ho
 
 const SAFE: Place = { dry: 1, cool: 0, high: 0, closed: 1, rain: 0 }
 /** The four qualities of the place where a heap is. */
-export function placeAt(built: Built[], h: Pick<Heap, 'x' | 'z' | 'in'>): Place {
-  if (!h.in) { const { rain } = exposure(built, h.x, h.z); return { dry: 1 - rain, cool: 0, high: 0, closed: 0, rain } }
+export function placeAt(built: Built[], h: Pick<Heap, 'x' | 'z' | 'in' | 'into'> & Partial<Heap>): Place {
+  if (!h.in) { const closed = VESSELS[vesselOf(h) ?? '']?.closed ?? 0, rain = exposure(built, h.x, h.z).rain * (1 - closed); return { dry: 1 - rain, cool: 0, high: 0, closed, rain } }
   const b = built.find(b => b.id === h.in), k = b && keeper(b)
   if (!b || !k) return SAFE
   const closed = k.closed ?? 0, rain = closed >= 1 ? 0 : exposure(built, b.x, b.z).rain * (1 - closed)
@@ -83,6 +85,9 @@ export function hangs(what: string): boolean {
   const s = stuff(what)
   return driesUp(what) || isDried(what) || what === 'basket' || !!s.cloth || (!s.food && !s.hard && !s.sticky && !(s.stiff && s.stiff > 0.5) && ((s.bend ?? 0) >= 0.4 || (s.leafy ?? 0) >= 0.4)) || ['stone axe', 'digging stick', 'spear'].includes(what) || /blanket|cloak/.test(what)
 }
+/** What is in the basket or the pot that stands there, without the basket or the pot itself. */
+export const inside = (h: Heap): Goods => { const v = vesselOf(h); if (!v) return h.has; const { [v]: own, ...rest } = h.has; return own!.n > 1 ? { ...rest, [v]: { ...own!, n: own!.n - 1 } } : rest }
+
 /** How dry it is, for who sees or feels it. Empty for what does not dry. */
 export function dampOf(what: string, b: Batch, on: boolean): string {
   if (isDried(what)) return b.wet > 0.3 ? 'wet on the outside' : 'hard and dry'

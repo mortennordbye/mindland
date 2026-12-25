@@ -1,5 +1,5 @@
 {
- "version": 7,
+ "version": 8,
  "types": {
   "src/server/areas.ts File": "AreaFile",
   "src/server/earth.ts File": "{ v: 1; next: number; jobs: Job[]; pools: (Pool & { at: number })[] }",
@@ -82,7 +82,7 @@
   "src/shared/made.ts Dish": "{ key: string; name: string; plain: string; taste: string; good: number; at: number; bowls: number; food?: number; x?: number; z?: number }",
   "src/shared/made.ts Fire": "{ id: string; x: number; z: number; until: number; coal?: number }",
   "src/shared/made.ts Goods": "Record<string, Batch>",
-  "src/shared/made.ts Heap": "{ id: string; x: number; z: number; in?: string; has: Goods }",
+  "src/shared/made.ts Heap": "{ id: string; x: number; z: number; in?: string; into?: string; has: Goods }",
   "src/shared/made.ts Practice": "{ level: number; at: number; day: number; times: number; told: number }",
   "src/shared/made.ts Recipe": "{ key: string; name: string; times: number }",
   "src/shared/matter.ts Hue": "(typeof HUES)[number]",

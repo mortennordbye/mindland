@@ -2,7 +2,7 @@ import { JOY } from '../shared/drive.ts'
 import { waterNear, type Pt } from '../shared/land.ts'
 import { HOUR } from '../shared/clock.ts'
 import { ACTIONS, actOf, fuelOf, list, plainOf, stuff, stuffIn, type Action, type Have } from '../shared/craft.ts'
-import { distanceTo, fits, placeFor, treeNear, type Built } from '../shared/made.ts'
+import { vesselOf, distanceTo, fits, placeFor, treeNear, type Built } from '../shared/made.ts'
 import { does, doesOf, gripWords, holds, isOwn, joins, kilosOf, lookWords, madeWords, partsIn, plainName, theOwn, useOf, wished, type Used } from '../shared/own.ts'
 import { isLight, rainAt, sunAt, wind } from '../shared/seasons.ts'
 import type { State, Then } from '../shared/state.ts'
@@ -178,7 +178,7 @@ export class Owns {
   #falls(b: Built) {
     const s = this.#s, [x, z] = b.held ? [s.x, s.z] : [b.x, b.z], has = Object.fromEntries(Object.entries(partsIn(b)).flatMap(([k, n]) => { const left = stuff(k).hard ? n : Math.floor(n * (1 - 0.6 * b.wear)); return left && k !== 'clay' ? [[k, { n: left, old: 0, wet: 0 }]] : [] }))
     this.#gone(b)
-    const loose = s.heaps.filter(o => !o.in), heap = loose.find(o => Math.hypot(o.x - x, o.z - z) < 1.6)
+    const loose = s.heaps.filter(o => !o.in && !vesselOf(o)), heap = loose.find(o => Math.hypot(o.x - x, o.z - z) < 1.6)
     if (!Object.keys(has).length || (!heap && loose.length >= HEAPS)) return
     if (heap) { const all = { ...heap.has }; for (const [k, o] of Object.entries(has)) { const was = all[k]; all[k] = was ? { ...was, n: was.n + o.n } : o } s.heaps = s.heaps.map(o => (o === heap ? { ...o, has: all } : o)) } else s.heaps = [...s.heaps, { id: `h${++s.made}`, x, z, has }]
   }

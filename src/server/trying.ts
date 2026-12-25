@@ -3,7 +3,7 @@ import { Digging } from './digging.ts'
 import { connected, waterNear, type Pt } from '../shared/land.ts'
 import { DAY, HOUR } from '../shared/clock.ts'
 import { actOf, bedSides, fill, form, fuelIn, fuelOf, goodness, groupIn, list, meant, missing, namesIn, noneOf, nothing, NOTHING, nothingNew, parse, partsOf, plainOf, share, some, spark, STEADY, stuff, STUFF, stuffIn, takes, toDry, type Action, type FormName, type Have, type Mix, type Side, type Skill } from '../shared/craft.ts'
-import { cook, CROPS, design, distanceTo, done, exposure, FOOD, hash, homeAt, homesOf, inPot, MOST_BUILT, outOf, partOf, placeFor, placesOf, siteFor, treeNear, walkable, type Batch, type Built, type Crop, type Food, type Goods, type Heap, type Home } from '../shared/made.ts'
+import { vesselOf, cook, CROPS, design, distanceTo, done, exposure, FOOD, hash, homeAt, homesOf, inPot, MOST_BUILT, outOf, partOf, placeFor, placesOf, siteFor, treeNear, walkable, type Batch, type Built, type Crop, type Food, type Goods, type Heap, type Home } from '../shared/made.ts'
 import { amountAt, grubsNear, inSeason, MATERIALS, sourcesNear, take as takeFrom, type Material } from '../shared/nature.ts'
 import { isLandmark, namePlace, knownPlaces, knownSource, KNOWS, placeCalled } from '../shared/seen.ts'
 import { BUILT, howFar, noBerries, sideOf } from './sights.ts'
@@ -29,7 +29,7 @@ import type { Body } from './making.ts'
 import { NO_PLAY, Playing } from './playing.ts'
 import { Clothes, noted } from './clothes.ts'
 import { OVER } from '../shared/clothes.ts'
-import { inOn, roomIn } from '../shared/store.ts'
+import { inOn, inside, roomIn } from '../shared/store.ts'
 import { Stores } from './stores.ts'
 
 export const REACH = 1.5, BESIDE = 3, SAME_HOUSE = 150 // metres: what his paws reach, what counts as lying beside him, and how far away his begun house is still the one that he means
@@ -112,7 +112,7 @@ export class Trying {
       again: (t, what, worn) => { this.#lent = { what, worn }; try { return this.attempt(t) } finally { this.#lent = undefined } },
     }, dir)
     this.stores = new Stores({
-      body, have: () => this.have(), heaps: () => this.heaps(), thing: (name, ok) => this.#thing(name, ok), do: (act, hours, then) => this.#do(act, hours, then), fail: (act, says) => this.#fail(act, says, {}, 0.1),
+      over: () => this.load > this.room + 1e-6, body, have: () => this.have(), heaps: () => this.heaps(), thing: (name, ok) => this.#thing(name, ok), do: (act, hours, then) => this.#do(act, hours, then), fail: (act, says) => this.#fail(act, says, {}, 0.1),
       build: (what, act, have, idea) => this.#build(what, act, have, '', idea), learn: (act, of) => this.#learn('dried', act, [of]),
     })
     this.clothes = new Clothes({
@@ -167,7 +167,7 @@ export class Trying {
     return n - fits
   }
   #lay(what: string, n: number, old = 0, wet = 0, into?: Heap) {
-    const s = this.#s, h = into ?? s.heaps.filter(o => !o.in && this.#near(o) < 1.6 && !s.built.some(b => !b.held && onBed([o], b).length)).sort((a, b) => this.#near(a) - this.#near(b))[0]
+    const s = this.#s, h = into ?? s.heaps.filter(o => !o.in && !vesselOf(o) && this.#near(o) < 1.6 && !s.built.some(b => !b.held && onBed([o], b).length)).sort((a, b) => this.#near(a) - this.#near(b))[0]
     if (h && s.heaps.some(o => o.id === h.id)) { s.heaps = s.heaps.map(o => (o.id === h.id ? { ...o, has: put(o.has, what, n, old, wet) } : o)); return }
     const a = s.heading + 0.5, x = s.x + Math.sin(a) * 0.6, z = s.z + Math.cos(a) * 0.6
     s.heaps = [...s.heaps, h ? { ...h, has: put({}, what, n, old, wet) } : { id: `h${++s.made}`, x, z, has: put({}, what, n, old, wet) }]
@@ -231,6 +231,8 @@ export class Trying {
     if (/^(some |the )?water$/.test(thing) && waterNear(s.x, s.z, REACH)) return 'The water runs out between your paws, and they are empty again.'
     if (thing && !what) return `There ${isAre(thing)} no ${thing} within reach that you can take.`
     if (this.#b.heavy()) return `Your paws are full. You hold the ${this.#b.heavy()}.`
+    const lifted = what && this.stores.lift(what)
+    if (lifted) return lifted
     const most = many ?? (word?.n || Infinity)
     const take = (k: string, n: number, from: () => void, slow = 1, old = 0, wet = 0): string => {
       const free = k === 'basket' ? n : Math.floor((this.room - this.load) / stuff(k).kg + 1e-6), m = Math.min(n, most, free)
@@ -252,7 +254,7 @@ export class Trying {
       return take(src.what, tool || hard < 2 ? src.n : Math.min(src.n, LITTLE), () => { this.#b.face(src.at); this.#took(src.id, many!); if (tool) this.#worn(tool, 0.01 * hard) }, tool ? hard / 2 : hard, 0, damp(now, s))
     }
     if (src) { this.#b.face(src.at); return take(src.what, src.n, () => this.#took(src.id, many!), 1, 0, damp(now, s)) }
-    for (const h of this.heaps()) for (const [k, b] of Object.entries(h.has)) if (!what || k === what) return take(k, b.n, () => { s.heaps = s.heaps.map(o => (o.id === h.id ? { ...o, has: less(o.has, k, many!) } : o)).filter(o => Object.keys(o.has).length) }, 0.2, b.old, b.wet)
+    for (const h of this.heaps()) for (const [k, b] of Object.entries(what ? h.has : inside(h))) if (!what || k === what) return take(k, b.n, () => { s.heaps = s.heaps.map(o => (o.id === h.id ? { ...o, has: less(o.has, k, many!) } : o)).filter(o => Object.keys(o.has).length) }, 0.2, b.old, b.wet)
     const bare = what === 'berries' && noBerries(s, now)
     if (bare) return `There are no berries within reach. ${bare}`
     if (!what) return 'There is nothing within reach that you can take.'
@@ -305,6 +307,8 @@ export class Trying {
     if (/^(the )?fire$/.test(on.trim().toLowerCase())) return this.attempt({ action: 'burn', things: all.map(([k, b]) => `${Math.min(n, b.n)} ${k}`), on: 'fire' })
     const kept = on && !BY.test(on) ? this.stores.lay(on, Object.fromEntries(all.map(([k, b]) => [k, Math.min(n, b.n)]))) : undefined // on the rack or the line it hangs
     if (kept) return kept
+    const inn = !on || !BY.test(on) ? this.stores.into(what, on, Object.fromEntries(all.map(([k, b]) => [k, Math.min(n, b.n)]))) : undefined // in the basket or the pot that stands there
+    if (inn) return inn
     let into: Heap | undefined, holder: Built | undefined, slid = ''
     const flat = !on || /\b(ground|grass|floor|heap|here)\b/.test(on.toLowerCase()), near = flat || BY.test(on) ? undefined : this.#thing(on)
     const overBed = (near?.what === 'bed' || near?.what === 'bed of leaves') && all.every(([k]) => OVER[k] || k === 'pillow')
@@ -1158,6 +1162,8 @@ export class Trying {
     if (b && b.what !== 'mailbox') return { at: holds ? [s.x, s.z] : [b.x, b.z], text: `${holds && isMat(b) ? `${big(an(called(b)))}. You hold it${rolls(b) ? ', rolled up' : ' in your arms'}.` : b.left > 0 ? `It is ${farOf(b)}.${b.what === 'bed of leaves' ? THIN : ''}` : b.what === 'bed of leaves' ? `${big(an(called(b)))}. It is thick and soft.` : `${big(an(called(b)))}${Object.keys(b.mix).length ? ` of ${list([...new Set(Object.values(b.mix).map(m => m.of))])}` : ''}.`}${b.wear > 0.5 ? ' The weather has torn large holes in it.' : b.wear > 0.2 ? ' The weather has worn it.' : ''}${b.words ? ` It says "${b.words}".` : ''}${this.stores.sees(b)}` }
     const cloth = this.clothes.look(name)
     if (cloth) return { at: [s.x, s.z], text: cloth }
+    const stands = what ? this.stores.stands(what) : undefined
+    if (stands) return stands
     const at = what && (this.have()[what] ? [s.x, s.z] as Pt : this.#sources(what)[0]?.at)
     if (!what || !at) return
     if (what.startsWith('~')) return { at, text: `${big(an(stuff(what).one))}. ${lookOf(stuff(what) as Kind)}${stuff(what).food ? this.#lived(what) : ''}` }
@@ -1201,7 +1207,7 @@ export class Trying {
     const s = this.#s, now = this.#now, out: string[] = [], goods = (g: Goods) => list(Object.entries(g).map(([k, b]) => noted(k, b)))
     if (Object.keys(s.carry).length) out.push(`${s.carry.basket ? 'In your paws and your basket' : 'In your paws'}: ${goods(s.carry)}.${this.room - this.load < 0.6 ? ' You cannot carry more.' : ''}`)
     out.push(...this.clothes.wears())
-    for (const h of this.heaps().slice(0, 4)) { const inn = h.in && s.built.find(b => b.id === h.in); out.push(inn ? this.stores.tells(inn, h) : `In a heap (${where(h.x, h.z)}): ${goods(h.has)}.`) }
+    for (const h of this.heaps().slice(0, 4)) { const inn = h.in && s.built.find(b => b.id === h.in); out.push(inn ? this.stores.tells(inn, h) : vesselOf(h) ? this.stores.tellsOf(h, where(h.x, h.z)) : `In a heap (${where(h.x, h.z)}): ${goods(h.has)}.`) }
     const cold = s.fires.filter(f => this.#near(f) < 9 && now - f.until >= 3 * HOUR).sort((a, b) => this.#near(a) - this.#near(b))
     if (cold.length > 1) out.push(`There is cold ash (${where(cold[0]!.x, cold[0]!.z)}), and in more places round it.`)
     for (const f of s.fires) if (this.#near(f) < 9 && !(cold.length > 1 && cold.includes(f))) out.push(f.until > now ? `The fire burns (${where(f.x, f.z)})${f.until - now < HOUR ? ', but it is low' : ''}.` : now - f.until < 3 * HOUR ? `The fire is out (${where(f.x, f.z)}). The ash is still warm.` : `There is cold ash (${where(f.x, f.z)}).`)

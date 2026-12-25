@@ -18,7 +18,7 @@ const css = `
 @media (max-width: 700px) { #things[open] { grid-template: auto auto 1fr / 1fr } #things .where { aspect-ratio: auto; height: 30dvh } #things { height: calc(100dvh - 24px) } }`
 const el = <K extends keyof HTMLElementTagNameMap>(name: K, o: Partial<HTMLElementTagNameMap[K]> = {}, ...inside: (Node | string)[]) => { const e = Object.assign(document.createElement(name), o); e.append(...inside); return e }
 
-/** "Things": what he has on him, what lies in the world and where, and what he has built. A press on a thing takes the camera there. Key: I. Gives back what to call now and then while the page runs. */
+/** "Things": what he has on him, what he keeps and how fresh it is, what lies in the world and where, and what he has built. A press on a thing takes the camera there. Key: I. Gives back what to call now and then while the page runs. */
 export function openThings(o: { map: LandMap; shown(): Shown | undefined; fly(x: number, z: number): void }): () => void {
   document.head.append(el('style', { textContent: css }))
   const button = el('button', { id: 'has', textContent: 'Things', title: 'What he has, and where. Key: I' }), shut = el('button', { textContent: 'Close' }), list = el('div', { className: 'list', tabIndex: -1 }), ground = el('canvas'), marks = el('canvas')
@@ -53,10 +53,10 @@ export function openThings(o: { map: LandMap; shown(): Shown | undefined; fly(x:
       was = key
       const at = document.activeElement instanceof HTMLElement && list.contains(document.activeElement) ? [...list.querySelectorAll('button')].indexOf(document.activeElement as HTMLButtonElement) : -1, top = list.scrollTop
       const part = (title: string, of: Owned[], none: string) => [el('h3', { textContent: title }), of.length ? el('ul', {}, ...of.map(row)) : el('p', { textContent: none })]
-      list.replaceChildren(...part('On him', has.on, 'His paws are empty.'), ...part('Lies in the world', has.lies, 'Nothing.'), ...part('What he has built', has.built, 'Nothing yet.'))
+      list.replaceChildren(...part('On him', has.on, 'His paws are empty.'), ...part('In store', has.store, 'He keeps nothing yet.'), ...part('Lies in the world', has.lies, 'Nothing.'), ...part('What he has built', has.built, 'Nothing yet.'))
       list.scrollTop = top; if (at >= 0) list.querySelectorAll('button')[at]?.focus({ preventScroll: true })
     }
-    all = [...has.lies, ...has.built]
+    all = [...has.store, ...has.lies, ...has.built]
     const p = poseAt(v.s, v.now), xs = [p.x, ...all.map(t => t.at![0])], zs = [p.z, ...all.map(t => t.at![1])], mid = (n: number[]) => (Math.min(...n) + Math.max(...n)) / 2
     // Everything is on the map, but one thing that lies very far away must not make all others too small to see.
     area = { x: mid(xs), z: mid(zs), across: Math.min(900, Math.max(36, 1.25 * (Math.max(where.clientWidth, where.clientHeight) / Math.max(1, Math.min(where.clientWidth, where.clientHeight))) * Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...zs) - Math.min(...zs)))) }

@@ -28,8 +28,6 @@ export function line(o: Parts, b: Built, house: boolean) {
   for (const p of [l.a, l.b]) for (let i = 0; i < 3; i++) o.plain(new THREE.TorusGeometry(0.03, 0.007, 5, 12), rope ? STRING : 0x6c7440, [p[0] - Math.sign(p[0]) * 0.012 * i, p[1], p[2]], [0, H, 0.4 * i])
 }
 
-/** What is dry is browner and duller than what is fresh. */
-const DRY: Record<string, V3> = { fish: [1.15, 0.72, 0.42], herbs: [1.1, 0.98, 0.55], mushrooms: [0.95, 0.68, 0.45], berries: [0.75, 0.38, 0.42], fruit: [1.05, 0.5, 0.32] }
 const cord = (o: Parts, p: V3, l: number) => o.plain(new THREE.CylinderGeometry(0.0028, 0.0028, l, 4), STRING, [p[0], p[1] - l / 2, p[2]])
 /** What hangs there: fish by the tail, herbs with the flowers down, small food in a row on a string, cloth over the bar. */
 export function hung(o: Parts, has: Goods, b: Built, house: boolean) {
@@ -41,7 +39,7 @@ export function hung(o: Parts, has: Goods, b: Built, house: boolean) {
   bars.forEach((bar, k) => {
     const n = k === bars.length - 1 ? shown.length - from : Math.min(shown.length - from, Math.ceil(Math.max(shown.length, 5) * (long[k]! / sum)))
     for (let j = 0; j < n; j++) {
-      const it = shown[from + j]!, p = on(bar, 0.12 + 0.76 * (n > 1 ? j / (n - 1) : 0.5)), raw = it.what.replace('dried ', ''), s = stuff(it.what), way = 0.5 * Math.sin((from + j) * 2.4), food = (q: number) => { o.dye = raw === it.what ? null : DRY[raw] ?? null; piece(o, it.what, q); o.dye = null }
+      const it = shown[from + j]!, p = on(bar, 0.12 + 0.76 * (n > 1 ? j / (n - 1) : 0.5)), raw = it.what.replace('dried ', ''), s = stuff(it.what), way = 0.5 * Math.sin((from + j) * 2.4), food = (q: number) => piece(o, it.what, q)
       if (s.cloth || OVER[it.what]) drape(o, p, it.what)
       else if (it.n > 1 || ['berries', 'mushrooms', 'fruit'].includes(raw)) { cord(o, p, 0.06 + 0.11 * it.n); for (let q = 0; q < it.n; q++) o.at(turned([p[0], p[1] - 0.12 - 0.115 * q, p[2]], [0, q * 1.7 + j, 0]).scale(new THREE.Vector3(0.8, 0.8, 0.8)), () => food(q)) }
       else if (raw === 'fish') { cord(o, p, 0.05); o.at(turned([p[0], p[1] - 0.22, p[2]], [0, H + way, 0]).multiply(turned([-0.03, 0, 0], [0, 0, -H])), () => food(it.i)) }
@@ -52,6 +50,18 @@ export function hung(o: Parts, has: Goods, b: Built, house: boolean) {
     }
     from += n
   })
+}
+const DEEP: Record<string, { r: number; from: number; to: number }> = { basket: { r: 0.105, from: 0.03, to: 0.165 }, pot: { r: 0.07, from: 0.05, to: 0.2 }, 'dry pot': { r: 0.07, from: 0.05, to: 0.2 } }
+/** A basket or a pot that stands there, with his things in it: one sees more of them the fuller it is. Long things stand in it and look out. */
+export function filled(o: Parts, has: Goods, vessel: string, full: number) {
+  const { r, from, to } = DEEP[vessel] ?? DEEP.basket!, up = from + (to - from) * Math.min(1, 0.25 + 0.75 * full)
+  o.at(turned([0, -0.015, 0], [0, 0, 0]), () => piece(o, vessel, 0))
+  let i = 0
+  for (const [what, g] of Object.entries(has)) for (let n = 0; n < Math.min(MOST, g.n) && i < ALL; n++, i++) {
+    const s = stuff(what), t = i * 2.4, long = (s.long ?? 0) >= 0.5 && !s.bend, q = r * Math.sqrt(((i * 7) % 11 + 0.5) / 12) * (long ? 0.8 : 1), small = vessel === 'basket' ? 0.72 : 0.55
+    const m = turned([Math.cos(t) * q, up + 0.012 * (i % 3), Math.sin(t) * q], long ? [0.25 * Math.sin(t), 0, H - 0.25 * Math.cos(t)] : [0.3 * Math.sin(t * 3), t * 1.7, 0.3 * Math.cos(t * 2)])
+    o.at(m.scale(new THREE.Vector3(small, small, small)), () => piece(o, what, n))
+  }
 }
 /** A piece of cloth or a blanket over the bar, with the two sides down. */
 function drape(o: Parts, [x, y, z]: V3, what: string) {

@@ -7,7 +7,7 @@ import {
 import { DAY, dayNumber, dayOf, HOUR, hourOf } from '../shared/clock.ts'
 import { stuff } from '../shared/craft.ts'
 import { FINDS, isFruit, LATE, lateFind } from '../shared/finds.ts'
-import { homeAt, homesOf, outOf, walkable } from '../shared/made.ts'
+import { vesselOf, homeAt, homesOf, outOf, walkable } from '../shared/made.ts'
 import { isLight, lightHours, rainAt, seasonOf, yearAt, yearDay } from '../shared/seasons.ts'
 import { knownPlaces } from '../shared/seen.ts'
 import { poseAt, walkEnd, type Item, type State } from '../shared/state.ts'
@@ -494,7 +494,7 @@ export class Beasts {
       const h = s.heaps.find(o => o.id === b.goal), what = h && NIBBLES.find(k => (h.has[k]?.n ?? 0) >= 2)
       if (h && what && far(h, at) < 1 && this.#spare(what, 1)) {
         this.#less(h.id, what, 1)
-        const plain = stuff(what).many.replace(/^\w+ of /, ''), keeps = h.in ? s.built.find(o => o.id === h.in) : undefined, into = keeps ? inOn(keeps, keeps.name) : `in the ${h.has.basket ? 'basket' : 'heap'}`, name = b.met ? calledBeast('mouse', b) : 'a mouse'
+        const plain = stuff(what).many.replace(/^\w+ of /, ''), keeps = h.in ? s.built.find(o => o.id === h.in) : undefined, into = keeps ? inOn(keeps, keeps.name) : `in the ${vesselOf(h) ?? (h.has.basket ? 'basket' : 'heap')}`, name = b.met ? calledBeast('mouse', b) : 'a mouse'
         if (this.#sees(at, 5)) { this.#t.notice('mouse eats', `${big(name)} sits ${into} with the ${plain}. It holds one in its front paws and turns it round while it eats.`, 2 * DAY, 15, false, `Saw ${name} eat of the ${plain}`); b.met = true }
         else if (now - (s.wild.told['tooth marks'] ?? -Infinity) > 16 * DAY) { s.wild.told['tooth marks'] = now; this.d.missed = [...this.d.missed, { x: h.x, z: h.z, at: now, text: `There are small tooth marks on some of the ${plain} ${into}, and dark crumbs lie beside them.`, event: `Saw small tooth marks on the ${plain}` }].slice(-8) }
         b.mouth = what
