@@ -1,5 +1,5 @@
 import { colourInSight, knownPlaces, knownSources, KNOWS, placesFrom } from '../shared/seen.ts'
-import { some } from '../shared/craft.ts'
+import { some, stuff } from '../shared/craft.ts'
 import { homesOf, placesOf } from '../shared/made.ts'
 import { KINDS, MATERIALS } from '../shared/nature.ts'
 import type { Place } from '../shared/land.ts'
@@ -9,9 +9,10 @@ import { offIt } from '../shared/deposits.ts'
 import { knownRaws } from '../shared/raws.ts'
 import { colourOf, slopeOf } from '../shared/slopes.ts'
 import { sideOf } from './sights.ts'
+import { isTrap } from './belly.ts'
 
 const HOMES = 2, LONG_WAY = 90 // so many homes that he is away from are told, and from so many metres on it is a long way back
-const NEAR = 25, FAR_PLACES = 8, NEAR_MADE = 9, HERE = 8, MOST = 7 // NEAR_MADE: in a village he hears of so many of his own things round him, the nearest ones, and that there are more
+const NEAR = 25, FAR_PLACES = 8, NEAR_MADE = 9, HERE = 8, MOST = 7 // NEAR_MADE: in a village he hears of so many of his own things round him, what he lives by and then the nearest ones, and that there are more
 const spot = ([x, z]: readonly [number, number]) => `${x},${z}`, there = (o: { x: number; z: number }) => spot([o.x, o.z])
 /** The places that the lines are about, and which of them are his home. One look at each thing, so that many things do not make it slow. */
 export function told(s: State): { all: Place[]; home: Place[]; made: Set<Place> } {
@@ -23,10 +24,15 @@ export function told(s: State): { all: Place[]; home: Place[]; made: Set<Place> 
   const beds = homes.length ? homeSpots : new Set(s.built.filter(b => /^bed/.test(b.what) && b.left <= 0).map(there))
   return { all, home: all.filter(p => beds.has(spot(p.at))), made: new Set(all.filter(p => mine.has(`${spot(p.at)} ${p.name}`))) }
 }
+/** Where the things are that he lives by: the nearest home, bed, trap, food and fire. They never fall out of what he hears because other things of his stand nearer. */
+function livesBy(s: State): Set<string> {
+  const far = (o: { x: number; z: number }) => Math.hypot(o.x - s.x, o.z - s.z), whole = s.built.filter(b => b.left <= 0 && !b.held), food = s.heaps.filter(h => Object.keys(h.has).some(k => stuff(k).food)).map(h => whole.find(b => b.id === h.in) ?? h)
+  return new Set([homesOf(s.built), whole.filter(b => /^bed/.test(b.what)), whole.filter(isTrap), food, s.fires].flatMap(l => (l.length ? [there(l.reduce((a, b) => (far(b) < far(a) ? b : a)))] : [])))
+}
 /** What he knows of the land round him, in lines. What is far away has no distance, so that the line stays the same while he walks and is told only once. */
 export function around(s: State, where: (x: number, z: number) => string): string {
-  const far = ([x, z]: readonly [number, number]) => Math.hypot(x - s.x, z - s.z), { all, home, made } = told(s), isHome = new Set(home)
-  const close = all.filter(p => far(p.at) < NEAR), first = new Set(close.filter(p => made.has(p)).sort((a, b) => far(a.at) - far(b.at)).slice(0, NEAR_MADE)), near = close.filter(p => first.has(p) || !made.has(p)), away = all.filter(p => far(p.at) >= NEAR && !isHome.has(p)), left = home.filter(p => far(p.at) >= NEAR).sort((a, b) => far(a.at) - far(b.at)).slice(0, HOMES)
+  const far = ([x, z]: readonly [number, number]) => Math.hypot(x - s.x, z - s.z), { all, home, made } = told(s), isHome = new Set(home), dear = livesBy(s), later = (p: Place) => Number(!dear.has(spot(p.at)))
+  const close = all.filter(p => far(p.at) < NEAR), first = new Set(close.filter(p => made.has(p)).sort((a, b) => later(a) - later(b) || far(a.at) - far(b.at)).slice(0, NEAR_MADE)), near = close.filter(p => first.has(p) || !made.has(p)), away = all.filter(p => far(p.at) >= NEAR && !isHome.has(p)), left = home.filter(p => far(p.at) >= NEAR).sort((a, b) => far(a.at) - far(b.at)).slice(0, HOMES)
   const list = away.length > FAR_PLACES ? new Set([...away].sort((a, b) => far(a.at) - far(b.at)).slice(0, FAR_PLACES)) : null
   const out: string[] = [], fresh = s.seen.news.flatMap(n => all.filter(p => p.id === n && far(p.at) >= NEAR))
   if (near.length) out.push(`Around you: ${near.map(p => `${p.name} (${where(...p.at)})`).join('; ')}${near.length < close.length ? '; and more that you made' : ''}.`)

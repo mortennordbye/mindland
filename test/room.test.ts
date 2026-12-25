@@ -43,6 +43,22 @@ test('what he is told in a village is what is near, the same with 300 things and
   const lines = village.split('\n').filter(Boolean); assert.equal(new Set(lines).size, lines.length)
 })
 
+test('what he lives by does not fall out of what he hears because other things stand nearer', t => {
+  const w = world(t), s = w.state, { x, z } = s, thing = (what: Built['what'], name: string, dx: number, more: Partial<Built> = {}): Built => ({ id: `n${name}`, what, name, x: x + dx, z, turn: 0, craft: 0.7, at: NOON, mix: {}, work: 1, left: 0, wear: 0, ...more }), many = (from: number) => Array.from({ length: 12 }, (_, i) => thing('figure', `figure ${'abcdefghijkl'[i]}`, from + i / 10))
+  s.activity = { kind: 'idle' } as never; s.heaps = [{ id: 'h', x: x - 20, z, has: { nuts: { n: 9, old: 0, wet: 0 } } }]; s.fires = [{ id: 'f', x: x - 21, z, until: NOON + 9 * 3_600_000, coal: 1 }]
+  s.built = [...many(10), thing('fish trap', 'catcher', 20), thing('bed', 'soft place', 21), thing('frame', 'frame', 22, { site: 's' })]
+  const line = /Around you: .*/.exec(w.describe())![0]; for (const name of ['catcher', 'soft place', 'shelter', 'heap', 'fire', 'figure a']) assert(line.includes(`${name} (`), `${name}: ${line}`)
+  assert.equal(line.split(';').length, 10); assert.doesNotMatch(line, /figure l/)
+})
+
+test('of many homes and fires round him he hears of the home that he is at and of the fire that burns, and of a large garden only the nearest beds', t => {
+  const w = world(t), s = w.state, { x, z } = s, part = (site: string, dx: number, left: number): Built => ({ id: `p${site}`, what: 'frame', name: 'frame', site, x: x + dx, z, turn: 0, craft: 0.7, at: NOON, mix: {}, work: 1, left, wear: 0.4 }), fire = (dx: number, until: number) => ({ id: `f${dx}`, x: x + dx, z, until: NOON + until * 3_600_000, coal: 1 })
+  s.activity = { kind: 'idle' } as never; s.heaps = []; s.built = [part('a', 1, 0), part('b', 4, 0.5), part('c', 6, 0.5)]; s.fires = [fire(-1, -1), fire(-2, -1), fire(-3, -1), fire(-4, 5)]
+  const text = w.describe(); assert.match(text, /Your shelter \(1\.0 m/); assert.match(text, /Your shelter \(4\.0 m/); assert.doesNotMatch(text, /Your shelter \(6\.0 m/); assert.match(text, /The fire burns \(4\.0 m/)
+  s.built = Array.from({ length: 30 }, (_, i) => ({ ...part('', 3 + i, 0), id: `g${i}`, what: 'garden bed', name: 'garden bed', site: undefined }) as Built); s.rows = s.built.flatMap(() => [null, null, null]) as never
+  assert.match(w.describe(), /In your garden, row 1 is empty.*row 12 is empty[^;]*$/m)
+})
+
 test('he lives in a full village for two days: no fault, his words stay short, and what is saved comes back the same', async t => {
   const run = async (size?: Size) => {
     const dir = folder(), mind = POLICIES.keeper(); let begun = !size
