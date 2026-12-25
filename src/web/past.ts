@@ -33,8 +33,7 @@ const css = `
 @container low (max-width: 519px) { #past { padding: 7px 10px; gap: 6px } #past button { padding: 0 8px } #past > div { gap: 4px } #past .word { display: none } #past input[type=number] { width: 56px } }
 @media (pointer: coarse) { #time .ways button { min-height: 40px } }
 @media (pointer: coarse) and (min-height: 501px) { #past button, #past input[type=number] { min-height: 40px } #hours { height: 40px; border: 8px solid transparent; border-width: 8px 0 } #life { height: 32px } }
-@media (max-width: 700px) { #time .ways { gap: 0 12px; flex-wrap: wrap } }
-@media (max-width: 519px) and (max-height: 640px) { .past #needs { display: none !important } /* the smallest phones have room for one of the two */ }`
+`
 
 const el = <K extends keyof HTMLElementTagNameMap>(name: K, o: Partial<HTMLElementTagNameMap[K]> = {}, ...inside: (Node | string)[]): HTMLElementTagNameMap[K] => { const e = document.createElement(name); Object.assign(e, o); e.append(...inside); return e }
 export const get = async <T>(path: string): Promise<T | null> => { const r = await fetch(path); return r.ok ? r.json() as Promise<T> : null }
@@ -52,7 +51,7 @@ export function lookBack(o: { live(): { view: View; now: number } | undefined; c
   let dreams: Mark[] = [], lifeGot = 0
 
   // ---- the parts on the page
-  const enter = el('button', { textContent: 'Look back', title: 'Go back in time. Key: T' }), story = el('button', { textContent: 'His life', title: 'How he has changed' }), then = el('p', { id: 'then', hidden: true }), said = el('b'), rest = el('span')
+  const enter = el('button', { id: 'look-back', textContent: 'Look back', title: 'Go back in time. Key: T' }), story = el('button', { id: 'his-life', textContent: 'His life', title: 'How he has changed' }), then = el('p', { id: 'then', hidden: true }), said = el('b'), rest = el('span')
   then.append(said, rest); then.setAttribute('role', 'status')
   document.getElementById('last')!.before(then) // it stands where else the window says what he does
   document.getElementById('time')!.append(el('div', { className: 'ways' }, enter, story))

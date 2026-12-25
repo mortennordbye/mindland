@@ -1,5 +1,6 @@
 import { clockTime, dayNumber } from '../shared/clock.ts'
 import type { View } from '../shared/state.ts'
+import { focusOn } from './phone.ts'
 import { keep, read } from './store.ts'
 import { enough } from './words.ts'
 
@@ -8,10 +9,10 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 export function letters(used: (name: string) => void): (v: View) => void {
   const button = $<HTMLButtonElement>('letter'), form = $<HTMLFormElement>('post'), page = $<HTMLTextAreaElement>('page'), from = $<HTMLInputElement>('from'), note = $('posted'), send = $<HTMLButtonElement>('deliver'), list = $('answers').querySelector('ul')!
   let newest = 0, box = true
-  const label = () => { const fresh = newest > Number(read('letters') ?? 0); button.textContent = !form.hidden ? 'Close' : fresh ? 'He wrote a letter' : 'Letter' }
+  const label = () => { const fresh = newest > Number(read('letters') ?? 0); button.textContent = !form.hidden ? 'Close' : fresh ? 'He wrote a letter' : 'Letter'; button.classList.toggle('new', fresh) }
   const show = (on: boolean) => { form.hidden = !on; button.setAttribute('aria-expanded', String(on)); if (on) { keep('letters', String(newest)); ($('answers').hidden ? page : form).focus({ preventScroll: true }); form.scrollTop = 0 } label() }
   button.onclick = () => show(!!form.hidden)
-  const close = () => { show(false); button.focus() }
+  const close = () => { show(false); focusOn(button) }
   $('shut').onclick = close
   addEventListener('keydown', e => { if (e.key === 'Escape' && form.getClientRects().length) close() })
   form.onsubmit = async e => {

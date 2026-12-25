@@ -1,9 +1,10 @@
 import type { OnMind } from '../server/onmind.ts'
+import { focusOn, isPhone } from './phone.ts'
 import { keep, read } from './store.ts'
 
 const css = `
 #mind { width: min(330px, calc(100vw - 32px)); background: #1b1a17d9; border-radius: 10px; padding: 9px 15px 13px; font-size: 14px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; overflow-wrap: anywhere }
-#mind header { display: flex; align-items: baseline; gap: 8px } #mind h2, #mind h3 { font-size: 14px; font-weight: 600; color: #e6c79c; margin: 0 } #mind h3 { margin-top: 11px } #mind header span, #mind .feels { color: #cfc7b8 }
+#mind header { display: flex; align-items: baseline; gap: 8px } .phone #mind header { flex-wrap: wrap; white-space: nowrap } #mind h2, #mind h3 { font-size: 14px; font-weight: 600; color: #e6c79c; margin: 0 } #mind h3 { margin-top: 11px } #mind header span, #mind .feels { color: #cfc7b8 }
 #mind header button { margin-left: auto; background: #ffffff18; color: inherit; border: 0; border-radius: 6px; padding: 3px 11px; min-height: 26px; font: inherit; cursor: pointer }
 #mind .thought { display: block; width: 100%; background: none; border: 0; padding: 0; margin: 6px 0 0; color: inherit; text-align: left; font: italic 16px/1.5 Georgia, serif; cursor: pointer } #mind .thought span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; overflow: hidden } #mind .thought[aria-expanded=true] span { display: block }
 #mind .next { font-size: 15px } #mind li { display: block; border: 0; padding: 2px 0 2px 20px; position: relative } #mind li::before { content: ""; position: absolute; left: 2px; top: 8px; width: 8px; height: 8px; box-sizing: border-box; border-radius: 50%; border: 1.5px solid #d9a86c }
@@ -25,8 +26,8 @@ export function openMind(now: () => { at: number | undefined; thought: number | 
   const kept = read('mind')
   let open = kept ? kept !== 'off' : innerWidth > 700 && innerHeight > 760, mind: OnMind | null = null, drawn = '', asked = '', last = -Infinity, busy = false, long = 0
 
-  const set = (on: boolean) => { open = on; keep('mind', on ? 'on' : 'off'); last = -Infinity; tick(); (on ? hide : show).focus({ preventScroll: true }) }
-  hide.onclick = () => set(false); show.onclick = () => set(true)
+  const set = (on: boolean) => { open = on; keep('mind', on ? 'on' : 'off'); last = -Infinity; tick(); focusOn(on ? hide : show) }
+  hide.onclick = () => set(false); show.onclick = () => set(!open) // in the menu of a phone it closes the box too
   // The arrow keys and the space bar are for the box when it has the focus, and not for flying.
   box.addEventListener('keydown', e => { if (/^(Space|Enter|Arrow)/.test(e.code)) e.stopPropagation() })
 
@@ -51,6 +52,7 @@ export function openMind(now: () => { at: number | undefined; thought: number | 
   /** It ends above what stands below it: the bars, or on a phone the buttons and the field. */
   function fit() {
     const b = box.getBoundingClientRect()
+    if (!b.height) return // the menu of a phone stands there now
     let end = innerHeight - 16
     for (const o of document.querySelectorAll('#foot > *')) { const r = o.getBoundingClientRect(); if (r.height && r.left < b.right && r.right > b.left) end = Math.min(end, r.top - 8) }
     box.style.maxHeight = `${Math.round(Math.max(LEAST, end - b.top))}px`
@@ -68,7 +70,7 @@ export function openMind(now: () => { at: number | undefined; thought: number | 
     if (open && !busy && since > SOON && (key !== asked || (n.at === undefined && since > AGAIN))) void ask(key, n.at).then(tick)
     // What he thought later is not shown in the past, also not until the answer comes.
     const fits = mind && (n.at === undefined || mind.at <= n.at)
-    box.hidden = !open || !fits; show.hidden = open
+    box.hidden = !open || !fits; show.hidden = open && !isPhone(); show.ariaPressed = isPhone() ? String(open) : null
     if (!open || !mind || !fits) return
     draw(mind, n.day, n.dead); fit()
   }

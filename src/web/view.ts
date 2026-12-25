@@ -26,6 +26,7 @@ import { doing, lastOf, left, lightOf, mindWords, ofHim, progress } from './word
 import { far, file, watchLoading } from './loading.ts'
 import { talk } from './talk.ts'
 import { openPage } from './page.ts'
+import { isPhone, openPhone, writeDoes } from './phone.ts'
 import { openMind } from './onmind.ts'
 import { Raccoon } from './raccoon.ts'
 import { letters } from './letters.ts'
@@ -102,7 +103,7 @@ if (eyes) {
   const room = () => {
     if (innerWidth > 700 || fly.on) return void (rise = 0)
     const seen = (all: string) => [...document.querySelectorAll(all)].map(e => e.getBoundingClientRect()).filter(r => r.height), list = behind?.hand.listed() ? 16 + behind.hand.high() : 0
-    rise = riseOf(innerHeight, Math.max(0, ...seen('#head > *').map(r => r.bottom)), Math.min(innerHeight - list, ...(document.body.classList.contains('details') && innerWidth <= 600 ? [$('panel').offsetTop] : seen('#foot > *').map(r => r.top))))
+    rise = riseOf(innerHeight, Math.max(0, ...seen('#head > *').map(r => r.bottom)), Math.min(innerHeight - list, ...(document.body.classList.contains('details') && innerWidth <= 600 ? [$('panel').offsetTop] : seen('#foot > :not(#menu)').map(r => r.top))))
   }
   const resize = () => {
     renderer.setPixelRatio(pace.sharp)
@@ -139,7 +140,7 @@ if (eyes) {
   const typed = (id: string) => !!$<HTMLInputElement>(id).value.trim()
   const renew = renewal(() => past.on || covered || typed('words') || typed('page') || document.body.classList.contains('lost'), () => location.reload(), document.documentElement.dataset.build)
   // Between two messages the window works out the weather, the warmth and the plants itself, with the same rules as the world.
-  const refresh = () => { if (view && !document.hidden) { const now = Date.now() + skew; view.state = live(view.state, now); if (!past.on) { bars(needs(view.state, now)); $('doing').textContent = $('does').textContent = doing(view.state, sits(view.state, now)); work(view.state, now); how({ ...view, now }) } } }
+  const refresh = () => { if (view && !document.hidden) { const now = Date.now() + skew; view.state = live(view.state, now); if (!past.on) { bars(needs(view.state, now)); writeDoes($('does'), $('doing').textContent = doing(view.state, sits(view.state, now))); work(view.state, now); how({ ...view, now }) } } }
   const write = (v: View) => { document.body.classList.toggle('gone', !!view?.state.died); panel(v, !past.on); how(v); garden.made.page(v.page?.title ?? null); page(v.page ?? null) }
   // The window can show a moment of the past. The news from the world still come, and wait.
   let linked = false
@@ -218,7 +219,7 @@ if (eyes) {
     if (!has) { if (params.has('admin')) $('moved').hidden = false; return }
     button.hidden = hand.hidden = false
     const mind = openMind(() => { const v = past.now ?? view; return v && { at: past.at, thought: v.state.lastThought, day: dayNumber(v.state.born, past.now ? v.now : Date.now() + skew), dead: !!v.state.died } })
-    setInterval(mind, 500)
+    setInterval(mind, 500); small.place()
     const details = () => { if (document.body.classList.contains('details')) $('open').click() }
     button.onclick = once(it => {
       const on = !it.isOpen()
@@ -236,7 +237,6 @@ if (eyes) {
   $('needs').onclick = () => showBars(false)
   $('more').onclick = e => { e.stopPropagation(); keep('all bars', read('all bars') === 'on' ? 'off' : 'on'); if (shown) bars(shown) }
   $('show').onclick = () => showBars(true)
-  openBars(read('bars') ? read('bars') !== 'off' : !phone) // on a phone they take half of the picture
   const used = names($<HTMLInputElement>('who'), $<HTMLInputElement>('from'))
   const words = talk(used)
   const mail = letters(used)
@@ -249,6 +249,8 @@ if (eyes) {
     cover: (on: boolean) => { covered = on; settle = true; last = performance.now(); if (!on) { resize(); const v = past.now ?? view; if (v) write(v) } },
   }) })
   past.story.after(wrap.button, ...sound.nodes)
+  const small = openPhone({ bars: on => { openBars(isPhone() ? on : read('bars') ? read('bars') !== 'off' : !phone); if (shown) bars(shown) } }) // a small tablet has them closed at first
+  const showBars = (on: boolean) => { if (isPhone()) return small.toggle('bars'); openBars(on); keep('bars', on ? 'on' : 'off') }
 
   if (first) take(first)
 
@@ -359,17 +361,18 @@ function shiftState(v: View, by: number): View['state'] {
 }
 
 function openBars(on: boolean) { $('needs').hidden = !on; $('show').hidden = on }
-function showBars(on: boolean) { openBars(on); keep('bars', on ? 'on' : 'off') }
 
 // Mostly the body on the left, mostly the mind on the right.
 const BARS: [keyof Needs, string][] = [['happy', 'Happy'], ['food', 'Food'], ['health', 'Health'], ['water', 'Water'], ['calm', 'Calm'], ['sleep', 'Sleep'], ['fun', 'Fun'], ['toilet', 'Toilet'], ['company', 'Company'], ['warm', 'Warm'], ['purpose', 'Purpose'], ['clean', 'Clean']]
 /** These are always there. The others come with "More", or when they are low. */
 const FIRST: (keyof Needs)[] = ['happy', 'food', 'health', 'sleep']
 let shown: Needs | undefined
+const colourOf = (v: number) => (v < LOW ? '#e0633f' : v < 55 ? '#e3b04b' : '#8fbf5a')
 /** A full bar is good. The mind does not get these numbers. */
 function bars(n: Needs) {
-  const el = $('bars'), all = read('all bars') === 'on'
+  const el = $('bars'), all = isPhone() || read('all bars') === 'on', happy = $('happy').querySelector('b')!
   shown = n
+  happy.style.width = `${Math.round(n.happy)}%`; happy.style.background = colourOf(n.happy)
   if ($('more').textContent !== (all ? 'Fewer' : 'More')) { $('more').textContent = all ? 'Fewer' : 'More'; $('more').setAttribute('aria-label', all ? 'Fewer bars' : 'More bars') }
   if (!el.children.length) for (const [, name] of BARS) {
     const dt = document.createElement('dt'), dd = document.createElement('dd')
@@ -385,7 +388,7 @@ function bars(n: Needs) {
     dt.hidden = dd.hidden = !all && v >= LOW && !FIRST.includes(key)
     dd.setAttribute('aria-valuenow', String(v))
     fill.style.width = `${v}%`
-    fill.style.background = v < LOW ? '#e0633f' : v < 55 ? '#e3b04b' : '#8fbf5a'
+    fill.style.background = colourOf(v)
   })
 }
 
@@ -446,7 +449,7 @@ function how(v: View) {
 function panel(v: View, now: boolean) {
   const s = v.state, today = dayOf(v.now)
   document.title = `${$('name').textContent = $('whose').textContent = v.name} · Mindland`
-  $('doing').textContent = $('does').textContent = doing(s, sits(s, v.now))
+  writeDoes($('does'), $('doing').textContent = doing(s, sits(s, v.now)))
   work(s, v.now)
   $('is').hidden = !s.lastThought
   $('season').textContent = `It is ${seasonOf(Math.max(v.now, s.born), s)}. ${ageOf(s, v.now)}`
