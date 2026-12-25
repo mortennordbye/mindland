@@ -4,7 +4,7 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
-import { begun } from '../src/server/begun.ts'
+import { begun, coverSays } from '../src/server/begun.ts'
 import { KNOWS_MAKING, MAKING } from '../src/server/knows.ts'
 import { FACTS } from '../src/server/mind.ts'
 import type { Try } from '../src/server/trying.ts'
@@ -44,9 +44,9 @@ test('what he began is told with what stands, what is open and what he does not 
   const at = { x: s.x, z: s.z + 1, turn: 0 }, site = 's1'
   thing(w, 'frame', at, { site })
   const was = structuredClone(s), [open] = begun(s, now)
-  assert.equal(open, 'Your shelter is not done. The row of leaning sticks stands. Nothing lies on the sticks yet, and rain and wind come through. A cover is missing. It takes reeds, long grass, ferns or bark. You have no reeds, long grass, ferns or bark here.')
+  assert.equal(open, 'Your shelter is a row of leaning sticks, and rain and wind come through. No cover lies on them. It takes reeds, long grass, ferns or bark. You have no reeds, long grass, ferns or bark here.')
   assert.deepEqual(s, was, 'it changes nothing')
-  assert.match(w.describe(), /A cover is missing/)
+  assert.match(w.describe(), /No cover lies on them/)
   heap(w, { reed: 4 }); assert.match(begun(s, now)[0]!, /What you have here is a part of that\.$/)
   heap(w, { fern: 12 }); assert.match(begun(s, now)[0]!, /What you have here is enough for that\.$/)
   thing(w, 'cover', at, { site }); assert.deepEqual(begun(s, now), [], 'a whole shelter of ferns is done')
@@ -253,7 +253,7 @@ test('one who only reads what he knows and what the world says gets to a house w
   assert.equal(act({ action: 'cut', things: ['1 stick'], idea: point! }), 'digging stick')
 
   /** Reads what the world says of his work, brings what is named until it says "enough", and does it. */
-  const told = (line: string) => w.describe().split('\n').find(l => l.startsWith(line) && /is not (done|a whole)/.test(l)) ?? ''
+  const told = (line: string) => w.describe().split('\n').find(l => l.startsWith(line) && /is not (done|a whole)|No cover lies/.test(l)) ?? ''
   const goOn = (line: string, action: string, idea: string) => {
     for (let i = 0; i < 40; i++) {
       const says = told(line)
@@ -267,7 +267,7 @@ test('one who only reads what he knows and what the world says gets to a house w
   knows(/Sticks that lean need a long, strong pole or log at the top/); bring('pole'); bring('stick', 3)
   assert.equal(act({ action: 'lean', things: here(), idea: 'sticks that lean on a strong pole' }), 'frame')
   for (let i = 0; i < 6 && /The row of leaning sticks is/.test(w.describe()); i++) goOn('Your shelter', 'lean', 'more leaning sticks')
-  for (let i = 0; i < 6 && /Your shelter is not done/.test(w.describe()); i++) goOn('Your shelter', 'spread', 'a thick cover on the sticks')
+  for (let i = 0; i < 6 && /Your shelter is (not done|a row)/.test(w.describe()); i++) goOn('Your shelter', 'spread', 'a thick cover on the sticks')
   const home = homesOf(w.state.built)[0]!; assert(partOf(home, 'cover')?.left === 0, w.describe()); const roofAt = (w.now() - start) / HOUR
   w.state.heaps = []
 
@@ -312,4 +312,19 @@ test('fire on dry grass that still grows: he sees that he has not taken it', t =
   heap(w, { stick: 2 })
   const says = w.making.tries.attempt({ action: 'rub', things: ['2 sticks'], on: 'dry long grass', idea: 'a spark to start a fire' })
   assert.match(says, /There is nothing fine that catches it\. .* within reach, and you have not taken/)
+})
+
+test('wood on a fire under his cover: he hears how close the flames are before they take it, and then that no cover is there', t => {
+  const w = world(t), s = w.state, h = shelter(w), f = fire(w); Object.assign(s, { x: h.x, z: h.z, heading: 0 }); s.fires = [{ ...f, x: h.x, z: h.z + 0.3 }]; heap(w, { stick: 6 })
+  const feed = (what = '2 sticks') => w.making.tries.attempt({ action: 'burn', things: [what], on: 'fire' }), cover = () => w.state.built.some(b => b.what === 'cover'), CLOSE = /went into the fire\. It grows\. The flames are close under the leaves of your roof\./
+  assert.match(feed(), CLOSE); assert(cover(), 'he hears it while the cover is whole'); assert.equal(s.activity.kind, 'try')
+  settle(t, w); assert(!cover()); assert.match(w.state.news.join(' '), /The whole cover burned in a moment/)
+  const [says] = begun(w.state, w.now()); plain(says!); assert.match(says!, /^Your shelter is a row of leaning sticks, and rain and wind come through\. No cover lies on them\./); assert.doesNotMatch(says!, /yet|not done/); assert.match(coverSays(homesOf(w.state.built)[0]!), /^No cover lies on the sticks, and/)
+  const again = feed(); assert.match(again, /went into the fire/); assert.doesNotMatch(again, /your roof/, 'no roof is over it any more')
+})
+
+test('a small thing that flares up under the cover gives the same sight first', t => {
+  const w = world(t), h = shelter(w), f = fire(w); Object.assign(w.state, { x: h.x, z: h.z, heading: 0 }); w.state.fires = [{ ...f, x: h.x, z: h.z + 0.3 }]; heap(w, { grass: 1 })
+  assert.match(w.making.tries.attempt({ action: 'burn', things: ['1 long grass'], on: 'fire' }), /as before\. The flames are close under the leaves of your roof\.$/)
+  settle(t, w); assert(!w.state.built.some(b => b.what === 'cover'))
 })

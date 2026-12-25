@@ -1027,7 +1027,7 @@ export class Trying {
       if (!fuel) return 'The fire is as large as it gets. More wood only rolls off it, and you keep it.'
       this.#use(burn); this.#do('burn', 0.08, { fire: { id: fire.id, x: fire.x, z: fire.z, hours: fuel }, event: 'Put wood on the fire', skill: 'making fire', much: 0.01 })
       const put_ = big(list(Object.entries(burn).map(([k, n]) => some(n, k))))
-      return fuel < 0.3 ? `${put_} burned up at once with a high flame. Then the fire is as before.` : `${put_} went into the fire. It grows.${Object.entries(all).some(([k, n]) => n > (burn[k] ?? 0)) ? ' You keep the rest.' : ''}`
+      return fuel < 0.3 ? `${put_} burned up at once with a high flame. Then the fire is as before.${this.#close(fire)}` : `${put_} went into the fire. It grows.${this.#close(fire)}${Object.entries(all).some(([k, n]) => n > (burn[k] ?? 0)) ? ' You keep the rest.' : ''}`
     }
     const warm = fire && now - fire.until < 3 * HOUR, wet = (k: string) => { const b = this.#batches(k); return b.length ? Math.min(...b.map(o => o.wet)) : 0 }, fine = kinds.filter(k => stuff(k).tinder), dry = 1 - (fine.length ? Math.min(...fine.map(wet)) : Math.min(1, ...kinds.map(wet)))
     const rain = rainAt(now, s) * e.rain, skill = this.#skill('making fire'), at = fire ?? this.#spot()
@@ -1039,9 +1039,13 @@ export class Trying {
     const id = fire?.id
     this.#do(act, LIGHT.lit, { fire: { ...(id && { id }), x: at.x, z: at.z, hours: Math.max(0.15, fuel) }, event: 'Made a fire', skill: 'making fire', much: 0.14 })
     if (!warm) this.#learn('fire', act, kinds)
-    return `${warm ? 'Under the ash it is still red. A flame comes up' : act === 'hit' ? 'A spark falls into the fine stuff and stays there, red. You blow, and a flame comes up' : 'The wood smokes, and a red point falls down. You blow, and a flame comes up'}.${fuel < 0.6 ? ' It is small, and it will not find much more to eat.' : ' The fire burns, and it is warm.'}${e.home?.kind === 'shelter' ? ' The flames are close under the leaves of your roof.' : ''}`
+    return `${warm ? 'Under the ash it is still red. A flame comes up' : act === 'hit' ? 'A spark falls into the fine stuff and stays there, red. You blow, and a flame comes up' : 'The wood smokes, and a red point falls down. You blow, and a flame comes up'}.${fuel < 0.6 ? ' It is small, and it will not find much more to eat.' : ' The fire burns, and it is warm.'}${this.#close(at)}`
   }
   get fires() { return this.#s.fires }
+  /** The cover of a shelter that a fire there takes. */
+  #catches(at: { x: number; z: number }) { const h = homeAt(this.#s.built, at.x, at.z, 0.35), c = h?.kind === 'shelter' ? partOf(h, 'cover') : undefined; return c && stuff(c.mix.cover!.of).burns ? c : undefined }
+  /** He sees it before the flames take it: that is when the work with the fire is over. */
+  #close(at: { x: number; z: number }) { return this.#catches(at) ? ' The flames are close under the leaves of your roof.' : '' }
   /** A free spot in front of him, for a fire. */
   #spot(): { x: number; z: number } | undefined {
     const s = this.#s
@@ -1384,8 +1388,8 @@ export class Trying {
   #danger(at: { x: number; z: number }) {
     const s = this.#s, home = homeAt(s.built, at.x, at.z, 0.35)
     if (!home) return
-    const cover = partOf(home, 'cover'), floor = partOf(home, 'floor'), wood = floor && stuff(Object.values(floor.mix)[0]!.of).burns && done(floor) > 0.3, stones = this.heaps().some(h => (h.has.stone?.n ?? 0) + (h.has['flat stone']?.n ?? 0) >= 4)
-    if (home.kind === 'shelter' && cover && stuff(cover.mix.cover!.of).burns) {
+    const cover = this.#catches(at), floor = partOf(home, 'floor'), wood = floor && stuff(Object.values(floor.mix)[0]!.of).burns && done(floor) > 0.3, stones = this.heaps().some(h => (h.has.stone?.n ?? 0) + (h.has['flat stone']?.n ?? 0) >= 4)
+    if (cover) {
       s.built = s.built.filter(b => b !== cover).map(b => (b.site === home.id ? { ...b, wear: Math.min(0.95, b.wear + 0.35) } : b))
       s.body.hurt = Math.min(1, s.body.hurt + 0.3); s.body.calm = Math.max(0, s.body.calm - 35); this.#b.touch(-12)
       s.news = [...s.news, `The ${cover.mix.cover!.of} over the fire caught the flames. The whole cover burned in a moment, and you ran out. Your fur smells of smoke, and one paw is burned.`].slice(-6)
