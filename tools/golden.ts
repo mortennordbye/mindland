@@ -88,7 +88,9 @@ if (import.meta.main) {
     if (!ref || ref.startsWith('-')) { console.error('Use: node tools/golden.ts [ref=public/main]'); process.exit(1) }
     const dir = mkdtempSync(join(tmpdir(), 'golden-old-')), git = (...a: string[]) => execFileSync('git', a, { cwd: root, maxBuffer: 1e9 })
     try {
-      const commit = git('rev-parse', '--short', `${ref}^{commit}`).toString().trim()
+      // The commit of a branch that was merged as one is in no branch any more. GitHub still gives it by its full name.
+      if (/^[0-9a-f]{40}$/.test(ref)) try { git('cat-file', '-e', `${ref}^{commit}`) } catch { git('fetch', '-q', '--depth', '1', 'origin', ref) }
+      const commit = git('rev-parse', `${ref}^{commit}`).toString().trim()
       execFileSync('tar', ['-x', '-C', dir], { input: git('archive', commit, 'src', 'tools', 'package.json', 'tsconfig.json') })
       symlinkSync(realpathSync(join(root, 'node_modules')), join(dir, 'node_modules'))
       mkdirSync(join(dir, 'tools'), { recursive: true })
@@ -101,7 +103,7 @@ if (import.meta.main) {
       const refuses = wayBack(dir, join(dir, 'back'))
       const all = JSON.parse(readFileSync(file, 'utf8')) as Record<string, Tape>
       writeFileSync(GOLDEN, `${JSON.stringify({ commit, version: VERSION, refuses, lives: Object.fromEntries(Object.entries(all).map(([k, v]) => [k, { requests: v.requests.join(' '), files: v.files }])) }, null, 1)}\n`)
-      for (const [k, v] of Object.entries(all)) console.log(`${k}: ${v.requests.length} requests, ${Object.keys(v.files).length} files, from ${commit}`)
+      for (const [k, v] of Object.entries(all)) console.log(`${k}: ${v.requests.length} requests, ${Object.keys(v.files).length} files, from ${commit.slice(0, 7)}`)
       console.log(refuses ? `The old program refuses version ${VERSION}, and the copy from before the change brings all of him back: ${refuses}` : 'Both know the same form of his files.')
     } finally { rmSync(dir, { recursive: true, force: true }) }
   }
