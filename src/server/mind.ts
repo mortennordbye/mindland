@@ -2,8 +2,10 @@ import { HAND_MARKS } from '../shared/hand.ts'
 import type Anthropic from '@anthropic-ai/sdk'
 import { knownPlaces, placesFrom } from '../shared/seen.ts'
 import { isCalled } from '../shared/names.ts'
-import { dayNumber, HOUR, hourOf, MINUTE, timeWords } from '../shared/clock.ts'
-import { COLOURS, feelingOf, funAt, needs, PAPER, type Stroke } from '../shared/state.ts'
+import { DAY, dayNumber, HOUR, hourOf, MINUTE, timeWords } from '../shared/clock.ts'
+import { COLOURS, feelingOf, funAt, needs, PAPER, type State, type Stroke } from '../shared/state.ts'
+import { grows } from '../shared/grow.ts'
+import { BAD_TIME } from '../shared/need.ts'
 import { deeds, isDeed, isSpeech } from '../shared/speech.ts'
 import { rainAt, sunAt } from '../shared/seasons.ts'
 import { ahead, aheadWords, without } from './ahead.ts'
@@ -20,10 +22,12 @@ import { alike, words as wordsIn, type Memory } from './memory.ts'
 import { canBeWrong, onlyDreamt, THOUGHT, UNCLEAR, WHOLE } from './night.ts'
 import { sayable } from './grown.ts'
 import { cleanName, cleanWords, cut, saidLine, whole, type Speech } from './speech.ts'
+import { dayGone, gapAfter, notHis, STOPPED, stopsChain, type Last } from './pace.ts'
 import { fromPaws, paws, stays as staysOpen } from './today.ts'
 import { outcomes, TalkFile, type Held } from './talk.ts'
 import { unsaved } from './keep.ts'
-import { MOST_OPEN, MOST_STEPS, type Wish } from './wishes.ts'
+import { LOOK_AFTER, lookAfter } from './usual.ts'
+import { aboutNeed, eachOf, MOST_OPEN, MOST_STEPS, nextOf, NO_ROOM_EACH, type Wish } from './wishes.ts'
 import { LATER_TOOLS, make, MAKING_TOOLS, toolsNow, Unclear, unclear } from './making-tools.ts'
 import type { World } from './world.ts'
 
@@ -71,9 +75,11 @@ const HEAD = 'in_your_head'
 const thinking = (all: Anthropic.Tool[]): Anthropic.Tool[] => all.map(t => (INSIDE.has(t.name) || t.name === 'say' || t.name === 'sing' ? t : { ...t, input_schema: { ...t.input_schema, properties: { [HEAD]: text('What is in your head while you do it: a smell, a picture, a feeling, a memory, a question, half a sentence.'), ...(t.input_schema.properties as object) }, required: [HEAD, ...(t.input_schema.required ?? [])] } }))
 // With his drive he can also give up a step, and keep the reason of what is over.
 const WITH_DRIVE = TOOLS.map(t => (t.name === 'change_wish' ? { ...t, input_schema: { ...t.input_schema, properties: { ...(t.input_schema.properties as object), gave_up: list('The numbers of the steps that you gave up.', 'number'), why: text('Why it is done, given up or over, or what you found out on the way.') } } } : t))
+/** With "needs" he can want something for each day. */
+const FOR_EACH = WITH_DRIVE.map(t => (t.name === 'wish' ? { ...t, input_schema: { ...t.input_schema, properties: { ...(t.input_schema.properties as object), when: text('When it comes back to you: a time (this evening, tomorrow morning, each morning), a place, or the name of a person who speaks.') } } } : t))
 export const ALL_TOOLS = thinking([...TOOLS, ...THOUGHTS, ...DIARY, ...LATER_TOOLS])
 /** What he can do now. A new thing that he has can bring a new one. */
-export const toolsFor = (w: World) => thinking([...(w.grown.drives ? WITH_DRIVE : TOOLS), ...(w.making.pages.all.length ? DIARY : THOUGHTS), ...toolsNow(w)])
+export const toolsFor = (w: World) => thinking([...(w.grown.needs ? FOR_EACH : w.grown.drives ? WITH_DRIVE : TOOLS), ...(w.grown.ties?.all.some(t => t.usual?.length) ? [LOOK_AFTER] : []), ...(w.making.pages.all.length ? DIARY : THOUGHTS), ...toolsNow(w)])
 
 /** Checks a drawing from the mind. The window draws it, so only known colours and real numbers go through. */
 function lines(v: unknown, has: string[]): Stroke[] {
@@ -94,6 +100,8 @@ export type Options = { world: World; client: Client; purse: Purse; see: () => P
 const YEAR_GOES = ' The year goes round: spring, summer, autumn, winter, and then spring again. In winter it is cold, snow lies on the ground, and almost nothing grows.'
 /** What is true about what reaches him. Not an instruction. */
 export const FACTS = ' You have the body of a raccoon, with dark grey fur, a ringed tail and paws that feel every small thing. You walk on two legs, you think and speak, and your paws can hold and make things. You live outside, between trees, grass and water. Your body needs water, food, warmth and sleep. Your days are your own. What reaches you is what you see, hear, smell, feel and remember yourself, and somebody else speaks only where it says so. What you do not say out loud is only a thought. It makes no sound, and nobody waits for it.' + YEAR_GOES + KNOWS + KNOWS_MAKING
+/** True at all times. He hears it only with "pace", where a row of acts stops when something comes between. */
+export const IN_A_ROW = ' In one moment you can do some things one after the other.'
 /** How Claude is asked. A new try is only for live(): it waits longer each time, and the purse counts each one. */
 export const CONTACT = { timeout: 120_000, maxRetries: 0 }
 const AGAIN = [5, 15, 30].map(m => m * 60_000) // after a dream that failed, so long until the next try. These are minutes outside
@@ -140,10 +148,12 @@ export const NIGHT = {
     },
   },
 }
+/** The same with "needs": a wish of the night can have its time. */
+export const NIGHT_EACH = { ...NIGHT, properties: { ...NIGHT.properties, wishes: { ...NIGHT.properties.wishes, items: { ...NIGHT.properties.wishes.items, properties: { ...NIGHT.properties.wishes.items.properties, when: text('When it comes back to you, or each morning or each evening for what you want to do each day.') } } } } }
 // What the animals, the seasons and the letters leave in him.
 const WILD_MARKS: [RegExp, number][] = [[/^Something new lies/, 0.35], [/comes through the grass|sits down beside you|^Named the|^Saw .*(fly off|bring|the place of|young|asleep in|run away)/, 0.5], [/^Saw (a|the) |^(Climbed up to|Shook the tree)/, 0.35], [/ate the fruit|rolled up into a ball|^A rainbow|^Snow falls/, 0.4], [/^It is (spring|summer|autumn|winter)|^The full moon|jumps out of the water/, 0.25], [/^The grass is white and stiff|^The dark comes earlier|^Your breath stands white|^Many leaves have fallen|^There are fewer/, 0.4]]
 // What happens to him without a choice becomes a memory by itself.
-const MARKS: [RegExp, number][] = [...HAND_MARKS, [/^Was almost dead/, 1], [/^Was in danger from/, 0.9], [/^Was (out of danger|alive and out)/, 0.7], [/^Drew a picture/, 0.45], [/^Was well after eating/, 0.55], [/^Became ill|burned|^Got a small wound/, 0.5], [/^Found out how/, 0.55], [/^(Found out that|The dam broke|The tower of stones fell|Found the .+ again that the water took)/, 0.4], [/^(Came to|Opened an old|Broke an old|Found (something|an iron key|a piece of a plate)|Dug something|Got an axe head)/, 0.6], [/^(Saw (smoke|old cuts|footprints|feathers|new flowers)|Put the pieces of a plate|Put strange seeds|Knocked on a standing|Left the print|Played on a wooden)/, 0.4], [/^Planted/, 0.3], [/^Built/, 0.45], [/^Made a fire/, 0.35], [/^Cooked/, 0.25], [/^A mailbox/, 0.5], [/^Went behind a tree/, 0.1], ...WILD_MARKS, [/^Fell asleep on the ground/, 0.25]]
+const MARKS: [RegExp, number][] = [...HAND_MARKS, [/^Was \w+ until it hurt/, 0.7], [/^Was almost dead/, 1], [/^Was in danger from/, 0.9], [/^Was (out of danger|alive and out)/, 0.7], [/^Drew a picture/, 0.45], [/^Was well after eating/, 0.55], [/^Became ill|burned|^Got a small wound/, 0.5], [/^Found out how/, 0.55], [/^(Found out that|The dam broke|The tower of stones fell|Found the .+ again that the water took)/, 0.4], [/^(Came to|Opened an old|Broke an old|Found (something|an iron key|a piece of a plate)|Dug something|Got an axe head)/, 0.6], [/^(Saw (smoke|old cuts|footprints|feathers|new flowers)|Put the pieces of a plate|Put strange seeds|Knocked on a standing|Left the print|Played on a wooden)/, 0.4], [/^Planted/, 0.3], [/^Built/, 0.45], [/^Made a fire/, 0.35], [/^Cooked/, 0.25], [/^A mailbox/, 0.5], [/^Went behind a tree/, 0.1], ...WILD_MARKS, [/^Fell asleep on the ground/, 0.25]]
 // How near death was, he does not forget.
 const DEEP = /^Was (almost dead|in danger from|alive and out of danger)/
 // What each day has: what he did and what he noticed. Not how he got up and lay down, and not what he said or wrote, because that stands in other places.
@@ -202,6 +212,10 @@ export class Mind {
   #planned = 0 // when he last saw his plan, or wrote it
   #tries = 0 // thoughts in a row in which something did not work, and nothing was made
   #dreaming = false
+  #last: Last | undefined // what the last thought came to, for the rest after it. Only with "pace"
+  #still = 0 // looks in a row with nothing new in them
+  #fresh = 0 // new lines in this look
+  #ahead: number | undefined // his last thought stands in the future, because a clock was put back. Then the rest counts from here
   #kept: number[] = [] // what he kept on purpose in this thought
   #inner: Inner
   #night = { start: 0, paid: 0, failed: 0, next: 0 } // the tries to dream in this sleep
@@ -245,7 +259,7 @@ export class Mind {
     this.#mist.told = this.#lines.has(MIST) // he still thinks so
   }
 
-  get system() { const { name } = this.#o.world.state; return `${name ? `Your name is ${name}. ` : ''}You can do whatever you want.${FACTS}` }
+  get system() { const { name } = this.#o.world.state; return `${name ? `Your name is ${name}. ` : ''}You can do whatever you want.${FACTS}${grows('pace') ? IN_A_ROW : ''}` }
 
   /** After a sleep his day is sorted, also when the program was off in the night. The log keeps what became of each moment. */
   #sort() {
@@ -352,34 +366,43 @@ export class Mind {
     if (strength || SMALL.test(text)) this.#told.add(memory.keep({ ...this.#here(), text, kind: strength ? 'happened' : 'small', strength: strength ?? 0.1, held: true, ...(isDeed(DEEP, text) && { deep: true as const }) }).id)
     if (fromPaws(text)) this.#o.world.grown.drives?.made(text, this.#o.world.now())
     this.#sort()
-    if (!speech && BY_ITSELF.test(text)) journal.write({ ...this.#here(), kind: 'event', text })
+    if (!speech && (BY_ITSELF.test(text) || BAD_TIME.test(text))) journal.write({ ...this.#here(), kind: 'event', text })
   }
 
   /** What he wants, when it fits: all of it at a start and in the morning, else what belongs to this moment, or one now and then. */
   #wanted(first: boolean, names: string[], place: string): string[] {
     const { world, memory: { wishes } } = this.#o, now = world.now(), { born } = world.state, today = dayNumber(born, now)
-    const due = wishes.now(now, names, place, world.state), out = due.map(w => `This is a moment that you meant for a wish of yours: ${wishes.say(w, born)}`)
-    this.#then.push(() => wishes.came(due, now, names))
-    if (first || (today !== this.#day && hourOf(now) >= 5)) {
-      this.#day = today
-      const all = wishes.open
-      this.#then.push(() => wishes.came(all, now))
+    const { needs } = world.grown, quiet = !!needs?.quiet, may = (w: Wish) => !quiet || needs!.stays(w.text) // when it hurts, only what is about the pain. The rest waits for its next moment
+    const was = (w: Wish) => world.habits.kept(w.id, w.came ?? now), over = needs && !quiet ? wishes.letGo(now, was) : undefined
+    const all = wishes.now(now, names, place, world.state, w => (needs ? world.habits.kept(w.id, now) || this.#saw(w, now) : undefined)).filter(w => w !== over?.wish), daily = needs ? all.filter(w => w.each && may(w)).slice(0, 1) : [] // one of his routines in a thought, and only when there is room for it
+    const says = over?.says ?? (daily[0] && wishes.sayEach(daily[0], now)), room = !!says && (world.hears?.(says) ?? true), due = needs ? [...all.filter(w => !w.each && may(w)), ...(room && !over ? daily : [])] : all
+    const out = [...(room ? [says] : []), ...due.filter(w => !needs || !w.each).map(w => `This is a moment that you meant for a wish of yours: ${wishes.say(w, born)}`)]
+    if (room && over) this.#then.push(() => { wishes.plainAgain(over.wish); this.#means() })
+    this.#then.push(() => wishes.came(due, now, all.every(may) ? names : [], needs && was)) // what waits for this person still can come in this visit
+    if (first || (!quiet && today !== this.#day && hourOf(now) >= 5)) {
+      this.#day = quiet ? 0 : today // all of it comes when the pain is over
+      const all = wishes.open.filter(may)
+      this.#then.push(() => wishes.came(needs ? all.filter(w => !w.each) : all, now)) // the hour of a routine has not come to him because it stands in this list
       return all.length ? [...out, `What you want:\n${all.map(w => wishes.say(w, born)).join('\n')}`] : out
     }
-    const one = out.length ? undefined : wishes.passing(now)
+    const one = out.length || quiet ? undefined : wishes.passing(now)
     if (one) this.#then.push(() => wishes.came([one], now))
     return one ? [`A wish of yours comes to your mind: ${wishes.say(one, born)}`] : out
   }
+  /** Has he seen how the thing of this routine stands since its hour today? Then nothing calls him there. */
+  #saw(w: Wish, now: number) { const { habits, grown } = this.#o.world, id = habits.meantBy(w.id)?.tie; return !!w.each && !!id && (grown.ties?.byId(id)?.seen ?? 0) >= nextOf(w.each, now) - DAY }
   /** The plan of the one thing that he works on, with what comes next in it, and what he has begun and does not see now. Only at a start and again after some hours, so that he does not only say it again and again. */
   #plan(first: boolean, sees: string[]): string[] {
-    const { world, memory: { wishes } } = this.#o, w = wishes.working, now = world.now()
-    if (!first && (!w || now - this.#planned < PLAN_AGAIN)) return []
+    const { world, memory: { wishes } } = this.#o, w = wishes.working, now = world.now(), { needs } = world.grown, stays = (t: string) => !needs?.quiet || needs.stays(t), about = !w || stays(w.text)
+    if (needs?.quiet && !(w && about) && !needs.plans(now)) return [] // it hurts, and this is not about the pain
+    if (!first && about && !needs?.relieved && (!w || now - this.#planned < PLAN_AGAIN)) return []
+    if (!about) this.#then.push(() => needs!.planCame(now))
     if (w && this.#lived !== undefined && wishes.untouched(w, this.#lived)) { // it does not hold him: only this fact is left of it
       this.#then.push(() => { this.#planned = now })
       return [`You have a plan for this wish, and you have not touched it for some days: ${w.text}`]
     }
     this.#then.push(() => { this.#planned = now })
-    const open = begun(world.state, now).filter(l => !sees.includes(l))
+    const open = begun(world.state, now).filter(l => !sees.includes(l) && stays(l))
     return [...(w ? [wishes.sayPlan(w)] : []), ...(open.length ? [`What you have begun:\n${open.join('\n')}`] : [])]
   }
   /** The time of his life, without the time in which nobody was there for him. Only with his drive: without it a plan keeps no time. */
@@ -387,7 +410,18 @@ export class Mind {
   /** With his drive the plan is before him in each thought, in few words, as long as something comes of it. planned: he sees all of it in this one. */
   #inShort(planned: boolean): string | undefined {
     const { wishes } = this.#o.memory, w = wishes.working, lived = this.#lived
-    return planned || !w || lived === undefined || wishes.untouched(w, lived) ? undefined : wishes.sayShort(w)
+    return planned || !w || lived === undefined || this.#o.world.grown.needs?.stays(w.text) === false || wishes.untouched(w, lived) ? undefined : wishes.sayShort(w)
+  }
+  /** Only with "needs". What he wants for each day and that names a thing of his is a routine from now on. A thing that he wants or plans something with is worth more to him. */
+  #means(w?: Wish) {
+    const { world, memory: { wishes } } = this.#o, { ties } = world.grown, now = world.now()
+    if (!ties) return
+    if (w?.is === 'open') {
+      const [it] = ties.named(world.state, w.text, now), steps = w.plan?.filter(p => !p.done && !p.gone) ?? []
+      if (steps.length) ties.named(world.state, steps.map(p => p.text).join('. '), now)
+      if (w.each && it) world.habits.means(w.id, w.each, it, now); else world.habits.meansNot(w.id)
+    }
+    world.habits.meansOnly(wishes.open.filter(o => o.each).map(o => o.id))
   }
   /** What he does with the plan of a wish, and what he is told about it. */
   #plans(w: Wish, { steps, done, gave_up, why, work_on }: ReturnType<typeof planIn>): string {
@@ -412,6 +446,7 @@ export class Mind {
     const { world, memory } = this.#o, now = world.now()
     const true_ = is === 'came true'
     memory.wishes.end(w, true_ ? 'done' : 'dropped', now, this.#lived === undefined ? undefined : why)
+    this.#means()
     if (true_ && now - w.at >= HOUR) world.cameTrue()
     this.#told.add(memory.keep({ ...this.#here(), text: `${is === 'let go' ? 'You let go of something you wanted' : `Something you wanted ${is}`}: ${w.text}`, kind: 'happened', strength: true_ ? 0.6 : 0.4, held: true }).id)
   }
@@ -451,9 +486,10 @@ export class Mind {
     // Only what he thought since his last night. All from before it comes back through his memory, or when he goes over his thoughts.
     const thoughts = first ? lately(s.diary, memory.last?.start ?? 0) : []
     for (const m of memory.moments) if (thoughts.some(e => e.at === m.at && THOUGHT.test(m.text))) this.#told.add(m.id)
-    const now = [...this.#inner.soften(world.describe(true), first || mist).split('\n'), ...(mist ? [MIST] : this.#mist.told ? [CLEAR] : [])], about: string[] = [], events = first ? s.events.filter(e => e.at >= (memory.last?.start ?? 0) && !this.#left.events.has(`${e.at} ${e.text}`) && !heard.some(h => h.at === e.at && saidLine(h) === e.text) && !(now.includes(e.text) && here.at - e.at < HOUR)).slice(-25).map(e => ({ at: e.at, text: e.text.replace(/^Heard a voice/, 'A voice said') })) : []
+    const now = [...this.#inner.soften(world.describe(true, memory.wishes.working?.text), first || mist).split('\n'), ...(mist ? [MIST] : this.#mist.told ? [CLEAR] : [])], about: string[] = [], events = first ? s.events.filter(e => e.at >= (memory.last?.start ?? 0) && !this.#left.events.has(`${e.at} ${e.text}`) && !heard.some(h => h.at === e.at && saidLine(h) === e.text) && !(now.includes(e.text) && here.at - e.at < HOUR)).slice(-25).map(e => ({ at: e.at, text: e.text.replace(/^Heard a voice/, 'A voice said') })) : []
     // Only what is new, and always what people say. Then what he smells, hears and feels on his skin.
-    const senses = this.#inner.sense(heard)
+    const pain = world.grown.needs?.worst, quiet = (pain?.step ?? 0) >= 3, afraid = pain?.step === 4 && !first && !heard.length, senses = this.#inner.sense(heard, quiet)
+    this.#fresh = now.filter(l => !/^It is day \d/.test(l) && !this.#lines.has(l)).length + senses.length
     let words = this.#inner.clock([...now.filter(l => /^It is day \d|(says|said): "/.test(l) || !this.#lines.has(l)), ...senses].join('\n'), first)
     this.#lines = new Set(now)
     // Who speaks, and what fits to them, to the place and to the last thing he said to himself, comes to mind.
@@ -465,12 +501,13 @@ export class Mind {
     }
     const last = this.#talk.at(-1), said = last?.role === 'assistant' && Array.isArray(last.content) ? last.content.map(b => (b.type === 'text' ? b.text : b.type === 'tool_use' ? thoughtIn(b.input) : '')).join(' ') : ''
     const spoken = heard.map(h => `${h.name} ${h.text}`), told = new Set([...heard.map(saidLine), ...events.map(e => e.text)])
-    const found = memory.recall([...spoken, ...spoken, here.place, world.held()?.name ?? '', said, this.#inner.scent].join(' '), here.place, here.mood, here.at, this.#told, heard.length ? 6 : first ? 5 : 2, heard.some(h => ASKS_HARM.test(h.text)) ? m => this.#inner.pull(m) + (HARM.test(m.text) ? 0.8 : 0) : this.#inner.pull).filter(m => !told.has(m.text) && !thoughts.some(e => alike(m.text, e.text)) && memory.say(m, s.born, here.at))
+    const found = memory.recall([...spoken, ...spoken, here.place, world.held()?.name ?? '', said, this.#inner.scent].join(' '), here.place, here.mood, here.at, this.#told, heard.length ? 6 : first ? 5 : afraid ? 12 : 2, heard.some(h => ASKS_HARM.test(h.text)) ? m => this.#inner.pull(m) + (HARM.test(m.text) ? 0.8 : 0) : this.#inner.pull).filter(m => !told.has(m.text) && !thoughts.some(e => alike(m.text, e.text)) && memory.say(m, s.born, here.at) && (!afraid || aboutNeed(m.text, pain.key))).slice(0, afraid ? 1 : undefined)
     const memories = found.map(m => memory.say(m, s.born, here.at)), planned = this.#plan(first, now), wanted = [...this.#wanted(first, [...new Set(heard.map(h => h.name))], here.place), ...planned], short = this.#inShort(planned.length > 0)
     for (const m of found) this.#told.add(m.id)
     if (heard.length) for (const m of memory.moments) if (told.has(m.text)) this.#told.add(m.id) // what somebody says now is no memory a moment later
     this.#then.push(() => { memory.came(found, here.at); if (found.some(m => m.mood >= 60 && people.all.some(p => p.visits > 1 && m.text.includes(p.name)))) world.thinksOf() })
-    const own = first || heard.length || wanted.length ? undefined : this.#inner.passing(here.place, this.#told)
+    const own = first || heard.length || wanted.length || quiet ? undefined : this.#inner.passing(here.place, this.#told)
+    this.#fresh += wanted.length + memories.length + (own ? 1 : 0)
     if (about.length) words += `\n${about.join('\n')}`
     // Of the day before the night he has only what the night made of it. What has no time any more, and what stayed from the dream, only comes to his mind.
     const night = first ? memory.yesterday(here.at, YESTERDAY).filter(m => !this.#told.has(m.id) && !told.has(m.text)) : [], clear = night.filter(m => m.kind !== 'night' && memory.worn(m, here.at) < UNCLEAR)
@@ -517,7 +554,7 @@ export class Mind {
     const { world, client, purse, journal, memory, dreams, model, long = true, bored = false } = this.#o
     if ((!long && !bored) || !dreams || dreams === model) return undefined
     const at = { state: world.state, now: world.now(), steps: () => journal.steps, heard }, { drives } = world.grown
-    const why = (long ? whyLong({ ...at, first, night: memory.last, woke: this.#woke, tries: this.#tries }) : undefined) ?? (bored && drives ? whyBored({ ...at, bored: drives.bored(funAt(world.state, at.now), at.now), plan: memory.wishes.working, lived: this.#lived! }) : undefined)
+    const why = (long ? whyLong({ ...at, first, night: memory.last, woke: this.#woke, tries: this.#tries }) : undefined) ?? (bored && drives && !world.grown.needs?.quiet ? whyBored({ ...at, bored: drives.bored(funAt(world.state, at.now), at.now), plan: memory.wishes.working, lived: this.#lived! }) : undefined)
     if (!why) return undefined
     // When he is bored, his own days stand before him too. They stay in the conversation when the answer is good. Else he was not told.
     const facts = why === 'bored' ? ahead({ world, memory, steps: journal.steps }) : undefined, last = body.messages.at(-1)!, next: Anthropic.MessageParam | undefined = facts?.length ? { role: 'user', content: [...(last.content as Anthropic.ContentBlockParam[]), { type: 'text' as const, text: aheadWords(facts) }] } : undefined
@@ -553,7 +590,7 @@ export class Mind {
     world.here() // his legs may be on the way
     this.#sort()
     if (this.#newDay || this.#at < this.#woke) { this.#newDay = false; this.#forget(this.#at >= Math.max(this.#woke, world.state.woke)) } // after a night it starts from what stayed. When the dream came late, he has done something since he woke
-    const first = !this.#talk.length, look = await this.#look()
+    const first = !this.#talk.length, look = await this.#look(), before = new Set(world.state.events)
     if (world.state.died) return // the look brings his body to now, and that can be his end
     if (first) this.#system = this.system
     const at = this.#at = world.now()
@@ -613,14 +650,26 @@ export class Mind {
     // An empty answer is not sent back.
     this.#talk.push(next, ...(empty ? [] : [{ role: 'assistant' as const, content: m.content }]))
     this.#save()
+    const quick = grows('pace'), step_ = () => world.grown.needs?.step ?? 0, acts: Last['acts'] = []
+    let came: string[] = [], stopped = false // what he did not make since this look, and whether the rest of the row waits
+    this.#still = this.#fresh ? 0 : this.#still + 1
     for (const [i, c] of calls.entries()) {
       if (over()) return
       const slept = world.state.activity.kind === 'sleep' // his body was faster than his mind
       await world.settled()
       if (over()) return
-      const had = new Set(world.state.events), body = world.state.activity, [content, ok, worked] = slept ? ['You fell asleep before you did it.', false, false] as const : this.#do(c.name, actIn(c.input)), from = world.now()
+      if (stopped) {
+        this.#results.push({ type: 'tool_result', tool_use_id: c.id, content: STOPPED, is_error: true })
+        Object.assign(did[i]!, { result: STOPPED, ok: false })
+        this.#save(); journal.write({ ...step, did }, i === calls.length - 1)
+        continue
+      }
+      const had = new Set(world.state.events), body = world.state.activity, was = step_(), start = world.now(), usual = c.name === LOOK_AFTER.name, [content, ok, worked] = slept ? ['You fell asleep before you did it.', false, false] as const : usual ? await this.#after(actIn(c.input)) : this.#do(c.name, actIn(c.input)), from = world.now()
+      if (over()) return
+      const { ties } = world.grown, a = world.state.activity, move = { name: c.name, input: actIn(c.input), ...(a !== body && a.kind === 'gather' && { n: a.many }) }
+      if (!slept && !usual) ties?.did(move, ok && worked, from)
       this.#results.push({ type: 'tool_result', tool_use_id: c.id, content, is_error: !ok })
-      Object.assign(did[i]!, { result: content, ok, begun: world.state.activity !== body && world.state.activity.kind !== 'idle' }) // for the log only
+      Object.assign(did[i]!, { result: content, ok, begun: usual ? worked : world.state.activity !== body && world.state.activity.kind !== 'idle' }) // for the log only
       if (content === UNSURE) unsure.add(i)
       if (ok && !worked) failed.add(i)
       // All is on disk before the body is done, so a restart in between loses nothing.
@@ -630,15 +679,21 @@ export class Mind {
       if (c.name === 'say' && ok) await world.clock.wait(4000)
       await world.settled()
       const short = this.#short(c.name, actIn(c.input), world.now() - from), news = deeds(world.state.events.filter(e => !had.has(e))).map(e => e.text), nothing = news.some(t => NOTHING_CAME.test(t))
-      if (ok && nothing && !unsure.has(i)) failed.add(i)
+      if (ok && nothing && !unsure.has(i)) { failed.add(i); ties?.did(move, false, world.now()) }
       if (this.#lived !== undefined && ok && !unsure.has(i)) this.#learns(c.name, actIn(c.input), content, news, failed.has(i))
       if (ok && short && !unsure.has(i)) { this.#results.at(-1)!.content = did[i]!.result = content.replace(/\.$/, ', but only for a short time.'); this.#save(); write() }
       const but = cut(did.flatMap((d, i) => (d.result && (!d.ok || failed.has(i)) ? [d.result] : [])).join(' '), 300)
       if (but && this.#kept.length) this.#o.memory.failed(this.#kept, but)
+      if (!quick) continue
+      const inside = INSIDE.has(c.name), act = { name: c.name, ok, worked: worked && !failed.has(i), took: world.now() - start } // what is only in his head breaks no row
+      acts.push(act)
+      came = notHis(world.state.events.filter(e => !before.has(e)).map(e => e.text))
+      stopped = stopsChain(inside ? { ok: true, worked: true } : act, came, was, step_())
     }
+    if (quick) this.#last = { at: world.now(), acts, news: came.length > 0, step: step_(), newLines: this.#fresh, still: this.#still }
     this.#inner.after(did.map((d, i) => (failed.has(i) || unsure.has(i) ? { ...d, done: false } : d)), step.self ?? [], this.#here().place)
     // A try is what he does with his paws, or a way that he wanted to go. What he makes ends the row, and what only keeps him alive changes nothing.
-    const tried = did.flatMap((d, i) => (!d.result || unsure.has(i) || INSIDE.has(d.name) || LOOKS.has(d.name) ? [] : [{ name: d.name, bad: !d.ok || failed.has(i) }]))
+    const tried = did.flatMap((d, i) => (!d.result || d.result === STOPPED || unsure.has(i) || INSIDE.has(d.name) || LOOKS.has(d.name) ? [] : [{ name: d.name, bad: !d.ok || failed.has(i) }]))
     if (tried.some(d => !d.bad && MAKES.has(d.name))) this.#tries = 0
     else if (tried.some(d => d.bad)) this.#tries++
     const stays = u.output_tokens - (long ? (u.output_tokens_details?.thinking_tokens ?? 0) : 0) // the long thinking itself is not read again
@@ -697,11 +752,11 @@ export class Mind {
       const doubted = no ? memory.recall(no, '', this.#here().mood, now, new Set(memory.moments.filter(m => m.at >= from || some.includes(m) || !canBeWrong(m) || this.#left.moments.has(m.id)).map(m => m.id)), DOUBTED) : []
       // Only what he thinks gets a number, so what happened and what must stay cannot be taken for wrong.
       const past = [...some, ...doubted].sort((a, b) => a.at - b.at), beliefs = past.filter(canBeWrong), old = past.map(m => `${canBeWrong(m) ? `${beliefs.indexOf(m) + 1}. ` : ''}${memory.say(m, s.born, now)}`), strongest = memory.day(a.start).filter(o => o.m.at >= from && o.m.kind !== 'small' && !this.#left.moments.has(o.m.id)).slice(0, STRONGEST).map(o => memory.textOf(o.m))
-      const wants = memory.wishes.open.map(w => memory.wishes.say(w, s.born)), work = memory.wishes.working, open = begun(s, now)
-      const words = [memory.self && `Who you are, in your own words:\n${memory.self}`, old.length && `Older memories:\n${old.join('\n')}`, wants.length && `What you want:\n${wants.join('\n')}`, work && memory.wishes.sayPlan(work), open.length && `What you have begun:\n${open.join('\n')}`, memory.tastes.words(), strongest.length > 0 && `The strongest of your day:\n${strongest.join('\n')}`, `Your day:\n${day.join('\n')}`, this.#hands(from), s.body.fear >= 25 && (s.body.fear >= 50 ? 'You fell asleep with a deep fear in you, and your heart still beats fast.' : 'You fell asleep uneasy.'), 'You are asleep. This was your day, and now you dream.'].filter(Boolean).join('\n\n')
+      const wants = memory.wishes.open.map(w => memory.wishes.say(w, s.born)), work = memory.wishes.working, open = begun(s, now), cares = world.grown.ties?.forNight(s, now) ?? [], felt = world.grown.needs?.forNight(from, now) ?? []
+      const words = [memory.self && `Who you are, in your own words:\n${memory.self}`, old.length && `Older memories:\n${old.join('\n')}`, wants.length && `What you want:\n${wants.join('\n')}`, work && memory.wishes.sayPlan(work), open.length && `What you have begun:\n${open.join('\n')}`, memory.tastes.words(), strongest.length > 0 && `The strongest of your day:\n${strongest.join('\n')}`, cares.length > 0 && `What you look after:\n${cares.join('\n')}`, felt.length > 0 && `How your body was today:\n${felt.join('\n')}`, `Your day:\n${day.join('\n')}`, this.#hands(from), s.body.fear >= 25 && (s.body.fear >= 50 ? 'You fell asleep with a deep fear in you, and your heart still beats fast.' : 'You fell asleep uneasy.'), 'You are asleep. This was your day, and now you dream.'].filter(Boolean).join('\n\n')
       const m = await client.messages.create({
         model, max_tokens: 8000, system: this.system, thinking: { type: 'adaptive', display: 'summarized' },
-        output_config: { effort: 'low', format: { type: 'json_schema', schema: NIGHT } }, messages: [{ role: 'user', content: words }],
+        output_config: { effort: 'low', format: { type: 'json_schema', schema: world.grown.needs ? NIGHT_EACH : NIGHT } }, messages: [{ role: 'user', content: words }],
       }).catch((e: unknown) => { this.#notRead(e, 'dream', [], past.map(m => m.id)); throw e })
       this.#wasRead('dream')
       const usd = priceOf(model, m.usage)
@@ -710,23 +765,25 @@ export class Mind {
       if (world.state.died || (world.state.back.at(-1)?.at ?? 0) > now) return
       if (m.stop_reason === 'refusal') this.#leaveOut([], past.map(m => m.id), ++this.#refused)
       if (m.stop_reason !== 'end_turn') throw new Error(`The dream ended with ${m.stop_reason}`)
-      const d = JSON.parse(m.content.flatMap(b => (b.type === 'text' ? [b.text] : [])).join('')) as { dream: string; stays: string[]; i_am: string; wishes?: { number: number; wish: string; is: string; steps?: { step: string; done: boolean }[]; work_on?: boolean }[]; no_longer_true?: { number: number; found: string }[] }
+      const d = JSON.parse(m.content.flatMap(b => (b.type === 'text' ? [b.text] : [])).join('')) as { dream: string; stays: string[]; i_am: string; wishes?: { number: number; wish: string; is: string; when?: string; steps?: { step: string; done: boolean }[]; work_on?: boolean }[]; no_longer_true?: { number: number; found: string }[] }
       const dream = cut(d.dream.trim(), 1500), i_am = cut(d.i_am.trim(), 1500), who = i_am.length * 5 < memory.self.length ? '' : i_am, awake = wordsIn([words, ...all.map(e => e.text)].join('\n')), dreamt = wordsIn(dream), stays = d.stays.map(t => cut(t.trim(), 300)).filter(t => t && !onlyDreamt(wordsIn(t), dreamt, awake)).slice(0, 8), here = this.#here()
       // First what ends, then what changes, then what is new: so there is room for it. A change of a wish that he does not have is a new one.
       const kinds = (d.wishes ?? []).slice(0, 2 * MOST_OPEN).map(n => (n.is === 'changed' && !memory.wishes.find(n.number) ? { ...n, is: 'new' } : n)), turn = (is: string) => ['changed', 'new'].indexOf(is)
-      const wishes = kinds.sort((a, b) => turn(a.is) - turn(b.is)).flatMap(({ number, wish, is, steps = [], work_on = false }) => {
+      const wishes = kinds.sort((a, b) => turn(a.is) - turn(b.is)).flatMap(({ number, wish, is, steps = [], work_on = false, when: words = '' }) => {
+        const when = world.grown.needs ? words.trim() : ''
         const plan = steps.map(p => ({ text: p.step, ...(p.done && { done: true as const }) })).filter(p => p.text.trim()), text = wish.trim() // a new one is new, whatever its number. But a plan can be for one that he has
-        const w = is === 'new' ? (plan.length ? memory.wishes.same(text) : undefined) : memory.wishes.find(number)
+        const w = is === 'new' ? (plan.length || when ? memory.wishes.same(text) : undefined) : memory.wishes.find(number)
         if (w && (is === 'came true' || is === 'could not be' || is === 'let go')) this.#end(w, is)
         else {
-          const other = w && text && text !== w.text, on = w ?? (is === 'new' && text && !memory.wishes.same(text) ? memory.wishes.add(text, '', now, s.born, s.away) : undefined)
-          if (!on || (w && !other && !plan.length && !work_on)) return []
-          if (w && other) memory.wishes.change(w, text, undefined, now, s.born, s.away)
+          const other = w && text && text !== w.text, on = w ?? (is === 'new' && text && !memory.wishes.same(text) ? memory.wishes.add(text, when, now, s.born, s.away) : undefined)
+          if (!on || (w && !other && !plan.length && !work_on && !when)) return []
+          if (w && (other || when)) memory.wishes.change(w, other ? text : undefined, when && !(eachOf(when) && !w.each && memory.wishes.full(when)) ? when : undefined, now, s.born, s.away)
           if (plan.length) memory.wishes.plan(on, plan, work_on || !memory.wishes.working, this.#lived)
           else if (work_on && on.plan) memory.wishes.workOn(on)
+          this.#means(on)
           if (plan.length) return [`A plan for "${on.text}": ${on.plan!.map(p => `${p.text}${p.done ? ' (done)' : ''}`).join('; ')}`]
         }
-        return [`${is === 'new' ? 'A new wish' : is === 'changed' ? 'A wish changed' : is === 'came true' ? 'A wish came true' : is === 'could not be' ? 'A wish could not be' : 'Let go of a wish'}: ${w?.text ?? text}`]
+        return [`${is === 'new' ? 'A new wish' : is === 'changed' ? 'A wish changed' : is === 'came true' ? 'A wish came true' : is === 'could not be' ? 'A wish could not be' : 'Let go of a wish'}: ${w?.text ?? text}${when && ` (${when})`}`]
       })
       // What he found instead must be from this day, and not from the dream.
       const today = wordsIn(all.map(e => e.text).join('\n')), wrong = (d.no_longer_true ?? []).flatMap(({ number, found }, i, l) => {
@@ -781,6 +838,23 @@ export class Mind {
     } finally { w.off('change', note) }
   }
 
+  /** His usual way with a thing of his, as one act: it goes on until it is over or something stops it. */
+  async #after({ thing }: Record<string, unknown>): Promise<[string, boolean, boolean]> {
+    const { world } = this.#o, { ties } = world.grown, was = world.state.activity
+    if (!ties) return [`You cannot do "${LOOK_AFTER.name}".`, false, false]
+    if (typeof thing !== 'string' || !thing.trim()) return [unclear('thing'), false, false]
+    try { const { says, worked } = await lookAfter(world, ties, thing.trim()); return [sayable(says), true, worked] } catch (e) { const [says, ok] = this.#broke(LOOK_AFTER.name, e, was); return [says, ok, ok] }
+  }
+  /** Nobody knows how much of the act he did. His body goes on with what it does now, and he is told only what is true in any case. */
+  #broke(name: string, e: unknown, was: State['activity']): [string, boolean] {
+    const w = this.#o.world
+    if (!faults.goOn) throw e
+    faults.count++
+    this.#trouble(`${BROKE} (${name})`, faultIn(e))
+    w.goesOn()
+    return w.state.activity !== was && w.state.activity.kind !== 'idle' ? [UNSURE, true] : [WENT_WRONG, false]
+  }
+
   #act(name: string, input: Record<string, unknown>): [string, boolean] {
     const w = this.#o.world, { memory } = this.#o, now = w.now(), { born } = w.state, was = w.state.activity
     const str = (k: string) => { const v = input[k]; if (typeof v !== 'string' || !v.trim()) throw new Unclear(unclear(k)); return v.trim() }
@@ -810,16 +884,19 @@ export class Mind {
         case 'wish': {
           // What his body needs now is stronger than an old wish, when there is no room for both.
           const text = str('wish'), when = or('when') ?? '', plan = planIn(input), had = memory.wishes.same(text)
-          const planned = (o: Wish) => { const p = this.#plans(o, plan); return p && ` ${p}` }
+          const planned = (o: Wish) => { const p = this.#plans(o, plan); this.#means(o); return p && ` ${p}` }, { needs: on } = w.grown, full = memory.wishes.full(when), each = !!on && !!eachOf(when)
+          if (had && each && !had.each && full) { result = NO_ROOM_EACH; break }
           if (had) { memory.wishes.add(text, when, now, born, w.state.away); result = `You carry this wish already. It is wish ${had.id}.${when ? ' It comes back to you at another moment now.' : ''}${planned(had)}`; break }
-          const old = memory.wishes.open.length >= MOST_OPEN ? memory.wishes.gives(text, needs(w.state, now)) : undefined
+          const old = full && !each ? memory.wishes.gives(text, needs(w.state, now)) : undefined
           if (old) this.#end(old, 'let go')
-          const a = memory.wishes.add(text, when, now, born, w.state.away); result = a ? `You want this now. It is wish ${a.id}.${old ? ` It is stronger than an older one, and that one goes: ${old.text}` : ''}${planned(a)}` : `You already carry ${MOST_OPEN} wishes. There is no room for one more.`; break }
+          const a = memory.wishes.add(text, when, now, born, w.state.away); result = a ? `You want this now. It is wish ${a.id}.${old ? ` It is stronger than an older one, and that one goes: ${old.text}` : ''}${planned(a)}` : each ? NO_ROOM_EACH : `You already carry ${on ? memory.wishes.open.length : MOST_OPEN} wishes. There is no room for one more.`; break }
         case 'change_wish': {
           const n = num('number'), a = memory.wishes.find(n), end = or('end'), text = or('wish'), when = or('when'), plan = planIn(input)
           if (!a) { result = `You have no wish ${n}.`; break }
+          if (w.grown.needs && when && eachOf(when) && !a.each && !end && memory.wishes.full(when)) { result = NO_ROOM_EACH; break }
           if (text || when) memory.wishes.change(a, text, when, now, born, w.state.away)
           const plans = this.#plans(a, plan)
+          this.#means(a)
           if (end) this.#end(a, end === 'came true' || end === 'could not be' ? end : 'let go', plan.why)
           result = end === 'came true' ? 'It came true.' : end === 'could not be' ? 'It could not be.' : end ? 'You let it go.' : text || when ? `Your wish is different now.${plans && ` ${plans}`}` : plans || 'Your wish is the same as before.'; break
         }
@@ -859,18 +936,22 @@ export class Mind {
       }
     } catch (e) {
       if (e instanceof Unclear) return [e.message, false]
-      if (!faults.goOn) throw e
-      // Nobody knows how much of it he did. His body goes on with what it does now, and he is told only what is true in any case.
-      faults.count++
-      this.#trouble(`${BROKE} (${name})`, faultIn(e))
-      w.goesOn()
-      return w.state.activity !== was && w.state.activity.kind !== 'idle' ? [UNSURE, true] : [WENT_WRONG, false]
+      return this.#broke(name, e, was)
     }
     return [sayable(result), true]
   }
 
   /** The rest between two thoughts. When somebody looks in, he thinks more often. He is not told about it. */
   get #gap() { const { world, gap, near = gap } = this.#o; return world.state.watched ? Math.min(gap, near) : gap }
+
+  /** So long until the next thought, in milliseconds outside. With "pace" the rest follows what the last thought came to, and the money of the day. A clock that was put back does not make him wait for days: what stands in the future counts as now. */
+  #wait(): number {
+    const { world, purse, gap, near = gap } = this.#o, now = world.now(), last = this.#last, { lastThought } = world.state
+    if (last && last.at > now) last.at = now
+    this.#ahead = (lastThought ?? 0) > now ? Math.min(this.#ahead ?? now, now) : undefined
+    const at = last?.at ?? this.#ahead ?? lastThought ?? 0
+    return at - now + (grows('pace') ? gapAfter(last, purse, dayGone(last ? at : now), { gap, near, watched: !!world.state.watched }) : this.#gap)
+  }
 
   /** Waits, but a voice ends the wait. So does somebody who begins to look in. */
   async #until(ms: number) {
@@ -883,7 +964,7 @@ export class Mind {
   }
 
   async live(signal?: AbortSignal): Promise<void> {
-    const { world, purse } = this.#o, left = () => { const gap = this.#gap; return Math.min(gap, (world.state.lastThought ?? 0) + gap - world.now()) } // a clock that was put back must not make him wait for days
+    const { world, purse } = this.#o
     while (!signal?.aborted) {
       await world.settled()
       if (world.state.died) return // no thought and no cost any more
@@ -896,13 +977,14 @@ export class Mind {
         world.rest((24 * 60 - h * 60 - m + 1) * (60_000 / MINUTE), true) // a rest counts minutes of his day
         continue
       }
-      const wait = left()
+      const wait = this.#wait()
       if (wait > 0) {
         await this.#until(wait)
         if (world.state.activity.kind !== 'idle' && !world.alone) continue // the body began something by itself
-        if (!world.state.unheard.length && left() > 0) continue // somebody began to look in, or went away
+        if (!world.state.unheard.length && this.#wait() > 0) continue // somebody began to look in, or went away
       }
       if (world.state.died) return
+      if (grows('pace') && world.habits.consider(true)) continue // his body does what it always does now, and the thought comes after it
       const began = world.now(), late = world.clock.after(SLOW, () => world.cannotAct('contact', began)) // a request can hang for long
       try {
         world.busy = true

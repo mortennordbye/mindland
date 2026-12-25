@@ -56,6 +56,9 @@ export function ahead({ world, memory, steps }: { world: World; memory: Memory; 
   say(mine.filter(k => STUFF[k] && !stuff(k).tool).map(plainOf), t => `This lies with you or in your heaps: ${t}.`)
   say(world.making.tries.known().split('; ').reverse().map(t => t.replace(/ \(.*$/, '')).filter(Boolean), t => `You found out how to make this: ${t}.`)
 
+  // ---- his way with his things, and what came of it. Only with "needs"
+  out.push(...(world.grown.ties?.facts(s, now) ?? []))
+
   // ---- what did not work, and why
   for (const o of (f.no ?? []).slice(-FEW)) out.push(`${o.what}, and it did not work. ${o.why}`)
 

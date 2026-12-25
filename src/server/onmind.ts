@@ -12,7 +12,7 @@ import { aboutNeed, type PlanStep, type Wish } from './wishes.ts'
 /** The most important of what goes on in him, all in his own words. next: what he will or wants to do. plan: only when he works on a wish with steps. */
 export type OnMind = { at: number; day: number; clock: string; feeling: string; thought: string; next: string; plan: { wish: string; steps: PlanStep[] } | null; wants: string[]
   // Only with "needs", and only for now, never for a moment of the past:
-  body?: { need: NeedKey; step: StepName; since: string }[] // the worst first. Empty when all is well. since: "since this morning"
+  body?: { need: NeedKey; step: StepName; since: string }[] // the worst first. Empty when all is well. since: "since this morning". Empty when nobody knows it
   waits?: string | null // "His plan waits: his belly hurts." Null when it does not hurt, and for a plan about that need
   looksAfter?: { name: string; gave: string; seen: string; unsure: boolean; routine: string }[] // THINGS at most. fewer when it hurts. gave: "Fed him two times." seen: "Last look this morning." routine: "a habit in the morning", "no routine yet"
   learned?: string[] // the last bad time of a need, for one day after it, and while the same need presses again
@@ -76,7 +76,7 @@ function cared({ state, now, needs, ties, habits }: Cares, w: Wish | undefined, 
   const past = [...needs?.episodes ?? []].sort((a, b) => b.to - a.to).filter((e, i, l) => l.findIndex(o => o.need === e.need) === i)
   return {
     ...(needs && {
-      body: all.map(n => ({ need: n.key, step: STEP_NAMES[n.step] as StepName, since: sinceWords(n.since, now) })),
+      body: all.map(n => ({ need: n.key, step: STEP_NAMES[n.step] as StepName, since: n.guess ? '' : sinceWords(n.since, now) })),
       waits: worst && about.length && !about.some(w => aboutNeed(w.text, worst.key)) ? `${w?.plan ? 'His plan waits' : 'What he wants must wait'}: ${HURTS[worst.key]}.` : null,
       learned: past.filter(e => now - e.to < DAY || all.some(n => n.key === e.need && n.step > 1)).map(episodeEvent).filter(Boolean).slice(0, LESSONS).map(t => `He ${t[0]!.toLowerCase()}${t.slice(1)}.`),
     }),

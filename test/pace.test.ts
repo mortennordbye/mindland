@@ -89,7 +89,7 @@ test('pace: a chain stops at what failed, at what he did not make and at a need 
 
 test('pace: what he did not make, of all that can happen', () => {
   const all = [...SHOWN, ...HIDDEN].map(o => o.split('|')[1] ?? o.split('|')[0]!.replaceAll('…', 'thing')), his = all.filter(e => !notHis([e]).length)
-  assert.deepEqual(his.filter(e => /^(Saw|The|A) /.test(e) || /fell to pieces|^Became|^Was /.test(e)).sort(), ['Saw a yellow slope far away', 'Saw new flowers open', 'Saw old cuts in a tree', 'Was alive and out of danger, after he was almost dead', 'Was healed by the guardian angel. He does not know it', 'Was out of danger', 'Was well after eating thing for the first time', 'Was well again'])
+  assert.deepEqual(his.filter(e => /^(Saw|The|A) /.test(e) || /fell to pieces|^Became|^Was /.test(e)).sort(), ['Saw a yellow slope far away', 'Saw new flowers open', 'Saw old cuts in a tree', 'Was alive and out of danger, after he was almost dead', 'Was healed by the guardian angel. He does not know it', 'Was hungry until it hurt, from the morning until the evening. Fish from the fish trap ended it', 'Was out of danger', 'Was well after eating thing for the first time', 'Was well again'])
   assert.deepEqual(all.filter(e => notHis([e]).length && !/^(Saw|The|A|Became|Was) |fell to pieces$/.test(e)), ['Found thing in a leaf', 'Got a small wound', 'Woke up all at once'], 'the leaf is a gift that lay there')
   assert.deepEqual(notHis(['Walked to the lake', 'Bo said: "Walked to the lake"', 'Said: "Saw a duck on the water"', STAR]), ['Bo said: "Walked to the lake"', STAR])
 })
