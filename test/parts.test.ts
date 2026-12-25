@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { globSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { near, partOf } from '../tools/parts.ts'
+import { near, partOf, READS } from '../tools/parts.ts'
 
 const root = join(import.meta.dirname, '..'), files = globSync('test/*.test.ts', { cwd: root }).sort()
 
@@ -24,4 +24,21 @@ test('a change finds the tests that import it, also through other files, and tho
   assert.deepEqual(reach('src/c.ts', 'docs/page.html'), ['test/c.test.ts', 'test/page.test.ts'])
   assert.deepEqual(reach('test/c.test.ts'), ['test/c.test.ts'])
   assert.deepEqual(reach('README.md'), [])
+})
+test('a file of another folder, or with a longer name, is another file', () => {
+  const all: Record<string, string> = { 'src/web/made.ts': '', 'src/shared/made.ts': '', 'src/web/home.ts': '', 'test/home.ts': '', 'test/shared.test.ts': "import '../src/shared/made.ts'\nimport './home.ts'", 'test/long.test.ts': "read('src/web/howmade.ts')", 'test/web.test.ts': "read(join(root, 'src/web/made.ts'))", 'test/alone.test.ts': "read(join(web, 'made.ts'))" }
+  const reach = (...f: string[]) => near(f, Object.keys(all), f => all[f]!)
+  assert.deepEqual(reach('src/web/made.ts'), ['test/web.test.ts', 'test/alone.test.ts']); assert.deepEqual(reach('src/shared/made.ts'), ['test/shared.test.ts', 'test/alone.test.ts'])
+  assert.deepEqual(reach('src/web/home.ts'), []); assert.deepEqual(reach('test/home.ts'), ['test/shared.test.ts'])
+})
+/** It lists a folder, and it has a string that is a folder or a pattern in src or tools, without the name of a file after it. */
+const listsCode = (text: string) => /\b(globSync|readdirSync|readdir|opendirSync|opendir|glob)\(/.test(text) && [...text.matchAll(/(['"`])((?:(?!\1)[^\\\n])*)\1(?!, ['"`][\w-]+\.\w+['"`])/g)].some(([, , t]) => /^(\.{1,2}\/)*(\{[\w,]*\b(src|tools)\b[\w,]*\}|src|tools)(\/[\w{},*-]*)*(\.ts)?$/.test(t!) && (!t!.endsWith('.ts') || t!.includes('*')))
+test('who reads a whole folder of the code is in the list, so a change in there finds it', () => {
+  const read = (f: string) => readFileSync(join(root, f), 'utf8'), all = globSync(['test/**/*.ts', 'tools/*.ts'], { cwd: root })
+  assert(listsCode("readdirSync(join(root, 'src/server'))") && listsCode("globSync('src/{web,shared}/*.ts')") && listsCode("globSync(['{src,test}/**'])") && listsCode("const dir = '../tools'; readdir(dir)"))
+  assert(!listsCode("readdirSync(dir); read('src/web/main.ts')") && !listsCode("read('src/server')") && !listsCode("readdirSync(dir); join(root, 'tools', 'new.ts')"))
+  assert.deepEqual(all.filter(f => !(f in READS) && listsCode(read(f))), [], 'say in READS in tools/parts.ts which folders it reads'); for (const f of Object.keys(READS)) assert(all.includes(f), `${f} is gone`)
+  const near_ = (f: string) => near([f], [...all, 'src/server/new.ts', 'src/web/new.ts'], f => (f.endsWith('/new.ts') ? '' : read(f)))
+  for (const f of ['care', 'docs', 'howmade', 'visible', 'speech', 'upgrade']) assert(near_('src/server/new.ts').includes(`test/${f}.test.ts`), f)
+  assert.deepEqual(near_('src/web/new.ts'), ['test/docs.test.ts', 'test/parts.test.ts'])
 })
