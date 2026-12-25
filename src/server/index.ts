@@ -71,7 +71,7 @@ if (env.ANTHROPIC_API_KEY && !thinks && !died()) console.log('There is a key, bu
 let purse = thinking ? new Purse(dir, limit) : undefined
 const name = () => world.state.name || 'The raccoon'
 const open = () => { const p = world.making.pages.open; return p && { title: p.title, at: p.changed } }
-const view = (): View => drawable({ now: world.now(), name: name(), state: world.state, cost: purse ? { today: purse.today, limit: purse.limit } : null, page: open(), ...world.ground })
+const view = (): View => drawable({ now: world.now(), name: name(), state: world.state, cost: purse ? { today: purse.today, limit: purse.limit } : null, page: open(), ...world.ground, ...world.next })
 const eyes = new Eyes(() => inside), // its own way in: visitors can take all places at the window
   memory = new Memory(dir), journal = new Journal(dir)
 const past = new Past(dir, () => { const { now, cost, ...kept } = view(); return kept }, v => outside({ ...v, now: 0, cost: null }), world) // it only looks at the world

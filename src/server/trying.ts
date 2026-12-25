@@ -20,6 +20,8 @@ import { covering, feedsIt, laidOn, meansOfFire, unwished } from '../shared/fire
 import { BEGUN, honest, sumOf, worthOf } from '../shared/laws.ts'
 import { lookOf, type Kind } from '../shared/matter.ts'
 import { FEEDS, MIXES, type Came, type Round } from './grown.ts'
+import { grows } from '../shared/grow.ts'
+import { swift } from '../shared/swift.ts'
 import { LONG_WORK, PIECE, SHAKES, slows } from '../shared/need.ts'
 import { samePlace } from '../shared/work.ts'
 import { dig, type Lie } from '../shared/deposits.ts'
@@ -499,6 +501,8 @@ export class Trying {
     if (src) return { what: src.what, n: src.n, take: n => { this.#b.face(src.at); this.#took(src.id, n, src.what) }, old: 0 }
   }
   eat(name = ''): string {
+    const crumb = name ? this.#b.grown?.by('learns', l => l.crumb(name)) : undefined
+    if (crumb !== undefined) return crumb
     const s = this.#s, now = this.#now, f = this.eatable(name)
     const own = !f && name ? stuffIn(name) : undefined
     if (own && !stuff(own).food && this.have()[own]) return `You bite on the ${plainOf(own)}. It is no food, and you spit it out.`
@@ -544,6 +548,7 @@ export class Trying {
     if (this.frail) r *= 0.6
     r *= 1 - 0.4 * oldness(s, now)
     if (!isLight(now, s) && !nearFire(s.fires, [s.x, s.z], now)) r *= 0.6
+    if (grows('swift')) r *= swift(s, { what, act: f.tool ?? f.by[0]!, stuff: Object.values(mix).flatMap(m => m.of ?? []) }, now).rate
     return r
   }
   get weak() { const b = this.#s.body; return b.food <= 0 || b.water <= 0 || b.health < LOW || b.warm < 15 }
@@ -597,6 +602,8 @@ export class Trying {
   }
 
   attempt(t: Try): string {
+    const { grown } = this.#b, mine = grown?.attempt(t) ?? (/^(taste|lick|nibble|bite)\b/i.test(t.action.trim()) ? grown?.by('learns', l => l.crumb([t.action, ...t.things].join(' '))) : undefined)
+    if (mine !== undefined) return mine
     const s = this.#s, was = s.activity, had = s.carry, says = this.#start(t), a = s.activity
     // To try what he never tried is a little joy in itself, whatever comes of it. The same again gives less and less.
     if (this.#b.grown?.drives && a !== was && a.kind === 'try') this.#b.enjoy('', JOY.attempt, `try ${a.act} ${[...new Set([...t.things, t.on ?? ''].map(o => parse(o)?.what).filter(o => o))].sort().join()}`)

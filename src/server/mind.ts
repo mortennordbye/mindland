@@ -408,8 +408,10 @@ export class Mind {
       return [`You have a plan for this wish, and you have not touched it for some days: ${w.text}`]
     }
     this.#then.push(() => { this.#planned = now })
+    const next = w?.plan?.find(s => !s.done && !s.gone)?.text, fact = next && !needs?.quiet ? world.grown.step(next, world.state, now) : undefined
+    if (fact) this.#then.push(fact.came)
     const open = begun(world.state, now).filter(l => !sees.includes(l) && stays(l))
-    return [...(w ? [wishes.sayPlan(w)] : []), ...(open.length ? [`What you have begun:\n${open.join('\n')}`] : [])]
+    return [...(w ? [wishes.sayPlan(w)] : []), ...(fact ? [fact.text] : []), ...(open.length ? [`What you have begun:\n${open.join('\n')}`] : [])]
   }
   /** What he told somebody that he will do. Not while somebody speaks, and with pain or fear it waits, as his plan does. */
   #promised(heard: boolean): string[] {
@@ -959,7 +961,7 @@ export class Mind {
         case 'water_plants': result = w.water(); break
         case 'draw': result = w.draw(str('title'), lines(input.lines, w.making.colours())); break
         case 'walk_softly_to': result = w.walkSoftly(thing(str('target'))); break
-        case 'look_at': result = w.repeats('look', w.lookAt(thing(str('target')))); break
+        case 'look_at': { const on = thing(str('target')); result = w.repeats('look', w.lookAt(on), '', on); break }
         case 'offer_food': result = w.offer(thing(str('animal'))); break
         case 'name_it': result = w.wild.nameIt(thing(str('animal')), str('name')); break
         case 'read_letter': result = this.#letter(); break

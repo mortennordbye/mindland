@@ -2,7 +2,7 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { ACTIONS, plainOf, STUFF, stuff, stuffIn, type Action, type Have } from '../shared/craft.ts'
-import { grows } from '../shared/grow.ts'
+import { grows, type Grow } from '../shared/grow.ts'
 import { heatOf, MOST_OF, type Law, type Question } from '../shared/laws.ts'
 import { HUES, LIMITS, type Kind, type Prop } from '../shared/matter.ts'
 import { does, partsIn } from '../shared/own.ts'
@@ -25,6 +25,22 @@ import { Ties } from './ties.ts'
 import { LawBook } from './lawbook.ts'
 import { knownOf, Matters } from './matters.ts'
 import { wallsOf, type Walls } from './walls.ts'
+import { Learns } from './learns.ts'
+import { Lore } from './lore.ts'
+import type { Body } from './making.ts'
+import { Other } from './other.ts'
+import { asked, type Lends, type Part } from './part.ts'
+import { Said } from './said.ts'
+import { Sprout } from './sprout.ts'
+import { Hangs } from './stores.ts'
+import { Swift } from './swift.ts'
+import { Trails } from './trails.ts'
+import type { Try } from './trying.ts'
+
+/** The parts with a voice of their own, see part.ts, in their order. */
+const PARTS = { hangs: Hangs, learns: Learns, lore: Lore, trails: Trails, sprout: Sprout, other: Other, swift: Swift } satisfies Partial<Record<Grow, new (l: Lends) => Part>>
+type Parts = { [K in keyof typeof PARTS]: InstanceType<(typeof PARTS)[K]> }
+const MOST_AT_ONCE = 20 // events that the parts themselves make in one pulse
 
 /** What is true round him now. fire: one burns beside him. wet: rain or snow falls on him. */
 export type Round = { fire: boolean; water: boolean; sun: number; light: boolean; wet: boolean }
@@ -117,7 +133,11 @@ export class Grown {
   readonly earth?: Earth
   judge: Judge | undefined
   #send: (what: 'kind' | 'law', it: Kind | Law) => void
-  constructor(dir: string, now: number, send: (what: 'kind' | 'law', it: Kind | Law) => void = () => {}) {
+  /** The parts of PARTS that are on. */
+  readonly parts: readonly Part[]
+  /** Their one voice. There when a part is on. */
+  readonly said?: Said
+  constructor(dir: string, now: number, send: (what: 'kind' | 'law', it: Kind | Law) => void, body: Body) {
     this.#send = send
     if (grows('drive')) { this.drives = new Drives(dir); this.feels = new Feels(dir) }
     if (grows('needs')) { this.needs = new NeedKeeper(dir); this.ties = new Ties(dir, now) }
@@ -125,12 +145,48 @@ export class Grown {
     if (grows('matter') || existsSync(join(dir, 'matter.json'))) { this.matters = new Matters(dir); this.matters.matter.open() }
     if (grows('laws')) this.book = new LawBook(dir, this.matters!.matter)
     if (grows('ground')) this.earth = new Earth(dir); else putOver()
+    this.parts = (Object.keys(PARTS) as (keyof Parts)[]).filter(grows).map(k => new PARTS[k]({ dir, body }))
+    if (this.parts.length) this.said = new Said(dir)
   }
   /** Another life lies in the folder from now on, or an older hour of this one. What the judge still says belongs to nobody. gives: the money of today, which is spent all the same. */
   end(): LawBook['today'] | undefined { this.judge = undefined; this.close(); return this.book?.end() }
-  close(): void { this.matters?.matter.close(); this.earth?.close() }
+  close(): void { this.matters?.matter.close(); this.earth?.close(); for (const p of this.parts) asked(p, () => p.close()); this.said?.close() }
   /** The ground goes to the disk together with the world. The kinds are there before it, see answer(), and his drive goes with any file of the folder. world: writes world.json. */
   save(state: State, world: () => void): void { if (this.earth) this.earth.save(state, world); else world() }
+
+  // ---- the parts with a voice of their own
+
+  part<T extends Part>(name: Grow): T | undefined { return this.parts.find(p => p.name === name) as T | undefined }
+  /** Asks one part for something. undefined: it is off, it broke, or it has nothing to say. */
+  by<K extends keyof Parts, R>(name: K, what: (p: Parts[K]) => R): R | undefined { const p = this.part<Parts[K]>(name); return p && asked(p, () => what(p)) }
+  /** A try that one of them knows. */
+  attempt(t: Try): string | undefined { for (const p of this.parts) { const says = p.attempt && asked(p, () => p.attempt!(t)); if (says !== undefined) return says } return undefined }
+  #events: (string | undefined)[] | undefined
+  /** Time went on, or something changed. What a part changes by itself comes to all of them after it, and not in the middle. */
+  pulse(s: State, now: number, event?: string): void {
+    if (!this.parts.length || s.died || !s.woke) return
+    if (this.#events) { if (event && this.#events.length < MOST_AT_ONCE) this.#events.push(event); return }
+    this.#events = [event]
+    try { for (const e of this.#events) for (const p of this.parts) if (p.pulse) asked(p, () => p.pulse!(s, now, e)) } finally { this.#events = undefined }
+  }
+  held(by: number): void { for (const p of this.parts) asked(p, () => p.held(by)); this.said?.held(by) }
+  wentBack(now: number, by: number): void { for (const p of this.parts) asked(p, () => p.wentBack(now, by)); this.said?.wentBack(now, by) }
+  /** What he hears of them in this look. quiet: when it hurts, only his body speaks. */
+  facts(s: State, now: number, quiet: boolean): string[] { return this.said?.lines(quiet ? [] : this.parts, s, now) ?? [] }
+  /** A fact about this step of his plan. came: it reached him. */
+  step(text: string, s: State, now: number): { text: string; came(): void } | undefined {
+    const f = this.by('lore', l => l.step(text, s, now)), { said } = this
+    return f && said?.may(f, now) ? { text: f.text, came: () => said.heard(this.part('lore')!, [f.key], now) } : undefined
+  }
+  #next: View['next']
+  /** What a window gets of them: { next }, or nothing. The same object as long as nothing in it is new. */
+  get next(): { next?: NonNullable<View['next']> } {
+    if (!this.parts.length) return {}
+    const all = { trails: this.by('trails', p => p.shows()), other: this.by('other', p => p.shows()), sprout: this.by('sprout', p => p.shows()) }, had = this.#next
+    if (!all.trails && !all.other && !all.sprout) return {}
+    if (!had || had.trails !== all.trails || had.other !== all.other || had.sprout !== all.sprout) this.#next = { ...(all.trails && { trails: all.trails }), ...(all.other && { other: all.other }), ...(all.sprout && { sprout: all.sprout }) }
+    return { next: this.#next! }
+  }
 
   // ---- his drive
 
