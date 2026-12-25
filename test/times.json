@@ -11,7 +11,7 @@
   "digging": 20,
   "felling": 21,
   "fire-words": 5,
-  "gate": 22,
+  "gate": 6,
   "ground": 11,
   "guardian": 26,
   "inner": 6,
@@ -20,7 +20,7 @@
   "lived": 18,
   "making": 4,
   "matter": 7,
-  "mind": 39,
+  "mind": 3,
   "past": 7,
   "raws": 32,
   "revisions": 17,
@@ -36,7 +36,7 @@
   "wild": 31,
   "wire": 22,
   "wood": 5,
-  "work": 60,
+  "work": 24,
   "world": 7,
   "years": 12
 }
