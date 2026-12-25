@@ -82,7 +82,7 @@ export class Ties {
     if (!this.#opened) {
       this.#opened = true
       const start = Math.min(this.#since, now)
-      if (by !== undefined && s.events.some(e => e.at > by + OTHER && e.at < start && !isSpeech(e.text) && isHis(e.text))) { other = true; this.#set({ from: {}, all: this.#f.all.map(({ before: _, prev: __, stays: ___, ...t }) => ({ ...t, guess: true as const, seen: now, runs: [] })) }) }
+      if (by !== undefined && s.events.some(e => e.at > by + OTHER && e.at < start && !isSpeech(e.text) && isHis(e.text))) { other = true; this.#set({ from: {}, early: now, all: this.#f.all.map(({ before: _, prev: __, stays: ___, ...t }) => ({ ...t, guess: true as const, seen: now, runs: [], early: now })) }) }
     }
     if (by === undefined || now - by > 5 * MINUTE) this.#set({ by: now })
     return other
@@ -92,6 +92,7 @@ export class Ties {
   before(s: State, looks: Readonly<Record<string, { at: number; is?: string }>>, now: number): void {
     const fresh = this.#fresh, other = this.#on(s, now); this.#fresh = false
     if (!fresh && !other) return
+    if (fresh && now - s.born > HOUR) this.#set({ early: now })
     const ids = [...new Set(s.built.filter(b => b.left <= 0 && !b.held && b.what !== 'mailbox' && !this.byId(b.site ?? b.id)).sort((a, b) => Number(!!looks[b.id]) - Number(!!looks[a.id]) || Number(!!b.site) - Number(!!a.site) || b.at - a.at).map(b => b.site ?? b.id))].slice(0, MOST_TIES - this.#f.all.length)
     for (const id of ids) {
       const t = this.#tie(s, id, now), o = looks[id], known = o && o.is !== 'unknown' && o.at <= now, day = known && o.is === 'made'
@@ -129,7 +130,8 @@ export class Ties {
   #tie(s: State, id: string, now: number): Tie | undefined {
     const had = this.byId(id), at = this.#at(s, id), name = this.#name(s, id)
     if (had || !at || !name) return had
-    const here = this.#sight(s, id, poseAt(s, now)), t: Tie = { id, name: plainName(name), x: at.x, z: at.z, since: now, worth: 0, at: now, gave: {}, seen: now, look: keyOf(s, id, now) ?? '', stays: now, n: 0, runs: [], ...(!here && !isPlace(id) && { guess: true as const }) }
+    const { early } = this.#f, parts = s.built.filter(b => b.id === id || b.site === id), old = early !== undefined && !(parts.length && parts.every(b => b.left <= 0 && b.at > early)) // a place or a fire: nobody can say if he knew it before
+    const here = this.#sight(s, id, poseAt(s, now)), t: Tie = { id, name: plainName(name), x: at.x, z: at.z, since: now, worth: 0, at: now, gave: {}, seen: now, look: keyOf(s, id, now) ?? '', stays: now, n: 0, runs: [], ...(old && { early }), ...(!here && !isPlace(id) && { guess: true as const }) }
     const all = [...this.#f.all].sort((a, b) => worthNow(b, now) - worthNow(a, now)), stay = new Set(all.slice(0, MOST_TIES - 1))
     this.#set({ all: [...this.#f.all.filter(o => stay.has(o)), t] })
     return t
