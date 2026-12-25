@@ -192,6 +192,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "When all that he has seen of a food is gone, he is told where it was. When he wants to walk to a thing that he carries, like a rope, he is told that he carries it.",
     "When he looks at a place from near, he is told what lies or hangs there now, also when it is nothing. He can also look at the water, the sky, the ground and a tree, and walk to water that he sees or knows. A look at a stream or a pool tells how the water is, and what lies on its bank. A thing a few steps away is there, but too far away to see more.",
     "Nuts, berries and seeds grow only for a part of the year. When he looks for them, or looks at the tree or the ground there, before their time, he is told what he sees: \"The nuts on this tree are not grown yet.\" After it: \"No nuts are left on this tree.\" It is said only where they really grow, never at a pine, and never when he took them himself.",
+    "When he wants to take \"nuts or berries\", he gets the first one of them that is there. When none is there, he hears of each.",
     "When water or a tree stops a walk, he is told so, and also when he did not move at all."
    ],
    "to": {
@@ -1500,7 +1501,30 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
    ],
    "state": "work"
   },
-
+  {
+   "id": "feels",
+   "group": "grow",
+   "name": "What he notices about his day",
+   "what": "He notices that he walks in a circle, and he feels how his home is.",
+   "how": [
+    "It works only with the switch of his drive. All of it is a fact that is true at that moment, and never advice.",
+    "He came to one place three times on one day and nothing came of it. The next time he hears it: \"You have been at the great tree many times today, and you found no nuts there.\" When the time of the year is why, he hears that too. It comes at most two times in a day.",
+    "Something came of a place when he took, found, ate or made something there, or when somebody spoke to him. Then the count begins again. A visit on which he saw an animal, slept or went behind a tree does not count.",
+    "It is never said of his home and of what stands by his things, of water that he drank from on that day, or for some steps to and fro.",
+    "When he comes to a nut tree or to berry bushes before their time or after it, he sees that nothing hangs there. This comes once in a day for each, and after three times only each third day.",
+    "When he wakes up or comes home, he can feel one thing about it, once in a day: the cold hard ground under him, the wind at the open side, rain that came through the roof, or that his bed lies outside. The same one comes again after two days at the earliest, in other words.",
+    "It is said only when it is so. A warm night, a bed under him or a still night gives none of it. When nothing lacks, he feels each few days that it is good: \"It is dry in here, and the rain runs down outside.\"",
+    "What the world or his senses say already in the same thought is not said once more.",
+    "The counts are in feels.json, so they stay after a new start of the program. A program from before does not read that file."
+   ],
+   "to": {
+    "thoughts": "one or two facts, when they are true"
+   },
+   "files": [
+    "src/server/feels.ts"
+   ],
+   "state": "built"
+  },
   {
    "id": "ground",
    "group": "grow",

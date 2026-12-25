@@ -17,6 +17,7 @@ import { CANON_KINDS } from '../shared/canon.ts'
 import { RULES, type Lie } from '../shared/deposits.ts'
 import { isRawPlace, rawAt, rawOf } from '../shared/raws.ts'
 import { Drives } from './drives.ts'
+import { Feels } from './feels.ts'
 import type { Invention } from './inventions.ts'
 import type { Judge } from './judge.ts'
 import { LawBook } from './lawbook.ts'
@@ -104,6 +105,7 @@ function seen(q: Question, idea: string): boolean {
 
 export class Grown {
   readonly drives?: Drives
+  readonly feels?: Feels
   #home = '' // which one he was told about
   readonly matters?: Matters
   readonly book?: LawBook
@@ -112,7 +114,7 @@ export class Grown {
   #send: (what: 'kind' | 'law', it: Kind | Law) => void
   constructor(dir: string, send: (what: 'kind' | 'law', it: Kind | Law) => void = () => {}) {
     this.#send = send
-    if (grows('drive')) this.drives = new Drives(dir)
+    if (grows('drive')) { this.drives = new Drives(dir); this.feels = new Feels(dir) }
     // A life that has new kinds keeps them when the flag goes off again. Without them his heaps would hold something that nobody knows.
     if (grows('matter') || existsSync(join(dir, 'matter.json'))) { this.matters = new Matters(dir); this.matters.matter.open() }
     if (grows('laws')) this.book = new LawBook(dir, this.matters!.matter)

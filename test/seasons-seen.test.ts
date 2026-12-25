@@ -9,7 +9,7 @@ import { DAY, HOUR } from '../src/shared/clock.ts'
 import { connected, putFelled, treesNear, waterNear, type Pt } from '../src/shared/land.ts'
 import { amountAt, beforeSeason, MATERIALS, sourcesNear, type Material } from '../src/shared/nature.ts'
 import { yearDay } from '../src/shared/seasons.ts'
-import { LAND } from './home.ts'
+import { heap, LAND, settle } from './home.ts'
 
 const T0 = Date.UTC(2027, 3, 1) + 10 * HOUR
 function world(t: TestContext, day = 3) {
@@ -55,6 +55,12 @@ test('berries and seeds in spring, and berries that he took himself', t => {
 test('"not grown yet" is true for the whole time in which it is said', () => {
   const early = MATERIALS.filter(m => beforeSeason(m, T0, { born: T0 })); assert.deepEqual(early, ['berries', 'nuts', 'seeds'])
   for (const m of early) for (let d = 0; d < 47; d += 0.5) { const life = { born: T0 }, now = T0 + d * DAY, o = all.find(o => o.what === m)!; if (beforeSeason(m, now, life)) assert(!Array.from({ length: 2 * d }, (_, k) => amountAt(o, {}, T0 + (k / 2) * DAY, life)).some((n, k, l) => n > l.at(-1)!), `${m} ${yearDay(now, life)}`) }
+})
+
+test('he asks for two things, and the answer is about both. When one of them is here he takes it', t => {
+  const w = world(t), o = alone('nuts'); stand(w, o.at)
+  assert.equal(w.making.tries.gather('nuts or berries'), `There are no nuts here now. ${EARLY} There are no berries within reach.`)
+  heap(w, { stick: 3 }); assert.match(w.making.tries.gather('gold, nuts or sticks'), /^You have 3 sticks/); settle(t, w); assert.equal(w.state.carry.stick!.n, 3)
 })
 
 test('at the stump of a nut tree nothing is said of nuts on a tree', t => {
