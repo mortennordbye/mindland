@@ -1130,7 +1130,7 @@ export class Trying {
     this.play.tick()
     this.digging?.tick()
     const s = this.#s, now = this.#now
-    for (const t of s.built) if (t.what === 'fish trap' && t.left <= 0) {
+    for (const t of s.built) if (t.what === 'fish trap' && t.left <= 0 && !(s.activity.kind === 'apart' && s.activity.id === t.id)) { // no fish swims in while his paws are in it
       const h = s.heaps.find(h => h.in === t.id), n = h?.has.fish?.n ?? 0, n_ = Math.floor((now - t.at) / (TRAP_EACH * HOUR))
       if (n_ < 1) continue
       s.built = s.built.map(o => (o === t ? { ...o, at: now, wear: Math.min(1, o.wear + 0.02) } : o))
@@ -1149,15 +1149,17 @@ export class Trying {
     const holds = this.#inPaws(name), own = this.own.look(name) ?? (holds || this.#thing(name) ? undefined : this.play.look(name))
     if (own) return own
     const s = this.#s, b = holds ?? this.#thing(name), what = (isLandmark(name) && placeCalled(s, name)) || /\bbush/i.test(name) || BUILT.test(name) ? undefined : stuffIn(name) // the bushes are a place, and not the berries
-    if (b && b.what !== 'mailbox') return { at: holds ? [s.x, s.z] : [b.x, b.z], text: `${holds && isMat(b) ? `${big(an(called(b)))}. You hold it${rolls(b) ? ', rolled up' : ' in your arms'}.` : b.left > 0 ? `It is ${farOf(b)}.${b.what === 'bed of leaves' ? THIN : ''}` : b.what === 'bed of leaves' ? `${big(an(called(b)))}. It is thick and soft.` : `${big(an(called(b)))}${Object.keys(b.mix).length ? ` of ${list([...new Set(Object.values(b.mix).map(m => m.of))])}` : ''}.`}${b.wear > 0.5 ? ' The weather has torn large holes in it.' : b.wear > 0.2 ? ' The weather has worn it.' : ''}${b.words ? ` It says "${b.words}".` : ''}` }
+    if (b && b.what !== 'mailbox') return { at: holds ? [s.x, s.z] : [b.x, b.z], text: `${holds && isMat(b) ? `${big(an(called(b)))}. You hold it${rolls(b) ? ', rolled up' : ' in your arms'}.` : b.left > 0 ? `It is ${farOf(b)}.${b.what === 'bed of leaves' ? THIN : ''}` : b.what === 'bed of leaves' ? `${big(an(called(b)))}. It is thick and soft.` : `${big(an(called(b)))}${Object.keys(b.mix).length ? ` of ${list([...new Set(Object.values(b.mix).map(m => m.of))])}` : ''}.`}${b.wear > 0.5 ? ' The weather has torn large holes in it.' : b.wear > 0.2 ? ' The weather has worn it.' : ''}${b.words ? ` It says "${b.words}".` : ''}${b.what === 'fish trap' && b.left <= 0 ? this.#caught(b) : ''}` }
     const cloth = this.clothes.look(name)
     if (cloth) return { at: [s.x, s.z], text: cloth }
     const at = what && (this.have()[what] ? [s.x, s.z] as Pt : this.#sources(what)[0]?.at)
     if (!what || !at) return
     if (what.startsWith('~')) return { at, text: `${big(an(stuff(what).one))}. ${lookOf(stuff(what) as Kind)}${stuff(what).food ? this.#lived(what) : ''}` }
-    const m = stuff(what), like = [m.long && (m.long > 0.8 ? 'long' : ''), m.stiff && (m.stiff > 0.7 ? 'stiff' : ''), m.bend && 'easy to bend', m.sticky && 'sticky', m.sharp && 'sharp', m.hard && 'hard', m.soft && m.soft > 0.5 && 'soft', m.flat && m.flat > 0.6 && 'flat', m.heavy && m.heavy > 0.8 && 'heavy', m.leafy && m.leafy > 0.5 && (m.tight ?? 0) > 0.5 && 'smooth, and water runs off it', m.tinder && m.tinder > 0.5 && 'dry and fine'].filter(Boolean) as string[], wet = Math.max(0, ...this.#batches(what).map(b => b.wet))
+    const m = stuff(what), wet = Math.max(0, ...this.#batches(what).map(b => b.wet)), like = [m.long && (m.long > 0.8 ? 'long' : ''), m.stiff && (m.stiff > 0.7 ? 'stiff' : ''), m.bend && 'easy to bend', m.sticky && 'sticky', m.sharp && 'sharp', m.hard && 'hard', m.soft && m.soft > 0.5 && 'soft', m.flat && m.flat > 0.6 && 'flat', m.heavy && m.heavy > 0.8 && 'heavy', m.leafy && m.leafy > 0.5 && (m.tight ?? 0) > 0.5 && 'smooth, and water runs off it', m.tinder && m.tinder > 0.5 && (wet > 0.4 ? 'fine' : 'dry and fine')].filter(Boolean) as string[]
     return { at, text: `${big(m.one.startsWith('fish') ? 'a fish' : an(m.one))}. ${like.length ? `It is ${list(like)}.` : m.food ? NOSE[what] ?? 'It smells like food.' : 'You turn it round in your paws.'}${wet > 0.4 ? ' It is wet now.' : ''}${m.food ? this.#lived(what) : ''}` }
   }
+  /** What he sees in his trap. */
+  #caught(t: Built) { const n = this.#s.heaps.find(h => h.in === t.id)?.has.fish?.n ?? 0; return n < 1 ? ' No fish is in it now.' : n < 2 ? ' A fish is in it.' : ' Some fish are in it.' }
   /** What he knows of a food because he ate it. */
   #lived(what: string) { const k = this.#s.known; return k[`ill ${what}`] ? ` You have eaten this before, and you were ${k[`well ${what}`] ? 'well after it, and one time ill' : 'ill after it'}.` : k[`well ${what}`] ? ` You have eaten this before, and you were well after it.${stuff(what).food! < 5 ? ' It hardly filled you.' : stuff(what).food! >= 12 ? ' It filled you well.' : ''}` : k[`ate ${what}`] ? ' You have eaten this before.' : '' }
   /** Food that he has here or sees close to him, and that he ate before. */

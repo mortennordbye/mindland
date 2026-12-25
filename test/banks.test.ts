@@ -132,3 +132,17 @@ test('old spots are few, end after some time, and another kind does not count', 
   apart(w.state.built.find(b => b.what === 'bench')!); put(w, LAND.at); for (const k of spots()) w.state.known[k]! -= 11 * DAY; assert.doesNotMatch(bench(), /old/)
   for (let i = 0; i < 20; i++) apart(thing(w, 'chair', { x: at.x + 3 * i, z: at.z, turn: 0 })); assert.equal(spots().length, 12); assert(spots().every(k => w.state.known[k]! > w.now() - DAY), 'what is too old goes first')
 })
+
+test('he sees if a fish is in his trap, and that he stands at the tree now', t => {
+  const w = world(t), id = 'b900', at = spotOf(w)
+  w.state.built = [...w.state.built, { id, what: 'fish trap', name: 'fish trap', x: at.x + 0.6, z: at.z, turn: 0, craft: 0.5, at: w.now(), mix: { weave: { of: 'reed', n: 7, has: 7, need: 7, fit: 0.65, parts: { reed: 7 } } }, work: 2, left: 0, wear: 0 }]
+  assert.equal(w.lookAt('fish trap'), 'A fish trap of reed. No fish is in it now.')
+  w.state.heaps = [...w.state.heaps, { id: 'h900', x: at.x + 0.6, z: at.z, in: id, has: { fish: { n: 1, old: 0, wet: 0 } } }]
+  assert.equal(w.lookAt('fish trap'), 'A fish trap of reed. A fish is in it.')
+  const says = w.relieve(), a = w.state.activity
+  assert(a.kind === 'walk')
+  const way = Math.hypot(a.path.at(-1)![0] - at.x, a.path.at(-1)![1] - at.z)
+  assert.equal(/you are there now/.test(says), way > 3)
+  carry(w, { leaves: 2 }); w.state.carry.leaves!.wet = 1
+  assert.doesNotMatch(w.lookAt('leaves'), /dry/); assert.match(w.lookAt('leaves'), /It is wet now/)
+})

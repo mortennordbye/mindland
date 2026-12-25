@@ -964,7 +964,7 @@ export class World extends EventEmitter {
   /** At the latrine when it is near, else behind the next tree. */
   relieve(): string {
     const s = this.state, now = this.now(), hole = this.making.beside('latrine') ?? s.built.find(b => b.what === 'latrine' && b.left <= 0 && distanceTo(b, s.x, s.z) < REACH)
-    if (!hole) return this.#behindTree() ? 'You went behind a tree.' : 'There is no tree near you. You did it where you stood.'
+    if (!hole) return this.#behindTree() ? `You went behind a tree.${s.activity.kind === 'walk' && Math.hypot(s.activity.path.at(-1)![0] - s.x, s.activity.path.at(-1)![1] - s.z) > 3 ? ' It stands some way from where you were, and you are there now.' : ''}` : 'There is no tree near you. You did it where you stood.'
     this.#face([hole.x, hole.z])
     s.activity = { kind: 'toilet', start: now, until: now + TOILET, on: hole.id }
     this.#arm()
