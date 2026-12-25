@@ -1,4 +1,4 @@
-import { fill, form, list, missing, takes, type FormName, type Have, type Side } from '../shared/craft.ts'
+import { fill, form, list, missing, plainOf, stuff, takes, type FormName, type Have, type Side } from '../shared/craft.ts'
 import { distanceTo, homesOf, partOf, type Built, type Home } from '../shared/made.ts'
 import { DAY, dayOf } from '../shared/clock.ts'
 import { grows } from '../shared/grow.ts'
@@ -9,6 +9,19 @@ export const LOOKS: Partial<Record<FormName, string>> = { frame: 'row of leaning
 export const called = (b: Built) => (b.name !== b.what ? b.name : `${b.side && ['wall', 'roof'].includes(b.what) ? `${b.side} ` : ''}${b.what === 'roof' && b.side ? 'half of the roof' : LOOKS[b.what as FormName] ?? b.what}`)
 /** How far a work has come. more: hours that are done already, but not counted yet. */
 export const farOf = (b: Built, more = 0) => { const k = 1 - (b.left - more) / b.work; return k < 0.2 ? 'only begun' : k < 0.45 ? 'less than half done' : k < 0.6 ? 'half done' : k < 0.85 ? 'more than half done' : 'almost done' }
+
+/** What he laid or hung there, in words: "the herbs", "the bunch of herbs". */
+export const goodsOf = (have: Have) => `the ${list(Object.entries(have).map(([k, n]) => (n === 1 ? stuff(k).one : plainOf(k))))}`
+/** Why a thing that is not done keeps nothing: what is not there yet, and which way the things go. until: so long the first words are true. The window shows the legs of a rack first, and then what lies across them. */
+const OPEN: Partial<Record<Built['what'], { until?: number; first?: string; is: string; go: string }>> = {
+  'drying rack': { until: 4 / 7, first: 'There is no stick across it', is: 'Not all the sticks across it are there', go: 'fall through' }, line: { is: 'It is not tied at both ends', go: 'fall down' }, shelf: { is: 'There are open places in it from side to side', go: 'fall through' },
+  box: { is: 'It is not closed on all sides', go: 'fall out' }, storehouse: { is: 'Its floor and its sides are not whole', go: 'fall through' }, 'cold pit': { is: 'The lid covers only a part of the hole', go: 'slide off' }, table: { is: 'Its upper side is not whole', go: 'fall through' }, workbench: { is: 'Its upper side is not whole', go: 'fall through' },
+}
+/** "The drying rack is only half done. There is no stick across it, and the herbs fall through. " Empty for a thing that is done, and for one that keeps nothing. */
+export function halfDone(b: Built, have: Have): string {
+  const o = b.left > 0 ? OPEN[b.what] : undefined, far = farOf(b), kinds = Object.keys(have), [go, ...way] = o?.go.split(' ') ?? []
+  return o ? `The ${called(b)} is ${/^(half|less)/.test(far) ? 'only ' : ''}${far}. ${1 - b.left / b.work <= (o.until ?? 0) ? o.first : o.is}, and ${goodsOf(have)} ${go}${kinds.length > 1 || have[kinds[0]!] !== 1 ? '' : 's'} ${way.join(' ')}. ` : ''
+}
 
 const MOST_STOOD = 12, LATELY = 10 * DAY, SAME_SPOT = 1.5 // so many old spots he remembers, for so long, and so near it is the same spot
 const LAY = new Set(['fish trap', 'bed of leaves', 'bridge']), WAS = new Set(['garden bed', 'latrine', 'line', 'cold pit'])

@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import { hogAt, hogName, BIRDS, birdAt } from '../shared/animals.ts'
-import { DAY, HOUR, MINUTE, partOfDay } from '../shared/clock.ts'
+import { DAY, dayOf, HOUR, hourOf, MINUTE, partOfDay } from '../shared/clock.ts'
 import { isFruit, isLetter } from '../shared/finds.ts'
 import { airOf, sensed, type Sense } from '../shared/senses.ts'
 import { yearAt } from '../shared/seasons.ts'
@@ -17,7 +17,7 @@ import type { World } from './world.ts'
 const AGAIN = 10 * HOUR, PAUSE = 25 * MINUTE // the same thing is new again after so long, and so long between two times
 const SKIP = new Set(['say', 'talk_to_yourself', 'feel', 'remember', 'wish', 'change_wish', 'walk_to', 'turn', 'choose_name', 'read_diary', 'go_over_thoughts', 'give_name', 'relieve_yourself', 'take_apart', 'pick_up', 'put_down', 'name_it', 'eat', 'drink'])
 /** An act as something to like. Others are "to" and their own name. */
-const ACTS: Record<string, string> = { water_plants: 'to water your plants', gather: 'to gather things', go_on: 'to build', write_text: 'to write', keep_thought: 'to think about your day', rest: 'to sit still', write_diary: 'to write in your diary', walk: 'to walk without a goal', look_at: 'to look at things closely', offer_food: 'to give food to animals', read_letter: 'letters', write_letter: 'to write letters', walk_softly_to: 'to walk softly' }
+const ACTS: Record<string, string> = { water_plants: 'to water your plants', gather: 'to gather things', go_on: 'to build', write_text: 'to write', keep_thought: 'to think about your day', rest: 'to sit still', look_after: 'to look after your things', write_diary: 'to write in your diary', walk: 'to walk without a goal', look_at: 'to look at things closely', offer_food: 'to give food to animals', read_letter: 'letters', write_letter: 'to write letters', walk_softly_to: 'to walk softly' }
 const DOES: Record<string, string> = { burn: 'to make a fire', rub: 'to rub wood', cook: 'to cook', plant: 'to put seeds into the earth', dig: 'to dig in the earth', weave: 'to weave' }
 const PARTS: Record<string, string> = { night: 'the night', morning: 'the morning', 'late morning': 'the late morning', midday: 'the middle of the day', afternoon: 'the afternoon', evening: 'the evening' }
 
@@ -33,6 +33,7 @@ export class Inner {
   #was: { at: number; mood: number; n: Needs } | undefined
   #hour = -1
   #who: string[] = []
+  #voice: { names: string[]; at: number } | undefined // who spoke to him last. An answer can also come in his next thoughts
 
   constructor(world: World, memory: Memory) { this.#world = world; this.#memory = memory; this.#file = join(memory.dir, 'senses.json'); this.#f = load(this.#file, { told: {}, last: 0 })
     world.grown?.feels?.before(world.state, memory.moments)
@@ -58,10 +59,12 @@ export class Inner {
     return lines
   }
 
-  /** What is new, strong or near for his senses: one thing, sometimes two, often none. */
-  sense(heard: Speech[]): string[] {
-    const { state: s } = this.#world, now = this.#world.now(), f = this.#f, here = sensed(s, now), quiet = now - f.last < PAUSE, leaves = yearAt(now, s).leaves // no bare branches while leaves are on the trees
+  /** What is new, strong or near for his senses: one thing, sometimes two, often none. pain: then only what is sudden. */
+  sense(heard: Speech[], pain = false): string[] {
+    const { state: s } = this.#world, now = this.#world.now(), f = this.#f, here = sensed(s, now), quiet = pain || now - f.last < PAUSE, leaves = yearAt(now, s).leaves // no bare branches while leaves are on the trees
     this.#who = heard.map(h => h.name).filter(Boolean)
+    if (heard.length) this.#voice = { names: heard.map(h => h.name), at: now }
+    else if (this.#voice && now - this.#voice.at > HOUR) this.#voice = undefined
     this.#memory.air = [...here].sort((a, b) => b.strong - a.strong).filter(h => h.strong >= 0.5).slice(0, 5).map(h => h.sense.key)
     const fresh = here.flatMap(({ sense, strong }) => {
       if (this.#world.grown?.feels?.same.has(sense.key)) return [] // he has it in other words already
@@ -98,18 +101,21 @@ export class Inner {
   passing(place: string, told: Set<number>): string | undefined {
     const now = this.#world.now(), { tastes, will } = this.#memory
     if (this.#world.state.body.fear >= 50) return undefined // with fear there is no room for small wishes and for being bored
-    return will.passing(this.#world.state, this.#memory, place, now, told, () => {
+    const { ties, needs: body } = this.#world.grown, s = this.#world.state
+    // In a quiet evening his way with one of his things goes through his head, when nothing presses.
+    const usual = ties && (body?.step ?? 0) < 2 && hourOf(now) >= 18 && !ties.all.some(t => t.asked !== undefined && dayOf(t.asked) === dayOf(now)) ? () => { const it = ties.asks(s, now); if (it) this.#then.push(() => ties.asked(it.id, now)); return it?.says } : undefined
+    return will.passing(s, this.#memory, place, now, told, () => {
       const t = tastes.news(now), f = feelingOf(this.#world.state, now)
       if (t) this.#then.push(() => told.add(this.#memory.keep({ at: now, text: t, kind: 'happened', place, feeling: f.word, mood: Math.round(this.#world.state.mood.level), strength: 0.5, held: true }).id))
       return t
-    })
+    }, usual)
   }
 
   /** After his acts: what he was with, and how it felt. done: false when an act did not work. */
   after(did: (NonNullable<Step['did']>[number] & { done?: boolean })[], self: string[], place: string) {
     const w = this.#world, { tastes, will } = this.#memory, s = w.state, now = w.now(), acts = did.map(d => ({ ...d, input: (d.input ?? {}) as Record<string, unknown> }))
     const mine = [...self, ...acts.flatMap(a => ['words', 'entry', 'thought', 'memory', 'why', 'feeling'].flatMap(k => (typeof a.input[k] === 'string' ? [a.input[k] as string] : [])))]
-    will.after(acts, [...self, ...acts.flatMap(a => (/^(say|talk_to_yourself|write_diary|keep_thought)$/.test(a.name) ? [String(a.input.words ?? a.input.entry ?? a.input.thought ?? '')] : []))], place, now)
+    will.after(acts, [...self, ...acts.flatMap(a => (/^(say|talk_to_yourself|write_diary|keep_thought)$/.test(a.name) ? [String(a.input.words ?? a.input.entry ?? a.input.thought ?? '')] : []))], place, now, this.#voice?.names)
     // What got better in his body, and what warmth and calm he lost. That he gets hungry with time is the fault of nothing here.
     const n = needs(s, now), was = this.#was, mood = s.mood.level
     const body = !was ? 0 : (['food', 'water', 'sleep', 'warm', 'calm', 'fun', 'company', 'purpose'] as const).reduce((sum, k) => { const d = n[k] - was.n[k]; return sum + (d > 0 ? d / 90 : k === 'warm' || k === 'calm' ? d / 45 : 0) }, 0)

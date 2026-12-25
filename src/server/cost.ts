@@ -38,17 +38,25 @@ export function sizeOf(body: Parameters<Client['messages']['create']>[0]): numbe
 export const worst = (body: Parameters<Client['messages']['create']>[0]) => priceOf(body.model, { input_tokens: sizeOf(body) * 1.3, output_tokens: body.max_tokens } as Anthropic.Usage)
 /** An answer of the usual length is for one with little thinking. With more, nobody knows, so it counts as the longest one. */
 const answerOf = ({ output_config, max_tokens }: Parameters<Client['messages']['create']>[0]) => ((output_config?.effort ?? 'low') === 'low' ? ANSWER : max_tokens)
-export const counted = (client: Client, purse: Pick<Purse, 'pay'>): Client => ({
-  messages: { async create(body) {
-    try { return await client.messages.create(body) } catch (e) {
-      if (e instanceof APIConnectionError && sent(e)) {
-        const all = sizeOf(body), keep = body.cache_control // what goes into the cache costs more
-        purse.pay(priceOf(body.model, { input_tokens: keep ? 0 : all, cache_creation_input_tokens: keep ? all : 0, cache_creation: { ephemeral_1h_input_tokens: keep?.ttl === '1h' ? all : 0 }, output_tokens: answerOf(body) } as Anthropic.Usage))
-      }
-      throw e
-    }
-  } },
-})
+type Sent = Parameters<Client['messages']['create']>[0]
+function guess(body: Sent): number {
+  const all = sizeOf(body), keep = body.cache_control // what goes into the cache costs more
+  return priceOf(body.model, { input_tokens: keep ? 0 : all, cache_creation_input_tokens: keep ? all : 0, cache_creation: { ephemeral_1h_input_tokens: keep?.ttl === '1h' ? all : 0 }, output_tokens: answerOf(body) } as Anthropic.Usage)
+}
+/** lost: the program ends now, so each request that is still on its way counts as one whose line broke. */
+export function counted(client: Client, purse: Pick<Purse, 'pay'>): Client & { lost(): void } {
+  const open = new Set<Sent>()
+  return {
+    messages: { async create(body) {
+      open.add(body)
+      try { return await client.messages.create(body) } catch (e) {
+        if (open.has(body) && e instanceof APIConnectionError && sent(e)) purse.pay(guess(body))
+        throw e
+      } finally { open.delete(body) }
+    } },
+    lost() { for (const body of open) purse.pay(guess(body)); open.clear() },
+  }
+}
 
 /** Counts what each day costs. The count survives a restart, so a restart cannot reset the limit. */
 export class Purse {

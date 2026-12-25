@@ -143,7 +143,7 @@ export class Owns {
     if (!to) return this.#h.fail(act, 'There is no flat, free ground for it here.')
     this.#h.use(more)
     if (b.held && !to.held) s.holding = null
-    if (other) { s.built = s.built.filter(o => o !== other); s.heaps = spilled(s.heaps, other.id); if (s.holding === other.id) s.holding = null }
+    if (other) { this.#h.body.grown?.ties?.ended(other.id); s.built = s.built.filter(o => o !== other); s.heaps = spilled(s.heaps, other.id); if (s.holding === other.id) s.holding = null }
     if (!to.held) this.#h.body.face([to.x, to.z])
     this.#h.do(act, 0.35, { own: to, event: `Changed ${theOwn(b.name)}`, skill: 'crafting', much: 0.03 })
     const put = other ? theOwn(other.name) : list(Object.entries(more).map(([k, n]) => (n === 1 ? `the ${stuff(k).one}` : `the ${plainOf(k)}`))), says = `You put ${put} on ${theOwn(b.name)}. ${gripWords(ok.grip)}${b.held && !to.held ? ' It is too large for your paws now, and it stands in front of you.' : ''}${name !== b.name ? ` For you it is "${name}" now.` : ''}`
@@ -167,7 +167,7 @@ export class Owns {
 
   // ---- the end of it
 
-  #gone(b: Built) { const s = this.#s; s.built = s.built.filter(o => o.id !== b.id); s.heaps = spilled(s.heaps, b.id); if (s.holding === b.id) s.holding = null }
+  #gone(b: Built) { const s = this.#s; this.#h.body.grown?.ties?.ended(b.id); s.built = s.built.filter(o => o.id !== b.id); s.heaps = spilled(s.heaps, b.id); if (s.holding === b.id) s.holding = null }
   /** true: it came to pieces. */
   #worn(b: Built, much: number): boolean {
     const s = this.#s, now = s.built.find(o => o.id === b.id)

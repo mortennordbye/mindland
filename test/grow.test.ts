@@ -16,6 +16,7 @@ test('the switches: all off at first, a wrong word throws, and so does one witho
   for (const bad of ['drives', 'Drive', 'drive matter', 'toString']) assert.throws(() => growsIn(bad), /is not one of/, bad)
   assert.throws(() => growsIn('judge,matter'), /"judge" needs "laws"/)
   for (const [g, all] of Object.entries(NEEDS)) for (const n of all) assert.throws(() => growsIn([g, ...all.filter(o => o !== n)].join(',')), /needs/, `${g} without ${n}`)
+  assert.throws(() => growsIn('needs'), /"needs" needs "drive"/); assert.deepEqual([...growsIn('drive,needs')], ['drive', 'needs']); assert.deepEqual([...growsIn('pace')], ['pace'], 'pace needs nothing')
   setGrow(growsIn('drive')); assert(grows('drive') && !grows('matter'))
   setGrow([]); assert(!grows('drive'))
 })

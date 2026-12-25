@@ -36,12 +36,13 @@ export const HIDDEN = [
   'Saw … bring …', 'Saw … eat of the …', 'Saw … fly off with the …', 'Saw … hide nuts|Saw Nutty hide nuts', 'Saw … run away with …', 'Saw … take the food', 'Saw … wake up',
   'Saw … …|Saw Rusk by the lake', 'Saw … … away', 'Slept in the …', 'Stood up again', 'Took the name …|Took the name Bo', 'Tried to …. It did not work', 'Used the latrine',
   'Was alive and out of danger, after he was almost dead', 'Was almost dead from …', 'Was healed by the guardian angel. He does not know it', 'Was in danger from …', 'Was out of danger',
+  'Held it in|Held it in until it hurt, from the morning until the evening', 'Was …|Was hungry until it hurt, from the morning until the evening. Fish from the fish trap ended it',
   'Was well after eating … for the first time', 'Was well again', 'Was woken by the guardian angel. He does not know why he woke', 'Went behind a tree', 'Went to sleep in the …',
   'Went to sleep … the …', 'Woke up', 'Woke up all at once', 'Woke up from the …',
 ]
 /** These look like events and are none: words on the admin page, and cards of the story. */
 export const NO_EVENT = [
   'A wish came true', 'Broke the …', 'Came back', 'Compared with …', 'Failed …', 'Hid the … under leaves…', 'Kept a thought', 'Let a star fall',
-  'Let go of a wish', 'Made the sky clear', 'Moved the …', 'Put here', 'Put it here', 'Put the … back into the world', 'Put … there', 'Sang …', 'Sent a gust of wind',
+  'Gave him rest', 'Gave him water', 'Kept him dry', 'Kept him warm', 'Kept his food', 'Let go of a wish', 'Made the sky clear', 'Moved the …', 'Put here', 'Put it here', 'Put the … back into the world', 'Put … there', 'Sang …', 'Sent a gust of wind',
   'Sent a rainbow', 'Sent a shower', 'Sent fog', 'Set fire to the …', 'Took the …', 'Was almost', '… fell',
 ]

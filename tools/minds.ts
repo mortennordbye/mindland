@@ -3,20 +3,24 @@ import type Anthropic from '@anthropic-ai/sdk'
 import type { Client } from '../src/server/mind.ts'
 import { Sense } from '../src/server/wander.ts'
 import type { World } from '../src/server/world.ts'
-import { DAY, HOUR } from '../src/shared/clock.ts'
+import { DAY, HOUR, hourOf } from '../src/shared/clock.ts'
 import { ACTIONS, plainOf, some, stuff } from '../src/shared/craft.ts'
 import { findPath, waterNear, type Pt } from '../src/shared/land.ts'
 import { distanceTo, walkable } from '../src/shared/made.ts'
 import { MATERIALS } from '../src/shared/nature.ts'
+import { FEELS, NEED_KEYS, STRAYS, TOMORROW, type NeedKey, type NeedStep } from '../src/shared/need.ts'
 import { knownRaws } from '../src/shared/raws.ts'
 import { knownPlaces, KNOWS, standAt } from '../src/shared/seen.ts'
-import type { State, Stroke } from '../src/shared/state.ts'
+import { needs, type State, type Stroke } from '../src/shared/state.ts'
+import { SAYS } from '../src/shared/ties.ts'
 import { stepsOf } from './measure.ts'
 
 /** One use of a tool, as the model would give it. */
 export type Move = { name: string; input: Record<string, unknown> }
-/** A mind without a model. It gets the world to read, never to change, and gives the moves of one thought. n: the number of this thought, from 0. */
-export type Policy = (w: World, chance: () => number, n: number) => Move[]
+/** A mind without a model. It gets the world to read, never to change, and gives the moves of one thought. n: the number of this thought, from 0. heard: what the last request told him. */
+export type Policy = (w: World, chance: () => number, n: number, heard?: Heard) => Move[]
+/** lines: of the last look. came: the answers to his last acts. tools: what he can do now. */
+export type Heard = { lines: string[]; came: string[]; tools: ReadonlySet<string> }
 
 // ---- the good sense of wander.ts, through the tools
 
@@ -47,8 +51,8 @@ class Hands {
   #nothing = new Map<string, { at: Pt; until: number }>()
   #ended = new Map<string, string>() // how a try ended the last time
 
-  /** The moves of the next step that is worth a thought, and what it was for. only: other steps give nothing. */
-  step(w: World, chance: () => number, only?: 'body'): Move[] {
+  /** The moves of the next step that is worth a thought, and what it was for. only: other steps give nothing. minds: the needs that he thinks of now. The others look well to him, and what swims in a trap he cannot know. */
+  step(w: World, chance: () => number, only?: 'body', minds?: ReadonlySet<NeedKey>): Move[] {
     if (this.#w !== w) { this.#w = w; w.on('change', () => this.#saw()); this.#sense = undefined }
     this.#sense ??= new Sense(this.#shadow(), chance)
     const a = this.#asked
@@ -56,7 +60,7 @@ class Hands {
     this.#asked = undefined
     for (let i = 0; i < 12; i++) {
       this.#moves = []
-      this.#s = { ...w.state, activity: { kind: 'idle' } }
+      this.#s = { ...w.state, activity: { kind: 'idle' }, ...(minds && seeming(w.state, minds, w.now())) }
       const what = this.#sense.step()
       if (only && what !== only) { this.#asked = undefined; return [] }
       if (this.#moves.length) return this.#moves
@@ -119,6 +123,13 @@ class Hands {
     }) as World
   }
 }
+
+/** His life as it seems to one who thinks only of these needs. */
+function seeming(s: State, minds: ReadonlySet<NeedKey>, now: number): Partial<State> {
+  const well = (k: 'food' | 'water' | 'warm') => (minds.has(k) ? s.body[k] : 100)
+  return { body: { ...s.body, food: well('food'), water: well('water'), warm: well('warm') }, ...(!minds.has('toilet') && { relieved: now }), ...(!minds.has('clean') && { washed: now }), heaps: s.heaps.filter(h => !trapsOf(s).some(b => b.id === h.in)) }
+}
+const trapsOf = (s: State) => s.built.filter(b => b.what === 'fish trap' && !b.held)
 
 // ---- the free time of the others
 
@@ -224,8 +235,11 @@ const savedMoves = (from: string): Move[][] => stepsOf(from).filter(s => s.kind 
  * digger: he has the good sense of the homebody now and then, and in the rest of his time he works in the ground. It is the measure of what digging does to a life, and it needs the switch ground.
  * replay: the moves of a saved life again. After its end he rests.
  * finder: he has the good sense of the homebody now and then, and in the rest of his time he tries one thing at a time and goes on with what is new. It is the measure of what the laws give.
+ * keeper: makes a fish trap on his first day, and does the work of the homebody. He knows of his body and of his things only what he reads, and he acts on each new line. It is the measure of what the words can give.
+ * worker: the same work and the same trap, but he reads no line about his body or his things. Only a low level moves him, and then he eats a bite.
+ * real: as his real mind did. He follows a plan, ticks its steps off, looks at things a lot, acts on one new line of two, and after one meal he is at his plan again.
  */
-export const POLICIES: Record<'walker' | 'stayer' | 'circler' | 'homebody' | 'tinkerer' | 'finder' | 'digger' | 'replay', (o?: { from?: string }) => Policy> = {
+export const POLICIES: Record<'walker' | 'stayer' | 'circler' | 'homebody' | 'tinkerer' | 'finder' | 'digger' | 'keeper' | 'worker' | 'real' | 'replay', (o?: { from?: string }) => Policy> = {
   walker: () => { const body = new Hands(); return (w, chance) => { const m = body.step(w, chance, 'body'); return m.length ? m : walks(w, chance) } },
   stayer: () => { const body = new Hands(); return (w, chance) => { const m = body.step(w, chance, 'body'); return m.length ? m : stays(w, chance) } },
   circler: circles,
@@ -233,6 +247,7 @@ export const POLICIES: Record<'walker' | 'stayer' | 'circler' | 'homebody' | 'ti
   tinkerer: () => { const body = new Hands(); return (w, chance) => { const m = body.step(w, chance, 'body'); return m.length ? m : tries(w, chance) } },
   finder: () => { const home = new Hands(); return (w, chance, n) => { const m = home.step(w, chance, n % 4 ? 'body' : undefined); return m.length ? m : seeks(w, chance) } },
   digger: () => { const home = new Hands(), work = digs(); return (w, chance, n) => { const m = home.step(w, chance, n % 4 ? 'body' : undefined); return m.length ? m : work(w, chance, n) } },
+  keeper: () => listener({ listens: 1, goes: true, means: true }), worker: () => listener({ listens: 0 }), real: () => listener({ listens: 0.5, bites: true, plan: true }),
   replay: o => {
     if (!o?.from) throw new Error('A replay needs the folder of a saved life: from=folder')
     const all = savedMoves(o.from)
@@ -240,12 +255,170 @@ export const POLICIES: Record<'walker' | 'stayer' | 'circler' | 'homebody' | 'ti
   },
 }
 
+// ---- what he hears of his body and of his things
+
+/** One line that speaks of his body or of a thing of his. new_: it comes from the words of "needs". Without the switch the same words can come from the old ones. */
+export type Line = { kind: 'need' | 'relief' | 'strays' | 'lesson' | 'tomorrow' | 'thing' | 'facts' | 'meant'; text: string; key?: NeedKey; step?: NeedStep; new_: boolean }
+const STEPS = { notices: 1, presses: 2, hurts: 3, critical: 4 } as const
+const FELT: [string, Omit<Line, 'text' | 'new_'>][] = NEED_KEYS.flatMap(key => [...[FEELS[key].steps, FEELS[key].dull ?? {}].flatMap(o => Object.entries(o).flatMap(([step, all]) => (all as readonly string[]).map(t => [t, { kind: 'need', key, step: STEPS[step as keyof typeof STEPS] }] as [string, Omit<Line, 'text' | 'new_'>]))), ...FEELS[key].eases.map(t => [t, { kind: 'relief', key }] as [string, Omit<Line, 'text' | 'new_'>])])
+/** A sentence with holes as a pattern from its beginning. */
+const holes = (all: readonly string[]) => new RegExp(`^(${all.map(t => t.split(/…|\{\w+\}/).map(part => part.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')).join('.+')).join('|')})`)
+const { unsure, burns, left, looked, saw, made, gone } = SAYS, FACTS = (['often', 'times', 'nearer', 'further', 'hour', 'more'] as const).flatMap(k => [...SAYS[k]])
+const SHAPES: [RegExp, Line['kind']][] = [
+  [holes(STRAYS), 'strays'], [holes(TOMORROW.flatMap(o => [...o.says])), 'tomorrow'], [/^(The last time |You remember the last time |It was like this before\. |Your body has not forgotten the last time )/, 'lesson'],
+  [/^(It is \w+\. |[^.:"]+\. )?You (meant this for each |meant to .+ each )/, 'meant'], [holes(FACTS), 'facts'], [holes([unsure, burns, left, looked, saw, made, gone].flatMap(o => [...o])), 'thing'],
+]
+/** The old words: src/server/world.ts, belly.ts, and reasons() in body.ts, which speaks also with "needs". */
+const OLD: [RegExp, NeedKey, NeedStep][] = [
+  [/You are very hungry\.|Your belly is empty and hurts\./, 'food', 4], [/You are hungry\./, 'food', 2], [/Your stomach growls\./, 'food', 1], [/You are very thirsty\.|Your mouth is dry like dust/, 'water', 4], [/You are thirsty\./, 'water', 2],
+  [/You cannot feel your paws any more\.|You shake all over with cold\./, 'warm', 4], [/You are cold, and you shiver\./, 'warm', 2], [/The cold goes into your fur\./, 'warm', 1], [/Your bladder is full, and it presses\./, 'toilet', 2], [/You are dirty\.|Your fur is stiff with dirt/, 'clean', 2], [/Your eyes close by themselves\.|You are (very )?tired\./, 'sleep', 2],
+]
+const OLD_THING = /^(You have not looked into .+(today|since you made it)\.|You (last looked into|made) .+ (and you have not looked into it since then|\w+)\.|.+, you looked into .+, and not since then\.)$/
+/** What this look says about his body and his things. */
+export function careIn(lines: readonly string[]): Line[] {
+  return lines.flatMap((text): Line[] => {
+    const felt = FELT.find(([t]) => text.startsWith(t) && (text.length === t.length || text[t.length] === ' ') && !OLD.some(([r]) => r.test(text.slice(t.length))))
+    if (felt) return [{ ...felt[1], text, new_: true }]
+    const shape = SHAPES.find(([r]) => r.test(text))
+    if (shape) return [{ kind: shape[1], text, new_: true }]
+    if (OLD_THING.test(text)) return [{ kind: 'thing', text, new_: false }]
+    return OLD.flatMap(([r, key, step]) => { const is = r.exec(text); return is ? [{ kind: 'need' as const, key, step, text: is[0], new_: false }] : [] })
+  })
+}
+/** The last request in lines, for a policy and for the count of what reached him. undefined: it is the request of the night. */
+export function heardIn(p: Anthropic.MessageCreateParamsNonStreaming): Heard | undefined {
+  if (p.output_config?.format) return
+  const { content } = p.messages.at(-1)!, all = typeof content === 'string' ? [{ type: 'text' as const, text: content }] : content
+  return { lines: all.flatMap(b => (b.type === 'text' ? b.text.split('\n') : [])), came: all.flatMap(b => (b.type === 'tool_result' && typeof b.content === 'string' ? [b.content] : [])), tools: new Set((p.tools ?? []).flatMap(t => ('name' in t ? [t.name] : []))) }
+}
+
+// ---- lives that show what these words change
+
+const TRAP = 'fish trap', FIBRES = ['reed', 'vine', 'stick'], TRAP_TAKES = 10, BESIDE_TRAP = 3
+/** He makes a fish trap and goes to it. He knows what is in it only when he stands beside it. */
+class Trapper {
+  #tries = 0
+  #rests = 0
+  #there = false // he went to look, and the next thought is about what he saw
+  #plain = 0 // until then he goes the long way, because the short one did not work
+  looked = -Infinity
+  has(s: State) { return trapsOf(s).some(b => b.left <= 0) }
+  /** The next moves for a trap. Empty: not now. */
+  make(w: World, chance: () => number): Move[] {
+    const s = w.state, t = w.making.tries, now = w.now(), at: Pt = [s.x, s.z], begun = trapsOf(s).find(b => b.left > 0)
+    if (now < this.#rests) return []
+    if (++this.#tries % 30 === 0) { this.#rests = now + 6 * HOUR; return [] }
+    if (begun) return far([begun.x, begun.z], at) < 1.6 ? [{ name: 'go_on', input: { thing: TRAP, hours: 2 } }] : [{ name: 'walk_to', input: { target: TRAP } }]
+    let left = TRAP_TAKES
+    const things = FIBRES.flatMap(k => { const n = Math.min(left, s.carry[k]?.n ?? 0); left -= n; return n ? [some(n, k)] : [] })
+    if (left <= 0) return waterNear(...at, 1.4) ? [{ name: 'try', input: { action: 'weave', things, idea: TRAP } }] : [{ name: 'walk_to', input: { target: 'water' } }]
+    const what = FIBRES.filter(k => t.source(k)).sort((a, b) => far(t.source(a)!, at) - far(t.source(b)!, at))[0], other = Object.keys(s.carry).find(k => !FIBRES.includes(k) && !stuff(k).tool)
+    if (!what) return [{ name: 'walk', input: { turn_degrees: Math.round(chance() * 180 - 90), metres: 15 } }]
+    return [...(other && t.room - t.load < left * stuff(what).kg ? [{ name: 'put_down', input: { what: other } }] : []), { name: 'walk_to', input: { target: what } }, { name: 'gather', input: { what, how_many: left } }]
+  }
+  /** He goes there and looks. short: he has the tool for his usual way. */
+  visit(w: World, short: boolean): Move[] {
+    this.looked = w.now()
+    if (short && w.now() > this.#plain) { this.#plain = w.now() + HOUR; return [{ name: 'look_after', input: { thing: TRAP } }] }
+    this.#there = true
+    return [{ name: 'walk_to', input: { target: TRAP } }, { name: 'look_at', input: { target: TRAP } }]
+  }
+  /** What he does with what he saw. saw: he looked into it on his way, and it holds fish. */
+  after(w: World, saw: boolean): Move[] {
+    const s = w.state, went = this.#there || saw, b = trapsOf(s).find(b => b.left <= 0 && far([b.x, b.z], [s.x, s.z]) < BESIDE_TRAP && s.heaps.some(h => h.in === b.id && h.has.fish))
+    this.#there = false
+    if (went && b) this.looked = w.now()
+    return went && b ? [...(w.making.tries.room - w.making.tries.load < 1 ? [{ name: 'put_down', input: {} }] : []), { name: 'gather', input: { what: 'fish' } }, ...(s.body.food < FITS ? [{ name: 'eat', input: { what: 'fish' } }] : [])] : []
+  }
+}
+const HOLDS_FISH = /(A fish is|Some fish are) in it\./, FITS = 84, OLD_FISH = 0.7 // so full he eats no fish more, and a fish that smells
+
+/** From this level his body moves him without a word, and until that one he goes on. It keeps the lives alive that hear nothing. A guess after his real days: he ate a bite now and then, and his food stayed between 13 and 21. */
+const FLOOR: Partial<Record<NeedKey, [number, number]>> = { food: [16, 22], water: [28, 70], warm: [25, 45], toilet: [20, 60], clean: [12, 60] }
+const SATED: Partial<Record<NeedKey, number>> = { food: 50, water: 70, warm: 48, toilet: 60, clean: 60 } // so long he goes on when he listened
+const NEWS = DAY / 2, A_MEAL = 5, PATIENT = 12 * HOUR // the same words again so soon are no news to him. points of one meal. So long he means to go to a thing
+type Listens = {
+  listens: number // the part of the new lines that he acts on
+  goes?: true // hunger makes him think of his trap
+  bites?: true // one meal, and his thoughts are at his work again
+  means?: true // he wishes to look into the trap each morning
+  plan?: true // his work is a plan with steps that he ticks off, and he looks at things a lot
+}
+const HOME = 'home', ROUNDS = 'rounds', MAKES = 'makes', DAWN_LOOK = 'dawn'
+type Step = { text: string; does: typeof HOME | typeof ROUNDS | typeof MAKES | typeof DAWN_LOOK; times?: number }
+const PLANS: { wish: string; steps: Step[] }[] = [
+  { wish: 'To have fish and a dry place of my own', steps: [{ text: 'Make a roof and a bed', does: HOME, times: 25 }, { text: 'Make a fish trap in the water', does: MAKES }, { text: 'Look into the new trap at first light', does: DAWN_LOOK }, { text: 'Go on with my home', does: HOME, times: 50 }] },
+  { wish: 'To make my home strong', steps: [{ text: 'Bring what the home still needs', does: HOME, times: 40 }, { text: 'Go round and see how the land is', does: ROUNDS, times: 12 }, { text: 'Work on the walls and the roof', does: HOME, times: 60 }] },
+]
+const LOOKS = 0.3 // of his thoughts. On his real fifth day it was about one in four
+
+function listener(o: Listens): Policy {
+  const hands = new Hands(), trap = new Trapper(), had = new Map<string, number>(), minds = new Map<NeedKey, { floor?: true; from: number }>()
+  let goal: { thing: string; at: number } | undefined, meant = false, plan: { of: number; wish?: number; done: boolean[]; times: number[] } | undefined, plans = 0
+  /** The new lines that he acts on, and what they bring to his mind. */
+  const hear = (w: World, chance: () => number, lines: readonly string[]) => {
+    const now = w.now(), s = w.state, n = needs(s, now)
+    for (const l of careIn(lines)) {
+      const was = had.get(l.text); had.set(l.text, now)
+      if ((was !== undefined && now - was < NEWS) || !(chance() < o.listens)) continue
+      if (l.kind === 'need' && l.step! >= 2 && l.key !== 'sleep') { minds.set(l.key!, { from: n[l.key!] }); if (l.key === 'food' && o.goes && trap.has(s) && now - trap.looked > 6 * HOUR) goal = { thing: TRAP, at: now } }
+      else if (l.kind === 'thing' || l.kind === 'meant') { const thing = [TRAP, ...s.built.map(b => b.name), ...(s.fires.length ? ['fire'] : [])].find(t => l.text.includes(t)); if (thing && (thing !== TRAP || trap.has(s)) && !new RegExp(`${thing} (is|are) not`).test(l.text)) goal = { thing, at: now } }
+    }
+    for (const [k, [from, to]] of Object.entries(FLOOR) as [NeedKey, [number, number]][]) {
+      const is = minds.get(k)
+      if (!is) { if (n[k] < from) minds.set(k, { floor: true, from: n[k] }) } else if (n[k] >= (is.floor ? to : SATED[k]!) || (o.bites && k === 'food' && n.food >= is.from + A_MEAL && n.food >= from)) minds.delete(k)
+      else is.from = Math.min(is.from, n[k])
+    }
+  }
+  const home = (w: World, chance: () => number): Move[] => { const m = hands.step(w, chance, undefined, new Set(minds.keys())); return m.length ? m : rest(chance) }
+  /** The work on his plan. */
+  const works = (w: World, chance: () => number): Move[] => {
+    const now = w.now(), h = hourOf(now)
+    if (!plan) { const of = Math.min(plans++, PLANS.length - 1), { wish, steps } = PLANS[of]!; plan = { of, done: steps.map(() => false), times: steps.map(() => 0) }; return [{ name: 'wish', input: { wish, steps: steps.map(s => s.text) } }] }
+    const p = plan, { steps } = PLANS[p.of]!, made = trap.has(w.state)
+    const over = steps.findIndex((s, i) => !p.done[i] && (s.does === MAKES ? made : p.times[i]! >= (s.times ?? 1)))
+    if (over >= 0) { p.done[over] = true; const all = p.done.every(Boolean); if (all) plan = undefined; if (p.wish) return [{ name: 'change_wish', input: { number: p.wish, ...(all ? { end: 'came true' } : { done: [over + 1] }) } }] }
+    for (const [i, s] of steps.entries()) if (!p.done[i]) {
+      if (s.does === DAWN_LOOK) { if (!made || h < 4 || h > 10 || now - trapsOf(w.state)[0]!.at < 3 * HOUR) continue; p.times[i]!++; return trap.visit(w, false) }
+      const m = s.does === MAKES ? trap.make(w, chance) : s.does === ROUNDS ? walks(w, chance) : home(w, chance)
+      if (m.length) { p.times[i]!++; return m }
+    }
+    return home(w, chance)
+  }
+  return (w, chance, _n, heard = { lines: [], came: [], tools: new Set() }) => {
+    const s = w.state, now = w.now(), h = hourOf(now), fish = s.carry.fish
+    hear(w, chance, heard.lines)
+    if (s.holding && s.items.some(i => i.id === s.holding)) return [{ name: 'put_down', input: {} }]
+    const saw = trap.after(w, heard.came.some(t => HOLDS_FISH.test(t)) && chance() < o.listens), number = heard.came.map(t => /You want this now\. It is wish (\d+)|You carry this wish already\. It is wish (\d+)/.exec(t)).find(Boolean)
+    if (plan && number && !plan.wish) plan.wish = Number(number[1] ?? number[2])
+    if (saw.length) return saw
+    if (fish && fish.old > OLD_FISH) return [{ name: 'put_down', input: { what: 'fish' } }]
+    if (fish && (minds.has('food') || s.body.food < SATED.food!)) return [{ name: 'eat', input: { what: 'fish' } }]
+    if (goal && now - goal.at > PATIENT) goal = undefined
+    const go = (): Move[] => { const { thing } = goal!; goal = undefined; return thing === TRAP ? trap.visit(w, heard.tools.has('look_after')) : [{ name: 'walk_to', input: { target: thing } }, { name: 'look_at', input: { target: thing } }] }
+    const day = h >= 5 && h < 21
+    if (goal?.thing === TRAP && day && minds.has('food') && !minds.has('water') && !minds.has('warm')) return go()
+    const m = hands.step(w, chance, 'body', new Set(minds.keys()))
+    if (m.length) return m
+    if (goal && day) return go()
+    if (o.means && !meant && trap.has(s)) { meant = true; return [{ name: 'wish', input: { wish: `look into the ${TRAP}`, when: 'each morning' } }] }
+    if (o.plan) return chance() < LOOKS ? looksAt(w, chance) : works(w, chance)
+    const trapping = trap.has(s) || !day ? [] : trap.make(w, chance)
+    return trapping.length ? trapping : home(w, chance)
+  }
+}
+/** Something near him, again and again. */
+function looksAt(w: World, chance: () => number): Move[] {
+  const s = w.state, all = [...knownPlaces(s).map(p => ({ name: p.name, at: p.at })), ...[...s.items.filter(i => i.id !== s.holding), ...s.built.filter(b => b.what !== TRAP)].map(i => ({ name: i.name, at: [i.x, i.z] as Pt }))].filter(p => far(p.at, [s.x, s.z]) < 12)
+  return all.length ? [{ name: 'look_at', input: { target: pick(all, chance).name } }] : walks(w, chance)
+}
+
 const NIGHT = JSON.stringify({ dream: '', stays: [], i_am: '', wishes: [], no_longer_true: [] }) // he sleeps without a dream, and nothing of the day stays by choice
 /** A Client for Mind: each request gets the moves of the policy as tool_use blocks, with a usage of 0 tokens. The request of the night gets an empty dream. */
 export function scripted(world: () => World, policy: Policy, chance: () => number): Client {
   let n = 0
   return { messages: { async create(p) {
-    const night = !!p.output_config?.format, id = night ? 'night' : `t${n}`, moves = night ? [] : policy(world(), chance, n++)
+    const night = !!p.output_config?.format, id = night ? 'night' : `t${n}`, moves = night ? [] : policy(world(), chance, n++, heardIn(p))
     const content = moves.length ? moves.map((m, i) => ({ type: 'tool_use', id: `${id}_${i}`, name: m.name, input: m.input })) : [{ type: 'text', text: night ? NIGHT : '...' }]
     return { id, type: 'message', role: 'assistant', model: p.model, content, stop_reason: moves.length ? 'tool_use' : 'end_turn', stop_sequence: null, usage: { input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, cache_creation: null } } as unknown as Anthropic.Message
   } } }

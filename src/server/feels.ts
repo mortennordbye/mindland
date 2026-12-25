@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { DAY, dayOf, HOUR } from '../shared/clock.ts'
 import { plainOf } from '../shared/craft.ts'
 import type { Place, Pt } from '../shared/land.ts'
+import { isBed } from '../shared/clothes.ts'
 import { exposure, homeAt, partOf, placesOf, roofed, within, type Built, type Home } from '../shared/made.ts'
 import { amountAt, sourcesNear, type Material } from '../shared/nature.ts'
 import { degreesAt, isLight, rainAt, snowfall, wetness, wind } from '../shared/seasons.ts'
@@ -37,9 +38,13 @@ const MADE = /^(Made|Built|Worked on|Mended|Cooked|Laid the|Dug|Cut (down|branch
 const the = (name: string) => (/^\p{Lu}/u.test(name) ? name : `the ${name}`)
 const big = (t: string) => t[0]!.toUpperCase() + t.slice(1)
 const some = <T>(all: readonly T[], n: number): T => all[n % all.length]!
-const isBed = (b: Built) => (b.what === 'bed' || b.what === 'bed of leaves') && !b.held && b.left < b.work
+/** A thing of his in his words: "your mat of long grass", or the name that he gave it. */
+export const yours = (b: Built) => (/^\p{Lu}/u.test(b.name) ? b.name : `your ${b.name.replace(/^(the|my|an?) /, '')}`)
 /** Where the wind finds its way in. */
 const gapOf = (h: Home) => (h.kind === 'shelter' ? 'at the open side' : (['back', 'left', 'right', 'front'] as const).some(s => partOf(h, 'wall', s)?.left !== 0) ? 'where no wall stands' : partOf(h, 'door')?.left === 0 ? 'through the gaps in the walls' : 'through the open doorway')
+
+/** tie: he hears about what he depends on in this thought, in the place of the line about his traps. It is one of the two. quiet: a need hurts. fits: is there room for one line more in this thought? It takes the room. */
+export type Felt = { tie: boolean; quiet: boolean; fits: (line: string) => boolean }
 
 export class Feels {
   #file: string
@@ -79,6 +84,8 @@ export class Feels {
   filled(): void { this.#meals(filledBy(this.#f.meals ?? noMeals)) }
   /** gave: what it gave him. His belly has it already. */
   ate(s: State, what: string, gave: number, now: number): void { this.#meals(ate(this.#f.meals ?? noMeals, what, gave, s.body.food, now)) }
+  /** His last looks into his traps, for a life that gets ties: see Ties.before(). */
+  get looks(): Readonly<Record<string, Look>> { return this.#f.traps ?? {} }
   /** He sees what is in this trap. */
   looked(s: State, trap: Built, now: number): void { this.#set({ traps: { ...trapsNow(this.#f.traps ?? {}, s, now), [trap.id]: { at: now, n: 0, ...(this.#f.traps?.[trap.id]?.told && { told: this.#f.traps[trap.id]!.told }) } } }) }
   #meal(s: State, now: number): string | undefined {
@@ -129,10 +136,17 @@ export class Feels {
 
   // ---- what he is told
 
-  /** The facts for one thought, two at most. What he can only feel now comes first, and the rest waits for the next one. says: what the world tells him already in this one. What he was told is only kept after told(). */
-  tell(s: State, now: number, says = ''): string[] {
+  /** The facts for one thought, two at most. What he can only feel now comes first, and the rest waits for the next one. says: what the world tells him already in this one. What he was told is only kept after told(). felt: only with "needs", see Felt. */
+  tell(s: State, now: number, says = '', felt?: Felt): string[] {
     this.#then = []; this.same = new Set(); this.fed = false
     this.#today(now)
+    if (felt) { // when it hurts, only what is about his food is said
+      const out: string[] = [], most = felt.tie ? 1 : 2
+      if (!felt.quiet) for (const more of [() => this.#circle(s, now) ?? this.#notYet(s, now, says), () => this.#feels(s, now, says, true)]) { const t = out.length < most && more(); if (t) out.push(t) }
+      const n = this.#then.length, meal = out.length < most ? this.#meal(s, now) : undefined
+      if (meal && felt.fits(meal)) out.push(meal); else if (meal) { this.#then.length = n; this.fed = false }
+      return out
+    }
     const out = [this.#circle(s, now) ?? this.#notYet(s, now, says), this.#feels(s, now, says)].filter(t => t !== undefined)
     for (const more of [() => this.#meal(s, now), () => this.#trap(s, now)]) { const t = out.length < 2 && more(); if (t) out.push(t) }
     return out
@@ -163,12 +177,12 @@ export class Feels {
     }
   }
 
-  /** One thing about how he slept or how it is in his home, once in a day. What lacks comes first, and each of it only after some days again. */
-  #feels(s: State, now: number, says: string): string | undefined {
+  /** One thing about how he slept or how it is in his home, once in a day. What lacks comes first, and each of it only after some days again. body: with "needs" his body itself says what lay under him and where his bed is, see nights.ts. */
+  #feels(s: State, now: number, says: string, body = false): string | undefined {
     const last = this.#f.home, days = (at = -Infinity) => dayOf(now) - dayOf(at), e = exposure(s.built, s.x, s.z), home = e.home && roofed(e.home) ? e.home : undefined
     const slept = this.#slept && now - this.#slept.to < JUST && Math.hypot(this.#slept.x - s.x, this.#slept.z - s.z) < 1 ? this.#slept : undefined, back = home && this.#home?.id === home.id && now - this.#home.at < JUST
     if ((!slept && !back) || s.died || Object.values(last).some(t => days(t.at) < 1)) return
-    const lacks = this.#lacks(s, now, says, home, slept), good = lacks.length || !home ? undefined : this.#good(s, now, says, home, slept)
+    const lacks = this.#lacks(s, now, says, home, slept).filter(o => !body || (o.key !== 'ground' && o.key !== 'bed')), good = lacks.length || !home ? undefined : this.#good(s, now, says, home, body && slept ? { ...slept, bed: false } : slept)
     const it = lacks.filter(o => days(last[o.key]?.at) >= ((last[o.key]?.n ?? 0) < OFTEN ? REST : SELDOM)).sort((a, b) => (last[a.key]?.at ?? 0) - (last[b.key]?.at ?? 0))[0] ?? (good && days(last.good?.at) >= GOOD ? good : undefined)
     if (!it) return
     const n = last[it.key]?.n ?? 0
@@ -183,7 +197,7 @@ export class Feels {
     const bare = slept ? !slept.bed && !slept.lay : /^Fell asleep/.test(s.events.findLast(o => isDeed(/^(Went to sleep|Fell asleep)/, o.text))?.text ?? ''), far = (b: Built) => Math.hypot(b.x - home.x, b.z - home.z)
     const bed = bare && !s.built.some(b => isBed(b) && within(home, b.x, b.z, 0.5)) ? s.built.filter(b => isBed(b) && far(b) < FAR && !homeAt(s.built, b.x, b.z)).sort((a, b) => far(a) - far(b))[0] : undefined
     if (bed) {
-      const name = /^\p{Lu}/u.test(bed.name) ? bed.name : `your ${bed.name.replace(/^(the|my|an?) /, '')}`, lies = bed.what === 'bed' ? 'stands' : 'lies', d = far(bed), wet = rainAt(now, s) > 0.1 && exposure(s.built, bed.x, bed.z).rain > 0.5
+      const name = yours(bed), lies = bed.what === 'bed' ? 'stands' : 'lies', d = far(bed), wet = rainAt(now, s) > 0.1 && exposure(s.built, bed.x, bed.z).rain > 0.5
       add('bed', [...(wet ? [`The rain falls on ${name}. It ${lies} outside.`] : []), `${big(name)} ${lies} outside, ${d < 12 ? howFar(d) : 'some way off'}.`, `Here is only the ${under} to lie on. ${big(name)} ${lies} outside.`, `${big(name)} is not in here. It ${lies} outside, ${sideOf(s, bed.x, bed.z)}.`])
     }
     const gap = gapOf(home), since = HOUR + Math.max(...home.parts.filter(p => p.what === 'cover' || p.what === 'roof').flatMap(p => [p.at, ...s.events.filter(o => isDeed(/^(Built|Worked on|Mended) /, o.text) && o.text.includes(p.name)).map(o => o.at)])), // rain from before the roof did not come through it

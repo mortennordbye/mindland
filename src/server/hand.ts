@@ -8,7 +8,7 @@ import { FRIEND, hogAt, hogWalkEnd } from '../shared/animals.ts'
 import { DAY, dayOf, HOUR, hourOf, MINUTE } from '../shared/clock.ts'
 import { list as andList, partsOf, plainOf, some, STUFF, stuff } from '../shared/craft.ts'
 import { FINDS, LATE, lateFind, type Find } from '../shared/finds.ts'
-import { freshHand, madeIt, STAR, type Burn, type Deed, type HandState, type Hid, type ListName, type Piece, type Sign, type SkyKind } from '../shared/hand.ts'
+import { freshHand, madeIt, STAR, type Ask, type Burn, type Deed, type HandState, type Hid, type ListName, type Piece, type Sign, type SkyKind, type Waiting } from '../shared/hand.ts'
 import { findPath, ground, treesNear, waterNear, type Pt } from '../shared/land.ts'
 import { cornerOf, design, distanceTo, exposure, fits, homeAt, homesOf, HU, HV, outOf, roofed, walkable, type Built, type Goods, type Heap } from '../shared/made.ts'
 import { sourcesNear } from '../shared/nature.ts'
@@ -162,7 +162,7 @@ const liesAt = (s: State, g: Sign) => s.holding !== g.of && [...s.items, ...s.he
 // ---- the acts
 
 /** What a window sends. of: the thing, as "built:b12". to: where. sure: the owner read the question and says yes. */
-export type Ask = { act: string; of?: string; x?: number; z?: number; what?: string; n?: number; words?: string; gift?: boolean; sure?: boolean }
+export type { Ask }
 type Ctx = { hand: Hand; s: State; now: number; ask: Ask; p?: Piece; at?: { x: number; z: number }; deed: Deed }
 type Act = {
   label: string; named?(p: Piece): string; on: 'thing' | 'pocket' | 'place' | 'sky'
@@ -207,12 +207,10 @@ export const GIFTS = {
 }
 
 type Parts = { world: World; journal: Journal; dir: string; second?: () => void }
-type Waiting = { ask: Ask; key: string; until: number; text: string; made: string[] } // key: two asks that are the same in all have the same one. made: his own things that the owner said yes for
 
 export class Hand {
   #o: Parts
   #timer: (() => void) | undefined
-  #waits: Waiting[] = []
   constructor(o: Parts) {
     this.#o = o
     o.journal.on('step', (j: { at: number; kind: string; self?: string[]; thinking?: string; did?: { name: string; input: unknown }[] }) => {
@@ -226,6 +224,9 @@ export class Hand {
   get #s() { return this.#o.world.state }
   get #now() { return this.#o.world.now() }
   get #h(): HandState { return (this.#s.hand ??= freshHand()) }
+  /** With his world on the disk, so that a restart loses none of them. */
+  get #waits(): Waiting[] { return this.#s.hand?.waits ?? [] }
+  set #waits(all: Waiting[]) { const h = this.#h; if (all.length) h.waits = all; else delete h.waits }
   stop() { this.#timer?.() }
   #arm(least = 0) { this.#timer?.(); this.#timer = step(this.#o.world.clock, 'the hand of the owner', () => Math.max(TICK, least), () => this.tick(), least => this.#arm(least)) }
 
@@ -296,6 +297,7 @@ export class Hand {
     if (w.ask.act === 'back' && all.some(o => o.ask.act === 'back' && o.ask.what === w.ask.what)) no('It waits already, to go to another place.')
     if (all.length >= MOST_WAIT) no(`${MOST_WAIT} things wait already until he looks away. Try again when some of them have happened.`)
     this.#waits = [...all, w]
+    this.#o.world.changed()
   }
   /** Only the page behind the scenes reads it. */
   #note(text: string) { const s = this.#s; this.#o.journal.write({ at: this.#now, kind: 'event', feeling: feelingOf(s, this.#now).word, mood: Math.round(s.mood.level), place: '', text }) }
@@ -592,11 +594,13 @@ export class Hand {
   /** The fires go on, what waited is done, and he sees what is near him. */
   tick() {
     const s = this.#s, now = this.#now
-    for (const w of [...this.#waits]) {
-      let stays = false, why = 'He looked there for too long.'
-      if (w.until > now) try { stays = 'waits' in this.act(w.ask, w); why = '' } catch (e) { why = e instanceof Error ? e.message : '-' }
-      if (!stays) this.#waits = this.#waits.filter(o => o !== w)
-      if (why) this.#note(`The hand could not do this: ${w.text}. ${why}`)
+    for (const w of this.#waits) {
+      if (w.until > now && s.waits && !s.died) continue // his world waits, as after a start of the program, and the hand with it
+      const all = this.#waits
+      let why = 'He looked there for too long.'
+      this.#waits = all.filter(o => o !== w) // it is off the list before it happens, so that no file has both
+      if (w.until > now) try { if ('waits' in this.act(w.ask, w)) this.#waits = all; why = '' } catch (e) { why = e instanceof Error ? e.message : '-' }
+      if (why) { this.#note(`The hand could not do this: ${w.text}. ${why}`); this.#o.world.changed() }
     }
     if (!s.hand) return
     if (s.burns?.length) this.#fires(now)

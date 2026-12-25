@@ -38,7 +38,7 @@ export function talk(used: (name: string) => void): (v: View) => void {
         last = { at: Number(r.headers.get('X-At')), text }; keep('said', JSON.stringify(last))
         if (view) write(heard(view.state, !!view.cost))
       } else if (r.status === 429) { wait = Number(r.headers.get('Retry-After')) || 20; full = wait > 4; if (full) tell(enough(wait)); else next = true }
-      else tell('He did not hear you. The world did not take the message.')
+      else tell(r.status === 409 ? 'So many words wait for him that he cannot keep yours. Try again when he has heard them.' : 'He did not hear you. The world did not take the message.')
     } catch { tell('He did not hear you. No contact with the world.') }
     send.disabled = full
     setTimeout(() => {

@@ -17,8 +17,8 @@ const ASLEEP = 0.6 // in his sleep he needs less
 export const SICK_FOR = 40
 
 /** What is round him at one moment. air: what the skin feels, in degrees. fire: 0 to 1, how near. bed: how much a bed keeps the cold of the ground away, in degrees. */
-export type Round = { air: number; rain: number; wind: number; fire: number; roof: number; walls: number; bed: number; asleep: boolean; still: boolean; dirty: boolean; tired: boolean; dark?: boolean; most?: number; dread?: number; over?: number; shed?: number; lee?: number; busy?: boolean } // busy: he walks or works, and that warms him. over: degrees that a blanket or a cloak gives. shed, lee: how much rain and wind it keeps off, see clothes.ts. most: the health that his age allows. dread: 0 to 1, a fear without a reason that he knows, see scar.ts
-type How = Pick<Round, 'asleep' | 'still' | 'dirty' | 'tired' | 'most'>
+export type Round = { air: number; rain: number; wind: number; fire: number; roof: number; walls: number; bed: number; asleep: boolean; still: boolean; dirty: boolean; tired: boolean; dark?: boolean; most?: number; dread?: number; over?: number; shed?: number; lee?: number; busy?: boolean; felt?: boolean } // busy: he walks or works, and that warms him. felt: only with "needs": he is afraid before his belly or his mouth is empty, and no line says that his legs are slow. A window does not know it. over: degrees that a blanket or a cloak gives. shed, lee: how much rain and wind it keeps off, see clothes.ts. most: the health that his age allows. dread: 0 to 1, a fear without a reason that he knows, see scar.ts
+type How = Pick<Round, 'asleep' | 'still' | 'dirty' | 'tired' | 'most' | 'felt'>
 export type Why = 'thirst' | 'hunger' | 'cold' | 'illness' | 'wound' | 'no sleep' | 'dirt' | 'age' | 'rest' | 'warmth and food'
 /** perHour: points of health in one hour. words: what he feels of it, or empty. */
 export type Reason = { why: Why; perHour: number; words: string }
@@ -26,8 +26,8 @@ export type Reason = { why: Why; perHour: number; words: string }
 /** Every reason why his health changes now, the worst first. */
 export function reasons(b: Body, r: How): Reason[] {
   const out: Reason[] = [], add = (why: Why, perHour: number, words = '') => out.push({ why, perHour, words })
-  if (b.water <= 0) add('thirst', -2.8, 'Your mouth is dry like dust, your head hurts and your legs are weak. It is the thirst.')
-  if (b.food <= 0) add('hunger', -1.4, 'Your belly is empty and hurts. You are slow and weak from hunger.')
+  if (b.water <= 0) add('thirst', -2.8, r.felt ? 'Your mouth is dry like dust, and your head hurts. It is the thirst.' : 'Your mouth is dry like dust, your head hurts and your legs are weak. It is the thirst.')
+  if (b.food <= 0) add('hunger', -1.4, r.felt ? 'Your belly is empty and hurts. You are weak from hunger.' : 'Your belly is empty and hurts. You are slow and weak from hunger.')
   if (b.warm < 15) add('cold', -(8 - 0.25 * b.warm), b.warm < 5 ? 'You cannot feel your paws any more. The cold goes deep into you.' : 'You shake all over with cold.')
   if (b.sick) add('illness', -1.3, 'You are ill. You are hot and cold, and everything is heavy.')
   if (b.hurt > 0.1) add('wound', -0.9 * b.hurt, b.hurt > 0.5 ? 'The wound on your paw is red and hurts at each move.' : 'A small wound on your paw hurts a little.')
@@ -97,11 +97,13 @@ export function spared(b: Body, was: Body): Body {
   const least = (k: 'food' | 'water' | 'warm') => Math.max(b[k], Math.min(was[k], 30))
   return { ...b, food: least('food'), water: least('water'), warm: least('warm'), health: Math.max(b.health, was.health), fade: Math.min(b.fade, was.fade), sick: was.sick && b.sick, chill: Math.min(b.chill, Math.max(was.chill, 0.5)) }
 }
+/** Under these he is afraid to die of it: the critical step of src/shared/need.ts. A test holds them together. */
+export const EDGES_OF_FEAR = { food: 10, water: 12 } as const
 /** How much fear belongs to this moment, 0 to 100. Only real danger gives it, and the dark makes it more. When nothing harms him any more, it goes away by itself, also while he is still weak or very old. */
 function frightens(b: Body, r: Round, sum: number): number {
   const bad = Math.max(
     b.health <= HEALTH_ENDS || b.fade > 0 ? (sum < 0 ? 95 : 30) : b.health < 20 ? (sum < 0 ? 75 : atLimit(b, r) ? 10 : 20) : b.health < 45 && sum < 0 ? 40 : 0,
-    b.water <= 0 ? 45 : 0, b.food <= 0 ? 42 : 0, b.warm < 5 ? 60 : b.warm < 15 ? 42 : 0, b.hurt > 0.3 ? 32 : 0, r.rain > 0.7 && r.wind > 0.8 ? 42 : 0, 34 * (r.dread ?? 0),
+    b.water <= 0 || (r.felt && b.water < EDGES_OF_FEAR.water) ? 45 : 0, b.food <= 0 ? 42 : r.felt && b.food < EDGES_OF_FEAR.food ? 40 : 0, b.warm < 5 ? 60 : b.warm < 15 ? 42 : 0, b.hurt > 0.3 ? 32 : 0, r.rain > 0.7 && r.wind > 0.8 ? 42 : 0, 34 * (r.dread ?? 0),
   )
   const dark = r.dark && r.fire < 0.2 && r.walls < 0.6 ? 14 : 0
   return Math.min(100, (bad + dark) * (r.asleep ? 0.6 : 1) * (r.fire > 0.3 && b.health >= 20 ? 0.7 : 1))

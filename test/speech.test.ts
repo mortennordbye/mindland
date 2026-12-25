@@ -10,6 +10,7 @@ import { sleepsIn, stays, weigh, type Night } from '../src/server/night.ts'
 import { visitorName } from '../src/server/speech.ts'
 import { World } from '../src/server/world.ts'
 import { HOUR, hourOf } from '../src/shared/clock.ts'
+import { BAD_TIME } from '../src/shared/need.ts'
 import { deeds, isDeed, isSpeech } from '../src/shared/speech.ts'
 import { cutShort } from '../src/shared/state.ts'
 import { HIDDEN, SHOWN } from './events.ts'
@@ -66,4 +67,7 @@ test('they are no habit, no sleep and no taste', t => {
   for (const n of PEOPLE) { w.hear('hi', n); assert.equal(s.events.at(-1)!.text, `${n} said: "hi"`) }
   assert.equal(JSON.stringify([s.habits.all, s.habits.last]), had); assert.equal(cutShort(s), false)
   w.hear('hi', 'Fell asleep'); assert.equal(s.events.at(-1)!.text, 'A voice said: "hi"'); assert.equal(s.unheard.at(-1)!.name, '')
+})
+test('a voice with the name of a bad time of his is a voice without a name', () => {
+  for (const name of ['Was hungry until it hurt', 'Was thirsty until it hurt', 'Was cold until it hurt', 'Was tired until it hurt', 'Was dirty until it hurt', 'Held it in until it hurt']) { assert.match(`${name}, in the morning`, BAD_TIME); assert.equal(visitorName(name), '') }
 })

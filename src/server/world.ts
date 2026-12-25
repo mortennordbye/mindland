@@ -1,11 +1,12 @@
 import { Clothes } from './clothes.ts'
-import { restsOn } from '../shared/clothes.ts'
+import { isBed, restsOn } from '../shared/clothes.ts'
+import { underAt } from '../shared/nights.ts'
 import { EventEmitter } from 'node:events'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { addLine, save, unsaved } from './keep.ts'
 import { around } from './around.ts'
-import { bare, howFar, inTheWay, isWater, sideOf, wayTo, whyNone } from './sights.ts'
+import { atTree, bare, howFar, inTheWay, isWater, sideOf, wayTo, whyNone } from './sights.ts'
 import { step } from './faults.ts'
 import { lostAt, unwrap } from './hand.ts'
 import { bankAlong, bankHere, drankAt, freshSeen, from, isLandmark, knownPlaces, looked, MOST_OWN, namePlace, placeCalled, standAt } from '../shared/seen.ts'
@@ -48,6 +49,10 @@ import { COMFORT, comfort, JOY, leastFun, lift } from '../shared/drive.ts'
 import type { Judge } from './judge.ts'
 import type { LawBook } from './lawbook.ts'
 import type { Matter } from '../shared/matter.ts'
+import type { NeedKey, Worst } from '../shared/need.ts'
+import type { Felt } from './needs.ts'
+import type { Tending, Tie } from '../shared/ties.ts'
+import { tending } from './usual.ts'
 import { lived, Stories } from './stories.ts'
 import { ASLEEP, awakeHours, BURSTS, cutShort, didFail, DROPS, feelingOf, funAt, held, live, LOW, needs, pathLength, PER_SLEEP, poseAt, reliefHours, rested, roundAt, SPEED, STARTLED, STEP, walkEnd, whyNow, wideAwake, type Item, type Row, type State, type Stroke, type Waits } from '../shared/state.ts'
 import { placeOf, workPlace } from '../shared/work.ts'
@@ -76,7 +81,7 @@ const WET = 0.4, SOAKED = 0.6 // of his fur: he feels that he is wet, and rain t
 /** What the weather did to him in his sleep. It stands in what happened, so the state needs no field for it. */
 const FELL = /^Slept in the (rain|snow)$/
 /** The first time in an evening that he lies down without his bed. He can still get up. */
-const LAY = 'Lay down on the bare ', EVENING = 6 * HOUR, BED_NEAR = 20
+const LAY = 'Lay down on the bare ', EVENING = 6 * HOUR, BED_NEAR = 20, BED_KNOWN = 60
 const STILL = 45 // minutes that he lies there when no sleep comes
 /** Small things that lie round the spot where he wakes up for the first time. */
 const THINGS = [['cap', 'red cap'], ['spoon', 'tin spoon'], ['stone', 'smooth stone'], ['feather', 'blue feather'], ['marble', 'glass marble'], ['cone', 'pine cone']] as const
@@ -99,6 +104,7 @@ export function refuseOld(dir: string) {
   if (!s.land) throw new Error(noLand(dir))
 }
 
+const MOST_UNHEARD = 10 // words that wait until his mind can hear them
 const LOOKS = 30, AHEAD_EVERY = 100 // milliseconds between two slices of a search, and of the work on the land round him
 /** One slice of long work, so that the program never stands still for long. undefined: there is more to do. */
 function inSlice<T>(work: Work<T>, ms = 20): T | undefined {
@@ -176,15 +182,17 @@ export class World extends EventEmitter {
     this.state = agree(dir, this.#load())
     this.#go()
   }
-  #grow() { return new Grown(this.#dir, (what, it) => this.emit(what, it)) }
+  #grow() { return new Grown(this.#dir, this.now(), (what, it) => this.emit(what, it)) }
   /** Makes the judge, when he has a mind that pays for it and the flag is on. */
   judged(judge = this.#judge) { this.#judge = judge; const { book, matters } = this.grown; if (judge && book && grows('judge')) this.grown.judge = judge(book, matters!.matter) }
   #go() {
     const { pauses } = this
     this.grown.feels?.opened(this.state, this.now())
+    this.grown.ties?.before(this.state, this.grown.feels?.looks ?? {}, this.now())
     this.#diary = new Diary(this.#dir)
     this.state.diary = this.#diary.near(this.state.diary) // a life from before the shelf has all of it in the state
-    this.habits = new HabitKeeper(this)
+    this.habits = new HabitKeeper(this); this.habits.joins(this.grown.ties?.habits)
+    this.grown.ties?.onTended((tie, how, at) => this.habits.tended(tie, how, at))
     this.pauses = true
     this.#live()
     this.pauses = pauses
@@ -212,7 +220,13 @@ export class World extends EventEmitter {
   }
 
   /** When this puts something into his belly, no older meal is the last one that filled it. */
-  #helped(by: () => State) { const { food } = this.state.body; this.state = by(); if (this.state.body.food > food) this.grown.feels?.filled() }
+  #helped(by: () => State) { const { food } = this.state.body; this.state = by(); if (this.state.body.food > food) this.grown.feels?.filled(); this.#needed() }
+  /** Brings the steps of his needs to now. When a bad time is over, that is an event. */
+  #needed() { const { needs } = this.grown, was = needs?.step ?? 0, over = needs?.goesOn(this.state, this.now()); if (over) this.changed(over); if (needs && was < 4 && needs.step === 4) this.#stir() } // who is afraid to die looks up from his work
+  /** His worst need now, how he looks after a thing of his by himself, and what he depends on. All of it only with "needs". */
+  worst(): Worst | undefined { return this.grown.needs?.worst }
+  tend(tie: string): Tending | undefined { const { ties } = this.grown; return ties && tending(this, ties, tie, true) }
+  tieOf(tie: string): Tie | undefined { return this.grown.ties?.byId(tie) }
   /** The guardian angel meets one of his needs, or all. He feels it, and he does not know from where it comes. */
   give(what: Gift) {
     this.#live()
@@ -276,11 +290,11 @@ export class World extends EventEmitter {
   #live() {
     this.#believe()
     const ahead = this.state.body.at - this.now()
-    if (ahead > AHEAD) { this.state = wentBack(this.state, this.now(), ahead); this.emit('wentBack', this.now(), ahead); this.grown.drives?.wentBack(this.now(), ahead); this.grown.feels?.wentBack(this.now(), ahead); this.#looked = Math.min(this.#looked, this.now()) } // the clock of the computer was wrong and is right again: see steady(). Else his body would stand still until that time
+    if (ahead > AHEAD) { this.state = wentBack(this.state, this.now(), ahead); this.emit('wentBack', this.now(), ahead); this.grown.drives?.wentBack(this.now(), ahead); this.grown.feels?.wentBack(this.now(), ahead); this.grown.needs?.wentBack(this.now(), ahead); this.grown.ties?.wentBack(this.now(), ahead); this.#looked = Math.min(this.#looked, this.now()) } // the clock of the computer was wrong and is right again: see steady(). Else his body would stand still until that time
     if (!this.state.woke) return void (this.state.body.at = this.now()) // he has not begun yet
     if (this.state.died) return void (this.state = live(this.state, this.now())) // the weather and the plants go on without him
     const from = this.state.body.at, now = this.now(), a = this.state.activity
-    if (this.state.waits || (this.pauses && now - from > GAP)) this.grown.drives?.held(now - from)
+    if (this.state.waits || (this.pauses && now - from > GAP)) { this.grown.drives?.held(now - from); this.grown.needs?.held(now - from) }
     if (this.pauses && now - from > GAP && !((a.kind === 'sleep' || a.kind === 'rest') && now - a.until < GAP)) this.#sleptThrough(from, now)
     if (this.pauses && now - from > STEP + MINUTE) this.cannotAct('off', from) // no sign of life for longer than between two beats
     else if (this.pauses && !this.wild) this.state = held(this.state, now) // a short stop of the program is no time for him either
@@ -320,6 +334,16 @@ export class World extends EventEmitter {
     if (!was !== !this.state.body.sick) { this.#touch(was ? 8 : -15); this.changed(was ? 'Was well again' : 'Became ill') }
     this.#wellAfter(now)
     this.making.tries.traps()
+    this.#shelters(before.warm, at - from)
+    this.#needed()
+  }
+  /** What kept him warm and dry since the last look: the thing that did it is worth more to him. */
+  #shelters(warm: number, ms: number) {
+    const { ties, needs } = this.grown, s = this.state, now = this.now()
+    if (!ties || s.died) return
+    const p = poseAt(s, now), r = roundAt(s, now, p), fire = r.fire > 0 && s.body.warm > warm ? s.fires.filter(f => f.until > now - MINUTE).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0] : undefined
+    ties.sheltered(s, r, Math.min(ms, STEP) / HOUR, now)
+    if (fire) needs?.helped('warm', 'the fire', s.body.warm - warm, now, ties.byId(fire.id))
   }
   /** He gets up and is still cold: he feels what the rest did for him. */
   #satCold(was: number | undefined, on?: string) {
@@ -388,7 +412,9 @@ export class World extends EventEmitter {
   /** What a window and his own eyes get of the ground that he changed: { ground }, or nothing without the flag. */
   get ground(): { ground?: Grounds } { const { earth } = this.grown, now = this.now(); if (!earth) return {}; const p = poseAt(this.state, now); return { ground: earth.view(p.x, p.z, now) } }
 
-  save() { this.grown.save(this.state, () => save(this.#file, this.state)) }
+  save() { this.grown.save(this.state, () => save(this.#file, this.#plain())) }
+  /** As a program from before "needs" can read it. Without "needs" it is the state itself. */
+  #plain(): State { const { ties } = this.grown; if (!ties) return this.state; const [habits, his] = this.habits.apart(); ties.keeps(his); return { ...this.state, habits } }
   /** No hour of his life may be lost, so while the disk takes nothing, his body waits. */
   #kept() {
     if (!unsaved()) { this.#full = false; this.canAct() } else if (!this.state.waits) { this.#full = true; this.state.waits = { why: 'errors', since: this.now() } }
@@ -495,8 +521,9 @@ export class World extends EventEmitter {
         this.#arm()
         return this.changed()
       }
-      if (a.goal) { // a long way: the next part of it
-        if (this.#further(a, a.goal)) return
+      if (a.goal && this.#further(a, a.goal)) return // a long way: the next part of it
+      this.grown.ties?.walked(this.state, this.now(), (a.before ?? 0) + pathLength(a.path))
+      if (a.goal) {
         if (Math.hypot(a.goal[0] - p.x, a.goal[1] - p.z) > 3) {
           const went = (a.before ?? 0) + pathLength(a.path) > 1 || this.#noWay?.to !== a.goal
           this.#byItself = went ? `You stopped on the way to ${a.to}.` : `You found no way to ${a.to}.`
@@ -524,13 +551,14 @@ export class World extends EventEmitter {
       s.relieved = Math.min(end, s.relieved + (a.until - a.start) * (1 - ASLEEP))
       // Without a bed the ground takes his warmth, so he feels it when he wakes.
       const thin = a.bed && s.built.some(b => b.id === a.on && b.left > 0)
-      if ((!a.bed || thin) && !first && s.body.warm < 40 && end - a.start > HOUR && !/ground/.test(this.#byItself)) this.#byItself = `${this.#byItself} ${thin ? 'Your bed is thin, and the cold came up from the ground through it.' : `You lay on the bare ${homeAt(s.built, s.x, s.z) ? 'floor' : 'ground'}, and the cold came up from it.`}`.trim()
-      const fell = this.#fell(a.start)
+      if ((!a.bed || thin) && !first && s.body.warm < 40 && end - a.start > HOUR && !/ground/.test(this.#byItself) && (thin || !this.grown.needs)) this.#byItself = `${this.#byItself} ${thin ? 'Your bed is thin, and the cold came up from the ground through it.' : `You lay on the bare ${homeAt(s.built, s.x, s.z) ? 'floor' : 'ground'}, and the cold came up from it.`}`.trim()
+      const night = first ? undefined : this.grown.needs?.woke(a.start, end, underAt(s, end), s.body.warm < 40), fell = this.#fell(a.start)
       if (fell && !first && !/^The (rain|snow) woke/.test(this.#byItself)) this.#byItself = `${this.#byItself} ${fell === 'snow' ? 'Snow' : 'Rain'} fell on you while you slept, and your fur was wet.`.trim()
       if (!first) this.grown.feels?.woke(s, a.start, end, thin ? 'thin' : a.bed)
       if (!a.bed) s.washed -= GROUND * Math.max(0, end - a.start)
       s.activity = { kind: 'idle' }
-      s.woke = end - PER_SLEEP * (a.short ?? 0) * HOUR // he is still tired by the sleep that he did not get
+      s.woke = end - (PER_SLEEP * (a.short ?? 0) + (night?.hours ?? 0)) * HOUR // he is still tired by the sleep that he did not get, and by the hard ground
+      if (night?.mood) this.#touch(night.mood)
       if (first) { const now = this.now(); Object.assign(s, { relieved: now, washed: now, ate: now, drank: now, body: freshBody(now), fun: { at: now, level: 70 }, mood: { at: now, level: 62 }, events: [] }) } // the night before his life is nothing that he remembers
       const startled = this.#startled
       this.#startled = false
@@ -541,7 +569,9 @@ export class World extends EventEmitter {
       s.activity = { kind: 'idle' }
       s.ate = a.until
       s.relieved -= HOUR
+      const { food, water } = b, bad = a.ill && !b.sick && this.mortal, { ties, needs } = this.grown
       b.food = Math.min(100, b.food + a.food); b.water = Math.min(100, b.water + a.drink)
+      if (!bad) { const tie = ties?.fed(s, a.what, b.food - food, food, this.now()), what = a.dish ?? (STUFF[a.what] ? plainOf(a.what) : a.what); needs?.helped('food', what, b.food - food, this.now(), tie); needs?.helped('water', what, b.water - water, this.now(), tie) }
       if (a.dish) this.making.ate(a.dish)
       if (!(a.ill && !b.sick && this.mortal)) this.grown.feels?.ate(s, a.dish ?? a.what, a.food, a.until)
       if (STUFF[a.what] && !a.dish && (!s.known[`ate ${a.what}`] || s.known[`ill ${a.what}`])) s.known[`ate ${a.what}`] = a.until
@@ -555,10 +585,12 @@ export class World extends EventEmitter {
     } else if (a.kind !== 'idle') {
       const s = this.state, title = s.drawings.at(-1)?.title
       s.activity = { kind: 'idle' }
+      const was: [NeedKey, number] | undefined = a.kind === 'wash' ? ['clean', needs(s, this.now()).clean] : a.kind === 'drink' ? ['water', s.body.water] : undefined
       if (a.kind === 'wash') s.washed = a.until
       else if (a.kind === 'drink') { s.drank = a.until; s.seen = drankAt(s); s.body.water = 100; s.relieved -= HOUR / 2 }
       else if (a.kind === 'draw') this.#proud(40)
       else { const bed = this.making.beside('garden bed'), rows = bed ? this.making.tries.rowsOf(bed) : []; if (rows.some(r => r && r.wet < 0.5)) this.#proud(15); for (const r of rows) if (r) r.wet = 1 }
+      if (was) this.grown.needs?.helped(was[0], 'water', 100 - was[1], this.now(), this.grown.ties?.drank(s, this.now()))
       if (a.kind !== 'wash' && a.kind !== 'drink') this.making.practised(a.kind)
       this.changed(WORK[a.kind][1] + (a.kind === 'draw' ? `: ${title}` : ''))
     }
@@ -572,6 +604,7 @@ export class World extends EventEmitter {
     const done = this.#waiting
     this.#waiting = undefined
     done?.()
+    this.emit('free')
   }
 
   /**
@@ -613,7 +646,7 @@ export class World extends EventEmitter {
     if (this.alone) {
       this.here()
       const a = s.activity
-      if (a.kind === 'eat' || a.kind === 'drink' || a.kind === 'wash' || a.kind === 'toilet') { a.until = now; this.#finish(); return } // what he has in his mouth he swallows first
+      if (a.kind !== 'walk' && a.kind !== 'rest' && a.kind !== 'idle' && a.kind !== 'sleep') { this.habits.ends(); a.until = now; this.#finish(); return } // what he has in his mouth he swallows first, and what he takes is in his paws: it is not where it was any more
       this.habits.leave()
       s.activity = { kind: 'idle', start: now }
       for (const [i, f] of Object.entries(s.wild.flushed)) if (f[1] > now) delete s.wild.flushed[+i] // he does not come that way now
@@ -659,6 +692,7 @@ export class World extends EventEmitter {
 
   walkTo(target: string): string {
     target = bare(target)
+    atTree(this.state, this.now())
     const trail = this.stories.way(target)
     if (trail) return this.#walk(trail.to, trail.name, trail.face)
     const lost = lostAt(this.state, target)
@@ -736,6 +770,7 @@ export class World extends EventEmitter {
   #box() { const b = this.making.beside('mailbox'); if (b) this.#face([b.x, b.z]); return b ? undefined : 'There is no mailbox within reach.' }
 
   walk(turn: number, metres: number): string {
+    atTree(this.state, this.now())
     const h = this.state.heading - (turn * Math.PI) / 180 // a positive turn is to the raccoon's right
     const m = Math.min(Math.max(metres, 0), 20)
     const from: Pt = [this.state.x, this.state.z], to: Pt = [from[0] + Math.sin(h) * m, from[1] + Math.cos(h) * m], says = this.#walk(to, 'another spot'), a = this.state.activity
@@ -841,7 +876,7 @@ export class World extends EventEmitter {
   #ahead: (() => void) | undefined
 
   /** A cold and a bad mood make it slow, a very good mood a little fast. */
-  #tempo() { const m = this.state.mood.level, step = stepOf(this.state); return { tempo: (this.#soft ? 0.5 : 1) * (this.state.body.sick ? 0.65 : 1) * (this.making.tries.weak ? 0.7 : 1) * (m < 28 ? 0.75 : m < 45 ? 0.88 : m > 80 ? 1.1 : 1) * (step === 'dying' ? 0.6 : step === 'danger' ? 0.8 : 1) * (1 - 0.4 * oldness(this.state, this.now())) } }
+  #tempo() { const m = this.state.mood.level, step = stepOf(this.state); return { tempo: (this.#soft ? 0.5 : 1) * (this.state.body.sick ? 0.65 : 1) * (this.making.tries.frail ? 0.7 : 1) * (m < 28 ? 0.75 : m < 45 ? 0.88 : m > 80 ? 1.1 : 1) * (step === 'dying' ? 0.6 : step === 'danger' ? 0.8 : 1) * (1 - 0.4 * oldness(this.state, this.now())) } }
   /** Something happened that lifts the mood or pulls it down. */
   #touch(much: number) { this.state.mood.level = Math.min(100, Math.max(0, this.state.mood.level + much)) }
 
@@ -865,7 +900,7 @@ export class World extends EventEmitter {
     if (!item && !made && this.making.holdsMat(name)) return `You already hold the ${this.making.held()!.name}.`
     if (!item && !made) return stuffIn(name) ? this.making.tries.gather(name) : `There is no "${name}".`
     if (item && s.holding === item.id) return `You already hold the ${name}.`
-    if (s.holding) return `You hold the ${this.held()!.name} already. One paw does not hold the ${name} too.`
+    if (s.holding) return `You hold the ${this.held()!.name} already. One paw does not hold the ${made?.name ?? name} too.`
     if (!item) return this.making.pickUp(made!)
     if (!reach(item)) return `The ${name} is too far away to reach.`
     s.holding = item.id
@@ -954,8 +989,8 @@ export class World extends EventEmitter {
   #liesDown(): string | undefined {
     const s = this.state, now = this.now(), far = (b: { x: number; z: number }) => Math.hypot(b.x - s.x, b.z - s.z)
     if (s.body.sick || stepOf(s) !== 'well' || this.making.tries.weak || cutShort(s) || s.events.some(e => e.text.startsWith(LAY) && !isSpeech(e.text) && now - e.at < EVENING)) return
-    const bed = s.built.filter(b => (b.what === 'bed' || b.what === 'bed of leaves') && !b.held && b.left < b.work && far(b) < BED_NEAR).sort((a, b) => far(a) - far(b))[0]
-    if (!bed) return
+    const bed = s.built.filter(b => isBed(b) && far(b) < (this.grown.needs ? BED_KNOWN : BED_NEAR)).sort((a, b) => far(a) - far(b))[0]
+    if (!bed || this.grown.needs?.toldBed(now)) return
     const air = degreesAt(now, s), on = homeAt(s.built, s.x, s.z) ? 'floor' : 'ground', d = far(bed)
     this.changed(LAY + on)
     return `You lay down on the bare ${on}. It is hard${air < 6 ? ' and cold' : air < 16 ? ' and cool' : ''}, and you are still awake. ${/^\p{Lu}/u.test(bed.name) ? bed.name : `Your ${bed.name.replace(/^(the|my|an?) /, '')}`} is ${d < 12 ? howFar(d) : 'some way off'}, ${sideOf(s, bed.x, bed.z)}.`
@@ -1078,12 +1113,13 @@ export class World extends EventEmitter {
   misses() { const b = this.state.body; b.company = Math.max(0, b.company - 8); this.changed() }
 
   /** A person outside speaks. It is the only thing a window can do in the world, and it changes nothing but this. */
+  /** 0: he does not get it, because he is dead or too many words wait for him already. What came first stays. Without a mind nobody hears them, so then the last ones stay. */
   hear(words: string, who = ''): number {
     this.#live()
-    if (this.state.died) return 0
+    if (this.state.died || (this.mortal && this.state.unheard.length >= MOST_UNHEARD)) return 0
     const s = this.state, now = this.now(), speech: Speech = { at: now, name: visitorName(who, s.name), text: cleanWords(words) }
     s.heard = [...s.heard.filter(t => now - t < 10 * 60_000), now]
-    s.unheard = [...s.unheard, speech].slice(-10)
+    s.unheard = [...s.unheard, speech].slice(-MOST_UNHEARD)
     s.body.company = Math.min(100, s.body.company + 35)
     // The first words make him glad, a long talk is only a talk, and one who never stops takes his calm.
     if (s.heard.length > MANY_WORDS) s.body.calm = Math.max(0, s.body.calm - 8)
@@ -1095,15 +1131,31 @@ export class World extends EventEmitter {
     return now
   }
 
+  /** With "needs": what his body says, each on a line of its own, so that only what is new reaches him. What harms him and what hurts comes first. What he depends on and his routine get the room that is left. tie: one line is about what he depends on. */
+  #feels(felt: Felt, why: string[], now: number): { body: string[]; tie: boolean; fits: (line: string) => boolean } {
+    const s = this.state, { ties } = this.grown, room = { ...felt.room }
+    const fits = (line: string) => { const n = line.split(/\s+/).length, ok = room.lines > 0 && n <= room.words; if (ok) { room.lines--; room.words -= n } return ok }
+    const routine = this.habits.tell(fits, () => { const ok = !felt.quiet && room.lines > 0; if (ok) Object.assign(room, { lines: room.lines - 1, words: 0 }); return ok })
+    ties?.looks(s, now)
+    let tie = ties?.says(s, now, felt.worst)
+    this.hears = line => !routine && fits(line)
+    if (tie && !fits(tie)) { tie = undefined; ties!.looks(s, now) } // it comes in the next thought
+    // After what hurts most, and before what only presses.
+    const body = [...why, ...felt.lines]
+    if (tie) body.splice(felt.quiet || this.grown.needs!.relieved ? 1 : 0, 0, tie)
+    return { body: [this.#byItself, ...body, routine].filter(Boolean), tie: !!tie, fits }
+  }
   #low: Heart[] = [] // what he was low on in the last look, so that he feels it when it is over
   #told = () => {}
+  /** Only with "needs": is there still room in this look for the moment of a routine? One in a look, together with what his legs did alone. It takes the room. */
+  hears: ((line: string) => boolean) | undefined
   /** When the last words were spoken that have reached his mind, for the visitor who said them. */
   reached: number[] = []
   /** He has what describe() gave last. Only now is it gone from what he is told once. What came in between stays. */
   told() { const n = this.reached; this.#told(); this.#told = () => {}; if (n !== this.reached) this.changed() }
 
-  /** What the raccoon knows without a picture. Facts only, no hints. open: it may not reach him, so told() has to say that it did. */
-  describe(open = false): string {
+  /** What the raccoon knows without a picture. Facts only, no hints. open: it may not reach him, so told() has to say that it did. plan: what he works on, in his words. With "needs" he can hear that his thoughts turn away from it. */
+  describe(open = false, plan?: string): string {
     this.#live()
     const s = this.state, { unheard, news, seen: { news: seen } } = s, own = this.#byItself
     this.#told = () => {
@@ -1112,15 +1164,16 @@ export class World extends EventEmitter {
       s.unheard = rest(s.unheard, unheard); s.news = rest(s.news, news)
       if (seen.length) s.seen = { ...s.seen, news: rest(s.seen.news, seen) }
       if (this.#byItself === own) this.#byItself = ''
-      this.#low = low
-      this.wild.told(); this.habits.told(); this.making.tries.told(); this.grown.drives?.told(); this.grown.feels?.told()
+      if (!quiet) this.#low = low
+      this.wild.told(); this.habits.told(); this.making.tries.told(); this.grown.drives?.told(); this.grown.feels?.told(); this.grown.needs?.told(); this.grown.ties?.told()
     }
     const where = (x: number, z: number) => `${Math.hypot(x - s.x, z - s.z).toFixed(1)} m, ${sideOf(s, x, z)}`
     const now = this.now(), n = needs(s, now), body = s.body
     const items = s.items.filter(i => i.id !== s.holding && Math.hypot(i.x - s.x, i.z - s.z) < 5)
       .map(i => `${i.name} (${i.on ? `on the ${this.making.nameOf(i.on)}, ` : ''}${where(i.x, i.z)})`)
     const why = whyNow(s, now).map(w => w.words).filter(Boolean), about = (w: string) => why.some(t => t.includes(w))
-    const feel = [
+    const felt_ = this.grown.needs?.tell(s, now, plan, this.grown.ties?.bed(s)), quiet = !!felt_?.quiet, { body: lines = [], tie, fits } = felt_ ? this.#feels(felt_, why, now) : {}
+    const feel = felt_ ? [...lines, n.food >= 85 ? 'Your belly is full.' : '', n.food < 1 && now - s.ate < GONE_SOON ? 'You ate not long ago, and nothing of it is left in your belly.' : '', body.wet > 0.4 ? 'You are wet.' : '', ...tells(s, now)].filter(Boolean).join('\n') : [
       this.#byItself, this.habits.tell(), ...why,
       n.sleep < 10 && !about('eyes') ? 'You are very tired.' : n.sleep < LOW ? 'You are tired.' : '',
       about('belly is empty') ? '' : n.food < 8 ? 'You are very hungry. Your belly hurts.' : n.food < LOW ? 'You are hungry.' : n.food < 55 ? 'Your stomach growls.' : n.food >= 85 ? 'Your belly is full.' : '',
@@ -1131,8 +1184,9 @@ export class World extends EventEmitter {
       ...tells(s, now),
     ].filter(Boolean).join(' ')
     // With a need of the body, "You feel good." would not be true. A word of his own stays when only his heart is in need.
-    const need = why.length > 0 || body.fear >= 25 || [n.sleep, n.food, n.water, n.toilet, n.clean, n.warm].some(v => v < LOW), { lines: heart, low } = inside({ ...heart_(s, n, now), ...(this.grown.drives && { fun: 100 }) }, body.fear, this.#low, Math.floor(now / HOUR)), felt = feelingOf(s, now)
-    if (this.grown.drives) heart.push(...this.grown.tell(s, now), ...(this.grown.feels?.tell(s, now, own) ?? [])) // one voice: his drive says how bored he is
+    const need = why.length > 0 || body.fear >= 25 || (this.grown.needs?.step ?? 0) > 1 || !!this.grown.needs?.sore(now) || [n.sleep, n.food, n.water, n.toilet, n.clean, n.warm].some(v => v < LOW), { lines: heart, low } = inside({ ...heart_(s, n, now), ...(this.grown.drives && { fun: 100 }) }, body.fear, this.#low, Math.floor(now / HOUR)), felt = feelingOf(s, now)
+    if (quiet) heart.length = 0 // when it hurts, only his body speaks
+    if (this.grown.drives) heart.push(...(quiet ? [] : this.grown.tell(s, now)), ...(this.grown.feels?.tell(s, now, own, fits && { tie: !!tie, quiet, fits }) ?? [])) // one voice: his drive says how bored he is
     const mood = need || (low.length && !felt.own) ? '' : `You feel ${felt.word}.`
     const voices = s.unheard.map(u => (now - u.at > HOUR / 2 ? `On ${this.when(u.at)}, ${saidLine(u)}\n` : `${saysLine(u)}\n`)).join('')
     const wet = rainAt(now, s), air = degreesAt(now, s), sky = `It is ${air < 0 ? 'freezing cold' : air < 6 ? 'cold' : air < 11 ? 'chilly' : air < 16 ? 'cool' : air < 20 ? 'mild' : 'warm'}${wet > 0.6 ? ' and it rains hard' : wet > 0 ? ' and it rains' : snowfall(now, s) > 0 ? ' and it snows' : ''}.${isLight(now, s) ? '' : ' It is dark.'}`
@@ -1140,6 +1194,6 @@ export class World extends EventEmitter {
     const wild = this.wild.tell(where)
     const near = items.length ? `\nNear you: ${items.join('; ')}.` : '', made = this.making.describe(where), land = around(s, where)
     if (!open) this.told()
-    return sayable(`${voices}${wild.news}It is ${this.when(this.now())}.\n${sky}${this.held() ? ` You hold the ${this.held()!.name}.` : Object.keys(s.carry).length ? '' : ' You hold nothing.'}\n${[feel, mood].filter(Boolean).join(' ')}${heart.map(l => `\n${l}`).join('')}\n${ageWords(s, now)}\n${land}${garden.some(b => b.left <= 0 && distanceTo(b, s.x, s.z) < 8) ? `\nIn your garden, ${rows}.` : ''}${near}${made}${wild.near}`)
+    return sayable(`${voices}${wild.news}It is ${this.when(this.now())}.\n${sky}${this.held() ? ` You hold the ${this.held()!.name}.` : Object.keys(s.carry).length ? '' : ' You hold nothing.'}\n${[feel, mood].filter(Boolean).join(felt_ ? '\n' : ' ')}${heart.map(l => `\n${l}`).join('')}\n${ageWords(s, now)}\n${land}${garden.some(b => b.left <= 0 && distanceTo(b, s.x, s.z) < 8) ? `\nIn your garden, ${rows}.` : ''}${near}${made}${wild.near}`)
   }
 }

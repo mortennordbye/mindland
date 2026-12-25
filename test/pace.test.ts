@@ -5,14 +5,17 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import type Anthropic from '@anthropic-ai/sdk'
-import { Purse } from '../src/server/cost.ts'
+import { dayIn, priceOf, Purse } from '../src/server/cost.ts'
 import { Journal } from '../src/server/journal.ts'
 import { Memory } from '../src/server/memory.ts'
 import { Mind } from '../src/server/mind.ts'
+import { AFTER, CAREFUL, dayGone, gapAfter, HELD, LEFT, notHis, QUICK, REST, STOPPED, stopsChain, THOUGHT, type Last, type Rests } from '../src/server/pace.ts'
 import { World } from '../src/server/world.ts'
-import { DAY, HOUR } from '../src/shared/clock.ts'
+import { DAY, HOUR, hourOf } from '../src/shared/clock.ts'
+import { STAR } from '../src/shared/hand.ts'
 import { poseAt, STARTLED, walkEnd } from '../src/shared/state.ts'
 import { Virtual } from '../tools/virtual.ts'
+import { HIDDEN, SHOWN } from './events.ts'
 import './home.ts' // always the same land
 
 const usage = { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, cache_creation: null }
@@ -58,4 +61,145 @@ test('while somebody looks in he walks some steps round between two thoughts, an
   }
   assert(went >= 4, `went: ${went}`); assert(far > 1 && far < 5, `far: ${far}`); assert.equal(s().events.filter(e => /^Walked/.test(e.text)).length, 1, 'it is no act of his'); assert.doesNotMatch(w.describe(), /[Ww]alked (to|about|round)/)
   assert.equal(w.stroll(3000), false, 'too short'); w.state.body.sick = clock.now() + DAY; assert.equal(w.stroll(25_000), false, 'one who is ill stands still')
+})
+
+// ---- with "pace": the rest after what happened, and the money
+
+const RESTS: Rests = { gap: 120_000, near: 25_000, watched: false }, RICH = { today: 0, limit: 1 }
+const last = (o: Partial<Last> = {}): Last => ({ at: 0, acts: [], news: false, step: 0, newLines: 1, still: 0, ...o }), act = (took: number, ok = true, worked = true) => ({ name: 'x', ok, worked, took })
+const rest = (o: Partial<Last>, r: Partial<Rests> = {}) => gapAfter(last(o), RICH, 0, { ...RESTS, ...r }) / 1000
+
+test('pace: the rest follows what happened', () => {
+  assert.equal(rest({ acts: [act(0)] }), 15); assert.equal(rest({ acts: [act(60_000, false)] }), 15); assert.equal(rest({ acts: [act(60_000, true, false)] }), 15)
+  assert.equal(rest({ acts: [act(60_000)] }), 40); assert.equal(rest({ acts: [act(0), act(60_000)] }), 40); assert.equal(rest({ acts: [act(60_000), act(0)] }), 15, 'the last act counts')
+  assert.equal(rest({ acts: [act(60_000)], news: true }), 15); assert.equal(rest({ acts: [act(60_000)], step: 3 }), 15); assert.equal(rest({ acts: [act(60_000)], step: 2 }), 40)
+  assert.deepEqual([1, 2, 3, 9].map(still => rest({ newLines: 0, still })), [120, 240, 480, 480])
+  assert.deepEqual([1, 2, 3].map(still => rest({ acts: [act(0)], newLines: 0, still })), [15, 240, 480], 'one who only looks and finds nothing new gets slower too')
+  assert.equal(rest({ newLines: 0, still: 5, step: 4 }), 40, 'pain does not let him rest long'); assert.equal(rest({ newLines: 0, still: 5, news: true }), 15)
+  assert.equal(gapAfter(undefined, RICH, 0, RESTS), 120_000)
+  assert.deepEqual([rest({ newLines: 0, still: 9 }, { watched: true }), rest({ acts: [act(60_000)] }, { watched: true }), rest({ acts: [act(0)] }, { watched: true })], [25, 25, 15])
+})
+
+test('pace: a chain stops at what failed, at what he did not make and at a need that gets worse', () => {
+  const good = { ok: true, worked: true }
+  assert(!stopsChain(good, [], 2, 2)); assert(!stopsChain(good, [], 3, 1), 'he eats, and then he drinks')
+  assert(stopsChain(good, [], 2, 3)); assert(stopsChain({ ok: false, worked: true }, [], 0, 0)); assert(stopsChain({ ok: true, worked: false }, [], 0, 0)); assert(stopsChain(good, ['Ann said: "Hello"'], 0, 0))
+  for (const t of [STOPPED, LEFT]) assert.doesNotMatch(t, /\d|should|must|try/)
+})
+
+test('pace: what he did not make, of all that can happen', () => {
+  const all = [...SHOWN, ...HIDDEN].map(o => o.split('|')[1] ?? o.split('|')[0]!.replaceAll('…', 'thing')), his = all.filter(e => !notHis([e]).length)
+  assert.deepEqual(his.filter(e => /^(Saw|The|A) /.test(e) || /fell to pieces|^Became|^Was /.test(e)).sort(), ['Saw a yellow slope far away', 'Saw new flowers open', 'Saw old cuts in a tree', 'Was alive and out of danger, after he was almost dead', 'Was healed by the guardian angel. He does not know it', 'Was hungry until it hurt, from the morning until the evening. Fish from the fish trap ended it', 'Was out of danger', 'Was well after eating thing for the first time', 'Was well again'])
+  assert.deepEqual(all.filter(e => notHis([e]).length && !/(?:^(?:Saw|The|A|Became|Was) )|(?:fell to pieces$)/.test(e)), ['Found thing in a leaf', 'Got a small wound', 'Woke up all at once'], 'the leaf is a gift that lay there')
+  assert.deepEqual(notHis(['Walked to the lake', 'Bo said: "Walked to the lake"', 'Said: "Saw a duck on the water"', STAR]), ['Bo said: "Walked to the lake"', STAR])
+})
+
+test('pace: the day of the purse', () => {
+  for (const day of ['2027-01-10', '2027-07-10', '2027-03-28', '2027-10-31']) { // the last two: the clocks change
+    let was = dayGone(Date.parse(`${day}T12:00Z`) - DAY * 3), on = '', turns = 0
+    for (let t = Date.parse(`${day}T12:00Z`) - DAY * 3; t < Date.parse(`${day}T12:00Z`) + DAY * 3; t += 60_000) {
+      const g = dayGone(t), d = dayIn(t); assert(g >= 0 && g < 1)
+      if (on && d !== on) { turns++; assert(was > 0.999 && g < 0.001, `${day}: it begins again with the day of the purse`) }
+      was = g; on = d
+    }
+    assert.equal(turns, 2)
+  }
+})
+
+type Kind = 'quiet' | 'busy' | 'restless'
+/** How long the cache keeps a request: all of it for five minutes, all for an hour, or the tools and the first text for an hour and the conversation for five minutes. */
+type Keep = 'five' | 'hour' | 'both'
+type Sim = { kind?: Kind; usd?: number; keep?: Keep; limit?: number; dream?: number; from?: string; days?: number; watched?: (hour: number) => boolean; voices?: (hour: number) => number; clock?: (t: number) => number }
+const HOURS = new Map<number, { day: string; gone: number }>()
+/** dayIn() and dayGone(), asked once for each hour: the test asks each second. */
+const oslo = (t: number) => { const h = Math.floor(t / 3_600_000), k = HOURS.get(h) ?? { day: dayIn(h * 3_600_000), gone: dayGone(h * 3_600_000) }; HOURS.set(h, k); return { day: k.day, gone: k.gone + (t - h * 3_600_000) / 86_400_000 } }
+const BASE = 6500, FIRST_LOOK = 3000, MORE = 650, OUT = 450, FULL = 6000 // tokens: the tools and the first text, the first look, what one thought adds, his answer, and what a conversation holds before it starts again. In the middle a request has 12,500, as in his real life
+/** What each thought costs with the true prices of the cache. An entry lives so long from the start of the request that wrote or read it last. at: the start of this one. */
+function bill(keep: Keep): (at: number) => number {
+  let talk = 0, base = -Infinity, all = -Infinity
+  const ttl = (hour: boolean) => (hour ? 3_600_000 : 300_000), hourBase = keep !== 'five', hourAll = keep === 'hour'
+  return at => {
+    const first = !talk || talk > FIRST_LOOK + FULL
+    if (first) { talk = FIRST_LOOK; all = -Infinity }
+    const hit = at - all < ttl(hourAll) ? BASE + talk - MORE : at - base < ttl(hourBase) ? BASE : 0, wrote = BASE + talk - hit, inBase = hourBase && !hit ? BASE : 0, hour = hourAll ? wrote : inBase
+    base = all = at; talk += MORE
+    return priceOf('claude-haiku-5-5', { input_tokens: 0, cache_read_input_tokens: hit, cache_creation_input_tokens: wrote, cache_creation: { ephemeral_1h_input_tokens: hour, ephemeral_5m_input_tokens: wrote - hour }, output_tokens: OUT } as Anthropic.Usage)
+  }
+}
+/** Days outside with the true rules and no mind. His nights cost a dream each. watched, voices: by the hour in Oslo, and voices is how many in an hour. An answer takes 5 seconds. */
+function live({ kind = 'busy', usd: flat = 0.0007, keep, limit = 1, dream = 0.02, from = '2027-01-09T23:00Z', days = 1, watched = () => false, voices = () => 0, clock = t => t }: Sim) {
+  const costs = keep && bill(keep); let usd = flat
+  let seed = 7; const chance = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+  const start = Date.parse(from), end = start + days * 24 * 3_600_000, paid = new Map<string, number>()
+  let t = start, thoughts = 0, answers = 0, unheard = 0, longest = 0, waited = 0, next = start, l: Last | undefined, slept = -1, still = 0
+  const today = () => paid.get(oslo(clock(t)).day) ?? 0, pay = (n: number) => { const d = oslo(clock(t)).day; paid.set(d, (paid.get(d) ?? 0) + n) }
+  for (; t < end; t += 1000) {
+    const now = clock(t), hour = oslo(now).gone * 24, h = hourOf(now), voice = chance() < voices(hour) / 3600
+    if (voice) { if (today() < limit) { answers++; pay(usd) } else unheard++ }
+    if (h >= 22 || h < 6) { const night = Math.floor((now - 6 * 3_600_000 + 2 * HOUR) / DAY); if (night !== slept && today() < limit) { slept = night; pay(dream) } waited = 0; continue } // the dream comes when he falls asleep
+    if (t < next) continue
+    waited += 1000; longest = Math.max(longest, waited)
+    if (today() >= limit) continue
+    if (l && l.at > now) l.at = now // the clock was put back
+    const gap = gapAfter(l, { today: today(), limit }, oslo(l?.at ?? now).gone, { ...RESTS, watched: watched(hour) })
+    if (l && l.at + gap > now) continue
+    if (costs) usd = costs(t)
+    pay(usd); thoughts++; waited = 0
+    const x = chance(), took = kind === 'restless' ? 0 : kind === 'quiet' ? (x < 0.3 ? 60_000 : -1) : x < 0.45 ? 0 : x < 0.85 ? 20_000 + chance() * 60_000 : 300_000, fresh = kind !== 'quiet' || took > 0 || chance() < 0.2
+    still = fresh ? 0 : still + 1; next = t + 5000 + Math.max(0, took)
+    l = { at: clock(next), acts: took < 0 ? [] : [act(took)], news: false, step: 0, newLines: fresh ? 1 : 0, still }
+  }
+  return { thoughts, answers, unheard, longest: longest / 60_000, most: Math.max(...paid.values()), cost: [...paid.values()].reduce((a, b) => a + b, 0) }
+}
+const SUMMER = '2027-07-09T22:00Z' // midnight in Oslo, and there he falls asleep 40 minutes before the next one
+
+test('pace: a whole day without visitors stays under its part of the limit, by one thought at most', () => {
+  for (const from of ['2027-01-09T23:00Z', SUMMER, '2027-01-10T11:00Z', '2027-03-26T23:00Z', '2027-10-29T22:00Z']) for (const usd of [0.0003, 0.0007, 0.0012]) for (const kind of ['quiet', 'busy', 'restless'] as const) for (const limit of usd === 0.0007 ? [1, 0.5] : [1]) {
+    const r = live({ from, usd, kind, limit, days: 3 }), what = `${from} ${usd} ${kind} ${limit}: ${JSON.stringify(r)}`
+    assert(r.most <= REST * limit + usd, what)
+    if (limit === 1) assert(r.longest < 10, `he does not stand still: ${what}`)
+  }
+  for (const usd of [0.002, 0.003]) { const r = live({ usd, kind: 'restless', days: 2 }); assert(r.most < CAREFUL, `dearer than we know: ${JSON.stringify(r)}`) }
+})
+
+test('pace: with the true prices of the cache a rest of more than five minutes does not make the next thought dear', () => {
+  for (const limit of [1, 0.5, 0.3, 0.15]) for (const kind of ['quiet', 'busy', 'restless'] as const) {
+    const o = { kind, limit, days: 3, dream: limit / 20 }, each = (r: ReturnType<typeof live>) => (r.cost - 9 * o.dream) / r.thoughts, hour = live({ ...o, keep: 'hour' }), five = live({ ...o, keep: 'five' }), what = `${limit} ${kind}: ${JSON.stringify([hour, five])}`
+    assert(each(hour) < THOUGHT * 0.55, `the usual thought is half of a dear one: ${what}`); assert(hour.most <= REST * limit + 0.0025, what)
+    if (limit === 1) assert(hour.longest < 10, what)
+    if (kind !== 'restless' || limit < 0.5) assert(each(hour) < each(five) * 0.85, `less than with five minutes: ${what}`); else assert(each(hour) < each(five) * 1.2, `he never rests long, and then it costs a little more: ${what}`)
+  }
+})
+
+test('pace: somebody who watches all day leaves money for the visitors of the evening', () => {
+  for (const from of ['2027-01-09T23:00Z', SUMMER]) for (const usd of [0.0007, 0.0012]) for (const kind of ['busy', 'restless'] as const) {
+    const alone = live({ from, usd, kind, watched: () => true }); assert(alone.most <= CAREFUL + usd, JSON.stringify(alone)); assert(alone.longest < 10)
+    const r = live({ from, usd, kind, watched: () => true, voices: h => (h >= 18 && h < 22 ? 30 : 0) }); assert(r.answers > 90 && !r.unheard && r.most < 1, JSON.stringify(r))
+    const late = live({ from, usd, kind, watched: h => h >= 17 && h < 22 }); assert(late.most <= CAREFUL + usd)
+    if (kind === 'restless') assert(late.thoughts > live({ from, usd, kind }).thoughts, 'who comes in the evening sees more of him')
+  }
+})
+
+test('pace: after many visitors in the morning he goes on slowly, and still has an answer in the evening', () => {
+  for (const usd of [0.0007, 0.0012]) {
+    const r = live({ usd, voices: h => (h >= 7 && h < 11 ? 0.1 / usd : h >= 18 && h < 22 ? 20 : 0) }); assert(!r.unheard, JSON.stringify(r)); assert(r.most > REST && r.most < 1); assert(r.longest < 10)
+  }
+})
+
+test('pace: the governor', () => {
+  const g = (today: number, gone: number, r: Partial<Rests> = {}, limit = 1) => gapAfter(last({ acts: [act(0)] }), { today, limit }, gone, { ...RESTS, ...r })
+  assert.equal(g(0.04, 0), QUICK, 'after midnight he begins quick'); assert.equal(g(0, 0.9), QUICK)
+  assert(g(0.31, 0.45) > AFTER); assert.equal(g(0.31, 0.45, { watched: true }), QUICK)
+  const most = (THOUGHT * 86_400_000) / HELD
+  for (const today of [0.59, 0.6, 0.79, 0.85, 0.999]) for (const gone of [0, 0.3, 0.6]) { const ms = g(today, gone); assert(ms >= 120_000 && ms <= most + 1, `${today} ${gone}: ${ms}`) }
+  assert(g(0.9, 0.999) <= 0.001 * 86_400_000 + 1, 'not longer than until midnight')
+})
+
+test('pace: no limit, a very small one and a wrong clock are safe', () => {
+  for (const limit of [0, -1, NaN, 1e-9, 0.001, 0.01, 0.1, 1, 1e9]) for (const today of [0, 1e-6, 0.05, 1, 2, NaN]) for (const gone of [0, 0.5, 1, -1, 2, NaN]) for (const watched of [true, false]) {
+    const ms = gapAfter(last({ acts: [act(0)] }), { today, limit }, gone, { ...RESTS, watched }); assert(ms >= QUICK && ms <= 86_400_000, `${limit} ${today} ${gone}: ${ms}`)
+  }
+  for (const limit of [0.002, 0.01, 0.05, 0.1, 0.2]) { const r = live({ limit, dream: 0, kind: 'restless', days: 2 }); assert(r.thoughts > 0 && r.most <= REST * limit + 0.0007, `${limit}: ${JSON.stringify(r)}`) }
+  const T = Date.parse('2027-01-10T12:00Z') // the clock of the computer goes a day on, or back, and half a day
+  for (const by of [24, -24, 12, -12, 1, -1]) { const r = live({ kind: 'restless', days: 2, clock: t => (t < T ? t : t + by * 3_600_000) }); assert(r.most <= REST + 0.0007, `${by}: ${JSON.stringify(r)}`); assert(r.longest < 10, `${by}: ${JSON.stringify(r)}`) }
 })

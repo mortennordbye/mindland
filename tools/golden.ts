@@ -95,6 +95,7 @@ if (import.meta.main) {
       for (const f of ['golden.ts', 'minds.ts', 'virtual.ts']) copyFileSync(join(import.meta.dirname, f), join(dir, 'tools', f)) // the same hands for both
       writeFileSync(join(dir, 'tools', 'measure.ts'), 'export const stepsOf = () => []\n') // only a replay needs it
       if (!existsSync(join(dir, 'src', 'shared', 'raws.ts'))) writeFileSync(join(dir, 'src', 'shared', 'raws.ts'), 'export const knownRaws = () => []\n') // the hands ask for raw kinds, and the old land has none
+      for (const f of ['need.ts', 'ties.ts']) if (!existsSync(join(dir, 'src', 'shared', f))) copyFileSync(join(root, 'src', 'shared', f), join(dir, 'src', 'shared', f)) // the hands know lines by these words, and the old program itself never reads them
       const file = join(dir, 'out.json')
       execFileSync(process.execPath, [join(dir, 'tools', 'golden.ts'), 'tape', file], { stdio: 'inherit', env: { ...process.env, ANTHROPIC_API_KEY: '', GROW: '' } })
       const refuses = wayBack(dir, join(dir, 'back'))

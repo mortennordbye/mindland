@@ -12,7 +12,7 @@ import { Journal } from '../src/server/journal.ts'
 import { BORED_APART } from '../src/server/long.ts'
 import { Memory } from '../src/server/memory.ts'
 import { Mind, type Client, type Options } from '../src/server/mind.ts'
-import { brief, UNTOUCHED, Wishes } from '../src/server/wishes.ts'
+import { brief, ending, UNTOUCHED, Wishes } from '../src/server/wishes.ts'
 import { World } from '../src/server/world.ts'
 import { DAY, HOUR, until } from '../src/shared/clock.ts'
 import { BANNED, setGrow, type Grow } from '../src/shared/grow.ts'
@@ -108,6 +108,16 @@ test('the open step is before him in each thought in few words, a step is done o
   a.go(3.1); await a.think(); assert.match(last(), /2\. Lay them in a row \(given up: They slide on the wet ground\)\n3\. Look/); assert.equal(short(), undefined, 'not two times in one thought')
   a.go(0.1); await a.think({ content: [call('change_wish', { number: 1, done: [3] })] }); a.go(0.1); await a.think(); assert.equal(short(), undefined, 'what is over does not hold him')
   assert.match(JSON.stringify(a.sent[0]!.tools), /"gave_up"/); assert.deepEqual(new Wishes(a.dir).working!.plan!.map(p => [!!p.done, !!p.gone]), [[true, false], [false, true], [true, false]])
+})
+
+test('what he found out says what he tried, keeps its last whole sentence, and goes after one of his days', async t => {
+  const a = life(t), s = a.world.state, short = () => /^You work on this: .*$/m.exec(wordsOf(a.sent.at(-1)!))?.[0] ?? ''; a.dull = false
+  await a.think({ content: [call('wish', { wish: 'Dry herbs for the winter', steps: ['Hang the herbs to dry', 'Put them into the box'] })] })
+  s.carry = { 'dried herbs': { n: 2, old: 0, wet: 0 } }; a.go(0.1); await a.think({ content: [call('try', { action: 'hang', things: ['dried herbs'] })] })
+  a.go(0.1); await a.think(); assert.match(short(), /On the way you found out: You tried to hang [^.]*herbs\. .*Nothing about them changes\.$/); assert.doesNotMatch(short(), /still hold/)
+  a.go(25); await a.think(); a.memory.wishes.working!.moved = a.now(); a.go(0.1); await a.think(); assert.match(short(), /^You work on this/); assert.doesNotMatch(short(), /found out/)
+  assert.equal(ending('I put the herbs on the rack in the morning, and I looked at them many times until it was dark. They fell. The rack has no top.', 60), 'They fell. The rack has no top.')
+  assert.equal(ending('Short one.'), 'Short one.'); assert.match(ending('word '.repeat(60), 40), / \.\.\.$/)
 })
 
 test('what he finds out by an act that has nothing to do with his plan is not kept with it, and does not hold the plan alive', async t => {

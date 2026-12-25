@@ -103,6 +103,23 @@ test('two things from the pocket wait, and one of them cannot wait for two place
   const [y, x] = l.hand.show().log; l.did({ act: 'undo', n: x!.id }); l.did({ act: 'undo', n: y!.id }); assert.deepEqual([l.s().built.length, l.hand.show().pocket.length], [0, 2])
 })
 
+test('what waits is still there after a start of the program: with its own end, a new look at the thing, and never two times', async t => {
+  const l = life(t), [x, z] = LAND.at, b = table(l, 0, 12), put = (i: number): Ask => ({ act: 'put', what: 'stick', n: 3, x: x + i * 1.5, z: z + 8 })
+  const again = () => { l.hand.stop(); l.w.stop(); const w = new World(l.dir, l.clock.now, l.clock), hand = new Hand({ world: w, journal: l.journal, dir: l.dir }); t.after(() => { hand.stop(); w.stop() }); return Object.assign(l, { w, hand, s: () => w.state }) }
+  stand(l, x, z, 0); waits(l, put(0)); waits(l, { act: 'take', of: `built:${b.id}`, sure: true })
+  const list = l.hand.show().waits; assert.equal(list.length, 2)
+  again(); assert.deepEqual(l.hand.show().waits, list); assert(!outside({ now: 0, name: '', cost: null, state: l.s() } as View).state.hand)
+  // He took the table apart before he looked away. And while his world waits, the hand waits too.
+  l.s().built = []; l.s().waits = { why: 'off', since: l.clock.now() }; stand(l, x, z, Math.PI); await l.clock.run(l.clock.now() + 60_000)
+  assert.deepEqual(l.hand.show().waits, list); l.s().waits = null; stand(l, x, z, Math.PI); await l.clock.run(l.clock.now() + 60_000)
+  assert.deepEqual(l.hand.show().waits, []); assert.deepEqual(l.s().heaps.map(h => h.has.stick!.n), [3])
+  assert([...l.journal.back()].some(j => /could not do this: .*table.*not there any more/.test(j.text ?? '')))
+  again(); stand(l, x, z, Math.PI); await l.clock.run(l.clock.now() + 60_000); assert.equal(l.s().heaps.length, 1, 'only once')
+  // Off for longer than it could wait.
+  stand(l, x, z, 0); waits(l, put(2)); l.hand.stop(); l.w.stop(); await l.clock.run(l.clock.now() + 11 * MINUTE); again(); stand(l, x, z, Math.PI); await l.clock.run(l.clock.now() + 60_000)
+  assert.equal(l.s().heaps.length, 1); assert.deepEqual(l.hand.show().waits, [])
+})
+
 test('a full list says no and loses none, and what waits too long is told', async t => {
   const l = life(t), to = watches(l), put = (i: number): Ask => ({ act: 'put', what: 'stick', n: 1, ...to[i]!, sure: true })
   for (let i = 0; i < MOST_WAIT; i++) waits(l, put(i))

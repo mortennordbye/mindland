@@ -159,8 +159,10 @@ export function openWindow(world: World, view: () => View, eyes: () => Buffer | 
         if (world.state.died) return void res.writeHead(410).end() // nobody hears it
         const wait = words.wait(who)
         if (wait > 0) return late(res, wait)
+        const at = world.hear(text, name)
+        if (!at) return void res.writeHead(409).end() // too many words wait for him
         words.took(who)
-        res.writeHead(204, { 'X-At': world.hear(text, name) }).end() // so the page knows its own words again
+        res.writeHead(204, { 'X-At': at }).end() // so the page knows its own words again
       }).catch(failed(res))
     }
     if (req.method === 'POST' && req.url === '/letter') {

@@ -147,6 +147,20 @@ test('an old save with a shelf and a box loads, and what lies in them is there',
 
 // ---- a basket or a pot that stands there
 
+test('a pot that is still soft holds nothing, and he is told so. The words that he reads for a pot are words for it', t => {
+  const w = world(t), s = now(w), T = w.making.tries, SOFT = /^The clay of the pot is still soft\. It bends when you lay something in it, so you take that out again\.$/
+  for (const on of ['soft pot', 'the soft pots', 'in the soft pot of clay', 'pot', 'my clay pot']) {
+    s.carry = { berries: one(10), 'soft pot': one(1) }
+    assert.match(T.layDown('berries', on), SOFT, on); assert.deepEqual(names(s.carry), { berries: 10, 'soft pot': 1 }); assert.equal(s.heaps.length, 0)
+  }
+  assert.match(T.layDown('', 'soft pot'), SOFT)
+  // One that holds something is what he means, also when a soft one is there.
+  for (const [kind, on] of [['pot', 'pot'], ['dry pot', 'pot'], ['pot', 'hard pot of clay'], ['dry pot', 'dry pot of clay'], ['basket', 'basket']] as const) {
+    s.carry = { berries: one(2), 'soft pot': one(1), [kind]: one(1) }; s.heaps = []
+    assert.match(T.layDown('berries', on), /^2 .*berries are in the /, `${kind}: ${on}`); assert(s.carry['soft pot'], 'it is still in his paws')
+  }
+})
+
 test('he puts things into a basket or a pot, it stands there with them, and he takes it up again with all that is in it', t => {
   const w = world(t), s = now(w), T = w.making.tries; s.carry = { basket: one(1), berries: one(10), herbs: one(3, { old: 0.4 }), 'sharp stone': one(1) }
   assert.match(T.layDown('berries', 'in the basket'), /^10 .*berries are in the basket now, and it stands beside you\.$/)

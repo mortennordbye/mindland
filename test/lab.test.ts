@@ -9,9 +9,12 @@ import './tmp.ts'
 import { checkFolder, mainOf, realFolders } from '../tools/trial.ts'
 import { DAY, HOUR } from '../src/shared/clock.ts'
 import type { Kind } from '../src/shared/matter.ts'
+import { FEELS, NEED_KEYS, needLines, STRAYS, strays, TOMORROW, type NeedNow, type NeedStep } from '../src/shared/need.ts'
+import { unsureSays, type Tie } from '../src/shared/ties.ts'
+import { careOf, middle, rules, table, type Care, type Row } from '../tools/care-report.ts'
 import { live } from '../tools/grow-lives.ts'
 import { measure, shared, stepsOf } from '../tools/measure.ts'
-import { legOf, POLICIES, type Policy } from '../tools/minds.ts'
+import { careIn, heardIn, legOf, POLICIES, type Policy } from '../tools/minds.ts'
 
 const all = mkdtempSync(join(tmpdir(), 'lab-')), ROOT = join(import.meta.dirname, '..'), TOOL = join(ROOT, 'tools/grow-lives.ts')
 after(() => rmSync(all, { recursive: true, force: true }))
@@ -191,4 +194,56 @@ test('the lab never lives where somebody lives, and never where a key could be u
   await assert.rejects(run(() => [], 1, 1, life()), /not empty/)
   const out = folder(), says = execFileSync(process.execPath, [TOOL, 'policy=walker', 'days=0.1', 'count=2', `out=${out}`], { cwd: ROOT, encoding: 'utf8', env: { ...process.env, ANTHROPIC_API_KEY: '' } })
   assert.match(says, /shared 1 and 2: 0\.00/); assert.deepEqual(says.trim().split('\n').filter(l => l.startsWith('{')).map(l => JSON.parse(l) as object), [1, 2].map(i => measure(join(out, `walker-${i}`))))
+})
+
+test('each word about his body and his things is known, and other lines are not', () => {
+  const at = 40 * DAY
+  for (const key of NEED_KEYS) for (const step of [1, 2, 3, 4] as NeedStep[]) for (let pulse = 0; pulse < 12; pulse++) {
+    const o: NeedNow = { key, step, since: at, pulse, at: at + pulse * HOUR, level: 5, before: 12 }, [text] = needLines([o]), [l, ...more] = careIn([text!])
+    assert(l && !more.length, text); assert.deepEqual([l.kind, l.key, l.step], ['need', key, step === 4 && !FEELS[key].steps.critical ? 3 : step], text)
+  }
+  for (const key of NEED_KEYS) for (let n = 0; n < STRAYS.length; n++) assert.equal(careIn([strays(key, 'the drying rack', n)])[0]?.kind, 'strays')
+  for (const t of TOMORROW.flatMap(o => o.says)) assert.equal(careIn([t])[0]?.kind, 'tomorrow')
+  for (const key of NEED_KEYS) for (const t of FEELS[key].eases) assert.equal(careIn([t])[0]?.kind, 'relief')
+  const tie: Tie = { id: 'b1', name: 'fish trap', x: 0, z: 0, since: at, worth: 0.6, at, gave: {}, seen: at, look: 'd:4|k:1', n: 0, runs: [] }
+  for (const look of ['d:4|k:1', 'd:4|h fish:1|k:1', 'b:2']) for (let n = 0; n < 3; n++) for (const made of [true, undefined]) { const t = unsureSays({ ...tie, look, n, ...(made && { made }) }, undefined, at + DAY); assert.equal(careIn([t])[0]?.kind, 'thing', t) }
+  assert.equal(careIn(['It is morning. You meant this for each morning: look into the fish trap.'])[0]?.kind, 'meant')
+  // The old words stand together in one line.
+  assert.deepEqual(careIn(['Your eyes close by themselves. You are hungry. You are dirty. You are wet.']).map(l => [l.key, l.step, l.new_]), [['food', 2, false], ['clean', 2, false], ['sleep', 2, false]])
+  assert.equal(careIn(['You have not looked into your fish trap today.'])[0]?.kind, 'thing')
+  assert.deepEqual(careIn(['It is day 5, in the morning.', 'A fish trap of vine. A fish is in it.', 'You walked to the fish trap.', 'You feel good.', 'It is cool and it rains.', 'What you work on now is wish 1.']), [])
+})
+
+test('what the last request told him, and nothing from the night', () => {
+  const p = (content: unknown, more = {}) => ({ model: 'm', max_tokens: 1, messages: [{ role: 'user', content: 'old' }, { role: 'user', content }], ...more }) as Parameters<typeof heardIn>[0]
+  assert.deepEqual(heardIn(p([{ type: 'tool_result', tool_use_id: 'a', content: 'You drank.' }, { type: 'text', text: 'One.\nTwo.' }], { tools: [{ name: 'eat', input_schema: { type: 'object' } }] })), { lines: ['One.', 'Two.'], came: ['You drank.'], tools: new Set(['eat']) })
+  assert.equal(heardIn(p('x', { output_config: { format: { type: 'json_schema', schema: {} } } })), undefined)
+})
+
+test('a keeper makes a trap on his first day and takes his fish out of it, and a worker forgets it', async () => {
+  const { dir } = await run(POLICIES.keeper(), 3), did = (dir: string) => { const all = thoughts(dir), from = all[0]!.at; return all.flatMap(s => (s.did ?? []).map(d => ({ day: (s.at - from) / DAY, ...d }))) }, all = did(dir)
+  const made = all.find(d => d.name === 'try' && (d.input as { idea?: string }).idea === 'fish trap' && d.begun); assert(made && made.day < 1)
+  assert(all.some(d => d.name === 'wish' && (d.input as { when?: string }).when === 'each morning')); assert(all.filter(d => d.name === 'look_at' && /fish trap/.test(JSON.stringify(d.input))).length >= 2)
+  assert(all.some(d => d.name === 'eat' && /^You ate \d+ fish/.test(d.result ?? '')))
+  const other = did((await run(POLICIES.worker(), 3)).dir); assert(other.some(d => d.begun && (d.input as { idea?: string }).idea === 'fish trap')); assert(!other.some(d => d.name === 'look_at' || d.name === 'wish'))
+})
+
+test('the one who is as he was makes a plan, ticks its steps off and looks at things a lot', async () => {
+  const { dir } = await run(POLICIES.real(), 2), did = thoughts(dir).flatMap(s => s.did ?? []), n = (name: string) => did.filter(d => d.name === name).length
+  assert(n('wish') >= 1 && n('change_wish') >= 2); assert(n('look_at') / did.length > 0.12 && n('look_at') / did.length < 0.45); assert(did.filter(d => d.name === 'change_wish').every(d => d.ok))
+})
+
+test('a life of care is counted, its season is another one, and its purse gets empty by numbers only', async () => {
+  const o = { policy: 'worker', grow: 'drive', days: 1.5, seed: 420, life: 1 } as const, a = await careOf(o), poor = await careOf({ ...o, from: 31 })
+  assert(Math.abs(a.days - 1.5) < 0.02 && !a.died && a.acts > 50 && a.thoughts > 50); assert(Math.abs(a.usd - a.thoughts * 3 * 0.0007) < 1e-9)
+  assert(a.lines > 0 && a.again <= a.lines && a.still > 0 && a.still < 3 && a.low < 60); assert.notDeepEqual(poor, a); assert.deepEqual(await careOf(o), a)
+})
+
+test('the table and its rules', () => {
+  const care = (more: Partial<Care> = {}): Care => ({ days: 15, died: false, acts: 100, thoughts: 100, usd: 0.2, hungry: 1, hurts: 1, critical: 0, hours: {}, low: 20, lines: 5, again: 1, most: 2, over: 0, kinds: {}, often: [], fish: [4, 6], waits: [], strong: 4, alone: 2, still: 0.5, ...more })
+  const rows = (more: Partial<Care> = {}, worker: Partial<Care> = { hungry: 8 }): Row[] => (['drive', 'drive,needs'] as const).flatMap(grow => [{ policy: 'keeper', grow, season: 'spring', life: 1, care: care(grow === 'drive' ? {} : more) }, { policy: 'worker', grow, season: 'spring', life: 1, care: care(worker) }]), bad = (r: Row[]) => rules(r).filter(o => !o.ok).map(o => o.text)
+  assert.deepEqual(bad(rows()), []); assert.equal(rules(rows()).length, 7)
+  for (const [more, says] of [[{ died: true }, /no life dies/], [{ acts: 79 }, /acts not under/], [{ hungry: 2.1 }, /hungry hours/], [{ fish: [13, 14] }, /within 12 hours/], [{ fish: [], waits: [30] }, /within 12 hours/], [{ strong: 6 }, /strong on day 5/], [{ strong: undefined }, /strong on day 5/], [{ alone: 6 }, /body alone/], [{ over: 1 }, /new lines/]] as const) { const b = bad(rows(more as Partial<Care>)); assert.equal(b.length, 1, JSON.stringify(more)); assert.match(b[0]!, says) }
+  const lines = table(rows()).split('\n'); assert.equal(lines.length, 6); assert(lines.filter(Boolean).every(l => l.length === lines[0]!.length))
+  assert.deepEqual([middle([3, 1, 2]), middle([1, 2, 3, 6])], [2, 2.5])
 })

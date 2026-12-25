@@ -33,7 +33,7 @@ const bed = (w: World, left = 0) => { w.state.built = []; at(w, 5, -8, { leaves:
 
 test('a place with a name that he gave is a place to lay things and to work, where he stands', t => {
   const w = land(t, { stick: 9 })
-  for (const on of ['Fire Ring', 'the fire ring', 'in the Fire Ring']) assert.match(w.making.tries.layDown('2 sticks', on), /^2 sticks lie on the ground beside you now\.$/, on)
+  for (const on of ['Fire Ring', 'the fire ring', 'in the Fire Ring']) assert.match(w.making.tries.layDown('2 sticks', on), /^2 sticks lie (with the other sticks )?on the ground beside you now\.$/, on)
   assert.match(tries(w, 'stack', ['3 sticks'], 'a fire tonight', 'Fire Ring'), /in a heap beside you/)
   at(w, -3, -8, { stick: 5 })
   assert.equal(w.making.tries.layDown('5 sticks', 'Fire Ring'), 'Fire Ring is too far away to reach.'); assert.equal(w.state.carry.stick!.n, 5)
@@ -42,7 +42,7 @@ test('a place with a name that he gave is a place to lay things and to work, whe
 
 test('a mat of grass is a mat, a blanket is a blanket, and a thin bed says that it is thin', t => {
   const w = land(t)
-  for (const [idea, says] of [['a soft grass mat for the bed', /^You began the mat of long grass/], ['a warm blanket to lie under', /^It begins to be a woven blanket\. .* Only a little is missing: long grass or reeds\.$/]] as const) { w.state.built = []; at(w, 5, -8, { grass: 6 }); assert.match(tries(w, 'weave', ['6 bunches of long grass'], idea), says) }
+  for (const [idea, says] of [['a soft grass mat for the bed', /^You began the mat of long grass/], ['a warm blanket to lie under', /^It begins to be a woven blanket\. .* Only a little is missing: long grass or reeds\. You still hold the long grass\.$/]] as const) { w.state.built = []; at(w, 5, -8, { grass: 6 }); assert.match(tries(w, 'weave', ['6 bunches of long grass'], idea), says) }
   bed(w, 0.4)
   assert.match(w.lookAt('bed of leaves'), /thin, and you feel the ground through it/); w.state.built[0]!.left = 0
   assert.equal(w.lookAt('bed of leaves'), 'A bed of leaves. It is thick and soft.')
