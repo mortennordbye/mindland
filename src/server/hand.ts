@@ -17,6 +17,7 @@ import { knownPlaces } from '../shared/seen.ts'
 import { feelingOf, poseAt, type Item, type State } from '../shared/state.ts'
 import { back, isMat, onBed, openHeap } from '../shared/apart.ts'
 import { called } from './begun.ts'
+import { step } from './faults.ts'
 import type { Journal } from './journal.ts'
 import { unsaved } from './keep.ts'
 import { keep } from './revisions.ts'
@@ -226,7 +227,7 @@ export class Hand {
   get #now() { return this.#o.world.now() }
   get #h(): HandState { return (this.#s.hand ??= freshHand()) }
   stop() { this.#timer?.() }
-  #arm() { this.#timer?.(); this.#timer = this.#o.world.clock.after(TICK, () => { try { this.tick() } finally { this.#arm() } }) }
+  #arm() { this.#timer?.(); this.#timer = step(this.#o.world.clock, 'the hand of the owner', () => TICK, () => this.tick(), () => this.#arm()) }
 
   // ---- what the page shows
 

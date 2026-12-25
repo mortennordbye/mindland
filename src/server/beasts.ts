@@ -13,9 +13,11 @@ import { knownPlaces } from '../shared/seen.ts'
 import { poseAt, walkEnd, type Item, type State } from '../shared/state.ts'
 import { openedLand } from '../shared/terrain.ts'
 import { chance } from '../shared/weather.ts'
+import { step } from './faults.ts'
 import { sideOf } from './sights.ts'
 import type { Host } from './wild.ts'
 
+const PART = 'the fox, the squirrel, the mouse and the magpie' // for the log
 const FAR_HOME = 90 // metres: when his home is so far from the place where they live, they come after him
 const MOST_OUT = 2 // so many of them at the same time near him, and no more
 const HAS_LEFT = 40, FED = 45, FIT = 60 // of food in his stores and in his belly, and of health: under this no animal takes any food of his
@@ -72,10 +74,10 @@ export class Beasts {
   #from(a: number, b: number) { return a + (b - a) * this.#dice() }
 
   /** Waits for the next one that has something to do. */
-  arm() {
+  arm(least = 0) {
     this.#timer?.()
-    const now = this.#now, next = this.#rests ? now + HOUR / 4 : Math.min(...Object.values(this.d.all).map(b => b.until), now + HOUR / 4)
-    this.#timer = this.#t.host.clock.after(Math.max(50, next - now), () => this.#tick())
+    const now = this.#now, next = () => (this.#rests ? now + HOUR / 4 : Math.min(...Object.values(this.d.all).map(b => b.until), now + HOUR / 4))
+    this.#timer = step(this.#t.host.clock, PART, () => Math.max(50, least, next() - now), () => this.#tick(), least => this.arm(least))
   }
   /** They do nothing before his first morning, after his death, and while his time stands still. */
   get #rests() { const s = this.#s; return !!s.died || !s.woke || !!s.waits }
@@ -86,7 +88,6 @@ export class Beasts {
       this.#hogAges()
       for (const kind of WALKERS) { const b = this.d.all[kind]; if (b && now >= b.until) this.#plan(kind, b, now) }
     }
-    this.arm()
   }
 
   // ---- who lives here
@@ -576,7 +577,7 @@ export class Beasts {
       const to = a.to === calledBeast(kind, b), [wild, tame] = FLEES[kind], reach = (wild + (tame - wild) * Math.min(1, b.trust / 80)) * (a.soft ? 0.6 : 1) * (b.nature === 'shy' ? 1.2 : b.nature === 'bold' ? 0.8 : 1), end = Math.min(walkEnd(a) + 200, b.until)
       for (let t = now; t <= end && t < (first?.t ?? Infinity); t += 250) { const p = beastAt(b, t, s.built); if (far(p, poseAt(s, t)) < reach && !GOES.has(p.does)) { first = { kind, b, t, to }; break } }
     }
-    if (first) { const { kind, b, t, to } = first, soft = !!a.soft; this.#scare = this.#t.host.clock.after(t - now, () => { if (this.#at(b).does !== 'away' && b.path) { this.#flees(kind, b, to && !soft); this.walks() } }) }
+    if (first) { const { kind, b, t, to } = first, soft = !!a.soft; this.#scare = step(this.#t.host.clock, PART, () => t - now, () => { if (this.#at(b).does !== 'away' && b.path) { this.#flees(kind, b, to && !soft); this.walks() } }) }
   }
   /** It runs or flies home. chased: he wanted it to go. */
   #flees(kind: Walker, b: Beast, chased: boolean) {

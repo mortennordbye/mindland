@@ -8,6 +8,7 @@ import { knownPlaces, placesFrom } from '../shared/seen.ts'
 import { rainAt } from '../shared/seasons.ts'
 import { STARTLED, needs, pathLength, poseAt, type Activity, type State } from '../shared/state.ts'
 import { chance } from '../shared/weather.ts'
+import { step } from './faults.ts'
 import type { Clock } from './time.ts'
 
 // What he does himself, as the events of the world tell it.
@@ -33,7 +34,8 @@ export class HabitKeeper {
   constructor(world: Host) { this.#w = world; this.#beat() }
   get #h() { return this.#w.state.habits }
   stop() { this.#timer?.() }
-  #beat() { this.#timer = this.#w.clock.after(LOOK, () => { this.consider(); this.#beat() }) }
+  #beat(least = 0) { this.#timer = step(this.#w.clock, 'his habits', () => Math.max(LOOK, least), () => this.#starts(), least => this.#beat(least)) }
+  #starts() { try { this.consider() } catch (e) { if (this.#w.state.activity.kind === 'idle') this.#h.doing = null; throw e } } // a habit that did not begin is no habit that he does
 
   // ---- counting
 

@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { addLine, save, unsaved } from './keep.ts'
 import { around } from './around.ts'
 import { bare, howFar, inTheWay, isWater, sideOf, wayTo, whyNone } from './sights.ts'
+import { step } from './faults.ts'
 import { lostAt, unwrap } from './hand.ts'
 import { bankAlong, bankHere, drankAt, freshSeen, from, isLandmark, knownPlaces, looked, MOST_OWN, namePlace, placeCalled, standAt } from '../shared/seen.ts'
 import { slopeName, slopeOf } from '../shared/slopes.ts'
@@ -820,7 +821,7 @@ export class World extends EventEmitter {
   /** Makes the land round him ready in small steps, while nothing hurries. */
   #scout() {
     const { x, z } = this.state, work = lookAhead([x, z], walkable(this.state.built))
-    const all = (function* () { yield* work; yield* landmarksAhead([x, z]); return true })(), on = () => { this.#ahead = this.clock.after(AHEAD_EVERY, () => { if (!inSlice(all, 10)) on() }) }
+    const all = (function* () { yield* work; yield* landmarksAhead([x, z]); return true })(), on = () => { this.#ahead = step(this.clock, 'the land round him', () => AHEAD_EVERY, () => { if (!inSlice(all, 10)) on() }) }
     this.#ahead?.()
     on()
   }

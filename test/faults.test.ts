@@ -342,3 +342,44 @@ test('in a test a fault in an act comes out as it is', async t => {
   l.world.lookAt = () => { throw new TypeError('broken') }
   await assert.rejects(l.mind.think(), /broken/)
 })
+
+/** A world with its real timers, on a clock that the test moves. */
+function timed(t: TestContext, dir = newDir()) {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_800_000_000_000 })
+  const world = new World(dir), said: string[] = [], log = console.error
+  console.error = (m: unknown) => { said.push(String(m)) }
+  t.after(() => { console.error = log; world.stop(); faults.goOn = false })
+  const go = (ms: number) => { for (let i = 0; i < ms; i += 1000) t.mock.timers.tick(1000) }
+  return { world, said, go }
+}
+const PARTS: [string, (w: World) => () => void][] = [
+  ['his habits', w => { const { habits } = w, was = habits.consider; habits.consider = () => { throw new TypeError('broken') }; return () => { habits.consider = was } }],
+  ['the hedgehog', w => { const { wild } = w.state, { hog } = wild; delete (wild as { hog?: object }).hog; return () => { wild.hog = hog } }],
+  ['the fox', w => { const { beasts } = w.wild, { d } = beasts, was = d.all; d.all = { fox: {} } as typeof was; w.state.woke = 1; beasts.arm(); return () => { d.all = was } }],
+]
+for (const [part, damage] of PARTS) {
+  test(`a fault in a side part (${part}) does not end his life. The log has it once, and the part goes on later`, t => {
+    faults.goOn = true
+    const { world, said, go } = timed(t), beats = world.state.body.at
+    const repair = damage(world)
+    go(10 * 60_000)
+    const mine = said.filter(m => m.includes(part))
+    assert(mine.length >= 1 && mine.length <= 2, said.join('\n')); assert.equal(new Set(said).size, said.length, 'each kind once') // the step and the time until the next one can break in two places
+    assert.match(mine[0]!, /^A side part of the world broke, and the world goes on without this step/)
+    assert(world.state.body.at > beats, 'his body lives on')
+    repair(); const before = said.length, { clock } = world, after = clock.after; let steps = 0
+    Object.assign(world, { clock: { ...clock, after: (ms: number, f: () => void) => after(ms, () => { steps++; f() }) } })
+    go(5 * 60_000); assert.equal(said.length, before); assert(steps > 5, 'the timers go on')
+  })
+  test(`in a test a fault in a side part (${part}) comes out`, t => {
+    const { world, go } = timed(t)
+    assert.throws(() => { damage(world); go(10 * 60_000) })
+  })
+}
+
+test('a side part that breaks at once is not tried again and again: it waits a minute', t => {
+  faults.goOn = true
+  const { world, go } = timed(t); let tries = 0
+  world.habits.consider = () => { tries++; world.state.habits.doing = { when: 'in the morning', act: 'drink', place: 'pool', step: 'walk', walked: true, told: 'no' }; throw new TypeError('broken') }
+  go(10 * 60_000); assert(tries >= 8 && tries <= 11, `${tries}`); assert.equal(world.alone, false, 'he does not do a habit that did not begin')
+})
