@@ -26,7 +26,7 @@ import { doing, lastOf, left, lightOf, mindWords, ofHim, progress } from './word
 import { far, file, watchLoading } from './loading.ts'
 import { talk } from './talk.ts'
 import { openPage } from './page.ts'
-import { isPhone, openPhone, writeDoes } from './phone.ts'
+import { isPhone, onSide, openPhone, writeDoes } from './phone.ts'
 import { openMind } from './onmind.ts'
 import { Raccoon } from './raccoon.ts'
 import { letters } from './letters.ts'
@@ -99,10 +99,12 @@ if (eyes) {
   let behind: Behind | undefined
   let flying = false
   const wide = () => (flying ? 62 : camera.aspect < 1 ? 48 : 34)
-  let rise = 0, risen = 0 // on a narrow screen the boxes stand over and under him, and the picture goes up or down to the free part. risen: how far it is
+  let rise = 0, risen = 0, left = 0, lefts = 0 // on a narrow screen the boxes stand over and under him, and the picture goes up or down to the free part. On a phone on its side they stand to his left. risen, lefts: how far it is
   const room = () => {
-    if (innerWidth > 700 || fly.on) return void (rise = 0)
-    const seen = (all: string) => [...document.querySelectorAll(all)].map(e => e.getBoundingClientRect()).filter(r => r.height), list = behind?.hand.listed() ? 16 + behind.hand.high() : 0
+    const seen = (all: string) => [...document.querySelectorAll(all)].map(e => e.getBoundingClientRect()).filter(r => r.height)
+    left = onSide() && !fly.on && !document.body.classList.contains('details') ? Math.round(Math.max(0, ...seen('#needs, #mind, [data-shows~=time] #time').map(r => r.right)) / 2) : 0
+    if (innerWidth > 700 || fly.on || onSide()) return void (rise = 0)
+    const list = behind?.hand.listed() ? 16 + behind.hand.high() : 0
     rise = riseOf(innerHeight, Math.max(0, ...seen('#head > *').map(r => r.bottom)), Math.min(innerHeight - list, ...(document.body.classList.contains('details') && innerWidth <= 600 ? [$('panel').offsetTop] : seen('#foot > :not(#menu)').map(r => r.top))))
   }
   const resize = () => {
@@ -114,8 +116,8 @@ if (eyes) {
   }
   const shiftView = () => {
     // With the overlay or the details open, he stands in the middle of the free part.
-    const aside = innerHeight <= 500 || innerWidth <= 700 ? 0 : innerWidth <= 900 ? (innerWidth - 362) / 2 : 85, by = behind?.isOpen() || behind?.hand.listed() ? aside : document.body.classList.contains('details') && innerWidth > 600 ? 190 : 0
-    if (by || risen) camera.setViewOffset(innerWidth, innerHeight, by, risen, innerWidth, innerHeight)
+    const aside = innerHeight <= 500 || innerWidth <= 700 ? 0 : innerWidth <= 900 ? (innerWidth - 362) / 2 : 85, by = behind?.isOpen() || behind?.hand.listed() ? aside : document.body.classList.contains('details') && innerWidth > 600 ? 190 : 0, to = by - lefts
+    if (to || risen) camera.setViewOffset(innerWidth, innerHeight, to, risen, innerWidth, innerHeight)
     else camera.clearViewOffset()
     camera.updateProjectionMatrix()
   }
@@ -330,7 +332,7 @@ if (eyes) {
     }
     settle = false
     if (Math.abs(camera.fov - wide()) > 0.05) { camera.fov += (wide() - camera.fov) * (1 - Math.exp(-dt * 6)); camera.updateProjectionMatrix() } // a wider view while you fly
-    if (risen !== rise) { risen = settle || warm === 400 || Math.abs(rise - risen) < 0.5 ? rise : risen + (rise - risen) * (1 - Math.exp(-dt * 5)); shiftView() }
+    if (risen !== rise || lefts !== left) { const near = (is: number, to: number) => (settle || warm === 400 || Math.abs(to - is) < 0.5 ? to : is + (to - is) * (1 - Math.exp(-dt * 5))); risen = near(risen, rise); lefts = near(lefts, left); shiftView() }
     if (fly.on) fly.move(dt)
     else {
       if (follow) step.copy(goal).sub(orbit.target).multiplyScalar(followed(dt, then?.rate))
@@ -409,8 +411,10 @@ function bubble(v: View, now: number, at: THREE.Vector3, rate = 1) {
   if (!show) return
   const text = s.song ? `\u266a ${s.text} \u266a` : s.text
   if (el.textContent !== text) { el.textContent = text; el.style.fontStyle = s.song ? 'italic' : '' }
-  const w = el.offsetWidth, x = Math.min(Math.max(((at.x + 1) / 2) * innerWidth, w / 2 + 12), innerWidth - w / 2 - 12)
-  const y = Math.max(((1 - at.y) / 2) * innerHeight, el.offsetHeight + 60)
+  // On a phone it stays off the box about him: under it, or beside it when the phone lies on its side.
+  const w = el.offsetWidth, box = isPhone() ? $('time').getBoundingClientRect() : null, side = onSide()
+  const y = Math.max(((1 - at.y) / 2) * innerHeight, el.offsetHeight + (box && !side ? Math.min(innerHeight / 3, box.bottom) + 22 : 60)), beside = box && side && y - el.offsetHeight - 14 < box.bottom ? box.right + 8 : 12
+  const x = Math.min(Math.max(((at.x + 1) / 2) * innerWidth, w / 2 + beside), innerWidth - w / 2 - 12)
   el.style.transform = `translate(${x - w / 2}px, ${y - el.offsetHeight - 14}px)`
 }
 

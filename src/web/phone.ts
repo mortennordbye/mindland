@@ -3,6 +3,8 @@ import { keep, read } from './store.ts'
 /** What is a phone: a narrow window, or a low one under a finger. So a phone on its side is one too, and a low window on a computer is not. The class "phone" on the page says it to all styles. */
 export const PHONE = '(max-width: 700px), (max-height: 500px) and (pointer: coarse)'
 export const isPhone = () => document.body.classList.contains('phone')
+/** It lies on its side: the boxes stand to his left, and not over and under him. */
+export const onSide = () => isPhone() && innerWidth > 500 && innerHeight <= 500
 
 /** What can be open over his world. The browser keeps the first five for the next visit. alone: all is hidden. */
 const KEPT = ['time', 'bars', 'map', 'fly', 'alone'] as const
