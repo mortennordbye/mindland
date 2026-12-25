@@ -40,7 +40,7 @@ export type EarthWork = { id: string; how: 'dig' | 'lay'; x: number; z: number; 
 export type Asked = { have: Record<string, number>; words: string; says: string; at: { fire: boolean; water: boolean; sun: number; light: boolean; wet: boolean } }
 /** Work with the paws. What comes out of it is written here, so that a restart keeps it. rate: hours of work done in one hour. */
 export type Making = { start: number; until: number } & (
-  | { kind: 'gather'; what: string; many: number; old?: number; wet?: number }
+  | { kind: 'gather'; what: string; many: number; old?: number; wet?: number; air?: number }
   | { kind: 'try'; act: Action; then: Then }
   | { kind: 'work'; id: string; act: Action; rate: number; mend?: true }
   | { kind: 'apart'; id: string }

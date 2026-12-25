@@ -4,6 +4,7 @@ import { distanceTo, outOf, vesselOf, type Batch, type Built, type Goods, type H
 import { isLight, rainAt } from '../shared/seasons.ts'
 import type { Then } from '../shared/state.ts'
 import { dampOf, driesUp, hangs, hangsOn, inOn, inside, joined, placeAt, roofOver, roomIn, VESSELS } from '../shared/store.ts'
+import { wished } from '../shared/own.ts'
 import { called } from './begun.ts'
 import { noted } from './clothes.ts'
 import type { Body } from './making.ts'
@@ -11,12 +12,17 @@ import type { Try } from './trying.ts'
 
 /** What the trying lends to this file. */
 type Paws = {
-  over(): boolean; hole(): { x: number; z: number; r: number; deep: number } | undefined; body: Body; have(): Have; heaps(): Heap[]; thing(name: string, ok?: (b: Built) => boolean): Built | undefined; do(act: Action, hours: number, then: Then): void; fail(act: Action, says: string): string
+  over(): boolean; hole(): { x: number; z: number; r: number; deep: number } | undefined; body: Body; have(): Have; heaps(): Heap[]; spill(): string; thing(name: string, ok?: (b: Built) => boolean): Built | undefined; do(act: Action, hours: number, then: Then): void; fail(act: Action, says: string): string
   build(what: FormName, act: Action, have: Have, idea: string): string; learn(act: Action, of: string): void
 }
 const BESIDE = 3, SEES = 4 // metres: what lies beside him, and from where he sees that food became dry
 const HANGS: ReadonlySet<Action> = new Set(['hang', 'dry', 'spread', 'tie', 'stack', 'lean']), ELSE = /\b(fire|flame|ash|coals?|smoke|tree|branch|ground|grass|stones?|water)\b/
-const UNDER = /\b(under|below|inside|in|from|to|across|along|between)\b.*\b(roof|beams?|walls?|shelter|house|home|hut|cover|ridge|sticks|posts?|side)\b|\bto (hang|dry)\b|\bfor (hanging|drying)\b|\b(hanging|drying|storage) ?line\b/
+/** A line has words of its own: what it is, or that things hang or dry on it. Vines for the roof, the sticks or a gap are work on his shelter. */
+const WHERE = /\b(under|below|inside|in|from|to|across|along|between|over)\b/, HOME = /\b(roof|beams?|walls?|shelter|house|home|hut|ridge|sticks|posts?|sides?|poles?)\b/
+const ALINE = /(?<!\b(?:in|into|to) (?:a |one |the )?(?:straight |long )?|ridge )\blines?\b(?! (the|my|it|its|this|with|them)\b)/, HANGING = /\b(hang|hangs|hanging)\b(?! (down|(\w+ )?(vines?|ropes?|curtain)\b))|\b(to dry|drying|dries)\b/, ROPE = /\b(rope|string|cord)\b.*\b(across|under|below|from|between|along)\b/
+const PURPOSE = /\bto (hang|dry)\b|\b(for|from) (hanging|drying)\b|\b(hanging|drying|storage|clothes|washing) ?line\b/, ITSELF = /^to dry( (in|on|under|there|here)\b.*)?$|\b(vines?|ropes?|them|it|these) to dry\b/
+const WORKS = /\b(clos(e|es|ed|ing)|gaps?|holes?|bind(s|ing)?|bound|together|join(s|ed|ing)?|lash|secure|hold(s|ing)?|mend(s|ing)?|cover(s|ed|ing)?|repair(s|ing)?|fix(es|ing)?|patch|fasten|stronger|firmer|tighter|strengthen|curtain|door|opening|entrance|blow(s|ing)?|(wind|storm) \w* ?\w* ?(takes?|tears?|pulls?))\b/
+const ONE_MORE = /\b(a|the|my) (second|third|new|bigger|larger|better) (\w+ )?rack\b|\b(another|one more) (\w+ )?rack\b/i
 const LID = /\b(lid|cover|covers|covering|close|closed|roof)\b.*\b(hole|pit|hollow|cellar)\b|\blid\b|\b(hole|pit|hollow|cellar)\b.*\b(lid|cover)\b/i, HOLE = /\b(hole|pit|hollow|cellar)\b/i, DEEP = 0.28
 const KEEPS = /\b(keep|store|save|collect|put|dry place|safe)\b/i
 const COOL = ' The air in it is cool, and it smells of earth.'
@@ -42,23 +48,30 @@ export class Stores {
     for (const o of t.things) { const p = parse(o) ?? groupIn(o, k => all[k]), n = p && all[p.what]; if (n) have[p.what] = Math.min(n, (have[p.what] ?? 0) + (p.n || n)); else if (!this.#hanging(o)) return }
     if (!Object.keys(have).length) return
     const place = [t.on, t.where].filter(Boolean).join(' '), airy = Object.keys(have).every(k => driesUp(k)) && (act === 'hang' || act === 'dry') && !ELSE.test(`${place} ${idea}`.toLowerCase()) && !namesIn(idea).some(o => o.first && o.what !== 'drying rack' && o.what !== 'line')
+    // A vine that goes round what he hangs up is not what he hangs up.
+    const main = Object.fromEntries(Object.entries(have).filter(([k]) => (stuff(k).bend ?? 0) < 1)), goods = Object.keys(main).length ? main : have
     const said = this.#hanging(place) ?? t.things.map(o => (parse(o) ? undefined : this.#hanging(o))).find(b => b), line = said ? undefined : this.#line(act, have, `${place} ${idea}`.toLowerCase(), idea)
     if (line) return line
-    const named = said ?? (/\b(rack|line)\b/i.test(idea) && !namesIn(idea).some(o => o.first && o.what !== 'drying rack' && o.what !== 'line' && o.what !== 'shelf') ? this.#hanging(idea) : undefined)
+    const named = said ?? (/\b(rack|line)\b/i.test(idea) && !ONE_MORE.test(idea) && !namesIn(idea).some(o => o.first && o.what !== 'drying rack' && o.what !== 'line' && o.what !== 'shelf') ? this.#hanging(idea) : undefined)
     const b = named ?? (airy ? this.#s.built.filter(b => !b.held && hangsOn(b) && roomIn(b) && this.#free(b) >= 0.05 && distanceTo(b, this.#s.x, this.#s.z) < BESIDE).sort((a, b) => distanceTo(a, this.#s.x, this.#s.z) - distanceTo(b, this.#s.x, this.#s.z))[0] : undefined)
-    // A vine that goes round what he hangs up is not what he hangs up.
     if (!b) return
-    const main = Object.fromEntries(Object.entries(have).filter(([k]) => (stuff(k).bend ?? 0) < 1)); 
-    return this.#hang(b, Object.keys(main).length ? main : have)
+    // The rack that is only in his idea says where he works ("wood for a fire beside the rack"), when nothing that he took can hang there.
+    return b !== said && b === named && !Object.keys(goods).some(hangs) ? undefined : this.#hang(b, goods)
   }
   #hanging(name: string) { return name.trim() ? this.#p.thing(name, b => hangsOn(b) && b.left <= 0) : undefined }
 
   /** Vines or a rope from one side to the other, under a roof that is there. */
   #line(act: Action, have: Have, said: string, idea: string): string | undefined {
-    if (!form('line').by.includes(act) || fill(form('line'), have).short || Object.keys(have).some(k => (stuff(k).bend ?? 0) < 1) || !UNDER.test(said) || namesIn(idea).some(o => o.first && !['line', 'rope', 'drying rack', 'shelf'].includes(o.what))) return
+    if (!form('line').by.includes(act) || fill(form('line'), have).short || Object.keys(have).some(k => (stuff(k).bend ?? 0) < 1) || !this.#means(said, idea) || namesIn(idea).some(o => o.first && !['line', 'rope', 'drying rack', 'shelf'].includes(o.what))) return
     const home = this.#home(), old = home && this.#s.built.find(b => b.what === 'line' && b.x === this.#middle(home)[0] && b.z === this.#middle(home)[1])
     if (old?.left === 0) return this.#p.fail(act, 'A line hangs under this roof already, and there is no room for one more.')
     return this.#p.build('line', act, have, idea)
+  }
+  /** Do his words speak of a line, and not of work on the roof or the walls? */
+  #means(said: string, idea: string): boolean {
+    const own = wished(idea), line = ALINE.test(said) || ROPE.test(said)
+    if (WORKS.test(said) || (own?.sure && /^(\w+ )?(an?|the|my|our|some|one) /i.test(idea) && !/\b(line|rope|string|cord|vines?|place|spot|way|\w*where|\w*thing)\b/.test(own.name)) || (!line && ITSELF.test(idea.toLowerCase()))) return false
+    return PURPOSE.test(said) || (HOME.test(said) && (line || (HANGING.test(said) && WHERE.test(said))))
   }
   #home() { return roofOver(this.#s.built, this.#s, 1.5) }
   #middle(h: { x: number; z: number; turn: number; kind: string }) { return outOf(h, 0, h.kind === 'shelter' ? 0.02 : 0.3) }
@@ -84,12 +97,13 @@ export class Stores {
   #hang(b: Built, have: Have): string {
     const s = this.#s, hung: Have = {}, not = Object.keys(have).filter(k => !hangs(k))
     let full = false
-    for (const [k, want] of Object.entries(have)) {
-      if (not.includes(k)) continue
+    for (const [k, all] of Object.entries(have)) {
+      const want = Math.min(all, this.#loose(k, this.#heapOf(b)?.id)) // what hangs there already is not hung up again
+      if (not.includes(k) || want < 1) continue
       const n = Math.min(want, Math.floor(this.#free(b) / stuff(k).kg + 1e-6))
       if (n < want) full = true
       if (n < 1) continue
-      for (const batch of this.#take(k, n, b)) { const h = this.#heapOf(b); s.heaps = h ? s.heaps.map(o => (o === h ? { ...o, has: joined(o.has, k, batch) } : o)) : [...s.heaps, { id: `h${++s.made}`, x: b.x, z: b.z, in: b.id, has: { [k]: batch } }]; hung[k] = (hung[k] ?? 0) + batch.n }
+      for (const batch of this.#take(k, n, this.#heapOf(b)?.id)) { const h = this.#heapOf(b); s.heaps = h ? s.heaps.map(o => (o === h ? { ...o, has: joined(o.has, k, batch) } : o)) : [...s.heaps, { id: `h${++s.made}`, x: b.x, z: b.z, in: b.id, has: { [k]: batch } }]; hung[k] = (hung[k] ?? 0) + batch.n }
     }
     const name = called(b), more = not.length > 1 || (have[not[0] ?? ''] ?? 0) > 1, stays = not.length ? `The ${list(not.map(k => (have[k] === 1 ? stuff(k).one : plainOf(k))))} ${more ? 'do' : 'does'} not hang there. ${more ? 'They fall' : 'It falls'} down at once, and you take ${more ? 'them' : 'it'} up again.` : '', no = full ? `There is no room for ${Object.keys(hung).length ? 'more' : 'it'} ${inOn(b, name)}.` : ''
     if (!Object.keys(hung).length) return no || stays || `It hangs ${inOn(b, name)} already.`
@@ -98,11 +112,13 @@ export class Stores {
     this.#p.do('hang', 0.05 + Math.min(0.4, 0.02 * pieces), { event: `Hung ${what} ${inOn(b, name)}` })
     return [`${big(words(hung))} ${many(hung) ? 'hang' : 'hangs'} ${inOn(b, name)} now.`, wet && `The rain falls on ${many(hung) ? 'them' : 'it'}.`, !wet && Object.keys(hung).some(driesUp) && (isLight(this.#now, s) ? `The wind goes round ${many(hung) ? 'them' : 'it'}.` : 'The night air is cool and damp.'), no, stays].filter(Boolean).join(' ')
   }
+  /** How many he has with him or beside him, without what is in the heap `not` already. */
+  #loose(what: string, not?: string) { return [this.#s.carry, ...this.#p.heaps().filter(h => h.id !== not).map(h => h.has)].reduce((n, g) => n + (g[what]?.n ?? 0), 0) }
   /** Takes them from his paws first and then from what lies beside him, each part as old and as wet as it is. */
-  #take(what: string, n: number, not?: Built): Batch[] {
+  #take(what: string, n: number, not?: string): Batch[] {
     const s = this.#s, out: Batch[] = [], from = (g: Goods): Goods => { const b = g[what], m = Math.min(n, b?.n ?? 0); if (!b || m < 1) return g; n -= m; out.push({ ...b, n: m }); const { [what]: _, ...rest } = g; return b.n > m ? { ...rest, [what]: { ...b, n: b.n - m } } : rest }
     s.carry = from(s.carry)
-    for (const h of this.#p.heaps()) if (n > 0 && !(not && h.in === not.id)) { const has = from(h.has); s.heaps = s.heaps.flatMap(o => (o.id !== h.id ? [o] : Object.keys(has).length ? [{ ...o, has }] : [])) }
+    for (const h of this.#p.heaps()) if (n > 0 && h.id !== not) { const has = from(h.has); s.heaps = s.heaps.flatMap(o => (o.id !== h.id ? [o] : Object.keys(has).length ? [{ ...o, has }] : [])) }
     return out
   }
 
@@ -126,24 +142,28 @@ export class Stores {
     const { [kind]: _, ...goods } = have
     return Object.keys(goods).length ? this.#fills(kind, goods) : undefined
   }
-  #fills(kind: string, have: Have, down = false): string {
+  #fills(kind: string, have: Have, down = false): string | undefined {
     const s = this.#s, laid: Have = {}
     let to = down ? undefined : this.#standing(kind)
+    const free = VESSELS[kind]!.kg - (to ? kilos(inside(to)) : 0), room = (k: string) => stuff(k).kg <= free + 1e-6
+    // First he sees if anything goes in. Until then it stays in his paws.
+    if (!Object.keys(have).some(room)) return down ? undefined : `There is no room for it in the ${kind}.`
+    if (!Object.keys(have).some(k => this.#loose(k, to?.id))) return `It is in the ${kind} already.`
     if (!to) {
       const own = this.#take(kind, 1)[0]!, [x, z] = this.#spot()
       to = { id: `h${++s.made}`, x, z, into: kind, has: { [kind]: own } }; s.heaps = [...s.heaps, to]
     }
     const id = to.id, now = () => s.heaps.find(h => h.id === id)!, put = (k: string, want: number) => {
-      const n = Math.min(want, Math.floor((VESSELS[kind]!.kg - kilos(inside(now()))) / stuff(k).kg + 1e-6))
-      if (n > 0) for (const b of this.#take(k, n)) { s.heaps = s.heaps.map(h => (h.id === id ? { ...h, has: joined(h.has, k, b) } : h)); laid[k] = (laid[k] ?? 0) + b.n }
+      const n = Math.min(want, this.#loose(k, id), Math.floor((VESSELS[kind]!.kg - kilos(inside(now()))) / stuff(k).kg + 1e-6))
+      if (n > 0) for (const b of this.#take(k, n, id)) { s.heaps = s.heaps.map(h => (h.id === id ? { ...h, has: joined(h.has, k, b) } : h)); laid[k] = (laid[k] ?? 0) + b.n }
     }
     for (const [k, n] of Object.entries(have)) put(k, n)
     // The rest was in the basket too, so what his paws alone do not hold stays in it.
     for (const k of Object.keys(s.carry)) while (this.#p.over() && s.carry[k] && !stuff(k).tool) { const was = laid[k] ?? 0; put(k, 1); if ((laid[k] ?? 0) === was) break }
-    const full = !Object.keys(laid).length
+    const fell = this.#p.spill()
     this.#p.body.face([to.x, to.z])
-    this.#p.body.changed(full ? undefined : `Put ${list(Object.keys(laid).map(plainOf))} in the ${kind}`)
-    return full ? `There is no room for it in the ${kind}.` : down ? `The ${kind} stands beside you now, with ${words(laid)} in it.` : `${big(words(laid))} ${many(laid) ? 'are' : 'is'} in the ${kind} now, and it stands ${this.#there(to)}.`
+    this.#p.body.changed(`Put ${list(Object.keys(laid).map(plainOf))} in the ${kind}`)
+    return down ? `The ${kind} stands beside you now, with ${words(laid)} in it.${fell}` : `${big(words(laid))} ${many(laid) ? 'are' : 'is'} in the ${kind} now, and it stands ${this.#there(to)}.${fell}`
   }
   #there(h: Heap) { return Math.hypot(h.x - this.#s.x, h.z - this.#s.z) < 1.2 ? 'beside you' : 'there' }
   /** Free ground before him, or a little to the side. */

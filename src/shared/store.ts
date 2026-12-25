@@ -38,11 +38,11 @@ export const inOn = (b: Built, name: string) => `${keeper(b)?.on ? 'on' : 'in'} 
 export const roofOver = (built: Built[], p: { x: number; z: number }, d = 0): Home | undefined => homesOf(built).find(h => within(h, p.x, p.z, d) && roofed(h))
 
 const SAFE: Place = { dry: 1, cool: 0, high: 0, closed: 1, rain: 0 }
-/** The four qualities of the place where a heap is. */
+/** The four qualities of the place where a heap is. What was in a thing that is gone lies on the open ground. */
 export function placeAt(built: Built[], h: Pick<Heap, 'x' | 'z' | 'in' | 'into'> & Partial<Heap>): Place {
-  if (!h.in) { const closed = VESSELS[vesselOf(h) ?? '']?.closed ?? 0, rain = exposure(built, h.x, h.z).rain * (1 - closed); return { dry: 1 - rain, cool: 0, high: 0, closed, rain } }
-  const b = built.find(b => b.id === h.in), k = b && keeper(b)
-  if (!b || !k) return SAFE
+  const b = h.in ? built.find(b => b.id === h.in) : undefined, k = b && keeper(b)
+  if (!b) { const closed = VESSELS[vesselOf(h) ?? '']?.closed ?? 0, rain = exposure(built, h.x, h.z).rain * (1 - closed); return { dry: 1 - rain, cool: 0, high: 0, closed, rain } }
+  if (!k) return SAFE
   const closed = k.closed ?? 0, rain = closed >= 1 ? 0 : exposure(built, b.x, b.z).rain * (1 - closed)
   return { dry: 1 - rain, cool: k.cool ?? 0, high: k.high ?? 0, closed, rain }
 }
@@ -79,6 +79,9 @@ export function joined(g: Goods, what: string, b: Batch): Goods {
   const n = a.n + b.n, mid = (x = 0, y = 0) => (x * a.n + y * b.n) / n, air = mid(a.air, b.air)
   return { ...g, [what]: { n, old: mid(a.old, b.old), wet: mid(a.wet, b.wet), ...(air && { air }) } }
 }
+
+/** The thing is gone: what was in it or on it lies on the ground there. */
+export const spilled = (heaps: Heap[], id: string): Heap[] => heaps.map(h => { if (h.in !== id) return h; const { in: _, ...rest } = h; return rest })
 
 /** Can it hang on a rack or a line? Food that dries, what is soft or bends, and small tools. Stones, wood and small loose things fall down. */
 export function hangs(what: string): boolean {

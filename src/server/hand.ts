@@ -170,7 +170,7 @@ type Act = {
   sky?: SkyKind
   do(c: Ctx): string // what the hand did, for the log
 }
-const still = (s: State, p: Piece) => (p.list === 'built' && p.o.what === 'mailbox' ? 'The mailbox stays. It is the way for letters.' : undefined), whole = (p: Piece) => (p.list === 'built' && (p.o.site || p.o.what === 'bridge' || p.o.what === 'fish trap') ? 'It is a part of the place, and cannot be carried away.' : undefined)
+const still = (s: State, p: Piece) => (p.list === 'built' && p.o.what === 'mailbox' ? 'The mailbox stays. It is the way for letters.' : undefined), whole = (p: Piece) => (p.list === 'built' && (p.o.site || ['bridge', 'fish trap', 'cold pit', 'line', 'storehouse'].includes(p.o.what)) ? 'It is a part of the place, and cannot be carried away.' : undefined)
 /** One who is so weak needs all that he has, and no worse weather. */
 const isWeak = ({ body: b }: State) => b.health < 45 || b.sick > 0 || b.fade > 0 || b.warm < 20 || b.food < 12 || b.water < 12, WEAK = 'He is weak now. Leave him alone until he is better.'
 /** What comes out of the made things in a heap. A tool lies there as worn as he used it, when he has no other one with him. */
