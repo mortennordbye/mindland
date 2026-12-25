@@ -25,7 +25,7 @@ export type Of = (typeof OF)[number]
 export const THEMES = ['dawn', 'water', 'moss', 'fire', 'night', 'snow', 'leaf'] as const
 export type Theme = (typeof THEMES)[number]
 /** A piece of the recorded past to play again. */
-export type Shot = { from: number; at: number; x: number; z: number; sky?: true } // sky: it is about something in the sky, on the other side than the sun
+export type Shot = { from: number; at: number; x: number; z: number; sky?: true; built?: true } // sky: it is about something in the sky, on the other side than the sun. built: it is about what he built, so his home stands behind him
 /** One card. The part that draws knows only these fields and nothing of his life. */
 export type Card = {
   kind: 'title' | 'number' | 'words' | 'list' | 'days' | 'shot' | 'drawing' | 'quote' | 'end'
@@ -187,10 +187,10 @@ export const yearNo = (f: Pick<Facts, 'age'>) => Math.floor(f.age / YEAR)
 export const about = (b: Big) => (b.key === 'first' ? /^\w+/.exec(b.of ?? '')?.[0] ?? b.key : b.key)
 /** The largest thing that is new and still stands, and of two as large the newest. */
 export const largestNew = (all: Big[], there: readonly string[] = []): Big | undefined => all.filter(b => b.thing && there.includes(b.thing)).sort((a, b) => b.size! - a.size! || b.at - a.at)[0]
-/** The best ones, in the order of time. Not five times the same kind, and not all from the first days. sure: this one is always there. */
+/** The best ones, in the order of time. Not five times the same kind, not each part of one home, and not all from the first days. sure: this one is always there. */
 export function bestOf(all: Big[], most: number, least = 0, sure?: Big): Big[] {
   const good = all.filter(b => b.k >= least), a = Math.min(...good.map(b => b.at)), long = Math.max(...good.map(b => b.at)) - a || 1, part = (b: Big) => Math.min(most - 1, Math.floor(((b.at - a) / long) * most)), out: Big[] = sure ? [sure] : []
-  const worth = (b: Big) => b.k - out.reduce((n, o) => n + (about(o) === about(b) ? 36 : 0) + (part(o) === part(b) ? 14 : 0) + (Math.abs(o.at - b.at) < HOUR / 4 ? 1000 : 0), 0)
+  const worth = (b: Big) => b.k - out.reduce((n, o) => n + (about(o) === about(b) ? 36 : 0) + (o.thing && o.thing === b.thing ? 36 : 0) + (part(o) === part(b) ? 14 : 0) + (Math.abs(o.at - b.at) < HOUR / 4 ? 1000 : 0), 0)
   while (out.length < most) {
     const b = good.filter(b => !out.includes(b)).map(b => ({ b, w: worth(b) })).sort((p, q) => q.w - p.w || q.b.at - p.b.at)[0]
     if (!b || b.w < 0) break
@@ -200,7 +200,7 @@ export function bestOf(all: Big[], most: number, least = 0, sure?: Big): Big[] {
 }
 
 const GOOD = 24, SHOT = 8
-const shot = (b: Big, top: string, big: string): Card => ({ kind: 'shot', theme: DAY_THEME[b.key] ?? 'moss', seconds: Math.min(10, SHOT + (big.length > 60 ? 1.5 : 0)), top, big, shot: { from: b.from, at: b.at, x: b.x, z: b.z, ...(b.key === 'rainbow' && { sky: true as const }) } })
+const shot = (b: Big, top: string, big: string): Card => ({ kind: 'shot', theme: DAY_THEME[b.key] ?? 'moss', seconds: Math.min(10, SHOT + (big.length > 60 ? 1.5 : 0)), top, big, shot: { from: b.from, at: b.at, x: b.x, z: b.z, ...(b.key === 'rainbow' && { sky: true as const }), ...(b.thing && { built: true as const }) } })
 
 /** His last words of a time: the one that is most like a sentence of its own. */
 const words = (said: { at: number; text: string }[]) => [...said].sort((a, b) => sentence(b.text) - sentence(a.text) || a.at - b.at)[0]

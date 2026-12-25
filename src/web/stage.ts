@@ -9,7 +9,7 @@ import { hidden, openSide } from './fly.ts'
 import { NO_MIRROR, type Garden } from './garden.ts'
 import type { Pieces } from './pieces.ts'
 import type { Scene } from './scene.ts'
-import { behindBuilt } from './sight.ts'
+import { behindBuilt, sideOf } from './sight.ts'
 
 const REACH = 170, JUMP = 9 // metres of land that must be there before a shot begins, and a move that is a cut
 const ease = (k: number) => { const x = Math.min(1, Math.max(0, k)); return 1 - (1 - x) ** 3 }
@@ -17,7 +17,7 @@ const ease = (k: number) => { const x = Math.min(1, Math.max(0, k)); return 1 - 
 export function openStage(o: { renderer: THREE.WebGLRenderer; land: Scene; garden: Garden; pieces: Pieces; reach: number }) {
   const cam = new THREE.PerspectiveCamera(36, 1, 0.05, 900), him = new THREE.Vector3(), want = new THREE.Vector3(), look = new THREE.Vector3()
   cam.layers.enable(NO_MIRROR)
-  let side = 0, to = 0, far = 5, lift = 1.6, fresh = true, asked = 0, sky = 0, w = 0, h = 0, sharp = 0
+  let side = 0, to = 0, far = 5, lift = 1.6, fresh = true, asked = 0, sky = 0, made = false, w = 0, h = 0, sharp = 0
   /** Is this spot in a trunk, in a rock or in a home that he is not in? */
   const solid = (v: View, x: number, z: number, mine: string | undefined) => treesNear(x, z, 5).some(t => Math.hypot(t.x - x, t.z - z) < t.trunk + 0.45) || rocksNear(x, z, 4).some(q => Math.hypot(q.x - x, q.z - z) < q.r + 0.4) || ![undefined, mine].includes(homeAt(v.state.built, x, z, 0.5)?.id)
   /** Chooses the side with the fewest trees, and in a home the open one. */
@@ -34,7 +34,7 @@ export function openStage(o: { renderer: THREE.WebGLRenderer; land: Scene; garde
       return { ...best, lift: low ? 2.4 : home.kind === 'house' ? 1 : 0.9 }
     }
     if (inCave(x, z)) return { side: caveTurn(terrain().cavesNear(x, z, 5)[0] ?? { x, y: 0, z, out: [0, 1] }) + 0.12, far: r, lift: 1 }
-    return { ...openSide({ x, z, turn: heading }, [r, 4, 3.2], others, 3, built, feet + 1.6), lift: 1.4 } // not through trees, and not from behind the wall of his house
+    return { ...openSide({ x, z, turn: sideOf(built, x, z, heading, made) }, [r, 4, 3.2], others, 3, built, feet + 1.6), lift: 1.4 } // not through trees, and not from behind the wall of his house
   }
   let pull = 1, still = false
   return {
@@ -42,6 +42,7 @@ export function openStage(o: { renderer: THREE.WebGLRenderer; land: Scene; garde
     async aim(s: Shot, v: View, wide: number) {
       await o.pieces.ready(s.x, s.z, Math.min(REACH, o.reach))
       const p = poseAt(v.state, s.at)
+      made = !!s.built
       ;({ side, far, lift } = choose(v, p.x, p.z, p.heading, wide))
       sky = 0
       if (s.sky) { const a = sunAt(s.at, v.state).azimuth * (Math.PI / 180); side = Math.atan2(-Math.sin(a), Math.cos(a)); far = 6.5; lift = 0.3; sky = 1.5 } // the sun is behind the camera

@@ -7,7 +7,7 @@ import { SPEED } from '../src/shared/state.ts'
 import { homesOf, outOf, standing, type Built } from '../src/shared/made.ts'
 import { homeland, openLand, PIECE } from '../src/shared/terrain.ts'
 import { Fly, freeSide, goRound, hidden, openSide, photoFrom } from '../src/web/fly.ts'
-import { behindBuilt, followed, riseOf } from '../src/web/sight.ts'
+import { behindBuilt, followed, riseOf, sideOf } from '../src/web/sight.ts'
 import { Pace } from '../src/web/pace.ts'
 import { open } from '../src/web/known.ts'
 import { namesOn } from '../src/web/map.ts'
@@ -49,6 +49,11 @@ test('the picture of a home is from its front, and from another side when a tree
   }
   const tree = t.treesNear(h.x, h.z, 60).find(o => o.model !== 'pine')!, at = { x: tree.x, z: tree.z - 8 }, p = photoFrom({ ...at, turn: 0 }, 8, [])
   assert(Math.hypot(p.x - tree.x, p.z - tree.z) > 3, 'not in the crown'); assert(moved < 21, 'when the front is free it stays there')
+})
+
+test('a card about his new home has the home behind him', () => {
+  const [x, z] = outOf(HOUSE, 0.4, 3.2), built = house(), side = sideOf(built, x, z, HOUSE.turn + Math.PI, true)
+  assert(Math.cos(side - HOUSE.turn) > 0.9, 'he looks at it, and the camera stands on the other side of him'); assert.equal(sideOf(built, x, z, 1, false), 1); assert.equal(sideOf(built, x + 20, z, 1, true), 1); assert.equal(sideOf(built, HOUSE.x, HOUSE.z, 1, true), 1)
 })
 
 test('another life or another land is another world for an open page', () => {

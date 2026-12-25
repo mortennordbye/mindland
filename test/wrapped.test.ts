@@ -173,6 +173,8 @@ test('a new house is in the story of the time away, and so is a second one, as l
 test('first times of other kinds do not push each other out, and of two as good the newest is told', () => {
   const at = (n: number) => T0 + n * 5 * HOUR, all = [big('first', 70, at(0), { of: 'built the bench' }), big('first', 70, at(1), { of: 'built the table' }), big('first', 66, at(2), { of: 'made a rope' }), big('first', 48, at(3), { of: 'saw a squirrel' })]
   assert.deepEqual(bestOf(all, 3).map(b => b.of), ['built the table', 'made a rope', 'saw a squirrel']); assert.deepEqual(bestOf(all.slice(0, 2), 1).map(b => b.of), ['built the table'])
+  const part = (n: number, of: string) => big('first', 84, at(n), { of: `built the ${of} of his house`, thing: 's1', size: 12 }), door = part(2, 'door')
+  assert.deepEqual(bestOf([part(0, 'post'), part(1, 'back wall'), door, big('first', 70, at(5), { of: 'built the fish trap', thing: 'b9', size: 0.4 }), big('rain', 31, at(6))], 3, 24, door).map(b => b.of), ['built the door of his house', 'built the fish trap', undefined], 'one home is not all of the story')
 })
 
 test('a comparison of a way is a true one', () => {
