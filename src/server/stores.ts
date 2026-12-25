@@ -3,12 +3,13 @@ import { actOf, fill, form, groupIn, list, namesIn, parse, plainOf, some, stuff,
 import { distanceTo, outOf, vesselOf, type Batch, type Built, type Goods, type Heap } from '../shared/made.ts'
 import { DEEP } from '../shared/gets.ts'
 import { isLight, rainAt } from '../shared/seasons.ts'
-import type { Then } from '../shared/state.ts'
+import type { State, Then } from '../shared/state.ts'
 import { dampOf, driesUp, hangs, hangsOn, inOn, inside, joined, placeAt, roofOver, roomIn, VESSELS } from '../shared/store.ts'
 import { wished } from '../shared/own.ts'
 import { called } from './begun.ts'
 import { noted } from './clothes.ts'
 import type { Body } from './making.ts'
+import type { Fact, Lends, Part } from './part.ts'
 import type { Try } from './trying.ts'
 
 /** What the trying lends to this file. */
@@ -253,4 +254,16 @@ export class Stores {
     if (near) s.news = [...s.news, `The line has no roof over it any more, and it fell down.${h ? ' What hung on it lies on the ground.' : ''}`].slice(-6)
     this.#p.body.changed()
   }
+}
+
+/** What he sees of the things that hang under his roof. The things themselves are heaps, so it has no file. Only with "hangs". */
+export class Hangs implements Part {
+  readonly name = 'hangs' as const
+  #l: Lends
+  constructor(l: Lends) { this.#l = l }
+  tell(_s: State, _now: number): Fact[] { return [] }
+  told(_keys: readonly string[], _now: number): void {}
+  held(_by: number): void {}
+  wentBack(_now: number, _by: number): void {}
+  close(): void {}
 }

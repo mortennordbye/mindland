@@ -1,3 +1,6 @@
+import type { OtherShown } from './other.ts'
+import type { SproutShown } from './sprout.ts'
+import type { TrailsShown } from './trails.ts'
 import type { Grounds } from './ground.ts'
 import { builtBy, vesselOf, design, distanceTo, done, exposure, homeAt, level, local, outOf, quality, seatOf, standing, type Batch, type Built, type Crop, type Dish, type Fire, type Goods, type Heap, type Practice, type Recipe } from './made.ts'
 import { waterNear, type Pt } from './land.ts'
@@ -284,7 +287,7 @@ export function feelingOf(s: State, now: number): { word: string; why: string; o
 }
 
 /** What a window gets: the state, the server clock and the cost of today. */
-export type View = { now: number; name: string; state: State; cost: { today: number; limit: number } | null; page?: { title: string; at: number } | null; words?: { waiting: number[]; reached: number[] }; build?: string; place?: Place | null; kinds?: Kinds; ground?: Grounds } // page: what lies open on the table. words: when somebody spoke, and if it has reached him. build: which page the world gives out now kinds: the look and the words of the new kinds that the state names. place: where he works, as the world has chosen it. It is never saved
+export type View = { now: number; name: string; state: State; cost: { today: number; limit: number } | null; page?: { title: string; at: number } | null; words?: { waiting: number[]; reached: number[] }; build?: string; place?: Place | null; kinds?: Kinds; ground?: Grounds; next?: { trails?: TrailsShown; other?: OtherShown; sprout?: SproutShown } } // page: what lies open on the table. words: when somebody spoke, and if it has reached him. build: which page the world gives out now kinds: the look and the words of the new kinds that the state names. place: where he works, as the world has chosen it. It is never saved. next: his paths, the other raccoon and how the land answers, each only with its switch
 
 export const pathLength = (p: Pt[]) => p.slice(1).reduce((s, b, i) => s + Math.hypot(b[0] - p[i]![0], b[1] - p[i]![1]), 0)
 type Walk = Extract<Activity, { kind: 'walk' }>

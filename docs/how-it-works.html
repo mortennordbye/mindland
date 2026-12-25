@@ -1406,7 +1406,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
    "name": "Switches",
    "what": "Turns the parts of this group on and off. All are off when nothing is said, and then he lives as before.",
    "how": [
-    "Each part has one word: drive, matter, laws, judge, ground, shapes, walls, needs or pace. The words are read once at the start. A wrong word, or a part without what it needs, stops the start.",
+    "Each part has one word: drive, matter, laws, judge, ground, shapes, walls, needs, pace, hangs, learns, lore, trails, other, sprout or swift. The words are read once at the start. A wrong word, or a part without what it needs, stops the start.",
     "It also says which sentences may reach him: plain ones, with no number and no software word."
    ],
    "to": {
@@ -1997,6 +1997,195 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
    },
    "files": [
     "tools/bet-a2.ts"
+   ],
+   "state": "work"
+  },
+
+  {
+   "id": "said",
+   "group": "grow",
+   "name": "One voice",
+   "what": "What the newer parts have to tell him comes to him with one voice, and each of them is made in the same way.",
+   "how": [
+    "Each part gives facts with a weight. In one look he hears three of them at most, one from each part, with 45 words at most in all. The heaviest comes first.",
+    "A fact comes once, or again after some of his hours when the part says so. It counts as heard only when it really reached him.",
+    "A sentence with a number, a software word or a word of advice is left out and counted. When it hurts, only his body speaks, and none of these facts comes.",
+    "A part that breaks is quiet until the next start, and his world goes on.",
+    "With no part on, there is no file, no word and no work."
+   ],
+   "to": {
+    "grown": "which facts he hears in a look",
+    "thoughts": "what he hears of his land"
+   },
+   "files": [
+    "src/server/part.ts",
+    "src/server/said.ts"
+   ],
+   "state": "work"
+  },
+
+  {
+   "id": "hangs",
+   "group": "grow",
+   "name": "Things that hang",
+   "what": "What he hangs under the roof of his shelter stays there and dries over hours.",
+   "how": [
+    "Not built yet: a shelter with a done cover will hold three kilos on its sticks. The rain does not reach them.",
+    "He will see how dry they are when he stands near them."
+   ],
+   "to": {
+    "store": "a place under his own roof",
+    "said": "how dry it is"
+   },
+   "files": [
+    "src/shared/hung.ts"
+   ],
+   "state": "work"
+  },
+
+  {
+   "id": "learns",
+   "group": "grow",
+   "name": "Questions with an end",
+   "what": "A question that he asks again and again gets an end that is true.",
+   "how": [
+    "Not built yet: a crumb on his tongue will tell him if a thing is bitter or burns.",
+    "The third time that he gets the same answer on one day, he will hear a fact that closes the question.",
+    "He will see what the animals eat, where fish stand, and the first small steps of trust."
+   ],
+   "to": {
+    "making": "what a crumb tells him, and the end of a question",
+    "said": "what he saw an animal eat"
+   },
+   "files": [
+    "src/shared/learns.ts",
+    "src/server/learns.ts"
+   ],
+   "state": "work"
+  },
+
+  {
+   "id": "lore",
+   "group": "grow",
+   "name": "What he knows of places",
+   "what": "He knows where he took each thing, and what this season does not give.",
+   "how": [
+    "Not built yet: the spots where he took or saw a thing will be kept, and he can walk to one by its name.",
+    "A step of his plan that this season cannot give will get one fact about it."
+   ],
+   "to": {
+    "acts": "where he can walk to",
+    "thoughts": "a fact under his plan",
+    "said": "where a thing grows"
+   },
+   "files": [
+    "src/shared/lore.ts",
+    "src/server/lore.ts"
+   ],
+   "state": "work"
+  },
+
+  {
+   "id": "trails",
+   "group": "grow",
+   "name": "His paths",
+   "what": "Where he walks again and again, the grass lies flat, and then the earth is bare.",
+   "how": [
+    "Not built yet: each walk will wear the ground a little, and in twelve of his days without a walk half of that is gone.",
+    "A window will show the paths in the grass and on the map. They change no speed and no way."
+   ],
+   "to": {
+    "window": "bare earth where he walks",
+    "past": "thin lines on the map",
+    "said": "that his own feet made a path"
+   },
+   "files": [
+    "src/shared/trails.ts",
+    "src/server/trails.ts",
+    "src/web/trails.ts"
+   ],
+   "state": "work"
+  },
+
+  {
+   "id": "other",
+   "group": "grow",
+   "name": "Somebody else",
+   "what": "Another raccoon lives far from his home, by rules and without a model.",
+   "how": [
+    "Not built yet: her camp will be 180 to 260 m from his home. It grows with the days, and she sleeps, drinks, forages and tends a fire.",
+    "The server and the window work out from the time where she is, so nothing about her steps is sent.",
+    "He can see her smoke, her prints, her camp and then her. The map shows the camp only when he has seen it."
+   ],
+   "to": {
+    "window": "her camp, her smoke and her",
+    "past": "her camp on the map",
+    "acts": "where he can walk to and what he sees there",
+    "said": "smoke far away"
+   },
+   "files": [
+    "src/shared/being.ts",
+    "src/shared/other.ts",
+    "src/server/other.ts",
+    "src/web/other.ts"
+   ],
+   "state": "work"
+  },
+
+  {
+   "id": "sprout",
+   "group": "grow",
+   "name": "The land answers",
+   "what": "The green grows thick where he feeds it, and a place that he empties each time comes back slowly.",
+   "how": [
+    "Not built yet: the ground will keep where he goes behind a tree, and how much he leaves when he takes something."
+   ],
+   "to": {
+    "window": "thick dark green",
+    "said": "how the plants stand there"
+   },
+   "files": [
+    "src/shared/sprout.ts",
+    "src/server/sprout.ts",
+    "src/web/sprout.ts"
+   ],
+   "state": "work"
+  },
+
+  {
+   "id": "swift",
+   "group": "grow",
+   "name": "Tools and practice",
+   "what": "A good tool and practice make his work go faster.",
+   "how": [
+    "Not built yet: what a tool is like will count, and not its name, so one that he invents helps in the same way. With bare paws and no practice all goes as before."
+   ],
+   "to": {
+    "making": "how fast his work goes",
+    "said": "what helped him"
+   },
+   "files": [
+    "src/shared/swift.ts",
+    "src/server/swift.ts"
+   ],
+   "state": "work"
+  },
+
+  {
+   "id": "loops",
+   "group": "grow",
+   "name": "List of loops",
+   "what": "Where his life goes round: the same act on the same thing with the same answer.",
+   "how": [
+    "Not built yet: the tool will read his journal and change nothing. The list has only words from our own tables, and none of his.",
+    "It will give one number for a life: how many of his acts are in a loop."
+   ],
+   "to": {
+    "walls": "where the world must answer next"
+   },
+   "files": [
+    "src/shared/loops.ts",
+    "tools/loops.ts"
    ],
    "state": "work"
   }
