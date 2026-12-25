@@ -3,6 +3,7 @@ import { ground, numbers, steep, WATER, type Pt } from '../shared/land.ts'
 import { amountAt, KINDS, MATERIALS, sourcesNear, type Material } from '../shared/nature.ts'
 import { terrain, type Source } from '../shared/terrain.ts'
 import type { State } from '../shared/state.ts'
+import { clump, clumpSkin } from './cover.ts'
 import { material, NO_MIRROR, tinted, type Piece } from './garden.ts'
 import { Parts } from './parts.ts'
 
@@ -70,7 +71,7 @@ export class Sources {
   /** The shadows must be drawn again. */
   changed = 0
 
-  constructor(fruit: [THREE.BufferGeometry, THREE.Material], fern: [THREE.BufferGeometry, THREE.Material]) {
+  constructor(fruit: [THREE.BufferGeometry, THREE.Material]) {
     const wood = tinted('rough_wood', 1, 1, 1), stone = tinted('grey_plaster', 1, 1, 1), plain = material({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.65 }, { through: 0.25 })
     wood.vertexColors = stone.vertexColors = true
     const skin = { wood, stone, plain }, wet = material({ vertexColors: true, roughness: 0.16 }) // the dark smooth stones shine
@@ -78,7 +79,7 @@ export class Sources {
       const shape = SHAPES[what]
       let g: THREE.BufferGeometry, m: THREE.Material, lie: Shape['lie'], cast = !!shape?.cast
       if (what === 'fruit') { [g, m] = fruit; lie = i => { const [x, z] = ring(i, 0.13 + 0.05 * i); return { p: [x, 0.02, z], r: [0, i * 2, 0], s: 1.7 } }; cast = true }
-      else if (what === 'fern') { [g, m] = fern; lie = i => { const [x, z] = ring(i, i ? 0.33 : 0); return { p: [x, 0, z], r: [0, i * 1.7, 0], s: 1.9 } } }
+      else if (what === 'fern') { g = clump(); m = clumpSkin(); cast = true; lie = (i, r) => ({ p: [0, 0, 0], r: [0, i * 0.419, 0], s: 0.92 + 0.12 * r() }) } // each one that he takes makes it thinner
       else if (what === 'fish') {
         const p: number[] = [], wide = (t: number) => (t < 0.72 ? 0.036 * Math.sin(Math.PI * Math.min(1, 0.06 + t * 1.18)) ** 0.75 + 0.006 : 0.008 + (t - 0.72) * 0.17)
         for (let i = 0; i < 20; i++) { const z = (t: number) => 0.15 - t * 0.36, a = i / 20, b = (i + 1) / 20, w = wide(a), v = wide(b); p.push(-w, 0, z(a), w, 0, z(a), v, 0, z(b), -w, 0, z(a), v, 0, z(b), -v, 0, z(b)) }
@@ -121,7 +122,7 @@ export class Sources {
       for (const { o, n } of list) {
         const { rnd } = numbers(luck(o.id)), water = k.what === 'fish', [px, pz] = water ? toWater(o.at) : o.at, h = (a: number, b: number) => ground(px + a, pz + b)
         // On a slope the pieces lie with the ground.
-        if (!water && k.what !== 'berries' && k.what !== 'reed') N.set(h(-0.3, 0) - h(0.3, 0), 0.6, h(0, -0.3) - h(0, 0.3)).normalize(); else N.copy(UP)
+        if (!water && k.what !== 'berries' && k.what !== 'reed' && k.what !== 'fern') N.set(h(-0.3, 0) - h(0.3, 0), 0.6, h(0, -0.3) - h(0, 0.3)).normalize(); else N.copy(UP)
         base.makeRotationFromQuaternion(Q.setFromUnitVectors(UP, N)).setPosition(px, water ? WATER + 0.01 : h(0, 0), pz).multiply(M.makeRotationY(rnd() * 6.283))
         for (let j = 0; j < n; j++) { const l = k.lie(j, rnd), e = l.s ?? 1; k.mesh.setMatrixAt(i++, M.compose(new THREE.Vector3(...l.p), Q.setFromEuler(E.set(...(l.r ?? [0, 0, 0]))), new THREE.Vector3(e, e, e)).premultiply(base)) }
       }

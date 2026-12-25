@@ -200,7 +200,7 @@ export class Garden {
     this.#red.frustumCulled = false; this.#red.receiveShadow = true
     this.made = new Made(name => get(name).map(p => ({ g: p.g, m: scan(name, name === 'fern_02' ? 1.15 : 2, true) })))
     this.cover = new Cover(get, scan, q)
-    this.sources = new Sources([fruit.g, red], [get('fern_02')[0]!.g, scan('fern_02', 1.6, true)])
+    this.sources = new Sources([fruit.g, red])
     this.root.add((this.deposits = new Deposits()).root); this.deposits.root.visible = false
     this.old = new OldPlaces(this.made.materials, this.rocks.form, t => this.trees.bark(t))
     this.root.add(this.made.root, this.cover.root, this.sources.root, this.old.root)
@@ -249,7 +249,7 @@ export class Garden {
         float edge_=(p3-.5)*.17+(p2-.5)*.14,dry=smoothstep(-.60,-.42,vW.y+edge_);moist=max(1.-smoothstep(-.48,-.20,vW.y+edge_),uWet>0.?uWet*(1.-under(vW,0.))*(.55+.45*p3):0.);a*=1.-mix(.34,.52,smoothstep(-.1,-.4,vW.y))*moist; // wet earth at the water and in the rain is darker, and it shines
         diffuseColor.rgb=mix(texture2D(uBed,w).rgb*.6,a,dry)*mix(1.,.55,1.-smoothstep(-.5,-.2,vW.y));
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.03,.06,.06)+uHaze*.22,smoothstep(45.,60.,vFogDepth)*smoothstep(${(WATER + 0.02).toFixed(2)},${(WATER - 0.03).toFixed(2)},vW.y)); // far water, where no reflection is drawn`,
-      normal: 'normal=normalize(mix(normal,normalize((viewMatrix*vec4(side-6.*bumps,0.)).xyz),steepness));roughnessFactor=mix(roughnessFactor,.34,moist*(1.-uYear.y));',
+      normal: 'normal=normalize(mix(normal,normalize((viewMatrix*vec4(side-6.*bumps,0.)).xyz),steepness));float lies_=min(1.,vK.x+vK.z)*(1.-uYear.y);normal=normalize(mix(normal,normalize(vNormal),.8*max(lies_,moist)));roughnessFactor=mix(max(roughnessFactor,lies_),.34,(1.-smoothstep(-.44,-.26,vW.y))*(1.-uYear.y));',
     })
   }
 

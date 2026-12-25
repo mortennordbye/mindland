@@ -5,7 +5,7 @@ import * as THREE from 'three'
 import { ground } from '../src/shared/land.ts'
 import { sourcesNear } from '../src/shared/nature.ts'
 import { openLand, terrain, VERSION } from '../src/shared/terrain.ts'
-import { Cover, type Bare } from '../src/web/cover.ts'
+import { clump, Cover, fern, type Bare } from '../src/web/cover.ts'
 import type { Piece, Quality } from '../src/web/garden.ts'
 
 openLand({ version: VERSION, seed: 420, from: [0, -240], at: [0, -240] })
@@ -44,6 +44,15 @@ test('no plant hides what he can take from the ground', () => {
   let seen = 0
   for (const [x, z] of places) { const c = cover(), all = plants((look(c, x, z), c)); for (const o of sourcesNear([x, z], 14)) if (['stick', 'herbs', 'nuts', 'mushrooms', 'roots', 'stone', 'fern'].includes(o.what)) { seen++; assert(!all.some(p => Math.hypot(p.x - o.at[0], p.z - o.at[1]) < 0.31), o.what) } }
   assert(seen > 1, `${seen}`)
+})
+
+test('the fern that he can take is high, and the ferns for the eye are low and stand away from it', () => {
+  const box = (g: THREE.BufferGeometry) => { g.computeBoundingBox(); return g.boundingBox! }, high = box(clump()).max.y, low = box(fern(6, 13)).max.y
+  assert(high > 0.78 && high < 0.95, `${high}`); assert(low * 1.3 < 0.25, `${low}`)
+  const size = (m: THREE.InstancedMesh) => m.geometry.attributes.position!.count, LOW = [size({ geometry: fern(6, 13) } as THREE.InstancedMesh), size({ geometry: fern(6, 6) } as THREE.InstancedMesh)]
+  let seen = 0, some = 0
+  for (const o of sourcesNear([104, 54], 300).filter(o => o.what === 'fern').slice(0, 8)) { const c = cover(); look(c, ...o.at); seen++; for (const m of meshes(c)) if (LOW.includes(size(m))) for (let i = 0, e = m.instanceMatrix.array; i < m.instanceMatrix.updateRanges[0]!.count / 16; i++) { some++; assert(Math.hypot(e[16 * i + 12]! - o.at[0], e[16 * i + 14]! - o.at[1]) >= 1.99) } }
+  assert(seen > 3 && some > 50, `${seen} ${some}`)
 })
 
 test('only grass stands in the wet edge of the water, and nothing in the deep', () => {

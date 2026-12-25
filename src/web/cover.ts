@@ -37,7 +37,7 @@ class Round {
 }
 type Kind = {
   g: THREE.BufferGeometry; low?: THREE.BufferGeometry; m: THREE.Material; most: number // in one square; many() is for 8 m x 8 m
-  many: (w: Weights) => number; size: (w: Weights, k: number) => number; thin?: true; far: number; what: 'grass' | 'flower' | 'leaf' | 'green'; clump?: number; flat?: true; side: number // thin: a high one does not get as much wider. side: of a square: small for the thick grass, large for the rest, which saves draw calls
+  many: (w: Weights) => number; size: (w: Weights, k: number) => number; thin?: true; far: number; what: 'grass' | 'flower' | 'leaf' | 'green'; clump?: number; away?: number; flat?: true; side: number // away: so far from a fern that he can take. thin: a high one does not get as much wider. side: of a square: small for the thick grass, large for the rest, which saves draw calls
   free: THREE.InstancedMesh[]; seed: number
 }
 /** Where nothing grows, because something of his is there. near: the circles in which that is. key: how his things look, where: only the places. */
@@ -72,18 +72,36 @@ class Plant {
   }
 }
 const up = (x: number, z: number, y = 1): V3 => { const l = Math.hypot(x, y, z); return [x / l, y / l, z / l] }
-/** A fern: long leaves that rise from one point and bend over, each with small leaves on both sides that get shorter to its end. */
-function fern(fronds: number, pairs: number) {
+/** The small leaves on both sides of a frond. at: a point of it, wide: how long the small leaves are there. */
+function frond(o: Plant, at: (t: number, side: number, lift?: number) => V3, pairs: number, from: number, wide: (t: number) => number, green: V3, n: (e: number) => V3, lift: () => number, wind: number, foot: number, deep = 1) { // deep: how light it is at its foot
+  o.tri(at(0, foot), at(0, -foot), at(0.75, 0), [green[0] * 0.9, green[1] * 0.75, green[2]], n(0), [0, 0, 0.5 * wind], 0, 0.7)
+  for (let k = 0; k < pairs; k++) { const t = from + ((0.98 - from) * k) / pairs, w = wide(t), step = 0.55 / pairs, d = deep + (1 - deep) * t ** 1.3, own: V3 = [green[0] * d, green[1] * d, green[2] * d]; for (const e of [-1, 1]) o.tri(at(t, 0), at(t + step, 0), at(t + step * 2, e * w, w * lift()), own, n(e), [t * 0.6 * wind, t * 0.6 * wind, t * wind], 0, 0.62) }
+  o.tri(at(0.96, 0.01), at(0.96, -0.01), at(1.04, 0), green, n(0), [0.9 * wind, 0.9 * wind, wind], 0, 0.9)
+}
+/** The low ferns of the forest floor, only for the eye: single dark fronds that lie near the ground, each from a foot of its own. */
+export function fern(fronds: number, pairs: number) {
   const o = new Plant(), { rr } = numbers(51)
   for (let i = 0; i < fronds; i++) {
-    const a = (i / fronds) * 6.283 + rr(-0.3, 0.3), l = rr(0.42, 0.62), high = rr(0.62, 0.95), c = Math.cos(a), s = Math.sin(a), tone = rr(0.8, 1.15), green: V3 = [0.150 * tone, 0.255 * tone, 0.040 * tone]
-    const at = (t: number, side: number, drop = 0): V3 => { const out = l * t, y = l * high * (1.5 * t - 1.05 * t * t) - drop; return [c * out - s * side, y, s * out + c * side] }
-    o.tri(at(0, 0.004), at(0, -0.004), at(0.6, 0), [0.16, 0.2, 0.05], up(c * 0.3, s * 0.3), [0, 0, 0.4], 0, 0.8)
-    for (let k = 0; k < pairs; k++) { const t = 0.16 + (0.82 * k) / pairs, w = l * 0.36 * Math.sin(Math.PI * Math.min(1, 0.3 + 0.72 * (1 - t))) * (1.12 - t), step = 0.5 / pairs; for (const e of [-1, 1]) o.tri(at(t, 0), at(t + step, 0), at(t + step * 1.9, e * w * rr(0.86, 1.08), w * rr(0.14, 0.34)), green, up(c * 0.35 - s * e * 0.3, s * 0.35 + c * e * 0.3), [t * 0.6, t * 0.6, t], 0, 0.62) }
-    o.tri(at(0.96, 0.01), at(0.96, -0.01), at(1.06, 0), green, up(c * 0.4, s * 0.4), [0.9, 0.9, 1], 0, 0.9)
+    const a = i * 2.4 + rr(-0.5, 0.5), r = 0.2 * Math.sqrt(i / fronds), q = i * 4.1, X = r * Math.cos(q), Z = r * Math.sin(q), l = rr(0.26, 0.38), high = rr(0.22, 0.38), c = Math.cos(a), s = Math.sin(a), tone = rr(0.8, 1.15)
+    frond(o, (t, side, lift = 0) => [X + c * l * t - s * side, 0.015 + l * high * (1.5 * t - 1.15 * t * t) + lift, Z + s * l * t + c * side], pairs, 0.16, t => l * 0.36 * Math.sin(Math.PI * Math.min(1, 0.3 + 0.72 * (1 - t))) * (1.12 - t), [0.062 * tone, 0.125 * tone, 0.034 * tone], e => up(c * 0.2 - s * e * 0.2, s * 0.2 + c * e * 0.2), () => rr(0.02, 0.14), 0.4, 0.004)
   }
   return o.form
 }
+/** One part of the fern that he can take: high light green fronds that stand up like a funnel, and one young tip that is still curled. Five parts, each turned a little, make a full one. */
+export function clump() {
+  const o = new Plant(), { rr } = numbers(56)
+  for (let i = 0; i < 3; i++) {
+    const a = i * 2.094 + rr(-0.14, 0.14), l = [0.84, 0.7, 0.78][i]!, wide = [1, 0.62, 1.25][i]!, c = Math.cos(a), s = Math.sin(a), tone = [1.05, 0.78, 0.92][i]!
+    frond(o, (t, side, lift = 0) => { const out = 0.04 + wide * (0.14 * t + 0.3 * t ** 2.6) - lift * 0.5, y = l * (1.22 * t - 0.22 * t ** 4) + Math.abs(side) * 0.25; return [c * out - s * side, y, s * out + c * side] }, 22, 0.14, t => 0.145 * Math.min(1, t * 1.55) ** 1.5 * Math.min(1, (1.03 - t) * 2.6) ** 0.8 * rr(0.9, 1.06), [0.33 * tone, 0.60 * tone, 0.075 * tone], e => up(c * 0.5 - s * e * 0.25, s * 0.5 + c * e * 0.25), () => rr(-0.1, 0.4), 1, 0.008, 0.38)
+  }
+  const a = 1.05, c = Math.cos(a), s = Math.sin(a), high = 0.42, green: V3 = [0.36, 0.50, 0.10], path = (k: number, w: number): V3 => { // a stem, and then a turn and a half that gets smaller
+    const q = Math.max(0, k - 3) * 0.95, d = 0.052 * (1 - q / 11), out = k < 3 ? 0.05 + 0.03 * k : 0.14 + 0.05 - Math.cos(q) * d, y = k < 3 ? (high * k) / 3 : high + Math.sin(q) * d, u = k < 3 ? 1 : Math.cos(q), v = k < 3 ? 0 : -Math.sin(q)
+    return [c * (out + u * w), y + v * w, s * (out + u * w)] }
+  for (let k = 0; k < 12; k++) { const w = 0.009, n = up(c * 0.3, s * 0.3), b = Math.min(1, k / 12) * 0.4; o.tri(path(k, -w), path(k, w), path(k + 1, w), green, n, [b, b, b], 0, 0.9); o.tri(path(k, -w), path(k + 1, w), path(k + 1, -w), green, n, [b, b, b], 0, 0.9) }
+  return o.form
+}
+/** The fern that he can take stays light green all the year, and the snow does not press it down. */
+export const clumpSkin = () => material({ vertexColors: true, side: THREE.DoubleSide }, { dull: true, snow: 0.12, through: 0.85, vhead: GUST, vbody: 'vec2 vP=instanceMatrix[3].xz;transformed.xz+=uv.y*uv.y*(.02+.06*uYear.z*gustAt(vP))*vec2(sin(uTime*1.3+vP.x*3.),cos(uTime*1.1+vP.y*3.));', normal: SOFT })
 /** Flowers of the meadow: thin stems, some narrow leaves at the foot, and open flowers with a yellow middle. The shader gives the petals their colour. */
 function bloom(stems: number, petals: number) {
   const o = new Plant(), { rnd, rr } = numbers(52), green: V3 = [0.13, 0.27, 0.05]
@@ -196,7 +214,7 @@ export class Cover {
     })
     const small = (o: Pick<Kind, 'g' | 'low' | 'far' | 'many' | 'size'> & Partial<Kind>) => add({ m: plant, what: 'green', ...o, far: o.far * (rich < 1 && !q.exact ? 0.75 : 1) }) // less far on a small screen
     small({ g: bloom(4, 7), low: bloom(4, 4), what: 'flower', far: 25, clump: 3.1, many: w => q.flowers * (105 * w.middle + 150 * w.meadow + 40 * w.berry + 14 * w.clay + 10 * w.stone), size: (w, k) => (0.75 + 0.5 * k) * (1 + 0.75 * w.meadow) })
-    small({ g: fern(8, 17), low: fern(7, 7), far: 26, clump: 5.2, many: w => (0.5 + 0.5 * rich) * (4 * w.middle + 74 * w.forest + 34 * w.pine + 10 * w.berry), size: (_, k) => 0.55 + 0.75 * k ** 1.5 })
+    small({ g: fern(6, 13), low: fern(6, 6), away: 2, far: 26, clump: 5.2, many: w => (0.5 + 0.5 * rich) * (4 * w.middle + 74 * w.forest + 34 * w.pine + 10 * w.berry), size: (_, k) => 0.55 + 0.75 * k ** 1.5 })
     small({ g: clover(16), low: clover(8), far: 17, clump: 7.4, many: w => (0.3 + 0.7 * rich) * (70 * w.middle + 190 * w.forest + 90 * w.pine + 60 * w.berry), size: (_, k) => 0.8 + 0.8 * k })
     small({ g: shrub(9, 9), low: shrub(6, 6), far: 26, clump: 9.9, many: w => (0.5 + 0.5 * rich) * (13 * w.forest + 40 * w.pine + 14 * w.stone + 5 * w.clay), size: (_, k) => 0.7 + 0.7 * k })
     small({ g: plume(5, 12), low: plume(4, 6), far: 27, clump: 12.3, many: w => (0.4 + 0.6 * rich) * (90 * w.meadow + 5 * w.middle + 26 * w.clay + 22 * w.stone), size: (w, k) => (0.75 + 0.4 * k) * (1 + 0.85 * w.meadow) })
@@ -233,14 +251,14 @@ export class Cover {
     const a = kind.free.pop() ?? new THREE.InstancedMesh(kind.g, kind.m, kind.most), { rnd } = numbers(1 + Math.floor(chance(i * 1009 + j, kind.seed) * 2147483000)), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), P = new THREE.Vector3(), S = new THREE.Vector3(), E = new THREE.Euler(), SIDE = kind.side, per = SIDE / PATCH, area = (SIDE / 8) ** 2
     let n = 0
     const caves: Cave[] = terrain().cavesNear((i + 0.5) * SIDE, (j + 0.5) * SIDE, SIDE + 4)
-    const things = sourcesNear([(i + 0.5) * SIDE, (j + 0.5) * SIDE], SIDE * 0.71 + 1).filter(o => LOW.has(o.what)), free = kind.what === 'grass' ? 0.32 : kind.what === 'green' ? 0.95 : 0.4
+    const things = sourcesNear([(i + 0.5) * SIDE, (j + 0.5) * SIDE], SIDE * 0.71 + 2).filter(o => LOW.has(o.what)), free = kind.what === 'grass' ? 0.32 : kind.what === 'green' ? 0.95 : 0.4, away = kind.away ?? 0
     const corner = Array.from({ length: per * per }, (_, k) => weights(i * SIDE + ((k % per) + 0.5) * PATCH, j * SIDE + (Math.floor(k / per) + 0.5) * PATCH)), many = corner.map(w => kind.many(w) * area)
     if (Math.max(...many) >= 0.5) for (let t = 0; t < kind.most && n < kind.most; t++) {
       const u = rnd(), v = rnd(), keep = rnd(), turn = rnd() * 6.283, big = rnd(), c = Math.floor(u * per) + per * Math.floor(v * per), x = (i + u) * SIDE, z = (j + v) * SIDE
       if (keep * kind.most > many[c]!) continue
       const y = ground(x, z), grass = kind.what === 'grass', bank = grass ? Math.max(0, 1 - Math.abs(y + 0.4) / 0.24) : 0 // high grass stands in the wet earth at the water
       if (y < (grass ? -0.6 : -0.36) || this.#bare.at(x, z) || (kind.clump !== undefined && drift(x, z, kind.clump) < -0.1)) continue
-      if (things.some(o => Math.hypot(x - o.at[0], z - o.at[1]) < free)) continue
+      if (things.some(o => Math.hypot(x - o.at[0], z - o.at[1]) < (o.what === 'fern' ? Math.max(free, away) : free))) continue
       if (caves.some(o => Math.hypot(x - o.x, z - o.z) < 3.4)) continue
       if (grass && steep(x, z) > 1.3) continue
       const grown = changes.growth(x, z, big)
