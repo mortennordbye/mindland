@@ -5,9 +5,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { World } from '../src/server/world.ts'
+import { DAY } from '../src/shared/clock.ts'
 import type { Have } from '../src/shared/craft.ts'
+import { treesNear, type Pt } from '../src/shared/land.ts'
 import { amountAt, sourcesNear } from '../src/shared/nature.ts'
-import { house, heap, settle, SOURCES, spot, thing } from './home.ts'
+import { knownPlaces } from '../src/shared/seen.ts'
+import { house, heap, LAND, settle, SOURCES, spot, thing } from './home.ts'
 
 const NOON = Date.UTC(2026, 11, 23, 9, 20) // it is light then, and dry
 function world(t: TestContext): World {
@@ -86,4 +89,31 @@ test('5: what he holds is not only "not within reach", and after a try that fail
   fresh(w); heap(w, { nuts: 2 }); assert.doesNotMatch(tries(w, 'cook', ['nuts']), /still hold/)
   holds(w, { herbs: 2 }); assert.match(tries(w, 'cook', ['nuts', 'herbs']), / You still hold the herbs\.$/)
   settle(t, w)
+})
+
+const nuts = SOURCES.filter(o => o.what === 'nuts').map(o => ({ o, tree: treesNear(...o.at, 6).sort((a, b) => Math.hypot(a.x - o.at[0], a.z - o.at[1]) - a.trunk - Math.hypot(b.x - o.at[0], b.z - o.at[1]) + b.trunk)[0]! })).filter(n => n.tree?.model === 'great')
+test('6: the ground under the great tree, and the base of it, are the ground there with the answer of the season', t => {
+  const w = world(t), { o, tree } = nuts[0]!, set = (day: number) => { w.state.born = w.now() - day * DAY }
+  Object.assign(w.state, { x: tree.x + tree.trunk + 1, z: tree.z }); w.turn(0); w.turn(360)
+  assert(knownPlaces(w.state).some(p => p.name === 'great tree'))
+  for (const [day, says] of [[3, /nuts on .* are not grown yet|[Nn]o nuts/], [40, /No nuts are left|Its nuts are gone/]] as const) for (const what of ['ground under the great tree', 'base of the great tree', 'the ground under the tree', 'foot of the great tree', 'tree', 'great tree']) {
+    set(day); const said = w.lookAt(what); assert.doesNotMatch(said, /more than before/, what); assert.match(said, says, `${day} ${what}: ${said}`)
+  }
+  set(29); w.state.taken = {}; for (const what of ['ground under the great tree', 'tree', 'great tree']) assert.match(w.lookAt(what), /What you see there: .*nuts/, what)
+  set(40); assert.match(w.lookAt('ground under the great tree'), /^Snow lies on the ground under the great tree\./)
+  Object.assign(w.state, { x: tree.x + 60, z: tree.z }); assert.match(w.lookAt('ground under the great tree'), /too far away/); assert(o)
+})
+
+test('6: the pine, and another tree, where he has not stood today', t => {
+  const w = world(t), pine = treesNear(...LAND.at, 200).find(q => q.model === 'pine' && treesNear(q.x, q.z, 9).length > 2)!, stand = (x: number, z: number) => { Object.assign(w.state, { x, z, activity: { kind: 'idle' } }) }
+  w.state.born = w.now() - 3 * DAY; stand(pine.x + pine.trunk + 0.6, pine.z)
+  assert.match(w.lookAt('ground under the pine'), /^You look at the ground under the pine\. /)
+  const all: string[] = [], at = (): Pt => [w.state.x, w.state.z]
+  for (let i = 0; i < 3; i++) {
+    const says = w.lookAt('another tree'); if (/^You see no other tree/.test(says)) break
+    assert.match(says, /^Another (?:tree|pine) stands (close|a few steps away|not far|far away), .*\. (The tree|The branches|The leaves)/); assert.equal(w.walkTo('another tree'), 'You walked to another tree.')
+    const { activity: a } = w.state, end = a.kind === 'walk' ? a.path.at(-1)! : at(); stand(...end)
+    const by = treesNear(...end, 6).sort((p, q) => Math.hypot(p.x - end[0], p.z - end[1]) - Math.hypot(q.x - end[0], q.z - end[1]))[0]!; all.push(`${by.x},${by.z}`)
+  }
+  assert(all.length > 1); assert.equal(new Set(all).size, all.length, all.join(' '))
 })
