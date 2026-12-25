@@ -6,7 +6,7 @@ import { done, quality, type Built } from './made.ts'
 export type Habit = { n: number; at: number }
 export type Liking = { n: number; liked: number; at: number }     // liked: -1 to 1, a slow mean of how he felt after it
 /** from: since when his meetings are written down. used: by the id of a place or a thing, never by its name: eight streams are eight places, and a new name makes nothing new. held: when something last held him, see holds(). Older files have none. */
-export type DriveFile = { v: 1; from?: number; held?: number; used: Record<string, Habit>; acts: Record<string, Liking>; care: { at: number; level: number }; no?: { at: number; what: string; why: string }[] } // no: what did not work lately, and what he saw then
+export type DriveFile = { v: 1; from?: number; held?: number; used: Record<string, Habit>; acts: Record<string, Liking>; care: { at: number; level: number }; no?: { at: number; what: string; why: string }[]; last?: { at: number; text: string }; step?: { text: string; since: number; times: number } } // no: what did not work lately, and what he saw then. last: what last came from his paws, as the world wrote it down. step: the open step of his plan for which he did something, since when in the time of his life, and how often
 export const HALF = 10 * DAY         // 10 of his days
 export const MOST_USED = 2000        // names. The one that he met longest ago goes
 export const FLOOR = 0.08            // the least share of joy that an old thing still gives
