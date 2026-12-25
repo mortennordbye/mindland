@@ -23,7 +23,7 @@ import { World } from '../src/server/world.ts'
 import { DAY, HOUR, MINUTE, until } from '../src/shared/clock.ts'
 import { allSeen, knownPlaces } from '../src/shared/seen.ts'
 import { needs } from '../src/shared/state.ts'
-import './home.ts'
+import { nextAt } from './home.ts'
 
 // What must not go wrong when Claude does not answer, refuses, or answers with nothing, and what he is told then.
 
@@ -36,7 +36,7 @@ const says = (...content: object[]): Reply => ({ content }), full = usage({ outp
 
 /** A life on a clock of its own. The same folder again is a restart. */
 function life(t: TestContext, replies: Reply[] = [], o: { dir?: string; at?: number; always?: Reply; hang?: number } = {}) {
-  const dir = o.dir ?? newDir(), clock = { at: o.at ?? Date.now() + until(8, Date.now()) }, world = new World(dir, () => clock.at), memory = new Memory(dir), journal = new Journal(dir), purse = new Purse(dir, 1)
+  const dir = o.dir ?? newDir(), clock = { at: o.at ?? nextAt(8) }, world = new World(dir, () => clock.at), memory = new Memory(dir), journal = new Journal(dir), purse = new Purse(dir, 1)
   world.state.seen = allSeen()
   const sent: Anthropic.MessageCreateParamsNonStreaming[] = []
   const client: Client = { messages: { async create(p) {

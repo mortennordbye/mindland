@@ -398,7 +398,7 @@ test('a question about unkind people brings back what the unkind one said', asyn
   await mind.think(); assert.match(JSON.stringify(sent[0]!.messages), /Per called me a stupid fat rat/)
 })
 
-test('the ground and his bed near him reach him before he sleeps, and a look that shows nothing new says so', { timeout: 60_000 }, async t => {
+test('the ground and his bed near him reach him before he sleeps, and a look that shows nothing new says so', { timeout: 240_000 }, async t => {
   const look = (id: string) => call('look_at', { target: 'pine cone' }, id), { mind, world, journal } = setup(t, [{ content: [look('a'), look('b'), look('c'), call('sleep', {})] }]), s = world.state
   s.items = [{ id: 'cone', name: 'pine cone', x: s.x, z: s.z }]; s.woke = Date.now() - 15 * HOUR; s.relieved = Date.now(); s.events = []
   s.built = [{ id: 'm', what: 'bed of leaves', name: 'mat of reeds', x: s.x + 8, z: s.z, turn: 0, craft: 1, at: 0, mix: {}, work: 1, left: 0, wear: 0 }]

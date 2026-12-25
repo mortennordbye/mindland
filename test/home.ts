@@ -2,7 +2,7 @@
 import type { TestContext } from 'node:test'
 import './tmp.ts'
 import type { World } from '../src/server/world.ts'
-import { MINUTE } from '../src/shared/clock.ts'
+import { MINUTE, until } from '../src/shared/clock.ts'
 import { fill, form, type FormName, type Have, type Side } from '../src/shared/craft.ts'
 import { homesOf, outOf, siteFor, type Built, type Home } from '../src/shared/made.ts'
 import { blocked, canReach, connected, findPath, ground, treesNear, waterNear, type Pt } from '../src/shared/land.ts'
@@ -73,3 +73,5 @@ export function fire(w: World, hours = 6) { const s = w.state; s.fires = [{ id: 
 export const go = (t: TestContext, w: World, where: string) => { const r = w.walkTo(where); t.mock.timers.tick(120_000); return r }
 /** Waits until his work is over. */
 export const settle = (t: TestContext, w: World) => { for (let i = 0; i < 900 && w.state.activity.kind !== 'idle'; i++) t.mock.timers.tick(MINUTE) }
+/** The next time that his clock shows this hour. The clock of the computer is read once: with two looks a millisecond can go by between them, and it is still the time of day before. */
+export function nextAt(hour: number): number { const now = Date.now(); return Math.ceil(now + until(hour, now)) }

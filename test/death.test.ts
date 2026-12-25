@@ -23,6 +23,7 @@ import { live, needs, pace, type State } from '../src/shared/state.ts'
 import { howHeIs } from '../src/web/life.ts'
 import { Virtual } from '../tools/virtual.ts'
 import { fire } from './home.ts'
+import { lateSaves } from './late.ts'
 
 const T0 = Date.UTC(2027, 0, 1) + 9 * HOUR, YEAR = 48 * DAY
 const NEVER = /\b(should|must|need to|have to|try to|you could|it would help|simulation|game|system|server|user|prompt|token|percent|health)\b|\d/i
@@ -171,7 +172,7 @@ test('age: slowly, with words, slower steps and more sleep, and the end is seen 
 
 test('old age ends a life that has all it needs, after weeks of getting weaker', async t => {
   const end = T0 + spanOf({ born: T0 }) * YEAR, { w, clock } = life(t, end - 24 * DAY), s = () => w.state, seen: Record<string, number> = {}
-  s().born = T0
+  s().born = T0; lateSaves(w)
   while (!s().died && clock.now() < end + 10 * DAY) { s().woke = s().relieved = s().washed = clock.now(); Object.assign(s().body, { food: 90, water: 90, warm: 90 }); seen[stepOf(s())] ??= clock.now(); await clock.run(clock.now() + HOUR) }
   assert.equal(s().died?.why, 'old age'); assert(seen.dying! - seen.danger! > 6 * DAY); assert(s().died!.at - seen.weak! > 20 * DAY); assert(s().died!.at > end - DAY)
   fire(w, 1); assert(live(s(), clock.now() + DAY).body.food === s().body.food)
@@ -246,7 +247,7 @@ test('a second fall is told again, and at the end he knows that he was almost de
 
 test('in the last weeks of a long life all that he and the window are told is true, he is not afraid for days, and age gets the blame', async t => {
   const end = T0 + spanOf({ born: T0 }) * YEAR, { w, clock } = life(t, end - 24 * DAY), s = () => w.state, said = new Set<string>(), seen = new Set<string>(); let afraid = 0
-  s().born = T0; s().body.health = mostHealth(s(), clock.now())
+  s().born = T0; lateSaves(w); s().body.health = mostHealth(s(), clock.now())
   while (!s().died) {
     s().woke = s().relieved = s().washed = clock.now(); Object.assign(s().body, { food: 90, water: 90, warm: 90, hurt: 0.15 })
     await clock.run(clock.now() + HOUR)

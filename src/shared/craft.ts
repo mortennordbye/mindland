@@ -3,6 +3,8 @@
  * their names, so different ways lead to the same thing. Nothing in this file is told to him as a list: he sees what his own try did, what his things could become (could.ts),
  * and he knows a few general facts from the start (knows.ts). A test keeps those facts true to the rules here.
  */
+import { CLOTHS, WRAP } from './cloth-words.ts'
+import { countIn } from './count.ts'
 import type { Material } from './nature.ts'
 
 /** Each from 0 to 1 where nothing else is said. kg: of one. food and drink: what one gives to the bars. keeps: his hours until it is bad. risk: how often it makes him ill. */
@@ -79,7 +81,6 @@ let unknown: Stuff | undefined
 /** Only for a window: a new kind that it was not told about has these words and this weight, so that nothing stops. In the world such a kind stays unknown. */
 export const standIn = (s: Stuff): void => { unknown = s }
 export const stuff = (what: string): Stuff => STUFF[what] ?? (unknown && what?.[0] === '~' ? unknown : undefined)!
-const NUMBER = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve']
 export const some = (n: number, what: string) => `${n} ${n === 1 ? stuff(what).one : stuff(what).many}`
 export const list = (a: string[]) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a.at(-1)}`)
 const NAMES: [string, string][] = Object.entries(STUFF).flatMap(([key, s]) => [key, s.one, s.many, `${key}s`].map(n => [n.toLowerCase(), key] as [string, string]))
@@ -112,10 +113,10 @@ export function stuffIn(text: string): string | undefined {
   const t = ` ${text.toLowerCase().replace(/[^\p{L}]+/gu, ' ').trim()} `
   return NAMES.find(([n]) => t.includes(` ${n.replace(/[^\p{L}]+/gu, ' ')} `))?.[1]
 }
-/** "3 sticks", "two stones", "vine". n is 0 when he said no number. */
+/** "3 sticks", "the two stones", "vine". n is 0 when he said no number. */
 export function parse(text: string): { what: string; n: number } | undefined {
-  const what = stuffIn(text), first = text.trim().toLowerCase().split(/\s+/)[0]!, n = Number(first)
-  return what === undefined ? undefined : { what, n: Number.isFinite(n) && n > 0 ? Math.min(60, Math.ceil(n)) : Math.max(0, NUMBER.indexOf(first)) || (/^an?$/.test(first) ? 1 : 0) }
+  const what = stuffIn(text)
+  return what === undefined ? undefined : { what, n: countIn(text, stuff(what).one, stuff(what).many) }
 }
 
 /** Words for more than one stuff. They mean the first one of these that is there. */
@@ -125,7 +126,7 @@ const GROUPS: [RegExp, string[]][] = [
 ]
 export function groupIn(text: string, has: (what: string) => unknown): { what: string; n: number } | undefined {
   const t = text.toLowerCase(), what = GROUPS.find(([r]) => r.test(t))?.[1].find(has)
-  return what === undefined ? undefined : { what, n: parse(`${t.trim().split(/\s+/)[0]} stick`)!.n }
+  return what === undefined ? undefined : { what, n: countIn(t) }
 }
 /** Only the stuff, without a measure: "leaves", "long grass", "ferns". */
 export const plainOf = (what: string) => stuff(what).many.replace(/^\w+ of /, '')
@@ -301,7 +302,7 @@ export function goodness(f: Form, mix: Mix): number {
  */
 type Named = FormName | 'some roof' | 'some shelter' | 'some bed' | 'some blanket' | 'some cloak'
 const NAMED: [Named, string][] = [
-  ['stone axe', '(stone )?(axe|axes|hatchet|hammer)'], ['spear', 'spears?|harpoon|lance'], ['fish trap', '(fish(ing)? )?traps?|(fish(ing)? )cage|cage (for|to catch) (the |some |a )?fish|fishing basket'], ['rope', 'ropes?|cord|string|twine|strap|fishing line'], ['thread', '(ball of |balls of )?(thread|threads|yarn)'], ['cloth', '(pieces? of |sheet of )?(cloths?|fabric|textile|linen)'], ['pillow', 'pillows?|cushions?'],
+  ['stone axe', '(stone )?(axe|axes|hatchet|hammer)'], ['spear', 'spears?|harpoon|lance'], ['fish trap', '(fish(ing)? )?traps?|(fish(ing)? )cage|cage (for|to catch) (the |some |a )?fish|fishing basket'], ['rope', 'ropes?|cord|string|twine|strap|fishing line'], ['thread', '(ball of |balls of )?(thread|threads|yarn)'], ['cloth', '(pieces? of |sheet of )?(cloths?|fabric|textile|linen)'], ['pillow', CLOTHS.pillow],
   ['sharp stone', 'sharp (stones?|edge|piece|flake|flint)|knife|blade|flake|cutter|edge'], ['board', 'boards?|planks?|shingles?'], ['digging stick', 'digging (stick|tool)|(sharp|pointed) (stick|pole)|digger|spade|shovel'],
   ['shavings', '(wood )?shavings?|(thin )?curls? of wood|(wood ?)?chips|splinters?'],
   ['basket', 'baskets?|bag|sack|net|pouch|backpack'], ['soft pot', '(clay |cooking )?(pots?|bowls?|cups?|jars?|jug|vessel|pan|mug|plates?|dish)'], ['berry colour', '(berry )?(colou?rs?|paint|ink|dye|juice)'],
@@ -311,7 +312,7 @@ const NAMED: [Named, string][] = [
   ['latrine', 'latrine|toilet|privy|outhouse'], ['garden bed', '(garden|flower|vegetable|seed|planting) ?(beds?|plot|patch|rows?)|gardens?|field|bed for (my |the |some )?(seeds|plants|vegetables)'], ['drawing board', 'drawing board|board to (draw|paint) on|easel|canvas'],
   ['fence', 'fences?|fencing|railing'], ['bird house', 'bird ?(house|box|home)|nest(ing)? box|(house|home|box) for (a |the |some )?(small |little )?birds?'], ['lantern', 'lanterns?|lamp|torch'], ['wind chime', '(wind ?)?chimes?|bells?'], ['swing', 'swing'],
   ['bridge', 'bridge|crossing'], ['sign', 'signs?|signpost'], ['flower box', 'flower ?(box|pot)|planter|(box|pot) for (the |some |my )?flowers'], ['stone basin', '(stone |water )?(basin|trough|tub)|bird ?bath|bath|(?<=\\b(a|the|my) )well'],
-  ['some bed', 'beds?(?! of (stones?|earth|soil|clay))|mattress|mats?|rugs?|carpet|bedding|nests?|bed of \\w+'], ['some blanket', '(cloth )?(blankets?|quilt|duvet|bed ?cover)|covers? (for (the night|me|my body|sleeping)|over me)'], ['some cloak', '(rain|cloth )?(cloaks?|capes?|coats?|shawl|poncho|mantle|jacket|robe|clothes|clothing|garment)|(?<=\\b(a|the|my|warm|reed|reeds|woven|grass|small|soft) )wrap'], ['figure', 'statues?|figures?|towers?|cairn|sculpture|fire ?(place|ring|pit)|hearth|(ring|circle) of (flat |round |smooth )?stones'],
+  ['some bed', 'beds?(?! of (stones?|earth|soil|clay))|mattress|mats?|rugs?|carpet|bedding|nests?|bed of \\w+'], ['some blanket', `(cloth )?(${CLOTHS.blanket})|covers? (for (the night|me|my body|sleeping)|over me)`], ['some cloak', `(rain|cloth )?(${CLOTHS.cloak})|${WRAP}`], ['figure', 'statues?|figures?|towers?|cairn|sculpture|fire ?(place|ring|pit)|hearth|(ring|circle) of (flat |round |smooth )?stones'],
 ]
 const NAMES_OF = NAMED.map(([what, r]) => [what, new RegExp(`\\b(${r})\\b`, 'g')] as const)
 const PART = /\b(for|by|near|beside|besides|around|round|next|at|in|inside|into|on|onto|to|of|over|under|above|below|behind|with|from|that|which|where|so|against|between|across|outside|because|before|after|when|and|or)\b/g
