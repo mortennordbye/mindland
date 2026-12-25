@@ -1,15 +1,15 @@
 /** How his things look: a string is a part of its pole, one thing always looks the same, and the ground is bare only where he walks. */
 import assert from 'node:assert/strict'
-import { test } from 'node:test'
+import { test, type TestContext } from 'node:test'
 import * as THREE from 'three'
 import { fill, form } from '../src/shared/craft.ts'
-import type { Built, Home } from '../src/shared/made.ts'
+import { HIGH, level, type Built, type Home } from '../src/shared/made.ts'
 import type { State } from '../src/shared/state.ts'
 import { FRAME, frameParts, leaning } from '../src/shared/work.ts'
 import './home.ts'
 
 THREE.ImageBitmapLoader.prototype.loadAsync = () => new Promise(() => {})
-const { putOver } = await import('../src/shared/land.ts'), { bevelled, Parts, WOOD } = await import('../src/web/parts.ts'), { dryOf, shelterPart, tieOf } = await import('../src/web/home.ts'), { Floors, groundAt, patches, Trod } = await import('../src/web/trod.ts'), { frond, FROND, piece } = await import('../src/web/goods.ts'), { rack } = await import('../src/web/keeps.ts'), { Made } = await import('../src/web/made.ts'), { plainSkin, woodSkin } = await import('../src/web/skins.ts')
+const { ground, putOver } = await import('../src/shared/land.ts'), { bevelled, Parts, WOOD } = await import('../src/web/parts.ts'), { dryOf, shelterPart, tieOf } = await import('../src/web/home.ts'), { Floors, groundAt, patches, Trod } = await import('../src/web/trod.ts'), { frond, FROND, piece } = await import('../src/web/goods.ts'), { rack } = await import('../src/web/keeps.ts'), { Made } = await import('../src/web/made.ts'), { plainSkin, woodSkin } = await import('../src/web/skins.ts')
 const thing = (what: Parameters<typeof form>[0], has: Record<string, number>, more: object = {}) => ({ id: 'b1', what, name: what, x: 0, z: 0, turn: 0, craft: 0.7, at: 0, wear: 0, work: 2, left: 0, mix: fill(form(what), has).mix, ...more }) as unknown as Built
 const corners = (g: THREE.BufferGeometry | null) => g?.attributes.position!.count ?? 0
 
@@ -86,11 +86,17 @@ test('a drying rack has its ties and no second string round them', () => {
   assert.ok(!at({ pole: 5 }).has('plain')); assert.ok(at({ pole: 5, vine: 3 }).has('plain'))
 })
 
-test('one new thing makes only its own square of the land again, and what goes away takes its square with it', t => {
+/** Enough of a page for his things. */
+function page(t: TestContext) {
   const paper: object = new Proxy(() => {}, { get: (_, k) => (k === Symbol.toPrimitive ? () => 0 : k === 'data' ? new Uint8ClampedArray(4 * 512 * 512) : paper), apply: () => paper, set: () => true }), g = globalThis as Record<string, unknown>
   g.document = { createElement: () => ({ width: 0, height: 0, getContext: () => paper }) }; g.innerWidth = g.innerHeight = 900
   t.after(() => { delete g.document; delete g.innerWidth; delete g.innerHeight })
-  const made = new Made(() => [{ g: new THREE.BoxGeometry(), m: new THREE.MeshBasicMaterial() }]), [x, z] = [300, 300], him = new THREE.Object3D()
+  return new Made(() => [{ g: new THREE.BoxGeometry(), m: new THREE.MeshBasicMaterial() }])
+}
+const HIM = new THREE.Object3D()
+
+test('one new thing makes only its own square of the land again, and what goes away takes its square with it', t => {
+  const made = page(t), [x, z] = [300, 300], him = HIM
   const things = Array.from({ length: 40 }, (_, i) => thing('box', { board: 4, vine: 1 }, { id: `b${i}`, x: x + 8 * (i % 8), z: z + 8 * Math.floor(i / 8) }))
   const show = (built: Built[]) => made.update({ built, heaps: [], rows: [], fires: [], carry: {}, drawings: [], wall: [], activity: { kind: 'idle' }, x, z, born: 0, items: [], sky: [] } as unknown as State, 1e6, 0, false, new THREE.Vector3(), him, him, 0, new THREE.Vector3(), false)
   const meshes = () => { const all: THREE.Mesh[] = []; for (const o of made.root.children) if (o instanceof THREE.Group) o.traverse(m => { if (m instanceof THREE.Mesh && !(m instanceof THREE.InstancedMesh) && m.geometry.attributes.color) all.push(m) }); return new Set(all) }, size = () => [...meshes()].reduce((n, m) => n + corners(m.geometry), 0)
@@ -102,4 +108,15 @@ test('one new thing makes only its own square of the land again, and what goes a
   assert(gone.length >= 1 && gone.length <= 2, `${gone.length} of ${first.size} are made again`); assert.notEqual(made.bare.key, key); assert.equal(made.changed, count + 1, 'the shadows are drawn again'); assert(size() > whole)
   show(things); assert.equal(size(), whole); assert.equal(made.bare.key, key)
   show(things.slice(0, 1)); assert.ok(size() < whole / 10, `${size()} of ${whole}: empty squares are gone, and only the tools for his paws stay`)
+})
+test('what hangs in a house without a floor hangs from its beams, also on a slope, and goes away with its heap', t => {
+  let [x, z] = [300, 300]; while (level({ x, z, turn: 0 }) - ground(x, z) < 0.3 || ground(x, z) < 0.3) x += 1
+  const made = page(t), part = (what: 'post' | 'beams', has: Record<string, number>, side = '') => thing(what, has, { id: `${what}${side}`, x, z, site: 's1', side }), built = [part('post', { log: 1 }, 'front left'), part('beams', { pole: 4, vine: 4 })]
+  const show = (heaps: object[]) => made.update({ built, heaps, rows: [], fires: [], carry: {}, drawings: [], wall: [], activity: { kind: 'idle' }, x: x + 9, z, born: 0, items: [], sky: [] } as unknown as State, 1e6, 0, false, new THREE.Vector3(), HIM, HIM, 0, new THREE.Vector3(), false)
+  const meshes = () => { const all = new Set<THREE.Mesh>(); for (const o of made.root.children) if (o instanceof THREE.Group) o.traverse(m => { if (m instanceof THREE.Mesh && !(m instanceof THREE.InstancedMesh) && m.geometry.attributes.color) all.add(m) }); return all }
+  show([]); const was = meshes(); let freed = 0
+  show([{ id: 'h1', x, z, in: 'beams', has: { herbs: { n: 9, old: 0, wet: 0 } } }]); const more = [...meshes()].filter(m => !was.has(m)), box = new THREE.Box3()
+  assert(more.length > 0 && more.length <= 3, `${more.length} new draws`); for (const m of more) { m.geometry.computeBoundingBox(); box.union(m.geometry.boundingBox!.clone().applyMatrix4(m.matrixWorld)); m.geometry.addEventListener('dispose', () => freed++) }
+  assert(Math.abs(box.max.y - level({ x, z, turn: 0 }) - HIGH - 0.27) < 0.06, `${box.max.y - level({ x, z, turn: 0 }) - HIGH}`)
+  show([]); assert.equal(freed, more.length); assert.equal(meshes().size, was.size)
 })

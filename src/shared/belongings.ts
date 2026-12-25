@@ -47,7 +47,7 @@ export function belongings(s: State, now: number, places: readonly { name: strin
   /** The place for his things that a heap or a find is in, in words. Empty for what only lies somewhere. */
   const keeps = (h: Pick<Heap, 'x' | 'z' | 'in' | 'into'> & Partial<Heap>) => {
     const b = builtBy(s.built, h.in || undefined), v = vesselOf(h), home = homeAt(s.built, h.x, h.z), under = home && roofed(home) ? home : undefined, room = under && (under.parts.find(p => p.home)?.home ?? `his ${under.kind}`)
-    return b ? (roomIn(b) || b.what === 'fish trap' ? `${inOn(b, b.name)}${room ? ` in ${room}` : ''}` : '') : v ? `in the ${v}${room ? ` in ${room}` : ''}` : room ? `on the ground in ${room}` : ''
+    return b ? (roomIn(b) || hangsOn(b) || b.what === 'fish trap' ? `${inOn(b, b.name, s.built)}${room ? ` in ${room}` : ''}` : '') : v ? `in the ${v}${room ? ` in ${room}` : ''}` : room ? `on the ground in ${room}` : ''
   }
   const onKeeper = (i: State['items'][number]) => { const b = builtBy(s.built, i.on || undefined); return b && roomIn(b) ? keeps({ x: b.x, z: b.z, in: b.id }) : '' }
   const store: Owned[] = [
@@ -58,7 +58,7 @@ export function belongings(s: State, now: number, places: readonly { name: strin
     ...s.items.filter(i => i.id !== s.holding && !onKeeper(i)).map(i => { const b = builtBy(s.built, i.on || undefined); return { id: i.id, name: big(i.name), note: note(b ? `on the ${b.name}` : where(i.x, i.z)), ...spot(b?.x ?? i.x, b?.z ?? i.z) } }),
     ...s.heaps.filter(h => !keeps(h) && Object.values(h.has).some(g => g.n > 0)).map(h => {
       const b = builtBy(s.built, h.in || undefined), has = Object.entries(h.has).filter(([, g]) => g.n > 0), old = has.filter(([k, g]) => stuff(k).food && g.old > 0.7).map(([k]) => plainOf(k))
-      return { id: h.id, name: big(has.map(([k, g]) => some(g.n, k)).join(', ')), note: note(b ? inOn(b, b.name) : where(h.x, h.z), old.length ? `${old.join(' and ')} going bad` : ''), ...spot(h.x, h.z) }
+      return { id: h.id, name: big(has.map(([k, g]) => some(g.n, k)).join(', ')), note: note(b ? inOn(b, b.name, s.built) : where(h.x, h.z), old.length ? `${old.join(' and ')} going bad` : ''), ...spot(h.x, h.z) }
     }),
   ].sort(by)
   const built: Owned[] = [

@@ -6,12 +6,13 @@ import { stuff } from './craft.ts'
 import { builtBy, design, exposure, homesOf, roofed, vesselOf, within, type Batch, type Built, type DesignName, type Goods, type Heap, type Home } from './made.ts'
 import { does, isOwn, partsIn } from './own.ts'
 
-/** rain: how much of the rain comes to it, so dry is the rest of it. */
-export type Place = { dry: number; cool: number; high: number; closed: number; rain: number }
-/** What a thing does for what is in it, wherever it stands. on: a thing lies on it and not in it. hangs: things hang on it, in the air, and food dries there by itself. */
-type Keeper = { kg?: number; cool?: number; high?: number; closed?: number; on?: true; hangs?: true }
+/** rain: how much of the rain comes to it, so dry is the rest of it. under: it hangs under the roof of a home. */
+export type Place = { dry: number; cool: number; high: number; closed: number; rain: number; under?: true }
+/** What a thing does for what is in it, wherever it stands. on: a thing lies on it and not in it. hangs: things hang on it, in the air, and food dries there by itself. under: a part of a home, and they hang under its roof. How much goes there is in hung.ts, because its cover decides. */
+type Keeper = { kg?: number; cool?: number; high?: number; closed?: number; on?: true; hangs?: true; under?: true }
 const KEEPERS: Partial<Record<DesignName, Keeper>> = {
   'cold pit': { cool: 1, closed: 1 }, storehouse: { high: 1, closed: 1 }, shelf: { high: 0.6, on: true }, box: { closed: 1 }, 'fish trap': { closed: 1 }, 'drying rack': { high: 1, on: true, hangs: true }, line: { high: 1, on: true, hangs: true },
+  frame: { high: 0.6, hangs: true, under: true }, beams: { high: 0.6, hangs: true, under: true },
 }
 /** What stands on the ground with things in it: an open basket, and a pot with a narrow mouth. */
 export const VESSELS: Record<string, { kg: number; closed: number }> = { basket: { kg: 9, closed: 0.2 }, pot: { kg: 4, closed: 0.6 }, 'dry pot': { kg: 4, closed: 0.6 } }
@@ -31,8 +32,10 @@ const keeper = (b: Built): Keeper | undefined => (isOwn(b) ? ownKeeper(b) : KEEP
 /** The kilos that he can lay into it or on it. 0: he can lay nothing there. The trap keeps only what swam into it. */
 export const roomIn = (b: Built) => (b.left > 0 ? 0 : keeper(b)?.kg ?? design(b.what).keeps ?? 0)
 export const hangsOn = (b: Built) => !!keeper(b)?.hangs
-/** "on the shelf", "in the box". name: what he calls it. */
-export const inOn = (b: Built, name: string) => `${keeper(b)?.on ? 'on' : 'in'} the ${name}`
+/** Does it carry what hangs under a roof? */
+export const isUnder = (b: Built) => !!keeper(b)?.under
+/** "on the shelf", "in the box", "under the roof". name: what he calls it. built: when the roof can be gone, for then only the sticks or the beams are there. */
+export const inOn = (b: Built, name: string, built?: Built[]) => (isUnder(b) ? (built && !homesOf(built).some(h => h.id === b.site && roofed(h)) ? `on the ${b.what === 'beams' ? 'beams' : 'sticks'}` : 'under the roof') : `${keeper(b)?.on ? 'on' : 'in'} the ${name}`)
 
 /** The home with a roof in which a line hangs. Without one it has nothing to hang from. */
 export const roofOver = (built: Built[], p: { x: number; z: number }, d = 0): Home | undefined => homesOf(built).find(h => within(h, p.x, p.z, d) && roofed(h))
@@ -44,7 +47,7 @@ export function placeAt(built: Built[], h: Pick<Heap, 'x' | 'z' | 'in' | 'into'>
   if (!b) { const closed = VESSELS[vesselOf(h) ?? '']?.closed ?? 0, rain = exposure(built, h.x, h.z).rain * (1 - closed); return { dry: 1 - rain, cool: 0, high: 0, closed, rain } }
   if (!k) return SAFE
   const closed = k.closed ?? 0, rain = closed >= 1 ? 0 : exposure(built, b.x, b.z).rain * (1 - closed)
-  return { dry: 1 - rain, cool: k.cool ?? 0, high: k.high ?? 0, closed, rain }
+  return { dry: 1 - rain, cool: k.cool ?? 0, high: k.high ?? 0, closed, rain, ...(k.under && { under: true as const }) }
 }
 /** Which animal comes to what is there. The fox takes only what lies low and open. A mouse climbs up to a shelf, but not to what hangs, and it goes in where the fox does not. */
 export const reaches = (who: 'fox' | 'mouse', p: Place) => (who === 'fox' ? p.high < 0.5 && p.closed < 0.3 : p.high < 0.8 && p.closed < 0.5)
@@ -56,11 +59,11 @@ export const ages = (p: Place, air: number) => (p.closed >= 0.5 || p.high >= 0.5
 /** Hours of sun and wind until it is hard and dry. */
 const DRIES: Record<string, number> = { herbs: 6, mushrooms: 7, fish: 9, berries: 10, fruit: 12 }
 export const driesUp = (what: string) => what in DRIES
-const isDried = (what: string) => what.startsWith('dried ')
+export const isDried = (what: string) => what.startsWith('dried ')
 /** The air round what hangs. wet: how much it rains. sun: is it day. fire: how near one is. air: degrees. wind: 0 to 1. */
 export type Air = { wet: number; sun: boolean; fire: number; air: number; wind: number }
-/** How much of an hour in good sun and wind this hour is. Rain on it and the damp air of the night do nothing for it. Under a roof there is only the wind. */
-export const dryness = (p: Place, a: Air) => (a.wet * p.rain > 0.05 ? 0 : (a.sun ? (0.55 + 0.3 * p.rain + 0.3 * a.wind) * (a.air < 3 ? 0.4 : 1) : 0) + 0.9 * a.fire)
+/** How much of an hour in good sun and wind this hour is. Rain on it and the damp air of the night do nothing for it. Under a roof there is only the wind, and when it rains round his shelter the air there is damp. */
+export const dryness = (p: Place, a: Air) => (a.wet * p.rain > 0.05 ? 0 : (a.sun ? (0.55 + 0.3 * p.rain + 0.3 * a.wind) * (a.air < 3 ? 0.4 : 1) * (p.under ? 1 - 0.45 * a.wet : 1) : 0) + 0.9 * a.fire)
 /** Some hours on the rack or the line, after it got older: what is dry now becomes dried food. done: what became dry in this time. */
 export function dried(has: Goods, h: number, good: number, done: string[]): Goods {
   if (!Object.keys(has).some(driesUp)) return has

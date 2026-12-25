@@ -17,7 +17,7 @@ import { ownThing } from './own.ts'
 import { damp } from './ground.ts'
 import { plainSkin, stoneSkin, wet, woodSkin } from './skins.ts'
 import { airOf, filled, hung, line, pit, rack, stored, storehouse } from './keeps.ts'
-import { hangsOn, inside, VESSELS } from '../shared/store.ts'
+import { hangsOn, inside, isUnder, VESSELS } from '../shared/store.ts'
 import { atWork, FRAME, frameParts, leaning, placeOf } from '../shared/work.ts'
 import { paint } from './words.ts'
 
@@ -347,6 +347,9 @@ export class Made {
   #mesh(g: THREE.BufferGeometry, m: THREE.Material, to: THREE.Object3D) { const a = new THREE.Mesh(g, m); a.castShadow = a.receiveShadow = true; to.add(a); return a }
   #base(b: Built) { return new THREE.Matrix4().compose(new THREE.Vector3(b.x, b.what === 'bridge' ? 0 : b.what === 'fish trap' ? Math.max(ground(b.x, b.z), -0.68) : standing(this.#built, b.x, b.z), b.z), new THREE.Quaternion().setFromAxisAngle(UP, b.turn), ONE) }
 
+  /** The middle of a home, on its floor or, for a shelter, on the ground. */
+  #homeBase(h: Home) { return new THREE.Matrix4().compose(new THREE.Vector3(h.x, h.kind === 'house' ? level(h) : ground(h.x, h.z), h.z), new THREE.Quaternion().setFromAxisAngle(UP, h.turn), ONE) }
+
   /** A bed of leaves or a mat has no legs: it follows the ground. */
   #lies(b: Built) { const y = standing(this.#built, b.x, b.z); return (x: number, z: number) => standing(this.#built, x, z) - y }
 
@@ -395,7 +398,7 @@ export class Made {
     const a = s.activity, up = s.built.filter(b => !b.held), things = up.filter(b => !b.site), homes = homesOf(up), far = (b: Built) => doneNow(b, a, now), ids = new Set<string>()
     this.#built = up
     for (const h of homes) {
-      const id = `home ${h.id}`, base = new THREE.Matrix4().compose(new THREE.Vector3(h.x, h.kind === 'house' ? level(h) : ground(h.x, h.z), h.z), new THREE.Quaternion().setFromAxisAngle(UP, h.turn), ONE)
+      const id = `home ${h.id}`, base = this.#homeBase(h)
       ids.add(id)
       this.#many(id, h.parts.map(p => ({ id: p.id, key: this.#look(p, far(p)), front: h.kind === 'house' && (p.what === 'door' || (p.what === 'wall' && p.side === 'front')), make: o => { o.begin(p, base, p.what === 'frame' ? (frameParts(p, far(p)) - 0.5) / (FRAME.posts + leaning(p)) : far(p)); if (h.kind === 'house') housePart(o, p, h, dryOf(p, now)); else shelterPart(o, p, h) } })), h.parts.map(p => p.what + (p.side ?? '')).join(), h)
     }
@@ -406,13 +409,14 @@ export class Made {
     ids.add('work')
     const cuts = works && a.kind === 'work' && (a.act === 'hit' || a.act === 'cut') && !inHouse(works) && Object.values(works.mix).some(m => WOODS.has(m.of ?? '')) ? Math.ceil(far(works) * 6) : 0
     this.#many('work', works ? [one(works), ...(cuts ? [{ id: 'chips', key: `chips${works.id}${cuts}`, make: (all: Parts) => { all.begin({ id: works.id, craft: 1 }, this.#base(works), 1); all.lies = this.#lies(works); chips(all, design(works.what), cuts * 14) } }] : [])] : [], levels)
-    const kept = (h: State['heaps'][number]) => (h.in ? things.find(b => b.id === h.in && (b.what === 'shelf' || b.what === 'cold pit' || b.what === 'storehouse' || hangsOn(b))) : undefined)
+    const kept = (h: State['heaps'][number]) => (h.in ? up.find(b => b.id === h.in && (b.what === 'shelf' || b.what === 'cold pit' || b.what === 'storehouse' || hangsOn(b))) : undefined)
     this.#squares('heaps', s.heaps.map(h => ({ id: h.id, x: h.x, z: h.z, key: `${h.id}${h.in ?? ''}${vesselOf(h) ?? ''}${kept(h)?.turn.toFixed(2) ?? ''}${h.x.toFixed(1)},${h.z.toFixed(1)}${lifted(h)},${goodsKey(h.has)}${kept(h) && hangsOn(kept(h)!) ? Object.values(h.has).map(airOf).join() : ''}`, make: all => {
       const b = kept(h)
       if (h.in && !b) return // in a box or a basket one does not see it
       if (!b) { all.begin({ id: h.id, craft: 1 }, new THREE.Matrix4().compose(new THREE.Vector3(h.x, standing(up, h.x, h.z), h.z), lying(up, h.x, h.z, hash(h.id) % 6, 0.35), ONE)); const v = vesselOf(h), goods = inside(h); return v ? filled(all, goods, v, Object.entries(goods).reduce((n, [k, g]) => n + stuff(k).kg * g.n, 0) / VESSELS[v]!.kg) : heap(all, h.has) }
-      all.begin({ id: h.id, craft: 1 }, this.#base(b))
-      if (hangsOn(b)) return hung(all, h.has, b, inHouse(b))
+      const home = isUnder(b) ? homes.find(o => o.id === b.site) : undefined
+      all.begin({ id: h.id, craft: 1 }, home ? this.#homeBase(home) : this.#base(b))
+      if (hangsOn(b)) return hung(all, h.has, b, inHouse(b), up)
       if (b.what === 'storehouse') return stored(all, h.has)
       if (b.what === 'cold pit') return all.at(turned([0, 0.02, 0.42], [0, 0, 0]), () => heap(all, h.has, 0.8))
       Object.entries(h.has).slice(0, 10).forEach(([what, g], i) => { for (let n = 0; n < Math.min(8, g.n); n++) all.at(turned([-0.42 + (i % 5) * 0.21 + (n % 2) * 0.07, [0.13, 0.38][Math.floor(i / 5)]! + (n % 4 > 1 ? 0.05 : 0), -0.06 + (n % 2) * 0.1 + (n > 3 ? 0.05 : 0)], [0, H + n, 0]).scale(new THREE.Vector3(0.55, 0.55, 0.55)), () => piece(all, what, n)) })

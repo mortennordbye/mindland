@@ -38,7 +38,7 @@ import type { Body } from './making.ts'
 import { NO_PLAY, Playing } from './playing.ts'
 import { Clothes, noted } from './clothes.ts'
 import { OVER } from '../shared/clothes.ts'
-import { inOn, inside, joined, roomIn } from '../shared/store.ts'
+import { inOn, inside, isUnder, joined, roomIn } from '../shared/store.ts'
 import { AIR, BARK, BRANCHES, CLAY, COAL, COOKS, EDGES, LIGHT, sure as surely } from '../shared/gets.ts'
 import { Stores } from './stores.ts'
 
@@ -193,6 +193,8 @@ export class Trying {
     if (this.#lent) out[this.#lent.what] ??= 1
     return out
   }
+  /** What became dry here is still "the herbs" in his words, when no fresh ones are here. Only with "hangs". */
+  #orDry<T extends string | undefined>(what: T): T | string { const dry = `dried ${what}`, here = this.heaps(); return grows('hangs') && what && STUFF[dry] && here.some(h => h.has[dry]) && !here.some(h => h.has[what]) && !this.#sources(what).length ? dry : what }
   #batches(what: string): Batch[] { return [this.#s.carry, ...this.heaps().map(h => h.has)].flatMap(g => g[what] ?? []) }
   #use(uses: Have) {
     const s = this.#s
@@ -364,7 +366,7 @@ export class Trying {
       for (const p of each) { const says = this.gather(p, many); if (this.#s.activity !== activity || this.#s.carry !== carry) return says; none.push(says) }
       return [...new Set(none)].join(' ')
     }
-    const s = this.#s, now = this.#now, word = thing ? parse(thing) ?? groupIn(thing, k => this.#sources(k).length || this.heaps().some(h => h.has[k])) : undefined, what = word?.what
+    const s = this.#s, now = this.#now, word = thing ? parse(thing) ?? groupIn(thing, k => this.#sources(k).length || this.heaps().some(h => h.has[k])) : undefined, what = this.#orDry(word?.what)
     if (/^(some |the )?water$/.test(thing) && waterNear(s.x, s.z, REACH)) return 'The water runs out between your paws, and they are empty again.'
     if (thing && !what) return `There ${isAre(thing)} no ${thing} within reach that you can take.`
     if (this.#b.heavy()) return `Your paws are full. You hold the ${this.#b.heavy()}.`
@@ -1305,7 +1307,7 @@ export class Trying {
     const small = b ? undefined : this.#open(name)
     if (small) return small
     if (!b || b.what === 'mailbox') return b ? 'It stands firm. You cannot move it.' : `There is no "${name.slice(0, 40)}" beside you that you made.`
-    const on = s.items.find(i => i.on === b.id) ?? (s.heaps.find(h => h.in === b.id) && { name: `things ${inOn(b, '').startsWith('on') ? 'on' : 'in'} it` })
+    const on = s.items.find(i => i.on === b.id) ?? (s.heaps.find(h => h.in === b.id) && { name: isUnder(b) ? 'things that hang from it' : `things ${inOn(b, '').startsWith('on') ? 'on' : 'in'} it` })
     if (on) return `The ${on.name} would fall down.`
     const home = b.site && homesOf(s.built).find(h => h.id === b.site), above = home && (b.what === 'post' ? partOf(home, 'beams') : b.what === 'beams' ? partOf(home, 'roof') : b.what === 'frame' ? partOf(home, 'cover') : undefined)
     if (above) return `The ${called(above)} rests on it.`
@@ -1422,7 +1424,7 @@ export class Trying {
   look(name: string): { text: string; at: Pt } | undefined {
     const holds = this.#inPaws(name), own = this.own.look(name) ?? (holds || this.#thing(name) ? undefined : this.play.look(name))
     if (own) return own
-    const s = this.#s, b = holds ?? this.#thing(name), what = (isLandmark(name) && placeCalled(s, name)) || /\bbush/i.test(name) || BUILT.test(name) ? undefined : stuffIn(name) // the bushes are a place, and not the berries
+    const s = this.#s, b = holds ?? this.#thing(name), means = (isLandmark(name) && placeCalled(s, name)) || /\bbush/i.test(name) || BUILT.test(name) ? undefined : stuffIn(name), what = means && s.carry[means] ? means : this.#orDry(means) // the bushes are a place, and not the berries
     if (b && b.what !== 'mailbox') this.#b.grown?.ties?.sees(s, this.#now, b)
     if (b && b.what !== 'mailbox') return { at: holds ? [s.x, s.z] : [b.x, b.z], text: `${holds && isMat(b) ? `${big(an(called(b)))}. You hold it${rolls(b) ? ', rolled up' : ' in your arms'}.` : b.left > 0 ? `It is ${farOf(b)}.${b.what === 'bed of leaves' ? THIN : ''}` : b.what === 'bed of leaves' ? `${big(an(called(b)))}. It is thick and soft.` : `${big(an(called(b)))}${Object.keys(b.mix).length ? ` of ${list([...new Set(Object.values(b.mix).map(m => m.of))])}` : ''}.`}${b.wear > 0.5 ? ' The weather has torn large holes in it.' : b.wear > 0.2 ? ' The weather has worn it.' : ''}${b.words ? ` It says "${b.words}".` : ''}${b.what === 'fish trap' && b.left <= 0 ? this.#caught(b) : this.stores.sees(b)}` }
     const cloth = this.clothes.look(name)
