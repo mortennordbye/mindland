@@ -4,7 +4,7 @@ import { amountAt, KINDS, MATERIALS, sourcesNear, type Material } from '../share
 import { terrain, type Source } from '../shared/terrain.ts'
 import type { State } from '../shared/state.ts'
 import { clump, clumpSkin } from './cover.ts'
-import { material, NO_MIRROR, tinted, type Piece } from './garden.ts'
+import { material, NO_MIRROR, tinted, type Piece } from './air.ts'
 import { Parts } from './parts.ts'
 
 type V3 = [number, number, number]
