@@ -25,7 +25,7 @@ export function wrappedButton(o: { now(): { now: number; life: Since; dead: bool
     const had = savedAway(), next = awayNow(had, Number(read('visit')) || 0, Date.now())
     if (next && next !== had) { away = next; keep('away', `${next.from} ${next.to}`) }
   }
-  look()
+  look(); if (!document.hidden) keep('visit', String(Date.now())) // from now on he is here. With the old time, a story that he opens at once would come back
   const here = () => { if (document.hidden) return; look(); keep('visit', String(Date.now())) }
   setInterval(here, 60_000); addEventListener('pagehide', here)
   document.addEventListener('visibilitychange', () => { if (document.hidden) keep('visit', String(Date.now())); else { here(); sign() } })
@@ -44,7 +44,7 @@ export function wrappedButton(o: { now(): { now: number; life: Since; dead: bool
   const show = async (of: Of, film = false, n?: number) => {
     const path = '/wrapped.js', page = await (import(path) as Promise<{ default(o: Given): void }>).catch(() => null)
     if (!page) return o.failed()
-    page.default({ ...o.given(), of, film, ...(n !== undefined && { n }), ...(away && { since: away.from }), seen: (s: Story) => { if (s.of === 'away') { if (away) keep('away', '') } else if (!s.id.endsWith('-part')) keep(`wrapped ${s.of}`, s.id); sign() } })
+    page.default({ ...o.given(), of, film, ...(n !== undefined && { n }), ...(away && { since: away.from }), seen: (s: Story | null) => { if (!s || s.of === 'away') { if (away) keep('away', '') } else if (!s.id.endsWith('-part')) keep(`wrapped ${s.of}`, s.id); sign() } })
   }
   button.onclick = () => { const n = o.now(), all = n && newest(n.now, n.life, n.dead); void show(signOf(savedAway(), undefined, false) ? 'away' : all?.season && read('wrapped season') !== all.season ? 'season' : 'day') } // it opens what the sign says
   addEventListener('wrapped', e => { const { of, film } = (e as CustomEvent<{ of: Of; film?: boolean }>).detail; void show(of, film) }) // from the page behind the scenes

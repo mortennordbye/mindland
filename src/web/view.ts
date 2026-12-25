@@ -101,7 +101,7 @@ if (eyes) {
   const room = () => {
     if (innerWidth > 700 || fly.on) return void (rise = 0)
     const seen = (all: string) => [...document.querySelectorAll(all)].map(e => e.getBoundingClientRect()).filter(r => r.height), list = behind?.hand.listed() ? 16 + behind.hand.high() : 0
-    rise = riseOf(innerHeight, Math.max(0, ...seen('#head > *').map(r => r.bottom)), Math.min(innerHeight - list, ...(document.body.classList.contains('details') ? [$('panel').offsetTop] : seen('#foot > *').map(r => r.top))))
+    rise = riseOf(innerHeight, Math.max(0, ...seen('#head > *').map(r => r.bottom)), Math.min(innerHeight - list, ...(document.body.classList.contains('details') && innerWidth <= 600 ? [$('panel').offsetTop] : seen('#foot > *').map(r => r.top))))
   }
   const resize = () => {
     renderer.setPixelRatio(pace.sharp)
@@ -265,7 +265,7 @@ if (eyes) {
   }
 
   let front: number | null = null, turning = false, due = false, inside = '', open = { side: 0, far: 0 }, lift = 0.75 // when it is in its house or under its shelter, the camera turns to the open front. due: it has not done so yet
-  let aside: number | null = null, looked = 0, went = -1e9, moved = -1e9, away: number | null = null, usual: number | null = null // a tree or a wall came between: the camera turns to this side, and goes so far away. went: when it last did
+  let aside: number | null = null, looked = 0, went = -1e9, moved = -1e9, away: number | null = null, usual: number | null = null, chose = { x: 0, z: 0, n: 0 } // a tree or a wall came between: the camera turns to this side, and goes so far away. went: when it last did. chose: how many times from the spot where he is
   orbit.addEventListener('start', () => { turning = due = false; aside = away = usual = null; moved = Infinity })
   orbit.addEventListener('end', () => { moved = performance.now() })
   const goal = new THREE.Vector3(), step = new THREE.Vector3(), head = new THREE.Vector3()
@@ -305,9 +305,10 @@ if (eyes) {
     if (follow && front === null && t - looked > 1200) {
       looked = t
       const c = camera.position, far = Math.hypot(c.x - goal.x, c.z - goal.z), a = Math.atan2(c.x - goal.x, c.z - goal.z), built = v.state.built
-      if (far < 14 && t - moved > 20_000 && !(walks && t - went < 5000)) { // who moved the camera has it so for a while. While he walks past trees and walls it does not turn all the time
+      if (Math.hypot(goal.x - chose.x, goal.z - chose.z) > 1) chose = { x: goal.x, z: goal.z, n: 0 }
+      if (far < 14 && t - moved > 20_000 && !turning && away === null && chose.n < 3 && !(walks && t - went < 5000 && homeAt(built, c.x, c.z)?.kind !== 'house')) { // who moved the camera has it so for a while. While he walks past trees and walls it does not turn all the time, only out of his house. When three turns from one spot did not help, it stays until he goes on
         const to = goRound(goal.x, goal.z, c, built, [usual ?? far, 4.4, 3])
-        if (to) { usual ??= far; away = to.far; aside = to.side; turning = true; went = t }
+        if (to) { usual ??= far; away = to.far; aside = to.side; turning = true; went = t; chose.n++ }
         else if (usual !== null && away === null && far < usual - 0.3 && hidden(goal.x, goal.z, { x: goal.x + Math.sin(a) * usual, y: c.y, z: goal.z + Math.cos(a) * usual }, built) < 0.5) away = usual
       }
     }
