@@ -37,10 +37,12 @@ add(ALONE, 'du jeg det dette ingen noen tanke tanken tanker tankene minne minnet
 const alike = (s: string) => s.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[øœ]/g, 'o').replace(/æ/g, 'ae')
 const wordsOf = (s: string) => alike(s).replace(/['’]/g, '').split(/[^\p{L}\p{N}]+/u).filter(Boolean)
 /** How the events of the world begin. A voice with such a name would stand between them like one more. Each beginning of two words or more in test/events.ts must be here, and test/speech.test.ts asks for it. One word alone (Drew, Made, Hung, Saw) is a name of people, and then isSpeech() keeps the two apart. */
-const EVENT = new RegExp(`^(${`a pot broke|became ill|blew (into|on)|broke (an old|dead)|built (a|the)|burned a|came (back|to)|caught (a|no)|climbed up|closed a|cut (at a|branches|down)|died of|drank water|drew a picture|dried (a|his)|dug (a|something|up)|fell asleep|found (a|an|no|out|something|the)|gave food|got (a|an)
+const EVENT = new RegExp(`^(${`a pot broke|became ill|blew (into|on)|broke (an old|dead)|built (a|the)|burned a|came (back|to)|caught (a|no)|climbed up|closed a|cut (at a|branches|down)|died of|drank water|drew a picture|dried (a|his)|dug (a|something|up)|fell asleep|found (a|an|no|out|something|the)|gave food|got (a|an|seeds)
   |heard a voice|hung a drawing|kept a thought|knocked on|laid (down|earth|the)|lay down|left (a|the)|let a small|made (a fire|the)|mended the|named (a|the)|opened (an|the)|picked up|planted seeds|played on|pushed his|put (a|down|food|on|out|seeds|stones|strange|the|wood)|read a letter|relieved himself|sang a song|sat down
   |saw (a|feathers|footprints|new flowers|nuts in|old cuts|small tooth|smoke|that|the|two blue|young (birds|swallows))|shook the|slept in|stood up|the (cover|dam|floor|tower) (of|broke|burned)|took (a drawing|bark|his|off|the|up)|tried (out|something|to)|used the|walked (a part|to)|was (alive|almost|healed|in|out|well|woken)
   |washed$|watered the|went (behind|to)|woke up|worked on|wrote (a text|in the)`.replace(/\s*\n\s*/g, '')}|(ate|changed|cooked|gathered|harvested|mended|rolled|threw) (\\d+|an?|the)) ?\\b`)
+/** "Saw A Htoo", "Saw The Lu" and "Ate Berry" are people: each word begins large, as in a name. No reader takes what they say for an event. */
+const PEOPLE = /^(Saw (A|The)|Ate)( \p{Lu}[\p{Ll}\p{M}]+)+$/u
 const MEAL = /^(ate|cooked|dried|gathered|harvested|caught) (.+)$/
 const likeAnEvent = (words: string) => { const what = stuffIn(MEAL.exec(words)?.[2] ?? ''); return EVENT.test(words) || (!!what && !!stuff(what).food) }
 /** Does this name read like something of his own, or like the world that speaks? "You remember" does. "You Jin", "Memory Banda" and "Sun Moon" are people. */
@@ -48,7 +50,7 @@ function notAPerson(name: string, his: string): boolean {
   const all = wordsOf(name), him = wordsOf(his), own = all.length > 0 && him.length > 0
   if (own && (all.join(' ') === him.join(' ') || all.join(' ').startsWith(`${him.join(' ')}s `))) return true // he, or something of his
   if (/^((before|just|right) now|(akkurat |før )?nå)$/.test(name.normalize('NFC').toLowerCase()) || (all.length === 1 && ALONE.has(all[0]!))) return true
-  if (likeAnEvent(all.join(' '))) return true // "Fell asleep", "Ate berries"
+  if (!PEOPLE.test(name) && likeAnEvent(all.join(' '))) return true // "Fell asleep", "Ate berries"
   if (all.some(w => /^your(s|self)?$/.test(w))) return true
   if (/\p{Script=Latin}/u.test(name) && name.split(/[^\p{L}\p{M}]+/u).some(w => /\p{Script=Latin}/u.test(w) && /[\p{Script=Cyrillic}\p{Script=Greek}]/u.test(w))) return true // letters that only look the same
   return name.split(/\.\s+/).map(wordsOf).some(w => {

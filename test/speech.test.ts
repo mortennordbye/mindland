@@ -17,7 +17,9 @@ import { HIDDEN, SHOWN } from './events.ts'
 // A visitor can call himself like a thing that happens to his body. Such a voice is a voice, and nothing that happened.
 
 const NAMES = ['Fell asleep', 'Went to sleep', 'Woke up', 'Woke up from the cold', 'Ate berries', 'Drank water', 'Found out how to fly', 'Sat down', 'Built the wall', 'Was almost dead from cold', 'Became ill from the fish', 'Tried something', 'Lay down on the bare rock']
-const said = (at: number) => NAMES.map((n, i) => ({ at: at + i, text: `${n} said: "hi"` })), dir = () => mkdtempSync(join(tmpdir(), 'ai-speech-'))
+// These are people, and a reader could take them for an event.
+const PEOPLE = ['Ate Berry', 'Ate Bean', 'Ate Nut', 'Saw A Htoo', 'Saw A Moo', 'Saw The Lu']
+const said = (at: number) => [...NAMES, ...PEOPLE].map((n, i) => ({ at: at + i, text: `${n} said: "hi"` })), dir = () => mkdtempSync(join(tmpdir(), 'ai-speech-'))
 
 test('a name that begins like an event of the world is a voice without a name, and each event of the world is known here', () => {
   for (const n of NAMES) for (const o of [n, n.toUpperCase(), ` ${n}. Ann`, n.replace('e', 'é')]) assert.equal(visitorName(o), '', o)
@@ -26,7 +28,8 @@ test('a name that begins like an event of the world is a voice without a name, a
   assert(fixed.length > 120)
   assert.deepEqual(fixed.filter(t => visitorName(t)), [], 'new: put how it begins into EVENT in src/server/speech.ts')
   const people = 'Drew|Drew Carey|Wade|Rose|Mark|Will|Grant|Sat|May|Dawn|Ate|Ate Maria|Ate de Jong|Made|Made Wijaya|I Made Wijaya|Hung|Hung An Nguyen|Saw Maung|Sang Woo|Sang A Lee|Put Somchai|Read|Rolled Gold|Cooke|Cook|Dug|Dried|Walker|Let|Laid|Took|Cut|Stood|Woke|Broke|Built|Planted|Caught|Came|Went|Grant Wood|Lay|Left|Played|Threw|Fell|Kept|Slept|Gave|Got'.split('|')
-  for (const n of people) assert.equal(visitorName(n), n)
+  for (const n of [...people, ...PEOPLE]) assert.equal(visitorName(n), n)
+  for (const n of ['Saw a bat', 'Saw the nest', 'Ate berry', 'ATE BERRIES', 'Saw A bat']) assert.equal(visitorName(n), '', n)
 })
 test('what somebody said is no deed of his, also in a letter', () => {
   for (const { text } of said(0)) { assert(isSpeech(text)); assert(!isDeed(/^\w/, text)) }
@@ -60,5 +63,7 @@ test('they are no habit, no sleep and no taste', t => {
   assert.equal(cutShort(s), false)
   inner.after([{ name: 'eat', input: {}, ok: true }], [], '')
   assert.deepEqual(keys().filter(k => k.startsWith('food:')), ['food:berries'])
+  for (const n of PEOPLE) { w.hear('hi', n); assert.equal(s.events.at(-1)!.text, `${n} said: "hi"`) }
+  assert.equal(JSON.stringify([s.habits.all, s.habits.last]), had); assert.equal(cutShort(s), false)
   w.hear('hi', 'Fell asleep'); assert.equal(s.events.at(-1)!.text, 'A voice said: "hi"'); assert.equal(s.unheard.at(-1)!.name, '')
 })
