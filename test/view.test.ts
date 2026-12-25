@@ -3,10 +3,11 @@ import { test } from 'node:test'
 import { build } from 'esbuild'
 import * as THREE from 'three'
 import type { State } from '../src/shared/state.ts'
+import { SPEED } from '../src/shared/state.ts'
 import { homesOf, outOf, standing, type Built } from '../src/shared/made.ts'
 import { homeland, openLand, PIECE } from '../src/shared/terrain.ts'
 import { Fly, freeSide, goRound, hidden, openSide } from '../src/web/fly.ts'
-import { behindBuilt, riseOf } from '../src/web/sight.ts'
+import { behindBuilt, followed, riseOf } from '../src/web/sight.ts'
 import { Pace } from '../src/web/pace.ts'
 import { open } from '../src/web/known.ts'
 import { HOLD, paws } from '../src/web/paws.ts'
@@ -87,6 +88,11 @@ test('the camera is calm: after it went round something it stays, and it never g
   assert(went > 40, String(went)); assert.equal(goRound(HOUSE.x + 40, HOUSE.z, { x: HOUSE.x + 40.1, y: 60, z: HOUSE.z }, [], [6.5]), null)
 })
 
+test('in the look back the camera keeps step with him, also at 10 and 60 times', () => {
+  const behind = (rate: number, dt = 1 / 60) => { let lag = 0; for (let i = 0; i < 20 / dt; i++) { lag += SPEED * rate * dt; lag -= lag * followed(dt, rate) } return lag }
+  assert(behind(1) < 0.4); assert(behind(10) < 0.4, String(behind(10))); assert(behind(60) < 1.2, String(behind(60))); assert(behind(60, 0.05) < 2.2, 'on a slow computer')
+  assert.equal(followed(0.016), followed(0.016, 0)); assert(followed(0.1, 60) < 1)
+})
 test('on a phone he stands in the middle of the free part, and a press on the picture still hits what is there', () => {
   assert.equal(riseOf(844, 0, 844), 0); assert.equal(riseOf(844, 512, 677), 422 - 594.5 + 0.5); assert.equal(riseOf(844, 400, 354), 68, 'no room at all: he stands at the edge')
   const c = new THREE.PerspectiveCamera(48, 390 / 844, 0.05, 900), him = new THREE.Vector3(3, 1, -2), y = (v: THREE.Vector3) => ((1 - v.clone().project(c).y) / 2) * 844

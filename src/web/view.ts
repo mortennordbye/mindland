@@ -12,7 +12,7 @@ import { isLight, lightHours, seasonOf } from '../shared/seasons.ts'
 import type { Eye } from './hand.ts'
 import { Fly, freeSide, goRound, hidden, openSide } from './fly.ts'
 import { names } from './names.ts'
-import { riseOf } from './sight.ts'
+import { followed, riseOf } from './sight.ts'
 import { stream } from './stream.ts'
 import { renewal } from './renew.ts'
 import { lookBack } from './past.ts'
@@ -328,7 +328,7 @@ if (eyes) {
     if (risen !== rise) { risen = settle || warm === 400 || Math.abs(rise - risen) < 0.5 ? rise : risen + (rise - risen) * (1 - Math.exp(-dt * 5)); shiftView() }
     if (fly.on) fly.move(dt)
     else {
-      if (follow) step.copy(goal).sub(orbit.target).multiplyScalar(1 - Math.exp(-dt * 1.8))
+      if (follow) step.copy(goal).sub(orbit.target).multiplyScalar(followed(dt, then?.rate))
       else step.set(0, (height(orbit.target.x, orbit.target.z) + 0.8 - orbit.target.y) * (1 - Math.exp(-dt * 4)), 0) // moved with two fingers: stay near the ground
       orbit.target.add(step)
       camera.position.add(step)

@@ -5,6 +5,9 @@ import { inTheWay } from '../shared/own.ts'
 /** On a narrow screen: how many pixels the picture goes up, so that its middle is the middle of the free part, from top to bottom. Below 0 it goes down. */
 export const riseOf = (high: number, top: number, bottom: number) => Math.round(high / 2 - (Math.min(top, bottom) + bottom) / 2)
 
+/** Which part of the way to him the camera goes in this picture, of so many seconds. rate: how fast the time goes. At 10 times it follows 10 times as fast, so he stays as near the middle as in his own time. Over 20 times it lags a little more, and he is still in the picture. */
+export const followed = (dt: number, rate = 1) => 1 - Math.exp(-dt * 1.8 * Math.min(20, Math.max(1, rate)))
+
 /** Something flat or square that nobody sees through, in the directions of its thing. from, to: two corners. roof: it hangs under this line instead, y = top - fall * how far to the side (or, for a shelter, to the back). */
 type Pane = { from: [u: number, y: number, v: number]; to: [u: number, y: number, v: number]; roof?: { top: number; fall: number; back?: true }; front?: true }
 type Solid = { x: number; y: number; z: number; turn: number; far: number; home?: Home; panes: Pane[] }
