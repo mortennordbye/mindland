@@ -15,7 +15,7 @@ import { DAY, dayOf, HOUR, MINUTE } from '../src/shared/clock.ts'
 import { dayStart, type Mark, type Moment } from '../src/shared/past.ts'
 import type { State } from '../src/shared/state.ts'
 import { asFar, bestOf, daysFor, seasonNo, tell, titleOf, type Big, type Facts, type Story } from '../src/shared/story.ts'
-import { newest } from '../src/web/ready.ts'
+import { awayNow, newest, signOf } from '../src/web/ready.ts'
 import { spoken } from '../src/web/cards.ts'
 import { timeAt } from '../src/web/wrapped.ts'
 
@@ -116,6 +116,14 @@ test('a season is told when it is over, and before the first one is over what th
   // The window knows the same name without asking.
   assert.equal(newest(dayStart(D0 + 30) + HOUR, { born: dayStart(D0) + 6 * HOUR }).season, 'season-1'); assert.equal(newest(dayStart(D0 + 30) + HOUR, { born: dayStart(D0) + 6 * HOUR }).day, 'day-30')
   assert.deepEqual(newest(T0, { born: T0 }), {})
+})
+test('the time away goes on until its story was opened, also after a reload and a short look', () => {
+  const left = T0, back = left + 14 * 3_600_000, away = awayNow(undefined, left, back)!
+  assert.deepEqual(away, { from: left, to: back }); assert.equal(awayNow(undefined, 0, back), undefined, 'a first visit is no return'); assert.equal(awayNow(undefined, back - 60_000, back), undefined)
+  assert.equal(awayNow(away, back + 60_000, back + 90_000), away, 'a reload')
+  assert.deepEqual(awayNow(away, back + 120_000, back + 9e6), { from: left, to: back + 9e6 }, 'a short look, and away again: it counts from the first time')
+  assert.equal(signOf(away, 'spring', true), 'since you left'); assert.equal(signOf(undefined, 'spring', true), 'his spring'); assert.equal(signOf(undefined, undefined, true), 'new'); assert.equal(signOf(undefined, undefined, false), '')
+  assert.equal(signOf({ from: left, to: left + 2 * 3_600_000 }, 'spring', true), 'his spring', 'less than a day of his is no long time')
 })
 
 test('a comparison with the time before only comes when both have a record of about the same length', () => {
