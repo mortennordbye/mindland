@@ -894,7 +894,7 @@ export class World extends EventEmitter {
     if (!item && !made && this.making.holdsMat(name)) return `You already hold the ${this.making.held()!.name}.`
     if (!item && !made) return stuffIn(name) ? this.making.tries.gather(name) : `There is no "${name}".`
     if (item && s.holding === item.id) return `You already hold the ${name}.`
-    if (s.holding) return `You hold the ${this.held()!.name} already. One paw does not hold the ${name} too.`
+    if (s.holding) return `You hold the ${this.held()!.name} already. One paw does not hold the ${made?.name ?? name} too.`
     if (!item) return this.making.pickUp(made!)
     if (!reach(item)) return `The ${name} is too far away to reach.`
     s.holding = item.id

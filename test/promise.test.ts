@@ -90,3 +90,14 @@ test('old lives read as before, a failed answer uses nothing up, and a promise i
   w.after([{ name: 'say', input: { words: SAID }, ok: true }], [SAID], '', T0, ['Ann']); assert.match(readFileSync(f, 'utf8'), /"to":"Ann"/)
   const o = w.promised(l.s, T0, () => true)!; assert.equal(w.promised(l.s, T0, () => true)!.text, o.text); o.came(); assert.equal(w.promised(l.s, T0, () => true), undefined); assert.equal(new Will(l.dir).begun.at(-1)!.back, 1)
 })
+
+test('8: with his words he puts the stone down, takes the mat, and lays it down under his roof', async t => {
+  for (const name of ['mat', 'my mat', 'mat of long grass', 'the grass mat', 'my sleeping mat']) {
+    const l = life(t); l.s.items = [{ id: 'stone', name: 'smooth stone', x: l.s.x, z: l.s.z, mine: true }] as never; l.s.holding = 'stone'
+    const a = await l.think(call('walk_to', { target: name }), call('pick_up', { thing: name })); assert.match(a.out[0]!, /^You walked to /, name); assert(Math.hypot(l.s.x - l.my().x, l.s.z - l.my().z) < 2.5)
+    assert.equal(a.out[1], 'You hold the smooth stone already. One paw does not hold the mat of long grass too.')
+    const b = await l.think(call('put_down', { what: 'smooth stone' }), call('pick_up', { thing: name })); assert.deepEqual(b.out, ['You put down the smooth stone.', 'You rolled up the mat of long grass, and you hold it now.'])
+    const c = await l.think(call('walk_to', { target: 'shelter' }), call('put_down', { what: name, on: 'ground under the shelter' })); assert.equal(c.out[1], 'The mat of long grass lies in your shelter now.', name)
+    l.world.stop()
+  }
+})
