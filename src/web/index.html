@@ -61,6 +61,7 @@
   #note { order: -1; flex-basis: 100%; font-size: 14px; padding: 2px 4px }
   #mine { order: -2; flex-basis: 100%; min-width: 0; padding: 2px 4px; font-size: 14px; color: #cfc7b8; overflow-wrap: anywhere } #mine q { color: #ece6da; margin-right: 6px }
   #letter { background: #1b1a17cc; color: inherit; border: 0; border-radius: 10px; padding: 0 15px; min-height: 54px; font: inherit; font-size: 14px; cursor: pointer }
+  #away { display: none; background: #1b1a17cc; color: inherit; border: 0; border-radius: 10px; padding: 0 15px; min-height: 40px; font: inherit; cursor: pointer } .phone:not(.past) #away { display: block }
   #post { position: fixed; right: 16px; bottom: calc(max(16px, env(safe-area-inset-bottom)) + 64px); width: min(430px, calc(100vw - 32px)); max-height: calc(100vh - 170px); overflow-y: auto; display: grid; gap: 8px; background: #1b1a17; border-radius: 10px; padding: 14px; margin: 0; z-index: 4 }
   #post:focus { outline: 0 }
   #post textarea, #post input { width: 100%; background: #ffffff18; color: inherit; border: 0; border-radius: 6px; padding: 8px 11px; font: inherit; font-size: 16px; resize: vertical } #post ::placeholder { color: #cfc7b8 }
@@ -120,7 +121,7 @@
 <div id="low"><div id="foot">
 <div id="needs" title="Click or press B to hide" hidden><dl id="bars"></dl><button id="more"></button></div>
 <button id="show" title="Key: B" hidden>How he is</button>
-<div id="near"><div id="move" role="group" aria-label="Fly"></div><button id="follow" title="Key: F" hidden>Back to him <kbd>F</kbd></button><button id="letter" aria-expanded="false" aria-controls="post">Letter</button></div>
+<div id="near"><div id="move" role="group" aria-label="Fly"></div><button id="follow" title="Key: F" hidden>Back to him <kbd>F</kbd></button><button id="away" hidden>While you were away</button><button id="letter" aria-expanded="false" aria-controls="post">Letter</button></div>
 <form id="talk"><input id="who" list="names" maxlength="30" autocomplete="nickname" dir="auto" placeholder="Your name" aria-label="Your name. You can leave it empty"><input id="words" maxlength="300" autocomplete="off" dir="auto" placeholder="Say something to him" aria-label="Say something to him"><button id="send">Send</button><p id="mine" role="status" hidden><q dir="auto"></q> <span></span></p><span id="note" role="status" hidden></span></form>
 <div id="tabs"><button id="happy" aria-expanded="false" aria-controls="needs">Happy <i><b></b></i></button><button id="to-talk" aria-expanded="false" aria-controls="talk">Talk</button><button id="to-menu" aria-expanded="false" aria-controls="menu">Menu</button></div>
 <div id="menu" role="group" aria-label="Menu"><button id="show-map" aria-pressed="false">Map</button><button id="show-fly" aria-pressed="false">Fly</button><button id="hide-all">Hide all</button></div>

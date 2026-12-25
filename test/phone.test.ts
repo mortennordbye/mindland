@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
+import { isAway, signOf } from '../src/web/ready.ts'
 import { inLine, keptOf, PHONE, press, seenOf, type Part } from '../src/web/phone.ts'
 
 const after = (...all: Part[]) => all.reduce<Part[]>(press, [])
@@ -33,4 +34,11 @@ test('the page has each button of a phone one time, and a computer shows none of
   const html = readFileSync(new URL('../src/web/index.html', import.meta.url), 'utf8')
   for (const id of ['line', 'happy', 'to-talk', 'to-menu', 'show-map', 'show-fly', 'hide-all', 'dots']) assert.equal(html.split(`<button id="${id}"`).length, 2, id)
   assert.match(html, /#line, #tabs, #menu, #dots \{ display: none \}/); assert.match(PHONE, /max-width: 700px.*max-height: 500px.*coarse/)
+})
+test('after days away one button on the first screen opens what he did, and it is never over another one', () => {
+  const html = readFileSync(new URL('../src/web/index.html', import.meta.url), 'utf8'), near = /<div id="near">.*<\/div>/.exec(html)?.[0] ?? ''
+  assert.match(near, /<button id="away" hidden>While you were away<\/button>/, 'it stands in the row of "Back to him", and that row makes room'); assert(near.indexOf('id="away"') > near.indexOf('id="follow"'))
+  assert.match(html, /#away \{ display: none/, 'a computer has the sign on its own button'); assert.match(html, /\.phone:not\(\.past\) #away \{ display: block/, 'not in the past, where the bar stands')
+  const left = 1.8e12, long = { from: left, to: left + 5 * 8 * 3_600_000 }
+  assert.equal(isAway(signOf(long, 'spring', true)), true); for (const s of [signOf(undefined, 'spring', true), signOf(undefined, undefined, true), signOf(undefined, undefined, false), signOf({ from: left, to: left + 3_700_000 }, undefined, true)]) assert.equal(isAway(s), false, s)
 })

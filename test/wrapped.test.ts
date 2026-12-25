@@ -32,7 +32,7 @@ function life(t: { after(f: () => void): void }) {
   }
 }
 const day = (n: number, more: Partial<Facts> = {}): Facts => ({
-  v: 2, d: D0 + n, from: dayStart(D0 + n), to: dayStart(D0 + n + 1), day: n + 1, age: n + 0.5, hours: { seen: 24, asleep: 8, rain: 0, wet: 0, snow: 0, hog: 0 }, cold: 9, walked: 500, happy: 60, stands: 3, made: 3, voices: 0,
+  v: 3, d: D0 + n, from: dayStart(D0 + n), to: dayStart(D0 + n + 1), day: n + 1, age: n + 0.5, hours: { seen: 24, asleep: 8, rain: 0, wet: 0, snow: 0, hog: 0 }, cold: 9, walked: 500, happy: 60, stands: 3, made: 3, voices: 0,
   far: { m: 40, name: 'the pool' }, did: {}, ate: {}, mended: {}, spots: {}, gone: [], firsts: [], hog: null, step: 'young', big: [], said: [], drew: [], view: null, ...more })
 const big = (key: string, k: number, at: number, more: Partial<Big> = {}): Big => ({ key, k, at, from: at - 5000, x: 1, z: 2, ...more })
 const text = (s: Story) => JSON.stringify(s)
@@ -147,6 +147,34 @@ test('his last day is told without jokes', () => {
 test('the best moments are not all of one kind and not all from the first day', () => {
   const all = [0, 1, 2, 3].map(n => big('first', 70 - n, T0 + n * HOUR)).concat(big('hog', 37, T0 + 5 * HOUR), big('rainbow', 48, T0 + 9 * DAY), big('song', 5, T0 + 8 * DAY)), out = bestOf(all, 3, 24)
   assert.equal(new Set(out.map(b => b.key)).size, 3); assert.deepEqual(out.map(b => b.at), out.map(b => b.at).toSorted((a, b) => a - b))
+})
+
+/** What he builds, one part each hour. */
+const houseOf = (site: string, from: number, first: boolean) => (['post', 'post', 'post', 'post', 'beams', 'roof', 'roof', 'wall', 'wall', 'wall', 'wall', 'door'] as const).map((what, i, all) => {
+  const side = what === 'roof' ? ['left', 'right'][i - 5]! : what === 'wall' ? ['back', 'left', 'right', 'front'][i - 7]! : '', at = from + i * HOUR
+  const b = { id: `${site}-${i}`, what, name: what, site, side, x: LAND.at[0] + 4, z: LAND.at[1], turn: 0, craft: 1, at, mix: {}, work: 2, left: 0, wear: 0 } as unknown as State['built'][number]
+  const event = `Built the ${what === 'beams' ? 'beams on the posts' : what === 'roof' ? `${side} half of the roof` : what === 'wall' ? `${side} wall` : what}`
+  return { t: at, event, b, ...(first && all.indexOf(what) === i && { mark: { at, kind: 'made', text: `${event}, for the first time` } as Mark }) }
+})
+test('a new house is in the story of the time away, and so is a second one, as long as it stands', t => {
+  const one = houseOf('s1', dayStart(D0) + 6 * HOUR, true), two = houseOf('s2', dayStart(D0 + 2) + 6 * HOUR, false)
+  let built: State['built'] = []
+  const list = life(t)([...one, ...two].map(({ t, event, b }) => ({ t, event, more: { built: built = [...built, b] } }))), marks = one.flatMap(p => p.mark ?? []), loud: Big[] = [0, 1, 2, 3, 4, 5].map(n => big('first', 72, T0 + n * 5 * HOUR, { of: `made a new thing ${n}` }))
+  const a = factsOf(list, marks, dayStart(D0), dayStart(D0 + 1))!, b = factsOf(list, [], dayStart(D0 + 2), dayStart(D0 + 3))!, door = one.at(-1)!.t, last = two.at(-1)!.t
+  assert.deepEqual([a.big[0]!.of, a.big[0]!.k, a.there], ['built the door of his house', 84, ['s1']], 'a first time gets the points of a home too, and the newest part comes first')
+  assert.deepEqual([b.big[0]!.of, b.there], ['the door of his house', ['s1', 's2']])
+  const shots = (days: Facts[]) => tell({ of: 'away', since: true, name: 'Kåre', born: dayStart(D0), days, all: true }).cards.flatMap(c => (c.kind === 'shot' ? [c.shot!.at] : []))
+  assert(shots([a]).includes(door)); assert(shots([{ ...a, big: [...a.big, ...loud] }, day(1)].map(f => ({ ...f, there: ['s1'] }))).includes(door), 'whatever else was new')
+  const both = [{ ...a, big: [...a.big, ...loud] }, day(1), b]
+  assert(shots(both).includes(last), 'of two as large the newest')
+  assert(shots([...both.slice(0, 2), { ...b, there: ['s1'] }]).includes(door), 'the second one is gone, so the first one is the largest that stands')
+  assert.match(text(tell({ of: 'day', name: 'Kåre', born: dayStart(D0), days: [b], all: true })), /door of his house/)
+})
+test('first times of other kinds do not push each other out, and of two as good the newest is told', () => {
+  const at = (n: number) => T0 + n * 5 * HOUR, all = [big('first', 70, at(0), { of: 'built the bench' }), big('first', 70, at(1), { of: 'built the table' }), big('first', 66, at(2), { of: 'made a rope' }), big('first', 48, at(3), { of: 'saw a squirrel' })]
+  assert.deepEqual(bestOf(all, 3).map(b => b.of), ['built the table', 'made a rope', 'saw a squirrel']); assert.deepEqual(bestOf(all.slice(0, 2), 1).map(b => b.of), ['built the table'])
+  const part = (n: number, of: string) => big('first', 84, at(n), { of: `built the ${of} of his house`, thing: 's1', size: 12 }), door = part(2, 'door')
+  assert.deepEqual(bestOf([part(0, 'post'), part(1, 'back wall'), door, big('first', 70, at(5), { of: 'built the fish trap', thing: 'b9', size: 0.4 }), big('rain', 31, at(6))], 3, 24, door).map(b => b.of), ['built the door of his house', 'built the fish trap', undefined], 'one home is not all of the story')
 })
 
 test('a comparison of a way is a true one', () => {

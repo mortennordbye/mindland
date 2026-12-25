@@ -5,17 +5,19 @@ import { hogAt } from '../shared/animals.ts'
 import { treesNear } from '../shared/land.ts'
 import { GREY, GROWN, yearsOf } from '../shared/age.ts'
 import { DAY, dayNumber, dayOf, HOUR, hourOf } from '../shared/clock.ts'
+import { groundOf } from '../shared/craft.ts'
 import { homeAt, homesOf, roofed } from '../shared/made.ts'
 import { dayStart, indexAt, OFF, wayOf, type Break, type Mark, type Moment } from '../shared/past.ts'
 import { degreesAt, rainAt, rainbow, snowfall, sunAt } from '../shared/seasons.ts'
 import { knownPlaces } from '../shared/seen.ts'
 import { live, needs, pathLength, poseAt, SPEED } from '../shared/state.ts'
-import { daysFor, numberOf, OF, sentence, tell, type Big, type Facts, type Of, type Own, type Spot, type Story } from '../shared/story.ts'
+import { about, daysFor, largestNew, numberOf, OF, sentence, tell, type Big, type Facts, type Of, type Own, type Spot, type Story } from '../shared/story.ts'
+import { called } from './begun.ts'
 import { append } from './keep.ts'
 import type { Kept } from './past.ts'
 
 /** Raise this when the facts of a day are found in another way. Then they are made again, one day at a time. */
-const RULE = 2
+const RULE = 3
 const STEP = 2 * 60_000 // it looks at the day in such steps
 const NEAR = 9, CLOSE = 2.6, KEEP = 12 // metres to a place, metres to the hedgehog, moments of one day
 const FIRST = ', for the first time', FIRSTS = new RegExp(`${FIRST}$`)
@@ -67,7 +69,10 @@ export function factsOf(list: Moment<Kept>[], marks: Mark[], from: number, to: n
         if (n >= 60) put({ key: 'far', at: e.at, from: e.at - Math.min(90, n / (SPEED * (a.tempo ?? 1))) * 1000, ...here, k: Math.min(60, 26 + n / 14), of: a.to, n: Math.round(n) })
       }
       if (/^(Sat down|Laid down to rest)/.test(text)) inc(f.did, 'rest')
-      if (first && isHis(text) && !DULL.test(text)) { f.firsts.push(text); put({ key: 'first', at: e.at, from: start, ...here, k: FIRST_K[hit?.key ?? ''] ?? 48, of: text.slice(0, 1).toLowerCase() + text.slice(1) }) }
+      // What he built is found by its name and its time, so the story knows how large it is and if it still stands.
+      const thing = hit?.key === 'built' ? m.v.state.built.find(b => b.left <= 0 && Math.abs(b.at - e.at) < 1000 && `the ${called(b)}` === hit.of) : undefined, home = thing?.site && homesOf(m.v.state.built).find(h => h.id === thing.site)
+      const more = { ...(thing && { thing: thing.site ?? thing.id, size: round(groundOf(thing)) }) }, whose = home ? ` of his ${home.kind}` : '', good = home || /house|roof|door|shelter|cover/.test(text) ? 14 : 0
+      if (first && isHis(text) && !DULL.test(text)) { f.firsts.push(text); put({ key: 'first', at: e.at, from: start, ...here, k: (FIRST_K[hit?.key ?? ''] ?? 48) + (hit?.key === 'built' || hit?.key === 'made' ? good : 0), of: text.slice(0, 1).toLowerCase() + text.slice(1) + whose, ...more }) }
       if (!hit) continue
       const { key, of } = hit
       inc(f.did, key)
@@ -79,7 +84,7 @@ export function factsOf(list: Moment<Kept>[], marks: Mark[], from: number, to: n
         const r = (row[key] ??= { n: 0, from: start, at: e.at, acts: [] })
         if (!r.won) { r.n++; r.at = e.at; if (a?.kind === 'try') r.acts.push(a.act) }
       } else if (key === 'fire' && row.nofire) { if (!row.nofire.won) Object.assign(row.nofire, { won: true, at: e.at }) } else if (key === 'fish' && row.nofish) { if (!row.nofish.won) Object.assign(row.nofish, { won: true, at: e.at }) }
-      if (hit.k && !first) put({ key, at: e.at, from: start, ...here, k: hit.k + (key === 'built' || key === 'made' ? (/house|roof|door|shelter|cover/.test(text) ? 14 : 0) : 0), ...(of && { of }), ...(key === 'mended' && { n: 1 }) })
+      if (hit.k && !first) put({ key, at: e.at, from: start, ...here, k: hit.k + (key === 'built' || key === 'made' ? good : 0), ...(of && { of: of + whose }), ...more, ...(key === 'mended' && { n: 1 }) })
     }
   })
   for (const [key, r] of Object.entries(row)) if (r.n >= 3) {
@@ -134,14 +139,15 @@ export function factsOf(list: Moment<Kept>[], marks: Mark[], from: number, to: n
   }
   f.happy = viewed >= 0 ? round(f.happy / (viewed + 1), 1) : 0
   const now = new Map(s1.built.map(b => [b.id, b]))
+  f.there = [...new Set(s1.built.filter(b => !b.held).map(b => b.site ?? b.id))]
   f.stands = s1.built.filter(b => !b.held && b.what !== 'mailbox').length
   f.gone = [...new Set(begin.built.filter(b => !now.has(b.id) && ![...seen].some(e => e.endsWith(`Took the ${b.name} apart`))).map(b => b.name))].slice(0, 6)
   for (const k of ['hours', 'did', 'ate', 'mended', 'spots'] as const) Object.assign(f, { [k]: k === 'spots' ? Object.fromEntries(Object.entries(tidyAll(f.spots)).sort((a, b) => b[1] - a[1]).slice(0, 8)) : tidyAll(f[k]) })
   // Mending the same thing again is one moment, and no more than some of one kind stay.
   const mends = big.filter(b => b.key === 'mended'), much = Object.entries(f.mended).sort((a, b) => b[1] - a[1])[0], rest = big.filter(b => b.key !== 'mended'), m = much && mends.findLast(b => b.of === much[0])
   if (m) rest.push({ ...m, n: much[1], k: m.k + 4 * (much[1] - 1) })
-  const many = new Map<string, number>()
-  f.big = rest.sort((a, b) => b.k - a.k || a.at - b.at).filter(b => { const n = (many.get(b.key) ?? 0) + 1; many.set(b.key, n); return n <= (['first', 'built', 'made'].includes(b.key) ? 4 : 1) }).slice(0, KEEP).map(b => ({ ...b, k: Math.round(b.k), at: Math.round(b.at), from: Math.round(Math.max(from, Math.min(b.from, b.at - 4000))) }))
+  const many = new Map<string, number>(), sure = largestNew(rest, f.there)
+  f.big = rest.sort((a, b) => Number(b === sure) - Number(a === sure) || b.k - a.k || b.at - a.at).filter(b => { const kind = about(b), n = (many.get(kind) ?? 0) + 1; many.set(kind, n); return n <= (b.key === 'first' || ['built', 'made'].includes(b.key) ? 4 : 1) }).slice(0, KEEP).map(b => ({ ...b, k: Math.round(b.k), at: Math.round(b.at), from: Math.round(Math.max(from, Math.min(b.from, b.at - 4000))) }))
   f.said = f.said.sort((a, b) => sentence(b.text) - sentence(a.text)).slice(0, 2)
   f.drew = f.drew.slice(-1)
   return f
