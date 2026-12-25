@@ -7,6 +7,7 @@ import { GRAIN, type Pieces } from './pieces.ts'
 import { Rocks } from './rocks.ts'
 import { Deposits } from './deposits.ts'
 import { each, file } from './loading.ts'
+import { whole } from './packed.ts'
 import { Sources } from './sources.ts'
 import { Trees } from './trees.ts'
 import { lively } from './water.ts'
@@ -178,7 +179,7 @@ export class Garden {
   #water!: Water
 
   static async load(q: Quality, land: Pieces): Promise<Garden> {
-    const g = new Garden(unpack(await file('garden.bin', 5, 60)), q, land)
+    const g = new Garden(unpack(whole(await file('garden.bin', 5, 60))), q, land)
     each(loading, 60, 90)
     await Promise.all(loading)
     return g

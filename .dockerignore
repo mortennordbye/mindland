@@ -6,6 +6,7 @@
 !assets
 assets/garden-src
 !tools/name.ts
+!tools/pack-garden.ts
 !tools/new-life.ts
 !tools/revisions.ts
 **/.DS_Store
