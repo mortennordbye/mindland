@@ -21,7 +21,8 @@ export function doing(s: State, sitting = false): string {
     case 'toilet': return a.on ? 'At the latrine' : 'Behind a tree'
     case 'eat': return `Eating ${a.dish ?? stuff(a.what)?.many ?? a.what}`
     case 'gather': return `Gathering ${stuff(a.what)?.many ?? a.what}`
-    case 'try': if (a.then?.earth) return a.then.earth.how === 'lay' ? `Laying ${stuff(a.then.earth.of ?? 'stone')?.many ?? 'stones'}` : a.act === 'press' ? 'Making the ground flat' : 'Digging'
+    case 'try': if (a.then?.tree) return 'Cutting down a tree'
+      if (a.then?.earth) return a.then.earth.how === 'lay' ? `Laying ${stuff(a.then.earth.of ?? 'stone')?.many ?? 'stones'}` : a.act === 'press' ? 'Making the ground flat' : 'Digging'
       return a.then?.event.startsWith('Tried out ') ? `Trying out ${a.then.event.slice(10)}` : ACT[a.act]
     case 'work': return `${a.mend ? 'Mending' : builds(s, a.id) ? 'Building' : 'Working on'} the ${name(a.id)}`
     case 'apart': return `Taking the ${name(a.id)} apart`
@@ -40,8 +41,8 @@ export function progress(s: State, now: number): { whole: boolean; now: number; 
   const a = s.activity
   if (s.died || (a.kind !== 'work' && a.kind !== 'gather' && a.kind !== 'try' && a.kind !== 'apart') || a.until - a.start < LEAST || now > a.until + AFTER) return null
   const until = `Until ${clockTime(a.until)}, ${left(a.until - now)}`, b = a.kind === 'work' && !a.mend ? s.built.find(b => b.id === a.id) : undefined
-  const dug = a.kind === 'try' ? a.then.earth : undefined, part = (k: number) => PART.find(([most]) => k < most)?.[1] ?? 'almost done'
-  if (dug) { const { from, to } = dug, k = from + (to - from) * Math.min(1, Math.max(0, (now - a.start) / (a.until - a.start))); return { whole: true, now: k, then: to, until, facts: to > 0.995 ? 'Then it is done' : `Then it is ${part(to)}` } }
+  const dug = a.kind === 'try' ? a.then.earth ?? a.then.tree : undefined, part = (k: number) => PART.find(([most]) => k < most)?.[1] ?? 'almost done'
+  if (dug) { const { from, to } = dug, k = from + (to - from) * Math.min(1, Math.max(0, (now - a.start) / (a.until - a.start))); return { whole: true, now: k, then: to, until, facts: to > 0.995 ? a.kind === 'try' && a.then.tree ? 'Then the tree falls' : 'Then it is done' : `Then it is ${part(to)}` } }
   if (a.kind !== 'work' || !b?.work || b.what === 'mailbox') return { whole: false, now: Math.min(1, Math.max(0, (now - a.start) / (a.until - a.start))), then: 1, until, facts: '' }
   const rest = (t: number) => Math.max(0, b.left - (Math.max(0, Math.min(t, a.until) - a.start) / HOUR) * a.rate), done = 1 - rest(now) / b.work, then = 1 - rest(a.until) / b.work
   if (rest(a.until) < 0.01) return { whole: true, now: done, then: 1, until, facts: `Then the ${named(b)} ${b.what === 'beams' || b.what === 'steps' ? 'are' : 'is'} done` }

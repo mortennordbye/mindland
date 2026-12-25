@@ -25,6 +25,7 @@ import { NO_STRENGTH, tooWeak } from './death.ts'
 import { back, isMat, lie, matCalled, named, onBed, opened, rolls, weighs } from '../shared/apart.ts'
 import { does, isOwn, joins } from '../shared/own.ts'
 import { actIn, Owns } from './own.ts'
+import { Felling } from './felling.ts'
 import { Woodwork } from './woodwork.ts'
 import type { Body } from './making.ts'
 import { NO_PLAY, Playing } from './playing.ts'
@@ -93,6 +94,8 @@ export class Trying {
 
   /** Wood and his bare paws. */
   readonly #wood: Woodwork
+  /** Whole trees. */
+  readonly #felling: Felling
   /** His work in the ground, with the flag for it. The world can get another ground, so it is asked for each time. */
   #digging: { of: unknown; is: Digging } | undefined
   get digging(): Digging | undefined {
@@ -111,6 +114,10 @@ export class Trying {
       body, use: h => this.#use(h), lay: (k, n) => this.#lay(k, n), goals: () => this.#goals(), skill: () => skill('crafting'), taken: n => taken(n) || !!this.#at(n), do: (act, hours, then) => this.#do(act, hours, then), fail: (act, says) => this.#fail(act, says), noFire: () => this.noFire(),
       again: (t, what, worn) => { this.#lent = { what, worn }; try { return this.attempt(t) } finally { this.#lent = undefined } },
     }, dir)
+    this.#felling = new Felling({
+      body, have: () => this.have(), worn: (k, much) => this.#worn(k, much), lay: (k, n) => this.#lay(k, n), rate: () => this.#rate('board', {}), do: (act, hours, then) => this.#do(act, hours, then), fail: (act, says, hours) => this.#fail(act, says, {}, hours), left: (tree, bark) => this.branches(tree, bark ? ' bark' : '') / CUTS,
+      practised: () => this.#practised('crafting', '', 0.03), news: says => { this.#s.news = [...this.#s.news, says].slice(-6) }, free: event => this.#free(event),
+    })
     this.#wood = new Woodwork({ body, have: () => this.have(), do: (act, hours, then) => this.#do(act, hours, then), fail: (act, says, hours) => this.#fail(act, says, {}, hours), gets: got => this.#gets(got), left: tree => Math.floor(this.branches(tree, ' dead') / 2), took: tree => this.#cutAt(tree, ' dead', 2) })
     this.clothes = new Clothes({
       body, have: () => this.have(), use: u => this.#use(u), batch: k => this.#batches(k)[0], all: k => this.#batches(k), give: (k, n, old, wet) => this.give(k, n, old, wet), lay: (k, on) => { const s = this.#s, b = this.#batches(k)[0]!; if (!s.carry[k]) { this.#use({ [k]: 1 }); s.carry = put(s.carry, k, 1, b.old, b.wet) } return this.layDown(k, on, 1) }, busy: (act, h, event) => this.#do(act, h, { event }), crafts: () => this.#skill('crafting'),
@@ -455,7 +462,7 @@ export class Trying {
       if (natural) return natural
       if (this.#toFire(t)) t = { ...t, action: 'burn' }
     }
-    if (!this.#lent && !tooWeak(s, 'hit') && !this.#b.heavy() && !t.things.some(o => this.own.find(o))) { const wood = this.#wood.before(t); if (typeof wood === 'string') return wood; t = wood }
+    if (!this.#lent && !tooWeak(s, 'hit') && !this.#b.heavy() && !t.things.some(o => this.own.find(o))) { const wood = this.#felling.attempt(t) ?? this.#wood.before(t); if (typeof wood === 'string') return wood; t = wood }
     // A thing that he invented has its own answers. All other throwing, floating and rolling is play.
     const own = !this.#lent && t.things.some(o => this.own.find(o))
     const was = s.activity, says = (own || tooWeak(s, 'dig') || this.#b.heavy() ? undefined : this.digging?.attempt(t)) ?? (own ? undefined : this.play.attempt(t)) ?? this.play.dug(this.#attempt(t)), a = s.activity
@@ -979,7 +986,7 @@ export class Trying {
     const mended = name && this.clothes.mend(name)
     if (mended) return mended
     const open = (b: Built) => b.left > 0 || b.wear > 0.1, b = name ? this.#thing(name, open) ?? this.#thing(name) ?? this.own.find(name) : s.built.filter(o => !o.held && o.left > 0 && distanceTo(o, s.x, s.z) < BESIDE).sort((a, b) => b.at - a.at)[0]
-    const ground = !b || (!name && b.left <= 0) ? this.digging?.goOn(name, hours) : undefined
+    const ground = !b || (!name && b.left <= 0) ? this.#felling.goOn(name, hours) ?? this.digging?.goOn(name, hours) : undefined
     if (ground) return ground
     if (!b) {
       const other = this.#unfinished(name)
@@ -1084,6 +1091,7 @@ export class Trying {
     }
     if (a.kind !== 'try') return false
     const t = a.then
+    if (t.tree) { this.#felling.end(a); return true }
     if (t.earth) { this.digging ? this.digging.end(a) : this.#free(''); return true }
     const asked = t.ask && this.#asked(a.act, t.ask)
     for (const [k, n] of Object.entries(t.good ?? {})) if (n > 0) { this.give(k, n); if (k.startsWith('~')) b.enjoy(k, b.grown?.drives ? JOY.made : 15) }
@@ -1130,6 +1138,7 @@ export class Trying {
     this.own.age()
     this.play.tick()
     this.digging?.tick()
+    this.#felling.tick()
     const s = this.#s, now = this.#now
     for (const t of s.built) if (t.what === 'fish trap' && t.left <= 0) {
       const h = s.heaps.find(h => h.in === t.id), n = h?.has.fish?.n ?? 0, n_ = Math.floor((now - t.at) / (TRAP_EACH * HOUR))
@@ -1183,8 +1192,8 @@ export class Trying {
     const all = could(have, {
       frame: !!shelter && done(partOf(shelter, 'frame') ?? { work: 1, left: 1 } as Built) >= 0.5, cover: s.built.some(b => b.what === 'cover'), posts: house?.parts.filter(p => p.what === 'post' && p.left <= 0).length ?? 0, beams: whole('beams'), roof: whole('roof', 'left') && whole('roof', 'right'), front: whole('wall', 'front'),
       shelterAt: () => room && typeof siteFor('shelter', s.built, s, this.#goals()) !== 'string', houseAt: () => room && typeof siteFor('house', s.built, s, this.#goals()) !== 'string', bedAt: () => room && !!placeFor({ id: '', what: 'bed of leaves', name: '', x: s.x, z: s.z, turn: 0, craft: 0, at: now, mix: {}, work: 1, left: 1, wear: 0 }, s.built, s, 0, this.#goals()),
-      water: !!waterNear(s.x, s.z, REACH), fire: s.fires.some(f => f.until > now && this.#near(f) < 2), light: true, rain: rainAt(now, s) * e.rain, wind: wind(now, s) * e.wind, dry: fine.length ? 1 - Math.min(...fine) : 0, skill: this.#skill('making fire'),
-    }, k => s.ways.some(w => w.key === k) || s.built.some(b => b.what === k)).filter(o => now - seen(o.key) >= ONCE_MORE)
+      water: !!waterNear(s.x, s.z, REACH), fire: s.fires.some(f => f.until > now && this.#near(f) < 2), light: true, rain: rainAt(now, s) * e.rain, wind: wind(now, s) * e.wind, dry: fine.length ? 1 - Math.min(...fine) : 0, skill: this.#skill('making fire'), tree: () => this.#felling.can(),
+    }, k => (k === 'tree' ? !!s.woods?.length : false) || s.ways.some(w => w.key === k) || s.built.some(b => b.what === k)).filter(o => now - seen(o.key) >= ONCE_MORE)
     return all.find(o => seen(o.key) === -Infinity) ?? all.sort((a, b) => seen(a.key) - seen(b.key))[0]
   }
   get notices() { return this.#noticed }
@@ -1213,7 +1222,7 @@ export class Trying {
     if (found.length) out.push(`What you found out: ${found.join(' ')}`)
     this.#noticed = this.#notice()
     if (this.#noticed) out.push(this.#noticed.says)
-    return [...out, ...(this.digging?.tell(where) ?? []), ...this.play.tell(where), ...this.#eaten()]
+    return [...out, ...this.#felling.tell(where), ...(this.digging?.tell(where) ?? []), ...this.play.tell(where), ...this.#eaten()]
   }
   /** All that he found out, in words. */
   known(): string { return this.#s.ways.map(w => `${w.name ? `"${w.name}": ` : ''}${this.#what(w.key)} (${this.#from(w)})`).join('; ') }

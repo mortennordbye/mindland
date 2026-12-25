@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { height } from '../shared/land.ts'
+import { height, treesNear } from '../shared/land.ts'
 import { terrain } from '../shared/terrain.ts'
 import { slides, typing } from './keys.ts'
 
@@ -13,7 +13,7 @@ const HIGH = 60, TWICE = 300 // metres over the ground, ms between two presses
 export function hidden(x: number, z: number, p: { x: number; z: number }): number {
   const dx = p.x - x, dz = p.z - z, far = Math.hypot(dx, dz) || 1
   let bad = 0.4 * Math.max(0, height(p.x, p.z) - height(x, z))
-  for (const o of terrain().treesNear(x, z, far + 4)) {
+  for (const o of treesNear(x, z, far + 4)) {
     const k = Math.min(1, Math.max(0, ((o.x - x) * dx + (o.z - z) * dz) / far ** 2)), off = Math.hypot(o.x - x - dx * k, o.z - z - dz * k)
     if (k > 0) bad += 3 * Math.max(0, 1.3 - off / (o.model === 'pine' ? 2.4 : o.model === 'great' ? 2.2 : 0.6 + (o.size < 0.8 ? 3.4 : 1.4) * k)) // a pine has branches down to the ground, and a small tree has them where the camera is
   }

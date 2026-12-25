@@ -1,4 +1,4 @@
-import type { Pt } from '../shared/land.ts'
+import { standing, woodsNow, type Pt } from '../shared/land.ts'
 import { thingsOf, walkedOn, type Been, type Thing } from '../shared/past.ts'
 import { yearAt } from '../shared/seasons.ts'
 import { poseAt, type State } from '../shared/state.ts'
@@ -27,6 +27,10 @@ class Ground {
   /** It counts up with each square that comes. */
   fresh = 0
   constructor(make: Make) { this.#make = make }
+
+  #woods = woodsNow()
+  /** Other trees stand now: the squares with trees are drawn again. */
+  trees() { if (this.#woods === woodsNow()) return; this.#woods = woodsNow(); for (const k of [...this.#had.keys()]) if (k.startsWith('fine')) this.#had.delete(k); this.fresh++ }
 
   #get(how: 'fine' | 'wide', i: number, j: number) {
     const key = `${how},${i},${j}`, c = this.#had.get(key)
@@ -60,7 +64,7 @@ function drawn(t: Tile): HTMLCanvasElement {
   const c = document.createElement('canvas'), k = SHARP / side, x = (c.width = c.height = SHARP, c.getContext('2d')!), to = (a: number, from: number) => (a - from * side) * k
   x.imageSmoothingQuality = 'high'; x.drawImage(soft, 0, 0, SHARP, SHARP)
   for (const r of t.rocks) { const u = to(r.x, t.i), v = to(r.z, t.j), w = r.r * k; x.fillStyle = '#23261f66'; x.beginPath(); x.ellipse(u + w * 0.25, v + w * 0.3, w, w * 0.85, r.x, 0, 7); x.fill(); x.fillStyle = r.wood ? '#7a5c3c' : '#8b877b'; x.beginPath(); x.ellipse(u, v, w, w * 0.85, r.x, 0, 7); x.fill(); x.fillStyle = '#b4b0a2'; x.beginPath(); x.ellipse(u - w * 0.2, v - w * 0.25, w * 0.55, w * 0.4, r.x, 0, 7); x.fill() }
-  for (const o of [...t.trees].sort((a, b) => a.z - b.z)) {
+  for (const o of standing(t.trees).sort((a, b) => a.z - b.z)) {
     const u = to(o.x, t.i), v = to(o.z, t.j), r = Math.max(2.5, (o.model === 'great' ? 5.2 : o.model === 'olive' ? 1.6 * o.size : o.model === 'pine' ? 0.24 * o.size : 5 * o.size) * k)
     x.fillStyle = '#1d2c1255'; x.beginPath(); x.ellipse(u + r * 0.25, v + r * 0.3, r, r, 0, 0, 7); x.fill()
     if (o.model === 'pine') { // a dark star
@@ -210,7 +214,7 @@ export function openMap(o: { tile: Make; shown(): Shown | undefined; wet(): Pt[]
     if (!at && t - last < 250) return
     const v = o.shown()
     if (!v) return
-    last = t
+    last = t; land.trees()
     const p = poseAt(v.s, v.now), key = `${p.x.toFixed(1)},${p.z.toFixed(1)},${p.heading.toFixed(1)},${sheet.open},${known},${land.fresh},${Math.floor(v.now / 1_200_000)}`
     if (!at && !more && key === was && v.s.built === state?.built && v.s.activity === state.activity) return // the rest of a state from the stream is new with it
     was = key; state = v.s; more = false

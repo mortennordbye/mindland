@@ -1,9 +1,9 @@
 import { fill, form, goodness, list, plainOf, share, spark, stuff, type FormName, type Have } from '../shared/craft.ts'
 import type { Way } from '../shared/state.ts'
 
-/** What is true round him now, for the question if something could come of it. dry: 0 to 1, the driest fine stuff. shelterAt, houseAt: there is room for a new one. */
-export type Round = { frame: boolean; cover: boolean; posts: number; beams: boolean; roof: boolean; front: boolean; shelterAt: () => boolean; houseAt: () => boolean; bedAt: () => boolean; water: boolean; fire: boolean; light: boolean; rain: number; wind: number; dry: number; skill: number }
-export type Key = Way['key']
+/** What is true round him now, for the question if something could come of it. dry: 0 to 1, the driest fine stuff. shelterAt, houseAt: there is room for a new one. tree: a whole tree that can come down is within his reach. */
+export type Round = { frame: boolean; cover: boolean; posts: number; beams: boolean; roof: boolean; front: boolean; shelterAt: () => boolean; houseAt: () => boolean; bedAt: () => boolean; water: boolean; fire: boolean; light: boolean; rain: number; wind: number; dry: number; skill: number; tree: () => boolean }
+export type Key = Way['key'] | 'tree'
 
 const big = (t: string) => t[0]!.toUpperCase() + t.slice(1)
 const of = (have: Have) => list(Object.entries(have).map(([k, n]) => `the ${n === 1 && !/ of /.test(stuff(k).one) ? stuff(k).one : plainOf(k)}`))
@@ -48,6 +48,7 @@ function others(have: Have, r: Round): [Key, string][] {
   const raw = ['roots', 'fish'].find(k => have[k]), dries = ['berries', 'fruit', 'mushrooms', 'fish'].find(k => have[k])
   if (r.fire && raw) out.push(['cooked', `The ${plainOf(raw)} could get soft over the fire. It would be better food.`])
   if (dries && r.light && r.rain <= 0.05) out.push(['dried', `The water could go out of the ${plainOf(dries)} in the sun and the wind. What is dry keeps for long.`])
+  if (have['stone axe'] && r.tree()) out.push(['tree', 'The stone axe could go all the way through the trunk of this tree, in some hours. The whole tree would come down.'])
   return out
 }
 

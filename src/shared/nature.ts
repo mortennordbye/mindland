@@ -3,7 +3,7 @@
  * Where it is comes from terrain.ts. What he takes comes back slowly, and only as much as the season gives.
  */
 import { DAY } from './clock.ts'
-import { waterNear, type Pt } from './land.ts'
+import { bareFoot, waterNear, type Pt } from './land.ts'
 import { openedLand, PIECE, terrain, WATER, type Source, type Terrain } from './terrain.ts'
 import { yearDay, type Since } from './seasons.ts'
 import { flintsOf, isFlint } from './flints.ts'
@@ -121,10 +121,12 @@ const mostOf = (s: Source) => {
   const [x, z] = openedLand().at, a = s.at[0] - x, b = s.at[1] - z
   return k * (1 + Math.min(1.5, Math.max(0, Math.sqrt(a * a + b * b) - 120) / 300))
 }
+/** It hangs on a tree, and with the tree it is gone. */
+const HANGS = new Set<Material>(['fruit', 'nuts', 'vine', 'resin'])
 /** How much lies or grows at a place now, in whole pieces. 0 when it is empty or out of season. It grows back slowly. */
 export function amountAt(id: string | Source, taken: Taken, now: number, life: Since): number {
   const s = typeof id === 'string' ? sourceOf(id) : id
-  if (!s) return 0
+  if (!s || (HANGS.has(s.what) && bareFoot(...s.at))) return 0
   const k = KINDS[s.what], most = mostOf(s), t = taken[s.id]
   return Math.floor(Math.min(most * inSeason(s.what, now, life), t ? t.left + (most * Math.max(0, now - t.at)) / (k.back * DAY) : most) + 1e-6)
 }
@@ -132,7 +134,7 @@ export function amountAt(id: string | Source, taken: Taken, now: number, life: S
 export const fell = (taken: Taken, now: number): { at: number; x: number; z: number }[] => Object.entries(taken).flatMap(([id, t]) => {
   if (t.what && t.what !== 'fruit') return []
   const s = sourceOf(id), each = (KINDS.fruit.back * DAY) / KINDS.fruit.most
-  if (s?.what !== 'fruit') return []
+  if (s?.what !== 'fruit' || bareFoot(...s.at)) return []
   const n = Math.min(KINDS.fruit.most, Math.floor(t.left + (now - t.at) / each))
   return n > t.left ? [{ at: t.at + (n - t.left) * each, x: s.at[0], z: s.at[1] }] : []
 })

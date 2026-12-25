@@ -4,6 +4,8 @@ import { terrain, type Tree } from '../shared/terrain.ts'
 import type { Year } from '../shared/seasons.ts'
 import { air, FALL, image, material, NO_MIRROR, tinted, type Piece, type Quality } from './garden.ts'
 import type { Loaded, Pieces } from './pieces.ts'
+import type { Lean } from './felling.ts'
+import { share, type Felled } from '../shared/felled.ts'
 
 /**
  * All trees. Near the camera a tree has most of its leaves, further away a part of them, and far away it is one flat picture of itself.
@@ -17,13 +19,23 @@ const NAMES: Name[] = ['far', 'olive', 'pine', 'ever']
 const FRAME: Record<Name, { y: number; r: number }> = { far: { y: 9.6, r: 13.4 }, olive: { y: 2.5, r: 2.75 }, pine: { y: 0.5, r: 0.56 }, ever: { y: 2.5, r: 2.75 } }
 const REACH: Record<Name, number> = { far: 1, olive: 0.8, ever: 0.8, pine: 1.35 }
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), P = new THREE.Vector3(), S = new THREE.Vector3(), NOTHING = new THREE.Matrix4().makeScale(0, 0, 0)
-type Stand = { x: number; y: number; z: number; s: number; turn: number; name: Name; great: boolean }
+type Stand = { x: number; y: number; z: number; s: number; turn: number; name: Name; great: boolean; lean?: Lean }
 /** The lowest ground round the trunk: on a slope no root hangs in the air. */
 const foot = (t: Tree) => { const r = t.model === 'pine' ? 0.25 : t.model === 'far' ? 0.7 * t.size : 0.42 * t.size; return Math.min(ground(t.x, t.z), ground(t.x + r, t.z), ground(t.x - r, t.z), ground(t.x, t.z + r), ground(t.x, t.z - r)) }
 const at = (t: Tree): Stand => ({ x: t.x, y: foot(t) - 0.12, z: t.z, s: t.size, turn: t.turn, name: t.model === 'great' ? 'olive' : t.model === 'olive' && terrain().chance(Math.round(t.x * 100), Math.round(t.z * 100), 401) < 0.125 ? 'ever' : t.model, great: t.model === 'great' })
+/** Where the flat picture of a tree stands. One that falls has none: a flat picture cannot lie down. */
+const picture = (t: Stand) => { const f = FRAME[t.name]; return t.lean || !t.s ? NOTHING : M.compose(P.set(t.x, t.y + f.y * t.s, t.z), Q.identity(), S.setScalar(f.r * t.s)) }
 /** So many trees of each model can stand near the camera. */
 const MOST: Record<Name, number> = { far: 90, olive: 130, pine: 460, ever: 40 }, GREAT = 40
-const matrix = (t: Stand) => M.compose(P.set(t.x, t.y, t.z), Q.setFromAxisAngle(UP, t.turn), S.setScalar(t.s))
+const AXIS = new THREE.Vector3(), LEANS = new THREE.Quaternion()
+const matrix = (t: Stand) => {
+  M.compose(P.set(t.x, t.y, t.z), Q.setFromAxisAngle(UP, t.turn), S.setScalar(t.s))
+  if (!t.lean) return M
+  const { way, lean, up, out } = t.lean
+  return M.compose(P.set(t.x + Math.sin(way) * out, t.y + up, t.z + Math.cos(way) * out), Q.premultiply(LEANS.setFromAxisAngle(AXIS.set(Math.cos(way), 0, -Math.sin(way)), lean)), S)
+}
+/** Its own mark in the lists of what is drawn: it changes while it falls. */
+const mark = (t: Stand) => (t.lean ? `${t.x}/${t.lean.lean.toFixed(4)}/${t.lean.up.toFixed(3)}` : t.s === 0 ? '' : `${t.x}*${t.s}`)
 
 /** A branch of a pine, painted: a twig with smaller twigs, all with needles. */
 function twig() {
@@ -194,18 +206,34 @@ export class Trees {
 
   /** A piece of land came into the picture: its trees as far pictures. */
   add(l: Loaded) {
-    const list = l.piece.trees.map(at), n = list.length
+    const list = l.piece.trees.map(t => this.#now(at(t))), n = list.length
     this.#stands.set(l, list)
     if (!n) return
     const k = this.#gaps.findIndex(o => o.n >= n), gap = this.#gaps[k], from = gap ? gap.from : this.#flat.count
     if (gap) { this.#gaps.splice(k, 1); if (gap.n > n) this.#gaps.push({ from: from + n, n: gap.n - n }) } else { if (from + n > this.#flat.instanceMatrix.count) this.#flat = this.#flats(2 * (from + n), this.#flat); this.#flat.count = from + n }
     const info = this.#flat.geometry.attributes.aTree as THREE.InstancedBufferAttribute
     list.forEach((t, i) => {
-      const f = FRAME[t.name]
-      this.#flat.setMatrixAt(from + i, M.compose(P.set(t.x, t.y + f.y * t.s, t.z), Q.identity(), S.setScalar(f.r * t.s)))
+      this.#flat.setMatrixAt(from + i, picture(t))
       info.setXYZW(from + i, t.turn, NAMES.indexOf(t.name), t.name === 'pine' || t.name === 'ever' ? 0 : 1, Math.abs(t.x * 7.3 + t.z * 3.1) % 1)
     })
     this.#places.set(l, { from, n }); this.#send(from, n)
+  }
+  #felled = new Map<string, { f: Felled; key: string; lean?: Lean }>()
+  /** A tree as it is at this moment: whole, falling, gone (0 m), or young. */
+  #now(t: Stand): Stand { const o = this.#felled.get(`${t.x},${t.z}`); return !o ? t : o.lean ? { ...t, lean: o.lean } : { ...t, s: t.s * share(o.f) } }
+  /** The trees that he cut down. how: the way in which one lies now, or nothing. Gives back if something is different in the picture. */
+  fell(list: readonly Felled[], how: (f: Felled) => Lean | undefined): boolean {
+    if (!list.length && !this.#felled.size) return false
+    const was = this.#felled, news = new Set<string>()
+    this.#felled = new Map(list.map(f => { const lean = how(f), key = lean ? `${lean.lean.toFixed(4)},${lean.up.toFixed(3)}` : `${f.up ?? 0}`, id = `${f.x},${f.z}`; if (was.get(id)?.key !== key) news.add(id); return [id, { f, key, ...(lean && { lean }) }] }))
+    for (const id of was.keys()) if (!this.#felled.has(id)) news.add(id)
+    if (!news.size) return false
+    for (const [l, stands] of this.#stands) stands.forEach((t, i) => {
+      if (!news.has(`${t.x},${t.z}`)) return
+      const n = stands[i] = this.#now(at(l.piece.trees[i]!)), from = this.#places.get(l)!.from + i
+      this.#flat.setMatrixAt(from, picture(n)); this.#send(from, 1)
+    })
+    return true
   }
   drop(l: Loaded) {
     this.#stands.delete(l)
@@ -258,6 +286,7 @@ export class Trees {
     // below: only in the reflection
     const by = Object.fromEntries(NAMES.map(n => [n, { near: [], middle: [], below: [], rest: [] }])) as unknown as Record<Name, Record<'near' | 'middle' | 'below' | 'rest', Stand[]>>, greats: Stand[] = []
     for (const l of land.near(x, z, GREAT + 2)) for (const t of this.#stands.get(l) ?? []) {
+      if (!t.s) continue
       const d = far(t), more = REACH[t.name] * this.#reach, to = by[t.name]
       if (t.great && d < GREAT) greats.push(t)
       if (d >= Math.max(MIDDLE * more, SHADE)) continue
@@ -266,7 +295,7 @@ export class Trees {
       else to.middle.push(t)
     }
     for (const [name, k] of this.#kinds) {
-      const { near, middle, below, rest } = by[name], list = [...middle, ...near, ...below, ...rest].slice(0, MOST[name]), key = `${middle.length},${near.length},${below.length},${list.map(t => t.x).join()}`
+      const { near, middle, below, rest } = by[name], list = [...middle, ...near, ...below, ...rest].slice(0, MOST[name]), key = `${middle.length},${near.length},${below.length},${list.map(mark).join()}`
       if (key === k.key) continue
       k.key = key
       near.length = Math.min(near.length, MOST[name])
