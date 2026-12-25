@@ -115,7 +115,7 @@ export class Trying {
       again: (t, what, worn) => { this.#lent = { what, worn }; try { return this.attempt(t) } finally { this.#lent = undefined } },
     }, dir)
     this.#felling = new Felling({
-      body, have: () => this.have(), worn: (k, much) => this.#worn(k, much), lay: (k, n) => this.#lay(k, n), rate: () => this.#rate('board', {}), do: (act, hours, then) => this.#do(act, hours, then), fail: (act, says, hours) => this.#fail(act, says, {}, hours), left: (tree, bark) => this.branches(tree, bark ? ' bark' : '') / CUTS,
+      body, have: () => this.have(), worn: (k, much) => this.#worn(k, much), lay: (k, n, into) => this.#lay(k, n, 0, 0, into), rate: () => this.#rate('board', {}), do: (act, hours, then) => this.#do(act, hours, then), fail: (act, says, hours) => this.#fail(act, says, {}, hours), left: (tree, bark) => this.branches(tree, bark ? ' bark' : '') / CUTS,
       practised: () => this.#practised('crafting', '', 0.03), news: says => { this.#s.news = [...this.#s.news, says].slice(-6) }, free: event => this.#free(event),
     })
     this.#wood = new Woodwork({ body, have: () => this.have(), do: (act, hours, then) => this.#do(act, hours, then), fail: (act, says, hours) => this.#fail(act, says, {}, hours), gets: got => this.#gets(got), left: tree => Math.floor(this.branches(tree, ' dead') / 2), took: tree => this.#cutAt(tree, ' dead', 2) })

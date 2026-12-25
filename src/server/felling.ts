@@ -4,14 +4,15 @@
  */
 import { BIRDS, birdAt, stayOf } from '../shared/animals.ts'
 import { DAY, HOUR } from '../shared/clock.ts'
-import { stuff, type Action, type Have } from '../shared/craft.ts'
+import { namesIn, parse, stuff, type Action, type Have } from '../shared/craft.ts'
 import { JOY } from '../shared/drive.ts'
-import { GROWN, isDown, share, STEP_DAYS, tall, type Felled } from '../shared/felled.ts'
-import { ground, putFelled, treesNear } from '../shared/land.ts'
-import { distanceTo, treeNear } from '../shared/made.ts'
+import { broad, GROWN, isDown, share, STEP_DAYS, tall, type Felled } from '../shared/felled.ts'
+import { blocked, ground, putFelled, treesNear, type Pt } from '../shared/land.ts'
+import { distanceTo, halfOf, outOf, treeNear, type Heap } from '../shared/made.ts'
 import { yearAt } from '../shared/seasons.ts'
 import type { Activity, Then } from '../shared/state.ts'
 import { squaresNear } from '../shared/stories.ts'
+import { wished } from '../shared/own.ts'
 import type { Tree } from '../shared/terrain.ts'
 import { placeOf } from '../shared/work.ts'
 import { called } from './begun.ts'
@@ -19,16 +20,23 @@ import type { Body } from './making.ts'
 import type { Try } from './trying.ts'
 
 /** left: how much of its low branches or of its bark is there still, 0 to 1. */
-type Paws = { body: Body; have: () => Have; worn: (tool: string, much: number) => void; lay: (k: string, n: number) => void; rate: () => number; do: (act: Action, hours: number, then: Then) => void; fail: (act: Action, says: string, hours: number) => string; left: (tree: Tree, bark: boolean) => number; practised: () => void; news: (says: string) => void; free: (event: string) => void }
+type Paws = { body: Body; have: () => Have; worn: (tool: string, much: number) => void; lay: (k: string, n: number, into: Heap) => void; rate: () => number; do: (act: Action, hours: number, then: Then) => void; fail: (act: Action, says: string, hours: number) => string; left: (tree: Tree, bark: boolean) => number; practised: () => void; news: (says: string) => void; free: (event: string) => void }
 const STRETCH = 2, WEARS = 0.06 // hours before he looks up, and what an hour takes from the axe
-const MOST = 60 // trees in the list at one time
+const MANY = 60, MOST = 240 // trees in the list: from the first number on it lets go of what nobody misses, and the second one it never passes. One tree needs hours and is back after a season, so he hardly comes there
 const THICK = 0.75 // of size: the high trees that are larger than this are too thick for a stone axe
 const FAR = 2.4 // metres to the tree that he goes on with
-/** Words that mean the whole tree, and words that mean only a part of it. */
-const WHOLE = /\bfell(ing)?\b|\b(whole|entire|complete) tree\b|\btrees? (to )?(fall|come)s?\b|\b(cut|chop|hack|hew|bring|take|knock|get|break|hit|make)\b.{0,24}\bdown\b|\btrunk\b/, PART = /\b(branch|branches|twigs?|sticks?|poles?|bark|leaves|fruit|firewood|vines?|resin|nuts)\b/
-/** With a part of the tree in his words he means all of it only when he says so. */
-const ALL = /\bfell(ing)?\b|\b(whole|entire|complete) tree\b|\bdown (the|this|a) (\w+ )?tree\b|\btree down\b/
-const CUTS = /^(cut|chop|hack|hew|hit|strike|saw|split|knock|bring|take|get|break|make|use|swing|try)$/
+/** Only these words cut. "Make", "get" or "split" near a trunk is work with something else. */
+const CUTS = /^(fell|cut|chop|hack|hew|saw|axe)$/
+/** A tree, and not only a part of it. */
+const T = '(tree|trunk|pine)s?(?! ?(s )?(branch|branches|bark|twigs?|leaves|fruits?|nuts?|roots?|stump|house)\\b)'
+/** He says that all of it comes down. This counts also when he names what he wants of it. */
+const DOWN = new RegExp(`\\bfell(ing)? (?!asleep)|\\bfell$|\\bdown (?!from)((the|this|that|a|an|one|my|whole|small|big|old|young|thin|tall|dead|nearest) )*${T}\\b|\\b${T} (all the way |right )?down\\b|\\b${T} ((to|will|shall|should|would|can|must) )?(falls?|comes? down|topples?)\\b|\\b(cut|chop|hack|hew|saw)(ing)? (it )?down$|\\b(cut|chop|hack|hew|saw)(ing)? it down\\b`)
+const WHOLE = new RegExp(`\\b(whole|entire|complete) ${T}\\b|\\b(through|deeper into|further into) ((the|this|whole) )*${T}\\b`), TRUNK = /\btrunk\b/, TREE = new RegExp(`\\b${T}\\b`)
+/** Parts of a tree and other stuff at it, and what else an edge does at a trunk. */
+const PART = /\b(branch|branches|twigs?|sticks?|poles?|bark|leaves|fruits?|firewood|kindling|vines?|resin|sap|nuts|grass|reeds?|ferns?|moss|flowers?|herbs|berries|roots?|mushrooms?|nest|ropes?|swing|boards?|shavings)\b/
+const MARK = /\b(marks?|carve|sign|signs|letters?|words?|names?|pictures?|faces?|steps?|holes?|hollow|smooth|sharpen|sharp|test|try|sounds?|drum|hang|pattern|lines?|notch|thin|chips?|crumbs)\b/, NOT = /\b(not|never|without|no|instead of|fallen|lying)\b/
+/** What his paws go on with, when he says only that he goes on. */
+const ON = /^((the|my|this|that|a|at|on|of|in|with|begun|open|half|whole|big|small|old|down) )*(tree|trunk|pine|cut|cutting|felling|chopping|tree trunk|cut (in|on|of) the (tree|trunk)|cutting (down )?(the |this )?(whole )?(tree|trunk)( down)?|chopping (down )?(the |this )?(tree|trunk)( down)?|felling (the |this )?(tree|trunk))$/
 
 export class Felling {
   #p: Paws
@@ -39,37 +47,42 @@ export class Felling {
   #of(t: { x: number; z: number }): Felled | undefined { return this.#s.woods?.find(f => f.x === t.x && f.z === t.z) }
   #put(f: Felled) {
     const s = this.#s, rest = (s.woods ?? []).filter(o => o.x !== f.x || o.z !== f.z)
-    // A cut that he left goes first, and then the tree that fell the longest time ago.
-    if (rest.length >= MOST) rest.splice(rest.indexOf([...rest].sort((a, b) => Number(isDown(a)) - Number(isDown(b)) || (a.down ?? a.at) - (b.down ?? b.at))[0]!), 1)
+    // Only what nobody misses goes from a long list: a cut that he left, and then a tree that is nearly as before and has nothing in its way. A stump never goes, because the whole tree would stand there at once.
+    if (rest.length >= MANY) { const left = rest.filter(o => !isDown(o)).sort((a, b) => a.at - b.at)[0] ?? rest.find(o => (o.up ?? 0) >= GROWN - 1 && !this.#taken(o)); if (left) rest.splice(rest.indexOf(left), 1) }
     s.woods = [...rest, f]; putFelled(s.woods)
   }
 
   /** undefined: he does not mean a whole tree. */
   attempt(t: Try): string | undefined {
-    const word = t.action.toLowerCase().trim().split(/\s+/)[0]!, said = `${t.action} ${t.things.join(' ')} ${t.on ?? ''} ${t.where ?? ''} ${t.idea ?? ''}`.toLowerCase().replace(/[^\p{L} ]+/gu, ' ')
-    if (word !== 'fell' && (!CUTS.test(word) || !/\b(trees?|trunk|pine)\b/.test(said))) return
-    const tree = treeNear(this.#s.x, this.#s.z), begun = tree && this.#of(tree)
-    if (word !== 'fell' && !(PART.test(said) ? ALL.test(said) : WHOLE.test(said)) && !(begun && !PART.test(said))) return
+    const word = t.action.toLowerCase().trim().split(/\s+/)[0]!, plain = (o = '') => o.toLowerCase().replace(/[^\p{L} ]+/gu, ' ').replace(/ +/g, ' ').trim()
+    if (!CUTS.test(word)) return
+    // What he cuts is something else: a log, a pole, grass.
+    if (t.things.some(o => { const k = parse(o)?.what; return k ? !stuff(k).tool : !TREE.test(plain(o)) && !/^(axe|knife|stone|edge|blade|paws?|claws?|hands?)$/.test(plain(o).split(' ').at(-1)!) })) return
+    const idea = plain(t.idea), at = [t.action, ...t.things, t.on, t.where].map(plain).filter(Boolean), said = [...at, idea], any = (r: RegExp) => said.some(o => r.test(o))
+    if (word !== 'fell' && (!any(TREE) || any(NOT))) return
+    const tree = treeNear(this.#s.x, this.#s.z), begun = tree && this.#of(tree), else_ = any(PART) || any(MARK) || namesIn(t.idea ?? '').length > 0 || (!!wished(t.idea ?? '')?.sure && !/\b(tree|trunk|pine|cut|cutting|deeper|through|wood|logs?|timber|fall|down)\b/.test(idea))
+    if (word !== 'fell' && !any(DOWN) && (else_ || !(any(WHOLE) || any(TRUNK) || begun))) return
     if (!tree) return this.#p.fail('cut', 'There is no tree within reach.', 0.05)
-    return this.#cut(tree, STRETCH)
+    return this.#cut(tree, STRETCH, t.things.map(o => parse(o)?.what))
   }
   goOn(name: string, hours: number): string | undefined {
-    const n = name.toLowerCase(), all = treesNear(this.#s.x, this.#s.z, 4)
-    if (n && !/\b(tree|trunk|cut|cutting|felling)\b/.test(n)) return
+    const n = name.toLowerCase().trim(), all = treesNear(this.#s.x, this.#s.z, 4)
+    if (n && !ON.test(n)) return
     const f = this.#s.woods?.filter(f => !isDown(f) && this.#far(f) < FAR).sort((a, b) => b.at - a.at)[0], tree = f && all.find(t => t.x === f.x && t.z === f.z)
     return tree && this.#cut(tree, Math.min(3, Math.max(0.25, hours)))
   }
 
   /** Hours of work with a good axe, for one who never did it. */
   #hours(t: Tree) { return t.model === 'olive' ? 2 + 1.6 * t.size : t.model === 'far' ? 2 + 5 * t.size : 1.2 + 0.32 * t.size }
-  #cut(tree: Tree, hours: number): string {
-    const p = this.#p, have = p.have(), axe = have['stone axe'] ? 'stone axe' : have['axe head'] ? 'axe head' : '', small = !axe && Object.keys(have).some(k => (stuff(k).sharp ?? 0) > 0), was = this.#of(tree)
+  #cut(tree: Tree, hours: number, named: (string | undefined)[] = []): string {
+    const p = this.#p, have = p.have(), axe = have['stone axe'] ? 'stone axe' : have['axe head'] ? 'axe head' : '', edges = Object.keys(have).filter(k => (stuff(k).sharp ?? 0) > 0).sort((a, b) => Number(named.includes(b)) - Number(named.includes(a)) || stuff(b).sharp! - stuff(a).sharp!), small = axe ? undefined : edges[0], was = this.#of(tree)
     p.body.face([tree.x, tree.z])
     if (tooBig(tree)) return p.fail('cut', `This tree is ${tree.model === 'great' ? 'much wider than you are long' : 'thicker than your arms reach'}. ${axe ? 'The axe takes thin chips from its skin, and under them the wood is hard and old. The tree does not feel it.' : 'It does not move.'}`, 0.2)
     if (was && isDown(was)) return p.fail('cut', 'The wood of this young tree is wet and tough. The axe sticks in it, and the tree only shakes.', 0.1)
-    if (!axe) return p.fail('cut', small ? 'You cut into the trunk, all round it. The cut gets as deep as your claws are long. Then the small stone sits in the wood and goes no deeper, and the tree stands as before.' : 'The tree does not move. There is a small pale mark on the bark, and your paw hurts.', small ? 0.4 : 0.2)
+    if (!axe) return p.fail('cut', small ? `You cut into the trunk, all round it. The cut gets as deep as your claws are long. Then the ${stuff(small).one} sits in the wood and goes no deeper, and the tree stands as before.` : 'The tree does not move. There is a small pale mark on the bark, and your paw hurts.', small ? 0.4 : 0.2)
     const no = this.#holds(tree) ?? (this.#way(tree) === undefined ? 'You look up along the trunk. On each side something of yours lies in the way, and the tree would come down on it.' : undefined)
     if (no) return p.fail('cut', no, 0.05)
+    if (!was && this.#full) return p.fail('cut', 'Stumps stand in many places where you have been with the axe. You look up into this tree and lower the axe.', 0.05)
     const all = this.#hours(tree) / (p.rate() * (axe === 'stone axe' ? 1 : 0.6)), from = was?.cut ?? 0, rest = (1 - from) * all, long = rest < hours * 1.25 ? rest : hours, to = rest <= long + 1e-6 ? 1 : from + long / all
     p.do('cut', long, { event: 'Cut at a tree', skill: 'crafting', much: 0.03, tree: { x: tree.x, z: tree.z, edge: tree.trunk + 0.32, from, to } })
     p.body.changed()
@@ -77,22 +90,38 @@ export class Felling {
   }
 
   /** Is there a tree within his reach that an axe brings down? */
-  can(): boolean { const t = treeNear(this.#s.x, this.#s.z); return !!t && !tooBig(t) && !this.#of(t) && !this.#holds(t) && this.#way(t) !== undefined }
+  can(): boolean { const t = treeNear(this.#s.x, this.#s.z); return !!t && !this.#full && !tooBig(t) && !this.#of(t) && !this.#holds(t) && this.#way(t) !== undefined }
+
+  /** Nothing in the longest list can go. */
+  get #full() { return (this.#s.woods?.length ?? 0) >= MOST }
+  /** Is something in the way of a tree that grows here? */
+  #taken(f: Felled) { const s = this.#s; return s.built.some(b => !b.held && distanceTo(b, f.x, f.z) < 1.2) || this.#far(f) < 1.8 || s.heaps.some(h => Math.hypot(h.x - f.x, h.z - f.z) < 0.9) }
 
   /** What stands or lives at this tree, so that it cannot come down. */
   #holds(tree: Tree): string | undefined {
     const s = this.#s, b = s.built.find(b => !b.held && distanceTo(b, tree.x, tree.z) < tree.trunk + 1.5)
     if (b) return `The ${called(b)} is at this tree. ${/s$/.test(called(b)) && !/ss$/.test(called(b)) ? 'They' : 'It'} would come down with it.`
-    if (s.wild.beasts?.nests.some(n => Math.hypot(n.tree[0] - tree.x, n.tree[1] - tree.z) < 0.1)) return 'High in this tree is a nest. The bird comes down at your head again and again, and you cannot lift the axe.'
-    if (squaresNear(tree.x, tree.z, 1).some(q => q.story?.kind === 'marks' && q.story.trail.some(([x, z]) => Math.hypot(x - tree.x, z - tree.z) < 0.1))) return 'Old cuts are in the bark of this tree, one over the other. The wood round them is dry and as hard as a stone, and the axe jumps back.'
+    const wild = s.wild.beasts, den = (kind: 'squirrel' | 'fox', r: number) => { const d = wild?.all[kind]?.den; return !!d && Math.hypot(d[0] - tree.x, d[1] - tree.z) < tree.trunk + r }
+    if (wild?.nests.some(n => Math.hypot(n.tree[0] - tree.x, n.tree[1] - tree.z) < 0.1)) return 'High in this tree is a nest. You lower the axe.'
+    if (den('squirrel', 0.6)) return 'Small claws have scratched the bark all the way up this tree. A squirrel lives in it. You lower the axe.'
+    if (den('fox', 0.9)) return 'There is a hole at the foot of this tree, and it smells strongly of fox. You lower the axe.'
+    if (squaresNear(tree.x, tree.z, 1).some(q => q.story?.kind === 'marks' && q.story.trail.some(([x, z]) => Math.hypot(x - tree.x, z - tree.z) < 0.1))) return 'Somebody cut signs into the bark of this tree, long ago. You lower the axe.'
   }
   /** The side of the tree where he stands. While he works, the place at the trunk where the window shows him. */
   #side(tree: Tree): number { const a = this.#s.activity, at = a.kind === 'try' && a.then.tree?.x === tree.x && a.then.tree.z === tree.z ? placeOf(this.#s) : undefined; return at ? at.turn + Math.PI : Math.atan2(this.#s.x - tree.x, this.#s.z - tree.z) }
   /** The side to which it falls: away from him, and more down the slope the steeper it is. Never on what he built. undefined: there is no free side. */
   #way(tree: Tree): number | undefined {
     const s = this.#s, off = this.#side(tree) + Math.PI, H = tall(tree), sx = ground(tree.x + 2, tree.z) - ground(tree.x - 2, tree.z), sz = ground(tree.x, tree.z + 2) - ground(tree.x, tree.z - 2), slope = Math.hypot(sx, sz) / 4, down = Math.atan2(-sx, -sz)
-    const mine = [...s.built.filter(b => !b.held).map(b => ({ x: b.x, z: b.z, r: 1.6 })), ...s.fires.filter(f => f.until > this.#now).map(f => ({ ...f, r: 0.6 })), ...s.heaps.map(h => ({ ...h, r: 0.4 }))].filter(o => Math.hypot(o.x - tree.x, o.z - tree.z) < H + 2)
-    const free = (a: number) => mine.every(o => { const x = o.x - tree.x, z = o.z - tree.z, on = x * Math.sin(a) + z * Math.cos(a), side = Math.abs(x * Math.cos(a) - z * Math.sin(a)); return on < -0.3 || on > H + 0.5 || side > o.r + 0.4 + 0.16 * on })
+    // Points on the ground that his things cover. The whole crown comes down, so it must miss each of them.
+    const points: Pt[] = [], homes = new Set<string>(), near = (o: { x: number; z: number }) => Math.hypot(o.x - tree.x, o.z - tree.z) < H + broad(tree, H / 2) + 4
+    for (const b of s.built) {
+      if (b.held || !near(b) || (b.site && homes.has(b.site))) continue
+      if (b.site) homes.add(b.site)
+      const [w, d] = halfOf(b), n = Math.ceil(w / 0.3), m = Math.ceil(d / 0.3)
+      for (let i = -n; i <= n; i++) for (let j = -m; j <= m; j++) points.push(outOf(b, (i / Math.max(1, n)) * w, (j / Math.max(1, m)) * d))
+    }
+    for (const o of [...s.fires.filter(f => f.until > this.#now), ...s.heaps]) if (near(o)) points.push([o.x, o.z])
+    const free = (a: number) => points.every(([px, pz]) => { const x = px - tree.x, z = pz - tree.z, on = x * Math.sin(a) + z * Math.cos(a), side = Math.abs(x * Math.cos(a) - z * Math.sin(a)); return on < 0 || on > H + 0.5 || side > broad(tree, on) + 0.5 })
     let best: number | undefined, most = -Infinity
     for (let i = 0; i < 24; i++) {
       const a = off + (i * Math.PI) / 12, away = Math.cos(a - off)
@@ -119,11 +148,19 @@ export class Felling {
     }
     const got = this.#wood(tree)
     this.#put({ x: tree.x, z: tree.z, cut: 1, at: now, way, down: now, up: 0 })
-    for (const [k, n] of Object.entries(got)) if (n) p.lay(k, n)
+    const [x, z] = this.#spot(tree), heap: Heap = { id: `h${++this.#s.made}`, x, z, has: {} }
+    for (const [k, n] of Object.entries(got)) if (n) p.lay(k, n, heap)
     this.#birds(tree)
     p.body.proud(16); p.body.enjoy('fell a tree', p.body.grown?.drives ? JOY.made : 15)
     p.news(`The trunk creaks and cracks. The tree leans over, slowly and then fast, and falls ${Math.cos(way - side) < -0.6 ? 'away from you' : 'beside you'} with a loud crash. The ground shakes, and leaves and dust fly up. A stump is left. You cut the tree to pieces, and its wood lies in a heap beside you.`.replace(tree.model === 'pine' ? 'leaves and dust' : '\0', 'needles and dust'))
     p.free('Cut down a tree')
+  }
+  /** Where its wood lies: free ground within his reach, so far from him that no log lies on his tail, and not at the stump. */
+  #spot(tree: Tree): Pt {
+    const s = this.#s, off = Math.atan2(tree.x - s.x, tree.z - s.z), here = ground(s.x, s.z)
+    const free = (x: number, z: number) => [[0, 0], [0.6, 0], [-0.6, 0], [0, 0.6], [0, -0.6]].every(([a, b]) => !blocked(x + a!, z + b!) && Math.abs(ground(x + a!, z + b!) - here) < 0.6) && Math.hypot(x - tree.x, z - tree.z) > tree.trunk + 0.9 && s.built.every(b => b.held || distanceTo(b, x, z) > 0.9) && s.heaps.every(h => Math.hypot(h.x - x, h.z - z) > 1) && s.fires.every(f => Math.hypot(f.x - x, f.z - z) > 1.3)
+    for (const d of [1.7, 2, 2.3, 1.5]) for (const a of [1.6, -1.6, 2, -2, 1.2, -1.2, 2.5, -2.5, 3.1]) { const p: Pt = [s.x + Math.sin(off + a) * d, s.z + Math.cos(off + a) * d]; if (free(...p)) return p }
+    return [s.x - Math.sin(off) * 1.3, s.z - Math.cos(off) * 1.3]
   }
   /** What is in it to carry. Branches and bark that he took before are not in it any more. */
   #wood(t: Tree): Have {
@@ -139,11 +176,11 @@ export class Felling {
     putFelled(s.woods)
     const due = s.woods?.filter(f => isDown(f) ? now - f.at > STEP_DAYS * DAY : now - f.at > 4 * STEP_DAYS * DAY)
     if (!due?.length) return
-    const cold = yearAt(now, s).snow > 0.2, taken = (f: Felled) => s.built.some(b => !b.held && distanceTo(b, f.x, f.z) < 1.2) || this.#far(f) < 1.8 || s.heaps.some(h => Math.hypot(h.x - f.x, h.z - f.z) < 0.9)
+    const cold = yearAt(now, s).snow > 0.2
     s.woods = s.woods!.flatMap(f => {
       if (!due.includes(f)) return [f]
       if (!isDown(f)) return [] // the bark closes over a cut that he left
-      if (cold || taken(f)) return [{ ...f, at: now - (STEP_DAYS - 1) * DAY }] // it looks again tomorrow
+      if (cold || this.#taken(f)) return [{ ...f, at: now - (STEP_DAYS - 1) * DAY }] // it looks again tomorrow
       const up = (f.up ?? 0) + 1
       return up >= GROWN ? [] : [{ ...f, up, at: now }]
     })

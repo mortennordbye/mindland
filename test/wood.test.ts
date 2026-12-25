@@ -83,3 +83,12 @@ test('plain words about wood get a true answer', t => {
   assert.match(shelf, /Nothing holds it up\. All the poles went into other parts of it\./)
   assert.doesNotMatch(says({ grass: 6 }, 'make', ['grass'], { idea: 'a hat' }).says, /do not know how/)
 })
+
+test('a boat of four logs or a star of sticks on the ground is no carving, and a hook of one stick is', t => {
+  const w = world(t)
+  for (const edge of [{}, { 'sharp stone': 1 }] as Have[]) {
+    const says = (action: string, things: string[], idea: string) => { w.state.heaps = []; w.state.built = []; w.state.activity = { kind: 'idle' }; heap(w, { pole: 8, log: 4, stick: 12, board: 6, ...edge }); return w.making.tries.attempt({ action, things, idea }) }, cuts = /^(The wood only gets a dent|Chips fall on your feet)/
+    for (const [a, th, idea] of [['build', '4 logs', 'a boat'], ['build', 'log', 'a raft'], ['make', '3 sticks', 'a star on the ground'], ['make', '4 sticks', 'a pattern'], ['make', 'sticks', 'a hook'], ['build', '2 logs', 'a bowl'], ['build', 'log', 'a boat']] as const) assert.doesNotMatch(says(a, [th], idea), cuts, `${a} ${th} ${idea}`)
+    for (const [a, th, idea] of [['make', 'stick', 'a hook'], ['make', '1 log', 'a bowl'], ['carve', 'stick', 'a hook'], ['cut', '1 log', 'a boat'], ['build', 'a pole', 'a flute']] as const) assert.match(says(a, [th], idea), cuts, `${a} ${th} ${idea}`)
+  }
+})

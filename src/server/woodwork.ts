@@ -14,7 +14,9 @@ import type { Try } from './trying.ts'
 type Paws = { body: Body; have: () => Have; do: (act: Action, hours: number, then: Then) => void; fail: (act: Action, says: string, hours: number) => string; left: (tree: Tree) => number; took: (tree: Tree) => void; gets: (got: Have) => string }
 /** Words for what paws do with wood, and words for the parts of a tree that they reach. */
 const BREAKS = /^(snap|break|crack|pull|tear|rip|bend|twist|pluck|split)$/, TAKES = /^(take|get|collect|gather|pick)$/, BRANCH = /\b(branch|branches|twigs?)\b/, BARK = /\bbark\b/
-const MAKES = /^(make|build|craft|construct|create|form|shape)$/, PIECES = /\b(pieces?|half|halves|parts?|firewood|kindling|wood|chips?|short|shorter|smaller|length)\b/, HOLLOW = /\b(bowl|cup|dish|plate|mug|pot|spoon)\b/
+const MAKES = /^(make|build|craft|construct|create|form|shape)$/, PIECES = /\b(pieces?|half|halves|parts?|firewood|kindling|wood|chips?|short|shorter|smaller|length)\b/, CARVED = /\b(hooks?|bowls?|cups?|dish|plates?|mugs?|spoons?|forks?|combs?|figures?|figurines?|statue|toys?|dolls?|whistles?|flutes?|pipes?|pegs?|pins?|needles?|buttons?|beads?|handles?|masks?|dice)$/, HOLLOW = /\b(bowl|cup|dish|plate|mug|pot|spoon)\b/
+/** One piece, and not "4 logs" or "sticks". */
+const single = (o: string) => { const k = parse(o); return !k || !!stuff(k.what).tool || (k.n <= 1 && !/s$/.test(o.trim())) }
 const AT_ONCE = 3 // sticks that come off at one go
 
 export class Woodwork {
@@ -38,7 +40,7 @@ export class Woodwork {
     const wood = has.length === 1 && ['stick', 'pole', 'log'].includes(has[0]!) ? has[0]! : undefined
     if (wood && bare && BREAKS.test(word) && word !== 'split' && !/\b(stones?|rock|axe|flint)\b/.test(at)) return this.#bends(wood)
     const thing = has.some(k => stuff(k).burns && stuff(k).stiff) && has.every(k => stuff(k).burns ? stuff(k).stiff : stuff(k).sharp) ? has.find(k => stuff(k).burns)! : undefined, want = wished(t.idea ?? ''), name = want?.sure ? want.name : HOLLOW.exec(idea)?.[0]
-    if (thing && name && !PIECES.test(name) && (actOf(word, t.idea ?? '', all) === 'cut' || (MAKES.test(word) && has.filter(k => stuff(k).burns).length === 1))) return edge ? this.#carves(thing, name) : this.#p.fail('cut', DENT, 0.1)
+    if (thing && name && !PIECES.test(name) && (MAKES.test(word) ? CARVED.test(name) && t.things.every(single) : actOf(word, t.idea ?? '', all) === 'cut')) return edge ? this.#carves(thing, name) : this.#p.fail('cut', DENT, 0.1)
     return this.#asMade(t, word, has, want?.sure === true, all)
   }
 

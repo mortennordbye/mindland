@@ -103,9 +103,11 @@ export function boxes(b: Built): Box[] {
 const away = (b: Built, x: number, z: number) => { const [u, v] = local(b, x, z); let best = Infinity; for (const [a, c, w, d] of boxes(b)) best = Math.min(best, Math.hypot(Math.max(0, Math.abs(u - a) - w / 2), Math.max(0, Math.abs(v - c) - d / 2))); return best }
 /** Metres from the edge of a thing, or of the home that a part belongs to. */
 export function distanceTo(b: Built, x: number, z: number): number {
-  const D = design(b.what), [u, v] = local(b, x, z)
-  return b.site ? Math.hypot(Math.max(0, Math.abs(u) - (D.part === 'house' ? HU : LOW.u)), Math.max(0, Math.abs(v) - (D.part === 'house' ? HV : 1))) : Math.hypot(Math.max(0, Math.abs(u) - D.w / 2), Math.max(0, Math.abs(v) - D.d / 2))
+  const [w, d] = halfOf(b), [u, v] = local(b, x, z)
+  return Math.hypot(Math.max(0, Math.abs(u) - w), Math.max(0, Math.abs(v) - d))
 }
+/** Half of the ground that it covers, to its side and to its front. A part of a home covers all of the home. */
+export function halfOf(b: Built): [number, number] { const D = design(b.what); return b.site ? (D.part === 'house' ? [HU, HV] : [LOW.u, 1]) : [D.w / 2, D.d / 2] }
 
 // ---- the bridge: a low arch over a stream
 

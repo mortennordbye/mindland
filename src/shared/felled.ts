@@ -33,6 +33,13 @@ export class Woods {
 /** How tall a tree of this kind and size is, in metres. */
 export const tall = (t: Pick<Tree, 'model' | 'size'>): number => (t.model === 'pine' ? t.size : t.model === 'far' ? 23 * t.size : t.model === 'great' ? 5.2 * t.size : 5.2 * t.size)
 
+/** How far its branches reach to each side at this height, in metres. When it lies, this is what it covers. */
+export function broad(t: Pick<Tree, 'model' | 'size' | 'trunk'>, high: number): number {
+  const k = high / tall(t)
+  if (t.model === 'pine') return k < 0.18 ? 0.3 : 0.3 + 0.29 * t.size * Math.max(0, 1 - k) ** 0.8
+  return k < 0.1 ? t.trunk : (t.model === 'far' ? 11.5 : 2.6) * t.size
+}
+
 /** How it falls: seconds until it lies, and how long the whole tree lies there before only the wood in a heap is left of it. */
 export const FALLS = 3.2, LIES = 45
 /** How far it leans at a moment, 0 to 1. First it goes slowly, then fast, and at the end it jumps a little. */

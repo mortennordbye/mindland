@@ -9,14 +9,16 @@ import { outside } from '../src/server/window.ts'
 import { upgrade } from '../src/server/upgrade.ts'
 import { World } from '../src/server/world.ts'
 import { animalSpots, BIRDS, birdAt, treeUnder } from '../src/shared/animals.ts'
+import type { Beast } from '../src/shared/beasts.ts'
 import { DAY, HOUR } from '../src/shared/clock.ts'
-import { FALLS, fallen, GROWN, share, STEP_DAYS, type Felled } from '../src/shared/felled.ts'
+import { broad, FALLS, fallen, GROWN, share, STEP_DAYS, tall, type Felled } from '../src/shared/felled.ts'
 import { BANNED } from '../src/shared/grow.ts'
 import { asMade, blocked, connected, felledAt, findPath, land, putFelled, treesNear, type Tree } from '../src/shared/land.ts'
-import { exposure, treeNear, walkable } from '../src/shared/made.ts'
+import { distanceTo, exposure, treeNear, walkable } from '../src/shared/made.ts'
 import { amountAt, sourcesNear } from '../src/shared/nature.ts'
 import { allSeen } from '../src/shared/seen.ts'
 import type { View } from '../src/shared/state.ts'
+import { squaresNear } from '../src/shared/stories.ts'
 import { terrain } from '../src/shared/terrain.ts'
 import { atWork } from '../src/shared/work.ts'
 import { doing, progress } from '../src/web/words.ts'
@@ -37,6 +39,7 @@ function world(t: TestContext, tree: Tree, dir = newDir(t)) {
 }
 const told: string[] = []
 function tries(w: World, t: { action: string; things?: string[]; on?: string; idea?: string }): string { well(w); const says = w.making.tries.attempt({ things: [], ...t }); told.push(says); return says }
+const treeNow = (w: World) => { const { x, z } = w.state; return TREES.filter(o => Math.hypot(o.x - x, o.z - z) < o.trunk + 2).sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0] }
 /** He goes on until the tree is down. Gives the hours of work, and all that he read. */
 function fells(t: TestContext, w: World): { hours: number; read: string[] } {
   const read = [tries(w, { action: 'fell', things: ['stone axe'], on: 'the tree' })], from = w.now()
@@ -44,7 +47,7 @@ function fells(t: TestContext, w: World): { hours: number; read: string[] } {
   for (let i = 0; i < 12; i++) {
     const a = w.state.activity as { start: number; until: number }; hours += (a.until - a.start) / HOUR
     settle(t, w); read.push(...w.state.news); w.state.news = []
-    if (w.state.woods?.at(-1)?.down) break
+    if (w.state.woods?.some(f => f.down && f.x === treeNow(w)?.x)) break
     well(w); read.push(w.making.tries.goOn('', 2))
   }
   assert(w.now() > from); told.push(...read)
@@ -100,17 +103,49 @@ test('without a good edge, at a great tree, and where something of his is, the t
   no({}, /^The tree does not move/); no({ stone: 1 }, /^The tree does not move/); no({ 'sharp stone': 1 }, /goes no deeper, and the tree stands as before/)
   const swing = thing(w, 'swing', { x: OLIVE.x + 1, z: OLIVE.z, turn: 0 }); no({ 'stone axe': 1 }, /^The swing is at this tree\. It would come down with it\.$/); w.state.built = w.state.built.filter(b => b !== swing)
   // The nest of the magpie.
-  const nests = w.state.wild.beasts!.nests; w.state.wild.beasts!.nests = [{ x: OLIVE.x, y: 3, z: OLIVE.z, tree: [OLIVE.x, OLIVE.z], has: [] }]; no({ 'stone axe': 1 }, /^High in this tree is a nest/); w.state.wild.beasts!.nests = nests
+  const nests = w.state.wild.beasts!.nests; w.state.wild.beasts!.nests = [{ x: OLIVE.x, y: 3, z: OLIVE.z, tree: [OLIVE.x, OLIVE.z], has: [] }]; no({ 'stone axe': 1 }, /^High in this tree is a nest\. You lower the axe\.$/); w.state.wild.beasts!.nests = nests
   // Things of his all round, some steps away.
   const ring = Array.from({ length: 24 }, (_, i) => thing(w, 'table', { x: OLIVE.x + Math.sin(i * 0.2618) * 3.4, z: OLIVE.z + Math.cos(i * 0.2618) * 3.4, turn: 0 })); no({ 'stone axe': 1 }, /^You look up along the trunk\. On each side something of yours/); w.state.built = w.state.built.filter(b => !ring.includes(b))
   const [x, z] = beside(GREAT)!; Object.assign(w.state, { x, z }); no({ 'stone axe': 1 }, /^This tree is much wider than you are long\. The axe takes thin chips/)
 })
 
+/** His sentences: what he does, with what, on what, where, and what for. */
+type Says = [action: string, things: string[], on?: string, idea?: string, where?: string]
+const FELLS: Says[] = [
+  ['fell', [], 'the tree'], ['fell', ['stone axe'], 'the tree'], ['fell', ['the tree']], ['fell', ['stone axe'], 'the tree', 'logs for my house'], ['cut', ['stone axe'], 'the tree', 'cut down the whole tree'], ['cut', ['the tree'], undefined, 'cut it down'],
+  ['chop', ['stone axe'], 'the trunk'], ['chop', ['stone axe'], 'the trunk', 'logs for my house'], ['chop', ['the whole tree']], ['chop down', ['the tree']], ['cut down', [], 'the tree'], ['cut', ['stone axe'], 'the tree', 'bring the tree down'], ['hack', ['axe'], 'the trunk of the tree', 'until the tree falls'],
+  ['hew', ['1 stone axe'], 'trunk'], ['cut', ['stone axe'], 'the tree', 'cut through the trunk'], ['cut', ['stone axe'], 'the tree', 'I want the tree to fall, for poles and bark'], ['saw', ['stone axe'], 'the trunk of the tree'], ['cut', ['stone axe'], 'the small tree', 'take this tree down'], ['chop', ['stone axe', 'tree'], undefined, 'chop down a tree for wood'],
+  ['cut', ['stone axe'], 'the base of the trunk', 'the tree comes down'], ['fell', ['stone axe'], 'the tree', 'boards and firewood'], ['cut', ['stone axe'], 'the whole tree'],
+]
+const OTHER: Says[] = [
+  ['make', ['grass'], undefined, 'a soft place at the trunk of the tree'], ['split', ['log'], undefined, 'split the tree trunk into boards'], ['split', ['log'], 'the trunk', 'boards'], ['get', ['ball'], undefined, 'get it down from the tree'], ['make', ['fern'], undefined, 'a bed beside the trunk'], ['use', ['grass'], 'the trunk', 'sit down against the tree'],
+  ['make', ['grass'], undefined, 'a bed', 'beside the tree'], ['hit', ['stone'], 'the trunk', 'make a drum sound'], ['cut', ['stone axe'], 'the trunk', 'carve my mark'], ['make', ['boards', 'vine'], undefined, 'a ladder against the trunk of the tree'], ['cut', ['log'], 'the trunk of the tree', 'boards'], ['chop', ['2 logs'], undefined, 'firewood', 'under the tree'],
+  ['cut', ['stone axe'], 'the tree', 'branches'], ['cut', ['stone axe'], 'the trunk', 'bark'], ['cut', ['stone axe'], 'the tree', 'cut down some branches of the tree'], ['cut', ['stone axe'], undefined, "the tree's branches"], ['cut', ['stone axe'], 'the tree', 'a branch from the whole tree'], ['cut', ['stone axe', 'pole'], 'the trunk', 'a point'],
+  ['hit', ['stone axe'], 'the tree', 'the birds fly up'], ['try', ['stone axe'], 'the trunk', 'how hard it is'], ['tie', ['rope'], 'the trunk of the tree', 'a line to hang things on'], ['lean', ['10 sticks'], 'the trunk', 'a shelter'], ['cut', ['reeds'], undefined, 'cut down the reeds by the tree'], ['cut', ['stone axe'], undefined, 'cut down the grass at the tree'],
+  ['cut', ['stone axe'], 'the tree', 'steps in the trunk to climb up'], ['cut', ['stone axe'], 'the trunk', 'a hole for my things'], ['take', ['bark'], 'the trunk'], ['dig', ['digging stick'], 'the trunk', 'roots'], ['swing', ['stone axe'], undefined, 'a dance round the trunk'], ['break', ['stick'], 'the trunk', 'two halves'], ['cut', ['stone axe'], 'the tree', 'resin'], ['hang', ['rope'], 'the tree', 'let it come down'],
+  ['cut', ['stone axe'], 'the tree', 'a name in the trunk'], ['cut', ['stone axe'], 'the fallen tree', 'a log'], ['knock', ['stone'], 'the tree', 'nuts'], ['cut', ['vines'], 'the tree', 'take them down'], ['make', ['stone axe'], 'the trunk', 'my mark'],
+]
+const go = (w: World, [action, things, on, idea, where]: Says) => { w.state.heaps = []; w.state.built = []; w.state.trees = {}; heap(w, { 'stone axe': 1, pole: 6, vine: 3, log: 2, board: 4, grass: 8, fern: 8, reed: 8, stone: 4, stick: 12, rope: 1, 'digging stick': 1 }); const says = tries(w, { action, things, ...(on && { on }), ...(idea && { idea }), ...(where && { where }) }), a = w.state.activity; return { says, fells: a.kind === 'try' && !!a.then.tree } }
+
+test('only a cutting word that means the whole tree fells it, and with a cut that is open nothing else goes on with it', t => {
+  const w = world(t, OLIVE), open: Felled[] = [{ x: OLIVE.x, z: OLIVE.z, cut: 0.3, at: w.now(), way: 0, side: 0 }]
+  assert(FELLS.length + OTHER.length >= 40)
+  const wrong = [undefined, open].flatMap(woods => [...FELLS.map(o => [o, true] as const), ...OTHER.map(o => [o, false] as const)].filter(([o, is]) => { if (woods) w.state.woods = woods; else delete w.state.woods; const r = go(w, o); return r.fells !== is || (!is && /your paw hurts|sits in the wood/.test(r.says)) }).map(([o, is]) => `${woods ? 'open cut' : 'whole tree'}, ${is ? 'should fell' : 'should not'}: ${JSON.stringify(o)}`))
+  assert.deepEqual(wrong, [])
+  // With an open cut the plain words are enough.
+  for (const o of [['cut', ['stone axe'], 'the tree'], ['chop', ['stone axe'], 'the tree', 'deeper']] as Says[]) { w.state.woods = open; assert(go(w, o).fells, JSON.stringify(o)) }
+  // The same without any edge: what is not felling never hurts his paw.
+  delete w.state.woods; for (const [action, things, on, idea] of OTHER.filter(o => !o[1].includes('stone axe') && /^(make|use|get|split|tie|lean)$/.test(o[0]))) { w.state.heaps = []; heap(w, { grass: 8, fern: 8, log: 2 }); assert.doesNotMatch(tries(w, { action, things, ...(on && { on }), ...(idea && { idea }) }), /pale mark/) }
+  // "Go on" with something else.
+  w.state.woods = open; w.state.built = []; w.state.heaps = []; heap(w, { 'stone axe': 1 })
+  for (const [name, is] of [['', true], ['the tree', true], ['cutting down the tree', true], ['the trunk', true], ['the cut', true], ['the tree house', false], ['the cut stone', false], ['the log', false]] as const) { well(w); w.making.tries.goOn(name, 2); const a = w.state.activity; assert.equal(a.kind === 'try' && !!a.then.tree, is, name) }
+})
+
 test('something that he builds at the tree between two goes keeps it up, and it falls to a free side', t => {
   const w = world(t, OLIVE); heap(w, { 'stone axe': 1 }); tries(w, { action: 'fell', on: 'the tree' }); settle(t, w); well(w); w.state.news = []
   // One side is free: behind the tree on his left.
-  const off = Math.atan2(OLIVE.x - w.state.x, OLIVE.z - w.state.z); thing(w, 'table', { x: OLIVE.x + Math.sin(off) * 3, z: OLIVE.z + Math.cos(off) * 3, turn: 0 })
-  fells(t, w); const f = w.state.woods![0]!; assert(f.down); assert(Math.abs(Math.sin(f.way - off)) > 0.4, 'not on the table')
+  const off = Math.atan2(OLIVE.x - w.state.x, OLIVE.z - w.state.z); thing(w, 'table', { x: OLIVE.x + Math.sin(off + 0.8) * 4, z: OLIVE.z + Math.cos(off + 0.8) * 4, turn: 0 })
+  fells(t, w); const f = w.state.woods![0]!; assert(f.down); assert(Math.sin(f.way - off) < -0.1, 'not on the table')
   assert(w.state.built.some(b => b.what === 'table'))
 })
 
@@ -142,6 +177,54 @@ test('a young tree grows there over many of his days, and at the end it is the t
   assert(days > (GROWN - 1) * STEP_DAYS && days < 200, `${days} days`); assert(seen > 10); assert.deepEqual(treesNear(OLIVE.x, OLIVE.z, 0.1), [OLIVE]); assert(!('woods' in w.state)); assert.equal(felledAt(OLIVE), undefined)
   // Where he built something meanwhile it does not grow into it.
   w.state.woods = [{ x: OLIVE.x, z: OLIVE.z, cut: 1, at: w.now(), way: 0, down: w.now(), up: 1 }]; thing(w, 'table', { x: OLIVE.x + 0.6, z: OLIVE.z, turn: 0 }); for (let i = 0; i < 60; i++) on(1); assert.equal(w.state.woods[0]!.up, 1)
+})
+
+test('no stump goes from a long list, so no whole tree stands there at once, also inside his home', t => {
+  const w = world(t, OLIVE), many = (n: number, up = 0): Felled[] => Array.from({ length: n }, (_, i) => ({ x: 9000 + i, z: 0, cut: 1, at: w.now() + i, way: 0, down: w.now() - 1e6 + i, up }))
+  const first = TREES.find(o => o.model === 'olive' && o !== OLIVE)!; w.state.woods = [{ ...many(1)[0]!, x: first.x, z: first.z }, ...many(59)]; heap(w, { 'stone axe': 1 }); fells(t, w)
+  assert.equal(w.state.woods.length, 61); assert.equal(treesNear(first.x, first.z, 0.1).length, 0)
+  // A tree that is nearly as before may go, but not where a thing of his stands.
+  const o = many(60, GROWN - 1); w.state.woods = o; putFelled(o); w.state.built = []; thing(w, 'table', { x: 9000, z: 0.5, turn: 0 }); w.state.heaps = []; heap(w, { 'stone axe': 1 }); fells(t, w)
+  assert.equal(w.state.woods.length, 60); assert(w.state.woods.some(f => f.x === 9000)); assert(!w.state.woods.some(f => f.x === 9002), 'the first one with nothing beside it')
+  // The longest list: he does not begin another one.
+  w.state.woods = many(240); putFelled(w.state.woods); w.state.heaps = []; heap(w, { 'stone axe': 1 }); assert.match(tries(w, { action: 'fell', on: 'the tree' }), /^Stumps stand in many places/); assert.equal(w.state.activity.kind === 'try' && !!w.state.activity.then.tree, false); settle(t, w); assert.equal(w.state.woods.length, 240)
+})
+
+test('no part of the crown comes down on his house, and he stands free', t => {
+  const w = world(t, OLIVE); let down = 0, up = 0
+  for (const o of TREES.filter(o => o.model !== 'great' && !(o.model === 'far' && o.size > 0.75) && beside(o)).slice(0, 40)) for (const far of [0.6, 3]) {
+    const [x, z] = beside(o)!, a = Math.atan2(o.x - x, o.z - z), H = tall(o), c = [o.x + Math.sin(a) * (H * 0.6 + far), o.z + Math.cos(a) * (H * 0.6 + far)] as const
+    w.state.woods = []; w.state.used = {}; putFelled(); w.state.built = []; w.state.heaps = []; w.state.carry = {}; Object.assign(w.state, { x, z }); heap(w, { 'stone axe': 1 })
+    const f = thing(w, 'floor', { x: c[0], z: c[1], turn: a }, { site: 's1' }); if (distanceTo(f, o.x, o.z) < 2.2) continue
+    w.state.activity = { kind: 'idle' }; w.making.tries.attempt({ action: 'fell', things: [], on: 'the tree' }); for (let i = 0; i < 9 && !w.state.woods?.at(0)?.down; i++) { settle(t, w); well(w); if (!w.state.woods?.at(0)?.down) w.making.tries.goOn('', 2) }
+    const g = w.state.woods?.[0]; if (!g?.down) { up++; continue } down++
+    for (let r = 0.2; r <= H; r += 0.3) for (let k = -1; k <= 1; k += 0.1) { const b = broad(o, r) * k; assert(distanceTo(f, o.x + Math.sin(g.way) * r + Math.cos(g.way) * b, o.z + Math.cos(g.way) * r - Math.sin(g.way) * b) > 0, `${o.model} ${o.size}, ${r} ${b}`) }
+  }
+  assert(down > 15, `${down} down, ${up} stay`)
+})
+
+test('he reads the name of the edge that he has, and only what is true of the tree', t => {
+  const w = world(t, OLIVE), says = (has: Record<string, number>, things: string[] = []) => { w.state.heaps = []; w.state.carry = {}; heap(w, has); const o = tries(w, { action: 'fell', things, on: 'the tree' }); return o }
+  assert.match(says({ 'old knife': 1 }), /Then the old knife sits in the wood/); assert.match(says({ 'sharp stone': 1 }), /Then the sharp stone sits in the wood/); assert.match(says({ 'sharp stone': 1, 'old knife': 1 }, ['sharp stone']), /Then the sharp stone sits/)
+  // The dens of the squirrel and the fox, and a tree with old signs: the same axe still takes its branches.
+  const lives = (kind: 'squirrel' | 'fox', d: number) => { w.state.wild.beasts!.all = { [kind]: { den: [OLIVE.x + OLIVE.trunk + d, OLIVE.z] } as Beast } }
+  lives('squirrel', 0.35); assert.match(says({ 'stone axe': 1 }), /^Small claws .+ A squirrel lives in it\. You lower the axe\.$/); assert(!w.state.woods)
+  lives('fox', 0.7); assert.match(says({ 'stone axe': 1 }), /smells strongly of fox\. You lower the axe\.$/); lives('fox', 30); assert.match(says({ 'stone axe': 1 }), /^You hit the trunk/); w.state.wild.beasts!.all = {}; well(w); delete w.state.woods
+  const q = squaresNear(...LAND.at, 900).find(q => q.story?.kind === 'marks')!, [mx, mz] = (q.story as { trail: [number, number][] }).trail[0]!, marked = treesNear(mx, mz, 0.2)[0]!, [x, z] = [0, 1, 2, 3, 4, 5, 6, 7].map(i => [marked.x + Math.sin(i * 0.785) * (marked.trunk + 0.4), marked.z + Math.cos(i * 0.785) * (marked.trunk + 0.4)] as const).find(p => !blocked(...p))!
+  Object.assign(w.state, { x, z }); assert.equal(says({ 'stone axe': 1 }), 'Somebody cut signs into the bark of this tree, long ago. You lower the axe.')
+})
+
+test('the wood lies on free ground, not on his tail, and he reaches it', t => {
+  const w = world(t, OLIVE)
+  for (const o of TREES.filter(o => (o.model === 'olive' || o.model === 'pine') && beside(o)).slice(0, 25)) {
+    const [x, z] = beside(o)!; w.state.woods = []; w.state.used = {}; putFelled(); w.state.heaps = []; w.state.carry = {}; Object.assign(w.state, { x, z }); heap(w, { 'stone axe': 1 }); well(w)
+    if (w.making.tries.attempt({ action: 'fell', things: [], on: 'the tree' }).startsWith('You hit')) { for (let i = 0; i < 9 && !w.state.woods?.at(0)?.down; i++) { settle(t, w); well(w); if (!w.state.woods?.at(0)?.down) w.making.tries.goOn('', 2) } } else continue
+    const h = w.state.heaps.filter(h => h.has.log); assert.equal(h.length, 1); const d = Math.hypot(h[0]!.x - w.state.x, h[0]!.z - w.state.z); assert(d > 1.25 && d < 2.4, `${d}`); assert(!blocked(h[0]!.x, h[0]!.z)); assert(w.making.tries.have().log! >= 2)
+  }
+})
+
+test('each page that opens the land for itself also takes the felled trees', () => {
+  for (const f of ['admin', 'hand']) for (const line of readFileSync(new URL(`../src/web/${f}.ts`, import.meta.url), 'utf8').split('\n').filter(l => l.includes('openLand(') )) assert.match(line, /openLand\(([\w.]+)\.land\); putFelled\(\1\.woods\)/)
 })
 
 test('the list stays short, it is saved, an older life loads without it, and a window gets it', t => {
