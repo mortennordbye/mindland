@@ -353,6 +353,19 @@ test('grass that he lays on a thin bed makes it thicker', t => {
   assert(now.mix.soft!.has >= 3, 'the grass is in the bed'); assert(now.left < 0.33); assert.equal(w.state.heaps.length, 0)
 })
 
+test('he weaves on the mat that he began, and says no more than its name: it goes on with the mat', t => {
+  const mat = (w: World) => w.state.built.find(b => b.name === 'mat of long grass')!, count = (w: World) => [...Object.entries(w.state.carry), ...w.state.heaps.flatMap(h => Object.entries(h.has))].map(([k, b]) => `${b.n} ${k}`).sort()
+  const start = () => { const w = world(t, { grass: 12 }); w.making.tries.attempt({ action: 'weave', things: ['3 bunches of long grass'], idea: 'a warm mat to lie on' }); settle(t, w); assert(mat(w).left > 0); assert.deepEqual(count(w), ['9 grass']); return w }
+  for (const more of [{ on: 'mat of long grass' }, { on: 'the mat' }, { where: 'here', on: 'my mat of long grass', idea: 'so it is thick and soft' }, { on: 'mat of long grass', idea: 'the mat' }]) {
+    const w = start(), was = mat(w); w.making.tries.attempt({ action: 'weave', things: ['3 bunches of long grass'], ...more }); settle(t, w)
+    assert.deepEqual(count(w), ['6 grass'], JSON.stringify(more)); assert(mat(w).mix.soft!.has > was.mix.soft!.has && mat(w).left < was.left); w.stop(); t.mock.timers.reset()
+  }
+  // With two that he began, it is the one that he names. And when he names something else, he gets that.
+  const w = start(), was = structuredClone(mat(w)), other = thing(w, 'bed of leaves', { x: w.state.x + 0.4, z: w.state.z, turn: 0 }, { name: 'nest by the pine', left: 0.3, mix: { soft: { of: 'leaves', n: 1, has: 1, need: 6, fit: 0.9 } } })
+  w.making.tries.attempt({ action: 'weave', things: ['3 bunches of long grass'], on: 'nest by the pine' }); settle(t, w); assert(w.state.built.find(b => b.id === other.id)!.mix.soft!.has > 1); assert.deepEqual(mat(w).mix, was.mix)
+  w.making.tries.attempt({ action: 'weave', things: ['3 bunches of long grass'], on: 'mat of long grass', idea: 'a rope' }); settle(t, w); assert(count(w).includes('1 rope'), `${count(w)}`)
+})
+
 test('a roof of leaves becomes close when he lays better stuff over it', t => {
   const w = world(t, { reed: 10 }), h = shelter(w), roof = () => w.state.built.find(b => b.what === 'cover')!
   w.state.built = w.state.built.map(b => (b.what === 'cover' ? { ...b, side: '', mix: { cover: { of: 'leaves', n: 12, has: 12, need: 12, fit: 0.3 } } } : b))

@@ -2,7 +2,7 @@ import { quench } from './hand.ts'
 import { Digging } from './digging.ts'
 import { connected, waterNear, type Pt } from '../shared/land.ts'
 import { DAY, HOUR } from '../shared/clock.ts'
-import { actOf, bedSides, fill, form, fuelIn, fuelOf, goodness, groupIn, list, meant, missing, namesIn, noneOf, nothing, NOTHING, nothingNew, parse, partsOf, plainOf, share, some, spark, STEADY, stuff, STUFF, stuffIn, takes, toDry, type Action, type FormName, type Have, type Mix, type Side, type Skill } from '../shared/craft.ts'
+import { FORMS, actOf, bedSides, fill, form, fuelIn, fuelOf, goodness, groupIn, list, meant, missing, namesIn, noneOf, nothing, NOTHING, nothingNew, parse, partsOf, plainOf, share, some, spark, STEADY, stuff, STUFF, stuffIn, takes, toDry, type Action, type FormName, type Have, type Mix, type Side, type Skill } from '../shared/craft.ts'
 import { cook, CROPS, design, distanceTo, done, exposure, FOOD, hash, homeAt, homesOf, inPot, MOST_BUILT, outOf, partOf, placeFor, placesOf, siteFor, treeNear, walkable, type Batch, type Built, type Crop, type Food, type Goods, type Heap, type Home } from '../shared/made.ts'
 import { amountAt, grubsNear, inSeason, MATERIALS, sourcesNear, take as takeFrom, type Material } from '../shared/nature.ts'
 import { isLandmark, namePlace, knownPlaces, knownSource, KNOWS, placeCalled } from '../shared/seen.ts'
@@ -593,6 +593,8 @@ export class Trying {
       water: !!waterNear(s.x, s.z, REACH), tree: !!treeNear(s.x, s.z),
     }
     const what = meant(act, have, idea, on, near), guess = !what || (what === meant(act, have, '', on, near) && (what !== 'figure' || Object.keys(have).length > 1)) // his words led to no form: only the act and the stuff did
+    const goesOn = guess && t.on ? this.#begun(t.on, act, have, idea) : undefined
+    if (goesOn) return this.#build(goesOn, act, have, on, idea)
     const says = this.#sides(act, have, on, idea) ?? this.#onShelter(act, have, on, idea) ?? this.#pile(act, have, idea) ?? (guess ? this.own.makes(act, have, idea, open, true) : undefined) ?? this.#special(act, have, on, idea, open)
     if (says !== undefined) return says
     if (!what) {
@@ -605,6 +607,13 @@ export class Trying {
     const f = form(what), short = guess && this.#b.grown?.book && !/tree/.test(on) && fill(f, have).short, other = short ? this.#nature(act, have, `${on} ${idea}`, this.#without(what, short, have)) : undefined // the act made him think of a form, and this stuff is not for it
     if (other !== undefined) return other
     return f.good ? this.#good(what, act, have) : this.#build(what, act, have, on, idea)
+  }
+
+  /** He works on a thing that he began, and calls it by its name: "weave the grass on the mat". The same act and stuff could become something else, but this is what he means. */
+  #begun(on: string, act: Action, have: Have, idea: string): FormName | undefined {
+    const b = this.#thing(on, b => b.left > 0 && !isOwn(b) && !b.site && b.what in FORMS), f = b && form(b.what as FormName)
+    if (!f || !f.by.includes(act) || bedSides(idea, on) || namesIn(idea).some(o => o.first) || !Object.keys(have).some(k => Object.values(f.roles).some(r => !r.stays && r.is(stuff(k)) > 0))) return
+    return b.what as FormName
   }
 
   /** What lies or grows within reach, but he has not taken it. He sees it, so "you have none" alone would sound false. */
@@ -851,7 +860,8 @@ export class Trying {
     const sides: Side[] = what === 'post' ? ['front left', 'front right', 'back right', 'back left'] : what === 'wall' ? ['back', 'left', 'right', 'front'] : what === 'roof' ? ['left', 'right'] : ['']
     const home = f.part && this.#home(f.part), said = sides.find(d => d && d.split(' ').every(w => words.includes(` ${w} `) || words.includes(`${w} `)))
     // What is begun already goes on.
-    let old = f.part ? undefined : s.built.find(b => b.what === what && !b.held && b.left > 0 && distanceTo(b, s.x, s.z) < 2)
+    const open = f.part ? [] : s.built.filter(b => b.what === what && !b.held && b.left > 0 && distanceTo(b, s.x, s.z) < 2)
+    let old = open.find(b => words.includes(` ${called(b).toLowerCase()} `)) ?? open.at(0)
     const lies = what === 'bed of leaves' && !old && s.built.find(b => b.what === what && !b.held && distanceTo(b, s.x, s.z) < 1.2)
     if (lies) return lies.wear > 0.1 ? this.goOn(called(lies)) : this.#fail(act, `The ${called(lies)} that lies here is as thick as it gets. More does not make it softer, and you keep it.`, {}, 0.05)
     // One who walked away thinks that he is still at his house. A new hole here would be another house, so he sees first where the old one stands.
