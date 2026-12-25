@@ -40,7 +40,7 @@
   "src/server/wishes.ts #f": "{ next: number; wishes: Wish[] }",
   "src/server/wishes.ts Each": "'morning' | 'midday' | 'afternoon' | 'evening' | 'night' | 'day'",
   "src/server/wishes.ts PlanStep": "{ text: string; done?: true; gone?: true; why?: string }",
-  "src/server/wishes.ts Wish": "{ id: number; at: number; text: string; when: string; due: number | null; is: 'open' | 'done' | 'dropped'; ended: number | null; met: number; plan?: PlanStep[]; works?: true; moved?: number; found?: string[]; why?: string; each?: Each; came?: number; missed?: number; }",
+  "src/server/wishes.ts Wish": "{ id: number; at: number; text: string; when: string; due: number | null; is: 'open' | 'done' | 'dropped'; ended: number | null; met: number; plan?: PlanStep[]; works?: true; moved?: number; found?: string[]; learned?: { at: number; text: string }; why?: string; each?: Each; came?: number; missed?: number; }",
   "src/shared/age.ts Died": "{ at: number; why: string; grave: [number, number] }",
   "src/shared/animals.ts Hog": "{ path: Pt[]; start: number; pace: number; then: Exclude<HogDoes, 'walk'>; until: number; trust: number; gained: number; day: number; name: string | null; met: boolean; }",
   "src/shared/animals.ts HogDoes": "'walk' | 'sniff' | 'eat' | 'drink' | 'look' | 'sit' | 'ball' | 'den'",

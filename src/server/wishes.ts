@@ -22,6 +22,7 @@ export type Wish = {
   // Only with his drive:
   moved?: number // the time of his life when something last came of the plan: it was made or changed, he worked on it, or a step was over
   found?: string[] // what he found out while he worked on it, the newest last
+  learned?: { at: number; text: string } // the newest of what he found out and of his own words for a step that is over. at: the time of his life
   why?: string // his words when it ended
   // Only with "needs":
   each?: Each // it comes on each day at this time. due is then always the next time
@@ -43,13 +44,22 @@ const MORE: typeof BODY = [['clean', /\b(wash\w*|clean\w*|bath\w*)\b/i], ['toile
 const LONG = 300, AGAIN = 6 * HOUR
 const ENDED = 60 // so many that are over stay in this file
 export const UNTOUCHED = 3 * DAY // after so long without anything done for it, a plan is no longer before him in each thought
-const FOUND = 3, SHORT = 110
+const FOUND = 3
+export const SHORT = 110
 /** A short piece of a text: whole sentences when they fit, else whole words. */
 export function brief(text: string, most = SHORT): string {
   const t = text.replace(/\s+/g, ' ').trim()
   if (t.length <= most) return t
   const cut = t.slice(0, most + 1), end = Math.max(...['. ', '! ', '? '].map(e => cut.lastIndexOf(e)))
   return end > 20 ? cut.slice(0, end + 1) : `${cut.slice(0, cut.lastIndexOf(' ')).replace(/[\s,;:]+$/, '')} ...`
+}
+/** The end of a text: as many of its last whole sentences as fit, for what he found out comes last. When one is too long, the last one that is not. */
+export function ending(text: string, most = SHORT): string {
+  const t = text.replace(/\s+/g, ' ').trim(), all = t.length <= most ? [t] : (t.match(/.+?(?:[.!?]+(?= |$)|$)/g) ?? []).map(s => s.trim()), last = all.findLastIndex(s => s.length <= most)
+  if (last < 0) return brief(all.at(-1)!, most)
+  let out = all[last]!
+  for (let i = last - 1; i >= 0 && all[i]!.length + 1 + out.length <= most; i--) out = `${all[i]} ${out}`
+  return out
 }
 const stop = (t: string) => t.replace(/[\s.]+$/, '')
 
@@ -173,7 +183,8 @@ export class Wishes {
   /** These steps are done, he says. The numbers are the ones that he sees. It gives the steps that were not done before. how: with his drive he can also give a step up, and say why. */
   stepsDone(w: Wish, numbers: readonly number[], how?: { lived: number; gone?: boolean; why?: string }): PlanStep[] {
     const now = (w.plan ?? []).filter((s, i) => !s.done && !(how?.gone && s.gone) && numbers.includes(i + 1))
-    for (const s of now) { if (how?.gone) s.gone = true; else { s.done = true; delete s.gone } if (how?.why) s.why = brief(how.why) }
+    for (const s of now) { if (how?.gone) s.gone = true; else { s.done = true; delete s.gone } if (how?.why) s.why = ending(how.why) }
+    if (how?.why && now.length) w.learned = { at: how.lived, text: ending(how.why) }
     if (how && now.length) w.moved = how.lived
     if (w.plan) this.#works(w)
     this.#save()
@@ -183,7 +194,7 @@ export class Wishes {
   /** He did something for it. found: what came of it that he did not know. */
   worked(w: Wish, lived: number, found?: string) {
     w.moved = lived
-    if (found) { const t = brief(found); w.found = [...(w.found ?? []).filter(f => f !== t), t].slice(-FOUND) }
+    if (found) { const t = ending(found); w.learned = { at: lived, text: t }; w.found = [...(w.found ?? []).filter(f => f !== t), t].slice(-FOUND) }
     this.#save()
   }
   /** Has nothing come of its plan for some days? A plan from before this was counted begins to count now. */
@@ -191,10 +202,10 @@ export class Wishes {
     if (w.moved === undefined) { w.moved = lived; this.#save() }
     return lived - w.moved >= UNTOUCHED
   }
-  /** The plan in few words, for each thought: what he wants, the step that is open, and the last thing that he learned on the way. Nothing when no step is open: what is over does not hold him. */
-  sayShort(w: Wish): string | undefined {
-    const plan = w.plan ?? [], next = plan.find(s => !s.done && !s.gone), learned = w.found?.at(-1) ?? plan.findLast(s => s.why)?.why
-    return next && `You work on this: ${stop(brief(w.text, 70))}. The step that is open: ${stop(next.text)}.${learned ? ` On the way you found out: ${stop(brief(learned, 90))}.` : ''}`
+  /** The plan in few words, for each thought: what he wants, the step that is open, and the last thing that he learned on the way, as long as that is no older than one of his days. Nothing when no step is open: what is over does not hold him. */
+  sayShort(w: Wish, lived: number): string | undefined {
+    const next = w.plan?.find(s => !s.done && !s.gone), learned = w.learned && lived - w.learned.at <= DAY ? w.learned.text : ''
+    return next && `You work on this: ${stop(brief(w.text, 70))}. The step that is open: ${stop(next.text)}.${learned ? ` On the way you found out: ${stop(learned)}.` : ''}`
   }
   /** The plan as he reads it. What is done is done because he said so. */
   sayPlan(w: Wish): string {

@@ -27,7 +27,7 @@ import { fromPaws, paws, stays as staysOpen } from './today.ts'
 import { outcomes, TalkFile, type Held } from './talk.ts'
 import { unsaved } from './keep.ts'
 import { LOOK_AFTER, lookAfter } from './usual.ts'
-import { aboutNeed, eachOf, MOST_OPEN, MOST_STEPS, nextOf, NO_ROOM_EACH, type Wish } from './wishes.ts'
+import { aboutNeed, eachOf, ending, MOST_OPEN, MOST_STEPS, nextOf, NO_ROOM_EACH, SHORT, type Wish } from './wishes.ts'
 import { LATER_TOOLS, make, MAKING_TOOLS, toolsNow, Unclear, unclear } from './making-tools.ts'
 import type { World } from './world.ts'
 
@@ -410,7 +410,7 @@ export class Mind {
   /** With his drive the plan is before him in each thought, in few words, as long as something comes of it. planned: he sees all of it in this one. */
   #inShort(planned: boolean): string | undefined {
     const { wishes } = this.#o.memory, w = wishes.working, lived = this.#lived
-    return planned || !w || lived === undefined || this.#o.world.grown.needs?.stays(w.text) === false || wishes.untouched(w, lived) ? undefined : wishes.sayShort(w)
+    return planned || !w || lived === undefined || this.#o.world.grown.needs?.stays(w.text) === false || wishes.untouched(w, lived) ? undefined : wishes.sayShort(w, lived)
   }
   /** Only with "needs". What he wants for each day and that names a thing of his is a routine from now on. A thing that he wants or plans something with is worth more to him. */
   #means(w?: Wish) {
@@ -702,15 +702,16 @@ export class Mind {
 
   /** Only with his drive: what did not work and what he saw then stays for a time, and when he works on a plan, what he found out stays with it. news: what happened in this act. */
   #learns(name: string, input: Record<string, unknown>, result: string, news: string[], failed: boolean) {
-    const { world, memory: { wishes } } = this.#o, w = wishes.working, tried = news.find(t => /^Tried to /.test(t)), why = without(result), found = news.find(t => /^Found out (how|that)/.test(t))
-    if (failed && tried && why) world.grown.drives!.failed(`You ${tried[0]!.toLowerCase()}${tried.slice(1).replace(/\. It did not work$/, '')}`, why, world.now())
+    const { world, memory: { wishes } } = this.#o, w = wishes.working, tried = news.find(t => /^Tried to /.test(t)), why = without(result.replace(/ You still hold [^.]*\./, '')), found = news.find(t => /^Found out (how|that)/.test(t))
+    const said = tried && `You ${tried[0]!.toLowerCase()}${tried.slice(1).replace(/\. It did not work$/, '')}`, did = `${said}.` // what he tried stays with what came of it: "It lies in the air" alone says nothing later
+    if (failed && said && why) world.grown.drives!.failed(said, why, world.now())
     if (!w || INSIDE.has(name) || !world.grown.drives) return
     // Did he do it for his plan? His own words for the wish and the open step say it, and only an act that changes something counts.
     const step = w.plan?.find(s => !s.done && !s.gone), about = wordsIn(`${w.text} ${step?.text ?? ''}`), at = [input.what, input.things, input.on, input.idea, input.thing, input.target], text = (all: unknown[]) => wordsIn(all.flat().filter(v => typeof v === 'string').join(' ')), of = text([name === 'try' ? input.action : name, ...at]), mine = [...of].some(x => about.has(x))
     if (!mine) return // what he found out by another act is no step on this way, and it does not hold the plan alive
     // For the step itself only the things count, not the word for the act: a walk to the tree is not for "Walk to the lake".
     if (step && [...text(at)].some(x => wordsIn(step.text).has(x))) world.grown.drives.acted(step.text, this.#lived!)
-    const learned = found ? without(`You ${found[0]!.toLowerCase()}${found.slice(1)}.`) : failed && tried ? why : ''
+    const learned = found ? without(`You ${found[0]!.toLowerCase()}${found.slice(1)}.`) : failed && tried && why ? `${did} ${ending(why, Math.max(40, SHORT - did.length - 1))}` : ''
     if (learned || (!failed && (MAKES.has(name) || name === 'gather'))) wishes.worked(w, this.#lived!, learned || undefined)
   }
 
