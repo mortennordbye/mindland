@@ -6,7 +6,7 @@ import { BIRDS, birdAt, stayOf } from '../shared/animals.ts'
 import { DAY, HOUR } from '../shared/clock.ts'
 import { namesIn, parse, stuff, type Action, type Have } from '../shared/craft.ts'
 import { JOY } from '../shared/drive.ts'
-import { broad, GROWN, isDown, share, STEP_DAYS, tall, type Felled } from '../shared/felled.ts'
+import { broad, GROWN, hoursOf, isDown, share, STEP_DAYS, tall, tooBig, type Felled } from '../shared/felled.ts'
 import { blocked, ground, putFelled, treesNear, type Pt } from '../shared/land.ts'
 import { distanceTo, halfOf, outOf, treeNear, type Heap } from '../shared/made.ts'
 import { yearAt } from '../shared/seasons.ts'
@@ -23,7 +23,6 @@ import type { Try } from './trying.ts'
 type Paws = { body: Body; have: () => Have; worn: (tool: string, much: number) => void; lay: (k: string, n: number, into: Heap) => void; rate: () => number; do: (act: Action, hours: number, then: Then) => void; fail: (act: Action, says: string, hours: number) => string; left: (tree: Tree, bark: boolean) => number; practised: () => void; news: (says: string) => void; free: (event: string) => void }
 const STRETCH = 2, WEARS = 0.06 // hours before he looks up, and what an hour takes from the axe
 const MANY = 60, MOST = 240 // trees in the list: from the first number on it lets go of what nobody misses, and the second one it never passes. One tree needs hours and is back after a season, so he hardly comes there
-const THICK = 0.75 // of size: the high trees that are larger than this are too thick for a stone axe
 const FAR = 2.4 // metres to the tree that he goes on with
 /** Only these words cut. "Make", "get" or "split" near a trunk is work with something else. */
 const CUTS = /^(fell|cut|chop|hack|hew|saw|axe)$/
@@ -75,8 +74,6 @@ export class Felling {
     return tree && this.#cut(tree, Math.min(3, Math.max(0.25, hours)))
   }
 
-  /** Hours of work with a good axe, for one who never did it. */
-  #hours(t: Tree) { return t.model === 'olive' ? 2 + 1.6 * t.size : t.model === 'far' ? 2 + 5 * t.size : 1.2 + 0.32 * t.size }
   #cut(tree: Tree, hours: number, named: (string | undefined)[] = []): string {
     const p = this.#p, have = p.have(), axe = have['stone axe'] ? 'stone axe' : have['axe head'] ? 'axe head' : '', edges = Object.keys(have).filter(k => (stuff(k).sharp ?? 0) > 0).sort((a, b) => Number(named.includes(b)) - Number(named.includes(a)) || stuff(b).sharp! - stuff(a).sharp!), small = axe ? undefined : edges[0], was = this.#of(tree)
     p.body.face([tree.x, tree.z])
@@ -86,7 +83,7 @@ export class Felling {
     const no = this.#holds(tree) ?? (this.#way(tree) === undefined ? 'You look up along the trunk. On each side something of yours lies in the way, and the tree would come down on it.' : undefined)
     if (no) return p.fail('cut', no, 0.05)
     if (!was && this.#full) return p.fail('cut', 'Stumps stand in many places where you have been with the axe. You look up into this tree and lower the axe.', 0.05)
-    const all = this.#hours(tree) / (p.rate() * (axe === 'stone axe' ? 1 : 0.6)), from = was?.cut ?? 0, rest = (1 - from) * all, long = rest < hours * 1.25 ? rest : hours, to = rest <= long + 1e-6 ? 1 : from + long / all
+    const all = hoursOf(tree) / (p.rate() * (axe === 'stone axe' ? 1 : 0.6)), from = was?.cut ?? 0, rest = (1 - from) * all, long = rest < hours * 1.25 ? rest : hours, to = rest <= long + 1e-6 ? 1 : from + long / all
     p.do('cut', long, { event: 'Cut at a tree', skill: 'crafting', much: 0.03, tree: { x: tree.x, z: tree.z, edge: tree.trunk + 0.32, from, to } })
     p.body.changed()
     return `${from > 0.02 ? `You go on where the trunk is open. The cut goes ${deep(from)}.` : `You hit the trunk low down, again and again at the same place. The chips fly, and a pale mouth opens in the wood.`}${long > 1.4 ? ' It takes a long time.' : ''}`
@@ -196,6 +193,5 @@ export class Felling {
     return near.map(f => !isDown(f) ? `A tree is cut open low on its trunk (${where(f.x, f.z)}). The cut goes ${deep(f.cut)}, and the tree stands.` : `There is the stump of a tree that you cut down (${where(f.x, f.z)}).${!f.up ? '' : f.up < 3 ? ' Thin green twigs come out of it.' : share(f) < 0.4 ? ' A young tree grows out of it.' : ' A tree grows there again, smaller than the one before.'}`)
   }
 }
-const tooBig = (t: Tree) => t.model === 'great' || (t.model === 'far' && t.size > THICK)
 /** How far the cut goes, in words. */
 const deep = (k: number) => (k < 0.15 ? 'only a little way into the wood' : k < 0.4 ? 'less than half through' : k < 0.6 ? 'half through' : k < 0.85 ? 'more than half through' : 'almost through')

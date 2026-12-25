@@ -33,6 +33,11 @@ export class Woods {
 /** How tall a tree of this kind and size is, in metres. */
 export const tall = (t: Pick<Tree, 'model' | 'size'>): number => (t.model === 'pine' ? t.size : t.model === 'far' ? 23 * t.size : t.model === 'great' ? 5.2 * t.size : 5.2 * t.size)
 
+const THICK = 0.75 // of size: the high trees that are larger than this are too thick for a stone axe
+export const tooBig = (t: Pick<Tree, 'model' | 'size'>): boolean => t.model === 'great' || (t.model === 'far' && t.size > THICK)
+/** Hours of work with a good axe, for one who never did it. */
+export const hoursOf = (t: Pick<Tree, 'model' | 'size'>): number => (t.model === 'olive' ? 2 + 1.6 * t.size : t.model === 'far' ? 2 + 5 * t.size : 1.2 + 0.32 * t.size)
+
 /** How far its branches reach to each side at this height, in metres. When it lies, this is what it covers. */
 export function broad(t: Pick<Tree, 'model' | 'size' | 'trunk'>, high: number): number {
   const k = high / tall(t)

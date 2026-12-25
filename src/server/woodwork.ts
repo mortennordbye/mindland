@@ -3,6 +3,7 @@
  * trying.ts asks here before the forms, because the forms only know what becomes of stuff. The answers are facts of what the wood does.
  */
 import { actOf, namesIn, parse, plainOf, stuff, type Action, type Have } from '../shared/craft.ts'
+import { DEAD } from '../shared/gets.ts'
 import { treeNear } from '../shared/made.ts'
 import { wished } from '../shared/own.ts'
 import type { Then } from '../shared/state.ts'
@@ -17,7 +18,6 @@ const BREAKS = /^(snap|break|crack|pull|tear|rip|bend|twist|pluck|split)$/, TAKE
 const MAKES = /^(make|build|craft|construct|create|form|shape)$/, PIECES = /\b(pieces?|half|halves|parts?|firewood|kindling|wood|chips?|short|shorter|smaller|length)\b/, CARVED = /\b(hooks?|bowls?|cups?|dish|plates?|mugs?|spoons?|forks?|combs?|figures?|figurines?|statue|toys?|dolls?|whistles?|flutes?|pipes?|pegs?|pins?|needles?|buttons?|beads?|handles?|masks?|dice)$/, HOLLOW = /\b(bowl|cup|dish|plate|mug|pot|spoon)\b/
 /** One piece, and not "4 logs" or "sticks". */
 const single = (o: string) => { const k = parse(o); return !k || !!stuff(k.what).tool || (k.n <= 1 && !/s$/.test(o.trim())) }
-const AT_ONCE = 3 // sticks that come off at one go
 
 export class Woodwork {
   #p: Paws
@@ -49,8 +49,8 @@ export class Woodwork {
     this.#p.body.face([tree.x, tree.z])
     if (this.#p.left(tree) < 1) return this.#p.fail('hit', 'The dead branches that you reach are gone from this tree. The living ones bend, and they do not break off.', 0.05)
     this.#p.took(tree)
-    const good: Have = { stick: AT_ONCE }
-    this.#p.do('hit', 0.5, { good, event: 'Broke dead branches off a tree', skill: 'crafting', much: 0.01 })
+    const good: Have = { ...DEAD.good }
+    this.#p.do('hit', DEAD.hours, { good, event: 'Broke dead branches off a tree', skill: 'crafting', much: 0.01 })
     return `You pull at a thin dead branch low on the trunk. It breaks off with a dry crack, and then some more. The thick ones do not move. ${this.#p.gets(good)}`
   }
   #bends(wood: string): string {
