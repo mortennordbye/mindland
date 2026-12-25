@@ -1,13 +1,13 @@
 /**
  * Lives without a model through the real Mind, one measure for each: node tools/grow-lives.ts [policy=tinkerer] [days=15] [count=3] [seed=420] [grow=drive,matter,laws] [out=folder] [from=folder] [long=on|off]
  * long: a stand-in for the long thought of one who is bored, and one for the small mind that follows its plan. off: the same small mind, and nobody makes a plan. They show only that the way works.
- * policy: walker, circler, homebody, tinkerer, finder, digger or replay (see minds.ts). from: the saved life for a replay. out: keeps the lives there, else they are deleted at the end.
+ * policy: walker, circler, homebody, tinkerer, finder, digger, keeper, worker, real or replay (see minds.ts). from: the saved life for a replay. out: keeps the lives there, else they are deleted at the end.
  * It costs nothing. The same words give the same numbers on each computer and at each load: time jumps, all chance comes from the number of the life, and no search looks at the time that the computer needs.
  */
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { Purse, sizeOf } from '../src/server/cost.ts'
+import { dayIn, Purse, sizeOf } from '../src/server/cost.ts'
 import { Journal } from '../src/server/journal.ts'
 import { Memory } from '../src/server/memory.ts'
 import { Mind, type Client } from '../src/server/mind.ts'
@@ -31,13 +31,24 @@ export function chanceOf(seed: number): () => number {
 }
 /** Nothing is paid in the lab. */
 class Free extends Purse { override pay() {} }
+/** Each thought costs the same here, so that the pace has a purse that gets empty. Only a number: nothing is paid. */
+class Pretend extends Purse {
+  #sum = { day: '', usd: 0 }
+  #now: () => number
+  constructor(dir: string, limit: number, now: () => number) { super(dir, limit, now); this.#now = now }
+  override get today() { return this.#sum.day === dayIn(this.#now()) ? this.#sum.usd : 0 }
+  override pay() {}
+  thought(usd: number) { this.#sum = { usd: this.today + usd, day: dayIn(this.#now()) } }
+}
 class FreeLog extends Journal { override write(s: Parameters<Journal['write']>[0], finished = true) { return super.write(s.usd === undefined ? s : { ...s, usd: 0 }, finished) } }
 
 /** seed: the number of the land. life: which life on it: it gives the weather, the chances of the world and those of the mind. */
-export type Life = { dir: string; policy: Policy; days: number; seed: number; life: number; grow?: Iterable<Grow>; long?: boolean } // long: with the stand-ins of planning(), and true when the long thought is on
+export type Life = { dir: string; policy: Policy; days: number; seed: number; life: number; grow?: Iterable<Grow>; long?: boolean; from?: number; usd?: number; watch?: (w: World, clock: Virtual) => (p: Asked) => void } // long: with the stand-ins of planning(), and true when the long thought is on
+// from: the day of the year on which he begins, 0 is the first day of spring. usd: a thought costs so much of the day's money, as a number. watch: sees his world from the first moment, and gives what sees each request. It only reads
+type Asked = Parameters<Client['messages']['create']>[0]
 let busy = false
 /** One life in an empty folder, from his first morning until the last day or his death. It throws when a thought fails, because a fault must never look like a quiet life. */
-export async function live({ dir, policy, days, seed, life, grow = [], long }: Life): Promise<Measure> {
+export async function live({ dir, policy, days, seed, life, grow = [], long, from = 0, usd, watch }: Life): Promise<Measure> {
   checkFolder(dir)
   if (existsSync(dir) && readdirSync(dir).length) throw new Error(`${dir} is not empty. A life in the lab begins in a new folder.`)
   if (busy) throw new Error('One life at a time: the chances of the world are the same for all of this program.') // Math.random and the land are global
@@ -50,12 +61,15 @@ export async function live({ dir, policy, days, seed, life, grow = [], long }: L
     setGrow(grow)
     mkdirSync(dir, { recursive: true })
     const year = Date.UTC(2027, 0, 1) + life * 11 * DAY, start = year + until(7, year), end = start + days * DAY, clock = new Virtual(start) // his first morning
-    const world = new World(dir, clock.now, clock), purse = new Free(dir, 1, clock.now), memory = new Memory(dir), journal = new FreeLog(dir)
+    const world = new World(dir, clock.now, clock), purse = usd === undefined ? new Free(dir, 1, clock.now) : new Pretend(dir, 1, clock.now), memory = new Memory(dir), journal = new FreeLog(dir)
     world.save = () => {} // it is written at the end
+    if (from) world.state.born -= from * DAY // so the season is another one, and he is so many days older
+    if (watch) journal.keepRaw = () => {} // nobody reads them, and they take time
+    const asked = watch?.(world, clock)
     let fault: unknown
     const dice = chanceOf(seed * 1000 + life + 500), mind = long === undefined ? scripted(() => world, policy, dice) : planning(() => world, policy, dice, FAR) // its own chances: a replay takes none, and the world must stay the same
     // Mind begins a conversation again when the counted tokens say that it is long. With 0 tokens it would grow all day, and its size would say nothing.
-    const client: Client = { messages: { async create(p) { try { const m = await mind.messages.create(p); return { ...m, usage: { ...m.usage, input_tokens: sizeOf(p) } } } catch (e) { fault ??= e; throw e } } } }
+    const client: Client = { messages: { async create(p) { try { asked?.(p); if (purse instanceof Pretend && !p.output_config?.format) purse.thought(usd!); const m = await mind.messages.create(p); return { ...m, usage: { ...m.usage, input_tokens: sizeOf(p) } } } catch (e) { fault ??= e; throw e } } } }
     journal.on('step', s => { if (s.kind === 'trouble') fault ??= new Error(s.text) })
     const bars = () => {
       const at = clock.now(), s = liveState(world.state, at)
@@ -86,7 +100,7 @@ const row = (name: string, cells: (string | number)[]) => name.padEnd(13) + cell
 
 if (import.meta.main) {
   const stop = (why: string): never => { console.error(why); process.exit(1) }
-  const USE = 'Use: node tools/grow-lives.ts [policy=walker|circler|homebody|tinkerer|finder|digger|replay] [days=15] [count=3] [seed=420] [grow=drive,matter,laws] [out=folder] [from=folder] [long=on|off]'
+  const USE = 'Use: node tools/grow-lives.ts [policy=walker|circler|homebody|tinkerer|finder|digger|keeper|worker|real|replay] [days=15] [count=3] [seed=420] [grow=drive,matter,laws] [out=folder] [from=folder] [long=on|off]'
   if (process.env.ANTHROPIC_API_KEY && process.env.MIND === 'on') stop('The lab has no model, and here a key is set and MIND=on. Take one of them away.')
   const ask = Object.fromEntries(process.argv.slice(2).map(a => { const i = a.indexOf('='); return i < 0 ? [a, undefined] : [a.slice(0, i), a.slice(i + 1)] })) as Record<string, string | undefined>
   if (Object.entries(ask).some(([k, v]) => !['policy', 'days', 'count', 'seed', 'grow', 'out', 'from', 'long'].includes(k) || !v) || ![undefined, 'on', 'off'].includes(ask.long)) stop(USE)
