@@ -5,6 +5,7 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:f
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
+import * as THREE from 'three'
 import { World } from '../src/server/world.ts'
 import { DAY, HOUR } from '../src/shared/clock.ts'
 import { plainOf } from '../src/shared/craft.ts'
@@ -19,9 +20,11 @@ import { rainAt } from '../src/shared/seasons.ts'
 import { oldNear } from '../src/shared/stories.ts'
 import { homeland, openLand, PIECE, terrain, type Homeland } from '../src/shared/terrain.ts'
 import { below, BELOW, CARRIED, washesIn, washesNear } from '../src/shared/washed.ts'
+import { Deposits } from '../src/web/deposits.ts'
 import { fire, LAND, settle } from './home.ts'
 import { quiet, slower, spent } from './quick.ts'
 
+THREE.ImageBitmapLoader.prototype.loadAsync = () => new Promise(() => {}) // here is no window that has the pictures
 const far = (a: Readonly<Pt>, b: Readonly<Pt>) => Math.hypot(a[0] - b[0], a[1] - b[1])
 const lands = [33, 1, 2].map(seed => ({ ...homeland(seed), clear: [] }) as Homeland)
 /** The slope that a spot comes from, by its id. */
@@ -142,4 +145,11 @@ test('an older saved life loads with all that it had, and what he knows and took
   assert.equal(read().version, was.version); assert.deepEqual(read().dug, { [d.id]: { at: was.body.at, left: 0 } })
   const again = new World(dir); assert.equal(again.state.seen.things[d.id], 0); assert.equal(lies(d, again.state.dug!, again.now()), 0); again.stop()
   writeFileSync(join(dir, 'world.json'), JSON.stringify({ ...read(), dug: { '1,1:w9.9.9:d5': { at: 1, left: 0 } } })); const odd = new World(dir); odd.describe(); odd.stop() // one that this land does not have
+})
+
+test('the window draws as many as lie there, only from near, and takes no grass away for them', () => {
+  const d = washesNear(LAND.at, 300).find(d => mostAt(d) === 2)!, [i, j] = d.id.split(':')[0]!.split(',').map(Number) as [number, number], l = { key: `${i},${j}`, i, j, x: (i + 0.5) * PIECE, z: (j + 0.5) * PIECE }
+  const near = (x: number, z: number, r: number) => (Math.hypot(Math.max(0, Math.abs(x - l.x) - PIECE / 2), Math.max(0, Math.abs(z - l.z) - PIECE / 2)) < r ? [l] : [])
+  const points = (left: number, off = 0) => { const camera = new THREE.PerspectiveCamera(); camera.position.set(l.x + off, 0, l.z); const all = new Deposits(); all.update(left < 2 ? { [d.id]: { at: DRY, left } } : {}, DRY, { born: DRY }, camera, { changed: 1, near, all: new Map([[l.key, l]]) } as never, true); const his = { key: '', where: '', near: [], at: () => false }; assert(!all.clear(his as never).at(...d.at)); return all.root.children.reduce((n, m) => n + (m as THREE.Mesh).geometry.attributes.position!.count, 0) }
+  const [two, one, none] = [points(2), points(1), points(0)]; assert(two > one && one > none); assert.equal(two - one, one - none, 'one piece less each time'); assert(points(2, 100) < none, 'far away there is no small stone')
 })

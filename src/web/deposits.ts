@@ -4,9 +4,10 @@ import { HOUR } from '../shared/clock.ts'
 import { depositsNear, lies, mostAt, offIt, RAWS, type Deposit, type Dug, type Lie, type RawName } from '../shared/deposits.ts'
 import { ground, numbers } from '../shared/land.ts'
 import { wetness, type Since } from '../shared/seasons.ts'
+import { washesIn } from '../shared/washed.ts'
 import { fineOf, lobe, RISE, upOf, wavy } from '../shared/outcrops.ts'
 import { shapeOf, type Shape } from '../shared/shape.ts'
-import { PIECE, terrain } from '../shared/terrain.ts'
+import { openedLand, PIECE, terrain } from '../shared/terrain.ts'
 import type { Bare } from './cover.ts'
 import { image, material, NO_MIRROR } from './garden.ts'
 import type { Loaded, Pieces } from './pieces.ts'
@@ -24,7 +25,7 @@ const LIES: Record<RawName, number> = { sand: 0, gravel: 1, shell: 2, salt: 3, c
 const SHAPES = Object.fromEntries(RAWS.map(r => [r, shapeOf(CANON_KINDS.find(k => k.is === r)!)])) as Record<RawName, Shape>
 /** In the ground a colour is duller than a clean piece of it in his paws: it is mixed with these. */
 const EARTH: Partial<Record<RawName, number>> = { sand: 0xb9a37c, 'red ochre': 0x775039, 'yellow ochre': 0xb0803a, malachite: 0x1d6b4b, gravel: 0xa39d92, chalk: 0xd6cbb2 }
-const inLand = (what: RawName) => { const c = new THREE.Color().setHex(SHAPES[what].colour), e = EARTH[what]; return e === undefined ? c : c.lerp(new THREE.Color(e), 0.85) }
+const inLand = (what: RawName, dull = 0.85) => { const c = new THREE.Color().setHex(SHAPES[what].colour), e = EARTH[what]; return e === undefined ? c : c.lerp(new THREE.Color(e), dull) }
 const ROCK = new THREE.Color(0x6f6a5d), C = new THREE.Color()
 
 const EDGE = (at: number, soft: number, big = 0.5, small = 0.3) => `1.-smoothstep(${(at - soft).toFixed(3)},${(at + soft).toFixed(3)},e+(a-.5)*${big.toFixed(2)}+(b-.5)*${small.toFixed(2)}+f_*.12)`
@@ -195,7 +196,7 @@ function put(o: Out, g: THREE.BufferGeometry, d: Deposit, ox: number, oz: number
   for (let i = 0; i < a.count; i++) {
     V.fromBufferAttribute(a, i); if (b) V.lerp(N.fromBufferAttribute(b, i), edge)
     const u = V.x * size[0], v = V.z * size[2], h = V.y * size[1]
-    V.applyMatrix4(M4); o.p.push(V.x, V.y, V.z); o.t.push(colour.r, colour.g, colour.b, LIES[d.what] + 10.5); o.q.push(u + (d.what === 'shell' ? 0.45 * size[0] : turn * 9), v + h * 0.8, 0.3, left)
+    V.applyMatrix4(M4); o.p.push(V.x, V.y, V.z); o.t.push(colour.r, colour.g, colour.b, (d.lie === 'wash' ? LIES.gravel : LIES[d.what]) + 10.5); o.q.push(u + (d.what === 'shell' ? 0.45 * size[0] : turn * 9), v + h * 0.8, 0.3, left)
   }
   for (const i of g.index!.array) o.index.push(first + i)
 }
@@ -203,9 +204,16 @@ function put(o: Out, g: THREE.BufferGeometry, d: Deposit, ox: number, oz: number
 function loose(o: Out, d: Deposit, ox: number, oz: number, left: number) {
   const { rnd, rr } = numbers(1 + Math.floor(d.n * 2e9)), own = inLand(d.what), at = new THREE.Vector3(), c = new THREE.Color(), downhill = d.lie === 'scar' || d.lie === 'vein' ? Math.sign(d.down[0] * -d.way[1] + d.down[1] * d.way[0]) || 1 : 0
   const spot = (most: number, low = 0) => { const a = rnd() * 6.283, r = most * Math.sqrt(rnd()); return onIt(d, Math.cos(a) * r, downhill && low ? downhill * (low + (1.35 - low) * rnd()) : Math.sin(a) * r, at) }
-  const some = (n: number) => Math.round(n * left), tone = (from: THREE.Color, k: number) => c.copy(from).multiplyScalar(1 - k + 2 * k * rnd()), lump = (k: 1 | 2) => formOf('lump', k)
+  const some = (n: number) => Math.round(n * left), tone = (from: THREE.Color, k: number) => c.copy(from).multiplyScalar(1 - k + 2 * k * rnd()), lump = (k: 0 | 1 | 2) => formOf('lump', k)
   const stones = (n: number, small: number, large: number, colour: THREE.Color, low = 0, edge = 0.8, sink = 0.4, most = 0.95) => { for (let i = 0; i < n; i++) { const w = small + (large - small) * rnd() ** 3, p = spot(most, low), col = tone(colour, 0.22); put(o, lump(w > 0.13 ? 1 : 2), d, ox, oz, p, [w * rr(0.85, 1.25), w * rr(0.7, 1), w * rr(0.8, 1.1)], rnd() * 6.283, 0.35, sink, col, edge, left) } }
-  if (d.what === 'sand') stones(9, 0.04, 0.12, ROCK, 0, 0.1, 0.45)
+  if (d.lie === 'wash') { // as many as he can take, and the plain stones of the stream between them, which stay
+    const n = mostAt(d), round = lump(0), clean = inLand(d.what, 0.5), grey = new THREE.Color(0x5d594f), brown = new THREE.Color(0x57493a)
+    for (let i = 0; i < n + 14; i++) {
+      const his = i < n, w = his ? rr(0.07, 0.1) : 0.035 + 0.085 * rnd() ** 2, p = spot(his ? 0.9 : 2), size: V3 = [w * rr(1, 1.35), w * rr(0.55, 0.8), w * rr(0.8, 1.05)], turn = rnd() * 6.283, col = tone(his ? clean : i % 3 ? grey : brown, 0.2)
+      if (!his || i < some(n)) put(o, round, d, ox, oz, p, size, turn, 0.2, his ? 0.1 : 0.3, col, 0, left)
+    }
+  }
+  else if (d.what === 'sand') stones(9, 0.04, 0.12, ROCK, 0, 0.1, 0.45)
   else if (d.what === 'gravel') { const warm = new THREE.Color(0x75624a); stones(some(210), 0.04, 0.2, own, 0, 0.1, 0.4, 0.93); stones(some(110), 0.04, 0.15, warm, 0, 0.1, 0.4, 0.98) }
   else if (d.what === 'shell') for (let i = 0; i < some(85); i++) { const w = rr(0.055, 0.115), p = spot(0.95); put(o, form('cup', cup), d, ox, oz, p, [w, w * (rnd() < 0.3 ? -1 : 1), w], rnd() * 6.283, 0.55, rnd() < 0.3 ? 0.9 : 0.05, tone(own, 0.2), 0, left) }
   else if (d.what === 'salt') stones(some(34), 0.03, 0.13, own, 0, 1, 0.3, 0.7)
@@ -233,6 +241,7 @@ function loose(o: Out, d: Deposit, ox: number, oz: number, left: number) {
   }
 }
 
+const lain = (l: Loaded) => depositsNear([l.x, l.z], PIECE * 0.71).filter(d => d.id.startsWith(`${l.key}:`)), carried = (l: Loaded) => { const clear = openedLand().clear ?? []; return washesIn(l.i, l.j).filter(d => !clear.some(c => offIt(d, c.x, c.z) < c.r)) }
 type Shown = { mesh: THREE.Mesh; key: string; patches: number; all: Deposit[] }
 export class Deposits {
   root = new THREE.Group()
@@ -250,7 +259,7 @@ export class Deposits {
 
   #make(l: Loaded, all: Deposit[], share: number[]): Shown {
     const o: Out = { p: [], t: [], q: [], index: [] }, ox = l.i * PIECE, oz = l.j * PIECE
-    all.forEach((d, n) => (d.lie === 'scar' ? cutIn : patch)(o, d, ox, oz, share[n]!))
+    all.forEach((d, n) => { if (d.lie !== 'wash') (d.lie === 'scar' ? cutIn : patch)(o, d, ox, oz, share[n]!) })
     const patches = o.index.length
     all.forEach((d, n) => loose(o, d, ox, oz, share[n]!))
     const g = new THREE.BufferGeometry(), four = (a: number[]) => new THREE.Float32BufferAttribute(a, 4)
@@ -266,25 +275,28 @@ export class Deposits {
     this.#wet.value = Math.max(0, ...[0, 0.5, 1, 2, 3].map(h => Math.min(1, wetness(now - h * HOUR, life) * 1.6) * (1 - h / 4)))
     if (!all && Math.hypot(x - this.#at.x, y - this.#at.y, z - this.#at.z) < 4 && land.changed === this.#seen && dug === this.#dug && now - this.#then < 60_000) return
     const want = new Set<string>()
-    let made = 0, later = false
-    for (const l of land.near(x, z, FAR)) {
-      if (this.#none.get(l.key) === l) continue
-      const list = this.#sets.get(l.key)?.all ?? depositsNear([l.x, l.z], PIECE * 0.71).filter(d => d.id.startsWith(`${l.key}:`))
-      if (!list.length) { this.#none.set(l.key, l); continue }
-      want.add(l.key)
-      const share = list.map(d => Math.round((lies(d, dug, now) / mostAt(d)) * 8) / 8), had = this.#sets.get(l.key)
+    let made = 0, later = false, asked = 0
+    // What a stream carried down is small, so it is looked for only where it can be seen, and has a mesh of its own.
+    const asks: [string, Loaded, (l: Loaded) => Deposit[]][] = [...land.near(x, z, FAR).map(l => [l.key, l, lain] as [string, Loaded, typeof lain]), ...land.near(x, z, LOOSE).map(l => [`${l.key}w`, l, carried] as [string, Loaded, typeof lain])]
+    for (const [key, l, find] of asks) {
+      if (this.#none.get(key) === l) continue
+      if (find === carried && !all && !this.#sets.has(key) && asked++) { later = true; continue } // it can ask for a slope in land that is not made yet, so one in each frame
+      const list = this.#sets.get(key)?.all ?? find(l)
+      if (!list.length) { this.#none.set(key, l); continue }
+      want.add(key)
+      const share = list.map(d => Math.round((lies(d, dug, now) / mostAt(d)) * 8) / 8), had = this.#sets.get(key)
       if (had?.key === share.join()) continue
       if (made && !all) { later = true; continue } // one in each frame
       if (had) this.#drop(had)
-      const s = this.#make(l, list, share); this.#sets.set(l.key, s); this.root.add(s.mesh); this.changed++; made++
+      const s = this.#make(l, list, share); this.#sets.set(key, s); this.root.add(s.mesh); this.changed++; made++
     }
     for (const [key, s] of this.#sets) {
       if (!want.has(key)) { this.#drop(s); this.#sets.delete(key); continue }
       const b = s.mesh.geometry.boundingSphere!, d = Math.max(0, Math.hypot(b.center.x + s.mesh.position.x - x, b.center.y - y, b.center.z + s.mesh.position.z - z) - b.radius)
       s.mesh.visible = d < FAR; s.mesh.castShadow = d < SHADE; s.mesh.geometry.setDrawRange(0, d < LOOSE ? Infinity : s.patches)
     }
-    for (const [key, l] of this.#none) if (land.all.get(key) !== l) this.#none.delete(key)
-    this.#near = [...this.#sets.values()].flatMap(s => s.all)
+    for (const [key, l] of this.#none) if (land.all.get(l.key) !== l) this.#none.delete(key)
+    this.#near = [...this.#sets.values()].flatMap(s => s.all).filter(d => d.lie !== 'wash')
     if (later) return
     this.#at.copy(camera.position); this.#seen = land.changed; this.#dug = dug; this.#then = now
   }
