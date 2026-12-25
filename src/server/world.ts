@@ -38,6 +38,7 @@ import { mustBeReady, noLand, VERSION } from './upgrade.ts'
 import { distanceTo, homeAt, homesOf, placesOf, walkable } from '../shared/made.ts'
 import { plainOf, STUFF, stuff, stuffIn } from '../shared/craft.ts'
 import { ends, freshBody, spared } from '../shared/body.ts'
+import { isDeed, isSpeech } from '../shared/speech.ts'
 import { inside, type Heart } from '../shared/senses.ts'
 import { Making, type Body } from './making.ts'
 import type { Grounds } from '../shared/ground.ts'
@@ -336,7 +337,7 @@ export class World extends EventEmitter {
     this.#arm()
   }
   /** What fell on him since then in his sleep. */
-  #fell(since: number) { return FELL.exec(this.state.events.findLast(e => e.at >= since && FELL.test(e.text))?.text ?? '')?.[1] }
+  #fell(since: number) { return FELL.exec(this.state.events.findLast(e => e.at >= since && isDeed(FELL, e.text))?.text ?? '')?.[1] }
   /** Some hours after he ate something for the first time, he knows that it did him no harm. */
   #wellAfter(now: number) {
     const k = this.state.known
@@ -398,7 +399,7 @@ export class World extends EventEmitter {
       queueMicrotask(() => this.emit('event', event))
       this.state.events.push({ at: this.now(), text: event })
       // The moment when he lay down last stays: without it his day would not be sorted, and it would be lost.
-      const { events } = this.state, lay = events.findLastIndex(e => LAY_DOWN.test(e.text)), over = events.length - KEEP_EVENTS
+      const { events } = this.state, lay = events.findLastIndex(e => isDeed(LAY_DOWN, e.text)), over = events.length - KEEP_EVENTS
       if (over > 0) this.state.events = lay >= 0 && lay < over ? [events[lay]!, ...events.slice(over + 1)] : events.slice(over)
       this.habits.saw(event)
       this.grown.feels?.saw(event, this.state)
@@ -926,8 +927,16 @@ export class World extends EventEmitter {
   /** The last pages, or those from a day on. */
   readDiary(day?: number, long?: number): string { return this.#diary.read(this.state.diary, { born: this.state.born, when: at => this.when(at), day, paper: this.making.pages.all.length > 0, ...(long && { long }) }) }
 
+  /** He came up to a tree and sits down there: he turns his side to the trunk, else his nose would be in it. */
+  #besideTree() {
+    const s = this.state, gap = (t: { x: number; z: number; trunk: number }) => Math.hypot(t.x - s.x, t.z - s.z) - t.trunk, tree = treesNear(s.x, s.z, 4).filter(t => gap(t) < 0.8).sort((a, b) => gap(a) - gap(b))[0]
+    if (!tree) return
+    const to = Math.atan2(tree.x - s.x, tree.z - s.z), off = Math.atan2(Math.sin(s.heading - to), Math.cos(s.heading - to)) // how far he looks past it
+    if (Math.abs(off) < Math.PI / 2) s.heading = to + (off < 0 ? -1 : 1) * Math.PI / 2
+  }
   rest(minutes: number, deep = false): string { // minutes of his day
     const now = this.now(), m = Math.min(Math.max(minutes, 1), 12 * 60), seat = deep ? undefined : this.making.seat()
+    if (!seat && this.grown.drives) this.#besideTree() // without his drive he lives as in the version before
     this.state.activity = { kind: 'rest', start: now, until: now + m * MINUTE, ...(deep && { deep: true as const }), ...seat }
     this.#sat = { start: now, warm: this.state.body.warm }
     this.#arm()
@@ -939,7 +948,7 @@ export class World extends EventEmitter {
   /** His bed is near, but he lies down without it: he feels the ground and knows where the bed is, before he sleeps. One time in an evening, and never when his body is in need. */
   #liesDown(): string | undefined {
     const s = this.state, now = this.now(), far = (b: { x: number; z: number }) => Math.hypot(b.x - s.x, b.z - s.z)
-    if (s.body.sick || stepOf(s) !== 'well' || this.making.tries.weak || cutShort(s) || s.events.some(e => e.text.startsWith(LAY) && now - e.at < EVENING)) return
+    if (s.body.sick || stepOf(s) !== 'well' || this.making.tries.weak || cutShort(s) || s.events.some(e => e.text.startsWith(LAY) && !isSpeech(e.text) && now - e.at < EVENING)) return
     const bed = s.built.filter(b => (b.what === 'bed' || b.what === 'bed of leaves') && !b.held && b.left < b.work && far(b) < BED_NEAR).sort((a, b) => far(a) - far(b))[0]
     if (!bed) return
     const air = degreesAt(now, s), on = homeAt(s.built, s.x, s.z) ? 'floor' : 'ground', d = far(bed)

@@ -7,6 +7,7 @@ import { DANGER, GREY, GROWN, mostHealth, OLD, stepOf, WEAK, yearsOf, type Died,
 import { ground, type Pt } from '../shared/land.ts'
 import { homeAt, homesOf, outOf, walkable } from '../shared/made.ts'
 import { course, killer } from '../shared/body.ts'
+import { isDeed } from '../shared/speech.ts'
 import { live, poseAt, roundAt, type State } from '../shared/state.ts'
 import { deathOf, setDeath } from './revisions.ts'
 
@@ -44,7 +45,7 @@ const RISEN = 5 // of his health
 export function turned(s: State, now: number): { event: string; wakes: boolean } | undefined {
   const step = stepOf(s), why = goes(s, now) === 'age' ? 'old age' : killer(s.body, roundAt(s, now, s)), far = step === 'dying' ? 2 : step === 'danger' ? 1 : 0
   if (far > s.brink && why) { s.brink = far; return { event: far === 2 ? `Was almost dead from ${why}` : `Was in danger from ${why}`, wakes: true } }
-  if (s.brink && !far && s.body.health >= Math.min(DANGER + 10, mostHealth(s, now) - 1)) { const was = s.brink === 2 || s.events.findLast(e => /^Was (in danger|almost dead) from/.test(e.text))?.text.startsWith('Was almost'); s.brink = 0; return { event: was ? 'Was alive and out of danger, after he was almost dead' : 'Was out of danger', wakes: false } }
+  if (s.brink && !far && s.body.health >= Math.min(DANGER + 10, mostHealth(s, now) - 1)) { const was = s.brink === 2 || s.events.findLast(e => isDeed(/^Was (in danger|almost dead) from/, e.text))?.text.startsWith('Was almost'); s.brink = 0; return { event: was ? 'Was alive and out of danger, after he was almost dead' : 'Was out of danger', wakes: false } }
   if (s.brink === 2 && far < 2 && s.body.health >= RISEN) s.brink = 1 // he is some way from the end. If he falls again, it is told again and wakes him
   return undefined
 }

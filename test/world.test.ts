@@ -9,6 +9,8 @@ import { openWindow } from '../src/server/window.ts'
 import { refuseOld, World } from '../src/server/world.ts'
 import { blocked, findPath, height, type Pt } from '../src/shared/land.ts'
 import { homeAt, level, outOf, standing, walkable } from '../src/shared/made.ts'
+import { setGrow } from '../src/shared/grow.ts'
+import { terrain } from '../src/shared/terrain.ts'
 import { allSeen } from '../src/shared/seen.ts'
 import { degrees, rain } from '../src/shared/weather.ts'
 import { clockTime, DAWN, DAY, HOUR, hourOf, MINUTE, sun, until } from '../src/shared/clock.ts'
@@ -370,4 +372,21 @@ test('a voice ends a rest, but not sleep, and many voices are too much', t => {
   for (let i = 0; i < 20; i++) w.hear('c')
   assert(w.state.body.calm < calm - 30)
   assert.equal(w.state.unheard.length, 10)
+})
+
+test('he sits down beside a tree and not with his nose in it, and he sees the cones over him', t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.UTC(2027, 0, 1, 12) })
+  setGrow(['drive']); t.after(() => setGrow([]))
+  const w = world(t), s = w.state, pine = TREES.find(o => o.model === 'pine')!, off = () => { const a = Math.atan2(pine.x - s.x, pine.z - s.z) - s.heading; return Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) }
+  s.items = []; assert.equal(w.lookAt('pine cone'), 'You see no pine cones here.')
+  for (const [d, turn, is] of [[0.4, 0, Math.PI / 2], [0.4, -1, Math.PI / 2], [0.4, 2.5, 2.5], [1.5, 0, 0]] as const) {
+    Object.assign(s, { x: pine.x + pine.trunk + d, z: pine.z, heading: -Math.PI / 2 + turn, activity: { kind: 'idle' } })
+    if (TREES.some(o => o !== pine && Math.hypot(o.x - s.x, o.z - s.z) - o.trunk < 1)) continue
+    w.rest(5); assert(Math.abs(off() - is) < 1e-6, `${d} ${turn}: ${off()}`)
+  }
+  Object.assign(s, { x: pine.x + pine.trunk + 0.4, z: pine.z }); const hangs = () => w.lookAt('cones')
+  assert.match(hangs(), /^Brown cones hang/)
+  const all = w.making.tries; t.mock.method(all, 'coneOn', () => false); assert.equal(hangs(), 'You see no pine cones here.'); t.mock.restoreAll()
+  for (const [size, is] of [[3.9, false], [4, true]] as const) { const was = TREES.map(o => o.size), near = terrain().treesNear(s.x, s.z, 8); const had = near.map(o => o.size); for (const o of near) o.size = size; assert.equal(/^Brown/.test(hangs()), is, `${size}`); near.forEach((o, i) => { o.size = had[i]! }); assert.deepEqual(TREES.map(o => o.size), was) }
+  s.items = [{ id: 'cone', name: 'pine cone', x: s.x + 0.5, z: s.z }]; for (const q of ['cones', 'pine cone']) assert.equal(w.lookAt(q), 'A brown pine cone. It is open and dry.')
 })

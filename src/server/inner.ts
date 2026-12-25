@@ -9,6 +9,7 @@ import type { Step } from './journal.ts'
 import { load, save } from './keep.ts'
 import { words, type Memory, type Moment } from './memory.ts'
 import { howFar } from './sights.ts'
+import { isDeed } from '../shared/speech.ts'
 import type { Speech } from './speech.ts'
 import { tone, type With } from './taste.ts'
 import type { World } from './world.ts'
@@ -120,7 +121,7 @@ export class Inner {
   #with(acts: { name: string; input: Record<string, unknown> }[], place: string, now: number): With[] {
     const s = this.#world.state, a = airOf(s, now), out: With[] = [], add = (key: string, name: string, much: number) => { if (!out.some(o => o.key === key)) out.push({ key, name, much }) }
     for (const { name, input } of acts) {
-      if (name === 'eat') { const ate = s.events.findLast(e => e.text.startsWith('Ate '))?.text.slice(4); if (ate) add(`food:${ate}`, ate.replace(/^(handfuls|bunches) of /, ''), 1.5) }
+      if (name === 'eat') { const ate = s.events.findLast(e => isDeed('Ate ', e.text))?.text.slice(4); if (ate) add(`food:${ate}`, ate.replace(/^(handfuls|bunches) of /, ''), 1.5) }
       if (name === 'try') { const act = String(input.action); add(`act:${act}`, (Object.hasOwn(DOES, act) && DOES[act]) || `to ${act} things`, 1.3); continue }
       if (!SKIP.has(name)) add(`act:${name}`, ACTS[name] ?? `to ${name.replaceAll('_', ' ')}`, 1.3)
     }

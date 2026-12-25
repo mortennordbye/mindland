@@ -1,6 +1,8 @@
 /** What he sees when he looks at something that is no thing and no animal: the water, the sky, the ground, a tree, or a place that he knows. Facts of this moment. */
-import { bareFoot, treesNear, waterNear, type Place, type Pt } from '../shared/land.ts'
+import { bareFoot, treesNear, waterNear, type Place, type Pt, type Tree } from '../shared/land.ts'
+import { tall } from '../shared/felled.ts'
 import { DAY } from '../shared/clock.ts'
+import { textOf } from '../shared/finds.ts'
 import { WET } from '../shared/landmarks.ts'
 import { flowAt } from '../shared/play.ts'
 import type { Way } from '../shared/bank.ts'
@@ -82,7 +84,7 @@ export function lookPlace(s: State, now: number, p: Place): string {
 }
 
 /** What has no name of its own. at: where he turns to. */
-export function sight(s: State, now: number, target: string): { text: string; at: Pt } {
+export function sight(s: State, now: number, target: string, cone: (tree: Pick<Tree, 'x' | 'z'>) => boolean = () => true): { text: string; at: Pt } {
   const t = bare(target).toLowerCase().replace(/^(the|a|an|some|my|your) /, ''), me: Pt = [s.x, s.z], rain = rainAt(now, s), snow = snowfall(now, s), light = isLight(now, s), year = yearAt(now, s), say = (text: string, at = me) => ({ text, at })
   if (isWater(t)) {
     const at = waterOf(s)
@@ -95,6 +97,11 @@ export function sight(s: State, now: number, target: string): { text: string; at
   if (/^(ground|earth|soil|grass)$/.test(t) && (t !== 'grass' || !s.carry.grass)) {
     const lies = [...new Set([...rawsNear(s, me, 1.5, now).filter(o => o.n).map(o => plainOf(o.what)), ...sourcesNear(me, 3).filter(o => amountAt(o.id, s.taken, now, s) > 0).map(o => plainOf(o.what))])]
     return say(`${year.snow > 0.5 ? 'Snow lies on the ground.' : 'You look at the ground in front of you.'} ${lies.length ? `What you see there: ${list(lies)}.` : 'You see nothing there that you could take.'}${year.snow > 0.5 ? '' : (['nuts', 'berries', 'seeds'] as const).flatMap(k => outOfSeason(s, now, k, 3) ?? []).map(t => ` ${t}`).join('')}`)
+  }
+  if (/^((pine|fir) ?)?cones?$/.test(t)) { // one that hangs, or some that lie there. A single one is known by its name. A young pine is no higher than he can reach, so it is not asked
+    const lies = s.items.filter(i => i.name === 'pine cone' && far(s, [i.x, i.z]) < IN_SIGHT).sort((a, b) => far(s, [a.x, a.z]) - far(s, [b.x, b.z]))[0], pine = treesNear(s.x, s.z, 7).filter(o => o.model === 'pine' && tall(o) >= 4 && cone(o)).sort((a, b) => far(s, [a.x, a.z]) - far(s, [b.x, b.z]))[0]
+    if (lies && (!pine || far(s, [lies.x, lies.z]) < 3)) return say(far(s, [lies.x, lies.z]) < 3 ? textOf(lies.id) : 'You are too far away from the pine cone to see more.', [lies.x, lies.z])
+    return pine ? say('Brown cones hang between the dark needles, high over your head.', [pine.x, pine.z]) : say('You see no pine cones here.')
   }
   if (/^(\w+ )?trees?$/.test(t)) {
     const o = treeOf(s)

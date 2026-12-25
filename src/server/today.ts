@@ -6,13 +6,13 @@ import { dayNumber, HOUR } from '../shared/clock.ts'
 import { list } from '../shared/craft.ts'
 import type { Drives } from './drives.ts'
 import { sayable } from './grown.ts'
-import { isSpeech } from './speech.ts'
+import { isDeed } from '../shared/speech.ts'
 import { brief, type Wish } from './wishes.ts'
 
 /** An event of the world in which something came from his paws. To gather, to eat and to put wood on a fire is each day's life. */
 const PAWS = /^(Built|Worked on|Mended|Made(?! the sky)|Cooked|Dried|Burned a pot|Planted|Wrote a text|Drew|Dug a hole|Closed a hole|Cut (down|at) a tree|Laid (?!down|earth))\b/
 /** Speech is none of it: a visitor can be called Drew. */
-export const fromPaws = (event: string) => PAWS.test(event) && !isSpeech(event)
+export const fromPaws = (event: string) => isDeed(PAWS, event)
 const MOST = 4 // things in one line, the last ones
 const AGO = ['today', 'yesterday', 'two days ago', 'three days ago', 'four days ago', 'five days ago', 'six days ago']
 const big = (t: string) => t[0]!.toUpperCase() + t.slice(1)
@@ -28,7 +28,7 @@ export function paws(events: readonly Paws[], last: (Paws & { sure?: boolean }) 
   if (!work.length && last?.sure && dayOf(born, last.at) === day) work.push(last.text) // from this morning, before he slept or came back
   const done = [...new Set(work.filter(t => !/^Worked on /.test(t) || !work.some(o => /^Built /.test(o) && o.slice(6) === t.slice(10))).reverse().map(did))].slice(0, MOST).reverse()
   if (done.length) return `${way ? 'Today your paws' : 'This came from your paws today: they'} ${list(done)}.`
-  const none = events.some(e => /^Tried (something|to )/.test(e.text)) ? 'Today your paws tried something, and they made nothing.' : way ? 'Today your paws made nothing.' : 'Nothing came from your paws today.'
+  const none = events.some(e => isDeed(/^Tried (something|to )/, e.text)) ? 'Today your paws tried something, and they made nothing.' : way ? 'Today your paws made nothing.' : 'Nothing came from your paws today.'
   if (!last) return none
   const ago = AGO[day - dayOf(born, last.at)] ?? 'many days ago', made = /^(?:Made|Built) (.+)$/.exec(last.text) && did(last.text).replace(/^\w+ /, '')
   if (!last.sure) return `${none} The last thing that you remember of them: they ${did(last.text)}.`

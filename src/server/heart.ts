@@ -2,11 +2,11 @@ import { DAY, HOUR, hourOf } from '../shared/clock.ts'
 import type { Heart } from '../shared/senses.ts'
 import { LOW, type Needs, type State } from '../shared/state.ts'
 import { chance } from '../shared/weather.ts'
-import { isSpeech } from './speech.ts'
+import { isDeed } from '../shared/speech.ts'
 
 const MADE = /^(Made|Built|Worked on|Mended|Cooked|Wrote a text|Drew|Burned a pot|Planted)\b/
 /** Has anything come out of his paws in the last day? */
-export const madeOf = (s: State, now: number) => s.events.some(e => now - e.at < DAY && MADE.test(e.text) && !isSpeech(e.text))
+export const madeOf = (s: State, now: number) => s.events.some(e => now - e.at < DAY && isDeed(MADE, e.text))
 
 const BLOCK = 2 * HOUR
 /** Nobody aches at each moment of a year. To be alone comes over him for an hour or two and lets go again: mostly in the evening, and when a voice has gone. */

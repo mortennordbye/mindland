@@ -4,6 +4,7 @@
  */
 import { DAY, dayOf, HOUR } from '../shared/clock.ts'
 import { BORED_FROM } from '../shared/drive.ts'
+import { isDeed } from '../shared/speech.ts'
 import { LOW, needs, type State } from '../shared/state.ts'
 import type { Step } from './journal.ts'
 import { WHOLE, type Sleep } from './night.ts'
@@ -25,7 +26,7 @@ export type Now = {
   tries: number // thoughts in a row in which something did not work
 }
 export function whyLong({ state: s, now, steps, first, heard, night, woke, tries }: Now): Step['long'] {
-  const morning = first && !!night && night.end >= woke, idle = () => now - Math.max(woke, s.woke, s.born, s.back.at(-1)?.at ?? 0, s.events.findLast(e => LASTS.test(e.text))?.at ?? 0) >= IDLE, well = () => { const n = needs(s, now); return !s.body.sick && BODY.every(k => n[k] >= LOW) }
+  const morning = first && !!night && night.end >= woke, idle = () => now - Math.max(woke, s.woke, s.born, s.back.at(-1)?.at ?? 0, s.events.findLast(e => isDeed(LASTS, e.text))?.at ?? 0) >= IDLE, well = () => { const n = needs(s, now); return !s.body.sick && BODY.every(k => n[k] >= LOW) }
   const stuck = !heard && (tries >= TRIES || (idle() && well()))
   if (!morning && !stuck) return undefined
   const all = steps(), long = all.filter(j => j.long), today = long.filter(j => dayOf(j.at) === dayOf(now)) // also those that gave no good answer

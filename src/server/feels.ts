@@ -6,6 +6,7 @@ import type { Place, Pt } from '../shared/land.ts'
 import { exposure, homeAt, partOf, placesOf, roofed, within, type Built, type Home } from '../shared/made.ts'
 import { amountAt, sourcesNear, type Material } from '../shared/nature.ts'
 import { degreesAt, isLight, rainAt, snowfall, wetness, wind } from '../shared/seasons.ts'
+import { isDeed, isSpeech } from '../shared/speech.ts'
 import { didFail, type State } from '../shared/state.ts'
 import { stepOf } from '../shared/age.ts'
 import { isHis } from '../shared/visible.ts'
@@ -28,8 +29,6 @@ const LONG = 1.5 * HOUR, JUST = HOUR, FAR = 60, REST = 2, GOOD = 3, OFTEN = 4, S
 const NOTHING = /^(Walked |Found no way|Sat down|Stood up|Kept a thought|Said: |Lay down|Caught no fish|Tried something$|Was |Became |Got a small wound|Slept in the )/
 /** He came for this, or an animal was there. The place gave him nothing, but it is no walk in a circle. */
 const REASON = /^(Saw |Went behind|Relieved|Used the latrine|Fell asleep|Went to sleep|Woke up|Wrote in the diary)/
-/** A voice is somebody that he meets. A butterfly or the first leaves come by themselves. */
-const VOICE = / said: "/
 const WATER = /^(Drank water|Washed)$/
 /** Who made something was not only walking about. */
 const MADE = /^(Made|Built|Worked on|Mended|Cooked|Laid the|Dug|Cut (down|branches)|Burned a pot|Planted|Drew)\b/
@@ -75,9 +74,10 @@ export class Feels {
   }
   /** Something happened, in the words of the list of events. */
   saw(event: string, s: State): void {
-    if (NOTHING.test(event) || didFail(event) || (!isHis(event) && !VOICE.test(event))) return
-    if (REASON.test(event)) return this.#near(s, v => ({ ...v, open: false }))
-    if (MADE.test(event) && !VOICE.test(event)) return void (Object.keys(this.#f.visits).length && this.#set({ visits: Object.fromEntries(Object.entries(this.#f.visits).map(([k, v]) => [k, { ...v, n: 0, open: false, gave: true as const }])) }))
+    const voice = isSpeech(event) // somebody that he meets. A butterfly or the first leaves come by themselves
+    if (!voice && (NOTHING.test(event) || didFail(event) || !isHis(event))) return
+    if (!voice && REASON.test(event)) return this.#near(s, v => ({ ...v, open: false }))
+    if (MADE.test(event) && !voice) return void (Object.keys(this.#f.visits).length && this.#set({ visits: Object.fromEntries(Object.entries(this.#f.visits).map(([k, v]) => [k, { ...v, n: 0, open: false, gave: true as const }])) }))
     this.#near(s, v => ({ ...v, n: 0, open: false, gave: true as const, ...(WATER.test(event) && { drank: true as const }) }))
   }
   /** He looks at an animal: he is there because of it. */
@@ -85,7 +85,7 @@ export class Feels {
   /** He wanted to take this here, and there was none. */
   sought(s: State, what: string): void { this.#near(s, v => ({ ...v, no: [...new Set([...(v.no ?? []), plainOf(what)])].slice(-2) })) }
   /** A sleep is over. bed: a whole one was under him, or one that is not done. */
-  woke(s: State, from: number, to: number, bed: boolean | 'thin'): void { this.#slept = to - from < LONG ? undefined : { from, to, bed, x: s.x, z: s.z, lay: s.events.some(e => e.at > from - 6 * HOUR && /^Lay down on the bare/.test(e.text)) } }
+  woke(s: State, from: number, to: number, bed: boolean | 'thin'): void { this.#slept = to - from < LONG ? undefined : { from, to, bed, x: s.x, z: s.z, lay: s.events.some(e => e.at > from - 6 * HOUR && isDeed(/^Lay down on the bare/, e.text)) } }
 
   // ---- what he is told
 
@@ -138,13 +138,13 @@ export class Feels {
     const out: Fact[] = [], e = exposure(s.built, s.x, s.z), under = e.floor ? 'floor' : 'ground', night = slept ? hours(slept.from, slept.to) : [], add = (key: string, say: string[], ...same: string[]) => out.push({ key, say, same })
     if (slept && !slept.bed && !slept.lay && !e.floor && Math.min(...night.map(t => degreesAt(t, s))) < COLD && !/\b(ground|floor)\b/.test(says)) add('ground', ['The ground under you was cold and hard.', 'You slept on the bare ground, and your legs are stiff from it.', 'The cold of the ground came up into your side while you slept.', 'Only the hard ground was under you, and you turned from one side to the other.'], 'hard ground')
     if (!home) return out
-    const bare = slept ? !slept.bed && !slept.lay : /^Fell asleep/.test(s.events.findLast(o => /^(Went to sleep|Fell asleep)/.test(o.text))?.text ?? ''), far = (b: Built) => Math.hypot(b.x - home.x, b.z - home.z)
+    const bare = slept ? !slept.bed && !slept.lay : /^Fell asleep/.test(s.events.findLast(o => isDeed(/^(Went to sleep|Fell asleep)/, o.text))?.text ?? ''), far = (b: Built) => Math.hypot(b.x - home.x, b.z - home.z)
     const bed = bare && !s.built.some(b => isBed(b) && within(home, b.x, b.z, 0.5)) ? s.built.filter(b => isBed(b) && far(b) < FAR && !homeAt(s.built, b.x, b.z)).sort((a, b) => far(a) - far(b))[0] : undefined
     if (bed) {
       const name = /^\p{Lu}/u.test(bed.name) ? bed.name : `your ${bed.name.replace(/^(the|my|an?) /, '')}`, lies = bed.what === 'bed' ? 'stands' : 'lies', d = far(bed), wet = rainAt(now, s) > 0.1 && exposure(s.built, bed.x, bed.z).rain > 0.5
       add('bed', [...(wet ? [`The rain falls on ${name}. It ${lies} outside.`] : []), `${big(name)} ${lies} outside, ${d < 12 ? howFar(d) : 'some way off'}.`, `Here is only the ${under} to lie on. ${big(name)} ${lies} outside.`, `${big(name)} is not in here. It ${lies} outside, ${sideOf(s, bed.x, bed.z)}.`])
     }
-    const gap = gapOf(home), since = HOUR + Math.max(...home.parts.filter(p => p.what === 'cover' || p.what === 'roof').flatMap(p => [p.at, ...s.events.filter(o => /^(Built|Worked on|Mended) /.test(o.text) && o.text.includes(p.name)).map(o => o.at)])), // rain from before the roof did not come through it
+    const gap = gapOf(home), since = HOUR + Math.max(...home.parts.filter(p => p.what === 'cover' || p.what === 'roof').flatMap(p => [p.at, ...s.events.filter(o => isDeed(/^(Built|Worked on|Mended) /, o.text) && o.text.includes(p.name)).map(o => o.at)])), // rain from before the roof did not come through it
        blew = night.some(t => wind(t, s) * e.wind > BLOWS && degreesAt(t, s) < COLD + 3)
     if (blew) add('wind', [`The wind came in ${gap} while you slept.`, `Cold air moved over you in your sleep. It came in ${gap}.`, `In your sleep you felt the wind. It found its way in ${gap}.`])
     else if (wind(now, s) * e.wind > BLOWS && degreesAt(now, s) < COLD + 3) add('wind', [`The wind comes in ${gap}.`, `Your fur moves in the wind, in here too. It comes in ${gap}.`])

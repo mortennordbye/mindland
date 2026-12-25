@@ -7,7 +7,7 @@ import { DAY, HOUR, hourOf } from '../shared/clock.ts'
 import { STUFF } from '../shared/craft.ts'
 import { RESTED, STARTLED, WIDE } from '../shared/state.ts'
 import type { Moment } from './memory.ts'
-import { isSpeech } from './speech.ts'
+import { deeds, isDeed, isSpeech } from '../shared/speech.ts'
 
 export type Sleep = { start: number; end: number; woken?: true } // woken: all at once, and then he could not sleep for some hours
 /** whole: a night, or as much sleep at another time. broken: a night that ended too early. nap: some sleep in the day. */
@@ -44,7 +44,7 @@ export function howWas(s: Sleep, part?: Part): How {
 export function sleepsIn(events: readonly { at: number; text: string }[], slept: number, after: number): Sleep[] {
   const out: Sleep[] = []
   let lay: number | undefined, sat: number | undefined
-  for (const { at, text } of events) {
+  for (const { at, text } of deeds(events)) { // a visitor can be called "Woke up"
     if (/^(Went to sleep|Fell asleep)/.test(text)) lay = at
     else if (/^Sat down/.test(text)) sat = at
     else if (/^Woke up/.test(text)) { if (lay !== undefined) out.push({ start: lay, end: at, ...(text === STARTLED && { woken: true as const }) }); lay = undefined } else if (text === 'Stood up again') { if (sat !== undefined && at === slept) out.push({ start: sat, end: at }); sat = undefined }
@@ -55,7 +55,7 @@ export function sleepsIn(events: readonly { at: number; text: string }[], slept:
 // ---- a moment by itself
 
 /** Near death, and what he must know to live. Nothing takes that from him. */
-export const stays = (m: Pick<Moment, 'text' | 'deep'>) => !!m.deep || /^(Found out how|Became ill from |Got ill from eating|Was well after eating)/.test(m.text)
+export const stays = (m: Pick<Moment, 'text' | 'deep'>) => !!m.deep || isDeed(/^(Found out how|Became ill from |Got ill from eating|Was well after eating)/, m.text)
 /** How a thought that he kept begins in his memory, and one that was not so. */
 export const THOUGHT = /^You (thought|wrote in your diary): /, WRONG = 'Once you thought: '
 const SAFE = /\b(ill|sick\w*|poison\w*|die[ds]?|dead|death|danger\w*)\b|\b(I|you) (made|built|found out how)\b/i // what he must know to live, also in his own words
@@ -81,7 +81,7 @@ export function weigh(m: Moment, stored: readonly Moment[], know: Know): { weigh
   let like = 0
   if (mine.size) for (const o of stored) { if (o.kind !== 'dream') like = Math.max(like, shares(mine, know.words(o)) / mine.size); if (like === 1) break }
   const fresh = mine.size ? 1 - like : 0
-  const plain = ROUTINE.test(m.text) && m.kind !== 'kept', felt = plain ? 0 : Math.abs(m.mood - 55)
+  const plain = isDeed(ROUTINE, m.text) && m.kind !== 'kept', felt = plain ? 0 : Math.abs(m.mood - 55)
   const wish = plain ? undefined : know.wishes.find(w => [...w.words].some(x => x.length > 3 && !PLAIN.has(x) && mine.has(x)))
   const spoke = isSpeech(m.text) || /^A letter/.test(m.text), person = spoke || know.names.some(n => m.text.includes(n)), alone = spoke && !stored.some(o => isSpeech(o.text) && m.at - o.at < 2 * DAY)
   if (m.deep) why.push('He was near death.')
@@ -101,15 +101,15 @@ const ONES = new Map(Object.values(STUFF).flatMap(s => [s.one, s.many].map(n => 
 const nameOf = (n: string) => ONES.get(n) ?? n.replace(/^(handfuls?|bunch(es)?) of /, '')
 /** What moments of one kind have in common, in words that are true for each of them. Without a number, because he did not count. all: the day. */
 function kinOf(m: Moment, all: readonly Moment[]): string | undefined {
-  const t = m.text, at = m.place && ` at the ${m.place}`, has = (r: RegExp) => all.some(o => r.test(o.text))
-  const got = /^(Gathered|Harvested) \d+ (.+)$/.exec(t), ate = /^Ate (.+)$/.exec(t), worked = /^Worked on (the .+)$/.exec(t), who = speaker(t)
+  const t = m.text, at = m.place && ` at the ${m.place}`, has = (r: RegExp) => all.some(o => isDeed(r, o.text)), who = speaker(t)
+  if (who && isSpeech(t)) return `${who} spoke to you more than once.`
+  const got = /^(Gathered|Harvested) \d+ (.+)$/.exec(t), ate = /^Ate (.+)$/.exec(t), worked = /^Worked on (the .+)$/.exec(t)
   if (got) return at && `${got[1]} ${nameOf(got[2]!)}${at}, more than once.`
   if (ate) return has(/^(Became ill|Got ill)/) ? undefined : `Ate ${nameOf(ate[1]!)} more than once, and did not get ill.`
   if (t === 'Drank water') return at && `Drank water${at}, more than once.`
   if (worked) return `Worked on ${worked[1]} more than once.`
   if (t === 'Tried to make a fire') return has(/^Made a fire/) ? undefined : 'Tried to make a fire more than once, and it did not burn.'
   if (t === 'Caught no fish') return at && !has(/^Caught a fish/) ? `Tried to catch fish${at} more than once, and got none.` : undefined
-  if (who && isSpeech(t)) return `${who} spoke to you more than once.`
   return undefined
 }
 const times = (l: readonly Moment[]) => l.reduce((n, m) => n + (m.times ?? 1), 0)
@@ -153,8 +153,8 @@ export function sorted(was: readonly Moment[], sleep: Sleep, know: Know, next: n
   rest = rest.filter(m => !is.has(m.id))
 
   // Bad food and the illness are one thing for him.
-  for (const ill of rest.filter(m => m.text.startsWith('Became ill from '))) {
-    const ate = rest.find(m => /^Ate /.test(m.text) && Math.abs(m.last - ill.at) < 5000)
+  for (const ill of rest.filter(m => isDeed('Became ill from ', m.text))) {
+    const ate = rest.find(m => isDeed('Ate ', m.text) && Math.abs(m.last - ill.at) < 5000)
     if (!ate) continue
     const one: Moment = { ...joined([ate, ill], `Got ill from eating ${nameOf(ate.text.slice(4))}.`, next++, end), strength: Math.max(0.7, ill.strength), mood: ill.mood, feeling: ill.feeling }
     made.push(one)

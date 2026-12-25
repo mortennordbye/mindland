@@ -35,7 +35,7 @@ export const indoors = (s: State, p: { x: number; z: number }) => inCave(p.x, p.
 const near = (s: State, x: number, z: number) => { const all = knownPlaces(s).filter(p => p.name !== 'heap' && !p.name.startsWith('bed') && Math.hypot(p.at[0] - x, p.at[1] - z) < 25); return all.length ? `near the ${all.reduce((a, b) => (Math.hypot(b.at[0] - x, b.at[1] - z) < Math.hypot(a.at[0] - x, a.at[1] - z) ? b : a)).name}` : 'not far from you' }
 
 /** What the world lets the animals do. */
-export type Host = { state: State; now(): number; clock: Clock; changed(event?: string): void; acts(a: State['activity']): void; held(): { id: string; name: string } | undefined; readonly making: { post(moved: boolean): 'new' | 'moved' | false; tries: { look(name: string): { text: string; at: Pt } | undefined } } }
+export type Host = { state: State; now(): number; clock: Clock; changed(event?: string): void; acts(a: State['activity']): void; held(): { id: string; name: string } | undefined; readonly making: { post(moved: boolean): 'new' | 'moved' | false; tries: { coneOn(tree: { x: number; z: number }): boolean; look(name: string): { text: string; at: Pt } | undefined } } }
 
 /** The hedgehog, the things that arrive, the letters, and what he notices of all this. No requests to Claude: habits and chance are enough. */
 export class Wild {
@@ -349,7 +349,7 @@ export class Wild {
     const place = placeCalled(s, target)
     if (place) { const p = from(s, place, target); return { text: lookPlace(s, this.#w.now(), p), at: p.at } }
     const found = this.find(target)
-    if (!found) return this.missing(target) ?? sight(s, this.#w.now(), target)
+    if (!found) return this.missing(target) ?? sight(s, this.#w.now(), target, t => this.#w.making.tries.coneOn(t))
     const hog = hogAt(d.hog, this.#w.now()), t = d.hog.trust
     if (found.name === hogName(d)) return {
       at: found.at,

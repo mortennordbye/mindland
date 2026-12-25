@@ -35,7 +35,7 @@ type Reply = Error | { content: object[]; stop_reason?: string; usage?: Anthropi
 const says = (...content: object[]): Reply => ({ content }), full = usage({ output_tokens: 6_100 }), refusal: Reply = { content: [], stop_reason: 'refusal' }
 
 /** A life on a clock of its own. The same folder again is a restart. */
-function life(t: TestContext, replies: Reply[] = [], o: { dir?: string; at?: number; always?: Reply; hang?: number } = {}) {
+function life(t: TestContext, replies: Reply[] = [], o: { dir?: string; at?: number; always?: Reply; hang?: number; see?: () => Promise<Buffer> } = {}) {
   const dir = o.dir ?? newDir(), clock = { at: o.at ?? nextAt(8) }, world = new World(dir, () => clock.at), memory = new Memory(dir), journal = new Journal(dir), purse = new Purse(dir, 1)
   world.state.seen = allSeen()
   const sent: Anthropic.MessageCreateParamsNonStreaming[] = []
@@ -47,7 +47,7 @@ function life(t: TestContext, replies: Reply[] = [], o: { dir?: string; at?: num
     return { usage: usage(), stop_reason: r.content.some(b => 'name' in b) ? 'tool_use' : 'end_turn', ...r } as unknown as Anthropic.Message
   } } }
   t.after(() => world.stop())
-  const mind = new Mind({ world, client, purse, see: async () => Buffer.from('x'), name: 'Test', model: 'claude-haiku-5-5', gap: 0, memory, journal })
+  const mind = new Mind({ world, client, purse, see: o.see ?? (async () => Buffer.from('x')), name: 'Test', model: 'claude-haiku-5-5', gap: 0, memory, journal })
   const told = (i = -1) => (sent.at(i)!.messages.at(-1)!.content as Anthropic.ContentBlockParam[]).map(b => (b.type === 'text' ? b.text : b.type === 'tool_result' ? String(b.content) : '')).filter(Boolean).join('\n')
   const asleep = () => { world.state.activity = { kind: 'sleep', start: clock.at, until: clock.at + 8 * HOUR, bed: true } }
   return { dir, clock, world, memory, journal, purse, sent, mind, told, asleep }
@@ -78,6 +78,27 @@ test('refused or cut again and again: his body waits, it is counted, and the wai
     assert.equal(l.world.state.lastThought, null); assert.equal(l.world.state.said, null)
     assert(l.purse.today > 0)
   }
+})
+
+test('when no picture can be made for some minutes he thinks without one, and the next good one ends it', async t => {
+  quiet(t)
+  let good = false, asked = 0
+  const l = life(t, [], { see: async () => { asked++; if (!good) throw new Error('no browser'); return Buffer.from('x') } }), pictures = () => l.sent.filter(p => JSON.stringify(p.messages.at(-1)).includes('"image"')).length
+  for (const wait of [60_000, 120_000]) { await assert.rejects(l.mind.think(), /no browser/); l.clock.at += wait } // the waits of a thought that failed
+  await l.mind.think(); assert.equal(asked, 3); assert.equal(l.mind.unseen, 3)
+  assert.match(l.told(0), /\nYour eyes are tired, and nothing that you see has clear edges\./); assert.match(l.told(0), /Places you know|Around you|You stand/); assert.equal(pictures(), 0)
+  // It is told once, and the next tries are apart and on the side.
+  l.world.state.heading += 1; await l.mind.think(); assert.doesNotMatch(l.told(), /Your eyes/); assert.equal(asked, 3)
+  l.clock.at += 6 * 60_000; await l.mind.think(); assert.equal(asked, 4); await turn(); assert.equal(l.mind.unseen, 4)
+  good = true; l.clock.at += 6 * 60_000; await l.mind.think(); assert.equal(pictures(), 0); await turn()
+  await l.mind.think(); assert.equal(pictures(), 1); assert.match(l.told(), /Your eyes see clear edges again\./); assert.equal(l.mind.unseen, 0)
+  l.world.state.heading += 1; await l.mind.think(); assert.equal(pictures(), 2); assert.doesNotMatch(l.told(), /Your eyes/)
+  // Two that fail at once are not enough: it can be a moment.
+  good = false; for (let i = 0; i < 5; i++) { l.world.state.heading += 1; await assert.rejects(l.mind.think(), /no browser/) }
+  // The program ends while he goes on without: he hears of the end of it also after the start.
+  l.clock.at += 4 * 60_000; l.world.state.heading += 1; await l.mind.think(); assert.match(l.told(), /Your eyes are tired/); l.world.save(); l.world.stop()
+  const again = life(t, [], { dir: l.dir, at: l.clock.at }); await again.mind.think(); assert(again.sent[0]!.messages.length > 1, 'the same conversation'); assert.match(again.told(), /Your eyes see clear edges again\./)
+  again.world.state.heading += 1; await again.mind.think(); assert.doesNotMatch(again.told(), /Your eyes/); again.world.stop()
 })
 
 test('words that were refused are not sent again. They stay in the log, and he is told nothing about it', async t => {

@@ -1,4 +1,4 @@
-import { appendFileSync, closeSync, fstatSync, fsyncSync, openSync, readFileSync, readSync, renameSync, writeFileSync } from 'node:fs'
+import { appendFileSync, closeSync, fstatSync, fsyncSync, ftruncateSync, openSync, readFileSync, readSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 
 /** What was written before this moment is on the disk itself, and not only on its way there. A folder on a share can refuse this for itself, and then the share looks after it. */
@@ -11,6 +11,10 @@ export function put(file: string, data: string | Buffer, sure = true) {
   renameSync(file + '.tmp', file)
   if (sure) folderToDisk(dirname(file))
 }
+/** More at the end of an open file, or nothing of it: what a full disk took before it stopped goes away again. Else it would stand there twice after the next try. */
+function add(f: number, size: number, text: string, sure = false) {
+  try { appendFileSync(f, text); if (sure) fsyncSync(f) } catch (e) { try { ftruncateSync(f, size) } catch { /* the part stays */ } throw e }
+}
 /** One or more whole lines at the end of a file. The rest of a line that a crash cut stays alone on its own line. */
 export function append(file: string, text: string) {
   ask()
@@ -18,7 +22,7 @@ export function append(file: string, text: string) {
   try {
     const { size } = fstatSync(f), last = Buffer.alloc(1)
     if (size) readSync(f, last, 0, 1, size - 1)
-    appendFileSync(f, (size && last[0] !== 10 ? '\n' : '') + text)
+    add(f, size, (size && last[0] !== 10 ? '\n' : '') + text, !!life) // a share can say only now that it is full
   } finally { closeSync(f) }
 }
 
@@ -79,8 +83,9 @@ export function addLine(file: string, line: string) {
 export function moved(file: string, text: string): boolean {
   try {
     life?.mine()
-    appendFileSync(file, `\n${text}`) // the end of the file can be half a line
-    if (life) { toDisk(file); folderToDisk(dirname(file)) }
+    const f = openSync(file, 'a')
+    try { add(f, fstatSync(f).size, `\n${text}`, !!life) } finally { closeSync(f) } // the end of the file can be half a line
+    if (life) folderToDisk(dirname(file))
     return true
   } catch (e) { if (!life) throw e; return false }
 }

@@ -6,7 +6,7 @@ import { PALE_FOR, sleepsIn, THOUGHT, WRONG, sorted, stays, UNCLEAR, weigh, worn
 import { piece } from './angel.ts'
 import { People } from './people.ts'
 import { Shelf } from './shelf.ts'
-import { isSpeech } from './speech.ts'
+import { isSpeech } from '../shared/speech.ts'
 import { Tastes } from './taste.ts'
 import { Will } from './will.ts'
 import { Wishes } from './wishes.ts'

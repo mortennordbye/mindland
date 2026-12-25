@@ -4,6 +4,7 @@ import { knownPlaces, placesFrom } from '../shared/seen.ts'
 import { isCalled } from '../shared/names.ts'
 import { dayNumber, HOUR, hourOf, MINUTE, timeWords } from '../shared/clock.ts'
 import { COLOURS, feelingOf, funAt, needs, PAPER, type Stroke } from '../shared/state.ts'
+import { deeds, isDeed, isSpeech } from '../shared/speech.ts'
 import { rainAt, sunAt } from '../shared/seasons.ts'
 import { ahead, aheadWords, without } from './ahead.ts'
 import { begun } from './begun.ts'
@@ -18,7 +19,7 @@ import { LONG_ANSWER, NEAR_LIMIT, SHORT_MONEY, stepsIn, whyBored, whyLong } from
 import { alike, words as wordsIn, type Memory } from './memory.ts'
 import { canBeWrong, onlyDreamt, THOUGHT, UNCLEAR, WHOLE } from './night.ts'
 import { sayable } from './grown.ts'
-import { cleanName, cleanWords, cut, isSpeech, saidLine, whole, type Speech } from './speech.ts'
+import { cleanName, cleanWords, cut, saidLine, whole, type Speech } from './speech.ts'
 import { fromPaws, paws, stays as staysOpen } from './today.ts'
 import { outcomes, TalkFile, type Held } from './talk.ts'
 import { unsaved } from './keep.ts'
@@ -159,6 +160,9 @@ const NO = /^(There is no |There are no |There is nothing |You know no |You do n
 const WENT_WRONG = 'It did not go as you meant.', UNSURE = 'You do not know what came of it.' // our code broke in his act: his body did not begin anything, or it did
 /** So the line in the log about it begins. It is no failed thought. */
 export const BROKE = 'An act broke, and he goes on'
+// His eyes: after so many pictures in a row that failed, over so long, he goes on without one. Then the next tries are on the side, so apart.
+const BLIND = { after: 3, over: 3 * 60_000, again: 5 * 60_000 }
+const MIST = 'Your eyes are tired, and nothing that you see has clear edges.', CLEAR = 'Your eyes see clear edges again.'
 const NOTHING_CAME = /^(Tried (something|to )|Caught no fish)/
 
 /** What he said to himself, and what really came of it when his act did not work, was a try or was a meal, or when he looked closely and a thing was not there. Without this, a plan in his head becomes a memory of something that he did. */
@@ -208,6 +212,8 @@ export class Mind {
   #silent = 0 // answers in a row with nothing in them
   #left = { events: new Set<string>(), moments: new Set<number>() } // what is not sent again, because an answer to it was refused
   failed = 0 // thoughts in a row that did not work
+  unseen = 0 // pictures in a row that failed
+  #mist = { on: false, told: false, since: 0, next: 0, tries: false } // he goes on without pictures. told: he knows of it
 
   constructor(o: Options) {
     for (const m of [o.model, o.dreams ?? o.model]) if (!hasPrice(m)) throw new Error(`No price for the model "${m}", so the daily limit could not work`)
@@ -236,6 +242,7 @@ export class Mind {
     // The conversation goes on where it was.
     this.#before = t.before; this.#talk = t.talk; this.#results = t.results; this.#system = t.system; this.#tools = t.tools ?? [] // he looks again, so the windows have a picture of his view too
     this.#told = new Set(t.told); this.#known = new Set(t.known); this.#lines = new Set(t.lines); this.#day = t.day; this.#at = t.at; this.#began = t.began ?? 0; this.#planned = t.planned ?? 0; this.#tries = t.tries ?? 0
+    this.#mist.told = this.#lines.has(MIST) // he still thinks so
   }
 
   get system() { const { name } = this.#o.world.state; return `${name ? `Your name is ${name}. ` : ''}You can do whatever you want.${FACTS}` }
@@ -342,7 +349,7 @@ export class Mind {
   #notice(text: string) {
     const { memory, journal } = this.#o, speech = isSpeech(text), strength = speech ? 0.5 : MARKS.find(([r]) => r.test(text))?.[1]
     // It is in this conversation already. What each day has is held too, so that the night can make one thing of it, or let it go.
-    if (strength || SMALL.test(text)) this.#told.add(memory.keep({ ...this.#here(), text, kind: strength ? 'happened' : 'small', strength: strength ?? 0.1, held: true, ...(DEEP.test(text) && { deep: true as const }) }).id)
+    if (strength || SMALL.test(text)) this.#told.add(memory.keep({ ...this.#here(), text, kind: strength ? 'happened' : 'small', strength: strength ?? 0.1, held: true, ...(isDeed(DEEP, text) && { deep: true as const }) }).id)
     if (fromPaws(text)) this.#o.world.grown.drives?.made(text, this.#o.world.now())
     this.#sort()
     if (!speech && BY_ITSELF.test(text)) journal.write({ ...this.#here(), kind: 'event', text })
@@ -409,20 +416,42 @@ export class Mind {
     this.#told.add(memory.keep({ ...this.#here(), text: `${is === 'let go' ? 'You let go of something you wanted' : `Something you wanted ${is}`}: ${w.text}`, kind: 'happened', strength: true_ ? 0.6 : 0.4, held: true }).id)
   }
 
+  /** A picture of what is before him. Nothing: there was none for some time, and he does not wait for it any more. The next one that comes ends it. */
+  async #picture(): Promise<Buffer | undefined> {
+    const { see, world } = this.#o, m = this.#mist, bad = (e: unknown) => { this.unseen++; console.error('There is no picture for him:', e instanceof Error ? e.message : e) }
+    if (m.on) {
+      if (m.tries || world.now() < m.next) return undefined
+      m.tries = true
+      void see().then(() => { this.unseen = 0; m.on = false }, bad).finally(() => { m.tries = false; m.next = world.now() + BLIND.again })
+      return undefined
+    }
+    try { const data = await see(); this.unseen = 0; return data } catch (e) {
+      bad(e)
+      if (this.unseen === 1) m.since = world.now()
+      if (this.unseen < BLIND.after || world.now() - m.since < BLIND.over) throw e
+      m.on = true; m.next = world.now() + BLIND.again
+      return undefined
+    }
+  }
+
   /** What it sees and knows now. A picture goes along only when the view is a new one. What is told one time only is not used up here: #reached() does that. */
   async #look(): Promise<{ content: Anthropic.ContentBlockParam[]; heard: Speech[]; recalled: string[] }> {
-    const { world, see, memory } = this.#o, s = world.state, { people } = memory, content: Anthropic.ContentBlockParam[] = []
+    const { world, memory } = this.#o, s = world.state, { people } = memory, content: Anthropic.ContentBlockParam[] = []
     this.#then = []
     const view = JSON.stringify([s.x, s.z, s.heading, s.holding, s.items, s.built.map(b => [b.id, b.x, b.z, Math.ceil(3 * (1 - b.left / (b.work || 1))), Math.round(b.wear * 3)]), s.heaps.map(h => [h.id, Object.keys(h.has).length]), Object.keys(s.carry), s.drew, s.wall.map(d => d?.at), s.board?.drawing.at, s.drawings.at(-1)?.at, s.fires.map(f => f.until > world.now()), rainAt(world.now(), s) > 0.2, s.rows.map(r => r && Math.round(r.grown * 4)), Math.round(sunAt(world.now(), s).elevation / 8), s.wild.noticed.at(-1), world.grown.earth?.changed])
+    let mist = false
     if (view !== this.#seen) {
-      content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: (await see()).toString('base64') } })
-      this.#seen = view
+      const data = await this.#picture()
+      if (data) content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: data.toString('base64') } })
+      this.#seen = data ? view : ''
+      mist = !data
     }
+    if (mist !== this.#mist.told) this.#then.push(() => { this.#mist.told = mist })
     const heard = [...world.state.unheard], here = this.#here(), first = !this.#talk.length
     // Only what he thought since his last night. All from before it comes back through his memory, or when he goes over his thoughts.
     const thoughts = first ? lately(s.diary, memory.last?.start ?? 0) : []
     for (const m of memory.moments) if (thoughts.some(e => e.at === m.at && THOUGHT.test(m.text))) this.#told.add(m.id)
-    const now = this.#inner.soften(world.describe(true), first).split('\n'), about: string[] = [], events = first ? s.events.filter(e => e.at >= (memory.last?.start ?? 0) && !this.#left.events.has(`${e.at} ${e.text}`) && !heard.some(h => h.at === e.at && saidLine(h) === e.text) && !(now.includes(e.text) && here.at - e.at < HOUR)).slice(-25).map(e => ({ at: e.at, text: e.text.replace(/^Heard a voice/, 'A voice said') })) : []
+    const now = [...this.#inner.soften(world.describe(true), first || mist).split('\n'), ...(mist ? [MIST] : this.#mist.told ? [CLEAR] : [])], about: string[] = [], events = first ? s.events.filter(e => e.at >= (memory.last?.start ?? 0) && !this.#left.events.has(`${e.at} ${e.text}`) && !heard.some(h => h.at === e.at && saidLine(h) === e.text) && !(now.includes(e.text) && here.at - e.at < HOUR)).slice(-25).map(e => ({ at: e.at, text: e.text.replace(/^Heard a voice/, 'A voice said') })) : []
     // Only what is new, and always what people say. Then what he smells, hears and feels on his skin.
     const senses = this.#inner.sense(heard)
     let words = this.#inner.clock([...now.filter(l => /^It is day \d|(says|said): "/.test(l) || !this.#lines.has(l)), ...senses].join('\n'), first)
@@ -600,9 +629,8 @@ export class Mind {
       write()
       if (c.name === 'say' && ok) await world.clock.wait(4000)
       await world.settled()
-      const short = this.#short(c.name, actIn(c.input), world.now() - from), nothing = world.state.events.some(e => !had.has(e) && NOTHING_CAME.test(e.text))
+      const short = this.#short(c.name, actIn(c.input), world.now() - from), news = deeds(world.state.events.filter(e => !had.has(e))).map(e => e.text), nothing = news.some(t => NOTHING_CAME.test(t))
       if (ok && nothing && !unsure.has(i)) failed.add(i)
-      const news = world.state.events.filter(e => !had.has(e)).map(e => e.text)
       if (this.#lived !== undefined && ok && !unsure.has(i)) this.#learns(c.name, actIn(c.input), content, news, failed.has(i))
       if (ok && short && !unsure.has(i)) { this.#results.at(-1)!.content = did[i]!.result = content.replace(/\.$/, ', but only for a short time.'); this.#save(); write() }
       const but = cut(did.flatMap((d, i) => (d.result && (!d.ok || failed.has(i)) ? [d.result] : [])).join(' '), 300)
@@ -650,7 +678,7 @@ export class Mind {
     try {
       const now = world.now(), s = world.state, from = Math.max(memory.dreamed, a.start - 24 * HOUR, s.back.at(-1)?.at ?? 0) // of the day before a death only his memory tells
       const all = [
-        ...s.events.filter(e => e.at >= from && !this.#left.events.has(`${e.at} ${e.text}`) && !/^(Said(:| something)|Wrote in the diary|Kept a thought)/.test(e.text)).map(e => ({ at: e.at, text: e.text.replace(/^Heard a voice/, 'A voice said') })),
+        ...s.events.filter(e => e.at >= from && !this.#left.events.has(`${e.at} ${e.text}`) && !isDeed(/^(Said(:| something)|Wrote in the diary|Kept a thought)/, e.text)).map(e => ({ at: e.at, text: e.text.replace(/^Heard a voice/, 'A voice said') })),
         ...s.diary.filter(e => e.at >= from).map(e => ({ at: e.at, text: `${world.making.pages.all.length ? 'Your diary' : 'You thought'}: ${e.text}` })),
         ...journal.steps.filter(j => j.kind === 'thought' && j.at >= from && j.at <= now && (j.stop === 'tool_use' || j.stop === 'end_turn')).flatMap(j => [
           ...selfLines(j),

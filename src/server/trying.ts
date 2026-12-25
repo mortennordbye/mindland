@@ -134,7 +134,7 @@ export class Trying {
 
   constructor(body: Body, skill: (k: Skill) => number, practised: (k: Skill, what?: string, much?: number) => void, dir: string, taken: (name: string) => boolean) {
     this.#b = body; this.#skill = skill; this.#practised = practised
-    this.play = new Playing(body, { have: () => this.have(), use: u => this.#use(u), old: k => Math.max(0, ...this.#batches(k).map(b => b.old)), skill, practised, cone: t => this.branches(t, ' cone') >= CUTS, coned: t => this.#cutAt(t, ' cone', CUTS) })
+    this.play = new Playing(body, { have: () => this.have(), use: u => this.#use(u), old: k => Math.max(0, ...this.#batches(k).map(b => b.old)), skill, practised, cone: t => this.coneOn(t), coned: t => this.#cutAt(t, ' cone', CUTS) })
     this.own = new Owns({
       body, use: h => this.#use(h), lay: (k, n) => this.#lay(k, n), goals: () => this.#goals(), skill: () => skill('crafting'), taken: n => taken(n) || !!this.#at(n), do: (act, hours, then) => this.#do(act, hours, then), fail: (act, says) => this.#fail(act, says), noFire: () => this.noFire(),
       again: (t, what, worn) => { this.#lent = { what, worn }; try { return this.attempt(t) } finally { this.#lent = undefined } },
@@ -494,6 +494,8 @@ export class Trying {
 
   /** How often he can still cut at a tree: branches, or bark. It grows back slowly. */
   branches(tree: { x: number; z: number }, what: Cut = ''): number { const o = this.#s.trees[placeOf(tree, what)]; return o ? Math.floor(grown(o, what === ' bark', this.#now) + 1e-6) : CUTS }
+  /** Does a cone hang on this pine now? */
+  coneOn(tree: { x: number; z: number }): boolean { return this.branches(tree, ' cone') >= CUTS }
   #cutAt(tree: { x: number; z: number }, what: Cut, n = 1) { const s = this.#s, now = this.#now, left = this.branches(tree, what); s.trees = { ...Object.fromEntries(Object.entries(s.trees).filter(([k, o]) => grown(o, k.endsWith(' bark'), now) < CUTS)), [placeOf(tree, what)]: { at: now, left: left - n } } }
 
   // ---- trying
