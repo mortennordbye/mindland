@@ -1,6 +1,7 @@
 /** The places that keep his things, as he uses them: hanging food and other things on a rack or a line, and what he sees there. The rule for what each place does is in src/shared/store.ts. */
 import { actOf, fill, form, groupIn, list, namesIn, parse, plainOf, some, stuff, stuffIn, type Action, type FormName, type Have } from '../shared/craft.ts'
 import { distanceTo, outOf, vesselOf, type Batch, type Built, type Goods, type Heap } from '../shared/made.ts'
+import { DEEP } from '../shared/gets.ts'
 import { isLight, rainAt } from '../shared/seasons.ts'
 import type { Then } from '../shared/state.ts'
 import { dampOf, driesUp, hangs, hangsOn, inOn, inside, joined, placeAt, roofOver, roomIn, VESSELS } from '../shared/store.ts'
@@ -26,7 +27,7 @@ const ONE_MORE = /\b(a|the|my) (second|third|new|bigger|larger|better) (\w+ )?ra
 /** The ground there, and not the thing itself. */
 const SIDE = /^\s*(beside|by|near|close to|under|next to|in front of|behind)\b/i, NEAR_IT = /\b(beside|by|near|close to|under|next to|in front of|behind) (the |my |a )?(drying )?(rack|line)\b/gi
 const OTHER_LID = /\blid (for|on|over|to) (the |my |a )?(\w+ )?(pot|basket|box|jar|bowl|storehouse|store)\b/i
-const LID = /\b(lid|cover|covers|covering|close|closed|roof)\b.*\b(hole|pit|hollow|cellar)\b|\blid\b|\b(hole|pit|hollow|cellar)\b.*\b(lid|cover)\b/i, HOLE = /\b(hole|pit|hollow|cellar)\b/i, DEEP = 0.28
+const LID = /\b(lid|cover|covers|covering|close|closed|roof)\b.*\b(hole|pit|hollow|cellar)\b|\blid\b|\b(hole|pit|hollow|cellar)\b.*\b(lid|cover)\b/i, HOLE = /\b(hole|pit|hollow|cellar)\b/i
 const KEEPS = /\b(keep|store|save|collect|put|dry place|safe)\b/i
 const COOL = ' The air in it is cool, and it smells of earth.'
 const big = (t: string) => t[0]!.toUpperCase() + t.slice(1), kilos = (g: Goods) => Object.entries(g).reduce((n, [k, b]) => n + stuff(k).kg * b.n, 0)

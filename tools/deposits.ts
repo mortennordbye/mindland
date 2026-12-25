@@ -3,14 +3,16 @@
  * It takes the real page of a made-up life in a hidden Chrome and says to it that raw kinds lie in its land. The files of the page stay as they are.
  * deposits.jpg: six places, from near and from a walk away. deposits-more.jpg: the others. deposits-map.png: where all of it lies within 400 m of the start of world 33.
  * close=0.5: only one sheet, deposits-close.jpg, with every kind from so many metres. port=8985: the port of the page.
+ * washed=3: only what streams carried down from the slopes: the first 3 spots of each colour that show well, each from near, from some metres, and after he took them. A picture for each.
  * only=map: only the map. nth=1: the second best place for a picture. hour=10: the time of the day. It prints how many draw calls each view costs more.
  */
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Page } from 'playwright-core'
 import { depositsNear, RAWS, type Deposit, type RawName } from '../src/shared/deposits.ts'
 import { homeland, openLand, terrain, WATER } from '../src/shared/terrain.ts'
+import { washesNear } from '../src/shared/washed.ts'
 import { realPage } from './bench.ts'
 
 const root = join(import.meta.dirname, '..'), SIX: RawName[] = ['sand', 'salt', 'chalk', 'red ochre', 'malachite', 'bitumen']
@@ -21,7 +23,7 @@ async function wired(): Promise<string> {
   const o = await build({ entryPoints: [join(root, 'src/web/main.ts')], bundle: true, minify: true, format: 'esm', write: false, plugins: [{ name: 'deposits', setup(b) {
     b.onLoad({ filter: /src\/web\/scene\.ts$/ }, ({ path }) => { // this made-up life has no flag, and its page shows them all the same
       const t = swap(read(path), '(this.#garden.deposits.root.visible = !!s.dug)', '(this.#garden.deposits.root.visible = true)')
-      return { contents: swap(t, 'this.#garden.deposits.update(s.dug!,', 'this.#garden.deposits.update(s.dug ?? {},'), loader: 'ts' }
+      return { contents: swap(t, 'this.#garden.deposits.update(s.dug!,', 'this.#garden.deposits.update(s.dug ?? (window as unknown as { gone?: {} }).gone ?? {},'), loader: 'ts' }
     })
     b.onLoad({ filter: /src\/web\/view\.ts$/ }, ({ path }) => ({ contents: `import { rainAt as rain_, yearAt as year_, moonLight as moon_ } from '../shared/seasons.ts'\n` + `import { hourOf as hour_ } from '../shared/clock.ts'\n` + swap(read(path), '  const atNow = ', `  Object.assign(window, { when: (what: string) => { // the next time with this weather
     const s = view!.state, from = Date.now()
@@ -45,7 +47,7 @@ async function wired(): Promise<string> {
 
 /** Where the camera stands: on a side where no tree and no hill is between. */
 function eye(d: Deposit, r: number, up: number): { at: [number, number, number]; bad: number } {
-  const t = terrain(), [x, z] = d.at, y = t.ground(x, z) + 0.15, open = d.lie === 'scar' || d.lie === 'vein' || d.lie === 'seep'
+  const t = terrain(), [x, z] = d.at, y = t.ground(x, z) + 0.15, open = d.lie === 'scar' || d.lie === 'vein' || d.lie === 'seep' || d.lie === 'wash'
   let best: [number, number, number] = [x, y + up, z + r], least = Infinity
   for (let k = 0; k < 48; k++) for (const s of [1, 0.8, 1.15]) {
     const a = (k / 48) * 6.2832, px = x + Math.cos(a) * r * s, pz = z + Math.sin(a) * r * s, g = Math.max(t.ground(px, pz), WATER), py = Math.max(g + up, y + (open ? 0.3 : 0.12 * r))
@@ -74,14 +76,14 @@ function map(at: [number, number], R = 400): string {
 <script>const c=document.querySelector('canvas').getContext('2d'),d='${dots}'.split(',');for(let k=0;k<${n * n};k++){c.fillStyle=d[k];c.fillRect(k%${n},Math.floor(k/${n}),1,1)}</script>`
 }
 
-const said = Object.fromEntries(process.argv.slice(2).map(a => a.split('=') as [string, string])), out = said.out ?? join(tmpdir(), 'mindland-deposits'), [W, H] = (said.size ?? '800x500').split('x').map(Number) as [number, number]
+const said = Object.fromEntries(process.argv.slice(2).map(a => a.split('=') as [string, string])), out = said.out ?? mkdtempSync(join(tmpdir(), 'mindland-deposits-')), [W, H] = (said.size ?? '800x500').split('x').map(Number) as [number, number]
 mkdirSync(out, { recursive: true })
 process.env.SEED = '33'
 const home = homeland(33); openLand({ ...home, clear: [] })
 const { chromium } = await import('playwright-core'), browser = await chromium.launch({ ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : { channel: 'chrome' }) })
 const flat = async (html: string, file: string, w: number, h: number) => { const p = await browser.newPage({ viewport: { width: w, height: h } }); await p.setContent(html); await p.waitForTimeout(300); await p.screenshot({ path: file, ...(file.endsWith('.jpg') && { type: 'jpeg' as const, quality: 88 }) }); await p.close() }
 try {
-  if (!said.only && !said.close) await flat(map(home.at), join(out, 'deposits-map.png'), 1330, 1040)
+  if (!said.only && !said.close && !said.washed) await flat(map(home.at), join(out, 'deposits-map.png'), 1330, 1040)
   if (said.only !== 'map') {
     const world = await realPage({ port: Number(said.port ?? 8985), host: '127.0.0.1', got: () => {} })
     try {
@@ -98,6 +100,11 @@ try {
         return got.url
       }
       const nth = Number(said.nth ?? 0)
+      if (said.washed) for (const what of ['red ochre', 'chalk', 'yellow ochre'] as const) for (const d of washesNear(home.at, 300).filter(d => d.what === what).sort((a, b) => eye(a, 5, 1.6).bad - eye(b, 5, 1.6).bad).slice(nth, nth + Number(said.washed))) {
+        const save = async (name: string, r: number, up: number, fov: number) => writeFileSync(join(out, `washed-${what.replace(' ', '-')}-${d.id.replace(/[^\w-]/g, '_')}-${name}.png`), Buffer.from((await take(d, r, up, fov)).split(',')[1]!, 'base64'))
+        await save('near', 1.3, 0.9, 48); await save('steps', 5, 1.6, 48)
+        await page.evaluate(id => { Object.assign(window, { gone: { [id]: { at: Date.now() + 1e10, left: 0 } } }) }, d.id); await save('gone', 1.3, 0.9, 48); await page.evaluate(() => { Object.assign(window, { gone: {} }) })
+      }
       if (said.close) {
         const cells: string[] = []
         for (const what of RAWS) {
@@ -107,7 +114,7 @@ try {
         }
         await flat(`<!doctype html><meta charset="utf-8"><style>body{margin:0;background:#f4f1e8;font:600 19px system-ui;color:#222;display:grid;grid-template-columns:repeat(3,${W}px);gap:10px;padding:10px}p{margin:4px 0 0}img{display:block}</style>${cells.join('')}`, join(out, 'deposits-close.jpg'), 3 * W + 40, Math.ceil(cells.length / 3) * (H + 40) + 20)
       }
-      if (!said.close) for (const [name, kinds] of [['deposits', SIX], ['deposits-more', RAWS.filter(r => !SIX.includes(r))]] as [string, RawName[]][]) {
+      if (!said.close && !said.washed) for (const [name, kinds] of [['deposits', SIX], ['deposits-more', RAWS.filter(r => !SIX.includes(r))]] as [string, RawName[]][]) {
         const rows: string[] = []
         for (const what of kinds) {
           if (said.only && !said.only.split(',').includes(what)) continue
@@ -117,7 +124,7 @@ try {
         }
         if (rows.length) await flat(`<!doctype html><meta charset="utf-8"><style>body{margin:0;background:#f4f1e8;font:600 19px system-ui;color:#222}table{border-spacing:10px}th{width:150px;text-align:left;vertical-align:middle}img{display:block;width:${W}px;height:${H}px}</style><table><tr><th></th><th>From near</th><th>From a walk away</th></tr>${rows.join('')}</table>`, join(out, `${name}${said.only ? '-some' : ''}.jpg`), 2 * W + 200, rows.length * (H + 10) + 50)
       }
-      if (!said.close && (!said.only || said.only === 'weather')) {
+      if (!said.close && !said.washed && (!said.only || said.only === 'weather')) {
         const rows: string[] = [], best = (what: RawName) => near.filter(d => d.what === what).slice(0, 9).sort((a, b) => eye(a, 5.2, 1.5).bad - eye(b, 5.2, 1.5).bad)[0]!
         for (const [name, when] of [['Snow, at midday', 'snow'], ['Rain', 'rain'], ['Night, with a moon', 'night']] as const) {
           const t = await page.evaluate(w => (window as unknown as { when(w: string): number }).when(w), when), cells: string[] = []
