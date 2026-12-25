@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import { load, save } from './keep.ts'
 import { Shelf } from './shelf.ts'
+import { cut } from './speech.ts'
 
 export type Page = { id: number; title: string; text: string; at: number; changed: number; hand: number } // hand: how sure the writing is, 0 to 1
 type File = { next: number; pages: Page[]; open: number }
@@ -49,13 +50,13 @@ export class Pages {
   }
   /** A new page, or more text at the end of an old one. null: there is no room. */
   write(title: string, text: string, hand: number, now: number): 'new' | 'more' | null {
-    const old = this.find(title), part = text.slice(0, LONGEST_PART)
+    const old = this.find(title), part = cut(text, LONGEST_PART)
     if (!this.room(title, text)) return null
     if (old) { const p = this.#near(old); Object.assign(p, { text: `${p.text}\n\n${part}`, changed: now, hand }) }
-    else this.#f.pages = [...this.#f.pages, { id: this.#f.next++, title: title.slice(0, 80), text: part, at: now, changed: now, hand }]
+    else this.#f.pages = [...this.#f.pages, { id: this.#f.next++, title: cut(title, 80), text: part, at: now, changed: now, hand }]
     this.#save()
     return old ? 'more' : 'new'
   }
-  rename(p: Page, title: string): Page { const mine = this.#near(p); mine.title = title.slice(0, 80); this.#f.pages = [...this.#f.pages]; this.#save(); return mine }
+  rename(p: Page, title: string): Page { const mine = this.#near(p); mine.title = cut(title, 80); this.#f.pages = [...this.#f.pages]; this.#save(); return mine }
   lay(p: Page | null) { this.#f.open = p?.id ?? 0; this.#save() }
 }

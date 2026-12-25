@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import { DAY, dayNumber, HOUR, timeWords } from '../shared/clock.ts'
 import { load, save } from './keep.ts'
+import { cut } from './speech.ts'
 
 /** Somebody he knows by name. A name is what a voice says about itself, so two people can share one. */
 export type Person = {
@@ -45,7 +46,7 @@ export class People {
     f.people.push(p)
     return p
   }
-  keep(p: Person, text: string, now: number) { p.kept = [...p.kept, { at: now, text: text.slice(0, 300) }].slice(-KEEP); this.#save() }
+  keep(p: Person, text: string, now: number) { p.kept = [...p.kept, { at: now, text: cut(text, 300) }].slice(-KEEP); this.#save() }
 
   /** What he knows about a person. fresh: how many sentences he hears from them just now, or 0 when it is a letter. */
   about(p: Person, born: number, fresh = 1): string {

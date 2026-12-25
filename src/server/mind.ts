@@ -17,7 +17,7 @@ import { LONG_ANSWER, NEAR_LIMIT, SHORT_MONEY, stepsIn, whyBored, whyLong } from
 import { alike, words as wordsIn, type Memory } from './memory.ts'
 import { canBeWrong, onlyDreamt, THOUGHT, UNCLEAR, WHOLE } from './night.ts'
 import { sayable } from './grown.ts'
-import { cleanName, cleanWords, isSpeech, saidLine, type Speech } from './speech.ts'
+import { cleanName, cleanWords, cut, isSpeech, saidLine, whole, type Speech } from './speech.ts'
 import { outcomes, TalkFile } from './talk.ts'
 import { MOST_OPEN, MOST_STEPS, type Wish } from './wishes.ts'
 import { LATER_TOOLS, make, MAKING_TOOLS, toolsNow, unclear } from './making-tools.ts'
@@ -102,6 +102,8 @@ const evenly = <T>(all: T[], most: number): T[] => (all.length <= most ? all : A
 const OWN_TIME = /^day \d+,? (?:(?:early|late|deep|in|the|middle|of) )*(?:morning|midday|day|afternoon|evening|night): /i // he often begins a thought with the time, and it stands there already
 const SPEAKS = /^[^":]{1,60} said: "/ // somebody else, also in a letter
 const SLOW = 60_000 // a thought takes some seconds. After this time something is wrong
+const UNREAD = 3 // so many requests in a row that Claude could not read. After them something in the words can be the reason
+const NO_MONEY = /credit balance|usage limits/i // it comes as a request that could not be read too, but no word of his is the reason
 const SILENT = 3 // so many empty answers in a row can be quiet moments. After them it is a fault, and his body waits
 const LONGER = 6_000 // tokens: when so much came after its first request, the conversation starts again from the diary and the last events. A late life begins with more, and must not start again each time
 const PLAN_AGAIN = 3 * HOUR // so long after he last saw his plan he sees it again. A new conversation begins with it
@@ -150,7 +152,7 @@ const NOTHING_CAME = /^(Tried (something|to )|Caught no fish)/
 
 /** What he said to himself, and what really came of it when his act did not work, was a try or was a meal, or when he looked closely and a thing was not there. Without this, a plan in his head becomes a memory of something that he did. */
 function selfLines(j: Step): { at: number; text: string }[] {
-  const self = (j.self ?? []).map(text => `To yourself: ${text.slice(0, 600)}`), not = (j.did ?? []).filter(d => d.result && !INSIDE.has(d.name) && (LOOKS.has(d.name) ? /\. There is no /.test(d.result) : d.ok === false || d.name === 'try' || d.name === 'eat' || NO.test(d.result) || /gave way|found no way/.test(d.result))).map(d => d.result!.slice(0, 200))
+  const self = (j.self ?? []).map(text => `To yourself: ${cut(text, 600)}`), not = (j.did ?? []).filter(d => d.result && !INSIDE.has(d.name) && (LOOKS.has(d.name) ? /\. There is no /.test(d.result) : d.ok === false || d.name === 'try' || d.name === 'eat' || NO.test(d.result) || /gave way|found no way/.test(d.result))).map(d => cut(d.result!, 200))
   if (not.length) self.push(`${self.pop() ?? 'You tried something.'} What came of it: ${[...new Set(not)].join(' ')}`)
   return self.map(text => ({ at: j.at, text }))
 }
@@ -191,6 +193,7 @@ export class Mind {
   #before: string[] = [] // what came of his last acts, when the conversation started again before he was told
   #then: (() => void)[] = [] // what is only true when this look has reached him
   #refused = 0 // answers in a row that Claude refused
+  #unread = 0 // requests in a row that Claude could not read
   #silent = 0 // answers in a row with nothing in them
   #left = { events: new Set<string>(), moments: new Set<number>() } // what is not sent again, because an answer to it was refused
   failed = 0 // thoughts in a row that did not work
@@ -198,7 +201,7 @@ export class Mind {
   constructor(o: Options) {
     for (const m of [o.model, o.dreams ?? o.model]) if (!hasPrice(m)) throw new Error(`No price for the model "${m}", so the daily limit could not work`)
     const { world, memory } = o
-    this.#o = o
+    this.#o = { ...o, client: { messages: { create: async p => o.client.messages.create(whole(p)) } } } // each thought and each dream goes through here
     this.#inner = new Inner(world, memory)
     world.startName(o.name)
     world.on('law', (l: { id: string }) => o.journal.write({ ...this.#here(), kind: 'event', text: 'A law answered a try', law: l.id }))
@@ -251,11 +254,18 @@ export class Mind {
     return level
   }
 
+  /** Claude could not read the request itself. The same words would fail in each thought from now on, so after some times they stay out as if they were refused. */
+  #notRead(e: unknown, heard: Speech[], sent: Iterable<number>): number {
+    if (!(e instanceof Error) || (e as { status?: number }).status !== 400 || NO_MONEY.test(e.message) || ++this.#unread < UNREAD) return 0
+    e.message += ` (${this.#unread} times in a row, so a part of the words stays out of the next request)`
+    return this.#leaveOut(heard, sent)
+  }
+
   /** Who writes is somebody too: he remembers the words and the person. */
   #letter(): string {
     const { world, memory } = this.#o, w = world.state.wild, letter = w.mail[0], waiting = w.mail.length, result = world.readLetter()
     if (!letter || w.mail.length === waiting) return result
-    this.#told.add(memory.keep({ ...this.#here(), text: `A letter${letter.from && ` from ${letter.from}`} said: "${cleanWords(letter.text).slice(0, 300)}"`, kind: 'happened', strength: 0.5, held: true }).id)
+    this.#told.add(memory.keep({ ...this.#here(), text: `A letter${letter.from && ` from ${letter.from}`} said: "${cut(cleanWords(letter.text), 300)}"`, kind: 'happened', strength: 0.5, held: true }).id)
     if (!letter.from) return result
     return `${result}\n${memory.people.about(memory.people.wrote(letter.from, world.now()), world.state.born, 0)}`
   }
@@ -471,7 +481,11 @@ export class Mind {
     const long = await this.#askLong(body, first, look.heard.length > 0)
     if (over()) return
     if (long?.next) next = long.next
-    const m = long?.m ?? await client.messages.create(body), by = long ? this.#o.dreams! : model
+    const m = long?.m ?? await client.messages.create(body).catch((e: unknown) => {
+      if (this.#notRead(e, look.heard, this.#told) > 1) { this.#results = []; this.#before = [] }
+      throw e
+    }), by = long ? this.#o.dreams! : model
+    this.#unread = 0
     answered()
     const usd = long?.usd ?? priceOf(model, m.usage), u = m.usage, size = u.input_tokens + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0)
     if (first || !this.#began) this.#began = size
@@ -526,7 +540,7 @@ export class Mind {
       const news = world.state.events.filter(e => !had.has(e)).map(e => e.text)
       if (this.#lived !== undefined && ok) this.#learns(c.name, actIn(c.input), content, news, failed.has(i))
       if (ok && short) { this.#results.at(-1)!.content = did[i]!.result = content.replace(/\.$/, ', but only for a short time.'); this.#save(); write() }
-      const but = did.flatMap((d, i) => (d.result && (!d.ok || failed.has(i)) ? [d.result] : [])).join(' ').slice(0, 300)
+      const but = cut(did.flatMap((d, i) => (d.result && (!d.ok || failed.has(i)) ? [d.result] : [])).join(' '), 300)
       if (but && this.#kept.length) this.#o.memory.failed(this.#kept, but)
     }
     this.#inner.after(did.map((d, i) => (failed.has(i) ? { ...d, done: false } : d)), step.self ?? [], this.#here().place)
@@ -575,7 +589,7 @@ export class Mind {
           ...selfLines(j),
           ...(j.did ?? []).filter(d => d.ok).flatMap(d => { // only what he really did
             const i = d.input as Record<string, string>
-            return d.name === 'say' ? [{ at: j.at, text: `You said: "${i.words}"` }] : d.name === 'talk_to_yourself' ? [{ at: j.at, text: `To yourself: ${i.words?.slice(0, 600)}` }] : d.name === 'feel' ? [{ at: j.at, text: `You felt ${i.feeling}: ${i.why}` }] : d.name === 'remember' ? [{ at: j.at, text: `You kept: ${i.memory}` }] : []
+            return d.name === 'say' ? [{ at: j.at, text: `You said: "${i.words}"` }] : d.name === 'talk_to_yourself' ? [{ at: j.at, text: `To yourself: ${i.words && cut(i.words, 600)}` }] : d.name === 'feel' ? [{ at: j.at, text: `You felt ${i.feeling}: ${i.why}` }] : d.name === 'remember' ? [{ at: j.at, text: `You kept: ${i.memory}` }] : []
           }),
         ]),
       ].sort((x, y) => x.at - y.at)
@@ -593,7 +607,8 @@ export class Mind {
       const m = await client.messages.create({
         model, max_tokens: 8000, system: this.system, thinking: { type: 'adaptive', display: 'summarized' },
         output_config: { effort: 'low', format: { type: 'json_schema', schema: NIGHT } }, messages: [{ role: 'user', content: words }],
-      })
+      }).catch((e: unknown) => { this.#notRead(e, [], past.map(m => m.id)); throw e })
+      this.#unread = 0
       const usd = priceOf(model, m.usage)
       purse.pay(usd)
       night.paid++
@@ -601,7 +616,7 @@ export class Mind {
       if (m.stop_reason === 'refusal') this.#leaveOut([], past.map(m => m.id))
       if (m.stop_reason !== 'end_turn') throw new Error(`The dream ended with ${m.stop_reason}`)
       const d = JSON.parse(m.content.flatMap(b => (b.type === 'text' ? [b.text] : [])).join('')) as { dream: string; stays: string[]; i_am: string; wishes?: { number: number; wish: string; is: string; steps?: { step: string; done: boolean }[]; work_on?: boolean }[]; no_longer_true?: { number: number; found: string }[] }
-      const dream = d.dream.trim().slice(0, 1500), i_am = d.i_am.trim().slice(0, 1500), who = i_am.length * 5 < memory.self.length ? '' : i_am, awake = wordsIn([words, ...all.map(e => e.text)].join('\n')), dreamt = wordsIn(dream), stays = d.stays.map(t => t.trim().slice(0, 300)).filter(t => t && !onlyDreamt(wordsIn(t), dreamt, awake)).slice(0, 8), here = this.#here()
+      const dream = cut(d.dream.trim(), 1500), i_am = cut(d.i_am.trim(), 1500), who = i_am.length * 5 < memory.self.length ? '' : i_am, awake = wordsIn([words, ...all.map(e => e.text)].join('\n')), dreamt = wordsIn(dream), stays = d.stays.map(t => cut(t.trim(), 300)).filter(t => t && !onlyDreamt(wordsIn(t), dreamt, awake)).slice(0, 8), here = this.#here()
       // First what ends, then what changes, then what is new: so there is room for it. A change of a wish that he does not have is a new one.
       const kinds = (d.wishes ?? []).slice(0, 2 * MOST_OPEN).map(n => (n.is === 'changed' && !memory.wishes.find(n.number) ? { ...n, is: 'new' } : n)), turn = (is: string) => ['changed', 'new'].indexOf(is)
       const wishes = kinds.sort((a, b) => turn(a.is) - turn(b.is)).flatMap(({ number, wish, is, steps = [], work_on = false }) => {
@@ -620,7 +635,7 @@ export class Mind {
       })
       // What he found instead must be from this day, and not from the dream.
       const today = wordsIn(all.map(e => e.text).join('\n')), wrong = (d.no_longer_true ?? []).flatMap(({ number, found }, i, l) => {
-        const m = beliefs[number - 1], text = found.trim().slice(0, 200), has = wordsIn(text)
+        const m = beliefs[number - 1], text = cut(found.trim(), 200), has = wordsIn(text)
         return m && text && l.findIndex(o => o.number === number) === i && !onlyDreamt(has, dreamt, awake) && [...has].some(w => today.has(w)) ? [{ m, found: text }] : []
       })
       memory.night(a.start, now, dream, who, [...stays.map(text => ({ ...here, place: '', text, kind: 'night' as const, strength: 0.6 })), ...(dream ? [{ ...here, place: '', text: dream, kind: 'dream' as const, strength: 0.12 }] : [])], wrong) // a dream fades soon
@@ -683,7 +698,7 @@ export class Mind {
         case 'say': result = w.say(str('words')); break
         case 'talk_to_yourself': str('words'); result = 'Nobody heard it.'; break
         case 'remember': {
-          const kept = str('memory').slice(0, 600), about = cleanName(or('about') ?? ''), p = about && memory.people.find(about)
+          const kept = cut(str('memory'), 600), about = cleanName(or('about') ?? ''), p = about && memory.people.find(about)
           const m = memory.keep({ ...this.#here(), text: about && !kept.toLowerCase().includes(about.toLowerCase()) ? `About ${about}: ${kept}` : kept, kind: 'kept', strength: 0.65, held: true }); this.#told.add(m.id); this.#kept.push(m.id)
           if (p) memory.people.keep(p, kept, now)
           result = 'You keep it.'; break
@@ -715,7 +730,7 @@ export class Mind {
           const wrote = name === 'write_diary', kept = str(wrote ? 'entry' : 'thought')
           result = w.writeDiary(kept)
           // The night weighs it like all of his day, so what belongs to a wish or is new can come back to him.
-          const m = memory.thought({ ...this.#here(), at: w.state.diary.at(-1)!.at, text: `${wrote ? 'You wrote in your diary' : 'You thought'}: ${kept.slice(0, 600)}`, kind: 'happened', strength: 0.35, held: true }); this.#told.add(m.id); this.#kept.push(m.id); break
+          const m = memory.thought({ ...this.#here(), at: w.state.diary.at(-1)!.at, text: `${wrote ? 'You wrote in your diary' : 'You thought'}: ${cut(kept, 600)}`, kind: 'happened', strength: 0.35, held: true }); this.#told.add(m.id); this.#kept.push(m.id); break
         }
         case 'go_over_thoughts': case 'read_diary': result = w.readDiary(input.day === undefined ? undefined : Math.round(num('day'))); break
         case 'eat': result = w.eat(or('what')?.toLowerCase()); break

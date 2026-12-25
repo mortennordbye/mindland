@@ -10,6 +10,7 @@ import { Purse } from '../src/server/cost.ts'
 import { Journal } from '../src/server/journal.ts'
 import { Memory } from '../src/server/memory.ts'
 import { CONTACT, FACTS, Mind, type Client } from '../src/server/mind.ts'
+import { cut, whole } from '../src/server/speech.ts'
 import { real } from '../src/server/time.ts'
 import { Will } from '../src/server/will.ts'
 import { World } from '../src/server/world.ts'
@@ -258,4 +259,51 @@ test('odd inputs do no harm: a very large turn, and a way to try that is a word 
 
 test('the page that explains him has his real first text', () => {
   assert(readFileSync(join(import.meta.dirname, '../docs/how-it-works.html'), 'utf8').includes(`You can do whatever you want.${FACTS}`))
+})
+
+const HALF = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/
+/** Each text of a request. JSON would hide half a character. */
+const textsOf = (v: unknown): string[] => (typeof v === 'string' ? [v] : v && typeof v === 'object' ? Object.values(v).flatMap(textsOf) : [])
+const unread = (message = '400 The request body is not valid JSON') => Object.assign(new Error(message), { status: 400 })
+
+test('a text is never cut inside a character', () => {
+  assert.equal(cut('ab🦝', 3), 'ab'); assert.equal(cut('ab🦝', 4), 'ab🦝'); assert.equal(cut('🦝🦝', 2), '🦝'); assert.equal(cut('abc', 2), 'ab')
+  assert.deepEqual(whole({ a: ['x\ud83e', 1, null], b: 'fine 🦝' }), { a: ['x\ufffd', 1, null], b: 'fine 🦝' })
+})
+
+test('a letter that is cut at a small picture leaves whole characters in his memory', async t => {
+  const l = life(t, [says(call('read_letter', {})), says(call('remember', { memory: `${'a'.repeat(299)}🦝`, about: 'Ann' }))])
+  mailbox(l.world, l.world.state.x + 1, l.world.state.z); l.world.hear('hello', 'Ann')
+  assert(l.world.wild.post(`${'a'.repeat(299)}🦝🦝`, 'Ann'))
+  await l.mind.think(); await l.mind.think()
+  assert(l.memory.moments.some(m => /^A letter/.test(m.text)), 'he read it')
+  assert.deepEqual([...l.memory.moments.map(m => m.text), ...textsOf(l.memory.people.all)].filter(x => HALF.test(x)), [])
+})
+
+test('an old memory with half a character stops no thought and no dream', async t => {
+  const l = life(t)
+  l.memory.keep({ at: l.clock.at - HOUR, place: '', feeling: '', mood: 50, text: 'Ann said: "I like your hut \ud83e"', kind: 'happened', strength: 1, held: true })
+  l.world.hear('do you remember my hut?', 'Ann')
+  await l.mind.think(); quiet(t); l.asleep(); await l.mind.dream()
+  assert.equal(l.sent.length, 2)
+  for (const p of l.sent) { assert(textsOf(p).some(x => x.includes('I like your hut'))); assert.deepEqual(textsOf(p).filter(x => HALF.test(x)), []) }
+})
+
+test('when Claude cannot read the request again and again, the words that can be the reason stay out, and the log says it without them', async t => {
+  quiet(t)
+  const l = life(t), create = async (p: Anthropic.MessageCreateParamsNonStreaming) => { l.sent.push(structuredClone(p)); await turn(); if (textsOf(p).some(x => /strange words/.test(x))) throw unread(); return { usage: usage(), stop_reason: 'end_turn', content: [{ type: 'text', text: 'hm' }] } as unknown as Anthropic.Message }
+  const mind = new Mind({ world: l.world, client: { messages: { create } }, purse: l.purse, see: async () => Buffer.from('x'), model: 'claude-haiku-5-5', gap: 0, memory: l.memory, journal: l.journal })
+  l.world.hear('strange words', 'Eve')
+  await live({ ...l, mind }, () => l.world.state.lastThought !== null)
+  assert.notEqual(l.world.state.lastThought, null); assert(l.sent.length <= 6, `${l.sent.length} requests`)
+  const said = l.journal.steps.filter(s => s.kind === 'trouble').map(s => s.text)
+  assert(said.some(x => /3 times in a row, so a part of the words stays out/.test(x!))); assert(said.every(x => !/strange|Eve/.test(x!)))
+  assert(l.world.state.events.some(e => /strange words/.test(e.text)), 'they stay in the log')
+})
+
+test('no money at Claude comes as 400 too, and then no word of his is left out', async t => {
+  const l = life(t, Array.from({ length: 6 }, () => unread('400 Your credit balance is too low to access the Anthropic API')))
+  l.world.hear('good words', 'Ingrid')
+  for (let i = 0; i < 6; i++) await assert.rejects(l.mind.think())
+  await l.mind.think(); assert.match(l.told(), /good words/)
 })
