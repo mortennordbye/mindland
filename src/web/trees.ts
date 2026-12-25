@@ -154,7 +154,7 @@ export class Trees {
     const bark = { branches: tinted('life_branches', 1, 1, 1), trunk: trunk('life_trunk', 1, 1, 1) }, needles = material({ map: twig(), side: THREE.DoubleSide, alphaTest: 0.4, color: new THREE.Color(1.75, 1.55, 0.85) }, { dull: true, through: 0.35, ...OWN })
     const mats: Record<Name, Record<string, THREE.Material>> = {
       olive: { leaves: leaves('life_leaves', 1.35, 1.75, 0.6, 1), ...bark },
-      far: { leaves: leaves('jac_leaves', 1.1, 1.6, 0.6, 1, 'if(max(sampledDiffuseColor.r,sampledDiffuseColor.g)<.014)discard;'), branches: tinted('jac_branches', 1, 1, 1), trunk: trunk('jac_trunk', 1, 1, 1) },
+      far: { leaves: leaves('jac_leaves', 1.1, 1.6, 0.6, 1, 'if(max(sampledDiffuseColor.r,sampledDiffuseColor.g)<.014)discard;'), branches: tinted('jac_branches', 1, 1, 1, 'life_branches' /* the same bumps */), trunk: trunk('jac_trunk', 1, 1, 1) },
       ever: { leaves: leaves('life_leaves', 1.3, 1.6, 0.75), ...bark },
       pine: { leaves: needles, trunk: trunk('jac_trunk', 1.15, 0.85, 0.7, 0.45) },
     }
