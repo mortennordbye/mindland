@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import { DAY, HOUR } from '../shared/clock.ts'
-import { boredom, boredWords, careWords, did, fresh, met, type DriveFile } from '../shared/drive.ts'
+import { boredom, boredWords, careWords, did, fresh, known, met, type DriveFile } from '../shared/drive.ts'
 import { load, save, saveLater } from './keep.ts'
 import { setBack } from './pause.ts'
 
@@ -17,7 +17,7 @@ export class Drives {
   #said = -Infinity // and when that was
   #opened = false
   #then: (() => void) | undefined
-  constructor(dir: string) { this.#file = join(dir, 'drive.json'); this.#f = { ...fresh(), ...load<Partial<DriveFile>>(this.#file, {}) } }
+  constructor(dir: string) { this.#file = join(dir, 'drive.json'); this.#f = known({ ...fresh(), ...load<Partial<DriveFile>>(this.#file, {}) }) }
   get file(): DriveFile { return this.#f }
   /** For World#enjoy: what this meeting gives now. id: the place or the thing itself, not its name. kind: what he does, as in did(). */
   enjoy(id: string, much: number, now: number, kind = ''): number { this.#goesOn(now); const m = met(this.#f, id, much, now, kind); this.#set(m.drive); return m.much }
@@ -56,7 +56,7 @@ export class Drives {
   settle(care: number, now: number): void { this.#set({ ...this.#f, care: { at: now, level: care } }) }
 
   /** For so long he could not act because of us, and his fun stood still. So what was new stays as new as it was. */
-  held(by: number): void { if (by > 0 && this.#any) { const f = this.#f, later = <T extends { at: number }>(r: Record<string, T>) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, { ...v, at: v.at + by }])); this.#set({ ...f, ...(f.from !== undefined && { from: f.from + by }), ...(f.held && { held: f.held + by }), used: later(f.used), acts: later(f.acts) }) } }
+  held(by: number): void { if (by > 0 && this.#any) { const f = this.#f, later = <T extends { at: number }>(r: Record<string, T>) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, { ...v, at: v.at + by }])); this.#set({ ...f, ...(f.from !== undefined && { from: f.from + by }), ...(f.held && { held: f.held + by }), ...(f.by && { by: f.by + by }), used: later(f.used), acts: later(f.acts) }) } }
   /** The clock was wrong, and his world went back with it: see pause.ts. */
   wentBack(now: number, by: number): void { this.#set(setBack(this.#f, now, by)) }
 

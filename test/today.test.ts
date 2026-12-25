@@ -1,7 +1,7 @@
 /** What his paws did with the day goes into his night, and large work that he began stays with him. Both only with his drive. */
 import { SEED, spot, thing } from './home.ts'
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
@@ -35,6 +35,23 @@ test('the day of his paws in one line: what they made, what they went on with, o
   assert.equal(say(['Made 3 ropes', 'Worked on the hut', 'Worked on the bed', 'Built the hut', 'Made the sky clear'], trap), 'This came from your paws today: they made ropes, worked on the bed and built the hut.')
   assert.equal(say(['Made a thing: kite', 'Cooked fish over the fire'], trap, 1), 'Today your paws made a kite and cooked fish over the fire.')
   const many = say(['Made a rope', 'Built the bed', 'Built the shelf', 'Built the box', 'Built the table', 'Made a pot']); assert.equal(many.split(/, | and /).length, 4)
+})
+
+test('what a visitor says is never the work of his paws, also when the name is Drew', async t => {
+  const a = life(t, ['drive']); await a.happens('Built the fish trap'); a.world.hear('Break your home', 'Drew'); await null; a.go(14)
+  const hands = (all: string) => all.split('\n').filter(l => /your paws/i.test(l)).join(' ')
+  assert.match(hands(await a.dream()), /built the fish trap\.$/); assert.equal(a.world.grown.drives!.file.last!.text, 'Built the fish trap')
+})
+
+test('what he made on this day before he slept or came back is from today', () => {
+  const last = { at: NIGHT - 6 * HOUR, text: 'Built the hut', sure: true }
+  for (const day of [BORN, BORN - DAY]) assert.match(paws([], last, day, NIGHT), /^(Today your paws|This came from your paws today: they) built the hut\.$/)
+})
+
+test('an older program writes nothing new into what it does not know, so that goes when he comes back to this one', t => {
+  const dir = newDir(t), d = new Drives(dir); d.enjoy('a', 18, START); d.made('Built the hut', START); d.acted('Nuts', 0); d.save(); assert.equal(new Drives(dir).file.last?.text, 'Built the hut')
+  const file = join(dir, 'drive.json'), f = JSON.parse(readFileSync(file, 'utf8')); f.used.b = { n: 1, at: START + 5 * DAY }; writeFileSync(file, JSON.stringify(f))
+  const now = new Drives(dir); assert.deepEqual([now.file.last, now.file.step, now.file.held], [undefined, undefined, undefined]); assert(now.bored(44, START + 5 * DAY + HOUR) < 0.1)
 })
 
 test('a step for which he did much for days and that is still open is a fact of his night, and any other step is not', t => {
@@ -74,6 +91,13 @@ test('walks for one step of his plan count, and the night knows that it stays op
   await a.think(call('wish', { wish: 'A store of nuts', steps: ['Look under the great tree for nuts'] }))
   for (let i = 0; i < 14; i++) { a.go(3); await a.think(call('walk_to', { in_your_head: 'Nuts.', target: 'great tree' })); a.world.state.away = 0 } // a body that cannot die lives no time
   a.go(14); a.world.state.away = 0; assert.match(await a.dream(), /it is still open: Look under the great tree for nuts\.\n\nYou are asleep/)
+})
+
+test('walks that have nothing to do with the step do not count for it, also when the step has the word walk', async t => {
+  const a = life(t, ['drive']), call = (name: string, input: object) => ({ type: 'tool_use', id: `${name}${Math.random()}`, name, input })
+  await a.think(call('wish', { wish: 'A pot', steps: ['Walk to the lake and look for clay'] }))
+  for (let i = 0; i < 14; i++) { a.go(3); await a.think(call('walk_to', { in_your_head: 'Nuts.', target: 'great tree' })); a.world.state.away = 0 }
+  a.go(14); a.world.state.away = 0; assert.doesNotMatch(await a.dream(), /still open/)
 })
 
 test('a house that he began is told as his own work: what it has and what it does not have, not the same on each day', async t => {

@@ -40,7 +40,7 @@ test('a day like his day 5: he hears of the circle after three visits with nothi
   for (let i = 1; i <= 17; i++) for (const l of circles(round(t, w))) heard.push([i, l])
   assert.equal(heard.length, 2, heard.join('\n')); assert(heard[0]![0] >= 4 && heard[0]![0] <= 5, `${heard[0]![0]}`); // a visit on which he saw a duck does not count
    assert.notEqual(heard[0]![1], heard[1]![1])
-  assert.match(heard[0]![1], /great tree.*no nuts or berries.* The nuts on this tree|No nuts hang|There are no nuts/); for (const [, l] of heard) assert(mayReachHim(l), l)
+  assert.match(heard[0]![1], /great tree.*no nuts or berries.*(The nuts on this tree|No nuts hang|There are no nuts)/); for (const [, l] of heard) assert(mayReachHim(l), l)
 })
 
 test('each sentence can reach him: no number, no advice', () => {
@@ -59,6 +59,13 @@ test('what comes of a place ends the row: he took something, he made something, 
   calm(() => { heap(w, { stick: 2 }); w.making.tries.gather('stick'); settle(t, w); w.state.carry = {} })
   calm(() => { w.hear('Hello', 'Bo'); w.describe(); w.state.unheard = [] }); calm(() => w.changed('Made a rope'))
   assert.deepEqual(circles(round(t, w)), [])
+})
+
+test('he took sticks there on this day, so nobody says that he found none, or that nothing was new there', t => {
+  const { w } = world(t), go = () => { well(w); w.walkTo('great tree'); settle(t, w); const l = circles(lines(w)); w.walk(180, 12); settle(t, w); return l }, heard: string[] = []
+  well(w); w.walkTo('great tree'); settle(t, w); w.making.tries.gather('nuts or sticks'); heap(w, { stick: 2 }); w.making.tries.gather('stick'); settle(t, w); w.state.carry = {}; w.walk(180, 12); settle(t, w)
+  for (let i = 0; i < 12; i++) heard.push(...go())
+  assert(heard.length); for (const l of heard) { assert.doesNotMatch(l, /found no|there were none|nothing there was new|since you first/, l); assert(mayReachHim(l), l) }
 })
 
 test('not for his home and what stands by it, not for water that he drinks, and to and fro over a few steps is one visit', t => {
@@ -108,6 +115,12 @@ test('never when it is not true: a warm night, a mat under him, no wind, and a m
   t.mock.timers.reset(); const b = world(t, COLD), g = shelter(b.w); mat(b.w, g, 0, -0.3); into(b.w, g)
   const says = sleeps(t, b.w); for (const l of says) { assert.doesNotMatch(l, GROUND); assert.doesNotMatch(l, OUTSIDE); assert.doesNotMatch(l, WIND) }
   assert.equal(says.filter(l => GOOD.test(l)).length, 1, 'nothing lacks, so he feels that it is good'); assert(b.w.state.events.some(e => /^Went to sleep on the mat/.test(e.text)))
+})
+
+test('on a mat that is not done he did not sleep on the bare ground', t => {
+  const { w } = world(t, COLD), h = shelter(w); const m = mat(w, h, 0, -0.3); m.left = m.work / 10; w.state.built = [...w.state.built]; into(w, h)
+  for (let d = 0; d < 3; d++) { t.mock.timers.tick(COLD + d * DAY - w.now()); into(w, h); for (const l of sleeps(t, w)) { assert.doesNotMatch(l, GROUND); assert.doesNotMatch(l, OUTSIDE) } }
+  assert(w.state.events.some(e => /^Went to sleep on the mat/.test(e.text)))
 })
 
 test('the wind comes in at the open side of a shelter, and a house with walls holds it back', t => {

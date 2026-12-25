@@ -19,7 +19,7 @@ import { alike, words as wordsIn, type Memory } from './memory.ts'
 import { canBeWrong, onlyDreamt, THOUGHT, UNCLEAR, WHOLE } from './night.ts'
 import { sayable } from './grown.ts'
 import { cleanName, cleanWords, cut, isSpeech, saidLine, whole, type Speech } from './speech.ts'
-import { FROM_PAWS, paws, stays as staysOpen } from './today.ts'
+import { fromPaws, paws, stays as staysOpen } from './today.ts'
 import { outcomes, TalkFile, type Held } from './talk.ts'
 import { unsaved } from './keep.ts'
 import { MOST_OPEN, MOST_STEPS, type Wish } from './wishes.ts'
@@ -343,7 +343,7 @@ export class Mind {
     const { memory, journal } = this.#o, speech = isSpeech(text), strength = speech ? 0.5 : MARKS.find(([r]) => r.test(text))?.[1]
     // It is in this conversation already. What each day has is held too, so that the night can make one thing of it, or let it go.
     if (strength || SMALL.test(text)) this.#told.add(memory.keep({ ...this.#here(), text, kind: strength ? 'happened' : 'small', strength: strength ?? 0.1, held: true, ...(DEEP.test(text) && { deep: true as const }) }).id)
-    if (FROM_PAWS.test(text)) this.#o.world.grown.drives?.made(text, this.#o.world.now())
+    if (fromPaws(text)) this.#o.world.grown.drives?.made(text, this.#o.world.now())
     this.#sort()
     if (!speech && BY_ITSELF.test(text)) journal.write({ ...this.#here(), kind: 'event', text })
   }
@@ -623,9 +623,10 @@ export class Mind {
     if (failed && tried && why) world.grown.drives!.failed(`You ${tried[0]!.toLowerCase()}${tried.slice(1).replace(/\. It did not work$/, '')}`, why, world.now())
     if (!w || INSIDE.has(name) || !world.grown.drives) return
     // Did he do it for his plan? His own words for the wish and the open step say it, and only an act that changes something counts.
-    const step = w.plan?.find(s => !s.done && !s.gone), about = wordsIn(`${w.text} ${step?.text ?? ''}`), of = wordsIn([name === 'try' ? input.action : name, input.what, input.things, input.on, input.idea, input.thing, input.target].flat().filter(v => typeof v === 'string').join(' ')), mine = [...of].some(x => about.has(x))
+    const step = w.plan?.find(s => !s.done && !s.gone), about = wordsIn(`${w.text} ${step?.text ?? ''}`), at = [input.what, input.things, input.on, input.idea, input.thing, input.target], text = (all: unknown[]) => wordsIn(all.flat().filter(v => typeof v === 'string').join(' ')), of = text([name === 'try' ? input.action : name, ...at]), mine = [...of].some(x => about.has(x))
     if (!mine) return // what he found out by another act is no step on this way, and it does not hold the plan alive
-    if (step) world.grown.drives.acted(step.text, this.#lived!)
+    // For the step itself only the things count, not the word for the act: a walk to the tree is not for "Walk to the lake".
+    if (step && [...text(at)].some(x => wordsIn(step.text).has(x))) world.grown.drives.acted(step.text, this.#lived!)
     const learned = found ? without(`You ${found[0]!.toLowerCase()}${found.slice(1)}.`) : failed && tried ? why : ''
     if (learned || (!failed && (MAKES.has(name) || name === 'gather'))) wishes.worked(w, this.#lived!, learned || undefined)
   }
@@ -723,7 +724,7 @@ export class Mind {
     if (!drives) return ''
     // The state holds his last 200 events, and his memory the day. In an old life nothing is written down yet, and then his memory has to say it.
     const { last } = drives.file, all = [...memory.moments.filter(m => m.kind === 'happened' || m.kind === 'small'), ...s.events, ...(last ? [last] : [])].sort((a, b) => a.at - b.at)
-    return [paws(all.filter(e => e.at >= from), last ? { ...last, sure: true } : all.findLast(e => FROM_PAWS.test(e.text)), s.born, world.state.activity.kind === 'sleep' ? world.state.activity.start : world.now()), staysOpen(drives, memory.wishes.working, this.#lived!)].filter(Boolean).join('\n')
+    return [paws(all.filter(e => e.at >= from), last ? { ...last, sure: true } : all.findLast(e => fromPaws(e.text)), s.born, world.state.activity.kind === 'sleep' ? world.state.activity.start : world.now()), staysOpen(drives, memory.wishes.working, this.#lived!)].filter(Boolean).join('\n')
   }
 
   #trouble(what: string, e: unknown) {

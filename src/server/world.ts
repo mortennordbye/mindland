@@ -522,7 +522,7 @@ export class World extends EventEmitter {
       if ((!a.bed || thin) && !first && s.body.warm < 40 && end - a.start > HOUR && !/ground/.test(this.#byItself)) this.#byItself = `${this.#byItself} ${thin ? 'Your bed is thin, and the cold came up from the ground through it.' : `You lay on the bare ${homeAt(s.built, s.x, s.z) ? 'floor' : 'ground'}, and the cold came up from it.`}`.trim()
       const fell = this.#fell(a.start)
       if (fell && !first && !/^The (rain|snow) woke/.test(this.#byItself)) this.#byItself = `${this.#byItself} ${fell === 'snow' ? 'Snow' : 'Rain'} fell on you while you slept, and your fur was wet.`.trim()
-      if (!first) this.grown.feels?.woke(s, a.start, end, a.bed && !thin)
+      if (!first) this.grown.feels?.woke(s, a.start, end, thin ? 'thin' : a.bed)
       if (!a.bed) s.washed -= GROUND * Math.max(0, end - a.start)
       s.activity = { kind: 'idle' }
       s.woke = end - PER_SLEEP * (a.short ?? 0) * HOUR // he is still tired by the sleep that he did not get

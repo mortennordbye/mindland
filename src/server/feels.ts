@@ -13,8 +13,8 @@ import { load, saveLater } from './keep.ts'
 import { setBack } from './pause.ts'
 import { howFar, outOfSeason, sideOf } from './sights.ts'
 
-/** One place on this day. n: visits from which nothing came. open: nothing has come of this one yet. here: the kinds that he sees there. drank: he comes for the water. no: what he looked for and did not find. told: n when he was last told. */
-type Visit = { x: number; z: number; n: number; open: boolean; at: number; here: string; drank?: true; no?: string[]; told?: number }
+/** One place on this day. n: visits from which nothing came. open: nothing has come of this one yet. here: the kinds that he sees there. drank: he comes for the water. no: what he looked for and did not find. told: n when he was last told. gave: something came of it on this day, or it changed: then the words do not speak of the whole day. */
+type Visit = { x: number; z: number; n: number; open: boolean; at: number; here: string; drank?: true; no?: string[]; told?: number; gave?: true }
 type Told = { at: number; n: number }
 /** feels.json in the folder of his life. An older program does not read it. */
 type File = { v: 1; day: number; circles: number; ways: number; visits: Record<string, Visit>; grows: Record<string, Told>; home: Record<string, Told> }
@@ -23,7 +23,7 @@ const MANY = 3, MORE = 4, MOST_CIRCLES = 2 // visits with nothing before he is t
 const AWAY = 4, THERE = 12, OWN = 5 // metres: so far he walked, or it is no new visit. What happens so near to a place came of it. So near to his own things a place is his own
 const GROWS: Material[] = ['nuts', 'berries', 'seeds']
 const COLD = 11, BLOWS = 0.3, LEAKS = 0.25, DRY = 0.15 // degrees of a cold night, and how much wind and rain he feels in there
-const LONG = 1.5 * HOUR, JUST = HOUR, FAR = 60, REST = 2, GOOD = 3 // a sleep that he feels, how long it is news, metres to his bed that he thinks of, and the days until he feels the same lack or a good home again
+const LONG = 1.5 * HOUR, JUST = HOUR, FAR = 60, REST = 2, GOOD = 3, OFTEN = 4, SELDOM = 6 // a sleep that he feels, how long it is news, metres to his bed that he thinks of, and the days until he feels the same lack or a good home again. After so many times he is used to the lack, and more days go by
 /** Nothing came of it, and it is no reason to come either. */
 const NOTHING = /^(Walked |Found no way|Sat down|Stood up|Kept a thought|Said: |Lay down|Caught no fish|Tried something$|Was |Became |Got a small wound|Slept in the )/
 /** He came for this, or an animal was there. The place gave him nothing, but it is no walk in a circle. */
@@ -67,7 +67,7 @@ export class Feels {
     Object.assign(this.#came, { id, name: place.name })
     const [x, z] = place.at, was = visits[id], here = [...new Set(sourcesNear(place.at, OWN).filter(o => amountAt(o, s.taken, now, s) > 0).map(o => o.what))].sort().join(), again = !was || long > AWAY || now - was.at > HOUR
     if (!again) return void this.#set({ visits: { ...visits, [id]: { ...was, at: now } } })
-    this.#set({ visits: { ...visits, [id]: was && was.here === here ? { ...was, n: was.n + Number(was.open), open: true, at: now } : { x, z, n: 0, open: true, at: now, here, ...(was?.drank && { drank: true as const }) } } })
+    this.#set({ visits: { ...visits, [id]: was && was.here === here ? { ...was, n: was.n + Number(was.open), open: true, at: now } : { x, z, n: 0, open: true, at: now, here, ...(was?.drank && { drank: true as const }), ...(was && { gave: true as const }) } } })
   }
   #near(s: State, change: (v: Visit) => Visit) {
     const { visits } = this.#f, near = Object.entries(visits).filter(([, v]) => Math.hypot(v.x - s.x, v.z - s.z) < THERE)
@@ -77,15 +77,15 @@ export class Feels {
   saw(event: string, s: State): void {
     if (NOTHING.test(event) || didFail(event) || (!isHis(event) && !VOICE.test(event))) return
     if (REASON.test(event)) return this.#near(s, v => ({ ...v, open: false }))
-    if (MADE.test(event)) return void (Object.keys(this.#f.visits).length && this.#set({ visits: Object.fromEntries(Object.entries(this.#f.visits).map(([k, v]) => [k, { ...v, n: 0, open: false }])) }))
-    this.#near(s, v => ({ ...v, n: 0, open: false, ...(WATER.test(event) && { drank: true as const }) }))
+    if (MADE.test(event) && !VOICE.test(event)) return void (Object.keys(this.#f.visits).length && this.#set({ visits: Object.fromEntries(Object.entries(this.#f.visits).map(([k, v]) => [k, { ...v, n: 0, open: false, gave: true as const }])) }))
+    this.#near(s, v => ({ ...v, n: 0, open: false, gave: true as const, ...(WATER.test(event) && { drank: true as const }) }))
   }
   /** He looks at an animal: he is there because of it. */
   met(s: State): void { this.#near(s, v => ({ ...v, open: false })) }
   /** He wanted to take this here, and there was none. */
   sought(s: State, what: string): void { this.#near(s, v => ({ ...v, no: [...new Set([...(v.no ?? []), plainOf(what)])].slice(-2) })) }
-  /** A sleep is over. bed: a whole one was under him. */
-  woke(s: State, from: number, to: number, bed: boolean): void { this.#slept = to - from < LONG ? undefined : { from, to, bed, x: s.x, z: s.z, lay: s.events.some(e => e.at > from - 6 * HOUR && /^Lay down on the bare/.test(e.text)) } }
+  /** A sleep is over. bed: a whole one was under him, or one that is not done. */
+  woke(s: State, from: number, to: number, bed: boolean | 'thin'): void { this.#slept = to - from < LONG ? undefined : { from, to, bed, x: s.x, z: s.z, lay: s.events.some(e => e.at > from - 6 * HOUR && /^Lay down on the bare/.test(e.text)) } }
 
   // ---- what he is told
 
@@ -100,14 +100,14 @@ export class Feels {
   #circle(s: State, now: number): string | undefined {
     const f = this.#f, id = this.#came?.id, v = id === undefined ? undefined : f.visits[id], place = v && Math.hypot(v.x - s.x, v.z - s.z)
     if (!v || !v.open || v.drank || place! > THERE || f.circles >= MOST_CIRCLES || v.n < (v.told === undefined ? MANY : v.told + MORE)) return
-    const it = the(this.#came!.name!), no = v.no?.join(' or '), n = f.ways, why = place! < THERE / 2 ? GROWS.filter(k => !v.no || v.no.includes(plainOf(k))).map(k => ({ k, says: outOfSeason(s, now, k, OWN, [v.x, v.z], f.grows[k]?.n) })).find(o => o.says) : undefined
+    const it = the(this.#came!.name!), no = v.gave ? undefined : v.no?.join(' or '), n = f.ways, why = place! < THERE / 2 ? GROWS.filter(k => !v.no || v.no.includes(plainOf(k))).map(k => ({ k, says: outOfSeason(s, now, k, OWN, [v.x, v.z], f.grows[k]?.n) })).find(o => o.says) : undefined
     this.#then.push(() => {
       const is = this.#f.visits[id!]
       this.#set({ circles: this.#f.circles + 1, ways: n + 1, ...(is && { visits: { ...this.#f.visits, [id!]: { ...is, told: v.n } } }) })
       if (why) this.#grew(why.k, now)
     })
     return `${no ? some([`You have been at ${it} many times today, and you found no ${no} there.`, `You came to ${it} again and again today. You looked for ${no}, and there were none.`, `${big(it)} once more. Your paws found no ${no} here today.`, `Today your feet brought you to ${it} again and again, and you found no ${no}.`], n)
-      : some([`You have been at ${it} many times today. It is as it was.`, `You came to ${it} again and again today, and nothing there was new.`, `${big(it)} once more. Nothing here is new since you first came today.`, `Today your feet brought you to ${it} again and again. You see there what you saw before.`], n)}${why ? ` ${why.says}` : ''}`
+      : some(v.gave ? [`You have been at ${it} many times today. It is as it was when you last came.`, `Today your feet brought you to ${it} again and again. You see there what you saw before.`] : [`You have been at ${it} many times today. It is as it was.`, `You came to ${it} again and again today, and nothing there was new.`, `${big(it)} once more. Nothing here is new since you first came today.`, `Today your feet brought you to ${it} again and again. You see there what you saw before.`], n)}${why ? ` ${why.says}` : ''}`
   }
   #grew(k: string, now: number) { this.#set({ grows: { ...this.#f.grows, [k]: { at: now, n: (this.#f.grows[k]?.n ?? 0) + 1 } } }) }
 
@@ -127,7 +127,7 @@ export class Feels {
     const slept = this.#slept && now - this.#slept.to < JUST && Math.hypot(this.#slept.x - s.x, this.#slept.z - s.z) < 1 ? this.#slept : undefined, back = home && this.#home?.id === home.id && now - this.#home.at < JUST
     if ((!slept && !back) || s.died || Object.values(last).some(t => days(t.at) < 1)) return
     const lacks = this.#lacks(s, now, says, home, slept), good = lacks.length || !home ? undefined : this.#good(s, now, says, home, slept)
-    const it = lacks.filter(o => days(last[o.key]?.at) >= REST).sort((a, b) => (last[a.key]?.at ?? 0) - (last[b.key]?.at ?? 0))[0] ?? (good && days(last.good?.at) >= GOOD ? good : undefined)
+    const it = lacks.filter(o => days(last[o.key]?.at) >= ((last[o.key]?.n ?? 0) < OFTEN ? REST : SELDOM)).sort((a, b) => (last[a.key]?.at ?? 0) - (last[b.key]?.at ?? 0))[0] ?? (good && days(last.good?.at) >= GOOD ? good : undefined)
     if (!it) return
     const n = last[it.key]?.n ?? 0
     this.same = new Set(it.same)
@@ -144,7 +144,7 @@ export class Feels {
       const name = /^\p{Lu}/u.test(bed.name) ? bed.name : `your ${bed.name.replace(/^(the|my|an?) /, '')}`, lies = bed.what === 'bed' ? 'stands' : 'lies', d = far(bed), wet = rainAt(now, s) > 0.1 && exposure(s.built, bed.x, bed.z).rain > 0.5
       add('bed', [...(wet ? [`The rain falls on ${name}. It ${lies} outside.`] : []), `${big(name)} ${lies} outside, ${d < 12 ? howFar(d) : 'some way off'}.`, `Here is only the ${under} to lie on. ${big(name)} ${lies} outside.`, `${big(name)} is not in here. It ${lies} outside, ${sideOf(s, bed.x, bed.z)}.`])
     }
-    const gap = gapOf(home), since = HOUR + Math.max(...home.parts.filter(p => p.what === 'cover' || p.what === 'roof').map(p => p.at)), // rain from before the roof did not come through it
+    const gap = gapOf(home), since = HOUR + Math.max(...home.parts.filter(p => p.what === 'cover' || p.what === 'roof').flatMap(p => [p.at, ...s.events.filter(o => /^(Built|Worked on|Mended) /.test(o.text) && o.text.includes(p.name)).map(o => o.at)])), // rain from before the roof did not come through it
        blew = night.some(t => wind(t, s) * e.wind > BLOWS && degreesAt(t, s) < COLD + 3)
     if (blew) add('wind', [`The wind came in ${gap} while you slept.`, `Cold air moved over you in your sleep. It came in ${gap}.`, `In your sleep you felt the wind. It found its way in ${gap}.`])
     else if (wind(now, s) * e.wind > BLOWS && degreesAt(now, s) < COLD + 3) add('wind', [`The wind comes in ${gap}.`, `Your fur moves in the wind, in here too. It comes in ${gap}.`])
@@ -163,11 +163,11 @@ export class Feels {
     if (e.rain < DRY && rainAt(now, s) > 0.2) return say(['It is dry in here, and the rain runs down outside.', 'The rain falls all round your home, and you are dry in the middle of it.', `Outside the rain goes on, and in here the ${e.floor ? 'floor' : 'ground'} is dry.`], 'dry under a roof', 'rain on the roof')
     if (e.rain < DRY && night.some(t => rainAt(t, s) > 0.3)) return say(['It rained while you slept, and your fur is dry.', 'You slept through the rain of the night, and it stayed outside.'])
     if (home.kind === 'house' && e.wind < 0.25 && wind(now, s) > 0.45) return say(['Outside the wind pulls at the trees, and in here the air is still.', 'The walls hold the wind back. You hear it, and you do not feel it.'])
-    if (slept?.bed && b.warm > 55 && night.some(t => degreesAt(t, s) < COLD)) return say(['You lay soft, and the cold of the ground did not come to you.', 'The night was cold, and you are warm.', 'You lay soft all through the night, and nothing hurts.'], 'warm bed')
+    if (slept?.bed === true && b.warm > 55 && night.some(t => degreesAt(t, s) < COLD)) return say(['You lay soft, and the cold of the ground did not come to you.', 'The night was cold, and you are warm.', 'You lay soft all through the night, and nothing hurts.'], 'warm bed')
   }
 }
 /** lay: he lay down without his bed in that evening, and heard then where it is. */
-type Slept = { from: number; to: number; bed: boolean; x: number; z: number; lay: boolean }
+type Slept = { from: number; to: number; bed: boolean | 'thin'; x: number; z: number; lay: boolean }
 type Fact = { key: string; say: string[]; same: string[] }
 /** Each hour from here to there. */
 const hours = (from: number, to: number) => Array.from({ length: Math.max(1, Math.ceil((to - from) / HOUR)) }, (_, i) => from + i * HOUR)

@@ -1,12 +1,12 @@
 /** His own drive: how used he is to things, what he likes to do, and how cared-for his place is. Pure: no disk, no clock. */
-import { DAY, HOUR } from './clock.ts'
+import { DAY, HOUR, MINUTE } from './clock.ts'
 import { done, quality, type Built } from './made.ts'
 
 /** How used he is to one thing. n fades by half in HALF. at: the last time. */
 export type Habit = { n: number; at: number }
 export type Liking = { n: number; liked: number; at: number }     // liked: -1 to 1, a slow mean of how he felt after it
-/** from: since when his meetings are written down. used: by the id of a place or a thing, never by its name: eight streams are eight places, and a new name makes nothing new. held: when something last held him, see holds(). Older files have none. */
-export type DriveFile = { v: 1; from?: number; held?: number; used: Record<string, Habit>; acts: Record<string, Liking>; care: { at: number; level: number }; no?: { at: number; what: string; why: string }[]; last?: { at: number; text: string }; step?: { text: string; since: number; times: number } } // no: what did not work lately, and what he saw then. last: what last came from his paws, as the world wrote it down. step: the open step of his plan for which he did something, since when in the time of his life, and how often
+/** from: since when his meetings are written down. used: by the id of a place or a thing, never by its name: eight streams are eight places, and a new name makes nothing new. held: when something last held him, see holds(). Older files have none. by: when a program that knows "held" and "last" wrote here, see known(). */
+export type DriveFile = { v: 1; from?: number; held?: number; by?: number; used: Record<string, Habit>; acts: Record<string, Liking>; care: { at: number; level: number }; no?: { at: number; what: string; why: string }[]; last?: { at: number; text: string }; step?: { text: string; since: number; times: number } } // no: what did not work lately, and what he saw then. last: what last came from his paws, as the world wrote it down. step: the open step of his plan for which he did something, since when in the time of his life, and how often
 export const HALF = 10 * DAY         // 10 of his days
 export const MOST_USED = 2000        // names. The one that he met longest ago goes
 export const FLOOR = 0.08            // the least share of joy that an old thing still gives
@@ -48,12 +48,17 @@ const still = (kind: string) => !kind || /^(walk|look|rest)$/.test(kind) // his 
 const holds = (id: string, much: number, n: number, kind: string) => (n < NEW && !/^gather |:drank$/.test(id) && (much >= SIGHT || !still(kind))) || (much >= JOY.stretch && !/^(walk|look|rest)$/.test(kind))
 /** When something last held him. In an older file: when he last met something for the first time. */
 const heldAt = (d: DriveFile): number => d.held ?? Math.max(0, ...Object.entries(d.used).filter(([id, h]) => h.n <= 1 && !/^gather |:drank$/.test(id)).map(([, h]) => h.at))
+/** The file as it is true. An older program keeps what it does not know, but it writes nothing new there: then these are from before its time, and they go. */
+export function known(d: DriveFile): DriveFile {
+  const { held, last, step, ...rest } = d, at = Math.max(0, ...[d.used, d.acts].flatMap(r => Object.values(r).map(h => h.at)))
+  return (held ?? last ?? step) !== undefined && at > (d.by ?? 0) + MINUTE ? rest : d
+}
 /** The joy that this meeting gives, and the file after it. id: which place or thing it is. much: what it would give when it is new. kind: what he does there, in the words of did(). Pure. */
 export function met(d: DriveFile, id: string, much: number, now: number, kind = ''): { much: number; drive: DriveFile } {
   const h = own(d.used, id), n = usedTo(h, now), part = partOf(h, now)
   // What he does not like gives no less: a bad day must not take his joy away for ever.
   const joy = much * joyLeft(n, still(kind) ? FLOOR : WORK) * part * (1 + BONUS * Math.max(0, likes(d, kind)))
-  return { much: joy, drive: { ...d, from: d.from ?? now, held: holds(id, much, n, kind) ? now : heldAt(d), used: put(d.used, id, { n: n + part * (1 - n / BY_HEART), at: now }, MOST_USED) } }
+  return { much: joy, drive: { ...d, from: d.from ?? now, held: holds(id, much, n, kind) ? now : heldAt(d), by: now, used: put(d.used, id, { n: n + part * (1 - n / BY_HEART), at: now }, MOST_USED) } }
 }
 /** How good a meeting does his mood, 0 to 1. What he knows well gives little fun, but it is his own, and it comforts him like what is new. To and fro in one hour does nothing here too. d: before the meeting. */
 export const comfort = (d: DriveFile, id: string, now: number): number => partOf(own(d.used, id), now)
@@ -91,7 +96,7 @@ export function boredWords(level: number, was: number): string | undefined {
 export function did(d: DriveFile, kind: string, pleased: number, now: number): DriveFile {
   if (!kind || Number.isNaN(pleased)) return d
   const a = own(d.acts, kind) ?? { n: 0, liked: 0, at: now }
-  return { ...d, acts: put(d.acts, kind, { n: a.n + 1, liked: a.liked + SLOW * (clamp(pleased, -1, 1) - a.liked), at: now }, MOST_ACTS) }
+  return { ...d, by: now, acts: put(d.acts, kind, { n: a.n + 1, liked: a.liked + SLOW * (clamp(pleased, -1, 1) - a.liked), at: now }, MOST_ACTS) }
 }
 export function likes(d: DriveFile, kind: string): number { return own(d.acts, kind)?.liked ?? 0 }       // -1 to 1
 
