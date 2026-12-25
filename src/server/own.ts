@@ -6,6 +6,7 @@ import { distanceTo, fits, placeFor, treeNear, type Built } from '../shared/made
 import { does, doesOf, gripWords, holds, isOwn, joins, kilosOf, lookWords, madeWords, partsIn, plainName, theOwn, useOf, wished, type Used } from '../shared/own.ts'
 import { isLight, rainAt, sunAt, wind } from '../shared/seasons.ts'
 import type { State, Then } from '../shared/state.ts'
+import { stoodHere, stoodThere } from './begun.ts'
 import { Inventions } from './inventions.ts'
 import type { Body } from './making.ts'
 import { cleanName } from './speech.ts'
@@ -70,19 +71,19 @@ export class Owns {
     const ok = holds(act, h)
     if ('why' in ok) { lost(ok.why); return sure && act !== 'spread' ? this.#h.fail(act, ok.why) : undefined }
     const own = cleanName(want.name), name = own && !this.#h.taken(own) ? own : plainName(act, h), d = doesOf(act, h), id = `b${++s.made}`
-    let b = this.#built({ id, name, how: act }, h, ok.grip)
+    let b = this.#built({ id, name, how: act }, h, ok.grip), old = ''
     if (d.small) { if (s.holding) b = this.#before(b); else b.held = true }
     else {
       const to = placeFor(b, s.built, s, 0, this.#h.goals())
       if (!to) return this.#h.fail(act, 'There is no flat, free ground for it here.')
-      b = to
+      b = to; old = stoodHere(s, b, now)
       this.#h.body.face([to.x, to.z])
     }
     this.#h.use(h)
     this.#h.do(act, Math.min(2, (d.small ? 0.3 : 0.6) + 0.05 * b.mix.body!.n), { own: b, event: `Made ${/^\p{Lu}/u.test(name) ? name : `a thing: ${name}`}`, skill: 'crafting', much: 0.04 })
     const says = `${madeWords(act, h)} ${gripWords(ok.grip)} ${b.held ? 'You hold it in your paws.' : d.small ? 'It lies in front of you.' : 'It stands in front of you.'} For you it is "${name}" now.`
     this.list.tried(want.name || name, idea, act, h, says, true, now)
-    return says
+    return says + old
   }
   /** On the ground in front of him. */
   #before(b: Built): Built { const s = this.#s, { held: _, ...rest } = b; return { ...rest, x: s.x + Math.sin(s.heading) * 0.45, z: s.z + Math.cos(s.heading) * 0.45, turn: s.heading + Math.PI } }
@@ -177,6 +178,7 @@ export class Owns {
   /** Some of what it was made of lies on the ground there. */
   #falls(b: Built) {
     const s = this.#s, [x, z] = b.held ? [s.x, s.z] : [b.x, b.z], has = Object.fromEntries(Object.entries(partsIn(b)).flatMap(([k, n]) => { const left = stuff(k).hard ? n : Math.floor(n * (1 - 0.6 * b.wear)); return left && k !== 'clay' ? [[k, { n: left, old: 0, wet: 0 }]] : [] }))
+    stoodThere(s, b, this.#now)
     this.#gone(b)
     const loose = s.heaps.filter(o => !o.in), heap = loose.find(o => Math.hypot(o.x - x, o.z - z) < 1.6)
     if (!Object.keys(has).length || (!heap && loose.length >= HEAPS)) return
