@@ -263,7 +263,7 @@ export class Scene {
     if (n?.trails) this.#trails ??= made(new Trails(this.#garden.made.materials))
     if (n?.sprout) this.#sprout ??= made(new Sprout(this.#garden.made.materials))
     if (n?.other) this.#other ??= made(new OtherOne(this.#garden.made.materials, () => this.another()))
-    this.#trails?.update(n?.trails, camera, this.#phone); this.#sprout?.update(n?.sprout, camera, this.#phone); this.#other?.update(n?.other, s, now, camera, this.#phone)
+    this.#trails?.update(n?.trails, camera, this.#phone); this.#sprout?.update(n?.sprout, camera, this.#phone, n?.trails); this.#other?.update(n?.other, s, now, camera, this.#phone)
   }
 
   /** all: a picture of another place or for his eyes. Nothing in it may come later. */
