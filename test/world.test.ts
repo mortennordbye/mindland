@@ -172,7 +172,7 @@ test('behind a tree, and later at the latrine that he dug', t => {
   const w = world(t)
   t.mock.timers.tick(6 * HOUR)
   assert.match(w.describe(), /Your bladder is full/)
-  assert.equal(w.relieve(), 'You went behind a tree.'); settle(t, w)
+  assert.match(w.relieve(), /^You went behind a tree\./); settle(t, w)
   assert(needs(w.state, Date.now()).toilet > 95)
   t.mock.timers.tick(6 * HOUR)
   const hole = thing(w, 'latrine', { x: w.state.x + 0.9, z: w.state.z, turn: 0 }), { x, z } = w.state

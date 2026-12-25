@@ -96,6 +96,13 @@ test('a wrong input is an error for the mind, not a crash', async t => {
   assert.match(String(r[2]!.content), /You (hold|carry) nothing/)
 })
 
+test('he puts down what he holds by a shorter name for it, and not by the name of another thing', async t => {
+  const { mind, sent, world } = setup(t, [{ content: [call('put_down', { what: 'the cup' })] }, { content: [call('put_down', { what: 'golden key' })] }]), s = world.state
+  s.items = [{ id: 'goldkey', name: 'tiny golden key', x: s.x, z: s.z, mine: true }]; s.holding = 'goldkey'
+  await mind.think(); assert.equal(world.held()?.name, 'tiny golden key')
+  await mind.think(); await mind.think(); assert.equal(world.held(), undefined); assert.match(JSON.stringify(sent[2]!.messages), /You put down the tiny golden key\./)
+})
+
 test('a cut or refused answer runs no action, is a fault, and starts a new conversation', async t => {
   const { mind, sent, world } = setup(t, [{ content: [call('say', { words: 'x' })], stop_reason: 'max_tokens' }, { content: [], stop_reason: 'refusal' }])
   await assert.rejects(mind.think(), /max_tokens/); await assert.rejects(mind.think(), /refusal/); await mind.think()

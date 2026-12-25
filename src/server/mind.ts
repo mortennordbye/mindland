@@ -1,6 +1,7 @@
 import { HAND_MARKS } from '../shared/hand.ts'
 import type Anthropic from '@anthropic-ai/sdk'
-import { knownPlaces } from '../shared/seen.ts'
+import { knownPlaces, placesFrom } from '../shared/seen.ts'
+import { isCalled } from '../shared/names.ts'
 import { dayNumber, HOUR, hourOf, MINUTE, timeWords } from '../shared/clock.ts'
 import { COLOURS, feelingOf, funAt, needs, PAPER, type Stroke } from '../shared/state.ts'
 import { rainAt, sunAt } from '../shared/seasons.ts'
@@ -261,7 +262,7 @@ export class Mind {
 
   #here() {
     const { world } = this.#o, s = world.state, f = feelingOf(s, world.now())
-    const near = knownPlaces(s).filter(p => p.name !== 'heap').map(p => [Math.hypot(p.stand[0] - s.x, p.stand[1] - s.z), p.name] as const).sort((a, b) => a[0] - b[0])[0]
+    const near = placesFrom(s).filter(p => p.name !== 'heap').map(p => [Math.hypot(p.stand[0] - s.x, p.stand[1] - s.z), p.name] as const).sort((a, b) => a[0] - b[0])[0]
     return { at: world.now(), place: near && near[0] < 3 ? near[1] : '', feeling: f.word, mood: Math.round(s.mood.level) }
   }
 
@@ -677,7 +678,7 @@ export class Mind {
         case 'pick_up': result = w.pickUp(thing(str('thing'))); break
         case 'put_down': {
           const what = or('what'), on = or('on'), many = input.how_many === undefined ? undefined : Math.max(1, Math.round(num('how_many'))), held = w.held()
-          result = held && (!what || thing(what) === held.name.toLowerCase() || w.making.holdsMat(thing(what))) ? w.putDown(on && thing(on), input.turn_degrees === undefined ? 0 : degrees('turn_degrees')) : w.making.tries.layDown(what, on, many); break
+          result = held && (!what || isCalled(held.name, thing(what)) || w.making.holdsMat(thing(what))) ? w.putDown(on && thing(on), input.turn_degrees === undefined ? 0 : degrees('turn_degrees')) : w.making.tries.layDown(what, on, many); break
         }
         case 'say': result = w.say(str('words')); break
         case 'talk_to_yourself': str('words'); result = 'Nobody heard it.'; break

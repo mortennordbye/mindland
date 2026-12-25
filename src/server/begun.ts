@@ -1,5 +1,6 @@
 import { fill, form, list, missing, takes, type FormName, type Have, type Side } from '../shared/craft.ts'
 import { distanceTo, homesOf, partOf, type Built, type Home } from '../shared/made.ts'
+import { DAY } from '../shared/clock.ts'
 import type { State } from '../shared/state.ts'
 
 /** What he sees standing there, in plain words. */
@@ -7,6 +8,27 @@ export const LOOKS: Partial<Record<FormName, string>> = { frame: 'row of leaning
 export const called = (b: Built) => (b.name !== b.what ? b.name : `${b.side && ['wall', 'roof'].includes(b.what) ? `${b.side} ` : ''}${b.what === 'roof' && b.side ? 'half of the roof' : LOOKS[b.what as FormName] ?? b.what}`)
 /** How far a work has come. more: hours that are done already, but not counted yet. */
 export const farOf = (b: Built, more = 0) => { const k = 1 - (b.left - more) / b.work; return k < 0.2 ? 'only begun' : k < 0.45 ? 'less than half done' : k < 0.6 ? 'half done' : k < 0.85 ? 'more than half done' : 'almost done' }
+
+const MOST_STOOD = 12, LATELY = 10 * DAY, SAME_SPOT = 1.5 // so many old spots he remembers, for so long, and so near it is the same spot
+const LAY = new Set(['fish trap', 'bed of leaves', 'bridge']), WAS = new Set(['garden bed', 'latrine'])
+type Spot = { what: string; name: string; x: number; z: number }
+const here = (a: Spot, b: Spot) => Math.hypot(a.x - b.x, a.z - b.z) < SAME_SPOT
+const alike = (a: Spot, b: Spot) => a.what === b.what && (!['own', 'figure'].includes(a.what) || a.name === b.name)
+/** The old spots are among the times that he knows, each with a name such as "gone fish trap/fish trap/12.3/-4.5". So his saved form is the same as before. */
+const GONE = /^gone ([^/]*)\/(.*)\/(-?[\d.]+)\/(-?[\d.]+)$/
+const oldSpots = (s: State, now: number) => Object.entries(s.known).flatMap(([key, at]) => { const m = GONE.exec(key); return m ? [{ key, at, what: m[1]!, name: m[2]!, x: Number(m[3]), z: Number(m[4]), late: now - at < LATELY }] : [] }).sort((a, b) => a.at - b.at)
+/** It is gone now. He remembers where it stood. What he carried stood nowhere, and one part of a home that still stands is no spot of its own. */
+export function stoodThere(s: State, b: Built, now: number): void {
+  if (b.held || (b.site && s.built.some(o => o.site === b.site && o.id !== b.id))) return
+  const old = oldSpots(s, now), stay = old.filter(o => o.late && !(alike(o, b) && here(o, b))).slice(1 - MOST_STOOD)
+  for (const o of old) if (!stay.includes(o)) delete s.known[o.key]
+  s.known[`gone ${b.what}/${called(b)}/${b.x.toFixed(1)}/${b.z.toFixed(1)}`] = now
+}
+/** He begins a new one where an old one of its kind was until lately: one fact, with a space before it, and else nothing. */
+export function stoodHere(s: State, b: Built, now: number): string {
+  const old = oldSpots(s, now).findLast(o => o.late && alike(o, b) && here(o, b))
+  return old ? ` ${/^\p{Lu}/u.test(old.name) ? old.name : `Your old ${old.name}`} ${LAY.has(old.what) ? 'lay' : WAS.has(old.what) ? 'was' : 'stood'} just here.` : ''
+}
 
 const BESIDE = 3, AROUND = 6 // metres: what lies beside him, and beside the work
 const MOST = 3, WALK = 60 // so many other works are told, and only those that are not further away
