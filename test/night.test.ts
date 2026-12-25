@@ -3,6 +3,7 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:f
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
+import './tmp.ts'
 import { RESTED } from '../src/shared/state.ts'
 import { Memory, type Moment } from '../src/server/memory.ts'
 import { ROUTINE, howWas, PALE_FOR, sleepsIn, UNCLEAR, unslept, type Night } from '../src/server/night.ts'

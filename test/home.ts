@@ -1,5 +1,6 @@
 /** For the tests: a life that has a home already, or some material, without the days that this takes. */
 import type { TestContext } from 'node:test'
+import './tmp.ts'
 import type { World } from '../src/server/world.ts'
 import { MINUTE } from '../src/shared/clock.ts'
 import { fill, form, type FormName, type Have, type Side } from '../src/shared/craft.ts'

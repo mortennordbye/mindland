@@ -4,6 +4,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import './tmp.ts'
 import { ACTIONS } from '../src/shared/craft.ts'
 import { CANON_LAWS } from '../src/shared/canon.ts'
 import { apply, comesOf, covers, find, heatOf, keyOf, kindFrom, lawful, real, sumOf, TOO_LITTLE, worthOf, type Around, type Law, type Output, type Question } from '../src/shared/laws.ts'

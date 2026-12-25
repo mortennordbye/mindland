@@ -10,7 +10,7 @@
   "scripts": {
     "build": "esbuild src/web/main.ts src/web/admin.ts src/web/progress.ts src/web/wrapped.ts --bundle --minify --format=esm --outdir=dist && cp -R src/web/index.html src/web/admin.html assets/icon.svg assets/raccoon.bin assets/raccoon.LICENSE assets/garden.bin assets/garden dist/",
     "check": "tsc --noEmit",
-    "test": "node --test test/*.test.ts",
+    "test": "node tools/test.ts",
     "name": "node --env-file-if-exists=.env tools/name.ts",
     "new-life": "node --env-file-if-exists=.env tools/new-life.ts",
     "revisions": "node --env-file-if-exists=.env tools/revisions.ts",
