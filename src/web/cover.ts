@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { ground, numbers, steep } from '../shared/land.ts'
+import { sourcesNear } from '../shared/nature.ts'
 import { terrain, type Cave } from '../shared/terrain.ts'
 import { chance } from '../shared/weather.ts'
 import { changes } from './ground.ts'
@@ -150,6 +151,8 @@ function simpler(g: THREE.BufferGeometry, long: number) {
   out.setIndex(list)
   return out
 }
+/** What he can take from the ground must be easy to see: no plant stands over it, and the grass leaves the middle of it free. */
+const LOW = new Set<string>(['stick', 'herbs', 'nuts', 'mushrooms', 'roots', 'stone', 'flat stone', 'flint', 'leaves', 'fern', 'seeds'])
 const drift = (x: number, z: number, o: number) => Math.sin(x * 0.9 + o) * Math.cos(z * 0.8 - o * 2) + 0.5 * Math.sin(x * 2.1 - z * 1.7 + o)
 
 export class Cover {
@@ -202,7 +205,7 @@ export class Cover {
     flat.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, -0.05, 0.022, 0.012, 0, 0, 0.006, 0.05, 0, 0, -0.05, 0, 0.006, 0.05, -0.022, 0.012, 0], 3)); flat.setAttribute('normal', new THREE.Float32BufferAttribute(Array.from({ length: 18 }, (_, i) => (i % 3 === 1 ? 1 : 0)), 3))
     const dry = material({ side: THREE.DoubleSide }, { dull: true, vhead: 'varying vec3 vC;varying float vA;', vbody: 'float lk=fract(sin(dot(instanceMatrix[3].xz,vec2(127.1,311.7)))*43758.5);vC=(lk<.4?vec3(.36,.19,.065):lk<.7?vec3(.50,.28,.085):lk<.88?vec3(.27,.145,.06):vec3(.58,.38,.12))*(.75+.5*fract(lk*17.));vA=position.x;', head: 'varying vec3 vC;varying float vA;', body: 'diffuseColor.rgb=vC*(.62+.38*smoothstep(0.,.004,abs(vA)));' })
     add({ g: oldLeaf(), low: flat, m: dry, what: 'leaf', far: 22, flat: true, many: w => (0.4 + 0.6 * rich) * (900 * w.forest + 60 * w.pine + 40 * w.middle), size: (_, k) => 0.8 + 0.7 * k })
-    const twigs = new THREE.CylinderGeometry(0.006, 0.01, 0.42, 4).rotateZ(Math.PI / 2)
+    const twigs = new THREE.CylinderGeometry(0.003, 0.005, 0.15, 4).rotateZ(Math.PI / 2) // much smaller than the sticks that he can take
     add({ g: twigs, m: material({ color: 0x5a4632 }, { dull: true }), what: 'green', far: 16, flat: true, many: w => 26 * w.forest + 70 * w.pine, size: (_, k) => 0.5 + 0.8 * k })
     for (const p of get('rock_moss_set_02').slice(0, 2)) add({ g: p.g, m: scan('rock_moss_set_02'), what: 'green', far: 24, many: w => 26 * w.stone ** 2 + 3 * w.clay, size: (_, k) => 0.07 + 0.3 * k ** 4 })
     for (const k of this.#kinds) k.most = Math.ceil(Math.max(...(['forest', 'stone', 'pine', 'berry', 'clay', 'meadow', 'middle'] as const).map(a => k.many({ forest: 0, stone: 0, pine: 0, berry: 0, clay: 0, meadow: 0, middle: 0, [a]: 1 }))) * 1.02 * (k.side / 8) ** 2)
@@ -230,12 +233,14 @@ export class Cover {
     const a = kind.free.pop() ?? new THREE.InstancedMesh(kind.g, kind.m, kind.most), { rnd } = numbers(1 + Math.floor(chance(i * 1009 + j, kind.seed) * 2147483000)), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), P = new THREE.Vector3(), S = new THREE.Vector3(), E = new THREE.Euler(), SIDE = kind.side, per = SIDE / PATCH, area = (SIDE / 8) ** 2
     let n = 0
     const caves: Cave[] = terrain().cavesNear((i + 0.5) * SIDE, (j + 0.5) * SIDE, SIDE + 4)
+    const things = sourcesNear([(i + 0.5) * SIDE, (j + 0.5) * SIDE], SIDE * 0.71 + 1).filter(o => LOW.has(o.what)), free = kind.what === 'grass' ? 0.32 : kind.what === 'green' ? 0.95 : 0.4
     const corner = Array.from({ length: per * per }, (_, k) => weights(i * SIDE + ((k % per) + 0.5) * PATCH, j * SIDE + (Math.floor(k / per) + 0.5) * PATCH)), many = corner.map(w => kind.many(w) * area)
     if (Math.max(...many) >= 0.5) for (let t = 0; t < kind.most && n < kind.most; t++) {
       const u = rnd(), v = rnd(), keep = rnd(), turn = rnd() * 6.283, big = rnd(), c = Math.floor(u * per) + per * Math.floor(v * per), x = (i + u) * SIDE, z = (j + v) * SIDE
       if (keep * kind.most > many[c]!) continue
       const y = ground(x, z), grass = kind.what === 'grass', bank = grass ? Math.max(0, 1 - Math.abs(y + 0.4) / 0.24) : 0 // high grass stands in the wet earth at the water
       if (y < (grass ? -0.6 : -0.36) || this.#bare.at(x, z) || (kind.clump !== undefined && drift(x, z, kind.clump) < -0.1)) continue
+      if (things.some(o => Math.hypot(x - o.at[0], z - o.at[1]) < free)) continue
       if (caves.some(o => Math.hypot(x - o.x, z - o.z) < 3.4)) continue
       if (grass && steep(x, z) > 1.3) continue
       const grown = changes.growth(x, z, big)

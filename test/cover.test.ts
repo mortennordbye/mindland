@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import * as THREE from 'three'
 import { ground } from '../src/shared/land.ts'
+import { sourcesNear } from '../src/shared/nature.ts'
 import { openLand, terrain, VERSION } from '../src/shared/terrain.ts'
 import { Cover, type Bare } from '../src/web/cover.ts'
 import type { Piece, Quality } from '../src/web/garden.ts'
@@ -37,6 +38,12 @@ test('nothing grows through his things, and it comes back when they are gone', (
   assert(was > 20)
   c.clear(his); look(c, x, z); assert.equal(inside(), 0)
   c.clear({ key: '', where: '', at: () => false, near: [] }); look(c, x, z); assert.equal(inside(), was)
+})
+
+test('no plant hides what he can take from the ground', () => {
+  let seen = 0
+  for (const [x, z] of places) { const c = cover(), all = plants((look(c, x, z), c)); for (const o of sourcesNear([x, z], 14)) if (['stick', 'herbs', 'nuts', 'mushrooms', 'roots', 'stone', 'fern'].includes(o.what)) { seen++; assert(!all.some(p => Math.hypot(p.x - o.at[0], p.z - o.at[1]) < 0.31), o.what) } }
+  assert(seen > 1, `${seen}`)
 })
 
 test('only grass stands in the wet edge of the water, and nothing in the deep', () => {
