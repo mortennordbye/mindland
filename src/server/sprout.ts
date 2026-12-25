@@ -6,7 +6,7 @@ import { amountAt, inSeason, KINDS, sourceOf, sourcesNear, type Material } from 
 import { isLight, yearAt } from '../shared/seasons.ts'
 import { answer, CUT, fedNear, feed, fresh, greenWords, lushOf, placeWords, rate, ROW, THICK, type SproutFile, type SproutShown } from '../shared/sprout.ts'
 import type { State } from '../shared/state.ts'
-import { load, saveLater } from './keep.ts'
+import { loadPart, saveLater } from './keep.ts'
 import type { Body } from './making.ts'
 import type { Fact, Lends, Part } from './part.ts'
 import { setBack } from './pause.ts'
@@ -24,7 +24,7 @@ export class Sprout implements Part {
   #taken: State['taken'] | undefined // as it was at the last pulse. What he took before the first one is not counted
   #shown: SproutShown | undefined
   #looked = -Infinity // when shows() was made
-  constructor(l: Lends) { this.#b = l.body; this.#file = join(l.dir, 'sprout.json'); this.#f = { ...fresh(), ...load<Partial<SproutFile>>(this.#file, {}) } }
+  constructor(l: Lends) { this.#b = l.body; this.#file = join(l.dir, 'sprout.json'); this.#f = { ...fresh(), ...loadPart<SproutFile>(this.#file) } }
   /** How fast this source comes back, see src/shared/sprout.ts. */
   rate(id: string): number { return rate(this.#f, id) }
   /** When he really took from it last. The time in state.taken is moved. undefined: it moved nothing there. */
@@ -76,7 +76,7 @@ export class Sprout implements Part {
   /** No green through what he built and where his fire burns. */
   #show(s: State, now: number): void {
     this.#looked = now
-    const next = lushOf(this.#f, now, (x, z) => !s.built.some(b => Math.hypot(b.x - x, b.z - z) < 1.6) && !s.fires.some(f => Math.hypot(f.x - x, f.z - z) < 1.6))
+    const next = lushOf(this.#f, now, (x, z) => !s.built.some(b => Math.hypot(b.x - x, b.z - z) < 1.6) && !s.fires.some(f => Math.hypot(f.x - x, f.z - z) < 1.6) && !this.#b.grown?.by('other', o => o.hers({ x, z })))
     if (next.key !== (this.#shown?.key ?? '')) this.#shown = next.lush.length ? next : undefined
   }
   shows(): SproutShown | undefined { return this.#shown }

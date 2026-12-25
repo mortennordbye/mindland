@@ -70,6 +70,10 @@ export function load<T>(file: string, empty: T): T {
   waiting.delete(file) // who reads it goes on from what is there
   try { return JSON.parse(readFileSync(file, 'utf8')) as T } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; return empty }
 }
+/** The small file of a part of his world. undefined: it is broken. That counts as empty, and never as a broken life: then the start would go back to an older one and take hours from him. */
+export function loadPart<T extends object>(file: string): Partial<T> | undefined {
+  try { const f = load<Partial<T> | null>(file, {}); return f && typeof f === 'object' && !Array.isArray(f) ? f : undefined } catch (e) { if (!(e instanceof SyntaxError)) throw e; return undefined }
+}
 export function save(file: string, data: unknown) { waiting.set(file, () => data); try { tried(dirname(file)) } finally { if (!life) waiting.delete(file) } }
 /** For a change that may be lost in a crash. It goes to the disk with the next file of the same folder. */
 export const saveLater = (file: string, data: unknown) => { waiting.set(file, () => data) }

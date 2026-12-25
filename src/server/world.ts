@@ -722,8 +722,8 @@ export class World extends EventEmitter {
     if (!place && !item) {
       const way = this.wild.missing(target) ?? wayTo(this.state, target, this.now())
       if (typeof way !== 'string') return this.#walk(way.to, way.name, way.face)
-      const him = this.grown.by('other', o => o.find(target, this.state, this.now()))
-      if (him) return this.#walk(him, `the ${target}`, him)
+      const other = this.grown.by('other', o => o.way(target, this.state, this.now()))
+      if (other) return this.#walk(other.to, other.name, other.face)
       const spot = this.grown.by('lore', l => l.find(target, this.state, this.now())), to = spot && ([spot.x, spot.z] as Pt)
       if (to) return this.#walk(to, wasThere(stuffIn(target)!), to)
       return (/^You do not know a place with/.test(way) && this.grown.by('lore', l => l.knows(target, this.state, this.now()))) || way

@@ -18,7 +18,7 @@ export const SHOWN = [
   'Put … in a heap', 'Put … in the …|Put 4 roots in the cold pit', 'Took up the …|Took up the basket', 'Put … into the fire', 'Put … into the stream', 'Read a letter', 'Rolled ……|Rolled a stone down the slope', 'Sang a song', 'Saw a bat fly round the roof',
   'Saw a duck on the water', 'Saw a duck with her young on the water', 'Saw a frog at the bank', 'Saw a frog at the water that you made a place for',
   'Saw a swallow build its nest under the roof', 'Saw a young hedgehog in the place of …', 'Saw a young … in the place of …', 'Saw a … …', 'Saw a … far away|Saw a yellow slope far away', 'Saw feathers on the ground, one after the other',
-  'Saw footprints in the ground', 'Saw new flowers open', 'Saw old cuts in a tree', 'Saw small tooth marks on the …', 'Saw smoke far away', 'Saw that something brought …',
+  'Saw a camp with a ring of stones', 'Saw a second raccoon', 'Saw footprints in the ground', 'Saw new flowers open', 'Saw old cuts in a tree', 'Saw small tooth marks on the …', 'Saw smoke far away', 'Saw that something brought …',
   'Saw that the young birds have flown out', 'Saw that the … is gone', 'Saw that … is gone', 'Saw that … is old', 'Saw the nest of a magpie …', 'Saw the three young of …',
   'Saw two blue tits move into …', 'Saw young birds in …', 'Saw young swallows under the roof', 'Shook the tree with the nest in it', 'The cover of the shelter burned', 'The dam broke',
   'The floor burned a little', 'The tower of stones fell', 'Threw … at a tree', 'Threw … into the air', 'Threw … into the water', 'Threw …, and it jumped over the water …',

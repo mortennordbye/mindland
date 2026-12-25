@@ -258,11 +258,11 @@ export class Scene {
     this.#shadow.key = ''
   }
 
+  #add<T extends { root: THREE.Object3D }>(o: T) { this.scene.add(o.root); return o }
   #nexts(s: State, now: number, camera: THREE.Camera) {
-    const n = this.next, made = <T extends { root: THREE.Object3D }>(o: T) => { this.scene.add(o.root); return o }
-    if (n?.trails) this.#trails ??= made(new Trails(this.#garden.made.materials))
-    if (n?.sprout) this.#sprout ??= made(new Sprout(this.#garden.made.materials))
-    if (n?.other) this.#other ??= made(new OtherOne(this.#garden.made.materials, () => this.another()))
+    const n = this.next
+    if (n?.trails) this.#trails ??= this.#add(new Trails(this.#garden.made.materials))
+    if (n?.sprout) this.#sprout ??= this.#add(new Sprout(this.#garden.made.materials))
     this.#trails?.update(n?.trails, camera, this.#phone); this.#sprout?.update(n?.sprout, camera, this.#phone, n?.trails); this.#other?.update(n?.other, s, now, camera, this.#phone)
   }
 
@@ -293,7 +293,9 @@ export class Scene {
     if ((this.#garden.deposits.root.visible = !!s.dug)) this.#garden.deposits.update(s.dug!, now, s, camera, this.#garden.land, all) // the message says how much is gone of them only when they are in his world
     this.#garden.old.update(s, now, camera, all)
     if (this.#paws) this.#paws.visible = false
-    this.#garden.made.update(this.#clothes.update(s, dt, !this.#asHim), now, t, this.#night, camera.position, this.raccoon.root, this.raccoon.paw, this.raccoon.raised, this.raccoon.between, !this.#asHim)
+    const worn = this.#clothes.update(s, dt, !this.#asHim), n = this.next?.other
+    if (n) this.#other ??= this.#add(new OtherOne(this.#garden.made.materials, () => this.another()))
+    this.#garden.made.update(this.#other?.among(n, worn, now, camera, this.#phone) ?? worn, now, t, this.#night, camera.position, this.raccoon.root, this.raccoon.paw, this.raccoon.raised, this.raccoon.between, !this.#asHim)
     this.raccoon.span = this.#garden.made.span
     this.#work.update(this.raccoon.job, this.raccoon.palms); if (this.#asHim) this.#work.root.visible = false
     const wet = rainAt(now, s)
@@ -328,7 +330,7 @@ export class Scene {
     })
     for (const [id, o] of this.#items) if (!s.items.some(i => i.id === id)) { o.removeFromParent(); this.#items.delete(id); if (!isFruit(id)) o.traverse(m => { if (m instanceof THREE.Mesh) m.geometry.dispose() }) }
     // Trees stand still: a new shadow map only when the sun or the body moves, and then not in each frame.
-    const p = this.raccoon.root.position, key = `${this.raccoon.job ? Math.floor(t * 8) : ''}${p.x.toFixed(2)},${p.z.toFixed(2)},${a.kind},${s.holding},${this.#garden.made.changed},${this.#garden.made.hearth.changed},${this.#wonders.changed},${this.#play.changed},${this.#garden.sources.changed},${this.#garden.old.changed},${this.#garden.deposits.changed},${this.#garden.land.all.size},${this.ground.changed},${this.#felling.changed}`
+    const p = this.raccoon.root.position, key = `${this.raccoon.job ? Math.floor(t * 8) : ''}${p.x.toFixed(2)},${p.z.toFixed(2)},${a.kind},${s.holding},${this.#garden.made.changed},${this.#garden.made.hearth.changed},${this.#wonders.changed},${this.#play.changed},${this.#garden.sources.changed},${this.#garden.old.changed},${this.#garden.deposits.changed},${this.#garden.land.all.size},${this.ground.changed},${this.#felling.changed}${this.#other ? `,${this.#other.changed}` : ''}`
     this.#garden.shadows = key !== this.#shadow.key && this.#shadow.frame <= 0
     if (this.#garden.shadows) { this.#shadow = { key, frame: 5 }; this.#r.shadowMap.needsUpdate = true }
     this.#shadow.frame--

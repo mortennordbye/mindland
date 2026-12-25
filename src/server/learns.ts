@@ -11,7 +11,7 @@ import { amountAt, inSeason, sourcesNear, type Material } from '../shared/nature
 import { smallFish } from '../shared/play.ts'
 import { isLight, mist, rainAt } from '../shared/seasons.ts'
 import type { State } from '../shared/state.ts'
-import { load, saveLater } from './keep.ts'
+import { loadPart, saveLater } from './keep.ts'
 import type { Body } from './making.ts'
 import type { Fact, Lends, Part } from './part.ts'
 import { setBack } from './pause.ts'
@@ -97,7 +97,7 @@ export class Learns implements Part {
   #b: Body
   #file: string
   #f: LearnsFile
-  constructor(l: Lends) { this.#b = l.body; this.#file = join(l.dir, 'learns.json'); this.#f = { v: 1, tongue: {}, ate: {}, asked: {}, ended: [], animals: [], ...load<Partial<LearnsFile>>(this.#file, {}) } }
+  constructor(l: Lends) { this.#b = l.body; this.#file = join(l.dir, 'learns.json'); this.#f = { v: 1, tongue: {}, ate: {}, asked: {}, ended: [], animals: [], ...loadPart<LearnsFile>(this.#file) } }
   get file(): LearnsFile { return this.#f }
 
   /** A crumb, a lick, a nibble, a small bite of this thing. It costs nothing of it. reach: what of it he can reach, by the same rule as a meal, and how old it is: 1 is bad. undefined: the words do not say so, or it is not here. */

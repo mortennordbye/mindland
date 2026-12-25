@@ -77,6 +77,8 @@ export class Owns {
     else {
       const to = placeFor(b, s.built, s, 0, this.#h.goals())
       if (!to) return this.#h.fail(act, 'There is no flat, free ground for it here.')
+      const hers = this.#h.body.grown?.by('other', o => o.hers(to))
+      if (hers) return this.#h.fail(act, hers)
       b = to; old = stoodHere(s, b, now)
       this.#h.body.face([to.x, to.z])
     }

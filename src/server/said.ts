@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { HOUR } from '../shared/clock.ts'
 import { mayReachHim } from '../shared/grow.ts'
 import type { State } from '../shared/state.ts'
-import { load, saveLater } from './keep.ts'
+import { loadPart, saveLater } from './keep.ts'
 import { asked, type Fact, type Part } from './part.ts'
 import { setBack } from './pause.ts'
 
@@ -25,10 +25,12 @@ export class Said {
   #f: SaidFile
   #next = new Map<Part, string[]>() // the keys of the last look, until told()
   #refused = new Set<string>()
-  constructor(dir: string) { this.#file = join(dir, 'said.json'); this.#f = { v: 1, said: {}, ...load<Partial<SaidFile>>(this.#file, {}) } }
+  constructor(dir: string) { this.#file = join(dir, 'said.json'); this.#f = { v: 1, said: {}, ...loadPart<SaidFile>(this.#file) } }
   /** How many facts were no plain facts. Each one counts once. */
   get refused(): number { return this.#refused.size }
 
+  /** When he heard this one the last time. */
+  when(key: string): number | undefined { return Object.hasOwn(this.#f.said, key) ? this.#f.said[key] : undefined }
   /** May he hear this one now? */
   may(f: Fact, now: number): boolean {
     const at = Object.hasOwn(this.#f.said, f.key) ? this.#f.said[f.key] : undefined

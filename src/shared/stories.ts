@@ -64,6 +64,8 @@ function free(t: Terrain, x: number, z: number, r: number, clear: readonly Solid
 /** Can he walk there more or less straight on? A ford is no wall. */
 function dry(t: Terrain, a: Pt, b: Pt): boolean { const n = Math.ceil(far(a, b) / 2); for (let k = 1; k < n; k++) if (t.shape(a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n) < WADE + 0.05) return false; return true }
 
+/** The pieces of the land round a point, one in each step. */
+export function* landRound(t: Terrain, p: Pt, r: number): Generator<void, void, void> { for (const [i, j] of t.unmade(...p, r)) { t.piece(i, j); yield } }
 /** The plan of one square, in steps: a spot asks for some pieces of the land, and each takes a moment. */
 function* plan(t: Terrain, a: number, b: number, clear: readonly Solid[]): Generator<void, Square, void> {
   const x0 = a * SQUARE - t.from[0], z0 = b * SQUARE - t.from[1], luck = (k: number) => t.chance(a, b, 7000 + k), round = (v: number) => Math.round(v * 100) / 100, mod = (v: number, n: number) => ((v % n) + n) % n
@@ -81,7 +83,9 @@ function* plan(t: Terrain, a: number, b: number, clear: readonly Solid[]): Gener
       let p: Pt = [x0 + in_ + u * (SQUARE - 2 * in_), z0 + in_ + v * (SQUARE - 2 * in_)]
       if (near) { const w = near.way ?? WAYS[Math.floor(u * 8)]!, d = near.from + v * (near.to - near.from), off = (q - 0.5) * 0.7 * d; p = [near.at[0] + w[0] * d - w[1] * off, near.at[1] + w[1] * d + w[0] * off] }
       p = [round(p[0]), round(p[1])]
-      if (p[0] < x0 + in_ || p[1] < z0 + in_ || p[0] > x0 + SQUARE - in_ || p[1] > z0 + SQUARE - in_ || !apart(p, near ? 4.5 : 26) || !ok(p) || t.shape(...p) < 0.1) continue
+      if (p[0] < x0 + in_ || p[1] < z0 + in_ || p[0] > x0 + SQUARE - in_ || p[1] > z0 + SQUARE - in_ || !apart(p, near ? 4.5 : 26)) continue
+      if (name === 'marked stone') yield* landRound(t, p, 22) // ok() asks for the trees
+      if (!ok(p) || t.shape(...p) < 0.1) continue
       let way = WAYS[Math.floor(q * 8)]!
       if (name === 'standing stones') way = [0, 1] // the low sun looks through its two gates
       if (name === 'old boat') { // near water, and its open side looks away from it
@@ -89,6 +93,7 @@ function* plan(t: Terrain, a: number, b: number, clear: readonly Solid[]): Gener
         if (!w && i < tries - 12) continue
         if (w) way = [-w[0], -w[1]]
       }
+      yield* landRound(t, p, r + 7)
       if (!free(t, ...p, r, clear)) { if (i % 3 === 2) yield; continue }
       yield
       const o = make(name, ...p, way, luck(k + 90))

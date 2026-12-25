@@ -1059,7 +1059,7 @@ export class Trying {
     const s = this.#s
     for (const more of [0.95, 1.2, 0.8]) for (const off of [0, 0.5, -0.5, 1, -1, 1.7, -1.7, Math.PI]) {
       const x = s.x + Math.sin(s.heading + off) * more, z = s.z + Math.cos(s.heading + off) * more
-      if (!waterNear(x, z, 0.5) && !this.#b.blocked(x, z) && !s.built.some(b => !b.site && distanceTo(b, x, z) < 0.5) && !s.heaps.some(h => !h.in && Math.hypot(h.x - x, h.z - z) < 0.5)) return { x, z }
+      if (!this.#b.grown?.by('other', o => o.hers({ x, z })) && !waterNear(x, z, 0.5) && !this.#b.blocked(x, z) && !s.built.some(b => !b.site && distanceTo(b, x, z) < 0.5) && !s.heaps.some(h => !h.in && Math.hypot(h.x - x, h.z - z) < 0.5)) return { x, z }
     }
   }
 
@@ -1182,6 +1182,8 @@ export class Trying {
     else if (what === 'line') to = this.stores.lineAt(made)
     else if (what === 'cold pit') to = this.stores.pitAt(made)
     else to = placeFor(made, s.built, s, 0, this.#goals())
+    const hers = this.#b.grown?.by('other', o => o.hers(to))
+    if (hers) return this.#fail(act, hers, {}, 0.1)
     if (what === 'fish trap' && to && s.built.some(b => b.what === 'fish trap' && Math.hypot(b.x - to.x, b.z - to.z) < TRAPS_APART)) return this.#fail(act, 'Another trap lies in the water here. They push each other over, and the mouths close.', {}, 0.1)
     if (what === 'wall' && to && !this.#wayOut([...s.built, { ...to, left: 0 }], to)) return this.#fail(act, 'Something stands in the opening. With this wall there is no way in or out.', {}, 0.1)
     if (!to) return this.#fail(act, what === 'swing' ? 'There is no branch above you that is strong enough.' : what === 'bridge' ? 'It does not reach over water here, from bank to bank.' : what === 'fish trap' ? 'It lies on dry ground. No fish comes here.' : what === 'line' ? this.stores.noLine() : 'There is no flat, free ground for it here.', {}, 0.1)
