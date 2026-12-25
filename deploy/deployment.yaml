@@ -28,7 +28,7 @@ spec:
         options:
           - name: ndots
             value: "1"
-      # He is saved at SIGTERM, and the hidden browser gets at most 10 seconds to end.
+      # At SIGTERM he is saved, a thought or a dream gets at most 35 seconds for its answer, and then the hidden browser at most 10 to end.
       terminationGracePeriodSeconds: 60
       securityContext:
         runAsNonRoot: true

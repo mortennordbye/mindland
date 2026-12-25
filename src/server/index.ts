@@ -7,6 +7,7 @@ import { grows, growsIn, setGrow } from '../shared/grow.ts'
 import type { View } from '../shared/state.ts'
 import { admin } from './admin.ts'
 import { counted, dayIn, hasPrice, Purse } from './cost.ts'
+import { ending } from './ending.ts'
 import { Eyes } from './eyes.ts'
 import { faults } from './faults.ts'
 import { Hand } from './hand.ts'
@@ -75,7 +76,7 @@ const eyes = new Eyes(() => inside), // its own way in: visitors can take all pl
   memory = new Memory(dir), journal = new Journal(dir)
 const past = new Past(dir, () => { const { now, cost, ...kept } = view(); return kept }, v => outside({ ...v, now: 0, cost: null }), world) // it only looks at the world
 world.on('change', past.note)
-let mind: Mind | undefined
+let mind: Mind | undefined, asks: ReturnType<typeof counted> | undefined
 const names = namesOf(env.WINDOW_HOSTS, host), both = env.ADMIN_IN_WINDOW === 'on'
 const garden = openWindow(world, view, () => eyes.last, dist, names, admin({ world, view, journal, memory, mind: () => mind, dir, dist, past, angel: { heal: () => angel.heal(), back: () => angel.back(), wake: () => angel.wake(), give: what => angel.give(what) }, hand: () => hand, ...(both && { names }) }), past.public, whoIs, both)
 // Each on its own port. The window shows the page behind the scenes only with ADMIN_IN_WINDOW=on, and never the numbers.
@@ -101,9 +102,10 @@ function begins() {
     purse ??= new Purse(dir, limit)
     if (!mind && grows('judge')) { const pays = purse, client = new Anthropic(CONTACT); world.judged((book, matter) => new Judge({ client, purse: pays, model: judges, book, matter, now: world.now, day: () => dayIn(world.now()) })) } // it counts by itself what a lost request costs
     if (!mind) console.log(`${name()} thinks with ${model} and dreams with ${dreams}, at most $${purse.limit} a day`)
-    mind ??= new Mind({ world, client: counted(new Anthropic(CONTACT), purse), purse, see: () => eyes.see(view()), model, dreams, gap: Number(env.THOUGHT_GAP_SECONDS ?? 120) * 1000, near: Number(env.WATCHED_GAP_SECONDS ?? 25) * 1000, memory, journal, long: env.LONG_THOUGHTS === 'on', bored: env.LONG_BORED === 'on' })
+    mind ??= new Mind({ world, client: asks = counted(new Anthropic(CONTACT), purse), purse, see: () => eyes.see(view()), model, dreams, gap: Number(env.THOUGHT_GAP_SECONDS ?? 120) * 1000, near: Number(env.WATCHED_GAP_SECONDS ?? 25) * 1000, memory, journal, long: env.LONG_THOUGHTS === 'on', bored: env.LONG_BORED === 'on' })
   } else console.log('He has no mind: the body moves by chance')
   lives = lives.then(() => (mind ? mind.live() : wander(world)))
 }
 
-for (const s of ['SIGTERM', 'SIGINT'] as const) process.on(s, () => { world.save(); void eyes.close().finally(() => process.exit(0)) })
+const end = ending({ world, mind: () => mind, eyes, lost: () => asks?.lost(), exit: () => process.exit(0) })
+for (const s of ['SIGTERM', 'SIGINT'] as const) process.on(s, end)

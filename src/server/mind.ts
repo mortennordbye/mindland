@@ -227,6 +227,9 @@ export class Mind {
   #rows = { thought: newRow(), dream: newRow() }
   #silent = 0 // answers in a row with nothing in them
   #left = { events: new Set<string>(), moments: new Set<number>() } // what is not sent again, because an answer to it was refused
+  #ending = false // the program ends: nothing new begins, and what is cut now is no fault
+  #open = 0 // thoughts and dreams that are not on the disk yet
+  #closed = () => {}
   failed = 0 // thoughts in a row that did not work
   unseen = 0 // pictures in a row that failed
   #mist = { on: false, told: false, since: 0, next: 0, tries: false } // he goes on without pictures. told: he knows of it
@@ -591,11 +594,19 @@ export class Mind {
     }
   }
 
+  /** The program ends. Comes back when all that Claude has answered is on the disk. What his body does then goes on after the next start. */
+  ends(): Promise<void> { this.#ending = true; return new Promise(done => { this.#closed = done; if (!this.#open) done() }) }
+  /** Something begins that a stop must not cut. Gives what says that it can. */
+  #holds(): () => void { let is = true; this.#open++; return () => { if (is) { is = false; if (!--this.#open) this.#closed() } } }
+
   /** One thought: one request, then the body does what the mind chose. It throws when no good answer came: then he has not been told anything, and the next thought starts again. */
   async think(answered = () => {}): Promise<void> {
-    try { await this.#think(answered) } catch (e) { this.#then = []; this.#inner.undo(); this.#forget(); throw e }
+    if (this.#ending) return
+    const free = this.#holds()
+    try { await this.#think(answered, free) } catch (e) { this.#then = []; this.#inner.undo(); if (!this.#ending) this.#forget(); throw e } finally { free() }
   }
-  async #think(answered: () => void): Promise<void> {
+  /** free: from here on a stop of the program loses nothing. */
+  async #think(answered: () => void, free: () => void): Promise<void> {
     const { world, client, purse, model, gap, journal } = this.#o
     if (world.state.died) return
     world.here() // his legs may be on the way
@@ -603,6 +614,7 @@ export class Mind {
     if (this.#newDay || this.#at < this.#woke) { this.#newDay = false; this.#forget(this.#at >= Math.max(this.#woke, world.state.woke)) } // after a night it starts from what stayed. When the dream came late, he has done something since he woke
     const first = !this.#talk.length, look = await this.#look(), before = new Set(world.state.events)
     if (world.state.died) return // the look brings his body to now, and that can be his end
+    if (this.#ending) throw new Error('The program ends') // no request that nobody waits for. He has not been told anything
     if (first) this.#system = this.system
     const at = this.#at = world.now()
     let next: Anthropic.MessageParam = { role: 'user', content: [...this.#results, ...look.content] }
@@ -668,6 +680,7 @@ export class Mind {
     for (const [i, c] of calls.entries()) {
       if (over()) return
       const slept = world.state.activity.kind === 'sleep' // his body was faster than his mind
+      if (world.state.activity.kind !== 'idle') free() // it can take hours until he begins this
       await world.settled()
       if (over()) return
       if (stopped && !(stopped === LEFT && INSIDE.has(c.name))) { // a visitor who asked gets his answer, also when his paws could not do what came before it
@@ -676,7 +689,9 @@ export class Mind {
         this.#save(); journal.write({ ...step, did }, i === calls.length - 1)
         continue
       }
-      const had = new Set(world.state.events), body = world.state.activity, was = step_(), start = world.now(), usual = c.name === LOOK_AFTER.name, [content, ok, worked] = slept ? ['You fell asleep before you did it.', false, false] as const : usual ? await this.#after(actIn(c.input)) : this.#do(c.name, actIn(c.input)), from = world.now()
+      const had = new Set(world.state.events), body = world.state.activity, was = step_(), start = world.now(), usual = c.name === LOOK_AFTER.name
+      if (usual) free()
+      const [content, ok, worked] = slept ? ['You fell asleep before you did it.', false, false] as const : usual ? await this.#after(actIn(c.input)) : this.#do(c.name, actIn(c.input)), from = world.now()
       if (over()) return
       const { ties } = world.grown, a = world.state.activity, move = { name: c.name, input: actIn(c.input), ...(a !== body && a.kind === 'gather' && { n: a.many }) }
       if (!slept && !usual) ties?.did(move, ok && worked, from, world.state)
@@ -688,6 +703,7 @@ export class Mind {
       this.#save()
       const write = () => journal.write({ ...step, did, feeling: feelingOf(world.state, world.now()).word, mood: Math.round(world.state.mood.level) }, i === calls.length - 1)
       write()
+      free()
       if (c.name === 'say' && ok) await world.clock.wait(4000)
       await world.settled()
       const short = this.#short(c.name, actIn(c.input), world.now() - from), news = deeds(world.state.events.filter(e => !had.has(e))).map(e => e.text), nothing = news.some(t => NOTHING_CAME.test(t))
@@ -735,11 +751,12 @@ export class Mind {
   /** Once in each night: a dream, what stays from the day, and who he is. It is a request of its own, so no thinking goes from one model to the other. */
   async dream(): Promise<void> {
     const { world, client, purse, memory, journal } = this.#o, a = world.state.activity
-    if (world.state.died || this.#dreaming || !world.state.woke || a.kind !== 'sleep' || a.until - a.start < 2.5 * HOUR || memory.dreamed === a.start || !this.#isNight(a) || purse.empty) return
+    if (this.#ending || world.state.died || this.#dreaming || !world.state.woke || a.kind !== 'sleep' || a.until - a.start < 2.5 * HOUR || memory.dreamed === a.start || !this.#isNight(a) || purse.empty) return
     if (this.#night.start !== a.start) this.#night = { start: a.start, paid: 0, failed: 0, next: 0 }
     const night = this.#night
     if (night.paid >= 3 || world.now() < night.next) return // at most three answers in one night
     this.#dreaming = true
+    const free = this.#holds()
     // When the model of the night gave a bad answer, or could not be reached twice, the one of the day dreams. So he still has a night.
     const model = night.paid || night.failed >= 2 ? this.#o.model : (this.#o.dreams ?? this.#o.model)
     try {
@@ -812,7 +829,7 @@ export class Mind {
         tokens: { new: m.usage.input_tokens, cached: m.usage.cache_read_input_tokens ?? 0, out: m.usage.output_tokens },
       })
       journal.keepRaw(step, [words], d)
-    } catch (e) { night.next = world.now() + AGAIN[Math.min(night.failed++, AGAIN.length - 1)]!; this.#trouble('A dream failed', e) } finally { this.#dreaming = false }
+    } catch (e) { night.next = world.now() + AGAIN[Math.min(night.failed++, AGAIN.length - 1)]!; this.#trouble('A dream failed', e) } finally { this.#dreaming = false; free() }
   }
 
   /** What his paws did with this day, and the step of his plan that stays open. Only with his drive. from: since when the day goes. */
@@ -1000,7 +1017,7 @@ export class Mind {
 
   async live(signal?: AbortSignal): Promise<void> {
     const { world, purse } = this.#o
-    while (!signal?.aborted) {
+    while (!signal?.aborted && !this.#ending) {
       await world.settled()
       if (world.state.died) return // no thought and no cost any more
       if (purse.empty) {
@@ -1026,6 +1043,7 @@ export class Mind {
         await this.think(late)
         this.failed = 0
       } catch (e) {
+        if (this.#ending) return late()
         this.failed++
         world.cannotAct(e instanceof Error && ('status' in e || /Connection|Timeout/.test(e.constructor.name)) ? 'contact' : 'errors', began)
         this.#trouble('A thought failed', e)
