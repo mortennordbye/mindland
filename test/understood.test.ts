@@ -1,0 +1,116 @@
+/** What he means with plain words: racks, lines, places and containers, work on a thing that stands there, a pine cone, and what lies within reach when he names it. */
+import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { test, type TestContext } from 'node:test'
+import { fire, heap, settle, shelter, SOURCES, spot, thing } from './home.ts'
+import { World } from '../src/server/world.ts'
+import type { Have } from '../src/shared/craft.ts'
+import { setGrow } from '../src/shared/grow.ts'
+import type { Goods } from '../src/shared/made.ts'
+
+const NOON = Date.UTC(2026, 11, 23, 9, 20) // it is light then, and dry
+function world(t: TestContext, drive = false): World {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: NOON })
+  if (drive) setGrow(['drive'])
+  const dir = mkdtempSync(join(tmpdir(), 'ai-understood-')), w = new World(dir)
+  t.after(() => { w.stop(); if (drive) setGrow([]); rmSync(dir, { recursive: true, force: true }) })
+  const [x, z] = spot(12, 1, 2.2); fresh(w, x, z)
+  return w
+}
+/** Nothing is round him, and he is well. */
+const fresh = (w: World, x = w.state.x, z = w.state.z) => Object.assign(w.state, { x, z, heading: 0, built: [], heaps: [], fires: [], items: [], carry: {}, taken: {}, holding: null, activity: { kind: 'idle' }, body: { ...w.state.body, food: 80, water: 80, warm: 90, health: 100 } })
+const names = (g: Goods) => Object.fromEntries(Object.entries(g).map(([k, b]) => [k, b.n]))
+const say = (w: World, action: string, things: string[], idea = '', on = '') => w.making.tries.attempt({ action, things, ...(on && { on }), ...(idea && { idea }) })
+/** At a place where this grows or lies. */
+const to = (w: World, what: string) => { const o = SOURCES.find(o => o.what === what)!; fresh(w, o.at[0] + 0.5, o.at[1]); return o }
+
+type Case = [action: string, has: Have, idea: string, begins: string | RegExp]
+const FORMS: Case[] = [
+  // A rack for food hangs in the wind, one for tools and pots is a shelf.
+  ['tie', { stick: 6, vine: 2 }, 'a rack of sticks for drying fish', 'drying rack'], ['weave', { stick: 6, grass: 4 }, 'a rack for herbs', 'drying rack'], ['lean', { stick: 4, pole: 1, vine: 2 }, 'a leaning rack of sticks on a pole, to hang fish on', 'drying rack'],
+  ['build', { stick: 6, vine: 2 }, 'a stand to dry fish on', 'drying rack'], ['lay', { stick: 6, vine: 2 }, 'a grid of sticks to dry herbs on', 'drying rack'], ['tie', { stick: 6, vine: 2 }, 'somewhere to dry my herbs, up from the ground', 'drying rack'],
+  ['tie', { pole: 3, vine: 2 }, 'a third pole over two others, to hang things to dry', 'drying rack'], ['tie', { board: 3, pole: 2, vine: 2 }, 'a rack for my tools', 'shelf'], ['tie', { board: 3, pole: 2, vine: 2 }, 'a rack to put pots and stones on', 'shelf'], ['tie', { board: 3, pole: 2, vine: 2 }, 'a shelf to keep dried fish on', 'shelf'],
+  // He only says what it is for.
+  ['build', { stick: 10, pole: 1 }, 'a hut', 'frame'], ['build', { stick: 10, pole: 1 }, 'a place to hide from the rain', 'frame'], ['build', { stick: 10, pole: 1 }, 'a windbreak', 'frame'], ['build', { board: 3, pole: 2, vine: 2 }, 'something to sit on', 'chair'],
+  ['spread', { stone: 6 }, 'a fire place', 'figure'], ['lay', { stone: 6 }, 'a circle of stones to keep the fire in', 'figure'], ['spread', { board: 8 }, 'a dry floor', 'floor'], ['spread', { leaves: 8 }, 'a nest to sleep in', 'bed of leaves'],
+  // These are small, and go into his paws.
+  ['weave', { vine: 8 }, 'a container for food', /You have 1 basket/], ['make', { vine: 8 }, 'something to carry nuts in', /You have 1 basket/], ['tie', { grass: 4 }, 'a drying line', /You have 1 rope/], ['twist', { vine: 3 }, 'a long rope for climbing', /You have 1 rope/],
+  ['tie', { 'sharp stone': 1, stick: 1, grass: 5 }, 'a sharp stone bound to a stick, making an axe', /You have 1 stone axe/],
+]
+test('plain words for a thing begin that thing', t => {
+  const w = world(t)
+  for (const [action, has, idea, want] of FORMS) {
+    fresh(w); heap(w, has)
+    const says = say(w, action, Object.entries(has).map(([k, n]) => `${n} ${k}`), idea), begun = w.state.built.at(-1)?.what
+    if (typeof want === 'string') assert.equal(begun, want, `${idea}: ${says}`); else assert.match(says, want, idea)
+  }
+})
+
+test('stones for a path are no floor of a house, and wood over the stream is a bridge', t => {
+  const w = world(t)
+  heap(w, { 'flat stone': 4, log: 2 })
+  say(w, 'spread', ['4 flat stones'], 'a path from the shelter to the stream'); assert.equal(w.state.built.length, 0)
+  say(w, 'lay', ['2 logs'], 'a way over the stream'); assert(!w.state.built.some(b => b.what === 'floor'))
+})
+
+test('long grass is too weak for a line, and he hears that it is too little for a rope', t => {
+  const w = world(t), h = shelter(w); Object.assign(w.state, { x: h.x, z: h.z }); heap(w, { grass: 2 })
+  const says = say(w, 'tie', ['2 bunches of long grass'], 'a line under the roof to hang herbs and fish to dry', 'the sticks under the roof')
+  assert.match(says, /long grass is at an end/); assert.doesNotMatch(says, /tears/)
+})
+
+test('work on a rack that is begun goes on with it, and a whole one stays the only one', t => {
+  const w = world(t), at = { x: w.state.x + 0.9, z: w.state.z, turn: 0 }, bind = 'bind the sticks across the drying rack with vines so the rack holds fish to dry'
+  const b = thing(w, 'drying rack', at, { mix: { legs: { of: 'stick', n: 3, has: 1.5, need: 3, fit: 0.6, parts: { stick: 3 } } } }, 0.3)
+  heap(w, { stick: 3, vine: 4 })
+  assert.match(say(w, 'tie', ['3 sticks', '2 vines'], bind), /^You went on with the drying rack/); assert.equal(w.state.built.length, 1); settle(t, w)
+  w.state.built = w.state.built.map(o => (o.id === b.id ? { ...o, left: 0 } : o)); w.state.heaps = []; heap(w, { stick: 6, vine: 4 })
+  for (const idea of [bind, 'a finished drying rack with a woven side, so fish dry in the wind']) assert.match(say(w, 'tie', ['3 sticks', '2 vines'], idea, 'drying rack'), /^The drying rack is whole\./)
+  assert.equal(w.state.built.length, 1); settle(t, w)
+  say(w, 'tie', ['6 sticks', '2 vines'], 'a second drying rack'); assert.equal(w.state.built.length, 2)
+})
+
+const cone = (w: World, id: string) => { fresh(w); w.state.items = [{ id, name: 'pine cone', x: w.state.x + 0.2, z: w.state.z }] }
+test('a closed pine cone gives its seeds one time: under a stone, in dry air or near a fire', t => {
+  const w = world(t), seeds = () => names(w.state.carry).seeds ?? 0
+  cone(w, 'cone12'); assert.match(w.lookAt('pine cone'), /closed and hard/)
+  heap(w, { stone: 1 }); assert.match(say(w, 'hit', ['1 stone'], 'crack it open to get at the seeds', 'pine cone'), /breaks into pieces.*You have 1 handful of seeds/); assert.equal(w.state.items.length, 0); settle(t, w); assert.equal(seeds(), 1)
+  cone(w, 'cone12'); assert.match(say(w, 'press', ['1 pine cone'], 'seeds'), /do not open between your paws/); settle(t, w)
+  assert.match(say(w, 'dry', ['1 pine cone'], 'its scales open'), /in the air\. Its scales open/); settle(t, w); assert.equal(seeds(), 1)
+  assert.match(say(w, 'dry', ['1 pine cone'], 'its scales open'), /They fell out when it opened\./); settle(t, w); assert.equal(seeds(), 1)
+  cone(w, 'cone7'); fire(w); assert.match(say(w, 'cook', ['1 pine cone'], 'open the scales', 'the fire'), /near the fire\. Its scales open/)
+})
+test('the pine cone from his first day was open already', t => {
+  const w = world(t); cone(w, 'cone'); heap(w, { stone: 1 })
+  assert.match(say(w, 'hit', ['1 stone'], 'seeds', 'pine cone'), /No seeds are under them\. They fell out long ago\./); assert.deepEqual(names(w.state.carry), {})
+})
+
+test('with his drive he first takes what he names and what grows within reach, as gathering does', t => {
+  const w = world(t, true), o = to(w, 'grass'); heap(w, { stick: 6 })
+  const only = () => { const a = w.state.activity; return 'until' in a ? a.until - a.start : 0 }
+  assert.match(w.making.tries.gather('long grass', 3), /3 bunches of long grass/); const time = only(), gone = w.state.taken[o.id]
+  to(w, 'grass'); heap(w, { stick: 6, grass: 3 }); say(w, 'tie', ['5 sticks', '3 bunches of long grass'], 'a drying rack'); const without = only()
+  to(w, 'grass'); heap(w, { stick: 6 })
+  assert.match(say(w, 'tie', ['5 sticks', '3 bunches of long grass'], 'a drying rack'), /^You began the drying rack.* For it you took 3 bunches of long grass that were within reach\.$/)
+  assert(Math.abs(only() - without - time) < 5, `${only()}, ${without}, ${time}`); assert.deepEqual(w.state.taken[o.id], gone)
+})
+test('what he took is told like gathering, also when nothing came of the work', t => {
+  const w = world(t, true); to(w, 'grass'); heap(w, { stick: 6 })
+  const told = () => w.state.events.map(e => e.text).filter(o => o.startsWith('Gathered'))
+  say(w, 'tie', ['5 sticks', '3 bunches of long grass'], 'a drying rack'); settle(t, w); assert.deepEqual(told(), ['Gathered 3 bunches of long grass'])
+  to(w, 'stone'); w.state.events = []; assert.match(say(w, 'throw', ['1 stone'], 'see how far it goes'), /For it you took 1 stone that was within reach\.$/); settle(t, w); assert.deepEqual(told(), ['Gathered 1 stone'])
+})
+test('he takes nothing when another thing is not there, when his paws are full, or without his drive', t => {
+  const w = world(t, true)
+  to(w, 'grass'); assert.match(say(w, 'tie', ['5 sticks', '3 bunches of long grass'], 'a drying rack'), /^You have no sticks/); assert.deepEqual(names(w.state.carry), {}); assert.deepEqual(w.state.taken, {})
+  to(w, 'stone'); w.state.carry = { grass: { n: 200, old: 0, wet: 0 } }
+  assert.match(say(w, 'throw', ['1 stone'], 'see how far it goes'), /^Your paws are full\. 1 stone is too much on top of it\.$/); assert.deepEqual(w.state.taken, {})
+  // What stands built is no heap of stuff.
+  fresh(w, ...spot(12, 1, 2.2)); thing(w, 'fence', { x: w.state.x + 0.9, z: w.state.z, turn: 0 }); assert.match(say(w, 'throw', ['1 stick'], 'see how far it goes'), /^You have no/)
+})
+test('without his drive the words stay as they were', t => {
+  const w = world(t); to(w, 'grass'); heap(w, { stick: 6 })
+  assert.match(say(w, 'tie', ['5 sticks', '3 bunches of long grass'], 'a drying rack'), /^You have no long grass/); assert.deepEqual(w.state.taken, {})
+})

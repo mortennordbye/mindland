@@ -628,7 +628,7 @@ export class Trying {
   #attempt(t: Try): string {
     const s = this.#s, idea = (t.idea ?? '').trim() || (/^(roof|thatch|cover)$/i.test(t.action.trim()) ? t.action.trim().toLowerCase() : '')
     const use = /^use$/i.test(t.action.trim())
-    let act = actOf(t.action, idea, this.have())! ?? (use ? actIn(idea, this.have()) : undefined)
+    let act = actOf(t.action, idea, this.have())! ?? (use ? actIn(idea, this.have()) : /^(make|build|craft|create|construct|form|shape|assemble)$/i.test(t.action.trim()) && wished(idea)?.sure ? this.#joiner(t.things) : undefined)
     if (tooWeak(s, act ?? 'hit')) return NO_STRENGTH
     const own = this.#lent ? undefined : this.own.with({ ...t, idea }, () => this.have(), things => this.#named(things))
     if (own !== undefined) return own
@@ -691,8 +691,10 @@ export class Trying {
       water: !!waterNear(s.x, s.z, REACH), tree: !!treeNear(s.x, s.z),
     }
     const what = meant(act, have, idea, on, near), guess = !what || (what === meant(act, have, '', on, near) && (what !== 'figure' || Object.keys(have).length > 1)) // his words led to no form: only the act and the stuff did
-    const goesOn = guess && t.on ? this.#begun(t.on, act, have, idea) : undefined
+    const goesOn = guess && (t.on || /\b(bind|tie|finish|strengthen|firm|stronger|go on|more)\b/i.test(idea)) ? this.#begun(t.on || idea, act, have, idea) : undefined
     if (goesOn) return this.#build(goesOn, act, have, on, idea)
+    const whole = t.on ? this.#whole(t.on, act, have, idea, what) : undefined
+    if (whole) return whole
     const says = this.#sides(act, have, on, idea) ?? this.#onShelter(act, have, on, idea) ?? this.#pile(act, have, idea) ?? (guess ? this.own.makes(act, have, idea, open, true) : undefined) ?? this.#special(act, have, on, idea, open, t.on)
     if (says !== undefined) return says
     if (!what) {
@@ -724,11 +726,26 @@ export class Trying {
   }
   #coneIn(t: Try) { const n = [...t.things, t.on ?? ''].find(o => /\bcone$/i.test(o.trim())), item = n ? this.#lies(n) : undefined; return item && isCone(item.id) ? item : undefined }
   #seeds(act: Action, hours: number, says: string): string { this.#do(act, hours, { good: { seeds: 1 }, event: 'Got seeds out of a pine cone', skill: 'crafting', much: 0.02 }); return `${says} ${this.#gets({ seeds: 1 })}` }
+
+  /** "Make a hat": what his paws do then follows from what he takes. */
+  #joiner(things: string[]): Action | undefined {
+    const have = this.#named(things, true) as Have, all = (f: (k: string) => unknown) => Object.keys(have).length > 0 && Object.keys(have).every(f)
+    return !Object.keys(have).length ? undefined : all(k => fibrous(k) && !stuff(k).flat) ? 'weave' : Object.keys(have).some(fibrous) ? 'tie' : all(k => stuff(k).sticky) ? 'press' : 'stack'
+  }
   /** He works on a thing that he began, and calls it by its name: "weave the grass on the mat". The same act and stuff could become something else, but this is what he means. */
   #begun(on: string, act: Action, have: Have, idea: string): FormName | undefined {
     const b = this.#thing(on, b => b.left > 0 && !isOwn(b) && !b.site && b.what in FORMS), f = b && form(b.what as FormName)
-    if (!f || !f.by.includes(act) || bedSides(idea, on) || this.#aside(b, `${on}, ${idea}`) || elsewise(idea, act, b.what as FormName) || !Object.keys(have).some(k => Object.values(f.roles).some(r => !r.stays && r.is(stuff(k)) > 0))) return
+    if (!f || !f.by.includes(act) || bedSides(idea, on) || this.#aside(b, `${on}, ${idea}`) || (!this.#says(b, idea, have) && elsewise(idea, act, b.what as FormName)) || !Object.keys(have).some(k => Object.values(f.roles).some(r => !r.stays && r.is(stuff(k)) > 0))) return
     return b.what as FormName
+  }
+
+  /** His idea is about this thing: it has its name, no other thing's name comes first, and it is no second one. "Bind the sticks of the rack so that it holds fish to dry." */
+  #says(b: Built, idea: string, have: Have): boolean { return !another(idea) && ` ${idea.toLowerCase()} `.includes(` ${called(b).toLowerCase().split(' ').at(-1)}`) && namesIn(idea).every(o => !o.first || have[o.what] || o.what === b.what || (o.what === 'shelf' && b.what === 'drying rack')) }
+  /** The same with one that is done: it is mended, or he sees that it is whole. Else he would begin a second one without a wish for it. */
+  #whole(on: string, act: Action, have: Have, idea: string, what: FormName | undefined): string | undefined {
+    const b = this.#thing(on, b => b.left <= 0 && !isOwn(b) && !b.site && b.what in FORMS && !['fence', 'figure', 'sign', 'garden bed', 'latrine', 'bed of leaves'].includes(b.what))
+    if (!b || BY.test(on) || !form(b.what as FormName).by.includes(act) || (what !== b.what && what) || !this.#says(b, idea, have) || /\b(longer|larger|bigger|wider|higher)\b/i.test(idea) || this.#aside(b, `${on}, ${idea}`)) return
+    return b.wear > 0.1 ? this.goOn(called(b)) : this.#fail(act, `The ${called(b)} is whole. More does not make it firmer, and you keep it.`, {}, 0.05)
   }
 
   #aside(b: Built, words: string): boolean { return aside(words, [called(b), b.what, LOOKS[b.what as FormName] ?? '', ...(b.what === 'bed of leaves' ? BED : [])]) }
@@ -945,6 +962,7 @@ export class Trying {
   /** One kind of part is not there at all: what happens then, which kind it is, and if it lies beside him. */
   #without(what: FormName, role: string, have: Have): string {
     const r = form(what).roles[role]!, spent = Object.keys(have).find(k => r.is(stuff(k)) > 0), here = Object.keys(this.have()).find(k => !have[k] && r.is(stuff(k)) > 0)
+    if ((role === 'head' || role === 'point') && Object.keys(have).some(k => (stuff(k).sharp ?? 0) >= 1)) return 'What you hold has a sharp edge already. On the wood it turns and slips, and you take it off again.'
     return `${this.#grains(have) ? 'It runs through your claws. Nothing of it holds on to the rest.' : r.miss}${role === 'hammer' ? '' : spent ? ` All the ${plainOf(spent)} went into other parts of it.` : ` ${noneOf(takes(what, role))}`}${here ? ` The ${plainOf(here)} beside you ${isAre(plainOf(here)) === 'are' ? 'were' : 'was'} not used.` : ''}`.trim()
   }
   /** Something for the paws. */
@@ -978,7 +996,7 @@ export class Trying {
     const sides: Side[] = what === 'post' ? ['front left', 'front right', 'back right', 'back left'] : what === 'wall' ? ['back', 'left', 'right', 'front'] : what === 'roof' ? ['left', 'right'] : ['']
     const home = f.part && this.#home(f.part), said = sides.find(d => d && d.split(' ').every(w => words.includes(` ${w} `) || words.includes(`${w} `)))
     // What is begun already goes on.
-    const fresh = !f.part && another(idea), open = f.part || fresh ? [] : s.built.filter(b => b.what === what && !b.held && b.left > 0 && distanceTo(b, s.x, s.z) < 2 && !this.#aside(b, `${on}, ${idea}`))
+    const fresh = !f.part && another(idea), open = f.part || fresh ? [] : s.built.filter(b => b.what === what && !b.held && b.left > 0 && distanceTo(b, s.x, s.z) < (words.includes(` ${called(b).toLowerCase()} `) ? BESIDE : 2) && !this.#aside(b, `${on}, ${idea}`))
     let old = open.find(b => words.includes(` ${called(b).toLowerCase()} `)) ?? open.at(0)
     const lies = what === 'bed of leaves' && !old && !fresh && s.built.find(b => b.what === what && !b.held && distanceTo(b, s.x, s.z) < 1.2 && !this.#aside(b, `${on}, ${idea}`))
     if (lies) return lies.wear > 0.1 ? this.goOn(called(lies)) : this.#fail(act, `The ${called(lies)} that lies here is as thick as it gets. More does not make it softer, and you keep it.`, {}, 0.05)

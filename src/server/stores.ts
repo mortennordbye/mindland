@@ -63,7 +63,8 @@ export class Stores {
     const b = named ?? (airy ? this.#s.built.filter(b => !b.held && hangsOn(b) && roomIn(b) && this.#free(b) >= 0.05 && distanceTo(b, this.#s.x, this.#s.z) < BESIDE).sort((a, b) => distanceTo(a, this.#s.x, this.#s.z) - distanceTo(b, this.#s.x, this.#s.z))[0] : undefined)
     if (!b) return
     // The rack that is only in his idea says where he works ("wood for a fire beside the rack"), when nothing that he took can hang there.
-    return b !== said && b === named && !Object.keys(goods).some(hangs) ? undefined : this.#hang(b, goods)
+    // And grass that binds the sticks of the rack is work on it, and does not hang there to dry.
+    return (b !== said && b === named && !Object.keys(goods).some(hangs)) || (act === 'tie' && (WORKS.test(idea.toLowerCase()) || !Object.keys(goods).some(hangs)) && !Object.keys(have).some(driesUp) && Object.keys(have).some(k => (stuff(k).bend ?? 0) > 0)) ? undefined : this.#hang(b, goods)
   }
   #hanging(name: string) { return name.trim() ? this.#p.thing(name, b => hangsOn(b) && b.left <= 0) : undefined }
 
