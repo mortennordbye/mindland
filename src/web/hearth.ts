@@ -43,7 +43,7 @@ export class Hearth {
     this.#flames = Array.from({ length: MOST }, () => { const f = new THREE.Mesh(g, m); f.frustumCulled = false; f.visible = false; this.root.add(f); return f })
     // Smoke: thin over the flames, wider and paler above, and the wind takes it along. More of it comes from a fire that is nearly out or in the rain.
     const up = new THREE.PlaneGeometry(1, 1, 1, 8).translate(0, 0.5, 0)
-    this.#smoke = Array.from({ length: MOST }, () => { const f = new THREE.Mesh(up, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { t: air.time, haze: air.haze, year: air.year, k: { value: 0 } },
+    this.#smoke = Array.from({ length: Math.min(innerWidth, innerHeight) < 600 ? 0 : MOST /* a phone draws none: it covers too much of the picture */ }, () => { const f = new THREE.Mesh(up, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { t: air.time, haze: air.haze, year: air.year, k: { value: 0 } },
       vertexShader: 'uniform float t;uniform vec4 year;varying vec2 u;void main(){u=uv;float y=uv.y;vec4 c=modelViewMatrix*vec4(0.,.35+y*2.7,0.,1.);vec3 w=(viewMatrix*vec4(1.,0.,.35,0.)).xyz;c.xyz+=w*(y*y*(.35+1.1*year.z)+.07*sin(t*.9+y*5.)*y);c.x+=position.x*(.34+1.15*y);gl_Position=projectionMatrix*c;}',
       fragmentShader: `varying vec2 u;uniform float t,k;uniform vec3 haze;${NOISE}void main(){float s=mod(t,600.),x=u.x*2.-1.,y=u.y,w=n(vec2(x*2.2+.6*sin(y*4.),y*4.2-s*.55))*.6+n(vec2(x*5.,y*10.-s*1.1))*.4,a=smoothstep(.3,.8,w)*smoothstep(1.,.05,abs(x)+.5*(w-.5))*smoothstep(0.,.16,y)*smoothstep(1.,.3,y);gl_FragColor=vec4(mix(vec3(.42,.42,.44),vec3(.8),.4)*(.25+haze),a*k);}` })); f.frustumCulled = false; f.visible = false; f.layers.set(NO_MIRROR); f.renderOrder = -1; this.root.add(f); return f })
     const S = 22, bits = new THREE.BufferGeometry(); bits.setAttribute('position', new THREE.BufferAttribute(new Float32Array(S * 3), 3)); bits.setAttribute('r', new THREE.Float32BufferAttribute(Array.from({ length: S }, (_, i) => (i * 0.618034) % 1), 1))
@@ -111,8 +111,8 @@ export class Hearth {
       const w = burns[i], off = w ? far(w) : 99; m.visible = !!w && off > 0.8 && off < 60
       if (m.visible) { m.position.set(w!.f.x, w!.y, w!.f.z); m.material.uniforms.k!.value = (0.2 + 0.25 * damp + 0.3 * Math.max(0, 1 - w!.left)) * Math.min(1, (off - 0.8) / 1.5) }
     })
-    this.#sparks.visible = !!burns[0] && !own.has(burns[0].f.id) && far(burns[0]) < 22
-    if (this.#sparks.visible) { this.#sparks.position.set(burns[0]!.f.x, burns[0]!.y, burns[0]!.f.z); this.#sparks.material.uniforms.k!.value = (night ? 1 : 0.55) * Math.min(1, burns[0]!.left) }
+    this.#sparks.visible = night && !!burns[0] && !own.has(burns[0].f.id) && far(burns[0]) < 22
+    if (this.#sparks.visible) { this.#sparks.position.set(burns[0]!.f.x, burns[0]!.y, burns[0]!.f.z); this.#sparks.material.uniforms.k!.value = Math.min(1, burns[0]!.left) }
     const near = burns[0] // one light is enough: the nearest fire has it
     this.#light.intensity = near ? ((night ? 20 : 6) + 3 * Math.sin(t * 9) * Math.sin(t * 5.3)) * Math.min(1, (own.has(near.f.id) ? 0.05 : 0.4) + near.left / 3) : 0
     if (near) this.#light.position.set(near.f.x, near.y + 0.75, near.f.z)
