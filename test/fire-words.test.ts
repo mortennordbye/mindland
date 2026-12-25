@@ -12,6 +12,7 @@ import { growsIn, setGrow } from '../src/shared/grow.ts'
 import type { Kind } from '../src/shared/matter.ts'
 import { rainAt } from '../src/shared/seasons.ts'
 import { allSeen } from '../src/shared/seen.ts'
+import { DENIES, LACKS, ON_IT, WISHES } from './fire-says.ts'
 import { fire, heap, settle, spot } from './home.ts'
 
 type Said = [action: string, things: string[], on?: string, idea?: string]
@@ -100,11 +101,21 @@ test('without the flag of the laws no word of this is asked: the same wood goes 
   assert(o.more > 0.3, o.says); assert.equal(o.has.charcoal, undefined)
 })
 
-/** He denies the fire, or only says that it must live. */
-const DENIES = ['save them so the fire does not eat them','keep the sticks dry, but not on the fire','dry them where the smoke does not reach','so that it is safe from fire','keep smoke out','keep the smoke out of my eyes','put out the fire','put the fire out','stop the fire','a ring of stones so the fire does not spread','I do not want a fire','do not put them in the fire','not to make a fire, only to keep them','no fire, only a heap','dry wood without smoke','so the flames cannot reach them',"so the fire can't burn them","so the fire doesn't take them",'keep them away from the fire','a heap that no fire touches','so that nothing catches fire','not for the fire','save the wood, the fire must not get it','store them, not to feed the fire','lay them down without making a fire','wood that must never go into the fire','protect them from the flames','a heap, not near the fire','dry in the wind where no smoke comes']
-const WISHES = ['make a fire','so the fire does not go out','do not let the fire die','the fire does not die','I do not want the fire to go out','there is no fire here, so I want a fire','I have no fire, make sparks','feed the fire','put them on the fire','the fire is not big enough','so the fire does not get cold','a fire without smoke','stop the fire from going out','keep the fire from going out','a fire that does not burn the night away','no fire yet, make one','a bigger fire so I am not cold','it is not warm, put wood on the fire','the fire does not burn all night, give it more','not a big fire, a small fire','the fire is not out, wake the flames','a fire so the cold does not reach me','light the fire','more smoke','so the smoke dries the fish','the fire does not catch, more dry grass on the fire', 'never let the fire end']
 test('a fire that he denies is no wish for fire, and one that must not go out is', () => {
-  for (const act of ['stack', 'rub'] as const) { assert.deepEqual(DENIES.filter(t => wishesFire(t, act)), []); assert.deepEqual(WISHES.filter(t => !wishesFire(t, act)), []) }
+  for (const t of [...WISHES, ...DENIES]) assert.equal(new Set([...WISHES, ...ON_IT, ...DENIES, ...LACKS].filter(o => o === t)).size, 1, t)
+  assert.deepEqual([WISHES.filter(t => !wishesFire(t, 'stack')), DENIES.filter(t => wishesFire(t, 'stack'))], [[], []])
+  assert.deepEqual([...WISHES.filter(t => /\b(fire|flames?)\b/.test(t)), ...LACKS].filter(t => !wishesFire(t, 'rub')), []); assert.deepEqual(DENIES.filter(t => wishesFire(t, 'rub')), [])
+})
+test('wood that he lays on a fire that burns goes into it, but for a clear refusal', t => {
+  for (const grow of ['', 'drive,matter,laws']) {
+    const w = world(t, grow), feeds = (act: string, on: string, idea?: string) => say(t, w, [act, ['3 sticks'], on, idea]).more > 0.3
+    for (const act of ['stack', 'spread', 'put']) assert.deepEqual([...WISHES, ...ON_IT].filter(idea => !feeds(act, 'fire', idea)), [], `${act} ${grow}`)
+    assert.deepEqual(DENIES.filter(idea => !/\bsmoke\b/.test(idea) && feeds('stack', 'fire', idea)), [], grow)
+    for (const on of ['fire', 'the fire', 'embers', 'on the fire', 'the hot coals']) assert(feeds('stack', on), on)
+    for (const on of ['beside the fire', 'near the fire', 'the ground by the fire']) assert(!feeds('stack', on), on)
+    for (const idea of ['a pile beside the fire, not on it', 'dry them by the fire', 'for later', 'a hat for the hedgehog']) assert(!feeds('stack', 'fire', idea), idea)
+    w.stop(); t.mock.timers.reset()
+  }
 })
 test('sticks and grass that he keeps from the fire do not burn', t => {
   for (const grow of ['', 'drive,matter,laws']) {

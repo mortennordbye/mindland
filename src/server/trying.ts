@@ -13,7 +13,7 @@ import { could, type Key } from './could.ts'
 import { begun, called, coverSays, farOf, LOOKS } from './begun.ts'
 import { FAILED, failedAt, LOW, needs, type Activity, type Asked, type State, type Then, type Way } from '../shared/state.ts'
 import { JOY } from '../shared/drive.ts'
-import { covering, feedsIt, meansOfFire, unwished } from '../shared/fire.ts'
+import { covering, feedsIt, laidOn, meansOfFire, unwished } from '../shared/fire.ts'
 import { BEGUN, honest, sumOf, worthOf } from '../shared/laws.ts'
 import { lookOf, type Kind } from '../shared/matter.ts'
 import { FEEDS, MIXES, type Came, type Round } from './grown.ts'
@@ -23,7 +23,7 @@ import { isRawPlace, knownRaws, rawsNear } from '../shared/raws.ts'
 import { oldness, stepOf } from '../shared/age.ts'
 import { NO_STRENGTH, tooWeak } from './death.ts'
 import { back, isMat, lie, matCalled, named, onBed, opened, rolls, weighs } from '../shared/apart.ts'
-import { does, isOwn, joins } from '../shared/own.ts'
+import { does, isOwn, joins, wished } from '../shared/own.ts'
 import { actIn, Owns } from './own.ts'
 import type { Body } from './making.ts'
 import { NO_PLAY, Playing } from './playing.ts'
@@ -67,13 +67,12 @@ const less = (g: Goods, what: string, n: number): Goods => { const { [what]: b, 
 /** How wet the ground is: the rain of the last hours. */
 export function damp(now: number, life: Since) { let most = 0; for (let i = 0; i < 6; i++) most = Math.max(most, wetness(now - i * HOUR, life) * (1 - i / 6)); return Math.min(1, most * 1.3) }
 
-const FLAME = /\b(fires?|flames?|sparks?|campfires?)\b/
 /** Does he want to make or feed a fire with it? "By the fire" only says where, and with another thing in his words the fire is not what he makes. */
 export function wishesFire(idea: string, act: Action): boolean {
-  const t = unwished(idea), strikes = act === 'rub' || act === 'hit'
+  const { words: t, no } = unwished(idea), strikes = act === 'rub' || act === 'hit'
   if (namesIn(idea).some(o => o.first)) return false
   if (/\b(fire|flame|spark|smoke|campfire)/.test(t.replace(/\b(by|near|beside|besides|around|round|for|from|over|above|under|at|behind|before|after|against|without|next to|close to|in front of|away from|out of) (the |a |an |my |our |this |that )?(\w+ )?(fire|flame|spark|smoke|campfire)\w*/g, strikes ? '$&' : ' '))) return true
-  return strikes && !(FLAME.test(idea.toLowerCase()) && !FLAME.test(t)) && /\b(warm|heat|light)/.test(t) && !/\b(sleep|lie|lying|house|home|hut|small and light)\b/.test(t)
+  return strikes && !no && /\b(warm|heat|light)/.test(t) && !/\b(sleep|lie|lying|house|home|hut|small and light)\b/.test(t)
 }
 const fibrous = (what: string) => (stuff(what).bend ?? 0) > 0.5
 const isAre = (what: string) => (/[^s]s$/.test(what.trim()) && !/^a |glass|grass/.test(what) ? 'are' : 'is')
@@ -596,7 +595,7 @@ export class Trying {
     const what = meant(act, have, idea, on, near), guess = !what || (what === meant(act, have, '', on, near) && (what !== 'figure' || Object.keys(have).length > 1)) // his words led to no form: only the act and the stuff did
     const goesOn = guess && t.on ? this.#begun(t.on, act, have, idea) : undefined
     if (goesOn) return this.#build(goesOn, act, have, on, idea)
-    const says = this.#sides(act, have, on, idea) ?? this.#onShelter(act, have, on, idea) ?? this.#pile(act, have, idea) ?? (guess ? this.own.makes(act, have, idea, open, true) : undefined) ?? this.#special(act, have, on, idea, open)
+    const says = this.#sides(act, have, on, idea) ?? this.#onShelter(act, have, on, idea) ?? this.#pile(act, have, idea) ?? (guess ? this.own.makes(act, have, idea, open, true) : undefined) ?? this.#special(act, have, on, idea, open, t.on)
     if (says !== undefined) return says
     if (!what) {
       const own = this.own.makes(act, have, idea, open, false) ?? this.#nature(act, have, `${on} ${idea}`, this.#nothing(act, have, idea, `${t.on ?? ''} ${on} ${idea}`))
@@ -653,9 +652,10 @@ export class Trying {
   }
 
   /** Fire, food, clay in the fire, trees and seeds: here the place matters more than the form. */
-  #special(act: Action, have: Have, on: string, idea: string, open: Set<string>): string | undefined {
+  #special(act: Action, have: Have, on: string, idea: string, open: Set<string>, onto = ''): string | undefined {
     const s = this.#s, now = this.#now, kinds = Object.keys(have), all = (f: (k: string) => unknown) => kinds.length > 0 && kinds.every(f), fire = s.fires.filter(f => this.#near(f) < 2).sort((a, b) => this.#near(a) - this.#near(b))[0], burns = !!fire && fire.until > now
-    const words = `${idea} ${on}`.toLowerCase(), wantsFire = wishesFire(idea, act)
+    const lays = burns && ['stack', 'spread', 'lean', 'press'].includes(act) && fuelOf(have) > 0 && all(k => stuff(k).burns) && laidOn(onto, idea) && !namesIn(idea).some(o => o.first) && (!wished(idea)?.sure || /\b(am|is|are|was)\b/i.test(idea)) // "a hat" is no wood for the fire, and "I am not warm" is no name
+    const words = `${idea} ${on}`.toLowerCase(), wantsFire = lays || wishesFire(idea, act)
     const food = kinds.filter(k => stuff(k).food && k !== 'seeds'), pot = have.pot ?? this.have().pot
     // Food over the fire or in the air.
     if (food.length && (act === 'cook' || act === 'burn' || ((act === 'hang' || act === 'dry') && burns && /fire|flame|smoke/.test(words) && !/dry/.test(words)))) {
