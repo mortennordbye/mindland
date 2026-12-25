@@ -21,7 +21,7 @@ import { BEGUN, honest, sumOf, worthOf } from '../shared/laws.ts'
 import { lookOf, type Kind } from '../shared/matter.ts'
 import { FEEDS, MIXES, type Came, type Round } from './grown.ts'
 import { grows } from '../shared/grow.ts'
-import { swift } from '../shared/swift.ts'
+import { BARE, swift, workOf } from '../shared/swift.ts'
 import { LONG_WORK, PIECE, SHAKES, slows } from '../shared/need.ts'
 import { samePlace } from '../shared/work.ts'
 import { dig, type Lie } from '../shared/deposits.ts'
@@ -59,6 +59,7 @@ const NOTICES = 2 * HOUR, ONCE_MORE = 20 * HOUR // so long between two things th
 const NO_FIRE = 'There is no fire here that burns.', FAR_FIRE = 9 // metres: from there he sees that it burns
 const SO_LITTLE = 'Something in it begins to change, but it is too little. Nothing comes of so little.'
 const STRETCH = 2 // hours of work before he looks up again
+const DULLS = 0.02 // what one hour of the form takes from a tool that helps with it. A sharp stone in the bare paw loses twice as much
 export type Try = { action: string; things: string[]; on?: string; where?: string; idea?: string }
 const OPEN_SIDE = ' One side is open. You go in and out there.'
 const PAST: Record<Action, string> = { tie: 'tied', stack: 'stacked', lean: 'leaned together', hit: 'hit', cut: 'cut', dig: 'dug', weave: 'woven', spread: 'spread out', press: 'pressed', rub: 'rubbed', burn: 'put to the fire', hang: 'hung up', dry: 'dried', cook: 'cooked', plant: 'put into the earth', throw: 'thrown', float: 'laid on the water', roll: 'rolled', blow: 'blown into' }
@@ -546,19 +547,26 @@ export class Trying {
     return near.map(b => ({ b, k: score(b) })).filter(o => o.k > 0).sort((a, b) => b.k - a.k || Number(b.b.left > 0) - Number(a.b.left > 0) || distanceTo(a.b, s.x, s.z) - distanceTo(b.b, s.x, s.z))[0]?.b
   }
   #home(kind: Home['kind'], d = 2.6): Home | undefined { const s = this.#s; return homesOf(s.built).filter(h => h.kind === kind && distanceTo(h.parts[0]!, s.x, s.z) < d).sort((a, b) => this.#near(a) - this.#near(b))[0] }
+  /** What a good tool and his practice do for this work. Only with "swift". */
+  #swift(what: FormName, mix: Mix) { return grows('swift') ? swift(this.#s, workOf(what, mix), this.#now) : undefined }
+  /** The tool that helped wears by the work: so much of it goes in one hour of the form. Only with "swift". */
+  #dulls(b: Built, hours: number) {
+    const { tool, own } = this.#swift(b.what as FormName, b.mix) ?? {}, much = hours * (tool === 'sharp stone' ? 2 : 1) * DULLS
+    if (own) this.own.wears(own, much); else if (tool && stuff(tool).tool) this.#worn(tool, much)
+  }
   /** How fast his work goes now: his practice, his tools, the rain, the dark and how he is. */
   #rate(what: FormName, mix: Mix): number {
     const s = this.#s, now = this.#now, f = form(what), have = this.have(), n = needs(s, now), wood = Object.values(mix).some(m => m.of && (stuff(m.of).heavy ?? 0) >= 0.3 && stuff(m.of).stiff)
-    let r = 1 + 0.6 * this.#skill(f.skill)
-    if (f.tool === 'dig') r *= have['digging stick'] ? 1.35 : have['stone axe'] ? 1 : 0.65
-    else if (f.tool === 'cut' && wood) r *= have['stone axe'] ? 1.3 : EDGES.some(k => have[k]) ? 1 : 0.65
+    const quick = this.#swift(what, mix)?.rate // with "swift" his practice and his tools count in there, and not here
+    let r = quick ?? 1 + 0.6 * this.#skill(f.skill)
+    if (f.tool === 'dig') r *= quick ? BARE : have['digging stick'] ? 1.35 : have['stone axe'] ? 1 : BARE
+    else if (f.tool === 'cut' && wood) r *= quick ? BARE : have['stone axe'] ? 1.3 : EDGES.some(k => have[k]) ? 1 : BARE
     if (!f.part && s.built.some(b => b.what === 'workbench' && b.left <= 0 && distanceTo(b, s.x, s.z) < 2.5)) r *= 1.3
     if (wetness(now, s) * exposure(s.built, s.x, s.z).rain > 0.2) r *= 0.7
     if (n.sleep < LOW) r *= 0.75
     if (this.frail) r *= 0.6
     r *= 1 - 0.4 * oldness(s, now)
     if (!isLight(now, s) && !nearFire(s.fires, [s.x, s.z], now)) r *= 0.6
-    if (grows('swift')) r *= swift(s, { what, act: f.tool ?? f.by[0]!, stuff: Object.values(mix).flatMap(m => m.of ?? []) }, now).rate
     return r
   }
   get weak() { const b = this.#s.body; return b.food <= 0 || b.water <= 0 || b.health < LOW || b.warm < 15 }
@@ -1333,6 +1341,7 @@ export class Trying {
       if (!o) { this.#free(''); return true }
       const left = Math.max(0, o.left - ((Math.min(this.#now, a.until) - a.start) / HOUR) * a.rate), ends = o.left > 0 && left < 0.01, f = form(o.what as FormName)
       s.built = s.built.map(p => (p === o ? { ...p, left: ends ? 0 : left, at: ends ? this.#now : p.at } : p))
+      if (o.left > left) this.#dulls(o, o.left - left)
       this.#practised(f.skill, called(o), 0.02 + 0.012 * (o.left - left))
       const shook = !ends && b.grown?.needs?.step === 4 && Math.abs(a.until - a.start - PIECE) < 1000
       if (!a.mend) s.news = [...s.news, `${shook ? `${SHAKES} ` : ''}${this.#stopped(s.built.find(p => p.id === o.id)!)}`].slice(-6)

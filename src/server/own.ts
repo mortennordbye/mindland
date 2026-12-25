@@ -3,7 +3,7 @@ import { waterNear, type Pt } from '../shared/land.ts'
 import { HOUR } from '../shared/clock.ts'
 import { ACTIONS, actOf, fuelOf, list, plainOf, stuff, stuffIn, type Action, type Have } from '../shared/craft.ts'
 import { vesselOf, distanceTo, fits, placeFor, treeNear, type Built } from '../shared/made.ts'
-import { does, doesOf, gripWords, holds, isOwn, joins, kilosOf, lookWords, madeWords, partsIn, plainName, theOwn, useOf, wished, type Used } from '../shared/own.ts'
+import { does, doesOf, gripWords, holds, isOwn, joins, kilosOf, lifts, lookWords, madeWords, partsIn, plainName, theOwn, useOf, wished, type Used } from '../shared/own.ts'
 import { isLight, rainAt, sunAt, wind } from '../shared/seasons.ts'
 import type { State, Then } from '../shared/state.ts'
 import { spilled } from '../shared/store.ts'
@@ -118,7 +118,7 @@ export class Owns {
       this.#h.do(act, 0.12, { event: `Tried out ${theOwn(b.name)}` })
       return `${says}${this.#worn(b, sharp ? 0.2 : 0.03) ? ' Then it comes to pieces, and the parts lie on the ground.' : ''}`
     }
-    const water = waterNear(s.x, s.z, 1.5), at = { water: !!water, wind: wind(now) > 0.4, tree: !!treeNear(s.x, s.z), sun: isLight(now, s) && sunAt(now, s).elevation > 0.2 && !rainAt(now, s), lifts: !!b.held || (!this.stays(b) && d.kg < 6) }
+    const water = waterNear(s.x, s.z, 1.5), at = { water: !!water, wind: wind(now) > 0.4, tree: !!treeNear(s.x, s.z), sun: isLight(now, s) && sunAt(now, s).elevation > 0.2 && !rainAt(now, s), lifts: lifts(b) }
     let u: Used | undefined
     for (const words of [round, b.name]) if (!u || SAME.test(u.says)) u = useOf(b, words, at)
     const { says, wear, act: does_ } = u!
@@ -168,6 +168,8 @@ export class Owns {
   // ---- the end of it
 
   #gone(b: Built) { const s = this.#s; this.#h.body.grown?.ties?.ended(b.id); s.built = s.built.filter(o => o.id !== b.id); s.heaps = spilled(s.heaps, b.id); if (s.holding === b.id) s.holding = null }
+  /** It helped with other work, and that wears it. */
+  wears(id: string, much: number) { const b = this.#h.body.state.built.find(b => b.id === id); if (b && this.#worn(b, much)) this.#h.body.state.news = [...this.#h.body.state.news, `${big(theOwn(b.name))} comes to pieces, and the parts lie on the ground.`].slice(-6) }
   /** true: it came to pieces. */
   #worn(b: Built, much: number): boolean {
     const s = this.#s, now = s.built.find(o => o.id === b.id)
