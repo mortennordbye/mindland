@@ -22,12 +22,12 @@ import { alike, words as wordsIn, type Memory } from './memory.ts'
 import { canBeWrong, onlyDreamt, THOUGHT, UNCLEAR, WHOLE } from './night.ts'
 import { sayable } from './grown.ts'
 import { cleanName, cleanWords, cut, saidLine, whole, type Speech } from './speech.ts'
-import { dayGone, gapAfter, notHis, STOPPED, stopsChain, type Last } from './pace.ts'
+import { dayGone, gapAfter, LEFT, notHis, STOPPED, stopsChain, type Last } from './pace.ts'
 import { fromPaws, paws, stays as staysOpen } from './today.ts'
 import { outcomes, TalkFile, type Held } from './talk.ts'
 import { unsaved } from './keep.ts'
 import { LOOK_AFTER, lookAfter } from './usual.ts'
-import { aboutNeed, eachOf, MOST_OPEN, MOST_STEPS, nextOf, NO_ROOM_EACH, type Wish } from './wishes.ts'
+import { aboutNeed, eachOf, MOST_OPEN, MOST_STEPS, nextOf, NO_ROOM_EACH, nowOf, type Wish } from './wishes.ts'
 import { LATER_TOOLS, make, MAKING_TOOLS, toolsNow, Unclear, unclear } from './making-tools.ts'
 import type { World } from './world.ts'
 
@@ -373,7 +373,7 @@ export class Mind {
   /** What he wants, when it fits: all of it at a start and in the morning, else what belongs to this moment, or one now and then. */
   #wanted(first: boolean, names: string[], place: string): string[] {
     const { world, memory: { wishes } } = this.#o, now = world.now(), { born } = world.state, today = dayNumber(born, now)
-    const { needs } = world.grown, quiet = !!needs?.quiet, may = (w: Wish) => !quiet || needs!.stays(w.text) // when it hurts, only what is about the pain. The rest waits for its next moment
+    const { needs } = world.grown, quiet = !!needs?.quiet, may = (w: Wish) => !quiet || needs!.stays(nowOf(w)) // when it hurts, only what is about the pain. The rest waits for its next moment
     if (needs) this.#links(today)
     const was = (w: Wish) => world.habits.kept(w.id, w.came ?? now) ?? (w.thing ? false : undefined), over = needs && !quiet ? wishes.letGo(now, was) : undefined
     const all = wishes.now(now, names, place, world.state, w => (needs ? world.habits.kept(w.id, now) || this.#saw(w, now) : undefined)).filter(w => w !== over?.wish), daily = needs ? all.filter(w => w.each && may(w)).slice(0, 1) : [] // one of his routines in a thought, and only when there is room for it
@@ -395,7 +395,7 @@ export class Mind {
   #saw(w: Wish, now: number) { const { habits, grown } = this.#o.world, id = habits.meantBy(w.id)?.tie; return !!w.each && !!id && (grown.ties?.byId(id)?.seen ?? 0) >= nextOf(w.each, now) - DAY }
   /** The plan of the one thing that he works on, with what comes next in it, and what he has begun and does not see now. Only at a start and again after some hours, so that he does not only say it again and again. */
   #plan(first: boolean, sees: string[]): string[] {
-    const { world, memory: { wishes } } = this.#o, w = wishes.working, now = world.now(), { needs } = world.grown, stays = (t: string) => !needs?.quiet || needs.stays(t), about = !w || stays(w.text)
+    const { world, memory: { wishes } } = this.#o, w = wishes.working, now = world.now(), { needs } = world.grown, stays = (t: string) => !needs?.quiet || needs.stays(t), about = !w || stays(nowOf(w))
     if (needs?.quiet && !(w && about) && !needs.plans(now)) return [] // it hurts, and this is not about the pain
     if (!first && about && !needs?.relieved && (!w || now - this.#planned < PLAN_AGAIN)) return []
     if (!about) this.#then.push(() => needs!.planCame(now))
@@ -412,7 +412,7 @@ export class Mind {
   /** With his drive the plan is before him in each thought, in few words, as long as something comes of it. planned: he sees all of it in this one. */
   #inShort(planned: boolean): string | undefined {
     const { wishes } = this.#o.memory, w = wishes.working, lived = this.#lived
-    return planned || !w || lived === undefined || this.#o.world.grown.needs?.stays(w.text) === false || wishes.untouched(w, lived) ? undefined : wishes.sayShort(w)
+    return planned || !w || lived === undefined || this.#o.world.grown.needs?.stays(nowOf(w)) === false || wishes.untouched(w, lived) ? undefined : wishes.sayShort(w)
   }
   /** Only with "needs". What he wants for each day and that names a thing of his is a routine from now on. A thing that he wants or plans something with is worth more to him. again: he has not said it anew, so it can only be a thing that is called as the one before it. */
   #means(w?: Wish, again = false) {
@@ -496,7 +496,7 @@ export class Mind {
     // Only what he thought since his last night. All from before it comes back through his memory, or when he goes over his thoughts.
     const thoughts = first ? lately(s.diary, memory.last?.start ?? 0) : []
     for (const m of memory.moments) if (thoughts.some(e => e.at === m.at && THOUGHT.test(m.text))) this.#told.add(m.id)
-    const now = [...this.#inner.soften(world.describe(true, memory.wishes.working?.text), first || mist).split('\n'), ...(mist ? [MIST] : this.#mist.told ? [CLEAR] : [])], about: string[] = [], events = first ? s.events.filter(e => e.at >= (memory.last?.start ?? 0) && !this.#left.events.has(`${e.at} ${e.text}`) && !heard.some(h => h.at === e.at && saidLine(h) === e.text) && !(now.includes(e.text) && here.at - e.at < HOUR)).slice(-25).map(e => ({ at: e.at, text: e.text.replace(/^Heard a voice/, 'A voice said') })) : []
+    const now = [...this.#inner.soften(world.describe(true, memory.wishes.working && nowOf(memory.wishes.working)), first || mist).split('\n'), ...(mist ? [MIST] : this.#mist.told ? [CLEAR] : [])], about: string[] = [], events = first ? s.events.filter(e => e.at >= (memory.last?.start ?? 0) && !this.#left.events.has(`${e.at} ${e.text}`) && !heard.some(h => h.at === e.at && saidLine(h) === e.text) && !(now.includes(e.text) && here.at - e.at < HOUR)).slice(-25).map(e => ({ at: e.at, text: e.text.replace(/^Heard a voice/, 'A voice said') })) : []
     // Only what is new, and always what people say. Then what he smells, hears and feels on his skin.
     const pain = world.grown.needs?.worst, quiet = (pain?.step ?? 0) >= 3, afraid = pain?.step === 4 && !first && !heard.length, senses = this.#inner.sense(heard, quiet)
     this.#fresh = now.filter(l => !/^It is day \d/.test(l) && !this.#lines.has(l)).length + senses.length
@@ -662,16 +662,16 @@ export class Mind {
     this.#talk.push(next, ...(empty ? [] : [{ role: 'assistant' as const, content: m.content }]))
     this.#save()
     const quick = grows('pace'), step_ = () => world.grown.needs?.step ?? 0, acts: Last['acts'] = []
-    let came: string[] = [], stopped = false // what he did not make since this look, and whether the rest of the row waits
+    let came: string[] = [], stopped: '' | typeof STOPPED | typeof LEFT = '' // what he did not make since this look, and what he reads for the rest of the row, when it waits
     this.#still = this.#fresh ? 0 : this.#still + 1
     for (const [i, c] of calls.entries()) {
       if (over()) return
       const slept = world.state.activity.kind === 'sleep' // his body was faster than his mind
       await world.settled()
       if (over()) return
-      if (stopped) {
-        this.#results.push({ type: 'tool_result', tool_use_id: c.id, content: STOPPED, is_error: true })
-        Object.assign(did[i]!, { result: STOPPED, ok: false })
+      if (stopped && !(stopped === LEFT && INSIDE.has(c.name))) { // a visitor who asked gets his answer, also when his paws could not do what came before it
+        this.#results.push({ type: 'tool_result', tool_use_id: c.id, content: stopped, is_error: true })
+        Object.assign(did[i]!, { result: stopped, ok: false })
         this.#save(); journal.write({ ...step, did }, i === calls.length - 1)
         continue
       }
@@ -699,12 +699,12 @@ export class Mind {
       const inside = INSIDE.has(c.name), act = { name: c.name, ok, worked: worked && !failed.has(i), took: world.now() - start } // what is only in his head breaks no row
       acts.push(act)
       came = notHis(world.state.events.filter(e => !before.has(e)).map(e => e.text))
-      stopped = stopsChain(inside ? { ok: true, worked: true } : act, came, was, step_())
+      if (stopsChain(inside ? { ok: true, worked: true } : act, came, was, step_())) stopped = came.length || step_() > was ? STOPPED : LEFT
     }
     if (quick) this.#last = { at: world.now(), acts, news: came.length > 0, step: step_(), newLines: this.#fresh, still: this.#still }
     this.#inner.after(did.map((d, i) => (failed.has(i) || unsure.has(i) ? { ...d, done: false } : d)), step.self ?? [], this.#here().place)
     // A try is what he does with his paws, or a way that he wanted to go. What he makes ends the row, and what only keeps him alive changes nothing.
-    const tried = did.flatMap((d, i) => (!d.result || d.result === STOPPED || unsure.has(i) || INSIDE.has(d.name) || LOOKS.has(d.name) ? [] : [{ name: d.name, bad: !d.ok || failed.has(i) }]))
+    const tried = did.flatMap((d, i) => (!d.result || d.result === STOPPED || d.result === LEFT || unsure.has(i) || INSIDE.has(d.name) || LOOKS.has(d.name) ? [] : [{ name: d.name, bad: !d.ok || failed.has(i) }]))
     if (tried.some(d => !d.bad && MAKES.has(d.name))) this.#tries = 0
     else if (tried.some(d => d.bad)) this.#tries++
     const stays = u.output_tokens - (long ? (u.output_tokens_details?.thinking_tokens ?? 0) : 0) // the long thinking itself is not read again

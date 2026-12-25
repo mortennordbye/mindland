@@ -7,7 +7,7 @@ import type { HabitKeeper } from './habits.ts'
 import type { Journal, Step } from './journal.ts'
 import type { NeedKeeper } from './needs.ts'
 import type { Ties } from './ties.ts'
-import { aboutNeed, type PlanStep, type Wish } from './wishes.ts'
+import { aboutNeed, nowOf, type PlanStep, type Wish } from './wishes.ts'
 
 /** The most important of what goes on in him, all in his own words. next: what he will or wants to do. plan: only when he works on a wish with steps. */
 export type OnMind = { at: number; day: number; clock: string; feeling: string; thought: string; next: string; plan: { wish: string; steps: PlanStep[] } | null; wants: string[]
@@ -65,7 +65,7 @@ export function routineWords(h: Habit | undefined, now: number): string {
   return `${strong >= STRONG ? 'a habit' : 'becoming a habit'} ${when}${dayOf(now) - (h.days.at(-1) ?? dayOf(h.at)) > 2 ? ', but it fades' : ''}`
 }
 function thing(t: Tie, now: number, h: Habit | undefined) {
-  const unsure = unsureOf(t, now) >= 1, never = t.made && !t.runs.length && t.seen <= t.since
+  const unsure = unsureOf(t, now) >= 1, never = t.made && !t.old && !t.runs.length && t.seen <= t.since
   const seen = never ? `Made ${agoWords(t.since, now)}${unsure ? ', and he has not looked since' : ''}.` : `Last look ${agoWords(t.seen, now)}.${unsure ? ' He does not know how it stands.' : ''}`
   return { name: t.name[0]!.toUpperCase() + t.name.slice(1), gave: gaveWords(t), seen, unsure, routine: routineWords(h, now) }
 }
@@ -77,7 +77,7 @@ function cared({ state, now, needs, ties, habits }: Cares, w: Wish | undefined, 
   return {
     ...(needs && {
       body: all.map(n => ({ need: n.key, step: STEP_NAMES[n.step] as StepName, since: n.guess ? '' : sinceWords(n.since, now) })),
-      waits: worst && about.length && !about.some(w => aboutNeed(w.text, worst.key)) ? `${w?.plan ? 'His plan waits' : 'What he wants must wait'}: ${HURTS[worst.key]}.` : null,
+      waits: worst && about.length && !about.some(w => aboutNeed(nowOf(w), worst.key)) ? `${w?.plan ? 'His plan waits' : 'What he wants must wait'}: ${HURTS[worst.key]}.` : null,
       learned: past.filter(e => now - e.to < DAY || all.some(n => n.key === e.need && n.step > 1)).map(episodeEvent).filter(Boolean).slice(0, LESSONS).map(t => `He ${t[0]!.toLowerCase()}${t.slice(1)}.`),
     }),
     ...(ties && { looksAfter: ties.all.map(t => ({ t, worth: worthNow(t, now) })).filter(o => o.worth >= LEAST_WORTH).sort((a, b) => helps(b.t) - helps(a.t) || b.worth - a.worth).slice(0, worst ? THINGS - 1 : THINGS).map(({ t }) => thing(t, now, habits?.of(t.id)[0])) }),

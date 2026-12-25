@@ -19,7 +19,7 @@ import { BANNED, setGrow } from '../src/shared/grow.ts'
 import { blocked, connected, waterNear, type Pt } from '../src/shared/land.ts'
 import { standOf, type Built } from '../src/shared/made.ts'
 import { sourcesNear } from '../src/shared/nature.ts'
-import { EDGES, FEARS } from '../src/shared/need.ts'
+import { EDGES, FEARS, STRAYS } from '../src/shared/need.ts'
 import { rainAt } from '../src/shared/seasons.ts'
 import { allSeen } from '../src/shared/seen.ts'
 import { Virtual } from '../tools/virtual.ts'
@@ -164,7 +164,7 @@ test('an act that does not work ends the row; without the pace all of it goes on
   for (const pace of [true, false]) {
     const l = life(t, { grow: pace ? ['drive', 'needs', 'pace'] : ['drive', 'needs'] }); fed(l, 60)
     await l.think([call('pick_up', { thing: 'moon' }), call('turn', { degrees: 90 })])
-    assert.equal(l.did()[1]!.ok, !pace); assert.equal(l.did()[1]!.result === 'You did not do it. Something came between.', pace); assert.equal(/one after the other/.test(l.mind.system), pace)
+    assert.equal(l.did()[1]!.ok, !pace); assert.equal(l.did()[1]!.result === 'You did not do it.', pace); assert.equal(/one after the other/.test(l.mind.system), pace)
     await l.think([call('change_wish', { number: 77, done: [1] }), call('turn', { degrees: 90 })]); assert.equal(l.did()[1]!.ok, true, 'what was only in his head breaks no row')
     l.w.stop()
   }
@@ -300,4 +300,19 @@ test('a routine that he wished before the thing was done, or for a thing that he
 
 test('with the pace the cache lives for an hour, because his rests can be longer than five minutes', async t => {
   for (const [grow, ttl] of [[['drive', 'needs'], undefined], [['drive', 'needs', 'pace'], '1h']] as const) { const l = life(t, { grow: [...grow] }); fed(l, 80); await l.think(); const p = l.sent[0]!; assert.deepEqual([p.cache_control?.ttl, (p.system as Anthropic.TextBlockParam[])[0]!.cache_control?.ttl], [ttl, ttl]) }
+})
+
+test('when an act of a row does not work, he still answers, remembers and feels, and does nothing more with his paws', async t => {
+  const l = life(t); fed(l, 60); await l.think([call('pick_up', { thing: 'moon' }), call('turn', { degrees: 90 }), call('say', { words: 'I cannot reach it.' }), call('remember', { memory: 'the moon is far' })])
+  assert.deepEqual(l.did().slice(1).map(o => o.ok), [false, true, true]); assert.equal(l.did()[1]!.result, 'You did not do it.'); assert.match(l.s().said?.text ?? '', /cannot reach it/); assert(l.memory.moments.some(m => m.text === 'the moon is far'))
+  l.clock.after(1000, () => l.w.hear('Look here!', 'Bo')); await l.think([call('pick_up', { thing: 'moon' }), call('say', { words: 'Nobody is here.' }), call('say', { words: 'I am alone.' })])
+  assert.equal(l.did()[2]!.result, 'You did not do it. Something came between.', 'a voice comes before what he wanted to say')
+})
+
+test('in pain a plan stays before him when its open step is about that pain', async t => {
+  const plan = (first: string) => call('wish', { wish: 'Build a house by the lake', steps: [first, 'Carry the logs'] })
+  for (const [step, stays] of [['Find roots to eat', true], ['Cut the first log', false]] as const) {
+    const l = life(t); fed(l, 60); await l.think([plan(step)]); const texts: string[] = []; fed(l, 17); for (let i = 0; i < 3; i++) { texts.push((await l.think([])).text); await l.clock.run(l.clock.now() + MINUTE); fed(l, 17) }
+    assert(l.w.grown.needs!.quiet); const all = texts.join('\n'); assert.equal(PLAN.test(all), stays, all); assert.equal(STRAYS.some(s => all.includes(s.split('…')[0]!) || /what you work on|your work/.test(all)), !stays, all)
+  }
 })

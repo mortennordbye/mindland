@@ -105,6 +105,8 @@ export const nextOf = (each: Each, now: number, days = 1): number => lastOf(each
 /** Is this plan or wish about the need? Then it stays before him when it hurts. The words of BODY. */
 export const aboutNeed = (text: string, key: NeedKey): boolean => [...BODY, ...MORE].some(([k, words]) => k === key && words.test(text))
 
+/** What he does for this wish now: the wish and the open step of its plan. "Find roots to eat" is about his hunger, also in a plan for a house. */
+export const nowOf = (w: Wish): string => [w.text, w.plan?.find(s => !s.done && !s.gone)?.text].filter(Boolean).join('. ')
 /** Its "each ...", when that counts. */
 const eachIn = (w: Wish) => (grows('needs') ? w.each : undefined)
 /** Is it the moment of one with "each ..."? due is the first day on which it may come. After a time in which nobody was there it comes at the next right hour, once. */

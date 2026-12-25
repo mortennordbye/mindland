@@ -9,7 +9,7 @@ import { dayIn, priceOf, Purse } from '../src/server/cost.ts'
 import { Journal } from '../src/server/journal.ts'
 import { Memory } from '../src/server/memory.ts'
 import { Mind } from '../src/server/mind.ts'
-import { AFTER, CAREFUL, dayGone, gapAfter, HELD, notHis, QUICK, REST, STOPPED, stopsChain, THOUGHT, type Last, type Rests } from '../src/server/pace.ts'
+import { AFTER, CAREFUL, dayGone, gapAfter, HELD, LEFT, notHis, QUICK, REST, STOPPED, stopsChain, THOUGHT, type Last, type Rests } from '../src/server/pace.ts'
 import { World } from '../src/server/world.ts'
 import { DAY, HOUR, hourOf } from '../src/shared/clock.ts'
 import { STAR } from '../src/shared/hand.ts'
@@ -84,7 +84,7 @@ test('pace: a chain stops at what failed, at what he did not make and at a need 
   const good = { ok: true, worked: true }
   assert(!stopsChain(good, [], 2, 2)); assert(!stopsChain(good, [], 3, 1), 'he eats, and then he drinks')
   assert(stopsChain(good, [], 2, 3)); assert(stopsChain({ ok: false, worked: true }, [], 0, 0)); assert(stopsChain({ ok: true, worked: false }, [], 0, 0)); assert(stopsChain(good, ['Ann said: "Hello"'], 0, 0))
-  assert.doesNotMatch(STOPPED, /\d|should|must|try/)
+  for (const t of [STOPPED, LEFT]) assert.doesNotMatch(t, /\d|should|must|try/)
 })
 
 test('pace: what he did not make, of all that can happen', () => {

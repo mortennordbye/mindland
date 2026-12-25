@@ -12,6 +12,7 @@ import { World } from '../src/server/world.ts'
 import { DAY, dayOf, HOUR, MINUTE, until } from '../src/shared/clock.ts'
 import { mayReachHim, setGrow } from '../src/shared/grow.ts'
 import type { Built } from '../src/shared/made.ts'
+import type { Heap } from '../src/shared/made.ts'
 import { BAD_TIME, eases, FEELS, lessonSays, NEED_KEYS, STEP_NAMES, TOMORROW, type NeedKey, type NeedStep } from '../src/shared/need.ts'
 import type { State } from '../src/shared/state.ts'
 import type { Tie } from '../src/shared/ties.ts'
@@ -216,6 +217,13 @@ test('he came back from death: his last day and its pain are not in him', t => {
 test('in the evening he hears one time what he has for tomorrow, but not in pain', t => {
   const l = life(t, {}, MORNING + (EVENING - 7) * HOUR); goes(l, 0.9); assert.deepEqual(lines(l), []); goes(l, 4); assert.deepEqual(lines(l).map(isTomorrow), [true]); goes(l, 24); assert.equal(lines(l).filter(isTomorrow).length, 1)
   l.s.carry = { nuts: { n: 40, old: 0, wet: 0 } }; goes(l, 24); assert(!lines(l).some(isTomorrow)); l.s.carry = {}; l.s.body.food = 15; goes(l, 24); assert(!lines(l).some(isTomorrow))
+})
+
+test('in the evening he knows only the food that he last saw, and nothing untrue is said', t => {
+  const heap = (n: number, old = 0): Heap => ({ id: 'h5', x: 30, z: 0, has: { nuts: { n, old, wet: 0 } } }), evening = (then: (l: Life) => void) => { const l = life(t, {}, MORNING + (EVENING - 7) * HOUR); Object.assign(l.s, { x: 0, z: 0, heaps: [heap(6)] }); goes(l, 0.5); then(l); goes(l, 4); t.mock.timers.reset(); return lines(l).filter(isTomorrow) }
+  const had = evening(() => {}); assert.equal(had.length, 1); assert(!TOMORROW[0]!.says.includes(had[0]!), 'he has some nuts')
+  assert.deepEqual(evening(l => { l.s.heaps = [] }), [], 'an animal took them while he was away, and he does not know it'); assert.deepEqual(evening(l => { l.s.heaps = [heap(6, 1)] }), [], 'they went bad')
+  const saw = evening(l => { l.s.heaps = []; l.s.x = 30; goes(l, 0.1); l.s.x = 0 }); assert.equal(saw.length, 1); assert(TOMORROW[0]!.says.includes(saw[0]!), 'he was there and saw it')
 })
 
 test('the dream reads how his body was', t => {
