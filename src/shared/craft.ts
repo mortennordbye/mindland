@@ -3,6 +3,7 @@
  * their names, so different ways lead to the same thing. Nothing in this file is told to him as a list: he sees what his own try did, what his things could become (could.ts),
  * and he knows a few general facts from the start (knows.ts). A test keeps those facts true to the rules here.
  */
+import { countIn } from './count.ts'
 import type { Material } from './nature.ts'
 
 /** Each from 0 to 1 where nothing else is said. kg: of one. food and drink: what one gives to the bars. keeps: his hours until it is bad. risk: how often it makes him ill. */
@@ -79,7 +80,6 @@ let unknown: Stuff | undefined
 /** Only for a window: a new kind that it was not told about has these words and this weight, so that nothing stops. In the world such a kind stays unknown. */
 export const standIn = (s: Stuff): void => { unknown = s }
 export const stuff = (what: string): Stuff => STUFF[what] ?? (unknown && what?.[0] === '~' ? unknown : undefined)!
-const NUMBER = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve']
 export const some = (n: number, what: string) => `${n} ${n === 1 ? stuff(what).one : stuff(what).many}`
 export const list = (a: string[]) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a.at(-1)}`)
 const NAMES: [string, string][] = Object.entries(STUFF).flatMap(([key, s]) => [key, s.one, s.many, `${key}s`].map(n => [n.toLowerCase(), key] as [string, string]))
@@ -112,10 +112,10 @@ export function stuffIn(text: string): string | undefined {
   const t = ` ${text.toLowerCase().replace(/[^\p{L}]+/gu, ' ').trim()} `
   return NAMES.find(([n]) => t.includes(` ${n.replace(/[^\p{L}]+/gu, ' ')} `))?.[1]
 }
-/** "3 sticks", "two stones", "vine". n is 0 when he said no number. */
+/** "3 sticks", "the two stones", "vine". n is 0 when he said no number. */
 export function parse(text: string): { what: string; n: number } | undefined {
-  const what = stuffIn(text), first = text.trim().toLowerCase().split(/\s+/)[0]!, n = Number(first)
-  return what === undefined ? undefined : { what, n: Number.isFinite(n) && n > 0 ? Math.min(60, Math.ceil(n)) : Math.max(0, NUMBER.indexOf(first)) || (/^an?$/.test(first) ? 1 : 0) }
+  const what = stuffIn(text)
+  return what === undefined ? undefined : { what, n: countIn(text, stuff(what).one, stuff(what).many) }
 }
 
 /** Words for more than one stuff. They mean the first one of these that is there. */
@@ -125,7 +125,7 @@ const GROUPS: [RegExp, string[]][] = [
 ]
 export function groupIn(text: string, has: (what: string) => unknown): { what: string; n: number } | undefined {
   const t = text.toLowerCase(), what = GROUPS.find(([r]) => r.test(t))?.[1].find(has)
-  return what === undefined ? undefined : { what, n: parse(`${t.trim().split(/\s+/)[0]} stick`)!.n }
+  return what === undefined ? undefined : { what, n: countIn(t) }
 }
 /** Only the stuff, without a measure: "leaves", "long grass", "ferns". */
 export const plainOf = (what: string) => stuff(what).many.replace(/^\w+ of /, '')
