@@ -15,7 +15,7 @@ import { putOver } from '../shared/land.ts'
 import { Earth } from './earth.ts'
 import { CANON_KINDS } from '../shared/canon.ts'
 import { RULES, type Lie } from '../shared/deposits.ts'
-import { isRawPlace, rawAt } from '../shared/raws.ts'
+import { isRawPlace, rawAt, rawOf } from '../shared/raws.ts'
 import { Drives } from './drives.ts'
 import type { Invention } from './inventions.ts'
 import type { Judge } from './judge.ts'
@@ -40,7 +40,7 @@ const BLOWN = /\b(blow\w*|bellows|fan(ning|ned)?)\b/, IN_FIRE = /\b(fire|flames?
 const LONGEST = 2 // hours. The rest of a long wait goes by without him: a try keeps his paws, and he must eat and sleep
 const ALONE: readonly Action[] = ['dry', 'hang', 'burn', 'cook', 'float'] // the sun, the fire and the water work on all of it at once
 const OWN = 'own' // in the place of the law: he put it together himself. It is no stuff of nature, so no question is about it
-const WHERE: Record<Lie, string> = { bank: 'Along the water', scar: 'Where the earth lies open in the slope', vein: 'In the rock that looks out of the hill', crust: 'On the flat ground', bed: 'Round a burnt tree', seep: 'Where something dark comes out of the ground' }
+const WHERE: Record<Lie, string> = { bank: 'Along the water', scar: 'Where the earth lies open in the slope', vein: 'In the rock that looks out of the hill', crust: 'On the flat ground', bed: 'Round a burnt tree', seep: 'Where something dark comes out of the ground', wash: 'In small round pieces at the edge of the water' }
 const ID = /~[1-9a-z][0-9a-z]*/g
 
 /** What he does, in one word: the act of a try and of his work, and else the kind of what keeps his body busy. */
@@ -143,11 +143,11 @@ export class Grown {
     if (!this.matters || !grows('matter') || things === this.#met) return []
     this.#met = things
     const m = this.matters.matter, out: string[] = []
-    for (const raw of new Set(Object.keys(things).filter(isRawPlace).map(rawAt))) {
+    for (const [raw, id] of new Map(Object.keys(things).filter(isRawPlace).map(id => [rawAt(id), id] as const))) {
       const kind = raw && !m.byIs(raw) && CANON_KINDS.find(k => k.is === raw), k = kind && m.add(kind, now)
       if (!k) continue
       this.#send('kind', k)
-      out.push(`${WHERE[RULES[raw].lie]} you see ${plainOf(k.id)}. You have not seen this before.`)
+      out.push(`${WHERE[rawOf(id)?.lie ?? RULES[raw].lie]} you see ${plainOf(k.id)}. You have not seen this before.`)
     }
     if (out.length) this.matters.save() // before anything of it can be in a heap
     return out

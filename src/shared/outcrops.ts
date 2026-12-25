@@ -31,7 +31,7 @@ export function outOfStone(at: Pt, path: readonly Pt[] = [], grid: Grid = land()
 // ---- how high it lies. The window draws it with the same numbers
 
 /** How high it rises out of the ground in its middle, in metres. He walks over it, see bedAt. */
-export const RISE: Record<Lie, number> = { bank: 0.09, scar: 0.65, vein: 0.3, crust: 0.03, bed: 0.1, seep: 0.1 }
+export const RISE: Record<Lie, number> = { bank: 0.09, scar: 0.65, vein: 0.3, crust: 0.03, bed: 0.1, seep: 0.1, wash: 0 }
 export const wavy = (x: number, z: number, s: number) => 0.5 * Math.sin(x * 1.9 + s) * Math.cos(z * 2.3 - s) + 0.3 * Math.sin(x * 4.1 - z * 3.2 + s) + 0.2 * Math.sin(z * 7.3 + x * 5.1)
 /** The edge of a pool of tar is lobed, and further out where it runs down. */
 export const lobe = (d: Deposit, u: number, v: number) => { const a = Math.atan2(v, u), s = d.n * 9; return 0.8 + 0.1 * Math.cos(a) + 0.07 * Math.sin(a * 3 + s) + 0.05 * Math.sin(a * 5 - s * 2) + 0.03 * Math.sin(a * 9 + s) }

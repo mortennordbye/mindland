@@ -6,10 +6,11 @@ import { LOOKS as OLD } from './stories.ts'
 import type { Olden } from './olden.ts'
 import { amountAt, KINDS, sourcesNear, type Material, type Source } from './nature.ts'
 import { openedLand, PIECE, terrain, type Terrain } from './terrain.ts'
-import { depositsNear, lies, RULES, type Deposit } from './deposits.ts'
+import { depositsNear, farOf, lies, RULES, WASH, type Deposit } from './deposits.ts'
 import { grows } from './grow.ts'
 import { alongBank, nearestBank, waterAlong, type Bank, type Way } from './bank.ts'
 import { FURTHEST_RAW, NONE } from './raws.ts'
+import { washesNear } from './washed.ts'
 import { FAR_OFF, farKey, inFront, knownSlopes, slopeOf, slopesNear, spotsOf } from './slopes.ts'
 import { homeAt, placesOf, walkable } from './made.ts'
 import { poseAt, type State } from './state.ts'
@@ -110,9 +111,9 @@ export function looked(s: State, from: number, now: number): Seen {
         const many = amountAt(o, s.taken, t, s)
         if (things[o.id] !== many && (many || things[o.id]) && sees(me, o.at, 0.4, k.far, clear)) { if (things === s.seen.things) things = { ...things }; things[o.id] = many } // an empty one that he never saw full says nothing to him
       }
-      if (grows('matter')) for (const d of depositsNear([p.x, p.z], FURTHEST_RAW)) {
+      if (grows('matter')) for (const d of [...depositsNear([p.x, p.z], FURTHEST_RAW), ...washesNear([p.x, p.z], WASH.far)]) {
         const many = lies(d, s.dug ?? NONE, t)
-        if (things[d.id] !== many && (many || things[d.id]) && sees(me, d.at, 0.3, RULES[d.what].far, clear)) { if (things === s.seen.things) things = { ...things }; things[d.id] = many }
+        if (things[d.id] !== many && (many || things[d.id]) && sees(me, d.at, 0.3, farOf(d), clear)) { if (things === s.seen.things) things = { ...things }; things[d.id] = many }
       }
       if (grows('matter')) {
         const far = slopesNear(p.x, p.z).filter(d => { const off = Math.hypot(d.at[0] - p.x, d.at[1] - p.z); return things[d.id] === undefined && things[farKey(d)] === undefined && off > RULES[d.what].far && off <= FAR_OFF * clear && turned(me, d.at) })

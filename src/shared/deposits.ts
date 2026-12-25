@@ -13,8 +13,8 @@ import { openedLand, PIECE, terrain, WADE, WATER, type Kind as Area, type Terrai
 /** The place in this list is a part of each id: a new kind goes to the end. */
 export const RAWS = ['sand', 'gravel', 'shell', 'salt', 'chalk', 'red ochre', 'yellow ochre', 'ash', 'magnetite', 'malachite', 'bitumen'] as const
 export type RawName = (typeof RAWS)[number]
-/** How it lies there. bank: at the water, along its edge. scar: bare earth in a slope, where the grass slid down. vein: in rock that looks out of a hill. crust: on flat ground. bed: a soft, flat heap. seep: it comes out of the ground and runs down. */
-export type Lie = 'bank' | 'scar' | 'vein' | 'crust' | 'bed' | 'seep'
+/** How it lies there. bank: at the water, along its edge. scar: bare earth in a slope, where the grass slid down. vein: in rock that looks out of a hill. crust: on flat ground. bed: a soft, flat heap. seep: it comes out of the ground and runs down. wash: small round pieces that a stream carried down from a slope, see washed.ts. */
+export type Lie = 'bank' | 'scar' | 'vein' | 'crust' | 'bed' | 'seep' | 'wash'
 /** way: along its long side. In a slope that is level, and down is the way down. long and wide: from end to end, in metres. stand: where he stands to take of it. */
 export type Deposit = { id: string; what: RawName; lie: Lie; at: Pt; stand: Pt; way: Pt; down: Pt; long: number; wide: number; area: Area; n: number }
 /** What he took, only for places that he touched: when, and how much he left there. */
@@ -66,6 +66,12 @@ export const RULES: Record<RawName, Rule> = {
   malachite: { lie: 'vein', most: 5, back: 0, far: 22, long: [3, 4.2], wide: [2, 2.6], square: 9, luck: 1, from: 200, fits: o => scar(o, 0.38, o.is('stone hill') > 0.85 ? 1 : 0) },
   bitumen: { lie: 'seep', most: 4, back: 30, far: 16, long: [3.2, 4.2], wide: [2, 2.6], square: 14, luck: 1, from: 280, fits: o => { const s = slope(o); return o.h > 0.1 && s.steep > 0.05 && s.steep < 0.22 && o.is('clay bank') > 0.7 ? s.down : null } },
 }
+/** What a stream carried down: at most so many pieces at one spot, his days until the water has brought them again, and from how many metres he sees them. */
+export const WASH = { most: 3, back: 12, far: 8 }
+export const isWash = (id: string) => /^-?\d+,-?\d+:w-?\d+\.-?\d+\.\d+:d\d+$/.test(id)
+/** From how many metres he can see it. */
+export const farOf = (d: Deposit): number => (d.lie === 'wash' ? WASH : RULES[d.what]).far
+const backOf = (id: string) => (isWash(id) ? WASH : RULES[RAWS[Number(id.split(':d')[1])]!])?.back
 const TRIES = 40, LOOKS = 90, IN = 5.2 // IN: so far from the side of a piece, so that it needs no other piece
 
 const at2 = (v: number) => Math.round(v * 100) / 100
@@ -95,7 +101,7 @@ function stands(land: Terrain, x: number, z: number): boolean {
   return !land.treesNear(x, z, 3).some(t => len(t.x - x, t.z - z) < t.trunk + 0.35) && !land.rocksNear(x, z, 3).some(o => len(o.x - x, o.z - z) < o.r + 0.35)
 }
 /** The spot where he stands: beside it on the lower side, or on it. */
-function standBy(land: Terrain, at: Pt, down: Pt): Pt | null {
+export function standBy(land: Terrain, at: Pt, down: Pt): Pt | null {
   for (const r of [1.1, 0.7, 0.3]) for (const [a, b] of [...WAYS].sort((p, q) => q[0] * down[0] + q[1] * down[1] - p[0] * down[0] - p[1] * down[1])) { const p: Pt = [at2(at[0] + a * r), at2(at[1] + b * r)]; if (stands(land, ...p)) return p }
   return null
 }
@@ -135,26 +141,26 @@ export function depositsNear([x, z]: Pt, r: number, clear: readonly Solid[] = op
   for (let j = Math.floor((z - r) / PIECE); j <= Math.floor((z + r) / PIECE); j++) for (let i = Math.floor((x - r) / PIECE); i <= Math.floor((x + r) / PIECE); i++) for (const d of depositsIn(i, j)) if (far(d.at, [x, z]) <= r && !clear.some(c => offIt(d, c.x, c.z) < c.r)) out.push(d)
   return out
 }
-/** All places of one kind within r metres, the nearest first. A rare kind is quick to find: only the pieces that have it are made. For the tests and the tools, not for him. */
-export function findAll(what: RawName, at: Pt, r: number): Deposit[] {
+/** All places of one kind within r metres, the nearest first. A rare kind is quick to find: only the pieces that have it are made. may: only the pieces of the land where it is true, the others are not made. */
+export function findAll(what: RawName, at: Pt, r: number, may: (i: number, j: number) => boolean = () => true): Deposit[] {
   const gap = (v: number, i: number) => Math.max(0, i * PIECE - v, v - (i + 1) * PIECE), tooFar = (i: number, j: number) => far([gap(at[0], i), gap(at[1], j)], [0, 0]) > r // no spot of that piece is near enough
   const land = terrain(), k = RAWS.indexOf(what), n = RULES[what].square, out = new Map<string, Deposit>(), lo = [Math.floor((at[0] - r) / PIECE), Math.floor((at[1] - r) / PIECE)] as const, hi = [Math.floor((at[0] + r) / PIECE), Math.floor((at[1] + r) / PIECE)] as const
-  for (let j = lo[1]; j < hi[1] + n; j += n) for (let i = lo[0]; i < hi[0] + n; i += n) { const c = n > 1 ? chosen(land, k, i, j) : { i, j }, d = c && !tooFar(c.i, c.j) && depositsIn(c.i, c.j).find(d => d.what === what); if (d && far(d.at, at) <= r) out.set(d.id, d) }
+  for (let j = lo[1]; j < hi[1] + n; j += n) for (let i = lo[0]; i < hi[0] + n; i += n) { const c = n > 1 ? chosen(land, k, i, j) : { i, j }, d = c && !tooFar(c.i, c.j) && may(c.i, c.j) && depositsIn(c.i, c.j).find(d => d.what === what); if (d && far(d.at, at) <= r) out.set(d.id, d) }
   return [...out.values()].sort((a, b) => far(a.at, at) - far(b.at, at))
 }
 export function depositOf(id: string): Deposit | undefined { const m = /^(-?\d+),(-?\d+):d\d+$/.exec(id); return m ? depositsIn(Number(m[1]), Number(m[2])).find(d => d.id === id) : undefined }
 
 /** How many pieces a place has when nobody touched it: a large one has more. */
-export const mostAt = (d: Deposit): number => Math.round(RULES[d.what].most * (0.75 + 0.5 * d.n))
+export const mostAt = (d: Deposit): number => (d.lie === 'wash' ? Math.min(WASH.most, 1 + Math.floor(WASH.most * d.n)) : Math.round(RULES[d.what].most * (0.75 + 0.5 * d.n)))
 /** How many pieces are there now. */
 export function lies(d: Deposit, dug: Dug, now: number): number {
-  const t = dug[d.id], most = mostAt(d), { back } = RULES[d.what]
+  const t = dug[d.id], most = mostAt(d), back = backOf(d.id)
   return !t ? most : Math.floor(Math.min(most, t.left + (back ? (most * Math.max(0, now - t.at)) / (back * DAY) : 0)) + 1e-6)
 }
 /** He takes up to so many. A place that is full again is forgotten. One that does not come back is kept for ever, so his land remembers it. */
 export function dig(d: Deposit, many: number, dug: Dug, now: number): { got: number; dug: Dug } {
   const there = lies(d, dug, now), got = Math.max(0, Math.min(there, Math.floor(many)))
   if (!got) return { got: 0, dug }
-  const kept = Object.entries(dug).filter(([id, t]) => { const back = RULES[RAWS[Number(id.split(':d')[1])]!]?.back; return !back || now - t.at < back * DAY })
+  const kept = Object.entries(dug).filter(([id, t]) => { const back = backOf(id); return !back || now - t.at < back * DAY })
   return { got, dug: { ...Object.fromEntries(kept), [d.id]: { at: now, left: there - got } } }
 }

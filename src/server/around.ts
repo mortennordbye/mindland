@@ -29,9 +29,9 @@ export function around(s: State, where: (x: number, z: number) => string): strin
   if (away.length) out.push(`Places you know further away: ${[...new Set(away.filter(p => !list || list.has(p)).map(p => p.name))].join(', ')}.`)
   // Of each kind only the nearest one.
   const seen = knownSources(s), here = MATERIALS.flatMap(what => { const o = seen.filter(o => o.what === what && s.seen.things[o.id]! > 0 && far(o.at) < HERE).sort((a, b) => far(a.at) - far(b.at))[0]; return o ? [o] : [] }).sort((a, b) => far(a.at) - far(b.at)).slice(0, MOST)
-  // The raw kinds lie in wide places, so what counts is how far their edge is.
-  const raws = knownRaws(s, KNOWS).filter(o => o.n > 0).map(o => ({ ...o, off: offIt(o.d, s.x, s.z) })).sort((a, b) => a.off - b.off), lie = raws.filter((o, i) => o.off < HERE && raws.findIndex(r => r.what === o.what) === i)
-  const say = [...here.map(o => `${some(s.seen.things[o.id]!, o.what)} (${where(...o.at)})`), ...lie.map(o => { const k = o.off / (far(o.at) || 1); return `${some(o.n, o.what)} (${o.off ? where(s.x + (o.at[0] - s.x) * k, s.z + (o.at[1] - s.z) * k) : 'under your paws'})` })]
+  // The raw kinds lie in wide places, so what counts is how far their edge is. Small pieces at the water never hide the slope that they came from.
+  const raws = knownRaws(s, KNOWS).filter(o => o.n > 0).map(o => ({ ...o, off: offIt(o.d, s.x, s.z) })).sort((a, b) => a.off - b.off), lie = raws.filter((o, i) => o.off < HERE && raws.findIndex(r => r.what === o.what && (r.d.lie === 'wash') === (o.d.lie === 'wash')) === i)
+  const say = [...here.map(o => `${some(s.seen.things[o.id]!, o.what)} (${where(...o.at)})`), ...lie.map(o => { const k = o.off / (far(o.at) || 1); return `${some(o.n, o.what)} (${o.off ? where(s.x + (o.at[0] - s.x) * k, s.z + (o.at[1] - s.z) * k) : 'under your paws'}${o.d.lie === 'wash' ? ', in small round pieces at the edge of the water' : ''})` })]
   if (say.length) out.push(`On the ground and on the plants near you: ${say.join('; ')}.`)
   const also = MATERIALS.filter(what => !here.some(o => o.what === what) && seen.some(o => o.what === what && s.seen.things[o.id]! > 0)).map(what => KINDS[what].many as string)
   for (const o of raws) if (!lie.some(r => r.what === o.what) && !also.includes(plainOf(o.what))) also.push(plainOf(o.what))
