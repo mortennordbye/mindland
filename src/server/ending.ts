@@ -1,5 +1,5 @@
 /** How the program ends when something stops it. What he thinks just then is not cut: the end waits for the answer, but not for long. */
-import { setTimeout as sleep } from 'node:timers/promises'
+import { real } from './time.ts'
 import type { World } from './world.ts'
 
 /** So long the end waits for an answer. Together with the hidden browser, which can take 10 seconds, it stays well under the 60 seconds after which Kubernetes kills the program. */
@@ -21,6 +21,6 @@ export function ending({ world, mind, eyes, lost, exit, patience = PATIENCE }: P
     if (asked) return end()
     asked = true
     world.save()
-    void Promise.race([mind()?.ends(), sleep(patience)]).then(() => eyes.close()).catch((e: unknown) => console.error('The end was not clean:', e)).finally(end)
+    void Promise.race([mind()?.ends(), real.wait(patience)]).then(() => eyes.close()).catch((e: unknown) => console.error('The end was not clean:', e)).finally(end)
   }
 }
