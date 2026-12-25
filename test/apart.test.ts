@@ -25,11 +25,12 @@ import { allSeen } from '../src/shared/seen.ts'
 import { live } from '../src/shared/state.ts'
 import { Virtual } from '../tools/virtual.ts'
 import { at, go, heap, house, LAND, settle, shelter, SOURCES, spot, thing } from './home.ts'
+import { lateSaves } from './late.ts'
 
 const START = Date.UTC(2026, 11, 23, 6)
 function world(t: TestContext) {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: START })
-  const w = new World(mkdtempSync(join(tmpdir(), 'ai-apart-'))), [x, z] = spot(12, 1, 2.2)
+  const w = new World(mkdtempSync(join(tmpdir(), 'ai-apart-'))), [x, z] = spot(12, 1, 2.2); lateSaves(w)
   t.after(() => w.stop())
   Object.assign(w.state, { seen: allSeen(), items: [], x, z, heading: 0 }); fresh(w)
   return w

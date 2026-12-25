@@ -6,6 +6,7 @@ import { test, type TestContext } from 'node:test'
 import * as THREE from 'three'
 import { ground } from '../src/shared/land.ts'
 import { at, heap, house, LAND, SOURCES, spot, thing } from './home.ts'
+import { lateSaves } from './late.ts'
 import { A_DAY } from '../src/server/habits.ts'
 import { Journal } from '../src/server/journal.ts'
 import { Memory } from '../src/server/memory.ts'
@@ -28,7 +29,7 @@ let NOON = Date.UTC(2026, 11, 25, 6) + 10 * HOUR // a dry morning
 while (rain(NOON) || rain(NOON + HOUR) || rain(NOON + 2 * HOUR)) NOON += DAY
 function world(t: TestContext, d = dir(), at = NOON) {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: at })
-  const w = new World(d)
+  const w = new World(d); lateSaves(w)
   w.state.seen = allSeen()
   t.after(() => w.stop())
   return w
