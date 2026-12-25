@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { availableParallelism } from 'node:os'
 import { test } from 'node:test'
+import { quiet, slower, spent } from './quick.ts'
 import { Worker } from 'node:worker_threads'
 import { CANON_KINDS } from '../src/shared/canon.ts'
 import { DAY } from '../src/shared/clock.ts'
@@ -45,11 +46,11 @@ test('what he takes is gone, and only what nature brings again comes back', () =
 test('one area is quick, also in a land that is not made yet, and a question makes no far land', () => {
   const h = fresh(33), t = terrain(), i = Math.floor(h.at[0] / PIECE), j = Math.floor(h.at[1] / PIECE)
   const own: number[] = []
-  for (let b = -6; b <= 6; b++) for (let a = -6; a <= 6; a++) { t.piece(i + a, j + b); oldNear((i + a) * PIECE, (j + b) * PIECE, 1); const s = performance.now(); depositsIn(i + a, j + b); own.push(performance.now() - s) }
-  const mean = own.reduce((a, b) => a + b, 0) / own.length; own.sort((a, b) => a - b)
-  console.log(`one area of 48 m, when its land is there: ${mean.toFixed(2)} ms, 99 of 100 under ${own[Math.floor(own.length * 0.99)]!.toFixed(1)} ms`)
-  assert.ok(mean < 5, `${mean} ms`)
-  const again = performance.now(); for (let k = 0; k < 1000; k++) depositsNear(h.at, 24); assert.ok((performance.now() - again) / 1000 < 0.3)
+  for (let b = -6; b <= 6; b++) for (let a = -6; a <= 6; a++) { t.piece(i + a, j + b); oldNear((i + a) * PIECE, (j + b) * PIECE, 1); own.push(spent(() => depositsIn(i + a, j + b))) }
+  const slow = slower(), mean = own.reduce((a, b) => a + b, 0) / own.length / slow; own.sort((a, b) => a - b)
+  console.log(`one area of 48 m, when its land is there: ${mean.toFixed(2)} ms, 99 of 100 under ${(own[Math.floor(own.length * 0.99)]! / slow).toFixed(1)} ms`)
+  assert.ok(mean < 2.5, `${mean} ms`)
+  const again = quiet(() => { for (let k = 0; k < 1000; k++) depositsNear(h.at, 24) }) / 1000; assert.ok(again < 0.005, `${again} ms`)
   fresh(33); const t2 = terrain(); depositsIn(i + 3, j + 2)
   let far2 = 0; for (let b = -40; b <= 40; b++) for (let a = -40; a <= 40; a++) if (t2.has(i + a, j + b) && Math.max(Math.abs(a - 3), Math.abs(b - 2)) > 6) far2++
   assert.equal(far2, 0)
