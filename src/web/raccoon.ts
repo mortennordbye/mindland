@@ -40,17 +40,18 @@ function hairTexture(): THREE.Data3DTexture {
 }
 
 const old = { value: 0 } // how grey his face is, for all layers of the fur
+const soaked = { value: 0 } // how wet his fur is
 const rim = { value: new THREE.Color(0) } // moonlight on the edge of his fur, so that one sees him on dark ground
 function furMaterial(h: number, hair: THREE.Data3DTexture): THREE.Material {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: h ? 0.85 : 0.62, envMapIntensity: 0.8 })
   m.onBeforeCompile = s => {
     s.uniforms.uShell = { value: h }
     s.uniforms.uHair = { value: hair }
-    s.uniforms.uOld = old; s.uniforms.uRim = rim
-    s.vertexShader = 'attribute float fur;uniform float uShell;varying vec3 vAt;varying float vFur;\n' + s.vertexShader
+    s.uniforms.uOld = old; s.uniforms.uRim = rim; s.uniforms.uSoak = soaked
+    s.vertexShader = 'attribute float fur;uniform float uShell,uSoak;varying vec3 vAt;varying float vFur;\n' + s.vertexShader
       .replace('#include <begin_vertex>', `vec3 transformed=position;vAt=position;vFur=fur*.2;
-        transformed+=(normalize(objectNormal)+vec3(0.,-.75,-.12)*uShell)*vFur*.95*uShell;`)
-    s.fragmentShader = 'uniform float uShell,uOld;uniform vec3 uRim;uniform mediump sampler3D uHair;varying vec3 vAt;varying float vFur;\n' + s.fragmentShader
+        transformed+=(normalize(objectNormal)+vec3(0.,-.75-.7*uSoak,-.12)*uShell)*vFur*.95*uShell*(1.-.42*uSoak);`)
+    s.fragmentShader = 'uniform float uShell,uOld,uSoak;uniform vec3 uRim;uniform mediump sampler3D uHair;varying vec3 vAt;varying float vFur;\n' + s.fragmentShader
       .replace('#include <color_fragment>', `diffuseColor.rgb*=vColor.rgb*vColor.rgb;
         float face=uOld*(.25+.75*smoothstep(1.55,1.75,vAt.y)*smoothstep(-.1,.22,vAt.z))*step(.006,vFur);
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.42,.41,.39)*(.16+2.2*dot(diffuseColor.rgb,vec3(.33))),face*.75);
@@ -60,7 +61,10 @@ function furMaterial(h: number, hair: THREE.Data3DTexture): THREE.Material {
           float top=(.45+.55*hair.g)*(.75+.25*tuft);
           if(uShell>top||hair.r*1.275>.62*(1.-.8*uShell/top))discard;
           diffuseColor.rgb*=mix(.55,1.95,uShell)*(.78+.44*hair.b)*(.9+.2*tuft);
-        }else if(vFur>.006)diffuseColor.rgb*=.5;`)
+        }else if(vFur>.006)diffuseColor.rgb*=.5;
+        diffuseColor.rgb*=1.-uSoak*(.38+.25*texture(uHair,vAt*vec3(2.6,.9,2.6)).g);`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        roughnessFactor=mix(roughnessFactor,.4,uSoak*(.4+.6*uShell));`)
       .replace('#include <opaque_fragment>', `float edge=1.-abs(dot(normalize(normal),normalize(vViewPosition)));
         outgoingLight+=uRim*(diffuseColor.rgb*2.+.03)*(.2+1.9*edge*edge*edge)*(.4+.6*smoothstep(-.4,.7,inverseTransformDirection(normal,viewMatrix).y));
         #include <opaque_fragment>`)
@@ -306,7 +310,7 @@ export class Raccoon {
   mirrored(on: boolean) { this.#shells.forEach((m, i) => { if (i % 4 === 0) m.layers.set(on ? 0 : NO_MIRROR) }) }
 
   /** From far away, fewer layers of fur look the same. */
-  detail(distance: number) { this.#tries = distance < 8 ? 4 : distance < 25 ? 1 : 0; const step = distance > 9 ? 4 : distance > 4.5 ? 2 : 1; this.#shells.forEach((m, i) => { m.visible = i % step === 0 }) }
+  detail(distance: number) { this.#tries = distance < 8 ? 4 : distance < 25 ? 1 : 0; const step = distance > 9 ? 4 : distance > 4.5 ? 2 : 1; this.#shells.forEach((m, i) => { m.visible = i % step === 0 && !(step === 2 && distance > 5.8 && i % 8 === 6) }) }
 
   update(s: State, now: number, dt: number, eye: THREE.Vector3) {
     const where = poseAt(s, now), p = { ...where }, dead = !!s.died, doing = s.activity.kind, t = dead ? 0 : now / 1000 % 100000 // a dead one does not breathe
@@ -338,7 +342,7 @@ export class Raccoon {
     if (far > 0.01 || doing === 'sleep') p.y = standing(s.built, p.x, p.z)
     this.#walk = comes('walk', this.#walk, p.moving || (dt > 0 && step / dt > 0.12) ? 1 : 0, 7)
     this.#frail = ease(this.#frail, dead ? 0 : frailty(s.body), 1)
-    old.value = oldness(s, now)
+    old.value = oldness(s, now); soaked.value = Math.round(Math.min(1, (s.body?.wet ?? 0) * 1.3) * 20) / 20
     this.#eat = comes('eat', this.#eat, s.activity.kind === 'eat' || (s.activity.kind === 'try' && s.activity.act === 'blow') ? 1 : 0, 4)
     const way = job ? '' : wayOf(s)
     this.#wash = comes('wash', this.#wash, doing === 'wash' || doing === 'drink' ? 1 : 0, 3)
