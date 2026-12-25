@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
 import fs, { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import type { ServerResponse } from 'node:http'
+import { request, type IncomingMessage, type ServerResponse } from 'node:http'
 import { syncBuiltinESMExports } from 'node:module'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { gunzipSync, gzipSync } from 'node:zlib'
+import { constants, createGunzip, gunzipSync, gzipSync } from 'node:zlib'
 import { test, type TestContext } from 'node:test'
 import { admin } from '../src/server/admin.ts'
 import { Journal } from '../src/server/journal.ts'
@@ -402,4 +402,39 @@ test('a window that is open gets a sign of life that a page can see', async t =>
     while (!text.includes('event: alive\ndata: 1\n\n')) { const { value, done } = await from.read(); assert(!done); text += words.decode(value) }
     await from.cancel()
   }
+})
+
+/** The news as they come over the line, and what a browser can read of them at once. */
+async function newsOf(base: string, accept?: string) {
+  const { hostname, port } = new URL(base), raw: Buffer[] = []
+  const res = await new Promise<IncomingMessage>((done, no) => request({ hostname, port, path: '/news?kinds', agent: false, headers: accept === undefined ? {} : { 'Accept-Encoding': accept } }, done).on('error', no).end()), small = res.headers['content-encoding'] === 'gzip', gone = new Promise<void>(r => res.once('close', r))
+  let text = ''
+  const read = small ? res.on('data', (b: Buffer) => raw.push(b)).pipe(createGunzip({ flush: constants.Z_SYNC_FLUSH })) : res.on('data', (b: Buffer) => raw.push(b))
+  read.on('data', (b: Buffer) => { text += b.toString() }).on('error', () => {}); res.on('error', () => {})
+  return { res, small, raw, gone, all: () => text, until: async (end: string) => { while (!text.includes(end) || !text.endsWith('\n\n')) await new Promise(r => setTimeout(r, 1)); return text } }
+}
+
+test('the news are packed for who can read it, each one is there at once, and a window can begin at any time', async t => {
+  t.mock.timers.enable({ apis: ['setInterval'] })
+  const { w, base } = await serve(t), never = await Promise.all([newsOf(base), newsOf(base, 'gzip;q=0, br'), newsOf(base, 'identity')]), some: Awaited<ReturnType<typeof newsOf>>[] = await Promise.all([newsOf(base, 'gzip'), newsOf(base, 'br, GZIP;q=0.5'), newsOf(base, 'deflate, gzip;q=1.0, *;q=0')])
+  assert.deepEqual([...never, ...some].map(n => n.small), [false, false, false, true, true, true])
+  for (let i = 0; i < 6; i++) {
+    if (i === 3) some.push(await newsOf(base, 'gzip')) // it does not have what came before
+    w.say(`Word ${i} æøå`); for (const n of [...never, ...some]) await n.until(`Word ${i} æøå`) // no later message helps it on
+    t.mock.timers.tick(25_000); for (const n of [...never, ...some]) { while (n.all().split('event: alive').length - 1 < (n === some[3] ? i - 2 : i + 1)) await new Promise(r => setTimeout(r, 1)) }
+  }
+  const words = (text: string) => text.split('\n\n').filter(Boolean).map(m => m.replace(/"now":\d+/, '')), plain = words(never[0]!.all())
+  for (const n of [...never, ...some.slice(0, 3)]) assert.deepEqual(words(n.all()), plain); assert.deepEqual(words(some[3]!.all()).slice(1), plain.slice(-6), 'the same words')
+  const size = (n: { raw: Buffer[] }) => Buffer.concat(n.raw).length; assert(size(some[0]!) < size(never[0]!) / 2, `${size(some[0]!)} of ${size(never[0]!)}`)
+  for (const n of some) assert.equal(gunzipSync(Buffer.concat(n.raw), { finishFlush: constants.Z_SYNC_FLUSH }).toString(), n.all(), 'one gzip stream that is not over')
+  for (const n of [...never, ...some]) n.res.destroy()
+})
+
+test('a window that takes nothing any more is closed, packed or not, and the others go on', async t => {
+  const { w, base } = await serve(t), good = await newsOf(base, 'gzip'), stuck = await Promise.all(['gzip', 'identity'].map(a => newsOf(base, a)))
+  for (const n of stuck) { n.res.unpipe(); n.res.removeAllListeners('data'); n.res.pause() }
+  let seed = 3; const noise = () => Array.from({ length: 40_000 }, () => (seed = (seed * 16807) % 2147483647).toString(36)).join('')
+  for (let i = 0; i < 60; i++) { w.state.said = { text: `${i}. ${noise()}`, at: i } as typeof w.state.said; w.changed(); await good.until(`"${i}. `) }
+  for (const n of stuck) { n.res.resume(); await n.gone }
+  w.say('Still here'); await good.until('Still here'); good.res.destroy()
 })
