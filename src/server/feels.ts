@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { DAY, dayOf, HOUR } from '../shared/clock.ts'
 import { plainOf } from '../shared/craft.ts'
 import type { Place, Pt } from '../shared/land.ts'
+import { isBed } from '../shared/clothes.ts'
 import { exposure, homeAt, partOf, placesOf, roofed, within, type Built, type Home } from '../shared/made.ts'
 import { amountAt, sourcesNear, type Material } from '../shared/nature.ts'
 import { degreesAt, isLight, rainAt, snowfall, wetness, wind } from '../shared/seasons.ts'
@@ -37,7 +38,6 @@ const MADE = /^(Made|Built|Worked on|Mended|Cooked|Laid the|Dug|Cut (down|branch
 const the = (name: string) => (/^\p{Lu}/u.test(name) ? name : `the ${name}`)
 const big = (t: string) => t[0]!.toUpperCase() + t.slice(1)
 const some = <T>(all: readonly T[], n: number): T => all[n % all.length]!
-const isBed = (b: Built) => (b.what === 'bed' || b.what === 'bed of leaves') && !b.held && b.left < b.work
 /** Where the wind finds its way in. */
 const gapOf = (h: Home) => (h.kind === 'shelter' ? 'at the open side' : (['back', 'left', 'right', 'front'] as const).some(s => partOf(h, 'wall', s)?.left !== 0) ? 'where no wall stands' : partOf(h, 'door')?.left === 0 ? 'through the gaps in the walls' : 'through the open doorway')
 
@@ -140,7 +140,7 @@ export class Feels {
     this.#today(now)
     if (felt) { // when it hurts, only what is about his food is said
       const out: string[] = [], most = felt.tie ? 1 : 2
-      if (!felt.quiet) for (const more of [() => this.#circle(s, now) ?? this.#notYet(s, now, says), () => this.#feels(s, now, says)]) { const t = out.length < most && more(); if (t) out.push(t) }
+      if (!felt.quiet) for (const more of [() => this.#circle(s, now) ?? this.#notYet(s, now, says), () => this.#feels(s, now, says, true)]) { const t = out.length < most && more(); if (t) out.push(t) }
       const n = this.#then.length, meal = out.length < most ? this.#meal(s, now) : undefined
       if (meal && felt.fits(meal)) out.push(meal); else if (meal) { this.#then.length = n; this.fed = false }
       return out
@@ -175,12 +175,12 @@ export class Feels {
     }
   }
 
-  /** One thing about how he slept or how it is in his home, once in a day. What lacks comes first, and each of it only after some days again. */
-  #feels(s: State, now: number, says: string): string | undefined {
+  /** One thing about how he slept or how it is in his home, once in a day. What lacks comes first, and each of it only after some days again. body: with "needs" his body itself says what lay under him and where his bed is, see nights.ts. */
+  #feels(s: State, now: number, says: string, body = false): string | undefined {
     const last = this.#f.home, days = (at = -Infinity) => dayOf(now) - dayOf(at), e = exposure(s.built, s.x, s.z), home = e.home && roofed(e.home) ? e.home : undefined
     const slept = this.#slept && now - this.#slept.to < JUST && Math.hypot(this.#slept.x - s.x, this.#slept.z - s.z) < 1 ? this.#slept : undefined, back = home && this.#home?.id === home.id && now - this.#home.at < JUST
     if ((!slept && !back) || s.died || Object.values(last).some(t => days(t.at) < 1)) return
-    const lacks = this.#lacks(s, now, says, home, slept), good = lacks.length || !home ? undefined : this.#good(s, now, says, home, slept)
+    const lacks = this.#lacks(s, now, says, home, slept).filter(o => !body || (o.key !== 'ground' && o.key !== 'bed')), good = lacks.length || !home ? undefined : this.#good(s, now, says, home, body && slept ? { ...slept, bed: false } : slept)
     const it = lacks.filter(o => days(last[o.key]?.at) >= ((last[o.key]?.n ?? 0) < OFTEN ? REST : SELDOM)).sort((a, b) => (last[a.key]?.at ?? 0) - (last[b.key]?.at ?? 0))[0] ?? (good && days(last.good?.at) >= GOOD ? good : undefined)
     if (!it) return
     const n = last[it.key]?.n ?? 0

@@ -6,7 +6,9 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { COMFORT, felt, type Round } from '../shared/body.ts'
 import { DAY, dayOf, HOUR, hourOf, MINUTE } from '../shared/clock.ts'
+import { isBed } from '../shared/clothes.ts'
 import { stuff } from '../shared/craft.ts'
+import type { BedAt } from '../shared/nights.ts'
 import { inCave, waterNear } from '../shared/land.ts'
 import { distanceTo, homeAt, homesOf, placesOf, roofed, type Built } from '../shared/made.ts'
 import { called as calledSo, isStuff } from '../shared/names.ts'
@@ -218,6 +220,13 @@ export class Ties {
     const fire = r.fire > 0 && cold({ fire: 0 }) ? s.fires.filter(f => f.until > now).sort((a, b) => far(a, p) - far(b, p))[0] : undefined
     if (fire) gives(fire.id, 'warm')
     if (a.kind === 'sleep' && a.on && s.built.some(b => b.id === a.on && !b.held)) gives(a.on, 'rest')
+  }
+  /** The bed or mat of his that is nearest, as he last saw it. One that he carries is with him, and one that is gone he still believes to be there. */
+  bed(s: State): BedAt | undefined {
+    const beds = s.built.filter(b => isBed(b) || (b.what === 'bed' || b.what === 'bed of leaves') && b.held), gone = this.#f.all.filter(t => t.gave.rest && !beds.some(b => b.id === t.id) && !this.#at(s, t.id))
+    if (beds.some(b => b.held)) return
+    const all = [...beds.map(b => { const t = this.byId(b.id); return { name: called(b), x: t?.x ?? b.x, z: t?.z ?? b.z, sure: !t || far(t, b) < 1 } }), ...gone.map(t => ({ name: t.name, x: t.x, z: t.z, sure: false }))]
+    return all.map(b => ({ ...b, d: far(b, s) })).sort((a, b) => a.d - b.d)[0]
   }
   /** He drank or washed: the basin beside him, or the place of the water. It gives the tie of it. */
   drank(s: State, now: number): Tie | undefined {

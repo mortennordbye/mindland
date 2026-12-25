@@ -36,11 +36,12 @@ export function covered(s: State, p: { x: number; z: number }): { blanket?: Lies
   const blanket = near(s, p, k => OVER[k]?.kind === 'blanket', warmth), pillow = a === 'sleep' ? near(s, p, k => k === 'pillow', b => -b.wet) : undefined
   return { ...(blanket && { blanket }), ...(pillow && { pillow }) }
 }
+/** A bed or a mat that he can lie on, also when it is not done. */
+export const isBed = (b: Built): boolean => (b.what === 'bed' || b.what === 'bed of leaves') && !b.held && b.left < b.work
 /** The bed or mat on which he rests: the one that he sits on, else the one right beside him. On another seat he is off the ground, and there is none. */
 export function restsOn(s: Pick<State, 'built'>, p: { x: number; z: number }, seat?: string): Built | undefined {
-  const bed = (b: Built) => (b.what === 'bed' || b.what === 'bed of leaves') && !b.held && b.left < b.work
-  if (seat) return s.built.find(b => b.id === seat && bed(b))
-  return s.built.filter(b => bed(b) && distanceTo(b, p.x, p.z) < BY).sort((a, b) => distanceTo(a, p.x, p.z) - distanceTo(b, p.x, p.z))[0]
+  if (seat) return s.built.find(b => b.id === seat && isBed(b))
+  return s.built.filter(b => isBed(b) && distanceTo(b, p.x, p.z) < BY).sort((a, b) => distanceTo(a, p.x, p.z) - distanceTo(b, p.x, p.z))[0]
 }
 /** What all of it does for him. over: degrees. shed and lee: how much of the rain and of the wind stays outside, 0 to 1. */
 export function clothed(s: State, p: { x: number; z: number }, bare: boolean): { over: number; shed: number; lee: number } | undefined {

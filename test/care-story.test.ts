@@ -1,5 +1,5 @@
 /** His needs, what he depends on, his routines and his pace together: the real world and his mind with a made-up answer, hour by hour. */
-import { LAND, spot, thing } from './home.ts'
+import { LAND, shelter, spot, thing } from './home.ts'
 import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -17,9 +17,11 @@ import { EDGES_OF_FEAR, step, type Body } from '../src/shared/body.ts'
 import { DAY, dayNumber, dayOf, HOUR, hourOf, MINUTE, until } from '../src/shared/clock.ts'
 import { BANNED, setGrow } from '../src/shared/grow.ts'
 import { blocked, connected, waterNear, type Pt } from '../src/shared/land.ts'
-import { standOf, type Built } from '../src/shared/made.ts'
+import { outOf, standOf, type Built } from '../src/shared/made.ts'
 import { sourcesNear } from '../src/shared/nature.ts'
 import { EDGES, FEARS, STRAYS } from '../src/shared/need.ts'
+import { NIGHT_WORDS } from '../src/shared/nights.ts'
+import { awakeHours, needs } from '../src/shared/state.ts'
 import { rainAt } from '../src/shared/seasons.ts'
 import { allSeen } from '../src/shared/seen.ts'
 import { Virtual } from '../tools/virtual.ts'
@@ -315,4 +317,51 @@ test('in pain a plan stays before him when its open step is about that pain', as
     const l = life(t); fed(l, 60); await l.think([plan(step)]); const texts: string[] = []; fed(l, 17); for (let i = 0; i < 3; i++) { texts.push((await l.think([])).text); await l.clock.run(l.clock.now() + MINUTE); fed(l, 17) }
     assert(l.w.grown.needs!.quiet); const all = texts.join('\n'); assert.equal(PLAN.test(all), stays, all); assert.equal(STRAYS.some(s => all.includes(s.split('…')[0]!) || /what you work on|your work/.test(all)), !stays, all)
   }
+})
+
+// ---- a bad night
+
+/** Some nights in a row, each day the same: fed, and awake from the morning until late. on: what is under him. */
+async function nights(l: Life, days: number, bed?: Built) {
+  const out: { rest: number; awake: number; mood: number; sore: string[] }[] = []
+  for (let d = 0; d < days; d++) {
+    while (hourOf(l.clock.now()) < 22) { fed(l, 80); await l.clock.run(l.clock.now() + HOUR / 4); assert.notEqual(l.s().activity.kind, 'sleep', `he falls asleep only when he wants to: ${JSON.stringify([d, hourOf(l.clock.now()), awakeHours(l.s(), l.clock.now()), l.s().events.slice(-4).map(e => e.text)])}`) }
+    fed(l, 80); assert.match(l.w.sleep(), /^You slept/)
+    while (l.s().activity.kind === 'sleep') { l.s().body = { ...l.s().body, warm: 80, wet: 0, food: 80, water: 90 }; await l.clock.run(l.clock.now() + HOUR / 4) }
+    fed(l, 80); const text = l.w.describe(true).split('\n'); l.w.told(); assert(!l.s().body.sick)
+    out.push({ rest: needs(l.s(), l.clock.now()).sleep, awake: awakeHours(l.s(), l.clock.now()), mood: l.s().mood.level, sore: text.filter(o => NIGHT.has(o)) })
+  }
+  return out
+}
+const lines_ = (all: readonly string[]) => (['ground', 'floor', 'thin layer'] as const).flatMap(on => all.map(o => o.replace('{on}', `the ${on}`).replace('{On}', `The ${on}`)))
+const NIGHT = new Set(lines_([...NIGHT_WORDS.first, ...NIGHT_WORDS.again, ...NIGHT_WORDS.many, ...NIGHT_WORDS.thin, ...NIGHT_WORDS.good]))
+
+test('ten nights on the ground, on a mat and on a bed: the ground costs him rest, and it is no trap', async t => {
+  const run = async (what?: 'bed' | 'bed of leaves', grow = ['drive', 'needs']) => { const l = life(t, { grow }), h = shelter(l.w), [x, z] = outOf(h, 0, -0.3); Object.assign(l.s(), { x, z }); return nights(l, 10, what && thing(l.w, what, { x, z, turn: 0 }, {})) }
+  const ground = await run(), mat = await run('bed of leaves'), bed = await run('bed'), before = await run(undefined, ['drive']), mean = (all: typeof ground) => all.reduce((n, o) => n + o.awake, 0) / all.length
+  for (const [k, all] of Object.entries({ ground, mat, bed, before })) t.diagnostic(`${k}: hours of being awake that are left in the morning ${all.map(o => o.awake.toFixed(1)).join(' ')}, rest ${Math.round(all.at(-1)!.rest)}, mood ${Math.round(all.at(-1)!.mood)}`)
+  assert(mean(ground) > mean(mat) + 1.5, `${mean(ground)} ${mean(mat)}`); assert(mean(mat) >= mean(bed) && mean(bed) < 0.6); assert(mean(before) < 0.6, 'without the switch nothing changes')
+  assert(ground.every(o => o.rest > 80 && o.awake < 3.6), 'he gets up well enough to work'); assert(ground[2]!.awake > ground[0]!.awake)
+  assert(ground.every(o => o.sore.length === 1), JSON.stringify(ground.map(o => o.sore))); assert.equal(new Set(ground.slice(0, 5).map(o => o.sore[0])).size, 5, 'other words each time')
+  assert(ground.at(-1)!.mood < mat.at(-1)!.mood); assert(mat.flatMap(o => o.sore).length <= 2 && mat.flatMap(o => o.sore).every(o => (NIGHT_WORDS.good as readonly string[]).includes(o)))
+})
+
+test('he sleeps on the ground while his mat lies at the stream: he feels it, finds the mat, and hears nothing more', async t => {
+  const l = life(t), { s, clock } = l, h = shelter(l.w), [mx, mz] = spot(h.x - LAND.at[0], h.z - LAND.at[1] + 24), mat = thing(l.w, 'bed of leaves', { x: mx, z: mz, turn: 0 }, { name: 'mat' })
+  s().seen.places.stream = { at: clock.now(), what: 'stream', spot: [mx + 2, mz], stand: [mx + 2, mz] }
+  const inside = () => { const p = outOf(h, 0, 0.05); Object.assign(s(), { x: p[0], z: p[1] }) }, BED = /mat (lies|stands|is)|saw your mat/, seen: { day: number; hour: number; line: string }[] = []
+  let day = 0, moved = false
+  const step_ = async () => { fed(l, 80); const o = await l.think([]); for (const line of o.lines) if (NIGHT.has(line) || BED.test(line) || (NIGHT_WORDS.eases as readonly string[]).includes(line)) seen.push({ day, hour: o.hour, line }); await clock.run(clock.now() + HOUR / 2) }
+  for (; day < 4; day++) {
+    while (hourOf(clock.now()) < 22) { if (!moved) inside(); await step_() }
+    if (day === 2) { moved = true; s().built = s().built.map(b => (b.id === mat.id ? { ...b, x: s().x, z: s().z } : b)) } // he brought it
+    fed(l, 80); if (!moved) inside(); await l.think([call('sleep')])
+    while (s().activity.kind === 'sleep' || hourOf(clock.now()) > 21) { s().body = { ...s().body, warm: 80, wet: 0 }; if (s().activity.kind !== 'sleep' && hourOf(clock.now()) > 21) await l.think([call('sleep')]); await clock.run(clock.now() + HOUR / 4) }
+  }
+  const say = JSON.stringify(seen, null, 1), evenings = seen.filter(o => BED.test(o.line))
+  assert.deepEqual(evenings.map(o => o.day), [0, 1, 2], say); assert(evenings.every(o => /(Y|y)our mat lies at the stream, where you left it\./.test(o.line)), say); assert(evenings.slice(1).every(o => /stiff|sore/.test(o.line)), say); assert.match(evenings[2]!.line, /last nights|night after night/)
+  const sore = seen.filter(o => NIGHT.has(o.line)); assert.deepEqual(sore.map(o => o.day), [1, 2, 3], say); assert.match(sore[1]!.line, /again|once more/i); assert((NIGHT_WORDS.good as readonly string[]).includes(sore[2]!.line), say)
+  assert.equal(seen.filter(o => (NIGHT_WORDS.eases as readonly string[]).includes(o.line)).length, 2, say)
+  assert(l.nights.some(o => /After the last night, on the ground, your back was stiff\./.test(o) && /Your mat lies at the stream/.test(o)), 'and the dream can use it')
+  assert.doesNotMatch(l.nights.at(-1)!, /mat lies at/)
 })

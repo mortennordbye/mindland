@@ -9,6 +9,8 @@ import { mayReachHim } from '../shared/grow.ts'
 import type { Heap } from '../shared/made.ts'
 import { eases, EDGES, episodeEvent, FEELS, foodFor, isDull, lessonSays, MOST_NEEDS, NEED_KEYS, needLines, needStep, PULSE, pulseOf, SAID_BY, strays, tomorrowSays, worstFirst, type Episode, type NeedKey, type NeedNow, type NeedStep, type Worst } from '../shared/need.ts'
 import { stuff } from '../shared/craft.ts'
+import { bedBeside, bedSays, eveningSays, isSore, loses, NIGHT_WORDS, slept, soreFor, soreSays, underAt, type BedAt, type Night } from '../shared/nights.ts'
+import { homeAt } from '../shared/made.ts'
 import { needs, whyNow, type State } from '../shared/state.ts'
 import { NEAR, type Tie } from '../shared/ties.ts'
 import { GIFTS, LOST, WARMTH } from './angel.ts'
@@ -29,6 +31,8 @@ const JUST = HOUR // so long the end of a pain is news
 const ENDS_IN = 3 * HOUR // what did him good so long before the pain ended can have ended it
 const UNSEEN = 2 * HOUR // so long after the last word of this file nobody knows what was in between
 const STRAYS_AGAIN = 3 * HOUR // so long without pain until his thoughts can turn away anew
+const GOOD_AGAIN = 6 * DAY // a good night is news after a hard one, and else so often
+const evening = (now: number) => dayOf(now - 6 * HOUR) // the hours after midnight belong to the evening before
 const WORK_LASTS = 2 * DAY, MOST_HELPS = 12
 
 /** One thing that did him good while it hurt. stale: how long he had not looked at the thing that it came from when the pain began. */
@@ -45,10 +49,11 @@ type Now = Omit<NeedNow, 'key'> & { from: Partial<Record<NeedStep, number>>; gue
  * events: bad times that are over, and the world has not been told. lessons: which bad time he last remembered, and when. evening: the day on which he last heard of tomorrow. plan: when the plan last came in pain. strayed: when he heard that his thoughts turn away.
  * hurt: when a need last hurt. silent: his other thoughts were silent in the last thought that reached him.
  * stores: his food as he last saw it, in each heap. What went bad or was taken while he was away he does not know.
+ * night: his last night, see nights.ts. lay: when he last felt that a night was good. bed: the evening on which he last heard what is under him.
  */
 export type NeedsFile = {
   v: 1; now: Partial<Record<NeedKey, Now>>; open: Partial<Record<NeedKey, Bad>>; past: Episode[]; by?: number; asleep?: number; heard?: Partial<Record<NeedKey, Partial<Record<NeedStep, number>>>>
-  eased?: { key: NeedKey; at: number }[]; events?: string[]; lessons?: Partial<Record<NeedKey, { to: number; at: number }>>; evening?: number; plan?: number; strayed?: number; hurt?: number; silent?: true; stores?: Heap[]
+  eased?: { key: NeedKey; at: number }[]; events?: string[]; lessons?: Partial<Record<NeedKey, { to: number; at: number }>>; evening?: number; plan?: number; strayed?: number; hurt?: number; silent?: true; stores?: Heap[]; night?: Night; lay?: number; bed?: number
 }
 /** lines: each is a line of its own in what he reads, the most important first: the needs, the thoughts that go away, the relief, the lesson, tomorrow. worst: undefined when all is well. room: how many new lines and words are left in this thought for what he depends on and his routines. */
 export type Felt = { lines: string[]; worst: Worst | undefined; quiet: boolean; room: { lines: number; words: number } }
@@ -187,10 +192,33 @@ export class NeedKeeper {
     this.#keep()
   }
 
+  /** A sleep is over, and he still lies where he slept. on: what was under him. cold: his body was cold then. It gives the hours of being awake that are still in him, and how his mood moves. */
+  woke(from: number, to: number, on: ReturnType<typeof underAt>, cold: boolean): { hours: number; mood: number } {
+    const f = this.#f, was = f.night, n = slept(was, from, to, on, cold)
+    if (!n) return { hours: 0, mood: 0 }
+    f.night = n; this.#keep()
+    return { hours: loses(n), mood: n.n ? -n.lack * (2 + Math.min(n.n, 3)) : n.was ? 3 : 0 }
+  }
+  /** His back is stiff from the last night. */
+  sore(now: number): boolean { return isSore(this.#f.night, now) }
+  /** He hears now where his bed is, so this evening it is not said once more. */
+  toldBed(now: number): boolean { if (this.#f.bed === evening(now)) return true; this.#f.bed = evening(now); this.#keep(); return false }
+  /** The night, one time when he wakes up, one time when the stiffness goes, and one time in the evening when he gets tired. free: his back takes no room from the routine of his morning. */
+  #nights(s: State, now: number, once: (line: string | undefined, then: () => void) => void, free: (line: string, then: () => void) => void, bed: BedAt | undefined) {
+    const f = this.#f, n = f.night, set = (more: Partial<Night>) => () => { if (f.night === n) f.night = { ...n!, ...more } }
+    if (n?.n && !n.told && isSore(n, now)) return free(soreSays(n), set({ told: true }))
+    if (n?.n && n.told && !n.eased && !isSore(n, now)) { if (now - n.at < soreFor(n) + 2 * JUST) free(NIGHT_WORDS.eases[dayOf(n.at) % 4]!, set({ eased: true })); return }
+    if (n && !n.n && !n.told && now - n.at < JUST && n.lack < 0.1 && (n.was || now - (f.lay ?? 0) >= GOOD_AGAIN)) free(NIGHT_WORDS.good[dayOf(n.at) % 4]!, () => { set({ told: true })(); f.lay = now })
+    const h = hourOf(now), on = underAt(s, now).on, home = homeAt(s.built, s.x, s.z), last = n?.n && now - n.at < DAY ? n : undefined
+    if ((h < EVENING && h > 4) || f.bed === evening(now) || on === 'layer' || !(this.#f.now.sleep?.step) || bedBeside(s, s)) return
+    if (bed?.sure && home && homeAt(s.built, bed.x, bed.z)?.id === home.id) return // it is in here
+    if (last || (home && bed)) once(eveningSays(s, now, on, bed, last), () => { f.bed = evening(now) })
+  }
+
   // ---- what he hears
 
-  /** For describe(), after goesOn(). When reasons() begins to say it in its own words, the line of this need stays out for that pulse, see SAID_BY. After that it comes again. plan: the wish that he works on. It keeps nothing: told() does. */
-  tell(s: State, now: number, plan?: string): Felt {
+  /** For describe(), after goesOn(). When reasons() begins to say it in its own words, the line of this need stays out for that pulse, see SAID_BY. After that it comes again. plan: the wish that he works on. bed: where he last saw his bed. It keeps nothing: told() does. */
+  tell(s: State, now: number, plan?: string, bed?: BedAt): Felt {
     const f = this.#f, all = this.all, worst = this.worst, quiet = this.quiet, most = Number((worst?.step ?? 0) >= 4), done: (() => void)[] = [], lines: string[] = []
     let left: number = NEW_LINES[most], left_ = NEW_WORDS[most] as number
     this.#then = undefined
@@ -217,6 +245,7 @@ export class NeedKeeper {
     const once = (line: string | undefined, then: () => void) => { if (line && left > 0 && words(line) <= left_) { left--; left_ -= words(line); lines.push(line); done.push(then) } }
     if (quiet && f.strayed === undefined) once(this.#strays(s, now, worst!.key, plan), () => { f.strayed = now })
     if (relief) once(eases(relief.key, dayOf(relief.at)), () => { f.eased = f.eased?.filter(e => e !== relief); const o = f.now[relief.key]; if (o) o.hush = now + JUST })
+    if (!quiet) this.#nights(s, now, once, (line, then) => { lines.push(line); done.push(then) }, bed)
     if (!s.unheard.length) { // somebody speaks to him: then the past and tomorrow wait
       const e = need && (!quiet || need.key === worst!.key) && (need.step === 3 || !f.open[need.key]) ? f.past.findLast(e => e.need === need!.key) : undefined, last = e && f.lessons?.[e.need]
       if (e && !(last?.to === e.to && now - last.at < LESSON_AGAIN)) once(lessonSays(e), () => { (f.lessons ??= {})[e.need] = { to: e.to, at: now } })
@@ -245,14 +274,15 @@ export class NeedKeeper {
   /** May the plan come in this thought, although it hurts? Each PLAN_IN_PAIN when the pain is dull. True when it does not hurt. Kept after planCame(). A plan about the need always may: stays(). */
   plans(now: number): boolean { const o = this.all[0]; return !this.quiet || (isDull(o!.step, o!.since, now) && now - (this.#f.plan ?? 0) >= PLAN_IN_PAIN) }
   planCame(now: number): void { if (this.quiet) { this.#f.plan = now; this.#keep() } }
-  /** For the dream: how his body was since then. A bad time, what he had not looked at and what did not fill him, what was not over when he fell asleep. */
-  forNight(from: number, _now?: number): string[] {
-    const f = this.#f, out: string[] = [], you = (e: Episode) => `${episodeEvent(e).replace(/^Was /, 'You were ').replace(/^Held/, 'You held')}.`
+  /** For the dream: how his body was since then. A bad time, what he had not looked at and what did not fill him, what was not over when he fell asleep, and a hard night with where his bed is. */
+  forNight(from: number, now = from, s?: State, bed?: BedAt): string[] {
+    const f = this.#f, out: string[] = [], n = f.night, you = (e: Episode) => `${episodeEvent(e).replace(/^Was /, 'You were ').replace(/^Held/, 'You held')}.`
     /** A lesson says it too, but a long one has no room for it. So here it is about a short pain, on a day with short words. */
     const why = (e: Episode) => { const to = e.to - (dayOf(e.to) % 4) * DAY, o = { ...e, worst: 3 as const, from: to, to }; return [...new Set([o, { ...o, tie: undefined, stale: undefined }].flatMap(o => lessonSays(o).match(/(You had not looked at [^.]*|[A-Z][^.]* did not fill you then)\./g) ?? []))].join(' ') }
     for (const e of f.past) if (e.to >= from) out.push(you(e), why(e))
     for (const e of Object.values(f.open)) if (e.to >= from) { if (e.ended !== undefined) out.push(you(this.#whole(e)), why(this.#whole(e))); else out.push(`${you({ ...e, helped: '' })} ${NIGHT_SAYS.still}`) }
     for (const k of NEED_KEYS) { const { bad } = FEELS[k], o = f.now[k]; if (o && o.step >= 2 && k !== 'sleep' && bad && (!f.open[k] || f.open[k].ended !== undefined)) out.push(NIGHT_SAYS.slept.replace('…', bad)) }
+    if (n?.n && n.at >= from && n.at < now) out.push(NIGHT_WORDS.dream.replace('{on}', n.on === 'layer' ? 'the thin layer' : `the ${n.on}`), ...(s && s.activity.kind === 'sleep' && !s.activity.on ? [underAt(s, now).on === 'layer' ? '' : NIGHT_WORDS.still.replace('{under}', underAt(s, now).on), bed ? bedSays(s, bed) : ''] : []))
     return out.filter(t => t && mayReachHim(t))
   }
 
@@ -266,6 +296,7 @@ export class NeedKeeper {
     for (const o of Object.values(f.now)) { o.since += by; o.at += by; for (const k of Object.keys(o.from)) o.from[Number(k) as NeedStep]! += by; o.held = (o.held ?? 0) + by; if (o.held >= HOUR) o.guess = o.step }
     for (const e of Object.values(f.open)) e.held = (e.held ?? 0) + by // the days in it are the days of his world, so its times stay
     for (const e of f.eased ?? []) e.at += by
+    if (f.night) f.night = { ...f.night, at: f.night.at + by }
     for (const k of ['plan', 'strayed', 'hurt'] as const) if (f[k] !== undefined) f[k] += by
     this.#keep()
   }

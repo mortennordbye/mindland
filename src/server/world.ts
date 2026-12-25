@@ -1,5 +1,6 @@
 import { Clothes } from './clothes.ts'
-import { restsOn } from '../shared/clothes.ts'
+import { isBed, restsOn } from '../shared/clothes.ts'
+import { underAt } from '../shared/nights.ts'
 import { EventEmitter } from 'node:events'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -80,7 +81,7 @@ const WET = 0.4, SOAKED = 0.6 // of his fur: he feels that he is wet, and rain t
 /** What the weather did to him in his sleep. It stands in what happened, so the state needs no field for it. */
 const FELL = /^Slept in the (rain|snow)$/
 /** The first time in an evening that he lies down without his bed. He can still get up. */
-const LAY = 'Lay down on the bare ', EVENING = 6 * HOUR, BED_NEAR = 20
+const LAY = 'Lay down on the bare ', EVENING = 6 * HOUR, BED_NEAR = 20, BED_KNOWN = 60
 const STILL = 45 // minutes that he lies there when no sleep comes
 /** Small things that lie round the spot where he wakes up for the first time. */
 const THINGS = [['cap', 'red cap'], ['spoon', 'tin spoon'], ['stone', 'smooth stone'], ['feather', 'blue feather'], ['marble', 'glass marble'], ['cone', 'pine cone']] as const
@@ -549,13 +550,14 @@ export class World extends EventEmitter {
       s.relieved = Math.min(end, s.relieved + (a.until - a.start) * (1 - ASLEEP))
       // Without a bed the ground takes his warmth, so he feels it when he wakes.
       const thin = a.bed && s.built.some(b => b.id === a.on && b.left > 0)
-      if ((!a.bed || thin) && !first && s.body.warm < 40 && end - a.start > HOUR && !/ground/.test(this.#byItself)) this.#byItself = `${this.#byItself} ${thin ? 'Your bed is thin, and the cold came up from the ground through it.' : `You lay on the bare ${homeAt(s.built, s.x, s.z) ? 'floor' : 'ground'}, and the cold came up from it.`}`.trim()
-      const fell = this.#fell(a.start)
+      if ((!a.bed || thin) && !first && s.body.warm < 40 && end - a.start > HOUR && !/ground/.test(this.#byItself) && (thin || !this.grown.needs)) this.#byItself = `${this.#byItself} ${thin ? 'Your bed is thin, and the cold came up from the ground through it.' : `You lay on the bare ${homeAt(s.built, s.x, s.z) ? 'floor' : 'ground'}, and the cold came up from it.`}`.trim()
+      const night = first ? undefined : this.grown.needs?.woke(a.start, end, underAt(s, end), s.body.warm < 40), fell = this.#fell(a.start)
       if (fell && !first && !/^The (rain|snow) woke/.test(this.#byItself)) this.#byItself = `${this.#byItself} ${fell === 'snow' ? 'Snow' : 'Rain'} fell on you while you slept, and your fur was wet.`.trim()
       if (!first) this.grown.feels?.woke(s, a.start, end, thin ? 'thin' : a.bed)
       if (!a.bed) s.washed -= GROUND * Math.max(0, end - a.start)
       s.activity = { kind: 'idle' }
-      s.woke = end - PER_SLEEP * (a.short ?? 0) * HOUR // he is still tired by the sleep that he did not get
+      s.woke = end - (PER_SLEEP * (a.short ?? 0) + (night?.hours ?? 0)) * HOUR // he is still tired by the sleep that he did not get, and by the hard ground
+      if (night?.mood) this.#touch(night.mood)
       if (first) { const now = this.now(); Object.assign(s, { relieved: now, washed: now, ate: now, drank: now, body: freshBody(now), fun: { at: now, level: 70 }, mood: { at: now, level: 62 }, events: [] }) } // the night before his life is nothing that he remembers
       const startled = this.#startled
       this.#startled = false
@@ -984,8 +986,8 @@ export class World extends EventEmitter {
   #liesDown(): string | undefined {
     const s = this.state, now = this.now(), far = (b: { x: number; z: number }) => Math.hypot(b.x - s.x, b.z - s.z)
     if (s.body.sick || stepOf(s) !== 'well' || this.making.tries.weak || cutShort(s) || s.events.some(e => e.text.startsWith(LAY) && !isSpeech(e.text) && now - e.at < EVENING)) return
-    const bed = s.built.filter(b => (b.what === 'bed' || b.what === 'bed of leaves') && !b.held && b.left < b.work && far(b) < BED_NEAR).sort((a, b) => far(a) - far(b))[0]
-    if (!bed) return
+    const bed = s.built.filter(b => isBed(b) && far(b) < (this.grown.needs ? BED_KNOWN : BED_NEAR)).sort((a, b) => far(a) - far(b))[0]
+    if (!bed || this.grown.needs?.toldBed(now)) return
     const air = degreesAt(now, s), on = homeAt(s.built, s.x, s.z) ? 'floor' : 'ground', d = far(bed)
     this.changed(LAY + on)
     return `You lay down on the bare ${on}. It is hard${air < 6 ? ' and cold' : air < 16 ? ' and cool' : ''}, and you are still awake. ${/^\p{Lu}/u.test(bed.name) ? bed.name : `Your ${bed.name.replace(/^(the|my|an?) /, '')}`} is ${d < 12 ? howFar(d) : 'some way off'}, ${sideOf(s, bed.x, bed.z)}.`
@@ -1166,7 +1168,7 @@ export class World extends EventEmitter {
     const items = s.items.filter(i => i.id !== s.holding && Math.hypot(i.x - s.x, i.z - s.z) < 5)
       .map(i => `${i.name} (${i.on ? `on the ${this.making.nameOf(i.on)}, ` : ''}${where(i.x, i.z)})`)
     const why = whyNow(s, now).map(w => w.words).filter(Boolean), about = (w: string) => why.some(t => t.includes(w))
-    const felt_ = this.grown.needs?.tell(s, now, plan), quiet = !!felt_?.quiet, { body: lines = [], tie, fits } = felt_ ? this.#feels(felt_, why, now) : {}
+    const felt_ = this.grown.needs?.tell(s, now, plan, this.grown.ties?.bed(s)), quiet = !!felt_?.quiet, { body: lines = [], tie, fits } = felt_ ? this.#feels(felt_, why, now) : {}
     const feel = felt_ ? [...lines, n.food >= 85 ? 'Your belly is full.' : '', n.food < 1 && now - s.ate < GONE_SOON ? 'You ate not long ago, and nothing of it is left in your belly.' : '', body.wet > 0.4 ? 'You are wet.' : '', ...tells(s, now)].filter(Boolean).join('\n') : [
       this.#byItself, this.habits.tell(), ...why,
       n.sleep < 10 && !about('eyes') ? 'You are very tired.' : n.sleep < LOW ? 'You are tired.' : '',
@@ -1178,7 +1180,7 @@ export class World extends EventEmitter {
       ...tells(s, now),
     ].filter(Boolean).join(' ')
     // With a need of the body, "You feel good." would not be true. A word of his own stays when only his heart is in need.
-    const need = why.length > 0 || body.fear >= 25 || (this.grown.needs?.step ?? 0) > 1 || [n.sleep, n.food, n.water, n.toilet, n.clean, n.warm].some(v => v < LOW), { lines: heart, low } = inside({ ...heart_(s, n, now), ...(this.grown.drives && { fun: 100 }) }, body.fear, this.#low, Math.floor(now / HOUR)), felt = feelingOf(s, now)
+    const need = why.length > 0 || body.fear >= 25 || (this.grown.needs?.step ?? 0) > 1 || !!this.grown.needs?.sore(now) || [n.sleep, n.food, n.water, n.toilet, n.clean, n.warm].some(v => v < LOW), { lines: heart, low } = inside({ ...heart_(s, n, now), ...(this.grown.drives && { fun: 100 }) }, body.fear, this.#low, Math.floor(now / HOUR)), felt = feelingOf(s, now)
     if (quiet) heart.length = 0 // when it hurts, only his body speaks
     if (this.grown.drives) heart.push(...(quiet ? [] : this.grown.tell(s, now)), ...(this.grown.feels?.tell(s, now, own, fits && { tie: !!tie, quiet, fits }) ?? [])) // one voice: his drive says how bored he is
     const mood = need || (low.length && !felt.own) ? '' : `You feel ${felt.word}.`
