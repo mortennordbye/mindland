@@ -1,4 +1,4 @@
-import { knownPlaces, knownSources, KNOWS } from '../shared/seen.ts'
+import { colourInSight, knownPlaces, knownSources, KNOWS } from '../shared/seen.ts'
 import { some } from '../shared/craft.ts'
 import { homesOf, placesOf } from '../shared/made.ts'
 import { KINDS, MATERIALS } from '../shared/nature.ts'
@@ -6,6 +6,8 @@ import type { State } from '../shared/state.ts'
 import { plainOf } from '../shared/craft.ts'
 import { offIt } from '../shared/deposits.ts'
 import { knownRaws } from '../shared/raws.ts'
+import { colourOf, slopeOf } from '../shared/slopes.ts'
+import { sideOf } from './sights.ts'
 
 const HOMES = 2, LONG_WAY = 90 // so many homes that he is away from are told, and from so many metres on it is a long way back
 const NEAR = 25, FAR_PLACES = 8, HERE = 8, MOST = 7
@@ -21,6 +23,8 @@ export function around(s: State, where: (x: number, z: number) => string): strin
   const out: string[] = [], fresh = s.seen.news.flatMap(n => all.filter(p => p.id === n && far(p.at) >= NEAR))
   if (near.length) out.push(`Around you: ${near.map(p => `${p.name} (${where(...p.at)})`).join('; ')}.`)
   if (fresh.length) out.push(`You see something in the distance: ${fresh.map(p => `${p.name} (${where(...p.at)})`).join('; ')}.`)
+  // A colour far away. He came near to it since then, and saw what it is: then this says nothing new.
+  for (const d of s.seen.news.map(slopeOf)) if (d && s.seen.things[d.id] === undefined) out.push(colourInSight(s, d, s.body.at) ? `Far off, a slope is ${colourOf(d)}, ${sideOf(s, ...d.at)}.` : `Far off you saw a slope that is ${colourOf(d)}. It lies ${sideOf(s, ...d.at)} now.`)
   for (const p of left) out.push(`${/^\p{Lu}/u.test(p.name) ? p.name : `Your ${p.name}`} is ${far(p.at) > LONG_WAY ? 'a long way from here' : 'far from here'}.`)
   if (away.length) out.push(`Places you know further away: ${[...new Set(away.filter(p => !list || list.has(p)).map(p => p.name))].join(', ')}.`)
   // Of each kind only the nearest one.

@@ -9,6 +9,7 @@ import { isLight, mist, moonLight, rainAt, snowfall, yearAt, type Since } from '
 import type { Material } from '../shared/nature.ts'
 import type { State } from '../shared/state.ts'
 import { knownRaws, rawsNear } from '../shared/raws.ts'
+import { knownSlopes, slopeIn } from '../shared/slopes.ts'
 
 const IN_SIGHT = 14, CLOSE = 12 // metres: water and trees that he finds by looking round, and from where he sees what hangs on a bush
 /** Things that somebody builds: "bed of leaves" is no leaves. */
@@ -88,7 +89,8 @@ export function sight(s: State, now: number, target: string): { text: string; at
 /** A place with this word in its name: "bushes", "meadow". */
 function likely(s: State, t: string): Place | undefined {
   const w = t.split(' '), one = (x: string) => x.replace(/(?<=\w{3})s$/, '')
-  return knownPlaces(s).filter(p => { const n = p.name.toLowerCase().split(' ').map(one); return w.every(x => n.includes(one(x))) }).sort((a, b) => far(s, a.at) - far(s, b.at))[0]
+  const near = (all: Place[]) => all.sort((a, b) => far(s, a.at) - far(s, b.at))[0], slope = slopeIn(t)
+  return near(knownPlaces(s).filter(p => { const n = p.name.toLowerCase().split(' ').map(one); return w.every(x => n.includes(one(x))) })) ?? near(knownSlopes(s.seen.things).filter(p => p.name === slope))
 }
 
 /** The way to what has no name of its own. A text: there is no way, and why. */

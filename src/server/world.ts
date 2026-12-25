@@ -8,6 +8,7 @@ import { around } from './around.ts'
 import { bare, howFar, inTheWay, sideOf, wayTo } from './sights.ts'
 import { lostAt, unwrap } from './hand.ts'
 import { drankAt, freshSeen, isLandmark, knownPlaces, looked, MOST_OWN, namePlace, placeCalled, standAt } from '../shared/seen.ts'
+import { slopeName, slopeOf } from '../shared/slopes.ts'
 import { materialOf, amountAt, sourcesNear } from '../shared/nature.ts'
 import { behindTree, blocked, findPath, lookAhead, numbers, treesNear, Walk, waterNear, type Grid, type Place, type Pt, type Work } from '../shared/land.ts'
 import { landmarksAhead } from '../shared/landmarks.ts'
@@ -369,7 +370,7 @@ export class World extends EventEmitter {
   /** Where he sleeps when nothing keeps him: his bed, else his home. */
   #nest(): Place | undefined { const all = placesOf(this.state), bed = this.state.built.find(b => (b.what === 'bed' || b.what === 'bed of leaves') && !b.held && b.left <= 0), home = homesOf(this.state.built)[0]; return bed ? all.find(p => p.at[0] === bed.x && p.at[1] === bed.z) : home && all.find(p => p.at[0] === home.x && p.at[1] === home.z) }
   /** What he saw since the last look goes into what he knows. */
-  #seeing() { const now = this.now(), s = this.state; s.seen = looked(s, this.#looked, now); const first = this.grown.meets(s.seen.things, now); if (first.length) s.news = [...s.news, ...first].slice(-6); this.#looked = now; this.stories.pass() }
+  #seeing() { const now = this.now(), s = this.state, had = s.seen.news; s.seen = looked(s, this.#looked, now); const first = this.grown.meets(s.seen.things, now); if (first.length) s.news = [...s.news, ...first].slice(-6); this.#looked = now; for (const n of s.seen.news) { const d = had.includes(n) ? undefined : slopeOf(n); if (d) this.changed(`Saw a ${slopeName(d)} far away`) } this.stories.pass() }
   #sat?: { start: number; warm: number } // how warm he was when he sat down. After a new start of the program nobody knows it
   #satAt(start: number) { return this.#sat?.start === start ? this.#sat.warm : undefined }
   #beat() { this.#pulse = this.clock.after(STEP, () => { this.#live(); this.changed(); this.#beat() }) }
