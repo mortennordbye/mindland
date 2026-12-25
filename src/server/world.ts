@@ -927,8 +927,16 @@ export class World extends EventEmitter {
   /** The last pages, or those from a day on. */
   readDiary(day?: number, long?: number): string { return this.#diary.read(this.state.diary, { born: this.state.born, when: at => this.when(at), day, paper: this.making.pages.all.length > 0, ...(long && { long }) }) }
 
+  /** He came up to a tree and sits down there: he turns his side to the trunk, else his nose would be in it. */
+  #besideTree() {
+    const s = this.state, gap = (t: { x: number; z: number; trunk: number }) => Math.hypot(t.x - s.x, t.z - s.z) - t.trunk, tree = treesNear(s.x, s.z, 4).filter(t => gap(t) < 0.8).sort((a, b) => gap(a) - gap(b))[0]
+    if (!tree) return
+    const to = Math.atan2(tree.x - s.x, tree.z - s.z), off = Math.atan2(Math.sin(s.heading - to), Math.cos(s.heading - to)) // how far he looks past it
+    if (Math.abs(off) < Math.PI / 2) s.heading = to + (off < 0 ? -1 : 1) * Math.PI / 2
+  }
   rest(minutes: number, deep = false): string { // minutes of his day
     const now = this.now(), m = Math.min(Math.max(minutes, 1), 12 * 60), seat = deep ? undefined : this.making.seat()
+    if (!seat && this.grown.drives) this.#besideTree() // without his drive he lives as in the version before
     this.state.activity = { kind: 'rest', start: now, until: now + m * MINUTE, ...(deep && { deep: true as const }), ...seat }
     this.#sat = { start: now, warm: this.state.body.warm }
     this.#arm()
