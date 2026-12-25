@@ -317,7 +317,7 @@ export function goodness(f: Form, mix: Mix): number {
  */
 type Named = FormName | 'some roof' | 'some shelter' | 'some bed' | 'some blanket' | 'some cloak'
 const NAMED: [Named, string][] = [
-  ['stone axe', '(stone )?(axe|axes|hatchet|hammer)'], ['spear', 'spears?|harpoon|lance'], ['fish trap', '(fish(ing)? )?traps?|(fish(ing)? )(cage|net)|net (for|to catch) (the |some |a )?fish|cage (for|to catch) (the |some |a )?fish|fishing basket'], ['rope', 'ropes?|cord|string|twine|strap|fishing line'], ['thread', '(ball of |balls of )?(thread|threads|yarn)'], ['cloth', '(pieces? of |sheet of )?(cloths?|fabric|textile|linen)'], ['pillow', CLOTHS.pillow],
+  ['stone axe', '(stone )?(axe|axes|hatchet|hammer)'], ['spear', 'spears?|harpoon|lance'], ['fish trap', '(fish(ing)? )?traps?|(fish(ing)? )cage|cage (for|to catch) (the |some |a )?fish|fishing basket'], ['rope', 'ropes?|cord|string|twine|strap|fishing line'], ['thread', '(ball of |balls of )?(thread|threads|yarn)'], ['cloth', '(pieces? of |sheet of )?(cloths?|fabric|textile|linen)'], ['pillow', CLOTHS.pillow],
   ['sharp stone', 'sharp (stones?|edge|piece|flake|flint)|knife|blade|flake|cutter|edge'], ['board', 'boards?|planks?|shingles?'], ['digging stick', 'digging (stick|tool)|(sharp|pointed) (stick|pole)|digger|spade|shovel'],
   ['shavings', '(wood )?shavings?|(thin )?curls? of wood|(wood ?)?chips|splinters?'],
   ['basket', 'baskets?|bag|sack|net|pouch|backpack'], ['soft pot', '(clay |cooking )?(pots?|bowls?|cups?|jars?|jug|vessel|pan|mug|plates?|dish)'], ['berry colour', '(berry )?(colou?rs?|paint|ink|dye|juice)'],
@@ -343,7 +343,7 @@ export function namesIn(idea: string): { what: Named; first: boolean }[] {
   const cuts = [...words.matchAll(PART)].map(m => m.index).filter(i => !own.some(o => o.from < i && o.to > i)), parts = [0, ...cuts].map((from, i) => ({ from, to: cuts[i] ?? words.length }))
   const says = parts.find(p => words.slice(p.from, p.to).replace(PART, ' ').replace(MAKES, ' ').trim()), inPart = (p: { from: number; to: number }) => own.some(o => o.from >= p.from && o.from < p.to)
   // "Wrap the vine round the stick to make an axe": the thing comes after "to make".
-  const main = says && !inPart(says) ? parts.find(p => /^to (make|build|form|get|become|have)\b/.test(words.slice(p.from, p.to)) && inPart(p)) ?? (/\b(twist|spin|turn|weave|knit|sew|stitch|braid|work|roll) /.test(words.slice(says.from, says.to)) ? parts.find(p => /^into /.test(words.slice(p.from, p.to)) && inPart(p)) : undefined) ?? says : says, isFirst = (o: { from: number }) => !!main && o.from >= main.from && o.from < main.to
+  const main = says && !inPart(says) ? parts.find(p => /^to (make|build|form|get|become|have)\b/.test(words.slice(p.from, p.to)) && inPart(p)) ?? (/\b(twist(ed)?|spin|spun|turn(ed)?|weave|woven|knit(ted)?|sew|sewn|stitch|braid(ed)?|plaited|wound|work(ed)?|roll(ed)?|made|formed|shaped) /.test(words.slice(says.from, says.to)) ? parts.find(p => /^into /.test(words.slice(p.from, p.to)) && inPart(p)) : undefined) ?? says : says, isFirst = (o: { from: number }) => !!main && o.from >= main.from && o.from < main.to
   return [...own.filter(isFirst).reverse().map(o => ({ what: o.what, first: true })), ...own.filter(o => !isFirst(o)).map(o => ({ what: o.what, first: false }))]
 }
 

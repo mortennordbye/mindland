@@ -4,11 +4,12 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
-import { fire, heap, settle, shelter, SOURCES, spot, thing } from './home.ts'
+import { fire, heap, settle, shelter, SOURCES, spot, thing, TREES } from './home.ts'
 import { World } from '../src/server/world.ts'
 import type { Have } from '../src/shared/craft.ts'
 import { setGrow } from '../src/shared/grow.ts'
 import type { Goods } from '../src/shared/made.ts'
+import { amountAt, sourcesNear } from '../src/shared/nature.ts'
 
 const NOON = Date.UTC(2026, 11, 23, 9, 20) // it is light then, and dry
 function world(t: TestContext, drive = false): World {
@@ -101,13 +102,31 @@ test('he hears where his thing is when it is not beside him', t => {
 
 const cone = (w: World, id: string) => { fresh(w); w.state.items = [{ id, name: 'pine cone', x: w.state.x + 0.2, z: w.state.z }] }
 test('a closed pine cone gives its seeds one time: under a stone, in dry air or near a fire', t => {
-  const w = world(t), seeds = () => names(w.state.carry).seeds ?? 0
-  cone(w, 'cone12'); assert.match(w.lookAt('pine cone'), /closed and hard/)
-  heap(w, { stone: 1 }); assert.match(say(w, 'hit', ['1 stone'], 'crack it open to get at the seeds', 'pine cone'), /breaks into pieces.*You have 1 handful of seeds/); assert.equal(w.state.items.length, 0); settle(t, w); assert.equal(seeds(), 1)
-  cone(w, 'cone12'); assert.match(say(w, 'press', ['1 pine cone'], 'seeds'), /do not open between your paws/); settle(t, w)
+  const w = world(t), seeds = () => names(w.state.carry).nuts ?? 0
+  cone(w, 'cone012'); assert.match(w.lookAt('pine cone'), /closed and hard/)
+  heap(w, { stone: 1 }); assert.match(say(w, 'hit', ['1 stone'], 'crack it open to get at the seeds', 'pine cone'), /breaks into pieces.*You have 1 handful of nuts/); assert.equal(w.state.items.length, 0); settle(t, w); assert.equal(seeds(), 1)
+  cone(w, 'cone012'); assert.match(say(w, 'press', ['1 pine cone'], 'seeds'), /do not open between your paws/); settle(t, w)
   assert.match(say(w, 'dry', ['1 pine cone'], 'its scales open'), /in the air\. Its scales open/); settle(t, w); assert.equal(seeds(), 1)
   assert.match(say(w, 'dry', ['1 pine cone'], 'its scales open'), /They fell out when it opened\./); settle(t, w); assert.equal(seeds(), 1)
-  cone(w, 'cone7'); fire(w); assert.match(say(w, 'cook', ['1 pine cone'], 'open the scales', 'the fire'), /near the fire\. Its scales open/)
+  cone(w, 'cone07'); fire(w); assert.match(say(w, 'cook', ['1 pine cone'], 'open the scales', 'the fire'), /near the fire\. Its scales open/)
+})
+test('only when he wants to open the cone it opens, and of two he takes the closed one', t => {
+  const w = world(t), there = () => w.state.items.map(i => i.id)
+  const OTHER: [string, Have, string[], string, string][] = [
+    ['dig', { 'flat stone': 1 }, ['1 flat stone', 'pine cone'], '', 'bury the pine cone so a tree grows'], ['press', { clay: 3 }, ['3 lumps of clay', 'pine cone'], '', 'a print of the cone in clay'], ['cut', { vine: 1, 'sharp stone': 1 }, ['1 vine', '1 sharp stone'], 'pine cone', 'a string for the cone'], ['hang', {}, ['pine cone'], '', 'a decoration'], ['burn', {}, ['pine cone'], '', 'a warm fire'],
+  ]
+  for (const [action, has, things, on, idea] of OTHER) { cone(w, 'cone012'); heap(w, has); const says = say(w, action, things, idea, on); assert.deepEqual(there(), ['cone012'], `${idea}: ${says}`); assert.equal(names(w.state.carry).nuts, undefined) }
+  cone(w, 'cone3'); assert.match(w.lookAt('pine cone'), /open and dry/) // one from before
+  w.state.items = [...w.state.items, { id: 'cone04', name: 'pine cone', x: w.state.x + 0.3, z: w.state.z }]; heap(w, { stone: 1 })
+  assert.match(say(w, 'hit', ['1 stone'], 'crack it open', 'pine cone'), /breaks into pieces/); assert.deepEqual(there(), ['cone3'])
+})
+test('a pine gives one cone, and its seeds are food and nothing for the garden', t => {
+  const w = world(t), pine = TREES.find(o => o.model === 'pine')!; fresh(w, pine.x + pine.trunk + 1.5, pine.z)
+  const pines = TREES.filter(o => o.model === 'pine' && Math.hypot(o.x - w.state.x, o.z - w.state.z) < 7.1).length
+  let fell = 0
+  for (let k = 0; k < 60; k++) { heap(w, { stone: 1 }); if (/A cone comes loose/.test(say(w, 'throw', ['1 stone'], 'a cone falls down', 'the pine tree'))) fell++; settle(t, w); w.state.items = []; w.state.heaps = []; w.state.activity = { kind: 'idle' } }
+  assert(fell > 0 && fell <= pines, `${fell} of ${pines}`)
+  fresh(w); heap(w, { nuts: 1 }); say(w, 'plant', ['1 nuts'], 'a tree'); assert(!w.state.rows.some(r => r))
 })
 test('the pine cone from his first day was open already', t => {
   const w = world(t); cone(w, 'cone'); heap(w, { stone: 1 })
@@ -136,6 +155,28 @@ test('he takes nothing when another thing is not there, when his paws are full, 
   assert.match(say(w, 'throw', ['1 stone'], 'see how far it goes'), /^Your paws are full\. 1 stone is too much on top of it\.$/); assert.deepEqual(w.state.taken, {})
   // What stands built is no heap of stuff.
   fresh(w, ...spot(12, 1, 2.2)); thing(w, 'fence', { x: w.state.x + 0.9, z: w.state.z, turn: 0 }); assert.match(say(w, 'throw', ['1 stick'], 'see how far it goes'), /^You have no/)
+})
+test('nothing comes from nowhere: the same stuff named two times, an unknown word, clay in a hole, a hat', t => {
+  const w = world(t, true), near = (what: string) => sourcesNear([w.state.x, w.state.z], 1.5).filter(o => o.what === what).reduce((n, o) => n + amountAt(o, w.state.taken, w.now(), w.state), 0)
+  for (const things of [['3 bunches of long grass', '3 bunches of long grass'], ['3 bunches of long grass', '20 bunches of long grass', 'hay']]) {
+    to(w, 'grass'); const before = near('grass'); say(w, 'spread', things, 'a bed', 'ground')
+    const mix = w.state.built.flatMap(b => Object.values(b.mix)).reduce((n, m) => n + (m.parts?.grass ?? m.n), 0); assert.equal(before, near('grass') + (names(w.state.carry).grass ?? 0) + mix, things.join())
+  }
+  to(w, 'stick'); const sticks = near('stick'); say(w, 'throw', ['5 sticks', '3 branches'], 'see how far they go'); settle(t, w)
+  assert((names(w.state.carry).stick ?? 0) + near('stick') <= sticks)
+  to(w, 'grass'); say(w, 'tie', ['3 bunches of long grass', '1 kettle'], 'a rope'); assert.deepEqual([w.state.taken, names(w.state.carry)], [{}, {}])
+  to(w, 'grass'); assert.match(say(w, 'make', ['3 bunches of long grass'], 'a hat'), /For it you took 3 bunches of long grass/)
+  to(w, 'clay'); heap(w, { 'digging stick': 1 }); assert.doesNotMatch(say(w, 'dig', ['digging stick', '1 lump of clay'], 'a hole in the clay for water'), /lumps? of clay now/); assert.deepEqual(w.state.taken, {})
+  to(w, 'clay'); heap(w, { 'digging stick': 1 }); say(w, 'dig', ['digging stick', '2 lumps of clay'], 'clay for a pot'); settle(t, w); assert.equal(names(w.state.carry).clay, 2)
+})
+test('what he puts on a worn table does not use up his boards, and work on it takes only what he named', t => {
+  const w = world(t), worn = () => { fresh(w); heap(w, { nuts: 3, board: 2, vine: 2 }); return thing(w, 'table', { x: w.state.x + 0.9, z: w.state.z, turn: 0 }, { wear: 0.4 }) }
+  worn(); say(w, 'stack', ['3 nuts'], 'nuts on the table', 'table'); assert.equal(w.state.built[0]!.wear, 0.4); assert.equal(w.making.tries.have().board, 2)
+  worn(); assert.match(say(w, 'tie', ['1 board', '1 vine'], 'mend the table with a board', 'table'), /better than before|whole again/); assert.equal(w.making.tries.have().board, 1)
+  worn(); assert.doesNotMatch(say(w, 'stack', ['3 nuts'], 'nuts in the box', 'table'), /is whole\. More/)
+})
+test('a spear with only an axe: he hears what is not there', t => {
+  const w = world(t); heap(w, { 'stone axe': 1, pole: 1, vine: 1 }); assert.match(say(w, 'tie', ['1 stone axe', '1 pole', '1 vine'], 'a spear'), /There is no sharp stone in it/)
 })
 test('without his drive the words stay as they were', t => {
   const w = world(t); to(w, 'grass'); heap(w, { stick: 6 })

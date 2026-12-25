@@ -53,11 +53,13 @@ export type Try = { action: string; things: string[]; on?: string; where?: strin
 const OPEN_SIDE = ' One side is open. You go in and out there.'
 const PAST: Record<Action, string> = { tie: 'tied', stack: 'stacked', lean: 'leaned together', hit: 'hit', cut: 'cut', dig: 'dug', weave: 'woven', spread: 'spread out', press: 'pressed', rub: 'rubbed', burn: 'put to the fire', hang: 'hung up', dry: 'dried', cook: 'cooked', plant: 'put into the earth', throw: 'thrown', float: 'laid on the water', roll: 'rolled', blow: 'blown into' }
 const CUTS = 4, TREE_BACK = 30, BARK_BACK = 40 // how often one tree gives wood, and his days until it can give all of it again
+/** He wants to get into the cone, and not to bury it, to hang it up or to press it into clay. plain: so also when he says nothing of what he wants. */
+const opens = (t: Try, plain = false) => { const idea = (t.idea ?? '').trim(), said = `${t.action} ${idea}`; return (plain && !idea) || (/\b(open\w*|crack\w*|break\w*|broken?|smash\w*|split\w*|seeds?|kernels?|scales?|nuts?)\b/i.test(said) && !/\b(bury|plant\w*|grows?|tree|print|string|hangs?|necklace)\b/i.test(idea)) }
 const FELL = (cone: string) => (cone === 'cone' ? 'They fell out long ago.' : 'They fell out when it opened.') // the first one lay there open
 /** How long it takes to take so many up from the ground, or off the plant. */
 const takes_ = (what: string, n: number, slow = 1) => slow * (0.015 + 0.02 * stuff(what).kg) * n * HOUR + 3000
 /** A tree by its place, because trees have no number. */
-type Cut = '' | ' bark' | ' dead' // what came off a tree: living branches, bark, or dead branches that his paws break
+type Cut = '' | ' bark' | ' dead' | ' cone' // what came off a tree: living branches, bark, dead branches that his paws break, or its cone
 type Src = { id: string; what: string; at: Pt; n: number; lie: Lie | undefined } // where something lies or grows within reach
 const placeOf = (t: { x: number; z: number }, bark: Cut) => `${t.x.toFixed(1)},${t.z.toFixed(1)}${bark}`
 const grown = (o: { at: number; left: number }, bark: boolean, now: number) => Math.min(CUTS, o.left + (CUTS * (now - o.at)) / ((bark ? BARK_BACK : TREE_BACK) * DAY))
@@ -68,7 +70,11 @@ const FEW = 12
 /** How the stuff of a slope looks where a stream carried it. What is grains lies there pressed together, and is grains again in his paw. */
 const washed = (k: Kind) => (k.shape === 'grain' ? ' Here at the water it lies in small round pieces that the water made smooth, and in your paw they fall apart.' : ' It is small and round here, and the water made it smooth.')
 const BED = ['bed', 'mat', 'rug', 'nest']
-const TURNED = /^[^,.;:]*\b(twisted|turned|woven|formed|shaped|wound|braided|plaited|made) (in)?to (?=(an?|one|some|my) )/i // "grass twisted into a thread" is a thread
+/** Work on a thing that stands there already. */
+const WORK_ON = /\b(bind(s|ing)?|bound|tie[ds]?|tying|lash(ed|es|ing)?|finish(ed|es|ing)?|strengthen(ed|s|ing)?|stronger|firm(er|ly)?|mend(ed|s|ing)?|repair(ed|s|ing)?|fix(ed|es|ing)?|tight(er|ly|en)?|across|cross ?bars?|top bar|side by side|weave|woven|closed?|closing|secured?|fasten(ed|s)?|join(ed|s)?|reinforced?)\b/i
+/** "Two tables", "a small table for my guests", "a bench on the other side of the fire": he wants one more of them. */
+const oneMore = (idea: string, name: string) => { const last = name.toLowerCase().split(' ').at(-1)!; return new RegExp(`\\b(two|three|four|some|more|\\d+) ([\\w-]+ ){0,2}${last}s?\\b|\\b(small(er)?|little|bigger|larger|extra|other) ([\\w-]+ )?${last}\\b|\\b${last}s\\b|\\bother (side|end) of (the|my)\\b`, 'i').test(idea) }
+const MAKES = /^(make|build|craft|create|construct|form|shape|assemble)$/i
 const SEEKS = /^(to )?(i )?(dig|find|look|search|get|open|loosen|turn|scratch|reach)\b/i // he digs for something, and makes nothing
 const BY = /^(beside|by|near|under|next to|in front of) /i // the ground there, and not the thing itself
 const THIN = ' It is thin, and you feel the ground through it.' // a bed that is only begun
@@ -128,7 +134,7 @@ export class Trying {
 
   constructor(body: Body, skill: (k: Skill) => number, practised: (k: Skill, what?: string, much?: number) => void, dir: string, taken: (name: string) => boolean) {
     this.#b = body; this.#skill = skill; this.#practised = practised
-    this.play = new Playing(body, { have: () => this.have(), use: u => this.#use(u), old: k => Math.max(0, ...this.#batches(k).map(b => b.old)), skill, practised })
+    this.play = new Playing(body, { have: () => this.have(), use: u => this.#use(u), old: k => Math.max(0, ...this.#batches(k).map(b => b.old)), skill, practised, cone: t => this.branches(t, ' cone') >= CUTS, coned: t => this.#cutAt(t, ' cone', CUTS) })
     this.own = new Owns({
       body, use: h => this.#use(h), lay: (k, n) => this.#lay(k, n), goals: () => this.#goals(), skill: () => skill('crafting'), taken: n => taken(n) || !!this.#at(n), do: (act, hours, then) => this.#do(act, hours, then), fail: (act, says) => this.#fail(act, says), noFire: () => this.noFire(),
       again: (t, what, worn) => { this.#lent = { what, worn }; try { return this.attempt(t) } finally { this.#lent = undefined } },
@@ -265,18 +271,28 @@ export class Trying {
   }
   /** With his drive: what he names for a try and does not have, but what lies or grows within reach. He takes it first, as "gather" does, and the time for it goes to the work. When something else that he names is not here, he takes nothing. */
   #fetch(t: Try): { t: Try; took?: { all: string[]; ms: number } } | string {
-    const s = this.#s, now = this.#now, all = this.have(), act = actOf(t.action, t.idea ?? '', all), none = { t }
+    const s = this.#s, now = this.#now, all = this.have(), idea = t.idea ?? '', none = { t }, lies = (k: string) => (k === 'fish' ? undefined : this.#sources(k)[0])
+    // "Make a hat": what he does follows from what he has then.
+    const then: Have = { ...all }; for (const o of t.things) { const p = parse(o); if (p && !all[p.what] && lies(p.what)) then[p.what] = p.n || 4 }
+    const act = actOf(t.action, idea, then) ?? (MAKES.test(t.action.trim()) && wished(idea)?.sure ? 'tie' : undefined)
     if (!this.#b.grown?.drives || !act || this.#lent || this.#b.heavy() || tooWeak(s, act)) return none
-    const need: { src: Src; n: number }[] = [], wood = (act === 'cut' || act === 'hit') && !!treeNear(s.x, s.z)
-    const lies = (k: string) => (k === 'fish' ? undefined : this.#sources(k)[0]), other = (o: string) => /tree|fire|water|ground/i.test(o) || !!this.own.find(o) || !!this.#thing(o) || !!this.#lies(o)
+    const need: { src: Src; n: number }[] = [], asks = new Map<string, number>(), wood = (act === 'cut' || act === 'hit') && !!treeNear(s.x, s.z)
+    const other = (o: string) => /tree|fire|water|ground|\b(paws?|hands?|claws?|teeth)\b/i.test(o) || !!this.own.find(o) || !!this.#thing(o) || !!this.#lies(o)
     for (const o of t.things) {
-      const p = other(o) ? undefined : parse(o) ?? groupIn(o, k => all[k] || lies(k)), has = p ? all[p.what] ?? 0 : 0
-      if (!p || (wood && ['stick', 'pole', 'log', 'bark'].includes(p.what))) continue
-      const n = (p.n || (has ? 0 : o.toLowerCase().trim().endsWith(stuff(p.what).one) && stuff(p.what).one !== stuff(p.what).many ? 1 : Infinity)) - has, src = n > 0 ? lies(p.what) : undefined
-      if (src && act === 'dig' && (p.what === 'roots' || p.what === 'clay' || src.lie)) return this.gather(plainOf(p.what))
-      if (src) need.push({ src, n }); else if (!has) return none
+      if (other(o)) continue
+      const p = parse(o) ?? groupIn(o, k => all[k] || lies(k)), has = p ? all[p.what] ?? 0 : 0
+      if (!p) return none // nobody knows what that is
+      if ((wood && ['stick', 'pole', 'log', 'bark'].includes(p.what))) continue
+      asks.set(p.what, (asks.get(p.what) ?? 0) + (p.n || (asks.has(p.what) || has ? 0 : o.toLowerCase().trim().endsWith(stuff(p.what).one) && stuff(p.what).one !== stuff(p.what).many ? 1 : Infinity)))
+      if (!has && !lies(p.what)) return none
     }
-    const p = t.on && !other(t.on) && !this.#at(t.on) && t.things.length ? parse(t.on) : undefined, src = p && !all[p.what] && !need.some(o => o.src.what === p.what) ? lies(p.what) : undefined
+    for (const [k, asked] of asks) { // the same stuff named two times is one need
+      const n = asked - (all[k] ?? 0), src = n > 0 ? lies(k) : undefined
+      if (!src) continue
+      if (act === 'dig' && (k === 'roots' || k === 'clay' || src.lie)) return /\b(holes?|pits?|hollow|ditch|trench|channel|beds?|garden|pond|pool|cellar|path|steps?|heap|mound|dam)\b/i.test(idea) ? none : this.gather(plainOf(k), asked < Infinity ? n : undefined)
+      need.push({ src, n })
+    }
+    const p = t.on && !other(t.on) && !this.#at(t.on) && t.things.length ? parse(t.on) : undefined, src = p && !all[p.what] && !asks.has(p.what) ? lies(p.what) : undefined
     if (src && ['stack', 'spread', 'lean'].includes(act) && stuff(src.what).soft && !p!.n) t = { ...t, on: 'ground' } // "on the long grass": it still grows there, and he works on it
     else if (src && ['hit', 'rub', 'tie', 'lean', 'stack', 'spread'].includes(act) && !(wood && ['stick', 'pole', 'log', 'bark'].includes(src.what))) need.push({ src, n: p!.n || 1 })
     let load = this.load, ms = 0
@@ -629,18 +645,18 @@ export class Trying {
   }
 
   #attempt(t: Try): string {
-    const s = this.#s, idea = (t.idea ?? '').trim().replace(TURNED, '') || (/^(roof|thatch|cover)$/i.test(t.action.trim()) ? t.action.trim().toLowerCase() : '')
+    const s = this.#s, idea = (t.idea ?? '').trim() || (/^(roof|thatch|cover)$/i.test(t.action.trim()) ? t.action.trim().toLowerCase() : '')
     const use = /^use$/i.test(t.action.trim())
-    let act = actOf(t.action, idea, this.have())! ?? (use ? actIn(idea, this.have()) : /^(make|build|craft|create|construct|form|shape|assemble)$/i.test(t.action.trim()) && wished(idea)?.sure ? this.#joiner(t.things) : undefined)
+    let act = actOf(t.action, idea, this.have())! ?? (use ? actIn(idea, this.have()) : MAKES.test(t.action.trim()) && wished(idea)?.sure ? this.#joiner(t.things) : undefined)
     if (tooWeak(s, act ?? 'hit')) return NO_STRENGTH
-    const kept = !this.#lent && t.on && act && ['tie', 'lean', 'spread', 'stack', 'weave'].includes(act) && t.things.some(o => this.own.find(o)) ? this.#whole(t.on, act, {}, idea, undefined) : undefined // with a thing of his own he works on it too
+    const kept = !this.#lent && t.on && act && ['tie', 'lean', 'spread', 'stack', 'weave'].includes(act) && t.things.some(o => this.own.find(o)) ? this.#whole(t.on, act, {}, idea, undefined, false, true) : undefined // with a thing of his own he works on it too
     if (kept) return kept
     const own = this.#lent ? undefined : this.own.with({ ...t, idea }, () => this.have(), things => this.#named(things))
     if (own !== undefined) return own
     if (!act) { const says = use ? 'You turn it round in your paws. Nothing comes of it.' : `You do not know how to "${t.action}".`; this.own.failed(t.action, this.#named(t.things, true) as Have, idea, says); return says }
     act = (act === 'throw' || act === 'roll') && this.play.atFire([t.on, t.where].filter(Boolean).join(' ').toLowerCase() || idea.toLowerCase()) ? (t.things.some(o => { const k = parse(o)?.what; return !!k && !!stuff(k).food }) ? 'cook' : 'burn') : NO_PLAY[act] ?? act
     if (this.#b.heavy()) return `Your paws are full. You hold the ${this.#b.heavy()}.`
-    if (['cut', 'dig', 'press', 'rub'].includes(act) && this.#coneIn(t) && t.things.some(o => { const k = parse(o)?.what; return !!k && !!(stuff(k).hard || stuff(k).sharp) })) act = 'hit'
+    if (['cut', 'dig', 'press', 'rub'].includes(act) && this.#coneIn(t) && opens(t) && t.things.some(o => { const k = parse(o)?.what; return !!k && !!(stuff(k).hard || stuff(k).sharp) })) act = 'hit'
     if (act === 'dig' && t.things.length && namesIn(idea).some(o => o.first && o.what === 'digging stick') && t.things.every(o => { const k = parse(o)?.what; return k === 'stick' || k === 'pole' || !!(k && stuff(k).sharp) })) act = 'cut' // he wants to have one, and has only the stick for it
     const cone = this.#cone(t, act)
     if (cone) return cone
@@ -685,7 +701,8 @@ export class Trying {
     if (found) { // a thing that he found: it is nothing to make something of, and what he holds is hard or not
       const hard = blow || Object.keys(have).some(k => stuff(k).hard)
       if (!hard && !under) return `The ${found.name} stays as it is, and nothing comes of it.`
-      if (hard && isClosed(found.id)) { s.items = s.items.filter(i => i !== found); if (s.holding === found.id) s.holding = null; return this.#seeds(act, 0.1, `The ${found.name} breaks into pieces, and small seeds fall out from under its scales.`) }
+      if (hard && isCone(found.id) && opens(t, true)) found = this.#coneIn(t) ?? found // of two cones he takes the closed one
+      if (hard && isClosed(found.id) && opens(t, true)) { s.items = s.items.filter(i => i !== found); if (s.holding === found.id) s.holding = null; return this.#seeds(act, 0.1, `The ${found.name} breaks into pieces, and small seeds fall out from under its scales.`) }
       if (!hard) return this.#fail(act, `You hit the ${found.name} with nothing hard, and it stays as it is.`, {}, 0.05)
       return this.#fail(act, isOpen(found.id) ? `The blow breaks some scales off the ${found.name}. No seeds are under them. ${FELL(found.id)}` : `The blow knocks on the ${found.name}. It stays whole, and nothing comes out of it.`, {}, 0.1)
     }
@@ -717,21 +734,20 @@ export class Trying {
 
   /** A pine cone that he does not hit. One from a tree is closed, and dry warm air opens it. The one from his first day was open already. */
   #cone(t: Try, act: Action): string | undefined {
-    const s = this.#s, now = this.#now, item = this.#coneIn(t), words = `${t.on ?? ''} ${t.where ?? ''} ${t.idea ?? ''}`.toLowerCase()
-    if (!item || t.things.some(o => parse(o)?.what && !stuff(parse(o)!.what).tool) || !['dry', 'hang', 'spread', 'cook', 'burn', 'press', 'rub', 'dig'].includes(act) || (act === 'dig' && !/^open/i.test(t.action.trim()))) return
+    const s = this.#s, now = this.#now, item = this.#coneIn(t)
+    if (!item || !opens(t, act === 'dry' || act === 'cook') || t.things.some(o => parse(o)?.what && !stuff(parse(o)!.what).tool) || !['dry', 'hang', 'spread', 'cook', 'burn', 'press', 'rub', 'dig'].includes(act) || (act === 'dig' && !/^open/i.test(t.action.trim()))) return
     if (isOpen(item.id)) return this.#fail(act, `The scales of the ${item.name} are open and dry. No seeds are under them. ${FELL(item.id)}`, {}, 0.05)
     const fire = s.fires.some(f => f.until > now && this.#near(f) < 2), hot = act === 'cook' || act === 'burn'
     if (hot && !fire) return this.#fail(act, this.noFire(), {}, 0.05)
     if (['press', 'rub', 'dig'].includes(act)) return this.#fail(act, `The scales of the ${item.name} are closed and hard. They do not open between your paws.`, {}, 0.05)
-    if (act === 'spread' && !/\b(dry|dries|sun|fire|warm|open|opens)\b/.test(words)) return
     if (!fire && wetness(now, s) * exposure(s.built, s.x, s.z).rain > 0.1) return this.#fail(act, `The rain falls on the ${item.name}, and its scales stay closed.`, {}, 0.2)
     if (!fire && !isLight(now, s)) return this.#fail(act, 'The night air is cool and damp. It stays as it is.', {}, 0.2)
     const id = opened_(item.id)
     s.items = s.items.map(i => (i === item ? { ...i, id } : i)); if (s.holding === item.id) s.holding = id
     return this.#seeds(act, fire ? AIR.smoke : AIR.sun, `The ${item.name} gets dry and warm ${fire ? 'near the fire' : 'in the air'}. Its scales open one after the other, and small seeds fall out.`)
   }
-  #coneIn(t: Try) { const n = [...t.things, t.on ?? ''].find(o => /\bcone$/i.test(o.trim())), item = n ? this.#lies(n) : undefined; return item && isCone(item.id) ? item : undefined }
-  #seeds(act: Action, hours: number, says: string): string { this.#do(act, hours, { good: { seeds: 1 }, event: 'Got seeds out of a pine cone', skill: 'crafting', much: 0.02 }); return `${says} ${this.#gets({ seeds: 1 })}` }
+  #coneIn(t: Try) { const n = [...t.things, t.on ?? ''].find(o => /\bcone$/i.test(o.trim())), item = n ? this.#lies(n) : undefined; return item && isCone(item.id) ? (isClosed(item.id) ? item : this.#s.items.find(i => isClosed(i.id) && (this.#s.holding === i.id || this.#near(i) < REACH)) ?? item) : undefined }
+  #seeds(act: Action, hours: number, says: string): string { this.#do(act, hours, { good: { nuts: 1 }, event: 'Got seeds out of a pine cone', skill: 'crafting', much: 0.02 }); return `${says} They are hard and pale, like small nuts, and they smell like food. ${this.#gets({ nuts: 1 })}` } // food, and nothing for his garden: a pine is no carrot
 
   /** "Make a hat": what his paws do then follows from what he takes. */
   #joiner(things: string[]): Action | undefined {
@@ -746,12 +762,16 @@ export class Trying {
   }
 
   /** His idea is about this thing: it has its name, no other thing's name comes first, and it is no second one. "Bind the sticks of the rack so that it holds fish to dry." */
-  #says(b: Built, idea: string, have: Have): boolean { return !another(idea) && ` ${idea.toLowerCase()} `.includes(` ${called(b).toLowerCase().split(' ').at(-1)}`) && namesIn(idea).every(o => !o.first || have[o.what] || o.what === b.what || (o.what === 'shelf' && b.what === 'drying rack')) }
+  #says(b: Built, idea: string, have: Have): boolean { return !another(idea) && !oneMore(idea, called(b)) && ` ${idea.toLowerCase()} `.includes(` ${called(b).toLowerCase().split(' ').at(-1)}`) && namesIn(idea).every(o => !o.first || have[o.what] || o.what === b.what || (o.what === 'shelf' && b.what === 'drying rack')) }
   /** The same with one that is done: it is mended, or he sees that it is whole. Else he would begin a second one without a wish for it. */
-  #whole(on: string, act: Action, have: Have, idea: string, what: FormName | undefined, guess = false): string | undefined {
+  #whole(on: string, act: Action, have: Have, idea: string, what: FormName | undefined, guess = false, own = false): string | undefined {
     const b = this.#thing(on, b => b.left <= 0 && !isOwn(b) && !b.site && b.what in FORMS && !['fence', 'figure', 'sign', 'garden bed', 'latrine', 'bed of leaves'].includes(b.what))
     if (!b || BY.test(on) || !form(b.what as FormName).by.includes(act) || (what && what !== b.what && !(b.what === 'drying rack' && (guess || what === 'shelf'))) || !this.#says(b, idea, have) || /\b(longer|larger|bigger|wider|higher)\b/i.test(idea) || this.#aside(b, `${on}, ${idea}`)) return
-    return b.wear > 0.1 ? this.goOn(called(b)) : this.#fail(act, `The ${called(b)} is whole. More does not make it firmer, and you keep it.`, {}, 0.05)
+    // What he only puts on it or in it, and what is no part of such a thing, is not for this.
+    const roles = Object.values(form(b.what as FormName).roles).filter(r => !r.stays), parts = Object.keys(have).filter(k => roles.some(r => r.is(stuff(k)) > 0))
+    if (!WORK_ON.test(idea) || (!own && (!parts.length || Object.keys(have).some(k => stuff(k).food)))) return
+    if (b.wear > 0.1 && !own) return this.goOn(called(b), STRETCH, have)
+    return this.#fail(act, b.wear > 0.1 ? `The ${called(b)} is worn, and this does not mend it.` : `The ${called(b)} is whole. More does not make it firmer, and you keep it.`, {}, 0.05)
   }
 
   #aside(b: Built, words: string): boolean { return aside(words, [called(b), b.what, LOOKS[b.what as FormName] ?? '', ...(b.what === 'bed of leaves' ? BED : [])]) }
@@ -968,7 +988,7 @@ export class Trying {
   /** One kind of part is not there at all: what happens then, which kind it is, and if it lies beside him. */
   #without(what: FormName, role: string, have: Have): string {
     const r = form(what).roles[role]!, spent = Object.keys(have).find(k => r.is(stuff(k)) > 0), here = Object.keys(this.have()).find(k => !have[k] && r.is(stuff(k)) > 0)
-    if ((role === 'head' || role === 'point') && Object.keys(have).some(k => (stuff(k).sharp ?? 0) >= 1)) return 'What you hold has a sharp edge already. On the wood it turns and slips, and you take it off again.'
+    if ((role === 'head' || role === 'point') && Object.keys(have).some(k => (stuff(k).sharp ?? 0) >= 1)) return `What you hold has a sharp edge already. On the wood it turns and slips, and you take it off again. ${noneOf(takes(what, role))}`
     return `${this.#grains(have) ? 'It runs through your claws. Nothing of it holds on to the rest.' : r.miss}${role === 'hammer' ? '' : spent ? ` All the ${plainOf(spent)} went into other parts of it.` : ` ${noneOf(takes(what, role))}`}${here ? ` The ${plainOf(here)} beside you ${isAre(plainOf(here)) === 'are' ? 'were' : 'was'} not used.` : ''}`.trim()
   }
   /** Something for the paws. */
@@ -1119,7 +1139,7 @@ export class Trying {
   }
 
   /** Goes on with work, or mends what the weather has worn. */
-  goOn(name = '', hours = STRETCH): string {
+  goOn(name = '', hours = STRETCH, only?: Have): string {
     const s = this.#s
     if (tooWeak(s, 'build')) return NO_STRENGTH
     if (this.#b.heavy()) return `Your paws are full. You hold the ${this.#b.heavy()}.`
@@ -1133,7 +1153,7 @@ export class Trying {
       return `${name ? `There is no "${name.slice(0, 40)}" beside you.` : 'There is no work beside you that is not done.'}${other ? ` ${this.#standsAt(other)}` : there ? ` The ${called(there)} is ${howFar(this.#near(there))}, ${sideOf(s, there.x, there.z)}.` : ''}`
     }
     if (b.what === 'mailbox') return 'There is nothing to do on it.'
-    const f = form(b.what), all = this.have(), same = Object.fromEntries(Object.values(b.mix).filter(m => m.of && all[m.of]).map(m => [m.of, all[m.of]!]))
+    const f = form(b.what), all = only ?? this.have(), same = Object.fromEntries(Object.values(b.mix).filter(m => m.of && all[m.of]).map(m => [m.of, all[m.of]!]))
     if (b.left > 0) {
       const { mix, used } = fill(f, same, b.mix)
       this.#use(used)

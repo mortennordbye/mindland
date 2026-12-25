@@ -146,7 +146,7 @@ test('strong rain takes a dam once, he hears of it once, and what is left lies a
   let wet = d!.at + 9 * HOUR; while (play.breaks(d!, wet, s()) < 0.02) wet += HOUR / 4
   // Look at it again and again in the same hour of rain. The clock of the world itself never goes back.
   s().activity = { kind: 'idle' }; Object.assign(s(), { x: BANK[0], z: BANK[1] })
-  let clock = wet; const nothing = () => {}, eye = new Playing({ get state() { return s() }, now: () => clock, changed: nothing, heavy: () => '', blocked: () => false, face: nothing, start: nothing, proud: nothing, touch: nothing, enjoy: nothing } as unknown as Body, { have: () => ({}), use: nothing, old: () => 0, skill: () => 0, practised: nothing })
+  let clock = wet; const nothing = () => {}, eye = new Playing({ get state() { return s() }, now: () => clock, changed: nothing, heavy: () => '', blocked: () => false, face: nothing, start: nothing, proud: nothing, touch: nothing, enjoy: nothing } as unknown as Body, { have: () => ({}), use: nothing, old: () => 0, skill: () => 0, practised: nothing, cone: () => true, coned: nothing })
   for (let i = 0; i < 900 && !s().play!.dams[0]!.broke; i++) { clock = wet - HOUR + i; eye.tick(); clock = wet + i; eye.tick() }
   assert(s().play!.dams[0]!.broke && s().play!.dams[0]!.saw && s().news.some(n => /the water breaks through your dam/.test(n)))
   assert(s().heaps.some(h => h.has.stone && Math.hypot(h.x - d!.x, h.z - d!.z) < 4), 'a part of its stones lies at the bank')

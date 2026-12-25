@@ -43,8 +43,8 @@ const START: Record<string, string> = {
 export const THREADS = { red: 0xb52b2b, blue: 0x2f5fa8, green: 0x3f7d3a, yellow: 0xe0b030, white: 0xf4f0e6, black: 0x26221f, brown: 0x7a5638, grey: 0x8c8a86, orange: 0xdd7a2c, purple: 0x7d4f94 }
 const COLOURS = Object.keys(THREADS) as (keyof typeof THREADS)[], KNOTS = ['one knot', 'two knots', 'three knots']
 export const LATE = FINDS.length * COLOURS.length * KNOTS.length
-/** A pine cone that fell from a tree is closed, with its seeds in it, and has a number of its own. A zero before the number says that it opened. The first one lay open from the beginning. */
-export const isCone = (id: string) => /^cone\d*$/.test(id), isClosed = (id: string) => /^cone[1-9]\d*$/.test(id), isOpen = (id: string) => isCone(id) && !isClosed(id), opened = (id: string) => id.replace(/^cone/, 'cone0')
+/** A pine cone that fell from a tree is closed, with its seeds in it: a zero stands before its number, and goes when it opens. The first one, and all from before 26 December 2026, were open from the beginning. */
+export const isCone = (id: string) => /^cone\d*$/.test(id), isClosed = (id: string) => /^cone0\d+$/.test(id), isOpen = (id: string) => isCone(id) && !isClosed(id), opened = (id: string) => id.replace(/^cone0/, 'cone')
 export function lateFind(n: number): Find {
   const f = FINDS[n % FINDS.length]!, rest = Math.floor(n / FINDS.length), colour = COLOURS[rest % COLOURS.length]!, knots = KNOTS[Math.floor(rest / COLOURS.length) % KNOTS.length]!
   return { ...f, id: `${f.id}~${n}`, name: `${f.name} with ${/^[aeiou]/.test(colour) ? 'an' : 'a'} ${colour} thread`, text: `${f.text} ${/^[aeiou]/.test(colour) ? 'An' : 'A'} ${colour} thread is tied round it, with ${knots}.` }

@@ -25,7 +25,7 @@ const PURPOSE = /\bto (hang|dry)\b|\b(for|from) (hanging|drying)\b|\b(hanging|dr
 const WORKS = /\b(clos(e|es|ed|ing)|gaps?|holes?|bind(s|ing)?|bound|together|join(s|ed|ing)?|lash|secure|hold(s|ing)?|mend(s|ing)?|cover(s|ed|ing)?|repair(s|ing)?|fix(es|ing)?|patch|fasten|stronger|firmer|tighter|strengthen|curtain|knots|ladder|stays?(?! dry)|fly away|wraps?|open side|door|opening|entrance|blow(s|ing)?|(wind|storm) \w* ?\w* ?(takes?|tears?|pulls?))\b/
 /** Work on the rack itself, and nothing that he hangs up there. */
 const ON_RACK = /\b(across|cross ?bars?|top bar|lash(ed|es|ing)?|finish(ed|es)?|side by side|woven?|weave|stronger|firm(ly)?)\b/i
-const ONE_MORE = /\b(a|the|my) (second|third|new|bigger|larger|better) (\w+ )?rack\b|\b(another|one more) (\w+ )?rack\b/i
+const ONE_MORE = /\b(a|the|my) (second|third|new|bigger|larger|better) (\w+ )?rack\b|\b(another|one more) (\w+ )?rack\b|\b(two|three|more) (\w+ )?racks\b/i
 /** The ground there, and not the thing itself. */
 const SIDE = /^\s*(beside|by|near|close to|under|next to|in front of|behind)\b/i, NEAR_IT = /\b(beside|by|near|close to|under|next to|in front of|behind) (the |my |a )?(drying )?(rack|line)\b/gi
 const OTHER_LID = /\blid (for|on|over|to) (the |my |a )?(\w+ )?(pot|basket|box|jar|bowl|storehouse|store)\b/i
@@ -66,7 +66,7 @@ export class Stores {
     if (!b) return
     // The rack that is only in his idea says where he works ("wood for a fire beside the rack"), when nothing that he took can hang there.
     // And grass that binds the sticks of the rack is work on it, and does not hang there to dry.
-    return (b !== said && b === named && !Object.keys(goods).some(hangs)) || (!Object.keys(have).some(k => driesUp(k) || stuff(k).food) && (b.what === 'drying rack' ? act !== 'hang' && act !== 'dry' && (ON_RACK.test(idea) || WORKS.test(idea.toLowerCase()) || (act === 'tie' && !Object.keys(goods).some(hangs))) : act === 'tie' && WORKS.test(idea.toLowerCase()) && Object.keys(have).some(k => (stuff(k).bend ?? 0) > 0))) ? undefined : this.#hang(b, goods)
+    return (b !== said && b === named && !Object.keys(goods).some(hangs)) || (!Object.keys(have).some(k => driesUp(k) || stuff(k).food) && (b.what === 'drying rack' ? act !== 'hang' && act !== 'dry' && (ON_RACK.test(idea) || WORKS.test(idea.toLowerCase())) && (act === 'tie' || act === 'weave' || !Object.keys(goods).every(hangs)) : act === 'tie' && WORKS.test(idea.toLowerCase()) && Object.keys(have).some(k => (stuff(k).bend ?? 0) > 0))) ? undefined : this.#hang(b, goods)
   }
   #hanging(name: string) { return name.trim() ? this.#p.thing(name, b => hangsOn(b) && b.left <= 0) : undefined }
 
