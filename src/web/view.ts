@@ -394,20 +394,23 @@ function bars(n: Needs) {
   })
 }
 
+/** Writes only what is new. This runs in each picture, and else the browser lays out the whole page each time. */
+const put = (el: Element, text: string) => { if (el.textContent !== text) el.textContent = text }
+
 function dayBar(life: State, now: number) {
-  const h = hourOf(now), bright = isLight(now, life), l = lightHours(now, life), band = lightOf(now, life)
+  const h = hourOf(now), bright = isLight(now, life), l = lightHours(now, life), band = lightOf(now, life), orb = $('orb'), at = `${Math.round((h / 24) * 1000) / 10}%`
   if ($('band').dataset.band !== band) { $('band').dataset.band = band; $('band').style.background = band }
-  $('clock').textContent = clockTime(now)
-  $('day').textContent = now < life.born ? 'Before his first morning' : `Day ${dayNumber(life.born, now)}, ${partOfDay(now)}`
-  $('next').firstElementChild!.textContent = `${bright ? 'Dark' : 'Light'} in ${left(until(bright ? l.to : l.from, now))}`
-  $('orb').className = bright ? '' : 'moon'
-  $('orb').style.left = `${(h / 24) * 100}%`
+  put($('clock'), clockTime(now))
+  put($('day'), now < life.born ? 'Before his first morning' : `Day ${dayNumber(life.born, now)}, ${partOfDay(now)}`)
+  put($('next').firstElementChild!, `${bright ? 'Dark' : 'Light'} in ${left(until(bright ? l.to : l.from, now))}`)
+  if (orb.className !== (bright ? '' : 'moon')) orb.className = bright ? '' : 'moon'
+  if (orb.style.left !== at) orb.style.left = at
 }
 
 function bubble(v: View, now: number, at: THREE.Vector3, rate = 1) {
   const s = v.state.said, el = $('bubble')
   const show = !!s && now - s.at < Math.max(20000, s.text.length * 120) * Math.min(rate, 12) && now >= s.at && at.z < 1
-  el.hidden = !show
+  if (el.hidden === show) el.hidden = !show
   if (!show) return
   const text = s.song ? `\u266a ${s.text} \u266a` : s.text
   if (el.textContent !== text) { el.textContent = text; el.style.fontStyle = s.song ? 'italic' : '' }
