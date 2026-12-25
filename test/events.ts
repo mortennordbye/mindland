@@ -9,7 +9,7 @@ export const SHOWN = [
   'Drew a picture', 'Dried a pot', 'Dried his fur', 'Dried …', 'Dug a hole', 'Dug a hole near the water', 'Dug something out of a low mound', 'Dug up the nuts of the squirrel',
   'Found something between feathers', 'Found something in a small den', 'Found something in an old box', 'Found something under a marked stone',
   'Found the … again that the water took|Found the boat again that the water took', 'Found …|Found an iron key', 'Found … in a leaf', 'Gave food to the …', 'Gave food to …',
-  'Got an axe head out of an old stump', 'Hung a drawing on the wall: …', 'Hung … …|Hung 3 fish on the line', 'Knocked on a standing stone, and it rang', 'Laid down …', 'Laid earth round the fire',
+  'Got an axe head out of an old stump', 'Got seeds out of a pine cone', 'Hung a drawing on the wall: …', 'Hung … …|Hung 3 fish on the line', 'Knocked on a standing stone, and it rang', 'Laid down …', 'Laid earth round the fire',
   'Laid the …|Laid the path of flat stones', 'Laid … across the beams|Laid 3 poles across the beams', 'Left a text open on the table', 'Left the print of a paw on a rock wall',
   'Let a small boat of bark go with the water', 'Made a fire', 'Made the …', 'Made …', 'Mended the …', 'Mended …', 'Opened an old box with a key', 'Opened an old well',
   'Opened the ground a little', 'Picked up the …', 'Planted seeds', 'Played on a wooden flute', 'Pushed his tower of stones over', 'Put a letter in the mailbox',

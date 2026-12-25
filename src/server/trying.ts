@@ -1,3 +1,4 @@
+import { isClosed, isCone, isOpen, opened as opened_ } from '../shared/finds.ts'
 import { quench } from './hand.ts'
 import { Digging } from './digging.ts'
 import { connected, waterNear, type Pt } from '../shared/land.ts'
@@ -51,6 +52,7 @@ export type Try = { action: string; things: string[]; on?: string; where?: strin
 const OPEN_SIDE = ' One side is open. You go in and out there.'
 const PAST: Record<Action, string> = { tie: 'tied', stack: 'stacked', lean: 'leaned together', hit: 'hit', cut: 'cut', dig: 'dug', weave: 'woven', spread: 'spread out', press: 'pressed', rub: 'rubbed', burn: 'put to the fire', hang: 'hung up', dry: 'dried', cook: 'cooked', plant: 'put into the earth', throw: 'thrown', float: 'laid on the water', roll: 'rolled', blow: 'blown into' }
 const CUTS = 4, TREE_BACK = 30, BARK_BACK = 40 // how often one tree gives wood, and his days until it can give all of it again
+const FELL = (cone: string) => (cone === 'cone' ? 'They fell out long ago.' : 'They fell out when it opened.') // the first one lay there open
 /** A tree by its place, because trees have no number. */
 type Cut = '' | ' bark' | ' dead' // what came off a tree: living branches, bark, or dead branches that his paws break
 const placeOf = (t: { x: number; z: number }, bark: Cut) => `${t.x.toFixed(1)},${t.z.toFixed(1)}${bark}`
@@ -592,6 +594,9 @@ export class Trying {
     if (!act) { const says = use ? 'You turn it round in your paws. Nothing comes of it.' : `You do not know how to "${t.action}".`; this.own.failed(t.action, this.#named(t.things, true) as Have, idea, says); return says }
     act = (act === 'throw' || act === 'roll') && this.play.atFire([t.on, t.where].filter(Boolean).join(' ').toLowerCase() || idea.toLowerCase()) ? (t.things.some(o => { const k = parse(o)?.what; return !!k && !!stuff(k).food }) ? 'cook' : 'burn') : NO_PLAY[act] ?? act
     if (this.#b.heavy()) return `Your paws are full. You hold the ${this.#b.heavy()}.`
+    if (['cut', 'dig', 'press', 'rub'].includes(act) && this.#coneIn(t) && t.things.some(o => { const k = parse(o)?.what; return !!k && !!(stuff(k).hard || stuff(k).sharp) })) act = 'hit'
+    const cone = this.#cone(t, act)
+    if (cone) return cone
     const all = this.have(), have: Have = {}
     const open = new Set<string>() // what he named without a number
     let on = [t.on, t.where].filter(Boolean).join(' ').toLowerCase()
@@ -633,8 +638,9 @@ export class Trying {
     if (found) { // a thing that he found: it is nothing to make something of, and what he holds is hard or not
       const hard = blow || Object.keys(have).some(k => stuff(k).hard)
       if (!hard && !under) return `The ${found.name} stays as it is, and nothing comes of it.`
+      if (hard && isClosed(found.id)) { s.items = s.items.filter(i => i !== found); if (s.holding === found.id) s.holding = null; return this.#seeds(act, 0.1, `The ${found.name} breaks into pieces, and small seeds fall out from under its scales.`) }
       if (!hard) return this.#fail(act, `You hit the ${found.name} with nothing hard, and it stays as it is.`, {}, 0.05)
-      return this.#fail(act, found.id === 'cone' ? `The blow breaks some scales off the ${found.name}. No seeds are under them. They fell out long ago.` : `The blow knocks on the ${found.name}. It stays whole, and nothing comes out of it.`, {}, 0.1)
+      return this.#fail(act, isOpen(found.id) ? `The blow breaks some scales off the ${found.name}. No seeds are under them. ${FELL(found.id)}` : `The blow knocks on the ${found.name}. It stays whole, and nothing comes out of it.`, {}, 0.1)
     }
     const worn = this.clothes.attempt(act, have, on, idea)
     if (worn !== undefined) return worn
@@ -660,6 +666,23 @@ export class Trying {
     return f.good ? this.#good(what, act, have) : this.#build(what, act, have, on, idea)
   }
 
+  /** A pine cone that he does not hit. One from a tree is closed, and dry warm air opens it. The one from his first day was open already. */
+  #cone(t: Try, act: Action): string | undefined {
+    const s = this.#s, now = this.#now, item = this.#coneIn(t), words = `${t.on ?? ''} ${t.where ?? ''} ${t.idea ?? ''}`.toLowerCase()
+    if (!item || t.things.some(o => parse(o)?.what && !stuff(parse(o)!.what).tool) || !['dry', 'hang', 'spread', 'cook', 'burn', 'press', 'rub', 'dig'].includes(act) || (act === 'dig' && !/^open/i.test(t.action.trim()))) return
+    if (isOpen(item.id)) return this.#fail(act, `The scales of the ${item.name} are open and dry. No seeds are under them. ${FELL(item.id)}`, {}, 0.05)
+    const fire = s.fires.some(f => f.until > now && this.#near(f) < 2), hot = act === 'cook' || act === 'burn'
+    if (hot && !fire) return this.#fail(act, this.noFire(), {}, 0.05)
+    if (['press', 'rub', 'dig'].includes(act)) return this.#fail(act, `The scales of the ${item.name} are closed and hard. They do not open between your paws.`, {}, 0.05)
+    if (act === 'spread' && !/\b(dry|dries|sun|fire|warm|open|opens)\b/.test(words)) return
+    if (!fire && wetness(now, s) * exposure(s.built, s.x, s.z).rain > 0.1) return this.#fail(act, `The rain falls on the ${item.name}, and its scales stay closed.`, {}, 0.2)
+    if (!fire && !isLight(now, s)) return this.#fail(act, 'The night air is cool and damp. It stays as it is.', {}, 0.2)
+    const id = opened_(item.id)
+    s.items = s.items.map(i => (i === item ? { ...i, id } : i)); if (s.holding === item.id) s.holding = id
+    return this.#seeds(act, fire ? AIR.smoke : AIR.sun, `The ${item.name} gets dry and warm ${fire ? 'near the fire' : 'in the air'}. Its scales open one after the other, and small seeds fall out.`)
+  }
+  #coneIn(t: Try) { const n = [...t.things, t.on ?? ''].find(o => /\bcone$/i.test(o.trim())), item = n ? this.#lies(n) : undefined; return item && isCone(item.id) ? item : undefined }
+  #seeds(act: Action, hours: number, says: string): string { this.#do(act, hours, { good: { seeds: 1 }, event: 'Got seeds out of a pine cone', skill: 'crafting', much: 0.02 }); return `${says} ${this.#gets({ seeds: 1 })}` }
   /** He works on a thing that he began, and calls it by its name: "weave the grass on the mat". The same act and stuff could become something else, but this is what he means. */
   #begun(on: string, act: Action, have: Have, idea: string): FormName | undefined {
     const b = this.#thing(on, b => b.left > 0 && !isOwn(b) && !b.site && b.what in FORMS), f = b && form(b.what as FormName)
