@@ -7,7 +7,7 @@ import { clockTime, dayNumber, HOUR } from './clock.ts'
 import { SEASONS, YEAR } from './seasons.ts'
 
 /** One thing that happened. from: when he began with it. x, z: where. k: how good it is for a story, 0 to 100. n: how often, or how far. */
-export type Big = { key: string; at: number; from: number; x: number; z: number; k: number; of?: string; n?: number; won?: true }
+export type Big = { key: string; at: number; from: number; x: number; z: number; k: number; of?: string; n?: number; won?: true; thing?: string; size?: number } // thing: what he built, by its name in the record, and a part of a home by the name of the home. size: how much ground it takes
 export type Spot = { at: number; x: number; z: number }
 /** What one of his days was, or a part of it. Short, because the story of a year reads 96 of them. */
 export type Facts = {
@@ -18,7 +18,7 @@ export type Facts = {
   far: { m: number; name: string } // how far from his home, and what is there
   did: Record<string, number>; ate: Record<string, number>; mended: Record<string, number>; tried?: Record<string, number>; spots: Record<string, number> // tried: what did not work, when that is known. spots: hours awake near each place
   gone: string[]; firsts: string[]; hog: string | null; step: 'young' | 'grown' | 'old'
-  big: Big[]; said: { at: number; text: string }[]; drew: number[]; view: Spot | null
+  big: Big[]; said: { at: number; text: string }[]; drew: number[]; view: Spot | null; there?: string[] // there: the things and homes that stand at the end of it
 }
 export const OF = ['day', 'away', 'season', 'year'] as const
 export type Of = (typeof OF)[number]
@@ -64,7 +64,7 @@ export function asFar(m: number, pick: (l: string[]) => string = l => l[0]!): st
 
 // ---- the days together
 
-type Sum = Omit<Facts, 'v' | 'd' | 'from' | 'to' | 'day' | 'age' | 'view'>
+type Sum = Omit<Facts, 'v' | 'd' | 'from' | 'to' | 'day' | 'age' | 'view' | 'there'>
 export function together(days: Facts[]): Sum {
   const z: Sum = { hours: { seen: 0, asleep: 0, rain: 0, wet: 0, snow: 0, hog: 0 }, cold: 99, walked: 0, happy: 0, stands: 0, made: 0, voices: 0, far: { m: 0, name: '' }, did: {}, ate: {}, mended: {}, tried: {}, spots: {}, gone: [], firsts: [], hog: null, step: 'young', big: [], said: [], drew: [] }
   let seen = 0
@@ -183,12 +183,16 @@ export const seasonNo = (f: Pick<Facts, 'age'>) => Math.floor(f.age / (YEAR / 4)
 export const numberOf = (of: 'day' | 'season' | 'year') => (f: Pick<Facts, 'day' | 'age'>) => (of === 'day' ? f.day : of === 'season' ? seasonNo(f) : yearNo(f))
 export const yearNo = (f: Pick<Facts, 'age'>) => Math.floor(f.age / YEAR)
 
-/** The best ones, in the order of time. Not five times the same kind, and not all from the first days. */
-export function bestOf(all: Big[], most: number, least = 0): Big[] {
-  const good = all.filter(b => b.k >= least), a = Math.min(...good.map(b => b.at)), long = Math.max(...good.map(b => b.at)) - a || 1, part = (b: Big) => Math.min(most - 1, Math.floor(((b.at - a) / long) * most)), out: Big[] = []
-  const worth = (b: Big) => b.k - out.reduce((n, o) => n + (o.key === b.key ? 36 : 0) + (part(o) === part(b) ? 14 : 0) + (Math.abs(o.at - b.at) < HOUR / 4 ? 1000 : 0), 0)
+/** What a moment is about: a first time by what he did, such as built, made or saw. */
+export const about = (b: Big) => (b.key === 'first' ? /^\w+/.exec(b.of ?? '')?.[0] ?? b.key : b.key)
+/** The largest thing that is new and still stands, and of two as large the newest. */
+export const largestNew = (all: Big[], there: readonly string[] = []): Big | undefined => all.filter(b => b.thing && there.includes(b.thing)).sort((a, b) => b.size! - a.size! || b.at - a.at)[0]
+/** The best ones, in the order of time. Not five times the same kind, and not all from the first days. sure: this one is always there. */
+export function bestOf(all: Big[], most: number, least = 0, sure?: Big): Big[] {
+  const good = all.filter(b => b.k >= least), a = Math.min(...good.map(b => b.at)), long = Math.max(...good.map(b => b.at)) - a || 1, part = (b: Big) => Math.min(most - 1, Math.floor(((b.at - a) / long) * most)), out: Big[] = sure ? [sure] : []
+  const worth = (b: Big) => b.k - out.reduce((n, o) => n + (about(o) === about(b) ? 36 : 0) + (part(o) === part(b) ? 14 : 0) + (Math.abs(o.at - b.at) < HOUR / 4 ? 1000 : 0), 0)
   while (out.length < most) {
-    const b = good.filter(b => !out.includes(b)).map(b => ({ b, w: worth(b) })).sort((p, q) => q.w - p.w || p.b.at - q.b.at)[0]
+    const b = good.filter(b => !out.includes(b)).map(b => ({ b, w: worth(b) })).sort((p, q) => q.w - p.w || q.b.at - p.b.at)[0]
     if (!b || b.w < 0) break
     out.push(b.b)
   }
@@ -208,8 +212,8 @@ export function tell(o: Told): Story {
   const long = o.of === 'season' || o.of === 'year', was = o.before?.length ? together(o.before) : null, n = days.length, over = !!s.did.end, sad = over || !!s.did.back
   const season = SEASONS[seasonNo(first) % 4]!, dayName = (b: { at: number }) => `Day ${dayNumber(o.born, b.at)}, ${clockTime(b.at)}`
   const span = first.day === last.day ? `Day ${first.day}` : `Days ${first.day} to ${last.day}`
-  const bigs = bestOf(s.big, o.of === 'day' ? 4 : 5, GOOD), quiet = !long && bigs.filter(b => b.k >= 34).length < 2
-  const top = [...bigs].sort((a, b) => b.k - a.k)[0], word = o.of === 'season' ? season : o.of === 'year' ? 'year' : 'day'
+  const bigs = bestOf(s.big, o.of === 'day' ? 4 : 5, GOOD, largestNew(s.big, last.there)), quiet = !long && bigs.filter(b => b.k >= 34).length < 2
+  const top = [...bigs].sort((a, b) => b.k - a.k || b.at - a.at)[0], word = o.of === 'season' ? season : o.of === 'year' ? 'year' : 'day'
   const theme: Theme = over ? 'night' : o.of === 'season' ? SEASON_THEME[seasonNo(first) % 4]! : o.of === 'year' ? 'fire' : quiet ? 'moss' : DAY_THEME[top?.key ?? ''] ?? pick(['dawn', 'moss', 'water', 'leaf']) as Theme
   const title = long ? titleOf(word, days, o.before) : over ? 'His last day' : quiet ? pick(['A quiet day', 'A slow day', 'Not much. And that is fine.']) : o.of === 'day' ? `The day ${nounOf(top!)}` : o.since === false ? pick(['Life went on', 'One thing after the other']) : pick(['You missed some things', 'He did not wait for you', 'Life went on'])
   const when = o.of === 'season' ? `${up(season)} of year ${yearNo(first) + 1}` : o.of === 'year' ? `Year ${yearNo(first) + 1}` : span
