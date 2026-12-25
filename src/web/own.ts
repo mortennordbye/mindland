@@ -9,6 +9,8 @@ const H = Math.PI / 2, MOST = 9 // of one kind that one can see
 const TIES = new Set(['vine', 'rope']), WISPS = new Set(['grass', 'reed'])
 const lengthOf = (k: string) => (k === 'pole' ? 1.7 : k === 'log' ? 1.1 : k === 'spear' ? 1.27 : k === 'digging stick' ? 0.9 : k === 'board' ? 0.95 : 0.75)
 const isLong = (k: string) => ['stick', 'pole', 'log', 'board', 'spear', 'digging stick', 'stone axe'].includes(k)
+/** How high the cover of an own thing with a roof is. */
+export const topOf = (b: Built) => { const long = Object.entries(partsIn(b)).flatMap(([k, n]) => (isLong(k) ? Array.from({ length: Math.min(MOST, n) }, () => lengthOf(k)) : [])).sort((a, b) => b - a); return Math.min(1.35, 0.85 * (long[Math.min(Math.max(3, Math.min(4, long.length)), long.length) - 1] ?? lengthOf('stick')) + 0.1) }
 const isBroad = (k: string) => !isLong(k) && (!!stuff(k).leafy || k === 'bark') && !stuff(k).food
 
 /**
@@ -27,7 +29,7 @@ export function ownThing(o: Parts, b: Built) {
   const hung = (what: string[], y: number, r: number) => what.forEach((k, i) => { const a = i * 2.4 + kind, l = 0.12 + 0.07 * (i % 3), at: V3 = [Math.cos(a) * r, y, Math.sin(a) * r]; line(at, l); put(k, [at[0], y - l - 0.05, at[2]], [0, a, 0], 0.8) })
 
   if (d.over) { // legs, two bars, and what is broad lies over them
-    const legs = Math.max(3, Math.min(4, long.length)), top = Math.min(1.35, 0.85 * lengthOf(long[Math.min(legs, long.length) - 1] ?? 'stick') + 0.1), wide = 0.42
+    const legs = Math.max(3, Math.min(4, long.length)), top = topOf(b), wide = 0.42
     const foot = (i: number): V3 => { const a = (i / legs) * 6.283 + 0.785; return [Math.cos(a) * wide, 0, Math.sin(a) * wide] }
     for (let i = 0; i < legs; i++) { const [x, , z] = foot(i), k = long[i] ?? 'stick'; o.pole([x * 1.25, -0.2, z * 1.25], [x * 0.95, top, z * 0.95], k === 'log' ? 0.06 : k === 'pole' ? 0.036 : 0.022); band([x * 0.97, top - 0.04, z * 0.97], 0.045) }
     for (let i = 0; i < legs; i++) { const p = foot(i), q = foot((i + 1) % legs); o.pole([p[0], top, p[2]], [q[0], top, q[2]], 0.018) }

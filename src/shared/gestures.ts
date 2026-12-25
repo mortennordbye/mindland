@@ -256,27 +256,30 @@ function choices(s: State, now: number, c: Now): [Act, number][] {
 const BLOCK = 12_500
 const still = (key = 0): Pose => ({ act: null, key, k: 0, arms: 0, to: {}, add: {}, hips: [0, 0, 0], jaw: 0, lids: 0 })
 
+/** How the window shows him: he sits under a low roof, or he lies on his belly. Then he does only what there is room for, and on his belly his paws stay where they are. */
+export type Low = 'sits' | 'lies'
+const TALL = new Set<Act>(['stretch', 'shake', 'flower']), LYING = new Set<Act>(['yawn', 'sniff', 'around', 'sigh', 'hum'])
 /** The small act of this moment, if there is one. */
-function small(s: State, now: number): { pose: Pose; face: boolean } {
+function small(s: State, now: number, lowly?: Low): { pose: Pose; face: boolean } {
   const a = s.activity, none = { pose: still(), face: false }
   if (a.kind !== 'idle' && a.kind !== 'rest') return none
   const from = a.start ?? now - 60_000, sit = sitsAt(s, now), paws = !s.built.some(b => b.held), both = paws && !s.holding
   const run = (act: Act, at: number, id: number, c: Now) => {
     const { long: [min, max], face, run } = ACTS[act], pace = c.low ? 1.3 : c.glad ? 0.9 : 1, long = min + (max - min) * chance(id, 53), q = (now - at) / 1000 / pace
     if (q < 0 || q > long) return none
-    const pose = still(id * 16 + 1)
+    const pose = still(id * 64 + 2 * Object.keys(ACTS).indexOf(act) + (lowly === 'lies' ? 2 : 1)) // when he lies down in the middle of one, another one begins, and the old one goes away softly
     pose.act = act
     run(q, long, c, pose)
     pose.arms = face ? step(0.4, 1, pose.k) : pose.k // the head first, so that no paw goes through it
     return { pose, face: !!face }
   }
-  const now_ = (at: number, id: number): Now => ({ at, seated: a.kind === 'rest' || at > sit, side: !both || chance(id, 54) < 0.5 ? 'L' : 'R', one: paws, both, low: s.mood.level < 42, glad: s.mood.level > 74, r: salt => chance(id, 60 + salt) })
+  const now_ = (at: number, id: number): Now => ({ at, seated: !!lowly || a.kind === 'rest' || at > sit, side: !both || chance(id, 54) < 0.5 ? 'L' : 'R', one: paws && lowly !== 'lies', both: both && lowly !== 'lies', low: s.mood.level < 42, glad: s.mood.level > 74, r: salt => chance(id, 60 + salt) })
   // The first thing after a sleep.
   const woke = s.woke + 3200
-  if (a.kind === 'idle' && s.woke > s.born && Math.abs(from - s.woke) < 2000 && now < woke + 9000) return run('stretch', woke, seed(s.woke), now_(woke, seed(s.woke)))
+  if (a.kind === 'idle' && s.woke > s.born && Math.abs(from - s.woke) < 2000 && now < woke + 9000 && !lowly) return run('stretch', woke, seed(s.woke), now_(woke, seed(s.woke)))
   const n = Math.floor(now / BLOCK), id = n % 1e8, low = s.mood.level < 42
   if (chance(id, 51) > (low ? 0.5 : s.mood.level > 74 ? 0.75 : 0.64)) return none
-  const c = now_(n * BLOCK, id), list = choices(s, now, c)
+  const c = now_(n * BLOCK, id), list = choices(s, now, c).map(([act, k]): [Act, number] => [act, (lowly && TALL.has(act)) || (lowly === 'lies' && !LYING.has(act)) ? 0 : k])
   /** The same act does not come twice in a row. */
   const pick = (id: number, not?: Act) => {
     const some = list.filter(l => l[0] !== not), all = some.reduce((x, l) => x + l[1], 0)
@@ -285,7 +288,7 @@ function small(s: State, now: number): { pose: Pose; face: boolean } {
   }
   const act = pick(id, pick(id - 1)), long = ACTS[act].long[1] * (c.low ? 1.3 : 1) * 1000, at = n * BLOCK + 200 + chance(id, 55) * Math.max(0, BLOCK - long - 400)
   if (at < from + (a.kind === 'rest' ? 3000 : 1600) || (at < sit + 2600 && at + long > sit - 300) || (a.kind === 'rest' && at + long > a.until - 1200)) return none
-  c.at = at; c.seated = a.kind === 'rest' || at > sit
+  c.at = at; c.seated = !!lowly || a.kind === 'rest' || at > sit
   return run(act, at, id, c)
 }
 
@@ -312,7 +315,7 @@ function earAt(s: State, now: number, side: Side, e: { back: number; out: number
 
 const TALKED = 6 * 60_000
 /** Everything the body does by itself at this moment. */
-export function moves(s: State, now: number, me: { x: number; y: number; z: number; heading: number } = poseAt(s, now)): Moves {
+export function moves(s: State, now: number, me: { x: number; y: number; z: number; heading: number; low?: Low } = poseAt(s, now)): Moves {
   const a = s.activity, asleep = a.kind === 'sleep', away = asleep || a.kind === 'toilet', low = clamp((50 - s.mood.level) / 35)
   const said = s.said, heard = s.heard.at(-1) ?? -Infinity, before = s.heard.at(-2) ?? -Infinity
   // A voice: he looks to the window. When he speaks he looks at the one he speaks to.
@@ -344,7 +347,7 @@ export function moves(s: State, now: number, me: { x: number; y: number; z: numb
   }
   const over = Math.max(1, sum), look = { yaw: yaw / over, pitch: pitch / over, k: Math.min(1, most) * (1 - window) }
   if (sum > 0 && sum < 1) { look.yaw = yaw / sum; look.pitch = pitch / sum }
-  const { pose, face } = small(s, now), busy = Math.max(look.k, window)
+  const { pose, face } = small(s, now, me.low), busy = Math.max(look.k, window)
   if (face) { pose.k *= 1 - busy; pose.arms *= 1 - busy; pose.jaw *= 1 - busy; pose.lids *= 1 - busy } // he stops and looks
   const { blink, ...gaze } = gazeAt(s, now), calm = 1 - 0.8 * (pose.add.head ? pose.k : 0) // the eyes do not wander while the head has something to do
   gaze.yaw *= calm; gaze.pitch *= calm
