@@ -262,7 +262,7 @@ export type Line = { kind: 'need' | 'relief' | 'strays' | 'lesson' | 'tomorrow' 
 const STEPS = { notices: 1, presses: 2, hurts: 3, critical: 4 } as const
 const FELT: [string, Omit<Line, 'text' | 'new_'>][] = NEED_KEYS.flatMap(key => [...[FEELS[key].steps, FEELS[key].dull ?? {}].flatMap(o => Object.entries(o).flatMap(([step, all]) => (all as readonly string[]).map(t => [t, { kind: 'need', key, step: STEPS[step as keyof typeof STEPS] }] as [string, Omit<Line, 'text' | 'new_'>]))), ...FEELS[key].eases.map(t => [t, { kind: 'relief', key }] as [string, Omit<Line, 'text' | 'new_'>])])
 /** A sentence with holes as a pattern from its beginning. */
-const holes = (all: readonly string[]) => new RegExp(`^(${all.map(t => t.replace(/[.?]/g, '\\$&').replace(/…|\{\w+\}/g, '.+')).join('|')})`)
+const holes = (all: readonly string[]) => new RegExp(`^(${all.map(t => t.split(/…|\{\w+\}/).map(part => part.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')).join('.+')).join('|')})`)
 const { unsure, burns, left, looked, saw, made, gone } = SAYS, FACTS = (['often', 'times', 'nearer', 'further', 'hour', 'more'] as const).flatMap(k => [...SAYS[k]])
 const SHAPES: [RegExp, Line['kind']][] = [
   [holes(STRAYS), 'strays'], [holes(TOMORROW.flatMap(o => [...o.says])), 'tomorrow'], [/^(The last time |You remember the last time |It was like this before\. |Your body has not forgotten the last time )/, 'lesson'],
