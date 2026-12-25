@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { ground, numbers, steep } from '../shared/land.ts'
 import { PIECE, STEP, terrain, WATER } from '../shared/terrain.ts'
-import { material, tinted, type Piece } from './garden.ts'
+import { material, tinted, type Piece } from './air.ts'
 import type { Loaded, Pieces } from './pieces.ts'
 import { ROW } from './worker.ts'
 

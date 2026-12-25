@@ -9,7 +9,7 @@ import { fineOf, lobe, RISE, upOf, wavy } from '../shared/outcrops.ts'
 import { shapeOf, type Shape } from '../shared/shape.ts'
 import { openedLand, PIECE, terrain } from '../shared/terrain.ts'
 import type { Bare } from './cover.ts'
-import { image, material, NO_MIRROR } from './garden.ts'
+import { image, material, NO_MIRROR } from './air.ts'
 import type { Loaded, Pieces } from './pieces.ts'
 import { formOf } from './shapes.ts'
 

@@ -229,6 +229,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "Clouds go over the sky. They gather slowly before a shower, close the sky while it rains, and go slowly after it; there are few on a fair day, and in mist one sees none. In dry weather they leave the sun and the moon free, because he is told that he sees them.",
     "Small things in the air belong to the hour, the season and the weather: dust in the light, insects over grass and water, fireflies on warm evenings, drops that jump up in the rain, mist that lies low over the water, and a flock of birds far up. They are only in the picture. He is not told of them, and in his own eyes there are only the fireflies. When you look back and the time runs fast, they move no faster and the water does not glitter, so nothing flickers. Who asks for few moving things on the computer gets almost none of them. A phone gets fewer.",
     "Late in the autumn he now and then hears a sign of the year that is true at that moment: frost after a cold night, his breath, the dark that comes earlier, trees with few leaves, and less of a food that he knows. The frost is also in the picture. He hears its name also in the dark, before every other sign, so that he does not take the white ground for snow. Nobody tells him what to do about it.",
+    "The light, the haze, the snow and the yellow leaves come to all things in the picture from one shared file, src/web/air.ts. It also holds the materials that show them, and the pictures that the things wear. The garden, src/web/garden.ts, takes them from there and puts the ground, the plants and the water together. The shared file knows nothing of the garden.",
     "All of his life asks one clock for the time. So the trial life can run faster."
    ],
    "to": {
@@ -245,6 +246,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "src/shared/seasons.ts",
     "src/shared/weather.ts",
     "src/web/falling.ts",
+    "src/web/air.ts",
     "src/web/sky.ts",
     "src/web/aloft.ts",
     "src/server/time.ts"
@@ -360,6 +362,8 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "With his drive on, a try begins with what is near: when he names long grass for it, has none and some grows within reach, he takes it first. It is the same as gathering: as much as he names, no more than his paws hold, and the time goes to the work. The answer says what he took. When another thing that he names is not there, or nobody knows the word, he takes nothing. Only what the land has counts, never what stands built.",
     "When he looks at or tries something and gets the same answer for the third time on one day, the answer also says that he has done it more than once already today, and that it was the same. A try that worked never says it, and another thing is another try. The world counts this only while the program runs, so after a new start it counts from the beginning.",
     "In the window a foot stays where it stands until he lifts it, and one act goes softly into the next. On a slope each foot finds the ground, and where he sits on a steep edge his legs hang down.",
+    "In the window he fits under what he built (src/web/stance.ts). It measures how much height is free over a point: under the leaning sticks of a shelter, under a roof and its beams, and under a thing of his own with a cover. Where he cannot stand, he goes in and out on four paws, or bent low when his paws are full. There he eats, writes, talks and works sitting, with his face to the open side, and he rests on his belly along the shelter. He sits and lies so that no part of him is in a wall, a trunk or a stone. This is only how he looks: his place in the world, what he hears and what he sees stay the same.",
+    "In a long rest he sits first. After some minutes he lies down on his belly, looks round and breathes, and now and then he lays his chin on his paws and closes his eyes. Later he may sit up for a time. On wet ground or in snow he only sits.",
     "His paws carry only a little. A heap, a basket, a box, a shelf, a rack or a line keeps more. Food goes bad, more slowly when it is dry or cool. See \"Places that keep his things\"."
    ],
    "to": {
@@ -375,6 +379,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "src/server/world.ts",
     "src/server/wander.ts",
     "src/web/raccoon.ts",
+    "src/web/stance.ts",
     "src/web/words.ts"
    ],
    "state": "built",
@@ -1689,6 +1694,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "Food has a place only when it can be from nowhere else. When he has more of it than he took, some of it came from a gift, an animal or the owner, and then no place is named.",
     "What the world tells him beside a thing counts as a look, by day and by night. When nobody wrote down his last look, he is not told when it was.",
     "What he built before this switch was on, or while it was off for a time, is his too. On which day he made it nobody wrote down, so he is not told that.",
+    "How often he went to a thing and ate from it he only hears for days of which each visit was counted. For a thing from before the switch the visits before it are not known, so at first no such count is said.",
     "A thing that is gone gives one sentence when he comes to its old spot, and then its tie ends.",
     "It writes ties.json in the folder of his life, only with the switch \"needs\". A new start of the program keeps all of it.",
     "His habits with his things are in that file too, and not in world.json. A program from before this switch knows no such habit, so it can go on with his life at each moment, also when his body was on the way to a thing. When the switch is on again, the habits are there again.",

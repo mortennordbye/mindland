@@ -4,7 +4,7 @@ import { ground, height, water, WATER, type Pt } from '../shared/land.ts'
 import { hash } from '../shared/made.ts'
 import { endOf, FILLS, filledBy, HOLDS, HOLE, holeWater, POOL, RADIUS, rise, runsOver, smallFish, smallFishAt, softGround, TALL, trailLeft, upstream, whereIs, type Dam, type Going, type Hole, type Tower } from '../shared/play.ts'
 import { poseAt, type State } from '../shared/state.ts'
-import { material, NO_MIRROR } from './garden.ts'
+import { material, NO_MIRROR } from './air.ts'
 import { piece } from './goods.ts'
 import { lying, Parts, turned, UP, type Kind, type V3 } from './parts.ts'
 

@@ -4,7 +4,7 @@ import { chance } from '../shared/weather.ts'
 import { height } from '../shared/land.ts'
 import type { State } from '../shared/state.ts'
 import { freeSide } from './fly.ts'
-import { material } from './garden.ts'
+import { material } from './air.ts'
 
 /** The place where he lies after his death: a small hill of earth, stones round it, and a board with his name and his days. Also when the window looks back to that time. */
 export class Grave {

@@ -3,7 +3,7 @@ import { inPot, standing, hash, type Fire } from '../shared/made.ts'
 import type { State } from '../shared/state.ts'
 import { ashSkin, wet } from './skins.ts'
 import { HOUR } from '../shared/clock.ts'
-import { air, NO_MIRROR } from './garden.ts'
+import { air, NO_MIRROR } from './air.ts'
 import { Parts, turned, type Kind, type V3 } from './parts.ts'
 import { tool } from './goods.ts'
 

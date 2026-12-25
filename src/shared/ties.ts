@@ -37,9 +37,10 @@ export type Tie = {
   guess?: true // nobody wrote down when he last saw it. He has not seen it since `seen`, and more is not known
   stays?: number // since when it looks as at his last look
   asked?: number // when he last heard the facts about his way with it
+  early?: number // it was there before anybody counted. From then on his visits are counted, and how often it fed him in all nobody knows
 }
-/** by: until when this program wrote here. from: where the food in his paws and his stores is from, see src/server/ties.ts. */
-export type TiesFile = { v: 1; all: Tie[]; by?: number; from?: Record<string, From>; habits?: KeptHabits }
+/** by: until when this program wrote here. early: since when it counts, in a life that is older than this file. from: where the food in his paws and his stores is from, see src/server/ties.ts. */
+export type TiesFile = { v: 1; all: Tie[]; by?: number; early?: number; from?: Record<string, From>; habits?: KeptHabits }
 /** id: the tie that all of this food came from, or '' when more than one place can be meant. kept: the thing that it lay in. most: so many of them he can have now. More than that came from somebody else. ground: how many of them lie on the open ground. open: he took some, and they are not in his paws yet. */
 export type From = { id: string; kept?: string; most: number; ground: number; open?: true }
 /** What HabitKeeper hears of a tie. came: he stands beside it, and no more. seen: he looked into it, or took from it. used: he put something into it, or worked on it. */
@@ -58,7 +59,7 @@ export const NEAR = 3, FIRE_NEAR = 9, WALKED = 4 // metres: from where he sees h
 export const TURNS = 12 * HOUR, TURNS_LEAST = 2 * HOUR, TURNS_MOST = 6 * DAY, LEARNS = 0.3 // LEARNS: so far turns moves with one look
 export const MOST_CREDIT = 0.5 // no single meal is worth more than this
 export const TOLD_AGAIN = DAY, TOLD_PRESSED = 10 * HOUR, OFTEN = 6, SELDOM = 3 * DAY // between two times that he hears it, the same when a need presses, and after so many times without a look so long
-export const FACTS_FROM = 5, FACTS_DAYS = 8, FACTS_AGAIN = 4 * DAY // runs in so many days until there are facts about them, and until the same tie comes again
+export const FACTS_FROM = 5, FACTS_DAYS = 8, LEAST_DAYS = 2, FACTS_AGAIN = 4 * DAY // runs in so many days until there are facts about them, the fewest days that are "the last days", and until the same tie comes again
 /** What a tie must have given to help with a need. */
 export const HELPS: Record<NeedKey, readonly Gave[]> = { food: ['food', 'keeps'], water: ['water'], warm: ['warm', 'dry'], sleep: ['rest'], toilet: [], clean: ['water'] }
 
@@ -146,7 +147,7 @@ export const SAYS = {
   asOften: ['You took food from there about as often as before.', 'There was food for you about as often as before.', 'You came away with food about as often as before.'],
   moreOften: ['You took food from there more often than before.', 'There was food for you more often than before.', 'You came away with food more often than before.'],
   lessOften: ['You took food from there less often than before.', 'There was food for you less often than before.', 'You came away with food less often than before.'],
-  nightName: ['{It}.'], nightMade: ['You made {them} {when}.'], nightFed: ['You ate {m} what came from there.'], nightKept: ['Food of yours lay there.'], nightWarm: ['You were warm there when it was cold.'], nightDry: ['You were dry there when it rained.'], nightWater: ['You had water there.'], nightRest: ['You slept there.'], nightWent: ['You went there {m} in the last days.'],
+  nightName: ['{It}.'], nightMade: ['You made {them} {when}.'], nightFed: ['You ate {m} what came from there.'], nightAte: ['You ate what came from there.'], nightKept: ['Food of yours lay there.'], nightWarm: ['You were warm there when it was cold.'], nightDry: ['You were dry there when it rained.'], nightWater: ['You had water there.'], nightRest: ['You slept there.'], nightWent: ['You went there {m} in the last days.'],
 } as const satisfies Record<string, readonly string[]>
 export type Say = keyof typeof SAYS
 const big = (t: string) => t && t[0]!.toUpperCase() + t.slice(1), joined = (all: readonly string[]) => { let out = ''; for (const t of all) { if (out && out.length + t.length + 1 > 200) break; out = `${out} ${t}`.trim() } return out }
@@ -212,11 +213,16 @@ function row(runs: readonly Run[], from: number, to: number, now: number): numbe
   while (days.has(day - n)) n++
   return n
 }
+/** His visits of the last days, as far back as each one was counted. Of less than two days nobody can say how often. */
+function visits(t: Tie, now: number): readonly Run[] {
+  const from = Math.max(now - FACTS_DAYS * DAY, t.early ?? 0, t.runs.length < MOST_RUNS ? 0 : t.runs[0]!.at)
+  return now - from < LEAST_DAYS * DAY ? [] : t.runs.filter(r => r.at >= from && r.found !== 'gone')
+}
 /** The facts about his way with it: how often, how far, what it gave, what went bad, and if it is another way since the last change. Empty with too few runs. */
 export function runFacts(t: Tie, _s: State | undefined, now: number, many = false): string[] {
-  const runs = t.runs.filter(r => now - r.at < FACTS_DAYS * DAY && r.found !== 'gone')
-  if (runs.length < FACTS_FROM) return []
-  const n = dayOf(now), w = words(t, many), change = changeSays(t, n, many), morning = row(runs, 4, 12, now), evening = row(runs, 17, 24, now), far = runs.filter(r => r.way > FAR).length, fed = runs.filter(r => r.got > 0).length, bad = runs.filter(r => r.found === 'bad').length, best = Math.max(morning, evening)
+  const runs = visits(t, now), n = dayOf(now), w = words(t, many), change = changeSays(t, n, many)
+  if (runs.length < FACTS_FROM) return change ? [change] : []
+  const morning = row(runs, 4, 12, now), evening = row(runs, 17, 24, now), far = runs.filter(r => r.way > FAR).length, fed = runs.filter(r => r.got > 0).length, bad = runs.filter(r => r.found === 'bad').length, best = Math.max(morning, evening)
   const often = best >= 3 && best === runs.length ? say('often', n, { ...w, n: count(best), parts: morning >= evening ? 'mornings' : 'evenings' }) : say('times', n, { ...w, n: count(runs.length) }) // the other facts speak of all these times, so the row must be all of them
   return [change, often, feeds(t) && (fed === runs.length ? say('fed', n) : fed ? say('some', n, { m: times(fed), k: times(runs.length - fed) }) : say('empty', n)), far === runs.length ? say('far', n) : far > runs.length / 2 && say('mostlyFar', n), bad && say('old', n, { m: times(bad) })].filter(o => typeof o === 'string' && o !== '') as string[]
 }
@@ -224,7 +230,7 @@ export function runFacts(t: Tie, _s: State | undefined, now: number, many = fals
 export const oneLine = joined
 /** One line for his dream: what it gave him, when he last saw it, how often he went. */
 export function nightSays(t: Tie, now: number, many = false): string {
-  const w = words(t, many), g = t.gave, went = t.runs.filter(r => now - r.at < FACTS_DAYS * DAY && r.found !== 'gone').length, when = whenWords(t.seen, now)
-  return joined([say('nightName', 0, w), t.made && !t.guess && !t.old && say('nightMade', 0, { ...w, when: whenWords(t.since, now) }), g.food && say('nightFed', 0, { m: times(g.food.n) }), g.keeps && say('nightKept', 0), g.warm && say('nightWarm', 0), g.dry && say('nightDry', 0), g.water && say('nightWater', 0), g.rest && say('nightRest', 0),
+  const w = words(t, many), g = t.gave, went = visits(t, now).length, when = whenWords(t.seen, now)
+  return joined([say('nightName', 0, w), t.made && !t.guess && !t.old && say('nightMade', 0, { ...w, when: whenWords(t.since, now) }), g.food && (t.early === undefined ? say('nightFed', 0, { m: times(g.food.n) }) : say('nightAte', 0)), g.keeps && say('nightKept', 0), g.warm && say('nightWarm', 0), g.dry && say('nightDry', 0), g.water && say('nightWater', 0), g.rest && say('nightRest', 0),
     !t.guess && !(t.made && t.seen === t.since) && say(/(^|\|)k:1/.test(t.look) ? 'looked' : 'saw', 0, { ...w, when }), went && say('nightWent', 0, { m: times(went) })].filter(o => typeof o === 'string'))
 }

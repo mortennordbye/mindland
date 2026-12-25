@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { stuff } from '../shared/craft.ts'
 import { lookOf } from '../shared/kinds.ts'
 import { CLEAR, type Shape } from '../shared/shape.ts'
-import { material } from './garden.ts'
+import { material } from './air.ts'
 import type { Parts } from './parts.ts'
 import { edgeOf, formOf, mixed, SOFT_NOISE } from './shapes.ts'
 

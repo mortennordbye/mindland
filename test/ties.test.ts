@@ -169,6 +169,23 @@ test('a life from before: what nobody wrote down is not told as a fact', t => {
   assert.match(nightSays(ties.byId(b.id)!, now), /You made it yesterday/)
 })
 
+test('a life from before: how often he went there and ate from it is only said when each time was counted', t => {
+  const { w, s, ties, now } = life(t), a = trapAt(w); a.at = now - 4 * DAY; to(s, ...AWAY); ties.before(s, {}, now)
+  const eats = (b: Built, at: number) => { fish(s, b, 1); goes(ties, s, b, at); takes(ties, s, b, at); paws(s, 0); ties.fed(s, 'fish', 16, 30, at); to(s, ...AWAY); ties.walked(s, at + HOUR, 20) }
+  eats(a, now + HOUR); eats(a, now + 5 * HOUR); assert.equal(ties.byId(a.id)!.runs.length, 2)
+  const first = nightSays(ties.byId(a.id)!, now + 12 * HOUR); assert.match(first, /You ate what came from there\. .*last looked/); assert.doesNotMatch(first, /times?\b/)
+  for (const h of [25, 29, 49, 53]) eats(a, now + h * HOUR)
+  assert.match(fair(nightSays(ties.byId(a.id)!, now + 60 * HOUR)), /You ate what came from there\. .*You went there six times in the last days/); assert.match(runFacts(ties.byId(a.id)!, s, now + 60 * HOUR).join(' '), /six times/i)
+  // What he makes from now on is counted from its first day.
+  const b = trapAt(w, 12); b.at = now + 61 * HOUR; ties.made(s, b, b.at); eats(b, now + 73 * HOUR); assert.match(nightSays(ties.byId(b.id)!, now + 84 * HOUR), /You ate one time what came from there/)
+})
+
+test('of more visits than are kept only those days count of which each one is there', () => {
+  const at = (h: number) => MORNING + h * HOUR, all = (each: number) => Array.from({ length: 12 }, (_, i) => run(at(-i * each), 1)).reverse(), gave = { food: { at: MORNING, n: 30 } }
+  assert.doesNotMatch(nightSays(tie({ runs: all(2), gave }), at(1)), /You went/); assert.deepEqual(runFacts(tie({ runs: all(2), gave }), undefined, at(1)), [])
+  assert.match(nightSays(tie({ runs: all(6), gave }), at(1)), /You went there twelve times in the last days/)
+})
+
 test('what he made while another program ran is his too, and what has gone for want of room does not come back at each start', t => {
   const { w, s, ties, dir, now } = life(t), a = trapAt(w); to(s, ...AWAY); ties.made(s, a, now); save(join(dir, 'other.json'), {}); const start = (at: number) => { const o = new Ties(dir, at); o.before(s, {}, at); save(join(dir, 'other.json'), {}); return o }
   const b = thing(w, 'drying rack', { x: HX + 12, z: HZ, turn: 0 }); assert.equal(start(now + 10 * MINUTE).byId(b.id), undefined, 'nothing says that another program ran')

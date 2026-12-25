@@ -6,7 +6,7 @@ import { ground } from '../src/shared/land.ts'
 import { sourcesNear } from '../src/shared/nature.ts'
 import { openLand, terrain, VERSION } from '../src/shared/terrain.ts'
 import { clump, Cover, fern, type Bare } from '../src/web/cover.ts'
-import type { Piece, Quality } from '../src/web/garden.ts'
+import type { Piece, Quality } from '../src/web/air.ts'
 import { own } from '../src/web/trees.ts'
 
 openLand({ version: VERSION, seed: 420, from: [0, -240], at: [0, -240] })
