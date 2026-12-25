@@ -207,8 +207,9 @@ export class NeedKeeper {
   #nights(s: State, now: number, once: (line: string | undefined, then: () => void) => void, free: (line: string, then: () => void) => void, bed: BedAt | undefined) {
     const f = this.#f, n = f.night, set = (more: Partial<Night>) => () => { if (f.night === n) f.night = { ...n!, ...more } }
     if (n?.n && !n.told && isSore(n, now)) return free(soreSays(n), set({ told: true }))
-    if (n?.n && n.told && !n.eased && !isSore(n, now)) { if (now - n.at < soreFor(n) + 2 * JUST) free(NIGHT_WORDS.eases[dayOf(n.at) % 4]!, set({ eased: true })); return }
-    if (n && !n.n && !n.told && now - n.at < JUST && n.lack < 0.1 && (n.was || now - (f.lay ?? 0) >= GOOD_AGAIN)) free(NIGHT_WORDS.good[dayOf(n.at) % 4]!, () => { set({ told: true })(); f.lay = now })
+    const well = !s.body.sick && s.body.hurt <= 0.1 && s.body.health >= 45 // else nobody can say that nothing hurts and that he is light
+    if (n?.n && n.told && !n.eased && !isSore(n, now)) { if (well && now - n.at < soreFor(n) + 2 * JUST) free(NIGHT_WORDS.eases[dayOf(n.at) % 4]!, set({ eased: true })); return }
+    if (well && n && !n.n && !n.told && now - n.at < JUST && n.lack < 0.1 && (n.was || now - (f.lay ?? 0) >= GOOD_AGAIN)) free(NIGHT_WORDS.good[dayOf(n.at) % 4]!, () => { set({ told: true })(); f.lay = now })
     const h = hourOf(now), on = underAt(s, now).on, home = homeAt(s.built, s.x, s.z), last = n?.n && now - n.at < DAY ? n : undefined
     if ((h < EVENING && h > 4) || f.bed === evening(now) || on === 'layer' || !(this.#f.now.sleep?.step) || bedBeside(s, s)) return
     if (bed?.sure && home && homeAt(s.built, bed.x, bed.z)?.id === home.id) return // it is in here

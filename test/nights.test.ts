@@ -62,3 +62,15 @@ test('his last night stays after a new start of the program', t => {
   const k = new NeedKeeper(dir), s = fresh(BORN); s.woke = at(0, 7); k.goesOn(s, at(0, 21)); assert.equal(k.woke(at(0, 22), at(0, 22) + 8 * HOUR, GROUND, false).hours, 2); assert(k.woke(at(1, 22), at(1, 22) + 8 * HOUR, GROUND, false).mood < 0); assert(k.sore(at(1, 22) + 9 * HOUR))
   k.held(DAY); assert(k.sore(at(2, 22) + 9 * HOUR), 'the time in which he waits does not heal him')
 })
+
+test('nothing hurts only when nothing hurts: ill, weak or with a wound he hears no word of a good night', t => {
+  const says = (body: object, was: boolean) => {
+    const dir = mkdtempSync(join(tmpdir(), 'ai-nights-')), k = new NeedKeeper(dir), s = fresh(BORN); t.after(() => rmSync(dir, { recursive: true, force: true }))
+    Object.assign(s.body, { food: 80, water: 90, warm: 80, health: 90 }); s.woke = at(0, 7); let now = at(0, 22) + 8 * HOUR, seen = at(0, 21); const lives = () => { for (; seen <= now; seen += HOUR / 4) k.goesOn(s, seen) } // as his world does it
+    lives(); if (was) k.woke(at(0, 22), now, GROUND, false)
+    const hears = () => { s.woke = now; s.relieved = s.washed = now; s.body.at = now; Object.assign(s.body, body); lives(); k.goesOn(s, now); const { lines } = k.tell(s, now); k.told(); return lines.join(' ') }
+    if (was) { assert.match(hears(), /back|side|hip|legs/i); now += 4 * HOUR } else k.woke(at(0, 22), now, SOFT, false)
+    return hears()
+  }, light = new RegExp([...NIGHT_WORDS.good, ...NIGHT_WORDS.eases].map(w => w.replaceAll('.', '\\.')).join('|'))
+  for (const was of [false, true]) { assert.match(says({}, was), light); for (const body of [{ sick: BORN + 9 * DAY }, { hurt: 0.4 }, { health: 30 }]) assert.doesNotMatch(says(body, was), light, JSON.stringify(body)) }
+})

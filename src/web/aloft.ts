@@ -5,7 +5,7 @@ import { HOUR } from '../shared/clock.ts'
 import { WATER } from '../shared/land.ts'
 import { terrain } from '../shared/terrain.ts'
 import { chance } from '../shared/weather.ts'
-import { air, NO_MIRROR, UNDER, underAir } from './garden.ts'
+import { air, NO_MIRROR, UNDER, underAir } from './air.ts'
 import { relief, RELIEF } from './relief.ts'
 import { clouds } from './sky.ts'
 

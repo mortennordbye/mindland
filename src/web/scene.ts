@@ -5,7 +5,8 @@ import { frost, mist, moonAt, moonLight, moonPhase, rainAt, rainbow, snowfall, s
 import { isFruit } from '../shared/finds.ts'
 import { design, standing } from '../shared/made.ts'
 import { type State, type View } from '../shared/state.ts'
-import { air, NO_MIRROR, UNDER, underAir, type Garden, type Quality } from './garden.ts'
+import { air, NO_MIRROR, UNDER, underAir, type Quality } from './air.ts'
+import type { Garden } from './garden.ts'
 import { Wildlife } from './wildlife.ts'
 import { Wonders } from './wonders.ts'
 import { onBoard } from './things.ts'
@@ -310,6 +311,7 @@ export class Scene {
     drops.t!.value = t % 1000; drops.c!.value.copy(camera.position); drops.k!.value = wet
     this.#fill.position.copy(camera.position)
     this.#fill.target.position.copy(this.raccoon.root.position)
+    if (this.#asHim) this.#fill.target.position.copy(camera.position).y -= EYE_HEIGHT // the light goes with his eyes, wherever his body is seen
     s.items.forEach(it => {
       let o = this.#items.get(it.id)
       if (!o) this.#items.set(it.id, o = isFruit(it.id) ? this.#garden.fruit() : this.#garden.old.thing(it.id) ?? this.#wild.thing(it.id) ?? this.#item(it.id))

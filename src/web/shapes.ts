@@ -273,7 +273,7 @@ export class Crowd {
   #from = new THREE.Vector3()
   #scale = 0
   #new = true
-  /** layer: every mesh is in this layer, and in no other. Children do not take the layers of their parent, so it is said here. NO_MIRROR of garden.ts keeps them out of the water. */
+  /** layer: every mesh is in this layer, and in no other. Children do not take the layers of their parent, so it is said here. NO_MIRROR of air.ts keeps them out of the water. */
   constructor(scene: THREE.Scene, o: { level?: Level; layer?: number } = {}) {
     this.#level = o.level ?? FINE; this.#layer = o.layer ?? 0
     this.materials = { solid: look('solid', this.#uniforms), clear: look('clear', this.#uniforms), far: look('far', this.#uniforms) }

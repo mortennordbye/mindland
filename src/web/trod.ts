@@ -2,7 +2,7 @@
 import * as THREE from 'three'
 import { ground } from '../shared/land.ts'
 import { boxes, design, done, HV, local, within, type Built, type Fire, type Home } from '../shared/made.ts'
-import { air, NO_MIRROR } from './garden.ts'
+import { air, NO_MIRROR } from './air.ts'
 
 type At = { x: number; z: number; turn: number }
 /** A round piece of ground where something is new. */

@@ -5,7 +5,7 @@ import { terrain, type Cave } from '../shared/terrain.ts'
 import { chance } from '../shared/weather.ts'
 import { changes } from './ground.ts'
 import { lean } from './ground-draw.ts'
-import { air, material, NO_MIRROR, type Piece, type Quality } from './garden.ts'
+import { air, material, NO_MIRROR, type Piece, type Quality } from './air.ts'
 
 /**
  * Grass, flowers, ferns, low shrubs and old leaves. They stand only round the camera: squares that are filled when the camera comes near.

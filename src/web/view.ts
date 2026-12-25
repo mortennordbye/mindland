@@ -34,7 +34,8 @@ import { letters } from './letters.ts'
 import { typing } from './keys.ts'
 import { touch } from './touch.ts'
 import { keep, read } from './store.ts'
-import { Garden, loaded, NO_MIRROR, type Quality } from './garden.ts'
+import { loaded, NO_MIRROR, type Quality } from './air.ts'
+import { Garden } from './garden.ts'
 import { Pace } from './pace.ts'
 import { Parts } from './parts.ts'
 import { heap } from './goods.ts'
@@ -303,7 +304,7 @@ if (eyes) {
     goal.copy(raccoon.root.position).y += 0.8
     const a = v.state.activity, walks = a.kind === 'walk'
     // In his house, under his shelter and in the cave the camera looks in from the front, where the house loses its wall. When he draws, it looks past him to the drawing.
-    // A shelter is so low that he stands a little in front of it, so his place in the world counts. He can walk through it without a turn of the camera.
+    // Under his shelter he sits or lies a little beside his place in the world, so the place in the world counts. He can walk through it without a turn of the camera.
     const h = walks ? homeAt(v.state.built, goal.x, goal.z) : homeAt(v.state.built, v.state.x, v.state.z), at = h && `${h.id} ${h.kind}`
     if (!at) inside = ''
     else if (at !== inside && (h.kind === 'house' || !walks)) {

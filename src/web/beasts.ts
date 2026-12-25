@@ -4,7 +4,7 @@ import { beastAt, birdHouse, batAt, ducksAt, DUCKLINGS, frogAt, greyOf, hatched,
 import { ground, height, water, WATER } from '../shared/land.ts'
 import { outOf } from '../shared/made.ts'
 import type { State } from '../shared/state.ts'
-import { material, NO_MIRROR } from './garden.ts'
+import { material, NO_MIRROR } from './air.ts'
 import { bit, joined, thing, type V3 } from './things.ts'
 import { calm } from './aloft.ts'
 

@@ -3,7 +3,7 @@ import { ground, numbers, treesNear } from '../shared/land.ts'
 import { terrain, type Tree } from '../shared/terrain.ts'
 import { snowfall, yearAt } from '../shared/seasons.ts'
 import type { State } from '../shared/state.ts'
-import { material, NO_MIRROR, UNDER, underAir } from './garden.ts'
+import { material, NO_MIRROR, UNDER, underAir } from './air.ts'
 
 let seed = 5
 const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647
