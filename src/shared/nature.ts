@@ -52,6 +52,12 @@ export function inSeason(what: Material, now: number, life: Since): number {
   return x + ((y - x) * (d - a)) / (b - a)
 }
 
+/** Has this kind not begun to grow in this year? Only for one that is there for a part of the year and is not there when the year begins. */
+export function beforeSeason(what: Material, now: number, life: Since): boolean {
+  const list = KINDS[what].season ?? ALWAYS
+  return !list[0]![1] && yearDay(now, life) < list.find(([, share]) => share >= 1)![0]
+}
+
 // ---- how much is there
 
 /** Sources by their id, so that a look at one does not make its piece again and again. */

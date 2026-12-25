@@ -9,6 +9,7 @@ const DAY = 24 * 3600_000
 export function talk(used: (name: string) => void): (v: View) => void {
   const form = $<HTMLFormElement>('talk'), who = $<HTMLInputElement>('who'), field = $<HTMLInputElement>('words'), send = $<HTMLButtonElement>('send'), note = $('note'), mine = $('mine'), [quote, state] = [...mine.children] as [HTMLElement, HTMLElement]
   const tell = (text: string) => { note.textContent = text; note.hidden = !text }
+  let busy = false, next = false // busy: one goes out now. next: he pressed Send again before it was gone
   let last: Said | null = null, view: View | undefined, skew = 0
   try { const k = JSON.parse(read('said') ?? 'null') as Said | null; if (k && typeof k.text === 'string' && Date.now() - k.at < DAY) last = k } catch { /* not ours */ }
   const drop = () => { last = null; keep('said', 'null'); mine.hidden = true }
@@ -23,23 +24,28 @@ export function talk(used: (name: string) => void): (v: View) => void {
     if (!view.cost && late) drop() // without a mind nothing more comes
   }
   setInterval(draw, 5000)
-  field.onkeydown = e => { if (e.key === 'Enter' && send.disabled && field.value.trim()) tell('Wait a moment before you say more.') } // a form with a disabled button does not send, and says nothing
   form.onsubmit = async e => {
     e.preventDefault()
     const text = field.value.trim()
-    if (!text || send.disabled) return
-    send.disabled = true
-    let wait = 0
+    if (!text) return
+    if (busy) { next = true; return } // it goes out by itself as soon as it can
+    busy = true
+    let wait = 1, full = false
     try {
       const r = await fetch('say', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, name: who.value.trim() }) })
       if (r.ok) {
-        used(who.value.trim()); field.value = ''; wait = 20; tell('')
+        used(who.value.trim()); if (field.value.trim() === text) field.value = ''; wait = 2; tell('')
         last = { at: Number(r.headers.get('X-At')), text }; keep('said', JSON.stringify(last))
         if (view) write(heard(view.state, !!view.cost))
-      } else if (r.status === 429) { wait = Number(r.headers.get('Retry-After')) || 20; tell(enough(wait)) }
+      } else if (r.status === 429) { wait = Number(r.headers.get('Retry-After')) || 20; full = wait > 4; if (full) tell(enough(wait)); else next = true }
       else tell('He did not hear you. The world did not take the message.')
     } catch { tell('He did not hear you. No contact with the world.') }
-    setTimeout(() => { send.disabled = false; tell('') }, Math.min(60, Math.max(wait, 4)) * 1000)
+    send.disabled = full
+    setTimeout(() => {
+      busy = send.disabled = false
+      if (full) tell('')
+      if (next) { next = false; form.requestSubmit() }
+    }, Math.min(60, wait) * 1000)
   }
   return v => { view = v; skew = v.now - Date.now(); draw() }
 }

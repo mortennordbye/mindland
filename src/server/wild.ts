@@ -9,7 +9,7 @@ import { plainOf, stuff } from '../shared/craft.ts'
 import { inSeason, sourcesNear } from '../shared/nature.ts'
 import { poseAt, walkEnd, type Item, type State } from '../shared/state.ts'
 import { landmarksNear, WET } from '../shared/landmarks.ts'
-import { knownPlaces, placeCalled } from '../shared/seen.ts'
+import { from, knownPlaces, placeCalled } from '../shared/seen.ts'
 import { openedLand } from '../shared/terrain.ts'
 import { cleanWords, visitorName } from './speech.ts'
 import type { Clock } from './time.ts'
@@ -345,7 +345,7 @@ export class Wild {
     const made = this.#w.making.tries.look(target) ?? this.beasts.look(target)
     if (made) return made
     const place = placeCalled(s, target)
-    if (place) return { text: lookPlace(s, this.#w.now(), place), at: place.at }
+    if (place) { const p = from(s, place, target); return { text: lookPlace(s, this.#w.now(), p), at: p.at } }
     const found = this.find(target)
     if (!found) return this.missing(target) ?? sight(s, this.#w.now(), target)
     const hog = hogAt(d.hog, this.#w.now()), t = d.hog.trust

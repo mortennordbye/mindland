@@ -74,7 +74,7 @@ export type State = {
   relieved: number // the last time on the toilet
   washed: number
   fun: { at: number; level: number; least?: number } // it goes down from here, and not under the least: see leastFun() in drive.ts
-  known: Record<string, number> // the last time at each place and with each thing
+  known: Record<string, number> // the last time at each place and with each thing, and when an old thing of his was gone from its spot: see stoodThere()
   drank: number
   body: Body
   fires: Fire[]

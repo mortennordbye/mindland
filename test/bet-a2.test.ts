@@ -50,7 +50,7 @@ test('both lives begin as the same copy, only one of them has the long thought, 
   const r = await prepare(from, start, 7); assert(r.days >= 3); assert.deepEqual(print(), before); assert(!existsSync(join(start, 'talk.json'))); assert(existsSync(join(start, 'drive.json')))
   const world = JSON.parse(readFileSync(join(start, 'world.json'), 'utf8')); world.fun = { ...world.fun, level: 16 }; writeFileSync(join(start, 'world.json'), JSON.stringify(world)) // so that he is bored for sure
   const d = JSON.parse(readFileSync(join(start, 'drive.json'), 'utf8')); d.used = {}; writeFileSync(join(start, 'drive.json'), JSON.stringify(d))
-  const dice = chanceOf(3), plan = { from: [from], out, pairs: 1, days: 1, seed: 1 }, till = new Till(Infinity, join(out, 'answers.jsonl'))
+  const dice = chanceOf(4), plan = { from: [from], out, pairs: 1, days: 1, seed: 1 }, till = new Till(Infinity, join(out, 'answers.jsonl'))
   const standIn = (w: import('../src/server/world.ts').World) => weighed(planning(() => w, POLICIES.stayer(), dice, FAR)), see = async () => Buffer.from('x')
   const rows = await run(plan, till, standIn, { see, print: l => said.push(l) })
   assert.deepEqual(rows.map(r => `${r.arm} ${r.day}`).sort(), ['with 0', 'with 1', 'without 0', 'without 1']); const [a, b] = ARMS.map(arm => rows.find(r => r.arm === arm && r.day === 1)!) as [Row, Row]
