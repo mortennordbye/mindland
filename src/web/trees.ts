@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { ground, numbers, WATER } from '../shared/land.ts'
 import { terrain, type Tree } from '../shared/terrain.ts'
 import type { Year } from '../shared/seasons.ts'
-import { air, FALL, image, material, NO_MIRROR, tinted, type Piece, type Quality } from './garden.ts'
+import { air, FALL, image, material, NO_MIRROR, SOFT, softly, tinted, type Piece, type Quality } from './garden.ts'
 import type { Loaded, Pieces } from './pieces.ts'
 import type { Lean } from './felling.ts'
 import { share, type Felled } from '../shared/felled.ts'
@@ -20,16 +20,18 @@ const FRAME: Record<Name, { y: number; r: number }> = { far: { y: 9.6, r: 13.4 }
 const REACH: Record<Name, number> = { far: 1, olive: 0.8, ever: 0.8, pine: 1.35 }
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), P = new THREE.Vector3(), S = new THREE.Vector3(), NOTHING = new THREE.Matrix4().makeScale(0, 0, 0)
 type Stand = { x: number; y: number; z: number; s: number; turn: number; name: Name; great: boolean; lean?: Lean }
+/** How wide it is for its height: no two trees have the same form. Also a tone of its own, in OWN below. */
+const wide = (t: Stand) => 0.88 + 0.26 * (Math.abs(t.x * 3.7 + t.z * 5.9) % 1)
 /** The lowest ground round the trunk: on a slope no root hangs in the air. */
 const foot = (t: Tree) => { const r = t.model === 'pine' ? 0.25 : t.model === 'far' ? 0.7 * t.size : 0.42 * t.size; return Math.min(ground(t.x, t.z), ground(t.x + r, t.z), ground(t.x - r, t.z), ground(t.x, t.z + r), ground(t.x, t.z - r)) }
 const at = (t: Tree): Stand => ({ x: t.x, y: foot(t) - 0.12, z: t.z, s: t.size, turn: t.turn, name: t.model === 'great' ? 'olive' : t.model === 'olive' && terrain().chance(Math.round(t.x * 100), Math.round(t.z * 100), 401) < 0.125 ? 'ever' : t.model, great: t.model === 'great' })
 /** Where the flat picture of a tree stands. One that falls has none: a flat picture cannot lie down. */
-const picture = (t: Stand) => { const f = FRAME[t.name]; return t.lean || !t.s ? NOTHING : M.compose(P.set(t.x, t.y + f.y * t.s, t.z), Q.identity(), S.setScalar(f.r * t.s)) }
+const picture = (t: Stand) => { const f = FRAME[t.name]; return t.lean || !t.s ? NOTHING : M.compose(P.set(t.x, t.y + f.y * t.s, t.z), Q.identity(), S.set(f.r * t.s * wide(t), f.r * t.s, f.r * t.s * wide(t))) }
 /** So many trees of each model can stand near the camera. */
 const MOST: Record<Name, number> = { far: 90, olive: 130, pine: 460, ever: 40 }, GREAT = 40
 const AXIS = new THREE.Vector3(), LEANS = new THREE.Quaternion()
 const matrix = (t: Stand) => {
-  M.compose(P.set(t.x, t.y, t.z), Q.setFromAxisAngle(UP, t.turn), S.setScalar(t.s))
+  M.compose(P.set(t.x, t.y, t.z), Q.setFromAxisAngle(UP, t.turn), S.set(t.s * wide(t), t.s, t.s * wide(t)))
   if (!t.lean) return M
   const { way, lean, up, out } = t.lean
   return M.compose(P.set(t.x + Math.sin(way) * out, t.y + up, t.z + Math.cos(way) * out), Q.premultiply(LEANS.setFromAxisAngle(AXIS.set(Math.cos(way), 0, -Math.sin(way)), lean)), S)
@@ -37,21 +39,21 @@ const matrix = (t: Stand) => {
 /** Its own mark in the lists of what is drawn: it changes while it falls. */
 const mark = (t: Stand) => (t.lean ? `${t.x}/${t.lean.lean.toFixed(4)}/${t.lean.up.toFixed(3)}` : t.s === 0 ? '' : `${t.x}*${t.s}`)
 
-/** A branch of a pine, painted: a twig with smaller twigs, all with needles. */
+/** A branch of a pine, painted: twigs with smaller twigs, all with fine needles. Under the needles is their shadow, so that a branch that is far away does not get holes. */
 function twig() {
-  const c = document.createElement('canvas'), W = 256
+  const c = document.createElement('canvas'), W = 512
   c.width = c.height = W
-  const x = c.getContext('2d')!, { rr } = numbers(31)
-  const needles = (x0: number, y0: number, x1: number, y1: number, long: number) => {
-    x.strokeStyle = '#4a3a28'; x.lineWidth = 2.4; x.beginPath(); x.moveTo(x0, y0); x.lineTo(x1, y1); x.stroke()
-    const a = Math.atan2(y1 - y0, x1 - x0), n = Math.hypot(x1 - x0, y1 - y0) * 0.75
-    for (let i = 0; i < n; i++) {
-      const k = i / n, l = long * (1 - 0.45 * k) * rr(0.75, 1.1), side = i % 2 ? 1 : -1, b = a + side * rr(0.55, 1.05), px = x0 + (x1 - x0) * k, py = y0 + (y1 - y0) * k
-      x.strokeStyle = `hsl(${rr(78, 108)} ${rr(24, 40)}% ${rr(20, 38)}%)`; x.lineWidth = rr(1.2, 2.2); x.beginPath(); x.moveTo(px, py); x.lineTo(px + Math.cos(b) * l, py + Math.sin(b) * l); x.stroke()
-    }
+  const x = c.getContext('2d')!, { rnd, rr } = numbers(31), line = (x0: number, y0: number, a: number, l: number) => { x.beginPath(); x.moveTo(x0, y0); x.lineTo(x0 + Math.cos(a) * l, y0 + Math.sin(a) * l); x.stroke() }
+  x.lineCap = 'round'
+  const all: [number, number, number, number][] = [] // x, y, direction, metres in dots
+  const branch = (x0: number, y0: number, a: number, l: number, deep: number) => {
+    all.push([x0, y0, a, l])
+    if (deep) for (let i = 0, n = Math.round(l / (deep === 2 ? 44 : 17)); i < n; i++) { const k = 0.14 + (0.8 * i) / n; for (const e of [-1, 1]) if (rnd() < 0.9) branch(x0 + Math.cos(a) * l * k, y0 + Math.sin(a) * l * k, a + e * rr(0.55, 0.85), deep === 2 ? 225 * (1 - k * 0.8) * rr(0.72, 1.12) : Math.min(40, l * (1 - k) * 0.42) * rr(0.7, 1.2), deep - 1) }
   }
-  for (let i = 0; i < 9; i++) { const k = 0.1 + i * 0.1, l = 108 * (1 - k * 0.75); for (const s of [-1, 1]) needles(128, 250 - 240 * k, 128 + s * l, 250 - 240 * k - l * 0.62, 17) }
-  needles(128, 252, 128, 14, 20)
+  branch(256, 506, -Math.PI / 2, 480, 2)
+  x.strokeStyle = 'hsl(98 34% 13%)'; x.lineWidth = 9; for (const [a, b, c, l] of all) line(a, b, c, l)
+  x.strokeStyle = '#4a3726'; for (const [a, b, c, l] of all) { x.lineWidth = l > 300 ? 6 : l > 70 ? 3.4 : 2; line(a, b, c, l) }
+  for (const [a, b, c, l] of all) for (let i = 0, n = l * 0.62; i < n; i++) { const k = i / n, e = i % 2 ? 1 : -1; x.strokeStyle = `hsl(${rr(74, 112)} ${rr(24, 40)}% ${rr(14, 33) + 10 * k}%)`; x.lineWidth = rr(1.3, 2.3); line(a + Math.cos(c) * l * k, b + Math.sin(c) * l * k, c + e * rr(0.45, 1), rr(9, 16) * (1 - 0.3 * k)) }
   const t = new THREE.CanvasTexture(c)
   t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4
   return t
@@ -75,6 +77,16 @@ function pine(): Piece[] {
   g.setIndex(Array.from({ length: p.length / 3 }, (_, i) => i))
   return [{ part: 'leaves', g, long: 1 }, { part: 'trunk', g: trunk, long: 1 }]
 }
+
+/** A tone for each tree: some are darker, some more yellow. The far picture of the tree has the same one. */
+const TONE = 'vec3 tone(float k){return mix(vec3(.74,.86,.90),vec3(1.20,1.10,.84),k);}'
+const OWN = { vhead: 'varying float vOwn;', vbody: 'vOwn=fract(abs(instanceMatrix[3].x*7.3+instanceMatrix[3].z*3.1));', head: `varying float vOwn;${TONE}`, body: 'diffuseColor.rgb*=tone(vOwn);' }
+/** Bark that is dark and mossy at the foot, on one side higher than on the other. */
+const trunk = (name: string, r: number, g: number, b: number, much = 1) => material({ map: image(`${name}_d`), normalMap: image(`${name}_n`, false), color: new THREE.Color(r, g, b) }, {
+  vhead: 'varying vec3 vB;', vbody: 'vB=(instanceMatrix*vec4(position,1.)).xyz-instanceMatrix[3].xyz;', uniforms: { uSoft: { value: softly() } }, head: `varying vec3 vB;${SOFT}`,
+  body: `if(vB.y<3.2){float side_=.5+.5*dot(normalize(vB.xz+1e-4),vec2(-.6,-.8)),m_=soft(vec2(atan(vB.x,vB.z)*2.6,vB.y*2.3))*.6+soft(vB.xz*9.+vB.y*7.)*.4;
+    float moss=smoothstep(.42,.62,m_+.42*side_-.10-vB.y*.17)*${much.toFixed(2)};diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.035,.055,.010),vec3(.115,.160,.030),m_)*(.6+1.6*diffuseColor.g),moss*.85);diffuseColor.rgb*=.42+.58*smoothstep(-.02,.55,vB.y);}`,
+})
 
 /** The first part of a geometry, on the same data. The leaves are in random order, so this is a thinner tree. */
 function part(g: THREE.BufferGeometry, share: number) {
@@ -136,13 +148,13 @@ export class Trees {
 
   constructor(get: (n: string) => Piece[], q: Quality) {
     this.#reach = 0.7 + 0.3 * Math.min(1, q.grass / 34000)
-    const leaves = (n: string, r: number, g: number, b: number, leafy?: 1, body = '') => material({ map: image(`${n}_d`), normalMap: image(`${n}_n`, false), color: new THREE.Color(r, g, b), side: THREE.DoubleSide, roughness: 0.6 }, { through: 0.9, body, ...(leafy && { leafy }) })
-    const bark = { branches: tinted('life_branches', 1, 1, 1), trunk: tinted('life_trunk', 1, 1, 1) }, needles = material({ map: twig(), side: THREE.DoubleSide, alphaTest: 0.4, color: new THREE.Color(1.75, 1.55, 0.85), roughness: 0.75 }, { through: 0.35 })
+    const leaves = (n: string, r: number, g: number, b: number, leafy?: 1, body = '') => material({ map: image(`${n}_d`), normalMap: image(`${n}_n`, false), color: new THREE.Color(r, g, b), side: THREE.DoubleSide, roughness: 0.6 }, { through: 0.9, ...OWN, body: body + OWN.body, ...(leafy && { leafy }) })
+    const bark = { branches: tinted('life_branches', 1, 1, 1), trunk: trunk('life_trunk', 1, 1, 1) }, needles = material({ map: twig(), side: THREE.DoubleSide, alphaTest: 0.4, color: new THREE.Color(1.75, 1.55, 0.85) }, { dull: true, through: 0.35, ...OWN })
     const mats: Record<Name, Record<string, THREE.Material>> = {
       olive: { leaves: leaves('life_leaves', 1.35, 1.75, 0.6, 1), ...bark },
-      far: { leaves: leaves('jac_leaves', 1.1, 1.6, 0.6, 1, 'if(max(sampledDiffuseColor.r,sampledDiffuseColor.g)<.014)discard;'), branches: tinted('jac_branches', 1, 1, 1), trunk: tinted('jac_trunk', 1, 1, 1) },
+      far: { leaves: leaves('jac_leaves', 1.1, 1.6, 0.6, 1, 'if(max(sampledDiffuseColor.r,sampledDiffuseColor.g)<.014)discard;'), branches: tinted('jac_branches', 1, 1, 1), trunk: trunk('jac_trunk', 1, 1, 1) },
       ever: { leaves: leaves('life_leaves', 1.3, 1.6, 0.75), ...bark },
-      pine: { leaves: needles, trunk: tinted('jac_trunk', 1.15, 0.85, 0.7) },
+      pine: { leaves: needles, trunk: trunk('jac_trunk', 1.15, 0.85, 0.7, 0.45) },
     }
     const models: Record<Name, Piece[]> = { olive: get('olive'), ever: get('olive'), far: get('tree_far'), pine: pine() }
     for (const name of NAMES) this.#trunks.set(name, models[name].find(p => p.part === 'trunk')!.g)
@@ -188,15 +200,15 @@ export class Trees {
 
     // Far away a tree is a picture that turns to the camera. The shader leaves out the ones that are near enough to have leaves.
     const near = new THREE.Vector4(...NAMES.map(n => MIDDLE * REACH[n] * this.#reach))
-    const m = material({ side: THREE.DoubleSide, roughness: 0.8, alphaTest: 0.3 }, {
-      through: 0.45, uniforms: { uEye: air.eye, uNear: { value: near }, uColour: { value: to.textures[0] }, uShape: { value: to.textures[1] } },
+    const m = material({ side: THREE.DoubleSide, alphaTest: 0.3 }, {
+      dull: true, through: 0.45, uniforms: { uEye: air.eye, uNear: { value: near }, uColour: { value: to.textures[0] }, uShape: { value: to.textures[1] } },
       vhead: 'uniform vec3 uEye;uniform vec4 uNear;attribute vec4 aTree;varying vec2 vQ;varying vec4 vT;varying vec3 vLeaf;varying vec3 vSide,vOut;varying float vView;',
       vbody: `vec3 tp=instanceMatrix[3].xyz;vec3 td=cameraPosition-tp;float ta=atan(td.x,td.z);vSide=vec3(cos(ta),0.,-sin(ta));vOut=vec3(sin(ta),0.,cos(ta));vQ=uv;vT=aTree;vView=mod((ta-aTree.x)/6.2831853*${VIEWS}.,${VIEWS}.);
         float lean=clamp(td.y/max(length(td.xz),1.),0.,.9);transformed=vSide*position.x+(vec3(0.,1.,0.)-vOut*lean*.7)*position.y;if(distance(tp.xz,uEye.xz)<uNear[int(aTree.y+.5)])transformed*=0.;vLeaf=tp+transformed*length(instanceMatrix[0].xyz);`,
-      head: 'varying vec2 vQ;varying vec4 vT;varying vec3 vLeaf;varying vec3 vSide,vOut;varying float vView;uniform sampler2D uColour,uShape;',
+      head: 'varying vec2 vQ;varying vec4 vT;varying vec3 vLeaf;varying vec3 vSide,vOut;varying float vView;uniform sampler2D uColour,uShape;' + TONE,
       body: `float v0=floor(vView),vf=smoothstep(.2,.8,vView-v0);vec2 q0=(vec2(v0,vT.y)+clamp(vQ,.01,.99))/vec2(${VIEWS}.,${NAMES.length}.),q1=(vec2(mod(v0+1.,${VIEWS}.),vT.y)+clamp(vQ,.01,.99))/vec2(${VIEWS}.,${NAMES.length}.);
         vec4 c0=texture2D(uColour,q0),c1=texture2D(uColour,q1),tc=mix(c0,c1,vf),ts=mix(texture2D(uShape,q0),texture2D(uShape,q1),vf);diffuseColor.a=tc.a;tc.rgb/=max(tc.a,.05);ts/=max(tc.a,.05);
-        diffuseColor.rgb=tc.rgb*tc.rgb/.6*(.92+.2*vT.w);vec3 plain=diffuseColor.rgb;${FALL}diffuseColor.rgb=mix(plain,diffuseColor.rgb,clamp(ts.a,0.,1.)*vT.z);`,
+        diffuseColor.rgb=tc.rgb*tc.rgb/.6*mix(vec3(1.),tone(vT.w),clamp(ts.a,0.,1.));vec3 plain=diffuseColor.rgb;${FALL}diffuseColor.rgb=mix(plain,diffuseColor.rgb,clamp(ts.a,0.,1.)*vT.z);`,
       normal: 'vec3 tn=ts.xyz*2.-1.;normal=normalize((viewMatrix*vec4(vSide*tn.x+vec3(0.,1.,0.)*tn.y+vOut*tn.z,0.)).xyz);',
     })
     m.alphaToCoverage = true
