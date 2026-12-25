@@ -931,7 +931,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "It draws about 60 pictures a second, also on a faster screen: a steady 60 looks smoother than a change between 60 and 120. When many pictures come late, it draws with fewer pixels, and with more again when there is time. A tab that nobody sees draws nothing.",
     "At night the moon gives his fur a weak cool light, so that you see him on dark ground. Only the window has it, and his own eyes do not.",
     "You can fly as in Minecraft: W A S D, Space up, Shift down. You can go up to 60 m over the ground. F brings you back to him. On a touch screen there are small buttons for this: hold one to fly.",
-    "While you follow him, the camera goes round trees that hide him. In a low shelter he cannot stand, so the window shows him in the opening. When he sleeps, rests or works there or in his house, the camera turns once to the open side, past other homes, and looks over a shelter that stands before the house. It chooses the side one time, when he goes in. Who turns the camera keeps his own side.",
+    "While you follow him, the camera goes round trees, hills and what he built when they hide him: walls, roofs, a shelter, a fence and other tall things (src/web/sight.ts). It turns only when he is hard to see and another side is much better, and while he walks at most one time in five seconds. It never turns while you fly, and not in the 20 seconds after you moved it. In a low shelter he cannot stand, so the window shows him in the opening. When he sleeps, rests or works there or in his house, the camera turns once to the open side, past other homes, and looks over a shelter that stands before the house. When his house stands before the opening of the shelter, it looks in from the side. It chooses the side one time, when he goes in. Who turns the camera keeps his own side.",
     "The world sends a sign of life every 25 seconds. When nothing came for about a minute, the page says that there is no contact and tries again.",
     "His name stands over the clock. The time until dark or light is in your time, because his clock goes three times as fast.",
     "Escape closes one thing at a time: what the hand holds, then its list, the letter, Admin, and Details.",
@@ -970,6 +970,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "src/web/talk.ts",
     "src/web/loading.ts",
     "src/web/fly.ts",
+    "src/web/sight.ts",
     "src/web/keys.ts",
     "src/web/touch.ts",
     "src/web/store.ts"

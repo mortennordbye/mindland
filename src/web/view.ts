@@ -10,7 +10,7 @@ import { live, LOW, needs, type Needs, type State, type View } from '../shared/s
 import { shifted } from '../shared/beasts.ts'
 import { isLight, lightHours, seasonOf } from '../shared/seasons.ts'
 import type { Eye } from './hand.ts'
-import { Fly, freeSide, hidden, openSide } from './fly.ts'
+import { Fly, freeSide, goRound, hidden, openSide } from './fly.ts'
 import { names } from './names.ts'
 import { stream } from './stream.ts'
 import { renewal } from './renew.ts'
@@ -140,12 +140,12 @@ if (eyes) {
     if (!page) return past.tell('His life could not be read.')
     page.default({ map, past, own: !!behind?.isOpen(), name: view?.name ?? '', state: view?.state, cover: (on: boolean) => { covered = on; sound.quiet(on); settle = true; last = performance.now(); if (!on) { resize(); const v = past.now ?? view; if (v) write(v) } }, picture, places })
   }
-  /** One picture of a moment, from a side where no tree stands in the way. */
+  /** One picture of a moment, from a side where no tree and no wall stands in the way. */
   const picture = async (c: HTMLCanvasElement, v: View, [x, z]: [number, number]) => {
     await pieces.ready(x, z, Math.min(240, quality.reach))
     if (!covered) return // the page was closed in the meantime
     const cam = new THREE.PerspectiveCamera(40, c.width / c.height, 0.05, 900), y = height(x, z), side = 10
-    const { x: px, z: pz } = freeSide(x, z, side)
+    const { x: px, z: pz } = freeSide(x, z, side, 0.2, v.state.built)
     cam.layers.enable(NO_MIRROR)
     cam.position.set(px, Math.max(y, height(px, pz)) + 3.6, pz); cam.lookAt(x, y + 0.9, z); cam.updateMatrixWorld()
     renderer.setPixelRatio(1); renderer.setSize(c.width, c.height, false)
@@ -254,7 +254,7 @@ if (eyes) {
   }
 
   let front: number | null = null, turning = false, due = false, inside = '', open = { side: 0, far: 0 }, lift = 0.75 // when it is in its house or under its shelter, the camera turns to the open front. due: it has not done so yet
-  let aside: number | null = null, looked = 0, moved = -1e9, away: number | null = null, usual: number | null = null // a tree came between: the camera turns to this side, and goes so far away
+  let aside: number | null = null, looked = 0, went = -1e9, moved = -1e9, away: number | null = null, usual: number | null = null // a tree or a wall came between: the camera turns to this side, and goes so far away. went: when it last did
   orbit.addEventListener('start', () => { turning = due = false; aside = away = usual = null; moved = Infinity })
   orbit.addEventListener('end', () => { moved = performance.now() })
   const goal = new THREE.Vector3(), step = new THREE.Vector3(), head = new THREE.Vector3()
@@ -278,13 +278,14 @@ if (eyes) {
     else if (at !== inside && (h.kind === 'house' || !walks)) {
       const far = Math.hypot(camera.position.x - orbit.target.x, camera.position.z - orbit.target.z), most = placed ? Math.max(3.4, Math.min(8, usual ?? far)) : 6.5
       const others = homesOf(v.state.built).filter(o => o !== h), low = others.some(o => o.kind === 'shelter' && within(h, o.x, o.z, 4) && placeIn(h, o.x, o.z)[1] > 0)
-      inside = at; open = h.kind === 'house' ? openSide(h, [most], others, 0.35) : openSide(h, [Math.min(camera.aspect < 1 ? 5.6 : 4.6, most), Math.min(4, most), 3.4], others)
       lift = h.kind === 'house' && low ? 2.1 : 0.75 // over the shelter that stands before his house
+      const y = goal.y + lift
+      inside = at; open = h.kind === 'house' ? openSide(h, [most], others, 0.35, v.state.built, y) : openSide(h, [Math.min(camera.aspect < 1 ? 5.6 : 4.6, most), Math.min(4, most), 3.4], others, 1.7, v.state.built, y) // his house can stand before the shelter, and then one looks in from its side
     }
     const into = inside ? open.side : inCave(goal.x, goal.z) ? caveTurn(terrain().cavesNear(goal.x, goal.z, 5)[0] ?? { out: [0, 1] }) + 0.12 : a.kind === 'draw' ? v.state.heading + 2.4 : null
     if (!inside) lift = 0.75
     if (into !== front) { front = into; turning = false; due = into !== null }
-    if (!placed) { orbit.target.copy(goal); camera.position.copy(goal).add(step.set(0, 1.25, 0)); const r = inside ? open.far : innerWidth < innerHeight ? 7.6 : 6.5, c = front !== null ? { x: goal.x + Math.sin(front) * r, z: goal.z + Math.cos(front) * r } : freeSide(goal.x, goal.z, r); camera.position.x = c.x; camera.position.z = c.z; placed = true }
+    if (!placed) { orbit.target.copy(goal); camera.position.copy(goal).add(step.set(0, 1.25, 0)); const r = inside ? open.far : innerWidth < innerHeight ? 7.6 : 6.5, c = front !== null ? { x: goal.x + Math.sin(front) * r, z: goal.z + Math.cos(front) * r } : freeSide(goal.x, goal.z, r, 0.2, v.state.built); camera.position.x = c.x; camera.position.z = c.z; placed = true }
     if (due && follow && t - moved > 20_000) { // who moved the camera has it so for a while, and who moves it now keeps it
       const far = Math.hypot(camera.position.x - orbit.target.x, camera.position.z - orbit.target.z) // to what it looks at: after a jump in time he is far away for a moment
       due = false; turning = far < 14
@@ -292,13 +293,11 @@ if (eyes) {
     }
     if (follow && front === null && t - looked > 1200) {
       looked = t
-      const c = camera.position, far = Math.hypot(c.x - goal.x, c.z - goal.z), a = Math.atan2(c.x - goal.x, c.z - goal.z), bad = hidden(goal.x, goal.z, c)
-      if (far < 14 && t - moved > 20_000) { // who moved the camera has it so for a while
-        if (bad > 0.8) {
-          // Between thick trees no side is free from so far, so it also comes nearer.
-          const best = [...new Set([usual ?? far, 4.4, 3])].map((r, i) => { const p = freeSide(goal.x, goal.z, r, a); return { p, r, bad: hidden(goal.x, goal.z, p) + 0.35 * i } }).sort((a, b) => a.bad - b.bad)[0]!
-          if (best.bad < bad * 0.7) { usual ??= far; away = best.r; aside = Math.atan2(best.p.x - goal.x, best.p.z - goal.z); turning = true }
-        } else if (usual !== null && away === null && far < usual - 0.3 && hidden(goal.x, goal.z, { x: goal.x + Math.sin(a) * usual, z: goal.z + Math.cos(a) * usual }) < 0.5) away = usual
+      const c = camera.position, far = Math.hypot(c.x - goal.x, c.z - goal.z), a = Math.atan2(c.x - goal.x, c.z - goal.z), built = v.state.built
+      if (far < 14 && t - moved > 20_000 && !(walks && t - went < 5000)) { // who moved the camera has it so for a while. While he walks past trees and walls it does not turn all the time
+        const to = goRound(goal.x, goal.z, c, built, [usual ?? far, 4.4, 3])
+        if (to) { usual ??= far; away = to.far; aside = to.side; turning = true; went = t }
+        else if (usual !== null && away === null && far < usual - 0.3 && hidden(goal.x, goal.z, { x: goal.x + Math.sin(a) * usual, y: c.y, z: goal.z + Math.cos(a) * usual }, built) < 0.5) away = usual
       }
     }
     if (follow && away !== null) {

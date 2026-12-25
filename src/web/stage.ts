@@ -2,13 +2,14 @@ import * as THREE from 'three'
 import { caveTurn, height, inCave, rocksNear, treesNear } from '../shared/land.ts'
 import { sunAt } from '../shared/seasons.ts'
 import { terrain } from '../shared/terrain.ts'
-import { homeAt, homesOf, local, within } from '../shared/made.ts'
+import { homeAt, homesOf, local, standing, within } from '../shared/made.ts'
 import { poseAt, type View } from '../shared/state.ts'
 import type { Shot } from '../shared/story.ts'
 import { hidden, openSide } from './fly.ts'
 import { NO_MIRROR, type Garden } from './garden.ts'
 import type { Pieces } from './pieces.ts'
 import type { Scene } from './scene.ts'
+import { behindBuilt } from './sight.ts'
 
 const REACH = 170, JUMP = 9 // metres of land that must be there before a shot begins, and a move that is a cut
 const ease = (k: number) => { const x = Math.min(1, Math.max(0, k)); return 1 - (1 - x) ** 3 }
@@ -21,19 +22,19 @@ export function openStage(o: { renderer: THREE.WebGLRenderer; land: Scene; garde
   const solid = (v: View, x: number, z: number, mine: string | undefined) => treesNear(x, z, 5).some(t => Math.hypot(t.x - x, t.z - z) < t.trunk + 0.45) || rocksNear(x, z, 4).some(q => Math.hypot(q.x - x, q.z - z) < q.r + 0.4) || ![undefined, mine].includes(homeAt(v.state.built, x, z, 0.5)?.id)
   /** Chooses the side with the fewest trees, and in a home the open one. */
   const choose = (v: View, x: number, z: number, heading: number, wide: number) => {
-    const home = homeAt(v.state.built, x, z), others = homesOf(v.state.built).filter(p => p !== home), r = wide < 1 ? 5.6 : 5
+    const home = homeAt(v.state.built, x, z), others = homesOf(v.state.built).filter(p => p !== home), r = wide < 1 ? 5.6 : 5, built = v.state.built, feet = standing(built, x, z)
     if (home) {
       // From the open front, as far away as the trees and his other home leave room.
       let best = { side: home.turn, far: 2.6 }, least = Infinity
-      for (const off of [0, 0.2, -0.2, 0.4, -0.4, 0.6, -0.6]) for (let r = 4.4; r >= 2.6; r -= 0.3) {
-        const a = home.turn + off, at = { x: x + Math.sin(a) * r, z: z + Math.cos(a) * r }, bad = 0.6 * Math.abs(off) + 0.5 * (4.4 - r) + (solid(v, at.x, at.z, home.id) ? 9 : 0) + (r < 3.2 ? 1 : 0) + Math.min(1, 0.4 * hidden(x, z, at))
+      for (const off of [0, 0.2, -0.2, 0.4, -0.4, 0.6, -0.6, ...(home.kind === 'shelter' ? [0.9, -0.9, 1.2, -1.2, 1.5, -1.5] : [])]) for (let r = 4.4; r >= 2.6; r -= 0.3) {
+        const a = home.turn + off, at = { x: x + Math.sin(a) * r, z: z + Math.cos(a) * r }, bad = 0.6 * Math.abs(off) + 0.5 * (4.4 - r) + (solid(v, at.x, at.z, home.id) ? 9 : 0) + (r < 3.2 ? 1 : 0) + Math.min(1, 0.4 * hidden(x, z, at)) + 4 * behindBuilt(built, x, z, { ...at, y: feet + 1 })
         if (bad < least) { least = bad; best = { side: a, far: r } }
       }
       const low = home.kind === 'house' && others.some(p => p.kind === 'shelter' && within(home, p.x, p.z, 4) && local(home, p.x, p.z)[1] > 0) // over the shelter that stands before his house
       return { ...best, lift: low ? 2.4 : home.kind === 'house' ? 1 : 0.9 }
     }
     if (inCave(x, z)) return { side: caveTurn(terrain().cavesNear(x, z, 5)[0] ?? { x, y: 0, z, out: [0, 1] }) + 0.12, far: r, lift: 1 }
-    return { ...openSide({ x, z, turn: heading }, [r, 4, 3.2], others, 3), lift: 1.4 } // not through trees, and not from behind the wall of his house
+    return { ...openSide({ x, z, turn: heading }, [r, 4, 3.2], others, 3, built, feet + 1.6), lift: 1.4 } // not through trees, and not from behind the wall of his house
   }
   let pull = 1, still = false
   return {
@@ -53,7 +54,7 @@ export function openStage(o: { renderer: THREE.WebGLRenderer; land: Scene; garde
       const p = poseAt(v.state, now), jump = fresh || Math.hypot(p.x - him.x, p.z - him.z) > JUMP
       want.set(p.x, p.y + 0.45, p.z)
       if (jump) { if (!fresh) { const c = choose(v, p.x, p.z, p.heading, cam.aspect); side = to = c.side; far = c.far; lift = c.lift } him.copy(want) } else him.lerp(want, 1 - Math.exp(-dt * 6))
-      if (sec - asked > 1.2 && !how.still && !sky) { asked = sec; if (!homeAt(v.state.built, p.x, p.z) && hidden(p.x, p.z, cam.position) > 0.9) { const c = choose(v, p.x, p.z, to, cam.aspect); to = c.side; lift = c.lift } }
+      if (sec - asked > 1.2 && !how.still && !sky) { asked = sec; if (!homeAt(v.state.built, p.x, p.z) && hidden(p.x, p.z, cam.position, v.state.built) > 0.9) { const c = choose(v, p.x, p.z, to, cam.aspect); to = c.side; lift = c.lift } }
       side += Math.atan2(Math.sin(to - side), Math.cos(to - side)) * (1 - Math.exp(-dt * 2))
       const k = how.still ? 1 : ease(sec / 1.9), a = side + (how.still || still ? 0 : (1 - k) * 0.5 + sec * 0.018), r = (how.big ? 0.82 : 1) * far * (1 + (1 - k) * 2.6 - (how.still ? 0 : 0.012 * sec)), up = lift + (1 - k) * 7
       // Never from inside a trunk or behind a wall: then it comes nearer.
