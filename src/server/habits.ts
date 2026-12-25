@@ -4,7 +4,7 @@ import { stuff } from '../shared/craft.ts'
 import { waterNear, type Place, type Pt } from '../shared/land.ts'
 import { WET } from '../shared/landmarks.ts'
 import { exposure, hash } from '../shared/made.ts'
-import { knownPlaces } from '../shared/seen.ts'
+import { knownPlaces, placesFrom } from '../shared/seen.ts'
 import { rainAt } from '../shared/seasons.ts'
 import { STARTLED, needs, pathLength, poseAt, type Activity, type State } from '../shared/state.ts'
 import { chance } from '../shared/weather.ts'
@@ -56,7 +56,7 @@ export class HabitKeeper {
 
   #place(act: string): string {
     const { x, z } = this.#w.state
-    const near = knownPlaces(this.#w.state).map(p => [Math.hypot(p.stand[0] - x, p.stand[1] - z), p] as const).sort((a, b) => a[0] - b[0])
+    const near = placesFrom(this.#w.state).map(p => [Math.hypot(p.stand[0] - x, p.stand[1] - z), p] as const).sort((a, b) => a[0] - b[0])
     // Along the bank of a lake each spot is the lake.
     const water = (act === 'drink' || act === 'wash') && waterNear(x, z, 1.4) ? near.find(([d, p]) => d < 12 && this.#wet(p)) : undefined
     return water ? water[1].name : near[0] && near[0][0] < 2.2 ? near[0][1].name : ''

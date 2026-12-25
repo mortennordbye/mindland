@@ -9,7 +9,7 @@ import { wind } from '../shared/seasons.ts'
 import { didFail, FAILED, type Item, type Then } from '../shared/state.ts'
 import { NO_STRENGTH, tooWeak } from './death.ts'
 import type { Body } from './making.ts'
-import { howFar, sideOf } from './sights.ts'
+import { goes, howFar, runsOn, sideOf } from './sights.ts'
 import { wishesFire, type Try } from './trying.ts'
 
 const REACH = 1.5
@@ -505,8 +505,8 @@ export class Playing {
   }
   /** Facts for his eyes, only of what is near. */
   tell(where: (x: number, z: number) => string): string[] {
-    const s = this.#s, p = s.play, now = this.#now, out: string[] = [], water = waterNear(s.x, s.z, 2.2), f = water && flowAt(...water)
-    if (f) out.push(`The stream goes ${sideOf(s, water![0] + f.way[0] * 9, water![1] + f.way[1] * 9)}.`)
+    const s = this.#s, p = s.play, now = this.#now, out: string[] = [], water = waterNear(s.x, s.z, 2.2), way = water && goes(s, water)
+    if (way) out.push(...[way, runsOn(s, now)].filter(Boolean))
     if (!p) return out
     for (const g of p.going) { const q = whereIs(g, now); if (g.how !== 'floats' || !q?.moves || this.#near(q) > 30) continue; const name = g.has ? 'small boat' : s.items.find(i => i.id === g.item)?.name ?? this.#name({ what: g.what, n: g.n }); out.push(`The ${name} ${!g.has && !g.item && g.n > 1 ? 'go' : 'goes'} along on the water (${where(q.x, q.z)}).`) }
     for (const t of p.towers) if (!t.fell && this.#near(t) < 7) out.push(`Your tower of ${MANY[t.of.length] ?? 'many'} stones stands (${where(t.x, t.z)}).`)

@@ -1,6 +1,6 @@
 import { HAND_MARKS } from '../shared/hand.ts'
 import type Anthropic from '@anthropic-ai/sdk'
-import { knownPlaces } from '../shared/seen.ts'
+import { placesFrom } from '../shared/seen.ts'
 import { dayNumber, HOUR, hourOf, MINUTE, timeWords } from '../shared/clock.ts'
 import { COLOURS, feelingOf, funAt, needs, PAPER, type Stroke } from '../shared/state.ts'
 import { rainAt, sunAt } from '../shared/seasons.ts'
@@ -261,7 +261,7 @@ export class Mind {
 
   #here() {
     const { world } = this.#o, s = world.state, f = feelingOf(s, world.now())
-    const near = knownPlaces(s).filter(p => p.name !== 'heap').map(p => [Math.hypot(p.stand[0] - s.x, p.stand[1] - s.z), p.name] as const).sort((a, b) => a[0] - b[0])[0]
+    const near = placesFrom(s).filter(p => p.name !== 'heap').map(p => [Math.hypot(p.stand[0] - s.x, p.stand[1] - s.z), p.name] as const).sort((a, b) => a[0] - b[0])[0]
     return { at: world.now(), place: near && near[0] < 3 ? near[1] : '', feeling: f.word, mood: Math.round(s.mood.level) }
   }
 

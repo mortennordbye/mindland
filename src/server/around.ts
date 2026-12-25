@@ -1,4 +1,4 @@
-import { knownPlaces, knownSources, KNOWS } from '../shared/seen.ts'
+import { knownSources, KNOWS, placesFrom } from '../shared/seen.ts'
 import { some } from '../shared/craft.ts'
 import { homesOf, placesOf } from '../shared/made.ts'
 import { KINDS, MATERIALS } from '../shared/nature.ts'
@@ -13,7 +13,7 @@ const NEAR = 25, FAR_PLACES = 8, HERE = 8, MOST = 7
 export function around(s: State, where: (x: number, z: number) => string): string {
   const far = ([x, z]: readonly [number, number]) => Math.hypot(x - s.x, z - s.z), mine = placesOf(s), homes = homesOf(s.built)
   // What he made and what stands near him has its own line. Of the rest of his things the nearest one of each name.
-  const all = knownPlaces(s).filter(p => { const o = mine.find(m => m.name === p.name && m.at[0] === p.at[0] && m.at[1] === p.at[1]); return !o || homes.some(h => h.x === p.at[0] && h.z === p.at[1]) || (far(p.at) >= 9 && !mine.some(m => m.name === p.name && far(m.at) < far(p.at))) })
+  const all = placesFrom(s).filter(p => { const o = mine.find(m => m.name === p.name && m.at[0] === p.at[0] && m.at[1] === p.at[1]); return !o || homes.some(h => h.x === p.at[0] && h.z === p.at[1]) || (far(p.at) >= 9 && !mine.some(m => m.name === p.name && far(m.at) < far(p.at))) })
   // His home never falls out of what he knows, so it has a line of its own, however far he goes.
   const home = all.filter(p => homes.some(h => h.x === p.at[0] && h.z === p.at[1]) || (!homes.length && s.built.some(b => /^bed/.test(b.what) && b.left <= 0 && b.x === p.at[0] && b.z === p.at[1])))
   const near = all.filter(p => far(p.at) < NEAR), away = all.filter(p => far(p.at) >= NEAR && !home.includes(p)), left = home.filter(p => far(p.at) >= NEAR).sort((a, b) => far(a.at) - far(b.at)).slice(0, HOMES)
