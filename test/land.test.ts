@@ -175,7 +175,8 @@ test('what he is told of the places round him is the same as when each place is 
     for (let i = 0, n = pick([0, 2, 12]); i < n; i++) { const [x, z] = at(); s.heaps.push({ id: `h${i}`, x: s.x + x, z: s.z + z, has: {} }) }
     for (let i = 0, n = pick([0, 1, 3]); i < n; i++) { const [x, z] = at(); s.fires.push({ id: `f${i}`, x: s.x + x, z: s.z + z, until: 0 }) }
     for (let i = 0, n = pick([0, 6]); i < n; i++) { const [x, z] = at(); s.seen.own.push({ name: pick(names), at: [s.x + x, s.z + z] }) }
-    const slow = slowly(s), quick = told(s); assert.deepEqual(quick, slow)
+    const slow = slowly(s), { made, ...quick } = told(s); assert.deepEqual(quick, slow)
+    const his = placesOf(s); assert.deepEqual([...made], quick.all.filter(p => his.some(m => m.name === p.name && m.at[0] === p.at[0] && m.at[1] === p.at[1])))
     if (homesOf(s.built).length) homes++; else if (slow.home.length) beds++
     const mine = placesOf(s).map(p => `${p.name} ${Math.hypot(p.at[0] - s.x, p.at[1] - s.z)}`); if (new Set(mine).size < mine.length) equal++
   }

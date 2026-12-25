@@ -12,7 +12,14 @@ export type DesignName = FormName | 'mailbox'
 type Design = { w: number; d: number; seat?: number; surface?: number; keeps?: number; fixed?: true; part?: 'house' | 'shelter' }
 const MAILBOX: Design = { w: 0.44, d: 0.44, fixed: true }
 export const design = (what: DesignName): Design => (what === 'mailbox' ? MAILBOX : form(what))
-export const MOST_BUILT = 70
+/**
+ * How much of his can be in the land. Each number is a cost for the one who looks and for each step that he plans, not a rule of his world, so it is far above what one raccoon needs.
+ * near: things and parts of homes within round metres of him: about 25 homes with what stands in them. A phone draws so many with no more than a quarter more work than one home (tools/village.ts makes such a land, and src/web/made.ts draws what is far away more simply).
+ * land: in all. The whole list goes to each window at each change, and with 1000 it is 60 kB. own: things of his own idea at one time, and the most worn one falls to pieces before there is one more. heaps: with more of them on the ground, what falls to pieces is lost in the grass. fires: places with ash, and the coldest one goes first, never one that burns.
+ */
+export const ROOM = { near: 300, round: 40, land: 1000, own: 60, heaps: 120, fires: 12 } as const
+/** Is there room for one more thing round this place? */
+export const roomNear = (s: { built: readonly Built[]; x: number; z: number }) => s.built.filter(b => Math.hypot(b.x - s.x, b.z - s.z) < ROOM.round).length < ROOM.near
 /**
  * One thing, or one part of a home. turn: radians, its front looks to +z at 0. craft: how well it was made, 0 to 1. held: he carries it.
  * work: his hours that it takes in all, left: what is left of them. wear: 0 to 1. A part has the place of its whole home, the home (site) and its side. home: his name for the whole home, on one of its parts. water: in a stone basin, 0 to 1. how: the act that put an own thing together, see own.ts.

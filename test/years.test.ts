@@ -6,6 +6,7 @@ import { test, type TestContext } from 'node:test'
 import { aches, heart } from '../src/server/heart.ts'
 import { Memory } from '../src/server/memory.ts'
 import { World } from '../src/server/world.ts'
+import { ROOM } from '../src/shared/made.ts'
 import { DAY, HOUR, hourOf } from '../src/shared/clock.ts'
 import { FINDS, textOf } from '../src/shared/finds.ts'
 import { allSeen } from '../src/shared/seen.ts'
@@ -91,13 +92,13 @@ test('a letter and the thought of somebody he likes warm him a little, and not a
 
 test('a fire that burns never goes away, however many he makes. The oldest cold ash does', async t => {
   const o = life(t), now = o.c.now(), { x, z } = o.s()
-  o.s().fires = Array.from({ length: 6 }, (_, i) => ({ id: `old${i}`, x: x + 40 + 3 * i, z, until: i === 0 ? now + 14 * HOUR : now - (i + 1) * DAY, coal: 0 }))
+  o.s().fires = Array.from({ length: ROOM.fires }, (_, i) => ({ id: `old${i}`, x: x + 40 + 3 * i, z, until: i === 0 ? now + 14 * HOUR : now - (i + 1) * DAY, coal: 0 }))
   for (let i = 0; i < 40 && !o.s().fires.some(f => !f.id.startsWith('old')); i++) { o.s().carry = { flint: { n: 2, old: 0, wet: 0 }, grass: { n: 2, old: 0, wet: 0 }, stick: { n: 3, old: 0, wet: 0 } }; o.t.attempt({ action: 'hit', things: ['2 flint', '1 grass', '3 sticks'], idea: 'fire' }); await free(o) }
-  assert.deepEqual(o.s().fires.map(f => f.id.startsWith('old') ? f.id : 'new'), ['old0', 'old1', 'old2', 'old3', 'old4', 'new'])
+  assert.deepEqual(o.s().fires.map(f => f.id.startsWith('old') ? f.id : 'new'), [...Array.from({ length: ROOM.fires - 1 }, (_, i) => `old${i}`), 'new'])
   // Also when more than so many burn at the same time.
-  o.s().fires = Array.from({ length: 9 }, (_, i) => ({ id: `old${i}`, x: x + 40 + 3 * i, z, until: o.c.now() + (i + 1) * DAY, coal: 0 }))
+  o.s().fires = Array.from({ length: ROOM.fires + 3 }, (_, i) => ({ id: `old${i}`, x: x + 40 + 3 * i, z, until: o.c.now() + (i + 1) * DAY, coal: 0 }))
   for (let i = 0; i < 40 && !o.s().fires.some(f => !f.id.startsWith('old')); i++) { o.s().carry = { flint: { n: 2, old: 0, wet: 0 }, grass: { n: 2, old: 0, wet: 0 }, stick: { n: 3, old: 0, wet: 0 } }; o.t.attempt({ action: 'hit', things: ['2 flint', '1 grass', '3 sticks'], idea: 'fire' }); await free(o) }
-  assert.equal(o.s().fires.length, 10)
+  assert.equal(o.s().fires.length, ROOM.fires + 4)
 })
 
 test('food that rots far away says nothing. Near him it says where it lies', async t => {

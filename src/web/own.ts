@@ -77,10 +77,10 @@ export function ownThing(o: Parts, b: Built) {
       if (long.length > 2 && !broad.length && ['log', 'board'].includes(long[0]!)) { // side by side, with two lines round them
         const w = long[0] === 'log' ? 0.185 : 0.16, y = long[0] === 'log' ? 0 : 0.03, wide = (long.length * w) / 2
         long.forEach((k, i) => put(k, [o.rr(-0.05, 0.05), y, (i + 0.5) * w - wide], [0, o.rr(-0.03, 0.03), 0]))
-        const r = long[0] === 'log' ? 0.1 : 0.022
-        for (const x of [-0.32, 0.32]) for (let j = 0; j < 3; j++) { // over each one and down into the gaps, and under them on the way back
+        const r = long[0] === 'log' ? 0.1 : 0.022, thick = o.fine === 2 ? 0.016 : 0.008
+        for (const x of [-0.32, 0.32]) for (let j = 0; j < (o.fine === 2 ? 1 : 3); j++) { // over each one and down into the gaps, and under them on the way back
           const pts: THREE.Vector3[] = []; for (const way of [1, -1]) for (let i = 0; i <= long.length * 4; i++) { const z = way * ((i / 4) * w - wide), t = Math.abs(((i / 4) % 1) - 0.5) * 2; pts.push(new THREE.Vector3(x + j * 0.02 + 0.004 * Math.sin(i + j), y + (long[0] === 'log' ? 0.095 : 0.015) + way * (r + 0.006 - (long[0] === 'log' ? 0.045 : 0) * t ** 3), z)) }
-          o.plain(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true), pts.length * 2, 0.008, 4, true), tie)
+          o.plain(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true), o.fine ? pts.length : pts.length * 2, thick, o.fine ? 3 : 4, true), tie)
         }
       } else if (kind === 1 && long.length > 2 && !broad.length) { // a thick bundle
         long.forEach((k, i) => { const a = i * 2.4, q = (k === 'log' ? 0.1 : k === 'pole' ? 0.05 : 0.026) * Math.sqrt(i); put(k, [o.rr(-0.04, 0.04), 0.11 + Math.sin(a) * q, Math.cos(a) * q], [o.rr(0, 3), 0, 0]) })
@@ -105,7 +105,7 @@ export function ownThing(o: Parts, b: Built) {
     case 'weave': { // rings on ribs: a bowl, a round flat piece or a high narrow one
       const n = Math.max(5, Math.min(11, bends + broad.length + 2)), ribs = Math.max(6, Math.min(10, long.length * 2 || 7)), colours = [tie, broad.includes('reed') ? 0xa9985a : broad.includes('grass') ? 0xa3a04e : tie, broad.includes('bark') ? 0x6e5136 : tie], big = d.small ? 1 : 1.5
       const at = (t: number): [r: number, y: number] => (kind === 0 ? [big * (0.07 + 0.13 * Math.sqrt(t)), big * (0.02 + 0.15 * t * t)] : kind === 1 ? [big * (0.03 + 0.2 * t), big * 0.035] : [big * (0.09 + 0.05 * Math.sin(t * 3)), big * (0.02 + 0.27 * t)])
-      for (let i = 0; i < n; i++) { const [r, y] = at(i / (n - 1)), g = new THREE.TorusGeometry(r, 0.0105 * big, 5, 26), p = g.attributes.position!; for (let j = 0; j < p.count; j++) p.setZ(j, p.getZ(j) + 0.007 * big * Math.sin(Math.atan2(p.getY(j), p.getX(j)) * ribs + i * Math.PI)); g.computeVertexNormals(); o.plain(g, colours[i % 3]!, [0, y, 0], [H, 0, 0]) }
+      for (let i = 0; i < n; i++) { const [r, y] = at(i / (n - 1)), g = new THREE.TorusGeometry(r, 0.0105 * big, o.fine ? 3 : 5, o.fine ? 12 : 26), p = g.attributes.position!; for (let j = 0; j < p.count; j++) p.setZ(j, p.getZ(j) + 0.007 * big * Math.sin(Math.atan2(p.getY(j), p.getX(j)) * ribs + i * Math.PI)); g.computeVertexNormals(); o.plain(g, colours[i % 3]!, [0, y, 0], [H, 0, 0]) }
       for (let i = 0; i < ribs; i++) { const a = (i / ribs) * 6.283; for (let j = 0; j < 4; j++) { const p = at(j / 4), q = at((j + 1) / 4); o.pole([Math.cos(a) * p[0], p[1], Math.sin(a) * p[0]], [Math.cos(a) * q[0], q[1], Math.sin(a) * q[0]], (long.length ? 0.011 : 0.007) * big) } }
       const [, y] = at(kind === 1 ? 1 : 0)
       rest.slice(0, 7).forEach((k, i) => put(k, [Math.cos(i * 2.4) * 0.05 * Math.sqrt(i), y + 0.012, Math.sin(i * 2.4) * 0.05 * Math.sqrt(i)], [0, i, 0], 0.8))

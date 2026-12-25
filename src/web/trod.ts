@@ -59,33 +59,23 @@ export class Floors {
   bare(x: number, z: number) { const l = this.at(x, z); return l.length > 0 && (l.some(p => p.over(x, z)) || groundAt(l, x, z).trod > 0.42) }
 }
 
-const CELL = 0.17
-export class Trod {
+/** The sheet is in square pieces, each with so many cells to a side: only a piece where something is new goes to the graphics card again, and nothing is seen of one that is further away than SEEN metres. */
+const CELL = 0.17, PIECE = 128, SEEN = 70
+class Piece {
   mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>
-  #here = new Map<string, Patch>()
+  #i: number
+  #j: number
   #slots = new Map<number, number>() // the points that were ever asked for, and where they are in the lists
   #cells = new Set<number>()
   #ij: number[] = []
-  #at = new Float32Array(3 * 4096)
-  #how = new Float32Array(2 * 4096)
+  #at = new Float32Array(3 * 512)
+  #how = new Float32Array(2 * 512)
   #corners: number[] = [] // four points for each cell
-  #tri = new Uint32Array(0)
-  #most = 30000
-  #old = false
-  /** How many points were looked at in the last turn. */
-  asked = 0
-  constructor() {
-    this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.DstColorFactor, blendDst: THREE.ZeroFactor,
-      uniforms: { uYear: air.year, uHaze: air.haze }, vertexShader: 'attribute vec2 how;varying vec2 h;varying vec3 w;void main(){h=how;w=position;vec4 c=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*c;h*=1.-smoothstep(25.,70.,-c.z);}',
-      fragmentShader: `uniform vec4 uYear;uniform vec3 uHaze;varying vec2 h;varying vec3 w;float a(vec2 p){p=fract(p*vec2(.1031,.1131));p+=dot(p,p.yx+33.3);return fract(p.x*p.y*91.7);}float n(vec2 p){vec2 i=floor(p),f=p-i;f=f*f*(3.-2.*f);return mix(mix(a(i),a(i+vec2(1.,0.)),f.x),mix(a(i+vec2(0.,1.)),a(i+vec2(1.)),f.x),f.y);}
-        void main(){float day=smoothstep(.03,.3,uHaze.g),g=n(w.xz*14.),k=n(w.xz*46.),t=smoothstep(.12,.7,h.y+.35*(g-.5))*(1.-.85*uYear.y)*(.25+.75*day);vec3 c=mix(vec3(1.),vec3(.86,.785,.745)*(.84+.22*k+.12*g),t);gl_FragColor=vec4(c*(1.-.62*h.x*(.6+.4*day)*(1.-.75*uYear.y)),1.);}`,
-    }))
-    this.mesh.layers.set(NO_MIRROR); this.mesh.renderOrder = -3; /* before water, smoke and flames: it must not make them dark */ this.mesh.visible = false; this.mesh.frustumCulled = false
+  constructor(i: number, j: number, m: THREE.ShaderMaterial) {
+    this.#i = i * PIECE; this.#j = j * PIECE
+    this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), m)
+    this.mesh.layers.set(NO_MIRROR); this.mesh.renderOrder = -3 /* before water, smoke and flames: it must not make them dark */
   }
-  /** The ground is another one: the next time each point goes to its new height. */
-  again() { this.#old = true }
-  #forget() { this.#slots.clear(); this.#cells.clear(); this.#ij = []; this.#corners = [] }
   #point(i: number, j: number): number {
     const k = word(i, j), had = this.#slots.get(k); if (had !== undefined) return had
     const n = this.#slots.size
@@ -93,36 +83,61 @@ export class Trod {
     this.#slots.set(k, n); this.#ij.push(i, j); this.#at[3 * n] = i * CELL; this.#at[3 * n + 1] = ground(i * CELL, j * CELL) + 0.012; this.#at[3 * n + 2] = j * CELL
     return n
   }
+  /** Each point goes to the height that the ground has now. */
+  sink() { for (let n = 0; n < this.#slots.size; n++) this.#at[3 * n + 1] = ground(this.#ij[2 * n]! * CELL, this.#ij[2 * n + 1]! * CELL) + 0.012 }
+  /** Looks again at the cells of these places. It gives back how many points that were. */
+  look(floors: Floors, places: Iterable<Patch>): number {
+    const seen = new Set<number>(), points = new Set<number>()
+    for (const p of places) for (let i = Math.max(this.#i, Math.floor((p.x - p.r) / CELL)); i * CELL < p.x + p.r && i < this.#i + PIECE; i++) for (let j = Math.max(this.#j, Math.floor((p.z - p.r) / CELL)); j * CELL < p.z + p.r && j < this.#j + PIECE; j++) {
+      const k = word(i, j); if (seen.has(k)) continue; seen.add(k)
+      const four = [this.#point(i, j), this.#point(i + 1, j), this.#point(i, j + 1), this.#point(i + 1, j + 1)]
+      if (!this.#cells.has(k)) { this.#cells.add(k); this.#corners.push(...four) }
+      for (const n of four) points.add(n)
+    }
+    for (const n of points) { const x = this.#ij[2 * n]! * CELL, z = this.#ij[2 * n + 1]! * CELL, { near, trod } = groundAt(floors.at(x, z), x, z); this.#how[2 * n] = near; this.#how[2 * n + 1] = trod }
+    return points.size
+  }
+  /** Gives it to the graphics card. False: there is nothing on it any more. */
+  show(): boolean {
+    const c = this.#corners, h = this.#how, dark = (n: number) => h[2 * n]! + h[2 * n + 1]! > 0.02, n = this.#slots.size, tri = new (n < 65536 ? Uint16Array : Uint32Array)(c.length * 1.5)
+    let t = 0
+    for (let k = 0; k < c.length; k += 4) { const p = c[k]!, q = c[k + 1]!, r = c[k + 2]!, s = c[k + 3]!; if (dark(p) || dark(q) || dark(r) || dark(s)) { tri[t++] = p; tri[t++] = r; tri[t++] = q; tri[t++] = q; tri[t++] = r; tri[t++] = s } }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(this.#at.slice(0, 3 * n), 3)); g.setAttribute('how', new THREE.BufferAttribute(this.#how.slice(0, 2 * n), 2)); g.setIndex(new THREE.BufferAttribute(tri.slice(0, t), 1)); g.computeBoundingSphere()
+    this.mesh.geometry.dispose(); this.mesh.geometry = g
+    return t > 0
+  }
+}
+export class Trod {
+  root = new THREE.Group()
+  #m = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.DstColorFactor, blendDst: THREE.ZeroFactor,
+      uniforms: { uYear: air.year, uHaze: air.haze }, vertexShader: 'attribute vec2 how;varying vec2 h;varying vec3 w;void main(){h=how;w=position;vec4 c=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*c;h*=1.-smoothstep(25.,70.,-c.z);}',
+      fragmentShader: `uniform vec4 uYear;uniform vec3 uHaze;varying vec2 h;varying vec3 w;float a(vec2 p){p=fract(p*vec2(.1031,.1131));p+=dot(p,p.yx+33.3);return fract(p.x*p.y*91.7);}float n(vec2 p){vec2 i=floor(p),f=p-i;f=f*f*(3.-2.*f);return mix(mix(a(i),a(i+vec2(1.,0.)),f.x),mix(a(i+vec2(0.,1.)),a(i+vec2(1.)),f.x),f.y);}
+        void main(){float day=smoothstep(.03,.3,uHaze.g),g=n(w.xz*14.),k=n(w.xz*46.),t=smoothstep(.12,.7,h.y+.35*(g-.5))*(1.-.85*uYear.y)*(.25+.75*day);vec3 c=mix(vec3(1.),vec3(.86,.785,.745)*(.84+.22*k+.12*g),t);gl_FragColor=vec4(c*(1.-.62*h.x*(.6+.4*day)*(1.-.75*uYear.y)),1.);}`,
+    })
+  #here = new Map<string, Patch>()
+  #pieces = new Map<number, Piece>()
+  #old = false
+  /** How many points were looked at in the last turn. */
+  asked = 0
+  /** The ground is another one: the next time each point goes to its new height. */
+  again() { this.#old = true }
+  /** Far pieces are not drawn: the haze has them. */
+  from(eye: { x: number; z: number }) { for (const { mesh } of this.#pieces.values()) { const b = mesh.geometry.boundingSphere!; mesh.visible = Math.hypot(b.center.x - eye.x, b.center.z - eye.z) < SEEN + b.radius } }
   /** Lays the sheet. Only the cells of a place that is new or gone are looked at again. It gives back where that was. */
   lay(floors: Floors): Round[] {
-    const now = new Map<string, Patch>(), news: Patch[] = []
+    const now = new Map<string, Patch>(), news: Patch[] = [], to = new Map<number, [i: number, j: number, places: Patch[]]>(), side = PIECE * CELL
     for (const p of floors.all) { let k = p.key; while (now.has(k)) k += '+'; now.set(k, p); if (!this.#here.has(k)) news.push(p) }
     for (const [k, p] of this.#here) if (!now.has(k)) news.push(p)
     this.#here = now; this.asked = 0
-    const full = this.#slots.size > this.#most; if (full) this.#forget() // he moved away: the old points are of no use
     const sunk = this.#old; this.#old = false
-    if (sunk) for (let n = 0; n < this.#slots.size; n++) this.#at[3 * n + 1] = ground(this.#ij[2 * n]! * CELL, this.#ij[2 * n + 1]! * CELL) + 0.012
-    const fresh = !this.#slots.size
-    if (!news.length && !full && !sunk) return news
-    const seen = new Set<number>()
-    for (const p of full ? floors.all : news) {
-      if (p.key.startsWith('in,')) continue
-      for (let i = Math.floor((p.x - p.r) / CELL); i * CELL < p.x + p.r; i++) for (let j = Math.floor((p.z - p.r) / CELL); j * CELL < p.z + p.r; j++) {
-        const k = word(i, j); if (seen.has(k)) continue; seen.add(k)
-        if (!this.#cells.has(k)) { this.#cells.add(k); this.#corners.push(this.#point(i, j), this.#point(i + 1, j), this.#point(i, j + 1), this.#point(i + 1, j + 1)) }
-      }
+    if (sunk) for (const p of this.#pieces.values()) p.sink()
+    for (const p of news) if (!p.key.startsWith('in,')) for (let i = Math.floor((p.x - p.r) / side); i * side < p.x + p.r; i++) for (let j = Math.floor((p.z - p.r) / side); j * side < p.z + p.r; j++) { const k = word(i, j), l = to.get(k); if (l) l[2].push(p); else to.set(k, [i, j, [p]]) }
+    for (const [k, [i, j, places]] of to) {
+      let one = this.#pieces.get(k); if (!one) { this.#pieces.set(k, one = new Piece(i, j, this.#m)); this.root.add(one.mesh) }
+      this.asked += one.look(floors, places)
     }
-    const points = new Set<number>()
-    for (const k of seen) { const i = Math.floor(k / MANY) - MANY / 2, j = (k % MANY) - MANY / 2; for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]] as const) points.add(this.#point(i + a, j + b)) }
-    for (const n of points) { const x = this.#ij[2 * n]! * CELL, z = this.#ij[2 * n + 1]! * CELL, { near, trod } = groundAt(floors.at(x, z), x, z); this.#how[2 * n] = near; this.#how[2 * n + 1] = trod }
-    this.asked = points.size
-    const c = this.#corners, h = this.#how, dark = (n: number) => h[2 * n]! + h[2 * n + 1]! > 0.02
-    if (this.#tri.length < c.length * 1.5) this.#tri = new Uint32Array(c.length * 3)
-    let t = 0
-    for (let k = 0; k < c.length; k += 4) { const p = c[k]!, q = c[k + 1]!, r = c[k + 2]!, s = c[k + 3]!; if (dark(p) || dark(q) || dark(r) || dark(s)) { this.#tri[t++] = p; this.#tri[t++] = r; this.#tri[t++] = q; this.#tri[t++] = q; this.#tri[t++] = r; this.#tri[t++] = s } }
-    if (fresh) this.#most = Math.max(30000, 3 * points.size)
-    const g = new THREE.BufferGeometry(), n = this.#slots.size; g.setAttribute('position', new THREE.BufferAttribute(this.#at.slice(0, 3 * n), 3)); g.setAttribute('how', new THREE.BufferAttribute(this.#how.slice(0, 2 * n), 2)); g.setIndex(new THREE.BufferAttribute(this.#tri.slice(0, t), 1))
-    this.mesh.geometry.dispose(); this.mesh.geometry = g; this.mesh.visible = t > 0
+    for (const [k, p] of this.#pieces) if ((sunk || to.has(k)) && !p.show()) { p.mesh.removeFromParent(); p.mesh.geometry.dispose(); this.#pieces.delete(k) }
     return news
   }
 }

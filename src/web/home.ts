@@ -121,7 +121,7 @@ function wall(o: Parts, b: Built, h: Home, low: (u: number, v: number) => number
 }
 /** A field of clay, with the flat marks of paws. open: nothing is over it yet, so its upper edge is thin and goes up and down. */
 function plaster(o: Parts, w: number, h: number, p: V3, thick: number, open: boolean) {
-  const g = new THREE.BoxGeometry(w, h, thick, 5, 3, 1), a = g.attributes.position!, uv = g.attributes.uv!, N = g.attributes.normal!, s = o.base.elements[12]! * 3 + o.base.elements[14]!, own: V3[] = []
+  const g = new THREE.BoxGeometry(w, h, thick, [5, 2, 1][o.fine], o.fine ? 1 : 3, 1), a = g.attributes.position!, uv = g.attributes.uv!, N = g.attributes.normal!, s = o.base.elements[12]! * 3 + o.base.elements[14]!, own: V3[] = []
   for (let i = 0; i < a.count; i++) {
     const x = a.getX(i) + p[0], y = a.getY(i) + p[1], z = a.getZ(i), flat = Math.abs(N.getZ(i)) > 0.5, top = open && a.getY(i) > h * 0.49, mark = Math.sin(x * 9 + s + 1.7 * Math.sin(y * 7)) * Math.sin(y * 13 + 1.3 * Math.sin(x * 6 + s))
     if (top) a.setY(i, a.getY(i) - h * (0.42 + 0.3 * Math.sin(x * 7 + s) + 0.22 * Math.sin(x * 17 + s * 2)))
