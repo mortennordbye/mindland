@@ -7,6 +7,9 @@ import { test, type TestContext } from 'node:test'
 import './tmp.ts'
 import { World } from '../src/server/world.ts'
 import { DAY, HOUR } from '../src/shared/clock.ts'
+import { CANON_KINDS } from '../src/shared/canon.ts'
+import { plainOf, STUFF, stuff } from '../src/shared/craft.ts'
+import { growsIn, setGrow } from '../src/shared/grow.ts'
 import { type State } from '../src/shared/state.ts'
 import { allSeen, knownPlaces } from '../src/shared/seen.ts'
 import { sourcesNear } from '../src/shared/nature.ts'
@@ -117,4 +120,21 @@ test('he walks to water that he sees or knows, and a walk says when he did not m
   assert.match(w.walkTo('sky'), /No way goes up to the sky/); assert.match(w.walkTo('house'), /You know no "house" to walk to/)
   assert.match(w.walkTo('wood'), /^You (walked to|are already at) the wood/); w.state.activity = { kind: 'idle' }
   go(w, 'great tree'); assert.match(w.walkTo('nearest tree'), /the nearest tree/)
+})
+
+for (const grow of ['', 'drive,matter,laws,ground']) test(`he can want to walk to anything that has a name, also to what grows nowhere, and the answer is of his world. Flags: ${grow || 'none'}`, t => {
+  t.after(() => setGrow([])); setGrow(growsIn(grow)); const w = land(t), odd: string[] = []
+  for (const k of CANON_KINDS) w.grown.matters?.matter.add(k, T0)
+  const keys = Object.keys(STUFF)
+  assert.equal(keys.some(k => k.startsWith('~')), !!grow, 'the kinds of the laws are there only with the flag')
+  for (const k of keys) for (const name of new Set([k, stuff(k).one, stuff(k).many, plainOf(k)])) for (const [has, go] of [[0, 'walkTo'], [1, 'walkTo'], [3, 'walkSoftly']] as const) {
+    if (name.startsWith('~')) continue // he never sees such a word
+    let said: string
+    try { said = at(w, 5, -8, has ? { [k]: has } : {})[go](name) } catch (e) { said = `${e}` }
+    if (!/^[A-Z][^~]*[.]$/.test(said) || /undefined|NaN|Error|season/.test(said)) odd.push(`${name}: ${said}`)
+  }
+  assert.deepEqual(odd, [], grow)
+  assert.equal(at(w, 5, -8).walkTo('stone axe'), 'You do not know a place with stone axes.')
+  assert.equal(at(w, 5, -8, { 'stone axe': 1 }).walkSoftly('the stone axe'), 'You carry the stone axe.')
+  assert.equal(at(w, 5, -8, { rope: 2 }).walkTo('rope'), 'You carry the ropes.'); assert.equal(at(w, 5, -8, { grubs: 2 }).walkTo('worms'), `You carry the ${stuff('grubs').many}.`)
 })

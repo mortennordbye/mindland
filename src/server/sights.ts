@@ -4,7 +4,7 @@ import { DAY } from '../shared/clock.ts'
 import { WET } from '../shared/landmarks.ts'
 import { flowAt } from '../shared/play.ts'
 import type { Way } from '../shared/bank.ts'
-import { groupIn, list, plainOf, stuffIn } from '../shared/craft.ts'
+import { groupIn, list, plainOf, stuff, stuffIn } from '../shared/craft.ts'
 import { amountAt, beforeSeason, inSeason, MATERIALS, sourcesNear } from '../shared/nature.ts'
 import { bankAlong, bankHere, from, knownAlong, knownPlaces, knownSource, knownSources, knownWater, KNOWS, RUNS, standAt } from '../shared/seen.ts'
 import { isLight, mist, moonLight, rainAt, snowfall, yearAt, type Since } from '../shared/seasons.ts'
@@ -131,8 +131,10 @@ export function wayTo(s: State, target: string, now: number): { name: string; to
   if (/^(ground|earth|soil)$/.test(t)) return 'You stand on it.'
   const what = BUILT.test(t) ? undefined : stuffIn(t), like = likely(s, t), p = like && from(s, like)
   if (what && !p) { // where it was, when he has seen it before
+    const grows = (MATERIALS as readonly string[]).includes(what), has = s.carry[what]?.n // rope, a stone axe and grubs have no season and no place where they come again
+    if (!grows && has) return `You carry the ${has === 1 ? stuff(what).one : stuff(what).many}.`
     // It grows again. After some days he can go and look, and then he sees what is there.
-    const long = !what.startsWith('~') && inSeason(what as Material, now, s) > 0 && knownSources(s).filter(o => o.what === what && s.taken[o.id] && now - s.taken[o.id]!.at > 3 * DAY).sort((a, b) => far(s, a.at) - far(s, b.at))[0]
+    const long = grows && inSeason(what as Material, now, s) > 0 && knownSources(s).filter(o => o.what === what && s.taken[o.id] && now - s.taken[o.id]!.at > 3 * DAY).sort((a, b) => far(s, a.at) - far(s, b.at))[0]
     if (long && far(s, long.at) > 2) return { name: `the place where the ${plainOf(what)} grew`, to: long.at, face: long.at }
     const was = [...knownSources(s), ...knownRaws(s, KNOWS)].filter(o => o.what === what).sort((a, b) => far(s, a.at) - far(s, b.at))[0], by = was && knownPlaces(s).filter(k => k.name !== 'heap' && Math.hypot(k.at[0] - was.at[0], k.at[1] - was.at[1]) < 15).sort((a, b) => Math.hypot(a.at[0] - was.at[0], a.at[1] - was.at[1]) - Math.hypot(b.at[0] - was.at[0], b.at[1] - was.at[1]))[0]
     return was ? `You know where there ${/s$/.test(plainOf(what)) && !/grass$/.test(plainOf(what)) ? 'were' : 'was'} ${plainOf(what)}${by ? `, by ${/^\p{Lu}/u.test(by.name) ? by.name : `the ${by.name}`}` : ''}. When you last looked, nothing was left there.` : `You do not know a place with ${plainOf(what)}.${whyNone(s, now, what)}`
