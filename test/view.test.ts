@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import { readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { build } from 'esbuild'
 import * as THREE from 'three'
@@ -13,7 +15,6 @@ import { open } from '../src/web/known.ts'
 import { namesOn } from '../src/web/map.ts'
 import { HOLD, paws } from '../src/web/paws.ts'
 import { aimOf, planOf } from '../src/web/progress.ts'
-import { readFileSync } from 'node:fs'
 import { sameWorld } from '../src/web/life.ts'
 import { enough, heard, lastOf, mindWords, ofHim } from '../src/web/words.ts'
 
@@ -259,4 +260,9 @@ test('when fewer pixels do not help, they come back', () => {
   const saves = new Pace(1.5)
   draws(saves, 30, 60, () => 5)
   assert.equal(saves.sharp, 1.25)
+})
+
+test('no picture of the garden is there two times', () => {
+  const seen = new Map<string, string>()
+  for (const f of readdirSync('assets/garden')) { const k = createHash('sha256').update(readFileSync(`assets/garden/${f}`)).digest('hex'); assert(!seen.has(k), `${f} is the same picture as ${seen.get(k)}`); seen.set(k, f) }
 })

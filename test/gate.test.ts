@@ -7,6 +7,7 @@ import { connect, type AddressInfo, type Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
+import { brotliDecompressSync, gunzipSync } from 'node:zlib'
 import { admin } from '../src/server/admin.ts'
 import { envOf, Eyes } from '../src/server/eyes.ts'
 import { Journal } from '../src/server/journal.ts'
@@ -133,4 +134,19 @@ test('what is on his mind is only for a window that has the admin page', async t
   await new Promise<void>(r => shut.listen(0, '127.0.0.1', () => r()))
   t.after(() => { shut.close(); shut.closeAllConnections(); world.stop() })
   assert.equal((await ask(shut, { path })).code, 404)
+})
+
+test('the page comes in the smaller form to who can read it, in the other one to the rest, and one time only', async t => {
+  const { garden } = await serve(t)
+  const get = (path: string, head: Record<string, string>) => new Promise<{ code: number; how?: string; tag: string; body: Buffer }>((done, no) => { const r = request({ port: portOf(garden), host: '127.0.0.1', path, agent: false, headers: { Host: 'home.example', ...head } }, a => { const all: Buffer[] = []; a.on('data', d => all.push(d)); a.on('end', () => done({ code: a.statusCode!, how: a.headers['content-encoding'], tag: a.headers.etag!, body: Buffer.concat(all) })) }); r.on('error', no); r.end() })
+  const all = { 'Accept-Encoding': 'gzip, deflate, br, zstd' }
+  for (let i = 0; i < 100 && (await get('/main.js', all)).how !== 'br'; i++) await wait(20)
+  for (const path of ['/', '/main.js']) {
+    const small = await get(path, all), old = await get(path, { 'Accept-Encoding': 'gzip' })
+    assert.deepEqual([small.how, old.how], ['br', 'gzip']); assert.notEqual(small.tag, old.tag)
+    assert.deepEqual(brotliDecompressSync(small.body), gunzipSync(old.body), path)
+    for (const tag of [small.tag, old.tag]) for (const head of [all, {}]) assert.deepEqual([(await get(path, { ...head, 'If-None-Match': tag })).code, (await get(path, { ...head, 'If-None-Match': tag })).tag], [304, tag])
+  }
+  assert.equal((await get('/main.js', { 'Accept-Encoding': 'gzip, br;q=0' })).how, 'gzip')
+  assert.equal((await get('/main.js', {})).how, 'gzip'); assert.equal((await get('/garden.bin', all)).how, 'gzip', 'it is numbers, and this form saves nothing')
 })

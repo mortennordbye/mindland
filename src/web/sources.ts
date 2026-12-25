@@ -84,7 +84,7 @@ export class Sources {
         const p: number[] = [], wide = (t: number) => (t < 0.72 ? 0.036 * Math.sin(Math.PI * Math.min(1, 0.06 + t * 1.18)) ** 0.75 + 0.006 : 0.008 + (t - 0.72) * 0.17)
         for (let i = 0; i < 20; i++) { const z = (t: number) => 0.15 - t * 0.36, a = i / 20, b = (i + 1) / 20, w = wide(a), v = wide(b); p.push(-w, 0, z(a), w, 0, z(a), v, 0, z(b), -w, 0, z(a), v, 0, z(b), -v, 0, z(b)) }
         g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(p.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3))
-        m = material({ color: 0x55604a, side: THREE.DoubleSide, roughness: 0.3, transparent: true, opacity: 0.75, depthWrite: false }, { vbody: 'float fq=instanceMatrix[3].x*3.;transformed.x+=sin(uTime*4.+fq+position.z*16.)*.022*smoothstep(.1,-.2,position.z);transformed.xz+=vec2(sin(uTime*.21+fq),cos(uTime*.17+fq*2.))*.16;' })
+        m = material({ color: 0x55604a, side: THREE.DoubleSide, roughness: 0.3, transparent: true, forceSinglePass: true, opacity: 0.75, depthWrite: false }, { vbody: 'float fq=instanceMatrix[3].x*3.;transformed.x+=sin(uTime*4.+fq+position.z*16.)*.022*smoothstep(.1,-.2,position.z);transformed.xz+=vec2(sin(uTime*.21+fq),cos(uTime*.17+fq*2.))*.16;' })
         lie = i => ({ p: [i * 0.3 - 0.15, 0, 0.1 * i], r: [0, i * 0.9, 0], s: 1.5 })
       } else { const o = new Parts(71); shape!.make(o); g = o.merged(shape!.skin)!; m = what === 'flint' ? wet : skin[shape!.skin]; lie = shape!.lie }
       const mesh = new THREE.InstancedMesh(g, m, 8 * KINDS[what].most)
