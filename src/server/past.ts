@@ -22,7 +22,7 @@ const RULE = 5
 type Row = { v: number; d: number; lines: number; marks: Mark[]; off: [number, number][]; open: Patch; own: Patch }
 const FRESH = 3000 // ms: so long the answer for today stays as it is for a window. The page asks again after the same time
 const PACE = { rest: 4, free: 6000, most: 5000 } // the rest after the work is so many times as long, but one who looks at a few days does not feel it: only what is over free counts, and never more than most
-const SHOWN = '.shown', ROOM = 64e6 // the answers for the days that are over, ready on the disk. In no copy of him, and made again after a start: a new program can show less than the old one
+const SHOWN = '.shown', ROOM = 24e6 // the answers for the days that are over, ready on the disk. In no revision and not in the second copy, but a copy of the whole disk has them, so they stay small. Made again after a start: a new program can show less than the old one
 const EACH = 6 // requests of one address that may wait: a page asks for some things at once
 const NONE: Sum = { bars: {}, low: {}, skills: {}, did: {}, things: {}, made: 0, at: [0, 0], been: {} }
 
@@ -114,7 +114,7 @@ export class Past {
   #known = new Set<string>()
   #ready = new Map<string, Buffer>()
   #today = new Map<string, { size: number; till: number; body: Buffer }>()
-  #shown = new Map<string, number>() // what is ready on the disk, and its size. The last used ones stay
+  #shown = new Map<string, { size: number; good?: true }>() // what is ready on the disk, and its size. good: it was read once, and it was whole. The last used ones stay
   #owed = { ms: 0, at: 0 } // the rest that the reading still owes to the world
   #queue: Promise<unknown> = Promise.resolve()
   #waiting = 0
@@ -128,8 +128,9 @@ export class Past {
     const now = () => world.now()
     this.#data = dir; this.#dir = folder(dir); this.#what = what; this.#now = now; this.#empty = world.empty()
     this.#outside = outside
+    this.#clear()
     this.#try(() => {
-      mkdirSync(this.#dir, { recursive: true }); rmSync(join(dir, SHOWN), { recursive: true, force: true })
+      mkdirSync(this.#dir, { recursive: true })
       const today = dayOf(now())
       const files = readdirSync(this.#dir).flatMap(f => { const m = /^(\d+)(?:-(\d+))?\.jsonl(\.gz)?$/.exec(f); return m ? [{ f, d: Number(m[1]), part: Number(m[2] ?? 0), gz: !!m[3] }] : [] })
       for (const { f, d, gz } of files.sort((a, b) => a.d - b.d || a.part - b.part || Number(a.gz) - Number(b.gz))) {
@@ -282,22 +283,28 @@ export class Past {
   #shownAs(key: string) { return join(this.#data, SHOWN, `${key.replaceAll(' ', '-')}.gz`) }
   /** The answer for a day that is over, when it was made before. A broken file is no answer, and it is made again. */
   #had(key: string): Buffer | undefined {
+    const on = this.#shown.get(key)
     let b = this.#ready.get(key)
-    if (!b && this.#shown.has(key)) try { gunzipSync(b = readFileSync(this.#shownAs(key))) } catch { b = undefined; this.#shown.delete(key) }
+    if (!b && on) try {
+      b = readFileSync(this.#shownAs(key))
+      if (b.length !== on.size) throw new Error('cut')
+      if (!on.good) { gunzipSync(b); on.good = true }
+    } catch { b = undefined; this.#shown.delete(key) }
     if (!b) return undefined
     this.#stays(key, b)
-    const size = this.#shown.get(key)
-    if (size) { this.#shown.delete(key); this.#shown.set(key, size) }
+    if (on) { this.#shown.delete(key); this.#shown.set(key, on) }
     return b
   }
   #show(key: string, b: Buffer) {
     try {
-      mkdirSync(join(this.#data, SHOWN), { recursive: true }); put(this.#shownAs(key), b, false); this.#shown.set(key, b.length)
+      mkdirSync(join(this.#data, SHOWN), { recursive: true }); put(this.#shownAs(key), b, false); this.#shown.set(key, { size: b.length })
       let all = 0
-      for (const n of this.#shown.values()) all += n
-      for (const [k, n] of this.#shown) { if (all <= ROOM) break; rmSync(this.#shownAs(k), { force: true }); this.#shown.delete(k); all -= n }
-    } catch { /* a full disk: it is made again the next time */ }
+      for (const { size } of this.#shown.values()) all += size
+      for (const [k, { size }] of this.#shown) { if (all <= ROOM) break; rmSync(this.#shownAs(k), { force: true }); this.#shown.delete(k); all -= size }
+    } catch { this.#clear() } // a full disk: it goes to his life, and the answers are made again
   }
+  /** Nothing is ready on the disk any more. What cannot be taken away now is never read, and is written over. */
+  #clear() { this.#shown.clear(); try { rmSync(join(this.#data, SHOWN), { recursive: true, force: true }) } catch (e) { console.error('The ready days could not be taken away:', e instanceof Error ? e.message : e) } }
   /** How long the reading rests after this work. */
   #rest(took: number): number {
     const now = performance.now(), o = this.#owed
@@ -336,10 +343,10 @@ export class Past {
     const no = (code: number) => void res.writeHead(code, { 'Cache-Control': 'no-store' }).end()
     const n = (key: string) => { const v = ask.get(key) ?? ''; return /^\d{1,7}$/.test(v) ? Number(v) : NaN }
     const send = (body: Buffer, keep = false) => { if (!res.destroyed) res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Encoding': 'gzip', 'Cache-Control': keep && !own ? 'max-age=3600' : 'no-store' }).end(body) }
+    const many = () => !!who && (this.#asked.get(who) ?? 0) >= EACH, asks = (n: 1 | -1) => { const is = (this.#asked.get(who) ?? 0) + n; if (is) this.#asked.set(who, is); else this.#asked.delete(who) }
     const json = (f: () => unknown) => {
-      const mine = this.#asked.get(who) ?? 0
-      if (this.#waiting >= 30 || (who && mine >= EACH)) return no(503)
-      this.#waiting++; this.#asked.set(who, mine + 1)
+      if (this.#waiting >= 30 || many()) return no(503)
+      this.#waiting++; asks(1)
       this.#queue = this.#queue.then(async () => {
         const start = performance.now()
         try { if (!res.destroyed) { const b = f(); send(Buffer.isBuffer(b) ? b : gzipSync(JSON.stringify(b)), path === 'day' && n('d') !== this.#day) } } catch (e) {
@@ -347,8 +354,7 @@ export class Past {
           if (!res.headersSent) no(500)
         }
         this.#waiting--
-        const left = this.#asked.get(who)! - 1
-        if (left) this.#asked.set(who, left); else this.#asked.delete(who)
+        asks(-1)
         await real.wait(this.#rest(performance.now() - start)) // for the computer, so not in his time
       })
     }
@@ -360,8 +366,12 @@ export class Past {
       const d = n('d'), old = !ask.has('kinds')
       if (Number.isNaN(d)) return no(400)
       if (!this.#days.has(d)) return no(404)
-      const had = d !== this.#day && this.#had(`${d} ${own} ${old}`)
-      return had ? send(had, true) : json(() => this.#body(d, own, old)) // what is ready costs nothing, so it does not stand in the line
+      const key = `${d} ${own} ${old}`, disk = d !== this.#day && !this.#ready.has(key) && this.#shown.has(key)
+      if (disk && many()) return no(503)
+      const had = d !== this.#day && this.#had(key)
+      if (!had) return json(() => this.#body(d, own, old))
+      if (disk && !res.destroyed) { asks(1); res.once('close', () => asks(-1)) } // until he has it
+      return send(had, true) // what is ready costs little, so it does not stand in the line
     }
     if (path === 'drawings') { const b = ask.has('before') ? n('before') : 1e7; return Number.isNaN(b) ? no(400) : json(() => this.drawings(b)) }
     no(404)

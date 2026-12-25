@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import fs, { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import type { ServerResponse } from 'node:http'
+import { syncBuiltinESMExports } from 'node:module'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -255,10 +256,29 @@ test('a ready day that is broken on the disk is made again', async t => {
   const { w, d, p, pass } = life(t)
   for (let i = 0; i < 11; i++) { w.walkTo(i % 2 ? 'pool' : 'great tree'); pass(DAY); await turns() }
   t.mock.method(real, 'wait', async () => {})
-  const ask = (n: number, own = false, q = 'kinds') => new Promise<string>(done => { const res = { destroyed: false, headersSent: false, writeHead() { return res }, end(b?: Buffer) { done(gunzipSync(b!).toString()) } }; p.answer('day', new URLSearchParams(`d=${n}&${q}`), res as unknown as ServerResponse, own) })
+  const ask = (n: number, own = false, q = 'kinds') => new Promise<string>(done => { const res = { destroyed: false, headersSent: false, writeHead() { return res }, once() {}, end(b?: Buffer) { done(gunzipSync(b!).toString()) } }; p.answer('day', new URLSearchParams(`d=${n}&${q}`), res as unknown as ServerResponse, own) })
   const file = join(d, '.shown', '62000-false-false.gz'), first = await ask(62000), others = async () => { for (let i = 1; i < 10; i++) { await ask(62000 + i, true); await ask(62000 + i, true, ''); await ask(62000 + i, false, '') } } // more than the 24 that it has at hand
   await others(); assert.equal(await ask(62000), first); await others()
   writeFileSync(file, readFileSync(file).subarray(0, 90)); assert.equal(await ask(62000), first); assert(readFileSync(file).length > 90)
+})
+
+test('what is ready on the disk never stands in the way: a folder that stays, a full disk, and one who asks for too much of it', async t => {
+  const { w, d, p, pass } = life(t), shown = join(d, '.shown'), good = { rm: fs.rmSync, write: fs.writeFileSync }, back = () => { fs.rmSync = good.rm; fs.writeFileSync = good.write; syncBuiltinESMExports() }
+  t.after(back); t.mock.method(console, 'error', () => {}); t.mock.method(real, 'wait', async () => {})
+  for (let i = 0; i < 11; i++) { w.walkTo(i % 2 ? 'pool' : 'great tree'); pass(DAY); await turns() }
+  const open: (() => void)[] = [], ask = (from: Past, n: number, { q = 'kinds', own = false, who = '' } = {}) => new Promise<number>(done => { let code = 0; const res = { destroyed: false, headersSent: false, writeHead(c: number) { code = c; return res }, once(_: string, f: () => void) { open.push(f) }, end() { done(code) } }; from.answer('day', new URLSearchParams(`d=${n}&${q}`), res as unknown as ServerResponse, own, undefined, who) })
+  // The disk gets full: nothing of the folder stays, and he gets his answer.
+  fs.writeFileSync = ((f: string, b: Buffer) => { good.write(f, b.subarray(0, 9)); throw Object.assign(new Error('ENOSPC'), { code: 'ENOSPC' }) }) as unknown as typeof good.write; syncBuiltinESMExports()
+  assert.equal(await ask(p, 62000), 200); assert(!existsSync(shown)); back()
+  // Nine days are on the disk and no longer at hand. One address gets six of them at a time.
+  for (let i = 1; i < 10; i++) await ask(p, 62000 + i)
+  for (let i = 1; i < 10; i++) for (const q of ['kinds', '', 'own']) await ask(p, 62000 + i, { q: q === 'own' ? '' : q, own: q !== 'own' })
+  assert.deepEqual(await Promise.all([1, 2, 3, 4, 5, 6, 7].map(i => ask(p, 62000 + i, { who: 'x' }))), [200, 200, 200, 200, 200, 200, 503]); assert.equal(open.length, 6)
+  assert.equal(await ask(p, 62007, { who: 'y' }), 200); for (const f of open.splice(0)) f(); assert.equal(await ask(p, 62008, { who: 'x' }), 200)
+  // The folder cannot be taken away at a start. The look back is there all the same.
+  fs.rmSync = ((f: string, o: object) => { if (String(f).endsWith('.shown')) throw new Error('EBUSY'); good.rm(f, o) }) as typeof good.rm; syncBuiltinESMExports()
+  const again = new Past(d, () => ({ name: '', state: w.state, page: null }), v => v, w)
+  assert.equal(again.life().days[0]![0], 62000); assert.equal(await ask(again, 62001), 200)
 })
 
 test('the thoughts of a packed day are there when one looks back', () => {
