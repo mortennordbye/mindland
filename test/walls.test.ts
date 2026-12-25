@@ -5,6 +5,7 @@ import { chmodSync, existsSync, globSync, mkdirSync, mkdtempSync, readFileSync, 
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test, type TestContext } from 'node:test'
+import './tmp.ts'
 import type { Invention } from '../src/server/inventions.ts'
 import type { LawBook, Open } from '../src/server/lawbook.ts'
 import { cleanName, MOST_NAMES, MOST_WALLS, wallsOf } from '../src/server/walls.ts'

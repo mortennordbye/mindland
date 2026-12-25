@@ -4,6 +4,7 @@ import { chmodSync, cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
+import './tmp.ts'
 import { Areas, MOST } from '../src/server/areas.ts'
 import { forLife, unsaved } from '../src/server/keep.ts'
 import { heal, keep } from '../src/server/revisions.ts'

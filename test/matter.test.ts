@@ -4,6 +4,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, test, type TestContext } from 'node:test'
+import './tmp.ts'
 import { knownOf, Matters, MOST_KNOWN } from '../src/server/matters.ts'
 import { namesIn, parse, plainOf, some, STUFF, stuff, stuffIn } from '../src/shared/craft.ts'
 import { mayReachHim } from '../src/shared/grow.ts'
