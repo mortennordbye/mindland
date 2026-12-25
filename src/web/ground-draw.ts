@@ -1,7 +1,7 @@
 /** Draws the ground that he changed: the squares of ground.ts, the stones and the wood in them, and the water behind a wall of earth. The usual ground has a hole there. */
 import * as THREE from 'three'
 import { PIECE, STEP } from '../shared/terrain.ts'
-import { image, material, NO_MIRROR } from './garden.ts'
+import { air, image, material, NOISE, NO_MIRROR } from './garden.ts'
 import { Changes, FINE, PER, SIDE, TILE, tileKey, type Bit, type Laid, type Pond, type Pt, type Tile } from './ground.ts'
 import { GRAIN, type Loaded } from './pieces.ts'
 
@@ -25,18 +25,14 @@ export function cutOut(index: Uint16Array, step: number, hole: Uint8Array | null
 
 // ---- how it looks
 
-/** gn: soft noise from 0 to 1, and how it goes up to x and z: so the small bumps are exact at each dot and not only at each second one. */
-const NOISE = `float gh(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
-vec3 gn(vec2 p){vec2 i=floor(p),f=p-i,u=f*f*(3.-2.*f),d=6.*f*(1.-f),e=vec2(1.,0.);float a=gh(i),b=gh(i+e),c=gh(i+e.yx),k=gh(i+e.xx),m=a-b-c+k;return vec3(a+(b-a)*u.x+(c-a)*u.y+m*u.x*u.y,d*(vec2(b-a,c-a)+m*u.yx));}
-/* crumbs: round lumps beside each other, x: how high, yz: how it goes up */
+/** gc: crumbs. They stand on NOISE of the garden. */
+const CRUMBS = `/* crumbs: round lumps beside each other, x: how high, yz: how it goes up */
 vec3 gc(vec2 p){vec2 i=floor(p),f=p-i,to=vec2(0.);float n=9.;for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 o=vec2(float(x),float(y)),r=o+.15+.7*vec2(gh(i+o),gh(i+o+57.))-f;float l=dot(r,r)*(.7+.9*gh(i+o+23.));if(l<n){n=l;to=r;}}return vec3(max(0.,1.-1.7*n),n<.588?3.4*to:vec2(0.));}
 struct Soil{float mid,small,crumb,dust;vec2 up;};
 Soil soilAt(vec2 q,float near){vec3 m=gn(q*5.3),s=gn(q*19.),c=near>0.?gc(q*13.+m.yz*.25):vec3(.4,0.,0.),d=near>0.?gn(q*67.):vec3(.5,0.,0.);return Soil(m.x,s.x,c.x,d.x,.050*c.yz+.17*s.yz+.13*d.yz+.05*m.yz);}
 /* the marks of his claws: four lines beside each other, a little bent. x: how deep, yz: how it goes up */
 vec3 claws(vec2 q){vec2 i=floor(q);vec3 all=vec3(0.);for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 o=i+vec2(float(x),float(y));float a=6.283*gh(o+3.);vec2 r=(q-o-.2-.6*vec2(gh(o+11.),gh(o+29.)))*.34,c=vec2(cos(a),sin(a));float u=dot(r,c),v=dot(r,vec2(-c.y,c.x))+u*u*1.6*(gh(o+41.)-.5);
   float k=smoothstep(.15,.06,abs(u+.02*sin(v*90.)))*smoothstep(.066,.056,abs(v)),s=v*6.283/.033;if(k>all.x)all=vec3(k*(.5+.5*cos(s+3.1416)),-k*sin(s+3.1416)*vec2(-c.y,c.x));}return all;}\n`
-/** How wet the ground is, 0 to 1. The light of the day does the rest. */
-const wet = { value: 0 }
 /** Over the colour of the usual ground, which this material works out first and in the same way. So no line shows where the two meet. */
 const EARTH = `#include <color_fragment>
   vec3 gUp=vec3(0.);float gBare=0.,gFar=1.-smoothstep(9.,26.,vFogDepth);
@@ -81,9 +77,8 @@ export function earth(ground: THREE.MeshStandardMaterial): THREE.MeshStandardMat
   m.map = ground.map; m.normalMap = ground.normalMap // the same pictures, and not copies of them
   m.onBeforeCompile = (s, r) => {
     ground.onBeforeCompile(s, r)
-    s.uniforms.uWet = wet
     s.vertexShader = 'attribute vec4 aE,aT;varying vec4 vE,vT;\n' + put(s.vertexShader, 'vK=aK;vL=aL;', 'vK=aK;vL=aL;vE=aE;vT=aT;')
-    s.fragmentShader = `uniform float uWet;varying vec4 vE,vT;\n${NOISE}` + put(put(put(s.fragmentShader, '#include <color_fragment>', EARTH), '#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.97-.42*uWet*(1.-under(vW,0.)),gBare);'), '#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal=normalize(mix(normal,nonPerturbedNormal,gBare*mix(.85,1.,min(1.,uYear.y*2.))));') // the bumps of the grass are not in the earth
+    s.fragmentShader = 'varying vec4 vE,vT;\n' + put(put(put(put(s.fragmentShader, 'void main() {', `${NOISE}${CRUMBS}void main() {`), '#include <color_fragment>', EARTH), '#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.97-.42*uWet*(1.-under(vW,0.)),gBare);'), '#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal=normalize(mix(normal,nonPerturbedNormal,gBare*mix(.85,1.,min(1.,uYear.y*2.))));') // the bumps of the grass are not in the earth
     s.fragmentShader = put(s.fragmentShader, '#include <clearcoat_normal_fragment_begin>', `${BUMP}\n#include <clearcoat_normal_fragment_begin>`)
   }
   m.customProgramCacheKey = () => `changed ${ground.customProgramCacheKey()}`
@@ -229,7 +224,7 @@ export class ChangedGround {
   constructor(changes: Changes, ground: THREE.MeshStandardMaterial, surface: () => THREE.Material) {
     this.#changes = changes; this.#surface = surface
     // A wet stone is darker and has a shine. Not under a roof.
-    const rainy = { uniforms: { uWet: wet }, head: 'uniform float uWet;', normal: '{float k_=uWet*(1.-under(cameraPosition+(vec4(-vViewPosition,0.)*viewMatrix).xyz,0.));diffuseColor.rgb*=1.-.42*k_;roughnessFactor*=1.-.55*k_;}' }
+    const rainy = { uniforms: { uWet: air.wet }, head: 'uniform float uWet;', normal: '{float k_=uWet*(1.-under(cameraPosition+(vec4(-vViewPosition,0.)*viewMatrix).xyz,0.));diffuseColor.rgb*=1.-.42*k_;roughnessFactor*=1.-.55*k_;}' }
     const n = (FINE + 1) ** 2, stone = material({ map: image('grey_plaster_d'), normalMap: image('grey_plaster_n', false), vertexColors: true, roughness: 0.92 }, { ...rainy, vhead: 'attribute float aSinks;', vbody: 'transformed.y-=aSinks*smoothstep(.2,.8,uYear.y);' }), wood = material({ map: image('rough_wood_d'), normalMap: image('rough_wood_n', false), vertexColors: true, roughness: 0.9 }, rainy)
     stone.color.setRGB(3.4, 3.7, 4.9); wood.color.setRGB(5.6, 6.6, 8.3) // the pictures give only light and dark: the kind gives the colour
     this.#ground = new Batch(64, 24 * n, 24 * FINE * FINE * 6, earth(ground)); this.#stones = new Batch(64, 30_000, 120_000, stone); this.#wood = new Batch(32, 6000, 24_000, wood)
@@ -239,7 +234,7 @@ export class ChangedGround {
   }
 
   /** How wet the open ground is, 0 to 1: see damp() in ground.ts. */
-  set wet(k: number) { wet.value = k }
+  set wet(k: number) { air.wet.value = k }
   /** These squares look different now: they are drawn again in the next picture, all at once. */
   again(squares: readonly [number, number][]) { for (const [i, j] of squares) this.#dirty.add(tileKey(i, j)); this.#at[0] = 1e6 }
 
