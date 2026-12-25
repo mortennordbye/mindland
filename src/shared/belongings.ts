@@ -2,7 +2,7 @@ import { plainOf, some, stuff } from './craft.ts'
 import { stateOf } from './clothes.ts'
 import { waterNear } from './land.ts'
 import { WET } from './landmarks.ts'
-import { homeAt, homesOf, roofed, vesselOf, type Built, type Goods, type Heap } from './made.ts'
+import { builtBy, homeAt, homesOf, roofed, vesselOf, type Built, type Goods, type Heap } from './made.ts'
 import { poseAt, type State } from './state.ts'
 import { dampOf, hangsOn, inOn, inside, roomIn } from './store.ts'
 
@@ -27,7 +27,8 @@ export function belongings(s: State, now: number, places: readonly { name: strin
   const by = (a: Owned, b: Owned) => a.far! - b.far!
   const named = places.filter(p => !/heap$|^(basket|pot|dry pot)$/.test(p.name)), land = named.filter(p => ![...s.built, ...(s.fires ?? [])].some(b => Math.hypot(p.at[0] - b.x, p.at[1] - b.z) < 0.5)) // land: not what he made
   const where = (x: number, z: number, of = named) => {
-    const p = of.map(p => ({ name: p.name, d: Math.hypot(p.at[0] - x, p.at[1] - z) })).filter(p => p.d < near).sort((a, b) => a.d - b.d)[0]
+    let p: { name: string } | undefined, least = near
+    for (const o of of) { const d = Math.hypot(o.at[0] - x, o.at[1] - z); if (d < least) { p = o; least = d } }
     return p ? `at the ${p.name.replace(/^the /i, '')}` : ''
   }
   /** Where something stands that he built: by the land and by his home, never by another thing of his. The spot of a long stream can be far away, so water beside it counts too. */
@@ -45,18 +46,18 @@ export function belongings(s: State, now: number, places: readonly { name: strin
   ]
   /** The place for his things that a heap or a find is in, in words. Empty for what only lies somewhere. */
   const keeps = (h: Pick<Heap, 'x' | 'z' | 'in' | 'into'> & Partial<Heap>) => {
-    const b = h.in ? s.built.find(b => b.id === h.in) : undefined, v = vesselOf(h), home = homeAt(s.built, h.x, h.z), under = home && roofed(home) ? home : undefined, room = under && (under.parts.find(p => p.home)?.home ?? `his ${under.kind}`)
+    const b = builtBy(s.built, h.in || undefined), v = vesselOf(h), home = homeAt(s.built, h.x, h.z), under = home && roofed(home) ? home : undefined, room = under && (under.parts.find(p => p.home)?.home ?? `his ${under.kind}`)
     return b ? (roomIn(b) || b.what === 'fish trap' ? `${inOn(b, b.name)}${room ? ` in ${room}` : ''}` : '') : v ? `in the ${v}${room ? ` in ${room}` : ''}` : room ? `on the ground in ${room}` : ''
   }
-  const onKeeper = (i: State['items'][number]) => { const b = i.on ? s.built.find(b => b.id === i.on) : undefined; return b && roomIn(b) ? keeps({ x: b.x, z: b.z, in: b.id }) : '' }
+  const onKeeper = (i: State['items'][number]) => { const b = builtBy(s.built, i.on || undefined); return b && roomIn(b) ? keeps({ x: b.x, z: b.z, in: b.id }) : '' }
   const store: Owned[] = [
-    ...s.heaps.flatMap(h => { const at = keeps(h), b = h.in ? s.built.find(b => b.id === h.in) : undefined; if (at && vesselOf(h) && !Object.values(inside(h)).some(g => g.n > 0)) return [{ id: h.id, name: `Empty ${vesselOf(h)}`, note: at.replace(/^in the (basket|pot|dry pot) ?/, ''), ...spot(h.x, h.z) }]; return at ? Object.entries(inside(h)).filter(([, g]) => g.n > 0).map(([k, g]) => ({ id: `${h.id} ${k}`, name: big(some(g.n, k)), note: note(at, fresh(g, k, !!b && hangsOn(b))), ...spot(h.x, h.z) })) : [] }),
+    ...s.heaps.flatMap(h => { const at = keeps(h), b = builtBy(s.built, h.in || undefined); if (at && vesselOf(h) && !Object.values(inside(h)).some(g => g.n > 0)) return [{ id: h.id, name: `Empty ${vesselOf(h)}`, note: at.replace(/^in the (basket|pot|dry pot) ?/, ''), ...spot(h.x, h.z) }]; return at ? Object.entries(inside(h)).filter(([, g]) => g.n > 0).map(([k, g]) => ({ id: `${h.id} ${k}`, name: big(some(g.n, k)), note: note(at, fresh(g, k, !!b && hangsOn(b))), ...spot(h.x, h.z) })) : [] }),
     ...s.items.filter(i => i.id !== s.holding && onKeeper(i)).map(i => ({ id: i.id, name: big(i.name), note: onKeeper(i), ...spot(i.x, i.z) })),
   ].sort(by)
   const lies: Owned[] = [
-    ...s.items.filter(i => i.id !== s.holding && !onKeeper(i)).map(i => { const b = i.on ? s.built.find(b => b.id === i.on) : undefined; return { id: i.id, name: big(i.name), note: note(b ? `on the ${b.name}` : where(i.x, i.z)), ...spot(b?.x ?? i.x, b?.z ?? i.z) } }),
+    ...s.items.filter(i => i.id !== s.holding && !onKeeper(i)).map(i => { const b = builtBy(s.built, i.on || undefined); return { id: i.id, name: big(i.name), note: note(b ? `on the ${b.name}` : where(i.x, i.z)), ...spot(b?.x ?? i.x, b?.z ?? i.z) } }),
     ...s.heaps.filter(h => !keeps(h) && Object.values(h.has).some(g => g.n > 0)).map(h => {
-      const b = h.in ? s.built.find(b => b.id === h.in) : undefined, has = Object.entries(h.has).filter(([, g]) => g.n > 0), old = has.filter(([k, g]) => stuff(k).food && g.old > 0.7).map(([k]) => plainOf(k))
+      const b = builtBy(s.built, h.in || undefined), has = Object.entries(h.has).filter(([, g]) => g.n > 0), old = has.filter(([k, g]) => stuff(k).food && g.old > 0.7).map(([k]) => plainOf(k))
       return { id: h.id, name: big(has.map(([k, g]) => some(g.n, k)).join(', ')), note: note(b ? inOn(b, b.name) : where(h.x, h.z), old.length ? `${old.join(' and ')} going bad` : ''), ...spot(h.x, h.z) }
     }),
   ].sort(by)

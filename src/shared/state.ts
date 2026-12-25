@@ -1,5 +1,5 @@
 import type { Grounds } from './ground.ts'
-import { vesselOf, design, distanceTo, done, exposure, homeAt, level, local, outOf, quality, seatOf, standing, type Batch, type Built, type Crop, type Dish, type Fire, type Goods, type Heap, type Practice, type Recipe } from './made.ts'
+import { builtBy, vesselOf, design, distanceTo, done, exposure, homeAt, level, local, outOf, quality, seatOf, standing, type Batch, type Built, type Crop, type Dish, type Fire, type Goods, type Heap, type Practice, type Recipe } from './made.ts'
 import { waterNear, type Pt } from './land.ts'
 import { HOUR } from './clock.ts'
 import { degreesAt, isLight, snowfall, wetness as wetnessAt, wind as windAt, yearAt } from './seasons.ts'
@@ -245,7 +245,7 @@ export function live(s: State, now: number): State {
     news.push(...bad.map(k => rotten(k, 'in your paws')))
     if (wears && !s.died) wears = wearing(wears, h, r.rain, airs(r.fire, r.roof, air, r.dark))
     heaps = heaps.map(o => {
-      const e = placeAt(s.built, o), gone: string[] = [], dry: string[] = [], hot = nearFire(fires, [o.x, o.z], t), on = o.in ? s.built.find(b => b.id === o.in) : undefined, airy = !!on && hangsOn(on)
+      const e = placeAt(s.built, o), gone: string[] = [], dry: string[] = [], hot = nearFire(fires, [o.x, o.z], t), on = builtBy(s.built, o.in || undefined), airy = !!on && hangsOn(on)
       let has = age(o.has, h, wetness * e.rain, (airy ? 0.25 : 0.07) + 0.4 * hot, ages(e, air < 3 ? 0.35 : air < 9 ? 0.7 : 1), gone, e.rain, airs(hot, 1 - e.rain, air, r.dark))
       if (airy) has = dried(has, h, dryness(e, { wet: wetness, sun: !r.dark, fire: hot, air, wind: gale }), dry)
       if (Math.hypot(o.x - p.x, o.z - p.z) < SMELLS) news.push(...gone.map(k => rotten(k, on ? inOn(on, on.name) : `in the ${vesselOf(o) ?? 'heap'}`)), ...dry.map(k => hardNow(k, on!.name))) // nobody smells it from far away
