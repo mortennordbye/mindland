@@ -10,6 +10,7 @@ import { refuseOld, World } from '../src/server/world.ts'
 import { blocked, findPath, height, type Pt } from '../src/shared/land.ts'
 import { homeAt, level, outOf, standing, walkable } from '../src/shared/made.ts'
 import { setGrow } from '../src/shared/grow.ts'
+import { terrain } from '../src/shared/terrain.ts'
 import { allSeen } from '../src/shared/seen.ts'
 import { degrees, rain } from '../src/shared/weather.ts'
 import { clockTime, DAWN, DAY, HOUR, hourOf, MINUTE, sun, until } from '../src/shared/clock.ts'
@@ -383,6 +384,9 @@ test('he sits down beside a tree and not with his nose in it, and he sees the co
     if (TREES.some(o => o !== pine && Math.hypot(o.x - s.x, o.z - s.z) - o.trunk < 1)) continue
     w.rest(5); assert(Math.abs(off() - is) < 1e-6, `${d} ${turn}: ${off()}`)
   }
-  assert.match(w.lookAt('cones'), /^Brown cones hang/)
+  Object.assign(s, { x: pine.x + pine.trunk + 0.4, z: pine.z }); const hangs = () => w.lookAt('cones')
+  assert.match(hangs(), /^Brown cones hang/)
+  const all = w.making.tries; t.mock.method(all, 'coneOn', () => false); assert.equal(hangs(), 'You see no pine cones here.'); t.mock.restoreAll()
+  for (const [size, is] of [[3.9, false], [4, true]] as const) { const was = TREES.map(o => o.size), near = terrain().treesNear(s.x, s.z, 8); const had = near.map(o => o.size); for (const o of near) o.size = size; assert.equal(/^Brown/.test(hangs()), is, `${size}`); near.forEach((o, i) => { o.size = had[i]! }); assert.deepEqual(TREES.map(o => o.size), was) }
   s.items = [{ id: 'cone', name: 'pine cone', x: s.x + 0.5, z: s.z }]; for (const q of ['cones', 'pine cone']) assert.equal(w.lookAt(q), 'A brown pine cone. It is open and dry.')
 })
