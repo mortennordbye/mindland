@@ -95,6 +95,10 @@ test('when no picture can be made for some minutes he thinks without one, and th
   l.world.state.heading += 1; await l.mind.think(); assert.equal(pictures(), 2); assert.doesNotMatch(l.told(), /Your eyes/)
   // Two that fail at once are not enough: it can be a moment.
   good = false; for (let i = 0; i < 5; i++) { l.world.state.heading += 1; await assert.rejects(l.mind.think(), /no browser/) }
+  // The program ends while he goes on without: he hears of the end of it also after the start.
+  l.clock.at += 4 * 60_000; l.world.state.heading += 1; await l.mind.think(); assert.match(l.told(), /Your eyes are tired/); l.world.save(); l.world.stop()
+  const again = life(t, [], { dir: l.dir, at: l.clock.at }); await again.mind.think(); assert(again.sent[0]!.messages.length > 1, 'the same conversation'); assert.match(again.told(), /Your eyes see clear edges again\./)
+  again.world.state.heading += 1; await again.mind.think(); assert.doesNotMatch(again.told(), /Your eyes/); again.world.stop()
 })
 
 test('words that were refused are not sent again. They stay in the log, and he is told nothing about it', async t => {

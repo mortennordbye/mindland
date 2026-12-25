@@ -242,6 +242,7 @@ export class Mind {
     // The conversation goes on where it was.
     this.#before = t.before; this.#talk = t.talk; this.#results = t.results; this.#system = t.system; this.#tools = t.tools ?? [] // he looks again, so the windows have a picture of his view too
     this.#told = new Set(t.told); this.#known = new Set(t.known); this.#lines = new Set(t.lines); this.#day = t.day; this.#at = t.at; this.#began = t.began ?? 0; this.#planned = t.planned ?? 0; this.#tries = t.tries ?? 0
+    this.#mist.told = this.#lines.has(MIST) // he still thinks so
   }
 
   get system() { const { name } = this.#o.world.state; return `${name ? `Your name is ${name}. ` : ''}You can do whatever you want.${FACTS}` }
