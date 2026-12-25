@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { animalSpots, BIRDS, birdAt, BUTTERFLIES, butterflies, butterflyAt, FISH, fishAt, hogAt } from '../shared/animals.ts'
 import { ground, height, water } from '../shared/land.ts'
 import { type State } from '../shared/state.ts'
-import { air, material, NO_MIRROR, tinted } from './garden.ts'
+import { air, material, NO_MIRROR, tinted } from './air.ts'
 import { bit, joined, thing, type V3 } from './things.ts'
 import { Beasts, RIM } from './beasts.ts'
 

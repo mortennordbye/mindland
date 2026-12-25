@@ -1,13 +1,13 @@
 /** The skins of what he makes: bark with furrows, cut ends with rings, boards, fibre and stone. The grain is made from noise, not from pictures. What is worn is grey and has moss on its upper side, and what stands in the rain is dark and smooth, but not under a roof. */
 import * as THREE from 'three'
-import { image, material } from './garden.ts'
+import { image, material } from './air.ts'
 
 /** How wet the land is now, 0 to 1. */
 export const wet = { value: 0 }
 /** Noise that begins again after `by` steps to the side, so that no line goes along a branch. */
 const NOISE = `uniform float uWet;varying vec3 vAt;float dot2(vec2 p){vec3 q=fract(p.xyx*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 float grain(vec2 p,float by){vec2 i=floor(p),f=p-i;f=f*f*(3.-2.*f);vec2 a=vec2(mod(i.x,by),i.y),b=vec2(mod(i.x+1.,by),i.y);return mix(mix(dot2(a),dot2(b),f.x),mix(dot2(a+vec2(0.,1.)),dot2(b+vec2(0.,1.)),f.x),f.y);}`
-/** Low down there is no rain, as there is no snow in garden.ts: the small pictures of things are made down there, and they are the same in each weather. */
+/** Low down there is no rain, as there is no snow in air.ts: the small pictures of things are made down there, and they are the same in each weather. */
 const WHERE = `vec3 wq=cameraPosition+(vec4(-vViewPosition,0.)*viewMatrix).xyz;float up_=inverseTransformDirection(normalize(vNormal),viewMatrix).y,rain_=uWet>.02?uWet*(1.-under(wq,.1))*smoothstep(-.5,-.4,wq.y):0.,near_=smoothstep(.02,.003,length(fwidth(vAt)));`
 const SOAKED = 'diffuseColor.rgb*=1.-.42*rain_;'
 /** Light and dark of a height that is in the shader only. rise: metres. */

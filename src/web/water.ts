@@ -1,6 +1,6 @@
 /** What makes the water look like water: it is clear where it is shallow, light moves on its bed, it glitters towards the sun or the moon, the rain draws rings on it, and a thin pale line goes along the bank. */
 import * as THREE from 'three'
-import { air } from './garden.ts'
+import { air } from './air.ts'
 import { relief, RELIEF } from './relief.ts'
 
 /** The scene says it. uRings: seconds, how much it rains, how strongly it glitters: 0 for his own eyes, and then no light moves on the bed. uBright: the light on the bed. */

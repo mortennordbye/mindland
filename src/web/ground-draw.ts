@@ -1,7 +1,7 @@
 /** Draws the ground that he changed: the squares of ground.ts, the stones and the wood in them, and the water behind a wall of earth. The usual ground has a hole there. */
 import * as THREE from 'three'
 import { PIECE, STEP } from '../shared/terrain.ts'
-import { air, image, material, NOISE, NO_MIRROR } from './garden.ts'
+import { air, image, material, NOISE, NO_MIRROR } from './air.ts'
 import { Changes, FINE, PER, SIDE, TILE, tileKey, type Bit, type Laid, type Pond, type Pt, type Tile } from './ground.ts'
 import { GRAIN, type Loaded } from './pieces.ts'
 
