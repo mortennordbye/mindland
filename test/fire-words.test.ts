@@ -113,7 +113,8 @@ test('wood that he lays on a fire that burns goes into it, but for a clear refus
     assert.deepEqual(DENIES.filter(idea => !/\bsmoke\b/.test(idea) && feeds('stack', 'fire', idea)), [], grow)
     for (const on of ['fire', 'the fire', 'embers', 'on the fire', 'the hot coals']) assert(feeds('stack', on), on)
     for (const on of ['beside the fire', 'near the fire', 'the ground by the fire']) assert(!feeds('stack', on), on)
-    for (const idea of ['a pile beside the fire, not on it', 'dry them by the fire', 'for later', 'a hat for the hedgehog']) assert(!feeds('stack', 'fire', idea), idea)
+    for (const idea of ['a pile beside the fire, not on it', 'dry them by the fire', 'for later', 'a hat for the hedgehog', 'save the sticks for the night', 'store my dry wood', 'I save them for the winter']) assert(!feeds('stack', 'fire', idea), idea)
+    for (const idea of ['save the fire', 'to save my fire', 'so I save it from the rain']) assert(feeds('stack', 'fire', idea), idea)
     w.stop(); t.mock.timers.reset()
   }
 })

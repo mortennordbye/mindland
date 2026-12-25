@@ -45,6 +45,7 @@ const REFUSES = [
 ].map(r => new RegExp(r, 'g'))
 /** The same without the word fire: only of use when he names the fire as the place. */
 const NOT_IT = [
+  '\\b(?:save|store|spare) (?:them|these|those|(?:my|the|this|some) (?:dry |last |good )*(?:wood|sticks?|poles?|logs?|branches|boards?|grass|leaves|reeds?|bark))\\b',
   `\\b(?:must|shall|should|do|will|to) (?:not|never) burn (?:${THEM})`, `${before('fires?|flames?|embers|coals')}\\b(?:must|shall|should) (?:not|never) burn${POINT}`, `\\bnot (?:for|to) (?:burning\\b|burn(?:${POINT}| ${THEM}))`, '(?<!\\b(?:is|are|was|were) )\\bnot (?:on|in|into) it\\b',
 ].map(r => new RegExp(r))
 const SMOKELESS = [`${SMOKE} (?:${AUX} )?(?:not|never) (?:reach|touch|come|get|go)(?:e?s)?\\b`, `\\b(?:no|without|against|not in|not into|out of|away from|from) ${SMOKE}`, `\\bkeep(?:s|ing)? (?:out ${SMOKE}|${SMOKE} (?:out|away|off)\\b)`].map(r => new RegExp(r, 'g'))
