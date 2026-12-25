@@ -36,7 +36,7 @@
   "src/server/taste.ts Taste": "{ name: string; v: number; n: number; first: number; last: number; full: number; at: number; told: -1 | 0 | 1; from: { at: number; felt: number; place: string }[]; }",
   "src/server/together.ts File": "{ n: number; files: Record<string, unknown> }",
   "src/server/will.ts #f": "{ begun: Begun[]; looked: string[]; told: Record<string, number>; quiet: number; dull: number; times: number; still: { place: string; since: number }; last: string }",
-  "src/server/will.ts Begun": "{ at: number; text: string; met: number; back: number }",
+  "src/server/will.ts Begun": "{ at: number; text: string; met: number; back: number; to?: string; done?: true }",
   "src/server/wishes.ts #f": "{ next: number; wishes: Wish[] }",
   "src/server/wishes.ts Each": "'morning' | 'midday' | 'afternoon' | 'evening' | 'night' | 'day'",
   "src/server/wishes.ts PlanStep": "{ text: string; done?: true; gone?: true; why?: string }",

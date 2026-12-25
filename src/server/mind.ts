@@ -405,6 +405,13 @@ export class Mind {
     const open = begun(world.state, now).filter(l => !sees.includes(l) && stays(l))
     return [...(w ? [wishes.sayPlan(w)] : []), ...(open.length ? [`What you have begun:\n${open.join('\n')}`] : [])]
   }
+  /** What he told somebody that he will do. Not while somebody speaks, and with pain or fear it waits, as his plan does. */
+  #promised(heard: boolean): string[] {
+    const { world, memory: { will } } = this.#o, { needs } = world.grown, it = heard || world.state.body.fear >= 50 ? undefined : will.promised(world.state, world.now(), t => needs?.stays(t) !== false)
+    if (!it) return []
+    this.#then.push(it.came)
+    return [it.text]
+  }
   /** The time of his life, without the time in which nobody was there for him. Only with his drive: without it a plan keeps no time. */
   get #lived(): number | undefined { const { world } = this.#o; return world.grown.drives ? world.now() - (world.state.away ?? 0) : undefined }
   /** With his drive the plan is before him in each thought, in few words, as long as something comes of it. planned: he sees all of it in this one. */
@@ -502,7 +509,7 @@ export class Mind {
     const last = this.#talk.at(-1), said = last?.role === 'assistant' && Array.isArray(last.content) ? last.content.map(b => (b.type === 'text' ? b.text : b.type === 'tool_use' ? thoughtIn(b.input) : '')).join(' ') : ''
     const spoken = heard.map(h => `${h.name} ${h.text}`), told = new Set([...heard.map(saidLine), ...events.map(e => e.text)])
     const found = memory.recall([...spoken, ...spoken, here.place, world.held()?.name ?? '', said, this.#inner.scent].join(' '), here.place, here.mood, here.at, this.#told, heard.length ? 6 : first ? 5 : afraid ? 12 : 2, heard.some(h => ASKS_HARM.test(h.text)) ? m => this.#inner.pull(m) + (HARM.test(m.text) ? 0.8 : 0) : this.#inner.pull).filter(m => !told.has(m.text) && !thoughts.some(e => alike(m.text, e.text)) && memory.say(m, s.born, here.at) && (!afraid || aboutNeed(m.text, pain.key))).slice(0, afraid ? 1 : undefined)
-    const memories = found.map(m => memory.say(m, s.born, here.at)), planned = this.#plan(first, now), wanted = [...this.#wanted(first, [...new Set(heard.map(h => h.name))], here.place), ...planned], short = this.#inShort(planned.length > 0)
+    const memories = found.map(m => memory.say(m, s.born, here.at)), planned = this.#plan(first, now), wanted = [...this.#wanted(first, [...new Set(heard.map(h => h.name))], here.place), ...planned, ...this.#promised(heard.length > 0)], short = this.#inShort(planned.length > 0)
     for (const m of found) this.#told.add(m.id)
     if (heard.length) for (const m of memory.moments) if (told.has(m.text)) this.#told.add(m.id) // what somebody says now is no memory a moment later
     this.#then.push(() => { memory.came(found, here.at); if (found.some(m => m.mood >= 60 && people.all.some(p => p.visits > 1 && m.text.includes(p.name)))) world.thinksOf() })

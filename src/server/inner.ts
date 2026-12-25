@@ -33,6 +33,7 @@ export class Inner {
   #was: { at: number; mood: number; n: Needs } | undefined
   #hour = -1
   #who: string[] = []
+  #voice: { names: string[]; at: number } | undefined // who spoke to him last. An answer can also come in his next thoughts
 
   constructor(world: World, memory: Memory) { this.#world = world; this.#memory = memory; this.#file = join(memory.dir, 'senses.json'); this.#f = load(this.#file, { told: {}, last: 0 })
     world.grown?.feels?.before(world.state, memory.moments)
@@ -62,6 +63,8 @@ export class Inner {
   sense(heard: Speech[], pain = false): string[] {
     const { state: s } = this.#world, now = this.#world.now(), f = this.#f, here = sensed(s, now), quiet = pain || now - f.last < PAUSE, leaves = yearAt(now, s).leaves // no bare branches while leaves are on the trees
     this.#who = heard.map(h => h.name).filter(Boolean)
+    if (heard.length) this.#voice = { names: heard.map(h => h.name), at: now }
+    else if (this.#voice && now - this.#voice.at > HOUR) this.#voice = undefined
     this.#memory.air = [...here].sort((a, b) => b.strong - a.strong).filter(h => h.strong >= 0.5).slice(0, 5).map(h => h.sense.key)
     const fresh = here.flatMap(({ sense, strong }) => {
       if (this.#world.grown?.feels?.same.has(sense.key)) return [] // he has it in other words already
@@ -112,7 +115,7 @@ export class Inner {
   after(did: (NonNullable<Step['did']>[number] & { done?: boolean })[], self: string[], place: string) {
     const w = this.#world, { tastes, will } = this.#memory, s = w.state, now = w.now(), acts = did.map(d => ({ ...d, input: (d.input ?? {}) as Record<string, unknown> }))
     const mine = [...self, ...acts.flatMap(a => ['words', 'entry', 'thought', 'memory', 'why', 'feeling'].flatMap(k => (typeof a.input[k] === 'string' ? [a.input[k] as string] : [])))]
-    will.after(acts, [...self, ...acts.flatMap(a => (/^(say|talk_to_yourself|write_diary|keep_thought)$/.test(a.name) ? [String(a.input.words ?? a.input.entry ?? a.input.thought ?? '')] : []))], place, now)
+    will.after(acts, [...self, ...acts.flatMap(a => (/^(say|talk_to_yourself|write_diary|keep_thought)$/.test(a.name) ? [String(a.input.words ?? a.input.entry ?? a.input.thought ?? '')] : []))], place, now, this.#voice?.names)
     // What got better in his body, and what warmth and calm he lost. That he gets hungry with time is the fault of nothing here.
     const n = needs(s, now), was = this.#was, mood = s.mood.level
     const body = !was ? 0 : (['food', 'water', 'sleep', 'warm', 'calm', 'fun', 'company', 'purpose'] as const).reduce((sum, k) => { const d = n[k] - was.n[k]; return sum + (d > 0 ? d / 90 : k === 'warm' || k === 'calm' ? d / 45 : 0) }, 0)

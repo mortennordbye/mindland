@@ -37,6 +37,8 @@ const MADE = /^(Made|Built|Worked on|Mended|Cooked|Laid the|Dug|Cut (down|branch
 const the = (name: string) => (/^\p{Lu}/u.test(name) ? name : `the ${name}`)
 const big = (t: string) => t[0]!.toUpperCase() + t.slice(1)
 const some = <T>(all: readonly T[], n: number): T => all[n % all.length]!
+/** A thing of his in his words: "your mat of long grass", or the name that he gave it. */
+export const yours = (b: Built) => (/^\p{Lu}/u.test(b.name) ? b.name : `your ${b.name.replace(/^(the|my|an?) /, '')}`)
 const isBed = (b: Built) => (b.what === 'bed' || b.what === 'bed of leaves') && !b.held && b.left < b.work
 /** Where the wind finds its way in. */
 const gapOf = (h: Home) => (h.kind === 'shelter' ? 'at the open side' : (['back', 'left', 'right', 'front'] as const).some(s => partOf(h, 'wall', s)?.left !== 0) ? 'where no wall stands' : partOf(h, 'door')?.left === 0 ? 'through the gaps in the walls' : 'through the open doorway')
@@ -195,7 +197,7 @@ export class Feels {
     const bare = slept ? !slept.bed && !slept.lay : /^Fell asleep/.test(s.events.findLast(o => isDeed(/^(Went to sleep|Fell asleep)/, o.text))?.text ?? ''), far = (b: Built) => Math.hypot(b.x - home.x, b.z - home.z)
     const bed = bare && !s.built.some(b => isBed(b) && within(home, b.x, b.z, 0.5)) ? s.built.filter(b => isBed(b) && far(b) < FAR && !homeAt(s.built, b.x, b.z)).sort((a, b) => far(a) - far(b))[0] : undefined
     if (bed) {
-      const name = /^\p{Lu}/u.test(bed.name) ? bed.name : `your ${bed.name.replace(/^(the|my|an?) /, '')}`, lies = bed.what === 'bed' ? 'stands' : 'lies', d = far(bed), wet = rainAt(now, s) > 0.1 && exposure(s.built, bed.x, bed.z).rain > 0.5
+      const name = yours(bed), lies = bed.what === 'bed' ? 'stands' : 'lies', d = far(bed), wet = rainAt(now, s) > 0.1 && exposure(s.built, bed.x, bed.z).rain > 0.5
       add('bed', [...(wet ? [`The rain falls on ${name}. It ${lies} outside.`] : []), `${big(name)} ${lies} outside, ${d < 12 ? howFar(d) : 'some way off'}.`, `Here is only the ${under} to lie on. ${big(name)} ${lies} outside.`, `${big(name)} is not in here. It ${lies} outside, ${sideOf(s, bed.x, bed.z)}.`])
     }
     const gap = gapOf(home), since = HOUR + Math.max(...home.parts.filter(p => p.what === 'cover' || p.what === 'roof').flatMap(p => [p.at, ...s.events.filter(o => isDeed(/^(Built|Worked on|Mended) /, o.text) && o.text.includes(p.name)).map(o => o.at)])), // rain from before the roof did not come through it
