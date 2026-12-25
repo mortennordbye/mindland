@@ -19,6 +19,7 @@ import { alike, words as wordsIn, type Memory } from './memory.ts'
 import { canBeWrong, onlyDreamt, THOUGHT, UNCLEAR, WHOLE } from './night.ts'
 import { sayable } from './grown.ts'
 import { cleanName, cleanWords, cut, isSpeech, saidLine, whole, type Speech } from './speech.ts'
+import { fromPaws, paws, stays as staysOpen } from './today.ts'
 import { outcomes, TalkFile, type Held } from './talk.ts'
 import { unsaved } from './keep.ts'
 import { MOST_OPEN, MOST_STEPS, type Wish } from './wishes.ts'
@@ -342,6 +343,7 @@ export class Mind {
     const { memory, journal } = this.#o, speech = isSpeech(text), strength = speech ? 0.5 : MARKS.find(([r]) => r.test(text))?.[1]
     // It is in this conversation already. What each day has is held too, so that the night can make one thing of it, or let it go.
     if (strength || SMALL.test(text)) this.#told.add(memory.keep({ ...this.#here(), text, kind: strength ? 'happened' : 'small', strength: strength ?? 0.1, held: true, ...(DEEP.test(text) && { deep: true as const }) }).id)
+    if (fromPaws(text)) this.#o.world.grown.drives?.made(text, this.#o.world.now())
     this.#sort()
     if (!speech && BY_ITSELF.test(text)) journal.write({ ...this.#here(), kind: 'event', text })
   }
@@ -621,8 +623,10 @@ export class Mind {
     if (failed && tried && why) world.grown.drives!.failed(`You ${tried[0]!.toLowerCase()}${tried.slice(1).replace(/\. It did not work$/, '')}`, why, world.now())
     if (!w || INSIDE.has(name) || !world.grown.drives) return
     // Did he do it for his plan? His own words for the wish and the open step say it, and only an act that changes something counts.
-    const step = w.plan?.find(s => !s.done && !s.gone), about = wordsIn(`${w.text} ${step?.text ?? ''}`), of = wordsIn([name === 'try' ? input.action : name, input.what, input.things, input.on, input.idea, input.thing, input.target].flat().filter(v => typeof v === 'string').join(' ')), mine = [...of].some(x => about.has(x))
+    const step = w.plan?.find(s => !s.done && !s.gone), about = wordsIn(`${w.text} ${step?.text ?? ''}`), at = [input.what, input.things, input.on, input.idea, input.thing, input.target], text = (all: unknown[]) => wordsIn(all.flat().filter(v => typeof v === 'string').join(' ')), of = text([name === 'try' ? input.action : name, ...at]), mine = [...of].some(x => about.has(x))
     if (!mine) return // what he found out by another act is no step on this way, and it does not hold the plan alive
+    // For the step itself only the things count, not the word for the act: a walk to the tree is not for "Walk to the lake".
+    if (step && [...text(at)].some(x => wordsIn(step.text).has(x))) world.grown.drives.acted(step.text, this.#lived!)
     const learned = found ? without(`You ${found[0]!.toLowerCase()}${found.slice(1)}.`) : failed && tried ? why : ''
     if (learned || (!failed && (MAKES.has(name) || name === 'gather'))) wishes.worked(w, this.#lived!, learned || undefined)
   }
@@ -666,7 +670,7 @@ export class Mind {
       // Only what he thinks gets a number, so what happened and what must stay cannot be taken for wrong.
       const past = [...some, ...doubted].sort((a, b) => a.at - b.at), beliefs = past.filter(canBeWrong), old = past.map(m => `${canBeWrong(m) ? `${beliefs.indexOf(m) + 1}. ` : ''}${memory.say(m, s.born, now)}`), strongest = memory.day(a.start).filter(o => o.m.at >= from && o.m.kind !== 'small' && !this.#left.moments.has(o.m.id)).slice(0, STRONGEST).map(o => memory.textOf(o.m))
       const wants = memory.wishes.open.map(w => memory.wishes.say(w, s.born)), work = memory.wishes.working, open = begun(s, now)
-      const words = [memory.self && `Who you are, in your own words:\n${memory.self}`, old.length && `Older memories:\n${old.join('\n')}`, wants.length && `What you want:\n${wants.join('\n')}`, work && memory.wishes.sayPlan(work), open.length && `What you have begun:\n${open.join('\n')}`, memory.tastes.words(), strongest.length > 0 && `The strongest of your day:\n${strongest.join('\n')}`, `Your day:\n${day.join('\n')}`, s.body.fear >= 25 && (s.body.fear >= 50 ? 'You fell asleep with a deep fear in you, and your heart still beats fast.' : 'You fell asleep uneasy.'), 'You are asleep. This was your day, and now you dream.'].filter(Boolean).join('\n\n')
+      const words = [memory.self && `Who you are, in your own words:\n${memory.self}`, old.length && `Older memories:\n${old.join('\n')}`, wants.length && `What you want:\n${wants.join('\n')}`, work && memory.wishes.sayPlan(work), open.length && `What you have begun:\n${open.join('\n')}`, memory.tastes.words(), strongest.length > 0 && `The strongest of your day:\n${strongest.join('\n')}`, `Your day:\n${day.join('\n')}`, this.#hands(from), s.body.fear >= 25 && (s.body.fear >= 50 ? 'You fell asleep with a deep fear in you, and your heart still beats fast.' : 'You fell asleep uneasy.'), 'You are asleep. This was your day, and now you dream.'].filter(Boolean).join('\n\n')
       const m = await client.messages.create({
         model, max_tokens: 8000, system: this.system, thinking: { type: 'adaptive', display: 'summarized' },
         output_config: { effort: 'low', format: { type: 'json_schema', schema: NIGHT } }, messages: [{ role: 'user', content: words }],
@@ -712,6 +716,15 @@ export class Mind {
       })
       journal.keepRaw(step, [words], d)
     } catch (e) { night.next = world.now() + AGAIN[Math.min(night.failed++, AGAIN.length - 1)]!; this.#trouble('A dream failed', e) } finally { this.#dreaming = false }
+  }
+
+  /** What his paws did with this day, and the step of his plan that stays open. Only with his drive. from: since when the day goes. */
+  #hands(from: number): string {
+    const { world, memory } = this.#o, { drives } = world.grown, s = world.state
+    if (!drives) return ''
+    // The state holds his last 200 events, and his memory the day. In an old life nothing is written down yet, and then his memory has to say it.
+    const { last } = drives.file, all = [...memory.moments.filter(m => m.kind === 'happened' || m.kind === 'small'), ...s.events, ...(last ? [last] : [])].sort((a, b) => a.at - b.at)
+    return [paws(all.filter(e => e.at >= from), last ? { ...last, sure: true } : all.findLast(e => fromPaws(e.text)), s.born, world.state.activity.kind === 'sleep' ? world.state.activity.start : world.now()), staysOpen(drives, memory.wishes.working, this.#lived!)].filter(Boolean).join('\n')
   }
 
   #trouble(what: string, e: unknown) {

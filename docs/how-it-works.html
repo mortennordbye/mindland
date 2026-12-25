@@ -192,6 +192,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "When all that he has seen of a food is gone, he is told where it was. When he wants to walk to a thing that he carries, like a rope, he is told that he carries it.",
     "When he looks at a place from near, he is told what lies or hangs there now, also when it is nothing. He can also look at the water, the sky, the ground and a tree, and walk to water that he sees or knows. A look at a stream or a pool tells how the water is, and what lies on its bank. A thing a few steps away is there, but too far away to see more.",
     "Nuts, berries and seeds grow only for a part of the year. When he looks for them, or looks at the tree or the ground there, before their time, he is told what he sees: \"The nuts on this tree are not grown yet.\" After it: \"No nuts are left on this tree.\" It is said only where they really grow, never at a pine, and never when he took them himself.",
+    "When he wants to take \"nuts or berries\", he gets the first one of them that is there. When none is there, he hears of each.",
     "When water or a tree stops a walk, he is told so, and also when he did not move at all."
    ],
    "to": {
@@ -435,6 +436,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "When he cannot take a thing, he is told why: it is in his mat or in another thing of his beside him, also where the land has no more of it now, or the nearest that he has seen is some way off. Food and other things that he laid down himself he remembers, also far away: \"You once laid 3 handfuls of nuts down far away, behind you.\"",
     "When a part of a house is not done and nothing here fits in it any more, he hears how much of it is open: a narrow gap, wide gaps, or most of it.",
     "What he has begun and not finished stays in his sight. When he is near it, he is told what of it stands, what is missing against rain and wind, what the next part takes, and if he has that with him or beside it.",
+    "With his drive on, the words say that he began it, and what it has and does not have: \"The house that you began has two posts. It has no posts at the other corners, no beams, no roof, no walls, no floor and no door.\" They come in the morning, also when he is far away from it, and when he comes to it. The words are not the same on each day. When nothing is begun, nothing is said.",
     "His nose tells him what a food smells like. Some hours after he ate a thing for the first time, he knows that it did him no harm, or he was ill. That stays with him for life, and he is told it when the same food is near.",
     "Of all that he ate and was well after, what filled him best stands beside the food that he sees, until he cooks in a pot. A bird that he looks at in the grass picks things that are too small for him. When he digs in the wet ground at the water, or under a log or old bark, he can find one to three grubs. They fill him little, and the place needs a day. Dry ground has none, and frozen ground has none. He hears if the ground is wet, dry, loose or frozen. A small thing can lie at the edge of his bed. When he says how many he eats, he eats no more than that. Something soft that he lays on a thin bed makes it thicker. Reeds, grass, ferns or bark that he lays on a roof of leaves take the place of the leaves, so a poor roof can become a close one. When he sleeps in the cold without a bed, he wakes and knows that the cold came up from the ground, and also that it rained or snowed on him when it did. A bed that is only begun keeps away a part of the cold.",
     "He feels in his belly if a meal was small or large, and when a small one is gone again after some hours.",
@@ -878,7 +880,8 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "The dream gets only what he really did, from the whole day. When an act did not work, the answer of the world stands behind the thought that went with it, so a plan does not become a memory. When a dream fails, it is tried again later in the same night, with at most three answers that cost money.",
     "Another model can dream: set DREAM_MODEL. Its cost counts in the same daily limit. When its answer is bad, or when it cannot be reached two times, the model of the day dreams. When that fails too, he wakes up without a dream and keeps his memories, his wishes and his text about himself as they were.",
     "The dream is a question of its own. No thinking goes from one model to the other.",
-    "The dream gets his plan and what he has begun. It can change the plan, make one for a new wish, and say what he works on."
+    "The dream gets his plan and what he has begun. It can change the plan, make one for a new wish, and say what he works on.",
+    "With his drive on, the dream also gets one line about his paws: what they made or went on with on this day, or that they made nothing, and what the last thing was and how long ago. When he did much for one step of his plan for two days or more, and the step is still open, a second line says so. Walks to what that step speaks of count too, and other walks do not. Both are facts, and nothing tells him what to do."
    ],
    "to": {
     "memory": "decides what stays",
@@ -887,6 +890,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
    },
    "files": [
     "src/server/mind.ts",
+    "src/server/today.ts",
     "src/server/night.ts"
    ],
    "state": "built",
@@ -1480,11 +1484,12 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "What he knows well gives little fun, but it is his own, and it does his mood as much good as something new, a little more than before his drive, because his fun is lower now. So to be bored hurts a little, and it never makes him ill or without hope. A small rest of his fun always stays, and a place that he cares for makes that rest larger.",
     "After a start with nothing written down for more than a day, his drive was switched off for that time. His days are counted from there again, so nobody tells him that they were alike.",
     "To make something gives more than to see something, and a try that he never made is a little joy in itself. One joy does more when his fun is low, so one new thing more or less in a day makes the day a little better or worse.",
-    "He is bored when his fun is low and little that was new came in the last days. One day of rest after days of making is no dull day.",
+    "He is bored when his fun is low and nothing has held him for about a day. What holds him is what is new to him, a place, a find or a try that he never made, and all that his paws make, also when he made one before. What he meets a second time does not, and a bird that lands, some mist or a spot where he only drank does not. So a day of nothing but walks to places that he knows is felt on its evening or on the next day, and more after two or three. A day of rest after days of making is no dull day.",
+    "A place that he cares for keeps some fun in him, but it does not hide that his days are like each other. To be bored takes nothing from his mood by itself.",
     "What did not work lately is kept with what he saw then, the last eight things. It is told to him only in the long thought of a bored day.",
     "After each kind of act, how he felt goes slowly into what he likes to do. What he likes gives a little more joy, and what he does not like gives no less. We choose nothing for him.",
     "How cared-for his place looks comes from how many different things stand within 30 m, how whole they are, and how much of the ground is laid. Ten equal things count once.",
-    "He hears it as a fact about himself, once when it has clearly changed, and never as advice."
+    "He hears it as a fact about himself, once when it has clearly changed, and never as advice. His fun goes up and down with each walk, so he hears of it again only after eight of his hours, or at once when something held him."
    ],
    "to": {
     "feelings": "new things give joy, and the same walks do not",
@@ -1496,7 +1501,30 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
    ],
    "state": "work"
   },
-
+  {
+   "id": "feels",
+   "group": "grow",
+   "name": "What he notices about his day",
+   "what": "He notices that he walks in a circle, and he feels how his home is.",
+   "how": [
+    "It works only with the switch of his drive. All of it is a fact that is true at that moment, and never advice.",
+    "He came to one place three times on one day and nothing came of it. The next time he hears it: \"You have been at the great tree many times today, and you found no nuts there.\" When the time of the year is why, he hears that too. It comes at most two times in a day.",
+    "Something came of a place when he took, found, ate or made something there, or when somebody spoke to him. Then the count begins again. A visit on which he saw an animal, slept or went behind a tree does not count.",
+    "It is never said of his home and of what stands by his things, of water that he drank from on that day, or for some steps to and fro.",
+    "When he comes to a nut tree or to berry bushes before their time or after it, he sees that nothing hangs there. This comes once in a day for each, and after three times only each third day.",
+    "When he wakes up or comes home, he can feel one thing about it, once in a day: the cold hard ground under him, the wind at the open side, rain that came through the roof, or that his bed lies outside. The same one comes again after two days at the earliest, in other words.",
+    "It is said only when it is so. A warm night, a bed under him, also one that is not done, or a still night gives none of it. What he has felt four times comes back only after more days. When nothing lacks, he feels each few days that it is good: \"It is dry in here, and the rain runs down outside.\"",
+    "What the world or his senses say already in the same thought is not said once more.",
+    "The counts are in feels.json, so they stay after a new start of the program. A program from before does not read that file."
+   ],
+   "to": {
+    "thoughts": "one or two facts, when they are true"
+   },
+   "files": [
+    "src/server/feels.ts"
+   ],
+   "state": "built"
+  },
   {
    "id": "ground",
    "group": "grow",
@@ -1660,7 +1688,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
    "what": "Lives without a model and without cost, and one measure to compare them.",
    "how": [
     "Each life goes through the real mind, the real tools and the real world. Only the model is not there: small rules give the moves of each thought.",
-    "There are seven of them. The stayer goes only to the same few places and rests. The digger has the good sense of the homebody now and then, and else works in the ground. The walker walks, looks and cares for his body. The homebody has the good sense of the life without a mind, with its work. The tinkerer cares for his body and does random acts with random things, without any idea in words, so it shows what the world can answer. The finder is a homebody now and then, and else he tries one thing at a time, takes new stuff more often, and brings it to a fire. So he shows what the laws give. The replay does the acts of a saved life again.",
+    "There are eight of them. The circler makes things for three days, and then only goes round between the same few places that he knows, as he did in his real life. The stayer goes only to the same few places and rests. The digger has the good sense of the homebody now and then, and else works in the ground. The walker walks, looks and cares for his body. The homebody has the good sense of the life without a mind, with its work. The tinkerer cares for his body and does random acts with random things, without any idea in words, so it shows what the world can answer. The finder is a homebody now and then, and else he tries one thing at a time, takes new stuff more often, and brings it to a fire. So he shows what the laws give. The replay does the acts of a saved life again.",
     "The same number of land and life gives the same life to the last act, on each computer. Time jumps, chance is counted from the number, and no search looks at how long the computer works.",
     "The measure reads only the saved files: his acts and tries, new kinds and the longest chain, laws, open questions, wishes with a plan, fun, mood, changed ground, and the size of a request. It counts chains by itself from what each kind was made of. Raw nature and two names for the same properties do not count as new.",
     "Two lives share a kind when it is the same stuff by its word or by its properties, so another word for the same thing does not make two worlds.",

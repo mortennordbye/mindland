@@ -3,7 +3,7 @@ import type Anthropic from '@anthropic-ai/sdk'
 import type { Client } from '../src/server/mind.ts'
 import { Sense } from '../src/server/wander.ts'
 import type { World } from '../src/server/world.ts'
-import { HOUR } from '../src/shared/clock.ts'
+import { DAY, HOUR } from '../src/shared/clock.ts'
 import { ACTIONS, plainOf, some, stuff } from '../src/shared/craft.ts'
 import { findPath, waterNear, type Pt } from '../src/shared/land.ts'
 import { distanceTo, walkable } from '../src/shared/made.ts'
@@ -143,6 +143,19 @@ function stays(w: World, chance: () => number): Move[] {
   return near.length && chance() < 0.4 ? [{ name: 'walk_to', input: { target: pick(near, chance).name } }] : rest(chance)
 }
 
+const SETTLES = 3 * DAY, ROUND = 5 // so long he makes things, and then so many places are his round
+/** He makes things for some days like the homebody. Then he only walks to the same places where he was before, looks at them and rests. */
+function circles(): Policy {
+  const all = new Hands(); let round: string[] = []
+  return (w, chance) => {
+    const s = w.state, early = w.now() - s.born < SETTLES, m = all.step(w, chance, early ? undefined : 'body')
+    if (m.length || early) return m.length ? m : rest(chance)
+    if (!round.length) round = [...new Set(knownPlaces(s).filter(p => p.name in s.known).sort((a, b) => far(a.at, [s.x, s.z]) - far(b.at, [s.x, s.z])).map(p => p.name))].slice(0, ROUND)
+    const dice = chance()
+    return dice < 0.4 || !round.length ? rest(chance) : [{ name: dice < 0.8 ? 'walk_to' : 'look_at', input: { target: pick(round, chance) } }]
+  }
+}
+
 const ENOUGH = 3 // kinds of stuff beside him: then most of his free time is for trying
 /** new_: so often he goes to a raw kind when he has seen one. What he sees and does not know draws a finder. */
 function gathers(w: World, chance: () => number, new_ = 0): Move[] {
@@ -205,15 +218,17 @@ const savedMoves = (from: string): Move[][] => stepsOf(from).filter(s => s.kind 
 /**
  * walker: walks and looks, and cares for his body. The life of today.
  * stayer: only the same few places and rest. A saved life gets bored this way before a test, see bet-a2.ts.
+ * circler: makes things for three days, and then goes round between places that he knows. His real life did this from its fourth day on.
  * homebody: the good sense of wander.ts, with its work.
  * tinkerer: cares for his body, and in free time does a random act with random things. It is the measure of what the world can answer.
  * digger: he has the good sense of the homebody now and then, and in the rest of his time he works in the ground. It is the measure of what digging does to a life, and it needs the switch ground.
  * replay: the moves of a saved life again. After its end he rests.
  * finder: he has the good sense of the homebody now and then, and in the rest of his time he tries one thing at a time and goes on with what is new. It is the measure of what the laws give.
  */
-export const POLICIES: Record<'walker' | 'stayer' | 'homebody' | 'tinkerer' | 'finder' | 'digger' | 'replay', (o?: { from?: string }) => Policy> = {
+export const POLICIES: Record<'walker' | 'stayer' | 'circler' | 'homebody' | 'tinkerer' | 'finder' | 'digger' | 'replay', (o?: { from?: string }) => Policy> = {
   walker: () => { const body = new Hands(); return (w, chance) => { const m = body.step(w, chance, 'body'); return m.length ? m : walks(w, chance) } },
   stayer: () => { const body = new Hands(); return (w, chance) => { const m = body.step(w, chance, 'body'); return m.length ? m : stays(w, chance) } },
+  circler: circles,
   homebody: () => { const all = new Hands(); return (w, chance) => { const m = all.step(w, chance); return m.length ? m : rest(chance) } },
   tinkerer: () => { const body = new Hands(); return (w, chance) => { const m = body.step(w, chance, 'body'); return m.length ? m : tries(w, chance) } },
   finder: () => { const home = new Hands(); return (w, chance, n) => { const m = home.step(w, chance, n % 4 ? 'body' : undefined); return m.length ? m : seeks(w, chance) } },

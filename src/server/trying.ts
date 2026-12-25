@@ -252,6 +252,13 @@ export class Trying {
 
   gather(thing = '', many?: number): string {
     thing = this.clothes.exact(thing)
+    // "Nuts or berries": the first one of these that is here. When none of it is, he hears of each.
+    const each = thing.split(/\s*(?:,|\band\b|\bor\b)\s*/i).filter(p => stuffIn(p))
+    if (each.length > 1 && new Set(each.map(stuffIn)).size === each.length) {
+      const { activity, carry } = this.#s, none: string[] = []
+      for (const p of each) { const says = this.gather(p, many); if (this.#s.activity !== activity || this.#s.carry !== carry) return says; none.push(says) }
+      return [...new Set(none)].join(' ')
+    }
     const s = this.#s, now = this.#now, word = thing ? parse(thing) ?? groupIn(thing, k => this.#sources(k).length || this.heaps().some(h => h.has[k])) : undefined, what = word?.what
     if (/^(some |the )?water$/.test(thing) && waterNear(s.x, s.z, REACH)) return 'The water runs out between your paws, and they are empty again.'
     if (thing && !what) return `There ${isAre(thing)} no ${thing} within reach that you can take.`
@@ -280,6 +287,7 @@ export class Trying {
     }
     if (src) { this.#b.face(src.at); return take(src.what, src.n, () => this.#took(src.id, many!), 1, 0, damp(now, s)) }
     for (const h of this.heaps()) for (const [k, b] of Object.entries(what ? h.has : inside(h))) if (!what || k === what) return take(k, b.n, () => { s.heaps = s.heaps.map(o => (o.id === h.id ? { ...o, has: less(o.has, k, many!) } : o)).filter(o => Object.keys(o.has).length) }, 0.2, b.old, b.wet, b.air)
+    if (what) this.#b.grown?.feels?.sought(s, what)
     const why = whyNone(s, now, what)
     if (what === 'berries' && why) return `There are no berries within reach.${why}`
     if (!what) return 'There is nothing within reach that you can take.'
