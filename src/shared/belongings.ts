@@ -1,5 +1,7 @@
 import { plainOf, some, stuff } from './craft.ts'
 import { stateOf } from './clothes.ts'
+import { waterNear } from './land.ts'
+import { WET } from './landmarks.ts'
 import { homeAt, homesOf, roofed, vesselOf, type Built, type Goods, type Heap } from './made.ts'
 import { poseAt, type State } from './state.ts'
 import { dampOf, hangsOn, inOn, inside, roomIn } from './store.ts'
@@ -9,7 +11,7 @@ export type Owned = { id: string; name: string; note: string; at?: [number, numb
 /** store: what he keeps in a place for it, or under his roof, one line for each kind in each place. */
 export type Belongings = { on: Owned[]; store: Owned[]; lies: Owned[]; built: Owned[] }
 
-const big = (t: string) => t[0]!.toUpperCase() + t.slice(1), near = 14 // metres: so near to a place it lies "at" it
+const big = (t: string) => t[0]!.toUpperCase() + t.slice(1), near = 14, BESIDE = 5, WAY = 40, SHORE = 1.5 // metres: so near to a place it lies "at" it, so near to his home it is beside it, up to there it is some way off, and so near to water it lies at the water
 const howOld = (g: Goods[string], k: string) => [stuff(k).food && g.old > 0.7 && 'going bad', ...(stateOf(k, g).length ? stateOf(k, g) : [g.wet > 0.5 && 'wet'])].filter(Boolean).join(', ')
 /** How fresh it is, in words. Only food gets old. */
 const fresh = (g: Goods[string], k: string, hung: boolean) => {
@@ -23,9 +25,16 @@ const state = (done: number, wear: number) => (done < 0.995 ? `${Math.max(1, Mat
 export function belongings(s: State, now: number, places: readonly { name: string; at: readonly [number, number] }[] = []): Belongings {
   const me = poseAt(s, now), dist = (x: number, z: number) => Math.hypot(x - me.x, z - me.z)
   const by = (a: Owned, b: Owned) => a.far! - b.far!
-  const where = (x: number, z: number, self = '') => {
-    const p = places.filter(p => !/heap$|^(basket|pot|dry pot)$/.test(p.name) && !(self && Math.hypot(p.at[0] - x, p.at[1] - z) < 0.5)).map(p => ({ name: p.name, d: Math.hypot(p.at[0] - x, p.at[1] - z) })).filter(p => p.d < near).sort((a, b) => a.d - b.d)[0]
+  const named = places.filter(p => !/heap$|^(basket|pot|dry pot)$/.test(p.name)), land = named.filter(p => ![...s.built, ...(s.fires ?? [])].some(b => Math.hypot(p.at[0] - b.x, p.at[1] - b.z) < 0.5)) // land: not what he made
+  const where = (x: number, z: number, of = named) => {
+    const p = of.map(p => ({ name: p.name, d: Math.hypot(p.at[0] - x, p.at[1] - z) })).filter(p => p.d < near).sort((a, b) => a.d - b.d)[0]
     return p ? `at the ${p.name.replace(/^the /i, '')}` : ''
+  }
+  /** Where something stands that he built: by the land and by his home, never by another thing of his. The spot of a long stream can be far away, so water beside it counts too. */
+  const stands = (x: number, z: number, home = true) => {
+    const h = home ? homesOf(s.built).map(h => ({ h, d: Math.hypot(h.x - x, h.z - z) })).sort((a, b) => a.d - b.d)[0] : undefined, far = (p: (typeof land)[number]) => Math.hypot(p.at[0] - x, p.at[1] - z)
+    const wet = where(x, z, land) || !waterNear(x, z, SHORE) ? '' : `at the ${land.filter(p => WET.has(p.name)).sort((a, b) => far(a) - far(b))[0]?.name ?? 'water'}`
+    return note(where(x, z, land) || wet, !h ? '' : homeAt(s.built, x, z) ? `in his ${h.h.kind}` : h.d <= BESIDE ? 'beside his home' : `${h.d < WAY ? 'some way' : 'far'} from his home`)
   }
   const spot = (x: number, z: number) => ({ at: [x, z] as [number, number], far: dist(x, z) }), note = (...all: string[]) => all.filter(Boolean).join(', ')
   const holds = s.items.find(i => i.id === s.holding), lifted = s.built.filter(b => b.held)
@@ -54,8 +63,8 @@ export function belongings(s: State, now: number, places: readonly { name: strin
   const built: Owned[] = [
     ...homesOf(s.built).map(h => { const parts = h.parts.filter(p => !p.held), whole = parts.filter(p => p.left <= 0).length
       const name = parts.find(p => p.home)?.home ?? (h.kind === 'shelter' ? 'Shelter' : 'House')
-      return { id: h.id, name: big(name), note: note(`${whole} of ${parts.length} parts that he began ${whole === 1 ? 'is' : 'are'} done`, where(h.x, h.z)), ...spot(h.x, h.z) } }),
-    ...s.built.filter(b => !b.site && !b.held).map(b => ({ id: b.id, name: big(b.name), note: note(s.burns?.some(o => o.of === b.id) ? 'it burns' : state(share(b), b.wear), where(b.x, b.z, b.id)), ...spot(b.x, b.z) })),
+      return { id: h.id, name: big(name), note: note(`${whole} of ${parts.length} parts that he began ${whole === 1 ? 'is' : 'are'} done`, stands(h.x, h.z, false)), ...spot(h.x, h.z) } }),
+    ...s.built.filter(b => !b.site && !b.held).map(b => ({ id: b.id, name: big(b.name), note: note(s.burns?.some(o => o.of === b.id) ? 'it burns' : state(share(b), b.wear), stands(b.x, b.z)), ...spot(b.x, b.z) })),
   ].sort(by)
   return { on, store, lies, built }
 }
