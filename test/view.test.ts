@@ -10,6 +10,7 @@ import { Fly, freeSide, goRound, hidden, openSide } from '../src/web/fly.ts'
 import { behindBuilt, followed, riseOf } from '../src/web/sight.ts'
 import { Pace } from '../src/web/pace.ts'
 import { open } from '../src/web/known.ts'
+import { namesOn } from '../src/web/map.ts'
 import { HOLD, paws } from '../src/web/paws.ts'
 import { sameWorld } from '../src/web/life.ts'
 import { enough, heard, lastOf, mindWords, ofHim } from '../src/web/words.ts'
@@ -37,6 +38,14 @@ test('the map opens what he knows in its own part of the land, and makes at most
   for (let more = true; more; times++) { more = open(s, {}, area).more; assert(made() - now <= 1, 'one at a time'); now = made(); assert(times < 10) }
   assert.equal(now, 6); assert(!land.has(-40, -40), 'far outside this part of the map')
   assert.equal(open(s, { '0,0': '1' }, area).open.length, open(s, {}, area).open.length, 'the first square is not on this map')
+})
+
+test('the large map names his home at each spot, also with the sharp dots of a phone, and no name lies over another', () => {
+  for (const dot of [1, 1.7, 2]) for (let k = 0; k < 4000; k++) {
+    const u = 20 + k * 0.1873, v = 20 + k * 0.1711, home = { name: 'shelter', u, v, w: 47.3 * dot, home: true }
+    const out = namesOn([home, { name: 'great tree', u: u + 3, v: v + 2, w: 60 * dot }], 780, dot)
+    assert.deepEqual(out.map(o => o.name), ['shelter'], `${dot} ${u}`)
+  }
 })
 
 test('the camera finds a side where no tree hides him', () => {
