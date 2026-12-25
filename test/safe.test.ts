@@ -1,7 +1,8 @@
 /** What people and a computer can do to him: many visitors, a full disk, a browser that hangs, a start that cannot work. */
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmdirSync, writeFileSync } from 'node:fs'
+import fs, { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmdirSync, writeFileSync } from 'node:fs'
+import { syncBuiltinESMExports } from 'node:module'
 import { request, type IncomingMessage } from 'node:http'
 import { connect, createServer, type AddressInfo, type Socket } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -11,7 +12,7 @@ import { APIConnectionError, APIConnectionTimeoutError } from '@anthropic-ai/sdk
 import { counted } from '../src/server/cost.ts'
 import { Eyes, type Hidden } from '../src/server/eyes.ts'
 import { Journal } from '../src/server/journal.ts'
-import { forLife, unsaved } from '../src/server/keep.ts'
+import { append, forLife, moved, unsaved } from '../src/server/keep.ts'
 import { Memory } from '../src/server/memory.ts'
 import { Past } from '../src/server/past.ts'
 import { deathOf, keep, setDeath } from '../src/server/revisions.ts'
@@ -203,4 +204,11 @@ test('the clock of the computer was a year ahead and is right again: his body li
   const a = right.state.activity as { until: number }, food = right.state.body.food
   assert.equal(right.state.born, T0); assert.equal(right.state.body.at, now); assert(a.until - now < 3 * HOUR)
   right.canAct(); assert(live(right.state, now + 10 * HOUR).body.food < food, 'he gets hungry again')
+})
+
+test('a disk that gets full in the middle of a line leaves no part of it, and the next try writes it once', () => {
+  const file = join(mkdtempSync(join(tmpdir(), 'ai-safe-')), 'log.jsonl'), good = fs.appendFileSync; append(file, 'one\n')
+  fs.appendFileSync = ((f: number, text: string) => { good(f, text.slice(0, 7)); throw Object.assign(new Error('ENOSPC'), { code: 'ENOSPC' }) }) as typeof good; syncBuiltinESMExports()
+  try { assert.throws(() => append(file, 'two two\nthree\n'), /ENOSPC/); assert.throws(() => moved(file, 'four four\n'), /ENOSPC/) } finally { fs.appendFileSync = good; syncBuiltinESMExports() }
+  assert.equal(readFileSync(file, 'utf8'), 'one\n'); append(file, 'two two\nthree\n'); assert.equal(readFileSync(file, 'utf8'), 'one\ntwo two\nthree\n')
 })
