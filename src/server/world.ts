@@ -189,7 +189,7 @@ export class World extends EventEmitter {
     this.grown.ties?.before(this.state, this.grown.feels?.looks ?? {}, this.now())
     this.#diary = new Diary(this.#dir)
     this.state.diary = this.#diary.near(this.state.diary) // a life from before the shelf has all of it in the state
-    this.habits = new HabitKeeper(this)
+    this.habits = new HabitKeeper(this); this.habits.joins(this.grown.ties?.habits)
     this.grown.ties?.onTended((tie, how, at) => this.habits.tended(tie, how, at))
     this.pauses = true
     this.#live()
@@ -410,7 +410,9 @@ export class World extends EventEmitter {
   /** What a window and his own eyes get of the ground that he changed: { ground }, or nothing without the flag. */
   get ground(): { ground?: Grounds } { const { earth } = this.grown, now = this.now(); if (!earth) return {}; const p = poseAt(this.state, now); return { ground: earth.view(p.x, p.z, now) } }
 
-  save() { this.grown.save(this.state, () => save(this.#file, this.state)) }
+  save() { this.grown.save(this.state, () => save(this.#file, this.#plain())) }
+  /** As a program from before "needs" can read it. Without "needs" it is the state itself. */
+  #plain(): State { const { ties } = this.grown; if (!ties) return this.state; const [habits, his] = this.habits.apart(); ties.keeps(his); return { ...this.state, habits } }
   /** No hour of his life may be lost, so while the disk takes nothing, his body waits. */
   #kept() {
     if (!unsaved()) { this.#full = false; this.canAct() } else if (!this.state.waits) { this.#full = true; this.state.waits = { why: 'errors', since: this.now() } }

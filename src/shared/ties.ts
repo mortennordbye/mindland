@@ -5,6 +5,7 @@
 import { DAY, dayOf, HOUR, hourOf, timeWords } from './clock.ts'
 import { stuff } from './craft.ts'
 import { mayReachHim } from './grow.ts'
+import type { KeptHabits } from './habits.ts'
 import { homesOf } from './made.ts'
 import type { NeedKey } from './need.ts'
 import type { State } from './state.ts'
@@ -37,7 +38,7 @@ export type Tie = {
   asked?: number // when he last heard the facts about his way with it
 }
 /** by: until when this program wrote here. from: where the food in his paws and his stores is from, see src/server/ties.ts. */
-export type TiesFile = { v: 1; all: Tie[]; by?: number; from?: Record<string, From> }
+export type TiesFile = { v: 1; all: Tie[]; by?: number; from?: Record<string, From>; habits?: KeptHabits }
 /** id: the tie that all of this food came from, or '' when more than one place can be meant. kept: the thing that it lay in. most: so many of them he can have now. More than that came from somebody else. ground: how many of them lie on the open ground. open: he took some, and they are not in his paws yet. */
 export type From = { id: string; kept?: string; most: number; ground: number; open?: true }
 /** What HabitKeeper hears of a tie. */

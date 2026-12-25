@@ -1,7 +1,7 @@
 /** The usual way with a thing of his: how he learns it, what it does in the real world, and that it stops at each surprise. */
 import { fire, LAND, settle, shelter, SOURCES, spot, thing } from './home.ts'
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
@@ -244,6 +244,23 @@ test('the program stops in the middle: each fish is there once, and after the st
   const s = again.state; assert(!again.alone); assert.equal(s.carry.fish?.n, 2); assert.equal(s.heaps.find(h => h.in === b.id), undefined); assert(ties.byId(b.id)?.usual, 'the way itself he still knows'); assert.match(again.habits.tell(), /^Your legs took you to your fish trap/)
   // The act of his mind is over in the same way: nothing waits for it.
   assert.equal(tending(again, ties, b.id, false)!.says, '')
+})
+
+test('a program from before the needs can read his world at each moment of a run, and with this one nothing of his habits is lost', t => {
+  const l = life(t), b = trap(l); l.knows(b, WAY); l.away(); l.put(b, 'fish', 2); starts(l, b)
+  const { habits } = l.s(), file = (f: string) => JSON.parse(readFileSync(join(l.dir, f), 'utf8')), kinds = new Set<string>()
+  habits.all.push({ when: 'after tend', act: 'eat', place: '', strength: 0.5, at: DAWN, days: [1], hour: 8 }, { when: 'in morning', act: 'drink', place: 'lake', strength: 0.5, at: DAWN, days: [1], hour: 8 })
+  for (let i = 0; i < 900 && l.w.alone; i++) {
+    l.w.save(); kinds.add(l.s().activity.kind); const w = file('world.json').habits
+    assert.doesNotMatch(JSON.stringify(w.all), /tend/); assert.notEqual(w.last?.act, 'tend'); assert.equal(w.doing, null); assert.match(w.facts.join(' '), /^Your legs (were taking|took) you to your fish trap/); assert.equal(w.all.length, 1); assert.equal(file('ties.json').habits.all.length, 2)
+    t.mock.timers.tick(1000)
+  }
+  assert(kinds.has('walk') && kinds.has('gather'), [...kinds].join()); l.w.save(); assert.equal(habits.last?.act, 'tend'); l.w.stop()
+  const again = new World(l.dir); t.after(() => again.stop()); again.wild.stop(); const h = again.state.habits, text = (all: Habit[]) => all.map(o => JSON.stringify(o)).sort()
+  assert.deepEqual(text(h.all), text(habits.all)); assert.deepEqual(h.last, habits.last); assert(h.all.some(o => o.act === 'tend' && o.ran === dayOf(l.w.now())))
+  // The switch goes off for some days, and he washes in that time. Then it is on again.
+  again.stop(); setGrow(['drive']); const off = new World(l.dir); off.wild.stop(); assert(!off.state.habits.all.some(o => o.act === 'tend')); off.state.habits.last = { act: 'wash', at: off.now() + 1 }; off.save(); off.stop(); assert.equal(file('ties.json').habits.all.length, 2)
+  setGrow(['drive', 'needs']); const on = new World(l.dir); t.after(() => on.stop()); on.wild.stop(); assert.equal(on.state.habits.all.length, 3); assert.equal(on.state.habits.last!.act, 'wash')
 })
 
 test('fish swim within his reach beside the trap: what his paws do there is told as it is, and no fish comes twice', async t => {

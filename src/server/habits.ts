@@ -1,5 +1,5 @@
 import { DAY, dayOf, HOUR, hourOf, MINUTE, partOfDay } from '../shared/clock.ts'
-import { asAlways, gaveNothing, notices, strengthOf, STRONG, told, type Doing, type Habit } from '../shared/habits.ts'
+import { asAlways, gaveNothing, notices, ofThings, strengthOf, STRONG, told, type Doing, type Habit, type Habits, type KeptHabits } from '../shared/habits.ts'
 import { stuff } from '../shared/craft.ts'
 import { waterNear, type Place, type Pt } from '../shared/land.ts'
 import { WET } from '../shared/landmarks.ts'
@@ -315,13 +315,27 @@ export class HabitKeeper {
   }
   #done() { const h = this.#h, d = h.doing!; if (d.told !== 'yes') this.#tell(told(d, this.#as(), 'done')); h.doing = null; this.#tending = undefined; this.#ending = false }
 
+  /** The fact of what it did until now, when it ends here. */
+  #until(d: Doing): string { if (d.act === 'tend' && this.#tending?.says) d.saw = this.#tending.says; return d.told === 'no' || d.saw ? told(d, this.#as(), d.step === 'act' || d.saw ? 'done' : 'went') : '' }
   /** Something else begins. What the body did until now is still a fact. */
   leave() {
     const h = this.#h, d = h.doing
     if (!d) return
-    if (d.act === 'tend' && this.#tending?.says) d.saw = this.#tending.says
-    this.#safe(() => { if (d.told === 'no' || d.saw) this.#tell(told(d, this.#as(), d.step === 'act' || d.saw ? 'done' : 'went')) })
+    this.#safe(() => this.#tell(this.#until(d)))
     h.doing = null; this.#tending = undefined; this.#ending = false
+  }
+
+  /** For the disk. A program from before "needs" knows no habit with a thing, so world.json gets the first part, which it can read, and ties.json the second. A run is over there: after a start it does not go on, and what it did is a fact. */
+  apart(): [Habits, KeptHabits] {
+    const h = this.#h, d = h.doing && ofThings(h.doing) ? h.doing : undefined, fact = d && this.#until({ ...d }), last = h.last && ofThings(h.last) ? h.last : undefined
+    return [{ ...h, all: h.all.filter(o => !ofThings(o)), ...(last && { last: null }), ...(d && { doing: null }), ...(fact && { facts: [...h.facts, fact].slice(-4) }) }, { all: h.all.filter(ofThings), ...(last && { last }) }]
+  }
+  /** After a start: what ties.json kept is with the others again. */
+  joins(o: KeptHabits | undefined) {
+    const h = this.#h
+    if (!o) return
+    h.all = [...h.all, ...o.all.filter(k => !h.all.some(p => p.when === k.when && same(p, k)))]
+    if (o.last && o.last.at > (h.last?.at ?? -Infinity)) h.last = o.last
   }
 
   /** For describe(): the facts that he has not been told. With "needs" each is a line of its own, and only those come that fit in this thought, the oldest first. The others wait. big: a fact that waits alone and is too long for any thought may come now. Where his legs take him just now he always knows. */

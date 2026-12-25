@@ -18,6 +18,7 @@ import { isSpeech } from '../shared/speech.ts'
 import { poseAt, SPEED, type State } from '../shared/state.ts'
 import { changeSays, compared, credited, DRANK, FACTS_AGAIN, FED, FIRE_NEAR, foundIn, goneSays, HELPS, isPlace, KEPT, keyOf, LEAST_WORTH, MADE, MOST_CREDIT, MOST_RUNS, MOST_TIES, NAMED, NEAR, nightSays, OFTEN, oneLine, RAINS, runFacts, seenNow, SELDOM, SHELTERS, tieId, TOLD_AGAIN, TOLD_PRESSED, unsureOf, unsureSays, WALKED, worthNow, type From, type Gave, type Move, type Run, type Tended, type Tie, type TiesFile } from '../shared/ties.ts'
 import { isHis } from '../shared/visible.ts'
+import type { KeptHabits } from '../shared/habits.ts'
 import { called } from './begun.ts'
 import { load, saveLater, waits } from './keep.ts'
 import { setBack } from './pause.ts'
@@ -57,6 +58,10 @@ export class Ties {
   #set(f: Partial<TiesFile>) { this.#f = { ...this.#f, ...f }; saveLater(this.#file, this.#f) }
   #put(t: Tie) { this.#set({ all: this.#f.all.map(o => (o.id === t.id ? t : o)) }) }
   #drop(id: string) { this.#set({ all: this.#f.all.filter(t => t.id !== id) }); this.#visit?.ids.delete(id) }
+  /** His habits with his things, see apart() in habits.ts. They go to the disk together with his world. */
+  get habits(): KeptHabits | undefined { return this.#f.habits }
+  keeps(habits: KeptHabits): void { const text = JSON.stringify(habits); if (text !== this.#habits && (this.#f.habits || habits.all.length || habits.last)) { this.#habits = text; this.#set({ habits }) } }
+  #habits = ''
   get all(): readonly Tie[] { return this.#f.all }
   byId(id: string): Tie | undefined { return this.#f.all.find(t => t.id === id) }
   /** The one that he means with these words. Of two, the nearest. */

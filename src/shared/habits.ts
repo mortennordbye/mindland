@@ -28,6 +28,9 @@ export type Habits = {
   facts: string[] // not told yet
   day: number; today: number; ran: number // how often the body did something alone today, and when the last time was
 }
+/** What of his habits is not in world.json, but in ties.json: a program from before "needs" knows no habit with a thing, and stops at it. last: only when he looked after a thing last. */
+export type KeptHabits = { all: Habit[]; last?: { act: string; at: number } }
+export const ofThings = (h: { act: string; when?: string }) => h.act === 'tend' || h.when === 'after tend'
 export const freshHabits = (): Habits => ({ all: [], last: null, visit: null, doing: null, facts: [], day: 0, today: 0, ran: 0 })
 
 const HALF = 8 // days without it until half of it is gone
