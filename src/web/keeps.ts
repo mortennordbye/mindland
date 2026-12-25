@@ -22,7 +22,6 @@ export function rack(o: Parts, b: Built) {
   const tie = tieOf(b)
   for (const s of [-1, 1]) for (const z of [-1, 1]) o.pole([s * W, -DOWN, z * (0.27 + DOWN * 0.24)], [s * (W - 0.02), TOP + 0.13, -z * 0.045], 0.026)
   for (const { a, b } of RACK) { o.pole(a, b, a[2] ? 0.017 : 0.022, BARK); if (tie !== null) for (const s of [-1, 1]) o.lash([s * (W - 0.01), a[1] + 0.005, a[2] * 0.98], [1, 0, 0], [0, 1, a[2] ? -Math.sign(a[2]) * 0.28 : 0], a[2] ? 0.019 : 0.026, 0.028, tie, a[2] ? 2 : 3) }
-  for (const { a } of RACK) for (const s of [-1, 1]) for (let i = 0; i < 2; i++) o.plain(new THREE.TorusGeometry(a[2] ? 0.031 : 0.039, 0.007, 5, 12), STRING, [s * (W - 0.01), a[1] + (i - 0.5) * 0.02, a[2] * 0.97], [H * 0.35 * (i ? 1 : -1), H, 0])
 }
 export function line(o: Parts, b: Built, house: boolean) {
   const [l] = lines(house) as [Bar], curve = new THREE.CatmullRomCurve3(Array.from({ length: 9 }, (_, i) => new THREE.Vector3(...on(l, i / 8)))), tie = tieColour(madeOf(b, 'line')), rope = !!b.mix.line?.parts?.rope
