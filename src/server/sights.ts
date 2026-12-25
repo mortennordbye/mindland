@@ -2,9 +2,11 @@
 import { treesNear, waterNear, type Place, type Pt } from '../shared/land.ts'
 import { DAY } from '../shared/clock.ts'
 import { WET } from '../shared/landmarks.ts'
+import { flowAt } from '../shared/play.ts'
+import type { Way } from '../shared/bank.ts'
 import { groupIn, list, plainOf, stuffIn } from '../shared/craft.ts'
 import { amountAt, inSeason, sourcesNear } from '../shared/nature.ts'
-import { knownPlaces, knownSource, knownSources, knownWater, KNOWS, standAt } from '../shared/seen.ts'
+import { bankAlong, bankHere, from, knownAlong, knownPlaces, knownSource, knownSources, knownWater, KNOWS, RUNS, standAt } from '../shared/seen.ts'
 import { isLight, mist, moonLight, rainAt, snowfall, yearAt, type Since } from '../shared/seasons.ts'
 import type { Material } from '../shared/nature.ts'
 import type { State } from '../shared/state.ts'
@@ -43,13 +45,25 @@ export function noBerries(s: State, now: number): string | undefined {
 }
 
 const waterLook = (now: number, life: Since) => `The water is ${isLight(now, life) ? 'clear' : 'dark'}, and it moves a little.`
+/** Which way the water goes, when it runs. at: a spot in it. */
+export const goes = (s: { x: number; z: number; heading: number }, at: Pt) => { const f = flowAt(...at); return f ? `The stream goes ${sideOf(s, at[0] + f.way[0] * 9, at[1] + f.way[1] * 9)}.` : '' }
+/** Where he can go along the running water that he stands at, and what he knows to be there. */
+export function runsOn(s: State, now: number): string {
+  const bank = bankHere(s)
+  if (!bank || far(s, bank.stand) > 2.2) return ''
+  const ways = ([-1, 1] as Way[]).filter(d => bankAlong(s, bank, d)), name = (d: Way) => `${d < 0 ? 'up' : 'down'} the stream`
+  const know = ways.map(d => ({ d, has: knownAlong(s, bank, d, now).map(plainOf) })).filter(o => o.has.length).map(o => ` Further ${name(o.d)} you know of ${list(o.has)}.`)
+  return ways.length ? `The bank goes on ${ways.map(name).join(' and ')}.${know.join('')}` : ''
+}
+/** The same after he has turned to the water. */
+const runs = (s: State, now: number, at: Pt) => { const said = [goes({ x: s.x, z: s.z, heading: far(s, at) > 0.1 ? Math.atan2(at[0] - s.x, at[1] - s.z) : s.heading }, at), runsOn(s, now)].filter(Boolean).join(' '); return said && ` ${said}` }
 /** A place that he knows: what he can see of it from here. */
 export function lookPlace(s: State, now: number, p: Place): string {
   const the = `You look at ${/^\p{Lu}/u.test(p.name) ? p.name : `the ${p.name}`}.`, d = Math.min(far(s, p.at), far(s, p.stand)), all = sourcesNear(p.at, CLOSE).map(o => ({ what: o.what, d: Math.hypot(o.at[0] - p.at[0], o.at[1] - p.at[1]), n: amountAt(o.id, s.taken, now, s) })), bushes = all.filter(o => o.what === 'berries')
   if (bushes.some(o => o.d < 1)) return d > CLOSE ? `${the} It is too far away to see if anything hangs there.` : bushes.some(o => o.n) ? `${the} Dark berries hang there.` : `${the} No berries hang there. ${inSeason('berries', now, s) > 0 ? 'Only leaves are left.' : bareBushes(now, s)}`
   if (d > CLOSE) return `${the} It is too far away to see what lies there.`
   const lies = [...new Set([...all.filter(o => o.d < 5 && o.n).map(o => plainOf(o.what)), ...rawsNear(s, p.at, 2, now).filter(o => o.n).map(o => plainOf(o.what)), ...s.heaps.filter(h => !h.in && Math.hypot(h.x - p.at[0], h.z - p.at[1]) < 3).flatMap(h => Object.keys(h.has).map(plainOf))])]
-  const wet = p.id && WET.has(s.seen.places[p.id]?.what ?? '') ? ` ${waterLook(now, s)}` : ''
+  const kind = (p.id && s.seen.places[p.id]?.what) || '', wet = WET.has(kind) ? ` ${waterLook(now, s)}${RUNS.has(kind) ? runs(s, now, p.at) : ''}` : ''
   return `${the}${wet} ${lies.length ? `What you see there: ${list(lies)}.` : 'You see nothing there that you could take.'}`
 }
 
@@ -58,7 +72,7 @@ export function sight(s: State, now: number, target: string): { text: string; at
   const t = bare(target).toLowerCase().replace(/^(the|a|an|some|my|your) /, ''), me: Pt = [s.x, s.z], rain = rainAt(now, s), snow = snowfall(now, s), light = isLight(now, s), year = yearAt(now, s), say = (text: string, at = me) => ({ text, at })
   if (isWater(t)) {
     const at = waterOf(s)
-    return !at ? say('You see no water near you.') : far(s, at) > IN_SIGHT ? say('You see no water near you. You know of some that is further away.', at) : say(waterLook(now, s), at)
+    return !at ? say('You see no water near you.') : far(s, at) > IN_SIGHT ? say('You see no water near you. You know of some that is further away.', at) : say(`${waterLook(now, s)}${runs(s, now, at)}`, at)
   }
   if (/^(sky|clouds?)$/.test(t)) return say(snow > 0 ? 'The sky is grey, and snow falls out of it.' : rain > 0 ? 'The sky is grey, and rain falls out of it.' : mist(now, s) > 0.4 ? 'There is only mist above you.' : light ? 'The sky is light, and nothing falls out of it.' : 'The sky is dark, and nothing falls out of it.')
   if (t === 'sun') return say(!light || rain > 0 || snow > 0 ? 'You do not see the sun now.' : 'The sun is so bright that you turn your eyes away.')
@@ -78,7 +92,7 @@ export function sight(s: State, now: number, target: string): { text: string; at
   if (word?.startsWith('~')) return say(`You see no ${plainOf(word)} here.`)
   const what = (word ?? groupIn(t, k => knownSource(s, k as Material))?.what) as Material | undefined, at = what && knownSource(s, what)
   if (what) return at && far(s, at.at) < 4 && !amountAt(at.id, s.taken, now, s) ? say(`You see no ${plainOf(what)} here now.`, at.at) : at ? say(`You are too far away from the ${plainOf(what)} to see more.`, at.at) : say(`You see no ${plainOf(what)} here.`)
-  const like = likely(s, t)
+  const found = likely(s, t), like = found && from(s, found)
   if (like) return say(lookPlace(s, now, like), like.at)
   // What the picture shows and nobody can use: he learns that it is nothing for him.
   if (/\b(flowers?|blossoms?)\b/.test(t)) return say(year.flowers > 0.15 ? 'Small flowers stand in the grass. They do not smell like food.' : 'You see no flowers here now.')
@@ -99,7 +113,7 @@ export function wayTo(s: State, target: string, now: number): { name: string; to
   if (/^(sky|sun|moon|stars?|clouds?)$/.test(t)) return `No way goes up to the ${t}.`
   if (/^((cold|old|warm) )?(ash(es)?|embers|coals|fire ?place|camp ?fire)$/.test(t)) { const f = knownPlaces(s).filter(p => p.name === 'fire').sort((a, b) => far(s, a.at) - far(s, b.at))[0]; if (f) return { name: 'the ash of the fire', to: f.stand, face: f.at } }
   if (/^(ground|earth|soil)$/.test(t)) return 'You stand on it.'
-  const what = BUILT.test(t) ? undefined : stuffIn(t), p = likely(s, t)
+  const what = BUILT.test(t) ? undefined : stuffIn(t), like = likely(s, t), p = like && from(s, like)
   if (what && !p) { // where it was, when he has seen it before
     // It grows again. After some days he can go and look, and then he sees what is there.
     const long = !what.startsWith('~') && inSeason(what as Material, now, s) > 0 && knownSources(s).filter(o => o.what === what && s.taken[o.id] && now - s.taken[o.id]!.at > 3 * DAY).sort((a, b) => far(s, a.at) - far(s, b.at))[0]
@@ -107,7 +121,7 @@ export function wayTo(s: State, target: string, now: number): { name: string; to
     const was = [...knownSources(s), ...knownRaws(s, KNOWS)].filter(o => o.what === what).sort((a, b) => far(s, a.at) - far(s, b.at))[0], by = was && knownPlaces(s).filter(k => k.name !== 'heap' && Math.hypot(k.at[0] - was.at[0], k.at[1] - was.at[1]) < 15).sort((a, b) => Math.hypot(a.at[0] - was.at[0], a.at[1] - was.at[1]) - Math.hypot(b.at[0] - was.at[0], b.at[1] - was.at[1]))[0]
     return was ? `You know where there ${/s$/.test(plainOf(what)) && !/grass$/.test(plainOf(what)) ? 'were' : 'was'} ${plainOf(what)}${by ? `, by ${/^\p{Lu}/u.test(by.name) ? by.name : `the ${by.name}`}` : ''}. When you last looked, nothing was left there.` : `You do not know a place with ${plainOf(what)}.`
   }
-  return p ? { name: `the ${p.name}`, to: standAt(s, p), face: p.at } : `You know no "${bare(target)}" to walk to.`
+  return p ? { name: `the ${p.name}`, to: standAt(s, like!), face: p.at } : `You know no "${bare(target)}" to walk to.`
 }
 /** What stops him between two points. */
 export function inTheWay(from: Pt, to: Pt): string {

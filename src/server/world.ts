@@ -7,9 +7,10 @@ import { addLine, save, unsaved } from './keep.ts'
 import { around } from './around.ts'
 import { bare, howFar, inTheWay, sideOf, wayTo } from './sights.ts'
 import { lostAt, unwrap } from './hand.ts'
-import { drankAt, freshSeen, isLandmark, knownPlaces, looked, MOST_OWN, namePlace, placeCalled, standAt } from '../shared/seen.ts'
+import { bankAlong, bankHere, drankAt, freshSeen, from, isLandmark, knownPlaces, looked, MOST_OWN, namePlace, placeCalled, standAt } from '../shared/seen.ts'
 import { materialOf, amountAt, sourcesNear } from '../shared/nature.ts'
 import { behindTree, blocked, findPath, lookAhead, numbers, treesNear, Walk, waterNear, type Grid, type Place, type Pt, type Work } from '../shared/land.ts'
+import { alongIn, type Way } from '../shared/bank.ts'
 import { landmarksAhead } from '../shared/landmarks.ts'
 import { openedLand, openLand } from '../shared/terrain.ts'
 import { outOfStone } from '../shared/outcrops.ts'
@@ -601,7 +602,7 @@ export class World extends EventEmitter {
     }
   }
   nameOf(on: string) { return this.making.nameOf(on) }
-  standAt(name: string): Pt | undefined { const made = this.making.find(name); return this.place(name)?.stand ?? (made && this.making.stand(made)) }
+  standAt(name: string): Pt | undefined { const made = this.making.find(name); const place = this.place(name); return (place && standAt(this.state, place, name)) ?? (made && this.making.stand(made)) }
 
   /** Resolves when the body is free. */
   settled(): Promise<void> {
@@ -633,7 +634,8 @@ export class World extends EventEmitter {
     if (lost) return this.#walk(lost, `the place where the ${target} was`)
     const home = this.#homeCalled(target), place = this.place(target) ?? home
     if (place === home && home) target = home.name
-    const item = this.state.items.find(i => i.name === target && i.id !== this.state.holding)
+    const item = this.state.items.find(i => i.name === target && i.id !== this.state.holding), follows = place || item ? undefined : alongIn(target)
+    if (follows !== undefined) return this.#follow(follows)
     const catches = target.toLowerCase() === 'fish' && !!this.making.tries.lies('fish') // the fish that play in the pool he cannot catch. Where he knows of one that he can catch or that lies there, he goes to that one
     const animal = place || item || catches ? null : this.wild.find(target)
     if (animal) return this.#walk(animal.stand, animal.name, animal.at)
@@ -648,7 +650,20 @@ export class World extends EventEmitter {
       return typeof way === 'string' ? way : this.#walk(way.to, way.name, way.face)
     }
     const surface = item?.on ? this.making.surface(item.on) : undefined
-    return this.#walk((place && standAt(this.state, place)) ?? surface?.stand ?? [item!.x, item!.z], place && this.#his(place.name) ? place.name : `the ${target.replace(/^the /i, '')}`, place?.at ?? [item!.x, item!.z])
+    const near = place && from(this.state, place, target)
+    return this.#walk((place && standAt(this.state, place, target)) ?? surface?.stand ?? [item!.x, item!.z], place && near === place && this.#his(place.name) ? place.name : `the ${target.replace(/^the /i, '')}`, near?.at ?? [item!.x, item!.z])
+  }
+
+  /** Some way along the running water, on his side of it. way: 0 when he does not say which way. Then he goes on as he is turned. */
+  #follow(way: Way | 0): string {
+    const s = this.state, bank = bankHere(s)
+    if (!bank) return waterNear(s.x, s.z, REACH) ? 'The water stands still here.' : 'You do not know where there is a stream.'
+    const on: Way = Math.sin(s.heading) * bank.way[0] + Math.cos(s.heading) * bank.way[1] < -0.2 ? -1 : 1
+    for (const d of way ? [way] : [on, -on as Way]) {
+      const to = bankAlong(s, bank, d)
+      if (to) return this.#walk(to.stand, `a place further ${d < 0 ? 'up' : 'down'} the stream`, [to.stand[0] + to.way[0] * d * 3, to.stand[1] + to.way[1] * d * 3]) // he stays turned the way that he goes
+    }
+    return `You find no way further ${way < 0 ? 'up' : way ? 'down' : 'along'} the stream from here.`
   }
 
   /** Slow steps that frighten nobody. */

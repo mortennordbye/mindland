@@ -1,6 +1,6 @@
 /** What he knows of the land. A place or a kind of thing is there for him only after he was near it or could see it. */
 import { mist, isLight, moonLight, rainAt, type Since } from './seasons.ts'
-import { canReach, ground, rocksNear, treesNear, waterNear, type Place, type Pt } from './land.ts'
+import { canReach, ground, rocksNear, treesNear, waterNear, type Grid, type Place, type Pt } from './land.ts'
 import { FURTHEST, LANDMARKS, landmarksNear, standFrom, WET, type Landmark, type LandmarkName } from './landmarks.ts'
 import { LOOKS as OLD } from './stories.ts'
 import type { Olden } from './olden.ts'
@@ -8,6 +8,7 @@ import { amountAt, KINDS, sourcesNear, type Material, type Source } from './natu
 import { openedLand, PIECE } from './terrain.ts'
 import { depositsNear, lies, RULES } from './deposits.ts'
 import { grows } from './grow.ts'
+import { alongBank, nearestBank, waterAlong, type Bank, type Way } from './bank.ts'
 import { FURTHEST_RAW, NONE } from './raws.ts'
 import { placesOf, walkable } from './made.ts'
 import { poseAt, type State } from './state.ts'
@@ -112,15 +113,47 @@ export function placeCalled(s: State, name: string): Place | undefined {
   const n = plain(name)
   return nearest(s, knownPlaces(s).filter(p => plain(p.name) === n)) ?? nearest(s, nature(s).filter(p => s.seen.places[p.id!]!.what === n))
 }
+/** Water that runs. It is long, so one spot of it is not the place. */
+export const RUNS: ReadonlySet<string> = new Set<LandmarkName>(['river', 'stream'])
+const banks = new WeakMap<Known, { x: number; z: number; land: Grid; bank: Bank | undefined }>()
+/** The bank of this water that is nearest to him now. It is looked for once from each spot. */
+function bankOf(s: State, k: Known): Bank | undefined {
+  const had = banks.get(k), land = walkable(s.built)
+  if (had && had.land === land && had.x === s.x && had.z === s.z) return had.bank
+  const bank = nearestBank([s.x, s.z], k.spot, land)
+  banks.set(k, { x: s.x, z: s.z, land, bank })
+  return bank
+}
+/** The place as it is for him from here: a stream is where its bank is nearest. A spot with a name of his own stays that spot. by: the word that he used. */
+export function from(s: State, p: Place, by = p.name): Place {
+  const k = p.id ? s.seen.places[p.id] : undefined, bank = k && RUNS.has(k.what) && (!k.name || plain(by) === k.what) ? bankOf(s, k) : undefined
+  return bank ? { ...p, at: bank.at, stand: bank.stand } : p
+}
+/** All places that he knows, as they are for him from here. The same bank of two known pieces of one stream is there once. */
+export const placesFrom = (s: State): Place[] => { const had = new Set<string>(); return knownPlaces(s).map(p => from(s, p)).filter(p => { const at = `${p.name} ${p.at}`; return !p.id || (!had.has(at) && !!had.add(at)) }) }
 /** Where he stands at this place when he walks there from here. */
-export const standAt = (s: State, p: Place): Pt => { const k = p.id && s.seen.places[p.id]; return k ? standFrom([s.x, s.z], p, WET.has(k.what), walkable(s.built)) : p.stand }
+export const standAt = (s: State, p: Place, by?: string): Pt => { const k = p.id && s.seen.places[p.id], near = from(s, p, by); return near !== p || !k ? near.stand : standFrom([s.x, s.z], p, WET.has(k.what), walkable(s.built)) }
+/** The bank of the nearest running water that he knows or sees. */
+export function bankHere(s: State): Bank | undefined {
+  const all = Object.values(s.seen.places).filter(k => RUNS.has(k.what)).map(k => bankOf(s, k)).filter(b => !!b), far = (b: Bank) => Math.hypot(b.stand[0] - s.x, b.stand[1] - s.z)
+  return all.length ? all.reduce((a, b) => (far(b) < far(a) ? b : a)) : nearestBank([s.x, s.z], undefined, walkable(s.built))
+}
+/** Some way along that bank. */
+export const bankAlong = (s: State, bank: Bank, way: Way): Bank | undefined => alongBank(bank, way, walkable(s.built))
+/** What he has seen grow or lie at the water on the way there, and is still there. */
+export function knownAlong(s: State, bank: Bank, way: Way, now: number): Material[] {
+  const water = waterAlong(bank, way)
+  return [...new Set(knownSources(s).filter(o => s.seen.things[o.id]! > 0 && Math.hypot(o.at[0] - bank.stand[0], o.at[1] - bank.stand[1]) > 5 && water.some(p => Math.hypot(p[0] - o.at[0], p[1] - o.at[1]) < 4) && amountAt(o, s.taken, now, s) > 0).map(o => o.what))]
+}
 /** The places with water that he knows, the nearest one first. */
 export const knownWater = (s: State): Place[] => { const far = (p: Place) => Math.hypot(p.at[0] - s.x, p.at[1] - s.z); return nature(s).filter(p => WET.has(s.seen.places[p.id!]!.what)).sort((a, b) => far(a) - far(b)) }
 /** Where he drank he finds water again, also at a small stream that is no landmark. One such place in each piece of the land. */
 export function drankAt(s: State): Seen {
   const at = waterNear(s.x, s.z, 1.5), i = Math.floor(s.x / PIECE), j = Math.floor(s.z / PIECE)
   if (!at || knownWater(s).some(p => Math.hypot(p.stand[0] - s.x, p.stand[1] - s.z) < 12)) return s.seen
-  const what = landmarksNear(s.x, s.z, 30).find(l => WET.has(l.name))?.name ?? 'stream', id = `${i},${j}${DRANK}`
+  const what = landmarksNear(s.x, s.z, 30).find(l => WET.has(l.name))?.name ?? 'stream'
+  let id = `${i},${j}${DRANK}`
+  for (let n = 2; s.seen.places[id]?.name; n++) id = `${i},${j}:${n}${DRANK}` // a spot with a name of his own stays where it is
   return { ...s.seen, places: { ...s.seen.places, [id]: { ...s.seen.places[id], at: s.body.at, what, spot: [at[0], at[1]], stand: [s.x, s.z] } } }
 }
 /** Is this a word for a natural place? */
@@ -141,5 +174,7 @@ export function namePlace(s: State, what: string, name: string): Seen | null {
   const own = s.seen.own.find(o => o.name.toLowerCase() === n)
   if (own) return { ...s.seen, own: s.seen.own.map(o => (o === own ? { ...o, name } : o)) }
   const place = placeCalled(s, n)
-  return place?.id ? { ...s.seen, places: { ...s.seen.places, [place.id]: { ...s.seen.places[place.id]!, name } } } : null
+  if (!place?.id) return null
+  const at = from(s, place) // the name is for the bank that he means, and it stays there
+  return { ...s.seen, places: { ...s.seen.places, [place.id]: { ...s.seen.places[place.id]!, name, ...(at !== place && { spot: at.at, stand: at.stand }) } } }
 }

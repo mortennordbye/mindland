@@ -10,7 +10,7 @@ import { BUILT, howFar, noBerries, sideOf } from './sights.ts'
 import { nearFire } from '../shared/body.ts'
 import { isLight, rainAt, sunAt, wetness, wind, type Since, yearAt } from '../shared/seasons.ts'
 import { could, type Key } from './could.ts'
-import { begun, called, coverSays, farOf, LOOKS } from './begun.ts'
+import { begun, called, coverSays, farOf, LOOKS, stoodHere, stoodThere } from './begun.ts'
 import { FAILED, failedAt, LOW, needs, type Activity, type Asked, type State, type Then, type Way } from '../shared/state.ts'
 import { JOY } from '../shared/drive.ts'
 import { covering, feedsIt, meansOfFire } from '../shared/fire.ts'
@@ -913,7 +913,7 @@ export class Trying {
       return `The ${k} ${isAre(k) === 'are' ? 'lie across the beams now, and they stay' : 'lies across the beams now, and it stays'} there. You see the sky between the wood, and nothing holds the rain back yet. ${noneOf(takes(what, 'cover'))}`
     }
     if (!STEADY[what] || what === 'cover' || what === 'frame') this.#b.face(what === 'cover' || what === 'frame' ? outOf(to, 0, -0.4) : [to.x, to.z]); else this.#b.face(outOf(to, 0, 0))
-    return this.#stretch(to, act)
+    return `${this.#stretch(to, act)}${home ? '' : stoodHere(s, to, now)}`
   }
   /** Better stuff goes over the thin places of a roof that is whole already. It takes the place of the poorest. */
   #over(b: Built, have: Have): string | undefined {
@@ -1068,6 +1068,7 @@ export class Trying {
       if (o) {
         const at = o.what === 'garden bed' ? this.#beds().indexOf(o) : -1
         if (at >= 0) s.rows = s.rows.filter((_, i) => Math.floor(i / 3) !== at)
+        stoodThere(s, o, this.#now)
         s.built = s.built.filter(p => p !== o)
         if (s.holding === o.id) s.holding = null
         for (const m of Object.values(o.mix)) for (const [k, many] of Object.entries(partsOf(m))) { const n = back(o, many); if (n && k !== 'clay') this.#lay(k, n) }
