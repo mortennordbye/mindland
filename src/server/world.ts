@@ -16,6 +16,7 @@ import { materialOf, amountAt, sourcesNear } from '../shared/nature.ts'
 import { behindTree, blocked, findPath, lookAhead, numbers, putFelled, treesNear, Walk, waterNear, type Grid, type Place, type Pt, type Work } from '../shared/land.ts'
 import { alongIn, type Way } from '../shared/bank.ts'
 import { landmarksAhead } from '../shared/landmarks.ts'
+import { wasThere } from '../shared/lore.ts'
 import { openedLand, openLand } from '../shared/terrain.ts'
 import { outOfStone } from '../shared/outcrops.ts'
 import { newLand } from './newland.ts'
@@ -721,8 +722,11 @@ export class World extends EventEmitter {
     if (!place && !item) {
       const way = this.wild.missing(target) ?? wayTo(this.state, target, this.now())
       if (typeof way !== 'string') return this.#walk(way.to, way.name, way.face)
-      const spot = this.grown.by('lore', l => l.find(target, this.state, this.now())), to = this.grown.by('other', o => o.find(target, this.state, this.now())) ?? (spot && [spot.x, spot.z] as Pt)
-      return to ? this.#walk(to, `the ${target}`, to) : way
+      const him = this.grown.by('other', o => o.find(target, this.state, this.now()))
+      if (him) return this.#walk(him, `the ${target}`, him)
+      const spot = this.grown.by('lore', l => l.find(target, this.state, this.now())), to = spot && ([spot.x, spot.z] as Pt)
+      if (to) return this.#walk(to, wasThere(stuffIn(target)!), to)
+      return (/^You do not know a place with/.test(way) && this.grown.by('lore', l => l.knows(target, this.state, this.now()))) || way
     }
     const surface = item?.on ? this.making.surface(item.on) : undefined
     const near = place && from(this.state, place, target)

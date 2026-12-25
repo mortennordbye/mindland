@@ -75,7 +75,7 @@ test('in his world: a line reaches him with told(), and none of them comes when 
 
 test('the parts hear each event once, also one that a part makes, and a part that breaks is quiet from then on', t => {
   const { w } = life(t, NEW), saw: (string | undefined)[] = [], learns = w.grown.part('learns')!, lore = w.grown.part('lore')!
-  assert.deepEqual(w.grown.parts.map(p => p.name), ['hangs', 'learns', 'lore', 'trails', 'sprout', 'other', 'swift'])
+  assert.deepEqual(w.grown.parts.map(p => p.name), ['hangs', 'learns', 'sprout', 'lore', 'trails', 'other', 'swift'])
   learns.pulse = (_s, _now, e) => { if (e === 'Sang') w.changed('Heard a bird') }
   lore.pulse = (_s, _now, e) => { saw.push(e) }
   w.changed('Sang'); assert.deepEqual(saw, ['Sang', 'Heard a bird']); w.changed(); assert.equal(saw.length, 3)

@@ -37,8 +37,8 @@ import { Swift } from './swift.ts'
 import { Trails } from './trails.ts'
 import type { Try } from './trying.ts'
 
-/** The parts with a voice of their own, see part.ts, in their order. */
-const PARTS = { hangs: Hangs, learns: Learns, lore: Lore, trails: Trails, sprout: Sprout, other: Other, swift: Swift } satisfies Partial<Record<Grow, new (l: Lends) => Part>>
+/** The parts with a voice of their own, see part.ts, in their order. sprout moves the time of a take, so it comes before those that read it. */
+const PARTS = { hangs: Hangs, learns: Learns, sprout: Sprout, lore: Lore, trails: Trails, other: Other, swift: Swift } satisfies Partial<Record<Grow, new (l: Lends) => Part>>
 type Parts = { [K in keyof typeof PARTS]: InstanceType<(typeof PARTS)[K]> }
 const MOST_AT_ONCE = 20 // events that the parts themselves make in one pulse
 

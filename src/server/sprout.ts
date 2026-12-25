@@ -27,6 +27,8 @@ export class Sprout implements Part {
   constructor(l: Lends) { this.#b = l.body; this.#file = join(l.dir, 'sprout.json'); this.#f = { ...fresh(), ...load<Partial<SproutFile>>(this.#file, {}) } }
   /** How fast this source comes back, see src/shared/sprout.ts. */
   rate(id: string): number { return rate(this.#f, id) }
+  /** When he really took from it last. The time in state.taken is moved. undefined: it moved nothing there. */
+  when(id: string): number | undefined { return Object.hasOwn(this.#f.took, id) ? this.#f.took[id]!.at : undefined }
 
   tell(s: State, now: number): Fact[] {
     const y = yearAt(now, s)
