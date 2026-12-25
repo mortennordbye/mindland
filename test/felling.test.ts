@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { heap, LAND, settle, thing, TREES } from './home.ts'
 import { outside } from '../src/server/window.ts'
-import { upgrade } from '../src/server/upgrade.ts'
+import { upgrade, VERSION } from '../src/server/upgrade.ts'
 import { World } from '../src/server/world.ts'
 import { animalSpots, BIRDS, birdAt, treeUnder } from '../src/shared/animals.ts'
 import type { Beast } from '../src/shared/beasts.ts'
@@ -234,7 +234,7 @@ test('the list stays short, it is saved, an older life loads without it, and a w
   w.state.woods = old; heap(w, { 'stone axe': 1 }); fells(t, w)
   assert.equal(w.state.woods.length, 60); assert(!w.state.woods.some(f => f.x === 9007), 'the cut that he left goes first'); assert(w.state.woods.some(f => f.x === OLIVE.x && f.down))
   assert.equal(outside({ name: 'Bo', state: w.state, ...w.ground } as View).state.woods?.length, 60)
-  w.save(); w.stop(); const text = JSON.parse(readFileSync(join(dir, 'world.json'), 'utf8')) as Record<string, unknown>; assert.equal(text.version, 6); putFelled()
+  w.save(); w.stop(); const text = JSON.parse(readFileSync(join(dir, 'world.json'), 'utf8')) as Record<string, unknown>; assert.equal(text.version, VERSION); putFelled()
   upgrade(dir, () => { throw new Error('nothing to bring over') })
   const again = new World(dir); t.after(() => again.stop()); assert.equal(treesNear(OLIVE.x, OLIVE.z, 0.1).length, 0, 'known before the first beat')
 })
