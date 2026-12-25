@@ -1,0 +1,92 @@
+/**
+ * Places that keep his things: one rule for all of them. What a place is and where it stands gives it four qualities, each from 0 to 1: dry, cool, high and closed.
+ * They decide how fast the food in it gets old (state.ts) and which animal can come to it (beasts.ts). No other file has a list of such places. Pure functions, for the world and the windows.
+ */
+import { stuff } from './craft.ts'
+import { design, exposure, homesOf, roofed, within, type Batch, type Built, type DesignName, type Goods, type Heap, type Home } from './made.ts'
+import { does, isOwn, partsIn } from './own.ts'
+
+/** rain: how much of the rain comes to it, so dry is the rest of it. */
+export type Place = { dry: number; cool: number; high: number; closed: number; rain: number }
+/** What a thing does for what is in it, wherever it stands. on: a thing lies on it and not in it. hangs: things hang on it, in the air, and food dries there by itself. */
+type Keeper = { kg?: number; cool?: number; high?: number; closed?: number; on?: true; hangs?: true }
+const KEEPERS: Partial<Record<DesignName, Keeper>> = {
+  shelf: { high: 0.6, on: true }, box: { closed: 1 }, 'fish trap': { closed: 1 }, 'drying rack': { high: 1, on: true, hangs: true }, line: { high: 1, on: true, hangs: true },
+}
+const HOLLOW = 8, FOR_ONE = 5, MOST = 25 // kilos: in an own thing with room in it, on each flat piece of one, and at the most
+const known = new WeakMap<Built['mix'], Keeper | null>()
+/** An own thing keeps what its parts say: a hollow one has room, and a flat one carries something on its upper side. */
+function ownKeeper(b: Built): Keeper | undefined {
+  let k = known.get(b.mix)
+  if (k === undefined) {
+    const h = partsIn(b), d = does(b), n = (f: (k: string) => unknown) => Object.entries(h).reduce((n, [k, m]) => n + (f(k) ? m : 0), 0), flat = n(k => (stuff(k).flat ?? 0) >= 0.7 && !stuff(k).food), legs = n(k => (stuff(k).long ?? 0) >= 0.5 && (stuff(k).stiff ?? 0) > 0.5 && !stuff(k).flat)
+    k = d.room ? { kg: HOLLOW, closed: 0.3, high: d.high ? 1 : 0 } : flat >= 2 && b.how !== 'weave' && b.how !== 'press' ? { kg: Math.min(MOST, FOR_ONE * flat), on: true, high: legs >= 3 ? 0.6 : 0 } : null
+    known.set(b.mix, k)
+  }
+  return k ?? undefined
+}
+const keeper = (b: Built): Keeper | undefined => (isOwn(b) ? ownKeeper(b) : KEEPERS[b.what])
+/** The kilos that he can lay into it or on it. 0: he can lay nothing there. The trap keeps only what swam into it. */
+export const roomIn = (b: Built) => (b.left > 0 ? 0 : keeper(b)?.kg ?? design(b.what).keeps ?? 0)
+export const hangsOn = (b: Built) => !!keeper(b)?.hangs
+/** "on the shelf", "in the box". name: what he calls it. */
+export const inOn = (b: Built, name: string) => `${keeper(b)?.on ? 'on' : 'in'} the ${name}`
+
+/** The home with a roof in which a line hangs. Without one it has nothing to hang from. */
+export const roofOver = (built: Built[], p: { x: number; z: number }, d = 0): Home | undefined => homesOf(built).find(h => within(h, p.x, p.z, d) && roofed(h))
+
+const SAFE: Place = { dry: 1, cool: 0, high: 0, closed: 1, rain: 0 }
+/** The four qualities of the place where a heap is. */
+export function placeAt(built: Built[], h: Pick<Heap, 'x' | 'z' | 'in'>): Place {
+  if (!h.in) { const { rain } = exposure(built, h.x, h.z); return { dry: 1 - rain, cool: 0, high: 0, closed: 0, rain } }
+  const b = built.find(b => b.id === h.in), k = b && keeper(b)
+  if (!b || !k) return SAFE
+  const closed = k.closed ?? 0, rain = closed >= 1 ? 0 : exposure(built, b.x, b.z).rain * (1 - closed)
+  return { dry: 1 - rain, cool: k.cool ?? 0, high: k.high ?? 0, closed, rain }
+}
+/** Which animal comes to what is there. The fox takes only what lies low and open. A mouse climbs up to a shelf, but not to what hangs, and it goes in where the fox does not. */
+export const reaches = (who: 'fox' | 'mouse', p: Place) => (who === 'fox' ? p.high < 0.5 && p.closed < 0.3 : p.high < 0.8 && p.closed < 0.5)
+/** How much of the time counts for food there. air: the same for the cold of the air. What lies up from the ground or is closed in keeps two times as long. */
+export const ages = (p: Place, air: number) => (p.closed >= 0.5 || p.high >= 0.5 ? 0.5 : 1 - 0.5 * p.closed) * (p.cool ? Math.min(air, 1 - 0.65 * p.cool) : air)
+
+// ---- drying by itself
+
+/** Hours of sun and wind until it is hard and dry. */
+const DRIES: Record<string, number> = { herbs: 6, mushrooms: 7, fish: 9, berries: 10, fruit: 12 }
+export const driesUp = (what: string) => what in DRIES
+const isDried = (what: string) => what.startsWith('dried ')
+/** The air round what hangs. wet: how much it rains. sun: is it day. fire: how near one is. air: degrees. wind: 0 to 1. */
+export type Air = { wet: number; sun: boolean; fire: number; air: number; wind: number }
+/** How much of an hour in good sun and wind this hour is. Rain on it and the damp air of the night do nothing for it. Under a roof there is only the wind. */
+export const dryness = (p: Place, a: Air) => (a.wet * p.rain > 0.05 ? 0 : (a.sun ? (0.55 + 0.3 * p.rain + 0.3 * a.wind) * (a.air < 3 ? 0.4 : 1) : 0) + 0.9 * a.fire)
+/** Some hours on the rack or the line, after it got older: what is dry now becomes dried food. done: what became dry in this time. */
+export function dried(has: Goods, h: number, good: number, done: string[]): Goods {
+  if (!Object.keys(has).some(driesUp)) return has
+  let out: Goods = {}
+  for (const [k, b] of Object.entries(has)) {
+    const air = driesUp(k) ? (b.air ?? 0) + (b.wet > 0.3 ? 0 : (h * good) / DRIES[k]!) : 0 // the water of the rain goes first
+    if (air >= 1) { done.push(k); out = joined(out, `dried ${k}`, { n: b.n, old: 0, wet: b.wet }) }
+    else out = joined(out, k, air ? { ...b, air } : b)
+  }
+  return out
+}
+/** More of the same comes to what is there. */
+export function joined(g: Goods, what: string, b: Batch): Goods {
+  const a = g[what]
+  if (!a) return { ...g, [what]: b }
+  const n = a.n + b.n, mid = (x = 0, y = 0) => (x * a.n + y * b.n) / n, air = mid(a.air, b.air)
+  return { ...g, [what]: { n, old: mid(a.old, b.old), wet: mid(a.wet, b.wet), ...(air && { air }) } }
+}
+
+/** Can it hang on a rack or a line? Food that dries, what is soft or bends, and small tools. Stones, wood and small loose things fall down. */
+export function hangs(what: string): boolean {
+  const s = stuff(what)
+  return driesUp(what) || isDried(what) || what === 'basket' || !!s.cloth || (!s.food && !s.hard && !s.sticky && !(s.stiff && s.stiff > 0.5) && ((s.bend ?? 0) >= 0.4 || (s.leafy ?? 0) >= 0.4)) || ['stone axe', 'digging stick', 'spear'].includes(what) || /blanket|cloak/.test(what)
+}
+/** How dry it is, for who sees or feels it. Empty for what does not dry. */
+export function dampOf(what: string, b: Batch, on: boolean): string {
+  if (isDried(what)) return b.wet > 0.3 ? 'wet on the outside' : 'hard and dry'
+  if (!driesUp(what)) return ''
+  const air = b.air ?? 0
+  return b.wet > 0.3 ? 'wet' : air >= 0.75 ? 'almost dry' : air >= 0.3 ? 'still damp' : on ? 'still fresh and wet inside' : ''
+}

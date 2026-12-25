@@ -5,7 +5,8 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { setGrow } from '../src/shared/grow.ts'
 import { VERSION } from '../src/server/upgrade.ts'
-import { evened, LIVES, tape, type Tape } from '../tools/golden.ts'
+import { MAKING } from '../src/server/knows.ts'
+import { before, evened, LIVES, SINCE, tape, type Tape } from '../tools/golden.ts'
 
 const { commit, version, refuses, lives } = JSON.parse(readFileSync(join(import.meta.dirname, 'golden.json'), 'utf8')) as { commit: string; version: number; refuses: string; lives: Record<string, { requests: string; files: Tape['files'] }> }
 for (const [i, name] of LIVES.entries()) test(`off: two days of a ${name} are the same as in the version before, each request and each file`, async () => {
@@ -19,7 +20,11 @@ test('and with his drive on they are not the same, so this can fail', async () =
   setGrow(['drive']); try { const is = await tape('homebody', 2); assert.notEqual(is.requests.join(' '), lives.homebody!.requests) } finally { setGrow([]) }
 })
 test('the old program itself was given a life of this version: it refused it, and the copy from before brought him back', () => {
-  assert.equal(version, VERSION, 'the form of his files is another one now: node tools/golden.ts'); if (refuses) assert.match(refuses, new RegExp(`has version ${VERSION}, and this program knows only up to version ${VERSION - 1}\\.`))
+  assert.equal(version, VERSION, 'the form of his files is another one now: node tools/golden.ts'); if (refuses) { const up = new RegExp(`has version ${VERSION}, and this program knows only up to version (\\d+)\\.`).exec(refuses); assert(up && Number(up[1]) < VERSION, refuses) }
+})
+test('what he knows of since then is a short list, and only these words are taken out', () => {
+  assert(SINCE.length < 4 && SINCE.every(line => MAKING.includes(line)), 'each of them is a sentence that he really has')
+  assert.deepEqual(before({ system: `One. ${SINCE.join(' ')} Two.` }), { system: 'One. Two.' }); assert.deepEqual(before({ a: 'Food hung on a rack.' }), { a: 'Food hung on a rack.' })
 })
 test('only the number of the form and the mark "begun" may differ', () => {
   assert.equal(evened('world.json', '{"version":6,"x":1}'), evened('world.json', '{"version":5,"x":1}')); assert.notEqual(evened('world.json', '{"version":6,"x":1}'), evened('world.json', '{"version":6,"x":2}'))

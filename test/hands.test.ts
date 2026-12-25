@@ -14,6 +14,7 @@ import { form, FORM_NAMES, type Have, spark, stuff, stuffIn, takes, type FormNam
 import { COMFORT, felt } from '../src/shared/body.ts'
 import { exposure, homesOf, partOf, siteFor } from '../src/shared/made.ts'
 import { roundAt } from '../src/shared/state.ts'
+import { dried, dryness, placeAt, reaches } from '../src/shared/store.ts'
 import { behindTree, waterNear, type Pt } from '../src/shared/land.ts'
 import { fire, heap, settle, shelter, SOURCES, spot, thing, TREES } from './home.ts'
 import { WAYS, type Stands } from './ways.ts'
@@ -163,6 +164,13 @@ const TRUE: Record<string, (t: TestContext, w: World) => void> = {
   },
   'It needs something dry and fine': () => { const way = { flint: 2, stick: 5 }; assert.equal(spark(way, 'hit', 1, 1, 0, 0).luck, 0); const { luck } = spark({ ...way, grass: 1 }, 'hit', 1, 0, 0, 0); assert(luck > 0.1 && luck < 0.5, `${luck}`); assert.match(spark({ flint: 2, grass: 1 }, 'hit', 1, 0, 0, 0).says, /nothing left for it/) },
   'In rain, or with damp things': () => { const way = { flint: 2, stick: 5, grass: 1 }; assert.equal(spark(way, 'hit', 1, 1, 0.5, 0).luck, 0); assert.equal(spark(way, 'hit', 0.3, 1, 0, 0).luck, 0) },
+  'dries by itself in sun and wind': (t, w) => {
+    gives(t, w, 'drying rack', { stick: 6, vine: 2 }, 'tie', 'a rack of sticks'); done(w)
+    for (const what of ['drying rack', 'line'] as const) {
+      fresh(w, {}); const at = { x: w.state.x, z: w.state.z, turn: 0 }; if (what === 'line') stands(w, 'roof'); const h = homesOf(w.state.built)[0], b = thing(w, what, h ?? at), p = placeAt(w.state.built, { x: b.x, z: b.z, in: b.id }), sun = { wet: 0, sun: true, fire: 0, air: 15, wind: 0.4 }
+      assert(dryness(p, sun) > 0.4 && !reaches('mouse', p), what); assert.deepEqual(Object.keys(dried({ fish: { n: 1, old: 0, wet: 0 } }, 24, dryness(p, sun), [])), ['dried fish'])
+    }
+  },
   'makes roots and fish better food': (t, w) => { for (const k of ['roots', 'fish']) { fresh(w, { [k]: 1 }); fire(w); w.state.fires[0]!.x = w.state.x + 1; assert.equal(attempt(t, w, { action: 'cook', things: [`1 ${k}`], on: 'the fire' }).got, `cooked ${k}`); assert(stuff(`cooked ${k}`).food! > stuff(k).food!) } },
   'dried in sun or smoke': (t, w) => { for (const smoke of [false, true]) for (const k of ['fruit', 'berries', 'mushrooms', 'fish']) { fresh(w, { [k]: 1 }); if (smoke) fire(w); assert.equal(attempt(t, w, { action: 'dry', things: [`1 ${k}`], idea: 'dry it so that it keeps' }).got, `dried ${k}`); assert(stuff(`dried ${k}`).keeps! > 5 * stuff(k).keeps!) } assert(stuff('nuts').keeps! > 900) },
 }
@@ -172,7 +180,7 @@ const done = (w: World) => { w.state.activity = { kind: 'idle' }; w.state.built 
 function gives(t: TestContext, w: World, what: string, has: Have, action: string, idea?: string) { fresh(w, has); const { got, says } = attempt(t, w, { action, things: Object.entries(has).map(([k, n]) => `${n} ${k}`), ...(idea && { idea }) }); assert.equal(got, what, `${action} ${JSON.stringify(has)}: ${says}`) }
 
 test('what a grown one knows is short, has no advice, and each sentence is true when he does it', t => {
-  assert(FACTS.endsWith(KNOWS_MAKING)); const n = KNOWS_MAKING.trim().split(/\s+/).length; assert(n <= 300, `${n} words`)
+  assert(FACTS.endsWith(KNOWS_MAKING)); const n = KNOWS_MAKING.trim().split(/\s+/).length; assert(n <= 320, `${n} words`)
   plain(KNOWS_MAKING)
   const w = world(t), keys = Object.keys(TRUE)
   for (const line of MAKING) { const of = keys.filter(k => line.includes(k)); assert.equal(of.length, 1, `no proof, or more than one, for: ${line}`); TRUE[of[0]!]!(t, w) }

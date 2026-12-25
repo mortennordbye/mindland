@@ -1,0 +1,144 @@
+/** The places that keep his things: how dry, cool, high and closed each one is, what dries on the rack and the line, and who can come to it. */
+import assert from 'node:assert/strict'
+import { cpSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { test, type TestContext } from 'node:test'
+import { heap, settle, shelter, spot, thing } from './home.ts'
+import { upgrade } from '../src/server/upgrade.ts'
+import { World } from '../src/server/world.ts'
+import { DAY, HOUR, MINUTE } from '../src/shared/clock.ts'
+import { type FormName, type Have } from '../src/shared/craft.ts'
+import { homesOf, type Batch, type Built, type Goods, type Heap } from '../src/shared/made.ts'
+import { live, type State } from '../src/shared/state.ts'
+import { ages, dampOf, dried, dryness, hangs, inOn, joined, placeAt, reaches, roomIn } from '../src/shared/store.ts'
+
+const START = Date.UTC(2026, 5, 10, 8)
+function world(t: TestContext): World {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: START })
+  const w = new World(mkdtempSync(join(tmpdir(), 'ai-store-')))
+  t.after(() => w.stop())
+  const [x, z] = spot(3, 3); Object.assign(w.state, { x, z, heading: 0 }); w.state.heaps = []
+  return w
+}
+/** The state of this moment: the world puts a new one in its place while time goes by. */
+const now = (w: World) => new Proxy({} as State, { get: (_, k) => w.state[k as keyof State], set: (_, k, v) => { (w.state as Record<PropertyKey, unknown>)[k] = v; return true } })
+/** Goes on with a work until it is done. */
+const ends = (t: TestContext, w: World) => { settle(t, w); for (let i = 0; i < 4 && w.state.built.some(b => b.left > 0); i++) { w.making.tries.goOn(); settle(t, w) } }
+const one = (n: number, more: Partial<Batch> = {}): Batch => ({ n, old: 0, wet: 0, ...more })
+const built = (what: FormName, at: { x: number; z: number }, more: Partial<Built> = {}): Built => ({ id: 'k', what, name: what, x: at.x, z: at.z, turn: 0, craft: 0.7, at: 0, mix: {}, work: 1, left: 0, wear: 0, ...more })
+const own = (how: Built['how'], parts: Have) => ({ how, mix: { body: { of: Object.keys(parts)[0]!, n: 1, has: 1, need: 1, fit: 0.6, parts } } }) as Partial<Built>
+const [X, Z] = spot(3, 3), open = { x: X, z: Z }
+const at = (b: Built) => placeAt([b], { ...open, in: b.id }), GROUND = placeAt([], open)
+const tried = (w: World, action: string, things: string[], more: { on?: string; idea?: string } = {}) => w.making.tries.attempt({ action, things, ...more })
+const holds = (w: World, b: Built): Goods => w.state.heaps.find(h => h.in === b.id)?.has ?? {}
+const names = (g: Goods) => Object.fromEntries(Object.entries(g).map(([k, b]) => [k, b.n]))
+
+test('one rule: what a place is and where it stands gives it its four qualities', () => {
+  const [ground, shelf, box, rack] = [GROUND, at(built('shelf', open)), at(built('box', open)), at(built('drying rack', open))]
+  assert(ground.high === 0 && ground.closed === 0 && ground.rain > 0.5)
+  assert(shelf.high > ground.high && rack.high > shelf.high && box.closed === 1)
+  assert(box.dry === 1 && shelf.dry < 0.5 && rack.dry < 0.5, 'rain falls on a shelf in the open, and not into a box')
+  assert(ages(ground, 1) > ages(shelf, 1) && ages(box, 1) === 0.5, 'food on the ground gets old sooner')
+  assert(ages({ ...ground, cool: 1 }, 1) < 0.5 && ages({ ...ground, cool: 1 }, 0.35) <= 0.35, 'where it is cool it keeps longer')
+  assert(reaches('fox', ground) && reaches('mouse', ground) && reaches('mouse', shelf) && !reaches('mouse', box) && !reaches('fox', rack) && !reaches('mouse', rack))
+  assert.deepEqual([inOn(built('shelf', open), 'shelf'), inOn(built('box', open), 'box'), inOn(built('drying rack', open), 'rack')], ['on the shelf', 'in the box', 'on the rack'])
+})
+
+test('what he invented keeps things as far as its parts say so', () => {
+  const net = built('own', open, own('weave', { vine: 6 })), tray = built('own', open, own('tie', { board: 3, stick: 6, vine: 2 })), kite = built('own', open, own('tie', { stick: 2, vine: 1 }))
+  assert(roomIn(net) > 0 && inOn(net, 'net') === 'in the net' && at(net).closed > 0)
+  assert(roomIn(tray) > 0 && inOn(tray, 'tray') === 'on the tray' && at(tray).high > 0)
+  assert.equal(roomIn(kite), 0); assert.equal(roomIn({ ...net, left: 0.5 }), 0, 'what is not done keeps nothing')
+})
+
+test('food dries by itself in about a day of sun and wind, and not in rain or at night without a fire', () => {
+  const rack = at(built('drying rack', open)), day = { wet: 0, sun: true, fire: 0, air: 15, wind: 0.4 }, k = dryness(rack, day)
+  assert(k > 0.6); assert.equal(dryness(rack, { ...day, wet: 0.6 }), 0); assert.equal(dryness(rack, { ...day, sun: false }), 0)
+  assert(dryness(rack, { ...day, sun: false, fire: 0.6 }) > 0.3, 'the smoke of a fire helps at night too'); assert(dryness({ ...rack, rain: 0, dry: 1 }, { ...day, wet: 0.6 }) > 0, 'under a roof the rain does not come to it')
+  const done: string[] = [], g = dried({ fish: one(3), nuts: one(2) }, 5, k, done); assert(g.fish!.air! > 0.3 && g.fish!.air! < 0.8); assert.equal(g.nuts!.air, undefined)
+  assert.deepEqual(names(dried(dried(g, 5, k, done), 5, k, done)), { 'dried fish': 3, nuts: 2 }); assert.deepEqual(done, ['fish'])
+  assert.deepEqual(joined({ fish: one(1, { air: 0.8 }) }, 'fish', one(1)).fish, { n: 2, old: 0, wet: 0, air: 0.4 })
+  assert.deepEqual(['fish', 'herbs', 'dried fish', 'grass', 'rope', 'cloth', 'stone axe', 'cloth blanket'].filter(k => !hangs(k)), []); assert.deepEqual(['stone', 'log', 'clay', 'nuts', 'seeds', 'board', 'pot', 'stick', 'sharp stone'].filter(hangs), [])
+  assert.deepEqual([one(1), one(1, { air: 0.5 }), one(1, { air: 0.9 }), one(1, { wet: 0.8 })].map(b => dampOf('fish', b, true)), ['still fresh and wet inside', 'still damp', 'almost dry', 'wet'])
+})
+
+test('he builds a rack without any edge, hangs fish on it, and after a day it is hard and dry', t => {
+  const w = world(t), s = now(w)
+  heap(w, { stick: 6, vine: 2, fish: 3, stone: 1 })
+  assert.match(tried(w, 'tie', ['6 sticks', '2 vines'], { idea: 'a rack to dry fish on' }), /You began the drying rack/); ends(t, w)
+  const rack = s.built.find(b => b.what === 'drying rack')!; assert.equal(rack.left, 0)
+  assert.match(w.lookAt('drying rack'), /Nothing hangs on it\./)
+  assert.match(tried(w, 'hang', ['3 fish'], { on: 'the drying rack' }), /^3 fish hang on the drying rack now\. The wind goes round them\.$/); settle(t, w)
+  assert.deepEqual(names(holds(w, rack)), { fish: 3 }); assert.match(w.describe(), /On the drying rack: 3 fish \(still fresh and wet inside\)\./)
+  assert.match(tried(w, 'hang', ['1 stone'], { on: 'the rack' }), /The stone does not hang there\. It falls down at once, and you take it up again\./)
+  assert.match(w.making.pickUp(rack), /There are things on the drying rack/)
+  let damp = false
+  const end = w.now() + 1.6 * DAY
+  while (w.now() < end && !holds(w, rack)['dried fish']) { t.mock.timers.tick(10 * MINUTE); s.sky = []; s.body.food = s.body.water = 90; damp ||= /still damp/.test(w.lookAt('drying rack')); w.describe() }
+  assert(damp, 'he saw it half dry'); assert.deepEqual(names(holds(w, rack)), { 'dried fish': 3 }); assert(w.now() < end)
+  assert.match(w.lookAt('drying rack'), /The food there is hard and dry/)
+  t.mock.timers.tick(5 * MINUTE); assert(s.ways.some(o => o.key === 'dried' && o.of.includes('fish')), 'he knows this way now')
+  assert.match(w.making.tries.gather('dried fish'), /3 dried fish/)
+})
+
+/** Weather that was sent, so that no test waits for the real one. */
+const sky = (kind: 'rain' | 'sun', from: number, hours: number) => [{ kind, from: from - HOUR, until: from + (hours + 1) * HOUR }] as State['sky'] & object
+/** Some hours of a heap, with nothing else in the world. */
+function hours(w: World, b: Built[], h: Omit<Heap, 'id'>, n: number, kind: 'rain' | 'sun', more: Partial<State> = {}): { has: Goods; news: string[] } {
+  const at = w.now(), s: State = { ...w.state, x: X + 60, news: [], fires: [], built: b, heaps: [{ id: 'h', ...h }], sky: sky(kind, at, n), body: { ...w.state.body, at, food: 90, water: 90, warm: 90, health: 90 }, ...more }, end = live(s, at + n * HOUR)
+  return { has: end.heaps[0]?.has ?? {}, news: end.news }
+}
+
+test('a rack in the rain dries nothing, and the food gets old there', t => {
+  const w = world(t), rack = built('drying rack', open), on = { ...open, in: 'k', has: { fish: one(2) } }
+  const sun = hours(w, [rack], on, 6, 'sun'), rain = hours(w, [rack], on, 6, 'rain')
+  assert(sun.has.fish!.air! > 0.4, `${sun.has.fish!.air}`); assert.equal(rain.has.fish!.air, undefined); assert(rain.has.fish!.wet > 0.5 && rain.has.fish!.old > sun.has.fish!.old)
+  assert.equal(hours(w, [rack], on, 60, 'rain').has.fish, undefined, 'in days of rain it goes bad'); assert.deepEqual(names(hours(w, [rack], on, 30, 'sun').has), { 'dried fish': 2 })
+  assert.match(hours(w, [rack], on, 30, 'sun', { x: X, z: Z }).news.join(), /The fish on the drying rack is hard and dry now\./); assert.equal(hours(w, [rack], on, 30, 'sun').news.length, 0, 'nobody sees it from far away')
+  const lies = (b: Built[], h = {}) => hours(w, b, { ...open, ...h, has: { fish: one(1) } }, 6, 'sun').has.fish!.old
+  assert(lies([]) > lies([built('box', open)], { in: 'k' }), 'in a box it keeps longer than on the ground')
+})
+
+test('a line under the roof of his shelter: bundles, food and small tools hang there, dry, and it falls down with the roof', t => {
+  const w = world(t), s = now(w), h = shelter(w); Object.assign(s, { x: h.x, z: h.z })
+  heap(w, { vine: 3, herbs: 5, reed: 4, 'stone axe': 1, mushrooms: 6 })
+  assert.match(tried(w, 'hang', ['2 vines'], { idea: 'a line under the roof to hang things on' }), /You began the line/); ends(t, w)
+  const line = s.built.find(b => b.what === 'line')!; assert.equal(line.left, 0); assert.equal(line.site, undefined)
+  assert.equal(homesOf(s.built).length, 1); assert.equal(homesOf(s.built)[0]!.parts.length, 2, 'it is no part of the home')
+  assert.match(tried(w, 'hang', ['5 bunches of herbs', '4 reeds', '1 stone axe'], { on: 'the line' }), /5 bunches of herbs, 4 reeds and 1 stone axe hang on the line now\./); settle(t, w)
+  assert.match(w.making.tries.layDown('', 'on the line'), /You carry nothing/); s.carry = { mushrooms: one(2) }
+  assert.match(w.making.tries.layDown('mushrooms', 'on the line'), /2 mushrooms hang on the line now/); settle(t, w)
+  assert(placeAt(s.built, { x: line.x, z: line.z, in: line.id }).dry > 0.6)
+  assert.match(tried(w, 'hang', ['1 vine'], { idea: 'a line under the roof' }), /You have no|nothing holds|under this roof already|tears/); settle(t, w)
+  s.sky = sky('rain', w.now(), 5); t.mock.timers.tick(HOUR); assert((holds(w, line).herbs ?? holds(w, line)['dried herbs'])!.wet < 0.7, 'most of the rain does not come to it')
+  s.built = s.built.filter(b => b.what !== 'cover'); s.news = []; Object.assign(s, { x: h.x, z: h.z })
+  t.mock.timers.tick(HOUR / 2); assert.match(s.news.join(), /The line has no roof over it any more, and it fell down\. What hung on it lies on the ground\./)
+  assert(!s.built.some(b => b.what === 'line')); const lies = s.heaps.find(o => Math.hypot(o.x - line.x, o.z - line.z) < 0.01)!
+  assert(!lies.in && lies.has['stone axe'] && lies.has.vine, JSON.stringify(lies.has))
+})
+
+test('a line has nothing to hang from in the open, and other words with a vine stay what they were', t => {
+  const w = world(t), s = now(w)
+  heap(w, { vine: 5, stick: 6 })
+  assert.match(tried(w, 'hang', ['2 vines'], { idea: 'a line to dry fish on' }), /There is no roof over you, and the line has nothing to go to/); settle(t, w)
+  tried(w, 'weave', ['3 vines'], { idea: 'a strong line' }); settle(t, w); assert(s.carry.rope, 'that is a rope')
+  assert(!s.built.length)
+})
+
+test('who can come to it: the mouse and the fox come to what lies on the ground, and not to what hangs on the line or the rack', t => {
+  const w = world(t), s = now(w), h = shelter(w), line = built('line', h, { id: 'l1' }), rack = built('drying rack', open, { id: 'r1' })
+  s.built = [...s.built, line, rack]
+  const from = (who: 'fox' | 'mouse', o: Pick<Heap, 'x' | 'z' | 'in'>) => reaches(who, placeAt(s.built, o))
+  assert(from('mouse', { x: h.x, z: h.z })); assert(!from('mouse', { x: h.x, z: h.z, in: 'l1' })); assert(from('fox', open)); assert(!from('fox', { ...open, in: 'r1' }))
+})
+
+test('an old save with a shelf and a box loads, and what lies in them is there', t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: START })
+  const dir = mkdtempSync(join(tmpdir(), 'ai-store-old-')), from = join(import.meta.dirname, 'saves'), last = readdirSync(from).filter(f => /^v\d+$/.test(f)).sort((a, b) => Number(a.slice(1)) - Number(b.slice(1))).at(-1)!
+  cpSync(join(from, last), dir, { recursive: true }); upgrade(dir, () => '')
+  const file = join(dir, 'world.json'), old = JSON.parse(readFileSync(file, 'utf8')); old.built = [...(old.built ?? []), built('shelf', open, { id: 'b900' }), built('box', { x: X + 2, z: Z }, { id: 'b901' })]; old.heaps = [...(old.heaps ?? []), { id: 'h900', ...open, in: 'b900', has: { nuts: one(4) } }, { id: 'h901', x: X + 2, z: Z, in: 'b901', has: { fish: one(1) } }]
+  writeFileSync(file, JSON.stringify(old))
+  const w = new World(dir); t.after(() => w.stop()); t.mock.timers.tick(HOUR)
+  assert.deepEqual(names(w.state.heaps.find(h => h.id === 'h900')!.has), { nuts: 4 }); assert.equal(w.state.heaps.find(h => h.id === 'h901')!.has.fish!.air, undefined)
+})

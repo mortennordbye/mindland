@@ -19,6 +19,7 @@ import { workPlace, type Place } from './work.ts'
 import type { Burn, HandState, Hid, Sky } from './hand.ts'
 import type { Play } from './play.ts'
 import { airs, clothed, OVER, restsOn, wearing, type Worn } from './clothes.ts'
+import { ages, dried, dryness, hangsOn, inOn, placeAt } from './store.ts'
 
 export const SPEED = 0.55 // metres each second
 export type Item = { id: string; name: string; x: number; z: number; on?: string; slot?: number; came?: number; mine?: true; what?: string } // came: when it arrived. mine: he picked it up, so it stays. what: which food it is, when it is no fruit
@@ -192,14 +193,15 @@ const HALF_OLD = 0.7, SMELLS = 5
 function age(g: Goods, h: number, rain: number, dry: number, cool: number, gone: string[], open = 0, cloth = dry): Goods {
   const out: Goods = {}
   for (const [k, b] of Object.entries(g)) {
-    const keeps = stuff(k)?.keeps, wet = Math.min(1, Math.max(0, b.wet + h * (rain > 0.05 ? 1.2 * rain : OVER[k] ? -cloth : -dry))), lasts = LIES[k], old = keeps ? b.old + (h / keeps) * cool * (1 + wet) : lasts && open > 0.5 ? b.old + (HALF_OLD * h) / (24 * lasts) : keeps || lasts || OVER[k] ? b.old : 0
+    const keeps = stuff(k)?.keeps, wet = Math.min(1, Math.max(0, b.wet + h * (rain > 0.05 ? 1.2 * rain : OVER[k] ? -cloth : -dry))), lasts = LIES[k], old = keeps ? b.old + (h / keeps) * cool * (1 + wet) * (1 - (b.air ?? 0)) : lasts && open > 0.5 ? b.old + (HALF_OLD * h) / (24 * lasts) : keeps || lasts || OVER[k] ? b.old : 0
     if (keeps && old >= 1) gone.push(k)
     else if (!keeps && !OVER[k] && old >= HALF_OLD) { const n = b.n - Math.ceil(b.n / 4); if (n > 0) out[k] = { n, old: 0, wet } } // a part of what lies in the weather goes back into the ground
-    else out[k] = { n: b.n, old, wet }
+    else out[k] = { n: b.n, old, wet, ...(b.air && { air: b.air }) }
   }
   return out
 }
 const rotten = (k: string, where: string) => `The ${stuff(k).many.replace(/^(handfuls|bunches) of /, '')} ${where} ${k === 'fish' || k.endsWith('fish') ? 'smells bad' : 'are soft and smell bad'}. You cannot eat that any more.`
+const hardNow = (k: string, on: string) => `The ${stuff(k).many.replace(/^(handfuls|bunches) of /, '')} on the ${on} ${k === 'fish' ? 'is' : 'are'} hard and dry now.`
 /**
  * While his mind cannot act because of us (waits), no time goes by for his body: no hunger, no cold, no worse wound. What is his waits with him: his stores, his fire, his home.
  * The clock and the sky go on. All times that his needs are counted from move with it.
@@ -232,11 +234,15 @@ export function live(s: State, now: number): State {
     }
     poured += h * (0.9 * wetness - 0.006) // into a basin. The sun takes a little of it
     weather += h * (0.0006 + 0.012 * wetness + 0.022 * Math.max(0, gale - 0.45) + 0.004 * snow)
-    carry = age(carry, h, r.rain, 0.1 + 0.5 * r.fire, 1, news, 0, airs(r.fire, r.roof, air, r.dark))
+    const bad: string[] = []
+    carry = age(carry, h, r.rain, 0.1 + 0.5 * r.fire, 1, bad, 0, airs(r.fire, r.roof, air, r.dark))
+    news.push(...bad.map(k => rotten(k, 'in your paws')))
     if (wears && !s.died) wears = wearing(wears, h, r.rain, airs(r.fire, r.roof, air, r.dark))
     heaps = heaps.map(o => {
-      const e = o.in ? { rain: 0 } : exposure(s.built, o.x, o.z), gone: string[] = [], hot = nearFire(fires, [o.x, o.z], t), has = age(o.has, h, wetness * e.rain, 0.07 + 0.4 * hot, (o.in ? 0.5 : 1) * (air < 3 ? 0.35 : air < 9 ? 0.7 : 1), gone, o.in ? 0 : e.rain, airs(hot, 1 - e.rain, air, r.dark))
-      if (Math.hypot(o.x - p.x, o.z - p.z) < SMELLS) news.push(...gone.map(k => `${k}\u0001${(o.in && s.built.find(b => b.id === o.in)?.name) || 'heap'}`)) // nobody smells it from far away
+      const e = placeAt(s.built, o), gone: string[] = [], dry: string[] = [], hot = nearFire(fires, [o.x, o.z], t), on = o.in ? s.built.find(b => b.id === o.in) : undefined, airy = !!on && hangsOn(on)
+      let has = age(o.has, h, wetness * e.rain, (airy ? 0.25 : 0.07) + 0.4 * hot, ages(e, air < 3 ? 0.35 : air < 9 ? 0.7 : 1), gone, e.rain, airs(hot, 1 - e.rain, air, r.dark))
+      if (airy) has = dried(has, h, dryness(e, { wet: wetness, sun: !r.dark, fire: hot, air, wind: gale }), dry)
+      if (Math.hypot(o.x - p.x, o.z - p.z) < SMELLS) news.push(...gone.map(k => rotten(k, on ? inOn(on, on.name) : 'in the heap')), ...dry.map(k => hardNow(k, on!.name))) // nobody smells it from far away
       return { ...o, has }
     }).filter(o => Object.keys(o.has).length)
     rows.forEach((r, i) => {
@@ -253,9 +259,8 @@ export function live(s: State, now: number): State {
     const m = o.mix.cover ?? o.mix.fill ?? Object.values(o.mix)[0], under = o.what === 'bed of leaves' || o.what === 'floor' ? exposure(s.built, o.x, o.z).rain : 1
     return { ...o, wear: Math.min(0.95, o.wear + weather * (FRAIL[m?.of ?? ''] ?? 0.4) * under) }
   })
-  const bad = news.map(k => (k.includes('\u0001') ? rotten(k.split('\u0001')[0]!, `in the ${k.split('\u0001')[1]}`) : rotten(k, 'in your paws')))
   // A mood goes to where the bars are, in about half a day. What happens can push it away from there.
-  const next = { ...s, body: b, rows, fires, carry, heaps, ...(wears && { wears }), built, ...(bad.length && { news: [...s.news, ...bad].slice(-6) }) }
+  const next = { ...s, body: b, rows, fires, carry, heaps, ...(wears && { wears }), built, ...(news.length && { news: [...s.news, ...news].slice(-6) }) }
   if (s.died) return next
   const n = needs(next, now), gone = Math.max(0, now - s.mood.at) / HOUR
   return { ...next, mood: { at: now, level: n.happy + (s.mood.level - n.happy) * Math.exp(-gone / 5) } }

@@ -13,6 +13,7 @@ import { knownPlaces } from '../shared/seen.ts'
 import { poseAt, walkEnd, type Item, type State } from '../shared/state.ts'
 import { openedLand } from '../shared/terrain.ts'
 import { chance } from '../shared/weather.ts'
+import { inOn, placeAt, reaches } from '../shared/store.ts'
 import { sideOf } from './sights.ts'
 import type { Host } from './wild.ts'
 
@@ -415,7 +416,7 @@ export class Beasts {
     const s = this.#s, now = this.#now, me = this.#me
     for (const h of s.heaps) {
       const what = MEAT.find(k => h.has[k])
-      if (!what || h.in || far(h, pt(b.den)) > 110 || homeAt(s.built, h.x, h.z) || inCave(h.x, h.z) || s.fires.some(f => f.until > now && far(f, h) < 8) || (this.#awake() && far(h, me) < (b.trust > 60 ? 3 : 5)) || !this.#spare(what, 1)) continue
+      if (!what || !reaches('fox', placeAt(s.built, h)) || far(h, pt(b.den)) > 110 || homeAt(s.built, h.x, h.z) || inCave(h.x, h.z) || s.fires.some(f => f.until > now && far(f, h) < 8) || (this.#awake() && far(h, me) < (b.trust > 60 ? 3 : 5)) || !this.#spare(what, 1)) continue
       return { h, what }
     }
   }
@@ -481,8 +482,8 @@ export class Beasts {
   #store(): { heap: State['heaps'][number]; what: string; hole: Pt } | undefined {
     const s = this.#s, homes = homesOf(s.built), g = this.#land
     for (const heap of s.heaps) {
-      const what = !heap.in && (homes.length ? homes.some(h => far(h, heap) < 7) : far(heap, pt(this.d.at)) < 40) ? NIBBLES.find(k => (heap.has[k]?.n ?? 0) >= 5) : undefined
-      if (!what) continue
+      const what = (homes.length ? homes.some(h => far(h, heap) < 7) : far(heap, pt(this.d.at)) < 40) ? NIBBLES.find(k => (heap.has[k]?.n ?? 0) >= 5) : undefined
+      if (!what || !reaches('mouse', placeAt(s.built, heap))) continue
       for (let i = 0; i < 24; i++) { const a = i * 2.4, r = 2 + (i % 6) * 0.3, p: Pt = [r2(heap.x + Math.sin(a) * r), r2(heap.z + Math.cos(a) * r)]; if (!g.blocked(...p) && !g.blocked(p[0] + 0.2, p[1])) return { heap, what, hole: p } }
     }
   }
@@ -493,9 +494,9 @@ export class Beasts {
       const h = s.heaps.find(o => o.id === b.goal), what = h && NIBBLES.find(k => (h.has[k]?.n ?? 0) >= 2)
       if (h && what && far(h, at) < 1 && this.#spare(what, 1)) {
         this.#less(h.id, what, 1)
-        const plain = stuff(what).many.replace(/^\w+ of /, ''), into = h.has.basket ? 'basket' : 'heap', name = b.met ? calledBeast('mouse', b) : 'a mouse'
-        if (this.#sees(at, 5)) { this.#t.notice('mouse eats', `${big(name)} sits in the ${into} with the ${plain}. It holds one in its front paws and turns it round while it eats.`, 2 * DAY, 15, false, `Saw ${name} eat of the ${plain}`); b.met = true }
-        else if (now - (s.wild.told['tooth marks'] ?? -Infinity) > 16 * DAY) { s.wild.told['tooth marks'] = now; this.d.missed = [...this.d.missed, { x: h.x, z: h.z, at: now, text: `There are small tooth marks on some of the ${plain} in the ${into}, and dark crumbs lie beside them.`, event: `Saw small tooth marks on the ${plain}` }].slice(-8) }
+        const plain = stuff(what).many.replace(/^\w+ of /, ''), keeps = h.in ? s.built.find(o => o.id === h.in) : undefined, into = keeps ? inOn(keeps, keeps.name) : `in the ${h.has.basket ? 'basket' : 'heap'}`, name = b.met ? calledBeast('mouse', b) : 'a mouse'
+        if (this.#sees(at, 5)) { this.#t.notice('mouse eats', `${big(name)} sits ${into} with the ${plain}. It holds one in its front paws and turns it round while it eats.`, 2 * DAY, 15, false, `Saw ${name} eat of the ${plain}`); b.met = true }
+        else if (now - (s.wild.told['tooth marks'] ?? -Infinity) > 16 * DAY) { s.wild.told['tooth marks'] = now; this.d.missed = [...this.d.missed, { x: h.x, z: h.z, at: now, text: `There are small tooth marks on some of the ${plain} ${into}, and dark crumbs lie beside them.`, event: `Saw small tooth marks on the ${plain}` }].slice(-8) }
         b.mouth = what
       }
       return this.#leave('mouse', b)

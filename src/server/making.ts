@@ -14,6 +14,7 @@ import { does, isOwn, seatHere } from '../shared/own.ts'
 import type { Grown } from './grown.ts'
 import { isMat, matCalled, onBed, rolls, weighs } from '../shared/apart.ts'
 import { restsOn } from '../shared/clothes.ts'
+import { inOn } from '../shared/store.ts'
 
 /** What the body lends to this file. */
 export type Body = {
@@ -135,7 +136,7 @@ export class Making {
     if (on) return `The ${on.name} lies on the ${b.name}.`
     const over = onBed(s.heaps, b).flatMap(h => Object.entries(h.has))
     if (over.length) return `The ${list(over.map(([k, o]) => (o.n > 1 ? stuff(k).many : stuff(k).one)))} ${over.length > 1 || over[0]![1].n > 1 ? 'lie' : 'lies'} on the ${b.name}.`
-    if (s.heaps.some(h => h.in === b.id)) return `There are things in the ${b.name}. It is too heavy.`
+    if (s.heaps.some(h => h.in === b.id)) return `There are things ${inOn(b, b.name)}. It is too heavy.`
     return b.what === 'bridge' && onDeck(b, s.x, s.z) && Math.hypot(b.x - s.x, b.z - s.z) < design(b.what).d / 2 - 0.1 ? `You stand on the ${b.name}.` : ''
   }
   /** Does he mean the mat that he carries? */

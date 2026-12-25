@@ -1,0 +1,218 @@
+{"at":1798159218000,"kind":"event","feeling":"good","mood":62,"place":"","text":"Said: \"The smooth stone is warm from the sun.\"","id":1}
+{"at":1798159218000,"kind":"event","feeling":"good","mood":62,"place":"","text":"Walked to the smooth stone","id":2}
+{"at":1798159218000,"kind":"thought","feeling":"good","mood":62,"place":"","self":["The smooth stone is warm from the sun."],"usd":0.002,"first":false,"id":3}
+{"at":1798159248271.6018,"kind":"event","feeling":"good","mood":66,"place":"","text":"Sang a song","id":4}
+{"at":1798159271965.203,"kind":"event","feeling":"good","mood":66,"place":"","text":"Walked to the blue feather","id":5}
+{"at":1798159271965.203,"kind":"thought","feeling":"good","mood":66,"place":"","self":["The smooth stone is warm from the sun."],"usd":0.002,"first":false,"id":6}
+{"at":1798159676197.4788,"kind":"event","feeling":"good","mood":67,"place":"","text":"Sat down to rest","id":7}
+{"at":1798159676197.4788,"kind":"event","feeling":"good","mood":67,"place":"","text":"Stood up again","id":8}
+{"at":1798159676197.4788,"kind":"thought","feeling":"good","mood":67,"place":"","self":["I want to see what is behind the hill."],"usd":0.002,"first":false,"id":9}
+{"at":1798160813538.0012,"kind":"event","feeling":"good","mood":69,"place":"","text":"Sat down to rest","id":10}
+{"at":1798160813538.0012,"kind":"event","feeling":"good","mood":69,"place":"","text":"A blue tit lands on the grass.","id":11}
+{"at":1798160813538.0012,"kind":"event","feeling":"good","mood":69,"place":"","text":"Stood up again","id":12}
+{"at":1798160813538.0012,"kind":"thought","feeling":"good","mood":69,"place":"","self":["I like to sit here."],"usd":0.002,"first":false,"id":13}
+{"at":1798160836872.0876,"kind":"event","feeling":"good","mood":69,"place":"","text":"Walked to another spot","id":14}
+{"at":1798161004882.597,"kind":"event","feeling":"good","mood":69,"place":"","text":"Walked to another spot","id":15}
+{"at":1798161004882.597,"kind":"thought","feeling":"good","mood":69,"place":"","self":["I like to sit here."],"usd":0.002,"first":true,"id":16}
+{"at":1798161039916.4211,"kind":"event","feeling":"good","mood":69,"place":"","text":"Walked to another spot","id":17}
+{"at":1798161078103.6682,"kind":"event","feeling":"good","mood":76,"place":"","text":"A voice said: \"It is a nice day.\"","id":18}
+{"at":1798161078103.6682,"kind":"event","feeling":"good","mood":76,"place":"","text":"Walked to another spot","id":19}
+{"at":1798161078103.6682,"kind":"thought","feeling":"good","mood":76,"place":"","self":["It smells of rain."],"usd":0.002,"first":false,"id":20}
+{"at":1798161116259.229,"kind":"event","feeling":"good","mood":76,"place":"","text":"Walked to another spot","id":21}
+{"at":1798161148437.3105,"kind":"event","feeling":"good","mood":76,"place":"","text":"Walked to another spot","id":22}
+{"at":1798161148437.3105,"kind":"thought","feeling":"good","mood":76,"place":"","self":["I want to see what is behind the hill."],"usd":0.002,"first":false,"id":23}
+{"at":1798161179928.2048,"kind":"event","feeling":"good","mood":78,"place":"","text":"Walked to another spot","id":24}
+{"at":1798161229518.8445,"kind":"event","feeling":"good","mood":78,"place":"","text":"Walked to another spot","id":25}
+{"at":1798161229518.8445,"kind":"thought","feeling":"good","mood":78,"place":"","self":["The smooth stone is warm from the sun."],"usd":0.002,"first":false,"id":26}
+{"at":1798161253563.8325,"kind":"event","feeling":"good","mood":78,"place":"","text":"Drank water","id":27}
+{"at":1798161594950.648,"kind":"event","feeling":"good","mood":78,"place":"","text":"Walked to another spot","id":28}
+{"at":1798161594950.648,"kind":"thought","feeling":"good","mood":78,"place":"","self":["The water is quiet today."],"usd":0.002,"first":false,"id":29}
+{"at":1798161639479.908,"kind":"event","feeling":"good","mood":78,"place":"","text":"Walked to another spot","id":30}
+{"at":1798161639479.908,"kind":"thought","feeling":"good","mood":78,"place":"","self":["The smooth stone is warm from the sun."],"usd":0.002,"first":false,"id":31}
+{"at":1798161683442.1538,"kind":"event","feeling":"good","mood":78,"place":"","text":"Walked to another spot","id":32}
+{"at":1798161683442.1538,"kind":"thought","feeling":"good","mood":78,"place":"","self":["I like to sit here."],"usd":0.002,"first":false,"id":33}
+{"at":1798161711460.0278,"kind":"event","feeling":"calm","mood":78,"place":"","text":"Walked to another spot","id":34}
+{"at":1798161745797.4336,"kind":"event","feeling":"calm","mood":78,"place":"","text":"Walked to another spot","id":35}
+{"at":1798161745797.4336,"kind":"thought","feeling":"calm","mood":78,"place":"","self":["The smooth stone is warm from the sun."],"usd":0.002,"first":false,"id":36}
+{"at":1798161783693.6006,"kind":"event","feeling":"calm","mood":78,"place":"","text":"Walked to another spot","id":37}
+{"at":1798161820874.6577,"kind":"event","feeling":"calm","mood":77,"place":"","text":"Walked to another spot","id":38}
+{"at":1798161820874.6577,"kind":"thought","feeling":"calm","mood":77,"place":"","self":["The smooth stone is warm from the sun."],"usd":0.002,"first":false,"id":39}
+{"at":1798161858803.3303,"kind":"event","feeling":"calm","mood":77,"place":"","text":"Walked to another spot","id":40}
+{"at":1798161888890.0466,"kind":"event","feeling":"calm","mood":77,"place":"","text":"Walked to another spot","id":41}
+{"at":1798161888890.0466,"kind":"thought","feeling":"calm","mood":77,"place":"","self":["The water is quiet today."],"usd":0.002,"first":false,"id":42}
+{"at":1798162172165.8699,"kind":"event","feeling":"calm","mood":77,"place":"","text":"Walked to another spot","id":43}
+{"at":1798162172165.8699,"kind":"thought","feeling":"calm","mood":77,"place":"","self":["I like to sit here."],"usd":0.002,"first":false,"id":44}
+{"at":1798162206408.4097,"kind":"event","feeling":"calm","mood":77,"place":"","text":"Walked to another spot","id":45}
+{"at":1798162244677.2776,"kind":"event","feeling":"calm","mood":77,"place":"","text":"Walked to another spot","id":46}
+{"at":1798162244677.2776,"kind":"thought","feeling":"calm","mood":77,"place":"","self":["The water is quiet today."],"usd":0.002,"first":false,"id":47}
+{"at":1798162464349.8975,"kind":"event","feeling":"calm","mood":77,"place":"","text":"Walked to another spot","id":48}
+{"at":1798162464349.8975,"kind":"thought","feeling":"calm","mood":77,"place":"","self":["The water is quiet today."],"usd":0.002,"first":false,"id":49}
+{"at":1798162497318.2656,"kind":"event","feeling":"calm","mood":77,"place":"","text":"Walked to another spot","id":50}
+{"at":1798162540345.8962,"kind":"event","feeling":"calm","mood":77,"place":"","text":"Walked to another spot","id":51}
+{"at":1798162540345.8962,"kind":"thought","feeling":"calm","mood":77,"place":"","self":["The smooth stone is warm from the sun."],"usd":0.002,"first":false,"id":52}
+{"at":1798162570039.7917,"kind":"event","feeling":"calm","mood":77,"place":"","text":"Walked to another spot","id":53}
+{"at":1798162609615.5925,"kind":"event","feeling":"calm","mood":77,"place":"","text":"Walked to another spot","id":54}
+{"at":1798162609615.5925,"kind":"thought","feeling":"calm","mood":77,"place":"","self":["The smooth stone is warm from the sun."],"usd":0.002,"first":false,"id":55}
+{"at":1798162650791.219,"kind":"event","feeling":"calm","mood":77,"place":"","text":"Walked to another spot","id":56}
+{"at":1798162650791.219,"kind":"thought","feeling":"calm","mood":77,"place":"","self":["I want to see what is behind the hill."],"usd":0.002,"first":false,"id":57}
+{"at":1798162690029.2412,"kind":"event","feeling":"calm","mood":77,"place":"","text":"Walked to another spot","id":58}
+{"at":1798162722229.57,"kind":"event","feeling":"calm","mood":77,"place":"","text":"Walked to another spot","id":59}
+{"at":1798162722229.57,"kind":"thought","feeling":"calm","mood":77,"place":"","self":["The water is quiet today."],"usd":0.002,"first":false,"id":60}
+{"at":1798162757118.9644,"kind":"event","feeling":"calm","mood":77,"place":"","text":"Walked to another spot","id":61}
+{"at":1798162810923.074,"kind":"event","feeling":"calm","mood":77,"place":"","text":"Walked to another spot","id":62}
+{"at":1798162810923.074,"kind":"thought","feeling":"calm","mood":77,"place":"","self":["It smells of rain."],"usd":0.002,"first":false,"id":63}
+{"at":1798162848384.2048,"kind":"event","feeling":"calm","mood":77,"place":"","text":"Walked to another spot","id":64}
+{"at":1798162893847.1865,"kind":"event","feeling":"calm","mood":77,"place":"","text":"Said: \"I want to see what is behind the hill.\"","id":65}
+{"at":1798162893847.1865,"kind":"event","feeling":"calm","mood":77,"place":"","text":"Walked to another spot","id":66}
+{"at":1798162893847.1865,"kind":"thought","feeling":"calm","mood":77,"place":"","self":["I like to sit here."],"usd":0.002,"first":false,"id":67}
+{"at":1798162922040.5664,"kind":"event","feeling":"calm","mood":76,"place":"","text":"Walked to another spot","id":68}
+{"at":1798162953198.18,"kind":"event","feeling":"calm","mood":83,"place":"","text":"Bo said: \"It is a nice day.\"","id":69}
+{"at":1798162953198.18,"kind":"event","feeling":"calm","mood":83,"place":"","text":"Walked to another spot","id":70}
+{"at":1798162953198.18,"kind":"thought","feeling":"calm","mood":83,"place":"","self":["The water is quiet today."],"usd":0.002,"first":true,"id":71}
+{"at":1798162997703.984,"kind":"event","feeling":"calm","mood":83,"place":"","text":"Walked to another spot","id":72}
+{"at":1798162997703.984,"kind":"thought","feeling":"calm","mood":83,"place":"","self":["It smells of rain."],"usd":0.002,"first":false,"id":73}
+{"at":1798163029471.7727,"kind":"event","feeling":"calm","mood":83,"place":"","text":"Walked to another spot","id":74}
+{"at":1798163067922.1172,"kind":"event","feeling":"calm","mood":83,"place":"","text":"Walked to another spot","id":75}
+{"at":1798163067922.1172,"kind":"thought","feeling":"calm","mood":83,"place":"","self":["The water is quiet today."],"usd":0.002,"first":false,"id":76}
+{"at":1798163107614.0515,"kind":"event","feeling":"calm","mood":83,"place":"","text":"Said: \"The smooth stone is warm from the sun.\"","id":77}
+{"at":1798163107614.0515,"kind":"event","feeling":"calm","mood":83,"place":"","text":"Walked to another spot","id":78}
+{"at":1798163135852.0894,"kind":"event","feeling":"calm","mood":83,"place":"","text":"Walked to another spot","id":79}
+{"at":1798163135852.0894,"kind":"thought","feeling":"calm","mood":83,"place":"","self":["It smells of rain."],"usd":0.002,"first":false,"id":80}
+{"at":1798163181489.926,"kind":"event","feeling":"calm","mood":83,"place":"","text":"Walked to another spot","id":81}
+{"at":1798163181489.926,"kind":"thought","feeling":"calm","mood":83,"place":"","self":["I like to sit here."],"usd":0.002,"first":false,"id":82}
+{"at":1798163219906.8718,"kind":"event","feeling":"calm","mood":83,"place":"","text":"Walked to another spot","id":83}
+{"at":1798163263742.9976,"kind":"event","feeling":"calm","mood":85,"place":"","text":"Walked to the lake","id":84}
+{"at":1798163263742.9976,"kind":"thought","feeling":"calm","mood":85,"place":"","self":["I like to sit here."],"usd":0.002,"first":false,"id":85}
+{"at":1798163360514.5361,"kind":"event","feeling":"calm","mood":86,"place":"","text":"Walked to the ford","id":86}
+{"at":1798163360514.5361,"kind":"thought","feeling":"calm","mood":86,"place":"","self":["The smooth stone is warm from the sun."],"usd":0.002,"first":false,"id":87}
+{"at":1798163453900.743,"kind":"event","feeling":"calm","mood":86,"place":"","text":"Walked to the blue feather","id":88}
+{"at":1798163453900.743,"kind":"thought","feeling":"calm","mood":86,"place":"","self":["I want to see what is behind the hill."],"usd":0.002,"first":false,"id":89}
+{"at":1798164493861.2903,"kind":"event","feeling":"calm","mood":83,"place":"","text":"Sat down to rest","id":90}
+{"at":1798164493861.2903,"kind":"event","feeling":"calm","mood":83,"place":"","text":"Stood up again","id":91}
+{"at":1798164493861.2903,"kind":"thought","feeling":"calm","mood":83,"place":"","self":["The smooth stone is warm from the sun."],"usd":0.002,"first":false,"id":92}
+{"at":1798164515706.9114,"kind":"event","feeling":"calm","mood":83,"place":"","text":"Walked to another spot","id":93}
+{"at":1798164584478.8813,"kind":"event","feeling":"calm","mood":84,"place":"","text":"Gathered 2 roots","id":94}
+{"at":1798164584478.8813,"kind":"thought","feeling":"calm","mood":84,"place":"","self":["I like to sit here."],"usd":0.002,"first":false,"id":95}
+{"at":1798164627118.7444,"kind":"event","feeling":"calm","mood":84,"place":"","text":"Went behind a tree","id":96}
+{"at":1798164627118.7444,"kind":"thought","feeling":"calm","mood":84,"place":"","self":["The water is quiet today."],"usd":0.002,"first":false,"id":97}
+{"at":1798164653268.7966,"kind":"event","feeling":"calm","mood":84,"place":"","text":"Walked to another spot","id":98}
+{"at":1798164713943.3777,"kind":"event","feeling":"calm","mood":84,"place":"","text":"Gathered 2 roots","id":99}
+{"at":1798164713943.3777,"kind":"thought","feeling":"calm","mood":84,"place":"","self":["It smells of rain."],"usd":0.002,"first":false,"id":100}
+{"at":1798164813665.1638,"kind":"event","feeling":"calm","mood":84,"place":"","text":"Walked to another spot","id":101}
+{"at":1798164813665.1638,"kind":"thought","feeling":"calm","mood":84,"place":"","self":["I want to see what is behind the hill."],"usd":0.002,"first":false,"id":102}
+{"at":1798164874514.968,"kind":"event","feeling":"calm","mood":84,"place":"","text":"Gathered 2 roots","id":103}
+{"at":1798164874514.968,"kind":"thought","feeling":"calm","mood":84,"place":"","self":["The smooth stone is warm from the sun."],"usd":0.002,"first":false,"id":104}
+{"at":1798164912773.2097,"kind":"event","feeling":"calm","mood":84,"place":"","text":"Walked to another spot","id":105}
+{"at":1798164981838.4626,"kind":"event","feeling":"calm","mood":84,"place":"","text":"Gathered 2 roots","id":106}
+{"at":1798164981838.4626,"kind":"thought","feeling":"calm","mood":84,"place":"","self":["I want to see what is behind the hill."],"usd":0.002,"first":false,"id":107}
+{"at":1798165192830.1953,"kind":"event","feeling":"calm","mood":83,"place":"","text":"Walked to another spot","id":108}
+{"at":1798165192830.1953,"kind":"thought","feeling":"calm","mood":83,"place":"","self":["The water is quiet today."],"usd":0.002,"first":false,"id":109}
+{"at":1798165256067.3618,"kind":"event","feeling":"calm","mood":83,"place":"","text":"Gathered 2 roots","id":110}
+{"at":1798165256067.3618,"kind":"thought","feeling":"calm","mood":83,"place":"","self":["I like to sit here."],"usd":0.002,"first":false,"id":111}
+{"at":1798165297607.0334,"kind":"event","feeling":"very good","mood":83,"place":"","text":"Walked to another spot","id":112}
+{"at":1798165297607.0334,"kind":"thought","feeling":"very good","mood":83,"place":"","self":["I want to see what is behind the hill."],"usd":0.002,"first":false,"id":113}
+{"at":1798165367004.5005,"kind":"event","feeling":"very good","mood":83,"place":"","text":"Gathered 2 roots","id":114}
+{"at":1798165367004.5005,"kind":"thought","feeling":"very good","mood":83,"place":"","self":["The water is quiet today."],"usd":0.002,"first":false,"id":115}
+{"at":1798165518860.6829,"kind":"event","feeling":"very good","mood":83,"place":"","text":"Walked to another spot","id":116}
+{"at":1798165518860.6829,"kind":"thought","feeling":"very good","mood":83,"place":"","self":["It smells of rain."],"usd":0.002,"first":false,"id":117}
+{"at":1798165529318.8884,"kind":"event","feeling":"very good","mood":83,"place":"","text":"Laid down 12 roots","id":118}
+{"at":1798165650771.9722,"kind":"event","feeling":"very good","mood":83,"place":"","text":"Walked to another spot","id":119}
+{"at":1798165650771.9722,"kind":"thought","feeling":"very good","mood":83,"place":"","self":["I want to see what is behind the hill."],"usd":0.002,"first":false,"id":120}
+{"at":1798165720879.5864,"kind":"event","feeling":"very good","mood":83,"place":"","text":"Gathered 2 roots","id":121}
+{"at":1798165720879.5864,"kind":"thought","feeling":"very good","mood":83,"place":"","self":["The water is quiet today."],"usd":0.002,"first":false,"id":122}
+{"at":1798165755215.1003,"kind":"event","feeling":"very good","mood":82,"place":"","text":"Walked to another spot","id":123}
+{"at":1798165827756.2327,"kind":"event","feeling":"very good","mood":82,"place":"","text":"Gathered 2 roots","id":124}
+{"at":1798165827756.2327,"kind":"thought","feeling":"very good","mood":82,"place":"","self":["I like to sit here."],"usd":0.002,"first":false,"id":125}
+{"at":1798165863401.8628,"kind":"event","feeling":"very good","mood":82,"place":"","text":"Walked to another spot","id":126}
+{"at":1798165954116.1997,"kind":"event","feeling":"very good","mood":82,"place":"","text":"Walked to another spot","id":127}
+{"at":1798165954116.1997,"kind":"thought","feeling":"very good","mood":82,"place":"","self":["It smells of rain."],"usd":0.002,"first":false,"id":128}
+{"at":1798165987316.422,"kind":"event","feeling":"very good","mood":82,"place":"","text":"Walked to another spot","id":129}
+{"at":1798166022592.6455,"kind":"event","feeling":"very good","mood":82,"place":"","text":"Walked to another spot","id":130}
+{"at":1798166022592.6455,"kind":"thought","feeling":"very good","mood":82,"place":"","self":["It smells of rain."],"usd":0.002,"first":false,"id":131}
+{"at":1798166056411.4094,"kind":"event","feeling":"very good","mood":82,"place":"","text":"Walked to another spot","id":132}
+{"at":1798166079178.2192,"kind":"event","feeling":"very good","mood":82,"place":"","text":"Walked to another spot","id":133}
+{"at":1798166079178.2192,"kind":"thought","feeling":"very good","mood":82,"place":"","self":["I like to sit here."],"usd":0.002,"first":false,"id":134}
+{"at":1798166149840.7708,"kind":"event","feeling":"very good","mood":84,"place":"","text":"Gathered 2 dark smooth stones","id":135}
+{"at":1798166149840.7708,"kind":"thought","feeling":"very good","mood":84,"place":"","self":["I like to sit here."],"usd":0.002,"first":false,"id":136}
+{"at":1798166202655.3433,"kind":"event","feeling":"very good","mood":84,"place":"","text":"Walked to another spot","id":137}
+{"at":1798166202655.3433,"kind":"thought","feeling":"very good","mood":84,"place":"","self":["The water is quiet today."],"usd":0.002,"first":false,"id":138}
+{"at":1798166241703.3835,"kind":"event","feeling":"very good","mood":86,"place":"","text":"Gathered 1 bunch of long grass","id":139}
+{"at":1798166278081.7625,"kind":"event","feeling":"very good","mood":86,"place":"","text":"Walked to another spot","id":140}
+{"at":1798166278081.7625,"kind":"thought","feeling":"very good","mood":86,"place":"","self":["The water is quiet today."],"usd":0.002,"first":false,"id":141}
+{"at":1798166416256.8503,"kind":"event","feeling":"very good","mood":87,"place":"","text":"Gathered 5 sticks","id":142}
+{"at":1798166416256.8503,"kind":"thought","feeling":"very good","mood":87,"place":"","self":["I want to see what is behind the hill."],"usd":0.002,"first":false,"id":143}
+{"at":1798166521503.5806,"kind":"event","feeling":"very good","mood":87,"place":"","text":"Walked to another spot","id":144}
+{"at":1798166521503.5806,"kind":"thought","feeling":"very good","mood":87,"place":"","self":["I like to sit here."],"usd":0.002,"first":false,"id":145}
+{"at":1798166538759.4854,"kind":"event","feeling":"very good","mood":87,"place":"","text":"Laid down 4 roots","id":146}
+{"at":1798166549573.554,"kind":"event","feeling":"very good","mood":87,"place":"","text":"Laid down 2 dark smooth stones","id":147}
+{"at":1798166566806.1152,"kind":"event","feeling":"very good","mood":87,"place":"","text":"Laid down 1 bunch of long grass","id":148}
+{"at":1798166566806.1152,"kind":"thought","feeling":"very good","mood":87,"place":"","self":["The water is quiet today."],"usd":0.002,"first":false,"id":149}
+{"at":1798166583553.4185,"kind":"event","feeling":"very good","mood":87,"place":"","text":"Laid down 5 sticks","id":150}
+{"at":1798166617997.5212,"kind":"event","feeling":"very good","mood":87,"place":"","text":"Walked to another spot","id":151}
+{"at":1798166617997.5212,"kind":"thought","feeling":"very good","mood":87,"place":"","self":["The smooth stone is warm from the sun."],"usd":0.002,"first":false,"id":152}
+{"at":1798166755218.252,"kind":"event","feeling":"very good","mood":86,"place":"","text":"Gathered 5 sticks","id":153}
+{"at":1798166755218.252,"kind":"thought","feeling":"very good","mood":86,"place":"","self":["The smooth stone is warm from the sun."],"usd":0.002,"first":false,"id":154}
+{"at":1798166819764.4668,"kind":"event","feeling":"very good","mood":88,"place":"","text":"A butterfly flies round you.","id":155}
+{"at":1798166819764.4668,"kind":"event","feeling":"very good","mood":88,"place":"","text":"Walked to another spot","id":156}
+{"at":1798166819764.4668,"kind":"thought","feeling":"very good","mood":88,"place":"","self":["The water is quiet today."],"usd":0.002,"first":false,"id":157}
+{"at":1798166888894.2732,"kind":"event","feeling":"very good","mood":90,"place":"","text":"Gathered 1 pole","id":158}
+{"at":1798166888894.2732,"kind":"thought","feeling":"very good","mood":90,"place":"","self":["I like to sit here."],"usd":0.002,"first":false,"id":159}
+{"at":1798166928578.307,"kind":"event","feeling":"very good","mood":90,"place":"","text":"Walked to another spot","id":160}
+{"at":1798167911566.227,"kind":"event","feeling":"very good","mood":90,"place":"","text":"A hedgehog comes through the grass near the shelter.","id":161}
+{"at":1798167911566.227,"kind":"event","feeling":"very good","mood":90,"place":"","text":"Worked on the row of leaning sticks","id":162}
+{"at":1798167911566.227,"kind":"thought","feeling":"very good","mood":90,"place":"","self":["I like to sit here."],"usd":0.002,"first":false,"id":163}
+{"at":1798167927979.1807,"kind":"event","feeling":"very good","mood":90,"place":"","text":"Walked to another spot","id":164}
+{"at":1798169394978.3022,"kind":"event","feeling":"very good","mood":100,"place":"","text":"A robin lands on the grass.","id":165}
+{"at":1798169394978.3022,"kind":"event","feeling":"very good","mood":100,"place":"","text":"Found out how to make a row of leaning sticks: poles and sticks, leaned together","id":166}
+{"at":1798169394978.3022,"kind":"event","feeling":"very good","mood":100,"place":"","text":"Built the row of leaning sticks","id":167}
+{"at":1798169394978.3022,"kind":"thought","feeling":"very good","mood":100,"place":"","self":["It smells of rain."],"usd":0.002,"first":false,"id":168}
+{"at":1798169430919.4749,"kind":"event","feeling":"very good","mood":100,"place":"","text":"Walked to another spot","id":169}
+{"at":1798169500652.9568,"kind":"event","feeling":"very good","mood":100,"place":"","text":"Gathered 2 pieces of bark","id":170}
+{"at":1798169500652.9568,"kind":"thought","feeling":"very good","mood":100,"place":"","self":["I want to see what is behind the hill."],"usd":0.002,"first":false,"id":171}
+{"at":1798169541710.1375,"kind":"event","feeling":"very good","mood":100,"place":"","text":"Walked to another spot","id":172}
+{"at":1798169541710.1375,"kind":"thought","feeling":"very good","mood":100,"place":"","self":["The smooth stone is warm from the sun."],"usd":0.002,"first":false,"id":173}
+{"at":1798169627963.2673,"kind":"event","feeling":"very good","mood":99,"place":"","text":"Gathered 3 bunches of long grass","id":174}
+{"at":1798169627963.2673,"kind":"thought","feeling":"very good","mood":99,"place":"","self":["It smells of rain."],"usd":0.002,"first":true,"id":175}
+{"at":1798169689933.2434,"kind":"event","feeling":"very good","mood":99,"place":"","text":"Walked to another spot","id":176}
+{"at":1798169689933.2434,"kind":"thought","feeling":"very good","mood":99,"place":"","self":["I want to see what is behind the hill."],"usd":0.002,"first":false,"id":177}
+{"at":1798169783124.2969,"kind":"event","feeling":"very good","mood":100,"place":"","text":"Gathered 3 ferns","id":178}
+{"at":1798169783124.2969,"kind":"thought","feeling":"very good","mood":100,"place":"","self":["I want to see what is behind the hill."],"usd":0.002,"first":false,"id":179}
+{"at":1798169882650.715,"kind":"event","feeling":"very good","mood":99,"place":"","text":"Walked to another spot","id":180}
+{"at":1798169882650.715,"kind":"thought","feeling":"very good","mood":99,"place":"","self":["The smooth stone is warm from the sun."],"usd":0.002,"first":false,"id":181}
+{"at":1798169898887.1414,"kind":"event","feeling":"very good","mood":99,"place":"","text":"Drank water","id":182}
+{"at":1798169980532.9893,"kind":"event","feeling":"very good","mood":100,"place":"","text":"Gathered 3 reeds","id":183}
+{"at":1798169980532.9893,"kind":"thought","feeling":"very good","mood":100,"place":"","self":["The smooth stone is warm from the sun."],"usd":0.002,"first":false,"id":184}
+{"at":1798170076248.6443,"kind":"event","feeling":"very good","mood":99,"place":"","text":"Walked to another spot","id":185}
+{"at":1798170076248.6443,"kind":"thought","feeling":"very good","mood":99,"place":"","self":["The smooth stone is warm from the sun."],"usd":0.002,"first":false,"id":186}
+{"at":1798170114561.9587,"kind":"event","feeling":"very good","mood":99,"place":"","text":"Went behind a tree","id":187}
+{"at":1798170144816.0183,"kind":"event","feeling":"very good","mood":99,"place":"","text":"Walked to another spot","id":188}
+{"at":1798170144816.0183,"kind":"thought","feeling":"very good","mood":99,"place":"","self":["I like to sit here."],"usd":0.002,"first":false,"id":189}
+{"at":1798172481029.7505,"kind":"event","feeling":"a little alone","mood":100,"place":"","text":"Found out how to make a cover on the sticks: reeds, spread out","id":190}
+{"at":1798172481029.7505,"kind":"event","feeling":"a little alone","mood":100,"place":"","text":"Built the cover on the sticks","id":191}
+{"at":1798172481029.7505,"kind":"thought","feeling":"a little alone","mood":100,"place":"","self":["The smooth stone is warm from the sun."],"usd":0.002,"first":false,"id":192}
+{"at":1798172630297.4663,"kind":"event","feeling":"a little alone","mood":99,"place":"","text":"Walked to another spot","id":193}
+{"at":1798172630297.4663,"kind":"thought","feeling":"a little alone","mood":99,"place":"","self":["I want to see what is behind the hill."],"usd":0.002,"first":false,"id":194}
+{"at":1798172713410.5579,"kind":"event","feeling":"a little alone","mood":99,"place":"","text":"Gathered 3 bunches of long grass","id":195}
+{"at":1798172713410.5579,"kind":"thought","feeling":"a little alone","mood":99,"place":"","self":["I want to see what is behind the hill."],"usd":0.002,"first":false,"id":196}
+{"at":1798172735165.8887,"kind":"event","feeling":"a little alone","mood":99,"place":"","text":"Walked to another spot","id":197}
+{"at":1798172827504.9531,"kind":"event","feeling":"a little alone","mood":100,"place":"","text":"Gathered 3 armfuls of leaves","id":198}
+{"at":1798172827504.9531,"kind":"thought","feeling":"a little alone","mood":100,"place":"","self":["I want to see what is behind the hill."],"usd":0.002,"first":false,"id":199}
+{"at":1798172966723.3516,"kind":"event","feeling":"a little alone","mood":99,"place":"","text":"Walked to another spot","id":200}
+{"at":1798172966723.3516,"kind":"thought","feeling":"a little alone","mood":99,"place":"","self":["It smells of rain."],"usd":0.002,"first":false,"id":201}
+{"at":1798173444269.8088,"kind":"event","feeling":"a little alone","mood":100,"place":"","text":"Found out how to make a bed of leaves: leaves, spread out","id":202}
+{"at":1798173444269.8088,"kind":"event","feeling":"a little alone","mood":100,"place":"","text":"Built the bed of leaves","id":203}
+{"at":1798173444269.8088,"kind":"thought","feeling":"a little alone","mood":100,"place":"","self":["The smooth stone is warm from the sun."],"usd":0.002,"first":true,"id":204}
+{"at":1798173479880.322,"kind":"event","feeling":"a little alone","mood":100,"place":"","text":"Walked to the great tree","id":205}
+{"at":1798173504808.826,"kind":"event","feeling":"a little alone","mood":100,"place":"","text":"Sang a song","id":206}
+{"at":1798173504808.826,"kind":"thought","feeling":"a little alone","mood":100,"place":"","self":["I want to see what is behind the hill."],"usd":0.002,"first":false,"id":207}
+{"at":1798174595645.3125,"kind":"event","feeling":"very good","mood":95,"place":"","text":"Sat down to rest","id":208}
+{"at":1798174595645.3125,"kind":"event","feeling":"very good","mood":95,"place":"","text":"Stood up again","id":209}
+{"at":1798174595645.3125,"kind":"thought","feeling":"very good","mood":95,"place":"","self":["I want to see what is behind the hill."],"usd":0.002,"first":false,"id":210}
+{"at":1798175193720.0122,"kind":"event","feeling":"very good","mood":92,"place":"","text":"Sat down to rest","id":211}
+{"at":1798175193720.0122,"kind":"event","feeling":"very good","mood":92,"place":"","text":"Stood up again","id":212}
+{"at":1798175193720.0122,"kind":"thought","feeling":"very good","mood":92,"place":"","self":["I like to sit here."],"usd":0.002,"first":false,"id":213}
+{"at":1798175234800.7336,"kind":"event","feeling":"very good","mood":92,"place":"","text":"Walked to another spot","id":214}
+{"at":1798175234800.7336,"kind":"thought","feeling":"very good","mood":92,"place":"","self":["I like to sit here."],"usd":0.002,"first":false,"id":215}
+{"at":1798183279823.6367,"kind":"event","feeling":"good","mood":65,"place":"","text":"Went to sleep in the bed of leaves","id":216}
+{"at":1798183279823.6367,"kind":"event","feeling":"good","mood":65,"place":"","text":"Woke up","id":217}
+{"at":1798183279823.6367,"kind":"thought","feeling":"good","mood":65,"place":"","self":["The water is quiet today."],"usd":0.002,"first":false,"id":218}

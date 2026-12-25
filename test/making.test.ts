@@ -17,7 +17,7 @@ import { live, needs, poseAt, type Drawing } from '../src/shared/state.ts'
 import { fire, go, heap, house, LAND, NATURE, settle, SOURCES, spot, thing } from './home.ts'
 
 /** What stands for itself and is no part of a home. */
-const NAMES = FORM_NAMES.filter(k => !form(k).good && !form(k).part && k !== 'fish trap' && k !== 'own')
+const NAMES = FORM_NAMES.filter(k => !form(k).good && !form(k).part && k !== 'fish trap' && k !== 'line' && k !== 'own') // the line hangs under a roof: store.test.ts
 const dir = () => mkdtempSync(join(tmpdir(), 'ai-making-'))
 function world(t: TestContext, d = dir()) {
   const w = new World(d)
