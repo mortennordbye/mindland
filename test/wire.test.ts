@@ -248,7 +248,7 @@ test('what he knows well lifts his mood as much as when it was new, and his fun 
 test('his drive was off for 17 days: nobody tells him that his days were alike, until it knows them again', t => {
   const w = world(t, 'drive'), start = w.now(); let d = w.grown.drives!
   for (let h = 0; h < 80; h++) d.enjoy('the same stone', 20, start + h * HOUR)
-  const last = start + 79 * HOUR; assert.match(d.tell(5, last).join(' '), /new|bored|hour/, 'and here he does hear it')
+  const last = start + 79 * HOUR; assert.match(d.tell(5, last).join(' '), /new|bored|hour|round you/, 'and here he does hear it')
   d.told(); d.save(); const on = last + 17 * DAY; d = new Drives(dirOf(w)); assert.deepEqual(d.tell(5, on), []); d.enjoy('the same stone', 20, on)
   for (let h = 1; h < 47; h++) { d.enjoy('the same stone', 20, on + h * HOUR); assert.deepEqual(d.tell(5, on + h * HOUR), []) }
   for (let h = 47; h < 60; h++) d.enjoy('the same stone', 20, on + h * HOUR)

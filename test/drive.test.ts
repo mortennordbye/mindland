@@ -1,6 +1,6 @@
 /** His own drive: joy follows what is new, he gets bored of the same walks, likes grow out of what he does, and he feels how his place looks. */
 import assert from 'node:assert/strict'
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
@@ -8,7 +8,7 @@ import './tmp.ts'
 import { Drives } from '../src/server/drives.ts'
 import { freshBody } from '../src/shared/body.ts'
 import { DAY, HOUR } from '../src/shared/clock.ts'
-import { boredom, boredWords, careAt, careWords, comfort, did, FLOOR, fresh, HALF, JOY, leastFun, lift, likes, met, MOST_USED, usedTo, type DriveFile } from '../src/shared/drive.ts'
+import { BORED_FROM, boredom, boredWords, careAt, careWords, comfort, did, FLOOR, fresh, HALF, JOY, leastFun, lift, likes, met, MOST_USED, usedTo, type DriveFile } from '../src/shared/drive.ts'
 import { mayReachHim } from '../src/shared/grow.ts'
 import type { Built } from '../src/shared/made.ts'
 import { funAt, needs, type State } from '../src/shared/state.ts'
@@ -111,6 +111,7 @@ test('the days of one who makes things stay good, with four new things a day. Wi
 
 test('a day of rest after days of making is no dull day, and after the same walks it is', () => {
   const maker = begin(), walker = begin()
+  day(walker, rests) // he knows the soup and the bench
   for (let n = 0; n < 15; n++) { day(maker, makes(n, 5)); day(walker, walks(n)) }
   const a = day(maker, rests), b = day(walker, rests)
   assert(a.bored < 0.5, `${a.bored}`); assert(b.bored > 0.6, `${b.bored}`)
@@ -245,4 +246,44 @@ test('he hears a change once, only when it has reached him, and the first look a
   assert.match(d.tell(0, T0 + DAY, 0.65)[0]!, /work of your paws/); d.told(); assert.deepEqual(d.tell(0, T0 + DAY, 0.65), [])
   d.settle(0.1, T0 + 2 * DAY); assert.deepEqual(d.tell(0, T0 + 2 * DAY, 0.1), []) // a new home: another place, no words
   assert.match(d.tell(90, T0 + 3 * DAY, 0.1)[0]!, /gone|any more/); d.told(); assert.deepEqual(d.tell(90, T0 + 3 * DAY, 0.1), [])
+})
+
+// ---- his real fifth day: 73 walks to places that he knew, and nothing made
+/** His drive file on the evening before, with the counts of his real one. An older program wrote it, so it does not say when something last held him. */
+const REAL = (now: number): DriveFile => ({ v: 1, from: now - 4 * DAY, acts: {}, care: { at: now, level: 0.15 }, used: {
+  ...Object.fromEntries(([['great tree', 3.1], ['bird', 2.8], ['hedgehog', 2.3], ['mat', 2.8], ['0,0:pool', 2.1], ['gather herb', 1.8], ['0,0:tall rocks', 1.7], ['1,0:ford', 1.6]] as const).map(([id, n], i) => [id, { n, at: now - i * HOUR }])),
+  '0,0:drank': { n: 1, at: now - HOUR }, 'gather grass': { n: 1, at: now - 2 * HOUR }, key: { n: 1, at: now - 4 * HOUR }, 'build fish trap': { n: 1, at: now - 14 * HOUR } } })
+/** A day of walks to what he knows, with one thing more at noon. It gives how bored he is each hour, and what he hears. */
+function same(d: Drives, from: number, fun: number, noon?: (now: number) => void) {
+  const heard: string[] = [], level: number[] = [], places = ['great tree', '0,0:pool', 'mat', '0,0:tall rocks', '1,0:ford', '0,0:drank']
+  for (let h = 0; h < 16; h++) { const now = from + h * HOUR; for (let k = 0; k < 4; k++) d.enjoy(places[(h + k) % 6]!, JOY.place, now + k * HOUR / 4, 'walk'); if (h === 6) noon?.(now); if (h % 4 === 0) d.enjoy('bird', 10, now, 'rest'); level.push(d.bored(fun, now + HOUR)); heard.push(...d.tell(fun, now + HOUR)); d.told() }
+  return { heard, level }
+}
+const realLife = (t: TestContext) => { const dir = newDir(t); writeFileSync(join(dir, 'drive.json'), JSON.stringify(REAL(T0 - 8 * HOUR))); return new Drives(dir) }
+
+test('his real life: a day of walks to known places is felt on its evening or the next day, and more after two and three', t => {
+  const d = realLife(t), one = same(d, T0, 44), two = same(d, T0 + DAY, 44), three = same(d, T0 + 2 * DAY, 44)
+  assert(one.level[0]! < 0.2, `${one.level[0]}`); assert.equal(one.heard.length, 1, one.heard.join()); assert(one.level.findIndex(l => l >= BORED_FROM) >= 4, 'not in the morning')
+  assert(two.level.at(-1)! > one.level.at(-1)! + 0.2 && three.level.at(-1)! > 0.85, `${[one, two, three].map(o => o.level.at(-1))}`)
+  assert([one, two, three].every(o => o.heard.length <= 3)); assert(two.heard.length + three.heard.length >= 2)
+  for (const l of [one, two, three].flatMap(o => o.heard)) assert(mayReachHim(l), l)
+})
+
+test('a new place, a find or something that he makes keeps the day from being dull, also when he made one like it before', t => {
+  const kinds: [string, number, string][] = [['5,5:lake', JOY.place, 'walk'], ['shell', 20, 'walk'], ['try press clay', JOY.attempt, 'press'], ['build fish trap', JOY.made, 'weave'], ['work b7', JOY.stretch, 'lean']]
+  for (const [id, much, kind] of kinds) { const d = realLife(t); for (let n = 0; n < 6; n++) { const day = same(d, T0 + n * DAY, 44, now => d.enjoy(kind === 'walk' || kind === 'press' ? `${id}${n || ''}` : id, much, now, kind)); assert(day.level.every(l => l < BORED_FROM), `${id} ${n}: ${day.level.map(l => l.toFixed(2))}`) } }
+  // Some mist, more grass and the spot where he drank are no such thing.
+  for (const [id, much, kind] of [['mist', 10, 'walk'], ['gather grass', 4, 'gather'], ['3,3:drank', JOY.place, 'walk']] as const) { const d = realLife(t); same(d, T0, 44, now => d.enjoy(id, much, now, kind)); assert(d.bored(44, T0 + 16 * HOUR) >= BORED_FROM, id) }
+})
+
+test('his fun can go up and down all day, and he hears of it at most each eight hours, but at once when something held him', t => {
+  const d = realLife(t); let n = 0
+  for (let h = 0; h < 64; h++) { d.enjoy('great tree', JOY.place, T0 + h * HOUR, 'walk'); if (h >= 40) for (const fun of [44, 57]) { n += d.tell(fun, T0 + h * HOUR).length; d.told() } }
+  assert(n >= 1 && n <= 4, `${n}`)
+  d.enjoy('build hut', JOY.made, T0 + 64 * HOUR, 'lean'); const now = d.tell(80, T0 + 64 * HOUR); assert.match(now[0]!, /gone|any more/)
+})
+
+test('when something last held him goes along when he could not act, and an older program can open the file', t => {
+  const dir = newDir(t), d = new Drives(dir); d.enjoy('a', JOY.place, T0, 'walk'); assert.equal(d.file.held, T0); d.held(DAY); assert.equal(d.file.held, T0 + DAY); d.save()
+  const f = JSON.parse(readFileSync(join(dir, 'drive.json'), 'utf8')) as DriveFile; assert.equal(f.v, 1); assert.equal(new Drives(dir).file.held, T0 + DAY)
 })

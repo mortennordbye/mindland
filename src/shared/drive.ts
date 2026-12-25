@@ -5,8 +5,8 @@ import { done, quality, type Built } from './made.ts'
 /** How used he is to one thing. n fades by half in HALF. at: the last time. */
 export type Habit = { n: number; at: number }
 export type Liking = { n: number; liked: number; at: number }     // liked: -1 to 1, a slow mean of how he felt after it
-/** from: since when his meetings are written down. used: by the id of a place or a thing, never by its name: eight streams are eight places, and a new name makes nothing new. */
-export type DriveFile = { v: 1; from?: number; used: Record<string, Habit>; acts: Record<string, Liking>; care: { at: number; level: number }; no?: { at: number; what: string; why: string }[] } // no: what did not work lately, and what he saw then
+/** from: since when his meetings are written down. used: by the id of a place or a thing, never by its name: eight streams are eight places, and a new name makes nothing new. held: when something last held him, see holds(). Older files have none. */
+export type DriveFile = { v: 1; from?: number; held?: number; used: Record<string, Habit>; acts: Record<string, Liking>; care: { at: number; level: number }; no?: { at: number; what: string; why: string }[] } // no: what did not work lately, and what he saw then
 export const HALF = 10 * DAY         // 10 of his days
 export const MOST_USED = 2000        // names. The one that he met longest ago goes
 export const FLOOR = 0.08            // the least share of joy that an old thing still gives
@@ -20,9 +20,10 @@ const BONUS = 0.25                   // so much more joy from what he likes most
 const SLOW = 0.12                    // how far one act moves what he likes
 const MIDDLE = 46                    // fun at which a joy gives as much as it is called
 const LEAST = 16, HOME = 43          // fun that is always left, and what a place that he cares for adds to it
-const EASY = 70, FLAT = LEAST       // fun: above the first he is never bored, under the second only something new helps
-const LATELY = 2 * DAY               // what was new counts half after this. So a day of rest after days of making is no dull day
-const NEWS = 4                       // so much that was new takes half of the boredom. One new thing each day comes to 3.4 of it. What gives half of its joy or less is not new
+const EASY = 60                      // fun: above this he is never bored. At MIDDLE it is low, and at the least that his place leaves him too: there only something new helps
+const DULL = 1.3 * DAY               // so long after something last held him, half of it is gone. The first hours take little: with one new thing at each noon no day is dull, and the third day after the last one is very dull
+const NEW = 0.32                     // less used to it than this: it gives nearly all of its joy, as on the first day. An old friend comes there after about a month away
+const SIGHT = 18                     // a new place or a find gives so much joy or more. Less is a bird that lands, the moon or some mist: it pleases him, and it does not fill a day
 
 const clamp = (v: number, a = 0, b = 1) => (v > a ? Math.min(b, v) : a) // NaN becomes a
 const own = <T>(r: Record<string, T>, k: string): T | undefined => (Object.hasOwn(r, k) ? r[k] : undefined)
@@ -42,12 +43,17 @@ export function usedTo(h: Habit | undefined, now: number): number { return h ? h
 /** The share of joy that is left when he is so used to it. */
 const joyLeft = (n: number, least = FLOOR) => Math.max(least, 1 / (1 + (n / DULLS) ** 2))
 const partOf = (h: Habit | undefined, now: number) => (h ? clamp((now - h.at) / AGAIN) : 1)
+const still = (kind: string) => !kind || /^(walk|look|rest)$/.test(kind) // his paws do nothing
+/** Does it hold him, so that his day is no dull one? What is new to him does: a place, a find, a try that he never made. And what his paws make does, also when he made one before. To come to a known place does not, and where he drank he was before. */
+const holds = (id: string, much: number, n: number, kind: string) => (n < NEW && !/^gather |:drank$/.test(id) && (much >= SIGHT || !still(kind))) || (much >= JOY.stretch && !/^(walk|look|rest)$/.test(kind))
+/** When something last held him. In an older file: when he last met something for the first time. */
+const heldAt = (d: DriveFile): number => d.held ?? Math.max(0, ...Object.entries(d.used).filter(([id, h]) => h.n <= 1 && !/^gather |:drank$/.test(id)).map(([, h]) => h.at))
 /** The joy that this meeting gives, and the file after it. id: which place or thing it is. much: what it would give when it is new. kind: what he does there, in the words of did(). Pure. */
 export function met(d: DriveFile, id: string, much: number, now: number, kind = ''): { much: number; drive: DriveFile } {
   const h = own(d.used, id), n = usedTo(h, now), part = partOf(h, now)
   // What he does not like gives no less: a bad day must not take his joy away for ever.
-  const joy = much * joyLeft(n, !kind || /^(walk|look|rest)$/.test(kind) ? FLOOR : WORK) * part * (1 + BONUS * Math.max(0, likes(d, kind)))
-  return { much: joy, drive: { ...d, from: d.from ?? now, used: put(d.used, id, { n: n + part * (1 - n / BY_HEART), at: now }, MOST_USED) } }
+  const joy = much * joyLeft(n, still(kind) ? FLOOR : WORK) * part * (1 + BONUS * Math.max(0, likes(d, kind)))
+  return { much: joy, drive: { ...d, from: d.from ?? now, held: holds(id, much, n, kind) ? now : heldAt(d), used: put(d.used, id, { n: n + part * (1 - n / BY_HEART), at: now }, MOST_USED) } }
 }
 /** How good a meeting does his mood, 0 to 1. What he knows well gives little fun, but it is his own, and it comforts him like what is new. To and fro in one hour does nothing here too. d: before the meeting. */
 export const comfort = (d: DriveFile, id: string, now: number): number => partOf(own(d.used, id), now)
@@ -57,20 +63,15 @@ export const COMFORT = 3
 export const lift = (fun: number, joy: number): number => clamp(fun + (joy * (100 - fun)) / MIDDLE, 0, 100)
 /** His fun never falls under this. To be bored hurts a little, and it is no illness. A place that he cares for holds him, also on a day without anything new. */
 export const leastFun = (care: number): number => LEAST + HOME * (1 - Math.exp(-clamp(care) / 0.25))
-/** 0 to 1. High when little that he met in the last days was new, and his fun is low. */
+/** 0 to 1. High when nothing has held him for some days, and his fun is low, or the least that it can be for him. A place that he cares for keeps some fun in him, but it does not hide that his days are like each other. */
 export function boredom(d: DriveFile, fun: number, now: number): number {
-  let news = 0
-  for (const h of Object.values(d.used)) {
-    const before = Math.max(0, (h.n - 1) / (1 - 1 / BY_HEART)) // how used he was when he came to it the last time
-    news += clamp(2 * joyLeft(before) - 1) * 0.5 ** (Math.max(0, now - h.at) / LATELY)
-  }
-  return clamp((EASY - fun) / (EASY - FLAT)) * 0.5 ** (news / NEWS)
+  return clamp((EASY - fun) / (EASY - Math.max(MIDDLE, leastFun(d.care.level)))) * (1 - 0.5 ** ((Math.max(0, now - heldAt(d)) / DULL) ** 2))
 }
 
-/** From here on he is bored and feels it: his fun is low, and too little that was new came to lift it. In the lab a life of making never comes here, and a life of walking does after some days. */
+/** From here on he is bored and feels it: his fun is low, and nothing has held him since the day before. In the lab a life of making never comes here, and a life of the same walks does after about a day. */
 export const BORED_FROM = 0.35
 const band = (level: number) => (level >= 0.85 ? 3 : level >= 0.6 ? 2 : level >= BORED_FROM ? 1 : 0)
-// Each one is true for its band, also for one who sat still for days. From 0.6 on, little was new in the last days, whatever his fun is. Under that only his fun is known to be low.
+// Each one is true for its band, also for one who sat still for days. From 0.6 on, nothing has held him for more than a day, whatever his fun is. Under that only his fun is known to be low.
 const BORED = [
   ['The itch in your paws is gone.', 'The time does not feel slow any more.'],
   ['The time goes slowly.', 'Your thoughts wander off, and nothing holds them.', 'Your paws are a little restless.'],

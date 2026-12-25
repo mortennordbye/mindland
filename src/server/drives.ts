@@ -1,17 +1,19 @@
 import { join } from 'node:path'
-import { DAY } from '../shared/clock.ts'
+import { DAY, HOUR } from '../shared/clock.ts'
 import { boredom, boredWords, careWords, did, fresh, met, type DriveFile } from '../shared/drive.ts'
 import { load, save, saveLater } from './keep.ts'
 import { setBack } from './pause.ts'
 
 const MOST_NO = 8 // things that did not work
-const KNOWN = 2 * DAY // before the file covers so much, nobody can say that his days were like each other
+const KNOWN = 2 * DAY // before the file covers so much, nobody can say how his last days were: his drive can be new in an old life, or it was off
+const APART = 8 * HOUR // between two words about how bored he is
 
 /** drive.json in the folder of his life. It is a file of him, not of the world. */
 export class Drives {
   #file: string
   #f: DriveFile
   #bored = 0 // how bored he was when he was last told. After a new start he can hear it once more
+  #said = -Infinity // and when that was
   #opened = false
   #then: (() => void) | undefined
   constructor(dir: string) { this.#file = join(dir, 'drive.json'); this.#f = { ...fresh(), ...load<Partial<DriveFile>>(this.#file, {}) } }
@@ -32,18 +34,20 @@ export class Drives {
   /** The facts about himself for one thought: how bored he is, and how his place looks. care: careAt() of his home, when he is there. What he was told is only kept after told(). */
   tell(fun: number, now: number, care?: number): string[] {
     this.#goesOn(now)
-    const level = boredom(this.#f, fun, now), bored = this.#f.from === undefined || now - this.#f.from < KNOWN ? undefined : boredWords(level, this.#bored)
+    const level = boredom(this.#f, fun, now), bored = this.#f.from === undefined || now - this.#f.from < KNOWN ? undefined : this.#hears(now) ? boredWords(level, this.#bored) : undefined
     if (care !== undefined && !this.#f.care.at) this.settle(care, now) // the first look: there is no "before" yet
     const place = care === undefined ? undefined : careWords(care, this.#f.care.level)
-    this.#then = () => { if (bored) this.#bored = level; if (place) this.settle(care!, now) }
+    this.#then = () => { if (bored) { this.#bored = level; this.#said = now } if (place) this.settle(care!, now) }
     return [bored, place].filter(t => t !== undefined)
   }
+  /** His fun goes up and down with each walk, and that is no other feeling. So he hears of it again only after some hours, or at once when something held him since then. */
+  #hears(now: number): boolean { return now - this.#said >= APART || (this.#f.held ?? 0) > this.#said }
   told(): void { this.#then?.(); this.#then = undefined }
   /** From here on his place is compared with this. Without a word: for a new home, where "before" would be another place. */
   settle(care: number, now: number): void { this.#set({ ...this.#f, care: { at: now, level: care } }) }
 
   /** For so long he could not act because of us, and his fun stood still. So what was new stays as new as it was. */
-  held(by: number): void { if (by > 0 && this.#any) { const f = this.#f, later = <T extends { at: number }>(r: Record<string, T>) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, { ...v, at: v.at + by }])); this.#set({ ...f, ...(f.from !== undefined && { from: f.from + by }), used: later(f.used), acts: later(f.acts) }) } }
+  held(by: number): void { if (by > 0 && this.#any) { const f = this.#f, later = <T extends { at: number }>(r: Record<string, T>) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, { ...v, at: v.at + by }])); this.#set({ ...f, ...(f.from !== undefined && { from: f.from + by }), ...(f.held && { held: f.held + by }), used: later(f.used), acts: later(f.acts) }) } }
   /** The clock was wrong, and his world went back with it: see pause.ts. */
   wentBack(now: number, by: number): void { this.#set(setBack(this.#f, now, by)) }
 
