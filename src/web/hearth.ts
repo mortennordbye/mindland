@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { inPot, standing, hash, type Fire } from '../shared/made.ts'
 import type { State } from '../shared/state.ts'
-import { wet } from './skins.ts'
+import { ashSkin, wet } from './skins.ts'
 import { HOUR } from '../shared/clock.ts'
 import { air, NO_MIRROR } from './garden.ts'
 import { Parts, turned, type Kind, type V3 } from './parts.ts'
@@ -15,6 +15,7 @@ export const FACING = 'varying vec2 u;void main(){u=uv;vec4 c=modelViewMatrix*ve
 export class Hearth {
   root = new THREE.Group()
   #m: Record<Kind, THREE.Material>
+  #ash = ashSkin()
   #woods: THREE.Group[] = []
   #flames: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>[]
   #light = new THREE.PointLight(0xff7a2a, 0, 11, 1.5)
@@ -40,17 +41,17 @@ export class Hearth {
         float d=abs(x+(w-.5)*.9*y+sin(s*2.3)*.05*y)/(.78*(1.-y*.8)*smoothstep(-.12,.2,y)+.001),a=smoothstep(1.,.15,d)*smoothstep(.95,.3,y+(w-.5)*1.3);
         gl_FragColor=vec4(mix(vec3(1.,.22,.03),vec3(1.,.78,.35),smoothstep(.35,.95,a))*a*1.25,1.);}`,
     })
-    this.#flames = Array.from({ length: MOST }, () => { const f = new THREE.Mesh(g, m); f.frustumCulled = false; f.visible = false; this.root.add(f); return f })
+    this.#flames = Array.from({ length: MOST }, () => { const f = new THREE.Mesh(g, m); f.renderOrder = 5; f.frustumCulled = false; f.visible = false; this.root.add(f); return f })
     // Smoke: thin over the flames, wider and paler above, and the wind takes it along. More of it comes from a fire that is nearly out or in the rain.
     const up = new THREE.PlaneGeometry(1, 1, 1, 8).translate(0, 0.5, 0)
     this.#smoke = Array.from({ length: Math.min(innerWidth, innerHeight) < 600 ? 0 : MOST /* a phone draws none: it covers too much of the picture */ }, () => { const f = new THREE.Mesh(up, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { t: air.time, haze: air.haze, year: air.year, k: { value: 0 } },
       vertexShader: 'uniform float t;uniform vec4 year;varying vec2 u;void main(){u=uv;float y=uv.y;vec4 c=modelViewMatrix*vec4(0.,.35+y*2.7,0.,1.);vec3 w=(viewMatrix*vec4(1.,0.,.35,0.)).xyz;c.xyz+=w*(y*y*(.35+1.1*year.z)+.07*sin(t*.9+y*5.)*y);c.x+=position.x*(.34+1.15*y);gl_Position=projectionMatrix*c;}',
-      fragmentShader: `varying vec2 u;uniform float t,k;uniform vec3 haze;${NOISE}void main(){float s=mod(t,600.),x=u.x*2.-1.,y=u.y,w=n(vec2(x*2.2+.6*sin(y*4.),y*4.2-s*.55))*.6+n(vec2(x*5.,y*10.-s*1.1))*.4,a=smoothstep(.3,.8,w)*smoothstep(1.,.05,abs(x)+.5*(w-.5))*smoothstep(0.,.16,y)*smoothstep(1.,.3,y);gl_FragColor=vec4(mix(vec3(.42,.42,.44),vec3(.8),.4)*(.25+haze),a*k);}` })); f.frustumCulled = false; f.visible = false; f.layers.set(NO_MIRROR); f.renderOrder = -1; this.root.add(f); return f })
+      fragmentShader: `varying vec2 u;uniform float t,k;uniform vec3 haze;${NOISE}void main(){float s=mod(t,600.),x=u.x*2.-1.,y=u.y,w=n(vec2(x*2.2+.6*sin(y*4.),y*4.2-s*.55))*.6+n(vec2(x*5.,y*10.-s*1.1))*.4,a=smoothstep(.3,.8,w)*smoothstep(1.,.05,abs(x)+.5*(w-.5))*smoothstep(0.,.16,y)*smoothstep(1.,.3,y);gl_FragColor=vec4(mix(vec3(.42,.42,.44),vec3(.8),.4)*(.25+haze),a*k);}` })); f.frustumCulled = false; f.visible = false; f.layers.set(NO_MIRROR); f.renderOrder = 4; /* after water, and before the flames */ this.root.add(f); return f })
     const S = 22, bits = new THREE.BufferGeometry(); bits.setAttribute('position', new THREE.BufferAttribute(new Float32Array(S * 3), 3)); bits.setAttribute('r', new THREE.Float32BufferAttribute(Array.from({ length: S }, (_, i) => (i * 0.618034) % 1), 1))
     this.#sparks = new THREE.Points(bits, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { t: air.time, k: { value: 1 }, year: air.year },
       vertexShader: 'attribute float r;uniform float t;uniform vec4 year;varying float a;void main(){float s=mod(t,600.)*(.38+.3*r)+r*7.,f=fract(s),i=floor(s),q=fract(sin(i*12.9+r*78.)*437.5),w=r*6.28+q*5.;vec3 p=vec3(cos(w)*.12+.16*sin(f*7.+w)*f+year.z*.5*f*f,.25+1.7*f,sin(w)*.12+.14*cos(f*6.+w)*f);a=step(.45,q)*smoothstep(0.,.08,f)*smoothstep(1.,.35,f)*(.6+.4*sin(t*20.+w));vec4 c=modelViewMatrix*vec4(p,1.);gl_Position=projectionMatrix*c;gl_PointSize=max(1.5,.016*projectionMatrix[1][1]*700./-c.z);}',
       fragmentShader: 'varying float a;uniform float k;void main(){float d=length(gl_PointCoord-.5)*2.;gl_FragColor=vec4(vec3(1.,.5,.13)*a*k*smoothstep(1.,.1,d)*1.6,1.);}' }))
-    this.#sparks.frustumCulled = false; this.#sparks.visible = false; this.#sparks.layers.set(NO_MIRROR); this.root.add(this.#sparks)
+    this.#sparks.frustumCulled = false; this.#sparks.visible = false; this.#sparks.renderOrder = 6; this.#sparks.layers.set(NO_MIRROR); this.root.add(this.#sparks)
     // Three sticks, and a pot of clay that hangs over the fire.
     const o = new Parts(4)
     for (let i = 0; i < 3; i++) { const a = i * 2.094 + 0.5; o.pole([Math.cos(a) * 0.66, -0.05, Math.sin(a) * 0.66], [Math.cos(a) * -0.05, 1.42, Math.sin(a) * -0.05], 0.026) }
@@ -73,8 +74,8 @@ export class Hearth {
     on.position.set(f.x, y, f.z)
     o.begin({ id: f.id, craft: 0.6 }, new THREE.Matrix4())
     // The ash lies on the ground and follows it: a low soft mound, black where it burned last and pale at the top, and its edge goes under the earth.
-    const N = 26, M = 7, v = [0, low(0, 0) + (big ? 0.045 : 0.07), 0], index: number[] = [], at = (k: number) => 1 + 0.12 * Math.sin(k * 2 + f.x * 5) + 0.07 * Math.sin(k * 5 + f.z * 7) + 0.04 * Math.sin(k * 11), own: V3[] = [[0.3, 0.29, 0.28]]
-    for (let j = 1; j <= M; j++) for (let i = 0; i < N; i++) { const w = (i / N) * 6.2832, t = j / M, r = t * 0.5 * at(w), x = Math.cos(w) * r, z = Math.sin(w) * r, spot = Math.sin(x * 41 + 3 * Math.sin(z * 23)) * Math.sin(z * 37 + 2 * Math.sin(x * 29)), pale = (big ? 0.05 : 0.15) + (0.1 + (big ? 0 : 0.08) * (1 - t)) * (spot + 0.5); v.push(x, low(x, z) + (big ? 0.045 : 0.07) * (1 - t * t) ** 2 - 0.007 * t * t + 0.006 * spot * (1 - t), z); const k = Math.min(1, Math.max(0, (t - 0.22) / 0.4)); own.push([pale * 1.02 * (1 - k) + 0.06 * k, pale * (1 - k) + 0.042 * k, pale * 0.96 * (1 - k) + 0.032 * k]) }
+    const N = 44, M = 7, v = [0, low(0, 0) + (big ? 0.045 : 0.07), 0], index: number[] = [], at = (k: number) => 1 + 0.12 * Math.sin(k * 2 + f.x * 5) + 0.07 * Math.sin(k * 5 + f.z * 7) + 0.04 * Math.sin(k * 11) + 0.03 * Math.sin(k * 17 + f.x * 9), own: V3[] = [big ? [0.3, 0.29, 0.28] : [0.5, 0.48, 0.46]]
+    for (let j = 1; j <= M; j++) for (let i = 0; i < N; i++) { const w = (i / N) * 6.2832, t = j / M, r = t * 0.5 * at(w), x = Math.cos(w) * r, z = Math.sin(w) * r, spot = Math.sin(x * 41 + 3 * Math.sin(z * 23)) * Math.sin(z * 37 + 2 * Math.sin(x * 29)), pale = (big ? 0.05 : 0.34) + (0.1 + (big ? 0 : 0.08) * (1 - t)) * (spot + 0.5); v.push(x, low(x, z) + (big ? 0.045 : 0.07) * (1 - t * t) ** 2 - 0.007 * t * t + 0.006 * spot * (1 - t), z); const k = Math.min(1, Math.max(0, (t - (big ? 0.22 : 0.55)) / 0.4)); own.push([pale * 1.02 * (1 - k) + (big ? 0.06 : 0.15) * k, pale * (1 - k) + (big ? 0.042 : 0.12) * k, pale * 0.96 * (1 - k) + (big ? 0.032 : 0.095) * k]) }
     for (let i = 0; i < N; i++) index.push(0, 1 + ((i + 1) % N), 1 + i)
     for (let j = 0; j < M - 1; j++) for (let i = 0; i < N; i++) { const a = 1 + j * N + i, b = 1 + j * N + ((i + 1) % N); index.push(a, b, a + N, b, b + N, a + N) }
     const ash = new THREE.BufferGeometry(); ash.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); ash.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((v.length / 3) * 2), 2)); ash.setIndex(index); ash.computeVertexNormals()
@@ -86,7 +87,7 @@ export class Hearth {
       if (big) o.pole([Math.cos(t) * l * 0.72, 0.02, Math.sin(t) * l * 0.72], [Math.cos(t) * -0.07, 0.36, Math.sin(t) * -0.07], r, i % 3 ? [0.75, 0.52, 0.38] : black, 0.7)
       else o.pole([Math.cos(t) * 0.12, 0.05, Math.sin(t) * 0.12], [Math.cos(t + 0.9) * (0.12 + l), 0.05, Math.sin(t + 0.9) * (0.12 + l)], r, black, 0.4)
     }
-    o.into(on, this.#m)
+    o.into(on, { ...this.#m, plain: this.#ash }) // all that is not wood here is ash
     if (big) { const g = new THREE.SphereGeometry(0.2, 16, 5, 0, 6.284, 0, 1.571).scale(1, 0.34, 1), p = g.attributes.position!; for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), k = 1 + 0.16 * Math.sin(x * 40 + f.x) * Math.sin(z * 43); p.setXYZ(i, x * k, p.getY(i) * k, z * k) } const e = new THREE.Mesh(g, this.#ember); e.position.y = 0.03; on.add(e) }
     return on
   }
