@@ -36,6 +36,8 @@ const big = (t: string) => t[0]!.toUpperCase() + t.slice(1), kilos = (g: Goods) 
 const many = (h: Have) => { const all = Object.values(h); return all.length > 1 || all[0]! > 1 }
 const words = (h: Have) => list(Object.entries(h).map(([k, n]) => some(n, k)))
 
+const SOFT = 'The clay of the pot is still soft. It bends when you lay something in it, so you take that out again.'
+
 export class Stores {
   #p: Paws
   constructor(paws: Paws) { this.#p = paws }
@@ -149,8 +151,8 @@ export class Stores {
   #standing(kind: string) { return this.#p.heaps().find(h => vesselOf(h) === kind) }
   /** The basket or the pot that he means, when he has one here. */
   #vessel(on: string): string | undefined {
-    const n = on.trim().toLowerCase().replace(/^(in|into|inside|to|on) /, '').replace(/^(the|my|a|an) /, ''), k = /\b(baskets?|pots?)$/.test(n) && !/\b(fish|fishing)\b/.test(n) ? stuffIn(n) : undefined, has = this.#p.have()
-    return k && (this.#standing(k) || has[k]) ? k : k === 'pot' && has['dry pot'] ? 'dry pot' : undefined
+    const n = on.trim().toLowerCase().replace(/^(in|into|inside|to|on) /, '').replace(/^(the|my|a|an) /, ''), k = /\b(baskets?|pots?)( of clay)?$/.test(n) && !/\b(fish|fishing)\b/.test(n) ? stuffIn(n) : undefined, has = this.#p.have()
+    return k && (this.#standing(k) || has[k]) ? k : k === 'pot' ? ['dry pot', 'soft pot'].find(o => has[o]) : undefined
   }
   /** He lays something into a basket or a pot, or he puts down the basket with all that is in it. undefined: he means something else. */
   into(what: string | undefined, on: string, have: Have): string | undefined {
@@ -162,6 +164,7 @@ export class Stores {
     const kind = this.#p.thing(on) ? undefined : this.#vessel(on)
     if (!kind) return
     const { [kind]: _, ...goods } = have
+    if (kind === 'soft pot' && Object.keys(goods).length) return SOFT
     return Object.keys(goods).length ? this.#fills(kind, goods) : undefined
   }
   #fills(kind: string, have: Have, down = false): string | undefined {
