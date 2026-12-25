@@ -41,17 +41,14 @@ const POOLS: Pt[] = (() => {
   return out
 })()
 
-/** A life with his ties, as the world will call them: a walk that is over begins a visit. */
+/** A life with the ties of his world. */
 function life(t: TestContext) {
   setGrow(['drive', 'needs']); t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: DAWN })
-  const dir = mkdtempSync(join(tmpdir(), 'ai-usual-')), w = new World(dir), s = w.state, ties = new Ties(dir), set = { worst: undefined as Worst | undefined }
+  const dir = mkdtempSync(join(tmpdir(), 'ai-usual-')), w = new World(dir), s = w.state, ties = w.grown.ties!, set = { worst: undefined as Worst | undefined }
   t.after(() => { w.stop(); setGrow([]); rmSync(dir, { recursive: true, force: true }) })
   Object.assign(s, { born: BORN, woke: DAWN, items: [], seen: allSeen(), activity: { kind: 'idle' } }); s.body = { ...s.body, food: 40, water: 90, warm: 80 }
   w.wild.stop(); s.wild.hog = { ...s.wild.hog, then: 'den', until: DAWN + 90 * DAY }; if (s.wild.beasts) s.wild.beasts.all = {} as never
-  const { changed } = w; let from: Pt = [s.x, s.z]
-  w.changed = e => { changed.call(w, e); if (e && /^Walked to/.test(e)) { const a = w.state; ties.walked(a, w.now(), Math.hypot(a.x - from[0], a.z - from[1])); from = [a.x, a.z] } }
-  Object.assign(w, { tend: (id: string) => tending(w, ties, id, true), tieOf: (id: string) => ties.byId(id), worst: () => set.worst })
-  ties.onTended((tie, how, at) => w.habits.tended(tie, how, at))
+  Object.assign(w, { worst: () => set.worst })
   const away = () => { w.goTo(spot(-8, 0)); settle(t, w); ties.looks(w.state, w.now()); ties.told() }
   /** One act of his own, as his mind does it. */
   const act = ({ name, input: i }: Move) => {
@@ -126,9 +123,13 @@ test('two fish when he is full: he takes them as always, and eats nothing', asyn
   const r = await l.after('fish trap'); assert(r.worked); assert.doesNotMatch(r.says, /\bate\b|full/); assert.deepEqual([l.has(b, 'fish'), l.paws('fish')], [0, 2])
 })
 
-test('his body alone takes the fish, and it eats no raw fish, because that can make him ill', t => {
-  const l = life(t), b = trap(l); l.knows(b, WAY); l.away(); l.put(b, 'fish', 2); l.s().body.food = 15
-  const r = l.alone(b)!; assert(!r.stopped); assert.equal(r.says, 'A fish trap. Some fish are in it. You have 2 fish now.'); assert.deepEqual([l.has(b, 'fish'), l.paws('fish')], [0, 2]); assert(l.s().body.food < 16)
+test('his body alone eats raw fish only out of his trap, fresh, when he is hungry and he chose it there before', t => {
+  const l = life(t), b = trap(l), run = (food: number, way = WAY, old = 0) => { l.knows(b, way); l.away(); l.s().carry = {}; l.put(b, 'fish', 2, old); l.s().body.food = food; const r = l.alone(b)!; return [r.stopped, /\bate\b/.test(r.says), l.has(b, 'fish'), l.paws('fish')] }
+  assert.deepEqual(run(15), [false, true, 0, 0]); l.s().body.sick = 0; delete l.s().known['ill fish']
+  assert.deepEqual(run(45), [false, false, 0, 2], 'he is not hungry enough for it'); assert.deepEqual(run(15, [take('fish')]), [false, false, 0, 2], 'he never ate it there'); assert.deepEqual(run(15, WAY, 0.5), [false, false, 0, 2], 'it is not fresh')
+  l.s().known['ate fish'] = l.w.now() - HOUR; l.s().known['ill fish'] = l.w.now(); assert.deepEqual(run(15), [false, false, 0, 2], 'the last one made him ill')
+  // Full: no more than he took the last times, and the rest stays in the water.
+  assert.deepEqual(run(90), [false, false, 1, 1]); assert.deepEqual(run(90, [{ ...take('fish'), n: 2 }]), [false, false, 0, 2])
 })
 
 test('something that he never saw there stops him', async t => {
@@ -228,8 +229,7 @@ test('a strong habit does it without a thought, and he hears what was there', t 
 test('the program stops in the middle: each fish is there once, and after the start nothing goes on by itself', t => {
   const l = life(t), b = trap(l); l.knows(b, WAY); l.away(); l.put(b, 'fish', 2); starts(l, b)
   for (let i = 0; i < 900 && l.s().activity.kind !== 'gather'; i++) t.mock.timers.tick(200)
-  assert.equal(l.s().activity.kind, 'gather'); l.w.save(); l.w.stop(); const again = new World(l.dir), ties = new Ties(l.dir); t.after(() => again.stop()); again.wild.stop()
-  Object.assign(again, { tend: (id: string) => tending(again, ties, id, true), tieOf: (id: string) => ties.byId(id) })
+  assert.equal(l.s().activity.kind, 'gather'); l.w.save(); l.w.stop(); const again = new World(l.dir), ties = again.grown.ties!; t.after(() => again.stop()); again.wild.stop()
   for (let i = 0; i < 60; i++) t.mock.timers.tick(1000)
   const s = again.state; assert(!again.alone); assert.equal(s.carry.fish?.n, 2); assert.equal(s.heaps.find(h => h.in === b.id), undefined); assert(ties.byId(b.id)?.usual, 'the way itself he still knows'); assert.match(again.habits.tell(), /^Your legs took you to your fish trap/)
   // The act of his mind is over in the same way: nothing waits for it.

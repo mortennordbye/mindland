@@ -40,7 +40,7 @@ export class Ties {
   #f: TiesFile
   #fresh: boolean
   #opened = false
-  #since = Date.now()
+  #since: number
   #tended: (tie: Tie, how: Tended, at: number) => void = () => {}
   #visit: Visit | undefined
   #acted = -Infinity // when his paws last did something
@@ -48,7 +48,9 @@ export class Ties {
   #sees = new Set<string>() // what he sees in this thought. Of these nothing is unsure
   #says: (() => void) | undefined
   #pulse = ''
-  constructor(dir: string) {
+  /** start: when this program began, by the clock of his world. */
+  constructor(dir: string, start: number) {
+    this.#since = start
     this.#file = join(dir, 'ties.json'); this.#fresh = !existsSync(this.#file) && !waits(this.#file)
     this.#f = { v: 1, all: [], ...load<Partial<TiesFile>>(this.#file, {}) }
   }
@@ -211,13 +213,14 @@ export class Ties {
     if (fire) gives(fire.id, 'warm')
     if (a.kind === 'sleep' && a.on && s.built.some(b => b.id === a.on && !b.held)) gives(a.on, 'rest')
   }
-  /** He drank or washed: the basin beside him, or the place of the water. */
-  drank(s: State, now: number): void {
+  /** He drank or washed: the basin beside him, or the place of the water. It gives the tie of it. */
+  drank(s: State, now: number): Tie | undefined {
     this.#on(s, now)
     const water = waterNear(s.x, s.z, HAND), basin = water ? undefined : s.built.filter(b => b.what === 'stone basin' && !b.held && b.left <= 0 && distanceTo(b, s.x, s.z) < NEAR).sort((a, b) => far(a, s) - far(b, s))[0]
     const near = water && knownWater(s).filter(p => Math.min(...[p.at, p.stand].map(q => Math.hypot(q[0] - s.x, q[1] - s.z))) < BY)[0], id = basin?.id ?? near?.id
     if (!id) return
     this.#acted = now; this.#credit(s, id, DRANK, now, 'water'); this.#touch(s, id, now); this.#gives(id, 1, now)
+    return this.byId(id)
   }
   /** A thing that he built is done. */
   made(s: State, b: Built, now: number): void {

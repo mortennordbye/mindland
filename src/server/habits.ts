@@ -196,6 +196,8 @@ export class HabitKeeper {
   #meansNot(wish: number) { const h = this.#h; for (const o of h.all.filter(o => o.meant === wish)) if (o.days.length) delete o.meant; else h.all = h.all.filter(p => p !== o) }
   /** Only these wishes have "each ..." now. A wish can end in many ways: by his word, in a dream, for a stronger one, or because he does not remember that day. */
   meansOnly(wishes: readonly number[]): void { for (const o of [...this.#h.all]) if (o.meant !== undefined && !wishes.includes(o.meant)) this.meansNot(o.meant) }
+  /** The habit that this wish means. */
+  meantBy(wish: number): Habit | undefined { return this.#h.all.find(o => o.meant === wish) }
   /** Did he do what he meant with this wish on the day of this time, or since then? At another hour of the day it counts too, and so does what his body did alone. undefined: no habit belongs to it, so nobody can say. */
   kept(wish: number, at: number): boolean | undefined {
     const h = this.#h, one = h.all.find(o => o.meant === wish), from = dayOf(at), today = dayOf(this.#w.now()), is = (d: number) => d >= from && d <= today

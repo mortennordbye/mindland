@@ -15,7 +15,7 @@ export type Gave = 'food' | 'water' | 'warm' | 'dry' | 'rest' | 'keeps'
 /** One visit. way: metres that he walked to it. took: minutes of his day there. got: points of a need that it gave. found: what he saw, against the last look. */
 export type Run = { at: number; way: number; took: number; got: number; found: 'same' | 'more' | 'less' | 'bad' | 'gone' }
 /** One call of a tool that exists, without the thought that went with it. */
-export type Move = { name: string; input: Record<string, unknown> }
+export type Move = { name: string; input: Record<string, unknown>; n?: number } // n: so many he took then
 export type Tie = {
   id: string; name: string // the id of a thing that he built, of a fire, or of a place of the land. name: as he calls it, without "the" or "your"
   x: number; z: number // where it was at his last look. When it is gone, only this says where

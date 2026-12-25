@@ -11,7 +11,7 @@ import { actOf, parse, plainOf, stuff } from '../shared/craft.ts'
 import { mayReachHim } from '../shared/grow.ts'
 import { placesOf, type Built } from '../shared/made.ts'
 import { amountAt, sourcesNear } from '../shared/nature.ts'
-import type { Worst } from '../shared/need.ts'
+import { EDGES, type Worst } from '../shared/need.ts'
 import { knownPlaces } from '../shared/seen.ts'
 import { didFail, needs } from '../shared/state.ts'
 import { goneSays, HELPS, isPlace, keyOf, MOST_MOVES, NEAR, yours, type Move, type Tending, type Tie } from '../shared/ties.ts'
@@ -34,7 +34,7 @@ export const SAYS = {
 
 const REACH = 1.5, THERE = 1.5, MOVED = 1, NEAR_PLACE = 8, GONE_NEAR = 5 // metres: what his paws reach, how near his spot he is there, so far from its old spot a thing is another one's doing, and how near a place and the spot of a thing that is gone he must be
 const LEAVES = 5, HUNGRY = 75, THIRSTY = 92, FILLS = 98, FULL = 97 // his body alone leaves so many in a store, and eats and drinks only under these: the rule of habits.ts. FILLS and FULL are those of eat() in trying.ts
-const OLD = 0.7, LARGE = 13 * HOUR // food that smells old, and a fire that takes no more wood
+const FRESH = 0.3, OLD = 0.7, LARGE = 13 * HOUR // food that smells old, and a fire that takes no more wood
 const NOT_ITS_FAULT = /^(Your paws are full|The fire is as large)/
 
 // ---- what he did, and if it was the same
@@ -233,6 +233,8 @@ class Run implements Tending {
     const grows = (k: string) => k.startsWith('~') || sourcesNear([s.x, s.z], REACH).some(o => o.what === k && amountAt(o, s.taken, now, s) > 0)
     /** So many he needs until he is full. */
     const need = (k: string) => (food < HUNGRY ? Math.ceil((FILLS - food) / stuff(k).food!) : 0), safe = (k: string) => !!stuff(k).food && !stuff(k).risk
+    /** His body alone eats raw fish only out of his trap, where he chose to eat it on both visits that made this way: when it is fresh, when he is hungry, and not when it made him ill the last time. */
+    const caught = (k: string) => k === 'fish' && b?.what === 'fish trap' && food < EDGES.food[1]! && !((s.known['ill fish'] ?? 0) > (s.known['ate fish'] ?? 0)) && Math.max(here[k]?.old ?? 0, s.carry[k]?.old ?? 0) < FRESH
     switch (kindOf(m)) {
       case 'take': {
         if (b?.what === 'garden bed') { const k = named ?? tries.rowsOf(b).find(r => r?.what && r.grown >= 1)?.what; return k && tries.rowsOf(b).some(r => r?.what === k && r.grown >= 1) ? { ...m.input, what: plainOf(k) } : undefined }
@@ -241,6 +243,7 @@ class Run implements Tending {
         if (!k || !b) return named && s.fires.some(f => f.id === t.id && f.coal && f.until <= now) ? m.input : undefined
         if (!here[k]) return
         if (tries.heaps().find(h => h.has[k])?.in !== t.id) return 'stop' // another heap of it is nearer, and his paws would go there
+        if (alone && b.what === 'fish trap' && food >= HUNGRY) return { ...m.input, what: k, how_many: Math.min(here[k].n, typeof m.input.how_many === 'number' ? m.input.how_many : m.n ?? 1) } // he is full: no more than the last times, and the rest stays in the water
         if (!alone || b.what === 'fish trap' || !stuff(k).food) return named ? m.input : { ...m.input, what: k }
         if (this.#left.some(o => kindOf(o) === 'eat' && (kindsOf(o)[0] ?? this.#named()) === k)) return // he eats it out of the store, where it is counted
         const n = safe(k) ? Math.min(here[k].n - LEAVES, need(k)) : 0 // his own store
@@ -250,8 +253,8 @@ class Run implements Tending {
         const k = named ?? (alone ? this.#named() : this.#taken ?? only), have = k && (place ? tries.eatable(k)?.what === k : here[k] ?? s.carry[k])
         if (food > FULL || (named && !have)) return
         if (!alone) return k && !have ? undefined : k ? (tries.eatable(k)?.old ?? 0) > OLD ? undefined : named ? m.input : { ...m.input, what: plainOf(k) } : place ? m.input : undefined
-        if (!k || !have || !safe(k) || (tries.eatable(k)?.old ?? 0) > OLD) return
-        const heap = tries.heaps().find(h => h.has[k]), most = heap ? heap.has[k]!.n - LEAVES : Infinity, n = Math.floor(Math.min(need(k), most)) // he eats first what lies there, and then what is in his paws
+        if (!k || !have || !(safe(k) || caught(k)) || (tries.eatable(k)?.old ?? 0) > OLD) return
+        const heap = tries.heaps().find(h => h.has[k]), most = heap && !caught(k) ? heap.has[k]!.n - LEAVES : Infinity, n = Math.floor(Math.min(need(k), most)) // he eats first what lies there, and then what is in his paws
         return n >= 1 ? { what: `${n} ${k}` } : undefined
       }
       case 'drink': return alone && needs(s, now).water >= THIRSTY ? undefined : m.input
@@ -277,7 +280,7 @@ class Run implements Tending {
   }
 }
 
-/** One run of it, for the body alone (HabitKeeper) and for lookAfter(). undefined: there is no usual way. It begins nothing before next(). alone: he only takes, lays down, hangs up, waters and drinks. He eats only what he ate there before, never food with a risk, and he leaves some in a store. */
+/** One run of it, for the body alone (HabitKeeper) and for lookAfter(). undefined: there is no usual way. It begins nothing before next(). alone: he only takes, lays down, hangs up, waters and drinks. He eats only what he ate there before, no food with a risk but the fresh fish of his own trap when he is hungry, and he leaves some in a store. */
 export function tending(w: World, ties: Ties, id: string, alone: boolean): Tending | undefined { return run(w, ties, ties.byId(id), alone) }
 function run(w: World, ties: Ties, t: Tie | undefined, alone: boolean): Run | undefined { return t?.usual?.length && spotOf(w, t) ? new Run(w, ties, t, alone) : undefined }
 /** The act of the tool: all of the run, and what he saw and did in one text. worked: false when nothing happened or it stopped at once. It waits for his body between the acts, so the caller must await it. */

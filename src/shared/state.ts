@@ -6,6 +6,7 @@ import { degreesAt, isLight, snowfall, wetness as wetnessAt, wind as windAt, yea
 import { mostHealth, oldness, type Died } from './age.ts'
 import { nearFire, reasons, step as bodyStep, type Body, type Round } from './body.ts'
 import { stuff, type Action, type FormName, type Skill } from './craft.ts'
+import { grows } from './grow.ts'
 import type { Wild } from './animals.ts'
 import type { Taken } from './nature.ts'
 import type { Felled } from './felled.ts'
@@ -188,7 +189,7 @@ export function roundAt(s: State, t: number, p: { x: number; z: number }): Round
   return {
     // In winter his fur is thicker, but it does not take all of the cold away.
     air: glowAt(s, t) + degreesAt(t, sky) - 0.5 * Math.min(0, y.warm + 1), rain: wetnessAt(t, sky) * e.rain, wind: windAt(t, sky) * e.wind, fire: nearFire(s.fires, [p.x, p.z], t, e.home?.kind === 'house' && e.wind < 0.5), roof: 1 - e.rain, walls: 1 - e.wind,
-    bed: on ? (on.what === 'bed' ? 8 : 7) * Math.min(1, 0.4 + quality(on)) * (on.left > 0 ? done(on) : 1) : e.floor ? 1.5 : 0, asleep, still: a.kind === 'rest', busy: ['walk', 'gather', 'work', 'apart', 'try'].includes(a.kind), dirty: n.clean <= 0, tired: n.sleep <= 0, dark: !isLight(t, s), most: mostHealth(s, t), ...(scars.length > 0 && { dread: dread(scars, s.body, t) }), ...cloth,
+    bed: on ? (on.what === 'bed' ? 8 : 7) * Math.min(1, 0.4 + quality(on)) * (on.left > 0 ? done(on) : 1) : e.floor ? 1.5 : 0, asleep, still: a.kind === 'rest', busy: ['walk', 'gather', 'work', 'apart', 'try'].includes(a.kind), dirty: n.clean <= 0, tired: n.sleep <= 0, dark: !isLight(t, s), most: mostHealth(s, t), ...(scars.length > 0 && { dread: dread(scars, s.body, t) }), ...cloth, ...(grows('needs') && { felt: true }),
   }
 }
 /** What lies loose under the open sky: the days until a quarter of it is gone. Under a roof or in a box it stays. */

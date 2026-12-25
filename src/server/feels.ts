@@ -41,6 +41,9 @@ const isBed = (b: Built) => (b.what === 'bed' || b.what === 'bed of leaves') && 
 /** Where the wind finds its way in. */
 const gapOf = (h: Home) => (h.kind === 'shelter' ? 'at the open side' : (['back', 'left', 'right', 'front'] as const).some(s => partOf(h, 'wall', s)?.left !== 0) ? 'where no wall stands' : partOf(h, 'door')?.left === 0 ? 'through the gaps in the walls' : 'through the open doorway')
 
+/** tie: he hears about what he depends on in this thought, in the place of the line about his traps. It is one of the two. quiet: a need hurts. fits: is there room for one line more in this thought? It takes the room. */
+export type Felt = { tie: boolean; quiet: boolean; fits: (line: string) => boolean }
+
 export class Feels {
   #file: string
   #f: File
@@ -79,6 +82,8 @@ export class Feels {
   filled(): void { this.#meals(filledBy(this.#f.meals ?? noMeals)) }
   /** gave: what it gave him. His belly has it already. */
   ate(s: State, what: string, gave: number, now: number): void { this.#meals(ate(this.#f.meals ?? noMeals, what, gave, s.body.food, now)) }
+  /** His last looks into his traps, for a life that gets ties: see Ties.before(). */
+  get looks(): Readonly<Record<string, Look>> { return this.#f.traps ?? {} }
   /** He sees what is in this trap. */
   looked(s: State, trap: Built, now: number): void { this.#set({ traps: { ...trapsNow(this.#f.traps ?? {}, s, now), [trap.id]: { at: now, n: 0, ...(this.#f.traps?.[trap.id]?.told && { told: this.#f.traps[trap.id]!.told }) } } }) }
   #meal(s: State, now: number): string | undefined {
@@ -129,10 +134,17 @@ export class Feels {
 
   // ---- what he is told
 
-  /** The facts for one thought, two at most. What he can only feel now comes first, and the rest waits for the next one. says: what the world tells him already in this one. What he was told is only kept after told(). */
-  tell(s: State, now: number, says = ''): string[] {
+  /** The facts for one thought, two at most. What he can only feel now comes first, and the rest waits for the next one. says: what the world tells him already in this one. What he was told is only kept after told(). felt: only with "needs", see Felt. */
+  tell(s: State, now: number, says = '', felt?: Felt): string[] {
     this.#then = []; this.same = new Set(); this.fed = false
     this.#today(now)
+    if (felt) { // when it hurts, only what is about his food is said
+      const out: string[] = [], most = felt.tie ? 1 : 2
+      if (!felt.quiet) for (const more of [() => this.#circle(s, now) ?? this.#notYet(s, now, says), () => this.#feels(s, now, says)]) { const t = out.length < most && more(); if (t) out.push(t) }
+      const n = this.#then.length, meal = out.length < most ? this.#meal(s, now) : undefined
+      if (meal && felt.fits(meal)) out.push(meal); else if (meal) { this.#then.length = n; this.fed = false }
+      return out
+    }
     const out = [this.#circle(s, now) ?? this.#notYet(s, now, says), this.#feels(s, now, says)].filter(t => t !== undefined)
     for (const more of [() => this.#meal(s, now), () => this.#trap(s, now)]) { const t = out.length < 2 && more(); if (t) out.push(t) }
     return out

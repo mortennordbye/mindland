@@ -27,7 +27,7 @@ function life(t: TestContext, now = MORNING) {
   setGrow(['drive']); t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now })
   const dir = mkdtempSync(join(tmpdir(), 'ai-ties-')), w = new World(dir); t.after(() => { w.stop(); setGrow([]); rmSync(dir, { recursive: true, force: true }) })
   Object.assign(w.state, { born: BORN, woke: now, items: [], seen: allSeen(), activity: { kind: 'idle' } })
-  return { w, s: w.state, dir, ties: new Ties(dir), now }
+  return { w, s: w.state, dir, ties: new Ties(dir, now), now }
 }
 const [HX, HZ] = LAND.at, AWAY = spot(-25, 0)
 const to = (s: State, x: number, z: number) => { Object.assign(s, { x, z }); return s }
@@ -154,8 +154,8 @@ test('his words name a thing, each word only one, and a thing without a tie gets
 test('after a start of the program he keeps what he saw, also when the start itself adds to what happened; only another program makes it unsure', t => {
   const { w, s, dir, ties, now } = life(t), b = trapAt(w); ties.made(s, b, now - 2 * HOUR); goes(ties, s, b, now); ties.sheltered(s, { fire: 0 } as Round, 0, now + HOUR); to(s, ...AWAY); save(join(dir, 'other.json'), {})
   t.mock.timers.setTime(now + 13 * HOUR); s.events = [{ at: now + HOUR / 2, text: 'Ate fish' }, { at: now + 7 * HOUR, text: 'Bo said: "Ate fish"' }, { at: now + 13 * HOUR, text: 'Woke up' }, { at: now + 13 * HOUR + 5, text: 'Walked to the lake' }]
-  assert.match(looks(new Ties(dir), s, now + 13 * HOUR + 10)!, /You last looked into it early in the morning/)
-  s.events = [{ at: now + 6 * HOUR, text: 'Walked to the fish trap' }]; const other = new Ties(dir); assert.equal(looks(other, s, now + 13 * HOUR), undefined); assert(other.byId(b.id)?.guess); assert.equal(other.byId(b.id)?.runs.length, 0)
+  assert.match(looks(new Ties(dir, w.now()), s, now + 13 * HOUR + 10)!, /You last looked into it early in the morning/)
+  s.events = [{ at: now + 6 * HOUR, text: 'Walked to the fish trap' }]; const other = new Ties(dir, w.now()); assert.equal(looks(other, s, now + 13 * HOUR), undefined); assert(other.byId(b.id)?.guess); assert.equal(other.byId(b.id)?.runs.length, 0)
   assert.equal(looks(other, s, now + 26 * HOUR), 'You do not know how it stands with your fish trap.'); assert.equal(JSON.parse(readFileSync(join(dir, 'ties.json'), 'utf8')).v, 1)
 })
 
@@ -217,7 +217,7 @@ test('over random lives no sentence says something that he did not see', t => {
   const dice = (n: number) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return (seed >> 8) % n }
   for (let one = 0; one < 40; one++) {
     const dir = mkdtempSync(join(tmpdir(), 'ai-ties-')); t.after(() => rmSync(dir, { recursive: true, force: true }))
-    s.built = []; s.heaps = []; s.fires = []; s.events = []; s.carry = {}; let ties = new Ties(dir), now = start + dice(24) * HOUR, spots: { x: number; z: number; id: string }[] = []
+    s.built = []; s.heaps = []; s.fires = []; s.events = []; s.carry = {}; let now = start + dice(24) * HOUR, ties = new Ties(dir, now), spots: { x: number; z: number; id: string }[] = []
     /** What he truly knows: when he last saw each thing, and when he made it. */
     const seen = new Map<string, number>(), name = new Map<string, string>()
     const near = (id: string) => { const b = s.built.find(b => b.id === id); return !!b && Math.hypot(b.x - s.x, b.z - s.z) < 3 }
@@ -226,7 +226,7 @@ test('over random lives no sentence says something that he did not see', t => {
     for (let i = 0; i < 120; i++) {
       now += dice(5) * HOUR + dice(60) * MINUTE; const at = spots[dice(6)] ?? { x: AWAY[0], z: AWAY[1], id: '' }, b = s.built[dice(9)]
       if (b && !near(b.id)) dice(6) ? fish(s, b, dice(3), dice(2) * 0.9) : dice(3) || (s.built = s.built.filter(o => o !== b)) // what comes and goes without him
-      if (!dice(8)) { save(join(dir, 'other.json'), {}); ties = new Ties(dir) }
+      if (!dice(8)) { save(join(dir, 'other.json'), {}); ties = new Ties(dir, now) }
       if (dice(2)) { to(s, at.x + 1, at.z); ties.walked(s, now, 12) }
       ties.named(s, dice(2) ? 'the fish trap and the box' : 'the drying rack and the table', now); for (const o of ties.all) if (!name.has(o.id)) name.set(o.id, o.name)
       let ended = ''; const hurts = dice(3) ? undefined : { key: 'food' as const, step: 4 as const, pulse: i }; ties.looks(s, now); const says = ties.says(s, now, hurts)
