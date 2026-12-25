@@ -10,6 +10,7 @@ import { didFail, FAILED, type Item, type Then } from '../shared/state.ts'
 import { NO_STRENGTH, tooWeak } from './death.ts'
 import type { Body } from './making.ts'
 import { goes, howFar, runsOn, sideOf } from './sights.ts'
+import { called } from '../shared/names.ts'
 import { wishesFire, type Try } from './trying.ts'
 
 const REACH = 1.5
@@ -112,7 +113,7 @@ export class Playing {
   #things(t: Try, many: boolean): Thing[] | undefined {
     const s = this.#s, have = this.#g.have(), out: Thing[] = [], held = s.items.find(i => i.id === s.holding)
     for (const name of t.things) {
-      const n = name.toLowerCase().trim(), only = n.replace(/^(the|my|an?|one|\d+) /, ''), item = s.items.find(i => !out.some(o => o.item === i) && (only === i.name || (!parse(n) && (n.endsWith(i.name) || i.name.endsWith(` ${only}`)))) && (s.holding === i.id || this.#near(i) < REACH))
+      const n = name.toLowerCase().trim(), only = n.replace(/^(the|my|an?|one|\d+) /, ''), here = s.items.filter(i => !out.some(o => o.item === i) && (s.holding === i.id || this.#near(i) < REACH)), item = here.find(i => only === i.name || (!parse(n) && n.endsWith(i.name))) ?? called(here, only, i => (s.holding === i.id ? 0 : this.#near(i)))
       if (item) { out.push({ what: item.name, n: 1, item }); continue }
       if (/^(paws?|hands?|mouth|breath)$/.test(only)) continue
       const p = parse(name) ?? groupIn(name, k => have[k])
