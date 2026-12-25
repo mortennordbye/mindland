@@ -2,10 +2,11 @@ import { JOY } from '../shared/drive.ts'
 import { waterNear, type Pt } from '../shared/land.ts'
 import { HOUR } from '../shared/clock.ts'
 import { ACTIONS, actOf, fuelOf, list, plainOf, stuff, stuffIn, type Action, type Have } from '../shared/craft.ts'
-import { distanceTo, fits, placeFor, treeNear, type Built } from '../shared/made.ts'
+import { vesselOf, distanceTo, fits, placeFor, treeNear, type Built } from '../shared/made.ts'
 import { does, doesOf, gripWords, holds, isOwn, joins, kilosOf, lookWords, madeWords, partsIn, plainName, theOwn, useOf, wished, type Used } from '../shared/own.ts'
 import { isLight, rainAt, sunAt, wind } from '../shared/seasons.ts'
 import type { State, Then } from '../shared/state.ts'
+import { spilled } from '../shared/store.ts'
 import { stoodHere, stoodThere } from './begun.ts'
 import { Inventions } from './inventions.ts'
 import type { Body } from './making.ts'
@@ -142,7 +143,7 @@ export class Owns {
     if (!to) return this.#h.fail(act, 'There is no flat, free ground for it here.')
     this.#h.use(more)
     if (b.held && !to.held) s.holding = null
-    if (other) { s.built = s.built.filter(o => o !== other); if (s.holding === other.id) s.holding = null }
+    if (other) { s.built = s.built.filter(o => o !== other); s.heaps = spilled(s.heaps, other.id); if (s.holding === other.id) s.holding = null }
     if (!to.held) this.#h.body.face([to.x, to.z])
     this.#h.do(act, 0.35, { own: to, event: `Changed ${theOwn(b.name)}`, skill: 'crafting', much: 0.03 })
     const put = other ? theOwn(other.name) : list(Object.entries(more).map(([k, n]) => (n === 1 ? `the ${stuff(k).one}` : `the ${plainOf(k)}`))), says = `You put ${put} on ${theOwn(b.name)}. ${gripWords(ok.grip)}${b.held && !to.held ? ' It is too large for your paws now, and it stands in front of you.' : ''}${name !== b.name ? ` For you it is "${name}" now.` : ''}`
@@ -166,7 +167,7 @@ export class Owns {
 
   // ---- the end of it
 
-  #gone(b: Built) { const s = this.#s; s.built = s.built.filter(o => o.id !== b.id); if (s.holding === b.id) s.holding = null }
+  #gone(b: Built) { const s = this.#s; s.built = s.built.filter(o => o.id !== b.id); s.heaps = spilled(s.heaps, b.id); if (s.holding === b.id) s.holding = null }
   /** true: it came to pieces. */
   #worn(b: Built, much: number): boolean {
     const s = this.#s, now = s.built.find(o => o.id === b.id)
@@ -180,7 +181,7 @@ export class Owns {
     const s = this.#s, [x, z] = b.held ? [s.x, s.z] : [b.x, b.z], has = Object.fromEntries(Object.entries(partsIn(b)).flatMap(([k, n]) => { const left = stuff(k).hard ? n : Math.floor(n * (1 - 0.6 * b.wear)); return left && k !== 'clay' ? [[k, { n: left, old: 0, wet: 0 }]] : [] }))
     stoodThere(s, b, this.#now)
     this.#gone(b)
-    const loose = s.heaps.filter(o => !o.in), heap = loose.find(o => Math.hypot(o.x - x, o.z - z) < 1.6)
+    const loose = s.heaps.filter(o => !o.in && !vesselOf(o)), heap = loose.find(o => Math.hypot(o.x - x, o.z - z) < 1.6)
     if (!Object.keys(has).length || (!heap && loose.length >= HEAPS)) return
     if (heap) { const all = { ...heap.has }; for (const [k, o] of Object.entries(has)) { const was = all[k]; all[k] = was ? { ...was, n: was.n + o.n } : o } s.heaps = s.heaps.map(o => (o === heap ? { ...o, has: all } : o)) } else s.heaps = [...s.heaps, { id: `h${++s.made}`, x, z, has }]
   }

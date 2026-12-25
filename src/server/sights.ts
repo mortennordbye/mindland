@@ -1,11 +1,11 @@
 /** What he sees when he looks at something that is no thing and no animal: the water, the sky, the ground, a tree, or a place that he knows. Facts of this moment. */
-import { treesNear, waterNear, type Place, type Pt } from '../shared/land.ts'
+import { bareFoot, treesNear, waterNear, type Place, type Pt } from '../shared/land.ts'
 import { DAY } from '../shared/clock.ts'
 import { WET } from '../shared/landmarks.ts'
 import { flowAt } from '../shared/play.ts'
 import type { Way } from '../shared/bank.ts'
 import { groupIn, list, plainOf, stuff, stuffIn } from '../shared/craft.ts'
-import { amountAt, beforeSeason, inSeason, MATERIALS, sourcesNear } from '../shared/nature.ts'
+import { amountAt, beforeSeason, HANGS, inSeason, MATERIALS, sourcesNear } from '../shared/nature.ts'
 import { bankAlong, bankHere, from, knownAlong, knownPlaces, knownSource, knownSources, knownWater, KNOWS, RUNS, standAt } from '../shared/seen.ts'
 import { isLight, mist, moonLight, rainAt, snowfall, yearAt, type Since } from '../shared/seasons.ts'
 import type { Material } from '../shared/nature.ts'
@@ -44,7 +44,7 @@ const EARLY: Partial<Record<Material, (where: string) => string>> = { nuts: wher
 const LATE: typeof EARLY = { nuts: where => `No nuts are left on ${where}.` }
 /** It is not the time for it, and he is where it grows: then this is what he sees. Nothing: it is the time for it, or none of it grows here. r: so near to the spot it must be. */
 export function outOfSeason(s: State, now: number, what: Material, r = 7, at: Pt = [s.x, s.z]): string | undefined {
-  const all = sourcesNear(at, r).filter(o => o.what === what)
+  const all = sourcesNear(at, r).filter(o => o.what === what && !(HANGS.has(what) && bareFoot(...o.at))) // a tree that he cut down has no season
   if (!all.length || all.some(o => amountAt(o, {}, now, s))) return
   const early = beforeSeason(what, now, s)
   if (what === 'berries') return `${bareBushes(now, s)}${early ? ' The berries are not grown yet.' : ''}`

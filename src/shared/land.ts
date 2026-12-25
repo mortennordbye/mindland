@@ -6,6 +6,7 @@ import { KINDS, PIECE, STEP, terrain, WADE, WATER, type Cave, type Kind, type Ro
 import { solidsNear, storiesAhead } from './stories.ts'
 import { outcropsIn } from './outcrops.ts'
 import { grows } from './grow.ts'
+import { solidOf, standsNow, Woods, type Felled } from './felled.ts'
 
 export { WADE, WATER, type Cave, type Rock, type Tree }
 export type Pt = [x: number, z: number]
@@ -18,13 +19,18 @@ export type Place = { name: string; at: Pt; stand: Pt; surface?: number; high?: 
 type Over = { high(x: number, z: number): number; water(x: number, z: number): number; feet?(x: number, z: number): number } // feet: only in a picture. How much higher the stones and clods are there than the ground that all calculate with
 const NONE: Over = { high: () => 0, water: () => 0 }
 let over = NONE, made = false
+/** The trees that he cut down. */
+const ALL = new Woods([])
+let woods = ALL, said: readonly Felled[] | undefined
+/** What he changed is part of what anybody asks for now. */
+const changed = () => over !== NONE || woods !== ALL
 /** From now on this is what he changed. undefined: nothing. */
 export function putOver(o?: Over, only?: Over): void { // only: take this one away, and leave another one
   if ((over === NONE && !o) || (only && only !== over)) return
   over = o ?? NONE; changedWays = new WeakMap(); of = null
 }
 /** The land as the seed made it, for all that is chosen once and must stay: the landmarks, and where the animals live. */
-export function asMade<T>(f: () => T): T { if (made || over === NONE) return f(); made = true; try { return f() } finally { made = false } }
+export function asMade<T>(f: () => T): T { if (made || !changed()) return f(); made = true; try { return f() } finally { made = false } }
 /** How high the water stands at a point, when it is in the water there. */
 export const water = (x: number, z: number): number => WATER + (made ? 0 : over.water(x, z))
 /** Is there water at this point? */
@@ -42,7 +48,15 @@ export const ground = (x: number, z: number): number => terrain().ground(x, z) +
 export const height = (x: number, z: number): number => ground(x, z) + (made ? 0 : over.feet?.(x, z) ?? 0)
 /** How steep the ground is: metres up for each metre. */
 export const steep = (x: number, z: number) => { const a = ground(x + 0.3, z) - ground(x - 0.3, z), b = ground(x, z + 0.3) - ground(x, z - 0.3); return Math.sqrt(a * a + b * b) / 0.6 }
-export const treesNear = (x: number, z: number, r: number): Tree[] => terrain().treesNear(x, z, r)
+export const treesNear = (x: number, z: number, r: number): Tree[] => { const all = terrain().treesNear(x, z, r); return made || woods === ALL ? all : standing(all) }
+/** The same trees without the ones that he cut down, and with the young ones as large as they are now. */
+export const standing = (all: readonly Tree[]): Tree[] => all.flatMap(t => standsNow(t, woods.at(t)) ?? [])
+/** Is this the foot of a tree that he cut down? Nothing hangs there any more. */
+export const bareFoot = (x: number, z: number): boolean => !made && woods.list.some(f => Math.hypot(f.x - x, f.z - z) < 1.7)
+/** Another value each time that other trees stand. */
+export const woodsNow = (): Woods => woods
+/** What he did to the tree at this place. undefined: it stands as the land made it. */
+export const felledAt = (t: { x: number; z: number }): Felled | undefined => (made ? undefined : woods.at(t))
 export const rocksNear = (x: number, z: number, r: number): Rock[] => terrain().rocksNear(x, z, r)
 /** Numbers that are the same in every window. */
 export function numbers(seed: number) { const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647; return { rnd, rr: (a: number, b: number) => a + (b - a) * rnd() } }
@@ -155,7 +169,7 @@ class Ways implements Grid {
   /** Trees and rocks of a piece by squares of 4 m, so that a point looks only at what is near it. */
   #things = keeper<Things>(KEEP, (i, j) => {
     const x0 = i * PIECE, z0 = j * PIECE, squares: Things['squares'] = Array.from({ length: Q * Q }, () => []), all: { x: number; z: number; r: number }[] = []
-    for (const p of this.#t.piecesNear(x0 + PIECE / 2, z0 + PIECE / 2, PIECE / 2 + 3)) { for (const t of p.trees) all.push({ x: t.x, z: t.z, r: t.trunk }); for (const o of p.rocks) all.push(o) }
+    for (const p of this.#t.piecesNear(x0 + PIECE / 2, z0 + PIECE / 2, PIECE / 2 + 3)) { for (const t of p.trees) all.push({ x: t.x, z: t.z, r: this.#own ? solidOf(t, woods.at(t)) : t.trunk }); for (const o of p.rocks) all.push(o) }
     if (this.#old) all.push(...solidsNear(i, j)) // the places with a story
     if (this.#raw) all.push(...outcropsIn(i, j)) // the large stones of a vein, only with "matter"
     for (const o of all) for (let b = Math.max(0, Math.floor((o.z - o.r - z0) / SQUARE)); b <= Math.min(Q - 1, Math.floor((o.z + o.r - z0) / SQUARE)); b++) for (let a = Math.max(0, Math.floor((o.x - o.r - x0) / SQUARE)); a <= Math.min(Q - 1, Math.floor((o.x + o.r - x0) / SQUARE)); a++) squares[b * Q + a]!.push(o)
@@ -168,6 +182,8 @@ class Ways implements Grid {
   #ground = (x: number, z: number) => (this.#own ? this.#t.ground(x, z) + over.high(x, z) : this.#t.ground(x, z))
   /** The ground of this piece is another one now. */
   forget(i: number, j: number) { this.nav.forget(i, j); for (const d of [this.#right, this.#down]) d.forget(i, j); this.#right.forget(i - 1, j); this.#down.forget(i, j - 1) }
+  /** A tree came down in it, or grew. */
+  forgetTrees(i: number, j: number) { this.#things.forget(i, j); this.forget(i, j) }
   /** The heights of a piece in millimetres, at each point. */
   #heights(i: number, j: number): ArrayLike<number> {
     const h = this.#t.piece(i, j).heights
@@ -222,16 +238,30 @@ function ways(): Ways {
   if (made) return bare(t)
   if (t === of && raw === was) return last!
   of = t; was = raw
-  return last = over === NONE ? bare(t) : changedNow(t).ways
+  return last = !changed() ? bare(t) : changedNow(t).ways
 }
 /** Where he can walk on the bare land. After a change of the ground it is another object, because all ways that were found before are kept with the old one. */
-export const land = (): Grid => (made || over === NONE ? ways() : changedNow(terrain()).grid)
+export const land = (): Grid => (made || !changed() ? ways() : changedNow(terrain()).grid)
 /** He changed the ground in this circle, or the water there stands higher or lower: only these pieces are looked at again. */
 export function groundIsNew(x: number, z: number, r: number): void {
   if (over === NONE) return
   const w = changedNow(terrain()), d = r + 0.8 // the slope of a point comes from what is beside it
   for (let j = Math.floor((z - d) / PIECE); j <= Math.floor((z + d) / PIECE); j++) for (let i = Math.floor((x - d) / PIECE); i <= Math.floor((x + d) / PIECE); i++) w.ways.forget(i, j)
   w.grid = gridOf(w.ways)
+}
+/** The trees that he cut down, as they are at the moment that is shown. It gives back where something is another way now. The same list again costs nothing. */
+export function putFelled(list?: readonly Felled[]): { x: number; z: number }[] {
+  if (list === said) return []
+  said = list
+  const was = woods, now = list?.length ? new Woods(list) : ALL, other = now.other(was)
+  if (!other.length) return other
+  woods = now.list.length ? now : ALL
+  of = null
+  if (!changed()) { changedWays = new WeakMap(); return other }
+  const w = changedNow(terrain()), D = 3.5 // a piece also knows the trees that stand a little beside it
+  for (const p of other) for (let j = Math.floor((p.z - D) / PIECE); j <= Math.floor((p.z + D) / PIECE); j++) for (let i = Math.floor((p.x - D) / PIECE); i <= Math.floor((p.x + D) / PIECE); i++) w.ways.forgetTrees(i, j)
+  w.grid = gridOf(w.ways)
+  return other
 }
 export const blocked = (x: number, z: number): boolean => ways().blocked(x, z)
 const first = new WeakMap<Terrain, Ways>()

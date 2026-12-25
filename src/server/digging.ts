@@ -61,6 +61,8 @@ export class Digging {
   #stands(x: number, z: number): string | undefined {
     const s = this.#s, d = (o: { x: number; z: number }) => Math.hypot(o.x - x, o.z - z)
     if (treesNear(x, z, 3).some(t => d(t) < t.trunk + 0.7)) return 'The roots of a tree go all through the ground here. Your paws do not get between them.'
+    const stump = s.woods?.find(f => f.down !== undefined && d(f) < 1)
+    if (stump) return 'The stump and the roots of the old tree sit tight in the ground here. Your paws do not get between them.'
     if (rocksNear(x, z, 5).some(r => d(r) < r.r + 0.4)) return 'Under the grass there is only rock here. Your paws find no end of it.'
     if (inCave(x, z)) return 'The floor of the cave is rock. Your paws find no earth in it.'
     if (oldNear(x, z, 4).some(o => Math.hypot(o.at[0] - x, o.at[1] - z) < 1 || o.solids.some(p => d(p) < p.r + 0.5))) return 'What stands here has stood on this ground for a long time. It would fall.'
@@ -214,7 +216,7 @@ export class Digging {
     }
     if (!best || most < LEAST) return why || 'The ground here does not let itself be dug.'
     const j = best as Job, { n: can } = this.#work(j, how === 'lay' ? (j.r ? 1e4 : n) : 1e5, true)
-    if (can < (small ? 6 : 3)) return how === 'close' ? 'There is no hole here that you dug.' : how === 'flat' ? 'The ground is flat here already.' : how === 'lay' ? 'Something lies on all of the ground here already.' : how === 'path' ? 'The ground is bare here already, and your feet find the way.' : 'The earth slides back as soon as you take it away.'
+    if (can < (small ? 6 : 3)) return how === 'close' ? (s.built.some(b => b.what === 'cold pit' && !b.held && Math.hypot(b.x - j.x, b.z - j.z) < 2.5) ? 'The lid of the cold pit lies on the hole.' : 'There is no hole here that you dug.') : how === 'flat' ? 'The ground is flat here already.' : how === 'lay' ? 'Something lies on all of the ground here already.' : how === 'path' ? 'The ground is bare here already, and your feet find the way.' : 'The earth slides back as soon as you take it away.'
     if (how === 'dam') { // the water shall not stand in what he built
       const [ux, uz] = this.#up(j)
       if (s.built.some(b => !b.held && b.what !== 'fish trap' && (b.x - j.x) * ux + (b.z - j.z) * uz > 0 && Math.hypot(b.x - j.x, b.z - j.z) < 12 && ground(b.x, b.z) < WATER + HOLDS + 0.05)) return 'What you built up the stream stands very low. The water would come into it.'
@@ -327,6 +329,9 @@ export class Digging {
     this.#p.body.changed()
     return `You take the ${plainOf(key)} up from the ground. They lie beside you now, and where they were the earth is bare.`
   }
+
+  /** The hole beside him that he dug: its middle, how wide it is and how deep it is now. For a lid: stores.ts. */
+  hole(): { x: number; z: number; r: number; deep: number } | undefined { const j = this.#earth.jobs.filter(j => j.how === 'hole' && j.name !== SMALL && this.#far(j) < NEAR).sort((a, b) => this.#far(a) - this.#far(b))[0]; return j && { x: j.x, z: j.z, r: j.r, deep: -this.#earth.high(j.x, j.z) } }
 
   // ---- in words
 

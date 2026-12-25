@@ -12,7 +12,7 @@ import { join } from 'node:path'
 import { Purse, sizeOf } from '../src/server/cost.ts'
 import { Journal } from '../src/server/journal.ts'
 import { Memory } from '../src/server/memory.ts'
-import { Mind, type Client } from '../src/server/mind.ts'
+import { ALL_TOOLS, FACTS, Mind, type Client } from '../src/server/mind.ts'
 import { World } from '../src/server/world.ts'
 import { DAY, until } from '../src/shared/clock.ts'
 import { POLICIES, scripted } from './minds.ts'
@@ -22,12 +22,20 @@ import { Virtual } from './virtual.ts'
 
 // This file also runs inside the old program, so it asks only for what that has too.
 export const LIVES = ['walker', 'homebody', 'tinkerer'] as const
-const DAYS = 2, SEED_ = 420, root = join(import.meta.dirname, '..'), GOLDEN = join(root, 'test', 'golden.json')
+const MODEL = 'claude-haiku-5-5', DAYS = 2, SEED_ = 420, root = join(import.meta.dirname, '..'), GOLDEN = join(root, 'test', 'golden.json')
 /** requests: twelve letters of the hash of each one, in a row. files: each file of his folder at the end. */
 export type Tape = { requests: string[]; files: Record<string, string> }
 const hash = (t: string) => createHash('sha256').update(t).digest('hex').slice(0, 12)
 /** What may differ between two versions: the number of the form of his files, and a mark in the log that tells if his body began something. Nothing else. */
 export const evened = (file: string, text: string) => (file === 'world.json' ? text.replace(/"version":\d+/, '"version":0') : file === 'journal.jsonl' ? text.replace(/,"begun":(true|false)/g, '') : text)
+
+/** What everybody in this land knows of now and did not know in the version that the hashes are of. It goes with each request, so it is taken out before the hash and before the count of the letters. All the rest must be the same. */
+export const SINCE = ['Food hung on a rack of sticks, or a line under a roof, dries by itself in sun and wind.']
+/** The request as it was before these sentences. */
+export const before = <T>(p: T): T => JSON.parse(SINCE.reduce((t, line) => t.replaceAll(` ${JSON.stringify(line).slice(1, -1)}`, ''), JSON.stringify(p))) as T
+
+/** The conversation on disk has the first text in it, and a hash of the model, the tools and what he knows. */
+const talkBefore = (text: string): string => { const t = JSON.parse(text) as { key: string }, key = (facts: string) => createHash('sha256').update(JSON.stringify([MODEL, ALL_TOOLS, facts])).digest('hex'); return JSON.stringify(before({ ...t, key: t.key === key(FACTS) ? key(before({ FACTS }).FACTS) : t.key })) }
 
 function chanceOf(seed: number): () => number {
   let a = seed >>> 0
@@ -42,12 +50,12 @@ export async function tape(name: (typeof LIVES)[number], life: number): Promise<
     world.save = () => {}
     let fault: unknown
     const mind = scripted(() => world, POLICIES[name](), chanceOf(SEED_ * 1000 + life + 500)), purse = new Purse(dir, 1e6, clock.now), journal = new Journal(dir)
-    const client: Client = { messages: { async create(p) { requests.push(hash(JSON.stringify(p))); try { const m = await mind.messages.create(p); return { ...m, usage: { ...m.usage, input_tokens: sizeOf(p) } } } catch (e) { fault ??= e; throw e } } } }
-    void new Mind({ world, client, purse, see: async () => Buffer.from('no picture'), model: 'claude-haiku-5-5', gap: 120_000, memory: new Memory(dir), journal }).live().catch(e => { fault ??= e })
+    const client: Client = { messages: { async create(now) { const p = before(now); requests.push(hash(JSON.stringify(p))); try { const m = await mind.messages.create(p); return { ...m, usage: { ...m.usage, input_tokens: sizeOf(p) } } } catch (e) { fault ??= e; throw e } } } }
+    void new Mind({ world, client, purse, see: async () => Buffer.from('no picture'), model: MODEL, gap: 120_000, memory: new Memory(dir), journal }).live().catch(e => { fault ??= e })
     await clock.run(start + DAYS * DAY, () => !!fault || !!world.state.died)
     world.stop(); World.prototype.save.call(world)
     if (fault) throw fault
-    return { requests, files: Object.fromEntries((readdirSync(dir, { recursive: true }) as string[]).filter(f => statSync(join(dir, f)).isFile()).sort().map(f => [f, hash(evened(f, readFileSync(join(dir, f), 'latin1')))])) }
+    return { requests, files: Object.fromEntries((readdirSync(dir, { recursive: true }) as string[]).filter(f => statSync(join(dir, f)).isFile()).sort().map(f => [f, hash(evened(f, f === 'talk.json' && SINCE.some(line => FACTS.includes(line)) ? talkBefore(readFileSync(join(dir, f), 'utf8')) : readFileSync(join(dir, f), 'latin1')))])) }
   } finally {
     Math.random = real.random; process.threadCpuUsage = real.cpu; rmSync(dir, { recursive: true, force: true })
     if (real.seed === undefined) delete process.env.SEED; else process.env.SEED = real.seed

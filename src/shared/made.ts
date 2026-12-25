@@ -17,10 +17,12 @@ export const MOST_BUILT = 70
  * work: his hours that it takes in all, left: what is left of them. wear: 0 to 1. A part has the place of its whole home, the home (site) and its side. home: his name for the whole home, on one of its parts. water: in a stone basin, 0 to 1. how: the act that put an own thing together, see own.ts.
  */
 export type Built = { id: string; what: DesignName; name: string; words?: string; x: number; z: number; turn: number; craft: number; at: number; held?: true; mix: Mix; work: number; left: number; wear: number; site?: string; side?: Side; home?: string; water?: number; how?: Action }
-export type Batch = { n: number; old: number; wet: number } // old: 0 fresh, 1 bad. wet: 0 to 1
+export type Batch = { n: number; old: number; wet: number; air?: number } // old: 0 fresh, 1 bad. wet: 0 to 1. air: food on a rack or a line, 0 fresh, 1 hard and dry
 export type Goods = Record<string, Batch>
-/** What lies somewhere: on the ground, or in or on a thing that keeps it. */
-export type Heap = { id: string; x: number; z: number; in?: string; has: Goods }
+/** What lies somewhere: on the ground, or in or on a thing that keeps it (in). into: the basket or pot of this heap stands there, and all the rest of the heap is in it. */
+export type Heap = { id: string; x: number; z: number; in?: string; into?: string; has: Goods }
+/** The basket or pot that stands there. When it is taken away, what was in it is a heap on the ground. */
+export const vesselOf = (h: Pick<Heap, 'in' | 'into'> & Partial<Heap>) => (!h.in && h.into && h.has?.[h.into] ? h.into : undefined)
 /** A place where a fire burned. until: when it has eaten its wood. After that the ash is warm for some time. */
 export type Fire = { id: string; x: number; z: number; until: number; coal?: number } // coal: pieces of charcoal that lie in it
 /** What this file needs to know of the world. */
@@ -95,7 +97,7 @@ export function boxes(b: Built): Box[] {
     case 'post': return [[...cornerOf(b.side), 0.2, 0.2]]
     case 'wall': return b.side === 'back' ? [[0, -HV, 2 * HU, 0.14]] : b.side === 'front' ? [[-1.375, HV, 0.85, 0.14], [0.875, HV, 1.85, 0.14]] : [[b.side === 'left' ? -HU : HU, 0, 0.14, 2 * HV]]
     case 'frame': return [[-0.92, 0.32, 0.1, 0.1], [0.92, 0.32, 0.1, 0.1], [0, -0.92, 2.1, 0.3]]
-    case 'floor': case 'beams': case 'roof': case 'cover': case 'door': case 'steps': case 'bed of leaves': case 'fish trap': return []
+    case 'floor': case 'beams': case 'roof': case 'cover': case 'door': case 'steps': case 'bed of leaves': case 'fish trap': case 'line': case 'cold pit': return []
     case 'own': return inTheWay(b) ? [[0, 0, D.w, D.d]] : []
     default: return [[0, 0, D.w, D.d]]
   }
@@ -103,9 +105,11 @@ export function boxes(b: Built): Box[] {
 const away = (b: Built, x: number, z: number) => { const [u, v] = local(b, x, z); let best = Infinity; for (const [a, c, w, d] of boxes(b)) best = Math.min(best, Math.hypot(Math.max(0, Math.abs(u - a) - w / 2), Math.max(0, Math.abs(v - c) - d / 2))); return best }
 /** Metres from the edge of a thing, or of the home that a part belongs to. */
 export function distanceTo(b: Built, x: number, z: number): number {
-  const D = design(b.what), [u, v] = local(b, x, z)
-  return b.site ? Math.hypot(Math.max(0, Math.abs(u) - (D.part === 'house' ? HU : LOW.u)), Math.max(0, Math.abs(v) - (D.part === 'house' ? HV : 1))) : Math.hypot(Math.max(0, Math.abs(u) - D.w / 2), Math.max(0, Math.abs(v) - D.d / 2))
+  const [w, d] = halfOf(b), [u, v] = local(b, x, z)
+  return Math.hypot(Math.max(0, Math.abs(u) - w), Math.max(0, Math.abs(v) - d))
 }
+/** Half of the ground that it covers, to its side and to its front. A part of a home covers all of the home. */
+export function halfOf(b: Built): [number, number] { const D = design(b.what); return b.site ? (D.part === 'house' ? [HU, HV] : [LOW.u, 1]) : [D.w / 2, D.d / 2] }
 
 // ---- the bridge: a low arch over a stream
 
@@ -228,7 +232,7 @@ export function placesOf(s: Mine): Place[] {
   }
   for (const b of s.built) if (!b.site && !b.held) { const D = design(b.what); out.push({ name: b.name, at: [b.x, b.z], stand: standOf(b), ...(D.surface && b.left <= 0 && { surface: D.surface }) }) }
   for (const f of s.fires) out.push({ name: 'fire', at: [f.x, f.z], stand: fireStand(f, s.built) })
-  for (const h of s.heaps) if (!h.in) out.push({ name: 'heap', at: [h.x, h.z], stand: [h.x, h.z] })
+  for (const h of s.heaps) if (!h.in) out.push({ name: vesselOf(h) ?? 'heap', at: [h.x, h.z], stand: [h.x, h.z] })
   return out
 }
 const fireStand = (f: Fire, built: Built[]): Pt => { const g = walkable(built); for (let i = 0; i < 12; i++) { const a = 0.6 + i * 0.52, p: Pt = [f.x + Math.sin(a) * 0.95, f.z + Math.cos(a) * 0.95]; if (!g.blocked(...p)) return p } return [f.x, f.z] }

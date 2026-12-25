@@ -6,6 +6,7 @@ import { BIRDS, birdAt, FISH, fishAt, jumpOf, JUMP } from '../shared/animals.ts'
 import type { Action } from '../shared/craft.ts'
 import { height } from '../shared/land.ts'
 import { homeAt, onDeck, partOf, standing } from '../shared/made.ts'
+import { FALLS } from '../shared/felled.ts'
 import { noises } from '../shared/play.ts'
 import { airOf, SENSES } from '../shared/senses.ts'
 import { poseAt, type State } from '../shared/state.ts'
@@ -112,6 +113,8 @@ export class Sounds {
   }
 
   /** A short noise. */
+  /** When the last tree fell that he heard. */
+  #fell = 0
   #puff(at: number, long: number, freq: number, loud: number, type: BiquadFilterType = 'bandpass', q = 1, to: AudioNode = this.#out) {
     const s = this.#c.createBufferSource(), f = this.#c.createBiquadFilter(), g = this.#c.createGain()
     s.buffer = this.#white; f.type = type; f.frequency.value = freq; f.Q.value = q
@@ -170,7 +173,7 @@ export class Sounds {
       if (runs && is > 0.03) for (const [call, seconds] of h?.calls ?? []) if (Math.random() < dt / seconds * (call === 'crackle' || call === 'drop' ? 0.3 + is : 1)) this.#call(call, is)
     }
     for (const [bed, is] of Object.entries(beds) as [Bed, number][]) this.#beds[bed].gain.setTargetAtTime(is < 0.003 ? 0 : is * LOUD[bed], t, 0.08)
-    if (!runs) return
+    if (!runs) { this.#fell = 0; return }
     const p = poseAt(s, now), near = Math.max(0, 1 - Math.hypot(p.x - ear.x, p.z - ear.z, Math.max(0, ear.high - 1)) / 14)
     this.#body(s, p, near, t)
     for (const n of noises(s.play, now - went, now)) {
@@ -178,6 +181,16 @@ export class Sounds {
       if (k <= 0) continue
       if (n.what === 'splash') { this.#call('plop', k); this.#puff(t + 0.03, 0.16, 1100, 0.3 * k, 'bandpass', 0.8, this.#far) }
       else for (let i = 0; i < (n.what === 'clatter' ? 9 : 1); i++) this.#puff(t + 0.01 + i * between(0.06, 0.12), 0.05, between(380, 900), 0.35 * k * (1 - i / 14), 'bandpass', 4, this.#far)
+    }
+    // A tree that he cut comes down: it cracks, the crown rushes through the air, and it hits the ground.
+    for (const f of s.woods ?? []) if (f.down && f.down > this.#fell && now > f.down && now - f.down < 2500) {
+      this.#fell = f.down
+      const k = Math.max(0, 1 - Math.hypot(f.x - ear.x, f.z - ear.z) / 60)
+      if (k <= 0) continue
+      for (let i = 0; i < 9; i++) this.#puff(t + 0.02 + i * 0.16 * (1 - i * 0.03), between(0.02, 0.06), between(500, 1500), k * between(0.35, 0.8), 'bandpass', 3, this.#far)
+      this.#puff(t + FALLS * 0.45, FALLS * 0.6, 1500, 0.35 * k, 'bandpass', 0.6, this.#far)
+      this.#puff(t + FALLS, 0.6, 110, 1.4 * k, 'lowpass', 1, this.#far); this.#puff(t + FALLS + 0.02, 0.9, 900, 0.5 * k, 'bandpass', 0.6, this.#far)
+      for (let i = 0; i < 8; i++) this.#puff(t + FALLS + 0.1 + i * between(0.05, 0.12), 0.04, between(900, 2600), 0.3 * k * (1 - i / 10), 'bandpass', 3, this.#far)
     }
     // Birds that sit near, all day long.
     if (Math.random() < dt / 4) { const i = Math.floor(Math.random() * BIRDS.length), b = birdAt(s, i, now), d = b?.perch ? Math.hypot(b.x - ear.x, b.z - ear.z) : 99; if (d < 22) this.#bird(BIRDS[i]!, 0.07 * (1 - d / 24)) }

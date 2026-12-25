@@ -17,6 +17,7 @@ import { Grave } from './grave.ts'
 import { HELD, HOLD, paws } from './paws.ts'
 import { Clothes } from './clothes.ts'
 import { WorkThings } from './workthings.ts'
+import { FellingView } from './felling.ts'
 import { GroundLive } from './ground-live.ts'
 import { SCALE, EYE_HEIGHT, upright, type Raccoon } from './raccoon.ts'
 
@@ -82,6 +83,7 @@ export class Scene {
   #dome: THREE.Mesh
   #center = new THREE.Vector3()
   #toSun = new THREE.Vector3(0, 1, 0)
+  #felling: FellingView
   #shadow = { frame: 0, key: '' }
 
   /** The ground that he changed. */
@@ -140,6 +142,7 @@ export class Scene {
     this.#wild = new Wildlife(this.scene, id => this.#item(id))
     this.#falling = new Falling(this.scene)
     this.#wonders = new Wonders(this.scene, garden.made.materials)
+    this.#felling = new FellingView(garden); this.scene.add(this.#felling.root)
     this.#work = new WorkThings(garden.made.materials); this.scene.add(this.#work.root)
     this.#play = new Playthings(this.scene, () => garden.made.materials, () => garden.surface)
     this.#flies = this.#many(new THREE.SphereGeometry(0.013, 6, 5), new THREE.MeshBasicMaterial({ color: 0xffd860 }), Array.from({ length: 60 }, () => ({ p: [this.#rr(-9, 9), this.#rr(0.4, 2.4), this.#rr(-9, 6)], s: [1, 1, 1] })), false)
@@ -247,6 +250,7 @@ export class Scene {
     this.#light(now, s)
     const t = (now / 1000) % 100000
     const a = s.activity, eating = a.kind === 'eat'
+    if (this.#felling.update(s, now)) this.#falling.again()
     this.#garden.update(t, camera, all)
     this.ground.update(s, now, camera, all)
     this.#meal.visible = a.kind === 'eat' && !a.dish
@@ -304,7 +308,7 @@ export class Scene {
     })
     for (const [id, o] of this.#items) if (!s.items.some(i => i.id === id)) { o.removeFromParent(); this.#items.delete(id); if (!isFruit(id)) o.traverse(m => { if (m instanceof THREE.Mesh) m.geometry.dispose() }) }
     // Trees stand still: a new shadow map only when the sun or the body moves, and then not in each frame.
-    const p = this.raccoon.root.position, key = `${this.raccoon.job ? Math.floor(t * 8) : ''}${p.x.toFixed(2)},${p.z.toFixed(2)},${a.kind},${s.holding},${this.#garden.made.changed},${this.#garden.made.hearth.changed},${this.#wonders.changed},${this.#play.changed},${this.#garden.sources.changed},${this.#garden.old.changed},${this.#garden.deposits.changed},${this.#garden.land.all.size},${this.ground.changed}`
+    const p = this.raccoon.root.position, key = `${this.raccoon.job ? Math.floor(t * 8) : ''}${p.x.toFixed(2)},${p.z.toFixed(2)},${a.kind},${s.holding},${this.#garden.made.changed},${this.#garden.made.hearth.changed},${this.#wonders.changed},${this.#play.changed},${this.#garden.sources.changed},${this.#garden.old.changed},${this.#garden.deposits.changed},${this.#garden.land.all.size},${this.ground.changed},${this.#felling.changed}`
     this.#garden.shadows = key !== this.#shadow.key && this.#shadow.frame <= 0
     if (this.#garden.shadows) { this.#shadow = { key, frame: 5 }; this.#r.shadowMap.needsUpdate = true }
     this.#shadow.frame--

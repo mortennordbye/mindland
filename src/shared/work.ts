@@ -139,6 +139,14 @@ function hit(s: State, b: Built, { x, z, d = 0.3, turn }: Spot, t: number, tool:
   }
 }
 
+/** At the foot of a tree: he swings the axe from the side, low into the trunk, and after some blows he looks up along it. */
+function chop(s: State, { x, z, turn }: Spot, t: number): Doing {
+  const o = places(s.built, x, z, turn), q = t % 7.8, blow = q < 5.6 ? (q % 1.4) / 1.4 : 0, up = q < 5.6 ? soft(blow, 0.06, 0.62) * (1 - soft(blow, 0.68, 0.79)) : 0, look = q > 5.6 ? soft(q, 5.6, 6.2) * (1 - soft(q, 7.2, 7.8)) : 0
+  const R: V3 = [mix(-0.16, -0.36, up), mix(0.47, 0.8, up), mix(0.36, 0.12, up)], way = long([mix(0.42, -0.62, up), mix(-0.12, 0.75, up), mix(0.9, -0.05, up)]), L = along(R, way, -0.17)
+  const grip = (p: V3): Grip => ({ at: o.to(p), k: 1, close: 1, elbow: [0.9, -0.4, -0.3], palm: [-1, -0.1, 0] })
+  return { kind: 'hit', x, z, heading: turn, lean: mix(0.34, 0.08, up) - 0.1 * look, yaw: mix(0.24, -0.5, up), crouch: 0.05 * (1 - up), look: -0.1 + 0.6 * look, L: grip(L), R: grip(R), holds: { tool: { what: 'stone axe', at: o.to(along(R, way, -0.2)), way: o.way(way) } } }
+}
+
 // ---- digging
 
 const SPEAR = 1.26 // so long is it. Its point goes down into the water
@@ -301,7 +309,7 @@ function wayOf(b: Built, act: Action | undefined, mend: boolean, far: number): W
     case 'beams': case 'roof': return 'raise'
     case 'door': return 'tie'
     case 'fish trap': return 'weave'
-    case 'swing': case 'bird house': case 'lantern': case 'wind chime': return 'lap'
+    case 'line': case 'swing': case 'bird house': case 'lantern': case 'wind chime': return 'lap'
     case 'cover': case 'floor': case 'steps': case 'wall': return 'lay'
   }
   if (!act || mend) return b.what === 'garden bed' || b.what === 'latrine' ? 'dig' : 'lay'
@@ -347,7 +355,7 @@ const rim = (d: { x: number; z: number; edge: number }): Spot[] => Array.from({ 
 function find(s: State, a: Works): Place | undefined {
   const beds = s.built.filter(b => b.what === 'garden bed'), b = a.kind === 'work' || a.kind === 'apart' ? s.built.find(b => b.id === a.id) : a.kind === 'water' ? beds.filter(b => !b.held && b.left <= 0).sort((p, q) => distanceTo(p, s.x, s.z) - distanceTo(q, s.x, s.z))[0] : a.act === 'plant' && a.then.row !== undefined ? beds[Math.floor(Number(a.then.key ?? 0) / 3)] : undefined
   const fish = a.kind === 'try' && fishes(a)
-  const dug = a.kind === 'try' ? a.then.earth : undefined
+  const tree = a.kind === 'try' ? a.then.tree : undefined, dug = tree ? { ...tree, how: 'dig' as const } : a.kind === 'try' ? a.then.earth : undefined
   if (!fish && !dug && (!b || b.held || b.what === 'mailbox')) return
   const way = a.kind === 'water' ? 'pour' : a.kind === 'try' ? (dug?.how === 'lay' ? 'lay' : 'dig') : wayOf(b!, a.kind === 'work' ? a.act : undefined, a.kind === 'apart' || !!a.mend, done(b!))
   if (way === 'weave' || way === 'lap') return // small work, or what hangs: he sits down where he is and has the pieces in his lap
@@ -436,6 +444,7 @@ function tries(s: State, a: Extract<State['activity'], { kind: 'try' }>, t: numb
   const { act, then } = a, here: Spot = { x: s.x, z: s.z, turn: s.heading }
   if (then.dish || act === 'cook' || act === 'throw' || act === 'float' || act === 'roll' || act === 'blow' || then.event.startsWith('Tried out ')) return null
   if (fishes(a) && (then.skill || placeOf(s))) return s.carry.spear ? dig(s, here, t, 'spear') : scratch(s, here, t, true)
+  if (then.tree) return chop(s, here, t)
   if (then.earth?.how === 'lay') { const of = then.earth.of ?? 'stone', wait = Math.max(0, Math.ceil(then.earth.n * (1 - far)) - 1); return lay(s, here, t, of, wait, { at: [0, 0.03 + (HALF[of] ?? 0.03), 0.42], along: [1, 0, 0.1], lean: 1.1, crouch: 0.17 }) }
   if (act === 'dig' || then.earth) return s.carry['digging stick'] ? dig(s, here, t) : scratch(s, here, t)
   const undo = /^Took the (.+) apart/.exec(then.event)?.[1]

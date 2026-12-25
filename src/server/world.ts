@@ -12,7 +12,7 @@ import { bankAlong, bankHere, drankAt, freshSeen, from, isLandmark, knownPlaces,
 import { slopeName, slopeOf } from '../shared/slopes.ts'
 import { called, isStuff } from '../shared/names.ts'
 import { materialOf, amountAt, sourcesNear } from '../shared/nature.ts'
-import { behindTree, blocked, findPath, lookAhead, numbers, treesNear, Walk, waterNear, type Grid, type Place, type Pt, type Work } from '../shared/land.ts'
+import { behindTree, blocked, findPath, lookAhead, numbers, putFelled, treesNear, Walk, waterNear, type Grid, type Place, type Pt, type Work } from '../shared/land.ts'
 import { alongIn, type Way } from '../shared/bank.ts'
 import { landmarksAhead } from '../shared/landmarks.ts'
 import { openedLand, openLand } from '../shared/terrain.ts'
@@ -240,7 +240,7 @@ export class World extends EventEmitter {
     try { text = readFileSync(this.#file, 'utf8') } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e
       const land = newLand(this.#dir)
-      openLand(land)
+      openLand(land); putFelled()
       return {
         ...this.#fresh(), born: this.now(), x: land.at[0], z: land.at[1], heading: 0.3, activity: { kind: 'idle' }, holding: null, woke: this.now(), ate: this.now(),
         items: startItems(land.at), said: null, diary: [], events: [], lastThought: null,
@@ -248,7 +248,7 @@ export class World extends EventEmitter {
     }
     const s = JSON.parse(text) as State
     s.land.clear ??= lived(s) // before the places with a story come into his land for the first time
-    openLand(s.land)
+    openLand(s.land); putFelled(s.woods)
     s.watched = false // no window is open yet
     return beside({ ...this.#fresh(), ...s, body: { ...freshBody(this.now()), ...s.body } })
   }

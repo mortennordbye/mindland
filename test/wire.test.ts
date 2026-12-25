@@ -268,20 +268,20 @@ test('GET /walls is there only with its flag, and it has no word of his', async 
   }
 })
 
-test('step 6: the life of version 5 comes over as it was, with a copy kept', t => {
+test('the steps after version 5: that life comes over as it was, with a copy kept', t => {
   const dir = join(newDir(t), 'life'), world = join(dir, 'world.json'); cpSync(join(import.meta.dirname, 'saves', 'v5'), dir, { recursive: true })
   const get = () => JSON.parse(readFileSync(world, 'utf8')) as Record<string, unknown>, was = get(), files = readdirSync(dir)
-  assert.deepEqual([was.version, VERSION, STEPS.length], [5, 6, 6])
+  assert.deepEqual([was.version, STEPS.length], [5, VERSION])
   upgrade(dir, keepBefore); const { version, ...now } = get(), { version: before, ...then } = was
-  assert.equal(version, 6); assert.equal(before, 5); assert.deepEqual(now, then); assert.equal(list(dir).filter(e => e.why === 'before-upgrade').length, 1)
+  assert.equal(version, VERSION); assert.equal(before, 5); assert.deepEqual(now, then); assert.equal(list(dir).filter(e => e.why === 'before-upgrade').length, 1)
   assert.deepEqual(readdirSync(dir).filter(f => f !== 'revisions'), files.filter(f => f !== 'revisions')); void same
-  // This program with a life from a later one. What the old program does with version 6 is tried by tools/golden.ts, see golden.test.ts.
-  writeFileSync(world, JSON.stringify({ ...now, version: 7 })); const text = readFileSync(world, 'utf8')
-  assert.throws(() => upgrade(dir, keepBefore), /version 7, and this program knows only up to version 6/); assert.equal(readFileSync(world, 'utf8'), text); assert(existsSync(world))
+  // This program with a life from a later one. What the old program does with the version of today is tried by tools/golden.ts, see golden.test.ts.
+  writeFileSync(world, JSON.stringify({ ...now, version: VERSION + 1 })); const text = readFileSync(world, 'utf8')
+  assert.throws(() => upgrade(dir, keepBefore), new RegExp(`version ${VERSION + 1}, and this program knows only up to version ${VERSION}\\b`)); assert.equal(readFileSync(world, 'utf8'), text); assert(existsSync(world))
 })
 
 test('five days of a finder, through the real mind: no fault, and no request has an id, a hidden name or a word of ours', async t => {
-  const dir = join(newDir(t), 'life'), asked: string[] = [], seek = POLICIES.finder(), m = await lives({ dir, seed: 420, life: 2, days: 5, grow: ['drive', 'matter', 'laws'], policy: (w, c, n) => {
+  const dir = join(newDir(t), 'life'), asked: string[] = [], seek = POLICIES.finder(), m = await lives({ dir, seed: 420, life: 4, days: 5, grow: ['drive', 'matter', 'laws'], policy: (w, c, n) => {
     asked.push(w.describe())
     // What he finds by himself changes with each small thing in his days. So he also gets clay, and dries it until a law has made a kind of it.
     if (n % 20 === 0 && !w.grown.matters!.matter.byIs('dried clay')) { w.state.carry = { ...w.state.carry, clay: { n: 4, old: 0, wet: 0 } }; return [{ name: 'try', input: { action: 'dry', things: ['4 clay'] } }] }

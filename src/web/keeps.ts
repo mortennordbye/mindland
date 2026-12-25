@@ -1,0 +1,113 @@
+/** How the places that keep his things look, and the real things on them, as many as he has: the rack, the line under his roof. */
+import * as THREE from 'three'
+import { stuff } from '../shared/craft.ts'
+import type { Built, Goods } from '../shared/made.ts'
+import { OVER } from '../shared/clothes.ts'
+import { piece } from './goods.ts'
+import { madeOf } from './home.ts'
+import { BARK, DARK, turned, type Parts, type V3 } from './parts.ts'
+
+const H = Math.PI / 2, STRING = 0xb59a6c, DOWN = 0.3, MOST = 14, ALL = 34 // pieces of one kind, and of all kinds: more is not seen as more
+/** One bar or line that things hang from. sag: how much lower its middle is. */
+type Bar = { a: V3; b: V3; sag: number }
+const on = ({ a, b, sag }: Bar, t: number): V3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - sag * 4 * t * (1 - t), a[2] + (b[2] - a[2]) * t]
+
+const TOP = 1.12, LOW = 0.86, W = 0.5
+const RACK: Bar[] = [{ a: [-W - 0.08, TOP, 0], b: [W + 0.08, TOP, 0], sag: 0 }, { a: [-W - 0.06, LOW, 0.17], b: [W + 0.06, LOW, 0.17], sag: 0 }, { a: [-W - 0.06, LOW, -0.17], b: [W + 0.06, LOW, -0.17], sag: 0 }]
+/** In a shelter it goes along under the leaning sticks, in a house from wall to wall. */
+const lines = (house: boolean): Bar[] => [house ? { a: [-1.72, 1.42, 0], b: [1.72, 1.42, 0], sag: 0.1 } : { a: [-0.98, 0.94, 0], b: [0.98, 0.95, 0], sag: 0.05 }]
+const barsOf = (b: Built, house: boolean) => (b.what === 'line' ? lines(house) : RACK)
+
+export function rack(o: Parts) {
+  for (const s of [-1, 1]) for (const z of [-1, 1]) o.pole([s * W, -DOWN, z * (0.27 + DOWN * 0.24)], [s * (W - 0.02), TOP + 0.13, -z * 0.045], 0.026)
+  for (const { a, b } of RACK) o.pole(a, b, a[2] ? 0.017 : 0.022, BARK)
+  for (const { a } of RACK) for (const s of [-1, 1]) for (let i = 0; i < 2; i++) o.plain(new THREE.TorusGeometry(a[2] ? 0.031 : 0.039, 0.007, 5, 12), STRING, [s * (W - 0.01), a[1] + (i - 0.5) * 0.02, a[2] * 0.97], [H * 0.35 * (i ? 1 : -1), H, 0])
+}
+export function line(o: Parts, b: Built, house: boolean) {
+  const [l] = lines(house) as [Bar], curve = new THREE.CatmullRomCurve3(Array.from({ length: 9 }, (_, i) => new THREE.Vector3(...on(l, i / 8)))), rope = !!b.mix.line?.parts?.rope
+  o.plain(new THREE.TubeGeometry(curve, 24, rope ? 0.009 : 0.0075, 6), rope ? STRING : 0x6c7440)
+  for (const p of [l.a, l.b]) for (let i = 0; i < 3; i++) o.plain(new THREE.TorusGeometry(0.03, 0.007, 5, 12), rope ? STRING : 0x6c7440, [p[0] - Math.sign(p[0]) * 0.012 * i, p[1], p[2]], [0, H, 0.4 * i])
+}
+
+const cord = (o: Parts, p: V3, l: number) => o.plain(new THREE.CylinderGeometry(0.0028, 0.0028, l, 4), STRING, [p[0], p[1] - l / 2, p[2]])
+/** A lid over a hole that he dug. One end of it is pushed aside, so that one sees into it. rim: how high the edge of the hole is over its bottom. */
+export function pit(o: Parts, b: Built, rim: number) {
+  const of = madeOf(b, 'lid'), n = of === 'board' ? 9 : of === 'pole' || of === 'log' ? 13 : 24, wide = 1.45 / n, long = of === 'stick' ? 1.02 : 2.05
+  for (let i = 0; i < n; i++) {
+    const z = -0.95 + wide * (i + 0.5), y = rim + 0.045 + (i % 2) * 0.008
+    if (of === 'board') o.board(long, 0.03, wide - 0.012, [0.03 * Math.sin(i * 5), y, z])
+    else if (of === 'stick') for (const s of [-1, 1]) o.pole([s * 1.03, y, z], [s * -0.02, y + 0.02 * (i % 2), z + 0.02 * s], 0.026)
+    else o.pole([-long / 2, y + 0.02, z], [long / 2, y + 0.02, z + 0.03 * Math.sin(i * 7)], wide * 0.48)
+  }
+  for (const s of [-0.75, 0.75]) o.pole([s, rim + 0.1, -1.0], [s * 0.96, rim + 0.1, 0.55], 0.03, BARK)
+  for (const [x, z] of [[-0.45, -0.6], [0.35, -0.2], [0.1, 0.35]] as const) o.stone(0.085, [x, rim + 0.11, z], 0.7)
+}
+const UP = 0.62, WALL = 0.62, U = 0.62, V = 0.47 // the floor of the storehouse over the ground, how high its sides are, and half of its width and depth
+/** A small house for his things on four posts, open at the front, with a ladder. */
+export function storehouse(o: Parts, b: Built) {
+  const under = madeOf(b, 'floor'), side = madeOf(b, 'sides'), cover = madeOf(b, 'cover'), top = UP + WALL
+  for (const x of [-1, 1]) for (const z of [-1, 1]) o.pole([x * U, -DOWN, z * V], [x * U, top + 0.02, z * V], 0.05)
+  for (const z of [-1, 1]) o.pole([-U - 0.1, UP - 0.05, z * V], [U + 0.1, UP - 0.05, z * V], 0.04, BARK)
+  if (under === 'board' || under === 'bark') for (let i = 0; i < 7; i++) o.board(2 * U + 0.14, 0.03, 0.142, [0, UP, (i - 3) * 0.147])
+  else for (let i = 0; i < 12; i++) o.pole([-U - 0.06, UP - 0.01, (i - 5.5) * 0.085], [U + 0.06, UP - 0.01, (i - 5.5) * 0.085], 0.04)
+  // The back and the two ends are closed, and at the front there is only a low edge.
+  const rows = (a: V3, c: V3, high: number) => { const flat = side === 'board' || side === 'bark', step = flat ? 0.13 : side === 'pole' ? 0.082 : 0.055; for (let y = UP + 0.04 + step / 2, i = 0; y < UP + high; y += step, i++) { if (flat) o.board(Math.hypot(c[0] - a[0], c[2] - a[2]), step - 0.008, 0.024, [(a[0] + c[0]) / 2, y, (a[2] + c[2]) / 2], undefined, [0, a[0] === c[0] ? H : 0, 0]); else o.pole([a[0], y, a[2]], [c[0], y + 0.006 * Math.sin(i * 4), c[2]], step * 0.52) } }
+  rows([-U, 0, -V], [U, 0, -V], WALL); for (const x of [-U, U]) rows([x, 0, -V], [x, 0, V], WALL); rows([-U, 0, V], [U, 0, V], 0.17)
+  // The roof goes down to the front and to the back.
+  const ridge = top + 0.34, out_ = V + 0.2, fall = Math.atan2(0.4, out_), long = Math.hypot(0.4, out_)
+  o.pole([-U - 0.2, ridge, 0], [U + 0.2, ridge, 0], 0.036)
+  for (const s of [-1, 1]) for (let i = 0; i < 5; i++) { const x = (i - 2) * 0.33; o.pole([x, ridge, 0], [x, ridge - 0.4, s * out_], 0.022) }
+  for (const s of [-1, 1]) for (let row = 0; row < 4; row++) {
+    const t = 1 - row * 0.25, y = ridge + 0.035 + 0.014 * (3 - row) - 0.4 * (t - 0.25), z = s * out_ * (t - 0.25)
+    if (cover === 'board') o.board(2 * U + 0.46, 0.022, long * 0.29, [0, ridge + 0.045 - 0.4 * (t - 0.125) + 0.01 * row, s * out_ * (t - 0.125)], undefined, [s * fall, 0, 0])
+    else if (cover === 'bark') for (let i = 0; i < 4; i++) o.board(0.41, 0.014, long * 0.31, [(i - 1.5) * 0.42, ridge + 0.045 - 0.4 * (t - 0.125) + 0.01 * row, s * out_ * (t - 0.125)], DARK, [s * fall, 0, 0.02 * Math.sin(i * 5 + row)])
+    else for (let i = 0; i < 5; i++) o.thatch(0.42, long * 0.42, [(i - 2) * 0.33, y + (s < 0 ? 0.03 : 0), z], [s * (-H + fall), 0, 0], cover === 'fern' || cover === 'leaves' ? [0x4f6d2c, 0x5d7a34, 0x6b7f3a] : [0xa9985a, 0xb8a668, 0x94854c, 0xc4b47a], 13)
+  }
+  for (const x of [-0.17, 0.17]) o.pole([x, -DOWN * 0.5, V + 0.42], [x, UP + 0.12, V + 0.05], 0.024, BARK)
+  for (let i = 0; i < 4; i++) { const t = (i + 0.6) / 4.4; o.pole([-0.2, UP * t, V + 0.37 - 0.32 * t], [0.2, UP * t, V + 0.37 - 0.32 * t], 0.018, BARK) }
+}
+/** What is in the storehouse: one small heap for each kind, the first ones at the front. */
+export function stored(o: Parts, has: Goods) {
+  Object.entries(has).slice(0, 12).forEach(([what, g], k) => { for (let n = 0; n < Math.min(9, g.n); n++) o.at(turned([-0.45 + (k % 4) * 0.3 + ((n % 3) - 1) * 0.055, UP + 0.02 + Math.floor(n / 6) * 0.05, 0.27 - Math.floor(k / 4) * 0.28 + ((Math.floor(n / 3) % 2) - 0.5) * 0.09], [0, H + n * 1.3, 0]).scale(new THREE.Vector3(0.55, 0.55, 0.55)), () => piece(o, what, n)) })
+}
+
+/** What hangs there: fish by the tail, herbs with the flowers down, small food in a row on a string, cloth over the bar. */
+export function hung(o: Parts, has: Goods, b: Built, house: boolean) {
+  const bars = barsOf(b, house), list: { what: string; n: number; i: number }[] = []
+  for (const [what, g] of Object.entries(has)) { const raw = what.replace('dried ', ''), row = ['berries', 'mushrooms', 'fruit'].includes(raw) ? 3 : 1, all = Math.min(MOST, g.n); for (let i = 0; i < all; i += row) list.push({ what, n: Math.min(row, all - i), i }) }
+  const shown = list.slice(0, ALL), long = bars.map(({ a, b }) => Math.hypot(a[0] - b[0], a[1] - b[1])), sum = long.reduce((a, n) => a + n, 0)
+  // The upper bar is filled first, and then the lower ones, each with the same room between two pieces.
+  let from = 0
+  bars.forEach((bar, k) => {
+    const n = k === bars.length - 1 ? shown.length - from : Math.min(shown.length - from, Math.ceil(Math.max(shown.length, 5) * (long[k]! / sum)))
+    for (let j = 0; j < n; j++) {
+      const it = shown[from + j]!, p = on(bar, 0.12 + 0.76 * (n > 1 ? j / (n - 1) : 0.5)), raw = it.what.replace('dried ', ''), s = stuff(it.what), way = 0.5 * Math.sin((from + j) * 2.4), food = (q: number) => piece(o, it.what, q)
+      if (s.cloth || OVER[it.what]) drape(o, p, it.what)
+      else if (it.n > 1 || ['berries', 'mushrooms', 'fruit'].includes(raw)) { cord(o, p, 0.06 + 0.11 * it.n); for (let q = 0; q < it.n; q++) o.at(turned([p[0], p[1] - 0.12 - 0.115 * q, p[2]], [0, q * 1.7 + j, 0]).scale(new THREE.Vector3(0.8, 0.8, 0.8)), () => food(q)) }
+      else if (raw === 'fish') { cord(o, p, 0.05); o.at(turned([p[0], p[1] - 0.22, p[2]], [0, H + way, 0]).multiply(turned([-0.03, 0, 0], [0, 0, -H])), () => food(it.i)) }
+      else if (raw === 'herbs') { cord(o, p, 0.05); o.at(turned([p[0], p[1] - 0.16, p[2]], [0, way * 3, 0]).multiply(turned([-0.05, 0, 0], [0, 0, -H])), () => food(it.i)) }
+      else if (it.what === 'vine' || it.what === 'rope') o.at(turned([p[0], p[1] - 0.11, p[2]], [H, 0, H + way]).multiply(turned([0, -0.02, 0], [0, 0, 0])), () => piece(o, it.what, it.i))
+      else if (it.what === 'basket') o.at(turned([p[0], p[1] - 0.32, p[2]], [0, way, 0]), () => piece(o, it.what, it.i))
+      else { cord(o, p, 0.06); o.at(turned([p[0], p[1] - (it.what === 'stone axe' ? 0.29 : s.tool ? 0.4 : 0.3), p[2]], [0, H + way, 0]).multiply(turned([-0.03, 0, 0], [0, 0, -H])).scale(new THREE.Vector3(0.75, 0.9, 0.9)), () => piece(o, it.what, it.i)) }
+    }
+    from += n
+  })
+}
+const DEEP: Record<string, { r: number; from: number; to: number }> = { basket: { r: 0.105, from: 0.03, to: 0.165 }, pot: { r: 0.07, from: 0.05, to: 0.2 }, 'dry pot': { r: 0.07, from: 0.05, to: 0.2 } }
+/** A basket or a pot that stands there, with his things in it: one sees more of them the fuller it is. Long things stand in it and look out. */
+export function filled(o: Parts, has: Goods, vessel: string, full: number) {
+  const { r, from, to } = DEEP[vessel] ?? DEEP.basket!, up = from + (to - from) * Math.min(1, 0.25 + 0.75 * full)
+  o.at(turned([0, -0.015, 0], [0, 0, 0]), () => piece(o, vessel, 0))
+  let i = 0
+  for (const [what, g] of Object.entries(has)) for (let n = 0; n < Math.min(MOST, g.n) && i < ALL; n++, i++) {
+    const s = stuff(what), t = i * 2.4, long = (s.long ?? 0) >= 0.5 && !s.bend, q = r * Math.sqrt(((i * 7) % 11 + 0.5) / 12) * (long ? 0.8 : 1), small = vessel === 'basket' ? 0.72 : 0.55
+    const m = turned([Math.cos(t) * q, up + 0.012 * (i % 3), Math.sin(t) * q], long ? [0.25 * Math.sin(t), 0, H - 0.25 * Math.cos(t)] : [0.3 * Math.sin(t * 3), t * 1.7, 0.3 * Math.cos(t * 2)])
+    o.at(m.scale(new THREE.Vector3(small, small, small)), () => piece(o, what, n))
+  }
+}
+/** A piece of cloth or a blanket over the bar, with the two sides down. */
+function drape(o: Parts, [x, y, z]: V3, what: string) {
+  const wide = OVER[what] ? 0.5 : 0.3, long = OVER[what] ? 0.42 : 0.28, g = new THREE.PlaneGeometry(wide, 2 * long, 8, 14), a = g.attributes.position!
+  for (let i = 0; i < a.count; i++) { const u = a.getX(i), v = a.getY(i), d = Math.abs(v); a.setXYZ(i, u, 0.014 - Math.max(0, d - 0.02), Math.sign(v) * Math.min(0.02, d) + Math.sign(v) * 0.018 * Math.sin(u * 22) * Math.min(1, d * 6)) }
+  g.computeVertexNormals(); o.plain(g, what.startsWith('woven') ? 0xa9985a : 0xc9b893, [x, y, z])
+}

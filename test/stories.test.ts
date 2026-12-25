@@ -13,7 +13,7 @@ import { DAY, HOUR, hourOf } from '../src/shared/clock.ts'
 import { STUFF } from '../src/shared/craft.ts'
 import { blocked, canReach, findPath, treesNear, type Pt } from '../src/shared/land.ts'
 import { landmark, landmarksNear, landmarksOf } from '../src/shared/landmarks.ts'
-import { sourcesNear } from '../src/shared/nature.ts'
+import { firstSourcesNear, sourcesNear } from '../src/shared/nature.ts'
 import { drawnAs, isOld, nameOf, PRIZES, printsAt, SIGNS, smokeAt, sunOf } from '../src/shared/olden.ts'
 import { knownPlaces } from '../src/shared/seen.ts'
 import { apply, diff } from '../src/shared/past.ts'
@@ -42,7 +42,7 @@ test('the land of world 33 stays as it is, to the last tree, and only new places
   openLand(h)
   try {
     const hash = createHash('sha256'), own = new Set(Object.keys(landmarksOfOld()))
-    for (let j = -9; j <= 7; j++) for (let i = -6; i <= 10; i++) { const p = terrain().piece(i, j); hash.update(Buffer.from(p.heights.buffer)); hash.update(JSON.stringify([p.trees, p.rocks, p.caves, landmarksOf(i, j).filter(l => own.has(l.name)), sourcesNear([i * PIECE + 24, j * PIECE + 24], 24)])) }
+    for (let j = -9; j <= 7; j++) for (let i = -6; i <= 10; i++) { const p = terrain().piece(i, j); hash.update(Buffer.from(p.heights.buffer)); hash.update(JSON.stringify([p.trees, p.rocks, p.caves, landmarksOf(i, j).filter(l => own.has(l.name)), firstSourcesNear([i * PIECE + 24, j * PIECE + 24], 24)])) }
     hash.update(JSON.stringify(animalSpots()))
     assert.equal(hash.digest('hex'), 'cc056efaa3c39969859e47f4d80bc238f8ddcedc971ef1d61c4946de98ee2ff1', 'written down before the first place with a story was there')
     assert.equal(oldNear(...h.at, 94).length, 0)

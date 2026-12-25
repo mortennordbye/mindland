@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { World } from '../src/server/world.ts'
 import { DAY, HOUR } from '../src/shared/clock.ts'
-import { connected, treesNear, waterNear, type Pt } from '../src/shared/land.ts'
+import { connected, putFelled, treesNear, waterNear, type Pt } from '../src/shared/land.ts'
 import { amountAt, beforeSeason, MATERIALS, sourcesNear, type Material } from '../src/shared/nature.ts'
 import { yearDay } from '../src/shared/seasons.ts'
 import { LAND } from './home.ts'
@@ -55,4 +55,12 @@ test('berries and seeds in spring, and berries that he took himself', t => {
 test('"not grown yet" is true for the whole time in which it is said', () => {
   const early = MATERIALS.filter(m => beforeSeason(m, T0, { born: T0 })); assert.deepEqual(early, ['berries', 'nuts', 'seeds'])
   for (const m of early) for (let d = 0; d < 47; d += 0.5) { const life = { born: T0 }, now = T0 + d * DAY, o = all.find(o => o.what === m)!; if (beforeSeason(m, now, life)) assert(!Array.from({ length: 2 * d }, (_, k) => amountAt(o, {}, T0 + (k / 2) * DAY, life)).some((n, k, l) => n > l.at(-1)!), `${m} ${yearDay(now, life)}`) }
+})
+
+test('at the stump of a nut tree nothing is said of nuts on a tree', t => {
+  const w = world(t), o = alone('nuts'); stand(w, o.at); t.after(() => putFelled())
+  assert(w.lookAt('nuts').endsWith(EARLY))
+  const tree = treesNear(...o.at, 3).sort((a, b) => Math.hypot(a.x - o.at[0], a.z - o.at[1]) - Math.hypot(b.x - o.at[0], b.z - o.at[1]))[0]!
+  w.state.woods = [{ x: tree.x, z: tree.z, cut: 1, at: w.now(), way: 0, down: w.now(), up: 0 }]; putFelled(w.state.woods)
+  for (const says of [w.making.tries.gather('nuts'), w.eat('nuts'), w.lookAt('ground')]) assert.doesNotMatch(says, /not grown yet|on this tree/, says)
 })

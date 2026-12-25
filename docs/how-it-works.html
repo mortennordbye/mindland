@@ -52,7 +52,9 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "The program looks only at the land near a point, and keeps only the last pieces that somebody used. So a far walk does not make it slow.",
     "The window draws the land up to 420 m round the camera, and up to 260 m on a phone. Two helpers beside the page make the pieces, the nearest first. Grass and flowers stand only near the camera, those further away have a simpler shape, far ground has fewer points, and trees far away are flat pictures of themselves.",
     "Haze hides where the drawn land ends. It lies low: from high up it is thin, and you see far. The lakes mirror the banks and the trees. When a hill hides the water, nothing is made for the mirror, and only what the mirror can show is drawn in it.",
-    "Steep rock has its picture from the side, and flowers and ferns have clean edges."
+    "Steep rock has its picture from the side, and flowers and ferns have clean edges.",
+    "The land itself never changes when he cuts a tree down. A short list in his save says which trees are down and how far the young ones are. From sixty on, a cut that he left or a tree that is nearly whole goes from the list, never a stump, and with a very long list he begins no new tree. All that asks for trees sees them through this list: his way, his sight, rain and shade, the birds, the map and the window. A save without the list has all its trees.",
+    "The window shows the open cut in the trunk, the fall with its sound, the tree on the ground for a short time, the stump and the young tree. Look back shows the trees of that moment."
    ],
    "to": {
     "acts": "says where he can walk and what is within reach",
@@ -68,7 +70,9 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "src/web/worker.ts",
     "src/web/garden.ts",
     "src/web/cover.ts",
+    "src/shared/felled.ts",
     "src/web/trees.ts",
+    "src/web/felling.ts",
     "src/web/rocks.ts",
     "tools/build_garden.py"
    ],
@@ -153,7 +157,9 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "Each place has a number of pieces. When he takes some, you see fewer. They grow back slowly, wood and stone slowest.",
     "Berries come in summer and nuts in autumn. In winter there is almost no food outside.",
     "Only the places where he took something are saved, until they are full again.",
-    "Flint, nuts, clay and resin are rare. Far from where his life began there is more of them in one place."
+    "Nuts, clay and resin are rare. Far from where his life began there is more of them in one place.",
+    "Flint is the dark smooth stone that gives him his first edge. Some of it lies in the land, and some at the edge of the water, where the stream washes the earth off it. It is wet and shines, and he sees it from as far as any other stone. The ones at the water came later: they have names of their own, so no older place moved and a saved life keeps all that it knows.",
+    "A tool shows for each thing that he can make which material is missing and why: never seen, too far, out of season, or it needs an edge first. It reads a new life or a saved one."
    ],
    "to": {
     "making": "gives him what he builds and cooks with",
@@ -162,6 +168,8 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
    },
    "files": [
     "src/shared/nature.ts",
+    "src/shared/flints.ts",
+    "tools/first-steps.ts",
     "src/web/sources.ts"
    ],
    "state": "built"
@@ -246,7 +254,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "In his first year many small things lie there one morning. After that a new one comes only now and then, but they never end. What he has seen does not come again.",
     "What is new becomes a fact that he is told once.",
     "A magpie takes small things that shine and lie in the open, one in some days, and lays them in its nest in a tree. He sees which way it flies, or finds a feather later. He gets them back when he climbs up or shakes the tree. When it trusts him, it brings him something now and then.",
-    "A fox comes in some evenings and early mornings. It takes one piece of fish that lies in the open. A fire, a box, a shelf, a house or his own eyes near it keep it off, and a loud voice drives it away for days. It never hurts him. No animal takes food when he is hungry, ill, or has little left.",
+    "A fox comes in some evenings and early mornings. It takes one piece of fish that lies in the open. A fire, a box, a shelf, a rack, a line, a house or his own eyes near it keep it off, and a loud voice drives it away for days. It never hurts him. No animal takes food when he is hungry, ill, or has little left.",
     "A squirrel hides nuts in the autumn and forgets some, and a mouse eats a little from an open heap or basket.",
     "What he builds brings others: blue tits have young in a bird house, a swallow builds under the roof of a house, a bat flies round it, and a frog sits at a basin. A duck has young on the water.",
     "The hedgehog has young in the summer and shows them only when it trusts him. In the winter it sleeps, also in a heap of leaves that he laid near its den.",
@@ -332,7 +340,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "What he hears about his paws is what is in them: what he took, and how much he has with it. \"You hold nothing\" comes only when they are empty. When he eats \"a root\" or \"root\", it is one. He can hit a thing that he found, like the pine cone, also when he names it among the things that he uses.",
     "When he looks at or tries something and gets the same answer for the third time on one day, the answer also says that he has done it more than once already today, and that it was the same. A try that worked never says it, and another thing is another try. The world counts this only while the program runs, so after a new start it counts from the beginning.",
     "In the window a foot stays where it stands until he lifts it, and one act goes softly into the next. On a slope each foot finds the ground, and where he sits on a steep edge his legs hang down.",
-    "His paws carry only a little. A heap, a basket, a box or a shelf keeps more. Food goes bad, more slowly when it is dry or cool."
+    "His paws carry only a little. A heap, a basket, a box, a shelf, a rack or a line keeps more. Food goes bad, more slowly when it is dry or cool. See \"Places that keep his things\"."
    ],
    "to": {
     "needs": "eating helps hunger, a fire helps cold",
@@ -402,6 +410,11 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "He knows from the start what a grown one knows: how a stone gets an edge, what binds, what leaning sticks need, what keeps the rain out, what a house stands on, how a fire begins and how food keeps. It is one short text of facts and goes with every thought. A test does what each sentence says, so none of them can be untrue.",
     "When enough lies in his paws and beside him for something that he has never made, he notices what it could be: \"The sharp stone, the stick and the vine could hold together. It would have an edge on a handle.\" One thing at a time, a new one first, some hours apart, and never in the dark, in danger, or when it is not possible there with his tools.",
     "Many words mean the same act: bind, attach and lash are to tie, prop is to lean, and thatch and cover are to spread. A small thing that he does not name goes with it when it lies there: the edge that cuts, the second stone for a spark, the pole for the hole.",
+    "His bare paws break thin dead branches off a tree. They are only sticks, a tree has few of them, and they come back in weeks. Bark, poles and logs need an edge.",
+    "With a stone axe, or its head alone, he can cut a whole tree down. It takes some hours in more than one go, and the cut stays as deep as it is when he stops. The tree falls away from him, more down the slope where it is steep, and its whole crown misses what he built. Only words that cut and mean the whole tree do this: work with grass or a log at the trunk does not. Its logs, poles, sticks and bark lie in a heap on free ground some steps from him, and birds that sat near fly up. A sharp stone alone is too small for it.",
+    "Some trees stay: a great tree and the thickest high ones, a tree where something of his stands, a tree with a nest or with the den of the squirrel or the fox, one with old signs in its bark, and one with no free side to fall to. Each time he reads the true reason.",
+    "At the stump a young tree grows step by step, not in the frost, and not into his things. After about seventy of his days or more it is as large as before. Until then he can walk there, and it gives no shade, no nuts and no branches. When he stands at a tree with an axe, he can notice that the whole tree could come down.",
+    "When he cuts at wood for a thing that this land does not know, like a hook or a bowl, he sees that it does not look like one. A boat of four logs or a star of sticks on the ground is no carving. He does not get a stick for digging or boards that he did not want.",
     "When a try almost works, he hears which kind of part is not there, and if only a little, a good part or most of it is missing. Stones or vines on his shelter change nothing, and then he hears what the shelter still lacks.",
     "Grass that he weaves is a mat, when he does not want a blanket or a cloak, and leaves that he spreads are a bed. Both are the same soft place, and a mat is no second one. While it is thin, he is told that he feels the ground through it.",
     "Grass, reeds, ferns or bark that he puts down on the leaning sticks lie there as a cover, as when he spreads them. If it is too little, he takes it up again and hears what is missing.",
@@ -459,6 +472,8 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "src/shared/count.ts", "src/shared/which.ts",
     "src/shared/apart.ts",
     "src/server/trying.ts",
+    "src/server/woodwork.ts",
+    "src/server/felling.ts",
     "src/server/begun.ts",
     "src/server/could.ts",
     "src/server/knows.ts",
@@ -476,6 +491,39 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
      "He works at a part of his home."
     ]
    ]
+  },
+  {
+   "id": "store",
+   "group": "body",
+   "name": "Places that keep his things",
+   "what": "What he keeps lies or hangs somewhere, and the place decides how long it stays good and who can come to it.",
+   "how": [
+    "Each place has four qualities: how dry, how cool, how high and how closed it is. They follow from what the thing is and from where it stands. One small file holds this rule for all places, also for what he invented himself: when it is hollow it has room inside, and when it has flat pieces side by side, things can lie on it.",
+    "Food on the ground gets old the soonest. Up from the ground or closed in, it keeps two times as long. Rain falls on a shelf or a rack that stands in the open, and not into a box or under a roof.",
+    "A mouse climbs up to a shelf, but not to what hangs. A fox takes only what lies low and open.",
+    "A drying rack is six sticks or three poles, and two vines or a rope. It takes no sharp edge. Fish, herbs, mushrooms, berries and fruit that hang on it dry by themselves in sun and wind, in about one of his days. Rain stops it, and so does the damp air of the night. A fire near it helps, also at night. What is dry keeps for very long.",
+    "A line is one rope or two vines from one side to the other under the roof of his shelter or house. Food, bundles, cloth and small tools hang on it. Stones, wood and small loose things fall down, and he sees that. Without the roof the line falls down too. His words must speak of a line, or of things that hang or dry. Vines that close a gap or bind the sticks are work on the shelter, and no line.",
+    "A basket or a pot can stand on the ground or the floor with things in it. When he puts something into one, or puts down the basket that is full, it stays there with all of it. He can take it up again with what is in it, if he can carry that. Without the basket his paws hold less, and what is too much falls beside him. A pot has a narrow mouth: little rain and no mouse comes in. A basket is open at the top.",
+    "A hole that he dug, with a lid of boards, poles or sticks over it, is a cold pit. The air in the ground is cool, so food in it keeps about three times as long as in a box, and no animal comes in. The hole must be as deep as his arm is long, or nearly. It needs the switch \"ground\", because without it he cannot dig. When he takes the lid apart, the hole is still there.",
+    "A storehouse is a small house on four posts, only for things. It holds more than any other place, and it is dry and high. It is one thing and no home: he does not sleep in it, and the search for his home does not find it.",
+    "Single finds, such as a spoon, a feather or a key, lie on the top of a shelf.",
+    "When he looks at it, he sees what hangs there and if it is still fresh, damp, almost dry, or hard and dry. When it becomes dry and he is near, he sees that. Nobody tells him to store anything. When a thing of his falls to pieces, what was in it lies on the open ground.",
+    "What he takes down half dry stays half dry, in his paws and on the ground. When he hangs it up again, it goes on from there.",
+    "The window shows the real things on the rack, the line and the shelf and in the baskets, the pots, the pit and the storehouse, and dry food is browner than fresh food. The sheet \"Things\" has a list \"In store\": all that he keeps, where it is, how much, and in words how fresh it is."
+   ],
+   "to": {
+    "needs": "food that keeps is there on a bad day",
+    "animals": "decides which animal can come to his food",
+    "making": "he builds the rack and the line with his paws",
+    "thoughts": "what hangs or lies there reaches him in words",
+    "window": "you see the things that hang there"
+   },
+   "files": [
+    "src/shared/store.ts",
+    "src/server/stores.ts",
+    "src/web/keeps.ts"
+   ],
+   "state": "built"
   },
   {
    "id": "cloth",
@@ -663,6 +711,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "The Hand page has the weather: a rain shower, a clear sky, a gust of wind, fog, a rainbow, a shooting star, and an animal that comes by. Each one ends by itself, and the season can forbid it. When his body is weak, the cold and the wet of weather that you send do not reach him.",
     "A fire begins small, with smoke. He can see it and smell it. Water, earth, or taking things away puts it out, and rain helps him. It stays at the thing that you chose, and goes over only to what touches it. A home can burn only while he is not in it, and the flames go out when he comes in.",
     "No act of the hand can kill him or hurt him. There is no fire on him. The hand does not take most of his food, and not his only roof, bed or flint in the cold, and it does nothing hard while he is weak.",
+    "The hand does not carry a bridge, a fish trap, a cold pit, a line or a storehouse away, because each of them is a part of its place.",
     "Before an act that destroys something he made, the window asks once more, and a copy of his life is kept.",
     "\"Undo\" works for ten minutes, if he has not touched the thing since.",
     "Nothing comes or goes before his eyes. When he looks there, the act or the undo waits until he looks away, for ten minutes at most. Up to ten acts can wait, and each of them happens. The same act at the same place counts as one. When ten wait already, the window says no to the next one. What waits counts as a strange thing of the day already, so the question comes before it and not after.",
@@ -722,7 +771,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
    "name": "Thoughts",
    "what": "Claude Haiku 5.5. About every 2 minutes he gets what he sees, feels and hears, and decides. With LONG_THOUGHTS=on, Claude Sonnet 5.6 thinks with him at a few moments of the day.",
    "how": [
-    "His first text is: \"Your name is Kåre. You can do whatever you want. You have the body of a raccoon, with dark grey fur, a ringed tail and paws that feel every small thing. You walk on two legs, you think and speak, and your paws can hold and make things. You live outside, between trees, grass and water. Your body needs water, food, warmth and sleep. Your days are your own. What reaches you is what you see, hear, smell, feel and remember yourself, and somebody else speaks only where it says so. What you do not say out loud is only a thought. It makes no sound, and nobody waits for it. The year goes round: spring, summer, autumn, winter, and then spring again. In winter it is cold, snow lies on the ground, and almost nothing grows. Everything that lives gets old and dies one day: the trees, the animals, and you too. A body without water, food or warmth dies much sooner. What comes after death, nobody has told you. A dark smooth stone, hit with another hard stone, can break to a sharp edge. Vines and rope bind well, and long grass, reeds and bark less firmly. A sharp stone bound to a short stick is an axe, and on a long pole it is a spear, good for fish. An edge takes branches and bark from a tree. A stick cut to a point opens the earth. Vines or reeds woven round and round become a basket that holds more than two paws. Reeds, vines or sticks woven to a cage in shallow water catch fish by themselves. Bark, vine or long grass twist to thread, and thread weaves to cloth. Cloth, or woven grass or reeds, over a sleeper or a walker keeps him warmer while dry. Sticks that lean need a long, strong pole or log at the top, or they slide apart. Loose leaves on them let the rain through, and thick reeds, long grass, ferns or bark keep most of it out. A house stands on posts in dug holes, one at each corner. Beams bound across the posts carry the roof: sticks or poles, and bark, reeds, ferns or long grass over them. Walls and a door keep the wind out, and a floor the wet ground. Fire begins with a spark from a dark smooth stone on another hard stone, or with wood rubbed on wood. It needs something dry and fine, then wood, and often many tries. In rain, or with damp things, it does not begin. A fire warms the one who is near it. Who walks and works stays warmer than who sits still. It makes roots and fish better food. Fruit, berries, mushrooms and fish dried in sun or smoke keep for long, and nuts always do.\"",
+    "His first text is: \"Your name is Kåre. You can do whatever you want. You have the body of a raccoon, with dark grey fur, a ringed tail and paws that feel every small thing. You walk on two legs, you think and speak, and your paws can hold and make things. You live outside, between trees, grass and water. Your body needs water, food, warmth and sleep. Your days are your own. What reaches you is what you see, hear, smell, feel and remember yourself, and somebody else speaks only where it says so. What you do not say out loud is only a thought. It makes no sound, and nobody waits for it. The year goes round: spring, summer, autumn, winter, and then spring again. In winter it is cold, snow lies on the ground, and almost nothing grows. Everything that lives gets old and dies one day: the trees, the animals, and you too. A body without water, food or warmth dies much sooner. What comes after death, nobody has told you. A dark smooth stone, hit with another hard stone, can break to a sharp edge. Vines and rope bind well, and long grass, reeds and bark less firmly. A sharp stone bound to a short stick is an axe, and on a long pole it is a spear, good for fish. An edge takes branches and bark from a tree. A stick cut to a point opens the earth. Vines or reeds woven round and round become a basket that holds more than two paws. Reeds, vines or sticks woven to a cage in shallow water catch fish by themselves. Bark, vine or long grass twist to thread, and thread weaves to cloth. Cloth, or woven grass or reeds, over a sleeper or a walker keeps him warmer while dry. Sticks that lean need a long, strong pole or log at the top, or they slide apart. Loose leaves on them let the rain through, and thick reeds, long grass, ferns or bark keep most of it out. A house stands on posts in dug holes, one at each corner. Beams bound across the posts carry the roof: sticks or poles, and bark, reeds, ferns or long grass over them. Walls and a door keep the wind out, and a floor the wet ground. Fire begins with a spark from a dark smooth stone on another hard stone, or with wood rubbed on wood. It needs something dry and fine, then wood, and often many tries. In rain, or with damp things, it does not begin. A fire warms the one who is near it. Who walks and works stays warmer than who sits still. It makes roots and fish better food. Fruit, berries, mushrooms and fish dried in sun or smoke keep for long, and nuts always do. Food hung on a rack of sticks, or a line under a roof, dries by itself in sun and wind.\"",
     "There is no other instruction. All that follows is facts.",
     "He knows what body he has, and also that he thinks, speaks and makes things. So he does not have to invent a body, and he does not play an animal from a book.",
     "Each act has a place for what is in his head while he does it. Without it he told what he did, like a report. Only you see these thoughts, on the admin page.",
@@ -1060,7 +1109,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "When the world is put back to an older moment, the record goes on and says which time was taken back.",
     "Days on which the computer was off have no record. The way forward or back goes over them to the next day that has one.",
     "The map shows the ground, what he built, the way he walked today and the names of the places. A click flies there. The large map shows what he knows, with mist over the rest, or all the land, from 50 m to 2600 m wide. While it shows only what he knows, it says so.",
-    "\"Things\" shows what he has on him, what lies in the world and where, and what he has built, with a dot for each on a map. A press on one takes the camera there. It works in the past too.",
+    "\"Things\" shows what he has on him, what he keeps in store and how fresh it is, what lies in the world and where, and what he has built, with a dot for each on a map. A press on one takes the camera there. It works in the past too.",
     "It only looks. He does not know about it."
    ],
    "to": {
@@ -1308,7 +1357,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
    "name": "Grow in his life",
    "what": "The one place where the parts of \"grow\" meet his world. All of it is behind its switches, and each switch is off.",
    "how": [
-    "With no switch nothing of it is made: no file, no word, no other answer. A test lets three short lives run and compares each request and each file with hashes that the version before made itself (node tools/golden.ts). The hashes count for one kind of processor, so the checks on GitHub make them again there from the same version. Only the log is different: it says of each act if his body began something with it.",
+    "With no switch nothing of it is made: no file, no word, no other answer. A test lets three short lives run and compares each request and each file with hashes that the version before made itself (node tools/golden.ts). The hashes count for one kind of processor, so the checks on GitHub make them again there from the same version. What everybody in this land knows of since then, one short sentence on the drying rack, is a list in the tool, and it is taken out before the hash. Only the log is different: it says of each act if his body began something with it.",
     "When a try comes to an end where no form of today fits, the laws are asked. A law takes what it says from his things and gives the new stuff at the end of the work. A try that needs too little gets a sentence about that. When nothing holds, a law says that nothing comes of it, or the table of kinds is full, he gets the answer of today, with its hint.",
     "His fire comes first. When he feeds, keeps, banks or lights it, in whatever words, the wood goes into the fire. It gets black only when he covers the wood itself or says that he wants charcoal. New stuff that burns feeds a fire too, and ash or earth on the coals puts it out only when he wants that.",
     "A form counts pieces, and new stuff can be small. So what he makes of new stuff never weighs, burns or feeds more than what went in.",

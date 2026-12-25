@@ -84,6 +84,11 @@ test('a look at the berry bushes says if berries hang there', t => {
   w.state.x += 40; assert.match(w.lookAt('berry bushes'), /too far away to see/)
 })
 
+test('he sees how mushrooms and nuts look, and not only how they smell', t => {
+  const w = land(t, { mushrooms: 2, nuts: 2 })
+  assert.match(w.lookAt('mushrooms'), /round brown cap on a pale stem.*nose does not tell you if it is good/); assert.match(w.lookAt('nuts'), /brown and hard/)
+})
+
 test('he can look at the water, the sky, the ground and a tree', t => {
   const w = land(t); go(w, 'pool')
   for (const what of ['water', 'the stream', 'sky', 'ground', 'trees', 'my paws']) assert.doesNotMatch(w.lookAt(what), /There is no|do not see more|You see no (water|tree)/, what)

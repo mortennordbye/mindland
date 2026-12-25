@@ -30,5 +30,6 @@ export const MAKING = [
   'Who walks and works stays warmer than who sits still.',
   'It makes roots and fish better food.',
   'Fruit, berries, mushrooms and fish dried in sun or smoke keep for long, and nuts always do.',
+  'Food hung on a rack of sticks, or a line under a roof, dries by itself in sun and wind.',
 ]
 export const KNOWS_MAKING = ` ${MAKING.join(' ')}`

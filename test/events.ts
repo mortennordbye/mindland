@@ -3,19 +3,19 @@
  * A new text goes into one of these lists by hand. Shown: somebody beside him could see or hear it, and it holds nothing of his own thoughts, no name that he gave, and nothing of the guardian angel.
  */
 export const SHOWN = [
-  'A pot broke in the fire', 'Ate |Ate fish', 'Ate …', 'Ate … …', 'Blew into …, and it made a sound', 'Blew on …', 'Broke an old box open', 'Built a dam across the stream',
+  'A pot broke in the fire', 'Ate |Ate fish', 'Ate …', 'Ate … …', 'Blew into …, and it made a sound', 'Blew on …', 'Broke an old box open', 'Broke dead branches off a tree', 'Built a dam across the stream',
   'Built a high tower of stones', 'Built the …', 'Burned a pot of clay hard', 'Came to old drawings on the wall of a cave', 'Came to …', 'Caught a fish', 'Caught no fish',
-  'Changed …|Changed the hat', 'Climbed up to the nest in the tree', 'Closed a hole in the ground', 'Cooked …', 'Cooked … over the fire', 'Cut branches from a tree', 'Drank water',
+  'Changed …|Changed the hat', 'Climbed up to the nest in the tree', 'Closed a hole in the ground', 'Cooked …', 'Cooked … over the fire', 'Cut at a tree', 'Cut branches from a tree', 'Cut down a tree', 'Drank water',
   'Drew a picture', 'Dried a pot', 'Dried his fur', 'Dried …', 'Dug a hole', 'Dug a hole near the water', 'Dug something out of a low mound', 'Dug up the nuts of the squirrel',
   'Found something between feathers', 'Found something in a small den', 'Found something in an old box', 'Found something under a marked stone',
   'Found the … again that the water took|Found the boat again that the water took', 'Found …|Found an iron key', 'Found … in a leaf', 'Gave food to the …', 'Gave food to …',
-  'Got an axe head out of an old stump', 'Hung a drawing on the wall: …', 'Knocked on a standing stone, and it rang', 'Laid down …', 'Laid earth round the fire',
+  'Got an axe head out of an old stump', 'Hung a drawing on the wall: …', 'Hung … …|Hung 3 fish on the line', 'Knocked on a standing stone, and it rang', 'Laid down …', 'Laid earth round the fire',
   'Laid the …|Laid the path of flat stones', 'Laid … across the beams|Laid 3 poles across the beams', 'Left a text open on the table', 'Left the print of a paw on a rock wall',
   'Let a small boat of bark go with the water', 'Made a fire', 'Made the …', 'Made …', 'Mended the …', 'Mended …', 'Opened an old box with a key', 'Opened an old well',
   'Opened the ground a little', 'Picked up the …', 'Planted seeds', 'Played on a wooden flute', 'Pushed his tower of stones over', 'Put a letter in the mailbox',
   'Put a warm cloth round his shoulders', 'Put down the …', 'Put food on the grass for …', 'Put on …', 'Put out the fire with …', 'Put seeds into the grass', 'Put stones on each other',
   'Put stones on each other, and they fell', 'Put strange seeds into the ground', 'Put the pieces of a plate together', 'Put the … …', 'Put wood on the fire', 'Put … beside the bed',
-  'Put … in a heap', 'Put … into the fire', 'Put … into the stream', 'Read a letter', 'Rolled ……|Rolled a stone down the slope', 'Sang a song', 'Saw a bat fly round the roof',
+  'Put … in a heap', 'Put … in the …|Put 4 roots in the cold pit', 'Took up the …|Took up the basket', 'Put … into the fire', 'Put … into the stream', 'Read a letter', 'Rolled ……|Rolled a stone down the slope', 'Sang a song', 'Saw a bat fly round the roof',
   'Saw a duck on the water', 'Saw a duck with her young on the water', 'Saw a frog at the bank', 'Saw a frog at the water that you made a place for',
   'Saw a swallow build its nest under the roof', 'Saw a young hedgehog in the place of …', 'Saw a young … in the place of …', 'Saw a … …', 'Saw a … far away|Saw a yellow slope far away', 'Saw feathers on the ground, one after the other',
   'Saw footprints in the ground', 'Saw new flowers open', 'Saw old cuts in a tree', 'Saw small tooth marks on the …', 'Saw smoke far away', 'Saw that something brought …',
