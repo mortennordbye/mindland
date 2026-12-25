@@ -186,7 +186,7 @@ test('the metrics are in the right form and say nothing private, and each alert 
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`, get = () => fetch(`${url}/metrics`).then(r => r.text())
   void mind.live(); await clock.run(T0 + 10 * 60_000)
   const text = await get(), { now } = clock, rules = alerts(), which = (text: string, at = now()) => rules.filter(([, e]) => fires(e, text, at)).map(([n]) => n)
-  assert.equal(rules.length, 13)
+  assert.equal(rules.length, 14)
   for (const l of text.trim().split('\n')) assert.match(l, /^(# HELP raccoon_\w+ .+|# TYPE raccoon_\w+ (gauge|counter)|raccoon_\w+(\{reason="\w+"\})? -?\d+(\.\d+)?(e[+-]?\d+)?)$/)
   assert.doesNotMatch(text, /secret|Ingrid|hushed/i)
   assert.match(text, /raccoon_windows 2\n/); assert.match(text, /raccoon_thoughts_total [4-6]\n/); assert.match(text, /raccoon_mind_on 1\n/)
@@ -199,6 +199,7 @@ test('the metrics are in the right form and say nothing private, and each alert 
   for (const o of [{ free_to_think: 0 }, { limit_reached: 1 }, { alive: 0 }, { mind_on: 0 }]) assert(!which(say({ last_thought_time_seconds: long, ...o } as unknown as Record<string, number>)).includes('RaccoonDoesNotThink'))
   assert.deepEqual(which(say({ mind_on: 0 })), ['RaccoonHasNoMind']); assert.deepEqual(which(say({ mind_on: 0, last_thought_time_seconds: 0 })), []) // a world that never had a mind is fine
   assert.deepEqual(which(say({ limit_reached: 1 })), ['RaccoonMoneyLimitReached'])
+  assert.deepEqual(which(say({ failed_pictures_in_a_row: 3 })), ['RaccoonDoesNotSee']); assert.deepEqual(which(say({ failed_pictures_in_a_row: 2 })), [])
   assert.deepEqual(which(say({ low_mood_hours: 25 })), ['RaccoonIsUnhappy'])
   assert.deepEqual(which(say({ in_danger: 1 })), ['RaccoonIsInDanger']); assert.deepEqual(which(say({ in_danger: 1, alive: 0 })), [])
   assert.deepEqual(which(say({ in_danger: 1, dying: 1 })), ['RaccoonIsInDanger', 'RaccoonIsDying']); assert.deepEqual(which(say({ in_danger: 1, dying: 1, cannot_act: 1 })), [], 'his body waits')

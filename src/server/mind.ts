@@ -160,6 +160,9 @@ const NO = /^(There is no |There are no |There is nothing |You know no |You do n
 const WENT_WRONG = 'It did not go as you meant.', UNSURE = 'You do not know what came of it.' // our code broke in his act: his body did not begin anything, or it did
 /** So the line in the log about it begins. It is no failed thought. */
 export const BROKE = 'An act broke, and he goes on'
+// His eyes: after so many pictures in a row that failed, over so long, he goes on without one. Then the next tries are on the side, so apart.
+const BLIND = { after: 3, over: 3 * 60_000, again: 5 * 60_000 }
+const MIST = 'Your eyes are tired, and nothing that you see has clear edges.', CLEAR = 'Your eyes see clear edges again.'
 const NOTHING_CAME = /^(Tried (something|to )|Caught no fish)/
 
 /** What he said to himself, and what really came of it when his act did not work, was a try or was a meal, or when he looked closely and a thing was not there. Without this, a plan in his head becomes a memory of something that he did. */
@@ -209,6 +212,8 @@ export class Mind {
   #silent = 0 // answers in a row with nothing in them
   #left = { events: new Set<string>(), moments: new Set<number>() } // what is not sent again, because an answer to it was refused
   failed = 0 // thoughts in a row that did not work
+  unseen = 0 // pictures in a row that failed
+  #mist = { on: false, told: false, since: 0, next: 0, tries: false } // he goes on without pictures. told: he knows of it
 
   constructor(o: Options) {
     for (const m of [o.model, o.dreams ?? o.model]) if (!hasPrice(m)) throw new Error(`No price for the model "${m}", so the daily limit could not work`)
@@ -410,20 +415,42 @@ export class Mind {
     this.#told.add(memory.keep({ ...this.#here(), text: `${is === 'let go' ? 'You let go of something you wanted' : `Something you wanted ${is}`}: ${w.text}`, kind: 'happened', strength: true_ ? 0.6 : 0.4, held: true }).id)
   }
 
+  /** A picture of what is before him. Nothing: there was none for some time, and he does not wait for it any more. The next one that comes ends it. */
+  async #picture(): Promise<Buffer | undefined> {
+    const { see, world } = this.#o, m = this.#mist, bad = (e: unknown) => { this.unseen++; console.error('There is no picture for him:', e instanceof Error ? e.message : e) }
+    if (m.on) {
+      if (m.tries || world.now() < m.next) return undefined
+      m.tries = true
+      void see().then(() => { this.unseen = 0; m.on = false }, bad).finally(() => { m.tries = false; m.next = world.now() + BLIND.again })
+      return undefined
+    }
+    try { const data = await see(); this.unseen = 0; return data } catch (e) {
+      bad(e)
+      if (this.unseen === 1) m.since = world.now()
+      if (this.unseen < BLIND.after || world.now() - m.since < BLIND.over) throw e
+      m.on = true; m.next = world.now() + BLIND.again
+      return undefined
+    }
+  }
+
   /** What it sees and knows now. A picture goes along only when the view is a new one. What is told one time only is not used up here: #reached() does that. */
   async #look(): Promise<{ content: Anthropic.ContentBlockParam[]; heard: Speech[]; recalled: string[] }> {
-    const { world, see, memory } = this.#o, s = world.state, { people } = memory, content: Anthropic.ContentBlockParam[] = []
+    const { world, memory } = this.#o, s = world.state, { people } = memory, content: Anthropic.ContentBlockParam[] = []
     this.#then = []
     const view = JSON.stringify([s.x, s.z, s.heading, s.holding, s.items, s.built.map(b => [b.id, b.x, b.z, Math.ceil(3 * (1 - b.left / (b.work || 1))), Math.round(b.wear * 3)]), s.heaps.map(h => [h.id, Object.keys(h.has).length]), Object.keys(s.carry), s.drew, s.wall.map(d => d?.at), s.board?.drawing.at, s.drawings.at(-1)?.at, s.fires.map(f => f.until > world.now()), rainAt(world.now(), s) > 0.2, s.rows.map(r => r && Math.round(r.grown * 4)), Math.round(sunAt(world.now(), s).elevation / 8), s.wild.noticed.at(-1), world.grown.earth?.changed])
+    let mist = false
     if (view !== this.#seen) {
-      content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: (await see()).toString('base64') } })
-      this.#seen = view
+      const data = await this.#picture()
+      if (data) content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: data.toString('base64') } })
+      this.#seen = data ? view : ''
+      mist = !data
     }
+    if (mist !== this.#mist.told) this.#then.push(() => { this.#mist.told = mist })
     const heard = [...world.state.unheard], here = this.#here(), first = !this.#talk.length
     // Only what he thought since his last night. All from before it comes back through his memory, or when he goes over his thoughts.
     const thoughts = first ? lately(s.diary, memory.last?.start ?? 0) : []
     for (const m of memory.moments) if (thoughts.some(e => e.at === m.at && THOUGHT.test(m.text))) this.#told.add(m.id)
-    const now = this.#inner.soften(world.describe(true), first).split('\n'), about: string[] = [], events = first ? s.events.filter(e => e.at >= (memory.last?.start ?? 0) && !this.#left.events.has(`${e.at} ${e.text}`) && !heard.some(h => h.at === e.at && saidLine(h) === e.text) && !(now.includes(e.text) && here.at - e.at < HOUR)).slice(-25).map(e => ({ at: e.at, text: e.text.replace(/^Heard a voice/, 'A voice said') })) : []
+    const now = [...this.#inner.soften(world.describe(true), first || mist).split('\n'), ...(mist ? [MIST] : this.#mist.told ? [CLEAR] : [])], about: string[] = [], events = first ? s.events.filter(e => e.at >= (memory.last?.start ?? 0) && !this.#left.events.has(`${e.at} ${e.text}`) && !heard.some(h => h.at === e.at && saidLine(h) === e.text) && !(now.includes(e.text) && here.at - e.at < HOUR)).slice(-25).map(e => ({ at: e.at, text: e.text.replace(/^Heard a voice/, 'A voice said') })) : []
     // Only what is new, and always what people say. Then what he smells, hears and feels on his skin.
     const senses = this.#inner.sense(heard)
     let words = this.#inner.clock([...now.filter(l => /^It is day \d|(says|said): "/.test(l) || !this.#lines.has(l)), ...senses].join('\n'), first)

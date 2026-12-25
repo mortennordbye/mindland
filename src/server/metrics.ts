@@ -86,6 +86,7 @@ export function openMetrics(o: MetricParts): Server {
       ['thoughts_total', 'counter', 'Thoughts since the start of the process.', count.thoughts],
       ['failed_thoughts_total', 'counter', 'Thoughts that failed since the start of the process.', count.failed],
       ['failed_thoughts_in_a_row', 'gauge', 'Failed thoughts since the last good one.', o.mind()?.failed ?? 0],
+      ['failed_pictures_in_a_row', 'gauge', 'Pictures of what he sees that failed since the last good one. From 3 on he goes on without a picture, so he thinks and no thought fails.', o.mind()?.unseen ?? 0],
       ['dreams_total', 'counter', 'Dreams since the start of the process.', count.dreams],
       ['failed_dreams_total', 'counter', 'Dreams that failed since the start of the process.', count.badDreams],
       ['faults_total', 'counter', 'Steps of a side part (the animals, his habits, the hand) and acts of his that our own code broke, since the start of the process. The log says where.', faults.count],
