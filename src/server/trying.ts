@@ -6,6 +6,7 @@ import { actOf, bedSides, fill, form, fuelIn, fuelOf, goodness, groupIn, list, m
 import { cook, CROPS, design, distanceTo, done, exposure, FOOD, hash, homeAt, homesOf, inPot, MOST_BUILT, outOf, partOf, placeFor, placesOf, siteFor, treeNear, walkable, type Batch, type Built, type Crop, type Food, type Goods, type Heap, type Home } from '../shared/made.ts'
 import { amountAt, grubsNear, inSeason, MATERIALS, sourcesNear, take as takeFrom, type Material } from '../shared/nature.ts'
 import { isLandmark, namePlace, knownPlaces, knownSource, KNOWS, placeCalled } from '../shared/seen.ts'
+import { called as calledSo } from '../shared/names.ts'
 import { BUILT, howFar, sideOf, whyNone } from './sights.ts'
 import { nearFire } from '../shared/body.ts'
 import { isLight, rainAt, sunAt, wetness, wind, type Since, yearAt } from '../shared/seasons.ts'
@@ -455,9 +456,14 @@ export class Trying {
     if (a !== was && a.kind === 'try' && a.then.event === FAILED) s.activity = samePlace(a, { ...a, then: { ...a.then, event: failedAt(this.#aim(t)) } })
     return says
   }
+  /** A thing that he found, in his paws or beside him, by its name or the end of it. */
+  #lies(name: string): State['items'][number] | undefined {
+    const s = this.#s, n = name.toLowerCase().trim(), only = n.replace(/^(the|my|an?|one|\d+) /, ''), here = s.items.filter(i => s.holding === i.id || this.#near(i) < REACH)
+    return here.find(i => (parse(n) ? only === i.name : n.endsWith(i.name))) ?? calledSo(here, only, i => (s.holding === i.id ? 0 : this.#near(i)))
+  }
   /** What somebody beside him sees him try: the act and the things. Never his own words for what it should become. */
   #aim(t: Try): string {
-    const s = this.#s, act = t.action.toLowerCase().trim(), name = (o = '') => { const n = o.toLowerCase().trim(), p = parse(n) ?? groupIn(n, () => 1); return s.items.find(i => n.endsWith(i.name))?.name ?? (p ? (p.n === 1 ? stuff(p.what).one : plainOf(p.what)) : this.#thing(n)?.name) }
+    const s = this.#s, act = t.action.toLowerCase().trim(), name = (o = '') => { const n = o.toLowerCase().trim(), p = parse(n) ?? groupIn(n, () => 1); return s.items.find(i => n.endsWith(i.name))?.name ?? (p ? (p.n === 1 ? stuff(p.what).one : plainOf(p.what)) : (this.#thing(n) ?? this.#lies(n))?.name) }
     if (!/^[a-z]{2,12}$/.test(act)) return ''
     const on = name(t.on), all = [...new Set(t.things.map(o => name(o)).filter(o => o !== undefined))], tool = /^(cut|hit|dig|carve|scrape|saw)$/.test(act), soft = all.filter(o => o !== 'tin spoon' && !Object.keys(STUFF).some(k => (plainOf(k) === o || stuff(k).one === o) && (stuff(k).hard || stuff(k).tool || stuff(k).sharp)))
     if (tool && (on ?? soft[0])) return `${act} the ${on ?? soft[0]}`
@@ -547,17 +553,16 @@ export class Trying {
     if (place && !place.here && s.seen.own.some(o => o.name === place.name)) return `${place.name} is too far away to reach.`
     if (place?.here && !/tree|water|\b(posts?|beams?|walls?|roof|shelter|house)\b/.test(on)) on = 'ground'
     // Things that he found, like the pine cone. Nothing can be made of them, but he can hit one, and the smooth stone is hard.
-    const lies = (name: string) => { const n = name.toLowerCase().trim(), only = n.replace(/^(the|my|an?|one|\d+) /, ''); return s.items.find(i => (parse(n) ? only === i.name : n.endsWith(i.name)) && (s.holding === i.id || this.#near(i) < REACH)) }
     let found: State['items'][number] | undefined, blow = false
     for (const thing of t.things) {
       if (/^((my|your|both|bare|two|one|\d+) )*(paws?|hands?|claws?|teeth|mouth)$/i.test(thing.trim())) continue
       const p = parse(thing) ?? groupIn(thing, k => all[k]), here = p && all[p.what]
       if (here) { have[p.what] = Math.min(here, (have[p.what] ?? 0) + (p.n || here)); if (!p.n) open.add(p.what) }
-      else if (act === 'hit' && lies(thing)) { const item = lies(thing)!; if (item.id === 'stone') blow = true; else found ??= item }
+      else if (act === 'hit' && this.#lies(thing)) { const item = this.#lies(thing)!; if (item.id === 'stone') blow = true; else found ??= item }
       else if (p && (act === 'cut' || act === 'hit') && ['stick', 'pole', 'log', 'bark'].includes(p.what) && treeNear(s.x, s.z)) on += ` tree ${thing.toLowerCase()}`
       else if (p && !/tree|fire|water|ground/.test(thing.toLowerCase()) && !this.#thing(thing)) return `You have no ${plainOf(p.what)} in your paws or beside you.${this.#loose(p.what)}`
       else if (p || /tree|fire|water|ground|earth|grass|soil/.test(thing.toLowerCase()) || this.#thing(thing)) on += ` ${thing.toLowerCase()}`
-      else { const item = lies(thing); if (item?.id === 'spoon' && act === 'dig') continue; return item ? `The ${item.name} stays as it is, and nothing comes of it.` : `There is no "${thing.slice(0, 40)}" in your paws or beside you.` }
+      else { const item = this.#lies(thing); if (item?.id === 'spoon' && act === 'dig') continue; return item ? `The ${item.name} stays as it is, and nothing comes of it.` : `There is no "${thing.slice(0, 40)}" in your paws or beside you.` }
     }
     const beside = t.on && !this.#thing(t.on) ? parse(t.on) : undefined // "hit the flint on a stone". A bed of leaves is no leaves
     if (beside && act === 'dig' && !stuff(beside.what).tool) { /* "dig on the grass" is the ground there */ }
@@ -575,7 +580,7 @@ export class Trying {
     }
     if (!Object.keys(have).length && !on.trim() && !['dig', 'burn', 'cut', 'hit'].includes(act)) return this.#fail(act, `You ${act} with empty paws. Nothing comes of it.`, {}, 0.05)
     if (beside && !all[beside.what] && this.#loose(beside.what) && Object.keys(have).length && ['stack', 'lean', 'tie', 'spread'].includes(act)) return `You have no ${plainOf(beside.what)} in your paws or beside you.${this.#loose(beside.what)}`
-    const under = act === 'hit' && t.on ? s.items.find(i => t.on!.toLowerCase().trim().endsWith(i.name) && (s.holding === i.id || this.#near(i) < REACH)) : undefined
+    const under = act === 'hit' && t.on ? s.items.find(i => t.on!.toLowerCase().trim().endsWith(i.name) && (s.holding === i.id || this.#near(i) < REACH)) ?? this.#lies(t.on) : undefined
     if (found && under?.id === 'stone') blow = true
     found ??= under
     if (blow && !found) return 'The smooth stone stays as it is, and nothing comes of it.'

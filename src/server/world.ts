@@ -5,10 +5,11 @@ import { mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { addLine, save, unsaved } from './keep.ts'
 import { around } from './around.ts'
-import { bare, howFar, inTheWay, sideOf, wayTo, whyNone } from './sights.ts'
+import { bare, howFar, inTheWay, isWater, sideOf, wayTo, whyNone } from './sights.ts'
 import { lostAt, unwrap } from './hand.ts'
 import { drankAt, freshSeen, isLandmark, knownPlaces, looked, MOST_OWN, namePlace, placeCalled, standAt } from '../shared/seen.ts'
 import { slopeName, slopeOf } from '../shared/slopes.ts'
+import { called, isStuff } from '../shared/names.ts'
 import { materialOf, amountAt, sourcesNear } from '../shared/nature.ts'
 import { behindTree, blocked, findPath, lookAhead, numbers, treesNear, Walk, waterNear, type Grid, type Place, type Pt, type Work } from '../shared/land.ts'
 import { landmarksAhead } from '../shared/landmarks.ts'
@@ -60,6 +61,7 @@ const MORNING = 6.5
 const WORK = { wash: [WASHING, 'Washed'], drink: [10_000, 'Drank water'], water: [15_000, 'Watered the plants'], draw: [30_000, 'Drew a picture'] } as const
 
 /** What he can call the place where he lives. "Reed roof" and "roof of reeds" too, but a bird house is none. */
+const IN_SIGHT = 14 // metres: so near he can mean a thing that he never touched by a part of its name
 const HOME_WORDS = /^((?!bird)\w+ ){0,2}(home|house|hut|shelter|cabin|den|roof|leaning sticks)( of [\w ]+)?$/
 const GONE_SOON = 5 * HOUR // when his belly is empty again so soon after a meal, he feels that the meal was small
 const KNOWS_AFTER = 4 * HOUR // so long after a new food he knows that it did not harm him
@@ -626,12 +628,24 @@ export class World extends EventEmitter {
   /** Does the place have a name that he gave it? Then it needs no "the". */
   #his(name: string) { const { own, places } = this.state.seen; return own.some(o => o.name === name) || Object.values(places).some(p => p.name === name) }
 
+  /** The full name of the single thing that he means by a shorter one, like "key" for the tiny golden key. All that has this very name comes first, and so do places, animals and materials: then these are his own words again. held: how near is what he holds. */
+  #meant(words: string, held = Infinity): string {
+    const s = this.state, n = words.trim().toLowerCase(), far = (o: { x: number; z: number }) => Math.hypot(o.x - s.x, o.z - s.z), t = this.making.tries
+    if (isStuff(n) || s.items.some(i => i.name === n) || this.place(n) || HOME_WORDS.test(n) || isWater(n) || this.making.find(n) || this.making.holdsMat(n) || this.wild.find(n) || this.wild.missing(n) || t.look(n) || t.lies(n)) return words
+    const items = s.items.filter(i => i.id === s.holding || i.mine || s.known[i.name] !== undefined || far(i) < IN_SIGHT).map(i => ({ name: i.name, d: i.id === s.holding ? held : far(i) }))
+    const gone = (s.hand?.signs ?? []).flatMap(g => (g.kind === 'gone' && g.name ? [{ name: g.name, d: far(g) }] : []))
+    const near = (o: { d: number }) => o.d
+    return (called([...items, ...s.built.filter(b => !b.held).map(b => ({ name: b.name, d: far(b) }))], n, near) ?? called(gone, n, near))?.name ?? words
+  }
+
   walkTo(target: string): string {
     target = bare(target)
     const trail = this.stories.way(target)
     if (trail) return this.#walk(trail.to, trail.name, trail.face)
     const lost = lostAt(this.state, target)
     if (lost) return this.#walk(lost, `the place where the ${target} was`)
+    const full = this.#meant(target)
+    if (full !== target) return this.walkTo(full)
     const home = this.#homeCalled(target), place = this.place(target) ?? home
     if (place === home && home) target = home.name
     const item = this.state.items.find(i => i.name === target && i.id !== this.state.holding)
@@ -659,7 +673,7 @@ export class World extends EventEmitter {
   }
 
   lookAt(target: string): string {
-    const seen = this.stories.look(bare(target)) ?? this.wild.look(bare(target))
+    const words = bare(target), full = this.#meant(words, 0), seen = this.stories.look(words) ?? this.stories.look(full) ?? this.wild.look(full)
     if (typeof seen === 'string') return seen
     if (Math.hypot(seen.at[0] - this.state.x, seen.at[1] - this.state.z) > 0.1) this.#face(seen.at)
     this.changed()
@@ -805,9 +819,10 @@ export class World extends EventEmitter {
   }
 
   pickUp(name: string): string {
-    const hidden = this.stories.pickUp(name)
+    const s = this.state, reach = (i: Item) => Math.hypot(i.x - s.x, i.z - s.z) <= REACH, full = this.#meant(name)
+    const hidden = s.items.some(i => i.name === full && reach(i)) ? undefined : this.stories.pickUp(name) // what lies open before him comes before what is hidden
     if (hidden) return hidden
-    const s = this.state, reach = (i: Item) => Math.hypot(i.x - s.x, i.z - s.z) <= REACH
+    name = full
     const item = s.items.find(i => i.name === name && reach(i)) ?? s.items.find(i => i.name === name)
     const made = item ? undefined : this.making.find(name)
     if (!item && !made && this.making.holdsMat(name)) return `You already hold the ${this.making.held()!.name}.`
