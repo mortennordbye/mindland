@@ -53,8 +53,8 @@ export type Try = { action: string; things: string[]; on?: string; where?: strin
 const OPEN_SIDE = ' One side is open. You go in and out there.'
 const PAST: Record<Action, string> = { tie: 'tied', stack: 'stacked', lean: 'leaned together', hit: 'hit', cut: 'cut', dig: 'dug', weave: 'woven', spread: 'spread out', press: 'pressed', rub: 'rubbed', burn: 'put to the fire', hang: 'hung up', dry: 'dried', cook: 'cooked', plant: 'put into the earth', throw: 'thrown', float: 'laid on the water', roll: 'rolled', blow: 'blown into' }
 const CUTS = 4, TREE_BACK = 30, BARK_BACK = 40 // how often one tree gives wood, and his days until it can give all of it again
-/** He wants to get into the cone, and not to bury it, to hang it up or to press it into clay. plain: so also when he says nothing of what he wants. */
-const opens = (t: Try, plain = false) => { const idea = (t.idea ?? '').trim(), said = `${t.action} ${idea}`; return (plain && !idea) || (/\b(open\w*|crack\w*|break\w*|broken?|smash\w*|split\w*|seeds?|kernels?|scales?|nuts?)\b/i.test(said) && !/\b(bury|plant\w*|grows?|tree|print|string|hangs?|necklace)\b/i.test(idea)) }
+/** He wants to get into the cone, and not to bury it, to hang it up or to press it into clay. What he clearly says of the cone or its seeds comes before what he wants to do with them later. */
+const opens = (t: Try) => { const idea = (t.idea ?? '').trim(), said = `${t.action} ${idea}`, open = '(open|crack|break|smash|split)\\w*'; return new RegExp(`\\b${open} (it|((the|a|my|this) )?(\\w+ )?cone)\\b|\\b(get|take|pick|pull|shake)\\w* (out )?(the |its |some |at the )?(seeds|kernels|nuts)\\b`, 'i').test(said) || (/\b(open\w*|crack\w*|break\w*|broken?|smash\w*|split\w*|seeds?|kernels?|scales?|nuts?)\b/i.test(said) && !/\b(bury|plant\w*|grows?|tree|print|string|hangs?|necklace|holes?|ground|earth|soil)\b/i.test(idea)) }
 const FELL = (cone: string) => (cone === 'cone' ? 'They fell out long ago.' : 'They fell out when it opened.') // the first one lay there open
 /** How long it takes to take so many up from the ground, or off the plant. */
 const takes_ = (what: string, n: number, slow = 1) => slow * (0.015 + 0.02 * stuff(what).kg) * n * HOUR + 3000
@@ -73,7 +73,7 @@ const BED = ['bed', 'mat', 'rug', 'nest']
 /** Work on a thing that stands there already. */
 const WORK_ON = /\b(bind(s|ing)?|bound|tie[ds]?|tying|lash(ed|es|ing)?|finish(ed|es|ing)?|strengthen(ed|s|ing)?|stronger|firm(er|ly)?|mend(ed|s|ing)?|repair(ed|s|ing)?|fix(ed|es|ing)?|tight(er|ly|en)?|across|cross ?bars?|top bar|side by side|weave|woven|closed?|closing|secured?|fasten(ed|s)?|join(ed|s)?|reinforced?)\b/i
 /** "Two tables", "a small table for my guests", "a bench on the other side of the fire": he wants one more of them. */
-const oneMore = (idea: string, name: string) => { const last = name.toLowerCase().split(' ').at(-1)!; return new RegExp(`\\b(two|three|four|some|more|\\d+) ([\\w-]+ ){0,2}${last}s?\\b|\\b(small(er)?|little|bigger|larger|extra|other) ([\\w-]+ )?${last}\\b|\\b${last}s\\b|\\bother (side|end) of (the|my)\\b`, 'i').test(idea) }
+const oneMore = (idea: string, name: string) => { const last = name.toLowerCase().split(' ').at(-1)!, more = (re: string) => new RegExp(re, 'i').test(idea), works = /\b(mend|bind|repair|fix|strengthen|tie|lash|make|finish) (the|my) /i.test(idea); return more(`\\b(two|three|four|some|more|\\d+) ([\\w-]+ ){0,2}${last}s?\\b|\\b${last}s\\b`) || (!works && more(`\\b(small(er)?|little|bigger|larger|extra|other) ([\\w-]+ )?${last}\\b|\\bother (side|end) of (the|my)\\b`)) }
 const MAKES = /^(make|build|craft|create|construct|form|shape|assemble)$/i
 const SEEKS = /^(to )?(i )?(dig|find|look|search|get|open|loosen|turn|scratch|reach)\b/i // he digs for something, and makes nothing
 const BY = /^(beside|by|near|under|next to|in front of) /i // the ground there, and not the thing itself
@@ -701,8 +701,8 @@ export class Trying {
     if (found) { // a thing that he found: it is nothing to make something of, and what he holds is hard or not
       const hard = blow || Object.keys(have).some(k => stuff(k).hard)
       if (!hard && !under) return `The ${found.name} stays as it is, and nothing comes of it.`
-      if (hard && isCone(found.id) && opens(t, true)) found = this.#coneIn(t) ?? found // of two cones he takes the closed one
-      if (hard && isClosed(found.id) && opens(t, true)) { s.items = s.items.filter(i => i !== found); if (s.holding === found.id) s.holding = null; return this.#seeds(act, 0.1, `The ${found.name} breaks into pieces, and small seeds fall out from under its scales.`) }
+      if (hard && isCone(found.id)) found = this.#coneIn(t) ?? found // of two cones he takes the closed one
+      if (hard && isClosed(found.id)) { s.items = s.items.filter(i => i !== found); if (s.holding === found.id) s.holding = null; return this.#seeds(act, 0.1, `The ${found.name} breaks into pieces, and small seeds fall out from under its scales.`) }
       if (!hard) return this.#fail(act, `You hit the ${found.name} with nothing hard, and it stays as it is.`, {}, 0.05)
       return this.#fail(act, isOpen(found.id) ? `The blow breaks some scales off the ${found.name}. No seeds are under them. ${FELL(found.id)}` : `The blow knocks on the ${found.name}. It stays whole, and nothing comes out of it.`, {}, 0.1)
     }
@@ -735,7 +735,7 @@ export class Trying {
   /** A pine cone that he does not hit. One from a tree is closed, and dry warm air opens it. The one from his first day was open already. */
   #cone(t: Try, act: Action): string | undefined {
     const s = this.#s, now = this.#now, item = this.#coneIn(t)
-    if (!item || !opens(t, act === 'dry' || act === 'cook') || t.things.some(o => parse(o)?.what && !stuff(parse(o)!.what).tool) || !['dry', 'hang', 'spread', 'cook', 'burn', 'press', 'rub', 'dig'].includes(act) || (act === 'dig' && !/^open/i.test(t.action.trim()))) return
+    if (!item || !(act === 'dry' || act === 'cook' || opens(t)) || t.things.some(o => parse(o)?.what && !stuff(parse(o)!.what).tool) || !['dry', 'hang', 'spread', 'cook', 'burn', 'press', 'rub', 'dig'].includes(act) || (act === 'dig' && !/^open/i.test(t.action.trim()))) return
     if (isOpen(item.id)) return this.#fail(act, `The scales of the ${item.name} are open and dry. No seeds are under them. ${FELL(item.id)}`, {}, 0.05)
     const fire = s.fires.some(f => f.until > now && this.#near(f) < 2), hot = act === 'cook' || act === 'burn'
     if (hot && !fire) return this.#fail(act, this.noFire(), {}, 0.05)
@@ -1165,6 +1165,8 @@ export class Trying {
     // The same stuff as before, or another that does the same work.
     const [role, m] = Object.entries(b.mix).find(([k]) => k === 'cover' || k === 'fill') ?? Object.entries(b.mix).sort((x, y) => y[1].n - x[1].n)[0]!, is = (k: string) => f.roles[role]?.is(stuff(k)) ?? 0, need = Math.max(1, Math.ceil(m.n * b.wear * 0.6))
     const of = all[m.of] ? m.of : Object.keys(all).filter(k => is(k) > 0).sort((x, y) => is(y) - is(x))[0], have = of ? Math.min(need, all[of]!) : 0
+    const near = only && !of ? Object.keys(this.have()).find(k => is(k) > 0) : undefined
+    if (near) return `The weather has worn the ${called(b)}. What you took does not mend it. The ${plainOf(near)} beside you ${isAre(plainOf(near)) === 'are' ? 'were' : 'was'} not used.`
     if (!of) return `The weather has worn the ${called(b)}. It was made of ${m.of}, and nothing here can take its place.`
     this.#use({ [of]: have })
     const swapped = { ...partsOf(m) } // new ones take the place of what is worn

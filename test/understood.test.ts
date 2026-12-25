@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { fire, heap, settle, shelter, SOURCES, spot, thing, TREES } from './home.ts'
+import { fill, form } from '../src/shared/craft.ts'
 import { World } from '../src/server/world.ts'
 import type { Have } from '../src/shared/craft.ts'
 import { setGrow } from '../src/shared/grow.ts'
@@ -120,6 +121,19 @@ test('only when he wants to open the cone it opens, and of two he takes the clos
   w.state.items = [...w.state.items, { id: 'cone04', name: 'pine cone', x: w.state.x + 0.3, z: w.state.z }]; heap(w, { stone: 1 })
   assert.match(say(w, 'hit', ['1 stone'], 'crack it open', 'pine cone'), /breaks into pieces/); assert.deepEqual(there(), ['cone3'])
 })
+test('a stone breaks the cone whatever he wants to do with the seeds, and dry air opens it', t => {
+  const w = world(t), stays = () => w.state.items.filter(i => i.id === 'cone012').length
+  for (const idea of ['crack it open to get seeds to plant', 'get the seeds so a new tree grows', 'open the cone from the pine tree', 'get the food inside', 'see what is inside', '']) { cone(w, 'cone012'); heap(w, { stone: 1 }); assert.match(say(w, 'hit', ['1 stone'], idea, 'pine cone'), /breaks into pieces/, idea) }
+  for (const idea of ['its seeds fall out, to plant them', 'in the sun']) { cone(w, 'cone012'); assert.match(say(w, 'dry', ['1 pine cone'], idea), /Its scales open/, idea) }
+  cone(w, 'cone012'); heap(w, { stone: 1 }); say(w, 'dig', ['1 stone', 'pine cone'], 'a hole to open the ground for the cone'); assert.equal(stays(), 1)
+})
+
+test('a worn thing: he hears that what he took does not mend it, and work on the little table or its other side begins no second one', t => {
+  const w = world(t), rack = (o: object) => { fresh(w); heap(w, { stick: 6, vine: 4 }); return thing(w, 'drying rack', { x: w.state.x + 0.9, z: w.state.z, turn: 0 }, { mix: fill(form('drying rack'), { stick: 6, vine: 3 }).mix, ...o }) }
+  rack({ wear: 0.4 }); const says = say(w, 'tie', ['2 vines'], 'bind the rack so it stands firm', 'drying rack'); assert.match(says, /What you took does not mend it\. The sticks beside you were not used\./)
+  for (const idea of ['bind the other side of the rack', 'make the little rack stronger']) { rack({}); say(w, 'tie', ['2 sticks', '2 vines'], idea, 'drying rack'); assert.equal(w.state.built.length, 1, idea) }
+})
+
 test('a pine gives one cone, and its seeds are food and nothing for the garden', t => {
   const w = world(t), pine = TREES.find(o => o.model === 'pine')!; fresh(w, pine.x + pine.trunk + 1.5, pine.z)
   const pines = TREES.filter(o => o.model === 'pine' && Math.hypot(o.x - w.state.x, o.z - w.state.z) < 7.1).length
