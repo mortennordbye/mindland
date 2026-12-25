@@ -360,6 +360,16 @@ test('he weaves on the mat that he began, and says no more than its name: it goe
     const w = start(), was = mat(w); w.making.tries.attempt({ action: 'weave', things: ['3 bunches of long grass'], ...more }); settle(t, w)
     assert.deepEqual(count(w), ['6 grass'], JSON.stringify(more)); assert(mat(w).mix.soft!.has > was.mix.soft!.has && mat(w).left < was.left); w.stop(); t.mock.timers.reset()
   }
+  // Another thing in his words, one with a name of his own too, or a place beside it: the mat stays as it is.
+  for (const more of [
+    ...['a hat', 'a lid', 'a toy bird', 'a gift for the hedgehog', 'a thick border for it', 'twist it into a strong line', 'something new', 'a new one, not this mat', 'to dry in the sun'].map(idea => ({ on: 'the mat', idea })),
+    ...['beside the mat', 'next to the mat', 'far from the mat', 'on the ground by the mat', 'near my mat of long grass', 'not on the mat'].map(on => ({ on })), { on: 'next to the mat', idea: 'something new' }, { on: 'far from the mat', idea: 'a screen' },
+  ]) { const w = start(), was = mat(w).mix; w.making.tries.attempt({ action: 'weave', things: ['3 bunches of long grass'], ...more }); settle(t, w); assert.deepEqual(mat(w).mix, was, JSON.stringify(more)); w.stop(); t.mock.timers.reset() }
+  // Another mat is a second one, and another layer is more of the first.
+  for (const [idea, n] of [['I start another mat beside it', 2], ['a second mat', 2], ['a new bed for the hedgehog', 2], ['another layer for the mat', 1], ['the mat, a new row', 1], ['press it flat', 1], ['only to look at it', 1]] as const) for (const on of n === 2 || idea.startsWith('the mat') ? [undefined, 'the mat'] : ['the mat']) {
+    const w = start(), was = mat(w).mix; w.making.tries.attempt({ action: 'weave', things: ['3 bunches of long grass'], ...(on && { on }), idea }); settle(t, w)
+    assert.equal(w.state.built.length, n, `${idea} ${on}`); if (n === 2) assert.deepEqual(w.state.built[0]!.mix, was); else assert(mat(w).mix.soft!.has > was.soft!.has); w.stop(); t.mock.timers.reset()
+  }
   // With two that he began, it is the one that he names. And when he names something else, he gets that.
   const w = start(), was = structuredClone(mat(w)), other = thing(w, 'bed of leaves', { x: w.state.x + 0.4, z: w.state.z, turn: 0 }, { name: 'nest by the pine', left: 0.3, mix: { soft: { of: 'leaves', n: 1, has: 1, need: 6, fit: 0.9 } } })
   w.making.tries.attempt({ action: 'weave', things: ['3 bunches of long grass'], on: 'nest by the pine' }); settle(t, w); assert(w.state.built.find(b => b.id === other.id)!.mix.soft!.has > 1); assert.deepEqual(mat(w).mix, was.mix)

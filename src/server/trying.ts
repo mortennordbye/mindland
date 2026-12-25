@@ -24,6 +24,7 @@ import { oldness, stepOf } from '../shared/age.ts'
 import { NO_STRENGTH, tooWeak } from './death.ts'
 import { back, isMat, lie, matCalled, named, onBed, opened, rolls, weighs } from '../shared/apart.ts'
 import { does, isOwn, joins, wished } from '../shared/own.ts'
+import { another, aside, elsewise } from '../shared/which.ts'
 import { actIn, Owns } from './own.ts'
 import type { Body } from './making.ts'
 import { NO_PLAY, Playing } from './playing.ts'
@@ -49,6 +50,7 @@ const placeOf = (t: { x: number; z: number }, bark: boolean) => `${t.x.toFixed(1
 const grown = (o: { at: number; left: number }, bark: boolean, now: number) => Math.min(CUTS, o.left + (CUTS * (now - o.at)) / ((bark ? BARK_BACK : TREE_BACK) * DAY))
 /** What holds on to the earth or the rock is slow work, and without a tool he gets only a little of it at a time. */
 const HOLDS: Partial<Record<Lie, number>> = { crust: 1.5, seep: 1.5, scar: 2, vein: 3 }, LITTLE = 3, DIGS = ['digging stick', 'stone axe']
+const BED = ['bed', 'mat', 'rug', 'nest']
 const BY = /^(beside|by|near|under|next to|in front of) /i // the ground there, and not the thing itself
 const THIN = ' It is thin, and you feel the ground through it.' // a bed that is only begun
 /** What is still open in a part of a house, as he sees it. */
@@ -367,7 +369,7 @@ export class Trying {
   #thing(name: string, ok: (b: Built) => boolean = () => true): Built | undefined {
     const s = this.#s, n = ` ${name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `, near = s.built.filter(b => !b.held && ok(b) && distanceTo(b, s.x, s.z) < BESIDE), whole = homesOf(s.built)
     const score = (b: Built) => {
-      const own = [b.name.toLowerCase(), called(b), isOwn(b) ? '' : b.what, ...(b.what === 'bed of leaves' ? ['bed', 'mat', 'rug', 'nest'] : b.what === 'cover' ? ['roof'] : []), LOOKS[b.what as FormName] ?? '', ...(b.site && b.what !== 'post' ? [whole.find(h => h.id === b.site)!.kind] : [])]
+      const own = [b.name.toLowerCase(), called(b), isOwn(b) ? '' : b.what, ...(b.what === 'bed of leaves' ? BED : b.what === 'cover' ? ['roof'] : []), LOOKS[b.what as FormName] ?? '', ...(b.site && b.what !== 'post' ? [whole.find(h => h.id === b.site)!.kind] : [])]
       return own.reduce((best, o, i) => (o && n.includes(` ${o} `) ? Math.max(best, (b.side && n.includes(` ${b.side} `) ? 20 : 0) + 10 - i * 2 + o.length / 20) : best), 0)
     }
     return near.map(b => ({ b, k: score(b) })).filter(o => o.k > 0).sort((a, b) => b.k - a.k || Number(b.b.left > 0) - Number(a.b.left > 0) || distanceTo(a.b, s.x, s.z) - distanceTo(b.b, s.x, s.z))[0]?.b
@@ -612,9 +614,11 @@ export class Trying {
   /** He works on a thing that he began, and calls it by its name: "weave the grass on the mat". The same act and stuff could become something else, but this is what he means. */
   #begun(on: string, act: Action, have: Have, idea: string): FormName | undefined {
     const b = this.#thing(on, b => b.left > 0 && !isOwn(b) && !b.site && b.what in FORMS), f = b && form(b.what as FormName)
-    if (!f || !f.by.includes(act) || bedSides(idea, on) || namesIn(idea).some(o => o.first) || !Object.keys(have).some(k => Object.values(f.roles).some(r => !r.stays && r.is(stuff(k)) > 0))) return
+    if (!f || !f.by.includes(act) || bedSides(idea, on) || this.#aside(b, `${on}, ${idea}`) || elsewise(idea, act, b.what as FormName) || !Object.keys(have).some(k => Object.values(f.roles).some(r => !r.stays && r.is(stuff(k)) > 0))) return
     return b.what as FormName
   }
+
+  #aside(b: Built, words: string): boolean { return aside(words, [called(b), b.what, LOOKS[b.what as FormName] ?? '', ...(b.what === 'bed of leaves' ? BED : [])]) }
 
   /** What lies or grows within reach, but he has not taken it. He sees it, so "you have none" alone would sound false. */
   #loose(what: string) { const [o] = this.#sources(what); return o ? ` ${big(some(o.n, what))} ${o.n > 1 ? 'are' : 'is'} within reach, and you have not taken ${o.n > 1 ? 'them' : 'it'}.` : '' }
@@ -861,9 +865,9 @@ export class Trying {
     const sides: Side[] = what === 'post' ? ['front left', 'front right', 'back right', 'back left'] : what === 'wall' ? ['back', 'left', 'right', 'front'] : what === 'roof' ? ['left', 'right'] : ['']
     const home = f.part && this.#home(f.part), said = sides.find(d => d && d.split(' ').every(w => words.includes(` ${w} `) || words.includes(`${w} `)))
     // What is begun already goes on.
-    const open = f.part ? [] : s.built.filter(b => b.what === what && !b.held && b.left > 0 && distanceTo(b, s.x, s.z) < 2)
+    const fresh = !f.part && another(idea), open = f.part || fresh ? [] : s.built.filter(b => b.what === what && !b.held && b.left > 0 && distanceTo(b, s.x, s.z) < 2 && !this.#aside(b, `${on}, ${idea}`))
     let old = open.find(b => words.includes(` ${called(b).toLowerCase()} `)) ?? open.at(0)
-    const lies = what === 'bed of leaves' && !old && s.built.find(b => b.what === what && !b.held && distanceTo(b, s.x, s.z) < 1.2)
+    const lies = what === 'bed of leaves' && !old && !fresh && s.built.find(b => b.what === what && !b.held && distanceTo(b, s.x, s.z) < 1.2 && !this.#aside(b, `${on}, ${idea}`))
     if (lies) return lies.wear > 0.1 ? this.goOn(called(lies)) : this.#fail(act, `The ${called(lies)} that lies here is as thick as it gets. More does not make it softer, and you keep it.`, {}, 0.05)
     // One who walked away thinks that he is still at his house. A new hole here would be another house, so he sees first where the old one stands.
     if (f.part === 'house' && !home && !/\b(new|another|different|second) (small |little |big )?(house|home|hut|cabin|place|room)\b/.test(words)) {
