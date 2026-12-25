@@ -7,6 +7,7 @@ import { GRAIN, type Pieces } from './pieces.ts'
 import { Rocks } from './rocks.ts'
 import { Deposits } from './deposits.ts'
 import { each, file } from './loading.ts'
+import { whole } from './packed.ts'
 import { Sources } from './sources.ts'
 import { Trees } from './trees.ts'
 import { lively } from './water.ts'
@@ -64,16 +65,16 @@ function litter(W: number, needles: boolean) {
 /** Layer 1 is not drawn in the reflection. */
 export const NO_MIRROR = 1
 
-const loading: Promise<unknown>[] = [], cuts = new Map<string, Promise<ImageBitmap>>() // the same plant stands in more than one part of the land
+const loading: Promise<unknown>[] = [], images = new Map<string, THREE.Texture>()
 export const loaded = () => Promise.all(loading)
-// Unpacked beside the window: else the first frame that needs a picture waits for it.
+/** A picture from the folder. Each is on the graphics card one time, also when many things have it, so nobody changes how it repeats. Unpacked beside the window: else the first frame that needs a picture waits for it. */
 export function image(name: string, color = true, cut = false) {
+  const key = `${name} ${color} ${cut}`, had = images.get(key); if (had) return had
   const t = new THREE.Texture()
   Object.assign(t, { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: 4, flipY: false })
   if (color) t.colorSpace = THREE.SRGBColorSpace
-  const get = () => new THREE.ImageBitmapLoader().setOptions({ premultiplyAlpha: 'none', colorSpaceConversion: 'none' }).loadAsync(`garden/${name}.webp`)
-  if (cut && !cuts.has(name)) cuts.set(name, get().then(cutOut))
-  loading.push((cut ? cuts.get(name)! : get()).then(i => { t.image = i; t.needsUpdate = true }))
+  const got = new THREE.ImageBitmapLoader().setOptions({ premultiplyAlpha: 'none', colorSpaceConversion: 'none' }).loadAsync(`garden/${name}.webp`)
+  images.set(key, t); loading.push((cut ? got.then(cutOut) : got).then(i => { t.image = i; t.needsUpdate = true }))
   return t
 }
 
@@ -133,7 +134,7 @@ export function material(p: THREE.MeshStandardMaterialParameters, o: Extra = {})
   m.customProgramCacheKey = () => [o.dull, o.snow, o.through, o.leafy, o.vhead, o.vbody, o.vend, o.head, o.body, o.normal].join('|')
   return m
 }
-export const tinted = (name: string, r: number, g: number, b: number) => material({ map: image(`${name}_d`), normalMap: image(`${name}_n`, false), color: new THREE.Color(r, g, b) })
+export const tinted = (name: string, r: number, g: number, b: number, bumps = name) => material({ map: image(`${name}_d`), normalMap: image(`${bumps}_n`, false), color: new THREE.Color(r, g, b) })
 
 // ---- the models
 
@@ -178,7 +179,7 @@ export class Garden {
   #water!: Water
 
   static async load(q: Quality, land: Pieces): Promise<Garden> {
-    const g = new Garden(unpack(await file('garden.bin', 5, 60)), q, land)
+    const g = new Garden(unpack(whole(await file('garden.bin', 5, 60))), q, land)
     each(loading, 60, 90)
     await Promise.all(loading)
     return g

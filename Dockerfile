@@ -15,6 +15,7 @@ COPY package.json package-lock.json ./
 RUN npm ci --ignore-scripts
 COPY src src
 COPY assets assets
+COPY tools/pack-garden.ts tools/
 RUN npm run build
 
 # playwright-core in package-lock.json says which Chromium belongs to it.

@@ -135,12 +135,14 @@ function wings() {
 /** The water shows mostly the sky, so the fish lie as flat shapes just under its skin. */
 function fish() {
   const n = 26, p: number[] = [], wide = (t: number) => (t < 0.72 ? 0.036 * Math.sin(Math.PI * Math.min(1, 0.06 + t * 1.18)) ** 0.75 + 0.006 : 0.008 + (t - 0.72) * 0.17)
+  const fin = (k: number) => p.push(k * 0.03, 0, 0.06, k * 0.085, 0, 0.005, k * 0.032, 0, 0.02)
+  fin(-1) // seen from above it lies under the body, so it is painted first. All of a fish is painted in one turn
   for (let i = 0; i < n; i++) { const a = i / n, b = (i + 1) / n, z = (t: number) => 0.15 - t * 0.36, w = [wide(a), wide(b)] as const; p.push(-w[0], 0, z(a), w[0], 0, z(a), w[1], 0, z(b), -w[0], 0, z(a), w[1], 0, z(b), -w[1], 0, z(b)) }
-  for (const k of [-1, 1]) p.push(k * 0.03, 0, 0.06, k * 0.085, 0, 0.005, k * 0.032, 0, 0.02) // fins
+  fin(1)
   const g = new THREE.BufferGeometry()
   g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(p.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3))
   const kind = instanced(g, 'aFish', 2, FISH, i => [i * 1.7, i % 3]), up = instanced(g, 'aUp', 1, FISH)
-  const m = material({ side: THREE.DoubleSide, roughness: 0.35, transparent: true, depthWrite: false }, {
+  const m = material({ side: THREE.DoubleSide, roughness: 0.35, transparent: true, forceSinglePass: true, depthWrite: false }, {
     vhead: 'attribute vec2 aFish;attribute float aUp;varying vec3 vF;varying float vUp;',
     vbody: 'vF=vec3(position.xz,aFish.x+aFish.y*10.);vUp=aUp;transformed.x+=sin(uTime*5.+aFish.x*3.+position.z*16.)*.022*smoothstep(.1,-.2,position.z);',
     head: 'varying vec3 vF;varying float vUp;',

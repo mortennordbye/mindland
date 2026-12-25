@@ -8,7 +8,7 @@
     "node": ">=24"
   },
   "scripts": {
-    "build": "esbuild src/web/main.ts src/web/admin.ts src/web/progress.ts src/web/wrapped.ts --bundle --minify --format=esm --outdir=dist && cp -R src/web/index.html src/web/admin.html assets/icon.svg assets/raccoon.bin assets/raccoon.LICENSE assets/garden.bin assets/garden dist/",
+    "build": "esbuild src/web/main.ts src/web/admin.ts src/web/progress.ts src/web/wrapped.ts --bundle --minify --format=esm --outdir=dist && cp -R src/web/index.html src/web/admin.html assets/icon.svg assets/raccoon.bin assets/raccoon.LICENSE assets/garden dist/ && node tools/pack-garden.ts",
     "check": "tsc --noEmit",
     "test": "node tools/test.ts",
     "test:near": "node tools/near.ts",

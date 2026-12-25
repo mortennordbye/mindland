@@ -4,11 +4,12 @@ import { test } from 'node:test'
 import * as THREE from 'three'
 import { fill, form } from '../src/shared/craft.ts'
 import type { Built, Home } from '../src/shared/made.ts'
+import type { State } from '../src/shared/state.ts'
 import { FRAME, frameParts, leaning } from '../src/shared/work.ts'
 import './home.ts'
 
 THREE.ImageBitmapLoader.prototype.loadAsync = () => new Promise(() => {})
-const { putOver } = await import('../src/shared/land.ts'), { bevelled, Parts, WOOD } = await import('../src/web/parts.ts'), { dryOf, shelterPart, tieOf } = await import('../src/web/home.ts'), { Floors, groundAt, patches, Trod } = await import('../src/web/trod.ts'), { frond, FROND, piece } = await import('../src/web/goods.ts'), { rack } = await import('../src/web/keeps.ts'), { plainSkin, woodSkin } = await import('../src/web/skins.ts')
+const { putOver } = await import('../src/shared/land.ts'), { bevelled, Parts, WOOD } = await import('../src/web/parts.ts'), { dryOf, shelterPart, tieOf } = await import('../src/web/home.ts'), { Floors, groundAt, patches, Trod } = await import('../src/web/trod.ts'), { frond, FROND, piece } = await import('../src/web/goods.ts'), { rack } = await import('../src/web/keeps.ts'), { Made } = await import('../src/web/made.ts'), { plainSkin, woodSkin } = await import('../src/web/skins.ts')
 const thing = (what: Parameters<typeof form>[0], has: Record<string, number>, more: object = {}) => ({ id: 'b1', what, name: what, x: 0, z: 0, turn: 0, craft: 0.7, at: 0, wear: 0, work: 2, left: 0, mix: fill(form(what), has).mix, ...more }) as unknown as Built
 const corners = (g: THREE.BufferGeometry | null) => g?.attributes.position!.count ?? 0
 
@@ -83,4 +84,22 @@ test('fern that he laid is long light leaves, green on the first day and brown w
 test('a drying rack has its ties and no second string round them', () => {
   const at = (has: Record<string, number>) => { const o = new Parts(1), b = thing('drying rack', has); o.begin(b, new THREE.Matrix4()); rack(o, b); return o.all() }
   assert.ok(!at({ pole: 5 }).has('plain')); assert.ok(at({ pole: 5, vine: 3 }).has('plain'))
+})
+
+test('one new thing makes only its own square of the land again, and what goes away takes its square with it', t => {
+  const paper: object = new Proxy(() => {}, { get: (_, k) => (k === Symbol.toPrimitive ? () => 0 : k === 'data' ? new Uint8ClampedArray(4 * 512 * 512) : paper), apply: () => paper, set: () => true }), g = globalThis as Record<string, unknown>
+  g.document = { createElement: () => ({ width: 0, height: 0, getContext: () => paper }) }; g.innerWidth = g.innerHeight = 900
+  t.after(() => { delete g.document; delete g.innerWidth; delete g.innerHeight })
+  const made = new Made(() => [{ g: new THREE.BoxGeometry(), m: new THREE.MeshBasicMaterial() }]), [x, z] = [300, 300], him = new THREE.Object3D()
+  const things = Array.from({ length: 40 }, (_, i) => thing('box', { board: 4, vine: 1 }, { id: `b${i}`, x: x + 8 * (i % 8), z: z + 8 * Math.floor(i / 8) }))
+  const show = (built: Built[]) => made.update({ built, heaps: [], rows: [], fires: [], carry: {}, drawings: [], wall: [], activity: { kind: 'idle' }, x, z, born: 0, items: [], sky: [] } as unknown as State, 1e6, 0, false, new THREE.Vector3(), him, him, 0, new THREE.Vector3(), false)
+  const meshes = () => { const all: THREE.Mesh[] = []; for (const o of made.root.children) if (o instanceof THREE.Group) o.traverse(m => { if (m instanceof THREE.Mesh && !(m instanceof THREE.InstancedMesh) && m.geometry.attributes.color) all.push(m) }); return new Set(all) }, size = () => [...meshes()].reduce((n, m) => n + corners(m.geometry), 0)
+  show(things); const first = meshes(), whole = size(), key = made.bare.key, count = made.changed
+  assert(first.size > 6, `${first.size} groups`)
+  show([...things]); assert.deepEqual([made.bare.key, made.changed, meshes()], [key, count, first], 'nothing is new')
+  show([...things, thing('box', { board: 4, vine: 1 }, { id: 'new', x: x + 1, z: z + 1 })])
+  const then = meshes(), gone = [...first].filter(m => !then.has(m))
+  assert(gone.length >= 1 && gone.length <= 2, `${gone.length} of ${first.size} are made again`); assert.notEqual(made.bare.key, key); assert.equal(made.changed, count + 1, 'the shadows are drawn again'); assert(size() > whole)
+  show(things); assert.equal(size(), whole); assert.equal(made.bare.key, key)
+  show(things.slice(0, 1)); assert.ok(size() < whole / 10, `${size()} of ${whole}: empty squares are gone, and only the tools for his paws stay`)
 })
