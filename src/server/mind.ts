@@ -15,7 +15,7 @@ import { KNOWS } from './death.ts'
 import { aside, faultIn, faults } from './faults.ts'
 import { lately } from './diary.ts'
 import { Inner } from './inner.ts'
-import { KNOWS_MAKING } from './knows.ts'
+import { KNOWS_MAKING, KNOWS_TONGUE } from './knows.ts'
 import type { Journal, Step } from './journal.ts'
 import { LONG_ANSWER, NEAR_LIMIT, SHORT_MONEY, stepsIn, whyBored, whyLong } from './long.ts'
 import { alike, words as wordsIn, type Memory } from './memory.ts'
@@ -264,7 +264,7 @@ export class Mind {
     this.#mist.told = this.#lines.has(MIST) // he still thinks so
   }
 
-  get system() { const { name } = this.#o.world.state; return `${name ? `Your name is ${name}. ` : ''}You can do whatever you want.${FACTS}${grows('pace') ? IN_A_ROW : ''}` }
+  get system() { const { name } = this.#o.world.state; return `${name ? `Your name is ${name}. ` : ''}You can do whatever you want.${FACTS}${grows('learns') ? KNOWS_TONGUE : ''}${grows('pace') ? IN_A_ROW : ''}` }
 
   /** After a sleep his day is sorted, also when the program was off in the night. The log keeps what became of each moment. */
   #sort() {
@@ -977,6 +977,7 @@ export class Mind {
       if (e instanceof Unclear) return [e.message, false]
       return this.#broke(name, e, was)
     }
+    if (['walk_to', 'gather', 'pick_up', 'put_down'].includes(name)) result = w.asks(name, String(input.target ?? input.thing ?? input.on ?? input.what ?? '').replace(/^the /i, ''), result)
     return [sayable(result), true]
   }
 

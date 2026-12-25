@@ -34,7 +34,7 @@ export const HIDDEN = [
   'Found out that … can become …', 'Got a small wound', 'Lay down on the bare |Lay down on the bare ground', 'Named a place …|Named a place Stillwater',
   'Named the … …|Named the hedgehog Rusk', 'Relieved himself', 'Sat down on the …', 'Sat down to rest', 'Saw nuts in a small hole in the ground', 'Saw … asleep in a heap of leaves',
   'Saw … bring …', 'Saw … eat of the …', 'Saw … fly off with the …', 'Saw … hide nuts|Saw Nutty hide nuts', 'Saw … run away with …', 'Saw … take the food', 'Saw … wake up',
-  'Saw … …|Saw Rusk by the lake', 'Saw … … away', 'Slept in the …', 'Stood up again', 'Took the name …|Took the name Bo', 'Tried to …. It did not work', 'Used the latrine',
+  'Saw … …|Saw Rusk by the lake', 'Saw … … away', 'Slept in the …', 'Stood up again', 'Tasted …|Tasted berries', 'Took the name …|Took the name Bo', 'Tried to …. It did not work', 'Used the latrine',
   'Was alive and out of danger, after he was almost dead', 'Was almost dead from …', 'Was healed by the guardian angel. He does not know it', 'Was in danger from …', 'Was out of danger',
   'Held it in|Held it in until it hurt, from the morning until the evening', 'Was …|Was hungry until it hurt, from the morning until the evening. Fish from the fish trap ended it',
   'Was well after eating … for the first time', 'Was well again', 'Was woken by the guardian angel. He does not know why he woke', 'Went behind a tree', 'Went to sleep in the …',

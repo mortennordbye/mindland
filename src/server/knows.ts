@@ -33,3 +33,5 @@ export const MAKING = [
   'Food hung on a rack of sticks, or a line under a roof, dries by itself in sun and wind.',
 ]
 export const KNOWS_MAKING = ` ${MAKING.join(' ')}`
+/** Only with "learns": tongueOf() in src/shared/learns.ts makes it true. */
+export const KNOWS_TONGUE = ' A crumb on your tongue tells you if a thing is bitter or burns.'

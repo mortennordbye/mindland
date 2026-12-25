@@ -5,7 +5,10 @@ import {
   underNest, WALKERS, winterSleep, yearOf, youngTime, type Beast, type Beasts as Saved, type Job, type Nest, type Pose, type Then, type Walker,
 } from '../shared/beasts.ts'
 import { DAY, dayNumber, dayOf, HOUR, hourOf } from '../shared/clock.ts'
-import { stuff } from '../shared/craft.ts'
+import { plainOf, stuff } from '../shared/craft.ts'
+import { grows } from '../shared/grow.ts'
+import { EATS, earlyWords } from '../shared/learns.ts'
+import { amountAt, sourceOf, sourcesNear, take } from '../shared/nature.ts'
 import { FINDS, isFruit, LATE, lateFind } from '../shared/finds.ts'
 import { vesselOf, homeAt, homesOf, outOf, walkable } from '../shared/made.ts'
 import { isLight, lightHours, rainAt, seasonOf, yearAt, yearDay } from '../shared/seasons.ts'
@@ -329,13 +332,15 @@ export class Beasts {
   }
   /** Food that he put down for it. */
   #given(b: Beast, reach: number) { const s = this.#s, at = this.#at(b); return s.items.find(i => i.id === b.goal && isFruit(i.id) && i.id !== s.holding && !i.on && far(i, at) < reach) }
+  /** He sees that it eats this. */
+  #shows(kind: Walker, what: string) { this.#t.host.grown?.by('learns', l => l.sawEat(kind, what, this.#now)) }
   #eats(kind: Walker, b: Beast) {
     const s = this.#s, at = this.#at(b), i = this.#given(b, 1.2)
     if (!i) return this.#leave(kind, b)
     s.items = s.items.filter(o => o !== i)
     b.good++
     this.#trust(b, this.#sees(at, SIGHT[kind]) ? 8 : 3)
-    if (this.#sees(at, SIGHT[kind])) { this.#with(b, 5); this.#t.result(`${big(calledBeast(kind, b))} ${kind === 'fox' ? `takes the ${i.name}, looks at you once more and trots away with it.` : kind === 'magpie' ? `takes the ${i.name} and swallows it in small bits.` : `sits up, holds the ${i.name} in its front paws and eats it.`}`, `Saw ${calledBeast(kind, b)} take the food`) } // before his eyes
+    if (this.#sees(at, SIGHT[kind])) { this.#with(b, 5); this.#t.result(`${big(calledBeast(kind, b))} ${kind === 'fox' ? `takes the ${i.name}, looks at you once more and trots away with it.` : kind === 'magpie' ? `takes the ${i.name} and swallows it in small bits.` : `sits up, holds the ${i.name} in its front paws and eats it.`}`, `Saw ${calledBeast(kind, b)} take the food`); if (kind !== 'fox') this.#shows(kind, i.what ?? 'fruit') } // before his eyes
     if (kind === 'fox') { b.mouth = i.what ?? 'fruit'; return this.#leave(kind, b) }
     this.#stand(b, 'look', 9000, this.#me); b.job = 'visit'; delete b.goal
   }
@@ -486,14 +491,41 @@ export class Beasts {
       }
       return this.#leave('squirrel', b)
     }
+    if (grows('learns') && b.job === 'visit' && b.goal && sourceOf(b.goal)) return this.#meal(b, b.goal, now)
     if (at.does !== 'away') return this.#leave('squirrel', b)
     if (this.#sleeps(now) || rainAt(now, s) > 0.3 || far(me, pt(b.den)) > 70 || !this.#room('squirrel') || (season === 'winter' && this.#dice() < 0.7)) return this.#away(b, now + this.#from(0.6, 1.4) * HOUR)
     // In the cold it comes for some of its nuts, and does not find all of them again.
     if (season === 'winter' && d.dug.length > 3 && this.#dice() < 0.6) { const o = d.dug[Math.floor(this.#dice() * d.dug.length)]!; if (this.#go(b, [o.x, o.z], 'dig', 9000, 'visit')) { d.dug = d.dug.filter(p => p !== o); return } }
     const to = this.#spot(b, b.trust > 50 ? 2.5 : 5, 11, far(me, pt(d.at)) < 60 ? me : pt(d.at))
     if (!to || this.#dice() < 0.35) return this.#away(b, now + this.#from(0.5, 1.2) * HOUR)
+    if (grows('learns') && this.#dice() < 0.4) { const o = this.#wants(b); if (o && this.#go(b, o.at, 'look', 1500, 'visit')) { b.goal = o.id; return } }
     if (autumn && d.dug.length < 9) { b.mouth = 'nuts'; if (this.#go(b, to, 'dig', 8000, 'hide')) return; delete b.mouth }
     if (!this.#go(b, to, this.#dice() < 0.5 ? 'eat' : 'look', this.#from(12, 25) * 1000, 'visit')) this.#away(b, now + HOUR)
+  }
+
+  /** Something in the land that the squirrel eats and that he could eat too, not too near him and not too far to see. */
+  #wants(b: Beast) {
+    const s = this.#s, me = this.#me, g = this.#land
+    return sourcesNear([me.x, me.z], SIGHT.squirrel - 2).filter(o => EATS.squirrel.includes(o.what) && far(pt(o.at), me) > (b.trust > 50 ? 2.5 : 4.5) && !g.blocked(...o.at) && amountAt(o, s.taken, this.#now, s) > 0).sort((a, b) => far(pt(a.at), me) - far(pt(b.at), me))[0]
+  }
+  /** It is at that food: it takes one, and eats it on the spot. */
+  #meal(b: Beast, id: string, now: number) {
+    const s = this.#s, at = this.#at(b), o = sourceOf(id)!
+    if (b.mouth) {
+      const what = b.mouth, name = b.met ? calledBeast('squirrel', b) : 'a squirrel'
+      if (this.#sees(at, SIGHT.squirrel)) {
+        this.#shows('squirrel', what)
+        if (this.#t.notice('squirrel eats', what === 'mushrooms' ? `${big(name)} bites into a mushroom ${this.#where(at.x, at.z)} and eats all of it.` : `${big(name)} opens some ${plainOf(what)} with its teeth ${this.#where(at.x, at.z)} and eats them.`, 2 * DAY, 15, false, `Saw ${name} eat of the ${plainOf(what)}`)) b.met = true
+      }
+      delete b.mouth
+      return this.#leave('squirrel', b)
+    }
+    const { got, taken } = take(id, 1, s.taken, now, s)
+    if (!got || far(pt(o.at), at) > 1) return this.#leave('squirrel', b)
+    this.#t.host.grown?.by('learns', l => l.took(id, now)) // before the take: a list that knows of one more does no harm
+    s.taken = taken
+    b.mouth = o.what
+    this.#stand(b, 'eat', this.#from(12, 20) * 1000)
   }
 
   // ---- the mouse
@@ -515,7 +547,7 @@ export class Beasts {
       if (h && what && far(h, at) < 1 && this.#spare(what, 1)) {
         this.#less(h.id, what, 1)
         const plain = stuff(what).many.replace(/^\w+ of /, ''), keeps = h.in ? s.built.find(o => o.id === h.in) : undefined, into = keeps ? inOn(keeps, keeps.name) : `in the ${vesselOf(h) ?? (h.has.basket ? 'basket' : 'heap')}`, name = b.met ? calledBeast('mouse', b) : 'a mouse'
-        if (this.#sees(at, 5)) { this.#t.notice('mouse eats', `${big(name)} sits ${into} with the ${plain}. It holds one in its front paws and turns it round while it eats.`, 2 * DAY, 15, false, `Saw ${name} eat of the ${plain}`); b.met = true }
+        if (this.#sees(at, 5)) { this.#t.notice('mouse eats', `${big(name)} sits ${into} with the ${plain}. It holds one in its front paws and turns it round while it eats.`, 2 * DAY, 15, false, `Saw ${name} eat of the ${plain}`); b.met = true; this.#shows('mouse', what) }
         else if (now - (s.wild.told['tooth marks'] ?? -Infinity) > 16 * DAY) { s.wild.told['tooth marks'] = now; this.d.missed = [...this.d.missed, { x: h.x, z: h.z, at: now, text: `There are small tooth marks on some of the ${plain} ${into}, and dark crumbs lie beside them.`, event: `Saw small tooth marks on the ${plain}` }].slice(-8) }
         b.mouth = what
       }
@@ -657,7 +689,7 @@ export class Beasts {
     if (kind === 'duck') return { at: f.at, text: ducksAt(s, now).length > 1 ? 'She is brown with a blue mark on the wing. The small ones stay close behind her.' : 'It is brown with a blue mark on the wing. The water runs off its back in drops.' }
     const b = this.d.all[f.kind!]!, i = b.mouth && f.kind === 'magpie' ? this.#held?.name : b.mouth && stuff(b.mouth) ? oneOf(b.mouth) : ''
     const own = { bold: ' It comes nearer than others would.', shy: ' At each small sound it lifts its head.', greedy: ' All the time it looks for something to eat or to take.' }[b.nature]
-    const how = b.trust < 25 ? 'It watches you and keeps away.' : b.trust < 50 ? 'It looks at you often, and goes on with what it does.' : b.trust < 75 ? 'It lets you look, and stays calm.' : f.kind === 'fox' ? 'It knows you. It lies down when you sit still.' : 'It knows you. It does not go away when you move.'
+    const how = b.trust < 25 ? (grows('learns') ? earlyWords(b.trust, !GOES.has(this.#at(b).does) && !['walk', 'sleep'].includes(this.#at(b).does)) : 'It watches you and keeps away.') : b.trust < 50 ? 'It looks at you often, and goes on with what it does.' : b.trust < 75 ? 'It lets you look, and stays calm.' : f.kind === 'fox' ? 'It knows you. It lies down when you sit still.' : 'It knows you. It does not go away when you move.'
     return { at: f.at, text: `It has ${LOOKS[f.kind!].replace(/^a black and white bird with /, 'black and white feathers and ')}.${i ? ` It carries ${an(i)}.` : ''}${greyOf(b, s, now) > 0.4 ? kind === 'magpie' ? ' It is old and thin.' : ' There is grey round its mouth.' : ''}${own} ${how}` }
   }
   /** Gives it a name. undefined: it is none of them. */

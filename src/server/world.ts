@@ -757,8 +757,11 @@ export class World extends EventEmitter {
     if (Math.hypot(seen.at[0] - this.state.x, seen.at[1] - this.state.z) > 0.1) this.#face(seen.at)
     this.changed()
     const water = isWater(full) || /\btrap\b/i.test(full) ? this.grown.by('learns', l => l.water(this.state, this.now())) : undefined
-    return water ? `${seen.text} ${water}` : seen.text
+    const known = this.grown.by('learns', l => l.recalls(full, seen.text))
+    return [seen.text, water, known].filter(Boolean).join(' ')
   }
+  /** What does not go through repeats(): he gathers, picks up, lays down and walks. With "learns" the third same answer on one day gets its end. */
+  asks(act: string, on: string, says: string): string { const end = this.grown.by('learns', l => l.asked(act, on, says, this.now())); return end ? `${says} ${end}` : says }
 
   #answers = { day: 0, times: new Map<string, number>() }
   /** The same act with the same answer on one day: from the third time on he knows that it is not new. It is not saved, so after a new start of the program it counts from the beginning. on: the thing, for what he learns from it. */

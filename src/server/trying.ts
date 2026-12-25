@@ -500,9 +500,17 @@ export class Trying {
     const src = this.#sources().filter(o => o.what !== 'fish' && eats(o.what)).sort((a, b) => (stuff(a.what).risk ?? 0) - (stuff(b.what).risk ?? 0))[0]
     if (src) return { what: src.what, n: src.n, take: n => { this.#b.face(src.at); this.#took(src.id, n, src.what) }, old: 0 }
   }
+  /** With "learns": only a crumb of it on his tongue. */
+  #crumb(words: string): string | undefined {
+    return this.#b.grown?.by('learns', l => l.crumb(words, what => {
+      const own = this.#batches(what), food = !own.length && this.eatable(plainOf(what))
+      return own.length ? { what, old: Math.min(...own.map(b => b.old)) } : food ? { what: food.what, old: food.old } : what !== 'fish' && this.#sources(what)[0] ? { what, old: 0 } : undefined
+    }))
+  }
   eat(name = ''): string {
-    const crumb = name ? this.#b.grown?.by('learns', l => l.crumb(name)) : undefined
+    const crumb = name ? this.#crumb(name) : undefined
     if (crumb !== undefined) return crumb
+    name = this.#b.grown?.by('learns', l => l.whole(name)) ?? name
     const s = this.#s, now = this.#now, f = this.eatable(name)
     const own = !f && name ? stuffIn(name) : undefined
     if (own && !stuff(own).food && this.have()[own]) return `You bite on the ${plainOf(own)}. It is no food, and you spit it out.`
@@ -517,7 +525,7 @@ export class Trying {
     const risk = 1 - (1 - (one.risk ?? 0) * (1 + f.old)) ** n, ill = this.#luck('eat') < risk
     this.#b.start({ kind: 'eat', what: f.what, food: one.food! * n * (f.old > 0.7 ? 0.8 : 1), drink: (one.drink ?? 0) * n, ...(ill && { ill: true as const }), start: now, until: now + 12_000 + 5000 * n })
     this.#b.changed()
-    const raw = f.what === 'roots' ? `${n === 1 ? ' It is hard, and you chew for long. It tastes' : ' They are hard, and you chew for long. They taste'} of earth, and in the end a little sweet.` : f.what === 'fish' ? ' It is raw and cold.' : f.what === 'grubs' ? `${n === 1 ? ' It is soft and fat, and it tastes' : ' They are soft and fat, and they taste'} of nuts and earth.` : f.what === 'mushrooms' ? ' They taste of earth.' : f.old > 0.7 ? ' It did not smell fresh.' : ''
+    const raw = f.what === 'roots' ? `${n === 1 ? ' It is hard, and you chew for long. It tastes' : ' They are hard, and you chew for long. They taste'} of earth, and in the end a little sweet.` : f.what === 'fish' ? ' It is raw and cold.' : f.what === 'grubs' ? `${n === 1 ? ' It is soft and fat, and it tastes' : ' They are soft and fat, and they taste'} of nuts and earth.` : f.what === 'mushrooms' ? (this.#b.grown?.part('learns') ? ' They taste of earth, and they burn a little on your tongue.' : ' They taste of earth.') : f.old > 0.7 ? ' It did not smell fresh.' : ''
     return `You ate ${some(n, f.what)}.${raw} ${filled(one.food! * n * (f.old > 0.7 ? 0.8 : 1), s.body.food)}`
   }
 
@@ -602,7 +610,7 @@ export class Trying {
   }
 
   attempt(t: Try): string {
-    const { grown } = this.#b, mine = grown?.attempt(t) ?? (/^(taste|lick|nibble|bite)\b/i.test(t.action.trim()) ? grown?.by('learns', l => l.crumb([t.action, ...t.things].join(' '))) : undefined)
+    const { grown } = this.#b, mine = grown?.attempt(t) ?? (/^(taste|lick|nibble|bite)\b/i.test(t.action.trim()) ? this.#crumb([t.action, ...t.things].join(' ')) : undefined)
     if (mine !== undefined) return mine
     const s = this.#s, was = s.activity, had = s.carry, says = this.#start(t), a = s.activity
     // To try what he never tried is a little joy in itself, whatever comes of it. The same again gives less and less.
