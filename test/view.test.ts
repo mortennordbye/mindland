@@ -15,7 +15,6 @@ import { open } from '../src/web/known.ts'
 import { namesOn } from '../src/web/map.ts'
 import { HOLD, paws } from '../src/web/paws.ts'
 import { aimOf, planOf } from '../src/web/progress.ts'
-import { readFileSync } from 'node:fs'
 import { sameWorld } from '../src/web/life.ts'
 import { enough, heard, lastOf, mindWords, ofHim } from '../src/web/words.ts'
 

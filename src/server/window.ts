@@ -41,7 +41,8 @@ const STUCK = 2e6 // bytes that wait, packed or not. A phone that went away take
  * so it is made once for all windows, a new window can begin with any piece, and what came of it can be read at once. Whole gzip files one after the other would not do: Chrome and Safari read only the first.
  */
 const BEGIN = Buffer.from([0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 255]), piece = (text: string) => deflateRawSync(text, { finishFlush: constants.Z_SYNC_FLUSH })
-const takesPacked = (req: IncomingMessage) => String(req.headers['accept-encoding'] ?? '').split(',').some(e => { const [name, q] = e.toLowerCase().split(';'); return name!.trim() === 'gzip' && !/^\s*q=0(\.0*)?\s*$/.test(q ?? '') })
+/** Can this browser read that packed form? */
+const takes = (req: IncomingMessage, form: 'gzip' | 'br') => String(req.headers['accept-encoding'] ?? '').split(',').some(e => { const [name, q] = e.toLowerCase().split(';'); return name!.trim() === form && !/^\s*q=0(\.0*)?\s*$/.test(q ?? '') })
 const ALIVE = 'event: alive\ndata: 1\n\n', ALIVE_PACKED = piece(ALIVE)
 const LONGEST = 300, LETTER = 1000
 // One address, and all together. A word costs a thought, and he keeps it, so nobody may fill his days or his memory.
@@ -180,7 +181,7 @@ export function openWindow(world: World, view: () => View, eyes: () => Buffer | 
     if (path !== '/healthz' && !hosts.includes(nameIn(req))) return void res.writeHead(421, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }).end(`The window does not open under the name "${nameIn(req).slice(0, 100)}". If it is right, the owner puts it into the setting WINDOW_HOSTS and starts the program again. An address like 192.168.1.20 goes there too.\n`)
     if (past?.(req, res, who)) return
     if (file) {
-      const less = /\bbr\b(?!\s*;\s*q=0(\.0*)?\s*(,|$))/.test(String(req.headers['accept-encoding'] ?? '')) ? small.get(path) : undefined, other = file.tag.replace(/"$/, '-br"')
+      const less = takes(req, 'br') ? small.get(path) : undefined, other = file.tag.replace(/"$/, '-br"')
       const head = { ETag: less ? other : file.tag, 'Cache-Control': 'no-cache', Vary: 'Accept-Encoding' } // the browser asks each time, but downloads only what is new
       const had = req.headers['if-none-match']
       if (had === file.tag || had === other) return void res.writeHead(304, { ...head, ETag: had }).end() // the same file in one of the two forms
@@ -197,7 +198,7 @@ export function openWindow(world: World, view: () => View, eyes: () => Buffer | 
     }
     if (path === '/news' && req.method === 'GET') {
       if (windows.size >= WINDOWS || [...windows.values()].filter(w => w === who).length >= WINDOWS_EACH) return void res.writeHead(503, { 'Retry-After': '60' }).end()
-      const small = takesPacked(req)
+      const small = takes(req, 'gzip')
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store, no-transform', 'X-Accel-Buffering': 'no', ...(small && { 'Content-Encoding': 'gzip' }) }) // a proxy that packs the news again would hold them back
       windows.set(res, who); if (small) packs.add(res)
       const was = !/[?&]kinds\b/.test(req.url ?? ''); if (was) old.add(res)
