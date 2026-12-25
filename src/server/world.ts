@@ -5,7 +5,7 @@ import { mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { addLine, save, unsaved } from './keep.ts'
 import { around } from './around.ts'
-import { bare, howFar, inTheWay, sideOf, wayTo } from './sights.ts'
+import { bare, howFar, inTheWay, sideOf, wayTo, whyNone } from './sights.ts'
 import { lostAt, unwrap } from './hand.ts'
 import { drankAt, freshSeen, isLandmark, knownPlaces, looked, MOST_OWN, namePlace, placeCalled, standAt } from '../shared/seen.ts'
 import { slopeName, slopeOf } from '../shared/slopes.ts'
@@ -452,7 +452,7 @@ export class World extends EventEmitter {
     const s = this.state, what = this.place(to) || this.making.find(to.replace(/^the /, '')) ? undefined : stuffIn(to), now = this.now()
     if (!what || to !== `the ${plainOf(what)}` || s.heaps.some(h => h.has[what] && Math.hypot(h.x - s.x, h.z - s.z) < 2)) return ''
     const here = sourcesNear([s.x, s.z], 2).filter(o => o.what === what), many = /s$/.test(plainOf(what)) && !/grass$/.test(plainOf(what))
-    return here.length && here.every(o => !amountAt(o, s.taken, now, s)) ? `There ${many ? 'are' : 'is'} no ${plainOf(what)} here now.${yearAt(now, s).snow > 0.5 ? ` Snow lies where ${many ? 'they' : 'it'} grew.` : ''}` : ''
+    return here.length && here.every(o => !amountAt(o, s.taken, now, s)) ? `There ${many ? 'are' : 'is'} no ${plainOf(what)} here now.${yearAt(now, s).snow > 0.5 ? ` Snow lies where ${many ? 'they' : 'it'} grew.` : whyNone(s, now, what, 3)}` : ''
   }
 
   /** The place itself, whatever he calls it: two streams are two, and a new name makes no new place. */

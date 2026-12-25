@@ -6,7 +6,7 @@ import { actOf, bedSides, fill, form, fuelIn, fuelOf, goodness, groupIn, list, m
 import { cook, CROPS, design, distanceTo, done, exposure, FOOD, hash, homeAt, homesOf, inPot, MOST_BUILT, outOf, partOf, placeFor, placesOf, siteFor, treeNear, walkable, type Batch, type Built, type Crop, type Food, type Goods, type Heap, type Home } from '../shared/made.ts'
 import { amountAt, grubsNear, inSeason, MATERIALS, sourcesNear, take as takeFrom, type Material } from '../shared/nature.ts'
 import { isLandmark, namePlace, knownPlaces, knownSource, KNOWS, placeCalled } from '../shared/seen.ts'
-import { BUILT, howFar, noBerries, sideOf } from './sights.ts'
+import { BUILT, howFar, sideOf, whyNone } from './sights.ts'
 import { nearFire } from '../shared/body.ts'
 import { isLight, rainAt, sunAt, wetness, wind, type Since, yearAt } from '../shared/seasons.ts'
 import { could, type Key } from './could.ts'
@@ -245,14 +245,14 @@ export class Trying {
     }
     if (src) { this.#b.face(src.at); return take(src.what, src.n, () => this.#took(src.id, many!), 1, 0, damp(now, s)) }
     for (const h of this.heaps()) for (const [k, b] of Object.entries(h.has)) if (!what || k === what) return take(k, b.n, () => { s.heaps = s.heaps.map(o => (o.id === h.id ? { ...o, has: less(o.has, k, many!) } : o)).filter(o => Object.keys(o.has).length) }, 0.2, b.old, b.wet)
-    const bare = what === 'berries' && noBerries(s, now)
-    if (bare) return `There are no berries within reach. ${bare}`
+    const why = whyNone(s, now, what)
+    if (what === 'berries' && why) return `There are no berries within reach.${why}`
     if (!what) return 'There is nothing within reach that you can take.'
     // It can be in a thing of his that lies here. That comes first, also where the land has no more of it.
     const plain = plainOf(what), bed = s.built.find(b => !b.held && distanceTo(b, s.x, s.z) < BESIDE && Object.values(b.mix).some(m => partsOf(m)[what])), small = bed ? undefined : this.heaps().flatMap(h => Object.keys(h.has)).find(k => { const o = stuff(k).tool ? undefined : this.#opens(k); return !!o && 'gives' in o && !!o.gives[what] }), inn = bed ? called(bed) : small && stuff(small).one
-    if (!inn && sourcesNear([s.x, s.z], REACH).some(o => o.what === what)) return `There ${isAre(plain)} no ${plain} here now.`
+    if (!inn && sourcesNear([s.x, s.z], REACH).some(o => o.what === what)) return `There ${isAre(plain)} no ${plain} here now.${why}`
     const his = !inn && this.digging?.under(what) // what he laid is no loose stuff: he hears where it is, and it stays there until he takes it up
-    return `There ${isAre(plain)} no ${inn || his ? 'loose ' : ''}${plain} within reach.${inn ? ` The ${plain} here ${isAre(plain)} in the ${inn}.` : his ? ` The ${plain} here lie in the ground, where you laid them.` : ''}${this.#nearest(what)}`
+    return `There ${isAre(plain)} no ${inn || his ? 'loose ' : ''}${plain} within reach.${inn ? ` The ${plain} here ${isAre(plain)} in the ${inn}.` : his ? ` The ${plain} here lie in the ground, where you laid them.` : ''}${why}${this.#nearest(what)}`
   }
   /** All of them, in one order that stays: a row belongs to its bed by its number, also when another bed is not done yet. */
   #beds() { return this.#s.built.filter(b => b.what === 'garden bed') }
@@ -343,9 +343,9 @@ export class Trying {
     const s = this.#s, now = this.#now, f = this.eatable(name)
     const own = !f && name ? stuffIn(name) : undefined
     if (own && !stuff(own).food && this.have()[own]) return `You bite on the ${plainOf(own)}. It is no food, and you spit it out.`
-    const bare = own === 'berries' && noBerries(s, now)
-    if (bare) return `There are no berries here that you can eat. ${bare}`
-    if (!f) return name ? `There ${isAre(name)} no ${name} here that you can eat.${own && stuff(own).food ? this.#nearest(own) : ''}` : 'There is nothing to eat within reach.'
+    const why = f ? '' : whyNone(s, now, own)
+    if (own === 'berries' && why) return `There are no berries here that you can eat.${why}`
+    if (!f) return name ? `There ${isAre(name)} no ${name} here that you can eat.${why}${own && stuff(own).food ? this.#nearest(own) : ''}` : 'There is nothing to eat within reach.'
     const one = stuff(f.what), last = (t: string) => t.split(' ').at(-1)!, single = last(one.one) !== last(one.many) && !f.what.endsWith('fruit') && new RegExp(`\\b${last(one.one)}$`, 'i').test(name.trim())
     const most = parse(name)?.n || (single ? 1 : 5) // "1 grub" and "grub" are one, so that he can taste with care. "Fruit" is any number
     const n = Math.max(1, Math.min(f.n, 5, most, Math.ceil((98 - s.body.food) / one.food!)))
