@@ -170,7 +170,7 @@ function simpler(g: THREE.BufferGeometry, long: number) {
   return out
 }
 /** What he can take from the ground must be easy to see: no plant stands over it, and the grass leaves the middle of it free. */
-const LOW = new Set<string>(['stick', 'herbs', 'nuts', 'mushrooms', 'roots', 'stone', 'flat stone', 'flint', 'leaves', 'fern', 'seeds'])
+const LOW = new Set<string>(['stick', 'herbs', 'nuts', 'mushrooms', 'roots', 'stone', 'flat stone', 'flint', 'leaves', 'fern', 'seeds', 'fruit', 'resin', 'bark', 'vine', 'clay'])
 const drift = (x: number, z: number, o: number) => Math.sin(x * 0.9 + o) * Math.cos(z * 0.8 - o * 2) + 0.5 * Math.sin(x * 2.1 - z * 1.7 + o)
 
 export class Cover {
@@ -258,7 +258,7 @@ export class Cover {
       if (keep * kind.most > many[c]!) continue
       const y = ground(x, z), grass = kind.what === 'grass', bank = grass ? Math.max(0, 1 - Math.abs(y + 0.4) / 0.24) : 0 // high grass stands in the wet earth at the water
       if (y < (grass ? -0.6 : -0.36) || this.#bare.at(x, z) || (kind.clump !== undefined && drift(x, z, kind.clump) < -0.1)) continue
-      if (things.some(o => Math.hypot(x - o.at[0], z - o.at[1]) < (o.what === 'fern' ? Math.max(free, away) : free))) continue
+      if (things.some(o => Math.hypot(x - o.at[0], z - o.at[1]) < (o.what === 'fern' ? Math.max(free, away) : o.what === 'flint' ? Math.max(free, 0.6) : free))) continue
       if (caves.some(o => Math.hypot(x - o.x, z - o.z) < 3.4)) continue
       if (grass && steep(x, z) > 1.3) continue
       const grown = changes.growth(x, z, big)

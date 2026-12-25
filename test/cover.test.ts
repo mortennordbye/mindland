@@ -7,6 +7,7 @@ import { sourcesNear } from '../src/shared/nature.ts'
 import { openLand, terrain, VERSION } from '../src/shared/terrain.ts'
 import { clump, Cover, fern, type Bare } from '../src/web/cover.ts'
 import type { Piece, Quality } from '../src/web/garden.ts'
+import { own } from '../src/web/trees.ts'
 
 openLand({ version: VERSION, seed: 420, from: [0, -240], at: [0, -240] })
 const FULL: Quality = { grass: 34000, flowers: 1, shadow: 2048, mirror: 768, reach: 420 }, PHONE: Quality = { grass: 14000, flowers: 0.5, shadow: 1024, mirror: 512, reach: 260 }
@@ -42,7 +43,7 @@ test('nothing grows through his things, and it comes back when they are gone', (
 
 test('no plant hides what he can take from the ground', () => {
   let seen = 0
-  for (const [x, z] of places) { const c = cover(), all = plants((look(c, x, z), c)); for (const o of sourcesNear([x, z], 14)) if (['stick', 'herbs', 'nuts', 'mushrooms', 'roots', 'stone', 'fern'].includes(o.what)) { seen++; assert(!all.some(p => Math.hypot(p.x - o.at[0], p.z - o.at[1]) < 0.31), o.what) } }
+  for (const [x, z] of places) { const c = cover(), all = plants((look(c, x, z), c)); for (const o of sourcesNear([x, z], 14)) if (['stick', 'herbs', 'nuts', 'mushrooms', 'roots', 'stone', 'fern', 'fruit', 'resin', 'bark', 'vine', 'clay', 'flint'].includes(o.what)) { seen++; assert(!all.some(p => Math.hypot(p.x - o.at[0], p.z - o.at[1]) < (o.what === 'flint' ? 0.59 : 0.31)), o.what) } }
   assert(seen > 1, `${seen}`)
 })
 
@@ -69,5 +70,13 @@ test('a phone gets fewer plants, and far away a plant has fewer triangles', () =
     const tris = (m: THREE.InstancedMesh) => (m.geometry.index ?? m.geometry.attributes.position!).count / 3, by = new Map<THREE.Material | number, [number, number]>()
     for (const m of meshes(full)) { const d = Math.hypot(m.boundingSphere!.center.x - x, m.boundingSphere!.center.z - z), k = m.instanceMatrix.count, o = by.get(k) ?? [0, Infinity]; by.set(k, d < 4 ? [Math.max(o[0], tris(m)), o[1]] : d > 22 ? [o[0], Math.min(o[1], tris(m))] : o) }
     for (const [close, far] of by.values()) if (close && far < Infinity) assert(far <= close)
+  }
+})
+
+test('a tree has the same tone while it falls and lies', () => {
+  const tone = (m: THREE.Matrix4) => { const e = m.elements, long = (i: number) => Math.hypot(e[i]!, e[i + 1]!, e[i + 2]!); return own(long(0) / long(4)) } // as in the shader, from the matrix of the copy
+  for (const wide of [0.88, 0.97, 1.06, 1.14]) for (const s of [0.4, 1.7, 11]) for (const lean of [0, 0.3, 1.2, 1.7]) {
+    const turned = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0.6, 0, -0.8), lean).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), 2.1))
+    assert(Math.abs(tone(new THREE.Matrix4().compose(new THREE.Vector3(40 + lean, lean, -9), turned, new THREE.Vector3(s * wide, s, s * wide))) - own(wide)) < 1e-6)
   }
 })

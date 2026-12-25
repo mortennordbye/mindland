@@ -13,7 +13,7 @@ import type { Year } from '../shared/seasons.ts'
 import { ground, numbers, WATER } from '../shared/land.ts'
 import { terrain } from '../shared/terrain.ts'
 
-/** reach: how many metres of land there are round the camera. exact: for his eyes, where nothing is made simpler. */
+/** reach: how many metres of land there are round the camera. exact: for his eyes: no thinner flowers far away and no shorter reach of the small plants, but fewer of them. */
 export type Quality = { exact?: true; grass: number; flowers: number; shadow: number; mirror: number; reach: number }
 
 /** Shared by all materials here: the time, and the direction and colour of the light in the haze. */
@@ -216,7 +216,7 @@ export class Garden {
       vhead: 'uniform vec2 uDip;attribute vec4 aK,aL;varying vec4 vK,vL;varying vec3 vW;', vbody: 'vW=(modelMatrix*batchingMatrix*vec4(position,1.)).xyz;vK=aK;vL=aL;', vend: `gl_Position.z+=uDip.y*clamp(${(WATER + 0.01).toFixed(2)}-vW.y,0.,uDip.x);`, head: 'varying vec4 vK,vL;varying vec3 vW;uniform sampler2D uBed,uRock;uniform float uWet;uniform sampler2D uLeaves,uNeedles;float steepness,moist=0.;vec3 bumps=vec3(0.),side;' + SOFT,
       // K: forest, stone, pines, meadow. L: berries, clay, and how dark it is under the trees.
       body: `vec2 w=vW.xz*${GRAIN};vec3 N=inverseTransformDirection(normalize(vNormal),viewMatrix),dX=dFdx(vW)*${GRAIN},dY=dFdy(vW)*${GRAIN};vec3 F=normalize(cross(dY,dX));F*=sign(dot(F,N)+1e-6);N=normalize(mix(N,F,.75*smoothstep(.55,.25,abs(F.y))));steepness=smoothstep(.86,.62,abs(N.y));side=N;float n=.5+.25*sin(vW.x*.5+sin(vW.z*.37)*2.)+.25*sin(vW.z*.61-vW.x*.23);
-        vec3 a=mix(texture2D(map,w).rgb,texture2D(map,w.yx*.37+.3).rgb,.45),rock=texture2D(uRock,w*.6).rgb;
+        vec3 a=mix(texture2D(map,w).rgb,texture2D(map,w.yx*.37+.3).rgb,.45),rock=vec3(0.);if(steepness>0.||vK.y>0.)rock=textureGrad(uRock,w*.6,dX.xz*.6,dY.xz*.6).rgb; // only where it can be seen
         if(steepness>0.){ // on a steep side the pictures come from the side, or they are long stripes
           // One picture from the x side and one from the z side, and only one of them where the rock looks to one side. Small bumps only near the camera.
           vec2 k=smoothstep(.3,.7,abs(N.xz)/(abs(N.x)+abs(N.z)));vec3 q=vW*${GRAIN},g=vec3(0.),r=vec3(0.);vec2 e=vec2(.004,0.);bool near=vFogDepth<25.;
@@ -247,7 +247,7 @@ export class Garden {
         a*=1.-(.66*K.w+.46*clamp(1.-K.x-K.y-K.z-K.w-L.y,0.,1.))*smoothstep(34.,20.,vFogDepth)*(1.-uYear.y); // dark under the thick grass, as far as it is drawn
         a*=1.-L.z*.5*smoothstep(22.,45.,vFogDepth); // near the camera the trees have real shadows
         float edge_=(p3-.5)*.17+(p2-.5)*.14,dry=smoothstep(-.60,-.42,vW.y+edge_);moist=max(1.-smoothstep(-.48,-.20,vW.y+edge_),uWet>0.?uWet*(1.-under(vW,0.))*(.55+.45*p3):0.);a*=1.-mix(.34,.52,smoothstep(-.1,-.4,vW.y))*moist; // wet earth at the water and in the rain is darker, and it shines
-        diffuseColor.rgb=mix(texture2D(uBed,w).rgb*.6,a,dry)*mix(1.,.55,1.-smoothstep(-.5,-.2,vW.y));
+        if(dry<1.)a=mix(textureGrad(uBed,w,dX.xz,dY.xz).rgb*.6,a,dry);diffuseColor.rgb=a*mix(1.,.55,1.-smoothstep(-.5,-.2,vW.y));
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.03,.06,.06)+uHaze*.22,smoothstep(45.,60.,vFogDepth)*smoothstep(${(WATER + 0.02).toFixed(2)},${(WATER - 0.03).toFixed(2)},vW.y)); // far water, where no reflection is drawn`,
       normal: 'normal=normalize(mix(normal,normalize((viewMatrix*vec4(side-6.*bumps,0.)).xyz),steepness));float lies_=min(1.,vK.x+vK.z)*(1.-uYear.y);normal=normalize(mix(normal,normalize(vNormal),.8*max(lies_,moist)));roughnessFactor=mix(max(roughnessFactor,lies_),.34,(1.-smoothstep(-.44,-.26,vW.y))*(1.-uYear.y));',
     })

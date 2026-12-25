@@ -20,8 +20,10 @@ const FRAME: Record<Name, { y: number; r: number }> = { far: { y: 9.6, r: 13.4 }
 const REACH: Record<Name, number> = { far: 1, olive: 0.8, ever: 0.8, pine: 1.35 }
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), P = new THREE.Vector3(), S = new THREE.Vector3(), NOTHING = new THREE.Matrix4().makeScale(0, 0, 0)
 type Stand = { x: number; y: number; z: number; s: number; turn: number; name: Name; great: boolean; lean?: Lean }
-/** How wide it is for its height: no two trees have the same form. Also a tone of its own, in OWN below. */
+/** How wide it is for its height: no two trees have the same form. */
 const wide = (t: Stand) => 0.88 + 0.26 * (Math.abs(t.x * 3.7 + t.z * 5.9) % 1)
+/** Its tone comes from its form, which stays the same while it falls and lies. OWN below has the same sum. */
+export const own = (wide: number) => 0.5 + 0.5 * Math.sin(wide * 154)
 /** The lowest ground round the trunk: on a slope no root hangs in the air. */
 const foot = (t: Tree) => { const r = t.model === 'pine' ? 0.25 : t.model === 'far' ? 0.7 * t.size : 0.42 * t.size; return Math.min(ground(t.x, t.z), ground(t.x + r, t.z), ground(t.x - r, t.z), ground(t.x, t.z + r), ground(t.x, t.z - r)) }
 const at = (t: Tree): Stand => ({ x: t.x, y: foot(t) - 0.12, z: t.z, s: t.size, turn: t.turn, name: t.model === 'great' ? 'olive' : t.model === 'olive' && terrain().chance(Math.round(t.x * 100), Math.round(t.z * 100), 401) < 0.125 ? 'ever' : t.model, great: t.model === 'great' })
@@ -80,11 +82,11 @@ function pine(): Piece[] {
 
 /** A tone for each tree: some are darker, some more yellow. The far picture of the tree has the same one. */
 const TONE = 'vec3 tone(float k){return mix(vec3(.74,.86,.90),vec3(1.20,1.10,.84),k);}'
-const OWN = { vhead: 'varying float vOwn;', vbody: 'vOwn=fract(abs(instanceMatrix[3].x*7.3+instanceMatrix[3].z*3.1));', head: `varying float vOwn;${TONE}`, body: 'diffuseColor.rgb*=tone(vOwn);' }
-/** Bark that is dark and mossy at the foot, on one side higher than on the other. */
+const OWN = { vhead: 'varying float vOwn;', vbody: 'vOwn=.5+.5*sin(154.*length(instanceMatrix[0].xyz)/length(instanceMatrix[1].xyz));', head: `varying float vOwn;${TONE}`, body: 'diffuseColor.rgb*=tone(vOwn);' }
+/** Bark that is dark and mossy at the foot, on one side higher than on the other. The height goes along the trunk, so that a tree that lies has the moss at its foot too. */
 const trunk = (name: string, r: number, g: number, b: number, much = 1) => material({ map: image(`${name}_d`), normalMap: image(`${name}_n`, false), color: new THREE.Color(r, g, b) }, {
-  vhead: 'varying vec3 vB;', vbody: 'vB=(instanceMatrix*vec4(position,1.)).xyz-instanceMatrix[3].xyz;', uniforms: { uSoft: { value: softly() } }, head: `varying vec3 vB;${SOFT}`,
-  body: `if(vB.y<3.2){float side_=.5+.5*dot(normalize(vB.xz+1e-4),vec2(-.6,-.8)),m_=soft(vec2(atan(vB.x,vB.z)*2.6,vB.y*2.3))*.6+soft(vB.xz*9.+vB.y*7.)*.4;
+  vhead: 'varying vec3 vB;', vbody: 'vB=position*vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));', uniforms: { uSoft: { value: softly() } }, head: `varying vec3 vB;${SOFT}`,
+  body: `if(vB.y<3.2){vec2 r_=normalize(vB.xz+1e-4);float side_=.5+.5*dot(r_,vec2(-.6,-.8)),m_=soft(r_*2.6+vec2(0.,vB.y*2.3))*.6+soft(vB.xz*9.+vB.y*7.)*.4;
     float moss=smoothstep(.42,.62,m_+.42*side_-.10-vB.y*.17)*${much.toFixed(2)};diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.035,.055,.010),vec3(.115,.160,.030),m_)*(.6+1.6*diffuseColor.g),moss*.85);diffuseColor.rgb*=.42+.58*smoothstep(-.02,.55,vB.y);}`,
 })
 
@@ -226,7 +228,7 @@ export class Trees {
     const info = this.#flat.geometry.attributes.aTree as THREE.InstancedBufferAttribute
     list.forEach((t, i) => {
       this.#flat.setMatrixAt(from + i, picture(t))
-      info.setXYZW(from + i, t.turn, NAMES.indexOf(t.name), t.name === 'pine' || t.name === 'ever' ? 0 : 1, Math.abs(t.x * 7.3 + t.z * 3.1) % 1)
+      info.setXYZW(from + i, t.turn, NAMES.indexOf(t.name), t.name === 'pine' || t.name === 'ever' ? 0 : 1, own(wide(t)))
     })
     this.#places.set(l, { from, n }); this.#send(from, n)
   }
