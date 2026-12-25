@@ -32,17 +32,26 @@ export function tidy(v: unknown): unknown {
   return typeof v === 'string' || typeof v === 'boolean' ? v : null
 }
 
+/** For a long row of moments that share what did not change: which part was already found to be the same as which part of the state before. The parts must never be changed. */
+export type Same = WeakMap<object, unknown>
 /** What changes a into b, or undefined when they are the same. a is tidy already, b not. */
-export function diff(a: unknown, b: unknown): Patch | undefined {
+export function diff(a: unknown, b: unknown, known?: Same): Patch | undefined {
+  if (!known || typeof b !== 'object' || b === null) return differs(a, b, known)
+  if (known.get(b) === a) return
+  const d = differs(a, b, known)
+  if (!d) known.set(b, a)
+  return d
+}
+function differs(a: unknown, b: unknown, known?: Same): Patch | undefined {
   if (typeof b === 'number') b = num(b)
   if (a === b || (a === null && b === undefined)) return
-  if (Array.isArray(a) && Array.isArray(b)) return lists(a, cut(b))
+  if (Array.isArray(a) && Array.isArray(b)) return lists(a, cut(b), known)
   if (isDict(a) && isDict(b)) {
     const out: Record<string, Patch | 0> = {}
     let any = false
     for (const k of Object.keys(b)) {
       if (b[k] === undefined || k === '__proto__') continue
-      const d = has(a, k) ? diff(a[k], b[k]) : [tidy(b[k])] as [unknown]
+      const d = has(a, k) ? diff(a[k], b[k], known) : [tidy(b[k])] as [unknown]
       if (d) { out[k] = d; any = true }
     }
     for (const k of Object.keys(a)) if (!has(b, k) || b[k] === undefined) { out[k] = 0; any = true }
@@ -58,8 +67,8 @@ export function diff(a: unknown, b: unknown): Patch | undefined {
   return [tidy(b)]
 }
 
-function lists(a: unknown[], b: unknown[]): Patch | undefined {
-  const same = (x: unknown, y: unknown) => diff(x, y) === undefined
+function lists(a: unknown[], b: unknown[], known?: Same): Patch | undefined {
+  const same = (x: unknown, y: unknown) => diff(x, y, known) === undefined
   let drop = 0, p = 0, s = 0
   // A list of the last things loses the oldest one when a new one comes.
   if (a.length && b.length && !same(a[0], b[0])) for (let k = 1; k <= 8 && k < a.length; k++) if (same(a[k], b[0])) { drop = k; break }
@@ -70,7 +79,7 @@ function lists(a: unknown[], b: unknown[]): Patch | undefined {
   const whole: Patch = [drop, p, left - p - s, b.slice(p, b.length - s).map(e => tidy(e) ?? null)]
   if (drop || left !== b.length) return whole
   const parts: Record<string, Patch> = {}
-  for (let i = p; i < b.length - s; i++) { const d = diff(a[i], b[i]); if (d) parts[i] = d }
+  for (let i = p; i < b.length - s; i++) { const d = diff(a[i], b[i], known); if (d) parts[i] = d }
   return JSON.stringify(parts).length < JSON.stringify(whole).length ? parts : whole
 }
 
