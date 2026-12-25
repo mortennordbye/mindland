@@ -4,13 +4,16 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
+import { wishesFire } from '../src/server/trying.ts'
 import { World } from '../src/server/world.ts'
 import { DAY, HOUR } from '../src/shared/clock.ts'
 import { STUFF, type Have } from '../src/shared/craft.ts'
+import { laidOn } from '../src/shared/fire.ts'
 import { growsIn, setGrow } from '../src/shared/grow.ts'
 import type { Kind } from '../src/shared/matter.ts'
 import { rainAt } from '../src/shared/seasons.ts'
 import { allSeen } from '../src/shared/seen.ts'
+import { DENIES, LACKS, ON_IT, WISHES } from './fire-says.ts'
 import { fire, heap, settle, spot } from './home.ts'
 
 type Said = [action: string, things: string[], on?: string, idea?: string]
@@ -97,4 +100,37 @@ test('ash on the coals keeps them, and earth on the fire puts it out only when h
 test('without the flag of the laws no word of this is asked: the same wood goes the same way', t => {
   const w = world(t, ''), o = say(t, w, ['burn', ['10 sticks'], 'fire', 'covered with earth'])
   assert(o.more > 0.3, o.says); assert.equal(o.has.charcoal, undefined)
+})
+
+test('a fire that he denies is no wish for fire, and one that must not go out is', () => {
+  for (const t of [...WISHES, ...DENIES]) assert.equal(new Set([...WISHES, ...ON_IT, ...DENIES, ...LACKS].filter(o => o === t)).size, 1, t)
+  assert.deepEqual([WISHES.filter(t => !wishesFire(t, 'stack')), DENIES.filter(t => wishesFire(t, 'stack'))], [[], []])
+  assert.deepEqual([...WISHES.filter(t => /\b(fire|flames?)\b/.test(t)), ...LACKS].filter(t => !wishesFire(t, 'rub')), []); assert.deepEqual(DENIES.filter(t => wishesFire(t, 'rub')), [])
+})
+test('wood that he lays on a fire that burns goes into it, but for a clear refusal', t => {
+  for (const grow of ['', 'drive,matter,laws']) {
+    const w = world(t, grow), feeds = (act: string, on: string, idea?: string) => say(t, w, [act, ['3 sticks'], on, idea]).more > 0.3
+    for (const act of ['stack', 'spread', 'put']) assert.deepEqual([...WISHES, ...ON_IT].filter(idea => !feeds(act, 'fire', idea)), [], `${act} ${grow}`)
+    assert.deepEqual(DENIES.filter(idea => !/\bsmoke\b/.test(idea) && feeds('stack', 'fire', idea)), [], grow)
+    for (const on of ['fire', 'the fire', 'embers', 'on the fire', 'the hot coals']) assert(feeds('stack', on), on)
+    for (const on of ['beside the fire', 'near the fire', 'the ground by the fire']) assert(!feeds('stack', on), on)
+    for (const idea of ['a pile beside the fire, not on it', 'dry them by the fire', 'for later', 'a hat for the hedgehog', 'save the sticks for the night', 'store my dry wood', 'I save them for the winter']) assert(!feeds('stack', 'fire', idea), idea)
+    for (const idea of ['save the fire', 'to save my fire', 'so I save it from the rain']) assert(feeds('stack', 'fire', idea), idea)
+    w.stop(); t.mock.timers.reset()
+  }
+})
+test('sticks and grass that he keeps from the fire do not burn', t => {
+  for (const grow of ['', 'drive,matter,laws']) {
+    const w = world(t, grow)
+    for (const said of [['stack', ['10 sticks'], undefined, 'save them so the fire does not eat them'], ['stack', ['10 sticks'], undefined, 'keep the sticks dry, but not on the fire'], ['spread', ['10 bunches of long grass'], undefined, 'dry them where the smoke does not reach']] as Said[]) {
+      const o = say(t, w, said, { grass: 10 }); assert(o.more < 0.01, o.says); assert.doesNotMatch(o.says, /into the fire|burned|the save/)
+    }
+    const o = say(t, w, ['stack', ['10 sticks'], undefined, 'on the fire, so it does not go out']); assert(o.more > 0.3, o.says)
+    w.stop(); t.mock.timers.reset()
+  }
+})
+
+test('wood on a burning fire goes into it, unless he says that he keeps it or makes something of it', () => {
+  for (const idea of ['', 'the fire does not reach the sticks, so I push them in', 'the fire did not burn the wood, small sticks now', 'the ash is off the fire, now fresh wood', 'so it warms my hut', 'keep it for the night', 'the house is cold']) assert(laidOn('fire', idea), idea)
+  for (const idea of ['I will not feed it', 'I keep these for tomorrow', 'these are for my hut', 'to sit on', 'a little house', 'so the fire does not reach them']) assert(!laidOn('fire', idea), idea)
 })

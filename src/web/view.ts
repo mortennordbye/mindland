@@ -10,8 +10,9 @@ import { live, LOW, needs, type Needs, type State, type View } from '../shared/s
 import { shifted } from '../shared/beasts.ts'
 import { isLight, lightHours, seasonOf } from '../shared/seasons.ts'
 import type { Eye } from './hand.ts'
-import { Fly, freeSide, hidden, openSide } from './fly.ts'
+import { Fly, freeSide, goRound, hidden, openSide } from './fly.ts'
 import { names } from './names.ts'
+import { followed, riseOf } from './sight.ts'
 import { stream } from './stream.ts'
 import { renewal } from './renew.ts'
 import { lookBack } from './past.ts'
@@ -43,7 +44,7 @@ import { keepPlace, samePlace } from '../shared/work.ts'
 import { wrappedButton } from './ready.ts'
 
 watchLoading()
-type Behind = { show(on: boolean): void; isOpen(): boolean; follow(at: number | undefined): void; hand: { show(on: boolean): void; isOn(): boolean; listed(): boolean } }
+type Behind = { show(on: boolean): void; isOpen(): boolean; follow(at: number | undefined): void; hand: { show(on: boolean): void; isOn(): boolean; listed(): boolean; high(): number } }
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 const params = new URLSearchParams(location.search), eyes = params.has('eyes'), local = location.hostname === '127.0.0.1'
 const phone = Math.min(innerWidth, innerHeight) < 600
@@ -96,14 +97,23 @@ if (eyes) {
   let behind: Behind | undefined
   let flying = false
   const wide = () => (flying ? 62 : camera.aspect < 1 ? 48 : 34)
+  let rise = 0, risen = 0 // on a narrow screen the boxes stand over and under him, and the picture goes up or down to the free part. risen: how far it is
+  const room = () => {
+    if (innerWidth > 700 || fly.on) return void (rise = 0)
+    const seen = (all: string) => [...document.querySelectorAll(all)].map(e => e.getBoundingClientRect()).filter(r => r.height), list = behind?.hand.listed() ? 16 + behind.hand.high() : 0
+    rise = riseOf(innerHeight, Math.max(0, ...seen('#head > *').map(r => r.bottom)), Math.min(innerHeight - list, ...(document.body.classList.contains('details') && innerWidth <= 600 ? [$('panel').offsetTop] : seen('#foot > *').map(r => r.top))))
+  }
   const resize = () => {
     renderer.setPixelRatio(pace.sharp)
     renderer.setSize(innerWidth, innerHeight, false)
     camera.aspect = innerWidth / innerHeight
     camera.fov = wide()
+    shiftView()
+  }
+  const shiftView = () => {
     // With the overlay or the details open, he stands in the middle of the free part.
     const aside = innerHeight <= 500 || innerWidth <= 700 ? 0 : innerWidth <= 900 ? (innerWidth - 362) / 2 : 85, by = behind?.isOpen() || behind?.hand.listed() ? aside : document.body.classList.contains('details') && innerWidth > 600 ? 190 : 0
-    if (by) camera.setViewOffset(innerWidth, innerHeight, by, 0, innerWidth, innerHeight)
+    if (by || risen) camera.setViewOffset(innerWidth, innerHeight, by, risen, innerWidth, innerHeight)
     else camera.clearViewOffset()
     camera.updateProjectionMatrix()
   }
@@ -140,12 +150,12 @@ if (eyes) {
     if (!page) return past.tell('His life could not be read.')
     page.default({ map, past, own: !!behind?.isOpen(), name: view?.name ?? '', state: view?.state, cover: (on: boolean) => { covered = on; sound.quiet(on); settle = true; last = performance.now(); if (!on) { resize(); const v = past.now ?? view; if (v) write(v) } }, picture, places })
   }
-  /** One picture of a moment, from a side where no tree stands in the way. */
+  /** One picture of a moment, from a side where no tree and no wall stands in the way. */
   const picture = async (c: HTMLCanvasElement, v: View, [x, z]: [number, number]) => {
     await pieces.ready(x, z, Math.min(240, quality.reach))
     if (!covered) return // the page was closed in the meantime
     const cam = new THREE.PerspectiveCamera(40, c.width / c.height, 0.05, 900), y = height(x, z), side = 10
-    const { x: px, z: pz } = freeSide(x, z, side)
+    const { x: px, z: pz } = freeSide(x, z, side, 0.2, v.state.built)
     cam.layers.enable(NO_MIRROR)
     cam.position.set(px, Math.max(y, height(px, pz)) + 3.6, pz); cam.lookAt(x, y + 0.9, z); cam.updateMatrixWorld()
     renderer.setPixelRatio(1); renderer.setSize(c.width, c.height, false)
@@ -161,6 +171,7 @@ if (eyes) {
   const map = openMap({ tile: (how, i, j) => pieces.tile(how, i, j), shown: atNow, wet: () => land.ground.wet, fly: flyTo, back: () => setFollow(true) })
   setInterval(openThings({ map, shown: atNow, fly: flyTo }), 500)
   setInterval(refresh, 1000)
+  setInterval(room, 250)
   setInterval(renew.look, 1000)
   document.addEventListener('visibilitychange', refresh)
 
@@ -254,7 +265,7 @@ if (eyes) {
   }
 
   let front: number | null = null, turning = false, due = false, inside = '', open = { side: 0, far: 0 }, lift = 0.75 // when it is in its house or under its shelter, the camera turns to the open front. due: it has not done so yet
-  let aside: number | null = null, looked = 0, moved = -1e9, away: number | null = null, usual: number | null = null // a tree came between: the camera turns to this side, and goes so far away
+  let aside: number | null = null, looked = 0, went = -1e9, moved = -1e9, away: number | null = null, usual: number | null = null, chose = { x: 0, z: 0, n: 0 } // a tree or a wall came between: the camera turns to this side, and goes so far away. went: when it last did. chose: how many times from the spot where he is
   orbit.addEventListener('start', () => { turning = due = false; aside = away = usual = null; moved = Infinity })
   orbit.addEventListener('end', () => { moved = performance.now() })
   const goal = new THREE.Vector3(), step = new THREE.Vector3(), head = new THREE.Vector3()
@@ -278,13 +289,14 @@ if (eyes) {
     else if (at !== inside && (h.kind === 'house' || !walks)) {
       const far = Math.hypot(camera.position.x - orbit.target.x, camera.position.z - orbit.target.z), most = placed ? Math.max(3.4, Math.min(8, usual ?? far)) : 6.5
       const others = homesOf(v.state.built).filter(o => o !== h), low = others.some(o => o.kind === 'shelter' && within(h, o.x, o.z, 4) && placeIn(h, o.x, o.z)[1] > 0)
-      inside = at; open = h.kind === 'house' ? openSide(h, [most], others, 0.35) : openSide(h, [Math.min(camera.aspect < 1 ? 5.6 : 4.6, most), Math.min(4, most), 3.4], others)
       lift = h.kind === 'house' && low ? 2.1 : 0.75 // over the shelter that stands before his house
+      const y = goal.y + lift
+      inside = at; open = h.kind === 'house' ? openSide(h, [most], others, 0.35, v.state.built, y) : openSide(h, [Math.min(camera.aspect < 1 ? 5.6 : 4.6, most), Math.min(4, most), 3.4], others, 1.7, v.state.built, y) // his house can stand before the shelter, and then one looks in from its side
     }
     const into = inside ? open.side : inCave(goal.x, goal.z) ? caveTurn(terrain().cavesNear(goal.x, goal.z, 5)[0] ?? { out: [0, 1] }) + 0.12 : a.kind === 'draw' ? v.state.heading + 2.4 : null
     if (!inside) lift = 0.75
     if (into !== front) { front = into; turning = false; due = into !== null }
-    if (!placed) { orbit.target.copy(goal); camera.position.copy(goal).add(step.set(0, 1.25, 0)); const r = inside ? open.far : innerWidth < innerHeight ? 7.6 : 6.5, c = front !== null ? { x: goal.x + Math.sin(front) * r, z: goal.z + Math.cos(front) * r } : freeSide(goal.x, goal.z, r); camera.position.x = c.x; camera.position.z = c.z; placed = true }
+    if (!placed) { orbit.target.copy(goal); camera.position.copy(goal).add(step.set(0, 1.25, 0)); const r = inside ? open.far : innerWidth < innerHeight ? 7.6 : 6.5, c = front !== null ? { x: goal.x + Math.sin(front) * r, z: goal.z + Math.cos(front) * r } : freeSide(goal.x, goal.z, r, 0.2, v.state.built); camera.position.x = c.x; camera.position.z = c.z; placed = true }
     if (due && follow && t - moved > 20_000) { // who moved the camera has it so for a while, and who moves it now keeps it
       const far = Math.hypot(camera.position.x - orbit.target.x, camera.position.z - orbit.target.z) // to what it looks at: after a jump in time he is far away for a moment
       due = false; turning = far < 14
@@ -292,13 +304,12 @@ if (eyes) {
     }
     if (follow && front === null && t - looked > 1200) {
       looked = t
-      const c = camera.position, far = Math.hypot(c.x - goal.x, c.z - goal.z), a = Math.atan2(c.x - goal.x, c.z - goal.z), bad = hidden(goal.x, goal.z, c)
-      if (far < 14 && t - moved > 20_000) { // who moved the camera has it so for a while
-        if (bad > 0.8) {
-          // Between thick trees no side is free from so far, so it also comes nearer.
-          const best = [...new Set([usual ?? far, 4.4, 3])].map((r, i) => { const p = freeSide(goal.x, goal.z, r, a); return { p, r, bad: hidden(goal.x, goal.z, p) + 0.35 * i } }).sort((a, b) => a.bad - b.bad)[0]!
-          if (best.bad < bad * 0.7) { usual ??= far; away = best.r; aside = Math.atan2(best.p.x - goal.x, best.p.z - goal.z); turning = true }
-        } else if (usual !== null && away === null && far < usual - 0.3 && hidden(goal.x, goal.z, { x: goal.x + Math.sin(a) * usual, z: goal.z + Math.cos(a) * usual }) < 0.5) away = usual
+      const c = camera.position, far = Math.hypot(c.x - goal.x, c.z - goal.z), a = Math.atan2(c.x - goal.x, c.z - goal.z), built = v.state.built
+      if (Math.hypot(goal.x - chose.x, goal.z - chose.z) > 1) chose = { x: goal.x, z: goal.z, n: 0 }
+      if (far < 14 && t - moved > 20_000 && !turning && away === null && chose.n < 3 && !(walks && t - went < 5000 && homeAt(built, c.x, c.z)?.kind !== 'house')) { // who moved the camera has it so for a while. While he walks past trees and walls it does not turn all the time, only out of his house. When three turns from one spot did not help, it stays until he goes on
+        const to = goRound(goal.x, goal.z, c, built, [usual ?? far, 4.4, 3])
+        if (to) { usual ??= far; away = to.far; aside = to.side; turning = true; went = t; chose.n++ }
+        else if (usual !== null && away === null && far < usual - 0.3 && hidden(goal.x, goal.z, { x: goal.x + Math.sin(a) * usual, y: c.y, z: goal.z + Math.cos(a) * usual }, built) < 0.5) away = usual
       }
     }
     if (follow && away !== null) {
@@ -315,9 +326,10 @@ if (eyes) {
     }
     settle = false
     if (Math.abs(camera.fov - wide()) > 0.05) { camera.fov += (wide() - camera.fov) * (1 - Math.exp(-dt * 6)); camera.updateProjectionMatrix() } // a wider view while you fly
+    if (risen !== rise) { risen = settle || warm === 400 || Math.abs(rise - risen) < 0.5 ? rise : risen + (rise - risen) * (1 - Math.exp(-dt * 5)); shiftView() }
     if (fly.on) fly.move(dt)
     else {
-      if (follow) step.copy(goal).sub(orbit.target).multiplyScalar(1 - Math.exp(-dt * 1.8))
+      if (follow) step.copy(goal).sub(orbit.target).multiplyScalar(followed(dt, then?.rate))
       else step.set(0, (height(orbit.target.x, orbit.target.z) + 0.8 - orbit.target.y) * (1 - Math.exp(-dt * 4)), 0) // moved with two fingers: stay near the ground
       orbit.target.add(step)
       camera.position.add(step)

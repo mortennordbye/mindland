@@ -8,6 +8,7 @@ import { knownPlaces, placesFrom } from '../shared/seen.ts'
 import { rainAt } from '../shared/seasons.ts'
 import { STARTLED, needs, pathLength, poseAt, type Activity, type State } from '../shared/state.ts'
 import { chance } from '../shared/weather.ts'
+import { aside, step } from './faults.ts'
 import type { Clock } from './time.ts'
 
 // What he does himself, as the events of the world tell it.
@@ -23,7 +24,7 @@ const QUIET = 4 * 60_000 // after a talk
 export type Host = {
   state: State; now(): number; clock: Clock; readonly busy: boolean; changed(): void
   walkTo(target: string): string; drink(): string; wash(): string; eat(): string; relieve(): string; rest(minutes: number): string
-  nameOf(on: string): string; standAt(name: string): Pt | undefined; emit(event: string, text: string): unknown
+  nameOf(on: string): string; standAt(name: string): Pt | undefined; emit(event: string, text: string): unknown; goesOn(): void
 }
 
 /** Habits come only from what he does himself. A strong one can start alone, while his mind is quiet. No requests to Claude. */
@@ -33,12 +34,17 @@ export class HabitKeeper {
   constructor(world: Host) { this.#w = world; this.#beat() }
   get #h() { return this.#w.state.habits }
   stop() { this.#timer?.() }
-  #beat() { this.#timer = this.#w.clock.after(LOOK, () => { this.consider(); this.#beat() }) }
+  #beat(least = 0) { this.#timer = step(this.#w.clock, 'his habits', () => Math.max(LOOK, least), () => this.#tries(() => { this.consider() }, true), least => this.#beat(least)) }
+  /** A habit that broke before it began is no habit that he does, and the next one waits as after a good one. */
+  #tries(what: () => void, moves = false) { try { what() } catch (e) { const h = this.#h; h.ran = this.#w.now(); if (this.#w.state.activity.kind === 'idle') h.doing = null; else if (moves) this.#w.goesOn(); throw e } }
+  /** A fault here must not stop his body. */
+  #safe(what: () => void, moves = false) { aside('his habits', () => this.#tries(what, moves)) }
 
   // ---- counting
 
   /** Each event of the world goes through here. What the body does alone does not count. */
-  saw(text: string) {
+  saw(text: string) { this.#safe(() => this.#saw(text)) }
+  #saw(text: string) {
     const h = this.#h, s = this.#w.state, now = this.#w.now(), a = s.activity
     if (h.doing) return
     if (text === 'Woke up' || text === STARTLED) { h.last = { act: 'wake', at: now }; h.visit = null; return }
@@ -152,17 +158,18 @@ export class HabitKeeper {
   #as() { const d = this.#h.doing!, o = this.#h.all.find(o => o.when === d.when && o.act === d.act && o.place === d.place); return o ? asAlways(o, this.#w.now()) : '' }
 
   /** The body is free: the next step of the habit, if there is one. */
-  next(): boolean {
+  next(): boolean { let is = false; this.#safe(() => { is = this.#next() }, true); return is }
+  #next(): boolean {
     const w = this.#w, h = this.#h, d = h.doing, was = w.state.activity
     if (!d || was.kind !== 'idle') return false
     if (d.step === 'act') { this.#done(); return false }
-    if (d.first) w.emit('habit', told({ ...d, told: 'no' }, this.#as(), 'done')) // the first time stays with him
-    if (d.act === 'visit') { this.#done(); return false }
+    const first = d.first && told({ ...d, told: 'no' }, this.#as(), 'done'), stays = () => { if (first) w.emit('habit', first) } // the first time stays with him, but only when it really began
+    if (d.act === 'visit') { stays(); this.#done(); return false }
     d.step = 'act'
     const o = h.all.find(o => o.when === d.when && o.act === d.act && o.place === d.place)
     if (d.act === 'drink') w.drink(); else if (d.act === 'wash') w.wash(); else if (d.act === 'eat') w.eat(); else if (d.act === 'toilet') w.relieve()
     else w.rest(Math.min(20, Math.max(5, o?.minutes ?? 10)))
-    if ((w.state.activity as Activity).kind !== 'idle') return true
+    if ((w.state.activity as Activity).kind !== 'idle') { stays(); return true }
     h.doing = null // it did not work out
     return false
   }
@@ -172,7 +179,7 @@ export class HabitKeeper {
   leave() {
     const h = this.#h, d = h.doing
     if (!d) return
-    if (d.told === 'no') this.#tell(told(d, this.#as(), d.step === 'act' ? 'done' : 'went'))
+    this.#safe(() => { if (d.told === 'no') this.#tell(told(d, this.#as(), d.step === 'act' ? 'done' : 'went')) })
     h.doing = null
   }
 

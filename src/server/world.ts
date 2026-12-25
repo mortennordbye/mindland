@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { addLine, save, unsaved } from './keep.ts'
 import { around } from './around.ts'
 import { bare, howFar, inTheWay, isWater, sideOf, wayTo, whyNone } from './sights.ts'
+import { step } from './faults.ts'
 import { lostAt, unwrap } from './hand.ts'
 import { bankAlong, bankHere, drankAt, freshSeen, from, isLandmark, knownPlaces, looked, MOST_OWN, namePlace, placeCalled, standAt } from '../shared/seen.ts'
 import { slopeName, slopeOf } from '../shared/slopes.ts'
@@ -24,7 +25,7 @@ import { agree, ageWords, die, FEW_STEPS, over, tells, turned } from './death.ts
 import { oldness, stepOf } from '../shared/age.ts'
 import { give, heal, type Gift } from './angel.ts'
 import { AHEAD, GAP, howLong, sleptThrough, steady, wentBack } from './pause.ts'
-import { cleanName, cleanWords, LONGEST_NAME, saidLine, saysLine, visitorName, type Speech } from './speech.ts'
+import { cleanName, cleanWords, cut, LONGEST_NAME, saidLine, saysLine, visitorName, type Speech } from './speech.ts'
 import { degreesAt, isLight, rainAt, snowfall, yearAt } from '../shared/seasons.ts'
 import { freshWild } from '../shared/animals.ts'
 import { sits } from '../shared/gestures.ts'
@@ -408,11 +409,11 @@ export class World extends EventEmitter {
 
   /** Ends what the body does when its time has come. */
   #arm() {
-    this.#timer?.()
-    if (this.state.died) return
+    if (this.state.died) return void this.#timer?.()
     placeOf(this.state) // chosen now, before other things come and go
-    const a = this.state.activity
+    const a = this.state.activity // the old timer stays until all that can break is over. Else his body could be without one
     const left = (a.kind === 'walk' ? walkEnd(a) : a.kind === 'idle' ? Math.min(this.state.woke + DROPS * HOUR, this.state.relieved + BURSTS * HOUR) : a.until) - this.now()
+    this.#timer?.()
     this.#timer = this.clock.after(Math.max(left, 0), () => this.#finish())
   }
 
@@ -581,6 +582,12 @@ export class World extends EventEmitter {
 
   /** Is somebody at a window? */
   watch(on: boolean) { if (on !== this.state.watched) { this.#live(); this.state.watched = on; if (on) this.emit('watched') } }
+
+  /** An act broke in the middle. What his body does now still gets its end. Else his mind would wait for it without an end. */
+  goesOn() {
+    try { this.#arm() } catch { this.state.activity = { kind: 'idle', start: this.now() }; this.#arm() } // nobody can say when it ends, so he stands
+    this.changed()
+  }
 
   /** Something ends a light rest, or work that can go on later. */
   #stir() { const a = this.state.activity; if ((a.kind === 'rest' && !a.deep) || a.kind === 'work') { a.until = Math.min(a.until, this.now()); this.#arm() } }
@@ -817,7 +824,7 @@ export class World extends EventEmitter {
   /** Makes the land round him ready in small steps, while nothing hurries. */
   #scout() {
     const { x, z } = this.state, work = lookAhead([x, z], walkable(this.state.built))
-    const all = (function* () { yield* work; yield* landmarksAhead([x, z]); return true })(), on = () => { this.#ahead = this.clock.after(AHEAD_EVERY, () => { if (!inSlice(all, 10)) on() }) }
+    const all = (function* () { yield* work; yield* landmarksAhead([x, z]); return true })(), on = () => { this.#ahead = step(this.clock, 'the land round him', () => AHEAD_EVERY, () => { if (!inSlice(all, 10)) on() }) }
     this.#ahead?.()
     on()
   }
@@ -889,21 +896,21 @@ export class World extends EventEmitter {
   held(): { id: string; name: string } | undefined { return this.state.items.find(i => i.id === this.state.holding) ?? this.making.held() }
 
   feel(word: string, why: string): string {
-    this.state.feeling = { at: this.now(), word: word.slice(0, 40), why: why.slice(0, 300) }
+    this.state.feeling = { at: this.now(), word: cut(word, 40), why: cut(why, 300) }
     this.changed()
     return 'You know what you feel.'
   }
 
   say(text: string): string {
-    this.state.said = { at: this.now(), text: text.slice(0, 600) }
+    this.state.said = { at: this.now(), text: cut(text, 600) }
     this.wild.said(text)
-    this.changed(`Said: "${cleanWords(text).slice(0, 200)}"`)
+    this.changed(`Said: "${cut(cleanWords(text), 200)}"`)
     return `You spoke aloud.${this.making.tries.play.heard(text)}` // "You said it" looked to him like an answer from somebody
   }
 
   writeDiary(text: string): string {
     const s = this.state, wrote = this.making.pages.all.length > 0 // before he can write it is only a thought
-    s.diary = this.#diary.near([...s.diary, { at: this.now(), text: text.slice(0, 4000), wrote }])
+    s.diary = this.#diary.near([...s.diary, { at: this.now(), text: cut(text, 4000), wrote }])
     this.changed(wrote ? 'Wrote in the diary' : 'Kept a thought')
     return wrote ? 'It is in your diary.' : 'It stays in your head.'
   }
@@ -1011,7 +1018,7 @@ export class World extends EventEmitter {
   draw(title: string, strokes: Stroke[]): string {
     const no = this.making.canvas()
     if (no) return no
-    const s = this.state, drawing = { at: this.now(), title: title.slice(0, 80), strokes, hand: this.making.skill('drawing') }
+    const s = this.state, drawing = { at: this.now(), title: cut(title, 80), strokes, hand: this.making.skill('drawing') }
     addLine(join(this.#dir, 'drawings.jsonl'), JSON.stringify(drawing))
     s.board = null
     s.drawings = [...s.drawings, drawing].slice(-KEEP_DRAWINGS)
@@ -1022,7 +1029,7 @@ export class World extends EventEmitter {
   /** He gives a place a name. undefined: it is not a place that he knows. */
   namePlace(what: string, name: string): string | undefined {
     this.#live()
-    const to = cleanName(name).slice(0, LONGEST_NAME).trim(), was = this.state.seen
+    const to = cut(cleanName(name), LONGEST_NAME).trim(), was = this.state.seen
     if (what.trim().toLowerCase().replace(/^the /, '') !== 'here' && !this.place(what)) return undefined
     if (!to || this.place(to) || isLandmark(to) || materialOf(to) || this.state.items.some(i => i.name === to.toLowerCase()) || this.making.find(to, false)) return `"${to || name.slice(0, 40)}" cannot be the name of a place.`
     const seen = namePlace(this.state, what.replace(/^the /i, ''), to)
@@ -1034,13 +1041,13 @@ export class World extends EventEmitter {
 
   /** A name, from him or as the first one of a world without a name. */
   takeName(text: string): string {
-    const name = cleanName(text).slice(0, LONGEST_NAME).trim()
+    const name = cut(cleanName(text), LONGEST_NAME).trim()
     if (!name) return 'That is not a name.'
     this.state.name = name
     this.changed(`Took the name ${name}`)
     return `Your name is ${name} now.`
   }
-  startName(name = '') { if (!this.state.name && cleanName(name)) { this.state.name = cleanName(name).slice(0, LONGEST_NAME).trim(); this.changed() } }
+  startName(name = '') { if (!this.state.name && cleanName(name)) { this.state.name = cut(cleanName(name), LONGEST_NAME).trim(); this.changed() } }
 
   /** Something that he wanted came true. */
   cameTrue() { this.#proud(16); this.changed() }

@@ -19,7 +19,7 @@ import { MOST_OPEN, timeOf, Wishes } from '../src/server/wishes.ts'
 import { allSeen } from '../src/shared/seen.ts'
 import { Virtual } from '../tools/virtual.ts'
 import { World } from '../src/server/world.ts'
-import { at as free, thing } from './home.ts'
+import { at as free, nextAt, thing } from './home.ts'
 import { DAY, dayNumber, HOUR, hourOf, until } from '../src/shared/clock.ts'
 import { yearAt } from '../src/shared/seasons.ts'
 import { needs, type View } from '../src/shared/state.ts'
@@ -47,7 +47,7 @@ function life(t: TestContext, replies: Reply[] = [], o: { dir?: string; at?: num
   return { dir, clock, world, memory, journal, sent, mind, told }
 }
 /** A start on a day in the morning, his time. */
-const morning = () => Date.now() + until(8, Date.now())
+const morning = () => nextAt(8)
 
 test('wishes: he adds, changes and ends them, they are few, and they survive a restart', async t => {
   const l = life(t, [[call('wish', { wish: 'See the garden in bloom' }), call('wish', { wish: 'Ask Ingrid about the sea', when: 'when Ingrid speaks' })], [call('change_wish', { number: 1, wish: 'See all three rows in bloom' }), call('change_wish', { number: 9, wish: 'x' })]], { at: morning() })

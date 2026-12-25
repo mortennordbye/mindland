@@ -181,7 +181,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "Where he drank he finds water again, also at a small stream that is no landmark.",
     "A stream or a river is long. When he walks to it, he comes to the bank that is nearest to him and that he can reach: of the water in sight, or within about 24 metres along the water from a spot that he knows. When he stands at it already, he is told so. A spot with a name of his own stays that spot. Lakes and pools have one place, as before.",
     "He can follow running water: 'up the stream', 'down the stream', 'further along the stream'. He goes 8 to 25 metres along his side of it. Down is where the water goes, the same as for a leaf that floats on it. At the stream he is told which way it goes, if the bank goes on, and what he has seen grow further along.",
-    "When all that he has seen of a food is gone, he is told where it was.",
+    "When all that he has seen of a food is gone, he is told where it was. When he wants to walk to a thing that he carries, like a rope, he is told that he carries it.",
     "When he looks at a place from near, he is told what lies or hangs there now, also when it is nothing. He can also look at the water, the sky, the ground and a tree, and walk to water that he sees or knows. A look at a stream or a pool tells how the water is, and what lies on its bank. A thing a few steps away is there, but too far away to see more.",
     "Nuts, berries and seeds grow only for a part of the year. When he looks for them, or looks at the tree or the ground there, before their time, he is told what he sees: \"The nuts on this tree are not grown yet.\" After it: \"No nuts are left on this tree.\" It is said only where they really grow, never at a pine, and never when he took them himself.",
     "When water or a tree stops a walk, he is told so, and also when he did not move at all."
@@ -396,6 +396,9 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
    "how": [
     "Each thing has rules, not a recipe: what is long and stiff can stand, what bends can bind, what is wet can stick. So different materials can lead to the same thing.",
     "What he does and what he holds decide first what can come of it. His own words choose between those things: the thing that he names, and then looser words. When nothing fits, he is told what the material did.",
+    "When he works on a thing that he began and names it, as in weave grass on the mat, he goes on with that thing. When his words name something else, another mat or a place beside the mat, the begun thing stays as it is.",
+    "A number counts wherever it stands before the thing: the two sticks, my last 2 berries, a couple of vines, fifteen reeds. Without a number, with a pile or a lot of it, or with both arms full, he uses what is there.",
+    "The word fire in his words is a wish for fire, but for a clear refusal. Sticks that he saves from the fire, or lays down but not on the fire, do not burn. That the fire must not go out, that it has no wood or that he has none is a wish for it. Wood that he lays on a fire that burns goes into it, unless he says no to that, wants it beside the fire or makes something else of it.",
     "He knows from the start what a grown one knows: how a stone gets an edge, what binds, what leaning sticks need, what keeps the rain out, what a house stands on, how a fire begins and how food keeps. It is one short text of facts and goes with every thought. A test does what each sentence says, so none of them can be untrue.",
     "When enough lies in his paws and beside him for something that he has never made, he notices what it could be: \"The sharp stone, the stick and the vine could hold together. It would have an edge on a handle.\" One thing at a time, a new one first, some hours apart, and never in the dark, in danger, or when it is not possible there with his tools.",
     "Many words mean the same act: bind, attach and lash are to tie, prop is to lean, and thatch and cover are to spread. A small thing that he does not name goes with it when it lies there: the edge that cuts, the second stone for a spark, the pole for the hole.",
@@ -453,6 +456,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "src/web/made.ts",
     "src/web/page.ts",
     "src/shared/craft.ts",
+    "src/shared/count.ts", "src/shared/which.ts",
     "src/shared/apart.ts",
     "src/server/trying.ts",
     "src/server/begun.ts",
@@ -483,7 +487,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "A blanket or a cloak of long grass or reeds is one work of some hours. It lets the rain run off and warms a little. Cloth warms more, and the rain goes into it.",
     "When he lies down or sits down to rest, he pulls a blanket over himself that he carries or that lies beside him. He needs no act for it. It works together with the bed under him: on the bare ground the cold comes from below, and a blanket does less.",
     "A rest on his mat or right beside it keeps a part of the cold of the ground away, about half as much as sleep does. It gives no warmth. In cold air he still gets colder, only slower, and after the rest he is told so.",
-    "He puts a cloak on and takes it off, with the act \"wear\" that he has only while such a thing is there, or in his own words, like hang it on my shoulders. A blanket can hang from his shoulders too.",
+    "He puts a cloak on and takes it off, with the act \"wear\" that he has only while such a thing is there, or in his own words, like hang it on my shoulders. The words for making it and for wearing it are one list, so what he makes as a robe he can wear as a robe. A blanket can hang from his shoulders too.",
     "Wet, all of it warms him very little, and he is told so. Air dries it slowly and a fire fast. Under the open sky the dew of the night goes in, and in the cold it hardly dries. So a winter outside without a roof and a fire stays dangerous.",
     "What he wears gets thin and then has holes. He mends it as he mends all things: go on with the cloak, with grass or reeds, or with thread or cloth.",
     "Cloth with something soft in it is a pillow. Reeds or grass can be a rug, which is a mat with another name. He can rub his wet fur dry with cloth or grass.",
@@ -497,6 +501,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
    },
    "files": [
     "src/shared/clothes.ts",
+    "src/shared/cloth-words.ts",
     "src/server/clothes.ts",
     "src/web/clothes.ts"
    ],
@@ -557,6 +562,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "He turns to a bird, a fish or a voice, yawns, scratches, shivers and warms his paws. This follows his body, his mood, the weather and the place.",
     "What he carries lies in his paws: a small thing between both palms, a wide load on both arms. Asleep he lies curled up on his side with the tail round him.",
     "His mouth is closed until he eats, talks or sings. Only then his teeth come out from behind the lip.",
+    "He is told of a habit only when his body really began it.",
     "A habit grows only from what he does himself, and fades without use. The body starts at most 3 in one of his days.",
     "His own thought or a voice always wins, at once.",
     "It costs nothing, because Claude is not asked."
@@ -722,10 +728,12 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "Each act has a place for what is in his head while he does it. Without it he told what he did, like a report. Only you see these thoughts, on the admin page.",
     "He has no clock. The time comes to him in words, like \"late in the morning\".",
     "An act that did not work is kept as that. It ends no plan of his, and it does not become something that he likes. When he sleeps or rests much shorter than he meant to, he is told so.",
+    "When he says something about an act that nobody can read, he is told what was not clear. When our own code breaks in an act, he reads only: \"It did not go as you meant.\" When his body had begun something then, he reads: \"You do not know what came of it.\" That counts as no failed try. The log says what broke and where, and his body ends what it does now.",
     "He rests about two minutes between two thoughts. While somebody has the window open, it is less than one minute, so there is more to see. A hidden tab does not count, and he is not told about it.",
     "A long conversation starts again from his memory, so it stays cheap. Only what came after its beginning counts, because a late life begins with more to remember. What came of his last acts goes over into the new one.",
     "When Claude gives no good answer (no contact, a refusal, or an answer that was cut), it is our fault and not his: his body waits, the next try comes later each time, and all that he was not told comes again.",
-    "Words that Claude refused to answer are not sent again. They stay in the log, and he is told nothing about it.",
+    "Words that Claude refused to answer are not sent again. They stay in the log, and he is told nothing about it. The same happens when Claude could not read the words of a request three times in a row. A closed account, no money, a picture or a request that is too long is no reason for it. When the request fails also without the words, all of them come back. What somebody said to him waits on the disk in that time, so a restart does not lose it. That file (words.held) is no part of him: no copy holds it, and it goes only when his world is written. What was said before his death does not come back after it.",
+    "Before each request, half a character in an old text is made whole, because Claude cannot read a request with one. A text that is cut is never cut inside a character.",
     "The long thoughts are off, and LONG_THOUGHTS=on turns them on. In two test lives of about five of his days, the one without them built more and cost half as much. That is only one life of each kind.",
     "Two moments count more than others: the first thought after a whole night, and when he is stuck. Then the same request goes to Claude Sonnet 5.6, the model of his nights, and it gets more room to think. It is the same conversation with the same acts, so it is still his own mind. He is not told about it.",
     "He is stuck when something did not work in three thoughts in a row and he made nothing in between, or when he is well and made nothing that lasts in four of his hours. Nobody may be speaking to him at that moment.",
@@ -931,7 +939,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "It draws about 60 pictures a second, also on a faster screen: a steady 60 looks smoother than a change between 60 and 120. When many pictures come late, it draws with fewer pixels, and with more again when there is time. A tab that nobody sees draws nothing.",
     "At night the moon gives his fur a weak cool light, so that you see him on dark ground. Only the window has it, and his own eyes do not.",
     "You can fly as in Minecraft: W A S D, Space up, Shift down. You can go up to 60 m over the ground. F brings you back to him. On a touch screen there are small buttons for this: hold one to fly.",
-    "While you follow him, the camera goes round trees that hide him. In a low shelter he cannot stand, so the window shows him in the opening. When he sleeps, rests or works there or in his house, the camera turns once to the open side, past other homes, and looks over a shelter that stands before the house. It chooses the side one time, when he goes in. Who turns the camera keeps his own side.",
+    "While you follow him, the camera goes round trees, hills and what he built when they hide him: walls, roofs, a shelter, a fence and other tall things (src/web/sight.ts). It turns only when he is hard to see and another side is much better, and while he walks at most one time in five seconds, or at once when it is inside his house. It ends one turn before it begins the next, and after three turns from one spot it stays until he goes on. It never turns while you fly, and not in the 20 seconds after you moved it. In a low shelter he cannot stand, so the window shows him in the opening. When he sleeps, rests or works there or in his house, the camera turns once to the open side, past other homes, and looks over a shelter that stands before the house. When his house stands before the opening of the shelter, it looks in from the side. It chooses the side one time, when he goes in. Who turns the camera keeps his own side.",
     "The world sends a sign of life every 25 seconds. When nothing came for about a minute, the page says that there is no contact and tries again.",
     "His name stands over the clock. The time until dark or light is in your time, because his clock goes three times as fast.",
     "Escape closes one thing at a time: what the hand holds, then its list, the letter, Admin, and Details.",
@@ -941,6 +949,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "Under the clock stands what he does now. While he rests, sleeps or stands still, the last thing that he said aloud or did stands under it, and how long ago that was in your time. It shows only what somebody beside him could hear or see: a list in the code names these events, and a new kind of event stays out until it is on the list. The list Today, the way back in time and the page of his life follow the same list, and the world sends nothing else to a window. His thoughts, the titles of his drawings, how he feels inside and what others said to him never stand there. Admin shows everything.",
     "While he works, gathers or tries something, a bar and a line stand there too: until when he is at it, on his clock and in your minutes. For a thing that he builds, the bar is about the whole thing: the full part is done, and the striped part comes in this stretch. The line below says how it stands then, and what is missing when the material is not enough. So it never says that a thing gets done when it does not. Mending, gathering, taking apart and tries have a bar for that act only, and nothing says what comes out. Under one minute, in the past and after his death there is none. A voice or an animal can stop him earlier.",
     "The window shows four bars: Happy, Food, Health and Sleep. A bar that is low is always there too, and More shows all twelve. On a phone his bars are closed at first.",
+    "On a phone the picture goes up or down, so that he stands in the middle of the part that is free between the boxes. While Details is open there, \"On his mind\", the buttons under the clock and the last thing that he did are hidden, so he has room between the clock and the page.",
     "After an update of the program an open page loads itself again when it has contact with the world again. It waits while words or a letter are not sent, and while you look at the past or at the page of his life. One tab does it one time for each build. His own eyes need nothing for this: they are a new browser after each start of the program.",
     "The ground that he changed is large, so a window gets all of what is round him when its contact begins, and then only when it is another one than the one that this window has.",
     "His letters and the text on his table open at their beginning.",
@@ -970,6 +979,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "src/web/talk.ts",
     "src/web/loading.ts",
     "src/web/fly.ts",
+    "src/web/sight.ts",
     "src/web/keys.ts",
     "src/web/touch.ts",
     "src/web/store.ts"
@@ -1014,7 +1024,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "It also has its own address, only on this computer, and without that setting the window does not have it at all. \"just admin\" opens it, and the program prints the address at the start.",
     "The port is a free one, or the one in ADMIN_PORT. On a server, set ADMIN_PORT and reach it from your computer with ssh -L or kubectl port-forward.",
     "When the window shows a moment of the past, every list here stops at that moment, also his days and the text that was sent.",
-    "\"On his mind\" stands under the clock, for the same people who can open Admin. It shows only the most important part, in his own words: his newest thought, the sentence in it that says what he will or wants to do, and the steps of his plan. When he works on no plan, it shows at most three wishes. A window without Admin does not get it.",
+    "\"On his mind\" stands under the clock, for the same people who can open Admin. It shows only the most important part, in his own words: his newest thought, the sentence in it that says what he will or wants to do, and the steps of his plan. When he works on no plan, it shows at most three wishes. A window without Admin does not get it. While Admin is open it is hidden, because the left box of Admin stands there and says the same.",
     "\"On his mind\" follows you into the past. The steps of a plan are not shown there, because only how they are now is kept. It costs nothing: no AI is asked for it."
    ],
    "to": {
@@ -1044,7 +1054,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
    "how": [
     "Each change of the state is one line in a file for his day. A day that is over is packed and never written again.",
     "The long view of his life is kept ready, so many visitors do not hold up the world.",
-    "The window works out any moment again from these lines, with the same rules as the live picture.",
+    "The window works out any moment again from these lines, with the same rules as the live picture. At 10 and 60 times the camera follows him as much faster, so he stays in the picture.",
     "The ground that he left behind stays in the picture of the day as it was. So a way out and home again does not write it once more, and the next day begins only with what is round him then.",
     "A public window never gets his thoughts, feelings, letters or what people said to him. Only the page behind the scenes does.",
     "When the world is put back to an older moment, the record goes on and says which time was taken back.",
@@ -1087,7 +1097,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
    "name": "Wrapped",
    "what": "His last day, the time while you were away, his season or his year, told as a story of one or two minutes.",
    "how": [
-    "The button Wrapped under the clock opens it, and the links ?wrapped=day, ?wrapped=away, ?wrapped=season and ?wrapped=year do too. The two arrows beside the tabs go to the day, season or year before and after, and ?wrapped=day&n=2 is the link to day 2. Each day that is over stays there. A small sign on the button says when a day or a season is over that this browser has not shown yet.",
+    "The button Wrapped under the clock opens it, and the links ?wrapped=day, ?wrapped=away, ?wrapped=season and ?wrapped=year do too. The two arrows beside the tabs go to the day, season or year before and after, and ?wrapped=day&n=2 is the link to day 2. Each day that is over stays there. A small sign on the button says when a day or a season is over that this browser has not shown yet. After more than a day of his without you it says \"since you left\" first, and the button opens that story. The browser keeps the start of that time until you opened the story, so a reload or a short look does not lose it. When nothing was written down in that time, the sign goes too.",
     "After his death the last day and the last season are over too, and they can be opened.",
     "Cards with large words go on by themselves. Between them the camera flies to his best moments and plays them again from the record of the past. What took long goes by fast, and the card says how many times as fast.",
     "When a day is over, the server writes its facts in one short line: how far he walked, what he ate, what he made, what failed and how often, the weather, who came near, and up to 12 good moments. A season or a year reads only these lines, so it is quick also after many years.",
@@ -1162,6 +1172,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "A world that stood still for long and finds another one in its place ends, and writes nothing.",
     "On a server, use the strategy Recreate, so that the old program ends before the new one starts.",
     "A disk that is full or takes nothing does not end him. His body waits, all is written when it works again without a restart, and you get a message.",
+    "When our own code breaks in a side part (the animals, the things that arrive, his habits, the hand, the land that is made ahead), the world goes on. That step is left out, the part tries again after a minute, an animal goes to its den for one of his hours and the others go on, the log says once what broke and where, and a number counts each time (raccoon_faults_total). A fault in his body still ends the program: a stop is safer than a wrong life. In a test each fault still comes out.",
     "Before anything of him is changed, the start checks that the page is built and the ports are free, and that no two of them are the same.",
     "The list of the copies (npm run revisions) shows the version of each one."
    ],
@@ -1177,7 +1188,8 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "src/server/pause.ts",
     "tools/revisions.ts",
     "tools/name.ts",
-    "src/server/running.ts"
+    "src/server/running.ts",
+    "src/server/faults.ts"
    ],
    "state": "built"
   },
@@ -1694,7 +1706,9 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
   "tools/export_raccoon.py": "makes the raccoon model file",
   "tools/set-key.sh": "stores the Claude key without showing it",
   "tools/doc-pictures.ts": "makes the pictures of this page again",
-  "tools/dev.ts": "starts the world for work on the code: just dev"
+  "tools/dev.ts": "starts the world for work on the code: just dev",
+  "tools/test.ts": "runs all tests in a temporary folder of their own, and takes it away",
+  "tools/tmp.ts": "makes that folder, and clears it"
  }
 }
 </script>

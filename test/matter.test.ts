@@ -4,6 +4,8 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, test, type TestContext } from 'node:test'
+import { quiet } from './quick.ts'
+import './tmp.ts'
 import { knownOf, Matters, MOST_KNOWN } from '../src/server/matters.ts'
 import { namesIn, parse, plainOf, some, STUFF, stuff, stuffIn } from '../src/shared/craft.ts'
 import { mayReachHim } from '../src/shared/grow.ts'
@@ -41,9 +43,10 @@ test('5000 kinds go in, each has words of its own, and the table opens fast', ct
     assert(JSON.stringify(k).length <= MOST_BYTES, JSON.stringify(k)); assert(mayReachHim(`You see ${an(k.one)}.`), k.one)
   }
   assert.equal(new Set(all.flatMap(k => [k.one, k.many])).size, 2 * MOST_KINDS)
-  const took = [0, 1, 2].map(() => { const w = new Matter(structuredClone(m.file)), t = performance.now(); w.open(); const ms = performance.now() - t; w.close(); return ms })
-  ctx.diagnostic(`open() of ${MOST_KINDS} kinds: ${took.map(t => t.toFixed(0)).join(', ')} ms; ${(JSON.stringify(m.file).length / 1e6).toFixed(1)} MB; ${all.filter(k => / kind$/.test(k.one)).length} have a number word; longest: "${all.reduce((a, b) => (a.one.length > b.one.length ? a : b)).one}"`)
-  assert(Math.min(...took) < 50, `${took}`)
+  const ready = Array.from({ length: 5 }, () => new Matter(structuredClone(m.file))); let on: Matter | undefined
+  const took = quiet(() => { on = ready.pop()!; on.open() }, 5, () => on!.close())
+  ctx.diagnostic(`open() of ${MOST_KINDS} kinds: ${took.toFixed(0)} ms; ${(JSON.stringify(m.file).length / 1e6).toFixed(1)} MB; ${all.filter(k => / kind$/.test(k.one)).length} have a number word; longest: "${all.reduce((a, b) => (a.one.length > b.one.length ? a : b)).one}"`)
+  assert(took < 50, `${took}`)
   const named = new Matter(structuredClone(m.file)); for (const k of all) named.name(k.id, `${letters(1e9 + parseInt(k.id.slice(1), 36))} of the long winter ice`.slice(0, 30))
   assert.deepEqual(named.file.kinds.filter(k => !k.named).map(k => k.one), [])
   assert(named.file.kinds.every(k => k.before && JSON.stringify(k).length <= MOST_BYTES), `${Math.max(...named.file.kinds.map(k => JSON.stringify(k).length))}`)
@@ -196,11 +199,11 @@ test('he is told at most six lines, and they do not grow with the number of kind
   const lines = (n: number) => {
     const r = chance(5), w = new Matter()
     for (let i = 0; i < n; i++) put(w, { ...some_(r, i), of: i < 3 ? ['clay'] : ['clay', `~${1 + Math.floor(r() * 3)}`, 'stone', 'stick'] }, i)
-    const t = performance.now(), out = knownOf({ clay: 2, '~1': 1, '~3': 2 }, Array.from({ length: 150 }, (_, i) => way('table', ['~1', 'stick'], i)), w)
-    return { out, ms: performance.now() - t }
+    let out: string[] = []; const ways = Array.from({ length: 150 }, (_, i) => way('table', ['~1', 'stick'], i)), ms = quiet(() => { out = knownOf({ clay: 2, '~1': 1, '~3': 2 }, ways, w) })
+    return { out, ms }
   }
   const few = lines(5), all = lines(MOST_KINDS)
   for (const o of [few, all]) { assert(o.out.length <= MOST_KNOWN && o.out.length > 2); for (const l of o.out) assert(mayReachHim(l) && !/\b(made up|should|could|try|maybe)\b/i.test(l), l) }
-  assert(all.out.join('').length < 1000); assert(all.ms < 50, `${all.ms}`)
+  assert(all.out.join('').length < 1000); assert(all.ms < 25, `${all.ms}`)
   ctx.diagnostic(`knownOf() with ${MOST_KINDS} kinds: ${all.ms.toFixed(1)} ms, ${all.out.join(' ').length} letters`)
 })

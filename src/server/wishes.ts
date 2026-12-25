@@ -4,6 +4,7 @@ import { seasonOf, SEASONS, YEAR, yearDay, type Since } from '../shared/seasons.
 import { LOW, type Needs } from '../shared/state.ts'
 import { load, save } from './keep.ts'
 import { Shelf } from './shelf.ts'
+import { cut } from './speech.ts'
 
 /** One step of his plan, in his own words. done, gone: he said so. gone: he gave it up. why: his words for it. */
 export type PlanStep = { text: string; done?: true; gone?: true; why?: string }
@@ -88,14 +89,14 @@ export class Wishes {
   find(id: number) { return this.open.find(w => w.id === id) }
 
   /** The open wish with these words. */
-  same(text: string) { return this.open.find(w => plain(w.text) === plain(text.slice(0, LONG))) }
+  same(text: string) { return this.open.find(w => plain(w.text) === plain(cut(text, LONG))) }
 
   /** A new wish, or undefined when there are too many open ones. The same words again are the same wish, with the new time when he names one. */
   add(text: string, when: string, now: number, born: number, away = 0): Wish | undefined {
     const had = this.same(text)
     if (had) { this.change(had, undefined, when || undefined, now, born, away); return had }
     if (this.open.length >= MOST_OPEN) return undefined
-    const w: Wish = { id: this.#f.next++, at: now, text: text.slice(0, LONG), when: when.slice(0, 80), due: timeOf(when, now, born, away), is: 'open', ended: null, met: now }
+    const w: Wish = { id: this.#f.next++, at: now, text: cut(text, LONG), when: cut(when, 80), due: timeOf(when, now, born, away), is: 'open', ended: null, met: now }
     this.#f.wishes = [...this.#f.wishes, w]
     this.#save()
     return w
@@ -107,7 +108,7 @@ export class Wishes {
   /** A new plan takes the place of the old one. A step with the same words stays done. works: this is what he works on now. */
   plan(w: Wish, steps: readonly PlanStep[], works = true, lived?: number) {
     const had = w.plan ?? [], over = new Map(had.filter(s => s.gone || s.why).map(s => [plain(s.text), s])), was = had.map(s => plain(s.text)).join('|')
-    const done = new Set(had.filter(s => s.done).map(s => plain(s.text))), plan = steps.map(s => ({ ...s, text: s.text.trim().slice(0, STEP_LONG) })).filter(s => s.text).slice(0, MOST_STEPS)
+    const done = new Set(had.filter(s => s.done).map(s => plain(s.text))), plan = steps.map(s => ({ ...s, text: cut(s.text.trim(), STEP_LONG) })).filter(s => s.text).slice(0, MOST_STEPS)
     if (plan.length) w.plan = plan.map(s => { const o = over.get(plain(s.text)); return { text: s.text, ...(s.done || done.has(plain(s.text)) ? { done: true as const } : o?.gone && { gone: true as const }), ...(o?.why && { why: o.why }) } })
     else { delete w.plan; delete w.works }
     if (works && w.plan) this.#works(w)
@@ -157,8 +158,8 @@ export class Wishes {
       if (twin.plan && !w.plan) { w.plan = twin.plan; if (twin.works) this.#works(w) }
       this.end(twin, 'dropped', now)
     }
-    if (text) w.text = text.slice(0, LONG)
-    if (when !== undefined) { w.when = when.slice(0, 80); w.due = timeOf(when, now, born, away) }
+    if (text) w.text = cut(text, LONG)
+    if (when !== undefined) { w.when = cut(when, 80); w.due = timeOf(when, now, born, away) }
     w.met = now
     this.#save()
   }

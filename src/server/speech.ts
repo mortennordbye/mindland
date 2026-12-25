@@ -2,6 +2,14 @@
 export type Speech = { at: number; name: string; text: string }
 
 export const LONGEST_NAME = 30
+/** The first part of a text. A character that takes two places, like most small pictures, stays whole or stays out: half of one is no text, and Claude refuses each request that has it. */
+export const cut = (s: string, most: number) => { const t = s.slice(0, most); return t.length < s.length && /[\ud800-\udbff]$/.test(t) ? t.slice(0, -1) : t }
+/** The same with each text in it whole. What was kept with half a character comes out right here, so an old one cannot stop his thoughts. */
+export function whole<T>(v: T): T {
+  if (typeof v === 'string') return v.toWellFormed() as T
+  if (Array.isArray(v)) return v.map(whole) as T
+  return v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, e]) => [k.toWellFormed(), whole(e)])) as T : v
+}
 const flat = (s: string) => s.replace(/[\p{C}\s]+/gu, ' ').trim()
 /** Only letters, numbers and what names have in them. So a name cannot open or close a quote, or start a new line. */
 export const cleanName = (s: string) => {
@@ -45,7 +53,7 @@ function notAPerson(name: string, his: string): boolean {
   })
 }
 /** The name of somebody outside. It can be nearly anything, but not what sounds like the world, his thoughts, his memory or himself. Then it is a voice without a name. */
-export const visitorName = (s: string, his = '') => { const name = cleanName(s).slice(0, LONGEST_NAME).trim(); return notAPerson(name, his) ? '' : name }
+export const visitorName = (s: string, his = '') => { const name = cut(cleanName(s), LONGEST_NAME).trim(); return notAPerson(name, his) ? '' : name }
 
 /** The only double quotes are the ones around the words. Also two single ones together look like one. */
 const QUOTES = /["“”„‟«»＂″‴〃״ʺ˝ˮ‶‷❝❞❠〝〞〟⹂\u{1F676}-\u{1F678}]|['’‘‚‛`´′‵＇]{2,}/gu

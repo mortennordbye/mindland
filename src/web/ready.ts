@@ -5,6 +5,13 @@ import { keep, read } from './store.ts'
 import type { Given } from './wrapped.ts'
 
 const LONG = 1000 * 3600 // so long without this page, and it was a time away
+/** The time away that nobody has read about yet, from and to. */
+export type Away = { from: number; to: number }
+/** The time away after this moment. visit: when the page was last open and seen, 0 for never. A new time away goes on from the old one until its story was opened, so a reload or a short look does not end it. */
+export const awayNow = (had: Away | undefined, visit: number, now: number): Away | undefined => (visit > 0 && now - visit > LONG ? { from: had?.from ?? visit, to: now } : had)
+/** The sign on the button. His time away comes first: a season or a day that is over can wait. */
+export const signOf = (away: Away | undefined, season: string | undefined, day: boolean) => (away && away.to - away.from > DAY ? 'since you left' : season ? `his ${season}` : day ? 'new' : '')
+const savedAway = (text = read('away')): Away | undefined => { const [from = 0, to = 0] = (text ?? '').split(' ').map(Number); return from > 0 && to > from ? { from, to } : undefined }
 /** The newest stories that are over at this time: their names are those of the server (shared/story.ts). */
 export function newest(now: number, life: Since, dead = false): { day?: string; season?: string; name?: string } {
   const day = dayNumber(life.born, now) - (dead ? 0 : 1), n = Math.floor((now - (life.away ?? 0) - (life.born - hourOf(life.born) * HOUR)) / DAY / (YEAR / 4)) - (dead ? 0 : 1) // after his death the last day and the last season are over too
@@ -13,11 +20,15 @@ export function newest(now: number, life: Since, dead = false): { day?: string; 
 
 /** The button for Wrapped, its small sign, the time of the last visit, and the link ?wrapped=day. now: his time, and whose life it is. */
 export function wrappedButton(o: { now(): { now: number; life: Since; dead: boolean } | undefined; given(): Omit<Given, 'of' | 'film' | 'since' | 'seen'>; failed(): void }) {
-  let was = Number(read('visit')) || 0, left = 0
-  const here = () => { if (!document.hidden) keep('visit', String(Date.now())) }
+  let away = savedAway() // for the tab in Wrapped, until the page loads again. The browser forgets it when the story was opened, and then the sign goes
+  const look = () => {
+    const had = savedAway(), next = awayNow(had, Number(read('visit')) || 0, Date.now())
+    if (next && next !== had) { away = next; keep('away', `${next.from} ${next.to}`) }
+  }
+  look(); if (!document.hidden) keep('visit', String(Date.now())) // from now on he is here. With the old time, a story that he opens at once would come back
+  const here = () => { if (document.hidden) return; look(); keep('visit', String(Date.now())) }
   setInterval(here, 60_000); addEventListener('pagehide', here)
-  document.addEventListener('visibilitychange', () => { if (document.hidden) { left = Date.now(); keep('visit', String(left)) } else if (left && Date.now() - left > LONG) { was = left; sign() } })
-  const away = () => was > 0 && Date.now() - was > LONG && (left > was || performance.timeOrigin - was > LONG)
+  document.addEventListener('visibilitychange', () => { if (document.hidden) keep('visit', String(Date.now())); else { here(); sign() } })
   const button = document.createElement('button'), mark = document.createElement('i')
   button.id = 'wrap'; button.append('Wrapped', mark)
   const style = document.createElement('style')
@@ -26,16 +37,16 @@ export function wrappedButton(o: { now(): { now: number; life: Since; dead: bool
   /** A small sign when there is one that this browser has not shown yet. */
   function sign() {
     const n = o.now(), all = n && newest(n.now, n.life, n.dead), day = !!all?.day && read('wrapped day') !== all.day, season = !!all?.season && read('wrapped season') !== all.season
-    mark.textContent = season ? `his ${all.name}` : day ? 'new' : ''
-    button.title = season ? `His ${all.name} is over. See it in two minutes` : day ? 'A day of his is over. See it in a minute' : 'His day, his season and his year, in a minute or two'
+    mark.textContent = signOf(savedAway(), season ? all.name : undefined, day)
+    button.title = mark.textContent === 'since you left' ? 'What he did while you were away. See it in two minutes' : season ? `His ${all.name} is over. See it in two minutes` : day ? 'A day of his is over. See it in a minute' : 'His day, his season and his year, in a minute or two'
   }
   setInterval(sign, 20_000)
   const show = async (of: Of, film = false, n?: number) => {
     const path = '/wrapped.js', page = await (import(path) as Promise<{ default(o: Given): void }>).catch(() => null)
     if (!page) return o.failed()
-    page.default({ ...o.given(), of, film, ...(n !== undefined && { n }), ...(away() && { since: was }), seen: (s: Story) => { if (!s.id.endsWith('-part')) keep(`wrapped ${s.of}`, s.id); sign() } })
+    page.default({ ...o.given(), of, film, ...(n !== undefined && { n }), ...(away && { since: away.from }), seen: (s: Story | null) => { if (!s || s.of === 'away') { if (away) keep('away', '') } else if (!s.id.endsWith('-part')) keep(`wrapped ${s.of}`, s.id); sign() } })
   }
-  button.onclick = () => { const n = o.now(), all = n && newest(n.now, n.life, n.dead); void show(all?.season && read('wrapped season') !== all.season ? 'season' : away() && Date.now() - was > DAY ? 'away' : 'day') }
+  button.onclick = () => { const n = o.now(), all = n && newest(n.now, n.life, n.dead); void show(signOf(savedAway(), undefined, false) ? 'away' : all?.season && read('wrapped season') !== all.season ? 'season' : 'day') } // it opens what the sign says
   addEventListener('wrapped', e => { const { of, film } = (e as CustomEvent<{ of: Of; film?: boolean }>).detail; void show(of, film) }) // from the page behind the scenes
   return { button, sign, link(params: URLSearchParams) { const of = params.get('wrapped'); if (of !== null) void show((['day', 'away', 'season', 'year'].includes(of) ? of : 'day') as Of, false, /^\d{1,6}$/.test(params.get('n') ?? '') ? Number(params.get('n')) : undefined) } }
 }

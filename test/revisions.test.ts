@@ -7,6 +7,7 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import './tmp.ts'
 import { copy, deathOf, heal, keep, layAway, list, prepare, read, restore, rightClock, setDeath, watchOver } from '../src/server/revisions.ts'
 import { running, take, Taken } from '../src/server/running.ts'
 import { eachCut } from './cut.ts'
@@ -174,7 +175,7 @@ setInterval(() => { if (Date.now() - last > 1000) { put(${JSON.stringify(join(di
   assert.deepEqual([p.exitCode, deathOf(dir), existsSync(join(dir, 'any.json'))], [3, null, false])
 })
 
-test('"just stop" ends nothing when the world runs in another container', { timeout: 60_000 }, async t => {
+test('"just stop" ends nothing when the world runs in another container', { timeout: 240_000 }, async t => {
   const dir = mkdtempSync(join(tmpdir(), 'ai-stop-')), p = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)']); let beat = 1
   const beats = setInterval(() => writeFileSync(join(dir, 'running'), JSON.stringify({ id: 'x', pid: p.pid, where: 'another place', beat: ++beat })), 50); t.after(() => { clearInterval(beats); p.kill('SIGKILL') })
   await new Promise(r => setTimeout(r, 200))

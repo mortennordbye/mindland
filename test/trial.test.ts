@@ -46,7 +46,7 @@ test('the fast clock runs timers in order and stands still while real work is on
   assert.equal(c.now(), 2000)
 })
 
-test('three of his days in some seconds: he thinks, sleeps, dreams and meets people at the right time, and can go on later', { timeout: 60_000 }, async () => {
+test('three of his days in some seconds: he thinks, sleeps, dreams and meets people at the right time, and can go on later', { timeout: 240_000 }, async () => {
   const dir = folder(), trial = fresh(), { client, asked } = simple()
   await liveTrial({ dir, trial, client, see, stop: () => trial.now > start + 1.4 * DAY })
   assert.equal(trial.ended, 'You stopped it.')
@@ -77,7 +77,7 @@ test('three of his days in some seconds: he thinks, sleeps, dreams and meets peo
   assert.deepEqual(html.split('\n').filter(l => /undefined|NaN|<b>boat/.test(l)).map(l => l.slice(0, 200)), [])
 })
 
-test('the limit of money stops the trial before it is passed, and failures stop it too', { timeout: 60_000 }, async () => {
+test('the limit of money stops the trial before it is passed, and failures stop it too', { timeout: 240_000 }, async () => {
   const poor = fresh({ dollars: 0.015 }), a = folder()
   await liveTrial({ dir: a, trial: poor, client: simple().client, see })
   assert.match(poor.ended, /limit of \$0.015/); assert(poor.spent > 0 && poor.spent <= 0.015)

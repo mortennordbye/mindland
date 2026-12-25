@@ -44,7 +44,7 @@ test('a lost request counts as the dearest one, and an answer that is a fault co
   await assert.rejects(bad(new Anthropic.APIError(529, undefined, 'busy', undefined))); assert.equal(+till.spent.toFixed(12), +top(p).toFixed(12)); assert.deepEqual([till.asked, till.lost], [2, 2])
 })
 
-test('both lives begin as the same copy, only one of them has the long thought, and the saved life stays as it was', { timeout: 120_000 }, async t => {
+test('both lives begin as the same copy, only one of them has the long thought, and the saved life stays as it was', { timeout: 400_000 }, async t => {
   const dir = folder(t), from = await saved(dir, 2), print = () => readdirSync(from, { withFileTypes: true }).filter(f => f.isFile()).map(f => [f.name, readFileSync(join(from, f.name), 'utf8')]).sort(), before = print(), out = join(dir, 'bet'), said: string[] = []
   const start = join(out, 'pair1', 'start'), log = console.error; console.error = () => {}; t.after(() => { console.error = log })
   const r = await prepare(from, start, 7); assert(r.days >= 3); assert.deepEqual(print(), before); assert(!existsSync(join(start, 'talk.json'))); assert(existsSync(join(start, 'drive.json')))

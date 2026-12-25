@@ -9,6 +9,7 @@ import { cook, design, distanceTo, done, homeAt, homesOf, inPot, onDeck, partOf,
 import { COLOURS, type Activity, type Drawing, type Making as Work, type State } from '../shared/state.ts'
 import { words } from './memory.ts'
 import { Pages, type Page } from './pages.ts'
+import { cut } from './speech.ts'
 import { called, Trying } from './trying.ts'
 import { does, isOwn, seatHere } from '../shared/own.ts'
 import type { Grown } from './grown.ts'
@@ -265,7 +266,7 @@ export class Making {
   }
   sing(words: string): string {
     const now = this.#b.now()
-    this.#s.said = { at: now, text: words.slice(0, 600), song: true }
+    this.#s.said = { at: now, text: cut(words, 600), song: true }
     this.#b.start({ kind: 'sing', start: now, until: now + TIME.sing })
     return 'You sang it.'
   }

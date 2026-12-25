@@ -4,6 +4,7 @@ import { DAY, dayNumber, dayOf, HOUR, hourOf, timeWords } from '../shared/clock.
 import { FINDS, isFruit, isLetter, LATE, lateFind, textOf } from '../shared/finds.ts'
 import { degreesAt, frost, isLight, mist, moonLight, rainAt, rainbow, seasonOf, snowfall, yearAt, yearDay } from '../shared/seasons.ts'
 import { homeAt, homesOf, outOf, walkable } from '../shared/made.ts'
+import { aside, step } from './faults.ts'
 import { lookPlace, sight } from './sights.ts'
 import { plainOf, stuff } from '../shared/craft.ts'
 import { inSeason, sourcesNear } from '../shared/nature.ts'
@@ -17,6 +18,7 @@ import { Beasts } from './beasts.ts'
 import { sleepsIn } from '../shared/beasts.ts'
 
 const LOOK = 40_000 // how often it looks round for something new
+const PART = 'the hedgehog, the things that arrive and what he notices' // for the log
 const AN_HOUR = 3, WAKES = 2 * HOUR // at most so many facts in one of his hours, and so long between two that end a rest
 const LYING = 4, STAYS = 4 * DAY // things he never touched: how many, and how long
 export const FULL = 5 // letters in the mailbox
@@ -64,10 +66,10 @@ export class Wild {
   get #d() { return this.#w.state.wild }
   stop() { this.#timer?.(); this.#scare?.(); this.beasts.stop() }
 
-  #arm() {
+  #arm(least = 0) {
     this.#timer?.()
     const now = this.#w.now()
-    this.#timer = this.#w.clock.after(Math.max(50, Math.min(this.#d.hog.until - now, this.#looked + LOOK - now)), () => this.#tick())
+    this.#timer = step(this.#w.clock, PART, () => Math.max(50, least, Math.min(this.#d.hog.until - now, this.#looked + LOOK - now)), () => this.#tick(), least => this.#arm(least))
   }
 
   #tick() {
@@ -83,7 +85,6 @@ export class Wild {
       this.#look(from)
       this.beasts.sees()
     }
-    this.#arm()
   }
 
   /** Birds come to where he is. The list is for all windows, so that they show the same birds. */
@@ -267,7 +268,8 @@ export class Wild {
   }
 
   /** He walks: birds on the way fly up, and the hedgehog may be afraid. Called at the start of each walk. */
-  walks() {
+  walks() { aside(PART, () => this.#passes()) }
+  #passes() {
     this.#scare?.()
     this.beasts.walks()
     const s = this.#s, d = this.#d, a = s.activity, now = this.#w.now()
@@ -286,7 +288,7 @@ export class Wild {
     const it = a.to === hogName(d), reach = a.soft ? (g.trust < 25 ? 0.6 : 0) : g.trust < 30 ? 2.4 : g.trust < 60 ? 1.4 : 0
     if (it && at.does !== 'ball') this.#stand('look', Math.max(20_000, end - now + 25_000), s) // it stops and looks who comes
     const t = reach ? first(t => hogAt(g, t), reach) : undefined
-    if (t) this.#scare = this.#w.clock.after(t - now, () => {
+    if (t) this.#scare = step(this.#w.clock, PART, () => t - now, () => {
       if (hogAt(g, this.#w.now()).does === 'den') return
       this.#stand('ball', 35_000)
       this.#trust(a.soft ? 0 : it ? -6 : -1)

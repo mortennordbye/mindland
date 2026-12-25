@@ -1,40 +1,50 @@
 import * as THREE from 'three'
 import { height } from '../shared/land.ts'
+import type { Built } from '../shared/made.ts'
 import { terrain } from '../shared/terrain.ts'
 import { slides, typing } from './keys.ts'
+import { behindBuilt } from './sight.ts'
 
 const KEYS: Record<string, [side: number, up: number, on: number]> = {
   KeyW: [0, 0, 1], ArrowUp: [0, 0, 1], KeyS: [0, 0, -1], ArrowDown: [0, 0, -1], KeyA: [-1, 0, 0], ArrowLeft: [-1, 0, 0], KeyD: [1, 0, 0], ArrowRight: [1, 0, 0],
   Space: [0, 1, 0], ShiftLeft: [0, -1, 0], ShiftRight: [0, -1, 0],
 }
 const HIGH = 60, TWICE = 300 // metres over the ground, ms between two presses
+const HARD = 0.8 // when so much hides him, the camera goes round it
 
-/** How much trees and hills hide a point from the camera at p. 0: nothing, and from 1 on it is hard to see. */
-export function hidden(x: number, z: number, p: { x: number; z: number }): number {
+/** How much trees, hills and what he built hide him at a point from the camera at p. 0: nothing, and from 1 on it is hard to see. */
+export function hidden(x: number, z: number, p: { x: number; y?: number; z: number }, built: Built[] = []): number {
   const dx = p.x - x, dz = p.z - z, far = Math.hypot(dx, dz) || 1
-  let bad = 0.4 * Math.max(0, height(p.x, p.z) - height(x, z))
+  let bad = 0.4 * Math.max(0, height(p.x, p.z) - height(x, z)) + (built.length ? 3 * behindBuilt(built, x, z, p) : 0)
   for (const o of terrain().treesNear(x, z, far + 4)) {
     const k = Math.min(1, Math.max(0, ((o.x - x) * dx + (o.z - z) * dz) / far ** 2)), off = Math.hypot(o.x - x - dx * k, o.z - z - dz * k)
     if (k > 0) bad += 3 * Math.max(0, 1.3 - off / (o.model === 'pine' ? 2.4 : o.model === 'great' ? 2.2 : 0.6 + (o.size < 0.8 ? 3.4 : 1.4) * k)) // a pine has branches down to the ground, and a small tree has them where the camera is
   }
   return bad
 }
-/** A spot so far from a point from where no tree or hill hides it. first: the side to try first, 0 is +z. */
-export function freeSide(x: number, z: number, far: number, first = 0.2): { x: number; z: number } {
+/** A spot so far from a point from where no tree, no hill and nothing that he built hides it. first: the side to try first, 0 is +z. y: how high the camera is. */
+export function freeSide(x: number, z: number, far: number, first = 0.2, built: Built[] = [], y?: number): { x: number; z: number } {
   let best = { x, z }, least = Infinity
   for (let i = 0; i < 12; i++) {
-    const a = first + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.5236, p = { x: x + Math.sin(a) * far, z: z + Math.cos(a) * far }, bad = hidden(x, z, p) + 0.1 * i
+    const a = first + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.5236, p = { x: x + Math.sin(a) * far, z: z + Math.cos(a) * far, ...(y !== undefined && { y }) }, bad = hidden(x, z, p, built) + 0.1 * i
     if (bad < least) { least = bad; best = p }
   }
   return best
 }
+/** Where the camera goes when he is hard to see from where it is: to which side, and how far away. null: it stays, also when no other place is much better. Between thick trees no side is free from far away, so it also looks from nearer. fars: the distances, the best one first. */
+export function goRound(x: number, z: number, cam: { x: number; y: number; z: number }, built: Built[], fars: number[]): { side: number; far: number } | null {
+  const bad = hidden(x, z, cam, built)
+  if (bad <= HARD) return null
+  const a = Math.atan2(cam.x - x, cam.z - z), best = [...new Set(fars)].map((far, i) => { const p = { ...freeSide(x, z, far, a, built, cam.y), y: cam.y }; return { p, far, bad: hidden(x, z, p, built) + 0.35 * i } }).sort((a, b) => a.bad - b.bad)[0]!
+  return best.bad < bad * 0.7 ? { side: Math.atan2(best.p.x - x, best.p.z - z), far: best.far } : null
+}
 
 /** The open side of a home, a little to one side: from there one sees who is in it. The side and the distance with the fewest branches between, and no other home.
- *  It looks at some hundred spots, so ask it once and not in each picture. fars: the distances, the best one first. most: how far to the side of the front, in radians. */
-export function openSide(h: { x: number; z: number; turn: number }, fars: number[], others: { x: number; z: number }[] = [], most = 1.1): { side: number; far: number } {
+ *  It looks at some hundred spots, so ask it once and not in each picture. fars: the distances, the best one first. most: how far to the side of the front, in radians. y: how high the camera is. */
+export function openSide(h: { x: number; z: number; turn: number }, fars: number[], others: { x: number; z: number }[] = [], most = 1.1, built: Built[] = [], y?: number): { side: number; far: number } {
   let best = { side: h.turn, far: fars[0]! }, least = Infinity
   for (let side = -most; side <= most; side += 0.1) for (const d of fars) {
-    const dx = Math.sin(h.turn + side) * d, dz = Math.cos(h.turn + side) * d, bad = hidden(h.x, h.z, { x: h.x + dx, z: h.z + dz }) + 0.3 * Math.abs(Math.abs(side) - Math.min(0.5, most)) + 0.8 * Math.abs(1 - d / fars[0]!)
+    const dx = Math.sin(h.turn + side) * d, dz = Math.cos(h.turn + side) * d, bad = hidden(h.x, h.z, { x: h.x + dx, z: h.z + dz, ...(y !== undefined && { y }) }, built) + 0.3 * Math.abs(Math.abs(side) - Math.min(0.5, most)) + 0.8 * Math.abs(1 - d / fars[0]!)
       + others.reduce((n, o) => n + [0.4, 0.7, 1].reduce((m, k) => m + 3 * Math.max(0, 3.4 - Math.hypot(h.x + dx * k - o.x, h.z + dz * k - o.z)), 0), 0)
     if (bad < least) { least = bad; best = { side: h.turn + side, far: d } }
   }

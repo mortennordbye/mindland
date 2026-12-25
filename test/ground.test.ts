@@ -4,6 +4,8 @@ import { chmodSync, cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
+import { quiet } from './quick.ts'
+import './tmp.ts'
 import { Areas, MOST } from '../src/server/areas.ts'
 import { forLife, unsaved } from '../src/server/keep.ts'
 import { heal, keep } from '../src/server/revisions.ts'
@@ -215,13 +217,12 @@ test('the height is quick, because walking, water and drawing ask for it all the
   const w = new Areas(folder(t)), { rr } = numbers(9)
   for (let i = 0; i < 400; i++) digIn(w, rr(-20, 20), rr(-20, 20), 2, 0.3)
   const spots = Float64Array.from({ length: 200_000 }, () => rr(-20, 20)), took = (what: string, f: (x: number, z: number) => number) => {
-    let best = Infinity, sum = 0
-    for (let k = 0; k < 5; k++) { const from = performance.now(); for (let i = 0; i < spots.length; i += 2) sum += f(spots[i]!, spots[i + 1]!); best = Math.min(best, performance.now() - from) }
-    const ns = best * 1e6 / (spots.length / 2); t.diagnostic(`${what}: ${ns.toFixed(0)} ns`); assert(Number.isFinite(sum)); return ns
+    let sum = 0
+    const ns = quiet(() => { for (let i = 0; i < spots.length; i += 2) sum += f(spots[i]!, spots[i + 1]!) }) * 1e6 / (spots.length / 2); t.diagnostic(`${what}: ${ns.toFixed(0)} ns`); assert(Number.isFinite(sum)); return ns
   }
   const a = w.at(5, 5)!
   took('highAt', (x, z) => highAt(a, x, z)); const ns = took('Areas.high on changed land', (x, z) => w.high(x, z)); took('Areas.high along an edge', (x, z) => w.high(-0.2, z)); took('Areas.high where nothing was changed', (x, z) => w.high(x + 5000, z))
   const all = Array.from({ length: 200 }, () => { const x = rr(-20, 20), z = rr(-20, 20), from = performance.now(); digIn(w, x, z, 2, 0.1); return performance.now() - from }).sort((p, q) => p - q), from = performance.now(); w.save()
   t.diagnostic(`a change: ${all[100]!.toFixed(2)} ms, a save of 4 areas with ${w.near(0, 0, 30).reduce((n, o) => n + changed(o), 0)} square metres: ${(performance.now() - from).toFixed(1)} ms`)
-  assert(ns < 2000, `${ns} ns`) // loose, for a busy computer
+  assert(ns < 400, `${ns} ns`)
 })

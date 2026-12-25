@@ -7,8 +7,9 @@ import { course, spent } from '../shared/body.ts'
 import { live, LOW, needs, roundAt, walkEnd, type State } from '../shared/state.ts'
 import type { Purse } from './cost.ts'
 import type { Journal, Step } from './journal.ts'
+import { faults } from './faults.ts'
 import { unsaved } from './keep.ts'
-import type { Mind } from './mind.ts'
+import { BROKE, type Mind } from './mind.ts'
 import { deathOf, type Safe } from './revisions.ts'
 import type { Walls } from './walls.ts'
 import type { World } from './world.ts'
@@ -60,7 +61,7 @@ export function openMetrics(o: MetricParts): Server {
     last = s.id
     if (s.kind === 'thought') { if (!s.stop || s.stop === 'tool_use' || s.stop === 'end_turn') count.thoughts++ } // a refused or cut answer is no thought. It is counted as a failed one
     else if (s.kind === 'dream') count.dreams++
-    else if (s.kind === 'trouble' && !s.long) count[s.text?.startsWith('A dream') ? 'badDreams' : 'failed']++
+    else if (s.kind === 'trouble' && !s.long && !s.text?.startsWith(BROKE)) count[s.text?.startsWith('A dream') ? 'badDreams' : 'failed']++
   })
   const text = () => {
     const { purse } = o, now = world.now(), s = live(world.state, now), n = needs(s, now), { happy: _, ...bars } = n, a = s.activity, death = deathOf(o.dir), steps = journal.steps, memory = process.memoryUsage()
@@ -87,6 +88,7 @@ export function openMetrics(o: MetricParts): Server {
       ['failed_thoughts_in_a_row', 'gauge', 'Failed thoughts since the last good one.', o.mind()?.failed ?? 0],
       ['dreams_total', 'counter', 'Dreams since the start of the process.', count.dreams],
       ['failed_dreams_total', 'counter', 'Dreams that failed since the start of the process.', count.badDreams],
+      ['faults_total', 'counter', 'Steps of a side part (the animals, his habits, the hand) and acts of his that our own code broke, since the start of the process. The log says where.', faults.count],
       ['cost_today_dollars', 'gauge', 'What today cost, until midnight in Oslo.', purse?.today ?? 0],
       ['cost_limit_dollars', 'gauge', 'The most that one day may cost.', purse?.limit ?? 0],
       ['limit_reached', 'gauge', 'The limit of today is reached. He rests until midnight in Oslo.', !!purse?.empty],

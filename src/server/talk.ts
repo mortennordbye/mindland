@@ -2,7 +2,8 @@ import { createHash } from 'node:crypto'
 import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import type Anthropic from '@anthropic-ai/sdk'
-import { load, save } from './keep.ts'
+import { drop, load, save } from './keep.ts'
+import type { Speech } from './speech.ts'
 
 export type Talk = {
   thought: number | null // the world knows the last thought too, so an old copy of one of them does not fit to the other
@@ -18,15 +19,23 @@ export function outcomes(talk: Anthropic.MessageParam[], results: Anthropic.Tool
   return results.flatMap(r => (calls.some(c => c.id === r.tool_use_id && c.name === 'talk_to_yourself') ? [] : [String(r.content)]))
 }
 
+/** What does not go to Claude for a time, because it can be the reason why no request is read. thought: his last thought then. */
+export type Held = { thought: number | null; unheard: Speech[]; before: string[] }
+/** Not a .json: such a file counts as a part of him in his copies, and when it is rightly gone, a restart would bring the whole copy back, with him as he was then. */
+export const HELD = 'words.held'
 /** The conversation in his head, on disk, so that a restart is nothing that happens to him. */
 export class TalkFile {
   #file: string
+  #held: string
   #key: string
 
   /** With another model, other tools or another first text, an old conversation cannot go on. Then only what came of his last acts goes over. */
-  constructor(dir: string, about: unknown) { this.#file = join(dir, 'talk.json'); this.#key = createHash('sha256').update(JSON.stringify(about)).digest('hex') }
+  constructor(dir: string, about: unknown) { this.#file = join(dir, 'talk.json'); this.#held = join(dir, HELD); this.#key = createHash('sha256').update(JSON.stringify(about)).digest('hex') }
 
   save(t: Talk) { save(this.#file, { key: this.#key, ...t }) }
+  /** On the disk before the words leave the state of his world, so that no restart loses what somebody said to him. undefined: it is over. */
+  hold(h: Held | undefined) { if (h) save(this.#held, h); else { drop(this.#held); rmSync(this.#held, { force: true }) } }
+  held(): Held | undefined { try { const h = load<Held | undefined>(this.#held, undefined); return Array.isArray(h?.unheard) && Array.isArray(h.before) ? h : undefined } catch { return undefined } }
   drop() { rmSync(this.#file, { force: true }) }
   load(): Talk | undefined {
     type File = Talk & { key: string }

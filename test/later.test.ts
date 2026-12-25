@@ -16,14 +16,14 @@ import { landmarksNear } from '../src/shared/landmarks.ts'
 import { sourcesNear } from '../src/shared/nature.ts'
 import { seasonOf, yearDay } from '../src/shared/seasons.ts'
 import { allSeen, freshSeen } from '../src/shared/seen.ts'
-import { LAND } from './home.ts'
+import { LAND, nextAt } from './home.ts'
 
 let ids = 0
 const call = (name: string, input: object) => ({ type: 'tool_use', id: `${name}${ids++}`, name, input }), says = (text: string) => [{ type: 'text', text }]
 const NIGHT = { dream: 'Water.', stays: [], i_am: '', wishes: [], no_longer_true: [] }
 const folder = (t: TestContext) => { const d = mkdtempSync(join(tmpdir(), 'ai-later-')); t.after(() => rmSync(d, { recursive: true, force: true })); return d }
 function life(t: TestContext, replies: object[][] = []) {
-  const dir = folder(t), clock = { at: Date.now() + until(9, Date.now()) }, world = new World(dir, () => clock.at), memory = new Memory(dir), journal = new Journal(dir), sent: Anthropic.MessageCreateParamsNonStreaming[] = []
+  const dir = folder(t), clock = { at: nextAt(9) }, world = new World(dir, () => clock.at), memory = new Memory(dir), journal = new Journal(dir), sent: Anthropic.MessageCreateParamsNonStreaming[] = []
   world.state.seen = allSeen(); world.mortal = false
   const client: Client = { messages: { async create(p) { sent.push(structuredClone(p)); const r = replies.shift() ?? says('Hm.'); return { content: r, usage: { input_tokens: 9, output_tokens: 9 }, stop_reason: r.some(b => 'name' in b) ? 'tool_use' : 'end_turn' } as unknown as Anthropic.Message } } }
   t.after(() => world.stop())

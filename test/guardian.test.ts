@@ -27,6 +27,7 @@ import { howHeIs } from '../src/web/life.ts'
 import { Virtual } from '../tools/virtual.ts'
 import { eachCut } from './cut.ts'
 import { thing } from './home.ts'
+import { lateSaves } from './late.ts'
 
 const T0 = Date.UTC(2027, 0, 1) + 9 * HOUR, YEAR = 48 * DAY, START = T0 + 10 * DAY
 /** What nobody may ever tell him. */
@@ -62,7 +63,7 @@ async function dies(l: Life, why = 'cold') {
 
 /** He lives on by simple good sense, as a life without a mind does. But here his body can take harm. */
 async function livesOn({ w, clock }: Life, days: number, seed = 7) {
-  const chance = () => (seed = (seed * 16807) % 2147483647) / 2147483647, sense = new Sense(w, chance), end = clock.now() + days * DAY
+  const chance = () => (seed = (seed * 16807) % 2147483647) / 2147483647, sense = new Sense(w, chance), end = clock.now() + days * DAY, writes = lateSaves(w)
   let low = 100
   while (clock.now() < end && !w.state.died) {
     sense.step()
@@ -71,6 +72,7 @@ async function livesOn({ w, clock }: Life, days: number, seed = 7) {
     w.mine()
     low = Math.min(low, w.state.body.health)
   }
+  writes()
   return low
 }
 

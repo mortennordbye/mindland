@@ -3,8 +3,11 @@ import { test } from 'node:test'
 import { build } from 'esbuild'
 import * as THREE from 'three'
 import type { State } from '../src/shared/state.ts'
+import { SPEED } from '../src/shared/state.ts'
+import { homesOf, outOf, standing, type Built } from '../src/shared/made.ts'
 import { homeland, openLand, PIECE } from '../src/shared/terrain.ts'
-import { Fly, freeSide, hidden, openSide } from '../src/web/fly.ts'
+import { Fly, freeSide, goRound, hidden, openSide } from '../src/web/fly.ts'
+import { behindBuilt, followed, riseOf } from '../src/web/sight.ts'
 import { Pace } from '../src/web/pace.ts'
 import { open } from '../src/web/known.ts'
 import { HOLD, paws } from '../src/web/paws.ts'
@@ -48,6 +51,55 @@ test('the camera looks into the open side of a home, always from the same spot, 
   assert(Math.abs(a.side - h.turn) <= 1.11 && [4.6, 4, 3.4].includes(a.far)); assert.deepEqual(openSide(h, [4.6, 4, 3.4]), a)
   const o = { x: h.x + 3 * Math.sin(a.side), z: h.z + 3 * Math.cos(a.side) }, b = openSide(h, [4.6, 4, 3.4], [o])
   assert(Math.abs(b.side - a.side) > 0.3, 'it goes round the other one'); assert(Math.abs(openSide(h, [6.5], [o], 0.35).side - h.turn) <= 0.36, 'in a house it stays before the open wall')
+})
+
+const HOUSE = { x: -103, z: -115, turn: 0.4 }
+const part = (what: string, side = '', at = HOUSE, left = 0) => ({ id: `${what}${side}`, what, name: what, side, ...at, craft: 1, at: 0, mix: {}, work: 2, left, wear: 0, site: what === 'cover' || what === 'frame' ? 's2' : 's1' }) as unknown as Built
+const house = () => [...['back', 'left', 'right', 'front'].map(s => part('wall', s)), part('roof', 'left'), part('roof', 'right')]
+const from = (x: number, z: number, side: number, far = 6.5) => ({ x: x + Math.sin(side) * far, z: z + Math.cos(side) * far })
+test('his own house hides him, and the camera goes to a side where it does not', () => {
+  openLand(homeland(1))
+  const built = house(), [x, z] = outOf(HOUSE, 0, -2.6), front = from(x, z, HOUSE.turn), back = from(x, z, HOUSE.turn + Math.PI)
+  assert.equal(behindBuilt(built, x, z, front), 1); assert.equal(behindBuilt(built, x, z, back), 0)
+  assert(hidden(x, z, front, built) > hidden(x, z, front) + 2); assert.equal(hidden(x, z, front, []), hidden(x, z, front))
+  assert.equal(behindBuilt(built, x, z, freeSide(x, z, 6.5, HOUSE.turn, built)), 0)
+  assert.equal(behindBuilt(['back left', 'front right'].map(s => part('post', s)), x, z, front), 0, 'one sees between the posts')
+  assert.equal(behindBuilt([part('wall', 'back', HOUSE, 1.9)], x, z, front), 0, 'a wall that has only begun is low')
+  assert.equal(behindBuilt(built, x, z, { ...front, y: standing(built, x, z) + 50 }), 0, 'from high up one looks over it')
+})
+test('in his house one looks in where the front is taken away, and a shelter before the house is seen from its side', () => {
+  openLand(homeland(1))
+  const built = house(), y = standing(built, HOUSE.x, HOUSE.z) + 1.55, low = (side: number) => ({ ...from(HOUSE.x, HOUSE.z, side), y })
+  assert.equal(behindBuilt(built, HOUSE.x, HOUSE.z, low(HOUSE.turn)), 0); assert.equal(behindBuilt(built, HOUSE.x, HOUSE.z, low(HOUSE.turn + Math.PI)), 1)
+  const [x, z] = outOf(HOUSE, 0, 3.2), at = { x, z, turn: HOUSE.turn + Math.PI }, both = [...built, part('frame', '', at), part('cover', '', at)], o = openSide(at, [4.6, 4, 3.4], homesOf(both).filter(h => h.kind === 'house'), 1.7, both)
+  assert.equal(behindBuilt(both, x, z, from(x, z, at.turn, 4.6)), 1, 'its open front looks at the house'); assert.equal(behindBuilt(both, x, z, from(x, z, o.side, o.far)), 0)
+})
+test('the camera is calm: after it went round something it stays, and it never goes where he is seen no better', () => {
+  openLand(homeland(1))
+  const built = house()
+  let went = 0
+  for (let i = 0; i < 24; i++) for (let k = 0; k < 12; k++) {
+    const [x, z] = outOf(HOUSE, 3.2 * Math.sin(i * 0.262), 3.2 * Math.cos(i * 0.262)), c = from(x, z, k * 0.524), cam = { ...c, y: standing(built, x, z) + 2 }, to = goRound(x, z, cam, built, [6.5, 4.4, 3])
+    if (!to) continue
+    went++
+    const there = { ...from(x, z, to.side, to.far), y: cam.y }
+    assert(hidden(x, z, there, built) < hidden(x, z, cam, built)); assert(hidden(x, z, there, built) > 0.8 || goRound(x, z, there, built, [to.far, 4.4, 3]) === null)
+  }
+  assert(went > 40, String(went)); assert.equal(goRound(HOUSE.x + 40, HOUSE.z, { x: HOUSE.x + 40.1, y: 60, z: HOUSE.z }, [], [6.5]), null)
+})
+
+test('in the look back the camera keeps step with him, also at 10 and 60 times', () => {
+  const behind = (rate: number, dt = 1 / 60) => { let lag = 0; for (let i = 0; i < 20 / dt; i++) { lag += SPEED * rate * dt; lag -= lag * followed(dt, rate) } return lag }
+  assert(behind(1) < 0.4); assert(behind(10) < 0.4, String(behind(10))); assert(behind(60) < 1.2, String(behind(60))); assert(behind(60, 0.05) < 2.2, 'on a slow computer')
+  assert.equal(followed(0.016), followed(0.016, 0)); assert(followed(0.1, 60) < 1)
+})
+test('on a phone he stands in the middle of the free part, and a press on the picture still hits what is there', () => {
+  assert.equal(riseOf(844, 0, 844), 0); assert.equal(riseOf(844, 512, 677), 422 - 594.5 + 0.5); assert.equal(riseOf(844, 400, 354), 68, 'no room at all: he stands at the edge')
+  const c = new THREE.PerspectiveCamera(48, 390 / 844, 0.05, 900), him = new THREE.Vector3(3, 1, -2), y = (v: THREE.Vector3) => ((1 - v.clone().project(c).y) / 2) * 844
+  c.position.set(3, 2, 5); c.lookAt(him); c.setViewOffset(390, 844, 0, riseOf(844, 512, 677), 390, 844); c.updateMatrixWorld()
+  assert(Math.abs(y(him) - 594.5) < 1, String(y(him)))
+  const way = new THREE.Vector3(0, 1 - (y(him) / 844) * 2, 0.5).unproject(c).sub(c.position).normalize()
+  assert(new THREE.Ray(c.position, way).distanceToPoint(him) < 0.001)
 })
 
 test('a letter does not stay down when Cmd goes up', t => {

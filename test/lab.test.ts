@@ -5,6 +5,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
+import './tmp.ts'
 import { checkFolder, mainOf, realFolders } from '../tools/trial.ts'
 import { DAY, HOUR } from '../src/shared/clock.ts'
 import type { Kind } from '../src/shared/matter.ts'

@@ -31,6 +31,9 @@ const UNCLEAR: Record<string, string> = {
 /** What he is told when Claude left something out, or sent something that nobody can read. In his words, not in ours. */
 export const unclear = (k: string) => `Nothing happened. It was not clear ${UNCLEAR[k] ?? 'what you meant'}.`
 
+/** An input that nobody can read. Only the words of this error reach him. Any other error is a fault of ours, and he never sees its text. */
+export class Unclear extends TypeError {}
+
 // He can try anything with anything. What comes of it he sees himself, so no text here says what can be made, or of what.
 export const MAKING_TOOLS: Anthropic.Tool[] = [
   tool('gather', 'Take what lies or grows within reach. Your paws hold a little.', { what: text('What you take.'), how_many: number('Without this, as many as you can carry.') }, []),
@@ -65,17 +68,17 @@ export const LATER_TOOLS = LATER.flatMap(([, t]) => t)
 /** The tools for what he has now. */
 export const toolsNow = (w: World): Anthropic.Tool[] => LATER.flatMap(([when, t]) => (when(w) ? t : []))
 
-/** Does one of these. undefined: it is not one of them. A wrong input throws a TypeError. */
+/** Does one of these. undefined: it is not one of them. A wrong input throws Unclear. */
 export function make(world: World, name: string, input: Record<string, unknown>): string | undefined {
   const m = world.making
-  const may = (k: string) => { const v = input[k]; if (v !== undefined && typeof v !== 'string') throw new TypeError(unclear(k)); return v?.trim() }
-  const str = (k: string) => { const v = may(k); if (!v) throw new TypeError(unclear(k)); return v }
-  const count = (k: string, low = 1, high = 60) => { const v = input[k]; if (v === undefined) return; if (typeof v !== 'number' || !Number.isFinite(v)) throw new TypeError(unclear(k)); return Math.min(high, Math.max(low, low === 1 ? Math.round(v) : v)) }
+  const may = (k: string) => { const v = input[k]; if (v !== undefined && typeof v !== 'string') throw new Unclear(unclear(k)); return v?.trim() }
+  const str = (k: string) => { const v = may(k); if (!v) throw new Unclear(unclear(k)); return v }
+  const count = (k: string, low = 1, high = 60) => { const v = input[k]; if (v === undefined) return; if (typeof v !== 'number' || !Number.isFinite(v)) throw new Unclear(unclear(k)); return Math.min(high, Math.max(low, low === 1 ? Math.round(v) : v)) }
   switch (name) {
     case 'gather': return world.stories.gather(may('what')) ?? m.tries.gather(may('what')?.toLowerCase(), count('how_many'))
     case 'try': {
       const things = input.things ?? []
-      if (!Array.isArray(things) || !things.every(p => typeof p === 'string') || things.length > 12) throw new TypeError(unclear('things'))
+      if (!Array.isArray(things) || !things.every(p => typeof p === 'string') || things.length > 12) throw new Unclear(unclear('things'))
       const t = { action: str('action'), things: things as string[], on: may('on'), where: may('where'), idea: may('idea')?.slice(0, 200) }
       return world.repeats(t.action, world.wild.beasts.tries(t.action, [...things, t.on, t.where, t.idea].join(' ')) ?? world.stories.attempt(t) ?? m.tries.attempt(t), things.join())
     }
@@ -89,7 +92,7 @@ export function make(world: World, name: string, input: Record<string, unknown>)
     case 'sing': return m.sing(str('words'))
     case 'look_at_drawing': return m.look(may('title'))
     case 'hang_drawing': {
-      if (typeof input.place !== 'number' || !Number.isFinite(input.place)) throw new TypeError(unclear('place'))
+      if (typeof input.place !== 'number' || !Number.isFinite(input.place)) throw new Unclear(unclear('place'))
       return m.hang(input.place, may('title'))
     }
   }

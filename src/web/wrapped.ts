@@ -5,7 +5,7 @@ import type { Stage } from './stage.ts'
 import { paint } from './words.ts'
 
 /** What the window gives: this file is a program of its own and has no land. reel: the moments of a day, to play again. film: only make the film and close. */
-export type Given = { of: Of; n?: number; film?: boolean; own: boolean; since?: number; stage: Stage; reel(at: number): Promise<((now: number) => View) | null>; hear(v: View, now: number): void; record(): { tracks: MediaStreamTrack[]; end(): void }; cover(on: boolean): void; seen(s: Story): void }
+export type Given = { of: Of; n?: number; film?: boolean; own: boolean; since?: number; stage: Stage; reel(at: number): Promise<((now: number) => View) | null>; hear(v: View, now: number): void; record(): { tracks: MediaStreamTrack[]; end(): void }; cover(on: boolean): void; seen(s: Story | null): void }
 
 const css = `
 #wrapped { border: 0; padding: 0; margin: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none; background: transparent; color: #fffaf0; overflow: hidden; font: 15px/1.4 "Avenir Next", "Segoe UI", system-ui, sans-serif; outline: 0; user-select: none; -webkit-user-select: none } #wrapped::backdrop { background: transparent }
@@ -71,7 +71,7 @@ export default async function wrapped(o: Given) {
     far.replaceChildren(...(s ? cards.map(() => el('i', {}, el('b'))) : []))
     const all = s?.others ?? [], i = all.indexOf(s?.which ?? -1)
     others.hidden = all.length < 2; earlier.disabled = i <= 0; later.disabled = i >= all.length - 1; which.textContent = !s ? '' : k === 'day' ? `Day ${s.which}` : s.when
-    if (s && i === all.length - 1) o.seen(s)
+    if (s ? i === all.length - 1 : s === null && k === 'away') o.seen(s ?? null) // nothing was written down in that time: then the sign has nothing to show
     play(true); go(0)
   }
   function go(n: number) {

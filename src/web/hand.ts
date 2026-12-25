@@ -260,7 +260,7 @@ export function openHand(eye: Eye, behind: ShadowRoot, el: El) {
         ...(d.undo && at === undefined ? [button('Undo', 'soft', () => run({ act: 'undo', n: d.id }, 'Undo'))] : []))) : [el('p', 'q', 'Nothing yet.')]))
   }
   return {
-    draw, show, isOn: () => on, listed: () => listed && !past,
+    draw, show, isOn: () => on, listed: () => listed && !past, high: () => side.offsetHeight, // of the list
     /** The admin page opens or closes. It lies where the list is, so the list goes away, and comes back after it. */
     admin(now: boolean) { admin = now; close(); stay(); listed = on && !now; paint() },
     /** In the past nothing can be done. */

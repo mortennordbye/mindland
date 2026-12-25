@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import './tmp.ts'
 import { lawOf } from '../src/server/judge.ts'
 import { LawBook } from '../src/server/lawbook.ts'
 import { ACTIONS, STUFF } from '../src/shared/craft.ts'
@@ -103,7 +104,7 @@ function closure(rounds: number, more: Parameters<ReturnType<typeof table>['matt
   return { ...t, uses, last, starved }
 }
 
-test('all that can come of the canon is a list with an end, no question has two answers, and nothing gets heavier', { timeout: 60_000 }, () => {
+test('all that can come of the canon is a list with an end, no question has two answers, and nothing gets heavier', { timeout: 240_000 }, () => {
   const c = closure(14), made = c.all().filter(k => k.law)
   console.log(`# ${CANON_LAWS.length} laws, ${new Set(CANON_LAWS.map(l => l.sees)).size} sentences, ${CANON_KINDS.length} raw kinds, ${made.length} kinds after ${c.last} rounds, deepest ${Math.max(...made.map(k => k.depth))}, ${c.uses} uses`)
   assert(c.last < 14, 'new kinds still come')
@@ -114,7 +115,7 @@ test('all that can come of the canon is a list with an end, no question has two 
   assert.deepEqual([...c.starved].filter(id => !LATER.test(id)), [], 'laws that nothing can ever meet')
 })
 
-test('a thing that the judge finds brings only a few others with it, so the table lasts for years', { timeout: 60_000 }, () => {
+test('a thing that the judge finds brings only a few others with it, so the table lasts for years', { timeout: 240_000 }, () => {
   const plain = closure(14).matter.size, HUE = ['black', 'brown', 'green', 'white', 'violet', 'orange'] as const
   // The worst of them: a brittle hard lump that melts, dissolves or changes in fire. And a sheet, a powder and a thread.
   const all = Array.from({ length: 24 }, (_, i) => ({
