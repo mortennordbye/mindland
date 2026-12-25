@@ -40,7 +40,7 @@ export class Sprout implements Part {
     if (fall > 0.5) return []
     const tree = treesNear(s.x, s.z, ROUND).filter(t => { const o = fedNear(this.#f, t.x, t.z, t.trunk + 1.6, now); return o.n >= THICK && now - o.at < OFTEN && !!this.#shown?.lush.some(([x, z]) => Math.hypot(x - t.x, z - t.z) <= t.trunk + 1.7) }).sort((a, b) => Math.hypot(a.x - s.x, a.z - s.z) - Math.hypot(b.x - s.x, b.z - s.z))[0]
     const great = tree && Object.values(s.seen.places).some(p => p.what === 'great tree' && Math.hypot(p.spot[0] - tree.x, p.spot[1] - tree.z) < 1)
-    return tree ? [{ key: `sprout green ${Math.round(tree.x)},${Math.round(tree.z)}`, text: greenWords(great!), weight: 0.45 }] : []
+    return tree ? [{ key: `sprout green ${Math.round(tree.x)},${Math.round(tree.z)}`, text: greenWords(great!), weight: 0.45, spots: [[tree.x, tree.z]] }] : []
   }
   /** Where he took it, and what stands there now. All of this kind that stands together is one place for him. */
   #places(s: State, now: number): Fact[] {
@@ -51,7 +51,7 @@ export class Sprout implements Part {
       const all = sourcesNear(o.at, ROUND).filter(p => p.what === o.what), n = all.reduce((sum, p) => sum + amountAt(p, s.taken, now, s), 0), most = all.reduce((sum, p) => sum + amountAt(p, {}, now, s), 0)
       if (few ? !all.every(p => (this.#f.took[p.id]?.bare ?? 0) >= ROW) : all.some(p => this.#f.took[p.id]?.bare)) continue // "each time" is about all that he sees here
       const text = (few ? n > 0 && n <= FEW * most : n >= MUCH * most) && placeWords(o.what, few)
-      if (text) out.push({ key: `sprout ${few ? 'few' : 'much'} ${o.what} ${Math.round(o.at[0] / 8)},${Math.round(o.at[1] / 8)}`, text, weight: 0.4, again: AGAIN })
+      if (text) out.push({ key: `sprout ${few ? 'few' : 'much'} ${o.what} ${Math.round(o.at[0] / 8)},${Math.round(o.at[1] / 8)}`, text, weight: 0.4, again: AGAIN, spots: [o.at] })
     }
     return out
   }

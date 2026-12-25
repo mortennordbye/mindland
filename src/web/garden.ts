@@ -12,6 +12,7 @@ import { whole } from './packed.ts'
 import { Sources } from './sources.ts'
 import { Trees } from './trees.ts'
 import { lively } from './water.ts'
+import { clear as overPaths } from './trails.ts'
 import type { Year } from '../shared/seasons.ts'
 import { ground, numbers, WATER } from '../shared/land.ts'
 import { terrain } from '../shared/terrain.ts'
@@ -220,7 +221,7 @@ export class Garden {
     const water = this.#water
     ;(water.material as THREE.ShaderMaterial).uniforms.time!.value = t * 0.12
     water.position.x = x; water.position.z = z
-    const bare = this.old.clear(this.made.bare); this.cover.clear(this.deposits.root.visible ? this.deposits.clear(bare) : bare)
+    const bare = this.old.clear(this.made.bare); this.cover.clear(overPaths(this.deposits.root.visible ? this.deposits.clear(bare) : bare))
     this.trees.update(camera, this.land, all)
     this.rocks.update(camera, this.land)
     this.#fruit(x, z)

@@ -85,7 +85,7 @@ export class Lore implements Part {
     this.#about = new Map(often.map(o => [`where ${o.k}`, o.id]))
     return often.flatMap(({ k, p, times }, i) => {
       const text = this.#says(k, p, s)
-      return text ? [{ key: `where ${k}`, text, weight: 0.3 - 0.01 * i, again: AGAIN[times]! }] : []
+      return text ? [{ key: `where ${k}`, text, weight: 0.3 - 0.01 * i, again: AGAIN[times]!, spots: [[p.x, p.z]] }] : []
     })
   }
   told(keys: readonly string[], now: number): void {

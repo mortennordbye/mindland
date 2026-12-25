@@ -6,8 +6,9 @@ import type { Body } from './making.ts'
 import type { Try } from './trying.ts'
 
 /** One fact for him. key: the same fact has the same key. weight: 0 to 1, the heavier one is said first.
+ *  spots: the places that it is about. Of two facts about one place he hears only the heavier one in a look, and the other one can come in a later look.
  *  again: after so many of his hours it may be said again; not given: never, until the key changes. */
-export type Fact = { key: string; text: string; weight: number; again?: number }
+export type Fact = { key: string; text: string; weight: number; again?: number; spots?: readonly (readonly [number, number])[] }
 
 /** What a part gets from the world. In the constructor body.state is not there yet: what needs it waits for the first pulse. */
 export type Lends = { dir: string; body: Body }

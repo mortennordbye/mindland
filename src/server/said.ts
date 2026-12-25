@@ -10,6 +10,8 @@ import { setBack } from './pause.ts'
 export type SaidFile = { v: 1; said: Record<string, number> } // when he heard the fact with this key
 /** In one look: so many lines, and so many words in all of them. */
 export const MOST_LINES = 3, MOST_WORDS = 45
+/** Metres: so near to each other two spots are one place for him. */
+const ONE_PLACE = 10
 /** So many keys. The ones that he heard first go first. */
 export const MOST_SAID = 400
 /** Words of advice. A fact has none of them. */
@@ -35,15 +37,17 @@ export class Said {
     if (this.#refused.size < MOST_SAID) this.#refused.add(f.key)
     return false
   }
-  /** What he hears in this look: the heaviest first, and one line of each part at most. He has heard it only after told(). With no part it takes back what was not told. */
+  /** What he hears in this look: the heaviest first, one line of each part at most, and one about each place. He has heard it only after told(). With no part it takes back what was not told. */
   lines(parts: readonly Part[], s: State, now: number): string[] {
     this.#next.clear()
     const all = parts.flatMap(p => (asked(p, () => p.tell(s, now)) ?? []).map(f => ({ p, f }))).filter(o => this.may(o.f, now)).sort((a, b) => b.f.weight - a.f.weight), out: string[] = []
     let room = MOST_WORDS
+    const spots: NonNullable<Fact['spots']>[number][] = []
     for (const { p, f } of all) {
       const n = wordsIn(f.text)
       if (out.length >= MOST_LINES || n > room || this.#next.has(p)) continue
-      this.#next.set(p, [f.key]); out.push(f.text); room -= n
+      if (f.spots?.some(a => spots.some(b => Math.hypot(a[0] - b[0], a[1] - b[1]) < ONE_PLACE))) continue
+      spots.push(...(f.spots ?? [])); this.#next.set(p, [f.key]); out.push(f.text); room -= n
     }
     return out
   }

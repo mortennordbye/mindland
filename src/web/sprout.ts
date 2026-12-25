@@ -15,7 +15,7 @@ import { air, material, NO_MIRROR } from './air.ts'
 export const TUFTS = 8, MOST = 480
 /** The grass of the land ends at about this distance, and dark tufts alone would look like holes. */
 const FAR = 44, FAR_PHONE = 30
-const PATH = 0.5 // metres from the middle of a bare path: nothing stands on it
+const PATH = 0.5, WIDER = 0.1 // metres from the middle of a new bare path: nothing stands on it. One of months is broader, see wideAt in trails.ts
 
 /** One tuft: many thin blades, narrow at the foot so that none ends in a straight cut on the ground, and four broad leaves that stand out of it. uv: a number of its own for each blade, and how high the point is. leaf: 1 for a broad leaf, which only some of the tufts have. */
 export function tuft(): THREE.BufferGeometry {
@@ -46,7 +46,7 @@ const skin = (far: number) => material({ side: THREE.DoubleSide }, {
 const off = (x: number, z: number, [ax, az]: readonly number[], [bx, bz]: readonly number[]) => { const dx = bx! - ax!, dz = bz! - az!, t = Math.max(0, Math.min(1, ((x - ax!) * dx + (z - az!) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(ax! + dx * t - x, az! + dz * t - z) }
 /** Does a bare path go over this point? */
 export function onPath(trails: TrailsShown | undefined, x: number, z: number): boolean {
-  return !!trails?.lines.some(l => l.some((p, i) => i > 0 && Math.max(p[2], l[i - 1]![2]) >= BARE && off(x, z, l[i - 1]!, p) < PATH))
+  return !!trails?.lines.some(l => l.some((p, i) => i > 0 && Math.max(p[2], l[i - 1]![2]) >= BARE && off(x, z, l[i - 1]!, p) < PATH + WIDER * Math.max(0, Math.max(p[2], l[i - 1]![2]) - 1)))
 }
 type Tuft = { x: number; y: number; z: number; turn: number; slope: [number, number]; wide: number; high: number; warm: number; lean?: [number, number] } // slope: metres up for each metre to x and z. warm: how much of the yellow of the meadow it has
 /** The tufts of one spot. They stand as they came up: in no ring, thick in the middle and thin at the edge. The same spot has the same ones, and more of them when it gets thicker. */

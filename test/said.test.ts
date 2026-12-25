@@ -31,6 +31,13 @@ test('the heaviest first, one line from one part, and never more than the lines 
   assert.deepEqual(words, [long, 'The grass lies flat here.']); assert(words.join(' ').split(' ').length <= MOST_WORDS)
 })
 
+test('no two about one place in one look: the lighter one waits for the next', t => {
+  const said = new Said(newDir(t)), about = (key: string, weight: number, text: string, ...spots: [number, number][]): Fact => ({ key, text, weight, spots })
+  const all = [part('trails', [about('path', 0.6, 'The path is bare earth.', [0, 0], [40, 0])]), part('sprout', [about('green', 0.5, 'The grass stands thick.', [43, 4])]), part('lore', [about('reeds', 0.3, 'You know where reeds grow.', [80, 0])]), part('hangs', [fact('herbs', 0.2, 'The herbs are dry.')])]
+  assert.deepEqual(said.lines(all, S, T0), ['The path is bare earth.', 'You know where reeds grow.', 'The herbs are dry.']); said.told(T0)
+  assert.deepEqual(said.lines(all, S, T0), ['The grass stands thick.'])
+})
+
 test('a fact counts as heard only after told(), then never again, or again after its hours', t => {
   const said = new Said(newDir(t)), once = part('lore', [fact('once')]), again = part('trails', [fact('again', 0.4, 'The path is bare.', 24)]), all = [once, again]
   assert.equal(said.lines(all, S, T0).length, 2); assert.equal(said.lines(all, S, T0).length, 2, 'it did not reach him, so it comes once more'); assert.deepEqual(once.heard, [])

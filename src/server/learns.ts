@@ -172,7 +172,7 @@ export class Learns implements Part {
   tell(s: State, now: number): Fact[] {
     if (s.activity.kind === 'sleep' || !this.#looksIn(s, now)) return []
     const text = this.#fish(s, now)
-    return text ? [{ key: IN_WATER, text, weight: 0.4, again: 24 }] : []
+    return text ? [{ key: IN_WATER, text, weight: 0.4, again: 24, spots: [[s.x, s.z]] }] : []
   }
   told(_keys: readonly string[], _now: number): void {}
   pulse(_s: State, _now: number, _event?: string): void {} // it learns only when he asks or sees
