@@ -462,7 +462,7 @@ test('small things that he is told are true: fish, basket, soup, basin, posts, w
   for (let i = 0; i < 200; i++) { t.mock.timers.setTime(DRY + i * 1000); Object.assign(w.state, { x: src.at[0], z: src.at[1], activity: { kind: 'idle' }, taken: { [src.id]: { at: Date.now(), left: 1 } } }); carry(w, { spear: 1 }); t_.gather('fish'); const a = w.state.activity; if (a.kind === 'try') most = Math.max(most, a.then.good?.fish ?? 0) }
   assert.equal(most, 1, 'one fish there, one fish in his paws')
   Object.assign(w.state, { x: here[0], z: here[1], activity: { kind: 'idle' }, heaps: [] }); carry(w, { basket: 1, stone: 12 })
-  assert.match(t_.layDown('basket'), /do not hold the rest: \d+ stones lie there too/); assert(t_.load <= t_.room)
+  assert.match(t_.layDown('basket'), /^The basket stands beside you now, with \d+ stones in it\.$/); assert(t_.load <= t_.room); assert.equal(t_.have().stone, 12, 'what was in it is still in it, and the rest is in his paws')
   carry(w, { fish: 1 }); assert.match(w.eat('soup'), /no soup here/); assert.match(w.eat('stew of roots'), /no stew/); assert.equal(w.state.carry.fish!.n, 1)
   // A basin holds only the rain that fell.
   const b = thing(w, 'stone basin', { x: here[0] + 0.6, z: here[1], turn: 0 }), full = (water: number) => { w.state.built = w.state.built.map(o => (o.id === b.id ? { ...o, water } : o)) }

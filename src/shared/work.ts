@@ -309,7 +309,7 @@ function wayOf(b: Built, act: Action | undefined, mend: boolean, far: number): W
     case 'beams': case 'roof': return 'raise'
     case 'door': return 'tie'
     case 'fish trap': return 'weave'
-    case 'swing': case 'bird house': case 'lantern': case 'wind chime': return 'lap'
+    case 'line': case 'swing': case 'bird house': case 'lantern': case 'wind chime': return 'lap'
     case 'cover': case 'floor': case 'steps': case 'wall': return 'lay'
   }
   if (!act || mend) return b.what === 'garden bed' || b.what === 'latrine' ? 'dig' : 'lay'

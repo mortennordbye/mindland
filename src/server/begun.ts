@@ -10,7 +10,7 @@ export const called = (b: Built) => (b.name !== b.what ? b.name : `${b.side && [
 export const farOf = (b: Built, more = 0) => { const k = 1 - (b.left - more) / b.work; return k < 0.2 ? 'only begun' : k < 0.45 ? 'less than half done' : k < 0.6 ? 'half done' : k < 0.85 ? 'more than half done' : 'almost done' }
 
 const MOST_STOOD = 12, LATELY = 10 * DAY, SAME_SPOT = 1.5 // so many old spots he remembers, for so long, and so near it is the same spot
-const LAY = new Set(['fish trap', 'bed of leaves', 'bridge']), WAS = new Set(['garden bed', 'latrine'])
+const LAY = new Set(['fish trap', 'bed of leaves', 'bridge']), WAS = new Set(['garden bed', 'latrine', 'line', 'cold pit'])
 type Spot = { what: string; name: string; x: number; z: number }
 const here = (a: Spot, b: Spot) => Math.hypot(a.x - b.x, a.z - b.z) < SAME_SPOT
 const alike = (a: Spot, b: Spot) => a.what === b.what && (!['own', 'figure'].includes(a.what) || a.name === b.name)

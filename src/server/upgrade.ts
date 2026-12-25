@@ -53,6 +53,8 @@ export const STEPS: readonly Step[] = [
   () => {},
   // 5 to 6: a try can wait for an answer of nature, and with the flags of "grow" there are files of kinds, laws, his drive and the ground that he changed. A step of a plan can be given up, and a wish keeps what he found out for it. Each begins empty by itself. What he took from the places with raw kinds (dug) is not there until he takes the first, and then it means that nothing is taken. So there is nothing to fill in.
   () => {},
+  // 6 to 7: he can have a drying rack, a line, a cold pit and a storehouse. Food that hangs can be half dry (air), and a basket or a pot can stand on the ground with things in it (into). An old life has none of it, so there is nothing to fill in.
+  () => {},
 ]
 /** The version of a life that this program writes. */
 export const VERSION = STEPS.length

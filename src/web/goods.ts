@@ -38,6 +38,8 @@ export function axeHead(): THREE.BufferGeometry {
   g.computeVertexNormals(); return g
 }
 /** One piece of a stuff, on the ground at 0. Long ones lie along x. */
+/** What is dry is browner and duller than what is fresh. */
+const DRY: Record<string, V3> = { fish: [1.15, 0.72, 0.42], herbs: [1.1, 0.98, 0.55], mushrooms: [0.95, 0.68, 0.45], berries: [0.75, 0.38, 0.42], fruit: [1.05, 0.5, 0.32] }
 function one(o: Parts, what: string, i: number) {
   if (what[0] === '~') return kindPiece(o, what, i)
   switch (what) {
@@ -86,7 +88,7 @@ function one(o: Parts, what: string, i: number) {
     default: { // cooked and dried food has the form of the raw one, and is smaller and darker
       if (clothPiece(o, what)) break
       const raw = what.replace(/^(cooked|dried) /, '')
-      if (raw !== what) { const m = new THREE.Matrix4().makeScale(0.85, what.startsWith('dried') ? 0.6 : 0.85, 0.85); o.at(m, () => one(o, raw, i)) } else o.stone(0.05, [0, 0.03, 0], 0.7, GREY, false)
+      if (raw !== what) { const m = new THREE.Matrix4().makeScale(0.85, what.startsWith('dried') ? 0.6 : 0.85, 0.85), was = o.dye; if (what.startsWith('dried')) o.dye ??= DRY[raw] ?? null; o.at(m, () => one(o, raw, i)); o.dye = was } else o.stone(0.05, [0, 0.03, 0], 0.7, GREY, false)
     }
   }
 }

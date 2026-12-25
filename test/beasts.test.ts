@@ -118,7 +118,8 @@ test('a fox takes one fish from the open ground in the evening, and never when h
   stand(w, x + 12, z)
   // What keeps it off.
   lay(); s.fires = [{ id: 'f1', x: x + 3, z, until: w.now() + DAY, coal: 0 }]; assert(!comes(), 'a fire near the food'); s.fires = []
-  lay(); s.heaps[0]!.in = 'b1'; assert(!comes(), 'a box or a shelf')
+  lay(); s.heaps[0]!.in = thing(w, 'box', { x, z, turn: 0 }).id; assert(!comes(), 'a box'); s.built = []
+  lay(); s.heaps[0]!.in = thing(w, 'drying rack', { x, z, turn: 0 }).id; assert(!comes(), 'it hangs too high'); s.built = []
   lay(); stand(w, x + 1.5, z); assert(!comes(), 'he stands beside it'); stand(w, x + 12, z)
   lay(); s.body.food = 30; assert(!comes(), 'he is hungry'); s.body.food = 90
   lay(); s.heaps[1]!.has.nuts!.n = 1; s.heaps[0]!.has.fish!.n = 1; assert(!comes(), 'nothing much would be left for him')
@@ -187,9 +188,15 @@ test('a mouse eats a little of what lies open and nothing from a box', t => {
   stand(w, x + 1, z); s.wild.noticed = []
   assert(until(t, 3 * MINUTE, () => /tooth marks/.test(news(w))))
   assert.match(news(w), /There are small tooth marks on some of the nuts in the basket/)
-  s.heaps[0]!.in = 'b1'; stand(w, x + 30, z)
+  s.heaps[0]!.in = thing(w, 'box', { x, z, turn: 0 }).id; stand(w, x + 30, z)
   for (let i = 0; i < 6; i++) { soon(w, 'mouse'); pass(t, 3 * MINUTE) }
   assert.equal(s.heaps[0]!.has.nuts!.n, n)
+  // It climbs up to a shelf, and not to what hangs on a rack.
+  for (const [what, less] of [['drying rack', false], ['shelf', true]] as const) {
+    const b = thing(w, what, { x, z, turn: 0 }); s.heaps = [{ id: 'hn', x, z, in: b.id, has: { nuts: { n: 40, old: 0, wet: 0 } } }]
+    for (let i = 0; i < 6; i++) { soon(w, 'mouse'); pass(t, 3 * MINUTE) }
+    assert.equal(s.heaps[0]!.has.nuts!.n < 40, less, what); s.built = s.built.filter(o => o.id !== b.id)
+  }
 })
 
 test('the squirrel hides nuts in the autumn. He can dig them up, and finds some in the spring', t => {
