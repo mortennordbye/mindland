@@ -3,8 +3,8 @@ import * as THREE from 'three'
 import { stuff } from '../shared/craft.ts'
 import type { Built, Goods } from '../shared/made.ts'
 import { OVER } from '../shared/clothes.ts'
-import { piece } from './goods.ts'
-import { madeOf } from './home.ts'
+import { DRY, piece, tieColour } from './goods.ts'
+import { madeOf, tieOf } from './home.ts'
 import { BARK, DARK, turned, type Parts, type V3 } from './parts.ts'
 
 const H = Math.PI / 2, STRING = 0xb59a6c, DOWN = 0.3, MOST = 14, ALL = 34 // pieces of one kind, and of all kinds: more is not seen as more
@@ -18,15 +18,16 @@ const RACK: Bar[] = [{ a: [-W - 0.08, TOP, 0], b: [W + 0.08, TOP, 0], sag: 0 }, 
 const lines = (house: boolean): Bar[] => [house ? { a: [-1.72, 1.42, 0], b: [1.72, 1.42, 0], sag: 0.1 } : { a: [-0.98, 0.94, 0], b: [0.98, 0.95, 0], sag: 0.05 }]
 const barsOf = (b: Built, house: boolean) => (b.what === 'line' ? lines(house) : RACK)
 
-export function rack(o: Parts) {
+export function rack(o: Parts, b: Built) {
+  const tie = tieOf(b)
   for (const s of [-1, 1]) for (const z of [-1, 1]) o.pole([s * W, -DOWN, z * (0.27 + DOWN * 0.24)], [s * (W - 0.02), TOP + 0.13, -z * 0.045], 0.026)
-  for (const { a, b } of RACK) o.pole(a, b, a[2] ? 0.017 : 0.022, BARK)
+  for (const { a, b } of RACK) { o.pole(a, b, a[2] ? 0.017 : 0.022, BARK); if (tie !== null) for (const s of [-1, 1]) o.lash([s * (W - 0.01), a[1] + 0.005, a[2] * 0.98], [1, 0, 0], [0, 1, a[2] ? -Math.sign(a[2]) * 0.28 : 0], a[2] ? 0.019 : 0.026, 0.028, tie, a[2] ? 2 : 3) }
   for (const { a } of RACK) for (const s of [-1, 1]) for (let i = 0; i < 2; i++) o.plain(new THREE.TorusGeometry(a[2] ? 0.031 : 0.039, 0.007, 5, 12), STRING, [s * (W - 0.01), a[1] + (i - 0.5) * 0.02, a[2] * 0.97], [H * 0.35 * (i ? 1 : -1), H, 0])
 }
 export function line(o: Parts, b: Built, house: boolean) {
-  const [l] = lines(house) as [Bar], curve = new THREE.CatmullRomCurve3(Array.from({ length: 9 }, (_, i) => new THREE.Vector3(...on(l, i / 8)))), rope = !!b.mix.line?.parts?.rope
-  o.plain(new THREE.TubeGeometry(curve, 24, rope ? 0.009 : 0.0075, 6), rope ? STRING : 0x6c7440)
-  for (const p of [l.a, l.b]) for (let i = 0; i < 3; i++) o.plain(new THREE.TorusGeometry(0.03, 0.007, 5, 12), rope ? STRING : 0x6c7440, [p[0] - Math.sign(p[0]) * 0.012 * i, p[1], p[2]], [0, H, 0.4 * i])
+  const [l] = lines(house) as [Bar], curve = new THREE.CatmullRomCurve3(Array.from({ length: 9 }, (_, i) => new THREE.Vector3(...on(l, i / 8)))), tie = tieColour(madeOf(b, 'line')), rope = !!b.mix.line?.parts?.rope
+  o.plain(new THREE.TubeGeometry(curve, 24, rope ? 0.009 : 0.0075, 5), tie)
+  for (const p of [l.a, l.b]) o.lash([p[0] - Math.sign(p[0]) * 0.012, p[1], p[2]], [1, 0, 0], null, 0.03, 0.03, tie, 3)
 }
 
 const cord = (o: Parts, p: V3, l: number) => o.plain(new THREE.CylinderGeometry(0.0028, 0.0028, l, 4), STRING, [p[0], p[1] - l / 2, p[2]])
@@ -46,8 +47,9 @@ const UP = 0.62, WALL = 0.62, U = 0.62, V = 0.47 // the floor of the storehouse 
 /** A small house for his things on four posts, open at the front, with a ladder. */
 export function storehouse(o: Parts, b: Built) {
   const under = madeOf(b, 'floor'), side = madeOf(b, 'sides'), cover = madeOf(b, 'cover'), top = UP + WALL
+  const tie = tieOf(b)
   for (const x of [-1, 1]) for (const z of [-1, 1]) o.pole([x * U, -DOWN, z * V], [x * U, top + 0.02, z * V], 0.05)
-  for (const z of [-1, 1]) o.pole([-U - 0.1, UP - 0.05, z * V], [U + 0.1, UP - 0.05, z * V], 0.04, BARK)
+  for (const z of [-1, 1]) { o.pole([-U - 0.1, UP - 0.05, z * V], [U + 0.1, UP - 0.05, z * V], 0.04, BARK); if (tie !== null) for (const x of [-U, U]) o.lash([x, UP - 0.05, z * V], [1, 0, 0], [0, 1, 0], 0.045, 0.055, tie, 3) }
   if (under === 'board' || under === 'bark') for (let i = 0; i < 7; i++) o.board(2 * U + 0.14, 0.03, 0.142, [0, UP, (i - 3) * 0.147])
   else for (let i = 0; i < 12; i++) o.pole([-U - 0.06, UP - 0.01, (i - 5.5) * 0.085], [U + 0.06, UP - 0.01, (i - 5.5) * 0.085], 0.04)
   // The back and the two ends are closed, and at the front there is only a low edge.
@@ -64,13 +66,15 @@ export function storehouse(o: Parts, b: Built) {
     else for (let i = 0; i < 5; i++) o.thatch(0.42, long * 0.42, [(i - 2) * 0.33, y + (s < 0 ? 0.03 : 0), z], [s * (-H + fall), 0, 0], cover === 'fern' || cover === 'leaves' ? [0x4f6d2c, 0x5d7a34, 0x6b7f3a] : [0xa9985a, 0xb8a668, 0x94854c, 0xc4b47a], 13)
   }
   for (const x of [-0.17, 0.17]) o.pole([x, -DOWN * 0.5, V + 0.42], [x, UP + 0.12, V + 0.05], 0.024, BARK)
-  for (let i = 0; i < 4; i++) { const t = (i + 0.6) / 4.4; o.pole([-0.2, UP * t, V + 0.37 - 0.32 * t], [0.2, UP * t, V + 0.37 - 0.32 * t], 0.018, BARK) }
+  for (let i = 0; i < 4; i++) { const t = (i + 0.6) / 4.4; o.pole([-0.2, UP * t, V + 0.37 - 0.32 * t], [0.2, UP * t, V + 0.37 - 0.32 * t], 0.018, BARK); if (tie !== null) for (const x of [-0.17, 0.17]) o.lash([x, UP * t, V + 0.37 - 0.32 * t], [1, 0, 0], [0, 1, -0.5], 0.021, 0.027, tie, 1) }
 }
 /** What is in the storehouse: one small heap for each kind, the first ones at the front. */
 export function stored(o: Parts, has: Goods) {
   Object.entries(has).slice(0, 12).forEach(([what, g], k) => { for (let n = 0; n < Math.min(9, g.n); n++) o.at(turned([-0.45 + (k % 4) * 0.3 + ((n % 3) - 1) * 0.055, UP + 0.02 + Math.floor(n / 6) * 0.05, 0.27 - Math.floor(k / 4) * 0.28 + ((Math.floor(n / 3) % 2) - 0.5) * 0.09], [0, H + n * 1.3, 0]).scale(new THREE.Vector3(0.55, 0.55, 0.55)), () => piece(o, what, n)) })
 }
 
+/** How far food is on its way to dry, in steps that one can see. */
+export const airOf = (b: Goods[string]) => Math.round((b.air ?? 0) * 5) / 5
 /** What hangs there: fish by the tail, herbs with the flowers down, small food in a row on a string, cloth over the bar. */
 export function hung(o: Parts, has: Goods, b: Built, house: boolean) {
   const bars = barsOf(b, house), list: { what: string; n: number; i: number }[] = []
@@ -81,7 +85,7 @@ export function hung(o: Parts, has: Goods, b: Built, house: boolean) {
   bars.forEach((bar, k) => {
     const n = k === bars.length - 1 ? shown.length - from : Math.min(shown.length - from, Math.ceil(Math.max(shown.length, 5) * (long[k]! / sum)))
     for (let j = 0; j < n; j++) {
-      const it = shown[from + j]!, p = on(bar, 0.12 + 0.76 * (n > 1 ? j / (n - 1) : 0.5)), raw = it.what.replace('dried ', ''), s = stuff(it.what), way = 0.5 * Math.sin((from + j) * 2.4), food = (q: number) => piece(o, it.what, q)
+      const it = shown[from + j]!, p = on(bar, 0.12 + 0.76 * (n > 1 ? j / (n - 1) : 0.5)), raw = it.what.replace('dried ', ''), s = stuff(it.what), way = 0.5 * Math.sin((from + j) * 2.4), dries = DRY[it.what], food = (q: number) => { o.dry = dries ? { to: dries, k: 0.85 * airOf(has[it.what]!) } : null; piece(o, it.what, q); o.dry = null }
       if (s.cloth || OVER[it.what]) drape(o, p, it.what)
       else if (it.n > 1 || ['berries', 'mushrooms', 'fruit'].includes(raw)) { cord(o, p, 0.06 + 0.11 * it.n); for (let q = 0; q < it.n; q++) o.at(turned([p[0], p[1] - 0.12 - 0.115 * q, p[2]], [0, q * 1.7 + j, 0]).scale(new THREE.Vector3(0.8, 0.8, 0.8)), () => food(q)) }
       else if (raw === 'fish') { cord(o, p, 0.05); o.at(turned([p[0], p[1] - 0.22, p[2]], [0, H + way, 0]).multiply(turned([-0.03, 0, 0], [0, 0, -H])), () => food(it.i)) }

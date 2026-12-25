@@ -5,15 +5,18 @@ import { HOUR } from '../shared/clock.ts'
 import { stuff } from '../shared/craft.ts'
 import { CROPS, deckY, design, done, HIGH, homesOf, HU, HV, level, outOf, partOf, ROPE, hash, standing, swingAngle, vesselOf, within, type Built, type Crop, type Home } from '../shared/made.ts'
 import type { Drawing, Row, State } from '../shared/state.ts'
-import { air, material, NO_MIRROR, tinted } from './garden.ts'
+import { air, NO_MIRROR } from './garden.ts'
 import { rolls } from '../shared/apart.ts'
-import { goodsKey, heap, LEAF, piece, REED, STRAW } from './goods.ts'
+import { goodsKey, heap, LEAF, piece, REED, STRAW, tieColour } from './goods.ts'
 import { kindSkin } from './newkind.ts'
 import { Hearth, inPaw } from './hearth.ts'
-import { covers, housePart, inColour, madeOf, shelterPart } from './home.ts'
+import { covers, housePart, inColour, madeOf, shelterPart, tieOf } from './home.ts'
 import { BARK, DARK, LIGHT, lying, ONE, Parts, turned, UP, type Kind, type Made as Shapes, type V3 } from './parts.ts'
+import { patches, Trod, worn } from './trod.ts'
 import { ownThing } from './own.ts'
-import { filled, hung, line, pit, rack, stored, storehouse } from './keeps.ts'
+import { damp } from './ground.ts'
+import { plainSkin, stoneSkin, wet, woodSkin } from './skins.ts'
+import { airOf, filled, hung, line, pit, rack, stored, storehouse } from './keeps.ts'
 import { hangsOn, inside, VESSELS } from '../shared/store.ts'
 import { atWork, FRAME, frameParts, leaning, placeOf } from '../shared/work.ts'
 import { paint } from './words.ts'
@@ -33,21 +36,54 @@ function top(o: Parts, b: Built, w: number, d: number, y: number, role = 'top') 
 /** Soft things that lie in a bed. */
 function soft(o: Parts, of: string, w: number, d: number, y: number) {
   if (of === 'fern') return // copies of the real fern, see covers()
-  if (of === 'grass' || of === 'reed') for (let i = 0; i < 16; i++) { const a = o.rr(0, 6.28); o.thatch(0.3, 0.5, [o.rr(-0.5, 0.5) * (w - 0.3) - Math.sin(a) * 0.2, y + 0.03 + i * 0.004, o.rr(-0.5, 0.5) * (d - 0.3) - Math.cos(a) * 0.2], [-H + 0.12, a, 0], of === 'reed' ? [0xa9985a, 0x8f8a4e] : [0xb3a05a, 0x9c9148, 0xc4ae6a], 12) }
+  if (of === 'grass' || of === 'reed') for (let i = 0; i < 24; i++) { const a = (i % 5 === 4 ? o.rr(-0.5, 0.5) : H * (i % 2 ? 1 : -1) + o.rr(-0.35, 0.35)), l = of === 'reed' ? 0.62 : 0.46, x = (((i * 0.382 + 0.1) % 1) - 0.5) * (w - l) - (Math.sin(a) * l) / 2, z = (((i * 0.236 + 0.3) % 1) - 0.5) * (d - 0.12) - (Math.cos(a) * l) / 2; o.at(turned([x, y + 0.008 + i * 0.0012, z], [0, a, 0]), () => o.thatch(0.27, l, [0, 0, 0], [-H - 0.03, 0, 0], of === 'reed' ? REED : STRAW, 14)) }
   else for (let k = 0; k < 6; k++) o.leaves(40, () => { const x = o.rr(-1, 1), z = o.rr(-1, 1); return { p: [(x * w) / 2, y + 0.11 * Math.max(0, 1 - x * x) * Math.max(0, 1 - z * z) * o.rnd() + 0.015, (z * d) / 2], r: [o.rr(-0.5, 0.5), o.rr(0, 6), o.rr(-0.5, 0.5)], s: 0.13 } }, LEAF)
 }
 
+const WOODS = new Set(['log', 'pole', 'stick', 'board'])
+/** What his tool took off: small thin flakes, bent and pale. They lie in front of the thing, and most of them are near it. Too small to be a stick. */
+function chips(o: Parts, D: { w: number; d: number }, n: number) {
+  const v: number[] = [], c: number[] = []
+  for (let i = 0; i < n; i++) {
+    const a = o.rr(-0.5, 0.5) * (D.w + 0.5), b = D.d / 2 + 0.75 * o.rnd() ** 1.7 - 0.12, t = o.rnd() * 6.28, l = o.rr(0.008, 0.024), w = l * o.rr(0.3, 0.55), up = l * o.rr(0.1, 0.5), k = o.rr(0.75, 1.2), at = (x: number, y: number, z: number) => v.push(a + x * Math.cos(t) - z * Math.sin(t), 0.018 + y, b + x * Math.sin(t) + z * Math.cos(t))
+    at(-l, up, -w); at(0, 0, w); at(0, 0, -w); at(-l, up, -w); at(-l, up, w); at(0, 0, w); at(0, 0, -w); at(l, up * 0.7, w * 0.6); at(l, up * 0.7, -w); at(0, 0, -w); at(0, 0, w); at(l, up * 0.7, w * 0.6)
+    for (let j = 0; j < 12; j++) c.push(0.4 * k, 0.25 * k, 0.125 * k)
+  }
+  o.sheet(v, c)
+}
+/** A mat on the ground: strands side by side, and lines across them that go over and under. The part of it that is done lies there, from one end to the other. */
+function mat(o: Parts, of: string, w: number, d: number, worn: number) {
+  const tone = (of === 'reed' ? REED : STRAW).map(c => new THREE.Color(c)), PARTS = 14, EACH = 9, all = PARTS * EACH, step = w / all, LINES = 5
+  o.still(() => { for (let k = 0; k < PARTS; k++) {
+    const v: number[] = [], c: number[] = [], tri = (a: V3, b: V3, e: V3, C: THREE.Color, m: number[]) => { v.push(...a, ...b, ...e); for (const q of m) c.push(C.r * q, C.g * q, C.b * q) }
+    for (let j = 0; j < EACH; j++) {
+      const i = k * EACH + j, x = (i + 0.5) * step - w / 2, r = step * 0.62, C = tone[(i * 7) % tone.length]!, m = 0.95 + 0.5 * o.rnd(), from = -d / 2 - 0.035 * o.rnd(), to = d / 2 + 0.035 * o.rnd(), lean = o.rr(-0.006, 0.006), N = 2
+      if ((i * 0.618034) % 1 < worn * 0.45) continue // it broke and is gone
+      for (let q = 0; q < N; q++) { // each one has a round back
+        const at = (t: number, s: number): V3 => [x + s * r + lean * t, s ? 0.008 : 0.021, from + (to - from) * t], a = q / N, b = (q + 1) / N
+        for (const s of [-1, 1]) { tri(at(a, 0), at(b, s), at(b, 0), C, [m, 0.6 * m, m]); tri(at(a, 0), at(a, s), at(b, s), C, [m, 0.6 * m, 0.6 * m]) }
+      }
+    }
+    for (let l = 0; l < LINES; l++) for (let j = 0; j < 3; j++) { // across them
+      const z = (l / (LINES - 1) - 0.5) * (d - 0.07) + 0.004 * Math.sin(k * 3 + l), x0 = (k * 3 + j) * 3 * step - w / 2, x1 = x0 + 3 * step, xm = (x0 + x1) / 2, up = (k * 3 + j + l) % 2 ? 0.028 : 0.0215, C = tone[(l + 1) % tone.length]!, t = 0.0075
+      tri([x0, 0.017, z - t], [xm, up, z + t], [xm, up, z - t], C, [0.4, 0.95, 0.95]); tri([x0, 0.017, z - t], [x0, 0.017, z + t], [xm, up, z + t], C, [0.4, 0.4, 0.95]); tri([xm, up, z - t], [xm, up, z + t], [x1, 0.017, z + t], C, [0.95, 0.95, 0.4]); tri([xm, up, z - t], [x1, 0.017, z + t], [x1, 0.017, z - t], C, [0.95, 0.4, 0.4])
+    }
+    o.sheet(v, c, [0, 0, 0], [0, 0, 0], false, 0.6)
+  } })
+}
 /** A mat that he carries: strands in a roll along x, with a tie near each end. Loose leaves are an armful. */
 function rolled(o: Parts, b: Built) {
   const of = madeOf(b, 'soft'), L = 0.7
   if (!rolls(b)) return heap(o, { [stuff(of) ? of : 'leaves']: { n: 9, old: 0, wet: 0 } }, 0.9, true)
   const tone = of === 'reed' ? REED : STRAW
-  const sheet = new THREE.PlaneGeometry(L, 1, 1, 96), a = sheet.attributes.position!, TURNS = 4.2, at = (k: number) => { const w = k * TURNS * 6.283, r = 0.018 + 0.08 * k; return [0.11 + r * Math.sin(w), r * Math.cos(w)] as const }
-  for (let i = 0; i < a.count; i++) { const [y, z] = at(a.getY(i) + 0.5); a.setXYZ(i, a.getX(i), y, z) }
-  sheet.computeVertexNormals(); o.plain(sheet, tone[3 % tone.length]!)
-  for (let i = 0; i < 150; i++) { const [y, z] = at(0.01 + (0.99 * i) / 150); o.plain(new THREE.CylinderGeometry(0.0045, 0.0045, L * o.rr(0.95, 1.05), 5), tone[Math.floor(o.rnd() * tone.length)]!, [o.rr(-0.01, 0.01), y, z], [0, o.rr(-0.02, 0.02), H]) } // the strands go along it, round and round
-  for (let i = 0; i < 9; i++) o.plain(new THREE.TorusGeometry(0.093, 0.0035, 4, 26), tone[(i * 2) % tone.length]!, [(i - 4) * 0.075, 0.11, 0], [0, H, 0]) // and others go across them
-  for (const s of [-1, 1]) o.plain(new THREE.TorusGeometry(0.097, 0.0075, 6, 26), 0x7a6236, [s * 0.2, 0.11, 0], [0, H, 0])
+  const TURNS = 4.2, N = 150, v: number[] = [], c: number[] = [], C = new THREE.Color(), at = (k: number, out: number, x: number): V3 => { const w = k * TURNS * 6.283, r = 0.018 + 0.08 * k + out; return [x, 0.11 + r * Math.sin(w), r * Math.cos(w)] }
+  for (let i = 0; i < N; i++) { // the strands go along it, round and round, each with a round back and dark beside it
+    const k = (i + 0.5) / N, e = 0.55 / N, l = (L / 2) * o.rr(0.95, 1.06), m = o.rr(0.7, 1.25), x = [-l, l] as const; C.set(tone[Math.floor(o.rnd() * tone.length)]!)
+    for (const s of [-1, 1]) { const [a, b, d, f] = [at(k + s * e, -0.002, x[0]), at(k + s * e, -0.002, x[1]), at(k, 0.006, x[1]), at(k, 0.006, x[0])]; v.push(...a, ...b, ...d, ...a, ...d, ...f); for (const q of [0.3, 0.3, 1, 0.3, 1, 1]) c.push(C.r * m * q, C.g * m * q, C.b * m * q) }
+  }
+  o.sheet(v, c)
+  for (let i = 0; i < 7; i++) o.plain(new THREE.TorusGeometry(0.1045, 0.003, 3, 20), tone[(i * 2) % tone.length]!, [(i - 3) * 0.096, 0.11, 0], [0, H, 0]) // and others go across them
+  for (const s of [-1, 1]) o.lash([s * 0.2, 0.11, 0], [1, 0, 0], null, 0.1045, 0.1045, 0x7a6236, 2)
 }
 
 /** How high the edge of a hole is over its bottom, on the lower side of it. The heap of earth beside it does not count. */
@@ -56,35 +92,34 @@ const rim = (b: Built) => { const y = [0, 1, 2, 3, 4, 5, 6, 7].map(i => ground(b
 /** The model of one thing. It stands on y 0 and looks to +z. */
 function model(o: Parts, b: Built, rows: Row[] = [], house = false) {
   const D = design(b.what), w = D.w, d = D.d, c = 1 - b.craft, leg = (x: number, z: number, h: number, r = 0.034) => o.branch(r, h + DOWN, [x, -DOWN, z], BARK, [0, 0, (o.rnd() - 0.5) * 0.12 * c])
-  const knots = (x: number, y: number, z: number) => o.plain(new THREE.TorusGeometry(0.046, 0.009, 5, 12), 0xb59a6c, [x, y, z], [H + 0.3, 0, 0.3])
+  const tie = tieOf(b), X: V3 = [1, 0, 0], Y: V3 = [0, 1, 0], Z: V3 = [0, 0, 1], lash = (at: V3, a: V3, c: V3 | null, ra: number, rc: number, n = 2, apart = 0) => { if (tie !== null) o.lash(at, a, c, ra, rc, tie, n, apart) }
   switch (b.what) {
     case 'own': ownThing(o, b); break
     case 'bench':
       for (const x of [-1, 1]) for (const z of [-1, 1]) leg(x * (w / 2 - 0.1), z * (d / 2 - 0.09), 0.27)
-      for (const x of [-1, 1]) o.board(0.06, 0.05, d - 0.04, [x * (w / 2 - 0.1), 0.25, 0], DARK)
+      for (const x of [-1, 1]) { o.board(0.06, 0.05, d - 0.04, [x * (w / 2 - 0.1), 0.25, 0], DARK); for (const z of [-1, 1]) lash([x * (w / 2 - 0.1), 0.235, z * (d / 2 - 0.09)], Z, Y, 0.036, 0.036) }
       top(o, b, w, d, 0.29)
       break
     case 'chair':
       for (const x of [-1, 1]) for (const z of [-1, 1]) leg(x * (w / 2 - 0.08), z * (d / 2 - 0.08), 0.27, 0.03)
       top(o, b, w - 0.02, d, 0.29)
-      for (const x of [-1, 1]) o.branch(0.027, 0.5, [x * (w / 2 - 0.08), 0.27, -d / 2 + 0.04], BARK, [-0.16, 0, 0])
-      for (let i = 0; i < 3; i++) o.branch(0.018, w, [-w / 2, 0.42 + i * 0.12, -d / 2 - 0.005 - i * 0.018], BARK, [0, 0, -H])
+      for (const x of [-1, 1]) { o.branch(0.027, 0.5, [x * (w / 2 - 0.08), 0.27, -d / 2 + 0.04], BARK, [-0.16, 0, 0]); lash([x * (w / 2 - 0.08), 0.23, -d / 2 + 0.07], Y, null, 0.036, 0.036, 3) }
+      for (let i = 0; i < 3; i++) { o.branch(0.018, w, [-w / 2, 0.42 + i * 0.12, -d / 2 - 0.005 - i * 0.018], BARK, [0, 0, -H]); for (const x of [-1, 1]) lash([x * (w / 2 - 0.08), 0.42 + i * 0.12, -d / 2 + 0.003 - i * 0.019], X, Y, 0.02, 0.028, i === 2 ? 2 : 1) }
       break
     case 'table': case 'workbench': {
       const h = D.surface!, thick = b.what === 'workbench' ? 0.052 : 0.036
       for (const x of [-1, 1]) for (const z of [-1, 1]) leg(x * (w / 2 - 0.1), z * (d / 2 - 0.1), h - 0.03, thick)
-      for (const x of [-1, 1]) o.pole([x * (w / 2 - 0.1), h - 0.07, -d / 2 + 0.04], [x * (w / 2 - 0.1), h - 0.07, d / 2 - 0.04], 0.028, DARK)
+      for (const x of [-1, 1]) { o.pole([x * (w / 2 - 0.1), h - 0.07, -d / 2 + 0.04], [x * (w / 2 - 0.1), h - 0.07, d / 2 - 0.04], 0.028, DARK); for (const z of [-1, 1]) lash([x * (w / 2 - 0.1), h - 0.075, z * (d / 2 - 0.1)], Z, Y, 0.032, thick + 0.004, 3) }
       if (b.what === 'workbench') o.pole([-w / 2 + 0.1, 0.15, 0], [w / 2 - 0.1, 0.15, 0], 0.03, DARK)
       top(o, b, w, d, h - 0.02)
-      for (const x of [-1, 1]) knots(x * (w / 2 - 0.1), h - 0.09, d / 2 - 0.1)
       break
     }
     case 'shelf': {
       for (const x of [-1, 1]) for (const z of [-1, 1]) leg(x * (w / 2 - 0.05), z * (d / 2 - 0.05), D.surface! + 0.12, 0.026)
-      for (const y of [0.12, 0.37, D.surface!]) top(o, b, w, d, y - 0.02)
+      for (const y of [0.12, 0.37, D.surface!]) { top(o, b, w, d, y - 0.02); for (const x of [-1, 1]) for (const z of [-1, 1]) lash([x * (w / 2 - 0.05), y - 0.045, z * (d / 2 - 0.05)], Y, null, 0.027, 0.027, 3) }
       break
     }
-    case 'drying rack': rack(o); break
+    case 'drying rack': rack(o, b); break
     case 'line': line(o, b, house); break
     case 'cold pit': pit(o, b, rim(b)); break
     case 'storehouse': storehouse(o, b); break
@@ -99,13 +134,13 @@ function model(o: Parts, b: Built, rows: Row[] = [], house = false) {
     case 'bed': {
       const h = 0.24
       for (const x of [-1, 1]) for (const z of [-1, 1]) leg(x * (w / 2 - 0.06), z * (d / 2 - 0.06), x < 0 ? 0.55 : 0.4, 0.042)
-      for (const z of [-1, 1]) o.pole([-w / 2, h - 0.04, z * (d / 2 - 0.05)], [w / 2, h - 0.04, z * (d / 2 - 0.05)], 0.042)
+      for (const z of [-1, 1]) { o.pole([-w / 2, h - 0.04, z * (d / 2 - 0.05)], [w / 2, h - 0.04, z * (d / 2 - 0.05)], 0.042); for (const x of [-1, 1]) lash([x * (w / 2 - 0.06), h - 0.04, z * (d / 2 - 0.055)], X, Y, 0.045, 0.044, 3) }
       for (let i = 0; i < 9; i++) o.pole([-w / 2 + 0.12 + i * ((w - 0.24) / 8), h, -d / 2 + 0.02], [-w / 2 + 0.12 + i * ((w - 0.24) / 8), h, d / 2 - 0.02], 0.026)
-      o.pole([-w / 2 + 0.05, 0.47, -d / 2 + 0.02], [-w / 2 + 0.05, 0.47, d / 2 - 0.02], 0.028)
-      inColour(o, b, 'soft', () => soft(o, madeOf(b, 'soft'), w - 0.16, d - 0.14, h + 0.02))
+      o.pole([-w / 2 + 0.05, 0.47, -d / 2 + 0.02], [-w / 2 + 0.05, 0.47, d / 2 - 0.02], 0.028); for (const z of [-1, 1]) lash([-w / 2 + 0.055, 0.47, z * (d / 2 - 0.06)], Z, Y, 0.03, 0.04)
+      inColour(o, b, 'soft', () => soft(o, madeOf(b, 'soft'), w - 0.16, d - 0.14, h + 0.022))
       break
     }
-    case 'bed of leaves': inColour(o, b, 'soft', () => soft(o, madeOf(b, 'soft'), w, d, 0)); break
+    case 'bed of leaves': inColour(o, b, 'soft', () => (rolls(b) ? mat(o, madeOf(b, 'soft'), w, d, b.wear) : soft(o, madeOf(b, 'soft'), w, d, 0))); break
     case 'latrine': {
       const n = b.mix.screen ? 15 : 0
       o.plain(new THREE.CircleGeometry(0.27, 20).rotateX(-H), 0x0d0907, [0, 0.035, 0.1]); for (let i = 0; i < 12; i++) { const a = i * 0.524; o.stone(0.12, [Math.cos(a) * 0.36, 0.01, 0.1 + Math.sin(a) * 0.36], 0.45, [0.55, 0.4, 0.28], false) }
@@ -116,27 +151,37 @@ function model(o: Parts, b: Built, rows: Row[] = [], house = false) {
     case 'garden bed': {
       const low = (x: number, z: number) => ground(...outOf(b, x, z)) - ground(b.x, b.z)
       for (let k = 0; k < 3; k++) {
-        const wet = Math.round((rows[k]?.wet ?? 0) * 3) / 3, col = new THREE.Color(0x6a4630).lerp(new THREE.Color(0x24160d), wet * 0.6).getHex()
-        for (let i = 0; i < 6; i++) { const x = -0.7 + i * 0.28, z = (k - 1) * 0.38, g = new THREE.SphereGeometry(1, 10, 6, 0, 6.284, 0, 1.6).scale(0.19, 0.12, 0.2); o.plain(g, col, [x, low(x, z) - 0.005, z]) }
+        const wet = Math.round((rows[k]?.wet ?? 0) * 3) / 3, col = new THREE.Color(0x6a4630).lerp(new THREE.Color(0x24160d), wet * 0.6)
+        o.still(() => { for (let i = 0; i < 6; i++) { // one long mound of loose earth, in pieces that meet
+          const x0 = -0.7 + i * 0.28, z0 = (k - 1) * 0.38, g = new THREE.PlaneGeometry(0.281, 0.4, 5, 8).rotateX(-H), a = g.attributes.position!, uv = g.attributes.uv!, own: V3[] = []
+          for (let j = 0; j < a.count; j++) {
+            const x = a.getX(j) + x0, z = a.getZ(j) + z0, end = Math.max(0, 1 - Math.max(0, (Math.abs(x) - 0.66) / 0.18) ** 2), clod = 0.5 + 0.5 * Math.sin(x * 43 + 3 * Math.sin(z * 31) + k) * Math.sin(z * 47 + 2.4 * Math.sin(x * 29 + k * 2)), h = end * ((0.022 + 0.082 * Math.cos(Math.min(1, Math.abs(z - z0 + 0.012 * Math.sin(x * 11 + k)) / 0.2) * H) ** 1.5) * Math.min(1, Math.max(0, (0.62 - Math.abs(z)) / 0.08)) + 0.03 * (clod - 0.45))
+            a.setXYZ(j, x, low(x, z) - 0.008 + h, z); uv.setXY(j, x * 1.6, z * 1.6); own.push([1, 1, 1].map(q => q * (0.5 + 4.6 * Math.max(0, h)) * (0.66 + 0.55 * clod)) as V3)
+          }
+          g.computeVertexNormals(); o.put('stone', g, [col.r * 3.4, col.g * 3.7, col.b * 3.9], [0, 0, 0], [0, 0, 0], false, 0, j => own[j]!)
+        } })
       }
       for (let i = 0; i < 16; i++) { const a = i * 0.393; o.stone(0.085, [Math.cos(a) * 0.86, low(Math.cos(a) * 0.86, Math.sin(a) * 0.64) + 0.01, Math.sin(a) * 0.64], 0.6, [0.55, 0.4, 0.28], false) }
       break
     }
     case 'drawing board': {
       for (const s of [-1, 1]) o.pole([s * 0.42, -DOWN, 0.14], [s * 0.24, 1.42, -0.1], 0.027)
-      o.pole([0, -DOWN * 0.6, -0.5], [0, 1.3, -0.08], 0.025); o.pole([-0.44, 0.5, 0.08], [0.44, 0.5, 0.08], 0.024, DARK)
+      o.pole([0, -DOWN * 0.6, -0.5], [0, 1.3, -0.08], 0.025); o.pole([-0.44, 0.5, 0.08], [0.44, 0.5, 0.08], 0.024, DARK); for (const s of [-1, 1]) lash([s * 0.348, 0.5, 0.075], X, [-s * 0.18, 1.7, -0.24], 0.026, 0.028); lash([0, 1.3, -0.085], X, Y, 0.028, 0.028)
       if (madeOf(b, 'top') === 'bark') o.bark(0.84, 0.64, [0, 0.87, 0.0], [-0.16, 0, 0], undefined, false); else for (let i = 0; i < 4; i++) o.board(0.84, 0.156, 0.022, [0, 0.62 + i * 0.16, 0.036 - i * 0.026], LIGHT, [-0.16, 0, 0])
       break
     }
     case 'fence':
       for (const x of [-1, 0, 1]) leg(x * (w / 2 - 0.07), 0, 0.66 + 0.05 * o.rnd(), 0.036)
-      for (const y of [0.24, 0.5]) o.branch(0.025, w + 0.08, [-w / 2 - 0.04, y, 0.05], DARK, [0, 0, -H])
-      for (let i = 0; i < 9; i++) o.branch(0.018, 0.62 + 0.1 * o.rnd(), [(i - 4) * 0.175, 0.04, 0.085], BARK, [0, 0, o.rr(-0.06, 0.06)])
+      for (const y of [0.24, 0.5]) { o.branch(0.025, w + 0.08, [-w / 2 - 0.04, y, 0.05], DARK, [0, 0, -H]); for (const x of [-1, 0, 1]) lash([x * (w / 2 - 0.07), y, 0.03], X, Y, 0.027, 0.038, 2, 0.05) }
+      for (let i = 0; i < 9; i++) { const x = (i - 4) * 0.175; o.branch(0.018, 0.62 + 0.1 * o.rnd(), [x, -0.06, 0.085], BARK, [0, 0, o.rr(-0.06, 0.06)]); if (i % 4) for (const y of [0.24, 0.5]) lash([x, y, 0.07], X, Y, 0.026, 0.019, 1, 0.035) }
       break
-    case 'fish trap':
-      for (let i = 0; i < 12; i++) { const a = i * 0.524; o.pole([Math.cos(a) * 0.19, 0.2 + Math.sin(a) * 0.19, 0.38], [Math.cos(a) * 0.07, 0.17 + Math.sin(a) * 0.07, -0.4], 0.01, [1.5, 1.2, 0.8]) }
-      for (let i = 0; i < 6; i++) o.plain(new THREE.TorusGeometry(0.19 - i * 0.023, 0.012, 5, 18), 0x8a7438, [0, 0.2 - i * 0.005, 0.38 - i * 0.15])
+    case 'fish trap': { // a cage of thin rods, with two strands round it that cross at each rod, and a narrow way in
+      const of = b.mix.weave?.parts, rod = of?.stick || of?.pole ? BARK : null, colour = tieColour(madeOf(b, 'weave')), R = (z: number) => 0.13 - 0.06 * ((0.38 - z) / 0.78) + 0.065 * Math.cos(((0.38 - z) / 0.78) * 1.5), Y = (z: number) => R(z) + 0.01, N = 14
+      for (let i = 0; i < N; i++) { const a = (i / N) * 6.2832, at = (z: number, r = R(z)): V3 => [Math.cos(a) * r, Y(z) + Math.sin(a) * r, z], c: V3 = rod ?? [1.3, 1.15, 0.6]; o.pole(at(0.41), at(0), 0.007, c); o.with(() => o.pole(at(0), at(-0.42, 0.045), 0.006, c)) }
+      for (let k = 0; k < 9; k++) for (const way of [0, 1]) { const z = 0.37 - k * 0.093, r = R(z), g = new THREE.TorusGeometry(r, 0.0062, 4, N * 2), p = g.attributes.position!; for (let j = 0; j < p.count; j++) { const w = Math.atan2(p.getY(j), p.getX(j)), s = 1 + (0.0085 * Math.cos((w * N) / 2 + way * Math.PI)) / r; p.setXY(j, p.getX(j) * s, p.getY(j) * s) } g.computeVertexNormals(); const draw = () => o.plain(g, new THREE.Color(colour).multiplyScalar(way ? 0.85 : 1.15).getHex(), [0, Y(z), z]); if (way) o.with(draw); else draw() }
+      for (let i = 0; i < 10; i++) { const a = i * 0.6283; o.with(() => o.pole([Math.cos(a) * R(0.38) * 0.97, Y(0.38) + Math.sin(a) * R(0.38) * 0.97, 0.38], [Math.cos(a) * 0.05, Y(0.1) + Math.sin(a) * 0.05, 0.12], 0.0045, rod ?? [1.3, 1.15, 0.6])) }
       break
+    }
     case 'figure': {
       const of = madeOf(b, 'body'), n = Math.min(7, Math.max(3, b.mix.body?.n ?? 3))
       if (stuff(of)?.hard || (stuff(of)?.sticky ?? 0) > 0.5) for (let i = 0, y = 0; i < n; i++) { const r = 0.19 - i * 0.02; o.stone(r, [o.rr(-0.03, 0.03), y + r * 0.6, o.rr(-0.03, 0.03)], 0.68, of === 'clay' ? [1.15, 0.78, 0.52] : undefined); y += r * 1.22 }
@@ -229,6 +274,8 @@ export class Made {
   #m: Record<Kind, THREE.Material>
   #sets = new Map<string, Set>()
   #carried = new THREE.Group()
+  #trod = new Trod()
+  #laid = ''
   #load = { key: '', on: new THREE.Group() }
   #last: { built: Built[] | null; heaps: unknown; at: number; rows: string } = { built: null, heaps: null, at: 0, rows: '' }
   #tubes: THREE.InstancedMesh
@@ -260,12 +307,10 @@ export class Made {
   changed = 0
 
   constructor(flower: Flower) {
-    const wood = tinted('rough_wood', 1, 1, 1), stone = tinted('grey_plaster', 1, 1, 1)
-    wood.vertexColors = stone.vertexColors = true; wood.side = THREE.FrontSide
-    this.#m = { wood, stone, plain: material({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.75 }, { through: 0.25 }), glow: new THREE.MeshBasicMaterial(), kind: kindSkin(false), clear: kindSkin(true) }
+    this.#m = { wood: woodSkin(), stone: stoneSkin(), plain: plainSkin(), glow: new THREE.MeshBasicMaterial(), kind: kindSkin(false), clear: kindSkin(true) }
     this.#flower = flower
     this.hearth = new Hearth(this.#m)
-    this.root.add(this.#carried, this.#load.on, this.#light, this.hearth.root)
+    this.root.add(this.#trod.mesh, this.#carried, this.#load.on, this.#light, this.hearth.root)
 
     const o = new Parts(8); o.plain(new THREE.CylinderGeometry(0.003, 0.003, 1, 4).translate(0, -0.5, 0), 0xb59a6c); o.plain(new THREE.SphereGeometry(1, 8, 6).scale(0.034, 0.12, 0.012).translate(0, -1.05, 0), 0x8d9297)
     this.#tubes = new THREE.InstancedMesh(o.merged('plain')!, this.#m.plain, 30 * TUBES)
@@ -329,7 +374,7 @@ export class Made {
   }
   #drop(s: Set) { for (const g of [s.all, s.front]) { g.removeFromParent(); g.traverse(o => { if (o instanceof THREE.Mesh) o.geometry.dispose() }) } }
   /** He changed the ground: what stands or lies on it is looked at again. */
-  again() { this.#last.built = null }
+  again() { this.#last.built = null; this.#trod.again(); this.#laid = '' }
   #look(b: Built, far: number) { return `${b.id}${b.side ?? ''}${lifted(b)},${b.x.toFixed(2)},${b.z.toFixed(2)},${b.turn.toFixed(2)},${b.what === 'frame' ? `${frameParts(b, far)}/${leaning(b)}` : Math.ceil(far * 14)},${Math.round(b.wear * 5)},${Object.values(b.mix).map(m => m.of + Math.round((9 * m.has) / m.need) + (m.parts && b.what === 'own' ? b.how + JSON.stringify(m.parts) : '')).join('.')},${b.words ?? ''}` }
 
   /** Makes what looks different now. */
@@ -346,10 +391,11 @@ export class Made {
     const works = a.kind === 'work' ? things.find(b => b.id === a.id) : undefined, one = (b: Built) => ({ id: b.id, key: this.#look(b, far(b)) + (b.what === 'garden bed' ? rowsOf(b).map(r => Math.round((r?.wet ?? 0) * 3)).join('') : ''), make: (all: Parts) => { all.begin(b, this.#base(b), far(b)); if (b.what === 'bed of leaves') all.lies = this.#lies(b); model(all, b, rowsOf(b), inHouse(b)) } })
     ids.add('things').add('work')
     this.#many('things', things.filter(b => b !== works).map(one), levels)
-    this.#many('work', works ? [one(works)] : [], levels)
+    const cuts = works && a.kind === 'work' && (a.act === 'hit' || a.act === 'cut') && !inHouse(works) && Object.values(works.mix).some(m => WOODS.has(m.of ?? '')) ? Math.ceil(far(works) * 6) : 0
+    this.#many('work', works ? [one(works), ...(cuts ? [{ id: 'chips', key: `chips${works.id}${cuts}`, make: (all: Parts) => { all.begin({ id: works.id, craft: 1 }, this.#base(works), 1); all.lies = this.#lies(works); chips(all, design(works.what), cuts * 14) } }] : [])] : [], levels)
     ids.add('heaps')
     const kept = (h: State['heaps'][number]) => (h.in ? things.find(b => b.id === h.in && (b.what === 'shelf' || b.what === 'cold pit' || b.what === 'storehouse' || hangsOn(b))) : undefined)
-    this.#many('heaps', s.heaps.map(h => ({ id: h.id, key: `${h.id}${h.in ?? ''}${vesselOf(h) ?? ''}${kept(h)?.turn.toFixed(2) ?? ''}${h.x.toFixed(1)},${h.z.toFixed(1)}${lifted(h)},${goodsKey(h.has)}`, make: all => {
+    this.#many('heaps', s.heaps.map(h => ({ id: h.id, key: `${h.id}${h.in ?? ''}${vesselOf(h) ?? ''}${kept(h)?.turn.toFixed(2) ?? ''}${h.x.toFixed(1)},${h.z.toFixed(1)}${lifted(h)},${goodsKey(h.has)}${kept(h) && hangsOn(kept(h)!) ? Object.values(h.has).map(airOf).join() : ''}`, make: all => {
       const b = kept(h)
       if (h.in && !b) return // in a box or a basket one does not see it
       if (!b) { all.begin({ id: h.id, craft: 1 }, new THREE.Matrix4().compose(new THREE.Vector3(h.x, standing(up, h.x, h.z), h.z), lying(up, h.x, h.z, hash(h.id) % 6, 0.35), ONE)); const v = vesselOf(h), goods = inside(h); return v ? filled(all, goods, v, Object.entries(goods).reduce((n, [k, g]) => n + stuff(k).kg * g.n, 0) / VESSELS[v]!.kg) : heap(all, h.has) }
@@ -398,11 +444,12 @@ export class Made {
     this.#write(whole.filter(b => b.what === 'sign'))
     const roofs = homes.map(h => { const on = (p?: Built) => (p ? Math.max(0, Math.min(1, far(p) * 1.15 - 0.15 - p.wear * 0.5)) : 0); return h.kind === 'house' ? { h, y: level(h), l: on(partOf(h, 'roof', 'left')), r: on(partOf(h, 'roof', 'right')), low: 0 } : { h, y: ground(h.x, h.z), l: on(partOf(h, 'cover')), r: on(partOf(h, 'cover')), low: 1 } }).filter(r => r.l + r.r > 0).slice(0, 4)
     for (let i = 0; i < 4; i++) { const r = roofs[i]; air.roofs.value[i]!.set(r?.h.x ?? 0, r?.h.z ?? 0, Math.cos(r?.h.turn ?? 0), Math.sin(r?.h.turn ?? 0)); air.caps.value[i]!.set(r?.y ?? -99, r?.l ?? 0, r?.r ?? 0, r?.low ?? 0) }
-    const small = things.filter(b => !['swing', 'bridge', 'fish trap', 'line', 'cold pit'].includes(b.what)), loose = s.heaps.filter(h => !h.in)
+    const small = things.filter(b => !['swing', 'bridge', 'fish trap', 'line', 'cold pit'].includes(b.what)), loose = s.heaps.filter(h => !h.in), floors = patches(homes, small.filter(b => !inHouse(b)), s.fires, loose)
     this.bare = {
-      key, where: [...homes.map(h => `${h.kind},${h.x},${h.z},${h.turn},${h.parts.some(p => p.what === 'floor')}`), ...small.map(b => `${b.what},${b.x},${b.z},${b.turn}`), ...s.fires.map(f => `${f.x},${f.z}`), ...loose.map(h => `${h.x},${h.z}`)].join('|'), near: [...homes.map(h => ({ x: h.x, z: h.z, r: 3 })), ...small.map(b => ({ x: b.x, z: b.z, r: 1.4 })), ...s.fires.map(f => ({ x: f.x, z: f.z, r: 0.6 })), ...loose.map(h => ({ x: h.x, z: h.z, r: 0.5 }))],
-      at: (x, z) => homes.some(h => (h.kind === 'house' ? h.parts.some(p => p.what === 'floor') : true) && within(h, x, z, h.kind === 'house' ? 0.35 : -0.1)) || small.some(b => { const D = design(b.what), c = Math.cos(b.turn), k = Math.sin(b.turn), p = x - b.x, q = z - b.z; return Math.abs(p * c - q * k) < D.w / 2 + 0.05 && Math.abs(p * k + q * c) < D.d / 2 + 0.05 }) || s.fires.some(f => Math.hypot(f.x - x, f.z - z) < 0.55) || loose.some(h => Math.hypot(h.x - x, h.z - z) < 0.42),
+      key, where: [...homes.map(h => `${h.kind},${h.x},${h.z},${h.turn},${h.parts.some(p => p.what === 'floor')}`), ...small.map(b => `${b.what},${b.x},${b.z},${b.turn},${b.left <= 0}`), ...s.fires.map(f => `${f.x},${f.z}`), ...loose.map(h => `${h.x},${h.z}`)].join('|'), near: [...homes.map(h => ({ x: h.x, z: h.z, r: 3 })), ...small.map(b => ({ x: b.x, z: b.z, r: 1.4 })), ...s.fires.map(f => ({ x: f.x, z: f.z, r: 1.7 })), ...loose.map(h => ({ x: h.x, z: h.z, r: 0.5 }))],
+      at: (x, z) => worn(floors, x, z) || homes.some(h => (h.kind === 'house' ? h.parts.some(p => p.what === 'floor') : true) && within(h, x, z, h.kind === 'house' ? 0.35 : -0.1)) || small.some(b => { const D = design(b.what), c = Math.cos(b.turn), k = Math.sin(b.turn), p = x - b.x, q = z - b.z; return Math.abs(p * c - q * k) < D.w / 2 + 0.05 && Math.abs(p * k + q * c) < D.d / 2 + 0.05 }) || s.fires.some(f => Math.hypot(f.x - x, f.z - z) < 0.55) || loose.some(h => Math.hypot(h.x - x, h.z - z) < 0.42),
     }
+    if (this.#laid !== this.bare.where) { this.#laid = this.bare.where; this.#trod.lay(floors) }
   }
 
   #swing(b: Built) {
@@ -511,6 +558,7 @@ export class Made {
     const a = s.activity, rows = s.rows.map(r => Math.round((r?.wet ?? 0) * 3)).join('')
     if (s.built !== this.#last.built || s.heaps !== this.#last.heaps || rows !== this.#last.rows || (a.kind === 'work' && Math.abs(now - this.#last.at) > 250) || this.bare.key === '') { this.#last = { built: s.built, heaps: s.heaps, at: now, rows }; this.#make(s, now) }
     this.hearth.update(s, now, t, night, camera, paw)
+    wet.value = damp(now, s)
     for (const set of this.#sets.values()) if (set.home?.kind === 'house') set.front.visible = !(open && within(set.home, him.position.x, him.position.z))
     this.#paws(s, now, him, between)
     ;(this.#m.glow as THREE.MeshBasicMaterial).color.set(night ? 0xffc672 : 0xd8a55a)

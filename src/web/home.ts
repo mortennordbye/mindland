@@ -3,16 +3,19 @@ import { HIGH, HU, HV, level, outOf, partOf, TOP, cornerOf, type Built, type Hom
 import { ground } from '../shared/land.ts'
 import { stuff } from '../shared/craft.ts'
 import { leaning } from '../shared/work.ts'
-import { BARK, CLAY, DARK, LIGHT, turned, type Parts, type V3 } from './parts.ts'
+import { BARK, DARK, LIGHT, turned, type Parts, type V3 } from './parts.ts'
 import { dyeOf, likeOf } from './newkind.ts'
-import { FROND, LEAF, REED, STRAW } from './goods.ts'
+import { FROND, LEAF, REED, STRAW, tieColour } from './goods.ts'
 
 const H = Math.PI / 2, SLOPE = Math.atan2(TOP - HIGH, HU), LEN = Math.hypot(TOP - HIGH, HU) + 0.5
 /** What a thing is mostly made of, in one of its roles. */
 export const madeOf = (b: Built, role: string) => likeOf(b.mix[role]?.of ?? '')
 /** The parts that f draws have the colour of what this role is made of. */
 export const inColour = (o: Parts, b: Built, role: string, f: () => void) => { const was = o.dye; o.dye = dyeOf(b.mix[role]?.of); f(); o.dye = was }
+/** What holds it together, as he has it in this thing: its colour. null: nothing does. */
+export const tieOf = (b: Built, role = 'lace') => (b.mix[role]?.of ? tieColour(madeOf(b, role)) : null)
 const colours = (of: string) => (of === 'reed' ? REED : of === 'grass' ? STRAW : of === 'fern' ? FROND : LEAF)
+const MUD: V3 = [1.5, 1.14, 0.84]
 const round = (of: string) => (of === 'log' ? 0.085 : of === 'pole' ? 0.05 : 0.024)
 const flat = (of: string) => (stuff(of)?.flat ?? 0) > 0.9 && !!stuff(of).stiff
 
@@ -38,7 +41,7 @@ export function housePart(o: Parts, b: Built, h: Home) {
       const r = 0.075, e = 0.24
       for (const v of [HV, -HV]) o.pole([-HU - e, HIGH + 0.03, v], [HU + e, HIGH + 0.03, v], r, BARK)
       for (const u of [-HU, HU]) o.pole([u, HIGH + 0.15, -HV - e], [u, HIGH + 0.15, HV + e], r, BARK)
-      for (const u of [-HU, HU]) for (const v of [-HV, HV]) for (let i = 0; i < 3; i++) o.plain(new THREE.TorusGeometry(0.115, 0.012, 5, 14), 0xb59a6c, [u, HIGH + 0.05 + i * 0.03, v], [H + 0.5, 0, u * v > 0 ? 0.7 : -0.7])
+      { const tie = tieOf(b); if (tie !== null) for (const u of [-HU, HU]) for (const v of [-HV, HV]) { o.lash([u, HIGH + 0.09, v], [1, 0, 0], [0, 0, 1], r, r, tie, 4, 0.12); o.lash([u, HIGH - 0.12, v], [0, 1, 0], null, 0.098, 0.098, tie, 4) } }
       for (const v of [-HV, HV]) o.pole([0, HIGH + 0.05, v], [0, TOP - 0.02, v], 0.065, BARK)
       o.pole([0, TOP, -HV - 0.35], [0, TOP, HV + 0.35], 0.07, BARK)
       break
@@ -67,7 +70,7 @@ export function housePart(o: Parts, b: Built, h: Home) {
         else if (flat(of)) for (let i = 0; i < 5; i++) o.board(0.165, 1.5, 0.032, [0.09 + i * 0.175, 0.78, 0], LIGHT)
         else for (let i = 0; i < 15; i++) o.branch(0.024, 1.5, [0.05 + i * 0.058, 0.03, 0], BARK)
         })
-        for (const y of [0.3, 1.25]) o.plain(new THREE.TorusGeometry(0.05, 0.011, 5, 12), 0xb59a6c, [0, y, -0.02], [H, 0, 0])
+        { const tie = tieOf(b); if (tie !== null) for (const y of [0.3, 1.25]) o.lash([0, y, -0.02], [0, 1, 0], [1, 0, 0], 0.03, 0.03, tie, 3) }
       })
       break
     }
@@ -102,27 +105,32 @@ function wall(o: Parts, b: Built, h: Home, low: (u: number, v: number) => number
   else {
     each((l, y, tall) => { const n = Math.round(l / 0.3); for (let i = 0; i <= n; i++) o.branch(0.024, tall, [-l / 2 + (i * l) / n, y, 0], BARK) })
     if (of === 'bark') each((l, y, tall) => { const n = Math.ceil(l / 0.4); for (let j = 0; j < 4; j++) for (let i = 0; i < n; i++) o.bark(l / n + 0.08, tall / 4 + 0.1, [-l / 2 + (i + 0.5) * (l / n), y + (j + 0.5) * (tall / 4), 0.03 + 0.012 * ((i + j) % 2)], [-0.03, 0, 0]) })
-    else each((l, y, tall) => { const step = covered ? 0.12 : 0.058, n = Math.floor(tall / step); for (let i = 0; i < n; i++) o.woven(l + 0.06, of === 'vine' || of === 'reed' ? 0.012 : 0.017, i % 2 ? 1 : -1, [0, y + 0.04 + i * step, 0], of === 'reed' ? [1.9, 1.7, 1.05] : of === 'vine' ? [0.8, 0.9, 0.5] : i % 3 ? BARK : DARK) })
+    else each((l, y, tall) => { const step = covered ? 0.12 : 0.058, n = Math.floor(tall / step); for (let i = 0; i < n; i++) if (covered || i % 4 < 2 || (i + 2) * step > tall * much) /* behind the clay nobody sees them all */ o.woven(l + 0.06, of === 'vine' || of === 'reed' ? 0.012 : 0.017, i % 2 ? 1 : -1, [0, y + 0.04 + i * step, 0], of === 'reed' ? [1.9, 1.7, 1.05] : of === 'vine' ? [0.8, 0.9, 0.5] : i % 3 ? BARK : DARK) })
   }
   })
-  if (much > 0) { // clay from the ground up, in fields, so that one sees how far it is
+  if (much > 0) o.still(() => { // clay from the ground up, in fields, so that one sees how far it is. Where it ends, its edge is as his paws left it
     const rows = 9, up = Math.max(1, Math.round(rows * Math.min(1, much)))
-    for (let j = 0; j < up; j++) each((l, y, tall) => { const n = Math.max(1, Math.round((l / L) * 9)); for (let i = 0; i < n; i++) plaster(o, l / n + 0.02, tall / rows + 0.02, [-l / 2 + (i + 0.5) * (l / n), y + (j + 0.5) * (tall / rows), 0], of === 'log' || of === 'pole' ? 0.13 : 0.1) })
-  }
+    for (let j = 0; j < up; j++) each((l, y, tall) => { const n = Math.max(1, Math.round((l / L) * 9)); for (let i = 0; i < n; i++) plaster(o, l / n + 0.004, tall / rows + 0.004, [-l / 2 + (i + 0.5) * (l / n), y + (j + 0.5) * (tall / rows), 0], of === 'log' || of === 'pole' ? 0.13 : 0.1, j === up - 1 && up < rows) })
+  })
   if (side === 'front') o.pole([-1.02, 1.55, HV], [0.02, 1.55, HV], 0.05, BARK)
 }
-/** A field of clay, not quite flat. */
-function plaster(o: Parts, w: number, h: number, p: V3, thick: number) {
-  const g = new THREE.BoxGeometry(w, h, thick, 2, 2, 1), a = g.attributes.position!, uv = g.attributes.uv!, s = o.base.elements[12]! * 3 + p[0]
-  for (let i = 0; i < a.count; i++) { const x = a.getX(i) + p[0], y = a.getY(i) + p[1], side = Math.abs(g.attributes.normal!.getZ(i)) > 0.5; a.setZ(i, a.getZ(i) + Math.sign(a.getZ(i)) * 0.012 * Math.sin(x * 5 + s) * Math.sin(y * 6)); if (side) uv.setXY(i, x * 0.7, y * 0.7) }
-  o.put('stone', g, CLAY, p, [0, 0, 0], false, 0.05)
+/** A field of clay, with the flat marks of paws. open: nothing is over it yet, so its upper edge is thin and goes up and down. */
+function plaster(o: Parts, w: number, h: number, p: V3, thick: number, open: boolean) {
+  const g = new THREE.BoxGeometry(w, h, thick, 5, 3, 1), a = g.attributes.position!, uv = g.attributes.uv!, N = g.attributes.normal!, s = o.base.elements[12]! * 3 + o.base.elements[14]!, own: V3[] = []
+  for (let i = 0; i < a.count; i++) {
+    const x = a.getX(i) + p[0], y = a.getY(i) + p[1], z = a.getZ(i), flat = Math.abs(N.getZ(i)) > 0.5, top = open && a.getY(i) > h * 0.49, mark = Math.sin(x * 9 + s + 1.7 * Math.sin(y * 7)) * Math.sin(y * 13 + 1.3 * Math.sin(x * 6 + s))
+    if (top) a.setY(i, a.getY(i) - h * (0.42 + 0.3 * Math.sin(x * 7 + s) + 0.22 * Math.sin(x * 17 + s * 2)))
+    const dry = open ? 1 - 0.32 * Math.max(0, a.getY(i) / h + 0.5) : 1; a.setZ(i, (z + Math.sign(z) * 0.011 * mark) * (top ? 0.62 : 1)); own.push([1, 1, 1].map((k, j) => k * (0.93 + 0.1 * mark) * (dry - (1 - dry) * 0.2 * j)) as V3)
+    if (flat) uv.setXY(i, x * 0.7, y * 0.7)
+  }
+  g.computeVertexNormals(); o.put('stone', g, MUD, p, [0, 0, 0], false, 0, i => own[i]!)
 }
 
 /** A shelter of leaning sticks. y 0 is the ground in its middle. */
 export function shelterPart(o: Parts, b: Built, h: Home) {
   const y0 = ground(h.x, h.z), low = (u: number, v: number) => ground(...outOf(h, u, v)) - y0, top = 1.2, of = madeOf(b, b.what === 'frame' ? 'lean' : 'cover')
   if (b.what === 'frame') {
-    for (const s of [-1, 1]) { o.pole([s * 0.95, low(s, 0.35) - 0.2, 0.35], [s * 0.91, top, 0.31], 0.042); o.pole([s * 0.93, top - 0.25, 0.32], [s * 0.93 + 0.14, top + 0.08, 0.32], 0.026) }
+    for (const s of [-1, 1]) { o.pole([s * 0.95, low(s, 0.35) - 0.2, 0.35], [s * 0.93, top - 0.12, 0.3], 0.042); o.pole([s * 0.93, top - 0.17, 0.3], [s * 0.93 + 0.02, top + 0.07, 0.39], 0.027); o.with(() => o.pole([s * 0.93, top - 0.17, 0.3], [s * 0.93 - 0.02, top + 0.05, 0.215], 0.025)) } // the upper end is a fork, and the beam lies in it
     o.pole([-1.12, top - 0.05, 0.3], [1.15, top - 0.02, 0.3], 0.04)
     const thick = of === 'pole' ? 0.045 : 0.026, n = leaning(b)
     for (let i = 0; i < n; i++) { const u = -1 + (i * 2) / (n - 1); o.pole([u + o.rr(-0.03, 0.03), low(u, -1.05) - 0.06, -1.05 + o.rr(-0.06, 0.06)], [u + o.rr(-0.06, 0.06), top + 0.12 + o.rr(-0.03, 0.08), 0.43], thick * o.rr(0.8, 1.2)) }
