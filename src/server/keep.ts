@@ -22,7 +22,7 @@ export function append(file: string, text: string) {
   try {
     const { size } = fstatSync(f), last = Buffer.alloc(1)
     if (size) readSync(f, last, 0, 1, size - 1)
-    add(f, size, (size && last[0] !== 10 ? '\n' : '') + text)
+    add(f, size, (size && last[0] !== 10 ? '\n' : '') + text, !!life) // a share can say only now that it is full
   } finally { closeSync(f) }
 }
 
