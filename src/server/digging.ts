@@ -216,7 +216,7 @@ export class Digging {
     }
     if (!best || most < LEAST) return why || 'The ground here does not let itself be dug.'
     const j = best as Job, { n: can } = this.#work(j, how === 'lay' ? (j.r ? 1e4 : n) : 1e5, true)
-    if (can < (small ? 6 : 3)) return how === 'close' ? 'There is no hole here that you dug.' : how === 'flat' ? 'The ground is flat here already.' : how === 'lay' ? 'Something lies on all of the ground here already.' : how === 'path' ? 'The ground is bare here already, and your feet find the way.' : 'The earth slides back as soon as you take it away.'
+    if (can < (small ? 6 : 3)) return how === 'close' ? (s.built.some(b => b.what === 'cold pit' && !b.held && Math.hypot(b.x - j.x, b.z - j.z) < 2.5) ? 'The lid of the cold pit lies on the hole.' : 'There is no hole here that you dug.') : how === 'flat' ? 'The ground is flat here already.' : how === 'lay' ? 'Something lies on all of the ground here already.' : how === 'path' ? 'The ground is bare here already, and your feet find the way.' : 'The earth slides back as soon as you take it away.'
     if (how === 'dam') { // the water shall not stand in what he built
       const [ux, uz] = this.#up(j)
       if (s.built.some(b => !b.held && b.what !== 'fish trap' && (b.x - j.x) * ux + (b.z - j.z) * uz > 0 && Math.hypot(b.x - j.x, b.z - j.z) < 12 && ground(b.x, b.z) < WATER + HOLDS + 0.05)) return 'What you built up the stream stands very low. The water would come into it.'

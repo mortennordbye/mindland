@@ -26,7 +26,7 @@ function world(t: TestContext): World {
 /** The state of this moment: the world puts a new one in its place while time goes by. */
 const now = (w: World) => new Proxy({} as State, { get: (_, k) => w.state[k as keyof State], set: (_, k, v) => { (w.state as Record<PropertyKey, unknown>)[k] = v; return true } })
 /** Goes on with a work until it is done. */
-const ends = (t: TestContext, w: World) => { settle(t, w); for (let i = 0; i < 9 && w.state.built.some(b => b.left > 0); i++) { w.making.tries.goOn(); settle(t, w) } }
+const ends = (t: TestContext, w: World) => { const { x, z } = w.state; settle(t, w); for (let i = 0; i < 20 && w.state.built.some(b => b.left > 0); i++) { Object.assign(w.state, { x, z, relieved: w.now() }); w.making.tries.goOn(); settle(t, w) } } // an animal or his belly can end a part of the work, and then he may stand somewhere else
 const one = (n: number, more: Partial<Batch> = {}): Batch => ({ n, old: 0, wet: 0, ...more })
 const built = (what: FormName, at: { x: number; z: number }, more: Partial<Built> = {}): Built => ({ id: 'k', what, name: what, x: at.x, z: at.z, turn: 0, craft: 0.7, at: 0, mix: {}, work: 1, left: 0, wear: 0, ...more })
 const own = (how: Built['how'], parts: Have) => ({ how, mix: { body: { of: Object.keys(parts)[0]!, n: 1, has: 1, need: 1, fit: 0.6, parts } } }) as Partial<Built>
@@ -202,6 +202,13 @@ test('a hole that he dug, with a lid over it, is a cold pit: food in it keeps mu
   settle(t, g); g.making.tries.attempt({ action: 'dig', things: [], idea: 'a pit' }); dig(t, g); rested()
   const hole = g.making.tries.digging!.hole()!; assert(hole.deep > 0.28, `${hole.deep}`)
   s.heaps = []; s.carry = { board: one(4) }
+  // Other work beside or in the open hole stays what it is, and a lid in other words is one.
+  const pits = (action: string, things: string[], on: string | undefined, idea: string) => {
+    Object.assign(s, { x, z, carry: {}, built: [], heaps: [], activity: { kind: 'idle' } }); heap(g, { board: 4, stick: 12, pole: 1, vine: 4 }); g.making.tries.attempt({ action, things, on, idea }); return s.built.some(b => b.what === 'cold pit')
+  }
+  for (const [action, things, on, idea] of [['tie', ['4 boards', '2 vines'], undefined, 'a box with a lid'], ['lean', ['12 sticks', '1 pole', '2 vines'], 'over the hole', 'a shelter with a roof over the hole'], ['stack', ['12 sticks'], 'in the hole', 'store the sticks there'], ['stack', ['4 boards'], 'near the hole', 'keep the boards dry'], ['stack', ['12 sticks'], 'hole', 'fill the hole up']] as const) assert(!pits(action, [...things], on, idea), idea)
+  for (const [on, idea] of [['hole', 'a lid of boards'], [undefined, 'a roof for the pit'], ['over the hole', ''], [undefined, 'a cover for my hole'], ['hole', 'a cellar for food']] as const) assert(pits('stack', ['4 boards'], on, idea), idea)
+  Object.assign(s, { x, z, carry: { board: one(4) }, heaps: [], built: [], activity: { kind: 'idle' } })
   g.making.tries.attempt(lid); ends(t, g)
   const pit = s.built.find(b => b.what === 'cold pit')!; assert(pit && pit.left === 0); assert.deepEqual([pit.x, pit.z], [hole.x, hole.z]); assert.equal(homesOf(s.built).length, 0)
   s.carry = { fish: one(3) }; s.heaps = []; assert.match(g.making.tries.layDown('fish', 'pit'), /^3 fish lie in the cold pit now\.$/)
@@ -224,6 +231,50 @@ test('a storehouse on posts keeps much, dry and out of reach, and it is no home'
   assert.deepEqual(homesOf(s.built).map(h => h.id), was); assert.equal(homesOf(s.built)[0]!.id, home.id)
   assert.deepEqual([b.mix.posts!.of, b.mix.floor!.of, b.mix.sides!.of, b.mix.cover!.of], ['pole', 'board', 'stick', 'reed'])
   s.heaps = []; s.carry = { 'dried fish': one(5), nuts: one(6) }; go(t, w, 'storehouse'); const laid = w.making.tries.layDown('', 'storehouse'); assert(s.heaps.length, laid); assert.deepEqual(names(holds(w, b)), { 'dried fish': 5, nuts: 6 })
+  s.carry = { stick: one(4) }; assert.match(tried(w, 'stack', ['4 sticks'], { on: 'storehouse', idea: 'keep them dry' })!, /in the storehouse/); assert.equal(holds(w, b).stick?.n, 4); delete holds(w, b).stick
   const p = placeAt(s.built, s.heaps[0]!); assert(p.high === 1 && p.closed === 1 && p.dry === 1 && !reaches('mouse', p) && !reaches('fox', p)); assert(roomIn(b) > 45, 'more than a box')
   assert.match(w.lookAt('storehouse'), /In it lie .*dried fish/); assert.deepEqual(belongings(w.state, w.now()).store.map(o => o.note), ['in the storehouse, hard and dry', 'in the storehouse, fresh'])
+})
+
+test('beside the rack is the ground there, and a second rack is a new one', t => {
+  const w = world(t), s = now(w), [x, z] = [X, Z]
+  const go1 = (action: string, things: string[], on: string | undefined, idea: string) => {
+    Object.assign(s, { x, z, carry: {}, activity: { kind: 'idle' } }); s.built = [built('drying rack', { x: x + 1.2, z }, { id: 'r' })]; s.heaps = []; heap(w, { grass: 12, stick: 12, pole: 2, vine: 4, leaves: 12, stone: 6, reed: 4 })
+    const says = tried(w, action, things, { on, idea }); return { says, hung: Object.keys(holds(w, s.built[0]!)).length > 0, made: s.built.slice(1).map(b => b.what) }
+  }
+  for (const [action, things, on, idea] of [['spread', ['12 grass'], 'beside the rack', 'a bed to sleep on'], ['lean', ['10 sticks', '1 pole', '2 vines'], 'near the drying rack', 'a shelter'], ['spread', ['12 leaves'], 'next to the drying rack', 'a bed'], ['stack', ['10 sticks'], 'beside the drying rack', 'a wood pile'], ['spread', ['12 grass'], undefined, 'a bed of grass beside the rack']] as const) {
+    const o = go1(action, [...things], on, idea); assert(!o.hung && !/rack|hang/.test(o.says), `${action} ${on} ${idea}: ${o.says}`)
+  }
+  const two = go1('tie', ['6 sticks', '2 vines'], 'rack', 'a second rack'); assert.deepEqual(two.made, ['drying rack'], two.says)
+  for (const on of ['rack', 'on the drying rack']) { const o = go1('hang', ['3 grass'], on, ''); assert(o.hung, o.says) }
+})
+
+test('he hangs up his basket: what his paws do not hold falls, and he reads it', t => {
+  const w = world(t), s = now(w); s.built = [built('drying rack', { x: X + 1, z: Z }, { id: 'r' })]
+  s.carry = { basket: one(1), log: one(3), nuts: one(9) }; const says = tried(w, 'hang', ['basket'], { on: 'the rack' })
+  assert.match(says, /basket hangs on the drying rack now.*Your paws do not hold the rest/); assert(w.making.tries.load <= w.making.tries.room + 1e-6)
+  const all = (k: string) => [s.carry, ...s.heaps.map(h => h.has)].reduce((n, g) => n + (g[k]?.n ?? 0), 0); assert.deepEqual([all('basket'), all('log'), all('nuts')], [1, 3, 9])
+})
+
+test('he hangs up a basket that stands there with things in it: they lie on the ground, and a new basket there is empty', t => {
+  const w = world(t), s = now(w); s.built = [built('drying rack', { x: X + 1, z: Z }, { id: 'r' })]
+  s.heaps = [{ id: 'h9', x: X, z: Z + 0.5, into: 'basket', has: { basket: one(1), nuts: one(6) } }]
+  assert.match(tried(w, 'hang', ['basket'], { on: 'the rack' }), /What was in the basket lies on the ground now\./)
+  assert.equal(s.heaps.find(h => h.id === 'h9')?.into, undefined); assert.equal(s.heaps.find(h => h.id === 'h9')?.has.nuts?.n, 6)
+})
+
+test('old food on the rack smells old, and wet food there is not dry', t => {
+  const w = world(t), s = now(w), b = built('drying rack', { x: X + 1, z: Z }, { id: 'r' }); s.built = [b]
+  const looks = (has: Goods) => { s.heaps = [{ id: 'h1', x: b.x, z: b.z, in: 'r', has }]; return w.lookAt('drying rack') }
+  assert.match(looks({ fish: one(2, { old: 0.9 }) }), /2 fish \(they smell old\)/); assert.match(looks({ fish: one(2, { old: 0.9, wet: 0.8 }) }), /\(wet, and they smell old\)/)
+  assert.match(looks({ fish: one(2) }), /still fresh/)
+  assert.doesNotMatch(looks({ 'dried mushrooms': one(4, { wet: 0.8 }) }), /hard and dry/); assert.match(looks({ 'dried mushrooms': one(4) }), /hard and dry/)
+})
+
+test('knots, a ladder and a rope over the roof are work on his shelter, and no line for his things', t => {
+  const w = world(t), s = now(w); shelter(w); const { x, z, built: was } = s
+  const line = (action: string, idea: string) => { Object.assign(s, { x, z, built: was, heaps: [], carry: {}, activity: { kind: 'idle' } }); heap(w, { vine: 3 }); tried(w, action, ['3 vines'], { idea }); return s.built.some(b => b.what === 'line') }
+  for (const idea of ['a line of knots along the ridge so the roof stays', 'run a rope across the roof so the leaves do not fly away', 'a rope ladder from the roof', 'wrap the poles from top to bottom along the line where they meet', 'so it can stand in the wind when it dries']) assert(!line('tie', idea), idea)
+  assert(!line('hang', 'so that they hang over the open side'))
+  for (const idea of ['a line under the roof to hang food', 'a line under the roof where my food stays dry', 'a drying line']) assert(line('tie', idea), idea)
 })

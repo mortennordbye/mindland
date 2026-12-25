@@ -127,7 +127,7 @@ export class Trying {
     })
     this.#wood = new Woodwork({ body, have: () => this.have(), do: (act, hours, then) => this.#do(act, hours, then), fail: (act, says, hours) => this.#fail(act, says, {}, hours), gets: got => this.#gets(got), left: tree => Math.floor(this.branches(tree, ' dead') / 2), took: tree => this.#cutAt(tree, ' dead', 2) })
     this.stores = new Stores({
-      over: () => this.load > this.room + 1e-6, hole: () => this.digging?.hole(), body, have: () => this.have(), heaps: () => this.heaps(), spill: () => this.#spill(), thing: (name, ok) => this.#thing(name, ok), do: (act, hours, then) => this.#do(act, hours, then), fail: (act, says) => this.#fail(act, says, {}, 0.1),
+      over: () => this.load > this.room + 1e-6, hole: () => this.digging?.hole(), body, have: () => this.have(), heaps: () => this.heaps(), spill: () => this.#spill(), down: (what, on, n) => this.layDown(what, on, n), thing: (name, ok) => this.#thing(name, ok), do: (act, hours, then) => this.#do(act, hours, then), fail: (act, says) => this.#fail(act, says, {}, 0.1),
       build: (what, act, have, idea) => this.#build(what, act, have, '', idea), learn: (act, of) => this.#learn('dried', act, [of]),
     })
     this.clothes = new Clothes({
@@ -183,7 +183,7 @@ export class Trying {
   }
   #lay(what: string, n: number, old = 0, wet = 0, air = 0, into?: Heap) {
     const s = this.#s, h = into ?? s.heaps.filter(o => !o.in && !vesselOf(o) && this.#near(o) < 1.6 && !s.built.some(b => !b.held && onBed([o], b).length)).sort((a, b) => this.#near(a) - this.#near(b))[0]
-    if (h && s.heaps.some(o => o.id === h.id)) { s.heaps = s.heaps.map(o => (o.id === h.id ? { ...o, has: put(o.has, what, n, old, wet, air) } : o)); return }
+    if (h && s.heaps.some(o => o.id === h.id)) { s.heaps = s.heaps.map(o => { if (o.id !== h.id) return o; const { into: held, ...rest } = o; return { ...(held && o.has[held] ? o : rest), has: put(o.has, what, n, old, wet, air) } }); return } // a basket that is gone holds nothing, also when a new one comes there
     const a = s.heading + 0.5, x = s.x + Math.sin(a) * 0.6, z = s.z + Math.cos(a) * 0.6
     s.heaps = [...s.heaps, h ? { ...h, has: put({}, what, n, old, wet, air) } : { id: `h${++s.made}`, x, z, has: put({}, what, n, old, wet, air) }]
   }
