@@ -120,7 +120,7 @@ test('he weaves a second trap further along, and it lies at another spot. At the
   // The first one is gone, and he makes a new one there.
   put(w, bank.stand); w.making.tries.takeApart('fish trap'); settle(t, w); assert.equal(traps().length, 1)
   const again = weave(); assert.match(again, / Your old fish trap lay just here\.$/); assert.doesNotMatch(again, NEVER); settle(t, w)
-  assert.doesNotMatch(weave(), /old/, 'the same work goes on')
+  const on = weave(); assert.doesNotMatch(on, /\bold\b/, on)
 })
 
 test('old spots are few, end after some time, and another kind does not count', t => {
