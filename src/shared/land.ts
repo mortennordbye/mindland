@@ -268,10 +268,12 @@ const first = new WeakMap<Terrain, Ways>()
 /** The same without the places with a story. The landmarks of the land ask here, so that none of them moves for such a place. */
 export const blockedByLand = (x: number, z: number): boolean => { const t = terrain(); let w = first.get(t); if (!w) first.set(t, w = new Ways(t, false)); return w.blocked(x, z) }
 
-/** The land with other rules near some spots: only the cells there are looked at again. */
-export function landWith(at: (x: number, z: number) => boolean, spots: { x: number; z: number; r: number }[], base: Grid = land()): Grid {
+/** Pieces with things in them, for each piece of the land under them. With one thing more in one piece, the others are still the same. */
+const same = new WeakMap<Nav, Map<string, Nav>>()
+/** The land with other rules near some spots: only the cells there are looked at again. what: all that the rules in a piece come from, when another grid with the same text there is the same there. */
+export function landWith(at: (x: number, z: number) => boolean, spots: { x: number; z: number; r: number }[], base: Grid = land(), what?: (i: number, j: number) => string): Grid {
   const mine = new Map<string, typeof spots>(), navs = new Map<string, Nav>(), doors = new Map<string, Door[]>()
-  for (const s of spots) for (let j = Math.floor((s.z - s.r) / PIECE); j <= Math.floor((s.z + s.r) / PIECE); j++) for (let i = Math.floor((s.x - s.r) / PIECE); i <= Math.floor((s.x + s.r) / PIECE); i++) mine.set(`${i},${j}`, [...(mine.get(`${i},${j}`) ?? []), s])
+  for (const s of spots) for (let j = Math.floor((s.z - s.r) / PIECE); j <= Math.floor((s.z + s.r) / PIECE); j++) for (let i = Math.floor((s.x - s.r) / PIECE); i <= Math.floor((s.x + s.r) / PIECE); i++) { const key = `${i},${j}`, all = mine.get(key); if (all) all.push(s); else mine.set(key, [s]) }
   const g: Grid = {
     blocked: at,
     ready: (i, j, doors) => base.ready(i, j, doors),
@@ -280,9 +282,12 @@ export function landWith(at: (x: number, z: number) => boolean, spots: { x: numb
       if (!near) return base.nav(i, j)
       let n = navs.get(key)
       if (!n) {
-        const free = base.nav(i, j).part.map(p => (p ? 1 : 0))
+        const bare = base.nav(i, j), text = what?.(i, j), had = same.get(bare) ?? new Map<string, Nav>()
+        if (text !== undefined && (n = had.get(text))) { navs.set(key, n); return n }
+        const free = bare.part.map(p => (p ? 1 : 0))
         for (const s of near) for (let b = Math.max(0, Math.floor((s.z - s.r) / CELL) - j * S); b <= Math.min(S - 1, Math.ceil((s.z + s.r) / CELL) - j * S); b++) for (let a = Math.max(0, Math.floor((s.x - s.r) / CELL) - i * S); a <= Math.min(S - 1, Math.ceil((s.x + s.r) / CELL) - i * S); a++) free[b * S + a] = at((i * S + a) * CELL, (j * S + b) * CELL) ? 0 : 1
         navs.set(key, n = navOf(free))
+        if (text !== undefined) { if (had.size >= 6) had.delete(had.keys().next().value!); had.set(text, n); same.set(bare, had) }
       }
       return n
     },

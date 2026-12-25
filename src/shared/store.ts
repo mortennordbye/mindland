@@ -3,7 +3,7 @@
  * They decide how fast the food in it gets old (state.ts) and which animal can come to it (beasts.ts). No other file has a list of such places. Pure functions, for the world and the windows.
  */
 import { stuff } from './craft.ts'
-import { design, exposure, homesOf, roofed, vesselOf, within, type Batch, type Built, type DesignName, type Goods, type Heap, type Home } from './made.ts'
+import { builtBy, design, exposure, homesOf, roofed, vesselOf, within, type Batch, type Built, type DesignName, type Goods, type Heap, type Home } from './made.ts'
 import { does, isOwn, partsIn } from './own.ts'
 
 /** rain: how much of the rain comes to it, so dry is the rest of it. */
@@ -40,7 +40,7 @@ export const roofOver = (built: Built[], p: { x: number; z: number }, d = 0): Ho
 const SAFE: Place = { dry: 1, cool: 0, high: 0, closed: 1, rain: 0 }
 /** The four qualities of the place where a heap is. What was in a thing that is gone lies on the open ground. */
 export function placeAt(built: Built[], h: Pick<Heap, 'x' | 'z' | 'in' | 'into'> & Partial<Heap>): Place {
-  const b = h.in ? built.find(b => b.id === h.in) : undefined, k = b && keeper(b)
+  const b = builtBy(built, h.in || undefined), k = b && keeper(b)
   if (!b) { const closed = VESSELS[vesselOf(h) ?? '']?.closed ?? 0, rain = exposure(built, h.x, h.z).rain * (1 - closed); return { dry: 1 - rain, cool: 0, high: 0, closed, rain } }
   if (!k) return SAFE
   const closed = k.closed ?? 0, rain = closed >= 1 ? 0 : exposure(built, b.x, b.z).rain * (1 - closed)
