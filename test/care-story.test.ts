@@ -297,3 +297,7 @@ test('a routine that he wished before the thing was done, or for a thing that he
   l.s().built = l.s().built.filter(o => o.id !== b.id); l.ties().ended(b.id); await mornings(l, 1); assert.equal(meant(), undefined)
   const other = trap(l, 1); assert.notEqual(other.id, b.id); await mornings(l, 1); assert.equal(meant()?.tie, other.id); assert.equal(meant()!.meant, wish().id)
 })
+
+test('with the pace the cache lives for an hour, because his rests can be longer than five minutes', async t => {
+  for (const [grow, ttl] of [[['drive', 'needs'], undefined], [['drive', 'needs', 'pace'], '1h']] as const) { const l = life(t, { grow: [...grow] }); fed(l, 80); await l.think(); const p = l.sent[0]!; assert.deepEqual([p.cache_control?.ttl, (p.system as Anthropic.TextBlockParam[])[0]!.cache_control?.ttl], [ttl, ttl]) }
+})

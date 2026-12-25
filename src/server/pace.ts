@@ -17,7 +17,7 @@ export const NO_TIME = 5_000 // an act that took less than this took no time
  * Under the line the rest follows what happened. Over it he waits until the line is where the money is, but not longer than the money that is left asks for, and never longer than HELD: a day of such rests costs that part of the limit.
  */
 export const FIRST = 0.05, REST = 0.6, CAREFUL = 0.8, HELD = 0.2
-export const THOUGHT = 0.0012, DREAM = 0.025 // dollars: a dear thought, and what the line leaves free for a dream just before midnight (a tenth of the limit at most)
+export const THOUGHT = 0.0012, DREAM = 0.025 // dollars: a dear thought (the usual one of 12,500 tokens costs half of it with the cache of an hour, see mind.ts, and the first one after a night twice as much), and what the line leaves free for a dream just before midnight (a tenth of the limit at most)
 /** For each act that is left in a chain that stopped. */
 export const STOPPED = 'You did not do it. Something came between.'
 

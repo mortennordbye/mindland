@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import type Anthropic from '@anthropic-ai/sdk'
-import { dayIn, Purse } from '../src/server/cost.ts'
+import { dayIn, priceOf, Purse } from '../src/server/cost.ts'
 import { Journal } from '../src/server/journal.ts'
 import { Memory } from '../src/server/memory.ts'
 import { Mind } from '../src/server/mind.ts'
@@ -107,12 +107,28 @@ test('pace: the day of the purse', () => {
 })
 
 type Kind = 'quiet' | 'busy' | 'restless'
-type Sim = { kind?: Kind; usd?: number; limit?: number; dream?: number; from?: string; days?: number; watched?: (hour: number) => boolean; voices?: (hour: number) => number; clock?: (t: number) => number }
+/** How long the cache keeps a request: all of it for five minutes, all for an hour, or the tools and the first text for an hour and the conversation for five minutes. */
+type Keep = 'five' | 'hour' | 'both'
+type Sim = { kind?: Kind; usd?: number; keep?: Keep; limit?: number; dream?: number; from?: string; days?: number; watched?: (hour: number) => boolean; voices?: (hour: number) => number; clock?: (t: number) => number }
 const HOURS = new Map<number, { day: string; gone: number }>()
 /** dayIn() and dayGone(), asked once for each hour: the test asks each second. */
 const oslo = (t: number) => { const h = Math.floor(t / 3_600_000), k = HOURS.get(h) ?? { day: dayIn(h * 3_600_000), gone: dayGone(h * 3_600_000) }; HOURS.set(h, k); return { day: k.day, gone: k.gone + (t - h * 3_600_000) / 86_400_000 } }
+const BASE = 6500, FIRST_LOOK = 3000, MORE = 650, OUT = 450, FULL = 6000 // tokens: the tools and the first text, the first look, what one thought adds, his answer, and what a conversation holds before it starts again. In the middle a request has 12,500, as in his real life
+/** What each thought costs with the true prices of the cache. An entry lives so long from the start of the request that wrote or read it last. at: the start of this one. */
+function bill(keep: Keep): (at: number) => number {
+  let talk = 0, base = -Infinity, all = -Infinity
+  const ttl = (hour: boolean) => (hour ? 3_600_000 : 300_000), hourBase = keep !== 'five', hourAll = keep === 'hour'
+  return at => {
+    const first = !talk || talk > FIRST_LOOK + FULL
+    if (first) { talk = FIRST_LOOK; all = -Infinity }
+    const hit = at - all < ttl(hourAll) ? BASE + talk - MORE : at - base < ttl(hourBase) ? BASE : 0, wrote = BASE + talk - hit, inBase = hourBase && !hit ? BASE : 0, hour = hourAll ? wrote : inBase
+    base = all = at; talk += MORE
+    return priceOf('claude-haiku-5-5', { input_tokens: 0, cache_read_input_tokens: hit, cache_creation_input_tokens: wrote, cache_creation: { ephemeral_1h_input_tokens: hour, ephemeral_5m_input_tokens: wrote - hour }, output_tokens: OUT } as Anthropic.Usage)
+  }
+}
 /** Days outside with the true rules and no mind. His nights cost a dream each. watched, voices: by the hour in Oslo, and voices is how many in an hour. An answer takes 5 seconds. */
-function live({ kind = 'busy', usd = 0.0007, limit = 1, dream = 0.02, from = '2027-01-09T23:00Z', days = 1, watched = () => false, voices = () => 0, clock = t => t }: Sim) {
+function live({ kind = 'busy', usd: flat = 0.0007, keep, limit = 1, dream = 0.02, from = '2027-01-09T23:00Z', days = 1, watched = () => false, voices = () => 0, clock = t => t }: Sim) {
+  const costs = keep && bill(keep); let usd = flat
   let seed = 7; const chance = () => (seed = (seed * 16807) % 2147483647) / 2147483647
   const start = Date.parse(from), end = start + days * 24 * 3_600_000, paid = new Map<string, number>()
   let t = start, thoughts = 0, answers = 0, unheard = 0, longest = 0, waited = 0, next = start, l: Last | undefined, slept = -1, still = 0
@@ -127,6 +143,7 @@ function live({ kind = 'busy', usd = 0.0007, limit = 1, dream = 0.02, from = '20
     if (l && l.at > now) l.at = now // the clock was put back
     const gap = gapAfter(l, { today: today(), limit }, oslo(l?.at ?? now).gone, { ...RESTS, watched: watched(hour) })
     if (l && l.at + gap > now) continue
+    if (costs) usd = costs(t)
     pay(usd); thoughts++; waited = 0
     const x = chance(), took = kind === 'restless' ? 0 : kind === 'quiet' ? (x < 0.3 ? 60_000 : -1) : x < 0.45 ? 0 : x < 0.85 ? 20_000 + chance() * 60_000 : 300_000, fresh = kind !== 'quiet' || took > 0 || chance() < 0.2
     still = fresh ? 0 : still + 1; next = t + 5000 + Math.max(0, took)
@@ -143,6 +160,15 @@ test('pace: a whole day without visitors stays under its part of the limit, by o
     if (limit === 1) assert(r.longest < 10, `he does not stand still: ${what}`)
   }
   for (const usd of [0.002, 0.003]) { const r = live({ usd, kind: 'restless', days: 2 }); assert(r.most < CAREFUL, `dearer than we know: ${JSON.stringify(r)}`) }
+})
+
+test('pace: with the true prices of the cache a rest of more than five minutes does not make the next thought dear', () => {
+  for (const limit of [1, 0.5, 0.3, 0.15]) for (const kind of ['quiet', 'busy', 'restless'] as const) {
+    const o = { kind, limit, days: 3, dream: limit / 20 }, each = (r: ReturnType<typeof live>) => (r.cost - 9 * o.dream) / r.thoughts, hour = live({ ...o, keep: 'hour' }), five = live({ ...o, keep: 'five' }), what = `${limit} ${kind}: ${JSON.stringify([hour, five])}`
+    assert(each(hour) < THOUGHT * 0.55, `the usual thought is half of a dear one: ${what}`); assert(hour.most <= REST * limit + 0.0025, what)
+    if (limit === 1) assert(hour.longest < 10, what)
+    if (kind !== 'restless' || limit < 0.5) assert(each(hour) < each(five) * 0.85, `less than with five minutes: ${what}`); else assert(each(hour) < each(five) * 1.2, `he never rests long, and then it costs a little more: ${what}`)
+  }
 })
 
 test('pace: somebody who watches all day leaves money for the visitors of the evening', () => {

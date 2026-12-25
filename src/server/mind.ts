@@ -605,7 +605,8 @@ export class Mind {
     if (first) this.#system = this.system
     const at = this.#at = world.now()
     let next: Anthropic.MessageParam = { role: 'user', content: [...this.#results, ...look.content] }
-    const keep = gap < 240_000 ? { type: 'ephemeral' as const } : { type: 'ephemeral' as const, ttl: '1h' as const }
+    const keep = gap < 240_000 && !grows('pace') ? { type: 'ephemeral' as const } : { type: 'ephemeral' as const, ttl: '1h' as const }
+    // With "pace" a rest can be eight minutes, and longer when the money is short. An entry of five minutes would be gone then, and all of the conversation would be paid for again. One hour costs a little more for what is new. All of one conversation has the same time: an entry of the other kind does not count.
     const body: Anthropic.MessageCreateParamsNonStreaming = {
       model,
       max_tokens: 16_000, // his thinking counts too, and a large drawing is long
