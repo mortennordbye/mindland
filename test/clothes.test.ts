@@ -11,8 +11,9 @@ import { World } from '../src/server/world.ts'
 import { belongings } from '../src/shared/belongings.ts'
 import { felt, step } from '../src/shared/body.ts'
 import { DAY, HOUR, hourOf } from '../src/shared/clock.ts'
-import { covered, laidOver, warmth, wearing } from '../src/shared/clothes.ts'
-import type { Have } from '../src/shared/craft.ts'
+import { CLOTHS } from '../src/shared/cloth-words.ts'
+import { clothIn, covered, exact, laidOver, warmth, wearing } from '../src/shared/clothes.ts'
+import { namesIn, type Have } from '../src/shared/craft.ts'
 import { replay, type Line } from '../src/shared/past.ts'
 import { live, roundAt, type State } from '../src/shared/state.ts'
 import { visible } from '../src/shared/visible.ts'
@@ -170,4 +171,21 @@ test('who looks sees what he wears, now and in the look back', async t => {
   const file = readdirSync(join(dir, 'past')).find(f => /^\d+\.jsonl$/.test(f))!, life = replay(readFileSync(join(dir, 'past', file), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l) as Line<{ state: State }>))
   assert.equal(life[0]!.v.state.wears, undefined); const last = life.at(-1)!.v.state; assert.equal(last.wears?.what, 'cloth cloak')
   assert.deepEqual(belongings({ ...last, wears: { ...last.wears!, wet: 0.7 } }, w.now()).on.map(o => [o.name, o.note]), [['Cloak of cloth', 'he wears it, wet']])
+})
+
+/** Each word of a list, as he says it: "cloaks?" is "cloak" and "cloaks". */
+const wordsOf = (list: string) => list.split('|').flatMap(w => [w.replace(/.\?/g, ''), w.replaceAll('?', '')]).filter((w, i, all) => all.indexOf(w) === i)
+test('under each name that he can make it he can also wear it, look at it and lay it down', t => {
+  for (const [kind, made] of [['blanket', 'woven blanket'], ['cloak', 'woven cloak'], ['pillow', 'pillow']] as const) for (const word of [...wordsOf(CLOTHS[kind]), ...(kind === 'cloak' ? ['wrap'] : [])]) {
+    const has = (k: string) => k === made
+    assert.equal(namesIn(`a ${word}`)[0]?.what, kind === 'pillow' ? 'pillow' : `some ${kind}`, word)
+    for (const said of [word, `my ${word}`, `the woven ${word}`, `2 ${word}`]) assert.equal(clothIn(said, has), made, said)
+    assert.equal(exact(`the two ${word}`, has), `2 ${made}`)
+  }
+  for (const word of ['robe', 'jacket', 'wrap', 'shawl']) {
+    const w = world(t); w.state.carry = { grass: { n: 8, old: 0, wet: 0 } }
+    assert.match(tries(w, 'weave', ['8 bunches of long grass'], { idea: `a ${word} to wear` }), /You have 1 woven cloak/, word); settle(t, w)
+    assert.match(w.lookAt(`my ${word}`), /grass|cloak/i, word)
+    assert.match(make(w, 'wear', { thing: word })!, /hangs from your shoulders/, word); assert.equal(w.state.wears?.what, 'woven cloak'); w.stop(); t.mock.timers.reset()
+  }
 })

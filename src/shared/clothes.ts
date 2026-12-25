@@ -1,4 +1,6 @@
 /** What lies over him or hangs on his body: blankets, cloaks and a pillow. What each one does for his warmth, wet and dry, new and worn. Pure functions, for the world and the windows. */
+import { CLOTHS, WRAP } from './cloth-words.ts'
+import { countIn } from './count.ts'
 import { distanceTo, type Batch, type Built, type Goods } from './made.ts'
 import type { State } from './state.ts'
 
@@ -58,17 +60,17 @@ export function wearing(w: Worn, h: number, rain: number, dries: number): Worn {
 
 // ---- in words
 
-const SAYS: [RegExp, string, 'blanket' | 'cloak' | ''][] = [[/\b(blankets?|quilts?|duvets?)\b/, 'blanket', 'blanket'], [/\b(cloaks?|capes?|coats?|shawls?|ponchos?|mantles?|clothes|clothing|garments?)\b/, 'cloak', 'cloak'], [/\b(pillows?|cushions?)\b/, 'pillow', '']]
+const SAYS = (['blanket', 'cloak', 'pillow'] as const).map(k => [new RegExp(`\\b(${CLOTHS[k]}${k === 'cloak' ? `|${WRAP}|wraps?(?=\\W*$)` : ''})\\b`), k, k === 'pillow' ? '' : k] as const), NEW = new RegExp(`\\bfor (a |the |my )?(new )?(${Object.values(CLOTHS).join('|')})\\b`)
 /** The key of what he names: "my blanket", "the cloak of grass". It means the one that is there. undefined: his words are about something else. */
 export function clothIn(text: string, has: (what: string) => unknown): string | undefined {
   const t = text.toLowerCase(), one = SAYS.find(([r]) => r.test(t))
-  if (!one || /\bfor (a |the |my )?(new )?(blanket|cloak|cape|coat|pillow)/.test(t)) return
+  if (!one || NEW.test(t)) return
   if (!one[2]) return one[1]
   const made = Object.keys(OVER).filter(k => OVER[k]!.kind === one[2]), said = /\bcloth\b|\bthread\b/.test(t) ? `cloth ${one[1]}` : /\b(woven|grass|reeds?|straw)\b/.test(t) ? `woven ${one[1]}` : ''
   return made.find(k => k === said && has(k)) ?? made.reverse().find(has) ?? (said || made.at(-1)!)
 }
 /** The same words with the key in them, so that "2 blankets" is two of what is there. */
-export const exact = (text: string, has: (what: string) => unknown) => { const k = clothIn(text, has), n = /^\s*(\d+|an?|one|two|three)\b/i.exec(text)?.[1]; return k && has(k) ? `${n ? `${n} ` : ''}${k}` : text }
+export const exact = (text: string, has: (what: string) => unknown) => { const k = clothIn(text, has), n = countIn(text); return k && has(k) ? `${n ? `${n} ` : ''}${k}` : text }
 /** Beside the name of a thing: what one sees of it. */
 export const stateOf = (what: string, b: { old: number; wet: number }): string[] => (OVER[what] || what === 'pillow' || what === 'cloth' ? [b.wet > 0.5 ? 'wet' : b.wet > 0.2 ? 'damp' : '', b.old > HOLES ? 'with holes' : ''].filter(Boolean) : [])
 
