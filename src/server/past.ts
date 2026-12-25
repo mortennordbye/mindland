@@ -1,9 +1,10 @@
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { join } from 'node:path'
-import { gunzipSync, gzipSync } from 'node:zlib'
+import { promisify } from 'node:util'
+import { gunzipSync, gzip, gzipSync } from 'node:zlib'
 import { DAY, dayOf, HOUR } from '../shared/clock.ts'
-import { apply, dayStart, diff, indexAt, OFF, replay, stood, thingsOf, tidy, walkedOn, wayOf, type Been, type Break, type DayRecord, type DaySum, type Life, type Line, type Mark, type Moment, type Patch, type Sum } from '../shared/past.ts'
+import { apply, dayStart, diff, indexAt, OFF, replay, stood, thingsOf, tidy, walkedOn, wayOf, type Been, type Break, type DayRecord, type DaySum, type Life, type Line, type Mark, type Moment, type Patch, type Same, type Sum } from '../shared/past.ts'
 import { touches, type Grounds } from '../shared/ground.ts'
 import { live, needs, poseAt, SPEED, type Drawing, type State, type View } from '../shared/state.ts'
 import { older } from './grown.ts'
@@ -23,6 +24,8 @@ type Row = { v: number; d: number; lines: number; marks: Mark[]; off: [number, n
 const FRESH = 3000 // ms: so long the answer for today stays as it is for a window. The page asks again after the same time
 const PACE = { rest: 4, free: 6000, most: 5000 } // the rest after the work is so many times as long, but one who looks at a few days does not feel it: only what is over free counts, and never more than most
 const SHOWN = '.shown', ROOM = 24e6 // the answers for the days that are over, ready on the disk. In no revision and not in the second copy, but a copy of the whole disk has them, so they stay small. Made again after a start: a new program can show less than the old one
+const PART = 10 // ms: after so long the world gets its turn, while a day is read
+const packed = promisify(gzip)
 const EACH = 6 // requests of one address that may wait: a page asks for some things at once
 const NONE: Sum = { bars: {}, low: {}, skills: {}, did: {}, things: {}, made: 0, at: [0, 0], been: {} }
 
@@ -118,6 +121,7 @@ export class Past {
   #owed = { ms: 0, at: 0 } // the rest that the reading still owes to the world
   #queue: Promise<unknown> = Promise.resolve()
   #waiting = 0
+  #gave = 0 // ms that the world had for itself while a day was read
   #asked = new Map<string, number>() // how many requests of each address wait
   #story = new Map<boolean, { day: number; rows: number; till: number; body: Buffer }>()
   #sorry = false
@@ -248,35 +252,38 @@ export class Past {
   get breaks(): Break[] { return [...linesOf<Break>(textOf(breaksFile(this.#data)))] }
 
   #marks(d: number, day = this.lines(d)) { return told(day, dayStart(d), new Set(this.#known)).marks }
-  #record(d: number, own: boolean, old = false): DayRecord<Kept> {
-    const day = this.lines(d), lines: Line<Kept>[] = [], end = d === this.#day ? undefined : dayStart(d + 1), row = this.#rows.get(d)
-    let last: unknown
+  /** All that it needs of the days is taken before the first turn of the world, because his day can grow or end meanwhile. */
+  async #record(d: number, own: boolean, old = false): Promise<DayRecord<Kept>> {
+    const day = this.lines(d), lines: Line<Kept>[] = [], end = d === this.#day ? undefined : dayStart(d + 1), marks = this.#rows.get(d)?.marks ?? this.#marks(d, day), been = this.#before(d), known: Same = new WeakMap()
+    let last: unknown, from = performance.now()
     for (const m of day) {
+      const now = performance.now()
+      if (now - from > PART) { await new Promise(r => setImmediate(r)); this.#gave += (from = performance.now()) - now }
       const w = own ? m.v : this.#outside(m.v), v = old ? older(w as View) as Kept : w
       if (last === undefined) { last = tidy(v); lines.push({ t: m.t, all: last as Kept }); continue }
-      const p = diff(last, v)
+      const p = diff(last, v, known)
       // What changed only inside him is no line for a window, but the world was there.
       if (p) { last = apply(last, p); lines.push({ t: m.t, d: p }) } else if (m.t - lines.at(-1)!.t > OFF / 4) lines.push({ t: m.t, d: {} })
     }
-    const marks = row?.marks ?? this.#marks(d, day)
-    return { d, lines, marks: own ? marks : open(marks), off: stood(day, end), been: this.#before(d) }
+    return { d, lines, marks: own ? marks : open(marks), off: stood(day, end), been }
   }
   /** old: for a page that was open before the windows knew new kinds. */
-  #body(d: number, own: boolean, old: boolean): Buffer {
+  async #body(d: number, own: boolean, old: boolean): Promise<Buffer> {
     const key = `${d} ${own} ${old}`
     if (d === this.#day) {
       const size = statSync(this.#file, { throwIfNoEntry: false })?.size ?? 0
       const had = this.#today.get(key)
       if (had && (had.size === size || (!own && performance.now() < had.till))) return had.body
-      const body = gzipSync(JSON.stringify(this.#record(d, own, old)))
-      this.#today.set(key, { size, till: performance.now() + FRESH, body })
+      const body = await packed(JSON.stringify(await this.#record(d, own, old)))
+      if (d === this.#day) this.#today.set(key, { size, till: performance.now() + FRESH, body }) // else it ended meanwhile, and this is not all of it
       return body
     }
     const had = this.#had(key)
     if (had) return had
-    const b = gzipSync(JSON.stringify(this.#record(d, own, old)))
+    const row = this.#rows.get(d), b = await packed(JSON.stringify(await this.#record(d, own, old)))
+    if (d === this.#day) return b // the clock went back to it meanwhile
     this.#stays(key, b)
-    if (!own && this.#rows.has(d)) this.#show(key, b) // before its row is made, not all of it is known
+    if (!own && row && this.#rows.get(d) === row) this.#show(key, b) // before its row is made, not all of it is known
     return b
   }
   #stays(key: string, b: Buffer) { this.#ready.delete(key); this.#ready.set(key, b); if (this.#ready.size > 24) this.#ready.delete(this.#ready.keys().next().value!) } // the last used ones stay
@@ -344,18 +351,19 @@ export class Past {
     const n = (key: string) => { const v = ask.get(key) ?? ''; return /^\d{1,7}$/.test(v) ? Number(v) : NaN }
     const send = (body: Buffer, keep = false) => { if (!res.destroyed) res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Encoding': 'gzip', 'Cache-Control': keep && !own ? 'max-age=3600' : 'no-store' }).end(body) }
     const many = () => !!who && (this.#asked.get(who) ?? 0) >= EACH, asks = (n: 1 | -1) => { const is = (this.#asked.get(who) ?? 0) + n; if (is) this.#asked.set(who, is); else this.#asked.delete(who) }
-    const json = (f: () => unknown) => {
+    const json = (f: () => unknown) => { // f may give the world a turn now and then
       if (this.#waiting >= 30 || many()) return no(503)
       this.#waiting++; asks(1)
       this.#queue = this.#queue.then(async () => {
-        const start = performance.now()
-        try { if (!res.destroyed) { const b = f(); send(Buffer.isBuffer(b) ? b : gzipSync(JSON.stringify(b)), path === 'day' && n('d') !== this.#day) } } catch (e) {
+        const start = performance.now(), over = path === 'day' && n('d') !== this.#day // asked before the reading: a day that ends meanwhile is not whole
+        this.#gave = 0
+        try { if (!res.destroyed) { const b = await f(); send(Buffer.isBuffer(b) ? b : gzipSync(JSON.stringify(b)), over) } } catch (e) {
           console.error('The past could not be read:', e instanceof Error ? e.message : e)
           if (!res.headersSent) no(500)
         }
         this.#waiting--
         asks(-1)
-        await real.wait(this.#rest(performance.now() - start)) // for the computer, so not in his time
+        await real.wait(this.#rest(performance.now() - start - this.#gave)) // for the computer, so not in his time
       })
     }
     if (path === 'life') return json(() => { const l = this.life(own); return own ? { ...l, marks: [...l.marks, ...dreams()].sort((a, b) => a.at - b.at) } : l })

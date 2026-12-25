@@ -2,7 +2,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { gzipSync } from 'node:zlib'
+import { constants, deflateRawSync, gzipSync } from 'node:zlib'
 import { freshHabits } from '../shared/habits.ts'
 import type { View } from '../shared/state.ts'
 import { visible } from '../shared/visible.ts'
@@ -35,7 +35,14 @@ const nameIn = (req: IncomingMessage) => (req.headers.host ?? '').replace(/:\d+$
 /** The address at which this computer itself reaches the window. */
 export const own = (host: string, port: number | string) => `http://${['0.0.0.0', '::', ''].includes(host) ? '127.0.0.1' : host.includes(':') ? `[${host}]` : host}:${port}`
 
-const STUCK = 2e6 // a phone that went away takes nothing, and its news must not pile up here
+const STUCK = 2e6 // bytes that wait, packed or not. A phone that went away takes nothing, and its news must not pile up here
+/**
+ * The news are packed. Each window reads one gzip stream that never ends: BEGIN once, and then pieces. A piece ends on a whole byte and looks back at nothing before it,
+ * so it is made once for all windows, a new window can begin with any piece, and what came of it can be read at once. Whole gzip files one after the other would not do: Chrome and Safari read only the first.
+ */
+const BEGIN = Buffer.from([0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 255]), piece = (text: string) => deflateRawSync(text, { finishFlush: constants.Z_SYNC_FLUSH })
+const takesPacked = (req: IncomingMessage) => String(req.headers['accept-encoding'] ?? '').split(',').some(e => { const [name, q] = e.toLowerCase().split(';'); return name!.trim() === 'gzip' && !/^\s*q=0(\.0*)?\s*$/.test(q ?? '') })
+const ALIVE = 'event: alive\ndata: 1\n\n', ALIVE_PACKED = piece(ALIVE)
 const LONGEST = 300, LETTER = 1000
 // One address, and all together. A word costs a thought, and he keeps it, so nobody may fill his days or his memory.
 const WORDS: Most = { gap: 1500, ten: 60, day: 500, all: 1000 }, LETTERS: Most = { gap: 60_000, ten: 2, day: 5, all: 20 }
@@ -95,23 +102,25 @@ export function openWindow(world: World, view: () => View, eyes: () => Buffer | 
   const windows = new Map<ServerResponse, string>(), words = new Turns(WORDS), letters = new Turns(LETTERS)
   const late = (res: ServerResponse, ms: number) => void res.writeHead(429, { 'Retry-After': Math.ceil(ms / 1000) }).end()
   const old = new Set<ServerResponse>() // pages from before the new kinds
+  const packs = new Set<ServerResponse>() // they read packed news
   /** The ground is large and does not often change, so each window gets it when it opens, and then only when it is another one than the one that this window has. */
   const has = new Map<ServerResponse, View['ground']>()
   const same = (a: NonNullable<View['ground']>, b: View['ground']) => a === b || (!!b && a.today === b.today && Object.keys(a.areas).length === Object.keys(b.areas).length && Object.entries(a.areas).every(([k, o]) => b.areas[k] === o) && JSON.stringify(a.pools) === JSON.stringify(b.pools))
   const all = (v: View, was: boolean) => `data: ${JSON.stringify({ ...(was ? older(v) : v), words: { waiting: world.state.unheard.map(u => u.at), reached: world.reached }, build, place: placeOf(world.state) })}\n\n`
   world.on('change', () => {
     if (!windows.size) return
-    const v = outside(view()), { ground: g, ...rest } = v, made = new Map<string, string>(), known = new Map<View['ground'], boolean>()
+    const v = outside(view()), { ground: g, ...rest } = v, made = new Map<string, string | Buffer>(), known = new Map<View['ground'], boolean>()
     for (const w of windows.keys()) {
       if (w.writableLength > STUCK) { w.destroy(); continue }
       const had = has.get(w), was = old.has(w)
       if (g && !known.has(had)) known.set(had, same(g, had))
-      const less = !!g && known.get(had)!, key = `${less} ${was}`
+      const less = !!g && known.get(had)!, key = `${less} ${was}`, small = `${key} packed`
       if (!made.has(key)) made.set(key, all(less ? rest as View : v, was))
-      has.set(w, g); w.write(made.get(key)!)
+      if (packs.has(w) && !made.has(small)) made.set(small, piece(made.get(key) as string))
+      has.set(w, g); w.write(made.get(packs.has(w) ? small : key)!)
     }
   })
-  setInterval(() => { for (const w of windows.keys()) w.write('event: alive\ndata: 1\n\n') }, 25000).unref()
+  setInterval(() => { for (const w of windows.keys()) w.write(packs.has(w) ? ALIVE_PACKED : ALIVE) }, 25000).unref()
 
   // One strange request must never stop his world.
   const open = (own: boolean) => createServer(SLOW, (req, res) => {
@@ -183,13 +192,14 @@ export function openWindow(world: World, view: () => View, eyes: () => Buffer | 
     }
     if (path === '/news' && req.method === 'GET') {
       if (windows.size >= WINDOWS || [...windows.values()].filter(w => w === who).length >= WINDOWS_EACH) return void res.writeHead(503, { 'Retry-After': '60' }).end()
-      res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' })
-      windows.set(res, who)
+      const small = takesPacked(req)
+      res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store, no-transform', 'X-Accel-Buffering': 'no', ...(small && { 'Content-Encoding': 'gzip' }) }) // a proxy that packs the news again would hold them back
+      windows.set(res, who); if (small) packs.add(res)
       const was = !/[?&]kinds\b/.test(req.url ?? ''); if (was) old.add(res)
       world.watch(true)
       const v = outside(view())
-      has.set(res, v.ground); res.write(all(v, was))
-      return void res.on('close', () => { windows.delete(res); old.delete(res); has.delete(res); world.watch(windows.size > 0) })
+      has.set(res, v.ground); res.write(small ? Buffer.concat([BEGIN, piece(all(v, was))]) : all(v, was))
+      return void res.on('close', () => { windows.delete(res); packs.delete(res); old.delete(res); has.delete(res); world.watch(windows.size > 0) })
     }
     res.writeHead(404).end()
   }

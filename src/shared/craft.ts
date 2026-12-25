@@ -259,6 +259,8 @@ export const FORMS = {
 export type FormName = keyof typeof FORMS
 export const form = (what: FormName): Form => FORMS[what]
 export const FORM_NAMES = Object.keys(FORMS) as FormName[]
+/** How much ground a thing takes, in square metres, and a part of a home as much as the whole home. So one can say which of some things is the largest. */
+export const groundOf = (t: { what?: unknown }): number => { const f = FORMS[t.what as FormName] as Form | undefined, all = f?.part === 'house' ? FORMS.floor : f?.part === 'shelter' ? FORMS.frame : f; return all ? all.w * all.d : 0 }
 export const STEADY: Partial<Record<FormName, true>> = { frame: true, cover: true, post: true, beams: true, floor: true, wall: true, roof: true, door: true, steps: true }
 
 /** The material in one role of a thing: what it mostly is, how much of the need is there, and how good it is. parts: how many of each material. */

@@ -1,5 +1,7 @@
-import { clockTime, DAY, dayNumber } from '../shared/clock.ts'
-import { apply, dayStart, type Break, type DaySum, type Mark, type Sum, type Thing } from '../shared/past.ts'
+import { clockTime, DAY, dayNumber, HOUR } from '../shared/clock.ts'
+import { sunAt } from '../shared/seasons.ts'
+import { apply, bestTime, dayStart, type Break, type DaySum, type Mark, type Sum, type Thing } from '../shared/past.ts'
+import { groundOf } from '../shared/craft.ts'
 import type { Drawing, State, View } from '../shared/state.ts'
 import type { LandMap } from './map.ts'
 import type { lookBack } from './past.ts'
@@ -7,9 +9,11 @@ import type { places } from './known.ts'
 import { paint } from './words.ts'
 
 type Pt = [number, number]
+/** What a picture is about: where it is, from how far, which side is its front, and since when it stands. */
+export type Aim = { at: Pt; far: number; since: number; turn?: number; id?: string }
 /** This file is a program of its own, and it has no land. So all that needs the land comes from the window. */
-type Given = { map: LandMap; past: ReturnType<typeof lookBack>; own: boolean; name: string; state?: State; cover(on: boolean): void; picture(c: HTMLCanvasElement, v: View, at: Pt): Promise<void>; places: typeof places }
-type Day = { d: number; n: number; sum: Sum; marks: Mark[]; fresh: string[] }
+type Given = { map: LandMap; past: ReturnType<typeof lookBack>; own: boolean; name: string; state?: State; cover(on: boolean): void; picture(c: HTMLCanvasElement, v: View, of: Aim): Promise<void>; places: typeof places }
+type Day = { d: number; n: number; sum: Sum; marks: Mark[]; fresh: string[]; news: Thing[] }
 
 const css = `
 #story { border: 0; outline: 0; padding: 0; margin: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none; background: #1b1a17; color: #ece6da; overflow: hidden auto; font: 15px/1.5 -apple-system, system-ui, sans-serif }
@@ -42,6 +46,22 @@ function middle(things: Thing[]): Pt | null {
   let best: Thing[] = []
   for (const t of things) { const near = things.filter(o => Math.hypot((o.x as number) - (t.x as number), (o.z as number) - (t.z as number)) < 7); if (near.length > best.length) best = near }
   return best.length ? [best.reduce((n, t) => n + (t.x as number), 0) / best.length, best.reduce((n, t) => n + (t.z as number), 0) / best.length] : null
+}
+
+const LIGHT = 6 // degrees of the sun over the land, so that a picture is not dark
+const LEAST = 30, MOST = 160, EDGE = 5 // metres from side to side of the plan, and what is free round the things
+/** What the picture of a day is about: the largest thing that is new, and of two as large the newest. Without one, his home. */
+export function aimOf(news: Thing[], stands: Thing[], home: Pt | undefined, him: Pt): Aim {
+  const time = (t: Thing) => Number(t.at) || 0, done = (t: Thing) => Number(!(Number(t.left) > 0)), spot = (t: Thing): Pt => [t.x as number, t.z as number]
+  const thing = [...news].sort((a, b) => done(b) - done(a) || groundOf(b) - groundOf(a) || time(b) - time(a))[0], t = thing ?? stands.find(t => home && t.site && Math.hypot((t.x as number) - home[0], (t.z as number) - home[1]) < 0.5)
+  return t ? { at: spot(t), far: 3.4 + 1.8 * Math.sqrt(groundOf(t)), since: thing ? time(thing) : 0, ...(typeof t.turn === 'number' && { turn: t.turn }), id: String(t.id) } : { at: home ?? middle(stands) ?? him, far: 10, since: 0 }
+}
+/** Which part of the land the plan shows. It is a square, and the page cuts it to w by h. mid: the middle, as long as all fits. */
+export function planOf(stands: Pt[], mid: Pt, w: number, h: number): { x: number; z: number; across: number } {
+  const wide = Math.min(1, w / h) || 1, high = Math.min(1, h / w) || 1, ends = (i: 0 | 1) => { const l = stands.map(p => p[i]); return [Math.min(...l) - EDGE, Math.max(...l) + EDGE] as const }
+  if (stands.every(p => Math.abs(p[0] - mid[0]) + EDGE < (LEAST * wide) / 2 && Math.abs(p[1] - mid[1]) + EDGE < (LEAST * high) / 2)) return { x: mid[0], z: mid[1], across: LEAST }
+  const [x0, x1] = ends(0), [z0, z1] = ends(1), across = Math.max(LEAST, (x1 - x0) / wide, (z1 - z0) / high)
+  return across > MOST ? { x: mid[0], z: mid[1], across: MOST } : { x: (x0 + x1) / 2, z: (z0 + z1) / 2, across }
 }
 
 // ---- a small line over the days
@@ -102,14 +122,15 @@ export default async function story(o: Given) {
   if (!data?.days.length) return inside.replaceChildren(head, el('p', { textContent: data ? 'There is no record yet.' : 'The record could not be read.' }))
 
   if (o.past.latest !== undefined && o.past.latest < data.born) return inside.replaceChildren(head, el('p', { textContent: 'His life begins in the morning.' }))
-  let sum: unknown = NONE, had = new Set<string>()
+  let sum: unknown = NONE, had = new Set<string>(), whole = new Set<string>()
   const days: Day[] = data.days.map(r => {
     sum = apply(sum, r.sum)
     const s = sum as Sum, now = new Map(built(s).map(t => [String(t.id), t])), fresh = [...now].filter(([id]) => !had.has(id)).map(([, t]) => nameOf(t))
     const gone = [...had].filter(id => !now.has(id)).length
-    had = new Set(now.keys())
+    const news = [...now].filter(([id, t]) => !had.has(id) || (!(Number(t.left) > 0) && !whole.has(id))).map(([, t]) => t) // also what he began on a day before and ended now
+    had = new Set(now.keys()); whole = new Set([...now].filter(([, t]) => !(Number(t.left) > 0)).map(([id]) => id))
     const times = [...new Set(fresh)].map(f => { const n = fresh.filter(o => o === f).length; return n > 1 ? `${f} (${n})` : f })
-    return { d: r.d, n: dayNumber(data.born, dayStart(r.d)), sum: s, marks: r.marks, fresh: [...(times.length ? [`New: ${times.join(', ')}`] : []), ...(gone ? [`${gone} ${gone === 1 ? 'thing' : 'things'} gone`] : [])] }
+    return { d: r.d, n: dayNumber(data.born, dayStart(r.d)), sum: s, marks: r.marks, news, fresh: [...(times.length ? [`New: ${times.join(', ')}`] : []), ...(gone ? [`${gone} ${gone === 1 ? 'thing' : 'things'} gone`] : [])] }
   }), last = days.at(-1)!
   const caption = (d: Day) => { const m = d.marks.filter(m => m.kind !== 'visit' && !/^Caught no /.test(m.text)).map(m => m.text); return [...d.fresh, ...m.filter(t => !/^built\b/i.test(t) || !d.fresh.length)].slice(0, 6).join('. ') || 'A quiet day' }
 
@@ -121,20 +142,26 @@ export default async function story(o: Given) {
   /** One picture at a time, with a rest after it. */
   const work = async () => { if (busy) return; busy = true; while (jobs.length && open) { await jobs.shift()!().catch((e: unknown) => console.error('a picture of his life:', e)); await new Promise(r => setTimeout(r, 60)) } busy = false }
   async function shoot(c: HTMLCanvasElement, d: Day, ok = () => true) {
-    const v = await o.past.moment(Math.min(dayStart(d.d) + 0.55 * DAY, (o.past.latest ?? Infinity) - 1000))
+    const first = aimOf(d.news, [], undefined, d.sum.at), noon = dayStart(d.d) + 0.55 * DAY, end = Math.min(dayStart(d.d + 1), o.past.latest ?? Infinity) - 1000
+    let t = Math.min(Math.max(noon, first.since + 60_000), end), v = await o.past.moment(t) // not before the new thing stood there
+    if (v && sunAt(t, v.state).elevation < LIGHT) { // too dark to see it: then the last light in which he was at it already
+      while (t > noon && sunAt(t, v.state).elevation < LIGHT) t -= HOUR / 4
+      const lit = await o.past.moment(t)
+      if (lit?.state.built.some(b => b.id === first.id)) v = lit
+    }
     if (!v || !open || !ok()) return
     const home = o.places(v.state).find(p => /\b(house|home|hut|shelter|nest)\b/i.test(p.name))?.at
-    await o.picture(c, v, home ?? middle(all(d.sum)) ?? [v.state.x, v.state.z])
+    await o.picture(c, v, d.news.length ? first : aimOf([], built(d.sum), home, [v.state.x, v.state.z]))
   }
   function choose(d: Day) {
-    chosen = d
+    chosen = d; pick.value = String(days.indexOf(d))
     for (const b of strip.children) b.setAttribute('aria-pressed', String((b as HTMLElement).dataset.d === String(d.d)))
     about.replaceChildren(el('b', { textContent: `Day ${d.n}. ` }), `${caption(d)}.`)
-    const m = middle(all(d.sum)) ?? d.sum.at
-    o.map.picture(plan, d.sum.things, { x: m[0], z: m[1], across: 30 }, d.sum.at)
+    const stands = built(d.sum).length ? built(d.sum) : all(d.sum)
+    o.map.picture(plan, d.sum.things, planOf(stands.map(t => [t.x as number, t.z as number]), middle(stands) ?? d.sum.at, plan.clientWidth, plan.clientHeight), d.sum.at)
     jobs.unshift(() => shoot(photo, d, () => chosen === d)); void work()
   }
-  visit.onclick = () => { box.close(); void o.past.go(dayStart(chosen.d) + 0.5 * DAY) }
+  visit.onclick = () => { box.close(); void o.past.go(bestTime(chosen.d, chosen.marks)) }
   // The days on which something new stood there. When there are too many, some of them, spread over his life.
   const news = days.filter(d => d === days[0] || d === last || d.fresh.length || d.marks.some(m => m.kind === 'end' || m.kind === 'back')), some = news.length > 48 ? news.filter((d, i) => d === last || i % Math.ceil(news.length / 47) === 0) : news
   const seen = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) { seen.unobserve(e.target); const b = e.target as HTMLElement, d = days.find(d => String(d.d) === b.dataset.d)!; jobs.push(() => shoot(b.querySelector('canvas')!, d)) } void work() }, { root: strip, rootMargin: '0px 100px' })

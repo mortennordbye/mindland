@@ -1,6 +1,6 @@
 import { clockTime, DAY, dayNumber, dayOf, HOUR, hourOf, MINUTE } from '../shared/clock.ts'
 import type { Pt } from '../shared/land.ts'
-import { type Been, dayStart, dayTo, indexAt, OFF, replay, wayOf, type DayRecord, type Life, type Mark, type Moment } from '../shared/past.ts'
+import { type Been, dayStart, dayTo, indexAt, markNear, OFF, replay, stopsOf, wayOf, type DayRecord, type Life, type Mark, type Moment } from '../shared/past.ts'
 import { sits } from '../shared/gestures.ts'
 import { learn } from '../shared/kinds.ts'
 import { live, SPEED, type State, type View } from '../shared/state.ts'
@@ -145,7 +145,7 @@ export function lookBack(o: { live(): { view: View; now: number } | undefined; c
     if (!day || !life) return
     const mark = ++call, gone = () => call !== mark || !on
     for (let d: Day | null = day, from = t; d; ) {
-      const e = [...d.events, ...dreams.filter(m => dayOf(m.at) === d!.d)].sort((a, b) => a.at - b.at).find(e => e.at > from + 500 && !/^(Walked|Stood)\b/.test(e.text))
+      const e = stopsOf([...d.events, ...dreams.filter(m => dayOf(m.at) === d!.d)], d.marks).sort((a, b) => a.at - b.at).find(e => e.at > from + 500)
       if (e) { await go(e.at + 50); note = e.text; return paint() }
       if (old(d)) { // newer events may be in the record by now
         days.delete(d.d)
@@ -230,7 +230,7 @@ export function lookBack(o: { live(): { view: View; now: number } | undefined; c
 
   // ---- hands and keys
   const hourAt = (e: PointerEvent, of: HTMLElement) => { const r = of.getBoundingClientRect(); return Math.min(0.9999, Math.max(0, (e.clientX - r.left) / r.width)) * DAY }
-  const near = (e: PointerEvent) => { const w = hours.clientWidth, x = hourAt(e, hours); return marks().map(m => ({ m, far: (Math.abs(m.at - dayStart(day!.d) - x) / DAY) * w })).filter(q => q.far < 7).sort((a, b) => a.far - b.far)[0]?.m }
+  const near = (e: PointerEvent) => (day ? markNear(marks(), dayStart(day.d) + hourAt(e, hours), hours.clientWidth, e.pointerType === 'touch') : undefined)
   let drag = false
   const seek = (to: number) => { if (!day) return; const end = o.live()?.now ?? Infinity; if (dayStart(day.d) + to >= end - 1000) return; t = dayStart(day.d) + to; note = ''; fresh = true; if (t < day.list[0]!.t) t = day.list[0]!.t; if (day.grows && t > day.list.at(-1)!.t) void go(t); else draw(); paint() }
   hours.onpointerdown = e => { drag = true; hours.setPointerCapture(e.pointerId); const m = near(e); seek(m ? m.at + 50 - dayStart(day!.d) : hourAt(e, hours)); if (m) { note = m.text; paint() } }

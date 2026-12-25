@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
-import fs, { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import type { ServerResponse } from 'node:http'
+import fs, { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { request, type IncomingMessage, type ServerResponse } from 'node:http'
 import { syncBuiltinESMExports } from 'node:module'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { gunzipSync, gzipSync } from 'node:zlib'
+import { constants, createGunzip, gunzipSync, gzipSync } from 'node:zlib'
 import { test, type TestContext } from 'node:test'
 import { admin } from '../src/server/admin.ts'
 import { Journal } from '../src/server/journal.ts'
@@ -15,9 +15,10 @@ import { copy, keep, prepare, restore } from '../src/server/revisions.ts'
 import { openWindow, outside } from '../src/server/window.ts'
 import { real } from '../src/server/time.ts'
 import { World } from '../src/server/world.ts'
-import { heap } from './home.ts'
+import { older } from '../src/server/grown.ts'
+import { heap, thing } from './home.ts'
 import { DAY, dayOf, HOUR, MINUTE } from '../src/shared/clock.ts'
-import { apply, dayStart, dayTo, diff, indexAt, replay, squaresOf, stood, thingsOf, tidy, walkedOn, wayOf, type DayRecord, type Life, type Line, type Patch, type Sum } from '../src/shared/past.ts'
+import { apply, bestTime, dayStart, dayTo, diff, indexAt, largestMark, markNear, OFF, replay, squaresOf, stood, stopsOf, thingsOf, tidy, walkedOn, wayOf, type DayRecord, type Life, type Line, type Mark, type Patch, type Sum } from '../src/shared/past.ts'
 import type { View } from '../src/shared/state.ts'
 
 const dir = () => mkdtempSync(join(tmpdir(), 'ai-past-')), T0 = dayStart(62000) + 8 * HOUR
@@ -56,6 +57,65 @@ test('a difference is small: a list that moves on, one field deep inside, a long
   assert.equal(next.log.length, 40, 'of a long log the end is enough')
   assert.equal((over(a, { ...b, deep: { x: { y: 1, z: [1, 2, { q: 1 }] } } }) as typeof b).deep, (a as typeof b).deep, 'what is the same is the same object')
   assert.deepEqual(replay([{ t: 1, d: { a: [1] } }, { t: 2, all: { a: 1 } }, { t: 3, d: { a: [2] } }, { t: 4, d: [0, 1, 1, []] }, { t: 5, d: { a: [9] } }, { t: 6, all: { a: 3 } }]).map(m => [m.t, (m.v as { a: number }).a]), [[2, 1], [3, 2], [6, 3]])
+})
+
+/** Each moment is compared as a whole with the one before it: slow, and what the quick way must give. */
+function whole(day: { t: number; v: Kept }[], own: boolean, old: boolean): Line<Kept>[] {
+  const lines: Line<Kept>[] = []
+  let last: unknown
+  for (const m of day) {
+    const v = own ? m.v : outside({ ...m.v, now: 0, cost: null }), was = old ? older(v as View) : v
+    if (last === undefined) { last = tidy(was); lines.push({ t: m.t, all: last as Kept }); continue }
+    const p = diff(last, was)
+    if (p) { last = apply(last, p); lines.push({ t: m.t, d: p }) } else if (m.t - lines.at(-1)!.t > OFF / 4) lines.push({ t: m.t, d: {} })
+  }
+  return lines
+}
+const FORMS = [[true, false], [false, false], [true, true], [false, true]] as const
+type Got = { day: DayRecord<Kept>; keep: string }
+const dayFrom = (p: Past, d: number, own: boolean, old: boolean) => new Promise<Got>((done, no) => { let keep = ''; const res = { destroyed: false, headersSent: false, once() {}, writeHead(c: number, h: Record<string, string>) { if (c !== 200) no(new Error(`${c}`)); keep = h['Cache-Control']!; return res }, end(b: Buffer) { done({ day: JSON.parse(gunzipSync(b).toString()) as Got['day'], keep }) } }; p.answer('day', new URLSearchParams(`d=${d}${old ? '' : '&kinds'}`), res as unknown as ServerResponse, own) })
+async function sameAs(p: Past, d: number, name: string) {
+  for (const [own, old] of FORMS) {
+    const { day } = await dayFrom(p, d, own, old), slow = JSON.parse(JSON.stringify(whole(p.lines(d), own, old))) as Line<Kept>[]
+    assert.deepEqual(replay(day.lines), replay(slow), `${name}, day ${d}`)
+    assert.equal(JSON.stringify(day.lines), JSON.stringify(slow), `${name}, day ${d}: also the lines are the same`)
+  }
+}
+
+test('the look back compares only what is new, and each moment is the same as when all is compared', async t => {
+  t.mock.method(real, 'wait', async () => {})
+  const saves = join(import.meta.dirname, 'saves')
+  for (const v of readdirSync(saves).filter(f => f.startsWith('v'))) {
+    const d = join(dir(), 'life'), w = new World(dir()); w.stop(); cpSync(join(saves, v), d, { recursive: true })
+    const p = new Past(d, () => ({ name: '', state: w.state, page: null }), v => outside({ ...v, now: 0, cost: null }), w), days = readdirSync(join(d, 'past')).flatMap(f => (/^\d+/.exec(f) ?? []).map(Number)).filter(n => n < dayOf(Date.now()))
+    assert(days.length > 1); for (const n of new Set(days)) await sameAs(p, n, v)
+  }
+})
+
+test('also with many things, over midnight, and while the day grows or ends', async t => {
+  const { w, p, pass } = life(t), some = ['bench', 'table', 'box', 'shelf', 'chair'] as const
+  t.mock.method(real, 'wait', async () => {})
+  for (let i = 0; i < 150; i++) thing(w, some[i % 5]!, { x: w.state.x + 20 + (i % 20) * 3, z: w.state.z + Math.floor(i / 20) * 3, turn: i }, { name: i % 3 ? some[i % 5]! : `bench ${i}` })
+  for (let i = 0; i < 30; i++) heap(w, { stick: 1 + (i % 4), clay: 2 })
+  const act = (i: number) => { // things come, change and go, at the end, at the beginning and in the middle, and some come back as they were
+    const s = w.state, b = s.built
+    if (i % 5 === 0) s.built = b.slice(1); else if (i % 5 === 1) s.built = b.filter((_, k) => k !== 100 + i); else if (i % 5 === 2) s.built = [...b.slice(0, 40), { ...b[40]!, wear: i / 100 }, ...b.slice(41)]; else if (i % 5 === 3) thing(w, 'bench', { x: s.x + 9, z: s.z + 30 + i, turn: 0 }); else s.built = b.map(o => ({ ...o }))
+    if (i % 4 === 0) s.heaps = [s.heaps.at(-1)!, ...s.heaps.slice(0, -1)]
+    w.changed(['Washed', 'Kept a thought', 'Drank water'][i % 3]!)
+  }
+  for (let i = 0; i < 40; i++) { if (i % 6 === 0) w.walkTo(i % 12 ? 'pool' : 'great tree'); act(i); pass(HOUR / 2) }
+  await turns(); const today = dayOf(Date.now()); assert(today > 62000)
+  for (let d = 62000; d <= today; d++) await sameAs(p, d, 'many things')
+  // Each look at the clock is 11 ms later, so the world gets a turn after each moment, and it lives on.
+  let now = 1e9, n = 0; t.mock.method(performance, 'now', () => (now += 11))
+  for (const until of ['grows', 'ends'] as const) for (const [own, old] of FORMS.slice(0, 2)) {
+    act(++n); now += 5000; const d = dayOf(Date.now()), was = JSON.parse(JSON.stringify(whole(p.lines(d), own, old))) as Line<Kept>[]
+    let there = false; const got = dayFrom(p, d, own, old).finally(() => { there = true })
+    await turns(2); assert(!there, 'the world has its turn'); if (until === 'ends') pass(DAY); act(++n)
+    const { day, keep } = await got
+    assert.deepEqual(day.lines, was, `${until}: as it was when it was asked`); assert.equal(keep, 'no-store', 'what is not whole is asked for again')
+    await turns(); now += 5000; await sameAs(p, d, until) // the whole of it
+  }
 })
 
 test('the way he walked ends where he is, and the squares keep it', () => {
@@ -318,6 +378,20 @@ test('the way over days without a record goes on in the same direction', () => {
   assert.deepEqual([dayTo(days, 15), dayTo(days, 17), dayTo(days, 10), dayTo(days, 0), dayTo(days, 30), dayTo([], 3)], [14, 18, 9, 1, 24, undefined])
 })
 
+test('a day opens just before the largest thing that happened, and the button for the next event does not stop at each meal', () => {
+  const d = 62000, at = (h: number) => dayStart(d) + h * HOUR, mark = (h: number, kind: Mark['kind'], text: string): Mark => ({ at: at(h), kind, text }), first = ', for the first time'
+  const small = [mark(3, 'visit', 'Somebody spoke to him'), mark(4, 'first', `Drank water${first}`), mark(5, 'first', `A robin lands on the grass${first}`)], trap = mark(17, 'made', `Built the fish trap${first}`), roof = mark(9, 'made', 'Built the left half of the roof')
+  assert.equal(largestMark([...small, trap])!.text, trap.text); assert.equal(largestMark([...small, trap, roof])!.text, roof.text, 'a home is larger'); assert.equal(largestMark([roof, mark(11, 'made', 'Built the right half of the roof')])!.at, at(11), 'the newest of two')
+  assert.equal(largestMark([trap, mark(2, 'end', 'Died of old age')])!.kind, 'end'); assert.equal(largestMark(small.slice(1)), undefined); assert.equal(largestMark([]), undefined)
+  const go = bestTime(d, [...small, trap]); assert(go < trap.at && go >= trap.at - MINUTE, 'just before it'); assert.equal(bestTime(d, small.slice(1)), dayStart(d) + DAY / 2); assert.equal(bestTime(d, [mark(0, 'made', 'Built the bench')]), dayStart(d), 'not on the day before')
+  const events = ['Ate a root', 'Walked to the pool', 'Drank water', 'Gathered 3 sticks', 'Laid down 3 sticks', 'Sang a song', 'Stood up'].map((text, i) => mark(10 + i / 10, 'first', text)), said = (marks: Mark[]) => stopsOf(events, marks).map(e => e.text)
+  assert.deepEqual(said([trap]), ['Sang a song']); assert.deepEqual(said([]), ['Ate a root', 'Drank water', 'Gathered 3 sticks', 'Laid down 3 sticks', 'Sang a song'], 'on a day with nothing else they are all there is')
+})
+test('a finger finds a mark from farther away than a mouse', () => {
+  const marks: Mark[] = [{ at: dayStart(62000) + 12 * HOUR, kind: 'made', text: 'Built the bench' }, { at: dayStart(62000) + 13 * HOUR, kind: 'made', text: 'Built the table' }], at = (px: number, finger: boolean) => markNear(marks, dayStart(62000) + 12 * HOUR - (px / 360) * DAY, 360, finger)?.text
+  assert.equal(at(5, false), 'Built the bench'); assert.equal(at(15, false), undefined); assert.equal(at(15, true), 'Built the bench'); assert.equal(at(40, true), undefined); assert.equal(at(-12, true), 'Built the table', 'the nearest one')
+})
+
 test('a window that is open gets a sign of life that a page can see', async t => {
   t.mock.timers.enable({ apis: ['setInterval'] })
   const { base } = await serve(t)
@@ -328,4 +402,39 @@ test('a window that is open gets a sign of life that a page can see', async t =>
     while (!text.includes('event: alive\ndata: 1\n\n')) { const { value, done } = await from.read(); assert(!done); text += words.decode(value) }
     await from.cancel()
   }
+})
+
+/** The news as they come over the line, and what a browser can read of them at once. */
+async function newsOf(base: string, accept?: string) {
+  const { hostname, port } = new URL(base), raw: Buffer[] = []
+  const res = await new Promise<IncomingMessage>((done, no) => request({ hostname, port, path: '/news?kinds', agent: false, headers: accept === undefined ? {} : { 'Accept-Encoding': accept } }, done).on('error', no).end()), small = res.headers['content-encoding'] === 'gzip', gone = new Promise<void>(r => res.once('close', r))
+  let text = ''
+  const read = small ? res.on('data', (b: Buffer) => raw.push(b)).pipe(createGunzip({ flush: constants.Z_SYNC_FLUSH })) : res.on('data', (b: Buffer) => raw.push(b))
+  read.on('data', (b: Buffer) => { text += b.toString() }).on('error', () => {}); res.on('error', () => {})
+  return { res, small, raw, gone, all: () => text, until: async (end: string) => { while (!text.includes(end) || !text.endsWith('\n\n')) await new Promise(r => setTimeout(r, 1)); return text } }
+}
+
+test('the news are packed for who can read it, each one is there at once, and a window can begin at any time', async t => {
+  t.mock.timers.enable({ apis: ['setInterval'] })
+  const { w, base } = await serve(t), never = await Promise.all([newsOf(base), newsOf(base, 'gzip;q=0, br'), newsOf(base, 'identity')]), some: Awaited<ReturnType<typeof newsOf>>[] = await Promise.all([newsOf(base, 'gzip'), newsOf(base, 'br, GZIP;q=0.5'), newsOf(base, 'deflate, gzip;q=1.0, *;q=0')])
+  assert.deepEqual([...never, ...some].map(n => n.small), [false, false, false, true, true, true])
+  for (let i = 0; i < 6; i++) {
+    if (i === 3) some.push(await newsOf(base, 'gzip')) // it does not have what came before
+    w.say(`Word ${i} æøå`); for (const n of [...never, ...some]) await n.until(`Word ${i} æøå`) // no later message helps it on
+    t.mock.timers.tick(25_000); for (const n of [...never, ...some]) { while (n.all().split('event: alive').length - 1 < (n === some[3] ? i - 2 : i + 1)) await new Promise(r => setTimeout(r, 1)) }
+  }
+  const words = (text: string) => text.split('\n\n').filter(Boolean).map(m => m.replace(/"now":\d+/, '')), plain = words(never[0]!.all())
+  for (const n of [...never, ...some.slice(0, 3)]) assert.deepEqual(words(n.all()), plain); assert.deepEqual(words(some[3]!.all()).slice(1), plain.slice(-6), 'the same words')
+  const size = (n: { raw: Buffer[] }) => Buffer.concat(n.raw).length; assert(size(some[0]!) < size(never[0]!) / 2, `${size(some[0]!)} of ${size(never[0]!)}`)
+  for (const n of some) assert.equal(gunzipSync(Buffer.concat(n.raw), { finishFlush: constants.Z_SYNC_FLUSH }).toString(), n.all(), 'one gzip stream that is not over')
+  for (const n of [...never, ...some]) n.res.destroy()
+})
+
+test('a window that takes nothing any more is closed, packed or not, and the others go on', async t => {
+  const { w, base } = await serve(t), good = await newsOf(base, 'gzip'), stuck = await Promise.all(['gzip', 'identity'].map(a => newsOf(base, a)))
+  for (const n of stuck) { n.res.unpipe(); n.res.removeAllListeners('data'); n.res.pause() }
+  let seed = 3; const noise = () => Array.from({ length: 40_000 }, () => (seed = (seed * 16807) % 2147483647).toString(36)).join('')
+  for (let i = 0; i < 60; i++) { w.state.said = { text: `${i}. ${noise()}`, at: i } as typeof w.state.said; w.changed(); await good.until(`"${i}. `) }
+  for (const n of stuck) { n.res.resume(); await n.gone }
+  w.say('Still here'); await good.until('Still here'); good.res.destroy()
 })

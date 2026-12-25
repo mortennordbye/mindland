@@ -10,7 +10,7 @@ import { live, LOW, needs, type Needs, type State, type View } from '../shared/s
 import { shifted } from '../shared/beasts.ts'
 import { isLight, lightHours, seasonOf } from '../shared/seasons.ts'
 import type { Eye } from './hand.ts'
-import { Fly, freeSide, goRound, hidden, openSide } from './fly.ts'
+import { Fly, freeSide, goRound, hidden, openSide, photoFrom } from './fly.ts'
 import { names } from './names.ts'
 import { followed, riseOf } from './sight.ts'
 import { stream } from './stream.ts'
@@ -27,6 +27,7 @@ import { far, file, watchLoading } from './loading.ts'
 import { talk } from './talk.ts'
 import { openPage } from './page.ts'
 import { isPhone, onSide, openPhone, writeDoes } from './phone.ts'
+import type { Aim } from './progress.ts'
 import { openMind } from './onmind.ts'
 import { Raccoon } from './raccoon.ts'
 import { letters } from './letters.ts'
@@ -155,13 +156,12 @@ if (eyes) {
     page.default({ map, past, own: !!behind?.isOpen(), name: view?.name ?? '', state: view?.state, cover: (on: boolean) => { covered = on; sound.quiet(on); settle = true; last = performance.now(); if (!on) { resize(); const v = past.now ?? view; if (v) write(v) } }, picture, places })
   }
   /** One picture of a moment, from a side where no tree and no wall stands in the way. */
-  const picture = async (c: HTMLCanvasElement, v: View, [x, z]: [number, number]) => {
+  const picture = async (c: HTMLCanvasElement, v: View, { at: [x, z], far, turn }: Aim) => {
     await pieces.ready(x, z, Math.min(240, quality.reach))
     if (!covered) return // the page was closed in the meantime
-    const cam = new THREE.PerspectiveCamera(40, c.width / c.height, 0.05, 900), y = height(x, z), side = 10
-    const { x: px, z: pz } = freeSide(x, z, side, 0.2, v.state.built)
+    const cam = new THREE.PerspectiveCamera(40, c.width / c.height, 0.05, 900), y = height(x, z), { x: px, z: pz, far: away } = photoFrom({ x, z, ...(turn !== undefined && { turn }) }, far, v.state.built)
     cam.layers.enable(NO_MIRROR)
-    cam.position.set(px, Math.max(y, height(px, pz)) + 3.6, pz); cam.lookAt(x, y + 0.9, z); cam.updateMatrixWorld()
+    cam.position.set(px, Math.max(y, height(px, pz)) + 0.36 * away, pz); cam.lookAt(x, y + 0.09 * away, z); cam.updateMatrixWorld()
     renderer.setPixelRatio(1); renderer.setSize(c.width, c.height, false)
     garden.made.page(v.page?.title ?? null)
     land.ground.take(v.ground)

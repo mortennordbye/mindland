@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { ground, numbers, steep } from '../shared/land.ts'
+import { sourcesNear } from '../shared/nature.ts'
 import { terrain, type Cave } from '../shared/terrain.ts'
 import { chance } from '../shared/weather.ts'
 import { changes } from './ground.ts'
@@ -7,7 +8,7 @@ import { lean } from './ground-draw.ts'
 import { air, material, NO_MIRROR, type Piece, type Quality } from './garden.ts'
 
 /**
- * Grass, flowers, ferns and old leaves. They stand only round the camera: squares that are filled when the camera comes near.
+ * Grass, flowers, ferns, low shrubs and old leaves. They stand only round the camera: squares that are filled when the camera comes near.
  * A square always gets the same plants, so each window shows the same land. One out of view costs nothing, and one far away has fewer copies.
  */
 const PATCH = 4 // what grows is the same inside a patch of 4 m
@@ -36,26 +37,128 @@ class Round {
 }
 type Kind = {
   g: THREE.BufferGeometry; low?: THREE.BufferGeometry; m: THREE.Material; most: number // in one square; many() is for 8 m x 8 m
-  many: (w: Weights) => number; size: (w: Weights, k: number) => number; far: number; what: 'grass' | 'flower' | 'leaf' | 'green'; clump?: number; flat?: true; side: number // of a square: small for the thick grass, large for the rest, which saves draw calls
+  many: (w: Weights) => number; size: (w: Weights, k: number) => number; thin?: true; far: number; what: 'grass' | 'flower' | 'leaf' | 'green'; clump?: number; away?: number; flat?: true; side: number // away: so far from a fern that he can take. thin: a high one does not get as much wider. side: of a square: small for the thick grass, large for the rest, which saves draw calls
   free: THREE.InstancedMesh[]; seed: number
 }
 /** Where nothing grows, because something of his is there. near: the circles in which that is. key: how his things look, where: only the places. */
 export type Bare = { key: string; where: string; at: (x: number, z: number) => boolean; near: { x: number; z: number; r: number }[] }
 type Square = { a: THREE.InstancedMesh; n: number; kind: Kind; x: number; z: number }
 
+/** A tuft of grass. uv: a number of its own for each blade, and how high the point is. */
 function tuft(blades: number, wide: number, seed: number) {
   const { rnd, rr } = numbers(seed), v: number[] = [], n: number[] = [], uv: number[] = []
   for (let i = 0; i < blades; i++) {
-    const a = rnd() * 6.283, r = 0.2 * Math.sqrt(rnd()), h = rr(0.1, 0.27), w = rr(0.005, 0.009) * wide, d = rnd() * 6.283, l = h * rr(0.15, 0.65)
+    const own = rnd(), a = rnd() * 6.283, r = 0.3 * Math.sqrt(rnd()), h = rr(0.1, 0.27), w = rr(0.005, 0.009) * wide, d = rnd() * 6.283, l = h * rr(0.15, 0.65)
     const x = r * Math.cos(a), z = r * Math.sin(a), sx = -Math.sin(d) * w, sz = Math.cos(d) * w, lx = Math.cos(d) * l, lz = Math.sin(d) * l
     const A = [x - sx, 0, z - sz], B = [x + sx, 0, z + sz], C = [x + lx * 0.35 + sx * 0.75, h * 0.6, z + lz * 0.35 + sz * 0.75], D = [x + lx * 0.35 - sx * 0.75, h * 0.6, z + lz * 0.35 - sz * 0.75], T = [x + lx, h, z + lz]
     const faces: [number[], number][] = wide > 1 ? [[A, 0], [B, 0], [T, 1]] : [[A, 0], [B, 0], [C, 0.6], [A, 0], [C, 0.6], [D, 0.6], [D, 0.6], [C, 0.6], [T, 1]]
-    for (const [p, t] of faces) { v.push(...p); n.push(Math.cos(d) * 0.3, 0.95, Math.sin(d) * 0.3); uv.push(0.5, t) }
+    for (const [p, t] of faces) { v.push(...p); n.push(Math.cos(d) * 0.3, 0.95, Math.sin(d) * 0.3); uv.push(own, t) }
   }
   const g = new THREE.BufferGeometry()
   g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
   return g
 }
+type V3 = [number, number, number]
+/** Small plants made of single triangles, all with one material. uv: is it a petal, and how much the wind moves the point. */
+class Plant {
+  #p: number[] = []; #n: number[] = []; #c: number[] = []; #uv: number[] = []
+  tri(a: V3, b: V3, c: V3, colour: V3, n: V3, bend: [number, number, number], petal = 0, dark = 0.55) { // the first point is where it grows from, and darker
+    for (const [p, k, w] of [[a, dark, bend[0]], [b, 1, bend[1]], [c, 1, bend[2]]] as const) { this.#p.push(...p); this.#n.push(...n); this.#c.push(colour[0] * k, colour[1] * k, colour[2] * k); this.#uv.push(petal, w) }
+  }
+  get form() {
+    const g = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.#p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(this.#n, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(this.#c, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(this.#uv, 2))
+    return g
+  }
+}
+const up = (x: number, z: number, y = 1): V3 => { const l = Math.hypot(x, y, z); return [x / l, y / l, z / l] }
+/** The small leaves on both sides of a frond. at: a point of it, wide: how long the small leaves are there. */
+function frond(o: Plant, at: (t: number, side: number, lift?: number) => V3, pairs: number, from: number, wide: (t: number) => number, green: V3, n: (e: number) => V3, lift: () => number, wind: number, foot: number, deep = 1) { // deep: how light it is at its foot
+  o.tri(at(0, foot), at(0, -foot), at(0.75, 0), [green[0] * 0.9, green[1] * 0.75, green[2]], n(0), [0, 0, 0.5 * wind], 0, 0.7)
+  for (let k = 0; k < pairs; k++) { const t = from + ((0.98 - from) * k) / pairs, w = wide(t), step = 0.55 / pairs, d = deep + (1 - deep) * t ** 1.3, own: V3 = [green[0] * d, green[1] * d, green[2] * d]; for (const e of [-1, 1]) o.tri(at(t, 0), at(t + step, 0), at(t + step * 2, e * w, w * lift()), own, n(e), [t * 0.6 * wind, t * 0.6 * wind, t * wind], 0, 0.62) }
+  o.tri(at(0.96, 0.01), at(0.96, -0.01), at(1.04, 0), green, n(0), [0.9 * wind, 0.9 * wind, wind], 0, 0.9)
+}
+/** The low ferns of the forest floor, only for the eye: single dark fronds that lie near the ground, each from a foot of its own. */
+export function fern(fronds: number, pairs: number) {
+  const o = new Plant(), { rr } = numbers(51)
+  for (let i = 0; i < fronds; i++) {
+    const a = i * 2.4 + rr(-0.5, 0.5), r = 0.2 * Math.sqrt(i / fronds), q = i * 4.1, X = r * Math.cos(q), Z = r * Math.sin(q), l = rr(0.26, 0.38), high = rr(0.22, 0.38), c = Math.cos(a), s = Math.sin(a), tone = rr(0.8, 1.15)
+    frond(o, (t, side, lift = 0) => [X + c * l * t - s * side, 0.015 + l * high * (1.5 * t - 1.15 * t * t) + lift, Z + s * l * t + c * side], pairs, 0.16, t => l * 0.36 * Math.sin(Math.PI * Math.min(1, 0.3 + 0.72 * (1 - t))) * (1.12 - t), [0.062 * tone, 0.125 * tone, 0.034 * tone], e => up(c * 0.2 - s * e * 0.2, s * 0.2 + c * e * 0.2), () => rr(0.02, 0.14), 0.4, 0.004)
+  }
+  return o.form
+}
+/** One part of the fern that he can take: high light green fronds that stand up like a funnel, and one young tip that is still curled. Five parts, each turned a little, make a full one. */
+export function clump() {
+  const o = new Plant(), { rr } = numbers(56)
+  for (let i = 0; i < 3; i++) {
+    const a = i * 2.094 + rr(-0.14, 0.14), l = [0.84, 0.7, 0.78][i]!, wide = [1, 0.62, 1.25][i]!, c = Math.cos(a), s = Math.sin(a), tone = [1.05, 0.78, 0.92][i]!
+    frond(o, (t, side, lift = 0) => { const out = 0.04 + wide * (0.14 * t + 0.3 * t ** 2.6) - lift * 0.5, y = l * (1.22 * t - 0.22 * t ** 4) + Math.abs(side) * 0.25; return [c * out - s * side, y, s * out + c * side] }, 22, 0.14, t => 0.145 * Math.min(1, t * 1.55) ** 1.5 * Math.min(1, (1.03 - t) * 2.6) ** 0.8 * rr(0.9, 1.06), [0.33 * tone, 0.60 * tone, 0.075 * tone], e => up(c * 0.5 - s * e * 0.25, s * 0.5 + c * e * 0.25), () => rr(-0.1, 0.4), 1, 0.008, 0.38)
+  }
+  const a = 1.05, c = Math.cos(a), s = Math.sin(a), high = 0.42, green: V3 = [0.36, 0.50, 0.10], path = (k: number, w: number): V3 => { // a stem, and then a turn and a half that gets smaller
+    const q = Math.max(0, k - 3) * 0.95, d = 0.052 * (1 - q / 11), out = k < 3 ? 0.05 + 0.03 * k : 0.14 + 0.05 - Math.cos(q) * d, y = k < 3 ? (high * k) / 3 : high + Math.sin(q) * d, u = k < 3 ? 1 : Math.cos(q), v = k < 3 ? 0 : -Math.sin(q)
+    return [c * (out + u * w), y + v * w, s * (out + u * w)] }
+  for (let k = 0; k < 12; k++) { const w = 0.009, n = up(c * 0.3, s * 0.3), b = Math.min(1, k / 12) * 0.4; o.tri(path(k, -w), path(k, w), path(k + 1, w), green, n, [b, b, b], 0, 0.9); o.tri(path(k, -w), path(k + 1, w), path(k + 1, -w), green, n, [b, b, b], 0, 0.9) }
+  return o.form
+}
+/** The fern that he can take stays light green all the year, and the snow does not press it down. */
+export const clumpSkin = () => material({ vertexColors: true, side: THREE.DoubleSide }, { dull: true, snow: 0.12, through: 0.85, vhead: GUST, vbody: 'vec2 vP=instanceMatrix[3].xz;transformed.xz+=uv.y*uv.y*(.02+.06*uYear.z*gustAt(vP))*vec2(sin(uTime*1.3+vP.x*3.),cos(uTime*1.1+vP.y*3.));', normal: SOFT })
+/** Flowers of the meadow: thin stems, some narrow leaves at the foot, and open flowers with a yellow middle. The shader gives the petals their colour. */
+function bloom(stems: number, petals: number) {
+  const o = new Plant(), { rnd, rr } = numbers(52), green: V3 = [0.13, 0.27, 0.05]
+  for (let i = 0; i < stems; i++) {
+    const a = i * 2.4 + rr(-0.4, 0.4), r = rr(0.03, 0.12), h = rr(0.17, 0.33), x = r * Math.cos(a), z = r * Math.sin(a), lx = 0.05 * Math.cos(a), lz = 0.05 * Math.sin(a), X = x + lx, Z = z + lz, wide = rr(0.026, 0.036), tilt = rr(0.1, 0.4), from = rnd() * 6
+    o.tri([x - 0.003, 0, z], [X + 0.002, h, Z], [x + 0.003, 0, z + 0.002], green, up(0.2, 0.2), [0, 1, 0])
+    const face = (q: number, d: number, y = 0): V3 => { const c = Math.cos(q) * d, s = Math.sin(q) * d; return [X + c, h + y + (c * Math.cos(a) + s * Math.sin(a)) * -tilt, Z + s] }
+    for (let k = 0; k < petals; k++) { const q = from + (k / petals) * 6.283, w = 2.4 / petals; o.tri(face(q, 0.003), face(q - w, wide, 0.008), face(q + w, wide, 0.008), [1, 1, 1], up(Math.cos(a) * tilt, Math.sin(a) * tilt), [1, 1, 1], 1, 0.7) }
+    for (let k = 0; k < 3; k++) o.tri(face(k * 2.1, 0.008, 0.007), face(k * 2.1 + 2.1, 0.008, 0.007), face(k * 2.1 + 4.2, 0.008, 0.009), [0.62, 0.4, 0.04], [0, 1, 0], [1, 1, 1], 0, 0.9)
+    for (let k = 0; k < 2; k++) { const q = a + 1.5 + k * 2.6, l = rr(0.06, 0.12); o.tri([x, 0.01, z], [x + Math.cos(q - 0.12) * l * 0.7, l * 0.7, z + Math.sin(q - 0.12) * l * 0.7], [x + Math.cos(q + 0.06) * l, l * 0.8, z + Math.sin(q + 0.06) * l], green, up(0.1, 0.2), [0, 0.2, 0.3]) }
+  }
+  return o.form
+}
+/** Low leaves in threes, close to the ground. */
+function clover(many: number) {
+  const o = new Plant(), { rnd, rr } = numbers(53)
+  for (let i = 0; i < many; i++) {
+    const a = i * 2.4, r = 0.17 * Math.sqrt((i + 0.4) / many), x = r * Math.cos(a), z = r * Math.sin(a), h = rr(0.02, 0.055), t = rr(0.75, 1.2), from = rnd() * 6, wide = rr(0.022, 0.034), green: V3 = [0.085 * t, 0.165 * t, 0.034 * t]
+    for (let k = 0; k < 3; k++) { const q = from + k * 2.094, p = (d: number, e: number, y: number): V3 => [x + Math.cos(q + e) * d, h + y, z + Math.sin(q + e) * d]; for (const e of [-1, 1]) o.tri(p(0, 0, 0), p(wide * 0.92, 0, 0), p(wide, e * 0.62, 0.008), green, up(Math.cos(q) * 0.2, Math.sin(q) * 0.2), [0.1, 0.1, 0.1], 0, 0.6) }
+  }
+  return o.form
+}
+/** A low shrub of the woods: thin stems, and small leaves along them. */
+function shrub(stems: number, leaves: number) {
+  const o = new Plant(), { rr } = numbers(54)
+  for (let i = 0; i < stems; i++) {
+    const a = i * 2.4 + rr(-0.3, 0.3), l = rr(0.2, 0.36), out = rr(0.35, 0.8), c = Math.cos(a), s = Math.sin(a), at = (t: number): V3 => [c * out * l * t, l * t * (1.1 - 0.35 * t), s * out * l * t], top = at(1)
+    o.tri([-s * 0.004, 0, c * 0.004], [s * 0.004, 0, -c * 0.004], top, [0.14, 0.085, 0.045], up(c, s, 0.5), [0, 0, 0.5], 0, 0.8)
+    for (let k = 0; k < leaves; k++) {
+      const t = 0.3 + (0.72 * k) / leaves, [x, y, z] = at(t), q = a + (k % 2 ? 1 : -1) * rr(0.7, 1.5), d = rr(0.045, 0.068), w = 0.4, tone = rr(0.75, 1.2) * (0.75 + 0.4 * t), green: V3 = [0.075 * tone, 0.135 * tone, 0.040 * tone], n = up(Math.cos(q) * 0.4, Math.sin(q) * 0.4)
+      const P = (e: number, f: number, h: number): V3 => [x + Math.cos(q + e) * f * d, y + h * d, z + Math.sin(q + e) * f * d]
+      o.tri(P(0, 0, 0), P(-w, 0.62, 0.28), P(0, 1.15, 0.05), green, n, [t * 0.4, t * 0.5, t * 0.5], 0, 0.7); o.tri(P(0, 0, 0), P(0, 1.15, 0.05), P(w, 0.62, 0.28), green, n, [t * 0.4, t * 0.5, t * 0.5], 0, 0.7)
+    }
+  }
+  return o.form
+}
+/** High thin stems of grass in bloom, with a light, airy top. */
+function plume(stems: number, hairs: number) {
+  const o = new Plant(), { rr } = numbers(55)
+  for (let i = 0; i < stems; i++) {
+    const a = i * 2.4, r = rr(0.02, 0.11), h = rr(0.27, 0.4), x = r * Math.cos(a), z = r * Math.sin(a), lean = rr(0.05, 0.12), at = (t: number): V3 => [x + Math.cos(a) * lean * t * t, h * t, z + Math.sin(a) * lean * t * t]
+    o.tri(at(0), [at(1)[0] + 0.001, h, at(1)[2]], [x + 0.0025, 0, z + 0.0025], [0.3, 0.31, 0.12], up(0.2, 0.1), [0, 1, 0])
+    for (let k = 0; k < hairs; k++) { const t = 0.68 + (0.32 * k) / hairs, p = at(t), q = k * 2.4 + i, l = 0.05 * (1.2 - (t - 0.68) * 2.6); o.tri(p, [p[0] + Math.cos(q) * l, p[1] + l * 0.9, p[2] + Math.sin(q) * l], [p[0] + Math.cos(q + 0.07) * l * 0.95, p[1] + l * 1.04, p[2] + Math.sin(q + 0.07) * l * 0.95], [0.36, 0.27, 0.17], up(Math.cos(q) * 0.4, Math.sin(q) * 0.4), [t * t, t * t, t * t], 0, 0.8) }
+  }
+  return o.form
+}
+/** An old leaf: pointed, and bent along its middle. */
+function oldLeaf() {
+  const v: number[] = [], line = [[-0.05, 0, 0.004], [-0.022, 0.019, 0.013], [0.014, 0.02, 0.012], [0.052, 0, 0.012]] as const, mid = [[-0.05, 0], [-0.02, 0.002], [0.015, 0.001], [0.052, 0.012]] as const
+  for (const e of [-1, 1]) for (let i = 0; i < 3; i++) { const A = [0, mid[i]![1], mid[i]![0]], B = [0, mid[i + 1]![1], mid[i + 1]![0]], C = [e * line[i]![1], line[i]![2], line[i]![0]], D = [e * line[i + 1]![1], line[i + 1]![2], line[i + 1]![0]]; if (i > 0) v.push(...A, ...C, ...B); if (i < 2) v.push(...B, ...C, ...D) }
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(v.map((_, i) => (i % 3 === 1 ? 1 : i % 3 === 0 ? Math.sign(v[i]!) * 0.35 : 0)), 3))
+  return g
+}
+/** The wind over the land: how strong it is at a point, 0 to 1. Fronts run over the meadow, and none is like the last one. */
+const SOFT = 'normal=normalize(vNormal);' // light from above on both sides of a thin leaf: it shines through
+const GUST = 'float gustAt(vec2 p){float f=sin(dot(p,vec2(.21,.13))-uTime*1.1+1.7*sin(dot(p,vec2(-.07,.12))+uTime*.13)),s=sin(dot(p,vec2(.52,-.31))-uTime*1.9);return smoothstep(-.35,1.25,f+.35*s);}'
 /** The same plant with fewer triangles, for further away: points that are closer than a 32nd of the plant become one. It has the same data as the whole one, and only another list of triangles. */
 function simpler(g: THREE.BufferGeometry, long: number) {
   const p = g.attributes.position!, uv = g.attributes.uv!, from = g.index!, cell = long / 32, first = new Map<string, number>(), list: number[] = [], had = new Set<string>()
@@ -66,6 +169,8 @@ function simpler(g: THREE.BufferGeometry, long: number) {
   out.setIndex(list)
   return out
 }
+/** What he can take from the ground must be easy to see: no plant stands over it, and the grass leaves the middle of it free. */
+const LOW = new Set<string>(['stick', 'herbs', 'nuts', 'mushrooms', 'roots', 'stone', 'flat stone', 'flint', 'leaves', 'fern', 'seeds', 'fruit', 'resin', 'bark', 'vine', 'clay'])
 const drift = (x: number, z: number, o: number) => Math.sin(x * 0.9 + o) * Math.cos(z * 0.8 - o * 2) + 0.5 * Math.sin(x * 2.1 - z * 1.7 + o)
 
 export class Cover {
@@ -79,32 +184,47 @@ export class Cover {
 
   constructor(get: (n: string) => Piece[], scan: (n: string, bright?: number, leafy?: boolean) => THREE.Material, q: Quality) {
     const rich = q.grass / 34000, add = (k: Omit<Kind, 'free' | 'seed' | 'most' | 'side'> & { most?: number }) => this.#kinds.push({ most: 0, side: k.what === 'grass' ? 8 : 16, ...k, free: [], seed: this.#kinds.length + 1 })
-    const blade = material({ side: THREE.DoubleSide, roughness: 0.92 }, {
-      through: 0.75, uniforms: { uSmall: air.small, uKinds: air.kinds }, vhead: 'varying float vT;varying vec2 vP;varying vec4 vK;uniform vec4 uSmall;uniform sampler2D uKinds;',
-      // Gusts run over the meadow. The grass lies down where the hedgehog is, and in the snow.
-      vbody: `vT=uv.y;vP=instanceMatrix[3].xz;vK=texture2D(uKinds,vP/${(DOTS * PATCH).toFixed(1)});float gust=.5+.5*sin(vP.x*.35+vP.y*.22-uTime*1.4);transformed.xz+=uv.y*uv.y*(.05+.1*uYear.z*gust)*vec2(sin(uTime*1.3+vP.x*.7+vP.y*.4)+1.6*uYear.z*gust,cos(uTime*1.1+vP.y*.8));
-        transformed.y*=(1.-.45*uYear.y)*mix(.25,1.,smoothstep(.08,.42,min(distance(vP,uSmall.xy),distance(vP,uSmall.zw))));`,
-      head: 'varying float vT;varying vec2 vP;varying vec4 vK;', body: `float n=.5+.25*sin(vP.x*.5+sin(vP.y*.37)*2.)+.25*sin(vP.y*.61-vP.x*.23);vec3 low=vec3(.08,.13,.02),high=mix(vec3(.17,.36,.04),vec3(.36,.46,.08),n);
-        high=mix(high,vec3(.10,.24,.05),vK.x*.6);high=mix(high,vec3(.27,.33,.13),vK.y*.6);high=mix(high,vec3(.5,.47,.15),vK.w*(.35+.4*n));diffuseColor.rgb=mix(low,high,vT);
-        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.42,.34,.11)*(.35+.65*vT),uYear.x*(.35+.4*n));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.62,.66,.68),max(uYear.y,uYear.w*.9)*smoothstep(.35,1.,vT)*.75);`,
+    const blade = material({ side: THREE.DoubleSide }, {
+      dull: true, snow: 0.12, through: 0.75, uniforms: { uSmall: air.small, uKinds: air.kinds }, vhead: `varying vec3 vT;varying vec3 vC;uniform vec4 uSmall;uniform sampler2D uKinds;${GUST}`,
+      // The grass lies down where the hedgehog is, and in the snow. The colour comes from the place, the tuft and the blade, and is worked out here: a blade has few points and many dots.
+      vbody: `vec2 vP=instanceMatrix[3].xz;vec4 K=texture2D(uKinds,vP/${(DOTS * PATCH).toFixed(1)});float own=fract(sin(dot(vP,vec2(12.99,78.23)))*43758.5),gust=gustAt(vP);
+        transformed.xz+=uv.y*uv.y*(.05+.16*uYear.z*gust)*vec2(sin(uTime*1.3+6.*own+vP.x*.7+vP.y*.4)*.7+1.9*uYear.z*gust,cos(uTime*1.1+4.*own+vP.y*.8)*.7);
+        transformed.y*=(1.-.45*uYear.y)*mix(.25,1.,smoothstep(.08,.42,min(distance(vP,uSmall.xy),distance(vP,uSmall.zw))));
+        float n=.5+.25*sin(vP.x*.5+sin(vP.y*.37)*2.)+.25*sin(vP.y*.61-vP.x*.23),far_=.5+.5*sin(vP.x*.11+1.7*sin(vP.y*.083))*sin(vP.y*.13-vP.x*.047),wet_=smoothstep(-.12,-.42,instanceMatrix[3].y);
+        vec3 high=mix(vec3(.135,.31,.035),vec3(.32,.42,.07),n);high=mix(high,vec3(.10,.24,.05),K.x*.6);high=mix(high,vec3(.27,.33,.13),K.y*.6);high=mix(high,mix(vec3(.22,.38,.055),vec3(.46,.39,.10),far_*.65+n*.35),K.w*.75);
+        high=mix(high,vec3(.13,.30,.055),wet_*.7);high*=(.72+.5*own)*(.8+.4*uv.x);high=mix(high,vec3(.50,.40,.17),smoothstep(.80,.98,uv.x)*(.25+.5*K.w));high=mix(high,high*vec3(.65,.95,1.1),smoothstep(.25,.0,uv.x)*.8);
+        vC=high*(.66+.55*uYear.z*gust);vT=vec3(uv.y,uYear.x*(.35+.4*n),max(uYear.y,uYear.w*.8)*(fract(uv.x*13.)<.6?.97:.2));`,
+      head: 'varying vec3 vT;varying vec3 vC;', body: `diffuseColor.rgb=mix(vec3(.030,.052,.012),vC,.10+.94*smoothstep(.05,1.,vT.x));
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.42,.34,.11)*(.25+.75*vT.x),vT.y);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.74,.79,.86),vT.z*smoothstep(.05,.7,vT.x));`, normal: SOFT,
     })
-    add({ g: tuft(18, 1, 11), low: tuft(9, 2.3, 12), m: blade, what: 'grass', far: 34, many: w => rich * 1000 * (w.middle + 0.95 * w.meadow + 0.75 * w.berry + 0.38 * w.clay + 0.32 * w.stone + 0.3 * w.forest + 0.16 * w.pine), size: (w, k) => (0.6 + 0.65 * k) * (1 + 1.5 * w.meadow + 0.35 * w.clay) })
-    const flowers = (name: string, small: number, large: number, bright: number, many: (w: Weights) => number, far = 24, what: Kind['what'] = 'flower') => {
-      const list = get(name).slice(0, rich < 1 ? 2 : 3), m = scan(name, bright, true)
-      list.forEach((p, i) => add({ g: p.g, ...(!q.exact && { low: simpler(p.g, p.long) }), m, what, far, clump: this.#kinds.length * 1.7, many: w => (many(w) * q.flowers) / list.length, size: (w, k) => (small + (large - small) * k) * (what === 'flower' ? 1 + 0.9 * w.meadow : 1) }))
+    add({ g: tuft(24, 1, 11), low: tuft(10, 2.5, 12), m: blade, what: 'grass', far: 34, thin: true, many: w => rich * 1000 * (w.middle + 0.95 * w.meadow + 0.75 * w.berry + 0.38 * w.clay + 0.32 * w.stone + 0.3 * w.forest + 0.16 * w.pine), size: (w, k) => (0.6 + 0.65 * k) * (1 + 1.5 * w.meadow + 0.35 * w.clay) })
+    const flowers = (name: string, take: number, small: number, large: number, bright: number, many: (w: Weights) => number, far = 24) => {
+      const list = get(name).slice(0, take), m = scan(name, bright, true)
+      list.forEach((p, i) => add({ g: p.g, ...(!q.exact && { low: simpler(p.g, p.long) }), m, what: 'flower', far, clump: this.#kinds.length * 1.7, many: w => (many(w) * q.flowers) / list.length, size: (w, k) => (small + (large - small) * k) * (1 + 0.9 * w.meadow) }))
     }
-    flowers('flower_empodium', 1.4, 2.4, 2, w => 64 * w.middle + 110 * w.meadow + 20 * w.berry)
-    flowers('flower_ursinia', 1.6, 2.6, 2.2, w => 20 * w.middle + 60 * w.meadow, 20)
-    flowers('periwinkle_plant', 1, 1.7, 2, w => 16 * w.middle + 30 * w.berry + 5 * w.forest, 20)
-    flowers('flower_gazania', 0.26, 0.46, 2.2, w => 20 * w.middle + 50 * w.meadow, 20)
-    flowers('fern_02', 0.6, 1.3, 1.6, w => 7 * w.middle + 58 * w.forest + 10 * w.pine + 12 * w.berry, 22, 'green')
+    flowers('flower_empodium', 2, 1.4, 2.4, 2, w => 50 * w.middle + 80 * w.meadow + 20 * w.berry)
+    flowers('flower_gazania', 1, 0.26, 0.46, 2.2, w => 14 * w.middle + 34 * w.meadow, 20)
+    // The other small plants have one material, and each plant has its own number for the wind and its colour. The petals have the colour of the place where they grow: flowers of one kind stand together.
+    const plant = material({ vertexColors: true, side: THREE.DoubleSide }, {
+      dull: true, snow: 0.7, through: 0.7, vhead: `varying vec2 vF;varying vec3 vC;${GUST}`,
+      vbody: `vec2 vP=instanceMatrix[3].xz;float own=fract(sin(dot(vP,vec2(12.99,78.23)))*43758.5),gust=gustAt(vP);transformed.xz+=uv.y*uv.y*(.018+.07*uYear.z*gust)*vec2(sin(uTime*1.5+6.283*own),cos(uTime*1.2+9.*own));transformed.y*=1.-.75*uYear.y;
+        float kind=fract(.5+.5*sin(vP.x*.19+1.3*sin(vP.y*.11))*sin(vP.y*.17-vP.x*.05)+.16*(own-.5));vF=vec2(uv.x,smoothstep(.25,.9,uYear.x*1.2-own*.35));
+        vC=uv.x>.5?(kind<.42?vec3(.66,.66,.60):kind<.56?vec3(.72,.46,.02):kind<.74?vec3(.085,.13,.58):vec3(.60,.12,.27)):vec3(.78+.44*own)*mix(vec3(.82,1.04,.9),vec3(1.16,1.,.85),fract(own*7.));`,
+      head: 'varying vec2 vF;varying vec3 vC;', body: 'diffuseColor.rgb*=vC;if(vF.x<.5)diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.34,.17,.045)*(dot(diffuseColor.rgb,vec3(1.6,2.6,1.))+.15),vF.y*.85);', normal: SOFT,
+    })
+    const small = (o: Pick<Kind, 'g' | 'low' | 'far' | 'many' | 'size'> & Partial<Kind>) => add({ m: plant, what: 'green', ...o, far: o.far * (rich < 1 && !q.exact ? 0.75 : 1) }) // less far on a small screen
+    small({ g: bloom(4, 7), low: bloom(4, 4), what: 'flower', far: 25, clump: 3.1, many: w => q.flowers * (105 * w.middle + 150 * w.meadow + 40 * w.berry + 14 * w.clay + 10 * w.stone), size: (w, k) => (0.75 + 0.5 * k) * (1 + 0.75 * w.meadow) })
+    small({ g: fern(6, 13), low: fern(6, 6), away: 2, far: 26, clump: 5.2, many: w => (0.5 + 0.5 * rich) * (4 * w.middle + 74 * w.forest + 34 * w.pine + 10 * w.berry), size: (_, k) => 0.55 + 0.75 * k ** 1.5 })
+    small({ g: clover(16), low: clover(8), far: 17, clump: 7.4, many: w => (0.3 + 0.7 * rich) * (70 * w.middle + 190 * w.forest + 90 * w.pine + 60 * w.berry), size: (_, k) => 0.8 + 0.8 * k })
+    small({ g: shrub(9, 9), low: shrub(6, 6), far: 26, clump: 9.9, many: w => (0.5 + 0.5 * rich) * (13 * w.forest + 40 * w.pine + 14 * w.stone + 5 * w.clay), size: (_, k) => 0.7 + 0.7 * k })
+    small({ g: plume(5, 12), low: plume(4, 6), far: 27, clump: 12.3, many: w => (0.4 + 0.6 * rich) * (90 * w.meadow + 5 * w.middle + 26 * w.clay + 22 * w.stone), size: (w, k) => (0.75 + 0.4 * k) * (1 + 0.85 * w.meadow) })
     // Old leaves lie under the trees of the forest all the year, and needles and small twigs under the pines.
-    const leaf = new THREE.BufferGeometry()
-    leaf.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, -0.05, 0.028, 0.008, 0, 0, 0, 0.05, 0, 0, -0.05, 0, 0, 0.05, -0.028, 0.008, 0], 3)); leaf.setAttribute('normal', new THREE.Float32BufferAttribute(Array.from({ length: 18 }, (_, i) => (i % 3 === 1 ? 1 : 0)), 3))
-    const dry = material({ side: THREE.DoubleSide, roughness: 0.95 }, { vhead: 'varying vec2 vL;', vbody: 'vL=instanceMatrix[3].xz;', head: 'varying vec2 vL;', body: 'float lk=fract(sin(dot(vL,vec2(127.1,311.7)))*43758.5);diffuseColor.rgb=lk<.4?vec3(.34,.17,.055):lk<.7?vec3(.45,.24,.07):lk<.88?vec3(.24,.12,.045):vec3(.52,.3,.08);' })
-    add({ g: leaf, m: dry, what: 'leaf', far: 26, flat: true, many: w => (0.4 + 0.6 * rich) * (900 * w.forest + 60 * w.pine + 40 * w.middle), size: (_, k) => 0.9 + 0.8 * k })
-    const twigs = new THREE.CylinderGeometry(0.006, 0.01, 0.42, 4).rotateZ(Math.PI / 2)
-    add({ g: twigs, m: material({ color: 0x5a4632, roughness: 1 }), what: 'green', far: 16, flat: true, many: w => 26 * w.forest + 70 * w.pine, size: (_, k) => 0.5 + 0.8 * k })
+    const flat = new THREE.BufferGeometry()
+    flat.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, -0.05, 0.022, 0.012, 0, 0, 0.006, 0.05, 0, 0, -0.05, 0, 0.006, 0.05, -0.022, 0.012, 0], 3)); flat.setAttribute('normal', new THREE.Float32BufferAttribute(Array.from({ length: 18 }, (_, i) => (i % 3 === 1 ? 1 : 0)), 3))
+    const dry = material({ side: THREE.DoubleSide }, { dull: true, vhead: 'varying vec3 vC;varying float vA;', vbody: 'float lk=fract(sin(dot(instanceMatrix[3].xz,vec2(127.1,311.7)))*43758.5);vC=(lk<.4?vec3(.36,.19,.065):lk<.7?vec3(.50,.28,.085):lk<.88?vec3(.27,.145,.06):vec3(.58,.38,.12))*(.75+.5*fract(lk*17.));vA=position.x;', head: 'varying vec3 vC;varying float vA;', body: 'diffuseColor.rgb=vC*(.62+.38*smoothstep(0.,.004,abs(vA)));' })
+    add({ g: oldLeaf(), low: flat, m: dry, what: 'leaf', far: 22, flat: true, many: w => (0.4 + 0.6 * rich) * (900 * w.forest + 60 * w.pine + 40 * w.middle), size: (_, k) => 0.8 + 0.7 * k })
+    const twigs = new THREE.CylinderGeometry(0.003, 0.005, 0.15, 4).rotateZ(Math.PI / 2) // much smaller than the sticks that he can take
+    add({ g: twigs, m: material({ color: 0x5a4632 }, { dull: true }), what: 'green', far: 16, flat: true, many: w => 26 * w.forest + 70 * w.pine, size: (_, k) => 0.5 + 0.8 * k })
     for (const p of get('rock_moss_set_02').slice(0, 2)) add({ g: p.g, m: scan('rock_moss_set_02'), what: 'green', far: 24, many: w => 26 * w.stone ** 2 + 3 * w.clay, size: (_, k) => 0.07 + 0.3 * k ** 4 })
     for (const k of this.#kinds) k.most = Math.ceil(Math.max(...(['forest', 'stone', 'pine', 'berry', 'clay', 'meadow', 'middle'] as const).map(a => k.many({ forest: 0, stone: 0, pine: 0, berry: 0, clay: 0, meadow: 0, middle: 0, [a]: 1 }))) * 1.02 * (k.side / 8) ** 2)
   }
@@ -131,20 +251,22 @@ export class Cover {
     const a = kind.free.pop() ?? new THREE.InstancedMesh(kind.g, kind.m, kind.most), { rnd } = numbers(1 + Math.floor(chance(i * 1009 + j, kind.seed) * 2147483000)), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), P = new THREE.Vector3(), S = new THREE.Vector3(), E = new THREE.Euler(), SIDE = kind.side, per = SIDE / PATCH, area = (SIDE / 8) ** 2
     let n = 0
     const caves: Cave[] = terrain().cavesNear((i + 0.5) * SIDE, (j + 0.5) * SIDE, SIDE + 4)
+    const things = sourcesNear([(i + 0.5) * SIDE, (j + 0.5) * SIDE], SIDE * 0.71 + 2).filter(o => LOW.has(o.what)), free = kind.what === 'grass' ? 0.32 : kind.what === 'green' ? 0.95 : 0.4, away = kind.away ?? 0
     const corner = Array.from({ length: per * per }, (_, k) => weights(i * SIDE + ((k % per) + 0.5) * PATCH, j * SIDE + (Math.floor(k / per) + 0.5) * PATCH)), many = corner.map(w => kind.many(w) * area)
     if (Math.max(...many) >= 0.5) for (let t = 0; t < kind.most && n < kind.most; t++) {
       const u = rnd(), v = rnd(), keep = rnd(), turn = rnd() * 6.283, big = rnd(), c = Math.floor(u * per) + per * Math.floor(v * per), x = (i + u) * SIDE, z = (j + v) * SIDE
       if (keep * kind.most > many[c]!) continue
-      const y = ground(x, z)
-      if (y < -0.36 || this.#bare.at(x, z) || (kind.clump !== undefined && drift(x, z, kind.clump) < -0.1)) continue
+      const y = ground(x, z), grass = kind.what === 'grass', bank = grass ? Math.max(0, 1 - Math.abs(y + 0.4) / 0.24) : 0 // high grass stands in the wet earth at the water
+      if (y < (grass ? -0.6 : -0.36) || this.#bare.at(x, z) || (kind.clump !== undefined && drift(x, z, kind.clump) < -0.1)) continue
+      if (things.some(o => Math.hypot(x - o.at[0], z - o.at[1]) < (o.what === 'fern' ? Math.max(free, away) : o.what === 'flint' ? Math.max(free, 0.6) : free))) continue
       if (caves.some(o => Math.hypot(x - o.x, z - o.z) < 3.4)) continue
-      if (kind.what === 'grass' && steep(x, z) > 1.3) continue
+      if (grass && steep(x, z) > 1.3) continue
       const grown = changes.growth(x, z, big)
       if (grown === null) continue
-      const s = kind.size(corner[c]!, big) * (grown?.small ?? 1)
+      const s = kind.size(corner[c]!, big) * (grown?.small ?? 1) * (1 + 1.1 * bank), wide = kind.thin ? s ** 0.62 : s
       if (kind.flat) Q.setFromEuler(E.set(rnd() * 0.7 - 0.35, turn, rnd() * 0.7 - 0.35)); else Q.setFromAxisAngle(UP, turn)
       if (grown) lean(Q, grown.lean)
-      a.setMatrixAt(n++, M.compose(P.set(x, (grown?.y ?? y) + (kind.flat ? 0.02 + 0.03 * rnd() : -0.02), z), Q, S.setScalar(s)))
+      a.setMatrixAt(n++, M.compose(P.set(x, (grown?.y ?? y) + (kind.flat ? 0.02 + 0.03 * rnd() : -0.02), z), Q, S.set(wide, s, wide)))
     }
     if (!n) { kind.free.push(a); return null }
     a.instanceMatrix.needsUpdate = true; a.instanceMatrix.clearUpdateRanges(); a.instanceMatrix.addUpdateRange(0, n * 16)
@@ -180,7 +302,7 @@ export class Cover {
       const d = Math.max(0, Math.hypot(s.x - x, s.a.boundingSphere!.center.y - y, s.z - z) - s.kind.side * 0.7), k = s.kind
       s.a.count = Math.ceil(s.n * Math.min(1, Math.max(0, 1.12 - d / k.far)) * (k.what === 'flower' ? this.#flowers : k.what === 'leaf' ? this.#leaves : 1))
       s.a.visible = s.a.count > 0
-      if (k.low) s.a.geometry = d > 7 ? k.low : k.g
+      if (k.low) s.a.geometry = d > 4 ? k.low : k.g
     }
   }
   #todo = false

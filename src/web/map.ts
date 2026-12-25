@@ -86,6 +86,19 @@ function drawn(t: Tile): HTMLCanvasElement {
 const HOUSE = /\b(house|home|hut|shelter|bed|nest)\b/i
 const homeOf = (list: Named[]) => list.find(p => HOUSE.test(p.name))?.at
 
+/** Where the names go: beside their spots, or on the other side when the map ends there. u, v: the spot. w: how long the name is. dot: the size of all of it. Where names would lie over each other, the first one stays, and none lies on the mark of his home. */
+export function namesOn<T extends { u: number; v: number; w: number; home?: boolean }>(all: T[], size: number, dot: number): (T & { a: number })[] {
+  const taken = all.filter(p => p.home).slice(0, 1).map(p => [p.u - 9 * dot, p.v - 9 * dot, p.u + 9 * dot, p.v + 8 * dot]), h = 15 * dot
+  return all.flatMap(p => {
+    const { u, v, w } = p
+    if (u < 0 || v < 0 || u > size || v > size) return []
+    const a = u + 12 * dot + w < size ? u + 12 * dot : u - 12 * dot - w, r = [a - 3 * dot, v - h / 2, a + w + 3 * dot, v + h / 2]
+    if (taken.some(t => r[0]! < t[2]! - 0.5 && r[2]! > t[0]! + 0.5 && r[1]! < t[3]! - 0.5 && r[3]! > t[1]! + 0.5)) return [] // half a pixel: the name of his home begins just where its mark ends, and a sum is never exact
+    taken.push(r)
+    return [{ ...p, a }]
+  })
+}
+
 /** The parts of one home are one mark, and what lies in a box or on a shelf has none. */
 const marksOf = (all: Record<string, Thing[]>) => Object.entries(all).flatMap(([key, list]) => list.filter((t, i) => !t.in && (!t.site || list.findIndex(o => o.site === t.site) === i)).map(t => ({ ...t, key, ...(t.site && (['frame', 'cover'].includes(String(t.what)) ? { w: 2.1, d: 1.5 } : { w: 3.6, d: 3.4 })) }) as Thing))
 function things(x: CanvasRenderingContext2D, k: number, to: (p: Pt) => Pt, all: Record<string, Thing[]>) {
@@ -185,18 +198,11 @@ export function openMap(o: { tile: Make; shown(): Shown | undefined; wet(): Pt[]
     const home = homeOf(places)
     if (home) house(x, to(home), names ? 9 * dot : 7 * dot)
     if (!names) return
-    const taken: [number, number, number, number][] = home ? [[to(home)[0] - 9 * dot, to(home)[1] - 9 * dot, to(home)[0] + 9 * dot, to(home)[1] + 8 * dot]] : [], h = 15 * dot
     x.font = `600 ${13 * dot}px -apple-system, system-ui, sans-serif`; x.textBaseline = 'middle'; x.lineJoin = 'round'
     const mine = Object.values(all).flat().filter(t => typeof t.name === 'string' && t.name && t.name !== t.what).map(t => ({ name: String(t.name), at: [t.x as number, t.z as number] as Pt }))
-    for (const p of [...places.filter(p => p.at === home), ...places, ...mine]) { // where names would lie over each other, the first one stays
-      const [u, v] = to(p.at)
-      if (u < 0 || v < 0 || u > size || v > size) continue
-      const w = x.measureText(p.name).width, a = u + 12 * dot + w < size ? u + 12 * dot : u - 12 * dot - w
-      const r: [number, number, number, number] = [a - 3 * dot, v - h / 2, a + w + 3 * dot, v + h / 2]
-      if (taken.some(t => r[0] < t[2] && r[2] > t[0] && r[1] < t[3] && r[3] > t[1])) continue
-      taken.push(r)
-      if (p.at !== home) { x.fillStyle = '#fff6df'; x.strokeStyle = '#3a2a1a'; x.lineWidth = dot; x.beginPath(); x.arc(u, v, 3.5 * dot, 0, 7); x.fill(); x.stroke() }
-      x.strokeStyle = '#20180fd0'; x.lineWidth = 3.5 * dot; x.strokeText(p.name, a, v); x.fillStyle = '#fffaf0'; x.fillText(p.name, a, v)
+    for (const { name, u, v, a, home: his } of namesOn([...places.filter(p => p.at === home), ...places, ...mine].map(p => { const [u, v] = to(p.at); return { name: p.name, u, v, w: x.measureText(p.name).width, home: p.at === home } }), size, dot)) {
+      if (!his) { x.fillStyle = '#fff6df'; x.strokeStyle = '#3a2a1a'; x.lineWidth = dot; x.beginPath(); x.arc(u, v, 3.5 * dot, 0, 7); x.fill(); x.stroke() }
+      x.strokeStyle = '#20180fd0'; x.lineWidth = 3.5 * dot; x.strokeText(name, a, v); x.fillStyle = '#fffaf0'; x.fillText(name, a, v)
     }
   }
   /** The part that moves: his way of the day, and he himself. */

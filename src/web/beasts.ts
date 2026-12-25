@@ -6,6 +6,7 @@ import { outOf } from '../shared/made.ts'
 import type { State } from '../shared/state.ts'
 import { material, NO_MIRROR } from './garden.ts'
 import { bit, joined, thing, type V3 } from './things.ts'
+import { calm } from './aloft.ts'
 
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(0, 0, 0, 'YXZ'), P = new THREE.Vector3(), S = new THREE.Vector3()
 let seed = 991 // fixed random numbers, so that each window shows the same animals
@@ -60,6 +61,8 @@ type Four = {
   low: number // so high is its middle when it lies
   swing: number // the reach of a leg in a walk
 }
+/** A thin line of light on the edge of an animal, most when it stands before the sun. */
+export const RIM = 'totalEmissiveRadiance+=uGlow*(diffuseColor.rgb*.9+.05)*pow(1.-min(1.,abs(dot(normal,normalize(vViewPosition)))),2.5)*(.2+.8*pow(max(dot(normalize((vec4(-vViewPosition,0.)*viewMatrix).xyz),uTo),0.),2.));'
 /** One mesh for the whole animal. The shader moves the legs, the head and the tail, and lets it sit and lie down. */
 function four(o: Four) {
   const list: THREE.BufferGeometry[] = [], put = (g: THREE.BufferGeometry, kind: number, pivot: [number, number], phase = 0) => list.push(every(g, 'aPart', 4, () => [kind, ...pivot, phase]))
@@ -94,7 +97,7 @@ function four(o: Four) {
       else if(kd>2.5){float t=clamp(length(q)/uShape.w,0.,1.2);al=uBody.z*(.35+.65*t);q=turnBy(al)*q;float w=uBody.w*t*t;vec2 h=vec2(transformed.x,q.y);h=mat2(cos(w),sin(w),-sin(w),cos(w))*h;transformed.x=h.x;q.y=h.y;}
       transformed.yz=q+pv;
       if(!(kd>.5&&kd<1.5&&pv.y<0.)){transformed.yz=turnBy(-uBody.x)*(transformed.yz-uShape.xy)+uShape.xy;al-=uBody.x;}
-      vNormal=normalize(normalMatrix*vec3(objectNormal.x,turnBy(al)*objectNormal.yz));}`,
+      vNormal=normalize(normalMatrix*vec3(objectNormal.x,turnBy(al)*objectNormal.yz));}`, normal: RIM,
   })
   const mesh = new THREE.Mesh(joined(list), m), root = new THREE.Group()
   mesh.receiveShadow = true; mesh.frustumCulled = false; root.add(mesh)
@@ -184,7 +187,7 @@ function winged(o: Winged, n: number) {
     vhead: 'attribute vec3 aFold;attribute vec2 aZone,aPose;',
     vbody: `{float z=aZone.x;if(z>6.5){vec3 w=transformed;if(aZone.y!=0.){vec2 pv=vec2(aZone.y*${at[0].toFixed(4)},${at[1].toFixed(4)});float s=clamp((abs(w.x)-${at[0].toFixed(4)})/${span.toFixed(4)},0.,1.),a=aPose.y*(.6+.55*s)*aZone.y;w.xy=mat2(cos(a),sin(a),-sin(a),cos(a))*(w.xy-pv)+pv;}transformed=mix(aFold,w,aPose.x);vec3 side=aZone.y!=0.?vec3(aZone.y*.94,.34,0.):vec3(sign(position.x+1e-5)*.8,.6,0.);vNormal=normalize(normalMatrix*(mat3(instanceMatrix)*mix(side,objectNormal,aPose.x)));}
       else if(z>5.5)transformed=mix(transformed,vec3(transformed.x,${(o.body[2]![1] - o.body[2]![3]).toFixed(4)}+transformed.y*.12,-.03-transformed.y*.5),aPose.x);}`,
-    ...(o.shine && { normal: `float gl=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),1.5)*step(max(diffuseColor.r,diffuseColor.g),.2);diffuseColor.rgb+=gl*${o.shine.toFixed(2)}*mix(vec3(.02,.16,.3),vec3(.03,.3,.16),.5+.5*sin(vViewPosition.x*3.+vViewPosition.y*9.));` }),
+    normal: (o.shine ? `float gl=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),1.5)*step(max(diffuseColor.r,diffuseColor.g),.2);diffuseColor.rgb+=gl*${o.shine.toFixed(2)}*mix(vec3(.02,.16,.3),vec3(.03,.3,.16),.5+.5*sin(vViewPosition.x*3.+vViewPosition.y*9.));` : '') + RIM,
   })
   const mesh = new THREE.InstancedMesh(g, m, n)
   mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.visible = false
@@ -289,7 +292,7 @@ function chicks(feather: number) {
 }
 
 const BIG: Record<Walker, number> = { magpie: 1, fox: 1.05, squirrel: 1.15, mouse: 1.5 }, FAR: Record<Walker, number> = { magpie: 60, fox: 60, squirrel: 38, mouse: 20 }
-type Moves = { sit: number; lie: number; down: number; aside: number; tail: number; curl: number; reach: number; run: number; paws: number; heading: number; sink: number }
+type Moves = { lean: number; sit: number; lie: number; down: number; aside: number; tail: number; curl: number; reach: number; run: number; paws: number; heading: number; sink: number }
 
 /** Its shapes go from the graphics card. One that others use too comes back by itself. */
 const free = (o: THREE.Object3D) => o.traverse(m => { if (m instanceof THREE.Mesh) m.geometry.dispose() })
@@ -392,19 +395,23 @@ export class Beasts {
   #made(kind: Exclude<Walker, 'magpie'>) { const f = four({ fox: FOX, squirrel: SQUIRREL, mouse: MOUSE }[kind]); this.#add(f.root); return f }
 
   #walker(kind: Exclude<Walker, 'magpie'>, f: ReturnType<typeof four>, p: Pose, mouth: string | undefined, grey: number, t: number, size: number, ease: (k: number) => number) {
-    const h = this.#how[kind] ??= { sit: 0, lie: 0, down: 0, aside: 0, tail: 0, curl: 0, reach: 0, run: 0, paws: 0, heading: p.heading, sink: 0 }, o = f.o, moves = p.does === 'walk' || p.does === 'run' || p.does === 'climb', runs = p.does === 'run' || p.does === 'climb', fox = kind === 'fox', small = !fox, to = (k: keyof Moves, v: number, fast = 6) => { h[k] += (v - h[k]) * ease(fast) }
+    t += kind.length * 7.3 // each kind in its own time
+    const h = this.#how[kind] ??= { sit: 0, lie: 0, down: 0, aside: 0, tail: 0, curl: 0, reach: 0, run: 0, paws: 0, heading: p.heading, sink: 0, lean: 0 }, o = f.o, moves = p.does === 'walk' || p.does === 'run' || p.does === 'climb', runs = p.does === 'run' || p.does === 'climb', fox = kind === 'fox', small = !fox, to = (k: keyof Moves, v: number, fast = 6) => { h[k] += (v - h[k]) * ease(fast) }
     const sits = p.does === 'sit' || (small && (p.does === 'eat' || p.does === 'look')), look = 0.45 * Math.sin(t * 0.6) + 0.25 * Math.sin(t * 0.23 + 2)
     to('sit', sits ? (fox ? 0.62 : kind === 'mouse' ? 0.75 : 0.95) : 0, 4); to('lie', p.does === 'sleep' ? 1 : 0, 3); to('reach', moves ? o.swing * (runs ? 1.75 : 1) : 0, 10); to('run', runs ? 1 : 0, 8); to('paws', small && p.does === 'eat' ? 1.75 : small && sits ? 0.7 : 0, 6)
     to('down', p.does === 'eat' && fox ? 1.05 + 0.08 * Math.sin(t * 8) : p.does === 'dig' ? 0.75 + 0.12 * Math.sin(t * 15) : small && p.does === 'eat' ? 0.35 + 0.07 * Math.sin(t * 22) : p.does === 'sleep' ? 0.35 : p.does === 'look' || p.does === 'stand' ? -0.08 : runs ? -0.1 : 0.12, 5)
     to('sink', p.does === 'eat' && fox ? 0.17 : 0, 5); to('aside', moves || p.does === 'eat' || p.does === 'dig' ? 0 : p.does === 'sleep' ? 0.5 : look, 3)
     to('tail', fox ? (h.sit > 0.3 ? 0.12 : runs ? 0.32 : p.does === 'sleep' ? 0.22 : -0.12) : kind === 'mouse' ? 0.05 : moves ? -0.95 + 0.25 * Math.sin(p.walked * 9) : 0.1 + 0.12 * Math.max(0, Math.sin(t * 1.7)) * Math.sin(t * 14), 6); to('curl', p.does === 'sleep' ? 2.1 : sits && fox ? 1.3 : 0.18 * Math.sin(t * 1.3), 3)
-    h.heading += Math.atan2(Math.sin(p.heading - h.heading), Math.cos(p.heading - h.heading)) * ease(runs ? 9 : 5)
+    const turns = Math.atan2(Math.sin(p.heading - h.heading), Math.cos(p.heading - h.heading)); h.heading += turns * ease(runs ? 9 : 5)
+    to('lean', moves && !calm.matches ? Math.max(-0.5, Math.min(0.5, turns)) : 0, 4) // into the turn, and the tail comes a little later
     // A step is as long as the leg reaches, so the paws do not slide.
     const leg = o.hip[0] * size, step = (p.walked * Math.PI) / (2 * leg * Math.sin(o.swing * (runs ? 1.75 : 1)) * (runs ? 1.9 : 1)), bob = h.reach > 0.05 ? (runs ? 0.14 * Math.sin(step + 0.6) : 0.022 * Math.sin(step * 2)) * leg : 0, l = 0.18 * size, sh = Math.sin(h.heading), ch = Math.cos(h.heading)
     const slope = p.does === 'climb' ? 0 : Math.atan2(height(p.x + sh * l, p.z + ch * l) - height(p.x - sh * l, p.z - ch * l), 2 * l), rise = (o.shoulder[1] - o.hip[1]) * Math.sin(h.sit), low = Math.max(0, h.sit < 0.02 ? 0 : fox ? rise : Math.min(rise, o.hip[0] - o.low)) * (1 - h.lie) + h.lie * (o.hip[0] - o.low)
-    f.root.position.set(p.x, p.y + bob - low * size, p.z); f.root.scale.setScalar(size)
-    f.root.rotation.set(-slope - p.pitch + (runs ? 0.13 * Math.sin(step + 2.2) : 0), h.heading, 0, 'YXZ')
-    f.u.uGait.value.set(p.does === 'dig' ? t * 15 : step, p.does === 'dig' ? 0.35 : h.reach, h.down, h.aside); f.u.uBody.value.set(h.sit, h.lie, h.tail + h.sit * (fox ? 0.75 : 0.95), h.curl); f.u.uMore.value.set(h.run, h.paws, h.sink, grey)
+    // Its weight goes from one side to the other with each step, and when it stands it breathes.
+    const sway = runs || calm.matches ? 0 : (h.reach / o.swing) * Math.sin(step + 0.4), breath = moves || calm.matches ? 1 : 1 + 0.011 * Math.sin(t * (p.does === 'sleep' ? 1.3 : 2.6))
+    f.root.position.set(p.x + ch * sway * 0.045 * leg, p.y + bob - low * size, p.z - sh * sway * 0.045 * leg); f.root.scale.set(size * breath, size * breath, size)
+    f.root.rotation.set(-slope - p.pitch + (runs ? 0.13 * Math.sin(step + 2.2) : 0), h.heading, 0.035 * sway - 0.3 * h.lean, 'YXZ')
+    f.u.uGait.value.set(p.does === 'dig' ? t * 15 : step, p.does === 'dig' ? 0.35 : h.reach, h.down + 0.03 * Math.abs(sway), h.aside + 0.6 * h.lean); f.u.uBody.value.set(h.sit, h.lie, h.tail + h.sit * (fox ? 0.75 : 0.95), h.curl - 0.16 * sway - 1.1 * h.lean); f.u.uMore.value.set(h.run, h.paws, h.sink, grey)
     // The mouth goes with the head.
     const a = h.down - h.sit * 0.15, [ny, nz] = o.neck, y = f.mouth.y - ny, z = f.mouth.z - nz, cy = Math.cos(a) * y - Math.sin(a) * z - h.sink, cz = Math.sin(a) * y + Math.cos(a) * z, by = ny - o.hip[0], bz = nz - o.hip[1], cs = Math.cos(-h.sit), ss = Math.sin(-h.sit), at = P.set(cz * Math.sin(h.aside), o.hip[0] + cs * by - ss * bz + cy, o.hip[1] + ss * by + cs * bz + cz * Math.cos(h.aside))
     this.#carry(kind, mouth ?? (small && p.does === 'eat' ? 'nuts' : undefined), f.root, at.clone(), fox ? 1 : kind === 'mouse' ? 0.7 : 1)

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { World } from '../src/server/world.ts'
-import { around } from '../src/server/around.ts'
+import { around, told } from '../src/server/around.ts'
 import { die } from '../src/server/death.ts'
 import { landOf } from '../src/server/newland.ts'
 import { Sense } from '../src/server/wander.ts'
@@ -14,10 +14,10 @@ import { outside } from '../src/server/window.ts'
 import { DAY, HOUR, MINUTE } from '../src/shared/clock.ts'
 import { blocked, canReach, CAVE, caveToWorld, cellPt, findPath, ground, inCave, land, nearestFree, STAGE, Walk, WATER, waterNear, type Pt } from '../src/shared/land.ts'
 import { landmark, landmarksNear, WET } from '../src/shared/landmarks.ts'
-import { walkable } from '../src/shared/made.ts'
+import { homesOf, placesOf, walkable } from '../src/shared/made.ts'
 import { amountAt, FOODS, KINDS, sourceOf, take, type Taken } from '../src/shared/nature.ts'
-import { allSeen, knownPlaces, knownSource, placeCalled } from '../src/shared/seen.ts'
-import { pathLength } from '../src/shared/state.ts'
+import { allSeen, knownPlaces, knownSource, placeCalled, placesFrom } from '../src/shared/seen.ts'
+import { pathLength, type State } from '../src/shared/state.ts'
 import { openLand, PIECE, terrain } from '../src/shared/terrain.ts'
 import { heap, LAND, SOURCES, spot, thing } from './home.ts'
 
@@ -154,6 +154,32 @@ test('he knows only what he saw, by its plain word or his own name, and it is to
   assert(knownPlaces(w.state).some(p => p.name === 'Grandfather')); assert.match(w.namePlace('here', 'lake')!, /cannot be the name/)
   w.state.seen = allSeen()
   const fruit = knownSource(w.state, 'fruit'); assert(fruit && canReach([w.state.x, w.state.z])(fruit.at))
+})
+
+/** Each place is compared with each thing: slow, and what told() must give. */
+function slowly(s: State) {
+  const far = ([x, z]: readonly [number, number]) => Math.hypot(x - s.x, z - s.z), mine = placesOf(s), homes = homesOf(s.built)
+  const all = placesFrom(s).filter(p => { const o = mine.find(m => m.name === p.name && m.at[0] === p.at[0] && m.at[1] === p.at[1]); return !o || homes.some(h => h.x === p.at[0] && h.z === p.at[1]) || (far(p.at) >= 9 && !mine.some(m => m.name === p.name && far(m.at) < far(p.at))) })
+  return { all, home: all.filter(p => homes.some(h => h.x === p.at[0] && h.z === p.at[1]) || (!homes.length && s.built.some(b => /^bed/.test(b.what) && b.left <= 0 && b.x === p.at[0] && b.z === p.at[1]))) }
+}
+
+test('what he is told of the places round him is the same as when each place is compared with each thing', t => {
+  const w = world(t), s = w.state; let seed = 7, homes = 0, beds = 0, equal = 0
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, pick = <T>(l: readonly T[]) => l[Math.floor(rnd() * l.length)]!
+  s.x = Math.round(X); s.z = Math.round(Z); s.seen = allSeen()
+  // Whole steps on a small grid: many things have the same spot, or the same distance. Names are those of other things and of the land too.
+  const at = () => { const far = pick([4, 9, 12, 30, 100]); return pick([[far, 0], [-far, 0], [0, far], [0, -far], [Math.floor(rnd() * 60) - 30, Math.floor(rnd() * 60) - 30]] as Pt[]) }, names = ['bench', 'bed', 'fire', 'heap', 'great tree', 'shelter', 'Two words', '1,2 bench']
+  for (let k = 0; k < 150; k++) {
+    s.built = []; s.heaps = []; s.seen.own = []; s.fires = []
+    for (let i = 0, n = pick([0, 3, 20, 60]); i < n; i++) { const [x, z] = at(), what = pick(['bench', 'bed', 'table'] as const); thing(w, what, { x: s.x + x, z: s.z + z, turn: 0 }, { name: pick(names), ...(k % 3 === 0 && rnd() < 0.2 && { what: pick(['frame', 'post'] as const), site: `s${i}` }), ...(rnd() < 0.1 && { held: true }) }, pick([1, 1, 0.5])) }
+    for (let i = 0, n = pick([0, 2, 12]); i < n; i++) { const [x, z] = at(); s.heaps.push({ id: `h${i}`, x: s.x + x, z: s.z + z, has: {} }) }
+    for (let i = 0, n = pick([0, 1, 3]); i < n; i++) { const [x, z] = at(); s.fires.push({ id: `f${i}`, x: s.x + x, z: s.z + z, until: 0 }) }
+    for (let i = 0, n = pick([0, 6]); i < n; i++) { const [x, z] = at(); s.seen.own.push({ name: pick(names), at: [s.x + x, s.z + z] }) }
+    const slow = slowly(s), quick = told(s); assert.deepEqual(quick, slow)
+    if (homesOf(s.built).length) homes++; else if (slow.home.length) beds++
+    const mine = placesOf(s).map(p => `${p.name} ${Math.hypot(p.at[0] - s.x, p.at[1] - s.z)}`); if (new Set(mine).size < mine.length) equal++
+  }
+  assert(homes > 20 && beds > 20 && equal > 50, `${[homes, beds, equal]}`)
 })
 
 test('a new world waits in its own folder with its number, and never takes the place of another one', t => {

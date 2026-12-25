@@ -6,11 +6,14 @@ import type { State } from '../src/shared/state.ts'
 import { SPEED } from '../src/shared/state.ts'
 import { homesOf, outOf, standing, type Built } from '../src/shared/made.ts'
 import { homeland, openLand, PIECE } from '../src/shared/terrain.ts'
-import { Fly, freeSide, goRound, hidden, openSide } from '../src/web/fly.ts'
-import { behindBuilt, followed, riseOf } from '../src/web/sight.ts'
+import { Fly, freeSide, goRound, hidden, openSide, photoFrom } from '../src/web/fly.ts'
+import { behindBuilt, followed, riseOf, sideOf } from '../src/web/sight.ts'
 import { Pace } from '../src/web/pace.ts'
 import { open } from '../src/web/known.ts'
+import { namesOn } from '../src/web/map.ts'
 import { HOLD, paws } from '../src/web/paws.ts'
+import { aimOf, planOf } from '../src/web/progress.ts'
+import { readFileSync } from 'node:fs'
 import { sameWorld } from '../src/web/life.ts'
 import { enough, heard, lastOf, mindWords, ofHim } from '../src/web/words.ts'
 
@@ -19,6 +22,38 @@ const g = globalThis as Record<string, unknown>
 test('the page about his life brings no land of its own, because no land is open there', async () => {
   const out = await build({ entryPoints: ['src/web/progress.ts'], bundle: true, write: false, metafile: true, format: 'esm', logLevel: 'silent' })
   assert.deepEqual(Object.keys(out.metafile.inputs).filter(f => /known\.ts|seen\.ts|pieces\.ts/.test(f)), [])
+})
+
+test('the picture of a day shows the largest new thing, or his home when nothing is new, and not from before it stood', () => {
+  const thing = (id: string, what: string, x: number, at: number, more = {}) => ({ id, what, name: what, x, z: 0, turn: 0.5, at, left: 0, ...more }), trap = thing('a', 'fish trap', 30, 5), wall = thing('b', 'wall', 8, 3, { site: 's1' }), mat = thing('c', 'bed of leaves', 20, 9), home: [number, number] = [8, 0], him: [number, number] = [1, 1]
+  assert.deepEqual([aimOf([trap, wall, mat], [trap, wall, mat], home, him).at, aimOf([trap, wall], [], home, him).since], [[8, 0], 3]); assert.deepEqual(aimOf([trap], [trap, wall], home, him).at, [30, 0])
+  assert.deepEqual(aimOf([thing('d', 'fish trap', 40, 9), trap], [], home, him).at, [40, 0], 'of two as large the newest'); assert.deepEqual(aimOf([thing('e', 'wall', 50, 9, { site: 's2', left: 2 }), trap], [], home, him).at, [30, 0], 'one that is done comes first')
+  const calm = aimOf([], [trap, wall], home, him); assert.deepEqual([calm.at, calm.since], [[8, 0], 0]); assert(calm.far > aimOf([trap], [], home, him).far, 'a small thing from nearer')
+  assert.deepEqual(aimOf([], [trap], undefined, him).at, [30, 0]); assert.deepEqual(aimOf([], [], undefined, him).at, him)
+})
+test('the plan of a day grows until it holds all that stands, also when the page cuts it, and it has a limit', () => {
+  const holds = (all: [number, number][], w: number, h: number) => { const p = planOf(all, [0, 0], w, h), fx = Math.min(1, w / h) / 2, fz = Math.min(1, h / w) / 2; return { ...p, all: all.every(([x, z]) => Math.abs(x - p.x) < p.across * fx && Math.abs(z - p.z) < p.across * fz) } }
+  assert.deepEqual(planOf([[2, 3], [-4, 1]], [0, 0], 600, 600), { x: 0, z: 0, across: 30 }); assert.equal(planOf([], [5, 6], 600, 600).x, 5)
+  for (const [w, h] of [[380, 237], [400, 600], [600, 600]] as const) { const p = holds([[0, 0], [45, 0], [10, -38]], w, h); assert(p.all && p.across > 30 && p.across <= 160, `${w} ${h} ${p.across}`) }
+  assert.deepEqual(planOf([[0, 0], [900, 0]], [0, 0], 600, 600), { x: 0, z: 0, across: 160 }, 'one thing far away does not make the rest too small')
+})
+test('a press on a picture moves the slider of the days too', () => {
+  assert.match(readFileSync(new URL('../src/web/progress.ts', import.meta.url), 'utf8'), /function choose\(d: Day\) \{\n    chosen = d; pick\.value = String\(days\.indexOf\(d\)\)/)
+})
+test('the picture of a home is from its front, and from another side when a tree or its leaves stand there', () => {
+  const t = openLand(homeland(1)), h = { x: -103, z: -115 }
+  let moved = 0
+  for (let turn = 0; turn < 6.3; turn += 0.3) {
+    const p = photoFrom({ ...h, turn }, 8, []), straight = { x: h.x + Math.sin(turn) * 8, z: h.z + Math.cos(turn) * 8 }
+    assert(hidden(h.x, h.z, p) <= hidden(h.x, h.z, straight) + 0.01); if (Math.hypot(p.x - straight.x, p.z - straight.z) > 0.1) moved++
+  }
+  const tree = t.treesNear(h.x, h.z, 60).find(o => o.model !== 'pine')!, at = { x: tree.x, z: tree.z - 8 }, p = photoFrom({ ...at, turn: 0 }, 8, [])
+  assert(Math.hypot(p.x - tree.x, p.z - tree.z) > 3, 'not in the crown'); assert(moved < 21, 'when the front is free it stays there')
+})
+
+test('a card about his new home has the home behind him', () => {
+  const [x, z] = outOf(HOUSE, 0.4, 3.2), built = house(), side = sideOf(built, x, z, HOUSE.turn + Math.PI, true)
+  assert(Math.cos(side - HOUSE.turn) > 0.9, 'he looks at it, and the camera stands on the other side of him'); assert.equal(sideOf(built, x, z, 1, false), 1); assert.equal(sideOf(built, x + 20, z, 1, true), 1); assert.equal(sideOf(built, HOUSE.x, HOUSE.z, 1, true), 1)
 })
 
 test('another life or another land is another world for an open page', () => {
@@ -37,6 +72,14 @@ test('the map opens what he knows in its own part of the land, and makes at most
   for (let more = true; more; times++) { more = open(s, {}, area).more; assert(made() - now <= 1, 'one at a time'); now = made(); assert(times < 10) }
   assert.equal(now, 6); assert(!land.has(-40, -40), 'far outside this part of the map')
   assert.equal(open(s, { '0,0': '1' }, area).open.length, open(s, {}, area).open.length, 'the first square is not on this map')
+})
+
+test('the large map names his home at each spot, also with the sharp dots of a phone, and no name lies over another', () => {
+  for (const dot of [1, 1.7, 2]) for (let k = 0; k < 4000; k++) {
+    const u = 20 + k * 0.1873, v = 20 + k * 0.1711, home = { name: 'shelter', u, v, w: 47.3 * dot, home: true }
+    const out = namesOn([home, { name: 'great tree', u: u + 3, v: v + 2, w: 60 * dot }], 780, dot)
+    assert.deepEqual(out.map(o => o.name), ['shelter'], `${dot} ${u}`)
+  }
 })
 
 test('the camera finds a side where no tree hides him', () => {

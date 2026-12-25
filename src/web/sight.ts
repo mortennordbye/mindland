@@ -8,6 +8,12 @@ export const riseOf = (high: number, top: number, bottom: number) => Math.round(
 /** Which part of the way to him the camera goes in this picture, of so many seconds. rate: how fast the time goes. At 10 times it follows 10 times as fast, so he stays as near the middle as in his own time. Over 20 times it lags a little more, and he is still in the picture. */
 export const followed = (dt: number, rate = 1) => 1 - Math.exp(-dt * 1.8 * Math.min(20, Math.max(1, rate)))
 
+/** To which side the camera of a story goes first: before his face, or when it is about his new home and he stands outside at it, to where the home is behind him. */
+export function sideOf(built: Built[], x: number, z: number, heading: number, about: boolean): number {
+  const h = about ? homesOf(built).find(h => within(h, x, z, 3) && !within(h, x, z)) : undefined
+  return h ? Math.atan2(x - h.x, z - h.z) : heading
+}
+
 /** Something flat or square that nobody sees through, in the directions of its thing. from, to: two corners. roof: it hangs under this line instead, y = top - fall * how far to the side (or, for a shelter, to the back). */
 type Pane = { from: [u: number, y: number, v: number]; to: [u: number, y: number, v: number]; roof?: { top: number; fall: number; back?: true }; front?: true }
 type Solid = { x: number; y: number; z: number; turn: number; far: number; home?: Home; panes: Pane[] }
