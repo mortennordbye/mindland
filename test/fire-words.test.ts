@@ -8,6 +8,7 @@ import { wishesFire } from '../src/server/trying.ts'
 import { World } from '../src/server/world.ts'
 import { DAY, HOUR } from '../src/shared/clock.ts'
 import { STUFF, type Have } from '../src/shared/craft.ts'
+import { laidOn } from '../src/shared/fire.ts'
 import { growsIn, setGrow } from '../src/shared/grow.ts'
 import type { Kind } from '../src/shared/matter.ts'
 import { rainAt } from '../src/shared/seasons.ts'
@@ -127,4 +128,9 @@ test('sticks and grass that he keeps from the fire do not burn', t => {
     const o = say(t, w, ['stack', ['10 sticks'], undefined, 'on the fire, so it does not go out']); assert(o.more > 0.3, o.says)
     w.stop(); t.mock.timers.reset()
   }
+})
+
+test('wood on a burning fire goes into it, unless he says that he keeps it or makes something of it', () => {
+  for (const idea of ['', 'the fire does not reach the sticks, so I push them in', 'the fire did not burn the wood, small sticks now', 'the ash is off the fire, now fresh wood', 'so it warms my hut', 'keep it for the night', 'the house is cold']) assert(laidOn('fire', idea), idea)
+  for (const idea of ['I will not feed it', 'I keep these for tomorrow', 'these are for my hut', 'to sit on', 'a little house', 'so the fire does not reach them']) assert(!laidOn('fire', idea), idea)
 })

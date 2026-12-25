@@ -2,6 +2,16 @@
 
 /** He wants a fire, or he wants that it lives. */
 export const WISHES = `make a fire
+the fire does not reach the sticks, so I push them in
+the fire does not burn the log, so I add small sticks
+the fire does not catch the wood, I lay thin sticks
+the fire did not burn the wood, small sticks now
+the fire can not reach the wood, I lay it closer
+the fire does not take it, more fire
+the flames do not reach the logs, so I put sticks between for the fire
+the fire has not caught the wood yet
+the fire could not take the big log, so small sticks first
+the ash is off the fire, now fresh wood for the fire
 so the fire does not go out
 do not let the fire die
 the fire does not die
@@ -109,7 +119,11 @@ the fire does not take much, only three sticks
 so the fire never dies in the night`.split('\n')
 
 /** The fire is named with a word like "by" or "for", or he only says what he lacks. When he lays the wood on the fire, the fire gets it. */
-export const ON_IT = `not enough wood for the fire
+export const ON_IT = `the fire does not take it
+the flames do not reach the logs, so I put sticks between
+the ash is off the fire, now fresh wood
+the fire can not get to the log
+not enough wood for the fire
 I am not warm by the fire, so I put more on it
 I pile sticks over the embers to keep them warm
 so it does not go out
@@ -124,6 +138,10 @@ bigger`.split('\n')
 
 /** He says clearly that the fire gets nothing, that he wants none, or that it shall end. */
 export const DENIES = `save them so the fire does not eat them
+the fire will not get these
+the fire must not touch the wood
+a place where the fire does not reach them
+far enough that the fire can not reach the wood
 keep the sticks dry, but not on the fire
 dry them where the smoke does not reach
 keep smoke out

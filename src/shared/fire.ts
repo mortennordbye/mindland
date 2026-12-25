@@ -24,13 +24,15 @@ const OWN = String.raw`(?:them|it|these|those|this|my \w+)\b(?! (?:out|down|away
 const THEM = String.raw`(?:${OWN}|(?:all |any of )?the (?:wood|sticks?|poles?|logs?|branches|boards?|grass|leaves|ferns?|reeds?|bark|store|pile|heap|stack|hut|shelter|house|roof|bed|mat|basket|food|rest)\b(?! (?:it|that it) needs?\b))`
 const EAT = 'eat|reach|touch|swallow|destroy|hurt|damage|lick|blacken|burn|catch', GET = 'get|have|take|steal|find|come to|get to|jump to|go to'
 const EATING = 'eating|reaching|touching|swallowing|destroying|hurting|damaging|burning|catching|getting|getting to|taking'
-const AUX = '(?:does|do|did|can|could|will|would|may|must|should|shall)', MODAL = '(?:can|could|will|would|may|must|should|shall)'
+const AUX = '(?:does|do|did|can|could|will|would|may|must|should|shall)', WILL = '(?:will|would|may|must|should|shall)'
 /** Nothing more comes that would change it: "I do not want a fire", and not "I do not want a fire that dies". */
 const POINT = String.raw`(?=\s*(?:$|[,.;:!]|(?:here|now|today|tonight|with|near|in|on|under|at|only|just|but|and|because|so|before)\b))`
 const ENDS = '(?:die|end|sleep|fade|go out|burn out|burn down|go cold)'
 const before = (words: string) => String.raw`(?<!\b(?:${words})\b[^,.;:]*)` // in the same part of the sentence
 const REFUSES = [
-  `${BLAZE} (?:${AUX} )?(?:not|never|no longer) (?:(?:${EAT})(?:e?s)? ${THEM}|(?:${GET})s? ${OWN}|spreads?\\b)`, `${BLAZE} ${MODAL} (?:not|never) (?:${GET}) ${THEM}`,
+  // "So the fire does not reach them" is what he wants. "The fire does not reach them" alone is what he sees, and then it needs wood.
+  `${BLAZE} ${WILL} (?:not|never) (?:(?:${EAT}|${GET}) ${THEM}|spread\\b)`, `${BLAZE} can (?:not|never) have ${THEM}`,
+  `\\b(?:so|so that|that|where) ${BLAZE} (?:${AUX} )?(?:not|never|no longer) (?:(?:${EAT})(?:e?s)? ${THEM}|(?:${GET})s? ${THEM}|spreads?\\b)`,
   `\\bno ${BLAZE} (?:${EAT}|${GET})(?:e?s)? ${THEM}`, `\\b(?:not|never) (?:let|want) ${BLAZE} (?:to )?(?:${EAT}|${GET}) ${THEM}`, `\\b(?:stop|keep) ${BLAZE} from (?:(?:${EATING}) ${THEM}|spreading\\b)`,
   // "not on the fire". "It is not in the fire yet" and "I have not put wood on the fire" say what is missing.
   `(?<!\\b(?:is|are|was|were|have|has|had|did) )\\b(?:not|never) (?:(?:put|lay|throw|go|goes|be|come|fall|too|directly|right|straight|close|them|it|this|these|the|my|sticks?|wood|anything|any|all|of) ){0,6}?(?:on|in|into|onto|inside|to|at|near|over) ${BLAZE}`,
@@ -39,12 +41,13 @@ const REFUSES = [
   `\\bwithout (?:making|lighting|starting|building|feeding|using) ${BLAZE}`, `\\b(?:make|light|start|build|want|need|use) no (?:more )?${BLAZE}${POINT}`, `\\bno (?:more )?${BLAZE}(?=[ ,.;:]*(?:only|just)\\b)`,
   `${before('not|never|nothing|nobody|no|without|rain|wind|snow|storm|before|if|when')}\\b(?:put(?:ting)? out ${BLAZE}|put(?:ting)? ${BLAZE} out\\b|(?:stop|kill|smother|douse|quench|extinguish|drown) ${BLAZE}${POINT})`,
   `${before('not|never|nothing|nobody|if|when|before')}\\b(?:let ${BLAZE} ${ENDS}|want ${BLAZE} to ${ENDS})\\b`, `${before('if|when|before')}${BLAZE} (?:shall|should) ${ENDS}\\b`,
-  `${before('wind|rain|snow|water|cold|wet|damp|not')}\\b(?:(?:away|safe|far|clear|hidden|out|off) (?:from|of)|off|(?:protect|hide|save|shield|keep)s? (?:them|it|this|these|my \\w+|the \\w+) (?:from|off)) ${BLAZE}`,
+  `${before('wind|rain|snow|water|cold|wet|damp|not|ash|ashes|earth|dirt|mud|pot|lid|stones?')}\\b(?:(?:away|safe|far|clear|hidden|out|off) (?:from|of)|off|(?:protect|hide|save|shield|keep)s? (?:them|it|this|these|my \\w+|the \\w+) (?:from|off)) ${BLAZE}`,
   `\\bkeep ${BLAZE} (?:away|off|out)(?:\\s*(?=$|[,.;:!])| (?:(?:from|of) )?${THEM})`, '\\bkeep out (?:the )?fire\\b',
   '\\b(?:so (?:that )?(?:\\w+ ){0,3}(?:not|nothing|never|none)|(?:must|should|may) not|nothing) (?:\\w+ )?catch(?:es)? fire\\b',
 ].map(r => new RegExp(r, 'g'))
 /** The same without the word fire: only of use when he names the fire as the place. */
 const NOT_IT = [
+  '\\b(?:not|never) (?:going to )?feed it\\b', '\\bkeep (?:them|these|those) for\\b', '\\b(?:these|they|those) are for my (?:hut|house|shelter|bed|roof)\\b',
   '\\b(?:save|store|spare) (?:them|these|those|(?:my|the|this|some) (?:dry |last |good )*(?:wood|sticks?|poles?|logs?|branches|boards?|grass|leaves|reeds?|bark))\\b',
   `\\b(?:must|shall|should|do|will|to) (?:not|never) burn (?:${THEM})`, `${before('fires?|flames?|embers|coals')}\\b(?:must|shall|should) (?:not|never) burn${POINT}`, `\\bnot (?:for|to) (?:burning\\b|burn(?:${POINT}| ${THEM}))`, '(?<!\\b(?:is|are|was|were) )\\bnot (?:on|in|into) it\\b',
 ].map(r => new RegExp(r))
@@ -61,7 +64,7 @@ export function unwished(words: string): { words: string; no: boolean } {
 const LAID = /^(?:(?:right|straight|down) )?(?:(?:on|onto|in|into|to|over) )?(?:(?:the|my|a|this|hot|red|glowing|burning|low|small|big|weak) )*(?:fire|campfire|flames?|embers|coals)$/
 /** He lays it on a fire that burns, and that is what a fire gets its wood by. Only a refusal, a place beside it, or another use of the wood is something else. */
 export const laidOn = (on: string, idea: string): boolean => LAID.test(on.toLowerCase().replace(/[^\p{L}]+/gu, ' ').trim()) && !unwished(idea).no
-  && !/\b(beside|besides|next to|around|round|near|above) (it|the|my|this)\b|\b(for later|dry|dries|drying|pots?|racks?|stand|spit|hang|roof|walls?|screen|shield|windbreak|wind|fence|ring|roast|cook)\b/.test(idea.toLowerCase())
+  && !/\b(beside|besides|next to|around|round|near|above) (it|the|my|this)\b|\b(for later|dry|dries|drying|pots?|racks?|stand|spit|hang|roof|walls?|screen|shield|windbreak|wind|fence|ring|roast|cook|to sit on)\b|^\W*(a|my|the) (\w+ )?(house|hut)\W*$/.test(idea.toLowerCase())
 
 /** keep: a fire is what he wants. coal: he burns it without air. ash: he wants what is left. undefined: his words say none of it. place: the words only say where, so a name of stuff in them is no wish. */
 export function meansOfFire(words: string, place = false): 'keep' | 'coal' | 'ash' | undefined {
