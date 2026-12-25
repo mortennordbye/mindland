@@ -52,6 +52,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "The program looks only at the land near a point, and keeps only the last pieces that somebody used. So a far walk does not make it slow.",
     "The window draws the land up to 420 m round the camera, and up to 260 m on a phone. Two helpers beside the page make the pieces, the nearest first. Grass and flowers stand only near the camera, those further away have a simpler shape, far ground has fewer points, and trees far away are flat pictures of themselves.",
     "Haze hides where the drawn land ends. It lies low: from high up it is thin, and you see far. The lakes mirror the banks and the trees. When a hill hides the water, nothing is made for the mirror, and only what the mirror can show is drawn in it.",
+    "Near the camera the water is clear where it is shallow, and light moves on its bed. It glitters towards the sun and the moon, the rain draws rings on it, and a thin pale line goes along the bank. The page keeps a small picture of the ground round the camera for this, and writes only what is new. Water that is far away gets a new mirror less often, because it is small in the picture.",
     "Steep rock has its picture from the side, and flowers and ferns have clean edges.",
     "The colour of the ground changes from place to place: lush and green here, dry and pale there. Under the trees lie old leaves, under the pines needles, and moss grows where it is dark. The earth at the water is dark, wet and shiny, and rain makes all open ground dark for some hours. These patterns are sums or are painted once when the page opens, so nothing more has to be loaded.",
     "Ferns, low shrubs, clover, flowers and high thin grass are small shapes with one shared material, many in one draw call. Flowers of one colour stand together, and high grass stands at the water. The wind runs over the meadow in waves, and each plant moves in its own time. All of this is only for the eye: he cannot take it, it does not stop him, and it does not look like his food. Where sticks, stones, nuts, herbs or other things that he can take lie on the ground, no plant stands over them. The fern that he can take is a high, light green funnel with curled young tips, and it gets thinner when he takes from it. The ferns for the eye are low, dark, single leaves, and none of them stands near it.",
@@ -72,6 +73,8 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "src/web/pieces.ts",
     "src/web/worker.ts",
     "src/web/garden.ts",
+    "src/web/water.ts",
+    "src/web/relief.ts",
     "src/web/cover.ts",
     "src/shared/felled.ts",
     "src/web/trees.ts",
@@ -218,6 +221,8 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
    "how": [
     "Day and night always follow the clock. The season does not: when he waits because of us, his year waits with him. So he never comes back into a winter that he had no time to get ready for. The windows show the same season.",
     "Sun, moon, rain, snow and mist are calculated from the time. So each window shows the same sky, and nothing has to be sent.",
+    "Clouds go over the sky. They gather before a shower and close the sky while it rains, there are few on a fair day, and in mist one sees none. In dry weather they leave the sun and the moon free, because he is told that he sees them.",
+    "Small things in the air belong to the hour, the season and the weather: dust in the light, insects over grass and water, fireflies on warm evenings, drops that jump up in the rain, mist that lies low over the water, and a flock of birds far up. They are only in the picture. He is not told of them, and in his own eyes there are only the fireflies. Who asks for few moving things on the computer gets almost none of them. A phone gets fewer.",
     "Late in the autumn he now and then hears a sign of the year that is true at that moment: frost after a cold night, his breath, the dark that comes earlier, trees with few leaves, and less of a food that he knows. The frost is also in the picture. He hears its name also in the dark, before every other sign, so that he does not take the white ground for snow. Nobody tells him what to do about it.",
     "All of his life asks one clock for the time. So the trial life can run faster."
    ],
@@ -235,6 +240,8 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "src/shared/seasons.ts",
     "src/shared/weather.ts",
     "src/web/falling.ts",
+    "src/web/sky.ts",
+    "src/web/aloft.ts",
     "src/server/time.ts"
    ],
    "state": "built",

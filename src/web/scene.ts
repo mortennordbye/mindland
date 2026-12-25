@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { showBeds } from '../shared/outcrops.ts'
-import { ground, height, WATER } from '../shared/land.ts'
+import { ground } from '../shared/land.ts'
 import { frost, mist, moonAt, moonLight, moonPhase, rainAt, rainbow, snowfall, sunAt, wind, yearAt } from '../shared/seasons.ts'
 import { isFruit } from '../shared/finds.ts'
 import { design, standing } from '../shared/made.ts'
@@ -10,6 +10,10 @@ import { Wildlife } from './wildlife.ts'
 import { Wonders } from './wonders.ts'
 import { onBoard } from './things.ts'
 import { Falling } from './falling.ts'
+import { Aloft, calm } from './aloft.ts'
+import { CLOUDS, clouds, cloudy, openClouds } from './sky.ts'
+import { lake } from './water.ts'
+import { Relief } from './relief.ts'
 import { Playthings } from './play.ts'
 import { piece } from './goods.ts'
 import { lying, Parts } from './parts.ts'
@@ -22,7 +26,6 @@ import { GroundLive } from './ground-live.ts'
 import { SCALE, EYE_HEIGHT, upright, type Raccoon } from './raccoon.ts'
 
 type V3 = [number, number, number]
-type Part = { p: V3; r?: V3; s: V3; c?: THREE.Color }
 const std = (color: number, o: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.9, ...o })
 
 // The look of the sky at a height of the sun, in degrees. Between two rows the values are mixed.
@@ -32,8 +35,8 @@ type Look = { low: number; mid: number; top: number; fog: number; light: number;
 const LOOKS: [number, Look][] = [
   [-14, { low: 0x25304f, mid: 0x141c38, top: 0x070b1c, fog: 0x1c2540, light: 0x9db8ff, power: 1.9, sky: 0x6f86c8, ground: 0x1c2233, fill: 1.15, stars: 1 }],
   [-6, { low: 0x6a5a7c, mid: 0x34406e, top: 0x131c40, fog: 0x4a4a6c, light: 0xa9bcff, power: 1.6, sky: 0x8090cc, ground: 0x2b2a35, fill: 1.2, stars: 0.6 }],
-  [0, { low: 0xf09058, mid: 0x9d8fa6, top: 0x4a6597, fog: 0xb98474, light: 0xff9a58, power: 3.2, sky: 0x9fb0e8, ground: 0x4a3a26, fill: 1.1, stars: 0 }],
-  [7, { low: 0xf6c795, mid: 0x9db4cf, top: 0x4c7bb4, fog: 0xd2b9a0, light: 0xffc890, power: 3.8, sky: 0xb4c8ee, ground: 0x5a4a30, fill: 1, stars: 0 }],
+  [0, { low: 0xf09058, mid: 0x9d8fa6, top: 0x4a6597, fog: 0xb07c6a, light: 0xff9a58, power: 3.2, sky: 0x9fb0e8, ground: 0x4a3a26, fill: 1.1, stars: 0 }],
+  [7, { low: 0xf6c795, mid: 0x9db4cf, top: 0x4c7bb4, fog: 0xccb08e, light: 0xffc890, power: 3.8, sky: 0xb4c8ee, ground: 0x5a4a30, fill: 1, stars: 0 }],
   [30, { low: 0xd5e4ea, mid: 0x8dbbe0, top: 0x3f7fc4, fog: 0xc3d5da, light: 0xfff0d8, power: 3.6, sky: 0xbcd4f4, ground: 0x66603c, fill: 1, stars: 0 }],
 ]
 /** Always a new one: the clouds change it, and a change in the table would stay for ever. */
@@ -61,9 +64,11 @@ export class Scene {
   #sun = new THREE.DirectionalLight()
   #hemi = new THREE.HemisphereLight()
   #fill = new THREE.DirectionalLight(0xffffff, 1)
-  #flies: THREE.InstancedMesh
+  #aloft: Aloft
+  #relief = new Relief()
+  #sunUp = 0 // its height, in degrees
+  #fair = 1
   #items = new Map<string, THREE.Object3D>()
-  #seed = 7
   #lit = ''
   #wild: Wildlife
   #falling: Falling
@@ -103,10 +108,10 @@ export class Scene {
     renderer.toneMapping = THREE.ACESFilmicToneMapping
     renderer.toneMappingExposure = 1.15
     this.#sky = new THREE.ShaderMaterial({
-      side: THREE.BackSide, depthWrite: false, depthTest: !q.exact, fog: false,
-      uniforms: { low: { value: new THREE.Color() }, mid: { value: new THREE.Color() }, top: { value: new THREE.Color() }, glow: { value: new THREE.Color() }, to: { value: new THREE.Vector3() }, stars: { value: 0 }, haze: air.haze, near: air.glow, moon: { value: new THREE.Vector4() }, phase: { value: 0 }, bow: { value: 0 }, t: { value: 0 } },
-      vertexShader: `varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position.z=${q.exact ? '0.' : 'gl_Position.w*.999999'};}`, // z: behind all, and the mirror of the water must not cut it
-      fragmentShader: `varying vec3 p;uniform vec3 low,mid,top,glow,to,haze,near;uniform vec4 moon;uniform float stars,phase,bow,t;
+      side: THREE.BackSide, depthWrite: false, fog: false,
+      uniforms: { low: { value: new THREE.Color() }, mid: { value: new THREE.Color() }, top: { value: new THREE.Color() }, glow: { value: new THREE.Color() }, to: { value: new THREE.Vector3() }, stars: { value: 0 }, haze: air.haze, near: air.glow, moon: { value: new THREE.Vector4() }, phase: { value: 0 }, bow: { value: 0 }, t: { value: 0 }, fair: { value: 1 }, ...openClouds() },
+      vertexShader: `varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position.z=gl_Position.w*.999999;}`, // z: behind all, and the mirror of the water must not cut it
+      fragmentShader: `varying vec3 p;uniform vec3 low,mid,top,glow,to,haze,near;uniform vec4 moon;uniform float stars,phase,bow,t,fair;${CLOUDS}
         float h(vec3 q){q=fract(q*.1031);q+=dot(q,q.zyx+31.32);return fract((q.x+q.y)*q.z);}
         void main(){vec3 d=normalize(p);vec3 c=mix(low,mid,smoothstep(0.,.2,d.y));c=mix(c,top,smoothstep(.12,.65,d.y));float s=max(dot(d,to),0.);c=mix(haze+near*pow(s,5.)*.3,c,smoothstep(-.01,.13,d.y)); // the far land ends in the same haze
         c+=glow*(pow(s,14.)*.45+smoothstep(.9994,.9997,s)*2.);
@@ -118,6 +123,7 @@ export class Scene {
         vec3 r=normalize(cross(vec3(0.,1.,0.),moon.xyz)),u=cross(moon.xyz,r);vec2 q=vec2(dot(d,r),dot(d,u))/.036;float w=dot(q,q);
         if(m>0.&&w<1.){float z=sqrt(1.-w),a=phase*6.28318,lit=smoothstep(-.06,.12,q.x*sin(a)*-1.-z*cos(a)),sea=.82+.18*sin(q.x*5.+sin(q.y*4.)*1.7)*sin(q.y*6.+1.);
         c=mix(c,mix(vec3(.035,.045,.075),vec3(1.05,1.02,.93)*sea,lit),smoothstep(1.,.93,w));}}
+        c=clouded(c,d,to,moon.w>0.?moon.xyz:vec3(0.,-1.,0.),fair);
         if(bow>0.){float a=degrees(acos(clamp(dot(d,-to),-1.,1.))),x=(a-40.2)/2.2;vec3 b=clamp(vec3(1.5-abs(x-1.)*2.4,1.2-abs(x-.55)*2.6,1.4-abs(x-.1)*2.6),0.,1.)*step(-.6,x)*step(x,1.7);
         float y=(a-52.)/3.;vec3 b2=clamp(vec3(1.4-abs(y)*2.4,1.1-abs(y-.45)*2.6,1.3-abs(y-.9)*2.6),0.,1.)*.25;c+=bow*(b+b2+step(x,0.)*.06)*.6*smoothstep(-.02,.12,d.y);}
         gl_FragColor=vec4(c,1.);
@@ -126,7 +132,7 @@ export class Scene {
         }`,
     })
     const dome = (this.#dome = new THREE.Mesh(new THREE.SphereGeometry(q.reach * 1.2, 48, 24), this.#sky))
-    dome.renderOrder = q.exact ? -1 : 2; dome.frustumCulled = false // painted last, where nothing stands before it, and always round the camera
+    dome.renderOrder = 2; dome.frustumCulled = false // painted last, where nothing stands before it, and always round the camera
     this.scene.add(dome)
     this.#skyOnly.add(dome.clone())
     this.scene.fog = new THREE.FogExp2(0, 0.0085)
@@ -145,27 +151,9 @@ export class Scene {
     this.#felling = new FellingView(garden); this.scene.add(this.#felling.root)
     this.#work = new WorkThings(garden.made.materials); this.scene.add(this.#work.root)
     this.#play = new Playthings(this.scene, () => garden.made.materials, () => garden.surface)
-    this.#flies = this.#many(new THREE.SphereGeometry(0.013, 6, 5), new THREE.MeshBasicMaterial({ color: 0xffd860 }), Array.from({ length: 60 }, () => ({ p: [this.#rr(-9, 9), this.#rr(0.4, 2.4), this.#rr(-9, 6)], s: [1, 1, 1] })), false)
+    this.#aloft = new Aloft(this.scene, !q.exact && q.shadow >= 2048)
     this.scene.add(raccoon.root, this.#grave.root)
     this.#clothes = new Clothes(raccoon, this.scene)
-  }
-
-  // The world must look the same in each window, so the scenery uses its own fixed random numbers.
-  #rnd() { return (this.#seed = (this.#seed * 16807) % 2147483647) / 2147483647 }
-  #rr(a: number, b: number) { return a + (b - a) * this.#rnd() }
-
-  #many(g: THREE.BufferGeometry, m: THREE.Material, parts: Part[], cast: boolean) {
-    const a = new THREE.InstancedMesh(g, m, parts.length), M = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler()
-    parts.forEach((o, i) => {
-      q.setFromEuler(e.set(...(o.r ?? [0, 0, 0])))
-      a.setMatrixAt(i, M.compose(new THREE.Vector3(...o.p), q, new THREE.Vector3(...o.s)))
-      if (o.c) a.setColorAt(i, o.c)
-    })
-    a.castShadow = cast
-    a.receiveShadow = true
-    a.frustumCulled = false
-    this.scene.add(a)
-    return a
   }
 
   #item(id: string): THREE.Object3D {
@@ -190,6 +178,7 @@ export class Scene {
     const s = sunAt(now, life), wet = Math.max(rainAt(now, life), 0.7 * snowfall(now, life)), grey = Math.round(Math.min(1, wet * 1.6) * 12) / 12, fog = Math.round(mist(now, life) * 20) / 20, bow = Math.round(rainbow(now, life) * 20) / 20
     const y = yearAt(now, life), key = [Math.round(s.elevation * 2.5), grey, fog, bow, Math.round(y.snow * 10)].join()
     this.#sky.uniforms.t!.value = (now / 1000) % 1000
+    this.#clouds(now, life)
     if (key === this.#lit) return
     this.#lit = key
     this.#garden.season(y, wind(now, life), this.#r)
@@ -199,6 +188,7 @@ export class Scene {
       const c = (h: number, to: number) => new THREE.Color(h).lerp(new THREE.Color(to).multiplyScalar(dim), 0.85 * grey).getHex()
       Object.assign(L, { low: c(L.low, 0x8f9a9e), mid: c(L.mid, 0x78848c), top: c(L.top, 0x5c6872), fog: c(L.fog, 0x87939a), light: new THREE.Color(L.light).lerp(new THREE.Color(0xc8d4dc), 0.8 * grey).getHex(), power: L.power * (1 - 0.7 * grey), fill: L.fill * (1 + 0.25 * grey), stars: L.stars * (1 - grey) })
     }
+    if (fog) { const c = new THREE.Color(L.fog), pale = c.r * 0.3 + c.g * 0.6 + c.b * 0.1; L.fog = c.lerp(new THREE.Color(pale * 1.12, pale * 1.2, pale * 1.3), 0.6 * Math.min(1, fog * 1.4)).getHex() } // mist is pale, also when the sun is low
     this.#haze = 0.0072 + 0.0115 * grey + 0.03 * fog
     const night = s.elevation < -4, u = this.#sky.uniforms
     const moon = moonAt(now, life), lit = moonLight(now, life), shows = Math.min(1, Math.max(0, (-1 - s.elevation) / 6)) * (1 - grey) // the light of the night comes from the moon
@@ -220,16 +210,26 @@ export class Scene {
     u.glow!.value.set(L.light).multiplyScalar(night ? 0 : 1)
     u.to!.value.copy(dir(night ? high : s.elevation * (Math.PI / 180)))
     u.stars!.value = L.stars * (1 - 0.35 * lit)
-    this.#flies.visible = s.elevation < 3 && y.warm > -4 && !grey
     this.#night = s.elevation < 0
     this.#moonlit = Math.min(1, Math.max(0, (-1 - s.elevation) / 6)) * (0.65 + 0.35 * lit * (1 - grey))
     air.to.value.copy(dir(night ? high : s.elevation * (Math.PI / 180)))
     air.glow.value.set(L.light).multiplyScalar(night ? 0.12 : 0.85 - 0.7 * grey)
+    this.#sunUp = s.elevation; this.#fair = u.fair!.value = 1 - grey
+    // The clouds are bright on the side of the sun and take the colour of its light. In the night only the moon gives them some.
+    const day = Math.min(1, Math.max(0, (s.elevation + 7) / 12)), white = new THREE.Color(L.light).lerp(new THREE.Color(0xffffff), 0.55 * day), grown = new THREE.Color(L.low)
+    clouds.uSunny.value.copy(grown).lerp(white, 0.7 * (1 - grey)).multiplyScalar(day * (1.12 - 0.12 * grey) + (1 - day) * (0.05 + 0.13 * lit)); clouds.uShady.value.set(L.mid).lerp(grown, 0.45).multiplyScalar((0.86 - 0.2 * grey) * (0.45 + 0.55 * day))
+    lake.uBright.value.set(L.light).multiplyScalar((1 - 0.85 * grey) * (night ? 0.05 * lit : Math.min(1, Math.max(0, (s.elevation + 1) / 14))))
     this.#shadow.key = ''
     const old = this.#env
     this.#env = this.#pmrem.fromScene(this.#skyOnly)
     this.scene.environment = this.#env.texture
     old?.dispose()
+  }
+
+  /** They drift with the time, so each window has them at the same places. */
+  #clouds(now: number, life: State) {
+    const c = clouds.uCloud.value, t = calm.matches ? 0 : now / 1000
+    c.set(cloudy(now, life), (t * 0.0011) % 1, (t * 0.0004) % 1, 0)
   }
 
   /** The sky, the shadows and the small lights are where the camera is. Shadows move in large steps, so they do not swim. */
@@ -252,6 +252,7 @@ export class Scene {
     const a = s.activity, eating = a.kind === 'eat'
     if (this.#felling.update(s, now)) this.#falling.again()
     this.#garden.update(t, camera, all)
+    this.#relief.update(camera.position.x, camera.position.z, this.ground.changed, all)
     this.ground.update(s, now, camera, all)
     this.#meal.visible = a.kind === 'eat' && !a.dish
     if (a.kind === 'eat' && !a.dish && a.what !== this.#food) {
@@ -278,20 +279,14 @@ export class Scene {
     this.#wild.update(s, now, camera)
     this.#wonders.update(s, now, camera)
     this.#falling.update(s, now, camera, this.#r.domElement.height / 2)
+    const y = yearAt(now, s), snow = snowfall(now, s), fog = mist(now, s), warm = y.warm + (y.swing - 6), blows = air.year.value.z
+    this.#aloft.update({ sun: this.#sunUp, grey: this.#grey, rain: wet, snow, mist: fog, warm, wind: blows }, now, camera, this.#r.domElement.height / 2, () => this.#garden.land.water(camera.position.x, camera.position.z, 62), this.#asHim)
+    lake.uRings.value.set(calm.matches ? 0 : (now / 1000) % 1000, calm.matches ? 0 : wet, calm.matches || y.snow > 0.3 ? 0 : 0.05 * (1 - blows), this.#asHim || calm.matches ? 0 : this.#fair * (1 - 0.65 * fog))
     this.#play.update(s, now, camera.position, this.raccoon.paw)
     const drops = this.#drops.material.uniforms
     drops.t!.value = t % 1000; drops.c!.value.copy(camera.position); drops.k!.value = wet
     this.#fill.position.copy(camera.position)
     this.#fill.target.position.copy(this.raccoon.root.position)
-    if (this.#flies.visible) {
-      const M = new THREE.Matrix4(), v = new THREE.Vector3(), near = (at: number, c: number) => ((((at - c + 11) % 22) + 22) % 22) - 11 + c // the same ones again in the next square
-      for (let i = 0; i < this.#flies.count; i++) {
-        const x = near(Math.sin(i * 12.9) * 97, camera.position.x), z = near(Math.cos(i * 7.7) * 83, camera.position.z), k = Math.max(0, Math.sin(t * 0.8 + i * 2.1))
-        M.makeScale(k, k, k).setPosition(v.set(x + Math.sin(t * 0.2 + i) * 0.7, Math.max(WATER, height(x, z)) + 1 + 0.7 * Math.sin(t * 0.27 + i * 1.7), z + Math.cos(t * 0.17 + i * 3) * 0.7))
-        this.#flies.setMatrixAt(i, M)
-      }
-      this.#flies.instanceMatrix.needsUpdate = true
-    }
     s.items.forEach(it => {
       let o = this.#items.get(it.id)
       if (!o) this.#items.set(it.id, o = isFruit(it.id) ? this.#garden.fruit() : this.#garden.old.thing(it.id) ?? this.#wild.thing(it.id) ?? this.#item(it.id))
@@ -325,7 +320,7 @@ export class Scene {
       uniforms: { t: { value: 0 }, k: { value: 0 }, c: { value: new THREE.Vector3() }, ...underAir },
       vertexShader: `attribute float e;uniform float t,k;uniform vec3 c;${UNDER}varying float a;void main(){vec3 p=position;float some=step(fract(p.x*7.3+p.z*3.1),k);
         p.xz=mod(p.xz-c.xz+8.,16.)-8.+c.xz;p.y=mod(p.y-t*8.5,10.)+c.y-4.;
-        float roof=step(fract(position.x*3.1+position.z*5.7),under(p,.12)*.999);
+        float roof=some>0.?step(fract(position.x*3.1+position.z*5.7),under(p,.12)*.999):0.;
         a=some*(1.-roof)*(1.-e*.7)*smoothstep(.6,2.5,distance(p,c));p.y+=e*.24;p.x+=e*.025;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
       fragmentShader: 'varying float a;void main(){if(a<.01)discard;gl_FragColor=vec4(.86,.91,.95,a*.42);}',
     }))

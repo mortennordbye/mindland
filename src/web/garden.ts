@@ -9,6 +9,7 @@ import { Deposits } from './deposits.ts'
 import { each, file } from './loading.ts'
 import { Sources } from './sources.ts'
 import { Trees } from './trees.ts'
+import { lively } from './water.ts'
 import type { Year } from '../shared/seasons.ts'
 import { ground, numbers, WATER } from '../shared/land.ts'
 import { terrain } from '../shared/terrain.ts'
@@ -197,7 +198,7 @@ export class Garden {
     // Fruit hangs in the great trees that are near: 44 in each.
     const fruit = get('food_pomegranate_01')[0]!, red = scan('food_pomegranate_01', 1.5)
     this.root.add(this.#red = new THREE.InstancedMesh(fruit.g, red, FRUIT * 4))
-    this.#red.frustumCulled = false; this.#red.receiveShadow = true
+    this.#red.frustumCulled = false; this.#red.receiveShadow = true; this.#red.layers.set(NO_MIRROR)
     this.made = new Made(name => get(name).map(p => ({ g: p.g, m: scan(name, name === 'fern_02' ? 1.15 : 2, true) })))
     this.cover = new Cover(get, scan, q)
     this.sources = new Sources([fruit.g, red])
@@ -283,13 +284,14 @@ export class Garden {
     m.fragmentShader = `${HAZE}\n${m.fragmentShader}`; m.uniforms.uHaze = air.haze; m.uniforms.uEnd = air.end
     // Waves must not read past the edge of the reflection: that gives stripes. Near the eye they move the reflection less, or a bank comes loose from its picture.
     swap('vec3 reflectionSample =', 'vec2 mv = mirrorCoord.xy / mirrorCoord.w; distortion *= min(1., 1. / (14. * invDistance)) * smoothstep(0., .07, min(min(mv.x, 1. - mv.x), min(mv.y, 1. - mv.y)));\nvec3 reflectionSample =')
+    lively(m)
     water.rotation.x = -Math.PI / 2; water.position.y = WATER
     const mirror = water.onBeforeRender
     // While the camera stands still, the waves move but the reflection can stay for some frames. While it goes slowly, each second frame is enough. In a frame with new shadows it waits, so that no frame has both.
     const seen = new THREE.Matrix4()
     let age = 0
     water.onBeforeRender = (...a) => {
-      const now = (a[2] as THREE.Camera).matrixWorld, moved = now.elements.reduce((n, v, i) => Math.max(n, Math.abs(v - seen.elements[i]!) * (i < 12 ? 4 : 1)), 0), wait = moved < 1e-4 ? 6 : moved < 0.04 && !this.#whole ? 2 : 1 // a turn counts more than a step
+      const now = (a[2] as THREE.Camera).matrixWorld, moved = now.elements.reduce((n, v, i) => Math.max(n, Math.abs(v - seen.elements[i]!) * (i < 12 ? 4 : 1)), 0), wait = moved < 1e-4 ? 6 : this.#whole ? 1 : (moved < 0.12 ? 2 : 1) * (this.#shore > 30 ? 3 : this.#shore > 14 ? 2 : 1) // a turn counts more than a step, and water that is far away is small in the picture
       if (++age < wait + (wait > 1 && this.shadows && !this.#whole ? 1 : 0) || !this.#mirrors) return
       age = 0
       seen.copy(now)
@@ -343,7 +345,7 @@ export class Garden {
   #ripe = 1
   #greats = ''
   #fruit(x: number, z: number) {
-    const list = this.trees.greats.slice(0, 4), key = list.map(t => t.x).join()
+    const list = this.trees.greats.slice(0, 4).filter(t => Math.hypot(t.x - x, t.z - z) < 55), key = list.map(t => t.x).join()
     if (key === this.#greats) return
     this.#greats = key
     let n = 0
@@ -355,10 +357,13 @@ export class Garden {
   #wet(camera: THREE.Camera) {
     this.#view.setFromProjectionMatrix(M.multiplyMatrices((camera as THREE.PerspectiveCamera).projectionMatrix, camera.matrixWorldInverse))
     const { x, y, z } = camera.position, far = 62 + 2 * Math.max(0, y - 5)
-    for (const w of this.land.water(x, z, far)) { this.#ball.center.set(w[0], WATER, w[1]); if (this.#ball.center.distanceTo(camera.position) < far && this.#view.intersectsSphere(this.#ball)) return true }
+    this.#shore = Infinity
+    for (const w of this.land.water(x, z, far)) { const d = Math.hypot(w[0] - x, w[1] - z, y - WATER); if (d >= Math.min(far, this.#shore)) continue; this.#ball.center.set(w[0], WATER, w[1]); if (this.#view.intersectsSphere(this.#ball)) { this.#shore = d; if (d < 14) return true } }
+    if (this.#shore < far) return true
     return false
   }
   #view = new THREE.Frustum()
+  #shore = Infinity // how far the nearest water is that one can see
   #ball = new THREE.Sphere(new THREE.Vector3(), 4.4)
 
   #surface?: THREE.ShaderMaterial
