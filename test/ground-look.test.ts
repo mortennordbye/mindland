@@ -1,6 +1,7 @@
 /** How changed ground looks: no line at an edge, no stone in the air, and the same data gives the same picture. */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { quiet } from './quick.ts'
 import { AREA, dig, emptyArea, fill, highAt, lay, N, type AreaFile } from '../src/shared/ground.ts'
 import { rainAt } from '../src/shared/seasons.ts'
 import { openLand, STEP, terrain, VERSION, WATER } from '../src/shared/terrain.ts'
@@ -93,7 +94,7 @@ test('a change draws only what is near it again, and an undone change leaves not
   for (const a of all) c.set(a, true)
   assert(c.empty); assert.equal(c.piece(m), m); assert.equal(c.hole(1, -5), null); assert.equal(c.high(56, -203.5), 0); assert.equal(c.growth(56, -203.5, 0.5), undefined)
   // Many squares: what is far away costs nothing.
-  const wide = new Changes(seed); wide.set(dig(emptyArea(0, 0), 90, 90, 1, 0.3).area); const t = performance.now(); for (let k = 0; k < 200; k++) for (let i = -10; i < 10; i++) for (let j = -10; j < 10; j++) wide.hole(i, j); assert(performance.now() - t < 1000)
+  const wide = new Changes(seed); wide.set(dig(emptyArea(0, 0), 90, 90, 1, 0.3).area); const ms = quiet(() => { for (let k = 0; k < 200; k++) for (let i = -10; i < 10; i++) for (let j = -10; j < 10; j++) wide.hole(i, j) }, 3); assert(ms < 20, `${ms}`)
 })
 
 test('grass goes away where the earth is bare, and leans to it at the edge', () => {
