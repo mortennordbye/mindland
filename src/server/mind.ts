@@ -19,7 +19,7 @@ import { alike, words as wordsIn, type Memory } from './memory.ts'
 import { canBeWrong, onlyDreamt, THOUGHT, UNCLEAR, WHOLE } from './night.ts'
 import { sayable } from './grown.ts'
 import { cleanName, cleanWords, cut, isSpeech, saidLine, whole, type Speech } from './speech.ts'
-import { outcomes, TalkFile } from './talk.ts'
+import { outcomes, TalkFile, type Held } from './talk.ts'
 import { MOST_OPEN, MOST_STEPS, type Wish } from './wishes.ts'
 import { LATER_TOOLS, make, MAKING_TOOLS, toolsNow, Unclear, unclear } from './making-tools.ts'
 import type { World } from './world.ts'
@@ -104,7 +104,12 @@ const OWN_TIME = /^day \d+,? (?:(?:early|late|deep|in|the|middle|of) )*(?:mornin
 const SPEAKS = /^[^":]{1,60} said: "/ // somebody else, also in a letter
 const SLOW = 60_000 // a thought takes some seconds. After this time something is wrong
 const UNREAD = 3 // so many requests in a row that Claude could not read. After them something in the words can be the reason
-const NO_MONEY = /credit balance|usage limits/i // it comes as a request that could not be read too, but no word of his is the reason
+// Many things give 400: a closed account, no money, a picture, a request that is too long. Only these can come from the words in it.
+const OF_WORDS = /valid JSON(?! schema)|surrogate|utf-?(8|16)|unicode|invalid character|control character|content filter/i
+const ofWords = (e: unknown): e is Error => e instanceof Error && (e as { status?: number }).status === 400 && !(e as { errorCode?: string | null }).errorCode && OF_WORDS.test(e.message) && !/image/i.test(e.message)
+/** Requests in a row that Claude could not read, and what was left out of them. level: from 1 to ALL. over: the words were not the reason, so nothing is left out any more until an answer comes. */
+type Row = { unread: number; level: number; over: boolean; events: string[]; moments: number[]; held?: Held }
+const newRow = (): Row => ({ unread: 0, level: 0, over: false, events: [], moments: [] }), ALL = 3
 const SILENT = 3 // so many empty answers in a row can be quiet moments. After them it is a fault, and his body waits
 const LONGER = 6_000 // tokens: when so much came after its first request, the conversation starts again from the diary and the last events. A late life begins with more, and must not start again each time
 const PLAN_AGAIN = 3 * HOUR // so long after he last saw his plan he sees it again. A new conversation begins with it
@@ -195,7 +200,7 @@ export class Mind {
   #before: string[] = [] // what came of his last acts, when the conversation started again before he was told
   #then: (() => void)[] = [] // what is only true when this look has reached him
   #refused = 0 // answers in a row that Claude refused
-  #unread = 0 // requests in a row that Claude could not read
+  #rows = { thought: newRow(), dream: newRow() }
   #silent = 0 // answers in a row with nothing in them
   #left = { events: new Set<string>(), moments: new Set<number>() } // what is not sent again, because an answer to it was refused
   failed = 0 // thoughts in a row that did not work
@@ -214,7 +219,16 @@ export class Mind {
     world.on('change', () => { if (world.state.activity.kind === 'sleep') void this.dream() })
     this.#sort()
     this.#file = new TalkFile(memory.dir, [o.model, ALL_TOOLS, FACTS])
-    const t = this.#file.load()
+    this.#resume()
+    const held = this.#file.held() // the program ended while words were left out. Nobody knows if they were the reason
+    if (!held) return
+    this.#hears(held.unheard)
+    if (held.thought === world.state.lastThought && (held.thought ?? 0) >= this.#woke) { this.#at ||= world.now(); this.#before = [...held.before.filter(b => !this.#before.includes(b)), ...this.#before]; this.#save() }
+    world.save()
+    this.#file.hold(undefined)
+  }
+  #resume() {
+    const { world } = this.#o, t = this.#file.load()
     if (!t || t.at < this.#woke || t.thought !== world.state.lastThought) return
     // The conversation goes on where it was.
     this.#before = t.before; this.#talk = t.talk; this.#results = t.results; this.#system = t.system; this.#tools = t.tools ?? [] // he looks again, so the windows have a picture of his view too
@@ -247,8 +261,8 @@ export class Mind {
    * Claude refused to answer. The words that can be the reason are not sent again: first what he has just heard, then all that others said, then all from before. They stay in the log.
    * Else one sentence from a window could keep him from thinking for a long time. He is told nothing about it, because nothing of it happened in his world.
    */
-  #leaveOut(heard: Speech[], sent: Iterable<number>): number {
-    const { world, memory } = this.#o, s = world.state, level = ++this.#refused === 1 && !heard.length ? 2 : this.#refused, near = new Set(sent), texts = new Set(heard.map(saidLine))
+  #leaveOut(heard: Speech[], sent: Iterable<number>, step: number): number {
+    const { world, memory } = this.#o, s = world.state, level = step === 1 && !heard.length ? 2 : step, near = new Set(sent), texts = new Set(heard.map(saidLine))
     const out = (text: string) => texts.has(text) || level > 2 || (level > 1 && SPEAKS.test(text))
     for (const e of s.events) if (out(e.text)) { this.#left.events.add(`${e.at} ${e.text}`); texts.add(e.text) }
     for (const m of memory.moments) if (texts.has(m.text) || (near.has(m.id) && out(m.text))) this.#left.moments.add(m.id)
@@ -257,10 +271,51 @@ export class Mind {
   }
 
   /** Claude could not read the request itself. The same words would fail in each thought from now on, so after some times they stay out as if they were refused. */
-  #notRead(e: unknown, heard: Speech[], sent: Iterable<number>): number {
-    if (!(e instanceof Error) || (e as { status?: number }).status !== 400 || NO_MONEY.test(e.message) || ++this.#unread < UNREAD) return 0
-    e.message += ` (${this.#unread} times in a row, so a part of the words stays out of the next request)`
-    return this.#leaveOut(heard, sent)
+  #notRead(e: unknown, of: 'thought' | 'dream', heard: Speech[], sent: Iterable<number>) {
+    const row = this.#rows[of], { events, moments } = this.#left
+    if (!ofWords(e) || ++row.unread < UNREAD || row.over) return
+    if (row.level >= ALL) {
+      this.#putBack(row)
+      row.over = true
+      e.message += ` (${row.unread} times in a row, also without the words. So they are not the reason, and all of them come back)`
+      return
+    }
+    const had = [new Set(events), new Set(moments)] as const, { lastThought } = this.#o.world.state
+    row.level = this.#leaveOut(heard, sent, row.level + 1)
+    row.events.push(...[...events].filter(x => !had[0].has(x))); row.moments.push(...[...moments].filter(x => !had[1].has(x)))
+    if (of === 'thought') {
+      const { unheard, before } = row.held ?? { unheard: [], before: [] }
+      row.held = { thought: lastThought, unheard: [...unheard, ...heard], before: [...before, ...(row.level > 1 ? [...this.#before, ...outcomes(this.#talk, this.#results)] : [])] }
+      this.#file.hold(row.held)
+      if (row.level > 1) { this.#results = []; this.#before = [] }
+    }
+    e.message += ` (${row.unread} times in a row, so a part of the words stays out of the next request)`
+  }
+  /** Somebody's words wait for him again. */
+  #hears(words: Speech[]) {
+    const s = this.#o.world.state
+    if (!s.died) s.unheard = [...words.filter(w => !s.unheard.some(u => u.at === w.at && u.name === w.name && u.text === w.text)), ...s.unheard].sort((a, b) => a.at - b.at)
+  }
+  /** What was left out in this row goes to him again. said: only what people said to him just then. */
+  #putBack(row: Row, said = false) {
+    const { held } = row, { events, moments } = this.#left, lines = new Set(held?.unheard.map(saidLine)), texts = new Map(this.#o.memory.moments.map(m => [m.id, m.text]))
+    for (const e of row.events) if (!said || lines.has(e.slice(e.indexOf(' ') + 1))) events.delete(e)
+    for (const id of row.moments) if (!said || lines.has(texts.get(id) ?? '')) moments.delete(id)
+    if (held) {
+      if (!said && (held.thought ?? 0) >= this.#woke) this.#before = [...held.before, ...this.#before] // not after a night
+      this.#hears(held.unheard)
+      this.#o.world.changed()
+      if (!said) this.#save()
+      this.#file.hold(undefined)
+    }
+    Object.assign(row, { level: 0, events: [], moments: [], held: undefined })
+  }
+  /** An answer came. What was left out can be the reason and stays out. But when it was not enough to leave out what people had just said, their words wait for him again. */
+  #wasRead(of: 'thought' | 'dream') {
+    const row = this.#rows[of]
+    if (row.held && row.level > 1) this.#putBack(row, true)
+    else if (row.held) { this.#o.world.save(); this.#file.hold(undefined) }
+    this.#rows[of] = newRow()
   }
 
   /** Who writes is somebody too: he remembers the words and the person. */
@@ -484,10 +539,10 @@ export class Mind {
     if (over()) return
     if (long?.next) next = long.next
     const m = long?.m ?? await client.messages.create(body).catch((e: unknown) => {
-      if (this.#notRead(e, look.heard, this.#told) > 1) { this.#results = []; this.#before = [] }
+      this.#notRead(e, 'thought', look.heard, this.#told)
       throw e
     }), by = long ? this.#o.dreams! : model
-    this.#unread = 0
+    this.#wasRead('thought')
     answered()
     const usd = long?.usd ?? priceOf(model, m.usage), u = m.usage, size = u.input_tokens + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0)
     if (first || !this.#began) this.#began = size
@@ -515,7 +570,7 @@ export class Mind {
     journal.keepRaw(step, clean(next), m.content.map(b => (b.type === 'thinking' ? { type: 'thinking', thinking: b.thinking } : b)))
 
     if (!good) { // a fault of the technology, not of him: live() lets his body wait
-      if (m.stop_reason === 'refusal' && this.#leaveOut(look.heard, this.#told) > 1) { this.#results = []; this.#before = [] } // a letter can be in them
+      if (m.stop_reason === 'refusal' && this.#leaveOut(look.heard, this.#told, ++this.#refused) > 1) { this.#results = []; this.#before = [] } // a letter can be in them
       throw new Error(`The answer ended with ${m.stop_reason}`)
     }
     this.#results = []
@@ -609,13 +664,13 @@ export class Mind {
       const m = await client.messages.create({
         model, max_tokens: 8000, system: this.system, thinking: { type: 'adaptive', display: 'summarized' },
         output_config: { effort: 'low', format: { type: 'json_schema', schema: NIGHT } }, messages: [{ role: 'user', content: words }],
-      }).catch((e: unknown) => { this.#notRead(e, [], past.map(m => m.id)); throw e })
-      this.#unread = 0
+      }).catch((e: unknown) => { this.#notRead(e, 'dream', [], past.map(m => m.id)); throw e })
+      this.#wasRead('dream')
       const usd = priceOf(model, m.usage)
       purse.pay(usd)
       night.paid++
       if (world.state.died || (world.state.back.at(-1)?.at ?? 0) > now) return
-      if (m.stop_reason === 'refusal') this.#leaveOut([], past.map(m => m.id))
+      if (m.stop_reason === 'refusal') this.#leaveOut([], past.map(m => m.id), ++this.#refused)
       if (m.stop_reason !== 'end_turn') throw new Error(`The dream ended with ${m.stop_reason}`)
       const d = JSON.parse(m.content.flatMap(b => (b.type === 'text' ? [b.text] : [])).join('')) as { dream: string; stays: string[]; i_am: string; wishes?: { number: number; wish: string; is: string; steps?: { step: string; done: boolean }[]; work_on?: boolean }[]; no_longer_true?: { number: number; found: string }[] }
       const dream = cut(d.dream.trim(), 1500), i_am = cut(d.i_am.trim(), 1500), who = i_am.length * 5 < memory.self.length ? '' : i_am, awake = wordsIn([words, ...all.map(e => e.text)].join('\n')), dreamt = wordsIn(dream), stays = d.stays.map(t => cut(t.trim(), 300)).filter(t => t && !onlyDreamt(wordsIn(t), dreamt, awake)).slice(0, 8), here = this.#here()

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -382,4 +382,44 @@ test('a side part that breaks at once is not tried again and again: it waits a m
   const { world, go } = timed(t); let tries = 0
   world.habits.consider = () => { tries++; world.state.habits.doing = { when: 'in the morning', act: 'drink', place: 'pool', step: 'walk', walked: true, told: 'no' }; throw new TypeError('broken') }
   go(10 * 60_000); assert(tries >= 8 && tries <= 11, `${tries}`); assert.equal(world.alone, false, 'he does not do a habit that did not begin')
+})
+
+const lines = (l: ReturnType<typeof life>) => l.sent.flatMap(p => textsOf(p.messages)).filter(x => /Berta/.test(x)).length
+test('a 400 that is not about words leaves nothing out: a closed account, a picture, a long request', async t => {
+  for (const why of ['400 This organization has been disabled.', '400 messages.0.content.0.image.source.base64: Could not process image', '400 prompt is too long: 210000 tokens > 200000 maximum']) {
+    const l = life(t, Array.from({ length: 7 }, () => unread(why))); l.world.hear('My sister is called Berta', 'Ingrid')
+    for (let i = 0; i < 7; i++) { await assert.rejects(l.mind.think()); assert.match(l.told(), /Berta/, why); assert.equal(l.world.state.unheard.length, 1, why) }
+    assert(!existsSync(join(l.dir, 'held.json')))
+  }
+})
+
+test('when the request fails also without the words, they were not the reason: all of it comes back, and stays', async t => {
+  const l = life(t, [says(call('look_at', { target: 'moon' })), ...Array.from({ length: 9 }, () => unread())]); await l.mind.think()
+  l.world.hear('My sister is called Berta', 'Ingrid')
+  const said: string[] = []; for (let i = 0; i < 9; i++) await l.mind.think().catch((e: Error) => said.push(e.message))
+  assert.equal(said.length, 9); assert.match(said[5]!, /So they are not the reason/); assert(said.slice(6).every(x => !/words/.test(x)))
+  assert.equal(l.world.state.unheard.length, 1); assert(!existsSync(join(l.dir, 'held.json')))
+  const all = l.sent.map(p => textsOf(p.messages).join('\n')), berta = all.map(x => /Berta/.test(x))
+  assert.deepEqual(berta, [false, true, true, true, false, false, false, true, true, true], 'three times with them, three times without, and then with them again')
+  await l.mind.think(); assert.match(l.told(), /Berta/); assert.match(l.told(), /moon/); assert.equal(l.world.state.unheard.length, 0)
+})
+
+test('a restart while words are left out loses nothing that somebody said', async t => {
+  const l = life(t, [says(call('look_at', { target: 'moon' })), ...Array.from({ length: 4 }, () => unread())]); await l.mind.think()
+  l.world.hear('My sister is called Berta', 'Ingrid')
+  for (let i = 0; i < 4; i++) await assert.rejects(l.mind.think())
+  assert.equal(l.world.state.unheard.length, 0); assert(existsSync(join(l.dir, 'held.json')))
+  l.world.save(); l.world.stop()
+  const b = life(t, [], { dir: l.dir, at: l.clock.at + 1000 }); assert.equal(b.world.state.unheard.length, 1); assert(!existsSync(join(l.dir, 'held.json')))
+  await b.mind.think(); assert.match(b.told(), /says: "My sister is called Berta"/); assert.match(b.told(), /What came of the last things that you did/)
+})
+
+test('when older words were the reason, what somebody has just said still reaches him', async t => {
+  const l = life(t), create = async (p: Anthropic.MessageCreateParamsNonStreaming) => { l.sent.push(structuredClone(p)); if (textsOf(p.messages).some(x => /strange words/.test(x))) throw unread(); return { usage: usage(), stop_reason: 'end_turn', content: [{ type: 'text', text: 'hm' }] } as unknown as Anthropic.Message }
+  l.world.hear('strange words', 'Eve'); l.world.state.unheard = []; l.clock.at += 1000
+  const mind = new Mind({ world: l.world, client: { messages: { create } }, purse: l.purse, see: async () => Buffer.from('x'), model: 'claude-haiku-5-5', gap: 0, memory: l.memory, journal: l.journal })
+  l.world.hear('My sister is called Berta', 'Ingrid')
+  for (let i = 0; i < 4; i++) await assert.rejects(mind.think())
+  await mind.think(); assert.equal(l.world.state.unheard.length, 1); const was = lines(l)
+  await mind.think(); assert(lines(l) > was); assert.equal(l.world.state.unheard.length, 0); assert.doesNotMatch(l.told(), /strange/)
 })
