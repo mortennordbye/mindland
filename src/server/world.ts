@@ -181,6 +181,7 @@ export class World extends EventEmitter {
   judged(judge = this.#judge) { this.#judge = judge; const { book, matters } = this.grown; if (judge && book && grows('judge')) this.grown.judge = judge(book, matters!.matter) }
   #go() {
     const { pauses } = this
+    this.grown.feels?.opened(this.state, this.now())
     this.#diary = new Diary(this.#dir)
     this.state.diary = this.#diary.near(this.state.diary) // a life from before the shelf has all of it in the state
     this.habits = new HabitKeeper(this)
@@ -205,15 +206,17 @@ export class World extends EventEmitter {
   /** The guardian angel: his life is in danger, and he is out of it. It throws when he is not in danger, so his normal life stays his own. */
   heal() {
     this.#live()
-    this.state = heal(this.state, this.now())
+    this.#helped(() => heal(this.state, this.now()))
     this.#arm()
     this.changed()
   }
 
+  /** When this puts something into his belly, no older meal is the last one that filled it. */
+  #helped(by: () => State) { const { food } = this.state.body; this.state = by(); if (this.state.body.food > food) this.grown.feels?.filled() }
   /** The guardian angel meets one of his needs, or all. He feels it, and he does not know from where it comes. */
   give(what: Gift) {
     this.#live()
-    this.state = give(this.state, what, this.now())
+    this.#helped(() => give(this.state, what, this.now()))
     this.#arm()
     this.changed()
   }
@@ -404,6 +407,7 @@ export class World extends EventEmitter {
       this.habits.saw(event)
       this.grown.feels?.saw(event, this.state)
     }
+    this.grown.feels?.goods(this.state)
     this.save()
     if (unsaved() || this.#full) this.#kept()
     this.emit('change')
@@ -539,6 +543,7 @@ export class World extends EventEmitter {
       s.relieved -= HOUR
       b.food = Math.min(100, b.food + a.food); b.water = Math.min(100, b.water + a.drink)
       if (a.dish) this.making.ate(a.dish)
+      if (!(a.ill && !b.sick && this.mortal)) this.grown.feels?.ate(s, a.dish ?? a.what, a.food, a.until)
       if (STUFF[a.what] && !a.dish && (!s.known[`ate ${a.what}`] || s.known[`ill ${a.what}`])) s.known[`ate ${a.what}`] = a.until
       if (a.ill && !b.sick && this.mortal) { s.known[`ill ${a.what}`] = a.until; b.sick = this.now() + 20 * HOUR; b.food = Math.max(0, b.food - 15); s.news = [...s.news, 'Your belly hurts, and it does not keep the food. Something in it was bad.'].slice(-6); this.#touch(-12); this.changed(`Became ill from the ${STUFF[a.what] ? plainOf(a.what) : 'food'}`) }
       this.changed(`Ate ${a.dish ?? STUFF[a.what]?.many ?? a.what}`)
@@ -978,7 +983,7 @@ export class World extends EventEmitter {
   /** A piece of fruit that he holds, a bowl from the pot, or what he has and what grows within reach. */
   eat(name = ''): string {
     const s = this.state, now = this.now(), held = s.items.find(i => i.id === s.holding), start = (food: number, what: string, dish?: string) => { s.activity = { kind: 'eat', start: now, until: now + 20_000, what, food, drink: 6, ...(dish && { dish }) }; this.#arm(); this.changed() }
-    if (held && isFruit(held.id) && (!name || name === held.name)) { s.holding = null; s.items = s.items.filter(o => o !== held); start(stuff(held.what ?? 'fruit').food ?? 10, held.what ?? 'fruit'); return `You ate ${held.what ? `the ${held.name}` : 'a fruit'}.` }
+    if (held && isFruit(held.id) && (!name || name === held.name)) { this.grown.feels?.loose(held.what ?? 'fruit'); s.holding = null; s.items = s.items.filter(o => o !== held); start(stuff(held.what ?? 'fruit').food ?? 10, held.what ?? 'fruit'); return `You ate ${held.what ? `the ${held.name}` : 'a fruit'}.` }
     const dish = !name || !stuffIn(name) || /soup|stew|tea|pot|bowl|compote/.test(name) ? this.making.bowl() : undefined
     if (dish) { start(dish.food, dish.name, dish.name); return `You ate a bowl of ${dish.name}.` }
     if (/\b(soup|stew|tea|compote)\b/i.test(name)) return `There is no ${name} here that you can eat.`

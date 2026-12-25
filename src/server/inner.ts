@@ -35,6 +35,7 @@ export class Inner {
   #who: string[] = []
 
   constructor(world: World, memory: Memory) { this.#world = world; this.#memory = memory; this.#file = join(memory.dir, 'senses.json'); this.#f = load(this.#file, { told: {}, last: 0 })
+    world.grown?.feels?.before(world.state, memory.moments)
     // An older life has places that he remembers with a feeling. His taste begins there.
     if (!memory.tastes.all.length) for (const m of memory.moments) if (m.place && /happened|kept/.test(m.kind)) memory.tastes.live([{ key: `place:${m.place}`, name: `the ${m.place}`, much: 1 }], (m.mood - 55) / 60 + 0.4 * tone(`${m.text} ${m.feeling}`), m.place, m.at, world.state.born)
   }

@@ -14,7 +14,7 @@ const PAWS = /^(Built|Worked on|Mended|Made(?! the sky)|Cooked|Dried|Burned a po
 /** Speech is none of it: a visitor can be called Drew. */
 export const fromPaws = (event: string) => isDeed(PAWS, event)
 const MOST = 4 // things in one line, the last ones
-const AGO = ['today', 'yesterday', 'two days ago', 'three days ago', 'four days ago', 'five days ago', 'six days ago']
+export const AGO = ['today', 'yesterday', 'two days ago', 'three days ago', 'four days ago', 'five days ago', 'six days ago']
 const big = (t: string) => t[0]!.toUpperCase() + t.slice(1)
 /** "Made 3 ropes" becomes "made ropes", and what the night joined ("Worked on the mat more than once.") loses its count. */
 const did = (event: string) => sayable(`${event[0]!.toLowerCase()}${event.slice(1)}`).replace(/( more than once)?\.$/, '').replace(/\ba thing: (?=(.))/, (_, c: string) => (/[aeiou]/i.test(c) ? 'an ' : 'a ')).replace(/\b\d+ (?=\p{L})/gu, '')

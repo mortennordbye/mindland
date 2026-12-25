@@ -7,6 +7,7 @@ import { FORMS, actOf, bedSides, fill, form, fuelIn, fuelOf, goodness, groupIn, 
 import { vesselOf, cook, CROPS, design, distanceTo, done, exposure, FOOD, hash, homeAt, homesOf, inPot, MOST_BUILT, outOf, partOf, placeFor, placesOf, siteFor, treeNear, walkable, type Batch, type Built, type Crop, type Food, type Goods, type Heap, type Home } from '../shared/made.ts'
 import { amountAt, grubsNear, inSeason, MATERIALS, sourcesNear, take as takeFrom, type Material } from '../shared/nature.ts'
 import { isLandmark, namePlace, knownPlaces, knownSource, KNOWS, placeCalled } from '../shared/seen.ts'
+import { emptyTrap, isTrap, trapNear } from './belly.ts'
 import { called as calledSo } from '../shared/names.ts'
 import { BUILT, howFar, sideOf, whyNone } from './sights.ts'
 import { nearFire } from '../shared/body.ts'
@@ -258,7 +259,9 @@ export class Trying {
   }
   #raws() { return rawsNear(this.#s, [this.#s.x, this.#s.z], REACH, this.#now) }
   #sources(what?: string): Src[] { const s = this.#s; return [...sourcesNear([s.x, s.z], REACH).map(o => ({ id: o.id, what: o.what as string, at: o.at, n: amountAt(o, s.taken, this.#now, s), lie: undefined as Lie | undefined })), ...this.#raws().map(o => ({ id: o.id, what: o.what, at: o.at, n: o.n, lie: o.d.lie as Lie | undefined }))].filter(o => (!what || o.what === what) && o.n > 0).sort((a, b) => Number(a.lie === 'wash') - Number(b.lie === 'wash') || Math.hypot(a.at[0] - s.x, a.at[1] - s.z) - Math.hypot(b.at[0] - s.x, b.at[1] - s.z)) }
-  #took(id: string, n: number) {
+  /** All that grows or swims goes from its place into his paws here. */
+  #took(id: string, n: number, what: string) {
+    this.#b.grown?.feels?.got(this.#s, what, n)
     const s = this.#s, raw = isRawPlace(id) && this.#raws().find(o => o.id === id)
     if (raw) { s.dug = dig(raw.d, n, s.dug ?? {}, this.#now).dug; s.seen = { ...s.seen, things: { ...s.seen.things, [id]: raw.n - n } }; return }
     s.taken = takeFrom(id, n, s.taken, this.#now, s).taken; s.seen = { ...s.seen, things: { ...s.seen.things, [id]: amountAt(id, s.taken, this.#now, s) } }
@@ -267,7 +270,7 @@ export class Trying {
   /** One go at what lies or grows there: how much of it his paws get, how slow that is, and what is gone from there then. */
   #goAt(src: Src) {
     const hard = (src.lie && HOLDS[src.lie]) ?? 1, tool = src.lie && DIGS.find(k => this.have()[k])
-    return { n: tool || hard < 2 ? src.n : Math.min(src.n, LITTLE), slow: tool ? hard / 2 : hard, took: (n: number) => { this.#b.face(src.at); this.#took(src.id, n); if (tool) this.#worn(tool, 0.01 * hard) } }
+    return { n: tool || hard < 2 ? src.n : Math.min(src.n, LITTLE), slow: tool ? hard / 2 : hard, took: (n: number) => { this.#b.face(src.at); this.#took(src.id, n, src.what); if (tool) this.#worn(tool, 0.01 * hard) } }
   }
   /** With his drive: what he names for a try and does not have, but what lies or grows within reach. He takes it first, as "gather" does, and the time for it goes to the work. When something else that he names is not here, he takes nothing. */
   #fetch(t: Try): { t: Try; took?: { all: string[]; ms: number } } | string {
@@ -338,13 +341,13 @@ export class Trying {
     if (ash && (what === 'charcoal' || (!what && !this.#sources().length))) return ash.until > now ? 'The fire burns. It is too hot to touch.' : take('charcoal', ash.coal!, () => { s.fires = s.fires.map(f => (f === ash ? { ...f, coal: ash.coal! - many! } : f)) })
     const row = this.#ripe(what)
     if (row >= 0) { const r = s.rows[row]!, n = 4 + Math.round(3 * (r.size ?? 0)); let rest = 0; const says = take(r.what!, n, () => { s.rows = s.rows.map((o, i) => (i === row ? null : o)); this.#lay('seeds', 1); if ((rest = n - many!) > 0) this.#lay(r.what!, rest) }); return rest ? `${says} ${big(some(rest, r.what!))} ${rest > 1 ? 'lie' : 'lies'} on the ground beside you.` : says }
-    const src = this.#sources(what)[0]
+    const full = what === 'fish' && !!this.#b.grown?.feels && this.heaps().some(h => h.has.fish && s.built.some(b => b.id === h.in && isTrap(b))), src = full ? undefined : this.#sources(what)[0] // with his drive the fish in his trap come before those that still swim
     if (src?.what === 'fish') return this.#fish(src.id)
     if (what === 'fish' && !src && !this.have().fish && this.play.tiny()) return this.play.tiny()
     if (src) { const o = this.#goAt(src); if (!src.lie) this.#b.face(src.at); return take(src.what, o.n, () => o.took(many!), o.slow, 0, damp(now, s)) }
-    for (const h of this.heaps()) for (const [k, b] of Object.entries(what ? h.has : inside(h))) if (!what || k === what) return take(k, b.n, () => { s.heaps = s.heaps.map(o => (o.id === h.id ? { ...o, has: less(o.has, k, many!) } : o)).filter(o => Object.keys(o.has).length) }, 0.2, b.old, b.wet, b.air)
+    for (const h of this.heaps()) for (const [k, b] of Object.entries(what ? h.has : inside(h))) if (!what || k === what) return take(k, b.n, () => { this.#fromTrap(k, many!, h); s.heaps = s.heaps.map(o => (o.id === h.id ? { ...o, has: less(o.has, k, many!) } : o)).filter(o => Object.keys(o.has).length) }, 0.2, b.old, b.wet, b.air)
     if (what) this.#b.grown?.feels?.sought(s, what)
-    const why = whyNone(s, now, what)
+    const why = what === 'fish' ? this.#noFish() : whyNone(s, now, what)
     if (what === 'berries' && why) return `There are no berries within reach.${why}`
     if (!what) return 'There is nothing within reach that you can take.'
     // It can be in a thing of his that lies here. That comes first, also where the land has no more of it.
@@ -358,6 +361,13 @@ export class Trying {
   rowsOf(bed: Built) { const i = this.#beds().findIndex(b => b.id === bed.id); return i < 0 ? [] : this.#s.rows.slice(i * 3, i * 3 + 3) }
   #ripe(what?: string) { const s = this.#s, beds = this.#beds(); return s.rows.findIndex((r, i) => r?.what && r.grown >= 1 && (!what || r.what === what) && beds[Math.floor(i / 3)] && distanceTo(beds[Math.floor(i / 3)]!, s.x, s.z) < REACH) }
 
+  /** With his drive: he takes it out of a trap of his, so he sees into it, and he knows later where it was from. */
+  #fromTrap(what: string, n: number, h?: Heap) { const s = this.#s, b = h?.in ? s.built.find(b => b.id === h.in && isTrap(b)) : undefined, feels = this.#b.grown?.feels; if (b && feels) { feels.got(s, what, n, b); feels.looked(s, b, this.#now) } }
+  /** He mends his trap or begins to take it apart: then he sees into it, also when he stops. */
+  #pawsIn(b: Built) { if (isTrap(b)) this.#b.grown?.feels?.looked(this.#s, b, this.#now) }
+  /** He wants fish, and none is here. Beside his trap he sees that it is empty. */
+  #noFish(): string { const feels = this.#b.grown?.feels, b = feels && trapNear(this.#s); if (!b) return whyNone(this.#s, this.#now, 'fish'); feels.looked(this.#s, b, this.#now); return ` ${emptyTrap(b)}` }
+
   /** With the paws it is hard. A spear is better. */
   #fish(id: string): string {
     const s = this.#s, now = this.#now, spear = s.carry.spear || this.have().spear, skill = this.#skill('fishing'), luck = this.#luck('fish'), chance = (spear ? 0.62 : 0.24) + 0.35 * skill
@@ -368,7 +378,7 @@ export class Trying {
     const until = now + 0.35 * HOUR
     if (luck > chance) { this.#b.start({ kind: 'try', act: spear ? 'hit' : 'dig', start: now, until, then: { event: 'Caught no fish', skill: 'fishing' } }); return spear ? 'You push the spear into the water. The fish turns away faster.' : luck > 0.7 ? 'You put your paws into the water. The fish are gone at once.' : 'You touch one. It is smooth and slides out of your paws.' }
     const n = Math.min(spear && luck < chance * 0.3 ? 2 : 1, amountAt(id, s.taken, now, s))
-    this.#took(id, n)
+    this.#took(id, n, 'fish')
     this.#b.start({ kind: 'try', act: spear ? 'hit' : 'dig', start: now, until, then: { good: { fish: n }, event: 'Caught a fish', skill: 'fishing' } })
     return `${s.carry.fish ? this.#gets({ fish: n }, 'caught') : `You have ${n > 1 ? 'two fish' : 'a fish'}.`} ${n > 1 ? 'They are' : 'It is'} cold and strong, and ${n > 1 ? 'they do' : 'it does'} not move any more.`
   }
@@ -376,7 +386,7 @@ export class Trying {
   /** Lays down some or all of what he carries, on the ground or in a thing that keeps it. */
   #nearest(what: string) {
     const s = this.#s, at = this.source(what, 30), said = at ? ` The nearest that you have seen ${isAre(plainOf(what))} ${howFar(this.#near({ x: at[0], z: at[1] }))}, ${sideOf(s, ...at)}.` : ''
-    const own = s.heaps.filter(h => h.has[what] && !h.id.startsWith('w') && this.#near(h) >= BESIDE && this.#near(h) < 200).sort((a, b) => this.#near(a) - this.#near(b))[0] // what he put by himself he remembers, also when it is far
+    const own = s.heaps.filter(h => h.has[what] && !h.id.startsWith('w') && !(this.#b.grown?.feels && s.built.some(b => b.id === h.in && b.what === 'fish trap')) && this.#near(h) >= BESIDE && this.#near(h) < 200).sort((a, b) => this.#near(a) - this.#near(b))[0] // what he put by himself he remembers, also when it is far. A fish that swam into his trap he did not lay down, and he cannot know of it
     return own ? `${said} You once laid ${some(own.has[what]!.n, what)} down ${howFar(this.#near(own))}, ${sideOf(s, own.x, own.z)}.` : said
   }
 
@@ -436,15 +446,15 @@ export class Trying {
     const eats = (k: string) => (want ? k === want || (k.endsWith(` ${want}`)) : k !== 'seeds') && !!stuff(k).food
     const own = [s.carry, ...this.heaps().map(h => h.has)].flatMap(g => Object.keys(g)).filter(eats)
     own.sort((a, b) => Number(!!stuff(b).food && !stuff(b).risk) - Number(!stuff(a).risk) || (stuff(a).keeps ?? 1e4) - (stuff(b).keeps ?? 1e4))
-    if (own[0]) { const k = own[0]; return { what: k, n: this.have()[k]!, take: n => this.#use({ [k]: n }), old: Math.max(...this.#batches(k).map(b => b.old)) } }
+    if (own[0]) { const k = own[0]; return { what: k, n: this.have()[k]!, take: n => { this.#b.grown?.feels?.goods(s); this.#fromTrap(k, n, this.heaps().find(h => h.has[k])); this.#use({ [k]: n }) }, old: Math.max(...this.#batches(k).map(b => b.old)) } }
     const src = this.#sources().filter(o => o.what !== 'fish' && eats(o.what)).sort((a, b) => (stuff(a.what).risk ?? 0) - (stuff(b.what).risk ?? 0))[0]
-    if (src) return { what: src.what, n: src.n, take: n => { this.#b.face(src.at); this.#took(src.id, n) }, old: 0 }
+    if (src) return { what: src.what, n: src.n, take: n => { this.#b.face(src.at); this.#took(src.id, n, src.what) }, old: 0 }
   }
   eat(name = ''): string {
     const s = this.#s, now = this.#now, f = this.eatable(name)
     const own = !f && name ? stuffIn(name) : undefined
     if (own && !stuff(own).food && this.have()[own]) return `You bite on the ${plainOf(own)}. It is no food, and you spit it out.`
-    const why = f ? '' : whyNone(s, now, own)
+    const why = f ? '' : own === 'fish' ? this.#noFish() : whyNone(s, now, own)
     if (own === 'berries' && why) return `There are no berries here that you can eat.${why}`
     if (!f) return name ? `There ${isAre(name)} no ${name} here that you can eat.${why}${own && stuff(own).food ? this.#nearest(own) : ''}` : 'There is nothing to eat within reach.'
     const one = stuff(f.what), last = (t: string) => t.split(' ').at(-1)!, single = last(one.one) !== last(one.many) && !f.what.endsWith('fruit') && new RegExp(`\\b${last(one.one)}$`, 'i').test(name.trim())
@@ -1176,6 +1186,7 @@ export class Trying {
     swapped[of] = (swapped[of] ?? 0) + have
     const now = this.#now, hours_ = Math.max(0.2, b.work * 0.35 * b.wear * (have / need)) / this.#rate(b.what, b.mix)
     s.built = s.built.map(o => (o === b ? { ...o, wear: o.wear * (1 - have / need), mix: { ...o.mix, [role]: { ...m, parts: swapped, fit: m.fit + (is(of) - m.fit) * b.wear * (have / need) } } } : o))
+    this.#pawsIn(b)
     this.#b.start({ kind: 'work', id: b.id, act: f.by[0]!, rate: 0, mend: true, start: now, until: now + hours_ * HOUR })
     return `You put ${of === m.of ? 'new ' : ''}${of} where the ${of === m.of ? 'old' : m.of} ${isAre(m.of) === 'are' && of !== m.of ? 'were' : 'was'} gone. The ${called(b)} is ${have < need ? 'better than before' : 'whole again'}.`
   }
@@ -1217,6 +1228,7 @@ export class Trying {
     if (above) return `The ${called(above)} rests on it.`
     const leans = home && b.what === 'post' && home.parts.find(p => p.what === 'wall' && (p.side === b.side!.split(' ')[0] || p.side === b.side!.split(' ')[1]))
     if (leans) return `The ${called(leans)} holds on to it, and would fall.`
+    this.#pawsIn(b)
     this.#b.start({ kind: 'apart', id: b.id, start: now, until: now + 0.4 * HOUR })
     const good = Object.values(b.mix).some(m => Object.entries(partsOf(m)).some(([k, many]) => k !== 'clay' && back(b, many) > 0))
     return `You took the ${called(b)} apart. ${good ? 'Some of it is still good.' : 'Nothing of it is good for anything now.'}`
@@ -1234,7 +1246,7 @@ export class Trying {
       s.built = s.built.map(p => (p === o ? { ...p, left: ends ? 0 : left, at: ends ? this.#now : p.at } : p))
       this.#practised(f.skill, called(o), 0.02 + 0.012 * (o.left - left))
       if (!a.mend) s.news = [...s.news, this.#stopped(s.built.find(p => p.id === o.id)!)].slice(-6)
-      if (a.mend) { b.proud(8); this.#free(`Mended the ${called(o)}`); return true }
+      if (a.mend) { this.#pawsIn(o); b.proud(8); this.#free(`Mended the ${called(o)}`); return true }
       b.proud(4 + (ends ? 14 : 0))
       if (b.grown?.drives) b.enjoy('', JOY.stretch, `work ${o.id}`) // he sees that it goes on
       if (ends) { b.enjoy(`build ${o.what}`, b.grown?.drives ? JOY.made : 15); this.#learn(o.what as FormName, a.act, Object.values(o.mix).filter(m => m.n).map(m => m.of)); if (o.what === 'garden bed') while (s.rows.length < 3 * this.#beds().length) s.rows = [...s.rows, null] }
@@ -1337,14 +1349,14 @@ export class Trying {
     return { at, text: `${big(m.one.startsWith('fish') ? 'a fish' : an(m.one))}. ${like.length ? `It is ${list(like)}.` : m.food ? NOSE[what] ?? 'It smells like food.' : 'You turn it round in your paws.'}${wet > 0.4 ? ' It is wet now.' : ''}${m.food ? this.#lived(what) : ''}` }
   }
   /** What he sees in his trap. */
-  #caught(t: Built) { const n = this.#s.heaps.find(h => h.in === t.id)?.has.fish?.n ?? 0; return n < 1 ? ' No fish is in it now.' : n < 2 ? ' A fish is in it.' : ' Some fish are in it.' }
+  #caught(t: Built) { this.#b.grown?.feels?.looked(this.#s, t, this.#now); const n = this.#s.heaps.find(h => h.in === t.id)?.has.fish?.n ?? 0; return n < 1 ? ' No fish is in it now.' : n < 2 ? ' A fish is in it.' : ' Some fish are in it.' }
   /** What he knows of a food because he ate it. */
   #lived(what: string) { const k = this.#s.known; return k[`ill ${what}`] ? ` You have eaten this before, and you were ${k[`well ${what}`] ? 'well after it, and one time ill' : 'ill after it'}.` : k[`well ${what}`] ? ` You have eaten this before, and you were well after it.${stuff(what).food! < 5 ? ' It hardly filled you.' : stuff(what).food! >= 12 ? ' It filled you well.' : ''}` : k[`ate ${what}`] ? ' You have eaten this before.' : '' }
   /** Food that he has here or sees close to him, and that he ate before. */
   #eaten(): string[] {
     const s = this.#s, here = Object.keys(STUFF).filter(k => stuff(k).food && (s.known[`ill ${k}`] || s.known[`well ${k}`]) && (this.have()[k] || (MATERIALS.includes(k as Material) && !!this.source(k, 8)))), ill = here.filter(k => s.known[`ill ${k}`]), well = here.filter(k => !ill.includes(k))
     // What fed him best, of all that he has eaten and was well after. What he cooked in a pot can fill him more, and nothing says how much.
-    const ate = Object.keys(STUFF).filter(k => stuff(k).food && s.known[`well ${k}`] && !s.known[`ill ${k}`]).sort((a, b) => stuff(b).food! - stuff(a).food!), best = here.length && !s.recipes.length && ate.length > 1 && stuff(ate[0]!).food! > stuff(ate[1]!).food! && ate[0]
+    const ate = Object.keys(STUFF).filter(k => stuff(k).food && s.known[`well ${k}`] && !s.known[`ill ${k}`]).sort((a, b) => stuff(b).food! - stuff(a).food!), best = here.length && !this.#b.grown?.feels?.fed && !s.recipes.length && ate.length > 1 && stuff(ate[0]!).food! > stuff(ate[1]!).food! && ate[0]
     return [best && `Of all that you have eaten and were well after, ${plainOf(best)} filled you the most.`, well.length && `You have eaten ${list(well.map(plainOf))} before, and you were well after it.`, ill.length && `You were ill one time after you ate ${list(ill.map(plainOf))}.`].filter(o => typeof o === 'string')
   }
 
@@ -1366,16 +1378,18 @@ export class Trying {
     }, k => (k === 'tree' ? !!s.woods?.length : false) || s.ways.some(w => w.key === k) || s.built.some(b => b.what === k)).filter(o => now - seen(o.key) >= ONCE_MORE)
     return all.find(o => seen(o.key) === -Infinity) ?? all.sort((a, b) => seen(a.key) - seen(b.key))[0]
   }
+  #inTrap = '' // the trap beside him, when he is told of the fish in it
   get notices() { return this.#noticed }
   /** What he noticed has reached him, so it does not come again soon. */
-  told() { if (this.#noticed) { this.#s.known[`saw ${this.#noticed.key}`] = this.#now; this.#noticed = undefined } }
+  told() { const trap = this.#inTrap && this.#s.built.find(b => b.id === this.#inTrap); if (trap) this.#b.grown?.feels?.looked(this.#s, trap, this.#now); this.#inTrap = ''; if (this.#noticed) { this.#s.known[`saw ${this.#noticed.key}`] = this.#now; this.#noticed = undefined } }
 
   /** Facts about what he carries, what lies and stands near him, and what he knows of it. */
   describe(where: (x: number, z: number) => string): string[] {
     const s = this.#s, now = this.#now, out: string[] = [], goods = (g: Goods) => list(Object.entries(g).map(([k, b]) => noted(k, b)))
     if (Object.keys(s.carry).length) out.push(`${s.carry.basket ? 'In your paws and your basket' : 'In your paws'}: ${goods(s.carry)}.${this.room - this.load < 0.6 ? ' You cannot carry more.' : ''}`)
     out.push(...this.clothes.wears())
-    for (const h of this.heaps().slice(0, 4)) { const inn = h.in && s.built.find(b => b.id === h.in); out.push(inn ? this.stores.tells(inn, h) : vesselOf(h) ? this.stores.tellsOf(h, where(h.x, h.z)) : `In a heap (${where(h.x, h.z)}): ${goods(h.has)}.`) }
+    this.#inTrap = ''
+    for (const h of this.heaps().slice(0, 4)) { const inn = h.in && s.built.find(b => b.id === h.in); if (inn && isTrap(inn)) this.#inTrap = inn.id; out.push(inn ? this.stores.tells(inn, h) : vesselOf(h) ? this.stores.tellsOf(h, where(h.x, h.z)) : `In a heap (${where(h.x, h.z)}): ${goods(h.has)}.`) }
     const cold = s.fires.filter(f => this.#near(f) < 9 && now - f.until >= 3 * HOUR).sort((a, b) => this.#near(a) - this.#near(b))
     if (cold.length > 1) out.push(`There is cold ash (${where(cold[0]!.x, cold[0]!.z)}), and in more places round it.`)
     for (const f of s.fires) if (this.#near(f) < 9 && !(cold.length > 1 && cold.includes(f))) out.push(f.until > now ? `The fire burns (${where(f.x, f.z)})${f.until - now < HOUR ? ', but it is low' : ''}.` : now - f.until < 3 * HOUR ? `The fire is out (${where(f.x, f.z)}). The ash is still warm.` : `There is cold ash (${where(f.x, f.z)}).`)
