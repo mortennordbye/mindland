@@ -1,7 +1,8 @@
 /** Who gets in, and that nobody can take all places: the health check, his eyes and the other visitors always have a way in. */
 import assert from 'node:assert/strict'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
-import { request, type Server } from 'node:http'
+import http, { request, type RequestListener, type Server, type ServerOptions } from 'node:http'
+import { syncBuiltinESMExports } from 'node:module'
 import { connect, type AddressInfo, type Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -65,10 +66,15 @@ test('when all places are taken, the health check and the page for his eyes stil
 })
 
 test('who begins a request and does not end it loses the place, and the news go on', async t => {
-  const { many } = await serve(t)
+  // The real limits are 15 seconds. The test takes the numbers that the window asks for, and lets its servers have a fifth of them.
+  const asked: ServerOptions[] = [], create = http.createServer as (o: ServerOptions, f: RequestListener) => Server
+  const made = t.mock.method(http, 'createServer', (o: ServerOptions, f: RequestListener) => { asked.push(o); return create(Object.fromEntries(Object.entries(o).map(([k, ms]) => [k, ms / 5])), f) }); syncBuiltinESMExports()
+  const back = () => { made.mock.restore(); syncBuiltinESMExports() }; t.after(back)
+  const { many } = await serve(t); back()
+  assert.deepEqual(asked.slice(0, 2), Array(2).fill({ headersTimeout: 15_000, requestTimeout: 15_000, connectionsCheckingInterval: 5000 }))
   const slow = await many(20, i => (i % 2 ? half('9.9.9.9') : 'GET / HTTP/1.1\r\nHost: ho')), news = await many(3, () => 'GET /news HTTP/1.1\r\nHost: home.example\r\n\r\n')
   assert.deepEqual([slow(), news()], [20, 3])
-  for (let i = 0; i < 60 && slow(); i++) await wait(500)
+  for (let i = 0; i < 300 && slow(); i++) await wait(100)
   assert.deepEqual([slow(), news()], [0, 3])
 })
 

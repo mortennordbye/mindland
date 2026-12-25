@@ -15,13 +15,29 @@ export function partOf(files: readonly string[], part: string): string[] {
   return parts[n - 1]!.files.sort()
 }
 
+/** Who reads folders of the code by what is in them, and not by the name of a file: a change in one of these reaches it. test/parts.test.ts fails when somebody does that and is not here. Empty: it names such a folder, but no change in there can change what it says. */
+export const READS: Record<string, readonly string[]> = {
+  'test/care.test.ts': ['src/server/'], 'test/docs.test.ts': ['src/', 'tools/', 'docs/'], 'test/howmade.test.ts': ['src/server/', 'src/shared/'], 'test/parts.test.ts': ['test/', 'tools/'],
+  'test/texts.ts': ['src/server/', 'src/shared/'], 'tools/saves.ts': ['src/server/', 'test/saves/'],
+  'test/felling.test.ts': ['src/web/admin.ts', 'src/web/hand.ts'], // it puts these names together
+  'test/revisions.test.ts': [], 'test/walls.test.ts': [], 'tools/golden.ts': [], 'tools/old-life.ts': [], // files by their names, only which paths there are, or the folder of an old program
+}
+/** A path as a program writes it down: './a.ts', from its own folder. */
+const PATH = /['"`](\.{1,2}\/[^'"`\n]+?\.ts)['"`]/g
+/** Does a text name this file: with its folder, or alone as a whole string? "howmade.ts" is not "made.ts", and shared/made.ts is not web/made.ts. */
+const names = (text: string, file: string) => { const safe = (t: string) => t.replace(/[^\w/]/g, '\\$&'), dir = basename(dirname(file)); return new RegExp(`(?<![\\w-])${dir === '.' ? '(?<!/)' : `(?:${safe(dir)}/|(?<=['"\`]))`}${safe(basename(file))}(?![\\w-])`).test(text) }
+
 /** The tests that a change can reach: through what they import, start or read by name. It is for a quick look while one builds. All tests run before a merge. */
 export function near(changed: readonly string[], files: readonly string[], read = (f: string) => readFileSync(join(root, f), 'utf8')): string[] {
-  const all = new Set(files), users = new Map<string, Set<string>>(), texts = new Map(files.filter(f => f.endsWith('.ts')).map(f => [f, read(f)]))
-  for (const [f, text] of texts) for (const [, path] of text.matchAll(/['"`](\.{1,2}\/[^'"`\n]+?\.ts)['"`]/g)) { const to = relative(root, join(root, dirname(f), path!)); if (all.has(to)) users.set(to, (users.get(to) ?? new Set()).add(f)) }
-  const reached = new Set(changed), next = [...changed]
+  const all = new Set(files), users = new Map<string, Set<string>>(), texts = new Map(files.filter(f => f.endsWith('.ts')).map(f => [f, read(f)])), said = new Map<string, string>()
+  for (const [f, text] of texts) {
+    for (const [, path] of text.matchAll(PATH)) { const to = relative(root, join(root, dirname(f), path!)); if (all.has(to)) users.set(to, (users.get(to) ?? new Set()).add(f)) }
+    if (f.startsWith('test/')) said.set(f, text.replace(PATH, '')) // the paths are done
+  }
+  const readers = Object.keys(READS).filter(f => all.has(f) && changed.some(c => READS[f]!.some(dir => c.startsWith(dir))))
+  const reached = new Set([...changed, ...readers]), next = [...reached]
   for (let f = next.pop(); f; f = next.pop()) {
-    const by = [...(users.get(f) ?? []), ...[...texts].filter(([t, text]) => t !== f && t.startsWith('test/') && text.includes(basename(f!))).map(([t]) => t)]
+    const by = [...(users.get(f) ?? []), ...[...said].filter(([t, text]) => t !== f && names(text, f!)).map(([t]) => t)]
     for (const u of by) if (!reached.has(u)) { reached.add(u); next.push(u) }
   }
   return files.filter(f => f.endsWith('.test.ts') && reached.has(f))
