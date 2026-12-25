@@ -374,7 +374,8 @@ export class Mind {
   #wanted(first: boolean, names: string[], place: string): string[] {
     const { world, memory: { wishes } } = this.#o, now = world.now(), { born } = world.state, today = dayNumber(born, now)
     const { needs } = world.grown, quiet = !!needs?.quiet, may = (w: Wish) => !quiet || needs!.stays(w.text) // when it hurts, only what is about the pain. The rest waits for its next moment
-    const was = (w: Wish) => world.habits.kept(w.id, w.came ?? now), over = needs && !quiet ? wishes.letGo(now, was) : undefined
+    if (needs) this.#links(today)
+    const was = (w: Wish) => world.habits.kept(w.id, w.came ?? now) ?? (w.thing ? false : undefined), over = needs && !quiet ? wishes.letGo(now, was) : undefined
     const all = wishes.now(now, names, place, world.state, w => (needs ? world.habits.kept(w.id, now) || this.#saw(w, now) : undefined)).filter(w => w !== over?.wish), daily = needs ? all.filter(w => w.each && may(w)).slice(0, 1) : [] // one of his routines in a thought, and only when there is room for it
     const says = over?.says ?? (daily[0] && wishes.sayEach(daily[0], now)), room = !!says && (world.hears?.(says) ?? true), due = needs ? [...all.filter(w => !w.each && may(w)), ...(room && !over ? daily : [])] : all
     const out = [...(room ? [says] : []), ...due.filter(w => !needs || !w.each).map(w => `This is a moment that you meant for a wish of yours: ${wishes.say(w, born)}`)]
@@ -413,17 +414,25 @@ export class Mind {
     const { wishes } = this.#o.memory, w = wishes.working, lived = this.#lived
     return planned || !w || lived === undefined || this.#o.world.grown.needs?.stays(w.text) === false || wishes.untouched(w, lived) ? undefined : wishes.sayShort(w)
   }
-  /** Only with "needs". What he wants for each day and that names a thing of his is a routine from now on. A thing that he wants or plans something with is worth more to him. */
-  #means(w?: Wish) {
+  /** Only with "needs". What he wants for each day and that names a thing of his is a routine from now on. A thing that he wants or plans something with is worth more to him. again: he has not said it anew, so it can only be a thing that is called as the one before it. */
+  #means(w?: Wish, again = false) {
     const { world, memory: { wishes } } = this.#o, { ties } = world.grown, now = world.now()
     if (!ties) return
     if (w?.is === 'open') {
       const [it] = ties.named(world.state, w.text, now), steps = w.plan?.filter(p => !p.done && !p.gone) ?? []
       if (steps.length) ties.named(world.state, steps.map(p => p.text).join('. '), now)
-      if (w.each && it) world.habits.means(w.id, w.each, it, now); else world.habits.meansNot(w.id)
+      if (w.each && it && !(again && w.thing && w.thing !== it.name)) { world.habits.means(w.id, w.each, it, now); wishes.about(w, it.name) } else if (!again) { world.habits.meansNot(w.id); wishes.about(w, undefined) }
     }
     world.habits.meansOnly(wishes.open.filter(o => o.each).map(o => o.id))
   }
+  /** A routine whose thing was not there when he wished it, or is gone now, looks for it: once in a day, and when he has one thing more or less. */
+  #links(today: number) {
+    const { world, memory: { wishes } } = this.#o, key = `${today} ${world.grown.ties?.all.map(t => t.id).join()}`
+    if (key === this.#linked) return
+    this.#linked = key
+    for (const w of wishes.open) if (w.each && !world.habits.meantBy(w.id)) this.#means(w, true)
+  }
+  #linked = ''
   /** What he does with the plan of a wish, and what he is told about it. */
   #plans(w: Wish, { steps, done, gave_up, why, work_on }: ReturnType<typeof planIn>): string {
     const { wishes } = this.#o.memory, out: string[] = [], lived = this.#lived

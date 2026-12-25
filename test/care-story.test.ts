@@ -276,3 +276,24 @@ test('what his body did alone and waits to be told comes in the thoughts that fo
   fed(l, 5); assert(!(await l.think()).text.includes(long), 'something hurts'); assert.deepEqual(s().habits.facts, [long]); fed(l, 80); for (let i = 0; i < 4 && s().habits.facts.length; i++) await l.think()
   assert.deepEqual(s().habits.facts, [], 'it is longer than the room of any thought'); assert(l.scenes.at(-1)!.text.includes(long))
 })
+
+/** The mornings from now on, one look in each, and on which of them his wish came. at: what happens before the look of that day. */
+async function mornings(l: Life, days: number, at: (day: number) => void = () => {}): Promise<number[]> {
+  const out: number[] = []; l.w.goTo(spot(0, 0))
+  for (let d = 0; d < days; d++) { await l.clock.run(l.clock.now() + HOUR); await l.clock.run(l.clock.now() + ((8 - hourOf(l.clock.now()) + 24) % 24) * HOUR); l.s().woke = l.clock.now() - 2 * HOUR; l.s().activity = { kind: 'idle' }; fed(l, 80); at(d); l.set.acts = () => [call('feel', { feeling: 'calm', why: 'the sun' })]; if (/You meant this for each morning/.test((await l.think()).text)) out.push(d) }
+  return out
+}
+const WISH = call('wish', { wish: 'Look into the fish trap', when: 'each morning' })
+
+test('a routine for a thing that is gone ends after some days, as one that he does not do', async t => {
+  const l = life(t), b = trap(l), wish = () => l.memory.wishes.open[0]!, meant = () => l.w.habits.meantBy(wish().id); fed(l, 70); await l.think([WISH]); assert.equal(meant()?.tie, b.id); assert.equal(wish().thing, 'fish trap')
+  const told = await mornings(l, 20, d => { if (d === 1) { l.s().built = l.s().built.filter(o => o.id !== b.id); l.ties().ended(b.id) } })
+  assert(told.length > 2 && told.length < 10, `${told}`); assert(l.scenes.some(o => /You have not done it for many days/.test(o.text))); assert.equal(wish().each, undefined); assert.equal(wish().thing, undefined)
+})
+
+test('a routine that he wished before the thing was done, or for a thing that he made again, has its thing', async t => {
+  const l = life(t), b = trap(l, 0.9), wish = () => l.memory.wishes.open[0]!, meant = () => l.w.habits.meantBy(wish().id); l.ties().ended(b.id); fed(l, 70); await l.think([WISH]); assert.equal(meant(), undefined)
+  await mornings(l, 1, () => { b.left = 0; l.ties().made(l.s(), l.s().built.find(o => o.id === b.id)!, l.clock.now()) }); assert.equal(meant()?.tie, b.id)
+  l.s().built = l.s().built.filter(o => o.id !== b.id); l.ties().ended(b.id); await mornings(l, 1); assert.equal(meant(), undefined)
+  const other = trap(l, 1); assert.notEqual(other.id, b.id); await mornings(l, 1); assert.equal(meant()?.tie, other.id); assert.equal(meant()!.meant, wish().id)
+})

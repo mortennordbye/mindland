@@ -25,6 +25,7 @@ export type Wish = {
   why?: string // his words when it ended
   // Only with "needs":
   each?: Each // it comes on each day at this time. due is then always the next time
+  thing?: string // the name of the thing of his that it is about. It stays when the thing is gone, and then each day counts as missed
   came?: number // when it last came with its time. HabitKeeper.kept() says if he did it since then
   missed?: number // so many times in a row it came, and he did nothing for it
 }
@@ -211,7 +212,7 @@ export class Wishes {
     const twin = text ? this.same(text) : undefined
     if (twin && twin !== w) { // now they are one
       if (twin.plan && !w.plan) { w.plan = twin.plan; if (twin.works) this.#works(w) }
-      if (eachIn(twin) && !eachIn(w) && when === undefined) Object.assign(w, { when: twin.when, due: twin.due, each: twin.each, ...(twin.came && { came: twin.came }), ...(twin.missed && { missed: twin.missed }) })
+      if (eachIn(twin) && !eachIn(w) && when === undefined) Object.assign(w, { when: twin.when, due: twin.due, each: twin.each, ...(twin.came && { came: twin.came }), ...(twin.missed && { missed: twin.missed }), ...(twin.thing && { thing: twin.thing }) })
       this.end(twin, 'dropped', now)
     }
     if (text) w.text = cut(text, LONG)
@@ -262,7 +263,9 @@ export class Wishes {
     return wish && { wish, says: `${meant(wish)} You have not done it for many days.` }
   }
   /** From now on it is a wish like the others. The caller tells HabitKeeper.meansNot(). */
-  plainAgain(w: Wish): void { w.due = null; w.when = ''; delete w.each; delete w.came; delete w.missed; this.#save() }
+  plainAgain(w: Wish): void { w.due = null; w.when = ''; delete w.each; delete w.came; delete w.missed; delete w.thing; this.#save() }
+  /** The thing of his that one with "each ..." is about, or none. */
+  about(w: Wish, thing: string | undefined): void { if (w.thing === thing) return; if (thing) w.thing = thing; else delete w.thing; this.#save() }
   /** These have come to him. names: who spoke to him then. kept: did he do it since it last came, see HabitKeeper.kept(). undefined does not count as missed. One with "each ..." gets its next time here. */
   came(found: readonly Wish[], now: number, names: string[] = [], kept: (w: Wish) => boolean | undefined = () => undefined) {
     for (const w of this.open) if (this.#calls(w, names)) this.#spoke.set(w.id, now) // one time in each visit, however much they say
