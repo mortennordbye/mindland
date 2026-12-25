@@ -43,11 +43,12 @@ export function usedTo(h: Habit | undefined, now: number): number { return h ? h
 /** The share of joy that is left when he is so used to it. */
 const joyLeft = (n: number, least = FLOOR) => Math.max(least, 1 / (1 + (n / DULLS) ** 2))
 const partOf = (h: Habit | undefined, now: number) => (h ? clamp((now - h.at) / AGAIN) : 1)
+const often = (id: string) => id.startsWith('gather ') || id.endsWith(':drank') // what each day has
 const still = (kind: string) => !kind || /^(walk|look|rest)$/.test(kind) // his paws do nothing
 /** Does it hold him, so that his day is no dull one? What is new to him does: a place, a find, a try that he never made. And what his paws make does, also when he made one before. To come to a known place does not, and where he drank he was before. */
-const holds = (id: string, much: number, n: number, kind: string) => (n < NEW && !/^gather |:drank$/.test(id) && (much >= SIGHT || !still(kind))) || (much >= JOY.stretch && !/^(walk|look|rest)$/.test(kind))
+const holds = (id: string, much: number, n: number, kind: string) => (n < NEW && !often(id) && (much >= SIGHT || !still(kind))) || (much >= JOY.stretch && !/^(walk|look|rest)$/.test(kind))
 /** When something last held him. In an older file: when he last met something for the first time. */
-const heldAt = (d: DriveFile): number => d.held ?? Math.max(0, ...Object.entries(d.used).filter(([id, h]) => h.n <= 1 && !/^gather |:drank$/.test(id)).map(([, h]) => h.at))
+const heldAt = (d: DriveFile): number => d.held ?? Math.max(0, ...Object.entries(d.used).filter(([id, h]) => h.n <= 1 && !often(id)).map(([, h]) => h.at))
 /** The file as it is true. An older program keeps what it does not know, but it writes nothing new there: then these are from before its time, and they go. */
 export function known(d: DriveFile): DriveFile {
   const { held, last, step, ...rest } = d, at = Math.max(0, ...[d.used, d.acts].flatMap(r => Object.values(r).map(h => h.at)))

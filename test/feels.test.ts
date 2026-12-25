@@ -106,7 +106,7 @@ test('he slept on the bare ground in a cold night: he feels it, and on another d
   const first = sleeps(t, w); assert.equal(first.filter(l => GROUND.test(l) || OUTSIDE.test(l)).length, 1, first.join('\n'))
   assert(w.grown.feels); const all = [...first]
   for (let d = 1; d < 3; d++) { t.mock.timers.tick(COLD + d * DAY - w.now()); into(w, h); const now = sleeps(t, w); assert(now.filter(l => GROUND.test(l) || OUTSIDE.test(l) || WIND.test(l)).length < 2); all.push(...now) }
-  assert(all.some(l => GROUND.test(l)) && all.some(l => /^Your mat of long grass .*outside|mat of long grass\. It lies outside/.test(l)), all.join('\n'))
+  assert(all.some(l => GROUND.test(l)) && all.some(l => /^Your mat of long grass .*outside/.test(l) || /mat of long grass\. It lies outside/.test(l)), all.join('\n'))
 })
 
 test('never when it is not true: a warm night, a mat under him, no wind, and a mat that lies in there', t => {
