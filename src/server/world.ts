@@ -6,7 +6,7 @@ import { mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { addLine, save, unsaved } from './keep.ts'
 import { around } from './around.ts'
-import { bare, howFar, inTheWay, isWater, sideOf, wayTo, whyNone } from './sights.ts'
+import { atTree, bare, howFar, inTheWay, isWater, sideOf, wayTo, whyNone } from './sights.ts'
 import { step } from './faults.ts'
 import { lostAt, unwrap } from './hand.ts'
 import { bankAlong, bankHere, drankAt, freshSeen, from, isLandmark, knownPlaces, looked, MOST_OWN, namePlace, placeCalled, standAt } from '../shared/seen.ts'
@@ -692,6 +692,7 @@ export class World extends EventEmitter {
 
   walkTo(target: string): string {
     target = bare(target)
+    atTree(this.state, this.now())
     const trail = this.stories.way(target)
     if (trail) return this.#walk(trail.to, trail.name, trail.face)
     const lost = lostAt(this.state, target)
@@ -769,6 +770,7 @@ export class World extends EventEmitter {
   #box() { const b = this.making.beside('mailbox'); if (b) this.#face([b.x, b.z]); return b ? undefined : 'There is no mailbox within reach.' }
 
   walk(turn: number, metres: number): string {
+    atTree(this.state, this.now())
     const h = this.state.heading - (turn * Math.PI) / 180 // a positive turn is to the raccoon's right
     const m = Math.min(Math.max(metres, 0), 20)
     const from: Pt = [this.state.x, this.state.z], to: Pt = [from[0] + Math.sin(h) * m, from[1] + Math.cos(h) * m], says = this.#walk(to, 'another spot'), a = this.state.activity
@@ -898,7 +900,7 @@ export class World extends EventEmitter {
     if (!item && !made && this.making.holdsMat(name)) return `You already hold the ${this.making.held()!.name}.`
     if (!item && !made) return stuffIn(name) ? this.making.tries.gather(name) : `There is no "${name}".`
     if (item && s.holding === item.id) return `You already hold the ${name}.`
-    if (s.holding) return `You hold the ${this.held()!.name} already. One paw does not hold the ${name} too.`
+    if (s.holding) return `You hold the ${this.held()!.name} already. One paw does not hold the ${made?.name ?? name} too.`
     if (!item) return this.making.pickUp(made!)
     if (!reach(item)) return `The ${name} is too far away to reach.`
     s.holding = item.id

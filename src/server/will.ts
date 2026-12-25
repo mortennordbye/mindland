@@ -5,30 +5,75 @@ import { clearness, knownPlaces, KNOWS, sees } from '../shared/seen.ts'
 import { homeAt, placesOf } from '../shared/made.ts'
 import { isLight } from '../shared/seasons.ts'
 import { landmarksNear, FURTHEST } from '../shared/landmarks.ts'
+import { isMat } from '../shared/apart.ts'
 import { inCave } from '../shared/land.ts'
 import { sourcesNear } from '../shared/nature.ts'
 import { grows } from '../shared/grow.ts'
 import { funAt, LOW, needs, type State } from '../shared/state.ts'
 import { load, save } from './keep.ts'
 import { words, type Memory } from './memory.ts'
+import { yours } from './feels.ts'
+import { lostAt } from './hand.ts'
 import { howFar, sideOf } from './sights.ts'
 
-type Begun = { at: number; text: string; met: number; back: number } // something he said he would do. back: how often it came to him again
-type Act = { name: string; input: Record<string, unknown>; ok?: boolean; done?: boolean } // done: false when it did not work
+type Begun = { at: number; text: string; met: number; back: number; to?: string; done?: true } // something he said he would do. back: how often it came to him again. to: he told somebody who spoke to him, so it is a promise, '' when that one gave no name. done: he did it, and has not heard that yet
+type Act = { name: string; input: Record<string, unknown>; ok?: boolean; done?: boolean; result?: string } // done: false when it did not work
 
 const QUIET = 40 * MINUTE, DULL = 50 * MINUTE, BACK = HOUR, OLD = 4 * DAY, KEEP = 12, EMPTY = 5 * HOUR
 const STILL = new Set(['rest', 'walk', 'turn', 'feel', 'look_at', 'talk_to_yourself', 'say', 'write_diary', 'read_diary', 'keep_thought', 'go_over_thoughts', 'remember', 'sleep', 'wish', 'change_wish'])
-const PLAN = /\b(I'll|I will|I'm going to|I am going to|I want to|I'd like to|I would like to|I'd love to|I hope|I wish|I want|I wonder|maybe I|perhaps I|I could|I might)\b/i
+const PLAN = /\b(I'll|I will|I'm going to|I am going to|I want to|I'd like to|I would like to|I'd love to|I hope (?:to|I)|I wish I could|I want|I wonder|maybe I|perhaps I|I could|I might)\b/i
 const NOTHING = /\b(stay|wait|rest|sit|stand|watch|listen|let|see (if|whether|what|who)|keep (an eye|still|watching)|enjoy|leave|do nothing|note|write|head back|go back|look around|settle)\b/i
+const PROMISE = /\b(I'll|I will|I'm going to|I am going to|I promise to)\b/i, NO = /\b(not|never|cannot|no longer)\b|n't\b/i, MEANS = /\bI(?:'ll| will| won't| do not want| don't want| am not going|'m not going| no longer want)\b/i
+const PROMISED = 2 * DAY, TIMES = 4, LATER = 6 * HOUR // so long a promise holds him, so often it comes, and so long between its last times when he does not sleep
 // What an act is called, and the words he may use for it.
-const ALSO: Record<string, string> = { draw: 'draw drawing picture paint', gather: 'gather collect find', go_on: 'build finish mend work', write_text: 'write story poem', sing: 'sing song', water_plants: 'water plants', eat: 'eat food', drink: 'drink', wash: 'wash', pick_up: 'pick take hold', look_at: 'look closer', offer_food: 'give feed offer', name_it: 'name call', write_letter: 'letter write', read_letter: 'letter read', put_down: 'put', sleep: 'sleep nap bed', rest: 'sit rest' }
+const ALSO: Record<string, string> = { draw: 'draw drawing picture paint', gather: 'gather collect find pick get fetch', go_on: 'build finish mend repair fix make work', write_text: 'write story poem', sing: 'sing song', water_plants: 'water plants', eat: 'eat food', drink: 'drink', wash: 'wash', pick_up: 'pick take hold get fetch', look_at: 'look see closer', offer_food: 'give feed offer bring', name_it: 'name call', write_letter: 'letter write', read_letter: 'letter read', put_down: 'put lay carry bring move place drag set', sleep: 'sleep nap bed', rest: 'sit rest' }
 const SPEAKS: Record<string, string> = { say: 'talk speak ask call greet' }
 // The same for what he does with things.
-const TRIES: Record<string, string> = { tie: 'tie bind rope', stack: 'stack pile build', lean: 'lean build', hit: 'hit break', cut: 'cut', dig: 'dig hole', weave: 'weave basket', spread: 'spread', press: 'press', rub: 'rub', burn: 'burn fire light', hang: 'hang', dry: 'dry', cook: 'cook boil soup stew', plant: 'plant seed sow' }
-const called = (a: Act) => { const by = String(a.input.action).toLowerCase(); return `${ALSO[a.name] ?? ''} ${a.name === 'try' && Object.hasOwn(TRIES, by) ? TRIES[by] : ''}` }
+const TRIES: Record<string, string> = { tie: 'tie bind rope', stack: 'stack pile build', lean: 'lean build', hit: 'hit break', cut: 'cut', dig: 'dig hole', weave: 'weave', spread: 'spread', press: 'press', rub: 'rub', burn: 'burn fire light', hang: 'hang', dry: 'dry', cook: 'cook boil soup stew', plant: 'plant seed sow' }
+const GOES = new Set('go walk come visit run climb hike return explore follow'.split(' ')), CARRY = new Set('put lay carry bring move place drag set take get fetch'.split(' '))
+const FREE = new Set(['draw', 'write_text', 'write_letter', 'sing', 'say', 'sleep', 'wash', 'drink', 'rest']) // the act names no thing, or only a title
+const HOMES = /\b(shelter|house|home|hut|cabin|roof)\b/i, IDLE = /^(stay|wait|rest|sit|stand|watch|listen|let|see|keep|enjoy|leave|do|head|look|settle|hold)$/
+const called = (a: Act) => { const by = String(a.input.action).toLowerCase(); return `${ALSO[a.name] ?? ''} ${a.name === 'try' && Object.hasOwn(TRIES, by) ? `${TRIES[by]} make` : a.name === 'try' ? 'make' : ''}` }
+let known: Set<string> | undefined // made when it is first asked for: memory.ts reads this file before its own words are there
+const KNOWN = () => (known ??= new Set([...words([...Object.values(ALSO), ...Object.values(TRIES), 'make talk speak ask call greet'].join(' ')), ...words([...GOES].join(' '))]))
+
+/** What he wants to do, out of his words: "carry", with "my mat", "under the shelter". Of more than one deed it is the last one: to go somewhere and fetch a thing is not done by the walk. */
+type Deed = { verb: string; of: Set<string>; to: string }
+function deedIn(text: string): Deed | undefined {
+  const m = PLAN.exec(text) ?? PROMISE.exec(text)
+  if (!m) return
+  const parts = text.slice(m.index + m[0].length).split(/\s+(?:and|then)\s+|,\s*/).map(p => {
+    const t = p.toLowerCase().trim().replace(/^(?:(?:to|also|now|then|first|soon|still|just|try to|go and|come and|be able to|i will|i'll) )+/, ''), [verb = '', ...rest] = t.split(/\s+/), all = rest.join(' '), cut = /\b(under|at|by|in|into|inside|to|on|onto|near|for|from|with|before|after|until|when|if|so|because|about|beside|tonight|today|tomorrow|this (?:evening|morning))\b/.exec(all)
+    return { verb: verb.replace(/[^a-z]/g, ''), of: words((cut ? all.slice(0, cut.index) : all).replace(/\b(something|some|one|it|them|back|up|down|out|more|good|new)\b/g, '')), to: cut ? all.slice(cut.index) : '', same: /\b(it|them)\b/.test(all) }
+  }), i = Math.max(0, parts.findLastIndex(p => shares(words(p.verb), KNOWN()))), d = parts[i]!
+  if (!d.verb) return
+  return { verb: CARRY.has(d.verb) && /^(to|into|inside|in|under|on|onto|near|beside|by)\b/.test(d.to) ? 'carry' : d.verb, of: d.of.size || !d.same ? d.of : (parts.slice(0, i).findLast(p => p.of.size)?.of ?? d.of), to: d.to }
+}
+const shares = (a: Iterable<string>, b: Set<string>) => [...a].some(x => b.has(x))
+/** Did this act do it? The deed with the thing does, and never only the place: a walk does it only when he wanted to go there. */
+function does(a: Act, d: Deed): boolean {
+  if (GOES.has(d.verb)) return (a.name === 'walk_to' || a.name === 'walk_softly_to') && shares(words(String(a.input.target ?? '')), new Set([...d.of, ...words(d.to)]))
+  if (!shares(words(d.verb), words(`${called(a)} ${SPEAKS[a.name] ?? ''} ${a.name.replaceAll('_', ' ')} ${a.input.action ?? ''} ${a.input.idea ?? ''}`))) return false
+  if (FREE.has(a.name) || !d.of.size) return true
+  const puts = a.name === 'put_down' // often without the name of the thing: then the answer has it, and where it lies now
+  if (!shares(d.of, words(`${about(a)} ${called(a)} ${puts || a.name === 'pick_up' ? a.result ?? '' : ''}`))) return false
+  return !puts || !HOMES.test(d.to) || !a.result || /\b(in|on|at) (your|the) /.test(a.result.replace(/\b(on|in) the (ground|air)\b/g, '')) && !/outside/.test(a.result)
+}
+/** Does he say otherwise now? "I will not carry the mat", "I will leave my mat at the river". */
+const undoes = (t: string, d: Deed) => { const leaves = /\bleave\b/i.test(t), w = words(t); return MEANS.test(t) && NO.test(t) !== leaves && !/\bforget\b/i.test(t) && d.of.size > 0 && shares(d.of, w) && (leaves || shares(words(d.verb), w) || (CARRY.has(d.verb) && shares(words([...CARRY].join(' ')), w))) }
 
 /** What an act was about, in his words. */
 const about = (a: Act) => ['target', 'thing', 'what', 'on', 'idea', 'title'].map(k => a.input[k]).concat(a.input.things).flat().filter(v => typeof v === 'string').join(' ')
+
+const plain = (t: string) => t.replace(/["“”]/g, "'").replace(/’/g, "'")
+/** Where the thing of a promise is now, when he made it and nobody took it away. there: it is under his roof, and that is what he wanted. */
+function standsNow(s: State, d: Deed): { says: string; held?: boolean; there?: boolean } | undefined {
+  const b = s.built.filter(b => !b.site && shares(words(b.name.split(' of ')[0]!), d.of)).sort((a, b) => Math.hypot(a.x - s.x, a.z - s.z) - Math.hypot(b.x - s.x, b.z - s.z))[0]
+  if (!b || lostAt(s, b.name)) return
+  const name = yours(b), home = homeAt(s.built, b.x, b.z), far = Math.hypot(b.x - s.x, b.z - s.z)
+  if (b.held) return { says: `You hold ${name} now.`, held: true }
+  return { says: `${name[0]!.toUpperCase()}${name.slice(1)} ${isMat(b) ? 'lies' : 'stands'} ${home ? `in your ${home.kind}` : 'outside'}, ${far < 12 ? howFar(far) : 'some way off'}.`, there: !!home && HOMES.test(d.to) && d.verb === 'carry' }
+}
 
 /** What moves in him without a reason from outside: old moments, open plans, boredom, and what he never looked at. He gets facts, never advice. */
 export class Will {
@@ -43,26 +88,46 @@ export class Will {
   #save() { save(this.#file, this.#f) }
 
   /** After a thought: what he did, and what he said that he would do. */
-  after(acts: Act[], said: string[], place: string, now: number) {
+  after(acts: Act[], said: string[], place: string, now: number, voices?: readonly string[]) { // voices: who spoke to him just now
     const f = this.#f, did = acts.filter(a => a.ok !== false && a.done !== false)
     if (place && !f.looked.includes(place)) f.looked = [...f.looked, place].slice(-300)
     this.#calm = acts.every(a => STILL.has(a.name))
     for (const a of did) {
       const on = String(a.input.target ?? a.input.thing ?? a.input.animal ?? '').toLowerCase().replace(/^(a|an|the) /, '')
       if (on && a.name !== 'walk_to' && !f.looked.includes(on)) f.looked = [...f.looked, on].slice(-300)
-      const w = words(`${called(a)} ${SPEAKS[a.name] ?? ''} ${a.name === 'walk_to' || a.name === 'walk_softly_to' ? on : /^(try|go_on|gather)$/.test(a.name) ? about(a) : ''}`)
-      if (w.size) f.begun = f.begun.filter(b => ![...words(b.text)].some(x => w.has(x)))
+      f.begun = f.begun.flatMap(b => { const d = b.done ? undefined : deedIn(b.text); return !d || !does(a, d) ? [b] : b.to === undefined ? [] : [{ ...b, done: true as const }] })
     }
+    const aloud = acts.filter(a => a.name === 'say' && a.ok !== false).map(a => plain(String(a.input.words ?? ''))).join('\n')
     for (const text of said) for (const s of text.split(/(?<=[.!?])\s+|\n+/)) {
-      const t = s.replace(/["“”]/g, "'").trim()
-      if (t.length < 15 || t.length > 180 || !PLAN.test(t) || NOTHING.test(t)) continue
-      const mine = words(t)
-      if (did.some(a => [...words(`${called(a)} ${about(a)}`)].some(x => mine.has(x)))) continue // he is doing it
+      const t = plain(s).trim()
+      f.begun = f.begun.filter(b => { const d = b.done ? undefined : deedIn(b.text); return !d || !undoes(t, d) })
+      if (t.length < 15 || t.length > 180 || NO.test(t)) continue // what he will not do is no plan
+      const mine = words(t), d = deedIn(t)
+      if (d && did.some(a => does(a, d))) continue // he is doing it
+      if (voices?.length && d && PROMISE.test(t) && !IDLE.test(d.verb) && shares(words(d.verb), KNOWN()) && (d.of.size || !GOES.has(d.verb) || (words(d.to).size && !/^(back|home)\b/.test(d.to))) && aloud.includes(t)) {
+        const like = (b: Begun) => { const o = deedIn(b.text); return !b.done && !!o && o.verb === d.verb && (o.of.size || d.of.size ? shares(o.of, d.of) : shares(words(o.to), words(d.to))) }, had = f.begun.find(b => b.to !== undefined && like(b)), to = voices.findLast(n => n && aloud.includes(n)) ?? voices.at(-1)!
+        f.begun = [...f.begun.filter(b => !like(b)), { at: now, text: t, met: had?.met ?? now, back: had?.back ?? 0, to }].slice(-KEEP)
+        continue
+      }
+      if (!PLAN.test(t) || NOTHING.test(t)) continue
       if (!f.begun.some(b => [...words(b.text)].filter(x => mine.has(x)).length >= Math.min(3, mine.size))) f.begun = [...f.begun, { at: now, text: t, met: now, back: 0 }].slice(-KEEP)
     }
-    f.begun = f.begun.filter(b => now - b.at < OLD && b.back < 3)
+    f.begun = f.begun.filter(b => (b.to !== undefined ? now - b.at < PROMISED : now - b.at < OLD && b.back < 3 && !NO.test(b.text)))
     if (place !== f.still.place) f.still = { place, since: now }
     this.#save()
+  }
+
+  /** What he told somebody that he will do, or once that he did it. It comes in the next thought, after about an hour, and then after a sleep or some hours. may: does it go with what hurts him now? It counts only after came(). */
+  promised(s: State, now: number, may: (text: string) => boolean): { text: string; came: () => void } | undefined {
+    const mine = this.#f.begun.filter(b => b.to !== undefined && now - b.at < PROMISED && may(b.text)), over = mine.find(b => b.done), who = (b: Begun) => b.to || 'somebody', at = (b: Begun) => this.#f.begun.findIndex(o => o.at === b.at && o.text === b.text)
+    if (over) return { text: `You did what you told ${who(over)}.`, came: () => { this.#f.begun = this.#f.begun.filter((_, i) => i !== at(over)); this.#save() } }
+    for (const b of mine) {
+      const d = deedIn(b.text), it = d && standsNow(s, d)
+      if (b.back >= TIMES || it?.there || (it?.held && now - b.met < HOUR) || (b.back === 1 ? now - b.met < HOUR : b.back > 1 && s.woke <= b.met && now - b.met < LATER)) continue
+      const text = [`You told ${who(b)}: "${b.text}"`, `These were your words to ${who(b)}: "${b.text}"`, `You said this to ${who(b)}: "${b.text}"`, `What you told ${who(b)} goes through your head: "${b.text}"`][b.back]!
+      return { text: it ? `${text} ${it.says}` : text, came: () => { const i = at(b); if (i >= 0) this.#f.begun[i] = { ...this.#f.begun[i]!, met: now, back: b.back + 1 }; this.#save() } }
+    }
+    return undefined
   }
 
   /** What passing() gave has reached him. */
@@ -104,7 +169,7 @@ export class Will {
   }
 
   #open(s: State, now: number): string | undefined {
-    const b = this.#f.begun.filter(b => now - b.met > BACK).sort((a, b) => a.met - b.met)[0]
+    const b = this.#f.begun.filter(b => b.to === undefined && now - b.met > BACK).sort((a, b) => a.met - b.met)[0]
     if (!b) return undefined
     b.met = now; b.back++
     return `${dayNumber(s.born, b.at) === dayNumber(s.born, now) ? `Today, ${timeWords(b.at)},` : `On day ${dayNumber(s.born, b.at)}`} these were your words: "${b.text}"`

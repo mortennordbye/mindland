@@ -71,7 +71,7 @@ test('what lies and grows can be taken where it is, only as much as his paws hol
   assert.match(w.making.tries.gather('log'), /Your paws are full\. 1 log is too much on top of it\./)
   assert.match(w.describe(), /In your paws: 1 log\./)
   assert.equal(w.making.tries.layDown(), '1 log lies on the ground beside you now.')
-  assert.match(w.describe(), /In a heap \([^)]*\): 1 log\./)
+  assert.match(w.describe(), /On the ground \([^)]*\): 1 log, where you laid it\./)
   stand(w, stick.at)
   assert.equal(w.pickUp('sticks'), `You have ${KINDS.stick.most} sticks now.`); settle(t, w)
   assert.match(w.making.tries.gather('fish'), /no fish within reach/); assert.match(w.making.tries.gather('gold'), /no gold within reach/)
