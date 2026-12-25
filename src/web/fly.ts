@@ -30,6 +30,17 @@ export function freeSide(x: number, z: number, far: number, first = 0.2, built: 
   }
   return best
 }
+/** Where the camera stands for a still picture of a thing or a home: before its front, and when a tree, its leaves or something that he built is in the way, at another side or nearer. far: metres. */
+export function photoFrom(t: { x: number; z: number; turn?: number }, far: number, built: Built[]): { x: number; z: number; far: number } {
+  let best = { x: t.x, z: t.z, far }, least = Infinity
+  for (const [j, k] of [1, 0.8, 0.64].entries()) for (let i = 0; i < 12; i++) {
+    const r = far * k, a = (t.turn ?? 0.2) + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.5236, x = t.x + Math.sin(a) * r, z = t.z + Math.cos(a) * r
+    const crown = treesNear(x, z, 6).reduce((n, o) => n + (o.model === 'pine' ? 0 : 2 * Math.max(0, 1 - Math.hypot(o.x - x, o.z - z) / (o.model === 'great' ? 5.2 : 1.5 + 2.5 * o.size))), 0) // the leaves round the camera itself
+    const bad = hidden(t.x, t.z, { x, z, y: height(t.x, t.z) + 0.36 * r }, built) + crown + 0.1 * i + 0.4 * j
+    if (bad < least) { least = bad; best = { x, z, far: r } }
+  }
+  return best
+}
 /** Where the camera goes when he is hard to see from where it is: to which side, and how far away. null: it stays, also when no other place is much better. Between thick trees no side is free from far away, so it also looks from nearer. fars: the distances, the best one first. */
 export function goRound(x: number, z: number, cam: { x: number; y: number; z: number }, built: Built[], fars: number[]): { side: number; far: number } | null {
   const bad = hidden(x, z, cam, built)
