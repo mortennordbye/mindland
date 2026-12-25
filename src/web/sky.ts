@@ -5,11 +5,20 @@ import { skyAt } from '../shared/hand.ts'
 import { mist, rainAt, snowfall, type Since } from '../shared/seasons.ts'
 import { chance } from '../shared/weather.ts'
 
+const FAR = 90 * MINUTE // rain that is further away than this gives no more clouds
 /** How much of the sky the clouds cover, 0 to 1. They gather before a shower and go after it, there are few under a clear sky that was sent, and in mist one sees none. */
 export function cloudy(now: number, life: Since): number {
   const n = now / (3 * HOUR), i = Math.floor(n), k = n - i, e = k * k * (3 - 2 * k), fair = 0.26 + 0.34 * (chance(i, 71) * (1 - e) + chance(i + 1, 71) * e)
-  let wet = Math.max(rainAt(now, life), snowfall(now, life)) > 0 ? 1 : 0
-  for (let q = 1; q <= 6 && wet < 1; q++) for (const t of [now - q * 15 * MINUTE, now + q * 15 * MINUTE]) if (rainAt(t, life) > 0 || snowfall(t, life) > 0) wet = Math.max(wet, 0.8 - q / 8)
+  // All of it goes slowly: the clouds close the sky just when the first drop falls, and go in the hour and a half after the last one.
+  const falls = (t: number) => rainAt(t, life) > 0 || snowfall(t, life) > 0
+  let near = falls(now) ? 0 : FAR // how long it is to the nearest rain
+  for (const way of near ? [-1, 1] : []) for (let q = 5 * MINUTE; q <= near; q += 5 * MINUTE) if (falls(now + way * q)) {
+    let dry = q - 5 * MINUTE, wet = q
+    while (wet - dry > 500) { const k = (dry + wet) / 2; if (falls(now + way * k)) wet = k; else dry = k }
+    near = Math.min(near, wet)
+    break
+  }
+  const wet = Math.min(1, (FAR - near) / FAR)
   return Math.max(0, (fair + (0.95 - fair) * wet) * (1 - 0.8 * skyAt('sun', now, life.sky)) * Math.max(0, 1 - 2.2 * mist(now, life)))
 }
 

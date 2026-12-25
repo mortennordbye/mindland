@@ -10,9 +10,9 @@ import { Wildlife } from './wildlife.ts'
 import { Wonders } from './wonders.ts'
 import { onBoard } from './things.ts'
 import { Falling } from './falling.ts'
-import { Aloft, calm } from './aloft.ts'
+import { Aloft, beat, calm, type Beat } from './aloft.ts'
 import { CLOUDS, clouds, cloudy, openClouds } from './sky.ts'
-import { lake } from './water.ts'
+import { lake, shines } from './water.ts'
 import { Relief } from './relief.ts'
 import { Playthings } from './play.ts'
 import { piece } from './goods.ts'
@@ -174,11 +174,11 @@ export class Scene {
   }
 
   /** Light and sky for a time. The dome is drawn again only when the sun has moved. */
-  #light(now: number, life: State) {
+  #light(now: number, life: State, dt: number) {
     const s = sunAt(now, life), wet = Math.max(rainAt(now, life), 0.7 * snowfall(now, life)), grey = Math.round(Math.min(1, wet * 1.6) * 12) / 12, fog = Math.round(mist(now, life) * 20) / 20, bow = Math.round(rainbow(now, life) * 20) / 20
     const y = yearAt(now, life), key = [Math.round(s.elevation * 2.5), grey, fog, bow, Math.round(y.snow * 10)].join()
     this.#sky.uniforms.t!.value = (now / 1000) % 1000
-    this.#clouds(now, life)
+    this.#clouds(now, life, dt)
     if (key === this.#lit) return
     this.#lit = key
     this.#garden.season(y, wind(now, life), this.#r)
@@ -214,7 +214,7 @@ export class Scene {
     this.#moonlit = Math.min(1, Math.max(0, (-1 - s.elevation) / 6)) * (0.65 + 0.35 * lit * (1 - grey))
     air.to.value.copy(dir(night ? high : s.elevation * (Math.PI / 180)))
     air.glow.value.set(L.light).multiplyScalar(night ? 0.12 : 0.85 - 0.7 * grey)
-    this.#sunUp = s.elevation; this.#fair = u.fair!.value = 1 - grey
+    this.#sunUp = s.elevation; this.#fair = u.fair!.value = 1 - grey; this.#glitter = shines(s.elevation, lit)
     // The clouds are bright on the side of the sun and take the colour of its light. In the night only the moon gives them some.
     const day = Math.min(1, Math.max(0, (s.elevation + 7) / 12)), white = new THREE.Color(L.light).lerp(new THREE.Color(0xffffff), 0.55 * day), grown = new THREE.Color(L.low)
     clouds.uSunny.value.copy(grown).lerp(white, 0.7 * (1 - grey)).multiplyScalar(day * (1.12 - 0.12 * grey) + (1 - day) * (0.05 + 0.13 * lit)); clouds.uShady.value.set(L.mid).lerp(grown, 0.45).multiplyScalar((0.86 - 0.2 * grey) * (0.45 + 0.55 * day))
@@ -226,10 +226,14 @@ export class Scene {
     old?.dispose()
   }
 
+  #cover = -1
+  #beat?: Beat
+  #glitter = 1
   /** They drift with the time, so each window has them at the same places. */
-  #clouds(now: number, life: State) {
-    const c = clouds.uCloud.value, t = calm.matches ? 0 : now / 1000
-    c.set(cloudy(now, life), (t * 0.0011) % 1, (t * 0.0004) % 1, 0)
+  #clouds(now: number, life: State, dt: number) {
+    const c = clouds.uCloud.value, t = calm.matches ? 0 : now / 1000, to = cloudy(now, life)
+    this.#cover = this.#cover < 0 || dt > 50 ? to : this.#cover + (to - this.#cover) * (1 - Math.exp(-dt / 25)) // a shower that was sent comes without a sign before it
+    c.set(this.#cover, (t * 0.0011) % 1, (t * 0.0004) % 1, 0)
   }
 
   /** The sky, the shadows and the small lights are where the camera is. Shadows move in large steps, so they do not swim. */
@@ -247,13 +251,14 @@ export class Scene {
   /** all: a picture of another place or for his eyes. Nothing in it may come later. */
   update(s: State, now: number, dt: number, camera: THREE.Camera, all = false) {
     showBeds(!!s.dug)
-    this.#light(now, s)
+    this.#light(now, s, all ? 100 : dt)
     const t = (now / 1000) % 100000
     const a = s.activity, eating = a.kind === 'eat'
     if (this.#felling.update(s, now)) this.#falling.again()
     this.#garden.update(t, camera, all)
-    this.#relief.update(camera.position.x, camera.position.z, this.ground.changed, all)
     this.ground.update(s, now, camera, all)
+    this.#relief.update(camera.position.x, camera.position.z, `${this.ground.changed} ${this.ground.flowed}`, all)
+    this.#beat = beat(this.#beat, now, performance.now(), all)
     this.#meal.visible = a.kind === 'eat' && !a.dish
     if (a.kind === 'eat' && !a.dish && a.what !== this.#food) {
       this.#food = a.what
@@ -280,8 +285,8 @@ export class Scene {
     this.#wonders.update(s, now, camera)
     this.#falling.update(s, now, camera, this.#r.domElement.height / 2)
     const y = yearAt(now, s), snow = snowfall(now, s), fog = mist(now, s), warm = y.warm + (y.swing - 6), blows = air.year.value.z
-    this.#aloft.update({ sun: this.#sunUp, grey: this.#grey, rain: wet, snow, mist: fog, warm, wind: blows }, now, camera, this.#r.domElement.height / 2, () => this.#garden.land.water(camera.position.x, camera.position.z, 62), this.#asHim)
-    lake.uRings.value.set(calm.matches ? 0 : (now / 1000) % 1000, calm.matches ? 0 : wet, calm.matches || y.snow > 0.3 ? 0 : 0.05 * (1 - blows), this.#asHim || calm.matches ? 0 : this.#fair * (1 - 0.65 * fog))
+    this.#aloft.update({ sun: this.#sunUp, grey: this.#grey, rain: wet, snow, mist: fog, warm, wind: blows }, now, this.#beat.sec, camera, this.#r.domElement.height / 2, () => this.#garden.land.water(camera.position.x, camera.position.z, 62), this.#asHim)
+    lake.uRings.value.set(calm.matches ? 0 : this.#beat.sec % 1000, calm.matches ? 0 : wet, this.#asHim || this.#beat.fast || calm.matches ? 0 : this.#fair * this.#glitter * (1 - 0.65 * fog))
     this.#play.update(s, now, camera.position, this.raccoon.paw)
     const drops = this.#drops.material.uniforms
     drops.t!.value = t % 1000; drops.c!.value.copy(camera.position); drops.k!.value = wet

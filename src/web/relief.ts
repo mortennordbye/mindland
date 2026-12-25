@@ -20,9 +20,9 @@ export class Relief {
   #at = [NaN, NaN]
   constructor() { const deep = THREE.DataUtils.toHalfFloat(-3); for (let i = 0; i < this.#to.length; i += 2) this.#to[i] = deep; relief.uRelief.value = this.#map }
 
-  /** as: changes when he changed the ground or the water. all: at once, for a picture of its own. */
+  /** as: changes when he changed the ground or the water behind a wall of earth. all: at once, for a picture of its own. */
   update(x: number, z: number, as: unknown, all = false) {
-    if (as !== this.#as) { this.#as = as; this.#is.fill(NaN); this.#whole = false }
+    if (as !== this.#as) { this.#as = as; this.#is.fill(NaN); this.#whole = false; this.#left = N }
     const i0 = Math.round(x / EACH) - N / 2, j0 = Math.round(z / EACH) - N / 2
     relief.uRound.value.set(x, z)
     if (i0 !== this.#at[0] || j0 !== this.#at[1]) { this.#at = [i0, j0]; this.#whole = false; this.#left = N }

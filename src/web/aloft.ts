@@ -23,6 +23,13 @@ export function aloft(w: Weather) {
     birds: dry * between(1, 8, w.sun) * between(-6, -1, w.warm) * (1 - w.mist),
   }
 }
+/** The seconds for all that blinks, moves fast or glitters. The past can run 60 times as fast: then these go on with the clock on the wall, and fast says so. now: the time that is shown, real: the clock on the wall, both in ms. all: a picture of its own, that shows its own time. */
+export type Beat = { now: number; real: number; sec: number; fast: boolean }
+export function beat(was: Beat | undefined, now: number, real: number, all = false): Beat {
+  if (!was || all) return { now, real, sec: now / 1000, fast: false }
+  const gone = Math.abs(now - was.now), gap = Math.max(0, real - was.real)
+  return { now, real, sec: was.sec + Math.min(gone, gap) / 1000, fast: gone < 60_000 && gone > 5 * Math.max(4, gap) } // more than a minute at once is a jump
+}
 const FLOCK = 13, PASS = HOUR / 4 // birds in it, and the time from one flock to the next, if one comes
 /** Where a flock is far up in the sky, seen from a spot: the way that it goes, metres beside the spot, and how far it is. Not one in each part of an hour. */
 export function flockAt(now: number): { way: number; side: number; along: number; high: number } | null {
@@ -108,10 +115,10 @@ export class Aloft {
     this.#fill(this.#mist, lies.sort((a, b) => Math.hypot(a[0] - x, a[2] - z) - Math.hypot(b[0] - x, b[2] - z)))
   }
 
-  /** wet: spots of water near the camera. pixels: half the height of the picture. his: the picture is for his own eyes, and has only the fireflies. */
-  update(w: Weather, now: number, camera: THREE.Camera, pixels: number, wet: () => Iterable<readonly [number, number]>, his: boolean) {
+  /** sec: seconds that really go by, so that nothing blinks when the past runs fast. wet: spots of water near the camera. pixels: half the height of the picture. his: the picture is for his own eyes, and has only the fireflies. */
+  update(w: Weather, now: number, sec: number, camera: THREE.Camera, pixels: number, wet: () => Iterable<readonly [number, number]>, his: boolean) {
     const k = aloft(w), still = his || calm.matches, show = (o: Points | Quads, much: number, moves = true) => { o.visible = much > 0.03 && !(moves ? still : his); o.material.uniforms.uMuch!.value = much }
-    this.#u.uT.value = calm.matches ? 0 : (now / 1000) % 5000; this.#u.uSize.value = pixels * camera.projectionMatrix.elements[5]!
+    this.#u.uT.value = calm.matches ? 0 : sec % 5000; this.#u.uSize.value = pixels * camera.projectionMatrix.elements[5]!
     show(this.#dust, k.dust); show(this.#midges, k.midges); this.#fly.visible = k.fireflies > 0.03; this.#fly.material.uniforms.uMuch!.value = k.fireflies; show(this.#splash, k.splash > 0.02 ? k.splash : 0); show(this.#mist, k.mist, false)
     if (this.#mist.visible) this.#move(camera.position.x, camera.position.z, wet)
     const f = k.birds > 0.03 && !still ? flockAt(now) : null

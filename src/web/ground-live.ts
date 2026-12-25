@@ -11,6 +11,8 @@ import { ChangedGround } from './ground-draw.ts'
 export class GroundLive {
   #garden: Garden; #drawn: ChangedGround | undefined
   #had = new Map<string, AreaFile>(); #today = 0; #pools = new Map<string, { of: string; pond: Pond | null }>(); #said: Grounds | undefined
+  /** It counts up when the water behind the walls of earth is another one. */
+  flowed = 0
   #water = (_x: number, _z: number) => 0
   constructor(garden: Garden) { this.#garden = garden }
   /** The points where a wall of earth makes the stream wider or higher, for the map. */
@@ -50,6 +52,7 @@ export class GroundLive {
       this.#drawn.pond(p.id, pond); this.#pools.set(p.id, { of, pond }); other = true
       groundIsNew(p.x, p.z, 15)
     }
+    if (other) this.flowed++
     if (other) this.#water = standing([...this.#pools.values()].flatMap(o => o.pond ?? []))
   }
   update(s: State, now: number, camera: THREE.Camera, all: boolean): void {

@@ -161,6 +161,9 @@ export function copies(g: THREE.BufferGeometry, m: THREE.Material, spots: Spot[]
   a.receiveShadow = true
   return a
 }
+/** How many frames the mirror can stay as it is. moved: how much the camera moved, shore: metres to the nearest water. After a cut it is new at once. Water that is far away is small in the picture. */
+export const mirrorWait = (moved: number, shore: number) => (moved < 1e-4 ? 6 : moved > 1.5 ? 1 : (moved < 0.12 ? 2 : 1) * (shore > 30 ? 3 : shore > 14 ? 2 : 1))
+
 export class Garden {
   root = new THREE.Group()
   made!: Made
@@ -291,7 +294,7 @@ export class Garden {
     const seen = new THREE.Matrix4()
     let age = 0
     water.onBeforeRender = (...a) => {
-      const now = (a[2] as THREE.Camera).matrixWorld, moved = now.elements.reduce((n, v, i) => Math.max(n, Math.abs(v - seen.elements[i]!) * (i < 12 ? 4 : 1)), 0), wait = moved < 1e-4 ? 6 : this.#whole ? 1 : (moved < 0.12 ? 2 : 1) * (this.#shore > 30 ? 3 : this.#shore > 14 ? 2 : 1) // a turn counts more than a step, and water that is far away is small in the picture
+      const now = (a[2] as THREE.Camera).matrixWorld, moved = now.elements.reduce((n, v, i) => Math.max(n, Math.abs(v - seen.elements[i]!) * (i < 12 ? 4 : 1)), 0), wait = this.#whole && moved >= 1e-4 ? 1 : mirrorWait(moved, this.#shore) // a turn counts more than a step
       if (++age < wait + (wait > 1 && this.shadows && !this.#whole ? 1 : 0) || !this.#mirrors) return
       age = 0
       seen.copy(now)
