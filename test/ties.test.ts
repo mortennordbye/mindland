@@ -80,11 +80,11 @@ test('the words follow what he saw at his last look, and nothing is another day 
 test('the trap of his fifth day: he made it, he saw it empty, and half a day later he does not know', t => {
   const { w, s, ties, now } = life(t), b = trapAt(w), told: string[] = []; ties.onTended((o, how) => told.push(`${o.name} ${how}`))
   to(s, HX + 3.5, HZ); ties.made(s, b, now - 11 * HOUR); assert.equal(ties.byId(b.id)?.worth, MADE); assert.equal(looks(ties, s, now - 11 * HOUR), undefined)
-  to(s, ...AWAY); assert.equal(goes(ties, s, b, now), undefined); assert.deepEqual(told, ['fish trap seen'])
+  to(s, ...AWAY); assert.equal(goes(ties, s, b, now), undefined); ties.sees(s, now, b); assert.deepEqual(told, ['fish trap came', 'fish trap seen'])
   to(s, ...AWAY); ties.walked(s, now + HOUR, 20); fish(s, b, 2); for (let h = 1; h < 11; h++) assert.equal(looks(ties, s, now + h * HOUR), undefined)
   ties.looks(s, now + 12.5 * HOUR); const says = ties.says(s, now + 12.5 * HOUR, { key: 'food', step: 3, pulse: 0 })!; assert.match(fair(says), /^You do not know how it stands with your fish trap\. You last looked into it early in the morning\.$/)
   assert.equal(ties.says(s, now + 12.6 * HOUR), says, 'without told() nothing is kept'); ties.told(); assert.equal(looks(ties, s, now + 15 * HOUR), undefined)
-  assert.equal(goes(ties, s, b, now + 16 * HOUR), undefined); takes(ties, s, b, now + 16 * HOUR); assert.deepEqual(told.slice(1), ['fish trap seen', 'fish trap gave'])
+  assert.equal(goes(ties, s, b, now + 16 * HOUR), undefined); takes(ties, s, b, now + 16 * HOUR); assert.deepEqual(told.slice(2), ['fish trap came', 'fish trap seen', 'fish trap gave'])
   paws(s, 0); const from = ties.fed(s, 'fish', 16, 12, now + 16.2 * HOUR); assert.equal(from?.id, b.id); assert(worthNow(from!, now + 16.2 * HOUR) > 0.5); assert(from!.runs.at(-1)!.got > 0); assert.equal(from!.made, undefined)
 })
 
@@ -164,6 +164,22 @@ test('a life from before: what nobody wrote down is not told as a fact', t => {
   ties.before(s, { [a.id]: { at: now - DAY }, [b.id]: { at: now - DAY, is: 'made' }, [c.id]: { at: now - HOUR, is: 'unknown' } }, now); assert(ties.byId(h.id)); assert(ties.all.length <= MOST_TIES)
   assert.match(unsureSays(ties.byId(a.id)!, s, now), /You last looked into it yesterday, early in the morning/); assert.match(unsureSays(ties.byId(b.id)!, s, now), /^You made Lake Trap yesterday/); assert.equal(unsureSays(ties.byId(c.id)!, s, now), 'You do not know how it stands with your old trap.')
   for (const o of ties.forNight(s, now)) fair(o); assert.doesNotMatch(nightSays(ties.byId(h.id)!, now), /made|last/); const all = ties.all; ties.before(s, {}, now); assert.equal(ties.all, all, 'only once')
+  // He sees them again: then he knows how they stand, and still not when he made them.
+  for (const o of [a, h, c]) { to(s, o.x + 0.5, o.z); looks(ties, s, now + HOUR); assert(!ties.byId(o.id)!.guess); assert.doesNotMatch(nightSays(ties.byId(o.id)!, now + HOUR), /You made/) }
+  assert.match(nightSays(ties.byId(b.id)!, now), /You made it yesterday/)
+})
+
+test('what he made while another program ran is his too, and what has gone for want of room does not come back at each start', t => {
+  const { w, s, ties, dir, now } = life(t), a = trapAt(w); to(s, ...AWAY); ties.made(s, a, now); save(join(dir, 'other.json'), {}); const start = (at: number) => { const o = new Ties(dir, at); o.before(s, {}, at); save(join(dir, 'other.json'), {}); return o }
+  const b = thing(w, 'drying rack', { x: HX + 12, z: HZ, turn: 0 }); assert.equal(start(now + 10 * MINUTE).byId(b.id), undefined, 'nothing says that another program ran')
+  s.events = [{ at: now + 5 * HOUR, text: 'Built a drying rack' }]; const o = start(now + 6 * HOUR), it = o.byId(b.id)!; assert(it.guess && it.old && it.made); assert(o.byId(a.id)); assert.doesNotMatch(nightSays(it, now + 6 * HOUR), /You made/); assert.equal(unsureSays(it, s, now + DAY), 'You do not know how it stands with your drying rack.')
+  o.ended(b.id); save(join(dir, 'other.json'), {}); assert.equal(start(now + 6 * HOUR + MINUTE).byId(b.id), undefined)
+})
+
+test('to stand beside a thing or to sleep in it is no act on it, and to put something into it is one', t => {
+  const { w, s, ties, now } = life(t), b = thing(w, 'bed', { x: HX + 3, z: HZ, turn: 0 }), c = thing(w, 'box', { x: HX + 12, z: HZ, turn: 0 }), told: string[] = []; ties.made(s, b, now); ties.made(s, c, now); ties.onTended((o, how) => told.push(`${o.name} ${how}`))
+  to(s, ...AWAY); ties.walked(s, now, 20); goes(ties, s, b, now + HOUR); s.activity = { kind: 'sleep', start: now + HOUR, until: now + 9 * HOUR, bed: true, on: b.id } as State['activity']; ties.sheltered(s, { fire: 0 } as Round, 1, now + 2 * HOUR); assert.deepEqual(told.filter(x => /seen|used/.test(x)), [])
+  s.activity = { kind: 'idle' }; goes(ties, s, c, now + 12 * HOUR); ties.did({ name: 'put_down', input: { what: 'nuts', on: 'box' } }, true, now + 12 * HOUR + MINUTE, s); assert.equal(told.at(-1), 'box used'); ties.did({ name: 'put_down', input: { what: 'nuts' } }, true, now + 12 * HOUR + 2 * MINUTE, s); assert.equal(told.filter(x => x === 'box used').length, 1)
 })
 
 test('a mend is a look, and so is a stand beside it in the dark', t => {

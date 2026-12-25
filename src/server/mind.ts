@@ -678,7 +678,7 @@ export class Mind {
       const had = new Set(world.state.events), body = world.state.activity, was = step_(), start = world.now(), usual = c.name === LOOK_AFTER.name, [content, ok, worked] = slept ? ['You fell asleep before you did it.', false, false] as const : usual ? await this.#after(actIn(c.input)) : this.#do(c.name, actIn(c.input)), from = world.now()
       if (over()) return
       const { ties } = world.grown, a = world.state.activity, move = { name: c.name, input: actIn(c.input), ...(a !== body && a.kind === 'gather' && { n: a.many }) }
-      if (!slept && !usual) ties?.did(move, ok && worked, from)
+      if (!slept && !usual) ties?.did(move, ok && worked, from, world.state)
       this.#results.push({ type: 'tool_result', tool_use_id: c.id, content, is_error: !ok })
       Object.assign(did[i]!, { result: content, ok, begun: usual ? worked : world.state.activity !== body && world.state.activity.kind !== 'idle' }) // for the log only
       if (content === UNSURE) unsure.add(i)

@@ -29,6 +29,7 @@ const QUIET = 4 * 60_000 // after a talk
 export const MEANT = 0.3 // the strength of a habit that he decided himself
 export const GREW = { gave: 0.33, empty: 0.11 } as const // so much of the rest it grows on a day with a run that gave something, or nothing
 export const TIRED_OF = 4, FURTHEST_ALONE = 150, A_DAY_TENDS = 5 // empty runs in a row until the body does it no more, metres, and how often the body does something alone in a day
+const FEEDS: ReadonlySet<string> = new Set(['fish trap', 'garden bed']) // they are there for food, also when they gave none yet
 const MEAN = 0.3 // so far the slow mean moves with one day
 const OVER = HOUR // so long after he came, what it gave has been taken
 const EASES: Partial<Record<string, NeedKey>> = { drink: 'water', eat: 'food', toilet: 'toilet', wash: 'clean' } // the small things that end a need
@@ -136,7 +137,7 @@ export class HabitKeeper {
 
   // ---- what he looks after (only with "needs")
 
-  /** Ties calls it, by onTended(). seen: he went there and saw how it stands: that is the run, and it counts as an empty one until it gives. gave: this run gave something. gone: the thing is not there any more, and its habits end. After TIRED_OF days with nothing in a row he hears of it once, with tell(). What the body does alone changes only gave and empty. */
+  /** Ties calls it, by onTended(). came: he only stands beside it, and that counts when he meant to go there. seen: he looked into it or took from it: that is the run, and it counts as an empty one until it gives, when it is a thing that gives food. used: he put something into it, so it is not empty. gave: this run gave something. gone: the thing is not there any more, and its habits end. After TIRED_OF days with nothing in a row he hears of it once, with tell(). What the body does alone changes only gave and empty. */
   tended(tie: Thing, how: Tended, at: number): void { this.#safe(() => this.#tended(tie, how, at)) }
   #tended(tie: Thing, how: Tended, at: number) {
     const h = this.#h, of = () => h.all.filter(o => o.tie === tie.id)
@@ -151,7 +152,8 @@ export class HabitKeeper {
       }
       return this.#notice({ act: 'tend', place: tie.name, tie: tie.id }, at)
     }
-    const land = this.#ofLand(tie.id), gives = this.#w.tieOf?.(tie.id)?.gave, kinds = Object.keys(gives ?? {}) as Gave[], food = !kinds.length || !!(gives!.food || gives!.keeps) // a roof is never empty
+    if (how === 'came' && !h.doing && !of().some(o => o.meant !== undefined)) return
+    const land = this.#ofLand(tie.id), gives = this.#w.tieOf?.(tie.id)?.gave, food = !!(gives?.food || gives?.keeps) || this.#w.state.built.some(b => b.id === tie.id && FEEDS.has(b.what)) // a roof and a workbench are never empty
     if (land && !of().length) return // what he does at a place of the land is a habit of its own already
     const whens = this.#whens('tend', at)
     h.visit = null
@@ -161,6 +163,7 @@ export class HabitKeeper {
       if (!whens.includes(o.when) && !(h.doing?.tie === tie.id && h.doing.when === o.when)) { if (o.meant !== undefined) o.went = at; continue } // at another hour he did it all the same
       if (food && (o.went === undefined || dayOf(o.went) !== dayOf(at))) Object.assign(o, { gave: (o.gave ?? 0.5) * (1 - MEAN), empty: (o.empty ?? 0) + 1 })
       o.went = at
+      if (how === 'used' && o.empty) { o.empty = 0; delete o.tired }
     }
   }
   #ofLand(id: string) { const s = this.#w.state; return !s.built.some(b => b.id === id || b.site === id) && ![...s.fires, ...s.heaps].some(o => o.id === id) }

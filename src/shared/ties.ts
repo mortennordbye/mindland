@@ -24,6 +24,7 @@ export type Tie = {
   worth: number; at: number // 0 to 1, as it was at `at`. Read it with worthNow()
   gave: Partial<Record<Gave, { at: number; n: number }>>
   made?: true // he made it, and it gave nothing yet
+  old?: true // he made it on a day that nobody wrote down. since is then only when this file first knew it
   seen: number; look: string // when he last saw how it stands, and keyOf() then
   prev?: number // when he saw it on the visit before that
   turns?: number // about how long until such a thing is another one. Not set: TURNS
@@ -41,8 +42,8 @@ export type Tie = {
 export type TiesFile = { v: 1; all: Tie[]; by?: number; from?: Record<string, From>; habits?: KeptHabits }
 /** id: the tie that all of this food came from, or '' when more than one place can be meant. kept: the thing that it lay in. most: so many of them he can have now. More than that came from somebody else. ground: how many of them lie on the open ground. open: he took some, and they are not in his paws yet. */
 export type From = { id: string; kept?: string; most: number; ground: number; open?: true }
-/** What HabitKeeper hears of a tie. */
-export type Tended = 'seen' | 'gave' | 'gone'
+/** What HabitKeeper hears of a tie. came: he stands beside it, and no more. seen: he looked into it, or took from it. used: he put something into it, or worked on it. */
+export type Tended = 'came' | 'seen' | 'used' | 'gave' | 'gone'
 /** One run of the usual way. next(): begins the next act, also the walk. false: it is over, and says holds all of it. Between two acts the caller waits until his body is free. */
 export type Tending = { next(): boolean; readonly says: string; readonly stopped: boolean }
 
@@ -171,7 +172,7 @@ const words = (t: Tie, many = false) => { const it = yours(t, undefined, many), 
 /** That he does not know how it stands, and when he last looked. Only from what he saw at the last look, never from what is there now. many: see yours(). */
 export function unsureSays(t: Tie, _s: State | undefined, now: number, many = false): string {
   const w = words(t, many), at = { ...w, when: whenWords(t.seen, now), in: /(^|\|)k:2/.test(t.look) ? 'on' : 'in' }
-  if (t.made && !t.guess && t.seen === t.since) return say('made', t.n, at)
+  if (t.made && !t.guess && !t.old && t.seen === t.since) return say('made', t.n, at)
   const first = say(/^b:[12]/.test(t.look) ? 'burns' : /(^|\|)h /.test(t.look) ? 'left' : 'unsure', t.n, at)
   return t.guess ? first : `${first} ${say(/(^|\|)k:1/.test(t.look) ? 'looked' : 'saw', t.n, at)}`
 }
@@ -224,6 +225,6 @@ export const oneLine = joined
 /** One line for his dream: what it gave him, when he last saw it, how often he went. */
 export function nightSays(t: Tie, now: number, many = false): string {
   const w = words(t, many), g = t.gave, went = t.runs.filter(r => now - r.at < FACTS_DAYS * DAY && r.found !== 'gone').length, when = whenWords(t.seen, now)
-  return joined([say('nightName', 0, w), t.made && !t.guess && say('nightMade', 0, { ...w, when: whenWords(t.since, now) }), g.food && say('nightFed', 0, { m: times(g.food.n) }), g.keeps && say('nightKept', 0), g.warm && say('nightWarm', 0), g.dry && say('nightDry', 0), g.water && say('nightWater', 0), g.rest && say('nightRest', 0),
+  return joined([say('nightName', 0, w), t.made && !t.guess && !t.old && say('nightMade', 0, { ...w, when: whenWords(t.since, now) }), g.food && say('nightFed', 0, { m: times(g.food.n) }), g.keeps && say('nightKept', 0), g.warm && say('nightWarm', 0), g.dry && say('nightDry', 0), g.water && say('nightWater', 0), g.rest && say('nightRest', 0),
     !t.guess && !(t.made && t.seen === t.since) && say(/(^|\|)k:1/.test(t.look) ? 'looked' : 'saw', 0, { ...w, when }), went && say('nightWent', 0, { m: times(went) })].filter(o => typeof o === 'string'))
 }

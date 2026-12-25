@@ -61,6 +61,8 @@ function kindOf(m: Move): Kind | undefined {
     }
   }
 }
+/** The thing that he puts something into, on or beside with this act, waters or mends, in his words. */
+export function usesOf(m: Move): string | undefined { const k = kindOf(m); return k === 'water' ? 'garden bed' : k === 'mend' ? text(m.input.thing) || text(m.input.on) || undefined : k === 'lay' || k === 'hang' || k === 'burn' ? text(m.input.on) || (k === 'burn' ? 'fire' : undefined) : undefined }
 /** The acts for a usual way: up to the first one that belongs to none, because what comes after it needs it. The looks go, since he always looks first. Only looks are one look. */
 function core(acts: readonly Move[]): Move[] {
   const end = acts.findIndex(m => !kindOf(m)), all = end < 0 ? acts : acts.slice(0, end), does = all.filter(m => kindOf(m) !== 'look').slice(0, MOST_MOVES)

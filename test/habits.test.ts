@@ -30,7 +30,7 @@ function life(t: TestContext, grow = true) {
   const dir = mkdtempSync(join(tmpdir(), 'ai-habits-')), w = new World(dir), s = w.state
   t.after(() => { w.stop(); setGrow([]); rmSync(dir, { recursive: true, force: true }) })
   s.seen = allSeen(); s.items = []; Object.assign(s, { woke: DAWN, born: DAWN - 5 * DAY, heard: [], unheard: [], said: null })
-  const b = thing(w, 'box', { ...at(6, 6), turn: 0 }, { name: 'fish trap' }), tie = { id: b.id, name: 'fish trap', x: b.x, z: b.z, gave: {} } as Tie
+  const b = thing(w, 'box', { ...at(6, 6), turn: 0 }, { name: 'fish trap' }), tie = { id: b.id, name: 'fish trap', x: b.x, z: b.z, gave: { food: { at: DAWN, n: 1 } } } as Tie
   const set = { worst: undefined as Worst | undefined, tend: (() => undefined) as (id: string) => Tending | undefined, asked: 0 }
   Object.assign(w, { tieOf: (id: string) => (id === tie.id ? tie : undefined), worst: () => set.worst, tend: (id: string) => { set.asked++; return set.tend(id) } })
   const h = w.habits, find = (when = 'in morning') => w.state.habits.all.find(o => o.act === 'tend' && o.when === when)
@@ -59,6 +59,19 @@ test('a roof is never empty, so a look at it counts as each habit does', t => {
   const l = life(t); l.tie.gave = { dry: { at: DAWN, n: 3 } }
   for (let i = 0; i < 6; i++) l.visit(i, false)
   assert.equal(l.find()!.empty, undefined); assert(l.find()!.strength > STRONG); assert(!l.w.state.habits.facts.some(f => /nothing/.test(f)))
+})
+
+test('a thing that is not there for food is never empty, a trap is, and what he puts something into is not', t => {
+  const l = life(t), other = (what: 'table' | 'fish trap') => { const b = thing(l.w, what, { ...at(-6, what === 'table' ? 4 : -4), turn: 0 }, { name: what }); return { id: b.id, name: what === 'table' ? 'table' : 'river trap' } }, table = other('table'), river = other('fish trap'), of = (o: { id: string }) => l.h.of(o.id).find(h => h.when === 'in morning')!
+  for (let i = 0; i <= TIRED_OF; i++) for (const o of [table, river]) l.visit(i, false, 6, o)
+  t.mock.timers.tick(HOUR + 60_000); l.h.consider(); assert.equal(of(table).empty, undefined); assert(of(river).empty! >= TIRED_OF); assert.deepEqual(l.w.state.habits.facts.filter(f => /nothing/.test(f)), ['On the last four mornings on which you went to your river trap, it gave you nothing.'])
+  l.h.tended(river, 'used', Date.now()); assert.deepEqual([of(river).empty, of(river).tired], [0, undefined])
+})
+
+test('he only stands beside it: that is no habit, but it counts when he meant to go there', t => {
+  const l = life(t), comes = (i: number) => { t.mock.timers.setTime(DAWN + i * DAY); l.h.tended(l.tie, 'came', DAWN + i * DAY) }
+  for (let i = 0; i < 5; i++) comes(i)
+  assert.deepEqual([l.w.state.habits.all, l.w.state.habits.facts, l.w.state.habits.last], [[], [], null]); l.h.means(1, 'morning', l.tie, DAWN + 5 * DAY); assert.equal(l.h.kept(1, DAWN + 5 * DAY), false); comes(6); assert.equal(l.h.kept(1, DAWN + 6 * DAY), true); assert.equal(l.find()!.days.length, 1)
 })
 
 test('four days with nothing: he hears it once, only when the run is over, and the body does not go alone any more', t => {

@@ -53,7 +53,7 @@ function life(t: TestContext) {
   /** One act of his own, as his mind does it. */
   const act = ({ name, input: i }: Move) => {
     const what = i.what as string | undefined, says = name === 'look_at' ? w.lookAt(i.target as string) : name === 'eat' ? w.eat(what) : name === 'put_down' ? w.making.tries.layDown(what, i.on as string) : name === 'water_plants' ? w.water() : name === 'drink' ? w.drink() : make(w, name, i)!
-    ties.did({ name, input: i }, true, w.now()); settle(t, w); return says
+    ties.did({ name, input: i }, true, w.now(), w.state); settle(t, w); return says
   }
   /** One visit of his own, and he goes away again. */
   const visit = (b: { id: string }, acts: Move[]) => { const o = w.state.built.find(o => o.id === b.id), f = w.state.fires.find(o => o.id === b.id); w.goTo(o ? w.making.stand(o) : [f!.x, f!.z + 0.95]); settle(t, w); ties.sees(w.state, w.now(), b); const says = acts.map(act); ties.looks(w.state, w.now()); ties.told(); away(); return says }

@@ -22,14 +22,14 @@ import type { KeptHabits } from '../shared/habits.ts'
 import { called } from './begun.ts'
 import { load, saveLater, waits } from './keep.ts'
 import { setBack } from './pause.ts'
-import { BROKE_TWICE, learn, SOON, USUAL_ACTS } from './usual.ts'
+import { BROKE_TWICE, learn, SOON, USUAL_ACTS, usesOf } from './usual.ts'
 
 const BY = 8, GARDEN_NEAR = 8, GONE_NEAR = 5, HAND = 1.5 // metres: how near a place is where he does something, from where he is told how his garden stands, from where he sees that a thing is gone, and what his paws reach
 const SAME_VISIT = HOUR, NEXT = 6 * HOUR, BETWEEN = 2 * HOUR // when he comes back so soon it is the same visit. Between two mornings with the same line, and between two lines about any of his things
 const OTHER = HOUR // so long after the last word of this program something that he did tells that another one ran
 type Pt = { x: number; z: number }
-/** Where he went, and what he does there. near: the tie that he came to. ids: the ties for which this visit has a run. bad: an act did not work. */
-type Visit = { at: number; way: number; near?: string; ids: Set<string>; acts: Move[]; bad?: true }
+/** Where he went, and what he does there. near: the tie that he came to. ids: the ties for which this visit has a run. seen: those that he did something with. bad: an act did not work. */
+type Visit = { at: number; way: number; near?: string; ids: Set<string>; seen: Set<string>; acts: Move[]; bad?: true }
 
 const far = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.z - b.z)
 const base = (what: string) => what.replace(/^(cooked|dried) /, ''), sum = (all: number[]) => all.reduce((a, n) => a + n, 0)
@@ -75,26 +75,27 @@ export class Ties {
    * Once after each start, and the time until which this program was there. When he did something after that and before this start, another program ran. Then nobody knows what he saw in that time: the ties stay, but not when he last looked.
    * What the start itself adds to the events comes after it, and speech comes also while he waits. Both are no sign of another program.
    */
-  #on(s: State, now: number) {
-    const { by } = this.#f
+  #on(s: State, now: number): boolean {
+    const { by } = this.#f; let other = false
     if (!this.#opened) {
       this.#opened = true
       const start = Math.min(this.#since, now)
-      if (by !== undefined && s.events.some(e => e.at > by + OTHER && e.at < start && !isSpeech(e.text) && isHis(e.text))) this.#set({ from: {}, all: this.#f.all.map(({ before: _, prev: __, stays: ___, ...t }) => ({ ...t, guess: true as const, seen: now, runs: [] })) })
+      if (by !== undefined && s.events.some(e => e.at > by + OTHER && e.at < start && !isSpeech(e.text) && isHis(e.text))) { other = true; this.#set({ from: {}, all: this.#f.all.map(({ before: _, prev: __, stays: ___, ...t }) => ({ ...t, guess: true as const, seen: now, runs: [] })) }) }
     }
     if (by === undefined || now - by > 5 * MINUTE) this.#set({ by: now })
+    return other
   }
 
-  /** Once for a life from before this file: what he built gets a tie as if he had just made it, and `looks` are his last looks into his traps, from feels.json. With a file it does nothing. is: "made" or "unknown", as belly.ts wrote it. */
+  /** At each start. For a life from before this file, and after a time in which another program ran, what he built gets a tie, as far as there is room. When he made it nobody wrote down. `looks` are his last looks into his traps, from feels.json. Else it does nothing. is: "made" or "unknown", as belly.ts wrote it. */
   before(s: State, looks: Readonly<Record<string, { at: number; is?: string }>>, now: number): void {
-    if (!this.#fresh) return
-    this.#fresh = false; this.#on(s, now)
-    const ids = [...new Set(s.built.filter(b => b.left <= 0 && !b.held && b.what !== 'mailbox').sort((a, b) => Number(!!looks[b.id]) - Number(!!looks[a.id]) || Number(!!b.site) - Number(!!a.site) || b.at - a.at).map(b => b.site ?? b.id))].slice(0, MOST_TIES)
+    const fresh = this.#fresh, other = this.#on(s, now); this.#fresh = false
+    if (!fresh && !other) return
+    const ids = [...new Set(s.built.filter(b => b.left <= 0 && !b.held && b.what !== 'mailbox' && !this.byId(b.site ?? b.id)).sort((a, b) => Number(!!looks[b.id]) - Number(!!looks[a.id]) || Number(!!b.site) - Number(!!a.site) || b.at - a.at).map(b => b.site ?? b.id))].slice(0, MOST_TIES - this.#f.all.length)
     for (const id of ids) {
-      const t = this.#tie(s, id, now), o = looks[id], known = o && o.is !== 'unknown' && o.at <= now
+      const t = this.#tie(s, id, now), o = looks[id], known = o && o.is !== 'unknown' && o.at <= now, day = known && o.is === 'made'
       if (!t) continue
       const { guess: _, ...rest } = t
-      this.#put({ ...rest, worth: MADE, at: now, made: true, ...(known ? { seen: o.at, stays: o.at, since: o.is === 'made' ? o.at : Math.min(t.since, o.at - 1) } : { guess: true as const }), ...(known && { look: /k:/.test(t.look) ? 'k:1' : 'd:4' }) }) // how it stood then nobody wrote down
+      this.#put({ ...rest, worth: MADE, at: now, made: true, ...(!day && { old: true as const }), ...(known ? { seen: o.at, stays: o.at, since: day ? o.at : Math.min(t.since, o.at - 1) } : { guess: true as const }), ...(known && { look: /k:/.test(t.look) ? 'k:1' : 'd:4' }) }) // how it stood then nobody wrote down
     }
   }
 
@@ -260,7 +261,7 @@ export class Ties {
     this.#leaves(now, long)
     if (long <= WALKED) return
     const near = this.#f.all.filter(t => this.#sight(s, t.id, p)).sort((a, b) => Number(isPlace(a.id)) - Number(isPlace(b.id)) || far(this.#at(s, a.id)!, p) - far(this.#at(s, b.id)!, p))[0]?.id
-    this.#visit = { at: now, way: long, ids: new Set(), acts: [], ...(near && { near }) }
+    this.#visit = { at: now, way: long, ids: new Set(), seen: new Set(), acts: [], ...(near && { near }) }
   }
   #leaves(now: number, long = 0) {
     const v = this.#visit
@@ -273,18 +274,22 @@ export class Ties {
       this.#put(id === v.near && v.acts.length && !v.bad && !isPlace(id) ? learn(is, v.acts) : is)
     }
   }
-  /** One act that his mind chose, after it began. For the usual way. worked: false ends what can be learned from this visit. */
-  did(move: Move, worked: boolean, now: number): void {
+  /** One act that his mind chose, after it began. For the usual way, and with s for the habits. worked: false ends what can be learned from this visit. */
+  did(move: Move, worked: boolean, now: number, s?: State): void {
     if (!USUAL_ACTS.has(move.name)) return
     if (worked && move.name !== 'look_at') this.#acted = now
     const v = this.#visit
     if (!v || now - v.at > SOON) return
     if (worked) v.acts.push(move); else v.bad = true
+    const on = worked && s ? usesOf(move) : undefined, near = v.near && s ? this.#at(s, v.near) : undefined, it = on && near ? calledSo(this.#f.all.filter(t => far(t, near) < NEAR * 2), plain(on), t => far(t, s!)) : undefined
+    if (it) this.#acts(it.id, 'used', now)
   }
   /** He looks at this thing or takes from it: he sees how it stands, now. */
   sees(s: State, now: number, thing: { id: string }): void { this.#on(s, now); this.#touch(s, tieId(s, thing.id), now) }
   /** He sees it, and it is what he came for. */
-  #touch(s: State, id: string, now: number) { if (!this.byId(id)) return; if (this.#visit) this.#visit.near = id; this.#seen(s, id, now) }
+  #touch(s: State, id: string, now: number) { if (!this.byId(id)) return; if (this.#visit) this.#visit.near = id; this.#seen(s, id, now); this.#acts(id, 'seen', now) }
+  /** One time in a visit. To stand beside a thing is no act on it. */
+  #acts(id: string, how: 'seen' | 'used', now: number) { const v = this.#visit, t = this.byId(id); if (!v || !t || isPlace(id) || (how === 'seen' && v.seen.has(id))) return; v.seen.add(id); this.#tended(t, how, now) }
   /** as: how it stood when he saw it. */
   #seen(s: State, id: string, now: number, as = keyOf(s, id, now), at = this.#at(s, id), name = this.#name(s, id)) {
     const was = this.byId(id), v = this.#visit
@@ -293,12 +298,12 @@ export class Ties {
     const last = t.runs.at(-1), comes = v?.near === id && !v.ids.has(id)
     if (comes) {
       v.ids.add(id)
-      if (last && v.at - (last.at + last.took * MINUTE) < SAME_VISIT) { this.#put(t); return }
+      if (last && v.at - (last.at + last.took * MINUTE) < SAME_VISIT) { v.seen.add(id); this.#put(t); return }
       const run: Run = { at: v.at, way: v.way, took: 0, got: 0, found: was.guess ? 'same' : foundIn(was.look, as) }
       t = { ...t, runs: [...t.runs, run].slice(-MOST_RUNS) }
     }
     this.#put(t)
-    if (comes && !isPlace(id)) this.#tended(t, 'seen', now)
+    if (comes && !isPlace(id)) this.#tended(t, 'came', now)
   }
   /** He took it apart himself, or he carries it: it ends without a word. For the last part of a home it is the id of the home. */
   ended(id: string): void { const t = this.byId(id); if (t) { this.#drop(id); this.#tended(t, 'gone', this.#f.by ?? t.seen) } }
