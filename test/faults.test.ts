@@ -14,9 +14,9 @@ import { openMetrics } from '../src/server/metrics.ts'
 import { Memory } from '../src/server/memory.ts'
 import { CONTACT, FACTS, Mind, type Client } from '../src/server/mind.ts'
 import { cut, whole } from '../src/server/speech.ts'
-import { forLife, unsaved } from '../src/server/keep.ts'
+import { forLife, save, unsaved } from '../src/server/keep.ts'
 import { heal, keep, read } from '../src/server/revisions.ts'
-import { HELD } from '../src/server/talk.ts'
+import { HELD, TalkFile } from '../src/server/talk.ts'
 import { real } from '../src/server/time.ts'
 import { Will } from '../src/server/will.ts'
 import { World } from '../src/server/world.ts'
@@ -553,6 +553,14 @@ test('while the disk takes nothing, the words that waited stay in their file, an
   await l.mind.think().catch(() => {}); assert(unsaved()); assert.equal(l.world.state.unheard.length, 1); assert(existsSync(join(l.dir, HELD)), 'his world is not written yet')
   chmodSync(l.dir, 0o700); await l.mind.think(); assert.match(l.told(), /Berta/); l.world.save(); await l.mind.think(); assert(!unsaved()); assert(!existsSync(join(l.dir, HELD)))
   assert.equal(l.world.state.unheard.length, 0)
+})
+
+test('a conversation that is over does not come back from a write that waited for the disk', t => {
+  quiet(t); forLife({ mine() {} }); t.after(() => forLife(undefined))
+  const dir = newDir(), file = new TalkFile(dir, 'x'), talk = { thought: 1, at: 1, system: '', tools: [], talk: [{ role: 'user' as const, content: 'old' }], results: [], told: [], known: [], lines: [], day: 1, before: [] }
+  chmodSync(dir, 0o500); file.save(talk); assert(unsaved())
+  file.drop(); chmodSync(dir, 0o700); save(join(dir, 'other.json'), 1)
+  assert(!unsaved()); assert(existsSync(join(dir, 'other.json')) && !existsSync(join(dir, 'talk.json'))); assert.equal(file.load(), undefined)
 })
 
 test('what was said before his death does not come to him after it', async t => {

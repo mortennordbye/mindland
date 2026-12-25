@@ -36,7 +36,7 @@ export class TalkFile {
   /** On the disk before the words leave the state of his world, so that no restart loses what somebody said to him. undefined: it is over. */
   hold(h: Held | undefined) { if (h) save(this.#held, h); else { drop(this.#held); rmSync(this.#held, { force: true }) } }
   held(): Held | undefined { try { const h = load<Held | undefined>(this.#held, undefined); return Array.isArray(h?.unheard) && Array.isArray(h.before) ? h : undefined } catch { return undefined } }
-  drop() { rmSync(this.#file, { force: true }) }
+  drop() { drop(this.#file); rmSync(this.#file, { force: true }) }
   load(): Talk | undefined {
     type File = Talk & { key: string }
     let t: File | undefined
