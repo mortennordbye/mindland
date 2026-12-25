@@ -23,6 +23,7 @@ import { World } from '../src/server/world.ts'
 import { DAY, HOUR, MINUTE, until } from '../src/shared/clock.ts'
 import { allSeen, knownPlaces } from '../src/shared/seen.ts'
 import { needs } from '../src/shared/state.ts'
+import { Virtual } from '../tools/virtual.ts'
 import { nextAt } from './home.ts'
 
 // What must not go wrong when Claude does not answer, refuses, or answers with nothing, and what he is told then.
@@ -553,6 +554,33 @@ test('while the disk takes nothing, the words that waited stay in their file, an
   await l.mind.think().catch(() => {}); assert(unsaved()); assert.equal(l.world.state.unheard.length, 1); assert(existsSync(join(l.dir, HELD)), 'his world is not written yet')
   chmodSync(l.dir, 0o700); await l.mind.think(); assert.match(l.told(), /Berta/); l.world.save(); await l.mind.think(); assert(!unsaved()); assert(!existsSync(join(l.dir, HELD)))
   assert.equal(l.world.state.unheard.length, 0)
+})
+
+test('a voice ends the long wait after faults, but no request comes sooner than a minute after the one before it', async t => {
+  quiet(t)
+  const clock = new Virtual(nextAt(8)), dir = newDir(), world = new World(dir, clock.now, clock), tries: number[] = []; let good = false
+  world.state.seen = allSeen(); t.after(() => world.stop())
+  const client: Client = { messages: { async create() { tries.push(clock.now()); if (!good) throw new Error('down'); return { ...says({ type: 'text', text: 'hm' }), usage: usage(), stop_reason: 'end_turn' } as unknown as Anthropic.Message } } }
+  const mind = new Mind({ world, client, purse: new Purse(dir, 1, clock.now), see: async () => Buffer.from('x'), model: 'claude-haiku-5-5', gap: 120_000, memory: new Memory(dir), journal: new Journal(dir) }), end = new AbortController(); t.after(() => end.abort())
+  void mind.live(end.signal)
+  await clock.run(clock.now() + 150 * 60_000); assert(tries.length > 7)
+  await clock.run(tries.at(-1)! + 5 * 60_000); const n = tries.length, at = clock.now()
+  world.hear('Hello', 'Ingrid'); await clock.run(at + 1000); assert.equal(tries.length, n + 1, 'the voice ends the wait'); assert(tries.at(-1)! - at < 1000)
+  // Each voice ends one wait, and many voices do not make many requests.
+  for (let i = 0; i < 9; i++) { world.hear(`Are you there? ${i}`, 'Ingrid'); await clock.run(clock.now() + 5000) }
+  assert.equal(tries.length, n + 1); await clock.run(at + 62_000); assert.equal(tries.length, n + 2)
+  await clock.run(at + 20 * 60_000); assert.equal(tries.length, n + 2, 'words that wait since then are no new voice')
+  good = true; world.state.unheard = []; world.hear('Now?', 'Ingrid'); await clock.run(clock.now() + 1000); assert.equal(tries.length, n + 3); assert.equal(mind.failed, 0); assert.equal(world.state.waits, null)
+})
+
+test('when ten words wait for him, the next ones are not taken, and none of the first ones goes', async t => {
+  const l = life(t, []), w = l.world
+  for (let i = 0; i < 10; i++) { assert(w.hear(`word ${i}`, 'Ingrid') > 0); l.clock.at += 1000 }
+  const was = JSON.stringify([w.state.unheard, w.state.heard, w.state.events])
+  assert.equal(w.hear('one more', 'Eve'), 0); assert.equal(JSON.stringify([w.state.unheard, w.state.heard, w.state.events]), was)
+  await l.mind.think(); assert.match(l.told(), /word 0/); assert.match(l.told(), /word 9/); assert.doesNotMatch(l.told(), /one more/)
+  assert(w.hear('one more', 'Eve') > 0)
+  w.mortal = false; for (let i = 0; i < 12; i++) assert(w.hear(`x ${i}`) > 0); assert.equal(w.state.unheard.length, 10, 'without a mind nobody hears them, and the last ones stay for it')
 })
 
 test('a conversation that is over does not come back from a write that waited for the disk', t => {

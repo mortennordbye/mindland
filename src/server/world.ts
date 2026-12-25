@@ -104,6 +104,7 @@ export function refuseOld(dir: string) {
   if (!s.land) throw new Error(noLand(dir))
 }
 
+const MOST_UNHEARD = 10 // words that wait until his mind can hear them
 const LOOKS = 30, AHEAD_EVERY = 100 // milliseconds between two slices of a search, and of the work on the land round him
 /** One slice of long work, so that the program never stands still for long. undefined: there is more to do. */
 function inSlice<T>(work: Work<T>, ms = 20): T | undefined {
@@ -1110,12 +1111,13 @@ export class World extends EventEmitter {
   misses() { const b = this.state.body; b.company = Math.max(0, b.company - 8); this.changed() }
 
   /** A person outside speaks. It is the only thing a window can do in the world, and it changes nothing but this. */
+  /** 0: he does not get it, because he is dead or too many words wait for him already. What came first stays. Without a mind nobody hears them, so then the last ones stay. */
   hear(words: string, who = ''): number {
     this.#live()
-    if (this.state.died) return 0
+    if (this.state.died || (this.mortal && this.state.unheard.length >= MOST_UNHEARD)) return 0
     const s = this.state, now = this.now(), speech: Speech = { at: now, name: visitorName(who, s.name), text: cleanWords(words) }
     s.heard = [...s.heard.filter(t => now - t < 10 * 60_000), now]
-    s.unheard = [...s.unheard, speech].slice(-10)
+    s.unheard = [...s.unheard, speech].slice(-MOST_UNHEARD)
     s.body.company = Math.min(100, s.body.company + 35)
     // The first words make him glad, a long talk is only a talk, and one who never stops takes his calm.
     if (s.heard.length > MANY_WORDS) s.body.calm = Math.max(0, s.body.calm - 8)

@@ -113,6 +113,7 @@ const DAY_LINES = 160 // so much of a day goes into a dream
 const evenly = <T>(all: T[], most: number): T[] => (all.length <= most ? all : Array.from({ length: most }, (_, i) => all[Math.floor((i * all.length) / most)]!))
 const OWN_TIME = /^day \d+,? (?:(?:early|late|deep|in|the|middle|of) )*(?:morning|midday|day|afternoon|evening|night): /i // he often begins a thought with the time, and it stands there already
 const SPEAKS = /^[^":]{1,60} said: "/ // somebody else, also in a letter
+const FIRST_WAIT = 60_000 // after a thought that failed. Each one more in a row doubles it
 const SLOW = 60_000 // a thought takes some seconds. After this time something is wrong
 const ALONE = 10 * 60_000 // so long a thought waits for what his body does alone. The longest way of it takes about half of that
 const UNREAD = 3 // so many requests in a row that Claude could not read. After them something in the words can be the reason
@@ -974,6 +975,17 @@ export class Mind {
     this.#o.world.off('heard', heard).off('watched', heard)
   }
 
+  /** The wait after a fault. A new voice ends it too, but only when a minute is over, so that many voices do not make many requests. began: of the thought that failed. */
+  async #later(ms: number, began: number) {
+    const { world } = this.#o, { clock } = world, first = world.now() + FIRST_WAIT, stop = new AbortController()
+    let off = () => {}
+    const heard = () => { off(); off = clock.after(Math.max(0, first - world.now()), () => stop.abort()) }
+    world.on('heard', heard)
+    if (world.state.unheard.some(u => u.at > began)) heard() // it came while the thought was on its way
+    await clock.wait(ms, stop.signal)
+    world.off('heard', heard); off()
+  }
+
   /** Does his body begin what it always does now? A fault in his habits stops no thought, and not the program. */
   #always(): boolean { let is = false; aside('his habits', () => { is = this.#o.world.habits.consider(true) }); return is }
   /** Waits until his body has done what it does alone. false: a voice came first, or it took too long. */
@@ -1019,7 +1031,7 @@ export class Mind {
         this.#trouble('A thought failed', e)
         world.busy = false
         late()
-        await world.clock.wait(Math.min(60_000 * 2 ** (this.failed - 1), 30 * 60_000))
+        await this.#later(Math.min(FIRST_WAIT * 2 ** (this.failed - 1), 30 * 60_000), began)
       } finally { world.busy = false }
     }
   }

@@ -366,11 +366,12 @@ test('a voice ends a rest, but not sleep, and many voices are too much', t => {
   assert.equal(w.state.activity.kind, 'idle')
   w.state.woke -= 16 * HOUR; w.sleep(); w.hear('b'); t.mock.timers.tick(10)
   assert.equal(w.state.activity.kind, 'sleep')
-  const calm = w.state.body.calm
-  for (let i = 0; i < 30; i++) w.hear('c')
+  const calm = w.state.body.calm, heard = () => { w.state.unheard = []; w.hear('c') } // his mind hears each one before the next comes
+  for (let i = 0; i < 30; i++) heard()
   assert(w.state.body.calm >= calm) // a long talk with one he likes takes nothing from him
-  for (let i = 0; i < 20; i++) w.hear('c')
+  for (let i = 0; i < 20; i++) heard()
   assert(w.state.body.calm < calm - 30)
+  for (let i = 0; i < 20; i++) w.hear('c')
   assert.equal(w.state.unheard.length, 10)
 })
 
