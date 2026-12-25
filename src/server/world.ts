@@ -1124,10 +1124,10 @@ export class World extends EventEmitter {
   }
 
   /** With "needs": what his body says, each on a line of its own, so that only what is new reaches him. What harms him and what hurts comes first. What he depends on and his routine get the room that is left. tie: one line is about what he depends on. */
-  #feels(felt: Felt, why: string[], now: number): { body: string[]; tie: boolean; hears: boolean; fits: (line: string) => boolean } {
-    const s = this.state, { ties } = this.grown, room = { ...felt.room }, routine = this.habits.tell()
+  #feels(felt: Felt, why: string[], now: number): { body: string[]; tie: boolean; fits: (line: string) => boolean } {
+    const s = this.state, { ties } = this.grown, room = { ...felt.room }
     const fits = (line: string) => { const n = line.split(/\s+/).length, ok = room.lines > 0 && n <= room.words; if (ok) { room.lines--; room.words -= n } return ok }
-    const hears = !routine || this.alone || fits(routine) // where his legs take him just now he always knows
+    const routine = this.habits.tell(fits, () => { const ok = !felt.quiet && room.lines > 0; if (ok) Object.assign(room, { lines: room.lines - 1, words: 0 }); return ok })
     ties?.looks(s, now)
     let tie = ties?.says(s, now, felt.worst)
     this.hears = line => !routine && fits(line)
@@ -1135,7 +1135,7 @@ export class World extends EventEmitter {
     // After what hurts most, and before what only presses.
     const body = [...why, ...felt.lines]
     if (tie) body.splice(felt.quiet || this.grown.needs!.relieved ? 1 : 0, 0, tie)
-    return { body: [this.#byItself, ...body, hears ? routine : ''].filter(Boolean), tie: !!tie, hears, fits }
+    return { body: [this.#byItself, ...body, routine].filter(Boolean), tie: !!tie, fits }
   }
   #low: Heart[] = [] // what he was low on in the last look, so that he feels it when it is over
   #told = () => {}
@@ -1157,14 +1157,14 @@ export class World extends EventEmitter {
       if (seen.length) s.seen = { ...s.seen, news: rest(s.seen.news, seen) }
       if (this.#byItself === own) this.#byItself = ''
       if (!quiet) this.#low = low
-      this.wild.told(); if (hears) this.habits.told(); this.making.tries.told(); this.grown.drives?.told(); this.grown.feels?.told(); this.grown.needs?.told(); this.grown.ties?.told()
+      this.wild.told(); this.habits.told(); this.making.tries.told(); this.grown.drives?.told(); this.grown.feels?.told(); this.grown.needs?.told(); this.grown.ties?.told()
     }
     const where = (x: number, z: number) => `${Math.hypot(x - s.x, z - s.z).toFixed(1)} m, ${sideOf(s, x, z)}`
     const now = this.now(), n = needs(s, now), body = s.body
     const items = s.items.filter(i => i.id !== s.holding && Math.hypot(i.x - s.x, i.z - s.z) < 5)
       .map(i => `${i.name} (${i.on ? `on the ${this.making.nameOf(i.on)}, ` : ''}${where(i.x, i.z)})`)
     const why = whyNow(s, now).map(w => w.words).filter(Boolean), about = (w: string) => why.some(t => t.includes(w))
-    const felt_ = this.grown.needs?.tell(s, now, plan), quiet = !!felt_?.quiet, { body: lines = [], tie, hears = true, fits } = felt_ ? this.#feels(felt_, why, now) : {}
+    const felt_ = this.grown.needs?.tell(s, now, plan), quiet = !!felt_?.quiet, { body: lines = [], tie, fits } = felt_ ? this.#feels(felt_, why, now) : {}
     const feel = felt_ ? [...lines, n.food >= 85 ? 'Your belly is full.' : '', n.food < 1 && now - s.ate < GONE_SOON ? 'You ate not long ago, and nothing of it is left in your belly.' : '', body.wet > 0.4 ? 'You are wet.' : '', ...tells(s, now)].filter(Boolean).join('\n') : [
       this.#byItself, this.habits.tell(), ...why,
       n.sleep < 10 && !about('eyes') ? 'You are very tired.' : n.sleep < LOW ? 'You are tired.' : '',

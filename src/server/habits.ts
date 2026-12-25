@@ -324,12 +324,12 @@ export class HabitKeeper {
     h.doing = null; this.#tending = undefined; this.#ending = false
   }
 
-  /** For describe(): the facts that he has not been told. */
-  tell(): string {
-    const h = this.#h, d = h.doing, facts = h.facts, out = [...facts], is = d?.step === 'walk' && d.told === 'no' ? 'on the way' as const : d?.step === 'act' && d.told !== 'yes' ? (d.act !== 'tend' ? 'yes' as const : d.told === 'no' && d.walked ? 'on the way' as const : undefined) : undefined // what he sees there he hears when it is over
+  /** For describe(): the facts that he has not been told. With "needs" each is a line of its own, and only those come that fit in this thought, the oldest first. The others wait. big: a fact that waits alone and is too long for any thought may come now. Where his legs take him just now he always knows. */
+  tell(fits?: (line: string) => boolean, big = () => false): string {
+    const h = this.#h, d = h.doing, some = fits ? h.facts.filter(fits) : h.facts, facts = !some.length && h.facts.length === 1 && big() ? h.facts : some, out = [...facts], is = d?.step === 'walk' && d.told === 'no' ? 'on the way' as const : d?.step === 'act' && d.told !== 'yes' ? (d.act !== 'tend' ? 'yes' as const : d.told === 'no' && d.walked ? 'on the way' as const : undefined) : undefined // what he sees there he hears when it is over
     if (d && is) out.push(told({ ...d, saw: undefined }, this.#as(), d.step === 'act' ? 'done' : 'going'))
     this.#read = () => { const h = this.#h; h.facts = h.facts.filter(f => !facts.includes(f)); if (d && is) d.told = is }
-    return out.filter(Boolean).join(' ')
+    return out.filter(Boolean).join(fits ? '\n' : ' ')
   }
   #read = () => {}
   /** The facts of the last tell() have reached him. */

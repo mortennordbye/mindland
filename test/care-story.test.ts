@@ -265,3 +265,14 @@ test('a fault in his habits stops no thought, and not the program', async t => {
   l.w.habits.consider = () => { throw new TypeError('broken') }
   assert((await alone(l, 0.1)).length > 1); assert(err.mock.calls.some(c => /his habits/.test(String(c.arguments[0]))))
 })
+
+test('what his body did alone and waits to be told comes in the thoughts that follow, and holds back no daily wish', async t => {
+  const l = life(t, { at: EVENING + 14 * HOUR }), { s } = l, run = (n: string) => `Your legs took you to your ${n}, as on most mornings. A thing of wood and reed that stands by the water where the bank is flat and the grass is long. Some fish are in it. You have 3 fish now.`
+  fed(l, 80); s().habits.facts = ['trap', 'net', 'basket', 'box'].map(run); assert(s().habits.facts.join(' ').split(' ').length > 60)
+  l.set.acts = () => [call('turn', { degrees: 30 })]; const all = await alone(l, 0.1), of = (n: string) => all.filter(o => o.lines.includes(run(n))).length
+  assert.deepEqual(['trap', 'net', 'basket', 'box'].map(of), [1, 1, 1, 1], 'each one time'); assert.deepEqual(s().habits.facts, []); assert(all[0]!.text.includes(run('trap')), 'the oldest first')
+  assert(!all.some(o => ['trap', 'net', 'basket', 'box'].every(n => o.text.includes(run(n)))))
+  const long = `Your legs took you to your fish trap. ${'It lies in the water. '.repeat(15).trim()}`; l.w.grown.needs!.told(); s().habits.facts = [long]
+  fed(l, 5); assert(!(await l.think()).text.includes(long), 'something hurts'); assert.deepEqual(s().habits.facts, [long]); fed(l, 80); for (let i = 0; i < 4 && s().habits.facts.length; i++) await l.think()
+  assert.deepEqual(s().habits.facts, [], 'it is longer than the room of any thought'); assert(l.scenes.at(-1)!.text.includes(long))
+})
