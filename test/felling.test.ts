@@ -112,12 +112,14 @@ test('without a good edge, at a great tree, and where something of his is, the t
 /** His sentences: what he does, with what, on what, where, and what for. */
 type Says = [action: string, things: string[], on?: string, idea?: string, where?: string]
 const FELLS: Says[] = [
+  ['cut', ['stone axe'], 'the tree', 'cut it down'], ['chop', ['stone axe'], 'tree', 'chop it down for poles'],
   ['fell', [], 'the tree'], ['fell', ['stone axe'], 'the tree'], ['fell', ['the tree']], ['fell', ['stone axe'], 'the tree', 'logs for my house'], ['cut', ['stone axe'], 'the tree', 'cut down the whole tree'], ['cut', ['the tree'], undefined, 'cut it down'],
   ['chop', ['stone axe'], 'the trunk'], ['chop', ['stone axe'], 'the trunk', 'logs for my house'], ['chop', ['the whole tree']], ['chop down', ['the tree']], ['cut down', [], 'the tree'], ['cut', ['stone axe'], 'the tree', 'bring the tree down'], ['hack', ['axe'], 'the trunk of the tree', 'until the tree falls'],
   ['hew', ['1 stone axe'], 'trunk'], ['cut', ['stone axe'], 'the tree', 'cut through the trunk'], ['cut', ['stone axe'], 'the tree', 'I want the tree to fall, for poles and bark'], ['saw', ['stone axe'], 'the trunk of the tree'], ['cut', ['stone axe'], 'the small tree', 'take this tree down'], ['chop', ['stone axe', 'tree'], undefined, 'chop down a tree for wood'],
   ['cut', ['stone axe'], 'the base of the trunk', 'the tree comes down'], ['fell', ['stone axe'], 'the tree', 'boards and firewood'], ['cut', ['stone axe'], 'the whole tree'],
 ]
 const OTHER: Says[] = [
+  ['cut', ['stone axe'], 'a branch of the tree', 'cut it down'], ['cut', ['stone axe'], 'the low branch of this tree', 'to cut it down for a pole'], ['cut', ['stone axe'], 'the vine on the tree', 'cut it down'], ['cut', ['stone axe'], 'the bark of the tree', 'cut it down in long pieces'],
   ['make', ['grass'], undefined, 'a soft place at the trunk of the tree'], ['split', ['log'], undefined, 'split the tree trunk into boards'], ['split', ['log'], 'the trunk', 'boards'], ['get', ['ball'], undefined, 'get it down from the tree'], ['make', ['fern'], undefined, 'a bed beside the trunk'], ['use', ['grass'], 'the trunk', 'sit down against the tree'],
   ['make', ['grass'], undefined, 'a bed', 'beside the tree'], ['hit', ['stone'], 'the trunk', 'make a drum sound'], ['cut', ['stone axe'], 'the trunk', 'carve my mark'], ['make', ['boards', 'vine'], undefined, 'a ladder against the trunk of the tree'], ['cut', ['log'], 'the trunk of the tree', 'boards'], ['chop', ['2 logs'], undefined, 'firewood', 'under the tree'],
   ['cut', ['stone axe'], 'the tree', 'branches'], ['cut', ['stone axe'], 'the trunk', 'bark'], ['cut', ['stone axe'], 'the tree', 'cut down some branches of the tree'], ['cut', ['stone axe'], undefined, "the tree's branches"], ['cut', ['stone axe'], 'the tree', 'a branch from the whole tree'], ['cut', ['stone axe', 'pole'], 'the trunk', 'a point'],

@@ -128,7 +128,7 @@ const mostOf = (s: Source) => {
   return k * (1 + Math.min(1.5, Math.max(0, Math.sqrt(a * a + b * b) - 120) / 300))
 }
 /** It hangs on a tree, and with the tree it is gone. */
-const HANGS = new Set<Material>(['fruit', 'nuts', 'vine', 'resin'])
+export const HANGS = new Set<Material>(['fruit', 'nuts', 'vine', 'resin'])
 /** How much lies or grows at a place now, in whole pieces. 0 when it is empty or out of season. It grows back slowly. */
 export function amountAt(id: string | Source, taken: Taken, now: number, life: Since): number {
   const s = typeof id === 'string' ? sourceOf(id) : id

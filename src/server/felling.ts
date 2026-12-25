@@ -30,7 +30,9 @@ const CUTS = /^(fell|cut|chop|hack|hew|saw|axe)$/
 /** A tree, and not only a part of it. */
 const T = '(tree|trunk|pine)s?(?! ?(s )?(branch|branches|bark|twigs?|leaves|fruits?|nuts?|roots?|stump|house)\\b)'
 /** He says that all of it comes down. This counts also when he names what he wants of it. */
-const DOWN = new RegExp(`\\bfell(ing)? (?!asleep)|\\bfell$|\\bdown (?!from)((the|this|that|a|an|one|my|whole|small|big|old|young|thin|tall|dead|nearest) )*${T}\\b|\\b${T} (all the way |right )?down\\b|\\b${T} ((to|will|shall|should|would|can|must) )?(falls?|comes? down|topples?)\\b|\\b(cut|chop|hack|hew|saw)(ing)? (it )?down$|\\b(cut|chop|hack|hew|saw)(ing)? it down\\b`)
+const DOWN = new RegExp(`\\bfell(ing)? (?!asleep)|\\bfell$|\\bdown (?!from)((the|this|that|a|an|one|my|whole|small|big|old|young|thin|tall|dead|nearest) )*${T}\\b|\\b${T} (all the way |right )?down\\b|\\b${T} ((to|will|shall|should|would|can|must) )?(falls?|comes? down|topples?)\\b`)
+/** "Cut it down": the tree, when he names no part of it as the thing that he is at. */
+const IT_DOWN = /\b(cut|chop|hack|hew|saw)(ing)? (it )?down$|\b(cut|chop|hack|hew|saw)(ing)? it down\b/
 const WHOLE = new RegExp(`\\b(whole|entire|complete) ${T}\\b|\\b(through|deeper into|further into) ((the|this|whole) )*${T}\\b`), TRUNK = /\btrunk\b/, TREE = new RegExp(`\\b${T}\\b`)
 /** Parts of a tree and other stuff at it, and what else an edge does at a trunk. */
 const PART = /\b(branch|branches|twigs?|sticks?|poles?|bark|leaves|fruits?|firewood|kindling|vines?|resin|sap|nuts|grass|reeds?|ferns?|moss|flowers?|herbs|berries|roots?|mushrooms?|nest|ropes?|swing|boards?|shavings)\b/
@@ -61,7 +63,8 @@ export class Felling {
     const idea = plain(t.idea), at = [t.action, ...t.things, t.on, t.where].map(plain).filter(Boolean), said = [...at, idea], any = (r: RegExp) => said.some(o => r.test(o))
     if (word !== 'fell' && (!any(TREE) || any(NOT))) return
     const tree = treeNear(this.#s.x, this.#s.z), begun = tree && this.#of(tree), else_ = any(PART) || any(MARK) || namesIn(t.idea ?? '').length > 0 || (!!wished(t.idea ?? '')?.sure && !/\b(tree|trunk|pine|cut|cutting|deeper|through|wood|logs?|timber|fall|down)\b/.test(idea))
-    if (word !== 'fell' && !any(DOWN) && (else_ || !(any(WHOLE) || any(TRUNK) || begun))) return
+    const down = any(DOWN) || (any(IT_DOWN) && ![t.on, t.where].some(o => PART.test(plain(o))))
+    if (word !== 'fell' && !down && (else_ || !(any(WHOLE) || any(TRUNK) || begun))) return
     if (!tree) return this.#p.fail('cut', 'There is no tree within reach.', 0.05)
     return this.#cut(tree, STRETCH, t.things.map(o => parse(o)?.what))
   }
