@@ -8,6 +8,7 @@ import type { View } from '../shared/state.ts'
 import { admin } from './admin.ts'
 import { counted, dayIn, hasPrice, Purse } from './cost.ts'
 import { Eyes } from './eyes.ts'
+import { faults } from './faults.ts'
 import { Hand } from './hand.ts'
 import { drawable } from './grown.ts'
 import { Journal } from './journal.ts'
@@ -58,6 +59,7 @@ try {
   const upgraded = upgrade(dir, keepBefore)
   if (upgraded) console.log(upgraded)
 } catch (e) { stop(e) } // no life starts with data that is not good
+faults.goOn = true // from here on a fault in one act does not end him
 const world = new World(dir)
 world.pauses = true
 world.mortal = thinks // without his mind he cannot look after his life, and that is our doing

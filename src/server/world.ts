@@ -582,6 +582,9 @@ export class World extends EventEmitter {
   /** Is somebody at a window? */
   watch(on: boolean) { if (on !== this.state.watched) { this.#live(); this.state.watched = on; if (on) this.emit('watched') } }
 
+  /** An act broke in the middle. What his body does now still gets its end. Else his mind would wait for it without an end. */
+  goesOn() { this.#arm(); this.changed() }
+
   /** Something ends a light rest, or work that can go on later. */
   #stir() { const a = this.state.activity; if ((a.kind === 'rest' && !a.deep) || a.kind === 'work') { a.until = Math.min(a.until, this.now()); this.#arm() } }
 

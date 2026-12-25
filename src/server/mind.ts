@@ -9,6 +9,7 @@ import { ahead, aheadWords, without } from './ahead.ts'
 import { begun } from './begun.ts'
 import { hasPrice, priceOf, worst, type Purse } from './cost.ts'
 import { KNOWS } from './death.ts'
+import { faultIn, faults } from './faults.ts'
 import { lately } from './diary.ts'
 import { Inner } from './inner.ts'
 import { KNOWS_MAKING } from './knows.ts'
@@ -20,7 +21,7 @@ import { sayable } from './grown.ts'
 import { cleanName, cleanWords, cut, isSpeech, saidLine, whole, type Speech } from './speech.ts'
 import { outcomes, TalkFile } from './talk.ts'
 import { MOST_OPEN, MOST_STEPS, type Wish } from './wishes.ts'
-import { LATER_TOOLS, make, MAKING_TOOLS, toolsNow, unclear } from './making-tools.ts'
+import { LATER_TOOLS, make, MAKING_TOOLS, toolsNow, Unclear, unclear } from './making-tools.ts'
 import type { World } from './world.ts'
 
 const tool = (name: string, description: string, properties: Record<string, unknown> = {}, required = Object.keys(properties)): Anthropic.Tool =>
@@ -73,11 +74,11 @@ export const toolsFor = (w: World) => thinking([...(w.grown.drives ? WITH_DRIVE 
 
 /** Checks a drawing from the mind. The window draws it, so only known colours and real numbers go through. */
 function lines(v: unknown, has: string[]): Stroke[] {
-  if (!Array.isArray(v) || !v.length || v.length > 60) throw new TypeError('It did not become a picture. A picture has 1 to 60 lines.')
+  if (!Array.isArray(v) || !v.length || v.length > 60) throw new Unclear('It did not become a picture. A picture has 1 to 60 lines.')
   return v.map((l: Partial<Stroke> | null) => {
     const p = l?.points
-    if (!l || typeof l.colour !== 'string' || !Object.hasOwn(COLOURS, l.colour) || (has.length && !has.includes(l.colour))) throw new TypeError(`A line has a colour that you do not have. What you have here gives ${has.join(', ')}.`)
-    if (!Array.isArray(p) || p.length < 4 || p.length > 160 || p.length % 2 || !p.every(n => typeof n === 'number' && Number.isFinite(n))) throw new TypeError('It did not become a picture. A line goes through 2 to 80 points, and the points are pairs of numbers: x, y.')
+    if (!l || typeof l.colour !== 'string' || !Object.hasOwn(COLOURS, l.colour) || (has.length && !has.includes(l.colour))) throw new Unclear(`A line has a colour that you do not have. What you have here gives ${has.join(', ')}.`)
+    if (!Array.isArray(p) || p.length < 4 || p.length > 160 || p.length % 2 || !p.every(n => typeof n === 'number' && Number.isFinite(n))) throw new Unclear('It did not become a picture. A line goes through 2 to 80 points, and the points are pairs of numbers: x, y.')
     const width = typeof l.width === 'number' && Number.isFinite(l.width) ? Math.min(8, Math.max(0.5, l.width)) : 1.5
     return { colour: l.colour, width, points: p.map((n, i) => Math.round(Math.min(PAPER[i % 2]!, Math.max(0, n)) * 10) / 10) }
   })
@@ -148,6 +149,7 @@ const ASKS_HARM = /\b(unkind|rude|mean to|nasty|cruel|unfriendly|not (nice|kind|
 const MAKES = new Set(['try', 'go_on', 'draw', 'write_text', 'water_plants'])
 const LOOKS = new Set(['look_at', 'read_text', 'look_at_drawing', 'read_letter'])
 const NO = /^(There is no |There are no |There is nothing |You know no |You do not |You have no |You cannot |You carry nothing|You hold nothing|Nothing happened|Your paws are full|You hold the .{1,60} already\.|You know where there (was|were) |This tree has no |The bark is gone |The .{1,60} is too far away)/
+const WENT_WRONG = 'It did not go as you meant.'
 const NOTHING_CAME = /^(Tried (something|to )|Caught no fish)/
 
 /** What he said to himself, and what really came of it when his act did not work, was a try or was a meal, or when he looked closely and a thing was not there. Without this, a plan in his head becomes a memory of something that he did. */
@@ -164,8 +166,8 @@ const actIn = (input: unknown): Record<string, unknown> => { const { [HEAD]: _, 
 /** What he says about a plan. All of it is read before anything changes. */
 function planIn(input: Record<string, unknown>) {
   const steps = input.steps === undefined ? undefined : stepsIn(input.steps), numbers = (k: string) => (input[k] === undefined ? [] : [input[k]].flat().map(Number)), done = numbers('done'), gave_up = numbers('gave_up'), why = typeof input.why === 'string' ? input.why.trim() : ''
-  if (input.steps !== undefined && !steps) throw new TypeError(unclear('steps'))
-  if (![...done, ...gave_up].every(Number.isFinite)) throw new TypeError(unclear('done'))
+  if (input.steps !== undefined && !steps) throw new Unclear(unclear('steps'))
+  if (![...done, ...gave_up].every(Number.isFinite)) throw new Unclear(unclear('done'))
   return { steps, done, gave_up, why, work_on: input.work_on === true }
 }
 
@@ -679,8 +681,8 @@ export class Mind {
 
   #act(name: string, input: Record<string, unknown>): [string, boolean] {
     const w = this.#o.world, { memory } = this.#o, now = w.now(), { born } = w.state
-    const str = (k: string) => { const v = input[k]; if (typeof v !== 'string' || !v.trim()) throw new TypeError(unclear(k)); return v.trim() }
-    const num = (k: string) => { const v = input[k]; if (typeof v !== 'number' || !Number.isFinite(v)) throw new TypeError(unclear(k)); return v }
+    const str = (k: string) => { const v = input[k]; if (typeof v !== 'string' || !v.trim()) throw new Unclear(unclear(k)); return v.trim() }
+    const num = (k: string) => { const v = input[k]; if (typeof v !== 'number' || !Number.isFinite(v)) throw new Unclear(unclear(k)); return v }
     const degrees = (k: string) => num(k) % 360
     const or = (k: string) => (input[k] === undefined ? undefined : str(k))
     const thing = (v: string) => v.replace(/^the /i, '').toLowerCase()
@@ -754,8 +756,12 @@ export class Mind {
         }
       }
     } catch (e) {
-      if (e instanceof TypeError) return [e.message, false]
-      throw e
+      if (e instanceof Unclear) return [e.message, false]
+      if (!faults.goOn) throw e
+      // Nobody knows how much of it he did. His body goes on with what it does now, and he is told only what is true in any case.
+      this.#trouble(`An act broke, and he goes on (${name})`, faultIn(e))
+      w.goesOn()
+      return [WENT_WRONG, false]
     }
     return [sayable(result), true]
   }

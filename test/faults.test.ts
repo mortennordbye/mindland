@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import Anthropic from '@anthropic-ai/sdk'
 import { Purse } from '../src/server/cost.ts'
+import { faults } from '../src/server/faults.ts'
 import { Journal } from '../src/server/journal.ts'
 import { Memory } from '../src/server/memory.ts'
 import { CONTACT, FACTS, Mind, type Client } from '../src/server/mind.ts'
@@ -306,4 +307,38 @@ test('no money at Claude comes as 400 too, and then no word of his is left out',
   l.world.hear('good words', 'Ingrid')
   for (let i = 0; i < 6; i++) await assert.rejects(l.mind.think())
   await l.mind.think(); assert.match(l.told(), /good words/)
+})
+
+/** As in the real program: it goes on after a fault. */
+const goesOn = (t: TestContext) => { quiet(t); faults.goOn = true; t.after(() => { faults.goOn = false }) }
+
+test('when our code breaks in an act, he reads a fact, the log says where, and his next act works', async t => {
+  goesOn(t)
+  const l = life(t, [says(call('look_at', { target: 'sky' }), call('walk_to', {}), call('turn', { degrees: 'left' }), call('turn', { degrees: 90 })), says()])
+  l.world.lookAt = () => { const none = undefined as unknown as { season: number }; return `${none.season}` }
+  await l.mind.think(); await l.mind.think()
+  const did = l.journal.steps.find(s => s.did?.length)!.did!
+  assert.deepEqual(did.map(d => [d.result, d.ok]).slice(0, 3), [['It did not go as you meant.', false], ['Nothing happened. It was not clear where to, or at what.', false], ['Nothing happened. It was not clear how far you turn.', false]])
+  assert.equal(did[3]!.ok, true)
+  assert.doesNotMatch(JSON.stringify(l.sent.at(-1)!.messages), /undefined|season|Cannot read/)
+  const said = l.journal.steps.filter(s => s.kind === 'trouble').map(s => s.text)
+  assert.equal(said.length, 1); assert.match(said[0]!, /look_at.*TypeError: Cannot read properties of undefined.*/)
+})
+
+test('an act that breaks when his legs are on the way already: the walk still ends, and his mind does not wait for it for ever', async t => {
+  goesOn(t); t.mock.timers.enable({ apis: ['setTimeout'] })
+  const l = life(t, [says(call('walk', { turn_degrees: 0, metres: 3 }))]), walks = l.world.wild.walks
+  l.world.wild.walks = () => { l.world.wild.walks = walks; throw new Error('a broken animal') }
+  let free = false; void l.mind.think().then(() => { free = true }) // a thought ends when his body is free
+  for (let i = 0; i < 50 && l.world.state.activity.kind !== 'walk'; i++) await turn()
+  assert.equal(l.world.state.activity.kind, 'walk'); assert(!free)
+  l.clock.at += 60_000; t.mock.timers.tick(60_000); for (let i = 0; i < 50 && !free; i++) await turn()
+  assert(free); assert.equal(l.world.state.activity.kind, 'idle')
+  assert.equal(l.journal.steps.find(s => s.did?.length)!.did![0]!.result, 'It did not go as you meant.')
+})
+
+test('in a test a fault in an act comes out as it is', async t => {
+  const l = life(t, [says(call('look_at', { target: 'sky' }))])
+  l.world.lookAt = () => { throw new TypeError('broken') }
+  await assert.rejects(l.mind.think(), /broken/)
 })
