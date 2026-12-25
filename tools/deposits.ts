@@ -6,7 +6,7 @@
  * washed=3: only what streams carried down from the slopes: the first 3 spots of each colour that show well, each from near, from some metres, and after he took them. A picture for each.
  * only=map: only the map. nth=1: the second best place for a picture. hour=10: the time of the day. It prints how many draw calls each view costs more.
  */
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Page } from 'playwright-core'
@@ -76,7 +76,7 @@ function map(at: [number, number], R = 400): string {
 <script>const c=document.querySelector('canvas').getContext('2d'),d='${dots}'.split(',');for(let k=0;k<${n * n};k++){c.fillStyle=d[k];c.fillRect(k%${n},Math.floor(k/${n}),1,1)}</script>`
 }
 
-const said = Object.fromEntries(process.argv.slice(2).map(a => a.split('=') as [string, string])), out = said.out ?? join(tmpdir(), 'mindland-deposits'), [W, H] = (said.size ?? '800x500').split('x').map(Number) as [number, number]
+const said = Object.fromEntries(process.argv.slice(2).map(a => a.split('=') as [string, string])), out = said.out ?? mkdtempSync(join(tmpdir(), 'mindland-deposits-')), [W, H] = (said.size ?? '800x500').split('x').map(Number) as [number, number]
 mkdirSync(out, { recursive: true })
 process.env.SEED = '33'
 const home = homeland(33); openLand({ ...home, clear: [] })
