@@ -5,7 +5,7 @@ import { mayReachHim } from '../shared/grow.ts'
 import type { State } from '../shared/state.ts'
 import type { Grade } from '../shared/wise.ts'
 import { loadPart, save, saveLater } from './keep.ts'
-import { alike, words } from './memory.ts'
+import { alike, words } from './alike.ts'
 import { onlyDreamt } from './night.ts'
 import { setBack } from './pause.ts'
 

@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { openLand, PIECE, STEP, terrain, type Homeland } from '../shared/terrain.ts'
 import { holdSquare } from '../shared/stories.ts'
 import { changes } from './ground.ts'
+import { GRAIN } from './grain.ts'
 import { cutOut } from './ground-draw.ts'
 import { CELLS, COARSE, makePiece, makeTile, MIX, ROW, type Made, type Tile } from './worker.ts'
 
@@ -10,8 +11,6 @@ export type Loaded = Made & { raw: Made; key: string; i: number; j: number; x: n
 /** Points of the grid from one point to the next, and up to how many metres from the camera. */
 const LEVELS = [{ step: 1, far: 16 }, { step: 2, far: 90 }, { step: 4, far: 180 }, { step: 8, far: Infinity }]
 const DEEP = 1.6 // the ground hangs down so far at each border, so that no gap shows between a fine and a coarse piece
-/** The picture on the ground repeats 20 times in a piece, so it goes on over the border. */
-export const GRAIN = 20 / PIECE
 
 const indexes = LEVELS.map(({ step }) => {
   const n = (ROW - 1) / step + 1, list: number[] = []

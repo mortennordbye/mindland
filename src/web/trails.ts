@@ -7,7 +7,7 @@ import { MOST_WEAR, type TrailsShown } from '../shared/trails.ts'
 import type { Bare } from './cover.ts'
 import { air, image, material, NO_MIRROR, NOISE } from './air.ts'
 import { changes } from './ground.ts'
-import { GRAIN } from './pieces.ts'
+import { GRAIN } from './grain.ts'
 
 type P3 = readonly [x: number, z: number, w: number]
 /** Metres from the camera to where the last of a path is gone. */

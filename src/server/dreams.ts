@@ -14,11 +14,12 @@ import { begun } from './begun.ts'
 import { isTrap } from './belly.ts'
 import { priceOf, type Purse } from './cost.ts'
 import { COLD_FROM, DAYS_FROM, isKnown, MOST_TODAY, NEXT_FROM, type DayList, type Wanted } from './daylist.ts'
-import { sayable } from './grown.ts'
+import { sayable } from './sayable.ts'
 import type { Journal, Step } from './journal.ts'
 import { mostFor } from './judge.ts'
 import { LONG_ANSWER } from './long.ts'
-import { words as wordsIn, type Memory } from './memory.ts'
+import { words as wordsIn } from './alike.ts'
+import type { Memory } from './memory.ts'
 import { canBeWrong, onlyDreamt, WHOLE } from './night.ts'
 import { presentOf } from './present.ts'
 import { howFar } from './sights.ts'
@@ -125,7 +126,7 @@ export class Dreams {
         ]),
       ].sort((x, y) => x.at - y.at)
       // A long day has more lines than fit. What was said, letters and what left a mark come first, and the rest is taken from the whole day.
-      const large = (e: { text: string }) => SPEAKS.test(e.text) || /^You said: |letter/i.test(e.text) || this.#mind.leavesMark(e.text), rest = all.filter(e => !large(e))
+      const large = (e: { text: string }) => SPEAKS.test(e.text) || /(?:^You said: )|letter/i.test(e.text) || this.#mind.leavesMark(e.text), rest = all.filter(e => !large(e))
       const kept = evenly(all.filter(large), Math.max(DAY_LINES * 0.75, DAY_LINES - rest.length)), lines = new Set([...kept, ...evenly(rest, DAY_LINES - kept.length)])
       const day = all.filter(e => lines.has(e)).map(e => `${world.when(e.at)}: ${e.text}`)
       // Strong memories and some old ones by chance: dreams are made of both.

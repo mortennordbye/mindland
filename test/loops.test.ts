@@ -96,7 +96,7 @@ test('the kind of the answer', () => {
 })
 
 test('each tool of his is either an act in the land or inside him', () => {
-  const names = ['mind.ts', 'making-tools.ts'].flatMap(f => [...readFileSync(join(HERE, 'src/server', f), 'utf8').matchAll(/\btool\('([a-z_]+)'/g)].map(m => m[1]!))
+  const names = ['mind-tools.ts', 'making-tools.ts'].flatMap(f => [...readFileSync(join(HERE, 'src/server', f), 'utf8').matchAll(/\btool\('([a-z_]+)'/g)].map(m => m[1]!))
   assert.ok(names.includes('walk_to') && names.includes('gather') && names.length > 30)
   for (const n of names) assert.ok(Object.hasOwn(DOES, n) !== INNER.has(n), `${n} is in one of the two lists of src/shared/loops.ts`)
 })

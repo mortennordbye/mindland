@@ -31,6 +31,7 @@ import type { Body } from './making.ts'
 import { Other } from './other.ts'
 import { asked, type Lends, type Part } from './part.ts'
 import { Said } from './said.ts'
+import { ID } from './sayable.ts'
 import { Sprout } from './sprout.ts'
 import { Hangs } from './stores.ts'
 import { Swift } from './swift.ts'
@@ -61,13 +62,10 @@ const LONGEST = 2 // hours. The rest of a long wait goes by without him: a try k
 const ALONE: readonly Action[] = ['dry', 'hang', 'burn', 'cook', 'float'] // the sun, the fire and the water work on all of it at once
 const OWN = 'own' // in the place of the law: he put it together himself. It is no stuff of nature, so no question is about it
 const WHERE: Record<Lie, string> = { bank: 'Along the water', scar: 'Where the earth lies open in the slope', vein: 'In the rock that looks out of the hill', crust: 'On the flat ground', bed: 'Round a burnt tree', seep: 'Where something dark comes out of the ground', wash: 'In small round pieces at the edge of the water' }
-const ID = /~[1-9a-z][0-9a-z]*/g
 
 /** What he does, in one word: the act of a try and of his work, and else the kind of what keeps his body busy. */
 export const doing = (a: Activity): string => (a.kind === 'try' || a.kind === 'work' ? a.act : a.kind === 'idle' ? '' : a.kind)
 const numbers = (k: object): Partial<Record<Prop, number>> => Object.fromEntries(Object.entries(k).flatMap(([p, v]) => (typeof v === 'number' && Object.hasOwn(LIMITS, p) ? [[p, v]] : p === 'hue' ? [[p, HUES.indexOf(v as never)]] : [])))
-/** No id may reach him or a window, also when some old text puts a key where a word belongs. */
-export const sayable = (text: string): string => (text.includes('~') ? text.replace(ID, id => (STUFF[id] ? plainOf(id) : id)) : text)
 
 /** Stands for a new kind in a thing that he built, for a window that is older than new kinds. */
 const LIKES: Record<string, string> = { grain: 'clay', rod: 'stick', sheet: 'bark', thread: 'vine', plate: 'flat stone', vessel: 'soft pot', drop: 'resin' }
