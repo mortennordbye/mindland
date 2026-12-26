@@ -55,7 +55,7 @@ test('to make a fire he takes the wood, and not the rope that he names beside it
 })
 test('berries go into the basket as they are', t => {
   const w = world(t); fire(w)
-  for (const [act, things, on] of [['fill', ['basket', 'berries']], ['put', ['berries'], 'the basket']] as const) { well(w); holds(w, { basket: 1, berries: 5 }); assert.match(tries(w, act, [...things], on), /in the basket now/); settle(t, w); assert.equal(all(w, 'berries'), 5) }
+  for (const [act, things, on] of [['fill', ['basket', 'berries']], ['put', ['berries'], 'the basket'], ['fill the basket', ['berries']]] as const) for (const lies of [false, true]) { well(w); holds(w, { basket: 1, berries: 5 }); if (lies) w.state.heaps = [{ id: 'h900', x: AT[0] + 0.5, z: AT[1] + 0.5, has: { berries: w.state.carry.berries! } }], delete w.state.carry.berries; assert.match(tries(w, act, [...things], on), /in the basket now/); settle(t, w); assert.equal(all(w, 'berries'), 5) }
 })
 
 test('an animal that he names gets the food, also beside a fire', t => {
@@ -70,12 +70,38 @@ test('an animal that he names gets the food, also beside a fire', t => {
   assert.match(tries(w, 'feed', ['sticks'], 'the fire'), /went into the fire/)
 })
 
-test('all his sticks on the fire: it gets as much as it takes, and the rest lies beside it', t => {
-  const w = world(t), f = fire(w, 1); holds(w, { stick: 20 }); const was = f.until, says = w.making.tries.layDown('all sticks', 'on the fire'); settle(t, w)
-  assert.match(says, /^\d+ sticks went into the fire\. It grows\. The fire takes no more at one time\. \d+ sticks lie on the ground beside you now\.$/)
-  assert(!w.state.carry.stick); assert(all(w, 'stick') > 5 && all(w, 'stick') < 20, `${all(w, 'stick')}`); assert(w.state.fires[0]!.until > was + 2 * HOUR && w.state.fires[0]!.until < was + 6 * HOUR)
-  well(w); holds(w, { stick: 3 }); assert.equal(w.making.tries.layDown('sticks', 'fire'), '3 sticks went into the fire. It grows.'); settle(t, w)
-  well(w); w.state.fires[0]!.until = w.now() + 14 * HOUR; holds(w, { stick: 3 }); assert.match(w.making.tries.layDown('sticks', 'fire'), /as large as it gets\. .*you keep it\.$/); assert.equal(all(w, 'stick'), 3)
+test('the wood that he puts on the fire goes in while the fire has room, and the rest lies beside it', t => {
+  const w = world(t), put = (what: string, has: Have, on: Have, hours = 1) => { w.state.fires = []; well(w); fire(w, hours); holds(w, has); if (Object.keys(on).length) w.state.heaps = [{ id: 'h900', x: AT[0] + 0.5, z: AT[1] + 0.5, has: Object.fromEntries(Object.entries(on).map(([k, n]) => [k, { n, old: 0, wet: 0 }])) }]; const says = w.making.tries.layDown(what, 'on the fire'); settle(t, w); return says }
+  assert.equal(put('logs', { log: 3 }, {}), '3 logs went into the fire. It grows.'); assert(w.state.fires[0]!.until - w.now() > 12 * HOUR, 'the whole night'); assert.equal(all(w, 'log'), 0)
+  assert.equal(put('sticks', { stick: 20 }, {}), '20 sticks went into the fire. It grows.')
+  assert.match(put('all sticks', { stick: 80 }, {}), /^\d+ sticks went into the fire\. It grows\. The fire takes no more now\. \d+ sticks lie on the ground beside you now\.$/); assert(!w.state.carry.stick); assert(all(w, 'stick') > 20)
+  w.state.fires[0]!.until = w.now() + HOUR; well(w); const lay = all(w, 'stick'); assert.match(w.making.tries.layDown('sticks', 'on the fire'), /sticks went into the fire/, 'he can put on what lies beside it'); settle(t, w); assert(all(w, 'stick') < lay)
+  assert.equal(put('all sticks', { stick: 8 }, { stick: 9 }), '8 sticks went into the fire. It grows.'); assert(!w.state.carry.stick, 'what he holds goes first'); assert.equal(all(w, 'stick'), 9)
+  put('8 sticks', { stick: 3 }, { stick: 9 }); assert(!w.state.carry.stick); assert.equal(all(w, 'stick'), 4)
+  assert.match(put('sticks', { stick: 3 }, {}, 14), /as large as it gets\. .*you keep it\.$/); assert.equal(all(w, 'stick'), 3)
+  assert.equal(put('rope', {}, { rope: 1 }), 'You have no ropes in your paws.'); assert.equal(all(w, 'rope'), 1)
+})
+test('wood that he puts on the fire for the night goes into it, whatever word he takes', t => {
+  const w = world(t)
+  for (const idea of ['to last all night', 'warm until morning', 'a big fire for the whole night']) { w.state.fires = []; well(w); fire(w, 1); holds(w, { stick: 8, log: 2 }); assert.match(tries(w, 'put', ['sticks', 'logs'], 'the fire', idea), /^8 sticks and 2 logs went into the fire/, idea); settle(t, w) }
+})
+test('when he names the fire, it is the fire, also when his idea names an animal', t => {
+  const w = world(t); bird(w)
+  for (const [act, on, idea] of [['feed', 'the fire', 'hot coals for the fish'], ['feed', 'the fire', 'keep the fire going for the birds'], ['feed', undefined, 'keep the fire going for the birds'], ['feed the fire', undefined, 'hot coals for the fish']] as const) { w.state.fires = []; well(w); fire(w); holds(w, { stick: 5, fish: 1 }); assert.match(tries(w, act, ['sticks'], on, idea), /^5 sticks went into the fire/, idea); settle(t, w); assert.equal(all(w, 'fish'), 1) }
+  well(w); holds(w, { stick: 5, fish: 1 }); assert.match(tries(w, 'feed', ['sticks', 'fish'], 'the fire'), /You (have|got) 1 cooked fish/)
+  for (const [act, things, on] of [['feed', ['berries'], 'the bird near the fire'], ['feed berries to the bird near the fire', [], undefined]] as [string, string[], string?][]) { well(w); holds(w, { berries: 5, stick: 2 }); assert.match(tries(w, act, things, on), /for the birds\.$/); settle(t, w); assert.deepEqual([all(w, 'berries'), all(w, 'stick')], [4, 2]) }
+})
+test('the bird gets the raw fish when he names that, and the cooked one when he names that', t => {
+  const w = world(t); bird(w)
+  for (const [name, left] of [['raw fish', [1, 2]], ['fish', [1, 2]], ['cooked fish', [2, 1]]] as const) { well(w); holds(w, { fish: 2, 'cooked fish': 2 }); tries(w, 'give', [name], 'the bird'); settle(t, w); assert.deepEqual([all(w, 'fish'), all(w, 'cooked fish')], left, name) }
+})
+test('the fish that he shares with a visitor is not the one who gets it', t => {
+  const w = world(t); holds(w, { fish: 2, berries: 5 })
+  for (const [things, idea] of [[['fish', 'berries'], undefined], [['berries'], 'a meal with fish']] as const) { assert.doesNotMatch(tries(w, 'share', [...things], 'Ann', idea), /water/); settle(t, w); well(w) }
+  assert.deepEqual([all(w, 'fish'), all(w, 'berries')], [2, 5])
+})
+test('he stacks sticks and a rope: he hears of both', t => {
+  const w = world(t); holds(w, { stick: 4, rope: 1 }); assert.match(tries(w, 'stack', ['sticks', 'rope']), /4 sticks lie .*1 rope lies /); assert.deepEqual([loose(w, 'stick'), loose(w, 'rope')], [4, 1])
 })
 
 test('one answer for five things says it once', t => {
@@ -96,6 +122,12 @@ test('long grass that he gathers is what grows, and what hangs on his rack stays
   assert.match(w.making.tries.gather('3 bunches of long grass', 3), /^You have \d bunch(es)? of long grass now|^You (have|took) /); assert.equal(w.state.heaps.find(h => h.id === 'h900')!.has.grass!.n, 1)
 })
 
+test('his only rope hangs some steps away: he walks to it and takes it', t => {
+  const w = world(t), b = thing(w, 'drying rack', { x: AT[0] + 4, z: AT[1], turn: 0 }, { mix: fill(form('drying rack'), { stick: 4, grass: 4 }).mix }); holds(w, {})
+  w.state.heaps = [{ id: 'h900', x: b.x, z: b.z, in: b.id, has: { rope: { n: 1, old: 0, wet: 0 } } }]; assert.match(w.goNear('gather', 'rope') ?? '', /^You walked to /); settle(t, w); well(w)
+  assert.equal(w.making.tries.gather('rope'), 'You have 1 rope now.'); settle(t, w); assert.equal(w.state.carry.rope?.n, 1)
+})
+
 const BORN = Date.UTC(2027, 5, 1), at = (n: number, hour: number) => BORN + n * DAY + until(hour, BORN)
 /** In his bed under a roof, after so many hours awake. */
 function inBed(t: TestContext, hour: number, awake: number, sense = true) {
@@ -113,4 +145,9 @@ for (const [name, hour, awake, minutes, set] of [
   ['by day', 12, 6, 180], ['when he slept a short time ago', 22, 0.5, 120], ['for a short rest that he means', 22, 5, 60], ['in fear', 22, 5, 120, (w: World) => { w.state.body.fear = 80 }], ['when he is ill', 22, 5, 120, (w: World) => { w.state.body.sick = w.now() + DAY }], ['when he is hurt', 22, 5, 120, (w: World) => { w.state.body.health = 20 }],
   ['away from his bed', 22, 5, 120, (w: World) => { Object.assign(w.state, { x: LAND.at[0], z: LAND.at[1] }) }],
 ] as [string, number, number, number, ((w: World) => void)?][]) test(`he stays awake ${name}`, t => { const w = inBed(t, hour, awake); set?.(w); w.rest(minutes); for (let k = 0; k < minutes / 5 + 2; k++) { t.mock.timers.tick(5 * MINUTE); assert.notEqual(w.state.activity.kind, 'sleep') } })
+test('he waits for somebody who spoke, and a voice ends a sleep that began as a rest', t => {
+  const w = inBed(t, 21, 4), does = (w: World): string => w.state.activity.kind; w.hear('wait here, I come back', 'Ann'); w.rest(120); goes(t, w, 0.9); assert.equal(does(w), 'rest', 'no sleep within an hour of a voice')
+  goes(t, w, 0.7); assert.equal(does(w), 'sleep'); w.hear('I am here', 'Ann'); t.mock.timers.tick(MINUTE); assert.notEqual(does(w), 'sleep'); assert.match(w.describe(true), /You fell asleep while you lay there\. A voice woke you\./)
+  well(w, 14); w.sleep(); goes(t, w, 1); w.hear('hello', 'Ann'); t.mock.timers.tick(MINUTE); assert.equal(does(w), 'sleep', 'a sleep that he chose goes on')
+})
 test('without the switch a rest stays a rest', t => { const w = inBed(t, 22, 5, false); w.rest(120); goes(t, w, 1.9); assert.equal(w.state.activity.kind, 'rest') })
