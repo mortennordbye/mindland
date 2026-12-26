@@ -8,7 +8,7 @@ import type Anthropic from '@anthropic-ai/sdk'
 import { dayIn, priceOf, Purse } from '../src/server/cost.ts'
 import { Journal } from '../src/server/journal.ts'
 import { Memory } from '../src/server/memory.ts'
-import { Mind } from '../src/server/mind.ts'
+import { Mind, toolsFor } from '../src/server/mind.ts'
 import { AFTER, CAREFUL, dayGone, gapAfter, HELD, LEFT, notHis, QUICK, REST, STOPPED, stopsChain, THOUGHT, type Last, type Rests } from '../src/server/pace.ts'
 import { World } from '../src/server/world.ts'
 import { DAY, HOUR, hourOf } from '../src/shared/clock.ts'
@@ -238,4 +238,11 @@ test('pace: what lies some steps away he goes to and takes in one act', async t 
   // A voice on the way ends it after the walk, and what he cannot know stays unknown.
   const voice = await life({ then: w => { w.hear('Stop! Do not touch them.', 'Ann') } }); assert.equal(voice.says, 'You walked to the sticks.'); assert.equal(voice.w.state.carry.stick, undefined)
   const trap = await life({ has: 'fish', input: { what: 'fish' }, set: (w, x, z) => { w.state.built = [{ id: 'b1', what: 'fish trap', name: 'fish trap', x: x + 5, z, turn: 0, work: 1, left: 0, mix: { reed: 6 }, craft: 0.5, wear: 0 } as never]; w.state.heaps[0]!.in = 'b1' } }); assert.match(trap.says, /^There (is|are) no fish within reach\./); assert(trap.went < 0.5)
+})
+
+test('pace: what he can do says that he walks to what is near, for just the acts for which he does', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'ai-says-')), w = new World(dir); t.after(() => { setGrow([]); w.stop() })
+  const says = (grow: Grow[]) => { setGrow(grow); return toolsFor(w).filter(o => /you walk there first, in the same act/.test(o.description!)) }
+  assert.deepEqual(says(['drive', 'needs']), []); const all = says(['drive', 'needs', 'pace'])
+  assert.deepEqual(all.map(o => o.name).sort(), ['drink', 'eat', 'gather', 'look_at', 'pick_up', 'wash']); assert(all.every(o => !/within reach/.test(o.description!)))
 })

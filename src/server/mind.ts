@@ -78,8 +78,11 @@ const WITH_DRIVE = TOOLS.map(t => (t.name === 'change_wish' ? { ...t, input_sche
 /** With "needs" he can want something for each day. */
 const FOR_EACH = WITH_DRIVE.map(t => (t.name === 'wish' ? { ...t, input_schema: { ...t.input_schema, properties: { ...(t.input_schema.properties as object), when: text('When it comes back to you: a time (this evening, tomorrow morning, each morning), a place, or the name of a person who speaks.') } } } : t))
 export const ALL_TOOLS = thinking([...TOOLS, ...THOUGHTS, ...DIARY, ...LATER_TOOLS])
+/** With "pace" he goes some steps for these by himself, see #near: then "within reach" is not true, and he would walk first and do it in the next thought. */
+const GOES = new Set(['gather', 'pick_up', 'eat', 'drink', 'wash', 'look_at'])
+const goes = (all: Anthropic.Tool[]) => (grows('pace') ? all.map(t => (GOES.has(t.name) ? { ...t, description: `${t.description!.replace('within reach', 'near you')} When it is some steps away, you walk there first, in the same act.` } : t)) : all)
 /** What he can do now. A new thing that he has can bring a new one. */
-export const toolsFor = (w: World) => thinking([...(w.grown.needs ? FOR_EACH : w.grown.drives ? WITH_DRIVE : TOOLS), ...(w.grown.ties?.all.some(t => t.usual?.length) ? [LOOK_AFTER] : []), ...(w.making.pages.all.length ? DIARY : THOUGHTS), ...toolsNow(w)])
+export const toolsFor = (w: World) => thinking(goes([...(w.grown.needs ? FOR_EACH : w.grown.drives ? WITH_DRIVE : TOOLS), ...(w.grown.ties?.all.some(t => t.usual?.length) ? [LOOK_AFTER] : []), ...(w.making.pages.all.length ? DIARY : THOUGHTS), ...toolsNow(w)]))
 
 /** Checks a drawing from the mind. The window draws it, so only known colours and real numbers go through. */
 function lines(v: unknown, has: string[]): Stroke[] {
@@ -886,7 +889,7 @@ export class Mind {
   /** With "pace": what he wants to take, eat, drink or see closely lies some steps away. Then he goes there and does it, as anybody does, and needs no thought for the steps. What comes between ends it after the walk. free: from here on he can be stopped. */
   async #near(name: string, input: Record<string, unknown>, free: () => void): Promise<[string, boolean, boolean]> {
     const { world } = this.#o, s = world.state, first = this.#do(name, input), doing = () => world.state.activity.kind, word = input.what ?? input.thing ?? input.target, looks = name === 'look_at'
-    if (!first[1] || (first[2] && !looks) || !(name === 'drink' || name === 'wash' || (['gather', 'eat', 'pick_up', 'look_at'].includes(name) && typeof word === 'string')) || !/ within reach\b| too far away |here that you can eat\./.test(first[0])) return first
+    if (!first[1] || (first[2] && !looks) || !GOES.has(name) || !(name === 'drink' || name === 'wash' || typeof word === 'string') || !/ within reach\b| too far away |here that you can eat\./.test(first[0])) return first
     const had = new Set(s.events), { woke } = s, went = world.goNear(name, String(word ?? ''))
     if (went === undefined || doing() !== 'walk') return first
     free()
