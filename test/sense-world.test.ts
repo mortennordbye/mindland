@@ -1,5 +1,5 @@
 /** What he always knows of this moment (src/server/present.ts), and what his body does with "sense": a whole night, a rest that hunger ends, his own bed, the way to a work and the way back from a tree. */
-import { at as free, LAND, NATURE, settle, shelter, SOURCES, spot, thing } from './home.ts'
+import { at as free, house, LAND, NATURE, settle, shelter, SOURCES, spot, thing } from './home.ts'
 import { quiet } from './quick.ts'
 import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -72,7 +72,34 @@ test('all is well at noon: few lines, and that all is well is said too', t => {
 })
 test('the first day with nothing', t => {
   const { w } = world(t, day(0, 9)); stand(w, LAND.at); const all = block(t, w, 'FIRST DAY WITH NOTHING')
-  assert.match(all, /^You have nothing in your paws\.$/m); assert.match(all, /You have no roof and no bed yet\.$/m); assert.match(all, /^You have no food\.$/m)
+  assert.match(all, /^You have nothing in your paws\.$/m); assert.match(all, /You have no roof and no bed\.$/m); assert.match(all, /^You have no food\.$/m)
+})
+test('the soup in the pot that he carries is food', t => {
+  const { w, s } = world(t, day(5, 12)), h = shelter(w); stand(w, h); carry(w, { pot: 1 }); s().pot = { key: 'roots', name: 'root soup', plain: 'root soup', taste: '', good: 0.5, bowls: 3, food: 20, at: w.now() }
+  const all = block(t, w, 'THE POT IN HIS PAWS'); assert.match(all, /^You have no food at home, and root soup is in the pot that you carry\.$/m); assert.doesNotMatch(all, /none with you/)
+  s().pot = null; w.changed(); assert.match(block(t, w, 'the pot is empty'), /^You have no food at home, and none with you\.$/m)
+})
+test('one thing with many parts is one: "the cover on the sticks is"', t => {
+  const { w } = world(t, day(5, 12)), h = shelter(w, 0.5); stand(w, h)
+  const all = block(t, w, 'HALF COVER'); assert.match(all, /^The cover on the sticks of your shelter is beside you, and it is half done\./m); assert.doesNotMatch(all, /are beside you|they are/)
+  thing(w, 'beams', { ...free(-10, 0), turn: 0 }, { site: 's99' }, 0.5); const b = w.state.built.at(-1)!; stand(w, b); assert.match(block(t, w, 'beams'), /^The beams on the posts .* are beside you, and they are half done\./m)
+})
+test('two homes: the food in the other one is at home, and a mat in it does not lie outside', t => {
+  const { w } = world(t, day(5, 12)), b = house(w), first = shelter(w), to = free(-24, 0), a = { x: first.x + to.x - LAND.at[0], z: first.z + to.z - LAND.at[1] }
+  w.state.built = w.state.built.map(o => (o.site === first.id ? { ...o, ...a } : o)); assert(Math.hypot(a.x - b.x, a.z - b.z) > 15)
+  stand(w, b); lay(w, 'h910', b, { roots: 9 }); thing(w, 'bed of leaves', { x: b.x, z: b.z, turn: 0 }, { name: 'mat of long grass' }); w.describe(); stand(w, a)
+  const all = block(t, w, 'TWO HOMES, FOOD IN THE OTHER'); assert.match(all, /^There is no food in your shelter\. In your house, .*, you left nine roots to eat\. It is enough for /m); assert.doesNotMatch(all, /no food at home|outside|last saw/)
+  lay(w, 'h911', a, { nuts: 2 }); w.changed(); assert.match(block(t, w, 'food in both'), /^Here at home you have two handfuls of nuts to eat\. .* There is more to eat in your house\.$/m)
+  stand(w, b); w.state.heaps = []; w.describe(true); stand(w, a); w.describe(true); assert.match(block(t, w, 'food in none'), /^You have no food at home, and none with you\.$/m)
+})
+test('what burned was there once: no "yet"', t => {
+  const { w, s } = world(t, day(5, 12)), h = shelter(w); stand(w, h); s().built = s().built.filter(b => b.what !== 'cover')
+  const all = block(t, w, 'THE COVER BURNED'); assert.match(all, /^Your shelter has no cover, and rain comes in\./m); assert.doesNotMatch(all, /\byet\b/)
+  s().built = []; const none = block(t, w, 'THE HOME BURNED'); assert.match(none, /You have no roof and no bed\.$/m); assert.doesNotMatch(none, /\byet\b/)
+})
+test('two half racks at the same distance give one sentence, and the next work has its place', t => {
+  const { w } = world(t, day(5, 12)), p = free(3, 3), rack = () => thing(w, 'drying rack', { ...p, turn: 0 }, {}, 0.5); rack(); rack(); half(w, 'bed of leaves', { x: p.x + 2, z: p.z }, { grass: 6 }, 0.2); stand(w, p)
+  const all = block(t, w, 'TWO SAME RACKS'); assert.equal(all.match(/drying rack/g)?.length, 1); assert.match(all, /^The bed of leaves is beside you, and it is only begun\./m)
 })
 test('it changes nothing, it is quick, the same moment gives the same words, and without the switch it is empty', t => {
   const { w } = world(t, day(5, 13)), h = shelter(w); trap(w); half(w, 'drying rack', free(12, 3, 1.5), { stick: 3 }, 0.2); lay(w, 'h904', free(-20, 0), { herbs: 3 }); carry(w, { stick: 5 }); stand(w, h); w.describe()
