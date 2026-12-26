@@ -236,10 +236,10 @@ export class Trying {
   #stoneUnder(h: Heap): string | undefined { const on = h.in ? undefined : this.#sources(undefined, [h.x, h.z], 0.02).find(o => bears(o.what, Object.keys(h.has))); return on && (on.n > 1 ? plainOf(on.what) : stuff(on.what).one) }
   /** What a heap on the ground lies on. */
   #under(h: { x: number; z: number }) { const home = homeAt(this.#s.built, h.x, h.z), floor = home && partOf(home, 'floor'); return floor && floor.left <= 0 ? 'floor' : 'ground' }
-  /** "On the ground (close, behind you): 1 bunch of herbs, where you laid it." Only what is of more kinds is a heap for him. */
+  /** "On the ground (close, behind you): 1 bunch of herbs, where you laid it." More kinds lie side by side. The word "heap" made him believe that his herbs slide down into one, and he carried them away again and again. */
   #lying(h: Heap, where: string, goods: string): string {
-    const kinds = Object.keys(h.has), one = kinds.length === 1 ? kinds[0]! : undefined, bed = this.#s.built.find(b => !b.held && onBed([h], b).length), on = bed ? called(bed) : this.#stoneUnder(h) ?? (one && this.#under(h))
-    return `${on ? `On the ${on}` : 'In a heap'} (${where}): ${goods}${one && this.#his(h, one) ? `, where you laid ${h.has[one]!.n === 1 ? 'it' : 'them'}` : ''}.`
+    const kinds = Object.keys(h.has), one = kinds.length === 1 ? kinds[0]! : undefined, bed = this.#s.built.find(b => !b.held && onBed([h], b).length), on = bed ? called(bed) : this.#stoneUnder(h) ?? this.#under(h), his = kinds.map(k => this.#his(h, k)).every(Boolean)
+    return `On the ${on} (${where}): ${goods}${one ? '' : ', side by side'}${his ? `, where you laid ${one && h.has[one]!.n === 1 ? 'it' : 'them'}` : ''}.`
   }
   /** Loose stuff that he names to lay something on, when it is here. bears: this can lie on it. Rocks, places and what somebody built are not loose. */
   #base(on: string, kinds: string[]): { of: string; bears: boolean; at?: Pt; into?: Heap; paws?: true } | undefined {
@@ -486,8 +486,8 @@ export class Trying {
     const fell = this.#spill()
     this.#b.changed(`Laid down ${list(laid)}`)
     // It joins what lies there: then he hears with what it lies.
-    const joins = holder || overBed ? [] : others.length ? others.map(plainOf) : kinds_.length === 1 && there.includes(kinds_[0]!) ? [`other ${plainOf(kinds_[0]!)}`] : []
-    return `${slid}${big(list(laid))} ${laid.length > 1 || !/^1 /.test(laid[0]!) ? 'lie' : 'lies'} ${joins.length ? `with the ${list(joins)} ` : ''}${holder ? inOn(holder, called(holder)) : overBed ? `on the ${called(near!)}` : base?.bears ? `on the ${base.of}` : near?.what === 'bed of leaves' ? `beside the ${called(near)}` : `on the ${this.#under(s)} beside you`} now.${fell}`
+    const joins = !holder && !overBed && !others.length && kinds_.length === 1 && there.includes(kinds_[0]!) ? `with the other ${plainOf(kinds_[0]!)} ` : '', beside = holder || overBed || !others.length ? '' : `, next to the ${list(others.map(plainOf))}`
+    return `${slid}${big(list(laid))} ${laid.length > 1 || !/^1 /.test(laid[0]!) ? 'lie' : 'lies'} ${joins}${holder ? inOn(holder, called(holder)) : overBed ? `on the ${called(near!)}` : base?.bears ? `on the ${base.of}` : near?.what === 'bed of leaves' ? `beside the ${called(near)}` : `on the ${this.#under(s)} beside you`} now${beside}.${fell}`
   }
 
   // ---- food
@@ -524,12 +524,14 @@ export class Trying {
     const most = parse(name)?.n || (single ? 1 : 5) // "1 grub" and "grub" are one, so that he can taste with care. "Fruit" is any number
     const n = Math.max(1, Math.min(f.n, 5, most, Math.ceil((98 - s.body.food) / one.food!)))
     if (s.body.food > 97) return 'Your belly is full.'
+    const put = s.heaps.filter(h => h.has[f.what] && !h.id.startsWith('w') && !s.built.some(b => b.id === h.in && b.what === 'fish trap')), kept = put.filter(h => h.in || vesselOf(h)).map(h => h.id)
     f.take(n)
+    const still = (id: string) => !!s.heaps.find(h => h.id === id)?.has[f.what], gone = kept.some(id => !still(id)) && !put.some(h => still(h.id)) ? ` No ${plainOf(f.what)} are left where you had put them.` : '' // else he looks for them later, and believes that they fell down
     const risk = 1 - (1 - (one.risk ?? 0) * (1 + f.old)) ** n, ill = this.#luck('eat') < risk
     this.#b.start({ kind: 'eat', what: f.what, food: one.food! * n * (f.old > 0.7 ? 0.8 : 1), drink: (one.drink ?? 0) * n, ...(ill && { ill: true as const }), start: now, until: now + 12_000 + 5000 * n })
     this.#b.changed()
     const raw = f.what === 'roots' ? `${n === 1 ? ' It is hard, and you chew for long. It tastes' : ' They are hard, and you chew for long. They taste'} of earth, and in the end a little sweet.` : f.what === 'fish' ? ' It is raw and cold.' : f.what === 'grubs' ? `${n === 1 ? ' It is soft and fat, and it tastes' : ' They are soft and fat, and they taste'} of nuts and earth.` : f.what === 'mushrooms' ? (this.#b.grown?.part('learns') ? ' They taste of earth, and they burn a little on your tongue.' : ' They taste of earth.') : f.old > 0.7 ? ' It did not smell fresh.' : ''
-    return `You ate ${some(n, f.what)}.${raw} ${filled(one.food! * n * (f.old > 0.7 ? 0.8 : 1), s.body.food)}`
+    return `You ate ${some(n, f.what)}.${raw}${gone} ${filled(one.food! * n * (f.old > 0.7 ? 0.8 : 1), s.body.food)}`
   }
 
   /** One piece of food for somebody else, from what he has or what lies within reach. */
