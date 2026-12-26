@@ -22,7 +22,7 @@ export const TOOLS: Anthropic.Tool[] = [
   tool('walk_to', 'Walk to a place or a thing by its name.', { target: text('A place that you know, a thing, an animal, or something that you saw lie or grow, like sticks.') }),
   tool('walk', 'Turn and walk in a direction.', { turn_degrees: number('Degrees to turn first. Positive is right, negative is left, 0 is straight ahead.'), metres: number('How far to walk, up to 20.') }),
   tool('turn', 'Turn on the spot and look in another direction.', { degrees: number('Positive is right, negative is left.') }),
-  maybe(tool('pick_up', 'Pick up a single thing within reach, and hold it.', { thing: text('The name of the thing.') }), { how_many: number('How many. Without this, one.') }),
+  tool('pick_up', 'Pick up a single thing within reach, and hold it.', { thing: text('The name of the thing.') }),
   tool('put_down', 'Put down the thing you hold, or some of what you carry.', { what: text('Without this, all of it.'), how_many: number('How many.'), on: text('A thing within reach to lay it on or in. Without this, it goes on the ground.'), turn_degrees: number('For a thing that you built: at 0 its front faces you.') }, []),
   tool('say', 'Say something out loud.', { words: text('What you say.') }),
   tool('talk_to_yourself', 'Say something to yourself. Nobody hears it.', { words: text('What you say to yourself.') }),
@@ -59,10 +59,10 @@ export const ALL_TOOLS = thinking([...TOOLS, ...THOUGHTS, ...DIARY, ...LATER_TOO
 /** With "pace" he goes some steps for these by himself, see near() in acts.ts: then "within reach" is not true, and he would walk first and do it in the next thought. */
 const GOES = new Set(['gather', 'pick_up', 'eat', 'drink', 'wash', 'look_at'])
 export const goesFor = (name: string) => GOES.has(name) || (name === 'go_on' && grows('sense'))
-/** With "sense" he goes further in one walk, and along the water by a word that is no thing. */
+/** With "sense" he goes further in one walk, and along the water by a word that is no thing. And he can say how many he picks up. */
 const longWays = (all: Anthropic.Tool[]) => (!grows('sense') ? all : all.map(t => {
   const p = t.input_schema.properties as Record<string, { description: string }>, says = (k: string, by: (was: string) => string, more = '') => ({ ...t, description: `${t.description}${more}`, input_schema: { ...t.input_schema, properties: { ...p, [k]: { ...p[k], description: by(p[k]!.description) } } } })
-  return t.name === 'walk' ? says('metres', was => was.replace('up to 20', `up to ${FAR_WALK}`), ' On a long walk, when you are hungry, you stop where new food comes in sight.') : t.name === 'walk_to' ? says('target', was => `${was} Or the way along the water: "further up the stream", "further down the stream".`) : t
+  return t.name === 'walk' ? says('metres', was => was.replace('up to 20', `up to ${FAR_WALK}`), ' On a long walk, when you are hungry, you stop where new food comes in sight.') : t.name === 'walk_to' ? says('target', was => `${was} Or the way along the water: "further up the stream", "further down the stream".`) : t.name === 'pick_up' ? { ...t, input_schema: { ...t.input_schema, properties: { ...p, how_many: number('How many. Without this, one.') } } } : t
 }))
 const goes = (all: Anthropic.Tool[]) => (grows('pace') ? all.map(t => (goesFor(t.name) ? { ...t, description: `${t.description!.replace(/within reach|(?<=^Go on with work )beside you/, 'near you')} When it is some steps away, you walk there first, in the same act.` } : t)) : all)
 /** What he can do now. A new thing that he has can bring a new one. */

@@ -85,7 +85,7 @@ const MAKES = /^(make|build|craft|create|construct|form|shape|assemble)$/i
 const SEEKS = /^(to )?(i )?(dig|find|look|search|get|open|loosen|turn|scratch|reach)\b/i // he digs for something, and makes nothing
 const BURIED = /\b(roots?|clay)\b/i, SETS = /\b(posts?|poles?|stakes?|pegs?|mark\w*|signs?|fences?|stand\w*|holes?|pits?|garden|beds?|plant\w*|digging stick)\b/i
 /** "A root dug up whole" with a stick: the root is what he wants, and no thing with that name. */
-const digsUp = (act: Action, idea: string, on: string) => act === 'dig' && BURIED.test(`${idea} ${on}`) && !SETS.test(idea)
+const digsUp = (act: Action, idea: string, on: string) => grows('sense') && act === 'dig' && BURIED.test(`${idea} ${on}`) && !SETS.test(idea)
 const BY = /^(beside|by|near|under|next to|in front of) /i // the ground there, and not the thing itself
 const THIN = ' It is thin, and you feel the ground through it.' // a bed that is only begun
 // ---- with "sense"
@@ -462,7 +462,7 @@ export class Trying {
     if (thing && (!word || !s.carry[word.what])) return `You have no ${word ? plainOf(word.what) : thing} in your paws.`
     const what = word?.what, all = Object.entries(s.carry).filter(([k]) => (what ? k === what : !(stuff(k).tool && Object.keys(s.carry).some(o => !stuff(o).tool)))), n = many ?? (word?.n || Infinity)
     if (!all.length) return 'You carry nothing.'
-    if (!thing && many !== undefined && all.length > 1) return `You hold ${list(all.map(([k, b]) => some(b.n, k)))}, and you did not choose which ${many} of them. You still hold them all.`
+    if (grows('sense') && !thing && many !== undefined && all.length > 1) return `You hold ${list(all.map(([k, b]) => some(b.n, k)))}, and you did not choose which ${many} of them. You still hold them all.`
     // Something soft that he lays on his bed makes it thicker, as when he spreads it there.
     const bed = on && !/\b(beside|next to|near|edge)\b/i.test(on) ? this.#thing(on) : undefined
     if (bed?.what === 'bed of leaves' && (bed.left > 0 || bed.wear > 0.1) && distanceTo(bed, s.x, s.z) < BESIDE && all.every(([k]) => stuff(k).soft && !stuff(k).food)) return this.attempt({ action: 'spread', things: all.map(([k, b]) => `${Math.min(n, b.n)} ${k}`), idea: 'a bed to sleep on', on: 'bed' })
