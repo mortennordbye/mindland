@@ -1,5 +1,5 @@
 /** The first start with "wise" in a life that has been lived for some time: what his log, his memory and his world still prove of it. In doubt a thing did not happen. Once: after it there is a wise.json. */
-import { readFileSync, statSync } from 'node:fs'
+import { closeSync, fstatSync, openSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { dayOf, HOUR } from '../shared/clock.ts'
 import { parse, STUFF, stuffIn } from '../shared/craft.ts'
@@ -16,7 +16,7 @@ type Meal = { at: number; what: string; n: number; hungry: boolean }
 const MOST_LOG = 2e8 // bytes: a log of two weeks is far smaller
 const MOST_TIMES = 5 // how often one way is counted from before
 
-const file = (dir: string, name: string): string => { try { const f = join(dir, name); return statSync(f).size > MOST_LOG ? '' : readFileSync(f, 'utf8') } catch { return '' } } // it only reads, and what is not there or too large proves nothing
+const file = (dir: string, name: string): string => { let f; try { f = openSync(join(dir, name), 'r'); return fstatSync(f).size > MOST_LOG ? '' : readFileSync(f, 'utf8') } catch { return '' } finally { if (f !== undefined) closeSync(f) } } // it only reads, and what is not there or too large proves nothing
 const json = (text: string): Record<string, any> => { try { const v: unknown = JSON.parse(text || '{}'); return v && typeof v === 'object' ? v : {} } catch { return {} } }
 
 /** Puts it into f. It changes nothing else. */
