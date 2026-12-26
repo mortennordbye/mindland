@@ -203,6 +203,25 @@ test('a rack that he wants to burn takes none of his sticks', t => {
   const w = world(t); for (const [things, on] of [[['drying rack'], ''], [[], 'drying rack'], [['the rack'], '']] as [string[], string][]) { w.state.built = []; well(w); rack(w); holds(w, { stick: 9, grass: 4 }); for (let i = 0; i < 6; i++) { well(w); assert.doesNotMatch(tries(w, 'burn', things, on), /that you had|fire burns/); assert.equal(has(w, 'stick'), 9) } }
 })
 
+test('to add wood to the fire, to feed it and to put more on it is the same as wood on the fire', t => {
+  const w = world(t)
+  for (const [act, things, on, idea] of [['add', ['sticks'], 'fire', ''], ['add', ['2 sticks'], 'to the fire', ''], ['add', ['wood'], 'the fire', ''], ['add', ['log'], 'to the fire', 'so it burns long'], ['add', ['sticks'], '', 'to the fire'], ['add more', ['sticks'], 'fire', ''], ['feed', ['sticks'], 'fire', ''], ['feed', ['sticks'], 'to the fire', ''], ['feed', ['log'], '', 'the fire'], ['feed the fire', ['sticks'], '', ''], ['put more', ['sticks'], 'on the fire', ''], ['put more', ['sticks'], 'to the fire', '']] as [string, string[], string, string][]) for (const burns of [true, false]) {
+    w.state.built = []; w.state.heaps = []; w.state.fires = []; well(w); if (burns) fire(w); holds(w, { stick: 6, log: 1, fish: 1, 'woven blanket': 1 }); const says = tries(w, act, things, on, idea), name = `${burns} ${act} ${things} ${on} ${idea}: ${says}`, wood = has(w, 'stick') + has(w, 'log')
+    if (burns) { assert(wood < 7, name); assert.match(says, /went into the fire/, name) } else { assert.equal(wood, 7, name); assert.match(says, /^There is no fire here that burns\. You still hold /, name); assert.deepEqual(w.state.fires, []) }
+    assert.equal(has(w, 'fish') + has(w, 'woven blanket'), 2, name)
+  }
+  const bird = (sense: boolean) => { setGrow(growsIn(GROW + (sense ? ',sense' : ''))); w.state.fires = []; well(w); fire(w); holds(w, { berries: 3, stick: 4 }); return [tries(w, 'feed', ['berries'], 'bird'), has(w, 'berries'), has(w, 'stick')] }
+  assert.deepEqual(bird(true), bird(false), 'to feed an animal is as before')
+})
+test('what he named beside the sticks and the grass is no wood for the fire', t => {
+  const w = world(t)
+  for (const act of ['light', 'blow']) for (const thing of ['woven blanket', 'woven cloak', 'rope']) for (const on of ['', 'fire', 'beside the fire']) for (const idea of ['', 'a fire']) {
+    w.state.fires = []; w.state.heaps = []; well(w); fire(w); holds(w, { stick: 4, grass: 2, [thing]: 1 }); const says = tries(w, act, ['sticks', 'grass', thing], on, idea); assert.equal(owns(w)[thing], 1, `${act} ${thing} ${on} ${idea}: ${says}`)
+    assert(has(w, 'stick') < 4, says); assert.doesNotMatch(says, new RegExp(`${thing} went`))
+  }
+  w.state.fires = []; well(w); fire(w); holds(w, { 'woven blanket': 1 }); tries(w, 'burn', ['woven blanket']); assert.equal(has(w, 'woven blanket'), 0, 'when he says that he burns it, it burns')
+})
+
 test('three days by his own paws: the trap, a fire at home, a cooked fish, a dried one, the rack and the roof', t => {
   const w = world(t), h = home(w), said: string[] = [], bed = { x: w.state.x, z: w.state.z }
   w.mortal = true; w.state.built = w.state.built.map(b => (b.what === 'cover' ? { ...b, wear: 0.4 } : b))

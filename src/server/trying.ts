@@ -782,12 +782,31 @@ export class Trying {
     if (wet) { if (wet.event) this.#do('spread', 0.1, { event: wet.event }); return wet.says }
     const taken = this.clothes.before(t) // what he wears and names comes off first
     if (typeof taken === 'string') return taken
-    const mends = grows('sense') ? this.#mends(taken) ?? this.#atFire(taken) : undefined
+    const spared = grows('sense') ? this.#spares(taken) : undefined
+    if (spared) return `${this.#start({ ...taken, things: spared.wood })} You keep the ${list(spared.dear.map(k => stuff(k).one))}.`
+    const mends = grows('sense') ? this.#feeds(taken) ?? this.#mends(taken) ?? this.#atFire(taken) : undefined
     if (mends !== undefined) return mends
     const go = this.#fetch(taken)
     if (typeof go === 'string') return go
     const was = s.activity, says = this.#tries(go.t)
     return go.took ? this.#after(go.took, was, says) : says
+  }
+  /** With "sense": he lights or blows with sticks and grass, and names a blanket or a rope beside them. That is no wood. undefined: he names no such thing, or nothing else. */
+  #spares(t: Try): { wood: string[]; dear: string[] } | undefined {
+    if (!/^(light|blow|kindle|ignite)\b/i.test(t.action.trim())) return
+    const kind = (o: string) => parse(o)?.what, isIt = (o: string) => { const k = kind(o); return !!k && (isDear(k) || k === 'rope' || !!stuff(k).spun) }, dear = t.things.filter(isIt), wood = t.things.filter(o => !isIt(o)), have = this.#named(wood, true) as Have
+    return dear.length && Object.keys(have).some(k => stuff(k).burns) ? { wood, dear: [...new Set(dear.map(o => kind(o)!))] } : undefined
+  }
+  /** With "sense": "add sticks to the fire", "feed the fire", "put more on it". undefined: it is another word, no wood, or another place, as "feed the bird". */
+  #feeds(t: Try): string | undefined {
+    const [, rest] = /^(?:add|feed|(?:put|lay|throw|place)(?= (?:\w+ )?more\b))\b(.*)$/.exec(t.action.toLowerCase().trim()) ?? []
+    if (rest === undefined) return
+    const at = (o = '') => { const p = o.toLowerCase().trim().replace(/^(some |a few )?more\b ?/, ''); return ON_FIRE.test(p) || /^((right|down) )?(at|to) /.test(p) && BY_FIRE.test(p) }, on = [t.on, t.where].filter(Boolean).join(' ')
+    if (!(on ? at(on) : at(rest) || at((t.idea ?? '').replace(/^.*\b(?=(to|on|onto|into) the )/, '')))) return
+    const have = this.#named(t.things, true) as Have, kinds = Object.keys(have), held = kinds.filter(k => this.#s.carry[k])
+    if ((t.things.length && !kinds.length) || !kinds.every(k => stuff(k).burns && !stuff(k).food && !isDear(k))) return
+    if (!this.#s.fires.some(f => f.until > this.#now && this.#near(f) < 2)) return `${this.noFire()}${held.length ? ` You still hold the ${list(held.map(k => (this.#s.carry[k]!.n === 1 ? stuff(k).one : plainOf(k))))}.` : ''}`
+    return this.#tries({ action: 'burn', things: t.things, on: 'fire' })
   }
   #tries(t: Try): string {
     const s = this.#s
