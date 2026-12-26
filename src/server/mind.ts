@@ -705,7 +705,7 @@ export class Mind {
       }
       const had = new Set(world.state.events), body = world.state.activity, was = step_(), start = world.now(), usual = c.name === LOOK_AFTER.name
       if (usual) free()
-      const [content, ok, worked] = slept ? ['You fell asleep before you did it.', false, false] as const : usual ? await this.#after(actIn(c.input)) : this.#do(c.name, actIn(c.input)), from = world.now()
+      const [content, ok, worked] = slept ? ['You fell asleep before you did it.', false, false] as const : usual ? await this.#after(actIn(c.input)) : quick ? await this.#near(c.name, actIn(c.input)) : this.#do(c.name, actIn(c.input)), from = world.now()
       if (over()) return
       const { ties } = world.grown, a = world.state.activity, move = { name: c.name, input: actIn(c.input), ...(a !== body && a.kind === 'gather' && { n: a.many }) }
       if (!slept && !usual) ties?.did(move, ok && worked, from, world.state)
@@ -883,6 +883,20 @@ export class Mind {
     } finally { w.off('change', note) }
   }
 
+  #busy(): boolean { return this.#o.world.state.activity.kind !== 'idle' }
+  /** With "pace": what he wants to take, eat or drink lies some steps away. Then he goes there and does it, as anybody does, and needs no thought for the steps. What comes between ends it after the walk. */
+  async #near(name: string, input: Record<string, unknown>): Promise<[string, boolean, boolean]> {
+    const { world } = this.#o, first = this.#do(name, input), [says, ok, worked] = first
+    if (!ok || worked || !/ within reach\b| too far away /.test(says)) return first
+    const target = world.fewSteps(name, String(input.what ?? input.thing ?? ''))
+    if (!target) return first
+    const had = new Set(world.state.events), went = this.#do('walk_to', { target })
+    if (!went[2] || world.state.activity.kind !== 'walk') return first
+    await world.settled()
+    if (notHis(deeds(world.state.events.filter(e => !had.has(e))).map(e => e.text)).length || world.state.died || this.#busy()) return went
+    const then = this.#do(name, input)
+    return [`${went[0]} ${then[0]}`, then[1], then[2]]
+  }
   /** His usual way with a thing of his, as one act: it goes on until it is over or something stops it. */
   async #after({ thing }: Record<string, unknown>): Promise<[string, boolean, boolean]> {
     const { world } = this.#o, { ties } = world.grown, was = world.state.activity

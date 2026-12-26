@@ -6,7 +6,7 @@ import { mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { addLine, save, unsaved } from './keep.ts'
 import { around } from './around.ts'
-import { atTree, bare, howFar, inTheWay, isWater, sideOf, wayTo, whyNone } from './sights.ts'
+import { atTree, bare, howFar, inTheWay, isWater, sideOf, wayTo, whyNone, waterOf } from './sights.ts'
 import { step } from './faults.ts'
 import { lostAt, unwrap } from './hand.ts'
 import { bankAlong, bankHere, drankAt, freshSeen, from, isLandmark, knownPlaces, looked, MOST_OWN, namePlace, placeCalled, standAt } from '../shared/seen.ts'
@@ -58,6 +58,7 @@ import { lived, Stories } from './stories.ts'
 import { ASLEEP, awakeHours, BURSTS, cutShort, didFail, DROPS, feelingOf, funAt, held, live, LOW, needs, pathLength, PER_SLEEP, poseAt, reliefHours, rested, roundAt, SPEED, STARTLED, STEP, walkEnd, whyNow, wideAwake, type Item, type Row, type State, type Stroke, type Waits } from '../shared/state.ts'
 import { placeOf, workPlace } from '../shared/work.ts'
 
+const NEAR_BY = 12 // metres: so near he goes to what he wants to take, without a thought for it
 const REACH = 1.3, RISES = 900 // so long he needs to get up from the grass
 /** How each sleep begins in what happened. */
 const LAY_DOWN = /^(Went to sleep|Fell asleep)/
@@ -698,6 +699,13 @@ export class World extends EventEmitter {
     return (called([...items, ...s.built.filter(b => !b.held).map(b => ({ name: b.name, d: far(b) }))], n, near) ?? called(gone, n, near))?.name ?? words
   }
 
+  /** What he wants to take, eat or drink lies near, but not within reach: the word to walk to it. undefined: it is far, or he does not know where. */
+  fewSteps(act: string, name: string): string | undefined {
+    const s = this.state, t = act === 'drink' ? 'water' : bare(name)
+    if (!t || !['gather', 'eat', 'drink', 'pick_up'].includes(act)) return
+    const item = act === 'pick_up' ? s.items.find(i => i.name === t && i.id !== s.holding) : undefined, at: Pt | undefined = act === 'drink' ? waterOf(s) : item ? [item.x, item.z] : this.making.tries.lies(t)
+    return at && Math.hypot(at[0] - s.x, at[1] - s.z) < NEAR_BY ? t : undefined
+  }
   walkTo(target: string): string {
     target = bare(target)
     atTree(this.state, this.now())

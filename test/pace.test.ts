@@ -16,7 +16,8 @@ import { STAR } from '../src/shared/hand.ts'
 import { poseAt, STARTLED, walkEnd } from '../src/shared/state.ts'
 import { Virtual } from '../tools/virtual.ts'
 import { HIDDEN, SHOWN } from './events.ts'
-import './home.ts' // always the same land
+import { spot } from './home.ts' // always the same land
+import { setGrow, type Grow } from '../src/shared/grow.ts'
 
 const usage = { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, cache_creation: null }
 
@@ -202,4 +203,18 @@ test('pace: no limit, a very small one and a wrong clock are safe', () => {
   for (const limit of [0.002, 0.01, 0.05, 0.1, 0.2]) { const r = live({ limit, dream: 0, kind: 'restless', days: 2 }); assert(r.thoughts > 0 && r.most <= REST * limit + 0.0007, `${limit}: ${JSON.stringify(r)}`) }
   const T = Date.parse('2027-01-10T12:00Z') // the clock of the computer goes a day on, or back, and half a day
   for (const by of [24, -24, 12, -12, 1, -1]) { const r = live({ kind: 'restless', days: 2, clock: t => (t < T ? t : t + by * 3_600_000) }); assert(r.most <= REST + 0.0007, `${by}: ${JSON.stringify(r)}`); assert(r.longest < 10, `${by}: ${JSON.stringify(r)}`) }
+})
+
+test('pace: what lies some steps away he goes to and takes in one act, and what is far away he does not', async t => {
+  const at = Date.UTC(2027, 0, 1) + 10 * HOUR, clock = new Virtual(at), dir = mkdtempSync(join(tmpdir(), 'ai-near-')), life = async (grow: Grow[], away: number, name = 'gather', input: Record<string, unknown> = { what: 'sticks' }) => {
+    setGrow(grow); const w = new World(mkdtempSync(join(dir, 'w-')), clock.now, clock), journal = new Journal(mkdtempSync(join(dir, 'j-'))); t.after(() => { w.stop(); setGrow([]) })
+    const [x, z] = spot(12, 1, 2.2); Object.assign(w.state, { x, z, heading: 0, woke: clock.now(), built: [], items: [], taken: {}, carry: {}, heaps: [{ id: 'h1', x: x + away, z, has: { stick: { n: 3, old: 0, wet: 0 } } }], events: [{ at: clock.now(), text: 'Woke up' }] }); Object.assign(w.state.body, { food: 80, water: 60, warm: 80 })
+    const create = async () => ({ content: [{ type: 'tool_use', id: 'a', name, input }], stop_reason: 'tool_use', usage }) as unknown as Anthropic.Message
+    const thought = new Mind({ world: w, client: { messages: { create } }, purse: new Purse(mkdtempSync(join(dir, 'p-')), 1, clock.now), memory: new Memory(mkdtempSync(join(dir, 'm-'))), journal, see: async () => Buffer.from('x'), model: 'claude-haiku-5-5', gap: 0 }).think()
+    await clock.run(clock.now() + HOUR); await thought
+    return { w, did: journal.steps.findLast(s => s.kind === 'thought')!.did![0]! }
+  }
+  const near = await life(['drive', 'needs', 'pace'], 5); assert.equal(near.did.result, 'You walked to the sticks. You have 3 sticks now.'); assert.equal(near.w.state.carry.stick!.n, 3)
+  const far = await life(['drive', 'needs', 'pace'], 20); assert.match(far.did.result!, /^There are no sticks within reach\./); assert.equal(far.w.state.carry.stick, undefined)
+  const off = await life([], 5); assert.match(off.did.result!, /^There are no sticks within reach\./)
 })
