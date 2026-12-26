@@ -59,7 +59,7 @@ export function near(w: Wise, key: string, at: number): void {
 const big = (t: string) => t[0]!.toUpperCase() + t.slice(1), an = (t: string) => `${/^[aeiou]/.test(t) ? 'an' : 'a'} ${t}`
 /** "raw fish", "roots", "dried herbs". */
 export const foodOf = (what: string): string => { const [, how, of] = /^(dried|cooked) (.+)$/.exec(what) ?? []; return of && stuff(of) ? `${how} ${plainOf(of)}` : what === 'fish' ? 'raw fish' : plainOf(what) }
-const many = (what: string) => /[^s]s$/.test(plainOf(what))
+const many = (what: string) => /[^s]s$/.test(plainOf(what)), it = (what: string) => (many(what) ? 'they' : 'it')
 /** He ate so many of it at once, and was well some hours after it or became ill from it. For what is a risk, one and more than one are two things. */
 export function ateSays(what: string, n: number, ill: boolean): Said[] {
   const one = what === 'fish' ? 'raw fish' : stuff(what).one, end = ill ? 'you became ill' : 'you stayed well'
@@ -72,17 +72,17 @@ export const hungerSays = (what: string, filled: boolean): Said[] => [
   { key: `little ${what}`, ok: !filled, text: `You were very hungry, and ${foodOf(what)} ${filled ? 'filled you' : 'did not fill you'}.` },
 ]
 export const trapSays = (fish: boolean): Said => ({ key: 'trap night', ok: fish, text: fish ? 'After a night there was fish in the trap.' : 'The trap was empty after a night.' })
-export const slidSays = (what: string, on: string): Said => ({ key: `slides ${on}`, ok: true, text: `You laid ${plainOf(what)} on the ${on}, and ${many(what) || !stuff(what) ? 'they' : 'it'} slid down to the ground.` })
-export const driedSays = (what: string): Said => ({ key: `dries ${what}`, ok: true, text: `You hung up ${foodOf(what)}, and ${many(what) ? 'they' : 'it'} became hard and dry.` })
-export const againSays = (what: string, grew: boolean): Said => ({ key: `again ${what}`, ok: grew, text: grew ? `You came back to where you had taken ${plainOf(what)}, and there was more of it again.` : `You came back for ${plainOf(what)}, and nothing had grown there yet.` })
-export const badSays = (what: string): Said => ({ key: `bad ${what}`, ok: true, text: `You kept ${foodOf(what)} too long, and it went bad.` })
-const THINGS: Record<string, string> = { frame: 'row of leaning sticks', cover: 'cover for the leaning sticks', bed: 'bed with legs', 'bed of leaves': 'mat' }, NO_ONE = /^(beams|steps|stairs|shavings)$/
+export const slidSays = (what: string, on: string): Said => ({ key: `slides ${on}`, ok: true, text: `You laid ${plainOf(what)} on the ${on}, and ${it(what)} slid down to the ground.` })
+export const driedSays = (what: string): Said => ({ key: `dries ${what}`, ok: true, text: `You hung up ${foodOf(what)}, and ${it(what)} became hard and dry.` })
+export const againSays = (what: string, grew: boolean): Said => ({ key: `again ${what}`, ok: grew, text: grew ? `You came back to where you had taken ${plainOf(what)}, and there ${many(what) ? 'were more of them' : 'was more of it'} again.` : `You came back for ${plainOf(what)}, and nothing had grown there yet.` })
+export const badSays = (what: string): Said => ({ key: `bad ${what}`, ok: true, text: `You kept ${foodOf(what)} too long, and ${it(what)} went bad.` })
+const THINGS: Record<string, string> = { frame: 'row of leaning sticks', cover: 'cover for the leaning sticks', bed: 'bed with legs', 'bed of leaves': 'mat' }, NO_ONE = /^(beams|steps|stairs|shavings|berry colour|charcoal|resin|clay)$/
 /** What he can make. undefined: another tally speaks of it. */
 export function waySays(key: string, by: Action, of: readonly string[]): Said | undefined {
   const from = of.filter(k => stuff(k)).slice(0, 2).map(plainOf).join(' and '), name = THINGS[key] ?? key
   if (key === 'dried') return by === 'hang' && of[0] && stuff(of[0]) ? driedSays(of[0]) : undefined
   if (key === 'fire' || !from) return
-  if (key === 'cooked') return { key: `cooked ${of[0]}`, ok: true, text: `You cooked ${from} over the fire, and it was ready to eat.` }
+  if (key === 'cooked') return { key: `cooked ${of[0]}`, ok: true, text: `You cooked ${from} over the fire, and ${many(of[0]!) ? 'they were' : 'it was'} ready to eat.` }
   return { key: `made ${key}`, ok: true, text: `You worked with ${from}, and it became ${NO_ONE.test(name) ? name : an(name)}.` }
 }
 /** How he says what he did, for a thing that failed and then worked. */
