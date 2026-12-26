@@ -1,3 +1,5 @@
+import { grows } from '../shared/grow.ts'
+
 /**
  * What a grown one knows of how things are made in this world, as anybody does who has lived outside. Facts, no advice, and no numbers.
  * Each sentence is true in the code: test/hands.test.ts does what it says. When a rule of src/shared/craft.ts or trying.ts changes, that test shows which sentence is not true any more.
@@ -33,5 +35,12 @@ export const MAKING = [
   'Food hung on a rack of sticks, or a line under a roof, dries by itself in sun and wind.',
 ]
 export const KNOWS_MAKING = ` ${MAKING.join(' ')}`
+/** With "sense" two of them say more, and they are not longer: what a fire does for him, and that raw fish is the risk. */
+const MORE: [was: string, is: string][] = [
+  ['A fire warms the one who is near it.', 'A fire warms, dries wet fur and gives light.'],
+  ['It makes roots and fish better food.', 'Fire makes roots better, and raw fish safe.'],
+]
+/** What he knows now, out of a text that has KNOWS_MAKING in it. Without "sense" it is the same text. */
+export const knowsNow = (text: string): string => (grows('sense') ? MORE.reduce((t, [was, is]) => t.replace(was, is), text) : text)
 /** Only with "learns": tongueOf() in src/shared/learns.ts makes it true. */
 export const KNOWS_TONGUE = ' A crumb on your tongue tells you if a thing is bitter or burns.'

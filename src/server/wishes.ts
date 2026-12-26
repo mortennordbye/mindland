@@ -1,9 +1,11 @@
 import { join } from 'node:path'
 import { DAY, dayNumber, HOUR, hourOf, LIGHT, partOfDay } from '../shared/clock.ts'
 import { grows } from '../shared/grow.ts'
+import { homesOf, type Built } from '../shared/made.ts'
 import { seasonOf, SEASONS, YEAR, yearDay, type Since } from '../shared/seasons.ts'
-import { LOW, type Needs } from '../shared/state.ts'
+import { LOW, type Needs, type State } from '../shared/state.ts'
 import type { NeedKey } from '../shared/need.ts'
+import { begun, called } from './begun.ts'
 import { load, save } from './keep.ts'
 import { Shelf } from './shelf.ts'
 import { cut } from './speech.ts'
@@ -62,6 +64,18 @@ export function ending(text: string, most = SHORT): string {
   for (let i = last - 1; i >= 0 && all[i]!.length + 1 + out.length <= most; i--) out = `${all[i]} ${out}`
   return out
 }
+/** What came of something, short: the first sentence says what it is about, so it always stays. Then as many of the last ones as fit. */
+export function kept(text: string, most = KEPT): string {
+  const t = text.replace(/\s+/g, ' ').trim()
+  if (t.length <= most) return t
+  const [first = ''] = t.match(/^.+?[.!?]+(?= |$)/) ?? [], left = most - first.length - 1
+  if (!first || left < 20) return brief(t, most)
+  const rest = ending(t.slice(first.length), left)
+  return rest.endsWith('...') ? first : `${first} ${rest}`
+}
+const KEPT = 220
+const NO_SUBJECT = /^(it|its|they|them|their|this|that|these|those|he|she|everything)\b/i // from before "sense": nobody knows any more what these words are about
+const short = (t: string) => (grows('sense') ? kept(t) : ending(t))
 const stop = (t: string) => t.replace(/[\s.]+$/, '')
 
 const PARTS: [RegExp, number][] = [[/dawn|sunrise/, 6], [/morning/, 7], [/afternoon/, 15], [/noon|midday/, 12], [/evening|sunset|dusk/, 18], [/night/, 21]]
@@ -119,12 +133,50 @@ export const aboutNeed = (text: string, key: NeedKey): boolean => [...BODY, ...M
 const WAITS = new WeakMap<PlanStep, string>()
 /** Looks at each step that is not over. why: what makes this step wait, or nothing. "Carry them home" waits with the step before it. */
 export function markWaits(w: Wish | undefined, why: (text: string) => string | undefined): void { let before: string | undefined; for (const s of w?.plan ?? []) { if (s.done || s.gone) { WAITS.delete(s); continue } const t = why(s.text) ?? (before && /\b(?:them|it|these|those)\b/i.test(s.text) ? before : undefined); before = t; if (t) WAITS.set(s, t); else WAITS.delete(s) } }
-/** The step that he can go on with: the first that is not over and does not wait. When all of them wait, the first of these. */
-export const openStep = (w?: Wish): PlanStep | undefined => { const open = w?.plan?.filter(s => !s.done && !s.gone) ?? []; return open.find(s => !WAITS.has(s)) ?? open[0] }
+/** Only with "sense". ENDS: what the step waits for or makes is there now: "You are not ill now." It does not hide the next step any more, and only he calls it done. LACKS: what the unfinished thing of this step still needs. Both follow from the world, so they are no part of the saved plan. */
+const ENDS = new WeakMap<PlanStep, string>(), LACKS = new WeakMap<PlanStep, string>()
+const ILL = '(?:fever|illness|sickness)', WELL = new RegExp(`\\b(?:until|till)\\b[^.;]*?(?:\\b${ILL}\\b[^.;,]*\\b(?:gone|goes|over|passed|passes|left|leaves|ends?|ended)\\b|\\bI(?: am|'m| feel| get) (?:\\w+ )?well\\b|\\bnot (?:ill|sick)\\b)|^(?:get|be|become) well\\b|^let the ${ILL} (?:pass|go)\\b`, 'i')
+const MAKES = /^(?:(finish|complete|go on with|work on)|build|make|weave|put up|set up)\s+(?:up\s+)?(?:(?:the|my|this|that|an?)\s+)?(.+)$/i
+/** Something more is in the step than this one thing. Then nobody but him knows when it is over. */
+const MORE_IN = /\bthen\b|\bafter that\b|(?:\band|,)\s+(?:also\s+)?(?:add|begin|bring|build|carry|catch|cook|cover|cut|dig|dry|eat|fetch|fill|find|finish|gather|get|go|hang|lay|look|make|mend|move|pick|plant|put|repair|see|set|sleep|start|store|take|test|tie|try|use|walk|watch|weave)\b/i
+const OTHER = /\b(?:another|second|third|two|three|new|more|other|next|extra|again|bigger|larger|longer|wider|higher|better|thicker|stronger|garden|flower|seed)\b/i
+const FOR_ANOTHER = /\bfor (?!me\b|myself\b|sleeping\b|drying\b|the (?:night|winter)\b|my (?:herbs|fish|food)\b)/i
+const bareName = (t: string) => t.toLowerCase().replace(/^(?:the|my|your|an?) /, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+/** The things of his that this step finishes or makes, each with its parts. More than one: nobody knows which one he means. */
+function meantIn(text: string, s: State): { finish: boolean; name: string; parts: Built[] }[] {
+  const m = MAKES.exec(text.trim()), rest = m?.[2]
+  if (!rest || MORE_IN.test(rest) || FOR_ANOTHER.test(rest)) return []
+  const things = [
+    ...homesOf(s.built).map(h => ({ name: `Your ${h.kind}`, parts: h.parts, full: h.kind as string, also: h.kind === 'house' ? ['hut'] : [] })),
+    ...s.built.filter(b => !b.site && !b.held && b.what !== 'mailbox').map(b => { const full = bareName(called(b)), [head = full, of] = full.split(/ (?=of |with |for )/); return { name: /^\p{Lu}/u.test(called(b)) ? called(b) : `The ${called(b).replace(/^(?:the|my|your|an?) /i, '')}`, parts: [b], full, also: [...(of ? [head] : []), ...(b.what === 'own' ? [] : [bareName(b.what), bareName(b.what).split(' of ')[0]!]), head.split(' ').at(-1)!] } }),
+  ]
+  /** At most two words stand before the name: "the long drying rack". And "a bed of ferns" is not his bed of long grass. */
+  const says = (name: string, whole: boolean) => { const n = new RegExp(`^((?:[\\p{L}-]+\\s+){0,2}?)${name}\\b(.*)$`, 'iu').exec(rest); return !!n && !OTHER.test(n[1]!) && !/\bof\b/i.test(n[1]!) && !OTHER.test(n[2]!) && (whole || !/^ of\b/.test(n[2]!)) }
+  const full = things.filter(t => says(t.full, true)), all = full.length ? full : things.filter(t => t.also.some(a => says(a, false)))
+  return all.map(({ name, parts }) => ({ finish: !!m[1], name, parts }))
+}
+/** Looks at each step that he has not called over, see ENDS and LACKS. Only two kinds: to get well, and a thing of his with its name. In doubt a step stays as it is. said: does this stand before him already? Then it is not said once more beside the step. */
+export function markEnds(w: Wish | undefined, s: State, now: number, said: (text: string) => boolean = () => false): void {
+  for (const step of w?.plan ?? []) {
+    ENDS.delete(step); LACKS.delete(step)
+    if (step.done || step.gone || !grows('sense')) continue
+    const well = WELL.exec(step.text)
+    if (well) { if (!s.body.sick && !MORE_IN.test(step.text.slice(well.index + well[0].length).replace(/\band (?:eat|drink|sleep|rest) only\b/i, ''))) ENDS.set(step, s.events.findLast(e => /^(?:Became ill|Was well again)/.test(e.text))?.text === 'Was well again' ? 'The fever is gone.' : 'You are not ill now.'); continue }
+    const all = meantIn(step.text, s), of = all.map(t => begun({ ...s, built: t.parts }, now)[0])
+    if (!all.length) continue
+    // To build one is about a new one: only what he began after he wanted it can be that one.
+    if (all.every((t, i) => !of[i] && t.parts.every(p => p.left <= 0 && p.wear <= 0.2) && (t.finish || Math.min(...t.parts.map(p => p.at)) >= w!.at))) ENDS.set(step, `${all[0]!.name} is whole.`)
+    else { const open = of.filter(t => t !== undefined); if (open.length === 1 && !said(open[0]!)) LACKS.set(step, open[0]!) }
+  }
+}
+/** The step that he can go on with: the first that is not over, does not wait and has not reached its end. When all of them wait, the first of these. */
+export const openStep = (w?: Wish): PlanStep | undefined => { const open = w?.plan?.filter(s => !s.done && !s.gone) ?? [], left = open.filter(s => !ENDS.has(s)); return left.find(s => !WAITS.has(s)) ?? left[0] ?? open[0] }
+/** The fact that stands beside a step, with a space before it, or nothing. */
+const beside = (s: PlanStep) => { const t = ENDS.get(s) ?? LACKS.get(s); return t ? ` ${t}` : '' }
 /** What comes next in his plan, as he hears it. none: what he hears when no step is left. */
 export function sayNext(w: Wish, none: string): string {
-  const next = openStep(w), waits = next && WAITS.get(next)
-  return !next ? none : waits ? `What is left of your plan waits. ${waits}` : `The first step that ${w.plan!.find(s => !s.done && !s.gone) === next ? 'is not done' : 'does not wait'}: ${next.text}`
+  const next = openStep(w), waits = next && WAITS.get(next), before = next ? w.plan!.slice(0, w.plan!.indexOf(next)).filter(s => !s.done && !s.gone) : [], fact = next ? beside(next) : ''
+  return !next ? none : waits ? `What is left of your plan waits. ${waits}` : `The first step that ${!before.length ? 'is not done' : before.some(s => ENDS.has(s)) ? 'is still open' : 'does not wait'}: ${fact ? `${stop(next.text)}.${fact}` : next.text}`
 }
 
 /** What he does for this wish now: the wish and the open step of its plan. "Find roots to eat" is about his hunger, also in a plan for a house. */
@@ -198,8 +250,8 @@ export class Wishes {
   /** These steps are done, he says. The numbers are the ones that he sees. It gives the steps that were not done before. how: with his drive he can also give a step up, and say why. */
   stepsDone(w: Wish, numbers: readonly number[], how?: { lived: number; gone?: boolean; why?: string }): PlanStep[] {
     const now = (w.plan ?? []).filter((s, i) => !s.done && !(how?.gone && s.gone) && numbers.includes(i + 1))
-    for (const s of now) { if (how?.gone) s.gone = true; else { s.done = true; delete s.gone } if (how?.why) s.why = ending(how.why) }
-    if (how?.why && now.length) w.learned = { at: how.lived, text: ending(how.why) }
+    for (const s of now) { if (how?.gone) s.gone = true; else { s.done = true; delete s.gone } if (how?.why) s.why = short(how.why) }
+    if (how?.why && now.length) w.learned = { at: how.lived, text: short(how.why) }
     if (how && now.length) w.moved = how.lived
     if (w.plan) this.#works(w)
     this.#save()
@@ -209,7 +261,7 @@ export class Wishes {
   /** He did something for it. found: what came of it that he did not know. */
   worked(w: Wish, lived: number, found?: string) {
     w.moved = lived
-    if (found) { const t = ending(found); w.learned = { at: lived, text: t }; w.found = [...(w.found ?? []).filter(f => f !== t), t].slice(-FOUND) }
+    if (found) { const t = short(found); w.learned = { at: lived, text: t }; w.found = [...(w.found ?? []).filter(f => f !== t), t].slice(-FOUND) }
     this.#save()
   }
   /** Has nothing come of its plan for some days? A plan from before this was counted begins to count now. */
@@ -219,12 +271,12 @@ export class Wishes {
   }
   /** The plan in few words, for each thought: what he wants, the step that is open, and the last thing that he learned on the way, as long as that is no older than one of his days. Nothing when no step is open: what is over does not hold him. */
   sayShort(w: Wish, lived: number): string | undefined {
-    const next = openStep(w), waits = next && WAITS.get(next), learned = w.learned && lived - w.learned.at <= DAY ? w.learned.text : ''
-    return next && `You work on this: ${stop(brief(w.text, 70))}. ${waits ? `What is left of your plan waits. ${waits}` : `The step that is open: ${stop(next.text)}.`}${learned ? ` On the way you found out: ${stop(learned)}.` : ''}`
+    const next = openStep(w), waits = next && WAITS.get(next), learned = w.learned && lived - w.learned.at <= DAY && !(grows('sense') && NO_SUBJECT.test(w.learned.text)) ? w.learned.text : ''
+    return next && `You work on this: ${stop(brief(w.text, 70))}. ${waits ? `What is left of your plan waits. ${waits}` : `The step that is open: ${stop(next.text)}.${beside(next)}`}${learned ? ` On the way you found out: ${stop(learned)}.` : ''}`
   }
   /** The plan as he reads it. What is done is done because he said so. */
   sayPlan(w: Wish): string {
-    const plan = w.plan ?? [], found = w.found?.filter(f => !plan.some(s => s.why && (f.startsWith(s.why.slice(0, 40)) || s.why.startsWith(f.slice(0, 40))))), over = (s: PlanStep) => (s.done || s.gone ? ` (${s.done ? 'done' : 'given up'}${s.why ? `: ${stop(s.why)}` : ''})` : WAITS.has(s) ? ` (waits: ${stop(WAITS.get(s)!)})` : '')
+    const plan = w.plan ?? [], next = openStep(w), found = w.found?.filter(f => !(grows('sense') && NO_SUBJECT.test(f)) && !plan.some(s => s.why && (f.startsWith(s.why.slice(0, 40)) || s.why.startsWith(f.slice(0, 40))))), over = (s: PlanStep) => (s.done || s.gone ? ` (${s.done ? 'done' : 'given up'}${s.why ? `: ${stop(s.why)}` : ''})` : WAITS.has(s) ? ` (waits: ${stop(WAITS.get(s)!)})` : s !== next && beside(s) ? ` (${stop(beside(s).trim())})` : '')
     return `What you work on now is wish ${w.id}: ${w.text}\nYour plan for it:\n${plan.map((s, i) => `${i + 1}. ${s.text}${over(s)}`).join('\n')}${found?.length ? `\nWhat you found out on the way: ${found.map(f => `${stop(f)}.`).join(' ')}` : ''}\n${sayNext(w, plan.some(s => s.gone) ? 'No step of it is open.' : 'You called each step of it done.')}`
   }
 

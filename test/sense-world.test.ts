@@ -1,0 +1,124 @@
+/** What he always knows of this moment (src/server/present.ts), and what his body does with "sense": a whole night, a rest that hunger ends, his own bed, the way to a work and the way back from a tree. */
+import { at as free, LAND, NATURE, settle, shelter, SOURCES, spot, thing } from './home.ts'
+import { quiet } from './quick.ts'
+import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { test, type TestContext } from 'node:test'
+import { MOST_LINES, presentOf } from '../src/server/present.ts'
+import { World } from '../src/server/world.ts'
+import { DAY, HOUR, hourOf, MINUTE, until } from '../src/shared/clock.ts'
+import { fill, form, type Have } from '../src/shared/craft.ts'
+import { BANNED, setGrow } from '../src/shared/grow.ts'
+import { blocked, waterNear, type Pt } from '../src/shared/land.ts'
+import { homeAt, type Built } from '../src/shared/made.ts'
+import { isLight } from '../src/shared/seasons.ts'
+import { allSeen } from '../src/shared/seen.ts'
+import { needs } from '../src/shared/state.ts'
+
+const BORN = Date.UTC(2027, 5, 1), day = (n: number, hour: number) => BORN + n * DAY + until(hour, BORN), ON = ['drive', 'needs', 'pace', 'sense'] as const
+const ADVICE = /\b(should|could|must|have to|ought|need to|try|better|maybe|perhaps)\b/i
+function world(t: TestContext, now: number, grow: readonly (typeof ON)[number][] = ON) {
+  setGrow(grow); t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now })
+  const dir = mkdtempSync(join(tmpdir(), 'ai-sense-')), w = new World(dir); t.after(() => { w.stop(); setGrow([]); rmSync(dir, { recursive: true, force: true }) })
+  Object.assign(w.state, { born: BORN, items: [], seen: allSeen(), news: [] }); well(w)
+  return { w, s: () => w.state, dir }
+}
+const well = (w: World, more: Partial<World['state']['body']> = {}, awake = 6) => { const now = w.now(); w.state.body = { ...w.state.body, at: now, food: 80, water: 80, warm: 70, health: 90, wet: 0, fear: 0, sick: 0, hurt: 0, ...more }; Object.assign(w.state, { relieved: now, washed: now, woke: now - awake * HOUR, activity: { kind: 'idle' } }) }
+const carry = (w: World, has: Have, wet = 0) => { w.state.carry = Object.fromEntries(Object.entries(has).map(([k, n]) => [k, { n, old: 0, wet }])) }
+const stand = (w: World, p: Pt | { x: number; z: number }) => { const [x, z] = Array.isArray(p) ? p : [p.x, p.z]; Object.assign(w.state, { x, z, activity: { kind: 'idle' } }) }
+const lay = (w: World, id: string, p: { x: number; z: number }, has: Have) => { w.state.heaps = [...w.state.heaps.filter(h => h.id !== id), { id, x: p.x, z: p.z, has: Object.fromEntries(Object.entries(has).map(([k, n]) => [k, { n, old: 0, wet: 0 }])) }] }
+/** A work with a part of its material in it. */
+const half = (w: World, what: 'drying rack' | 'bed of leaves', p: { x: number; z: number }, has: Have, far: number, more: Partial<Built> = {}) => thing(w, what, { ...p, turn: 0 }, { mix: fill(form(what), has).mix, ...more }, far)
+const BANK = (() => { for (const p of NATURE) if (['pool', 'lake', 'stream', 'river'].includes(p.name)) for (let r = 0; r < 9; r += 0.5) for (let a = 0; a < 6.28; a += 0.3) { const at: Pt = [p.stand[0] + Math.sin(a) * r, p.stand[1] + Math.cos(a) * r], w = blocked(...at) ? null : waterNear(...at, 1); if (w && !SOURCES.some(o => o.what === 'fish' && Math.hypot(o.at[0] - at[0], o.at[1] - at[1]) < 2)) return { at, water: w } } throw new Error('no bank') })()
+const trap = (w: World) => { const b = thing(w, 'fish trap', { x: BANK.water[0], z: BANK.water[1], turn: 0 }, { mix: { weave: { of: 'reed', n: 7, has: 7, need: 7, fit: 0.65, parts: { reed: 7 } } } }); w.changed('Built the fish trap'); return b }
+const block = (t: TestContext, w: World, name: string) => {
+  w.describe(); const all = presentOf(w); t.diagnostic(`${name}\n${all.join('\n')}`)
+  assert(all.length <= MOST_LINES, name); assert.equal(new Set(all).size, all.length)
+  for (const l of all) { assert.doesNotMatch(l, /\d|undefined|NaN|~|\s\s/, l); assert.doesNotMatch(l, BANNED); assert.doesNotMatch(l, ADVICE); assert.match(l, /^\p{Lu}.*\.$/u); assert(l.length < 260, l) }
+  return all.join('\n')
+}
+
+test('hungry at his trap: he knows what is in it, and that nothing is in his paws', t => {
+  const { w, s } = world(t, day(5, 11)), h = shelter(w), b = trap(w); half(w, 'bed of leaves', h, { grass: 6 }, 0.8, { name: 'bed of long grass', turn: h.turn })
+  s().heaps = [{ id: 'h900', x: b.x, z: b.z, in: b.id, has: { fish: { n: 2, old: 0, wet: 0 } } }]; well(w, { food: 17 }); stand(w, BANK.at)
+  const all = block(t, w, 'HUNGRY AT THE TRAP')
+  assert.match(all, /^You have nothing in your paws\.$/m); assert.match(all, /^You are very hungry\.$/m); assert.match(all, /^Your fish trap is beside you\. Two fish are in it\.$/m); assert.match(all, /You have no food at home, and none with you\./)
+  assert(all.indexOf('fish trap') < all.indexOf('no food at home'))
+})
+test('at the half rack with sticks: what it takes, and that he holds enough', t => {
+  const { w, s } = world(t, day(5, 13)); shelter(w); const p = free(14, 0, 1.5); half(w, 'drying rack', p, { stick: 3, vine: 2 }, 0.5); carry(w, { stick: 8, grass: 2 }, 0); s().items = [{ id: 'stone', name: 'smooth stone', x: 0, z: 0 }]; s().holding = 'stone'; stand(w, { x: p.x, z: p.z + 0.9 })
+  const all = block(t, w, 'AT THE HALF RACK')
+  assert.match(all, /^In your paws you have eight sticks, two bunches of long grass and the smooth stone\./m); assert.match(all, /^The drying rack that you began is beside you, and it is .*It still takes .*, and what you have here is enough for that\.$/m)
+  carry(w, {}); s().holding = null; w.changed(); assert.match(block(t, w, 'the same without sticks'), /and you have no .* here\.$/m)
+  carry(w, { stick: 8 }); const [x, z] = spot(-14, 0); stand(w, [x, z]); assert.match(block(t, w, 'the same from far'), /^The drying rack .* and what you carry is enough for that\.$/m)
+  carry(w, { herbs: 1 }); w.changed(); assert.doesNotMatch(presentOf(w).join('\n'), /drying rack/, 'far away and with nothing for it, he does not think of it')
+})
+test('far from home at dusk: where home is, that it will be dark, and what he left outside', t => {
+  const now = day(5, 19.5), { w } = world(t, now); shelter(w); trap(w); const p = free(30, 6), herbs = free(-24, -10); stand(w, herbs); lay(w, 'h901', { x: herbs.x + 1, z: herbs.z }, { herbs: 4 }); w.describe(); stand(w, p); well(w, { food: 41 }, 12); w.grown.needs!.goesOn(w.state, w.now())
+  assert(isLight(now, w.state)); const all = block(t, w, 'FAR FROM HOME AT DUSK')
+  assert.match(all, /Your shelter is (some way off|far from here), .*\. Soon it will be dark\.$/m); assert.match(all, /a little hungry/); assert.match(all, /^Four bunches of herbs lie .*, where you last saw them\.$/m)
+})
+test('ill in bed: why, and then that it is over', t => {
+  const { w, s } = world(t, day(5, 15)), h = shelter(w); half(w, 'bed of leaves', h, { grass: 6 }, 0.8, { name: 'bed of long grass', turn: h.turn }); stand(w, h); lay(w, 'h902', { x: h.x + 0.3, z: h.z }, { roots: 2 }); carry(w, { grass: 2 })
+  w.changed('Became ill from the fish'); well(w, { sick: w.now() + 9 * HOUR, food: 50 })
+  const all = block(t, w, 'ILL IN BED'); assert.match(all, /^You are ill from the raw fish that you ate\. You are a little hungry\.$/m); assert.match(all, /^You are in your shelter, at your bed\.$/m); assert.match(all, /^Here at home you have two roots to eat\. It is only a few bites\.$/m)
+  s().body.sick = 0; w.changed('Was well again'); assert.match(block(t, w, 'and well again'), /^The fever is gone, and you are well again\./m)
+})
+test('all is well at noon: few lines, and that all is well is said too', t => {
+  const { w } = world(t, day(5, 12)), h = shelter(w); thing(w, 'bed of leaves', h, { mix: fill(form('bed of leaves'), { grass: 12 }).mix, name: 'bed of long grass' }); const b = trap(w); w.grown.feels!.looked(w.state, b, w.now()); stand(w, h); lay(w, 'h903', { x: h.x + 0.3, z: h.z }, { 'dried fish': 4 })
+  const all = block(t, w, 'ALL IS WELL AT NOON'); assert.match(all, /^You are well, and you are not hungry, thirsty or cold\.$/m); assert.doesNotMatch(all, /trap|began/); assert(all.split('\n').length <= 4)
+})
+test('the first day with nothing', t => {
+  const { w } = world(t, day(0, 9)); stand(w, LAND.at); const all = block(t, w, 'FIRST DAY WITH NOTHING')
+  assert.match(all, /^You have nothing in your paws\.$/m); assert.match(all, /You have no roof and no bed yet\.$/m); assert.match(all, /^You have no food\.$/m)
+})
+test('it changes nothing, it is quick, the same moment gives the same words, and without the switch it is empty', t => {
+  const { w } = world(t, day(5, 13)), h = shelter(w); trap(w); half(w, 'drying rack', free(12, 3, 1.5), { stick: 3 }, 0.2); lay(w, 'h904', free(-20, 0), { herbs: 3 }); carry(w, { stick: 5 }); stand(w, h); w.describe()
+  let heard = 0; w.on('change', () => heard++)
+  const keep = () => JSON.stringify([w.state, w.grown.needs!.all, w.grown.needs!.stores, w.grown.feels!.looks, w.grown.ties!.all]), was = keep(), first = presentOf(w), ms = quiet(() => { for (let i = 0; i < 1000; i++) assert.deepEqual(presentOf(w), first) }, 2)
+  assert.equal(keep(), was); assert.equal(heard, 0); assert(ms < 1500, `${ms} ms`); t.diagnostic(`1000 times: ${Math.round(ms)} ms`)
+  setGrow(['drive', 'needs', 'pace']); assert.deepEqual(presentOf(w), [])
+})
+test('hunger has a word for each grade, and his body does not say the same word once more', t => {
+  const { w } = world(t, day(5, 13)); stand(w, LAND.at); const seen = new Set<string>()
+  for (const food of [80, 45, 30, 15, 6]) { well(w, { food }); w.describe(true); seen.add(presentOf(w)[1]!) }
+  assert.equal(seen.size, 5, [...seen].join('\n'))
+  for (let d = 0; d < 8; d++) { well(w, { food: 30, water: 35 }); const says = w.describe(); assert.doesNotMatch(says, /^You are (hungry|thirsty)\b(?!, and the thought)/m); t.mock.timers.tick(DAY / 4) }
+})
+test('the line of the weather does not speak of his paws, and without the switch it does', t => {
+  const { w } = world(t, day(5, 13)); assert.doesNotMatch(w.describe(), /You hold/); setGrow(['drive', 'needs', 'pace']); assert.match(w.describe(), /You hold nothing\./)
+})
+test('who goes to bed in the evening sleeps until the first light, one time, and is rested', t => {
+  const { w, s } = world(t, day(5, 18.3)), h = shelter(w); thing(w, 'bed of leaves', h, { name: 'mat' }); stand(w, h); well(w, {}, 12)
+  w.sleep(); const a = s().activity; assert(a.kind === 'sleep'); assert(isLight(a.until + MINUTE, s()) && !isLight(a.until - HOUR / 4, s()), `${hourOf(a.until)}`); assert(a.until - a.start > 10 * HOUR)
+  while (s().activity.kind === 'sleep') t.mock.timers.tick(HOUR / 4)
+  assert.equal(s().events.filter(e => /^Woke up/.test(e.text)).length, 1); const n = needs(s(), w.now()); assert(n.sleep > 95 && n.food > 55 && n.water > 45 && n.toilet > 20, JSON.stringify(n))
+})
+test('a nap at noon stays short, and who is woken after his rest has lost none of it', t => {
+  const { w, s } = world(t, day(5, 12)); stand(w, LAND.at); well(w, {}, 9); w.sleep(); const a = s().activity; assert(a.kind === 'sleep' && Math.abs(a.until - a.start - 3 * HOUR) < MINUTE)
+  t.mock.timers.setTime(day(6, 19)); s().activity = { kind: 'idle' }; well(w, {}, 12); w.sleep(); t.mock.timers.tick(7 * HOUR); assert.equal(s().activity.kind, 'sleep'); w.wake(); assert(needs(s(), w.now()).sleep > 88, 'only what the bare ground costs')
+})
+test('hunger that begins to hurt ends a long rest one time, and not the next one', t => {
+  const { w, s } = world(t, day(5, 22)), h = shelter(w); stand(w, h); well(w, { food: 21 }, 3); w.describe()
+  w.rest(300); const from = w.now(); settle(t, w); assert(w.now() - from < 2 * HOUR, `${(w.now() - from) / HOUR}`); assert.match(w.describe(true), /The hunger did not let you rest any longer\./); assert.equal(needs(s(), w.now()).food < 20, true)
+  w.rest(180); const again = w.now(); settle(t, w); assert(w.now() - again > 2.9 * HOUR, 'he knows it, and he rests')
+})
+test('after a stop he wakes in the bed in his home, also when it is not done, and not on a mat elsewhere', t => {
+  const { w, s } = world(t, day(5, 13)), h = shelter(w), mat = thing(w, 'bed of leaves', { ...free(24, 4), turn: 0 }, { name: 'mat' }), bed = half(w, 'bed of leaves', h, { grass: 6 }, 0.8, { name: 'bed of long grass', turn: h.turn })
+  stand(w, { x: mat.x, z: mat.z }); w.pauses = true; t.mock.timers.setTime(w.now() + 5 * HOUR); w.canAct(); w.describe()
+  assert(Math.hypot(s().x - bed.x, s().z - bed.z) < 1.5 && homeAt(s().built, s().x, s().z)?.id === h.id); assert(s().events.some(e => e.text === 'Went to sleep in the bed of long grass'), s().events.map(e => e.text).join('\n'))
+})
+test('he goes to the work that he names, and not to one that is done, far away or not his', t => {
+  const { w, s } = world(t, day(5, 13)), p = free(10, 0, 1.5), rack = half(w, 'drying rack', p, { stick: 3 }, 0.2); stand(w, spot(0, 0))
+  assert.match(w.goNear('go_on', 'the drying rack')!, /^You walked to the drying rack\.$/); settle(t, w); assert(Math.hypot(s().x - rack.x, s().z - rack.z) < 2); assert.equal(w.goNear('go_on', 'drying rack'), undefined, 'he is there'); assert.equal(w.goNear('go_on', 'boat'), undefined)
+  stand(w, spot(0, 0)); Object.assign(w.making.tries, { workAt: (name: string) => (name === 'my rack' ? rack : undefined) }); assert.match(w.goNear('go_on', 'my rack')!, /^You walked/)
+  setGrow(['drive', 'needs', 'pace']); stand(w, spot(0, 0)); assert.equal(w.goNear('go_on', 'drying rack'), undefined)
+})
+test('behind the tree and back to his work, without a word of it, and from an open place he does not come back', async t => {
+  const { w, s } = world(t, day(5, 13)), h = shelter(w); stand(w, h); s().heading = 1; const was = [s().x, s().z]
+  const says = w.relieve(); let free_ = false; void w.settled().then(() => { free_ = true }); settle(t, w); await Promise.resolve(); await Promise.resolve()
+  assert(free_); assert(Math.hypot(s().x - was[0]!, s().z - was[1]!) < 0.3, says); assert.equal(s().heading, 1); assert.doesNotMatch(says, /you are there now/); assert(s().events.some(e => e.text === 'Went behind a tree')); assert(!s().events.some(e => /^Walked/.test(e.text)))
+  s().built = []; const [x, z] = spot(6, 0); stand(w, [x, z]); w.relieve(); settle(t, w); assert(Math.hypot(s().x - x, s().z - z) > 0.5)
+})
