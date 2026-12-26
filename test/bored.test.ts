@@ -13,6 +13,7 @@ import { BORED_APART } from '../src/server/long.ts'
 import { Memory } from '../src/server/memory.ts'
 import { Mind, type Client, type Options } from '../src/server/mind.ts'
 import { brief, ending, UNTOUCHED, Wishes } from '../src/server/wishes.ts'
+import { real, type Clock } from '../src/server/time.ts'
 import { World } from '../src/server/world.ts'
 import { DAY, HOUR, until } from '../src/shared/clock.ts'
 import { BANNED, setGrow, type Grow } from '../src/shared/grow.ts'
@@ -37,7 +38,10 @@ function life(t: TestContext, o: Partial<Options> = {}, grow: Grow[] = ['drive']
     const content = r.content ?? [says('Hm.')]
     return { stop_reason: content.some(b => 'name' in b) ? 'tool_use' : 'end_turn', usage: { input_tokens: 100, output_tokens: r.tokens ?? 100, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, cache_creation: null }, content } as unknown as Anthropic.Message
   } } }
-  const world = new World(dir, () => at), purse = new Purse(dir, 1, () => at), memory = new Memory(dir), journal = new Journal(dir); world.mortal = false; t.after(() => world.stop())
+  // The clock goes on while he works on something, so that nobody waits for minutes of his. For all else it stands, until go().
+  let made: World | undefined
+  const works: Clock = { ...real, after: (ms, what) => (made?.state.activity.kind === 'try' ? real.after(0, () => { at += ms; what() }) : real.after(ms, what)) }
+  const world = made = new World(dir, () => at, works), purse = new Purse(dir, 1, () => at), memory = new Memory(dir), journal = new Journal(dir); world.mortal = false; t.after(() => world.stop())
   Object.assign(world.state, { born: START - 10 * DAY, woke: START - 2 * HOUR, events: [] })
   const a = {
     world, purse, memory, journal, dir, sent, replies, dull: true,

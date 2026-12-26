@@ -14,6 +14,37 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
+  # Was exactly this code tested in its pull request? A squash onto the main that the tests saw gives the same tree, and then they do not run a second time.
+  # When something else was merged meanwhile the tree is another one, and all tests run. The same when this job finds nothing or fails.
+  tested:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      same: ${{ steps.look.outputs.same }}
+    steps:
+      - id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          tree=$(gh api "repos/$REPO/git/commits/$SHA" --jq .tree.sha)
+          test -n "$tree"
+          # Only a green run of this file, for a pull request from this repository itself, counts.
+          for run in $(gh api "repos/$REPO/actions/artifacts?name=tested-$tree&per_page=10" --jq '.artifacts[] | select(.expired | not) | select(.workflow_run.head_repository_id == .workflow_run.repository_id) | .workflow_run.id'); do
+            is=$(gh api "repos/$REPO/actions/runs/$run" --jq '[.path, .event, .conclusion] | join(" ")')
+            if [ "$is" = ".github/workflows/ci.yml pull_request success" ]; then
+              echo "The tests of run $run were for this same tree $tree."
+              echo "same=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done
+          echo "No green run for the tree $tree. All tests run."
+
   code:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -31,13 +62,15 @@ jobs:
       - name: The manifests can be read
         run: kustomize build deploy > /dev/null
 
-  # All test files, on four machines at the same time. tools/parts.ts says which files each one has.
+  # All test files, on six machines at the same time. tools/parts.ts says which files each one has.
   parts:
     name: tests ${{ matrix.part }}
+    needs: tested
+    if: ${{ !cancelled() && needs.tested.outputs.same != 'true' }}
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4]
+        part: [1, 2, 3, 4, 5, 6]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -53,11 +86,11 @@ jobs:
       # The last digit of a calculation is not the same on each kind of processor. So the version before lives its days here too, and the test compares like with like.
       - name: The version before lives the same days on this processor
         run: node tools/golden.ts "ref=$(node -p 'require("./test/golden.json").commit')"
-      - run: npm test -- --part=${{ matrix.part }}/4
+      - run: npm test -- --part=${{ matrix.part }}/6
 
-  # The one name that a merge needs. It is green only when all of it was: a part that was skipped or stopped is not green.
+  # The one name that a merge needs. It is green only when all of it was. A part that was stopped is not green, and a part that was left out is green only when the same code was tested before.
   test:
-    needs: [code, parts]
+    needs: [tested, code, parts]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -65,7 +98,27 @@ jobs:
       - env:
           CODE: ${{ needs.code.result }}
           PARTS: ${{ needs.parts.result }}
-        run: test "$CODE" = success && test "$PARTS" = success
+          SAME: ${{ needs.tested.outputs.same }}
+        run: test "$CODE" = success && { test "$PARTS" = success || { test "$PARTS" = skipped && test "$SAME" = true; }; }
+      # The name says which code was tested: the tree of the merge that this run checked out. "tested" looks for it after the merge.
+      - name: Which code this was
+        if: github.event_name == 'pull_request'
+        id: tree
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          tree=$(gh api "repos/$REPO/git/commits/$SHA" --jq .tree.sha)
+          echo "$tree" > tested
+          echo "tree=$tree" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: github.event_name == 'pull_request'
+        with:
+          name: tested-${{ steps.tree.outputs.tree }}
+          path: tested
+          retention-days: 7
+          overwrite: true
 
   # An agent that is named in a commit shows up as a contributor, and only a rewrite of the history takes it away again.
   attribution:
@@ -161,8 +214,9 @@ jobs:
         run: echo "$ARCH=$DIGEST" >> "$GITHUB_OUTPUT"
 
   # Kargo promotes the tag 0.0.<run_number>, because it can sort it.
+  # Its results are named here: without that GitHub leaves it out too when the parts were left out.
   publish:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.test.result == 'success' && needs.image.result == 'success' }}
     needs: [test, image]
     runs-on: ubuntu-24.04
     timeout-minutes: 10

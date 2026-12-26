@@ -14,7 +14,11 @@ test('all parts together are all test files, and no file is in two parts', () =>
 test('the checks on GitHub run each part, and "test" needs all of them', () => {
   const ci = readFileSync(join(root, '.github/workflows/ci.yml'), 'utf8'), parts = /part: \[([\d, ]+)\]/.exec(ci)![1]!.split(',').map(Number), of = Number(/--part=\$\{\{ matrix\.part \}\}\/(\d+)/.exec(ci)![1])
   assert.deepEqual(parts, Array.from({ length: of }, (_, i) => i + 1))
-  assert.match(ci, /\n {2}test:\n(?: {4}.*\n)*? {4}needs: \[code, parts\]\n {4}if: always\(\)/)
+  assert.match(ci, /\n {2}test:\n(?: {4}.*\n)*? {4}needs: \[tested, code, parts\]\n {4}if: always\(\)/)
+  // the parts are left out only when the same code was tested before, and only then "test" is green without them
+  assert.match(ci, /\n {4}needs: tested\n {4}if: \$\{\{ !cancelled\(\) && needs\.tested\.outputs\.same != 'true' \}\}\n/); assert(ci.includes('test "$CODE" = success && { test "$PARTS" = success || { test "$PARTS" = skipped && test "$SAME" = true; }; }'))
+  assert.match(ci, /\n {2}tested:\n(?: {4}#.*\n)* {4}if: github\.event_name == 'push'\n/)
+  assert.match(ci, /\n {2}publish:\n {4}if: .*!cancelled\(\).*needs\.test\.result == 'success' && needs\.image\.result == 'success' \}\}\n/)
   assert.match(ci, /\n {2}publish:\n(?: {4}.*\n)*? {4}needs: \[test, image\]/)
 })
 test('a change finds the tests that import it, also through other files, and those that read it by name', () => {
