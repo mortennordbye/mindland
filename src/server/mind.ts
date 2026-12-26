@@ -520,7 +520,7 @@ export class Mind {
     const trap = present.map(l => /^(.+?) (?:is beside you|lies .*)\. .*(?:in it|into it)\b/.exec(l)?.[1]?.toLowerCase()).find(Boolean) // when he last looked into this one stands there already
     return lines.flatMap(l => {
       if (/(says|said): "/.test(l)) return [l]
-      if (trap && l.toLowerCase().includes(trap) && /^You .*\b(how it stands|looked)\b|, you looked into\b/.test(l)) return []
+      if (trap && l.toLowerCase().includes(trap) && (/^You .*\b(how it stands|looked)\b/.test(l) || /, you looked into\b/.test(l))) return []
       if (present.includes(l) || (/^You are ill\b/.test(l) && /\bYou are ill\b/.test(has)) || ((open.has(l) || body(l)) && this.#said(l))) return []
       if (open.has(l)) return [this.#bare(l)]
       if (l.startsWith('What you build (')) { // the part that has its line in present is not told again
