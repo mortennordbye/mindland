@@ -57,6 +57,8 @@ export function guardian(o: Parts): Angel {
       if (inDanger(world.state)) throw new Error('His life is in danger, so the night cannot go fast.')
       if (!o.night || o.night.speed) return
       written()
+      keep(dir, 'short-night') // the way back to this evening. Without it the night stays as it is
+      o.safe.second()
       note('The guardian angel made the night go fast. He does not know it')
       o.night.begin()
     },

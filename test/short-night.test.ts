@@ -1,6 +1,6 @@
 /** The night that the owner makes short: the same night as a normal one, only faster, and back to normal at once when something is wrong. */
 import assert from 'node:assert/strict'
-import { cpSync, mkdtempSync, readFileSync } from 'node:fs'
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
@@ -13,7 +13,7 @@ import { forLife, save } from '../src/server/keep.ts'
 import { Memory } from '../src/server/memory.ts'
 import { Mind, type Client } from '../src/server/mind.ts'
 import { Past } from '../src/server/past.ts'
-import { heal } from '../src/server/revisions.ts'
+import { heal, list, read, restore } from '../src/server/revisions.ts'
 import { ShortNight } from '../src/server/short-night.ts'
 import { aheadOf, type Clock } from '../src/server/time.ts'
 import { World } from '../src/server/world.ts'
@@ -157,6 +157,15 @@ test('it says why when it cannot be: awake, dead, in danger, or his body waits',
   const h = w.state.body.health; w.state.body.health = 5; assert.throws(() => angel.fast(), /in danger/); w.state.body.health = h
   w.state.died = { at: w.now(), why: 'cold' } as State['died']; assert.throws(() => angel.fast(), /He is dead\./); w.state.died = null
   angel.normal(); assert.equal(clock.speed, undefined); assert.equal(journal.steps.length, was, 'nothing in the log')
+})
+
+test('a copy of him comes before each short night, and brings the evening back. Without a copy the night stays normal', async t => {
+  const dir = evening(t), at = { now: EVENING }, clock = new ShortNight(dir, outside(4000, at)), l = life(t, dir, clock, dreams()), kept = () => list(dir).filter(e => e.why === 'short-night'), broken = join(dir, 'broken.json'), was = l.journal.steps.length
+  l.w.sleep(); writeFileSync(broken, '{'); assert.throws(() => l.angel.fast(), /broken/); assert.equal(clock.speed, undefined); assert.equal(kept().length, 0); assert.equal(l.journal.steps.length, was, 'nothing in the log'); rmSync(broken)
+  l.angel.fast(); assert(clock.speed, 'it is on, also while he dreams'); l.angel.fast(); assert.equal(kept().length, 1, 'one for each night, not for each press')
+  const then = JSON.parse(read(dir, kept()[0]!.name).files['world.json']!) as State; assert.equal(then.activity.kind, 'sleep'); assert.equal(then.body.at, EVENING)
+  await until(() => clock.now() > EVENING + HOUR); l.angel.normal(); l.w.stop(); assert(aheadOf(dir) > HOUR)
+  restore(dir, kept()[0]!.name, at.now); assert.equal(aheadOf(dir), 0); assert.equal((JSON.parse(readFileSync(join(dir, 'world.json'), 'utf8')) as State).body.at, EVENING); assert.equal(heal(dir, at.now), undefined)
 })
 
 test('a crash at any moment: the file of the clock is never behind his world, and the next start is at normal speed', async t => {
