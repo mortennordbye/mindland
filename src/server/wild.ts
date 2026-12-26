@@ -45,7 +45,7 @@ export class Wild {
   #w: Host
   #fun: (name: string, much: number) => void
   #stir: () => void
-  #food: () => string | undefined
+  #food: (name?: string) => string | undefined
   #timer: (() => void) | undefined
   #scare: (() => void) | undefined
   #looked: number
@@ -53,7 +53,7 @@ export class Wild {
   readonly beasts: Beasts
 
   /** fun: something is new to him. stir: it ends a rest. food: takes one piece of what he has to eat, and says what it was. */
-  constructor(world: Host, fun: (name: string, much: number) => void, stir: () => void, food: () => string | undefined) {
+  constructor(world: Host, fun: (name: string, much: number) => void, stir: () => void, food: (name?: string) => string | undefined) {
     this.#w = world
     this.#food = food
     this.#fun = fun
@@ -377,10 +377,10 @@ export class Wild {
   }
 
   /** A piece of food from his paw, from what he has with him, or from what grows within reach. */
-  #piece(): Item | null {
+  #piece(name?: string): Item | null {
     const s = this.#s, held = this.#w.held()
-    if (held && isFruit(held.id)) return s.items.find(i => i.id === held.id) ?? null
-    const what = this.#food()
+    if (held && isFruit(held.id) && (!name || (s.items.find(i => i.id === held.id)?.what ?? 'fruit') === name)) return s.items.find(i => i.id === held.id) ?? null
+    const what = this.#food(name)
     if (!what) return null
     let n = 1
     while (s.items.some(o => o.id === `fruit${n}`)) n++
@@ -388,15 +388,16 @@ export class Wild {
     return s.items.at(-1)!
   }
 
-  offer(animal: string, reach: number): string {
-    const other = this.beasts.offer(animal, () => this.#piece())
+  /** what: the food that he names. Without it he gives the first that he has. */
+  offer(animal: string, reach: number, what?: string): string {
+    const other = this.beasts.offer(animal, () => this.#piece(what))
     if (other) return other
     const s = this.#s, d = this.#d, now = this.#w.now(), found = this.find(animal)
     if (!found) return this.missing(animal) ?? `There is no "${animal}" here.`
     const hog = found.name === hogName(d), fish = found.name === 'the fish', water = fish ? waterNear(s.x, s.z, reach) : null, away = Math.hypot(found.at[0] - s.x, found.at[1] - s.z)
     if (fish && !water) return 'There is no water within reach.'
     if (!fish && away > (hog ? 5 : 9)) return `${big(found.name)} is too far away.`
-    const fruit = this.#piece()
+    const fruit = this.#piece(what)
     if (!fruit) return 'You have no food, and there is none within reach.'
     if (s.holding === fruit.id) s.holding = null
     const a = Math.atan2(found.at[0] - s.x, found.at[1] - s.z), l = Math.min(0.6, away / 2), p: Pt = [s.x + Math.sin(a) * l, s.z + Math.cos(a) * l]

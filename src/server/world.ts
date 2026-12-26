@@ -74,6 +74,8 @@ import { freshHabits } from '../shared/habits.ts'
 import { HabitKeeper, onward } from './habits.ts'
 import { Wild } from './wild.ts'
 import { mustBeReady, noLand, VERSION } from './upgrade.ts'
+import { hangsOn } from '../shared/store.ts'
+import { HUNG } from './trying.ts'
 import { distanceTo, homeAt, homesOf, placesOf, roofed, walkable, type Built } from '../shared/made.ts'
 import { plainOf, STUFF, stuff, stuffIn } from '../shared/craft.ts'
 import { ends, freshBody, spared } from '../shared/body.ts'
@@ -157,6 +159,7 @@ const HOME_WORDS = /^((?!bird)\w+ ){0,2}(home|house|hut|shelter|cabin|den|roof|l
 const GONE_SOON = 5 * HOUR // when his belly is empty again so soon after a meal, he feels that the meal was small
 const KNOWS_AFTER = 4 * HOUR // so long after a new food he knows that it did not harm him
 const CHILLED = 12 // of his warmth: this wakes him
+const UNEASY = 25 // so much fear keeps him awake
 const SHIVERS = 35, WARMS = 1 // so cold that he cannot sit still, and how much warmer he must get to stay
 const WET = 0.4, SOAKED = 0.6 // of his fur: he feels that he is wet, and rain that falls on him wakes him
 /** What the weather did to him in his sleep. It stands in what happened, so the state needs no field for it. */
@@ -218,6 +221,7 @@ export class World extends EventEmitter {
   #timer: (() => void) | undefined
   #waiting: (() => void) | undefined
   #byItself = ''
+  #dozed = false // he fell asleep in a rest, and hears it when he wakes
   #pulse: (() => void) | undefined
   #dir: string
   #diary!: Diary
@@ -254,7 +258,7 @@ export class World extends EventEmitter {
     const body: Body = this.#body = {
       get state() { return w.state }, now: () => w.now(), changed: e => w.changed(e), heavy: () => w.making.heavy(), blocked: (x, z) => walkable(w.state.built).blocked(x, z), face: p => w.#face(p),
       start: a => { w.state.activity = a; w.#arm(); w.changed() }, proud: n => w.#proud(n), touch: n => w.#touch(n), enjoy: (n, m, id) => w.#enjoy(n, m, id),
-      get grown() { return w.grown },
+      get grown() { return w.grown }, get wild() { return w.wild },
     }
     this.grown = this.#grow() // before his files are read: they can name new kinds
     this.making = new Making(body, dir)
@@ -281,7 +285,7 @@ export class World extends EventEmitter {
     this.#arm()
     this.#beat()
     this.#scout()
-    this.wild = new Wild(this, (name, much) => this.#enjoy(name, much), () => this.#stir(), () => this.making.tries.takeFood())
+    this.wild = new Wild(this, (name, much) => this.#enjoy(name, much), () => this.#stir(), name => this.making.tries.takeFood(name))
   }
   /** His files are others now, because he came back from death. So all that is held here is read again, as at a start. */
   again() {
@@ -460,6 +464,7 @@ export class World extends EventEmitter {
       this.#byItself = 'You shivered, and you could not sit still any longer.'
       this.#arm()
     }
+    if (a.kind === 'rest' && free && this.state.activity === a && this.#dozes(a, at)) { this.#dozed = true; this.sleep() }
     if (a.kind === 'sleep' && free && b.wet > WET) this.#rainsOn(a, before.wet, b.wet, at)
     if (!was !== !this.state.body.sick) { this.#touch(was ? 8 : -15); this.changed(was ? 'Was well again' : 'Became ill') }
     this.#wellAfter(now)
@@ -468,6 +473,12 @@ export class World extends EventEmitter {
     this.#needed()
     this.#hungers()
     this.grown.pulse(this.state, this.now())
+  }
+  /** With "sense": he lies in his bed in the dark for a long time, nothing hurts him or keeps him awake, and his body can sleep: then he falls asleep. A rest of an hour or less is on purpose, and he stays awake in it. Within an hour of a voice he listens, and stays awake too. */
+  #dozes(a: { start: number; until: number; deep?: true; on?: string }, now: number): boolean {
+    const s = this.state, b = s.body, h = hourOf(now), awake = awakeHours(s, now)
+    if (!grows('sense') || a.deep || s.waits || s.died || !s.woke || a.until - a.start <= HOUR || now - a.start < HOUR / 2 || a.until - now < MINUTE || isLight(now, s) || !(h >= NIGHT || h < 5 || (h >= BEDTIME && awake >= TIRED * PER_SLEEP)) || awake < LIES_AWAKE || wideAwake(s, now) || now - (s.heard.at(-1) ?? -Infinity) < HOUR) return false
+    return !!restsOn(s, s, a.on) && stepOf(s) === 'well' && !b.sick && b.warm >= SHIVERS && b.fear < UNEASY && b.calm >= LOW && !this.grown.needs?.all.some(o => o.step >= 3) && roundAt(s, now, s).rain <= 0.05
   }
   /** With "sense": his hunger begins to hurt in a long rest, and it ends the rest. Only at that moment: who lies down again with the same pain can rest. */
   #hungers() {
@@ -764,6 +775,8 @@ export class World extends EventEmitter {
       const startled = this.#startled, hungry = this.#hungry
       this.#startled = this.#hungry = false
       const by = hungry ? 'hunger' : a.short && /^The (cold|rain|snow) woke you\./.exec(this.#byItself)?.[1]
+      if (this.#dozed) this.#byItself = `You fell asleep while you lay there. ${this.#byItself}`.trim()
+      this.#dozed = false
       this.changed(startled ? STARTLED : by ? `Woke up from the ${by}` : 'Woke up')
     } else if (a.kind === 'eat') {
       const s = this.state, b = s.body
@@ -900,7 +913,8 @@ export class World extends EventEmitter {
     const inTrap = (h: State['heaps'][number]) => !!this.grown.feels && s.built.some(b => b.id === h.in && b.what === 'fish trap') // a fish that swam into his trap he cannot know of
     if (((act === 'pick_up' || act === 'look_at') && !item && this.making.find(t)) || (act === 'eat' && what && !stuff(what).food)) return
     const from = what && !(act === 'eat' && what === 'fish') && this.making.tries.source(what, NEAR_BY), // a fish that swims he cannot eat
-      lies = what ? [...s.heaps.filter(h => h.has[what] && !inTrap(h)).map((h): Pt => [h.x, h.z]), ...(from ? [from] : [])].sort((a, b) => far(a) - far(b))[0] : undefined
+      hung = (h: State['heaps'][number]) => !!from && grows('sense') && act === 'gather' && !HUNG.test(name) && s.built.some(b => b.id === h.in && hangsOn(b)), // what hangs to dry stays there, so he means what grows near
+      lies = what ? [...s.heaps.filter(h => h.has[what] && !inTrap(h) && !hung(h)).map((h): Pt => [h.x, h.z]), ...(from ? [from] : [])].sort((a, b) => far(a) - far(b))[0] : undefined
     const at: Pt | undefined = wet ? waterOf(s) : item ? [item.x, item.z] : lies, d = at ? far(at) : Infinity
     if (!at || d >= NEAR_BY || d < 0.2) return
     const land = walkable(s.built), k = Math.min(0.5, d) / d, step: Pt = [at[0] + (s.x - at[0]) * k, at[1] + (s.z - at[1]) * k], to = wet || land.blocked(...step) ? at : step
@@ -1412,6 +1426,8 @@ export class World extends EventEmitter {
     this.changed(saidLine(speech))
     this.mine() // he stops and listens
     this.#stir()
+    const a = s.activity
+    if (this.#dozed && a.kind === 'sleep' && a.until > now) { a.short = this.#lost(a, now); a.until = now; this.#byItself = 'A voice woke you.'; this.#arm() } // he only lay down to rest
     this.#halt()
     this.emit('heard', speech)
     return now
