@@ -409,7 +409,7 @@ export class Trying {
     for (const h of this.heaps()) if (!hung.includes(h)) for (const [k, b] of Object.entries(what ? h.has : inside(h))) if (!what || k === what) return take(k, b.n, () => { this.#fromTrap(k, many!, h); this.#lifts(k, h); s.heaps = s.heaps.map(o => (o.id === h.id ? { ...o, has: less(o.has, k, many!) } : o)).filter(o => Object.keys(o.has).length) }, 0.2, b.old, b.wet, b.air)
     if (hung[0]) {
       const on = s.built.find(b => b.id === hung[0]!.in)!, k = what ?? Object.keys(hung[0].has)[0]!, n = hung[0].has[k]!.n
-      return `${big(some(n, k))} ${n > 1 ? 'hang' : 'hangs'} ${inOn(on, called(on), s.built)}, and ${n > 1 ? 'they stay' : 'it stays'} there. There ${what ? `${isAre(plainOf(k))} no other ${plainOf(k)}` : 'is nothing else'} within reach${what ? '' : ' that you can take'}.${what ? this.#nearest(what) : ''}`
+      return `${big(some(n, k))} ${n > 1 ? 'hang' : 'hangs'} ${inOn(on, called(on), s.built)}, and ${n > 1 ? 'they stay' : 'it stays'} there. ${n > 1 ? 'They come' : 'It comes'} down when you gather "${plainOf(k)} that hang there". There ${what ? `${isAre(plainOf(k))} no other ${plainOf(k)}` : 'is nothing else'} within reach${what ? '' : ' that you can take'}.${what ? this.#nearest(what) : ''}`
     }
     if (what) this.#b.grown?.feels?.sought(s, what)
     const why = what === 'fish' ? this.#noFish() : whyNone(s, now, what)
@@ -1423,9 +1423,9 @@ export class Trying {
     return { mix, used }
   }
   /** The place of a work of his that is not done or that is worn, by its name, so that he can walk to it first. Without a name the nearest one that is not done. undefined: he has none that he can mean, or it is too far away. */
-  workAt(name = ''): { x: number; z: number } | undefined {
+  workAt(name = ''): Built | undefined {
     const s = this.#s, open = (b: Built) => b.what !== 'mailbox' && !isOwn(b) && (b.left > 0 || (!!name && b.wear > 0.1)), b = name ? this.#thing(name, open, KNOWN) : s.built.filter(b => !b.held && open(b) && distanceTo(b, s.x, s.z) < KNOWN).sort((a, b) => distanceTo(a, s.x, s.z) - distanceTo(b, s.x, s.z))[0]
-    return b && { x: b.x, z: b.z }
+    return b
   }
 
   /** Goes on with work, or mends what the weather has worn. */

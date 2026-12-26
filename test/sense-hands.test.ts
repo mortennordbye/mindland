@@ -125,7 +125,7 @@ test('he goes on with other stuff that fits there, and hears what is still missi
   const w = world(t), end = () => { let says = ''; for (let i = 0; i < 9; i++) { settle(t, w); well(w); says = w.making.tries.goOn('rack'); if (w.state.activity.kind === 'idle') break } return says } // an animal can end his work before its time
   rack(w); holds(w, { pole: 2 }); assert.equal(w.making.tries.goOn('drying rack'), 'You went on with the drying rack. 2 poles went into it.'); assert.equal(legs(w), 3); assert.equal(end(), 'The drying rack is whole.')
   w.state.built = []; rack(w); well(w); holds(w, { stick: 1, rope: 1, basket: 1 }); assert.equal(w.making.tries.goOn('rack'), 'You went on with the drying rack. 1 stick went into it.'); assert.equal(end(), 'The drying rack is not done. A good part is missing: sticks or poles. You have no sticks or poles here.'); assert.equal(has(w, 'rope'), 1)
-  w.state.built = []; const b = rack(w, 9); assert.deepEqual(w.making.tries.workAt('the rack'), { x: b.x, z: b.z }); assert.deepEqual(w.making.tries.workAt(), { x: b.x, z: b.z }); assert.equal(w.making.tries.workAt('fish trap'), undefined)
+  w.state.built = []; const b = rack(w, 9); assert.equal(w.making.tries.workAt('the rack')?.id, b.id); assert.equal(w.making.tries.workAt()?.id, b.id); assert.equal(w.making.tries.workAt('fish trap'), undefined)
   w.state.built = [{ ...b, left: 0 }]; assert.equal(w.making.tries.workAt('rack'), undefined)
 })
 test('a look at his work says what is missing, and nothing says that a stick across it is', t => {
@@ -147,8 +147,8 @@ test('he hears where his trap is, and never that he laid the fish down there', t
 })
 test('what he hung up stays there until he says that he means it', t => {
   const w = world(t); home(w); holds(w, { herbs: 3 }); assert.match(tries(w, 'hang', ['herbs'], 'roof'), /hang from the sticks/); well(w)
-  assert.match(w.making.tries.gather('herbs'), /^3 bunches of herbs hang under the roof, and they stay there\. There are no other herbs within reach\./); assert.equal(has(w, 'herbs'), 0)
-  w.making.tries.gather('herbs from the roof'); settle(t, w); assert.equal(has(w, 'herbs'), 3)
+  assert.match(w.making.tries.gather('herbs'), /^3 bunches of herbs hang under the roof, and they stay there\. They come down when you gather "herbs that hang there"\. There are no other herbs within reach\./); assert.equal(has(w, 'herbs'), 0)
+  w.making.tries.gather('herbs that hang there'); settle(t, w); assert.equal(has(w, 'herbs'), 3)
 })
 
 test('his plain words for mending, keeping and carrying do what they say', t => {

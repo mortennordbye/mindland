@@ -881,8 +881,7 @@ export class World extends EventEmitter {
   /** With "sense": the work that he names and wants to go on with stands some way off, and he goes there first. undefined: he is there, it is far, or there is no such work. */
   #toWork(name: string): string | undefined {
     if (!grows('sense') || !name.trim()) return
-    const s = this.state, t = this.making.tries as { workAt?(name: string): Built | undefined }, n = name.trim().toLowerCase().replace(/^(the|my|your|an?) /, '')
-    const b = t.workAt ? t.workAt(name) : s.built.filter(b => b.left > 0 && !b.held && [b.name.toLowerCase(), b.what, calledWork(b)].includes(n)).sort((a, b) => distanceTo(a, s.x, s.z) - distanceTo(b, s.x, s.z))[0], d = b ? distanceTo(b, s.x, s.z) : 0
+    const s = this.state, b = this.making.tries.workAt(name.trim()), d = b ? distanceTo(b, s.x, s.z) : 0
     if (!b || b.held || d < 1 || d > WORK_NEAR) return
     const to = this.making.stand(b), way = findPath([s.x, s.z], to, walkable(s.built)), [x, z] = way.at(-1)!
     if (pathLength(way) > 2 * WORK_NEAR || distanceTo(b, x, z) > REACH) return

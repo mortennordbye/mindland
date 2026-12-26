@@ -16,6 +16,7 @@ import { lastWords } from '../src/server/talk.ts'
 import { kept, markEnds, openStep, Wishes, type Wish } from '../src/server/wishes.ts'
 import { World } from '../src/server/world.ts'
 import { DAY, HOUR, until } from '../src/shared/clock.ts'
+import { fill, form } from '../src/shared/craft.ts'
 import { setGrow } from '../src/shared/grow.ts'
 import { Virtual } from '../tools/virtual.ts'
 
@@ -166,9 +167,19 @@ test('after an illness the block and the step say the same, and while he is ill 
 test('he goes on with a work that he names some steps away, and walks there in the same act', async t => {
   setGrow(['drive', 'needs', 'pace', 'sense']); t.after(() => setGrow([]))
   const clock = new Virtual(START), dir = mkdtempSync(join(tmpdir(), 'ai-sense-')), world = new World(dir, clock.now, clock), s = world.state, journal = new Journal(dir); t.after(() => world.stop())
-  const [x, z] = spot(12, 1, 2.2); Object.assign(s, { x, z, built: [], items: [], heaps: [], woke: clock.now(), events: [], carry: { stick: { n: 12, old: 0, wet: 0 }, vine: { n: 6, old: 0, wet: 0 } } }); Object.assign(s.body, { food: 80, water: 80, warm: 80 })
-  const rack = thing(world, 'drying rack', { x: x + 6, z, turn: 0 }, {}, 0.5), mind = new Mind({ world, client: { messages: { create: async () => ({ content: [call('go_on', { in_your_head: 'The rack.', thing: 'drying rack' })], stop_reason: 'tool_use', usage }) as unknown as Anthropic.Message } }, purse: new Purse(dir, 1, clock.now), memory: new Memory(dir), journal, see: async () => Buffer.from('x'), model: DAYS, gap: 0, long: false })
+  const [x, z] = spot(12, 1, 2.2); Object.assign(s, { x, z, built: [], items: [], heaps: [], woke: clock.now(), events: [], carry: { stick: { n: 4, old: 0, wet: 0 } } }); Object.assign(s.body, { food: 80, water: 80, warm: 80 })
+  const half = { mix: fill(form('drying rack'), { stick: 3, grass: 4 }).mix, left: form('drying rack').hours * 0.5 }, rack = thing(world, 'drying rack', { x: x + 6, z, turn: 0 }, half), mind = new Mind({ world, client: { messages: { create: async () => ({ content: [call('go_on', { in_your_head: 'The rack.', thing: 'drying rack', hours: 4 })], stop_reason: 'tool_use', usage }) as unknown as Anthropic.Message } }, purse: new Purse(dir, 1, clock.now), memory: new Memory(dir), journal, see: async () => Buffer.from('x'), model: DAYS, gap: 0, long: false })
   const thought = mind.think(); await clock.run(clock.now() + 5 * HOUR); await thought
-  assert.match(journal.steps.findLast(j => j.kind === 'thought')!.did![0]!.result!, /^You walked to the drying rack\. (?!There is no)/); assert(Math.hypot(world.state.x - rack.x, world.state.z - rack.z) < 2)
+  assert.match(journal.steps.findLast(j => j.kind === 'thought')!.did![0]!.result!, /^You walked to the drying rack\. You went on with the drying rack\./); assert(Math.hypot(world.state.x - rack.x, world.state.z - rack.z) < 2)
+  assert.equal(world.state.built.find(b => b.id === rack.id)!.left, 0, 'one act, and it is whole')
   assert.match(toolsFor(world).find(o => o.name === 'go_on')!.description!, /^Go on with work near you .* you walk there first/)
+})
+test('the new facts about fire stand in the system text, the same in each thought', async t => {
+  const a = life(t); await a.think(); await a.think(); const text = (r: Anthropic.MessageCreateParams) => JSON.stringify(r.system); assert.match(text(a.sent[0]!), /A fire warms, dries wet fur and gives light\./); assert.equal(text(a.sent[0]!), text(a.sent[1]!))
+})
+test('a full moment: hunger, a trap, food at home and a half rack, and each stands there once', async t => {
+  const a = life(t), w = a.l.world, s = w.state; shelter(w); thing(w, 'drying rack', { x: s.x + 3, z: s.z, turn: 0 }, {}, 0.5); thing(w, 'fish trap', { x: s.x + 16, z: s.z + 4, turn: 0 }); w.changed('Built the fish trap'); heap(w, { nuts: 4 })
+  s.carry = { stick: { n: 8, old: 0, wet: 0 } }; Object.assign(s.body, { food: 22, water: 40 }); await a.l.mind.think()
+  const x = textOf(a.sent[0]!), now = x.slice(x.indexOf('Now:')); for (const part of ['eight sticks', 'hungry', 'Your shelter is', 'fish trap', 'drying rack', 'half done']) assert.equal(count(now, part), 1, `${part}\n${now}`)
+  assert.doesNotMatch(now, /8 sticks|Around you: |What stands here: |are thirsty, and/)
 })

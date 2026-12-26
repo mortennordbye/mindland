@@ -18,7 +18,7 @@ import { KNOWS } from './death.ts'
 import { aside, faultIn, faults } from './faults.ts'
 import { lately } from './diary.ts'
 import { Inner } from './inner.ts'
-import { KNOWS_MAKING, KNOWS_TONGUE } from './knows.ts'
+import { KNOWS_MAKING, KNOWS_TONGUE, knowsNow } from './knows.ts'
 import type { Journal, Step } from './journal.ts'
 import { presentOf } from './present.ts'
 import { howFar } from './sights.ts'
@@ -266,7 +266,7 @@ export class Mind {
     world.on('heard', (s: Speech) => { if (s.name) memory.people.hear(s.name, s.at) })
     world.on('change', () => { if (world.state.activity.kind === 'sleep') void this.dream() })
     this.#sort()
-    this.#file = new TalkFile(memory.dir, [o.model, ALL_TOOLS, FACTS])
+    this.#file = new TalkFile(memory.dir, [o.model, ALL_TOOLS, grows('sense') ? knowsNow(FACTS) + EACH_BEGINS : FACTS])
     this.#resume()
     const held = this.#file.held() // the program ended while words were left out. Nobody knows if they were the reason
     if (!held) return
@@ -283,7 +283,7 @@ export class Mind {
     this.#mist.told = this.#lines.has(MIST) // he still thinks so
   }
 
-  get system() { const { name } = this.#o.world.state; return `${name ? `Your name is ${name}. ` : ''}You can do whatever you want.${FACTS}${grows('learns') ? KNOWS_TONGUE : ''}${grows('pace') ? IN_A_ROW : ''}${grows('sense') ? EACH_BEGINS : ''}` }
+  get system() { const { name } = this.#o.world.state; return `${name ? `Your name is ${name}. ` : ''}You can do whatever you want.${knowsNow(FACTS)}${grows('learns') ? KNOWS_TONGUE : ''}${grows('pace') ? IN_A_ROW : ''}${grows('sense') ? EACH_BEGINS : ''}` }
 
   /** After a sleep his day is sorted, also when the program was off in the night. The log keeps what became of each moment. */
   #sort() {
@@ -484,7 +484,16 @@ export class Mind {
     return lines.flatMap(l => {
       if (/(says|said): "/.test(l)) return [l]
       if (present.includes(l) || (/^You are ill\b/.test(l) && /\bYou are ill\b/.test(has)) || ((open.has(l) || body(l)) && this.#said(l))) return []
-      if (l.startsWith('What stands here: ')) return [l.replace(/([^:;(]+) \(([^()]*), ([^(),]*(?:done|begun))\)/g, (all, name: string, at: string, how: string) => (has.includes(how) && has.includes(name.trim()) ? `${name} (${at})` : all))]
+      if (l.startsWith('Around you: ')) { // a place that the present names is there already, and with where it is
+        const all = l.slice(12, -1).split('; '), name = (p: string) => p.replace(/ \([^()]*\)$/, '').toLowerCase(), left = all.filter(p => all.filter(o => name(o) === name(p)).length > 1 || ![' ', '.', ','].some(c => has.toLowerCase().includes(`your ${name(p)}${c}`)))
+        return left.some(p => p !== 'and more that you made') ? [`Around you: ${left.join('; ')}.`] : []
+      }
+      const need = /^You are (?:very )?(hungry|thirsty|cold|tired), and (?=the|it|your)(.)(.*)$/.exec(l)
+      if (need && has.includes(need[1]!)) return [`${need[2]!.toUpperCase()}${need[3]}`]
+      if (l.startsWith('What stands here: ')) {
+        const left = l.slice(17, -1).split('; ').filter(p => { const [, name, how] = /^([^"(]+) \([^()]*, ([^(),]*(?:done|begun))\)$/.exec(p) ?? []; return !name || !has.includes(name) || !has.includes(how!) })
+        return left.length ? [`What stands here: ${left.join('; ')}.`] : []
+      }
       if (!paws) return [l]
       if (/^In your paws( and your basket)?: /.test(l)) return l.endsWith(FULL) && !has.includes(FULL) ? [FULL] : []
       return [/^It is /.test(l) ? l.replace(/ You hold (?:nothing|the [^.]+)\./, '') : l]
