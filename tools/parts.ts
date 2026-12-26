@@ -17,7 +17,7 @@ export function partOf(files: readonly string[], part: string): string[] {
 
 /** Who reads folders of the code by what is in them, and not by the name of a file: a change in one of these reaches it. test/parts.test.ts fails when somebody does that and is not here. Empty: it names such a folder, but no change in there can change what it says. */
 export const READS: Record<string, readonly string[]> = {
-  'test/care.test.ts': ['src/server/'], 'test/docs.test.ts': ['src/', 'tools/', 'docs/'], 'test/howmade.test.ts': ['src/server/', 'src/shared/'], 'test/parts.test.ts': ['test/', 'tools/'],
+  'test/care.test.ts': ['src/server/'], 'test/docs.test.ts': ['src/', 'tools/', 'docs/'], 'test/failing.test.ts': ['src/'], 'test/howmade.test.ts': ['src/server/', 'src/shared/'], 'test/parts.test.ts': ['test/', 'tools/'],
   'test/texts.ts': ['src/server/', 'src/shared/'], 'tools/saves.ts': ['src/server/', 'test/saves/'],
   'test/felling.test.ts': ['src/web/admin.ts', 'src/web/hand.ts'], // it puts these names together
   'test/revisions.test.ts': [], 'test/walls.test.ts': [], 'tools/golden.ts': [], 'tools/old-life.ts': [], // files by their names, only which paths there are, or the folder of an old program
