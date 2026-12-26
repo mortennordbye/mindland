@@ -19,8 +19,8 @@ const OPEN: Partial<Record<Built['what'], { until?: number; first?: string; is: 
 }
 /** "The drying rack is only half done. There is no stick across it, and the herbs fall through. " Empty for a thing that is done, and for one that keeps nothing. */
 export function halfDone(b: Built, have: Have): string {
-  const o = b.left > 0 ? OPEN[b.what] : undefined, far = farOf(b), kinds = Object.keys(have), [go, ...way] = o?.go.split(' ') ?? []
-  return o ? `The ${called(b)} is ${/^(half|less)/.test(far) ? 'only ' : ''}${far}. ${1 - b.left / b.work <= (o.until ?? 0) ? o.first : o.is}, and ${goodsOf(have)} ${go}${kinds.length > 1 || have[kinds[0]!] !== 1 ? '' : 's'} ${way.join(' ')}. ` : ''
+  const o = b.left > 0 ? OPEN[b.what] : undefined, bare = grows('sense') && b.what === 'drying rack' && (b.mix.legs?.has ?? 0) < form('drying rack').roles.legs!.need - 1e-6 ? 'Some of its sticks are not there yet' : '', far = farOf(b), kinds = Object.keys(have), [go, ...way] = o?.go.split(' ') ?? []
+  return o ? `The ${called(b)} is ${/^(half|less)/.test(far) ? 'only ' : ''}${far}. ${bare || (1 - b.left / b.work <= (o.until ?? 0) ? o.first : o.is)}, and ${goodsOf(have)} ${go}${kinds.length > 1 || have[kinds[0]!] !== 1 ? '' : 's'} ${way.join(' ')}. ` : ''
 }
 
 const MOST_STOOD = 12, LATELY = 10 * DAY, SAME_SPOT = 1.5 // so many old spots he remembers, for so long, and so near it is the same spot
@@ -56,7 +56,7 @@ function haveAt(s: State, b: { x: number; z: number }): Have {
   return out
 }
 /** What still goes into it, and what of that he does not have. b: the same work, when it is begun. */
-export function wants(what: FormName, have: Have, b?: Built): string {
+export function wants(what: FormName, have: Have, b?: Pick<Built, 'mix'>): string {
   const f = form(what), mix = b?.mix ?? {}, open = Object.entries(f.roles).filter(([k, r]) => !r.may && !r.stays && (mix[k]?.has ?? 0) < r.need - 1e-6)
   if (!open.length) return 'All that it takes is in it, and only the work is not done.'
   const now = fill(f, have, mix).mix, words = (k: string) => takes(what, k), least = Math.min(...open.map(([k, r]) => (mix[k]?.has ?? 0) / r.need))
