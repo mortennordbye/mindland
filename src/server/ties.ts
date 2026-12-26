@@ -18,9 +18,11 @@ import { rainAt, wind } from '../shared/seasons.ts'
 import { knownPlaces, knownWater } from '../shared/seen.ts'
 import { isSpeech } from '../shared/speech.ts'
 import { poseAt, SPEED, type State } from '../shared/state.ts'
-import { changeSays, compared, credited, DRANK, FACTS_AGAIN, FED, FIRE_NEAR, foundIn, goneSays, HELPS, isPlace, KEPT, keyOf, LEAST_WORTH, MADE, MOST_CREDIT, MOST_RUNS, MOST_TIES, NAMED, NEAR, nightSays, OFTEN, oneLine, RAINS, runFacts, seenNow, SELDOM, SHELTERS, tieId, TOLD_AGAIN, TOLD_PRESSED, unsureOf, unsureSays, WALKED, worthNow, type From, type Gave, type Move, type Run, type Tended, type Tie, type TiesFile } from '../shared/ties.ts'
+import { changeSays, compared, credited, DRANK, FACTS_AGAIN, FED, FIRE_NEAR, foundIn, goneSays, HELPS, isPlace, KEPT, keyOf, LEAST_WORTH, MADE, MOST_CREDIT, MOST_RUNS, MOST_TIES, NAMED, NEAR, nightSays, OFTEN, oneLine, RAINS, runFacts, seenNow, SELDOM, SHELTERS, tieId, trapCalled, TOLD_AGAIN, TOLD_PRESSED, unsureOf, unsureSays, WALKED, worthNow, type From, type Gave, type Move, type Run, type Tended, type Tie, type TiesFile } from '../shared/ties.ts'
 import { isHis } from '../shared/visible.ts'
 import type { KeptHabits } from '../shared/habits.ts'
+import { grows } from '../shared/grow.ts'
+import { isTrap as isTrapNow } from './belly.ts'
 import { called } from './begun.ts'
 import { load, saveLater, waits } from './keep.ts'
 import { setBack } from './pause.ts'
@@ -337,7 +339,7 @@ export class Ties {
   says(s: State, now: number, worst?: Worst): string | undefined {
     this.#says = undefined
     if (s.activity.kind === 'sleep' || s.died) return
-    const p = poseAt(s, now), all = this.#f.all.filter(t => worthNow(t, now) >= LEAST_WORTH && !isPlace(t.id)), many = (t: Tie) => this.#many(t)
+    const p = poseAt(s, now), all = this.#f.all.filter(t => worthNow(t, now) >= LEAST_WORTH && !isPlace(t.id)), many = (t: Tie) => this.#many(t, s)
     const gone = all.find(t => !/^b:/.test(t.look) && far(t, p) < GONE_NEAR && keyOf(s, t.id, now) === undefined)
     if (gone) { this.#says = () => this.ended(gone.id); return goneSays(gone, many(gone)) }
     const pressed = !!worst && worst.step >= 2, critical = worst?.step === 4, pulse = worst ? `${worst.key} ${worst.pulse}` : '', helps = (t: Tie) => pressed && HELPS[worst.key].some(g => t.gave[g])
@@ -356,12 +358,15 @@ export class Ties {
     return unsureSays(it, s, now, many(it))
   }
   told(): void { const all = [...this.#looks, ...(this.#says ? [this.#says] : [])]; this.#looks = []; this.#sees = new Set(); this.#says = undefined; for (const f of all) f() }
-  /** Has he more than one that he calls so, as far as he knows? */
-  #many(t: Tie) { return this.#f.all.some(o => o.id !== t.id && o.name === t.name && !isPlace(o.id)) }
+  /** Has he more than one that he calls so, as far as he knows? With "sense" his traps have words that tell them apart. */
+  #many(t: Tie, s: State): boolean | string {
+    const trap = grows('sense') && s.built.find(b => b.id === t.id && isTrapNow(b))
+    return trap ? trapCalled(s, trap) : this.#f.all.some(o => o.id !== t.id && o.name === t.name && !isPlace(o.id))
+  }
 
   /** The facts about his way with one thing, for a quiet evening. It keeps nothing: asked() does, when it has reached him. */
   asks(s: State, now: number): { id: string; says: string } | undefined {
-    const it = this.#f.all.filter(t => worthNow(t, now) >= LEAST_WORTH && now - (t.asked ?? -Infinity) >= FACTS_AGAIN).map(t => ({ t, all: runFacts(t, s, now, this.#many(t)) })).filter(o => o.all.length).sort((a, b) => Number(!!b.t.before) - Number(!!a.t.before) || b.t.runs.length - a.t.runs.length || worthNow(b.t, now) - worthNow(a.t, now))[0]
+    const it = this.#f.all.filter(t => worthNow(t, now) >= LEAST_WORTH && now - (t.asked ?? -Infinity) >= FACTS_AGAIN).map(t => ({ t, all: runFacts(t, s, now, this.#many(t, s)) })).filter(o => o.all.length).sort((a, b) => Number(!!b.t.before) - Number(!!a.t.before) || b.t.runs.length - a.t.runs.length || worthNow(b.t, now) - worthNow(a.t, now))[0]
     return it && { id: it.t.id, says: oneLine(it.all) }
   }
   asked(id: string, now: number): void {
@@ -371,9 +376,9 @@ export class Ties {
     this.#put({ ...(over ? { ...rest, runs: t.runs.filter(r => r.at >= before.at) } : t), asked: now }) // a change is told once, and then it is his way
   }
   /** The same facts of all his ties, for a bored day. */
-  facts(s: State, now: number): string[] { return this.#worthy(now).map(t => oneLine(runFacts(t, s, now, this.#many(t)))).filter(Boolean) }
+  facts(s: State, now: number): string[] { return this.#worthy(now).map(t => oneLine(runFacts(t, s, now, this.#many(t, s)))).filter(Boolean) }
   /** One line for each tie, for the dream, the most worth first: what it gave, when he last looked, how often he went. */
-  forNight(_s: State, now: number): string[] { return this.#worthy(now).map(t => nightSays(t, now, this.#many(t))) }
+  forNight(s: State, now: number): string[] { return this.#worthy(now).map(t => nightSays(t, now, this.#many(t, s))) }
   #worthy(now: number) { return this.#f.all.filter(t => worthNow(t, now) >= LEAST_WORTH).sort((a, b) => worthNow(b, now) - worthNow(a, now)) }
 
   // ---- the usual way, for usual.ts

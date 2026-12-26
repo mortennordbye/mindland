@@ -68,13 +68,15 @@ export const COMFORT = 8
 /** Who sits or lies awake on his bed has a smaller part of him on it than who sleeps in it. */
 export const SITS = 0.5
 
+/** How wet his fur is after h hours with this round him. */
+export function wetAfter(wet: number, r: Pick<Round, 'rain' | 'shed' | 'fire' | 'roof'>, h: number): number { const rain = r.rain * (1 - (r.shed ?? 0)); return Math.min(1, Math.max(0, wet + h * (rain > 0.05 ? 3.5 * rain : r.fire > 0.2 ? -2.5 : r.roof > 0.5 ? -0.7 : -0.45))) }
 /** One small step of his body: h hours. */
 export function step(b: Body, r: Round, h: number, t: number): void {
   const add = (k: 'food' | 'water' | 'warm' | 'health', much: number) => { b[k] = Math.min(100, Math.max(k === 'health' ? HEALTH_ENDS : 0, b[k] + much)) }
-  const use = r.asleep ? ASLEEP : 1, rain = r.rain * (1 - (r.shed ?? 0))
+  const use = r.asleep ? ASLEEP : 1
   add('food', (-100 / FOOD_LASTS) * use * h * (b.warm < 30 ? 1.25 : 1)) // the cold eats too
   add('water', (-100 / WATER_LASTS) * use * h)
-  b.wet = Math.min(1, Math.max(0, b.wet + h * (rain > 0.05 ? 3.5 * rain : r.fire > 0.2 ? -2.5 : r.roof > 0.5 ? -0.7 : -0.45)))
+  b.wet = wetAfter(b.wet, r, h)
   add('warm', h * Math.min(35, Math.max(-22, (felt(r) - COMFORT) * (felt(r) > COMFORT ? 3 : 1.7) - (r.fire > 0.3 ? 5 : 14) * b.wet)))
   // Long cold, or fur that stays wet in the cold, makes him ill.
   b.chill = Math.min(1, Math.max(0, b.chill + h * (b.warm < 15 ? 0.14 : b.warm < 35 && b.wet > 0.5 ? 0.06 : -0.08)))
