@@ -211,7 +211,7 @@ test('to add wood to the fire, to feed it and to put more on it is the same as w
     assert.equal(has(w, 'fish') + has(w, 'woven blanket'), 2, name)
   }
   const bird = (sense: boolean) => { setGrow(growsIn(GROW + (sense ? ',sense' : ''))); w.state.fires = []; well(w); fire(w); holds(w, { berries: 3, stick: 4 }); return [tries(w, 'feed', ['berries'], 'bird'), has(w, 'berries'), has(w, 'stick')] }
-  assert.deepEqual(bird(true), bird(false), 'to feed an animal is as before')
+  assert.deepEqual(bird(true), ['You left small bits of food on the grass for the birds.', 2, 4], 'the bird gets it, and not the fire')
 })
 test('what he named beside the sticks and the grass is no wood for the fire', t => {
   const w = world(t)

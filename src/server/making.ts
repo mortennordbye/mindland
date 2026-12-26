@@ -25,6 +25,7 @@ export type Body = {
   proud(much: number): void; touch(much: number): void
   /** id: the thing or the place itself, when its name can be the name of another one too. */
   enjoy(name: string, much: number, id?: string): void
+  readonly wild?: { find(animal: string): unknown; missing(animal: string): string | null; offer(animal: string, reach: number, what?: string): string } // the animals near him
   readonly grown?: Grown // what the flags of "grow" add: see grown.ts
 }
 const REACH = 1.3
