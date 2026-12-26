@@ -117,14 +117,14 @@ export const aboutNeed = (text: string, key: NeedKey): boolean => [...BODY, ...M
 
 /** Why a step cannot be done now: "It is spring, and no nuts hang on the trees yet." It is no part of the saved plan, because it follows from the season. */
 const WAITS = new WeakMap<PlanStep, string>()
-/** Looks at each step that is not over. why: what makes this step wait, or nothing. */
-export function markWaits(w: Wish | undefined, why: (text: string) => string | undefined): void { for (const s of w?.plan ?? []) { const t = s.done || s.gone ? undefined : why(s.text); if (t) WAITS.set(s, t); else WAITS.delete(s) } }
+/** Looks at each step that is not over. why: what makes this step wait, or nothing. "Carry them home" waits with the step before it. */
+export function markWaits(w: Wish | undefined, why: (text: string) => string | undefined): void { let before: string | undefined; for (const s of w?.plan ?? []) { if (s.done || s.gone) { WAITS.delete(s); continue } const t = why(s.text) ?? (before && /\b(?:them|it|these|those)\b/i.test(s.text) ? before : undefined); before = t; if (t) WAITS.set(s, t); else WAITS.delete(s) } }
 /** The step that he can go on with: the first that is not over and does not wait. When all of them wait, the first of these. */
 export const openStep = (w?: Wish): PlanStep | undefined => { const open = w?.plan?.filter(s => !s.done && !s.gone) ?? []; return open.find(s => !WAITS.has(s)) ?? open[0] }
 /** What comes next in his plan, as he hears it. none: what he hears when no step is left. */
 export function sayNext(w: Wish, none: string): string {
   const next = openStep(w), waits = next && WAITS.get(next)
-  return !next ? none : waits ? `What is left of your plan waits. ${waits}` : `The first step that ${w.plan!.find(s => !s.done && !s.gone) === next ? 'is not done' : 'you can do now'}: ${next.text}`
+  return !next ? none : waits ? `What is left of your plan waits. ${waits}` : `The first step that ${w.plan!.find(s => !s.done && !s.gone) === next ? 'is not done' : 'does not wait'}: ${next.text}`
 }
 
 /** What he does for this wish now: the wish and the open step of its plan. "Find roots to eat" is about his hunger, also in a plan for a house. */

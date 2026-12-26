@@ -40,7 +40,7 @@ test('it shows his newest words, his wishes, or the plan that he works on', () =
   assert.deepEqual(Object.keys(m).sort(), ['at', 'clock', 'day', 'feeling', 'next', 'plan', 'thought', 'wants'], 'no cost, no model, no numbers of his mood')
   w.plan(fish, [{ text: 'Gather reeds', done: true }, { text: 'Weave a cage' }])
   const p = onMind(j, w, T0)!
-  assert.deepEqual(p.plan, { wish: 'To catch a fish.', steps: [{ text: 'Gather reeds', done: true }, { text: 'Weave a cage' }] }); assert.deepEqual(p.wants, [])
+  assert.deepEqual(p.plan, { wish: 'To catch a fish.', steps: [{ text: 'Gather reeds', done: true }, { text: 'Weave a cage' }], now: 1 }); assert.deepEqual(p.wants, [])
 })
 test('a moment of the past knows nothing of what came later', () => {
   const dir = folder(), j = new Journal(dir), w = new Wishes(dir)

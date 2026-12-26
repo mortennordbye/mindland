@@ -2,7 +2,7 @@
 import { join } from 'node:path'
 import { DAY, dayOf, HOUR } from '../shared/clock.ts'
 import { STUFF, stuffIn } from '../shared/craft.ts'
-import { allNamed, allNotNow, keepSpot, MOST_HEARD, ONE_SPOT, seasonSays, spotSays, type LoreFile, type Spot } from '../shared/lore.ts'
+import { allNamed, allNotNow, onlyGets, keepSpot, MOST_HEARD, ONE_SPOT, seasonSays, spotSays, type LoreFile, type Spot } from '../shared/lore.ts'
 import { inSeason, MATERIALS, sourceOf, sourcesNear, type Material } from '../shared/nature.ts'
 import { isRawPlace, keyOf, rawAt, rawOf } from '../shared/raws.ts'
 import { isLight } from '../shared/seasons.ts'
@@ -77,10 +77,10 @@ export class Lore implements Part {
     return none.length ? { key: `step ${text.slice(0, 80)} ${none.join()} ${seasonSays(none, s, now).split(',')[0]}`, text: seasonSays(none, s, now), weight: 0.2 } : undefined
   }
 
-  /** Why this step waits: all that it names is for another part of the year, and he has none of it. To make something for it does not wait. */
+  /** Why this step waits: it is about finding or eating what the land gives in another part of the year, it names nothing else, and he has none of it. In doubt it does not wait. */
   waits(text: string, s: State, now: number): string | undefined {
-    const all = allNamed(text), none = allNotNow(text, s, now)
-    return none.length && none.length === all.length && !none.some(k => has(s, k)) && !/\b(build|make|weave|dig|carve|shape|store|shelf|basket|box|rack)\b/i.test(text) ? seasonSays(none.slice(0, 2), s, now) : undefined
+    const none = allNotNow(text, s, now)
+    return none.length && onlyGets(text) && allNamed(text).length === none.length && !none.some(k => has(s, k)) ? seasonSays(none.slice(0, 2), s, now) : undefined
   }
 
   /** Once a day, in the light: one of the kinds that he took most often, has none of, and does not stand at. */

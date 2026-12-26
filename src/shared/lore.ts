@@ -1,6 +1,6 @@
 /** What he knows of places: where each kind of stuff grew or lay when he saw or took it, and what this season does not give. Only with "lore". */
 import { waterAlong, type Way } from './bank.ts'
-import { plainOf } from './craft.ts'
+import { plainOf, stuffIn } from './craft.ts'
 import type { Pt } from './land.ts'
 import { beforeSeason, inSeason, type Material } from './nature.ts'
 import { seasonOf } from './seasons.ts'
@@ -89,6 +89,13 @@ const PART: Partial<Record<Material, [word: RegExp, says: string]>> = {
 }
 /** All kinds with a season of their own that this text names. */
 export const allNamed = (text: string): Material[] => (Object.entries(PART) as [Material, [RegExp, string]][]).filter(([, [word]]) => word.test(text.toLowerCase())).map(([k]) => k)
+const GETS = /\b(?:find|look\b.*\bfor|search\w*|gather|pick|collect|fetch|get|gets|bring|harvest|eat|follow)\b/, WORK = /\b(?:build\w*|mak(?:e|ing)|weav\w*|carv\w*|dig\w*|clear|water|plant\w*|prepar\w*|clean|draw|ask|learn|remember|climb|cook|dry|stor\w*|keep (?!watch|an eye|my|still|quiet)\w*|holes?|places? (?:for|to)|fire)\b/
+const KINDS = '(?:nuts?|berr(?:y|ies)|fruits?|roots?|mushrooms?|herbs?|seeds?)', ASIDE = new RegExp(`\\b(?:no|not|without|beside|about|than|for the|near) (?:the |any |only )?${KINDS}\\b|\\b${KINDS} (?:trees?|bush(?:es)?|ground|grew)\\b`)
+/** Is this step only about finding or eating the kinds with a season that it names? Other stuff, other work, or a kind that is named beside it: no. */
+export function onlyGets(text: string): boolean {
+  const t = text.toLowerCase(), own = new Set<string>(allNamed(t))
+  return GETS.test(t) && !WORK.test(t) && !ASIDE.test(t) && !(t.match(/[a-z]+/g) ?? []).some(w => { const k = stuffIn(w); return k && !own.has(k) })
+}
 /** All kinds that this text names and that the land does not give at this time of the year, as they stand in it. */
 export function allNotNow(text: string, s: State, now: number): Material[] {
   const t = text.toLowerCase()
