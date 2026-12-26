@@ -161,7 +161,7 @@ export function markEnds(w: Wish | undefined, s: State, now: number, said: (text
     ENDS.delete(step); LACKS.delete(step)
     if (step.done || step.gone || !grows('sense')) continue
     const well = WELL.exec(step.text)
-    if (well) { if (!s.body.sick && !MORE_IN.test(step.text.slice(well.index + well[0].length).replace(/\band (?:eat|drink|sleep|rest) only\b/i, ''))) ENDS.set(step, 'You are not ill now.'); continue }
+    if (well) { if (!s.body.sick && !MORE_IN.test(step.text.slice(well.index + well[0].length).replace(/\band (?:eat|drink|sleep|rest) only\b/i, ''))) ENDS.set(step, s.events.findLast(e => /^(?:Became ill|Was well again)/.test(e.text))?.text === 'Was well again' ? 'The fever is gone.' : 'You are not ill now.'); continue }
     const all = meantIn(step.text, s), of = all.map(t => begun({ ...s, built: t.parts }, now)[0])
     if (!all.length) continue
     // To build one is about a new one: only what he began after he wanted it can be that one.

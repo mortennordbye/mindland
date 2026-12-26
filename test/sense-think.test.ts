@@ -1,5 +1,5 @@
 /** With "sense": what is now stands in each thought, a longer head, his last own words, a plan that goes on, and a night that sees the world. */
-import { heap, shelter, thing } from './home.ts'
+import { heap, shelter, spot, thing } from './home.ts'
 import assert from 'node:assert/strict'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -10,13 +10,14 @@ import type Anthropic from '@anthropic-ai/sdk'
 import { ANSWER, counted, priceOf, Purse, sizeOf, worst } from '../src/server/cost.ts'
 import { Journal } from '../src/server/journal.ts'
 import { Memory } from '../src/server/memory.ts'
-import { Mind, type Client, type Options } from '../src/server/mind.ts'
+import { Mind, toolsFor, type Client, type Options } from '../src/server/mind.ts'
 import { presentOf } from '../src/server/present.ts'
 import { lastWords } from '../src/server/talk.ts'
 import { kept, markEnds, openStep, Wishes, type Wish } from '../src/server/wishes.ts'
 import { World } from '../src/server/world.ts'
 import { DAY, HOUR, until } from '../src/shared/clock.ts'
 import { setGrow } from '../src/shared/grow.ts'
+import { Virtual } from '../tools/virtual.ts'
 
 const DAYS = 'claude-haiku-5-5', NIGHTS = 'claude-sonnet-5-6', NOON = Date.UTC(2027, 3, 1), START = NOON + until(10, NOON)
 const call = (name: string, input: object, id = name) => ({ type: 'tool_use', id, name, input }), says = (text: string) => ({ type: 'text', text })
@@ -155,4 +156,19 @@ test('the dream sees what is now and what lies where, thinks longer when there i
     for (const l of presentOf(world)) assert.equal(count(x, l), 1, l)
     assert.match(x, /What lies where, from the place where you sleep:\n.*stones/); assert.match(JSON.stringify(p.output_config), /One thing to do, and what is there when it is done\./); assert.doesNotMatch(x.split('What lies where')[1]!.split('\n\n')[0]!, /\d/)
   }
+})
+
+test('after an illness the block and the step say the same, and while he is ill it stands there once', async t => {
+  const a = life(t), s = a.l.world.state; planOf(a, ['Rest until the fever is gone', 'Gather roots']); s.events = [{ at: START - 9 * HOUR, text: 'Became ill from the fish' }, { at: START - HOUR, text: 'Was well again' }]
+  await a.think(); const x = textOf(a.sent[0]!); assert.match(x, /The fever is gone, and you are well again\./); assert.match(x, /1\. Rest until the fever is gone \(The fever is gone\)/)
+  const b = life(t); b.l.world.state.body.sick = START + 30 * HOUR; await b.l.mind.think(); assert.equal(count(textOf(b.sent[0]!), 'You are ill'), 1, textOf(b.sent[0]!))
+})
+test('he goes on with a work that he names some steps away, and walks there in the same act', async t => {
+  setGrow(['drive', 'needs', 'pace', 'sense']); t.after(() => setGrow([]))
+  const clock = new Virtual(START), dir = mkdtempSync(join(tmpdir(), 'ai-sense-')), world = new World(dir, clock.now, clock), s = world.state, journal = new Journal(dir); t.after(() => world.stop())
+  const [x, z] = spot(12, 1, 2.2); Object.assign(s, { x, z, built: [], items: [], heaps: [], woke: clock.now(), events: [], carry: { stick: { n: 12, old: 0, wet: 0 }, vine: { n: 6, old: 0, wet: 0 } } }); Object.assign(s.body, { food: 80, water: 80, warm: 80 })
+  const rack = thing(world, 'drying rack', { x: x + 6, z, turn: 0 }, {}, 0.5), mind = new Mind({ world, client: { messages: { create: async () => ({ content: [call('go_on', { in_your_head: 'The rack.', thing: 'drying rack' })], stop_reason: 'tool_use', usage }) as unknown as Anthropic.Message } }, purse: new Purse(dir, 1, clock.now), memory: new Memory(dir), journal, see: async () => Buffer.from('x'), model: DAYS, gap: 0, long: false })
+  const thought = mind.think(); await clock.run(clock.now() + 5 * HOUR); await thought
+  assert.match(journal.steps.findLast(j => j.kind === 'thought')!.did![0]!.result!, /^You walked to the drying rack\. (?!There is no)/); assert(Math.hypot(world.state.x - rack.x, world.state.z - rack.z) < 2)
+  assert.match(toolsFor(world).find(o => o.name === 'go_on')!.description!, /^Go on with work near you .* you walk there first/)
 })

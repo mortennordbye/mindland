@@ -84,7 +84,8 @@ const FOR_EACH = WITH_DRIVE.map(t => (t.name === 'wish' ? { ...t, input_schema: 
 export const ALL_TOOLS = thinking([...TOOLS, ...THOUGHTS, ...DIARY, ...LATER_TOOLS])
 /** With "pace" he goes some steps for these by himself, see #near: then "within reach" is not true, and he would walk first and do it in the next thought. */
 const GOES = new Set(['gather', 'pick_up', 'eat', 'drink', 'wash', 'look_at'])
-const goes = (all: Anthropic.Tool[]) => (grows('pace') ? all.map(t => (GOES.has(t.name) ? { ...t, description: `${t.description!.replace('within reach', 'near you')} When it is some steps away, you walk there first, in the same act.` } : t)) : all)
+const goesFor = (name: string) => GOES.has(name) || (name === 'go_on' && grows('sense'))
+const goes = (all: Anthropic.Tool[]) => (grows('pace') ? all.map(t => (goesFor(t.name) ? { ...t, description: `${t.description!.replace(/within reach|(?<=^Go on with work )beside you/, 'near you')} When it is some steps away, you walk there first, in the same act.` } : t)) : all)
 /** What he can do now. A new thing that he has can bring a new one. */
 export const toolsFor = (w: World) => thinking(goes([...(w.grown.needs ? FOR_EACH : w.grown.drives ? WITH_DRIVE : TOOLS), ...(w.grown.ties?.all.some(t => t.usual?.length) ? [LOOK_AFTER] : []), ...(w.making.pages.all.length ? DIARY : THOUGHTS), ...toolsNow(w)]))
 
@@ -482,7 +483,7 @@ export class Mind {
     const { world } = this.#o, open = new Set(begun(world.state, world.now())), has = present.join(' '), paws = /\bpaws?\b|\bhold\b/i.test(has), body = (l: string) => /^You(r| are| feel)?\b[^(]*$/.test(l) && NEED_KEYS.some(k => aboutNeed(l, k))
     return lines.flatMap(l => {
       if (/(says|said): "/.test(l)) return [l]
-      if (present.includes(l) || ((open.has(l) || body(l)) && this.#said(l))) return []
+      if (present.includes(l) || (/^You are ill\b/.test(l) && /\bYou are ill\b/.test(has)) || ((open.has(l) || body(l)) && this.#said(l))) return []
       if (l.startsWith('What stands here: ')) return [l.replace(/([^:;(]+) \(([^()]*), ([^(),]*(?:done|begun))\)/g, (all, name: string, at: string, how: string) => (has.includes(how) && has.includes(name.trim()) ? `${name} (${at})` : all))]
       if (!paws) return [l]
       if (/^In your paws( and your basket)?: /.test(l)) return l.endsWith(FULL) && !has.includes(FULL) ? [FULL] : []
@@ -562,10 +563,11 @@ export class Mind {
     // Only what he thought since his last night. All from before it comes back through his memory, or when he goes over his thoughts.
     const thoughts = first ? lately(s.diary, memory.last?.start ?? 0) : []
     for (const m of memory.moments) if (thoughts.some(e => e.at === m.at && THOUGHT.test(m.text))) this.#told.add(m.id)
-    const present = grows('sense') ? presentOf(world) : []
-    this.#stands = present
+    this.#stands = []
     this.#marks(...memory.wishes.open)
-    const now = this.#apart([...this.#inner.soften(world.describe(true, memory.wishes.working && nowOf(memory.wishes.working)), first || mist).split('\n'), ...(mist ? [MIST] : this.#mist.told ? [CLEAR] : [])]), about: string[] = [], events = first ? s.events.filter(e => e.at >= (memory.last?.start ?? 0) && !this.#left.events.has(`${e.at} ${e.text}`) && !heard.some(h => h.at === e.at && saidLine(h) === e.text) && !(now.includes(e.text) && here.at - e.at < HOUR)).slice(-25).map(e => ({ at: e.at, text: e.text.replace(/^Heard a voice/, 'A voice said') })) : []
+    const tells = world.describe(true, memory.wishes.working && nowOf(memory.wishes.working)), present = grows('sense') ? presentOf(world) : [] // in this order: describe() brings his body to now
+    if (present.length) { this.#stands = present; this.#marks(...memory.wishes.open) }
+    const now = this.#apart([...this.#inner.soften(tells, first || mist).split('\n'), ...(mist ? [MIST] : this.#mist.told ? [CLEAR] : [])]), about: string[] = [], events = first ? s.events.filter(e => e.at >= (memory.last?.start ?? 0) && !this.#left.events.has(`${e.at} ${e.text}`) && !heard.some(h => h.at === e.at && saidLine(h) === e.text) && !(now.includes(e.text) && here.at - e.at < HOUR)).slice(-25).map(e => ({ at: e.at, text: e.text.replace(/^Heard a voice/, 'A voice said') })) : []
     // Only what is new, and always what people say. Then what he smells, hears and feels on his skin.
     const pain = world.grown.needs?.worst, quiet = (pain?.step ?? 0) >= 3, afraid = pain?.step === 4 && !first && !heard.length, senses = this.#inner.sense(heard, quiet)
     this.#fresh = [...present, ...now].filter(l => !/^It is day \d/.test(l) && !this.#lines.has(l)).length + senses.length
@@ -852,7 +854,7 @@ export class Mind {
       // Only what he thinks gets a number, so what happened and what must stay cannot be taken for wrong.
       const past = [...some, ...doubted].sort((a, b) => a.at - b.at), beliefs = past.filter(canBeWrong), old = past.map(m => `${canBeWrong(m) ? `${beliefs.indexOf(m) + 1}. ` : ''}${memory.say(m, s.born, now)}`), strongest = memory.day(a.start).filter(o => o.m.at >= from && o.m.kind !== 'small' && !this.#left.moments.has(o.m.id)).slice(0, STRONGEST).map(o => memory.textOf(o.m))
       const wants = memory.wishes.open.map(w => memory.wishes.say(w, s.born)), work = memory.wishes.working, open = begun(s, now), cares = world.grown.ties?.forNight(s, now) ?? [], felt = world.grown.needs?.forNight(from, now, s, world.grown.ties?.bed(s)) ?? []
-      const sense = grows('sense'), present = sense ? presentOf(world) : [], seen = sense ? this.#lies() : []
+      const sense = grows('sense'), present = sense ? (world.describe(true), presentOf(world)) : [], seen = sense ? this.#lies() : []
       this.#stands = present
       this.#marks(...(sense ? memory.wishes.open : [work]))
       const left = open.filter(l => !this.#said(l))
@@ -960,7 +962,7 @@ export class Mind {
   /** With "pace": what he wants to take, eat, drink or see closely lies some steps away. Then he goes there and does it, as anybody does, and needs no thought for the steps. What comes between ends it after the walk. free: from here on he can be stopped. */
   async #near(name: string, input: Record<string, unknown>, free: () => void): Promise<[string, boolean, boolean]> {
     const { world } = this.#o, s = world.state, first = this.#do(name, input), doing = () => world.state.activity.kind, word = input.what ?? input.thing ?? input.target, looks = name === 'look_at'
-    if (!first[1] || (first[2] && !looks) || !GOES.has(name) || !(name === 'drink' || name === 'wash' || typeof word === 'string') || !/ within reach\b| too far away |here that you can eat\./.test(first[0])) return first
+    if (!first[1] || (first[2] && !looks) || !goesFor(name) || !(name === 'drink' || name === 'wash' || typeof word === 'string') || !/ within reach\b| too far away |here that you can eat\./.test(first[0]) && !(name === 'go_on' && /^There is no ".*" beside you\./.test(first[0]))) return first
     const had = new Set(s.events), { woke } = s, went = world.goNear(name, String(word ?? ''))
     if (went === undefined || doing() !== 'walk') return first
     free()
