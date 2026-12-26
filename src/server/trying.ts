@@ -764,7 +764,7 @@ export class Trying {
   #noWord(t: Try): string {
     const have = this.#named(t.things, true) as Have, kinds = Object.keys(have), of = list(kinds.map(k => (have[k] === 1 ? stuff(k).one : plainOf(k)))), many = kinds.length > 1 || isAre(of) === 'are'
     if (MAKES.test(t.action.trim())) return kinds.length ? `You turn the ${of} round in your paws. You do not see yet how ${many ? 'they hold' : 'it holds'} together.` : 'You took nothing for it, and nothing comes of empty paws.'
-    return `Your paws do not know how to "${t.action.slice(0, 40)}". They know how to ${list(['tie', 'stack', 'lean', 'hit', 'cut', 'dig', 'weave', 'spread', 'press', 'rub', 'hang', 'dry', 'cook', 'plant'])}.`
+    return `Your paws do not know how to "${t.action.slice(0, 40)}". They know how to ${list(['tie', 'stack', 'lean', 'hit', 'cut', 'dig', 'weave', 'spread', 'press', 'rub', 'burn', 'hang', 'dry', 'cook', 'plant'])}.`
   }
 
   /** After a try that failed, in which it should have left his paws: what he named and still holds, by its name. A tool that he digs or hits with is in his paws as always. */
@@ -1717,11 +1717,11 @@ export class Trying {
     const have = this.have()
     if (Object.values(have).reduce((a, n) => a + n, 0) < 2) return
     const shelter = this.#home('shelter'), house = this.#home('house'), whole = (what: FormName, side?: Side) => !!house && partOf(house, what, side)?.left === 0, e = exposure(s.built, s.x, s.z), room = roomNear(s)
-    const fine = Object.keys(have).filter(k => (stuff(k).tinder ?? 0) >= 0.5 && !stuff(k).long).flatMap(k => this.#batches(k).map(b => b.wet))
+    const fine = Object.keys(have).filter(k => (stuff(k).tinder ?? 0) >= 0.5 && !stuff(k).long).flatMap(k => this.#batches(k).map(b => b.wet)) // with "sense" what is still damp is not called dry
     const all = could(have, {
       frame: !!shelter && done(partOf(shelter, 'frame') ?? { work: 1, left: 1 } as Built) >= 0.5, cover: s.built.some(b => b.what === 'cover'), posts: house?.parts.filter(p => p.what === 'post' && p.left <= 0).length ?? 0, beams: whole('beams'), roof: whole('roof', 'left') && whole('roof', 'right'), front: whole('wall', 'front'),
       shelterAt: () => room && typeof siteFor('shelter', s.built, s, this.#goals()) !== 'string', houseAt: () => room && typeof siteFor('house', s.built, s, this.#goals()) !== 'string', bedAt: () => room && !!placeFor({ id: '', what: 'bed of leaves', name: '', x: s.x, z: s.z, turn: 0, craft: 0, at: now, mix: {}, work: 1, left: 1, wear: 0 }, s.built, s, 0, this.#goals()),
-      water: !!waterNear(s.x, s.z, REACH), fire: s.fires.some(f => f.until > now && this.#near(f) < 2), light: !dark, rain: rainAt(now, s) * e.rain, wind: wind(now, s) * e.wind, dry: fine.length ? 1 - Math.min(...fine) : 0, skill: this.#skill('making fire'), tree: () => this.#felling.can(),
+      water: !!waterNear(s.x, s.z, REACH), fire: s.fires.some(f => f.until > now && this.#near(f) < 2), light: !dark, rain: rainAt(now, s) * e.rain, wind: wind(now, s) * e.wind, dry: fine.length && !(sense && Math.min(...fine) > 0.25) ? 1 - Math.min(...fine) : 0, skill: this.#skill('making fire'), tree: () => this.#felling.can(),
     }, k => (k === 'tree' ? !!s.woods?.length : false) || s.ways.some(w => w.key === k || (sense && `${w.key} ${w.of[0]}` === k && w.of.length === 1)) || s.built.some(b => b.what === k)).filter(o => now - seen(o.key) >= ONCE_MORE && (!dark || o.key === 'fire')), fire = sense && have.fish ? all.find(o => o.key === 'fire') : undefined
     if (fire) return fire
     return all.find(o => seen(o.key) === -Infinity) ?? all.sort((a, b) => seen(a.key) - seen(b.key))[0]
