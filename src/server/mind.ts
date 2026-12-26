@@ -480,7 +480,7 @@ export class Mind {
     // Only what is new, and always what people say. Then what he smells, hears and feels on his skin.
     const pain = world.grown.needs?.worst, quiet = (pain?.step ?? 0) >= 3, afraid = pain?.step === 4 && !first && !heard.length, senses = this.#inner.sense(heard, quiet)
     this.#fresh = [...present, ...now].filter(l => !/^It is day \d/.test(l) && !this.#lines.has(l)).length + senses.length
-    let words = this.#inner.clock([...now.filter(l => /^It is day \d|(says|said): "/.test(l) || !this.#lines.has(l)), ...senses].join('\n'), first)
+    let words = this.#inner.clock([...now.filter(l => /(?:^It is day \d)|(says|said): "/.test(l) || !this.#lines.has(l)), ...senses].join('\n'), first)
     this.#lines = new Set([...present, ...now])
     // Who speaks, and what fits to them, to the place and to the last thing he said to himself, comes to mind.
     for (const name of new Set(heard.map(h => h.name))) {
