@@ -22,7 +22,7 @@ export const TOOLS: Anthropic.Tool[] = [
   tool('walk_to', 'Walk to a place or a thing by its name.', { target: text('A place that you know, a thing, an animal, or something that you saw lie or grow, like sticks.') }),
   tool('walk', 'Turn and walk in a direction.', { turn_degrees: number('Degrees to turn first. Positive is right, negative is left, 0 is straight ahead.'), metres: number('How far to walk, up to 20.') }),
   tool('turn', 'Turn on the spot and look in another direction.', { degrees: number('Positive is right, negative is left.') }),
-  tool('pick_up', 'Pick up a single thing within reach, and hold it.', { thing: text('The name of the thing.') }),
+  maybe(tool('pick_up', 'Pick up a single thing within reach, and hold it.', { thing: text('The name of the thing.') }), { how_many: number('How many. Without this, one.') }),
   tool('put_down', 'Put down the thing you hold, or some of what you carry.', { what: text('Without this, all of it.'), how_many: number('How many.'), on: text('A thing within reach to lay it on or in. Without this, it goes on the ground.'), turn_degrees: number('For a thing that you built: at 0 its front faces you.') }, []),
   tool('say', 'Say something out loud.', { words: text('What you say.') }),
   tool('talk_to_yourself', 'Say something to yourself. Nobody hears it.', { words: text('What you say to yourself.') }),

@@ -116,7 +116,7 @@ export class Acts {
         case 'walk_to': result = w.walkTo(thing(str('target'))); break
         case 'walk': result = w.walk(degrees('turn_degrees'), num('metres')); break
         case 'turn': result = w.turn(degrees('degrees')); break
-        case 'pick_up': result = w.pickUp(thing(str('thing'))); break
+        case 'pick_up': result = w.pickUp(thing(str('thing')), input.how_many === undefined ? undefined : Math.max(1, Math.round(num('how_many')))); break
         case 'put_down': {
           const what = or('what'), on = or('on'), many = input.how_many === undefined ? undefined : Math.max(1, Math.round(num('how_many'))), held = w.held()
           result = held && (!what || isCalled(held.name, thing(what)) || w.making.holdsMat(thing(what))) ? w.putDown(on && thing(on), input.turn_degrees === undefined ? 0 : degrees('turn_degrees')) : w.making.tries.layDown(what, on, many); break

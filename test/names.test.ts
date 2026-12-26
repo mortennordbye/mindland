@@ -51,7 +51,7 @@ test('never another kind of thing, and not a thing far away that he never touche
 test('a word for a material keeps its meaning beside a thing that ends with it', t => {
   const w = world(t, [['stone', 'smooth stone', 0.4]]), s = w.state
   s.heaps = [{ id: 'h1', x: s.x, z: s.z + 0.3, at: T0, has: { stone: { n: 2, old: 0, wet: 0 } } } as never]
-  assert.equal(w.pickUp('stone'), 'You have 2 stones now.'); assert.equal(s.holding, null)
+  assert.equal(w.pickUp('stone'), 'You have 1 stone now.'); assert.equal(s.holding, null)
   assert(!isCalled('smooth stone', 'stone')); assert(isCalled('smooth stone', 'smooth stone'))
 })
 
