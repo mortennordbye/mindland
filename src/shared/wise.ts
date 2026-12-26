@@ -11,7 +11,7 @@ export type Mark = { kind: MarkKind; at: number; text: string }
 /** key: the tally behind it. words: his own. for, against: the events of the tally. at: when it became what it is. */
 export type Rule = { key: string; words: string; for: number; against: number; is: 'new' | 'firm' | 'fallen'; at: number }
 /** text: what happened, true each time that "for" went up. */
-export type Tally = { for: number; against: number; last: number; text: string; not?: string; hard?: true } // not: the same for the last time that it was not so. hard: a real harm, one of it is enough for a rule
+export type Tally = { for: number; against: number; last: number; text: string; not?: string; hard?: true; near?: true } // not: the same for the last time that it was not so. hard: a real harm, one of it is enough for a rule. near: he almost died of it, and then one is enough for a firm rule
 /** What is counted: each kind of mark, and what is more than a mark. burned: a fire that lived through a night. dried: dried food eaten days later. frost: nights in the frost that he came through. fed: days without strong hunger, the longest row of them. turned: a thing that failed and then worked. */
 export type Count = MarkKind | 'burned' | 'dried' | 'frost' | 'fed' | 'turned'
 export type Wise = { v: 1; marks: Mark[]; tallies: Record<string, Tally>; rules: Rule[]; grade: Grade; counts?: Partial<Record<Count, number>> }

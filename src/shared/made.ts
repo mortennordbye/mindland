@@ -2,6 +2,7 @@
 import { blocked, cellPt, ground, height, inCave, land, landWith, nearestFree, reachedFrom, treesNear, waterNear, type Grid, type Place, type Pt } from './land.ts'
 import { DAY, dayOf } from './clock.ts'
 import { PIECE } from './terrain.ts'
+import { grows } from './grow.ts'
 import { form, goodness, list, plainOf, type Action, type FormName, type Mix, type Side, type Skill } from './craft.ts'
 import { bedAt } from './outcrops.ts'
 import { dryUnder, inTheWay, isOwn } from './own.ts'
@@ -324,9 +325,11 @@ export type Practice = { level: number; at: number; day: number; times: number; 
 export const STEPS = [0.25, 0.5, 0.75, 0.9, 0.98] // the last ones need years
 /** It stays for some days without use, and then fades slowly. */
 export const skillAt = (p: Practice | undefined, now: number) => (p ? p.level * 0.5 ** (Math.max(0, (now - p.at) / DAY - 5) / 40) : 0)
+/** With "wise" his paws learn in days that he can feel: more each time, less loss for the same work on one day, and slower when he is almost a master. */
+const LEARNS = { more: 4 / 3, again: 0.75, master: 0.75, slow: 0.5 }
 /** Once more. The same work many times on one day teaches less each time. */
 export function practise(p: Practice | undefined, now: number, much = 0.045): Practice {
-  const day = dayOf(now), times = p?.day === day ? p.times : 0, was = skillAt(p, now)
-  return { level: was + much * (1 - was) * 0.6 ** times, at: now, day, times: times + 1, told: p?.told ?? 0 }
+  const day = dayOf(now), times = p?.day === day ? p.times : 0, was = skillAt(p, now), wise = grows('wise')
+  return { level: was + much * (wise ? LEARNS.more * (was > LEARNS.master ? LEARNS.slow : 1) : 1) * (1 - was) * (wise ? LEARNS.again : 0.6) ** times, at: now, day, times: times + 1, told: p?.told ?? 0 }
 }
 export const WALL_PLACES = 5 // for drawings on the back wall of his house
