@@ -17,13 +17,14 @@ import { knownPlaces } from '../shared/seen.ts'
 import { isDeed } from '../shared/speech.ts'
 import type { State } from '../shared/state.ts'
 import { called, farOf, wants } from './begun.ts'
+import { howFills, knowsFood } from './forage.ts'
 import { isTrap } from './belly.ts'
 import { sayable } from './grown.ts'
 import { howFar, sideOf } from './sights.ts'
 import { AGO } from './today.ts'
 import type { World } from './world.ts'
 
-export const MOST_LINES = 7
+export const MOST_LINES = 8
 const BESIDE = 3, AROUND = 6, NEAR = 9, WALK = 90, SOME_WAY = 25 // metres: beside him, round a work or his home, so near he hears of each work, the furthest work that he hears of when he carries something for it, and from where on it is far
 const LOOKED = 8 * HOUR, LONG_AGO = 12 * HOUR, WELL_AGAIN = 12 * HOUR, DUSK = 2 * HOUR
 const NUMBERS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve']
@@ -179,8 +180,9 @@ export function presentOf(world: World): string[] {
   const s = world.state
   if (!grows('sense') || s.died) return []
   const steps = Object.fromEntries((world.grown.needs?.all ?? []).map(o => [o.key, o.step])) as Partial<Record<NeedKey, NeedStep>>, hungry = (steps.food ?? 0) > 0, pain = Math.max(0, ...Object.values(steps)), home = homeOf(s), all = stores(world)
-  const food = [trapLine(world, hungry), foodLine(world, home, all)], outside = outsideLine(world, home, all), fire = fireLine(world, home, all, (steps.warm ?? 0) > 0), most = pain >= 4 ? 0 : pain === 3 || s.body.sick ? 1 : 2, [first, second] = works(world).slice(0, most)
+  const outside = outsideLine(world, home, all), foodSeen = hungry ? knowsFood(s, world.now(), { others: (id, at) => !!world.grown.by('learns', l => l.others(id, at)), worn: world.grown.by('trails', t => t.file)?.wear, tried: world.tried, told: outside }) : undefined, fills = hungry ? howFills(s, [...Object.keys(s.carry), ...all.flatMap(h => Object.keys(h.has))].filter(k => stuff(k)?.food)) : undefined
+  const food = [trapLine(world, hungry), [foodLine(world, home, all), fills].filter(Boolean).join(' ') || undefined, foodSeen], fire = fireLine(world, home, all, (steps.warm ?? 0) > 0), most = pain >= 4 ? 0 : pain === 3 || s.body.sick ? 1 : 2, [first, second] = works(world).slice(0, most)
   const lines = (told: Work[]) => { const work = told.map(o => o.says); return [pawsLine(world), bodyLine(world, steps), placeLine(world, home, told), fire, ...((steps.food ?? 0) >= 2 ? [...food, ...work] : [...work, ...food]), outside].filter(t => t !== undefined) }
-  const main = lines(first ? [first] : [])
-  return (second && main.length < MOST_LINES ? lines([first!, second]) : main).slice(0, MOST_LINES).map(sayable)
+  // What does not fit is his work, and not the food at the end: then he is hungry.
+  return ([[first, second], [first], []].map(o => lines(o.filter(w => !!w))).find(l => l.length <= MOST_LINES) ?? lines([])).slice(0, MOST_LINES).map(sayable)
 }

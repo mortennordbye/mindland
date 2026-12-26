@@ -23,6 +23,7 @@ import { Inner } from './inner.ts'
 import { KNOWS_MAKING, KNOWS_TONGUE, knowsNow } from './knows.ts'
 import type { Journal, Step } from './journal.ts'
 import { mostFor } from './judge.ts'
+import { FAR_WALK } from './forage.ts'
 import { ALL_FOR_FIRE, presentOf } from './present.ts'
 import { howFar } from './sights.ts'
 import { LONG_ANSWER, NEAR_LIMIT, SHORT_MONEY, stepsIn, whyBored, whyLong } from './long.ts'
@@ -89,9 +90,14 @@ export const ALL_TOOLS = thinking([...TOOLS, ...THOUGHTS, ...DIARY, ...LATER_TOO
 /** With "pace" he goes some steps for these by himself, see #near: then "within reach" is not true, and he would walk first and do it in the next thought. */
 const GOES = new Set(['gather', 'pick_up', 'eat', 'drink', 'wash', 'look_at'])
 const goesFor = (name: string) => GOES.has(name) || (name === 'go_on' && grows('sense'))
+/** With "sense" he goes further in one walk, and along the water by a word that is no thing. */
+const longWays = (all: Anthropic.Tool[]) => (!grows('sense') ? all : all.map(t => {
+  const p = t.input_schema.properties as Record<string, { description: string }>, says = (k: string, by: (was: string) => string, more = '') => ({ ...t, description: `${t.description}${more}`, input_schema: { ...t.input_schema, properties: { ...p, [k]: { ...p[k], description: by(p[k]!.description) } } } })
+  return t.name === 'walk' ? says('metres', was => was.replace('up to 20', `up to ${FAR_WALK}`), ' On a long walk, when you are hungry, you stop where new food comes in sight.') : t.name === 'walk_to' ? says('target', was => `${was} Or the way along the water: "further up the stream", "further down the stream".`) : t
+}))
 const goes = (all: Anthropic.Tool[]) => (grows('pace') ? all.map(t => (goesFor(t.name) ? { ...t, description: `${t.description!.replace(/within reach|(?<=^Go on with work )beside you/, 'near you')} When it is some steps away, you walk there first, in the same act.` } : t)) : all)
 /** What he can do now. A new thing that he has can bring a new one. */
-export const toolsFor = (w: World) => thinking(goes([...(w.grown.needs ? FOR_EACH : w.grown.drives ? WITH_DRIVE : TOOLS), ...(w.grown.ties?.all.some(t => t.usual?.length) ? [LOOK_AFTER] : []), ...(w.making.pages.all.length ? DIARY : THOUGHTS), ...toolsNow(w)]))
+export const toolsFor = (w: World) => thinking(goes(longWays([...(w.grown.needs ? FOR_EACH : w.grown.drives ? WITH_DRIVE : TOOLS), ...(w.grown.ties?.all.some(t => t.usual?.length) ? [LOOK_AFTER] : []), ...(w.making.pages.all.length ? DIARY : THOUGHTS), ...toolsNow(w)])))
 
 /** Checks a drawing from the mind. The window draws it, so only known colours and real numbers go through. */
 function lines(v: unknown, has: string[]): Stroke[] {
