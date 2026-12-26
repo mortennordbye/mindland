@@ -9,7 +9,7 @@ import { halfDone } from '../src/server/begun.ts'
 import { KNOWS_MAKING, knowsNow } from '../src/server/knows.ts'
 import { World } from '../src/server/world.ts'
 import { DAY, HOUR, hourOf, MINUTE } from '../src/shared/clock.ts'
-import { fill, form, stuff, type Have } from '../src/shared/craft.ts'
+import { fill, form, partsOf, stuff, type Have } from '../src/shared/craft.ts'
 import { growsIn, setGrow } from '../src/shared/grow.ts'
 import { exposure, outOf, type Home } from '../src/shared/made.ts'
 import { blocked, waterNear, type Pt } from '../src/shared/land.ts'
@@ -161,6 +161,46 @@ test('his plain words for mending, keeping and carrying do what they say', t => 
   assert.match(tries(w, 'wiggle', ['sticks']), /^Your paws do not know how to "wiggle"\. They know how to tie, .* cook and plant\.$/)
   w.state.x += 30; assert.match(tries(w, 'carry', ['sticks'], 'home'), /^Your shelter is far away, to your \w+\. You still hold 3 sticks\.$/); w.state.x -= 30
   rack(w); assert.match(tries(w, 'add', ['2 sticks'], 'rack'), /^You went on with the drying rack\. 2 sticks went into it\./)
+})
+
+/** All that he owns: in his paws, on the ground, in what stands there, and what comes when he is done. */
+const owns = (w: World): Have => { const o: Have = {}, a = w.state.activity, put = (k: string, n: number) => { o[k] = (o[k] ?? 0) + n }; for (const g of [w.state.carry, ...w.state.heaps.map(h => h.has)]) for (const [k, b] of Object.entries(g)) put(k, b.n); for (const b of w.state.built) for (const m of Object.values(b.mix)) for (const [k, n] of Object.entries(partsOf(m))) put(`in ${k}`, n); if (a.kind === 'try') for (const [k, n] of Object.entries(a.then.good ?? {})) put(k, n); return o }
+const FULL: Have = { stick: 9, grass: 6, fish: 3, 'cooked fish': 1, 'dried fish': 1, herbs: 2, 'woven blanket': 1, 'woven cloak': 1, pillow: 1, spear: 1, basket: 1, pole: 1, rope: 1 }
+test('at the fire, to it and beside it is the ground there: nothing of it burns, and raw food cooks', t => {
+  const w = world(t), go = (burns: boolean, act: string, thing: string, on: string, idea = '') => { w.state.built = []; w.state.heaps = []; w.state.fires = []; well(w); home(w); if (burns) fire(w); holds(w, FULL); const had = owns(w), says = act === 'put_down' ? w.making.tries.layDown(thing, on) : tries(w, act, thing ? [thing] : [], on, idea); return { says, had, has: owns(w), fires: w.state.fires.length } }
+  for (const burns of [true, false]) for (const act of ['put_down', 'bring', 'carry', 'keep', 'store', 'leave', 'put', 'lay']) for (const on of ['at the fire', 'to the fire', 'beside the fire', 'by the fire']) for (const thing of ['sticks', 'woven blanket', 'spear', 'cooked fish', ...(act === 'put_down' ? [''] : [])]) {
+    const { says, had, has: now, fires } = go(burns, act, thing, on, 'dry wood for the night'), name = `${burns} ${act} ${thing} ${on}: ${says}`
+    assert.deepEqual(now, had, name); assert.equal(fires, burns ? 1 : 0, name); assert.match(says, burns || /ground/.test(says) ? / (on the|with the other) / : /There is no fire here/, name)
+  }
+  for (const act of ['put_down', 'bring', 'keep']) assert.match(go(true, act, 'fish', 'at the fire').says, /cooked fish/, act)
+  for (const [act, on] of [['put_down', 'on the fire'], ['put', 'over the fire'], ['bring', 'into the fire'], ['spread', 'fire']] as const) for (const thing of ['woven blanket', 'woven cloak', 'pillow']) { const { says, had, has: now } = go(true, act, thing, on); assert.deepEqual(now, had, `${act} ${thing}`); assert.match(says, /^You keep the .*\. A flame would take it\.$/) }
+  const { has: fed } = go(true, 'put_down', 'sticks', 'on the fire'); assert((fed.stick ?? 0) < 9, 'on it, the wood burns'); assert.equal(go(false, 'put_down', 'sticks', 'on the fire').has.stick, 9)
+})
+test('to take, to keep and to save is to lay down only when he names a place for it', t => {
+  const w = world(t); home(w); const held = () => { well(w); w.state.heaps = []; holds(w, { spear: 1, fish: 3, stick: 9, herbs: 3 }) }
+  for (const [act, thing, on, idea] of [['keep', 'spear', '', ''], ['keep', 'fish', '', 'carry it with me'], ['take', 'spear', '', 'to go hunting'], ['take', 'sticks', '', ''], ['save', 'fish', '', 'for later'], ['keep', 'spear', 'in my paws', ''], ['take', 'fish', '', 'eat it'], ['take', 'fish', 'home', 'to eat it there'], ['carry', 'sticks', '', ''], ['save', 'herbs', 'from the shelter', '']] as const) { held(); const says = tries(w, act, [thing], on, idea); assert.deepEqual(w.state.heaps, [], `${act} ${thing} ${on} ${idea}: ${says}`); assert.match(says, /^You hold /, says) }
+  for (const act of ['take', 'keep', 'save']) { held(); assert.match(tries(w, act, ['sticks'], 'home'), /^9 sticks lie on the ground under your roof now\.$/) }
+  rack(w); w.state.built = w.state.built.map(b => (b.what === 'drying rack' ? { ...b, left: 0 } : b)); held(); assert.match(tries(w, 'keep', ['fish'], 'on the rack'), /hang on the drying rack/); well(w); assert.equal(has(w, 'fish'), 0); tries(w, 'take', ['fish'], 'from the rack'); settle(t, w); assert.equal(has(w, 'fish'), 3)
+})
+test('beside the rack is not in the rack', t => {
+  const w = world(t); for (const [act, things, on, idea] of [['stack', ['sticks'], 'beside the rack', ''], ['stack', ['sticks'], '', 'dry wood beside the rack'], ['stack', ['sticks'], '', 'a heap by the drying rack'], ['spread', ['grass'], 'the ground by the rack', 'dry grass for tinder'], ['stack', ['sticks'], 'rack', 'wood that I want to keep dry']] as [string, string[], string, string][]) { w.state.built = []; w.state.heaps = []; well(w); rack(w); holds(w, { stick: 6, grass: 6 }); const says = tries(w, act, things, on, idea); assert.equal(legs(w), 1.5, `${act} ${on} ${idea}: ${says}`); assert.match(says, /lies? in a heap beside you/, says); assert.deepEqual(w.state.built.map(b => b.what), ['drying rack']) }
+})
+test('dried fish is not raw', t => { const w = world(t); well(w, 5); holds(w, { 'dried fish': 4 }); assert.match(w.eat('dried fish'), /^You ate 4 dried fish\./) })
+test('what he cooks later, or lays away from the heat, does not go into the fire now', t => {
+  const w = world(t); for (const [act, on, idea] of [['stack', 'in a heap', 'to cook tomorrow'], ['spread', 'on the ground', 'cooked later'], ['spread', 'on the ground', 'away from the heat'], ['press', 'on a stone', 'for baked clay'], ['spread', 'on the ground', 'colour for baked clay']] as const) { w.state.built = []; w.state.fires = []; well(w); fire(w); holds(w, { roots: 2, stone: 1 }); assert.doesNotMatch(tries(w, act, ['roots'], on, idea), /cooked/, `${act} ${idea}`) }
+})
+test('one post is no house', t => { const w = world(t); thing(w, 'post', { x: AT[0], z: AT[1], turn: 0 }, { site: 's9', side: 'front left' }); holds(w, { fish: 2 }); const says = w.making.tries.layDown('fish', 'home'); assert.match(says, /^2 fish lie on the ground .*at your post now\.$/) })
+test('to repair a basket says something of the basket', t => {
+  const w = world(t); rack(w); holds(w, { basket: 1, spear: 1, stick: 5, fish: 2 })
+  for (const k of ['basket', 'spear', 'my basket']) { const says = tries(w, 'repair', [k]); assert.match(says, new RegExp(`^You see no broken place on the ${k.replace('my ', '')}\\.$`)); assert.equal(legs(w), 1.5) }
+  assert.match(tries(w, 'repair', ['stone axe']), /stone axe/); assert.equal(legs(w), 1.5); assert.doesNotMatch(tries(w, 'finish', ['fish']), /There is no|rack/)
+})
+test('to drop is the ground here, with a home and without one', t => {
+  const w = world(t); for (const idea of ['', 'too heavy']) for (const act of ['drop', 'leave']) { well(w); w.state.heaps = []; holds(w, { stone: 2 }); assert.match(tries(w, act, ['stones'], '', idea), /^2 stones lie on the ground beside you now\.$/) }
+  home(w); well(w); w.state.heaps = []; w.state.x += 30; holds(w, { stone: 2 }); assert.match(tries(w, 'drop', ['stones']), /^2 stones lie on the \w+ beside you now\.$/)
+})
+test('a rack that he wants to burn takes none of his sticks', t => {
+  const w = world(t); for (const [things, on] of [[['drying rack'], ''], [[], 'drying rack'], [['the rack'], '']] as [string[], string][]) { w.state.built = []; well(w); rack(w); holds(w, { stick: 9, grass: 4 }); for (let i = 0; i < 6; i++) { well(w); assert.doesNotMatch(tries(w, 'burn', things, on), /that you had|fire burns/); assert.equal(has(w, 'stick'), 9) } }
 })
 
 test('three days by his own paws: the trap, a fire at home, a cooked fish, a dried one, the rack and the roof', t => {
