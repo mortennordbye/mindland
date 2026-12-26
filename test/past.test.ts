@@ -424,7 +424,7 @@ test('the news are packed for who can read it, each one is there at once, and a 
     t.mock.timers.tick(25_000); for (const n of [...never, ...some]) { while (n.all().split('event: alive').length - 1 < (n === some[3] ? i - 2 : i + 1)) await new Promise(r => setTimeout(r, 1)) }
   }
   const words = (text: string) => text.split('\n\n').filter(Boolean).map(m => m.replace(/"now":\d+/, '')), plain = words(never[0]!.all())
-  for (const n of [...never, ...some.slice(0, 3)]) assert.deepEqual(words(n.all()), plain); assert.deepEqual(words(some[3]!.all()).slice(1), plain.slice(-6), 'the same words')
+  for (const n of [...never, ...some.slice(0, 3)]) assert.deepEqual(words(n.all()), plain); const late = words(some[3]!.all()).slice(1); assert(late.length >= 6); assert.deepEqual(late, plain.slice(-late.length), 'the same words') // the world can have something of its own to tell in between
   const size = (n: { raw: Buffer[] }) => Buffer.concat(n.raw).length; assert(size(some[0]!) < size(never[0]!) / 2, `${size(some[0]!)} of ${size(never[0]!)}`)
   for (const n of some) assert.equal(gunzipSync(Buffer.concat(n.raw), { finishFlush: constants.Z_SYNC_FLUSH }).toString(), n.all(), 'one gzip stream that is not over')
   for (const n of [...never, ...some]) n.res.destroy()
