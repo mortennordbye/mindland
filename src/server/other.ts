@@ -22,6 +22,7 @@ const SMOKES = 4, AGAIN = 72 // so often he hears of the smoke before he knows t
 const STAGE = 100, STOPS = 6.5, PRINTS = 6 // metres: one part of the way to the smoke, how far from the fire he stops, and from where he sees prints
 const TRUST = 3, FAST = 4, RUSH = 5 // what one day with him gives, what it costs when he comes fast, and how near that is
 const SLICE = 8 // ms of the search in one pulse, and its last step can take as long again. The search ends long before she comes
+const AFAR = 40 // metres: nearer than this her smoke is not far off
 const BESIDE = 1.6 // metres: so near he comes to her, and not into her
 const SOON = 2 * MINUTE // so long what she did when he came is still what he sees
 const off = (a: Readonly<Pt>, b: Readonly<Pt>) => Math.hypot(a[0] - b[0], a[1] - b[1])
@@ -115,7 +116,7 @@ export class Other implements Part {
     const o = this.#f.shown, { knows } = this.#f, out: Fact[] = [], spots = o && [o.camp]
     if (!o) return out
     const p = poseAt(s, now), me: Pt = [p.x, p.z], d = off(me, o.camp)
-    if (!knows.camp && this.#f.smokes < SMOKES && d > 40 && seesSmoke(o, s, now)) out.push({ key: 'other smoke', text: this.#smokeWords(s, me), weight: 0.8, again: AGAIN, spots })
+    if (!knows.camp && this.#f.smokes < SMOKES && d > AFAR && seesSmoke(o, s, now)) out.push({ key: 'other smoke', text: this.#smokeWords(s, me), weight: 0.8, again: AGAIN, spots })
     if (d > 90) return out
     if (!knows.prints && this.#print(s, now, me)) out.push({ key: 'other prints', text: this.#printWords(s, now), weight: 0.97, spots })
     const camp = this.#camp(s, now, me)
@@ -180,7 +181,7 @@ export class Other implements Part {
     if (IS_SMOKE.test(target)) {
       if (!seesSmoke(o, s, now)) return
       turn(o.camp); this.#knew('smoke', now)
-      return `The smoke far off is thin and grey. ${wind(now, s) > 0.4 ? 'The wind bends it' : 'It goes straight up'}, and it comes from one spot.`
+      return `The smoke ${off(me, o.camp) > AFAR ? 'far off ' : ''}is thin and grey. ${wind(now, s) > 0.4 ? 'The wind bends it' : 'It goes straight up'}, and it comes from one spot.`
     }
     if (off(me, o.camp) > 90) return
     const print = IS_PRINTS.test(target) ? this.#print(s, now, me) : undefined

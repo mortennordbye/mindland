@@ -163,6 +163,7 @@ test('from far away he does not know if ash is warm, and her smoke is far off', 
   const { w, p } = with_(t), s = w.state, now = when(T0 + DAY, t => fireAt(shown(), t, s) === 'warm' && isLight(t, s))
   stand(s, [place.camp[0] + 15, place.camp[1]]); assert.match(keep(p.look('camp', s, now))!, /with ash,/)
   stand(s, [place.camp[0] + 7, place.camp[1]]); assert.match(keep(p.look('camp', s, now))!, /with warm ash,/)
+  const smoke = when(T0 + DAY, t => seesSmoke(shown(), s, t)); assert.match(keep(p.look('smoke', s, smoke))!, /^The smoke is thin and grey/, 'he stands beside it')
 })
 
 test('the smoke: at most four times, three days apart, and never again when he knows the camp', t => {
