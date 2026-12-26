@@ -867,11 +867,11 @@ export class Mind {
     if (learned || (!failed && (MAKES.has(name) || name === 'gather'))) wishes.worked(w, this.#lived!, learned || undefined)
   }
 
-  /** Is this the sleep of his night? A nap brings no dream, but when he has had none for a whole day, any long sleep does.
+  /** Is this the sleep of his night? A nap brings no dream, but when he has had none for a whole day, any long sleep does. With "sense" a day is a whole one after eighteen hours: a sleep at dusk can take the place of the night, and he would have no dream at all.
    *  When he falls asleep again in the same night he dreams only if something came between that leaves a mark. Without a dream the lines wait for the next one. */
   #isNight({ start, until }: { start: number; until: number }) { const { world, memory } = this.#o, h = hourOf(start), last = Math.max(memory.dreamed, world.state.born)
     if (memory.dreamed && start - last < 14 * HOUR && !memory.moments.some(m => m.kind === 'happened' && m.strength >= 0.5 && m.at > last && m.at <= start)) return false
-    return start - last >= (h < 5 || h >= 18 || until - start >= WHOLE ? (memory.dreamed ? 6 : 0) : 24) * HOUR }
+    return start - last >= (h < 5 || h >= 18 || until - start >= WHOLE ? (memory.dreamed ? 6 : 0) : grows('sense') ? 18 : 24) * HOUR }
 
   /** Once in each night: a dream, what stays from the day, and who he is. It is a request of its own, so no thinking goes from one model to the other. */
   async dream(): Promise<void> {

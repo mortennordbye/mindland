@@ -136,7 +136,7 @@ const TOILET = 30_000, TREE = 12_000, WASHING = 16_000
 const KEEP_DRAWINGS = 4
 const BEDS = 4 // of his garden: so many beds are told, the nearest ones, so that a large garden does not fill his thought
 const GROUND = 0.75 // an hour of sleep on the ground makes him as dirty as so many hours more
-const MORNING = 6.5, BEDTIME = 18, NIGHT = 20, TIRED = 3 // hours. BEDTIME: only with "sense", from then on it is his night when he needs so much sleep (TIRED). From NIGHT on it is night for him also when he needs less
+const MORNING = 6.5, BEDTIME = 18, NIGHT = 20, LIES_AWAKE = 3, TIRED = 3 // hours. BEDTIME: only with "sense", from then on it is his night when he needs so much sleep (TIRED). From NIGHT on it is night for him also when he needs less. LIES_AWAKE: with "sense", after so long he can sleep on in the same night
 const [, , HURTS, EMPTY] = EDGES.food as [number, number, number, number], HUNGRY = /^Woke up from the hunger$/
 type Spot = { x: number; z: number; heading: number }
 const BACK = 'where you were'
@@ -1231,9 +1231,10 @@ export class World extends EventEmitter {
   sleep(feels = false): string {
     const s = this.state, now = this.now()
     const wide = wideAwake(s, now)
-    if (wide || rested(s, now)) { // he lies there for a while. Without it each new try is a thought that costs money
+    const late = grows('sense') && (hourOf(now) >= NIGHT || hourOf(now) < 5) && awakeHours(s, now) >= LIES_AWAKE // after a sleep in the evening he can sleep on in the same night
+    if (wide || (rested(s, now) && !late)) { // he lies there for a while. Without it each new try is a thought that costs money
       s.activity = { kind: 'rest', start: now, until: now + STILL * MINUTE }; this.#sat = { start: now, warm: s.body.warm }; this.#arm(); this.changed()
-      return `You lie still with closed eyes, but no sleep comes. You ${wide ? 'are wide awake' : 'have slept enough'}.`
+      return `You lie still with closed eyes, but no sleep comes. ${!wide && grows('sense') && (hourOf(now) >= BEDTIME || hourOf(now) < 5) ? 'You slept not long ago, and you are not tired yet' : `You ${wide ? 'are wide awake' : 'have slept enough'}`}.`
     }
     const bed = this.making.beside('bed') ?? this.making.beside('bed of leaves') ?? s.built.find(b => b.what === 'bed of leaves' && !b.held && b.left < b.work && distanceTo(b, s.x, s.z) < REACH) // a thin bed is better than none
     const lies = feels && !bed && this.#liesDown()

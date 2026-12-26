@@ -183,3 +183,18 @@ test('a full moment: hunger, a trap, food at home and a half rack, and each stan
   const x = textOf(a.sent[0]!), now = x.slice(x.indexOf('Now:')); for (const part of ['eight sticks', 'hungry', 'Your shelter is', 'fish trap', 'drying rack', 'half done']) assert.equal(count(now, part), 1, `${part}\n${now}`)
   assert.doesNotMatch(now, /8 sticks|Around you: |What stands here: |are thirsty, and/)
 })
+
+test('a long sleep at dusk brings his dream when the last one is almost a day ago', async t => {
+  for (const [sense, n] of [[true, 1], [false, 0]] as const) {
+    const a = life(t, {}, sense), w = a.l.world, at = NOON + until(17, NOON) + DAY; a.go((at - a.now()) / HOUR)
+    Object.defineProperty(a.l.memory, 'dreamed', { value: at - 22 * HOUR }); w.state.woke = at - 9 * HOUR
+    w.state.activity = { kind: 'sleep', start: at, until: at + 3 * HOUR, bed: true }
+    await a.l.mind.dream(); assert.equal(a.sent.length, n)
+  }
+})
+test('in the night after a sleep in the evening he reads that he is not tired yet', t => {
+  const a = life(t), w = a.l.world, at = NOON + until(21, NOON); a.go((at - a.now()) / HOUR)
+  w.state.woke = at - HOUR / 2; w.state.activity = { kind: 'idle' }
+  assert.match(w.sleep(), /no sleep comes\. You slept not long ago, and you are not tired yet\.$/)
+  a.go(3); w.state.activity = { kind: 'idle' }; w.state.body.at = a.now(); assert.match(w.sleep(), /^You slept/)
+})
