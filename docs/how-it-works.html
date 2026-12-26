@@ -940,6 +940,9 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "Another model can dream: set DREAM_MODEL. Its cost counts in the same daily limit. When its answer is bad, or when it cannot be reached two times, the model of the day dreams. When that fails too, he wakes up without a dream and keeps his memories, his wishes and his text about himself as they were.",
     "The dream is a question of its own. No thinking goes from one model to the other.",
     "With the switch \"sense\" the dream also gets what is now, as each thought does, what lies where, and which of his things nobody can carry. It thinks longer when the money of the day allows the longest answer. A step of its plan is one thing to do, and what is there when it is done.",
+    "It thinks longer only in the first try of a night. After a dream that got lost or was cut, the next one is short. When its longest answer does not fit under the limit of the day, a short one comes, then one of the model of the day, and then none.",
+    "With the switch \"wise\" the dream also gets what his days have shown, and can make one rule of it in his own words. The rules stand in the first text of each thought, at most twelve, and they change only at night, so the cache holds in the day.",
+    "With \"wise\" it can also leave at most three short things for the day, and when he has come further one for after that, and one for before the cold time. He reads them once when he wakes, and again only when a conversation starts again. Pain, fear or an illness hides them until it is over. The next night takes them away.",
     "With \"sense\" an old memory comes only at a start, for a voice, for pain that makes him afraid, or for a place or a kind of thing that is new to him in this conversation.",
     "The dream gets his plan and what he has begun. It can change the plan, make one for a new wish, and say what he works on.",
     "With the switch \"needs\" the dream also gets what he looks after, what each thing gave him and when he last looked, and how his body was on that day. A wish of the night can then have its time, such as \"each morning\".",
@@ -953,7 +956,8 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
    "files": [
     "src/server/mind.ts",
     "src/server/today.ts",
-    "src/server/night.ts"
+    "src/server/night.ts",
+    "src/server/daylist.ts"
    ],
    "state": "built",
    "pics": [
@@ -1280,6 +1284,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "With LONG_THOUGHTS=on, measured in a test life of four and a half of his days: eleven long thoughts cost about 2 cents each, and one of his days cost about 11 cents. Without them it was about 5 cents.",
     "With LONG_BORED=on, worked out and not measured: one such thought costs about 2 to 4 cents, and at the most 15. There are at most three in one of our days. So it is likely less than 10 cents a day and 3 dollars a month, and at the very worst 45 cents a day.",
     "With the switch \"sense\" he thinks a little more in each thought of the day. When the line breaks, such a thought counts as an answer of twice the usual length. A dream that thinks longer counts as the longest answer.",
+    "With \"sense\" the limit is never passed: a thought or a dream begins only when its longest answer still fits under it. So he rests from a little before the limit.",
     "A long thought puts nothing into the cache, because nobody would read it there in time. The cache of Haiku is its own and stays as it is.",
     "When the line breaks in a long thought, it counts as the longest answer. So the limit holds with both models."
    ],
@@ -1372,7 +1377,8 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "Your home lab reads numbers from him, never his words or names, and sends you a message: he does not think, he runs without his mind, the money is gone, he is unhappy for a whole day, he is in danger, he is dying, he is near the end of a long life, he came back from a copy, his life cannot be saved, or a copy is missing.",
     "The second copy lies on another disk and is read again after each copy.",
     "The trial life runs 10 of his days in about an hour, with visitors from a script, and writes a report. It shows if survival is fair before the real life begins.",
-    "With plans=off the model of the night never thinks by day in a trial life, so that two lives can be compared. His plans for his wishes stay."
+    "With plans=off the model of the night never thinks by day in a trial life, so that two lives can be compared. His plans for his wishes stay.",
+    "With \"sense\" a trial asks for a dream only when the longest answer still fits into its money."
    ],
    "to": {
     "revisions": "copies them to another place",
@@ -1434,7 +1440,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
    "name": "Switches",
    "what": "Turns the parts of this group on and off. All are off when nothing is said, and then he lives as before.",
    "how": [
-    "Each part has one word: drive, matter, laws, judge, ground, shapes, walls, needs, pace, hangs, learns, lore, trails, other, sprout or swift. The words are read once at the start. A wrong word, or a part without what it needs, stops the start.",
+    "Each part has one word: drive, matter, laws, judge, ground, shapes, walls, needs, pace, hangs, learns, lore, trails, other, sprout, swift, sense or wise. The words are read once at the start. A wrong word, or a part without what it needs, stops the start.",
     "It also says which sentences may reach him: plain ones, with no number and no software word."
    ],
    "to": {
@@ -1784,7 +1790,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
    "how": [
     "15 seconds after a look, after what did not work, after a surprise and when a need hurts. 40 seconds after an act of his body. 2, 4 and then 8 minutes when nothing is new. While somebody watches, at most 25 seconds.",
     "The money has a line that goes up through the day: from 5 percent of the limit at midnight in Oslo to a little under 60 percent, or 80 percent while somebody watches. Under the line nothing holds him. Over it he waits until the line is where the money is, about 9 minutes at most with a limit of one dollar. So money stays for voices, and a voice ends each wait until the limit itself is reached.",
-    "A little under, because a dream can come just before midnight. Dreams and long thoughts do not ask this line, but he goes slower after them.",
+    "A little under, because a dream can come just before midnight. Dreams and long thoughts do not ask this line, but he goes slower after them. With the switch \"sense\" a dream thinks longer, so the line leaves as much as the longest dream can cost, by the prices of its model, and a fifth of the limit at most.",
     "A chain of acts stops when one did not work, when something came that he did not make, or when a need got worse. A need that lets go stops nothing.",
     "It works only with the switch \"pace\". Without it the rest is the same after each thought. The rest counts from the end of his last act, and before each thought his body may do what it always does at that hour. The thought waits until that is done, ten minutes at most, and a voice does not wait. A fault in his habits stops no thought."
    ],
@@ -2241,6 +2247,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "A tally says how often something was so and how often it was not: what became of him after a food, what a trap held after a night, what slid down, what dried, what filled him.",
     "A rule needs two events, or one when it did him real harm. There is one new rule in a night at most. After three events it is firm. When he almost died of it, one is enough.",
     "The first event against a rule he hears once. At the second one the rule falls. It is kept, and only new events can carry it again. At most twelve rules stand in his thoughts.",
+    "What he lived through also lets him see signs, such as air that smells of rain. They come with the other facts, one in a look, and the same one again only after a day.",
     "The ladder has five steps, and he never goes down. He feels each new step as one sentence. Only the owner sees numbers.",
     "On the first start in a life that was lived before, it reads his log, his memory and his world once, and takes only what they prove.",
     "His paws learn faster with it, so that he can feel it within days. To empty a trap teaches him to fish."

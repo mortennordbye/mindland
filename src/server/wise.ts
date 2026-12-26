@@ -8,6 +8,7 @@ import { BAD_TIME, EDGES, needStep } from '../shared/need.ts'
 import { HARD, LEAST_NIGHT, underAt } from '../shared/nights.ts'
 import { dryUnder } from '../shared/own.ts'
 import { degreesAt, wetness } from '../shared/seasons.ts'
+import { signsOf } from '../shared/signs.ts'
 import { didFail, poseAt, type State } from '../shared/state.ts'
 import { inOn, isDried, isUnder, roofOver } from '../shared/store.ts'
 import { earned, GRADES, newWise, nextOf, MOST_RULES, type Count, type Grade, type MarkKind, type Rule, type Wise, type WiseShown } from '../shared/wise.ts'
@@ -57,6 +58,7 @@ const NEAR = 3, SEES = 14 // metres: he sees into the trap, and he sees what lie
 const COLD_AIR = 3, COLD_BODY = 30, WARM_BODY = 40, FROST = 0
 const WET = 0.1, SHOWER = HOUR, OVER = HOUR // how wet he gets in a rain and is still dry, the least rain that counts, and how long it is dry before the rain is over
 const DAYS_LATER = 2 * DAY, NEWS = DAY, FAILED_LONG = 6 * DAY, MOST_FAILED = 12, LONG_FIRM = 10 * DAY, MOST_OPEN = 8
+const SIGN = 'sign ', SIGN_AGAIN = 24 // hours
 const BASIC: ReadonlySet<Skill> = new Set(['building', 'crafting', 'making fire', 'fishing', 'cooking'])
 /** For the owner: how far a skill is, by the steps that he feels himself. */
 const HOW: [number, string][] = [[0.9, 'does it without a thought'], [0.75, 'is a master of it'], [0.5, 'is good at it'], [0.25, 'knows it'], [0.03, 'begins to know it'], [0, 'not learned']]
@@ -117,10 +119,12 @@ export class Wisdom implements Part {
     return this.#shown!.is
   }
 
-  /** One thing that was not as he holds it, once. */
+  /** One thing that was not as he holds it, once. And what he sees because of what he lived through: two at most, and the same one again only after a day. */
   tell(s: State, now: number): Fact[] {
     if (s.activity.kind === 'sleep') return []
-    return (this.#f?.memo.not ?? []).filter(o => now - o.at < NEWS).map(o => ({ key: `wise ${o.key} ${o.at}`, text: o.text, weight: 0.5 }))
+    const not = (this.#f?.memo.not ?? []).filter(o => now - o.at < NEWS).map(o => ({ key: `wise ${o.key} ${o.at}`, text: o.text, weight: 0.5 }))
+    const heard = (key: string) => { const at = this.#b.grown?.said?.when(SIGN + key); return at !== undefined && now - at < SIGN_AGAIN * HOUR }
+    return [...not, ...signsOf(s, now, this.file, heard).map(o => ({ key: SIGN + o.key, text: o.text, weight: 0.45, again: SIGN_AGAIN }))]
   }
   told(keys: readonly string[], _now: number): void { const m = this.#f?.memo; if (m?.not.some(o => keys.includes(`wise ${o.key} ${o.at}`))) { m.not = m.not.filter(o => !keys.includes(`wise ${o.key} ${o.at}`)); this.#keep() } }
 
