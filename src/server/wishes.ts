@@ -115,8 +115,20 @@ export const nextOf = (each: Each, now: number, days = 1): number => lastOf(each
 /** Is this plan or wish about the need? Then it stays before him when it hurts. The words of BODY. */
 export const aboutNeed = (text: string, key: NeedKey): boolean => [...BODY, ...MORE].some(([k, words]) => k === key && words.test(text))
 
+/** Why a step cannot be done now: "It is spring, and no nuts hang on the trees yet." It is no part of the saved plan, because it follows from the season. */
+const WAITS = new WeakMap<PlanStep, string>()
+/** Looks at each step that is not over. why: what makes this step wait, or nothing. */
+export function markWaits(w: Wish | undefined, why: (text: string) => string | undefined): void { for (const s of w?.plan ?? []) { const t = s.done || s.gone ? undefined : why(s.text); if (t) WAITS.set(s, t); else WAITS.delete(s) } }
+/** The step that he can go on with: the first that is not over and does not wait. When all of them wait, the first of these. */
+export const openStep = (w?: Wish): PlanStep | undefined => { const open = w?.plan?.filter(s => !s.done && !s.gone) ?? []; return open.find(s => !WAITS.has(s)) ?? open[0] }
+/** What comes next in his plan, as he hears it. none: what he hears when no step is left. */
+export function sayNext(w: Wish, none: string): string {
+  const next = openStep(w), waits = next && WAITS.get(next)
+  return !next ? none : waits ? `What is left of your plan waits. ${waits}` : `The first step that ${w.plan!.find(s => !s.done && !s.gone) === next ? 'is not done' : 'you can do now'}: ${next.text}`
+}
+
 /** What he does for this wish now: the wish and the open step of its plan. "Find roots to eat" is about his hunger, also in a plan for a house. */
-export const nowOf = (w: Wish): string => [w.text, w.plan?.find(s => !s.done && !s.gone)?.text].filter(Boolean).join('. ')
+export const nowOf = (w: Wish): string => [w.text, openStep(w)?.text].filter(Boolean).join('. ')
 /** Its "each ...", when that counts. */
 const eachIn = (w: Wish) => (grows('needs') ? w.each : undefined)
 /** Is it the moment of one with "each ..."? due is the first day on which it may come. After a time in which nobody was there it comes at the next right hour, once. */
@@ -207,13 +219,13 @@ export class Wishes {
   }
   /** The plan in few words, for each thought: what he wants, the step that is open, and the last thing that he learned on the way, as long as that is no older than one of his days. Nothing when no step is open: what is over does not hold him. */
   sayShort(w: Wish, lived: number): string | undefined {
-    const next = w.plan?.find(s => !s.done && !s.gone), learned = w.learned && lived - w.learned.at <= DAY ? w.learned.text : ''
-    return next && `You work on this: ${stop(brief(w.text, 70))}. The step that is open: ${stop(next.text)}.${learned ? ` On the way you found out: ${stop(learned)}.` : ''}`
+    const next = openStep(w), waits = next && WAITS.get(next), learned = w.learned && lived - w.learned.at <= DAY ? w.learned.text : ''
+    return next && `You work on this: ${stop(brief(w.text, 70))}. ${waits ? `What is left of your plan waits. ${waits}` : `The step that is open: ${stop(next.text)}.`}${learned ? ` On the way you found out: ${stop(learned)}.` : ''}`
   }
   /** The plan as he reads it. What is done is done because he said so. */
   sayPlan(w: Wish): string {
-    const plan = w.plan ?? [], next = plan.findIndex(s => !s.done && !s.gone), found = w.found?.filter(f => !plan.some(s => s.why && (f.startsWith(s.why.slice(0, 40)) || s.why.startsWith(f.slice(0, 40))))), over = (s: PlanStep) => (s.done || s.gone ? ` (${s.done ? 'done' : 'given up'}${s.why ? `: ${stop(s.why)}` : ''})` : '')
-    return `What you work on now is wish ${w.id}: ${w.text}\nYour plan for it:\n${plan.map((s, i) => `${i + 1}. ${s.text}${over(s)}`).join('\n')}${found?.length ? `\nWhat you found out on the way: ${found.map(f => `${stop(f)}.`).join(' ')}` : ''}\n${next < 0 ? (plan.some(s => s.gone) ? 'No step of it is open.' : 'You called each step of it done.') : `The first step that is not done: ${plan[next]!.text}`}`
+    const plan = w.plan ?? [], found = w.found?.filter(f => !plan.some(s => s.why && (f.startsWith(s.why.slice(0, 40)) || s.why.startsWith(f.slice(0, 40))))), over = (s: PlanStep) => (s.done || s.gone ? ` (${s.done ? 'done' : 'given up'}${s.why ? `: ${stop(s.why)}` : ''})` : WAITS.has(s) ? ` (waits: ${stop(WAITS.get(s)!)})` : '')
+    return `What you work on now is wish ${w.id}: ${w.text}\nYour plan for it:\n${plan.map((s, i) => `${i + 1}. ${s.text}${over(s)}`).join('\n')}${found?.length ? `\nWhat you found out on the way: ${found.map(f => `${stop(f)}.`).join(' ')}` : ''}\n${sayNext(w, plan.some(s => s.gone) ? 'No step of it is open.' : 'You called each step of it done.')}`
   }
 
   /** The old wish that makes room for this one, or undefined. Only for what his body needs now, and never one that is itself about his body or that waits for its hour. */

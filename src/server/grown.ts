@@ -178,6 +178,8 @@ export class Grown {
     const f = this.by('lore', l => l.step(text, s, now)), { said } = this
     return f && said?.may(f, now) ? { text: f.text, came: () => said.heard(this.part('lore')!, [f.key], now) } : undefined
   }
+  /** Why this step of his plan waits for another part of the year. */
+  waits(text: string, s: State, now: number): string | undefined { return this.by('lore', l => l.waits(text, s, now)) }
   #next: View['next']
   /** What a window gets of them: { next }, or nothing. The same object as long as nothing in it is new. */
   get next(): { next?: NonNullable<View['next']> } {

@@ -87,6 +87,8 @@ const PART: Partial<Record<Material, [word: RegExp, says: string]>> = {
   herbs: [/(?<!dried |cooked )\bherbs?\b/, 'no herbs grow'],
   seeds: [/\bseeds?\b/, 'the wild plants carry no seeds'],
 }
+/** All kinds with a season of their own that this text names. */
+export const allNamed = (text: string): Material[] => (Object.entries(PART) as [Material, [RegExp, string]][]).filter(([, [word]]) => word.test(text.toLowerCase())).map(([k]) => k)
 /** All kinds that this text names and that the land does not give at this time of the year, as they stand in it. */
 export function allNotNow(text: string, s: State, now: number): Material[] {
   const t = text.toLowerCase()
