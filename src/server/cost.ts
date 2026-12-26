@@ -36,8 +36,8 @@ export function sizeOf(body: Parameters<Client['messages']['create']>[0]): numbe
 }
 /** The most that this request can cost: nothing of it in the cache, and the longest answer. */
 export const worst = (body: Parameters<Client['messages']['create']>[0]) => priceOf(body.model, { input_tokens: sizeOf(body) * 1.3, output_tokens: body.max_tokens } as Anthropic.Usage)
-/** An answer of the usual length is for one with little thinking. With more, nobody knows, so it counts as the longest one. */
-const answerOf = ({ output_config, max_tokens }: Parameters<Client['messages']['create']>[0]) => ((output_config?.effort ?? 'low') === 'low' ? ANSWER : max_tokens)
+/** An answer of the usual length is for one with little thinking. Only his thoughts of the day keep a cache: with "sense" they think a little more, and that is about twice as long. For all others with more thinking nobody knows, so each counts as the longest one. */
+const answerOf = ({ output_config, max_tokens, cache_control }: Parameters<Client['messages']['create']>[0]) => { const how = output_config?.effort ?? 'low'; return how === 'low' ? ANSWER : how === 'medium' && cache_control ? 2 * ANSWER : max_tokens }
 type Sent = Parameters<Client['messages']['create']>[0]
 function guess(body: Sent): number {
   const all = sizeOf(body), keep = body.cache_control // what goes into the cache costs more
