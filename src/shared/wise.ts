@@ -4,7 +4,7 @@
 export type Grade = 0 | 1 | 2 | 3 | 4
 export const GRADES = ['New here', 'Has come through', 'Knows his place', 'Keeps ahead', 'Old hand'] as const
 export const MARKS = ['night', 'hunger', 'rain', 'cold', 'ill', 'trap', 'work', 'fire', 'stored', 'healed'] as const
-/** night: under his own cover. hunger: a strong one that he ended. rain: one in which he stayed dry. cold: a cold night that he came through. ill: he became ill. healed: he is well again. trap: emptied, with fish. work: one that is finished. fire: one that he made. stored: food that he kept over a night and ate. */
+/** night: under his own cover. hunger: a strong one that he ended. rain: one in which he stayed dry, or that he waited out under a roof. cold: a cold night that he came through. ill: he became ill. healed: he is well again. trap: emptied, with fish. work: one that is finished. fire: one that he made. stored: food that he kept over a night and ate. */
 export type MarkKind = (typeof MARKS)[number]
 /** text: the event, as a sentence to him. Only the last ones of a kind stay here, see KEEPS. counts knows how many there were. */
 export type Mark = { kind: MarkKind; at: number; text: string }
@@ -33,8 +33,8 @@ const rung = (what: string, need: number, of: Count): Rung => ({ what, need, hav
 /** What each grade takes. The first one takes nothing. */
 export const LADDER: Record<Grade, readonly Rung[]> = {
   0: [],
-  1: [rung('Nights under his own cover', 3, 'night'), rung('Strong hungers that he ended', 3, 'hunger'), { what: 'A rain, a cold night or an illness behind him', need: 1, have: w => countOf(w, 'rain') + countOf(w, 'cold') + countOf(w, 'healed') }],
-  2: [rung('Nights under his own cover', 10, 'night'), rung('Rains that he stayed dry in', 2, 'rain'), rung('Food kept over a night', 1, 'stored'), { what: 'Firm rules of his own', need: 2, have: w => firmRules(w).length }],
+  1: [rung('Nights under his own cover', 3, 'night'), { what: 'Strong hungers that he ended, or days without one', need: 3, have: w => countOf(w, 'hunger') + countOf(w, 'fed') }, { what: 'A rain, a cold night or an illness behind him', need: 1, have: w => countOf(w, 'rain') + countOf(w, 'cold') + countOf(w, 'healed') }],
+  2: [rung('Nights under his own cover', 10, 'night'), rung('Rains that he waited out dry or under a roof', 2, 'rain'), rung('Food kept over a night', 1, 'stored'), { what: 'Firm rules of his own', need: 2, have: w => firmRules(w).length }],
   3: [rung('Nights under his own cover', 20, 'night'), rung('A fire through a whole night', 1, 'burned'), rung('Dried food eaten days later', 1, 'dried'), { what: 'Firm rules of his own', need: 5, have: w => firmRules(w).length }],
   4: [rung('Nights under his own cover', 40, 'night'), rung('Nights in the frost', 3, 'frost'), rung('Days in a row without strong hunger', 10, 'fed'), { what: 'Firm rules of his own', need: 8, have: w => firmRules(w).length }],
 }

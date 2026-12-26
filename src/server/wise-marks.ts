@@ -104,7 +104,7 @@ export const builtSays = (name: string): string => { const says = `You finished 
 /** hurt: it is known that it hurt. Else only that one meal was not enough. */
 export const hungerEnds = (by: string, hurt = true): string => { const was = hurt ? 'Your hunger hurt.' : 'You were hungry, and one meal was not enough.', says = `${was} ${big(by)} ended it.`; return isFact(says) ? says : `${was} Food ended it.` }
 export const MARK = {
-  night: 'You slept a night under your own cover.', dry: 'It rained, and you stayed dry.', cold: 'You came through a cold night.', frost: 'You came through a night of frost.', ill: 'You became ill.', healed: 'You were ill, and you became well again.',
+  night: 'You slept a night under your own cover.', dry: 'It rained, and you stayed dry.', waited: 'It rained, and you were under a roof until it was over.', cold: 'You came through a cold night.', frost: 'You came through a night of frost.', ill: 'You became ill.', healed: 'You were ill, and you became well again.',
   trap: 'You took the fish out of the trap.', fire: 'You made a fire.', burned: 'Your fire burned through the whole night.', flame: 'At first no flame came. Later you made a fire.',
   stored: (what: string) => `You ate ${foodOf(what)} that you had kept over the night.`, dried: (what: string) => `You ate ${foodOf(what)} that you had kept for days.`,
 } as const

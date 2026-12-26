@@ -37,7 +37,7 @@ export type Memo = {
   /** What he ate, and nobody knows yet if he stays well. */
   waits: { what: string; n: number; at: number }[]
   traps: Record<string, { at: number; n: number }>
-  rain?: { at: number; last: number; wet: number; most: number; roof: boolean; open: boolean }
+  rain?: { at: number; last: number; wet: number; most: number; roof: boolean; open: boolean; in?: { at: number; wet: number; most: number } } // in: since when he is under a roof without a break, how wet he came there, and the wettest that he was after that
   fires: Record<string, number>
   hungry: number
   sick?: { at: number; rest: number; seen: number; by?: string }
@@ -252,14 +252,14 @@ export class Wisdom implements Part {
     const m = this.#m, o = m.rain, p = s.activity.kind === 'walk' || s.activity.kind === 'sleep' ? poseAt(s, now) : s
     if (wetness(now, s) > 0.1) {
       const roof = !!roofOver(s.built, p), open = exposure(s.built, p.x, p.z).rain > 0.5 // a cave and a thick tree keep some of it off
-      if (!o) m.rain = { at: now, last: now, wet: s.body.wet, most: 0, roof, open }
-      else { o.last = now; o.most = Math.max(o.most, s.body.wet - o.wet); o.roof &&= roof; o.open &&= open }
+      if (!o) m.rain = { at: now, last: now, wet: s.body.wet, most: 0, roof, open, ...(roof && { in: { at: now, wet: s.body.wet, most: s.body.wet } }) }
+      else { o.last = now; o.most = Math.max(o.most, s.body.wet - o.wet); o.roof &&= roof; o.open &&= open; if (roof) { o.in ??= { at: now, wet: s.body.wet, most: 0 }; o.in.most = Math.max(o.in.most, s.body.wet) } else delete o.in }
       this.#dirty = true
     } else if (o && now - o.last >= OVER) {
       delete m.rain; this.#dirty = true
       if (o.last - o.at < SHOWER) return
       const dry = o.most < WET
-      if (dry) this.#mark('rain', now, MARK.dry)
+      if (dry) this.#mark('rain', now, MARK.dry); else if (o.in && o.last - o.in.at >= SHOWER / 2 && o.in.most - o.in.wet < WET) this.#mark('rain', now, MARK.waited)
       if (o.roof) this.#count([roofSays(dry)], now); else if (o.open) this.#count([openSays(!dry)], now)
     }
   }
@@ -343,7 +343,7 @@ export class Wisdom implements Part {
     const on = <T extends { at: number }>(o: T): T => ({ ...o, at: o.at + by })
     m.hungry += by
     if (m.sleep) m.sleep.held = (m.sleep.held ?? 0) + by
-    if (m.rain) { m.rain.at += by; m.rain.last += by }
+    if (m.rain) { m.rain.at += by; m.rain.last += by; if (m.rain.in) m.rain.in.at += by }
     if (m.sick) { m.sick.seen += by; m.sick.at += by }
     m.waits = m.waits.map(on)
     for (const k in m.fires) m.fires[k]! += by

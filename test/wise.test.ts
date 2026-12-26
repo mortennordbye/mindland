@@ -113,6 +113,8 @@ test('a rain in which he stayed dry, and what his roof did in it', t => {
   const l = life(t), rains = (h: number) => (at: number) => [...Array(h).keys()].every(i => wetness(at + i * HOUR, l.s) > 0.15), wait = () => { l.s.body.wet = 0; when(l, at => wetness(at, l.s) <= 0.05); l.w.changed(); l.goes(2); when(l, rains(2)) }, over = () => { for (let i = 0; i < 200 && l.f.memo.rain; i++) l.goes(0.5) }
   home(l); wait(); l.w.changed(); assert(l.f.memo.rain); l.goes(1); l.again(); over(); assert.equal(kinds(l, 'rain'), 1); assert.deepEqual(tally(l, 'roof rain'), [1, 0])
   wait(); l.w.changed(); l.s.body.wet = 0.5; l.goes(1.5); over(); assert.equal(kinds(l, 'rain'), 1); assert.deepEqual(tally(l, 'roof rain'), [1, 1])
+  // caught in the wood, wet, and then under his roof until it is over
+  l.s.body.wet = 0; when(l, at => wetness(at, l.s) <= 0.05); l.w.changed(); l.goes(2); when(l, rains(3)); const x = l.s.x; l.s.x += 40; l.w.changed(); l.s.body.wet = 0.3; l.goes(0.4); assert.equal(l.f.memo.rain!.in, undefined); l.s.x = x; l.goes(0.1); assert(l.f.memo.rain!.in); over(); assert.equal(kinds(l, 'rain'), 2); assert.match(l.f.marks.filter(m => m.kind === 'rain').at(-1)!.text, /under a roof until it was over/)
 })
 
 test('a cold night and a night of frost, each once', t => {
@@ -187,6 +189,7 @@ test('at most twelve rules stand, forty are kept, a rule that is firm for long i
 test('the ladder: each grade takes all its rungs, never falls, and he feels it once', t => {
   const w = newWise(), rule = (n: number) => { w.rules = Array.from({ length: n }, (_, i) => ({ key: `k${i}`, words: 'It is so.', for: FIRM, against: 0, is: 'firm' as const, at: T0 })) }
   assert.equal(earned(w), 0); w.counts = { night: 3, hunger: 3 }; assert.equal(earned(w), 0); w.counts.healed = 1; assert.equal(earned(w), 1)
+  { const calm = newWise(); calm.counts = { night: 3, fed: 3, cold: 1 }; assert.equal(earned(calm), 1, 'who eats in time needs no strong hunger'); calm.counts = { night: 3, fed: 2, cold: 1 }; assert.equal(earned(calm), 0) }
   Object.assign(w.counts, { night: 10, rain: 2, stored: 1 }); assert.equal(earned(w), 1); rule(2); assert.equal(earned(w), 2); Object.assign(w.counts, { night: 20, burned: 1, dried: 1 }); rule(5); assert.equal(earned(w), 3); Object.assign(w.counts, { night: 40, frost: 3, fed: 10 }); rule(8); assert.equal(earned(w), 4)
   w.grade = 4; w.rules = []; w.counts = {}; assert.equal(earned(w), 4); assert.deepEqual(nextOf(w), []); assert.equal(GRADES.length, Object.keys(LADDER).length)
   const l = life(t); l.f.counts = { night: 3, hunger: 2, healed: 1 }; l.is('Was hungry until it hurt, in the afternoon. Fish ended it'); assert.equal(l.p.gradeOf(), 1)

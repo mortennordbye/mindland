@@ -12,7 +12,7 @@ test('nothing is shown when the part is off, or when the grade is one that the p
   assert.equal(learnedOf(undefined), null); assert.equal(learnedOf(wise({ grade: 9 as never })), null)
 })
 test('his grade has a name and a step, and only what is still missing is told', () => {
-  const l = learnedOf(wise({ next: [{ what: 'nights under his own cover', have: 8, need: 10 }, { what: 'Rains that he stayed dry in', have: 2, need: 2 }, { what: 'Food kept over a night', have: 0, need: 1 }] }))!
+  const l = learnedOf(wise({ next: [{ what: 'nights under his own cover', have: 8, need: 10 }, { what: 'Rains that he waited out dry or under a roof', have: 2, need: 2 }, { what: 'Food kept over a night', have: 0, need: 1 }] }))!
   assert.deepEqual([l.grade, l.step], ['Has come through', 2])
   assert.equal(l.next, 'Next: Knows his place. Nights under his own cover: 8 of 10. Food kept over a night: not yet.')
   assert.deepEqual([learnedOf(wise({ grade: 0 }))!.step, learnedOf(wise({ grade: 4 }))!.step], [1, 5]); assert.equal(learnedOf(wise({ grade: 4 }))!.next, 'This is the last step.')

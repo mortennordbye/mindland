@@ -91,7 +91,7 @@ export async function wiseLife(o: { way: keyof typeof WAYS; days: number[]; seed
     start = clock.now()
     note = (day, died) => {
       const f = it.file, bytes = stub ? JSON.stringify(stub.w).length : existsSync(file) ? statSync(file).size : 0
-      out.push({ day, died, grade: it.gradeOf(), marks: f.marks.length, kinds: MARKS.filter(k => countOf(f, k)).map(k => `${k} ${countOf(f, k)}`).join(', '), rules: it.rulesOf().length, firm: firmRules(f).length, signs: Object.entries(signs).map(([k, n]) => `${k} ${n}`).join(', '), file: bytes, ...size })
+      out.push({ day, died, grade: it.gradeOf(), marks: f.marks.length, kinds: ([...MARKS, 'burned', 'dried', 'frost', 'fed', 'turned'] as const).filter(k => countOf(f, k)).map(k => `${k} ${countOf(f, k)}`).join(', '), rules: it.rulesOf().length, firm: firmRules(f).length, signs: Object.entries(signs).map(([k, n]) => `${k} ${n}`).join(', '), file: bytes, ...size })
     }
     let night = dayOf(start), laid = o.way !== 'careful'
     if (!laid) w.on('change', () => { laid ||= matUnder(w) })
