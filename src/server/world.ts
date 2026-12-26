@@ -8,7 +8,7 @@ import { addLine, save, unsaved } from './keep.ts'
 import { around } from './around.ts'
 import { atTree, bare, howFar, inTheWay, isWater, sideOf, wayTo, whyNone, waterOf } from './sights.ts'
 import { step } from './faults.ts'
-import { cameUpon, FAR_WALK, PIECES, SHORT_WALK, untilFood } from './forage.ts'
+import { cameUpon, FAR_WALK, findsOf, PIECES, SHORT_WALK, untilFood, type Finds, type Tried } from './forage.ts'
 import { lostAt, unwrap } from './hand.ts'
 import {
   bankAlong,
@@ -127,7 +127,9 @@ import {
 import { placeOf, workPlace } from '../shared/work.ts'
 
 const NEAR_BY = 12 // metres: so near he goes to what he wants to take, without a thought for it
-const UNTIL_FOOD = 'You walked until something to eat came in sight that you did not know of.'
+const MOST_TRIED = 40
+const UNTIL_FOOD = 'You walked until new food came in sight.'
+const HEARS = 1.5, GOES_ON = 3 // metres: so far he still goes when he hears a voice on a long walk, and when only so few are left he goes them all
 const WORK_NEAR = 30 // metres: so near he goes to the work that he names
 const WORK_BY = 3 // metres: so near he is at a work
 const REACH = 1.3, RISES = 900 // so long he needs to get up from the grass
@@ -285,7 +287,7 @@ export class World extends EventEmitter {
   again() {
     this.stop()
     const money = this.grown.end()
-    this.#byItself = ''; this.#looked = 0; this.#told = () => {}
+    this.#byItself = ''; this.#finds = {}; this.tried = []; this.#looked = 0; this.#told = () => {}
     this.grown = this.#grow(); if (money) this.grown.book?.carry(money); this.judged()
     this.state = agree(this.#dir, this.#load())
     this.#go()
@@ -704,7 +706,8 @@ export class World extends EventEmitter {
       return
     }
     if (a.kind === 'walk') {
-      const p = poseAt(this.state, walkEnd(a) + 1)
+      const p = poseAt(this.state, walkEnd(a) + 1), halted = this.#halted
+      this.#halted = false
       Object.assign(this.state, { x: p.x, z: p.z, heading: p.heading, activity: { kind: 'idle' } })
       if (pathLength(a.path) > 1) { this.#scout(); this.making.tries.play.walked(a.path, a.start) }
       if (a.relief) {
@@ -716,16 +719,15 @@ export class World extends EventEmitter {
         this.#arm()
         return this.changed()
       }
-      if (a.goal && this.#further(a, a.goal)) return // a long way: the next part of it
+      if (a.goal && !halted && this.#further(a, a.goal)) return // a long way: the next part of it
       if (this.#before && !this.alone) this.#seeing() // from where he stands now too
-      const upon = this.#before && !this.alone ? cameUpon(this.state, this.#before) : undefined
+      if (this.#before && !this.alone) this.#finds = { ...this.#finds, ...findsOf(this.state, this.#before) }
       this.#before = undefined; this.#stops = false
-      if (upon) this.#byItself = upon
       this.grown.ties?.walked(this.state, this.now(), (a.before ?? 0) + pathLength(a.path))
       if (a.goal) {
         if (Math.hypot(a.goal[0] - p.x, a.goal[1] - p.z) > 3) {
           const went = (a.before ?? 0) + pathLength(a.path) > 1 || this.#noWay?.to !== a.goal
-          this.#byItself = `${went ? `You stopped on the way to ${a.to}.` : `You found no way to ${a.to}.`}${upon ? ` ${upon}` : ''}`
+          this.#byItself = halted ? `You heard a voice, and you stopped on the way${a.to === 'another spot' ? '' : ` to ${a.to}`}.` : went ? `You stopped on the way to ${a.to}.` : `You found no way to ${a.to}.`
           this.changed(went ? `Walked a part of the way to ${a.to}` : `Found no way to ${a.to}`)
           if (this.#must()) return
           return this.#free()
@@ -735,7 +737,7 @@ export class World extends EventEmitter {
       if (place) this.#enjoy(place.name, this.grown.drives ? JOY.place : 25, this.#idOf(place))
       if (!this.alone) this.grown.feels?.walked(this.state, this.now(), (a.before ?? 0) + pathLength(a.path), a.path[0]!, place && this.#idOf(place), place)
       const none = this.#noneLeft(a.to)
-      if (none) this.#byItself = `${none}${upon ? ` ${upon}` : ''}`
+      if (none) this.#byItself = none
       this.changed(`Walked to ${none ? `where ${a.to} ${/s$/.test(a.to) && !/grass$/.test(a.to) ? 'were' : 'was'}` : a.to}`)
     } else if (a.kind === 'rest') {
       if (a.deep) this.state = sleptThrough(this.state, a.start, this.now()) // nobody was there to act for him
@@ -986,6 +988,19 @@ export class World extends EventEmitter {
     }
     this.#arm(); this.changed()
   }
+  /** The long walks that he began to one side, the last ones. Not saved: after a new start he can try one of them once more. */
+  tried: Tried[] = []
+  #finds: Finds = {} // the food that he came upon, until he has heard of it
+  #halted = false // a voice ends this walk
+  /** With "sense" a voice ends a long walk after some steps, so that nobody waits for him for long. */
+  #halt() {
+    const s = this.state, a = s.activity
+    if (!grows('sense') || a.kind !== 'walk' || a.relief || a.about || a.to === BACK || this.alone) return
+    const p = poseAt(s, this.now()), end = a.path.at(-1)!, long = pathLength(a.path), gone = Math.max(0, p.walked - (a.before ?? 0)), on = a.goal ? Math.hypot(a.goal[0] - end[0], a.goal[1] - end[1]) : 0
+    if ((a.before ?? 0) + long + on <= SHORT_WALK || long + on - gone <= GOES_ON + HEARS) return
+    s.activity = { ...a, path: gone + HEARS < long ? some(a.path, gone + HEARS) : a.path, goal: a.goal ?? [end[0], end[1]] }
+    this.#halted = true; this.#arm(); this.changed()
+  }
   #before: State['seen']['things'] | undefined // what he knew when this walk began. Only with "sense"
   #stops = false // he goes without a goal, and food that he did not know of ends this walk when he is hungry
   #found = false // this walk ends at such food
@@ -1036,6 +1051,7 @@ export class World extends EventEmitter {
     const h = this.state.heading - (turn * Math.PI) / 180 // a positive turn is to the raccoon's right
     const m = Math.min(Math.max(metres, 0), grows('sense') ? FAR_WALK : SHORT_WALK)
     const from: Pt = [this.state.x, this.state.z], to: Pt = [from[0] + Math.sin(h) * m, from[1] + Math.cos(h) * m], says = m > SHORT_WALK ? this.#looksOut(() => this.#walk(to, 'another spot')) : this.#walk(to, 'another spot'), a = this.state.activity
+    if (m > SHORT_WALK && grows('sense')) this.tried = [...this.tried, { x: from[0], z: from[1], to: h }].slice(-MOST_TRIED)
     if (this.#found) return UNTIL_FOOD
     if (m < 0.15) return 'You did not take a step.'
     if (says.startsWith('You are already')) return `${inTheWay(from, to)} You are where you were.`
@@ -1052,7 +1068,7 @@ export class World extends EventEmitter {
 
   #walk(to: Pt, name: string, face?: Pt): string {
     const s = this.state, land = walkable(s.built), dying = stepOf(s) === 'dying', from: Pt = [s.x, s.z]
-    this.#before = grows('sense') ? s.seen.things : undefined; this.#stops = this.#open && !dying; this.#found = false
+    this.#before = grows('sense') ? s.seen.things : undefined; this.#stops = this.#open && !dying; this.#found = false; this.#halted = false
     this.#way = new Walk(to, land)
     this.#search = this.#way.next(from)
     const walk = { kind: 'walk' as const, start: this.now() + (sits(s, this.now()) ? RISES : 0), to: name, ...this.#tempo(), ...(this.#soft && { soft: true as const }) }
@@ -1396,6 +1412,7 @@ export class World extends EventEmitter {
     this.changed(saidLine(speech))
     this.mine() // he stops and listens
     this.#stir()
+    this.#halt()
     this.emit('heard', speech)
     return now
   }
@@ -1412,7 +1429,7 @@ export class World extends EventEmitter {
     // After what hurts most, and before what only presses.
     const body = [...why, ...felt.lines]
     if (tie) body.splice(felt.quiet || this.grown.needs!.relieved ? 1 : 0, 0, tie)
-    return { body: [this.#byItself, ...body, routine].filter(Boolean), tie: !!tie, fits }
+    return { body: [this.#byItself, cameUpon(s, this.#finds), ...body, routine].filter((l): l is string => !!l), tie: !!tie, fits }
   }
   #low: Heart[] = [] // what he was low on in the last look, so that he feels it when it is over
   #told = () => {}
@@ -1426,13 +1443,14 @@ export class World extends EventEmitter {
   /** What the raccoon knows without a picture. Facts only, no hints. open: it may not reach him, so told() has to say that it did. plan: what he works on, in his words. With "needs" he can hear that his thoughts turn away from it. */
   describe(open = false, plan?: string): string {
     this.#live()
-    const s = this.state, { unheard, news, seen: { news: seen } } = s, own = this.#byItself
+    const s = this.state, { unheard, news, seen: { news: seen } } = s, own = this.#byItself, finds = this.#finds
     this.#told = () => {
       const s = this.state, rest = <T>(all: T[], had: T[]) => (had.length ? all.filter(x => !had.includes(x)) : all)
       if (unheard.length) this.reached = [...this.reached, ...unheard.map(u => u.at)].slice(-50)
       s.unheard = rest(s.unheard, unheard); s.news = rest(s.news, news)
       if (seen.length) s.seen = { ...s.seen, news: rest(s.seen.news, seen) }
       if (this.#byItself === own) this.#byItself = ''
+      if (this.#finds === finds) this.#finds = {}
       if (!quiet) this.#low = low
       this.wild.told()
       this.habits.told()
