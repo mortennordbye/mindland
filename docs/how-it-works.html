@@ -364,6 +364,10 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "In the window a foot stays where it stands until he lifts it, and one act goes softly into the next. On a slope each foot finds the ground, and where he sits on a steep edge his legs hang down.",
     "In the window he fits under what he built (src/web/stance.ts). It measures how much height is free over a point: under the leaning sticks of a shelter, under a roof and its beams, and under a thing of his own with a cover. Where he cannot stand, he goes in and out on four paws, or bent low when his paws are full. There he eats, writes, talks and works sitting, with his face to the open side, and he rests on his belly along the shelter. He sits and lies so that no part of him is in a wall, a trunk or a stone. This is only how he looks: his place in the world, what he hears and what he sees stay the same.",
     "In a long rest he sits first. After some minutes he lies down on his belly, looks round and breathes, and now and then he lays his chin on his paws and closes his eyes. Later he may sit up for a time. On wet ground or in snow he only sits.",
+    "With the switch \"sense\" a sleep that begins from his hour 18 on lasts until the first light, if hunger, cold, rain or illness does not wake him. What he sleeps longer than he needs is no loss when he is woken.",
+    "With \"sense\" a long rest ends at the moment when his hunger begins to hurt: \"The hunger did not let you rest any longer.\" When he then rests again with the same pain, he can.",
+    "With \"sense\" he goes to a work of his that he names and wants to go on with, when it is not more than about 30 metres away. When he goes behind a tree from a work, from his bed or from under his roof, he comes back to the same spot by himself. That walk is no act, and it does not stand in what happened.",
+    "When the program was off for long, he slept in his bed. With \"sense\" that is the bed in his home, also one of leaves or grass that is not done yet, and not a mat at another place.",
     "His paws carry only a little. A heap, a basket, a box, a shelf, a rack or a line keeps more. Food goes bad, more slowly when it is dry or cool. See \"Places that keep his things\"."
    ],
    "to": {
@@ -1659,15 +1663,41 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "A bad time is one in which it hurt for an hour, or in which he was afraid to die. One root does not end it: the pain must stay away for six hours, or he must be well fed. Then it becomes an event, with what ended it. The last three of each need stay, and he remembers the last one when the same need presses again.",
     "A gift of the guardian angel ends the pain, and nothing that he ate gets the honour.",
     "In the evening he hears one time what he has to eat for tomorrow, when that is little and nothing hurts. It is the food that he last saw. When some of it went bad or was taken while he was away, he hears nothing, because he cannot know it.",
+    "With the switch \"sense\" the plain word, such as \"You are very hungry\", stands in each thought (see \"What he knows without thinking\"). Then these lines say only how it feels, and the first small signs come no more from here.",
     "It writes needs.json in the folder of his life, only with the switch \"needs\". A new start of the program keeps all of it.",
     "His thoughts, his work, his meals, his fire and his nights all use it. The switch \"needs\" works only together with \"drive\". It can go off and on again in the same life."
    ],
    "to": {
+    "present": "how strong each need is, and the food that he last saw",
     "thoughts": "what his body says, and when his plan is silent",
     "night": "how his body was on that day"
    },
    "files": [
     "src/server/needs.ts"
+   ],
+   "state": "built"
+  },
+  {
+   "id": "present",
+   "group": "grow",
+   "name": "What he knows without thinking",
+   "what": "Some short lines that are true at this moment: his paws, his body, where he is, his work, his trap, his food at home and what lies outside.",
+   "how": [
+    "Other facts come only when they are new. These are for each thought, because he takes what he does not hear as not true. \"You have nothing in your paws.\" and \"You are not hungry, thirsty or cold.\" are said too.",
+    "There are seven lines at most. What does not matter now stays away: without a trap there is no line about it, and a trap that he looked into a short time ago comes only when he is hungry.",
+    "A work that is not done comes when he is near, or when he carries something for it. It says what it still takes, and if what he has is enough. What he can finish comes first. In pain or illness there is one work at most, and none in fear of death.",
+    "When he is hungry, the trap and the food come before the work.",
+    "Hunger and thirst have four grades: a little hungry, hungry, very hungry, starving.",
+    "His food is what he last saw. What is in his trap he knows only when he is beside it.",
+    "It is about facts only, without advice and without digits. It reads his world and changes nothing, so the same moment gives the same words.",
+    "Only with the switch \"sense\"."
+   ],
+   "to": {
+    "thoughts": "what he always knows",
+    "night": "what he has and what is open, for the dream"
+   },
+   "files": [
+    "src/server/present.ts"
    ],
    "state": "built"
   },
