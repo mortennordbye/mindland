@@ -41,7 +41,7 @@ type Kind = {
   free: THREE.InstancedMesh[]; seed: number
 }
 /** Where nothing grows, because something of his is there. near: the circles in which that is. key: how his things look, where: only the places. */
-export type Bare = { key: string; where: string; at: (x: number, z: number) => boolean; near: { x: number; z: number; r: number }[] }
+export type Bare = { key: string; where: string; at: (x: number, z: number) => boolean; near: { x: number; z: number; r: number }[]; low?: (x: number, z: number) => number } // low: how much of its size a plant has there, 0: none
 type Square = { a: THREE.InstancedMesh; n: number; kind: Kind; x: number; z: number }
 
 /** A tuft of grass. uv: a number of its own for each blade, and how high the point is. */
@@ -261,9 +261,9 @@ export class Cover {
       if (things.some(o => Math.hypot(x - o.at[0], z - o.at[1]) < (o.what === 'fern' ? Math.max(free, away) : o.what === 'flint' ? Math.max(free, 0.6) : free))) continue
       if (caves.some(o => Math.hypot(x - o.x, z - o.z) < 3.4)) continue
       if (grass && steep(x, z) > 1.3) continue
-      const grown = changes.growth(x, z, big)
-      if (grown === null) continue
-      const s = kind.size(corner[c]!, big) * (grown?.small ?? 1) * (1 + 1.1 * bank), wide = kind.thin ? s ** 0.62 : s
+      const grown = changes.growth(x, z, big), low = kind.what === 'leaf' ? 1 : this.#bare.low?.(x, z) ?? 1 // old leaves lie on a path too
+      if (grown === null || !low) continue
+      const s = kind.size(corner[c]!, big) * low * (grown?.small ?? 1) * (1 + 1.1 * bank), wide = kind.thin ? s ** 0.62 : s
       if (kind.flat) Q.setFromEuler(E.set(rnd() * 0.7 - 0.35, turn, rnd() * 0.7 - 0.35)); else Q.setFromAxisAngle(UP, turn)
       if (grown) lean(Q, grown.lean)
       a.setMatrixAt(n++, M.compose(P.set(x, (grown?.y ?? y) + (kind.flat ? 0.02 + 0.03 * rnd() : -0.02), z), Q, S.set(wide, s, wide)))

@@ -109,6 +109,8 @@ export function does(b: Built): Does {
   return d
 }
 export const isOwn = (b: Built) => b.what === 'own'
+/** He can take it up and use it: it is in his paws, or it is light and does not stand in the earth. */
+export const lifts = (b: Built) => !!b.held || (!UP.has(b.how) && does(b).kg < 6)
 /** How much of the rain it takes from a spot. */
 export const dryUnder = (b: Built, x: number, z: number) => (isOwn(b) && !b.held && Math.hypot(b.x - x, b.z - z) < 0.8 ? does(b).over * (1 - b.wear) : 0)
 /** Nobody walks through a thing that stands. One steps over a small one, and goes in under a high one with a cover. */

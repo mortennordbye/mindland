@@ -463,6 +463,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "When a part of a house is not done and nothing here fits in it any more, he hears how much of it is open: a narrow gap, wide gaps, or most of it.",
     "A rack, a line, a shelf or a box that is only half done holds nothing. He hears how far it is and what is not there yet: \"There is no stick across it, and the herbs fall through.\"",
     "What he has begun and not finished stays in his sight. When he is near it, he is told what of it stands, what is missing against rain and wind, what the next part takes, and if he has that with him or beside it.",
+    "A fire close under the cover of a shelter takes the cover. When he lights it or gives it wood he first sees how close the flames are, and the cover burns when that work is over. After that he hears that no cover lies on the sticks, and never that there was none.",
     "With his drive on, the words say that he began it, and what it has and does not have: \"The house that you began has two posts. It has no posts at the other corners, no beams, no roof, no walls, no floor and no door.\" They come in the morning, also when he is far away from it, and when he comes to it. The words are not the same on each day. When nothing is begun, nothing is said.",
     "His nose tells him what a food smells like. Some hours after he ate a thing for the first time, he knows that it did him no harm, or he was ill. That stays with him for life, and he is told it when the same food is near.",
     "Of all that he ate and was well after, what filled him best stands beside the food that he sees, until he cooks in a pot. A bird that he looks at in the grass picks things that are too small for him. When he digs in the wet ground at the water, or under a log or old bark, he can find one to three grubs. They fill him little, and the place needs a day. Dry ground has none, and frozen ground has none. He hears if the ground is wet, dry, loose or frozen. A small thing can lie at the edge of his bed. When he says how many he eats, he eats no more than that. Something soft that he lays on a thin bed makes it thicker. Reeds, grass, ferns or bark that he lays on a roof of leaves take the place of the leaves, so a poor roof can become a close one. When he sleeps in the cold without a bed, he wakes and knows that the cold came up from the ground, and also that it rained or snowed on him when it did. A bed that is only begun keeps away a part of the cold.",
@@ -1415,7 +1416,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
    "name": "Switches",
    "what": "Turns the parts of this group on and off. All are off when nothing is said, and then he lives as before.",
    "how": [
-    "Each part has one word: drive, matter, laws, judge, ground, shapes, walls, needs or pace. The words are read once at the start. A wrong word, or a part without what it needs, stops the start.",
+    "Each part has one word: drive, matter, laws, judge, ground, shapes, walls, needs, pace, hangs, learns, lore, trails, other, sprout or swift. The words are read once at the start. A wrong word, or a part without what it needs, stops the start.",
     "It also says which sentences may reach him: plain ones, with no number and no software word."
    ],
    "to": {
@@ -2011,6 +2012,225 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "tools/bet-a2.ts"
    ],
    "state": "work"
+  },
+
+  {
+   "id": "said",
+   "group": "grow",
+   "name": "One voice",
+   "what": "What the newer parts have to tell him comes to him with one voice, and each of them is made in the same way.",
+   "how": [
+    "Each part gives facts with a weight. In one look he hears three of them at most, one from each part, with 45 words at most in all. The heaviest comes first. Of two facts about one place only one comes, and the other one waits.",
+    "A fact comes once, or again after some of his hours when the part says so. It counts as heard only when it really reached him.",
+    "A sentence with a number, a software word or a word of advice is left out and counted. When it hurts, only his body speaks, and none of these facts comes.",
+    "A part that breaks is quiet until the next start, and his world goes on.",
+    "With no part on, there is no file, no word and no work."
+   ],
+   "to": {
+    "grown": "which facts he hears in a look",
+    "thoughts": "what he hears of his land"
+   },
+   "files": [
+    "src/server/part.ts",
+    "src/server/said.ts"
+   ],
+   "state": "work"
+  },
+
+  {
+   "id": "hangs",
+   "group": "grow",
+   "name": "Things that hang",
+   "what": "What he hangs under the roof of his shelter or his house stays there and dries over hours.",
+   "how": [
+    "A home with a roof carries three kilos: a shelter on its sticks, a house on its beams. Food that dries hangs there, and also a basket, a rope and tools.",
+    "Many words lead there: hang, dry, tie to a pole, weave into the cover, a line between two sticks. Each time it hangs there, or he hears the one reason why it does not. The same lack always gives the same sentence.",
+    "With a roof beside him nothing is dry at once. With no roof there, the air dries it at once as before, unless he names the shelter, a beam or a pole.",
+    "It dries in the light of the day, slower when it rains, and near a fire at night too. How much rain comes through follows from the cover, and the answer says so.",
+    "Within four metres he sees it: green, half dry, dry. Each once. In the dark he must stand so near that he can touch it.",
+    "The fox does not come to it. The mouse climbs up.",
+    "The window draws up to eight bunches. They get smaller and paler while they dry.",
+    "With the switch off nothing new goes up. What hangs there stays, and he can take it."
+   ],
+   "to": {
+    "store": "a place under his own roof",
+    "said": "how dry it is"
+   },
+   "files": [
+    "src/shared/hung.ts"
+   ],
+   "state": "built"
+  },
+
+  {
+   "id": "learns",
+   "group": "grow",
+   "name": "Questions with an end",
+   "what": "A question that he asks again and again gets an end that is true.",
+   "how": [
+    "A crumb on his tongue tells him if a thing is mild, sour, bitter or burns. It costs nothing of the thing. What burns takes a little of his calm. What can make him ill is never mild when it is fresh, apart from a raw root, where the risk is very small. He remembers it when he looks at the thing again.",
+    "The third time that he gets the same answer on one day, he hears the last thing that the world can say to it: that his eyes have told him all, that the cone is open and has no seeds, that he took the herbs here himself, that the fine stuff is damp. On a later day it comes at the first time. Each end has its own rule, and a question without a true end gets none.",
+    "When something is too far away to see, he hears how far it is and on which side.",
+    "At the water, in light and without rain or thick mist, he sees how many fish stand there, and if they are up or down the stream. Beside a trap he never hears that there is no fish. They are the same fish that he and his trap can catch.",
+    "The squirrel goes to mushrooms and nuts that grow near him and eats one, and then one less is there. What he saw an animal eat he remembers.",
+    "A shy animal has two more small steps before it trusts him. He sees them only while it stays on its spot."
+   ],
+   "to": {
+    "making": "what a crumb tells him, and the end of a question",
+    "said": "the fish that he sees at the water",
+    "animals": "the first steps of trust, and what the squirrel eats"
+   },
+   "files": [
+    "src/shared/learns.ts",
+    "src/server/learns.ts"
+   ],
+   "state": "built"
+  },
+
+  {
+   "id": "lore",
+   "group": "grow",
+   "name": "What he knows of places",
+   "what": "He knows where he took or saw each thing, as it was when he was there, and what this season does not give.",
+   "how": [
+    "Each place where he takes or sees a kind of thing is kept: four places for a kind, and what he took stays longest. Two places nearer than 6 m are one.",
+    "It holds only what he saw himself. When somebody else takes the rest, he does not know it until he looks there again.",
+    "Once a day, in the light, he hears of one kind that he has none of: where it grew or lay when he last was there. The same comes again after three days, then after nine, and then only when it is another place or stands otherwise there.",
+    "He can walk to such a place by the name of the thing, also from far away. An empty place counts again three days after he saw it empty, and none counts out of season.",
+    "When the next step of his plan names nuts, berries, fruit, roots, mushrooms, herbs or seeds, and the land gives none at this time of the year, one fact stands under the plan. It uses the same table as the land."
+   ],
+   "to": {
+    "acts": "where he can walk to",
+    "thoughts": "a fact under his plan",
+    "said": "where a thing grows"
+   },
+   "files": [
+    "src/shared/lore.ts",
+    "src/server/lore.ts"
+   ],
+   "state": "built"
+  },
+
+  {
+   "id": "trails",
+   "group": "grow",
+   "name": "His paths",
+   "what": "Where he walks again and again, the grass lies flat, and then the earth is bare.",
+   "how": [
+    "Each walk wears the ground a little along the way that he really took, one square metre at a time. About nine walks lay the grass flat, and about seventeen make bare earth. In twelve of his days without a walk, half of it is gone.",
+    "The first time, the world reads his old walks from his journal, so the paths of his life until now are there at once.",
+    "A window shows the paths in the grass: bare earth with small stones, dark when it is wet, a shallow line under snow. Grass and flowers keep off it. A new path is as wide as his shoulders, and one of months is nearly twice as wide. The map shows a thin brown line. The paths change no speed and no way.",
+    "He hears of a path only when he is near it, by day and without deep snow, and only when he knows the places at both ends. He hears of one step of one path in a day: the grass lies flat, the earth is bare, or the grass stands again."
+   ],
+   "to": {
+    "window": "bare earth where he walks",
+    "past": "thin lines on the map",
+    "said": "that his own feet made a path"
+   },
+   "files": [
+    "src/shared/trails.ts",
+    "src/server/trails.ts",
+    "src/web/trails.ts"
+   ],
+   "state": "built"
+  },
+
+  {
+   "id": "other",
+   "group": "grow",
+   "name": "Somebody else",
+   "what": "Another raccoon lives far from his home, by rules and without a model.",
+   "how": [
+    "One day after the switch goes on she comes, while he sleeps. Her camp is on dry, free ground 180 to 260 m from his home, with water near it and a way to it on foot. Of the fair places the search takes one whose smoke can be seen from where he lives. If the land has no such place, she never comes.",
+    "Her day comes from the time, the season, the weather, her hunger and her thirst, step by step. She lights a fire in the morning and in the evening, drinks, looks for food at up to three places, works at her camp, rests and sleeps. After a wet day she is hungrier, and in winter she finds less. The server and the window work out the same, so nothing about her steps is sent.",
+    "Her camp grows with her days: a ring of stones and a bed of leaves, then a heap of sticks, a frame, its cover and a rack for drying.",
+    "He sees the smoke only by day, in clear air, not from under a roof, and when no hill and no tree stands before it. He hears of it at most four times before he knows the camp. On the way he can see her prints at the water, then the camp, then her.",
+    "When he comes near she goes to the far edge and watches him. Each day with him makes her a little less shy, and when he runs at her she is more shy again. The map shows the camp only when he has seen it.",
+    "What the search has done is kept, so a restart does not begin it again. Nothing that he builds or lights stands in her camp.",
+    "If her file is broken, she is not lost and he goes back no hour: the land gives the same place again, he knows what he heard of her, and only what she knows of him is gone."
+   ],
+   "to": {
+    "window": "her camp, her smoke and her",
+    "past": "her camp on the map",
+    "acts": "where he can walk to and what he sees there",
+    "said": "smoke far away, her prints, her camp and her"
+   },
+   "files": [
+    "src/shared/being.ts",
+    "src/shared/other.ts",
+    "src/server/other.ts",
+    "src/web/other.ts"
+   ],
+   "state": "built"
+  },
+
+  {
+   "id": "sprout",
+   "group": "grow",
+   "name": "The land answers",
+   "what": "The grass grows thick and dark where he feeds it. A place that he empties each time comes back slowly, and one where he leaves some comes back sooner.",
+   "how": [
+    "Each time he goes behind a tree, the ground there gets something. Half of it is used up in 20 of his days.",
+    "The more the ground has, the more tufts stand there. None stands in a trunk, on a bare path, on what he can take, or where he built something.",
+    "For reeds, long grass, ferns, herbs, roots and vines it counts how often in a row he took all or left some. Takes within six of his hours are one visit.",
+    "After three visits in a row the place gives about a third less in the same time, or up to a third more. It does this by moving the time of his last take, by a part of the time in which it grew before, so all that asks how much stands there agrees.",
+    "What an animal took does not count as a visit of his.",
+    "He hears of it only when he stands there in the light, in a season in which these plants grow."
+   ],
+   "to": {
+    "window": "thick dark green",
+    "said": "how the plants stand there"
+   },
+   "files": [
+    "src/shared/sprout.ts",
+    "src/server/sprout.ts",
+    "src/web/sprout.ts"
+   ],
+   "state": "built"
+  },
+
+  {
+   "id": "swift",
+   "group": "grow",
+   "name": "Tools and practice",
+   "what": "A good tool and practice make his work go faster.",
+   "how": [
+    "What a tool is like counts, and not its name: an edge for wood, more so on a shaft, and a long point for the ground. One that he invents helps in the same way. It must be in his paws or beside him.",
+    "Bare paws without practice are as slow as before. The first times teach the most. With an axe, a digging stick and practice a house takes about 24 hours of work, and with bare paws about 80.",
+    "The tool that helps wears by the work, and in the end it breaks. A work that is begun keeps its speed until he goes on with it.",
+    "He hears once what a tool does in a work, and once for each kind of work that it went faster than an earlier one."
+   ],
+   "to": {
+    "making": "how fast his work goes",
+    "said": "what helped him"
+   },
+   "files": [
+    "src/shared/swift.ts",
+    "src/server/swift.ts"
+   ],
+   "state": "built"
+  },
+
+  {
+   "id": "loops",
+   "group": "grow",
+   "name": "The list of loops",
+   "what": "Where he goes round: the same act on the same thing with the same answer, again and again. There the world has no end for his question.",
+   "how": [
+    "The list comes from his journal. Three times on one of his days, or six times in all, is a loop. What works, as a drink or a walk, is his life and no loop.",
+    "Each line says the act, the kind of thing, the kind of answer, how often, on how many days and over how many hours. The answer itself is only eight letters, the same letters for the same answer in each life.",
+    "No word of his and no name comes out. Each word is from a list of our own, and what is in none of them is only \"thing\".",
+    "One number says which part of all his acts is in a loop. With it two lives, or two versions of the world, can be held against each other.",
+    "Nothing is saved, and nothing here goes back to him. Somebody asks for the list by hand."
+   ],
+   "to": {
+    "walls": "The other list of where the world gives him no way on."
+   },
+   "files": [
+    "src/shared/loops.ts",
+    "tools/loops.ts"
+   ],
+   "state": "built"
   }
 
  ],

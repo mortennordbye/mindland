@@ -237,6 +237,12 @@ export class Terrain {
     for (let j = Math.floor((z - r) / PIECE); j <= Math.floor((z + r) / PIECE); j++) for (let i = Math.floor((x - r) / PIECE); i <= Math.floor((x + r) / PIECE); i++) out.push(this.piece(i, j))
     return out
   }
+  /** Those of them that are not made yet, and that take a moment. */
+  unmade(x: number, z: number, r: number): [number, number][] {
+    const out: [number, number][] = []
+    for (let j = Math.floor((z - r) / PIECE); j <= Math.floor((z + r) / PIECE); j++) for (let i = Math.floor((x - r) / PIECE); i <= Math.floor((x + r) / PIECE); i++) if (!this.has(i, j)) out.push([i, j])
+    return out
+  }
   treesNear(x: number, z: number, r: number): Tree[] { return this.piecesNear(x, z, r).flatMap(p => p.trees.filter(t => far(t.x - x, t.z - z) <= r)) }
   rocksNear(x: number, z: number, r: number): Rock[] { return this.piecesNear(x, z, r).flatMap(p => p.rocks.filter(o => far(o.x - x, o.z - z) <= r)) }
   /** A source by its id: the piece and the number in it. */

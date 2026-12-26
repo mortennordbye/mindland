@@ -8,6 +8,8 @@ import * as THREE from 'three'
 import './home.ts'
 import { World } from '../src/server/world.ts'
 import { homesOf, ROOM, roomNear, type Built } from '../src/shared/made.ts'
+import { GROWS } from '../src/shared/grow.ts'
+import type { OtherShown } from '../src/shared/other.ts'
 import type { State } from '../src/shared/state.ts'
 import { live } from '../tools/grow-lives.ts'
 import { POLICIES } from '../tools/minds.ts'
@@ -16,7 +18,7 @@ import { settle, TODAY, VILLAGE, type Size } from '../tools/village.ts'
 const g = globalThis as Record<string, unknown>
 g.document ??= { createElement: () => ({ getContext: () => null }) }; g.innerWidth ??= 412; g.innerHeight ??= 915
 THREE.ImageBitmapLoader.prototype.loadAsync = () => new Promise(() => {}) // no pictures here
-const { fineAt, Made } = await import('../src/web/made.ts'), { joined, Parts, small } = await import('../src/web/parts.ts')
+const { fineAt, Made } = await import('../src/web/made.ts'), { joined, Parts, small } = await import('../src/web/parts.ts'), { OtherOne } = await import('../src/web/other.ts')
 
 const NOON = Date.UTC(2027, 3, 10, 9), SOME: Size = { ...VILLAGE, own: 24 }, FULL: Size = { ...SOME, all: ROOM.land }, all = mkdtempSync(join(tmpdir(), 'room-'))
 after(() => rmSync(all, { recursive: true, force: true }))
@@ -51,6 +53,13 @@ test('what he lives by does not fall out of what he hears because other things s
   assert.equal(line.split(';').length, 10); assert.doesNotMatch(line, /figure l/)
 })
 
+test('what hangs under his roof is the food that he lives by', t => {
+  const w = world(t), s = w.state, { x, z } = s, part = (site: string, what: 'frame' | 'cover', dx: number): Built => ({ id: `${what}${site}`, what, name: what, site, x: x + dx, z, turn: 0, craft: 0.8, at: NOON, mix: { [what === 'cover' ? 'cover' : 'lean']: { of: what === 'cover' ? 'reed' : 'stick', n: 10, has: 10, need: 10, fit: 0.9 } }, work: 1, left: 0, wear: 0 })
+  s.activity = { kind: 'idle' } as never; s.heaps = []; s.fires = []; s.built = [...Array.from({ length: 12 }, (_, i): Built => ({ ...part('', 'frame', 10 + i / 10), id: `n${i}`, what: 'figure', name: `figure ${'abcdefghijkl'[i]}`, site: undefined }) as Built), part('a', 'frame', 14), part('a', 'cover', 14), part('b', 'frame', 20), part('b', 'cover', 20)]
+  const homes = () => /Around you: .*/.exec(w.describe())![0].match(/[Ss]helter \(/g)?.length
+  assert.equal(homes(), 1, 'the other home is behind twelve figures'); s.heaps = [{ id: 'h', x: x + 20, z, in: 'frameb', has: { 'dried fish': { n: 3, old: 0, wet: 0 } } }]; assert.equal(homes(), 2)
+})
+
 test('of many homes and fires round him he hears of the home that he is at and of the fire that burns, and of a large garden only the nearest beds', t => {
   const w = world(t), s = w.state, { x, z } = s, part = (site: string, dx: number, left: number): Built => ({ id: `p${site}`, what: 'frame', name: 'frame', site, x: x + dx, z, turn: 0, craft: 0.7, at: NOON, mix: {}, work: 1, left, wear: 0.4 }), fire = (dx: number, until: number) => ({ id: `f${dx}`, x: x + dx, z, until: NOON + until * 3_600_000, coal: 1 })
   s.activity = { kind: 'idle' } as never; s.heaps = []; s.built = [part('a', 1, 0), part('b', 4, 0.5), part('c', 6, 0.5)]; s.fires = [fire(-1, -1), fire(-2, -1), fire(-3, -1), fire(-4, 5)]
@@ -62,7 +71,7 @@ test('of many homes and fires round him he hears of the home that he is at and o
 test('he lives in a full village for two days: no fault, his words stay short, and what is saved comes back the same', async t => {
   const run = async (size?: Size) => {
     const dir = folder(), mind = POLICIES.keeper(); let begun = !size
-    return { dir, m: await live({ dir, days: 2, seed: 420, life: 1, grow: ['drive', 'matter', 'laws', 'ground'], policy: (w, chance, n) => { if (!begun) { begun = true; settle(w, size!) } return mind(w, chance, n) } }) }
+    return { dir, m: await live({ dir, days: 2, seed: 420, life: 1, grow: GROWS, policy: (w, chance, n) => { if (!begun) { begun = true; settle(w, size!) } return mind(w, chance, n) } }) }
   }
   const few = await run(), many = await run(FULL)
   assert(!many.m.died && Math.abs(many.m.days - 2) < 0.01); assert(many.m.acts > 40, `${many.m.acts} acts`)
@@ -107,6 +116,18 @@ test('what is near looks as it did, and from far away each thing still stands in
   p.look(p.s.x + 100); const far = p.count(), then = box(); assert(far.corners < near.corners / 2 && far.meshes < near.meshes / 2, JSON.stringify([near, far]))
   for (const k of ['min', 'max'] as const) assert(as[k].distanceTo(then[k]) < 0.6, `${k} ${as[k].distanceTo(then[k])}`)
   p.look(p.s.x + 2000); assert(p.count().meshes <= 2 * p.s.fires.length, 'only the wood of his fires'); p.look(); const back = p.count(); assert(back.meshes > 0.7 * near.meshes && back.corners <= near.corners && back.corners > 0.7 * near.corners, 'and back')
+})
+
+test('what hangs under each roof and the camp of the other raccoon are drawn at each distance, and go away when they are gone', t => {
+  const p = page(t, VILLAGE), { s } = p, frames = s.built.filter(b => b.what === 'frame'), hang = frames.map((b, i) => ({ id: `u${i}`, x: b.x, z: b.z, in: b.id, has: { herbs: { n: 6, old: 0, wet: 0, air: 0.5 } } })), had = s.heaps
+  const camp: [number, number] = [s.x + 6, s.z + 200], o: OtherShown = { camp, came: NOON - 200 * 28_800_000, spots: [[camp[0] + 10, camp[1]]], ways: [[camp, [camp[0] + 9, camp[1]]]], wary: 0.9 }, she = new OtherOne({}, () => { throw new Error('no body here') }), count = (x: number, z: number) => { p.look(x, z); return p.count().corners }
+  assert(hang.length > 5)
+  for (const far of [0, 30, 60, 120]) { s.heaps = had; const none = count(s.x + far, s.z); s.heaps = [...had, ...hang]; const some = count(s.x + far, s.z); assert(some > none, `${far} m: ${none} and ${some}`); s.heaps = had; assert.equal(count(s.x + far, s.z), none, 'and it is gone') }
+  const { built, heaps } = s
+  for (const far of [6, 30]) {
+    const eye = new THREE.PerspectiveCamera(); eye.position.set(camp[0] + far, 2, camp[1]); const none = count(eye.position.x, camp[1]), all = she.among(o, { ...s, built, heaps } as State, NOON, eye, true)
+    assert(all.built.length > built.length); Object.assign(s, { built: all.built, heaps: all.heaps }); assert(count(eye.position.x, camp[1]) > none, `${far} m`); Object.assign(s, { built, heaps }); assert.equal(count(eye.position.x, camp[1]), none, 'nothing of her stays')
+  }
 })
 
 test('one thing that changes in a village makes few meshes again, and what comes nearer gets its form in small pieces of work', t => {

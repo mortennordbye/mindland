@@ -5,8 +5,11 @@ import { FINDS, isFruit, isLetter, LATE, lateFind, textOf } from '../shared/find
 import { degreesAt, frost, isLight, mist, moonLight, rainAt, rainbow, seasonOf, snowfall, yearAt, yearDay } from '../shared/seasons.ts'
 import { homeAt, homesOf, outOf, walkable } from '../shared/made.ts'
 import { aside, step } from './faults.ts'
-import { lookPlace, sight } from './sights.ts'
+import { lookPlace, sight, whereItIs } from './sights.ts'
 import { plainOf, stuff } from '../shared/craft.ts'
+import { grows } from '../shared/grow.ts'
+import { earlyWords } from '../shared/learns.ts'
+import type { Learns } from './learns.ts'
 import { inSeason, sourcesNear } from '../shared/nature.ts'
 import { poseAt, walkEnd, type Item, type State } from '../shared/state.ts'
 import { landmarksNear, WET } from '../shared/landmarks.ts'
@@ -35,7 +38,7 @@ export const indoors = (s: State, p: { x: number; z: number }) => inCave(p.x, p.
 const near = (s: State, x: number, z: number) => { const all = knownPlaces(s).filter(p => p.name !== 'heap' && !p.name.startsWith('bed') && Math.hypot(p.at[0] - x, p.at[1] - z) < 25); return all.length ? `near the ${all.reduce((a, b) => (Math.hypot(b.at[0] - x, b.at[1] - z) < Math.hypot(a.at[0] - x, a.at[1] - z) ? b : a)).name}` : 'not far from you' }
 
 /** What the world lets the animals do. */
-export type Host = { state: State; now(): number; clock: Clock; changed(event?: string): void; acts(a: State['activity']): void; held(): { id: string; name: string } | undefined; readonly making: { post(moved: boolean): 'new' | 'moved' | false; tries: { coneOn(tree: { x: number; z: number }): boolean; look(name: string): { text: string; at: Pt } | undefined } } }
+export type Host = { readonly grown?: { by<R>(name: 'learns', what: (l: Learns) => R): R | undefined }; state: State; now(): number; clock: Clock; changed(event?: string): void; acts(a: State['activity']): void; held(): { id: string; name: string } | undefined; readonly making: { post(moved: boolean): 'new' | 'moved' | false; tries: { coneOn(tree: { x: number; z: number }): boolean; look(name: string): { text: string; at: Pt } | undefined } } }
 
 /** The hedgehog, the things that arrive, the letters, and what he notices of all this. No requests to Claude: habits and chance are enough. */
 export class Wild {
@@ -221,7 +224,7 @@ export class Wild {
       const bite = s.items.find(i => lies(i) && far(i, at) < 0.6)
       if (bite) {
         s.items = s.items.filter(i => i !== bite)
-        if (far(me, at) < 6 && this.#awake()) { this.#trust(7); this.#with(6); this.#result(`${this.name()} ate the food.`) } else this.#trust(2)
+        if (far(me, at) < 6 && this.#awake()) { this.#trust(7); this.#with(6); this.#result(`${this.name()} ate the food.`); this.#w.grown?.by('learns', l => l.sawEat(FRIEND, bite.what ?? 'fruit', now)) } else this.#trust(2)
       }
     }
     const bed = this.beasts.hogSleeps()
@@ -339,7 +342,7 @@ export class Wild {
   look(target: string): { text: string; at: Pt } | string {
     const s = this.#s, d = this.#d, item = s.items.find(i => i.name === target && i.id === s.holding) ?? s.items.filter(i => i.name === target).sort((a, b) => far(a, s) - far(b, s))[0]
     if (item) {
-      if (s.holding !== item.id && far(item, s) > 3) return `The ${target} is too far away to see it well.`
+      if (s.holding !== item.id && far(item, s) > 3) return `The ${target} is too far away to see it well.${whereItIs(s, [item.x, item.z], false, false)}`
       const letter = d.read[item.id]
       return { text: letter ? this.#quote(letter) : (!item.what && textOf(item.id)) || `It is ${an(item.name)}.`, at: s.holding === item.id ? [s.x, s.z] : [item.x, item.z] }
     }
@@ -354,7 +357,7 @@ export class Wild {
     if (found.name === hogName(d)) return {
       at: found.at,
       text: hog.does === 'ball' ? 'It is a ball of brown spines. You cannot see its face.' : `It has a brown coat of spines, a pale face, a black wet nose and small round ears.${yearAt(this.#w.now(), s).snow < 0.1 ? ' There is dark earth on its nose.' : ''} ${
-        t < 25 ? 'It watches you and keeps away.' : t < 50 ? 'It sniffs towards you, and goes on with what it does.' : t < 75 ? 'It looks up at you and stays calm.' : 'It knows you. It comes close when you are still.'}`,
+        t < 25 ? (grows('learns') ? earlyWords(t, hog.does !== 'walk') : 'It watches you and keeps away.') : t < 50 ? 'It sniffs towards you, and goes on with what it does.' : t < 75 ? 'It looks up at you and stays calm.' : 'It knows you. It comes close when you are still.'}`,
     }
     if (found.name === 'the fish') return { at: found.at, text: far(s, animalSpots().water) < animalSpots().water.r + 6 ? 'Red, white and golden fish swim slowly round in the water.' : 'You see only the water here.' }
     const what: Record<string, string> = { robin: 'A small brown bird with an orange breast.', 'blue tit': 'A tiny bird with a blue back and a yellow breast.', blackbird: 'A black bird with a yellow beak.', sparrow: 'A small brown and grey bird.' }, picks = found.on === 'on the grass' && yearAt(this.#w.now(), s).snow < 0.1 ? ' What it picks out of the grass is smaller than the tip of your claw.' : ''

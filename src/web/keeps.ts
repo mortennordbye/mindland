@@ -2,6 +2,8 @@
 import * as THREE from 'three'
 import { stuff } from '../shared/craft.ts'
 import type { Built, Goods } from '../shared/made.ts'
+import { hooks } from '../shared/hung.ts'
+import { isDried, isUnder } from '../shared/store.ts'
 import { OVER } from '../shared/clothes.ts'
 import { DRY, piece, tieColour } from './goods.ts'
 import { madeOf, tieOf } from './home.ts'
@@ -74,24 +76,45 @@ export function stored(o: Parts, has: Goods) {
 
 /** How far food is on its way to dry, in steps that one can see. */
 export const airOf = (b: Goods[string]) => Math.round((b.air ?? 0) * 5) / 5
+type Piece = { what: string; n: number; i: number }
+/** One of them, from the point p down. k: its number among all, for the way it is turned. pale: under a roof food gets lighter when it dries. */
+function oneHangs(o: Parts, has: Goods, it: Piece, p: V3, k: number, j: number, pale?: V3) {
+  const raw = it.what.replace('dried ', ''), s = stuff(it.what), way = 0.5 * Math.sin(k * 2.4), dries = DRY[it.what] && (pale ?? DRY[it.what]), food = (q: number) => { const was = o.dye; if (pale && isDried(it.what)) o.dye = pale; o.dry = dries ? { to: dries, k: 0.85 * airOf(has[it.what]!) } : null; piece(o, it.what, q); o.dry = null; o.dye = was }
+  if (s.cloth || OVER[it.what]) drape(o, p, it.what)
+  else if (it.n > 1 || ['berries', 'mushrooms', 'fruit'].includes(raw)) { cord(o, p, 0.06 + 0.11 * it.n); for (let q = 0; q < it.n; q++) o.at(turned([p[0], p[1] - 0.12 - 0.115 * q, p[2]], [0, q * 1.7 + j, 0]).scale(new THREE.Vector3(0.8, 0.8, 0.8)), () => food(q)) }
+  else if (raw === 'fish') { cord(o, p, 0.05); o.at(turned([p[0], p[1] - 0.22, p[2]], [0, H + way, 0]).multiply(turned([-0.03, 0, 0], [0, 0, -H])), () => food(it.i)) }
+  else if (raw === 'herbs') { cord(o, p, 0.05); o.at(turned([p[0], p[1] - 0.16, p[2]], [0, way * 3, 0]).multiply(turned([-0.05, 0, 0], [0, 0, -H])), () => food(it.i)) }
+  else if (it.what === 'vine' || it.what === 'rope') o.at(turned([p[0], p[1] - 0.11, p[2]], [H, 0, H + way]).multiply(turned([0, -0.02, 0], [0, 0, 0])), () => piece(o, it.what, it.i))
+  else if (it.what === 'basket') o.at(turned([p[0], p[1] - 0.32, p[2]], [0, way, 0]), () => piece(o, it.what, it.i))
+  else { cord(o, p, 0.06); o.at(turned([p[0], p[1] - (it.what === 'stone axe' ? 0.29 : s.tool ? 0.4 : 0.3), p[2]], [0, H + way, 0]).multiply(turned([-0.03, 0, 0], [0, 0, -H])).scale(new THREE.Vector3(0.75, 0.9, 0.9)), () => piece(o, it.what, it.i)) }
+}
+/** The colours of what became dry in the shade, over the light of what was fresh: straw, and not brown. */
+const PALE: Record<string, V3> = { herbs: [1.75, 1.38, 0.68], fish: [1.5, 1.05, 0.68], mushrooms: [1.25, 1.0, 0.72], berries: [1.0, 0.55, 0.55], fruit: [1.35, 0.75, 0.5] }
+/** Under the roof of a shelter or a house: each bunch from its own spot. It gets smaller while the water goes out of it. */
+function underRoof(o: Parts, has: Goods, b: Built, built: readonly Built[], all: Piece[]) {
+  hooks(b, built).forEach(({ x, y, z }, k) => {
+    const it = all[k]
+    if (!it) return
+    const raw = it.what.replace('dried ', ''), size = isDried(it.what) ? 0.92 : 1.12 - (DRY[raw] ? 0.3 * airOf(has[it.what]!) : 0)
+    // A loop round the beam, and a string down from it. In a house a wall stands under the beam, so there it comes down on the inner side.
+    const beams = b.what === 'beams', r = beams ? 0.115 : 0.052, down = r + 0.05, u = beams ? x - Math.sign(x) * 0.14 : x
+    o.lash([x, y, z], beams ? [0, 0, 1] : [1, 0, 0], null, r, r, STRING, 2)
+    o.plain(new THREE.CylinderGeometry(0.004, 0.004, down, 5), STRING, [u, y - down / 2, z])
+    o.at(turned([u, y - down, z], [0, 0, 0]).scale(new THREE.Vector3(size, size, size)), () => oneHangs(o, has, it, [0, 0, 0], k, k, PALE[raw]))
+  })
+}
 /** What hangs there: fish by the tail, herbs with the flowers down, small food in a row on a string, cloth over the bar. */
-export function hung(o: Parts, has: Goods, b: Built, house: boolean) {
-  const bars = barsOf(b, house), list: { what: string; n: number; i: number }[] = []
+export function hung(o: Parts, has: Goods, b: Built, house: boolean, built: readonly Built[] = []) {
+  const bars = barsOf(b, house), list: Piece[] = []
   for (const [what, g] of Object.entries(has)) { const raw = what.replace('dried ', ''), row = ['berries', 'mushrooms', 'fruit'].includes(raw) ? 3 : 1, all = Math.min(MOST, g.n); for (let i = 0; i < all; i += row) list.push({ what, n: Math.min(row, all - i), i }) }
+  if (isUnder(b)) return underRoof(o, has, b, built, list.sort((a, b) => a.i - b.i)) // some of each kind
   const shown = list.slice(0, ALL), long = bars.map(({ a, b }) => Math.hypot(a[0] - b[0], a[1] - b[1])), sum = long.reduce((a, n) => a + n, 0)
   // The upper bar is filled first, and then the lower ones, each with the same room between two pieces.
   let from = 0
   bars.forEach((bar, k) => {
     const n = k === bars.length - 1 ? shown.length - from : Math.min(shown.length - from, Math.ceil(Math.max(shown.length, 5) * (long[k]! / sum)))
     for (let j = 0; j < n; j++) {
-      const it = shown[from + j]!, p = on(bar, 0.12 + 0.76 * (n > 1 ? j / (n - 1) : 0.5)), raw = it.what.replace('dried ', ''), s = stuff(it.what), way = 0.5 * Math.sin((from + j) * 2.4), dries = DRY[it.what], food = (q: number) => { o.dry = dries ? { to: dries, k: 0.85 * airOf(has[it.what]!) } : null; piece(o, it.what, q); o.dry = null }
-      if (s.cloth || OVER[it.what]) drape(o, p, it.what)
-      else if (it.n > 1 || ['berries', 'mushrooms', 'fruit'].includes(raw)) { cord(o, p, 0.06 + 0.11 * it.n); for (let q = 0; q < it.n; q++) o.at(turned([p[0], p[1] - 0.12 - 0.115 * q, p[2]], [0, q * 1.7 + j, 0]).scale(new THREE.Vector3(0.8, 0.8, 0.8)), () => food(q)) }
-      else if (raw === 'fish') { cord(o, p, 0.05); o.at(turned([p[0], p[1] - 0.22, p[2]], [0, H + way, 0]).multiply(turned([-0.03, 0, 0], [0, 0, -H])), () => food(it.i)) }
-      else if (raw === 'herbs') { cord(o, p, 0.05); o.at(turned([p[0], p[1] - 0.16, p[2]], [0, way * 3, 0]).multiply(turned([-0.05, 0, 0], [0, 0, -H])), () => food(it.i)) }
-      else if (it.what === 'vine' || it.what === 'rope') o.at(turned([p[0], p[1] - 0.11, p[2]], [H, 0, H + way]).multiply(turned([0, -0.02, 0], [0, 0, 0])), () => piece(o, it.what, it.i))
-      else if (it.what === 'basket') o.at(turned([p[0], p[1] - 0.32, p[2]], [0, way, 0]), () => piece(o, it.what, it.i))
-      else { cord(o, p, 0.06); o.at(turned([p[0], p[1] - (it.what === 'stone axe' ? 0.29 : s.tool ? 0.4 : 0.3), p[2]], [0, H + way, 0]).multiply(turned([-0.03, 0, 0], [0, 0, -H])).scale(new THREE.Vector3(0.75, 0.9, 0.9)), () => piece(o, it.what, it.i)) }
+      oneHangs(o, has, shown[from + j]!, on(bar, 0.12 + 0.76 * (n > 1 ? j / (n - 1) : 0.5)), from + j, j)
     }
     from += n
   })

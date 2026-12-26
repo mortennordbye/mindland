@@ -145,6 +145,8 @@ export class Making {
   /** turn: degrees. At 0 it faces him. on: where he wants it, in his words. */
   putDown(turn: number, on = ''): string {
     const s = this.#s, b = this.held()!, to = placeFor(b, s.built, s, (turn * Math.PI) / 180, this.#goals())
+    const hers = this.#b.grown?.by('other', o => o.hers(to))
+    if (hers) return hers
     if (!to) return b.what === 'swing' ? 'There is no room for the swing here, and no strong branch above you.' : b.what === 'bridge' ? 'The bridge does not reach over water here, from bank to bank.' : `There is no room for the ${b.name} here.`
     s.built = s.built.map(o => (o === b ? to : o))
     s.holding = null

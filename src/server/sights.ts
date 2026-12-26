@@ -31,6 +31,14 @@ export function sideOf(s: { x: number; z: number; heading: number }, x: number, 
   return Math.abs(r) < 25 ? 'in front of you' : Math.abs(r) > 140 ? 'behind you' : r < 0 ? 'to your right' : 'to your left'
 }
 
+/** Behind "too far away to see": where it is. With "learns". He turns to what he looks at, so after the look it is in front of him. turns: false when he does not. */
+export function whereItIs(s: State, at: Pt, many = false, turns = true): string {
+  if (!grows('learns')) return ''
+  const side = sideOf(s, ...at), is = ` ${many ? 'They are' : 'It is'} ${howFar(far(s, at))}, `
+  return !turns ? `${is}${side}.` : `${side === 'in front of you' ? '' : side === 'behind you' ? ' You turn round.' : ` You turn ${side}.`}${is}in front of you.`
+}
+const manyOf = (name: string) => /[^s]s$/.test(name)
+
 /** The nearest water that he sees, else the nearest one that he knows. */
 export function waterOf(s: State): Pt | undefined {
   const known = knownWater(s)[0]
@@ -94,9 +102,9 @@ const runs = (s: State, now: number, at: Pt) => { const said = [goes({ x: s.x, z
 /** A place that he knows: what he can see of it from here. */
 export function lookPlace(s: State, now: number, p: Place): string {
   const the = `You look at ${/^\p{Lu}/u.test(p.name) ? p.name : `the ${p.name}`}.`, d = Math.min(far(s, p.at), far(s, p.stand)), all = sourcesNear(p.at, CLOSE).map(o => ({ what: o.what, d: Math.hypot(o.at[0] - p.at[0], o.at[1] - p.at[1]), n: amountAt(o.id, s.taken, now, s) })), bushes = all.filter(o => o.what === 'berries')
-  if (bushes.some(o => o.d < 1)) return d > CLOSE ? `${the} It is too far away to see if anything hangs there.` : bushes.some(o => o.n) ? `${the} Dark berries hang there.` : `${the} No berries hang there. ${inSeason('berries', now, s) > 0 ? 'Only leaves are left.' : outOfSeason(s, now, 'berries', CLOSE, p.at) ?? bareBushes(now, s)}`
+  if (bushes.some(o => o.d < 1)) return d > CLOSE ? `${the} It is too far away to see if anything hangs there.${whereItIs(s, p.at, manyOf(p.name))}` : bushes.some(o => o.n) ? `${the} Dark berries hang there.` : `${the} No berries hang there. ${inSeason('berries', now, s) > 0 ? 'Only leaves are left.' : outOfSeason(s, now, 'berries', CLOSE, p.at) ?? bareBushes(now, s)}`
   if (grows('drive') && s.built.some(b => b.what === 'fish trap' && !b.held && Math.hypot(b.x - p.at[0], b.z - p.at[1]) < 0.1)) return `${the} It is ${howFar(far(s, p.at))}, and you cannot see into it from here.`
-  if (d > CLOSE) return `${the} It is too far away to see what lies there.`
+  if (d > CLOSE) return `${the} It is too far away to see what lies there.${whereItIs(s, p.at, manyOf(p.name))}`
   const lies = [...new Set([...all.filter(o => o.d < 5 && o.n).map(o => plainOf(o.what)), ...rawsNear(s, p.at, 2, now).filter(o => o.n).map(o => plainOf(o.what)), ...s.heaps.filter(h => !h.in && Math.hypot(h.x - p.at[0], h.z - p.at[1]) < 3).flatMap(h => Object.keys(h.has).map(plainOf))])]
   const kind = (p.id && s.seen.places[p.id]?.what) || '', wet = WET.has(kind) ? ` ${waterLook(now, s)}${RUNS.has(kind) ? runs(s, now, p.at) : ''}` : ''
   const nuts = outOfSeason(s, now, 'nuts', 5, p.at)
@@ -117,10 +125,10 @@ function footOf(s: State, now: number, t: string): { text: string; at: Pt } | un
   const of = FOOT.exec(t)?.[1], place = of && (placeCalled(s, of) ?? undefined), tree = of && !place ? treeIn(s, now, of) : undefined, p = of && !place && !tree ? likely(s, of) : place
   if (!of) return
   if (typeof tree === 'string') return { text: tree, at: [s.x, s.z] }
-  if (tree) { const { tree: o } = tree; return far(s, [o.x, o.z]) - o.trunk > CLOSE ? { text: 'It is too far away to see what lies there.', at: [o.x, o.z] } : { text: groundLook(s, now, [o.x, o.z], `under the ${tree.other ? 'other ' : ''}${o.model === 'pine' ? 'pine' : 'tree'}`, crown(o)), at: [o.x, o.z] } }
+  if (tree) { const { tree: o } = tree; return far(s, [o.x, o.z]) - o.trunk > CLOSE ? { text: `It is too far away to see what lies there.${whereItIs(s, [o.x, o.z])}`, at: [o.x, o.z] } : { text: groundLook(s, now, [o.x, o.z], `under the ${tree.other ? 'other ' : ''}${o.model === 'pine' ? 'pine' : 'tree'}`, crown(o)), at: [o.x, o.z] } }
   if (!p) return
   const near = from(s, p), name = /^\p{Lu}/u.test(p.name) ? p.name : `the ${p.name}`
-  return { text: Math.min(far(s, near.at), far(s, near.stand)) > CLOSE ? 'It is too far away to see what lies there.' : groundLook(s, now, near.at, `${/tree|pine/.test(p.name) ? 'under' : 'at'} ${name}`, 5), at: near.at }
+  return { text: Math.min(far(s, near.at), far(s, near.stand)) > CLOSE ? `It is too far away to see what lies there.${whereItIs(s, near.at)}` : groundLook(s, now, near.at, `${/tree|pine/.test(p.name) ? 'under' : 'at'} ${name}`, 5), at: near.at }
 }
 
 /** What has no name of its own. at: where he turns to. */
@@ -139,7 +147,7 @@ export function sight(s: State, now: number, target: string, cone: (tree: Pick<T
   if (foot) return foot
   if (/^((pine|fir) ?)?cones?$/.test(t)) { // one that hangs, or some that lie there. A single one is known by its name. A young pine is no higher than he can reach, so it is not asked
     const lies = s.items.filter(i => i.name === 'pine cone' && far(s, [i.x, i.z]) < IN_SIGHT).sort((a, b) => far(s, [a.x, a.z]) - far(s, [b.x, b.z]))[0], pine = treesNear(s.x, s.z, 7).filter(o => o.model === 'pine' && tall(o) >= 4 && cone(o)).sort((a, b) => far(s, [a.x, a.z]) - far(s, [b.x, b.z]))[0]
-    if (lies && (!pine || far(s, [lies.x, lies.z]) < 3)) return say(far(s, [lies.x, lies.z]) < 3 ? textOf(lies.id) : 'You are too far away from the pine cone to see more.', [lies.x, lies.z])
+    if (lies && (!pine || far(s, [lies.x, lies.z]) < 3)) return say(far(s, [lies.x, lies.z]) < 3 ? textOf(lies.id) : `You are too far away from the pine cone to see more.${whereItIs(s, [lies.x, lies.z])}`, [lies.x, lies.z])
     return pine ? say('Brown cones hang between the dark needles, high over your head.', [pine.x, pine.z]) : say('You see no pine cones here.')
   }
   const tree = treeIn(s, now, t)
@@ -150,10 +158,10 @@ export function sight(s: State, now: number, target: string, cone: (tree: Pick<T
   }
   if (BUILT.test(t)) return say(`You see no ${t} here.`)
   const word = stuffIn(t), raw = word?.startsWith('~') ? knownRaws(s, KNOWS).filter(o => o.what === word).sort((a, b) => far(s, a.at) - far(s, b.at))[0] : undefined
-  if (raw) return say(raw.n ? `You are too far away from the ${plainOf(raw.what)} to see more.` : `You see no ${plainOf(raw.what)} here now.`, raw.at)
+  if (raw) return say(raw.n ? `You are too far away from the ${plainOf(raw.what)} to see more.${whereItIs(s, raw.at, manyOf(plainOf(raw.what)))}` : `You see no ${plainOf(raw.what)} here now.`, raw.at)
   if (word?.startsWith('~')) return say(`You see no ${plainOf(word)} here.`)
   const what = (word ?? groupIn(t, k => knownSource(s, k as Material))?.what) as Material | undefined, at = what && knownSource(s, what)
-  if (what) return at && far(s, at.at) < 4 && !amountAt(at.id, s.taken, now, s) ? say(`You see no ${plainOf(what)} here now.${whyNone(s, now, what)}`, at.at) : at ? say(`You are too far away from the ${plainOf(what)} to see more.`, at.at) : say(`You see no ${plainOf(what)} here.${whyNone(s, now, what)}`)
+  if (what) return at && far(s, at.at) < 4 && !amountAt(at.id, s.taken, now, s) ? say(`You see no ${plainOf(what)} here now.${whyNone(s, now, what)}`, at.at) : at ? say(`You are too far away from the ${plainOf(what)} to see more.${whereItIs(s, at.at, manyOf(plainOf(what)))}`, at.at) : say(`You see no ${plainOf(what)} here.${whyNone(s, now, what)}`)
   const found = likely(s, t), like = found && from(s, found)
   if (like) return say(lookPlace(s, now, like), like.at)
   // What the picture shows and nobody can use: he learns that it is nothing for him.

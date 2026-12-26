@@ -1,5 +1,5 @@
 /** The parts of "grow" that are on. All are off when nothing is said. Set once at the start, before the world opens. */
-export const GROWS = ['drive', 'matter', 'laws', 'judge', 'ground', 'shapes', 'walls', 'needs', 'pace'] as const
+export const GROWS = ['drive', 'matter', 'laws', 'judge', 'ground', 'shapes', 'walls', 'needs', 'pace', 'hangs', 'learns', 'lore', 'trails', 'other', 'sprout', 'swift'] as const
 export type Grow = (typeof GROWS)[number]
 /** What a flag needs. */
 export const NEEDS: Partial<Record<Grow, Grow[]>> = { laws: ['matter'], judge: ['laws', 'matter'], shapes: ['matter'], walls: ['matter', 'laws'], needs: ['drive'] }

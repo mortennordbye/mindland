@@ -68,7 +68,7 @@ export function wants(what: FormName, have: Have, b?: Built): string {
 /** What the cover of a shelter still lets through. Empty when it is whole and close. */
 export function coverSays(h: Home): string {
   const cover = partOf(h, 'cover')
-  return !cover ? `Nothing lies on the sticks yet, and rain and wind come through. A cover takes ${takes('cover', 'cover')}.` : cover.left > 0 ? `The cover on the sticks is ${farOf(cover)}, and rain and wind come in where it is open. It takes ${takes('cover', 'cover')}.` : poorCover(cover) ? `The cover on the sticks is loose, and rain and wind come through it. ${big(takes('cover', 'cover'))} lie closer together than leaves.` : ''
+  return !cover ? `No cover lies on the sticks, and rain and wind come through. A cover takes ${takes('cover', 'cover')}.` : cover.left > 0 ? `The cover on the sticks is ${farOf(cover)}, and rain and wind come in where it is open. It takes ${takes('cover', 'cover')}.` : poorCover(cover) ? `The cover on the sticks is loose, and rain and wind come through it. ${big(takes('cover', 'cover'))} lie closer together than leaves.` : ''
 }
 // ---- with his drive these are the words. They speak of his own work, that he began it, and they are not the same on each day
 const COUNT = ['', 'a post', 'two posts', 'three posts', 'a post at each corner']
@@ -82,8 +82,9 @@ function hasAndNot(posts: number, beams: boolean, roof: number, walls: string[],
 const CORNERS: Side[] = ['front left', 'front right', 'back right', 'back left']
 function shelter(h: Home, have: Have): string | undefined {
   const frame = partOf(h, 'frame'), cover = partOf(h, 'cover')
-  if (frame && frame.left > 0) return `Your shelter is not done. The row of leaning sticks is ${farOf(frame)}.${(frame.mix.ridge?.has ?? 0) >= 1 ? ` The ${frame.mix.ridge!.n ? frame.mix.ridge!.of : 'tree'} at the top is there, and ${(frame.mix.lean?.has ?? 0) < 5 ? 'only a few sticks lean on it' : 'sticks lean on it, with open places between them'}.` : ''} ${wants('frame', have, frame)}${cover ? '' : ' Nothing lies on the sticks yet, and rain and wind come through.'}`
-  if (!cover) return `Your shelter is not done. The row of leaning sticks stands. Nothing lies on the sticks yet, and rain and wind come through. A cover is missing. ${wants('cover', have)}`
+  if (frame && frame.left > 0) return `Your shelter is not done. The row of leaning sticks is ${farOf(frame)}.${(frame.mix.ridge?.has ?? 0) >= 1 ? ` The ${frame.mix.ridge!.n ? frame.mix.ridge!.of : 'tree'} at the top is there, and ${(frame.mix.lean?.has ?? 0) < 5 ? 'only a few sticks lean on it' : 'sticks lean on it, with open places between them'}.` : ''} ${wants('frame', have, frame)}${cover ? '' : ' No cover lies on the sticks, and rain and wind come through.'}`
+  // The world does not keep whether it had one before and it burned, so the words are true for both.
+  if (!cover) return `Your shelter is a row of leaning sticks, and rain and wind come through. No cover lies on them. ${wants('cover', have)}`
   if (cover.left > 0) return `Your shelter is not done. The row of leaning sticks stands, and the cover on it is ${farOf(cover)}. Rain and wind come in where it is open. ${wants('cover', have, cover)}`
   if (poorCover(cover)) return `The cover of your shelter is whole, but it is loose, and rain and wind come through it. ${big(takes('cover', 'cover'))} lie closer together than leaves.`
 }
@@ -109,7 +110,7 @@ function house(h: Home, have: Have, way: number): string | undefined {
  */
 export function begun(state: State, time: number, near = Infinity): string[] {
   const s = state, drive = grows('drive'), way = dayOf(time) % 2, far = (b: { x: number; z: number }) => Math.hypot(b.x - s.x, b.z - s.z)
-  const homes = homesOf(s.built).filter(h => far(h) < near).sort((a, b) => far(a) - far(b)).flatMap(h => (h.kind === 'shelter' ? (drive ? shelter(h, haveAt(s, h))?.replace(/^Your shelter is not done\./, way ? 'The shelter that you began is not done.' : 'You began a shelter, and it is not done.') : shelter(h, haveAt(s, h))) : house(h, haveAt(s, h), way)) ?? [])
+  const homes = homesOf(s.built).filter(h => far(h) < near).sort((a, b) => far(a) - far(b)).flatMap(h => (h.kind === 'shelter' ? (drive ? shelter(h, haveAt(s, h))?.replace(/^Your shelter is not done\./, way ? 'The shelter that you began is not done.' : 'You began a shelter, and it is not done.').replace(/^Your shelter is a row/, way ? 'The shelter that you began is a row' : 'You began a shelter. It is a row') : shelter(h, haveAt(s, h))) : house(h, haveAt(s, h), way)) ?? [])
   const rest = s.built.filter(b => !b.site && !b.held && b.what !== 'mailbox' && b.left > 0 && distanceTo(b, s.x, s.z) < (drive ? near : Math.min(near, WALK))).sort((a, b) => far(a) - far(b)).slice(0, MOST)
   return [...homes, ...rest.map(b => (drive ? `${way ? `The ${called(b)} that you began` : `You began the ${called(b)}. It`} is ${farOf(b)}.${far(b) < WALK ? ` ${wants(b.what as FormName, haveAt(s, b), b)}` : ''}` : `The ${called(b)} is ${farOf(b)}. ${wants(b.what as FormName, haveAt(s, b), b)}`))]
 }

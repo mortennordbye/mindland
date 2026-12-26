@@ -1,3 +1,6 @@
+import type { OtherShown } from './other.ts'
+import type { SproutShown } from './sprout.ts'
+import type { TrailsShown } from './trails.ts'
 import type { Grounds } from './ground.ts'
 import { builtBy, vesselOf, design, distanceTo, done, exposure, homeAt, level, local, outOf, quality, seatOf, standing, type Batch, type Built, type Crop, type Dish, type Fire, type Goods, type Heap, type Practice, type Recipe } from './made.ts'
 import { waterNear, type Pt } from './land.ts'
@@ -22,7 +25,7 @@ import { workPlace, type Place } from './work.ts'
 import type { Burn, HandState, Hid, Sky } from './hand.ts'
 import type { Play } from './play.ts'
 import { airs, clothed, OVER, restsOn, wearing, type Worn } from './clothes.ts'
-import { ages, dried, dryness, hangsOn, inOn, placeAt } from './store.ts'
+import { ages, dried, dryness, hangsOn, inOn, isUnder, placeAt } from './store.ts'
 
 export const SPEED = 0.55 // metres each second
 export type Item = { id: string; name: string; x: number; z: number; on?: string; slot?: number; came?: number; mine?: true; what?: string } // came: when it arrived. mine: he picked it up, so it stays. what: which food it is, when it is no fruit
@@ -248,7 +251,7 @@ export function live(s: State, now: number): State {
       const e = placeAt(s.built, o), gone: string[] = [], dry: string[] = [], hot = nearFire(fires, [o.x, o.z], t), on = builtBy(s.built, o.in || undefined), airy = !!on && hangsOn(on)
       let has = age(o.has, h, wetness * e.rain, (airy ? 0.25 : 0.07) + 0.4 * hot, ages(e, air < 3 ? 0.35 : air < 9 ? 0.7 : 1), gone, e.rain, airs(hot, 1 - e.rain, air, r.dark))
       if (airy) has = dried(has, h, dryness(e, { wet: wetness, sun: !r.dark, fire: hot, air, wind: gale }), dry)
-      if (Math.hypot(o.x - p.x, o.z - p.z) < SMELLS) news.push(...gone.map(k => rotten(k, on ? inOn(on, on.name) : `in the ${vesselOf(o) ?? 'heap'}`)), ...dry.map(k => hardNow(k, on!.name))) // nobody smells it from far away
+      if (Math.hypot(o.x - p.x, o.z - p.z) < SMELLS) news.push(...gone.map(k => rotten(k, on ? inOn(on, on.name, s.built) : `in the ${vesselOf(o) ?? 'heap'}`)), ...(on && isUnder(on) ? [] : dry.map(k => hardNow(k, on!.name)))) // nobody smells it from far away
       return { ...o, has }
     }).filter(o => Object.keys(o.has).length)
     rows.forEach((r, i) => {
@@ -284,7 +287,7 @@ export function feelingOf(s: State, now: number): { word: string; why: string; o
 }
 
 /** What a window gets: the state, the server clock and the cost of today. */
-export type View = { now: number; name: string; state: State; cost: { today: number; limit: number } | null; page?: { title: string; at: number } | null; words?: { waiting: number[]; reached: number[] }; build?: string; place?: Place | null; kinds?: Kinds; ground?: Grounds } // page: what lies open on the table. words: when somebody spoke, and if it has reached him. build: which page the world gives out now kinds: the look and the words of the new kinds that the state names. place: where he works, as the world has chosen it. It is never saved
+export type View = { now: number; name: string; state: State; cost: { today: number; limit: number } | null; page?: { title: string; at: number } | null; words?: { waiting: number[]; reached: number[] }; build?: string; place?: Place | null; kinds?: Kinds; ground?: Grounds; next?: { trails?: TrailsShown; other?: OtherShown; sprout?: SproutShown } } // page: what lies open on the table. words: when somebody spoke, and if it has reached him. build: which page the world gives out now kinds: the look and the words of the new kinds that the state names. place: where he works, as the world has chosen it. It is never saved. next: his paths, the other raccoon and how the land answers, each only with its switch
 
 export const pathLength = (p: Pt[]) => p.slice(1).reduce((s, b, i) => s + Math.hypot(b[0] - p[i]![0], b[1] - p[i]![1]), 0)
 type Walk = Extract<Activity, { kind: 'walk' }>

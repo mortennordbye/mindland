@@ -4,7 +4,7 @@ import { ground } from '../shared/land.ts'
 import { frost, mist, moonAt, moonLight, moonPhase, rainAt, rainbow, snowfall, sunAt, wind, yearAt } from '../shared/seasons.ts'
 import { isFruit } from '../shared/finds.ts'
 import { design, standing } from '../shared/made.ts'
-import { type State } from '../shared/state.ts'
+import { type State, type View } from '../shared/state.ts'
 import { air, NO_MIRROR, UNDER, underAir, type Quality } from './air.ts'
 import type { Garden } from './garden.ts'
 import { Wildlife } from './wildlife.ts'
@@ -24,6 +24,9 @@ import { Clothes } from './clothes.ts'
 import { WorkThings } from './workthings.ts'
 import { FellingView } from './felling.ts'
 import { GroundLive } from './ground-live.ts'
+import { OtherOne } from './other.ts'
+import { Sprout } from './sprout.ts'
+import { Trails } from './trails.ts'
 import { SCALE, EYE_HEIGHT, upright, type Raccoon } from './raccoon.ts'
 
 type V3 = [number, number, number]
@@ -94,7 +97,13 @@ export class Scene {
 
   /** The ground that he changed. */
   readonly ground: GroundLive
+  /** His paths, the other raccoon and the thick green of the moment that is shown. Each layer is made when it is there for the first time. */
+  next: View['next']
+  /** Makes a second body like his. */
+  another: () => Raccoon = () => { throw new Error('this page makes no second raccoon') }
+  #trails?: Trails; #sprout?: Sprout; #other?: OtherOne; #phone: boolean
   constructor(renderer: THREE.WebGLRenderer, raccoon: Raccoon, garden: Garden, q: Quality) {
+    this.#phone = !q.exact && q.reach < 400
     this.#garden = garden; this.ground = new GroundLive(garden)
     this.#meal.scale.setScalar(1 / SCALE)
     this.#meal.position.set(0, -0.06, 0.02)
@@ -249,6 +258,14 @@ export class Scene {
     this.#shadow.key = ''
   }
 
+  #add<T extends { root: THREE.Object3D }>(o: T) { this.scene.add(o.root); return o }
+  #nexts(s: State, now: number, camera: THREE.Camera) {
+    const n = this.next
+    if (n?.trails) this.#trails ??= this.#add(new Trails(this.#garden.made.materials))
+    if (n?.sprout) this.#sprout ??= this.#add(new Sprout(this.#garden.made.materials))
+    this.#trails?.update(n?.trails, camera, this.#phone); this.#sprout?.update(n?.sprout, camera, this.#phone, n?.trails); this.#other?.update(n?.other, s, now, camera, this.#phone)
+  }
+
   /** all: a picture of another place or for his eyes. Nothing in it may come later. */
   update(s: State, now: number, dt: number, camera: THREE.Camera, all = false) {
     showBeds(!!s.dug)
@@ -276,9 +293,11 @@ export class Scene {
     if ((this.#garden.deposits.root.visible = !!s.dug)) this.#garden.deposits.update(s.dug!, now, s, camera, this.#garden.land, all) // the message says how much is gone of them only when they are in his world
     this.#garden.old.update(s, now, camera, all)
     if (this.#paws) this.#paws.visible = false
+    const worn = this.#clothes.update(s, dt, !this.#asHim), n = this.next?.other
+    if (n) this.#other ??= this.#add(new OtherOne(this.#garden.made.materials, () => this.another()))
     const dots = (camera.projectionMatrix.elements[5]! * this.#r.domElement.height) / 2, seen = this.#garden.made.view
     seen.sharp = all && Number.isFinite(seen.sharp) ? Math.max(dots, seen.sharp) : dots; seen.all = all // a small picture between two others does not change the forms
-    this.#garden.made.update(this.#clothes.update(s, dt, !this.#asHim), now, t, this.#night, camera.position, this.raccoon.root, this.raccoon.paw, this.raccoon.raised, this.raccoon.between, !this.#asHim)
+    this.#garden.made.update(this.#other?.among(n, worn, now, camera, this.#phone) ?? worn, now, t, this.#night, camera.position, this.raccoon.root, this.raccoon.paw, this.raccoon.raised, this.raccoon.between, !this.#asHim)
     this.raccoon.span = this.#garden.made.span
     this.#work.update(this.raccoon.job, this.raccoon.palms); if (this.#asHim) this.#work.root.visible = false
     const wet = rainAt(now, s)
@@ -286,6 +305,7 @@ export class Scene {
     air.year.value.z = wind(now, s); air.year.value.w = frost(now, s)
     this.#wild.update(s, now, camera)
     this.#wonders.update(s, now, camera)
+    this.#nexts(s, now, camera)
     this.#falling.update(s, now, camera, this.#r.domElement.height / 2)
     const y = yearAt(now, s), snow = snowfall(now, s), fog = mist(now, s), warm = y.warm + (y.swing - 6), blows = air.year.value.z
     this.#aloft.update({ sun: this.#sunUp, grey: this.#grey, rain: wet, snow, mist: fog, warm, wind: blows }, now, this.#beat.sec, camera, this.#r.domElement.height / 2, () => this.#garden.land.water(camera.position.x, camera.position.z, 62), this.#asHim)
@@ -312,7 +332,7 @@ export class Scene {
     })
     for (const [id, o] of this.#items) if (!s.items.some(i => i.id === id)) { o.removeFromParent(); this.#items.delete(id); if (!isFruit(id)) o.traverse(m => { if (m instanceof THREE.Mesh) m.geometry.dispose() }) }
     // Trees stand still: a new shadow map only when the sun or the body moves, and then not in each frame.
-    const p = this.raccoon.root.position, key = `${this.raccoon.job ? Math.floor(t * 8) : ''}${p.x.toFixed(2)},${p.z.toFixed(2)},${a.kind},${s.holding},${this.#garden.made.changed},${this.#garden.made.hearth.changed},${this.#wonders.changed},${this.#play.changed},${this.#garden.sources.changed},${this.#garden.old.changed},${this.#garden.deposits.changed},${this.#garden.land.all.size},${this.ground.changed},${this.#felling.changed}`
+    const p = this.raccoon.root.position, key = `${this.raccoon.job ? Math.floor(t * 8) : ''}${p.x.toFixed(2)},${p.z.toFixed(2)},${a.kind},${s.holding},${this.#garden.made.changed},${this.#garden.made.hearth.changed},${this.#wonders.changed},${this.#play.changed},${this.#garden.sources.changed},${this.#garden.old.changed},${this.#garden.deposits.changed},${this.#garden.land.all.size},${this.ground.changed},${this.#felling.changed}${this.#other ? `,${this.#other.changed}` : ''}`
     this.#garden.shadows = key !== this.#shadow.key && this.#shadow.frame <= 0
     if (this.#garden.shadows) { this.#shadow = { key, frame: 5 }; this.#r.shadowMap.needsUpdate = true }
     this.#shadow.frame--
