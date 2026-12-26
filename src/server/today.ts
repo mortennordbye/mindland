@@ -5,7 +5,7 @@
 import { dayNumber, HOUR } from '../shared/clock.ts'
 import { list } from '../shared/craft.ts'
 import type { Drives } from './drives.ts'
-import { sayable } from './grown.ts'
+import { sayable } from './sayable.ts'
 import { isDeed } from '../shared/speech.ts'
 import { brief, openStep, type Wish } from './wishes.ts'
 
