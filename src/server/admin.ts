@@ -7,6 +7,7 @@ import { sits } from '../shared/gestures.ts'
 import { inWords, strengthOf } from '../shared/habits.ts'
 import { list, some } from '../shared/craft.ts'
 import { OFF } from '../shared/past.ts'
+import { failing, type Failing } from '../shared/failing.ts'
 import { feelingOf, live, needs, type Drawing, type View } from '../shared/state.ts'
 import type { Ask, Hand } from './hand.ts'
 import type { Journal, Step } from './journal.ts'
@@ -26,6 +27,7 @@ const LOCAL = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']), NAMES = ['127.0
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const NIGHTS = 10, SORTED = 3 * DAY, FAR = 40 * DAY // SORTED: after so long, each moment of a day has had its night. FAR: so far one question for nights goes back
 const PAGE = 60, DAYS = 30, STUCK = 2e7 // a page that takes nothing any more is closed
+const FAILING_KEEPS = HOUR // so long what goes wrong is not counted again: 20 minutes outside
 const OPEN = 60, OPEN_EACH = 20 // pages that get the news, in all and from one address
 /** Our own page, or somebody who opens the address by hand. Another page of the same domain is a strange one too. */
 function ours(req: IncomingMessage): boolean {
@@ -97,6 +99,14 @@ export function admin(o: AdminParts): (req: IncomingMessage, res: ServerResponse
     return { system: o.mind()?.system ?? '', tools: s.kind === 'thought' ? ALL_TOOLS : [], messages, model: s.model, tokens: s.tokens, usd: s.usd }
   }
 
+  let wrong: { at: number; list: Failing[] } | undefined
+  /** What goes wrong in his life. Counted only when the page asks, and kept for some time. It is only here: it never reaches him, the metrics or the window. */
+  const whatFails = () => {
+    const t = world.now(), { needs, drives } = world.grown
+    if (!wrong || t - wrong.at >= FAILING_KEEPS || t < wrong.at) wrong = { at: t, list: failing(journal.steps, { state: live(world.state, t), needs: needs?.all, wishes: memory.wishes.all, step: drives?.file.step }, t) }
+    return { ...when(wrong.at), list: wrong.list.map(f => ({ ...f, since: when(f.since), last: when(f.last) })) }
+  }
+
   const open = new Map<ServerResponse, string>()
   const send = (res: ServerResponse, name: string, data: unknown) => (res.writableLength > STUCK ? res.destroy() : res.write(`event: ${name}\ndata: ${JSON.stringify(data)}\n\n`))
   world.on('change', () => { if (open.size) { const n = now(); for (const r of open.keys()) send(r, 'now', n) } })
@@ -152,6 +162,7 @@ export function admin(o: AdminParts): (req: IncomingMessage, res: ServerResponse
     if (path === '/admin/tastes') return json(at !== undefined ? [] /* only how it is now is kept */ : memory.tastes.all.filter(t => t.told || (t.n > 2 && Math.abs(t.v) > 0.15)).sort((a, b) => Math.abs(b.told) - Math.abs(a.told) || Math.abs(b.v) - Math.abs(a.v)).slice(0, 24).map(t => ({ ...t, from: t.from.map(f => ({ ...f, ...when(f.at) })) })))
     if (path === '/admin/habits') { const now = at ?? world.now(), all = (at === undefined ? world.state : o.past?.at(at)?.v.state)?.habits?.all ?? []; return json([...all].filter(h => strengthOf(h, now) > 0.2).sort((a, b) => strengthOf(b, now) - strengthOf(a, now)).slice(0, 24).map(h => inWords(h, now))) }
     if (path === '/admin/wishes') return json(memory.wishes.all.filter(w => w.at <= till).map(w => (at !== undefined && w.ended && w.ended > at ? { ...w, is: 'open' as const, ended: null } : w)).reverse().map(w => ({ ...w, ...when(w.at), end: w.ended && when(w.ended), back: w.due && when(w.due) })))
+    if (path === '/admin/failing') return json(at === undefined ? whatFails() : null) // only how it is now is counted
     if (path === '/admin/inventions') return json(world.making.tries.own.list.all.filter(o => o.at <= till).map(o => ({ ...o, parts: list(Object.entries(o.of).map(([k, n]) => some(n, k))), later: o.last > till, first: when(o.at), ended: when(o.last) })))
     if (path === '/admin/people') return json(memory.people.all.filter(p => p.first <= till).map(p => ({ ...p, kept: p.kept.filter(k => k.at <= till), later: p.last > till })).sort((a, b) => b.last - a.last).map(p => ({ ...p, met: when(p.first), seen: when(p.last) })))
     if (path === '/admin/news' && req.method === 'GET') {

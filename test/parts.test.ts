@@ -40,5 +40,5 @@ test('who reads a whole folder of the code is in the list, so a change in there 
   assert.deepEqual(all.filter(f => !(f in READS) && listsCode(read(f))), [], 'say in READS in tools/parts.ts which folders it reads'); for (const f of Object.keys(READS)) assert(all.includes(f), `${f} is gone`)
   const near_ = (f: string) => near([f], [...all, 'src/server/new.ts', 'src/web/new.ts'], f => (f.endsWith('/new.ts') ? '' : read(f)))
   for (const f of ['care', 'docs', 'howmade', 'visible', 'speech', 'upgrade']) assert(near_('src/server/new.ts').includes(`test/${f}.test.ts`), f)
-  assert.deepEqual(near_('src/web/new.ts'), ['test/docs.test.ts', 'test/parts.test.ts'])
+  assert.deepEqual(near_('src/web/new.ts'), ['test/docs.test.ts', 'test/failing.test.ts', 'test/parts.test.ts'])
 })
