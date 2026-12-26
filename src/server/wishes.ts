@@ -155,8 +155,8 @@ function meantIn(text: string, s: State): { finish: boolean; name: string; parts
   const full = things.filter(t => says(t.full, true)), all = full.length ? full : things.filter(t => t.also.some(a => says(a, false)))
   return all.map(({ name, parts }) => ({ finish: !!m[1], name, parts }))
 }
-/** Looks at each step that he has not called over, see ENDS and LACKS. Only two kinds: to get well, and a thing of his with its name. In doubt a step stays as it is. said: does this stand before him already? Then it is not said once more beside the step. */
-export function markEnds(w: Wish | undefined, s: State, now: number, said: (text: string) => boolean = () => false): void {
+/** Looks at each step that he has not called over, see ENDS and LACKS. Only two kinds: to get well, and a thing of his with its name. In doubt a step stays as it is. said: does this stand before him already, or a line about one of these parts? Then it is not said once more beside the step. */
+export function markEnds(w: Wish | undefined, s: State, now: number, said: (text: string, parts: readonly Built[]) => boolean = () => false): void {
   for (const step of w?.plan ?? []) {
     ENDS.delete(step); LACKS.delete(step)
     if (step.done || step.gone || !grows('sense')) continue
@@ -166,7 +166,7 @@ export function markEnds(w: Wish | undefined, s: State, now: number, said: (text
     if (!all.length) continue
     // To build one is about a new one: only what he began after he wanted it can be that one.
     if (all.every((t, i) => !of[i] && t.parts.every(p => p.left <= 0 && p.wear <= 0.2) && (t.finish || Math.min(...t.parts.map(p => p.at)) >= w!.at))) ENDS.set(step, `${all[0]!.name} is whole.`)
-    else { const open = of.filter(t => t !== undefined); if (open.length === 1 && !said(open[0]!)) LACKS.set(step, open[0]!) }
+    else { const open = of.filter(t => t !== undefined); if (open.length === 1 && !said(open[0]!, all[of.indexOf(open[0])]!.parts)) LACKS.set(step, open[0]!) }
   }
 }
 /** The step that he can go on with: the first that is not over, does not wait and has not reached its end. When all of them wait, the first of these. */

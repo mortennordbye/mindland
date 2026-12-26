@@ -2,12 +2,14 @@
 import type { NeedStep } from '../shared/need.ts'
 import { isStrange, STAR } from '../shared/hand.ts'
 import { isSpeech } from '../shared/speech.ts'
-import type { Purse } from './cost.ts'
+import type Anthropic from '@anthropic-ai/sdk'
+import { priceOf, type Purse } from './cost.ts'
+import { LONG_ANSWER } from './long.ts'
 
 /** What the last thought came to. at: when the last act of it was over, or the thought itself. took: milliseconds outside. news: something that he did not make. step: the step of his worst need. newLines: new lines in the last look. still: looks in a row without a new line, 0 when the last one had some. */
 export type Last = { at: number; acts: { name: string; ok: boolean; worked: boolean; took: number }[]; news: boolean; step: NeedStep; newLines: number; still: number }
-/** gap: the pause of today, THOUGHT_GAP_SECONDS. near: the longest one while somebody watches and the money allows it. */
-export type Rests = { gap: number; near: number; watched: boolean }
+/** gap: the pause of today, THOUGHT_GAP_SECONDS. near: the longest one while somebody watches and the money allows it. dream: dollars that one more dream can cost. Without it DREAM. */
+export type Rests = { gap: number; near: number; watched: boolean; dream?: number }
 
 export const QUICK = 15_000, AFTER = 40_000 // after what took no time, failed or hurts, and after an act of his body
 export const STILLER = [1, 2, 4] as const // times gap, when nothing was new once, twice, and more often
@@ -18,6 +20,9 @@ export const NO_TIME = 5_000 // an act that took less than this took no time
  */
 export const FIRST = 0.05, REST = 0.6, CAREFUL = 0.8, HELD = 0.2
 export const THOUGHT = 0.0012, DREAM = 0.025 // dollars: a dear thought (the usual one of 12,500 tokens costs half of it with the cache of an hour, see mind.ts, and the first one after a night twice as much), and what the line leaves free for a dream just before midnight (a tenth of the limit at most)
+const DREAM_READS = 15_000 // tokens. The longest dream so far had about 12,500
+/** What one dream can cost with "sense", where it thinks longer: a long day before it, and the longest answer, by the prices of this model. Of it the line leaves a fifth of the limit free at most. */
+export const dreamCost = (model: string): number => priceOf(model, { input_tokens: DREAM_READS, output_tokens: LONG_ANSWER } as Anthropic.Usage)
 /** For each act that is left in a chain that stopped: something came that he did not make, or only an act did not work. Then what is in his head and what he says goes on. */
 export const STOPPED = 'You did not do it. Something came between.', LEFT = 'You did not do it.'
 
@@ -34,10 +39,10 @@ function natural(last: Last | undefined, gap: number): number {
 }
 
 /** How long the money lets him wait: 0 under the line. Never longer than until midnight, because then there is new money. */
-function held({ today, limit }: Pick<Purse, 'today' | 'limit'>, gone: number, share: number): number {
+function held({ today, limit }: Pick<Purse, 'today' | 'limit'>, gone: number, share: number, dream?: number): number {
   const left = (1 - gone) * DAY_OUT
   if (!(limit > 0) || !(today >= 0)) return left // nobody knows what he has
-  const from = FIRST * limit, to = share * limit - Math.min(DREAM, limit / 10), over = today - (from + (to - from) * gone)
+  const from = FIRST * limit, to = share * limit - (dream === undefined ? Math.min(DREAM, limit / 10) : Math.min(dream, limit / 5)), over = today - (from + (to - from) * gone)
   if (over <= 0) return 0
   const behind = (over / (to - from)) * DAY_OUT, spread = today < to ? (THOUGHT * left) / (to - today) : Infinity
   return Math.min(behind, spread, (THOUGHT * DAY_OUT) / (HELD * limit), left)
@@ -45,8 +50,8 @@ function held({ today, limit }: Pick<Purse, 'today' | 'limit'>, gone: number, sh
 
 /** The rest after `last.at`, in milliseconds outside. dayGone: dayGone(last.at), so that the rest stays the same while he waits; dayGone(now) without a last. last: undefined after a new start. While somebody watches it is never more than near, as long as the money is under the line for that. A voice does not come here: it ends each wait. */
 export function gapAfter(last: Last | undefined, purse: Pick<Purse, 'today' | 'limit'>, dayGone: number, rests: Rests): number {
-  const { gap, near, watched } = rests, rest = natural(last, gap), gone = Math.min(1, Math.max(0, dayGone || 0))
-  return Math.max(watched ? Math.min(rest, near) : rest, held(purse, gone, watched ? CAREFUL : REST))
+  const { gap, near, watched, dream } = rests, rest = natural(last, gap), gone = Math.min(1, Math.max(0, dayGone || 0))
+  return Math.max(watched ? Math.min(rest, near) : rest, held(purse, gone, watched ? CAREFUL : REST, dream))
 }
 
 const oslo = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Oslo', hour: 'numeric', minute: 'numeric', second: 'numeric', hourCycle: 'h23' })

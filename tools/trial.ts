@@ -19,7 +19,7 @@ import { Journal, type Step } from '../src/server/journal.ts'
 import { load, save } from '../src/server/keep.ts'
 import { Memory } from '../src/server/memory.ts'
 import { drawable } from '../src/server/grown.ts'
-import { Judge } from '../src/server/judge.ts'
+import { Judge, mostFor } from '../src/server/judge.ts'
 import { Mind, type Client } from '../src/server/mind.ts'
 import { grows, growsIn, setGrow } from '../src/shared/grow.ts'
 import { Past } from '../src/server/past.ts'
@@ -84,8 +84,8 @@ export async function liveTrial({ dir, trial, client, see, dist, port = 0, stop 
   const note = (what: string, ms: number) => appendFileSync(join(dir, 'trial-times.jsonl'), JSON.stringify({ at: clock.now(), what, ms: Math.round(ms) }) + '\n')
   // The most that one request can cost: a long conversation that is not in the cache yet, and the longest answer.
   const most = (model: string) => priceOf(model, { input_tokens: 30_000, output_tokens: 6000, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, cache_creation: null } as Anthropic.Usage) * 1.5
-  // A dream is one request of its own, so its real size is known. An answer of 2000 tokens is twice the longest dream so far.
-  const costs = (p: Parameters<Client['messages']['create']>[0]) => p.output_config?.format ? priceOf(p.model, { input_tokens: sizeOf(p) * 1.3, output_tokens: ANSWER, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, cache_creation: null } as Anthropic.Usage) : p.model !== trial.model ? worst(p) : most(p.model)
+  // A dream is one request of its own, so its real size is known. An answer of 2000 tokens is twice the longest dream so far. With "sense" it thinks longer, and nobody knows how long: there the longest answer counts.
+  const costs = (p: Parameters<Client['messages']['create']>[0]) => p.output_config?.format ? grows('sense') ? mostFor(p as Anthropic.MessageCreateParamsNonStreaming) : priceOf(p.model, { input_tokens: sizeOf(p) * 1.3, output_tokens: ANSWER, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, cache_creation: null } as Anthropic.Usage) : p.model !== trial.model ? worst(p) : most(p.model)
   const mindOf = typeof client === 'function' ? client(world) : client
   let used = false // the next request does not fit in the money: the trial ends, and he does not live on without his dreams
   const wrong: Record<string, number> = {} // failures in a row, for each kind
