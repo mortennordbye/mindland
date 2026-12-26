@@ -1,5 +1,6 @@
 /** What he knows of the land, for the map. */
 import type { Pt } from '../shared/land.ts'
+import { calledPlace } from '../shared/made.ts'
 import { sourceOf } from '../shared/nature.ts'
 import { SQUARE, squaresOf, thingsOf, type Been } from '../shared/past.ts'
 import { knownPlaces } from '../shared/seen.ts'
@@ -8,7 +9,7 @@ import { PIECE, terrain } from '../shared/terrain.ts'
 
 export type Named = { name: string; at: Pt }
 export const seenOf = (s: State) => s.seen
-export const places: (s: State) => Named[] = knownPlaces
+export const places = (s: State): Named[] => knownPlaces(s).map(p => ({ name: calledPlace(s, p), at: p.at }))
 /** Where things are that he remembers. They never move. */
 const spots = new Map<string, Pt | null>()
 /** Circles that are open in the mist: what he knows, what he made, and where he walked. Only what is in this part of the map.

@@ -1,6 +1,6 @@
 import { colourInSight, knownPlaces, knownSources, KNOWS, placesFrom } from '../shared/seen.ts'
 import { some, stuff } from '../shared/craft.ts'
-import { homesOf, placesOf } from '../shared/made.ts'
+import { calledPlace, homesOf, placesOf } from '../shared/made.ts'
 import { KINDS, MATERIALS } from '../shared/nature.ts'
 import type { Place } from '../shared/land.ts'
 import type { State } from '../shared/state.ts'
@@ -35,12 +35,12 @@ export function around(s: State, where: (x: number, z: number) => string): strin
   const close = all.filter(p => far(p.at) < NEAR), first = new Set(close.filter(p => made.has(p)).sort((a, b) => later(a) - later(b) || far(a.at) - far(b.at)).slice(0, NEAR_MADE)), near = close.filter(p => first.has(p) || !made.has(p)), away = all.filter(p => far(p.at) >= NEAR && !isHome.has(p)), left = home.filter(p => far(p.at) >= NEAR).sort((a, b) => far(a.at) - far(b.at)).slice(0, HOMES)
   const list = away.length > FAR_PLACES ? new Set([...away].sort((a, b) => far(a.at) - far(b.at)).slice(0, FAR_PLACES)) : null
   const out: string[] = [], fresh = s.seen.news.flatMap(n => all.filter(p => p.id === n && far(p.at) >= NEAR))
-  if (near.length) out.push(`Around you: ${near.map(p => `${p.name} (${where(...p.at)})`).join('; ')}${near.length < close.length ? '; and more that you made' : ''}.`)
+  if (near.length) out.push(`Around you: ${near.map(p => `${calledPlace(s, p)} (${where(...p.at)})`).join('; ')}${near.length < close.length ? '; and more that you made' : ''}.`)
   if (fresh.length) out.push(`You see something in the distance: ${fresh.map(p => `${p.name} (${where(...p.at)})`).join('; ')}.`)
   // A colour far away. He came near to it since then, and saw what it is: then this says nothing new.
   for (const d of s.seen.news.map(slopeOf)) if (d && s.seen.things[d.id] === undefined) out.push(colourInSight(s, d, s.body.at) ? `Far off, a slope is ${colourOf(d)}, ${sideOf(s, ...d.at)}.` : `Far off you saw a slope that is ${colourOf(d)}. It lies ${sideOf(s, ...d.at)} now.`)
   out.push(...new Set(left.map(p => `${/^\p{Lu}/u.test(p.name) ? p.name : `Your ${p.name}`} is ${far(p.at) > LONG_WAY ? 'a long way from here' : 'far from here'}.`)))
-  if (away.length) out.push(`Places you know further away: ${[...new Set(away.filter(p => !list || list.has(p)).map(p => p.name))].join(', ')}.`)
+  if (away.length) out.push(`Places you know further away: ${[...new Set(away.filter(p => !list || list.has(p)).map(p => calledPlace(s, p)))].join(', ')}.`)
   // Of each kind only the nearest one.
   const seen = knownSources(s), here = MATERIALS.flatMap(what => { const o = seen.filter(o => o.what === what && s.seen.things[o.id]! > 0 && far(o.at) < HERE).sort((a, b) => far(a.at) - far(b.at))[0]; return o ? [o] : [] }).sort((a, b) => far(a.at) - far(b.at)).slice(0, MOST)
   // The raw kinds lie in wide places, so what counts is how far their edge is. Small pieces at the water never hide the slope that they came from.

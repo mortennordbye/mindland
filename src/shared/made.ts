@@ -2,7 +2,7 @@
 import { blocked, cellPt, ground, height, inCave, land, landWith, nearestFree, reachedFrom, treesNear, waterNear, type Grid, type Place, type Pt } from './land.ts'
 import { DAY, dayOf } from './clock.ts'
 import { PIECE } from './terrain.ts'
-import { form, goodness, type Action, type FormName, type Mix, type Side, type Skill } from './craft.ts'
+import { form, goodness, list, plainOf, type Action, type FormName, type Mix, type Side, type Skill } from './craft.ts'
 import { bedAt } from './outcrops.ts'
 import { dryUnder, inTheWay, isOwn } from './own.ts'
 
@@ -267,6 +267,11 @@ export function placesOf(s: Mine): Place[] {
   for (const f of s.fires) out.push({ name: 'fire', at: [f.x, f.z], stand: fireStand(f, s.built) })
   for (const h of s.heaps) if (!h.in) out.push({ name: vesselOf(h) ?? 'heap', at: [h.x, h.z], stand: [h.x, h.z] })
   return out
+}
+/** A place as it is said and written. What only lies there has the name of the two kinds of which there is most: "sticks and reeds". */
+export function calledPlace(s: Pick<Mine, 'heaps'>, p: { name: string; at: Pt }): string {
+  const h = p.name === 'heap' ? s.heaps.find(h => !h.in && h.x === p.at[0] && h.z === p.at[1]) : undefined
+  return h ? list(Object.entries(h.has).sort((a, b) => b[1].n - a[1].n).slice(0, 2).map(([k]) => plainOf(k))) : p.name
 }
 const fireStand = (f: Fire, built: Built[]): Pt => { const g = walkable(built); for (let i = 0; i < 12; i++) { const a = 0.6 + i * 0.52, p: Pt = [f.x + Math.sin(a) * 0.95, f.z + Math.cos(a) * 0.95]; if (!g.blocked(...p)) return p } return [f.x, f.z] }
 

@@ -49,7 +49,7 @@ test('what he lives by does not fall out of what he hears because other things s
   const w = world(t), s = w.state, { x, z } = s, thing = (what: Built['what'], name: string, dx: number, more: Partial<Built> = {}): Built => ({ id: `n${name}`, what, name, x: x + dx, z, turn: 0, craft: 0.7, at: NOON, mix: {}, work: 1, left: 0, wear: 0, ...more }), many = (from: number) => Array.from({ length: 12 }, (_, i) => thing('figure', `figure ${'abcdefghijkl'[i]}`, from + i / 10))
   s.activity = { kind: 'idle' } as never; s.heaps = [{ id: 'h', x: x - 20, z, has: { nuts: { n: 9, old: 0, wet: 0 } } }]; s.fires = [{ id: 'f', x: x - 21, z, until: NOON + 9 * 3_600_000, coal: 1 }]
   s.built = [...many(10), thing('fish trap', 'catcher', 20), thing('bed', 'soft place', 21), thing('frame', 'frame', 22, { site: 's' })]
-  const line = /Around you: .*/.exec(w.describe())![0]; for (const name of ['catcher', 'soft place', 'shelter', 'heap', 'fire', 'figure a']) assert(line.includes(`${name} (`), `${name}: ${line}`)
+  const line = /Around you: .*/.exec(w.describe())![0]; for (const name of ['catcher', 'soft place', 'shelter', 'nuts', 'fire', 'figure a']) assert(line.includes(`${name} (`), `${name}: ${line}`)
   assert.equal(line.split(';').length, 10); assert.doesNotMatch(line, /figure l/)
 })
 

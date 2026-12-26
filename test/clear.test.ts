@@ -11,6 +11,7 @@ import { treesNear, type Pt } from '../src/shared/land.ts'
 import { amountAt, sourcesNear } from '../src/shared/nature.ts'
 import { knownPlaces } from '../src/shared/seen.ts'
 import { house, heap, LAND, settle, SOURCES, spot, thing } from './home.ts'
+import { places } from '../src/web/known.ts'
 
 const NOON = Date.UTC(2026, 11, 23, 9, 20) // it is light then, and dry
 function world(t: TestContext): World {
@@ -137,4 +138,10 @@ test('he hears when he eats the last of what he had put by', t => {
 test('he eats as many as he says, and without a number a meal', t => {
   const w = world(t), eats = (what: string) => { w.state.activity = { kind: 'idle' }; w.state.body.food = 10; return w.making.tries.eat(what) }
   holds(w, { fish: 9 }); for (const [what, n] of [['1 fish', 1], ['one fish', 1], ['a fish', 1], ['2 fish', 2], ['one of the fish', 1], ['fish', 3]] as const) assert.match(eats(what), new RegExp(`^You ate ${n} fish\\.`), what)
+})
+
+test('where only things of his lie, the place has their names, for him and on the map', t => {
+  const w = world(t), { x, z } = w.state; w.state.heaps = [{ id: 'h1', x: x + 12, z, has: { stick: { n: 3, old: 0, wet: 0 }, reed: { n: 5, old: 0, wet: 0 }, stone: { n: 1, old: 0, wet: 0 } } }]
+  assert.match(w.describe(), /Around you: .*reeds and sticks \(/); assert.doesNotMatch(w.describe(), /\bheap\b/); assert(places(w.state).some(p => p.name === 'reeds and sticks'))
+  assert.match(w.walkTo('reeds and sticks'), /^You walked to the (reeds|sticks)\.$/)
 })
