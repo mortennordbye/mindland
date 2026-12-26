@@ -705,13 +705,13 @@ export class Mind {
       }
       const had = new Set(world.state.events), body = world.state.activity, was = step_(), start = world.now(), usual = c.name === LOOK_AFTER.name
       if (usual) free()
-      const [content, ok, worked] = slept ? ['You fell asleep before you did it.', false, false] as const : usual ? await this.#after(actIn(c.input)) : this.#do(c.name, actIn(c.input)), from = world.now()
+      const [content, ok, worked] = slept ? ['You fell asleep before you did it.', false, false] as const : usual ? await this.#after(actIn(c.input)) : quick ? await this.#near(c.name, actIn(c.input), free) : this.#do(c.name, actIn(c.input)), from = world.now()
       if (over()) return
       const { ties } = world.grown, a = world.state.activity, move = { name: c.name, input: actIn(c.input), ...(a !== body && a.kind === 'gather' && { n: a.many }) }
       if (!slept && !usual) ties?.did(move, ok && worked, from, world.state)
       this.#results.push({ type: 'tool_result', tool_use_id: c.id, content, is_error: !ok })
       Object.assign(did[i]!, { result: content, ok, begun: usual ? worked : world.state.activity !== body && world.state.activity.kind !== 'idle' }) // for the log only
-      if (content === UNSURE) unsure.add(i)
+      if (content.endsWith(UNSURE)) unsure.add(i)
       if (ok && !worked) failed.add(i)
       // All is on disk before the body is done, so a restart in between loses nothing.
       this.#save()
@@ -883,6 +883,19 @@ export class Mind {
     } finally { w.off('change', note) }
   }
 
+  /** With "pace": what he wants to take, eat or drink lies some steps away. Then he goes there and does it, as anybody does, and needs no thought for the steps. What comes between ends it after the walk. free: from here on he can be stopped. */
+  async #near(name: string, input: Record<string, unknown>, free: () => void): Promise<[string, boolean, boolean]> {
+    const { world } = this.#o, s = world.state, first = this.#do(name, input), doing = () => world.state.activity.kind, word = input.what ?? input.thing
+    if (!first[1] || first[2] || !(name === 'drink' || (['gather', 'eat', 'pick_up'].includes(name) && typeof word === 'string')) || !/ within reach\b| too far away |here that you can eat\./.test(first[0])) return first
+    const had = new Set(s.events), { woke } = s, went = world.goNear(name, String(word ?? ''))
+    if (went === undefined || doing() !== 'walk') return first
+    free()
+    while (doing() === 'walk' && !world.state.died) await world.clock.wait(250)
+    const came = world.state.events.filter(e => !had.has(e)).map(e => e.text)
+    if (world.state.died || doing() !== 'idle' || world.state.woke !== woke || notHis(came).length || came.some(t => /^(Went behind|Fell asleep|Woke)/.test(t))) return [went, true, false]
+    const then = this.#do(name, input)
+    return [`${went} ${then[0]}`, then[1], then[2]]
+  }
   /** His usual way with a thing of his, as one act: it goes on until it is over or something stops it. */
   async #after({ thing }: Record<string, unknown>): Promise<[string, boolean, boolean]> {
     const { world } = this.#o, { ties } = world.grown, was = world.state.activity
