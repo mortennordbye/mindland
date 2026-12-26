@@ -10,6 +10,7 @@ import { atTree, bare, howFar, inTheWay, isWater, sideOf, wayTo, whyNone, waterO
 import { step } from './faults.ts'
 import { cameUpon, FAR_WALK, findsOf, PIECES, SHORT_WALK, untilFood, type Finds, type Tried } from './forage.ts'
 import { lostAt, unwrap } from './hand.ts'
+import { missing, satLong } from './settled.ts'
 import {
   bankAlong,
   bankHere,
@@ -473,6 +474,7 @@ export class World extends EventEmitter {
     this.#shelters(before.warm, at - from)
     this.#needed()
     this.#hungers()
+    this.#upAgain()
     this.grown.pulse(this.state, this.now())
   }
   /** With "sense": he lies in his bed in the dark for a long time, nothing hurts him or keeps him awake, and his body can sleep: then he falls asleep. A rest of an hour or less is on purpose, and he stays awake in it. Within an hour of a voice he listens, and stays awake too. */
@@ -489,6 +491,17 @@ export class World extends EventEmitter {
     if (!this.grown.needs?.all.some(o => o.key === 'food' && o.step === 3 && !o.guess && o.since > a.start && now - o.since < HOUR / 2)) return
     a.until = now
     this.#byItself = 'The hunger did not let you rest any longer.'
+    this.#arm()
+  }
+  /** With "sense": by day, while his life is not in order yet, he sits for an hour of his day and then looks up. Then he can do something, or sit down again. Who is ill, hurt, afraid or tired rests as long as he wants, and who waits for the rain to end too. */
+  #upAgain() {
+    const a = this.state.activity, now = this.now(), s = this.state, b = s.body
+    if (!grows('sense') || a.kind !== 'rest' || a.deep || s.waits || s.died || now - a.start < HOUR || a.until - now < HOUR / 6 || !isLight(now, s)) return
+    if (stepOf(s) !== 'well' || b.sick || b.health < LOW || b.calm < LOW || b.fear >= UNEASY || b.warm < SHIVERS || awakeHours(s, now) >= TIRED * PER_SLEEP || rainAt(now, s) > 0.05 || snowfall(now, s) > 0.05) return
+    const of = missing(s, this.grown.needs?.stores)
+    if (!of.length) return
+    a.until = now
+    this.#byItself = satLong(of)
     this.#arm()
   }
   /** With "sense": hunger that begins to hurt in his sleep wakes him, or an almost empty belly. One time in a night, not near the end of his sleep, and after it he can sleep on. */
