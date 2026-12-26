@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { NO_MIRROR } from './garden.ts'
+import { NO_MIRROR } from './air.ts'
 import { homeAt, local, outOf, standing, type Built } from '../shared/made.ts'
 import { moves, reach, sits, type Moves, type Pose } from '../shared/gestures.ts'
 import { stuff } from '../shared/craft.ts'

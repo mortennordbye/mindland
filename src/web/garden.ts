@@ -17,7 +17,6 @@ import type { Year } from '../shared/seasons.ts'
 import { ground, numbers, WATER } from '../shared/land.ts'
 import { terrain } from '../shared/terrain.ts'
 
-export { air, NO_MIRROR } from './air.ts' // for made.ts and raccoon.ts
 
 /** The floor of the forest, painted once when the page opens: old leaves over each other, or fine needles. It goes on over its edge. */
 function litter(W: number, needles: boolean) {
