@@ -9,6 +9,7 @@ import { walkable } from '../shared/made.ts'
 import { amountAt, FOODS, KINDS, sourcesNear, type Material, type Source } from '../shared/nature.ts'
 import { clearness, knownSources, sees } from '../shared/seen.ts'
 import { needs, type State } from '../shared/state.ts'
+import { homeOf } from '../shared/store.ts'
 import { howFar, sideOf } from './sights.ts'
 import { AGO } from './today.ts'
 
@@ -17,7 +18,7 @@ export const SHORT_WALK = 20, FAR_WALK = 60, PIECES = 3
 const WALKS_WIDE = 1.9 // so far he looks to each side on a walk, as looked() in seen.ts
 const HUNGRY = 55, EYE = 1.42 * Math.max(...FOODS.map(k => KINDS[k].far)), HANDS = 1 // the level from which he feels hunger, as EDGES.food in need.ts; metres; the food at his feet is no find
 const LOOKS_GOOD: readonly Material[] = ['fruit', 'berries', 'nuts'] // what anybody takes for food. All else he must have eaten first
-const RING = [25, 70] as const, ENOUGH = 6, LITTLE = 1 / 4, PROBE = 35, ONE_START = 15 // metres round him, from so many things on the land there says something, from which share on he knows it, how far out he must be able to go there and to have gone, and so near two walks begin at one spot
+const RING = [25, 70] as const, ENOUGH = 6, LITTLE = 1 / 4, PROBE = 35, ONE_START = 15, LEASH = 120 // metres round him, from so many things on the land there says something, from which share on he knows it, how far out he must be able to go there and to have gone, so near two walks begin at one spot, and so far from his home no empty side comes to his mind
 /** The sides that sideOf() speaks of: where the middle of each lies from where he is turned. */
 const SIDES = [0, Math.PI / 2, -Math.PI / 2, Math.PI], TURNS = [0, 0.3, -0.3]
 
@@ -63,7 +64,7 @@ export type Worn = Readonly<Record<string, number>>
 let had: { key: string; things: State['seen']['things']; at: Pt | undefined } | undefined
 /** A spot on the side of him where he has seen the least of the land. Only a side where he can go, and none where he has gone already: then he knows what is there, or that he does not get there. */
 function unseen(s: State, now: number, worn: Worn, tried: readonly Tried[]): Pt | undefined {
-  const key = `${s.x} ${s.z} ${s.heading.toFixed(2)} ${Math.floor((8 * now) / DAY)} ${Object.keys(worn).length} ${tried.length} ${tried.at(-1)?.x} ${tried.at(-1)?.to}`
+  const key = `${s.x} ${s.z} ${s.heading.toFixed(2)} ${Math.floor((8 * now) / DAY)} ${Object.keys(worn).length} ${tried.length} ${tried.at(-1)?.x} ${tried.at(-1)?.to} ${homeOf(s)?.id}`
   if (had?.things === s.seen.things && had.key === key) return had.at
   const sides = SIDES.map(turn => ({ turn: s.heading + turn, says: '', all: 0, seen: 0, gone: false })), at = (a: number): Pt => [s.x + Math.sin(a) * PROBE, s.z + Math.cos(a) * PROBE]
   for (const o of sides) o.says = sideOf(s, ...at(o.turn))
@@ -71,7 +72,9 @@ function unseen(s: State, now: number, worn: Worn, tried: readonly Tried[]): Pt 
   for (const o of sourcesNear([s.x, s.z], RING[1])) if (far(s, o.at) > RING[0] && amountAt(o, s.taken, now, s) > 0) { const side = of(o.at); side.all++; if (s.seen.things[o.id] !== undefined) side.seen++ }
   for (const k in worn) { const [i, j] = k.split(',') as [string, string], p: Pt = [Number(i) + 0.5, Number(j) + 0.5], d = far(s, p); if (d >= PROBE && d <= RING[1]) of(p).gone = true }
   for (const o of tried) if (far(s, [o.x, o.z]) < ONE_START) of(at(o.to)).gone = true
-  const can = canReach([s.x, s.z], walkable(s.built)), free = (turn: number) => TURNS.map(t => at(turn + t)).find(p => !blocked(...p) && can(p))
+  const can = canReach([s.x, s.z], walkable(s.built)), home = homeOf(s), back = home ? far(s, [home.x, home.z]) : 0
+  const near = (p: Pt) => !home || far(home, p) <= Math.max(LEASH, back) // from further away only what brings him nearer to it
+  const free = (turn: number) => TURNS.map(t => at(turn + t)).find(p => near(p) && !blocked(...p) && can(p))
   const best = sides.filter(o => !o.gone && o.all >= ENOUGH && o.seen <= LITTLE * o.all).sort((a, b) => a.seen / a.all - b.seen / b.all).map(o => free(o.turn)).find(Boolean)
   had = { key, things: s.seen.things, at: best }
   return best

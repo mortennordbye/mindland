@@ -151,3 +151,10 @@ test('what he came upon is not lost when he must go behind a tree', t => {
   const w = world(t, 80), o = way(w, 18); go(w, o); w.state.relieved = w.now() - 100 * HOUR; w.walk(0, 18); settle(t, w); settle(t, w)
   assert.match(says(w), /could not wait/); assert.match(says(w), /came upon/)
 })
+test('the little seen side does not lead him far from his home', t => {
+  const w = world(t, 20), s = w.state; shelter(w); Object.assign(s, { x: LAND.at[0], z: LAND.at[1], heading: 0, seen: freshSeen() })
+  const side = () => /further off (.*)\.$/.exec(knowsFood(s, w.now()) ?? '')?.[1], first = side(), way: Record<string, [number, number]> = { 'in front of you': [0, 1], 'behind you': [0, -1], 'to your left': [1, 0], 'to your right': [-1, 0] }
+  assert(first && way[first]); const [x, z] = way[first]!
+  s.built = s.built.map(b => ({ ...b, x: b.x - x * 110, z: b.z - z * 110 })) // his home lies 110 metres the other way
+  s.seen = freshSeen(); assert.notEqual(side(), first)
+})
