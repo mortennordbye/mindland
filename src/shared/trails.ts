@@ -140,20 +140,23 @@ export function linesOf(f: TrailsFile): TrailsShown {
 function sign(t: string): string { let a = 7, b = 13; for (let i = 0; i < t.length; i++) { const c = t.charCodeAt(i); a = Math.imul(a ^ c, 0x01000193); b = Math.imul(b + c, 0x5bd1e995) ^ (b >>> 13) } return `${(a >>> 0).toString(36)}${(b >>> 0).toString(36)}` }
 
 const NEAR = 8 // metres from the end of a line to the place
-/** The two places that he knows (seen.places, his home) at the ends of a line, when both ends are within 8 m of one. His own things are "your ...", the land is "the ...". His home comes first. */
-export function joins(line: Line, s: State): [from: string, to: string] | undefined {
-  const homes = new Set(['shelter', 'house', 'posts'])
-  const one = ([x, z]: Line[number]): { word: string; rank: number } | undefined => {
-    let best: { word: string; rank: number } | undefined, least = Infinity
-    for (const p of placesFrom({ ...s, x, z })) {
-      const known = p.id ? s.seen.places[p.id] : undefined
-      if (!known && (p.id || p.name === 'heap' || p.name === 'fire')) continue
-      const what = known?.what, d = Math.min(Math.hypot(p.at[0] - x, p.at[1] - z), Math.hypot(p.stand[0] - x, p.stand[1] - z)), home = !what && s.built.some(b => b.site && Math.hypot(b.x - p.at[0], b.z - p.at[1]) < 0.1), rank = home ? 0 : what ? 1 : 2, much = d + rank * 1.5 // a mat at the water: he goes to the water
-      if (d <= NEAR && much < least) { least = much; best = { word: what ? `the ${what}` : `your ${home && !homes.has(p.name) ? 'home' : p.name}`, rank } }
-    }
-    return best
+const HOMES = new Set(['shelter', 'house', 'posts'])
+/** A place as he calls it. The lower rank is said first. */
+export type End = { word: string; rank: number }
+/** The place that he knows within 8 m of this end of a line. It asks for each bank of running water that he knows, and that takes some milliseconds. */
+export function endAt([x, z]: Line[number], s: State): End | undefined {
+  let best: End | undefined, least = Infinity
+  for (const p of placesFrom({ ...s, x, z })) {
+    const known = p.id ? s.seen.places[p.id] : undefined
+    if (!known && (p.id || p.name === 'heap' || p.name === 'fire')) continue
+    const what = known?.what, d = Math.min(Math.hypot(p.at[0] - x, p.at[1] - z), Math.hypot(p.stand[0] - x, p.stand[1] - z)), home = !what && s.built.some(b => b.site && Math.hypot(b.x - p.at[0], b.z - p.at[1]) < 0.1), rank = home ? 0 : what ? 1 : 2, much = d + rank * 1.5 // a mat at the water: he goes to the water
+    if (d <= NEAR && much < least) { least = much; best = { word: what ? `the ${what}` : `your ${home && !HOMES.has(p.name) ? 'home' : p.name}`, rank } }
   }
-  const a = one(line[0]!), b = one(line.at(-1)!)
+  return best
+}
+/** The two places that he knows (seen.places, his home) at the ends of a line, when both ends are within 8 m of one. His own things are "your ...", the land is "the ...". His home comes first. */
+export function joins(line: Line, s: State, end: (p: Line[number]) => End | undefined = p => endAt(p, s)): [from: string, to: string] | undefined {
+  const a = end(line[0]!), b = end(line.at(-1)!)
   if (!a || !b || a.word === b.word) return undefined
   return a.rank < b.rank || (a.rank === b.rank && a.word < b.word) ? [a.word, b.word] : [b.word, a.word]
 }

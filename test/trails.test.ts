@@ -151,6 +151,18 @@ test('held and wentBack move only the time, and a pulse is fast with all cells f
   let h = 0; assert(quiet(() => p.pulse(s, NOON + ++h * HOUR)) < 20, 'a pulse with an hour of growing')
 })
 
+test('with many paths and much water that he knows, their names come in some pulses, and no pulse is long', t => {
+  const { s, home, place, what } = state(t), dir = newDir(t), f = freshTrails(NOON), path = findPath(home, place)
+  for (let j = 0; j < 15; j++) for (let k = 0; k < 9; k++) { f.last = undefined; tread(f, [home[0] - 40, home[1] - 40 + j * 5], [home[0] - 30, home[1] - 40 + j * 5]) }
+  for (let k = 0; k < 10; k++) { f.last = undefined; for (let i = 1; i < path.length; i++) tread(f, path[i - 1]!, path[i]!) }
+  writeFileSync(join(dir, 'trails.json'), JSON.stringify(f))
+  const water = landmarksNear(...home, 300).filter(l => l.name === 'stream' || l.name === 'river').slice(0, 6); assert(water.length > 1)
+  const all: State = { ...s, seen: { ...s.seen, places: { ...s.seen.places, ...Object.fromEntries(water.map((l, i) => [`w${i}`, { at: NOON, what: l.name, spot: l.at, stand: l.stand }])) } } } as State
+  let p!: Trails; const ms = quiet(() => { p = new Trails(lends(dir)); p.pulse(all, NOON) }, 3); assert(ms < 25, `${ms} ms`)
+  for (let i = 0; i < 40; i++) p.pulse(all, NOON + i)
+  assert.match(p.tell(all, NOON)[0]!.text, /from your shelter to the /, what)
+})
+
 test('off is nothing', async t => {
   const dir = newDir(t), w = new World(dir, () => NOON, { now: () => NOON, after: () => () => {}, wait: () => Promise.resolve() })
   assert.equal(w.grown.part('trails'), undefined); assert.equal(w.next.next, undefined); assert.equal(existsSync(join(dir, 'trails.json')), false)

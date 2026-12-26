@@ -10,13 +10,14 @@ import { sourcesNear } from '../shared/nature.ts'
 import { isLight, yearAt } from '../shared/seasons.ts'
 import { placeCalled, standAt } from '../shared/seen.ts'
 import { poseAt, type State } from '../shared/state.ts'
-import { BARE, CELL, fade, FLAT, freshTrails, joins, linesOf, MOST_WEAR, tread, wearAt, type TrailsFile, type TrailsShown } from '../shared/trails.ts'
+import { BARE, CELL, endAt, fade, FLAT, freshTrails, joins, linesOf, MOST_WEAR, tread, wearAt, type End, type TrailsFile, type TrailsShown } from '../shared/trails.ts'
 import { load, saveLater } from './keep.ts'
 import type { Fact, Lends, Part } from './part.ts'
 import { setBack } from './pause.ts'
 
 const SEES = 10 // metres: so near he sees how the ground is
 const SLICE = 6 // ms of the old walks in one piece of work
+const ENDS_AT_ONCE = 2 // ends of paths that get their name in one pulse: each one asks for all the water that he knows
 const GRASSY = new Set(['garden', 'wild meadow', 'berry slope']) // elsewhere no grass lies flat, because there is little of it
 /** A path that joins two places that he knows, as he can hear of it. */
 type Joined = { id: string; from: string; to: string; bare: boolean; at: Pt; line: readonly (readonly [number, number, number])[] }
@@ -29,7 +30,10 @@ export class Trails implements Part {
   #f: TrailsFile | undefined
   #way: { path: Pt[]; done: number } | undefined // the walk that he is on, and how many metres of it are in the ground
   #shown: TrailsShown | undefined
-  #joined: Joined[] | undefined
+  #joined: Joined[] | undefined // undefined: not all of the lines have their names yet
+  #last: Joined[] = [] // the ones before, for what he hears just then
+  #ends = new Map<string, End | undefined>() // the place at each end of a line, as long as he knows the same places
+  #known = ''
   #worn = ''
   #old = false // his old walks are not all in the ground yet
   #ended = false
@@ -53,7 +57,7 @@ export class Trails implements Part {
 
   tell(s: State, now: number): Fact[] {
     const f = this.#f, heard = f?.heard ?? {}, today = dayOf(now)
-    if (!f || this.#old || !isLight(now, s) || yearAt(now, s).snow > 0.3 || Object.values(heard).some(h => h.day === today)) return []
+    if (!f || this.#old || (this.#shown && !this.#joined) || !isLight(now, s) || yearAt(now, s).snow > 0.3 || Object.values(heard).some(h => h.day === today)) return []
     const here: Pt = [s.x, s.z], out: Fact[] = [], paths = this.#joined ?? []
     for (const p of paths) {
       const had = heard[p.id], fresh = !had || had.step === 'gone'
@@ -73,7 +77,7 @@ export class Trails implements Part {
     for (const k of keys) {
       const [, id, step, n] = /^trails (.+) (flat|bare|gone) (\d+)$/.exec(k) ?? []
       if (!id) continue
-      const at = this.#joined?.find(p => p.id === id)?.at ?? f.heard?.[id]?.at
+      const at = (this.#joined ?? this.#last).find(p => p.id === id)?.at ?? f.heard?.[id]?.at
       if (at) f.heard = { ...f.heard, [id]: { step: step as 'flat', n: Number(n), at: [at[0], at[1]], day: dayOf(now) } }
     }
     this.#keep()
@@ -129,13 +133,19 @@ export class Trails implements Part {
     let flat = 0, bare = 0
     for (const k in f.wear) { const v = f.wear[k]!; if (v >= FLAT) { flat++; if (v >= BARE) bare++ } }
     const worn = `${flat} ${bare}`
-    if (worn !== this.#worn && !this.#old) { this.#worn = worn; const l = linesOf(f); if (l.key !== (this.#shown?.key ?? '')) { this.#shown = l.key ? l : undefined; this.#joined = undefined } }
+    if (worn !== this.#worn && !this.#old) { this.#worn = worn; const l = linesOf(f); if (l.key !== (this.#shown?.key ?? '')) { this.#shown = l.key ? l : undefined; this.#last = this.#joined ?? this.#last; this.#joined = undefined } }
     this.#keep()
   }
-  #names(shown: TrailsShown, s: State): Joined[] {
-    const out: Joined[] = []
+  /** The names of the paths, some ends in each pulse. undefined: there is more to do. */
+  #names(shown: TrailsShown, s: State): Joined[] | undefined {
+    const known = `${Object.entries(s.seen.places).map(([id, k]) => `${id} ${k.what} ${k.spot}`)} ${s.built.map(b => `${b.id} ${b.name} ${b.x} ${b.z} ${b.left > 0}`)}`, out: Joined[] = []
+    if (known !== this.#known) { this.#known = known; this.#ends.clear() }
+    const ends = shown.lines.flatMap(l => [l[0]!, l.at(-1)!]).map(p => ({ p, key: `${p[0]} ${p[1]}` }))
+    let asked = 0
+    for (const { p, key } of ends) if (!this.#ends.has(key)) { if (++asked > ENDS_AT_ONCE) return; this.#ends.set(key, endAt(p, s)) }
+    const now = new Set(ends.map(e => e.key)); for (const k of this.#ends.keys()) if (!now.has(k)) this.#ends.delete(k)
     for (const line of shown.lines) {
-      const j = joins(line, s), [from, to] = j ?? [], id = `${from}>${to}`
+      const j = joins(line, s, p => this.#ends.get(`${p[0]} ${p[1]}`)), [from, to] = j ?? [], id = `${from}>${to}`
       if (j && !out.some(o => o.id === id)) { const m = line[Math.floor(line.length / 2)]!, n = line[Math.floor(line.length / 2) - 1]!; out.push({ id, from: j[0], to: j[1], line, at: [(m[0] + n[0]) / 2, (m[1] + n[1]) / 2], bare: line.filter(p => p[2] >= BARE).length >= line.length * 0.7 }) }
     }
     return out
