@@ -133,3 +133,8 @@ test('he hears when he eats the last of what he had put by', t => {
   // Some lie in another place, and a basket that stands on the ground counts too.
   w.state.heaps = [{ id: 'h9', x: b.x, z: b.z, in: b.id, has: { herbs: { n: 1, old: 0, wet: 0 } } }, { id: 'h10', x: w.state.x + 0.5, z: w.state.z, has: { herbs: { n: 9, old: 0, wet: 0 } } }]; w.state.body.food = 20; assert.doesNotMatch(eats(), /are left where/)
 })
+
+test('he eats as many as he says, and without a number a meal', t => {
+  const w = world(t), eats = (what: string) => { w.state.activity = { kind: 'idle' }; w.state.body.food = 10; return w.making.tries.eat(what) }
+  holds(w, { fish: 9 }); for (const [what, n] of [['1 fish', 1], ['one fish', 1], ['a fish', 1], ['2 fish', 2], ['one of the fish', 1], ['fish', 3]] as const) assert.match(eats(what), new RegExp(`^You ate ${n} fish\\.`), what)
+})

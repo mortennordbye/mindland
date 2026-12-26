@@ -52,7 +52,7 @@ export const TOOLS: Anthropic.Tool[] = [
   maybe(tool('change_wish', 'Change a wish or its plan, or end it: when it came true, when it could not be, or when you let it go.', { number: number('The number of the wish.') }), { wish: text('What you want now.'), when: text('When it comes back to you.'), steps: list('All steps of your plan for it now. They take the place of the old ones.'), done: list('The numbers of the steps that are done.', 'number'), work_on: { type: 'boolean', description: 'True when this is what you work on now.' }, end: { type: 'string', enum: ['came true', 'could not be', 'let go'] } }),
   tool('choose_name', 'Take a name, or change your name.', { name: text('The name.') }),
   tool('feel', 'Put a word on what you feel.', { feeling: text('One or a few words.'), why: text('What it comes from.') }),
-  tool('eat', 'Eat something that you have or that grows within reach.', { what: text('What you eat.') }, []),
+  tool('eat', 'Eat something that you have or that grows within reach.', { what: text('What you eat, and how many when you do not want all of it: "1 fish".') }, []),
   tool('sleep', 'Lie down where you are, and sleep until you wake up.'),
   tool('relieve_yourself', 'Relieve yourself, behind a tree.'),
   tool('wash', 'Wash yourself with water within reach.'),
