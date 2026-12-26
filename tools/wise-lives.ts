@@ -2,6 +2,7 @@
  * What survived days make of him, in long lives without a model: node tools/wise-lives.ts [policy=careful,careless,idle] [days=2,10,40,200] [count=1] [seed=420] [stub=on] [grow=...]
  * careful: the keeper of minds.ts, who looks after his body, his home and his trap. careless: he eats, drinks and sleeps only when it is urgent, and does no work. idle: he only rests.
  * One life goes through all the days, and at each of them one line is printed: the grade, the marks, the rules, the signs, and the size of wise.json, of the system text and of one look. When he dies, the line of that day is the last one.
+ * The rules of the careful one lay his mat before he has a roof, and he never lays it again. So the lab puts it under his first roof, once. Else he would sleep outside for all of his life.
  * His dream has no model here, so each night the tally that waits first becomes a rule in the words of the tally.
  * stub=on: a small count stands for src/server/wise.ts. Without the word it is on when that part is not there. It shows only that this tool and the signs work, and nothing about the ladder.
  * It costs nothing and keeps nothing. Forty days of a careful life take about a minute.
@@ -12,7 +13,7 @@ import { join } from 'node:path'
 import type { World } from '../src/server/world.ts'
 import { DAY, dayOf, HOUR } from '../src/shared/clock.ts'
 import { type Grow, growsIn } from '../src/shared/grow.ts'
-import { homeAt, roofed } from '../src/shared/made.ts'
+import { homeAt, homesOf, outOf, roofed } from '../src/shared/made.ts'
 import { degreesAt, frost, rainAt } from '../src/shared/seasons.ts'
 import { signsOf } from '../src/shared/signs.ts'
 import { needs } from '../src/shared/state.ts'
@@ -72,6 +73,15 @@ class Stub implements Keeper {
   gradeOf() { return this.w.grade }
 }
 
+/** Lays his mat under his roof. false: he has no roof or no mat yet. */
+function matUnder(w: World): boolean {
+  const s = w.state, home = homesOf(s.built).find(roofed), mat = s.built.find(b => b.what === 'bed of leaves' && !b.held && b.left <= 0)
+  if (!home || !mat || s.activity.kind !== 'idle') return false
+  const [x, z] = outOf(home, 0, -0.12)
+  s.built = s.built.map(b => (b.id === mat.id ? { ...b, x, z, turn: home.turn } : b))
+  return true
+}
+
 /** One life, and how it stood on each of these days. */
 export async function wiseLife(o: { way: keyof typeof WAYS; days: number[]; seed: number; life: number; grow: Set<Grow>; stub?: boolean }): Promise<At[]> {
   const top = mkdtempSync(join(tmpdir(), 'wise-')), dir = join(top, 'life'), out: At[] = [], last = Math.max(...o.days), signs: Record<string, number> = {}
@@ -83,7 +93,8 @@ export async function wiseLife(o: { way: keyof typeof WAYS; days: number[]; seed
       const f = it.file, bytes = stub ? JSON.stringify(stub.w).length : existsSync(file) ? statSync(file).size : 0
       out.push({ day, died, grade: it.gradeOf(), marks: f.marks.length, kinds: MARKS.filter(k => countOf(f, k)).map(k => `${k} ${countOf(f, k)}`).join(', '), rules: it.rulesOf().length, firm: firmRules(f).length, signs: Object.entries(signs).map(([k, n]) => `${k} ${n}`).join(', '), file: bytes, ...size })
     }
-    let night = dayOf(start)
+    let night = dayOf(start), laid = o.way !== 'careful'
+    if (!laid) w.on('change', () => { laid ||= matUnder(w) })
     const heard = new Set<string>() // one sign in an hour, as if he read it
     const hour = () => {
       const now = clock.now()
