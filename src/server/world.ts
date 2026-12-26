@@ -87,7 +87,7 @@ import { COMFORT, comfort, JOY, leastFun, lift } from '../shared/drive.ts'
 import type { Judge } from './judge.ts'
 import type { LawBook } from './lawbook.ts'
 import type { Matter } from '../shared/matter.ts'
-import type { NeedKey, Worst } from '../shared/need.ts'
+import { EDGES, type NeedKey, type Worst } from '../shared/need.ts'
 import type { Felt } from './needs.ts'
 import type { Tending, Tie } from '../shared/ties.ts'
 import { tending } from './usual.ts'
@@ -136,7 +136,12 @@ const TOILET = 30_000, TREE = 12_000, WASHING = 16_000
 const KEEP_DRAWINGS = 4
 const BEDS = 4 // of his garden: so many beds are told, the nearest ones, so that a large garden does not fill his thought
 const GROUND = 0.75 // an hour of sleep on the ground makes him as dirty as so many hours more
-const MORNING = 6.5, BEDTIME = 18 // hours. BEDTIME: only with "sense"
+const MORNING = 6.5, BEDTIME = 18, NIGHT = 20, TIRED = 3 // hours. BEDTIME: only with "sense", from then on it is his night when he needs so much sleep (TIRED). From NIGHT on it is night for him also when he needs less
+const [, , HURTS, EMPTY] = EDGES.food as [number, number, number, number], HUNGRY = /^Woke up from the hunger$/
+type Spot = { x: number; z: number; heading: number }
+const BACK = 'where you were'
+/** Where he was before he went behind a tree, when he goes back there. It stands in what his body does, so a new start of the program does not lose it. */
+const leftOf = (a: State['activity']) => (a as { left?: Spot }).left
 // Short work of the body: how long it takes, and what the diary of events says.
 const WORK = { wash: [WASHING, 'Washed'], drink: [10_000, 'Drank water'], water: [15_000, 'Watered the plants'], draw: [30_000, 'Drew a picture'] } as const
 
@@ -323,6 +328,7 @@ export class World extends EventEmitter {
     this.#finish()
   }
   #startled = false
+  #hungry = false // the hunger ends this sleep
   /** The sleep that he does not get: he stays as tired as he still is. */
   #lost(a: { start: number; until: number }, at: number) {
     // Who sleeps on until the first light has all his rest before it. What comes after that is no loss.
@@ -462,10 +468,22 @@ export class World extends EventEmitter {
   /** With "sense": his hunger begins to hurt in a long rest, and it ends the rest. Only at that moment: who lies down again with the same pain can rest. */
   #hungers() {
     const a = this.state.activity, now = this.now()
+    if (a.kind === 'sleep') return this.#hungerWakes(a, now)
     if (!grows('sense') || a.kind !== 'rest' || a.deep || this.state.waits || this.state.died || a.until - now < HOUR / 3) return
     if (!this.grown.needs?.all.some(o => o.key === 'food' && o.step === 3 && !o.guess && o.since > a.start && now - o.since < HOUR / 2)) return
     a.until = now
     this.#byItself = 'The hunger did not let you rest any longer.'
+    this.#arm()
+  }
+  /** With "sense": hunger that begins to hurt in his sleep wakes him, or an almost empty belly. One time in a night, not near the end of his sleep, and after it he can sleep on. */
+  #hungerWakes(a: { start: number; until: number; short?: number }, now: number) {
+    const s = this.state, { food } = s.body
+    if (!grows('sense') || !this.mortal || s.waits || s.died || !s.woke || now - a.start < 1.5 * HOUR || a.until - now < HOUR || s.events.some(e => HUNGRY.test(e.text) && now - e.at < DAY / 2)) return
+    if (food >= EMPTY && !(food < HURTS && this.#lay?.start === a.start && this.#lay.food >= HURTS)) return
+    a.short = this.#lost(a, now)
+    a.until = now
+    this.#byItself = 'The hunger woke you.'
+    this.#hungry = true
     this.#arm()
   }
   /** What kept him warm and dry since the last look: the thing that did it is worth more to him. */
@@ -519,11 +537,12 @@ export class World extends EventEmitter {
   }
   /** The computer was asleep or off. For him it was a sleep in his bed. */
   #sleptThrough(from: number, now: number) {
-    const was = this.state.activity.kind, had = new Set(this.state.events), bed = this.#nest()
+    const was = this.state.activity.kind, left = leftOf(this.state.activity), had = new Set(this.state.events), bed = this.#nest()
     this.state = sleptThrough(this.state, from, now)
     this.state.away += now - from
     this.state.habits.doing = null
-    if (was !== 'idle') this.#finish()
+    if (left) this.#wasBack(left)
+    else if (was !== 'idle') this.#finish()
     if (was !== 'sleep' && this.state.activity.kind === 'idle') {
       for (const e of this.state.events) if (!had.has(e)) e.at = from // what he had begun ended before the sleep
       if (bed) { Object.assign(this.state, { x: bed.stand[0], z: bed.stand[1] }); this.#face(bed.at) }
@@ -531,6 +550,13 @@ export class World extends EventEmitter {
       this.changed('Woke up')
     }
     this.#byItself = `You slept ${howLong(now - from)}.`
+  }
+  /** He was behind a tree or on the way back from it when the program ended. He did what he went for, and he is back before he sleeps. */
+  #wasBack(left: Spot) {
+    const s = this.state, a = s.activity
+    if (a.kind === 'walk' && a.relief) { const [x, z] = a.path.at(-1)!; Object.assign(s, { x, z }) }
+    if (a.kind === 'toilet' || (a.kind === 'walk' && a.relief)) { const now = this.now(); s.activity = { kind: 'toilet', start: now, until: now }; this.#finish() }
+    if (!this.state.died) Object.assign(this.state, { x: left.x, z: left.z, heading: left.heading, activity: { kind: 'idle' } }) // #finish can put another state here
   }
   /** Where he sleeps when nothing keeps him: his bed, else his home. */
   #nest(): Place | undefined {
@@ -546,6 +572,7 @@ export class World extends EventEmitter {
   }
   /** What he saw since the last look goes into what he knows. */
   #seeing() { const now = this.now(), s = this.state, had = s.seen.news; s.seen = looked(s, this.#looked, now); const first = this.grown.meets(s.seen.things, now); if (first.length) s.news = [...s.news, ...first].slice(-6); this.#looked = now; for (const n of s.seen.news) { const d = had.includes(n) ? undefined : slopeOf(n); if (d) this.changed(`Saw a ${slopeName(d)} far away`) } this.stories.pass() }
+  #lay?: { start: number; food: number } // how full he was when he fell asleep. After a new start of the program nobody knows it
   #sat?: { start: number; warm: number } // how warm he was when he sat down. After a new start of the program nobody knows it
   #satAt(start: number) { return this.#sat?.start === start ? this.#sat.warm : undefined }
   #beat() { this.#pulse = this.clock.after(STEP, () => { this.#live(); this.changed(); this.#beat() }) }
@@ -605,27 +632,23 @@ export class World extends EventEmitter {
     return true
   }
 
-  #left: { x: number; z: number; heading: number } | undefined // where he was before he went behind a tree, when he goes back there
-  #back: State['activity'] | undefined // the way back to it
   /** With "sense": is he at a work that is not done, at his bed or under his roof? Then he comes back after the tree. */
   #stays(): boolean { const s = this.state; return grows('sense') && (!!homeAt(s.built, s.x, s.z) || s.built.some(b => !b.held && b.what !== 'mailbox' && (b.left > 0 || isBed(b)) && distanceTo(b, s.x, s.z) < (b.left > 0 ? WORK_BY : REACH))) }
   /** From the tree back to where he was, without a word. The walk is no act of his, so nothing of it stands in what happened. false: he stays here. */
-  #returns(): boolean {
-    const s = this.state, to = this.#left
-    this.#left = undefined
+  #returns(to: Spot | undefined): boolean {
+    const s = this.state
     if (!to || stepOf(s) === 'dying' || Math.hypot(to.x - s.x, to.z - s.z) < 0.3) return false
     const path = findPath([s.x, s.z], [to.x, to.z], walkable(s.built)), end = path.at(-1)!
     if (Math.hypot(end[0] - to.x, end[1] - to.z) > 1) return false
-    this.#left = to
-    s.activity = this.#back = { kind: 'walk', path, start: this.now(), to: 'where you were', ...this.#tempo() }
+    const back = { kind: 'walk' as const, path, start: this.now(), to: BACK, ...this.#tempo(), left: to }
+    s.activity = back
     this.wild.walks(); this.#arm(); this.changed()
     return true
   }
   /** false: there is no tree near. Then it happens where he stands. */
   #behindTree(): boolean {
-    this.#left = this.#stays() ? { x: this.state.x, z: this.state.z, heading: this.state.heading } : undefined
-    const s = this.state, now = this.now(), land = walkable(s.built), b = behindTree([s.x, s.z], land)
-    s.activity = b ? { kind: 'walk', path: findPath([s.x, s.z], b.stand, land), start: now, to: 'a tree', relief: true, ...this.#tempo() } : { kind: 'toilet', start: now, until: now + TREE }
+    const s = this.state, left = this.#stays() ? { left: { x: s.x, z: s.z, heading: s.heading } } : {}, now = this.now(), land = walkable(s.built), b = behindTree([s.x, s.z], land)
+    s.activity = b ? { kind: 'walk', path: findPath([s.x, s.z], b.stand, land), start: now, to: 'a tree', relief: true, ...this.#tempo(), ...left } : { kind: 'toilet', start: now, until: now + TREE }
     this.wild.walks()
     this.#arm()
     this.changed()
@@ -671,9 +694,8 @@ export class World extends EventEmitter {
     const at = workPlace(this.state, this.now())
     if (at) Object.assign(this.state, { x: at.x, z: at.z, heading: at.heading }) // he went to his work, and there he is
     if (a.kind === 'walk' && a.about) { this.state.activity = { kind: 'idle', start: this.#stood }; this.changed(); if (!this.#must()) this.#free(); return } // he stands where he stood before
-    if (a.kind === 'walk' && a === this.#back) { // he is where he was before he went behind the tree
-      const p = poseAt(this.state, walkEnd(a) + 1), heading = this.#left?.heading ?? p.heading
-      this.#back = this.#left = undefined
+    if (a.kind === 'walk' && a.to === BACK && leftOf(a)) { // he is where he was before he went behind the tree
+      const p = poseAt(this.state, walkEnd(a) + 1), heading = leftOf(a)!.heading
       Object.assign(this.state, { x: p.x, z: p.z, heading, activity: { kind: 'idle' } })
       this.changed()
       if (!this.#must()) this.#free()
@@ -687,7 +709,8 @@ export class World extends EventEmitter {
         const now = this.now()
         const [tree] = treesNear(p.x, p.z, 6).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - a.trunk - Math.hypot(b.x - p.x, b.z - p.z) + b.trunk)
         if (tree) this.#face([tree.x, tree.z])
-        this.state.activity = { kind: 'toilet', start: now, until: now + TREE }
+        const left = leftOf(a)
+        this.state.activity = { kind: 'toilet', start: now, until: now + TREE, ...(left && { left }) }
         this.#arm()
         return this.changed()
       }
@@ -730,9 +753,9 @@ export class World extends EventEmitter {
       s.woke = end - (PER_SLEEP * (a.short ?? 0) + (night?.hours ?? 0)) * HOUR // he is still tired by the sleep that he did not get, and by the hard ground
       if (night?.mood) this.#touch(night.mood)
       if (first) { const now = this.now(); Object.assign(s, { relieved: now, washed: now, ate: now, drank: now, body: freshBody(now), fun: { at: now, level: 70 }, mood: { at: now, level: 62 }, events: [] }) } // the night before his life is nothing that he remembers
-      const startled = this.#startled
-      this.#startled = false
-      const by = a.short && /^The (cold|rain|snow) woke you\./.exec(this.#byItself)?.[1]
+      const startled = this.#startled, hungry = this.#hungry
+      this.#startled = this.#hungry = false
+      const by = hungry ? 'hunger' : a.short && /^The (cold|rain|snow) woke you\./.exec(this.#byItself)?.[1]
       this.changed(startled ? STARTLED : by ? `Woke up from the ${by}` : 'Woke up')
     } else if (a.kind === 'eat') {
       const s = this.state, b = s.body
@@ -751,7 +774,7 @@ export class World extends EventEmitter {
       this.state.activity = { kind: 'idle' }
       this.state.relieved = a.until
       this.changed(a.on ? 'Used the latrine' : treesNear(this.state.x, this.state.z, 5).length ? 'Went behind a tree' : 'Relieved himself')
-      if (!a.on && this.#returns()) return
+      if (!a.on && this.#returns(leftOf(a))) return
     } else if (this.making.finish(a)) { /* it is all done there */
     } else if (a.kind !== 'idle') {
       const s = this.state, title = s.drawings.at(-1)?.title
@@ -1216,9 +1239,9 @@ export class World extends EventEmitter {
     const lies = feels && !bed && this.#liesDown()
     if (lies) return lies
     // When he is tired at night he sleeps on towards the morning, up to a half longer than he needs. With "sense" his night begins in the evening and lasts until the first light.
-    const need = Math.min(Math.max((awakeHours(s, now) / PER_SLEEP) * (1 + 0.35 * oldness(s, now)), 0.5), 8), h = hourOf(now), sense = grows('sense'), light = sense ? lightHours(now, s).from : MORNING, night = h >= (sense ? BEDTIME : 20) || h < light - 0.5
+    const need = Math.min(Math.max((awakeHours(s, now) / PER_SLEEP) * (1 + 0.35 * oldness(s, now)), 0.5), 8), h = hourOf(now), sense = grows('sense'), light = sense ? lightHours(now, s).from : MORNING, night = h >= (sense && need >= TIRED ? BEDTIME : NIGHT) || h < light - 0.5
     const hours = night && sense ? Math.max(need, (light - h + 24) % 24) : night ? Math.min(need * 1.5, Math.max(need, (MORNING - h + 24) % 24)) : need
-    s.activity = { kind: 'sleep', start: now, until: now + hours * HOUR, bed: !!bed, ...(bed && { on: bed.id }) }
+    s.activity = { kind: 'sleep', start: now, until: now + hours * HOUR, bed: !!bed, ...(bed && { on: bed.id }) }; this.#lay = { start: now, food: s.body.food }
     this.#arm()
     this.changed(bed ? `Went to sleep ${/^mat/.test(bed.name) ? 'on' : 'in'} the ${bed.name}` : homeAt(s.built, s.x, s.z) ? 'Fell asleep on the floor' : 'Fell asleep on the ground')
     return `You slept${bed ? '' : ` on the bare ${homeAt(s.built, s.x, s.z) ? 'floor' : 'ground'}`}${Clothes.under(s, s)}.${Clothes.wet(s, s)}`
@@ -1237,7 +1260,7 @@ export class World extends EventEmitter {
   /** At the latrine when it is near, else behind the next tree. */
   relieve(): string {
     const s = this.state, now = this.now(), hole = this.making.beside('latrine') ?? s.built.find(b => b.what === 'latrine' && b.left <= 0 && distanceTo(b, s.x, s.z) < REACH)
-    if (!hole) return this.#behindTree() ? `You went behind a tree.${s.activity.kind === 'walk' && Math.hypot(s.activity.path.at(-1)![0] - s.x, s.activity.path.at(-1)![1] - s.z) > 3 ? this.#left ? ' It stands some way from where you were, and you went back after it.' : ' It stands some way from where you were, and you are there now.' : ''}` : 'There is no tree near you. You did it where you stood.'
+    if (!hole) return this.#behindTree() ? `You went behind a tree.${s.activity.kind === 'walk' && Math.hypot(s.activity.path.at(-1)![0] - s.x, s.activity.path.at(-1)![1] - s.z) > 3 ? leftOf(s.activity) ? ' It stands some way from where you were, and you went back after it.' : ' It stands some way from where you were, and you are there now.' : ''}` : 'There is no tree near you. You did it where you stood.'
     this.#face([hole.x, hole.z])
     s.activity = { kind: 'toilet', start: now, until: now + TOILET, on: hole.id }
     this.#arm()

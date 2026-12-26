@@ -155,3 +155,34 @@ test('behind the tree and back to his work, without a word of it, and from an op
   assert(free_); assert(Math.hypot(s().x - was[0]!, s().z - was[1]!) < 0.3, says); assert.equal(s().heading, 1); assert.doesNotMatch(says, /you are there now/); assert(s().events.some(e => e.text === 'Went behind a tree')); assert(!s().events.some(e => /^Walked/.test(e.text)))
   s().built = []; const [x, z] = spot(6, 0); stand(w, [x, z]); w.relieve(); settle(t, w); assert(Math.hypot(s().x - x, s().z - z) > 0.5)
 })
+/** Lets him sleep until his body is awake, and gives how many hours that was. */
+const slept = (t: TestContext, w: World) => { const from = w.now(); while (w.state.activity.kind === 'sleep') t.mock.timers.tick(HOUR / 12); return (w.now() - from) / HOUR }
+const wokeBy = (w: World) => w.state.events.filter(e => e.text === 'Woke up from the hunger').length
+test('a short sleep early in the evening stays short, and who was awake all day sleeps the night', t => {
+  const { w, s } = world(t, day(5, 18.1)), h = shelter(w); thing(w, 'bed of leaves', h, { name: 'mat' }); stand(w, h); well(w, {}, 5.2)
+  w.sleep(); assert(slept(t, w) < 2.2); t.mock.timers.setTime(day(6, 18.1)); s().activity = { kind: 'idle' }; well(w, {}, 11); w.sleep(); assert(slept(t, w) > 10); assert(isLight(w.now() + HOUR / 4, s()))
+  t.mock.timers.setTime(day(7, 21)); s().activity = { kind: 'idle' }; well(w, {}, 6); w.sleep(); assert(slept(t, w) > 6, 'late in the evening the night begins for each one'); assert.equal(wokeBy(w), 0)
+})
+test('hunger wakes him one time in a night, and after it he can sleep until the first light', t => {
+  for (const food of [27, 15, 9]) {
+    const { w, s } = world(t, day(5, 19)), h = shelter(w); thing(w, 'bed of leaves', h, { name: 'mat' }); stand(w, h); well(w, { food }, 12)
+    w.sleep(); const first = slept(t, w); assert(first >= 1.5 && first < 9, `${food}: ${first}`); assert(s().body.food > 6, `${food}: ${s().body.food}`); assert.equal(wokeBy(w), 1); assert.match(w.describe(true), /The hunger woke you\./)
+    w.sleep(); assert.equal(s().activity.kind, 'sleep', 'he can sleep again'); slept(t, w); assert.equal(wokeBy(w), 1, `${food}`); assert(isLight(w.now() + HOUR / 4, s()), `${hourOf(w.now())}`)
+    w.stop(); t.mock.timers.reset()
+  }
+  const { w } = world(t, day(5, 19)); stand(w, LAND.at); well(w, { food: 70 }, 12); w.sleep(); slept(t, w); assert.equal(wokeBy(w), 0)
+  t.mock.timers.reset(); const old = world(t, day(5, 21), ['drive', 'needs', 'pace']); stand(old.w, LAND.at); well(old.w, { food: 15 }, 14); old.w.sleep(); slept(t, old.w); assert.equal(wokeBy(old.w), 0)
+})
+test('a new start of the program on the way to the tree, at the tree or on the way back: he comes back, and no walk of it stands in what happened', t => {
+  for (const when of ['to the tree', 'at the tree', 'on the way back'] as const) for (const off of [MINUTE, 3 * HOUR]) {
+    const { w, s, dir } = world(t, day(5, 13)), p = free(3, 3); half(w, 'drying rack', { x: p.x + 1, z: p.z }, { stick: 3 }, 0.2); stand(w, p); s().heading = 1; const x = s().x, z = s().z, name = `${when}, ${off / MINUTE}`
+    assert.match(w.relieve(), /and you went back after it\./)
+    const at = () => { const a = s().activity; return a.kind === 'toilet' ? 'at the tree' : a.kind === 'walk' ? (a.relief ? 'to the tree' : 'on the way back') : 'over' }
+    while (at() !== when) { assert.notEqual(at(), 'over'); t.mock.timers.tick(500) }
+    w.save(); w.stop(); t.mock.timers.setTime(w.now() + off)
+    const again = new World(dir); t.after(() => again.stop()); assert(again.state.activity.kind !== 'idle' || off > HOUR, name); settle(t, again)
+    assert(Math.hypot(again.state.x - x, again.state.z - z) < 0.3, name); if (off < HOUR) assert.equal(again.state.heading, 1, name)
+    const all = again.state.events.map(e => e.text); assert(!all.some(e => /^Walked/.test(e)), `${name}: ${all.join()}`); assert.equal(all.filter(e => e === 'Went behind a tree').length, 1, name)
+    again.stop(); t.mock.timers.reset()
+  }
+})
