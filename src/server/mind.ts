@@ -180,7 +180,7 @@ export function wiser(form: typeof NIGHT, tallies: boolean, grade: Grade) {
   const list = { type: 'array', items: { type: 'string' }, description: `What you want to do on the day that comes, one short thing in each, at most ${MOST_TODAY}. It is made of what is so: your food, your trap, what you have begun, the weather. It can be empty.` }
   return { ...form, properties: { ...form.properties, for_the_day: list,
     ...(grade >= NEXT_FROM && { after_it: text(`One short thing that you want for the ${grade >= DAYS_FROM ? 'days' : 'day'} after that. It can be empty.`) }), ...(grade >= COLD_FROM && { before_the_cold: text('One short thing that you want to have done before the cold time. It can be empty.') }),
-    ...(tallies && { proved: { type: 'object', required: ['key', 'words'], additionalProperties: false, description: 'One thing that your days have shown you, when you are sure of it. Else it is not there.', properties: { key: text('The words before the colon, from what your days have shown.'), words: text('What you hold true from it: one short sentence of your own, in words only.') } } }) } }
+    ...(tallies && { proved: { type: 'object', required: ['key', 'words'], additionalProperties: false, description: 'One thing that your days have shown you, when you are sure of it. Else it is not there.', properties: { key: text('The words before the colon, from what your days have shown.'), words: text('What you hold true from it, and what comes of what: one short sentence of your own, in words only.') } } }) } }
 }
 // What the animals, the seasons and the letters leave in him.
 const WILD_MARKS: [RegExp, number][] = [[/^Something new lies/, 0.35], [/comes through the grass|sits down beside you|^Named the|^Saw .*(fly off|bring|the place of|young|asleep in|run away)/, 0.5], [/^Saw (a|the) |^(Climbed up to|Shook the tree)/, 0.35], [/ate the fruit|rolled up into a ball|^A rainbow|^Snow falls/, 0.4], [/^It is (spring|summer|autumn|winter)|^The full moon|jumps out of the water/, 0.25], [/^The grass is white and stiff|^The dark comes earlier|^Your breath stands white|^Many leaves have fallen|^There are fewer/, 0.4]]
@@ -517,8 +517,10 @@ export class Mind {
     const present = this.#stands
     if (!present.length) return lines
     const { world } = this.#o, open = new Set(begun(world.state, world.now())), has = present.join(' '), paws = /\bpaws?\b|\bhold\b/i.test(has), body = (l: string) => /^You(r| are| feel)?\b[^(]*$/.test(l) && NEED_KEYS.some(k => aboutNeed(l, k))
+    const trap = present.map(l => /^(.+?) (?:is beside you|lies .*)\. .*(?:in it|into it)\b/.exec(l)?.[1]?.toLowerCase()).find(Boolean) // when he last looked into this one stands there already
     return lines.flatMap(l => {
       if (/(says|said): "/.test(l)) return [l]
+      if (trap && l.toLowerCase().includes(trap) && /^You .*\b(how it stands|looked)\b|, you looked into\b/.test(l)) return []
       if (present.includes(l) || (/^You are ill\b/.test(l) && /\bYou are ill\b/.test(has)) || ((open.has(l) || body(l)) && this.#said(l))) return []
       if (open.has(l)) return [this.#bare(l)]
       if (l.startsWith('What you build (')) { // the part that has its line in present is not told again

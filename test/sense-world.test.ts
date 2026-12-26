@@ -47,6 +47,14 @@ test('hungry at his trap: he knows what is in it, and that nothing is in his paw
   assert.match(all, /^You have nothing in your paws\.$/m); assert.match(all, /^You are very hungry\.$/m); assert.match(all, /^Your fish trap is beside you\. Two fish are in it\.$/m); assert.match(all, /You have no food at home, and none with you\./)
   assert(all.indexOf('fish trap') < all.indexOf('no food at home'))
 })
+test('one axe is an axe, and two traps have two names, the same ones in each line of one look', t => {
+  const { w, s } = world(t, day(5, 11)); shelter(w); carry(w, { 'stone axe': 1, herbs: 1 }, 1); assert.match(presentOf(w)[0]!, / The stone axe is wet\./); carry(w, { 'stone axe': 2 }, 1); assert.match(presentOf(w)[0]!, / The stone axes are wet\./); carry(w, { grass: 1 }, 1); assert.match(presentOf(w)[0]!, / The long grass is wet\./)
+  const a = trap(w), b = { ...a, id: 'b900', x: a.x + 40 }, { ties, feels } = w.grown; s().built = [...s().built, b]; w.changed(); well(w, { food: 20 }); stand(w, BANK.at)
+  for (const [o, ago] of [[a, 1], [b, 0.5]] as const) { feels!.looked(s(), o, w.now() - ago * DAY); ties!.made(s(), o, w.now() - ago * DAY) }
+  const line = () => presentOf(w).find(l => /fish trap/.test(l))!
+  assert.match(line(), /^Your fish trap is beside you\. /); ties!.looks(s(), w.now()); const says = ties!.says(s(), w.now(), { key: 'food', step: 3, pulse: 0 }) ?? ''; assert.match(says, /your other fish trap/); assert.doesNotMatch(says, /of yours/)
+  stand(w, { x: BANK.at[0] + 5, z: BANK.at[1] }); feels!.looked(s(), a, w.now()); assert.match(line(), /^Your other fish trap lies /, 'the one that he did not look into'); stand(w, { x: b.x, z: b.z }); assert.match(line(), /^Your fish trap is beside you\. /); assert.ok(ties!.forNight(s(), w.now()).join().includes('other fish trap'))
+})
 test('at the half rack with sticks: what it takes, and that he holds enough', t => {
   const { w, s } = world(t, day(5, 13)); shelter(w); const p = free(14, 0, 1.5); half(w, 'drying rack', p, { stick: 3, vine: 2 }, 0.5); carry(w, { stick: 8, grass: 2 }, 0); s().items = [{ id: 'stone', name: 'smooth stone', x: 0, z: 0 }]; s().holding = 'stone'; stand(w, { x: p.x, z: p.z + 0.9 })
   const all = block(t, w, 'AT THE HALF RACK')

@@ -7,19 +7,21 @@ import { MEAT } from './beasts.ts'
 import { DAY, dayOf, HOUR, hourOf, until } from './clock.ts'
 import { plainOf, stuff } from './craft.ts'
 import { inCave } from './land.ts'
-import { exposure, homeAt, homesOf, roofed, standOf, type Batch, type Heap } from './made.ts'
+import { exposure, hash, homeAt, homesOf, roofed, standOf, type Batch, type Heap } from './made.ts'
 import { amountAt, KINDS, sourceOf } from './nature.ts'
 import { FOOD_A_DAY } from './need.ts'
 import { degreesAt, isLight, rainAt, wetness, YEAR, yearAt, yearDay } from './seasons.ts'
 import type { State } from './state.ts'
-import { ages, driesUp, hangsOn, placeAt, reaches } from './store.ts'
+import { ages, driesUp, foodHeaps, hangsOn, larders, placeAt, reaches, roofOver } from './store.ts'
+import { OVER } from './clothes.ts'
+import { trapCalled } from './ties.ts'
 import { countOf, type Count, type Grade, type Wise } from './wise.ts'
 
 export const MOST_SIGNS = 2
 /** weight: how much it is of use at this moment, 0 to 1. */
 type Seen = { key: string; weight: number; soft: string; sure: string }
 /** from: the grade that opens it. past: what he must have lived through, because the words speak of it. sure: from this grade on, and after so many events of that kind, he does not hesitate. An old hand has no grade above him, so there only the events count. */
-type Row = { from: Grade; past: [of: Count, n: number]; sure: { from: Grade; n: number }; sees(s: State, now: number): Seen | undefined }
+type Row = { from: Grade; past: [of: Count, n: number]; sure: { from: Grade; n: number }; sees(s: State, now: number, seen?: readonly Heap[]): Seen | undefined } // seen: his food as he last saw it
 
 const HERE = 8, HOME = 40, ROUND = 60 // metres: what he smells and hears, what belongs to his home, and what is not far from it
 const RAIN_IN = 4 * HOUR, SOME_RAIN = 0.15, COLD = 3.5, SOON = 14, WHILE = 0.12, FRESH = 0.6 // while: a fish is some hours old then, so nobody has emptied the trap just before
@@ -47,12 +49,23 @@ function lasts(s: State, now: number, what: string, b: Batch, h: Heap | undefine
 
 // ---- the rows
 
+/** Different words for the same air, each one true before each rain. */
+const AIR: readonly { soft: string; sure: string }[] = [
+  { soft: 'The air is heavy and smells of wet earth. It was so before other rains.', sure: 'The air smells of wet earth, as it does before rain.' },
+  { soft: 'The air lies damp on your nose. Before other rains it felt the same.', sure: 'The air is damp on your nose, as it is before rain.' },
+  { soft: 'There is a smell of water in the air. You know it from before other rains.', sure: 'The air smells of water, and that smell goes before rain.' },
+  { soft: 'The air is thick, and each smell in it is strong. It was so before other rains.', sure: 'Each smell in the air is strong, as it is before rain.' },
+]
+/** Can rain do harm now? He is not under a roof of his own, or food, clothes or fine stuff for a fire lie out in the open, or a fire burns there. */
+const minds = (s: State, now: number) => !roofOver(s.built, s) || exposure(s.built, s.x, s.z).rain > 0.5 || s.fires.some(f => f.until > now && exposure(s.built, f.x, f.z).rain > 0.5) || laid(s).some(h => Object.keys(h.has).some(k => stuff(k).food || FINE.includes(k) || OVER[k]) && placeAt(s.built, h).rain > 0.5)
+const QUIET = 4 // when rain does him no harm, he notices about one in so many
 /** Rain comes in the next hours, and it is dry now. */
 function rain(s: State, now: number): Seen | undefined {
   if (rainAt(now, s) > 0) return
   const step = HOUR / 6
   for (let t = Math.ceil(now / step) * step; t <= now + RAIN_IN; t += step) if (rainAt(t, s) >= SOME_RAIN) {
-    return { key: `rain/${Math.floor(t / RAIN_IN)}`, weight: 0.75, soft: 'The air is heavy and smells of wet earth. It was so before other rains.', sure: 'The air smells of wet earth, as it does before rain.' }
+    const key = `rain/${Math.floor(t / RAIN_IN)}`, n = hash(key) // the rain itself chooses, so a new start of the program says the same
+    return n % QUIET && !minds(s, now) ? undefined : { key, weight: 0.75, ...AIR[Math.floor(n / QUIET) % AIR.length]! }
   }
 }
 /** The coldest that a night gets, by the evening before it. */
@@ -72,7 +85,8 @@ function trap(s: State, now: number): Seen | undefined {
     if (!h || h.has.fish!.old < WHILE || h.has.fish!.old > FRESH || far(b, s) < 3 || lasts(s, now, 'fish', h.has.fish!, h, 9) < 9) continue
     const [x, z] = standOf(b)
     if (far({ x, z }, s) < 3) continue
-    return { key: `trap/${h.id}`, weight: s.body.food < 55 ? 0.9 : 0.6, soft: 'Your fish trap has lain alone in the water for a good while. Fish came into it like that before.', sure: 'Your fish trap has lain alone for a good while. There is fish in it after such a time.' }
+    const it = trapCalled(s, b), name = it[0]!.toUpperCase() + it.slice(1)
+    return { key: `trap/${h.id}`, weight: s.body.food < 55 ? 0.9 : 0.6, soft: `${name} has lain alone in the water for a good while. Fish came into it like that before.`, sure: `${name} has lain alone for a good while. There is fish in it after such a time.` }
   }
 }
 /** Food beside him that is good today and bad tomorrow. What dries there gets hard before it gets bad. */
@@ -140,17 +154,18 @@ function light(s: State, now: number): Seen | undefined {
   if (d < 30 || d >= 37 || !isLight(now, s)) return
   return { key: `light/${Math.floor((now - (s.away ?? 0) - s.born) / (YEAR * DAY))}`, weight: 0.55, soft: 'The evenings come earlier than they did, and the nights are colder. You remember nights with frost.', sure: 'The days get short. The snow is not far behind them.' }
 }
-/** For so many of his days the food that he laid away feeds him, when he eats first what gets bad first. Food that can make him ill does not count. */
-export function storeDays(s: State, now: number, most = 8): number {
-  const step = 3, home = homesOf(s.built)[0] ?? s
-  const all = [undefined, ...laid(s).filter(h => far(h, home) < HOME)].flatMap(h => Object.entries(h?.has ?? s.carry).flatMap(([what, b]) => { const { food = 0, risk = 0 } = stuff(what); return food >= 2 && risk < 0.02 ? [{ food: food * b.n, end: lasts(s, now, what, b, h, most * 24, step) }] : [] })).sort((a, b) => a.end - b.end)
+/** For so many of his days the food in his home feeds him, when he eats first what gets bad first. The same heaps as in the line about his food, see larders(). Food that can make him ill does not count.
+ *  seen: as he last saw it. What is gone since then he does not know, and then it is less. */
+export function storeDays(s: State, now: number, seen: readonly Heap[] = s.heaps, most = 8): number {
+  const step = 3, [first] = larders(s, foodHeaps(s, seen)).filter(o => o.heaps.length)
+  const all = (first?.heaps ?? []).flatMap(h => { const is = s.heaps.find(o => o.id === h.id); return Object.entries(h.has).flatMap(([what, had]) => { const b = is?.has[what]; return b ? [{ h: is, what, b: { ...b, n: Math.min(b.n, had.n) } }] : [] }) }).flatMap(({ h, what, b }) => { const { food = 0, risk = 0 } = stuff(what); return food >= 2 && risk < 0.02 ? [{ food: food * b.n, end: lasts(s, now, what, b, h, most * 24, step) }] : [] }).sort((a, b) => a.end - b.end)
   if (all.reduce((n, o) => n + o.food, 0) < 3 * FOOD_A_DAY) return 0 // cheap for one who has little
   let t = 0
   for (const o of all) if (o.end > t) t = Math.min(o.end, t + (24 * o.food) / FOOD_A_DAY) // what is left of it when it is bad feeds nobody
   return Math.min(most, t / 24)
 }
-function store(s: State, now: number): Seen | undefined {
-  const n = storeDays(s, now), many = n >= 6 ? 'many days' : n >= 4 ? 'four or five days' : 'about three days'
+function store(s: State, now: number, seen?: readonly Heap[]): Seen | undefined {
+  const n = storeDays(s, now, seen), many = n >= 6 ? 'many days' : n >= 4 ? 'four or five days' : 'about three days'
   if (n < 3.3) return
   return { key: `store/${many}/${Math.floor(dayOf(now) / 6)}`, weight: 0.45, soft: `You have lived from food that you kept. What you have laid away looks like enough for ${many}.`, sure: `What you have laid away feeds you for ${many}.` }
 }
@@ -172,13 +187,13 @@ export type SignName = keyof typeof SIGNS
 
 /** What he sees now because of what he lived through: two at most, the most useful first. The same key as long as it is the same thing. It changes nothing.
  *  heard: he has read the one with this key. Then the next one gets its place. */
-export function signsOf(s: State, now: number, w: Wise, heard: (key: string) => boolean = () => false): { key: string; text: string }[] {
+export function signsOf(s: State, now: number, w: Wise, heard: (key: string) => boolean = () => false, seen?: readonly Heap[]): { key: string; text: string }[] {
   if (s.died || w.grade < 1) return []
   const out: (Seen & { is: boolean })[] = []
   for (const r of Object.values(SIGNS) as Row[]) {
     const n = countOf(w, r.past[0])
     if (w.grade < r.from || n < r.past[1]) continue
-    const o = r.sees(s, now)
+    const o = r.sees(s, now, seen)
     if (o && !heard(o.key)) out.push({ ...o, is: w.grade >= r.sure.from && n >= r.sure.n })
   }
   return out.sort((a, b) => b.weight - a.weight).slice(0, MOST_SIGNS).map(o => ({ key: o.key, text: o.is ? o.sure : o.soft }))

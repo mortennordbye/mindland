@@ -83,6 +83,25 @@ export function joined(g: Goods, what: string, b: Batch): Goods {
   return { ...g, [what]: { n, old: mid(a.old, b.old), wet: mid(a.wet, b.wet), ...(air && { air }) } }
 }
 
+// ---- his food at home
+
+export const AT_HOME = 6 // metres: what lies so near to a home belongs to it
+type At = { x: number; z: number }
+const off = (a: At, b: At) => Math.hypot(a.x - b.x, a.z - b.z)
+export const atHome = (p: At, h: Home) => off(p, h) < AT_HOME
+/** The home that he means: one with a roof before one without, then the nearest. */
+export const homeOf = (s: At & { built: Built[] }): Home | undefined => [...homesOf(s.built)].sort((a, b) => Number(roofed(b)) - Number(roofed(a)) || off(a, s) - off(b, s))[0]
+/** That home, and each other one with a roof. What is in one of them does not lie outside. */
+export const homesWith = (s: At & { built: Built[] }, home = homeOf(s)): Home[] => (home ? [home, ...homesOf(s.built).filter(h => h !== home && roofed(h)).sort((a, b) => off(a, s) - off(b, s))] : [])
+const foods = (g: Goods) => Object.entries(g).some(([k, b]) => stuff(k)?.food && b.n > 0)
+/** His heaps with food in them. all: as he last saw them. Not what swam into a trap or what the water or a hand laid somewhere: he cannot know that. */
+export function foodHeaps(s: { built: Built[]; heaps: Heap[]; hand?: { signs: { kind: string; of: string }[] } | undefined }, all: readonly Heap[] = s.heaps): Heap[] {
+  const traps = new Set(s.built.filter(b => b.what === 'fish trap').map(b => b.id)), strange = new Set(s.hand?.signs.filter(g => g.kind === 'here').map(g => g.of))
+  return all.filter(h => !(h.in && traps.has(h.in)) && !h.id.startsWith('w') && !strange.has(h.id) && foods(h.has))
+}
+/** The food of each of his homes, his main one first. The line about his food and the sign about his store both count here, so they cannot say two things. */
+export const larders = (s: At & { built: Built[] }, all: readonly Heap[], homes = homesWith(s)): { h: Home; heaps: Heap[] }[] => homes.map(h => ({ h, heaps: all.filter(o => homes.find(h => atHome(o, h)) === h) }))
+
 /** The thing is gone: what was in it or on it lies on the ground there. */
 export const spilled = (heaps: Heap[], id: string): Heap[] => heaps.map(h => { if (h.in !== id) return h; const { in: _, ...rest } = h; return rest })
 

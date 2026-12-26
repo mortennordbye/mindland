@@ -2,9 +2,11 @@
 import { dayNumber, DAY, dayOf, HOUR, hourOf, timeWords } from '../shared/clock.ts'
 import { list, plainOf, STUFF, stuff } from '../shared/craft.ts'
 import type { Built, Heap } from '../shared/made.ts'
+import { grows } from '../shared/grow.ts'
 import { knownPlaces } from '../shared/seen.ts'
 import { isDeed } from '../shared/speech.ts'
 import { LOW, type State } from '../shared/state.ts'
+import { trapCalled } from '../shared/ties.ts'
 import { called } from './begun.ts'
 import { AGO } from './today.ts'
 
@@ -100,7 +102,7 @@ export function trapSays(all: Record<string, Look>, s: State, now: number): { id
   if (!b || !o || (now - o.at < UNSEEN && !(today && hungry)) || (today && (o.at > dawn(now) || hourOf(now) < DAWN)) || (Math.hypot(b.x - s.x, b.z - s.z) < NEAR && s.heaps.some(h => h.in === b.id))) return // beside it he sees the fish
   const h = hourOf(now), morning = h >= 4 && h < 10 && dayOf(told) < dayOf(now) && gap >= NEXT
   if (o.n >= OFTEN ? gap < (hungry ? DAY : SELDOM) : !morning && gap < (hungry ? HUNGRY : DAY)) return
-  const it = traps.length > 1 ? 'one of your fish traps' : your(b), day = ago(s, o.at, now), at = day.startsWith('many') ? day : `${day}, ${timeWords(o.at)}`
+  const it = grows('sense') ? trapCalled(s, b) : traps.length > 1 ? 'one of your fish traps' : your(b), day = ago(s, o.at, now), at = day.startsWith('many') ? day : `${day}, ${timeWords(o.at)}`
   if (today) return { id: b.id, says: `You have not looked into ${it} today.` }
   return { id: b.id, says: o.is === 'made' ? some([`You made ${it} ${day}, and you have not looked into it since then.`, `You have not looked into ${it} since you made it.`], o.n) : some([`You last looked into ${it} ${at}.`, `${big(at)}, you looked into ${it}, and not since then.`], o.n) }
 }

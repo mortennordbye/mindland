@@ -10,6 +10,7 @@ import { homesOf } from './made.ts'
 import type { NeedKey } from './need.ts'
 import type { State } from './state.ts'
 import { inOn, roomIn } from './store.ts'
+import type { Built } from './made.ts'
 
 /** What a thing did for his body. keeps: it held his food. */
 export type Gave = 'food' | 'water' | 'warm' | 'dry' | 'rest' | 'keeps'
@@ -163,21 +164,29 @@ export function whenWords(at: number, now: number): string {
   return days < 1 ? timeWords(at) : days < 7 ? `${days === 1 ? 'yesterday' : `${count(days)} days ago`}, ${timeWords(at)}` : 'many days ago'
 }
 const plain = (name: string) => name.replace(/^(the|my|your|an?) /i, '')
-/** "your fish trap", or a name of his own as it is. A place of the land: "the stream". many: he has more than one that he calls so. The state is not read: what became of the thing he cannot know. */
-export function yours(t: Pick<Tie, 'id' | 'name'>, _s?: State, many = false): string {
+/** How he says which of his traps he means: "your fish trap" is the nearest one, and "your other fish trap" is the one further away. A name of his own stands alone. All lines of one look use it, so they never say two things of one trap. */
+export function trapCalled(s: State, b: Built): string {
+  const nameOf = (b: Built) => (mayReachHim(`The ${plain(b.name)}.`) ? plain(b.name) : 'fish trap'), name = nameOf(b), far = (o: Built) => Math.hypot(o.x - s.x, o.z - s.z)
+  if (/^\p{Lu}/u.test(name)) return name
+  const all = s.built.filter(o => o.what === 'fish trap' && !o.held && o.left <= 0 && nameOf(o) === name).sort((a, b) => far(a) - far(b))
+  return all.length < 2 || all[0]!.id === b.id ? `your ${name}` : all.length < 3 ? `your other ${name}` : `one of your other ${name.replace(/(?<!s)$/, 's')}`
+}
+/** "your fish trap", or a name of his own as it is. A place of the land: "the stream". many: he has more than one that he calls so, or the words that tell this one from the others. The state is not read: what became of the thing he cannot know. */
+export function yours(t: Pick<Tie, 'id' | 'name'>, _s?: State, many: boolean | string = false): string {
+  if (typeof many === 'string') return many
   const name = plain(t.name)
   if (!mayReachHim(`The ${name}.`) || /[.,]/.test(name) || name.length > 50) return isPlace(t.id) ? 'a place that you know' : 'a thing of yours'
   return /^\p{Lu}/u.test(name) ? name : isPlace(t.id) ? `the ${name}` : many ? `${/[^s]s$/.test(name) ? '' : /^[aeiou]/i.test(name) ? 'an ' : 'a '}${name} of yours` : `your ${name}`
 }
-const words = (t: Tie, many = false) => { const it = yours(t, undefined, many), pl = /[^s']s$/.test(it) && !/^\p{Lu}/u.test(it) && !/( of yours|grass)$/.test(it); return { it, them: pl ? 'them' : 'it', they: pl ? 'they' : 'it', 'they were': pl ? 'they were' : 'it was', is: pl ? 'are' : 'is' } }
+const words = (t: Tie, many: boolean | string = false) => { const it = yours(t, undefined, many), pl = /[^s']s$/.test(it) && !/^\p{Lu}/u.test(it) && !/^one of | of yours$|grass$/.test(it); return { it, them: pl ? 'them' : 'it', they: pl ? 'they' : 'it', 'they were': pl ? 'they were' : 'it was', is: pl ? 'are' : 'is' } }
 /** That he does not know how it stands, and when he last looked. Only from what he saw at the last look, never from what is there now. many: see yours(). */
-export function unsureSays(t: Tie, _s: State | undefined, now: number, many = false): string {
+export function unsureSays(t: Tie, _s: State | undefined, now: number, many: boolean | string = false): string {
   const w = words(t, many), at = { ...w, when: whenWords(t.seen, now), in: /(^|\|)k:2/.test(t.look) ? 'on' : 'in' }
   if (t.made && !t.guess && !t.old && t.seen === t.since) return say('made', t.n, at)
   const first = say(/^b:[12]/.test(t.look) ? 'burns' : /(^|\|)h /.test(t.look) ? 'left' : 'unsure', t.n, at)
   return t.guess ? first : `${first} ${say(/(^|\|)k:1/.test(t.look) ? 'looked' : 'saw', t.n, at)}`
 }
-export const goneSays = (t: Tie, many = false) => say('gone', t.n, words(t, many))
+export const goneSays = (t: Tie, many: boolean | string = false) => say('gone', t.n, words(t, many))
 
 // ---- his way with it
 
@@ -199,7 +208,7 @@ const isOther = (a: number, b: number) => Math.abs(a - b) > Math.max(5, 0.3 * b)
 /** Does food come from there? Only then it says something that he took none. */
 const feeds = (t: Tie) => !!(t.gave.food || t.gave.keeps)
 /** Enough runs came after the change, and it is still so. undefined: too early. '': it is as before again. */
-export function changeSays(t: Tie, n = 0, many = false): string | undefined {
+export function changeSays(t: Tie, n = 0, many: boolean | string = false): string | undefined {
   const b = t.before, since = b ? t.runs.filter(r => r.at >= b.at) : []
   if (!b || since.length < (b.by === 'more' ? NEW : 2 * NEW)) return
   const now = meansOf(since), w = words(t, many), first = b.by === 'more' ? say('more', n, w) : b.by === 'hour' ? say('hour', n, w) : isOther(now.way, b.way) ? say(now.way < b.way ? 'nearer' : 'further', n, w) : ''
@@ -219,7 +228,7 @@ function visits(t: Tie, now: number): readonly Run[] {
   return now - from < LEAST_DAYS * DAY ? [] : t.runs.filter(r => r.at >= from && r.found !== 'gone')
 }
 /** The facts about his way with it: how often, how far, what it gave, what went bad, and if it is another way since the last change. Empty with too few runs. */
-export function runFacts(t: Tie, _s: State | undefined, now: number, many = false): string[] {
+export function runFacts(t: Tie, _s: State | undefined, now: number, many: boolean | string = false): string[] {
   const runs = visits(t, now), n = dayOf(now), w = words(t, many), change = changeSays(t, n, many)
   if (runs.length < FACTS_FROM) return change ? [change] : []
   const morning = row(runs, 4, 12, now), evening = row(runs, 17, 24, now), far = runs.filter(r => r.way > FAR).length, fed = runs.filter(r => r.got > 0).length, bad = runs.filter(r => r.found === 'bad').length, best = Math.max(morning, evening)
@@ -229,7 +238,7 @@ export function runFacts(t: Tie, _s: State | undefined, now: number, many = fals
 /** One line of it, as much as fits. */
 export const oneLine = joined
 /** One line for his dream: what it gave him, when he last saw it, how often he went. */
-export function nightSays(t: Tie, now: number, many = false): string {
+export function nightSays(t: Tie, now: number, many: boolean | string = false): string {
   const w = words(t, many), g = t.gave, went = visits(t, now).length, when = whenWords(t.seen, now)
   return joined([say('nightName', 0, w), t.made && !t.guess && !t.old && say('nightMade', 0, { ...w, when: whenWords(t.since, now) }), g.food && (t.early === undefined ? say('nightFed', 0, { m: times(g.food.n) }) : say('nightAte', 0)), g.keeps && say('nightKept', 0), g.warm && say('nightWarm', 0), g.dry && say('nightDry', 0), g.water && say('nightWater', 0), g.rest && say('nightRest', 0),
     !t.guess && !(t.made && t.seen === t.since) && say(/(^|\|)k:1/.test(t.look) ? 'looked' : 'saw', 0, { ...w, when }), went && say('nightWent', 0, { m: times(went) })].filter(o => typeof o === 'string'))

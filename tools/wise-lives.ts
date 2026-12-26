@@ -1,10 +1,11 @@
 /**
- * What survived days make of him, in long lives without a model: node tools/wise-lives.ts [policy=careful,careless,idle] [days=2,10,40,200] [count=1] [seed=420] [stub=on] [grow=...]
+ * What survived days make of him, in long lives without a model: node tools/wise-lives.ts [policy=careful,careless,idle] [days=2,10,40,200] [count=1] [seed=420] [stub=on] [rules=on] [grow=...]
  * careful: the keeper of minds.ts, who looks after his body, his home and his trap. careless: he eats, drinks and sleeps only when it is urgent, and does no work. idle: he only rests.
  * One life goes through all the days, and at each of them one line is printed: the grade, the marks, the rules, the signs, and the size of wise.json, of the system text and of one look. When he dies, the line of that day is the last one.
  * The rules of the careful one lay his mat before he has a roof, and he never lays it again. So the lab puts it under his first roof, once. Else he would sleep outside for all of his life.
- * His dream has no model here, so each night the tally that waits first becomes a rule in the words of the tally.
+ * His dream has no model here, so each night the tally that waits first becomes a rule in the words of the tally, without how often it was so.
  * stub=on: a small count stands for src/server/wise.ts. Without the word it is on when that part is not there. It shows only that this tool and the signs work, and nothing about the ladder.
+ * rules=on: below each line stand his rules as he reads them, and those that fell.
  * It costs nothing and keeps nothing. Forty days of a careful life take about a minute.
  */
 import { existsSync, mkdtempSync, rmSync, statSync } from 'node:fs'
@@ -25,7 +26,7 @@ import type { Virtual } from './virtual.ts'
 const GROW = 'drive,matter,laws,ground,needs,pace,hangs,learns,lore,swift,trails,sprout,sense,wise'
 /** What this tool uses of src/server/wise.ts. file: what it keeps. */
 type Keeper = { readonly file: Wise; rulesOf(): string[]; talliesOf(): { key: string; text: string }[]; prove(key: string, words: string): boolean; gradeOf(): number }
-export type At = { day: number; died: boolean; grade: number; marks: number; kinds: string; rules: number; firm: number; signs: string; file: number; system: number; look: number }
+export type At = { day: number; died: boolean; grade: number; marks: number; kinds: string; rules: number; firm: number; signs: string; words: string[]; file: number; system: number; look: number }
 
 const act = (name: string, input: Record<string, unknown> = {}) => ({ name, input })
 export const WAYS: Record<'careful' | 'careless' | 'idle', () => Policy> = {
@@ -91,7 +92,7 @@ export async function wiseLife(o: { way: keyof typeof WAYS; days: number[]; seed
     start = clock.now()
     note = (day, died) => {
       const f = it.file, bytes = stub ? JSON.stringify(stub.w).length : existsSync(file) ? statSync(file).size : 0
-      out.push({ day, died, grade: it.gradeOf(), marks: f.marks.length, kinds: ([...MARKS, 'burned', 'dried', 'frost', 'fed', 'turned'] as const).filter(k => countOf(f, k)).map(k => `${k} ${countOf(f, k)}`).join(', '), rules: it.rulesOf().length, firm: firmRules(f).length, signs: Object.entries(signs).map(([k, n]) => `${k} ${n}`).join(', '), file: bytes, ...size })
+      out.push({ day, died, grade: it.gradeOf(), marks: f.marks.length, kinds: ([...MARKS, 'burned', 'dried', 'frost', 'fed', 'turned'] as const).filter(k => countOf(f, k)).map(k => `${k} ${countOf(f, k)}`).join(', '), rules: it.rulesOf().length, firm: firmRules(f).length, signs: Object.entries(signs).map(([k, n]) => `${k} ${n}`).join(', '), words: [...f.rules].map(r => `${r.is}, ${r.for} for and ${r.against} against${it.rulesOf().includes(r.words) ? '' : ', not in his thoughts'}: ${r.words}`), file: bytes, ...size })
     }
     let night = dayOf(start), laid = o.way !== 'careful'
     if (!laid) w.on('change', () => { laid ||= matUnder(w) })
@@ -101,8 +102,8 @@ export async function wiseLife(o: { way: keyof typeof WAYS; days: number[]; seed
       if (w.state.died) return
       end = now
       stub?.hour(now)
-      for (const g of signsOf(w.state, now, it.file, k => heard.has(k)).slice(0, 1)) { heard.add(g.key); const k = g.key.split('/')[0]!; signs[k] = (signs[k] ?? 0) + 1 }
-      if (dayOf(now) > night) { night = dayOf(now); const [t] = it.talliesOf(); if (t) it.prove(t.key, t.text) }
+      if (w.state.activity.kind !== 'sleep') for (const g of signsOf(w.state, now, it.file, k => heard.has(k), w.grown.needs?.stores).slice(0, 1)) { heard.add(g.key); const k = g.key.split('/')[0]!; signs[k] = (signs[k] ?? 0) + 1 }
+      if (dayOf(now) > night) { night = dayOf(now); it.talliesOf().some(t => it.prove(t.key, t.text.replace(/ It was so [^.]*\.$/, ''))) }
       const day = (now - start) / DAY
       for (const d of o.days) if (d < last && day >= d && day < d + HOUR / DAY - 1e-6) note(d, false)
       clock.after(HOUR, hour)
@@ -121,10 +122,11 @@ export async function wiseLife(o: { way: keyof typeof WAYS; days: number[]; seed
 if (import.meta.main) {
   const ask = Object.fromEntries(process.argv.slice(2).map(a => a.split('='))) as Record<string, string | undefined>, stop = (why: string): never => { console.error(why); process.exit(1) }
   const ways = (ask.policy ?? 'careful,careless,idle').split(',') as (keyof typeof WAYS)[], days = (ask.days ?? '2,10,40,200').split(',').map(Number)
-  if (ways.some(w => !Object.hasOwn(WAYS, w)) || days.some(d => !(d > 0)) || Object.keys(ask).some(k => !['policy', 'days', 'count', 'seed', 'stub', 'grow'].includes(k))) stop('Use: node tools/wise-lives.ts [policy=careful,careless,idle] [days=2,10,40,200] [count=1] [seed=420] [stub=on] [grow=...]')
+  if (ways.some(w => !Object.hasOwn(WAYS, w)) || days.some(d => !(d > 0)) || Object.keys(ask).some(k => !['policy', 'days', 'count', 'seed', 'stub', 'rules', 'grow'].includes(k))) stop('Use: node tools/wise-lives.ts [policy=careful,careless,idle] [days=2,10,40,200] [count=1] [seed=420] [stub=on] [rules=on] [grow=...]')
   if (process.env.ANTHROPIC_API_KEY && process.env.MIND === 'on') stop('The lab has no model, and here a key is set and MIND=on. Take one of them away.')
   for (const way of ways) for (let i = 1; i <= Number(ask.count ?? 1); i++) for (const a of await wiseLife({ way, days, seed: Number(ask.seed ?? 420), life: i, grow: growsIn(ask.grow ?? GROW), stub: ask.stub === 'on' })) {
     console.log(`${way} ${i}, day ${a.day}${a.died ? ' (he died)' : ''}: grade ${a.grade}, marks ${a.marks} (${a.kinds || 'none'}), rules ${a.rules} (firm ${a.firm}), wise.json ${a.file} letters, system text ${a.system}, one look ${a.look}, signs: ${a.signs || 'none'}`)
+    if (ask.rules === 'on') for (const r of a.words) console.log(`  ${r}`)
   }
   process.exit(0)
 }

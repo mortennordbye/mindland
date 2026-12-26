@@ -1,29 +1,30 @@
 /** What survived days teach him: wise.json in the folder of his life. Only with "wise". It reads what happens to him and makes marks and tallies of it. His dream makes rules of the tallies, and the ladder follows from all of them. */
 import { join } from 'node:path'
+import { wetAfter } from '../shared/body.ts'
 import { DAY, dayOf, HOUR, hourOf } from '../shared/clock.ts'
-import { SKILLS, STUFF, stuff, stuffIn, type Skill } from '../shared/craft.ts'
-import { mayReachHim } from '../shared/grow.ts'
+import { plainOf, SKILLS, STUFF, stuff, stuffIn, type Skill } from '../shared/craft.ts'
 import { exposure, skillAt, type Built } from '../shared/made.ts'
 import { BAD_TIME, EDGES, needStep } from '../shared/need.ts'
 import { HARD, LEAST_NIGHT, underAt } from '../shared/nights.ts'
 import { dryUnder } from '../shared/own.ts'
 import { degreesAt, wetness } from '../shared/seasons.ts'
 import { signsOf } from '../shared/signs.ts'
-import { didFail, poseAt, type State } from '../shared/state.ts'
-import { inOn, isDried, isUnder, roofOver } from '../shared/store.ts'
+import { didFail, poseAt, roundAt, STEP, type State } from '../shared/state.ts'
+import { driesUp, hangsOn, inOn, isDried, isUnder, roofOver } from '../shared/store.ts'
 import { earned, GRADES, newWise, nextOf, MOST_RULES, type Count, type Grade, type MarkKind, type Rule, type Wise, type WiseShown } from '../shared/wise.ts'
 import { isDeed } from '../shared/speech.ts'
 import { better, further } from './better.ts'
+import { plainly } from './daylist.ts'
 import { loadPart, saveLater } from './keep.ts'
 import type { Body } from './making.ts'
 import type { Fact, Lends, Part } from './part.ts'
 import { setBack } from './pause.ts'
-import { againSays, AT_ONCE, ateSays, badSays, bedSays, builtSays, burnsSays, count, dangerSays, driedSays, eveOf, fireSays, groundSays, hold, hungerEnds, hungerSays, isOpen, leftSays, mark, MARK, near, NIGHTLY, nightly, openSays, restSays, roofSays, slidSays, trapSays, turnedSays, waySays, WELL_AFTER, type Said } from './wise-marks.ts'
+import { againSays, AT_ONCE, ateSays, badSays, bedSays, builtSays, burnsSays, count, dangerSays, driedSays, eveOf, fireSays, groundSays, hold, hungerEnds, hungerSays, isOpen, leftSays, mark, MARK, near, NIGHTLY, nightly, oftenOf, openSays, restSays, roofSays, saysWhy, slidSays, stayedSays, trapSays, turnedSays, waySays, WELL_AFTER, type Said } from './wise-marks.ts'
 import { seed } from './wise-seed.ts'
 
 type Food = { id: string; what: string; where: string }
-/** One sleep. warm, air: the least of it. bed: he lay soft. roof: all the time under his own cover. fire: one that burned beside him when he lay down. held: how long the world waited in it. foods: what he had left near him. */
-type Sleep = { at: number; warm: number; air: number; bed: boolean; bare?: 'ground' | 'floor'; roof: boolean; fire?: string; foods: Food[]; held?: number }
+/** One sleep. warm, air: the least of it. bed: he lay soft. roof: all the time under his own cover. fire: one that burned beside him when he lay down. held: how long the world waited in it. foods: what he had left near him. hung: what hung from the leaning sticks there. */
+type Sleep = { at: number; warm: number; air: number; bed: boolean; bare?: 'ground' | 'floor'; roof: boolean; fire?: string; foods: Food[]; hung?: { id: string; what: string }[]; held?: number }
 /** What this file must know from one event to the next. It is in the file, so a new start of the program counts nothing twice and forgets nothing. */
 export type Memo = {
   sleep?: Sleep
@@ -37,7 +38,9 @@ export type Memo = {
   /** What he ate, and nobody knows yet if he stays well. */
   waits: { what: string; n: number; at: number }[]
   traps: Record<string, { at: number; n: number }>
-  rain?: { at: number; last: number; wet: number; most: number; roof: boolean; open: boolean; in?: { at: number; wet: number; most: number } } // in: since when he is under a roof without a break, how wet he came there, and the wettest that he was after that
+  rain?: { at: number; last: number; wet: number; most: number; roof: boolean; open: boolean; in?: Under } // roof, open: was he so all the time. in: since when he is under a roof without a break
+  /** What hung through a night and is counted, so that one bunch counts once. */
+  stays?: string[]
   fires: Record<string, number>
   hungry: number
   sick?: { at: number; rest: number; seen: number; by?: string }
@@ -52,12 +55,15 @@ export type Memo = {
   /** What was not as he holds it, and he may not have heard it yet. */
   not: { key: string; text: string; at: number }[]
 }
+/** at: when he came under the roof, and how wet. most: the wettest that he was there. out: how wet he would be outside, as his body counts it, and open: the wettest of that. fell: the rain that came down on him, and falls: the rain outside in the same time. In a long rain even a few drops make him as wet as one outside, and then only these tell the two apart. seen: until when it is counted. */
+type Under = { at: number; wet: number; most: number; out?: number; open?: number; fell?: number; falls?: number; seen?: number }
 export type WiseFile = Wise & { memo: Memo }
 
 const NEAR = 3, SEES = 14 // metres: he sees into the trap, and he sees what lies there
 const COLD_AIR = 3, COLD_BODY = 30, WARM_BODY = 40, FROST = 0
+const LESS = 0.5 // half of what it is outside, or less: that is much less
 const WET = 0.1, SHOWER = HOUR, OVER = HOUR // how wet he gets in a rain and is still dry, the least rain that counts, and how long it is dry before the rain is over
-const DAYS_LATER = 2 * DAY, NEWS = DAY, FAILED_LONG = 6 * DAY, MOST_FAILED = 12, LONG_FIRM = 10 * DAY, MOST_OPEN = 8
+const DAYS_LATER = 2 * DAY, NEWS = DAY, FAILED_LONG = 6 * DAY, MOST_FAILED = 12, MOST_OPEN = 8, LONG_RULE = 140 // letters. A rule that is longer is refused and never cut: the half of it can say something else
 const SIGN = 'sign ', SIGN_AGAIN = 24 // hours
 const BASIC: ReadonlySet<Skill> = new Set(['building', 'crafting', 'making fire', 'fishing', 'cooking'])
 /** For the owner: how far a skill is, by the steps that he feels himself. */
@@ -96,12 +102,12 @@ export class Wisdom implements Part {
     const f = this.#f
     if (!f || f.memo.proved === nightOf(this.#b.now())) return []
     return Object.entries(f.tallies).filter(([k]) => isOpen(f, k)).sort(([, a], [, b]) => Number(!!b.hard) - Number(!!a.hard) || b.for - b.against - (a.for - a.against) || b.last - a.last).slice(0, MOST_OPEN)
-      .map(([key, t]) => ({ key, text: `${t.text}${t.against ? ' It was so most times.' : t.for > 1 ? ' It was so each time.' : ''}` }))
+      .map(([key, t]) => ({ key, text: `${t.text}${oftenOf(f, key)}` }))
   }
-  /** A rule in his own words, from his dream. false: nothing that happened stands behind it, the words cannot reach him, or this night has one already. */
+  /** A rule in his own words, from his dream. false: nothing that happened stands behind it, the words cannot reach him or do not say what comes of what, or this night has one already. */
   prove(key: string, words: string): boolean {
-    const f = this.#f, now = this.#b.now(), says = words.replace(/["“”„]/g, '').replace(/\s*[:;–—]\s*|\s+-\s+/g, ', ').replace(/\s+/g, ' ').trim().replace(/[!?]$|(?<![.!?])$/, '.')
-    if (!f || f.memo.proved === nightOf(now) || !isOpen(f, key) || !mayReachHim(says)) return false
+    const f = this.#f, now = this.#b.now(), says = plainly(words, LONG_RULE)
+    if (!f || f.memo.proved === nightOf(now) || !says || !isOpen(f, key) || !saysWhy(says, f.tallies[key]!.text)) return false
     hold(f, key, says, now)
     f.memo.proved = nightOf(now)
     this.#words(now); this.#climbs(); this.#keep()
@@ -124,7 +130,7 @@ export class Wisdom implements Part {
     if (s.activity.kind === 'sleep') return []
     const not = (this.#f?.memo.not ?? []).filter(o => now - o.at < NEWS).map(o => ({ key: `wise ${o.key} ${o.at}`, text: o.text, weight: 0.5 }))
     const heard = (key: string) => { const at = this.#b.grown?.said?.when(SIGN + key); return at !== undefined && now - at < SIGN_AGAIN * HOUR }
-    return [...not, ...signsOf(s, now, this.file, heard).map(o => ({ key: SIGN + o.key, text: o.text, weight: 0.45, again: SIGN_AGAIN }))]
+    return [...not, ...signsOf(s, now, this.file, heard, this.#b.grown?.needs?.stores).map(o => ({ key: SIGN + o.key, text: o.text, weight: 0.45, again: SIGN_AGAIN }))]
   }
   told(keys: readonly string[], _now: number): void { const m = this.#f?.memo; if (m?.not.some(o => keys.includes(`wise ${o.key} ${o.at}`))) { m.not = m.not.filter(o => !keys.includes(`wise ${o.key} ${o.at}`)); this.#keep() } }
 
@@ -157,7 +163,7 @@ export class Wisdom implements Part {
       this.#dirty = true
       if (!hit) continue
       const fell = hit.is === 'fallen'
-      this.#m.not = [...this.#m.not.filter(n => n.key !== o.key), { key: o.key, text: `${fell ? 'Again it was not so' : 'This time it was not so'}. ${o.text}`, at: now }]
+      this.#m.not = [...this.#m.not.filter(n => n.key !== o.key), { key: o.key, text: `${fell && hit.against > 1 ? 'Again it was not so' : 'This time it was not so'}. ${o.text}`, at: now }]
       if (fell) this.#words(now)
     }
   }
@@ -167,8 +173,8 @@ export class Wisdom implements Part {
     f.grade = to; this.#dirty = true
     further(this.#b, to)
   }
-  /** What stands in his thoughts from now on. One that is firm for long is short: only its first sentence. */
-  #words(now: number) { this.#m.says = standingIn(this.#f!).map(r => (r.is === 'firm' && now - r.at > LONG_FIRM ? short(r.words) : r.words)); this.#dirty = true }
+  /** What stands in his thoughts from now on, each one whole. */
+  #words(now: number) { this.#m.says = standingIn(this.#f!).map(r => r.words); this.#dirty = true }
 
   /** From the first bite until he knows how it was for him. */
   #ate(s: State, now: number, deed: string) {
@@ -188,7 +194,10 @@ export class Wisdom implements Part {
       }
       if (e.since !== undefined && !e.sick) {
         if (isDried(e.what) && now - e.since >= DAYS_LATER) this.#mark('stored', now, MARK.dried(e.what), ['dried'])
-        else if (m.lay !== undefined && e.since < m.lay) this.#mark('stored', now, MARK.stored(e.what))
+        else {
+          if (m.lay !== undefined && e.since < m.lay) this.#mark('stored', now, MARK.stored(e.what))
+          if (now - e.since >= DAYS_LATER && Object.hasOwn(this.#f!.tallies, `bad ${e.what}`)) this.#count([badSays(e.what, false)], now)
+        }
       }
     }
     if (s.body.sick && m.waits.length) { m.waits = []; this.#dirty = true } // nobody knows which of them it was
@@ -211,7 +220,7 @@ export class Wisdom implements Part {
     const p = poseAt(s, now), roof = !!roofOver(s.built, p) || s.built.some(b => dryUnder(b, p.x, p.z) > 0.5), air = degreesAt(now, s), { warm } = s.body
     if (!m.sleep) {
       const { on, lack } = underAt(s, now, p), fire = s.fires.find(f => f.until > now && Math.hypot(f.x - p.x, f.z - p.z) < SEES)
-      m.sleep = { at: a.start, warm, air, bed: lack < HARD, ...(on !== 'layer' && lack >= 0.8 && { bare: on }), roof, ...(fire && { fire: fire.id }), foods: foodsOf(s, p) }; this.#dirty = true
+      m.sleep = { at: a.start, warm, air, bed: lack < HARD, ...(on !== 'layer' && lack >= 0.8 && { bare: on }), roof, ...(fire && { fire: fire.id }), foods: foodsOf(s, p), hung: hungOf(s, p) }; this.#dirty = true
     } else if (warm < m.sleep.warm || air < m.sleep.air || roof !== m.sleep.roof) { Object.assign(m.sleep, { warm: Math.min(warm, m.sleep.warm), air: Math.min(air, m.sleep.air), roof: roof && m.sleep.roof }); this.#dirty = true }
   }
   /** What the sleep that is over was for him. More sleeps after one evening are one night. */
@@ -230,9 +239,16 @@ export class Wisdom implements Part {
     if (o.air < COLD_AIR && o.bed && o.roof) this.#count([bedSays(o.warm >= WARM_BODY)], now)
     if (o.bare && this.#b.grown?.needs?.sore(now)) this.#count([groundSays(o.bare)], now)
     if (o.fire) this.#count(burnsSays(s.fires.some(f => f.id === o.fire && f.until > now)), now)
+    this.#stayed(s, o.hung ?? [], now)
     // One place says one thing in a morning: something is gone, or all of it is there.
     const by = Map.groupBy(o.foods.filter(f => f.where), f => f.where)
     for (const [where, all] of by) this.#count(leftSays(where, all.every(f => s.heaps.some(h => h.id === f.id && h.has[f.what]))), now)
+  }
+  /** What slid down from the leaning sticks once, and now hung there until the morning. */
+  #stayed(s: State, all: readonly { id: string; what: string }[], now: number) {
+    const m = this.#m, key = `slides ${STICKS}`, slid = Object.hasOwn(this.#f!.tallies, key) ? this.#f!.tallies[key]!.text : '', up = all.filter(o => s.heaps.some(h => h.id === o.id && h.in && h.has[o.what]) && slid.includes(` ${plainOf(o.what)} `)), ids = up.map(o => `${o.id} ${o.what}`), fresh = up.find(o => !m.stays?.includes(`${o.id} ${o.what}`))
+    if (fresh) this.#count([stayedSays(fresh.what, STICKS)], now)
+    if (ids.length) m.stays = ids; else delete m.stays
   }
   #ill(s: State, now: number, deed: string) {
     const m = this.#m, a = s.activity
@@ -240,7 +256,7 @@ export class Wisdom implements Part {
     if (m.sick) {
       if (a.kind === 'sleep' || a.kind === 'rest') m.sick.rest += Math.max(0, now - m.sick.seen)
       m.sick.seen = now; this.#dirty = true
-      if (!s.body.sick) { const { at, rest } = m.sick; delete m.sick; this.#mark('healed', now, MARK.healed); if (rest * 3 >= now - at) this.#count([restSays()], now) }
+      if (!s.body.sick) { const { at, rest } = m.sick; delete m.sick; this.#mark('healed', now, MARK.healed); this.#count([restSays(rest * 3 >= now - at)], now) }
     }
     const from = /^Was (?:in danger|almost dead) from (.+)$/.exec(deed)?.[1]
     if (from) { m.danger = from; this.#dirty = true; if (from === 'illness' && m.sick?.by) near(this.#f!, m.sick.by, now) }
@@ -252,15 +268,16 @@ export class Wisdom implements Part {
     const m = this.#m, o = m.rain, p = s.activity.kind === 'walk' || s.activity.kind === 'sleep' ? poseAt(s, now) : s
     if (wetness(now, s) > 0.1) {
       const roof = !!roofOver(s.built, p), open = exposure(s.built, p.x, p.z).rain > 0.5 // a cave and a thick tree keep some of it off
-      if (!o) m.rain = { at: now, last: now, wet: s.body.wet, most: 0, roof, open, ...(roof && { in: { at: now, wet: s.body.wet, most: s.body.wet } }) }
-      else { o.last = now; o.most = Math.max(o.most, s.body.wet - o.wet); o.roof &&= roof; o.open &&= open; if (roof) { o.in ??= { at: now, wet: s.body.wet, most: 0 }; o.in.most = Math.max(o.in.most, s.body.wet) } else delete o.in }
+      if (!o) m.rain = { at: now, last: now, wet: s.body.wet, most: 0, roof, open, ...(roof && { in: { at: now, wet: s.body.wet, most: s.body.wet, seen: now } }) }
+      else { o.last = now; o.most = Math.max(o.most, s.body.wet - o.wet); o.roof &&= roof; o.open &&= open; if (roof) { o.in ??= { at: now, wet: s.body.wet, most: 0, seen: now }; o.in.most = Math.max(o.in.most, s.body.wet); outside(s, now, p, o.in) } else delete o.in }
       this.#dirty = true
     } else if (o && now - o.last >= OVER) {
       delete m.rain; this.#dirty = true
       if (o.last - o.at < SHOWER) return
-      const dry = o.most < WET
-      if (dry) this.#mark('rain', now, MARK.dry); else if (o.in && o.last - o.in.at >= SHOWER / 2 && o.in.most - o.in.wet < WET) this.#mark('rain', now, MARK.waited)
-      if (o.roof) this.#count([roofSays(dry)], now); else if (o.open) this.#count([openSays(!dry)], now)
+      // Dry is who was dry all the time. Who came in wet and got no wetter was only under a roof.
+      const dry = o.wet + o.most < WET, wetter = o.most >= WET, i = o.in && o.last - o.in.at >= SHOWER / 2 ? o.in : undefined, got = i ? i.most - i.wet : 0, out = i ? (i.open ?? i.wet) - i.wet : 0
+      if (dry) this.#mark('rain', now, MARK.dry); else if (i && (i.fell ?? 0) <= (i.falls ?? 0) * LESS) this.#mark('rain', now, got < WET ? MARK.waited : got <= out * LESS ? MARK.less : MARK.under)
+      if (dry || wetter) { if (o.roof) this.#count([roofSays(dry)], now); else if (o.open) this.#count([openSays(!dry)], now) }
     }
   }
   #fires(s: State, now: number, deed: string) {
@@ -298,7 +315,7 @@ export class Wisdom implements Part {
     }
     if (had && s.ways !== had) for (const w of s.ways) {
       if (w.times <= (had.find(o => o.key === w.key && o.by === w.by && same(o.of, w.of))?.times ?? 0)) continue
-      this.#count([waySays(w.key, w.by, w.of)], now)
+      if (w.key !== 'dried' || !s.heaps.some(h => h.has[`dried ${w.of[0]}`] && hangs(s, h.in))) this.#count([waySays(w.key, w.by, w.of)], now) // what dried where it hung, #lands counts
       const was = m.failed.find(o => o.act === w.by && same(o.of, w.of))
       if (was) { m.failed = m.failed.filter(o => o !== was); turned.push(turnedSays(was.act, was.of)); this.#dirty = true }
     }
@@ -308,13 +325,13 @@ export class Wisdom implements Part {
   }
   /** What the land and his things answer: what he laid somewhere, what dried, went bad or grew again. */
   #lands(s: State, now: number, deed: string) {
-    const m = this.#m, was = this.#seen, learns = this.#b.grown?.by('learns', l => l.file.asked), under = s.heaps.filter(h => h.in && s.built.some(b => b.id === h.in && isUnder(b))), dried = new Set(under.flatMap(h => Object.keys(h.has).filter(isDried)))
+    const m = this.#m, was = this.#seen, learns = this.#b.grown?.by('learns', l => l.file.asked), under = s.heaps.filter(h => hangs(s, h.in)), dried = new Set(under.flatMap(h => Object.keys(h.has).filter(isDried)))
     const what = /^Laid down (.+)$/.exec(deed)?.[1]
-    if (what) { const k = stuffIn(what), on = s.built.filter(b => isUnder(b) && Math.hypot(b.x - s.x, b.z - s.z) < NEAR + 1)[0]; if (k) { m.laid = { what: k, on: on ? 'leaning sticks' : '' }; this.#dirty = true } }
+    if (what) { const k = stuffIn(what), on = s.built.filter(b => isUnder(b) && Math.hypot(b.x - s.x, b.z - s.z) < NEAR + 1)[0]; if (k) { m.laid = { what: k, on: on ? STICKS : '' }; this.#dirty = true } }
     if (was) {
       if (learns && learns !== was.asked && m.laid?.on) for (const [k, v] of Object.entries(learns)) if (k.startsWith('put down it slides down') && (was.asked as typeof learns | undefined)?.[k] !== v) { this.#count([slidSays(m.laid.what, m.laid.on)], now); delete m.laid; break }
       for (const k of dried) if (!was.dried.has(k) && !this.#carried(k)) this.#count([driedSays(k.slice('dried '.length))], now)
-      for (const t of s.news) if (!was.news.includes(t) && /smells? bad\. You cannot eat that any more\.$/.test(t)) { const k = stuffIn(t.split(/ (in|on|under) /)[0]!); if (k) this.#count([badSays(k)], now) }
+      for (const t of s.news) if (!was.news.includes(t) && /smells? bad\. You cannot eat that any more\.$/.test(t)) { const k = stuffIn(t.split(/ (in|on|under) /)[0]!); if (k) this.#count([badSays(k), driesUp(k) && s.built.some(b => hangsOn(b) && t.includes(` ${inOn(b, b.name, s.built)} `)) ? driedSays(k, false) : undefined], now) }
       if (s.taken !== was.taken) for (const [id, t] of Object.entries(s.taken)) {
         const old = was.taken[id], k = t.what
         if (old && old.left < 1 && k && k !== 'fish' && t.at - old.at >= DAY && !this.#b.grown?.by('learns', l => l.others(id, t.at) || l.others(id, old.at))) this.#count([{ ...againSays(k, true), daily: true }], now)
@@ -343,7 +360,7 @@ export class Wisdom implements Part {
     const on = <T extends { at: number }>(o: T): T => ({ ...o, at: o.at + by })
     m.hungry += by
     if (m.sleep) m.sleep.held = (m.sleep.held ?? 0) + by
-    if (m.rain) { m.rain.at += by; m.rain.last += by; if (m.rain.in) m.rain.in.at += by }
+    if (m.rain) { m.rain.at += by; m.rain.last += by; if (m.rain.in) { m.rain.in.at += by; if (m.rain.in.seen) m.rain.in.seen += by } }
     if (m.sick) { m.sick.seen += by; m.sick.at += by }
     m.waits = m.waits.map(on)
     for (const k in m.fires) m.fires[k]! += by
@@ -353,8 +370,19 @@ export class Wisdom implements Part {
   close(): void {}
   #keep() { this.#dirty = false; saveLater(this.#file, this.#f) }
 }
+const STICKS = 'leaning sticks'
+/** Is this a thing on which food dries by itself? */
+const hangs = (s: State, id: string | undefined): boolean => !!id && s.built.some(b => b.id === id && hangsOn(b))
+/** What hangs from the leaning sticks near him. */
+const hungOf = (s: State, p: { x: number; z: number }) => s.heaps.filter(h => h.in && Math.hypot(h.x - p.x, h.z - p.z) < SEES && s.built.some(b => b.id === h.in && isUnder(b))).flatMap(h => Object.keys(h.has).map(what => ({ id: h.id, what })))
+/** How wet he would be by now without the roof, by the rule of his body. */
+function outside(s: State, now: number, p: { x: number; z: number }, i: Under): void {
+  const here = roundAt(s, now, p), r = { ...here, fire: 0, roof: 0 }, lets = 1 - here.roof
+  i.out ??= i.wet
+  for (let t = i.seen ?? now; t < now;) { const step = Math.min(STEP, now - t); t += step; const rain = wetness(t, s), h = step / HOUR; i.falls = (i.falls ?? 0) + rain * h; i.fell = (i.fell ?? 0) + rain * lets * h; i.out = wetAfter(i.out, { ...r, rain }, h); i.open = Math.max(i.open ?? 0, i.out) }
+  i.seen = now
+}
 const same = (a: readonly string[], b: readonly string[]) => [...a].sort().join() === [...b].sort().join()
-const short = (words: string) => { const first = /^.+?\.(?= )/.exec(words)?.[0]; return first && mayReachHim(first) ? first : words }
 /** At most twelve, the firm ones first and then the newest. In the order in which they became what they are, so that one more changes only the end. */
 const standingIn = (f: Wise): Rule[] => f.rules.filter(r => r.is !== 'fallen').sort((a, b) => Number(b.is === 'firm') - Number(a.is === 'firm') || b.at - a.at).slice(0, MOST_RULES).sort((a, b) => a.at - b.at)
 /** All food of his, in his paws and in his heaps. What swims in the trap is not his yet. */

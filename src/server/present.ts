@@ -8,7 +8,9 @@ import { isBed } from '../shared/clothes.ts'
 import { dayNumber, HOUR, timeWords } from '../shared/clock.ts'
 import { list, plainOf, stuff, type FormName, type Have } from '../shared/craft.ts'
 import { grows, mayReachHim } from '../shared/grow.ts'
-import { distanceTo, homeAt, homesOf, inPot, partOf, placesOf, roofed, type Built, type Goods, type Heap, type Home } from '../shared/made.ts'
+import { distanceTo, homeAt, homesOf, inPot, partOf, placesOf, type Built, type Goods, type Heap, type Home } from '../shared/made.ts'
+import { atHome, foodHeaps, homeOf, homesWith, larders } from '../shared/store.ts'
+import { trapCalled } from '../shared/ties.ts'
 import { FOOD_A_DAY, type NeedKey, type NeedStep } from '../shared/need.ts'
 import { isLight } from '../shared/seasons.ts'
 import { knownPlaces } from '../shared/seen.ts'
@@ -49,7 +51,7 @@ function placeAt(s: State, p: Pt): string | undefined {
 function pawsLine(w: World): string {
   const s = w.state, held = w.held(), all = [...Object.entries(s.carry).filter(([, b]) => b.n > 0).map(([k, b]) => amount(k, b.n)), ...(held ? [the(nameOf(held.name, 'thing that you found'))] : [])]
   if (!all.length) return 'You have nothing in your paws.'
-  const is = (ok: (k: string, b: Goods[string]) => boolean) => Object.entries(s.carry).filter(([k, b]) => ok(k, b)).map(([k]) => plainOf(k)), verb = (k: string[]) => (k.length > 1 ? 'are' : isAre(k[0]!))
+  const is = (ok: (k: string, b: Goods[string]) => boolean) => Object.entries(s.carry).filter(([k, b]) => ok(k, b)).map(([k, b]) => (b.n === 1 && !/ of /.test(stuff(k).one) ? stuff(k).one : plainOf(k))), verb = (k: string[]) => (k.length > 1 ? 'are' : isAre(k[0]!))
   const wet = is((k, b) => b.wet > 0.4 && !stuff(k).food), old = is((k, b) => !!stuff(k).food && b.old > 0.7), { tries } = w.making
   return `${s.carry.basket ? 'In your paws and your basket' : 'In your paws'} you have ${list(all)}.${wet.length ? ` The ${list(wet)} ${verb(wet)} wet.` : ''}${old.length ? ` The ${list(old)} ${verb(old) === 'are' ? 'smell' : 'smells'} old.` : ''}${tries.room - tries.load < 0.6 ? ' You cannot carry more.' : ''}`
 }
@@ -70,10 +72,6 @@ function bodyLine(w: World, steps: Partial<Record<NeedKey, NeedStep>>): string {
 }
 
 const homeName = (h: Home) => { const name = placesOf({ built: h.parts, heaps: [], fires: [] })[0]?.name ?? h.kind; return name === 'posts' ? 'the house that you began' : your(nameOf(name, h.kind)) }
-/** The home that he means, and each other one with a roof. What is in one of them does not lie outside. */
-const homesWith = (s: State, home: Home | undefined) => (home ? [home, ...homesOf(s.built).filter(h => h !== home && roofed(h)).sort((a, b) => far(a, s) - far(b, s))] : [])
-/** The home that he means: one with a roof before one without, then the nearest. */
-const homeOf = (s: State) => [...homesOf(s.built)].sort((a, b) => Number(roofed(b)) - Number(roofed(a)) || far(a, s) - far(b, s))[0]
 const bedsIn = (s: State, h: Home) => s.built.filter(b => isBed(b) && homeAt(s.built, b.x, b.z, 0.5)?.id === h.id)
 /** told: the works that have a line of their own. A bed among them is not named here once more. */
 function placeLine(w: World, home: Home | undefined, told: Work[]): string {
@@ -117,7 +115,7 @@ function works(w: World): Work[] {
 function trapLine(w: World, hungry: boolean): string | undefined {
   const s = w.state, now = w.now(), looks = w.grown.feels?.looks ?? {}, traps = s.built.filter(isTrap), here = traps.filter(b => far(b, s) < BESIDE).sort((a, b) => far(a, s) - far(b, s))[0], b = here ?? [...traps].sort((a, b) => (looks[a.id]?.at ?? 0) - (looks[b.id]?.at ?? 0))[0]
   if (!b) return
-  const name = big(your(nameOf(called(b), 'fish trap')))
+  const name = big(trapCalled(s, b)) // the one beside him is always the nearest
   if (here) { const n = s.heaps.find(h => h.in === b.id)?.has.fish?.n ?? 0; return `${name} is beside you. ${n > 1 ? `${big(NUMBERS[n] ?? 'many')} fish are in it.` : n ? 'A fish is in it.' : 'No fish is in it now.'}` }
   const o = looks[b.id], since = o ? now - o.at : 0
   if (!hungry && since < LOOKED) return
@@ -127,18 +125,15 @@ function trapLine(w: World, hungry: boolean): string | undefined {
 
 const foods = (g: Goods) => Object.entries(g).filter(([k, b]) => stuff(k)?.food && b.n > 0)
 /** His food as he last saw it. Not what swam into a trap or what the water or a hand laid somewhere: he cannot know that. */
-function stores(w: World): Heap[] {
-  const s = w.state, traps = new Set(s.built.filter(b => b.what === 'fish trap').map(b => b.id)), strange = new Set(s.hand?.signs.filter(g => g.kind === 'here').map(g => g.of))
-  return [...(w.grown.needs?.stores ?? s.heaps)].filter(h => !(h.in && traps.has(h.in)) && !h.id.startsWith('w') && !strange.has(h.id) && foods(h.has).length)
-}
+const stores = (w: World): Heap[] => foodHeaps(w.state, w.grown.needs?.stores)
 const LASTS: readonly [days: number, says: string][] = [[0.35, 'It is only a few bites.'], [0.75, 'It is less than you eat in one day.'], [1.5, 'It is enough for about a day.'], [3, 'It is enough for about two days.'], [Infinity, 'It is enough for some days.']]
 function foodLine(w: World, home: Home | undefined, all: Heap[]): string | undefined {
   const s = w.state, pot = inPot(s.pot, w.now()), carried = pot && s.carry.pot ? pot : undefined, with_ = foods(s.carry).length > 0
   if (!home) return with_ || all.length || pot ? undefined : 'You have no food.'
   const homes = homesWith(s, home), inHome = (p: Pt) => homes.find(h => atHome(p, h))
-  const food = homes.map(h => {
+  const food = larders(s, all, homes).map(({ h, heaps }) => {
     const sum = new Map<string, number>(), cooks = pot && !carried && pot.x !== undefined && inHome({ x: pot.x, z: pot.z! }) === h ? pot : undefined
-    for (const o of all) if (inHome(o) === h) for (const [k, b] of foods(o.has)) sum.set(k, (sum.get(k) ?? 0) + b.n)
+    for (const o of heaps) for (const [k, b] of foods(o.has)) sum.set(k, (sum.get(k) ?? 0) + b.n)
     const kinds = [...sum].sort((a, b) => stuff(b[0]).food! * b[1] - stuff(a[0]).food! * a[1]), what = [...(cooks ? [`${nameOf(cooks.name, 'soup')} in the pot`] : []), ...kinds.slice(0, 3).map(([k, n]) => amount(k, n))]
     const days = (kinds.reduce((n, [k, m]) => n + stuff(k).food! * m, 0) + (cooks ? cooks.bowls * (cooks.food ?? 20) : 0)) / FOOD_A_DAY
     return { h, some: what.length > 0, what: `${list(what)}${kinds.length > 3 ? ' and more' : ''} to eat. ${LASTS.find(([d]) => days < d)![1]}` }
@@ -147,7 +142,6 @@ function foodLine(w: World, home: Home | undefined, all: Heap[]): string | undef
   if (other) return `There is no food in ${name}. In ${its}, ${where(s, other.h)}, you left ${other.what}`
   return `You have no food at home${carried ? `, and ${nameOf(carried.name, 'soup')} is in the pot that you carry` : with_ ? '' : ', and none with you'}.`
 }
-const atHome = (p: Pt, h: Home) => far(p, h) < AROUND
 
 /** Food that lies outside, else a mat that he can carry. The nearest one, and not what is beside him. */
 function outsideLine(w: World, home: Home | undefined, all: Heap[]): string | undefined {

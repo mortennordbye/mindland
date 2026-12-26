@@ -15,7 +15,7 @@ import type { WiseFile, Wisdom } from '../src/server/wise.ts'
 import { DAY, HOUR, until } from '../src/shared/clock.ts'
 import { ACTIONS, STUFF } from '../src/shared/craft.ts'
 import { mayReachHim, setGrow, type Grow } from '../src/shared/grow.ts'
-import { practise, type Practice } from '../src/shared/made.ts'
+import { exposure, practise, type Practice } from '../src/shared/made.ts'
 import { degreesAt, wetness } from '../src/shared/seasons.ts'
 import type { State, View } from '../src/shared/state.ts'
 import { countOf, earned, FALLS, FIRM, GRADES, KEEPS, LADDER, MARKS, MOST_KEPT, MOST_RULES, newWise, nextOf, type Grade, type MarkKind, type Wise } from '../src/shared/wise.ts'
@@ -112,9 +112,16 @@ const when = (l: Life, ok: (at: number) => boolean) => { for (let i = 0; i < 48 
 test('a rain in which he stayed dry, and what his roof did in it', t => {
   const l = life(t), rains = (h: number) => (at: number) => [...Array(h).keys()].every(i => wetness(at + i * HOUR, l.s) > 0.15), wait = () => { l.s.body.wet = 0; when(l, at => wetness(at, l.s) <= 0.05); l.w.changed(); l.goes(2); when(l, rains(2)) }, over = () => { for (let i = 0; i < 200 && l.f.memo.rain; i++) l.goes(0.5) }
   home(l); wait(); l.w.changed(); assert(l.f.memo.rain); l.goes(1); l.again(); over(); assert.equal(kinds(l, 'rain'), 1); assert.deepEqual(tally(l, 'roof rain'), [1, 0])
-  wait(); l.w.changed(); l.s.body.wet = 0.5; l.goes(1.5); over(); assert.equal(kinds(l, 'rain'), 1); assert.deepEqual(tally(l, 'roof rain'), [1, 1])
+  const rain = () => l.f.marks.filter(m => m.kind === 'rain').at(-1)!.text, leaks = (q: number) => { l.s.built = l.s.built.map(b => (b.what === 'cover' ? { ...b, wear: 1 - q } : b)) }, q = l.s.built.find(b => b.what === 'cover')!.wear
+  // His roof lets some of it in, as each real one does. Then the words say what the roof did, and never that he was dry.
+  leaks(0.85); const lets = exposure(l.s.built, l.s.x, l.s.z).rain; assert(lets > 0.1 && lets < 0.5, `${lets}`)
+  wait(); l.w.changed(); l.s.body.wet = 0.3; l.goes(1.5); over(); assert.equal(kinds(l, 'rain'), 2); assert.match(rain(), /much less wet than outside/); assert.deepEqual(tally(l, 'roof rain'), [1, 1])
+  wait(); l.w.changed(); l.s.body.wet = 1; l.goes(1.5); over(); assert.equal(kinds(l, 'rain'), 3); assert.match(rain(), /much less rain came down on you/); assert.deepEqual(tally(l, 'roof rain'), [1, 2])
+  // A roof that keeps nothing off is no roof, and who came in wet did not stay dry.
+  leaks(0.05); wait(); l.w.changed(); l.s.body.wet = 1; l.goes(1.5); over(); assert.equal(kinds(l, 'rain'), 3); leaks(1 - q)
+  wait(); l.s.body.wet = 0.4; l.w.changed(); l.goes(1.5); over(); assert.equal(rain(), 'It rained, and you were under a roof until it was over.'); assert.deepEqual(tally(l, 'roof rain'), [1, 3])
   // caught in the wood, wet, and then under his roof until it is over
-  l.s.body.wet = 0; when(l, at => wetness(at, l.s) <= 0.05); l.w.changed(); l.goes(2); when(l, rains(3)); const x = l.s.x; l.s.x += 40; l.w.changed(); l.s.body.wet = 0.3; l.goes(0.4); assert.equal(l.f.memo.rain!.in, undefined); l.s.x = x; l.goes(0.1); assert(l.f.memo.rain!.in); over(); assert.equal(kinds(l, 'rain'), 2); assert.match(l.f.marks.filter(m => m.kind === 'rain').at(-1)!.text, /under a roof until it was over/)
+  l.s.body.wet = 0; when(l, at => wetness(at, l.s) <= 0.05); l.w.changed(); l.goes(2); when(l, rains(3)); const x = l.s.x; l.s.x += 40; l.w.changed(); l.s.body.wet = 0.3; l.goes(0.4); assert.equal(l.f.memo.rain!.in, undefined); l.s.x = x; l.goes(0.1); assert(l.f.memo.rain!.in); over(); assert.equal(kinds(l, 'rain'), 5); assert.match(l.f.marks.filter(m => m.kind === 'rain').at(-1)!.text, /under a roof until it was over/)
 })
 
 test('a cold night and a night of frost, each once', t => {
@@ -141,6 +148,7 @@ test('what slid down, dried, went bad and grew again', t => {
   const l = life(t), h = home(l), frame = h.parts.find(p => p.what === 'frame')!
   l.has('herbs', 2); l.is('Laid down 2 bunches of herbs'); l.w.grown.by('learns', p => p.asked('put down', 'leaning sticks', 'It slides down from the leaning sticks. 2 bunches of herbs lie on the ground beside you now.', l.clock.now)); l.w.changed(); assert.deepEqual(tally(l, 'slides leaning sticks'), [1, 0])
   l.s.heaps = [{ id: 'h1', x: h.x, z: h.z, in: frame.id, has: { herbs: { n: 2, old: 0, wet: 0 } } }]; l.has('herbs', 0); l.w.changed(); l.s.heaps = [{ ...l.s.heaps[0]!, has: { 'dried herbs': { n: 2, old: 0, wet: 0 } } }]; l.goes(1); assert.deepEqual(tally(l, 'dries herbs'), [1, 0])
+  l.s.ways = [...l.s.ways, { key: 'dried', by: 'hang', of: ['herbs'], at: l.clock.now, times: 1 }]; l.w.changed(); assert.deepEqual(tally(l, 'dries herbs'), [1, 0], 'one drying is one event')
   l.s.news = [...l.s.news, 'The roots in the heap are soft and smell bad. You cannot eat that any more.']; l.w.changed(); l.w.changed(); assert.deepEqual(tally(l, 'bad roots'), [1, 0])
   const src = SOURCES.find(o => o.what === 'roots')!; l.s.taken = { [src.id]: { at: l.clock.now, left: 0, what: 'roots' } }; l.w.changed(); l.goes(30); l.is('Walked to where the roots were'); assert.deepEqual(tally(l, 'again roots'), [0, 1])
   l.goes(30); l.s.taken = { [src.id]: { at: l.clock.now, left: 0, what: 'roots' } }; l.w.changed(); assert.deepEqual(tally(l, 'again roots'), [1, 1])
@@ -171,17 +179,51 @@ test('one event against it he hears once, and at two it falls. After that only n
   l.clock.now += DAY; assert(!l.p.prove('trap night', 'The trap has fish.')); often(l.f, 'trap night', 2); assert(l.p.prove('trap night', 'The trap has fish most mornings.')); assert.equal(l.f.rules.length, 1)
 })
 
+test('two exceptions in a long life leave a rule, two in a row or one time in four end it, and a danger is no less one because he was lucky', () => {
+  const rule = (n: number, hard = false) => { const w = newWise(); for (let i = 0; i < n; i++) count(w, { key: 'k', ok: true, text: 'It was so.', ...(hard && { hard }) }, T0); hold(w, 'k', 'It is so.', T0); return w }, is = (w: Wise, all: string) => { for (const c of all) count(w, { key: 'k', ok: c === '+', text: c === '+' ? 'It was so.' : 'It was not so.', ...(c === '!' && { hard: true as const }) }, T0); return w.rules[0]!.is }
+  assert.equal(is(rule(14), '-+-'), 'firm'); assert.equal(is(rule(500), '-+-+-'), 'firm'); assert.equal(is(rule(500), '--'), 'fallen'); assert.equal(is(rule(3), '-+-'), 'fallen')
+  assert.equal(is(rule(20), '!'), 'firm'); assert.equal(is(rule(4), '!'), 'fallen', 'it made him ill'); assert.equal(is(rule(1, true), '--'), 'new'); assert.equal(is(rule(1, true), '------'), 'fallen')
+  { const w = rule(1, true); count(w, { key: 'k', ok: true, text: 'It was so.' }, T0); assert.equal(is(w, '-------'), 'new', 'two harms') }
+  const old = rule(6); old.rules[0]!.against = 1; assert.equal(is(old, '-'), 'fallen', 'a file from before counted no row'); assert.equal(old.tallies.k!.old!.for, 6)
+})
+
+test('after a rule fell he does not hear that it was so each time', t => {
+  const l = life(t), { f } = l; often(f, 'k', 5); hold(f, 'k', 'It is so.', T0); const says = () => l.p.talliesOf().find(o => o.key === 'k')?.text
+  often(f, 'k', 2, false); assert.equal(f.rules[0]!.is, 'fallen'); often(f, 'k', 2); assert.equal(says(), 'It was so. It was so the last times, but not each time before.')
+  delete f.tallies.k!.old; assert.match(says()!, /not each time before/, 'a file from before knows it from the fallen rule')
+  hold(f, 'k', 'It is so.', T0); assert.deepEqual(f.tallies.k!.old, { for: 5, against: 2 }); often(f, 'k', 2, false); assert.deepEqual(f.tallies.k!.old, { for: 7, against: 4 }); often(f, 'k', 2); often(f, 'k', 1, false); assert.match(says()!, /some times, and other times it was not/)
+})
+
+test('a rule stays whole or is refused, says what comes of what, and reads the words of his dream as the day list does', t => {
+  const l = life(t), { f } = l, tries = (key: string, words: string) => { delete f.memo.proved; f.rules = []; return l.p.prove(key, words) && l.p.rulesOf()[0] }
+  for (const o of [says.ateSays('fish', 1, false)[0]!, says.restSays(), says.dangerSays('hunger')]) for (let i = 0; i < 3; i++) count(f, o, T0 + i)
+  assert.equal(tries('one fish', 'I eat raw fish. Only one at a time, never more.'), 'I eat raw fish. Only one at a time, never more.'); assert(!tries('one fish', `I eat raw fish. ${'Only one at a time, and never more than this. '.repeat(4)}`))
+  assert.equal(tries('one fish', 'One raw fish doesn’t hurt, half-dry or fresh'), "One raw fish doesn't hurt, half dry or fresh.")
+  for (const no of ['You were ill.', 'I was very ill again.', 'You rested for a long time.']) assert(!tries('ill rest', no), no)
+  for (const yes of ['When I am ill, rest makes me well.', 'Long rest ends an illness.', 'You were ill. You rested for a long time, and you became well again.']) assert(tries('ill rest', yes), yes); assert(tries('danger hunger', 'Hunger can end me.'))
+})
+
+test('what the world shows against it counts too: it hung there until the morning, went bad on the line, was good for days, or he got well without rest', t => {
+  const l = life(t), h = home(l), frame = h.parts.find(p => p.what === 'frame')!, heap = (what: string, id = 'h1') => { l.s.heaps = [{ id, x: h.x, z: h.z, in: frame.id, has: { [what]: { n: 2, old: 0, wet: 0 } } }] }
+  heap('herbs'); sleeps(l, 22, 7); assert.equal(tally(l, 'slides leaning sticks'), undefined); count(l.f, says.slidSays('herbs', 'leaning sticks'), T0)
+  sleeps(l, 22, 7); assert.deepEqual(tally(l, 'slides leaning sticks'), [1, 1]); assert.equal(l.f.tallies['slides leaning sticks']!.not, 'You hung herbs from the leaning sticks, and in the morning they still hung there.'); l.again(); sleeps(l, 22, 7); assert.deepEqual(tally(l, 'slides leaning sticks'), [1, 1], 'one bunch counts once')
+  heap('mushrooms', 'h2'); sleeps(l, 22, 7); assert.deepEqual(tally(l, 'slides leaning sticks'), [1, 1], 'it was herbs that slid')
+  l.s.news = [...l.s.news, 'The mushrooms under the roof are soft and smell bad. You cannot eat that any more.']; l.w.changed(); assert.deepEqual([tally(l, 'dries mushrooms'), tally(l, 'bad mushrooms')], [[0, 1], [1, 0]])
+  l.s.heaps = []; count(l.f, says.badSays('roots'), T0); l.has('roots', 3); l.w.changed(); l.goes(50); l.s.body.food = 40; eats(l, 'roots', 1); assert.deepEqual(tally(l, 'bad roots'), [1, 1])
+  l.s.body.sick = l.clock.now + 20 * HOUR; l.w.changed(); l.goes(5); l.s.body.sick = 0; l.is('Was well again'); assert.deepEqual(tally(l, 'ill rest'), [0, 1])
+})
+
 test('who almost died of it holds it firmly after one time', t => {
   const l = life(t); l.is('Was in danger from hunger'); l.again(); assert.deepEqual(l.p.talliesOf(), []); l.is('Was out of danger')
   assert.equal(l.p.talliesOf()[0]!.text, 'You were close to your end from hunger, and you came out of it.'); assert(l.p.prove('danger hunger', 'An empty belly can end me.')); assert.equal(l.f.rules[0]!.is, 'firm')
   const w = newWise(); count(w, { key: 'many fish', ok: true, text: 'You became ill.', hard: true }, T0); hold(w, 'many fish', 'One fish at a time.', T0); assert.equal(w.rules[0]!.is, 'new'); near(w, 'many fish', T0); assert.equal(w.rules[0]!.is, 'firm')
 })
 
-test('at most twelve rules stand, forty are kept, a rule that is firm for long is short, and no list grows without end', t => {
+test('at most twelve rules stand, forty are kept, a rule that is firm for long stays whole, and no list grows without end', t => {
   const l = life(t), { f } = l
   for (let i = 0; i < 60; i++) { const key = `k${i}`; often(f, key, i % 2 ? 2 : 4); hold(f, key, 'Many raw fish made me ill. One at a time left me well.', T0 + i) }
   assert.equal(f.rules.length, MOST_KEPT); l.is('Woke up'); l.s.activity = { kind: 'sleep', start: l.clock.now, until: l.clock.now + HOUR, bed: true }; l.w.changed(); l.clock.now += 11 * DAY; l.s.activity = { kind: 'idle' }; l.w.changed()
-  assert.equal(l.p.rulesOf().length, MOST_RULES); assert.equal(l.p.rulesOf()[0], 'Many raw fish made me ill.')
+  assert.equal(l.p.rulesOf().length, MOST_RULES); assert.equal(l.p.rulesOf()[0], 'Many raw fish made me ill. One at a time left me well.')
   for (let i = 0; i < 200; i++) { mark(f, 'night', T0 + i, says.MARK.night); count(f, { key: `t${i}`, ok: true, text: 'It was so.' }, T0 + i) }
   assert.equal(f.marks.filter(m => m.kind === 'night').length, KEEPS); assert.equal(countOf(f, 'night'), 200); assert(Object.keys(f.tallies).length <= says.MOST_TALLIES); assert(l.p.talliesOf().length <= 8)
 })
@@ -241,8 +283,8 @@ test('a life that was lived before begins with what is proven, once', t => {
 })
 
 test('each sentence of it is a plain fact without a number', () => {
-  const all: (Said | undefined)[] = [says.trapSays(true), says.trapSays(false), says.restSays(), says.roofSays(true), says.roofSays(false), says.openSays(true), says.openSays(false), says.bedSays(true), says.bedSays(false), says.groundSays('floor'), says.dangerSays('cold'), says.dangerSays('a wound'), says.slidSays('herbs', 'leaning sticks'), ...[true, false].flatMap(a => [...says.fireSays(a, true), ...says.burnsSays(a), ...says.leftSays('under the roof', a)])]
-  for (const k of Object.keys(STUFF).filter(k => STUFF[k]!.food)) all.push(...[true, false].flatMap(a => [...says.ateSays(k, 1, a), ...says.ateSays(k, 3, a), ...says.hungerSays(k, a), says.againSays(k, a)]), says.driedSays(k), says.badSays(k), says.waySays('dried', 'hang', [k]), says.waySays('cooked', 'cook', [k]))
+  const all: (Said | undefined)[] = [says.trapSays(true), says.trapSays(false), says.restSays(), says.restSays(false), says.stayedSays('herbs', 'leaning sticks'), says.roofSays(true), says.roofSays(false), says.openSays(true), says.openSays(false), says.bedSays(true), says.bedSays(false), says.groundSays('floor'), says.dangerSays('cold'), says.dangerSays('a wound'), says.slidSays('herbs', 'leaning sticks'), ...[true, false].flatMap(a => [...says.fireSays(a, true), ...says.burnsSays(a), ...says.leftSays('under the roof', a)])]
+  for (const k of Object.keys(STUFF).filter(k => STUFF[k]!.food)) all.push(...[true, false].flatMap(a => [...says.ateSays(k, 1, a), ...says.ateSays(k, 3, a), ...says.hungerSays(k, a), says.againSays(k, a)]), says.driedSays(k), says.driedSays(k, false), says.badSays(k), says.badSays(k, false), says.waySays('dried', 'hang', [k]), says.waySays('cooked', 'cook', [k]))
   for (const o of all) if (o) for (const text of [o.text, `This time it was not so. ${o.text}`, `Again it was not so. ${o.text}`]) assert(isFact(text), text)
   const { stored, dried, ...rest } = says.MARK; for (const text of [...Object.values(rest), stored('fish'), dried('dried fish'), says.builtSays('fish trap'), says.hungerEnds('raw fish'), says.hungerEnds('Fish 7'), ...ACTIONS.map(a => says.turnedSays(a, ['reed', 'stick']))]) assert(isFact(text), text)
   assert.equal(new Set(MARKS).size, MARKS.length)

@@ -4,14 +4,14 @@
 export type Grade = 0 | 1 | 2 | 3 | 4
 export const GRADES = ['New here', 'Has come through', 'Knows his place', 'Keeps ahead', 'Old hand'] as const
 export const MARKS = ['night', 'hunger', 'rain', 'cold', 'ill', 'trap', 'work', 'fire', 'stored', 'healed'] as const
-/** night: under his own cover. hunger: a strong one that he ended. rain: one in which he stayed dry, or that he waited out under a roof. cold: a cold night that he came through. ill: he became ill. healed: he is well again. trap: emptied, with fish. work: one that is finished. fire: one that he made. stored: food that he kept over a night and ate. */
+/** night: under his own cover. hunger: a strong one that he ended. rain: one in which he stayed dry, or that he waited out under a roof and got much less wet than outside. cold: a cold night that he came through. ill: he became ill. healed: he is well again. trap: emptied, with fish. work: one that is finished. fire: one that he made. stored: food that he kept over a night and ate. */
 export type MarkKind = (typeof MARKS)[number]
 /** text: the event, as a sentence to him. Only the last ones of a kind stay here, see KEEPS. counts knows how many there were. */
 export type Mark = { kind: MarkKind; at: number; text: string }
 /** key: the tally behind it. words: his own. for, against: the events of the tally. at: when it became what it is. */
-export type Rule = { key: string; words: string; for: number; against: number; is: 'new' | 'firm' | 'fallen'; at: number }
+export type Rule = { key: string; words: string; for: number; against: number; is: 'new' | 'firm' | 'fallen'; at: number; row?: number; harm?: number } // row: so many times one after the other it was not so. harm: how often he became ill when it was not so
 /** text: what happened, true each time that "for" went up. */
-export type Tally = { for: number; against: number; last: number; text: string; not?: string; hard?: true; near?: true } // not: the same for the last time that it was not so. hard: a real harm, one of it is enough for a rule. near: he almost died of it, and then one is enough for a firm rule
+export type Tally = { for: number; against: number; last: number; text: string; not?: string; hard?: true; near?: true; old?: { for: number; against: number } } // old: what was counted before a rule of it fell. for and against begin anew then, and what he hears of it stays true. not: the same for the last time that it was not so. hard: a real harm, one of it is enough for a rule. near: he almost died of it, and then one is enough for a firm rule
 /** What is counted: each kind of mark, and what is more than a mark. burned: a fire that lived through a night. dried: dried food eaten days later. frost: nights in the frost that he came through. fed: days without strong hunger, the longest row of them. turned: a thing that failed and then worked. */
 export type Count = MarkKind | 'burned' | 'dried' | 'frost' | 'fed' | 'turned'
 export type Wise = { v: 1; marks: Mark[]; tallies: Record<string, Tally>; rules: Rule[]; grade: Grade; counts?: Partial<Record<Count, number>> }
@@ -19,8 +19,16 @@ export const newWise = (): Wise => ({ v: 1, marks: [], tallies: {}, rules: [], g
 
 /** So many marks of one kind stay. What is older is only a part of the count. */
 export const KEEPS = 6
-/** So many events make a rule possible, make it firm, and make it fall. */
-export const PROVES = 2, FIRM = 3, FALLS = 2
+/** So many events make a rule possible, and make it firm. */
+export const PROVES = 2, FIRM = 3
+/** A rule falls when it was not so FALLS times one after the other: then the world is another one now. Or when SHARE of all its events were against it: what fails one time in four does not carry him, and what fails two times in a long life still does.
+ *  An exception that made him ill counts as HARM of them. A rule that a real harm made says that a thing is a danger. To be lucky does not end a danger, so it falls only after LUCK times without harm for each harm. */
+export const FALLS = 2, SHARE = 0.25, HARM = 3, LUCK = 6
+export function fallsNow(r: Rule, danger: boolean): boolean {
+  if (danger) return r.against >= LUCK * Math.max(1, r.for)
+  const no = r.against + (HARM - 1) * (r.harm ?? 0)
+  return (r.row ?? 0) >= FALLS || (no >= FALLS && no >= SHARE * (r.for + no))
+}
 /** So many rules stand in his thoughts, and so many are kept in all. */
 export const MOST_RULES = 12, MOST_KEPT = 40
 

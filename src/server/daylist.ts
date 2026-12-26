@@ -21,11 +21,13 @@ export const MOST_TODAY = 3
 export const NEXT_FROM: Grade = 2, DAYS_FROM: Grade = 3, COLD_FROM: Grade = 4
 const LONG = 110, SAME_NIGHT = 10 * HOUR, LASTS = DAY + 6 * HOUR // so many letters, so far the sleeps after one evening can lie apart, and so long a list lasts when no night comes
 
-/** His own words as one plain sentence, or nothing when they cannot reach him. */
-export function sentence(text: unknown): string | undefined {
+/** His own words as one plain sentence, or nothing when they cannot reach him or are too long. */
+export const sentence = (text: unknown): string | undefined => plainly(text, LONG)
+/** The same with another limit: so many letters. */
+export function plainly(text: unknown, most: number): string | undefined {
   if (typeof text !== 'string') return
   const t = text.replace(/["“”„]/g, '').replace(/\s*[:;–—]\s*|\s+-\s+/g, ', ').replace(/(\p{L})-(?=\p{L})/gu, '$1 ').replace(/’/g, "'").replace(/\s+/g, ' ').trim().replace(/[!?]$|(?<![.!?])$/, '.'), is = t.charAt(0).toUpperCase() + t.slice(1)
-  return t.length <= LONG && mayReachHim(is) ? is : undefined
+  return t.length <= most && mayReachHim(is) ? is : undefined
 }
 /** Is it made of what he knows, and not only of the dream? awake: the words of all that the dream was given. */
 export function isKnown(text: string, dreamt: Set<string>, awake: Set<string>): boolean { const has = words(text); return has.size > 0 && [...has].filter(w => awake.has(w)).length * 2 >= has.size && !onlyDreamt(has, dreamt, awake) }

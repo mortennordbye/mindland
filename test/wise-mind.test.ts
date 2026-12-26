@@ -90,6 +90,19 @@ test('a rule that nothing carries is refused, and the night goes on', async t =>
     const a = life(t); a.often('trap night', TRAP); a.go(11); await a.night({ dream: 'A purple whale sang.', proved }); assert.deepEqual(a.p.rulesOf(), [], JSON.stringify(proved)); assert.equal(a.l.memory.dreams.length, 1); a.l.world.stop()
   }
 })
+test('with a curly apostrophe and a hyphen a rule stands too', async t => {
+  const a = life(t); a.often('trap night', TRAP); a.go(11); await a.night({ proved: { key: 'trap night', words: 'The fish-trap isn’t without fish after a night' } }); assert.deepEqual(a.p.rulesOf(), ["The fish trap isn't without fish after a night."])
+})
+test('two traps in one whole look: each line says which one, and of one trap he reads only one time of his last look', async t => {
+  const a = life(t), w = a.l.world, s = w.state, at = (dx: number) => thing(w, 'fish trap', { x: s.x + dx, z: s.z, turn: 0 }), one = at(1), two = at(120), { ties, feels } = w.grown
+  for (const [b, ago] of [[one, 30], [two, 80]] as const) { ties!.made(s, b, a.now() - 90 * HOUR); feels!.looked(s, b, a.now() - ago * HOUR) }
+  const looks = async (dx: number) => { a.well(); s.body.food = 20; s.x += dx; w.changed(); const x = await a.think(); return x.slice(x.indexOf('Now:')).split('\n').filter(l => /fish trap/i.test(l) && !/^(Around you|What stands here)/.test(l)) }
+  for (const dx of [0, 40, 60]) {
+    const all = await looks(dx), text = all.join('\n'); t.diagnostic(text); assert(all.length); assert.doesNotMatch(text, /of yours|one of your fish/)
+    for (const name of ['your fish trap', 'your other fish trap']) { const mine = all.filter(l => l.toLowerCase().includes(name)); assert(mine.filter(l => /looked/.test(l)).length < 2, text); assert(!(mine.some(l => /beside you/.test(l)) && mine.some(l => / lies /.test(l))), text) }
+    a.go(9)
+  }
+})
 test('twelve rules at most go into the first text', async t => {
   const a = life(t); a.f.rules = Array.from({ length: 20 }, (_, i) => ({ key: `made ${i}`, words: `Reeds bend when they are ${'abcdefghijklmnopqrst'[i]}.`, for: 3, against: 0, is: 'firm' as const, at: START - (20 - i) * HOUR })); a.go(11); await a.night(); await a.think()
   assert.equal(times(systemOf(a.sent.at(-1)!), 'Reeds bend'), 12)

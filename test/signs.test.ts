@@ -80,6 +80,19 @@ test('rain: a clear sky that was sent takes the sign away, and what it says stay
   for (const name of ['rain', 'cold'] as const) { const o = SIGNS[name].sees(at(now), now); if (o) for (const text of [o.soft, o.sure]) assert.doesNotMatch(text, /\b(will|comes|tonight|tomorrow|soon)\b/) }
 })
 
+test('rain: some ways to say it, the same after a new start, and seldom when it can do no harm', () => {
+  const said = new Set<string>(), keys = new Set<string>(), quiet = new Set<string>(), dry = (now: number, more: Partial<State> = {}) => at(now, { x: INSIDE[0], z: INSIDE[1], ...more })
+  for (const now of times(HOUR, 1)) { const o = SIGNS.rain.sees(at(now), now); if (!o) continue; assert.deepEqual(SIGNS.rain.sees(at(now), now), o); keys.add(o.key); said.add(o.soft); said.add(o.sure); if (SIGNS.rain.sees(dry(now), now)) quiet.add(o.key) }
+  assert.equal(said.size, 8); for (const text of said) { assert(isFact(text), text); assert.doesNotMatch(text, /\b(will|comes|tonight|tomorrow|soon)\b/) }
+  assert(quiet.size > 0 && quiet.size < keys.size / 2, `${quiet.size} of ${keys.size}`)
+  const now = [...times(HOUR)].find(now => SIGNS.rain.sees(at(now), now) && !SIGNS.rain.sees(dry(now), now))!, lies = (what: string, spot: Pt) => SIGNS.rain.sees(dry(now, { heaps: [pile({ [what]: { n: 2, old: 0, wet: 0 } }, spot)] }), now)
+  assert(lies('herbs', DOOR)); assert(lies('grass', DOOR)); assert(!lies('stone', DOOR)); assert(!lies('herbs', INSIDE))
+})
+test('two traps: the sign says which one', () => {
+  const trap = (id: string, x: number) => ({ ...home.parts[0]!, id, what: 'fish trap' as const, name: 'fish trap', site: undefined, x, z: DOOR[1], left: 0 }), now = BORN + 3 * DAY, s = at(now, { built: [trap('b1', DOOR[0] + 1), trap('b2', DOOR[0] + 40)] as never, heaps: [{ ...pile({ fish: { n: 2, old: 0.2, wet: 0 } }, [DOOR[0] + 40, DOOR[1]]), in: 'b2' }] })
+  assert.match(sees('trap', s, now)!.text, /^Your other fish trap has lain alone/)
+})
+
 test('cold: the night gets cold, and a mild night or one as cold as the last has no sign', t => {
   const n = tally(t, 'cold'); let white = 0
   for (const now of times(DAY, YEARS, 13 * HOUR)) {
@@ -189,6 +202,12 @@ test('store: he eats from it as his belly asks, and it lasts so long', t => {
     n.add(really >= least! && really <= most!); assert(hungry < 2)
   }
   n.end(0.97, 10)
+})
+
+test('store: it counts what the line about his food counts, and nothing else', () => {
+  const now = BORN + 3 * DAY, nuts = { nuts: { n: 40, old: 0, wet: 0 } }, far = pile(nuts, [home.x + 20, home.z], 'h901'), near = pile(nuts, INSIDE)
+  assert(storeDays(at(now, { heaps: [near] }), now) >= 6); assert.equal(storeDays(at(now, { heaps: [far] }), now), 0, 'the line says that he has no food at home'); assert.equal(storeDays(at(now, { carry: nuts }), now), 0)
+  assert.equal(storeDays(at(now, { heaps: [near] }), now, []), 0, 'he has not seen it'); assert.equal(storeDays(at(now), now, [near]), 0, 'it is gone')
 })
 
 test('fox: it takes of what lies open within two days, and what hangs or lies in his home has no sign', async t => {
