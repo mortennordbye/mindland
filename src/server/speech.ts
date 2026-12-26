@@ -72,4 +72,5 @@ const QUOTES = /["“”„‟«»＂″‴〃״ʺ˝ˮ‶‷❝❞❠〝〞〟�
 export const cleanWords = (s: string) => flat(s).replace(QUOTES, "'").replace(/'{2,}/g, "'")
 
 export const saidLine = (s: { name: string; text: string }) => `${s.name || 'A voice'} said: "${s.text}"`
+export const SPEAKS = /^[^":]{1,60} said: "/ // somebody else, also in a letter
 export const saysLine = (s: { name: string; text: string }) => `${s.name || 'A voice'} says: "${s.text}"`
