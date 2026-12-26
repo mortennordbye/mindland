@@ -101,6 +101,12 @@ test('two half racks at the same distance give one sentence, and the next work h
   const { w } = world(t, day(5, 12)), p = free(3, 3), rack = () => thing(w, 'drying rack', { ...p, turn: 0 }, {}, 0.5); rack(); rack(); half(w, 'bed of leaves', { x: p.x + 2, z: p.z }, { grass: 6 }, 0.2); stand(w, p)
   const all = block(t, w, 'TWO SAME RACKS'); assert.equal(all.match(/drying rack/g)?.length, 1); assert.match(all, /^The bed of leaves is beside you, and it is only begun\./m)
 })
+test('one bed has one distance, and it is named one time', t => {
+  const { w } = world(t, day(5, 12)), p = free(3, 3), bed = half(w, 'bed of leaves', p, { grass: 6 }, 0.2); stand(w, { x: p.x - 2, z: p.z })
+  const all = block(t, w, 'A HALF BED, NO HOME'); assert.match(all, /You have no roof\.$/m); assert.match(all, /^The bed of leaves is beside you, and it is only begun\./m); assert.equal(all.match(/bed of leaves/g)?.length, 1)
+  w.state.built = [{ ...bed, left: 0 }]; assert.match(block(t, w, 'the bed is done'), /You have no roof\. Your bed of leaves lies beside you\.$/m)
+  w.state.built = [bed]; well(w, { food: 2 }); assert.match(block(t, w, 'too hungry to think of work'), /You have no roof\. Your bed of leaves lies beside you\.$/m)
+})
 test('it changes nothing, it is quick, the same moment gives the same words, and without the switch it is empty', t => {
   const { w } = world(t, day(5, 13)), h = shelter(w); trap(w); half(w, 'drying rack', free(12, 3, 1.5), { stick: 3 }, 0.2); lay(w, 'h904', free(-20, 0), { herbs: 3 }); carry(w, { stick: 5 }); stand(w, h); w.describe()
   let heard = 0; w.on('change', () => heard++)

@@ -75,18 +75,19 @@ const homesWith = (s: State, home: Home | undefined) => (home ? [home, ...homesO
 /** The home that he means: one with a roof before one without, then the nearest. */
 const homeOf = (s: State) => [...homesOf(s.built)].sort((a, b) => Number(roofed(b)) - Number(roofed(a)) || far(a, s) - far(b, s))[0]
 const bedsIn = (s: State, h: Home) => s.built.filter(b => isBed(b) && homeAt(s.built, b.x, b.z, 0.5)?.id === h.id)
-function placeLine(w: World, home: Home | undefined): string {
+/** told: the works that have a line of their own. A bed among them is not named here once more. */
+function placeLine(w: World, home: Home | undefined, told: Work[]): string {
   const s = w.state, now = w.now(), inside = homeAt(s.built, s.x, s.z), dark = !inside && isLight(now, s) && !isLight(now + DUSK, s) ? ' Soon it will be dark.' : ''
   if (inside) { const [bed] = bedsIn(s, inside); return `You are in ${homeName(inside)}${bed && distanceTo(bed, s.x, s.z) < 1 ? ', at your bed' : ''}.${bed ? '' : ' There is no bed in it.'}` }
   if (home && distanceTo(home.parts[0]!, s.x, s.z) < BESIDE) return `You are at ${homeName(home)}.${dark}`
   const at = placeAt(s, s), here = at ? `You are at ${at}. ` : ''
   if (home) return `${here}${big(homeName(home))} is ${where(s, home)}.${dark}`
-  const bed = w.grown.ties?.bed(s)
-  return `${here}${bed ? `You have no roof. ${big(your(nameOf(bed.name, 'bed')))} lies ${where(s, bed)}.` : 'You have no roof and no bed.'}${dark}`
+  const bed = w.grown.ties?.bed(s), real = bed && s.built.find(b => far(b, bed) < 1 && called(b) === bed.name) // where he knows it, and the bed itself when it is there
+  return `${here}${bed ? `You have no roof.${told.some(o => o.id === real?.id) ? '' : ` ${big(your(nameOf(bed.name, 'bed')))} lies ${where(s, bed, real && distanceTo(real, s.x, s.z))}.`}` : 'You have no roof and no bed.'}${dark}`
 }
 
 /** rank: what he can finish comes first. */
-type Work = { rank: number; d: number; says: string }
+type Work = { id: string; rank: number; d: number; says: string }
 function haveAt(s: State, b: Pt, near: boolean): Have {
   const out: Have = {}
   for (const g of [s.carry, ...(near ? s.heaps.filter(h => !s.built.some(t => t.id === h.in && t.what === 'fish trap') && (far(h, s) < BESIDE || far(h, b) < AROUND)).map(h => h.has) : [])]) for (const [k, o] of Object.entries(g)) out[k] = (out[k] ?? 0) + o.n
@@ -102,7 +103,7 @@ function works(w: World): Work[] {
   const s = w.state, out: Work[] = [], add = (b: Built, d: number, what: FormName, is: string, begun?: Built) => {
     const near = d < NEAR, says = wants(what, haveAt(s, b, near), begun), enough = /is enough for that/.test(says), whole = /^All that it takes/.test(says)
     if (near || (d < WALK && says !== wants(what, {}, begun))) // from far away only when he carries something for it
-      out.push({ rank: enough || whole ? (near ? 0 : 1) : near ? 2 : 3, d, says: `${is} ${takesLine(says, near)}` })
+      out.push({ id: b.id, rank: enough || whole ? (near ? 0 : 1) : near ? 2 : 3, d, says: `${is} ${takesLine(says, near)}` })
   }
   for (const b of s.built) if (b.left > 0 && !b.held && b.what !== 'mailbox') {
     const d = distanceTo(b, s.x, s.z), name = nameOf(called(b), b.what), home = b.site ? homesOf(s.built).find(h => h.id === b.site) : undefined, is = isAre(name), how = farOf(b)
@@ -161,8 +162,8 @@ export function presentOf(world: World): string[] {
   const s = world.state
   if (!grows('sense') || s.died) return []
   const steps = Object.fromEntries((world.grown.needs?.all ?? []).map(o => [o.key, o.step])) as Partial<Record<NeedKey, NeedStep>>, hungry = (steps.food ?? 0) > 0, pain = Math.max(0, ...Object.values(steps)), home = homeOf(s), all = stores(world)
-  const food = [trapLine(world, hungry), foodLine(world, home, all)], outside = outsideLine(world, home, all), most = pain >= 4 ? 0 : pain === 3 || s.body.sick ? 1 : 2, [first, second] = works(world).slice(0, most).map(o => o.says)
-  const main = [pawsLine(world), bodyLine(world, steps), placeLine(world, home), ...((steps.food ?? 0) >= 2 ? [...food, first] : [first, ...food]), outside].filter(t => t !== undefined)
-  if (second && main.length < MOST_LINES) main.splice(main.indexOf(first!) + 1, 0, second)
-  return main.slice(0, MOST_LINES).map(sayable)
+  const food = [trapLine(world, hungry), foodLine(world, home, all)], outside = outsideLine(world, home, all), most = pain >= 4 ? 0 : pain === 3 || s.body.sick ? 1 : 2, [first, second] = works(world).slice(0, most)
+  const lines = (told: Work[]) => { const work = told.map(o => o.says); return [pawsLine(world), bodyLine(world, steps), placeLine(world, home, told), ...((steps.food ?? 0) >= 2 ? [...food, ...work] : [...work, ...food]), outside].filter(t => t !== undefined) }
+  const main = lines(first ? [first] : [])
+  return (second && main.length < MOST_LINES ? lines([first!, second]) : main).slice(0, MOST_LINES).map(sayable)
 }
