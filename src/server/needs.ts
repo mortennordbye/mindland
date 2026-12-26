@@ -5,7 +5,7 @@
 import { join } from 'node:path'
 import type { Body } from '../shared/body.ts'
 import { DAY, dayOf, HOUR, hourOf } from '../shared/clock.ts'
-import { mayReachHim } from '../shared/grow.ts'
+import { grows, mayReachHim } from '../shared/grow.ts'
 import type { Heap } from '../shared/made.ts'
 import { eases, EDGES, episodeEvent, FEELS, foodFor, isDull, lessonSays, MOST_NEEDS, NEED_KEYS, needLines, needStep, PULSE, pulseOf, SAID_BY, strays, tomorrowSays, worstFirst, type Episode, type NeedKey, type NeedNow, type NeedStep, type Worst } from '../shared/need.ts'
 import { stuff } from '../shared/craft.ts'
@@ -64,6 +64,8 @@ export type NeedIs = NeedNow & { guess?: true }
 export const NIGHT_SAYS = { still: 'It was not over when you fell asleep.', slept: 'You were … when you fell asleep.' } as const
 
 const words = (t: string) => t.split(/\s+/).length
+/** With "sense" that he is hungry stands in present.ts, in each thought. Here is only how it feels: "Your belly is hollow." */
+const plainly = (line: string) => (grows('sense') ? line.replace(/^You are (hungry|thirsty|tired|cold|dirty)(\.|, and) (your|it|you)/i, (_, __, ___, w: string) => w[0]!.toUpperCase() + w.slice(1)) : line)
 const sleeps = (s: State, now: number) => s.activity.kind === 'sleep' && s.activity.until > now
 const gifted = (s: State, key: NeedKey) => s.news.some(n => n === GIFTS[key] || n === GIFTS.all || n === WARMTH)
 /** Since when he is so dirty: his fur knows it. undefined: a time without him lies in between. */
@@ -96,6 +98,8 @@ export class NeedKeeper {
   /** Nothing hurts any more, and he has not been told yet: then the full plan stands before him in this thought. */
   get relieved(): boolean { return !!this.#f.silent && !this.quiet }
   get episodes(): readonly Episode[] { return this.#f.past }
+  /** His heaps with food as he last saw them, for present.ts. undefined: nobody wrote it down yet. */
+  get stores(): readonly Heap[] | undefined { return this.#f.stores }
   /** May this plan or wish come now? When it hurts, only one that is about a need that hurts. */
   stays(text: string): boolean { return !this.quiet || this.all.some(o => o.step >= 3 && aboutNeed(text, o.key)) }
 
@@ -236,7 +240,8 @@ export class NeedKeeper {
         continue
       }
       if (o.step === 1 ? quiet || is.mute || f.heard?.[o.key]?.[1] !== undefined : (is.hush ?? 0) > now || relief?.key === o.key || (had && this.#last && !this.#last.has(o.key))) continue
-      const line = needLines([o.guess ? { ...o, pulse: 2 * o.pulse } : o])[0]! // an even pulse does not say since when
+      if (o.step === 1 && grows('sense')) continue // "You are a little hungry" stands before him in each thought: present.ts
+      const line = plainly(needLines([o.guess ? { ...o, pulse: 2 * o.pulse } : o])[0]!) // an even pulse does not say since when
       if (!had && (left < 1 || (lines.length > 0 && words(line) > left_))) continue
       if (!had) { left--; left_ -= words(line) }
       if (!o.pulse && o.step >= 2) need ??= o
