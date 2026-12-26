@@ -4,7 +4,7 @@ import { Digging } from './digging.ts'
 import { connected, waterNear, type Pt } from '../shared/land.ts'
 import { DAY, HOUR } from '../shared/clock.ts'
 import { FORMS, actOf, bedSides, fill, form, fuelIn, fuelOf, goodness, groupIn, list, meant, missing, namesIn, noneOf, nothing, NOTHING, nothingNew, parse, partsOf, plainOf, share, some, spark, STEADY, stuff, STUFF, stuffIn, takes, toDry, type Action, type FormName, type Have, type Mix, type Side, type Skill } from '../shared/craft.ts'
-import { vesselOf, cook, CROPS, design, distanceTo, done, exposure, FOOD, hash, homeAt, homesOf, inPot, MOST_BUILT, outOf, partOf, placeFor, placesOf, siteFor, treeNear, walkable, type Batch, type Built, type Crop, type Food, type Goods, type Heap, type Home } from '../shared/made.ts'
+import { vesselOf, cook, CROPS, design, distanceTo, done, exposure, FOOD, hash, homeAt, homesOf, inPot, outOf, partOf, placeFor, placesOf, ROOM, roomNear, siteFor, treeNear, walkable, type Batch, type Built, type Crop, type Food, type Goods, type Heap, type Home } from '../shared/made.ts'
 import { amountAt, grubsNear, inSeason, MATERIALS, sourcesNear, take as takeFrom, type Material } from '../shared/nature.ts'
 import { isLandmark, namePlace, knownPlaces, knownSource, KNOWS, placeCalled } from '../shared/seen.ts'
 import { emptyTrap, isTrap, trapNear } from './belly.ts'
@@ -45,7 +45,6 @@ import { Stores } from './stores.ts'
 const KNOWN = 40 // metres: so far away he still knows where a thing of his stands
 export const REACH = 1.5, BESIDE = 3, SAME_HOUSE = 150 // metres: what his paws reach, what counts as lying beside him, and how far away his begun house is still the one that he means
 export const PAWS = 6, IN_BASKET = 9 // kilos that he can carry
-const MOST_FIRES = 6
 const TRAP_EACH = 9, TRAP_TORN = 0.9, TRAPS_APART = 2 // hours between two looks at a trap, the wear at which the fish swim through it, and metres between two traps
 const MOST_LAID = 200
 /** His answer says already that he has it. */
@@ -60,6 +59,7 @@ const NO_FIRE = 'There is no fire here that burns.', FAR_FIRE = 9 // metres: fro
 const SO_LITTLE = 'Something in it begins to change, but it is too little. Nothing comes of so little.'
 const STRETCH = 2 // hours of work before he looks up again
 const DULLS = 0.02 // what one hour of the form takes from a tool that helps with it. A sharp stone in the bare paw loses twice as much
+const TOLD = { homes: 2, fires: 3 } // so many of them near him are in what he is told, so that it does not grow with his village
 export type Try = { action: string; things: string[]; on?: string; where?: string; idea?: string }
 const OPEN_SIDE = ' One side is open. You go in and out there.'
 const PAST: Record<Action, string> = { tie: 'tied', stack: 'stacked', lean: 'leaned together', hit: 'hit', cut: 'cut', dig: 'dug', weave: 'woven', spread: 'spread out', press: 'pressed', rub: 'rubbed', burn: 'put to the fire', hang: 'hung up', dry: 'dried', cook: 'cooked', plant: 'put into the earth', throw: 'thrown', float: 'laid on the water', roll: 'rolled', blow: 'blown into' }
@@ -1168,8 +1168,8 @@ export class Trying {
       s.built = s.built.map(o => (o === old ? { ...o, mix, left: o.left + more, work: o.work + more, wear: o.wear * 0.7 } : o))
       return this.#stretch(s.built.find(o => o.id === old!.id)!, act)
     }
-    if (s.built.filter(b => Math.hypot(b.x - s.x, b.z - s.z) < 40).length >= MOST_BUILT) return 'There is no room for one more thing here.'
-    if (s.built.length >= 4 * MOST_BUILT) return 'You have made so many things in this land that you would lose sight of one more.'
+    if (!roomNear(s)) return 'There is no room for one more thing here.'
+    if (s.built.length >= ROOM.land) return 'You have made so many things in this land that you would lose sight of one more.'
     if (share(f, mix) < 0.15 && !bare) { const [k] = Object.entries(f.roles).find(([k, r]) => !r.may && (mix[k]?.has ?? 0) / r.need < 0.15)!; return this.#fail(act, `It is so little that nothing can be seen of it. You take it up again. ${missing(0)}: ${takes(what, k)}.`, {}, 0.1) }
     const id = `b${++s.made}`, name = what === 'figure' ? ownName(idea) || `heap of ${plainOf(Object.keys(have)[0] ?? 'stick')}` : what === 'latrine' && idea && !namesIn(idea).some(o => o.what === 'latrine') ? 'hole' : what === 'bed of leaves' ? `${/\b(rug|carpet)\b/i.test(idea) ? 'rug' : act === 'weave' && fibrous(mix.soft!.of) ? 'mat' : 'bed'} of ${plainOf(mix.soft!.of)}` : what
     const made: Built = { id, what, name, x: s.x, z: s.z, turn: s.heading, craft: Math.min(1, 0.15 + 0.7 * this.#skill(f.skill) + (this.have()['stone axe'] ? 0.12 : 0)), at: now, mix, work: f.hours, left: f.hours, wear: 0, ...(what === 'sign' && { words: idea.replace(/^.*?sign\W*(that says|with|:)?\W*/i, '').slice(0, 60) }) }
@@ -1378,7 +1378,7 @@ export class Trying {
     if (t.own) { this.own.born(t.own); const is = s.built.find(p => p.id === t.own!.id); if (is && is.left <= 0) b.grown?.ties?.made(s, is, this.#now) }
     if (t.fire) {
       const now = this.#now, f = s.fires.find(o => o.id === t.fire!.id), until = Math.min(now + MOST_WOOD * HOUR, Math.max(now, f?.until ?? 0) + t.fire.hours * HOUR), coal = Math.min(COAL.most, (f?.coal ?? 0) + (t.fire.hours > COAL.from ? COAL.each : 0))
-      s.fires = f ? s.fires.map(o => (o === f ? { ...o, until, coal } : o)) : [...s.fires, { id: `f${++s.made}`, x: t.fire.x, z: t.fire.z, until, coal }].filter((o, _, all) => all.length <= MOST_FIRES || o.until > now || all.filter(p => p.until > o.until).length < MOST_FIRES) // cold ash goes, never a fire that burns
+      s.fires = f ? s.fires.map(o => (o === f ? { ...o, until, coal } : o)) : [...s.fires, { id: `f${++s.made}`, x: t.fire.x, z: t.fire.z, until, coal }].filter((o, _, all) => all.length <= ROOM.fires || o.until > now || all.filter(p => p.until > o.until).length < ROOM.fires) // cold ash goes, never a fire that burns
       this.#danger(t.fire)
     }
     if (t.dish) {
@@ -1473,7 +1473,7 @@ export class Trying {
     if (now - last < NOTICES || s.activity.kind === 'sleep' || !isLight(now, s) || stepOf(s) !== 'well' || s.body.fear >= 25 || this.weak || this.#b.heavy()) return
     const have = this.have()
     if (Object.values(have).reduce((a, n) => a + n, 0) < 2) return
-    const shelter = this.#home('shelter'), house = this.#home('house'), whole = (what: FormName, side?: Side) => !!house && partOf(house, what, side)?.left === 0, e = exposure(s.built, s.x, s.z), room = s.built.filter(b => Math.hypot(b.x - s.x, b.z - s.z) < 40).length < MOST_BUILT
+    const shelter = this.#home('shelter'), house = this.#home('house'), whole = (what: FormName, side?: Side) => !!house && partOf(house, what, side)?.left === 0, e = exposure(s.built, s.x, s.z), room = roomNear(s)
     const fine = Object.keys(have).filter(k => (stuff(k).tinder ?? 0) >= 0.5 && !stuff(k).long).flatMap(k => this.#batches(k).map(b => b.wet))
     const all = could(have, {
       frame: !!shelter && done(partOf(shelter, 'frame') ?? { work: 1, left: 1 } as Built) >= 0.5, cover: s.built.some(b => b.what === 'cover'), posts: house?.parts.filter(p => p.what === 'post' && p.left <= 0).length ?? 0, beams: whole('beams'), roof: whole('roof', 'left') && whole('roof', 'right'), front: whole('wall', 'front'),
@@ -1496,8 +1496,11 @@ export class Trying {
     for (const h of this.heaps().slice(0, 4)) { const inn = h.in && s.built.find(b => b.id === h.in); if (inn && isTrap(inn)) this.#inTrap = inn.id; out.push(inn ? this.stores.tells(inn, h) : vesselOf(h) ? this.stores.tellsOf(h, where(h.x, h.z)) : this.#lying(h, where(h.x, h.z), goods(h.has))) }
     const cold = s.fires.filter(f => this.#near(f) < 9 && now - f.until >= 3 * HOUR).sort((a, b) => this.#near(a) - this.#near(b))
     if (cold.length > 1) out.push(`There is cold ash (${where(cold[0]!.x, cold[0]!.z)}), and in more places round it.`)
-    for (const f of s.fires) if (this.#near(f) < 9 && !(cold.length > 1 && cold.includes(f))) out.push(f.until > now ? `The fire burns (${where(f.x, f.z)})${f.until - now < HOUR ? ', but it is low' : ''}.` : now - f.until < 3 * HOUR ? `The fire is out (${where(f.x, f.z)}). The ash is still warm.` : `There is cold ash (${where(f.x, f.z)}).`)
-    for (const h of homesOf(s.built)) if (this.#near(h) < 9) {
+    const fires = s.fires.filter(f => this.#near(f) < 9 && !(cold.length > 1 && cold.includes(f))), close = new Set([...fires].sort((a, b) => Number(a.until <= now) - Number(b.until <= now) || this.#near(a) - this.#near(b)).slice(0, TOLD.fires))
+    for (const f of fires) if (close.has(f)) out.push(f.until > now ? `The fire burns (${where(f.x, f.z)})${f.until - now < HOUR ? ', but it is low' : ''}.` : now - f.until < 3 * HOUR ? `The fire is out (${where(f.x, f.z)}). The ash is still warm.` : `There is cold ash (${where(f.x, f.z)}).`)
+    // In a village only two homes are told part by part: the nearest one, and then one where work is open before one that is whole.
+    const homes = homesOf(s.built).filter(h => this.#near(h) < 9), next = Math.min(...homes.map(h => this.#near(h))), open = (h: Home) => (this.#near(h) === next ? -1 : Number(h.parts.every(p => p.left <= 0))), first = new Set([...homes].sort((a, b) => open(a) - open(b) || this.#near(a) - this.#near(b)).slice(0, TOLD.homes))
+    for (const h of homes) if (first.has(h)) {
       const say = (p: Built) => `${called(p)} of ${list([...new Set(Object.values(p.mix).filter(m => m.n).map(m => m.of))]) || 'nothing'}${p.left > 0 ? `, ${farOf(p)}` : p.wear > 0.5 ? ', with large holes' : p.wear > 0.2 ? ', worn by the weather' : ''}`
       const posts = h.parts.filter(p => p.what === 'post' && p.left <= 0), rest = h.parts.filter(p => !posts.includes(p))
       out.push(`${h.kind === 'shelter' ? 'Your shelter' : 'What you build'} (${where(h.x, h.z)}): ${[posts.length && `${posts.length} ${posts.length > 1 ? 'posts' : 'post'} at the ${posts.length > 1 ? 'corners' : 'corner'}`, ...rest.map(say)].filter(Boolean).join('; ')}.`)

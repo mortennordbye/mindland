@@ -110,7 +110,7 @@ class Her {
       mine.onBeforeCompile = function (s, r) { was.call(this, s, r); s.uniforms.uOld = age!; s.uniforms.uSoak = soaked!; s.uniforms.uFire = fire; s.fragmentShader = calmer(s.fragmentShader) }
       mine.customProgramCacheKey = () => 'her fur'
     }
-    this.dark.root.add(this.dark.trod.mesh)
+    this.dark.root.add(this.dark.trod.root)
     this.#parts = body.skin.skeleton.bones.flatMap(b => (WIDE[b.name] ? [[b, WIDE[b.name]!] as [THREE.Object3D, number]] : []))
     this.root.add(body.root)
   }

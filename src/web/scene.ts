@@ -295,6 +295,8 @@ export class Scene {
     if (this.#paws) this.#paws.visible = false
     const worn = this.#clothes.update(s, dt, !this.#asHim), n = this.next?.other
     if (n) this.#other ??= this.#add(new OtherOne(this.#garden.made.materials, () => this.another()))
+    const dots = (camera.projectionMatrix.elements[5]! * this.#r.domElement.height) / 2, seen = this.#garden.made.view
+    seen.sharp = all && Number.isFinite(seen.sharp) ? Math.max(dots, seen.sharp) : dots; seen.all = all // a small picture between two others does not change the forms
     this.#garden.made.update(this.#other?.among(n, worn, now, camera, this.#phone) ?? worn, now, t, this.#night, camera.position, this.raccoon.root, this.raccoon.paw, this.raccoon.raised, this.raccoon.between, !this.#asHim)
     this.raccoon.span = this.#garden.made.span
     this.#work.update(this.raccoon.job, this.raccoon.palms); if (this.#asHim) this.#work.root.visible = false

@@ -11,7 +11,7 @@ import { DRIED, frond, FROND, goodsKey, heap, LEAF, piece, REED, STRAW, tieColou
 import { kindSkin } from './newkind.ts'
 import { Hearth, inPaw } from './hearth.ts'
 import { covers, dryOf, housePart, inColour, madeOf, shelterPart, tieOf } from './home.ts'
-import { BARK, DARK, LIGHT, lying, ONE, Parts, turned, UP, type Kind, type Made as Shapes, type V3 } from './parts.ts'
+import { BARK, DARK, joined, LIGHT, lying, ONE, Parts, small, turned, UP, type Fine, type Kind, type Made as Shapes, type V3 } from './parts.ts'
 import { Floors, patches, Trod, type Round } from './trod.ts'
 import { ownThing } from './own.ts'
 import { damp } from './ground.ts'
@@ -53,11 +53,11 @@ function chips(o: Parts, D: { w: number; d: number }, n: number) {
 }
 /** A mat on the ground: strands side by side, and lines across them that go over and under. The part of it that is done lies there, from one end to the other. */
 function mat(o: Parts, of: string, w: number, d: number, worn: number) {
-  const tone = (of === 'reed' ? REED : STRAW).map(c => new THREE.Color(c)), PARTS = 14, EACH = 9, all = PARTS * EACH, step = w / all, LINES = 5
+  const tone = (of === 'reed' ? REED : STRAW).map(c => new THREE.Color(c)), PARTS = 14, EACH = o.fine ? 3 : 9, all = PARTS * EACH, step = w / all, LINES = o.fine ? 0 : 5
   o.still(() => { for (let k = 0; k < PARTS; k++) {
     const v: number[] = [], c: number[] = [], tri = (a: V3, b: V3, e: V3, C: THREE.Color, m: number[]) => { v.push(...a, ...b, ...e); for (const q of m) c.push(C.r * q, C.g * q, C.b * q) }
     for (let j = 0; j < EACH; j++) {
-      const i = k * EACH + j, x = (i + 0.5) * step - w / 2, r = step * 0.62, C = tone[(i * 7) % tone.length]!, m = 0.95 + 0.5 * o.rnd(), from = -d / 2 - 0.035 * o.rnd(), to = d / 2 + 0.035 * o.rnd(), lean = o.rr(-0.006, 0.006), N = 2
+      const i = k * EACH + j, x = (i + 0.5) * step - w / 2, r = step * 0.62, C = tone[(i * 7) % tone.length]!, m = 0.95 + 0.5 * o.rnd(), from = -d / 2 - 0.035 * o.rnd(), to = d / 2 + 0.035 * o.rnd(), lean = o.rr(-0.006, 0.006), N = o.fine ? 1 : 2
       if ((i * 0.618034) % 1 < worn * 0.45) continue // it broke and is gone
       for (let q = 0; q < N; q++) { // each one has a round back
         const at = (t: number, s: number): V3 => [x + s * r + lean * t, s ? 0.008 : 0.021, from + (to - from) * t], a = q / N, b = (q + 1) / N
@@ -153,7 +153,7 @@ function model(o: Parts, b: Built, rows: Row[] = [], house = false) {
       for (let k = 0; k < 3; k++) {
         const wet = Math.round((rows[k]?.wet ?? 0) * 3) / 3, col = new THREE.Color(0x6a4630).lerp(new THREE.Color(0x24160d), wet * 0.6)
         o.still(() => { for (let i = 0; i < 6; i++) { // one long mound of loose earth, in pieces that meet
-          const x0 = -0.7 + i * 0.28, z0 = (k - 1) * 0.38, g = new THREE.PlaneGeometry(0.281, 0.4, 5, 8).rotateX(-H), a = g.attributes.position!, uv = g.attributes.uv!, own: V3[] = []
+          const x0 = -0.7 + i * 0.28, z0 = (k - 1) * 0.38, g = new THREE.PlaneGeometry(0.281, 0.4, [5, 2, 1][o.fine], [8, 6, 4][o.fine]).rotateX(-H), a = g.attributes.position!, uv = g.attributes.uv!, own: V3[] = []
           for (let j = 0; j < a.count; j++) {
             const x = a.getX(j) + x0, z = a.getZ(j) + z0, end = Math.max(0, 1 - Math.max(0, (Math.abs(x) - 0.66) / 0.18) ** 2), clod = 0.5 + 0.5 * Math.sin(x * 43 + 3 * Math.sin(z * 31) + k) * Math.sin(z * 47 + 2.4 * Math.sin(x * 29 + k * 2)), h = end * ((0.022 + 0.082 * Math.cos(Math.min(1, Math.abs(z - z0 + 0.012 * Math.sin(x * 11 + k)) / 0.2) * H) ** 1.5) * Math.min(1, Math.max(0, (0.62 - Math.abs(z)) / 0.08)) + 0.03 * (clod - 0.45))
             a.setXYZ(j, x, low(x, z) - 0.008 + h, z); uv.setXY(j, x * 1.6, z * 1.6); own.push([1, 1, 1].map(q => q * (0.5 + 4.6 * Math.max(0, h)) * (0.66 + 0.55 * clod)) as V3)
@@ -263,9 +263,27 @@ type Flower = (name: string) => { g: THREE.BufferGeometry; m: THREE.Material }[]
 type One = { id: string; key: string; make: (all: Parts) => void; front?: boolean }
 /** One that stands by itself in the land, and where. */
 type Loose = One & { x: number; z: number }
-/** Metres to each side of a square of loose things. When one of them is new, only its square goes to the graphics card again, and a square that is not in view is not drawn. */
-const SQUARE = 16
-type Set = { key: string; all: THREE.Group; front: THREE.Group; home?: Home }
+/** Metres to each side of a square of loose things. When one of them is new, only its square goes to the graphics card again, and a square that is not in view is not drawn. FIELD: a larger one, in which all things of one fineness are one shape. */
+const SQUARE = 16, FIELD = [0, 24, 48]
+/** Things that come and go together: a home, or a square of the land. more: a word that changes all of them. wide: metres from its middle to its edge. least: smaller things, which are gone sooner. */
+type Group = { id: string; list: One[]; more: string; key: string; x: number; z: number; wide: number; least?: true; always?: true }
+/** How a group is drawn now, and the shapes of its single things at this fineness. */
+type Shown = { fine: Fine | 3; key: string; ones: Map<string, { key: string; parts: Shapes }>; field: string }
+type Meshes = { all: THREE.Group; front: THREE.Group }
+/**
+ * From so many metres away a thing is drawn with fewer corners (1) and then only as a form (2), and it is gone behind the haze (3). The numbers are for a picture that is 1 high for each metre of a thing at 1 metre: sharp / far, so a large screen and a long lens see all of it from further away.
+ * At 1 a string is about one and a half dots wide, and at 2 a stick is.
+ */
+const FEWER = 93, FORMS = 37, LEAST = [14, 40] as const, BACK = 1.12 // and it goes back a little nearer, so that it does not change with each step
+/** Milliseconds of a frame for things that get another form because the camera came nearer. When all is new, for example at the start, there is more. */
+const SPARE = 3, HURRY = 24
+/** Beyond this the haze has all of it. */
+const GONE = 300
+const SIGNS = 20 // so many have room in the picture with the words
+export function fineAt(far: number, sharp: number, was: Fine | 3 | undefined, end: number): Fine | 3 {
+  const one = Math.max(LEAST[0], sharp / FEWER), two = Math.max(LEAST[1], sharp / FORMS), at = (k: number) => (far > end * k ? 3 : far > two * k ? 2 : far > one * k ? 1 : 0), is = at(1)
+  return was !== undefined && is < was ? (Math.max(is, Math.min(was, at(1 / BACK))) as Fine | 3) : is
+}
 /** How much of a part is done now, with the work that he does at this moment. */
 export const doneNow = (b: Built, a: State['activity'], now: number) => (b.what === 'roof' && b.left === b.work && !b.mix.cover ? 0.07 /* only its wood lies there */ : a.kind === 'work' && a.id === b.id && b.work ? 1 - Math.max(0, b.left - (Math.max(0, Math.min(now, a.until) - a.start) / HOUR) * a.rate) / b.work : done(b))
 
@@ -276,7 +294,7 @@ export class Made {
   root = new THREE.Group()
   hearth: Hearth
   #m: Record<Kind, THREE.Material>
-  #sets = new Map<string, Set>()
+  #sets = new Map<string, Meshes>()
   #carried = new THREE.Group()
   #trod = new Trod()
   #floors = new Floors([])
@@ -316,12 +334,12 @@ export class Made {
     this.#m = { wood: woodSkin(), stone: stoneSkin(), plain: plainSkin(), glow: new THREE.MeshBasicMaterial(), kind: kindSkin(false), clear: kindSkin(true) }
     this.#flower = flower
     this.hearth = new Hearth(this.#m)
-    this.root.add(this.#trod.mesh, this.#carried, this.#load.on, this.#light, this.hearth.root)
+    this.root.add(this.#trod.root, this.#carried, this.#load.on, this.#light, this.hearth.root)
 
     const o = new Parts(8); o.plain(new THREE.CylinderGeometry(0.003, 0.003, 1, 4).translate(0, -0.5, 0), 0xb59a6c); o.plain(new THREE.SphereGeometry(1, 8, 6).scale(0.034, 0.12, 0.012).translate(0, -1.05, 0), 0x8d9297)
-    this.#tubes = new THREE.InstancedMesh(o.merged('plain')!, this.#m.plain, 30 * TUBES)
-    this.#flowers = (['flower_ursinia', 'periwinkle_plant'] as const).map(n => { const f = flower(n)[0]!, a = new THREE.InstancedMesh(f.g, f.m, 30 * 4); a.castShadow = true; return a })
-    const leaf = new Parts(12); frond(leaf, 1, FROND); this.#ferns = new THREE.InstancedMesh(leaf.merged('plain')!, this.#m.plain, 640); this.#ferns.castShadow = true; this.#ferns.setColorAt(0, new THREE.Color(1, 1, 1))
+    this.#tubes = new THREE.InstancedMesh(o.merged('plain')!, this.#m.plain, TUBES)
+    this.#flowers = (['flower_ursinia', 'periwinkle_plant'] as const).map(n => { const f = flower(n)[0]!, a = new THREE.InstancedMesh(f.g, f.m, 4); a.castShadow = true; return a })
+    const leaf = new Parts(12); frond(leaf, 1, FROND); this.#ferns = new THREE.InstancedMesh(leaf.merged('plain')!, this.#m.plain, 150); this.#ferns.castShadow = true; this.#ferns.setColorAt(0, new THREE.Color(1, 1, 1))
     for (const a of [this.#tubes, ...this.#flowers, this.#ferns]) { a.count = 0; a.visible = false; a.frustumCulled = false; a.receiveShadow = true; a.layers.set(NO_MIRROR); this.root.add(a) }
     const dot = document.createElement('canvas'), x = dot.getContext('2d')!
     dot.width = dot.height = 64
@@ -353,41 +371,70 @@ export class Made {
   /** A bed of leaves or a mat has no legs: it follows the ground. */
   #lies(b: Built) { const y = standing(this.#built, b.x, b.z); return (x: number, z: number) => standing(this.#built, x, z) - y }
 
-  /** Many things in one group. Only a thing that looks new is made again, so a large home does not stop the picture when one thing changes. front: it goes away when he is in his house. */
-  #many(id: string, list: One[], more: string, home?: Home) {
-    const had = this.#ones.get(id), has = new Map<string, { key: string; parts: Shapes }>()
-    if (!this.#set(id, list.map(o => o.key).join('|') + more, (all, front) => {
-      for (const o of list) {
-        const key = o.key + more, was = had?.get(o.id)
-        let parts = was?.key === key ? was.parts : undefined
-        if (!parts) { const one = new Parts(1); o.make(one); parts = one.all() }
-        has.set(o.id, { key, parts }); (o.front ? front : all).add(parts)
-      }
-    }, home)) return
-    this.#ones.set(id, has)
-    // The graphics card has the group now, and the single things are kept here. So the group itself is not kept twice.
-    const { all, front } = this.#sets.get(id)!
-    for (const m of [...all.children, ...front.children]) for (const a of Object.values((m as THREE.Mesh).geometry.attributes)) (a as THREE.BufferAttribute).onUpload(function (this: THREE.BufferAttribute) { this.array = new Float32Array(0) })
-  }
-  #ones = new Map<string, Map<string, { key: string; parts: Shapes }>>()
-  /** Loose things, in a group for each square of land. ids: gets the names of the groups that are there now. */
-  #squares(name: string, list: Loose[], more: string, ids: { add(id: string): unknown }) {
+  #groups = new Map<string, Group>()
+  #shown = new Map<string, Shown>()
+  #next = new Map<string, Shown>() // the form that a group gets, thing after thing
+  #eye = { x: Infinity, z: 0, sharp: 0, busy: true, hurry: true }
+  #group(to: Map<string, Group>, g: Omit<Group, 'key'>) { to.set(g.id, { ...g, key: g.list.map(o => o.key).join('|') + g.more }) }
+  /** Loose things, in a group for each square of land. */
+  #squares(name: string, list: Loose[], more: string, to: Map<string, Group>, least?: true) {
     const by = new Map<string, Loose[]>()
     for (const o of list) { const id = `${name} ${Math.floor(o.x / SQUARE)},${Math.floor(o.z / SQUARE)}`, l = by.get(id); if (l) l.push(o); else by.set(id, [o]) }
-    for (const [id, l] of by) { ids.add(id); this.#many(id, l, more) }
+    for (const [id, l] of by) { const [i, j] = id.slice(name.length + 1).split(',').map(Number) as [number, number]; this.#group(to, { id, list: l, more, x: (i + 0.5) * SQUARE, z: (j + 0.5) * SQUARE, wide: SQUARE / 2, ...(least && { least }) }) }
   }
-
-  /** One group of meshes, made again when its key is new. */
-  #set(id: string, key: string, make: (all: Parts, front: Parts) => void, home?: Home) {
-    const was = this.#sets.get(id)
-    if (was?.key === key) return false
+  /** The shapes of a group at this fineness. Only a thing that looks new is made again, so a large home does not stop the picture when one thing changes. until: when the time is over it goes on in the next frame, and gives nothing back. */
+  #shapes(g: Group, fine: Fine, until: number): Shown | undefined {
+    const was = this.#shown.get(g.id), had = was?.fine === fine ? was : this.#next.get(g.id)?.fine === fine ? this.#next.get(g.id) : undefined, is: Shown = { fine, key: g.key, ones: new Map(), field: fine ? `field ${fine} ${Math.floor(g.x / FIELD[fine]!)},${Math.floor(g.z / FIELD[fine]!)}` : '' }
+    let late = false
+    for (const o of g.list) {
+      const key = o.key + g.more, old = had?.ones.get(o.id)
+      let parts = old?.key === key ? old.parts : undefined
+      if (!parts) { if (late ||= performance.now() > until) continue; const one = new Parts(1, fine); o.make(one); parts = one.all(); for (const [k, s] of parts) small(k, s) }
+      is.ones.set(o.id, { key, parts })
+    }
+    if (late) { this.#next.set(g.id, is); return }
+    this.#next.delete(g.id); this.#shown.set(g.id, is)
+    return is
+  }
+  /** Puts these on the graphics card, one mesh for each material. front: goes away when he is in his house. */
+  #put(id: string, groups: Group[]) {
+    const all = new Map<Kind, THREE.BufferGeometry[]>(), front: typeof all = new Map(), was = this.#sets.get(id)
+    for (const g of groups) { const s = this.#shown.get(g.id)!; for (const o of g.list) for (const [k, p] of s.ones.get(o.id)!.parts) { const to = o.front && s.fine === 0 ? front : all, l = to.get(k); if (l) l.push(p); else to.set(k, [p]) } }
     if (was) this.#drop(was)
-    const s: Set = { key, all: new THREE.Group(), front: new THREE.Group(), ...(home && { home }) }, all = new Parts(1), front = new Parts(1)
-    make(all, front); all.into(s.all, this.#m); front.into(s.front, this.#m)
-    this.root.add(s.all, s.front); this.#sets.set(id, s); this.changed++
-    return true
+    this.#sets.delete(id); this.changed++
+    if (!all.size && !front.size) return
+    const s: Meshes = { all: new THREE.Group(), front: new THREE.Group() }
+    for (const [to, from] of [[s.all, all], [s.front, front]] as const) for (const [k, l] of from) { const m = new THREE.Mesh(joined(l), this.#m[k]); m.castShadow = k !== 'glow'; m.receiveShadow = true; to.add(m) }
+    this.root.add(s.all, s.front); this.#sets.set(id, s)
   }
-  #drop(s: Set) { for (const g of [s.all, s.front]) { g.removeFromParent(); g.traverse(o => { if (o instanceof THREE.Mesh) o.geometry.dispose() }) } }
+  #drop(s: Meshes) { for (const g of [s.all, s.front]) { g.removeFromParent(); g.traverse(o => { if (o instanceof THREE.Mesh) o.geometry.dispose() }) } }
+  /** How many dots a thing of one metre is high at one metre from the camera, and if this picture must be right at once. Without it all is drawn as from near. */
+  view = { sharp: Infinity, all: false }
+  /** Gives each group the form that it has from here. A group that is new itself is new at once, and one that only comes nearer waits until its shapes are ready. */
+  #forms(eye: THREE.Vector3) {
+    const e = this.#eye, { sharp, all } = this.view, moved = Math.hypot(eye.x - e.x, eye.z - e.z)
+    if (!e.busy && moved < 0.5 && (sharp === e.sharp || Math.abs(sharp / e.sharp - 1) < 0.02)) return
+    const hurry = moved > 30 || (e.hurry && e.busy), until = all ? Infinity : performance.now() + (hurry ? HURRY : SPARE), fields = new Set<string>()
+    const near = [...this.#groups.values()].map(g => ({ g, far: Math.max(0, Math.hypot(g.x - eye.x, g.z - eye.z) - g.wide) })).sort((a, b) => a.far - b.far)
+    let busy = false, other = false
+    for (const [id, was] of this.#shown) if (!this.#groups.has(id)) { this.#shown.delete(id); this.#next.delete(id); if (was.field) fields.add(was.field); else this.#put(id, []) }
+    for (const { g, far } of near) {
+      const was = this.#shown.get(g.id), fine = g.always || g.id === this.#in ? 0 : fineAt(far, sharp, was?.fine, g.least ? Math.min(GONE, sharp / 8) : GONE)
+      if (was?.fine === fine && was.key === g.key) continue
+      if (fine === 3) this.#shown.set(g.id, { fine, key: g.key, ones: new Map(), field: '' })
+      // What he did just now is there in the same frame, in the form that it has. A better form can wait.
+      else if (was && was.fine < 3 && was.key !== g.key) { this.#shapes(g, was.fine as Fine, Infinity); if (was.fine !== fine) busy = true }
+      else if (!this.#shapes(g, fine, (!was || was.fine === 3) && far < 25 ? Infinity : until)) { busy = true; continue }
+      const is = this.#shown.get(g.id)!
+      other ||= was?.fine !== is.fine
+      for (const s of [was, is]) if (s?.field) fields.add(s.field)
+      if (is.fine === 0) this.#put(g.id, [g]); else if (was?.fine === 0) this.#put(g.id, [])
+    }
+    for (const id of fields) this.#put(id, near.flatMap(({ g }) => (this.#shown.get(g.id)?.field === id ? [g] : [])))
+    this.#eye = { x: eye.x, z: eye.z, sharp, busy, hurry }
+    this.#nearest(eye, other)
+  }
+  #in = '' // the home whose front is away
   /** He changed the ground: what stands or lies on it is looked at again. */
   again() { this.#last.built = null; this.#trod.again(); this.#sunk = true }
   #look(b: Built, far: number) { return `${b.id}${b.side ?? ''}${lifted(b)},${b.x.toFixed(2)},${b.z.toFixed(2)},${b.turn.toFixed(2)},${b.what === 'frame' ? `${frameParts(b, far)}/${leaning(b)}` : Math.ceil(far * 14)},${Math.round(b.wear * 5)},${Object.values(b.mix).map(m => m.of + Math.round((9 * m.has) / m.need) + (m.parts && b.what === 'own' ? b.how + JSON.stringify(m.parts) : '')).join('.')},${b.words ?? ''}${Object.values(b.mix).some(m => m.of === 'fern') ? `,dry${dryOf(b, this.#now)}` : ''}` }
@@ -395,20 +442,18 @@ export class Made {
   /** Makes what looks different now. */
   #make(s: State, now: number) {
     this.#now = now
-    const a = s.activity, up = s.built.filter(b => !b.held), things = up.filter(b => !b.site), homes = homesOf(up), far = (b: Built) => doneNow(b, a, now), ids = new Set<string>()
+    const a = s.activity, up = s.built.filter(b => !b.held), things = up.filter(b => !b.site), homes = homesOf(up), far = (b: Built) => doneNow(b, a, now), groups = (this.#groups = new Map<string, Group>())
     this.#built = up
     for (const h of homes) {
       const id = `home ${h.id}`, base = this.#homeBase(h)
-      ids.add(id)
-      this.#many(id, h.parts.map(p => ({ id: p.id, key: this.#look(p, far(p)), front: h.kind === 'house' && (p.what === 'door' || (p.what === 'wall' && p.side === 'front')), make: o => { o.begin(p, base, p.what === 'frame' ? (frameParts(p, far(p)) - 0.5) / (FRAME.posts + leaning(p)) : far(p)); if (h.kind === 'house') housePart(o, p, h, dryOf(p, now)); else shelterPart(o, p, h) } })), h.parts.map(p => p.what + (p.side ?? '')).join(), h)
+      this.#group(groups, { id, x: h.x, z: h.z, wide: 2.5, more: h.parts.map(p => p.what + (p.side ?? '')).join(), list: h.parts.map(p => ({ id: p.id, key: this.#look(p, far(p)), front: h.kind === 'house' && (p.what === 'door' || (p.what === 'wall' && p.side === 'front')), make: o => { o.begin(p, base, p.what === 'frame' ? (frameParts(p, far(p)) - 0.5) / (FRAME.posts + leaning(p)) : far(p)); if (h.kind === 'house') housePart(o, p, h, dryOf(p, now)); else shelterPart(o, p, h) } })) })
     }
     const inHouse = (b: Built) => homes.some(h => h.kind === 'house' && within(h, b.x, b.z)), rowsOf = (b: Built) => { const i = things.filter(o => o.what === 'garden bed').indexOf(b); return s.rows.slice(i * 3, i * 3 + 3) }, levels = homes.map(h => done(partOf(h, 'floor') ?? { work: 1, left: 1 } as Built) > 0.5).join()
     // What he works on now changes often, so it is a group of its own.
     const works = a.kind === 'work' ? things.find(b => b.id === a.id) : undefined, one = (b: Built): Loose => ({ id: b.id, x: b.x, z: b.z, key: this.#look(b, far(b)) + (b.what === 'garden bed' ? rowsOf(b).map(r => Math.round((r?.wet ?? 0) * 3)).join('') : ''), make: (all: Parts) => { all.begin(b, this.#base(b), far(b)); if (b.what === 'bed of leaves') all.lies = this.#lies(b); model(all, b, rowsOf(b), inHouse(b)) } })
-    this.#squares('things', things.filter(b => b !== works).map(one), levels, ids)
-    ids.add('work')
+    this.#squares('things', things.filter(b => b !== works).map(one), levels, groups)
     const cuts = works && a.kind === 'work' && (a.act === 'hit' || a.act === 'cut') && !inHouse(works) && Object.values(works.mix).some(m => WOODS.has(m.of ?? '')) ? Math.ceil(far(works) * 6) : 0
-    this.#many('work', works ? [one(works), ...(cuts ? [{ id: 'chips', key: `chips${works.id}${cuts}`, make: (all: Parts) => { all.begin({ id: works.id, craft: 1 }, this.#base(works), 1); all.lies = this.#lies(works); chips(all, design(works.what), cuts * 14) } }] : [])] : [], levels)
+    if (works) this.#group(groups, { id: 'work', x: works.x, z: works.z, wide: 1, always: true, more: levels, list: [one(works), ...(cuts ? [{ id: 'chips', key: `chips${works.id}${cuts}`, make: (all: Parts) => { all.begin({ id: works.id, craft: 1 }, this.#base(works), 1); all.lies = this.#lies(works); chips(all, design(works.what), cuts * 14) } }] : [])] })
     const kept = (h: State['heaps'][number]) => (h.in ? up.find(b => b.id === h.in && (b.what === 'shelf' || b.what === 'cold pit' || b.what === 'storehouse' || hangsOn(b))) : undefined)
     this.#squares('heaps', s.heaps.map(h => ({ id: h.id, x: h.x, z: h.z, key: `${h.id}${h.in ?? ''}${vesselOf(h) ?? ''}${kept(h)?.turn.toFixed(2) ?? ''}${h.x.toFixed(1)},${h.z.toFixed(1)}${lifted(h)},${goodsKey(h.has)}${kept(h) && hangsOn(kept(h)!) ? Object.values(h.has).map(airOf).join() : ''}`, make: all => {
       const b = kept(h)
@@ -420,50 +465,75 @@ export class Made {
       if (b.what === 'storehouse') return stored(all, h.has)
       if (b.what === 'cold pit') return all.at(turned([0, 0.02, 0.42], [0, 0, 0]), () => heap(all, h.has, 0.8))
       Object.entries(h.has).slice(0, 10).forEach(([what, g], i) => { for (let n = 0; n < Math.min(8, g.n); n++) all.at(turned([-0.42 + (i % 5) * 0.21 + (n % 2) * 0.07, [0.13, 0.38][Math.floor(i / 5)]! + (n % 4 > 1 ? 0.05 : 0), -0.06 + (n % 2) * 0.1 + (n > 3 ? 0.05 : 0)], [0, H + n, 0]).scale(new THREE.Vector3(0.55, 0.55, 0.55)), () => piece(all, what, n)) })
-    } })), levels, ids)
-    for (const [id, set] of this.#sets) if (!ids.has(id)) { this.#drop(set); this.#sets.delete(id); this.#ones.delete(id); this.changed++ }
-
-    const key = [...ids].map(id => this.#sets.get(id)!.key).join() + s.fires.map(f => f.id).join()
+    } })), levels, groups, true)
+    this.#eye.busy = true
+    const key = [...groups.values()].map(g => g.key).join() + s.fires.map(f => f.id).join()
     if (key === this.bare.key) { if (this.#sunk) { this.#sunk = false; this.#trod.lay(this.#floors) } return }
-    // What follows the things: ferns, lamps, chimes, signs, flowers, and the roofs for the rain and the snow.
-    let n = 0
-    const tone = new THREE.Color()
-    for (const b of up) {
-      const role = b.what === 'cover' ? 'cover' : b.what === 'bed' || b.what === 'bed of leaves' ? 'soft' : '', h = b.site ? homes.find(h => h.id === b.site) : undefined
-      if (!role || madeOf(b, role) !== 'fern') continue
-      let seed = (hash(b.id) % 2147483646) + 1, i = 0
-      const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, base = this.#base(b).multiply(new THREE.Matrix4().makeTranslation(0, b.what === 'bed' ? 0.27 : 0, 0)), all = b.what === 'cover' ? 150 : 34, show = far(b), dry = dryOf(b, now)
-      covers(b, h, rnd, (p, [tip, turn], size, thin) => {
-        if (n >= 640 || i++ >= all * show || (i * 0.618034) % 1 < b.wear * 0.75) return
-        M.compose(new THREE.Vector3(...p), new THREE.Quaternion().setFromEuler(E.set(tip, 0, 0)).multiply(Q.setFromAxisAngle(UP, turn)), new THREE.Vector3(1, thin, 1).multiplyScalar(size)).premultiply(base)
-        const old = Math.min(1, dry * (0.75 + 0.5 * ((i * 0.382) % 1))), light = 0.8 + 0.4 * ((i * 0.618) % 1); tone.setRGB(light * (1 + (DRIED[0] - 1) * old), light * (1 + (DRIED[1] - 1) * old), light * (1 + (DRIED[2] - 1) * old))
-        if (b.what === 'bed of leaves') { const [x, z] = outOf(b, p[0], p[2]); M.premultiply(new THREE.Matrix4().makeTranslation(0, this.#lies(b)(x, z), 0)) }
-        this.#ferns.setMatrixAt(n, M); this.#ferns.setColorAt(n, tone)
-        n++
-      })
-    }
-    this.#ferns.count = n; this.#ferns.visible = n > 0; this.#ferns.instanceMatrix.needsUpdate = true; if (this.#ferns.instanceColor) this.#ferns.instanceColor.needsUpdate = true
+    // What follows the things: ferns, lamps, chimes, signs, flowers, and the roofs for the rain and the snow. #nearest gives them to what is near.
+    this.#leafy = up.flatMap(b => {
+      const role = b.what === 'cover' ? 'cover' : b.what === 'bed' || b.what === 'bed of leaves' ? 'soft' : ''
+      return role && madeOf(b, role) === 'fern' ? [{ b, h: b.site ? homes.find(h => h.id === b.site) : undefined, show: far(b) }] : []
+    })
     for (const w of this.#swings) { w.mesh.removeFromParent(); w.mesh.traverse(o => { if (o instanceof THREE.Mesh) o.geometry.dispose() }) }
-    if (this.#signs) { this.#signs.removeFromParent(); this.#signs.geometry.dispose(); this.#signs = null }
     const whole = things.filter(b => b.left <= 0)
     this.#lamps = whole.filter(b => b.what === 'lantern').map(b => new THREE.Vector3(...LAMP).applyMatrix4(this.#base(b)))
     this.#swings = whole.filter(b => b.what === 'swing').map(b => { const mesh = this.#swing(b); this.root.add(mesh); return { b, mesh } })
     this.#halo.geometry.dispose(); this.#halo.geometry = new THREE.BufferGeometry().setFromPoints(this.#lamps)
     this.#chimes = whole.filter(b => b.what === 'wind chime')
-    this.#tubes.count = this.#chimes.length * TUBES; this.#tubes.visible = this.#tubes.count > 0
-    const boxes = whole.filter(b => b.what === 'flower box').slice(0, 30)
-    this.#flowers.forEach((a, k) => {
-      a.count = boxes.length * 4; a.visible = a.count > 0
+    this.#tubes = this.#room(this.#tubes, this.#chimes.length * TUBES)
+    const boxes = whole.filter(b => b.what === 'flower box')
+    this.#flowers = this.#flowers.map((a, k) => {
+      a = this.#room(a, boxes.length * 4)
       boxes.forEach((b, i) => { for (let j = 0; j < 4; j++) { const p = new THREE.Vector3(-0.33 + j * 0.21 + k * 0.05, 0.2, k ? 0.07 : -0.06).applyMatrix4(this.#base(b)), s = [2, 1.5][k]! * (0.85 + 0.12 * Math.sin(j * 5 + i)); a.setMatrixAt(i * 4 + j, M.compose(p, Q.setFromAxisAngle(UP, j * 1.9 + k + i), new THREE.Vector3(s, s, s))) } })
       a.instanceMatrix.needsUpdate = true
+      return a
     })
-    this.#write(whole.filter(b => b.what === 'sign'))
-    const roofs = homes.map(h => { const on = (p?: Built) => (p ? Math.max(0, Math.min(1, far(p) * 1.15 - 0.15 - p.wear * 0.5)) : 0); return h.kind === 'house' ? { h, y: level(h), l: on(partOf(h, 'roof', 'left')), r: on(partOf(h, 'roof', 'right')), low: 0 } : { h, y: ground(h.x, h.z), l: on(partOf(h, 'cover')), r: on(partOf(h, 'cover')), low: 1 } }).filter(r => r.l + r.r > 0).slice(0, 4)
-    for (let i = 0; i < 4; i++) { const r = roofs[i]; air.roofs.value[i]!.set(r?.h.x ?? 0, r?.h.z ?? 0, Math.cos(r?.h.turn ?? 0), Math.sin(r?.h.turn ?? 0)); air.caps.value[i]!.set(r?.y ?? -99, r?.l ?? 0, r?.r ?? 0, r?.low ?? 0) }
-    const small = things.filter(b => !['swing', 'bridge', 'fish trap', 'line', 'cold pit'].includes(b.what)), all = patches(homes, small.filter(b => !inHouse(b)), s.fires, s.heaps.filter(h => !h.in), small.filter(inHouse)), where = all.map(p => p.key).join('|')
+    this.#words = whole.filter(b => b.what === 'sign'); this.#told = ''
+    this.#roofs = homes.map(h => { const on = (p?: Built) => (p ? Math.max(0, Math.min(1, far(p) * 1.15 - 0.15 - p.wear * 0.5)) : 0); return h.kind === 'house' ? { h, y: level(h), l: on(partOf(h, 'roof', 'left')), r: on(partOf(h, 'roof', 'right')), low: 0 } : { h, y: ground(h.x, h.z), l: on(partOf(h, 'cover')), r: on(partOf(h, 'cover')), low: 1 } }).filter(r => r.l + r.r > 0)
+    this.#fresh = true
+    const low = things.filter(b => !['swing', 'bridge', 'fish trap', 'line', 'cold pit'].includes(b.what)), all = patches(homes, low.filter(b => !inHouse(b)), s.fires, s.heaps.filter(h => !h.in), low.filter(inHouse)), where = all.map(p => p.key).join('|')
     if (where === this.bare.where) { this.bare.key = key; if (this.#sunk) this.#trod.lay(this.#floors) }
     else { const floors = (this.#floors = new Floors(all)); this.bare = { key, where, near: this.#trod.lay(floors), at: (x, z) => floors.bare(x, z) } } // near: only where something is new, so the grass of the other places stays
     this.#sunk = false
+  }
+
+  #leafy: { b: Built; h: Home | undefined; show: number }[] = []
+  #roofs: { h: Home; y: number; l: number; r: number; low: number }[] = []
+  #words: Built[] = []
+  #told = '' // the signs that have their words now
+  #fresh = false
+  /** Some things are only for the ones that are nearest: four roofs keep the rain and the snow off, and twenty signs have their words. Ferns are single leaves, fewer and larger ones from far away. */
+  #nearest(eye: THREE.Vector3, other: boolean) {
+    const near = <T,>(l: T[], at: (o: T) => { x: number; z: number }) => l.map(o => ({ o, far: Math.hypot(at(o).x - eye.x, at(o).z - eye.z) })).sort((a, b) => a.far - b.far).map(a => a.o), roofs = near(this.#roofs, r => r.h)
+    for (let i = 0; i < 4; i++) { const r = roofs[i]; air.roofs.value[i]!.set(r?.h.x ?? 0, r?.h.z ?? 0, Math.cos(r?.h.turn ?? 0), Math.sin(r?.h.turn ?? 0)); air.caps.value[i]!.set(r?.y ?? -99, r?.l ?? 0, r?.r ?? 0, r?.low ?? 0) }
+    const signs = this.#words.length > SIGNS ? near(this.#words, b => b).slice(0, SIGNS) : this.#words, told = signs.map(b => b.id).sort().join() || 'none'
+    if (told !== this.#told) { this.#told = told; if (this.#signs) { this.#signs.removeFromParent(); this.#signs.geometry.dispose(); this.#signs = null } this.#write(signs) }
+    if (!this.#fresh && !(other && this.#leafy.length)) return
+    this.#fresh = false
+    const ways: THREE.Matrix4[] = [], tones: THREE.Color[] = []
+    for (const { b, h, show } of this.#leafy) {
+      const fine = this.#shown.get(h ? `home ${h.id}` : `things ${Math.floor(b.x / SQUARE)},${Math.floor(b.z / SQUARE)}`)?.fine ?? 0, each = [1, 2, 5, 0][fine]!, wide = [1, 1.35, 2][fine]!
+      if (!each) continue
+      let seed = (hash(b.id) % 2147483646) + 1, i = 0
+      const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, base = this.#base(b).multiply(new THREE.Matrix4().makeTranslation(0, b.what === 'bed' ? 0.27 : 0, 0)), all = b.what === 'cover' ? 150 : 34, dry = dryOf(b, this.#now)
+      covers(b, h, rnd, (p, [tip, turn], size, thin) => {
+        if (i++ >= all * show || i % each || (i * 0.618034) % 1 < b.wear * 0.75) return
+        const m = new THREE.Matrix4().compose(new THREE.Vector3(...p), new THREE.Quaternion().setFromEuler(E.set(tip, 0, 0)).multiply(Q.setFromAxisAngle(UP, turn)), new THREE.Vector3(wide, thin, 1).multiplyScalar(size)).premultiply(base)
+        const old = Math.min(1, dry * (0.75 + 0.5 * ((i * 0.382) % 1))), light = 0.8 + 0.4 * ((i * 0.618) % 1), tone = new THREE.Color().setRGB(light * (1 + (DRIED[0] - 1) * old), light * (1 + (DRIED[1] - 1) * old), light * (1 + (DRIED[2] - 1) * old))
+        if (b.what === 'bed of leaves') { const [x, z] = outOf(b, p[0], p[2]); m.premultiply(new THREE.Matrix4().makeTranslation(0, this.#lies(b)(x, z), 0)) }
+        ways.push(m); tones.push(tone)
+      })
+    }
+    const f = (this.#ferns = this.#room(this.#ferns, ways.length))
+    ways.forEach((m, i) => { f.setMatrixAt(i, m); f.setColorAt(i, tones[i]!) })
+    f.instanceMatrix.needsUpdate = true; if (f.instanceColor) f.instanceColor.needsUpdate = true
+  }
+  /** The same mesh with places for so many. It is a new and larger one when they are more than ever before. */
+  #room(a: THREE.InstancedMesh, n: number) {
+    let to = a
+    if (n > a.instanceMatrix.count) { to = new THREE.InstancedMesh(a.geometry, a.material, 2 * n); to.castShadow = a.castShadow; to.receiveShadow = true; to.frustumCulled = false; to.layers.mask = a.layers.mask; a.removeFromParent(); a.dispose(); this.root.add(to) }
+    to.count = n; to.visible = n > 0
+    return to
   }
 
   #swing(b: Built) {
@@ -482,7 +552,7 @@ export class Made {
     if (!signs.length) return
     const x = this.#atlas.getContext('2d')!, W = 512, H = 204, list: THREE.BufferGeometry[] = []
     x.clearRect(0, 0, 1024, 2048); x.fillStyle = '#2a1a10'; x.textAlign = 'center'; x.textBaseline = 'middle'
-    signs.slice(0, 20).forEach((b, i) => {
+    signs.forEach((b, i) => {
       const cx = (i % 2) * W, cy = Math.floor(i / 2) * H, words = (b.words ?? '').split(' '), size = (b.words ?? '').length > 26 ? 44 : 60
       x.font = `700 ${size}px "Bradley Hand", "Segoe Print", "Comic Sans MS", cursive`
       const rows: string[] = ['']
@@ -573,7 +643,10 @@ export class Made {
     if (s.built !== this.#last.built || s.heaps !== this.#last.heaps || rows !== this.#last.rows || (a.kind === 'work' && Math.abs(now - this.#last.at) > 250) || Math.abs(now - this.#last.at) > HOUR /* fern gets brown */ || this.bare.key === '') { this.#last = { built: s.built, heaps: s.heaps, at: now, rows }; this.#make(s, now) }
     this.hearth.update(s, now, t, night, camera, paw)
     wet.value = damp(now, s)
-    for (const set of this.#sets.values()) if (set.home?.kind === 'house') set.front.visible = !(open && within(set.home, him.position.x, him.position.z))
+    const home = open ? homesOf(this.#built).find(h => h.kind === 'house' && within(h, him.position.x, him.position.z)) : undefined, id = home ? `home ${home.id}` : ''
+    if (id !== this.#in) { const was = this.#sets.get(this.#in); if (was) was.front.visible = true; this.#in = id; this.#eye.busy = true }
+    this.#forms(camera); this.#trod.from(camera)
+    const front = this.#sets.get(id)?.front; if (front) front.visible = false
     this.#paws(s, now, him, between)
     ;(this.#m.glow as THREE.MeshBasicMaterial).color.set(night ? 0xffc672 : 0xd8a55a)
     this.#halo.visible = night && this.#lamps.length > 0
@@ -610,7 +683,7 @@ export class Made {
   #plants(s: State) {
     const beds = this.#built.filter(b => b.what === 'garden bed')
     s.rows.forEach((row, k) => {
-      const bed = beds[Math.floor(k / 3)], grown = row?.grown ?? 0, r = (this.#rows[k] ??= (() => { const mesh = new THREE.InstancedMesh(new THREE.BufferGeometry(), this.#m.plain, 7); mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; this.root.add(mesh); return { mesh, key: '' } })())
+      const bed = beds[Math.floor(k / 3)], grown = row?.grown ?? 0, r = (this.#rows[k] ??= (() => { const mesh = new THREE.InstancedMesh(new THREE.BufferGeometry(), this.#m.plain, 7); mesh.castShadow = mesh.receiveShadow = true; this.root.add(mesh); return { mesh, key: '' } })())
       r.mesh.visible = !!row && !!bed && grown > 0.02
       if (!row || !bed || !r.mesh.visible) return
       const what = row.what, ripe = grown >= 1, key = `${bed.id},${what},${ripe},${Math.round(grown * 60)},${row.size}`
@@ -621,7 +694,7 @@ export class Made {
       if (!g) this.#crops.set(name, g = crop(what!, ripe))
       r.mesh.geometry = g; r.mesh.material = f?.m ?? this.#m.plain; r.mesh.count = n
       for (let i = 0; i < n; i++) { const x = -0.63 + (i * 1.26) / (n - 1), q = (f ? 2.3 : 1) * (0.15 + 0.85 * grown) * (0.92 + 0.12 * Math.sin(i * 5 + k)) * (0.95 + 0.35 * (row.size ?? 0)); r.mesh.setMatrixAt(i, M.compose(new THREE.Vector3(x, ground(...outOf(bed, x, z)) - ground(bed.x, bed.z) + 0.1, z), Q.setFromAxisAngle(UP, i * 1.9 + k), new THREE.Vector3(q, q, q)).premultiply(base)) }
-      r.mesh.instanceMatrix.needsUpdate = true
+      r.mesh.instanceMatrix.needsUpdate = true; r.mesh.computeBoundingSphere()
       this.changed++
     })
     for (let k = s.rows.length; k < this.#rows.length; k++) this.#rows[k]!.mesh.visible = false

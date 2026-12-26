@@ -48,7 +48,7 @@ test('the ground is bare in front of what he uses and round a fire, not round a 
   const begun = patches([], [{ ...table, left: 2 }], [], []); assert.ok(groundAt(begun, 0, 0.7).trod < groundAt(all, 0, 0.7).trod)
 })
 /** What the sheet over the ground shows: the height and the tint of each corner that it draws. */
-const shown = (t: InstanceType<typeof Trod>) => { const g = t.mesh.geometry, p = g.attributes.position!, h = g.attributes.how!; return new Map([...g.index!.array].map(n => [`${p.getX(n).toFixed(2)},${p.getZ(n).toFixed(2)}`, [p.getY(n), h.getX(n), h.getY(n)].map(v => v.toFixed(4)).join()])) }
+const shown = (t: InstanceType<typeof Trod>) => new Map(t.root.children.flatMap(m => { const g = (m as THREE.Mesh).geometry, p = g.attributes.position!, h = g.attributes.how!; return [...g.index!.array].map(n => [`${p.getX(n).toFixed(2)},${p.getZ(n).toFixed(2)}`, [p.getY(n), h.getX(n), h.getY(n)].map(v => v.toFixed(4)).join()] as const) }))
 const same = (a: InstanceType<typeof Trod>, b: InstanceType<typeof Trod>) => { const p = shown(a), q = shown(b); assert.deepEqual([...p].filter(([k, v]) => q.get(k) !== v).slice(0, 3), []); assert.equal(p.size, q.size) }
 const camp = (x: number) => new Floors(patches([], Array.from({ length: 99 }, (_, i) => thing('table', { board: 3 }, { id: `b${i}`, x: (i % 10) * 3, z: Math.floor(i / 10) * 3 })), [], [{ x, z: 1.4 }]))
 test('one heap that moves changes the ground only where it was and where it is, and the picture is the same as a new one', () => {
@@ -59,7 +59,7 @@ test('one heap that moves changes the ground only where it was and where it is, 
 })
 test('after he moved far away many times the sheet is still right, and says where things were', () => {
   const at = (n: number) => new Floors(patches([], Array.from({ length: 60 }, (_, i) => thing('table', { board: 3 }, { x: n * 90 + (i % 10) * 3, z: Math.floor(i / 10) * 3 })), [], [])), t = new Trod(), all = new Trod()
-  const size = () => t.mesh.geometry.attributes.position!.count
+  const size = () => t.root.children.reduce((n, m) => n + (m as THREE.Mesh).geometry.attributes.position!.count, 0)
   let one = 0
   for (let n = 0; n < 9; n++) { const near = t.lay(at(n)); assert.equal(near.length, n ? 120 : 60); one ||= size(); assert.ok(size() < 5 * one, `${size()} of ${one}`) }
   all.lay(at(8)); same(t, all)
@@ -91,14 +91,15 @@ function page(t: TestContext) {
   const paper: object = new Proxy(() => {}, { get: (_, k) => (k === Symbol.toPrimitive ? () => 0 : k === 'data' ? new Uint8ClampedArray(4 * 512 * 512) : paper), apply: () => paper, set: () => true }), g = globalThis as Record<string, unknown>
   g.document = { createElement: () => ({ width: 0, height: 0, getContext: () => paper }) }; g.innerWidth = g.innerHeight = 900
   t.after(() => { delete g.document; delete g.innerWidth; delete g.innerHeight })
-  return new Made(() => [{ g: new THREE.BoxGeometry(), m: new THREE.MeshBasicMaterial() }])
+  const made = new Made(() => [{ g: new THREE.BoxGeometry(), m: new THREE.MeshBasicMaterial() }]); made.view.all = true
+  return made
 }
 const HIM = new THREE.Object3D()
 
 test('one new thing makes only its own square of the land again, and what goes away takes its square with it', t => {
   const made = page(t), [x, z] = [300, 300], him = HIM
   const things = Array.from({ length: 40 }, (_, i) => thing('box', { board: 4, vine: 1 }, { id: `b${i}`, x: x + 8 * (i % 8), z: z + 8 * Math.floor(i / 8) }))
-  const show = (built: Built[]) => made.update({ built, heaps: [], rows: [], fires: [], carry: {}, drawings: [], wall: [], activity: { kind: 'idle' }, x, z, born: 0, items: [], sky: [] } as unknown as State, 1e6, 0, false, new THREE.Vector3(), him, him, 0, new THREE.Vector3(), false)
+  const show = (built: Built[]) => made.update({ built, heaps: [], rows: [], fires: [], carry: {}, drawings: [], wall: [], activity: { kind: 'idle' }, x, z, born: 0, items: [], sky: [] } as unknown as State, 1e6, 0, false, new THREE.Vector3(x, 2, z), him, him, 0, new THREE.Vector3(), false)
   const meshes = () => { const all: THREE.Mesh[] = []; for (const o of made.root.children) if (o instanceof THREE.Group) o.traverse(m => { if (m instanceof THREE.Mesh && !(m instanceof THREE.InstancedMesh) && m.geometry.attributes.color) all.push(m) }); return new Set(all) }, size = () => [...meshes()].reduce((n, m) => n + corners(m.geometry), 0)
   show(things); const first = meshes(), whole = size(), key = made.bare.key, count = made.changed
   assert(first.size > 6, `${first.size} groups`)
@@ -112,7 +113,7 @@ test('one new thing makes only its own square of the land again, and what goes a
 test('what hangs in a house without a floor hangs from its beams, also on a slope, and goes away with its heap', t => {
   let [x, z] = [300, 300]; while (level({ x, z, turn: 0 }) - ground(x, z) < 0.3 || ground(x, z) < 0.3) x += 1
   const made = page(t), part = (what: 'post' | 'beams', has: Record<string, number>, side = '') => thing(what, has, { id: `${what}${side}`, x, z, site: 's1', side }), built = [part('post', { log: 1 }, 'front left'), part('beams', { pole: 4, vine: 4 })]
-  const show = (heaps: object[]) => made.update({ built, heaps, rows: [], fires: [], carry: {}, drawings: [], wall: [], activity: { kind: 'idle' }, x: x + 9, z, born: 0, items: [], sky: [] } as unknown as State, 1e6, 0, false, new THREE.Vector3(), HIM, HIM, 0, new THREE.Vector3(), false)
+  const show = (heaps: object[]) => made.update({ built, heaps, rows: [], fires: [], carry: {}, drawings: [], wall: [], activity: { kind: 'idle' }, x: x + 9, z, born: 0, items: [], sky: [] } as unknown as State, 1e6, 0, false, new THREE.Vector3(x, 2, z), HIM, HIM, 0, new THREE.Vector3(), false)
   const meshes = () => { const all = new Set<THREE.Mesh>(); for (const o of made.root.children) if (o instanceof THREE.Group) o.traverse(m => { if (m instanceof THREE.Mesh && !(m instanceof THREE.InstancedMesh) && m.geometry.attributes.color) all.add(m) }); return all }
   show([]); const was = meshes(); let freed = 0
   show([{ id: 'h1', x, z, in: 'beams', has: { herbs: { n: 9, old: 0, wet: 0 } } }]); const more = [...meshes()].filter(m => !was.has(m)), box = new THREE.Box3()

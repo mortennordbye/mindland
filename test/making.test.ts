@@ -11,7 +11,7 @@ import { World } from '../src/server/world.ts'
 import { DAY, HOUR, MINUTE } from '../src/shared/clock.ts'
 import { form, FORM_NAMES, SKILLS, type FormName } from '../src/shared/craft.ts'
 import { behindTree, blocked, findPath, ground, height, type Pt } from '../src/shared/land.ts'
-import { cook, deckY, design, fits, FOOD, MOST_BUILT, onDeck, outOf, placeFor, practise, seatOf, skillAt, standing, swingAngle, walkable, type Built, type Food, type Practice } from '../src/shared/made.ts'
+import { cook, deckY, design, fits, FOOD, onDeck, outOf, placeFor, practise, ROOM, seatOf, skillAt, standing, swingAngle, walkable, type Built, type Food, type Practice } from '../src/shared/made.ts'
 import { KINDS } from '../src/shared/nature.ts'
 import { live, needs, poseAt, type Drawing } from '../src/shared/state.ts'
 import { fire, go, heap, house, LAND, NATURE, settle, SOURCES, spot, thing } from './home.ts'
@@ -158,7 +158,7 @@ test('no room and a name twice are told as facts', t => {
   w.state.built = [{ ...b, held: true, what: 'swing', name: 'swing' }]
   assert.match(w.putDown(), /There is no room for the swing here, and no strong branch above you/)
   w.state.holding = null; w.state.items = []
-  w.state.built = Array.from({ length: MOST_BUILT }, (_, i) => ({ ...b, id: `x${i}`, name: `n${i}`, x: w.state.x + 20 + (i % 9), z: w.state.z + Math.floor(i / 9) }))
+  w.state.built = Array.from({ length: ROOM.near }, (_, i) => ({ ...b, id: `x${i}`, name: `n${i}`, x: w.state.x + 12 + (i % 20), z: w.state.z + Math.floor(i / 20) }))
   heap(w, { stone: 5 })
   assert.match(w.making.tries.attempt({ action: 'stack', things: ['5 stones'], idea: 'a tower' }), /There is no room for one more thing here\./)
 })

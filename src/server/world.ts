@@ -64,6 +64,7 @@ const LAY_DOWN = /^(Went to sleep|Fell asleep)/
 const KEEP_EVENTS = 200, KEEP_KNOWN = 400
 const TOILET = 30_000, TREE = 12_000, WASHING = 16_000
 const KEEP_DRAWINGS = 4
+const BEDS = 4 // of his garden: so many beds are told, the nearest ones, so that a large garden does not fill his thought
 const GROUND = 0.75 // an hour of sleep on the ground makes him as dirty as so many hours more
 const MORNING = 6.5
 // Short work of the body: how long it takes, and what the diary of events says.
@@ -1209,7 +1210,7 @@ export class World extends EventEmitter {
     const mood = need || (low.length && !felt.own) ? '' : `You feel ${felt.word}.`
     const voices = s.unheard.map(u => (now - u.at > HOUR / 2 ? `On ${this.when(u.at)}, ${saidLine(u)}\n` : `${saysLine(u)}\n`)).join('')
     const wet = rainAt(now, s), air = degreesAt(now, s), sky = `It is ${air < 0 ? 'freezing cold' : air < 6 ? 'cold' : air < 11 ? 'chilly' : air < 16 ? 'cool' : air < 20 ? 'mild' : 'warm'}${wet > 0.6 ? ' and it rains hard' : wet > 0 ? ' and it rains' : snowfall(now, s) > 0 ? ' and it snows' : ''}.${isLight(now, s) ? '' : ' It is dark.'}`
-    const garden = s.built.filter(b => b.what === 'garden bed'), rows = s.rows.flatMap((r, i) => ((garden[Math.floor(i / 3)]?.left ?? 1) > 0 ? [] : [`row ${i + 1} ${!r ? 'is empty' : `${r.grown >= 1 ? (r.what ? `has ripe ${r.what}` : 'is in bloom') : r.grown < 0.15 ? 'has seeds in it' : r.grown < 0.4 ? 'has small green plants' : `has ${r.grown < 0.75 ? 'half-grown' : 'tall'} ${r.what ? `plants of ${r.what}` : 'plants'}`}${r.wet > 0 ? '' : ', the soil is dry'}`}`])).join('; ')
+    const garden = s.built.filter(b => b.what === 'garden bed'), beds = new Set(garden.filter(b => b.left <= 0).sort((a, b) => distanceTo(a, s.x, s.z) - distanceTo(b, s.x, s.z)).slice(0, BEDS)), rows = s.rows.flatMap((r, i) => (!beds.has(garden[Math.floor(i / 3)]!) ? [] : [`row ${i + 1} ${!r ? 'is empty' : `${r.grown >= 1 ? (r.what ? `has ripe ${r.what}` : 'is in bloom') : r.grown < 0.15 ? 'has seeds in it' : r.grown < 0.4 ? 'has small green plants' : `has ${r.grown < 0.75 ? 'half-grown' : 'tall'} ${r.what ? `plants of ${r.what}` : 'plants'}`}${r.wet > 0 ? '' : ', the soil is dry'}`}`])).join('; ')
     const wild = this.wild.tell(where)
     const near = items.length ? `\nNear you: ${items.join('; ')}.` : '', made = this.making.describe(where), land = around(s, where)
     if (!open) this.told()
