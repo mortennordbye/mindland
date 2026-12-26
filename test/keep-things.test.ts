@@ -10,7 +10,7 @@ import { DAY, HOUR, hourOf, MINUTE, until } from '../src/shared/clock.ts'
 import { fill, form, partsOf, type Have } from '../src/shared/craft.ts'
 import { growsIn, setGrow } from '../src/shared/grow.ts'
 import { blocked } from '../src/shared/land.ts'
-import { outOf } from '../src/shared/made.ts'
+import { homesOf, outOf } from '../src/shared/made.ts'
 import { isLight, rainAt } from '../src/shared/seasons.ts'
 import { allSeen } from '../src/shared/seen.ts'
 
@@ -151,3 +151,23 @@ test('he waits for somebody who spoke, and a voice ends a sleep that began as a 
   well(w, 14); w.sleep(); goes(t, w, 1); w.hear('hello', 'Ann'); t.mock.timers.tick(MINUTE); assert.equal(does(w), 'sleep', 'a sleep that he chose goes on')
 })
 test('without the switch a rest stays a rest', t => { const w = inBed(t, 22, 5, false); w.rest(120); goes(t, w, 1.9); assert.equal(w.state.activity.kind, 'rest') })
+
+/** A long rest at noon in his home, and how many hours of his day it took. */
+const sat = (t: TestContext, w: World, minutes = 180) => { const from = w.now(); w.rest(minutes); while (w.state.activity.kind === 'rest') t.mock.timers.tick(MINUTE); return (w.now() - from) / HOUR }
+/** An animal can still make him get up, so the words tell why. */
+const staysOn = (t: TestContext, w: World) => { const h = sat(t, w); assert(h > 1.1, `${h}`); assert.doesNotMatch(w.describe(), /You have sat for a good while/) }
+/** A dry day, so that no rain keeps him under his roof. */
+const noon = (() => { let d = 5; while ([0, 1, 2, 3, 4].some(h => rainAt(at(d, 11) + h * HOUR, { born: BORN }) > 0)) d++; return at(d, 11) })()
+function byDay(t: TestContext, order: boolean, sense = true) {
+  const w = inBed(t, 12, 5, sense); w.wild.stop(); t.mock.timers.setTime(noon); well(w, 5)
+  if (order) { const h = homesOf(w.state.built)[0]!; w.state.heaps = [{ id: 'h1', x: h.x, z: h.z, has: { nuts: { n: 60, old: 0, wet: 0 } } }]; w.state.ways.push({ key: 'fire', act: 'rub', of: ['sticks'], at: w.now() } as never) }
+  return w
+}
+test('by day he sits for an hour while his life is not in order, and hears what is missing', t => {
+  const w = byDay(t, false), h = sat(t, w); assert(h >= 1 && h < 1.2, `${h}`)
+  const says = w.describe(); assert.match(says, /You have sat for a good while, and it is still day\. There is no food at home and you have never made a fire\./); assert.doesNotMatch(says.match(/You have sat[^.]*\.[^.]*\./)![0], /\d|should|must/)
+  assert.doesNotMatch(w.describe(), /You have sat for a good while/, 'one time'); assert(sat(t, w, 40) > 0.6, 'a short rest is his own')
+})
+test('when his life is in order he sits as long as he likes', t => { staysOn(t, byDay(t, true)) })
+test('without the switch he sits as long as before', t => { staysOn(t, byDay(t, false, false)) })
+for (const [name, set] of [['when he is ill', w => { w.state.body.sick = w.now() + DAY }], ['when he is hurt', w => { w.state.body.health = 20 }], ['when he is tired', w => { w.state.woke = w.now() - 13 * HOUR }]] as [string, (w: World) => void][]) test(`he may rest long by day ${name}`, t => { const w = byDay(t, false); set(w); staysOn(t, w) })
