@@ -83,6 +83,9 @@ const WORK_ON = /\b(bind(s|ing)?|bound|tie[ds]?|tying|lash(ed|es|ing)?|finish(ed
 const oneMore = (idea: string, name: string) => { const last = name.toLowerCase().split(' ').at(-1)!, more = (re: string) => new RegExp(re, 'i').test(idea), works = /\b(mend|bind|repair|fix|strengthen|tie|lash|make|finish) (the|my) /i.test(idea); return more(`\\b(two|three|four|some|more|\\d+) ([\\w-]+ ){0,2}${last}s?\\b|\\b${last}s\\b`) || (!works && more(`\\b(small(er)?|little|bigger|larger|extra|other) ([\\w-]+ )?${last}\\b|\\bother (side|end) of (the|my)\\b`)) }
 const MAKES = /^(make|build|craft|create|construct|form|shape|assemble)$/i
 const SEEKS = /^(to )?(i )?(dig|find|look|search|get|open|loosen|turn|scratch|reach)\b/i // he digs for something, and makes nothing
+const BURIED = /\b(roots?|clay)\b/i, SETS = /\b(posts?|poles?|stakes?|pegs?|mark\w*|signs?|fences?|stand\w*|holes?|pits?|garden|beds?|plant\w*|digging stick)\b/i
+/** "A root dug up whole" with a stick: the root is what he wants, and no thing with that name. */
+const digsUp = (act: Action, idea: string, on: string) => grows('sense') && act === 'dig' && BURIED.test(`${idea} ${on}`) && !SETS.test(idea)
 const BY = /^(beside|by|near|under|next to|in front of) /i // the ground there, and not the thing itself
 const THIN = ' It is thin, and you feel the ground through it.' // a bed that is only begun
 // ---- with "sense"
@@ -459,6 +462,7 @@ export class Trying {
     if (thing && (!word || !s.carry[word.what])) return `You have no ${word ? plainOf(word.what) : thing} in your paws.`
     const what = word?.what, all = Object.entries(s.carry).filter(([k]) => (what ? k === what : !(stuff(k).tool && Object.keys(s.carry).some(o => !stuff(o).tool)))), n = many ?? (word?.n || Infinity)
     if (!all.length) return 'You carry nothing.'
+    if (grows('sense') && !thing && many !== undefined && all.length > 1) return `You hold ${list(all.map(([k, b]) => some(b.n, k)))}, and you did not choose which ${many} of them. You still hold them all.`
     // Something soft that he lays on his bed makes it thicker, as when he spreads it there.
     const bed = on && !/\b(beside|next to|near|edge)\b/i.test(on) ? this.#thing(on) : undefined
     if (bed?.what === 'bed of leaves' && (bed.left > 0 || bed.wear > 0.1) && distanceTo(bed, s.x, s.z) < BESIDE && all.every(([k]) => stuff(k).soft && !stuff(k).food)) return this.attempt({ action: 'spread', things: all.map(([k, b]) => `${Math.min(n, b.n)} ${k}`), idea: 'a bed to sleep on', on: 'bed' })
@@ -1014,7 +1018,7 @@ export class Trying {
     if (goesOn) return this.#build(goesOn, act, have, on, idea)
     const whole = t.on ? this.#whole(t.on, act, have, idea, what, guess) : undefined
     if (whole) return whole
-    const says = this.#sides(act, have, on, idea) ?? this.#onShelter(act, have, on, idea) ?? this.#pile(act, have, idea) ?? (guess && !(act === 'dig' && SEEKS.test(idea)) ? this.own.makes(act, have, idea, open, true) : undefined) ?? this.#special(act, have, on, idea, open, t.on)
+    const says = this.#sides(act, have, on, idea) ?? this.#onShelter(act, have, on, idea) ?? this.#pile(act, have, idea) ?? (guess && !(act === 'dig' && SEEKS.test(idea)) && !digsUp(act, idea, on) ? this.own.makes(act, have, idea, open, true) : undefined) ?? this.#special(act, have, on, idea, open, t.on)
     if (says !== undefined) return says + this.#fires.tookIt(took, all)
     if (!what) {
       const own = this.own.makes(act, have, idea, open, false) ?? this.#nature(act, have, `${on} ${idea}`, this.#nothing(act, have, idea, `${t.on ?? ''} ${on} ${idea}`))
@@ -1171,7 +1175,7 @@ export class Trying {
       return wet < 0.1 ? this.#nature(act, have, words, `The ${it} ${many ? 'are' : 'is'} dry already.`) ?? this.#fail(act, `The ${it} ${many ? 'are' : 'is'} dry already.`, {}, 0.2) : this.clothes.dry(kinds, `the ${it}`, many)
     }
     // He looks for something in the ground.
-    if (act === 'dig' && !kinds.some(k => !stuff(k).tool && !stuff(k).long) && !namesIn(idea).some(o => o.first)) {
+    if (act === 'dig' && !kinds.some(k => !stuff(k).tool && !stuff(k).long) && (digsUp(act, idea, on) || !namesIn(idea).some(o => o.first))) {
       const under = /\b(roots?|clay|stones?|worms?|insects?|grubs?|beetles?|larvae?)\b/.exec(`${idea} ${words}`.toLowerCase())?.[1], k = under && stuffIn(under), winter = yearAt(now, s).snow > 0.3, opens = winter ? 'You open the hard, cold ground and feel in it.' : 'You open the ground a little and feel in it.'
       const food = /\b(food|eat|meal)\b/i.test(idea) && !/\b(holes?|pits?|grow\w*|plant\w*|seeds?|garden|keep\w*|stor(e|es|ing)|hid(e|es|ing))\b/i.test(idea), old = (!idea || (food && !under)) && !kinds.some(k => stuff(k).heavy && !stuff(k).tool) && !s.built.some(b => b.what === 'garden bed' && b.left > 0 && distanceTo(b, s.x, s.z) < BESIDE)
       if (k && this.#sources(k).length) return this.gather(under)

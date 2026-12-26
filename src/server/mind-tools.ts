@@ -59,10 +59,10 @@ export const ALL_TOOLS = thinking([...TOOLS, ...THOUGHTS, ...DIARY, ...LATER_TOO
 /** With "pace" he goes some steps for these by himself, see near() in acts.ts: then "within reach" is not true, and he would walk first and do it in the next thought. */
 const GOES = new Set(['gather', 'pick_up', 'eat', 'drink', 'wash', 'look_at'])
 export const goesFor = (name: string) => GOES.has(name) || (name === 'go_on' && grows('sense'))
-/** With "sense" he goes further in one walk, and along the water by a word that is no thing. */
+/** With "sense" he goes further in one walk, and along the water by a word that is no thing. And he can say how many he picks up. */
 const longWays = (all: Anthropic.Tool[]) => (!grows('sense') ? all : all.map(t => {
   const p = t.input_schema.properties as Record<string, { description: string }>, says = (k: string, by: (was: string) => string, more = '') => ({ ...t, description: `${t.description}${more}`, input_schema: { ...t.input_schema, properties: { ...p, [k]: { ...p[k], description: by(p[k]!.description) } } } })
-  return t.name === 'walk' ? says('metres', was => was.replace('up to 20', `up to ${FAR_WALK}`), ' On a long walk, when you are hungry, you stop where new food comes in sight.') : t.name === 'walk_to' ? says('target', was => `${was} Or the way along the water: "further up the stream", "further down the stream".`) : t
+  return t.name === 'walk' ? says('metres', was => was.replace('up to 20', `up to ${FAR_WALK}`), ' On a long walk, when you are hungry, you stop where new food comes in sight.') : t.name === 'walk_to' ? says('target', was => `${was} Or the way along the water: "further up the stream", "further down the stream".`) : t.name === 'pick_up' ? { ...t, input_schema: { ...t.input_schema, properties: { ...p, how_many: number('How many. Without this, one.') } } } : t
 }))
 const goes = (all: Anthropic.Tool[]) => (grows('pace') ? all.map(t => (goesFor(t.name) ? { ...t, description: `${t.description!.replace(/within reach|(?<=^Go on with work )beside you/, 'near you')} When it is some steps away, you walk there first, in the same act.` } : t)) : all)
 /** What he can do now. A new thing that he has can bring a new one. */

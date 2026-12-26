@@ -120,6 +120,9 @@ export function parse(text: string): { what: string; n: number } | undefined {
   return what === undefined ? undefined : { what, n: countIn(text, stuff(what).one, stuff(what).many) }
 }
 
+/** Does he name one of it? "Fish" is one fish here. "Sticks" and "3 fish" are not one. */
+export const isOne = (text: string): boolean => { const what = stuffIn(text); return what !== undefined && text.toLowerCase().trim().replace(/^(an?|the|one|this|that) /, '') === stuff(what).one }
+
 /** Words for more than one stuff. They mean the first one of these that is there. */
 const GROUPS: [RegExp, string[]][] = [
   [/\b(wood|firewood|timber|kindling|brushwood)\b/, ['stick', 'pole', 'log', 'board']], [/\b(tinder|fluff)\b/, ['shavings', 'grass', 'leaves', 'bark', 'fern', 'reed']],

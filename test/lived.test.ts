@@ -10,6 +10,7 @@ import { keepBefore } from '../src/server/revisions.ts'
 import { upgrade } from '../src/server/upgrade.ts'
 import { World } from '../src/server/world.ts'
 import { DAY, HOUR, MINUTE, until } from '../src/shared/clock.ts'
+import { setGrow } from '../src/shared/grow.ts'
 import { freshBody } from '../src/shared/body.ts'
 import { rain } from '../src/shared/weather.ts'
 import { make } from '../src/server/making-tools.ts'
@@ -236,6 +237,34 @@ test('he digs with a stick, a spoon or a paw, and he hears what is in the ground
   for (const thing of ['1 tin spoon', 'tin spoon', '1 paw']) assert.match(dig(thing), /There is only dark earth/, thing)
   assert.match(w.making.tries.attempt({ action: 'hit', things: ['1 tin spoon'] }), /^The tin spoon stays as it is/)
   assert.match(dig('1 stick', 'find worms to eat'), /You open the ground a little and feel in it\. It is dry and firm here, and nothing in it moves\./)
+})
+
+test('he digs a root up with a stick, and the stick is no thing that stands in the earth', t => {
+  setGrow(['sense']); t.after(() => setGrow([]))
+  const w = world(t, { stick: 2, vine: 2 }), can = canReach(LAND.at), root = sourcesNear(LAND.at, 200).find(o => o.what === 'roots' && amountAt(o.id, {}, w.now(), w.state) > 1 && !blocked(...o.at) && can(o.at))!
+  const dig = (idea?: string, on?: string, things = ['1 stick']) => { w.state.activity = { kind: 'idle' }; w.state.carry = {}; carry(w, { stick: 2, vine: 2 }); w.state.taken = {}; return w.making.tries.attempt({ action: 'dig', things, ...(idea && { idea }), ...(on && { on }) }) };
+  [w.state.x, w.state.z] = root.at
+  // The first two are his own words of 26 December 2026.
+  for (const [idea, on] of [['a root dug up whole from the bank', 'root'], ['loosen the root from the earth so it comes up whole', 'root'], ['a root', 'bank'], ['the roots, to eat them', undefined], [undefined, 'roots'], ['roots for my belly', 'ground']] as const) {
+    assert.match(dig(idea, on), /^You (have|took) \d roots?/, `${idea} on ${on}`); assert.equal(w.state.carry.stick?.n, 2); assert.equal(w.state.built.length, 0); settle(t, w)
+  }
+  assert.doesNotMatch(dig('a post in the earth, to mark the roots', 'ground'), /^You (have|took) \d root/); settle(t, w); w.state.built = []
+  w.state.x += 30; w.state.taken = {}; const none = dig('a root dug up whole from the bank', 'root'); assert.match(none, /There are no roots in it here/); assert.equal(w.state.built.length, 0)
+})
+
+test('he picks up one when he names one, and how many he names', t => {
+  setGrow(['sense']); t.after(() => setGrow([]))
+  const w = world(t), pick = (name: string, n?: number) => { w.state.activity = { kind: 'idle' }; w.state.carry = {}; w.state.heaps = [{ id: 'h1', x: w.state.x, z: w.state.z + 0.3, at: w.state.body.at, has: { fish: { n: 3, old: 0, wet: 0 }, stick: { n: 3, old: 0, wet: 0 } } } as never]; const says = w.pickUp(name, n); settle(t, w); return says }
+  assert.equal(pick('fish'), 'You have 1 fish now.'); assert.equal(w.state.heaps[0]!.has.fish!.n, 2); assert.equal(pick('fish', 2), 'You have 2 fish now.'); assert.equal(pick('3 fish'), 'You have 3 fish now.')
+  assert.equal(pick('stick'), 'You have 1 stick now.'); assert.equal(pick('sticks'), 'You have 3 sticks now.')
+  setGrow([]); assert.equal(pick('fish'), 'You have 3 fish now.')
+})
+
+test('a number without a name lays nothing down when he holds more than one kind', t => {
+  setGrow(['sense']); t.after(() => setGrow([]))
+  const w = world(t, { fern: 2, vine: 2, fish: 3 }), put = (what = '', n?: number) => { w.state.activity = { kind: 'idle' }; return w.making.tries.layDown(what, '', n) }
+  assert.equal(put('', 2), 'You hold 2 ferns, 2 vines and 3 fish, and you did not choose which 2 of them. You still hold them all.'); assert.equal(w.state.carry.fish!.n, 3); assert.equal(w.state.carry.fern!.n, 2)
+  assert.match(put('fish', 2), /^2 fish lie/); assert.equal(w.state.carry.fish!.n, 1); assert.match(put(), /2 ferns, 2 vines and 1 fish lie/)
 })
 
 test('a name ends where the sentence goes on, and he finds the thing by the first words of its name', t => {

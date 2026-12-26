@@ -79,7 +79,7 @@ import { mustBeReady, noLand, VERSION } from './upgrade.ts'
 import { hangsOn } from '../shared/store.ts'
 import { HUNG } from './trying.ts'
 import { distanceTo, exposure, homeAt, homesOf, placesOf, roofed, walkable, type Built } from '../shared/made.ts'
-import { plainOf, STUFF, stuff, stuffIn } from '../shared/craft.ts'
+import { isOne, plainOf, STUFF, stuff, stuffIn } from '../shared/craft.ts'
 import { ends, freshBody, spared } from '../shared/body.ts'
 import { isDeed, isSpeech } from '../shared/speech.ts'
 import { inside, type Heart } from '../shared/senses.ts'
@@ -1221,7 +1221,8 @@ export class World extends EventEmitter {
     return 'You turned.'
   }
 
-  pickUp(name: string): string {
+  /** many: of stuff. Without it, and with "sense", one when he names one, and all that lies there when he names more: "sticks". */
+  pickUp(name: string, many?: number): string {
     const s = this.state, reach = (i: Item) => Math.hypot(i.x - s.x, i.z - s.z) <= REACH, full = this.#meant(name)
     const hidden = s.items.some(i => i.name === full && reach(i)) ? undefined : this.stories.pickUp(name) // what lies open before him comes before what is hidden
     if (hidden) return hidden
@@ -1229,7 +1230,7 @@ export class World extends EventEmitter {
     const item = s.items.find(i => i.name === name && reach(i)) ?? s.items.find(i => i.name === name)
     const made = item ? undefined : this.making.find(name)
     if (!item && !made && this.making.holdsMat(name)) return `You already hold the ${this.making.held()!.name}.`
-    if (!item && !made) return stuffIn(name) ? this.making.tries.gather(name) : `There is no "${name}".`
+    if (!item && !made) return stuffIn(name) ? this.making.tries.gather(name, many ?? (grows('sense') && isOne(name) ? 1 : undefined)) : `There is no "${name}".`
     if (item && s.holding === item.id) return `You already hold the ${name}.`
     if (s.holding) return `You hold the ${this.held()!.name} already. One paw does not hold the ${made?.name ?? name} too.`
     if (!item) return this.making.pickUp(made!)
