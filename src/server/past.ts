@@ -17,7 +17,7 @@ import { Wrapped } from './wrapped.ts'
 import type { Own } from '../shared/story.ts'
 
 /** What the record keeps: all that a window gets, but whole. What a window may know is decided when it is read. */
-export type Kept = Omit<View, 'now' | 'cost'>
+export type Kept = Omit<View, 'now' | 'cost' | 'speed'>
 /** Raise this when windows may know less than before, or when a day is summed up in another way. Then the long view is made again. */
 const RULE = 5
 type Row = { v: number; d: number; lines: number; marks: Mark[]; off: [number, number][]; open: Patch; own: Patch }

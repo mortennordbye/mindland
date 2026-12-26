@@ -14,7 +14,8 @@ import { openMetrics } from '../src/server/metrics.ts'
 import { Mind } from '../src/server/mind.ts'
 import { Past } from '../src/server/past.ts'
 import { copy, deathOf, endDeath, heal, keep, list, prepare, read, restore, rightClock, watchOver } from '../src/server/revisions.ts'
-import { aheadIn, aheadOf, CLOCK, clockOf } from '../src/server/time.ts'
+import { ShortNight } from '../src/server/short-night.ts'
+import { aheadIn, aheadOf, CLOCK } from '../src/server/time.ts'
 import { World } from '../src/server/world.ts'
 import { HOUR } from '../src/shared/clock.ts'
 import type { State } from '../src/shared/state.ts'
@@ -26,12 +27,12 @@ const worldIn = (dir: string) => JSON.parse(readFileSync(join(dir, 'world.json')
 /** A life whose time is so far ahead, saved a moment ago. */
 function life(t: TestContext, ahead = AHEAD, dir = folder()) {
   if (ahead) set(dir, ahead)
-  const time = clockOf(dir), w = new World(dir, time.now, time); t.after(() => w.stop()); w.pauses = true; w.save()
+  const time = new ShortNight(dir), w = new World(dir, time.now, time); t.after(() => w.stop()); w.pauses = true; w.save()
   return { dir, w, time }
 }
 
 test('without the file nothing is ahead, and what is no number counts as nothing', () => {
-  const dir = folder(); assert.equal(aheadOf(dir), 0); assert.equal(clockOf(dir).ahead, 0); assert(Math.abs(clockOf(dir).now() - Date.now()) < 50)
+  const dir = folder(); assert.equal(aheadOf(dir), 0); assert.equal(new ShortNight(dir).ahead, 0); assert(Math.abs(new ShortNight(dir).now() - Date.now()) < 50)
   for (const text of [undefined, '', '{', 'null', '{"ahead":"3"}', '{"ahead":-5}', '{"ahead":null}']) assert.equal(aheadIn(text), 0, text)
   assert.equal(aheadIn('{"ahead":7}'), 7)
 })

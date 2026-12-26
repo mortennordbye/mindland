@@ -17,6 +17,7 @@ import { stream } from './stream.ts'
 import { renewal } from './renew.ts'
 import { lookBack } from './past.ts'
 import { openThings } from './belongings.ts'
+import { HisTime } from './his-time.ts'
 import { openHowMade } from './howmade.ts'
 import { openLearned } from './learned.ts'
 import { openMap } from './map.ts'
@@ -129,14 +130,14 @@ if (eyes) {
   addEventListener('resize', resize)
   resize()
 
-  const page = openPage()
-  let view: View | undefined, early: View | undefined, skew = 0, last = performance.now(), placed = false
+  const page = openPage(), his = new HisTime()
+  let view: View | undefined, early: View | undefined, last = performance.now(), placed = false
   // For looking at another time of day on this computer only. It changes the picture, not the world.
   const hour = params.get('hour')
   const shift = !local ? 0 : hour ? until(Number(hour), Date.now()) : params.has('at') ? Date.parse(params.get('at')!) - Date.now() : 0
   contact = ok => document.body.classList.toggle('lost', !ok)
   take = async v => {
-    skew = v.now - Date.now()
+    his.take(v.now, v.speed)
     if (!view) { early = v; await pieces.ready(v.state.x, v.state.z, 45, share => far(90 + 8 * share)); if (early !== v) return }
     renew.build(v.build)
     view = v; past.news(view); refresh(); mail(view); words(view)
@@ -145,11 +146,11 @@ if (eyes) {
   const typed = (id: string) => !!$<HTMLInputElement>(id).value.trim()
   const renew = renewal(() => past.on || covered || typed('words') || typed('page') || document.body.classList.contains('lost'), () => location.reload(), document.documentElement.dataset.build)
   // Between two messages the window works out the weather, the warmth and the plants itself, with the same rules as the world.
-  const refresh = () => { if (view && !document.hidden) { const now = Date.now() + skew; view.state = live(view.state, now); if (!past.on) { bars(needs(view.state, now)); writeDoes($('does'), $('doing').textContent = doing(view.state, sits(view.state, now))); work(view.state, now); how({ ...view, now }) } } }
+  const refresh = () => { if (view && !document.hidden) { const now = his.now; view.state = live(view.state, now); if (!past.on) { bars(needs(view.state, now)); writeDoes($('does'), $('doing').textContent = doing(view.state, sits(view.state, now))); work(view.state, now); how({ ...view, now }) } } }
   const learned = openLearned()
   const write = (v: View) => { document.body.classList.toggle('gone', !!view?.state.died); panel(v, !past.on); learned(v.next?.wise); how(v); garden.made.page(v.page?.title ?? null); page(v.page ?? null) }
   // The window can show a moment of the past. The news from the world still come, and wait.
-  const past = lookBack({ live: () => view && { view, now: Date.now() + skew }, own: () => !!behind?.isOpen(), changed: whole => { const v = past.now ?? view; if (!v) return; if (whole) write(v); else how(v); bars(needs(v.state, v.now)); behind?.follow(past.at) } })
+  const past = lookBack({ live: () => view && { view, now: his.now }, own: () => !!behind?.isOpen(), changed: whole => { const v = past.now ?? view; if (!v) return; if (whole) write(v); else how(v); bars(needs(v.state, v.now)); behind?.follow(past.at) } })
   // His life as a page. It takes pictures of old days with this same scene, so the scene itself waits while it is open.
   let covered = false, settle = false
   past.story.onclick = async () => {
@@ -173,7 +174,7 @@ if (eyes) {
     c.getContext('2d')!.drawImage(renderer.domElement, 0, 0, c.width, c.height)
     settle = true
   }
-  const atNow = () => { const v = past.now ?? view; return v && { s: v.state, next: v.next, now: past.now ? v.now : Date.now() + skew, way: past.way, been: past.been } }, flyTo = (x: number, z: number) => { if (!fly.on) { orbit.enabled = false; fly.start(); setFollow(false) } fly.to(x, z) }
+  const atNow = () => { const v = past.now ?? view; return v && { s: v.state, next: v.next, now: past.now ? v.now : his.now, way: past.way, been: past.been } }, flyTo = (x: number, z: number) => { if (!fly.on) { orbit.enabled = false; fly.start(); setFollow(false) } fly.to(x, z) }
   const map = openMap({ tile: (how, i, j) => pieces.tile(how, i, j), shown: atNow, wet: () => land.ground.wet, fly: flyTo, back: () => setFollow(true) })
   setInterval(openThings({ map, shown: atNow, fly: flyTo }), 500)
   setInterval(openHowMade({ shown: atNow, areas: () => (past.now ?? view)?.ground?.areas }), 2000)
@@ -205,7 +206,7 @@ if (eyes) {
   })
   // The button is there when this address has the page behind the scenes. It lies over the garden, so you see him while you read.
   const eye: Eye = { // for the hand of the owner, which is a part of that page
-    canvas: renderer.domElement, world: () => (view && !past.on ? { s: view.state, now: Date.now() + skew, kinds: view.kinds } : undefined),
+    canvas: renderer.domElement, world: () => (view && !past.on ? { s: view.state, now: his.now, kinds: view.kinds } : undefined),
     ray: (x, y) => { const p = new THREE.Vector3((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2, 0.5).unproject(camera), c = camera.position; return { from: c.toArray(), way: p.sub(c).normalize().toArray() } },
     screen: p => { const v = new THREE.Vector3(...p).project(camera); return v.z > 1 ? null : [((v.x + 1) / 2) * innerWidth, ((1 - v.y) / 2) * innerHeight] },
     kit: () => ({
@@ -222,7 +223,7 @@ if (eyes) {
     const once = (what: (it: Behind) => void) => async () => { for (const o of [button, hand]) o.setAttribute('disabled', ''); try { what(await load()) } finally { for (const o of [button, hand]) o.removeAttribute('disabled') } }
     if (!has) { if (params.has('admin')) $('moved').hidden = false; return }
     button.hidden = hand.hidden = false
-    const mind = openMind(() => { const v = past.now ?? view; return v && { at: past.at, thought: v.state.lastThought, day: dayNumber(v.state.born, past.now ? v.now : Date.now() + skew), dead: !!v.state.died } })
+    const mind = openMind(() => { const v = past.now ?? view; return v && { at: past.at, thought: v.state.lastThought, day: dayNumber(v.state.born, past.now ? v.now : his.now), dead: !!v.state.died } })
     setInterval(mind, 500); small.place()
     const details = () => { if (document.body.classList.contains('details')) $('open').click() }
     button.onclick = once(it => {
@@ -248,7 +249,7 @@ if (eyes) {
   const sound = openSound()
   // Wrapped plays moments of the past in this same scene, so the scene itself waits, as for the page of his life.
   const stage = openStage({ renderer, land, garden, pieces, reach: quality.reach })
-  const wrap = wrappedButton({ now: () => view && { now: view.state.died?.at ?? Date.now() + skew, time: Date.now() + skew, life: view.state, dead: !!view.state.died }, failed: () => past.tell('Wrapped could not be read.'), given: () => ({
+  const wrap = wrappedButton({ now: () => view && { now: view.state.died?.at ?? his.now, time: his.now, life: view.state, dead: !!view.state.died }, failed: () => past.tell('Wrapped could not be read.'), given: () => ({
     own: !!behind?.isOpen(), stage, reel: past.reel, record: sound.record, hear: (v, now) => sound.frame(v.state, now, () => earAt(raccoon.root.position.x, raccoon.root.position.y, raccoon.root.position.z)),
     cover: (on: boolean) => { covered = on; settle = true; last = performance.now(); if (!on) { resize(); const v = past.now ?? view; if (v) write(v) } },
   }) })
@@ -298,11 +299,11 @@ if (eyes) {
     const t = performance.now(), dt = Math.min((t - last) / 1000, 0.1)
     last = t
     if (pace.changed) resize()
-    const then = past.frame(dt), v = then?.view ?? view, now = then?.now ?? Date.now() + skew, by = then ? 0 : shift
+    const then = past.frame(dt), v = then?.view ?? view, now = then?.now ?? his.now, by = then ? 0 : shift, rate = then?.rate ?? view.speed ?? 1
     // Light uses the shifted time, the body the real one.
     pieces.him = [raccoon.root.position.x, raccoon.root.position.z]
     land.ground.take(v.ground); land.next = v.next
-    land.update(by ? shiftState(v, by) : v.state, now + by, then?.fresh || settle ? 100 : dt * (then?.rate ?? 1), camera)
+    land.update(by ? shiftState(v, by) : v.state, now + by, then?.fresh || settle ? 100 : dt * rate, camera)
     goal.copy(raccoon.root.position).y += 0.8
     const a = v.state.activity, walks = a.kind === 'walk'
     // In his house, under his shelter and in the cave the camera looks in from the front, where the house loses its wall. When he draws, it looks past him to the drawing.
@@ -352,7 +353,7 @@ if (eyes) {
     if (risen !== rise || lefts !== left) { const near = (is: number, to: number) => (settle || warm === 400 || Math.abs(to - is) < 0.5 ? to : is + (to - is) * (1 - Math.exp(-dt * 5))); risen = near(risen, rise); lefts = near(lefts, left); shiftView() }
     if (fly.on) fly.move(dt)
     else {
-      if (follow) step.copy(goal).sub(orbit.target).multiplyScalar(followed(dt, then?.rate))
+      if (follow) step.copy(goal).sub(orbit.target).multiplyScalar(followed(dt, rate))
       else step.set(0, (height(orbit.target.x, orbit.target.z) + 0.8 - orbit.target.y) * (1 - Math.exp(-dt * 4)), 0) // moved with two fingers: stay near the ground
       orbit.target.add(step)
       camera.position.add(step)
@@ -366,7 +367,7 @@ if (eyes) {
     if (!drawn && !shows(t)) return
     renderer.render(land.scene, camera)
     if (warm-- > 0) prepare(warm)
-    bubble(v, now, raccoon.top(head).project(camera), then?.rate)
+    bubble(v, now, raccoon.top(head).project(camera), rate)
     dayBar(v.state, now + by)
     map.tick()
     // Beside him you hear what he hears. When you fly, you hear what is where you are.
@@ -462,6 +463,7 @@ function work(s: State, now: number) {
 
 /** Is he in danger, or dead? A dead one is not spoken to, and gets no letters. And while he rests: what he did last. */
 function how(v: View) {
+  document.body.classList.toggle('fast', !!v.speed) // in a short night no time of ours is true
   const last = lastOf(v.state, v.now, document.body.classList.contains('past'))
   if ($('last').textContent !== last) $('last').textContent = last
   $('last').hidden = !last

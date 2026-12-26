@@ -23,7 +23,7 @@ import { ownOf } from './wrapped.ts'
 
 export type AdminParts = { world: World; view: () => View; journal: Journal; memory: Memory; mind: () => Mind | undefined; dir: string; dist: string; past?: Past; angel?: Angel; hand?: () => Hand | undefined; names?: string[] } // names: the window has it too, for everybody who can open the window under one of these names
 /** What only the owner can do, by hand. Each one throws in plain words when it cannot be done now. */
-export type Angel = { heal(): void; back(): void; wake(): void; give(what: string): void }
+export type Angel = { heal(): void; back(): void; wake(): void; fast(): void; normal(): void; give(what: string): void }
 const LOCAL = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']), NAMES = ['127.0.0.1', 'localhost']
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const NIGHTS = 10, SORTED = 3 * DAY, FAR = 40 * DAY // SORTED: after so long, each moment of a day has had its night. FAR: so far one question for nights goes back
@@ -135,7 +135,7 @@ export function admin(o: AdminParts): (req: IncomingMessage, res: ServerResponse
       return true
     }
     if (req.method === 'POST') {
-      const act = path === '/admin/heal' ? o.angel?.heal : path === '/admin/back' ? o.angel?.back : path === '/admin/wake' ? o.angel?.wake : path === '/admin/give' ? o.angel?.give : undefined
+      const act = path === '/admin/heal' ? o.angel?.heal : path === '/admin/back' ? o.angel?.back : path === '/admin/wake' ? o.angel?.wake : path === '/admin/fast' ? o.angel?.fast : path === '/admin/normal' ? o.angel?.normal : path === '/admin/give' ? o.angel?.give : undefined
       if (!act) return void res.writeHead(405, { Allow: 'GET, HEAD' }).end(), true
       void message(req, o.names ?? NAMES).then(({ text }) => {
         try { act(text) } catch (e) { console.error('The angel could not help:', messageOf(e)); return void res.writeHead(409, { 'Content-Type': 'text/plain; charset=utf-8' }).end(messageOf(e)) }

@@ -151,7 +151,7 @@ test('the admin page asks only in danger and after death, in plain words', t => 
 test('only the owner can do it: a visitor, another page and a proxy get nothing', async t => {
   const { w: world, dir } = dead(t), done: string[] = [], dist = folder(), memory = new Memory(dir), journal = new Journal(dir)
   mkdirSync(join(dist, 'garden')); for (const f of ['index.html', 'main.js', 'raccoon.bin', 'garden.bin', 'admin.html', 'admin.js']) writeFileSync(join(dist, f), f)
-  const angel: Angel = { heal() { throw new Error('His life is not in danger.') }, back() { done.push('back') }, wake() { done.push('wake') }, give(what) { done.push(`give ${what}`) } }, view = () => ({ now: world.now(), name: 'Bo', state: world.state, cost: null })
+  const angel: Angel = { heal() { throw new Error('His life is not in danger.') }, back() { done.push('back') }, wake() { done.push('wake') }, fast() { done.push('fast') }, normal() { done.push('normal') }, give(what) { done.push(`give ${what}`) } }, view = () => ({ now: world.now(), name: 'Bo', state: world.state, cost: null })
   const garden = openWindow(world, view, () => undefined, dist, undefined, admin({ world, view, journal, memory, mind: () => undefined, dir, dist, angel })), own = garden.admin.listen(0, '127.0.0.1'), open = garden.listen(0, '127.0.0.1')
   t.after(() => { for (const s of [own, open]) { s.close(); s.closeAllConnections() } })
   await Promise.all([own, open].map(s => s.listening || new Promise(r => s.once('listening', r))))
@@ -159,20 +159,20 @@ test('only the owner can do it: a visitor, another page and a proxy get nothing'
     const { port } = s.address() as AddressInfo, host = `127.0.0.1:${port}`, r = request({ host: '127.0.0.1', port, path, method, headers: { Host: host, Origin: `http://${host}`, 'Content-Type': 'application/json', ...more } }, a => { let b = ''; a.on('data', d => { b += d }).on('end', () => ok([a.statusCode!, b])) })
     r.on('error', no); r.end(method === 'POST' ? JSON.stringify({ text }) : undefined)
   })
-  for (const p of ['/admin/heal', '/admin/back', '/admin/wake', '/admin/give', '/heal', '/back', '/wake']) for (const how of ['POST', 'GET', 'PUT']) assert((await post(open, p, {}, how))[0] >= 400, `a visitor: ${how} ${p}`)
+  for (const p of ['/admin/heal', '/admin/back', '/admin/wake', '/admin/fast', '/admin/normal', '/admin/give', '/heal', '/back', '/wake']) for (const how of ['POST', 'GET', 'PUT']) assert((await post(open, p, {}, how))[0] >= 400, `a visitor: ${how} ${p}`)
   for (const more of [{ Origin: 'http://evil.example' }, { Origin: '' }, { Host: 'evil.example', Origin: 'http://evil.example' }, { 'Sec-Fetch-Site': 'cross-site' }, { 'X-Forwarded-For': '1.2.3.4' }, { 'Content-Type': 'text/plain' }] as Record<string, string>[]) assert((await post(own, '/admin/back', more))[0] >= 400, JSON.stringify(more))
   assert((await post(own, '/admin/back', {}, 'GET'))[0] >= 400); assert((await post(own, '/admin/steps'))[0] === 405); assert.equal(done.length, 0)
   assert.equal((await post(own, '/admin/back'))[0], 204); assert.deepEqual(done, ['back'])
   // When the owner has the admin page in the window, all the acts are there too: only from our own page, and only under a name that he gave.
-  const names = ['home.example'], acts: Angel = { heal() { done.push('heal') }, back() { done.push('back') }, wake() { done.push('wake') }, give(what) { done.push(`give ${what}`) } }
+  const names = ['home.example'], acts: Angel = { heal() { done.push('heal') }, back() { done.push('back') }, wake() { done.push('wake') }, fast() { done.push('fast') }, normal() { done.push('normal') }, give(what) { done.push(`give ${what}`) } }
   const home = openWindow(world, view, () => undefined, dist, names, admin({ world, view, journal, memory, mind: () => undefined, dir, dist, angel: acts, names }), undefined, undefined, true).listen(0, '127.0.0.1'); t.after(() => { home.close(); home.closeAllConnections() })
   if (!home.listening) await new Promise(r => home.once('listening', r))
   const ours = { Host: 'home.example', Origin: 'http://home.example' }
   done.splice(0)
-  for (const p of ['/admin/heal', '/admin/back', '/admin/wake']) for (const more of [{ Origin: 'http://evil.example' }, { Origin: '' }, { Host: 'evil.example', Origin: 'http://evil.example' }, { 'Sec-Fetch-Site': 'cross-site' }, { 'Content-Type': 'text/plain' }] as Record<string, string>[]) assert((await post(home, p, { ...ours, ...more }))[0] >= 400, `${p} ${JSON.stringify(more)}`)
+  for (const p of ['/admin/heal', '/admin/back', '/admin/wake', '/admin/fast', '/admin/normal']) for (const more of [{ Origin: 'http://evil.example' }, { Origin: '' }, { Host: 'evil.example', Origin: 'http://evil.example' }, { 'Sec-Fetch-Site': 'cross-site' }, { 'Content-Type': 'text/plain' }] as Record<string, string>[]) assert((await post(home, p, { ...ours, ...more }))[0] >= 400, `${p} ${JSON.stringify(more)}`)
   assert.equal(done.length, 0)
-  for (const p of ['/admin/heal', '/admin/back', '/admin/wake']) assert.equal((await post(home, p, { ...ours, 'X-Forwarded-For': '10.0.0.9' }))[0], 204)
-  assert.equal(done.join(), 'heal,back,wake')
+  for (const p of ['/admin/heal', '/admin/back', '/admin/wake', '/admin/fast', '/admin/normal']) assert.equal((await post(home, p, { ...ours, 'X-Forwarded-For': '10.0.0.9' }))[0], 204)
+  assert.equal(done.join(), 'heal,back,wake,fast,normal')
   assert.equal((await post(home, '/admin/give', ours, 'POST', 'warm'))[0], 204); assert.equal(done.pop(), 'give warm')
   const log = console.error; console.error = () => {}; try { assert.deepEqual(await post(own, '/admin/heal'), [409, 'His life is not in danger.']) } finally { console.error = log }
 })

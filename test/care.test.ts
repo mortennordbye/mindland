@@ -253,8 +253,8 @@ test('a long log: old days leave the memory, the pages still find them, and an o
 
 test('the parts of his life read time only from their clock', () => {
   const dir = join(import.meta.dirname, '../src/server')
-  // window.ts, metrics.ts, revisions.ts and running.ts look after people and machines, and their time is the real one.
-  for (const f of readdirSync(dir).filter(f => !['time.ts', 'window.ts', 'metrics.ts', 'revisions.ts', 'index.ts', 'eyes.ts', 'running.ts'].includes(f))) {
+  // window.ts, metrics.ts, revisions.ts and running.ts look after people and machines, and their time is the real one. short-night.ts makes his time from it.
+  for (const f of readdirSync(dir).filter(f => !['time.ts', 'short-night.ts', 'window.ts', 'metrics.ts', 'revisions.ts', 'index.ts', 'eyes.ts', 'running.ts'].includes(f))) {
     const text = readFileSync(join(dir, f), 'utf8').replaceAll('now: () => number = Date.now', '')
     assert.doesNotMatch(text, /Date\.now|setTimeout|timers\/promises/, `${f}: use world.now() and world.clock, or the trial life does not see it`)
   }
