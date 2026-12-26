@@ -65,8 +65,8 @@ export function herFur(colour: { [i: number]: number }, at: ArrayLike<number>, f
   }
 }
 
-/** Her fur is so light that its tips became white at her fire: the edge of moonlight that all fur has, and at dusk the fire itself, was too much for it. The shader of all fur, with less of that edge and a soft limit. uFire: how much the fire lights her, 0 to 1. At 0 nothing changes. */
-export const calmer = (fur: string) => 'uniform float uFire;\n' + fur.replace('outgoingLight+=uRim*', 'outgoingLight+=(1.-.9*uFire)*uRim*').replace('#include <opaque_fragment>', `float most=max(outgoingLight.r,max(outgoingLight.g,outgoingLight.b)),kept=most>.3?(.3+.6*(1.-exp((.3-most)/.6)))/most:1.;
+/** Her fur is so light that its tips became white at her fire: the edge of moonlight that all fur has, and at dusk the fire itself, was too much for it. The shader of all fur has less of that edge by a fire, and hers a soft limit too. uFire: how much the fire lights her, 0 to 1. At 0 nothing changes. */
+export const calmer = (fur: string) => fur.replace('#include <opaque_fragment>', `float most=max(outgoingLight.r,max(outgoingLight.g,outgoingLight.b)),kept=most>.3?(.3+.6*(1.-exp((.3-most)/.6)))/most:1.;
         outgoingLight*=mix(vec3(1.),kept*vec3(.88,1.,.74),uFire);
         #include <opaque_fragment>`)
 

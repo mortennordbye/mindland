@@ -45,16 +45,17 @@ function hairTexture(): THREE.Data3DTexture {
 const old = { value: 0 } // how grey his face is, for all layers of the fur
 const soaked = { value: 0 } // how wet his fur is
 const rim = { value: new THREE.Color(0) } // moonlight on the edge of his fur, so that one sees him on dark ground
+const fireside = { value: 0 } // how much a fire lights him, 0 to 1: beside it the edge of moonlight would make the tips of his fur white
 function furMaterial(h: number, hair: THREE.Data3DTexture): THREE.Material {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: h ? 0.85 : 0.62, envMapIntensity: 0.8 })
   m.onBeforeCompile = s => {
     s.uniforms.uShell = { value: h }
     s.uniforms.uHair = { value: hair }
-    s.uniforms.uOld = old; s.uniforms.uRim = rim; s.uniforms.uSoak = soaked
+    s.uniforms.uOld = old; s.uniforms.uRim = rim; s.uniforms.uSoak = soaked; s.uniforms.uFire = fireside
     s.vertexShader = 'attribute float fur;uniform float uShell,uSoak;varying vec3 vAt;varying float vFur;\n' + s.vertexShader
       .replace('#include <begin_vertex>', `vec3 transformed=position;vAt=position;vFur=fur*.2;
         transformed+=(normalize(objectNormal)+vec3(0.,-.75-.7*uSoak,-.12)*uShell)*vFur*.95*uShell*(1.-.42*uSoak);`)
-    s.fragmentShader = 'uniform float uShell,uOld,uSoak;uniform vec3 uRim;uniform mediump sampler3D uHair;varying vec3 vAt;varying float vFur;\n' + s.fragmentShader
+    s.fragmentShader = 'uniform float uShell,uOld,uSoak,uFire;uniform vec3 uRim;uniform mediump sampler3D uHair;varying vec3 vAt;varying float vFur;\n' + s.fragmentShader
       .replace('#include <color_fragment>', `diffuseColor.rgb*=vColor.rgb*vColor.rgb;
         float face=uOld*(.25+.75*smoothstep(1.55,1.75,vAt.y)*smoothstep(-.1,.22,vAt.z))*step(.006,vFur);
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.42,.41,.39)*(.16+2.2*dot(diffuseColor.rgb,vec3(.33))),face*.75);
@@ -69,7 +70,7 @@ function furMaterial(h: number, hair: THREE.Data3DTexture): THREE.Material {
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         roughnessFactor=mix(roughnessFactor,.4,uSoak*(.4+.6*uShell));`)
       .replace('#include <opaque_fragment>', `float edge=1.-abs(dot(normalize(normal),normalize(vViewPosition)));
-        outgoingLight+=uRim*(diffuseColor.rgb*2.+.03)*(.2+1.9*edge*edge*edge)*(.4+.6*smoothstep(-.4,.7,inverseTransformDirection(normal,viewMatrix).y));
+        outgoingLight+=(1.-.9*uFire)*uRim*(diffuseColor.rgb*2.+.03)*(.2+1.9*edge*edge*edge)*(.4+.6*smoothstep(-.4,.7,inverseTransformDirection(normal,viewMatrix).y));
         #include <opaque_fragment>`)
   }
   m.customProgramCacheKey = () => 'fur'
@@ -317,8 +318,12 @@ export class Raccoon {
   /** Point over the head, for the speech bubble. */
   top(out: THREE.Vector3) { return out.copy(this.root.position).setY(this.root.position.y + mix(1.42, 0.95, Math.max(this.#rest, this.#sleep, this.#four, this.#flat))) }
 
-  /** The light of the night on his fur, only for who looks in: 0 by day, 1 under a full moon. */
-  moonlit(k: number) { rim.value.setRGB(0.55, 0.72, 1).multiplyScalar(RIM * k) }
+  /** The light of the night on his fur, only for who looks in: 0 by day, 1 under a full moon. Beside a fire that burns there is less of it. */
+  moonlit(k: number, fires: State['fires'] = [], now = 0) {
+    rim.value.setRGB(0.55, 0.72, 1).multiplyScalar(RIM * k)
+    const { x, z } = this.root.position
+    fireside.value = 0.8 * fires.reduce((most, f) => Math.max(most, THREE.MathUtils.clamp((f.until - now) / 1_800_000, 0, 1) * (1 - THREE.MathUtils.smoothstep(Math.hypot(f.x - x, f.z - z), 2, 7))), 0)
+  }
 
   /** Without water near him, the mirror of the water does not need him. */
   mirrored(on: boolean) { this.#shells.forEach((m, i) => { if (i % 4 === 0) m.layers.set(on ? 0 : NO_MIRROR) }) }

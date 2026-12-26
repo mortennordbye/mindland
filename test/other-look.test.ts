@@ -126,6 +126,12 @@ test('the fur shader still has the two places that her fire changes', () => {
   m.onBeforeCompile(s as never, undefined as never)
   assert.equal(calmer(s.fragmentShader).split('uFire').length, 4)
 })
+test('a fire that burns near him takes the edge of moonlight from his fur, and a cold or far one does not', () => {
+  const r = body(), s = { uniforms: {} as Record<string, { value: number }>, vertexShader: '', fragmentShader: '' }, at = (x: number, until: number) => { r.moonlit(1, [{ id: 'f', x, z: 0, until }], now); return s.uniforms.uFire!.value }
+  ;(r.skin.material as THREE.Material).onBeforeCompile(s as never, undefined as never); r.root.position.set(0, 0, 0)
+  assert.ok(at(1, now + 3 * HOUR) > 0.7); assert.equal(at(1, now - HOUR), 0); assert.equal(at(9, now + 3 * HOUR), 0)
+  r.moonlit(1); assert.equal(s.uniforms.uFire!.value, 0)
+})
 test('her prints look up, so that one sees them from over them', () => {
   const n = prints([[150, 150], [151, 150]]).geometry.attributes.normal!
   for (let i = 0; i < n.count; i++) assert.ok(n.getY(i) > 0.5)

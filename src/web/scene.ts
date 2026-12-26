@@ -285,7 +285,7 @@ export class Scene {
     }
     this.#garden.made.drawings(s, now)
     this.raccoon.update(s, now, dt, camera.position)
-    this.raccoon.moonlit(this.#asHim ? 0 : this.#moonlit)
+    this.raccoon.moonlit(this.#asHim ? 0 : this.#moonlit, s.fires, now)
     this.raccoon.root.visible = !this.#grave.update(s, now)
     this.#follow(camera)
     this.raccoon.mirrored(all || this.#garden.reflects(this.raccoon.root.position.x, this.raccoon.root.position.z, camera))
