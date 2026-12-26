@@ -64,12 +64,12 @@ export class Purse {
   #file: string
   #day: string
   #spent: number
-  #now: () => number
+  readonly now: () => number // the time of the money, which is the real one. His own can be ahead of it
 
   constructor(dir: string, limit: number, now: () => number = Date.now) {
     if (!(limit > 0)) throw new Error('DAILY_LIMIT_USD must be more than 0')
     this.limit = limit
-    this.#now = now
+    this.now = now
     this.#file = join(dir, 'cost.json')
     try {
       const f = JSON.parse(readFileSync(this.#file, 'utf8')) as { day: string; spent: number }
@@ -83,7 +83,7 @@ export class Purse {
   }
 
   get today() {
-    const day = oslo.format(this.#now())
+    const day = oslo.format(this.now())
     if (day !== this.#day) { this.#day = day; this.#spent = 0 }
     return this.#spent
   }

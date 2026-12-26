@@ -8,10 +8,11 @@ import { folderToDisk, load, put, save as saveFile, unsaved } from './keep.ts'
 import { AHEAD, setBack, wentBack } from './pause.ts'
 import type { State } from '../shared/state.ts'
 import { putBack } from './past.ts'
+import { aheadIn, aheadOf, CLOCK } from './time.ts'
 import { cleanName } from './speech.ts'
 import { BACK, commit, draft, drop, finish, fits, giveUp, LEAVING, leaving, parts, type Files } from './upgrade.ts'
 
-/** All that he is at one moment: his world, his memories and what he made, in one file that can be put back. */
+/** All that he is at one moment: his world, his memories and what he made, in one file that can be put back. at: the real time, as in all names and rules here. His own can be ahead of it: see time.ts. */
 export type Revision = { at: number; why: string; files: Record<string, string> }
 type Entry = { name: string; at: number; why: string; n: number } // n: a count that only grows, because a clock can be wrong
 
@@ -215,7 +216,7 @@ export function restore(dir: string, name: string, now = Date.now(), from = dir)
 /** why: "restored" is by hand, and only that can end a death. heal() gives another one. */
 function putIn(dir: string, name: string, r: Revision, now: number, from: string, why: string): string {
   if (existsSync(join(dir, LEAVING))) throw new Error(leaving(dir))
-  const aside = join(dir, 'set-aside', stamp(now))
+  const aside = join(dir, 'set-aside', stamp(now)), ahead = aheadIn(r.files[CLOCK])
   if (existsSync(dir)) try { ready(dir) } catch (e) { if (why.startsWith('healed')) throw e; giveUp(dir, aside) }
   mkdirSync(aside, { recursive: true })
   try {
@@ -227,7 +228,7 @@ function putIn(dir: string, name: string, r: Revision, now: number, from: string
     }
     if (from !== dir && !existsSync(join(dir, LOG)) && existsSync(join(from, LOG))) put(join(dir, LOG), readFileSync(join(from, LOG)))
     // The same files as a new copy. It is the newest one then, so that heal() does not bring back what was left behind.
-    draft(dir, r.files, { copy: pack(dir, why, now, r.files, from), note: JSON.stringify({ at: now, to: r.at, aside, ...(from !== dir && { known: list(from).at(-1)?.name }) } satisfies Back) })
+    draft(dir, r.files, { copy: pack(dir, why, now, r.files, from), note: JSON.stringify({ at: now + Math.max(aheadOf(dir), ahead), to: r.at + ahead, aside, ...(from !== dir && { known: list(from).at(-1)?.name }) } satisfies Back) })
     commit(dir)
   } catch (e) {
     if (existsSync(join(dir, 'upgrade-ready'))) throw new Error(`${name} is coming back to ${dir}, but not all files are in their place: ${messageOf(e)}. The next start goes on with it.`)
@@ -238,7 +239,7 @@ function putIn(dir: string, name: string, r: Revision, now: number, from: string
   ready(dir)
   return aside
 }
-type Back = { at: number; to: number; aside: string; known?: string | undefined } // known: the newest copy in the place that he came from
+type Back = { at: number; to: number; aside: string; known?: string | undefined } // at, to: in his time, as the log and the record. known: the newest copy in the place that he came from
 /** Ends a change-over that was cut, for a new version or for a copy that comes back. Then his files are of one moment: never half of an old life and half of a new one. */
 export function ready(dir: string): boolean {
   if (existsSync(join(dir, LEAVING))) throw new Error(leaving(dir))
@@ -257,8 +258,8 @@ const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const day = (at: number) => { try { return new Date(at).toISOString().slice(0, 16).replace('T', ' ') } catch { return String(at) } }
 
 /** Is his last moment after now? Then the clock is wrong now, or it was wrong when he lived. Nobody can know which, so nothing goes on. */
-function clockFits(world: { body?: { at?: number } }, now: number): void {
-  const at = world.body?.at ?? 0
+function clockFits(world: { body?: { at?: number } }, now: number, ahead: number): void {
+  const at = (world.body?.at ?? 0) - ahead
   if (at - now > AHEAD) throw new Error(`The clock of this computer says ${day(now)}, but he lived last at ${day(at)} (both UTC). One of the two is wrong. Nothing was changed, and he was not started. When the clock is wrong now, set it right and start again. When the clock is right now, and was wrong before: npm run revisions right-clock`)
 }
 /** The same for a file with one thing on each line. A line that was cut stays as it is. */
@@ -267,9 +268,9 @@ const lineBack = (text: string, now: number, by: number) => text.split('\n').map
 export function rightClock(dir: string, now = Date.now()): string | undefined {
   if (!existsSync(join(dir, 'world.json'))) return
   ready(dir)
-  const files = filesOf(dir), by = ((JSON.parse(files['world.json']!) as { body?: { at?: number } }).body?.at ?? 0) - now
+  const files = filesOf(dir), his = now + aheadIn(files[CLOCK]), by = ((JSON.parse(files['world.json']!) as { body?: { at?: number } }).body?.at ?? 0) - his
   if (!(by > AHEAD)) return
-  const name = keep(dir, 'by-hand', now), back = Object.fromEntries(Object.entries(files).map(([f, text]) => [f, f.endsWith('.json') ? JSON.stringify(f === 'world.json' ? wentBack(JSON.parse(text) as State, now, by) : setBack(JSON.parse(text), now, by)) : lineBack(text, now, by)]))
+  const name = keep(dir, 'by-hand', now), back = Object.fromEntries(Object.entries(files).map(([f, text]) => [f, f.endsWith('.json') ? JSON.stringify(f === 'world.json' ? wentBack(JSON.parse(text) as State, his, by) : setBack(JSON.parse(text), his, by)) : lineBack(text, his, by)]))
   draft(dir, back, { copy: pack(dir, 'clock', now, back) }); commit(dir)
   return `His times went back by ${Math.round(by / 60_000)} minutes. A copy from before is ${name}.`
 }
@@ -340,7 +341,7 @@ export function heal(dir: string, now = Date.now(), backup?: string): string | u
   try { found = newest(all, e => { try { return read(dir, e.name) } catch (x) { if (backup && !isDisk(x) && isPlace(backup)) try { return read(backup, e.name) } catch { /* not there, or broken too */ } throw x } }) } catch (e) { no = e }
   // The one before the newest can have a file that he rightly has no more, but his death is only taken back by hand.
   const lost = !noted && ended ? DEATH : found && Object.keys(found.r.files).find(f => !existsSync(join(dir, f)))
-  if (!broken && !lost && world) { if (!noted && !world.died) clockFits(world, now); return said } // time is nothing to a dead one
+  if (!broken && !lost && world) { if (!noted && !world.died) clockFits(world, now, aheadOf(dir)); return said } // time is nothing to a dead one
   const what = broken ? `${broken} is broken` : `${lost ?? 'world.json'} is lost`, dead = noted || ended || !!world?.died
   if (no) throw new Error(`${what}. ${messageOf(no)}`)
   if (found) try { return `${broken ? `${broken} was broken` : `${lost ?? 'world.json'} was lost`}. ${bring(dir, now, dir, found, dead)}` } catch (e) { throw new Error(`${what}. ${messageOf(e)}`) }
@@ -354,7 +355,7 @@ function bring(dir: string, now: number, from: string, { e, r, before }: Found, 
   if (dead && !hasDied(r)) throw new Error(`He has died, and the copy ${e.name} is from before his death. No copy brings him back by itself. Nothing was changed. The files of his last moment stay as they are. To lay the old life aside: npm run new-life. To take a copy in which he lives, only if you decide it: npm run revisions restore <name>`)
   fits(worldOf(r), e.name) // a newer one is good, but not for this program. An older one instead would take time from him
   if (!e.n && e.at - now > AHEAD) throw new Error(`The copy ${e.name} is from a time that has not come yet, so nobody knows if it is the newest one. Nothing was changed. ${HELP}`)
-  if (!hasDied(r)) clockFits(worldOf(r), now)
+  if (!hasDied(r)) clockFits(worldOf(r), now, aheadIn(r.files[CLOCK]))
   putIn(dir, e.name, r, now, from, before ? 'healed-older' : 'healed')
   return `The revision ${e.name} is back.${before ? ` The newest one, ${before.name}, is broken, so this is one step older, and he has lost the time between them.` : ''} The old files, if there were any, are in set-aside.`
 }

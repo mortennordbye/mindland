@@ -7,6 +7,7 @@ import { inventionsIn } from '../src/server/inventions.ts'
 import { load } from '../src/server/keep.ts'
 import { LawBook } from '../src/server/lawbook.ts'
 import { Matters } from '../src/server/matters.ts'
+import { aheadOf } from '../src/server/time.ts'
 import { wallsOf } from '../src/server/walls.ts'
 import { dayNumber } from '../src/shared/clock.ts'
 import type { State } from '../src/shared/state.ts'
@@ -15,4 +16,4 @@ const dir = process.env.DATA_DIR ?? join(import.meta.dirname, '../data'), args =
 if (args.some(a => a !== 'names=yes')) stop('I know only names=yes.')
 if (!existsSync(join(dir, 'world.json'))) stop(`There is no life in ${dir}.`)
 const s = load<Pick<State, 'born'> & Partial<Pick<State, 'died'>>>(join(dir, 'world.json'), { born: 0 }), { matter } = new Matters(dir)
-console.log(JSON.stringify(wallsOf({ book: new LawBook(dir, matter), matter, inventions: inventionsIn(dir), day: dayNumber(s.born, s.died?.at ?? Date.now()), names: args.includes('names=yes') }), null, 1))
+console.log(JSON.stringify(wallsOf({ book: new LawBook(dir, matter), matter, inventions: inventionsIn(dir), day: dayNumber(s.born, s.died?.at ?? Date.now() + aheadOf(dir)), names: args.includes('names=yes') }), null, 1))

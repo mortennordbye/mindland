@@ -248,7 +248,7 @@ if (eyes) {
   const sound = openSound()
   // Wrapped plays moments of the past in this same scene, so the scene itself waits, as for the page of his life.
   const stage = openStage({ renderer, land, garden, pieces, reach: quality.reach })
-  const wrap = wrappedButton({ now: () => view && { now: view.state.died?.at ?? Date.now() + skew, life: view.state, dead: !!view.state.died }, failed: () => past.tell('Wrapped could not be read.'), given: () => ({
+  const wrap = wrappedButton({ now: () => view && { now: view.state.died?.at ?? Date.now() + skew, time: Date.now() + skew, life: view.state, dead: !!view.state.died }, failed: () => past.tell('Wrapped could not be read.'), given: () => ({
     own: !!behind?.isOpen(), stage, reel: past.reel, record: sound.record, hear: (v, now) => sound.frame(v.state, now, () => earAt(raccoon.root.position.x, raccoon.root.position.y, raccoon.root.position.z)),
     cover: (on: boolean) => { covered = on; settle = true; last = performance.now(); if (!on) { resize(); const v = past.now ?? view; if (v) write(v) } },
   }) })

@@ -21,17 +21,20 @@ export function newest(now: number, life: Since, dead = false): { day?: string; 
   return { ...(day > 0 && { day: `day-${day}` }), ...(n >= 0 && { season: `season-${n}`, name: SEASONS[n % 4]! }) }
 }
 
-/** The button for Wrapped, its small sign, the time of the last visit, and the link ?wrapped=day. now: his time, and whose life it is. */
-export function wrappedButton(o: { now(): { now: number; life: Since; dead: boolean } | undefined; given(): Omit<Given, 'of' | 'film' | 'since' | 'seen'>; failed(): void }) {
+/** The button for Wrapped, its small sign, the time of the last visit, and the link ?wrapped=day. now: his time, or when he died, and whose life it is. time: his time also then. */
+export function wrappedButton(o: { now(): { now: number; time: number; life: Since; dead: boolean } | undefined; given(): Omit<Given, 'of' | 'film' | 'since' | 'seen'>; failed(): void }) {
   let away = savedAway() // for the tab in Wrapped, until the page loads again. The browser forgets it when the story was opened, and then the sign goes
-  const look = () => {
-    const had = savedAway(), next = awayNow(had, Number(read('visit')) || 0, Date.now())
+  // All in his time, because the story is asked for by it, and it can be ahead of the time here. leaves: the page goes out of sight now, so there is nothing to look for.
+  const here = (leaves = document.hidden) => {
+    const n = o.now()?.time
+    if (!n) return
+    const had = savedAway(), next = leaves ? had : awayNow(had, Number(read('visit')) || 0, n)
     if (next && next !== had) { away = next; keep('away', `${next.from} ${next.to}`) }
+    keep('visit', String(n)) // from now on somebody is here. With the old time, a story that is opened at once would come back
   }
-  look(); if (!document.hidden) keep('visit', String(Date.now())) // from now on he is here. With the old time, a story that he opens at once would come back
-  const here = () => { if (document.hidden) return; look(); keep('visit', String(Date.now())) }
-  setInterval(here, 60_000); addEventListener('pagehide', here)
-  document.addEventListener('visibilitychange', () => { if (document.hidden) keep('visit', String(Date.now())); else { here(); sign() } })
+  const still = () => { if (!document.hidden) here() }
+  setInterval(still, 60_000); addEventListener('pagehide', still)
+  document.addEventListener('visibilitychange', () => { if (document.hidden) here(); else sign() })
   const button = document.createElement('button'), mark = document.createElement('i'), first = document.getElementById('away')!
   button.id = 'wrap'; button.append('Wrapped', mark)
   const style = document.createElement('style')
@@ -39,6 +42,7 @@ export function wrappedButton(o: { now(): { now: number; life: Since; dead: bool
   document.head.append(style)
   /** A small sign when there is one that this browser has not shown yet. */
   function sign() {
+    still()
     const n = o.now(), all = n && newest(n.now, n.life, n.dead), day = !!all?.day && read('wrapped day') !== all.day, season = !!all?.season && read('wrapped season') !== all.season
     mark.textContent = signOf(savedAway(), season ? all.name : undefined, day)
     first.hidden = !isAway(mark.textContent)
