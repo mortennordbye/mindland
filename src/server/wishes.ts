@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import { DAY, dayNumber, HOUR, hourOf, LIGHT, partOfDay } from '../shared/clock.ts'
+import { unwished } from '../shared/fire.ts'
 import { grows } from '../shared/grow.ts'
 import { homesOf, type Built } from '../shared/made.ts'
 import { seasonOf, SEASONS, YEAR, yearDay, type Since } from '../shared/seasons.ts'
@@ -269,10 +270,10 @@ export class Wishes {
     if (w.moved === undefined) { w.moved = lived; this.#save() }
     return lived - w.moved >= UNTOUCHED
   }
-  /** The plan in few words, for each thought: what he wants, the step that is open, and the last thing that he learned on the way, as long as that is no older than one of his days. Nothing when no step is open: what is over does not hold him. */
-  sayShort(w: Wish, lived: number): string | undefined {
-    const next = openStep(w), waits = next && WAITS.get(next), learned = w.learned && lived - w.learned.at <= DAY && !(grows('sense') && NO_SUBJECT.test(w.learned.text)) ? w.learned.text : ''
-    return next && `You work on this: ${stop(brief(w.text, 70))}. ${waits ? `What is left of your plan waits. ${waits}` : `The step that is open: ${stop(next.text)}.${beside(next)}`}${learned ? ` On the way you found out: ${stop(learned)}.` : ''}`
+  /** The plan in few words, for each thought: what he wants, the step that is open, and the last thing that he learned on the way, as long as that is no older than one of his days. Nothing when no step is open: what is over does not hold him. fire: he has all that a fire begins with, so a later step about a fire comes to his mind too. */
+  sayShort(w: Wish, lived: number, fire = false): string | undefined {
+    const next = openStep(w), too = fire ? w.plan?.find(s => s !== next && !s.done && !s.gone && !WAITS.has(s) && /\bfires?\b/i.test(s.text) && !unwished(s.text).no) : undefined, waits = next && WAITS.get(next), learned = w.learned && lived - w.learned.at <= DAY && !(grows('sense') && NO_SUBJECT.test(w.learned.text)) ? w.learned.text : ''
+    return next && `You work on this: ${stop(brief(w.text, 70))}. ${waits ? `What is left of your plan waits. ${waits}` : `The step that is open: ${stop(next.text)}.${beside(next)}`}${too ? ` This step of your plan is open too: ${stop(too.text)}.` : ''}${learned ? ` On the way you found out: ${stop(learned)}.` : ''}`
   }
   /** The plan as he reads it. What is done is done because he said so. */
   sayPlan(w: Wish): string {

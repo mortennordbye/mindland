@@ -158,7 +158,7 @@ test('his plain words for mending, keeping and carrying do what they say', t => 
   holds(w, { ...{ fern: 3, stick: has(w, 'stick') }, herbs: 1 }); assert.match(w.making.tries.layDown('herbs', 'on the shelter'), /hangs? from the sticks under your roof/); well(w)
   assert.equal(w.making.tries.layDown('sticks', 'home', 1), '1 stick lies on the ground under your roof now.'); assert.equal(has(w, 'stick'), 3); for (const h of w.state.heaps) assert(exposure(w.state.built, h.x, h.z).rain < 0.5)
   assert.equal(tries(w, 'make', ['sticks'], '', 'something'), 'You turn the sticks round in your paws. You do not see yet how they hold together.')
-  assert.match(tries(w, 'wiggle', ['sticks']), /^Your paws do not know how to "wiggle"\. They know how to tie, .* cook and plant\.$/)
+  assert.match(tries(w, 'wiggle', ['sticks']), /^Your paws do not know how to "wiggle"\. They know how to tie, .* burn, .* cook and plant\.$/)
   w.state.x += 30; assert.match(tries(w, 'carry', ['sticks'], 'home'), /^Your shelter is far away, to your \w+\. You still hold 3 sticks\.$/); w.state.x -= 30
   rack(w); assert.match(tries(w, 'add', ['2 sticks'], 'rack'), /^You went on with the drying rack\. 2 sticks went into it\./)
 })
