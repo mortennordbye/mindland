@@ -704,11 +704,13 @@ export class World extends EventEmitter {
     const s = this.state, t = act === 'drink' ? 'water' : bare(this.#meant(name.trim().replace(/^the /i, '').toLowerCase())), far = (p: Pt) => Math.hypot(p[0] - s.x, p[1] - s.z)
     const item = act === 'pick_up' ? s.items.find(i => i.name === t && i.id !== s.holding) : undefined, what = item || act === 'drink' ? undefined : stuffIn(t)
     const inTrap = (h: State['heaps'][number]) => !!this.grown.feels && s.built.some(b => b.id === h.in && b.what === 'fish trap') // a fish that swam into his trap he cannot know of
-    const from = what && this.making.tries.source(what, NEAR_BY), lies = what ? [...s.heaps.filter(h => h.has[what] && !inTrap(h)).map((h): Pt => [h.x, h.z]), ...(from ? [from] : [])].sort((a, b) => far(a) - far(b))[0] : undefined
+    if ((act === 'pick_up' && !item && this.making.find(t)) || (act === 'eat' && what && !stuff(what).food)) return
+    const from = what && !(act === 'eat' && what === 'fish') && this.making.tries.source(what, NEAR_BY), // a fish that swims he cannot eat
+      lies = what ? [...s.heaps.filter(h => h.has[what] && !inTrap(h)).map((h): Pt => [h.x, h.z]), ...(from ? [from] : [])].sort((a, b) => far(a) - far(b))[0] : undefined
     const at: Pt | undefined = act === 'drink' ? waterOf(s) : item ? [item.x, item.z] : lies, d = at ? far(at) : Infinity
     if (!at || d >= NEAR_BY || d < 0.2) return
     const land = walkable(s.built), k = Math.min(0.5, d) / d, step: Pt = [at[0] + (s.x - at[0]) * k, at[1] + (s.z - at[1]) * k], to = act === 'drink' || land.blocked(...step) ? at : step
-    for (let m = 0.5; m < d - 1.5; m += 0.5) if (waterNear(s.x + ((at[0] - s.x) * m) / d, s.z + ((at[1] - s.z) * m) / d, 0.1)) return // the other bank
+    for (let m = 0.5; m < d - 1.5; m += 0.5) { const p: Pt = [s.x + ((at[0] - s.x) * m) / d, s.z + ((at[1] - s.z) * m) / d]; if (land.blocked(...p) && waterNear(...p, 0.3)) return } // the other bank
     const way = findPath([s.x, s.z], to, land), end = way.at(-1)!
     if (pathLength(way) > 1.6 * NEAR_BY || Math.hypot(end[0] - at[0], end[1] - at[1]) > REACH) return
     return this.#walk(to, act === 'drink' ? 'the water' : `the ${item?.name ?? plainOf(what!)}`, at)

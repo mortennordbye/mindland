@@ -224,7 +224,7 @@ test('pace: what lies some steps away he goes to and takes in one act', async t 
   // A spot far away with the same name is not where he goes.
   const named = await life({ set: (w, x, z) => { w.state.seen.own = [{ name: 'Sticks', at: [x - 40, z] }] } }); assert.equal(named.w.state.carry.stick?.n, 3); assert(named.went < 6)
   // The river: he goes to its water, and not to what lies on the other bank.
-  const free = blocked, banks: [number, number][] = []; for (let x = -150; x < 150 && !banks.length; x += 2) for (let z = -150; z < 150; z += 2) if (!free(x, z) && !free(x + 9, z) && free(x + 4.5, z) && waterNear(x + 4.5, z, 0.1) && !waterNear(x, z, 1.6) && !waterNear(x + 9, z, 1)) { banks.push([x, z]); break }
+  const free = blocked, banks: [number, number][] = []; for (let x = -150; x < 150 && !banks.length; x += 2) for (let z = -150; z < 150; z += 2) if (!free(x, z) && !free(x + 9, z) && free(x + 4.5, z) && waterNear(x + 4.5, z, 0.3) && !waterNear(x, z, 1.6) && !waterNear(x + 9, z, 1)) { banks.push([x, z]); break }
   assert(banks[0]); const there = (w: World) => { Object.assign(w.state, { x: banks[0]![0], z: banks[0]![1] }); Object.assign(w.state.heaps[0]!, { x: banks[0]![0] + 9, z: banks[0]![1] }) }
   const over = await life({ set: there }); assert.match(over.says, /^There are no sticks within reach\./); assert.equal(over.w.state.x, banks[0]![0])
   assert.match((await life({ name: 'drink', input: {}, set: there })).says, /^You walked to the water\. You drank water\./)
