@@ -1136,6 +1136,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "It shows, and it changes nothing of him, except when you use the guardian angel or the hand.",
     "With ADMIN_IN_WINDOW=on the window has an Admin button and a Hand button, for everybody who can open the window. They can use the guardian angel and the hand too. So use it only at home, and turn it off before the window is public. \"just dev\" has it on. At most 60 admin pages are open at once, 20 from one home.",
     "Inventions shows each idea that the land has no form for, also those that failed, the most wanted first. The same name counts together, and at most 120 are kept. \"npm run inventions\" prints the same list. The first ones are worth a real form.",
+    "What goes wrong shows what does not work in his life, the worst first. It is counted only when somebody opens it, and then kept for one hour of his. It is only for now, not for the past.",
     "On a phone it takes the whole screen. When you look back, the bar of the past stays under it.",
     "Only our own page and a direct visit get an answer, no other web page.",
     "It also has its own address, only on this computer, and without that setting the window does not have it at all. \"just admin\" opens it, and the program prints the address at the start.",
@@ -1148,7 +1149,8 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
    ],
    "to": {
     "angel": "has the buttons to heal him, to wake him and to bring him back",
-    "hand": "has the weather of the hand and the log of what it did"
+    "hand": "has the weather of the hand and the log of what it did",
+    "failing": "asks for the list and shows it"
    },
    "files": [
     "src/server/admin.ts",
@@ -2231,6 +2233,48 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
    "files": [
     "src/shared/loops.ts",
     "tools/loops.ts"
+   ],
+   "state": "built"
+  },
+  {
+   "id": "failing",
+   "group": "grow",
+   "name": "What goes wrong",
+   "what": "Where he tries the same in vain, what he began and left, and what he lacks, the worst first. For the owner, to see what to repair.",
+   "how": [
+    "From his journal: the same act refused three times, an answer that denies what he stands at, a thing laid down and taken again, a row of eight thoughts and more in which he won nothing, an illness, the same look and the same note. The last two weigh little.",
+    "From how it stands now: a work that he began and left, food far from his home, fish that waits in his trap, a need that stays low, and a plan that does not move.",
+    "Each line has a plain sentence, how often, since when it is open, his own words and what the land said. The weights are our own, and they only make the order.",
+    "What is solved goes away by itself: a refusal when the same went well two times, what came again and again when it stayed away for two of his days, and what is so now with its cause.",
+    "It reads at most his last nine days, so a long life costs no more than a short one. It takes much less than a tenth of a second, and it asks no AI.",
+    "It is a judgement with numbers and with his own words. So it never reaches him, and it is not in the metrics and not in the window. A test says who may use it."
+   ],
+   "to": {
+    "loops": "takes from it what each answer means"
+   },
+   "files": [
+    "src/shared/failing.ts",
+    "tools/failing.ts"
+   ],
+   "state": "built"
+  },
+  {
+   "id": "score",
+   "group": "grow",
+   "name": "Eight points for a copy",
+   "what": "Eight yes or no points for each finished copy of his life, to see if new code makes him live better than old code.",
+   "how": [
+    "The points: little time hungry, not ill from food, looked into the trap two times, not less food at home than at the start, his bed finished, a fire and a cooked meal, the whole night under his roof, and no row of eight thoughts in which he won nothing.",
+    "What each point asks was fixed before the test. Hungry is food under 30, for at most one of eight looks. A night outside for less than one hour of his is still a whole night.",
+    "He counts as smarter only when each new life has more points than each old one, and no new one died.",
+    "It only reads the folder of a copy. The trial writes all that it needs: his needs each half hour, his journal, and the record of the past."
+   ],
+   "to": {
+    "failing": "takes from it the rows of thoughts in which he won nothing"
+   },
+   "files": [
+    "src/shared/score.ts",
+    "tools/score.ts"
    ],
    "state": "built"
   }

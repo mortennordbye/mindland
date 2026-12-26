@@ -13,6 +13,7 @@ import type { Invention } from '../server/inventions.ts'
 import type { Person } from '../server/people.ts'
 import type { Taste } from '../server/taste.ts'
 import type { Wish } from '../server/wishes.ts'
+import type { Failing } from '../shared/failing.ts'
 import { putFelled } from '../shared/land.ts'
 
 type Dated = { day: number; clock: string }
@@ -192,6 +193,16 @@ async function inventions() {
     el('p', '', `${o.act[0]!.toUpperCase()}${o.act.slice(1)}${o.parts ? `: ${o.parts}` : ''}.`), el('p', 'q', o.says), el('small', '', `${o.later ? `First on day ${o.first.day}, ${o.first.clock}` : `Tried ${times(o.tries)}, ${o.made ? `made ${times(o.made)}` : 'never made'}${o.used ? `, used ${times(o.used)}` : ''}. First on day ${o.first.day}, ${o.first.clock}, last on day ${o.ended.day}, ${o.ended.clock}`}.`)))
     : [el('p', 'q', 'Nothing yet. Here stands each idea of his that this land has no form for.')]))
 }
+/** What does not work in his life, and is not solved. */
+async function failing() {
+  const ok = newest('failing'), r = then === undefined ? await get<Dated & { list: (Omit<Failing, 'since' | 'last'> & { since: Dated; last: Dated })[] }>('admin/failing') : null, on = (d: Dated) => `day ${d.day}, ${d.clock}`
+  if (!ok()) return
+  const how = ({ times, since, last, now }: NonNullable<typeof r>['list'][number]) => (now ? `Open since ${on(since)}, and it is so now.` : times === 1 ? `Once, on ${on(last)}.` : `${times} times. Open since ${on(since)}, the last time on ${on(last)}.`)
+  $('failing').replaceChildren(el('h2', '', 'What goes wrong, the worst first'), ...(!r ? [el('p', 'q', then === undefined ? 'It could not be counted now.' : 'Only how it is now is counted.')] : [
+    el('p', 'q', `What is solved goes away by itself. Counted on ${on(r)}. It stands only on this page.`),
+    ...(r.list.length ? r.list.map(f => el('div', 'item', el('p', '', f.text), el('small', '', how(f)), ...(f.words ? [el('p', 'line self', el('b', '', 'He'), el('span', '', f.words))] : []), ...(f.says ? [el('p', 'line', el('b', '', 'The land'), el('span', '', f.says))] : []))) : [el('p', 'q', 'Nothing goes wrong now.')]),
+  ]))
+}
 async function people() {
   const ok = newest('people'), list = await get<(Person & { met: Dated; seen: Dated; later: boolean })[]>(`admin/people${at()}`) ?? []
   if (!ok()) return
@@ -273,7 +284,7 @@ async function raw(again = false) {
 }
 
 let hand: ReturnType<typeof openHand> | undefined
-const PAGES: Record<string, () => unknown> = { now: () => undefined, wishes, habits, inventions, people, memory, nights: () => nights(), days, hand: () => hand?.draw($('hand'), then), raw: () => raw() }
+const PAGES: Record<string, () => unknown> = { now: () => undefined, wishes, habits, inventions, failing, people, memory, nights: () => nights(), days, hand: () => hand?.draw($('hand'), then), raw: () => raw() }
 /** The same page for another moment. */
 const again: typeof PAGES = { ...PAGES, days: () => days(Infinity, true), raw: () => raw(true) }
 function page(name: string) {
