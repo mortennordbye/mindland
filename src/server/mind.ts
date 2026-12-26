@@ -886,7 +886,7 @@ export class Mind {
   /** With "pace": what he wants to take, eat, drink or see closely lies some steps away. Then he goes there and does it, as anybody does, and needs no thought for the steps. What comes between ends it after the walk. free: from here on he can be stopped. */
   async #near(name: string, input: Record<string, unknown>, free: () => void): Promise<[string, boolean, boolean]> {
     const { world } = this.#o, s = world.state, first = this.#do(name, input), doing = () => world.state.activity.kind, word = input.what ?? input.thing ?? input.target, looks = name === 'look_at'
-    if (!first[1] || (first[2] && !looks) || !(name === 'drink' || (['gather', 'eat', 'pick_up', 'look_at'].includes(name) && typeof word === 'string')) || !/ within reach\b| too far away |here that you can eat\./.test(first[0])) return first
+    if (!first[1] || (first[2] && !looks) || !(name === 'drink' || name === 'wash' || (['gather', 'eat', 'pick_up', 'look_at'].includes(name) && typeof word === 'string')) || !/ within reach\b| too far away |here that you can eat\./.test(first[0])) return first
     const had = new Set(s.events), { woke } = s, went = world.goNear(name, String(word ?? ''))
     if (went === undefined || doing() !== 'walk') return first
     free()

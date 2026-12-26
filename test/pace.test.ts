@@ -234,6 +234,7 @@ test('pace: what lies some steps away he goes to and takes in one act', async t 
   assert(banks[0]); const there = (w: World) => { Object.assign(w.state, { x: banks[0]![0], z: banks[0]![1] }); Object.assign(w.state.heaps[0]!, { x: banks[0]![0] + 9, z: banks[0]![1] }) }
   const over = await life({ set: there }); assert.match(over.says, /^There are no sticks within reach\./); assert.equal(over.w.state.x, banks[0]![0])
   assert.match((await life({ name: 'drink', input: {}, set: there })).says, /^You walked to the water\. You drank water\./)
+  assert.match((await life({ name: 'wash', input: {}, set: there })).says, /^You walked to the water\. (?!There is no water)/)
   // A voice on the way ends it after the walk, and what he cannot know stays unknown.
   const voice = await life({ then: w => { w.hear('Stop! Do not touch them.', 'Ann') } }); assert.equal(voice.says, 'You walked to the sticks.'); assert.equal(voice.w.state.carry.stick, undefined)
   const trap = await life({ has: 'fish', input: { what: 'fish' }, set: (w, x, z) => { w.state.built = [{ id: 'b1', what: 'fish trap', name: 'fish trap', x: x + 5, z, turn: 0, work: 1, left: 0, mix: { reed: 6 }, craft: 0.5, wear: 0 } as never]; w.state.heaps[0]!.in = 'b1' } }); assert.match(trap.says, /^There (is|are) no fish within reach\./); assert(trap.went < 0.5)
