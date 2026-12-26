@@ -1,9 +1,10 @@
 import { fill, form, goodness, list, plainOf, share, spark, stuff, type FormName, type Have } from '../shared/craft.ts'
+import { grows } from '../shared/grow.ts'
 import type { Way } from '../shared/state.ts'
 
 /** What is true round him now, for the question if something could come of it. dry: 0 to 1, the driest fine stuff. shelterAt, houseAt: there is room for a new one. tree: a whole tree that can come down is within his reach. */
 export type Round = { frame: boolean; cover: boolean; posts: number; beams: boolean; roof: boolean; front: boolean; shelterAt: () => boolean; houseAt: () => boolean; bedAt: () => boolean; water: boolean; fire: boolean; light: boolean; rain: number; wind: number; dry: number; skill: number; tree: () => boolean }
-export type Key = Way['key'] | 'tree'
+export type Key = Way['key'] | 'tree' | `cooked ${string}` | `dried ${string}` // with "sense" each food counts for itself: who has dried herbs knows nothing of fish yet
 
 const big = (t: string) => t[0]!.toUpperCase() + t.slice(1)
 const of = (have: Have) => list(Object.entries(have).map(([k, n]) => `the ${n === 1 && !/ of /.test(stuff(k).one) ? stuff(k).one : plainOf(k)}`))
@@ -43,13 +44,24 @@ function others(have: Have, r: Round): [Key, string][] {
   const out: [Key, string][] = [], here = (f: (k: string) => unknown) => Object.keys(have).filter(f), fine = here(k => (stuff(k).tinder ?? 0) >= 0.5 && !stuff(k).long)[0], wood = here(k => stuff(k).long && stuff(k).stiff && stuff(k).stiff! > 0.5 && !stuff(k).flat).find(k => have[k]! > 1), stones = Object.fromEntries(here(k => stuff(k).hard && !stuff(k).tool).map(k => [k, have[k]!]))
   if (!r.fire && fine && wood) {
     const hit = have.flint && Object.values(stones).reduce((a, n) => a + n, 0) > 1, use = { [fine]: 1, [wood]: 2, ...(hit && stones) }
-    if (spark(use, hit ? 'hit' : 'rub', r.dry, r.skill, r.rain, r.wind).luck > 0.1) out.push(['fire', `${hit ? `A spark could jump off where the dark smooth stone hits another, and the dry ${plainOf(fine)} could catch it.` : `The ${plainOf(wood)} would get hot where they rub on each other, and the dry ${plainOf(fine)} could catch it.`} With the ${plainOf(wood)} it would burn for some time.`])
+    if (spark(use, hit ? 'hit' : 'rub', r.dry, r.skill, r.rain, r.wind).luck > 0.1) out.push(['fire', `${hit ? `A spark could jump off where the dark smooth stone hits another, and the dry ${plainOf(fine)} could catch it.` : `The ${plainOf(wood)} would get hot where they rub on each other, and the dry ${plainOf(fine)} could catch it.`} With the ${plainOf(wood)} it would burn for some time.${grows('sense') ? `${r.light ? '' : ' It would be light and warm round you.'}${have.fish ? ' Raw fish can make a belly ill, and fish from a fire does not.' : ''}` : ''}`])
   }
   const raw = ['roots', 'fish'].find(k => have[k]), dries = ['berries', 'fruit', 'mushrooms', 'fish'].find(k => have[k])
+  if (grows('sense')) out.push(...foods(have, r)); else {
   if (r.fire && raw) out.push(['cooked', `The ${plainOf(raw)} could get soft over the fire. It would be better food.`])
   if (dries && r.light && r.rain <= 0.05) out.push(['dried', `The water could go out of the ${plainOf(dries)} in the sun and the wind. What is dry keeps for long.`])
+  }
   if (have['stone axe'] && r.tree()) out.push(['tree', 'The stone axe could go all the way through the trunk of this tree, in some hours. The whole tree would come down.'])
   return out
+}
+
+/** With "sense": the same for each food that he has. Fish comes first, because it is bad the soonest. */
+function foods(have: Have, r: Round): [Key, string][] {
+  const the = (k: string) => plainOf(k).replace(/^(handfuls|bunches) of /, ''), air = r.light && r.rain <= 0.05
+  return [
+    ...(r.fire ? ['fish', 'roots'].filter(k => have[k]).map((k): [Key, string] => [`cooked ${k}`, k === 'fish' ? 'The skin of the fish could get brown over the fire. Raw fish can make a belly ill, and fish from the fire does not.' : `The ${the(k)} could get soft over the fire. It would be better food.`]) : []),
+    ...(air ? ['fish', 'mushrooms', 'berries', 'fruit', 'herbs'].filter(k => have[k]).map((k): [Key, string] => [`dried ${k}`, `The water could go out of the ${the(k)} in the sun and the wind. What is dry keeps for long.`]) : []),
+  ]
 }
 
 /** What could come of the things that he has here, with his tools, and that he has never made. Each one is really possible now. */
