@@ -42,7 +42,7 @@ export const HIDDEN = [
 ]
 /** These look like events and are none: words on the admin page, and cards of the story. */
 export const NO_EVENT = [
-  'A wish came true', 'Broke the …', 'Came back', 'Compared with …', 'Failed …', 'Hid the … under leaves…', 'Kept a thought', 'Let a star fall',
+  'A wish came true', 'Broke the …', 'Came back', 'Compared with …', 'Dried food eaten days later', 'Failed …', 'Hid the … under leaves…', 'Kept a thought', 'Let a star fall',
   'Gave him rest', 'Gave him water', 'Kept him dry', 'Kept him warm', 'Kept his food', 'Let go of a wish', 'Made the sky clear', 'Moved the …', 'Put here', 'Put it here', 'Put the … back into the world', 'Put … there', 'Sang …', 'Sent a gust of wind',
   'Sent a rainbow', 'Sent a shower', 'Sent fog', 'Set fire to the …', 'Took the …', 'Was almost', '… fell',
 ]
