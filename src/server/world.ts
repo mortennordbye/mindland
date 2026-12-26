@@ -42,6 +42,7 @@ import {
   type Place,
   type Pt,
   type Work,
+  canReach,
 } from '../shared/land.ts'
 import { alongIn, type Way } from '../shared/bank.ts'
 import { landmarksAhead } from '../shared/landmarks.ts'
@@ -77,7 +78,7 @@ import { Wild } from './wild.ts'
 import { mustBeReady, noLand, VERSION } from './upgrade.ts'
 import { hangsOn } from '../shared/store.ts'
 import { HUNG } from './trying.ts'
-import { distanceTo, homeAt, homesOf, placesOf, roofed, walkable, type Built } from '../shared/made.ts'
+import { distanceTo, exposure, homeAt, homesOf, placesOf, roofed, walkable, type Built } from '../shared/made.ts'
 import { plainOf, STUFF, stuff, stuffIn } from '../shared/craft.ts'
 import { ends, freshBody, spared } from '../shared/body.ts'
 import { isDeed, isSpeech } from '../shared/speech.ts'
@@ -163,6 +164,7 @@ const KNOWS_AFTER = 4 * HOUR // so long after a new food he knows that it did no
 const CHILLED = 12 // of his warmth: this wakes him
 const UNEASY = 25 // so much fear keeps him awake
 const SHIVERS = 35, WARMS = 1 // so cold that he cannot sit still, and how much warmer he must get to stay
+const IN_RAIN = 'You sat in the rain, with no roof over you.', BED_IN_RAIN = 6 // metres that he goes to his bed when it rains on him
 const WET = 0.4, SOAKED = 0.6 // of his fur: he feels that he is wet, and rain that falls on him wakes him
 /** What the weather did to him in his sleep. It stands in what happened, so the state needs no field for it. */
 const FELL = /^Slept in the (rain|snow)$/
@@ -468,6 +470,7 @@ export class World extends EventEmitter {
     }
     if (a.kind === 'rest' && free && this.state.activity === a && this.#dozes(a, at)) { this.#dozed = true; this.sleep() }
     if (a.kind === 'sleep' && free && b.wet > WET) this.#rainsOn(a, before.wet, b.wet, at)
+    if (a.kind === 'rest' && free && this.state.activity === a) this.#sitsInRain(a, before.wet, b.wet, at)
     if (!was !== !this.state.body.sick) { this.#touch(was ? 8 : -15); this.changed(was ? 'Was well again' : 'Became ill') }
     this.#wellAfter(now)
     this.making.tries.traps()
@@ -493,15 +496,15 @@ export class World extends EventEmitter {
     this.#byItself = 'The hunger did not let you rest any longer.'
     this.#arm()
   }
-  /** With "sense": by day, while his life is not in order yet, he sits for an hour of his day and then looks up. Then he can do something, or sit down again. Who is ill, hurt, afraid or tired rests as long as he wants, and who waits for the rain to end too. */
+  /** With "sense": by day, while his life is not in order yet, he sits for an hour of his day and then looks up. Then he can do something, or sit down again. Who is ill, hurt, afraid or tired rests as long as he wants, and who waits under a roof for the rain to end too. */
   #upAgain() {
     const a = this.state.activity, now = this.now(), s = this.state, b = s.body
     if (!grows('sense') || a.kind !== 'rest' || a.deep || s.waits || s.died || now - a.start < HOUR || a.until - now < HOUR / 6 || !isLight(now, s)) return
-    if (stepOf(s) !== 'well' || b.sick || b.health < LOW || b.calm < LOW || b.fear >= UNEASY || b.warm < SHIVERS || awakeHours(s, now) >= TIRED * PER_SLEEP || rainAt(now, s) > 0.05 || snowfall(now, s) > 0.05) return
+    if (stepOf(s) !== 'well' || b.sick || b.health < LOW || b.calm < LOW || b.fear >= UNEASY || b.warm < SHIVERS || awakeHours(s, now) >= TIRED * PER_SLEEP || ((rainAt(now, s) > 0.05 || snowfall(now, s) > 0.05) && !this.#rainedOn(now))) return
     const of = missing(s, this.grown.needs?.stores)
     if (!of.length) return
     a.until = now
-    this.#byItself = satLong(of)
+    this.#byItself = `${this.#rainedOn(now) ? `${IN_RAIN} ` : ''}${satLong(of)}`
     this.#arm()
   }
   /** With "sense": hunger that begins to hurt in his sleep wakes him, or an almost empty belly. One time in a night, not near the end of his sleep, and after it he can sleep on. */
@@ -541,6 +544,15 @@ export class World extends EventEmitter {
     this.#byItself = `The ${what} woke you. ${homeAt(s.built, p.x, p.z)?.parts.some(b => b.what === 'cover' || b.what === 'roof') ? 'It came through the roof and fell on your face.' : 'No roof was over you, and it fell on your face.'}`
     this.#arm()
   }
+  /** With "sense": he sits in the open and his fur gets really wet. He feels it and gets up, one time in a rain, as in his sleep. */
+  #sitsInRain(a: { until: number; deep?: true }, was: number, wet: number, at: number) {
+    if (!grows('sense') || a.deep || was > SOAKED || wet <= SOAKED || a.until - at < MINUTE || !this.#rainedOn(at)) return
+    a.until = at
+    this.#byItself = `${IN_RAIN} Your fur is wet through.`
+    this.#arm()
+  }
+  /** Rain or snow reaches him where he is, and no roof keeps most of it off him. */
+  #rainedOn(now: number): boolean { const r = roundAt(this.state, now, poseAt(this.state, now)); return r.roof < 0.5 && (r.rain > 0.05 || snowfall(now, this.state) > 0.05) }
   /** What fell on him since then in his sleep. */
   #fell(since: number) { return FELL.exec(this.state.events.findLast(e => e.at >= since && isDeed(FELL, e.text))?.text ?? '')?.[1] }
   /** Some hours after he ate something for the first time, he knows that it did him no harm. */
@@ -1286,8 +1298,15 @@ export class World extends EventEmitter {
     const to = Math.atan2(tree.x - s.x, tree.z - s.z), off = Math.atan2(Math.sin(s.heading - to), Math.cos(s.heading - to)) // how far he looks past it
     if (Math.abs(off) < Math.PI / 2) s.heading = to + (off < 0 ? -1 : 1) * Math.PI / 2
   }
+  /** With "sense": his bed has a better roof than the place where he stands beside it, so he goes in and rests there. In rain he goes some steps for it. Before this he sat behind the wall of his shelter, and heard that he was on his bed. */
+  #intoBed() {
+    const s = this.state, now = this.now(), roof = (p: { x: number; z: number }) => 1 - exposure(s.built, p.x, p.z).rain, land = walkable(s.built), falls = this.#rainedOn(now), fire = roundAt(s, now, s).fire > 0
+    const far = (b: Built) => Math.hypot(b.x - s.x, b.z - s.z), bed = s.built.filter(b => isBed(b) && !b.held && (distanceTo(b, s.x, s.z) < 1 || (falls && !fire && far(b) < BED_IN_RAIN)) && roof(b) > roof(s) + 0.2).sort((a, b) => far(a) - far(b))[0]
+    if (bed && canReach([s.x, s.z], land)([bed.x, bed.z])) Object.assign(s, { x: bed.x, z: bed.z, heading: bed.turn })
+  }
   rest(minutes: number, deep = false): string { // minutes of his day
     const now = this.now(), m = Math.min(Math.max(minutes, 1), 12 * 60), seat = deep ? undefined : this.making.seat()
+    if (!seat && !deep && grows('sense')) this.#intoBed()
     if (!seat && this.grown.drives) this.#besideTree() // without his drive he lives as in the version before
     this.state.activity = { kind: 'rest', start: now, until: now + m * MINUTE, ...(deep && { deep: true as const }), ...seat }
     this.#sat = { start: now, warm: this.state.body.warm }

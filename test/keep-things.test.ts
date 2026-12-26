@@ -10,7 +10,7 @@ import { DAY, HOUR, hourOf, MINUTE, until } from '../src/shared/clock.ts'
 import { fill, form, partsOf, type Have } from '../src/shared/craft.ts'
 import { growsIn, setGrow } from '../src/shared/grow.ts'
 import { blocked } from '../src/shared/land.ts'
-import { homesOf, outOf } from '../src/shared/made.ts'
+import { distanceTo, exposure, homesOf, outOf, walkable } from '../src/shared/made.ts'
 import { isLight, rainAt } from '../src/shared/seasons.ts'
 import { allSeen } from '../src/shared/seen.ts'
 
@@ -171,3 +171,25 @@ test('by day he sits for an hour while his life is not in order, and hears what 
 test('when his life is in order he sits as long as he likes', t => { staysOn(t, byDay(t, true)) })
 test('without the switch he sits as long as before', t => { staysOn(t, byDay(t, false, false)) })
 for (const [name, set] of [['when he is ill', w => { w.state.body.sick = w.now() + DAY }], ['when he is hurt', w => { w.state.body.health = 20 }], ['when he is tired', w => { w.state.woke = w.now() - 13 * HOUR }]] as [string, (w: World) => void][]) test(`he may rest long by day ${name}`, t => { const w = byDay(t, false); set(w); staysOn(t, w) })
+
+/** Beside the bed, but behind the slope of the roof: the place where he sat in the rain. */
+function behind(t: TestContext, now: number, sense = true) {
+  const w = inBed(t, 12, 5, sense); w.wild.stop(); t.mock.timers.setTime(now); well(w, 5); const h = homesOf(w.state.built)[0]!, bed = w.state.built.find(b => b.what === 'bed of leaves')!
+  const spots = Array.from({ length: 48 }, (_, i) => { const a = (i * Math.PI) / 24; return [bed.x + 1.25 * Math.sin(a), bed.z + 1.25 * Math.cos(a)] as [number, number] }), at = spots.find(([x, z]) => !walkable(w.state.built).blocked(x, z) && exposure(w.state.built, x, z).rain === 1 && distanceTo(bed, x, z) < 1)
+  assert(at, 'a place in the open beside the bed'); Object.assign(w.state, { x: at[0], z: at[1] })
+  return { w, h, bed, off: () => Math.hypot(w.state.x - bed.x, w.state.z - bed.z) }
+}
+/** By day, and it rains for more than an hour and a half: no rain here is much longer. */
+const RAIN = (() => { for (let k = at(5, 6); k < at(60, 6); k += HOUR / 4) if ([0, 0.25, 0.5, 0.75, 1, 1.25, 1.5].every(h => rainAt(k + h * HOUR, { born: BORN }) > 0.1) && isLight(k, { born: BORN }) && isLight(k + 2 * HOUR, { born: BORN })) return k; throw new Error('no rain') })()
+test('who rests at his bed goes in and is on it, under the roof', t => {
+  const { w, off } = behind(t, noon); assert(off() > 1); assert.match(w.rest(40), /^You rested on the bed of long grass/); assert(off() < 0.1, `${off()}`)
+  assert(exposure(w.state.built, w.state.x, w.state.z).rain < 0.6); settle(t, w); assert.match(w.walk(0, 5), /^You walked/, 'he gets out again')
+})
+test('without the switch he sits where he stood', t => { const { w, off } = behind(t, noon, false), d = off(); w.rest(40); assert.equal(off(), d) })
+test('rain on him ends his rest in the open, and under his roof he waits for its end', t => {
+  const { w } = behind(t, RAIN); for (const b of w.state.built) b.x += 40 // his home is far away
+  w.state.built = [...w.state.built]; const h = sat(t, w); assert(h < 1.2, `${h}`); assert.match(w.describe(), /You sat in the rain, with no roof over you\./)
+})
+test('in rain he goes to his bed for a rest, and stays there until it ends', t => {
+  const { w, bed, off } = behind(t, RAIN); w.rest(150); assert(off() < 0.1); goes(t, w, 1.4); assert.equal(w.state.activity.kind, 'rest'); assert.equal(bed.held, undefined)
+})
