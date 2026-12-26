@@ -69,6 +69,7 @@ test('the lines of a crossing meet, and a window gets few of them', () => {
 test('a line has the names of places that he knows at both ends, or none', t => {
   const { s, home, place, what } = state(t), line = [[...place, 0.5], [...home, 0.5]] as [number, number, number][]
   assert.deepEqual(joins(line, s), ['your shelter', `the ${what}`])
+  for (const wet of ['river', 'stream'] as const) assert.deepEqual(joins(line, { ...s, seen: { ...s.seen, places: Object.fromEntries(Object.entries(s.seen.places).map(([k, p]) => [k, { ...p, what: wet }])) } }), ['your shelter', `the ${wet}`])
   assert.equal(joins([[...home, 0.5], [home[0] + 40, home[1] - 70, 0.5]], s), undefined)
   assert.equal(joins(line, { ...s, seen: { ...s.seen, places: {} } }), undefined)
 })

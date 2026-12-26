@@ -22,7 +22,7 @@ const fresh = (w: World, x = w.state.x, z = w.state.z) => Object.assign(w.state,
 const holds = (w: World, has: Have) => { w.state.carry = Object.fromEntries(Object.entries(has).map(([k, n]) => [k, { n, old: 0, wet: 0 }])) }
 const lay = (w: World, what: string, on = '') => { w.state.activity = { kind: 'idle' }; return w.making.tries.layDown(what, on) }
 const tries = (w: World, action: string, things: string[], idea = '', on = '') => { w.state.activity = { kind: 'idle' }; return w.making.tries.attempt({ action, things, ...(idea && { idea }), ...(on && { on }) }) }
-const lines = (w: World) => w.describe().split('\n').filter(l => /^(On the (?!ground and)|In a heap)/.test(l))
+const lines = (w: World) => w.describe().split('\n').filter(l => /^On the (?!ground and)/.test(l))
 const alone = (what: string) => SOURCES.find(o => o.what === what && !sourcesNear(o.at, 5).some(q => q.id !== o.id))!
 
 test('1: herbs that he lays on the flat stones lie on them, and he hears it later too', t => {
@@ -42,7 +42,7 @@ test('1: a pile of stones, what rolls off, stones in his paws, stones beside whi
   const w = world(t); heap(w, { 'flat stone': 2 }); holds(w, { herbs: 1, nuts: 1 })
   assert.equal(lay(w, 'herbs', 'flat stones'), '1 bunch of herbs lies on the flat stones now.')
   fresh(w); heap(w, { stone: 1 }); holds(w, { herbs: 1, nuts: 1 })
-  assert.equal(lay(w, 'herbs', 'the stone'), '1 bunch of herbs lies on the stone now.'); assert.match(lay(w, 'nuts', 'the stone'), /^1 handful of nuts lies .*on the ground beside you now\.$/)
+  assert.equal(lay(w, 'herbs', 'the stone'), '1 bunch of herbs lies on the stone now.'); assert.match(lay(w, 'nuts', 'the stone'), /^1 handful of nuts lies on the ground beside you now, next to the .+\.$/)
   fresh(w); heap(w, { 'flat stone': 2 }); holds(w, { herbs: 1 }); assert.match(lay(w, 'herbs', 'beside the flat stones'), /on the ground beside you now/)
   fresh(w); holds(w, { herbs: 1, 'flat stone': 1 }); assert.equal(lay(w, 'herbs', 'flat stone'), 'The flat stone is in your paws, and it does not lie on the ground.'); assert.equal(w.state.carry.herbs!.n, 1)
   fresh(w); holds(w, { herbs: 1 }); assert.equal(lay(w, 'herbs', 'flat stones'), 'There is no "flat stones" within reach.')
@@ -52,7 +52,7 @@ test('1: a pile of stones, what rolls off, stones in his paws, stones beside whi
 test('2: one kind that he lays down is no heap, and he hears that he laid it there', t => {
   const w = world(t); holds(w, { herbs: 1, stick: 2 })
   assert.equal(lay(w, '1 bunch of herbs'), '1 bunch of herbs lies on the ground beside you now.'); assert.match(lines(w).join(), /^On the ground \([^)]*\): 1 bunch of herbs, where you laid it\.$/)
-  assert.equal(lay(w, 'sticks'), '2 sticks lie with the herbs on the ground beside you now.'); assert.match(lines(w).join(), /^In a heap \([^)]*\): 1 bunch of herbs and 2 sticks\.$/)
+  assert.equal(lay(w, 'sticks'), '2 sticks lie on the ground beside you now, next to the herbs.'); assert.match(lines(w).join(), /^On the ground \([^)]*\): 1 bunch of herbs and 2 sticks, side by side, where you laid them\.$/)
   // What fell there by itself he did not lay.
   fresh(w); heap(w, { stick: 2 }); assert.match(lines(w).join(), /^On the ground \([^)]*\): 2 sticks\.$/)
   holds(w, { stick: 1 }); assert.equal(lay(w, 'stick'), '1 stick lies with the other sticks on the ground beside you now.'); assert.match(lines(w).join(), /: 3 sticks\.$/, 'not all of them are from him')
@@ -117,4 +117,19 @@ test('6: the pine, and another tree, where he has not stood today', t => {
     const by = treesNear(...end, 6).sort((p, q) => Math.hypot(p.x - end[0], p.z - end[1]) - Math.hypot(q.x - end[0], q.z - end[1]))[0]!; all.push(`${by.x},${by.z}`)
   }
   assert(all.length > 1); assert.equal(new Set(all).size, all.length, all.join(' '))
+})
+
+test('the whistle sounds when he uses it, as when he blows it', t => {
+  const w = world(t); w.state.items = [{ id: 'whistle', name: 'wooden whistle', text: '', x: w.state.x, z: w.state.z } as World['state']['items'][number]]
+  for (const [action, idea] of [['blow', ''], ['use', ''], ['use', 'Blow the whistle softly so a hedgehog comes']]) assert.equal(tries(w, action!, ['1 wooden whistle'], idea), 'A high, soft note comes out of the whistle.', `${action} ${idea}`)
+  for (const idea of ['hang the whistle on the wall', 'carve more holes in the whistle', 'give the whistle to the hedgehog']) assert.doesNotMatch(tries(w, 'use', ['1 wooden whistle'], idea), /note comes/, idea)
+})
+
+test('he hears when he eats the last of what he had put by', t => {
+  const w = world(t), b = thing(w, 'drying rack', { x: w.state.x + 0.9, z: w.state.z, turn: 0 }); w.state.body.food = 20
+  w.state.heaps = [{ id: 'h9', x: b.x, z: b.z, in: b.id, has: { herbs: { n: 7, old: 0, wet: 0 } } }]
+  const eats = () => { w.state.activity = { kind: 'idle' }; return w.making.tries.eat('herbs') }
+  assert.doesNotMatch(eats(), /are left where/); assert.match(eats(), /^You ate 2 bunches of herbs\. No herbs are left where you had put them\./)
+  // Some lie in another place, and a basket that stands on the ground counts too.
+  w.state.heaps = [{ id: 'h9', x: b.x, z: b.z, in: b.id, has: { herbs: { n: 1, old: 0, wet: 0 } } }, { id: 'h10', x: w.state.x + 0.5, z: w.state.z, has: { herbs: { n: 9, old: 0, wet: 0 } } }]; w.state.body.food = 20; assert.doesNotMatch(eats(), /are left where/)
 })

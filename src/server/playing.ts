@@ -59,7 +59,7 @@ export class Playing {
 
   /** Is it play? undefined: no, and the rest of trying.ts looks at it. */
   attempt(t: Try): string | undefined {
-    const word = t.action.toLowerCase().trim().split(/\s+/)[0]!, act = WORDS.find(([, r]) => r.test(word))?.[0], idea = (t.idea ?? '').toLowerCase(), at = [t.on, t.where].filter(Boolean).join(' ').toLowerCase(), words = `${at} ${idea}`
+    const idea = (t.idea ?? '').toLowerCase(), at = [t.on, t.where].filter(Boolean).join(' ').toLowerCase(), said = t.action.toLowerCase().trim().split(/\s+/)[0]!, word = said === 'use' && t.things.length === 1 && /\bwhistle\b/i.test(t.things[0]!) && !at && (!idea || (/\b(blow\w*|notes?|sounds?|sing|call|play|music|tones?|tune|loud)\b/.test(idea) && !/\b(hang|give|carve|cut|holes?|dig|look|tie|put)\b/.test(idea))) ? 'blow' : said, act = WORDS.find(([, r]) => r.test(word))?.[0], words = `${at} ${idea}`
     const dam = (DAM.test(words) || (act === 'stack' && ACROSS.test(words))) && !/\b(bridge|trap|net|fish|wash|drink|boat|raft|cross|bowl|basin|pots?|cups?|other (side|bank)|(go|get|walk) over|walk|float\w*|swim\w*|skip\w*|throw|splash)\b/.test(words) && act !== 'throw' && act !== 'float' && act !== 'roll' && act !== 'blow'
     if (/^(dig|scoop|hollow|open)$/.test(word) && !t.things.some(o => /\b(logs?|poles?|posts?)\b/i.test(o)) && !/\b(corner|home|stands?|upright)\b/.test(words) && /\b(holes?|pits?|wells?|water)\b/.test(words) && !/\b(posts?|poles?|latrine|toilet|privy|plant\w*|seeds?|garden|fire|trap|store|keep|hide|fish|roots?|grubs?|worms?|clay|channel|house|shelter)\b/.test(words) && !tooWeak(this.#s, 'dig') && !this.#b.heavy()) {
       const at = this.#wetSpot()

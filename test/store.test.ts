@@ -167,7 +167,7 @@ test('he puts things into a basket or a pot, it stands there with them, and he t
   const h = () => s.heaps.find(h => vesselOf(h) === 'basket')!
   assert.deepEqual(names(inside(h())), { berries: 10 }); assert(!s.carry.basket && s.carry.herbs, 'the rest stays in his paws')
   T.layDown('herbs', 'the basket'); assert.equal(inside(h()).herbs!.old, 0.4)
-  assert(w.describe().includes('In a basket that stands there (') && !w.describe().includes('In a heap'))
+  assert(w.describe().includes('In a basket that stands there (') && !w.describe().includes('On the ground ('))
   assert.match(w.lookAt('basket'), /The basket stands beside you\. In it lie .*berries/)
   // What he lays on the ground is not in it.
   s.carry = { stone: one(1) }; T.layDown(); assert.equal(inside(h()).stone, undefined); assert.equal(s.heaps.length, 2)

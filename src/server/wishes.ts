@@ -126,7 +126,7 @@ const daysMissed = (missed = 0) => Math.min(missed, SELDOMER) + 3 * Math.max(0, 
 const PASSED: Record<Exclude<Each, 'day'>, [is: string, over: string]> = { morning: ['It is morning.', 'The morning is over.'], midday: ['It is the middle of the day.', 'The middle of the day is over.'], afternoon: ['It is afternoon.', 'The afternoon is over.'], evening: ['It is evening.', 'The evening is over.'], night: ['It is night.', 'The night comes.'] }
 /** "It is morning." It can also come later in the day, and then that is said. */
 const opens = (each: Each, now: number) => { const p = partOfDay(now).replace('late morning', 'morning'); return each === 'day' ? '' : `${PASSED[each][p === each ? 0 : 1]} ` }
-const meant = (w: Wish) => `You meant this for each ${w.each === 'midday' ? 'day around midday' : w.each}: ${brief(w.text).replace(/[\s.!?]+$/, '')}.`
+const meant = (w: Wish) => `You meant this for each ${w.each === 'midday' ? 'day around midday' : w.each}: ${w.text.replace(/\s+/g, ' ').replace(/[\s.!?]+$/, '')}.`
 /** He wants one more thing for each day, and there are MOST_EACH already. */
 export const NO_ROOM_EACH = 'You carry four things already that you want to do each day. There is no room for one more.'
 

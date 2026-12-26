@@ -143,14 +143,15 @@ const NEAR = 8 // metres from the end of a line to the place
 const HOMES = new Set(['shelter', 'house', 'posts'])
 /** A place as he calls it. The lower rank is said first. */
 export type End = { word: string; rank: number }
-/** The place that he knows within 8 m of this end of a line. It asks for each bank of running water that he knows, and that takes some milliseconds. */
+/** The place that he knows within 8 m of this end of a line. A stream beside the river that he knows is that river, or he hears of one path twice. It asks for each bank of running water that he knows, and that takes some milliseconds. */
 export function endAt([x, z]: Line[number], s: State): End | undefined {
   let best: End | undefined, least = Infinity
-  for (const p of placesFrom({ ...s, x, z })) {
+  const all = placesFrom({ ...s, x, z }), river = (at: readonly number[]) => all.some(o => o.id && s.seen.places[o.id]?.what === 'river' && Math.hypot(o.at[0] - at[0]!, o.at[1] - at[1]!) < 30)
+  for (const p of all) {
     const known = p.id ? s.seen.places[p.id] : undefined
     if (!known && (p.id || p.name === 'heap' || p.name === 'fire')) continue
     const what = known?.what, d = Math.min(Math.hypot(p.at[0] - x, p.at[1] - z), Math.hypot(p.stand[0] - x, p.stand[1] - z)), home = !what && s.built.some(b => b.site && Math.hypot(b.x - p.at[0], b.z - p.at[1]) < 0.1), rank = home ? 0 : what ? 1 : 2, much = d + rank * 1.5 // a mat at the water: he goes to the water
-    if (d <= NEAR && much < least) { least = much; best = { word: what ? `the ${what}` : `your ${home && !HOMES.has(p.name) ? 'home' : p.name}`, rank } }
+    if (d <= NEAR && much < least) { least = much; best = { word: what ? `the ${what === 'stream' && river(p.at) ? 'river' : what}` : `your ${home && !HOMES.has(p.name) ? 'home' : p.name}`, rank } }
   }
   return best
 }
