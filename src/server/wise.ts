@@ -101,7 +101,7 @@ export class Wisdom implements Part {
   talliesOf(): { key: string; text: string }[] {
     const f = this.#f
     if (!f || f.memo.proved === nightOf(this.#b.now())) return []
-    return Object.entries(f.tallies).filter(([k]) => isOpen(f, k)).sort(([, a], [, b]) => Number(!!b.hard) - Number(!!a.hard) || b.for - b.against - (a.for - a.against) || b.last - a.last).slice(0, MOST_OPEN)
+    return Object.entries(f.tallies).filter(([k]) => isOpen(f, k)).sort(([k, a], [l, b]) => worth(f, l) - worth(f, k) || b.for - b.against - (a.for - a.against) || b.last - a.last).slice(0, MOST_OPEN)
       .map(([key, t]) => ({ key, text: `${t.text}${oftenOf(f, key)}` }))
   }
   /** A rule in his own words, from his dream. false: nothing that happened stands behind it, the words cannot reach him or do not say what comes of what, or this night has one already. */
@@ -383,8 +383,10 @@ function outside(s: State, now: number, p: { x: number; z: number }, i: Under): 
   i.seen = now
 }
 const same = (a: readonly string[], b: readonly string[]) => [...a].sort().join() === [...b].sort().join()
-/** At most twelve, the firm ones first and then the newest. In the order in which they became what they are, so that one more changes only the end. */
-const standingIn = (f: Wise): Rule[] => f.rules.filter(r => r.is !== 'fallen').sort((a, b) => Number(b.is === 'firm') - Number(a.is === 'firm') || b.at - a.at).slice(0, MOST_RULES).sort((a, b) => a.at - b.at)
+/** What a rule is worth to him: one that keeps him from harm most, how a thing is made least, because his paws know that. */
+const worth = (f: Wise, key: string): number => (f.tallies[key]?.hard ? 2 : key.startsWith('made ') ? 0 : 1)
+/** At most twelve: the firm ones first, then what they are worth, then what was so most often, then the newest. In the order in which they became what they are, so that one more changes only the end. */
+const standingIn = (f: Wise): Rule[] => f.rules.filter(r => r.is !== 'fallen').sort((a, b) => Number(b.is === 'firm') - Number(a.is === 'firm') || worth(f, b.key) - worth(f, a.key) || b.for - a.for || b.at - a.at).slice(0, MOST_RULES).sort((a, b) => a.at - b.at)
 /** All food of his, in his paws and in his heaps. What swims in the trap is not his yet. */
 function stockOf(s: State): Record<string, number> {
   const out: Record<string, number> = {}, traps = new Set(s.built.filter(b => b.what === 'fish trap').map(b => b.id))

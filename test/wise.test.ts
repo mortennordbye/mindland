@@ -299,3 +299,12 @@ test('his paws learn so that he feels it within days, and slower when he is almo
     const more = (level: number) => (practise({ level, at: T0, day: 0, times: 0, told: 0 }, T0).level - level) / (1 - level); assert(Math.abs(more(0.5) - 0.06) < 1e-9); assert(Math.abs(more(0.8) - 0.03) < 1e-9)
   } finally { setGrow([]) }
 })
+
+test('a rule against harm stands before twelve others, and how a thing is made comes last', t => {
+  const l = life(t), f = l.f, at = l.clock.now
+  f.tallies = { 'many fish': { for: 1, against: 0, last: at, text: 'You ate more than one raw fish at once, and you became ill.', hard: true } }
+  f.rules = [{ key: 'many fish', words: 'Many raw fish made me ill.', for: 1, against: 0, is: 'firm', at: at - 30 * DAY }, { key: 'trap night', words: 'After a night there was fish in the trap.', for: 9, against: 0, is: 'firm', at: at - 29 * DAY },
+    ...[...Array(14).keys()].map(i => ({ key: `made thing ${i}`, words: `Grass became thing ${'abcdefghijklmn'[i]}.`, for: 4, against: 0, is: 'firm' as const, at: at - i * HOUR }))]
+  const says = l.p.shows()!.rules.map(r => r.words)
+  assert.equal(says.length, MOST_RULES); assert.deepEqual(says.slice(0, 2), ['Many raw fish made me ill.', 'After a night there was fish in the trap.'])
+})
