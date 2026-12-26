@@ -18,6 +18,7 @@ import { renewal } from './renew.ts'
 import { lookBack } from './past.ts'
 import { openThings } from './belongings.ts'
 import { openHowMade } from './howmade.ts'
+import { openLearned } from './learned.ts'
 import { openMap } from './map.ts'
 import { earAt, openSound } from './sound.ts'
 import { places } from './known.ts'
@@ -145,7 +146,8 @@ if (eyes) {
   const renew = renewal(() => past.on || covered || typed('words') || typed('page') || document.body.classList.contains('lost'), () => location.reload(), document.documentElement.dataset.build)
   // Between two messages the window works out the weather, the warmth and the plants itself, with the same rules as the world.
   const refresh = () => { if (view && !document.hidden) { const now = Date.now() + skew; view.state = live(view.state, now); if (!past.on) { bars(needs(view.state, now)); writeDoes($('does'), $('doing').textContent = doing(view.state, sits(view.state, now))); work(view.state, now); how({ ...view, now }) } } }
-  const write = (v: View) => { document.body.classList.toggle('gone', !!view?.state.died); panel(v, !past.on); how(v); garden.made.page(v.page?.title ?? null); page(v.page ?? null) }
+  const learned = openLearned()
+  const write = (v: View) => { document.body.classList.toggle('gone', !!view?.state.died); panel(v, !past.on); learned(v.next?.wise); how(v); garden.made.page(v.page?.title ?? null); page(v.page ?? null) }
   // The window can show a moment of the past. The news from the world still come, and wait.
   const past = lookBack({ live: () => view && { view, now: Date.now() + skew }, own: () => !!behind?.isOpen(), changed: whole => { const v = past.now ?? view; if (!v) return; if (whole) write(v); else how(v); bars(needs(v.state, v.now)); behind?.follow(past.at) } })
   // His life as a page. It takes pictures of old days with this same scene, so the scene itself waits while it is open.
