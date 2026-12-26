@@ -1,8 +1,8 @@
 /** The parts of "grow" that are on. All are off when nothing is said. Set once at the start, before the world opens. */
-export const GROWS = ['drive', 'matter', 'laws', 'judge', 'ground', 'shapes', 'walls', 'needs', 'pace', 'hangs', 'learns', 'lore', 'trails', 'other', 'sprout', 'swift'] as const
+export const GROWS = ['drive', 'matter', 'laws', 'judge', 'ground', 'shapes', 'walls', 'needs', 'pace', 'hangs', 'learns', 'lore', 'trails', 'other', 'sprout', 'swift', 'sense'] as const
 export type Grow = (typeof GROWS)[number]
 /** What a flag needs. */
-export const NEEDS: Partial<Record<Grow, Grow[]>> = { laws: ['matter'], judge: ['laws', 'matter'], shapes: ['matter'], walls: ['matter', 'laws'], needs: ['drive'] }
+export const NEEDS: Partial<Record<Grow, Grow[]>> = { laws: ['matter'], judge: ['laws', 'matter'], shapes: ['matter'], walls: ['matter', 'laws'], needs: ['drive'], sense: ['drive', 'needs', 'pace'] }
 /** "drive,matter" to a set. Throws on a word that is no flag, and when a flag is on without what it needs. */
 export function growsIn(text = ''): Set<Grow> {
   const on = new Set<Grow>()
