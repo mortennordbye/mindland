@@ -16,6 +16,7 @@ import { STAR } from '../src/shared/hand.ts'
 import { poseAt, STARTLED, walkEnd } from '../src/shared/state.ts'
 import { Virtual } from '../tools/virtual.ts'
 import { HIDDEN, SHOWN } from './events.ts'
+import { blocked, waterNear } from '../src/shared/land.ts'
 import { spot } from './home.ts' // always the same land
 import { setGrow, type Grow } from '../src/shared/grow.ts'
 
@@ -205,16 +206,29 @@ test('pace: no limit, a very small one and a wrong clock are safe', () => {
   for (const by of [24, -24, 12, -12, 1, -1]) { const r = live({ kind: 'restless', days: 2, clock: t => (t < T ? t : t + by * 3_600_000) }); assert(r.most <= REST + 0.0007, `${by}: ${JSON.stringify(r)}`); assert(r.longest < 10, `${by}: ${JSON.stringify(r)}`) }
 })
 
-test('pace: what lies some steps away he goes to and takes in one act, and what is far away he does not', async t => {
-  const at = Date.UTC(2027, 0, 1) + 10 * HOUR, clock = new Virtual(at), dir = mkdtempSync(join(tmpdir(), 'ai-near-')), life = async (grow: Grow[], away: number, name = 'gather', input: Record<string, unknown> = { what: 'sticks' }) => {
-    setGrow(grow); const w = new World(mkdtempSync(join(dir, 'w-')), clock.now, clock), journal = new Journal(mkdtempSync(join(dir, 'j-'))); t.after(() => { w.stop(); setGrow([]) })
-    const [x, z] = spot(12, 1, 2.2); Object.assign(w.state, { x, z, heading: 0, woke: clock.now(), built: [], items: [], taken: {}, carry: {}, heaps: [{ id: 'h1', x: x + away, z, has: { stick: { n: 3, old: 0, wet: 0 } } }], events: [{ at: clock.now(), text: 'Woke up' }] }); Object.assign(w.state.body, { food: 80, water: 60, warm: 80 })
+test('pace: what lies some steps away he goes to and takes in one act', async t => {
+  const clock = new Virtual(Date.UTC(2027, 0, 1) + 10 * HOUR), dir = mkdtempSync(join(tmpdir(), 'ai-near-')), ON: Grow[] = ['drive', 'needs', 'pace'], sub = (n: string) => mkdtempSync(join(dir, n)); t.after(() => setGrow([]))
+  type Set = { grow?: Grow[]; away?: number; has?: string; name?: string; input?: Record<string, unknown>; set?: (w: World, x: number, z: number) => void; then?: (w: World) => void }
+  const life = async ({ grow = ON, away = 5, has = 'stick', name = 'gather', input = { what: 'sticks' }, set, then }: Set) => {
+    setGrow(grow); const w = new World(sub('w-'), clock.now, clock), journal = new Journal(sub('j-')); t.after(() => w.stop())
+    const [x, z] = spot(12, 1, 2.2); Object.assign(w.state, { x, z, heading: 0, woke: clock.now(), built: [], items: [], taken: {}, carry: {}, heaps: [{ id: 'h1', x: x + away, z, has: { [has]: { n: 3, old: 0, wet: 0 } } }], events: [{ at: clock.now(), text: 'Woke up' }] }); Object.assign(w.state.body, { food: 40, water: 60, warm: 80 }); set?.(w, x, z)
     const create = async () => ({ content: [{ type: 'tool_use', id: 'a', name, input }], stop_reason: 'tool_use', usage }) as unknown as Anthropic.Message
-    const thought = new Mind({ world: w, client: { messages: { create } }, purse: new Purse(mkdtempSync(join(dir, 'p-')), 1, clock.now), memory: new Memory(mkdtempSync(join(dir, 'm-'))), journal, see: async () => Buffer.from('x'), model: 'claude-haiku-5-5', gap: 0 }).think()
-    await clock.run(clock.now() + HOUR); await thought
-    return { w, did: journal.steps.findLast(s => s.kind === 'thought')!.did![0]! }
+    const thought = new Mind({ world: w, client: { messages: { create } }, purse: new Purse(sub('p-'), 1, clock.now), memory: new Memory(sub('m-')), journal, see: async () => Buffer.from('x'), model: 'claude-haiku-5-5', gap: 0 }).think()
+    await clock.run(clock.now() + 1500); then?.(w); await clock.run(clock.now() + HOUR); await thought
+    return { w, says: journal.steps.findLast(s => s.kind === 'thought')!.did![0]!.result!, went: Math.hypot(w.state.x - x, w.state.z - z) }
   }
-  const near = await life(['drive', 'needs', 'pace'], 5); assert.equal(near.did.result, 'You walked to the sticks. You have 3 sticks now.'); assert.equal(near.w.state.carry.stick!.n, 3)
-  const far = await life(['drive', 'needs', 'pace'], 20); assert.match(far.did.result!, /^There are no sticks within reach\./); assert.equal(far.w.state.carry.stick, undefined)
-  const off = await life([], 5); assert.match(off.did.result!, /^There are no sticks within reach\./)
+  const near = await life({}); assert.equal(near.says, 'You walked to the sticks. You have 3 sticks now.'); assert.equal(near.w.state.carry.stick!.n, 3)
+  assert.match((await life({ has: 'nuts', name: 'eat', input: { what: 'nuts' } })).says, /^You walked to the nuts\. You ate /)
+  assert.match((await life({ name: 'pick_up', input: { thing: 'The red cup' }, set: (w, x, z) => { w.state.items = [{ id: 'cup', name: 'red cup', text: '', x: x + 5, z } as never] } })).says, /^You walked to the red cup\. You hold the red cup/)
+  for (const o of [{ away: 20 }, { grow: [] as Grow[] }, { input: { what: 'reeds' } }]) { const r = await life(o); assert.match(r.says, /^There are no (sticks|reeds) within reach\./); assert(r.went < 0.5, r.says) }
+  // A spot far away with the same name is not where he goes.
+  const named = await life({ set: (w, x, z) => { w.state.seen.own = [{ name: 'Sticks', at: [x - 40, z] }] } }); assert.equal(named.w.state.carry.stick?.n, 3); assert(named.went < 6)
+  // The river: he goes to its water, and not to what lies on the other bank.
+  const free = blocked, banks: [number, number][] = []; for (let x = -150; x < 150 && !banks.length; x += 2) for (let z = -150; z < 150; z += 2) if (!free(x, z) && !free(x + 9, z) && free(x + 4.5, z) && waterNear(x + 4.5, z, 0.1) && !waterNear(x, z, 1.6) && !waterNear(x + 9, z, 1)) { banks.push([x, z]); break }
+  assert(banks[0]); const there = (w: World) => { Object.assign(w.state, { x: banks[0]![0], z: banks[0]![1] }); Object.assign(w.state.heaps[0]!, { x: banks[0]![0] + 9, z: banks[0]![1] }) }
+  const over = await life({ set: there }); assert.match(over.says, /^There are no sticks within reach\./); assert.equal(over.w.state.x, banks[0]![0])
+  assert.match((await life({ name: 'drink', input: {}, set: there })).says, /^You walked to the water\. You drank water\./)
+  // A voice on the way ends it after the walk, and what he cannot know stays unknown.
+  const voice = await life({ then: w => { w.hear('Stop! Do not touch them.', 'Ann') } }); assert.equal(voice.says, 'You walked to the sticks.'); assert.equal(voice.w.state.carry.stick, undefined)
+  const trap = await life({ has: 'fish', input: { what: 'fish' }, set: (w, x, z) => { w.state.built = [{ id: 'b1', what: 'fish trap', name: 'fish trap', x: x + 5, z, turn: 0, work: 1, left: 0, mix: { reed: 6 }, craft: 0.5, wear: 0 } as never]; w.state.heaps[0]!.in = 'b1' } }); assert.match(trap.says, /^There (is|are) no fish within reach\./); assert(trap.went < 0.5)
 })

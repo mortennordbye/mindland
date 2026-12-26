@@ -699,12 +699,19 @@ export class World extends EventEmitter {
     return (called([...items, ...s.built.filter(b => !b.held).map(b => ({ name: b.name, d: far(b) }))], n, near) ?? called(gone, n, near))?.name ?? words
   }
 
-  /** What he wants to take, eat or drink lies near, but not within reach: the word to walk to it. undefined: it is far, or he does not know where. */
-  fewSteps(act: string, name: string): string | undefined {
-    const s = this.state, t = act === 'drink' ? 'water' : bare(name)
-    if (!t || !['gather', 'eat', 'drink', 'pick_up'].includes(act)) return
-    const item = act === 'pick_up' ? s.items.find(i => i.name === t && i.id !== s.holding) : undefined, at: Pt | undefined = act === 'drink' ? waterOf(s) : item ? [item.x, item.z] : this.making.tries.lies(t)
-    return at && Math.hypot(at[0] - s.x, at[1] - s.z) < NEAR_BY ? t : undefined
+  /** What he wants to take, eat or drink lies near, but not within reach: he goes just to that one. undefined: it is far, water or something else is in between, or he cannot know of it. */
+  goNear(act: string, name: string): string | undefined {
+    const s = this.state, t = act === 'drink' ? 'water' : bare(this.#meant(name.trim().replace(/^the /i, '').toLowerCase())), far = (p: Pt) => Math.hypot(p[0] - s.x, p[1] - s.z)
+    const item = act === 'pick_up' ? s.items.find(i => i.name === t && i.id !== s.holding) : undefined, what = item || act === 'drink' ? undefined : stuffIn(t)
+    const inTrap = (h: State['heaps'][number]) => !!this.grown.feels && s.built.some(b => b.id === h.in && b.what === 'fish trap') // a fish that swam into his trap he cannot know of
+    const from = what && this.making.tries.source(what, NEAR_BY), lies = what ? [...s.heaps.filter(h => h.has[what] && !inTrap(h)).map((h): Pt => [h.x, h.z]), ...(from ? [from] : [])].sort((a, b) => far(a) - far(b))[0] : undefined
+    const at: Pt | undefined = act === 'drink' ? waterOf(s) : item ? [item.x, item.z] : lies, d = at ? far(at) : Infinity
+    if (!at || d >= NEAR_BY || d < 0.2) return
+    const land = walkable(s.built), k = Math.min(0.5, d) / d, step: Pt = [at[0] + (s.x - at[0]) * k, at[1] + (s.z - at[1]) * k], to = act === 'drink' || land.blocked(...step) ? at : step
+    for (let m = 0.5; m < d - 1.5; m += 0.5) if (waterNear(s.x + ((at[0] - s.x) * m) / d, s.z + ((at[1] - s.z) * m) / d, 0.1)) return // the other bank
+    const way = findPath([s.x, s.z], to, land), end = way.at(-1)!
+    if (pathLength(way) > 1.6 * NEAR_BY || Math.hypot(end[0] - at[0], end[1] - at[1]) > REACH) return
+    return this.#walk(to, act === 'drink' ? 'the water' : `the ${item?.name ?? plainOf(what!)}`, at)
   }
   walkTo(target: string): string {
     target = bare(target)
