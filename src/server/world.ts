@@ -699,12 +699,12 @@ export class World extends EventEmitter {
     return (called([...items, ...s.built.filter(b => !b.held).map(b => ({ name: b.name, d: far(b) }))], n, near) ?? called(gone, n, near))?.name ?? words
   }
 
-  /** What he wants to take, eat or drink lies near, but not within reach: he goes just to that one. undefined: it is far, water or something else is in between, or he cannot know of it. */
+  /** What he wants to take, eat, drink or see closely lies near, but not within reach: he goes just to that one. undefined: it is far, water or something else is in between, or he cannot know of it. */
   goNear(act: string, name: string): string | undefined {
     const s = this.state, t = act === 'drink' ? 'water' : bare(this.#meant(name.trim().replace(/^the /i, '').toLowerCase())), far = (p: Pt) => Math.hypot(p[0] - s.x, p[1] - s.z)
-    const item = act === 'pick_up' ? s.items.find(i => i.name === t && i.id !== s.holding) : undefined, what = item || act === 'drink' ? undefined : stuffIn(t)
+    const item = act === 'pick_up' || act === 'look_at' ? s.items.find(i => i.name === t && i.id !== s.holding) : undefined, what = item || act === 'drink' ? undefined : stuffIn(t)
     const inTrap = (h: State['heaps'][number]) => !!this.grown.feels && s.built.some(b => b.id === h.in && b.what === 'fish trap') // a fish that swam into his trap he cannot know of
-    if ((act === 'pick_up' && !item && this.making.find(t)) || (act === 'eat' && what && !stuff(what).food)) return
+    if (((act === 'pick_up' || act === 'look_at') && !item && this.making.find(t)) || (act === 'eat' && what && !stuff(what).food)) return
     const from = what && !(act === 'eat' && what === 'fish') && this.making.tries.source(what, NEAR_BY), // a fish that swims he cannot eat
       lies = what ? [...s.heaps.filter(h => h.has[what] && !inTrap(h)).map((h): Pt => [h.x, h.z]), ...(from ? [from] : [])].sort((a, b) => far(a) - far(b))[0] : undefined
     const at: Pt | undefined = act === 'drink' ? waterOf(s) : item ? [item.x, item.z] : lies, d = at ? far(at) : Infinity

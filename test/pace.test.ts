@@ -17,7 +17,7 @@ import { poseAt, STARTLED, walkEnd } from '../src/shared/state.ts'
 import { Virtual } from '../tools/virtual.ts'
 import { HIDDEN, SHOWN } from './events.ts'
 import { blocked, waterNear } from '../src/shared/land.ts'
-import { spot } from './home.ts' // always the same land
+import { SOURCES, spot } from './home.ts' // always the same land
 import { setGrow, type Grow } from '../src/shared/grow.ts'
 
 const usage = { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, cache_creation: null }
@@ -220,6 +220,12 @@ test('pace: what lies some steps away he goes to and takes in one act', async t 
   const near = await life({}); assert.equal(near.says, 'You walked to the sticks. You have 3 sticks now.'); assert.equal(near.w.state.carry.stick!.n, 3)
   assert.match((await life({ has: 'nuts', name: 'eat', input: { what: 'nuts' } })).says, /^You walked to the nuts\. You ate /)
   assert.match((await life({ name: 'pick_up', input: { thing: 'The red cup' }, set: (w, x, z) => { w.state.items = [{ id: 'cup', name: 'red cup', text: '', x: x + 5, z } as never] } })).says, /^You walked to the red cup\. You hold the red cup/)
+  // Also what he only wants to see closely.
+  const cup = (away: number) => (w: World, x: number, z: number) => { w.state.heaps = []; w.state.items = [{ id: 'cup', name: 'red cup', text: '', x: x + away, z } as never] }, sees = { name: 'look_at', input: { target: 'red cup' } }
+  const seen = await life({ ...sees, set: cup(6) }); assert.match(seen.says, /^You walked to the red cup\. (?!.*too far away)/); assert(seen.went > 4)
+  for (const o of [{ set: cup(20) }, { set: cup(6), grow: [] as Grow[] }]) { const r = await life({ ...sees, ...o }); assert.match(r.says, /^The red cup is too far away to see it well/); assert(r.went < 0.5) }
+  const alone = SOURCES.find(o => o.what === 'flat stone' && !blocked(o.at[0] + 6, o.at[1]) && !waterNear(o.at[0] + 3, o.at[1], 3))!
+  const stones = await life({ name: 'look_at', input: { target: 'flat stones' }, set: w => { w.state.heaps = []; Object.assign(w.state, { x: alone.at[0] + 6, z: alone.at[1] }); w.state.seen.things = { [alone.id]: 3 } } }); assert.match(stones.says, /^You walked to the flat stones\. (?!.*too far away)/)
   for (const o of [{ away: 20 }, { grow: [] as Grow[] }, { input: { what: 'reeds' } }]) { const r = await life(o); assert.match(r.says, /^There are no (sticks|reeds) within reach\./); assert(r.went < 0.5, r.says) }
   // A spot far away with the same name is not where he goes.
   const named = await life({ set: (w, x, z) => { w.state.seen.own = [{ name: 'Sticks', at: [x - 40, z] }] } }); assert.equal(named.w.state.carry.stick?.n, 3); assert(named.went < 6)
