@@ -3,7 +3,8 @@ import * as THREE from 'three'
 import { PIECE, STEP } from '../shared/terrain.ts'
 import { air, image, material, NOISE, NO_MIRROR } from './air.ts'
 import { Changes, FINE, PER, SIDE, TILE, tileKey, type Bit, type Laid, type Pond, type Pt, type Tile } from './ground.ts'
-import { GRAIN, type Loaded } from './pieces.ts'
+import { GRAIN } from './grain.ts'
+import type { Loaded } from './pieces.ts'
 
 const mod = (v: number, n: number) => ((v % n) + n) % n
 /** Every so many points of a square are drawn, up to so many metres from the camera. Loose bits lie only in the first ones. */

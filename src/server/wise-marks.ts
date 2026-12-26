@@ -1,7 +1,7 @@
 /** How marks, tallies and rules are counted, and the words of each event behind them. Pure: it gets his wise.json and changes it in place. wise.ts sees the events, and wise-seed.ts finds those from before. */
 import { dayOf, HOUR, hourOf } from '../shared/clock.ts'
 import { plainOf, stuff, type Action } from '../shared/craft.ts'
-import { words as wordsIn } from './memory.ts'
+import { words as wordsIn } from './alike.ts'
 import { isFact } from './said.ts'
 import { fallsNow, FIRM, KEEPS, MOST_KEPT, PROVES, type Count, type MarkKind, type Rule, type Tally, type Wise } from '../shared/wise.ts'
 

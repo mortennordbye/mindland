@@ -1,6 +1,6 @@
 import { dayNumber } from '../shared/clock.ts'
 import type { Entry } from '../shared/state.ts'
-import { alike } from './memory.ts'
+import { alike } from './alike.ts'
 import { Shelf } from './shelf.ts'
 
 const NEAR = 60 // so many of the last entries stay in the state, which is saved at each change
