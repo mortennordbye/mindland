@@ -9,11 +9,38 @@ import { around } from './around.ts'
 import { atTree, bare, howFar, inTheWay, isWater, sideOf, wayTo, whyNone, waterOf } from './sights.ts'
 import { step } from './faults.ts'
 import { lostAt, unwrap } from './hand.ts'
-import { bankAlong, bankHere, drankAt, freshSeen, from, isLandmark, knownPlaces, looked, MOST_OWN, namePlace, placeCalled, standAt } from '../shared/seen.ts'
+import {
+  bankAlong,
+  bankHere,
+  drankAt,
+  freshSeen,
+  from,
+  isLandmark,
+  knownPlaces,
+  looked,
+  MOST_OWN,
+  namePlace,
+  placeCalled,
+  standAt,
+} from '../shared/seen.ts'
 import { slopeName, slopeOf } from '../shared/slopes.ts'
 import { called, isStuff } from '../shared/names.ts'
 import { materialOf, amountAt, sourcesNear } from '../shared/nature.ts'
-import { behindTree, blocked, findPath, lookAhead, numbers, putFelled, treesNear, Walk, waterNear, type Grid, type Place, type Pt, type Work } from '../shared/land.ts'
+import {
+  behindTree,
+  blocked,
+  findPath,
+  lookAhead,
+  numbers,
+  putFelled,
+  treesNear,
+  Walk,
+  waterNear,
+  type Grid,
+  type Place,
+  type Pt,
+  type Work,
+} from '../shared/land.ts'
 import { alongIn, type Way } from '../shared/bank.ts'
 import { landmarksAhead } from '../shared/landmarks.ts'
 import { wasThere } from '../shared/lore.ts'
@@ -27,7 +54,16 @@ import { agree, ageWords, die, FEW_STEPS, over, tells, turned } from './death.ts
 import { oldness, stepOf } from '../shared/age.ts'
 import { give, heal, type Gift } from './angel.ts'
 import { AHEAD, GAP, howLong, sleptThrough, steady, wentBack } from './pause.ts'
-import { cleanName, cleanWords, cut, LONGEST_NAME, saidLine, saysLine, visitorName, type Speech } from './speech.ts'
+import {
+  cleanName,
+  cleanWords,
+  cut,
+  LONGEST_NAME,
+  saidLine,
+  saysLine,
+  visitorName,
+  type Speech,
+} from './speech.ts'
 import { degreesAt, isLight, rainAt, snowfall, yearAt } from '../shared/seasons.ts'
 import { freshWild } from '../shared/animals.ts'
 import { sits } from '../shared/gestures.ts'
@@ -55,7 +91,37 @@ import type { Felt } from './needs.ts'
 import type { Tending, Tie } from '../shared/ties.ts'
 import { tending } from './usual.ts'
 import { lived, Stories } from './stories.ts'
-import { ASLEEP, awakeHours, BURSTS, cutShort, didFail, DROPS, feelingOf, funAt, held, live, LOW, needs, pathLength, PER_SLEEP, poseAt, reliefHours, rested, roundAt, SPEED, STARTLED, STEP, walkEnd, whyNow, wideAwake, type Item, type Row, type State, type Stroke, type Waits } from '../shared/state.ts'
+import {
+  ASLEEP,
+  awakeHours,
+  BURSTS,
+  cutShort,
+  didFail,
+  DROPS,
+  feelingOf,
+  funAt,
+  held,
+  live,
+  LOW,
+  needs,
+  pathLength,
+  PER_SLEEP,
+  poseAt,
+  reliefHours,
+  rested,
+  roundAt,
+  SPEED,
+  STARTLED,
+  STEP,
+  walkEnd,
+  whyNow,
+  wideAwake,
+  type Item,
+  type Row,
+  type State,
+  type Stroke,
+  type Waits,
+} from '../shared/state.ts'
 import { placeOf, workPlace } from '../shared/work.ts'
 
 const NEAR_BY = 12 // metres: so near he goes to what he wants to take, without a thought for it
@@ -277,7 +343,40 @@ export class World extends EventEmitter {
 
   /** What a new world has. A record that is older than a part of the state takes that part from here. */
   empty() { return this.#fresh() }
-  #fresh() { const now = this.now(); return { version: VERSION, land: openedLand(), relieved: now, washed: now, fun: { at: now, level: 70 }, known: {}, drank: now, body: freshBody(now), rows: [] as Row[], drawings: [], heard: [], unheard: [], watched: false, mood: { at: now, level: 62 }, feeling: null, wild: freshWild(now), name: '', slept: 0, waits: null, away: 0, died: null, brink: 0 as const, back: [], glow: 0, habits: freshHabits(), seen: freshSeen(), time: 8 as const, began: 'with nothing' as const, ...Making.fresh() } }
+  #fresh() {
+    const now = this.now()
+    return {
+      version: VERSION,
+      land: openedLand(),
+      relieved: now,
+      washed: now,
+      fun: { at: now, level: 70 },
+      known: {},
+      drank: now,
+      body: freshBody(now),
+      rows: [] as Row[],
+      drawings: [],
+      heard: [],
+      unheard: [],
+      watched: false,
+      mood: { at: now, level: 62 },
+      feeling: null,
+      wild: freshWild(now),
+      name: '',
+      slept: 0,
+      waits: null,
+      away: 0,
+      died: null,
+      brink: 0 as const,
+      back: [],
+      glow: 0,
+      habits: freshHabits(),
+      seen: freshSeen(),
+      time: 8 as const,
+      began: 'with nothing' as const,
+      ...Making.fresh(),
+    }
+  }
 
   /** A new life begins in the morning. At another hour he lies in the grass and sleeps until then, and day 1 is that morning. */
   begin() {
@@ -294,7 +393,17 @@ export class World extends EventEmitter {
   #live() {
     this.#believe()
     const ahead = this.state.body.at - this.now()
-    if (ahead > AHEAD) { this.state = wentBack(this.state, this.now(), ahead); this.emit('wentBack', this.now(), ahead); this.grown.drives?.wentBack(this.now(), ahead); this.grown.feels?.wentBack(this.now(), ahead); this.grown.needs?.wentBack(this.now(), ahead); this.grown.ties?.wentBack(this.now(), ahead); this.grown.wentBack(this.now(), ahead); this.#looked = Math.min(this.#looked, this.now()) } // the clock of the computer was wrong and is right again: see steady(). Else his body would stand still until that time
+    // The clock of the computer was wrong and is right again: see steady(). Else his body would stand still until that time
+    if (ahead > AHEAD) {
+      this.state = wentBack(this.state, this.now(), ahead)
+      this.emit('wentBack', this.now(), ahead)
+      this.grown.drives?.wentBack(this.now(), ahead)
+      this.grown.feels?.wentBack(this.now(), ahead)
+      this.grown.needs?.wentBack(this.now(), ahead)
+      this.grown.ties?.wentBack(this.now(), ahead)
+      this.grown.wentBack(this.now(), ahead)
+      this.#looked = Math.min(this.#looked, this.now())
+    }
     if (!this.state.woke) return void (this.state.body.at = this.now()) // he has not begun yet
     if (this.state.died) return void (this.state = live(this.state, this.now())) // the weather and the plants go on without him
     const from = this.state.body.at, now = this.now(), a = this.state.activity
@@ -1201,7 +1310,14 @@ export class World extends EventEmitter {
       if (seen.length) s.seen = { ...s.seen, news: rest(s.seen.news, seen) }
       if (this.#byItself === own) this.#byItself = ''
       if (!quiet) this.#low = low
-      this.wild.told(); this.habits.told(); this.making.tries.told(); this.grown.drives?.told(); this.grown.feels?.told(); this.grown.needs?.told(); this.grown.ties?.told(); this.grown.said?.told(this.now())
+      this.wild.told()
+      this.habits.told()
+      this.making.tries.told()
+      this.grown.drives?.told()
+      this.grown.feels?.told()
+      this.grown.needs?.told()
+      this.grown.ties?.told()
+      this.grown.said?.told(this.now())
     }
     const where = (x: number, z: number) => `${Math.hypot(x - s.x, z - s.z).toFixed(1)} m, ${sideOf(s, x, z)}`
     const now = this.now(), n = needs(s, now), body = s.body
