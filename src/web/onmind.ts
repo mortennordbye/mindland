@@ -46,7 +46,7 @@ export function openMind(now: () => { at: number | undefined; thought: number | 
     if (text === drawn) return
     drawn = text
     when.textContent = `${m.day === day ? '' : `Day ${m.day}, `}${m.clock}`
-    const out: HTMLElement[] = [], next = m.plan?.steps.findIndex(s => !s.done), said = dead ? [m.thought, m.next].filter(Boolean).join(' ') : m.thought // for a dead one nothing comes next
+    const out: HTMLElement[] = [], next = m.plan?.now ?? m.plan?.steps.findIndex(s => !s.done), said = dead ? [m.thought, m.next].filter(Boolean).join(' ') : m.thought // for a dead one nothing comes next
     if (m.feeling) out.push(el('div', { className: 'feels', textContent: m.feeling[0]!.toUpperCase() + m.feeling.slice(1) }))
     if (!dead && m.body?.length) out.push(el('ul', { className: 'body' }, ...m.body.map(b => {
       const n = STEP_NAMES.indexOf(b.step), bar = el('span', { className: 'steps' }, ...[1, 2, 3, 4].map(i => el('i', { className: i <= n ? 'on' : '' })))

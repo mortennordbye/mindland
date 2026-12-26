@@ -7,10 +7,10 @@ import type { HabitKeeper } from './habits.ts'
 import type { Journal, Step } from './journal.ts'
 import type { NeedKeeper } from './needs.ts'
 import type { Ties } from './ties.ts'
-import { aboutNeed, nowOf, type PlanStep, type Wish } from './wishes.ts'
+import { aboutNeed, nowOf, openStep, type PlanStep, type Wish } from './wishes.ts'
 
-/** The most important of what goes on in him, all in his own words. next: what he will or wants to do. plan: only when he works on a wish with steps. */
-export type OnMind = { at: number; day: number; clock: string; feeling: string; thought: string; next: string; plan: { wish: string; steps: PlanStep[] } | null; wants: string[]
+/** The most important of what goes on in him, all in his own words. next: what he will or wants to do. plan: only when he works on a wish with steps, and now is the step that he can go on with, -1 for none. */
+export type OnMind = { at: number; day: number; clock: string; feeling: string; thought: string; next: string; plan: { wish: string; steps: PlanStep[]; now?: number } | null; wants: string[]
   // Only with "needs", and only for now, never for a moment of the past:
   body?: { need: NeedKey; step: StepName; since: string }[] // the worst first. Empty when all is well. since: "since this morning". Empty when nobody knows it
   waits?: string | null // "His plan waits: his belly hurts." Null when it does not hurt, and for a plan about that need
@@ -93,7 +93,7 @@ export function onMind(journal: Pick<Journal, 'back' | 'after'>, wishes: { all: 
     if (!text) continue
     const w = at === undefined ? wishes.working : undefined
     const open = wishes.all.filter(w => (at === undefined ? w.is === 'open' : w.at <= at && (w.is === 'open' || (w.ended ?? 0) > at)))
-    return { at: s.at, day: dayNumber(born, s.at), clock: clockTime(s.at), feeling: s.feeling, ...split(text), plan: w?.plan ? { wish: first(w.text), steps: w.plan } : null, wants: w ? [] : open.slice(-WANTS).reverse().map(w => first(w.text)), ...(cares && at === undefined && cared(cares, w, open)) }
+    return { at: s.at, day: dayNumber(born, s.at), clock: clockTime(s.at), feeling: s.feeling, ...split(text), plan: w?.plan ? { wish: first(w.text), steps: w.plan, now: w.plan.indexOf(openStep(w)!) } : null, wants: w ? [] : open.slice(-WANTS).reverse().map(w => first(w.text)), ...(cares && at === undefined && cared(cares, w, open)) }
   }
   return null
 }

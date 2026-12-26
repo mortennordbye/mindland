@@ -23,6 +23,7 @@ import { amountAt, inSeason, KINDS, MATERIALS, sourcesNear, take, type Material,
 import { seasonOf, YEAR } from '../src/shared/seasons.ts'
 import { allSeen, type Known, type Seen } from '../src/shared/seen.ts'
 import type { State } from '../src/shared/state.ts'
+import { markWaits, Wishes } from '../src/server/wishes.ts'
 
 const YEAR_0 = Date.UTC(2026, 10, 2, 1), MIDNIGHT = YEAR_0 + until(0, YEAR_0), T0 = MIDNIGHT + 10 * HOUR, [X, Z] = LAND.at
 const newDir = (t: TestContext) => { const d = mkdtempSync(join(tmpdir(), 'ai-lore-')); t.after(() => rmSync(d, { recursive: true, force: true })); return d }
@@ -252,4 +253,20 @@ test('with the other parts: what the squirrel ate he neither took nor knows, and
   const his = () => own().reed!.find(o => o.by === 'took')!
   assert(w.state.taken[r.id]!.at > clock.now, 'the time of the take was moved'); assert.equal(his().n, 3); assert.equal(his().at, clock.now)
   w.save(); w.stop(); w = open(); w.changed(); w.changed(); assert.equal(his().n, 3, 'and not once more after a new start'); assert(!own().mushrooms?.some(o => o.by === 'took'))
+})
+
+test('a step that waits for another season does not hold him: he hears of the next one', t => {
+  const l = lore(newDir(t)), s = state({}, 2), why = (text: string) => l.waits(text, s, T0)
+  assert.equal(why('Follow the squirrel with my eyes to see where it gets nuts, keeping watch for the fox'), 'It is spring, and no nuts hang on the trees yet.')
+  for (const text of ['Look under other trees, farther off, for nuts and berries', 'Sit by the great tree early and follow the squirrel to its nuts, watching for the fox', 'Find berries', 'Gather nuts under the great tree before winter']) assert(why(text), text)
+  for (const text of ['Fetch the mat', 'Look for nuts and roots', 'Weave a basket for the nuts', 'Move the fish trap to where I see fish move', 'Catch a fish and eat it with berries', 'Eat fish, not nuts', 'Gather sticks for the fire to cook nuts', 'Find a stone to crack nuts', 'Look for food, first berries, then grubs', 'Clear the ground for the seeds', 'Water the seeds that I planted', 'Prepare a dry place for the nuts and berries', 'Building a drying place for berries', 'Clean the pot after the berries', 'Find a dry hole to keep nuts in', 'Walk to the nut tree and sit under it', 'Climb the big nut tree', 'Ask Anna about the nuts', 'Draw the nuts on the rock', 'Remember where the berries grew', 'Watch what the squirrel eats beside nuts', 'Look for a small hole with nuts']) assert.equal(why(text), undefined, text)
+  assert.equal(l.waits('Crack the nuts', state({ carry: { nuts: { n: 2, old: 0, wet: 0 } } } as never, 2), T0), undefined)
+  const all = new Wishes(newDir(t)), w = all.add('To have food for many days', '', T0, T0)!
+  all.plan(w, [{ text: 'Hang the herbs up' }, { text: 'Follow the squirrel to its nuts' }, { text: 'Carry them home' }, { text: 'Look for berries' }, { text: 'Fetch the mat' }], true, 0); all.stepsDone(w, [1], { lived: 1 })
+  markWaits(w, why)
+  assert.match(all.sayShort(w, 1)!, /The step that is open: Fetch the mat\.$/)
+  assert.match(all.sayPlan(w), /2\. Follow the squirrel to its nuts \(waits: It is spring, and no nuts hang on the trees yet\)\n/); assert.match(all.sayPlan(w), /\nThe first step that does not wait: Fetch the mat$/)
+  all.stepsDone(w, [5], { lived: 1 }); markWaits(w, why)
+  assert.match(all.sayShort(w, 1)!, /What is left of your plan waits\. It is spring, and no nuts hang on the trees yet\.$/)
+  markWaits(w, () => undefined); assert.match(all.sayShort(w, 1)!, /The step that is open: Follow the squirrel to its nuts\.$/); assert.doesNotMatch(all.sayPlan(w), /waits/)
 })

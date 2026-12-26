@@ -7,7 +7,7 @@ import { list } from '../shared/craft.ts'
 import type { Drives } from './drives.ts'
 import { sayable } from './grown.ts'
 import { isDeed } from '../shared/speech.ts'
-import { brief, type Wish } from './wishes.ts'
+import { brief, openStep, type Wish } from './wishes.ts'
 
 /** An event of the world in which something came from his paws. To gather, to eat and to put wood on a fire is each day's life. */
 const PAWS = /^(Built|Worked on|Mended|Made(?! the sky)|Cooked|Dried|Burned a pot|Planted|Wrote a text|Drew|Dug a hole|Closed a hole|Cut (down|at) a tree|Laid (?!down|earth))\b/
@@ -36,6 +36,6 @@ export function paws(events: readonly Paws[], last: (Paws & { sure?: boolean }) 
 }
 /** The open step for which he did something again and again for some days. */
 export function stays(drives: Drives, w: Wish | undefined, lived: number): string {
-  const step = w?.plan?.find(s => !s.done && !s.gone)?.text
+  const step = openStep(w)?.text
   return step && drives.stuck(step, lived) ? `For some days you have done something for this step of your plan again and again, and it is still open: ${brief(step).replace(/[\s.]+$/, '')}.` : ''
 }
