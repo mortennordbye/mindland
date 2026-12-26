@@ -76,6 +76,7 @@
   /* A phone (src/web/phone.ts): one line about him, three buttons and a menu. data-shows on the page names what is open. */
   #line, #tabs, #menu, #dots { display: none }
   .phone { --left: max(16px, env(safe-area-inset-left)); --right: max(16px, env(safe-area-inset-right)) }
+  .fast :is(#next, #ends) { visibility: hidden }
   .phone :is(#head, #low) { left: var(--left); right: var(--right) } .phone #buttons { right: var(--right) } .phone :is(#show, #more, .yours, #time .ways) { display: none !important }
   .phone #time { position: relative; width: min(330px, 100%); min-height: 40px } .phone #line { display: block; position: absolute; inset: 0; width: 100%; background: none; border: 0; border-radius: 10px; cursor: pointer }
   .phone:not([data-shows~=time]) #time { display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: baseline; column-gap: 9px; width: auto; max-width: min(460px, 100%); padding: 9px 13px } .phone:not([data-shows~=time]) #time > p:not(#does, #then, #how) { display: contents }

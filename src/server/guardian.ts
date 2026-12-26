@@ -1,4 +1,4 @@
-/** The acts of the guardian angel, in the world that runs: he is healed, he is woken, or he comes back from death. What becomes of him is in angel.ts. */
+/** The acts of the guardian angel, in the world that runs: he is healed, he is woken, his night goes fast, or he comes back from death. What becomes of him is in angel.ts. */
 import type { Pt } from '../shared/land.ts'
 import { walkable } from '../shared/made.ts'
 import { sensed } from '../shared/senses.ts'
@@ -9,12 +9,13 @@ import type { Journal } from './journal.ts'
 import { unsaved } from './keep.ts'
 import type { Memory } from './memory.ts'
 import { endDeath, Halfway, keep, type Safe } from './revisions.ts'
+import { inDanger, type ShortNight } from './short-night.ts'
 import type { World } from './world.ts'
 
 const SAYS: Record<Gift, string> = { food: 'a full belly', water: 'water', sleep: 'rest', toilet: 'relief', warm: 'warmth', clean: 'clean fur', health: 'health', calm: 'calm', fun: 'joy', company: 'company', purpose: 'purpose', all: 'all that he needs' }
 
 /** begins: his mind goes on, or begins. stop: ends the program, because his files are half changed and the next start must put them right. */
-type Parts = { dir: string; world: World; memory: Memory; journal: Journal; safe: Pick<Safe, 'second'>; begins: () => void; stop: (e: unknown) => void }
+type Parts = { dir: string; world: World; memory: Memory; journal: Journal; night?: Pick<ShortNight, 'begin' | 'end' | 'speed'>; safe: Pick<Safe, 'second'>; begins: () => void; stop: (e: unknown) => void }
 
 /** Where he opens his eyes: beside the bed that he died in, else on the spot where he died, or the nearest free one. */
 export function whereHeWakes(world: World): Where {
@@ -50,6 +51,19 @@ export function guardian(o: Parts): Angel {
       const a = world.state.activity
       world.wake(a.kind === 'sleep' && memory.dreamed === a.start)
       note('Was woken by the guardian angel. He does not know why he woke')
+    },
+    fast() {
+      world.asleep('the night cannot go fast')
+      if (inDanger(world.state)) throw new Error('His life is in danger, so the night cannot go fast.')
+      if (!o.night || o.night.speed) return
+      written()
+      note('The guardian angel made the night go fast. He does not know it')
+      o.night.begin()
+    },
+    normal() {
+      if (!o.night?.speed) return // it ended by itself just now
+      o.night.end()
+      note('The guardian angel gave the night its normal speed again. He does not know it')
     },
     back() {
       const died = world.state.died

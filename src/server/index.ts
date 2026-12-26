@@ -22,7 +22,7 @@ import { Past } from './past.ts'
 import { guardian } from './guardian.ts'
 import { heal, keepBefore, sameWay, watchOver, type Safe } from './revisions.ts'
 import { take, type Hold } from './running.ts'
-import { clockOf } from './time.ts'
+import { ShortNight } from './short-night.ts'
 import { refuseNewer, upgrade } from './upgrade.ts'
 import { whoAsks } from './visitors.ts'
 import { wander } from './wander.ts'
@@ -52,7 +52,8 @@ try {
   await Promise.all(tests.map(s => new Promise(r => s.close(r))))
 } catch (e) { hold?.end(); stop(e) }
 process.on('exit', () => hold.end()) // also after a fault, so that the next start does not have to wait
-forLife({ mine: () => hold.check() })
+let time: ShortNight | undefined
+forLife({ mine: () => { hold.check(); time?.first() } })
 const backup = env.BACKUP_DIR || undefined
 try {
   const healed = heal(dir, Date.now(), backup)
@@ -62,7 +63,8 @@ try {
   if (upgraded) console.log(upgraded)
 } catch (e) { stop(e) } // no life starts with data that is not good
 faults.goOn = true // from here on a fault in one act does not end him
-const time = clockOf(dir), world = new World(dir, time.now, time)
+const clock = time = new ShortNight(dir), world = new World(dir, clock.now, clock) // only after heal(), which can bring back another file of the clock
+clock.watch(world)
 world.pauses = true
 world.mortal = thinks // without his mind he cannot look after his life, and that is our doing
 world.begin()
@@ -72,14 +74,14 @@ if (env.ANTHROPIC_API_KEY && !thinks && !died()) console.log('There is a key, bu
 let purse = thinking ? new Purse(dir, limit) : undefined
 const name = () => world.state.name || 'The raccoon'
 const open = () => { const p = world.making.pages.open; return p && { title: p.title, at: p.changed } }
-const view = (): View => drawable({ now: world.now(), name: name(), state: world.state, cost: purse ? { today: purse.today, limit: purse.limit } : null, page: open(), ...world.ground, ...world.next })
+const view = (): View => drawable({ now: world.now(), name: name(), state: world.state, cost: purse ? { today: purse.today, limit: purse.limit } : null, page: open(), ...(clock.speed && { speed: clock.speed }), ...world.ground, ...world.next })
 const eyes = new Eyes(() => inside), // its own way in: visitors can take all places at the window
   memory = new Memory(dir), journal = new Journal(dir)
-const past = new Past(dir, () => { const { now, cost, ...kept } = view(); return kept }, v => outside({ ...v, now: 0, cost: null }), world) // it only looks at the world
+const past = new Past(dir, () => { const { now, cost, speed, ...kept } = view(); return kept }, v => outside({ ...v, now: 0, cost: null }), world) // it only looks at the world
 world.on('change', past.note)
 let mind: Mind | undefined, asks: ReturnType<typeof counted> | undefined
 const names = namesOf(env.WINDOW_HOSTS, host), both = env.ADMIN_IN_WINDOW === 'on'
-const garden = openWindow(world, view, () => eyes.last, dist, names, admin({ world, view, journal, memory, mind: () => mind, dir, dist, past, angel: { heal: () => angel.heal(), back: () => angel.back(), wake: () => angel.wake(), give: what => angel.give(what) }, hand: () => hand, ...(both && { names }) }), past.public, whoIs, both)
+const garden = openWindow(world, view, () => eyes.last, dist, names, admin({ world, view, journal, memory, mind: () => mind, dir, dist, past, angel: { heal: () => angel.heal(), back: () => angel.back(), wake: () => angel.wake(), fast: () => angel.fast(), normal: () => angel.normal(), give: what => angel.give(what) }, hand: () => hand, ...(both && { names }) }), past.public, whoIs, both)
 // Each on its own port. The window shows the page behind the scenes only with ADMIN_IN_WINDOW=on, and never the numbers.
 const metrics = (safe: Safe) => env.METRICS_PORT && openMetrics({ world, journal, get purse() { return purse }, safe, dir, mind: () => mind, windows: garden.windows, walls: () => world.grown.walls(world.making.tries.own.list.all, dayNumber(world.state.born, world.now())) }).on('error', e => console.error('There are no numbers for Prometheus:', e.message)).listen(Number(env.METRICS_PORT), host, () => console.log(`The numbers for Prometheus are on port ${env.METRICS_PORT}`))
 try { await listens(garden.admin, adminPort, '127.0.0.1'); await listens(garden, port, host) } catch (e) { stop(e) }
@@ -88,10 +90,10 @@ hold.tell({ url: own(host, port), admin: inside })
 if (grows('ground') && !grows('drive')) console.warn('GROW has ground without drive. The two belong together: without drive his work in the ground gives him very little fun, and he is sad after some days of it.')
 if (env.LONG_BORED === 'on' && !grows('drive')) console.warn('LONG_BORED is on, but GROW has no drive. Without his drive nobody knows if he is bored, so there are no long thoughts of this kind.')
 console.log(`The window is open on http://${host}:${port}`)
-console.log(both ? 'ADMIN_IN_WINDOW=on: there is no sign-in, and everybody who can open the window can read his thoughts and what people told him, can heal him, wake him or bring him back, and can take, burn or put things in his world. Set it to off before the window is open to others than your home.' : `The admin page is only on this computer: ${inside}/?admin`)
+console.log(both ? 'ADMIN_IN_WINDOW=on: there is no sign-in, and everybody who can open the window can read his thoughts and what people told him, can heal him, wake him, make his night short or bring him back, and can take, burn or put things in his world. Set it to off before the window is open to others than your home.' : `The admin page is only on this computer: ${inside}/?admin`)
 const safe = watchOver(dir, () => world.save(), backup) // only now, because a start that fails must not leave a copy each time
 world.on('died', () => { safe.keep('death'); void eyes.close(); console.log(`${name()} died of ${world.state.died!.why}. The world goes on without him.`) })
-const angel = guardian({ dir, world, memory, journal, safe, begins, stop })
+const angel = guardian({ dir, world, night: clock, memory, journal, safe, begins, stop })
 const hand = new Hand({ world, journal, dir, second: () => safe.second() }) // what the owner can do in the world, only from the admin page
 let lives = Promise.resolve()
 metrics(safe)
@@ -101,12 +103,12 @@ else begins()
 function begins() {
   if (thinks) {
     purse ??= new Purse(dir, limit)
-    if (!mind && grows('judge')) { const pays = purse, client = new Anthropic(CONTACT); world.judged((book, matter) => new Judge({ client, purse: pays, model: judges, book, matter, now: world.now, day: () => dayIn(Date.now()) })) } // it counts by itself what a lost request costs. Money has the real day, not his
+    if (!mind && grows('judge')) { const pays = purse, client = clock.held(new Anthropic(CONTACT)); world.judged((book, matter) => new Judge({ client, purse: pays, model: judges, book, matter, now: world.now, day: () => dayIn(Date.now()) })) } // it counts by itself what a lost request costs. Money has the real day, not his
     if (!mind) console.log(`${name()} thinks with ${model} and dreams with ${dreams}, at most $${purse.limit} a day`)
-    mind ??= new Mind({ world, client: asks = counted(new Anthropic(CONTACT), purse), purse, see: () => eyes.see(view()), model, dreams, gap: Number(env.THOUGHT_GAP_SECONDS ?? 120) * 1000, near: Number(env.WATCHED_GAP_SECONDS ?? 25) * 1000, memory, journal, long: env.LONG_THOUGHTS === 'on', bored: env.LONG_BORED === 'on' })
+    mind ??= new Mind({ world, client: clock.held(asks = counted(new Anthropic(CONTACT), purse)), purse, see: () => eyes.see(view()), model, dreams, gap: Number(env.THOUGHT_GAP_SECONDS ?? 120) * 1000, near: Number(env.WATCHED_GAP_SECONDS ?? 25) * 1000, memory, journal, long: env.LONG_THOUGHTS === 'on', bored: env.LONG_BORED === 'on' })
   } else console.log('He has no mind: the body moves by chance')
   lives = lives.then(() => (mind ? mind.live() : wander(world)))
 }
 
 const end = ending({ world, mind: () => mind, eyes, lost: () => asks?.lost(), exit: () => process.exit(0) })
-for (const s of ['SIGTERM', 'SIGINT'] as const) process.on(s, end)
+for (const s of ['SIGTERM', 'SIGINT'] as const) process.on(s, () => { clock.end(); end() })

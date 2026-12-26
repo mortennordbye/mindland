@@ -232,7 +232,8 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "Late in the autumn he now and then hears a sign of the year that is true at that moment: frost after a cold night, his breath, the dark that comes earlier, trees with few leaves, and less of a food that he knows. The frost is also in the picture. He hears its name also in the dark, before every other sign, so that he does not take the white ground for snow. Nobody tells him what to do about it.",
     "The light, the haze, the snow and the yellow leaves come to all things in the picture from one shared file, src/web/air.ts. It also holds the materials that show them, and the pictures that the things wear. The garden, src/web/garden.ts, takes them from there and puts the ground, the plants and the water together. The shared file knows nothing of the garden.",
     "All of his life asks one clock for the time. So the trial life can run faster.",
-    "His time can be ahead of yours, for good. The file clock.json in his folder says how far, and without it the two are the same. All that he lives through has his time: his days, his memories, the log and the record of the past. The money of the day, the copies and the messages from your home lab have the real time."
+    "His time can be ahead of yours, for good. The file clock.json in his folder says how far, and without it the two are the same. All that he lives through has his time: his days, his memories, the log and the record of the past. The money of the day, the copies and the messages from your home lab have the real time.",
+    "His time gets ahead only in a short night: see Guardian angel. The clock then jumps over nothing. It never goes past the next thing that is due, so a computer that is busy makes the night a little longer and leaves no gap. The windows are told how fast his clock goes, and between two messages their picture goes on at that speed."
    ],
    "to": {
     "needs": "makes him cold, wet and tired",
@@ -253,7 +254,9 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "src/web/air.ts",
     "src/web/sky.ts",
     "src/web/aloft.ts",
-    "src/server/time.ts"
+    "src/web/his-time.ts",
+    "src/server/time.ts",
+    "src/server/short-night.ts"
    ],
    "state": "built",
    "pics": [
@@ -738,11 +741,12 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
    "id": "angel",
    "group": "care",
    "name": "Guardian angel",
-   "what": "When his life is in danger you can heal him, and after a death you can bring him back. When he sleeps, you can wake him. At any time you can meet one of his needs. Only by hand, and only on the admin page. No visitor has these acts.",
+   "what": "When his life is in danger you can heal him, and after a death you can bring him back. When he sleeps, you can wake him or make this night go fast. At any time you can meet one of his needs. Only by hand, and only on the admin page. No visitor has these acts.",
    "how": [
     "\"Heal him\" works only when he is in danger or dying. After it he is out of danger, and the illness or the wound is gone, but he is weak, thin and tired. He feels: \"It is warm all at once, and your breath is calm. You do not know where the warmth came from.\"",
     "\"Bring him back\" works while a dead life is there. It asks once more before it does it. It works also after a restart, and as often as you want. He wakes where he died: \"You open your eyes. You lie on the ground, and your body is stiff. There is a hole in what you remember.\" The time that he was dead does not make him older.",
     "\"Wake him\" works while he sleeps. In the night before his first morning, his life begins at that moment, and that day is his day 1. The dream breaks off: \"All at once you are awake, in the middle of a dream. You do not know what woke you.\" He is still tired by the sleep that he did not get, and for four of his hours he cannot sleep again. Only a body that is so tired that it falls down sleeps all the same. You can also wake him when the program was off for a moment in this night. When he waits for money, for contact or because of a fault, you cannot.",
+    "\"Speed up the night\" makes his clock go 60 times as fast while he sleeps, so a night of about three hours takes some minutes. Nothing is left out: each beat of his world, his fire, his body and his dream come in their order and at their own time. While he dreams, or while another request to Claude is open, the clock is normal, and after a request that failed it stays normal for five minutes. It becomes normal at once when he wakes for any reason, dies or is in danger, when his body waits, when the disk takes nothing, and when you press \"Normal speed\". It is for one night only, it never begins by itself, and after a restart it is off. The log on the admin page says when you did it. He does not know it. After it, his time stays ahead of yours.",
     "\"Give him\" fills one of his bars, or all, at any time when he lives. He feels it and gets no reason, for example: \"A warmth goes through you, from your ears to your tail. There is nothing here that it comes from.\" A given warmth goes out of him slowly over some hours. The happy bar is made from the others, so it follows them.",
     "Before healing and bringing back, a full copy of him is made. When no copy can be made, nothing is done and the page says why.",
     "His death ends at one moment: all his files change together, and the note of his death goes away with them. When the power goes in the middle, he is dead as before, or the next start goes on and he lives.",
@@ -756,6 +760,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
    ],
    "to": {
     "death": "ends a danger or a death",
+    "time": "makes his clock go fast for one night",
     "revisions": "makes a copy before and after, and ends the death in all files at once",
     "night": "a dark piece can come into some dreams",
     "memory": "breaks the last day before a death"
@@ -1190,7 +1195,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "Under it stands what he looks after: at most three things, what each gave him, when he last looked, and his routine with it. A question mark means that he does not know how it stands now. When it hurts there are two, and what can help comes first. What he learned from a bad time stands there for one day, and again when the same need presses. All of this is only for now, not for the past."
    ],
    "to": {
-    "angel": "has the buttons to heal him, to wake him and to bring him back",
+    "angel": "has the buttons to heal him, to wake him, to make a night go fast and to bring him back",
     "hand": "has the weather of the hand and the log of what it did",
     "failing": "asks for the list and shows it"
    },
@@ -1331,7 +1336,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "When it is not sure what is right, nothing starts and nothing changes: two broken copies, a file that the disk does not give, a time after now, or files that somebody changed in the middle. The program says what is wrong and what you can do.",
     "All files of a copy change places together, in the same way as in an update. A cut at any point leaves him as he was, or the next start goes on with it.",
     "When the clock says a time before he lived last, he does not start. Set the clock right. If the clock was wrong before and is right now: npm run revisions right-clock.",
-    "When his time is ahead of yours, the start counts that in, so it is no wrong clock. How far it is ahead is a part of each copy and comes back with it. A copy from before a short night brings the old time back too. A version of the program that does not know this does not start with him, and it changes nothing.",
+    "When his time is ahead of yours, the start counts that in, so it is no wrong clock. How far it is ahead is a part of each copy and comes back with it. A copy from before a short night brings the old time back too. In a short night the file of the clock is written before each other file of his, and a little in front, so that a crash never leaves his world in the future. A version of the program that does not know this does not start with him, and it changes nothing.",
     "When the clock goes back while he lives, his time first goes on as before. If the clock is right again within an hour, nothing has happened to him. If it stays, his times go back with it, also those of his memories, his wishes and the people he knows, and he is as old as before.",
     "The last 12 copies stay, then one for each hour of 2 days, one for each day of 60 days, and one a week. The one of his death, the one when he came back, those made by hand and those before an update stay for ever. A copy is not made when it would take the room that his world needs.",
     "The folder of the second copy needs a mark that you make once: npm run revisions prepare-backup. Without it nothing is copied, because a disk that is not there looks like an empty folder.",

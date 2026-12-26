@@ -3,6 +3,8 @@ export const DAY = 8 * 3_600_000
 /** One hour of his day, in milliseconds outside. */
 export const HOUR = DAY / 24
 export const MINUTE = HOUR / 60
+/** So many times as fast goes a night that the owner makes short. */
+export const FAST = 60
 const MIDNIGHT = 6 * 3_600_000 // one of his midnights, after 1970-01-01 00:00 UTC. So he is awake in the evening in Oslo.
 export const DAWN = 6, DUSK = 20 // the sun rises and sets
 export const LIGHT = 5.6, DARK = 20.4 // from here on it looks light, or dark

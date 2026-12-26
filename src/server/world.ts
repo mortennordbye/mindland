@@ -329,17 +329,22 @@ export class World extends EventEmitter {
 
   /** The guardian angel ends his sleep. He does not know why he is awake, and for some hours he cannot sleep again. dreamed: he had a dream in this sleep. */
   wake(dreamed = false) {
-    this.#live()
-    if (this.state.waits?.why === 'off') this.canAct() // the program was off, and now it runs again
-    const s = this.state, a = s.activity, now = this.now()
-    if (s.died || a.kind !== 'sleep') throw new Error(s.died ? 'He is dead.' : 'He does not sleep.')
-    if (s.waits) throw new Error('His body waits now, so he cannot wake up.')
+    const a = this.asleep('he cannot wake up'), s = this.state, now = this.now()
     if (!s.woke) s.born = now // the night before his first morning: then his life begins here, and today is his day 1
     a.short = this.#lost(a, now)
     a.until = now
     this.#byItself = `All at once you are awake${dreamed ? ', in the middle of a dream' : ''}. You do not know what woke you.`
     this.#startled = true
     this.#finish()
+  }
+  /** His sleep, or an error that says why the guardian angel can do nothing with it. so: what cannot be now. */
+  asleep(so: string) {
+    this.#live()
+    if (this.state.waits?.why === 'off') this.canAct() // the program was off, and now it runs again
+    const { activity: a, died, waits } = this.state
+    if (died || a.kind !== 'sleep') throw new Error(died ? 'He is dead.' : 'He does not sleep.')
+    if (waits) throw new Error(`His body waits now, so ${so}.`)
+    return a
   }
   #startled = false
   #hungry = false // the hunger ends this sleep

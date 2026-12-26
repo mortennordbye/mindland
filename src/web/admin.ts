@@ -1,5 +1,6 @@
 import { stream } from './stream.ts'
 import { asks, type Ask } from './angel.ts'
+import { HisTime } from './his-time.ts'
 import { openHand, type Eye } from './hand.ts'
 import { howHeIs } from './life.ts'
 import { doing, paint } from './words.ts'
@@ -110,6 +111,7 @@ function drawNow(n: Now) {
   learn(n.kinds)
   const s = n.state
   openLand(s.land); putFelled(s.woods) // this page is a program of its own beside the window, and how he is depends on where he is
+  if (then === undefined) { news = n; his.take(n.now, n.speed) }
   angel(n); gifts(n)
   $('top').textContent = then !== undefined ? `Day ${n.day}, ${n.clock}` : n.cost ? `$${n.cost.today.toFixed(3)} of $${n.cost.limit.toFixed(2)}` : s.died ? 'He is dead' : s.lastThought ? 'His mind is off' : 'No mind yet'
   $('called').textContent = n.named ? n.name : 'He has none'
@@ -127,22 +129,30 @@ function drawNow(n: Now) {
 }
 
 // ---- the guardian angel: what only you can do for him
+const his = new HisTime()
+let news: Now | undefined
+/** In a short night the clock and the bar go on between two news. */
+setInterval(() => { if (news?.speed && then === undefined && !host.hidden) angel({ ...news, now: his.now }) }, 500)
 let left = 0, sure = false, busy = false, no = '', drawn = '' // left: the death that you left in peace. no: why it did not work
 function angel(n: Now) {
-  const box = $('angel'), a = then === undefined ? asks(n.state, n.now, n.name) : undefined, peace = !!a?.died && left === a.died
+  const box = $('angel'), a = then === undefined ? asks(n.state, n.now, n.name, n.speed) : undefined, peace = !!a?.died && left === a.died
   if (!a) { sure = false; no = '' }
-  const key = JSON.stringify([a, peace, sure, busy, no])
+  const goes = a?.done !== undefined, key = JSON.stringify([goes ? { ...a, bad: '', more: '', done: 0 } : a, peace, sure, busy, no])
   box.hidden = !a
-  if (key === drawn) return // the button under your finger stays the same one
+  const tell = () => { if (a?.done === undefined) return; const [bad, more] = box.querySelectorAll('p'); bad!.textContent = a.bad; more!.textContent = a.more; box.querySelector<HTMLElement>('.passed i')!.style.width = `${a.done * 100}%` }
+  if (key === drawn) return tell() // the button under your finger stays the same one
   drawn = key
+  box.setAttribute('aria-live', goes ? 'off' : 'polite') // nobody wants to hear each minute
   box.classList.toggle('calm', !!a?.calm)
   if (!a) return void box.replaceChildren()
   const b = (text: string, what: () => void, cls = '') => { const e = el('button', cls, text) as HTMLButtonElement; e.disabled = busy; e.onclick = () => { what(); angel(n) }; return e }
-  const act = () => { busy = true; sure = false; no = ''; void help(a, n) }
+  const act = (what: { act: string } = a) => { busy = true; sure = false; no = ''; void help(what, n) }, also = a.also, bar = el('div', 'passed', el('i', ''))
   box.replaceChildren(el('h2', '', a.title), el('p', a.calm ? '' : 'bad', a.bad), ...(peace ? [b('Ask me again', () => { left = 0 }, 'soft')] : [
     el('p', '', sure ? a.sure! : a.more), ...(no ? [el('p', 'bad', no)] : []),
-    ...(sure ? [b('Yes, bring him back', act), b('No', () => { sure = false }, 'soft')] : [b(a.button, a.sure ? () => { sure = true } : act), ...(a.died ? [b('Leave him in peace', () => { left = a.died! }, 'soft')] : [])]),
+    ...(sure ? [b('Yes, bring him back', () => act()), b('No', () => { sure = false }, 'soft')] : [...(goes ? [bar] : []), ...(also ? [b(also.button, () => act(also))] : []), b(a.button, a.sure ? () => { sure = true } : () => act(), goes ? 'soft' : ''), ...(a.died ? [b('Leave him in peace', () => { left = a.died! }, 'soft')] : [])]),
   ]))
+  box.classList.toggle('two', !!also)
+  tell()
 }
 /** One of his needs is met when you press it. The low ones have a frame. */
 const NEEDS: [string, string][] = [['food', 'Food'], ['water', 'Water'], ['sleep', 'Sleep'], ['toilet', 'Toilet'], ['warm', 'Warmth'], ['clean', 'Clean'], ['health', 'Health'], ['calm', 'Calm'], ['fun', 'Fun'], ['company', 'Company'], ['purpose', 'Purpose'], ['all', 'All of it']]

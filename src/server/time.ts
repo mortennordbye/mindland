@@ -9,7 +9,7 @@ export type Clock = {
   wait(ms: number, signal?: AbortSignal): Promise<void> // a signal ends it early, without an error
   readonly ahead?: number // so far his time is ahead of the real one. Not there: it is not
 }
-const LONGEST = 2 ** 31 - 1 // a longer timer would go off at once
+export const LONGEST = 2 ** 31 - 1 // a longer timer would go off at once
 export const real: Clock = {
   now: () => Date.now(),
   after(ms, what) { const t = setTimeout(what, Math.min(ms, LONGEST)); return () => clearTimeout(t) },
@@ -24,5 +24,3 @@ export const CLOCK = 'clock.json'
 /** How far, in milliseconds, from the text of the file. */
 export function aheadIn(text: string | undefined): number { try { const n = (JSON.parse(text ?? '{}') as { ahead?: unknown } | null)?.ahead; return typeof n === 'number' && n > 0 && Number.isFinite(n) ? n : 0 } catch { return 0 } } // a broken one: see heal() in revisions.ts
 export function aheadOf(dir: string): number { try { return aheadIn(readFileSync(join(dir, CLOCK), 'utf8')) } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; return 0 } }
-/** The clock of the life in this folder. Open it after heal(), which can bring back another file. */
-export function clockOf(dir: string): Clock { const ahead = aheadOf(dir); return { ...real, now: () => Date.now() + ahead, ahead } }
