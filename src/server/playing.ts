@@ -11,7 +11,8 @@ import { NO_STRENGTH, tooWeak } from './death.ts'
 import type { Body } from './making.ts'
 import { goes, howFar, runsOn, sideOf } from './sights.ts'
 import { called } from '../shared/names.ts'
-import { wishesFire, type Try } from './trying.ts'
+import { wishesFire } from './fires.ts'
+import type { Try } from './trying.ts'
 
 const REACH = 1.5
 /** From the paw: ms until a thing leaves it, and until what he lays down is on the water. */
