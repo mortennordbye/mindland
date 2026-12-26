@@ -241,7 +241,7 @@ export class Wisdom implements Part {
     const from = /^Was (?:in danger|almost dead) from (.+)$/.exec(deed)?.[1]
     if (from) { m.danger = from; this.#dirty = true; if (from === 'illness' && m.sick?.by) near(this.#f!, m.sick.by, now) }
     if (m.danger && /^Was (alive and )?out of danger/.test(deed)) { const says = dangerSays(m.danger); delete m.danger; this.#count([says], now); near(this.#f!, says.key, now) }
-    if (BAD_TIME.test(deed) && deed.startsWith('Was hungry')) { const by = /\. (.+) ended it$/.exec(deed)?.[1]; if (by) this.#mark('hunger', now, hungerEnds(by)) }
+    if (BAD_TIME.test(deed) && /^\w+ hungry/.test(deed)) { const by = /\. (.+) ended it$/.exec(deed)?.[1]; if (by) this.#mark('hunger', now, hungerEnds(by)) }
   }
   /** A rain from its first drop until it is dry again for some time. */
   #weather(s: State, now: number) {
