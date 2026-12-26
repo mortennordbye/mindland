@@ -22,6 +22,7 @@ import { Past } from './past.ts'
 import { guardian } from './guardian.ts'
 import { heal, keepBefore, sameWay, watchOver, type Safe } from './revisions.ts'
 import { take, type Hold } from './running.ts'
+import { clockOf } from './time.ts'
 import { refuseNewer, upgrade } from './upgrade.ts'
 import { whoAsks } from './visitors.ts'
 import { wander } from './wander.ts'
@@ -61,7 +62,7 @@ try {
   if (upgraded) console.log(upgraded)
 } catch (e) { stop(e) } // no life starts with data that is not good
 faults.goOn = true // from here on a fault in one act does not end him
-const world = new World(dir)
+const time = clockOf(dir), world = new World(dir, time.now, time)
 world.pauses = true
 world.mortal = thinks // without his mind he cannot look after his life, and that is our doing
 world.begin()
@@ -100,7 +101,7 @@ else begins()
 function begins() {
   if (thinks) {
     purse ??= new Purse(dir, limit)
-    if (!mind && grows('judge')) { const pays = purse, client = new Anthropic(CONTACT); world.judged((book, matter) => new Judge({ client, purse: pays, model: judges, book, matter, now: world.now, day: () => dayIn(world.now()) })) } // it counts by itself what a lost request costs
+    if (!mind && grows('judge')) { const pays = purse, client = new Anthropic(CONTACT); world.judged((book, matter) => new Judge({ client, purse: pays, model: judges, book, matter, now: world.now, day: () => dayIn(Date.now()) })) } // it counts by itself what a lost request costs. Money has the real day, not his
     if (!mind) console.log(`${name()} thinks with ${model} and dreams with ${dreams}, at most $${purse.limit} a day`)
     mind ??= new Mind({ world, client: asks = counted(new Anthropic(CONTACT), purse), purse, see: () => eyes.see(view()), model, dreams, gap: Number(env.THOUGHT_GAP_SECONDS ?? 120) * 1000, near: Number(env.WATCHED_GAP_SECONDS ?? 25) * 1000, memory, journal, long: env.LONG_THOUGHTS === 'on', bored: env.LONG_BORED === 'on' })
   } else console.log('He has no mind: the body moves by chance')

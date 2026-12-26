@@ -235,6 +235,8 @@ export class World extends EventEmitter {
   now: () => number
   #believe: () => boolean
   readonly clock: Clock
+  /** So far his time is ahead of the real one: see time.ts. */
+  get ahead() { return this.clock.ahead ?? 0 }
   pauses = false // on at a start, and later when the computer itself can fall asleep. A test that sets the clock forward has it off
   /** Building, cooking, writing and the rest of the work with the paws. */
   readonly making: Making

@@ -754,7 +754,7 @@ export class Mind {
     if (last && last.at > now) last.at = now
     this.#ahead = (lastThought ?? 0) > now ? Math.min(this.#ahead ?? now, now) : undefined
     const at = last?.at ?? this.#ahead ?? lastThought ?? 0
-    return at - now + (grows('pace') ? gapAfter(last, purse, dayGone(last ? at : now), { gap, near, watched: !!world.state.watched, ...(grows('sense') && { dream: dreamCost(this.#o.dreams ?? this.#o.model) }) }) : this.#gap)
+    return at - now + (grows('pace') ? gapAfter(last, purse, dayGone(purse.now() - (last ? now - at : 0)), { gap, near, watched: !!world.state.watched, ...(grows('sense') && { dream: dreamCost(this.#o.dreams ?? this.#o.model) }) }) : this.#gap)
   }
 
   /** Waits, but a voice ends the wait. So does somebody who begins to look in. */
@@ -803,7 +803,7 @@ export class Mind {
         // no more requests today: it sleeps until midnight
         this.#forget()
         world.mine()
-        const [h, m] = oslo.format(world.now()).split(':').map(Number) as [number, number]
+        const [h, m] = oslo.format(purse.now()).split(':').map(Number) as [number, number]
         world.rest((24 * 60 - h * 60 - m + 1) * (60_000 / MINUTE), true) // a rest counts minutes of his day
         continue
       }

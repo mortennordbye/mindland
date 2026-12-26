@@ -65,7 +65,7 @@ export function openMetrics(o: MetricParts): Server {
     else if (s.kind === 'trouble' && !s.long && !s.text?.startsWith(BROKE)) count[s.text?.startsWith('A dream') ? 'badDreams' : 'failed']++
   })
   const text = () => {
-    const { purse } = o, now = world.now(), s = live(world.state, now), n = needs(s, now), { happy: _, ...bars } = n, a = s.activity, death = deathOf(o.dir), steps = journal.steps, memory = process.memoryUsage()
+    const { purse } = o, now = world.now(), s = live(world.state, now), n = needs(s, now), { happy: _, ...bars } = n, a = s.activity, death = deathOf(o.dir), steps = journal.steps, memory = process.memoryUsage(), outside = (at: number) => at && at - world.ahead // the alerts compare these with the real time
     if (Date.now() - sized > SIZE_LASTS) { size = bytes(o.dir); sized = Date.now() }
     // He is free to think when the body does nothing, or when what it does should have ended a minute ago.
     const ends = a.kind === 'idle' ? 0 : a.kind === 'walk' ? walkEnd(a) : a.until
@@ -74,7 +74,7 @@ export function openMetrics(o: MetricParts): Server {
       ['start_time_seconds', 'gauge', 'When this process started.', began / 1000],
       ['day', 'gauge', 'Which day of his life it is. One of his days is 8 hours.', dayNumber(s.born, now)],
       ['alive', 'gauge', 'He lives.', !death],
-      ['died_time_seconds', 'gauge', 'When he died, or 0.', death ? (death.at || s.died?.at || now) / 1000 : 0],
+      ['died_time_seconds', 'gauge', 'When he died, or 0.', death ? outside(death.at || s.died?.at || now) / 1000 : 0],
       ['in_danger', 'gauge', 'He is in danger.', !death && inDanger(s)],
       ['dying', 'gauge', 'He dies in some of his hours, if nothing changes.', !death && stepOf(s) === 'dying'],
       ['near_end_by_age', 'gauge', 'He is in danger only because he is very old. Nobody can change it.', !death && byAge(s, now)],
@@ -83,7 +83,7 @@ export function openMetrics(o: MetricParts): Server {
       ['mind_on', 'gauge', 'He has a mind (1), or the body moves by chance (0).', !!purse],
       ['awake', 'gauge', 'He does not sleep.', a.kind !== 'sleep'],
       ['free_to_think', 'gauge', 'Nothing that the body does keeps him from a thought: no sleep, no rest and no walk.', ends < now - 60_000],
-      ['last_thought_time_seconds', 'gauge', 'When his last thought was, or 0.', (s.lastThought ?? 0) / 1000],
+      ['last_thought_time_seconds', 'gauge', 'When his last thought was, or 0.', outside(s.lastThought ?? 0) / 1000],
       ['thoughts_total', 'counter', 'Thoughts since the start of the process.', count.thoughts],
       ['failed_thoughts_total', 'counter', 'Thoughts that failed since the start of the process.', count.failed],
       ['failed_thoughts_in_a_row', 'gauge', 'Failed thoughts since the last good one.', o.mind()?.failed ?? 0],
