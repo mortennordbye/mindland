@@ -2,7 +2,7 @@ import { JOY } from '../shared/drive.ts'
 import { waterNear, type Pt } from '../shared/land.ts'
 import { HOUR } from '../shared/clock.ts'
 import { ACTIONS, actOf, fuelOf, list, plainOf, stuff, stuffIn, type Action, type Have } from '../shared/craft.ts'
-import { vesselOf, distanceTo, fits, placeFor, treeNear, type Built } from '../shared/made.ts'
+import { vesselOf, distanceTo, fits, placeFor, ROOM, treeNear, type Built } from '../shared/made.ts'
 import { does, doesOf, gripWords, holds, isOwn, joins, kilosOf, lookWords, madeWords, partsIn, plainName, theOwn, useOf, wished, type Used } from '../shared/own.ts'
 import { isLight, rainAt, sunAt, wind } from '../shared/seasons.ts'
 import type { State, Then } from '../shared/state.ts'
@@ -20,7 +20,6 @@ export type Hands = {
 }
 const NEAR = 3, SMELLS = 9 // metres: what lies beside him, and from where he sees that it falls to pieces
 const MOST_IN = 26, HEAVIEST = 45 // pieces and kilos in one thing
-const MOST_THERE = 12, HEAPS = 40 // own things in the land at one time, and heaps on the ground: with more, what falls to pieces is lost in the grass
 const APART = 0.9 // of wear: here it falls to pieces
 const TOO_HEAVY = 14 // kilos that he cannot lift any more
 const big = (t: string) => t[0]!.toUpperCase() + t.slice(1), plain = (t: string) => ` ${t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `
@@ -182,7 +181,7 @@ export class Owns {
     stoodThere(s, b, this.#now)
     this.#gone(b)
     const loose = s.heaps.filter(o => !o.in && !vesselOf(o)), heap = loose.find(o => Math.hypot(o.x - x, o.z - z) < 1.6)
-    if (!Object.keys(has).length || (!heap && loose.length >= HEAPS)) return
+    if (!Object.keys(has).length || (!heap && loose.length >= ROOM.heaps)) return
     if (heap) { const all = { ...heap.has }; for (const [k, o] of Object.entries(has)) { const was = all[k]; all[k] = was ? { ...was, n: was.n + o.n } : o } s.heaps = s.heaps.map(o => (o === heap ? { ...o, has: all } : o)) } else s.heaps = [...s.heaps, { id: `h${++s.made}`, x, z, has }]
   }
   #ends(b: Built) {
@@ -194,7 +193,7 @@ export class Owns {
   age() { const s = this.#s, a = s.activity; for (const b of s.built) if (isOwn(b) && !b.held && b.wear >= APART && !('id' in a && a.id === b.id) && !(a.kind === 'try' && a.then.own?.id === b.id)) this.#ends(b) }
   /** There are never too many: the oldest and most worn one goes, and not one that he has beside him. */
   #room(but: Built) {
-    const s = this.#s, all = s.built.filter(b => isOwn(b) && !b.held && b.id !== but.id), over = all.length + (but.held ? 0 : 1) - MOST_THERE
+    const s = this.#s, all = s.built.filter(b => isOwn(b) && !b.held && b.id !== but.id), over = all.length + (but.held ? 0 : 1) - ROOM.own
     const order = (b: Built) => (Math.hypot(b.x - s.x, b.z - s.z) < NEAR ? -10 : 0) + b.wear * 3 + (this.#now - b.at) / (24 * HOUR * 10)
     for (const b of all.sort((a, b) => order(b) - order(a)).slice(0, Math.max(0, over))) this.#ends(b)
   }

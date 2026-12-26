@@ -9,7 +9,7 @@ import type { Try } from '../src/server/trying.ts'
 import { World } from '../src/server/world.ts'
 import { DAY, HOUR } from '../src/shared/clock.ts'
 import type { Action, Have } from '../src/shared/craft.ts'
-import { exposure, walkable, type Built } from '../src/shared/made.ts'
+import { exposure, ROOM, walkable, type Built } from '../src/shared/made.ts'
 import { does, holds, useOf, wished } from '../src/shared/own.ts'
 import { live } from '../src/shared/state.ts'
 import { rainAt } from '../src/shared/seasons.ts'
@@ -60,6 +60,12 @@ test('a known form comes first, and so do his words for a home, a fire or a bed'
   attempt(t, w, 'tie', { log: 2, pole: 2, vine: 1 }, 'a bench'); assert.equal(w.state.built.at(-1)!.what, 'bench'); assert.equal(owns(w).length, 0)
   for (const idea of ['a shelter', 'a roof over my bed', 'keep the rain out', 'a bigger fire', 'something to sleep on', 'a wall against the wind', 'a wooden table']) assert.equal(wished(idea), undefined, idea)
   assert.deepEqual([wished('a kite'), wished('I want to build a big wheel that turns'), wished('to see what happens')], [{ name: 'kite', sure: true }, { name: 'big wheel', sure: true }, { name: '', sure: false }])
+})
+
+test('there can be sixty things of his own idea, and with one more the most worn one falls to pieces', t => {
+  const w = world(t); attempt(t, w, 'tie', { pole: 3, fern: 4, vine: 3 }, 'a flying machine'); const one = last(w)
+  w.state.built = Array.from({ length: ROOM.own }, (_, i) => ({ ...one, id: `x${i}`, name: `machine ${i}`, x: one.x + 12 + (i % 8) * 3, z: one.z + Math.floor(i / 8) * 3, wear: i === 7 ? 0.8 : 0.1 }))
+  attempt(t, w, 'tie', { pole: 3, fern: 4, vine: 3 }, 'a new wing'); assert.deepEqual([owns(w).length, last(w).name, owns(w).some(b => b.id === 'x7')], [ROOM.own, 'new wing', false])
 })
 
 test('what cannot hold does not hold, and he sees why', t => {
@@ -145,8 +151,8 @@ test('use and weather end it, it gives some material back, and the land never fi
   for (; days < 700 && s.built.find(o => o.id === b.id)!.wear < 0.9; days++) s = { ...live(s, DRY + (days + 1) * DAY), body: { ...w.state.body, at: DRY + (days + 1) * DAY } }
   assert(days > 5 && days < 700, `${days}`)
   w.state.built = w.state.built.map(o => (o.what === 'own' ? { ...o, held: undefined, wear: 0.95 } : o)); w.making.tries.traps(); assert.equal(owns(w).length, 0); assert(w.state.news.some(n => / fell to pieces\. What is left of it lies on the ground\.$/.test(n)))
-  for (let i = 0; i < 20; i++) { w.state.built = [...w.state.built, { ...b, id: `x${i}`, held: undefined, wear: 0, at: DRY + i, x: AT[0] + 30 + i, z: AT[1] + 30, name: `old ${i}` } as Built]; if (w.state.holding) w.putDown(); attempt(t, w, 'tie', { stick: 2, vine: 1 }, 'a toy') }
-  assert(owns(w).length <= 13, `${owns(w).length}`)
+  for (let i = 0; i < 40; i++) { w.state.built = [...w.state.built, { ...b, id: `x${i}`, held: undefined, wear: 0, at: DRY + i, x: AT[0] + 30 + i, z: AT[1] + 30, name: `old ${i}` } as Built]; if (w.state.holding) w.putDown(); attempt(t, w, 'tie', { stick: 2, vine: 1 }, 'a toy') }
+  assert(owns(w).length > 50 && owns(w).length <= ROOM.own + 1, `${owns(w).length}`)
 })
 
 test('the ideas are counted, the most wanted first, also those that failed, and the file stays small', t => {

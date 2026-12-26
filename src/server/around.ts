@@ -1,5 +1,5 @@
 import { colourInSight, knownPlaces, knownSources, KNOWS, placesFrom } from '../shared/seen.ts'
-import { some } from '../shared/craft.ts'
+import { some, stuff } from '../shared/craft.ts'
 import { homesOf, placesOf } from '../shared/made.ts'
 import { KINDS, MATERIALS } from '../shared/nature.ts'
 import type { Place } from '../shared/land.ts'
@@ -9,31 +9,37 @@ import { offIt } from '../shared/deposits.ts'
 import { knownRaws } from '../shared/raws.ts'
 import { colourOf, slopeOf } from '../shared/slopes.ts'
 import { sideOf } from './sights.ts'
+import { isTrap } from './belly.ts'
 
 const HOMES = 2, LONG_WAY = 90 // so many homes that he is away from are told, and from so many metres on it is a long way back
-const NEAR = 25, FAR_PLACES = 8, HERE = 8, MOST = 7
+const NEAR = 25, FAR_PLACES = 8, NEAR_MADE = 9, HERE = 8, MOST = 7 // NEAR_MADE: in a village he hears of so many of his own things round him, what he lives by and then the nearest ones, and that there are more
 const spot = ([x, z]: readonly [number, number]) => `${x},${z}`, there = (o: { x: number; z: number }) => spot([o.x, o.z])
 /** The places that the lines are about, and which of them are his home. One look at each thing, so that many things do not make it slow. */
-export function told(s: State): { all: Place[]; home: Place[] } {
+export function told(s: State): { all: Place[]; home: Place[]; made: Set<Place> } {
   const far = ([x, z]: readonly [number, number]) => Math.hypot(x - s.x, z - s.z), homes = homesOf(s.built), homeSpots = new Set(homes.map(there)), mine = new Set<string>(), nearest = new Map<string, number>()
   for (const m of placesOf(s)) { mine.add(`${spot(m.at)} ${m.name}`); nearest.set(m.name, Math.min(nearest.get(m.name) ?? Infinity, far(m.at))) }
   // What he made and what stands near him has its own line. Of the rest of his things the nearest one of each name.
   const all = placesFrom(s).filter(p => !mine.has(`${spot(p.at)} ${p.name}`) || homeSpots.has(spot(p.at)) || (far(p.at) >= 9 && nearest.get(p.name)! >= far(p.at)))
   // His home never falls out of what he knows, so it has a line of its own, however far he goes.
   const beds = homes.length ? homeSpots : new Set(s.built.filter(b => /^bed/.test(b.what) && b.left <= 0).map(there))
-  return { all, home: all.filter(p => beds.has(spot(p.at))) }
+  return { all, home: all.filter(p => beds.has(spot(p.at))), made: new Set(all.filter(p => mine.has(`${spot(p.at)} ${p.name}`))) }
+}
+/** Where the things are that he lives by: the nearest home, bed, trap, food and fire. They never fall out of what he hears because other things of his stand nearer. */
+function livesBy(s: State): Set<string> {
+  const far = (o: { x: number; z: number }) => Math.hypot(o.x - s.x, o.z - s.z), whole = s.built.filter(b => b.left <= 0 && !b.held), food = s.heaps.filter(h => Object.keys(h.has).some(k => stuff(k).food)).map(h => whole.find(b => b.id === h.in) ?? h)
+  return new Set([homesOf(s.built), whole.filter(b => /^bed/.test(b.what)), whole.filter(isTrap), food, s.fires].flatMap(l => (l.length ? [there(l.reduce((a, b) => (far(b) < far(a) ? b : a)))] : [])))
 }
 /** What he knows of the land round him, in lines. What is far away has no distance, so that the line stays the same while he walks and is told only once. */
 export function around(s: State, where: (x: number, z: number) => string): string {
-  const far = ([x, z]: readonly [number, number]) => Math.hypot(x - s.x, z - s.z), { all, home } = told(s), isHome = new Set(home)
-  const near = all.filter(p => far(p.at) < NEAR), away = all.filter(p => far(p.at) >= NEAR && !isHome.has(p)), left = home.filter(p => far(p.at) >= NEAR).sort((a, b) => far(a.at) - far(b.at)).slice(0, HOMES)
+  const far = ([x, z]: readonly [number, number]) => Math.hypot(x - s.x, z - s.z), { all, home, made } = told(s), isHome = new Set(home), dear = livesBy(s), later = (p: Place) => Number(!dear.has(spot(p.at)))
+  const close = all.filter(p => far(p.at) < NEAR), first = new Set(close.filter(p => made.has(p)).sort((a, b) => later(a) - later(b) || far(a.at) - far(b.at)).slice(0, NEAR_MADE)), near = close.filter(p => first.has(p) || !made.has(p)), away = all.filter(p => far(p.at) >= NEAR && !isHome.has(p)), left = home.filter(p => far(p.at) >= NEAR).sort((a, b) => far(a.at) - far(b.at)).slice(0, HOMES)
   const list = away.length > FAR_PLACES ? new Set([...away].sort((a, b) => far(a.at) - far(b.at)).slice(0, FAR_PLACES)) : null
   const out: string[] = [], fresh = s.seen.news.flatMap(n => all.filter(p => p.id === n && far(p.at) >= NEAR))
-  if (near.length) out.push(`Around you: ${near.map(p => `${p.name} (${where(...p.at)})`).join('; ')}.`)
+  if (near.length) out.push(`Around you: ${near.map(p => `${p.name} (${where(...p.at)})`).join('; ')}${near.length < close.length ? '; and more that you made' : ''}.`)
   if (fresh.length) out.push(`You see something in the distance: ${fresh.map(p => `${p.name} (${where(...p.at)})`).join('; ')}.`)
   // A colour far away. He came near to it since then, and saw what it is: then this says nothing new.
   for (const d of s.seen.news.map(slopeOf)) if (d && s.seen.things[d.id] === undefined) out.push(colourInSight(s, d, s.body.at) ? `Far off, a slope is ${colourOf(d)}, ${sideOf(s, ...d.at)}.` : `Far off you saw a slope that is ${colourOf(d)}. It lies ${sideOf(s, ...d.at)} now.`)
-  for (const p of left) out.push(`${/^\p{Lu}/u.test(p.name) ? p.name : `Your ${p.name}`} is ${far(p.at) > LONG_WAY ? 'a long way from here' : 'far from here'}.`)
+  out.push(...new Set(left.map(p => `${/^\p{Lu}/u.test(p.name) ? p.name : `Your ${p.name}`} is ${far(p.at) > LONG_WAY ? 'a long way from here' : 'far from here'}.`)))
   if (away.length) out.push(`Places you know further away: ${[...new Set(away.filter(p => !list || list.has(p)).map(p => p.name))].join(', ')}.`)
   // Of each kind only the nearest one.
   const seen = knownSources(s), here = MATERIALS.flatMap(what => { const o = seen.filter(o => o.what === what && s.seen.things[o.id]! > 0 && far(o.at) < HERE).sort((a, b) => far(a.at) - far(b.at))[0]; return o ? [o] : [] }).sort((a, b) => far(a.at) - far(b.at)).slice(0, MOST)
