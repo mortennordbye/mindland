@@ -9,5 +9,5 @@ export const PAWS = 6, IN_BASKET = 9 // kilos that he can carry
 export const HOME = /\b(home|house|hut|cabin|shelter|roof|lean.?to)\b/
 export const big = (t: string) => t[0]!.toUpperCase() + t.slice(1)
 export const put = (g: Goods, what: string, n: number, old = 0, wet = 0, air = 0): Goods => joined(g, what, { n, old, wet, ...(air && { air }) })
-export const isAre = (what: string) => (/[^s]s$/.test(what.trim()) && !/^a |glass|grass/.test(what) ? 'are' : 'is')
+export const isAre = (what: string) => (/[^s]s$/.test(what.trim()) && !/(?:^a )|glass|grass/.test(what) ? 'are' : 'is')
 export const them = (n: number, what: string) => (n > 1 && isAre(plainOf(what)) === 'are' ? 'them' : 'it')
