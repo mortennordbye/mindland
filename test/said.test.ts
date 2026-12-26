@@ -60,8 +60,8 @@ test('no number, no software word and no advice: such a fact is left out and cou
 test('its file: none before the first fact, a cap, an unknown field stays, and time that was no time for him moves it', t => {
   const dir = newDir(t), file = join(dir, 'said.json'), p = part('lore', [])
   const read = () => { const w = new Said(dir); w.close(); return JSON.parse(readFileSync(file, 'utf8')) as { said: Record<string, number>; more?: number } }
-  const said = new Said(dir); said.lines([p], S, T0); said.told(T0); said.held(HOUR); assert(!existsSync(file))
-  writeFileSync(file, JSON.stringify({ v: 1, more: 7, said: { old: T0 } })); assert.equal(read().more, 7)
+  const said = new Said(dir); said.lines([p], S, T0); said.told(T0); said.held(HOUR)
+  writeFileSync(file, JSON.stringify({ v: 1, more: 7, said: { old: T0 } }), { flag: 'wx' }); assert.equal(read().more, 7) // wx: it throws when there is a file already
   const has = new Said(dir), may = (now: number) => has.may(fact('old', 1, undefined, 10), now)
   assert(!may(T0 + 9 * HOUR) && may(T0 + 10 * HOUR)); has.held(5 * HOUR); assert(!may(T0 + 14 * HOUR) && may(T0 + 15 * HOUR)); has.wentBack(T0, 5 * HOUR); assert(may(T0 + 10 * HOUR))
   has.heard(p, Array.from({ length: MOST_SAID }, (_, i) => `k${i}`), T0 + DAY)
