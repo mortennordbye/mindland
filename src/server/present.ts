@@ -6,13 +6,13 @@ import { stepOf } from '../shared/age.ts'
 import { isMat } from '../shared/apart.ts'
 import { isBed } from '../shared/clothes.ts'
 import { dayNumber, HOUR, timeWords } from '../shared/clock.ts'
-import { list, plainOf, stuff, type FormName, type Have } from '../shared/craft.ts'
+import { list, plainOf, spark, stuff, type FormName, type Have } from '../shared/craft.ts'
 import { grows, mayReachHim } from '../shared/grow.ts'
-import { distanceTo, homeAt, homesOf, inPot, partOf, placesOf, type Built, type Goods, type Heap, type Home } from '../shared/made.ts'
+import { distanceTo, exposure, homeAt, homesOf, inPot, partOf, placesOf, type Built, type Goods, type Heap, type Home } from '../shared/made.ts'
 import { atHome, foodHeaps, homeOf, homesWith, larders } from '../shared/store.ts'
 import { trapCalled } from '../shared/ties.ts'
 import { FOOD_A_DAY, type NeedKey, type NeedStep } from '../shared/need.ts'
-import { isLight } from '../shared/seasons.ts'
+import { isLight, rainAt, wetness, wind } from '../shared/seasons.ts'
 import { knownPlaces } from '../shared/seen.ts'
 import { isDeed } from '../shared/speech.ts'
 import type { State } from '../shared/state.ts'
@@ -83,6 +83,29 @@ function placeLine(w: World, home: Home | undefined, told: Work[]): string {
   if (home) return `${here}${big(homeName(home))} is ${where(s, home)}.${dark}`
   const bed = w.grown.ties?.bed(s), real = bed && s.built.find(b => far(b, bed) < 1 && called(b) === bed.name) // where he knows it, and the bed itself when it is there
   return `${here}${bed ? `You have no roof.${told.some(o => o.id === real?.id) ? '' : ` ${big(your(nameOf(bed.name, 'bed')))} lies ${where(s, bed, real && distanceTo(real, s.x, s.z))}.`}` : 'You have no roof and no bed.'}${dark}`
+}
+
+const DRY = 0.25, NOT_WET = 0.4, HOT_ASH = 3 * HOUR, LOW_FIRE = HOUR, WET_FUR = 0.3 // from NOT_WET on the line of his paws says that it is wet
+/** He reads this when all that a fire begins with is here. src/server/mind.ts looks for it, and then a step of his own plan that speaks of a fire comes to his mind too. */
+export const ALL_FOR_FIRE = 'that is all that a fire begins with.'
+/** The fire that he sees, else what he has for one. That his things are dry again is said, because he only heard that they were wet. For one that does not burn yet only when it matters: raw fish, cold, wet fur or the dark. */
+function fireLine(w: World, home: Home | undefined, all: Heap[], cold: boolean): string | undefined {
+  const s = w.state, now = w.now(), { tries } = w.making, have = tries.have(), sticks = Object.keys(have).filter(k => stuff(k).long && stuff(k).stiff! > 0.5 && !stuff(k).flat && !stuff(k).tool)
+  const raw = !!have.fish || (!!home && all.some(h => h.has.fish && atHome(h, home))), fish = raw ? ' Raw fish can make a belly ill, and fish from a fire does not.' : ''
+  const [f] = s.fires.filter(f => f.until > now - HOT_ASH && far(f, s) <= WALK).sort((a, b) => Number(a.until <= now) - Number(b.until <= now) || far(a, s) - far(b, s)), d = f ? far(f, s) : Infinity
+  if (f && d < NEAR) {
+    const at = d < 2 ? 'beside you' : where(s, f, d)
+    if (f.until <= now) return `The fire is out, ${at}. Its ash is still warm.`
+    const rains = wetness(now, s) * exposure(s.built, f.x, f.z).rain > 0.05, low = f.until - now < LOW_FIRE
+    return `The fire burns ${at}${low ? ', and it is low' : d < 2 ? ', and it is warm there' : ''}.${rains ? ' The rain falls into it, and it gets smaller.' : ''}${low && sticks.length ? ` You have ${list(sticks.map(plainOf))} that it can eat.` : ''}${fish}`
+  }
+  if (!raw && !cold && s.body.wet <= WET_FUR && isLight(now, s)) return
+  if (f) return `The fire that you left lies ${where(s, f)}.${fish}`
+  const wet = (k: string) => Math.min(...[s.carry, ...tries.heaps().map(h => h.has)].flatMap(g => g[k]?.wet ?? [])), [fine] = Object.keys(have).filter(k => (stuff(k).tinder ?? 0) >= 0.5 && !stuff(k).long && wet(k) <= NOT_WET).sort((a, b) => wet(a) - wet(b))
+  if (!fine || !sticks.length) return
+  const e = exposure(s.built, s.x, s.z), stones = Object.keys(have).filter(k => stuff(k).hard && !stuff(k).tool), hit = !!have.flint && stones.reduce((n, k) => n + have[k]!, 0) > 1, use: Have = { [fine]: 1, ...Object.fromEntries((hit ? [...sticks, ...stones] : sticks).map(k => [k, have[k]!])) }
+  if (spark(use, hit ? 'hit' : 'rub', 1 - wet(fine), s.skills['making fire']?.level ?? 0, rainAt(now, s) * e.rain, wind(now, s) * e.wind).luck < 0.1) return
+  return `No fire burns here. The ${plainOf(fine)} that you have ${isAre(plainOf(fine))} ${wet(fine) <= DRY ? 'dry' : 'almost dry'}. With ${list([...(hit ? stones.map(k => `the ${plainOf(k)}`) : []), ...sticks.map(k => `the ${plainOf(k)}`)])}, ${ALL_FOR_FIRE}${fish}`
 }
 
 /** rank: what he can finish comes first. */
@@ -158,8 +181,8 @@ export function presentOf(world: World): string[] {
   if (!grows('sense') || s.died) return []
   const steps = Object.fromEntries((world.grown.needs?.all ?? []).map(o => [o.key, o.step])) as Partial<Record<NeedKey, NeedStep>>, hungry = (steps.food ?? 0) > 0, pain = Math.max(0, ...Object.values(steps)), home = homeOf(s), all = stores(world)
   const foodSeen = hungry ? knowsFood(s, world.now(), (id, at) => !!world.grown.by('learns', l => l.others(id, at))) : undefined, fills = hungry ? howFills(s, [...Object.keys(s.carry), ...all.flatMap(h => Object.keys(h.has))].filter(k => stuff(k)?.food)) : undefined
-  const food = [trapLine(world, hungry), [foodLine(world, home, all), fills].filter(Boolean).join(' ') || undefined, foodSeen], outside = outsideLine(world, home, all), most = pain >= 4 ? 0 : pain === 3 || s.body.sick ? 1 : 2, [first, second] = works(world).slice(0, most)
-  const lines = (told: Work[]) => { const work = told.map(o => o.says); return [pawsLine(world), bodyLine(world, steps), placeLine(world, home, told), ...((steps.food ?? 0) >= 2 ? [...food, ...work] : [...work, ...food]), outside].filter(t => t !== undefined) }
+  const food = [trapLine(world, hungry), [foodLine(world, home, all), fills].filter(Boolean).join(' ') || undefined, foodSeen], outside = outsideLine(world, home, all), fire = fireLine(world, home, all, (steps.warm ?? 0) > 0), most = pain >= 4 ? 0 : pain === 3 || s.body.sick ? 1 : 2, [first, second] = works(world).slice(0, most)
+  const lines = (told: Work[]) => { const work = told.map(o => o.says); return [pawsLine(world), bodyLine(world, steps), placeLine(world, home, told), fire, ...((steps.food ?? 0) >= 2 ? [...food, ...work] : [...work, ...food]), outside].filter(t => t !== undefined) }
   const main = lines(first ? [first] : [])
   return (second && main.length < MOST_LINES ? lines([first!, second]) : main).slice(0, MOST_LINES).map(sayable)
 }

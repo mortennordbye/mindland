@@ -24,7 +24,7 @@ import { KNOWS_MAKING, KNOWS_TONGUE, knowsNow } from './knows.ts'
 import type { Journal, Step } from './journal.ts'
 import { mostFor } from './judge.ts'
 import { FAR_WALK } from './forage.ts'
-import { presentOf } from './present.ts'
+import { ALL_FOR_FIRE, presentOf } from './present.ts'
 import { howFar } from './sights.ts'
 import { LONG_ANSWER, NEAR_LIMIT, SHORT_MONEY, stepsIn, whyBored, whyLong } from './long.ts'
 import { alike, words as wordsIn, type Memory } from './memory.ts'
@@ -188,6 +188,7 @@ export function wiser(form: typeof NIGHT, tallies: boolean, grade: Grade) {
     ...(grade >= NEXT_FROM && { after_it: text(`One short thing that you want for the ${grade >= DAYS_FROM ? 'days' : 'day'} after that. It can be empty.`) }), ...(grade >= COLD_FROM && { before_the_cold: text('One short thing that you want to have done before the cold time. It can be empty.') }),
     ...(tallies && { proved: { type: 'object', required: ['key', 'words'], additionalProperties: false, description: 'One thing that your days have shown you, when you are sure of it. Else it is not there.', properties: { key: text('The words before the colon, from what your days have shown.'), words: text('What you hold true from it, and what comes of what: one short sentence of your own, in words only.') } } }) } }
 }
+const ONE_FIRE = /^The fire (?:burns|is out) \(/, RAW_FISH = / Raw fish can make a belly ill, and fish from (?:a|the) fire does not\./ // as describe() says it
 // What the animals, the seasons and the letters leave in him.
 const WILD_MARKS: [RegExp, number][] = [[/^Something new lies/, 0.35], [/comes through the grass|sits down beside you|^Named the|^Saw .*(fly off|bring|the place of|young|asleep in|run away)/, 0.5], [/^Saw (a|the) |^(Climbed up to|Shook the tree)/, 0.35], [/ate the fruit|rolled up into a ball|^A rainbow|^Snow falls/, 0.4], [/^It is (spring|summer|autumn|winter)|^The full moon|jumps out of the water/, 0.25], [/^The grass is white and stiff|^The dark comes earlier|^Your breath stands white|^Many leaves have fallen|^There are fewer/, 0.4]]
 // What happens to him without a choice becomes a memory by itself.
@@ -478,7 +479,7 @@ export class Mind {
   /** With his drive the plan is before him in each thought, in few words, as long as something comes of it. planned: he sees all of it in this one. */
   #inShort(planned: boolean): string | undefined {
     const { wishes } = this.#o.memory, w = wishes.working, lived = this.#lived
-    return planned || !w || lived === undefined || this.#o.world.grown.needs?.stays(nowOf(w)) === false || wishes.untouched(w, lived) ? undefined : wishes.sayShort(w, lived)
+    return planned || !w || lived === undefined || this.#o.world.grown.needs?.stays(nowOf(w)) === false || wishes.untouched(w, lived) ? undefined : wishes.sayShort(w, lived, this.#stands.some(l => l.includes(ALL_FOR_FIRE)))
   }
   /** Only with "needs". What he wants for each day and that names a thing of his is a routine from now on. A thing that he wants or plans something with is worth more to him. again: he has not said it anew, so it can only be a thing that is called as the one before it. */
   #means(w?: Wish, again = false) {
@@ -524,8 +525,11 @@ export class Mind {
     if (!present.length) return lines
     const { world } = this.#o, open = new Set(begun(world.state, world.now())), has = present.join(' '), paws = /\bpaws?\b|\bhold\b/i.test(has), body = (l: string) => /^You(r| are| feel)?\b[^(]*$/.test(l) && NEED_KEYS.some(k => aboutNeed(l, k))
     const trap = present.map(l => /^(.+?) (?:is beside you|lies .*)\. .*(?:in it|into it)\b/.exec(l)?.[1]?.toLowerCase()).find(Boolean) // when he last looked into this one stands there already
+    const fire = present.some(l => /^The fire (?:burns|is out)\b/.test(l)) && lines.filter(l => ONE_FIRE.test(l)).length === 1
     return lines.flatMap(l => {
       if (/(says|said): "/.test(l)) return [l]
+      if (fire && ONE_FIRE.test(l)) return []
+      if (RAW_FISH.test(l) && RAW_FISH.test(has)) return [l.replace(RAW_FISH, '')]
       if (trap && l.toLowerCase().includes(trap) && (/^You .*\b(how it stands|looked)\b/.test(l) || /, you looked into\b/.test(l))) return []
       if (present.includes(l) || (/^You are ill\b/.test(l) && /\bYou are ill\b/.test(has)) || ((open.has(l) || body(l)) && this.#said(l))) return []
       if (open.has(l)) return [this.#bare(l)]
