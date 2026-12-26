@@ -92,7 +92,15 @@ const BY = /^(beside|by|near|under|next to|in front of) /i // the ground there, 
 const THIN = ' It is thin, and you feel the ground through it.' // a bed that is only begun
 // ---- with "sense"
 /** Right on the fire or over it, and not beside it. */
-const ON_FIRE = /^((right|straight|down) )?((on|onto|in|into|over|above|to|at) )?((the|my|a|hot|red|glowing|small|low) )*(fire|campfire|flames?|coals|embers)$/, COOKS_IT = /\b(cook\w*|roast\w*|bak(e|es|ed|ing)|grill\w*|heat)\b/, DRIES_IT = /\b(dry|dries|dried|drying|smok\w*)\b/
+const FIRE_ = String.raw`((the|my|our|a|hot|red|glowing|burning|warm|small|low) )*(fire|campfire|flames?|coals|embers)`
+const ON_FIRE = new RegExp(`^((right|straight|down) )?((on|onto|in|into|over|above) )?${FIRE_}$`), BY_FIRE = new RegExp(`^((right|down|close|near) )?(at|to|by|beside|near|next to|close to|around|in front of) ${FIRE_}\\b`)
+/** Now, and not later or away from it. "Baked clay" is no food. */
+const COOK = /\b(cook\w*|roast\w*|bak(e|es|ing)|grill\w*)\b/, LATER = /\b(later|tomorrow|tonight|another day|some day|next day|away from|not)\b/, COOKS_IT = { test: (t: string) => COOK.test(t) && !LATER.test(t) }
+/** A flame takes these in a moment, and he worked long for them. */
+const isDear = (k: string) => !!OVER[k] || k === 'pillow' || k === 'cloth' || k === 'basket'
+/** Why he takes it with him, and does not lay it down. */
+const TAKES_ALONG = /\b(eat\w*|hunt\w*|go|going|with me|walk\w*|way|trip|explor\w*|hold|paws)\b/, STORE = /\b(shelf|shelves|box|chest|basket|pots?|bowl|rack|line|store|bed)\b/
+const DRIES_IT = /\b(dry|dries|dried|drying|smok\w*)\b/
 /** What he means with each word: go on with a work or mend it, and lay something down where he lives. */
 const MENDS = /^(repair|mend|patch|fix|finish|complete|continue|add)$/, STORES = /^(store|keep|bring|carry|take|save|leave|drop)$/
 const HOME = /\b(home|house|hut|cabin|shelter|roof|lean.?to)\b/, AT_HOME = /^((at|in|into|inside|under|below|to) )?((the|my|your) )*((roof (of|at) )((the|my|your) )*)?(home|house|hut|cabin|shelter)$|^(under|below) (the |my )?roof$/
@@ -479,7 +487,15 @@ export class Trying {
     // Grass or reeds that he lays on the leaning sticks are a cover, as when he spreads them there. "In" and "under" the shelter stay the ground.
     const over = /\b(leaning (sticks|poles)|(sticks|poles|cover|roof) (of|on|over) (the |my )?(shelter|(leaning )?(sticks|poles))|shelter (roof|cover|sticks|poles)|cover)\b/i.test(on) && !/\b(in|into|inside|under|below|beside|next to|near|by|edge|ground|floor|house)\b/i.test(on) ? this.#home('shelter') : undefined, rows = over && partOf(over, 'frame')
     if (rows && done(rows) >= 0.5 && all.every(([k]) => form('cover').roles.cover!.is(stuff(k)) > 0)) return this.attempt({ action: 'spread', things: all.map(([k, b]) => `${Math.min(n, b.n)} ${k}`), idea: 'a cover that keeps the rain off', on: 'leaning sticks' })
-    if (/^(the )?fire$/.test(on.trim().toLowerCase()) || (grows('sense') && ON_FIRE.test(on.trim().toLowerCase()))) return this.attempt({ action: 'burn', things: all.map(([k, b]) => `${Math.min(n, b.n)} ${k}`), on: 'fire' })
+    const spot = on.trim().toLowerCase(), hot = s.fires.some(f => f.until > this.#now && this.#near(f) < 2), kept_ = `You still hold ${list(all.map(([k, b]) => some(Math.min(n, b.n), k)))}.`
+    if (grows('sense') && (BY_FIRE.test(spot) || (!thing && ON_FIRE.test(spot)))) { // the ground beside it. Only raw food goes over the flames
+      if (!(thing && hot && /^((right|down) )?(at|to) /.test(spot) && all.every(([k]) => STUFF[`cooked ${k}`]))) return s.fires.some(f => this.#near(f) < BESIDE) ? this.layDown(thing, 'on the ground', many) : `There is no fire here. ${kept_}`
+    } else if (grows('sense') && ON_FIRE.test(spot)) {
+      if (!hot) return `${this.noFire()} ${kept_}`
+      const dear = all.filter(([k]) => isDear(k)).map(([k]) => k)
+      if (dear.length) return this.#tooDear(dear)
+    }
+    if (/^(the )?fire$/.test(spot) || (grows('sense') && (ON_FIRE.test(spot) || BY_FIRE.test(spot)))) return this.attempt({ action: 'burn', things: all.map(([k, b]) => `${Math.min(n, b.n)} ${k}`), on: 'fire' })
     const place = on.trim().toLowerCase(), home = grows('sense') && AT_HOME.test(place)
     if (home && /^(at|in|into|inside|under|below|to)\b|\b(home|house)$/.test(place)) return this.#layHome(all.map(([k, b]) => [k, Math.min(n, b.n)]))
     const kept = on && !BY.test(on) ? this.stores.lay(on, Object.fromEntries(all.map(([k, b]) => [k, Math.min(n, b.n)]))) : undefined // on the rack or the line it hangs
@@ -521,10 +537,21 @@ export class Trying {
     return `${slid}${big(list(laid))} ${laid.length > 1 || !/^1 /.test(laid[0]!) ? 'lie' : 'lies'} ${joins}${holder ? inOn(holder, called(holder)) : overBed ? `on the ${called(near!)}` : base?.bears ? `on the ${base.of}` : near?.what === 'bed of leaves' ? `beside the ${called(near)}` : `on the ${this.#under(s)} beside you`} now${beside}.${fell}`
   }
 
+  #tooDear(dear: string[]): string { return `You keep the ${list(dear.map(k => stuff(k).one))}. A flame would take ${dear.length > 1 ? 'them' : 'it'}.` }
+  /** With "sense": he puts it at the fire, and wants nothing else of it. undefined: his words say more, or it is another place. */
+  #atFire(t: Try): string | undefined {
+    const s = this.#s, on = [t.on, t.where].filter(Boolean).join(' ').trim().toLowerCase(), idea = (t.idea ?? '').toLowerCase(), word = t.action.toLowerCase().trim(), act = actOf(t.action, idea, this.have()), kinds = t.things.map(o => (parse(o) ?? groupIn(o, k => s.carry[k]))?.what).filter(k => k !== undefined && s.carry[k]) as string[], by = BY_FIRE.test(on)
+    if ((!by && !ON_FIRE.test(on)) || !kinds.length || kinds.length < t.things.length || !act || !PUTS_ON.has(act) || /\b(to|and|can|will|it|them) dr(y|ies)\b|\bdrying\b|smok/.test(idea)) return
+    if (!by) return kinds.some(isDear) && act !== 'tie' && act !== 'weave' ? this.#tooDear(kinds.filter(isDear)) : undefined
+    if (!/^(put|lay|place|set|pile|heap|stack|spread|lean)$/.test(word) || namesIn(idea).some(o => o.first) || (!LATER.test(idea) && (meansOfFire(idea) === 'keep' || wishesFire(idea, act)))) return
+    const raw = kinds.some(k => STUFF[`cooked ${k}`] || STUFF[`dried ${k}`]), at = /^((right|down) )?(at|to) /.test(on)
+    return raw && !(at && /^(put|lay|place|set)$/.test(word)) ? undefined : t.things.map((o, i) => this.layDown(kinds[i], on, parse(o)?.n || undefined)).join(' ')
+  }
+
   /** With "sense": he lays it down where he lives, on a free spot under the roof. When he is not there, he hears where it is and that he still has it. */
   #layHome(goods: [string, number][]): string {
-    const s = this.#s, homes = homesOf(s.built).sort((a, b) => this.#near(a) - this.#near(b)), h = homes.find(h => distanceTo(h.parts[0]!, s.x, s.z) < REACH), words = list(goods.map(([k, n]) => some(n, k))), still = `You still hold ${words}.`
-    if (!h) return `${homes[0] ? `Your ${homes[0].kind} is ${howFar(this.#near(homes[0]))}, ${sideOf(s, homes[0].x, homes[0].z)}.` : 'You have built no home yet.'} ${still}`
+    const s = this.#s, homes = homesOf(s.built).sort((a, b) => this.#near(a) - this.#near(b)), h = homes.find(h => distanceTo(h.parts[0]!, s.x, s.z) < REACH), words = list(goods.map(([k, n]) => some(n, k))), still = `You still hold ${words}.`, nameOf = (h: Home) => (h.kind === 'shelter' ? 'shelter' : roofed(h) || h.parts.some(p => p.what === 'wall') ? 'house' : h.parts.filter(p => p.what === 'post').length > 1 ? 'posts' : 'post') // the same rule as placesOf: posts are no house
+    if (!h) return `${homes[0] ? `Your ${nameOf(homes[0])} ${isAre(nameOf(homes[0]))} ${howFar(this.#near(homes[0]))}, ${sideOf(s, homes[0].x, homes[0].z)}.` : 'You have built no home yet.'} ${still}`
     const free = ([x, z]: Pt) => within(h, x, z, -0.1) && !this.#b.blocked(x, z) && !s.built.some(b => !b.site && !b.held && distanceTo(b, x, z) < 0.05), near = (p: Pt) => this.#near({ x: p[0], z: p[1] })
     const pile = s.heaps.filter(o => !o.in && !vesselOf(o) && free([o.x, o.z]) && this.#near(o) < BESIDE).sort((a, b) => this.#near(a) - this.#near(b))[0]
     const wide = h.kind === 'house' ? [-1.4, -0.9, -0.4, 0.1, 0.6, 1.1] : [-0.85, -0.6, 0.6, 0.85, -0.3, 0.3, 0], deep = h.kind === 'house' ? [-1.2, -0.7, -0.2, 0.3, 0.8, 1.2] : [-0.7, -0.4, -0.1, 0.2], spot = pile ? undefined : wide.flatMap(u => deep.map(v => outOf(h, u, v))).filter(free).sort((a, b) => near(a) - near(b))[0]
@@ -532,22 +559,29 @@ export class Trying {
     for (const [k, n] of goods) { const b = s.carry[k]!; s.carry = less(s.carry, k, n); this.#puts(k, n, b, into && (s.heaps.find(o => o.id === into.id) ?? into)) }
     const fell = this.#spill()
     this.#b.changed(`Laid down ${words}`)
-    return `${big(words)} ${goods.length > 1 || goods[0]![1] > 1 ? 'lie' : 'lies'} on the ${this.#under(into ?? s)} ${into && roofed(h) ? 'under your roof' : into ? `in your ${h.kind}` : `beside you, at your ${h.kind}`} now.${fell}`
+    return `${big(words)} ${goods.length > 1 || goods[0]![1] > 1 ? 'lie' : 'lies'} on the ${this.#under(into ?? s)} ${into && roofed(h) ? 'under your roof' : into && !/^post/.test(nameOf(h)) ? `in your ${nameOf(h)}` : `${into ? '' : 'beside you, '}at your ${nameOf(h)}`} now.${fell}`
   }
   /** With "sense": "store the sticks at home", "bring the herbs under the roof". undefined: it is another word. */
   #keeps(t: Try, idea: string): string | undefined {
-    const s = this.#s, word = t.action.toLowerCase().trim().split(/\s+/)[0]!, on = [t.on, t.where].filter(Boolean).join(' ').trim().toLowerCase()
+    const s = this.#s, word = t.action.toLowerCase().trim().split(/\s+/)[0]!, why = idea.toLowerCase(), said = [t.on, t.where].filter(Boolean).join(' ').trim().toLowerCase()
     if (!STORES.test(word) || !t.things.length) return
+    const on = said || (/^(in|into|on|onto|under|beside|by|near|to|at) (the|my) \w+( \w+)?$/.test(why) ? why : ''), from = /\b(from|out of|off)\b/.test([...t.things, on].join(' '))
+    const placed = !from && (HOME.test(on) || BY_FIRE.test(on) || ON_FIRE.test(on) || STORE.test(on)) && (word !== 'take' || /^(to|into|in|inside|on|onto|at|under|below|beside|by|home)\b/.test(on)) && !TAKES_ALONG.test(why)
+    const along = from || (!placed && (/^(take|keep|save|carry)$/.test(word) || (word === 'bring' && TAKES_ALONG.test(why))))
     const goods: Record<string, number> = {}
     for (const o of t.things) {
       const p = parse(o) ?? groupIn(o, k => s.carry[k]), had = p && s.carry[p.what]?.n
+      if (word === 'take' && along && p && this.heaps().some(h => h.has[p.what])) return this.gather(`${o} ${on}`.trim())
       if (!had) return `You have no ${p ? plainOf(p.what) : o.slice(0, 40)} in your paws.${p && this.heaps().some(h => h.has[p.what]) ? ` ${big(some(this.have()[p.what]!, p.what))} ${this.have()[p.what]! > 1 ? 'are' : 'is'} here beside you already.` : p ? this.#loose(p.what) : ''}`
       goods[p.what] = Math.min(had, p.n || had)
     }
     const all = Object.entries(goods)
-    if (/\b(hang\w*|dry|dries)\b/i.test(idea) && all.every(([k]) => STUFF[`dried ${k}`] || k.startsWith('dried '))) { const up = this.stores.attempt({ ...t, action: 'hang' }); if (up) return up }
-    return on && !HOME.test(on) ? all.map(([k, n]) => this.layDown(k, on, n)).join(' ') : this.#layHome(all)
+    if (along) return this.#holding(goods)
+    if (/\b(hang\w*|dry|dries)\b/i.test(idea) && !BY_FIRE.test(on) && all.every(([k]) => STUFF[`dried ${k}`] || k.startsWith('dried '))) { const up = this.stores.attempt({ ...t, action: 'hang' }); if (up) return up }
+    if ((!on && /^(drop|leave)$/.test(word)) || on === 'here') return all.map(([k, n]) => this.layDown(k, 'on the ground', n)).join(' ')
+    return on && (!HOME.test(on) || BY_FIRE.test(on)) ? all.map(([k, n]) => this.layDown(k, on, n)).join(' ') : this.#layHome(all)
   }
+  #holding(goods: Have): string { return `You hold ${list(Object.keys(goods).map(k => some(this.#s.carry[k]!.n, k)))} in your paws.` }
 
   // ---- food
 
@@ -580,7 +614,7 @@ export class Trying {
     if (own === 'berries' && why) return `There are no berries here that you can eat.${why}`
     if (!f) return name ? `There ${isAre(name)} no ${name} here that you can eat.${why}${own && stuff(own).food ? this.#nearest(own) : ''}` : 'There is nothing to eat within reach.'
     const one = stuff(f.what), last = (t: string) => t.split(' ').at(-1)!, single = last(one.one) !== last(one.many) && !f.what.endsWith('fruit') && new RegExp(`\\b${last(one.one)}$`, 'i').test(name.trim())
-    const bare = grows('sense') && !!name && !!one.risk && one.one === one.many && !/\b(all|every|both|rest|more)\b/i.test(name) // "fish" is the word for one and for many. Raw, each one more is a risk
+    const bare = grows('sense') && !!name && !!one.risk && !f.what.startsWith('dried ') && one.one === one.many && !/\b(all|every|both|rest|more)\b/i.test(name) // "fish" is the word for one and for many. Raw, each one more is a risk
     const most = parse(name)?.n || (single || bare ? 1 : 5) // "1 grub" and "grub" are one, so that he can taste with care. "Fruit" is any number
     const n = Math.max(1, Math.min(f.n, 5, most, Math.ceil((98 - s.body.food) / one.food!)))
     if (s.body.food > 97) return 'Your belly is full.'
@@ -702,7 +736,7 @@ export class Trying {
   /** With "sense": sticks or grass for the work that stands beside him, whatever he calls that part of it: "a bar for the rack". What he says nothing of goes into it only when it fits there and nothing else comes of it. */
   #meantFor(t: Try, act: Action, have: Have, idea: string, what?: FormName): Built | undefined {
     const kinds = Object.keys(have).filter(k => !stuff(k).tool), words = [t.on, t.where, idea].filter(Boolean).join(' '), s = this.#s
-    if (!PUTS_ON.has(act) || !kinds.length || toDry(idea) || (act === 'hang' && !WORK_ON.test(idea))) return
+    if (!PUTS_ON.has(act) || !kinds.length || toDry(idea) || /\b(pile|heap|firewood|tinder|store|spare|supply|dry (wood|grass|sticks)|(keep|stay)s? \w* ?dry|wood for)\b/i.test(idea) || BY.test([t.on, t.where].filter(Boolean).join(' ')) || (act === 'hang' && !WORK_ON.test(idea))) return
     const b = words ? this.#thing(words, this.#isOpen) : what ? undefined : s.built.filter(b => !b.held && this.#isOpen(b) && distanceTo(b, s.x, s.z) < REACH && form(b.what as FormName).by.includes(act)).sort((a, b) => distanceTo(a, s.x, s.z) - distanceTo(b, s.x, s.z))[0]
     if (!b || this.#aside(b, words) || another(idea) || oneMore(idea, called(b)) || bedSides(idea, t.on ?? '')) return
     if (namesIn(idea).some(o => o.first && o.what !== b.what && !have[o.what] && !(o.what === 'shelf' && b.what === 'drying rack') && !(o.what === 'some bed' && /^bed/.test(b.what)))) return
@@ -713,6 +747,10 @@ export class Trying {
   #mends(t: Try): string | undefined {
     const [word = '', ...rest] = t.action.toLowerCase().trim().split(/\s+/), s = this.#s
     if (!MENDS.test(word)) return
+    // One thing that he can hold, and no other place for it: the answer is about that thing
+    const only = !t.on && !t.where && t.things.length === 1 && !this.#thing(t.things[0]!) ? parse(t.things[0]!)?.what : undefined, here = only && this.have()[only]
+    if (only && !OVER[only] && word !== 'add' && (stuff(only).tool || isDear(only))) return here ? `You see no broken place on the ${stuff(only).one}.` : `You have no ${stuff(only).one} in your paws or beside you.${this.#loose(only)}`
+    if (only && stuff(only).food && word !== 'add') return this.#s.carry[only] ? this.#holding({ [only]: 1 }) : `You have no ${plainOf(only)} in your paws.${this.#loose(only)}`
     const open = (b: Built) => b.what !== 'mailbox' && (b.left > 0 || b.wear > 0.1), names = [t.on, ...t.things, t.where, rest.join(' '), t.idea].filter((o): o is string => !!o), thing = (ok: (b: Built) => boolean) => names.reduce<Built | undefined>((b, n) => b ?? this.#thing(n, ok), undefined)
     const b = thing(open) ?? (word === 'fix' || word === 'add' ? undefined : thing(() => true)), have = this.#named(t.things.filter(o => !this.#thing(o) || parse(o)?.n), true) as Have
     if (b) return this.goOn(called(b), STRETCH, Object.keys(have).length ? have : undefined)
@@ -744,7 +782,7 @@ export class Trying {
     if (wet) { if (wet.event) this.#do('spread', 0.1, { event: wet.event }); return wet.says }
     const taken = this.clothes.before(t) // what he wears and names comes off first
     if (typeof taken === 'string') return taken
-    const mends = grows('sense') ? this.#mends(taken) : undefined
+    const mends = grows('sense') ? this.#mends(taken) ?? this.#atFire(taken) : undefined
     if (mends !== undefined) return mends
     const go = this.#fetch(taken)
     if (typeof go === 'string') return go
@@ -981,7 +1019,7 @@ export class Trying {
     return this.#fail(act, b.wear > 0.1 ? `The ${called(b)} is worn, and this does not mend it.` : `The ${called(b)} is whole. More does not make it firmer, and you keep it.`, {}, 0.05)
   }
 
-  #aside(b: Built, words: string): boolean { return aside(words, [called(b), b.what, LOOKS[b.what as FormName] ?? '', ...(b.what === 'bed of leaves' ? BED : [])]) }
+  #aside(b: Built, words: string): boolean { return aside(words, [called(b), b.what, LOOKS[b.what as FormName] ?? '', ...(b.what === 'bed of leaves' ? BED : []), ...(grows('sense') ? [called(b).split(' ').at(-1)!, b.what.split(' ').at(-1)!] : [])]) }
 
   /** What lies or grows within reach, but he has not taken it. He sees it, so "you have none" alone would sound false. */
   #loose(what: string) { const [o] = this.#sources(what); return o ? ` ${big(some(o.n, what))} ${o.n > 1 ? 'are' : 'is'} within reach, and you have not taken ${o.n > 1 ? 'them' : 'it'}.` : '' }
@@ -1011,7 +1049,7 @@ export class Trying {
   #pile(act: Action, have: Have, idea: string): string | undefined {
     const s = this.#s, t = idea.toLowerCase(), kinds = Object.keys(have)
     if (!kinds.length || !['stack', 'spread', 'press', 'lean'].includes(act) || namesIn(idea).some(o => o.first) || toDry(idea) || s.fires.some(f => this.#near(f) < 2 && this.#now - f.until < 3 * HOUR)) return
-    const wood = kinds.every(k => stuff(k).burns), fire = wood && (wishesFire(idea, act) || /\bfor (\w+ ){0,2}(fire|campfire)\b/.test(t)), heap = act === 'stack' && (/\b(pile|heap|stack|store|spare|supply|wood for)\b/.test(t) || (!idea && wood && kinds.some(k => stuff(k).stiff)))
+    const wood = kinds.every(k => stuff(k).burns), fire = wood && (wishesFire(idea, act) || /\bfor (\w+ ){0,2}(fire|campfire)\b/.test(t)), heap = act === 'stack' && (/\b(pile|heap|stack|store|spare|supply|wood for)\b/.test(t) || (!idea && wood && kinds.some(k => stuff(k).stiff))) || (grows('sense') && wood && (/\b(firewood|tinder|kindling)\b/.test(t) ? act === 'stack' || act === 'spread' : act === 'stack' && /\b(dry (wood|sticks|grass)|wood that)\b/.test(t)))
     if (!fire && !heap) return
     this.#down(have); this.#do(act, 0.05, { event: `Put ${list(kinds.map(plainOf))} in a heap` })
     const what = list(Object.entries(have).map(([k, n]) => some(n, k)))
@@ -1021,7 +1059,7 @@ export class Trying {
   /** With "sense": he wants a fire and does not name all that it takes. He has it here, so his paws take it up: something hard or some wood that gets hot, one thing that is dry and fine, and wood that it eats. */
   #forFire(t: Try, act: Action, have: Have, idea: string): Have {
     const s = this.#s, all = this.have(), out: Have = {}, kinds = Object.keys(have), said = `${t.action} ${idea}`, wish = meansOfFire(said), free = (k: string) => (all[k] ?? 0) - (have[k] ?? 0) - (out[k] ?? 0), add = (k: string | undefined, n = 1) => { const m = k ? Math.min(n, free(k)) : 0; if (m > 0) out[k!] = (out[k!] ?? 0) + m }
-    if (!['burn', 'rub', 'hit'].includes(act) || unwished(idea).no || wish === 'coal' || wish === 'ash' || namesIn(idea).some(o => o.first) || (act !== 'burn' && !wishesFire(idea, act)) || (t.on && !HOME.test(t.on) && this.#thing(t.on)) || kinds.some(k => !stuff(k).burns && !stuff(k).hard) || t.things.some(o => !parse(o) && this.#lies(o))) return out
+    if (!['burn', 'rub', 'hit'].includes(act) || unwished(idea).no || wish === 'coal' || wish === 'ash' || namesIn(idea).some(o => o.first) || (act !== 'burn' && !wishesFire(idea, act)) || (t.on && !HOME.test(t.on) && this.#thing(t.on)) || kinds.some(k => !stuff(k).burns && !stuff(k).hard) || [...t.things, t.action.trim().split(/\s+/).slice(1).join(' ')].some(o => o && !parse(o) && (this.#lies(o) || this.#thing(o, undefined, KNOWN)))) return out
     if (act === 'burn' && COOKS_IT.test(idea) && !/\bfire\b/.test(idea)) return out
     const sum = (f: (k: string) => unknown) => [...new Set([...kinds, ...Object.keys(out)])].filter(f).reduce((n, k) => n + (have[k] ?? 0) + (out[k] ?? 0), 0), hard = () => sum(k => stuff(k).hard), wood = () => sum(k => stuff(k).long && stuff(k).stiff! > 0.5), eats = WOOD.find(k => free(k) > 0)
     if (s.fires.some(f => f.until > this.#now && this.#near(f) < 2)) { if (!kinds.length && act === 'burn') add(eats, eats === 'stick' ? LIGHTS_WITH : 1); return out }
@@ -1047,7 +1085,7 @@ export class Trying {
     const words = `${idea} ${on}`.toLowerCase(), wantsFire = lays || wishesFire(idea, act)
     const food = kinds.filter(k => stuff(k).food && k !== 'seeds'), pot = have.pot ?? this.have().pot
     // Food over the fire or in the air.
-    const sense = grows('sense'), onFire = sense && (act === 'dry' ? burns && COOKS_IT.test(words) : !DRIES_IT.test(words) && ['spread', 'stack', 'press', 'lean', 'hang', 'throw'].includes(act) && (ON_FIRE.test(onto.trim().toLowerCase()) || (burns && COOKS_IT.test(words)))) // laid on the fire it cooks, and it dries only when he says so
+    const sense = grows('sense'), onFire = sense && (act === 'dry' ? burns && COOKS_IT.test(words) : !DRIES_IT.test(words) && ['spread', 'stack', 'lean', 'hang', 'throw'].includes(act) && (ON_FIRE.test(onto.trim().toLowerCase()) || (burns && COOKS_IT.test(words)))) // laid on the fire it cooks, and it dries only when he says so
     if (food.length && (act === 'cook' || act === 'burn' || (sense ? onFire : (act === 'hang' || act === 'dry') && burns && /fire|flame|smoke/.test(words) && !/dry/.test(words)))) {
       if (!burns) return this.#fail(act, this.noFire(), {}, 0.05)
       const parts = food.flatMap(k => { const raw = k.replace(/^(cooked|dried) /, ''); return FOOD.includes(raw as Food) ? Array.from({ length: Math.min(have[k]!, 5) }, () => [k, raw] as const) : [] }).slice(0, 5)
