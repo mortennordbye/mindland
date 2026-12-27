@@ -210,7 +210,7 @@ export class Trying {
 
   // ---- what he has
 
-  get room() { const s = this.#s, mat = s.built.find(b => b.held && isMat(b)); return (PAWS + (this.#s.carry.basket ? IN_BASKET : s.built.some(b => b.held && isOwn(b) && does(b).room) ? IN_BASKET / 3 : 0) - (mat ? weighs(mat) : s.holding ? 0.5 : 0)) * (s.body.health < 20 ? 0.5 : 1) * (1 - 0.3 * oldness(s, this.#now)) }
+  get room() { const s = this.#s, mat = s.built.find(b => b.held && isMat(b)); return (PAWS + (this.#s.carry.basket ? IN_BASKET : s.built.some(b => b.held && isOwn(b) && does(b).room) ? IN_BASKET / 3 : 0) - (mat ? weighs(mat) : s.holding ? 0.5 : 0)) * (s.body.health < 20 ? 0.5 : 1) * (1 - 0.3 * oldness(s, this.#now)) + (this.#b.grown?.by('ride', r => r.room) ?? 0) }
   get load() { return kilos(this.#s.carry) }
   /** The heaps, boxes and shelves within reach. Inside a house and round it, all of it is near. */
   heaps(): Heap[] {

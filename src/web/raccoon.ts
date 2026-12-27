@@ -1,3 +1,4 @@
+import type { Rider } from './ride.ts'
 import * as THREE from 'three'
 import { NO_MIRROR } from './air.ts'
 import { homeAt, local, outOf, standing, type Built } from '../shared/made.ts'
@@ -140,6 +141,8 @@ export function upright(built: Built[], x: number, z: number): [number, number] 
   return v > free ? [x, z] : outOf(h, u, mix(v, free, k))
 }
 
+/** How high the lowest point of his body is over his feet as he was made, how deep he sits in the fur of the horse, and how his tail lies then. */
+const CROTCH = 0.42, SINKS = 0.03, TAIL: [number, number][] = [[-0.15, -0.35], [0.05, -0.3], [0.1, -0.35], [0.1, -0.35], [0.05, -0.35], [0, -0.3]]
 export class Raccoon {
   root = new THREE.Group()
   paw = new THREE.Group()
@@ -324,6 +327,31 @@ export class Raccoon {
     goal.at.lerp(new THREE.Vector3(x, mix(goal.at.y, this.#under(s, x, z) + ANKLE, flat), z), down)
     goal.turn.slerp(new THREE.Quaternion().setFromAxisAngle(UP, h + 0.25 * k), flat * down)
   }
+
+  /** On the back of a horse, and on his way up and down: see ride.ts. It goes over all that update() made, so his face, his ears and his breath stay. */
+  sit(r: Rider, t: number) {
+    const bone = this.#bones, v = new THREE.Vector3(), to = (n: string, k: number, x: number, y: number, z: number) => { const o = bone[n]!.rotation; o.set(mix(o.x, x, k), mix(o.y, y, k), mix(o.z, z, k)) }, { sits, ground: g } = r, sway = 0.03 * Math.sin(t * 0.8), hips = bone.hips!.position
+    const lift = hips.y - this.#hips.y; hips.lerp(this.#hips, 1 - (1 - sits) * 0.999); hips.y = this.#hips.y + lift * (1 - sits)
+    to('hips', Math.max(sits, r.bend), 0, 0, 0); to('spine', sits, r.lean + 0.03, 0, sway); to('chest', sits, r.lean, 0, -sway); to('neck', sits, -0.5 * r.lean, bone.neck!.rotation.y, 0)
+    bone.head!.rotation.x -= sits * r.lean * 1.25 + 0.6 * r.bend
+    // His tail lies behind him along its back.
+    for (const [i, [x, y]] of TAIL.entries()) to(`tail${i + 1}`, Math.max(sits, r.rolls ? 0 : r.along), x - (i ? 0 : 1.1 * r.bend), y + 0.05 * Math.sin(t * 0.9 - i * 0.6), 0)
+    const stood = new THREE.Vector3(g.x, g.y + (CROTCH + (this.#hips.y - 0.5)) * SCALE, g.z), at = new THREE.Vector3(mix(stood.x, r.at.x, r.along), mix(stood.y, r.at.y - SINKS, r.up) + r.bob * sits, mix(stood.z, r.at.z, r.along))
+    const turn = new THREE.Quaternion().setFromAxisAngle(UP, g.heading).slerp(r.turn, r.faces).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(r.bend, 0, r.rolls)))
+    this.root.quaternion.copy(turn); this.root.position.copy(at).sub(v.set(0, CROTCH, -0.03).multiplyScalar(SCALE).applyQuaternion(turn)); this.root.updateMatrixWorld(true)
+    SIDES.forEach(([side, k], i) => {
+      const out = new THREE.Vector3(k * 0.75, 0.35, 0.8).applyQuaternion(r.turn), foot = r.turn.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0.35, k * 0.15, 0)))
+      if (r.legs > 0.001) this.#leg(side, r.feet[i]!, out, foot, r.legs)
+    })
+    this.root.updateMatrixWorld(true)
+    const paws = r.hands.map(h => [h.x, h.y, h.z] as V3)
+    if (r.arms > 0.001) SIDES.forEach(([side, k], i) => this.#grip(side, r.arms, { k: 1, at: paws[i]!, elbow: [0.7, -0.75, -0.35], palm: r.rope ? [-0.9, -0.2, 0.2] : [-0.5, -0.8, 0.2], close: 0.95 }))
+    this.root.updateMatrixWorld(true)
+    for (const side of ['L', 'R'] as const) this.#palm(side, this.palms[side])
+    this.between.copy(this.palms.L).add(this.palms.R).multiplyScalar(0.5)
+  }
+  /** Where both paws are now. */
+  get palms_(): [THREE.Vector3, THREE.Vector3] { return [this.palms.L, this.palms.R] }
 
   get skin() { return this.#shells[0] as THREE.SkinnedMesh }
   /** How far he has lain down, 0 to 1. */

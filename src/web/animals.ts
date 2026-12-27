@@ -14,7 +14,7 @@ export type Model = (typeof MODELS)[number]
 /** One animal, as it is now. id: always the same for the same one. size: 1 is grown up. grey, thin: 0 to 1. him: what it looks at. pace: metres each second. */
 export type Animal = { id: string; kind: Model; look?: number; size: number; grey?: number; thin?: number; cold?: boolean; x: number; y: number; z: number; heading: number; pitch?: number; walked: number; pace?: number; does: Does; him?: V3 }
 /** The files are made in the size of their makers. So much larger or smaller they stand here, by BODY in shared/pets.ts. */
-const UNIT: Record<Model, number> = { dog: 0.98, cat: 0.8, hen: 0.98, pig: 0.87, cow: 0.82, horse: 0.92, fox: 0.88, squirrel: 1.23, mouse: 1.05, hedgehog: 1.14 }
+export const UNIT: Record<Model, number> = { dog: 0.98, cat: 0.8, hen: 0.98, pig: 0.87, cow: 0.82, horse: 0.92, fox: 0.88, squirrel: 1.23, mouse: 1.05, hedgehog: 1.14 }
 /** So far away it is still drawn, in metres. */
 const FAR: Record<Model, number> = { dog: 110, cat: 70, hen: 60, pig: 120, cow: 180, horse: 190, fox: 80, squirrel: 42, mouse: 22, hedgehog: 45 }
 const LARGE = new Set<Model>(['cow', 'horse', 'pig', 'dog'])
@@ -220,6 +220,9 @@ export class Animals {
   async settled() { await Promise.all(Object.values(this.#coming)) }
   /** Where the end of its nose is, and how its head is turned: for what it carries. */
   mouth(id: string, out: THREE.Vector3, down = 0) { return this.#ones.get(id)?.gait.mouth(out, down) }
+
+  /** How it moves now: for who sits on it. Not there as long as its body is not. */
+  gait(id: string) { const o = this.#ones.get(id); return o?.seen === this.#n ? o.gait : undefined }
 
   /** Where it holds something between its paws. */
   held(id: string, out: THREE.Vector3) { return this.#ones.get(id)?.gait.held(out) }

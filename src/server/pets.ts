@@ -24,7 +24,7 @@ import { setBack } from './pause.ts'
 import type { Try } from './trying.ts'
 
 /** What it is about. It decides what comes next when it is there. */
-type Job = 'lair' | 'roam' | 'visit' | 'flees' | 'food' | 'follow' | 'by him' | 'sleep' | 'graze' | 'waits' | 'carried' | 'stroked' | 'goes'
+type Job = 'lair' | 'roam' | 'visit' | 'flees' | 'food' | 'follow' | 'by him' | 'sleep' | 'graze' | 'waits' | 'carried' | 'stroked' | 'goes' | 'ridden'
 export type Being = Pick<BeingShown, 'id' | 'kind' | 'look' | 'path' | 'start' | 'pace' | 'up' | 'then' | 'turn'> & {
   until: number; job: Job; goal?: string // goal: the food that lies there for it
   home: Pt // where it sleeps as long as it is wild
@@ -35,6 +35,7 @@ export type Being = Pick<BeingShown, 'id' | 'kind' | 'look' | 'path' | 'start' |
   at: number; food: number; warm: number; fear: number; poor: number // poor: hours in which it had too little of what it depends on. seen: when they were together the last time. on: the last day that counts in days
   seen: number; on?: number; egg?: number; milk?: number; ate?: number // ate: when it had food from him the last time
 }
+export type Steed = { b: Being; at: BeingPose; size: number; thin: number; grey: number; name: string }
 type New = (typeof NEWCOMERS)[number]
 export type PetsFile = { v: 1; since: number; next: Partial<Record<New, number>>; all: Being[]; made: number; dice: number; young?: number; at?: number } // at: until when they have lived. A longer time without them (the switch was off, he was dead) is no time for them
 
@@ -418,7 +419,7 @@ export class Pets implements Part {
     const s = this.#s, a = s.activity, now = this.#now
     if (a.kind !== 'walk' || a.about || a.trip || a.path.length < 2) return
     for (const b of this.here) {
-      if (b.job === 'carried' || b.job === 'goes' || b.kind === 'magpie') continue
+      if (b.job === 'carried' || b.job === 'goes' || b.job === 'ridden' || b.kind === 'magpie') continue
       if (b.his !== undefined) aside(`the ${b.kind}`, () => this.#follows(b, a, now)); else this.#gives(b, a, now)
     }
   }
@@ -697,6 +698,16 @@ export class Pets implements Part {
     }
     return this.#stroke(b)
   }
+  // ---- a horse that carries him, see ride.ts
+
+  /** The horses that he has met, the nearest first. */
+  steeds(): Steed[] { return this.here.filter(b => b.kind === 'horse' && b.met).map(b => ({ b, at: this.#at(b), size: this.#size(b, this.#now), thin: this.#thin(b), grey: greyOf(b, this.#s, this.#now), name: this.called(b) })).sort((a, c) => far(a.at, this.#s) - far(c.at, this.#s)) }
+  /** It goes this way with him on its back. After "until" it does again what it wants, also when nobody knows any more that it carried him. */
+  carries(b: Being, way: Pick<Being, 'path' | 'start' | 'pace' | 'until' | 'turn'>): void { delete b.up; delete b.turn; delete b.goal; Object.assign(b, way, { then: 'stand', job: 'ridden' }); this.#changed() }
+  /** He is down. It stays there for a moment, or it steps aside. */
+  sets(b: Being, aside: boolean): void { if (aside) this.#backs(b); if (!aside || b.job === 'ridden') this.#stand(b, 'look', HOUR / 5, b.his ? 'by him' : 'visit') }
+  likes(b: Being, much: number): void { this.#trusts(b, much); b.seen = this.#now; this.#keep() }
+
   /** A rope or a vine round it: none stays with an animal. */
   // ---- a horse that draws something, see cart.ts
 
@@ -806,7 +817,7 @@ export class Pets implements Part {
       const at = this.#at(b), d = far(at, s)
       if (loud && d < 9) { b.fear = clamp(b.fear + 45); this.#trusts(b, -4); if (b.his === undefined && b.trust < 50) { const to = this.#spot(b.kind, at, 5, 9, false, Math.atan2(at.x - s.x, at.z - s.z)); if (to) this.#go(b, to, 'look', HOUR / 2, 'flees', true, s) } continue }
       const kind = says(text, b.kind) && this.here.filter(o => o.kind === b.kind).length === 1, meant = !!b.name && says(text, b.name) || kind || (b.his !== undefined && /^\W*(come|here)\b/i.test(text))
-      if (!meant || d > 30 || b.job === 'carried' || !b.met) { if (d < 6 && b.met && !loud) this.#trusts(b, 0.6); continue }
+      if (!meant || d > 30 || b.job === 'carried' || b.job === 'ridden' || !b.met) { if (d < 6 && b.met && !loud) this.#trusts(b, 0.6); continue }
       const seen = this.#sees(at, SIGHT[b.kind]), name = big(this.called(b))
       if (b.his === undefined && b.trust < 45) { if (seen) { this.#trusts(b, 1); out.push(`${name} looks at you and stays where it is.`) } continue }
       if (b.job === 'food') continue

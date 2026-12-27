@@ -71,13 +71,15 @@ export class Acts {
   do(name: string, input: Record<string, unknown>): [string, boolean, boolean] {
     const w = this.#o.world
     if (!INSIDE.has(name)) w.mine()
+    const down = w.grown.by('ride', r => r.before(name, input)) // what he does not do on the back of a horse he does beside it
+    if (down?.done) return [down.says, true, false]
     const was = w.state.activity
     let changed = false
     const note = () => { changed = true }
     w.on('change', note)
     try {
       const [result, ok] = this.#act(name, input), a = w.state.activity
-      return [result, ok, ok && (result === UNSURE || !NO.test(result)) && (INSIDE.has(name) || LOOKS.has(name) || changed || (a !== was && a.kind !== 'idle'))]
+      return [down ? `${down.says} ${result}` : result, ok, ok && (result === UNSURE || !NO.test(result)) && (INSIDE.has(name) || LOOKS.has(name) || changed || (a !== was && a.kind !== 'idle'))]
     } finally { w.off('change', note) }
   }
 

@@ -701,6 +701,7 @@ export class Mind {
       if (stopsChain(inside ? { ok: true, worked: true } : act, came, was, step_())) stopped = came.length || step_() > was ? STOPPED : LEFT
     }
     if (quick) this.#last = { at: world.now(), acts, news: came.length > 0, step: step_(), newLines: this.#fresh, still: this.#still }
+    if (quick) { const rode = world.grown.by('ride', r => r.spare()) ?? 0; this.#rode = came.length || step_() >= 3 ? 0 : rode }
     this.#inner.after(did.map((d, i) => (failed.has(i) || unsure.has(i) ? { ...d, done: false } : d)), step.self ?? [], this.#here().place)
     // A try is what he does with his paws, or a way that he wanted to go. What he makes ends the row, and what only keeps him alive changes nothing.
     const tried = did.flatMap((d, i) => (!d.result || d.result === STOPPED || d.result === LEFT || unsure.has(i) || INSIDE.has(d.name) || LOOKS.has(d.name) ? [] : [{ name: d.name, bad: !d.ok || failed.has(i) }]))
@@ -751,12 +752,13 @@ export class Mind {
   get #gap() { const { world, gap, near = gap } = this.#o; return world.state.watched ? Math.min(gap, near) : gap }
 
   /** So long until the next thought, in milliseconds outside. With "pace" the rest follows what the last thought came to, and the money of the day. A clock that was put back does not make him wait for days: what stands in the future counts as now. */
+  #rode = 0 // he was there so much sooner on his horse than on foot. He does not think more often for it
   #wait(): number {
     const { world, purse, gap, near = gap } = this.#o, now = world.now(), last = this.#last, { lastThought } = world.state
     if (last && last.at > now) last.at = now
     this.#ahead = (lastThought ?? 0) > now ? Math.min(this.#ahead ?? now, now) : undefined
     const at = last?.at ?? this.#ahead ?? lastThought ?? 0
-    return at - now + (grows('pace') ? gapAfter(last, purse, dayGone(purse.now() - (last ? now - at : 0)), { gap, near, watched: !!world.state.watched, ...(grows('sense') && { dream: dreamCost(this.#o.dreams ?? this.#o.model) }) }) : this.#gap)
+    return at - now + this.#rode + (grows('pace') ? gapAfter(last, purse, dayGone(purse.now() - (last ? now - at : 0)), { gap, near, watched: !!world.state.watched, ...(grows('sense') && { dream: dreamCost(this.#o.dreams ?? this.#o.model) }) }) : this.#gap)
   }
 
   /** Waits, but a voice ends the wait. So does somebody who begins to look in. */
