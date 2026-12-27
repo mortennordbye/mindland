@@ -1315,9 +1315,9 @@ export class World extends EventEmitter {
 
   say(text: string): string {
     this.state.said = { at: this.now(), text: cut(text, 600) }
-    this.wild.said(text)
+    const heard = this.wild.said(text)
     this.changed(`Said: "${cut(cleanWords(text), 200)}"`)
-    return `You spoke aloud.${this.making.tries.play.heard(text)}` // "You said it" looked to him like an answer from somebody
+    return `You spoke aloud.${this.making.tries.play.heard(text)}${heard ? ` ${heard}` : ''}` // "You said it" looked to him like an answer from somebody
   }
 
   writeDiary(text: string): string {

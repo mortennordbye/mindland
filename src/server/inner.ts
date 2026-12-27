@@ -48,7 +48,7 @@ export class Inner {
       if (/(says|said): "/.test(l)) return l
       if (!first && l.startsWith('Around you: ')) { const near = l.slice(12, -1).split('; ').filter(p => Number(/\(([\d.]+) m,/.exec(p)?.[1] ?? 0) < 6); l = near.length ? `Around you: ${near.join('; ')}.` : '' }
       if (!first && l.startsWith('Places you know further away: ')) l = ''
-      if (l.startsWith('Animals near you: ')) l = `Animals near you: ${[...new Set(l.slice(18, -1).split('; ').map(a => (a.includes('hedgehog') ? a : a.replace(/ \(.*/, ''))))].sort().join('; ')}.`
+      if (l.startsWith('Animals near you: ')) l = `Animals near you: ${[...new Set(l.slice(18, -1).split('; ').map(a => (a.includes('hedgehog') || a.includes('in your arms') ? a : a.replace(/ \(.*/, ''))))].sort().join('; ')}.`
       return l.replace(/([\d.]+) m, /g, (_, m: string) => `${howFar(Number(m))}, `)
     }).filter(Boolean).join('\n')
   }
@@ -137,6 +137,7 @@ export class Inner {
     if (place) add(`place:${place}`, `the ${place}`, 1)
     const hog = hogAt(s.wild.hog, now)
     if (s.wild.hog.met && hog.does !== 'den' && a.far([hog.x, hog.z]) < 4) add('animal:hedgehog', hogName(s.wild), 1.2)
+    for (const [key, name] of this.#world.grown?.by('pets', p => p.with()) ?? []) add(`animal:${key}`, name, 1.2)
     BIRDS.forEach((b, i) => { const p = birdAt(s, i, now); if (p?.perch && a.far([p.x, p.z]) < 4) add(`animal:${b}`, `the ${b}`, 0.8) })
     const held = this.#world.held()
     if (held && !isFruit(held.id)) add(isLetter(held.id) ? 'thing:letter' : `thing:${held.id}`, isLetter(held.id) ? 'letters' : `the ${held.name}`, 1)

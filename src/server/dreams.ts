@@ -138,7 +138,7 @@ export class Dreams {
       const doubted = no ? memory.recall(no, '', this.#mind.here().mood, now, new Set(memory.moments.filter(m => m.at >= from || some.includes(m) || !canBeWrong(m) || this.#mind.left.moments.has(m.id)).map(m => m.id)), DOUBTED) : []
       // Only what he thinks gets a number, so what happened and what must stay cannot be taken for wrong.
       const past = [...some, ...doubted].sort((a, b) => a.at - b.at), beliefs = past.filter(canBeWrong), old = past.map(m => `${canBeWrong(m) ? `${beliefs.indexOf(m) + 1}. ` : ''}${memory.say(m, s.born, now)}`), strongest = memory.day(a.start).filter(o => o.m.at >= from && o.m.kind !== 'small' && !this.#mind.left.moments.has(o.m.id)).slice(0, STRONGEST).map(o => memory.textOf(o.m))
-      const wants = memory.wishes.open.map(w => memory.wishes.say(w, s.born)), work = memory.wishes.working, open = begun(s, now), cares = world.grown.ties?.forNight(s, now) ?? [], felt = world.grown.needs?.forNight(from, now, s, world.grown.ties?.bed(s)) ?? []
+      const wants = memory.wishes.open.map(w => memory.wishes.say(w, s.born)), work = memory.wishes.working, open = begun(s, now), cares = [...(world.grown.ties?.forNight(s, now) ?? []), ...(world.grown.by('pets', p => p.forNight(now)) ?? [])], felt = world.grown.needs?.forNight(from, now, s, world.grown.ties?.bed(s)) ?? []
       // Not with describe(): a thought can be on its way, and what that one was told must stay as it is. His body is at now, for each change of the world comes after its last step.
       const sense = grows('sense'), present = sense ? presentOf(world) : [], seen = sense ? [...this.#lies(), ...this.#keeps()] : []
       const left = this.#mind.begun(present, open, sense ? memory.wishes.open : [work])

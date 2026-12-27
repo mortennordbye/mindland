@@ -47,15 +47,15 @@ export const LOOKS: Record<Kind, number> = { dog: 4, cat: 4, hen: 3, pig: 2, cow
 /** The first look of each in plain words, for him and for whoever makes the models. */
 export const COATS: Record<Kind, readonly string[]> = {
   dog: ['brown with a white chest', 'black with brown legs', 'grey and shaggy', 'yellow with one dark ear'], cat: ['grey with dark stripes', 'black with white paws', 'red with pale stripes', 'white with dark spots'],
-  hen: ['red-brown', 'white', 'black with a green shine'], pig: ['pink with some dark spots', 'dark brown with stiff hair'], cow: ['red-brown with a white face', 'black and white', 'pale grey'], horse: ['brown with a black mane', 'pale yellow with a white mane', 'dark grey'],
+  hen: ['brown', 'white', 'black with a green shine'], pig: ['pink with some dark spots', 'dark brown with stiff hair'], cow: ['brown with a white face', 'black and white', 'pale grey'], horse: ['brown with a black mane', 'pale yellow with a white mane', 'dark grey'],
   hedgehog: ['brown'], squirrel: ['red-brown'], fox: ['red'], mouse: ['brown'], magpie: ['black and white'],
 }
-/** Metres from the ground to its back when it is grown up, and metres from its nose to the root of its tail. Kåre stands about 0.9 high. */
+/** Metres from the ground to its back when it is grown up, and metres from its nose to the root of its tail. The eyes of Kåre are at 1.17. */
 export const BODY: Record<Kind, readonly [high: number, long: number]> = {
   dog: [0.5, 0.8], cat: [0.26, 0.46], hen: [0.3, 0.32], pig: [0.6, 1.05], cow: [1.2, 2], horse: [1.35, 2.1], hedgehog: [0.13, 0.22], squirrel: [0.13, 0.21], fox: [0.36, 0.65], mouse: [0.04, 0.08], magpie: [0.18, 0.25],
 }
 /** Metres each second: from here on it runs. */
-export const RUNS: Record<Kind, number> = { dog: 1.7, cat: 1.4, hen: 0.9, pig: 1.5, cow: 1.8, horse: 2.4, hedgehog: 0.5, squirrel: 1.6, fox: 1.6, mouse: 1.2, magpie: 9 }
+export const RUNS: Record<Kind, number> = { dog: 1.7, cat: 1.4, hen: 0.9, pig: 1.5, cow: 1.8, horse: 2.4, hedgehog: 0.45, squirrel: 1.6, fox: 1.6, mouse: 1.2, magpie: 9 }
 
 const long = (p: readonly Pt[]) => p.slice(1).reduce((n, q, i) => n + Math.hypot(q[0] - p[i]![0], q[1] - p[i]![1]), 0)
 /** When it is at the end of its way. */
@@ -65,7 +65,7 @@ export type BeingPose = { x: number; y: number; z: number; heading: number; pitc
 export function beingAt(b: Pick<BeingShown, 'kind' | 'path' | 'start' | 'pace' | 'up' | 'then' | 'turn'>, now: number, s: State): BeingPose {
   if (b.then === 'carried') { // in his arms, before his chest, and it looks to his left
     const p = poseAt(s, now)
-    return { x: p.x + Math.sin(p.heading) * 0.24, y: p.y + 0.48, z: p.z + Math.cos(p.heading) * 0.24, heading: p.heading + Math.PI / 2, pitch: 0, walked: 0, does: 'carried' }
+    return { x: p.x + Math.sin(p.heading) * 0.3, y: p.y + 0.68, z: p.z + Math.cos(p.heading) * 0.3, heading: p.heading + Math.PI / 2, pitch: 0, walked: 0, does: 'carried' }
   }
   const last = b.path.at(-1)!, first = b.path[0]!, end = arrives(b)
   if (b.up && now >= b.start && now < end) {
