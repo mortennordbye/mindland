@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import type Anthropic from '@anthropic-ai/sdk'
+import { sleepsHere } from '../src/server/acts.ts'
 import { Purse } from '../src/server/cost.ts'
 import { Journal } from '../src/server/journal.ts'
 import { Memory } from '../src/server/memory.ts'
@@ -227,7 +228,7 @@ test('he goes to his bed when he wants to sleep, and hears where it is when it i
   // He means this spot, or his legs do not carry him.
   for (const o of [{ head: 'I am so tired. I sleep right here.' }, { set: (w: World) => { w.state.body.fade = 0.1 } }]) { const r = await life(o); assert.deepEqual(r.slept, { bed: false }, r.says.join()); assert.match(r.says[0]!, /^You slept on the bare ground/); assert(r.went < 0.5) }
   // Without the switch he sleeps where he is.
-  const off = await life({ grow: ['drive', 'needs', 'pace'], set: broken }); assert.deepEqual(off.slept, { bed: false }); assert(off.went < 0.5)
+  for (const grow of [['drive', 'needs', 'pace'], ['drive', 'needs', 'sense']] as Grow[][]) { const off = await life({ grow, set: broken }); assert.deepEqual(off.slept, { bed: false }); assert(off.went < 0.5) }
   // A voice on the way: he is at his bed, and awake.
   const voice = await life({ then: w => { w.hear('Stop! Do not sleep yet.', 'Ann') } }); assert.equal(voice.slept, undefined); assert.equal(voice.says[0], 'You walked to the bed of long grass.')
   // Two beds: the one under a whole roof, also when it is further away. In it he lies under the roof.
@@ -242,4 +243,9 @@ test('he goes to his bed when he wants to sleep, and hears where it is when it i
   for (const set of [over, away, (w: World, x: number, z: number) => { away(w, x, z); w.state.body.sick = w.now() + 24 * HOUR }, (w: World, x: number, z: number) => { away(w, x, z); broken(w) }]) {
     const r = await life({ set, times: 3 }); assert.equal(r.says.length, 2, r.says.join('\n')); assert.match(r.says[0]!, /^You lay down on the bare ground\. It is hard.* and you are still awake\. Your bed of long grass is (not far|some way off), /); assert.match(r.says[1]!, /^You slept on the bare ground/); assert.deepEqual(r.slept, { bed: false }); assert(r.went < 0.5)
   }
+})
+
+test('only who says that he sleeps on this spot sleeps there, and not who is cold out here', () => {
+  for (const t of ['I am so tired. I sleep right here.', 'I will lie down here for the night.', 'Sleep here, now.', "I can go no further, so I'll sleep where I am.", 'I do not want to walk any more, so I stay here.']) assert(sleepsHere(t), t)
+  for (const t of ['It is cold out here, and the rain falls. I want my bed.', 'My bed is a few steps from where I stand.', 'I cannot sleep here in the rain.', "I won't lie here on the wet ground.", 'The roots lie here beside me. Now I sleep.', 'I lie down here on my bed of long grass.', '', undefined]) assert(!sleepsHere(t), t)
 })
