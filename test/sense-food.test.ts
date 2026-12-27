@@ -1,5 +1,5 @@
 /** Food that he left somewhere gets old in his memory too, and food that never dries: what he hears of both, when, and how often. Only with "sense". */
-import { at as free, shelter, thing } from './home.ts'
+import { at as free, shelter, SOURCES, thing } from './home.ts'
 import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { save } from '../src/server/keep.ts'
 import { NeedKeeper, type Kept, type NeedsFile } from '../src/server/needs.ts'
+import { Notices } from '../src/server/notices.ts'
 import { presentAt, presentOf } from '../src/server/present.ts'
 import { isFact } from '../src/server/said.ts'
 import { firmOf, goodOf } from '../src/server/stores.ts'
@@ -14,6 +15,7 @@ import { World } from '../src/server/world.ts'
 import { DAY, HOUR, MINUTE, until } from '../src/shared/clock.ts'
 import { stuffIn, type Have } from '../src/shared/craft.ts'
 import { setGrow, type Grow } from '../src/shared/grow.ts'
+import { allSeen } from '../src/shared/seen.ts'
 import { needs } from '../src/shared/state.ts'
 import { live } from '../tools/grow-lives.ts'
 import { POLICIES, type Policy } from '../tools/minds.ts'
@@ -131,4 +133,37 @@ test('a free life of four days in which he lays food down here and there: how of
     for (const [k, r] of Object.entries(SAYS)) { const hit = r.exec(text)?.[0]; if (!hit) continue; n[k as keyof typeof SAYS]++; if (k === 'gone here') assert(!w.state.heaps.some(h => h.has[stuffIn(hit)!] && Math.hypot(h.x - w.state.x, h.z - w.state.z) < 1), hit) }
   } })
   t.diagnostic(JSON.stringify(n)); assert(n.requests > 200); assert(2 * (n['seen today'] + n['seen before today']) < n.before, 'much less often than in each thought'); assert(n['does not stay good'] > 0 && n['gone here'] > 0); for (const k of ['does not stay good', 'gone here', 'firm', 'still good'] as const) assert(n[k] <= 10, k)
+})
+
+test('"herbs" are the ones that grow, and not what hangs on his rack to dry. With words of the rack it is the rack', t => {
+  const { w } = world(t), at = SOURCES.find(o => o.what === 'herbs'); stand(w, { x: at!.at[0] + 3, z: at!.at[1] }); const p = { x: at!.at[0] + 3, z: at!.at[1] + 1 }, r = thing(w, 'drying rack', { ...p, turn: 0 }); w.state.seen = allSeen()
+  w.state.heaps = [{ id: 'h950', x: p.x, z: p.z, in: r.id, has: { herbs: { n: 3, old: 0, wet: 0 }, 'dried herbs': { n: 1, old: 0, wet: 0 } } }]
+  const to = (name: string) => { const q = w.making.tries.lies(name); return q && Math.hypot(q[0] - p.x, q[1] - p.z) < 0.5 }
+  for (const name of ['herbs', 'bunches of herbs', 'the herbs that grow']) assert.equal(to(name), false, name)
+  for (const name of ['the herbs on the rack', 'herbs that hang there', 'dried herbs']) assert.equal(to(name), true, name)
+})
+test('he eats herbs until he is full in one act, so many as he said when he says it, and never more than one raw fish', t => {
+  const { w } = world(t), eats = (what: string | undefined, has: Have, food = 40) => { well(w, food); w.state.carry = Object.fromEntries(Object.entries(has).map(([k, n]) => [k, { n, old: 0, wet: 0 }])); w.eat(what); const a = w.state.activity; return a.kind === 'eat' ? Object.entries(has).map(([k, n]) => n - (w.state.carry[k]?.n ?? 0)).reduce((a, b) => a + b, 0) : 0 }
+  assert.equal(eats('herbs', { herbs: 12 }), 12); assert.equal(eats('herbs', { herbs: 12 }, 90), 4, 'until he is full'); assert.equal(eats('2 bunches of herbs', { herbs: 12 }), 2); assert.equal(eats('1 root', { roots: 6 }), 1)
+  assert.equal(eats('fish', { fish: 4 }), 1); assert(eats('roots', { roots: 20 }) <= 5, 'a raw root has a small risk'); setGrow(ON.filter(g => g !== 'sense')); assert.equal(eats('herbs', { herbs: 12 }), 5)
+})
+test('to turn roots round, or to go on with them on the rack, tells him that they do not dry', t => {
+  const { w } = world(t), p = free(3, 3); stand(w, p); thing(w, 'drying rack', { x: p.x, z: p.z + 1, turn: 0 }); w.state.carry = { roots: { n: 3, old: 0, wet: 0 } }
+  const NOT = /The roots do not dry in the air\. They stay as heavy as before, on each side\.$/, tries = (action: string, things: string[]) => w.making.tries.attempt({ action, things, on: 'drying rack', idea: 'so that the other side dries' })
+  assert.match(w.making.tries.goOn('the roots on the drying rack'), NOT); assert.match(tries('turn', ['3 roots']), /^You turn the roots round\. The roots do not dry/); assert.equal(w.making.tries.goOn('drying rack'), 'The drying rack is whole.')
+  w.state.carry = { herbs: { n: 2, old: 0, wet: 0 } }; assert.equal(tries('turn', ['herbs']), 'You turn the herbs round.'); assert.doesNotMatch(w.making.tries.goOn('the herbs on the drying rack'), NOT)
+})
+test('in the evening he can notice that he never ate a root from the fire, also when none burns, and not when he did', t => {
+  const FACT = 'You have known roots as food for days, and you have never eaten one from the fire. A root could get soft there. It would be better food.', { w } = world(t), n = new Notices({ body: { get state() { return w.state }, now: () => w.now(), heavy: () => undefined } as never, have: () => ({}), batches: () => [], weak: () => false, home: () => undefined, goals: () => [], skill: () => 0, can: () => false }), evening = BORN + 5 * DAY + until(20, BORN)
+  const at = (hour: number, known: Record<string, number>) => { t.mock.timers.setTime(BORN + 5 * DAY + until(hour, BORN)); well(w); w.state.known = known; return n.look() }
+  const knows = { 'ate roots': NOON - 4 * DAY }, hours = [12, 15, 18, 19, 20, 21, 22, 23, 23.9].filter(h => at(h, knows) === FACT); t.diagnostic(`${hours} ${evening}`)
+  assert(hours.length >= 1); assert(!hours.includes(12) && !hours.includes(15)); const h = hours[0]!
+  assert.equal(at(h, {}), undefined); assert.equal(at(h, { 'ate roots': NOON - DAY }), undefined); assert.equal(at(h, { ...knows, 'ate cooked roots': NOON - DAY }), undefined); assert.equal(at(h, { ...knows, 'saw cooked roots': NOON }), undefined, 'not two times on one day')
+  w.state.ways = [{ key: 'cooked', by: 'cook', of: ['roots'], at: NOON, times: 1 }] as typeof w.state.ways; assert.equal(at(h, knows), undefined)
+})
+test('less than a meal that lies far away comes to him only near it or in a real hunger, and it hides no meal that lies behind it', t => {
+  const { w } = world(t); stand(w, FAR); lay(w, 'h901', { x: FAR.x + 1, z: FAR.z }, { herbs: 2 }); thinks(w); stand(w, HERE)
+  const hears = (food: number) => { t.mock.timers.tick(HOUR); return /bunches of herbs .*last saw/.test(thinks(w, food)) }
+  assert.equal(hears(90), false); assert.equal(hears(50), false, 'a little hungry'); assert.equal(hears(30), true); stand(w, { x: FAR.x + 11, z: FAR.z }); assert.equal(hears(90), true)
+  stand(w, { x: FAR.x - 9, z: FAR.z }); lay(w, 'h902', { x: FAR.x - 10, z: FAR.z }, { nuts: 4 }); thinks(w); stand(w, HERE); t.mock.timers.tick(DAY); assert.match(thinks(w), /handfuls of nuts .*last saw/)
 })

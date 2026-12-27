@@ -31,6 +31,9 @@ const LEAST = 0.6 // so much of the ground must be free for the work
 const TOOLS = /\b(digging stick|stick|spoon|stone axe|axe|spear|paws?|hands?|claws?|sharp stone)\b/, SOIL = /\b(earth|soil|dirt|mud|turf|sod|ground)\b/
 /** Words for other things that he makes, which have their own answers. */
 const OTHER = /\b(latrine|toilet|privy|garden|beds?|seeds?|plant\w*|sow\w*|posts?|poles?|house|hut|shelter|roof|walls? of|fire|hearth|ring|circle|roots?|grubs?|worms?|insects?|clay|steps|stairs|tower|figure|bridge|bury|burrow|grave|food|eat|traps?|fish|table|bench|mat)\b/
+/** He wants bare earth for a fire. A pit, a garden, or what he looks for near a fire is something else. */
+const OPENS = /^(dig|clear|clean|scrape|scratch|sweep|rake|open|remove|prepare)$/, FOR_FIRE = /\b(patch|spot|place|ground|earth|space|area|clearing|circle|ring)\b.*\b(for|where|under|to (make|light|build|have|start))\b.*\b(camp)?fires?\b|\b(camp)?fire ?(place|spot|site|bed)\b|\bhearth\b/
+const NOT_FIRE = /\b(pits?|holes?|hollow|ditch|trench|cellar|garden|seeds?|plant\w*|sow\w*|grow\w*|ash|ashes|embers|coals?|posts?|latrine|toilet|stones|bed for)\b|\b(near|beside|by|next to|from|around|round) (the |a |my )?(camp)?fires?\b/, FOR_FOOD = /\b(roots?|clay|worms?|grubs?|food|eat)\b/, COOKS = /\b(cook|roast)\w*\b/
 const IS = {
   dam: /\bdams?\b|\b(wall|bank|ridge|heap|dike)\b.*\b(across|in|into)\b.*\b(stream|water|river)\b|\bhold(s|ing)? (back )?(the )?(water|stream|river)( back)?\b|\b(stop|block|close)(s|ing)? (the )?(stream|river)\b/,
   close: /\b(fill|close|cover)\w*\b.*\b(hole|pit|hollow|ditch|trench|dent)\b/, flat: /\b(flat\w*|level\w*|even|smooth\w*|terrace)\b/, path: /\b(path|trail|road|track|walkway|way)\b/, yard: /\b(yard|terrace|courtyard|patio|square|paving|pavement|floor)\b/,
@@ -133,6 +136,8 @@ export class Digging {
   /** undefined: it is no work in the ground, and the answers of always hold. */
   attempt(t: Try): string | undefined {
     const act = t.action.toLowerCase().trim(), word = act.split(/\s+/)[0]!, idea = (t.idea ?? '').toLowerCase().replace(/^(to |for |so that )?(i |we )?(can |want to |will )?(make |dig |build |have |lay |get )?/, ''), head = idea.replace(/\b(to|from|for|between|beside|near|by|around|round|in front of|behind|so|where|along|with|under)\b.*$/, '').replace(/\b(camp)?fire ?(?=(pit|hole|hollow)\b)/, '').trim()
+    const spot = OPENS.test(word) ? this.#forFire(t) : undefined
+    if (spot !== undefined) return spot
     const have: Have = {}, all = this.#p.have()
     let soil = false, tool = false
     for (const o of t.things) {
@@ -162,6 +167,14 @@ export class Digging {
     if (IS.hole.test(head) || (does === 'dig' && (soil || tool || !t.things.length) && IS.hole.test(whole))) return this.#start('hole', t, whole)
     if (does === 'dig' && /\b(deep\w*|wide\w*|big\w*|large\w*|more|further)\b/.test(whole) && this.#open('hole')) return this.#start('hole', t, whole)
   }
+  /** He clears a spot for a fire: only the grass goes off, so it is quick, and the earth is really bare there after it. */
+  #forFire(t: Try): string | undefined {
+    const words = [t.action, ...t.things, t.idea ?? '', t.on ?? '', t.where ?? ''].join(' ').toLowerCase()
+    if (!FOR_FIRE.test(words) || NOT_FIRE.test(words) || (FOR_FOOD.test(words) && !COOKS.test(words)) || t.things.some(o => { const k = parse(o)?.what; return k && !TOOLS.test(o.toLowerCase()) && !SOIL.test(o.toLowerCase()) })) return
+    const j = this.#plan('hole', '', 'thin')
+    if (typeof j === 'string') return this.#p.fail('dig', j || 'The earth is bare here already, where you opened the ground.')
+    return this.#go(j, STRETCH, 'You take the grass off in a small round spot in front of you. The earth is bare there now.', 'dig')
+  }
   /** He only scratches at the ground, where nothing is in it. The place stays open. */
   bare(says: string): string | undefined { const j = this.#plan('hole', '', true); return typeof j === 'string' ? undefined : this.#go(j, STRETCH, `${says} The earth that you took out lies beside it.`, 'dig') }
 
@@ -176,7 +189,7 @@ export class Digging {
   }
 
   /** The work as it lies there in front of him, or why it cannot be. */
-  #plan(how: How, words: string, small = false, kind?: string, n = 0): Job | string {
+  #plan(how: How, words: string, small: boolean | 'thin' = false, kind?: string, n = 0): Job | string {
     const s = this.#s, E = this.#earth, large = /\b(big|large|wide|great|deep|long)\b/.test(words), base = { x: s.x, z: s.z, turn: s.heading, all: 0, did: 0, at: this.#now, how, deep: 0, r: 1, l: 1, name: how as string }
     if (this.#lost()) return LOST
     // A path goes to the place that he names.
@@ -186,9 +199,9 @@ export class Digging {
     const ahead = (d: number, o: Partial<Job>, turns = [0, 0.8, -0.8, 1.6, -1.6, 2.4, -2.4, 3.14]) => turns.map(a => ({ ...base, x: s.x + Math.sin(base.turn + a) * d, z: s.z + Math.cos(base.turn + a) * d, turn: base.turn + a, ...o }))
     if (how === 'hole') {
       const old = this.#open('hole')
-      if (old && small && this.#far(old) < 2) return ''
-      if (old && old.deep < 1.1) { const { done: _, ...o } = old, more: Job = { ...o, name: 'hole', r: Math.min(2, o.r + 0.3), deep: Math.min(1.1, o.deep + 0.25), did: 0 }, can = this.#work(more, 1e5, true).n; if (can > 5 && this.#free(more).part >= LEAST) return { ...more, all: can } }
-      tries = ahead(small ? 0.85 : large ? 1.7 : 1.35, small ? { r: 0.5, deep: 0.14, name: SMALL } : { r: large ? 1.3 : 0.9, deep: large ? 0.7 : 0.45, name: 'hole' })
+      if (old && small && this.#far(old) < 2 && (small === true || openStill(Math.floor(this.#now / DAY) - E.day(old.x, old.z)) > 0.5)) return ''
+      if (old && old.deep < 1.1 && small !== 'thin') { const { done: _, ...o } = old, more: Job = { ...o, name: 'hole', r: Math.min(2, o.r + 0.3), deep: Math.min(1.1, o.deep + 0.25), did: 0 }, can = this.#work(more, 1e5, true).n; if (can > 5 && this.#free(more).part >= LEAST) return { ...more, all: can } }
+      tries = ahead(small ? 0.85 : large ? 1.7 : 1.35, small ? { r: 0.5, deep: small === 'thin' ? 0.04 : 0.14, name: SMALL } : { r: large ? 1.3 : 0.9, deep: large ? 0.7 : 0.45, name: 'hole' })
     } else if (how === 'heap') tries = ahead(1.5, { r: large ? 1.3 : 0.9, deep: large ? 0.7 : 0.45, name: 'heap of earth' })
     else if (how === 'bank') tries = ahead(1.6, { r: 0.8, l: 1.6, deep: 0.45, name: 'bank of earth' })
     else if (how === 'path') tries = ahead(2.4, { r: 0.35, l: 2.2, deep: 0.05, name: 'path' })
@@ -217,7 +230,7 @@ export class Digging {
     }
     if (!best || most < LEAST) return why || 'The ground here does not let itself be dug.'
     const j = best as Job, { n: can } = this.#work(j, how === 'lay' ? (j.r ? 1e4 : n) : 1e5, true)
-    if (can < (small ? 6 : 3)) return how === 'close' ? (s.built.some(b => b.what === 'cold pit' && !b.held && Math.hypot(b.x - j.x, b.z - j.z) < 2.5) ? 'The lid of the cold pit lies on the hole.' : 'There is no hole here that you dug.') : how === 'flat' ? 'The ground is flat here already.' : how === 'lay' ? 'Something lies on all of the ground here already.' : how === 'path' ? 'The ground is bare here already, and your feet find the way.' : 'The earth slides back as soon as you take it away.'
+    if (can < (small === 'thin' ? 1 : small ? 6 : 3)) return how === 'close' ? (s.built.some(b => b.what === 'cold pit' && !b.held && Math.hypot(b.x - j.x, b.z - j.z) < 2.5) ? 'The lid of the cold pit lies on the hole.' : 'There is no hole here that you dug.') : how === 'flat' ? 'The ground is flat here already.' : how === 'lay' ? 'Something lies on all of the ground here already.' : how === 'path' ? 'The ground is bare here already, and your feet find the way.' : 'The earth slides back as soon as you take it away.'
     if (how === 'dam') { // the water shall not stand in what he built
       const [ux, uz] = this.#up(j)
       if (s.built.some(b => !b.held && b.what !== 'fish trap' && (b.x - j.x) * ux + (b.z - j.z) * uz > 0 && Math.hypot(b.x - j.x, b.z - j.z) < 12 && ground(b.x, b.z) < WATER + HOLDS + 0.05)) return 'What you built up the stream stands very low. The water would come into it.'

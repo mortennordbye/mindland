@@ -208,7 +208,7 @@ export function roundAt(s: State, t: number, p: { x: number; z: number }): Round
 }
 /** What lies loose under the open sky: the days until a quarter of it is gone. Under a roof or in a box it stays. */
 const LIES: Record<string, number> = { leaves: 5, grass: 5, fern: 5, reed: 10, bark: 16, vine: 16, stick: 16, pole: 40, log: 60, board: 40 }
-const HALF_OLD = 0.7, SMELLS = 5
+const IN_TRAP = 0.13, HALF_OLD = 0.7, SMELLS = 5
 /** Food gets old, faster when it is wet and slower where it is cool and dark. Wood and leaves get wet and dry again. */
 function age(g: Goods, h: number, rain: number, dry: number, cool: number, gone: string[], open = 0, cloth = dry): Goods {
   const out: Goods = {}
@@ -260,7 +260,10 @@ export function live(s: State, now: number): State {
     if (wears && !s.died) wears = wearing(wears, h, r.rain, airs(r.fire, r.roof, air, r.dark))
     heaps = heaps.map(o => {
       const e = placeAt(s.built, o), gone: string[] = [], dry: string[] = [], hot = nearFire(fires, [o.x, o.z], t), on = builtBy(s.built, o.in || undefined), airy = !!on && hangsOn(on)
-      let has = age(o.has, h, wetness * e.rain, (airy ? 0.25 : 0.07) + 0.4 * hot, ages(e, air < 3 ? 0.35 : air < 9 ? 0.7 : 1), gone, e.rain, airs(hot, 1 - e.rain, air, r.dark))
+      // A fish in the water of the trap lives, so it stays fresh. The first hours only count how long it is in there: src/shared/signs.ts reads that.
+      const { fish: swims, ...rest } = on?.what === 'fish trap' && on.left <= 0 ? o.has : { ...o.has, fish: undefined }
+      let has = age(swims ? rest : o.has, h, wetness * e.rain, (airy ? 0.25 : 0.07) + 0.4 * hot, ages(e, air < 3 ? 0.35 : air < 9 ? 0.7 : 1), gone, e.rain, airs(hot, 1 - e.rain, air, r.dark))
+      if (swims) has = { ...has, fish: { ...swims, old: Math.min(IN_TRAP, swims.old + h / stuff('fish').keeps!) } }
       if (airy) has = dried(has, h, dryness(e, { wet: wetness, sun: !r.dark, fire: hot, air, wind: gale }), dry)
       if (Math.hypot(o.x - p.x, o.z - p.z) < SMELLS) news.push(...gone.map(k => rotten(k, on ? inOn(on, on.name, s.built) : `in the ${vesselOf(o) ?? 'heap'}`)), ...(on && isUnder(on) ? [] : dry.map(k => hardNow(k, on!.name)))) // nobody smells it from far away
       return { ...o, has }
