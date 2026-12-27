@@ -3,6 +3,8 @@
  * A new text goes into one of these lists by hand. Shown: somebody beside him could see or hear it, and it holds nothing of his own thoughts, no name that he gave, and nothing of the guardian angel.
  */
 export const SHOWN = [
+  'Took honeycomb from the bees', 'Held smoke under the bees', 'Pressed honey out of a comb', 'Lit a candle', 'Blew out a candle', 'Made a hollow log', 'Gave the bees a home', 'Put up a home for bees', 'Took up an empty hive',
+  'Planted the seed of a tree', 'Planted a young tree', 'Took the pips out of a fruit', 'Put a fence round a young tree', 'Watered a young tree', 'Dug up a young tree', 'Pulled up a dry shoot',
   'Drove a wedge into a rock', 'Put wood into the crack of a rock', 'Took wood out of the crack of a rock', 'Laid stones round the fire', 'Put water on a rock', 'Rolled a …|Rolled a stone block', 'Split a rock into two halves', 'Threw cold water on a hot rock', 'Worked on a stone block',
   'Baked flat bread', 'Pressed the dough flat', 'Closed the fence', 'Dried beans', 'Dried grain ears', 'Dug a row in the garden', 'Gathered ash', 'Crushed grain to flour', 'Threshed grain', 'Kept seeds of the best …', 'Let … into the pen|Let the cow into the pen', 'Let … out of the pen|Let the cow out of the pen', 'Made dough', 'Opened the fence', 'Planted … in the garden|Planted beans in the garden', 'Pulled weeds out of the garden', 'Scattered … over the garden|Scattered dung over the garden',
   'Cut a log into round slices', 'Fell off the horse', 'Got down from the horse', 'Got on the horse', 'Leaned on the horse', 'Put a cloth on the horse', 'Slid off the horse', 'Took the … off the horse|Took the blanket off the horse', 'Took the rope off the horse', 'Put a rope on the horse', 'Put the load on the …', 'Rolled the … over round logs', 'Took the load off the …', 'Tried out a round slice', 'Tried out round logs', 'Tried out round slices', 'Tried out an edge on a log', 'Tried out the old cart',
@@ -39,7 +41,7 @@ export const HIDDEN = [
   'Became ill', 'Became ill from |Became ill from the fish', 'Became ill from the …', 'Came back from death. The guardian angel did it. He had died of …, and he does not know it',
   'Died of …', 'Fell asleep', 'Fell asleep on the floor', 'Fell asleep on the ground', 'Found no way to …', 'Found out how to make …: …', 'Found out that …',
   'Found out that … can become …', 'Got a small wound', 'Lay down on the bare |Lay down on the bare ground', 'Named a place …|Named a place Stillwater',
-  'Named the … …|Named the hedgehog Rusk', 'Relieved himself', 'Sat down on the …', 'Sat down to rest', 'Saw nuts in a small hole in the ground', 'Saw … asleep in a heap of leaves',
+  'Named the … …|Named the hedgehog Rusk', 'Named the tree …|Named the tree Bo', 'Relieved himself', 'Sat down on the …', 'Sat down to rest', 'Saw nuts in a small hole in the ground', 'Saw … asleep in a heap of leaves',
   'Saw … bring …', 'Saw … eat of the …', 'Saw … fly off with the …', 'Saw … hide nuts|Saw Nutty hide nuts', 'Saw … run away with …', 'Saw … take the food', 'Saw … wake up',
   'Saw … …|Saw Rusk by the lake', 'Saw … … away', 'Slept in the …', 'Stood up again', 'Tasted …|Tasted berries', 'Took the name …|Took the name Bo', 'Tried to …. It did not work', 'Used the latrine',
   'Was alive and out of danger, after he was almost dead', 'Was almost dead from …', 'Was healed by the guardian angel. He does not know it', 'Was in danger from …', 'Was out of danger',

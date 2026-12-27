@@ -343,6 +343,8 @@ export class Made {
   #now = 0
   #lamps: THREE.Vector3[] = []
   #halo: THREE.Points
+  /** The flames of his candles: see grows.ts. */
+  candles: THREE.Vector3[] = []
   #light = new THREE.PointLight(0xffa552, 0, 6.5, 1.5)
   #atlas = document.createElement('canvas')
   #writing: THREE.CanvasTexture
@@ -692,7 +694,7 @@ export class Made {
     ;(this.#m.glow as THREE.MeshBasicMaterial).color.set(night ? 0xffc672 : 0xd8a55a)
     this.#halo.visible = night && this.#lamps.length > 0
     // One light is enough: it goes to the lantern that is nearest to the one who looks.
-    const near = night ? this.#lamps.reduce<THREE.Vector3 | null>((n, l) => (!n || l.distanceToSquared(him.position) + 0.3 * l.distanceToSquared(camera) < n.distanceToSquared(him.position) + 0.3 * n.distanceToSquared(camera) ? l : n), null) : null
+    const near = night ? [...this.#lamps, ...this.candles].reduce<THREE.Vector3 | null>((n, l) => (!n || l.distanceToSquared(him.position) + 0.3 * l.distanceToSquared(camera) < n.distanceToSquared(him.position) + 0.3 * n.distanceToSquared(camera) ? l : n), null) : null
     if (near) this.#light.position.copy(near)
     this.#light.intensity = near ? 7 + 0.5 * Math.sin(t * 7) * Math.sin(t * 3.1) : 0
 

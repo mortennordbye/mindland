@@ -2620,6 +2620,69 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
   },
 
   {
+   "id": "bees",
+   "group": "grow",
+   "name": "Bees",
+   "what": "Wild bees live in a few old oaks. He can follow them, take honey, give a swarm a home, and make candles of the wax.",
+   "how": [
+    "The bee trees are thick oaks that stand there already, one at most in each square of 90 metres. A chance of the place decides it, so nothing in the land moves. No axe brings such an oak down. He hears the hum from some metres away, and in warm, dry daylight he sees the way that the bees fly from the flowers.",
+    "A tree has up to eight combs. They fill from the spring to the autumn, and in the winter the bees eat four of them. Three hang deeper than his arm goes, so he never takes all. When he takes so much that less than four are left in the autumn, they starve in the winter, and he sees the dead bees at the foot of the tree. In another year new ones live there.",
+    "Without smoke they sting: it hurts and he is afraid, he gets one comb and lets go. The hurt has an upper limit, and one who is weak or full of stings does not put his arm in and gets no comb, so they never kill him. Grass, bark or leaves that smoulder from a fire near by make them quiet for an hour and a half.",
+    "Once in a year, when the summer comes, a swarm hangs for four days in a branch near his home. A basket or a hollow log that he holds under it becomes its home, and an empty one near by can draw it in. The bees leave a place without flowers, and a basket that stands in the rain all autumn. A log becomes hollow by an edge or by coals.",
+    "A comb gives honey and wax. Honey keeps for years, and one lump is much less than a meal: it is a treat and a store for the winter, and not the end of hunger. Wax round a string beside a fire is a candle. It burns for eight of his hours, he sees his paws by it, and the dark does not make him afraid there. It gives no warmth. Rain puts it out, and what is left of it lies there and burns again when it is dry.",
+    "Where bees live near his bed or his fruit tree, a harvest is one piece larger.",
+    "The window finds the bee trees by the same rule as the server. The hole is a flat form on the bark, and its shader looks a hand deep into it, where the combs hang side by side. Its edge wears the bark of that tree at the same place, so it goes over into the trunk. The hives wear the pictures of bark, cut wood and string that the cart has. All else that stands still is one form, and bees, flames and smoke are points of one other form. tools/grows-look.ts makes pictures and counts.",
+    "What he did to which tree, his hives, the swarm of the year and the candles that burn are in bees.json. An older program does not read it. Then the combs are full again for it, and what he made stays in his heaps."
+   ],
+   "to": {
+    "laws": "smoke, melting and flames",
+    "kinds": "honeycomb, honey, wax, a candle and a hollow log",
+    "said": "what he hears and sees of them",
+    "window": "the hole with its combs, the hives, the swarm, the bees and the light of a candle"
+   },
+   "files": [
+    "src/shared/bees.ts",
+    "src/server/bees.ts",
+    "src/web/bees.ts",
+    "src/web/grows.ts",
+    "tools/grows-look.ts"
+   ],
+   "state": "built"
+  },
+
+  {
+   "id": "plant",
+   "group": "grow",
+   "name": "Trees that he plants",
+   "what": "He finds seeds of trees, puts them into the earth, and sees a tree grow over years of his.",
+   "how": [
+    "Acorns lie under the oaks in the autumn, and thin seeds with wings under some needle trees in the winter and the early spring. With the switch birch the seeds of the birches and the rowans lie under them in the autumn too. A fruit has brown pips: he finds one now and then when he eats, and he can cut a fruit open. A nut is its own seed. Under an oak he sees that one acorn has a white root that goes into the earth.",
+    "Words such as \"plant the acorn\" put it into the earth. To bury nuts is still to keep them, except when he says that a tree shall grow. A garden bed and its seeds stay what they were.",
+    "A tree counts only days without snow. After four of them it comes up. It is a shoot, then a small tree, a young one and a grown one: an apple tree needs about two of his years, an oak three. One of his years is sixteen days for us.",
+    "A mouse can eat a seed in the earth, and a mouse, a hare or his own animals can bite off a shoot. It comes again from the root three times. At least four sticks round it keep them away. After four dry days a small one does not grow, and after twelve a shoot dies. Water from his paws helps.",
+    "With its roots he can take a shoot up and set it at another place, and it keeps its age. When it is higher than a raccoon its roots hold it.",
+    "He plants only on free, dry ground, some metres from his home and from other trees, with a free ring round it. A tree gets no trunk while he, a fire or a thing of his is in that place. So none closes a way or a door. From then on it is a tree of the land like the others: it has shade, a trunk that is in the way, and his axe can bring it down.",
+    "A grown apple tree has fruit and a nut tree has nuts in their season. He sees in which season he planted a tree, and he can give it a name and walk to it by that name.",
+    "A new kind of tree is one more line in the table of src/shared/planted.ts: its seed, its form in the window and its size.",
+    "No tree goes into the earth at his den, a door, a drinking place, a place that he or an animal goes to, or near what he built. When he builds beside a young one, or on it while the word is off, it stays thin there and closes nothing. Animals in a pen bite only what stands in the same pen.",
+    "In the window only the four of his trees that are nearest have all their leaves, so twenty young ones cost little.",
+    "The trees are in planted.json. An older program, or this one without the word, has the land without them."
+   ],
+   "to": {
+    "making": "a tree that he can fell, and the fence of sticks",
+    "kinds": "acorns, pips, seeds and shoots",
+    "said": "what he sees of each age",
+    "window": "the shoot, the small tree and the grown one"
+   },
+   "files": [
+    "src/shared/planted.ts",
+    "src/server/planted.ts",
+    "src/web/planted.ts"
+   ],
+   "state": "built"
+  },
+
+  {
    "id": "swift",
    "group": "grow",
    "name": "Tools and practice",

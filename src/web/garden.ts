@@ -53,6 +53,8 @@ export const mirrorWait = (moved: number, shore: number) => (moved < 1e-4 ? 6 : 
 export class Garden {
   root = new THREE.Group()
   made!: Made
+  /** Where small things stand that high grass would hide: see grows.ts. */
+  small = (b: Bare): Bare => b
   trees!: Trees
   cover!: Cover
   bushes!: Bushes
@@ -213,7 +215,7 @@ export class Garden {
     const water = this.#water
     ;(water.material as THREE.ShaderMaterial).uniforms.time!.value = t * 0.12
     water.position.x = x; water.position.z = z
-    const his = this.old.clear(this.made.bare), bare = overPaths(this.deposits.root.visible ? this.deposits.clear(his) : his), free = this.lies?.(bare) ?? bare
+    const his = this.old.clear(this.made.bare), bare = overPaths(this.deposits.root.visible ? this.deposits.clear(his) : his), free = this.small(this.lies?.(bare) ?? bare)
     this.cover.clear(free); this.bushes.clear(free)
     this.trees.update(camera, this.land, all)
     this.rocks.update(camera, this.land)
