@@ -6,20 +6,20 @@ import { image, material } from './air.ts'
 import { blend, Body, clamp, mix, noise, smooth, TAU, tint, UP, V, type P3 } from './timber.ts'
 import { GUST } from './twigs.ts'
 
-/** Where each leaf is in the picture: x, y, how wide and how high, of 1024. Its foot is in the middle of its lower side. */
-const LEAF = { cabbage: [4, 4, 504, 504], frond: [512, 0, 512, 512], potato: [0, 512, 512, 512], ear: [512, 512, 256, 512], bean: [772, 516, 248, 248], blade: [774, 774, 116, 244], weed: [896, 768, 128, 256] } as const
+/** Where each leaf is in the picture: x, y, how wide and how high, of 1024 by 1408. Its foot is in the middle of its lower side. */
+const LEAF = { cabbage: [4, 4, 504, 504], frond: [512, 0, 512, 512], potato: [0, 512, 512, 512], ear: [512, 512, 256, 512], bean: [772, 516, 248, 248], blade: [774, 774, 116, 244], weed: [896, 768, 128, 256], crowd: [0, 1026, 512, 382] } as const
 type Leaf = keyof typeof LEAF
 /** The picture is pale, so the colour of a leaf is stronger than what one sees. */
 export const rgb = (hex: number): P3 => { const c = new THREE.Color(hex); return [c.r * 1.75, c.g * 1.72, c.b * 1.6] }
 let skin_: THREE.Material | undefined
-/** aTile: how much the wind moves the corner. From 10 on: a thin leaf that has the light of the whole plant. */
+/** aTile: how much the wind moves the corner. From 10 on: a thin leaf that has the light of the whole plant. From 20 on: a picture of many stalks, and little snow stays on it. */
 export function cropSkin(): THREE.Material {
   return (skin_ ??= material({ vertexColors: true, map: image('field_d'), normalMap: image('field_n', false), normalScale: new THREE.Vector2(0.9, 0.9), roughness: 0.62, side: THREE.DoubleSide, alphaTest: 0.42 }, {
-    through: 0.22, snow: 0.8,
+    through: 0.22, snow: '(vSoft>1.5?.16:.8)',
     vhead: `attribute float aTile;varying float vSoft;${GUST}`,
-    vbody: '{vSoft=step(9.5,aTile);vec3 wp=(modelMatrix*vec4(position,1.)).xyz;float k=mod(aTile,10.);transformed.xz+=k*(.05+.3*uYear.z*gustAt(wp.xz))*vec2(sin(uTime*1.5+wp.x*2.3+wp.z)+.8*uYear.z,cos(uTime*1.2+wp.z*2.1));}',
+    vbody: '{vSoft=step(9.5,aTile)+step(19.5,aTile);vec3 wp=(modelMatrix*vec4(position,1.)).xyz;float k=mod(aTile,10.);transformed.xz+=k*(.05+.3*uYear.z*gustAt(wp.xz))*vec2(sin(uTime*1.5+wp.x*2.3+wp.z)+.8*uYear.z,cos(uTime*1.2+wp.z*2.1));}',
     head: 'varying float vSoft;',
-    body: '{vec2 lx=dFdx(vMapUv)*1024.,ly=dFdy(vMapUv)*1024.;diffuseColor.a*=1.+.13*max(0.,.5*log2(max(dot(lx,lx),dot(ly,ly))));}', // from far away a thin leaf does not go away
+    body: '{vec2 lx=dFdx(vMapUv)*vec2(1024.,1408.),ly=dFdy(vMapUv)*vec2(1024.,1408.);diffuseColor.a*=1.+.13*max(0.,.5*log2(max(dot(lx,lx),dot(ly,ly))));}', // from far away a thin leaf does not go away
     normal: 'if(vSoft>.5)normal=normalize(vNormal);',
   }))
 }
@@ -29,7 +29,7 @@ type Line = (v: number) => number
 export class Plant extends Body {
   r: ReturnType<typeof numbers>
   constructor(seed: number) { super(); this.r = numbers(seed) }
-  #onto(pic: Leaf, from: number) { const [x, y, w, h] = LEAF[pic]; for (let i = from; i < this.u.length; i += 2) { this.u[i] = (x + clamp(this.u[i]!, 0, 1) * w) / 1024; this.u[i + 1] = (y + (1 - clamp(this.u[i + 1]!, 0, 1)) * h) / 1024 } }
+  #onto(pic: Leaf, from: number) { const [x, y, w, h] = LEAF[pic]; for (let i = from; i < this.u.length; i += 2) { this.u[i] = (x + clamp(this.u[i]!, 0, 1) * w) / 1024; this.u[i + 1] = (y + (1 - clamp(this.u[i + 1]!, 0, 1)) * h) / 1408 } }
   /** A leaf from its foot. lift(v): the angle of its middle line over the ground. out(v): half its width, as a part of its length. bite: it ends there, and its edge is torn. */
   leaf(pic: Leaf, L: number, turn: number, at: THREE.Vector3, q: { lift: Line; out: Line; c: (v: number, d: number) => P3; cup?: number; ruffle?: number; seed?: number; nu?: number; nv?: number; twist?: number; wrap?: number; bite?: number; even?: boolean }) {
     const nu = q.nu ?? 4, nv = q.nv ?? 5, N = 24, line = [V()], ups: THREE.Vector3[] = [], s = q.seed ?? 0, from = this.u.length, end = q.bite ?? 1
@@ -46,6 +46,8 @@ export class Plant extends Body {
   /** A stem, or a round thing. */
   stem(pts: THREE.Vector3[], r: number | ((t: number, a: number) => number), most: number, c: P3 | ((t: number, a: number) => P3), steps: number) { const sides = Math.max(3, most); const from = this.u.length; let L = 0; for (let i = 1; i < pts.length; i++) L += pts[i]!.distanceTo(pts[i - 1]!); this.tube(pts, r, sides, c, { wrap: 1, long: 0.9 / L, steps }); this.#onto('blade', from) }
   ball(r: P3, m: THREE.Vector3, c: (y: number, a: number) => P3, nu: number, nv: number, k: (y: number) => number = () => 1) { const from = this.u.length; this.sheet(nu, nv, (u, v) => { const e = (v - 0.5) * Math.PI, a = -u * TAU, y = Math.sin(e), w = Math.cos(e) * k(y); return { p: V(Math.cos(a) * w * r[0], y * r[1], Math.sin(a) * w * r[2]).add(m), uv: [u, 0.1 + v * 0.8], c: c(y, u) } }, true); this.#onto('blade', from) }
+  /** A picture of many stalks that stands on the ground, wide metres wide and high metres high. from, to: which part of the picture. */
+  card(pic: Leaf, wide: number, high: number, from: number, to: number, bow: number, c: (v: number) => P3, nu: number, nv: number) { const at = this.u.length; this.tile = 1; this.sheet(nu, nv, (u, v) => ({ p: V((u - 0.5) * wide, v * high * (1 - 0.06 * v), bow * Math.sin(u * 7 + bow * 60) + bow * 1.6 * v * v), uv: [mix(from, to, u), v], c: c(v) })); this.tile = 0; this.#onto(pic, at) }
   /** The wind moves what is high. Thin leaves have the light of a round bush, and it is dark at its foot. */
   done(wind: number, wide = 0.2, high = 0.3): this {
     for (let i = 0; i < this.t.length; i++) {
@@ -89,8 +91,8 @@ function carrots(o: Plant, f: Form) {
   const { rr } = o.r, green = [0x557f33, 0x67923f, 0x48702d, 0x7a9f4c].map(h => dried(f, rgb(h))), ripe = f.stage === 4, n = f.stage === 2 ? by(f, 5, 4, 3) : by(f, 9, 6, 4), size = f.stage === 2 ? 0.6 : 1, fall = hangs(f)
   if (ripe && f.level < 2) o.ball([0.021, 0.02, 0.021], V(0, 0.006, 0), y => blend(rgb(0xd9731f), rgb(0x7d8a3a), smooth(y, 0.55, 0.95)), by(f, 9, 6, 0), by(f, 5, 3, 0))
   if (f.eaten) { for (let i = 0; i < by(f, 8, 5, 3); i++) { const a = i * 2.4, e = rr(1, 1.45), l = rr(0.03, 0.09) * (0.5 + 0.5 * size), d = V(Math.cos(a) * Math.cos(e), Math.sin(e), Math.sin(a) * Math.cos(e)); o.stem([V(0, 0.008, 0), d.multiplyScalar(l)], 0.0026 * by(f, 1, 1.4, 2.4), 3, tint(green[1]!, 1.1), 1) } }
-  for (let i = 0; i < (f.eaten ? Math.min(n, 2) : n); i++) { const a = i * 2.4 + rr(-0.3, 0.3), k = i / n, L = (f.eaten ? 0.5 : 1) * rr(0.24, 0.33) * size * (f.level === 2 ? 1.25 : 1), e0 = mix(1.5, 0.95, k) - 0.35 * fall; frond(o, L, a, V(Math.sin(a) * 0.008, 0.01, Math.cos(a) * 0.008), e0, e0 - rr(0.7, 1.7) - 2 * fall, tint(green[i % 4]!, rr(0.85, 1.15)), f, 1, 0.42 * (1 - 0.35 * fall)) }
-  o.done(1.7, 0.17, 0.26)
+  for (let i = 0; i < (f.eaten ? Math.min(n, 2) : n); i++) { const a = i * 2.4 + rr(-0.3, 0.3), k = i / n, L = (f.eaten ? 0.5 : 1) * rr(0.24, 0.33) * size * (f.level === 2 ? 1.25 : 1), e0 = mix(1.48, 0.62, k) - 0.35 * fall; frond(o, L, a, V(Math.sin(a) * 0.004, 0.012, Math.cos(a) * 0.004), e0, e0 - rr(0.5, 1.5) - 2 * fall, tint(green[i % 4]!, rr(0.85, 1.15)), f, 1, 0.42 * (1 - 0.35 * fall)) }
+  o.done(1.7, 0.17, 0.2)
 }
 function onions(o: Plant, f: Form) {
   const { rr } = o.r, ripe = f.stage === 4, R = ripe ? rr(0.031, 0.039) : f.stage === 3 ? 0.017 : 0.007, size = f.stage === 2 ? 0.55 : 1, n = f.stage === 2 ? by(f, 4, 3, 3) : by(f, 7, 5, 4), fall = hangs(f), high = ripe ? R * 1.15 : R * 1.4
@@ -134,9 +136,20 @@ function stalk(o: Plant, f: Form, more: number) {
   if (f.level < 2) o.stem([at(0), at(0.45), at(0.8), at(1)], t => 0.0031 * wide * (1.1 - 0.4 * t), by(f, 3, 2, 2), t => blend(tint(green, 0.4 + 0.65 * t), ripe, gold ? 0.85 * smooth(t, 0.3, 0.95) : 0), by(f, 4, 3, 2)); else o.leaf('blade', H, 0, V(), { lift: () => 1.45, out: () => 0.0065, c: t => blend(tint(green, 0.35 + 0.65 * t), ripe, gold ? smooth(t, 0.2, 0.85) : 0), nu: 1, nv: 2 })
   const m = f.stage === 2 ? by(f, 5, 3, 1) : by(f, 4, 2, more % 2)
   for (let i = 0; i < m; i++) { const t = (full ? 0.18 : 0.05) + 0.2 * i + rr(-0.04, 0.04), dead = gold && i === 0, a = rnd() * TAU, c = blend(green, rgb(0x7f9440), rnd() * 0.5); if (t < 0.95) o.leaf('blade', rr(0.2, 0.31) * (full ? 1 : 0.8), a, at(t), { lift: v => mix(1.3 - 0.5 * fall, (dead ? -1.4 : -0.7) - 0.8 * fall, v ** 1.2), out: v => 0.026 * wide * (1 - v) ** 0.55, c: v => dead ? tint(rgb(0xb8995a), 0.8) : blend(tint(c, 0.7 + 0.35 * t), ripe, gold ? 0.25 + 0.55 * v : 0), nu: 1, nv: by(f, 4, 3, 2), twist: rr(-1.6, 1.6) }) }
-  if (full && !f.eaten) { const nod = gold ? rr(1.1, 2.3) : rr(0.1, 0.5), L = rr(0.19, 0.25) * by(f, 1, 1.12, 1.15), top = at(1).add(V(0, -0.012, -0.004)); for (const w of f.level === 0 ? [0, 1] : [0]) { const from = o.p.length; o.leaf('ear', L, 0, V(), { lift: v => 1.25 - nod * v, out: () => 0.25, c: v => tint(ripe, 0.86 + 0.24 * v), nu: 1, nv: by(f, 5, 4, 2), even: true, twist: 0 }); if (w) for (let i = from; i < o.p.length; i += 3) { // the second one stands across the first
+  if (full && !f.eaten) { const nod = gold ? rr(1.5, 2.7) : rr(0.1, 0.5), L = rr(0.135, 0.175) * by(f, 1, 1.08, 1.12), top = at(1).add(V(0, -0.012, -0.004)); for (const w of f.level === 0 ? [0, 1] : [0]) { const from = o.p.length; o.tile = 1; o.leaf('ear', L, 0, V(), { lift: v => 1.25 - nod * v, out: () => 0.25, c: v => tint(ripe, 0.86 + 0.24 * v), nu: 1, nv: by(f, 5, 4, 2), even: true, twist: 0 }); o.tile = 0; if (w) for (let i = from; i < o.p.length; i += 3) { // the second one stands across the first
         const x = o.p[i]!; const j = from + Math.floor((i - from) / 6) * 6, my = (o.p[j + 1]! + o.p[j + 4]!) / 2, mz = (o.p[j + 2]! + o.p[j + 5]!) / 2, e = 1.25 - nod * (Math.floor((i - from) / 6) / 5); o.p[i] = 0; o.p[i + 1] = my + x * Math.cos(e); o.p[i + 2] = mz - x * Math.sin(e); o.n[i] = 1; o.n[i + 1] = 0.3; o.n[i + 2] = 0 }
       for (let i = from; i < o.p.length; i += 3) { o.p[i]! += top.x; o.p[i + 1]! += top.y; o.p[i + 2]! += top.z } } }
+}
+/** Half a row of grain from full height on, WIDE long: pictures of many stalks behind each other, so one does not see through it. The stalks before it are plants. */
+export const WIDE = 0.88
+export function crowd(f: Pick<Form, 'stage' | 'level' | 'seed' | 'dry' | 'pale'>): Plant {
+  const key = `crowd ${f.stage} ${f.level} ${f.seed} ${f.dry} ${f.pale ?? ''}`, had = forms.get(key); if (had) return had
+  const o = new Plant(f.seed * 19 + 7), { rr } = o.r, g = { ...f, crop: 'grain' } as Form, gold = f.stage === 4, green = dried(g, rgb(gold ? 0x8f963f : 0x6f9340)), ripe = f.pale ? rgb(0xdccb98) : gold ? rgb(0xdcb45c) : rgb(0xa9b862), layers = [[-0.1, -0.055, 0, 0.055, 0.1], [-0.09, 0, 0.09], [-0.06, 0.06]][f.level]!
+  const col = (k: number) => (v: number): P3 => tint(blend(tint(green, 0.5 + 0.6 * v), ripe, gold ? smooth(v, 0.08, 0.78) : smooth(v, 0.62, 0.85)), k)
+  const put = (x: number, z: number, turn: number, wide: number, a: number, b: number) => { const from = o.p.length, k = Math.cos(turn), s = Math.sin(turn); o.card('crowd', wide, rr(0.86, 0.98) * (1 - 0.12 * hangs(g)), a, b, rr(-0.022, 0.022), col(rr(0.88, 1.12)), by(g, 3, 2, 1), by(g, 3, 2, 1)); for (let j = from; j < o.p.length; j += 3) { const u = o.p[j]!, v = o.p[j + 2]!; o.p[j] = x + u * k + v * s; o.p[j + 2] = z - u * s + v * k } }
+  layers.forEach((z, i) => { const turned = (i + f.seed) % 2, off = rr(0, 0.25); put(-WIDE * 0.24, z, rr(-0.05, 0.05), WIDE * 0.58, turned ? 0.55 + off : off, turned ? off : 0.55 + off); put(WIDE * 0.24, z, rr(-0.05, 0.05), WIDE * 0.58, turned ? off + 0.2 : 0.95 - off, turned ? off + 0.7 : 0.4 - off) })
+  for (let i = 0, n = by(g, 5, 4, 2); i < n; i++) { const a = rr(0, 0.68); put(((i + 0.5) / n - 0.5) * WIDE + rr(-0.03, 0.03), 0, 1.57 + rr(-0.4, 0.4), 0.27, a, a + 0.31) }
+  o.done(0.75, 1.1, 0.75); o.t = o.t.map(t => t + 10); forms.set(key, o); return o
 }
 /** What grows between the rows by itself. */
 export function weed(seed: number, level: 0 | 1 | 2): Plant {

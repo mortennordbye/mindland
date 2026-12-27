@@ -10,14 +10,14 @@ const from = process.argv[2], garden = join(import.meta.dirname, '../assets/gard
 if (!from) throw new Error('Say the folder with the pictures of the earth')
 const b = await chromium.launch({ channel: 'chrome' }), page = await b.newPage()
 const out = await page.evaluate(async src => {
-  const S = 2, W = 1024 * S, mix = (a: number, c: number, k: number) => a + (c - a) * k, clamp = (v: number, a = 0, c = 1) => Math.min(c, Math.max(a, v)), smooth = (v: number, a: number, c: number) => { const t = clamp((v - a) / (c - a)); return t * t * (3 - 2 * t) }
+  const S = 2, W = 1024 * S, T = 1408 * S, mix = (a: number, c: number, k: number) => a + (c - a) * k, clamp = (v: number, a = 0, c = 1) => Math.min(c, Math.max(a, v)), smooth = (v: number, a: number, c: number) => { const t = clamp((v - a) / (c - a)); return t * t * (3 - 2 * t) }
   const h2 = (i: number, j: number) => { const s = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return s - Math.floor(s) }
   const noise = (x: number, z: number) => { const i = Math.floor(x), j = Math.floor(z), u = x - i, v = z - j, a = u * u * (3 - 2 * u), c = v * v * (3 - 2 * v); return mix(mix(h2(i, j), h2(i + 1, j), a), mix(h2(i, j + 1), h2(i + 1, j + 1), a), c) }
   const fbm = (x: number, z: number) => 0.55 * noise(x, z) + 0.3 * noise(x * 2.1 + 5, z * 2.1) + 0.15 * noise(x * 4.3, z * 4.3 + 9)
   let seed = 5; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 }, rr = (a: number, c: number) => mix(a, c, rnd())
   const canvas = (w: number, h: number) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c.getContext('2d', { willReadFrequently: true })! }
-  const D = canvas(W, W), H = canvas(W, W) // the colour, and the height
-  H.fillStyle = '#808080'; H.fillRect(0, 0, W, W)
+  const D = canvas(W, T), H = canvas(W, T) // the colour, and the height
+  H.fillStyle = '#808080'; H.fillRect(0, 0, W, T)
   /** By a sum for each dot. f: colour, height. */
   const paint = (x: number, y: number, w: number, h: number, f: (u: number, v: number) => [number, number, number, number]) => { w *= S; h *= S; const p = D.createImageData(w, h), q = H.createImageData(w, h); for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const [r, g, bl, k] = f((i + 0.5) / w, (j + 0.5) / h), o = (j * w + i) * 4; p.data.set([r * 255, g * 255, bl * 255, 255], o); q.data.set([k * 255, k * 255, k * 255, 255], o) } D.putImageData(p, x * S, y * S); H.putImageData(q, x * S, y * S) }
   /** u across the leaf, v from its stem to its tip. */
@@ -48,8 +48,8 @@ const out = await page.evaluate(async src => {
   paint(768, 768, 128, 256, (u, v) => { const l = noise(u * 26, v * 2.5), d = Math.abs(u - 0.5) * 2, m = 1 - smooth(d, 0.03, 0.14), k = 0.76 + 0.2 * l + 0.05 * noise(u * 60, v * 9) - 0.14 * m; return [k, k * 1.01, k * 0.95, clamp(0.45 + 0.3 * l - 0.3 * m)] }) // a blade, a stem, and all that has no picture of its own
   inside(512, 0, 512, 512, () => { // a leaf of a carrot: a stem, side stems, and on them side stems with small leaves
     const at = (t: number): [number, number] => [14 * Math.sin(t * 3), -t * 492]
-    for (let i = 0; i < 10; i++) for (const e of [-1, 1]) {
-      const t = 0.3 + 0.67 * (i / 10) ** 0.88 + (e > 0 ? 0.012 : 0) + rr(-0.006, 0.006), [x, y] = at(t), L = 236 * (1.04 - t) ** 0.85 * 1.32 * rr(0.88, 1.08) * (i ? 1 : 0.8), a = e * mix(1.2, 0.62, t), px = (k: number): [number, number] => [x + Math.sin(a) * L * k, y - Math.cos(a) * L * k - 16 * k * k * (1 - t)]
+    for (let i = 0; i < 13; i++) for (const e of [-1, 1]) { // the lowest ones are small, and begin where the stem leaves the root
+      const t = 0.07 + 0.9 * (i / 13) ** 0.95 + (e > 0 ? 0.014 : 0) + rr(-0.006, 0.006), [x, y] = at(t), L = 290 * (1.04 - t) ** 0.8 * (0.3 + 0.7 * smooth(t, 0.02, 0.42)) * rr(0.88, 1.08), a = e * mix(1.2, 0.62, t), px = (k: number): [number, number] => [x + Math.sin(a) * L * k, y - Math.cos(a) * L * k - 16 * k * k * (1 - t)]
       const n = Math.max(2, Math.round(L / 27)); stem([[x, y], px(0.5), px(0.96)], 2.6, 0.78)
       for (let j = 1; j <= n; j++) for (const f of j === n ? [0] : [-1, 1]) { const k = j / n, [qx, qy] = px(k * 0.97), l = (L * 0.27 * (1.12 - k * 0.8) + 9) * rr(0.8, 1.15), aa = a + f * rr(0.7, 1), tone = rr(0.62, 0.95) * (0.82 + 0.18 * t); const m = Math.max(2, Math.round(l / 11)); stem([[qx, qy], [qx + Math.sin(aa) * l * 0.9, qy - Math.cos(aa) * l * 0.9]], 1.7, tone); for (let q = 1; q <= m; q++) for (const g of q === m ? [0] : [-1, 1]) leaf(qx + Math.sin(aa) * l * (q / m) * 0.86, qy - Math.cos(aa) * l * (q / m) * 0.86, aa + g * rr(0.5, 0.95), rr(12, 18), rr(2.6, 3.9), tone * rr(0.9, 1.12)) }
     }
@@ -69,17 +69,31 @@ const out = await page.evaluate(async src => {
   inside(896, 768, 128, 256, () => { // a leaf of a weed
     leaf(0, 0, 0, 246, 52, 0.78, 0.42, 7)
   })
+  for (const [x, many] of [[0, 28]] as const) inside(x, 1024, 512, 384, () => { // a piece of a row of grain, 0.86 by 0.84 metres: stalks, their leaves, and ears that hang
+    const m = 457, blade = (px: number, y: number, e: number, l: number, drop: number, tone: number) => { const n = 9; let [a, b] = [px, y]; for (let j = 0; j < n; j++) { const k = j / n, c = px + e * l * 0.75 * Math.sin((j + 1) / n * 1.5), d = y - l * (0.95 * Math.sin((j + 1) / n * 2) - drop * ((j + 1) / n) ** 2.2); stem([[a, b], [c, d]], 6.2 * (1 - k) ** 0.6 + 0.8, tone * (0.86 + 0.2 * k)); a = c; b = d } }
+    for (const back of [1, 0]) for (let i = 0; i < many; i++) {
+      const px = ((i + rnd() * 0.9) / many - 0.5) * 470, high = m * rr(back ? 0.56 : 0.5, 0.77), lean = rr(-16, 16), tone = (back ? 0.56 : 0.8) * rr(0.86, 1.12), at = (t: number): [number, number] => [px + lean * t * t, -high * t]
+      stem([at(0), at(0.35), at(0.7), at(1)], 3.4, tone * 0.9)
+      for (let j = 0; j < 3; j++) blade(...at(rr(0.06, 0.72)), rnd() < 0.5 ? -1 : 1, rr(62, 118), rr(0.5, 1.5), tone * rr(0.75, 1.05))
+      // The ear: the stalk turns over in a short hook, and from there the ear hangs almost straight. Its shade behind it keeps it apart from the next one.
+      const way = lean > 0 ? 1 : -1, hang = rr(1.9, 2.9), n = 13, line: [number, number, number][] = []; let [x0, y0] = at(1)
+      for (let j = 0; j < n + 5; j++) { const a = way * hang * smooth(j / 7, 0, 1); line.push([x0, y0, a]); x0 += Math.sin(a) * 5.6; y0 -= Math.cos(a) * 5.6 }
+      stem(line.slice(0, 7).map(([x, y]): [number, number] => [x, y]), 2.4, tone * 0.9); stem(line.slice(5).map(([x, y]): [number, number] => [x, y]), 13, tone * 0.5)
+      line.slice(5).forEach(([x, y, a], j) => { const k = Math.sin(Math.PI * clamp(0.25 + 0.7 * j / n, 0, 1)) ** 0.7; if (j % 4 === 1) stem([[x, y], [x + Math.sin(a + 0.3 * (j % 8 ? 1 : -1)) * 24, y - Math.cos(a + 0.3 * (j % 8 ? 1 : -1)) * 24]], 1, tone); for (const f of [-1, 1]) leaf(x + Math.cos(a) * f * 2.6 * k, y + Math.sin(a) * f * 2.6 * k, a + f * 0.4, 12 * (0.7 + 0.4 * k), 3.4 * (0.6 + 0.5 * k), tone * rr(0.9, 1.3)) })
+    }
+  })
   // The colour of a cut leaf goes on over its edge, so no dark line is seen round it from far away.
-  const small = (c: CanvasRenderingContext2D) => { const o = canvas(1024, 1024); o.imageSmoothingQuality = 'high'; o.drawImage(c.canvas, 0, 0, 1024, 1024); return o }
-  const d = small(D), h = small(H), N = 1024, p = d.getImageData(0, 0, N, N), a = p.data, k = h.getImageData(0, 0, N, N).data, normal = canvas(N, N), q = normal.createImageData(N, N)
-  for (let pass = 0; pass < 14; pass++) { const was = a.slice(); for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const o = (j * N + i) * 4; if (was[o + 3]! > (pass ? 1 : 90)) continue; let r = 0, g = 0, bl = 0, n = 0; for (const [x, y] of [[-1, 0], [1, 0], [0, -1], [0, 1]] as const) { const m = (((j + y + N) % N) * N + ((i + x + N) % N)) * 4; if (was[m + 3]! > (pass ? 1 : 90)) { r += was[m]!; g += was[m + 1]!; bl += was[m + 2]!; n++ } } if (n) { a[o] = r / n; a[o + 1] = g / n; a[o + 2] = bl / n; a[o + 3] = Math.max(a[o + 3]!, 2) } } }
-  for (let i = 0; i < N * N; i++) if (a[i * 4 + 3]! < 2) { a[i * 4] = a[i * 4 + 1] = 190; a[i * 4 + 2] = 178; a[i * 4 + 3] = 2 }
+  const small = (c: CanvasRenderingContext2D) => { const o = canvas(1024, 1408); o.imageSmoothingQuality = 'high'; o.drawImage(c.canvas, 0, 0, 1024, 1408); return o }
+  const d = small(D), h = small(H), N = 1024, M = 1408, p = d.getImageData(0, 0, N, M), a = p.data, k = h.getImageData(0, 0, N, M).data, normal = canvas(N, M), q = normal.createImageData(N, M)
+  for (let pass = 0; pass < 14; pass++) { const was = a.slice(); for (let j = 0; j < M; j++) for (let i = 0; i < N; i++) { const o = (j * N + i) * 4; if (was[o + 3]! > (pass ? 1 : 90)) continue; let r = 0, g = 0, bl = 0, n = 0; for (const [x, y] of [[-1, 0], [1, 0], [0, -1], [0, 1]] as const) { const m = (((j + y + M) % M) * N + ((i + x + N) % N)) * 4; if (was[m + 3]! > (pass ? 1 : 90)) { r += was[m]!; g += was[m + 1]!; bl += was[m + 2]!; n++ } } if (n) { a[o] = r / n; a[o + 1] = g / n; a[o + 2] = bl / n; a[o + 3] = Math.max(a[o + 3]!, 2) } } }
+  for (let i = 0; i < N * M; i++) if (a[i * 4 + 3]! < 2) { a[i * 4] = a[i * 4 + 1] = 190; a[i * 4 + 2] = 178; a[i * 4 + 3] = 2 }
+  for (let i = 3; i < a.length; i += 4) a[i] = a[i]! < 24 ? 0 : Math.min(255, Math.round(a[i]! / 85) * 85) // four steps are enough for a cut edge, and the file is much smaller
   d.putImageData(p, 0, 0)
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const g = (x: number, y: number) => k[(clamp(y, 0, N - 1) * N + clamp(x, 0, N - 1)) * 4]! / 255, x = (g(i - 1, j) - g(i + 1, j)) * 1.9, y = (g(i, j + 1) - g(i, j - 1)) * 1.9, l = Math.hypot(x, y, 1); q.data.set([(x / l * 0.5 + 0.5) * 255, (y / l * 0.5 + 0.5) * 255, (1 / l * 0.5 + 0.5) * 255, 255], (j * N + i) * 4) }
+  for (let j = 0; j < M; j++) for (let i = 0; i < N; i++) { const g = (x: number, y: number) => k[(clamp(y, 0, M - 1) * N + clamp(x, 0, N - 1)) * 4]! / 255, x = (g(i - 1, j) - g(i + 1, j)) * 1.9, y = (g(i, j + 1) - g(i, j - 1)) * 1.9, l = Math.hypot(x, y, 1); q.data.set([(x / l * 0.5 + 0.5) * 255, (y / l * 0.5 + 0.5) * 255, (1 / l * 0.5 + 0.5) * 255, 255], (j * N + i) * 4) }
   normal.putImageData(q, 0, 0)
   const soil = async (url: string) => { const i = new Image(); i.src = url; await i.decode(); const c = canvas(512, 512); c.drawImage(i, 0, 0, 512, 512); return c }
   const web = (c: CanvasRenderingContext2D, k: number) => c.canvas.toDataURL('image/webp', k).split(',')[1]!
-  return [web(d, 0.5), web(normal, 0.25), web(await soil(src.d!), 0.7), web(await soil(src.n!), 0.45)]
+  return [web(d, 0.62), web(normal, 0.3), web(await soil(src.d!), 0.68), web(await soil(src.n!), 0.42)]
 }, { d: read(join(from, 'farm_soil_d.webp')), n: read(join(from, 'farm_soil_n.webp')) } as Record<string, string>)
 for (const [i, name] of ['field_d', 'field_n', 'field_soil_d', 'field_soil_n'].entries()) { const data = Buffer.from(out[i]!, 'base64'); writeFileSync(join(garden, `${name}.webp`), data); console.log(name, Math.round(data.length / 1024), 'KB') }
 await b.close()

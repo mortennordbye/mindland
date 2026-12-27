@@ -15,14 +15,18 @@ const beds = Array.from({ length: 10 }, (_, i) => thing(`b${i}`, 'garden bed', (
 const shown = (rows: (i: number) => BedShown['rows'], more: object = {}): FarmShown => ({ beds: beds.map((b, i) => ({ bed: b.id, rows: rows(i), dry: 0.3, weeds: 0.5, tired: 0, ...more })), wild: [] })
 const eye = (x = 0, y = 2, z = -4) => { const c = new THREE.PerspectiveCamera(); c.position.set(x, y, z); return c }
 const look = (f: FarmShown | undefined, built: Built[], phone = false, all = true, camera = eye()) => { const o = new Field(); o.update(f, built, camera, phone, all); return o }
-const size = (o: InstanceType<typeof Field>) => { const m = o.root.children as THREE.Mesh[], n = m.map(m => m.geometry.index!.count / 3); return { calls: m.length, all: n.reduce((a, n) => a + n, 0) + m.reduce((a, m, i) => a + (m.castShadow ? n[i]! : 0), 0) } }
+const size = (o: InstanceType<typeof Field>) => { const m = o.root.children as THREE.Mesh[], n = m.map(m => Math.min(m.geometry.drawRange.count, m.geometry.index!.count) / 3); return { calls: m.length, all: n.reduce((a, n) => a + n, 0) + m.reduce((a, m) => a + (m.castShadow ? (m.geometry.userData.shade as number[])[1]! / 3 : 0), 0) } }
 
-test('ten full beds are three calls, and with their shadows they stay light on a laptop and on a phone', () => {
+// A ring of fence round all ten beds
+const ring = [-3.2, -1.6, 0, 1.6, 3.2].flatMap((x, i) => [thing(`fa${i}`, 'fence', x * 1.1, -1.6), thing(`fb${i}`, 'fence', x * 1.1, 3)]).concat([-0.8, 0.8, 2.2].flatMap((z, i) => [thing(`fc${i}`, 'fence', -4.8, z, Math.PI / 2), thing(`fd${i}`, 'fence', 4.8, z, Math.PI / 2)]))
+test('ten full beds with a fence round them are three calls, and with their shadows they stay light on a laptop and on a phone', () => {
+  let most = [0, 0]
   for (const stage of [0, 1, 2, 3, 4] as const) for (const shift of [0, 3]) {
-    const f = shown(i => [0, 1, 2].map(k => row(FIELD[(i + k * 2 + shift) % 6]!, stage))), laptop = size(look(f, beds)), phone = size(look(f, beds, true))
+    const f = shown(i => [0, 1, 2].map(k => row(FIELD[(i + k * 2 + shift) % 6]!, stage))), all = [...beds, ...ring], laptop = size(look(f, all)), phone = size(look(f, all, true)); most = [Math.max(most[0]!, laptop.all), Math.max(most[1]!, phone.all)]
     assert.ok(laptop.calls <= 3 && laptop.all < 250_000, `stage ${stage}: ${laptop.all}`)
     assert.ok(phone.calls <= 3 && phone.all < 80_000, `phone, stage ${stage}: ${phone.all}`)
   }
+  if (process.env.COUNT) console.log(most)
 })
 test('each stage of each crop is another plant, and a dry or eaten one too', () => {
   const box = (o: { p: number[] }) => o.p.map(n => n.toFixed(3)).join()
@@ -46,10 +50,11 @@ test('one thing in a frame is made, and nothing when nothing is new', () => {
   o.update(f, beds, eye(), false, false); assert.equal(o.changed, 10)
   o.update({ ...f, beds: f.beds.slice(1) }, beds, eye(), false, false); assert.equal(o.changed, 11)
 })
-test('a piece of fence that swung open has the wood of a gate, and one in the row has not', () => {
-  const row = [thing('f0', 'fence', 0, 0), thing('f2', 'fence', 3.2, 0)], [x, z] = outOf({ x: 1.6 - 0.8, z: 0, turn: 0 }, 0, 0.8), wood = (built: Built[]) => (look({ beds: [], wild: [] }, built).root.children[0] as THREE.Mesh).geometry.index!.count
+test('a piece of fence that swung open has the wood of a gate, and one that is shut in the row has it when the world says that it is a gate', () => {
+  const row = [thing('f0', 'fence', 0, 0), thing('f2', 'fence', 3.2, 0)], [x, z] = outOf({ x: 1.6 - 0.8, z: 0, turn: 0 }, 0, 0.8), wood = (built: Built[], gates?: string[]) => (look({ beds: [], wild: [], ...(gates && { gates }) }, built).root.children[0] as THREE.Mesh).geometry.index!.count
   const open = wood([...row, thing('f1', 'fence', x, z, Math.PI / 2)]), shut = wood([...row, thing('f1', 'fence', 1.6, 0)])
   assert.notEqual(open, shut)
+  const gate = wood([...row, thing('f1', 'fence', 1.6, 0)], ['f1']); assert.notEqual(gate, shut); assert.equal(wood([...row, thing('f1', 'fence', 1.6, 0)], []), shut)
 })
 test('what the field gives has its own look, also cooked, by the words that the world gives it', () => {
   const plain = new Set(['carrot seeds', 'cabbage seeds', 'onion seeds', 'grain', 'flour', 'dung', 'ash'])

@@ -3,13 +3,13 @@ import * as THREE from 'three'
 import { FIELD, type BedShown, type FarmShown, type FieldCrop, type RowShown, type WildShown } from '../shared/farm.ts'
 import { stuff } from '../shared/craft.ts'
 import { ground, numbers } from '../shared/land.ts'
-import { done, hash, outOf, type Built } from '../shared/made.ts'
+import { done, hash, local, outOf, type Built } from '../shared/made.ts'
 import { madeOf } from './home.ts'
 import { image, material, NO_MIRROR } from './air.ts'
-import { cropSkin, HIGH, plant, ROW, straws, weed, type Form } from './crops.ts'
+import { cropSkin, crowd, WIDE, HIGH, plant, ROW, straws, weed, type Form } from './crops.ts'
 import { blend, Body, clamp, fbm, mix, noise, smooth, TAU, timber, tint, timberSkin, lash, V, Wood, type P3 } from './timber.ts'
 
-const SEEN = 95, HALF = [1.12, 0.92] as const, LONG = 0.76, APART = 0.38
+const SEEN = 95, HALF = [1.12, 0.92] as const, LONG = 0.84, APART = 0.38
 type Level = 0 | 1 | 2
 type Lists = { p: number[]; n: number[]; u: number[]; c: number[]; t: number[]; i: number[] }
 type Part = { p: Float32Array; n: Float32Array; u: Float32Array; c: Float32Array; t: Float32Array; i: Uint32Array }
@@ -50,14 +50,17 @@ function bed(b: Built, shown: BedShown, level: Level): Made {
   }
   const set = (f: Form, u: number, v: number, size: number, turn = rnd() * TAU, c?: P3, lean?: [number, number]) => { const [x, z] = at(u, v); leaves.add(plant(f), x, land(u, v) + high(u, v) - 0.004, z, turn, size, c, lean) }
   const beanAt = (k: number, i: number, n: number) => mix(-0.66, 0.66, i / (n - 1)) + 0.03 * Math.sin(i * 7 + k * 3 + s)
+  const standing = (f: Parameters<typeof crowd>[0], u: number, v: number, size: number, turn: number, c: P3) => { const [x, z] = at(u, v), from = leaves.p.length; leaves.add(crowd(f), x, 0, z, turn, size, c); for (let i = from; i < leaves.p.length; i += 3) { const [p, q] = local({ x: 0, z: 0, turn: b.turn }, leaves.p[i]!, leaves.p[i + 2]!); leaves.p[i + 1]! += land(p, q) + high(clamp(p, -LONG, LONG), line(rowAt(q), p)) - 0.02 } }
   // What is taken out leaves a hole, and so does a seed.
   shown.rows.forEach((r, k) => { if (r && r.stage > 0) return; for (let i = 0; i < (r ? 11 : 4); i++) { const u = r ? mix(-0.68, 0.68, i / 10) + rr(-0.015, 0.015) : rr(-0.68, 0.68), big = r ? 1 : rr(1.3, 2); holes.push({ u, v: line(k, u) + rr(-0.01, 0.01) * big, r: 0.029 * big, deep: r ? 0.022 : 0.016, dark: r ? 0.32 : 0.8 }) } })
   shown.rows.forEach((r, k) => {
     if (!isField(r) || r.stage === 0) return
-    const n = ROW[r.crop][level], grows = [0, mix(0.8, 1.25, r.part), mix(0.72, 1.2, r.part), mix(0.82, 1, r.part), 1][r.stage]!, dry = Math.round(r.dry * 2) as 0 | 1 | 2, many = r.crop === 'grain'
+    const strip = r.crop === 'grain' && r.stage > 2, n = strip ? [60, 34, 9][level]! : ROW[r.crop][level], grows = [0, mix(0.8, 1.25, r.part), mix(0.72, 1.2, r.part), mix(0.82, 1, r.part), 1][r.stage]!, dry = Math.round(r.dry * 2) as 0 | 1 | 2, many = r.crop === 'grain'
+    // Grain is one strip: it goes on to the end of the bed, where the next bed begins.
+    if (strip) for (let i = 0; i < 2; i++) { if (noise(i * 5.3 + 2, k + s) < r.eaten * 1.15 - 0.1) continue; const u = (i - 0.5) * WIDE; const c = rr(0.92, 1.06); standing({ stage: r.stage, level, seed: Math.floor(rnd() * 3), dry, ...(r.stem && { pale: true }) }, u, line(k, u), grows, b.turn + (rnd() < 0.5 ? Math.PI : 0), [c, c, c]) }
     const left = Array.from({ length: n }, (_, i) => i).sort((a, c) => noise(a * 7.7, k + s) - noise(c * 7.7, k + s)), gone = new Set(left.slice(0, Math.round(r.eaten * n)))
     for (let i = 0; i < n; i++) {
-      const pole = r.crop === 'beans', u = pole ? beanAt(k, i, n) : mix(-0.7, 0.7, (many ? i + rnd() * 0.9 : i) / (n - 1 + (many ? 0.9 : 0))) + rr(-0.3, 0.3) * (many ? 0 : 1.4 / n), v = line(k, u) + (pole ? 0 : rr(-1, 1) * (many ? 0.085 : 0.014)), size = pole && r.stage > 1 ? 1 : grows * rr(0.88, 1.1), eaten = gone.has(i), light = rr(0.88, 1.1)
+      const pole = r.crop === 'beans', u = pole ? beanAt(k, i, n) : mix(many ? -0.9 : -0.7, many ? 0.9 : 0.7, (many ? i + rnd() * 0.9 : i) / (n - 1 + (many ? 0.9 : 0))) + rr(-0.3, 0.3) * (many ? 0 : 1.4 / n), v = line(k, u) + (pole ? 0 : rr(-1, 1) * (many ? (strip ? 0.125 : 0.1) : 0.014)), size = pole && r.stage > 1 ? 1 : grows * rr(0.88, 1.1), eaten = gone.has(i), light = rr(0.88, 1.1)
       set({ crop: r.crop, stage: r.stage, level, seed: Math.floor(rnd() * (level ? 3 : 4)), dry, ...(eaten && { eaten }), ...(r.stem && { pale: true }) }, u, v, size, undefined, [light * rr(0.95, 1.05), light, light])
       if (!many) holes.push({ u, v, r: r.stage < 2 ? 0.03 : 0.06 + 0.05 * Number(r.crop === 'cabbage') * r.stage, deep: 0, dark: r.stage < 2 ? 0.8 : 0.45 })
     }
@@ -100,18 +103,19 @@ function hingeOf(b: Built, all: Built[]): -1 | 1 | undefined { // one end is loo
   }
   return undefined
 }
-function fence(b: Built, all: Built[], level: Level, work: number): Made {
-  const o = new Wood(hash(b.id), level > 0, [0.4, 0.31, 0.18]), { rr } = o.r, at = (u: number, h: number, v = 0) => { const [x, z] = outOf(b, u, v); return V(x - b.x, ground(x, z) + h, z - b.z) }, half = PIECE / 2, hinge = hingeOf(b, all), e = ends(b), [sx, sz] = outOf({ x: 0, z: 0, turn: b.turn }, 0, 1), side = V(sx, 0, sz), up = V(0, 1, 0), sides = [9, 6, 4][level]!, steps = [6, 3, 2][level]!
-  const mine = (i: 0 | 1) => !all.some(q => q.id < b.id && ends(q).some(p => away(p, e[i]) < 0.35)), bark = (): P3 => tint([1.0, 0.9, 0.8], rr(0.8, 1.15))
+function fence(b: Built, all: Built[], level: Level, work: number, gates: ReadonlySet<string>): Made {
+  const o = new Wood(hash(b.id), level > 0, [0.4, 0.31, 0.18]), { rr } = o.r, at = (u: number, h: number, v = 0) => { const [x, z] = outOf(b, u, v); return V(x - b.x, ground(x, z) + h, z - b.z) }, half = PIECE / 2, swings = hingeOf(b, all), e = ends(b), by = (i: 0 | 1) => all.some(q => q !== b && ends(q).some(p => away(p, e[i]) < 0.4)), hinge = swings ?? (gates.has(b.id) ? (by(1) && !by(0) ? 1 : -1) : undefined), [sx, sz] = outOf({ x: 0, z: 0, turn: b.turn }, 0, 1), side = V(sx, 0, sz), up = V(0, 1, 0), sides = [9, 6, 4][level]!, steps = [6, 3, 2][level]!
+  const gate = (q: Built) => gates.has(q.id) || hingeOf(q, all) !== undefined, mine = (i: 0 | 1) => !all.some(q => q !== b && (hinge ? !gate(q) : q.id < b.id && !gate(q)) && ends(q).some(p => away(p, e[i]) < 0.35)), bark = (): P3 => tint([1.0, 0.9, 0.8], rr(0.8, 1.15))
   const post = (u: number, h: number, r: number) => { const lean = V(rr(-0.03, 0.03), 0, rr(-0.03, 0.03)); timber(o, at(u, -0.08), at(u, h).add(lean), r, r * 0.86, { sides, steps, c: bark(), bend: 0.012, stubs: level ? 0 : 1, end: [1.05, 0.95, 0.8] }) }
   const rail = (u0: number, u1: number, h0: number, h1: number, off: number, r = 0.022) => timber(o, at(u0, h0, off), at(u1, h1, off), r, r * 0.8, { sides: Math.max(4, sides - 1), steps: steps + 2, c: bark(), bend: 0.012, stubs: level ? 0 : 1 })
   const tie = (u: number, h: number, off: number, r: number) => { if (!level) lash(o, at(u, h, off / 2), up, V(e[1][0] - e[0][0], 0, e[1][1] - e[0][1]).normalize(), r, 0.021, { turns: 2, thick: 0.0052, apart: side.clone().multiplyScalar(Math.sign(off)) }) }
-  if (hinge && work >= 1) { // the gate: two short posts, three rails and one across them, and it hangs at the post of its neighbour
+  if (hinge && work >= 1) { // the gate: two short posts, three rails and one across them. It hangs at the post of its neighbour, and when it is shut a ring of vine holds its other end
+    const shut = by(0) && by(1); for (const [u, i] of [[-half, 0], [half, 1]] as const) if (mine(i) && (shut || Math.sign(u) === hinge)) post(u, rr(0.95, 1.05), 0.044)
     const u0 = hinge * (half - 0.11), u1 = -hinge * (half - 0.09), hs = [0.2, 0.46, 0.74]
     for (const u of [u0, u1]) timber(o, at(u, 0.1), at(u, 0.86), 0.027, 0.023, { sides, steps: 3, c: bark(), bend: 0.006 })
     for (const h of hs) { rail(u0 + hinge * 0.06, u1 - hinge * 0.06, h, h, 0.043, 0.019); tie(u0, h, 0.043, 0.026); tie(u1, h, 0.043, 0.026) }
     timber(o, at(u0, 0.14, 0.074), at(u1, 0.8, 0.074), 0.017, 0.014, { sides: Math.max(4, sides - 1), steps: steps + 2, c: bark(), bend: 0.01 })
-    if (!level) for (const h of [0.28, 0.66]) { const m = at(hinge * (half - 0.055), h); o.of('rope').tube(Array.from({ length: 25 }, (_, i) => { const a = (i / 8) * TAU, p = side.clone().multiplyScalar(Math.sin(a) * 0.045), q = at(hinge * (half - 0.055) + Math.cos(a) * 0.095, h); return q.add(p).setY(m.y + (i / 24 - 0.5) * 0.035) }), 0.0055, 4, tint(o.tie, 1.05), { steps: 24, long: 14 }) }
+    if (!level) for (const [h, hang] of [[0.28, hinge], [0.66, hinge], ...(shut ? [[0.8, -hinge]] : [])] as [number, number][]) { const m = at(hang * (half - 0.055), h); o.of('rope').tube(Array.from({ length: 25 }, (_, i) => { const a = (i / 8) * TAU, p = side.clone().multiplyScalar(Math.sin(a) * 0.045), q = at(hang * (half - 0.055) + Math.cos(a) * 0.095, h); return q.add(p).setY(m.y + (i / 24 - 0.5) * 0.035) }), 0.0055, 4, tint(o.tie, 1.05), { steps: 24, long: 14 }) }
     return { wood: firm(o.of('bark')) }
   }
   // He sets the posts first, and then he ties the rails to them.
@@ -139,7 +143,8 @@ function wild(w: WildShown, level: Level): Made {
 }
 
 type Item = { id: string; x: number; z: number; small?: true; key: string; make: (level: Level) => Made }
-type Had = { x: number; z: number; key: string; level: Level; made: Made }
+/** shade: what makes its shadow, one step simpler than what one sees. */
+type Had = { x: number; z: number; key: string; level: Level; made: Made; shade: Made }
 export class Field {
   readonly root = new THREE.Group()
   changed = 0
@@ -150,8 +155,8 @@ export class Field {
   update(shown: FarmShown | undefined, built: Built[], camera: THREE.Camera, phone: boolean, all: boolean): void {
     const c = camera.position, items: (Item & { far: number })[] = [], put = (o: Item) => { const far = Math.hypot(o.x - c.x, o.z - c.z); if (far < SEEN) items.push({ ...o, far }) }
     for (const s of shown?.beds ?? []) { const b = built.find(b => b.id === s.bed); if (b) put({ id: b.id, x: b.x, z: b.z, key: `${b.turn.toFixed(2)} ${ground(b.x, b.z).toFixed(2)} ${JSON.stringify([s.rows, s.dry, s.weeds, s.tired])}`, make: l => bed(b, s, l) }) }
-    const fences = shown ? built.filter(b => b.what === 'fence' && !b.held) : [], spot = (b: Built) => `${b.x.toFixed(2)},${b.z.toFixed(2)},${b.turn.toFixed(2)}`
-    for (const b of fences) { const work = Math.round(5 * done(b)) / 5, by = fences.filter(o => o !== b && Math.hypot(o.x - b.x, o.z - b.z) < 3.4); put({ id: b.id, x: b.x, z: b.z, small: true, key: `${work} ${spot(b)} ${by.map(spot).join()}`, make: l => fence(b, fences, l, work) }) }
+    const fences = shown ? built.filter(b => b.what === 'fence' && !b.held) : [], gates = new Set(shown?.gates ?? []), spot = (b: Built) => `${b.x.toFixed(2)},${b.z.toFixed(2)},${b.turn.toFixed(2)}`
+    for (const b of fences) { const work = Math.round(5 * done(b)) / 5, by = fences.filter(o => o !== b && Math.hypot(o.x - b.x, o.z - b.z) < 3.4); put({ id: b.id, x: b.x, z: b.z, small: true, key: `${work} ${[b, ...by].map(b => spot(b) + (gates.has(b.id) ? 'gate' : '')).join()}`, make: l => fence(b, fences, l, work, gates) }) }
     for (const b of shown ? built : []) if (isMan(b) && !b.held) put({ id: b.id, x: b.x, z: b.z, small: true, key: spot(b), make: l => man(b, l) })
     for (const w of shown?.wild ?? []) put({ id: `wild ${w.id}`, x: w.x, z: w.z, small: true, key: `${w.stage} ${w.much.toFixed(1)}`, make: l => wild(w, l) })
     items.sort((a, b) => a.far - b.far)
@@ -163,7 +168,7 @@ export class Field {
     items.forEach(o => {
       const i = o.small ? others++ : beds++, had = this.#had.get(o.id), near = (l: 0 | 1) => i < (o.small ? (phone ? 2 : 3) : 1) * most[l]! && o.far < reach[l]! * (had && had.level <= l ? 1.2 : 1), level: Level = near(0) ? 0 : near(1) ? 1 : 2
       if ((had?.key === o.key && had.level === level) || budget <= 0) return
-      budget--; fresh = true; this.#had.set(o.id, { x: o.x, z: o.z, key: o.key, level, made: o.make(level) })
+      budget--; fresh = true; const made = o.make(level); this.#had.set(o.id, { x: o.x, z: o.z, key: o.key, level, made, shade: level < 2 ? o.make((level + 1) as Level) : made })
     })
     if (fresh) { this.changed++; this.#join() }
   }
@@ -172,14 +177,16 @@ export class Field {
     const list = [...this.#had.values()], first = list[0]
     if (first) this.root.position.set(Math.round(first.x), 0, Math.round(first.z))
     for (const k of ['earth', 'leaf', 'wood'] as const) {
-      const parts = list.flatMap(h => (h.made[k] ? [{ h, m: h.made[k] }] : [])), was = this.#mesh[k]
+      const parts = list.flatMap(h => (h.made[k] ? [{ h, m: h.made[k] }] : [])), seen = parts.length, was = this.#mesh[k]
       was?.geometry.dispose()
       if (!parts.length) { if (was) { was.visible = false; was.geometry = new THREE.BufferGeometry() } continue }
-      let dots = 0, corners = 0
+      if (k !== 'earth') for (const h of list) if (h.shade[k]) parts.push({ h, m: h.shade[k] })
+      let dots = 0, corners = 0, main = 0
       for (const { m } of parts) { dots += m.t.length; corners += m.i.length }
       const wide = k === 'earth' ? 4 : 3, p = new Float32Array(dots * 3), n = new Float32Array(dots * 3), u = new Float32Array(dots * 2), c = new Float32Array(dots * wide), t = new Float32Array(dots), ix = new Uint32Array(corners)
       let a = 0, b = 0
-      for (const { h, m } of parts) {
+      for (const [j, { h, m }] of parts.entries()) {
+        if (j === seen) main = b
         const dx = h.x - this.root.position.x, dz = h.z - this.root.position.z
         n.set(m.n, a * 3); u.set(m.u, a * 2); t.set(m.t, a)
         for (let i = 0; i < m.t.length; i++) { const q = (a + i) * 3; p[q] = m.p[i * 3]! + dx; p[q + 1] = m.p[i * 3 + 1]!; p[q + 2] = m.p[i * 3 + 2]! + dz; for (let j = 0; j < 3; j++) c[(a + i) * wide + j] = m.c[i * 3 + j]!; if (wide === 4) c[(a + i) * 4 + 3] = m.t[i]! }
@@ -188,9 +195,12 @@ export class Field {
       }
       const g = new THREE.BufferGeometry()
       g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(n, 3)); g.setAttribute('uv', new THREE.BufferAttribute(u, 2)); g.setAttribute('color', new THREE.BufferAttribute(c, wide)); if (k !== 'earth') g.setAttribute('aTile', new THREE.BufferAttribute(t, 1)); g.setIndex(new THREE.BufferAttribute(ix, 1))
+      if (!main) main = corners
+      g.setDrawRange(0, main); g.userData.shade = [main, corners - main]
       if (was) { was.geometry = g; was.visible = true; continue }
       const mesh = (this.#mesh[k] = new THREE.Mesh(g, k === 'earth' ? earthSkin() : k === 'leaf' ? cropSkin() : timberSkin()))
       mesh.name = `field ${k}`; mesh.receiveShadow = true; mesh.castShadow = k !== 'earth'; mesh.layers.set(NO_MIRROR); this.root.add(mesh)
+      mesh.onBeforeShadow = (_r, _o, _c, _s, g) => { const [from, many] = g.userData.shade as [number, number]; g.setDrawRange(from, many) }; mesh.onAfterShadow = (_r, _o, _c, _s, g) => { g.setDrawRange(0, (g.userData.shade as [number, number])[0]) }
     }
   }
 }
