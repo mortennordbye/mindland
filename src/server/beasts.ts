@@ -90,7 +90,7 @@ export class Beasts {
     if (!this.#rests) {
       aside(PART, () => this.#settle(now))
       aside('the hedgehog', () => this.#hogAges())
-      for (const kind of WALKERS) this.#guard(kind, () => { const b = this.d.all[kind]; if (b && !(now < b.until)) this.#plan(kind, b, now) })
+      for (const kind of WALKERS) this.#guard(kind, () => { const b = this.d.all[kind]; if (b && !(now < b.until)) { if (this.#parked(kind)) this.parks(kind); else this.#plan(kind, b, now) } })
     }
   }
 
@@ -112,6 +112,10 @@ export class Beasts {
     this.#changed()
   }
 
+  /** pets.ts moves this one now, because it has chosen him. Here it is away, with its name and its trust, and it goes on when that is over. */
+  parks(kind: Walker) { const b = this.d.all[kind]; if (b) this.#away(b, this.#now + HOUR) }
+  #parked(kind: string) { return !!this.#t.host.grown?.by('pets', p => p.has(kind)) }
+
   // ---- who lives here
 
   /** Those that belong here now. They come one after the other in his first days, and after him when he lives somewhere else. */
@@ -124,7 +128,7 @@ export class Beasts {
     for (const [kind, from] of [['magpie', 2], ['squirrel', 3], ['fox', 4], ['mouse', 6]] as const) {
       this.#guard(kind, () => {
         const b = d.all[kind]
-        if (!b) { if (day >= from) this.#born(kind, 1, now) } else if (lived(s, now) - b.born > b.span && !b.mouth && (b.job === 'home' || b.then === 'away')) this.#young(kind, b, now)
+        if (!b) { if (day >= from) this.#born(kind, 1, now) } else if (!this.#parked(kind) && lived(s, now) - b.born > b.span && !b.mouth && (b.job === 'home' || b.then === 'away')) this.#young(kind, b, now)
       })
     }
     if (winterSleep(s, now)) { if (d.hog.bed === undefined) this.#hogBed() } else delete d.hog.bed
@@ -586,6 +590,7 @@ export class Beasts {
   }
   /** Once each spring: a very old one does not come out of the leaves again. */
   #hogAges() {
+    if (this.#parked('hedgehog')) return
     const s = this.#s, h = this.d.hog, now = this.#now, day = yearDay(now, s)
     if (day < 0 || day > 3 || lived(s, now) - h.born < h.span) return
     const w = s.wild
