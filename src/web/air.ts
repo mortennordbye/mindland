@@ -80,8 +80,8 @@ function cutOut(from: ImageBitmap): Promise<ImageBitmap> {
 
 /** In the mirror there is only the form that is not near, so there it has no line where it comes. A form that is not there at all has no size, and costs no dots. */
 const FADES = '{float far_=distance(instanceMatrix[3].xz,uEye.xz),to_=instanceMatrix[1].y<.9999*length(instanceMatrix[1].xyz)?uLines.z:uLines.y;vFade=vec2(uLines.x>0.&&!(uMirrors>.5&&to_>0.)?part_(far_,uLines.x):0.,to_>0.?part_(far_,to_):1.);if(vFade.y<=vFade.x)transformed*=0.;}'
-type Extra = { dull?: true; snow?: number | string; through?: number; leafy?: 1; vhead?: string; vbody?: string; vend?: string; head?: string; body?: string; uniforms?: Record<string, THREE.IUniform>; normal?: string; fade?: Lines }
-/** For copies: from which line on it comes, up to which line it is there, in metres from the camera, and up to which one when it lies on its side. 0: no such line. Another form has the same line the other way round. */
+export type Extra = { dull?: true; snow?: number | string; through?: number; leafy?: 1; vhead?: string; vbody?: string; vend?: string; head?: string; body?: string; uniforms?: Record<string, THREE.IUniform>; normal?: string; fade?: Lines | string }
+/** For copies: from which line on it comes, up to which line it is there, in metres from the camera, and up to which one when it lies on its side. 0: no such line. Another form has the same line the other way round. As words of the shader: what sets vFade, for a thing that is not a copy with such lines. */
 export type Lines = readonly [from: number, to: number, lies?: number]
 /** Snow on what looks up, in patches first. Not under a roof of his, and not in the water. */
 const SNOW = (much: number | string = 0.95) => `if(uYear.y>0.){vec3 wp=cameraPosition+(vec4(-vViewPosition,0.)*viewMatrix).xyz;float in_=under(wp,0.);
@@ -98,8 +98,8 @@ export const FALL = `if(uYear.x>0.){float fn=.5+.3*sin(vLeaf.x*1.9+sin(vLeaf.z*1
 export function material(p: THREE.MeshStandardMaterialParameters, o: Extra = {}) {
   const { roughness = 0.85, ...rest } = p, m = o.dull ? (new THREE.MeshLambertMaterial(rest as THREE.MeshLambertMaterialParameters) as unknown as THREE.MeshStandardMaterial) : new THREE.MeshStandardMaterial({ roughness, ...rest })
   m.onBeforeCompile = s => {
-    Object.assign(s.uniforms, { uTo: air.to, uGlow: air.glow, uHaze: air.haze, uEnd: air.end, uTime: air.time, uYear: air.year }, underAir, o.fade && { uEye: air.eye, uFade: air.fade, uMirrors: air.mirrors, uLines: { value: new THREE.Vector3(o.fade[0], o.fade[1], o.fade[2] ?? o.fade[1]) } }, o.uniforms)
-    s.vertexShader = `uniform float uTime;uniform vec4 uYear;${o.leafy ? 'varying vec3 vLeaf;' : ''}${o.fade ? `${PART}uniform vec3 uLines;varying vec2 vFade;` : ''}${o.vhead ?? ''}\n` + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n${o.leafy ? 'vLeaf=(instanceMatrix*vec4(position,1.)).xyz;' : ''}${o.vbody ?? ''}${o.fade ? FADES : ''}`).replace('#include <project_vertex>', `#include <project_vertex>\n${o.vend ?? ''}`)
+    Object.assign(s.uniforms, { uTo: air.to, uGlow: air.glow, uHaze: air.haze, uEnd: air.end, uTime: air.time, uYear: air.year }, underAir, o.fade && { uEye: air.eye, uFade: air.fade, uMirrors: air.mirrors, ...(typeof o.fade !== 'string' && { uLines: { value: new THREE.Vector3(o.fade[0], o.fade[1], o.fade[2] ?? o.fade[1]) } }) }, o.uniforms)
+    s.vertexShader = `uniform float uTime;uniform vec4 uYear;${o.leafy ? 'varying vec3 vLeaf;' : ''}${o.fade ? `${PART}uniform vec3 uLines;varying vec2 vFade;` : ''}${o.vhead ?? ''}\n` + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n${o.leafy ? 'vLeaf=(instanceMatrix*vec4(position,1.)).xyz;' : ''}${o.vbody ?? ''}${typeof o.fade === 'string' ? o.fade : o.fade ? FADES : ''}`).replace('#include <project_vertex>', `#include <project_vertex>\n${o.vend ?? ''}`)
     s.fragmentShader = `uniform vec3 uTo,uGlow;uniform vec4 uYear;${HAZE}${UNDER}${o.leafy ? 'varying vec3 vLeaf;' : ''}${o.fade ? 'varying vec2 vFade;' : ''}${o.head ?? ''}\n` + s.fragmentShader
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\n${o.fade ? `if(vFade.x>0.||vFade.y<1.){float dot_=${DOTS};if(dot_<vFade.x||dot_>=vFade.y)discard;}` : ''}`)
       .replace('#include <map_fragment>', `#include <map_fragment>\n${o.body ?? ''}${o.leafy ? FALL : ''}`)
@@ -112,7 +112,7 @@ export function material(p: THREE.MeshStandardMaterialParameters, o: Extra = {})
         #include <tonemapping_fragment>`)
       .replace('#include <fog_fragment>', '')
   }
-  m.customProgramCacheKey = () => [o.dull, o.snow, o.through, o.leafy, o.vhead, o.vbody, o.vend, o.head, o.body, o.normal, !!o.fade].join('|')
+  m.customProgramCacheKey = () => [o.dull, o.snow, o.through, o.leafy, o.vhead, o.vbody, o.vend, o.head, o.body, o.normal, typeof o.fade === 'string' ? o.fade : !!o.fade].join('|')
   return m
 }
 export const tinted = (name: string, r: number, g: number, b: number, bumps = name, o: Extra = {}) => material({ map: image(`${name}_d`), normalMap: image(`${bumps}_n`, false), color: new THREE.Color(r, g, b) }, o)

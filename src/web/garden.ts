@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { Water } from 'three/addons/objects/Water.js'
-import { air, FADE, HAZE, image, loading, material, NO_MIRROR, SOFT, softly, type Piece, type Quality } from './air.ts'
+import { air, FADE, HAZE, image, loading, material, NO_MIRROR, SOFT, softly, type Extra, type Piece, type Quality } from './air.ts'
 import { Made } from './made.ts'
 import { Bushes } from './bushes.ts'
 import { Shrubs } from './shrubs.ts'
@@ -76,8 +76,8 @@ export class Garden {
 
   private constructor(models: Map<string, Piece[]>, q: Quality, land: Pieces) {
     const get = (n: string) => models.get(n)!
-    const scan = (n: string, bright = 1, leafy = false) => {
-      const m = material({ map: image(`${n}_d`, true, leafy), normalMap: image(`${n}_n`, false), color: new THREE.Color(bright, bright, bright), side: leafy ? THREE.DoubleSide : THREE.FrontSide, alphaTest: leafy ? 0.4 : 0, roughness: 0.8 }, { through: leafy ? 0.7 : 0 })
+    const scan = (n: string, bright = 1, leafy = false, more: Extra = {}) => {
+      const m = material({ map: image(`${n}_d`, true, leafy), normalMap: image(`${n}_n`, false), color: new THREE.Color(bright, bright, bright), side: leafy ? THREE.DoubleSide : THREE.FrontSide, alphaTest: leafy ? 0.4 : 0, roughness: 0.8 }, { through: leafy ? 0.7 : 0, ...more })
       m.alphaToCoverage = leafy
       return m
     }
