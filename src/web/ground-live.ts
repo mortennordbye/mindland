@@ -38,7 +38,7 @@ export class GroundLive {
     this.#had = now
     if (squares.length) {
       for (const k of new Set(squares.map(([i, j]) => `${Math.floor(i / PER)},${Math.floor(j / PER)}`))) { const [i, j] = k.split(',').map(Number); this.#garden.land.again(i!, j!) }
-      for (const [i, j] of squares) { const x = (i + 0.5) * 4, z = (j + 0.5) * 4; this.#garden.cover.again(x, z, 2.9); groundIsNew(x, z, 2.9) }
+      for (const [i, j] of squares) { const x = (i + 0.5) * 4, z = (j + 0.5) * 4; this.#garden.again(x, z, 2.9); groundIsNew(x, z, 2.9) }
       this.#drawn.again(squares)
       this.#garden.made.again(); this.#garden.sources.again()
     }

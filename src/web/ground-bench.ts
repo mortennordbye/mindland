@@ -36,7 +36,7 @@ async function open(first: State, phone: boolean) {
     for (const a of now.values()) squares.push(...changes.set(a))
     had = now
     for (const k of new Set(squares.map(([i, j]) => `${Math.floor(i / PER)},${Math.floor(j / PER)}`))) { const [i, j] = k.split(',').map(Number); pieces.again(i!, j!) }
-    for (const [i, j] of squares) garden.cover.again((i + 0.5) * 4, (j + 0.5) * 4, 2.9)
+    for (const [i, j] of squares) garden.again((i + 0.5) * 4, (j + 0.5) * 4, 2.9)
     drawn.again(squares)
     renderer.shadowMap.needsUpdate = true
     return squares.length

@@ -683,7 +683,7 @@ export class Made {
   #plants(s: State) {
     const beds = this.#built.filter(b => b.what === 'garden bed')
     s.rows.forEach((row, k) => {
-      const bed = beds[Math.floor(k / 3)], grown = row?.grown ?? 0, r = (this.#rows[k] ??= (() => { const mesh = new THREE.InstancedMesh(new THREE.BufferGeometry(), this.#m.plain, 7); mesh.castShadow = mesh.receiveShadow = true; this.root.add(mesh); return { mesh, key: '' } })())
+      const bed = beds[Math.floor(k / 3)], grown = row?.grown ?? 0, r = (this.#rows[k] ??= (() => { const none = new THREE.BufferGeometry() /* with the lists that the shader of the skin asks for: it is made before the first plant grows */; for (const [k, n] of [['position', 3], ['normal', 3], ['uv', 2], ['color', 4]] as const) none.setAttribute(k, new THREE.Float32BufferAttribute([], n)); const mesh = new THREE.InstancedMesh(none, this.#m.plain, 7); mesh.castShadow = mesh.receiveShadow = true; this.root.add(mesh); return { mesh, key: '' } })())
       r.mesh.visible = !!row && !!bed && grown > 0.02
       if (!row || !bed || !r.mesh.visible) return
       const what = row.what, ripe = grown >= 1, key = `${bed.id},${what},${ripe},${Math.round(grown * 60)},${row.size}`

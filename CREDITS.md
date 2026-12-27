@@ -6,13 +6,20 @@ The raccoon model (`assets/raccoon.bin`) is made by Morten Victor Nordbye. It is
 
 The icon (`assets/icon.svg`) is made for this project and has the MIT licence, like the code. The pictures in `docs/pictures/` are taken from the running program. The raccoon in them has the same terms as the model.
 
-The other models and textures of the garden are made from scans of [Poly Haven](https://polyhaven.com), which are [CC0](https://polyhaven.com/license). They were made smaller for the web with `tools/build_garden.py`. They are in `assets/garden.bin` and `assets/garden/`.
+The leaves and needles of the oaks, spruces, pines and bushes (`assets/garden/twigs.webp`) are drawn for this project by `tools/build_twigs.py`, and the code makes the shapes of these plants (`src/web/species.ts`). They have the MIT licence, like the code.
+
+The other models and textures of the garden are made from scans of [Poly Haven](https://polyhaven.com), which are [CC0](https://polyhaven.com/license). They were made smaller for the web with `tools/build_garden.py` and `tools/build_plants.py`. They are in `assets/garden.bin` and `assets/garden/`.
 
 | Used for | Source | Made by |
 |---|---|---|
 | trees (`life_*`) | [Island Tree 01](https://polyhaven.com/a/island_tree_01) | Rob Tuytel, Rico Cilliers |
-| trees (`jac_*`) | [Jacaranda Tree](https://polyhaven.com/a/jacaranda_tree) | Rico Cilliers, Rob Tuytel |
-| fern | [Fern 02](https://polyhaven.com/a/fern_02) | Rob Tuytel, Rico Cilliers |
+| bark of the oaks | [Jolcham Oak Bark 01](https://polyhaven.com/a/jolcham_oak_bark_01) | Charlotte Baglioni |
+| bark of the spruces | [Knotted Pine Bark](https://polyhaven.com/a/knotted_pine_bark) | Dimitrios Savva |
+| bark of the Scots pines | [Pine Bark](https://polyhaven.com/a/pine_bark) | Dimitrios Savva |
+| ferns | [Fern 02](https://polyhaven.com/a/fern_02) | Rob Tuytel, Rico Cilliers |
+| grasses of the woods | [Grass Medium 01](https://polyhaven.com/a/grass_medium_01) | Rob Tuytel, Rico Cilliers |
+| grasses of the hills | [Grass Medium 02](https://polyhaven.com/a/grass_medium_02) | Rico Cilliers |
+| herb of the woods | [Celandine 01](https://polyhaven.com/a/celandine_01) | Rob Tuytel, Rico Cilliers |
 | flowers | [Flower Empodium](https://polyhaven.com/a/flower_empodium) | Jenelle van Heerden, Rico Cilliers |
 | flowers | [Flower Gazania](https://polyhaven.com/a/flower_gazania) | James Ray Cock, Jenelle van Heerden |
 | flowers | [Flower Ursinia](https://polyhaven.com/a/flower_ursinia) | Jenelle van Heerden, Rico Cilliers |
@@ -22,8 +29,9 @@ The other models and textures of the garden are made from scans of [Poly Haven](
 | walls and stone | [Grey Plaster](https://polyhaven.com/a/grey_plaster) | Rob Tuytel |
 | wood | [Rough Wood](https://polyhaven.com/a/rough_wood) | Rob Tuytel |
 | ground | [Leafy Grass](https://polyhaven.com/a/leafy_grass) | Charlotte Baglioni |
+| floor of the woods | [Forest Ground 01](https://polyhaven.com/a/forrest_ground_01) | Rob Tuytel |
+| old leaves on it | [Forest Leaves 03](https://polyhaven.com/a/forest_leaves_03) | Rob Tuytel, Dimitrios Savva |
 | bed of the streams | [River Small Rocks](https://polyhaven.com/a/river_small_rocks) | Rob Tuytel, Rico Cilliers |
-| cloth (in the folder, not used now) | [Denim Fabric 04](https://polyhaven.com/a/denim_fabric_04) | colormass, Rico Cilliers |
 
 The land, the house, the small animals of air and water, and all things that he makes are made by the code.
 

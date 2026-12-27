@@ -3,7 +3,7 @@ import { ground, numbers, steep, WATER, type Pt } from '../shared/land.ts'
 import { amountAt, KINDS, MATERIALS, sourcesNear, type Material } from '../shared/nature.ts'
 import { terrain, type Source } from '../shared/terrain.ts'
 import type { State } from '../shared/state.ts'
-import { clump, clumpSkin } from './cover.ts'
+import { clump, clumpSkin, lavender } from './cover.ts'
 import { material, NO_MIRROR, tinted, type Piece } from './air.ts'
 import { Parts } from './parts.ts'
 
@@ -39,7 +39,6 @@ const SHAPES: Partial<Record<Material, Shape>> = {
   nuts: { skin: 'plain', make: o => { for (let i = 0; i < 2; i++) { o.plain(new THREE.SphereGeometry(0.024, 10, 8).scale(1, 1.2, 1), 0x9a6230, [i * 0.055, 0.022, 0.02 * i], [0.6, i, 0]); o.plain(new THREE.ConeGeometry(0.02, 0.022, 8), 0xc9a26a, [i * 0.055, 0.046, 0.02 * i], [0.6, i, 0]) } }, lie: i => { const [x, z] = ring(i, 0.09 * Math.sqrt(i + 0.5)); return { p: [x, 0, z], r: [0, i * 2, 0] } } },
   roots: { skin: 'plain', make: o => { for (let i = 0; i < 10; i++) blade(o, i % 2 ? 0x5f9038 : 0x78a548, 0.26 + 0.06 * Math.sin(i * 3), 0.045, i * 2.4, 0.6 + 0.3 * Math.sin(i), [0, 0.03, 0]); o.plain(new THREE.ConeGeometry(0.035, 0.09, 9).rotateX(Math.PI), 0xe6d3a6, [0, 0.015, 0]); o.plain(new THREE.CylinderGeometry(0.004, 0.005, 0.42, 5), 0x7d9a4a, [0, 0.21, 0]); for (let i = 0; i < 12; i++) o.plain(new THREE.SphereGeometry(0.014, 6, 4), 0xf6f3e6, [ring(i, 0.018 * Math.sqrt(i))[0], 0.42, ring(i, 0.018 * Math.sqrt(i))[1]]) }, lie: i => { const [x, z] = ring(i, i ? 0.25 : 0); return { p: [x, 0, z], r: [0, i, 0] } } },
   mushrooms: { skin: 'plain', make: o => { for (let i = 0; i < 2; i++) { const h = 0.07 + 0.05 * i, x = i * 0.08; o.plain(new THREE.CylinderGeometry(0.014, 0.019, h, 8), 0xe9dcc2, [x, h / 2, 0]); o.plain(new THREE.SphereGeometry(0.052, 14, 8, 0, 6.284, 0, 1.6).scale(1, 0.75, 1), i % 2 ? 0xb5612c : 0xc7793a, [x, h - 0.005, 0]) } }, lie: i => { const [x, z] = ring(i, i ? 0.15 : 0); return { p: [x, 0, z], r: [0, i * 1.8, 0] } } },
-  herbs: { skin: 'plain', make: o => { for (let i = 0; i < 12; i++) { const a = i * 2.4, l = 0.16 + 0.1 * Math.abs(Math.sin(i * 1.7)), g = new THREE.PlaneGeometry(0.03, l, 1, 2).translate(0, l / 2, 0); o.plain(g, i % 2 ? 0x7fae72 : 0x9cc48a, [Math.cos(a) * 0.04, 0, Math.sin(a) * 0.04], [0.35, a, 0]); if (i % 2) o.plain(new THREE.CapsuleGeometry(0.009, 0.05, 2, 5), 0x9a7fc8, [Math.cos(a) * 0.04 + Math.sin(a) * l * 0.34, l * 0.95, Math.sin(a) * 0.04 + Math.cos(a) * l * 0.34], [0.35, a, 0]) } }, lie: i => { const [x, z] = ring(i, i ? 0.17 : 0); return { p: [x, 0, z], r: [0, i, 0], s: 1.2 } } },
   seeds: { skin: 'plain', make: o => { for (let i = 0; i < 5; i++) { const [x, z] = ring(i, 0.06), h = 0.75 + 0.15 * Math.sin(i * 4); o.plain(new THREE.CylinderGeometry(0.003, 0.005, h, 4), 0xbfa45c, [x, h / 2, z]); o.plain(new THREE.CapsuleGeometry(0.017, 0.09, 3, 7), 0xcf9f48, [x + 0.012, h + 0.03, z], [0, 0, -0.35]); blade(o, 0xa59a50, 0.45, 0.014, i * 1.9, 0.5, [x, 0, z]) } }, lie: i => { const [x, z] = ring(i, i ? 0.26 : 0); return { p: [x, 0, z], r: [0, i * 1.2, 0] } } },
 }
 /** Direction from a place at the water to the water. */
@@ -80,6 +79,7 @@ export class Sources {
       let g: THREE.BufferGeometry, m: THREE.Material, lie: Shape['lie'], cast = !!shape?.cast
       if (what === 'fruit') { [g, m] = fruit; lie = i => { const [x, z] = ring(i, 0.13 + 0.05 * i); return { p: [x, 0.02, z], r: [0, i * 2, 0], s: 1.7 } }; cast = true }
       else if (what === 'fern') { g = clump(); m = clumpSkin(); cast = true; lie = (i, r) => ({ p: [0, 0, 0], r: [0, i * 0.419, 0], s: 0.92 + 0.12 * r() }) } // each one that he takes makes it thinner
+      else if (what === 'herbs') { g = lavender(); m = clumpSkin(); cast = true; lie = (i, r) => { const [x, z] = ring(i, i ? 0.06 : 0); return { p: [x, 0, z], r: [0, r() * 6.3, 0], s: 0.9 + 0.25 * r() } } }
       else if (what === 'fish') {
         const p: number[] = [], wide = (t: number) => (t < 0.72 ? 0.036 * Math.sin(Math.PI * Math.min(1, 0.06 + t * 1.18)) ** 0.75 + 0.006 : 0.008 + (t - 0.72) * 0.17)
         for (let i = 0; i < 20; i++) { const z = (t: number) => 0.15 - t * 0.36, a = i / 20, b = (i + 1) / 20, w = wide(a), v = wide(b); p.push(-w, 0, z(a), w, 0, z(a), v, 0, z(b), -w, 0, z(a), v, 0, z(b), -v, 0, z(b)) }
