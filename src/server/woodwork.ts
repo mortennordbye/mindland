@@ -12,8 +12,8 @@ import type { Body } from './making.ts'
 import { deadWords } from './firewood.ts'
 import type { Try } from './trying.ts'
 
-/** left: how many times something still comes off this tree with his paws. tree: the one within his reach, first one where something is left. took: it came off now. none: the words when no dead branches are within his reach. */
-type Paws = { body: Body; have: () => Have; do: (act: Action, hours: number, then: Then) => void; fail: (act: Action, says: string, hours: number) => string; left: (tree: Tree) => number; tree: () => Tree | undefined; took: (tree: Tree) => void; none: () => string; gets: (got: Have) => string }
+/** left: how many times something still comes off this tree with his paws. tree: the one within his reach, first one where something is left. took: it came off now. none: the words when no dead branches are within his reach. far: the same when no pine is. */
+type Paws = { body: Body; have: () => Have; do: (act: Action, hours: number, then: Then) => void; fail: (act: Action, says: string, hours: number) => string; left: (tree: Tree) => number; tree: () => Tree | undefined; took: (tree: Tree) => void; none: () => string; far: () => string; gets: (got: Have) => string }
 /** Words for what paws do with wood, and words for the parts of a tree that they reach. */
 const BREAKS = /^(snap|break|crack|pull|tear|rip|bend|twist|pluck|split)$/, TAKES = /^(take|get|collect|gather|pick)$/, BRANCH = /\b(branch|branches|twigs?)\b/, BARK = /\bbark\b/
 const MAKES = /^(make|build|craft|construct|create|form|shape)$/, PIECES = /\b(pieces?|half|halves|parts?|firewood|kindling|wood|chips?|short|shorter|smaller|length)\b/, CARVED = /\b(hooks?|bowls?|cups?|dish|plates?|mugs?|spoons?|forks?|combs?|figures?|figurines?|statue|toys?|dolls?|whistles?|flutes?|pipes?|pegs?|pins?|needles?|buttons?|beads?|handles?|masks?|dice)$/, HOLLOW = /\b(bowl|cup|dish|plate|mug|pot|spoon)\b/
@@ -27,7 +27,8 @@ export class Woodwork {
 
   /** What he sees, or the same try in words that the forms know. */
   before(t: Try): Try | string {
-    const tree = this.#p.tree(), word = t.action.toLowerCase().trim().split(/\s+/)[0]!
+    const tree = this.#p.tree(), word = t.action.toLowerCase().trim().split(/\s+/)[0]!, off = !tree && grows('home') && (HITS.test(word) || BREAKS.test(word)) ? [...t.things, t.on ?? ''].find(o => PINE.test(o)) : undefined
+    if (off !== undefined) return this.#p.far()
     if (tree && grows('home') && (HITS.test(word) || BREAKS.test(word))) t = { ...t, things: t.things.map(o => o.replace(PINE, '$1tree')), ...(t.on && { on: t.on.replace(PINE, '$1tree') }) } // the pine beside him is the tree
     const idea = (t.idea ?? '').toLowerCase(), at = `${t.on ?? ''} ${t.where ?? ''}`.toLowerCase(), said = `${t.things.join(' ')} ${at} ${idea}`.toLowerCase()
     const all = this.#p.have(), has = t.things.map(o => parse(o)?.what).filter((k): k is string => !!k && !!all[k]), edge = Object.keys(all).some(k => (stuff(k).sharp ?? 0) > 0), tool = has.some(k => stuff(k).hard || stuff(k).tool)

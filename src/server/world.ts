@@ -1018,11 +1018,12 @@ export class World extends EventEmitter {
     if (!place && !item) {
       const way = this.wild.missing(target) ?? wayTo(this.state, target, this.now())
       if (typeof way !== 'string') return this.#walk(way.to, way.name, way.face)
+      const hangs = stuffIn(target) === 'stick' ? this.making.tries.firewood.says() : '' // no place with sticks is left that he knows
       const other = this.grown.by('other', o => o.way(target, this.state, this.now()))
       if (other) return this.#walk(other.to, other.name, other.face)
       const spot = this.grown.by('lore', l => l.find(target, this.state, this.now())), to = spot && ([spot.x, spot.z] as Pt)
       if (to) return this.#walk(to, wasThere(stuffIn(target)!), to)
-      return (/^You do not know a place with/.test(way) && this.grown.by('lore', l => l.knows(target, this.state, this.now()))) || way
+      return (/^You do not know a place with/.test(way) && this.grown.by('lore', l => l.knows(target, this.state, this.now()))) || way + hangs
     }
     const surface = item?.on ? this.making.surface(item.on) : undefined
     const near = place && from(this.state, place, target)

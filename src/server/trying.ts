@@ -9,7 +9,7 @@ import { amountAt, grubsNear, inSeason, MATERIALS, sourcesNear, take as takeFrom
 import { isLandmark, namePlace, knownPlaces, knownSource, KNOWS, placeCalled } from '../shared/seen.ts'
 import { isTrap } from './belly.ts'
 import { called as calledSo } from '../shared/names.ts'
-import { BUILT, howFar, sideOf, whyNone } from './sights.ts'
+import { BUILT, howFar, sideOf, wayTo, whereItIs, whyNone } from './sights.ts'
 import { nearFire } from '../shared/body.ts'
 import { isLight, rainAt, sunAt, wetness, type Since, yearAt } from '../shared/seasons.ts'
 import { begun, between, called, coverSays, farOf, goodsOf, halfDone, LOOKS, stoodHere, stoodThere, wants } from './begun.ts'
@@ -182,7 +182,7 @@ export class Trying {
     })
     const dead = (tree: { x: number; z: number }) => Math.floor(this.branches(tree, ' dead') / 2)
     this.firewood = new Firewood({ body, left: dead })
-    this.#wood = new Woodwork({ body, have: () => this.have(), do: (act, hours, then) => this.#do(act, hours, then), fail: (act, says, hours) => this.#fail(act, says, {}, hours), gets: got => this.#gets(got), left: dead, tree: () => this.firewood.tree(REACH) ?? treeNear(this.#s.x, this.#s.z), took: tree => this.#cutAt(tree, ' dead', 2), none: () => this.#noDead() })
+    this.#wood = new Woodwork({ body, have: () => this.have(), do: (act, hours, then) => this.#do(act, hours, then), fail: (act, says, hours) => this.#fail(act, says, {}, hours), gets: got => this.#gets(got), left: dead, tree: () => this.firewood.tree(REACH) ?? treeNear(this.#s.x, this.#s.z), took: tree => this.#cutAt(tree, ' dead', 2), none: () => this.#noDead(), far: () => { const pine = wayTo(this.#s, 'pine', this.#now); return typeof pine === 'string' ? pine : `The pine is too far away to reach.${whereItIs(this.#s, pine.face, false, false)}` } })
     this.#fishing = new Fishing({ body, have: () => this.have(), skill, luck: salt => this.#luck(salt), worn: (k, much) => this.#worn(k, much), room: () => this.room, load: () => this.load, took: (id, n, what) => this.#took(id, n, what), gets: (got, verb) => this.#gets(got, verb) })
     this.#fires = new Fires({
       body, have: () => this.have(), heaps: () => this.heaps(), use: u => this.#use(u), batches: k => this.#batches(k), skill, luck: salt => this.#luck(salt), learn: (key, by, of) => this.#learn(key, by, of),

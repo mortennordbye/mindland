@@ -1,5 +1,5 @@
 /** He looked in vain for loose sticks while dead ones stuck out of each tree, and he did not know if his wood was enough for a night. Only with "home". */
-import { fire, heap, LAND, settle, shelter, TREES } from './home.ts'
+import { fire, heap, house, LAND, settle, shelter, thing, TREES } from './home.ts'
 import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -8,7 +8,7 @@ import { test, type TestContext } from 'node:test'
 import { live } from '../tools/grow-lives.ts'
 import { POLICIES } from '../tools/minds.ts'
 import { Acts } from '../src/server/acts.ts'
-import { deadWords } from '../src/server/firewood.ts'
+import { deadWords, whyOut } from '../src/server/firewood.ts'
 import { Memory } from '../src/server/memory.ts'
 import { MOST_LINES, presentOf, woodFor } from '../src/server/present.ts'
 import { World } from '../src/server/world.ts'
@@ -18,7 +18,7 @@ import { BANNED, growsIn, setGrow } from '../src/shared/grow.ts'
 import { canReach, treesNear } from '../src/shared/land.ts'
 import { knownSource } from '../src/shared/seen.ts'
 import { sourcesNear } from '../src/shared/nature.ts'
-import { rainAt } from '../src/shared/seasons.ts'
+import { rainAt, snowfall } from '../src/shared/seasons.ts'
 
 const BORN = Date.UTC(2027, 5, 1), ON = 'drive,matter,laws,ground,needs,pace,hangs,learns,lore,swift,trails,sprout,sense'
 const dry = (hour: number, hours: number) => { let t = BORN + 5 * DAY + until(hour, BORN); while (Array.from({ length: hours * 4 }, (_, i) => rainAt(t + (i * HOUR) / 4, { born: BORN })).some(r => r > 0.02)) t += DAY; return t }
@@ -44,7 +44,7 @@ test('his words for the dead branches', t => {
   t.after(() => setGrow([])); setGrow(growsIn(ON + ',home'))
   for (const o of ['dead branches', 'thin dead branches', 'sticks from the tree', 'dead wood from the pine', 'pine branches', 'low branches', 'the dead branch on the pine']) assert.equal(deadWords(o), 'dead', o)
   for (const o of ['branches', 'twigs', 'firewood', 'dry wood']) assert.equal(deadWords(o), 'wood', o)
-  for (const o of ['sticks', 'leaves from the tree', 'bark of the pine', 'fallen branches on the ground', 'pine needles', 'nuts from the tree', 'stones', 'a pole', 'living branches']) assert.equal(deadWords(o), undefined, o)
+  for (const o of ['sticks', 'sticks from under the tree', 'the stick from right beside the pine', 'leaves from the tree', 'bark of the pine', 'fallen branches on the ground', 'pine needles', 'nuts from the tree', 'stones', 'a pole', 'living branches']) assert.equal(deadWords(o), undefined, o)
   setGrow(growsIn(ON)); assert.equal(deadWords('dead branches'), undefined)
 })
 
@@ -109,23 +109,24 @@ function athome(t: TestContext, now: number, has: Have = {}, wet = 0, home = tru
   if (Object.keys(has).length) heap(o.w, has, wet)
   return o
 }
-const line = (w: World) => { const all = presentOf(w), l = all.filter(o => /for a fire|wood/.test(o)); assert(all.length <= MOST_LINES); assert(l.length <= 1, l.join('\n')); if (l[0]) fair(l[0]); return l[0] ?? '' }
+const line = (w: World) => { const all = presentOf(w), l = all.filter(o => /for a fire|wood|a fire eats|feeds a fire/i.test(o)); assert(all.length <= MOST_LINES); assert(l.length <= 1, l.join('\n')); if (l[0]) fair(l[0]); return l[0] ?? '' }
 
 for (const [has, says] of [
-  [{}, /^There is no wood for a fire here at home\.$/], [{ stick: 2 }, /^Here at home you have two sticks for a fire\. A fire eats that in a short time\.$/],
-  [{ stick: 4 }, /A fire eats that in less than an evening\.$/], [{ stick: 4, pole: 2 }, /It is enough for a fire in the evening, and not for a whole night\.$/], [{ log: 3 }, /It is enough for a fire through a whole night\.$/],
+  [{}, /^You have no sticks, poles or logs for a fire here at home\.$/], [{ stick: 2 }, /^Here at home you have two sticks\. A fire eats that in a short time\.$/],
+  [{ stick: 4 }, /A fire eats that in less than an evening\.$/], [{ stick: 4, pole: 2 }, /That feeds a fire in the evening, and not through a whole night\.$/], [{ log: 3 }, /That feeds a fire through a whole night\.$/],
 ] as [Have, RegExp][]) test(`his wood towards the evening: ${JSON.stringify(has)}`, t => { const { w } = athome(t, DUSK, has); assert.match(line(w), says) })
 
 test('wet wood is told as wet, and only where he sees it', t => {
-  const { w } = athome(t, DUSK, { stick: 5 }, 0.9); assert.match(line(w), /, and all of it is wet\. /)
-  heap(w, { pole: 1 }); assert.match(line(w), / A part of it is wet\. /)
+  const { w } = athome(t, DUSK, { stick: 5 }, 0.9); assert.match(line(w), /^Here at home you have five sticks\. All of it is wet, and a fire that burns eats wet wood too\. A fire eats that /)
+  heap(w, { pole: 1 }); assert.match(line(w), / A part of it is wet, and a fire that burns eats wet wood too\. /)
   w.state.x += 40; assert.match(line(w), /^At home you left /); assert.doesNotMatch(line(w), /wet/)
 })
 
 test('the same words wait, and new ones come when it changed', t => {
   const { w } = athome(t, DUSK, { stick: 5 })
   assert(line(w)); w.describe(true); assert(line(w)); w.told(); assert.equal(line(w), ''); w.describe(true); assert.equal(line(w), '')
-  w.state.heaps = []; assert.match(line(w), /^There is no wood/)
+  w.state.heaps = []; assert.equal(line(w), '', 'it changed just now'); t.mock.timers.tick(3 * HOUR); assert.match(line(w), /^You have no sticks/)
+  w.told(); t.mock.timers.tick(3 * HOUR); assert.equal(line(w), '')
 })
 
 test('no word of it at noon, before his first fire, without a home, in illness or in pain, but in the cold', t => {
@@ -148,12 +149,69 @@ for (const rain of [false, true]) test(`in the morning he hears why the fire wen
   s.events = [{ at: rain ? out - 5 * HOUR : lay, text: 'Fell asleep' }] as never; s.woke = w.now() - HOUR / 4; s.relieved = s.washed = w.now()
   s.fires = [{ id: 'f1', x: s.x + 3, z: s.z + 3, until: out, coal: 0 } as never]
   const l = presentOf(w).find(o => /went out/.test(o)) ?? ''
-  assert.match(l, rain ? /^The fire went out while you slept\. Rain fell into it\./ : /^The fire went out while you slept\. It had eaten all its wood\. There is no wood for a fire here at home\.$/); fair(l)
+  assert.match(l, rain ? /^The fire went out while you slept\. Rain fell into it\./ : /^The fire went out while you slept\. It had eaten all its wood\. You have no sticks, poles or logs for a fire here at home\.$/); fair(l)
   w.describe(true); assert(presentOf(w).some(o => /went out/.test(o))); w.told(); assert(!presentOf(w).some(o => /went out/.test(o)))
 })
 
 test('the dream gets one line of it at each hour', t => {
-  const { w } = athome(t, NOON, { log: 3 }); assert.match(woodFor(w)!, /three logs for a fire\. It is enough for a fire through a whole night\.$/); assert.equal(line(w), '')
+  const { w } = athome(t, NOON, { log: 3 }); assert.match(woodFor(w)!, /three logs\. That feeds a fire through a whole night\.$/); assert.equal(line(w), '')
+})
+
+test('what lies at home is told as he sees it', t => {
+  const { w } = athome(t, DUSK), s = w.state
+  heap(w, { board: 3 }); assert.match(line(w), /^You have no sticks, poles or logs for a fire here at home\.$/)
+  s.heaps = [{ id: 'w1', x: s.x + 1, z: s.z, has: { stick: { n: 5, old: 0, wet: 0 } } }]; assert.match(line(w), /^Here at home you have five sticks\./, 'what the water laid there he sees too'); s.x += 40; assert.match(line(w), /^You have no .* at home\.$/, 'and from far away he cannot know it')
+})
+
+test('with no wood in one home he hears nothing from afar when some lies in the other', t => {
+  const { w } = athome(t, DUSK), s = w.state, h = shelter(w), other = { x: h.x + 60, z: h.z }
+  s.built = [...s.built.filter(b => b.site !== h.id), ...s.built.filter(b => b.site === h.id).map(b => ({ ...b, x: b.x + 60 }))]
+  s.x = h.x + 20; assert.match(line(w), /^You have no .* at home\.$/)
+  s.heaps = [{ id: 'h9', x: other.x, z: other.z, has: { log: { n: 3, old: 0, wet: 0 } } }]; assert.equal(line(w), '')
+})
+
+test('beside a low fire away from home he still hears what it can eat', t => {
+  const { w } = athome(t, DUSK, { log: 2 }), s = w.state
+  s.x += 40; s.carry = { stick: { n: 2, old: 0, wet: 0 } }; fire(w, 0.5)
+  const all = presentOf(w); assert(all.some(l => /You have sticks that it can eat\./.test(l)), all.join('\n')); assert(all.some(l => /^At home you left two logs\./.test(l)))
+})
+
+test('with all eight lines full a work waits for his wood, and never his body or his food', t => {
+  const { w } = athome(t, DUSK, { stick: 1 }, 0.9), s = w.state, here = { x: s.x, z: s.z }
+  s.body = { ...s.body, food: 45 }; heap(w, { fish: 1 })
+  thing(w, 'table', { x: here.x + 4, z: here.z, turn: 0 }, {}, 0.5); thing(w, 'chair', { x: here.x - 4, z: here.z, turn: 0 }, {}, 0.5); thing(w, 'fish trap', { x: here.x + 25, z: here.z, turn: 0 }); s.heaps = [...s.heaps, { id: 'h8', x: here.x - 30, z: here.z, has: { fish: { n: 2, old: 0, wet: 0 } } }]
+  w.describe(true); const all = presentOf(w), l = line(w); assert.match(l, /^Here at home you have a stick\. It is wet, and /); w.told()
+  const then = presentOf(w); assert.equal(then.length, MOST_LINES, then.join('\n')); assert.equal(all.length, MOST_LINES)
+  const gone = then.filter(o => !all.includes(o)); assert(gone.length === 1 && /chair|table|lies? /.test(gone[0]!), gone.join('\n')); assert(all.some(o => /hungry/.test(o)))
+})
+
+test('in the rain it is said that no rain may fall into the fire', t => {
+  let at = DUSK; for (let i = 0; rainAt(at, { born: BORN }) < 0.2; i++) { assert(i < 9999); at = DUSK + Math.floor(i / 4) * DAY + ((i % 4) * HOUR) / 2 }
+  const { w } = athome(t, at, { log: 3 }); assert.match(line(w), /When no rain falls into it, that feeds a fire through a whole night\.$/)
+})
+
+test('snow is not told as rain, and rain in the middle of the night is told too', t => {
+  const { w } = athome(t, MORNING), s = w.state, reason = (out: number, lay = out - 4 * HOUR) => { s.events = [{ at: lay, text: 'Fell asleep' }] as never; s.woke = out + HOUR / 4; s.fires = [{ id: 'f1', x: s.x + 3, z: s.z + 3, until: out, coal: 0 } as never]; return whyOut(s, s.woke)! }
+  let snow = BORN + 38 * DAY; for (let i = 0; i < 9999 && (snowfall(snow, s) < 0.4 || snowfall(snow - HOUR / 4, s) < 0.4); i++) snow += HOUR / 4
+  assert.match(reason(snow), /while you slept\. Snow fell into it\.$/)
+  const rain = (at: number) => rainAt(at, s)
+  let end = BORN; for (let i = 0; i < 9999 && !(rain(end - HOUR) > 0.3 && rain(end) === 0); i++) end += HOUR / 4
+  assert.match(reason(end), /Rain fell into it for a time, and then it had eaten all its wood\.$/)
+})
+
+test('no wall lets him see a tree', t => {
+  const { w } = world(t), s = w.state, h = house(w); s.x = h.x; s.z = h.z
+  assert.doesNotMatch(w.making.tries.gather('sticks'), /dead branches/); assert.equal(w.lookAt('dead branches').startsWith('You see no dead branches'), true)
+})
+
+test('a pine some steps away is told as one', t => {
+  const { w } = world(t); const p = PINE; let a = 0
+  do { w.state.x = p.x + Math.cos(a) * 5; w.state.z = p.z + Math.sin(a) * 5; a += 0.2 } while (a < 6.4 && treesNear(w.state.x, w.state.z, 4).some(o => Math.hypot(o.x - w.state.x, o.z - w.state.z) < o.trunk + 1.6))
+  const says = w.making.tries.attempt({ action: 'hit', things: ['pine'] }); assert.match(says, /^The pine is too far away to reach\. It is (a few steps away|not far), /); fair(says)
+})
+
+test('with no place left that he knows, "walk to sticks" tells what hangs beside him', t => {
+  const { w } = world(t); assert.match(w.walkTo('sticks'), /^You do not know a place with sticks\..* Thin dead branches stick out low on the pine beside you\.$/)
 })
 
 test('in a made-up life of some days each fact is there, and it is seldom', async () => {
@@ -161,10 +219,10 @@ test('in a made-up life of some days each fact is there, and it is seldom', asyn
   try {
     await live({ dir: join(dir, 'l'), policy: POLICIES.keeper(), days: 2, seed: 420, life: 1, grow: growsIn('drive,matter,laws,ground,shapes,walls,needs,pace,hangs,learns,lore,swift,trails,sprout,sense,wise,home'), watch: () => p => {
       if (p.output_config?.format) return
-      const last = p.messages.at(-1)!.content, text = typeof last === 'string' ? last : last.map(b => (b.type === 'text' ? b.text : '')).join('\n'), wood = text.split('\n').filter(l => /(at home you (have|left) .* for a fire|no wood for a fire)/i.test(l))
+      const last = p.messages.at(-1)!.content, text = typeof last === 'string' ? last : last.map(b => (b.type === 'text' ? b.text : '')).join('\n'), wood = text.split('\n').filter(l => /(a fire eats that|that feeds a fire|for a fire (here )?at home)/i.test(l))
       n.thoughts++; n.dead += +/^Thin dead branches/m.test(text); n.wood += +(wood.length > 0); n.both += +(wood.length > 1)
       for (const l of wood) fair(l)
     } })
   } finally { rmSync(dir, { recursive: true, force: true }) }
-  assert(n.thoughts > 100); assert(n.dead > 0 && n.dead < n.thoughts / 25, JSON.stringify(n)); assert(n.wood > 0 && n.wood < n.thoughts / 8, JSON.stringify(n)); assert.equal(n.both, 0)
+  assert(n.thoughts > 100); assert(n.dead > 0 && n.dead < n.thoughts / 25, JSON.stringify(n)); assert(n.wood > 0 && n.wood < n.thoughts / 15, JSON.stringify(n)); assert.equal(n.both, 0)
 })
