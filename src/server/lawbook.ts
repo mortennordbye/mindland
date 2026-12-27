@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { CANON_LAWS } from '../shared/canon.ts'
+import { COPPER_LAWS } from '../shared/copper.ts'
+import { grows } from '../shared/grow.ts'
 import { apply, covers, find, keyOf, kindFrom, lawful, plenty, real, type Law, type Question } from '../shared/laws.ts'
 import type { Kind, Matter } from '../shared/matter.ts'
 import { load, save, saveLater } from './keep.ts'
@@ -29,7 +31,7 @@ export class LawBook {
     this.#matter = matter
     this.#refused = new Set(this.#f.refused)
     this.#kindOf = is => matter.byIs(is)
-    this.#list(CANON_LAWS.map(l => { const c = this.#f.canon?.[l.id]; return { ...l, used: c?.used ?? 0, on: l.on && !c?.off } }))
+    this.#list([...CANON_LAWS, ...(grows('stone') ? COPPER_LAWS : [])].map(l => { const c = this.#f.canon?.[l.id]; return { ...l, used: c?.used ?? 0, on: l.on && !c?.off } }))
   }
   /** A new list for each new law: find() keeps the old one in order. */
   #list(canon: readonly Law[] = this.#all.filter(l => l.source === 'canon')) { this.#all = [...canon, ...this.#f.laws] }
