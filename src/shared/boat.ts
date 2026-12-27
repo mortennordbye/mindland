@@ -175,7 +175,8 @@ export const GOES = /^(paddle|row|sail|pole|punt|steer|cross|ferry|embark|board|
 /** Over the water, as the end of a way. */
 export const OVER_WATER = /\b((across|over) (the |this |to )?(\w+ )?(lake|water|pond|pool|other|far)|(other|far|opposite|another) (side|shore|bank)|(out )?(on|onto|to) the (open |deep )?(lake|water)|out (on|to|into) |middle of the (lake|water|pond|pool)|island|deep water|along the (shore|bank|lake))/
 /** Is this a place on the water or behind it, and nothing else? The other side of a hill or of a stream is a place on the land. */
-export const overWater = (t: string): boolean => OVER_WATER.test(t) && !t.replace(/\b(the|an?|this|that|my|go|to|on|onto|in|into|over|across|out|of|from|with|by|and|other|far|opposite|another|side|shore|bank|lake|water|pond|pool|open|deep|middle|raft|boat|canoe|island|along|small|little|piece of land)\b/g, '').trim()
+const ONLY_WATER = /^\s*(?:(?:the|an?|this|that|my|go|to|on|onto|in|into|over|across|out|of|from|with|by|and|other|far|opposite|another|side|shore|bank|lake|water|pond|pool|open|deep|middle|raft|boat|canoe|island|along|small|little|piece of land)\b\s*)*$/
+export const overWater = (t: string): boolean => OVER_WATER.test(t) && ONLY_WATER.test(t)
 export const FISHING = /\b(fish\w*|catch\w*|angl\w*)\b/
 export const HOLLOW = /\b(hollow\w*|dig(ging)? (it |the log )?out|dug ?out|canoe|scoop\w*|boat)\b/
 export const PADDLES = /\b(paddles?|oars?)\b/

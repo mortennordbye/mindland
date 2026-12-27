@@ -141,7 +141,7 @@ export class Boat implements Part {
       } else if (c && !c.up && !this.hands?.have().log && (/\b(rid(e|ing)|sit|stand|step|climb|get on|cross|rest|lie)\b/.test(to) || (word === 'press' && BEARS.test(to)))) return this.#tooFew('stand')
     }
     const goes_ = GOES.test(word) && (craft || OVER_WATER.test(all) || (!things.length && !rest) || WET_WORD.test(all) || (word !== 'cross' && this.near(6, goes) !== undefined))
-    if (!goes_ && !(craft && (OVER_WATER.test(to.replace(/\b(on|onto|into|to) the (water|lake)\b/g, '')) || (fishes && /\b(from|on|in|out)\b/.test(to)) || /^(ride|stand|sit|climb|step|go|jump|get|lie|swim)$/.test(word)))) return
+    if (!goes_ && !(craft && (OVER_WATER.test(to.split(/\b(?:on|onto|into|to) the (?:water|lake)\b/).join('')) || (fishes && /\b(from|on|in|out)\b/.test(to)) || /^(ride|stand|sit|climb|step|go|jump|get|lie|swim)$/.test(word)))) return
     const c = this.near(90, goes)
     if (!c) return this.#tooFew(word)
     if (word === 'pole' && !craft && !WET_WORD.test(all) && !OVER_WATER.test(all)) return
