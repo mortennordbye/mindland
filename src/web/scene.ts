@@ -4,6 +4,7 @@ import { ground } from '../shared/land.ts'
 import { frost, mist, moonAt, moonLight, moonPhase, rainAt, rainbow, snowfall, sunAt, wind, yearAt } from '../shared/seasons.ts'
 import { isFruit } from '../shared/finds.ts'
 import { design, standing } from '../shared/made.ts'
+import { doneNow } from './made.ts'
 import { beingAt, BODY, KINDS, type BeingShown, type Kind } from '../shared/pets.ts'
 import { type State, type View } from '../shared/state.ts'
 import { air, NO_MIRROR, UNDER, underAir, type Quality } from './air.ts'
@@ -300,7 +301,7 @@ export class Scene {
     if (n?.sprout) this.#sprout ??= this.#add(new Sprout(this.#garden.made.materials))
     if (n?.stone) this.#broken ??= this.#add(new Broken(this.#garden.rocks, this.#garden.made.materials))
     if (n?.farm) this.#field ??= this.#add(new Field())
-    this.#field?.update(n?.farm, s.built, camera, this.#phone, all)
+    this.#field?.update(n?.farm, s.built, camera, this.#phone, all, this.ground.changed, b => doneNow(b, s.activity, now))
     this.#broken?.update(n?.stone, camera, this.#phone)
     this.#trails?.update(n?.trails, camera, this.#phone); this.#sprout?.update(n?.sprout, camera, this.#phone, n?.trails); this.#other?.update(n?.other, s, now, camera, this.#phone)
   }

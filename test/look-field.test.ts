@@ -4,11 +4,12 @@ import { test } from 'node:test'
 import * as THREE from 'three'
 import { FIELD, type BedShown, type FarmShown, type RowShown, type Stage } from '../src/shared/farm.ts'
 import { nameStuff } from '../src/shared/craft.ts'
+import { putOver } from '../src/shared/land.ts'
 import { outOf, type Built } from '../src/shared/made.ts'
 import './home.ts'
 
 THREE.ImageBitmapLoader.prototype.loadAsync = () => new Promise(() => {})
-const { Field } = await import('../src/web/field.ts'), { harvestOf, harvest } = await import('../src/web/harvest.ts'), { plant } = await import('../src/web/crops.ts'), { Parts } = await import('../src/web/parts.ts'), { FARM_KINDS } = await import('../src/server/farm-stuff.ts')
+const { Field } = await import('../src/web/field.ts'), { farmed, harvestOf, harvest } = await import('../src/web/harvest.ts'), { heap } = await import('../src/web/goods.ts'), { filled } = await import('../src/web/keeps.ts'), { image, whole } = await import('../src/web/air.ts'), { plant } = await import('../src/web/crops.ts'), { Parts } = await import('../src/web/parts.ts'), { FARM_KINDS } = await import('../src/server/farm-stuff.ts')
 const thing = (id: string, what: string, x: number, z: number, turn = 0) => ({ id, what, name: what, x, z, turn, craft: 0.7, at: 0, wear: 0, work: 2, left: 0, mix: {} }) as unknown as Built
 const row = (crop: RowShown['crop'], stage: Stage, more: object = {}): RowShown => ({ crop, stage, part: 0.5, dry: 0, eaten: 0, ...more })
 const beds = Array.from({ length: 10 }, (_, i) => thing(`b${i}`, 'garden bed', (i % 5 - 2) * 1.8, Math.floor(i / 5) * 1.4))
@@ -58,6 +59,7 @@ test('a piece of fence that swung open has the wood of a gate, and one that is s
 })
 test('what the field gives has its own look, also cooked, by the words that the world gives it', () => {
   const plain = new Set(['carrot seeds', 'cabbage seeds', 'onion seeds', 'grain', 'flour', 'dung', 'ash'])
+  farmed.on = true
   Object.entries(FARM_KINDS).forEach(([is, k], i) => {
     nameStuff(`~${900 + i}`, k); const h = harvestOf(`~${900 + i}`)
     assert.equal(!!h, !plain.has(is), is); if (!h) return
@@ -65,4 +67,44 @@ test('what the field gives has its own look, also cooked, by the words that the 
     const o = new Parts(1); o.begin({ id: 'h1', craft: 1 }, new THREE.Matrix4()); assert.ok(harvest(o, `~${900 + i}`, 0)); const g = o.all().get('crop')!; assert.ok(g.attributes.position!.count > 60 && g.attributes.aTile, is)
   })
   assert.equal(harvestOf('stone'), undefined)
+  farmed.on = false
+})
+test('ten beds full of the heaviest plant, with all weeds and a ring of fence, keep the limit also from near', () => {
+  for (const [phone, most] of [[false, 250_000], [true, 80_000]] as const) for (const crop of FIELD) for (const at of [[0, 2, -4], [0.9, 1.6, -1.2]] as const) {
+    const n = size(look(shown(() => [0, 1, 2].map(() => row(crop, 4)), { weeds: 1 }), [...beds, ...ring], phone, true, eye(...at))).all
+    assert.ok(n < most, `${crop}${phone ? ' on a phone' : ''}: ${n}`)
+  }
+})
+test('a camera that moves a little between two beds that are equally far does not make them again and again', () => {
+  const o = new Field(), f = shown(() => [row('cabbage', 4), null, null])
+  for (let i = 0; i < 60; i++) o.update(f, [...beds, ...ring], eye(), false, false)
+  const was = o.changed
+  for (let i = 0; i < 60; i++) o.update(f, [...beds, ...ring], eye(i % 2 ? 0.02 : -0.02, 2, i % 3 ? -4 : -4.01), false, false)
+  assert.equal(o.changed, was)
+})
+test('when he changes the ground, a fence and a bed go with it, and a fence grows while he works on it', () => {
+  const o = new Field(), f1 = thing('f1', 'fence', 3, 0), f: FarmShown = { beds: [{ bed: 'b0', rows: [null, null, null], dry: 0, weeds: 0, tired: 0 }], wild: [] }, high = () => (o.root.children as THREE.Mesh[]).map(m => { m.geometry.computeBoundingBox(); return m.geometry.boundingBox!.max.y }), up = (dug: number, work?: (b: Built) => number) => o.update(f, [beds[0]!, f1], eye(), false, true, dug, work)
+  up(0); const was = high()
+  const over = { high: () => 0.5, water: () => 0 }; putOver(over)
+  try { up(1); high().forEach((y, i) => assert.ok(Math.abs(y - was[i]! - 0.5) < 0.02, `${o.root.children[i]!.name}: ${was[i]} to ${y}`)) } finally { putOver(undefined, over) }
+  const wood = () => (o.root.children.find(m => m.name === 'field wood') as THREE.Mesh).geometry.index!.count
+  up(2); const all = wood(); up(2, () => 0.4); assert.ok(wood() < all)
+})
+test('the earth is drawn before the water, the rain and the smoke, and it makes no shadow that nobody uses', () => {
+  const earth = look(shown(() => [row('beans', 4), null, null]), beds).root.children.find(m => m.name === 'field earth') as THREE.Mesh
+  assert.ok(earth.renderOrder < -2 && earth.renderOrder > -3); assert.equal(earth.castShadow, false)
+})
+test('without "farm" a kind with such a name by chance, and loose stuff in a pot, look as before and load nothing', () => {
+  nameStuff('~980', { ...FARM_KINDS.dough }); nameStuff('~981', { ...FARM_KINDS.flour })
+  const kinds = (make: (o: InstanceType<typeof Parts>) => void) => { const o = new Parts(1); o.begin({ id: 'h1', craft: 1 }, new THREE.Matrix4()); make(o); const all = o.all(); return { crop: all.has('crop'), n: all.get('kind')?.attributes.position!.count ?? 0 } }
+  const goods = { '~980': { n: 2, old: 0, wet: 0 }, '~981': { n: 4, old: 0, wet: 0 } }, off = kinds(o => heap(o, goods)), pot = kinds(o => filled(o, { '~981': goods['~981'] }, 'pot', 0.5))
+  assert.ok(!off.crop && off.n > 0)
+  farmed.on = true
+  try { assert.ok(kinds(o => heap(o, goods)).crop); assert.notEqual(kinds(o => filled(o, { '~981': goods['~981'] }, 'pot', 0.5)).n, pot.n) } finally { farmed.on = false }
+})
+test('what he sees waits for the pictures of his first bed', async () => {
+  let draws = 0, came = false
+  const real = THREE.ImageBitmapLoader.prototype.loadAsync
+  THREE.ImageBitmapLoader.prototype.loadAsync = async () => { came = true; return {} as ImageBitmap }
+  try { const { loading } = await import('../src/web/air.ts'); loading.length = 0; await whole(() => { draws++; image('of this test') }); assert.ok(came); assert.equal(draws, 2); await whole(() => { draws++; image('of this test') }); assert.equal(draws, 3) } finally { THREE.ImageBitmapLoader.prototype.loadAsync = real }
 })

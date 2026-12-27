@@ -36,7 +36,7 @@ const earthSkin = () => (earth_ ??= material({ vertexColors: true, map: image('f
 
 type Made = { earth?: Part; leaf?: Part; wood?: Part }
 /** One bed: x and z are from its middle, y is the height in the land. */
-function bed(b: Built, shown: BedShown, level: Level, on: readonly [boolean, boolean]): Made { // on: another bed goes on from this end
+function bed(b: Built, shown: BedShown, level: Level, on: readonly [boolean, boolean], shade = false): Made { // on: another bed goes on from this end. shade: only what makes a shadow, and the earth makes none
   const { rr, rnd } = numbers(hash(b.id) + 5), s = hash(b.id) % 61, leaves = new Growing(), wood = new Wood(hash(b.id), level > 0), at = (u: number, v: number) => { const [x, z] = outOf(b, u, v); return [x - b.x, z - b.z] as const }, land = (u: number, v: number) => ground(...outOf(b, u, v))
   const bare = (k: number) => !shown.rows[k], edge = (u: number, v: number) => Math.min(HALF[0] - Math.abs(u), HALF[1] - Math.abs(v)) + 0.13 * (fbm(u * 2.6 + s, v * 2.6) - 0.5) + 0.06 * (noise(u * 11 + s, v * 11) - 0.5)
   const line = (k: number, u: number) => (k - 1) * APART + 0.018 * Math.sin(u * 4 + k * 2 + s) + 0.01 * Math.sin(u * 9 + k), over = (k: number, u: number, v: number) => (1 - smooth(Math.abs(v - line(k, u)) / (0.145 * (0.92 + 0.25 * noise(u * 5 + s, k * 7))), 0.3, 1.15)) * (1 - smooth(Math.abs(u), LONG - 0.02, LONG + 0.13))
@@ -76,6 +76,8 @@ function bed(b: Built, shown: BedShown, level: Level, on: readonly [boolean, boo
   })
   // ---- what he did not sow
   for (let i = 0, n = Math.round(shown.weeds * [54, 34, 14][level]!); i < n; i++) { const u = rr(-1, 1) * (HALF[0] - 0.12), v = (Math.floor(rnd() * 4) - 1.5) * APART + rr(-0.09, 0.09), [x, z] = at(u, v), l = rr(0.85, 1.15); leaves.add(weed(Math.floor(rnd() * 6), level), x, land(u, v) + high(u, v) - 0.004, z, rnd() * TAU, rr(0.6, 1.1) * mix(0.8, 1.35, shown.weeds) * (level === 2 ? 1.4 : 1), [l, l, l]) }
+  const plants: Made = { ...(leaves.i.length && { leaf: firm(leaves) }), ...(wood.of('bark').i.length && { wood: firm(wood.of('bark')) }) }
+  if (shade) return plants
   // ---- the earth
   const g = new Body(), nu = [54, 28, 14][level]!, nv = [44, 23, 11][level]!, damp: P3 = [0.62, 0.55, 0.49], pale: P3 = [1.52, 1.45, 1.34], poor: P3 = [1.25, 1.28, 1.3]
   g.sheet(nu, nv, (p, q) => {
@@ -88,7 +90,7 @@ function bed(b: Built, shown: BedShown, level: Level, on: readonly [boolean, boo
     const u = rr(-1, 1) * (HALF[0] - 0.08), v = rr(-1, 1) * (HALF[1] - 0.08), stone = rnd() < 0.1 + 0.2 * shown.tired, R = rr(0.006, 0.02) * (stone ? 0.8 : 1), [x, z] = at(u, v), m = V(x, land(u, v) + high(u, v) + R * 0.3, z), c: P3 = stone ? [2.2, 2.4, 2.7] : tint(blend(damp, pale, clamp(shown.dry + rr(0, 0.5), 0, 1)), rr(0.8, 1.15)), n = level ? 4 : 5
     g.sheet(n, 3, (p, q) => { const a = -p * TAU, e = (q - 0.5) * Math.PI, w = Math.cos(e), j = 0.75 + 0.5 * noise(Math.cos(a) * 2 + i * 3, Math.sin(a) * 2 + q * 4); return { p: V(Math.cos(a) * w * R * j, Math.sin(e) * R * 0.75 * j, Math.sin(a) * w * R * j).add(m), uv: [p * 0.06 + i * 0.13, q * 0.05 + i * 0.07], c, t: 1 } }, true)
   }
-  return { earth: firm(g), ...(leaves.i.length && { leaf: firm(leaves) }), ...(wood.of('bark').i.length && { wood: firm(wood.of('bark')) }) }
+  return { earth: firm(g), ...plants }
 }
 
 /** Pieces of a fence with the posts that they share. A piece that he swung open at its end hangs there like a gate. */
@@ -142,7 +144,11 @@ function wild(w: WildShown, level: Level): Made {
   return { leaf: firm(leaves) }
 }
 
-type Item = { id: string; x: number; z: number; small?: true; key: string; make: (level: Level) => Made }
+/** Thousands of triangles of one thing with its shadow, at each level, at the most. By them the limit of all is kept: LIMIT for a laptop and for a phone. ROWS: one row from a young plant on. EARTH: a bed without what grows in it. */
+type Cost = readonly [number, number, number]
+const LIMIT = [240, 77] as const, ROWS: Record<FieldCrop, Cost> = { carrots: [5.8, 1.8, 0.5], cabbage: [11.6, 2.7, 0.85], onions: [7.9, 2.5, 1.15], potatoes: [4.7, 1.6, 0.45], beans: [27.6, 6.8, 1.7], grain: [9.5, 3.4, 1.5] }, YOUNG: Cost = [2, 0.9, 0.35], EARTH: Cost = [6.9, 1.9, 0.35], PIECES: Cost = [5.5, 0.9, 0.85], OTHERS: Cost = [15, 4.1, 2.4]
+const costOf = (s: BedShown): Cost => [0, 1, 2].map(l => EARTH[l]! + s.rows.reduce((a, r) => a + (isField(r) && r.stage > 1 ? ROWS[r.crop] : YOUNG)[l]!, 0)) as unknown as Cost
+type Item = { id: string; x: number; z: number; small?: true; cost: Cost; key: string; make: (level: Level, shade?: boolean) => Made }
 /** shade: what makes its shadow, one step simpler than what one sees. */
 type Had = { x: number; z: number; key: string; level: Level; made: Made; shade: Made }
 export class Field {
@@ -150,26 +156,32 @@ export class Field {
   changed = 0
   #had = new Map<string, Had>()
   #mesh: Partial<Record<keyof Made, THREE.Mesh>> = {}
+  #lies = new Map<string, string>(); #dug = 0
+  /** How high the ground is there, for its key: when he digs, what stands there is made again. It is read again only when the ground is another one. */
+  #lie(b: { x: number; z: number; turn: number }, u: number, v: number): string { const k = `${b.x},${b.z},${b.turn},${u}`, had = this.#lies.get(k); if (had !== undefined) return had; const is = [[0, 0], [-u, -v], [u, -v], [-u, v], [u, v]].map(p => ground(...outOf(b, p[0]!, p[1]!)).toFixed(2)).join(); this.#lies.set(k, is); return is }
   /** The beds and fences that this draws. made.ts leaves them out. */
   static takes(shown: FarmShown | undefined, built: Built[]): Set<string> { const beds = new Set(shown?.beds.map(b => b.bed)); return new Set(shown ? built.filter(b => beds.has(b.id) || b.what === 'fence' || isMan(b)).map(b => b.id) : []) }
-  update(shown: FarmShown | undefined, built: Built[], camera: THREE.Camera, phone: boolean, all: boolean): void {
-    const c = camera.position, items: (Item & { far: number })[] = [], put = (o: Item) => { const far = Math.hypot(o.x - c.x, o.z - c.z); if (far < SEEN) items.push({ ...o, far }) }
+  /** dug: another number when he changed the ground. work: how much of a thing is done now. */
+  update(shown: FarmShown | undefined, built: Built[], camera: THREE.Camera, phone: boolean, all: boolean, dug = 0, work: (b: Built) => number = done): void {
+    if (dug !== this.#dug || this.#lies.size > 500) { this.#dug = dug; this.#lies.clear() }
+    const c = camera.position, items: (Item & { far: number })[] = [], put = (o: Item) => { const far = Math.hypot(o.x - c.x, o.z - c.z); if (far < SEEN) items.push({ ...o, far: far - 0.3 * (2 - (this.#had.get(o.id)?.level ?? 2)) }) } // what is fine already counts as a little nearer, so two things that are equally far do not change places all the time
     const laid = (shown?.beds ?? []).flatMap(s => { const b = built.find(b => b.id === s.bed); return b ? [{ b, s }] : [] })
-    for (const { b, s } of laid) { const on = [-1, 1].map(i => { const [x, z] = outOf(b, i * 1.76, 0); return laid.some(o => Math.hypot(o.b.x - x, o.b.z - z) < 0.35) }) as [boolean, boolean]; put({ id: b.id, x: b.x, z: b.z, key: `${b.turn.toFixed(2)} ${ground(b.x, b.z).toFixed(2)} ${JSON.stringify([on, s.rows, s.dry, s.weeds, s.tired])}`, make: l => bed(b, s, l, on) }) }
+    for (const { b, s } of laid) { const on = [-1, 1].map(i => { const [x, z] = outOf(b, i * 1.76, 0); return laid.some(o => Math.hypot(o.b.x - x, o.b.z - z) < 0.35) }) as [boolean, boolean]; put({ id: b.id, x: b.x, z: b.z, cost: costOf(s), key: `${b.turn.toFixed(2)} ${this.#lie(b, 1, 0.8)} ${JSON.stringify([on, s.rows, s.dry, s.weeds, s.tired])}`, make: (l, shade) => bed(b, s, l, on, shade) }) }
     const fences = shown ? built.filter(b => b.what === 'fence' && !b.held) : [], gates = new Set(shown?.gates ?? []), spot = (b: Built) => `${b.x.toFixed(2)},${b.z.toFixed(2)},${b.turn.toFixed(2)}`
-    for (const b of fences) { const work = Math.round(5 * done(b)) / 5, by = fences.filter(o => o !== b && Math.hypot(o.x - b.x, o.z - b.z) < 3.4); put({ id: b.id, x: b.x, z: b.z, small: true, key: `${work} ${[b, ...by].map(b => spot(b) + (gates.has(b.id) ? 'gate' : '')).join()}`, make: l => fence(b, fences, l, work, gates) }) }
-    for (const b of shown ? built : []) if (isMan(b) && !b.held) put({ id: b.id, x: b.x, z: b.z, small: true, key: spot(b), make: l => man(b, l) })
-    for (const w of shown?.wild ?? []) put({ id: `wild ${w.id}`, x: w.x, z: w.z, small: true, key: `${w.stage} ${w.much.toFixed(1)}`, make: l => wild(w, l) })
+    for (const b of fences) { const is = Math.round(5 * work(b)) / 5, by = fences.filter(o => o !== b && Math.hypot(o.x - b.x, o.z - b.z) < 3.4); put({ id: b.id, x: b.x, z: b.z, small: true, cost: PIECES, key: `${is} ${this.#lie(b, PIECE / 2, 0)} ${[b, ...by].map(b => spot(b) + (gates.has(b.id) ? 'gate' : '')).join()}`, make: l => fence(b, fences, l, is, gates) }) }
+    for (const b of shown ? built : []) if (isMan(b) && !b.held) put({ id: b.id, x: b.x, z: b.z, small: true, cost: OTHERS, key: `${spot(b)} ${this.#lie(b, 0.5, 0)} ${Object.keys(b.mix.body?.parts ?? {}).join()}`, make: l => man(b, l) })
+    for (const w of shown?.wild ?? []) put({ id: `wild ${w.id}`, x: w.x, z: w.z, small: true, cost: OTHERS, key: `${w.stage} ${w.much.toFixed(1)} ${this.#lie({ ...w, turn: 0 }, 0.4, 0.4)}`, make: l => wild(w, l) })
     items.sort((a, b) => a.far - b.far)
     const reach = phone ? [1.7, 9] : [7, 26], most = phone ? [1, 3] : [2, 12]
     let fresh = false, budget = all ? Infinity : 1
     const want = new Set(items.map(o => o.id))
     for (const id of this.#had.keys()) if (!want.has(id)) { this.#had.delete(id); fresh = true }
-    let beds = 0, others = 0
+    let beds = 0, others = 0, left = LIMIT[phone ? 1 : 0] - items.reduce((a, o) => a + o.cost[2], 0)
     items.forEach(o => {
-      const i = o.small ? others++ : beds++, had = this.#had.get(o.id), near = (l: 0 | 1) => i < (o.small ? (phone ? 2 : 3) : 1) * most[l]! && o.far < reach[l]! * (had && had.level <= l ? 1.2 : 1), level: Level = near(0) ? 0 : near(1) ? 1 : 2
+      const i = o.small ? others++ : beds++, had = this.#had.get(o.id), near = (l: 0 | 1) => i < (o.small ? (phone ? 2 : 3) : 1) * most[l]! && o.far < reach[l]! * (had && had.level <= l ? 1.2 : 1) && o.cost[l] - o.cost[2] <= left, level: Level = near(0) ? 0 : near(1) ? 1 : 2
+      left -= o.cost[level] - o.cost[2]
       if ((had?.key === o.key && had.level === level) || budget <= 0) return
-      budget--; fresh = true; const made = o.make(level); this.#had.set(o.id, { x: o.x, z: o.z, key: o.key, level, made, shade: level < 2 ? o.make((level + 1) as Level) : made })
+      budget--; fresh = true; const made = o.make(level); this.#had.set(o.id, { x: o.x, z: o.z, key: o.key, level, made, shade: level < 2 ? o.make((level + 1) as Level, true) : made })
     })
     if (fresh) { this.changed++; this.#join() }
   }
@@ -201,6 +213,7 @@ export class Field {
       if (was) { was.geometry = g; was.visible = true; continue }
       const mesh = (this.#mesh[k] = new THREE.Mesh(g, k === 'earth' ? earthSkin() : k === 'leaf' ? cropSkin() : timberSkin()))
       mesh.name = `field ${k}`; mesh.receiveShadow = true; mesh.castShadow = k !== 'earth'; mesh.layers.set(NO_MIRROR); this.root.add(mesh)
+      if (k === 'earth') mesh.renderOrder = -2.5 // over the trodden ground, and before all that is clear: the water, the rain, the smoke, the light of a lamp and the shade under an animal
       mesh.onBeforeShadow = (_r, _o, _c, _s, g) => { const [from, many] = g.userData.shade as [number, number]; g.setDrawRange(from, many) }; mesh.onAfterShadow = (_r, _o, _c, _s, g) => { g.setDrawRange(0, (g.userData.shade as [number, number])[0]) }
     }
   }
