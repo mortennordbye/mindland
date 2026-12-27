@@ -28,7 +28,7 @@ export function aboard(s: State, now: number): Doing | null {
     return body('brace', { lean: by ? 0.1 + 0.28 * push * (1 - lift) : 0.03, yaw: 0.35, crouch: by ? 0.02 + 0.05 * push * (1 - lift) : 0, look: -0.05 }, at(l + 0.12), at(l - 0.13), { long: { of: 'pole', from: to(foot), to: to(at(POLE)), thick: 0.022 } })
   }
   if (by === 'paddle') {
-    const E = 2.6, i = Math.floor(t / E), q = (t % E) / E, side = i % 4 < 2 ? 1 : -1, over = i % 2 && q > 0.8 ? soft(q, 0.8, 1) : 0, now_ = mix(side, -side, over), pull = soft(q, 0.12, 0.6), out = soft(q, 0.6, 0.72) * (1 - soft(q, 0.94, 1.06)), z0 = q > 0.6 ? mix(-0.12, 0.62, soft(q, 0.66, 0.98)) : mix(0.62, -0.12, pull)
+    const E = 2.6, i = Math.floor(t / E), q = (t % E) / E, both = !s.afloat?.wide, side = !both || i % 4 < 2 ? 1 : -1, over = both && i % 2 && q > 0.8 ? soft(q, 0.8, 1) : 0, now_ = mix(side, -side, over), pull = soft(q, 0.12, 0.6), out = soft(q, 0.6, 0.72) * (1 - soft(q, 0.94, 1.06)), z0 = q > 0.6 ? mix(-0.12, 0.62, soft(q, 0.66, 0.98)) : mix(0.62, -0.12, pull)
     const tip: V3 = [0.47 * now_, water - 0.24 + 0.34 * Math.max(out, 1 - soft(q, 0, 0.12)) + 0.2 * over, z0], high: V3 = [0.02 * now_, 0.62 + 0.06 * out, 0.34 + 0.06 * (z0 - 0.2)], l = Math.hypot(...high.map((v, i) => v - tip[i]!)), u = tip.map((v, i) => (high[i]! - v) / l) as V3, at = (k: number): V3 => tip.map((v, i) => v + u[i]! * k) as V3, top = at(PADDLE_LONG * 0.93), low = at(PADDLE_LONG * 0.55)
     return body('brace', { sit: true, lean: 0.24 + 0.22 * (1 - pull) * (1 - out), yaw: 0.3 * now_ * (0.5 - pull), look: -0.1 }, now_ > 0 ? low : top, now_ > 0 ? top : low, { long: { of: 'paddle', from: to(tip), to: to(at(PADDLE_LONG)), thick: 0.016 } })
   }

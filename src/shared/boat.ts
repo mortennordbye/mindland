@@ -29,6 +29,7 @@ export type Afloat = {
   on: string; shore: Pt; deck: number // deck: metres from the water to his feet
   land?: true // he stands on land from which he cannot walk back to that shore
   isle?: true // and it has water on all sides
+  wide?: true // a raft: he reaches the water only at the side where he sits
   drift?: Drift
   file?: { x: number; z: number; heading: number; activity: unknown; at: number } // only in the file: where he really is. at: the time of his body, so that a file that another program wrote on is known
 }
@@ -47,7 +48,7 @@ export const lift = (c: Pick<Craft, 'kind' | 'n' | 'soak'>): number => (c.kind =
 export const spare = (c: Pick<Craft, 'kind' | 'n' | 'soak'>, load: number): number => lift(c) - HIM - load
 /** Metres from the water to his feet. */
 /** How high his feet are between the shore and the wood, off metres from its middle: he goes through the shallow water, and up on the wood. Never on the ground of the lake under it. */
-export const steps = (bed: number, off: number): number => { const k = Math.min(1, Math.max(0, (1.15 - off) / 0.45)); return Math.max(bed, WATER - 0.28 + 0.35 * k * k * (3 - 2 * k)) }
+export const steps = (bed: number, off: number, top = WATER + 0.07): number => { const k = Math.min(1, Math.max(0, (1.15 - off) / 0.45)), low = WATER - 0.28; return k >= 1 ? top : Math.max(bed, low + (top - low) * k * k * (3 - 2 * k)) }
 export const deckOf = (c: Pick<Craft, 'kind' | 'n' | 'soak'>, load: number): number => (c.kind === 'boat' ? 0.03 : 0.04 + 0.08 * Math.min(1, Math.max(-1, spare(c, load) / lift(c))))
 /** It carries him, and it does not turn over under him. */
 export const isRaft = (c: Craft): boolean => c.kind === 'logs' && c.n >= CARRIES && c.tied >= c.n

@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { isFact } from '../src/server/said.ts'
 import { World } from '../src/server/world.ts'
+import { aboard, woodAt } from '../src/shared/aboard.ts'
 import { faults } from '../src/server/faults.ts'
 import { make } from '../src/server/making-tools.ts'
 import type { Pets } from '../src/server/pets.ts'
@@ -297,6 +298,11 @@ test('the cart that he pulls stays on the shore', t => {
   s.built = [...s.built, { id: 'b9', what: 'own', name: 'cart', x: s.x - 1, z: s.z - 1, turn: s.heading, craft: 0.7, at: w.now(), left: 0, wear: 0, work: 1, how: 'tie', haul: 'cart', mix: { body: { of: 'pole', n: 9, has: 9, need: 9, fit: 0.75, parts: { pole: 5, vine: 2 } } } } as (typeof s.built)[number]]
   const says = w.making.tries.attempt({ action: 'pull', things: ['cart'] } as never); assert.ok(w.grown.by('cart', c => c.pulls), String(says)); settle(t, w); assert.match(w.walkTo('the other shore'), /^You let go\. The cart stands beside you\. You push the raft/)
   assert.ok(!w.grown.by('cart', c => c.pulls)); settle(t, w); const b = w.state.built.find(b => b.id === 'b9')!; assert.ok(Math.hypot(b.x - SHORE[0], b.z - SHORE[1]) < 4 && Math.hypot(w.state.x - SHORE[0], w.state.z - SHORE[1]) > 20)
+})
+test('the paddle goes into the water beside the raft and never through its logs', t => {
+  const w = world(t), kind = w.grown.matters!.matter.add(PADDLE, w.now())!; raft(w); heap(w, { [kind.id]: 1 }); w.walkTo('the other shore'); for (let i = 0; i < 100 && !w.state.afloat; i++) t.mock.timers.tick(500)
+  assert.ok(w.state.afloat?.wide); const a = w.state.activity; assert.ok(a.kind === 'walk' && a.trip?.by === 'paddle')
+  for (let ms = 0; ms < 10_400; ms += 200) { const at = w.now() + ms, p = poseAt(w.state, at), d = aboard(w.state, at)!.holds.long!, wood = woodAt(w.state, 'logs', 5), side = (d.from[0] - p.x) * Math.cos(p.heading) - (d.from[2] - p.z) * Math.sin(p.heading); assert.ok(side > wood.side + (5 * 0.21) / 2, `${side}`) }
 })
 test('what he hears is true in ice, in fog and beside his logs', t => {
   const w = world(t); heap(w, { log: 2 }); const h = w.state.heaps.at(-1)!, wet = waterNear(SHORE[0], SHORE[1], 3)!, off = Math.hypot(wet[0] - SHORE[0], wet[1] - SHORE[1]) || 1

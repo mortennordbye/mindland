@@ -152,9 +152,9 @@ export class Raccoon {
   job: Doing | null = null // his work, while his paws are at it
   #job: Doing | null = null; #busy = 0 // the last work, and how much of its pose shows
   #tries = 4 // how often a paw looks for its place. From far away nobody sees it
-  #wood?: { x: number; y?: number; z: number } // the raft or the boat under him, or the one that he steps on or off. y: he stands on it
+  #wood?: { x: number; y?: number; z: number; on?: boolean } // the raft or the boat under him, or the one that he steps on or off. y: how high its top is. on: he stands on it
   /** What is under a point of him: the ground or a floor, and on the water the wood and not the ground of the lake. */
-  #under(s: State, x: number, z: number) { const w = this.#wood, bed = standing(s.built, x, z); return !w ? bed : w.y ?? onto(bed, Math.hypot(x - w.x, z - w.z)) }
+  #under(s: State, x: number, z: number) { const w = this.#wood, bed = standing(s.built, x, z); return !w ? bed : w.on ? w.y! : onto(bed, Math.hypot(x - w.x, z - w.z), w.y) }
   #slip = { x: 0, z: 0 }; #last?: { x: number; z: number } // he is seen so far from where the state has him, for a moment
   span = 0.1 // how far the thing that he carries goes to each side, in metres
   #balls: THREE.Group[] = []
@@ -371,7 +371,7 @@ export class Raccoon {
     }
     const slid = Math.hypot(slip.x, slip.z)
     const a = s.activity, wood = a.kind === 'walk' && a.trip && a.trip.by !== 'log' ? a.path.at(-1) : undefined
-    this.#wood = sea ? { x: where.x, y: where.y, z: where.z } : wood ? { x: wood[0], z: wood[1] } : slid && this.#wood ? { x: this.#wood.x, z: this.#wood.z } : undefined // off it he steps over its edge
+    this.#wood = sea ? { x: where.x, y: where.y, z: where.z, on: slid < 0.02 } : wood ? { x: wood[0], z: wood[1] } : slid && this.#wood ? { ...this.#wood, on: false } : undefined // off it he steps over its edge
     if (slid) { p.x += slip.x; p.z += slip.z; p.y = this.#under(s, p.x, p.z) }
     // Softly from the place of the world to the place where he fits, on his own feet, and back.
     const aside = this.#off, back = how === 'four' ? headBack(s.built, p, this.#heading ?? p.heading) : 0, goes = how === 'four' ? { x: -back * Math.sin(this.#heading ?? p.heading), z: -back * Math.cos(this.#heading ?? p.heading) } : fit ? { x: fit.x - s.x, z: fit.z - s.z } : { x: 0, z: 0 }, ox = goes.x - aside.x, oz = goes.z - aside.z, left = Math.hypot(ox, oz), go = dt > 0.5 ? left : Math.min(left, dt * Math.min(0.6, 0.05 + 4 * left))
@@ -610,6 +610,10 @@ export class Raccoon {
       if (r > 0.01 && !seat) { // his heels are on the ground in front of him, also where it goes down. Over a steep edge the legs hang down
         const steep = 0.6 * THREE.MathUtils.smoothstep(p.y - this.#under(s, sat.x, sat.z), 0.08, 0.4)
         sat.x = mix(sat.x, p.x, steep); sat.z = mix(sat.z, p.z, steep); sat.y += THREE.MathUtils.clamp(this.#under(s, sat.x, sat.z) - p.y, -0.4, 0.15)
+        if (this.#wood?.on && !s.afloat?.wide) { // a boat is narrow: his feet lie together in the middle of it
+          const e = Math.cos(this.#heading!), q = Math.sin(this.#heading!), u = (sat.x - p.x) * e - (sat.z - p.z) * q, less = (THREE.MathUtils.clamp(u, -0.075, 0.075) - u) * r
+          sat.x += less * e; sat.z -= less * q
+        }
       }
       const at = g.at.lerp(sat, r), turn = g.turn.slerp(foot.getWorldQuaternion(new THREE.Quaternion()), r)
       at.y += 0.05 * Math.sin(Math.PI * r)

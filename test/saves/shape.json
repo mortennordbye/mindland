@@ -53,7 +53,7 @@
   "src/shared/beasts.ts Nest": "{ x: number; z: number; y: number; tree: Pt; has: Item[]; seen?: true }",
   "src/shared/beasts.ts Then": "'away' | 'stand' | 'look' | 'peck' | 'eat' | 'dig' | 'sit' | 'sleep' | 'climb'",
   "src/shared/beasts.ts Walker": "(typeof WALKERS)[number]",
-  "src/shared/boat.ts Afloat": "{ on: string; shore: Pt; deck: number; land?: true; isle?: true; drift?: Drift; file?: { x: number; z: number; heading: number; activity: unknown; at: number }; }",
+  "src/shared/boat.ts Afloat": "{ on: string; shore: Pt; deck: number; land?: true; isle?: true; wide?: true; drift?: Drift; file?: { x: number; z: number; heading: number; activity: unknown; at: number }; }",
   "src/shared/boat.ts By": "'paws' | 'pole' | 'paddle' | 'log'",
   "src/shared/boat.ts Drift": "{ vx: number; vz: number; from: number; until: number }",
   "src/shared/boat.ts Trip": "{ on: string; by: By; goal: Pt; name: string; face?: Pt; sea?: Pt[]; land?: Pt; stays?: true; fish?: true }",

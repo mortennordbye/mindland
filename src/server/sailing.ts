@@ -201,7 +201,7 @@ export class Sailing {
     const rest = [first.at(-1)!, ...all.slice(i)], end = first.at(-1)!, load = this.#p.load(c, true), w = wind(now, s), a = windWay(now), d = pathLength(first), along = d > 0.1 ? ((end[0] - s.x) * Math.sin(a) + (end[1] - s.z) * Math.cos(a)) / (Math.hypot(end[0] - s.x, end[1] - s.z) || 1) : 0
     const v = Math.max(0.05, speed(c, trip.by, load, w, along) * (this.iced(now) ? 0.4 : 1) * (s.body.sick || stepOf(s) !== 'well' ? 0.7 : 1))
     if (trip.by === 'log') this.#p.wets(1, s.afloat!.deck === IN_WATER ? 0 : 12, s.afloat!.deck === IN_WATER ? 0 : 10) // he is in the water himself
-    s.afloat = { ...s.afloat!, deck: trip.by === 'log' ? IN_WATER : deckOf(c, load), drift: undefined }
+    s.afloat = { ...s.afloat!, deck: trip.by === 'log' ? IN_WATER : deckOf(c, load), ...(c.kind === 'logs' && c.n > 2 && { wide: true as const }), drift: undefined }
     if (s.afloat.drift === undefined) delete s.afloat.drift
     this.#b.start({ kind: 'walk', path: d > 0.01 ? first : [first[0]!, [first[0]![0] + 0.001, first[0]![1]]], start: now, to: trip.name, tempo: v / SPEED, trip: { ...trip, sea: rest } } as Walk)
   }
