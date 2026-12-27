@@ -32,6 +32,11 @@ export type Wish = {
   thing?: string // the name of the thing of his that it is about. It stays when the thing is gone, and then each day counts as missed
   came?: number // when it last came with its time. HabitKeeper.kept() says if he did it since then
   missed?: number // so many times in a row it came, and he did nothing for it
+  // Only with "turns", all in the time of his life:
+  front?: number // since when it stands in front. Not moved: that begins anew with each bunch that he gathers and with each night
+  stood?: number // when it last left the front
+  acts?: { since: number; times: number } // what he did for it since a step was last over. By the wish and not by the step: the night gives a step other words
+  holds?: number // it is about food and stands in front only as long as he is hungry: the number of the wish whose place it holds
 }
 /** "each morning", "every evening". day: he named no time. */
 export type Each = 'morning' | 'midday' | 'afternoon' | 'evening' | 'night' | 'day'
@@ -49,6 +54,7 @@ const LONG = 300, AGAIN = 6 * HOUR
 const ENDED = 60 // so many that are over stay in this file
 export const UNTOUCHED = 3 * DAY // after so long without anything done for it, a plan is no longer before him in each thought
 const FOUND = 3
+const STUCK = 2 * DAY, OFTEN = 6 // for so long, and so many acts for one wish, and no step of it is over. As in drives.ts
 export const SHORT = 110
 /** A short piece of a text: whole sentences when they fit, else whole words. */
 export function brief(text: string, most = SHORT): string {
@@ -57,6 +63,8 @@ export function brief(text: string, most = SHORT): string {
   const cut = t.slice(0, most + 1), end = Math.max(...['. ', '! ', '? '].map(e => cut.lastIndexOf(e)))
   return end > 20 ? cut.slice(0, end + 1) : `${cut.slice(0, cut.lastIndexOf(' ')).replace(/[\s,;:]+$/, '')} ...`
 }
+/** The same, and what is cut ends at a comma when there is one: "To have company, someone who stays near". */
+const clause = (text: string, most = 70): string => { const t = brief(text, most), at = t.endsWith(' ...') ? t.lastIndexOf(',') : -1; return at > 15 ? t.slice(0, at) : t }
 /** The end of a text: as many of its last whole sentences as fit, for what he found out comes last. When one is too long, the last one that is not. */
 export function ending(text: string, most = SHORT): string {
   const t = text.replace(/\s+/g, ' ').trim(), all = t.length <= most ? [t] : (t.match(/.+?(?:[.!?]+(?= |$)|$)/g) ?? []).map(s => s.trim()), last = all.findLastIndex(s => s.length <= most)
@@ -129,6 +137,9 @@ const lastOf = (each: Each, now: number) => now - ((hourOf(now) - EACH_AT[each] 
 export const nextOf = (each: Each, now: number, days = 1): number => lastOf(each, now) + days * DAY
 /** Is this plan or wish about the need? Then it stays before him when it hurts. The words of BODY. */
 export const aboutNeed = (text: string, key: NeedKey): boolean => [...BODY, ...MORE].some(([k, words]) => k === key && words.test(text))
+
+/** Is it about somebody who is near him? An animal brings it back. */
+export const aboutCompany = (text: string): boolean => /\b(company|friends?|animals?|hedgehog|fox|cat|dog|pets?|tame|someone|somebody|stays? near)\b/i.test(text)
 
 /** Why a step cannot be done now: "It is spring, and no nuts hang on the trees yet." It is no part of the saved plan, because it follows from the season. */
 const WAITS = new WeakMap<PlanStep, string>()
@@ -236,15 +247,53 @@ export class Wishes {
   }
   /** The one that he works on now, when it has a plan. */
   get working(): Wish | undefined { return this.open.find(w => w.works && w.plan?.length) }
-  /** He works on this one now, and on no other. */
-  #works(w: Wish) { for (const o of this.#f.wishes) if (o !== w) delete o.works; w.works = true }
+  /** The one that stands in front. With "turns" it can be one without a plan. */
+  get front(): Wish | undefined { return this.open.find(w => w.works) }
+  /** He works on this one now, and on no other. lived: only then its time in front begins, and only when it was not there already. */
+  #works(w: Wish, lived?: number) {
+    const was = this.front
+    for (const o of this.#f.wishes) if (o !== w) delete o.works
+    w.works = true
+    if (!grows('turns')) return
+    if (was !== w) { if (was && lived !== undefined) was.stood = lived; w.front = lived }
+    delete w.holds
+  }
+  /**
+   * Only with "turns": his wishes take turns. After about one of his days in front, or when nothing of it can be done, the open wish that waited longest takes the place. Nothing ends and nothing is lost.
+   * hungry: then the food comes in front at once, and when he has eaten the one before it comes back for the rest of its day. true: another one stands in front now.
+   */
+  takeTurns(lived: number, hungry: boolean): boolean {
+    if (!grows('turns')) return false
+    const f = this.front, food = (w: Wish) => aboutNeed(w.text, 'food'), stood = (w: Wish) => Math.min(lived, w.stood ?? w.at)
+    if (f && !((f.front ?? Infinity) <= lived)) { f.front = lived; this.#save() } // the first time, or the clock went back
+    const put = (w: Wish, since = lived, holds?: number) => { this.#works(w, lived); w.front = since; if (holds !== undefined) w.holds = holds; this.#save(); return true }
+    if (hungry) {
+      const eat = f && aboutNeed(nowOf(f), 'food') ? undefined : this.open.filter(food).sort((a, b) => Number(!!openStep(b)) - Number(!!openStep(a)) || stood(b) - stood(a))[0]
+      return !!eat && put(eat, lived, f?.id)
+    }
+    // One that he only does each morning has its hour. It leads when it has a plan.
+    const can = (w: Wish) => (w.plan?.length ? w.plan.some(s => !s.done && !s.gone && !WAITS.has(s)) : !w.each), all = this.open.filter(w => w !== f && can(w)).sort((a, b) => stood(a) - stood(b))
+    const back = f?.holds === undefined ? undefined : all.find(w => w.id === f.holds)
+    if (back) return put(back, lived - Math.min(DAY, Math.max(0, (back.stood ?? lived) - (back.front ?? lived))))
+    const over = !f || !can(f) || f.holds !== undefined
+    if (!over && lived - f.front! < DAY) return false
+    // After a plan that is over the food is not the first that comes. When there is nothing else, it stands in front every other day, or nothing would be left in his head but this.
+    const next = (over ? all.find(w => !food(w)) : undefined) ?? all.find(w => !food(w) || lived - stood(w) >= DAY)
+    if (next) return put(next)
+    if (f && food(f)) { delete f.works; delete f.holds; f.stood = lived; this.#save() }
+    return false
+  }
+  /** May the night put this one in front? By day he chooses himself. The night would choose the same one each time, so only one that is not about food, and that never stood there when another one does. */
+  mayLead(w: Wish): boolean { return !aboutNeed(w.text, 'food') && (!this.front || (w.stood === undefined && w.front === undefined)) }
+  /** Did he do something for it since it stands in front, or choose it? Else it is only what he wants. */
+  #his(w: Wish) { return !grows('turns') || w.front === undefined || (w.moved ?? -Infinity) >= w.front }
   /** A new plan takes the place of the old one. A step with the same words stays done. works: this is what he works on now. */
   plan(w: Wish, steps: readonly PlanStep[], works = true, lived?: number) {
     const had = w.plan ?? [], over = new Map(had.filter(s => s.gone || s.why).map(s => [plain(s.text), s])), was = had.map(s => plain(s.text)).join('|')
     const done = new Set(had.filter(s => s.done).map(s => plain(s.text))), plan = steps.map(s => ({ ...s, text: cut(s.text.trim(), STEP_LONG) })).filter(s => s.text).slice(0, MOST_STEPS)
     if (plan.length) w.plan = plan.map(s => { const o = over.get(plain(s.text)); return { text: s.text, ...(s.done || done.has(plain(s.text)) ? { done: true as const } : o?.gone && { gone: true as const }), ...(o?.why && { why: o.why }) } })
     else { delete w.plan; delete w.works }
-    if (works && w.plan) this.#works(w)
+    if (works && w.plan) this.#works(w, lived)
     if (lived !== undefined && w.plan?.map(s => plain(s.text)).join('|') !== was) w.moved = lived
     this.#save()
   }
@@ -254,31 +303,45 @@ export class Wishes {
     for (const s of now) { if (how?.gone) s.gone = true; else { s.done = true; delete s.gone } if (how?.why) s.why = short(how.why) }
     if (how?.why && now.length) w.learned = { at: how.lived, text: short(how.why) }
     if (how && now.length) w.moved = how.lived
-    if (w.plan) this.#works(w)
+    if (now.length) delete w.acts
+    if (w.plan && !(grows('turns') && this.front)) this.#works(w, how?.lived) // with "turns" a step that is over chooses nothing
     this.#save()
     return now
   }
-  workOn(w: Wish, lived?: number) { this.#works(w); if (lived !== undefined) w.moved = lived; this.#save() }
+  workOn(w: Wish, lived?: number) { this.#works(w, lived); if (lived !== undefined) w.moved = lived; this.#save() }
   /** He did something for it. found: what came of it that he did not know. */
   worked(w: Wish, lived: number, found?: string) {
     w.moved = lived
     if (found) { const t = short(found); w.learned = { at: lived, text: t }; w.found = [...(w.found ?? []).filter(f => f !== t), t].slice(-FOUND) }
     this.#save()
   }
+  /** Only with "turns": he did one more thing for it, whatever came of it. */
+  acted(w: Wish, lived: number) { w.acts = w.acts ? { ...w.acts, times: w.acts.times + 1 } : { since: lived, times: 1 }; this.#save() }
+  /** Only with "turns", for the night: how it went with this wish. from: since when the day goes, in the time of his life. */
+  went(w: Wish, lived: number, from: number): string {
+    const long = lived - (w.front ?? lived), over = !!w.plan?.length && !openStep(w)
+    return [
+      w.works ? (long < 0.75 * DAY ? 'It came first in your mind today.' : `It has come first in your mind ${long < 1.75 * DAY ? 'since yesterday' : long < 7 * DAY ? 'for some days' : 'for many days'}.`) : (w.stood ?? -Infinity) >= from ? 'For a part of this day it came first in your mind.' : !(w.each && !w.plan?.length) && 'It did not come first in your mind today.',
+      w.learned && w.learned.at >= from && !NO_SUBJECT.test(w.learned.text) && `This came of it today: ${stop(w.learned.text)}.`,
+      over ? (w.plan!.some(s => s.gone) ? 'No step of its plan is open, and you still want it.' : 'You called each step of its plan done, and you still want it.') : w.acts && w.acts.times >= OFTEN && lived - w.acts.since >= STUCK && 'For some days you have done something for it again and again, and no step of it was over.',
+    ].filter(Boolean).join(' ')
+  }
   /** Has nothing come of its plan for some days? A plan from before this was counted begins to count now. */
   untouched(w: Wish, lived: number): boolean {
     if (w.moved === undefined) { w.moved = lived; this.#save() }
-    return lived - w.moved >= UNTOUCHED
+    return lived - (grows('turns') ? Math.max(w.moved, w.front ?? 0) : w.moved) >= UNTOUCHED
   }
   /** The plan in few words, for each thought: what he wants, the step that is open, and the last thing that he learned on the way, as long as that is no older than one of his days. Nothing when no step is open: what is over does not hold him. fire: he has all that a fire begins with, so a later step about a fire comes to his mind too. */
   sayShort(w: Wish, lived: number, fire = false): string | undefined {
     const next = openStep(w), too = fire ? w.plan?.find(s => s !== next && !s.done && !s.gone && !WAITS.has(s) && /\bfires?\b/i.test(s.text) && !unwished(s.text).no) : undefined, waits = next && WAITS.get(next), learned = w.learned && lived - w.learned.at <= DAY && !(grows('sense') && NO_SUBJECT.test(w.learned.text)) ? w.learned.text : ''
-    return next && `You work on this: ${stop(brief(w.text, 70))}. ${waits ? `What is left of your plan waits. ${waits}` : `The step that is open: ${stop(next.text)}.${beside(next)}`}${too ? ` This step of your plan is open too: ${stop(too.text)}.` : ''}${learned ? ` On the way you found out: ${stop(learned)}.` : ''}`
+    const lead = this.#his(w) ? 'You work on this' : `You want this${this.open.length > 1 ? ' too' : ''}`
+    if (!next) return grows('turns') && !w.plan?.length ? `${lead}: ${stop(clause(w.text, SHORT))}.` : undefined
+    return `${lead}: ${stop(grows('turns') ? clause(w.text) : brief(w.text, 70))}. ${waits ? `What is left of your plan waits. ${waits}` : `The step that is open: ${stop(next.text)}.${beside(next)}`}${too ? ` This step of your plan is open too: ${stop(too.text)}.` : ''}${learned ? ` On the way you found out: ${stop(learned)}.` : ''}`
   }
   /** The plan as he reads it. What is done is done because he said so. */
   sayPlan(w: Wish): string {
     const plan = w.plan ?? [], next = openStep(w), found = w.found?.filter(f => !(grows('sense') && NO_SUBJECT.test(f)) && !plan.some(s => s.why && (f.startsWith(s.why.slice(0, 40)) || s.why.startsWith(f.slice(0, 40))))), over = (s: PlanStep) => (s.done || s.gone ? ` (${s.done ? 'done' : 'given up'}${s.why ? `: ${stop(s.why)}` : ''})` : WAITS.has(s) ? ` (waits: ${stop(WAITS.get(s)!)})` : s !== next && beside(s) ? ` (${stop(beside(s).trim())})` : '')
-    return `What you work on now is wish ${w.id}: ${w.text}\nYour plan for it:\n${plan.map((s, i) => `${i + 1}. ${s.text}${over(s)}`).join('\n')}${found?.length ? `\nWhat you found out on the way: ${found.map(f => `${stop(f)}.`).join(' ')}` : ''}\n${sayNext(w, plan.some(s => s.gone) ? 'No step of it is open.' : 'You called each step of it done.')}`
+    return `${this.#his(w) ? 'What you work on now is' : 'You want this too. It is'} wish ${w.id}: ${w.text}\nYour plan for it:\n${plan.map((s, i) => `${i + 1}. ${s.text}${over(s)}`).join('\n')}${found?.length ? `\nWhat you found out on the way: ${found.map(f => `${stop(f)}.`).join(' ')}` : ''}\n${sayNext(w, plan.some(s => s.gone) ? 'No step of it is open.' : 'You called each step of it done.')}`
   }
 
   /** The old wish that makes room for this one, or undefined. Only for what his body needs now, and never one that is itself about his body or that waits for its hour. */
@@ -361,8 +424,16 @@ export class Wishes {
     }
     if (found.length) this.#save()
   }
+  /** Only with "turns": not the one in front, for he has it before him already, and none with "each ...". One about company comes when an animal is near. */
+  #comes(now: number, animal: boolean, pause: number): Wish | undefined {
+    const all = this.open.filter(w => !w.works && (!eachIn(w) || (animal && aboutCompany(w.text)))).sort((a, b) => a.met - b.met), near = animal ? all.find(w => aboutCompany(w.text)) : undefined
+    return [near, all.some(w => now - w.met < pause) ? undefined : all[0]].find(w => w && now - w.met >= pause)
+  }
+  /** The same for a quiet moment, see will.ts. */
+  quiet(now: number, animal: boolean): Wish | undefined { return this.#comes(now, animal, 2 * HOUR) }
   /** Now and then one of them comes to him by itself: the one that has been away longest. */
-  passing(now: number): Wish | undefined {
+  passing(now: number, animal = false): Wish | undefined {
+    if (grows('turns')) return this.#comes(now, animal, AGAIN)
     const all = this.open.filter(w => !eachIn(w)) // one with "each ..." has its own time
     if (all.some(w => now - w.met < AGAIN)) return undefined
     return all.sort((a, b) => a.met - b.met)[0]

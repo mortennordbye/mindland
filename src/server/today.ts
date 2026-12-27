@@ -3,7 +3,11 @@
  * With it goes the step of his plan that he does much for and that stays open. Only facts, no advice and no numbers. It reads, and changes nothing.
  */
 import { dayNumber, HOUR } from '../shared/clock.ts'
-import { list } from '../shared/craft.ts'
+import { list, plainOf, stuff, STUFF } from '../shared/craft.ts'
+import type { DriveFile } from '../shared/drive.ts'
+import type { State } from '../shared/state.ts'
+import { isTrap } from './belly.ts'
+import { howFills } from './forage.ts'
 import type { Drives } from './drives.ts'
 import { sayable } from './sayable.ts'
 import { isDeed } from '../shared/speech.ts'
@@ -34,6 +38,34 @@ export function paws(events: readonly Paws[], last: (Paws & { sure?: boolean }) 
   if (!last.sure) return `${none} The last thing that you remember of them: they ${did(last.text)}.`
   return way && made ? `${none} The last thing that they made was ${made}, ${ago}.` : `${none} ${big(ago)} they ${did(last.text)}, and nothing since then.`
 }
+/** Only with "turns", for the night. What he met or did today for the first time, by the names under which drive.ts keeps it. Food is none of it: that has its own lines. */
+export function newToday(s: State, f: DriveFile, from: number): string {
+  const all = Object.entries(f.used).filter(([, h]) => h.n === 1 && h.at >= from).sort((a, b) => a[1].at - b[1].at).map(([k]) => k), out = [...new Set(all.flatMap(k => named(s, k) ?? []))].slice(-MOST_NEW)
+  return out.length ? `New to you today: ${list(out.map(sayable))}.` : !all.length && f.from !== undefined && f.from < from ? 'Nothing that you met today was new to you.' : ''
+}
+const MOST_NEW = 6, SEEN = /^(hedgehog|squirrel|fox|bat|butterfly|magpie|owl|duck|hare|deer|mist|rainbow)$/
+const names = (of: string) => of.split(',').filter(k => STUFF[k] && !stuff(k).food).map(plainOf)
+/** "try tie grass,stick" is "to tie long grass and sticks". undefined: it has no words that he would use, or it is about food. */
+export function named(s: State, key: string): string | undefined {
+  const [, act, of] = /^try (\S+) (.+)$/.exec(key) ?? []
+  if (act) { const all = names(of!); return all.length && all.length === of!.split(',').length ? `to ${act} ${list(all)}` : undefined }
+  const built = /^build (.+)$/.exec(key)?.[1], got = /^gather (.+)$/.exec(key)?.[1], place = /^-?\d+,-?\d+:(?!drank)(.+)$/.exec(key)?.[1], item = s.items.find(i => i.id === key)
+  if (built) return /trap|rack/.test(built) ? undefined : `to build ${/^[aeiou]/.test(built) ? 'an' : 'a'} ${built}`
+  if (got) return names(got)[0]
+  return place ? (/^\p{Lu}/u.test(place) ? place : `the ${place}`) : item ? (/^\p{Lu}/u.test(item.name) ? item.name : `the ${item.name}`) : SEEN.test(key) ? `the ${key}` : undefined
+}
+/** What he ate today and how that fills him, and what hangs or lies ready beside it. Only from what he ate himself and was well after. */
+export function filledToday(s: State, from: number): string {
+  const eaten = new Set(s.events.filter(e => e.at >= from && isDeed('Ate ', e.text)).map(e => e.text.slice(4))), ate = Object.keys(STUFF).filter(k => stuff(k).food && eaten.has(plainOf(k))), well = Object.keys(s.known).filter(k => k.startsWith('well ') && STUFF[k.slice(5)]).map(k => k.slice(5)), best = well.sort((a, b) => stuff(b).food! - stuff(a).food!)[0]
+  const out = [ate.length && `Today you ate ${list(ate.map(fire))}.`, howFills(s, [...ate, ...(best ? [best] : [])])]
+  if (best) for (const b of s.built) {
+    const has = s.heaps.filter(h => h.in === b.id).flatMap(h => Object.entries(h.has)).filter(([k, o]) => stuff(k).food && o.n > 0), sum = has.reduce((n, [k, o]) => n + stuff(k).food! * o.n, 0)
+    if (isTrap(b) || !sum || sum >= stuff(best).food! || has.some(([k]) => k === best)) continue
+    out.push(`All that ${/rack/.test(b.what) ? 'hangs' : 'lies'} at the ${b.name} fills you less than one ${best.startsWith('cooked ') ? `${stuff(best.slice(7)).one} from the fire` : stuff(best).one}.`)
+  }
+  return out.filter(Boolean).join(' ')
+}
+const fire = (k: string) => (k.startsWith('cooked ') ? `${plainOf(k.slice(7))} from the fire` : plainOf(k))
 /** The open step for which he did something again and again for some days. */
 export function stays(drives: Drives, w: Wish | undefined, lived: number): string {
   const step = openStep(w)?.text

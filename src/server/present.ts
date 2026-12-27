@@ -5,7 +5,7 @@
 import { stepOf } from '../shared/age.ts'
 import { isMat } from '../shared/apart.ts'
 import { isBed } from '../shared/clothes.ts'
-import { dayNumber, HOUR, timeWords } from '../shared/clock.ts'
+import { dayNumber, HOUR, partOfDay, timeWords } from '../shared/clock.ts'
 import { list, plainOf, spark, stuff, type FormName, type Have } from '../shared/craft.ts'
 import { grows, mayReachHim } from '../shared/grow.ts'
 import { distanceTo, exposure, homeAt, homesOf, inPot, partOf, placesOf, type Built, type Goods, type Heap, type Home } from '../shared/made.ts'
@@ -183,17 +183,27 @@ function outsideLine(w: World, home: Home | undefined, all: Kept[], hungry: bool
   return mat && { says: `${big(your(nameOf(called(mat), 'mat')))} lies outside ${at(mat)}.`, comes: true }
 }
 
+/** Not hungry: one line of his food at most, at his trap, at his home, or in the morning and in the evening, and not the same one again and again. */
+function fewWords(w: World, home: Home | undefined, all: Heap[], heard: Heard): string | undefined {
+  const s = w.state, now = w.now(), trap = trapLine(w, false), here = !!home && atHome(s, home), part = partOfDay(now), says = trap?.includes(' is beside you.') ? trap : here ? foodLine(w, home, all) : MORNING_AND_EVENING.test(part) ? trap ?? foodLine(w, home, all) : undefined
+  return says && heard.food?.text === says && now - heard.food.at < SAME_FOOD ? undefined : says
+}
+
 /** All that he knows of this moment, the most important first, MOST_LINES at most. The same moment gives the same words. */
 export const presentOf = (world: World): string[] => presentAt(world, true).lines
+/** Only with "turns": what he heard of his food last, and on which day of the mat that lies outside. Below real hunger the same line comes again only after some hours. */
+export type Heard = { food?: { text: string; at: number }; mat?: number }
+const SAME_FOOD = 3 * HOUR, MORNING_AND_EVENING = /^(morning|evening)$/
 /** The same for a thought. all: also what he heard a short time ago. left: the heap outside that a line is about. When that line has reached him, needs.ts keeps it. */
-export function presentAt(world: World, all_ = false): { lines: string[]; left?: string } {
+export function presentAt(world: World, all_ = false, heard?: Heard): { lines: string[]; left?: string; heard?: Heard } {
   const s = world.state
   if (!grows('sense') || s.died) return { lines: [] }
-  const steps = Object.fromEntries((world.grown.needs?.all ?? []).map(o => [o.key, o.step])) as Partial<Record<NeedKey, NeedStep>>, hungry = (steps.food ?? 0) > 0, pain = Math.max(0, ...Object.values(steps)), home = homeOf(s), all = stores(world)
-  const lies = outsideLine(world, home, all, hungry), outside = lies && (all_ || lies.comes) ? lies.says : undefined, foodSeen = hungry ? knowsFood(s, world.now(), { others: (id, at) => !!world.grown.by('learns', l => l.others(id, at)), worn: world.grown.by('trails', t => t.file)?.wear, tried: world.tried, told: outside }) : undefined, fills = hungry ? howFills(s, [...Object.keys(s.carry), ...all.flatMap(h => Object.keys(h.has))].filter(k => stuff(k)?.food)) : undefined
-  const food = [trapLine(world, hungry), [foodLine(world, home, all), fills].filter(Boolean).join(' ') || undefined, foodSeen], fire = fireLine(world, home, all, (steps.warm ?? 0) > 0), most = pain >= 4 ? 0 : pain === 3 || s.body.sick ? 1 : 2, [first, second] = works(world).slice(0, most)
+  const steps = Object.fromEntries((world.grown.needs?.all ?? []).map(o => [o.key, o.step])) as Partial<Record<NeedKey, NeedStep>>, turns = grows('turns'), hungry = (steps.food ?? 0) > (turns ? 1 : 0), pain = Math.max(0, ...Object.values(steps)), home = homeOf(s), all = stores(world)
+  const lies = outsideLine(world, home, all, hungry), few = turns && !hungry && !!heard, today = dayNumber(s.born, world.now()), mat = !!lies && !lies.id, outside = lies && (few && !mat ? false : mat && turns && heard ? heard.mat !== today : all_ || lies.comes) ? lies.says : undefined, foodSeen = hungry ? knowsFood(s, world.now(), { others: (id, at) => !!world.grown.by('learns', l => l.others(id, at)), worn: world.grown.by('trails', t => t.file)?.wear, tried: world.tried, told: outside }) : undefined, fills = hungry ? howFills(s, [...Object.keys(s.carry), ...all.flatMap(h => Object.keys(h.has))].filter(k => stuff(k)?.food)) : undefined
+  const food = few ? [fewWords(world, home, all, heard!)] : [trapLine(world, hungry), [foodLine(world, home, all), fills].filter(Boolean).join(' ') || undefined, foodSeen], fire = fireLine(world, home, all, (steps.warm ?? 0) > 0), most = pain >= 4 ? 0 : pain === 3 || s.body.sick ? 1 : 2, [first, second] = works(world).slice(0, most)
   const lines = (told: Work[]) => { const work = told.map(o => o.says); return [pawsLine(world), bodyLine(world, steps), placeLine(world, home, told), fire, ...((steps.food ?? 0) >= 2 ? [...food, ...work] : [...work, ...food]), outside].filter(t => t !== undefined) }
   // What does not fit is his work, and not the food at the end: then he is hungry.
   const out = ([[first, second], [first], []].map(o => lines(o.filter(w => !!w))).find(l => l.length <= MOST_LINES) ?? lines([])).slice(0, MOST_LINES)
-  return { lines: out.map(sayable), ...(lies?.id && outside && out.includes(outside) && { left: lies.id }) }
+  const told = turns && heard ? { ...heard, ...(few && food[0] && out.includes(food[0]) && { food: { text: food[0], at: world.now() } }), ...(mat && outside && out.includes(outside) && { mat: today }) } : undefined
+  return { lines: out.map(sayable), ...(lies?.id && outside && out.includes(outside) && { left: lies.id }), ...(told && { heard: told }) }
 }

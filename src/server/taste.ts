@@ -72,8 +72,8 @@ export class Tastes {
   /** The news has reached him, or it has not and comes again. */
   told() { if (this.#back) { this.#back = undefined; this.#save() } }
   undo() { this.#back?.(); this.#back = undefined }
-  /** For the night. */
-  words(): string { const say = (is: number) => this.clear().filter(t => t.told === is).slice(0, 8).map(t => t.name).join(', '), a = say(1), b = say(-1); return [a && `You like: ${a}.`, b && `You do not like: ${b}.`].filter(Boolean).join('\n') }
+  /** For the night. acts: also what he likes to do. With "turns" his drive says that better. */
+  words(acts = true): string { const say = (is: number) => this.clear().filter(t => t.told === is && (acts || !t.name.startsWith('to '))).slice(0, 8).map(t => t.name).join(', '), a = say(1), b = say(-1); return [a && `You like: ${a}.`, b && `You do not like: ${b}.`].filter(Boolean).join('\n') }
   #save() { save(this.#file, this.#f) }
 }
 

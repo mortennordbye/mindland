@@ -98,8 +98,8 @@ export class Inner {
     return (now - m.at > DAY / 3 && this.#now.some(n => m.with?.includes(n.key)) ? 0.4 : 0) + ((m.deep || m.piece) && now - m.at > HOUR && this.#world.state.body.fear >= 38 ? 0.4 : 0) + (m.place ? 0.12 * Math.abs(this.#memory.tastes.like(`place:${m.place}`, now)) : 0)
   }
 
-  /** What comes up without a reason, when nobody speaks to him. A taste that has become clear is a memory too. */
-  passing(place: string, told: Set<number>): string | undefined {
+  /** animal: one is near. What comes up without a reason, when nobody speaks to him. A taste that has become clear is a memory too. */
+  passing(place: string, told: Set<number>, animal = false): string | undefined {
     const now = this.#world.now(), { tastes, will } = this.#memory
     if (this.#world.state.body.fear >= 50) return undefined // with fear there is no room for small wishes and for being bored
     const { ties, needs: body } = this.#world.grown, s = this.#world.state
@@ -109,7 +109,7 @@ export class Inner {
       const t = tastes.news(now), f = feelingOf(this.#world.state, now)
       if (t) this.#then.push(() => told.add(this.#memory.keep({ at: now, text: t, kind: 'happened', place, feeling: f.word, mood: Math.round(this.#world.state.mood.level), strength: 0.5, held: true }).id))
       return t
-    }, usual)
+    }, usual, animal)
   }
 
   /** After his acts: what he was with, and how it felt. done: false when an act did not work. */

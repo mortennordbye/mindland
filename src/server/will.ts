@@ -138,14 +138,14 @@ export class Will {
   undo() { this.#back?.(); this.#back = undefined; this.#then = [] }
 
   /** At most one thing that comes up by itself. "told" gets the memories that came. On the disk nothing changes before told(). */
-  passing(s: State, memory: Memory, place: string, now: number, told: Set<number>, tastes: () => string | undefined, usual?: () => string | undefined): string | undefined {
+  passing(s: State, memory: Memory, place: string, now: number, told: Set<number>, tastes: () => string | undefined, usual?: () => string | undefined, animal = false): string | undefined {
     const was = structuredClone(this.#f); this.#back = () => { this.#f = was }; this.#then = []
     const f = this.#f, fun = funAt(s, now)
     if (fun >= LOW + 15) f.times = 0
     if (fun < LOW && now - f.dull > DULL && !grows('drive')) { f.dull = now; return this.#bored(s, place, now) }
-    if (now - f.quiet < QUIET || !this.#calm) return undefined
+    if (now - f.quiet < QUIET || !(this.#calm || grows('turns'))) return undefined // with "turns" also after he did something, or nothing comes to him on a day of work
     const ways: Record<string, () => string | undefined> = {
-      new: () => this.#never(s, memory, now), edge: () => this.#edge(s, now), empty: () => this.#empty(memory, now), begun: () => this.#open(s, now), ...(!grows('sense') && { old: () => this.#old(s, memory, now, told) }), wish: () => { const w = [...memory.wishes.open].sort((a, b) => a.met - b.met)[0]; if (!w || now - w.met < 2 * HOUR) return undefined; this.#then.push(() => memory.wishes.came([w], now)); return `A wish of yours comes to your mind: ${memory.wishes.say(w, s.born)}` }, taste: tastes, ...(usual && { usual }),
+      new: () => this.#never(s, memory, now), edge: () => this.#edge(s, now), empty: () => this.#empty(memory, now), begun: () => this.#open(s, now), ...(!grows('sense') && { old: () => this.#old(s, memory, now, told) }), wish: () => { const w = grows('turns') ? memory.wishes.quiet(now, animal) : [...memory.wishes.open].sort((a, b) => a.met - b.met)[0]; if (!w || now - w.met < 2 * HOUR) return undefined; this.#then.push(() => memory.wishes.came([w], now)); return `A wish of yours comes to your mind: ${memory.wishes.say(w, s.born)}` }, taste: tastes, ...(usual && { usual }),
     }
     // By chance, but not the same kind twice. What he left open comes first a little more often.
     for (const k of Object.keys(ways).filter(k => k !== f.last).map(k => [Math.random() + (k === 'begun' || k === 'empty' || k === 'edge' ? 0.3 : k === 'usual' ? 1 : 0), k] as const).sort((a, b) => b[0] - a[0]).map(x => x[1])) {
