@@ -16,7 +16,7 @@ export const WATER = -0.55
 export const WADE = -0.72
 export const KINDS = ['old forest', 'pine slope', 'stone hill', 'berry slope', 'clay bank', 'wild meadow', 'garden'] as const
 export type Kind = (typeof KINDS)[number]
-export type Tree = { model: 'great' | 'olive' | 'far' | 'pine'; x: number; z: number; size: number; turn: number; trunk: number }
+export type Tree = { model: 'great' | 'olive' | 'far' | 'pine' | 'birch' | 'rowan' | 'dead'; x: number; z: number; size: number; turn: number; trunk: number }
 export type Rock = { x: number; z: number; size: number; turn: number; r: number }
 /** A cave: the ground in it and before it is flat. turn: where it opens. out: the direction to the front. */
 export type Cave = { x: number; z: number; y: number; out: [number, number] }
@@ -39,6 +39,7 @@ const OPEN: Record<Kind, Share> = {
 const FOOT: Record<Tree['model'], Share> = {
   far: [['leaves', 0.16], ['nuts', 0.18], ['mushrooms', 0.1], ['bark', 0.1], ['vine', 0.06]], olive: [['leaves', 0.12], ['fruit', 0.12], ['vine', 0.08], ['mushrooms', 0.06]],
   great: [['nuts', 0.4], ['fruit', 0.4], ['leaves', 0.2]], pine: [['resin', 0.07], ['mushrooms', 0.02], ['bark', 0.03]],
+  birch: [], rowan: [], dead: [], // these came later, see grove.ts: the number of the land makes none of them
 }
 /** At the water, in a square of 5 m that has a bank in it. */
 const BANK: Share = [['reed', 0.16], ['fish', 0.13], ['clay', 0.03]], CLAY_BANK: Share = [['clay', 0.4], ['reed', 0.3], ['fish', 0.2]]

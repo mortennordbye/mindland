@@ -30,18 +30,24 @@ export class Woods {
   /** Where these two are not the same. */
   other(than: Woods): { x: number; z: number }[] { const say = (f?: Felled) => (f ? `${f.up ?? 0}` : ''); return [...this.list, ...than.list].filter(f => say(this.at(f)) !== say(than.at(f))) }
 }
+/** Its size is its height in metres: the needle trees, and those that came later. */
+const plain = (t: Pick<Tree, 'model'>) => t.model === 'pine' || t.model === 'birch' || t.model === 'rowan' || t.model === 'dead'
 /** How tall a tree of this kind and size is, in metres. */
-export const tall = (t: Pick<Tree, 'model' | 'size'>): number => (t.model === 'pine' ? t.size : t.model === 'far' ? 23 * t.size : t.model === 'great' ? 5.2 * t.size : 5.2 * t.size)
+export const tall = (t: Pick<Tree, 'model' | 'size'>): number => (plain(t) ? t.size : t.model === 'far' ? 23 * t.size : t.model === 'great' ? 5.2 * t.size : 5.2 * t.size)
 
+/** A young tree of grove.ts: a thin trunk, and not high. Each trunk of the first land is thicker, also when it grows again. */
+export const isYoung = (t: Pick<Tree, 'model' | 'size' | 'trunk'>): boolean => t.trunk < 0.25 && t.model !== 'dead' && t.size < 4
 const THICK = 0.75 // of size: the high trees that are larger than this are too thick for a stone axe
 export const tooBig = (t: Pick<Tree, 'model' | 'size'>): boolean => t.model === 'great' || (t.model === 'far' && t.size > THICK)
 /** Hours of work with a good axe, for one who never did it. */
-export const hoursOf = (t: Pick<Tree, 'model' | 'size'>): number => (t.model === 'olive' ? 2 + 1.6 * t.size : t.model === 'far' ? 2 + 5 * t.size : 1.2 + 0.32 * t.size)
+export const hoursOf = (t: Pick<Tree, 'model' | 'size'>): number => (t.model === 'olive' ? 2 + 1.6 * t.size : t.model === 'far' ? 2 + 5 * t.size : (t.model === 'pine' ? 1.2 : 0.3) + 0.32 * t.size)
 
 /** How far its branches reach to each side at this height, in metres. When it lies, this is what it covers. */
 export function broad(t: Pick<Tree, 'model' | 'size' | 'trunk'>, high: number): number {
   const k = high / tall(t)
   if (t.model === 'pine') return k < 0.18 ? 0.3 : 0.3 + 0.29 * t.size * Math.max(0, 1 - k) ** 0.8
+  if (t.model === 'dead') return 0.8
+  if (plain(t)) return k < 0.15 ? 0.3 : 0.24 * t.size
   return k < 0.1 ? t.trunk : (t.model === 'far' ? 11.5 : 2.6) * t.size
 }
 

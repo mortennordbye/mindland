@@ -6,7 +6,7 @@ The raccoon model (`assets/raccoon.bin`) is made by Morten Victor Nordbye. It is
 
 The icon (`assets/icon.svg`) is made for this project and has the MIT licence, like the code. The pictures in `docs/pictures/` are taken from the running program. The raccoon in them has the same terms as the model.
 
-The leaves and needles of the oaks, spruces, pines and bushes (`assets/garden/twigs.webp`) are drawn for this project by `tools/build_twigs.py`, and the code makes the shapes of these plants (`src/web/species.ts`). They have the MIT licence, like the code.
+The leaves and needles of the oaks, spruces, pines, birches, rowans and bushes (`assets/garden/twigs.webp`) are drawn for this project by `tools/build_twigs.py`, and the code makes the shapes of these plants (`src/web/species.ts`). The bark of the birches (`assets/garden/bark_birch_d.webp` and `bark_birch_n.webp`) is made by `tools/build_birch.py`. They have the MIT licence, like the code.
 
 The other models and textures of the garden are made from scans of [Poly Haven](https://polyhaven.com), which are [CC0](https://polyhaven.com/license). They were made smaller for the web with `tools/build_garden.py` and `tools/build_plants.py`. They are in `assets/garden.bin` and `assets/garden/`.
 

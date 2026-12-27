@@ -3,7 +3,7 @@
     blender -b --python tools/build_twigs.py
 
 All forms are made here, there are no scans. No berries: he cannot take them from a bush that is only a picture.
-The cells, from the top left: spruce, spruce, pine, oak; oak, hazel, willow, juniper; blueberry, heather, bramble, wild rose. The last row is free.
+The cells, from the top left: spruce, spruce, pine, oak; oak, hazel, willow, juniper; blueberry, heather, bramble, wild rose; birch, birch, rowan, and the wild rose when it has no flowers.
 """
 
 import math, pathlib, random, subprocess, tempfile
@@ -300,16 +300,57 @@ for i in range(12):
             (0.075, 0.15, 0.04),
             roll=rr(-0.3, 0.3),
         )
-# rose
-m = bend(base(11), UPW - 0.1, 0.75, 0.3)
-line(m, 0.008, 0.004, (0.14, 0.13, 0.05))
-for i in range(12):
-    e = 1 if i % 2 else -1
-    p, d = along(m, 0.08 + 0.9 * i / 12)
-    a = ang(d) + e * rr(0.6, 1.0)
-    pinnate(p, V((math.cos(a), math.sin(a), 0)), rr(0.24, 0.34), (0.10, 0.19, 0.055), 3, 0.5)
-for x, y in ((-0.2, 0.55), (0.13, 0.72), (0.25, 0.42), (0.05, 0.35)):
-    flower(base(11) + V((x, y, 0.12)), 0.062, (0.72, 0.32, 0.42))
+
+
+def rose(ix, blooms):
+    m = bend(base(ix), UPW - 0.1, 0.75, 0.3)
+    line(m, 0.008, 0.004, (0.14, 0.13, 0.05))
+    for i in range(12):
+        e = 1 if i % 2 else -1
+        p, d = along(m, 0.08 + 0.9 * i / 12)
+        a = ang(d) + e * rr(0.6, 1.0)
+        pinnate(p, V((math.cos(a), math.sin(a), 0)), rr(0.24, 0.34), (0.10, 0.19, 0.055), 3, 0.5)
+    for x, y in ((-0.2, 0.55), (0.13, 0.72), (0.25, 0.42), (0.05, 0.35)) if blooms else ():
+        flower(base(ix) + V((x, y, 0.12)), 0.062, (0.72, 0.32, 0.42))
+
+
+def birch(ix, n):
+    """A spray of long thin twigs that hang from one point, with small leaves far apart: the light goes through between them."""
+    for i in range(n):
+        k = (i / (n - 1) - 0.5) * 2
+        b = bend(base(ix) + V((0.02 * k, 0, 0)), UPW - k * rr(0.55, 0.72), rr(0.7, 0.95) * (1 - 0.1 * abs(k)), k * rr(0.45, 0.75), 12)
+        line(b, 0.0042, 0.0015, (0.10, 0.055, 0.04))
+        m = rr(20, 24)
+        for j in range(int(m)):
+            t = 0.14 + 0.86 * (j + rr(-0.2, 0.2)) / m
+            p, d = along(b, min(0.995, max(0, t)))
+            a = ang(d) + (1 if j % 2 else -1) * rr(0.4, 1.0)
+            q = V((math.cos(a), math.sin(a), rr(-0.3, 0.3)))
+            stick(p, p + q * 0.026, 0.0016, 0.0012, (0.15, 0.2, 0.05))
+            l = rr(0.045, 0.066) * (1.1 - 0.2 * t)
+            leaf(p + q * 0.026, q, l, l * 0.37, BI, (0.13, 0.225, 0.045), curl=0.1)
+
+
+def rowan(ix):
+    """Long leaves of many small ones in two rows, that spread from the end of a twig."""
+    m = bend(base(ix), UPW, 0.5, 0.15)
+    line(m, 0.009, 0.004, (0.13, 0.10, 0.075))
+    for i in range(6):
+        e = 1 if i % 2 else -1
+        t = 0.25 + 0.75 * i / 6
+        p, d = along(m, min(0.99, t))
+        a = ang(d) + (e * rr(0.6, 1.0) if i < 5 else 0.05)
+        pinnate(p, V((math.cos(a), math.sin(a), 0)), rr(0.36, 0.42), (0.085, 0.17, 0.045), 7, 0.27)
+
+
+was = R.getstate()
+rose(11, True)
+# The last row is younger than the others. The numbers of the first rows stay as they are, so that no old cell changes.
+birch(12, 8)
+birch(13, 6)
+rowan(14)
+R.setstate(was)
+rose(15, False)
 
 
 me = bpy.data.meshes.new("a")
