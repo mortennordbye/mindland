@@ -1,6 +1,6 @@
 import { blocked, canReach, findPath, treesNear, waterNear, type Pt } from '../shared/land.ts'
 import { dayNumber, HOUR, hourOf } from '../shared/clock.ts'
-import { stuff, type Action, type FormName, type Have } from '../shared/craft.ts'
+import { stuff, wordOf, type Action, type FormName, type Have } from '../shared/craft.ts'
 import { design, homesOf, inPot, outOf, partOf, quality, roofed, siteFor, walkable, type Built, type Home } from '../shared/made.ts'
 import { awakeHours, LOW, needs, type Stroke, wideAwake } from '../shared/state.ts'
 import { grubsNear, sourcesNear } from '../shared/nature.ts'
@@ -16,8 +16,6 @@ export type For = 'body' | 'work' | 'free'
 /** One thing that he wants to be there, what it takes, and what he does with it. The first one of a list that he can find is used. */
 type Plan = { there: boolean; takes: [string[], number][]; act: Action; things: () => string[]; idea: string; where?: string; at?: Pt }
 
-/** The words for a kind. New matter has a key that is no word, and his paws only know words. */
-const said = (k: string) => (k.startsWith('~') ? stuff(k).many : k)
 /** Simple good sense, for a life without a mind: water, food, warmth, a roof, a fire, tools, a house, and stores for the winter. Nothing here is ever told to a mind. */
 export class Sense {
   #w: World
@@ -174,10 +172,10 @@ export class Sense {
     if (fire && raw && !this.#off('cook')) { if (!this.#to([fire.x, fire.z], 1.45)) return true; this.#leave('cook', 0.3); this.#t.attempt({ action: 'cook', things: [raw], on: 'fire' }); return this.#busy() }
     // What does not keep is eaten first.
     const mine = Object.keys(have).filter(good).sort((a, b) => (stuff(a).keeps ?? 1e4) - (stuff(b).keeps ?? 1e4))[0]
-    if (mine) { this.#w.eat(said(mine)); return this.#busy() }
+    if (mine) { this.#w.eat(wordOf(mine)); return this.#busy() }
     const grows = ['fruit', 'berries', 'nuts', 'roots', ...(level < 25 ? ['mushrooms'] : [])].flatMap(k => { const at = this.#source(k); return at ? [{ k, at, d: this.#far(at) + (k === 'roots' ? 8 : 0) }] : [] }).sort((a, b) => a.d - b.d)[0]
     const winter = yearAt(now, s).snow > 0.4 || !grows
-    if (winter && this.#base && Object.keys(all).some(good) && this.#to(this.#base, 1.2)) { const k = Object.keys(this.#t.have()).find(good); if (k) this.#w.eat(said(k)); return this.#busy() }
+    if (winter && this.#base && Object.keys(all).some(good) && this.#to(this.#base, 1.2)) { const k = Object.keys(this.#t.have()).find(good); if (k) this.#w.eat(wordOf(k)); return this.#busy() }
     if (winter && this.#base && Object.keys(all).some(good)) return true
     if (grows) { if (this.#to(grows.at, 0.9)) { this.#w.eat(grows.k); return this.#busy() } return true }
     // Wet ground and old wood: he opens it once at each spot in a day.
@@ -323,7 +321,7 @@ export class Sense {
     if (!h && !mine.length) { this.#old = undefined; return false }
     const k = h && Object.keys(h.has)[0]!
     if (mine.length && (!k || t.room - t.load < stuff(k).kg)) { if (this.#to(this.#base!, 0.5)) t.layDown() ; return true }
-    if (h && this.#to([h.x, h.z], 0.9)) { t.gather(k && said(k)); if (!this.#busy()) this.#old = undefined }
+    if (h && this.#to([h.x, h.z], 0.9)) { t.gather(k && wordOf(k)); if (!this.#busy()) this.#old = undefined }
     return true
   }
   /** Where he goes for it: near, but a place with more of it is worth some steps. */
@@ -332,7 +330,7 @@ export class Sense {
   #fetch(what: string, n: number): boolean {
     const t = this.#t, s = this.#s, kg = stuff(what).kg, full = t.room - t.load < kg || (s.carry[what]?.n ?? 0) >= Math.max(1, n)
     if (full && this.#base) {
-      if (this.#to(this.#base, 0.7)) { for (const k of Object.keys(s.carry)) if (!stuff(k).tool) { t.layDown(k && said(k), 'ground'); break } }
+      if (this.#to(this.#base, 0.7)) { for (const k of Object.keys(s.carry)) if (!stuff(k).tool) { t.layDown(k && wordOf(k), 'ground'); break } }
       return true
     }
     if (full) return false
