@@ -113,6 +113,9 @@ export class Boat implements Part {
   #onWater(word: string, things: string[], rest: string, idea: string, all: string, h: Hands): string | undefined {
     const s = this.#s, c = this.byId(s.afloat!.on), what = c ? nameOf(c) : 'log'
     if (FISHING.test([...things, rest, idea].join(' ')) && !/\b(eat|cook|dry)\b/.test(word)) return this.fish()
+    const text = [...things, rest, idea].join(' , '), oar = things.every(o => /^((my|the|a|both|two) )*(paws?|hands?|poles?|paddles?|water|sticks?|boards?|arms?|raft|boat)$/.test(o)) // he moves it with his paws or with a pole, and he lays nothing down
+    if (oar && /^(use|push|pull|press|hit|dig|paddle|row|pole|move|float)$/.test(word) && /\b(back|home|shore|land|bank)\b/.test(text) && !/\b(other|far|opposite|across|along)\b/.test(text)) { const says = this.sailing.voyage('to the shore'); if (says) return says }
+    if (oar && /^(use|push|pull|press|hit|dig)$/.test(word) && (/\b(mov\w*|paddl\w*|row\w*|forwards?|further|go(es)?)\b/.test(text) || (things.length > 0 && WATERS.test(text)))) { const says = this.sailing.voyage(text.includes('other') || text.includes('across') ? text : 'further on the water'); if (says) return says }
     if (/^(burn|cook|dry|hang|cut|dig|rub|stack|lean|plant|blow|spread|hit)$/.test(word)) return this.#rocks(c, h)
     if (/^(throw|float)$/.test(word) && !isCraftWord(all) && !OVER_WATER.test(all)) return // a stone, or a leaf that he lets go
     if (GOES.test(word) || isCraftWord(all) || PADDLES.test(all) || OVER_WATER.test(all) || /^(swim|jump|dive|climb|go|move|turn|push)$/.test(word)) {
@@ -131,6 +134,7 @@ export class Boat implements Part {
     if (/^(make|build|tie|bind|cut|carve|burn|dig|hollow|scrape|pull|drag|haul|weave|lash|repair|mend|moor|load)$/.test(word)) return
     if (/^(ride|climb|sit|step|get|jump|stand|lie|balance)$/.test(word) && LOGS.test(all) && !craft && (WET_WORD.test(all) || /\bfloating\b/.test(all) || !this.hands?.have().log)) return this.#tooFew(word === 'balance' ? 'stand' : word)
     if (word === 'cross' && !craft && RUNS.test(all)) return // a ford or a bridge he crosses on his feet
+    if (craft && things.length && things.every(o => /^(me|myself|my (body|self|feet|foot|paws?))$/i.test(o.trim())) && /^(lean|put|lay|place|set|use|press|stack)$/.test(word) && this.#about(to)) return this.sailing.voyage(`onto ${to}`)
     const s = this.#s, text = [...things, to].join(' , '), says_ = `${word} ${to}`
     if (s.afloat?.land && !this.near(NEAR + 1.5, goes) && LOGS.test(all) && !this.hands?.have().log && (OVER_WATER.test(all) || ONTO.test(to) || /\b(home|back|swim|shore|away)\b/.test(to))) return this.sailing.voyage('back')
     if (/^(use|float|press|roll)$/.test(word) && !ON_LAND.test(text)) {
@@ -183,6 +187,8 @@ export class Boat implements Part {
     const raft = (/\braft\b/.test(all) || (/^(tie|weave|bind|lash|fasten)$/.test(word) && /\bfloat\w*\b/.test(idea) && things.some(o => LOGS.test(o)))) && !/\b(little|small|toy|bark|tiny|leaves|leaf|sticks?)\b/.test(all), float = this.near(NEAR + 1.5, c => c.kind === 'logs'), logs = [...things, rest, idea].some(o => LOGS.test(o)), have = h.have(), named = things.some(o => ropes(parse(o)?.what ?? '')), whole = !!float && isRaft(float)
     if (!raft && (/\b(drag|pull|carry|home|roll)\b/.test(idea) || (whole && float.hold > 0.9) || (float?.n === 1 && !!have.log))) return // other logs, for something else
     if (whole && /^(use|press|stack|lean)$/.test(word) && !named && !/\b(ropes?|vines?|strong\w*|tight\w*|repair|mend|fix)\b/.test(all)) return
+    const thin = raft && !float ? things.map(o => parse(o)?.what).find(k => k && /^(pole|stick|board)$/.test(k) && have[k]) : undefined
+    if (thin && !things.some(o => LOGS.test(o)) && this.#standsAtWater()) return h.fail('tie', `You lay the ${stuff(thin).many} side by side on the water. They float, but they go under when you put only one paw on them. You take them out again.`, 0.1)
     if (!raft && !(float && logs && (word === 'tie' || (word === 'use' && named) || /^(bind|lash|fasten|join|connect|rope|knot|weave|repair|mend|fix)$/.test(word)) && !/\b(bench|bridge|wall|house|frame|table|post|beam|shelf|swing|bed|sledge|cart)\b/.test(all))) return
     if (!float && !(have.log ?? 0)) return raft && this.#standsAtWater() ? h.fail('tie', `You look at what lies here. ${have.stick || have.pole ? 'A stick floats, but it goes under when you put only one paw on it' : 'Nothing here is thick enough to float under your foot'}.`, 0.1) : undefined
     if (!float && (!this.#standsAtWater() || !this.water())) return raft ? h.fail('tie', 'You roll the logs together. On the dry ground they are so heavy that you can move only one of them at a time, and no deep water is beside you.', 0.2) : undefined
@@ -278,7 +284,7 @@ export class Boat implements Part {
       return `You take hold of ${the} and pull. Its end comes up on the shore, and then all of it. Water runs out between the wood.`
     }
     if (/^(push|launch|shove|slide|roll|put|float|move|drag|pull|throw|press|use|carry|test)$/.test(word) && (word === 'launch' || word === 'float' || WATERS.test(to))) {
-      if (inWater) { if (word !== 'float' && word !== 'test') return; this.#b.face(this.at(c)); return h.fail('float', this.#lookOf(c), 0.05) }
+      if (inWater) { if (word !== 'float' && word !== 'test' && !goes(c)) return; if (goes(c) && (OVER_WATER.test(to) || /\b(cross|across|over|travel|explore|sail|ride|paddle)\b/.test(to))) return this.sailing.voyage(to); this.#b.face(this.at(c)); return h.fail('float', this.#lookOf(c), 0.05) }
       const at = this.water(this.at(c), 4) ?? this.water([this.#s.x, this.#s.z], 3)
       this.#b.face(this.at(c))
       if (at) { this.change(c, { up: undefined, x: at[0], z: at[1], turn: this.#turnAt(at) }); h.do('float', 0.2, { event: `Pushed the ${nameOf(c)} into the water` }); const o = this.byId(c.id)!; return `You push ${the} over the edge of the shore. ${o.kind === 'boat' && !isBoat(o) ? ((o.hollow ?? 0) < 0.4 ? 'It floats, rolls over, and lies there with the hollow under the water.' : 'It floats, and leans to one side. Its bottom is still thick and heavy.') : o.kind === 'boat' ? 'It floats high on the water, light and still, and the hollow stays dry.' : 'It floats.'}` }
@@ -322,15 +328,26 @@ export class Boat implements Part {
   under(h: Heap): string | undefined { const c = this.byId(h.in!); return c && nameOf(c) }
   /** He lays something down on the water, or on the raft at the shore. undefined: he means another place. */
   puts(what: string, on: string, many?: number): string | undefined {
+    const lies = !this.#s.afloat && isCraftWord(what.toLowerCase()) && WATERS.test(` in the ${on}`) ? this.#about(what.toLowerCase()) : undefined
+    if (lies) return this.attempt({ action: 'push', things: [what], on: 'the water' })
+    if (!this.#s.afloat && !this.#s.carry.log && parse(what)?.what === 'log' && this.hands?.have().log && /^(on|in|into|to)? ?(the )?(water|lake|pool|pond)$/.test(on.trim().toLowerCase())) return this.attempt({ action: 'push', things: [many ? `${many} logs` : what], on: 'the water' })
     const s = this.#s, out = !!s.afloat && !s.afloat.land, c = out ? this.byId(s.afloat!.on) : isCraftWord(on.toLowerCase()) ? this.near(NEAR + 1.5, goes) : undefined, one = parse(what)
     if (!c) return
-    const all = Object.entries(s.carry).filter(([k]) => (what ? k === one?.what : !stuff(k).tool)).map(([k, b]) => [k, Math.min(b.n, many ?? one?.n ?? b.n)] as const)
+    const all = Object.entries(s.carry).filter(([k]) => (what ? k === one?.what : !stuff(k).tool)).map(([k, b]) => [k, Math.min(b.n, many ?? (one?.n || b.n))] as const), here = !all.length && !out && one ? this.hands?.have()[one.what] : undefined
+    if (here) return this.attempt({ action: 'put', things: [`${Math.min(here, many ?? (one!.n || here))} ${stuff(one!.what).many}`], on: `the ${nameOf(c)}` }) // it lies beside him
     if (!all.length) return what ? 'You do not have that in your paws.' : 'You hold nothing that you can lay down.'
     const heavy = !out && all.find(([k, n]) => spare(c, this.load(c, false) + stuff(k).kg * n) < 0)
     if (heavy) return `Under the ${stuff(heavy[0]).many} the ${nameOf(c)} goes down until the water comes over the wood, and you take them up again.`
     for (const [k, n] of all) this.stow(this.byId(c.id)!, k, n)
     this.#b.changed(`Put something on the ${nameOf(c)}`)
     return `${all.map(([k, n]) => `The ${n > 1 ? stuff(k).many : stuff(k).one} ${n > 1 ? 'lie' : 'lies'} on the ${nameOf(c)} now.`).join(' ')}`
+  }
+  /** pick_up: a raft or a boat. undefined: he means another thing. */
+  lift(name: string): string | undefined {
+    const n = name.toLowerCase(), c = !this.#s.afloat && isCraftWord(n) ? this.#about(n) : undefined
+    if (!c || !goes(c)) return
+    this.#b.face(this.at(c))
+    return `You put your paws under the edge of the ${nameOf(c)} and lift. It is far too heavy, and only one side comes up a little.`
   }
   /** What lay on it lies beside him on the shore. The pole and the paddle stay on it. */
   unload(c: Craft, at: Pt): boolean {
@@ -473,9 +490,11 @@ export class Boat implements Part {
   }
   goOn(name: string): string | undefined {
     const n = plain(name), h = this.hands
+    const on = this.#s.afloat && !this.#s.afloat.land ? this.byId(this.#s.afloat.on) : undefined
+    if (h && on && /\b(raft|boat|canoe|logs?)\b/.test(n)) return this.#tieUp(on, [], h, true)
     if (!h || (this.#s.afloat && !this.#s.afloat.land) || (n && !/\b(raft|boat|canoe|logs?|dug ?out)\b/.test(n))) return
     const c = this.near(NEAR + 1.5, c => !goes(c) && (c.kind === 'boat' || c.n > 1) && (!n || (/boat|canoe|dug/.test(n) ? c.kind === 'boat' : /raft/.test(n) ? c.kind === 'logs' : true)))
-    if (!c) { const r = n && this.near(NEAR + 1.5, c => isRaft(c) && c.hold < 0.9); return r ? this.#tieUp(r, [], h) : undefined }
+    if (!c) { const r = n && this.near(NEAR + 1.5, c => isRaft(c) && c.hold < 0.9), done = n && !r && !(/\blogs?\b/.test(n) && !/hollow/.test(n)) ? this.near(NEAR + 1.5, c => goes(c) && (/raft/.test(n) ? c.kind === 'logs' : c.kind === 'boat')) : undefined; return r ? this.#tieUp(r, [], h) : done ? `The ${nameOf(done)} is whole. Nothing on it is left to do.` : undefined }
     return c.kind === 'logs' ? this.#tieUp(c, [], h) : this.#hollow((c.char ?? 0) > 0.01 ? 'scrape' : this.#s.fires.some(f => f.until > this.#now && Math.hypot(f.x - this.#s.x, f.z - this.#s.z) < NEAR + 0.6) ? 'burn' : 'scrape', ['log'], '', 'hollow', 'log hollow', h)
   }
 

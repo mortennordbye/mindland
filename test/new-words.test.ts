@@ -8,7 +8,9 @@ import { fire, heap, LAND, spot, thing } from './home.ts'
 import { DRY, his } from './his.ts'
 import { type Have } from '../src/shared/craft.ts'
 import { blocked, connected, rocksNear, type Pt } from '../src/shared/land.ts'
+import { landing, Sea } from '../src/shared/boat.ts'
 import { HOUR } from '../src/shared/clock.ts'
+import type { Boat } from '../src/server/boat.ts'
 import type { Farm } from '../src/server/farm.ts'
 import { FARM_KINDS, type FarmStuff } from '../src/server/farm-stuff.ts'
 import { SLICE } from '../src/server/cart.ts'
@@ -129,5 +131,23 @@ test('farm: to sow, to water, to harvest and to bake, in his words', async t => 
     [{ paws: { 'grain ears': 4 } }, [['hit', ['grain'], undefined, 'get the grain out']], { says: /soft/, paws: { 'grain ears': 4 } }],
     [{ paws: { grain: 4 }, by: { stone: 1, 'flat stone': 1, stick: 1 } }, [['hit', ['grain'], 'stick', 'thresh'], ['blow', ['grain'], undefined, 'away with the husks']], { says: /loose already/, paws: { grain: 4 } }],
     [{ paws: { grain: 4 } }, [['dry', ['grain'], 'sun']], { says: /dry already/ }],
+  ])
+})
+
+// ---- a raft and a boat
+
+test('boat: a raft that lies on the water already, in his words, and what he does on it', async t => {
+  const h = bench(t, 'boat'), edge = [...new Sea(149, -15.5).all()].map(o => landing(o.at)).find((p): p is Pt => !!p)!, boat = () => h.w.grown.part<Boat>('boat')!, lake = { at: edge, by: { log: 4, vine: 8, pole: 2 } }, tie: Phrase = ['tie', ['4 logs', '4 vines'], undefined, 'a raft']
+  const none = { more: () => { for (const c of [...boat().crafts]) boat().drop(c); delete h.w.state.afloat } }, tied = { ...lake, ...none, first: [tie] }, out = { ...tied, first: [tie, ['push', ['raft'], undefined, 'to the middle of the lake'] as Phrase] }
+  await h.all([
+    [{ ...lake, ...none }, [{ do: 'put_down', what: 'log', on: 'water' }], { says: /It floats/, by: { log: 3 } }],
+    [{ ...lake, ...none }, [['tie', ['2 poles', '3 vines'], undefined, 'a raft']], { says: /go under when you put only one paw/, by: { log: 4, pole: 2 } }],
+    [tied, [['push', ['raft'], 'water'], ['put', ['raft'], 'water'], ['press', ['raft'], 'the water', 'push it in'], ['roll', ['raft'], 'the lake'], { do: 'put_down', what: 'raft', on: 'water' }], { says: /The raft lies on the water/ }],
+    [tied, [{ do: 'pick_up', thing: 'raft' }], { says: /far too heavy/ }],
+    [tied, [{ do: 'go_on', thing: 'raft' }], { no: /There is no/ }],
+    [tied, [{ do: 'put_down', what: 'pole', on: 'raft' }], { says: /on the raft now/, by: { pole: 0 } }],
+    [tied, [['push', ['raft'], 'lake', 'cross the lake'], ['lean', ['me'], 'raft', 'climb on it']], { says: /step on it/ }],
+    [out, [['use', ['pole'], undefined, 'go back'], ['paddle', [], 'shore'], ['hit', ['water'], undefined, 'with my paws to the shore']], { says: /towards the shore/, no: /slides to the edge/ }],
+    [out, [{ do: 'go_on', thing: 'raft' }], { no: /There is no/ }],
   ])
 })
