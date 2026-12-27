@@ -33,8 +33,10 @@ const LOOKS: Record<string, Look> = {
   dough: { size: 0.15, high: 0.35, make: dough }, 'flat bread': { size: 0.2, high: 0.12, make: bread }, 'dry beans': { size: 0.07, high: 0.12, make: beans },
 }
 const BROWN: P3 = [0.92, 0.78, 0.5], looks = new Map<string, Plant>()
+/** Has the world "farm" now? Without it a kind that has such a name by chance, like a dough that he made himself, keeps the look that it had. Made says it. */
+export const farmed = { on: false }
 /** What this kind looks like, if it comes from the field. */
-export const harvestOf = (id: string): (Look & { name: string; cooked: boolean }) | undefined => { const one = stuff(id)?.one ?? '', raw = one.replace('cooked ', ''), name = raw.replace(/^(head|bunch|lump|handful) of /, ''), l = Object.hasOwn(LOOKS, name) ? LOOKS[name] : undefined; return l && { ...l, name, cooked: raw !== one } }
+export const harvestOf = (id: string): (Look & { name: string; cooked: boolean }) | undefined => { if (!farmed.on) return undefined; const one = stuff(id)?.one ?? '', raw = one.replace('cooked ', ''), name = raw.replace(/^(head|bunch|lump|handful) of /, ''), l = Object.hasOwn(LOOKS, name) ? LOOKS[name] : undefined; return l && { ...l, name, cooked: raw !== one } }
 /** One piece of it, at 0 on the ground. */
 export function harvest(o: Parts, id: string, i: number): boolean {
   const h = harvestOf(id)

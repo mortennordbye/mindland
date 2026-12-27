@@ -6,7 +6,7 @@ import { hooks } from '../shared/hung.ts'
 import { isDried, isUnder } from '../shared/store.ts'
 import { OVER } from '../shared/clothes.ts'
 import { DRY, piece, tieColour } from './goods.ts'
-import { harvestOf } from './harvest.ts'
+import { farmed, harvestOf } from './harvest.ts'
 import { kindPiece, sizeOf } from './newkind.ts'
 import { madeOf, tieOf } from './home.ts'
 import { BARK, DARK, turned, type Parts, type V3 } from './parts.ts'
@@ -127,9 +127,10 @@ export function filled(o: Parts, has: Goods, vessel: string, full: number) {
   const { r, from, to } = DEEP[vessel] ?? DEEP.basket!, up = from + (to - from) * Math.min(1, 0.25 + 0.75 * full)
   o.at(turned([0, -0.015, 0], [0, 0, 0]), () => piece(o, vessel, 0))
   let i = 0
-  // Flour and grain lie in it as one mound up to its sides.
-  for (const [what] of Object.entries(has)) if (what[0] === '~' && sizeOf(what).loose) { const k = (r * 1.05) / sizeOf(what).size; o.at(turned([0, from + (to - from) * Math.min(1, 0.75 + 0.25 * full), 0], [0, i++, 0]).scale(new THREE.Vector3(k, k * 0.9, k)), () => kindPiece(o, what, 0, 2)) }
-  for (const [what, g] of Object.entries(has)) if (what[0] !== '~' || !sizeOf(what).loose) for (let n = 0; n < Math.min(MOST, g.n) && i < ALL; n++, i++) {
+  // With "farm" flour and grain lie in it as one mound up to its sides.
+  const mound = (what: string) => farmed.on && what[0] === '~' && sizeOf(what).loose
+  for (const [what] of Object.entries(has)) if (mound(what)) { const k = (r * 1.05) / sizeOf(what).size; o.at(turned([0, from + (to - from) * Math.min(1, 0.75 + 0.25 * full), 0], [0, i++, 0]).scale(new THREE.Vector3(k, k * 0.9, k)), () => kindPiece(o, what, 0, 2)) }
+  for (const [what, g] of Object.entries(has)) if (!mound(what)) for (let n = 0; n < Math.min(MOST, g.n) && i < ALL; n++, i++) {
     const s = stuff(what), t = i * 2.4, long = (s.long ?? 0) >= 0.5 && !s.bend, q = r * Math.sqrt(((i * 7) % 11 + 0.5) / 12) * (long ? 0.8 : 1), small = vessel === 'basket' ? 0.72 : 0.55
     const m = turned([Math.cos(t) * q, up + 0.012 * (i % 3), Math.sin(t) * q], long ? [0.25 * Math.sin(t), 0, H - 0.25 * Math.cos(t)] : [0.3 * Math.sin(t * 3), t * 1.7, 0.3 * Math.cos(t * 2)])
     o.at(m.scale(new THREE.Vector3(small, small, small)), () => piece(o, what, n))

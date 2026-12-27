@@ -5,7 +5,7 @@ import { lookOf } from '../shared/kinds.ts'
 import { CLEAR, type Shape } from '../shared/shape.ts'
 import { material } from './air.ts'
 import { block, isBlock } from './blocks.ts'
-import { harvest, harvestOf } from './harvest.ts'
+import { farmed, harvest, harvestOf } from './harvest.ts'
 import type { Parts } from './parts.ts'
 import { edgeOf, formOf, mixed, SOFT_NOISE } from './shapes.ts'
 
@@ -56,7 +56,7 @@ export function kindPiece(o: Parts, id: string, i: number, many = 1): void {
   if (harvest(o, id, i)) return
   const s = lookOf(id), mound = s.base === 'grain' && many > 1, own = o.rnd(), size = s.size * (isLoose(s) ? Math.cbrt(many) : 1) * (0.9 + 0.2 * own), tone = 0.94 + 0.12 * o.rnd()
   C.setHex(s.colour).multiplyScalar(tone)
-  if (mound) return o.put('kind', cone(s, size, () => o.rnd(), /\bflour$/.test(stuff(id).one)), [C.r, C.g, C.b], [0, 0, 0], [0, 0, 0], false, 0)
+  if (mound) return o.put('kind', cone(s, size, () => o.rnd(), farmed.on && /\bflour$/.test(stuff(id).one)), [C.r, C.g, C.b], [0, 0, 0], [0, 0, 0], false, 0)
   o.put(s.clear >= CLEAR ? 'clear' : 'kind', baked(s, size, own, i > 3 ? 1 : 0), [C.r, C.g, C.b], [0, 0, 0], [0, own * 6.3, 0], false, 0)
 }
 

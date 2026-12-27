@@ -87,7 +87,7 @@ export class Hearth {
       if (big) o.pole([Math.cos(t) * l * 0.72, 0.02, Math.sin(t) * l * 0.72], [Math.cos(t) * -0.07, 0.36, Math.sin(t) * -0.07], r, i % 3 ? [0.75, 0.52, 0.38] : black, 0.7)
       else o.pole([Math.cos(t) * 0.12, 0.05, Math.sin(t) * 0.12], [Math.cos(t + 0.9) * (0.12 + l), 0.05, Math.sin(t + 0.9) * (0.12 + l)], r, black, 0.4)
     }
-    o.into(on, { ...this.#m, plain: this.#ash }) // all that is not wood here is ash
+    o.into(on, Object.assign(Object.create(this.#m) as Record<Kind, THREE.Material>, { plain: this.#ash })) // all that is not wood here is ash. It is no copy: a copy asks for each skin, and one of them brings the pictures of the field
     if (big) { const g = new THREE.SphereGeometry(0.2, 16, 5, 0, 6.284, 0, 1.571).scale(1, 0.34, 1), p = g.attributes.position!; for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), k = 1 + 0.16 * Math.sin(x * 40 + f.x) * Math.sin(z * 43); p.setXYZ(i, x * k, p.getY(i) * k, z * k) } const e = new THREE.Mesh(g, this.#ember); e.position.y = 0.03; on.add(e) }
     return on
   }

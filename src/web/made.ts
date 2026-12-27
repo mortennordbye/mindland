@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { MIXED, type FarmShown } from '../shared/farm.ts'
 import { cropSkin } from './crops.ts'
 import { Field } from './field.ts'
+import { farmed } from './harvest.ts'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { asMade, ground } from '../shared/land.ts'
 import { HOUR } from '../shared/clock.ts'
@@ -363,7 +364,9 @@ export class Made {
   /** The key of the round slices of wood. What he pulls, its load and these slices are in cart.ts. */
   slices: string | undefined
   /** His field, when the world has "farm": field.ts draws it. */
-  field: FarmShown | undefined
+  get field(): FarmShown | undefined { return this.#field }
+  set field(f) { if (!!f !== farmed.on) this.#load.key = ''; this.#field = f; farmed.on = !!f }
+  #field: FarmShown | undefined
   /** The things have changed: the shadows must be drawn again. */
   changed = 0
 
@@ -485,7 +488,7 @@ export class Made {
       const id = `home ${h.id}`, base = this.#homeBase(h)
       this.#group(groups, { id, x: h.x, z: h.z, wide: 2.5, more: h.parts.map(p => p.what + (p.side ?? '')).join(), list: h.parts.map(p => ({ id: p.id, key: this.#look(p, far(p)), front: h.kind === 'house' && (p.what === 'door' || (p.what === 'wall' && p.side === 'front')), make: o => { o.begin(p, base, p.what === 'frame' ? (frameParts(p, far(p)) - 0.5) / (FRAME.posts + leaning(p)) : far(p)); if (h.kind === 'house') housePart(o, p, h, dryOf(p, now)); else shelterPart(o, p, h) } })) })
     }
-    const inHouse = (b: Built) => homes.some(h => h.kind === 'house' && within(h, b.x, b.z)), rowsOf = (b: Built) => { const i = things.filter(o => o.what === 'garden bed').indexOf(b); return this.field ? [] : s.rows.slice(i * 3, i * 3 + 3) }, levels = homes.map(h => done(partOf(h, 'floor') ?? { work: 1, left: 1 } as Built) > 0.5).join()
+    const inHouse = (b: Built) => homes.some(h => h.kind === 'house' && within(h, b.x, b.z)), rowsOf = (b: Built) => { const i = things.filter(o => o.what === 'garden bed').indexOf(b); return this.field ? [] : s.rows.slice(i * 3, i * 3 + 3) }, levels = homes.map(h => done(partOf(h, 'floor') ?? { work: 1, left: 1 } as Built) > 0.5).join() + (this.field ? ' farm' : '') // the harvest has another look with "farm", so all is made again when a look back goes over that day
     // What he works on now changes often, so it is a group of its own.
     const works = a.kind === 'work' ? things.find(b => b.id === a.id) : undefined, one = (b: Built): Loose => ({ id: b.id, x: b.x, z: b.z, key: this.#look(b, far(b)) + (b.what === 'garden bed' ? rowsOf(b).map(r => Math.round((r?.wet ?? 0) * 3)).join('') : ''), make: (all: Parts) => { all.begin(b, this.#base(b), far(b)); if (b.what === 'bed of leaves') all.lies = this.#lies(b); model(all, b, rowsOf(b), inHouse(b)) } })
     this.#squares('things', things.filter(b => b !== works).map(one), levels, groups)
