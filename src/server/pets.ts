@@ -55,7 +55,7 @@ const MOST_HIS = 4, MOST_OF: Record<New, number> = { dog: 2, cat: 3, hen: 6, pig
 /** Days after the switch goes on. The dog or the cat is the first one, and the other one of the two is the second. */
 const COMES: Record<Exclude<New, 'dog' | 'cat'>, [number, number]> = { hen: [7, 10], pig: [12, 16], cow: [17, 23], horse: [26, 34] }, FIRST = [0.2, 0.8] as const, SECOND = [3, 5] as const
 const A_DAY = 15, DAYS = 3, NEAR = 55 // most trust in one day, on so many days they were together before it can choose him, and most trust that comes only from being near: for more he must do something for it
-const LEAVES = 60, THIN = 45, STARVES = 15, KEEPS = 25 // hours of want until it goes, its food when it begins to be thin and when it is in want, and the trust with which it comes again
+const LEAVES = 60, THIN = 45, STARVES = 15, FULL = 85, KEEPS = 25 // hours of want until it goes, its food when it begins to be thin, when it is in want and when it takes no more, and the trust with which it comes again
 const COMPANY = 70, WITH_TWO = 76, GROWN = 14 * DAY // as much as somebody he likes gives him, and no more. A young one is grown up after so long
 const RETRY = HOUR / 3, REACH = 2.2
 
@@ -261,7 +261,7 @@ export class Pets implements Part {
     else b.food = Math.max(b.his === undefined ? 20 : 4, b.food - USES[b.kind] * (b.his === undefined || snow ? 1 : 0.65) * h)
     const degrees = degreesAt(now, s) - (rainAt(now, s) > 0.2 && !dry ? 6 : 0) + (dry ? 5 : 0), to = fire ? 100 : degrees < FEELS_COLD[b.kind] - (this.#size(b, now) < 0.75 ? -4 : 0) ? 10 : 85
     b.warm += clamp(to - b.warm, -10 * h, 25 * h)
-    b.fear = clamp(b.fear - 14 * h + (wind(now, s) > 0.8 && !dry ? 24 * h : 0))
+    b.fear = clamp(b.fear - 14 * h + (wind(now, s) > 0.8 && !dry ? 24 * Math.min(1, h) : 0))
     const apart = far(p, this.#me) > 40 && now - b.seen > 2 * DAY
     b.poor = clamp(b.poor + h * (b.his === undefined ? -1 : b.food < STARVES || b.warm < 20 || apart ? 1 : -1.5), 0, 200)
   }
@@ -517,6 +517,7 @@ export class Pets implements Part {
     b.food = clamp(b.food + Math.max(12, (stuff(what)?.food ?? 0) * FEEDS[b.kind])); b.poor = Math.max(0, b.poor - 12); b.good++
     this.#trusts(b, 10)
   }
+  #full(b: Being) { return `${big(this.called(b))} smells at your paws and turns its head away. Its belly is round.` }
   #toFood(b: Being, i: Item): boolean {
     const at = this.#at(b), a = Math.atan2(at.x - i.x, at.z - i.z), gap = Math.min(0.3, far(at, i)), to: Pt = [r2(i.x + Math.sin(a) * gap), r2(i.z + Math.cos(a) * gap)]
     b.goal = i.id
@@ -541,6 +542,7 @@ export class Pets implements Part {
     const at = this.#at(b), d = far(at, s), name = big(this.called(b))
     if (!this.#sees(at, SIGHT[b.kind])) return this.missing(target)
     if (d > 9) return `${name} is too far away.`
+    if (b.food > FULL && b.trust > 30) return this.#full(b) // nothing of his food is lost
     const i = piece()
     if (!i) return 'You have no food, and there is none within reach.'
     if (s.holding === i.id) s.holding = null
@@ -612,6 +614,7 @@ export class Pets implements Part {
       const name = big(this.called(b))
       if (far(this.#at(b), s) > REACH + 2) return `${name} is too far away.`
       if (!this.#eats(b, green)) return `${name} smells at it and turns its head away.`
+      if (b.food > FULL) return this.#full(b)
       if (!this.#take(green, 1)) return `You have no ${stuff(green).many.replace(/^\w+ of /, '')} in your paws.`
       this.#feeds(b, green); b.seen = now
       this.#stand(b, 'eat', HOUR / 6, b.his ? 'by him' : 'visit', s)
@@ -759,10 +762,10 @@ export class Pets implements Part {
           : mother ? `A small ${b.kind} stands close to ${this.called(mother)}, and its legs are not firm yet. It was not there before.`
           : b.kind === 'dog' ? `A ${young ? 'young ' : ''}dog stands ${on}, ${COATS.dog[b.look]}.${thin} It looks at you, and its tail hangs low.` : b.kind === 'cat' ? `A ${young ? 'young ' : ''}cat sits ${on}, ${COATS.cat[b.look]}.${thin} It looks at you and does not come closer.`
           : b.kind === 'pig' ? `A pig comes out of the trees ${on}, ${COATS.pig[b.look]}. It pushes its nose through the ground and grunts.` : b.kind === 'cow' ? `A cow stands ${on}, ${COATS.cow[b.look]}. It eats grass, and its breath is loud and slow.` : b.kind === 'horse' ? `A horse stands ${on}, ${COATS.horse[b.look]}. It holds its head high and looks at you.` : b.kind === 'hen' ? `A ${tint(b)} hen goes through the grass ${on} and picks at the ground.` : `${big(an(b.kind))} is ${on}.`
-        if (eyes.notice(`pet first ${b.id}`, text, Infinity, 28, true, much ? 'Saw three hens in the grass' : `Saw a ${b.kind} ${on}`)) for (const o of much ? group : [b]) o.met = true
+        if (eyes.notice(`pet first ${b.id}`, text, Infinity, 28, true, much ? 'Saw three hens in the grass' : `Saw a ${b.kind} ${on}`)) { for (const o of much ? group : [b]) o.met = true; s.wild.told[`pet visits ${b.kind}`] = now }
         continue
       }
-      if (b.his === undefined && b.job === 'visit' && p.does !== 'walk' && p.does !== 'run' && far(p, me) < 14) eyes.notice(`pet visits ${b.kind}`, b.trust > 45 ? `${name} is back, ${on}. It looks at you and does not go away.` : `${name} is back, ${on}. It stays some steps away and looks at you.`, 1.4 * DAY, 10, b.kind === 'dog' || b.kind === 'cat', `Saw ${this.#plain(b)} ${on}`)
+      if (b.his === undefined && b.job === 'visit' && p.does !== 'walk' && p.does !== 'run' && far(p, me) < 14) eyes.notice(`pet visits ${b.kind}`, b.trust > 45 ? `${name} is back, ${on}. It looks at you and does not go away.` : `${name} is back, ${on}. It stays some steps away and looks at you.`, (b.kind === 'dog' || b.kind === 'cat' ? 2 : 5) * DAY, 10, b.kind === 'dog' || b.kind === 'cat', `Saw ${this.#plain(b)} ${on}`)
     }
     const egg = this.#l.body.grown?.matters?.matter.byIs(EGG.is)?.id, lies = egg && s.heaps.find(h => h.has[egg] && far(h, me) < 4 && this.#sees(h, 4))
     if (lies) eyes.notice('pet egg', `${big(an(stuff(egg).one))} lies in the grass ${eyes.near(lies.x, lies.z)}. It is ${this.here.some(b => b.kind === 'hen' && far(this.#at(b), lies) < 1.5) ? 'still warm' : 'smooth and pale'}.`, DAY, 14, false, 'Saw an egg in the grass')
