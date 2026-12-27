@@ -33,6 +33,7 @@ import { fromPaws } from './today.ts'
 import { HEAD, lastWords, outcomes, TalkFile, type Held, type LastWords } from './talk.ts'
 import { unsaved } from './keep.ts'
 import { LOOK_AFTER } from './usual.ts'
+import { ended } from './vain.ts'
 import { aboutNeed, ending, kept, markEnds, markWaits, nextOf, nowOf, openStep, SHORT, type Wish } from './wishes.ts'
 import type { World } from './world.ts'
 
@@ -476,7 +477,7 @@ export class Mind {
     const tells = world.describe(true, memory.wishes.working && nowOf(memory.wishes.working)), { lines: present, left } = presentAt(world, first) // in this order: describe() brings his body to now
     if (present.length) this.#stands = present
     if (left) this.#then.push(() => world.grown.needs?.heardOf(left, here.at))
-    const now = this.#apart([...this.#inner.soften(tells, first || mist).split('\n'), ...(mist ? [MIST] : this.#mist.told ? [CLEAR] : [])]), about: string[] = [], events = first ? s.events.filter(e => e.at >= (memory.last?.start ?? 0) && !this.#left.events.has(`${e.at} ${e.text}`) && !heard.some(h => h.at === e.at && saidLine(h) === e.text) && !(now.includes(e.text) && here.at - e.at < HOUR)).slice(-25).map(e => ({ at: e.at, text: e.text.replace(/^Heard a voice/, 'A voice said') })) : []
+    const now = this.#apart([...this.#inner.soften(tells, first || mist).split('\n'), ...(mist ? [MIST] : this.#mist.told ? [CLEAR] : [])]), about: string[] = [], events = first ? s.events.filter(e => e.at >= (memory.last?.start ?? 0) && !this.#left.events.has(`${e.at} ${e.text}`) && !heard.some(h => h.at === e.at && saidLine(h) === e.text) && !(now.includes(e.text) && here.at - e.at < HOUR)).slice(grows('sense') ? 0 : -25).map(e => ({ at: e.at, text: e.text.replace(/^Heard a voice/, 'A voice said') })) : [], before = ended(events, this.#left.events.size ? [] : this.#o.journal.steps, true, this.#before).slice(-25) // what is left out of what happened can stand in his acts too
     if (present.length) { this.#seenNow = tells.split('\n'); this.#marks(...memory.wishes.open) } // no fact stands beside a step when it stands there anyway
     // Only what is new, and always what people say. Then what he smells, hears and feels on his skin.
     const pain = world.grown.needs?.worst, quiet = (pain?.step ?? 0) >= 3, afraid = pain?.step === 4 && !first && !heard.length, senses = this.#inner.sense(heard, quiet)
@@ -494,7 +495,7 @@ export class Mind {
     const own_ = first && this.#words && this.#words.at >= this.#woke && here.at - this.#words.at < WORDS_LAST ? kept(cut(this.#words.text, 2000), WORDS_LONG) : '', mine = thoughts.some(e => e.text.includes(own_)) ? '' : own_ // what he was about to do, when his thoughts begin again
     // With "sense" an old memory comes for a voice, at a start, and for a place or a thing that is new to him in this conversation. Else his own life would be told to him again and again.
     const sights = grows('sense') ? this.#newHere(here.place) : undefined, thin = !!sights && !sights.length && !heard.length && !first && !afraid
-    const spoken = heard.map(h => `${h.name} ${h.text}`), told = new Set([...heard.map(saidLine), ...events.map(e => e.text)])
+    const spoken = heard.map(h => `${h.name} ${h.text}`), told = new Set([...heard.map(saidLine), ...events.filter(e => e.at >= before[0]!.at).map(e => e.text)])
     const found = thin ? [] : memory.recall([...spoken, ...spoken, here.place, world.held()?.name ?? '', ...(sights && !first && !heard.length && !afraid ? sights : [said, mine]), this.#inner.scent].join(' '), here.place, here.mood, here.at, this.#told, heard.length ? 6 : first ? 5 : afraid ? 12 : 2, heard.some(h => ASKS_HARM.test(h.text)) ? m => this.#inner.pull(m) + (HARM.test(m.text) ? 0.8 : 0) : this.#inner.pull).filter(m => !told.has(m.text) && !thoughts.some(e => alike(m.text, e.text)) && memory.say(m, s.born, here.at) && (!afraid || aboutNeed(m.text, pain.key))).slice(0, afraid ? 1 : undefined)
     const memories = found.map(m => memory.say(m, s.born, here.at)), planned = this.#plan(first, now), wanted = [...this.#forDay(first, quiet), ...this.#wanted(first, [...new Set(heard.map(h => h.name))], here.place), ...planned, ...this.#promised(heard.length > 0)], short = this.#inShort(planned.length > 0)
     for (const m of found) this.#told.add(m.id)
@@ -516,7 +517,7 @@ export class Mind {
         dream && here.at - dream.at < 14 * HOUR && `You dreamed: ${dream.text}`,
         thoughts.length > 0 && `${world.making.pages.all.length ? 'From your diary' : 'Thoughts that you kept'}:\n${diary}`,
         clear.length > 0 && `Before you slept:\n${clear.map(m => memory.say(m, s.born, here.at)).join('\n')}`,
-        events.length > 0 && `Before now:\n${events.map(e => `${world.when(e.at)}: ${e.text}`).join('\n')}`, came.length > 0 && `What came of the last things that you did:\n${came.join('\n')}`, mine && `Your last words to yourself: "${mine}"`, away, ...(present.length ? [`Now:\n${present.join('\n')}\n\n${words}`, ...wanted] : [...wanted, `Now:\n${words}`]), // what is, stands before what he wants
+        before.length > 0 && `Before now:\n${before.map(e => `${world.when(e.at)}: ${e.text}`).join('\n')}`, came.length > 0 && `What came of the last things that you did:\n${came.join('\n')}`, mine && `Your last words to yourself: "${mine}"`, away, ...(present.length ? [`Now:\n${present.join('\n')}\n\n${words}`, ...wanted] : [...wanted, `Now:\n${words}`]), // what is, stands before what he wants
       ].filter(Boolean).join('\n\n')
     } else if (wanted.length) words += `\n${wanted.join('\n')}`
     if (own) words += `\n${own}`
@@ -672,7 +673,7 @@ export class Mind {
       }
       const had = new Set(world.state.events), body = world.state.activity, was = step_(), start = world.now(), usual = c.name === LOOK_AFTER.name
       if (usual) free()
-      const [content, ok, worked] = slept ? ['You fell asleep before you did it.', false, false] as const : usual ? await this.#acts.after(actIn(c.input)) : quick ? await this.#acts.near(c.name, actIn(c.input), free) : this.#acts.do(c.name, actIn(c.input)), from = world.now()
+      const [content, ok, worked] = slept ? ['You fell asleep before you did it.', false, false] as const : usual ? await this.#acts.after(actIn(c.input)) : quick ? await this.#acts.near(c.name, c.name === 'sleep' ? c.input as Record<string, unknown> : actIn(c.input), free) : this.#acts.do(c.name, actIn(c.input)), from = world.now()
       if (over()) return
       const { ties } = world.grown, a = world.state.activity, move = { name: c.name, input: actIn(c.input), ...(a !== body && a.kind === 'gather' && { n: a.many }) }
       if (!slept && !usual) ties?.did(move, ok && worked, from, world.state)
@@ -690,7 +691,7 @@ export class Mind {
       const short = this.#short(c.name, actIn(c.input), world.now() - from), news = deeds(world.state.events.filter(e => !had.has(e))).map(e => e.text), nothing = news.some(t => NOTHING_CAME.test(t))
       if (ok && nothing && !unsure.has(i)) { failed.add(i); ties?.did(move, false, world.now()) }
       if (this.#lived !== undefined && ok && !unsure.has(i)) this.#learns(c.name, actIn(c.input), content, news, failed.has(i))
-      if (ok && short && !unsure.has(i)) { this.#results.at(-1)!.content = did[i]!.result = content.replace(/\.$/, ', but only for a short time.'); this.#save(); write() }
+      if (ok && short && !unsure.has(i) && !(c.name === 'sleep' && failed.has(i))) { this.#results.at(-1)!.content = did[i]!.result = content.replace(/\.$/, ', but only for a short time.'); this.#save(); write() } // when he only came to his bed, he did not sleep
       const but = cut(did.flatMap((d, i) => (d.result && (!d.ok || failed.has(i)) ? [d.result] : [])).join(' '), 300)
       if (but && this.#kept.length) this.#o.memory.failed(this.#kept, but)
       if (!quick) continue

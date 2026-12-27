@@ -28,6 +28,7 @@ import { firmOf, goodOf } from './stores.ts'
 import { howFar } from './sights.ts'
 import { cut, SPEAKS } from './speech.ts'
 import { fromPaws, paws, stays as staysOpen } from './today.ts'
+import { ended } from './vain.ts'
 import type { Wisdom } from './wise.ts'
 import { eachOf, MOST_OPEN, MOST_STEPS, type Wish } from './wishes.ts'
 import type { World } from './world.ts'
@@ -118,7 +119,7 @@ export class Dreams {
     try {
       const now = world.now(), s = world.state, from = Math.max(memory.dreamed, a.start - 24 * HOUR, s.back.at(-1)?.at ?? 0) // of the day before a death only his memory tells
       const all = [
-        ...s.events.filter(e => e.at >= from && !this.#mind.left.events.has(`${e.at} ${e.text}`) && !isDeed(/^(Said(:| something)|Wrote in the diary|Kept a thought)/, e.text)).map(e => ({ at: e.at, text: e.text.replace(/^Heard a voice/, 'A voice said') })),
+        ...ended(s.events.filter(e => e.at >= from && !this.#mind.left.events.has(`${e.at} ${e.text}`) && !isDeed(/^(Said(:| something)|Wrote in the diary|Kept a thought)/, e.text)).map(e => ({ at: e.at, text: e.text.replace(/^Heard a voice/, 'A voice said') })), this.#mind.left.events.size ? [] : journal.steps, false),
         ...s.diary.filter(e => e.at >= from).map(e => ({ at: e.at, text: `${world.making.pages.all.length ? 'Your diary' : 'You thought'}: ${e.text}` })),
         ...journal.steps.filter(j => j.kind === 'thought' && j.at >= from && j.at <= now && (j.stop === 'tool_use' || j.stop === 'end_turn')).flatMap(j => [
           ...this.#mind.selfLines(j),

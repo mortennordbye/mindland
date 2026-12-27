@@ -6,16 +6,23 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
+import type Anthropic from '@anthropic-ai/sdk'
+import { sleepsHere } from '../src/server/acts.ts'
+import { Purse } from '../src/server/cost.ts'
+import { Journal } from '../src/server/journal.ts'
+import { Memory } from '../src/server/memory.ts'
+import { Mind } from '../src/server/mind.ts'
 import { MOST_LINES, presentOf } from '../src/server/present.ts'
 import { World } from '../src/server/world.ts'
 import { DAY, HOUR, hourOf, MINUTE, until } from '../src/shared/clock.ts'
 import { fill, form, type Have } from '../src/shared/craft.ts'
-import { BANNED, setGrow } from '../src/shared/grow.ts'
-import { blocked, waterNear, type Pt } from '../src/shared/land.ts'
-import { homeAt, type Built } from '../src/shared/made.ts'
-import { isLight } from '../src/shared/seasons.ts'
+import { BANNED, setGrow, type Grow } from '../src/shared/grow.ts'
+import { blocked, canReach, waterNear, type Pt } from '../src/shared/land.ts'
+import { exposure, homeAt, type Built } from '../src/shared/made.ts'
+import { isLight, rainAt } from '../src/shared/seasons.ts'
 import { allSeen } from '../src/shared/seen.ts'
 import { needs } from '../src/shared/state.ts'
+import { Virtual } from '../tools/virtual.ts'
 
 const BORN = Date.UTC(2027, 5, 1), day = (n: number, hour: number) => BORN + n * DAY + until(hour, BORN), ON = ['drive', 'needs', 'pace', 'sense'] as const
 const ADVICE = /\b(should|could|must|have to|ought|need to|try|better|maybe|perhaps)\b/i
@@ -193,4 +200,52 @@ test('a new start of the program on the way to the tree, at the tree or on the w
     const all = again.state.events.map(e => e.text); assert(!all.some(e => /^Walked/.test(e)), `${name}: ${all.join()}`); assert.equal(all.filter(e => e === 'Went behind a tree').length, 1, name)
     again.stop(); t.mock.timers.reset()
   }
+})
+
+test('he goes to his bed when he wants to sleep, and hears where it is when it is far', async t => {
+  const T = Date.UTC(2027, 5, 9), RAINS = (() => { for (let k = T + until(20, T); ; k += HOUR / 4) if ((hourOf(k) >= 20 || hourOf(k) < 3) && [0, 0.05, 0.1].every(h => rainAt(k + h * HOUR, { born: T - 5 * 24 * HOUR }) > 0.15)) return k })()
+  const dir = mkdtempSync(join(tmpdir(), 'ai-bed-')), sub = (n: string) => mkdtempSync(join(dir, n)); t.after(() => setGrow([]))
+  const bed = (x: number, z: number, more = {}) => ({ id: 'b1', what: 'bed of leaves', name: 'bed of long grass', x, z, turn: 0, craft: 0.8, at: 0, mix: fill(form('bed of leaves'), { grass: 8 }).mix, work: 1, left: 0, wear: 0, ...more }) as Built
+  type O = { grow?: Grow[]; now?: number; set?: (w: World, x: number, z: number) => void; then?: (w: World) => void; head?: string; times?: number }
+  const life = async ({ grow = [...ON], now = T + until(21, T), set, then, head, times = 1 }: O) => {
+    setGrow(grow); const clock = new Virtual(now), w = new World(sub('w-'), clock.now, clock), journal = new Journal(sub('j-')); w.mortal = false; t.after(() => w.stop())
+    const [x, z] = spot(12, 1, 2.2); Object.assign(w.state, { x, z, heading: 0, born: T - 5 * 24 * HOUR, woke: now - 15 * HOUR, relieved: now, washed: now, built: [bed(x + 5, z)], items: [], taken: {}, carry: {}, heaps: [], events: [{ at: now - 15 * HOUR, text: 'Woke up' }] }); w.state.body = { ...w.state.body, at: now, food: 80, water: 80, warm: 80, health: 90, calm: 80, sick: 0, fear: 0, wet: 0 }; w.wild.stop(); set?.(w, x, z)
+    const create = async () => ({ content: [{ type: 'tool_use', id: 'a', name: 'sleep', input: head ? { in_your_head: head } : {} }], stop_reason: 'tool_use', usage: { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, cache_creation: null } }) as unknown as Anthropic.Message, says: string[] = []
+    const mind = new Mind({ world: w, client: { messages: { create } }, purse: new Purse(sub('p-'), 1, clock.now), memory: new Memory(sub('m-')), journal, see: async () => Buffer.from('x'), model: 'claude-haiku-5-5', gap: 0 }), from = [w.state.x, w.state.z] as const
+    let slept: { bed: boolean; on?: string } | undefined
+    for (let k = 0; k < times && !slept; k++) {
+      const thought = mind.think(); await clock.run(clock.now() + 1500); then?.(w); for (let i = 0; i < 40 && !slept; i++) { await clock.run(clock.now() + 1000); const a = w.state.activity; if (a.kind === 'sleep') slept = { bed: a.bed, ...(a.on && { on: a.on }) } }
+      if (slept) { says.push(journal.steps.findLast(s => s.kind === 'thought')!.did![0]!.result!); void thought.catch(() => {}); break }
+      await thought; says.push(journal.steps.findLast(s => s.kind === 'thought')!.did![0]!.result!)
+    }
+    return { w, says, slept, went: Math.hypot(w.state.x - from[0], w.state.z - from[1]) }
+  }
+  const IN = { bed: true, on: 'b1' }, goes = (r: Awaited<ReturnType<typeof life>>, what: string) => { assert.deepEqual(r.slept, IN, `${what}: ${r.says}`); assert.match(r.says[0]!, /^You walked to the bed of long grass\. You slept(?! on the bare)/, what); assert(r.went > 3, what) }
+  goes(await life({}), 'well'); goes(await life({ set: w => { w.state.body.sick = w.now() + 24 * HOUR } }), 'ill')
+  const broken = (w: World) => { w.state.woke = w.now() - 2 * HOUR; w.state.events = [{ at: w.now() - 3 * HOUR, text: 'Fell asleep on the ground' }, { at: w.now() - 2 * HOUR, text: 'Woke up from the rain' }] }
+  goes(await life({ set: broken }), 'after a broken sleep'); goes(await life({ now: RAINS }), 'in rain'); goes(await life({ set: w => { w.state.body.food = 0 } }), 'hungry')
+  goes(await life({ head: 'I lie down here on my bed of long grass. So tired.' }), 'he believes that he is at it')
+  // He means this spot, or his legs do not carry him.
+  for (const o of [{ head: 'I am so tired. I sleep right here.' }, { set: (w: World) => { w.state.body.fade = 0.1 } }]) { const r = await life(o); assert.deepEqual(r.slept, { bed: false }, r.says.join()); assert.match(r.says[0]!, /^You slept on the bare ground/); assert(r.went < 0.5) }
+  // Without the switch he sleeps where he is.
+  for (const grow of [['drive', 'needs', 'pace'], ['drive', 'needs', 'sense']] as Grow[][]) { const off = await life({ grow, set: broken }); assert.deepEqual(off.slept, { bed: false }); assert(off.went < 0.5) }
+  // A voice on the way: he is at his bed, and awake.
+  const voice = await life({ then: w => { w.hear('Stop! Do not sleep yet.', 'Ann') } }); assert.equal(voice.slept, undefined); assert.equal(voice.says[0], 'You walked to the bed of long grass.')
+  // Two beds: the one under a whole roof, also when it is further away. In it he lies under the roof.
+  const roofs = (w: World) => {
+    w.state.built = []; const h = shelter(w), at = Array.from({ length: 48 }, (_, i): Pt => [h.x + 8 * Math.sin(i * 0.131), h.z + 8 * Math.cos(i * 0.131)]).find(p => !blocked(...p) && canReach(p)([h.x, h.z]) && !blocked(p[0] + 2, p[1]) && !waterNear(...p, 3))!
+    Object.assign(w.state, { x: at[0], z: at[1], built: [...w.state.built.map(b => ({ ...b, craft: 1, mix: Object.fromEntries(Object.entries(b.mix).map(([k, m]) => [k, { ...m, fit: 1 }])) })), bed(at[0] + 2, at[1], { id: 'b2', name: 'mat of reeds' }), bed(h.x, h.z, { turn: h.turn })] })
+  }
+  const two = await life({ set: roofs }); goes(two, 'two beds'); assert(exposure(two.w.state.built, two.w.state.x, two.w.state.z).rain < 0.5)
+  // Far away, or over the river: he hears it one time, also when he is ill or something broke his sleep. Then he sleeps where he is.
+  const banks: Pt[] = []; for (let x = -150; x < 150 && !banks.length; x += 2) for (let z = -150; z < 150; z += 2) if (!blocked(x, z) && !blocked(x + 9, z) && blocked(x + 4.5, z) && waterNear(x + 4.5, z, 0.3) && !waterNear(x, z, 1.6) && !waterNear(x + 9, z, 1)) { banks.push([x, z]); break }
+  const over = (w: World) => { Object.assign(w.state, { x: banks[0]![0], z: banks[0]![1], built: [bed(banks[0]![0] + 9, banks[0]![1])] }) }, away = (w: World, x: number, z: number) => { w.state.built = [bed(x + 30, z)] }
+  for (const set of [over, away, (w: World, x: number, z: number) => { away(w, x, z); w.state.body.sick = w.now() + 24 * HOUR }, (w: World, x: number, z: number) => { away(w, x, z); broken(w) }]) {
+    const r = await life({ set, times: 3 }); assert.equal(r.says.length, 2, r.says.join('\n')); assert.match(r.says[0]!, /^You lay down on the bare ground\. It is hard.* and you are still awake\. Your bed of long grass is (not far|some way off), /); assert.match(r.says[1]!, /^You slept on the bare ground/); assert.deepEqual(r.slept, { bed: false }); assert(r.went < 0.5)
+  }
+})
+
+test('only who says that he sleeps on this spot sleeps there, and not who is cold out here', () => {
+  for (const t of ['I am so tired. I sleep right here.', 'I will lie down here for the night.', 'Sleep here, now.', "I can go no further, so I'll sleep where I am.", 'I do not want to walk any more, so I stay here.']) assert(sleepsHere(t), t)
+  for (const t of ['It is cold out here, and the rain falls. I want my bed.', 'My bed is a few steps from where I stand.', 'I cannot sleep here in the rain.', "I won't lie here on the wet ground.", 'The roots lie here beside me. Now I sleep.', 'I lie down here on my bed of long grass.', '', undefined]) assert(!sleepsHere(t), t)
 })

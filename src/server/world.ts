@@ -984,6 +984,20 @@ export class World extends EventEmitter {
     const is = calledWork(b)
     return this.#walk(to, /^\p{Lu}/u.test(is) ? is : `the ${is}`, [b.x, b.z])
   }
+  /** With "sense" and "pace": he wants to sleep, and a bed that he knows lies some steps away: he goes to it. One under a whole roof comes first, and in rain also before the one beside him. undefined: he is at his bed, he is too weak to walk, or none is near. */
+  #toBed(): string | undefined {
+    const s = this.state, land = walkable(s.built), { ties } = this.grown, far = (b: { x: number; z: number }) => Math.hypot(b.x - s.x, b.z - s.z), wet = this.#rainedOn(this.now())
+    if (!grows('sense') || !grows('pace') || stepOf(s) === 'dying') return
+    const dry = (b: Built) => exposure(s.built, b.x, b.z).rain < 0.5, moved = (b: Built) => { const t = ties?.byId(b.id); return !!t && Math.hypot(t.x - b.x, t.z - b.z) > 1 } // then he does not know where it is
+    const beds = s.built.filter(b => isBed(b) && (b.left <= 0 || b.what === 'bed of leaves') && far(b) < NEAR_BY && !moved(b)).sort((a, b) => Number(dry(b)) - Number(dry(a)) || far(a) - far(b)), at = (b: Built) => distanceTo(b, s.x, s.z) < REACH
+    if (beds.some(b => at(b) && (dry(b) || !wet))) return
+    const can = canReach([s.x, s.z], land)
+    for (const b of beds) {
+      if (at(b)) return
+      const to = [this.making.stand(b), [b.x, b.z] as Pt].find(p => can(p) && distanceTo(b, ...p) < REACH), went = to && this.#fewSteps([b.x, b.z], to, to, /^\p{Lu}/u.test(b.name) ? b.name : `the ${b.name.replace(/^(the|my|an?) /, '')}`)
+      if (went) return went
+    }
+  }
   walkTo(target: string): string {
     target = bare(target)
     atTree(this.state, this.now())
@@ -1327,10 +1341,10 @@ export class World extends EventEmitter {
     const to = Math.atan2(tree.x - s.x, tree.z - s.z), off = Math.atan2(Math.sin(s.heading - to), Math.cos(s.heading - to)) // how far he looks past it
     if (Math.abs(off) < Math.PI / 2) s.heading = to + (off < 0 ? -1 : 1) * Math.PI / 2
   }
-  /** With "sense": his bed has a better roof than the place where he stands beside it, so he goes in and rests there. In rain he goes some steps for it. Before this he sat behind the wall of his shelter, and heard that he was on his bed. */
-  #intoBed() {
+  /** With "sense": his bed has a better roof than the place where he stands beside it, so he goes in and rests there. In rain he goes some steps for it. Before this he sat behind the wall of his shelter, and heard that he was on his bed. on: the bed in which he sleeps now. */
+  #intoBed(on?: Built) {
     const s = this.state, now = this.now(), roof = (p: { x: number; z: number }) => 1 - exposure(s.built, p.x, p.z).rain, land = walkable(s.built), falls = this.#rainedOn(now), fire = roundAt(s, now, s).fire > 0
-    const far = (b: Built) => Math.hypot(b.x - s.x, b.z - s.z), bed = s.built.filter(b => isBed(b) && !b.held && (distanceTo(b, s.x, s.z) < 1 || (falls && !fire && far(b) < BED_IN_RAIN)) && roof(b) > roof(s) + 0.2).sort((a, b) => far(a) - far(b))[0]
+    const far = (b: Built) => Math.hypot(b.x - s.x, b.z - s.z), bed = s.built.filter(b => (on ? b === on : isBed(b) && !b.held && (distanceTo(b, s.x, s.z) < 1 || (falls && !fire && far(b) < BED_IN_RAIN))) && roof(b) > roof(s) + 0.2).sort((a, b) => far(a) - far(b))[0]
     if (bed && canReach([s.x, s.z], land)([bed.x, bed.z])) Object.assign(s, { x: bed.x, z: bed.z, heading: bed.turn })
   }
   rest(minutes: number, deep = false): string { // minutes of his day
@@ -1345,18 +1359,19 @@ export class World extends EventEmitter {
     return `You rested${on ? ` on the ${on}` : ''}${Clothes.under(this.state, this.state)}.${Clothes.wet(this.state, this.state)}`
   }
 
-  /** His bed is near, but he lies down without it: he feels the ground and knows where the bed is, before he sleeps. One time in an evening, and never when his body is in need. */
+  /** His bed is near, but he lies down without it: he feels the ground and knows where the bed is, before he sleeps. One time in an evening, and never when his body is in need. With "sense" and "pace" also when he is ill or something broke his sleep: only who can hardly stand sleeps at once. */
   #liesDown(): string | undefined {
     const s = this.state, now = this.now(), far = (b: { x: number; z: number }) => Math.hypot(b.x - s.x, b.z - s.z)
-    if (s.body.sick || stepOf(s) !== 'well' || this.making.tries.weak || cutShort(s) || s.events.some(e => e.text.startsWith(LAY) && !isSpeech(e.text) && now - e.at < EVENING)) return
+    const step = stepOf(s), needy = grows('sense') && grows('pace') ? step === 'danger' || step === 'dying' : s.body.sick || step !== 'well' || this.making.tries.weak || cutShort(s)
+    if (needy || s.events.some(e => e.text.startsWith(LAY) && !isSpeech(e.text) && now - e.at < EVENING)) return
     const bed = s.built.filter(b => isBed(b) && far(b) < (this.grown.needs ? BED_KNOWN : BED_NEAR)).sort((a, b) => far(a) - far(b))[0]
     if (!bed || this.grown.needs?.toldBed(now)) return
     const air = degreesAt(now, s), on = homeAt(s.built, s.x, s.z) ? 'floor' : 'ground', d = far(bed)
     this.changed(LAY + on)
     return `You lay down on the bare ${on}. It is hard${air < 6 ? ' and cold' : air < 16 ? ' and cool' : ''}, and you are still awake. ${/^\p{Lu}/u.test(bed.name) ? bed.name : `Your ${bed.name.replace(/^(the|my|an?) /, '')}`} is ${d < 12 ? howFar(d) : 'some way off'}, ${sideOf(s, bed.x, bed.z)}.`
   }
-  /** One hour of sleep for three hours awake. A bed within reach is where he lies down. feels: his mind can still think again when he lies on the ground. */
-  sleep(feels = false): string {
+  /** One hour of sleep for three hours awake. A bed within reach is where he lies down. feels: his mind can still think again when he lies on the ground. here: he said that he sleeps just where he is. With "sense" he can begin to walk to his bed instead, and then he sleeps after it: see near() in acts.ts. */
+  sleep(feels = false, here = false): string {
     const s = this.state, now = this.now()
     const wide = wideAwake(s, now)
     const late = grows('sense') && (hourOf(now) >= NIGHT || hourOf(now) < 5) && awakeHours(s, now) >= LIES_AWAKE // after a sleep in the evening he can sleep on in the same night
@@ -1365,8 +1380,11 @@ export class World extends EventEmitter {
       return `You lie still with closed eyes, but no sleep comes. ${!wide && grows('sense') && (hourOf(now) >= BEDTIME || hourOf(now) < 5) ? 'You slept not long ago, and you are not tired yet' : `You ${wide ? 'are wide awake' : 'have slept enough'}`}.`
     }
     const bed = this.making.beside('bed') ?? this.making.beside('bed of leaves') ?? s.built.find(b => b.what === 'bed of leaves' && !b.held && b.left < b.work && distanceTo(b, s.x, s.z) < REACH) // a thin bed is better than none
-    const lies = feels && !bed && this.#liesDown()
+    const went = feels && !here ? this.#toBed() : undefined
+    if (went) return went
+    const lies = feels && !here && !bed && this.#liesDown()
     if (lies) return lies
+    if (bed && grows('sense') && grows('pace')) this.#intoBed(bed)
     // When he is tired at night he sleeps on towards the morning, up to a half longer than he needs. With "sense" his night begins in the evening and lasts until the first light.
     const need = Math.min(Math.max((awakeHours(s, now) / PER_SLEEP) * (1 + 0.35 * oldness(s, now)), 0.5), 8), h = hourOf(now), sense = grows('sense'), light = sense ? lightHours(now, s).from : MORNING, night = h >= (sense && need >= TIRED ? BEDTIME : NIGHT) || h < light - 0.5
     const hours = night && sense ? Math.max(need, (light - h + 24) % 24) : night ? Math.min(need * 1.5, Math.max(need, (MORNING - h + 24) % 24)) : need
