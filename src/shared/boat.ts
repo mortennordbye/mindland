@@ -1,5 +1,6 @@
 /** Rafts and boats: what wood carries on the water, how fast it goes, where it can go, and the words for it. No state and no clock, so the world and each window know the same. Only with "boat". See src/server/boat.ts. */
 import { ground, land, nearestFree, cellPt, reachedFrom, WATER, type Grid, type Pt } from './land.ts'
+import { wind } from './seasons.ts'
 import type { Raw } from './stone.ts'
 
 // ---- the thing on the water
@@ -134,6 +135,10 @@ export const freeAt = (p: Pt, g: Grid = land(), most = 12): Pt | undefined => { 
 export const adrift = (o: { x: number; z: number; drift?: Drift }, now: number): Pt => { const d = o.drift; if (!d) return [o.x, o.z]; const t = Math.max(0, Math.min(now, d.until) - d.from) / 1000; return [o.x + d.vx * t, o.z + d.vz * t] }
 /** How it rocks at a time: up and down in metres, to the side and to the front in radians. waves: 0 to 1. */
 export const rocks = (id: number, now: number, waves: number) => { const t = (now / 1000) % 100000, a = 0.008 + 0.05 * waves; return { up: a * Math.sin(t * 1.15 + id), roll: a * 0.9 * Math.sin(t * 0.83 + id * 2), pitch: a * 0.7 * Math.sin(t * 0.97 + id * 3) } }
+/** Each one rocks in its own time. */
+export const bobOf = (id: string): number => (Number(id.replace(/\D/g, '')) || 0) * 1.7
+/** How high the small waves are, 0 to 1. */
+export const wavesOf = (now: number, s: Parameters<typeof wind>[1]): number => Math.max(0, wind(now, s) - 0.3)
 
 // ---- words
 

@@ -4,7 +4,7 @@ import type { PetsShown } from './pets.ts'
 import type { Grove } from './grove.ts'
 import type { SproutShown } from './sprout.ts'
 import type { StoneShown } from './stone.ts'
-import { adrift, type Afloat, type BoatShown, type Trip } from './boat.ts'
+import { adrift, bobOf, rocks, wavesOf, type Afloat, type BoatShown, type Trip } from './boat.ts'
 import type { TrailsShown } from './trails.ts'
 import type { WiseShown } from './wise.ts'
 import type { Grounds } from './ground.ts'
@@ -303,7 +303,7 @@ export const walkEnd = (a: Walk) => a.start + (pathLength(a.path) / pace(a)) * 1
 
 /** Where the raccoon is at a time. The state holds the whole walk, so every window agrees and no position is sent. */
 export function poseAt(s: State, now: number): { x: number; y: number; z: number; heading: number; walked: number; moving: boolean } {
-  const a = s.activity
+  const a = s.activity, foot = (x: number, z: number) => underHim(s, x, z) + (s.afloat && !s.afloat.land ? rocks(bobOf(s.afloat.on), now, wavesOf(now, s)).up : 0) // the wood under him moves on the waves
   const seat = a.kind === 'rest' && a.on ? s.built.find(b => b.id === a.on) : undefined
   if (seat && a.kind === 'rest') { // he sits down on it, and stands up where he stood before
     const to = seatOf(seat, a, now, s.built), t = Math.min(1, Math.max(0, Math.min(now - a.start, a.until - now) / 900)), k = t * t * (3 - 2 * t), y = standing(s.built, s.x, s.z)
@@ -314,7 +314,7 @@ export function poseAt(s: State, now: number): { x: number; y: number; z: number
   if (bed) return { x: bed.x, y: standing(s.built, bed.x, bed.z) + (bed.what === 'bed' ? 0.3 : 0.1), z: bed.z, heading: bed.turn, walked: 0, moving: false }
   const work = workPlace(s, now) // beside it, and first on the way there
   if (work) return work
-  if (a.kind !== 'walk') { const [x, z] = s.afloat?.drift ? adrift({ x: s.x, z: s.z, drift: s.afloat.drift }, now) : [s.x, s.z]; return { x, y: underHim(s, x, z), z, heading: s.heading, walked: 0, moving: false } }
+  if (a.kind !== 'walk') { const [x, z] = s.afloat?.drift ? adrift({ x: s.x, z: s.z, drift: s.afloat.drift }, now) : [s.x, s.z]; return { x, y: foot(x, z), z, heading: s.heading, walked: 0, moving: false } }
   const sails = !!a.trip && !!s.afloat && !s.afloat.land, walked = Math.max(0, ((now - a.start) / 1000) * pace(a))
   let left = walked, heading = s.heading
   for (let i = 0; i < a.path.length - 1; i++) {
@@ -323,10 +323,10 @@ export function poseAt(s: State, now: number): { x: number; y: number; z: number
     heading = Math.atan2(q[0] - p[0], q[1] - p[1])
     if (left <= d) {
       const k = left / d, x = p[0] + (q[0] - p[0]) * k, z = p[1] + (q[1] - p[1]) * k
-      return { x, y: underHim(s, x, z), z, heading, walked: sails ? 0 : walked + (a.before ?? 0), moving: !sails && walked > 0 }
+      return { x, y: foot(x, z), z, heading, walked: sails ? 0 : walked + (a.before ?? 0), moving: !sails && walked > 0 }
     }
     left -= d
   }
   const [x, z] = a.path.at(-1)!
-  return { x, y: underHim(s, x, z), z, heading, walked: sails ? 0 : pathLength(a.path) + (a.before ?? 0), moving: false }
+  return { x, y: foot(x, z), z, heading, walked: sails ? 0 : pathLength(a.path) + (a.before ?? 0), moving: false }
 }

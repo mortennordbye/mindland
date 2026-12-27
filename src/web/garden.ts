@@ -5,7 +5,7 @@ import { Made } from './made.ts'
 import { Bushes } from './bushes.ts'
 import { Shrubs } from './shrubs.ts'
 import { bunches } from './species.ts'
-import { Cover } from './cover.ts'
+import { Cover, type Bare } from './cover.ts'
 import { OldPlaces } from './olden.ts'
 import { GRAIN } from './grain.ts'
 import type { Pieces } from './pieces.ts'
@@ -62,6 +62,8 @@ export class Garden {
   land!: Pieces
   rocks!: Rocks
   deposits!: Deposits
+  /** What else lies on the ground, so that no grass grows through it: the wood of "boat". */
+  lies?: (of: Bare) => Bare
   #red!: THREE.InstancedMesh
   #water!: Water
 
@@ -211,8 +213,8 @@ export class Garden {
     const water = this.#water
     ;(water.material as THREE.ShaderMaterial).uniforms.time!.value = t * 0.12
     water.position.x = x; water.position.z = z
-    const his = this.old.clear(this.made.bare), bare = overPaths(this.deposits.root.visible ? this.deposits.clear(his) : his)
-    this.cover.clear(bare); this.bushes.clear(bare)
+    const his = this.old.clear(this.made.bare), bare = overPaths(this.deposits.root.visible ? this.deposits.clear(his) : his), free = this.lies?.(bare) ?? bare
+    this.cover.clear(free); this.bushes.clear(free)
     this.trees.update(camera, this.land, all)
     this.rocks.update(camera, this.land)
     this.#fruit(x, z)
