@@ -8,6 +8,7 @@ import type { Drawing, Row, State } from '../shared/state.ts'
 import { air, NO_MIRROR } from './air.ts'
 import { rolls } from '../shared/apart.ts'
 import { DRIED, frond, FROND, goodsKey, heap, LEAF, piece, REED, STRAW, tieColour } from './goods.ts'
+import { BLOCK_SIZE, block, isBlock } from './blocks.ts'
 import { kindPiece, kindSkin, sizeOf } from './newkind.ts'
 import { Hearth, inPaw } from './hearth.ts'
 import { covers, dryOf, housePart, inColour, madeOf, shelterPart, tieOf } from './home.ts'
@@ -92,20 +93,20 @@ const rim = (b: Built) => { const y = [0, 1, 2, 3, 4, 5, 6, 7].map(i => ground(b
 /** The stones round his fire: the large ones make the ring, one row over the other, and the small ones close it. Each one goes a little into the ground under it. */
 function ringOf(o: Parts, b: Built) {
   const cos = Math.cos(b.turn), sin = Math.sin(b.turn), low = (x: number, z: number) => ground(b.x + x * cos + z * sin, b.z - x * sin + z * cos) - ground(b.x, b.z)
-  const all = Object.entries(b.mix.body?.parts ?? {}).flatMap(([k, n]) => { const own = k[0] === '~', long = own ? sizeOf(k).size : k === 'flat stone' ? 0.27 : 0.22; return Array.from({ length: Math.min(n, 60) }, () => ({ k, own, long, high: own ? long * 0.66 : k === 'flat stone' ? 0.09 : 0.13 })) }).sort((p, q) => Number(q.own) - Number(p.own) || q.long - p.long)
+  const all = Object.entries(b.mix.body?.parts ?? {}).flatMap(([k, n]) => { const own = k[0] === '~', big = isBlock(k), long = big ? BLOCK_SIZE[0] : own ? sizeOf(k).size : k === 'flat stone' ? 0.27 : 0.22; return Array.from({ length: Math.min(n, 60) }, () => ({ k, own, big, long, high: big ? BLOCK_SIZE[1] : own ? long * 0.66 : k === 'flat stone' ? 0.09 : 0.13 })) }).sort((p, q) => Number(q.own) - Number(p.own) || q.long - p.long)
   let y = 0
   for (let row = 0; all.length; row++) {
-    const R = 0.58 - 0.012 * row, round = 6.283 * R, here: typeof all = []
+    const R = (all[0]!.big ? 0.66 : 0.58) - 0.012 * row, round = 6.283 * R, here: typeof all = []
     let used = 0
     while (all.length && used + all[0]!.long * 0.96 <= round) { const p = all.shift()!; here.push(p); used += p.long }
     if (!here.length) break
     // A row that is nearly full closes. A few stones on top lie side by side.
     const each = used > 0.62 * round || !row ? round / used : 1
     let a = row * 1.9 + 0.4
-    for (const { k, own, long, high } of here) {
-      const wide = (long * each) / R, at = a + wide / 2, r = R + o.rr(-0.02, 0.02), x = Math.cos(at) * r, z = Math.sin(at) * r, up = row ? y - 0.012 : low(x, z) - 0.03
+    for (const { k, own, big, long, high } of here) {
+      const wide = (long * each) / R, at = a + wide / 2, r = R + o.rr(-0.02, 0.02), x = Math.cos(at) * r, z = Math.sin(at) * r, up = row ? y - 0.012 : low(x, z) - (big ? 0.045 : 0.03)
       a += wide
-      if (own) o.at(turned([x, up, z], [o.rr(-0.03, 0.03), -at + Math.PI / 2 + o.rr(-0.09, 0.09), o.rr(-0.03, 0.03)]), () => kindPiece(o, k, 0, 1, true))
+      if (own) o.at(turned([x, up, z], [o.rr(-0.05, 0.05), -at + Math.PI / 2 + o.rr(-0.1, 0.1), o.rr(-0.05, 0.05)]), () => (big ? block(o, k, [0, 0, -1]) : kindPiece(o, k, 0)))
       else o.stone(long * 0.53 * o.rr(0.88, 1.1), [x, up + high * 0.5, z], k === 'flat stone' ? 0.34 : 0.72, o.rnd() < 0.3 ? [1.05, 1, 0.9] : undefined)
     }
     y += Math.max(...here.map(p => p.high)) * 0.94

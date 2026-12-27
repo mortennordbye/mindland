@@ -4,6 +4,7 @@ import { stuff } from '../shared/craft.ts'
 import { lookOf } from '../shared/kinds.ts'
 import { CLEAR, type Shape } from '../shared/shape.ts'
 import { material } from './air.ts'
+import { block, isBlock } from './blocks.ts'
 import type { Parts } from './parts.ts'
 import { edgeOf, formOf, mixed, SOFT_NOISE } from './shapes.ts'
 
@@ -48,12 +49,13 @@ function cone(s: Shape, size: number, rnd: () => number): THREE.BufferGeometry {
 const isLoose = (s: Shape) => s.base === 'grain' || s.base === 'drop'
 /** How large one piece is, how high the next layer lies on it, and if many of them are one mound. */
 export const sizeOf = (id: string) => { const s = lookOf(id); return { size: s.size, high: s.size * (isLoose(s) ? 0.2 : s.base === 'sheet' || s.base === 'plate' ? 0.12 : 0.34), loose: isLoose(s), long: s.base === 'rod' } }
-/** many: so many pieces that run together are one larger mound. straight: somebody laid it in a row, and it does not lie as it fell. */
-export function kindPiece(o: Parts, id: string, i: number, many = 1, straight = false): void {
+/** many: so many pieces that run together are one larger mound. */
+export function kindPiece(o: Parts, id: string, i: number, many = 1): void {
+  if (isBlock(id)) return block(o, id)
   const s = lookOf(id), mound = s.base === 'grain' && many > 1, own = o.rnd(), size = s.size * (isLoose(s) ? Math.cbrt(many) : 1) * (0.9 + 0.2 * own), tone = 0.94 + 0.12 * o.rnd()
   C.setHex(s.colour).multiplyScalar(tone)
   if (mound) return o.put('kind', cone(s, size, () => o.rnd()), [C.r, C.g, C.b], [0, 0, 0], [0, 0, 0], false, 0)
-  o.put(s.clear >= CLEAR ? 'clear' : 'kind', baked(s, size, own, i > 3 ? 1 : 0), [C.r, C.g, C.b], [0, 0, 0], [0, straight ? 0 : own * 6.3, 0], false, 0)
+  o.put(s.clear >= CLEAR ? 'clear' : 'kind', baked(s, size, own, i > 3 ? 1 : 0), [C.r, C.g, C.b], [0, 0, 0], [0, own * 6.3, 0], false, 0)
 }
 
 /** What a new kind looks like when something is built of it: the stuff that everybody knows and that is most like it. Its own colour comes from dyeOf. */
