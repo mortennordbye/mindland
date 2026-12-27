@@ -112,6 +112,10 @@ test('to lay or to fetch a thing is work for his plan when it moved, and what he
   a.go(1); await a.think({ content: [call('pick_up', { thing: 'flat stone' })] }); assert(a.world.state.carry['flat stone']); const took = moved(); assert(took! > (was ?? 0))
   const facts = () => ahead({ world: a.world, memory: a.memory, steps: a.journal.steps }).filter(f => /ever had it in your paws/.test(f)).join(' ')
   a.go(1); await a.think({ content: [call('put_down', { what: 'flat stones' })] }); assert(moved()! > took!)
+  // Without a name for it, only the name of what moved counts, and neither the word for the act nor the place.
+  a.go(1); await a.think({ content: [call('pick_up', { thing: 'flat stone' })] }); let last = moved(); a.go(1); await a.think({ content: [call('put_down', {})] }); assert(moved()! > last!); last = moved()
+  const step = w().plan!.find(s => !s.done)!, had = step.text; step.text = 'Put flat stones on the ground'; a.world.state.items = [{ id: 'whistle', name: 'wooden whistle', x: a.world.state.x, z: a.world.state.z }]; a.world.state.holding = 'whistle'
+  a.go(1); await a.think({ content: [call('put_down', {})] }); assert.equal(a.world.state.holding, null); assert.match(a.world.state.events.at(-1)!.text, /^Put the wooden whistle on the ground/); assert.equal(moved(), last, 'the whistle is no stone'); step.text = had; a.world.state.items = []
   const none = () => { Object.assign(a.world.state, { carry: {}, heaps: [], known: {}, seen: allSeen([a.world.state.x, a.world.state.z]) }) }, stuffs = Object.keys(STUFF); none()
   const kind = stuffs.find(k => plainOf(k) === facts().split('paws: ')[1]!.split(/, | and |\./)[0]!)!; assert(facts().includes(plainOf(kind)))
   heap(a.world, { [kind]: 1 }); a.go(1); await a.think({ content: [call('pick_up', { thing: stuff(kind).one })] }); assert(a.world.state.carry[kind], kind); none(); assert(!facts().includes(plainOf(kind)), 'he had it in his paws')

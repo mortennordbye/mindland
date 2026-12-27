@@ -32,6 +32,7 @@ import { dayGone, dreamCost, gapAfter, LEFT, notHis, STOPPED, stopsChain, type L
 import { HEAD, lastWords, outcomes, TalkFile, type Held, type LastWords } from './talk.ts'
 import { unsaved } from './keep.ts'
 import { LOOK_AFTER } from './usual.ts'
+import { triedIn } from './tried.ts'
 import { ended } from './vain.ts'
 import { aboutNeed, ending, kept, markEnds, markWaits, nextOf, nowOf, openStep, SHORT, type Wish } from './wishes.ts'
 import type { World } from './world.ts'
@@ -93,12 +94,14 @@ const ASKS_HARM = /\b(unkind|rude|mean to|nasty|cruel|unfriendly|not (nice|kind|
 // What only looks changes nothing, also when it works.
 const MAKES = new Set(['try', 'go_on', 'draw', 'write_text', 'water_plants'])
 const MOVED = /^(Hung|Laid down|Put|Picked up|Gathered|Took)\b/
+/** Only the names of what moved: "the wooden whistle", without the word for the act and without the place. */
+const movedIn = (news: readonly string[]) => news.find(t => isDeed(MOVED, t))?.replace(MOVED, '').replace(/ (?:on|in|into|at|from|under|beside|by|near|to|off|out|over|there|apart)\b.*$/, '')
 const FULL = 'You cannot carry more.'
 // His eyes: after so many pictures in a row that failed, over so long, he goes on without one. Then the next tries are on the side, so apart.
 const BLIND = { after: 3, over: 3 * 60_000, again: 5 * 60_000 }
 const MIST = 'Your eyes are tired, and nothing that you see has clear edges.', CLEAR = 'Your eyes see clear edges again.'
 // Only with "turns": what he knows of food, which can wait until he is hungry; a wish that comes to him; and a find or an animal that he has just met.
-const FOOD_LORE = /^(?:You know a way with what you have here: food that stays good \([^()]*\)\.|Of all that you have eaten\b|You have eaten [^.]* before, and you were well after it\.$)/, WISH_COMES = /^(?:A wish of yours comes to your mind: |This is a moment that you meant for a wish of yours: |You meant this for each |It is \w+\. You meant this )/
+export const FOOD_LORE = /^(?:You know a way with what you have here: food that stays good \([^()]*\)\.|Of all that you have eaten\b|You have eaten [^.]* before, and you were well after it\.$)/, WISH_COMES = /^(?:A wish of yours comes to your mind: |This is a moment that you meant for a wish of yours: |You meant this for each |It is \w+\. You meant this )/
 const MEETS = /^(?:Animals near you: |Something new lies |A rainbow )|^The (?:\w+ )?(?:hedgehog|fox|hare|squirrel|deer|owl|duck|cat|dog|hen|pig|cow|horse)\b/
 const NOTHING_CAME = /^(Tried (something|to )|Caught no fish)/
 
@@ -512,7 +515,7 @@ export class Mind {
     const spoken = heard.map(h => `${h.name} ${h.text}`), told = new Set([...heard.map(saidLine), ...events.filter(e => e.at >= before[0]!.at).map(e => e.text)])
     const found = thin ? [] : memory.recall([...spoken, ...spoken, here.place, world.held()?.name ?? '', ...(sights && !first && !heard.length && !afraid ? sights : [said, mine]), this.#inner.scent].join(' '), here.place, here.mood, here.at, this.#told, heard.length ? 6 : first ? 5 : afraid ? 12 : 2, heard.some(h => ASKS_HARM.test(h.text)) ? m => this.#inner.pull(m) + (HARM.test(m.text) ? 0.8 : 0) : this.#inner.pull).filter(m => !told.has(m.text) && !thoughts.some(e => alike(m.text, e.text)) && memory.say(m, s.born, here.at) && (!afraid || aboutNeed(m.text, pain.key))).filter((m, i, l) => !calm || !aboutNeed(m.text, 'food') || l.findIndex(o => aboutNeed(o.text, 'food')) === i).slice(0, afraid ? 1 : undefined)
     const memories = found.map(m => memory.say(m, s.born, here.at)), planned = this.#plan(first, now), wanted = [...this.#forDay(first, quiet), ...this.#wanted(first, [...new Set(heard.map(h => h.name))], here.place, animal), ...planned, ...this.#promised(heard.length > 0)]
-    const wonders = quiet || heard.length || wanted.some(l => WISH_COMES.test(l)) ? undefined : world.grown.by('interest', p => p.passing([...present, ...now]))
+    const wonders = quiet || heard.length || wanted.some(l => WISH_COMES.test(l)) ? undefined : world.grown.by('interest', p => p.passing(triedIn(this.#o.journal, s.born)))
     if (wonders) this.#then.push(wonders.came)
     for (const m of found) this.#told.add(m.id)
     if (heard.length) for (const m of memory.moments) if (told.has(m.text)) this.#told.add(m.id) // what somebody says now is no memory a moment later
@@ -739,7 +742,7 @@ export class Mind {
     if (failed && said && why) world.grown.drives!.failed(said, why, world.now())
     if (!w || INSIDE.has(name) || !world.grown.drives) return
     // Did he do it for his plan? His own words for the wish and the open step say it, and only an act that changes something counts.
-    const step = openStep(w), about = wordsIn(`${w.text} ${step?.text ?? ''}`), at = [input.what, input.things, input.on, input.idea, input.thing, input.target, (name === 'put_down' || name === 'pick_up') && !input.what && !input.thing && news.find(t => isDeed(MOVED, t))], text = (all: unknown[]) => wordsIn(all.flat().filter(v => typeof v === 'string').join(' ')), of = text([name === 'try' ? input.action : name, ...at]), mine = [...of].some(x => about.has(x))
+    const step = openStep(w), about = wordsIn(`${w.text} ${step?.text ?? ''}`), at = [input.what, input.things, input.on, input.idea, input.thing, input.target, (name === 'put_down' || name === 'pick_up') && !input.what && !input.thing && movedIn(news)], text = (all: unknown[]) => wordsIn(all.flat().filter(v => typeof v === 'string').join(' ')), of = text([name === 'try' ? input.action : name === 'put_down' || name === 'pick_up' ? '' : name, ...at]), mine = [...of].some(x => about.has(x))
     if (!mine) return // what he found out by another act is no step on this way, and it does not hold the plan alive
     // For the step itself only the things count, not the word for the act: a walk to the tree is not for "Walk to the lake".
     if (step && [...text(at)].some(x => wordsIn(step.text).has(x))) { world.grown.drives.acted(step.text, this.#lived!); if (grows('turns')) wishes.acted(w, this.#lived!) }

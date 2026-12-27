@@ -178,13 +178,19 @@ export class Wild {
     if (butterflies(s, now)) for (let i = 0; i < BUTTERFLIES; i++) if (far(butterflyAt(i, now), me) < 1.5) this.#notice('butterfly', 'A butterfly flies round you.', 1.5 * DAY, 10)
   }
 
-  /** For describe(): the facts he has not been told, then the animals near him. */
-  tell(where: (x: number, z: number) => string): { news: string; near: string } {
+  /** Is one of this kind near him now? The same that stand in the list of the animals. */
+  near(kind: string): boolean { return this.#near(() => '').some(t => { const name = t.replace(/ \(.*$/, ''); return !name.startsWith('nest of ') && (name === kind || name.endsWith(` ${kind}`)) }) }
+  #near(where: (x: number, z: number) => string): string[] {
     const s = this.#s, d = this.#d, now = this.#w.now(), me = poseAt(s, now), hog = hogAt(d.hog, now), animals: string[] = this.#pets(p => p.near(where)) ?? []
     const does = { walk: 'it walks', sniff: 'it looks for food', eat: 'it eats', drink: 'it drinks', look: 'it stands still', sit: 'it sits', ball: 'it is rolled up', den: '' }
     if (hog.does !== 'den' && far(hog, me) < 6) animals.push(`${d.hog.name ? `${d.hog.name} the ${FRIEND}` : FRIEND} (${where(hog.x, hog.z)}, ${does[hog.does]})`)
     for (let i = 0; i < BIRDS.length; i++) { const b = birdAt(s, i, now); if (b?.perch && far(b, me) < 5) animals.push(`${BIRDS[i]} (${b.perch.on}, ${where(b.x, b.z)})`) }
     animals.push(...this.beasts.near(where))
+    return animals
+  }
+  /** For describe(): the facts he has not been told, then the animals near him. */
+  tell(where: (x: number, z: number) => string): { news: string; near: string } {
+    const s = this.#s, d = this.#d, now = this.#w.now(), animals = this.#near(where)
     const news = d.news.map(n => `${now - n.at > HOUR / 2 ? `Earlier, ${timeWords(n.at)}: ` : ''}${n.text}\n`).join('')
     this.#read = d.news
     return {

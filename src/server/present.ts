@@ -186,11 +186,11 @@ function outsideLine(w: World, home: Home | undefined, all: Kept[], hungry: bool
   return mat && { says: `${big(your(nameOf(called(mat), 'mat')))} lies outside ${at(mat)}.`, comes: true }
 }
 
-/** Only with "turns". In the winter and in the last weeks before it, what he has at home and with him is less than he eats in one day. Then his food matters before he is hungry: when he is, the day is over and he freezes too. All that he reads of it is as without "turns". */
+/** Only with "turns". In the winter and in the last weeks before it, what he has at home and with him is less than he eats in one day. What lies further away does not count: in the frost it is no store. Then his food matters before he is hungry: when he is, the day is over and he freezes too. All that he reads of it is as without "turns". */
 export function lean(w: World): boolean {
   const s = w.state, year = yearDay(w.now(), s) / YEAR
   if (year < COLD_NEAR) return false
-  const pot = inPot(s.pot, w.now()), all = [s.carry, ...stores(w).map(h => h.has)].flatMap(foods).reduce((n, [k, b]) => n + stuff(k).food! * b.n, 0) + (pot ? pot.bowls * (pot.food ?? 20) : 0)
+  const homes = homesWith(s), here = (p: Pt) => homes.some(h => atHome(p, h)), pot_ = inPot(s.pot, w.now()), pot = pot_ && (s.carry.pot || (pot_.x !== undefined && here({ x: pot_.x, z: pot_.z! }))) ? pot_ : undefined, all = [s.carry, ...stores(w).filter(here).map(h => h.has)].flatMap(foods).reduce((n, [k, b]) => n + stuff(k).food! * b.n, 0) + (pot ? pot.bowls * (pot.food ?? 20) : 0)
   return all < FOOD_A_DAY
 }
 const COLD_NEAR = 2 / 3 // of his year: the last third of the autumn, and then the winter

@@ -29,6 +29,7 @@ import { firmOf, goodOf } from './stores.ts'
 import { howFar } from './sights.ts'
 import { cut, SPEAKS } from './speech.ts'
 import { filledToday, newToday, paws, stays as staysOpen } from './today.ts'
+import { triedIn } from './tried.ts'
 import { ended } from './vain.ts'
 import type { Wisdom } from './wise.ts'
 import { eachOf, MOST_OPEN, MOST_STEPS, type Wish } from './wishes.ts'
@@ -196,7 +197,7 @@ export class Dreams {
       const known = (t: string) => isKnown(t, dreamt, awake), rule = tallies.get(String(d.proved?.key ?? '').trim().replace(/:$/, '')), says = typeof d.proved?.words === 'string' ? d.proved.words : '', about = rule && wordsIn(`${rule.key} ${rule.text}`)
       if (rule && [...wordsIn(says)].some(w => about!.has(w)) && known(says) && world.grown.by('wise', p => p.prove(rule.key, says))) wishes.push(`A rule of his own: ${says}`) // it must speak of what happened, and wise.ts looks at the rest
       const { key: about_, words: his, question } = d.wonders ?? {}, held = typeof about_ === 'string' ? [...wondered, ...seeds].find(o => o.name.toLowerCase() === about_.trim().replace(/:$/, '').toLowerCase()) : undefined
-      if (held && typeof his === 'string' && typeof question === 'string' && world.grown.by('interest', p => p.choose(held.key, his, question, known))) wishes.push(`He wonders about ${held.name}: ${question}`)
+      if (held && typeof his === 'string' && typeof question === 'string' && world.grown.by('interest', p => p.choose(held.key, his, question, known, wordsIn([this.#mind.first([]), ...present, ...left, ...seen, ...s.events.map(e => e.text), ...memory.moments.filter(m => m.kind === 'happened').map(m => m.text)].filter(t => !/\b(said|asked|wrote|voice|letter)\b|"/i.test(t)).join('\n'))))) wishes.push(`He wonders about ${held.name}: ${question}`)
       for (const t of this.#mind.days?.leaves(d, a.start, now, grade, known) ?? []) wishes.push(`For the day: ${t}`)
       this.#mind.over()
       const step = journal.write({
@@ -231,9 +232,9 @@ export class Dreams {
 
   /** What of his own days can say what held him, for interests.ts. texts: his day. */
   #held(texts: readonly string[]) {
-    const { memory, journal } = this.#o, tried = journal.steps.flatMap(j => (j.did ?? []).filter(d => d.name === 'try' && d.ok).map(d => JSON.stringify(d.input ?? {}).toLowerCase()))
+    const { memory, journal } = this.#o
     return {
-      said: texts.filter(t => /^(To yourself|You said|You thought|Your diary|You kept): /.test(t)).map(t => t.replace(/^[^:]+: /, '')), likes: new Set(memory.tastes.clear().filter(t => t.told === 1).map(t => t.key)), tried: (name: string) => tried.some(t => t.includes(name)),
+      said: texts.filter(t => /^(To yourself|You said|You thought|Your diary|You kept): /.test(t)).map(t => t.replace(/^[^:]+: /, '')), likes: new Set(memory.tastes.clear().filter(t => t.told === 1).map(t => t.key)), tried: triedIn(journal, this.#o.world.state.born),
       dropped: memory.wishes.all.flatMap(w => [...(w.is === 'dropped' ? [w.text] : []), ...(w.plan ?? []).filter(p => p.gone).map(p => p.text)]).slice(-20),
     }
   }

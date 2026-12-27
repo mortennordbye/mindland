@@ -9,13 +9,15 @@ import type Anthropic from '@anthropic-ai/sdk'
 import { wiser, NIGHT } from '../src/server/dreams.ts'
 import { Journal } from '../src/server/journal.ts'
 import { Memory } from '../src/server/memory.ts'
-import { Mind } from '../src/server/mind.ts'
+import { could } from '../src/server/could.ts'
+import { FOOD_LORE, Mind } from '../src/server/mind.ts'
 import { Purse } from '../src/server/cost.ts'
 import { lean, presentAt, type Heard } from '../src/server/present.ts'
 import { filledToday, newToday } from '../src/server/today.ts'
 import { Wishes } from '../src/server/wishes.ts'
 import { World } from '../src/server/world.ts'
 import { DAY, HOUR, until } from '../src/shared/clock.ts'
+import { STUFF } from '../src/shared/craft.ts'
 import { fresh } from '../src/shared/drive.ts'
 import { setGrow, type Grow } from '../src/shared/grow.ts'
 
@@ -100,6 +102,15 @@ test('in the cold time with almost nothing to eat the food stays in front before
   const { w } = world(t), s = w.state, at = (day: number) => { s.born = w.now() - day * DAY; well(w) }; s.built = []; s.pot = null
   at(14); assert.equal(lean(w), false, 'in the summer he finds more tomorrow'); at(30); assert.equal(lean(w), false); at(33); assert(lean(w)); at(40); assert(lean(w))
   assert.match(presentAt(w, false, {}).lines.join(' '), /You have no food/); s.carry = { 'dried herbs': { n: 2, old: 0, wet: 0 } } as never; assert(lean(w), 'a few bites are nothing'); s.carry = { 'cooked fish': { n: 6, old: 0, wet: 0 } } as never; assert.equal(lean(w), false)
+})
+test('in the cold time only food at home and in his paws is a store', t => {
+  const { w } = world(t), s = w.state; shelter(w); const home = free(0, 0), put = (far: number) => { s.heaps = [{ id: 'h1', x: home.x + far, z: home.z, has: { 'cooked fish': { n: 6, old: 0, wet: 0 } } }]; well(w); Object.defineProperty(w.grown.needs, 'stores', { configurable: true, get: () => s.heaps }) }
+  s.pot = null; s.carry = {}; s.born = w.now() - 40 * DAY; Object.assign(s, { x: home.x, z: home.z }); put(0); assert.equal(lean(w), false); put(150); assert(lean(w)); s.x += 150; assert(lean(w), 'also when he stands beside it')
+})
+test('nothing that he notices about what a thing could become is hidden while he is calm, for it counts as told', () => {
+  setGrow(ON); const all = Object.fromEntries(Object.keys(STUFF).map(k => [k, 9])), yes = { frame: true, cover: true, posts: 4, beams: true, roof: true, front: true, shelterAt: () => true, houseAt: () => true, bedAt: () => true, water: true, light: true, rain: 0, wind: 0, dry: 1, skill: 1, tree: () => true, rawRoots: true }
+  const says = [{ ...yes, fire: true }, { ...yes, fire: false }, { ...yes, fire: false, frame: false, cover: false, posts: 0, beams: false, roof: false }].flatMap(r => could(all, r, () => false).map(o => o.says)); assert(says.length > 20 && says.some(t => t.startsWith('You have known roots'))); for (const t of says) assert.doesNotMatch(t, FOOD_LORE)
+  setGrow([])
 })
 test('what he ate, what was new, and the words of the form', t => {
   const { w } = world(t), s = w.state; well(w); s.events = [{ at: NOON, text: `Ate ${'cooked fish'}` }, { at: NOON, text: 'Ann said: "Ate roots"' }]; Object.assign(s.known, { 'ate cooked fish': NOON, 'well cooked fish': NOON, 'ate herbs': 1, 'well herbs': 1 })

@@ -14,7 +14,7 @@
   "src/server/feels.ts Visit": "{ x: number; z: number; n: number; open: boolean; at: number; here: string; drank?: true; no?: string[]; told?: number; gave?: true }",
   "src/server/inner.ts #f": "{ told: Record<string, [at: number, times: number]>; last: number }",
   "src/server/interests.ts File": "{ v: 1; all: Interest[]; met: Record<string, Met>; told: number; stopped: Record<string, number> }",
-  "src/server/interests.ts Interest": "{ about: string; words: string; question: string; found: string[]; born: number; fed: number; same: number; told?: number; woke?: number; heard?: string[] }",
+  "src/server/interests.ts Interest": "{ about: string; words: string; question: string; found: string[]; born: number; fed: number; same: number; asked?: number; told?: number; woke?: number; heard?: string[] }",
   "src/server/interests.ts Met": "{ days: number[]; at: number; did?: true }",
   "src/server/inventions.ts File": "{ list: Invention[] }",
   "src/server/inventions.ts Invention": "{ name: string; idea: string; act: string; of: Have; at: number; last: number; tries: number; made: number; used: number; says: string; called?: string }",
