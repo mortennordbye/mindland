@@ -21,6 +21,7 @@ import { sourcesNear } from '../src/shared/nature.ts'
 import type { Worst } from '../src/shared/need.ts'
 import { rainAt } from '../src/shared/seasons.ts'
 import { allSeen } from '../src/shared/seen.ts'
+import { live } from '../src/shared/state.ts'
 import { MOST_MOVES, type Move, type Tie } from '../src/shared/ties.ts'
 
 const BORN = Date.UTC(2027, 5, 1)
@@ -116,8 +117,8 @@ test('no fish: he looks, and that is all', async t => {
 })
 
 test('a bad fish stops him, and he touches nothing', async t => {
-  const l = life(t), b = trap(l); l.knows(b, WAY); l.away(); l.put(b, 'fish', 1, 0.9)
-  const r = await l.after('fish trap'); assert(!r.worked); assert.match(r.says, /What lies there smells old\. You did nothing more there\.$/); assert.deepEqual([l.has(b, 'fish'), l.paws('fish')], [1, 0]); assert.equal(l.tie(b).broke, undefined, 'it is no fault of the way')
+  const l = life(t), b = box(l, '', 0); l.knows(b, WAY); l.away(); l.put(b, 'fish', 1, 0.9)
+  const r = await l.after('box'); assert(!r.worked); assert.match(r.says, /smells? old.*\. You did nothing more there\.$/); assert.deepEqual([l.has(b, 'fish'), l.paws('fish')], [1, 0]); assert.equal(l.tie(b).broke, undefined, 'it is no fault of the way')
   l.away(); assert(l.alone(b)!.stopped); assert.equal(l.has(b, 'fish'), 1, 'also when he has seen it once')
 })
 
@@ -129,11 +130,54 @@ test('two fish when he is full: he takes them as always, and eats nothing', asyn
 test('his body alone eats raw fish only out of his trap, fresh, when he is hungry and he chose it there before', t => {
   const l = life(t), b = trap(l), run = (food: number, way = WAY, old = 0) => { l.knows(b, way); l.away(); l.s().carry = {}; l.put(b, 'fish', 2, old); l.s().body.food = food; const r = l.alone(b)!; return [r.stopped, /\bate\b/.test(r.says), l.has(b, 'fish'), l.paws('fish')] }
   assert.deepEqual(run(15), [false, true, 0, 0]); l.s().body.sick = 0; delete l.s().known['ill fish']
-  assert.deepEqual(run(45), [false, false, 0, 2], 'he is not hungry enough for it'); assert.deepEqual(run(15, [take('fish')]), [false, false, 0, 2], 'he never ate it there'); assert.deepEqual(run(15, WAY, 0.5), [false, false, 0, 2], 'it is not fresh')
+  assert.deepEqual(run(45), [false, false, 0, 2], 'he is not hungry enough for it'); assert.deepEqual(run(15, [take('fish')]), [false, false, 0, 2], 'he never ate it there')
   l.s().known['ate fish'] = l.w.now() - HOUR; l.s().known['ill fish'] = l.w.now(); assert.deepEqual(run(15), [false, false, 0, 2], 'the last one made him ill')
   // Full: no more than he took the last times, and the rest stays in the water.
   assert.deepEqual(run(90), [false, false, 1, 1]); assert.deepEqual(run(90, [{ ...take('fish'), n: 2 }]), [false, false, 0, 2])
 })
+
+test('a fish that swims in the trap does not get old: one that is long in it makes no other fish bad', async t => {
+  const l = life(t), b = trap(l, 2, 0, 0.9), fish = () => l.s().heaps.find(h => h.in === b.id)!.has.fish!
+  t.mock.timers.tick(HOUR); l.w.describe(true); assert.equal(fish().n, 2); assert(fish().old < 0.15); const later = live(l.s(), l.w.now() + 5 * DAY), those = later.heaps.find(h => h.in === b.id)!.has.fish!; assert.equal(those.n, 2); assert(those.old < 0.15); assert.doesNotMatch(later.news.join(), /smells bad/); l.put(b, 'fish', 2)
+  l.knows(b, WAY); l.away(); const r = await l.after('fish trap'); assert(r.worked); assert.doesNotMatch(r.says, /smells old/)
+  const [x, z] = spot(6, 6); l.s().heaps.push({ id: 'hout', x, z, has: { fish: { n: 1, old: 0, wet: 0 } } }); t.mock.timers.tick(2 * HOUR); l.w.describe(true); assert(l.s().heaps.find(h => h.id === 'hout')!.has.fish!.old > 0, 'on land it gets old')
+})
+
+// ---- the round: where he brings what he took
+
+const hang: Move = { name: 'try', input: { action: 'hang', things: ['fish'], on: 'drying rack' } }, cookIt: Move = { name: 'try', input: { action: 'cook', things: ['1 fish'], on: 'fire' } }, pick: Move = { name: 'pick_up', input: { thing: 'fish' } }
+const rack = (l: Life) => { const [x, z] = spot(6, 6); return thing(l.w, 'drying rack', { x, z, turn: 0 }) }
+/** He takes the fish with pick_up, as he does in his life, and brings it there. */
+const round = (t: TestContext, l: Life, b: Built, to: { id: string }, does: Move) => {
+  l.s().carry = {}; l.s().body.food = 80; l.put(b, 'fish', 1); const at = l.w.state.built.find(o => o.id === b.id)!; l.w.goTo(l.w.making.stand(at)); settle(t, l.w); l.ties.sees(l.s(), l.w.now(), b)
+  l.w.pickUp('fish'); l.ties.did({ ...pick, n: 1 }, true, l.w.now(), l.s()); settle(t, l.w); assert.equal(l.paws('fish'), 1)
+  l.ties.looks(l.s(), l.w.now()); l.ties.told(); l.visit(to, [does])
+}
+
+test('two times he brought the fish to his rack: then one act goes all the way, and it learns it only from what he did himself', async t => {
+  const l = life(t), b = trap(l), r = rack(l); for (const o of [b, r]) l.ties.made(l.s(), o, l.w.now()); l.away()
+  round(t, l, b, r, hang); assert.equal(l.tie(b).then, undefined); round(t, l, b, r, hang)
+  assert.deepEqual(names(l.tie(b)), ['gather'], 'to pick a fish up out of it is to take it'); assert.equal(l.tie(b).then?.to, r.id)
+  l.put(b, 'fish', 1); l.s().carry = {}; const n = l.has(r, 'fish') + l.has(r, 'dried fish'), one = await l.after('fish trap'); t.diagnostic(one.says)
+  assert(one.worked); assert.match(one.says, /^You went to your fish trap\. .*You have 1 fish now\. You went to your drying rack\. .*hangs on the drying rack now\./); assert.equal(l.paws('fish'), 0); assert.equal(l.has(r, 'fish') + l.has(r, 'dried fish'), n + 1)
+  assert.equal(l.tie(b).then?.broke, undefined)
+  // The rack is gone: he keeps the fish, he hears it, and after two times it is no part of the way any more.
+  l.away(); l.s().built = l.s().built.filter(o => o.id !== r.id); l.s().heaps = l.s().heaps.filter(h => h.in !== r.id); l.put(b, 'fish', 1); const gone = await l.after('fish trap'); t.diagnostic(gone.says); assert.match(gone.says, /Your drying rack is not where it was\./); assert.equal(l.paws('fish'), 1)
+})
+
+test('the same with his fire: he cooks it there when it burns, and hears when it does not. His body alone cooks nothing', async t => {
+  const l = life(t), b = trap(l), [x, z] = spot(6, 6), f = (l.w.goTo([x, z]), settle(t, l.w), fire(l.w, 30)), { id } = f; l.ties.made(l.s(), b, l.w.now()); l.away()
+  round(t, l, b, { id }, cookIt); round(t, l, b, { id }, cookIt); assert.equal(l.tie(b).then?.to, 'fire')
+  l.put(b, 'fish', 1); l.s().carry = {}; const one = await l.after('fish trap'); t.diagnostic(one.says); assert(one.worked); assert.equal(l.paws('fish'), 0); assert.equal(l.paws('cooked fish'), 1)
+  l.away(); l.s().carry = {}; l.put(b, 'fish', 1); l.alone(b); assert.deepEqual([l.paws('fish'), l.paws('cooked fish')], [1, 0], 'alone he only takes it')
+  l.s().fires = l.s().fires.map(o => ({ ...o, until: l.w.now() - 1 })); l.away(); l.s().carry = {}; l.put(b, 'fish', 1); const out = await l.after('fish trap'); t.diagnostic(out.says); assert.match(out.says, /The fire is out\./); assert.equal(l.paws('fish'), 1)
+})
+
+test('a drink beside the trap is no other visit and no other way', () => {
+  const drink: Move = { name: 'drink', input: {} }
+  assert.deepEqual(names(visits([pick2, drink], [pick2])), ['gather']); assert.deepEqual(names(visits([pick2], [pick2, drink])), ['gather', 'drink']); assert.deepEqual(names(visits([drink], [drink])), ['drink'])
+})
+const pick2: Move = { name: 'gather', input: { what: 'fish', how_many: 1 }, n: 1 }
 
 test('something that he never saw there stops him', async t => {
   const l = life(t), b = trap(l); l.knows(b, WAY); l.away(); l.put(b, 'bone', 1)
@@ -282,4 +326,18 @@ test('fish swim within his reach beside the trap: what his paws do there is told
     if (trapped) { assert.match(r.says, /You put your paws into the water|You touch one|cold and strong/); assert.doesNotMatch(r.says, /\bate\b/) } else assert.equal(l.paws('fish'), 1)
     assert(l.tie(b).usual)
   }
+})
+
+test('an act belongs to the thing that it names or changes, and only without one to the nearest thing', t => {
+  const l = life(t), b = box(l, '', 0), [x, z] = spot(7, 6), r = thing(l.w, 'drying rack', { x, z, turn: 0 }), last = (o: { id: string }) => l.tie(o).last?.map(m => [m.name, m.input.what, m.input.on].join(' '))
+  for (const o of [b, r]) l.ties.made(l.s(), o, l.w.now())
+  const acts = (...all: Move[]) => { l.w.goTo(l.w.making.stand(l.s().built.find(o => o.id === b.id)!)); settle(t, l.w); l.ties.sees(l.s(), l.w.now(), b); for (const m of all) l.ties.did(m, true, l.w.now(), l.s()); l.ties.looks(l.s(), l.w.now()); l.ties.told(); l.away() }
+  l.away(); acts(lay('3 armfuls of leaves', 'basket')); assert.equal(last(b), undefined, 'the basket is no part of the box'); acts(wood(['2 sticks'])); assert.equal(last(b), undefined, 'and the fire is none')
+  acts(lay('fish', 'drying rack')); assert.deepEqual([last(b), last(r)], [undefined, ['put_down fish drying rack']], 'he named the rack')
+  acts(lay('fish', 'the box')); assert.deepEqual(last(b), ['put_down fish the box']); acts({ name: 'put_down', input: { what: 'stick' } }); assert.deepEqual(last(b), ['put_down stick '], 'without a name it is the nearest')
+})
+
+test('what he gathers from the land beside his trap is no act on the trap', t => {
+  const l = life(t), b = trap(l, 1); l.ties.made(l.s(), b, l.w.now()); l.away(); l.visit(b, [take('fish')]); assert.deepEqual(names({ ...l.tie(b), usual: l.tie(b).last! }), ['gather'])
+  l.ties.sees(l.s(), l.w.now(), b); const was = l.tie(b).last; l.w.goTo(l.w.making.stand(b)); settle(t, l.w); l.ties.sees(l.s(), l.w.now(), b); l.ties.took(l.s(), 'leaves', l.w.now()); l.ties.did(take('leaves'), true, l.w.now(), l.s()); l.away(); assert.deepEqual(l.tie(b).last, was)
 })
