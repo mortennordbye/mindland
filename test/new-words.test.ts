@@ -10,11 +10,13 @@ import { type Have } from '../src/shared/craft.ts'
 import { blocked, connected, rocksNear, type Pt } from '../src/shared/land.ts'
 import { beeTreesNear } from '../src/shared/bees.ts'
 import { landing, Sea } from '../src/shared/boat.ts'
-import { HOUR } from '../src/shared/clock.ts'
+import { DAY, HOUR } from '../src/shared/clock.ts'
 import type { Boat } from '../src/server/boat.ts'
 import type { Farm } from '../src/server/farm.ts'
 import { FARM_KINDS, type FarmStuff } from '../src/server/farm-stuff.ts'
+import type { Being, Pets } from '../src/server/pets.ts'
 import type { Plants } from '../src/server/planted.ts'
+import type { Rides } from '../src/server/ride.ts'
 import { SLICE } from '../src/server/cart.ts'
 import { BLOCK, hasCrack, SQUARED, tooLarge, tooSmall } from '../src/shared/stone.ts'
 import type { Raw } from '../src/shared/stone.ts'
@@ -180,4 +182,20 @@ test('plant: a seed, a fruit and a small tree with its roots, in his words', asy
   h.stand(spot(20, 25, 3)) // away from the others
   for (const [say, says] of [[{ do: 'look_at', target: 'the small tree' }, /A nut shoot/], [{ do: 'put_down', what: 'the small tree' }, /1 nut shoot lies/], [{ do: 'pick_up', thing: 'small tree' }, /nut shoot/]] as const) assert.match((await h.act(say.do, Object.fromEntries(Object.entries(say).slice(1)))).says, says)
   assert.match((await h.act('try', { action: 'plant', things: ['the small tree'], on: 'the ground' })).says, /You set the nut shoot into a small hole/)
+})
+
+// ---- his horse
+
+/** An animal that stands beside him. */
+const beast = (h: Life, kind: Being['kind'], more: Partial<Being> = {}) => { const s = h.s, now = h.w.now(), at: Pt = [s.x + 1.3, s.z]; h.w.grown.part<Pets>('pets')!.file.all = [{ id: `${kind}.7`, kind, look: 0, path: [at, [at[0] + 0.001, at[1]]], start: now - 1000, pace: 0.7, then: 'look', until: now + 3 * HOUR, job: 'by him', home: at, nature: 'bold', born: now - 60 * DAY, span: 400 * DAY, trust: 90, gained: 0, day: 0, days: 9, good: 9, bad: 0, met: true, at: now, food: 80, warm: 90, fear: 0, poor: 0, seen: now, ...more } as Being] }
+test('ride: a rope and a way for his horse, in his words', async t => {
+  const h = bench(t, 'ride'), by = { more: (h: Life) => { thing(h.w, 'drying rack', { x: h.s.x - 7, z: h.s.z, turn: 0 }); beast(h, 'horse', { name: 'Rask', his: h.w.now() - DAY }); h.w.grown.part<Rides>('ride')!.file.horses = {} } }, rope = { ...by, paws: { rope: 1 } }, up = { ...by, by: { log: 2 }, first: [['lean', ['me'], 'horse'], ['climb', ['horse']]] as Phrase[] }
+  await h.all([
+    [rope, [['tie', ['rope'], 'horse'], ['tie', ['rope'], 'horse', 'lead it'], ['put', ['rope'], 'horse', 'around its neck'], ['hang', ['rope'], 'Rask'], ['tie', ['rope', 'horse'], undefined, 'to lead it home'], { do: 'put_down', what: 'rope', on: 'horse' }], { paws: { rope: 0 }, says: /behind its ears/, no: /slides off/ }],
+    [by, [['tie', ['horse'], 'tree', 'so that it stays']], { says: /Nothing in your paws or beside you goes round the head of Rask/ }],
+    [{ ...by, by: { 'cloth blanket': 1 } }, [{ do: 'put_down', what: 'cloth blanket', on: 'horse' }, ['put', ['cloth blanket'], 'horse', 'a soft seat']], { by: { 'cloth blanket': 0 }, says: /on the back of Rask/ }],
+    [by, [['ride', [], 'the drying rack']], { says: /over the back of Rask/ }],
+    [up, [['go', [], 'drying rack'], ['ride', ['horse'], undefined, 'to the drying rack']], { says: /Rask/, no: /do not know how|get down/ }],
+    [{ ...up, first: [...up.first, ['get down', ['horse']]] }, [['climb off', ['horse']]], { says: /You stand on the ground/ }],
+  ])
 })
