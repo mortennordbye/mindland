@@ -324,6 +324,26 @@ export function landWith(at: (x: number, z: number) => boolean, spots: { x: numb
   return g
 }
 
+const wides = new WeakMap<Grid, Grid[]>()
+const WIDER: Record<1 | 2, readonly (readonly [number, number])[]> = { 1: [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]], 2: [[1, 0], [-1, 0], [0, 1], [0, -1], [2, 0], [-2, 0], [0, 2], [0, -2], [2, 1], [-2, 1], [2, -1], [-2, -1], [1, 2], [-1, 2], [1, -2], [-1, -2]] }
+/** The same land for something wider than he is, like a cart: each step has so many cells of free ground more on all sides. */
+export function wideGrid(base: Grid, more: 1 | 2): Grid {
+  const had = wides.get(base) ?? [], round = WIDER[more]
+  if (!had.length) wides.set(base, had)
+  if (had[more]) return had[more]
+  const g: Grid = {
+    blocked: (x, z) => base.blocked(x, z) || !partAt(g, [Math.round(x / CELL), Math.round(z / CELL)]),
+    nav: keeper<Nav>(24, (i, j) => {
+      const { part } = base.nav(i, j), free = new Uint8Array(CELLS), in_ = (k: number) => k >= more && k < S - more
+      for (let b = 0, c = 0; b < S; b++) for (let a = 0; a < S; a++, c++) if (part[c]) free[c] = Number(in_(a) && in_(b) ? round.every(([p, q]) => part[c + q * S + p]) : round.every(([p, q]) => partAt(base, [i * S + a + p, j * S + b + q])))
+      return navOf(free)
+    }),
+    doors: (() => { const [across, down] = [false, true].map(d => keeper<Door[]>(200, (i, j) => doorsOf(g, i, j, d))) as [ReturnType<typeof keeper<Door[]>>, ReturnType<typeof keeper<Door[]>>]; return (i, j, d) => (d ? down : across)(i, j) })(),
+    *ready(i, j, doors) { for (const [a, b] of doors ? [[i, j], [i + 1, j], [i, j + 1], [i - 1, j], [i, j - 1]] as const : [[i, j]] as const) { yield* base.ready(a, b, true); g.nav(a, b); yield } },
+  }
+  return had[more] = g
+}
+
 /** The nearest water within reach, or null. */
 export function waterNear(x: number, z: number, reach: number): Pt | null {
   for (let r = 0.2; r <= reach; r += 0.1) for (let i = 0; i < 24; i++) {
