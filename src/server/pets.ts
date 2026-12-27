@@ -62,9 +62,12 @@ const RETRY = HOUR / 3, REACH = 2.2
 const an = (t: string) => (/^[aeiou]/.test(t) ? 'an ' : 'a ') + t, big = (t: string) => t[0]!.toUpperCase() + t.slice(1), r2 = (v: number) => Math.round(v * 100) / 100
 const far = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z), pt = ([x, z]: Pt) => ({ x, z }), clamp = (v: number, a = 0, b = 100) => Math.min(b, Math.max(a, v))
 const FISH = ['fish', 'cooked fish', 'dried fish'], GREEN = ['grass', 'herbs', 'leaves', 'fern'], GARDEN = ['carrots', 'fruit', 'berries', 'roots', 'pumpkins', 'beans']
+/** What it eats of the field of "farm", by what it is. */
+const FIELD_FOOD: Partial<Record<Kind, string[]>> = { cow: ['cabbage', 'grain', 'grain ears', 'dry grain ears', 'potato'], horse: ['cabbage', 'grain', 'grain ears', 'dry grain ears'], hen: ['grain', 'grain ears', 'dry grain ears', 'dry beans', 'cabbage'], pig: ['grain ears', 'dry grain ears'] }
 /** What it eats of the stuff that he can have. */
 const eats = (kind: Kind, what: string, is = ''): boolean => {
   const raw = what.replace(/^(cooked|dried) /, ''), egg = /\begg$/.test(is), milk = is === 'milk'
+  if (FIELD_FOOD[kind]?.includes(is)) return true
   switch (kind) {
     case 'dog': case 'fox': return FISH.includes(what) || egg || milk || what === 'grubs' || (kind === 'dog' && (what.startsWith('cooked ') || ['roots', 'carrots', 'fruit'].includes(what)))
     case 'cat': return FISH.includes(what) || egg || milk || what === 'grubs'
@@ -291,7 +294,7 @@ export class Pets implements Part {
     if (gone < HOUR / 12) return
     b.at = now
     const h = Math.min(6 * HOUR, gone) / HOUR, s = this.#s, p = this.#at(b), snow = yearAt(now, s).snow > 0.3, inHome = homeAt(s.built, p.x, p.z), dry = this.#inside(p) || (!!inHome && roofed(inHome)), fire = s.fires.some(f => f.until > now && far(f, p) < 3.5)
-    const finds = GRAZES.has(b.kind) && !snow // grass, seeds and worms are everywhere as long as no snow lies
+    const finds = GRAZES.has(b.kind) && !snow && !this.#l.body.grown?.by('farm', f => f.bare(p)) // grass, seeds and worms are everywhere as long as no snow lies, but not for long behind a fence
     if (finds && b.food < 75) b.food = Math.min(75, b.food + 3 * h)
     else if (b.his === undefined && !snow && b.food < 40) b.food = Math.min(40, b.food + h) // one that belongs to nobody finds a little by itself
     else b.food = Math.max(b.his === undefined ? 20 : 4, b.food - USES[b.kind] * (b.his === undefined || snow ? 1 : 0.65) * h)
@@ -376,7 +379,8 @@ export class Pets implements Part {
     b.home = [r2(base.x), r2(base.z)]
     const cool = b.poor > LEAVES / 2 ? 4 : 0 // it keeps further away from him before it goes
     if (asleep || this.#night(now)) {
-      const by = asleep ? me : base
+      const by = asleep ? me : base, pen = GRAZES.has(b.kind) ? this.#l.body.grown?.by('farm', f => f.penFor(at)) : undefined
+      if (pen && this.#night(now)) return this.#settles(b, pen, 0.1, 1.1, HOUR)
       if (!small) return this.#settles(b, by, 3.5, 6, HOUR)
       const fire = s.fires.filter(f => f.until > now + HOUR / 2 && far(f, by) < 6).sort((a, c) => far(a, by) - far(c, by))[0]
       if (cool || d > 60) return this.#settles(b, by, 3 + cool, 6 + cool, HOUR)
@@ -875,6 +879,22 @@ export class Pets implements Part {
     return out
   }
   told(): void {}
+
+  // ---- for the field of "farm"
+
+  /** Those that eat grass and what stands in a garden. eats: it stands there and eats now. free: nothing else is on its mind. */
+  grazers(): { id: string; kind: Kind; called: string; x: number; z: number; his: boolean; food: number; eats: boolean; free: boolean; likes: (what: string) => boolean }[] {
+    return this.here.filter(b => GRAZES.has(b.kind) && b.job !== 'carried').map(b => { const p = this.#at(b); return { id: b.id, kind: b.kind, called: this.called(b), x: p.x, z: p.z, his: b.his !== undefined, food: b.food, eats: p.does === 'eat', free: ['graze', 'roam', 'by him', 'waits', 'visit', 'sleep'].includes(b.job) && p.does !== 'walk' && p.does !== 'run', likes: k => this.#eats(b, k) } })
+  }
+  #one(id: string) { return this.here.find(b => b.id === id) }
+  /** It goes there and eats, when there is a way for it. */
+  leads(id: string, to: Pt, stay: number): boolean { const b = this.#one(id); return !!b && this.#go(b, to, 'eat', stay, b.his === undefined ? 'roam' : 'graze') }
+  /** It found so much food. */
+  fills(id: string, much: number): void { const b = this.#one(id); if (b) b.food = Math.min(FULL, b.food + much) }
+  /** It ate one piece of this. */
+  fed(id: string, what: string): void { const b = this.#one(id); if (b) { b.food = clamp(b.food + Math.max(12, (stuff(what)?.food ?? 0) * FEEDS[b.kind])); b.ate = this.#now } }
+  /** So many hours without water. */
+  suffers(id: string, hours: number): void { const b = this.#one(id); if (b) b.poor = clamp(b.poor + 2 * hours, 0, 200) }
   /** For what he likes: those beside him, by a key and in words. */
   with(): [key: string, name: string][] { return this.here.filter(b => b.met && far(this.#at(b), this.#me) < 4).map(b => [b.kind, this.called(b)]) }
   /** For his dream: who is with him, and how it is with them. */
