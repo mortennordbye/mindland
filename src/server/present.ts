@@ -22,10 +22,11 @@ import { isTrap } from './belly.ts'
 import { sayable } from './sayable.ts'
 import { howFar, sideOf } from './sights.ts'
 import { AGO } from './today.ts'
+import type { Kept } from './needs.ts'
 import type { World } from './world.ts'
 
 export const MOST_LINES = 8
-const BESIDE = 3, AROUND = 6, NEAR = 9, WALK = 90, SOME_WAY = 25 // metres: beside him, round a work or his home, so near he hears of each work, the furthest work that he hears of when he carries something for it, and from where on it is far
+const BESIDE = 3, AROUND = 6, NEAR = 9, CLOSE = 12, WALK = 90, SOME_WAY = 25 // metres: beside him, round a work or his home, so near he hears of each work, so near food that he left comes to his mind more often, the furthest work that he hears of when he carries something for it, and from where on it is far
 const LOOKED = 8 * HOUR, LONG_AGO = 12 * HOUR, WELL_AGAIN = 12 * HOUR, DUSK = 2 * HOUR
 const NUMBERS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve']
 type Pt = { x: number; z: number }
@@ -33,7 +34,7 @@ type Pt = { x: number; z: number }
 const big = (t: string) => t[0]!.toUpperCase() + t.slice(1), far = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.z - b.z)
 const an = (t: string) => `${/^[aeiou]/.test(t) ? 'an' : 'a'} ${t}`, isAre = (t: string) => (/(?<!s)s$/.test(t.split(/ (?:of|on|for|in|with|from) /)[0]!) ? 'are' : 'is') // the first noun counts: "the cover on the sticks is"
 /** "eight sticks", "a bunch of long grass", "many reeds". */
-const amount = (what: string, n: number) => (n === 1 ? an(stuff(what).one) : `${NUMBERS[n] ?? 'many'} ${stuff(what).many}`)
+export const amount = (what: string, n: number) => (n === 1 ? an(stuff(what).one) : `${NUMBERS[n] ?? 'many'} ${stuff(what).many}`)
 /** A name of his own as it is, when it can stand in a sentence. Else what the thing is. */
 const nameOf = (name: string, what: string) => (mayReachHim(`You see ${name}.`) ? name : what), own = (t: string) => /^\p{Lu}/u.test(t)
 const your = (name: string) => (own(name) ? name : `your ${name.replace(/^(the|my|your|an?) /i, '')}`), the = (name: string) => (own(name) ? name : `the ${name.replace(/^the /i, '')}`)
@@ -149,7 +150,7 @@ function trapLine(w: World, hungry: boolean): string | undefined {
 
 const foods = (g: Goods) => Object.entries(g).filter(([k, b]) => stuff(k)?.food && b.n > 0)
 /** His food as he last saw it. Not what swam into a trap or what the water or a hand laid somewhere: he cannot know that. */
-const stores = (w: World): Heap[] => foodHeaps(w.state, w.grown.needs?.stores)
+const stores = (w: World): Kept[] => foodHeaps(w.state, w.grown.needs?.stores)
 const LASTS: readonly [days: number, says: string][] = [[0.35, 'It is only a few bites.'], [0.75, 'It is less than you eat in one day.'], [1.5, 'It is enough for about a day.'], [3, 'It is enough for about two days.'], [Infinity, 'It is enough for some days.']]
 function foodLine(w: World, home: Home | undefined, all: Heap[]): string | undefined {
   const s = w.state, pot = inPot(s.pot, w.now()), carried = pot && s.carry.pot ? pot : undefined, with_ = foods(s.carry).length > 0
@@ -167,22 +168,30 @@ function foodLine(w: World, home: Home | undefined, all: Heap[]): string | undef
   return `You have no food at home${carried ? `, and ${nameOf(carried.name, 'soup')} is in the pot that you carry` : with_ ? '' : ', and none with you'}.`
 }
 
+/** Does he think of this food again? When he has not heard of it since he saw it, once on each day, and each hour when he is hungry or not far from it. */
+const comes = (h: Kept, s: State, now: number, soon: boolean) => h.told === undefined || dayNumber(s.born, h.told) !== dayNumber(s.born, now) || (soon && now - h.told >= HOUR)
 /** Food that lies outside, else a mat that he can carry. The nearest one, and not what is beside him. */
-function outsideLine(w: World, home: Home | undefined, all: Heap[]): string | undefined {
+function outsideLine(w: World, home: Home | undefined, all: Kept[], hungry: boolean): { id?: string; says: string; comes: boolean } | undefined {
   const s = w.state, homes = homesWith(s, home), away = <T extends Pt>(o: T[]) => o.filter(p => far(p, s) >= BESIDE && !homes.some(h => atHome(p, h))).sort((a, b) => far(a, s) - far(b, s))[0], h = away(all), at = (p: Pt) => { const place = placeAt(s, p), here = placeAt(s, s); return place && place !== here ? `at ${place}, ${where(s, p)}` : where(s, p) }
-  if (h) { const f = foods(h.has), what = list(f.slice(0, 2).map(([k, b]) => amount(k, b.n))), one = f.length === 1 && (f[0]![1].n === 1); return `${big(what)} ${one ? 'lies' : 'lie'} ${at(h)}, where you last saw ${one ? 'it' : 'them'}.` }
+  if (h) {
+    const f = foods(h.has), what = list(f.slice(0, 2).map(([k, b]) => amount(k, b.n))), one = f.length === 1 && (f[0]![1].n === 1), days = h.at === undefined ? 0 : dayNumber(s.born, w.now()) - dayNumber(s.born, h.at)
+    return { id: h.id, says: days < 1 ? `${big(what)} ${one ? 'lies' : 'lie'} ${at(h)}, where you last saw ${one ? 'it' : 'them'}.` : `You left ${what} ${at(h)}, and you last saw ${one ? 'it' : 'them'} ${days < 2 ? 'yesterday' : days < 7 ? 'some days ago' : 'many days ago'}.`, comes: comes(h, s, w.now(), hungry || far(h, s) < CLOSE) }
+  }
   const mat = home && away(s.built.filter(b => isMat(b) && !b.held && b.left <= 0))
-  return mat && `${big(your(nameOf(called(mat), 'mat')))} lies outside ${at(mat)}.`
+  return mat && { says: `${big(your(nameOf(called(mat), 'mat')))} lies outside ${at(mat)}.`, comes: true }
 }
 
 /** All that he knows of this moment, the most important first, MOST_LINES at most. The same moment gives the same words. */
-export function presentOf(world: World): string[] {
+export const presentOf = (world: World): string[] => presentAt(world, true).lines
+/** The same for a thought. all: also what he heard a short time ago. left: the heap outside that a line is about. When that line has reached him, needs.ts keeps it. */
+export function presentAt(world: World, all_ = false): { lines: string[]; left?: string } {
   const s = world.state
-  if (!grows('sense') || s.died) return []
+  if (!grows('sense') || s.died) return { lines: [] }
   const steps = Object.fromEntries((world.grown.needs?.all ?? []).map(o => [o.key, o.step])) as Partial<Record<NeedKey, NeedStep>>, hungry = (steps.food ?? 0) > 0, pain = Math.max(0, ...Object.values(steps)), home = homeOf(s), all = stores(world)
-  const outside = outsideLine(world, home, all), foodSeen = hungry ? knowsFood(s, world.now(), { others: (id, at) => !!world.grown.by('learns', l => l.others(id, at)), worn: world.grown.by('trails', t => t.file)?.wear, tried: world.tried, told: outside }) : undefined, fills = hungry ? howFills(s, [...Object.keys(s.carry), ...all.flatMap(h => Object.keys(h.has))].filter(k => stuff(k)?.food)) : undefined
+  const lies = outsideLine(world, home, all, hungry), outside = lies && (all_ || lies.comes) ? lies.says : undefined, foodSeen = hungry ? knowsFood(s, world.now(), { others: (id, at) => !!world.grown.by('learns', l => l.others(id, at)), worn: world.grown.by('trails', t => t.file)?.wear, tried: world.tried, told: outside }) : undefined, fills = hungry ? howFills(s, [...Object.keys(s.carry), ...all.flatMap(h => Object.keys(h.has))].filter(k => stuff(k)?.food)) : undefined
   const food = [trapLine(world, hungry), [foodLine(world, home, all), fills].filter(Boolean).join(' ') || undefined, foodSeen], fire = fireLine(world, home, all, (steps.warm ?? 0) > 0), most = pain >= 4 ? 0 : pain === 3 || s.body.sick ? 1 : 2, [first, second] = works(world).slice(0, most)
   const lines = (told: Work[]) => { const work = told.map(o => o.says); return [pawsLine(world), bodyLine(world, steps), placeLine(world, home, told), fire, ...((steps.food ?? 0) >= 2 ? [...food, ...work] : [...work, ...food]), outside].filter(t => t !== undefined) }
   // What does not fit is his work, and not the food at the end: then he is hungry.
-  return ([[first, second], [first], []].map(o => lines(o.filter(w => !!w))).find(l => l.length <= MOST_LINES) ?? lines([])).slice(0, MOST_LINES).map(sayable)
+  const out = ([[first, second], [first], []].map(o => lines(o.filter(w => !!w))).find(l => l.length <= MOST_LINES) ?? lines([])).slice(0, MOST_LINES)
+  return { lines: out.map(sayable), ...(lies?.id && outside && out.includes(outside) && { left: lies.id }) }
 }

@@ -1148,7 +1148,7 @@ export class Trying {
         // A rack that is not done holds nothing, and he sees why.
         const half = this.#thing(`${onto} ${idea}`, b => b.left > 0 && !!design(b.what).keeps), them = kinds.length > 1 || have[kinds[0]!] !== 1
         const says = (half && halfDone(half, have).trim()) || `${big(goodsOf(have))} ${them ? 'lie' : 'lies'} in the air. Nothing about ${them ? 'them' : 'it'} changes.`
-        return this.#nature(act, have, words, says) ?? this.#fail(act, says, {}, 0.2)
+        return this.#nature(act, have, words, says) ?? this.#fail(act, says, {}, 0.2) + (half ? '' : this.stores.firm(food))
       }
       if (wet) return this.#fail(act, 'The rain falls on it. It only gets wetter.', {}, 0.2)
       if (!burns && !isLight(now, s)) return this.#fail(act, 'The night air is cool and damp. It stays as it is.', {}, 0.2)
