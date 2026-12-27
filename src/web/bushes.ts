@@ -35,7 +35,7 @@ export class Bushes {
   #at = [1e6, 0]; #todo = true; #last = 0
 
   constructor(q: Quality) {
-    this.#far = q.exact ? 34 : q.grass > 20000 ? 58 : 28; this.#near = q.grass > 20000 ? 16 : 7
+    this.#far = q.exact ? 34 : q.grass > 20000 ? 58 : 24; this.#near = q.grass > 20000 ? 16 : 7
     const green = twigs([1.08, 1.12, 0.95], 0.85, { ...LIVING, leafy: 1 }), ever = twigs([1.5, 1.5, 1.35], 0.45, LIVING)
     this.#kinds = KINDS.map((k, n) => {
       const one = (c: boolean) => { const a = new THREE.InstancedMesh(k.shape(c), k.ever ? ever : green, MOST); Object.assign(a, { frustumCulled: false, castShadow: !c, receiveShadow: true, count: 0, visible: false }); this.root.add(a); return a }, near = one(false), coarse = one(true)

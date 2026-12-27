@@ -43,7 +43,9 @@ class Growth {
   }
   /** Round wood along points. r: how thick it is at a part of its length and at a side. */
   tube(points: THREE.Vector3[], r: (t: number, a: number) => number, sides: number, segs: number, tone: Tone = () => [1, 1, 1], tile = 1) {
-    const line = new THREE.CatmullRomCurve3(points), long = line.getLength(), { normals, binormals } = line.computeFrenetFrames(segs), p: number[] = [], uv: number[] = [], c: number[] = [], index: number[] = [], round = Math.max(1, Math.round(r(0.3, 0) * 6.28 * tile))
+    const line = new THREE.CatmullRomCurve3(points)
+    line.arcLengthDivisions = segs * 6 // the trees are made while the page opens
+    const long = line.getLength(), { normals, binormals } = line.computeFrenetFrames(segs), p: number[] = [], uv: number[] = [], c: number[] = [], index: number[] = [], round = Math.max(1, Math.round(r(0.3, 0) * 6.28 * tile))
     for (let i = 0; i <= segs; i++) for (let j = 0, t = i / segs, m = line.getPointAt(t); j <= sides; j++) {
       const a = (j / sides) * 6.2832, q = m.clone().addScaledVector(normals[i]!, r(t, a) * Math.cos(a)).addScaledVector(binormals[i]!, r(t, a) * Math.sin(a)), k = i * (sides + 1) + j
       p.push(q.x, q.y, q.z); uv.push((j / sides) * round, t * long * tile); c.push(...tone(t))

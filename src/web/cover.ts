@@ -223,8 +223,8 @@ export class Cover {
       if (rich === 1) scans('wild_herb', { far: 18, clump: 1.3, many: w => 14 * w.middle + 40 * w.forest + 16 * w.pine + 14 * w.clay, size: (_, k) => 0.8 + 0.7 * k })
       // Blueberry plants and heather in carpets. They have no berries, because he could not take them.
       const low = twigs([0.95, 1, 0.9], 0.55, { ...LIVING, snow: 0.7, vbody: `${LIVING.vbody}transformed.y*=1.-.5*uYear.y;`, leafy: 1 }), heath = twigs([0.95, 1, 0.9], 0.55, { ...LIVING, snow: 0.7, vbody: `${LIVING.vbody}transformed.y*=1.-.3*uYear.y;` })
-      add({ g: this.#blue, m: low, what: 'green', side: 32, far: rich < 1 ? 20 : 34, clump: 9.9, many: w => (0.5 + 0.5 * rich) * (70 * w.forest + 170 * w.pine + 60 * w.stone + 10 * w.clay), size: (_, k) => 0.75 + 0.6 * k })
-      add({ g: bush(43, [TWIG.heather], 11, 0.28, 0.26, 0.28, { rise: 1.8, bend: 0, dark: 0.7 }), m: heath, what: 'green', side: 32, far: rich < 1 ? 20 : 34, clump: 14.2, many: w => (0.5 + 0.5 * rich) * (110 * w.stone + 34 * w.pine), size: (_, k) => 0.75 + 0.6 * k })
+      add({ g: this.#blue, m: low, what: 'green', side: 32, far: rich < 1 ? 16 : 34, clump: 9.9, many: w => (0.2 + 0.8 * rich) * (70 * w.forest + 170 * w.pine + 60 * w.stone + 10 * w.clay), size: (_, k) => 0.75 + 0.6 * k })
+      add({ g: bush(43, [TWIG.heather], 11, 0.28, 0.26, 0.28, { rise: 1.8, bend: 0, dark: 0.7 }), m: heath, what: 'green', side: 32, far: rich < 1 ? 16 : 34, clump: 14.2, many: w => (0.2 + 0.8 * rich) * (110 * w.stone + 34 * w.pine), size: (_, k) => 0.75 + 0.6 * k })
     }
     small({ g: clover(16), low: clover(8), far: 17, clump: 7.4, many: w => (0.3 + 0.7 * rich) * (70 * w.middle + 190 * w.forest + 90 * w.pine + 60 * w.berry), size: (_, k) => 0.8 + 0.8 * k })
     small({ g: plume(5, 12), low: plume(4, 6), far: 27, clump: 12.3, many: w => (0.4 + 0.6 * rich) * (90 * w.meadow + 5 * w.middle + 26 * w.clay + 22 * w.stone), size: (w, k) => (0.75 + 0.4 * k) * (1 + 0.85 * w.meadow) })
