@@ -146,6 +146,8 @@ export class Raccoon {
   palms = { L: new THREE.Vector3(), R: new THREE.Vector3() }
   /** The animal near him that he looks at now. */
   sees: Seen[] = []
+  /** An animal lies in his arms. */
+  holds = false
   job: Doing | null = null // his work, while his paws are at it
   #job: Doing | null = null; #busy = 0 // the last work, and how much of its pose shows
   #tries = 4 // how often a paw looks for its place. From far away nobody sees it
@@ -381,7 +383,7 @@ export class Raccoon {
     this.#reach = comes('reach', this.#reach, way === 'high' ? 1 : 0, 3)
     this.#dig = comes('dig', this.#dig, way === 'dig' ? 1 : 0, 3)
     this.#sing = comes('sing', this.#sing, doing === 'sing' ? 1 : 0, 3)
-    this.#carry = comes('carry', this.#carry, (s.built.some(b => b.held) || Object.keys(s.carry).some(k => !stuff(k)?.tool || k === 'basket')) && (doing === 'idle' || doing === 'walk' || doing === 'sing') ? 1 : 0, 5)
+    this.#carry = comes('carry', this.#carry, (this.holds || s.built.some(b => b.held) || Object.keys(s.carry).some(k => !stuff(k)?.tool || k === 'basket')) && (doing === 'idle' || doing === 'walk' || doing === 'sing') ? 1 : 0, 5)
     this.#hold = comes('hold', this.#hold, s.holding ? 1 : 0, 5)
     this.#heading ??= p.heading
     const off = Math.atan2(Math.sin(p.heading - this.#heading), Math.cos(p.heading - this.#heading))

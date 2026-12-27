@@ -267,7 +267,7 @@ export class Scene {
   /** Which animal has his eyes: the one that he strokes or carries or that looks at him, and else now and then the nearest one before him. Any window shows the same. */
   #sees(s: State, now: number) {
     const him = this.raccoon.root.position, all = this.#pets(s, now).map((b, i) => {
-      const d = Math.hypot(b.x - him.x, b.z - him.z), way = Math.atan2(b.x - him.x, b.z - him.z) - s.heading, side = Math.abs(Math.atan2(Math.sin(way), Math.cos(way))), close = b.does === 'stroked' || b.does === 'carried' || b.does === 'look', k = (close ? 1 : THREE.MathUtils.smoothstep(Math.sin(now / 6300 + i * 2.4), 0.1, 0.45)) * (1 - THREE.MathUtils.smoothstep(d, 3, 4.5)) * (1 - THREE.MathUtils.smoothstep(side, 1.5, 2.3))
+      const d = Math.hypot(b.x - him.x, b.z - him.z), way = Math.atan2(b.x - him.x, b.z - him.z) - s.heading, side = Math.abs(Math.atan2(Math.sin(way), Math.cos(way))), close = b.does === 'stroked' || b.does === 'carried' || b.does === 'look', k = (b.does === 'carried' ? 0.45 : close ? 1 : THREE.MathUtils.smoothstep(Math.sin(now / 6300 + i * 2.4), 0.1, 0.45)) * (1 - THREE.MathUtils.smoothstep(d, 3, 4.5)) * (1 - THREE.MathUtils.smoothstep(side, 1.5, 2.3))
       return { x: b.x + Math.sin(b.heading) * BODY[b.kind][1] * 0.45 * b.size, y: b.y + BODY[b.kind][0] * 1.1 * b.size, z: b.z + Math.cos(b.heading) * BODY[b.kind][1] * 0.45 * b.size, k, far: d + side }
     }).filter(b => b.k > 0.01).sort((p, q) => q.k - p.k || p.far - q.far)
     return all.slice(0, 1)
@@ -275,7 +275,8 @@ export class Scene {
   /** Those of "pets", each where it is now. It looks at his face. */
   #pets(s: State, now: number): Animal[] {
     const him = this.raccoon.root.position, face = [him.x, him.y + EYE_HEIGHT * 0.75, him.z] as const
-    return (this.next?.pets?.all ?? []).flatMap(b => (MODELS as readonly string[]).includes(b.kind) ? [{ ...beingAt(b, now, s), id: b.id, kind: b.kind as Model, look: b.look, size: b.size, grey: b.grey, thin: b.thin, ...(b.cold && { cold: true }), pace: b.pace, him: face }] : [])
+    const at = (p: ReturnType<typeof beingAt>) => p.does === 'carried' ? { ...p, x: p.x - Math.cos(p.heading) * 0.03, y: p.y - 0.07, z: p.z + Math.sin(p.heading) * 0.03 } : p // down onto his paws
+    return (this.next?.pets?.all ?? []).flatMap(b => (MODELS as readonly string[]).includes(b.kind) ? [{ ...at(beingAt(b, now, s)), id: b.id, kind: b.kind as Model, look: b.look, size: b.size, grey: b.grey, thin: b.thin, ...(b.cold && { cold: true }), pace: b.pace, him: face }] : [])
   }
   #nexts(s: State, now: number, camera: THREE.Camera) {
     const n = this.next
@@ -302,7 +303,7 @@ export class Scene {
       const o = new Parts(3); piece(o, a.what, 0); o.into(this.#meal, this.#garden.made.materials)
     }
     this.#garden.made.drawings(s, now)
-    this.raccoon.sees = this.#sees(s, now); this.raccoon.update(s, now, dt, camera.position)
+    this.raccoon.sees = this.#sees(s, now); this.raccoon.holds = this.next?.pets?.all.some(b => b.then === 'carried') ?? false; this.raccoon.update(s, now, dt, camera.position)
     this.raccoon.moonlit(this.#asHim ? 0 : this.#moonlit, s.fires, now)
     this.raccoon.root.visible = !this.#grave.update(s, now)
     this.#follow(camera)
@@ -316,7 +317,7 @@ export class Scene {
     const dots = (camera.projectionMatrix.elements[5]! * this.#r.domElement.height) / 2, seen = this.#garden.made.view
     seen.sharp = all && Number.isFinite(seen.sharp) ? Math.max(dots, seen.sharp) : dots; seen.all = all // a small picture between two others does not change the forms
     this.#garden.made.update(this.#other?.among(n, worn, now, camera, this.#phone) ?? worn, now, t, this.#night, camera.position, this.raccoon.root, this.raccoon.paw, this.raccoon.raised, this.raccoon.between, !this.#asHim)
-    this.raccoon.span = this.#garden.made.span
+    this.raccoon.span = this.raccoon.holds ? 0.13 : this.#garden.made.span
     this.#work.update(this.raccoon.job, this.raccoon.palms); if (this.#asHim) this.#work.root.visible = false
     const wet = rainAt(now, s)
     this.#drops.visible = wet > 0.02
