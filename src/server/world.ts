@@ -1052,7 +1052,7 @@ export class World extends EventEmitter {
     const left = grows('sense') ? this.grown.needs?.leftAt(target, this.state) : undefined
     if (typeof left === 'string') return left
     if (left) return this.#walk([left.x, left.z], left.name, [left.x, left.z])
-    const known = !!this.place(target) || !!this.making.find(target), why = known ? target : target.replace(/ to (drink|wash|fish|sleep|rest|eat|sit)\b.*$/i, '')
+    const known = !!this.place(target) || !!this.making.find(target), why = known ? target : target.split(/ to (?:drink|wash|fish|sleep|rest|eat|sit)\b/i)[0]!
     if (why !== target) return this.walkTo(why) // "the stream to drink"
     const traps = !known && /\btrap\b/i.test(target) ? this.state.built.filter(b => b.what === 'fish trap' && !b.held).sort((a, b) => Math.hypot(a.x - this.state.x, a.z - this.state.z) - Math.hypot(b.x - this.state.x, b.z - this.state.z))[0] : undefined
     if (traps) return this.#walk(this.making.stand(traps), `the ${traps.name}`, [traps.x, traps.z]) // "the trap by the stream", "the fish in my trap"
