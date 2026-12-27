@@ -93,7 +93,7 @@ function leash(o: Wood, held: number, paws: [THREE.Vector3, THREE.Vector3]) {
 
 /** The rope over the back of the horse and under it, from shaft to shaft. */
 function girth(o: Wood) {
-  const at = (e: number) => shaft(e, 1.5), ring = [[0.34, 0.15], [0.365, 0.33], [0.355, 0.5], [0.29, 0.65], [0.15, 0.735], [0, 0.75], [-0.15, 0.735], [-0.29, 0.65], [-0.355, 0.5], [-0.365, 0.33], [-0.34, 0.15]] as const
+  const at = (e: number) => shaft(e, 1.5), ring = [[0.34, 0.15], [0.365, 0.33], [0.365, 0.53], [0.315, 0.7], [0.16, 0.785], [0, 0.79], [-0.16, 0.785], [-0.315, 0.7], [-0.365, 0.53], [-0.365, 0.33], [-0.34, 0.15]] as const
   for (const d of [0, 0.02]) o.of('rope').tube([at(1), ...ring.map(([x, y]) => V(x, AXLE + 0.034 + y, 1.5 + d)), at(-1)], 0.0085, 5, o.tie, { steps: 30, long: 14 })
   for (const e of [-1, 1]) lash(o, at(e), Z, X, 0.026, 0.012, { turns: 3, thick: 0.007 })
 }

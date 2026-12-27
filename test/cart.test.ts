@@ -26,6 +26,7 @@ const DRY = (() => { let t = Date.UTC(2027, 3, 1) + 9 * HOUR; while ([0, 1, 2, 3
 const AT = spot(12, 1, 2.2), ON: Grow[] = ['drive', 'needs', 'pace', 'sense', 'pets', 'trails', 'cart']
 const dirNew = () => mkdtempSync(join(tmpdir(), 'ai-cart-'))
 function world(t: TestContext, grow = ON, dir = dirNew()) {
+  t.mock.method(process, 'threadCpuUsage', () => ({ user: 0, system: 0 })) // a way is found at once, also when this computer is busy
   setGrow(grow); t.mock.timers.reset(); t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: DRY })
   const w = new World(dir); t.after(() => { w.stop(); setGrow([]) })
   Object.assign(w.state, { seen: allSeen(), born: DRY, woke: DRY, x: AT[0], z: AT[1], heading: 0.3 }); well(w)
@@ -160,6 +161,12 @@ test('the window finds the cart where the world puts it, at each moment of the w
   let last: { x: number; z: number } = from, wheel = 0
   for (let ms = 0; ms < 900_000; ms += 500) { const at = tripAt({ ...trip, path: a.path, from }, poseAt(w.state, a.start + ms).walked); assert(off(at, last) < 0.8 && at.roll >= wheel - 1e-9, 'no jump, and the wheels do not turn back'); last = at; wheel = at.roll }
   settle(t, w); assert(wheel > 3 && off(own(w, 'cart'), last) < 0.05, `${off(own(w, 'cart'), last)} ${wheel}`)
+})
+
+test('a computer that is busy: he looks round for the way first, and then the cart comes along', t => {
+  const w = world(t), c = put(w, 'cart', { log: 2 }), from = { ...own(w, 'cart') }; let user = 0; t.mock.method(process, 'threadCpuUsage', () => ({ user: (user += 35_000), system: 0 }))
+  assert.match(w.making.tries.attempt({ action: 'pull', things: ['cart'], on: 'the lake' }), /You hold the shafts of the cart/); settle(t, w)
+  assert.equal(own(w, 'cart').id, c.id); assert(off(own(w, 'cart'), from) > 3 && off(own(w, 'cart'), w.state) < 1.6)
 })
 
 test('in the middle of a walk the program stops: everything is there once, and he goes on with it', t => {
