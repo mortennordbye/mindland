@@ -23,7 +23,6 @@ All other models and textures are made from scans of [Poly Haven](https://polyha
 | wood | [Rough Wood](https://polyhaven.com/a/rough_wood) | Rob Tuytel |
 | ground | [Leafy Grass](https://polyhaven.com/a/leafy_grass) | Charlotte Baglioni |
 | bed of the streams | [River Small Rocks](https://polyhaven.com/a/river_small_rocks) | Rob Tuytel, Rico Cilliers |
-| cloth (in the folder, not used now) | [Denim Fabric 04](https://polyhaven.com/a/denim_fabric_04) | colormass, Rico Cilliers |
 
 The shape of the land, the animals, the house and all things that he makes are made by the code.
 

@@ -1,11 +1,11 @@
-"""Make the garden small enough for the web: assets/garden.bin, the plant textures and src/shared/ground.ts.
+"""Make the garden small enough for the web: assets/garden.bin and the plant textures.
 
     blender -b --python tools/build_garden.py
 
-It reads assets/garden-src (not in git): the ground and light trees of the Garden of Eden scene
-(realistic-3d) and scans from Poly Haven (CC0).
+It reads assets/garden-src (not in git): the light trees of the Garden of Eden scene (realistic-3d)
+and scans from Poly Haven (CC0).
 """
-import base64, json, pathlib, subprocess, sys
+import json, pathlib, subprocess, sys
 import bpy
 import numpy as np
 
@@ -108,16 +108,4 @@ for name, (most, target, size) in MODELS.items():
 head = json.dumps(meshes, separators=(",", ":")).encode()
 head += b" " * (-len(head) % 4)
 (ROOT / "assets/garden.bin").write_bytes(len(head).to_bytes(4, "little") + head + blob)
-
-# The ground: a grid with small squares in the middle and large ones far away. See land.ts.
-N, S = 260, 75.0
-_, p, _, _ = arrays(load(SRC / "eden_ground.glb")[0])
-back = lambda x: np.sign(x) * (-0.28 + np.sqrt(0.0784 + 2.88 * np.minimum(np.abs(x) / S, 1))) / 1.44
-grid = np.full((N + 1, N + 1), 32767, np.int16)
-grid[np.round((back(p[:, 2]) + 1) * N / 2).astype(int), np.round((back(p[:, 0]) + 1) * N / 2).astype(int)] = np.round(p[:, 1] * 1000)
-assert (grid != 32767).all(), "holes in the ground"
-rows = np.diff(grid.astype(np.int32), axis=1, prepend=0).astype(np.int16)   # differences compress better
-(ROOT / "src/shared/ground.ts").write_text(
-    "// Made by tools/build_garden.py. Heights in mm, each the difference to the one before it in the row.\n"
-    f"export const GROUND = '{base64.b64encode(rows.astype('<i2').tobytes()).decode()}'\n")
 print("DONE", len(head) + len(blob), "bytes")
