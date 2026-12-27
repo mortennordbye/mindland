@@ -182,10 +182,10 @@ export class Digging {
   #start(how: How, t: Try, words: string, kind?: string, n = 0, some = false): string {
     const place = how === 'dam' ? undefined : [t.on, t.where].flatMap(o => (o && !/^(to|towards?|from|between|along) /i.test(o) ? this.#p.at(o) ?? [] : []))[0]
     if (place && !place.here) return `${big(place.name)} is too far away to reach.`
-    const act: Action = how === 'lay' ? 'spread' : how === 'flat' ? 'press' : 'dig', old = this.#open(how)
-    if (old && !old.done && how !== 'close' && (how !== 'lay' || (this.#key(old.kind!) === kind && (!IS.path.test(words) && !IS.yard.test(words) || (IS.path.test(words) ? IS.path : IS.yard).test(old.name))))) return this.#go(old, STRETCH, undefined, act)
-    const plan = this.#plan(how, words, false, kind, n), j = typeof plan === 'string' || !some ? plan : { ...plan, all: Math.min(plan.all, n) } // "4 stones" are 4 stones, and the rest stays his
-    return typeof j === 'string' ? this.#p.fail(act, j) : this.#go(j, STRETCH, undefined, act)
+    const act: Action = how === 'lay' ? 'spread' : how === 'flat' ? 'press' : 'dig', old = this.#open(how), most = some ? n : Infinity // "4 stones" are 4 stones, and the rest stays his. The floor is as large as before, so it is only begun
+    if (old && !old.done && how !== 'close' && (how !== 'lay' || (this.#key(old.kind!) === kind && (!IS.path.test(words) && !IS.yard.test(words) || (IS.path.test(words) ? IS.path : IS.yard).test(old.name))))) return this.#go(old, STRETCH, undefined, act, most)
+    const j = this.#plan(how, words, false, kind, n)
+    return typeof j === 'string' ? this.#p.fail(act, j) : this.#go(j, STRETCH, undefined, act, most)
   }
 
   /** The work as it lies there in front of him, or why it cannot be. */
@@ -258,10 +258,10 @@ export class Digging {
   /** Is the file of the ground here lost? It is looked for first, because nobody knows before it is read. */
   #lost(): boolean { const s = this.#s, { areas } = this.#earth; areas.near(s.x, s.z, 9); return areas.lost(s.x, s.z, 9) }
 
-  #go(job: Job, hours: number, says: string | undefined, act: Action): string {
+  #go(job: Job, hours: number, says: string | undefined, act: Action, most = Infinity): string {
     const E = this.#earth, lays = job.how === 'lay', first = !E.job(job.id)
     if (this.#lost()) return LOST
-    const rest = Math.max(1, job.all - job.did), here = lays ? this.#p.have()[this.#key(job.kind!) ?? ''] ?? 0 : Infinity
+    const rest = Math.max(1, job.all - job.did), here = lays ? Math.min(most, this.#p.have()[this.#key(job.kind!) ?? ''] ?? 0) : Infinity
     if (lays && !here) return `You have no more ${plainOf(this.#key(job.kind!) ?? job.kind!)} here for the ${job.name}.`
     const each = lays ? 1 / PIECE_TAKES : LOADS * this.#p.rate(), n = Math.max(1, Math.min(rest, here, Math.floor(each * hours * (rest < each * hours * 1.3 ? 1.3 : 1)))), j = first ? E.add(job) : E.put(job), long = n / each
     // He stands at the edge of it, on the side where he is now.

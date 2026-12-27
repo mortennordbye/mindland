@@ -163,7 +163,8 @@ test('farm: to sow, to water, to harvest and to bake, in his words', async t => 
 test('the ground and the harvest: so many as he names, and he hears where the rest lies', async t => {
   const h = bench(t, 'farm'), by = { by: { stone: 9, 'flat stone': 7, board: 6 } }
   await h.all([
-    [by, [['spread', ['4 stones'], 'ground', 'a floor']], { by: { stone: 5 }, says: /The floor of stones is done/ }],
+    [by, [['spread', ['4 stones'], 'ground', 'a floor']], { by: { stone: 5 }, says: /floor of stones is (only begun|less than half done)/ }],
+    [{ ...by, at: spot(-12, -9, 3), first: [['spread', ['1 flat stone'], 'ground', 'a floor']] }, [['spread', ['2 flat stones'], 'ground', 'a floor']], { by: { 'flat stone': 4 }, says: /go on with the floor/, no: /is done/ }],
     [{ ...by, at: spot(12, 8, 3) }, [['spread', ['3 flat stones'], 'ground', 'a path']], { by: { 'flat stone': 4 } }],
     [{ ...by, at: spot(-10, 9, 3) }, [['spread', ['2 boards'], 'ground', 'a floor']], { by: { board: 4 } }],
     [{ ...by, at: spot(12, -9, 3) }, [['spread', ['stones'], 'ground', 'a floor']], { by: { stone: 0 } }],
