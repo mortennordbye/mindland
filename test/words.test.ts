@@ -28,7 +28,7 @@ function bench(t: TestContext, now = DRY) {
     let rack: Built | undefined
     if (has.rack) { rack = thing(w, 'drying rack', { x, z: z - 1, turn: 0 }); if (Object.keys(has.rack).length) s.heaps = [...s.heaps, { id: 'hung', x: rack.x, z: rack.z, in: rack.id, has: Object.fromEntries(Object.entries(has.rack).map(([k, n]) => [k, { n, old: 0, wet: 0, air: 0.2 }])) }] }
     if (has.fire) fire(w, 12)
-    for (const [what, far] of has.built ?? []) if (what === 'mailbox') s.built = [...s.built, { id: 'mail', what, name: what, x: x + 0.9, z: z + 0.9, turn: 0, craft: 1, at: w.now(), mix: {}, work: 0, left: 0, wear: 0 }]; else thing(w, what as never, { x: x + 0.9, z: z + 0.9, turn: 0 }, what === 'frame' || what === 'post' ? { site: 's1' } : {}, far)
+    for (const [what, far] of has.built ?? []) if (what === 'mailbox') s.built = [...s.built, { id: 'mail', what, name: what, x: x + 0.9, z: z + 0.9, turn: 0, craft: 1, at: w.now(), mix: {}, work: 0, left: 0, wear: 0 }]; else thing(w, what as never, { x: x + 0.9, z: z + 0.9, turn: 0 }, what === 'frame' ? { site: 's1' } : what === 'post' ? { site: 's1', side: 'front left' } : {}, far)
     s.built = s.built.map(b => (b.what === 'frame' && b.left > 0 ? { ...b, mix: { ...b.mix, lean: { ...b.mix.lean!, has: 3 } } } : b)) // sticks are still missing in it
     w.changed()
     const before = s.built.length, [action, things, on, idea] = Array.isArray(input) ? input : [], { says, minutes } = await h.act(name, Array.isArray(input) ? { action, things, ...(on && { on }), ...(idea && { idea }) } : input)

@@ -744,7 +744,7 @@ export class Trying {
     if (!f) return name ? `There ${isAre(name)} no ${noun(name)} here that you can eat.${why}${own && stuff(own).food ? this.#nearest(own) : ''}` : 'There is nothing to eat within reach.'
     const one = stuff(f.what), last = (t: string) => t.split(' ').at(-1)!, single = last(one.one) !== last(one.many) && !f.what.endsWith('fruit') && new RegExp(`\\b${last(one.one)}$`, 'i').test(name.trim())
     const bare = grows('sense') && !!name && !!one.risk && !f.what.startsWith('dried ') && one.one === one.many && !/\b(all|every|both|rest|more)\b/i.test(name) // "fish" is the word for one and for many. Raw, each one more is a risk
-    const all = grows('sense') && !!name && !one.risk ? Infinity : 5 // what does no harm he eats until he is full. More than he named he never eats
+    const all = grows('sense') && !!name && !one.risk && f.what !== 'seeds' && !this.heaps().some(h => h.has[f.what]) ? Infinity : 5 // what is in his paws or grows here, and does no harm, he eats until he is full. Out of a store it is never more than five
     const keeps = !s.carry[f.what] && this.heaps().some(h => h.has[f.what] && this.#isStore(h, f.what)), small = keeps ? Math.max(1, Math.min(5, Math.round(SMALL_MEAL / one.food!))) : Infinity // of what he keeps for later one small meal, when he says no number
     const most = parse(name)?.n || Math.min(small, single || bare ? 1 : all) // "1 grub" and "grub" are one, so that he can taste with care. "Fruit" is any number
     const n = Math.max(1, Math.min(f.n, all, most, Math.ceil((98 - s.body.food) / one.food!)))

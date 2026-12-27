@@ -185,6 +185,7 @@ export class Ties {
     this.#on(s, now)
     this.#out = at ? tieId(s, at.of.id) : ''
     if (!stuff(what)?.food) return
+    if (this.#took && base(this.#took.what) === base(what)) this.#took = undefined // now it can be the one from here
     this.#count(s)
     const k = base(what), was = this.#f.from?.[k], { all, ground, paws } = this.#has(s, k), keep = (f: From | undefined) => { const { [k]: _, ...rest } = this.#f.from ?? {}; this.#set({ from: { ...rest, ...(f && { [k]: f }) } }) }
     if (at && !at.caught) { // out of his own store
@@ -300,6 +301,7 @@ export class Ties {
   did(move: Move, worked: boolean, now: number, s?: State): void {
     move = plainMove(move)
     if (worked && s) this.#brings(move, now, s)
+    if (s && move.name === 'eat') this.#ate(s)
     if (!USUAL_ACTS.has(move.name)) return
     if (worked && move.name !== 'look_at') this.#acted = now
     const v = this.#visit
@@ -307,15 +309,19 @@ export class Ties {
     if (!v || now - v.at > SOON) return
     if (!worked) { v.bad = true; return }
     const on = s ? usesOf(move) : undefined, near = v.near && s ? this.#at(s, v.near) : undefined, it = on && near ? calledSo(this.#f.all.filter(t => far(t, near) < NEAR * 2), plain(on), t => far(t, s!)) : undefined
-    const of = it?.id ?? (on && s && this.#other(s, plain(on), v.near) ? undefined : move.name === 'gather' && out !== undefined ? out : v.near)
+    const of = it?.id ?? (on && s && this.#other(s, plain(on), v.near) ? undefined : (move.name === 'gather' || move.name === 'eat') && out !== undefined ? out : move.name === 'eat' && !this.#gave(v, move) ? undefined : v.near)
     v.acts.push({ move, ...(of && { of }) })
     if (it) { if (s && it.id !== v.near && !isPlace(it.id)) this.#touch(s, it.id, now); this.#acts(it.id, 'used', now) } // he named it, so it is what he came for
   }
+  /** Did he take this food out of the thing before, in the same visit? Else he eats something that he had with him, and the thing has no part in it. */
+  #gave(v: Visit, eats: Move): boolean { const k = (m: Move) => stuffIn(String(m.input.what ?? '')), what = k(eats); return v.acts.some(o => o.of === v.near && o.move.name === 'gather' && (!what || !k(o.move) || k(o.move) === what)) }
   /** Do these words name something else than this thing, for which he has no tie: his basket, or another thing that he built? */
   #other(s: State, on: string, near: string | undefined): boolean {
     const b = calledSo(s.built.filter(b => far(b, s) < NEAR * 2).map(b => ({ id: tieId(s, b.id), name: called(b), x: b.x, z: b.z })), on, b => far(b, s))
     return b ? b.id !== near : !!stuffIn(on) || (/\bfire\b/.test(on) && !s.fires.some(f => f.id === near))
   }
+  /** What he took there is not in his paws any more: he ate it, or it went another way. What he brings later is another one. */
+  #ate(s: State) { if (this.#took && s.activity.kind !== 'gather' && !s.carry[this.#took.what]) this.#took = undefined }
   /** He lays down, hangs up or cooks what he took out of his trap or his garden: that is where the way with it goes on. */
   #brings(move: Move, now: number, s: State) {
     const from = this.#took, is = from && brings(move, from.what), t = from && this.byId(from.of), on = plain(String(move.input.on ?? ''))
@@ -353,7 +359,7 @@ export class Ties {
 
   /** describe() shows him what stands beside him. What the world tells him from here counts as seen after told(), as it is now, by day and by night. Call it before says(). */
   looks(s: State, now: number): void {
-    this.#on(s, now); this.#count(s)
+    this.#on(s, now); this.#count(s); this.#ate(s)
     this.#looks = []; this.#sees = new Set(); this.#says = undefined
     if (s.activity.kind === 'sleep' || s.died) return
     const p = poseAt(s, now)
