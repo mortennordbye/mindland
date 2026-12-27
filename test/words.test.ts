@@ -175,6 +175,7 @@ test('he goes to his trap by each of its names, takes what he left, and names th
   ])
 })
 
+test('fish from the rack is that fish, also when he holds another', async t => bench(t).all([[{ paws: { fish: 1 }, rack: { fish: 2 } }, 'eat', { what: 'fish from the rack' }, { paws: { fish: 1 }, rack: { fish: 1 } }]]))
 test('grass that he rolls into a rope becomes a rope', async t => bench(t).all([[{ paws: { grass: 4 } }, 'try', ['roll', ['4 bunches of long grass'], undefined, 'roll the grass into a rope'], { paws: { rope: 1 } }, 90]]))
 test('the ash is a place: wood lies on it, roots go into it while it is hot, and a fire is no work that ends', async t => {
   const h = bench(t), burns: Start = { fire: true, paws: { roots: 2, stick: 3 } }

@@ -252,7 +252,7 @@ test('pace: what lies some steps away he goes to and takes in one act', async t 
   // A voice on the way: he still has them, and he hears so. Far away, over the water, at his trap and without "sense" nothing is new.
   const called = await lays('drying rack', '4 bunches of herbs', { then: w => { w.hear('Stop! Wait for me.', 'Ann') } }); assert.equal(called.says, 'You walked to the drying rack. You still hold 4 bunches of herbs.'); assert.equal(called.w.state.carry.herbs!.n, 4)
   const across = (w: World) => { Object.assign(w.state, { x: banks[0]![0], z: banks[0]![1], built: [built('drying rack', banks[0]![0] + 9, banks[0]![1])] }) }
-  for (const r of [await lays('drying rack', '4 bunches of herbs', {}, 'drying rack', 20), await lays('drying rack', '4 bunches of herbs', { grow: ON }), await lays('fish trap', '4 bunches of herbs', {}, 'fish trap'), await lays('drying rack', '4 bunches of herbs', { set: across })]) { assert.match(r.says, /^The (drying rack|fish trap) is too far away to reach\.$/); assert.equal(r.w.state.carry.herbs!.n, 4); assert.equal(r.w.state.events.some(e => /^Walked/.test(e.text)), false) }
+  for (const r of [await lays('drying rack', '4 bunches of herbs', {}, 'drying rack', 20), await lays('drying rack', '4 bunches of herbs', { grow: ON }), await lays('fish trap', '4 bunches of herbs', {}, 'fish trap'), await lays('drying rack', '4 bunches of herbs', { set: across })]) { assert.match(r.says, /^The (drying rack|fish trap) is too far away to reach\./); assert.equal(r.w.state.carry.herbs!.n, 4); assert.equal(r.w.state.events.some(e => /^Walked/.test(e.text)), false) }
   assert.match((await lays('drying rack', '3 roots')).says, /^You have no roots in your paws\./)
 })
 

@@ -129,6 +129,7 @@ const DRIES_IT = /\b(dry|dries|dried|drying|smok\w*)\b/
 const MENDS = /^(repair|mend|patch|fix|finish|complete|continue|add)$/, STORES = /^(store|keep|bring|carry|take|save|leave|drop)$/
 export const AT_HOME = /^((at|in|into|inside|under|below|to) )?((the|my|your) )*((roof (of|at) )((the|my|your) )*)?(home|house|hut|cabin|shelter)$|^(under|below) (the |my )?roof$/
 /** Of what hangs there he takes only when he says that he means it. */
+const FROM_STORE = /\b(from|on|off|under) (the |my )?(\w+ )?(rack|roof|line|beams?)\b|\bhang(s|ing)?\b/i
 export const HUNG = /\b(hang\w*|hung|dried|roof|beams?|rack|line|down)\b/i
 const PUTS_ON: ReadonlySet<Action> = new Set(['tie', 'stack', 'lean', 'weave', 'spread', 'press', 'hang'])
 /** Better than what he made is what grew: it goes into a work first. */
@@ -256,12 +257,15 @@ export class Trying {
   #other(what: string): string { const have = this.have(), k = have[what] ? undefined : statesOf(what).find(k => have[k]); return k ? ` You have ${some(have[k]!, k)} here.` : '' }
   #batches(what: string): Batch[] { return [this.#s.carry, ...this.heaps().map(h => h.has)].flatMap(g => g[what] ?? []) }
   #fromPaws = false // what he holds goes first, and only then what lies there
+  /** The heap that he takes it out of first, when he said where. */
+  #outOf = ''
   #use(uses: Have) {
     const s = this.#s
     for (const [what, n] of Object.entries(uses)) {
       let left = n
       if (this.#fromPaws) { left -= Math.min(n, s.carry[what]?.n ?? 0); s.carry = less(s.carry, what, n - left) }
-      for (const h of this.heaps()) { const k = Math.min(left, h.has[what]?.n ?? 0); if (k > 0) { this.#lifts(what, h); s.heaps = s.heaps.map(o => (o.id === h.id ? { ...o, has: less(o.has, what, k) } : o)).filter(o => Object.keys(o.has).length); left -= k } }
+      const at = this.#outOf, all = this.heaps()
+      for (const h of at ? [...all.filter(h => h.id === at), ...all.filter(h => h.id !== at)] : all) { const k = Math.min(left, h.has[what]?.n ?? 0); if (k > 0) { this.#lifts(what, h); s.heaps = s.heaps.map(o => (o.id === h.id ? { ...o, has: less(o.has, what, k) } : o)).filter(o => Object.keys(o.has).length); left -= k } }
       if (left > 0) s.carry = less(s.carry, what, left)
     }
   }
@@ -702,6 +706,10 @@ export class Trying {
       this.#b.grown?.feels?.goods(s); this.#fishing.fromTrap(k, n, heaps.find(h => h.has[k]))
       if (s.carry[k]) { this.#fromPaws = true; try { this.#use({ [k]: n }) } finally { this.#fromPaws = false } } else this.#use({ [k]: n })
     } })
+    if (name && FROM_STORE.test(name)) { // "fish from the rack" is that one, also when he holds another
+      const h = heaps.filter(h => s.built.some(b => b.id === h.in && hangsOn(b))).find(h => Object.keys(h.has).some(eats)), k = h && Object.keys(h.has).filter(eats).sort(order)[0]
+      if (h && k) return { what: k, n: h.has[k]!.n, old: h.has[k]!.old, take: n => { this.#b.grown?.feels?.goods(s); this.#outOf = h.id; try { this.#use({ [k]: n }) } finally { this.#outOf = '' } } }
+    }
     const paws = Object.keys(s.carry).filter(eats).sort(order)[0]
     const loose = (k: string) => (s.carry[k]?.n ?? 0) + heaps.reduce((n, h) => n + (h.has[k] && !this.#isStore(h, k) ? h.has[k]!.n : 0), 0)
     if (paws) return mine(paws, named ? this.have()[paws]! : loose(paws))
