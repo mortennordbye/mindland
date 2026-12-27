@@ -1,5 +1,5 @@
 import { fill, form, list, missing, plainOf, stuff, takes, type FormName, type Have, type Side } from '../shared/craft.ts'
-import { distanceTo, homesOf, partOf, type Built, type Home } from '../shared/made.ts'
+import { distanceTo, homesOf, partOf, roofed, type Built, type Home } from '../shared/made.ts'
 import { DAY, dayOf } from '../shared/clock.ts'
 import { grows } from '../shared/grow.ts'
 import { isOwn, partsIn, theOwn } from '../shared/own.ts'
@@ -11,6 +11,8 @@ export const called = (b: Built) => (b.name !== b.what ? b.name : `${b.side && [
 /** How far a work has come. more: hours that are done already, but not counted yet. */
 export const farOf = (b: Built, more = 0) => { const k = 1 - (b.left - more) / b.work; return k < 0.2 ? 'only begun' : k < 0.45 ? 'less than half done' : k < 0.6 ? 'half done' : k < 0.85 ? 'more than half done' : 'almost done' }
 
+/** "Your shelter", and "the shelter that you began" as long as it has no whole roof and nobody named it. */
+export const homeCalled = (h: Home, kind: string = h.kind) => (h.kind === 'shelter' && !roofed(h) && !(partOf(h, 'cover')?.left === 0) && !h.parts.some(p => p.home) ? 'the shelter that you began' : `your ${kind}`)
 /** What he laid or hung there, in words: "the herbs", "the bunch of herbs". */
 export const goodsOf = (have: Have) => `the ${list(Object.entries(have).map(([k, n]) => (n === 1 ? stuff(k).one : plainOf(k))))}`
 /** Why a thing that is not done keeps nothing: what is not there yet, and which way the things go. until: so long the first words are true. The window shows the legs of a rack first, and then what lies across them. */

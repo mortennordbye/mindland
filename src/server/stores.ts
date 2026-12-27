@@ -167,6 +167,22 @@ export class Stores {
     }
     return ''
   }
+  /** With "sense": he goes on with the drying, and the rack itself is whole. Then he sees how far that food is. */
+  drying(b: Built, words: string): string {
+    const k = hangsOn(b) && grows('sense') ? words.toLowerCase().split(/[^a-z]+/).map(o => stuffIn(o)!).find(k => stuff(k)?.food) : undefined
+    return !k ? '' : this.#heapOf(b)?.has[k] ? this.sees(b) : driesUp(k) || isDried(k) || !this.#p.have()[k] ? '' : ` ${this.#stays([k])}`
+  }
+  /** With "sense": he turns food round, so that the other side dries. undefined: it is no food. */
+  turned(kinds: string[]): string | undefined {
+    if (!kinds.every(k => stuff(k).food)) return
+    const have = this.#p.have(), wet = kinds.filter(k => !driesUp(k) && !isDried(k)), on = this.#s.built.find(b => hangsOn(b) && kinds.some(k => this.#heapOf(b)?.has[k]) && distanceTo(b, this.#s.x, this.#s.z) < BESIDE)
+    return `You turn the ${list(kinds.map(k => (have[k] === 1 ? stuff(k).one : plainOf(k))))} round.${wet.length ? ` ${this.#stays(wet)}` : on ? this.sees(on) : ''}`
+  }
+  /** What the air never dries: the water stays in it. */
+  #stays(kinds: string[]): string {
+    const have = this.#p.have(), more = kinds.length > 1 || (have[kinds[0]!] ?? 0) > 1, them = list(kinds.map(k => (have[k] === 1 ? stuff(k).one : plainOf(k))))
+    return `The ${them} ${more ? 'do' : 'does'} not dry in the air. ${more ? 'They stay' : 'It stays'} as heavy as before, on each side.`
+  }
   /** rest: what he named with it, and what does not hang. */
   #hang(b: Built, have: Have, rest: string[] = []): string {
     const s = this.#s, hung: Have = {}, not = Object.keys(have).filter(k => !hangs(k))

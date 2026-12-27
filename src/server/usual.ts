@@ -1,20 +1,21 @@
 /**
  * The usual way with a thing of his: he goes there and does what he did there the last times, as one act. It costs one thought, or none when it is a strong habit. It stops at each surprise. Only with "needs".
  * Each act goes through the functions of the world that his own acts use, so nothing comes from nothing. What he reads is what the world says to these acts, and SAYS.
+ * When he took food out of it and always brought that to the same place (his rack, his fire), the way goes on there: see onward() and Round.
  * A run is only in the memory: after a new start of the program there is none, and what the body does at that moment gets its end as always.
  */
 import type Anthropic from '@anthropic-ai/sdk'
 import { HOUR, MINUTE } from '../shared/clock.ts'
 import { hogAt, hogName } from '../shared/animals.ts'
 import { calledBeast, out } from '../shared/beasts.ts'
-import { actOf, parse, plainOf, stuff, wordOf } from '../shared/craft.ts'
+import { actOf, isOne, parse, plainOf, stuff, wordOf } from '../shared/craft.ts'
 import { mayReachHim } from '../shared/grow.ts'
 import { placesOf, type Built } from '../shared/made.ts'
 import { amountAt, sourcesNear } from '../shared/nature.ts'
 import { EDGES, type Worst } from '../shared/need.ts'
 import { knownPlaces } from '../shared/seen.ts'
 import { didFail, needs } from '../shared/state.ts'
-import { goneSays, HELPS, isPlace, keyOf, MOST_MOVES, NEAR, yours, type Move, type Tending, type Tie } from '../shared/ties.ts'
+import { FIRE, goneSays, HELPS, isPlace, keyOf, MOST_MOVES, NEAR, yours, type Move, type Onward, type Tending, type Tie } from '../shared/ties.ts'
 import { make } from './making-tools.ts'
 import type { Ties } from './ties.ts'
 import type { World } from './world.ts'
@@ -25,7 +26,7 @@ export const SOON = 10 * MINUTE, SHY = 6 // so long after he came an act belongs
 export const BROKE_TWICE = 2
 export const NO_USUAL = 'You have no usual way with it yet.'
 /** Only in his tools when a tie has a usual way. */
-export const LOOK_AFTER: Anthropic.Tool = { name: 'look_after', description: 'Go to a thing of yours and do there what you did the last times.', input_schema: { type: 'object', properties: { thing: { type: 'string', description: 'Its name.' } }, required: ['thing'], additionalProperties: false } }
+export const LOOK_AFTER: Anthropic.Tool = { name: 'look_after', description: 'Go to a thing of yours and do there what you did the last times. When you always brought what you took there to the same place, you go on to that place too.', input_schema: { type: 'object', properties: { thing: { type: 'string', description: 'Its name.' } }, required: ['thing'], additionalProperties: false } }
 /** What he reads that no other act says. {it}: "your fish trap". test/usual.test.ts reads each one. */
 export const SAYS = {
   went: 'You went to {it}.', burns: 'The fire burns.', low: 'The fire burns, but it is low.', out: 'The fire is out.', old: 'What lies there smells old.', ripe: 'Something in it is ripe.',
@@ -34,16 +35,25 @@ export const SAYS = {
 
 const REACH = 1.5, THERE = 1.5, MOVED = 1, NEAR_PLACE = 8, GONE_NEAR = 5 // metres: what his paws reach, how near his spot he is there, so far from its old spot a thing is another one's doing, and how near a place and the spot of a thing that is gone he must be
 const LEAVES = 5, HUNGRY = 75, THIRSTY = 92, FILLS = 98, FULL = 97 // his body alone leaves so many in a store, and eats and drinks only under these: the rule of habits.ts. FILLS and FULL are those of eat() in trying.ts
+const FURTHEST = 150 // metres: so far his body goes alone, as FURTHEST_ALONE in habits.ts
 const FRESH = 0.3, OLD = 0.7, LARGE = 13 * HOUR // food that smells old, and a fire that takes no more wood
 const NOT_ITS_FAULT = /^(Your paws are full|The fire is as large)/
 
 // ---- what he did, and if it was the same
 
-type Kind = 'look' | 'take' | 'eat' | 'drink' | 'lay' | 'hang' | 'burn' | 'mend' | 'water'
+type Kind = 'look' | 'take' | 'eat' | 'drink' | 'lay' | 'hang' | 'burn' | 'mend' | 'water' | 'cook'
 const text = (v: unknown) => (typeof v === 'string' ? v.trim() : ''), hisThings = (m: Move) => (Array.isArray(m.input.things) ? m.input.things : []).map(text)
 /** What an act is about: the stuffs. Empty when he named none. */
 const kindsOf = (m: Move): string[] => (m.name === 'try' ? hisThings(m) : m.name === 'go_on' || m.name === 'look_at' ? [] : [text(m.input.what)]).flatMap(o => parse(o)?.what ?? []).sort()
-/** What an act is. undefined: it belongs to no usual way. */
+const foods = (m: Move) => kindsOf(m).filter(k => stuff(k).food), ON_FIRE = /^((on|onto|over|in|into) )?(the |my )?fire$/
+/** To pick up food that lies in or on a thing is to take it, whatever tool he says it with. */
+export function plainMove(m: Move): Move {
+  const what = text(m.input.thing), k = m.name === 'pick_up' && m.n !== undefined ? parse(what)?.what : undefined
+  if (!k || !stuff(k).food) return m
+  const how_many = m.input.how_many ?? (isOne(what) ? 1 : undefined)
+  return { name: 'gather', input: { what, ...(how_many !== undefined && { how_many }) }, n: m.n! }
+}
+/** What an act is. undefined: it belongs to no usual way. "cook" belongs only to the place where he brings his food. */
 function kindOf(m: Move): Kind | undefined {
   const fuel = () => { const all = kindsOf(m); return all.length > 0 && all.every(k => stuff(k).burns && !stuff(k).food) }, on = text(m.input.on).toLowerCase()
   switch (m.name) {
@@ -52,11 +62,12 @@ function kindOf(m: Move): Kind | undefined {
     case 'eat': case 'drink': return m.name
     case 'water_plants': return 'water'
     case 'go_on': return 'mend'
-    case 'put_down': return !/\bfire\b/.test(on) ? 'lay' : fuel() ? 'burn' : undefined
+    case 'put_down': return !/\bfire\b/.test(on) ? 'lay' : fuel() ? 'burn' : ON_FIRE.test(on) && foods(m).length ? 'cook' : undefined
     case 'try': {
       const act = actOf(text(m.input.action), '', {}), words = `${on} ${text(m.input.where)} ${text(m.input.idea)}`.toLowerCase(), fire = /\b(fire|flames?|coals|embers)\b/.test(words)
       if (/\b(mend|repair|patch)/.test(words)) return 'mend'
       if ((act === 'hang' || act === 'dry') && !fire && kindsOf(m).length) return 'hang'
+      if (act === 'cook' && foods(m).length) return 'cook'
       return (act === 'burn' || (fire && ['stack', 'spread', 'lean', 'throw'].includes(act ?? ''))) && fuel() ? 'burn' : undefined
     }
   }
@@ -65,11 +76,13 @@ function kindOf(m: Move): Kind | undefined {
 export function usesOf(m: Move): string | undefined { const k = kindOf(m); return k === 'water' ? 'garden bed' : k === 'mend' ? text(m.input.thing) || text(m.input.on) || undefined : k === 'lay' || k === 'hang' || k === 'burn' ? text(m.input.on) || (k === 'burn' ? 'fire' : undefined) : undefined }
 /** The acts for a usual way: up to the first one that belongs to none, because what comes after it needs it. The looks go, since he always looks first. Only looks are one look. */
 function core(acts: readonly Move[]): Move[] {
-  const end = acts.findIndex(m => !kindOf(m)), all = end < 0 ? acts : acts.slice(0, end), does = all.filter(m => kindOf(m) !== 'look').slice(0, MOST_MOVES)
+  const end = acts.findIndex(m => !kindOf(m) || kindOf(m) === 'cook'), all = end < 0 ? acts : acts.slice(0, end), does = all.filter(m => kindOf(m) !== 'look').slice(0, MOST_MOVES)
   return does.length ? does : all.slice(0, 1)
 }
 const like = (a: Move, b: Move) => { const x = kindsOf(a), y = kindsOf(b); return kindOf(a) === kindOf(b) && (!x.length || !y.length || x.join() === y.join()) } // "eat" and "eat fish" are the same
-const same = (a: readonly Move[], b: readonly Move[]) => a.length === b.length && a.every((m, i) => like(m, b[i]!))
+/** A drink on the way makes no other way of it. */
+const dry = (all: readonly Move[]) => { const out = all.filter(m => kindOf(m) !== 'drink'); return out.length ? out : all }
+const same = (all: readonly Move[], others: readonly Move[]) => { const a = dry(all), b = dry(others); return a.length === b.length && a.every((m, i) => like(m, b[i]!)) }
 /** Is it only the beginning of the other one? */
 const begins = (a: readonly Move[], b: readonly Move[]) => (a.every(m => kindOf(m) === 'look') && b.some(m => kindOf(m) !== 'look')) || (a.length < b.length && same(a, b.slice(0, a.length)))
 
@@ -80,7 +93,20 @@ export function learn(tie: Tie, acts: readonly Move[]): Tie {
   if ((tie.runs.at(-1)?.got ?? 0) <= 0 && [last, tie.usual].some(o => o && begins(is, o))) return tie // there was nothing for him this time. So he only looked, and that is no other way
   if (!last || !same(is, last)) return { ...tie, last: is }
   const { broke: _, ...rest } = tie
-  return { ...rest, last: is, usual: is.map((m, i) => (kindsOf(m).length || !kindsOf(last[i]!).length ? m : last[i]!)) } // the one in which he named it
+  let i = 0; const before = dry(last), acts_ = dry(is) // the drinks have no partner in the visit before
+  return { ...rest, last: is, usual: is.map(m => { const was = acts_.includes(m) ? before[i++] : undefined; return kindsOf(m).length || !was || !kindsOf(was).length ? m : was }) } // the one in which he named it
+}
+/** What he does with food that he took somewhere else, when it is the end of a round: he lays it down, hangs it up or cooks it. Without numbers, since there is another number of them each time. what: the food that he took. */
+export function brings(m: Move, what: string): { does: Move; cooks: boolean } | undefined {
+  const k = kindOf(m)
+  if ((k !== 'lay' && k !== 'hang' && k !== 'cook') || !kindsOf(m).includes(what)) return
+  const name = plainOf(what), on = text(m.input.on)
+  return { cooks: k === 'cook', does: { name: m.name, input: { ...(m.name === 'try' ? { action: text(m.input.action), things: [name] } : { what: name }), ...(on && { on }) } } }
+}
+/** He brought it there. Two times in a row the same place with the same food, and it is a part of the way with this thing. Pure. Ties calls it. */
+export function onward(tie: Tie, is: Onward): Tie {
+  const { next } = tie, again = next && next.to === is.to && kindsOf(next.does).join() === kindsOf(is.does).join()
+  return { ...tie, next: is, ...(again && { then: is }) }
 }
 
 // ---- where it is, and what he sees there
@@ -99,15 +125,15 @@ function spotOf(w: World, t: Tie): { it: boolean; at: Pt; stand: Pt } | undefine
 const levels = (look: string) => new Map(look.split('|').filter(p => p.includes(':')).map(p => { const i = p.lastIndexOf(':'); return [p.slice(0, i), Number(p.slice(i + 1))] as const }))
 /** Is something there that he never saw there, or is something gone or broken that he did not take? was, is: keyOf() at his last look and now. knows: he knows this stuff from there, because he takes it there or lays it there. takes: only what he takes there. */
 function strange(was: string, is: string, does: ReadonlySet<Kind>, knows: (k: string) => boolean, takes: (k: string) => boolean): boolean {
-  const a = levels(was), b = levels(is)
+  const a = levels(was), b = levels(is), dries = (k: string) => k.replace(/^h /, 'h dried ')
   for (const [k, n] of b) {
-    const old = a.get(k)
+    const old = a.get(k) ?? (k.startsWith('h dried ') ? a.get(k.replace('h dried ', 'h ')) : undefined) // it hung there and became dry
     if (k.startsWith('h ') && (k.endsWith('~') ? old === undefined || knows(k.slice(2, -1)) : old === undefined && !knows(k.slice(2)))) return true // old food where he takes food is never as always
     if ((k.startsWith('w') && !does.has('mend') || k.startsWith('d')) && n < (old ?? 0)) return true
     if (k.startsWith('r ') && n === 3 && old !== 3 && !does.has('take')) return true
-    if (k === 'b' && !n && does.has('burn')) return true
+    if (k === 'b' && !n && (does.has('burn') || does.has('cook'))) return true
   }
-  for (const k of a.keys()) if (!b.has(k) && (/^[dw]/.test(k) || (k.startsWith('r ') && !does.has('take')) || (k.startsWith('h ') && !takes(k.slice(2).replace('~', ''))))) return true
+  for (const k of a.keys()) if (!b.has(k) && !(k.startsWith('h ') && b.has(dries(k))) && (/^[dw]/.test(k) || (k.startsWith('r ') && !does.has('take')) || (k.startsWith('h ') && !takes(k.slice(2).replace('~', ''))))) return true
   return false
 }
 /** An animal that walks: the hedgehog, the fox and the others. Small birds are everywhere, and nobody stops for each of them. */
@@ -136,7 +162,11 @@ class Run implements Tending {
   stopped = false
   did = 0 // acts that worked, without the look
   came = false
-  constructor(w: World, ties: Ties, t: Tie, alone: boolean) {
+  #ran: (worked: boolean) => void
+  #onward: boolean // it is the end of a round, and he heard only of the first place that he goes there
+  /** ran: who hears if it worked. Without it, it is the usual way with this thing itself. */
+  constructor(w: World, ties: Ties, t: Tie, alone: boolean, ran?: (worked: boolean) => void) {
+    this.#ran = ran ?? (worked => ties.ran(t.id, worked)); this.#onward = !!ran
     this.#w = w; this.#ties = ties; this.#t = t; this.#alone = alone; this.#left = t.usual!.filter(m => kindOf(m) !== 'look')
     this.#many = ties.all.some(o => o.id !== t.id && o.name === t.name && !isPlace(o.id)); this.#woke = w.state.woke; this.#worst = this.#need()
   }
@@ -150,11 +180,18 @@ class Run implements Tending {
     if (this.#step === 'over') return false
     this.#step = 'over'
     if (this.came && !isPlace(this.#t.id)) this.#ties.sees(this.#w.state, this.#w.now(), this.#t) // what is left there he sees too
-    if (worked !== undefined) this.#ties.ran(this.#t.id, worked)
+    if (worked !== undefined) this.#ran(worked)
     return false
   }
   #stop(worked?: boolean): false { this.stopped = true; if (this.came && this.#left.length && !this.#why) this.#say('nothing'); return this.#end(worked) }
 
+  /** It is over as always, and nothing came between. Then this is the food that he took there and still has. */
+  took(): string | undefined {
+    const k = this.#taken
+    if (this.stopped || this.#step !== 'over' || !k || !this.#w.state.carry[k]) return
+    if (this.#between()) { this.stopped = true; return }
+    return k
+  }
   next(): boolean {
     const s = this.#w.state
     if (this.#step === 'over') return false
@@ -177,7 +214,7 @@ class Run implements Tending {
     const w = this.#w, t = this.#t, s = w.state, now = w.now(), to = spotOf(w, t), place = isPlace(t.id)
     if (!to || (far(s, to.stand) > THERE && far(s, to.at) > (place ? NEAR_PLACE : to.it ? NEAR : GONE_NEAR))) { this.#say('noWay'); return this.#stop(!s.unheard.length && s.woke === this.#woke ? false : undefined) }
     this.#step = 'do'
-    if (!this.#alone) this.#say('went')
+    if (!this.#alone || this.#onward) this.#say('went')
     const is = to.it ? keyOf(s, t.id, now) : undefined
     if (is === undefined) { this.#tell(goneSays(t, this.#many)); const all = this.#stop(false); if (keyOf(s, t.id, now) === undefined) this.#ties.ended(t.id); return all }
     this.came = true
@@ -265,6 +302,7 @@ class Run implements Tending {
       case 'water': return b && tries.rowsOf(b).some(r => r) ? m.input : undefined
       case 'lay': return named ? (s.carry[named] ? m.input : undefined) : w.held() ? (alone ? undefined : m.input) : Object.keys(s.carry).length ? m.input : undefined
       case 'hang': { const all = this.#has(m, k => !!s.carry[k]); return all && { ...m.input, things: all } }
+      case 'cook': { if (alone) return 'stop'; const all = this.#has(m, k => !!s.carry[k]); return all && (m.name === 'try' ? { ...m.input, things: all } : m.input) }
       case 'burn': {
         if (alone) return 'stop' // his body alone feeds no fire and mends nothing
         const have = tries.have(), fire = s.fires.find(f => f.id === t.id), all = m.name === 'try' ? this.#has(m, k => !!have[k]) : s.carry[named!] && []
@@ -284,9 +322,38 @@ class Run implements Tending {
   }
 }
 
+/** The usual way with a thing, and after it the place where he always brings what he took. Each of the two stops at its own surprises. */
+class Round implements Tending {
+  #w: World; #ties: Ties; #id: string; #alone: boolean; #first: Run; #then: Run | undefined; #asked = false
+  constructor(w: World, ties: Ties, t: Tie, alone: boolean) { this.#w = w; this.#ties = ties; this.#id = t.id; this.#alone = alone; this.#first = new Run(w, ties, t, alone) }
+  get says() { return [this.#first.says, this.#then?.says].filter(Boolean).join(' ') }
+  get stopped() { return this.#first.stopped || !!this.#then?.stopped }
+  get did() { return this.#first.did + (this.#then?.did ?? 0) }
+  get came() { return this.#first.came }
+  next(): boolean {
+    if (this.#then) return this.#then.next()
+    if (this.#first.next()) return true
+    if (this.#asked) return false
+    this.#asked = true
+    return !!(this.#then = this.#goesOn())?.next()
+  }
+  #goesOn(): Run | undefined {
+    const w = this.#w, s = w.state, now = w.now(), then = this.#ties.byId(this.#id)?.then, k = then && this.#first.took()
+    if (!k || !kindsOf(then.does).includes(k)) return
+    const to = then.to === FIRE ? this.#fire() : this.#ties.byId(then.to), t = to && { ...to, usual: [then.does] }, spot = t && spotOf(w, t)
+    if (!spot || (this.#alone && (then.to === FIRE || far(s, spot.stand) > FURTHEST))) return // his body alone cooks nothing
+    return new Run(w, this.#ties, t.look ? t : { ...t, look: keyOf(s, t.id, now) ?? '' }, this.#alone, worked => this.#ties.wentOn(this.#id, worked))
+  }
+  /** The fire that he means now: one that burns before cold ash. That it burns he sees when he is there. */
+  #fire(): Tie | undefined {
+    const w = this.#w, s = w.state, now = w.now(), at = w.place('fire')?.at, f = at && s.fires.find(f => f.x === at[0] && f.z === at[1])
+    return f && (this.#ties.byId(f.id) ?? { id: f.id, name: 'fire', x: f.x, z: f.z, since: now, worth: 0, at: now, gave: {}, seen: now, look: keyOf(s, f.id, now) ?? '', n: 0, runs: [] })
+  }
+}
+
 /** One run of it, for the body alone (HabitKeeper) and for lookAfter(). undefined: there is no usual way. It begins nothing before next(). alone: he only takes, lays down, hangs up, waters and drinks. He eats only what he ate there before, no food with a risk but the fresh fish of his own trap when he is hungry, and he leaves some in a store. */
 export function tending(w: World, ties: Ties, id: string, alone: boolean): Tending | undefined { return run(w, ties, ties.byId(id), alone) }
-function run(w: World, ties: Ties, t: Tie | undefined, alone: boolean): Run | undefined { return t?.usual?.length && spotOf(w, t) ? new Run(w, ties, t, alone) : undefined }
+function run(w: World, ties: Ties, t: Tie | undefined, alone: boolean): Round | undefined { return t?.usual?.length && spotOf(w, t) ? new Round(w, ties, t, alone) : undefined }
 /** The act of the tool: all of the run, and what he saw and did in one text. worked: false when nothing happened or it stopped at once. It waits for his body between the acts, so the caller must await it. */
 export async function lookAfter(w: World, ties: Ties, thing: string): Promise<{ says: string; worked: boolean }> {
   const named = ties.byName(w.state, thing), t = named?.usual?.length ? named : ties.all.filter(o => o.name === named?.name && o.usual?.length).sort((a, b) => far(w.state, [a.x, a.z]) - far(w.state, [b.x, b.z]))[0]

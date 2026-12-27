@@ -2,7 +2,7 @@
  * An own thing: what he puts together with an idea that this land has no form for. It has the name out of his words, and what it can do follows only from what it is made of.
  * Pure functions, for the world and the windows. Nothing here knows what he dreamed of.
  */
-import { list, namesIn, nothing, NOTHING, plainOf, stuff, stuffIn, toDry, type Action, type Have } from './craft.ts'
+import { list, namesIn, nothing, NOTHING, plainOf, shelterFrame, stuff, stuffIn, toDry, type Action, type Have } from './craft.ts'
 import type { Built } from './made.ts'
 
 /** The acts that put things together. */
@@ -12,12 +12,18 @@ const UP = new Set<Action | undefined>(['plant', 'dig']), STANDS = new Set<Actio
 
 // ---- what his words call it
 
+/** How a thing is. None of these is a thing, so it is never the whole name of one. */
+const LOOKS = 'flat|small|little|tiny|big|bigger|large|larger|long|short|thin|thick|wide|narrow|round|square|deep|low|high|tall|stiff|strong|firm|sturdy|tight|loose|soft|hard|light|heavy|simple|rough|smooth|sharp|new|old|good|better|nice|pretty|dry|wet|warm|cool|clean|open|closed|curved|straight|second|other|raised|real|proper|own|fine|plain'
+const MADE = 'tied|woven|bound|standing|hanging|leaning|lying|laid|pushed|pressed|bent|wrapped', LOOK = new RegExp(`^(${LOOKS}|${MADE})$`)
+/** "A flat woven tray": here it says how the tray is. In "a ring woven from grass" the name is over. */
+const MADE_SO = new RegExp(`^((?:(?:${LOOKS}|${MADE}) )*)(${MADE}|round) (?!(?:together|tight|tightly|close|up|down|out|with|from|of|in|into|on|onto|to|at|by|over|under|round (?:a|an|the|my|it|them|this|his|its|each)|around|across|against|between|and|or|so|for|that|which|it|them|the|a|an|my|this|his) |(?:together|tight|tightly|close|up|down|out|it|them)$)`)
+
 const VERBS = /^((to|i|we|want|try|trying|will|would|like|let me|and|just|maybe|make|build|create|construct|craft|get|have|form|see|become|becomes|it|is|be|could|can|put together)\s+)+/
 const CUT = /\s*\b(for|to|so|that|which|who|with|without|by|on|onto|in|into|inside|at|from|where|made|like|because|since|as|but|than|and|or|when|while|if|under|over|above|around|round|against|between|near|beside|behind|across|along|out|held|tied|woven|bound|standing|hanging|leaning|lying|holding|far|up|down|laid|put|set|pushed|pressed|bent|wrapped)\b.*$/
 const NOT_FIRST = /^(what|if|how|why|it|its|them|they|this|these|those|not|no|nothing|anything|everything|more|better|again|up|down|together|tight|close|closed|fill|cover|fix|mend|hold|keep|stop|find|open|shut|test|check|discover|learn|look|know|add|use|do|go|bring|carry|take|move|sit|eat|catch|protect|stay|help|give|turn|lay|join|connect|attach|stand|(holds|keeps|goes|turns|stays|does|gives|has|looks|takes|sits|stands|stops|makes|carries|catches|covers|fills|works|moves|lets|comes|feels)|something|bigger|smaller|longer|shorter|wider|taller|higher|stronger|tighter|thicker|softer|harder|warmer)\b/
 /** Words for no certain thing. */
-const GENERAL = /^(some|any|every)?things?$|^(something|shape|form|lump|bundle|piece|part|row|line|layer|heap|pile|stack|hole|pit|point|edge|end|tip|handle|grip|side|gap|top|base|bottom|ground|place|spot|space|corner|frame|structure|construction|object|tool|stuff|way|test|knot|bond|link|joint|surface|one|kind|sort|bit|cut|spark|light|heat|warmth|smoke|ash|food|meal|drink|protection|weight|support|prop|windbreak|screen|barrier|shade|wood|tinder|supply|store|circle|ring|half|halves|length|strand|opening)s?$/
-const HOME = /\b(shelter|house|home|hut|cabin|den|roof|lean|frame|posts?|beams?|rafters?|gaps?|sleep|sleeping|lie|lying|bed|nest|fire|campfire|flame|spark|burn|burns|bundle)\b/
+const GENERAL = /^(some|any|every)?things?$|^(something|shape|form|lump|bundle|piece|part|row|line|layer|heap|pile|stack|hole|pit|point|edge|end|tip|handle|grip|side|gap|top|base|bottom|ground|place|spot|space|corner|structure|construction|object|tool|stuff|way|test|knot|bond|link|joint|surface|one|kind|sort|bit|cut|spark|light|heat|warmth|smoke|ash|food|meal|drink|protection|weight|support|prop|windbreak|screen|barrier|shade|wood|tinder|supply|store|patch|area|clearing|circle|ring|half|halves|length|strand|opening)s?$/
+const HOME = /\b(shelter|house|home|hut|cabin|den|roof|lean|posts?|beams?|rafters?|gaps?|sleep|sleeping|lie|lying|bed|nest|fire|campfire|flame|spark|burn|burns|bundle)\b/
 const WEATHER = /\bwind ?(break|shield|screen)|\b(from|against|off) the (wind|rain|cold|snow)\b|\b(wind|rain|snow|cold) (out|off|away)\b|\bkeep\w* (me |my \w+ )?(dry|warm)\b/
 /**
  * What he wants to make, when it is nothing that this land has a form for. sure: his words name a thing. Without it they only say what it is for, and name is empty.
@@ -25,11 +31,12 @@ const WEATHER = /\bwind ?(break|shield|screen)|\b(from|against|off) the (wind|ra
  */
 export function wished(idea: string): { name: string; sure: boolean } | undefined {
   const all = idea.toLowerCase().replace(/[^\p{L}\p{N} ,.;:'’()!?-]/gu, ' ').replace(/\s+/g, ' ').trim()
-  if (!all || namesIn(idea).some(o => o.first) || (WEATHER.test(all) && !/\b(umbrella|parasol|hat|cap|cloak|cape|coat|cloth|clothes|shawl|scarf|jacket|shirt|dress|poncho|robe|gloves?|mittens?|socks?|shoes?|boots?|hood|vest|sweater|trousers|pants)\b/.test(all)) || toDry(all)) return
+  if (!all || namesIn(idea).some(o => o.first) || (WEATHER.test(all) && !/\b(umbrella|parasol|hat|cap|cloak|cape|coat|cloth|clothes|shawl|scarf|jacket|shirt|dress|poncho|robe|gloves?|mittens?|socks?|shoes?|boots?|hood|vest|sweater|trousers|pants)\b/.test(all)) || toDry(all) || shelterFrame(all)) return
   const does = /^(it|they|this|that|these) (?!(is|are|be|becomes?|will be|could be|can be)\b)/.test(all) // "it holds more than my paws" names nothing
-  const said = all.split(/[,.;:()!?]/)[0]!.trim().replace(VERBS, ''), kind = /^(an?|the|my|our|some|one|two|three|its|this) /.exec(said), rest = (kind ? said.slice(kind[0].length) : said).replace(CUT, '').trim(), words = rest ? rest.split(' ') : []
+  const first = all.split(/[,.;:()!?]/)[0]!.trim(), said = first.replace(VERBS, ''), aim = /^to /.test(first) && said === first.slice(3), // "to warm my paws" says what for
+    kind = /^(an?|the|my|our|some|one|two|three|its|this) /.exec(said), of_ = (kind ? said.slice(kind[0].length) : said), so = MADE_SO.exec(of_), rest = (so ? so[0] + of_.slice(so[0].length).replace(CUT, '') : of_.replace(CUT, '')).trim(), words = rest ? rest.split(' ') : []
   const of = words.indexOf('of'), head = (of > 0 ? words[of - 1] : words.at(-1)) ?? '', short = of > 0 && words.length > 4 ? words.slice(0, of) : words
-  if (!does && head.length > 2 && short.length <= (kind ? 4 : 3) && !NOT_FIRST.test(rest) && !GENERAL.test(head) && !stuffIn(head) && !HOME.test(rest)) return { name: short.join(' ').slice(0, 30).trim(), sure: true }
+  if (!does && !aim && head.length > 2 && short.length <= (kind ? 4 : 3) && (!!so || !NOT_FIRST.test(rest)) && !GENERAL.test(head) && !LOOK.test(head) && !stuffIn(head) && !HOME.test(rest)) return { name: short.join(' ').slice(0, 30).trim(), sure: true }
   return HOME.test(all) ? undefined : { name: '', sure: false }
 }
 

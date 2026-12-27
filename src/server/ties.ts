@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { COMFORT, felt, type Round } from '../shared/body.ts'
 import { DAY, dayOf, HOUR, hourOf, MINUTE } from '../shared/clock.ts'
 import { isBed } from '../shared/clothes.ts'
-import { stuff } from '../shared/craft.ts'
+import { stuff, stuffIn } from '../shared/craft.ts'
 import type { BedAt } from '../shared/nights.ts'
 import { inCave, waterNear } from '../shared/land.ts'
 import { distanceTo, homeAt, homesOf, placesOf, roofed, type Built } from '../shared/made.ts'
@@ -18,7 +18,7 @@ import { rainAt, wind } from '../shared/seasons.ts'
 import { knownPlaces, knownWater } from '../shared/seen.ts'
 import { isSpeech } from '../shared/speech.ts'
 import { poseAt, SPEED, type State } from '../shared/state.ts'
-import { changeSays, compared, credited, DRANK, FACTS_AGAIN, FED, FIRE_NEAR, foundIn, goneSays, HELPS, isPlace, KEPT, keyOf, LEAST_WORTH, MADE, MOST_CREDIT, MOST_RUNS, MOST_TIES, NAMED, NEAR, nightSays, OFTEN, oneLine, RAINS, runFacts, seenNow, SELDOM, SHELTERS, tieId, trapCalled, TOLD_AGAIN, TOLD_PRESSED, unsureOf, unsureSays, WALKED, worthNow, type From, type Gave, type Move, type Run, type Tended, type Tie, type TiesFile } from '../shared/ties.ts'
+import { changeSays, compared, credited, DRANK, FACTS_AGAIN, FED, FIRE, FIRE_NEAR, foundIn, goneSays, HELPS, isPlace, KEPT, keyOf, LEAST_WORTH, MADE, MOST_CREDIT, MOST_RUNS, MOST_TIES, NAMED, NEAR, nightSays, OFTEN, oneLine, RAINS, runFacts, seenNow, SELDOM, SHELTERS, tieId, trapCalled, TOLD_AGAIN, TOLD_PRESSED, unsureOf, unsureSays, WALKED, worthNow, type From, type Gave, type Move, type Run, type Tended, type Tie, type TiesFile } from '../shared/ties.ts'
 import { isHis } from '../shared/visible.ts'
 import type { KeptHabits } from '../shared/habits.ts'
 import { grows } from '../shared/grow.ts'
@@ -26,14 +26,15 @@ import { isTrap as isTrapNow } from './belly.ts'
 import { called } from './begun.ts'
 import { load, saveLater, waits } from './keep.ts'
 import { setBack } from './pause.ts'
-import { BROKE_TWICE, learn, SOON, USUAL_ACTS, usesOf } from './usual.ts'
+import { brings, BROKE_TWICE, learn, onward, plainMove, SOON, USUAL_ACTS, usesOf } from './usual.ts'
 
 const BY = 8, GARDEN_NEAR = 8, GONE_NEAR = 5, HAND = 1.5 // metres: how near a place is where he does something, from where he is told how his garden stands, from where he sees that a thing is gone, and what his paws reach
 const SAME_VISIT = HOUR, NEXT = 6 * HOUR, BETWEEN = 2 * HOUR // when he comes back so soon it is the same visit. Between two mornings with the same line, and between two lines about any of his things
+const BRINGS = 3 * HOUR // so long after he took it, what he does with it belongs to the place that he took it from
 const OTHER = HOUR // so long after the last word of this program something that he did tells that another one ran
 type Pt = { x: number; z: number }
 /** Where he went, and what he does there. near: the tie that he came to. ids: the ties for which this visit has a run. seen: those that he did something with. bad: an act did not work. */
-type Visit = { at: number; way: number; near?: string; ids: Set<string>; seen: Set<string>; acts: Move[]; bad?: true }
+type Visit = { at: number; way: number; near?: string; ids: Set<string>; seen: Set<string>; acts: { of?: string; move: Move }[]; bad?: true } // of: the thing that the act belongs to
 
 const far = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.z - b.z)
 const base = (what: string) => what.replace(/^(cooked|dried) /, ''), sum = (all: number[]) => all.reduce((a, n) => a + n, 0)
@@ -48,6 +49,8 @@ export class Ties {
   #since: number
   #tended: (tie: Tie, how: Tended, at: number) => void = () => {}
   #visit: Visit | undefined
+  #out: string | undefined // what he gathers with the act that begins now comes out of this thing. '': out of the land
+  #took: { of: string; what: string; at: number } | undefined // the food that he took out of his trap or his garden, and has not brought anywhere yet
   #acted = -Infinity // when his paws last did something
   #looks: (() => void)[] = []
   #sees = new Set<string>() // what he sees in this thought. Of these nothing is unsure
@@ -73,7 +76,7 @@ export class Ties {
   /** One listener, the habits. World sets it again after each new start. seen comes at once, so that what he does next can follow it. */
   onTended(f: (tie: Tie, how: Tended, at: number) => void): void { this.#tended = f }
   /** The clock was wrong, and his world went back with it: see pause.ts. */
-  wentBack(now: number, by: number): void { this.#set(setBack(this.#f, now, by)); this.#visit = undefined; this.#acted = -Infinity; this.#looks = []; this.#says = undefined }
+  wentBack(now: number, by: number): void { this.#set(setBack(this.#f, now, by)); this.#visit = undefined; this.#took = undefined; this.#acted = -Infinity; this.#looks = []; this.#says = undefined }
 
   /**
    * Once after each start, and the time until which this program was there. When he did something after that and before this start, another program ran. Then nobody knows what he saw in that time: the ties stay, but not when he last looked.
@@ -180,7 +183,9 @@ export class Ties {
   /** He takes food into his paws or into his mouth, before it leaves its place. of: the thing that it lay in. caught: it came there by itself, so the thing gives it. Else he had put it there, and the thing only kept it. Without `at` it is from the land: the nearest place that he knows. */
   took(s: State, what: string, now: number, at?: { of: Built; caught?: true }): void {
     this.#on(s, now)
+    this.#out = at ? tieId(s, at.of.id) : ''
     if (!stuff(what)?.food) return
+    if (this.#took && base(this.#took.what) === base(what)) this.#took = undefined // now it can be the one from here
     this.#count(s)
     const k = base(what), was = this.#f.from?.[k], { all, ground, paws } = this.#has(s, k), keep = (f: From | undefined) => { const { [k]: _, ...rest } = this.#f.from ?? {}; this.#set({ from: { ...rest, ...(f && { [k]: f }) } }) }
     if (at && !at.caught) { // out of his own store
@@ -192,6 +197,7 @@ export class Ties {
     if (at) { this.#acted = now; if (!this.byId(id)) this.#credit(s, id, 0, now); this.#touch(s, id, now) }
     keep({ id: all && was?.id !== id ? '' : id, most: all, ground, open: true })
     if (id) this.#gives(id, stuff(what).food!, now)
+    if (at && id) this.#took = { of: id, what, at: now }
   }
   /** The place of the land where this food grows. '' when he has it from nowhere that has a name, or when it can be food that somebody laid there. */
   #land(s: State, what: string): string {
@@ -238,7 +244,10 @@ export class Ties {
     const water = waterNear(s.x, s.z, HAND), basin = water ? undefined : s.built.filter(b => b.what === 'stone basin' && !b.held && b.left <= 0 && distanceTo(b, s.x, s.z) < NEAR).sort((a, b) => far(a, s) - far(b, s))[0]
     const near = water && knownWater(s).filter(p => Math.min(...[p.at, p.stand].map(q => Math.hypot(q[0] - s.x, q[1] - s.z))) < BY)[0], id = basin?.id ?? near?.id
     if (!id) return
-    this.#acted = now; this.#credit(s, id, DRANK, now, 'water'); this.#touch(s, id, now); this.#gives(id, 1, now)
+    this.#acted = now; this.#credit(s, id, DRANK, now, 'water')
+    const v = this.#visit
+    if (v?.near && v.near !== id && !isPlace(v.near) && v.seen.has(v.near)) this.#seen(s, id, now); else this.#touch(s, id, now) // he came for the thing that he looked into, and a drink beside it is no other visit
+    this.#gives(id, 1, now)
     return this.byId(id)
   }
   /** A thing that he built is done. */
@@ -284,18 +293,43 @@ export class Ties {
       const t = this.byId(id), run = t?.runs.at(-1)
       if (!t || !run) continue
       const is = compared({ ...t, runs: [...t.runs.slice(0, -1), { ...run, took: Math.max(0, Math.round((now - v.at - (long / SPEED) * 1000) / MINUTE)) }] }, now)
-      this.#put(id === v.near && v.acts.length && !v.bad && !isPlace(id) ? learn(is, v.acts) : is)
+      const acts = v.acts.filter(o => o.of === id).map(o => o.move)
+      this.#put(acts.length && !v.bad && !isPlace(id) ? learn(is, acts) : is)
     }
   }
   /** One act that his mind chose, after it began. For the usual way, and with s for the habits. worked: false ends what can be learned from this visit. */
   did(move: Move, worked: boolean, now: number, s?: State): void {
+    move = plainMove(move)
+    if (worked && s) this.#brings(move, now, s)
+    if (s && move.name === 'eat') this.#ate(s)
     if (!USUAL_ACTS.has(move.name)) return
     if (worked && move.name !== 'look_at') this.#acted = now
     const v = this.#visit
+    const out = this.#out; this.#out = undefined
     if (!v || now - v.at > SOON) return
-    if (worked) v.acts.push(move); else v.bad = true
-    const on = worked && s ? usesOf(move) : undefined, near = v.near && s ? this.#at(s, v.near) : undefined, it = on && near ? calledSo(this.#f.all.filter(t => far(t, near) < NEAR * 2), plain(on), t => far(t, s!)) : undefined
-    if (it) this.#acts(it.id, 'used', now)
+    if (!worked) { v.bad = true; return }
+    const on = s ? usesOf(move) : undefined, near = v.near && s ? this.#at(s, v.near) : undefined, it = on && near ? calledSo(this.#f.all.filter(t => far(t, near) < NEAR * 2), plain(on), t => far(t, s!)) : undefined
+    const of = it?.id ?? (on && s && this.#other(s, plain(on), v.near) ? undefined : (move.name === 'gather' || move.name === 'eat') && out !== undefined ? out : move.name === 'eat' && !this.#gave(v, move) ? undefined : v.near)
+    v.acts.push({ move, ...(of && { of }) })
+    if (it) { if (s && it.id !== v.near && !isPlace(it.id)) this.#touch(s, it.id, now); this.#acts(it.id, 'used', now) } // he named it, so it is what he came for
+  }
+  /** Did he take this food out of the thing before, in the same visit? Else he eats something that he had with him, and the thing has no part in it. */
+  #gave(v: Visit, eats: Move): boolean { const k = (m: Move) => stuffIn(String(m.input.what ?? '')), what = k(eats); return v.acts.some(o => o.of === v.near && o.move.name === 'gather' && (!what || !k(o.move) || k(o.move) === what)) }
+  /** Do these words name something else than this thing, for which he has no tie: his basket, or another thing that he built? */
+  #other(s: State, on: string, near: string | undefined): boolean {
+    const b = calledSo(s.built.filter(b => far(b, s) < NEAR * 2).map(b => ({ id: tieId(s, b.id), name: called(b), x: b.x, z: b.z })), on, b => far(b, s))
+    return b ? b.id !== near : !!stuffIn(on) || (/\bfire\b/.test(on) && !s.fires.some(f => f.id === near))
+  }
+  /** What he took there is not in his paws any more: he ate it, or it went another way. What he brings later is another one. */
+  #ate(s: State) { if (this.#took && s.activity.kind !== 'gather' && !s.carry[this.#took.what]) this.#took = undefined }
+  /** He lays down, hangs up or cooks what he took out of his trap or his garden: that is where the way with it goes on. */
+  #brings(move: Move, now: number, s: State) {
+    const from = this.#took, is = from && brings(move, from.what), t = from && this.byId(from.of), on = plain(String(move.input.on ?? ''))
+    if (!from || !is) return
+    this.#took = undefined
+    if (!t || now - from.at > BRINGS) return
+    const near = this.#visit?.near, to = is.cooks ? FIRE : on && !/^(ground|grass|floor|earth)$/.test(on) ? calledSo(this.#f.all.filter(o => !isPlace(o.id) && far(o, s) < NEAR * 2), on, o => far(o, s))?.id : near && !isPlace(near) ? near : undefined
+    if (to && to !== t.id) this.#put(onward(t, { to, does: is.does }))
   }
   /** He looks at this thing or takes from it: he sees how it stands, now. */
   sees(s: State, now: number, thing: { id: string }): void { this.#on(s, now); this.#touch(s, tieId(s, thing.id), now) }
@@ -325,7 +359,7 @@ export class Ties {
 
   /** describe() shows him what stands beside him. What the world tells him from here counts as seen after told(), as it is now, by day and by night. Call it before says(). */
   looks(s: State, now: number): void {
-    this.#on(s, now); this.#count(s)
+    this.#on(s, now); this.#count(s); this.#ate(s)
     this.#looks = []; this.#sees = new Set(); this.#says = undefined
     if (s.activity.kind === 'sleep' || s.died) return
     const p = poseAt(s, now)
@@ -391,6 +425,13 @@ export class Ties {
     if (worked) return this.#put(rest)
     const { usual: _, last: __, ...none } = rest
     this.#put(broke + 1 >= BROKE_TWICE ? none : { ...rest, broke: broke + 1 })
+  }
+  /** The same for the place where he brings what he took there. */
+  wentOn(id: string, worked: boolean): void {
+    const t = this.byId(id)
+    if (!t?.then) return
+    const { then: { broke = 0, ...then }, next: _, ...rest } = t
+    this.#put(worked ? { ...t, then } : broke + 1 >= BROKE_TWICE ? rest : { ...t, then: { ...then, broke: broke + 1 } })
   }
 }
 const plainName = (name: string) => name.replace(/^(the|my|an?) /i, '')

@@ -103,11 +103,11 @@ test('a fire that burns never goes away, however many he makes. The oldest cold 
 
 test('food that rots far away says nothing. Near him it says where it lies', async t => {
   const heard = async (dx: number) => {
-    const o = life(t), trap = thing(o.w, 'fish trap', { x: o.s().x + dx, z: o.s().z, turn: 0 })
+    const o = life(t), trap = thing(o.w, 'box', { x: o.s().x + dx, z: o.s().z, turn: 0 })
     o.s().heaps = [{ id: 'h', x: trap.x, z: trap.z, in: trap.id, has: { fish: { n: 1, old: 0.99, wet: 0 } } }]
     well(o.w); await o.c.run(o.c.now() + 3 * HOUR); o.w.stop(); return o.s().news.filter(n => /smells bad/.test(n))
   }
-  assert.deepEqual(await heard(50), []); assert.deepEqual(await heard(1), ['The fish in the fish trap smells bad. You cannot eat that any more.'])
+  assert.deepEqual(await heard(50), []); assert.deepEqual(await heard(1), ['The fish in the box smells bad. You cannot eat that any more.'])
 })
 
 test('what lies loose in the open goes back into the ground, and what is under a roof stays', async t => {

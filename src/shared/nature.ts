@@ -130,11 +130,13 @@ const mostOf = (s: Source) => {
 /** It hangs on a tree, and with the tree it is gone. */
 export const HANGS = new Set<Material>(['fruit', 'nuts', 'vine', 'resin'])
 /** How much lies or grows at a place now, in whole pieces. 0 when it is empty or out of season. It grows back slowly. */
-export function amountAt(id: string | Source, taken: Taken, now: number, life: Since): number {
+export const amountAt = (id: string | Source, taken: Taken, now: number, life: Since): number => Math.floor(grownAt(id, taken, now, life) + 1e-6)
+/** The same with the piece that is still growing. */
+function grownAt(id: string | Source, taken: Taken, now: number, life: Since): number {
   const s = typeof id === 'string' ? sourceOf(id) : id
   if (!s || (HANGS.has(s.what) && bareFoot(...s.at))) return 0
   const k = KINDS[s.what], most = mostOf(s), t = taken[s.id]
-  return Math.floor(Math.min(most * inSeason(s.what, now, life), t ? t.left + (most * Math.max(0, now - t.at)) / (k.back * DAY) : most) + 1e-6)
+  return Math.min(most * inSeason(s.what, now, life), t ? t.left + (most * Math.max(0, now - t.at)) / (k.back * DAY) : most)
 }
 /** The last fruit that fell from the tree at each place: when and where. */
 export const fell = (taken: Taken, now: number): { at: number; x: number; z: number }[] => Object.entries(taken).flatMap(([id, t]) => {
@@ -144,13 +146,13 @@ export const fell = (taken: Taken, now: number): { at: number; x: number; z: num
   const n = Math.min(KINDS.fruit.most, Math.floor(t.left + (now - t.at) / each))
   return n > t.left ? [{ at: t.at + (n - t.left) * each, x: s.at[0], z: s.at[1] }] : []
 })
-/** He takes up to so many pieces. Places that are full again are forgotten. */
+/** He takes up to so many pieces. What has begun to grow stays and goes on. Places that are full again are forgotten. */
 export function take(id: string, many: number, taken: Taken, now: number, life: Since): { got: number; taken: Taken } {
   const s = sourceOf(id), there = amountAt(id, taken, now, life), got = Math.max(0, Math.min(there, Math.floor(many)))
   if (!got || !s) return { got: 0, taken }
   // After so many days even the richest place is full again.
   const full = ([, t]: [string, Taken[string]]) => now - t.at >= KINDS[t.what ?? 'stick'].back * DAY
-  return { got, taken: { ...Object.fromEntries(Object.entries(taken).filter(e => !full(e))), [id]: { at: now, left: there - got, what: s.what } } }
+  return { got, taken: { ...Object.fromEntries(Object.entries(taken).filter(e => !full(e))), [id]: { at: now, left: Math.max(0, grownAt(id, taken, now, life) - got), what: s.what } } }
 }
 const ONES: Partial<Record<Material, string>> = { fern: 'fern', reed: 'reed', vine: 'vine', roots: 'root', nuts: 'nut', mushrooms: 'mushroom' }
 /** "3 sticks", "some clay". */

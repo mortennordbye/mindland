@@ -54,16 +54,16 @@ export function rate(f: SproutFile, id: string): number {
  * When a take counts from, so that amountAt() of nature.ts gives the place back at this rate. Slower: nothing grows for a while, and then it grows as always.
  * Faster: it is as if it had grown for some time already, but always less than one piece, or something would stand there again at the moment when he took it.
  * grew: the time in which it grew before this take. It moves by a part of that at most, or who takes each piece as soon as it is there would get far less, or far more, than the rate says.
- * still: what he got before and what gave no piece yet.
+ * still: what he got before and what gave no piece yet. A piece that has begun to grow stands in t.left as a part of one, and it is no whole one.
  */
 export function since(t: Taken[string], what: Material, rate: number, now: number, grew = Infinity, still = 0): number {
   const { most, back } = KINDS[what], each = (back * DAY) / most
-  return Math.round(now + Math.max(-0.8 * each, Math.min(Math.max(0, most - t.left) * each, grew) * (1 - rate) - still))
+  return Math.round(now + Math.max(-Math.max(0, 0.8 - (t.left % 1)) * each, Math.min(Math.max(0, most - t.left) * each, grew) * (1 - rate) - still))
 }
 /** He took from this place now, and t is what stands there after it. before: the same before it. Counts the take and says when it counts from. */
 export function answer(f: SproutFile, id: string, t: Taken[string], what: Material, before: Taken[string] | undefined, now: number): { f: SproutFile; at: number } {
-  const had = f.took[id], next = takes(f, id, !t.left, now), o = next.took[id]!, last = t.left ? had?.at : o.from, each = (KINDS[what].back * DAY) / KINDS[what].most
-  const still = t.left && had && before && now - before.at < each ? Math.max(0, had.at - before.at) : 0
+  const had = f.took[id], next = takes(f, id, t.left < 1, now), o = next.took[id]!, last = t.left >= 1 ? had?.at : o.from, each = (KINDS[what].back * DAY) / KINDS[what].most
+  const still = t.left >= 1 && had && before && now - before.at < each ? Math.max(0, had.at - before.at) : 0
   return { f: next, at: since(t, what, rate(next, id), now, last === undefined ? Infinity : now - last, still) }
 }
 
