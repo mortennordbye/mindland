@@ -264,8 +264,8 @@ export class Scene {
   #follow(camera: THREE.Camera) {
     this.#dome.position.copy(camera.position)
     ;(this.scene.fog as THREE.FogExp2).density = this.#haze / (1 + Math.max(0, camera.position.y - Math.max(0, ground(camera.position.x, camera.position.z)) - 6) / 16) // the haze lies low, so from above it is thin
-    const him = this.raccoon.root.position, c = camera.position, look = camera.getWorldDirection(D).setY(0).normalize().multiplyScalar(7).add(c).lerp(him, 1 - THREE.MathUtils.smoothstep(Math.hypot(him.x - c.x, him.z - c.z), 14, 30)) // round him, and slowly round the camera when it goes away from him
-    if (Math.hypot(look.x - this.#center.x, look.z - this.#center.z) < 1 && this.#center.y !== Infinity) return
+    const him = this.raccoon.root.position, c = camera.position, look = camera.getWorldDirection(D).setY(0).normalize().multiplyScalar(7).add(c).lerp(him, 1 - THREE.MathUtils.smoothstep(Math.hypot(him.x - c.x, him.z - c.z), 12, 45)) // round him, and slowly round the camera when it goes away from him
+    if (Math.hypot(look.x - this.#center.x, look.z - this.#center.z) < 0.5 && this.#center.y !== Infinity) return
     this.#center.set(look.x, Math.max(0, ground(look.x, look.z)), look.z)
     const S = this.#sun.shadow, { left, right, top, bottom } = S.camera, to = V.copy(this.#toSun)
     TURN.lookAt(to, ZERO, S.camera.up).invert(); to.copy(this.#center).applyMatrix4(TURN)

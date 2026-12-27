@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { height } from '../shared/land.ts'
 import type { State, View } from '../shared/state.ts'
 import { WATER } from '../shared/terrain.ts'
-import { loaded, NO_MIRROR, whole, type Quality } from './air.ts'
+import { air, loaded, NO_MIRROR, whole, type Quality } from './air.ts'
 import { Garden } from './garden.ts'
 import { learn } from '../shared/kinds.ts'
 import { file } from './loading.ts'
@@ -31,7 +31,7 @@ async function open(v: View, now: number, phone: boolean, w: number, h: number) 
   land.ground.take(v.ground); land.next = v.next
   let state: State = { ...v.state, activity: { kind: 'idle' }, holding: null, carry: {} } as State
   const g = garden, roots: Record<Exclude<Kinds, 'all' | 'his'>, THREE.Object3D[]> = { trees: [g.trees.root], bushes: [g.bushes.root, g.shrubs.root], plants: [g.cover.root], rocks: [g.rocks.root], lies: [g.sources.root, g.old.root, g.deposits.root], ground: [g.land.root] }
-  const update = (all = false) => { pieces.him = [state.x, state.z]; land.update(state, now, all ? 100 : 0, camera, all); raccoon.root.visible = false }
+  const update = (all = false) => { pieces.him = [state.x, state.z]; land.update(state, now, all ? 100 : 0, camera, all); raccoon.root.visible = false; air.him.value.set(1e6, 0, 0) } // the twigs that he pushes aside are no fault
   /** What is in the scene of this kind. The lights stay. */
   const of = (kind: Kinds): THREE.Object3D[] => {
     if (kind !== 'his') return kind === 'all' ? [] : roots[kind]
@@ -58,9 +58,11 @@ async function open(v: View, now: number, phone: boolean, w: number, h: number) 
   }
   /**
    * Each step is drawn two times with the same camera: first with what was chosen for the step before, then with what is chosen now. Where the two are not the same, something changed that has nothing to do with the way of the camera.
+   * show: the two pictures of the largest change of this kind, and under them the dots that changed.
    */
-  const walk = async (way: Way, kinds: Kinds[]) => {
+  const walk = async (way: Way, kinds: Kinds[], show?: Kinds): Promise<{ counts: Record<Kinds, Count>; worst?: string }> => {
     const size = w * h, one = () => new Uint8Array(size * 4), was = kinds.map(one), is = one(), base = new Uint8Array(size), out = Object.fromEntries(kinds.map(k => [k, { most: 0, sum: 0, jumps: 0, at: 0 }])) as Record<Kinds, Count>
+    let worst: Uint8Array[] | undefined
     spot(way, 0); await pieces.ready(camera.position.x, camera.position.z, q.reach); await still(8)
     for (let i = 1; i <= way.steps; i++) {
       spot(way, i); renderer.shadowMap.needsUpdate = false
@@ -69,11 +71,17 @@ async function open(v: View, now: number, phone: boolean, w: number, h: number) 
       kinds.forEach((k, n) => {
         dots(k, is); const a = was[n]!; let many = 0
         for (let p = 0, o = 0; p < size; p++, o += 4) if (Math.abs(a[o]! - is[o]!) > EDGE || Math.abs(a[o + 1]! - is[o + 1]!) > EDGE || Math.abs(a[o + 2]! - is[o + 2]!) > EDGE) { if (k === 'ground') base[p] = 1; if (k === 'ground' || k === 'all' || !base[p]) many++ }
-        const c = out[k], part = (many / size) * 1000; c.sum += part; if (part > 1) c.jumps++; if (part > c.most) { c.most = part; c.at = i }
+        const c = out[k], part = (many / size) * 1000; c.sum += part; if (part > 1) c.jumps++; if (part > c.most) { c.most = part; c.at = i; if (k === show) worst = [a.slice(), is.slice()] }
       })
       if (i % 4 === 0) await new Promise(requestAnimationFrame) // the workers can give their pieces of land
     }
-    return out
+    return { counts: out, ...(worst && { worst: sheet(worst) }) }
+  }
+  const sheet = ([a, b]: Uint8Array[]) => {
+    const c = document.createElement('canvas'), p = c.getContext('2d')!; c.width = 2 * w; c.height = 2 * h
+    const put = (x: number, y: number, dot: (o: number, q: number) => number) => { const d = p.createImageData(w, h); for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) for (let q = 0; q < 4; q++) d.data[(j * w + i) * 4 + q] = q === 3 ? 255 : dot(((h - 1 - j) * w + i) * 4, q); p.putImageData(d, x, y) }
+    put(0, 0, (o, q) => a![o + q]!); put(w, 0, (o, q) => b![o + q]!); put(0, h, (o, q) => 4 * Math.abs(a![o + q]! - b![o + q]!))
+    return c.toDataURL('image/jpeg', 0.92)
   }
   /** Draw calls and triangles on the same way, as the page draws it. */
   const count = async (way: Way): Promise<Numbers> => {
@@ -98,10 +106,8 @@ async function open(v: View, now: number, phone: boolean, w: number, h: number) 
     renderer.setPixelRatio(sharp)
     return c.toDataURL('image/jpeg', 0.92)
   }
-  /** One picture from this place, for a look at a step. n: how many steps of the way were made before it. */
-  const shot = async (way: Way, i: number, move = 0) => { spot(way, i - move); await pieces.ready(camera.position.x, camera.position.z, q.reach); await still(8); for (let k = i - move + 1; k <= i; k++) { spot(way, k); update(); renderer.render(land.scene, camera) } return canvas.toDataURL('image/jpeg', 0.92) }
   const stands = async (x: number, z: number, r: number) => { await pieces.ready(x, z, r); return [...pieces.near(x, z, r)].flatMap(l => l.piece.trees).filter(t => Math.hypot(t.x - x, t.z - z) < r).map(t => ({ model: t.model, x: t.x, z: t.z, size: t.size })) }
-  return { walk, count, tree, shot, stands, land, garden, renderer, camera, place, update }
+  return { walk, count, tree, stands }
 }
 export type Pop = Awaited<ReturnType<typeof open>>
 Object.assign(window, { openPop: open })

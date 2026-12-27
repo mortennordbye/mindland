@@ -1,7 +1,7 @@
 /**
  * What comes, goes or gets another form in the picture while the camera moves: node tools/pop-look.ts [life=<folder>] [view=<file>] [phone=on] [only=wood,meadow,flight] [out=<file.json>]
  * node tools/pop-look.ts strip=<file.jpg> [at=x,z,height] [far=24,...]   One tree from these distances, side by side.
- * node tools/pop-look.ts shot=<folder> only=wood step=120   The picture of one step, for a look at what jumped there.
+ * node tools/pop-look.ts worst=<folder> kind=plants   For each way also the picture of the step where this kind changed most, before and after, and the dots that changed.
  * Each step is drawn two times from the same place, first as it was chosen for the step before and then as it is chosen now. A dot that is not the same changed without a reason. The numbers are thousandths of the picture.
  * life: a folder with a life. It is copied, and only read. Without one a life is made up. Build first, for the models. It opens a hidden Chrome on port 8988.
  */
@@ -80,10 +80,10 @@ async function run() {
       save(said.strip, await p.evaluate(([x, z, tall, side, far]) => (window as unknown as Win).pop.tree(x, z, tall, side, far), [tx, tz, tall, side ?? 0, said.far!.split(',').map(Number)] as const)); return fine()
     }
     if (said.trees) { const [tx, tz, r] = said.trees.split(',').map(Number) as [number, number, number]; return console.log(JSON.stringify(await p.evaluate(([x, z, r]) => (window as unknown as Win).pop.stands(x, z, r), [tx, tz, r] as const))) }
-    if (said.shot) { mkdirSync(said.shot, { recursive: true }); for (const w of chosen) for (const i of said.step!.split(',').map(Number)) for (const k of [i - 1, i]) save(join(said.shot, `${w.name}-${k}.jpg`), await p.evaluate(([w, k]) => (window as unknown as Win).pop.shot(w, k, 6), [w, k] as const)); return fine() }
     const all: Record<string, unknown> = {}
     for (const w of chosen) {
-      const n = await p.evaluate(w => (window as unknown as Win).pop.count(w), w), c: Record<Kinds, Count> = await p.evaluate(([w, k]) => (window as unknown as Win).pop.walk(w, k), [w, KINDS] as const); fine()
+      const n = await p.evaluate(w => (window as unknown as Win).pop.count(w), w), { counts: c, worst }: { counts: Record<Kinds, Count>; worst?: string } = await p.evaluate(([w, k, show]) => (window as unknown as Win).pop.walk(w, k, show), [w, KINDS, said.worst ? (said.kind ?? 'all') as Kinds : undefined] as const); fine()
+      if (worst) { mkdirSync(said.worst!, { recursive: true }); save(join(said.worst!, `${w.name}-${said.kind ?? 'all'}.jpg`), worst) }
       all[w.name] = { ...n, ...c }
       console.log(`${w.name}: ${w.steps} steps of ${w.step * 100} cm, ${n.calls} calls (most ${n.most}), ${(n.triangles / 1e6).toFixed(2)} M triangles\n  ${'kind'.padEnd(8)}${['largest', 'at step', 'over 1', 'all steps'].map(t => t.padStart(11)).join('')}`)
       for (const k of KINDS) console.log(`  ${k.padEnd(8)}${[c[k].most.toFixed(2), c[k].at, c[k].jumps, c[k].sum.toFixed(1)].map(t => String(t).padStart(11)).join('')}`)
