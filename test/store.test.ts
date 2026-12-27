@@ -13,7 +13,7 @@ import { stuff, type FormName, type Have } from '../src/shared/craft.ts'
 import { homesOf, vesselOf, type Batch, type Built, type Goods, type Heap } from '../src/shared/made.ts'
 import { belongings } from '../src/shared/belongings.ts'
 import { live, type State } from '../src/shared/state.ts'
-import { ages, dampOf, dried, dryness, hangs, inOn, inside, joined, placeAt, reaches, roomIn } from '../src/shared/store.ts'
+import { ages, dampOf, dried, dryness, fallsThrough, hangs, inOn, inside, joined, placeAt, reaches, roomIn } from '../src/shared/store.ts'
 
 const START = Date.UTC(2026, 5, 10, 8)
 function world(t: TestContext): World {
@@ -52,6 +52,13 @@ test('what he invented keeps things as far as its parts say so', () => {
   assert(roomIn(net) > 0 && inOn(net, 'net') === 'in the net' && at(net).closed > 0)
   assert(roomIn(tray) > 0 && inOn(tray, 'tray') === 'on the tray' && at(tray).high > 0)
   assert.equal(roomIn(kite), 0); assert.equal(roomIn({ ...net, left: 0.5 }), 0, 'what is not done keeps nothing')
+  // With "sense" a low row of sticks that is bound at both ends carries something too. Two sticks, a loose row and one with poles do not.
+  const row = (how: 'tie' | 'weave' | 'hang', parts: Record<string, number>, fit?: number) => { const b = built('own', open, own(how, parts)); return fit === undefined ? b : { ...b, mix: { body: { ...b.mix.body!, fit } } } }
+  assert.equal(roomIn(row('tie', { stick: 5, vine: 2 }, 1)), 0); setGrow(['drive', 'needs', 'pace', 'sense'])
+  try {
+    for (const b of [row('tie', { stick: 5, vine: 2 }, 1), row('tie', { stick: 4, vine: 1, grass: 1 }, 0.8), row('weave', { stick: 6, vine: 3 }, 0.5)]) { assert(roomIn(b) >= 1); assert.equal(inOn(b, 'tray'), 'on the tray'); assert(fallsThrough(b, 'nuts') && !fallsThrough(b, 'roots') && !fallsThrough(b, 'fish')); assert.equal(at(b).high, 0) }
+    for (const b of [row('tie', { stick: 2, grass: 2 }, 1), row('weave', { stick: 1, vine: 2 }, 0.5), row('tie', { stick: 5, vine: 2 }, 0.2), row('tie', { stick: 5, vine: 1 }, 1), row('hang', { stick: 5, vine: 2 }, 1), row('tie', { stick: 4, pole: 1, vine: 3 }, 1)]) assert.equal(roomIn(b), 0)
+  } finally { setGrow([]) }
 })
 
 test('food dries by itself in about a day of sun and wind, and not in rain or at night without a fire', () => {

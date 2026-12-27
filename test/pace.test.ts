@@ -239,6 +239,21 @@ test('pace: what lies some steps away he goes to and takes in one act', async t 
   // A voice on the way ends it after the walk, and what he cannot know stays unknown.
   const voice = await life({ then: w => { w.hear('Stop! Do not touch them.', 'Ann') } }); assert.equal(voice.says, 'You walked to the sticks.'); assert.equal(voice.w.state.carry.stick, undefined)
   const trap = await life({ has: 'fish', input: { what: 'fish' }, set: (w, x, z) => { w.state.built = [{ id: 'b1', what: 'fish trap', name: 'fish trap', x: x + 5, z, turn: 0, work: 1, left: 0, mix: { reed: 6 }, craft: 0.5, wear: 0 } as never]; w.state.heaps[0]!.in = 'b1' } }); assert.match(trap.says, /^There (is|are) no fish within reach\./); assert(trap.went < 0.5)
+  // With "sense" he also goes to the place of his that he lays something on.
+  const SENSE: Grow[] = [...ON, 'sense'], built = (what: string, x: number, z: number, more = {}) => ({ id: 'b1', what, name: what, x, z, turn: 0, work: 1, left: 0, mix: {}, craft: 0.5, wear: 0, at: 0, ...more }) as never
+  const lays = (on: string, what = '4 bunches of herbs', more: Partial<Set> = {}, kind = 'drying rack', away = 6, has: Record<string, number> = { herbs: 4 }) => life({ grow: SENSE, name: 'put_down', input: { what, on }, ...more, set: (w, x, z) => {
+    Object.assign(w.state, { heaps: [], built: kind === 'fire' ? [] : [built(kind, x + away, z)], fires: kind === 'fire' ? [{ id: 'f1', x: x + away, z, until: clock.now() + 5 * HOUR, at: clock.now() }] : [], carry: Object.fromEntries(Object.entries(has).map(([k, n]) => [k, { n, old: 0, wet: 0 }])) }); more.set?.(w, x, z)
+  } })
+  for (const on of ['drying rack', 'the rack', 'on my drying rack']) { const r = await lays(on); assert.match(r.says, /^You walked to the drying rack\. 4 bunches of herbs hang on the drying rack now\./, `${on}: ${r.says}`); assert.equal(r.w.state.carry.herbs, undefined); assert(r.went > 3) }
+  const fed = await lays('on the fire', '2 sticks', {}, 'fire', 6, { stick: 2 }); assert.match(fed.says, /^You walked to the fire\. 2 sticks went into the fire\./)
+  const full = await lays('basket', '4 bunches of herbs', { set: (w, x, z) => { w.state.built = []; w.state.heaps = [{ id: 'h2', x: x + 6, z, into: 'basket', has: { basket: { n: 1, old: 0, wet: 0 } } } as never] } }); assert.match(full.says, /^You walked to the basket\. 4 bunches of herbs are in the basket now/)
+  const home = await lays('in the shelter', '4 bunches of herbs', { set: (w, x, z) => { w.state.built = ['frame', 'cover'].map((what, i) => built(what, x + 6, z, { id: `b${i + 1}`, site: 's1', mix: {} })) } }); assert.match(home.says, /^You walked to the shelter\. 4 bunches of herbs lie on the /)
+  const spoon = await lays('table', 'tin spoon', { set: (w, x, z) => { w.state.items = [{ id: 'spoon', name: 'tin spoon', text: '', x, z } as never]; w.state.holding = 'spoon' } }, 'table', 6, {}); assert.equal(spoon.says, 'You walked to the table. You put down the tin spoon.'); assert.equal(spoon.w.state.items[0]!.on, 'b1')
+  // A voice on the way: he still has them, and he hears so. Far away, over the water, at his trap and without "sense" nothing is new.
+  const called = await lays('drying rack', '4 bunches of herbs', { then: w => { w.hear('Stop! Wait for me.', 'Ann') } }); assert.equal(called.says, 'You walked to the drying rack. You still hold 4 bunches of herbs.'); assert.equal(called.w.state.carry.herbs!.n, 4)
+  const across = (w: World) => { Object.assign(w.state, { x: banks[0]![0], z: banks[0]![1], built: [built('drying rack', banks[0]![0] + 9, banks[0]![1])] }) }
+  for (const r of [await lays('drying rack', '4 bunches of herbs', {}, 'drying rack', 20), await lays('drying rack', '4 bunches of herbs', { grow: ON }), await lays('fish trap', '4 bunches of herbs', {}, 'fish trap'), await lays('drying rack', '4 bunches of herbs', { set: across })]) { assert.match(r.says, /^The (drying rack|fish trap) is too far away to reach\.$/); assert.equal(r.w.state.carry.herbs!.n, 4); assert.equal(r.w.state.events.some(e => /^Walked/.test(e.text)), false) }
+  assert.match((await lays('drying rack', '3 roots')).says, /^You have no roots in your paws\./)
 })
 
 test('pace: what he can do says that he walks to what is near, for just the acts for which he does', t => {
@@ -246,4 +261,5 @@ test('pace: what he can do says that he walks to what is near, for just the acts
   const says = (grow: Grow[]) => { setGrow(grow); return toolsFor(w).filter(o => /you walk there first, in the same act/.test(o.description!)) }
   assert.deepEqual(says(['drive', 'needs']), []); const all = says(['drive', 'needs', 'pace'])
   assert.deepEqual(all.map(o => o.name).sort(), ['drink', 'eat', 'gather', 'look_at', 'pick_up', 'wash']); assert(all.every(o => !/within reach/.test(o.description!)))
+  const put = says(['drive', 'needs', 'pace', 'sense']).find(o => o.name === 'put_down')!; assert.match(put.description!, / When the place is some steps away, you walk there first, in the same act\.$/); assert.doesNotMatch(JSON.stringify(put), /within reach/)
 })

@@ -77,7 +77,7 @@ import { HabitKeeper, onward } from './habits.ts'
 import { Wild } from './wild.ts'
 import { mustBeReady, noLand, VERSION } from './upgrade.ts'
 import { hangsOn } from '../shared/store.ts'
-import { HUNG } from './trying.ts'
+import { AT_HOME, HUNG, LAID_ON_FIRE } from './trying.ts'
 import { deadWords, NONE } from './firewood.ts'
 import { distanceTo, exposure, homeAt, homesOf, placesOf, roofed, walkable, type Built } from '../shared/made.ts'
 import { isOne, plainOf, STUFF, stuff, stuffIn } from '../shared/craft.ts'
@@ -942,6 +942,7 @@ export class World extends EventEmitter {
   /** What he wants to take, eat, drink or see closely lies near, but not within reach: he goes just to that one. undefined: it is far, water or something else is in between, or he cannot know of it. */
   goNear(act: string, name: string): string | undefined {
     if (act === 'go_on') return this.#toWork(name)
+    if (act === 'put_down') return this.#toPlace(name)
     const s = this.state, wet = act === 'drink' || act === 'wash', t = wet ? 'water' : bare(this.#meant(name.trim().replace(/^the /i, '').toLowerCase())), far = (p: Pt) => Math.hypot(p[0] - s.x, p[1] - s.z)
     const item = act === 'pick_up' || act === 'look_at' ? s.items.find(i => i.name === t && i.id !== s.holding) : undefined, what = item || wet ? undefined : stuffIn(t)
     const inTrap = (h: State['heaps'][number]) => !!this.grown.feels && s.built.some(b => b.id === h.in && b.what === 'fish trap') // a fish that swam into his trap he cannot know of
@@ -953,11 +954,28 @@ export class World extends EventEmitter {
     const wood = !wet && (act === 'gather' || act === 'pick_up') ? deadWords(name) : undefined
     if (wood === 'dead' || (wood && d >= NEAR_BY)) return this.#toDead(NEAR_BY)
     if (!at || d >= NEAR_BY || d < 0.2) return
-    const land = walkable(s.built), k = Math.min(0.5, d) / d, step: Pt = [at[0] + (s.x - at[0]) * k, at[1] + (s.z - at[1]) * k], to = wet || land.blocked(...step) ? at : step
+    const land = walkable(s.built), step = this.#inFront(at), to = wet || land.blocked(...step) ? at : step
+    return this.#fewSteps(at, to, at, wet ? 'the water' : `the ${item?.name ?? plainOf(what!)}`)
+  }
+  /** Half a metre in front of it, as he comes. */
+  #inFront(at: Pt): Pt { const s = this.state, d = Math.hypot(at[0] - s.x, at[1] - s.z), k = Math.min(0.5, d) / (d || 1); return [at[0] + (s.x - at[0]) * k, at[1] + (s.z - at[1]) * k] }
+  /** He goes there when no water is in between, the way round is short, and it ends within reach of this spot. */
+  #fewSteps(at: Pt, to: Pt, reach: Pt, name: string): string | undefined {
+    const s = this.state, land = walkable(s.built), d = Math.hypot(at[0] - s.x, at[1] - s.z)
     for (let m = 0.5; m < d - 1.5; m += 0.5) { const p: Pt = [s.x + ((at[0] - s.x) * m) / d, s.z + ((at[1] - s.z) * m) / d]; if (land.blocked(...p) && waterNear(...p, 0.3)) return } // the other bank
     const way = findPath([s.x, s.z], to, land), end = way.at(-1)!
-    if (pathLength(way) > 1.6 * NEAR_BY || Math.hypot(end[0] - at[0], end[1] - at[1]) > REACH) return
-    return this.#walk(to, wet ? 'the water' : `the ${item?.name ?? plainOf(what!)}`, at)
+    if (pathLength(way) > 1.6 * NEAR_BY || Math.hypot(end[0] - reach[0], end[1] - reach[1]) > REACH) return
+    return this.#walk(to, name, at)
+  }
+  /** With "sense": the place of his that he names to lay something on or in stands some steps away. undefined: it is far, it is no place of his, or it is his trap. */
+  #toPlace(on: string): string | undefined {
+    if (!grows('sense') || !on.trim()) return
+    const s = this.state, words = on.trim().toLowerCase().replace(/^(((right|straight|down|close) )?(on|onto|in|into|inside|at|to|by|beside|near|next to|close to|in front of|over|above|under|below) )?((the|my|your) )*/, '')
+    const fire = LAID_ON_FIRE.test(on.trim().toLowerCase()), p = AT_HOME.test(on.trim().toLowerCase()) ? this.place('home') : this.place(fire ? 'fire' : words) ?? this.place(bare(this.#meant(words)))
+    if (!p || p.id || (fire && !s.fires.some(f => f.until > this.now() && f.x === p.at[0] && f.z === p.at[1])) || s.built.some(b => b.what === 'fish trap' && b.x === p.at[0] && b.z === p.at[1])) return
+    const far = (o: Pt) => Math.hypot(o[0] - s.x, o[1] - s.z), to = p.stand[0] === p.at[0] && p.stand[1] === p.at[1] ? this.#inFront(p.at) : p.stand
+    if (far(p.at) >= NEAR_BY || far(to) < 0.2) return
+    return this.#fewSteps(p.at, to, to, this.#his(p.name) || /^\p{Lu}/u.test(p.name) ? p.name : `the ${p.name}`)
   }
   /** With "sense": the work that he names and wants to go on with stands some way off, and he goes there first. undefined: he is there, it is far, or there is no such work. */
   #toWork(name: string): string | undefined {
