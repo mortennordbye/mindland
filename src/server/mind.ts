@@ -98,7 +98,7 @@ const FULL = 'You cannot carry more.'
 const BLIND = { after: 3, over: 3 * 60_000, again: 5 * 60_000 }
 const MIST = 'Your eyes are tired, and nothing that you see has clear edges.', CLEAR = 'Your eyes see clear edges again.'
 // Only with "turns": what he knows of food, which can wait until he is hungry; a wish that comes to him; and a find or an animal that he has just met.
-const FOOD_LORE = /^(?:You know a way with what you have here: food that stays good \([^()]*\)\.|Of all that you have eaten\b)/, WISH_COMES = /^(?:A wish of yours comes to your mind: |This is a moment that you meant for a wish of yours: |You meant this for each |It is \w+\. You meant this )/
+const FOOD_LORE = /^(?:You know a way with what you have here: food that stays good \([^()]*\)\.|Of all that you have eaten\b|You have eaten [^.]* before, and you were well after it\.$)/, WISH_COMES = /^(?:A wish of yours comes to your mind: |This is a moment that you meant for a wish of yours: |You meant this for each |It is \w+\. You meant this )/
 const MEETS = /^(?:Animals near you: |Something new lies |A rainbow )|^The (?:\w+ )?(?:hedgehog|fox|hare|squirrel|deer|owl|duck|cat|dog|hen|pig|cow|horse)\b/
 const NOTHING_CAME = /^(Tried (something|to )|Caught no fish)/
 
