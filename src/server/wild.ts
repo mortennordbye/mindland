@@ -325,7 +325,7 @@ export class Wild {
 
   /** What he says near it. A soft voice is good, a loud one is not. */
   said(text: string): string | undefined {
-    const heard = this.#pets(p => p.said(text))
+    const heard = this.#pets(p => p.said(text)) ?? this.#hears(text)
     this.#birds()
     this.beasts.said(text)
     const now = this.#w.now(), g = hogAt(this.#d.hog, now)
@@ -333,6 +333,14 @@ export class Wild {
     if (text.includes('!') || (text.length > 6 && text === text.toUpperCase())) { this.#trust(-3); if (this.#d.hog.trust < 50) this.#stand('ball', 20_000) }
     else if (now - this.#soft > HOUR / 2) { this.#soft = now; this.#trust(2) }
     return heard
+  }
+
+  /** With "pets": one of the old animals, when he names it and it is near. It hears him, and he sees that. */
+  #hears(text: string): string | undefined {
+    if (!grows('pets') || (text.includes('!') && /[A-ZÅÆØ]{4}/.test(text))) return
+    const own = this.#d.hog.name, words = [...(own && text.toLowerCase().includes(own.toLowerCase()) ? [own] : []), ...(text.toLowerCase().match(/\p{L}+/gu) ?? [])].filter(o => o !== 'fish' && o !== 'birds')
+    for (const o of words) { const it = this.#find(o); if (it && Math.hypot(it.at[0] - this.#s.x, it.at[1] - this.#s.z) < 6) return `${big(it.name)} turns ${/duck|magpie|bird|tit|robin|sparrow|crow|jay|owl/.test(it.name) ? `${it.name.includes('duck') ? 'her' : 'its'} head` : 'its ears'} to you.` }
+    return undefined
   }
 
   // ---- what he can do with animals and things

@@ -199,3 +199,20 @@ test('ride: a rope and a way for his horse, in his words', async t => {
     [{ ...up, first: [...up.first, ['get down', ['horse']]] }, [['climb off', ['horse']]], { says: /You stand on the ground/ }],
   ])
 })
+
+// ---- the animals
+
+test('animals: to feed one and to speak to it, in his words', async t => {
+  const h = bench(t, ''), food = { paws: { fish: 2, nuts: 2 } }, dog = { ...food, more: (h: Life) => { beast(h, 'dog', { food: 40, trust: 20 }) } }, none = { ...food, more: (h: Life) => { h.w.grown.part<Pets>('pets')!.file.all = [] } }
+  await h.all([
+    [dog, [{ do: 'offer_food', animal: 'dog' }, ['give', ['fish'], 'dog'], ['feed', ['dog']], ['throw', ['fish'], 'dog'], ['lean', ['fish'], 'dog'], { do: 'put_down', what: '1 fish', on: 'near the dog' }], { paws: { fish: 1, nuts: 2 }, says: /The dog looks at it/ }],
+    [dog, [['put', ['fish'], undefined, 'food for the dog'], ['use', ['fish'], undefined, 'feed the dog'], ['press', ['1 fish'], undefined, 'hold it out to the dog on my open paw'], ['throw', ['1 fish'], undefined, 'for the dog']], { paws: { fish: 1, 'dried fish': 0 }, says: /The dog looks at it/, most: 20 }],
+    [none, [['put', ['1 nuts'], undefined, 'food for the fox'], { do: 'put_down', what: '1 nuts', on: 'near the fox' }], { paws: { nuts: 1 }, by: { nuts: 1 }, says: /You do not see a fox now\. 1 handful of nuts lies/ }],
+    [none, [['hold', ['nuts'], 'fox']], { paws: { nuts: 2 }, says: /You do not see a fox now/ }],
+    [none, [['put', ['fish'], undefined, 'dry it, and keep it away from the dog']], { no: /do not see/ }],
+  ])
+  for (let i = 0; i < 96 && !h.w.wild.find('hedgehog'); i++) { h.well(); await h.clock.run(h.clock.now() + HOUR / 2) }
+  const hog = h.w.wild.find('hedgehog')!; h.stand(hog.stand); h.holds({ nuts: 2 })
+  assert.match((await h.act('say', { words: 'Hello hedgehog, do not be afraid' })).says, /The hedgehog turns its ears to you/)
+  assert.match((await h.act('try', { action: 'put', things: ['1 nuts'], idea: 'food for the hedgehog' })).says, /The hedgehog looks at it/)
+})

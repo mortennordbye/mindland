@@ -654,6 +654,8 @@ export class Pets implements Part {
     }
     const names = [t.on, ...t.things, rest.join(' ')].filter((o): o is string => !!o), it = names.find(o => this.kind(o)), foods = t.things.map(o => parse(o)?.what).filter((k): k is string => !!k && !!stuff(k).food), stuffs = t.things.filter(o => !this.kind(o) && !NO_PAW.test(o) && parse(o)), idea = t.idea ?? ''
     if (it !== undefined && foods.length && GIVES.test(word)) return this.#eyes?.gives(bare(it), foods[0]!) // to throw a fish to the dog is no blow
+    const treat = foods.length && foods.length === t.things.length ? this.#treats(word, t) : undefined
+    if (treat) return treat
     if (it !== undefined && /^(call|whistle)$/.test(word)) { const heard = this.said(`${bare(it)}, come`); return `You call.${heard ? ` ${heard}` : ''}` }
     if (it !== undefined && /^(hold|carry|lift|catch|grab|take)$/.test(word) && !stuffs.length) return this.lift(it) ?? this.missing(it)
     if (it !== undefined && /^(tie|bind|wrap|wind|attach|fasten)$/.test(word) && stuffs.length) return this.#ties(it, parse(stuffs[0]!)!.what)
@@ -784,12 +786,32 @@ export class Pets implements Part {
     return `You lift ${this.called(b)} up. It lies warm in your arms.`
   }
   /** For put_down. undefined: he means something else. any: he holds nothing else that he could put down. */
+  /** Is this an animal of his land, by a name that he uses? What he calls it, without the words before it. */
+  #beast(o: string | undefined): string | undefined {
+    const n = bare((o ?? '').toLowerCase().trim().replace(/[.!?]+$/, '').replace(/^(down )?(near|beside|by|before|in front of|next to|close to|for|to|at|on) (?=\S)/, ''))
+    return n && n !== 'fish' && (this.kind(n) || this.#eyes?.other(n) !== undefined) ? n : undefined
+  }
+  /** "Put the nuts here, food for the squirrel", "hold the fish out to the dog": it gets it. One that he does not see: the food lies there for it. undefined: he means something else. */
+  #treats(word: string, t: Try): string | undefined {
+    if (!/^(put|lay|place|leave|drop|set|spread|scatter|throw|toss|hold|press|use|lean|offer|show|slide|push)$/.test(word)) return
+    const at = [t.on, t.where].find(Boolean), open = !at || /^((on|onto|to|down) )*(the |my )?(ground|grass|earth|snow|open paw|paw)$/i.test(at.trim())
+    const said = open ? [...(t.idea ?? '').toLowerCase().matchAll(/\b(?:feed(?:ing)?|food for|treat for|gift for|for|give (?:it |them |this |some )?to|offer (?:it |them |this )?to|out to|eat it|near|beside|in front of) ((?:the |my |a |this |that |hungry |small |little )*[\p{L}-]+)/gu)].map(m => m[1]) : [at], whom = said.map(o => this.#beast(o)).find(o => o !== undefined), food = parse(t.things[0]!)
+    return whom && food ? this.#treat(whom, food, /^(put|lay|place|leave|drop|set|spread|scatter|use)$/.test(word), !/^(throw|toss)$/.test(word)) : undefined
+  }
+  #treat(whom: string, food: { what: string; n: number }, lays: boolean, tells: boolean): string | undefined {
+    const [b] = this.kind(whom) ? this.#meant(whom) : [], other = b || this.kind(whom) ? undefined : this.#eyes?.other(whom), here = b ? this.#sees(this.#at(b), SIGHT[b.kind]) : typeof other === 'object'
+    if (here) return this.#eyes?.gives(whom, food.what)
+    if (!lays) return tells ? this.missing(whom) ?? (typeof other === 'string' ? other : undefined) : undefined
+    const laid = this.#l.body.tries?.().layDown(`${Math.max(1, food.n)} ${stuff(food.what).many}`)
+    return laid && `${this.missing(whom) ?? (typeof other === 'string' ? other : '')} ${laid}`.trim()
+  }
   putDown(what: string | undefined, any: boolean, on?: string, many?: number): string | undefined {
     const b = this.carried, food = what === undefined ? undefined : parse(what)
     if (food && on && this.kind(on) && GREEN.includes(food.what) && !stuff(food.what).food) return this.attempt({ action: 'feed', things: [what!], on: bare(on) })
     if (food && stuff(food.what).food) { // food for the animal that he names, or one single piece where a hungry one looks on
       const ground = !on || /^((down|on|onto) )?(the )?(ground|grass|earth|floor|snow)$/i.test(on.trim()), one = ground && (many ?? food.n) === 1 ? this.here.filter(o => o.met && o.job !== 'carried' && o.food < 60 && far(this.#at(o), this.#s) < 9 && this.#sees(this.#at(o), 9) && this.#eats(o, food.what)).sort((a, c) => far(this.#at(a), this.#s) - far(this.#at(c), this.#s))[0] : undefined
-      if (on && this.kind(on)) return this.#eyes?.gives(bare(on), food.what)
+      const whom = on && !ground ? this.#beast(on) : undefined
+      if (whom) return this.#treat(whom, { what: food.what, n: many ?? food.n }, true, true)
       if (one) return this.#eyes?.gives(one.name ?? this.#plain(one), food.what)
     }
     if (!b || !(what ? this.#meant(what).includes(b) || /\b(animal|it|pet)\b/.test(what) : any)) return
