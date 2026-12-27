@@ -255,6 +255,8 @@ export class Raccoon {
     for (let i = 0; i < this.#tries; i++) { back(); reach(1); aim.add(goal).sub(this.#palm(side, v)) }
     back(); reach(q)
   }
+  /** So much lower than when he stands his body is now, in metres: an animal in his arms goes down with him when he sits. */
+  get lower() { return Math.max(0, (this.#hips.y - this.#bones.hips!.position.y) * SCALE) }
   #palm(side: 'L' | 'R', out: THREE.Vector3) { return this.#bones[`hand.${side}`]!.localToWorld(out.set((side === 'L' ? 1 : -1) * 0.11, -0.05, 0.03)) }
 
   /** Each foot stays where it stands until the body has gone or turned too far from it. Then it makes a step, one foot after the other. */
@@ -383,7 +385,7 @@ export class Raccoon {
     this.#reach = comes('reach', this.#reach, way === 'high' ? 1 : 0, 3)
     this.#dig = comes('dig', this.#dig, way === 'dig' ? 1 : 0, 3)
     this.#sing = comes('sing', this.#sing, doing === 'sing' ? 1 : 0, 3)
-    this.#carry = comes('carry', this.#carry, (this.holds || s.built.some(b => b.held) || Object.keys(s.carry).some(k => !stuff(k)?.tool || k === 'basket')) && (doing === 'idle' || doing === 'walk' || doing === 'sing') ? 1 : 0, 5)
+    this.#carry = comes('carry', this.#carry, (this.holds || s.built.some(b => b.held) || Object.keys(s.carry).some(k => !stuff(k)?.tool || k === 'basket')) && (doing === 'idle' || doing === 'walk' || doing === 'sing' || (this.holds && (doing === 'rest' || doing === 'eat' || doing === 'drink'))) ? 1 : 0, 5)
     this.#hold = comes('hold', this.#hold, s.holding ? 1 : 0, 5)
     this.#heading ??= p.heading
     const off = Math.atan2(Math.sin(p.heading - this.#heading), Math.cos(p.heading - this.#heading))

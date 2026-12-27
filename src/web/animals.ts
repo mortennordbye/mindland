@@ -115,11 +115,12 @@ function coat(h: Head, map: THREE.Texture, rows: number, bone: THREE.IUniform, c
     vbody: `{${place}vOne=aOne;ivec2 tp=ivec2(${TELLS},int(aOne.x));vTell=texelFetch(uBones,tp,0);vWhat=vec4(aFur.x*uMost,aFur.yzw);vAt=position;vWay=aComb;${painted ? 'vSkin=aSkin;' : ''}
       int id=gl_VertexID;vCoat=texelFetch(uCoat,ivec2(id&${ACROSS - 1},(id>>10)+int(vTell.x)*int(uRow)),0).rgb;vCoat*=vCoat;
       float l=aOne.y<0.?.5:aOne.y;vec3 n=normal;transformed+=(aOne.y<0.?n:normalize(n+aComb*(.35+1.25*l)))*vWhat.x*l*step(aFur.y,.97);
-      transformed-=n*vTell.z*aFur.z*uMost*(.45+.35*sin(position.z*${f(TAU_RIBS / h.wide)}));
+      transformed-=n*vTell.z*aFur.z*${f(h.wide * 0.1)}*(1.+.4*sin(position.z*${f(TAU_RIBS / h.wide)}));
       mat4 ma=sk;vec3 w=(ma*vec4(transformed,1.)).xyz,wn=mat3(ma)*n;${ball ? `if(roll>.001){mat4 mb=boneAt(0.);vec3 bn=normalize(aBall-vec3(0.,.082,.07));w=mix(w,(mb*vec4(aBall+vec3(0.,.012,0.)*roll,1.)).xyz,roll);wn=mix(wn,mat3(mb)*bn,roll);if(aFur.y>.99)w=mix(w,(mb*vec4(0.,.08,.07,1.)).xyz,roll);}` : ''}
       transformed=w;vNormal=normalize(normalMatrix*wn);}`,
     head: `uniform mediump sampler3D uHair;varying vec3 vAt,vCoat,vWay;varying vec4 vWhat;flat varying vec4 vOne,vTell;${painted ? 'uniform mediump sampler2DArray uSkin;varying vec2 vSkin;' : ''}`,
-    body: `float shine=0.;vec3 coat_=vCoat;${painted ? 'vec3 dot_=texture(uSkin,vec3(vSkin,vTell.x)).rgb;if(vWhat.y<.92)coat_=dot_*dot_;' : ''}diffuseColor.rgb*=mix(coat_,vec3(dot(coat_,vec3(.3,.6,.1))*.4+.42),vTell.y*.75*vWhat.w);
+    body: `float shine=0.;vec3 coat_=vCoat;${painted ? 'vec3 dot_=texture(uSkin,vec3(vSkin,vTell.x)).rgb;if(vWhat.y<.92)coat_=dot_*dot_;' : ''}float old_=vTell.y*vWhat.w*vWhat.w*(1.-smoothstep(.2,.5,vWhat.y));if(old_>0.)coat_=mix(coat_,vec3(dot(coat_,vec3(.3,.6,.1))*.5+.3),old_*(.3+.6*smoothstep(.25,.75,texture(uHair,vAt*${f(0.03 / h.hair)}).g)));diffuseColor.rgb*=coat_; // pale hairs between the others, and none on its nose
+
       if(vWhat.y>.99){vec2 e=vWay.xy*1.16;float r=length(e),lid=mix(-1.05,.72,vTell.w);if(vOne.y>0.)discard;
         vec3 iris=vCoat*(1.3-.75*smoothstep(.15,.8,r))*(.85+.3*texture(uHair,vec3(atan(e.y,e.x)*2.,r*.4,.3)).g);float pu=length(e*vec2(${h.eye[1] ? '1.9,.75' : '1.,1.'}))/${f(h.eye[0] * 0.8)};
         vec3 c=mix(vec3(.004,.003,.003),iris,smoothstep(.9,1.08,pu));c=mix(c,vec3(.006,.004,.004),smoothstep(.74,.84,r));c+=vec3(.75,.8,.85)*smoothstep(.13,.05,length(e-vec2(-.24,.34)));
@@ -133,7 +134,7 @@ function coat(h: Head, map: THREE.Texture, rows: number, bone: THREE.IUniform, c
         if(vOne.y>0.){if(vWhat.x<${f(h.most * 0.03)})discard;vec3 hair=texture(uHair,vAt*${f(0.1 / h.hair)}/vOne.z).rgb;float tuft=texture(uHair,vAt*${f(0.016 / h.hair)}).g,top=(.45+.55*hair.g)*(.72+.28*tuft);
           if(vOne.y>top||hair.r*1.275>${h.thin ? '.34' : '.7'}*(1.-.74*vOne.y/top)*(1.+vOne.w))discard;diffuseColor.rgb*=mix(mix(${h.thin ? '1.,1.25' : '.52,1.38'},vOne.y)*(.82+.36*hair.b)*(.88+.24*tuft),1.,${f(h.flat)});}
         else if(vWhat.x>${f(h.most * 0.03)}&&vWhat.y<.5){float tuft=texture(uHair,vAt*${f(0.016 / h.hair)}).g;diffuseColor.rgb*=vOne.y<0.?.82+.3*tuft:${h.feather || h.thin ? '1.' : f(0.56 + 0.34 * (h.flat ?? 0))};}
-        diffuseColor.rgb*=1.-vTell.z*vWhat.z*.35*(.5+.5*sin(vAt.z*${f(TAU_RIBS / h.wide)}));}`,
+        diffuseColor.rgb*=1.-vTell.z*vWhat.z*.5*(.5+.5*sin(vAt.z*${f(TAU_RIBS / h.wide)}));}`,
     normal: 'roughnessFactor=mix(vOne.y>0.?.8:.7,.1,shine);',
   })
   const plain = m.onBeforeCompile
@@ -227,7 +228,7 @@ export class Animals {
       const fresh = jump || o.seen !== this.#n - 1; o.seen = this.#n
       // How the ground lies under it.
       const L = k.head.span * size * 0.24, sn = Math.sin(a.heading), cs = Math.cos(a.heading), lies = a.does === 'carried' || a.does === 'climb' || a.does === 'fly' ? undefined : [Math.atan2(height(a.x + sn * L, a.z + cs * L) - height(a.x - sn * L, a.z - cs * L), 2 * L), Math.atan2(height(a.x + cs * L * 0.5, a.z - sn * L * 0.5) - height(a.x - cs * L * 0.5, a.z + sn * L * 0.5), L)] as const
-      o.gait.update({ ...a, size, ...(lies && { slope: lies }) }, fresh ? 0 : dt, t, bones, o.row * WIDE * 4)
+      o.gait.update({ ...a, size, grown: a.size, ...(lies && { slope: lies }) }, fresh ? 0 : dt, t, bones, o.row * WIDE * 4)
       bones.set([Math.min(k.head.looks - 1, a.look ?? 0), a.grey ?? 0, a.thin ?? 0, o.gait.eye, o.gait.ball, 0, 0, 0], (o.row * WIDE + TELLS) * 4)
       const high = k.head.span * size; ball.center.set(a.x, a.y + high * 0.3, a.z); ball.radius = high * 0.75
       const still = a.does !== 'walk' && a.does !== 'run', large = LARGE.has(a.kind)

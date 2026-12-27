@@ -4,11 +4,11 @@ import { ground } from '../shared/land.ts'
 import { frost, mist, moonAt, moonLight, moonPhase, rainAt, rainbow, snowfall, sunAt, wind, yearAt } from '../shared/seasons.ts'
 import { isFruit } from '../shared/finds.ts'
 import { design, standing } from '../shared/made.ts'
-import { beingAt, BODY } from '../shared/pets.ts'
+import { beingAt, BODY, type Kind } from '../shared/pets.ts'
 import { type State, type View } from '../shared/state.ts'
 import { air, NO_MIRROR, UNDER, underAir, type Quality } from './air.ts'
 import type { Garden } from './garden.ts'
-import { Animals, MODELS, type Animal, type Model } from './animals.ts'
+import { Animals, type Animal, type Model } from './animals.ts'
 import { Wildlife } from './wildlife.ts'
 import { Wonders } from './wonders.ts'
 import { onBoard } from './things.ts'
@@ -57,6 +57,8 @@ export function lookAt(e: number): Look {
 }
 
 /** The light, the sky, the small things and the raccoon in the garden. */
+/** The magpies have their shape in beasts.ts, and all others in animals.ts. */
+const parted = (all: (Omit<Animal, 'kind'> & { kind: Kind })[]) => [all.filter(a => a.kind === 'magpie'), all.filter((a): a is Animal => a.kind !== 'magpie')] as const
 export class Scene {
   scene = new THREE.Scene()
   raccoon: Raccoon
@@ -272,11 +274,19 @@ export class Scene {
     }).filter(b => b.k > 0.01).sort((p, q) => q.k - p.k || p.far - q.far)
     return all.slice(0, 1)
   }
-  /** Those of "pets", each where it is now. It looks at his face. */
-  #pets(s: State, now: number): Animal[] {
+  #arms = new Map<string, { held: boolean; x: number; y: number; z: number; from?: readonly [number, number, number]; t: number }>()
+  /** Those of "pets", each where it is now. It looks at his face. Up into his arms and down from them it takes half a second. */
+  #pets(s: State, now: number): (Omit<Animal, 'kind'> & { kind: Kind })[] {
     const him = this.raccoon.root.position, face = [him.x, him.y + EYE_HEIGHT * 0.75, him.z] as const
-    const at = (p: ReturnType<typeof beingAt>) => p.does === 'carried' ? { ...p, x: p.x - Math.cos(p.heading) * 0.03, y: p.y - 0.07, z: p.z + Math.sin(p.heading) * 0.03 } : p // down onto his paws
-    return (this.next?.pets?.all ?? []).flatMap(b => (MODELS as readonly string[]).includes(b.kind) ? [{ ...at(beingAt(b, now, s)), id: b.id, kind: b.kind as Model, look: b.look, size: b.size, grey: b.grey, thin: b.thin, ...(b.cold && { cold: true }), pace: b.pace, him: face }] : [])
+    const at = (p: ReturnType<typeof beingAt>) => p.does === 'carried' ? { ...p, x: p.x - Math.cos(p.heading) * 0.03, y: p.y - 0.07 - this.raccoon.lower, z: p.z + Math.sin(p.heading) * 0.03 } : p // down onto his paws
+    return (this.next?.pets?.all ?? []).map(b => {
+      const p = at(beingAt(b, now, s)), held = p.does === 'carried'; let a = this.#arms.get(b.id)
+      if (a && a.held !== held && now - a.t < 1000 && now >= a.t) this.#arms.set(b.id, (a = { ...a, held, from: [a.x, a.y, a.z], t: now })); else if (!a || a.held !== held) this.#arms.set(b.id, (a = { held, x: p.x, y: p.y, z: p.z, t: now }))
+      const k = a.from ? (now - a.t) / 500 : 1
+      if (k >= 0 && k < 1) { const e = THREE.MathUtils.smoothstep(k, 0, 1), [x, y, z] = a.from!; p.x = x + (p.x - x) * e; p.y = y + (p.y - y) * e + 0.08 * Math.sin(Math.PI * k); p.z = z + (p.z - z) * e } else { delete a.from; a.t = now }
+      Object.assign(a, { x: p.x, y: p.y, z: p.z })
+      return { ...p, id: b.id, kind: b.kind, look: b.look, size: b.size, grey: b.grey, thin: b.thin, ...(b.cold && { cold: true }), pace: b.pace, him: face }
+    })
   }
   #nexts(s: State, now: number, camera: THREE.Camera) {
     const n = this.next
@@ -316,13 +326,15 @@ export class Scene {
     if (n) this.#other ??= this.#add(new OtherOne(this.#garden.made.materials, () => this.another()))
     const dots = (camera.projectionMatrix.elements[5]! * this.#r.domElement.height) / 2, seen = this.#garden.made.view
     seen.sharp = all && Number.isFinite(seen.sharp) ? Math.max(dots, seen.sharp) : dots; seen.all = all // a small picture between two others does not change the forms
+    this.#garden.made.full = this.raccoon.holds
     this.#garden.made.update(this.#other?.among(n, worn, now, camera, this.#phone) ?? worn, now, t, this.#night, camera.position, this.raccoon.root, this.raccoon.paw, this.raccoon.raised, this.raccoon.between, !this.#asHim)
     this.raccoon.span = this.raccoon.holds ? 0.13 : this.#garden.made.span
     this.#work.update(this.raccoon.job, this.raccoon.palms); if (this.#asHim) this.#work.root.visible = false
     const wet = rainAt(now, s)
     this.#drops.visible = wet > 0.02
     air.year.value.z = wind(now, s); air.year.value.w = frost(now, s)
-    this.animals.update([...this.#pets(s, now), ...this.#wild.update(s, now, camera)], now, camera, this.#r.domElement.height / this.#r.getPixelRatio() * camera.projectionMatrix.elements[5]! / 2); this.#wild.after()
+    const [pies, rest] = parted(this.#pets(s, now))
+    this.animals.update([...rest, ...this.#wild.update(s, now, camera, pies)], now, camera, this.#r.domElement.height / this.#r.getPixelRatio() * camera.projectionMatrix.elements[5]! / 2); this.#wild.after()
     this.#wonders.update(s, now, camera)
     this.#nexts(s, now, camera)
     this.#falling.update(s, now, camera, this.#r.domElement.height / 2)
@@ -379,8 +391,8 @@ export class Scene {
 
   /** For his own eyes: the bodies of all animals near him are here. It makes one picture only, and does not wait for a next one. */
   async near(s: State, now: number, camera: THREE.Camera) {
-    this.animals.open(); camera.position.set(s.x, EYE_HEIGHT, s.z); this.#wild.update(s, now, camera)
-    for (const a of this.#pets(s, now)) if (Math.hypot(a.x - s.x, a.z - s.z) < 120) this.animals.has(a.kind)
+    this.animals.open(); camera.position.set(s.x, EYE_HEIGHT, s.z); const [pies, rest] = parted(this.#pets(s, now)); this.#wild.update(s, now, camera, pies)
+    for (const a of rest) if (Math.hypot(a.x - s.x, a.z - s.z) < 120) this.animals.has(a.kind)
     await this.animals.settled()
   }
   /** The view from the raccoon's own head. The land must be there: see Pieces.ready. */

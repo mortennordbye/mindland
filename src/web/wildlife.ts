@@ -5,7 +5,7 @@ import { type State } from '../shared/state.ts'
 import { air, material, NO_MIRROR, tinted } from './air.ts'
 import { bit, joined, thing, type V3 } from './things.ts'
 import type { Animal, Animals } from './animals.ts'
-import { Beasts, RIM } from './beasts.ts'
+import { Beasts, RIM, type Pie } from './beasts.ts'
 
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(0, 0, 0, 'YXZ'), P = new THREE.Vector3(), ONE = new THREE.Vector3(1, 1, 1)
 // Fixed random numbers, so that each window shows the same animals.
@@ -232,10 +232,10 @@ export class Wildlife {
   }
 
   /** Moves them, and gives those that get a body from a file. */
-  update(s: State, now: number, camera: THREE.Camera): Animal[] {
+  update(s: State, now: number, camera: THREE.Camera, pies: readonly Pie[] = []): Animal[] {
     const t = (now / 1000) % 100000, dt = Math.min(0.2, Math.max(0, (now - this.#last) / 1000)), first = now - this.#last > 5000 || now < this.#last, ease = (k: number) => (first ? 1 : 1 - Math.exp(-dt * k))
     this.#last = now
-    const beings = this.#beasts.update(s, now, camera)
+    const beings = this.#beasts.update(s, now, camera, pies)
     // The hedgehog
     const { den, door } = animalSpots() // its bed, and where it comes out
     this.#home.position.set(den[0], ground(...den), den[1]); this.#home.rotation.y = Math.atan2(door[0] - den[0], door[1] - den[1])

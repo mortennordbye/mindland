@@ -1,6 +1,6 @@
 /**
  * How the animals look and move, in the real garden: node tools/animals-look.ts out=<folder> [only=farm,dog-cat,...]   Pictures of made-up animals.
- * walk=dog,cat gives one step of each in eight moments, does=dog,cat each thing that it does, side by side. close=dog,cat:sleep:2 one thing and one look from four sides. old=on: as it was without these bodies.
+ * walk=dog,cat gives one step of each in eight moments, does=dog,cat each thing that it does, side by side. close=dog,cat:sleep:2 one thing and one look from four sides, and with :young, :thin or :grey after it such a one. old=on: as it was without these bodies.
  * node tools/animals-look.ts numbers=on [sizes=1280x800,412x915]   The time of one picture, the drawing calls and the triangles, without and with animals.
  * Build first, for the models. It opens a hidden Chrome on port 8987 (port=) and never touches a real life.
  */
@@ -41,6 +41,10 @@ const SCENES: Record<string, Scene> = {
   duck: { ...NEAR(0.5, 0.1), who: [], duck: true },
   walks: { ...NEAR(0.62, 0.17, 0.35), fov: 42, who: [], wild: [{ kind: 'fox', at: [2.3, -0.2], face: [-0.2, 1], then: 'stand', walks: 2, pace: 0.8 }, { kind: 'squirrel', at: [1.35, 0.3], face: [-0.6, -1], then: 'dig' }, { kind: 'magpie', at: [1.5, -0.42], face: [-0.5, 1], then: 'peck' }, { kind: 'hedgehog', at: [1.25, -0.05], face: [-0.8, -0.7], then: 'ball' }] },
   carried: { cam: [102.4, 1.2, -41.8], to: [104.7, 0.7, -44.4], him: { at: [2.6, 0.1], face: [-1, -0.35] }, who: [{ kind: 'cat', at: [2.4, 0], face: [1, 0], then: 'carried', look: 2 }] },
+  perched: { cam: [102.4, 1.2, -41.8], to: [104.7, 0.7, -44.4], him: { at: [2.6, 0.1], face: [-1, -0.35] }, who: [{ kind: 'magpie', at: [2.4, 0], face: [1, 0], then: 'carried', size: 0.7 }] },
+  pie: { cam: [102.2, 1.15, -41.6], to: [105.3, 0.42, -45], him: { at: [3.6, 0.3], face: [-1, -0.4], sits: true }, when: 'low', who: [{ kind: 'magpie', at: [3.1, -0.6], face: [-0.2, 1], then: 'stroked' }] },
+  flies: { cam: [102.4, 0.9, -41.8], to: [104.7, 1, -44.4], him: { at: [3.4, 1.1], face: [-1, -0.35] }, who: [{ kind: 'magpie', at: [2.1, -0.3], face: [0.1, 1], walks: 4, pace: 6 }] },
+  lap: { cam: [102.4, 1, -41.8], to: [104.7, 0.45, -44.4], him: { at: [2.6, 0.1], face: [-1, -0.35], sits: true }, who: [{ kind: 'hen', at: [2.4, 0], face: [1, 0], then: 'carried', look: 1 }] },
   held: { cam: [102.4, 1.2, -41.8], to: [104.7, 0.7, -44.4], him: { at: [2.6, 0.1], face: [-1, -0.35] }, who: [{ kind: 'hen', at: [2.4, 0], face: [1, 0], then: 'carried', look: 1 }] },
   pet: { cam: [102.2, 1.15, -41.6], to: [105.3, 0.42, -45], him: { at: [3.6, 0.3], face: [-1, -0.4], sits: true }, when: 'low', who: [{ kind: 'dog', at: [3.3, -0.75], face: [0.3, 1], then: 'stroked' }, { kind: 'cat', at: [3.1, 1.15], face: [-0.3, -1], then: 'lie', look: 2 }] },
 }
@@ -64,13 +68,13 @@ function scene(life: State) {
       state: { ...life, x: him[0], z: him[1], heading: o.him ? turn(o.him.face) : 0, activity: o.him?.sits ? { kind: 'rest', start: now - 6e4, until: now + 6e5 } : { kind: 'idle', start: now - 6e4 }, holding: null, carry: {}, items: [], said: null, built: [], heaps: [], fires: [], time: now, diary: [], events: [], drawings: [], play: undefined, wild: wildOf(o, now, at, turn) } as unknown as State,
       all: o.who.map((w, i): BeingShown => {
         const p = at(w.at), a = turn(w.face), pace = w.pace ?? BODY[w.kind][0] * 1.1 + 0.35, walks = w.walks ?? 0, from: P2 = [p[0] - Math.sin(a) * walks, p[1] - Math.cos(a) * walks]
-        return { id: `${w.kind}.${i + 1}`, kind: w.kind, look: w.look ?? 0, size: w.size ?? 1, grey: w.grey ?? 0, thin: w.thin ?? 0, pace, then: w.then ?? 'stand', turn: a, path: walks ? [from, [from[0] + Math.sin(a) * 40, from[1] + Math.cos(a) * 40]] : [p, p], start: walks ? now - (walks / pace) * 1000 : now - 1e6 }
+        return { id: `${w.kind}.${i + 1}`, kind: w.kind, look: w.look ?? 0, size: w.size ?? 1, grey: w.grey ?? 0, thin: w.thin ?? 0, pace, then: w.then ?? 'stand', turn: a, path: walks ? [from, [from[0] + Math.sin(a) * 40, from[1] + Math.cos(a) * 40]] : [p, p], start: walks ? now - (walks / pace) * 1000 : now - 1e6, ...(w.kind === 'magpie' && walks && { up: true as const }) }
       }),
     }
   }
 }
 /** One animal from the side, at a place that is nearly flat: the moments of a step, or one thing that it does. */
-const side = (kind: Kind, who: Partial<Who>, before?: number): Scene => { const [high, long] = BODY[kind], d = Math.max(high * 1.6, long * 1.15) * 2.7; return { cam: [68, high * 0.75 + d * 0.05, -71 - d], to: [68, high * 0.52, -71], fov: 32, who: [{ kind, at: [d, 0], face: [0, 1], ...who }], ...(before && { before }) } }
+const side = (kind: Kind, who: Partial<Who>, before?: number): Scene => { const [high, long] = BODY[kind].map(n => n * (who.size ?? 1)) as P2, d = Math.max(high * 1.6, long * 1.15) * 2.7; return { cam: [68, high * 0.75 + d * 0.05, -71 - d], to: [68, high * 0.52, -71], fov: 32, who: [{ kind, at: [d, 0], face: [0, 1], ...who }], ...(before && { before }) } }
 
 const TYPES: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.webp': 'image/webp' }
 async function run() {
@@ -107,7 +111,7 @@ async function run() {
     const DOES: Rests[] = ['stand', 'look', 'eat', 'sit', 'lie', 'sleep', 'stroked'], names = (t: string) => t.split(',') as Kind[]
     const strip = async (name: string, all: Scene[], w = 300, h = 240) => { const url = await p.evaluate(([s, w, h]) => (window as unknown as { look: Look }).look.strip(s, w, h), [all.map(at), w, h] as const); fine(); writeFileSync(join(out, `${name}.jpg`), Buffer.from(url.split(',')[1]!, 'base64')); console.log(name) }
     if (said.walk) for (const k of names(said.walk)) for (const [n, pace] of [['walk', undefined], ['run', BODY[k][0] * 3 + 1.4]] as const) await strip(`${n}-${k}`, Array.from({ length: 8 }, (_, i) => side(k, { walks: 1 + i * BODY[k][0] * (n === 'run' ? 0.42 : 0.2), ...(pace && { pace }) }, 700)))
-    if (said.close) for (const n of said.close.split(',')) { const [k, then, look] = n.split(':') as [Kind, Rests?, string?]; await strip(`close-${n.replaceAll(':', '-')}`, ([[-0.8, 1], [0, 1], [-1, 0.2], [0.8, 1]] as P2[]).map(face => side(k, { face, then: then ?? 'stand', look: Number(look ?? 0) })), 640, 520) }
+    if (said.close) for (const n of said.close.split(',')) { const [k, then, look, like] = n.split(':') as [Kind, Rests?, string?, string?]; await strip(`close-${n.replaceAll(':', '-')}`, ([[-0.8, 1], [0, 1], [-1, 0.2], [0.8, 1]] as P2[]).map(face => side(k, { face, then: then ?? 'stand', look: Number(look ?? 0), ...({ young: { size: 0.45 }, thin: { thin: 1 }, grey: { grey: 1 } } as Record<string, Partial<Who>>)[like ?? ''] })), 640, 520) }
     if (said.face) for (const n of said.face.split(',')) { const [k, look] = n.split(':') as [Kind, string?], [high, long] = BODY[k], up = { hen: 1.25, horse: 1.2, cow: 0.95, pig: 0.95, hedgehog: 0.55, mouse: 0.7, squirrel: 0.8 }[k as string] ?? 1.15; await strip(`face-${n.replaceAll(':', '-')}`, ([[-1, 0.02], [-0.8, 0.8], [0, 1]] as P2[]).map(face => { const c = side(k, { face, look: Number(look ?? 0) }), f = Math.hypot(...face), d = Math.max(high, long * 0.8) * 1.25, go = long * 0.75; return { ...c, cam: [68 + (-face[1] / f) * go, high * up + d * 0.05, -71 + (face[0] / f) * go - d], to: [68 + (-face[1] / f) * go, high * up, -71 + (face[0] / f) * go], who: [{ ...c.who[0]!, at: [d - (face[0] / f) * go, (face[1] / f) * -go] }] } }), 640, 520) }
     if (said.does) for (const k of names(said.does)) await strip(`does-${k}`, DOES.map(then => side(k, { then, face: [-0.45, 1] })))
     if (said.only || (!said.walk && !said.does && !said.close && !said.face)) for (const n of said.only?.split(',') ?? Object.keys(SCENES)) await shoot(n, SCENES[n]!)

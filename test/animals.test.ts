@@ -42,3 +42,20 @@ test('each pose is whole: no bone is lost, and nothing is far under the ground',
     const n = head.bones.length * 12; assert.ok(out.subarray(0, n).every(Number.isFinite), `${k} ${does}`); assert.ok(g.feet.every(f => f.y > -0.12 * head.span && f.y < head.span), `${k} ${does}`)
   }
 })
+test('one pose goes over into the next: no bone jumps, and its feet do not slide when it stops', () => {
+  const all = ['stand', 'look', 'walk', 'sit', 'lie', 'sleep', 'look', 'run', 'stroked', 'eat', 'stand', 'carried', 'look', 'sit', 'walk', 'sleep', 'stand'] as const
+  for (const k of MODELS) for (const size of [1, 0.45]) {
+    const { head } = body(k), g = new Gait(head, 5), at0 = head.bones.map(b => [b[2], b[3], b[4]] as const), leg = head.bones.find(b => b[0] === 'h0l')![3] * size; let z = 0, walked = 0, i = 0, worst = 0, where = '', slid = 0, last: number[] | undefined
+    for (const does of all) {
+      const pace = does === 'walk' ? leg * 1.6 : does === 'run' ? leg * 6 : 0; walked = 0; let was: { x: number; y: number; z: number }[] | undefined
+      for (let n = 0; n < 150; n++, i++) {
+        z += pace / 60; walked += pace / 60; g.update(at({ does, z, walked, pace: pace || 0.5, size, grown: size, him: [0.8, 1.1, z + 0.6] }), i ? 1 / 60 : 0, i / 60, out)
+        const now = at0.flatMap(([x, y, q], b) => [0, 1, 2].map(r => out[b * 12 + r * 4]! * x + out[b * 12 + r * 4 + 1]! * y + out[b * 12 + r * 4 + 2]! * q + out[b * 12 + r * 4 + 3]! - (r === 2 ? z : 0)))
+        last?.forEach((v, c) => { const d = Math.abs(now[c]! - v) / head.span / size - pace / 60 / head.span / size * 2.5; if (d > worst) { worst = d; where = `${does} ${n} ${head.bones[Math.floor(c / 3)]![0]}` } }); last = now
+        const feet = g.feet.map(f => ({ x: f.x, y: f.y, z: f.z })); if ((does === 'stand' || does === 'look') && n > 0 && was) feet.forEach((f, j) => { if (f.y < leg * 0.02 && was![j]!.y < leg * 0.02) slid = Math.max(slid, Math.hypot(f.x - was![j]!.x, f.z - was![j]!.z) / leg) }); was = feet
+      }
+    }
+    assert.ok(worst < 0.11, `${k} ${size} jumps ${worst.toFixed(3)} of its length: ${where}`); assert.ok(slid < 0.03, `${k} ${size} slides ${slid.toFixed(3)} of a leg`)
+  }
+})
+test('each kind that "pets" can show has a shape', () => assert.deepEqual([...KINDS].sort(), [...MODELS, 'magpie'].sort()))
