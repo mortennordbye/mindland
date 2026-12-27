@@ -2,6 +2,8 @@ import * as THREE from 'three'
 import { Water } from 'three/addons/objects/Water.js'
 import { air, HAZE, image, loading, material, NO_MIRROR, SOFT, softly, type Piece, type Quality } from './air.ts'
 import { Made } from './made.ts'
+import { Bushes } from './bushes.ts'
+import { bunches } from './species.ts'
 import { Cover } from './cover.ts'
 import { OldPlaces } from './olden.ts'
 import { GRAIN } from './grain.ts'
@@ -19,27 +21,6 @@ import { ground, numbers, WATER } from '../shared/land.ts'
 import { terrain } from '../shared/terrain.ts'
 
 
-/** The floor of the forest, painted once when the page opens: old leaves over each other, or fine needles. It goes on over its edge. */
-function litter(W: number, needles: boolean) {
-  const c = document.createElement('canvas'), x = c.getContext('2d')!, { rnd, rr } = numbers(needles ? 41 : 42), k = W / 1024
-  c.width = c.height = W
-  x.fillStyle = needles ? '#3a281b' : '#20170f'; x.fillRect(0, 0, W, W)
-  const many = needles ? 9000 : 2300, tones = needles ? [[22, 38, 24], [26, 42, 34], [18, 30, 17], [30, 38, 42]] : [[22, 42, 26], [27, 48, 33], [18, 36, 19], [33, 44, 40], [24, 30, 24]]
-  for (let i = 0; i < many; i++) {
-    const [h, s, l] = tones[Math.floor(rnd() ** 1.4 * tones.length)]!, deep = 0.45 + 0.55 * (i / many), a = rnd() * 6.283, px = rnd() * W, py = rnd() * W, long = (needles ? rr(16, 34) : rr(15, 25)) * k, wide = long * rr(0.36, 0.5), light = l! * deep * rr(0.8, 1.2), bend = rr(-0.2, 0.2) * long, tint = (e: number) => `hsl(${h! + rr(-3, 3)} ${s}% ${light * e}%)`, one = tint(1.14), two = tint(0.8), rib = tint(0.55)
-    for (const ox of [-W, 0, W]) for (const oy of [-W, 0, W]) {
-      const X = px + ox, Y = py + oy
-      if (X < -long || Y < -long || X > W + long || Y > W + long) continue
-      x.setTransform(Math.cos(a), Math.sin(a), -Math.sin(a), Math.cos(a), X, Y)
-      if (needles) { x.strokeStyle = one; x.lineWidth = 2 * k; x.beginPath(); x.moveTo(-long, 0); x.quadraticCurveTo(0, bend, long, 0); x.stroke(); continue }
-      x.fillStyle = 'rgba(8,5,3,.5)'; x.beginPath(); x.ellipse(2 * k, 3 * k, long, wide, 0, 0, 7); x.fill()
-      for (const [e, f] of [[1, one], [-1, two]] as const) { x.fillStyle = f; x.beginPath(); x.moveTo(-long, 0); x.quadraticCurveTo(-long * 0.1, e * wide * 2, long, bend * 0.4); x.quadraticCurveTo(0, bend * 0.4, -long, 0); x.fill() }
-      x.strokeStyle = rib; x.lineWidth = 1.6 * k; x.beginPath(); x.moveTo(-long * 1.25, 0); x.quadraticCurveTo(0, bend * 0.4, long, bend * 0.4); x.stroke()
-    }
-  }
-  x.resetTransform()
-  return Object.assign(new THREE.CanvasTexture(c), { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, colorSpace: THREE.SRGBColorSpace, anisotropy: 2 })
-}
 // ---- the models
 
 type Mesh = { model: string; part: string; count: number; indices: number; small: boolean; lo: number[]; span: number[]; uo: number[]; us: number[]; p: number; uv: number; n: number; i: number }
@@ -73,6 +54,7 @@ export class Garden {
   made!: Made
   trees!: Trees
   cover!: Cover
+  bushes!: Bushes
   sources!: Sources
   old!: OldPlaces
   land!: Pieces
@@ -98,7 +80,7 @@ export class Garden {
     this.land = land; air.end.value = q.reach
     this.trees = new Trees(get, q)
     this.rocks = new Rocks([...get('rock_moss_set_01').map(p => ({ ...p, m: 0 })), ...get('rock_moss_set_02').map(p => ({ ...p, m: 1 }))], [scan('rock_moss_set_01'), scan('rock_moss_set_02')])
-    land.show(this.#ground(q), this.trees)
+    land.show(this.#ground(), this.trees)
     if (!q.exact) for (const m of land.root.children) m.renderOrder = 1 // after all that stands on it, so that the graphics card does not paint ground that nobody sees
     this.root.add(this.land.root, this.trees.root, this.rocks.root)
 
@@ -107,21 +89,20 @@ export class Garden {
     this.root.add(this.#red = new THREE.InstancedMesh(fruit.g, red, FRUIT * 4))
     this.#red.frustumCulled = false; this.#red.receiveShadow = true; this.#red.layers.set(NO_MIRROR)
     this.made = new Made(name => get(name).map(p => ({ g: p.g, m: scan(name, name === 'fern_02' ? 1.15 : 2, true) })))
-    this.cover = new Cover(get, scan, q)
+    this.cover = new Cover(get, scan, q); this.bushes = new Bushes(q)
     this.sources = new Sources([fruit.g, red])
     this.root.add((this.deposits = new Deposits()).root); this.deposits.root.visible = false
     this.old = new OldPlaces(this.made.materials, this.rocks.form, t => this.trees.bark(t))
-    this.root.add(this.made.root, this.cover.root, this.sources.root, this.old.root)
+    this.root.add(this.made.root, this.cover.root, this.bushes.root, this.sources.root, this.old.root)
     this.#pond(q.mirror, land.reach * 0.96)
   }
 
   /** The material of the ground: each kind of land has its own colours, and at the water lie small stones. */
   #dip = { value: new THREE.Vector2() } // while the mirror is drawn: how far below the water the land is still in it, and what a metre is there
-  #ground(q: Quality) {
-    const W = q.shadow > 1024 ? 1024 : 512 // the old leaves on a small screen are a smaller picture
+  #ground() {
     return material({ map: image('leafy_grass_d'), normalMap: image('leafy_grass_n', false) }, {
-      uniforms: { uBed: { value: image('river_small_rocks_d') }, uRock: { value: image('grey_plaster_d') }, uDip: this.#dip, uWet: air.wet, uSoft: { value: softly() }, uLeaves: { value: litter(W, false) }, uNeedles: { value: litter(W / 2, true) } },
-      vhead: 'uniform vec2 uDip;attribute vec4 aK,aL;varying vec4 vK,vL;varying vec3 vW;', vbody: 'vW=(modelMatrix*batchingMatrix*vec4(position,1.)).xyz;vK=aK;vL=aL;', vend: `gl_Position.z+=uDip.y*clamp(${(WATER + 0.01).toFixed(2)}-vW.y,0.,uDip.x);`, head: 'varying vec4 vK,vL;varying vec3 vW;uniform sampler2D uBed,uRock;uniform float uWet;uniform sampler2D uLeaves,uNeedles;float steepness,moist=0.;vec3 bumps=vec3(0.),side;' + SOFT,
+      uniforms: { uBed: { value: image('river_small_rocks_d') }, uRock: { value: image('grey_plaster_d') }, uDip: this.#dip, uWet: air.wet, uSoft: { value: softly() }, uFloor: { value: image('forest_floor_d') }, uLeaves: { value: image('forest_leaves_d') } },
+      vhead: 'uniform vec2 uDip;attribute vec4 aK,aL;varying vec4 vK,vL;varying vec3 vW;', vbody: 'vW=(modelMatrix*batchingMatrix*vec4(position,1.)).xyz;vK=aK;vL=aL;', vend: `gl_Position.z+=uDip.y*clamp(${(WATER + 0.01).toFixed(2)}-vW.y,0.,uDip.x);`, head: 'varying vec4 vK,vL;varying vec3 vW;uniform sampler2D uBed,uRock;uniform float uWet;uniform sampler2D uFloor,uLeaves;float steepness,moist=0.;vec3 bumps=vec3(0.),side;' + SOFT,
       // K: forest, stone, pines, meadow. L: berries, clay, and how dark it is under the trees.
       body: `vec2 w=vW.xz*${GRAIN};vec3 N=inverseTransformDirection(normalize(vNormal),viewMatrix),dX=dFdx(vW)*${GRAIN},dY=dFdy(vW)*${GRAIN};vec3 F=normalize(cross(dY,dX));F*=sign(dot(F,N)+1e-6);N=normalize(mix(N,F,.75*smoothstep(.55,.25,abs(F.y))));steepness=smoothstep(.86,.62,abs(N.y));side=N;float n=.5+.25*sin(vW.x*.5+sin(vW.z*.37)*2.)+.25*sin(vW.z*.61-vW.x*.23);
         vec3 a=mix(texture2D(map,w).rgb,texture2D(map,w.yx*.37+.3).rgb,.45),rock=vec3(0.);if(steepness>0.||vK.y>0.)rock=textureGrad(uRock,w*.6,dX.xz*.6,dY.xz*.6).rgb; // only where it can be seen
@@ -141,15 +122,17 @@ export class Garden {
         // Patches: large ones over the whole meadow, ones of some metres, and tufts. Lush and green here, dry and pale there.
         float p1=soft(vW.xz*.085),p2=soft(vW.xz*.42+9.),p3=soft(vW.xz*2.3+3.);a*=.62+.42*p2+.36*p3;a=mix(a,a*vec3(.62,.92,.60),smoothstep(.48,.80,p1*.75+p2*.25));a=mix(a,a*vec3(1.28,1.08,.72),smoothstep(.50,.22,p1*.75+p2*.25));
         vec4 K=vK,L=vL;float m1=.5+.5*sin(vW.x*1.9+sin(vW.z*2.3)*1.4)*sin(vW.z*1.7-vW.x*.6),fine=l*3.;
-        a=mix(a,mix(vec3(.13,.075,.03),vec3(.09,.13,.025),m1*.7)*(.55+fine),K.x*.8);a=mix(a,mix(vec3(.21,.115,.05),vec3(.12,.12,.035),m1*.45)*(.55+fine),K.z*.85);
-        float under_=min(1.,K.x+K.z);
-        if(under_>.02){ // the floor of the forest: old leaves, or needles, and moss where it is dark
-          float lie=smoothstep(.25,.7,K.x+(p2-.5)*.5)*(1.-.45*smoothstep(.55,.85,p3)),need=smoothstep(.2,.7,K.z+(p2-.5)*.4);
-          if(lie>0.)a=mix(a,texture2D(uLeaves,vW.xz*.42).rgb*(1.15+.8*p3),lie*.9);
-          if(need>0.)a=mix(a,texture2D(uNeedles,vW.xz*.8).rgb*(1.5+.9*p3),need*.85);
-          float moss=smoothstep(.50,.66,p2*.42+p3*.42+.30*(L.z-.5))*under_;a=mix(a,mix(vec3(.040,.066,.012),vec3(.105,.155,.030),p3)*(.5+1.1*fine),moss*.8);
-        }
         a=mix(a,mix(rock*vec3(.5,.49,.45),a,.1+.45*m1),K.y*smoothstep(.15,.5,K.y+.25*m1));a=mix(a,mix(vec3(.20,.27,.055),vec3(.38,.31,.10),smoothstep(.3,.7,p1*.6+p2*.4))*(.45+1.1*fine),K.w*.45);a=mix(a,vec3(.31,.128,.06)*(.65+.7*fine),L.y*smoothstep(.35,.75,L.y*.75+.35*m1));
+        // One floor for the woods, the hills and the clay, so that no line goes between them: moss where it is dark, and needles, old leaves and dry heath, in patches of more than one size.
+        float woods=clamp(K.x+K.z+.75*K.y+.7*L.y,0.,1.);
+        if(woods>.02&&steepness<.95){
+          vec3 f1=texture2D(uFloor,vW.xz*.31).rgb,f2=texture2D(uFloor,vW.zx*.083+.37).rgb,old=texture2D(uLeaves,vW.xz*.55).rgb;
+          float s1=soft(vW.xz*.19+3.),s2=soft(vW.xz*.9+7.),grain_=dot(f1,vec3(.33));
+          vec3 brown=mix(vec3(.105,.078,.045),old*.85,.3+.4*K.x)*(.55+2.6*grain_),moss=mix(vec3(.050,.080,.018),vec3(.115,.150,.035),s2)*(.45+3.2*grain_),heath=mix(f1,f1*f2*3.2,.55)*vec3(.40,.46,.24);
+          vec3 c=mix(mix(brown,moss,smoothstep(.36,.62,s1*.6+s2*.4+.12*(L.z-.5))),heath,.38);c=mix(c,rock*vec3(.42,.42,.40),K.y*smoothstep(.62,.74,(s1+s2)*.5));
+          c*=(.55+.8*soft(vW.xz*.045+1.))*(.55+.95*soft(vW.xz*3.1+5.))*(.6+.85*soft(vW.xz*1.15+2.));c=mix(c,l*vec3(1.3,1.02,.42),uYear.x*.25);
+          a=mix(a,c,woods*(1.-steepness)*smoothstep(0.,.35,woods+(s2-.5)*.5));
+        }
         a=mix(a,vec3(.125,.1,.07)*(.6+fine),1.-smoothstep(1.4,2.5,distance(vW.xz,uCave.xy))); // dry earth in the cave
         a=mix(a,mix(vec3(.2,.13,.07),rock*.4,K.y)*(.6+fine),steepness*smoothstep(-.4,.1,vW.y)*.85);
         a*=1.-(.66*K.w+.46*clamp(1.-K.x-K.y-K.z-K.w-L.y,0.,1.))*smoothstep(34.,20.,vFogDepth)*(1.-uYear.y); // dark under the thick grass, as far as it is drawn
@@ -165,7 +148,7 @@ export class Garden {
   season(y: Year, wind: number, r: THREE.WebGLRenderer) {
     air.year.value.set(y.fall, y.snow, wind, 0)
     this.trees.season(y, r)
-    this.cover.season(y.flowers, y.fall * (1 - 0.9 * y.snow))
+    this.cover.season(y.flowers, y.fall * (1 - 0.9 * y.snow), y.leaves); this.bushes.season(bunches(y.leaves))
     this.#ripe = (6 + 38 * Math.min(1, Math.max(0, y.fall * 1.6 + (y.warm > 0 ? y.warm * 0.09 : 0) - y.snow))) / FRUIT
     this.#greats = ''
   }
@@ -211,6 +194,9 @@ export class Garden {
     this.root.add(water)
   }
 
+  /** The ground is different here now: what grows on it is made again. */
+  again(x: number, z: number, r: number) { this.cover.again(x, z, r); this.bushes.again(x, z, r) }
+
   /** all: this picture must be right at once. */
   update(t: number, camera: THREE.Camera, all = false) {
     const { x, z } = camera.position
@@ -221,11 +207,12 @@ export class Garden {
     const water = this.#water
     ;(water.material as THREE.ShaderMaterial).uniforms.time!.value = t * 0.12
     water.position.x = x; water.position.z = z
-    const bare = this.old.clear(this.made.bare); this.cover.clear(overPaths(this.deposits.root.visible ? this.deposits.clear(bare) : bare))
+    const his = this.old.clear(this.made.bare), bare = overPaths(this.deposits.root.visible ? this.deposits.clear(his) : his)
+    this.cover.clear(bare); this.bushes.clear(bare)
     this.trees.update(camera, this.land, all)
     this.rocks.update(camera, this.land)
     this.#fruit(x, z)
-    this.cover.update(camera, all)
+    this.cover.update(camera, all); this.bushes.update(camera, all)
     water.visible = this.#wet(camera)
     this.#whole = all; this.#mirrors = all || (water.visible && this.#open(camera))
   }
