@@ -21,10 +21,10 @@ const about = (yaw: number, pitch: number, roll = 0) => new Quaternion().setFrom
 /** The angle round x that turns the way (y, z) of a bone to a wanted one. */
 const angleTo = (y: number, z: number, ty: number, tz: number) => round(Math.atan2(tz, ty) - Math.atan2(z, y))
 
-/** How each kind goes and holds itself. stride: how long its steps are. bend: how much the back works when it runs. hop: it jumps with both hind feet at once. neck, head: how it holds them, 0 is as the model stands. tail: up, and how much it swings. */
-type Way = { stride?: number; bend?: number; hop?: number; nod?: number; tail: readonly [up: number, swing: number, fast: number]; tailRuns?: number; tailSits?: number; tailSleeps?: number; neck?: number; lies: 'paws' | 'under'; sleeps: 'curl' | 'flat' | 'aside' | 'paws'; upright?: number }
+/** How each kind goes and holds itself. stride: how long its steps are. bend: how much the back works when it runs. hop: it jumps with both hind feet at once. neck, head: how it holds them, 0 is as the model stands. tail: up, and how much it swings. tucks: asleep it has its front paws so far under its chest, and its tail lies round it. */
+type Way = { stride?: number; bend?: number; hop?: number; nod?: number; tail: readonly [up: number, swing: number, fast: number]; tailRuns?: number; tailSits?: number; tailSleeps?: number; neck?: number; lies: 'paws' | 'under'; sleeps: 'curl' | 'flat' | 'aside' | 'paws'; tucks?: number; upright?: number }
 const WAYS: Record<string, Way> = {
-  dog: { bend: 0.8, tail: [0, 0.16, 5], tailSits: 0.2, tailSleeps: -0.95, lies: 'paws', sleeps: 'paws' }, cat: { bend: 1, tail: [0.35, 0.22, 1.3], tailRuns: 0.35, tailSits: -0.2, lies: 'paws', sleeps: 'paws' },
+  dog: { bend: 0.8, tail: [0, 0.16, 5], tailSits: 0.2, tailSleeps: -0.95, lies: 'paws', sleeps: 'paws' }, cat: { bend: 1, tail: [0.35, 0.22, 1.3], tailRuns: 0.35, tailSits: -0.2, lies: 'paws', sleeps: 'paws', tucks: 1 },
   fox: { bend: 0.9, tail: [0.62, 0.1, 1.4], tailRuns: 0.95, tailSits: 0.1, lies: 'paws', sleeps: 'paws' }, squirrel: { stride: 1.5, bend: 1.5, hop: 1, tail: [0, 0.1, 9], tailRuns: -0.42, tailSits: 0.35, lies: 'paws', sleeps: 'curl', upright: 0.92 },
   mouse: { stride: 1.2, bend: 0.5, tail: [0, 0.22, 1.7], tailSits: 0, lies: 'paws', sleeps: 'curl', upright: 0.72 }, hedgehog: { bend: 0.1, tail: [0, 0, 1], lies: 'paws', sleeps: 'curl' },
   pig: { bend: 0.25, nod: 0.5, tail: [0, 0.35, 6], lies: 'under', sleeps: 'flat' }, cow: { bend: 0.12, nod: 1, tail: [0, 0.2, 1.5], lies: 'under', sleeps: 'aside' }, horse: { bend: 0.2, nod: 1, tail: [0.12, 0.22, 1.9], tailRuns: 0.55, lies: 'under', sleeps: 'aside' },
@@ -135,9 +135,12 @@ export class Gait {
     const p = this.#rest('pelvis').clone().add(move)
     this.#set('pelvis', about(yaw - bend, pitch, roll), p); this.#set('spine', about(yaw, (pitch + front) / 2, roll)); this.#set('chest', about(yaw + bend, front, roll)); return front
   }
-  #tail(pitch: number, up: number, yaw: number, wag: number, curl: number, base: number) {
+  #tail(pitch: number, up: number, yaw: number, wag: number, curl: number, base: number, floor?: number) { // floor: it lies on the ground and not in it
     let r = about(base, pitch).multiply(about(yaw, 0))
-    for (let i = 0; i < 4; i++) { r = r.clone().multiply(about(wag * Math.sin(this.#wag - i * 0.75) * (0.6 + 0.4 * i) - curl * (i ? 0.62 : 0.25), i ? up * 0.14 : up)); this.#set(`t${i}`, r) }
+    for (let i = 0; i < 4; i++) { r = r.clone().multiply(about(wag * Math.sin(this.#wag - i * 0.75) * (0.6 + 0.4 * i) - curl * (i ? 0.62 : 0.25), i ? up * 0.14 : up)); this.#set(`t${i}`, r)
+      const at = this.#at.get(`t${i}`)!, from = this.#p[at]!, way = this.#now(`t${i}`, this.#end[at]!).sub(from), y = floor === undefined ? 0 : floor - from.y
+      if (floor !== undefined && way.y < y) { const long = way.length(), wide = Math.hypot(way.x, way.z), high = Math.min(long, Math.max(-long, y)), k = Math.sqrt(long * long - high * high) / Math.max(1e-6, wide); r = new Quaternion().setFromUnitVectors(way.clone().normalize(), V.set(way.x * k, high, way.z * k).normalize()).multiply(r); this.#set(`t${i}`, r) }
+    }
   }
 
   #quad(m: Moment, run: number, trot: number, stride: number, on: number, travel: number) {
@@ -146,10 +149,10 @@ export class Gait {
     const flex = 0.24 * bends * bound * M * Math.sin(TAU * (ph + 0.06)), rock = (0.05 + 0.05 * bends) * bound * M * Math.sin(TAU * (ph - 0.12)), jump = bound * M * L * (hop ? 0.34 : 0.1) * Math.max(-0.4, Math.sin(TAU * (ph + 0.55))), bob = M * (1 - bound) * L * (-0.028 + 0.014 * Math.cos(TAU * 2 * (ph + 0.12))) + trot * M * L * 0.02 * Math.cos(TAU * 2 * ph)
     const side = M * (1 - bound) * Math.sin(TAU * (ph + 0.1)), sway = stands * Math.sin(t * 0.37) * 0.022 * L + side * 0.018 * L, [neckDown, bow] = this.#down(), deep = Math.max(k.curl, k.aside, k.rest) * k.lie
     // How high the body is, and how it leans: standing, sitting, lying.
-    const S0 = Math.atan2(S.y - P.y, S.z - P.z), T = Math.hypot(S.y - P.y, S.z - P.z), sitY = (w.upright ? 0.46 : 0.42) * P.y, rise = w.upright ?? Math.asin(clamp((S.y * 1.03 - sitY) / T, -0.9, 0.95)) - S0, sitZ = S.z - T * Math.cos(rise + S0) - (w.upright ? 0.1 * L : 0), drop = this.shape.belly * (k.held ? 0.98 : 0.94 + 0.12 * k.curl), low = w.upright || k.held > 0.01 ? 0 : (w.lies === 'paws' ? 0.17 : 0.08) * k.lie * (1 - k.flat), sinks = -low * L, tips = low * (1 - 0.85 * k.curl)
+    const S0 = Math.atan2(S.y - P.y, S.z - P.z), T = Math.hypot(S.y - P.y, S.z - P.z), sitY = (w.upright ? 0.46 : 0.42) * P.y, rise = w.upright ?? Math.asin(clamp((S.y * 1.03 - sitY) / T, -0.9, 0.95)) - S0, sitZ = S.z - T * Math.cos(rise + S0) - (w.upright ? 0.1 * L : 0), drop = this.shape.belly * (k.held ? 0.98 : 0.94 + 0.12 * k.curl + 0.2 * (w.tucks ?? 0) * k.rest), low = w.upright || k.held > 0.01 ? 0 : (w.lies === 'paws' ? 0.17 * (1 - (w.tucks ?? 0) * k.rest) : 0.08) * k.lie * (1 - k.flat), sinks = -low * L, tips = low * (1 - 0.85 * k.curl)
     const y = mix(mix(bob + jump, sitY - P.y, k.sit), -drop + sinks, k.lie), z = k.sit * (sitZ - P.z) * (w.upright ? 0.35 : 1), dig = k.dig * Math.sin(t * 17), bowing = bow * k.eat * (1 - k.lie), pitch = -rise * k.sit - tips + flex + rock + bowing, front = -rise * k.sit * (w.upright ? 0.92 : 1) - tips - flex + rock + bowing - (w.upright ? 0 : 0.05 * k.sit), curl = k.curl * 0.82 + k.held * 0.12, turn = k.turn * 0.5
     const arch = k.stroke * (this.shape.kind === 'cat' ? 0.12 : 0) // a cat puts up its back under his paw
-    const rest = deep > 0.01 ? this.#down(this.shape.belly * (w.sleeps === 'curl' ? 1 : 0.9) + (w.upright ? 0 : w.sleeps === 'curl' ? 0.15 * L : w.sleeps === 'paws' ? 0.1 * L : 0))[0] : 0 // before the body is put: it tries out poses
+    const rest = deep > 0.01 ? this.#down(this.shape.belly * (w.sleeps === 'curl' ? 1 : 0.9) + (w.upright ? 0 : w.sleeps === 'curl' ? 0.15 * L : w.sleeps === 'paws' ? 0.1 * L * (1 - (w.tucks ?? 0)) : 0))[0] : 0 // before the body is put: it tries out poses
     this.#trunk(new Vector3(sway - k.lean * L * 0.4, y, z), pitch + arch, front - arch, 0, curl + turn * 0.35, 0.02 * side * (1 - bound) + k.lean + stands * 0.012 * Math.sin(t * 0.37))
     if (k.curl > 0.01) { const i = this.#at.get('spine')!, dx = (this.#rest('spine').x - this.#p[i]!.x) * k.curl, dz = (this.#rest('spine').z - this.#p[i]!.z) * k.curl; for (const n of ['pelvis', 'spine', 'chest']) this.#p[this.#at.get(n)!]!.add(V.set(dx, 0, dz)) } // it rolls up round its middle
     const cy = curl + turn * 0.35, py = -cy
@@ -159,7 +162,7 @@ export class Gait {
       -0.465 * Math.min(1, neckDown) * k.eat * 0.65 - 0.465 * Math.min(1, rest) * deep - k.look * 0.5 - rock * 0.5 + nibble + k.sit * (w.upright ? 0.12 : 0) + (k.eat ? 0.1 * dig : 0) + k.stroke * -0.12, k.yaw + turn * 0.6 + k.curl * 0.95 + k.aside * 1.1 + k.rest * 0.16 + chew * 0.8, k.curl * 0.25 + k.stroke * 0.12 * Math.sign(k.yaw || 1))
     // The tail.
     const happy = k.stroke * (this.shape.kind === 'dog' ? 1 : 0), up = mix(mix(mix(w.tail[0], w.tailRuns ?? w.tail[0], M * bound), w.tailSits ?? w.tail[0], k.sit), mix(0.12, w.tailSleeps ?? 0.12, Math.max(k.curl, k.rest)), k.lie) - arch * -4, wag = (w.tail[1] * (0.6 + 0.4 * M) + 0.42 * happy) * alive * (1 - 0.8 * k.lie)
-    this.#tail(pitch * (1 - 0.8 * k.sit) * (1 - 0.7 * bound * M), up, k.sit * (w.upright ? 0 : -0.35) * (1 - happy), wag, k.curl * 1.5 + (k.sit * (w.upright ? 0 : 0.8) + k.lie * (1 - k.curl) * 0.35) * (1 - happy), py)
+    this.#tail(pitch * (1 - 0.8 * k.sit) * (1 - 0.7 * bound * M), up, k.sit * (w.upright ? 0 : -0.35) * (1 - happy), wag, k.curl * 1.5 + (k.sit * (w.upright ? 0 : 0.8) + k.lie * (1 - k.curl) * (0.35 + 1.1 * (w.tucks ?? 0) * k.rest)) * (1 - happy), py, k.lie + k.sit > 0.01 && !w.upright ? 0.07 * L : undefined)
     // The legs.
     const offs = { hl: 0, hr: mix(mix(0.5, 0.5, trot), hop ? 0.03 : 0.1, bound), fl: mix(mix(0.25, 0.5, trot), hop ? 0.42 : 0.52, bound), fr: mix(mix(0.75, 1, trot), hop ? 0.46 : 0.64, bound) }
     for (const s of ['l', 'r'] as const) for (const g of ['h', 'f'] as const) {
@@ -175,8 +178,8 @@ export class Gait {
       const put = (weight: number, where: Vector3, a: number, b: number) => { if (weight < 0.001) return; to.lerp(where, weight); low = mix(low, a, weight); toe = mix(toe, b, weight) }
       if (!fore) put(k.sit * (1 - k.lie), new Vector3(c.x * 1.25, pad, mix(hip.z, S.z, w.upright ? 0.05 : 0.34) - len * (w.upright ? 0.55 : 0.3)), flat, 0)
       else if (w.upright && k.sit > 0) { const nose = this.#now('head', this.#end[this.#at.get('head')!]!), chest = this.#now('chest', S); put(k.sit * (1 - k.lie), new Vector3(q * Math.abs(c.x) * mix(0.75, 0.42, k.paws), mix(chest.y - 0.1 * L, nose.y - 0.46 * L, k.paws), mix(chest.z + 0.42 * L, nose.z - 0.16 * L, k.paws)), mix(-0.2, -0.45, k.paws), mix(0.9, 0.35, k.paws)) }
-      const tuck = Math.max(k.curl, k.held)
-      if (w.lies === 'paws') put(k.lie, fore ? at(0, pad, mix(0.66, -0.2, tuck) * (S.y - c.y)) : at(Math.abs(c.x) * 0.35, pad, -0.12 * L - len * 0.3 + 0.1 * L * tuck), flat, 0)
+      const tuck = Math.max(k.curl, k.held, (w.tucks ?? 0) * k.rest)
+      if (w.lies === 'paws') put(k.lie, fore ? at(0, pad, mix(0.66, -0.2 + 0.35 * (w.tucks ?? 0) * k.rest, tuck) * (S.y - c.y)) : at(Math.abs(c.x) * 0.35, pad, -0.12 * L - len * 0.3 + 0.1 * L * tuck), flat, 0)
       else put(k.lie * (1 - k.flat), fore ? at(0.02 * L, pad * 0.9, 0.24 * L) : at(0.1 * L, pad, -0.02 * L), fore ? under : flat, fore ? under * 0.9 : 0)
       if (k.flat > 0.001) put(k.flat, new Vector3(c.x + (s === 'l' ? -0.05 : 0) * L, c.y - drop * 0.86, c.z + (fore ? 0.12 : 0.05) * L), fore ? 0.25 : -0.1, 0.2)
       this.#reach(`${g}${s}`, to, yg * Math.max(k.curl, k.held), low, toe, fore ? KNEE_BACK : KNEE_FRONT)

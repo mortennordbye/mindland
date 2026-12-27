@@ -212,9 +212,9 @@ function winged(o: Winged, n: number) {
   const mesh = new THREE.InstancedMesh(g, m, n)
   mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.visible = false
   return { mesh, pose, size: o.size, set(all: (Posed | null)[], sizes?: number[]) {
-    mesh.visible = all.some(Boolean)
+    mesh.count = all.findLastIndex(Boolean) + 1; mesh.visible = mesh.count > 0 // each one costs its triangles, also when it has no size
     if (!mesh.visible) return
-    for (let i = 0; i < n; i++) {
+    for (let i = 0; i < mesh.count; i++) {
       const b = all[i], k = b && !b.inside ? o.size * (sizes?.[i] ?? 1) : 0
       mesh.setMatrixAt(i, b ? M.compose(P.set(b.x, b.y, b.z), Q.setFromEuler(E.set(b.open > 0.5 ? -b.pitch : 0.9 * b.peck - b.pitch, b.heading, b.roll ?? 0)), S.set(k, k, k)) : M.makeScale(0, 0, 0))
       pose.setXYZW(i, b?.open ?? 0, b?.flap ?? 0, b?.tuck ?? 0, b?.head ?? 0)

@@ -255,8 +255,11 @@ export class Raccoon {
     for (let i = 0; i < this.#tries; i++) { back(); reach(1); aim.add(goal).sub(this.#palm(side, v)) }
     back(); reach(q)
   }
-  /** So much lower than when he stands his body is now, in metres: an animal in his arms goes down with him when he sits. */
-  get lower() { return Math.max(0, (this.#hips.y - this.#bones.hips!.position.y) * SCALE) }
+  /** Where an animal lies that he carries, and how it is turned: on his paws, wherever they are, and in his lap when he sits. Across his arms, and it looks to his left. */
+  lies(): { x: number; y: number; z: number; heading: number } {
+    const { x, y, z } = this.between, heading = this.root.rotation.y + Math.PI / 2, lap = THREE.MathUtils.clamp(((this.#hips.y - this.#bones.hips!.position.y) * SCALE) / 0.14, 0, 1)
+    return { x, y: y - 0.03 + 0.1 * lap, z, heading }
+  }
   #palm(side: 'L' | 'R', out: THREE.Vector3) { return this.#bones[`hand.${side}`]!.localToWorld(out.set((side === 'L' ? 1 : -1) * 0.11, -0.05, 0.03)) }
 
   /** Each foot stays where it stands until the body has gone or turned too far from it. Then it makes a step, one foot after the other. */

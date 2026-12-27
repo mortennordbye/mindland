@@ -2,8 +2,9 @@ import assert from 'node:assert/strict'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import * as THREE from 'three'
 import { COATS, KINDS } from '../src/shared/pets.ts'
-import { MODELS, readAnimal } from '../src/web/animals.ts'
+import { Animals, MODELS, readAnimal } from '../src/web/animals.ts'
 import { Gait, type Does, type Moment } from '../src/web/gait.ts'
 
 const dir = join(import.meta.dirname, '../assets/animals'), body = (k: string) => { const b = readFileSync(join(dir, `${k}.bin`)); return readAnimal(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer) }
@@ -59,3 +60,26 @@ test('one pose goes over into the next: no bone jumps, and its feet do not slide
   }
 })
 test('each kind that "pets" can show has a shape', () => assert.deepEqual([...KINDS].sort(), [...MODELS, 'magpie'].sort()))
+
+const raw = (k: string) => { const b = readFileSync(join(dir, `${k}.bin`)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer }
+test('a file that is cut, too long or no body at all is not taken', () => {
+  for (const k of MODELS) { const b = raw(k); assert.throws(() => readAnimal(b.slice(0, b.byteLength - 400)), k); assert.throws(() => readAnimal(b.slice(0, 900)), k) }
+  assert.throws(() => readAnimal(new TextEncoder().encode('<!doctype html><p>Not here</p>').buffer as ArrayBuffer))
+})
+test('a body that did not come is asked for again after some time, and then it is there', async t => {
+  let clock = 1000; t.mock.method(performance, 'now', () => clock); t.mock.method(console, 'warn', () => {})
+  const all = new Animals(new THREE.Scene(), {} as never), asked: string[] = []; all.open()
+  let answer: () => Promise<ArrayBuffer> = () => Promise.reject(new Error('404')); t.mock.method(globalThis, 'fetch', async (f: string) => { asked.push(String(f)); return new Response(await answer()) })
+  assert.equal(all.has('hen'), false); await all.settled(); assert.equal(asked.length, 1)
+  assert.equal(all.has('hen'), false); assert.equal(asked.length, 1, 'not in each picture'); clock += 20_000
+  assert.equal(all.has('hen'), false); await all.settled(); assert.equal(asked.length, 2); clock += 20_000
+  assert.equal(all.has('hen'), false); assert.equal(asked.length, 2, 'it waits longer after each fault'); clock += 20_000
+  answer = async () => raw('hen'); all.has('hen'); await all.settled(); assert.equal(asked.length, 3); assert.equal(all.has('hen'), true)
+})
+test('the tail of one that lies, sleeps or sits is on the ground and not in it', () => {
+  for (const k of MODELS) for (const does of ['lie', 'sleep', 'sit'] as const) {
+    const { head } = body(k), i = head.bones.findIndex(b => b[0] === 't3'); if (i < 0 || ['hen', 'squirrel', 'mouse', 'hedgehog'].includes(k)) continue
+    const g = new Gait(head, 5), b = head.bones[i]!; for (let n = 0; n < 60; n++) g.update(at({ does }), n ? 0.05 : 0, n * 0.05, out)
+    const o = i * 12 + 4, y = out[o]! * b[5] + out[o + 1]! * b[6] + out[o + 2]! * b[7] + out[o + 3]!; assert.ok(y > -0.01 * head.span, `${k} ${does}: ${(y / head.span).toFixed(3)}`)
+  }
+})

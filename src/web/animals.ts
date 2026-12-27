@@ -30,7 +30,8 @@ export function readAnimal(file: ArrayBuffer): { head: Head; levels: Level[]; sk
     const raw = words(new Uint16Array(n * 3), n, 3), nor = bytes(new Int8Array(n * 3), n, 3), comb = bytes(new Int8Array(n * 3), n, 3), fur = bytes(new Uint8Array(n * 4), n, 4), bone = bytes(new Uint8Array(n * 4), n, 4), much = bytes(new Uint8Array(n * 4), n, 4), looks = Array.from({ length: head.looks }, () => bytes(new Uint8Array(n * 3), n, 3))
     return { n, pos: Float32Array.from(raw, (v, i) => head.low[i % 3]! + (v / 65535) * head.span), nor, comb, fur, bone, much, looks, idx: words(new Uint16Array(tris * 3), tris * 3, 1), ...(head.skin && !level && { uv: words(new Uint16Array(n * 2), n, 2) }) }
   })
-  return { head, levels, skins: (head.skin ?? []).map(n => from.slice(at, (at += n))) }
+  const skins = (head.skin ?? []).map(n => from.slice(at, (at += n))); if (at !== from.length) throw new Error(`it has ${from.length} bytes and not ${at}`) // else it would be a torn body
+  return { head, levels, skins }
 }
 
 const smooth = THREE.MathUtils.smoothstep, FEATHER = 250, SPINE = 244 /* and 238 is a strand of long hair */ // in the place of "how much it shines": 255 is an eye
@@ -57,15 +58,15 @@ class Grown {
   }
 }
 const dice = (seed: number) => () => (seed = (seed * 16807) % 2147483647) / 2147483647
-/** The feathers of a hen lie over each other as tiles do: long and thin at the neck, broad on the wing, and long ones in the tail. */
+/** The feathers of a hen lie over each other as tiles do: long and thin at the neck, broad on the wing, and long ones in the tail. big: few large ones do the work of many. They differ less from each other and the tail stays as long, so that from far it is the same hen. */
 function feathers(l: Level, n: number, big: number): Level {
   const g = new Grown(l), rnd = dice(7), rr = (a: number, b: number) => a + (b - a) * rnd(), X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), W = new THREE.Vector3()
   for (const s of spread(l, n, rnd)) {
     if (l.fur[s.i * 4]! < 128) continue
     const { x, y, z } = s.p, neck = smooth(y, 0.235, 0.29) * smooth(z, -0.01, 0.05), tail = smooth(-z, 0.075, 0.11) * smooth(y, 0.185, 0.23), wing = smooth(Math.abs(x), 0.05, 0.066) * smooth(y, 0.14, 0.165) * smooth(-z, -0.09, -0.05) * (1 - neck) * (1 - tail), head = smooth(y, 0.34, 0.365)
-    const long = big * (0.024 + 0.012 * wing + 0.03 * tail + 0.008 * neck * (1 - head) - 0.004 * smooth(0.15 - y, 0, 0.05)) * (1 - 0.55 * head) * rr(0.85, 1.15), wide = long * (0.72 - 0.36 * neck - 0.3 * tail + 0.08 * wing)
+    const long = big * (0.024 + 0.012 * wing + (0.03 * tail) / big ** 1.5 + 0.008 * neck * (1 - head) - 0.004 * smooth(0.15 - y, 0, 0.05)) * (1 - 0.55 * head) * rr(0.85, 1.15), wide = long * (0.72 - 0.36 * neck - 0.3 * tail + 0.08 * wing)
     Y.copy(s.c).addScaledVector(s.n, 0.1 + rr(0, 0.05) + 0.08 * tail).addScaledVector(W.set(rr(-1, 1), rr(-1, 1), rr(-1, 1)), 0.07).normalize(); X.crossVectors(Y, s.n).normalize(); Z.crossVectors(X, Y).multiplyScalar(Math.sign(Z.dot(s.n)) || 1); if (Z.dot(s.n) < 0) Z.negate()
-    const tint = rr(0.88, 1.1) * (rnd() < 0.12 + 0.2 * neck ? 0.72 : 1), N = s.n.clone().multiplyScalar(0.75).add(Z.clone().multiplyScalar(0.4)).normalize(), o: number[] = []
+    const tint = 1 + (rr(0.88, 1.1) * (rnd() < 0.12 + 0.2 * neck ? 0.72 : 1) - 1) / big ** 1.5, N = s.n.clone().multiplyScalar(0.75).add(Z.clone().multiplyScalar(0.4)).normalize(), o: number[] = []
     for (const v of [0, 0.5, 1]) for (const u of [-1, 0, 1]) o.push(g.put(s.i, s.p.clone().addScaledVector(X, u * wide * 0.5).addScaledVector(Y, v * long).addScaledVector(Z, 0.0012 + 0.09 * long * Math.sin(v * 2.4) - 0.1 * wide * u * u), W.copy(N).addScaledVector(X, u * 0.45).normalize(), u, v, FEATHER, tint * (v === 0 ? 0.62 : 1)))
     for (const r of [0, 3]) for (const q of [0, 1]) g.idx.push(o[r + q]!, o[r + q + 1]!, o[r + q + 4]!, o[r + q]!, o[r + q + 4]!, o[r + q + 3]!)
   }
@@ -151,7 +152,7 @@ class Kind {
   readonly head: Head; readonly near: Drawn; readonly far: Drawn; readonly shade: Drawn
   constructor({ head, levels }: ReturnType<typeof readAnimal>, bone: THREE.IUniform, fine: boolean, painted?: THREE.Texture) {
     const [a, b] = levels as [Level, Level], eye: V3 = [0, 0, 0.2]; this.head = head
-    const near = head.feather ? feathers(a, fine ? 3400 : 1500, fine ? 1 : 1.4) : head.spines ? spines(a, fine ? 5200 : 2400, fine ? 1 : 1.4, eye) : a, far = head.feather ? feathers(b, 420, 2.4) : head.spines ? spines(b, 900, 2.2, eye) : b
+    const near = head.feather ? feathers(a, fine ? 3400 : 1500, fine ? 1 : 1.4) : head.spines ? spines(a, fine ? 5200 : 2400, fine ? 1 : 1.4, eye) : a, far = head.feather ? feathers(b, 560, 2.05) : head.spines ? spines(b, 900, 2.2, eye) : b
     this.near = new Drawn(near, head, bone, false, painted); this.far = new Drawn(far, head, bone); this.shade = new Drawn(b, head, bone, true)
   }
   get all() { return [this.near, this.far, this.shade] }
@@ -174,14 +175,16 @@ class Drawn {
   clear() { this.#n = 0 }
   add(row: number, layer: number, large: number, left: number) { if (this.#n < COPIES) (this.#ones.array as Float32Array).set([row, layer, large, left], this.#n++ * 4) }
   done() { this.#g.instanceCount = this.#n; this.mesh.visible = this.#n > 0; if (this.#n) { this.#ones.clearUpdateRanges(); this.#ones.addUpdateRange(0, this.#n * 4); this.#ones.needsUpdate = true } return this.#n * this.tris }
-  free() { this.#g.dispose() }
 }
 
 type One = { gait: Gait; row: number; seen: number; kind: Model }
 const M = new THREE.Matrix4(), P = new THREE.Vector3(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), SPOTS = 160
+/** ms: so long a file may take, for the window and for his own eyes, which wait for it. After a fault it is asked for again, first after AGAIN and then each time later, up to LATEST. */
+const PATIENCE = 120_000, EYES = 10_000, AGAIN = 15_000, LATEST = 600_000
+const fetched = async (f: string, ms: number) => { const r = await fetch(f, { signal: AbortSignal.timeout(ms) }); if (!r.ok) throw new Error(`${f}: ${r.status}`); return r.arrayBuffer() }
 /** All animals with a body from a file. fetched: how a file is read; a test gives its own. */
 export class Animals {
-  #scene: THREE.Scene; #phone: boolean; #exact: boolean; #bones: THREE.DataTexture; #uBones: THREE.IUniform; #kinds: Partial<Record<Model, Kind | 'comes' | 'lost'>> = {}; #coming: Partial<Record<Model, Promise<void>>> = {}; #ones = new Map<string, One>(); #free = Array.from({ length: ROWS }, (_, i) => i); #spots: THREE.InstancedMesh; #last = 0; #open = false; #n = 0; #trod: number[] = Array(8).fill(-1)
+  #scene: THREE.Scene; #phone: boolean; #exact: boolean; #bones: THREE.DataTexture; #uBones: THREE.IUniform; #kinds: Partial<Record<Model, Kind | 'comes' | 'lost'>> = {}; #coming: Partial<Record<Model, Promise<void>>> = {}; #faults: Partial<Record<Model, { n: number; until: number }>> = {}; #ones = new Map<string, One>(); #free = Array.from({ length: ROWS }, (_, i) => i); #spots: THREE.InstancedMesh; #last = 0; #open = false; #n = 0; #trod: number[] = Array(8).fill(-1)
   /** Changes when a shadow of an animal must be drawn again. */
   shadow = ''
   /** How many triangles the last picture had of them. */
@@ -199,13 +202,18 @@ export class Animals {
   /** True when this kind can be drawn. When not, its file is on its way if one of them is near. */
   has(kind: Model, near = true): boolean {
     const k = this.#kinds[kind]; if (k instanceof Kind) return true
-    if (!k && near && this.#open) void this.load(kind)
+    if (near && this.#open && (!k || (k === 'lost' && performance.now() > this.#faults[kind]!.until))) void this.load(kind)
     return false
   }
-  async load(kind: Model, read = async (f: string) => { const r = await fetch(f); if (!r.ok) throw new Error(`${f}: ${r.status}`); return r.arrayBuffer() }) {
+  async load(kind: Model, read = (f: string) => fetched(f, this.#exact ? EYES : PATIENCE)) {
     return this.#coming[kind] ??= (async () => {
       this.#kinds[kind] = 'comes'
-      try { const got = readAnimal(await read(`animals/${kind}.bin`)), k = new Kind(got, this.#uBones, !this.#phone && !this.#exact, got.skins.length ? await stack(got.skins, this.#phone ? 384 : 768) : undefined); this.#kinds[kind] = k; for (const d of k.all) { d.mesh.visible = false; this.#scene.add(d.mesh) } } catch (e) { console.warn(`No body for the ${kind}:`, e); this.#kinds[kind] = 'lost' } // then its old look stays
+      try {
+        const got = readAnimal(await read(`animals/${kind}.bin`)); new Gait(got.head).update({ does: 'stand', x: 0, y: 0, z: 0, heading: 0, walked: 0, size: 1 }, 0, 0, new Float32Array(WIDE * 4)) // a body that cannot stand is found here, and not in each picture
+        const k = new Kind(got, this.#uBones, !this.#phone && !this.#exact, got.skins.length ? await stack(got.skins, this.#phone ? 384 : 768) : undefined); this.#kinds[kind] = k; for (const d of k.all) { d.mesh.visible = false; this.#scene.add(d.mesh) }
+      } catch (e) { // then its old look stays, and one that has no old look is not seen until the file comes
+        const n = this.#faults[kind]?.n ?? 0; console.warn(`No body for the ${kind}:`, e); this.#kinds[kind] = 'lost'; delete this.#coming[kind]; this.#faults[kind] = { n: n + 1, until: performance.now() + Math.min(LATEST, AGAIN * 2 ** n) }
+      }
     })()
   }
   /** All files that were asked for are here. For his own eyes, which make only one picture. */
@@ -220,7 +228,7 @@ export class Animals {
     const dt = Math.min(0.2, Math.max(0, (now - this.#last) / 1000)), jump = now - this.#last > 5000 || now < this.#last, t = (now / 1000) % 100000, eye = camera.position; this.#last = now; this.#n++
     for (const k of Object.values(this.#kinds)) if (k instanceof Kind) for (const d of k.all) d.clear()
     M.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); const view = new THREE.Frustum().setFromProjectionMatrix(M), ball = new THREE.Sphere(), draw: { a: Animal; k: Kind; o: One; tall: number; layers: number; d: number }[] = []; let spot = 0; const shadows: string[] = []
-    const dark = (p: THREE.Vector3, wide: number, long: number, turn: number) => { if (spot < SPOTS) { this.#spots.setMatrixAt(spot++, M.compose(p, Q.setFromAxisAngle(UP, turn), S.set(wide, 1, long))) } }
+    const dark = (p: THREE.Vector3, wide: number, long: number, turn: number, [up, side]: readonly number[]) => { if (spot < SPOTS) { this.#spots.setMatrixAt(spot++, M.compose(p, Q.setFromEuler(TILT.set(-up!, turn, side!)), S.set(wide, 1, long))) } } // flat on the ground, also on a slope
     for (const a of list) {
       const size = a.size * UNIT[a.kind], d = Math.hypot(a.x - eye.x, a.y - eye.y, a.z - eye.z); if (d > FAR[a.kind] || !this.has(a.kind, d < FAR[a.kind])) continue
       const k = this.#kinds[a.kind] as Kind; let o = this.#ones.get(a.id)
@@ -237,8 +245,8 @@ export class Animals {
       const tall = (high * sizeOf) / Math.max(0.3, d), hair = (k.head.most * 0.55 * size * sizeOf) / Math.max(0.3, d)
       draw.push({ a, k, o, tall, d, layers: k.head.feather ? 1 : Math.round(Math.min(this.#phone ? 8 : 12, 4 + hair)) })
       if (d < 60 && lies) {
-        const down = a.does === 'lie' || a.does === 'sleep' || a.does === 'sit', y = (x: number, z: number) => height(x, z) + Math.min(0.012, high * 0.01); dark(P.set(a.x, y(a.x, a.z), a.z), k.head.wide * size * (down ? 2 : 1.6), k.head.span * size * (down ? 0.62 : 0.7), a.heading)
-        if (d < 22 && !down) for (const f of o.gait.feet) { const up = f.y - height(f.x, f.z); if (up < high * 0.12) { const r = high * (k.head.feather ? 0.13 : 0.085) * (1 - (up / high) * 5); dark(P.set(f.x, y(f.x, f.z) + Math.min(0.006, high * 0.01), f.z), r, r * 1.25, a.heading) } }
+        const down = a.does === 'lie' || a.does === 'sleep' || a.does === 'sit', y = (x: number, z: number) => height(x, z) + Math.min(0.012, high * 0.01); dark(P.set(a.x, y(a.x, a.z), a.z), k.head.wide * size * (down ? 2 : 1.6), k.head.span * size * (down ? 0.62 : 0.7), a.heading, lies)
+        if (d < 22 && !down) for (const f of o.gait.feet) { const up = f.y - height(f.x, f.z); if (up < high * 0.12) { const r = high * (k.head.feather ? 0.13 : 0.085) * (1 - (up / high) * 5); dark(P.set(f.x, y(f.x, f.z) + Math.min(0.006, high * 0.01), f.z), r, r * 1.25, a.heading, lies) } }
       }
     }
     // The grass lies down under those that are nearest, a little more each moment.
@@ -246,7 +254,7 @@ export class Animals {
     air.trod.value.forEach((v, i) => { const o = near8.find(q => q.o.row === this.#trod[i]) ?? near8.find(q => !this.#trod.includes(q.o.row)); if (!o) { this.#trod[i] = -1; v.z += (0.05 - v.z) * k8; if (v.z < 0.06) v.x = 1e6; return } const wide = o.k.head.span * o.a.size * UNIT[o.a.kind] * 0.4; if (this.#trod[i] !== o.o.row) { this.#trod[i] = o.o.row; v.z = jump ? wide : 0.05 } v.set(o.a.x, o.a.z, v.z + (wide - v.z) * k8) })
     air.trods.value = air.trod.value.reduce((n, v, i) => (v.x < 1e6 ? i + 1 : n), 0)
     // Not more triangles than the picture has room for: first the near ones get fewer layers of hair, and then they get the light body.
-    const room = this.#phone ? 110e3 : this.#exact ? 200e3 : 280e3; let want = 0; draw.sort((p, q) => q.tall - p.tall)
+    const room = this.#phone ? 95e3 : this.#exact ? 200e3 : 280e3; let want = 0; draw.sort((p, q) => q.tall - p.tall)
     const light = (o: (typeof draw)[number]) => o.tall < (this.#phone ? 70 : 90); for (const o of draw) want += light(o) ? 3 * o.k.far.tris : o.layers * o.k.near.tris
     const less = Math.min(1, room / Math.max(1, want)); let used = 0
     for (const o of draw) {
@@ -261,4 +269,4 @@ export class Animals {
     this.#spots.count = spot; this.#spots.visible = spot > 0; if (spot) this.#spots.instanceMatrix.needsUpdate = true
   }
 }
-const UP = new THREE.Vector3(0, 1, 0), seedOf = (id: string) => { let h = 7; for (const c of id) h = (h * 31 + c.charCodeAt(0)) % 9973; return h / 97 }
+const TILT = new THREE.Euler(0, 0, 0, 'YXZ'), seedOf = (id: string) => { let h = 7; for (const c of id) h = (h * 31 + c.charCodeAt(0)) % 9973; return h / 97 }

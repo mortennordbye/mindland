@@ -4,7 +4,7 @@ import { ground } from '../shared/land.ts'
 import { frost, mist, moonAt, moonLight, moonPhase, rainAt, rainbow, snowfall, sunAt, wind, yearAt } from '../shared/seasons.ts'
 import { isFruit } from '../shared/finds.ts'
 import { design, standing } from '../shared/made.ts'
-import { beingAt, BODY, type Kind } from '../shared/pets.ts'
+import { beingAt, BODY, KINDS, type BeingShown, type Kind } from '../shared/pets.ts'
 import { type State, type View } from '../shared/state.ts'
 import { air, NO_MIRROR, UNDER, underAir, type Quality } from './air.ts'
 import type { Garden } from './garden.ts'
@@ -275,11 +275,14 @@ export class Scene {
     return all.slice(0, 1)
   }
   #arms = new Map<string, { held: boolean; x: number; y: number; z: number; from?: readonly [number, number, number]; t: number }>()
-  /** Those of "pets", each where it is now. It looks at his face. Up into his arms and down from them it takes half a second. */
+  /** Those of "pets" that this page can draw. A newer server can know more kinds than this page. */
+  #known(): BeingShown[] { return (this.next?.pets?.all ?? []).filter(b => KINDS.includes(b.kind) && b.path.length > 0) }
+  /** Each of them where it is now. It looks at his face. Up into his arms and down from them it takes half a second. */
   #pets(s: State, now: number): (Omit<Animal, 'kind'> & { kind: Kind })[] {
     const him = this.raccoon.root.position, face = [him.x, him.y + EYE_HEIGHT * 0.75, him.z] as const
-    const at = (p: ReturnType<typeof beingAt>) => p.does === 'carried' ? { ...p, x: p.x - Math.cos(p.heading) * 0.03, y: p.y - 0.07 - this.raccoon.lower, z: p.z + Math.sin(p.heading) * 0.03 } : p // down onto his paws
-    return (this.next?.pets?.all ?? []).map(b => {
+    const known = this.#known(), at = (p: ReturnType<typeof beingAt>) => (p.does === 'carried' && this.raccoon.between.lengthSq() ? { ...p, ...this.raccoon.lies() } : p) // before his first picture he has no paws yet
+    for (const id of this.#arms.keys()) if (!known.some(b => b.id === id)) this.#arms.delete(id)
+    return known.map(b => {
       const p = at(beingAt(b, now, s)), held = p.does === 'carried'; let a = this.#arms.get(b.id)
       if (a && a.held !== held && now - a.t < 1000 && now >= a.t) this.#arms.set(b.id, (a = { ...a, held, from: [a.x, a.y, a.z], t: now })); else if (!a || a.held !== held) this.#arms.set(b.id, (a = { held, x: p.x, y: p.y, z: p.z, t: now }))
       const k = a.from ? (now - a.t) / 500 : 1
@@ -313,7 +316,7 @@ export class Scene {
       const o = new Parts(3); piece(o, a.what, 0); o.into(this.#meal, this.#garden.made.materials)
     }
     this.#garden.made.drawings(s, now)
-    this.raccoon.sees = this.#sees(s, now); this.raccoon.holds = this.next?.pets?.all.some(b => b.then === 'carried') ?? false; this.raccoon.update(s, now, dt, camera.position); air.him.value.copy(this.raccoon.root.position)
+    this.raccoon.sees = this.#sees(s, now); this.raccoon.holds = this.#known().some(b => b.then === 'carried'); this.raccoon.update(s, now, dt, camera.position); air.him.value.copy(this.raccoon.root.position)
     this.raccoon.moonlit(this.#asHim ? 0 : this.#moonlit, s.fires, now)
     this.raccoon.root.visible = !this.#grave.update(s, now)
     this.#follow(camera)
@@ -392,7 +395,7 @@ export class Scene {
   /** For his own eyes: the bodies of all animals near him are here. It makes one picture only, and does not wait for a next one. */
   async near(s: State, now: number, camera: THREE.Camera) {
     this.animals.open(); camera.position.set(s.x, EYE_HEIGHT, s.z); const [pies, rest] = parted(this.#pets(s, now)); this.#wild.update(s, now, camera, pies)
-    for (const a of rest) if (Math.hypot(a.x - s.x, a.z - s.z) < 120) this.animals.has(a.kind)
+    for (const a of rest) if (a.does === 'carried' || Math.hypot(a.x - s.x, a.z - s.z) < 120) this.animals.has(a.kind)
     await this.animals.settled()
   }
   /** The view from the raccoon's own head. The land must be there: see Pieces.ready. */
