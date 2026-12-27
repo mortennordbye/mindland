@@ -1161,7 +1161,7 @@ export class World extends EventEmitter {
       s.activity = { ...walk, path: this.#still(), goal: to }
       this.#lookOn()
       this.changed()
-      return `You walked to ${name}.${pulls ? ` You hold ${this.grown.by('cart', c => c.holds)}.` : ''}`
+      return pulls ? `You hold ${this.grown.by('cart', c => c.holds)}, and you set out for ${name}.` : `You walked to ${name}.`
     }
     this.#search = undefined
     const until = this.#stops && found.path.length > 1 ? untilFood(s, found.path, this.now()) : undefined, comes = pulls && this.grown.by('cart', c => c.draws(until ?? found.path, to, walk.start, walk.tempo, found.more && !until)), all = comes?.path ?? until ?? found.path, more = found.more && !until && !comes?.stops

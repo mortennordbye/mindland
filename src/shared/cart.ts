@@ -10,6 +10,8 @@ export const HAULS: Record<Haul, { w: number; d: number; kg: number; him: number
 export const WHEEL = 0.3 // metres: half of a wheel
 /** The animal walks between him and the shafts. */
 export const LEADS = 1.7
+/** So far before the middle of the cart is the middle of a horse. */
+export const HORSE_AT = 1.95
 /** How it comes along on this walk. start: of the walk. lag: metres that he goes before it moves. long: so far it is behind what draws it. lead: where the horse stood that draws it. */
 export type Moves = { start: number; lag: number; long: number; lead?: Pt }
 /** What a window needs beside the things themselves. pull: he holds this one, and trip says that it moves. tied: which horse stands before which thing. wheel: the key of the round slices of wood. */

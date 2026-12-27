@@ -1,7 +1,7 @@
 /** Round wood that rolls, wheels, and what comes along behind him: a cart, a sled, or a heavy thing that he drags. Only with "cart".
  *  The things themselves are own things of his (see own.ts), and what lies on them is a heap in them, so a life without this part still has all of it. cart.json only says which one he holds and what he has found out. */
 import { join } from 'node:path'
-import { HAULS, HIS_PULL, HORSE_PULL, LEADS, onWhat, after, paceOf, pullOf, tripAt, type CartShown, type Haul, type On, type Pose, type Under } from '../shared/cart.ts'
+import { HAULS, HIS_PULL, HORSE_AT, HORSE_PULL, LEADS, onWhat, after, paceOf, pullOf, tripAt, type CartShown, type Haul, type On, type Pose, type Under } from '../shared/cart.ts'
 import { HOUR } from '../shared/clock.ts'
 import { list, nameStuff, parse, plainOf, stuff, STUFF, type Have } from '../shared/craft.ts'
 import { areaAt, findPath, ground, waterNear, wideGrid, type Grid, type Pt } from '../shared/land.ts'
@@ -10,10 +10,11 @@ import { does, isOwn, kilosOf, partsIn, theOwn } from '../shared/own.ts'
 import { isLight, wetness, yearAt } from '../shared/seasons.ts'
 import type { State } from '../shared/state.ts'
 import { oldNear } from '../shared/stories.ts'
-import { joined, roomIn } from '../shared/store.ts'
+import { inside, joined, roomIn, VESSELS } from '../shared/store.ts'
 import { WATER } from '../shared/terrain.ts'
 import { wearAt } from '../shared/trails.ts'
 import { loadPart, saveLater } from './keep.ts'
+import { isAre } from './paws.ts'
 import type { Kind } from '../shared/matter.ts'
 import type { Fact, Lends, Part } from './part.ts'
 import { setBack } from './pause.ts'
@@ -22,20 +23,23 @@ import type { Try } from './trying.ts'
 /** A round slice of a log. Four paws of wood, flat on both sides. */
 export const SLICE: Omit<Kind, 'id' | 'at'> = { is: 'round slice of a log', one: 'round wood slice', many: 'round wood slices', kg: 1.6, stiff: 0.9, flat: 0.6, burns: 0.5, fuel: 1.6, heavy: 0.6, hue: 'brown', shape: 'ring', depth: 1, of: ['log'] }
 const CALLED = ['slice', 'slices', 'wood slice', 'wood slices', 'slice of wood', 'slices of wood', 'round slice', 'round slices', 'round slice of wood', 'round slices of wood', 'slice of log', 'slices of log', 'round disc', 'round discs']
-/** What he has found out: a log rolls, a load moves on logs, a log has round ends, two of them on a pole stay up, and the rest is a cart. */
-const STEPS = ['rolls', 'logs', 'slice', 'axle', 'cart', 'sled'] as const
+/** What he has found out: a log rolls, a load moves on logs, a log has round ends, two of them on a pole stay up, and the rest is a cart. word: he knows the word wheel, from the old cart or by himself, and before that nobody says it to him. hole: he made one in a slice. */
+const STEPS = ['rolls', 'logs', 'slice', 'axle', 'cart', 'sled', 'word', 'hole'] as const
 type Step = (typeof STEPS)[number]
 /** id: what comes along. heap: it is a heap, on logs. lag: metres that he goes before it moves. lead: where the horse stood. from: where it stood. on: what the ground was like for the most part. */
 type Trip = { id: string; heap?: true; logs?: true; path: Pt[]; start: number; lag: number; lead?: Pt; from: Pose; long: number }
 type CartFile = { v: 1; pull?: string; trip?: Trip; tied: Record<string, string>; known: Partial<Record<Step, number>> }
 
-const NEAR = 3, SEES = 30, HORSE_AT = 1.95, DEEP = 0.3, STRONG = 0.9, LOG_TRIP = 6 // metres, and how sharp an edge must be for a log
-const CART = /\b(carts?|wagons?|waggons?|trolleys?|barrows?|wheelbarrows?|handcarts?|carriages?)\b/, SLED = /\b(sleds?|sledges?|sleighs?)\b/, AXLE = /\b(axles?|axels?|wheel ?sets?|(two |the )?wheels (on|and|with) (a |the )?(pole|stick|axle))\b/
-const WHEELS = /\b(wheels?|slices?|discs?|disks?|round (pieces?|ends?|slabs?|parts?)|rounds)\b/, LOGS = /\blogs?\b|\btrunks?\b/
-const PULLS = /^(pull|push|drag|haul|draw|tow|move|bring|take|carry|wheel|roll|transport|shove|return|get|use)$/, HARD = /^(pull|push|drag|haul|draw|tow|shove|wheel|move|roll)$/, SHOVES = /^(push|kick|shove|nudge|spin|turn)$/
+const NEAR = 3, SEES = 30, DEEP = 0.3, STRONG = 0.9, LOG_TRIP = 6 // metres, and how sharp an edge must be for a log
+const CART = /\b(carts?|wagons?|waggons?|trolleys?|barrows?|wheelbarrows?|handcarts?|carriages?)\b/, SLED = /\b(sleds?|sledges?|sleighs?)\b/, AXLE = /\b(axles?|axels?|wheel ?sets?|(pole|stick) (with|and) (the |two )*(wheels|(round )?(wood )?slices)|(two |the )?wheels (on|and|with) (a |the )?(pole|stick|axle))\b/
+const WHEELS = /\b(wheels?|slices?|discs?|disks?|round (pieces?|ends?|slabs?|parts?)|rounds)\b/, LOGS = /\blogs?\b|\btrunks?\b/, ACROSS = /\b(ends? off|off (the|one|its|an|each) ends?|across(?! (the|a|my))|\w* ?that rolls?|to roll)\b/, THROUGH = /\b(through|middle|holes?|wheels?|roll\w*|turns?|turning|axles?|ends?|spins?)\b/
+/** A round piece that is no wheel for him: wood for the fire, or a seat. */
+const ROUND = /\b(wheels?|slices?|discs?|disks?)\b/, NO_WHEEL = /\b(fire\w*|fuel|burn\w*|sit\w*|seats?|stools?|bowls?|plates?|tables?|boards?|drum)\b/, NO_ROLL = /\b(piles?|heaps?|walls?|roofs?|bridges?|gaps?|holes?|close|fill\w*|cover\w*|rain|dry\w*|fire|floor|beds?|rafts?|sit|seats?|not)\b/, BY = /^(beside|by|near|next to|under|behind|before|in front of|around|round|the ground|ground)\b/, DRAWS = /\b(bark|charcoal|pictures?|drawings?|sketch|berry colour)\b/
+const PULLS = /^(pull|push|drag|haul|draw|tow|move|bring|take|carry|wheel|roll|transport|shove|return|get|use|walk)$/, HARD = /^(pull|push|drag|haul|draw|tow|shove|wheel|move|roll)$/, SHOVES = /^(push|kick|shove|nudge|spin|turn)$/
 const CUTS = /^(cut|saw|chop|split|slice|carve|hew|hit|make|burn|scrape|shape|use|create|craft|build)$/, JOINS = /^(tie|put|push|stick|fit|join|attach|connect|fix|make|build|craft|create|use|assemble|bind|lash|set|place|lay|stack|lean|insert|slide|press|mount|fasten|weave|hang|thread|drill|bore)$/
 const LOADS = /^(load|put|lay|place|stack|pile|set|throw|heap|store|fill|tie|add|drop|spread)$/, UNLOADS = /^(unload|empty|tip|dump|unpack|clear|unstack)$/, MENDS = /^(repair|mend|fix|bind|strengthen|patch|tighten|tie|lash|rebind)$/, LEAVES = /^(leave|release|drop|unhitch|unhook|let|park|stop|put)$/
 const ON_IT = /\b(on|onto|in|into|off|from|with|to) (the |my |a |this )?(\w+ )?(carts?|wagons?|barrows?|wheelbarrows?|handcarts?|sleds?|sledges?|sleighs?)\b/
+const WRAPS = /^(put|lay|place|hang|wrap|loop|throw|set|use)$/, HORSE = /\b(horse|mare|pony|stallion)\b/
 const TIES = /^(tie|hitch|harness|yoke|bind|attach|fasten|hook|rope|connect)$/, FREES = /^(untie|unhitch|unharness|free|release|loosen|unyoke|detach|unhook)$/
 const IDEA_TO = /\b(?:to|towards|toward|into) (?:the |my )?([\p{L}' ]+?)(?=[.,;]| and | so | for | with | where |$)/u
 const big = (t: string) => t[0]!.toUpperCase() + t.slice(1), far = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z), r2 = (n: number) => Math.round(n * 100) / 100
@@ -53,8 +57,8 @@ export class Carts implements Part {
   #said = '' // what the way of this walk was like
   constructor(l: Lends) {
     this.#l = l; this.#file = join(l.dir, 'cart.json')
-    const f = loadPart<CartFile>(this.#file), ok = <T extends object>(o: T | undefined): T => (o && typeof o === 'object' ? o : {} as T)
-    this.#f = { v: 1, tied: ok(f?.tied), known: ok(f?.known), ...(typeof f?.pull === 'string' && { pull: f.pull }), ...(f?.trip && Array.isArray(f.trip.path) && { trip: f.trip }) }
+    const f = loadPart<CartFile>(this.#file), only = <T>(o: Record<string, T> | undefined, is: string) => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o : {}).filter(([, v]) => typeof v === is)) as Record<string, T>
+    this.#f = { v: 1, tied: only(f?.tied, 'string'), known: only(f?.known as Record<string, number>, 'number'), ...(typeof f?.pull === 'string' && { pull: f.pull }), ...(isTrip(f?.trip) && { trip: f.trip }) }
   }
   get #b() { return this.#l.body }
   get #s() { return this.#b.state }
@@ -84,7 +88,7 @@ export class Carts implements Part {
   #mine(text: string, d = NEAR): Built | undefined {
     const s = this.#s, t = ` ${text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `, near = s.built.filter(b => isOwn(b) && !b.held && distanceTo(b, s.x, s.z) < d).sort((a, b) => distanceTo(a, s.x, s.z) - distanceTo(b, s.x, s.z))
     const named = near.filter(b => t.includes(` ${b.name.toLowerCase()} `)).sort((a, b) => b.name.length - a.name.length)[0]
-    const sort: Haul | undefined = CART.test(t) ? 'cart' : SLED.test(t) ? 'sled' : AXLE.test(t) ? 'axle' : undefined
+    const sort: Haul | undefined = CART.test(t) ? 'cart' : SLED.test(t) ? 'sled' : AXLE.test(t) || /\b(wheels|round slices)\b/.test(t) ? 'axle' : /\bshafts?\b/.test(t) ? 'cart' : undefined
     return named ?? (sort && near.find(b => b.haul === sort)) ?? (sort && near.find(b => (sort === 'cart' ? CART : sort === 'sled' ? SLED : AXLE).test(b.name.toLowerCase()))) ?? (sort === 'cart' ? near.find(b => b.haul === 'sled') : undefined)
   }
   #horse(b: Built) { const id = this.#f.tied[b.id]; return id === undefined ? undefined : this.#b.grown?.by('pets', p => p.led(id)) }
@@ -100,17 +104,20 @@ export class Carts implements Part {
     const mine = s.built.filter(b => b.haul && !b.held && distanceTo(b, s.x, s.z) < NEAR), cart = mine.find(b => b.haul === 'cart'), axle = mine.find(b => b.haul === 'axle'), snow = yearAt(now, s).snow > 0.3, k = f.known
     const [old] = oldNear(s.x, s.z, 5)
     if (old?.name === 'broken cart') say('old wheel', 'The wheel of the old cart is a round slice of a thick log, and a pole goes through its middle.', 0.6)
-    for (const b of mine) if (b.wear > 0.6 && b.haul !== 'sled') say(`loose ${b.id}`, `One wheel of ${theOwn(b.name)} moves from side to side, and what binds it is loose.`, 0.6, 20)
-    if (axle && !cart && k.cart === undefined) say('axle', 'The two wheels stand up by themselves with the pole between them. The pole stays over the ground, and it rolls with them.', 0.5)
-    else if (slices && !mine.length && k.axle === undefined) say('slice', 'The round slice of wood rolls on its edge. Then it falls on its side, because nothing holds it up.', 0.5)
+    for (const b of mine) if (b.wear > 0.6 && b.haul !== 'sled') say(`loose ${b.id}`, `One of the ${this.#round} of ${theOwn(b.name)} moves from side to side, and what binds it is loose.`, 0.6, 20)
+    if (axle && !cart && k.cart === undefined) say('axle', `The two ${this.#round} stand up by themselves with the pole between them. The pole stays over the ground, and all of it rolls a little when you touch it.`, 0.5)
+    else if (slices && !mine.length && k.axle === undefined) say('slice', 'The round slice of wood rolls a little way on its edge when you touch it, and then it falls on its side.', 0.5)
+    else if (k.axle !== undefined || k.cart !== undefined) { /* he knows all this of a log */ }
     else if (logs && k.rolls === undefined) say('log', 'The log is round. It moves a little under your foot.', 0.35)
     else if (logs >= 3 && k.logs === undefined) say('logs', 'One log lies across the others, and it rolls on them when you touch it.', 0.4)
     else if (logs && k.slice === undefined) say('end', 'The cut end of the log is flat and round.', 0.4)
-    if (snow && k.sled === undefined && near.some(h => !h.in && h.has.pole)) say('snow', 'The pole slides over the snow almost by itself.', 0.4)
+    if (snow && k.sled === undefined && near.some(h => !h.in && h.has.pole)) say('snow', 'The pole slides easily over the snow when you touch it.', 0.4)
     if (cart && logs > 2 && !this.#heap(cart) && f.pull !== cart.id) say(`empty ${cart.id}`, `${theOwn(cart.name, true)} stands empty beside the logs.`, 0.3, 100)
     return out
   }
-  told() { /* what he knows comes from what he does */ }
+  told(keys: readonly string[]) { if (keys.includes('cart old wheel')) this.#found('word') }
+  /** His word for them. */
+  get #round() { return this.#f.known.word === undefined ? 'round slices' : 'wheels' }
 
   // ---- while time goes on
 
@@ -136,7 +143,7 @@ export class Carts implements Part {
     this.#horses(s, now)
   }
   /** His paws are off it. It stands where it is. */
-  #lets() { delete this.#f.pull; this.#keep() }
+  #lets() { this.#onLogs = false; delete this.#f.pull; this.#keep() }
   /** The walk is over, or a part of it: the thing and all that lies on it is where it came to. */
   settle() {
     const s = this.#s, t = this.#f.trip
@@ -210,6 +217,7 @@ export class Carts implements Part {
       out.push(q)
     }
     const path = [...pre.slice(0, -1), ...out], lag = lengthOf([...pre.slice(0, -1), out[0]!]), end = path.at(-1)!, it = theOwn(b.name, true), short = why && why !== 'far' ? this.#stops(why, b, it, went) : !more && !why && Math.hypot(end[0] - to[0], end[1] - to[1]) > 1.2 ? this.#narrow(it, to) : ''
+    this.#onLogs = false
     if (went < 0.3 && !(more && !why && off > 0.35)) return { path: [[s.x, s.z], [s.x, s.z]], tempo, stops: true, short: true, says: short || `You hold ${this.holds}. It does not move further.` }
     const at = horse && this.#b.grown?.by('pets', p => p.led(this.#f.tied[b.id]!)), lead: Pt | undefined = at ? [r2(at.x), r2(at.z)] : undefined, fast = tempo * (went / time)
     this.#f.trip = { id: b.id, path, start, lag, ...(lead && { lead }), from: pose(b), long: horse ? HORSE_AT : this.#long(b), ...(logs && { logs: true as const }) }
@@ -218,7 +226,6 @@ export class Carts implements Part {
     this.#sets = false
     this.#keep()
     const main = (Object.entries(seen) as [On, number][]).sort((x, y) => y[1] - x[1])[0]?.[0] ?? 'grass'
-    this.#onLogs = false
     return { path, tempo: fast, stops: !!why, short: !!why || !!short, says: short || this.#comes(b, it, main, !!horse, logs) }
   }
   #onLogs = false
@@ -245,7 +252,7 @@ export class Carts implements Part {
   #comes(b: Built, it: string, on: On, horse: boolean, logs: boolean): string {
     if (logs) { this.#found('logs'); return `The logs turn under ${theOwn(b.name)}, and it goes forwards. Each time you lay the last log in front again.` }
     const who = horse ? 'The horse walks behind you and pulls. ' : ''
-    if (b.haul === 'cart' || b.haul === 'axle') return `${who}${it} rolls behind you${on === 'path' ? ', and on the flat path it goes easily' : on === 'forest' ? '. The wheels jump over the roots, and it is slow' : on === 'mud' ? '. The wheels go into the soft earth, and it is slow' : on === 'snow' ? '. The wheels go into the snow, and it is slow' : on === 'sand' ? '. The wheels go into the sand, and it is slow' : ''}.`
+    if (b.haul === 'cart' || b.haul === 'axle') return `${who}${it} rolls behind you${on === 'path' ? ', and on the flat path it goes easily' : on === 'forest' ? `. The ${this.#round} jump over the roots, and it is slow` : on === 'mud' ? `. The ${this.#round} go into the soft earth, and it is slow` : on === 'snow' ? `. The ${this.#round} go into the snow, and it is slow` : on === 'sand' ? `. The ${this.#round} go into the sand, and it is slow` : ''}.`
     if (b.haul === 'sled') return `${who}${it} slides behind you${on === 'snow' ? ', and on the snow it goes easily' : '. It scrapes over the ground, and it is slow'}.`
     return `You drag ${theOwn(b.name)} behind you. It scrapes over the ground, and you walk slowly.`
   }
@@ -253,10 +260,10 @@ export class Carts implements Part {
     const wheels = b.haul === 'cart' || b.haul === 'axle', rest = went < 0.3 ? `${it} does not move.` : `${it} stands still there, and you hold it.`
     if (why === 'water') return `The water is too deep there. ${rest}`
     if (why === 'steep') return `The way goes up there, and ${theOwn(b.name)} pulls you back. ${rest}`
-    if (why === 'snow' && wheels) return `The wheels go deep into the snow. ${rest}`
-    if (why === 'mud' && wheels) return `The earth is soft from the rain, and the wheels go deep into it. ${rest}`
-    if (why === 'sand' && wheels) return `The wheels go deep into the sand. ${rest}`
-    if (why === 'forest' && wheels) return `The wheels stand against the roots of the trees. ${rest}`
+    if (why === 'snow' && wheels) return `The ${this.#round} go deep into the snow. ${rest}`
+    if (why === 'mud' && wheels) return `The earth is soft from the rain, and the ${this.#round} go deep into it. ${rest}`
+    if (why === 'sand' && wheels) return `The ${this.#round} go deep into the sand. ${rest}`
+    if (why === 'forest' && wheels) return `The ${this.#round} stand against the roots of the trees. ${rest}`
     return `You pull with all that you have. ${it} is too heavy for you there. ${rest}`
   }
   #narrow(it: string, to: Pt): string {
@@ -306,40 +313,67 @@ export class Carts implements Part {
     return m && id && (this.#tries.have()[id] ?? 0) > 0 && !this.#s.built.some(b => b.name.toLowerCase() === m[2]!.toLowerCase()) && !this.#s.items.some(i => i.name.toLowerCase().includes(m[2]!.toLowerCase()) && far(i, this.#s) < NEAR) ? o.replace(/(?:wooden |round |wood )*(wheel|disc|disk)(s?)$/i, 'round wood slice$2') : o
   }
   #attempt(t: Try): string | undefined {
+    if (/\bwheels?\b/i.test([t.action, ...t.things, t.on, t.where, t.idea].join(' '))) this.#found('word')
     const act = t.action.toLowerCase().trim(), [word = '', ...more] = act.split(/\s+/), names = [t.on, ...t.things, more.join(' ')].filter((o): o is string => !!o), idea = (t.idea ?? '').toLowerCase(), what = names.join(' ').toLowerCase(), all = `${what} ${t.where ?? ''} ${idea}`.toLowerCase(), have = this.#tries.have(), id = this.#slice()
-    const b = this.#mine(what) ?? ((LOADS.test(word) || UNLOADS.test(word)) && !t.on && ON_IT.test(idea) ? this.#mine(idea) : undefined) ?? (word === 'load' && !t.on && !t.where && t.things.length && t.things.every(o => have[parse(o)?.what ?? '']) ? this.#mine('cart') : undefined), fresh = /\b(another|second|new|one more)\b/.test(`${what} ${idea}`)
+    const on = (t.on ?? '').toLowerCase().trim(), named = [...t.things, more.join(' ')].join(' ').toLowerCase(), said = BY.test(on) ? named : what, found = this.#mine(named) ?? (BY.test(on) ? undefined : this.#mine(on)) ?? ((LOADS.test(word) || UNLOADS.test(word)) && !t.on && ON_IT.test(idea) ? this.#mine(idea) : undefined) ?? (word === 'load' && !t.on && !t.where && t.things.length && t.things.every(o => have[parse(o)?.what ?? '']) ? this.#mine('cart') : undefined)
+    if (/^(draw|sketch|paint)$/.test(word) && (DRAWS.test(all) || !found?.haul)) return
+    // What has no wheels and no runners he drags only when it is that thing he pulls at, and when it is too large for his paws. A net, a tray and all that he lays on them have their own answers.
+    const b = found && (found.haul || (HARD.test(word) && !does(found).small && this.#mine(named) === found)) ? found : undefined
+    if (found && !b && (HARD.test(word) || UNLOADS.test(word) || word === 'load')) return
+    if (WRAPS.test(word) && HORSE.test(what) && CART.test(all) && t.things.some(o => { const k = parse(o)?.what; return !!k && binds(k) && !!have[k] })) { const cart = b?.haul ? b : this.#mine('cart'); if (cart?.haul) return this.#hitch(cart, what) } // "put the rope on the horse, so that it pulls the cart"
+    const fresh = /\b(another|second|new|one more)\b/.test(`${what} ${idea}`)
     if (b && !fresh) {
       const says = this.#with(b, t, word, what, all, have)
       if (says !== undefined) return says
     }
-    if (!b && HARD.test(word) && !LOADS.test(word) && (CART.test(what) || SLED.test(what))) {
+    if (!b && HARD.test(word) && !LOADS.test(word) && (CART.test(said) || SLED.test(said))) {
       const [old] = oldNear(this.#s.x, this.#s.z, 4), there = this.#mine(what, SEES)
-      if (there) return this.#take(there) ?? this.#leads(there, t, all) // some steps away: he walks round to its front first
+      if (there) return this.#take(there) ?? this.#laid + this.#leads(there, t, all) // some steps away: he walks round to its front first
       if (old?.name === 'broken cart') return this.#does('hit', 0.05, 'Tried out the old cart', 'You pull at the old cart. It turns a little on its one wheel. The other side has no wheel, and it digs into the ground.')
     }
     if (TIES.test(word) && !b && /\bhorse\b/.test(what)) return
-    if (!b && (HARD.test(word) || UNLOADS.test(word) || word === 'load') && (CART.test(what) || SLED.test(what))) { const far_ = this.#mine(what, SEES); return far_ ? `${theOwn(far_.name, true)} stands some steps away from you.` : `There is no ${SLED.test(what) ? 'sled' : 'cart'} here.` }
+    if (!b && (HARD.test(word) || UNLOADS.test(word) || word === 'load') && (CART.test(said) || SLED.test(said))) { const far_ = this.#mine(what, SEES); return far_ ? `${theOwn(far_.name, true)} stands some steps away from you.` : `There is no ${SLED.test(what) ? 'sled' : 'cart'} here.` }
+    if (/^(pull|drag|haul|tow)$/.test(word) && have.log && t.things.length && t.things.every(o => parse(o)?.what === 'log') && !/\b(break|bark|branch\w*|apart|open|split)\b/.test(all)) return this.plain(t)
     // Round wood
-    if (/^(roll|push|spin|kick|throw|use)$/.test(word) && id && have[id] && !t.on && t.things.length === 1 && parse(t.things[0]!)?.what === id && !/\b(pole|axle|stick|cart)\b/.test(all)) return this.#does('hit', 0.05, 'Tried out a round slice', 'You set the round slice on its edge and push. It rolls some steps by itself. Then it leans to one side and falls, because nothing holds it up.')
-    if (SHOVES.test(word) && !b && LOGS.test(t.things.join(' ').toLowerCase()) && !t.on && have.log) { const says = this.#tries.attempt({ ...t, action: 'roll' }); return says }
-    const slides = (HARD.test(word) || word === 'put' || word === 'lay' || word === 'use') && (/\b(logs|rollers)\b/.test((t.on ?? '').toLowerCase()) || /\b(on|over|across|along) (the |some |two |three |round |rolling )*(logs|rollers)\b|\brollers?\b/.test(all)) && /\b(roll\w*|move\w*|push\w*|pull\w*|drag\w*|along|forwards?|slid\w*)\b/.test(`${act} ${idea}`)
+    if (/^(roll|push|spin|kick|throw|use)$/.test(word) && id && have[id] && !t.on && t.things.length === 1 && parse(t.things[0]!)?.what === id && !/\b(pole|axle|stick|cart|holes?)\b/.test(all) && !NO_WHEEL.test(idea)) return this.#does('hit', 0.05, 'Tried out a round slice', 'You set the round slice on its edge and push. It rolls some steps by itself. Then it leans to one side and falls, because nothing holds it up.')
+    const lies = t.things.map(o => parse(o)).reduce((n, p) => n + (p && have[p.what] ? stuff(p.what).kg * (p.n || have[p.what]!) : 0), 0), slides = (HARD.test(word) || word === 'put' || word === 'lay' || word === 'use') && (lies >= 10 || this.#mine(t.things.join(' '))) && !NO_ROLL.test(idea) && (/\b(logs|rollers)\b/.test((t.on ?? '').toLowerCase()) || /\b(on|over|across|along|under) (the |some |two |three |round |rolling |other )*(logs|rollers)\b|\brollers?\b/.test(all)) && /\b(roll\w*|move\w*|push\w*|pull\w*|drag\w*|along|forwards?|slid\w*)\b/.test(HARD.test(word) ? act : idea.replace(/\bmove (it|them|the \w+) (out|away)\b/, ''))
+    if (SHOVES.test(word) && !b && LOGS.test(t.things.join(' ').toLowerCase()) && have.log && (!t.on || (!slides && (LOGS.test(on) || (/\broll\w*\b/.test(idea) && !/\b(fire|water|lake|stream|pool)\b/.test(on)))))) { const { on: _, ...rest } = t; return this.#tries.attempt({ ...rest, action: 'roll' }) }
     if (slides) { const says = this.#rollers(t, have); if (says !== undefined) return says }
-    if (CUTS.test(word) && !CART.test(what) && !SLED.test(all) && WHEELS.test(`${what} ${idea}`) && t.things.every(o => { const k = parse(o)?.what; return k === undefined ? !this.#s.built.some(b => b.name.toLowerCase() === o.toLowerCase()) : k === 'log' || !!stuff(k).tool || k === 'flint' }) && (LOGS.test(what) || !!have.log) && !(id && t.things.some(o => parse(o)?.what === id))) return this.#slices(all, have)
-    if (!JOINS.test(word) || !id || !(have[id] || this.#mine('axle')) || !(t.things.some(o => parse(o)?.what === id) || AXLE.test(what) || CART.test(all) || /\bwheels?\b/.test(all))) return
-    return this.#builds(t, all, have, id)
+    if (CUTS.test(word) && !CART.test(what) && !SLED.test(all) && (WHEELS.test(`${what} ${idea}`) || (/^(cut|saw|chop|hew)$/.test(word) && ACROSS.test(`${on} ${idea}`))) && (ROUND.test(`${what} ${idea}`) || (word !== 'split' && !NO_WHEEL.test(idea))) && t.things.every(o => { const k = parse(o)?.what; return k === undefined ? WHEELS.test(o.toLowerCase()) || LOGS.test(o.toLowerCase()) || /\baxe\b/.test(o.toLowerCase()) : k === 'log' || !!stuff(k).tool || k === 'flint' }) && (LOGS.test(what) || !!have.log) && !(id && t.things.some(o => parse(o)?.what === id))) return this.#slices(all, have)
+    const slices = !!id && t.things.some(o => parse(o)?.what === id), onSlice = !!id && parse(on)?.what === id && THROUGH.test(all)
+    if (id && have[id] && (slices || onSlice) && /\bholes?\b/.test(all) && !t.things.some(o => ['pole', 'log'].includes(parse(o)?.what ?? '')) && /^(cut|make|dig|press|push|put|rub|spin|drill|bore|hit|burn|scrape|carve|use|drive)$/.test(word)) return this.#holes(have, id)
+    if (id && slices && word === 'use' && NO_WHEEL.test(idea)) return
+    if (!JOINS.test(word) || !id || !(have[id] || this.#mine('axle')) || !(slices || onSlice || AXLE.test(what) || CART.test(all) || /\bwheels?\b/.test(all) || this.#mine(on)?.haul === 'axle')) return
+    return this.#builds(t, word, all, have, id)
+  }
+  /** His paws know these words with this part. What comes of them when nothing else here has an answer. */
+  plain(t: Try): string | undefined {
+    const word = t.action.toLowerCase().trim().split(/\s+/)[0]!, have = this.#tries.have(), k = t.things.map(o => parse(o)?.what).find((o): o is string => !!o && !!have[o]), vessel = [...t.things, t.on ?? ''].find(o => VESSELS[parse(o)?.what ?? ''])
+    if (word === 'load' && k && t.on) return this.#tries.attempt({ ...t, action: 'put' })
+    const goods = word === 'load' && !t.on && t.things.length === 1 ? /^with (?:the |my |some )?(.+)$/i.exec(t.idea ?? '')?.[1] : undefined, g = goods && parse(goods)?.what // "load the basket with nuts"
+    if (g && have[g]) return this.#tries.attempt({ action: 'put', things: [goods], on: t.things[0]! })
+    const name = k && (have[k] === 1 ? plainOne(k) : plainOf(k)), is = name && have[k] !== 1 ? isAre(name) : 'is'
+    if (word === 'load') return k ? `The ${name} ${is} here. Nothing stands beside you that carries ${is === 'is' ? 'it' : 'them'}.` : 'Nothing that you named lies here.'
+    if (word === 'unload') { const v = vessel && parse(vessel)!.what, h = v && this.#s.heaps.find(h => vesselOf(h) === v && far(h, this.#s) < NEAR), goods = h ? Object.entries(inside(h)).map(([k, o]) => some(o.n, k)) : []; return goods.length ? `The ${plainOne(v!)} stands here with ${list(goods)} in it, as before.` : 'Nothing lies on it that comes off.' }
+    if (!/^(pull|drag|haul|tow)$/.test(word)) return
+    if (k === 'log') return this.#does('hit', 0.05, 'Tried out round logs', 'One end of the log comes up, and the other end digs into the ground. It moves a little, and it is heavy.')
+    return k ? `You pull at the ${name}. ${is === 'are' ? 'They come' : 'It comes'} a little way with you, and nothing more happens.` : 'You pull with both paws. It stays where it is.'
   }
   #does(act: 'tie' | 'stack' | 'hit' | 'cut' | 'burn' | 'press', hours: number, event: string, says: string): string { const now = this.#now; this.#b.start({ kind: 'try', act, start: now, until: now + Math.max(4000, hours * HOUR), then: { event } }); return says }
   /** Something with one that stands beside him. */
   #with(b: Built, t: Try, word: string, what: string, all: string, have: Have): string | undefined {
     const it = theOwn(b.name), foods = [...t.things, ...(word === 'load' && !t.things.some(o => parse(o)) ? [t.on ?? '', t.idea ?? ''] : [])].map(o => parse(o)).filter((p): p is { what: string; n: number } => !!p && !!have[p.what] && !(this.#mine(p.what))), goods = foods.filter(p => !(this.#slice() === p.what && b.haul)), text = t.action.toLowerCase()
     if (FREES.test(word) && this.#f.tied[b.id] !== undefined) { this.#frees(b.id); return this.#does('tie', 0.05, 'Took the rope off the horse', `You take the rope off. The horse steps out from between the shafts, and the rope lies on ${it}.`) }
-    if (TIES.test(word) && /\b(horse|mare|pony|stallion)\b/.test(all) || (TIES.test(word) && this.#b.grown?.by('pets', p => p.drawers(what, true))?.length)) return this.#hitch(b, what)
+    if (TIES.test(word) && HORSE.test(all) || (TIES.test(word) && this.#b.grown?.by('pets', p => p.drawers(what, true))?.length)) return this.#hitch(b, what)
     if (UNLOADS.test(word) || (/^(take|lift|get|remove)$/.test(word) && /\b(off|out|from)\b/.test(`${text} ${t.where ?? ''} ${t.on ?? ''}`) && !goods.length)) return this.#unload(b, goods)
     if (LEAVES.test(word) && this.#f.pull === b.id && !goods.length) return this.let(b.name)
+    if (b.haul && /^(take|get|lift|grab|pick|remove|gather)$/.test(word) && t.things.length && (this.#mine(t.on ?? '') === b || this.#mine(t.where ?? '') === b)) { const p = parse(t.things[0]!), on = this.#heap(b)?.has; if (p) return on?.[p.what] ? this.#tries.gather(p.what, p.n || undefined) : `${big(plainOf(p.what))} do not lie on ${it}.` }
     if (!b.haul && !HARD.test(word)) return
     if (MENDS.test(word) && !(LOADS.test(word) && !goods.some(p => binds(p.what)) && goods.length) && (b.wear > 0.1 || !goods.length) && !/\b(load|logs|keep|down)\b/.test((t.idea ?? '').toLowerCase())) return b.wear > 0.1 ? this.#mends(b, goods.map(p => p.what), have) : MENDS.test(word) && word !== 'tie' && word !== 'bind' && word !== 'lash' ? `${theOwn(b.name, true)} is whole. Its parts hold.` : undefined
+    if (t.things.some(o => VESSELS[parse(o)?.what ?? '']) && word === 'load' && !t.on && !ON_IT.test(all)) return
+    if (b.haul && b.wear <= 0.1 && goods.length && goods.every(p => binds(p.what)) && MENDS.test(word) && /\b(strong\w*|firm\w*|tight\w*|hold\w*|bind|repair|mend|wheels?)\b/.test((t.idea ?? '').toLowerCase()) && !/\b(load|logs)\b/.test(all)) return `${theOwn(b.name, true)} is whole. Its parts hold.`
     if (b.haul && (LOADS.test(word) || word === 'use') && goods.length && roomIn(b) && (word === 'load' || this.#means(t, b))) return this.#load(b, goods, have)
-    if (word === 'load') return b.haul === 'axle' ? `Nothing lies on the pole between the wheels. It slides down on one side.` : `Nothing lies beside you that goes on ${it}.`
+    if (word === 'load') return b.haul === 'axle' ? `Nothing lies still on the pole between the ${this.#round}. It slides down on one side.` : `Nothing lies beside you that goes on ${it}.`
     if (!PULLS.test(word) && !/^(grab|hold|grip|lift|pick)$/.test(word)) return
     if (goods.length && !HARD.test(word) && b.haul && roomIn(b) && !/\b(home|to)\b/.test(all)) return
     if (word === 'use' && !/\b(pull|push|drag|move|bring|carry|take|haul|roll|transport|wheel|walk|go|home|get|fetch|try|test)\w*\b/.test(all)) return
@@ -349,22 +383,24 @@ export class Carts implements Part {
     if (/^(grab|hold|grip|lift|pick)$/.test(word)) return this.#held(b)
     this.#onLogs = logs
     const first = goods.length && roomIn(b) ? this.#moves(Object.fromEntries(goods.map(p => [p.what, p.n || have[p.what]!])), b) : {} // "push the cart with 3 logs"
-    return `${Object.keys(first).length ? `You lay ${list(Object.entries(first).map(([k, n]) => some(n, k)))} on ${it}. ` : ''}${this.#leads(b, t, all)}`
+    return `${Object.keys(first).length ? `You lay ${list(Object.entries(first).map(([k, n]) => some(n, k)))} on ${it}. ` : this.#laid}${this.#leads(b, t, all)}`
   }
   /** Does he lay it on the cart, or is the cart only where he is? */
-  #means(t: Try, b: Built) { const on = (t.on ?? t.where ?? '').toLowerCase(); return !/\b(beside|by|near|next to|under|behind|before)\b/.test(on) && (!!this.#mine(on) || (!t.on && /\b(on|onto|in|into)\b/.test(`${t.action} ${t.idea ?? ''}`)) || b.haul === undefined) }
+  #means(t: Try, b: Built) { const on = (t.on ?? t.where ?? '').toLowerCase(); return !/\b(beside|by|near|next to|under|behind|before)\b|\w+ (that |which )?(is |sits |stands )?(on|in|off|from) (the|my|a) /.test(on) && (!!this.#mine(on) || (!t.on && /\b(on|onto|in|into)\b/.test(`${t.action} ${t.idea ?? ''}`)) || b.haul === undefined) }
   /** He takes the shafts. What is said: why he does not. */
+  #laid = '' // what went from his paws to it when he took the shafts
   #take(b: Built): string | undefined {
+    this.#laid = ''
     const s = this.#s, loose = Object.entries(s.carry).filter(([k]) => !stuff(k).tool)
     if (this.#b.heavy()) return `Your paws are full. You hold the ${this.#b.heavy()}.`
     if (this.#tries.weak) return `You take hold of ${theOwn(b.name)} and pull. Your legs are weak, and it does not move.`
     if (!b.haul && (b.how === 'dig' || b.how === 'plant')) return `${theOwn(b.name, true)} stands firm in the earth.`
-    if (loose.length && roomIn(b)) this.#moves(Object.fromEntries(loose.map(([k, o]) => [k, o.n])), b, true)
+    if (loose.length && roomIn(b) && distanceTo(b, s.x, s.z) < NEAR) { const on = Object.entries(this.#moves(Object.fromEntries(loose.map(([k, o]) => [k, o.n])), b, true)); if (on.length) this.#laid = `You lay ${list(on.map(([k, n]) => some(n, k)))} from your paws on ${theOwn(b.name)}. ` }
     if (Object.keys(s.carry).some(k => !stuff(k).tool) && this.#tries.load > 1.5) return `Your paws are full. They do not hold ${b.haul ? 'the shafts' : theOwn(b.name)} too.`
     this.#f.pull = b.id; this.#keep()
     return
   }
-  #held(b: Built) { return `You hold ${this.holds}. ${b.haul === 'cart' || b.haul === 'axle' ? 'It rolls when you take a step' : 'It comes with you when you take a step'}.` }
+  #held(b: Built) { return `${this.#laid}You hold ${this.holds}. ${b.haul === 'cart' || b.haul === 'axle' ? 'It rolls when you take a step' : 'It comes with you when you take a step'}.` }
   /** pick_up: he takes the shafts. undefined: he means something else. */
   lift(name: string): string | undefined { const b = this.#mine(name); if (!b?.haul || (does(b).small && b.haul !== 'axle')) return; return this.#take(b) ?? this.#held(b) }
   /** put_down: he lets it stand. */
@@ -376,6 +412,7 @@ export class Carts implements Part {
     const s = this.#s, from = this.#front(b), h = Math.hypot(from[0] - s.x, from[1] - s.z) < 1 ? s.heading : b.turn, side = Math.abs(Math.atan2(Math.sin(h - b.turn), Math.cos(h - b.turn))) < 1.2 ? h : b.turn
     const land = wideGrid(walkable(s.built.filter(o => o !== b)), b.haul ? HAULS[b.haul].cells : 1)
     for (const d of [5, 3.5, 2.2]) for (const off of [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.4, -2.4]) { const to: Pt = [from[0] + Math.sin(side + off) * d, from[1] + Math.cos(side + off) * d]; if (!land.blocked(...to) && reached(from, to, land)) return go(to)!.replace(/^You walked (to another spot|towards another spot)\.( You found no way to go nearer\.)?/, 'You walk some steps with it.').replace(/^You are already at another spot\. ?/, '') }
+    this.#onLogs = false
     return `There is no room before ${theOwn(b.name)}, and it stays where it is.`
   }
   /** A load on round logs. */
@@ -411,11 +448,21 @@ export class Carts implements Part {
     this.#found('slice')
     return `${burns ? `You lay the log over the edge of the fire, turn it, and scrape the black wood away with the ${plainOne(scraper!)}. At last it breaks there, and then a second time.` : `You cut into the log all round with the ${plainOne(edge!)}, until a piece comes off, and then a second one.`} You have two round slices. Each one stands on its edge and rolls a little way, and then it falls on its side.`
   }
+  /** He tries to make a hole in a slice. */
+  #holes(have: Have, id: string): string {
+    const edge = Object.keys(have).find(k => (stuff(k).sharp ?? 0) >= 0.5), fire = this.#s.fires.some(f => f.until > this.#now && far(f, this.#s) < 2)
+    if (!edge && !fire) return this.#does('press', 0.1, 'Tried out a round slice', 'It leaves only a small mark in the middle of the slice. The wood is too hard for it.')
+    this.#found('hole')
+    const many = have[id]! > 1
+    return this.#does('press', 0.3, 'Tried out a round slice', `${edge ? `You turn the ${plainOne(edge)} in the middle of the slice, and small pieces fall out` : 'You hold a glowing stick against the middle of the slice, and scrape the black wood out'}, until light comes through.${many ? ' You do the same with the other one.' : ''} ${many ? 'Each hole' : 'The hole'} is small and round.`)
+  }
   /** Two slices on a pole, or a frame on them. undefined: he means something else. */
-  #builds(t: Try, all: string, have: Have, id: string): string | undefined {
+  #builds(t: Try, word: string, all: string, have: Have, id: string): string | undefined {
     const s = this.#s, axle = this.#mine('axle'), wants = CART.test(all) || SLED.test(all), open = (o: string) => parse(o)?.what, named = [...new Set(t.things.map(open).filter((k): k is string => !!k && !!have[k]))], thing = s.built.find(b => isOwn(b) && !b.held && !b.haul && distanceTo(b, s.x, s.z) < NEAR && ` ${all} `.includes(` ${b.name.toLowerCase()} `) && count(partsIn(b), isBar) >= 2)
     const poles = have.pole ?? 0, hole = Object.keys(have).find(k => (stuff(k).sharp ?? 0) >= 0.5) ?? (s.fires.some(f => f.until > this.#now && far(f, s) < 2) ? 'fire' : undefined), body = thing ? partsIn(thing) : {}
     const wheels = axle ? 0 : 2, bars = (k: string) => (named.length > 1 ? named.includes(k) : true) && isBar(k) && !stuff(k).tool && k !== 'log'
+    const axled = !!axle && (this.#mine(t.on ?? '') === axle || this.#mine(t.things.join(' ')) === axle), said = (k: string) => Math.max(0, ...t.things.map(o => parse(o)).map(p => (p?.what === k ? p.n : 0)))
+    if (axled && !thing && named.length && !named.some(bars) && !named.some(binds)) return this.#does('press', 0.1, 'Tried out round slices', `You lay the ${plainOf(named[0]!)} on the pole. The ${this.#round} roll a little, and all of it slides down on one side.`)
     if (axle && !wants && !named.some(isBar) && !thing) return
     if (!axle && !wants && !named.some(isBar) && !AXLE.test(all) && !/\b(poles?|sticks?|roll\w*|turn\w*|hole|through)\b/.test(all)) return
     if (!axle && ((have[id] ?? 0) < 2 || (!wants && !AXLE.test(all) && t.things.some(o => { const p = parse(o); return p?.what === id && p.n === 1 }) && t.things.filter(o => parse(o)?.what === id).length === 1))) return this.#does('press', 0.1, 'Tried out a round slice', named.some(isBar) ? 'The slice sits on one end of the pole and turns. The other end lies on the ground, because nothing holds it up there.' : 'The slice rolls a little way and falls on its side.')
@@ -423,20 +470,21 @@ export class Carts implements Part {
     if (!axle && !poles) return this.#does('press', 0.1, 'Tried out round slices', 'There is no pole here to go through the two slices. They fall on their sides.')
     const left: Have = { ...have, pole: poles - (axle ? 0 : 1) }, use: Have = {}
     let n = count(body, isBar), long = count(body, isLong)
-    for (const k of Object.keys(left).filter(bars).sort((x, y) => stuff(y).long! - stuff(x).long! || stuff(y).kg - stuff(x).kg)) while (n < 10 && (left[k] ?? 0) > (use[k] ?? 0) && (k !== 'stick' || n < 8)) { use[k] = (use[k] ?? 0) + 1; n++; if (isLong(k)) long++ }
+    for (const k of Object.keys(left).filter(bars).sort((x, y) => stuff(y).long! - stuff(x).long! || stuff(y).kg - stuff(x).kg)) while (n < 10 && (left[k] ?? 0) > (use[k] ?? 0) && (!said(k) || said(k) - (!axle && k === 'pole' ? 1 : 0) > (use[k] ?? 0)) && (k !== 'stick' || n < 8 || said(k))) { use[k] = (use[k] ?? 0) + 1; n++; if (isLong(k)) long++ }
+    const lies = /^(put|lay|stack|set|place|lean)$/.test(word) && !wants && !named.some(binds) // he lays them there, and binds nothing
     let tied = count(body, binds) >= 2 ? 2 : count(body, binds)
-    for (const k of Object.keys(left).filter(binds).sort((x, y) => stuff(y).bend! - stuff(x).bend!)) while (tied < 4 && (left[k] ?? 0) > (use[k] ?? 0)) { use[k] = (use[k] ?? 0) + 1; tied++ }
+    if (!lies) for (const k of Object.keys(left).filter(binds).sort((x, y) => stuff(y).bend! - stuff(x).bend!)) while (tied < 4 && (left[k] ?? 0) > (use[k] ?? 0)) { use[k] = (use[k] ?? 0) + 1; tied++ }
     const enough = long >= 2 && n >= 4 && tied >= 2
     if (axle || (wants && enough)) {
-      if (!wants && !thing && !/\b(on|over|across|to|floor|frame|bed|top|carry|carries|load)\b/.test(all)) return
-      if (long < 2 || n < 4) return this.#does('press', 0.15, 'Tried out the wheels', n ? 'What you lay on the pole tips over to one side and slides down. It is too little to lie still on two wheels.' : 'There is nothing here to lie across the pole between the wheels.')
-      if (tied < 2) return this.#does('press', 0.15, 'Tried out the wheels', 'The poles lie on the wheels for a moment. When you move them, they slide down, because nothing binds them.')
+      if (!wants && !thing && !axled && !/\b(on|over|across|to|floor|frame|bed|top|carry|carries|load)\b/.test(all)) return
+      if (long < 2 || n < 4) return this.#does('press', 0.15, 'Tried out round slices', n ? `What you lay on the pole tips over to one side and slides down. It is too little to lie still on two ${this.#round}.` : `Nothing that you took lies across the pole between the ${this.#round}.`)
+      if (tied < 2) return this.#does('press', 0.15, 'Tried out round slices', 'The poles lie on it for a moment. When you move them, they slide down, because nothing binds them.')
       const parts: Have = { ...body }
       for (const o of [axle ? partsIn(axle) : { [id]: 2, pole: 1 } as Have, use]) for (const [k, m] of Object.entries(o)) parts[k] = (parts[k] ?? 0) + m
-      const said = /\b((?:\w+ )?(?:cart|wagon|barrow|wheelbarrow|trolley))\b/.exec((t.idea ?? '').toLowerCase())?.[1]?.replace(/^(a|an|the|my|make|build|into|own|it|to|of|for|this|is) /, '') ?? 'cart'
-      return this.#makes(thing ?? { id: axle?.id ?? `b${++s.made}`, name: said }, parts, axle ? use : { ...use, [id]: 2, pole: (use.pole ?? 0) + 1 }, 'cart', [axle, thing], `You lay the poles over the pole between the wheels, put others across them, and bind them where they meet. It stands on its two wheels. When you lift the two long ends and take a step, all of it rolls after you. For you it is "${thing?.name ?? said}" now.`, 1.2)
+      const rope = Object.keys(use).find(binds), name = /\b((?:\w+ )?(?:cart|wagon|barrow|wheelbarrow|trolley))\b/.exec((t.idea ?? '').toLowerCase())?.[1]?.replace(/^(a|an|the|my|make|build|into|own|it|to|of|for|this|is) /, '') ?? (CART.test(all) ? 'cart' : `frame on ${this.#round}`)
+      return this.#makes(thing ?? { id: axle?.id ?? `b${++s.made}`, name }, parts, axle ? use : { ...use, [id]: 2, pole: (use.pole ?? 0) + 1 }, 'cart', [axle, thing], `You lay the poles over the pole between the ${this.#round}, put others across them, and bind them where they meet${rope ? ` with the ${use[rope] === 1 ? plainOne(rope) : plainOf(rope)}` : ''}. It stands on its two ${this.#round}. When you lift the two long ends and take a step, all of it rolls after you. For you it is "${thing?.name ?? name}" now.`, 1.2)
     }
-    return this.#makes({ id: `b${++s.made}`, name: AXLE.test((t.idea ?? '').toLowerCase()) && /\baxle\b/.test((t.idea ?? '').toLowerCase()) ? 'axle' : 'pole with two wheels' }, { [id]: 2, pole: 1 }, { [id]: 2, pole: 1 }, 'axle', [], `You make a hole in the middle of each slice${hole === 'fire' ? ' with a glowing stick' : ` with the ${plainOne(hole!)}`} and push the pole through both. The two slices stand up by themselves now. When you push the pole, they turn, and the pole stays over the ground.${wants ? tied < 2 ? ' Nothing here binds more poles on it.' : ' What lies here is too little for more.' : ''}`, 0.8)
+    return this.#makes({ id: `b${++s.made}`, name: AXLE.test((t.idea ?? '').toLowerCase()) && /\baxle\b/.test((t.idea ?? '').toLowerCase()) ? 'axle' : `pole with two ${this.#round}` }, { [id]: 2, pole: 1 }, { [id]: 2, pole: 1 }, 'axle', [], `You make ${this.#f.known.hole === undefined ? 'a hole' : 'the hole'} in the middle of each slice${this.#f.known.hole === undefined ? '' : ' wider'}${hole === 'fire' ? ' with a glowing stick' : ` with the ${plainOne(hole!)}`} and push the pole through both. The two slices stand up by themselves now. When you push the pole, they turn, and the pole stays over the ground.${wants ? tied < 2 ? ' Nothing here binds more poles on it.' : ' What you took is too little for more.' : ''}`, 0.8)
   }
   #makes(of: Pick<Built, 'id' | 'name'> & Partial<Built>, parts: Have, uses: Have, haul: Haul, old: (Built | undefined)[], says: string, hours: number): string {
     const s = this.#s, now = this.#now, n = Object.values(parts).reduce((a, m) => a + m, 0), main = Object.keys(parts).sort((x, y) => parts[y]! - parts[x]!)[0]!, was = old.find(o => o)
@@ -507,6 +555,11 @@ export class Carts implements Part {
   held(by: number): void { if (by > 0 && this.#f.trip) { this.#f.trip.start += by; this.#keep() } }
   wentBack(now: number, by: number): void { this.#f = setBack(this.#f, now, by); this.#keep() }
   close(): void { this.#shown = undefined }
+}
+/** Is all of it there? Half of a trip would put his cart nowhere. */
+function isTrip(t: Trip | undefined): t is Trip {
+  const n = (...all: unknown[]) => all.every(Number.isFinite), p = (o: unknown) => Array.isArray(o) && o.length === 2 && n(...o)
+  return !!t && typeof t === 'object' && typeof t.id === 'string' && Array.isArray(t.path) && t.path.length > 0 && t.path.every(p) && n(t.start, t.lag, t.long, t.from?.x, t.from?.z, t.from?.turn) && (t.lead === undefined || p(t.lead))
 }
 const same = (a: Pt[], b: Pt[]) => a.length === b.length && a.every((p, i) => p[0] === b[i]![0] && p[1] === b[i]![1])
 const plainOne = (k: string) => stuff(k).one
