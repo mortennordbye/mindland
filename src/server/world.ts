@@ -1258,7 +1258,7 @@ export class World extends EventEmitter {
     const { goal: _, ...rest } = a, path = dying ? some(found.path, FEW_STEPS) : found.path, end = path.at(-1)!
     if (Math.hypot(end[0] - s.x, end[1] - s.z) < 0.15) { this.#noWay = { to, from: at, land }; return false }
     s.activity = { ...rest, ...(a.ride && !rides && { ride: undefined, ...this.#tempo() }), ...(comes && { tempo: comes.tempo }), path, start: now, before: gone, ...(until || comes?.stops ? { to: 'another spot' } : found.more || Math.hypot(end[0] - to[0], end[1] - to[1]) > 3 ? { goal: to } : {}), ...(path !== found.path && { goal: undefined, to: 'another spot' }) }
-    this.wild.walks()
+    this.wild?.walks() // at a start the animals are not here yet, and a walk from before can go on
     this.#arm()
     this.changed()
     return true
