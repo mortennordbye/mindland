@@ -12,7 +12,7 @@ import type { Garden } from './garden.ts'
 import { DARK, LIGHT, Parts, type V3 } from './parts.ts'
 
 /** How high over the ground he cuts, in metres. */
-const CUT = 0.42
+export const CUT = 0.42
 const FRESH: V3 = [2.9, 2.2, 1.45], OLD_CUT: V3 = [1.6, 1.4, 1.15], BARK: V3 = [0.85, 0.68, 0.54]
 /** While it falls and lies: how it stands. lean: radians. up, out: metres up and to the side where it falls. */
 export type Lean = { way: number; lean: number; up: number; out: number }

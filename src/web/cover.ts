@@ -95,14 +95,14 @@ export function clump() {
 }
 /** One part of the herbs that he can take, a lavender: thin grey-green stems with narrow leaves, and on each a spike of small blue flowers in rings. Four parts stand together in a full one. */
 export function lavender() {
-  const o = new Plant(), { rr } = numbers(58), STEMS = 7, blues: V3[] = [[0.15, 0.09, 0.45], [0.22, 0.14, 0.55], [0.11, 0.065, 0.35]], pale: V3 = [0.5, 0.42, 0.8]
+  const o = new Plant(), { rr } = numbers(58), STEMS = 14, blues: V3[] = [[0.15, 0.09, 0.45], [0.22, 0.14, 0.55], [0.11, 0.065, 0.35]], pale: V3 = [0.5, 0.42, 0.8]
   for (let i = 0; i < STEMS; i++) {
     const a = i * 2.4 + rr(-0.3, 0.3), k = Math.sqrt((i + 0.5) / STEMS), c = Math.cos(a), s = Math.sin(a), h = rr(0.3, 0.43) * (1.05 - 0.2 * k), tone = rr(0.8, 1.2), grey: V3 = [0.17 * tone, 0.24 * tone, 0.13 * tone], blue = blues[i % 3]!
     const at = (t: number): V3 => { const out = 0.045 * k + 0.13 * k * t ** 1.3; return [c * out, h * t, s * out] }, by = (p: V3, q: number, d: number, y: number): V3 => [p[0] + Math.cos(q) * d, p[1] + y, p[2] + Math.sin(q) * d]
     for (const q of [a, a + 1.57]) o.tri(by(at(0), q, 0.003, 0), by(at(0), q, -0.003, 0), at(0.98), grey, up(c * 0.4, s * 0.4), [0, 0, 1], 0, 0.6)
-    for (let j = 0; j < 12; j++) { const t = 0.03 + 0.045 * j, p = at(t), q = j * 2.2 + i, l = rr(0.05, 0.085) * (1.15 - t), w = 0.0042; const mid = by(p, q, l * 0.45, l * 0.62), side: V3 = [-Math.sin(q) * w, 0, Math.cos(q) * w]; for (const e of [-1, 1]) o.tri(p, [mid[0] + side[0] * e, mid[1], mid[2] + side[2] * e], by(p, q, l * 0.8, l * 0.95), grey, up(Math.cos(q) * 0.4, Math.sin(q) * 0.4), [t * t, t * t, t], 0, 0.6) }
-    for (let r = 0; r < 12; r++) for (let j = 0, t = r ? 0.75 + 0.0215 * r : 0.68, p = at(t), w = 0.011 * (0.7 + 0.5 * Math.sin(Math.PI * (0.2 + 0.06 * r))); j < 5; j++) { // one ring stands alone under the spike
-      const q = j * 1.257 + r * 0.63 + rr(-0.3, 0.3), petal = by(p, q, w, 0.0095), wide = 0.45, m = rr(0.8, 1.25), own = (j * 2 + r) % 7 === 6 ? pale : blue, n = up(Math.cos(q), Math.sin(q), 0.7)
+    for (let j = 0; j < 8; j++) { const t = 0.03 + 0.068 * j, p = at(t), q = j * 2.2 + i, l = rr(0.05, 0.085) * (1.15 - t), w = 0.0042; const mid = by(p, q, l * 0.45, l * 0.62), side: V3 = [-Math.sin(q) * w, 0, Math.cos(q) * w]; for (const e of [-1, 1]) o.tri(p, [mid[0] + side[0] * e, mid[1], mid[2] + side[2] * e], by(p, q, l * 0.8, l * 0.95), grey, up(Math.cos(q) * 0.4, Math.sin(q) * 0.4), [t * t, t * t, t], 0, 0.6) }
+    for (let r = 0; r < 10; r++) for (let j = 0, t = r ? 0.75 + 0.026 * r : 0.68, p = at(t), w = 0.0115 * (0.7 + 0.5 * Math.sin(Math.PI * (0.2 + 0.072 * r))); j < 4; j++) { // one ring stands alone under the spike
+      const q = j * 1.571 + r * 0.8 + rr(-0.3, 0.3), petal = by(p, q, w, 0.0095), wide = 0.55, m = rr(0.8, 1.25), own = (j * 2 + r) % 7 === 6 ? pale : blue, n = up(Math.cos(q), Math.sin(q), 0.7)
       o.tri(by(p, q, 0.001, -0.002), by(p, q - wide, w * 0.85, 0.006), petal, [own[0] * m, own[1] * m, own[2] * m], n, [t, t, t], 0, 0.6); o.tri(by(p, q, 0.001, -0.002), petal, by(p, q + wide, w * 0.85, 0.006), [own[0] * m * 0.8, own[1] * m * 0.8, own[2] * m * 0.8], n, [t, t, t], 0, 0.6)
     }
   }

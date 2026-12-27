@@ -5,8 +5,8 @@ import type { Year } from '../shared/seasons.ts'
 import { air, FALL, image, material, NO_MIRROR, SOFT, softly, tinted, type Piece, type Quality } from './air.ts'
 import { twigs } from './twigs.ts'
 import type { Loaded, Pieces } from './pieces.ts'
-import type { Lean } from './felling.ts'
-import { oak, scots, spruce, whole, type Shape } from './species.ts'
+import { CUT, type Lean } from './felling.ts'
+import { bunches, oak, scots, spruce, whole, type Shape } from './species.ts'
 import { share, type Felled } from '../shared/felled.ts'
 
 /**
@@ -56,11 +56,14 @@ const mark = (t: Stand) => (t.lean ? `${t.x}/${t.lean.lean.toFixed(4)}/${t.lean.
 /** A tone for each tree: some are darker, some more yellow. The far picture of the tree has the same one. */
 const TONE = 'vec3 tone(float k){return mix(vec3(.74,.86,.90),vec3(1.20,1.10,.84),k);}'
 const OWN = { vhead: 'varying float vOwn;', vbody: 'vOwn=.5+.5*sin(154.*length(instanceMatrix[0].xyz)/length(instanceMatrix[1].xyz));', head: `varying float vOwn;${TONE}`, body: 'diffuseColor.rgb*=tone(vOwn);' }
-/** Bark that is dark and mossy at the foot, on one side higher than on the other. The height goes along the trunk, so that a tree that lies has the moss at its foot too. */
-const trunk = (name: string, r: number, g: number, b: number, much = 1, vertexColors = false) => material({ map: image(`${name}_d`), normalMap: image(`${name}_n`, false), color: new THREE.Color(r, g, b), vertexColors }, {
-  vhead: 'varying vec3 vB;', vbody: 'vB=position*vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));', uniforms: { uSoft: { value: softly() } }, head: `varying vec3 vB;${SOFT}`,
+/** Bark that is dark and mossy at the foot, on one side higher than on the other. The height goes along the trunk, so that a tree that lies has the moss at its foot too.
+ * rim: how thick the trunk of size 1 is where he cuts. When the tree falls, all below the cut stays as the stump, and the end is rough from the axe: two slanting faces and small steps. */
+const trunk = (name: string, r: number, g: number, b: number, much = 1, rim = 0) => material({ map: image(`${name}_d`), normalMap: image(`${name}_n`, false), color: new THREE.Color(r, g, b), vertexColors: rim > 0 }, {
+  vhead: 'varying vec3 vB;', vbody: `vec3 size_=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));${rim ? `if(instanceMatrix[1].y<.9999*size_.y&&position.y*size_.y<${CUT}+.15){float R=${rim};vec2 q_=position.xz;if(position.y*size_.y<${CUT}){q_*=min(1.,R/max(length(q_),1e-5));vec2 e_=q_/R;transformed.xz=q_;
+    transformed.y=${CUT}/size_.y+R*(.55*abs(e_.x*.8+e_.y*.6-.25)+.09*sin(e_.x*9.+e_.y*4.)+.09*sin(e_.y*11.-e_.x*5.)-.2);}}` : ''}vB=transformed*size_;`, uniforms: { uSoft: { value: softly() } }, head: `varying vec3 vB;${SOFT}`,
   body: `if(vB.y<3.2){vec2 r_=normalize(vB.xz+1e-4);float side_=.5+.5*dot(r_,vec2(-.6,-.8)),m_=soft(r_*2.6+vec2(0.,vB.y*2.3))*.6+soft(vB.xz*9.+vB.y*7.)*.4;
-    float moss=smoothstep(.42,.62,m_+.42*side_-.10-vB.y*.17)*${much.toFixed(2)};diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.035,.055,.010),vec3(.115,.160,.030),m_)*(.6+1.6*diffuseColor.g),moss*.85);diffuseColor.rgb*=.42+.58*smoothstep(-.02,.55,vB.y);${vertexColors ? 'if(vColor.r>1.8)diffuseColor.rgb=vec3(.52,.34,.16)*(.82+.18*sin(length(vB.xz)*90.));' : ''}}`,
+    float moss=smoothstep(.42,.62,m_+.42*side_-.10-vB.y*.17)*${much.toFixed(2)};diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.035,.055,.010),vec3(.115,.160,.030),m_)*(.6+1.6*diffuseColor.g),moss*.85);diffuseColor.rgb*=.42+.58*smoothstep(-.02,.55,vB.y);${rim ? 'if(vColor.r>1.8){float m2_=soft(vB.xz*5.),q_=length(vB.xz)+.07*m2_;diffuseColor.rgb=mix(vec3(.40,.25,.12),vec3(.55,.38,.20),soft(vB.xz*14.+3.))*(.94+.06*sin(q_*(70.+20.*m2_)))*(.8+.2*smoothstep(0.,.25,q_));}' : ''}}`,
+  ...(rim && { normal: 'if(vColor.r>1.8)normal=normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition)));' }), // each face of the cut has its own light
 })
 
 /** The first part of a geometry, on the same data. The leaves are in random order, so this is a thinner tree. */
@@ -100,7 +103,7 @@ export class Trees {
   /** The reflection is being drawn. */
   readonly pass = { mirror: false }
   #kinds = new Map<Name, Kind>()
-  #crowns: { g: THREE.BufferGeometry; full: number; bare: number; giant?: true }[] = []
+  #crowns: { g: THREE.BufferGeometry; full: number; bare: number; giant?: true; oak?: boolean }[] = []
   #giant: Copies[] = []
   #picture: THREE.Material
   #flat: THREE.InstancedMesh
@@ -125,7 +128,7 @@ export class Trees {
     this.#reach = 0.7 + 0.3 * Math.min(1, q.grass / 34000); this.#cell = q.shadow > 1024 ? 256 : 192
     const leaves = (r: number, g: number, b: number, leafy?: 1) => material({ map: image('life_leaves_d'), normalMap: image('life_leaves_n', false), color: new THREE.Color(r, g, b), side: THREE.DoubleSide, roughness: 0.6 }, { through: 0.9, ...OWN, ...(leafy && { leafy }) })
     const olive = { leaves: leaves(1.35, 1.75, 0.6, 1), branches: tinted('life_branches', 1, 1, 1), trunk: trunk('life_trunk', 1, 1, 1) }, ever = { ...olive, leaves: leaves(1.3, 1.6, 0.75) }, model = get('olive')
-    const oaks = { leaves: twigs([1.08, 1.12, 0.95], 0.85, { ...OWN, leafy: 1 }), trunk: trunk('bark_oak', 1.25, 1.2, 1.1, 1, true) }, needles = twigs([1.5, 1.5, 1.35], 0.45, OWN), firs = { leaves: needles, trunk: trunk('bark_spruce', 1.7, 1.5, 1.35, 0.45, true) }, pines = { leaves: needles, trunk: trunk('bark_pine', 0.95, 0.95, 0.92, 0.45, true) }
+    const oaks = { leaves: twigs([1.08, 1.12, 0.95], 0.85, { ...OWN, leafy: 1 }), trunk: trunk('bark_oak', 1.25, 1.2, 1.1, 1, 0.63) }, needles = twigs([1.5, 1.5, 1.35], 0.45, OWN), firs = { leaves: needles, trunk: trunk('bark_spruce', 1.7, 1.5, 1.35, 0.45, 0.0185) }, pines = { leaves: needles, trunk: trunk('bark_pine', 0.95, 0.95, 0.92, 0.45, 0.0196) }
     const mats: Record<Name, Partial<Record<string, THREE.Material>>> = { oak: oaks, oak2: oaks, olive, ever, spruce: firs, spruce2: firs, spruce3: firs, scots: pines, scots2: pines }, coarse = new Map<Name, Piece[]>()
     for (const name of NAMES) {
       const kind: Kind = { near: [], middle: [], key: '-' }, make = MADE[name], shapes = make && [make(false), make(true)]
@@ -133,7 +136,7 @@ export class Trees {
       this.#trunks.set(name, shapes ? shapes[0]!.stem : model.find(p => p.part === 'trunk')!.g); coarse.set(name, shapes ? models[1]! : model)
       for (const [i, to] of [kind.near, kind.middle].entries()) for (const p of models[i]!) {
         const a = new Copies(p.g, mats[name][p.part]!, FRAME[name].most, this.pass, i === 1)
-        if (p.part === 'leaves' && turns(name)) this.#crowns.push({ g: p.g, full: p.g.drawRange.count === Infinity ? p.g.index!.count : p.g.drawRange.count, bare: 0 })
+        if (p.part === 'leaves' && turns(name)) this.#crowns.push({ g: p.g, full: p.g.drawRange.count === Infinity ? p.g.index!.count : p.g.drawRange.count, bare: 0, oak: !!make })
         if (!i) a.mesh.layers.set(NO_MIRROR)
         to.push(a); this.root.add(a.mesh)
       }
@@ -240,7 +243,7 @@ export class Trees {
 
   /** The leaves of the season. The far pictures are made again when they no longer fit. */
   season(y: Year, r: THREE.WebGLRenderer) {
-    for (const c of this.#crowns) c.g.setDrawRange(0, Math.floor((c.full * Math.max(c.bare, y.leaves)) / 3) * 3)
+    for (const c of this.#crowns) c.g.setDrawRange(0, Math.floor((c.full * Math.max(c.bare, c.oak ? bunches(y.leaves) : y.leaves)) / 3) * 3)
     const step = Math.round(y.leaves * 12)
     if (step === this.#leaves) return
     this.#leaves = step
