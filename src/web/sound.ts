@@ -221,7 +221,7 @@ export class Sounds {
   /** What he does makes sound too: his steps, and the work of his paws. */
   #body(s: State, p: ReturnType<typeof poseAt>, near: number, t: number) {
     if (Math.abs(p.walked - this.#walked) > 2) this.#walked = p.walked
-    if (p.moving && Math.abs(p.walked - this.#walked) > 0.3) {
+    if (p.moving && Math.abs(p.walked - this.#walked) > (s.activity.kind === 'walk' && s.activity.ride ? 0.62 : 0.3)) { // a horse makes longer steps
       this.#walked = p.walked
       const floor = standing(s.built, p.x, p.z) > height(p.x, p.z) + 0.04 && homeAt(s.built, p.x, p.z, 0.9), wood = (floor && !/clay|stone/.test(Object.values(partOf(floor, 'floor')?.mix ?? {})[0]?.of ?? '')) || s.built.some(b => b.what === 'bridge' && onDeck(b, p.x, p.z))
       if (near > 0) wood ? this.#puff(t + 0.01, 0.07, 190, 0.5 * near, 'lowpass', 1) : this.#puff(t + 0.01, 0.11, between(1500, 2600), 0.05 * near, 'bandpass', 0.6)

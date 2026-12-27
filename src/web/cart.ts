@@ -1,9 +1,10 @@
 /** What he pulls: a cart, a sled, two wheels on a pole, and a round slice of wood. The wheels turn with the way that they roll, the shafts come up to his paws, and what lies on it is what the world says. The rules are in src/shared/cart.ts, and it was a picture first: plan/living-land. */
 import * as THREE from 'three'
 import { HAULS, HORSE_AT, tripAt, WHEEL, type CartShown, type Haul, type Pose } from '../shared/cart.ts'
-import { ground, WATER } from '../shared/land.ts'
+import { ground } from '../shared/land.ts'
 import { hash, type Built, type Goods } from '../shared/made.ts'
 import { partsIn } from '../shared/own.ts'
+import { lowest } from '../shared/pets.ts'
 import { poseAt, type State } from '../shared/state.ts'
 import type { Doing, V3 as At } from '../shared/work.ts'
 import { heap } from './goods.ts'
@@ -97,7 +98,7 @@ const RING = [[0.34, 0.844, -0.53], [0.365, 1.02, -0.57], [0.365, 1.215, -0.615]
 /** The same rope on this horse, on this ground: it is smaller when it is young, and it leans with the ground as the horse does. G: the ground so far to the side and so far before the cart. */
 export function ringOn({ size = 1, thin = 0 }: Horse, G: (u: number, v: number) => number): THREE.Vector3[] {
   const L = 0.55 * size, tips = Math.atan2(G(0, HORSE_AT + L) - G(0, HORSE_AT - L), 2 * L), leans = Math.atan2(G(L / 2, HORSE_AT) - G(-L / 2, HORSE_AT), L), turn = Q.setFromEuler(E.set(-tips, 0, leans))
-  return RING.map(([x, y, z]) => V(x * (1 - 0.1 * thin), y, z).multiplyScalar(size).applyQuaternion(turn).add(V(0, Math.max(G(0, HORSE_AT), WATER - 0.07), HORSE_AT)))
+  return RING.map(([x, y, z]) => V(x * (1 - 0.1 * thin), y, z).multiplyScalar(size).applyQuaternion(turn).add(V(0, Math.max(G(0, HORSE_AT), lowest('horse', size)), HORSE_AT)))
 }
 /** The rope over the back of the horse, from shaft to shaft. */
 function girth(o: Wood, ring: THREE.Vector3[]) {

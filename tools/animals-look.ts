@@ -14,6 +14,7 @@ import { DAY, MINUTE } from '../src/shared/clock.ts'
 import { height } from '../src/shared/land.ts'
 import { BODY, type BeingShown, type Kind, type Rests } from '../src/shared/pets.ts'
 import { mist, moonAt, moonLight, rainAt, snowfall, sunAt, yearAt } from '../src/shared/seasons.ts'
+import { MOVES, type RideMove, type RideShown } from '../src/shared/ride.ts'
 import type { State } from '../src/shared/state.ts'
 import { openLand, WATER } from '../src/shared/terrain.ts'
 import type { Look, Shot } from '../src/web/animals-bench.ts'
@@ -22,7 +23,7 @@ const root = join(import.meta.dirname, '..'), said = Object.fromEntries(process.
 type P2 = [ahead: number, right: number]
 /** at: metres before the camera and to its right. face: the way it looks, in the same directions. walks: metres that it has gone, so it is in the middle of a way. */
 type Who = { kind: Kind; at: P2; face: P2; then?: Rests; look?: number; size?: number; walks?: number; pace?: number; thin?: number; grey?: number; mouth?: string }
-type Scene = { later?: number; cam: [x: number, up: number, z: number]; to: [x: number, up: number, z: number]; him?: { at: P2; face: P2; sits?: true }; who: Who[]; wild?: (Omit<Who, 'then' | 'kind'> & { kind: 'fox' | 'squirrel' | 'mouse' | 'magpie' | 'hedgehog'; then: string })[]; when?: When; fov?: number; before?: number; w?: number; h?: number; duck?: true }
+type Scene = { later?: number; cam: [x: number, up: number, z: number]; to: [x: number, up: number, z: number]; him?: { at: P2; face: P2; sits?: true; rides?: { gear?: { rope?: true; cloth?: true }; how?: RideMove; k?: number } }; who: Who[]; wild?: (Omit<Who, 'then' | 'kind'> & { kind: 'fox' | 'squirrel' | 'mouse' | 'magpie' | 'hedgehog'; then: string })[]; when?: When; fov?: number; before?: number; w?: number; h?: number; duck?: true }
 type When = 'day' | 'low' | 'night' | 'snow'
 const MEADOW = { cam: [78.2, 1.55, -82.6], to: [86.6, 0.5, -78.6] } as const, NEAR = (up: number, to: number, d = 0): Pick<Scene, 'cam' | 'to'> => ({ cam: [84.2 - d, up, -80.8 - d], to: [85, to, -80] })
 const SCENES: Record<string, Scene> = {
@@ -63,9 +64,13 @@ function scene(life: State) {
       return { ...life.wild, hog: { ...life.wild.hog, ...(hog ? go(hog) : { then: 'den', path: life.wild.hog.path, start: 0 }) }, beasts: all && o.wild && { ...all, all: Object.fromEntries(o.wild.filter(w => w.kind !== 'hedgehog').map(w => [w.kind, { ...Object.values(all.all)[0], ...go(w), up: undefined, mouth: w.mouth }])) } }
     }
     const him = o.him ? at(o.him.at) : [60, -60] as P2
+    const rides = o.him?.rides, horse = o.who[0], under = rides && horse ? at(horse.at) : him, way_ = horse && turn(horse.face), gone = horse?.walks ?? 0, begins: P2 = [under[0] - Math.sin(way_ ?? 0) * gone, under[1] - Math.cos(way_ ?? 0) * gone], pace = horse?.pace ?? 1.25
+    const ride: RideShown | undefined = rides && { on: 'horse.1', ...(rides.gear && { gear: { 'horse.1': rides.gear } }), ...(rides.how && { move: { how: rides.how, id: 'horse.1', at: now - (rides.k ?? 0) * MOVES[rides.how], from: rides.how === 'down' || rides.how === 'fall' ? [under[0], under[1], way_!] : [...him, turn(o.him!.face)] } }) }
+    if (ride?.move && ['down', 'fall', 'slip'].includes(ride.move.how)) delete ride.on
+    if (rides && (!rides.how || rides.how === 'up')) [him[0], him[1]] = under
     return {
-      now, before: o.before ?? 6000, cam: o.cam, at: o.to, ...(o.fov && { fov: o.fov }),
-      state: { ...life, x: him[0], z: him[1], heading: o.him ? turn(o.him.face) : 0, activity: o.him?.sits ? { kind: 'rest', start: now - 6e4, until: now + 6e5 } : { kind: 'idle', start: now - 6e4 }, holding: null, carry: {}, items: [], said: null, built: [], heaps: [], fires: [], time: now, diary: [], events: [], drawings: [], play: undefined, wild: wildOf(o, now, at, turn) } as unknown as State,
+      now, ...(ride && { ride }), before: o.before ?? 6000, cam: o.cam, at: o.to, ...(o.fov && { fov: o.fov }),
+      state: { ...life, x: him[0], z: him[1], heading: o.him ? turn(rides ? horse!.face : o.him.face) : 0, activity: rides && gone ? { kind: 'walk', ride: true, path: [begins, [begins[0] + Math.sin(way_!) * 40, begins[1] + Math.cos(way_!) * 40]], start: now - (gone / pace) * 1000, pace } : o.him?.sits ? { kind: 'rest', start: now - 6e4, until: now + 6e5 } : { kind: 'idle', start: now - 6e4 }, holding: null, carry: {}, items: [], said: null, built: [], heaps: [], fires: [], time: now, diary: [], events: [], drawings: [], play: undefined, wild: wildOf(o, now, at, turn) } as unknown as State,
       all: o.who.map((w, i): BeingShown => {
         const p = at(w.at), a = turn(w.face), pace = w.pace ?? BODY[w.kind][0] * 1.1 + 0.35, walks = w.walks ?? 0, from: P2 = [p[0] - Math.sin(a) * walks, p[1] - Math.cos(a) * walks]
         return { id: `${w.kind}.${i + 1}`, kind: w.kind, look: w.look ?? 0, size: w.size ?? 1, grey: w.grey ?? 0, thin: w.thin ?? 0, pace, then: w.then ?? 'stand', turn: a, path: walks ? [from, [from[0] + Math.sin(a) * 40, from[1] + Math.cos(a) * 40]] : [p, p], start: walks ? now - (walks / pace) * 1000 : now - 1e6, ...(w.kind === 'magpie' && walks && { up: true as const }) }
@@ -111,10 +116,17 @@ async function run() {
     const DOES: Rests[] = ['stand', 'look', 'eat', 'sit', 'lie', 'sleep', 'stroked'], names = (t: string) => t.split(',') as Kind[]
     const strip = async (name: string, all: Scene[], w = 300, h = 240) => { const url = await p.evaluate(([s, w, h]) => (window as unknown as { look: Look }).look.strip(s, w, h), [all.map(at), w, h] as const); fine(); writeFileSync(join(out, `${name}.jpg`), Buffer.from(url.split(',')[1]!, 'base64')); console.log(name) }
     if (said.walk) for (const k of names(said.walk)) for (const [n, pace] of [['walk', undefined], ['run', BODY[k][0] * 3 + 1.4]] as const) await strip(`${n}-${k}`, Array.from({ length: 8 }, (_, i) => side(k, { walks: 1 + i * BODY[k][0] * (n === 'run' ? 0.42 : 0.2), ...(pace && { pace }) }, 700)))
+    // ride=stand,walk,trot,up,slip,down,fall   He and his horse, from the sides or in eight moments. gear=on: with a rope and a cloth. size=0.9
+    if (said.ride) for (const n of said.ride.split(',')) {
+      const gear = said.gear ? { rope: true, cloth: true } as const : undefined, one = { size: Number(said.size ?? 1), thin: Number(said.thin ?? 0) }, high = (s: Scene): Scene => ({ ...s, cam: [s.cam[0], 1.75, s.cam[2] - 0.6], to: [s.to[0], 1.0, s.to[2]], fov: 36 }), on = (who: Partial<Who>, him: Partial<NonNullable<Scene['him']>['rides'] & object> = {}, before?: number): Scene => { const c = high(side('horse', { ...one, ...who }, before)); return { ...c, him: { at: [c.who[0]!.at[0] - 0.95, 0.1], face: [1, 0], rides: { ...(gear && { gear }), ...him } } } }
+      if (n === 'stand') await strip(`ride-${n}${gear ? '-gear' : ''}`, ([[-0.8, 1], [0, 1], [-1, 0.2], [0.8, 1]] as P2[]).map(face => on({ face })), 640, 700)
+      else if (n === 'walk' || n === 'trot') await strip(`ride-${n}`, Array.from({ length: 8 }, (_, i) => on({ walks: 3 + i * (n === 'trot' ? 0.4 : 0.22), pace: n === 'trot' ? 2.3 : 1.25 }, {}, 900)), 400, 440)
+      else await strip(`ride-${n}`, Array.from({ length: 8 }, (_, i) => on({}, { how: n as RideMove, k: (i + 0.5) / 8 })), 400, 440)
+    }
     if (said.close) for (const n of said.close.split(',')) { const [k, then, look, like] = n.split(':') as [Kind, Rests?, string?, string?]; await strip(`close-${n.replaceAll(':', '-')}`, ([[-0.8, 1], [0, 1], [-1, 0.2], [0.8, 1]] as P2[]).map(face => side(k, { face, then: then ?? 'stand', look: Number(look ?? 0), ...({ young: { size: 0.45 }, thin: { thin: 1 }, grey: { grey: 1 } } as Record<string, Partial<Who>>)[like ?? ''] })), 640, 520) }
     if (said.face) for (const n of said.face.split(',')) { const [k, look] = n.split(':') as [Kind, string?], [high, long] = BODY[k], up = { hen: 1.25, horse: 1.2, cow: 0.95, pig: 0.95, hedgehog: 0.55, mouse: 0.7, squirrel: 0.8 }[k as string] ?? 1.15; await strip(`face-${n.replaceAll(':', '-')}`, ([[-1, 0.02], [-0.8, 0.8], [0, 1]] as P2[]).map(face => { const c = side(k, { face, look: Number(look ?? 0) }), f = Math.hypot(...face), d = Math.max(high, long * 0.8) * 1.25, go = long * 0.75; return { ...c, cam: [68 + (-face[1] / f) * go, high * up + d * 0.05, -71 + (face[0] / f) * go - d], to: [68 + (-face[1] / f) * go, high * up, -71 + (face[0] / f) * go], who: [{ ...c.who[0]!, at: [d - (face[0] / f) * go, (face[1] / f) * -go] }] } }), 640, 520) }
     if (said.does) for (const k of names(said.does)) await strip(`does-${k}`, DOES.map(then => side(k, { then, face: [-0.45, 1] })))
-    if (said.only || (!said.walk && !said.does && !said.close && !said.face)) for (const n of said.only?.split(',') ?? Object.keys(SCENES)) await shoot(n, SCENES[n]!)
+    if (said.only || (!said.walk && !said.does && !said.close && !said.face && !said.ride)) for (const n of said.only?.split(',') ?? Object.keys(SCENES)) await shoot(n, SCENES[n]!)
   } finally { await browser.close(); server.close(); server.closeAllConnections(); rmSync(temp, { recursive: true, force: true }) }
 }
 if (import.meta.main) await run()

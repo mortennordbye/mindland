@@ -2,6 +2,7 @@
 import * as THREE from 'three'
 import { height } from '../shared/land.ts'
 import type { BeingShown } from '../shared/pets.ts'
+import type { RideShown } from '../shared/ride.ts'
 import type { State, View } from '../shared/state.ts'
 import { WATER } from '../shared/terrain.ts'
 import { loaded, NO_MIRROR, type Quality } from './air.ts'
@@ -13,7 +14,7 @@ import { Raccoon } from './raccoon.ts'
 import { Scene } from './scene.ts'
 
 /** cam and at: metres, and the height is over the ground there. before: so many milliseconds the animals live before the picture, so that a pose is whole. */
-export type Shot = { next?: View['next']; state: State; now: number; all: BeingShown[]; cam: [number, number, number]; at: [number, number, number]; fov?: number; before?: number }
+export type Shot = { next?: View['next']; state: State; now: number; all: BeingShown[]; ride?: RideShown; cam: [number, number, number]; at: [number, number, number]; fov?: number; before?: number }
 export type Numbers = { whole: number; script: number; calls: number; triangles: number; animals: number }
 const SIZE = { exact: undefined, grass: 34000, flowers: 1, shadow: 2048, mirror: 768, reach: 420 }, PHONE = { grass: 14000, flowers: 0.5, shadow: 1024, mirror: 512, reach: 260 } // as in view.ts
 
@@ -25,11 +26,11 @@ async function open(first: State, phone: boolean, old = false) {
   await loaded(); if (!old) land.animals.open(); if (!old) await Promise.all(MODELS.map(k => land.animals.load(k)))
   const camera = new THREE.PerspectiveCamera(34, 1, 0.05, 900), gl = renderer.getContext(), dot = new Uint8Array(4); camera.layers.enable(NO_MIRROR)
   const set = (s: Shot, w: number, h: number, sharp: number) => { renderer.setPixelRatio(sharp); renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = s.fov ?? 34; camera.updateProjectionMatrix(); camera.position.set(s.cam[0], Math.max(WATER, height(s.cam[0], s.cam[2])) + s.cam[1], s.cam[2]); camera.lookAt(s.at[0], height(s.at[0], s.at[2]) + s.at[1], s.at[2]); camera.updateMatrixWorld() }
-  const picture = (s: Shot, now: number, all: boolean) => { pieces.him = [s.state.x, s.state.z]; land.next = { pets: { all: s.all }, ...s.next }; land.update(s.state, now, all ? 100 : 1 / 60, camera, all); renderer.render(land.scene, camera) }
+  const picture = (s: Shot, now: number, all: boolean) => { pieces.him = [s.state.x, s.state.z]; land.next = { pets: { all: s.all }, ...s.next, ...(s.ride && { ride: s.ride }) }; land.update(s.state, now, all ? 100 : 1 / 60, camera, all); renderer.render(land.scene, camera) }
   const show = async (s: Shot, w: number, h: number, sharp: number) => {
     await pieces.ready(s.state.x, s.state.z, Math.min(300, q.reach)); set(s, w, h, sharp)
     for (let i = 0; i < 3; i++) { picture(s, s.now - (s.before ?? 0), true); await new Promise(requestAnimationFrame) }
-    for (let t = s.before ?? 0; t > 0; t -= 50) { land.next = { pets: { all: s.all }, ...s.next }; land.update(s.state, s.now - t, 0.05, camera) }
+    for (let t = s.before ?? 0; t > 0; t -= 50) { land.next = { pets: { all: s.all }, ...s.next, ...(s.ride && { ride: s.ride }) }; land.update(s.state, s.now - t, 0.05, camera) }
     for (let i = 0; i < 2; i++) { renderer.shadowMap.needsUpdate = true; picture(s, s.now, false); await new Promise(requestAnimationFrame) }
     return canvas.toDataURL('image/jpeg', 0.93)
   }

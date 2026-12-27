@@ -1,6 +1,7 @@
 import type { OtherShown } from './other.ts'
 import type { FarmShown } from './farm.ts'
 import type { CartShown } from './cart.ts'
+import type { RideShown } from './ride.ts'
 import type { PetsShown } from './pets.ts'
 import type { Grove } from './grove.ts'
 import type { SproutShown } from './sprout.ts'
@@ -40,7 +41,7 @@ export const SPEED = 0.55 // metres each second
 export type Item = { id: string; name: string; x: number; z: number; on?: string; slot?: number; came?: number; mine?: true; what?: string } // came: when it arrived. mine: he picked it up, so it stays. what: which food it is, when it is no fruit
 export type Activity =
   | { kind: 'idle'; start?: number } // start: since when he stands there
-  | { kind: 'walk'; path: Pt[]; start: number; to: string; relief?: true; tempo?: number; soft?: true; before?: number; goal?: Pt; near?: number; about?: true; trip?: Trip } // trip: a part of a voyage, see src/server/sailing.ts. about: some steps round while he thinks, back to the same spot. relief: it goes behind a tree by itself. before: metres of the same walk before this part. goal: the end of a long walk, when this path is only a part of it. near: from before, and not used any more
+  | { kind: 'walk'; path: Pt[]; start: number; to: string; relief?: true; tempo?: number; soft?: true; before?: number; goal?: Pt; near?: number; about?: true; ride?: true; trip?: Trip } // ride: a horse carries him, see ride.ts. trip: a part of a voyage, see src/server/sailing.ts. about: some steps round while he thinks, back to the same spot. relief: it goes behind a tree by itself. before: metres of the same walk before this part. goal: the end of a long walk, when this path is only a part of it. near: from before, and not used any more
   | { kind: 'rest'; start: number; until: number; deep?: true; on?: string } // deep: a voice does not end it. on: the seat, a thing he built
   | { kind: 'sleep'; start: number; until: number; bed: boolean; on?: string; short?: number } // on: the bed that he made. short: hours of sleep that the cold or the rain took from him
   | { kind: 'eat'; start: number; until: number; what: string; dish?: string; food: number; drink: number; ill?: true }
@@ -202,7 +203,7 @@ export function roundAt(s: State, t: number, p: { x: number; z: number }): Round
   return {
     // In winter his fur is thicker, but it does not take all of the cold away.
     air: glowAt(s, t) + degreesAt(t, sky) - 0.5 * Math.min(0, y.warm + 1), rain: wetnessAt(t, sky) * e.rain, wind: windAt(t, sky) * e.wind, fire: nearFire(s.fires, [p.x, p.z], t, e.home?.kind === 'house' && e.wind < 0.5), roof: 1 - e.rain, walls: 1 - e.wind,
-    bed: on ? (on.what === 'bed' ? 8 : 7) * Math.min(1, 0.4 + quality(on)) * (on.left > 0 ? done(on) : 1) : e.floor ? 1.5 : 0, asleep, still: a.kind === 'rest', busy: ['walk', 'gather', 'work', 'apart', 'try'].includes(a.kind), dirty: n.clean <= 0, tired: n.sleep <= 0, dark: !isLight(t, s), ...(candleNear(p.x, p.z, t) && { lamp: true }), most: mostHealth(s, t), ...(scars.length > 0 && { dread: dread(scars, s.body, t) }), ...cloth, ...(grows('needs') && { felt: true }),
+    bed: on ? (on.what === 'bed' ? 8 : 7) * Math.min(1, 0.4 + quality(on)) * (on.left > 0 ? done(on) : 1) : e.floor ? 1.5 : 0, asleep, still: a.kind === 'rest', busy: ['walk', 'gather', 'work', 'apart', 'try'].includes(a.kind) && !(a.kind === 'walk' && a.ride), dirty: n.clean <= 0, tired: n.sleep <= 0, dark: !isLight(t, s), ...(candleNear(p.x, p.z, t) && { lamp: true }), most: mostHealth(s, t), ...(scars.length > 0 && { dread: dread(scars, s.body, t) }), ...cloth, ...(grows('needs') && { felt: true }),
   }
 }
 /** What lies loose under the open sky: the days until a quarter of it is gone. Under a roof or in a box it stays. */
@@ -297,7 +298,7 @@ export function feelingOf(s: State, now: number): { word: string; why: string; o
 }
 
 /** What a window gets: the state, the server clock and the cost of today. */
-export type View = { now: number; name: string; state: State; cost: { today: number; limit: number } | null; page?: { title: string; at: number } | null; words?: { waiting: number[]; reached: number[] }; build?: string; place?: Place | null; speed?: number; kinds?: Kinds; ground?: Grounds; next?: { trails?: TrailsShown; other?: OtherShown; sprout?: SproutShown; stone?: StoneShown; boat?: BoatShown; wise?: WiseShown; pets?: PetsShown; farm?: FarmShown; cart?: CartShown; grove?: Grove; bees?: BeesShown; plant?: PlantsShown } } // page: what lies open on the table. words: when somebody spoke, and if it has reached him. build: which page the world gives out now kinds: the look and the words of the new kinds that the state names. place: where he works, as the world has chosen it. It is never saved. speed: only in a short night, how many times as fast his clock goes now. next: his paths, the other raccoon, how the land answers, the rocks that he split, the new plants the animals of "pets", his field, what he pulls, his bees and the trees that he planted, each only with its switch
+export type View = { now: number; name: string; state: State; cost: { today: number; limit: number } | null; page?: { title: string; at: number } | null; words?: { waiting: number[]; reached: number[] }; build?: string; place?: Place | null; speed?: number; kinds?: Kinds; ground?: Grounds; next?: { trails?: TrailsShown; other?: OtherShown; sprout?: SproutShown; stone?: StoneShown; boat?: BoatShown; wise?: WiseShown; pets?: PetsShown; farm?: FarmShown; cart?: CartShown; grove?: Grove; bees?: BeesShown; plant?: PlantsShown; ride?: RideShown } } // page: what lies open on the table. words: when somebody spoke, and if it has reached him. build: which page the world gives out now kinds: the look and the words of the new kinds that the state names. place: where he works, as the world has chosen it. It is never saved. speed: only in a short night, how many times as fast his clock goes now. next: his paths, the other raccoon, how the land answers, the rocks that he split, the new plants the animals of "pets", his field, what he pulls, his bees and the trees that he planted, each only with its switch
 
 export const pathLength = (p: Pt[]) => p.slice(1).reduce((s, b, i) => s + Math.hypot(b[0] - p[i]![0], b[1] - p[i]![1]), 0)
 type Walk = Extract<Activity, { kind: 'walk' }>
