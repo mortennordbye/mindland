@@ -60,7 +60,7 @@ const OWN = { vhead: 'varying float vOwn;', vbody: 'vOwn=.5+.5*sin(154.*length(i
 const trunk = (name: string, r: number, g: number, b: number, much = 1, vertexColors = false) => material({ map: image(`${name}_d`), normalMap: image(`${name}_n`, false), color: new THREE.Color(r, g, b), vertexColors }, {
   vhead: 'varying vec3 vB;', vbody: 'vB=position*vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));', uniforms: { uSoft: { value: softly() } }, head: `varying vec3 vB;${SOFT}`,
   body: `if(vB.y<3.2){vec2 r_=normalize(vB.xz+1e-4);float side_=.5+.5*dot(r_,vec2(-.6,-.8)),m_=soft(r_*2.6+vec2(0.,vB.y*2.3))*.6+soft(vB.xz*9.+vB.y*7.)*.4;
-    float moss=smoothstep(.42,.62,m_+.42*side_-.10-vB.y*.17)*${much.toFixed(2)};diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.035,.055,.010),vec3(.115,.160,.030),m_)*(.6+1.6*diffuseColor.g),moss*.85);diffuseColor.rgb*=.42+.58*smoothstep(-.02,.55,vB.y);}`,
+    float moss=smoothstep(.42,.62,m_+.42*side_-.10-vB.y*.17)*${much.toFixed(2)};diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.035,.055,.010),vec3(.115,.160,.030),m_)*(.6+1.6*diffuseColor.g),moss*.85);diffuseColor.rgb*=.42+.58*smoothstep(-.02,.55,vB.y);${vertexColors ? 'if(vColor.r>1.8)diffuseColor.rgb=vec3(.52,.34,.16)*(.82+.18*sin(length(vB.xz)*90.));' : ''}}`,
 })
 
 /** The first part of a geometry, on the same data. The leaves are in random order, so this is a thinner tree. */
@@ -272,7 +272,7 @@ export class Trees {
       if (t.great && d < GREAT) greats.push(t)
       if (d >= Math.max(MIDDLE * more, SHADE)) continue
       if (d >= MIDDLE * more || !seen(t)) (all || seen(t, true) ? to.below : to.rest).push(t)
-      else if (d < NEAR * more) to.near.push(t)
+      else if (d < NEAR * more * (t.lean ? 3 : 1)) to.near.push(t) // one that lies shows its trunk
       else to.middle.push(t)
     }
     for (const [name, k] of this.#kinds) {

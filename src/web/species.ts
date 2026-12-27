@@ -52,6 +52,11 @@ class Growth {
     this.#wood.push(solid(p, uv, c, index))
     return line
   }
+  /** The lower end of the trunk is closed with pale wood: trees.ts knows it by its light colour. It is under the ground until the tree falls. */
+  butt(sides: number) {
+    const g = this.#wood[0]!, p = g.attributes.position!, at = [...Array(sides).keys()].map(i => V(p.getX(i), p.getY(i), p.getZ(i))), mid = at.reduce((a, b) => a.add(b), V(0, 0, 0)).divideScalar(sides), all = at.flatMap((a, i) => [mid, a, at[(i + 1) % sides]!])
+    this.#wood.push(solid(all.flatMap(q => [q.x, q.y, q.z]), all.flatMap(q => [q.x * 0.3, q.z * 0.3]), all.flatMap(() => [2.6, 1.9, 1.15]), all.flatMap((_, i) => (i % 3 ? [i + (i % 3 === 1 ? 1 : -1)] : [i])), all.flatMap(() => [0, -1, 0])))
+  }
   /** size: metres in the end for one metre here. */
   done(size = 1): Shape {
     for (let i = this.#cards.length - 1; i > 0; i--) { const k = Math.floor(this.rnd() * (i + 1)), o = this.#cards[i]!; this.#cards[i] = this.#cards[k]!; this.#cards[k] = o }
@@ -74,6 +79,7 @@ const roots = (t: number, a: number, much: number, high: number) => 1 + much * M
 export function spruce(seed: number, coarse: boolean, low = 0.5, full = 1): Shape {
   const H = 9, o = new Growth(seed, V(0, H * 0.35, 0)), { rr, rnd } = o, x = rr(-0.1, 0.1), rows = coarse ? 19 : 23, wide = rr(0.17, 0.205) * H, from = 0.07 * low
   o.tube([V(0, -0.35, 0), V(x, H * 0.3, 0), V(-x * 0.5, H * 0.7, x), V(0, H * 0.98, 0)], (t, a) => (0.164 * (1 - t) ** 0.9 + 0.008) * roots(t, a, 0.8, H), coarse ? 6 : 12, coarse ? 4 : 16, t => { const k = 0.55 + 0.45 * Math.min(1, t * 6); return [k, k, k] }, 0.8)
+  if (!coarse) o.butt(12)
   for (let i = 0; i < rows; i++) {
     const k = (i + rr(0, 0.5)) / rows, y = H * (from + (0.97 - from) * k ** 0.95), long = (wide * (1 - k) ** 0.8 * (k < 0.12 ? 0.8 + k * 1.6 : 1) + 0.12) * rr(0.86, 1.12), start = rnd() * 6.28
     for (let j = 0; j < 6; j++) {
@@ -90,6 +96,7 @@ export function scots(seed: number, coarse: boolean): Shape {
   const H = 10, o = new Growth(seed, V(0, H * 0.72, 0)), { rr, rnd } = o, off = () => rr(-0.35, 0.35), many = 17
   const red: Tone = t => { const k = THREE.MathUtils.smoothstep(t, 0.25, 0.6), d = 0.5 + 0.5 * Math.min(1, t * 8); return [(0.8 + 0.5 * k) * d, (0.8 + 0.02 * k) * d, (0.8 - 0.22 * k) * d] }, bough: Tone = () => [1.15, 0.74, 0.54]
   const stem = o.tube([V(0, -0.35, 0), V(off() * 0.5, H * 0.3, off() * 0.5), V(off(), H * 0.62, off()), V(off(), H * 0.9, off())], (t, a) => 0.2 * (1 - t * 0.82) * roots(t, a, 0.6, H), coarse ? 6 : 12, coarse ? 4 : 16, red, 0.7)
+  if (!coarse) o.butt(12)
   for (let i = 0; i < many; i++) {
     o.again(seed * 50 + i)
     const k = i / (many - 1), t = 0.5 + 0.48 * k, at = stem.getPointAt(t), a = i * 2.4 + rr(-0.4, 0.4), l = H * (0.2 * (1 - k) ** 0.6 + 0.045) * rr(0.7, 1.2), d = V(Math.cos(a), 0.25 + 0.5 * k + rr(-0.15, 0.2), Math.sin(a)), end = at.clone().addScaledVector(d, l), half = at.clone().addScaledVector(d, l * 0.55)
@@ -108,6 +115,7 @@ export function oak(seed: number, coarse: boolean): Shape {
   const bark: Tone = t => { const k = 0.6 + 0.4 * Math.min(1, t * 4), g = Math.max(0, 1 - t * 7); return [k * (1 - 0.35 * g), k * (1 + 0.1 * g), k * (1 - 0.5 * g)] }, bough: Tone = t => { const k = 1 - 0.16 * Math.min(1, t * 3); return [k, k, k] }
   const thick = (y: number) => R * (1 - (0.95 * (y + foot)) / (top + foot))
   const stem = o.tube([V(0, -foot, 0), V(rr(-0.1, 0.1), H * 0.12, 0), V(rr(-0.2, 0.2), H * 0.27, rr(-0.2, 0.2)), V(rr(-0.4, 0.4), H * 0.45, rr(-0.4, 0.4)), V(rr(-0.6, 0.6), top, rr(-0.6, 0.6))], (t, a) => R * (1 - 0.95 * t) * roots(t, a, 0.5, H * 0.8) * (1 + 0.05 * Math.sin(a * 7 + t * 9)), coarse ? 8 : 18, coarse ? 6 : 24, bark, 0.5)
+  if (!coarse) o.butt(18)
   for (let i = 0; i < limbs; i++) {
     o.again(seed * 50 + i)
     const k = i / (limbs - 1), perch = i === 2, y = H * (0.2 + 0.52 * k), a = PERCH.turn + (i - 2) * 2.4 + (perch ? 0 : rr(-0.3, 0.3)), long = H * (0.36 - 0.18 * k) * rr(0.85, 1.15), way = (d: number, h: number, off = 0) => V(Math.cos(a) * d + rr(-off, off), h, Math.sin(a) * d + rr(-off, off)), low = perch ? H * 0.235 : y - R * 1.2, heart = stem.getPointAt((low + foot) / (top + foot)).setY(low), r0 = thick(y) * rr(0.5, 0.62)
