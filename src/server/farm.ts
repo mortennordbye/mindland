@@ -12,7 +12,7 @@ import { distanceTo, exposure, hash, type Built, type Crop } from '../shared/mad
 import { sourcesNear, type Source } from '../shared/nature.ts'
 import { isOwn } from '../shared/own.ts'
 import { degreesAt, isLight, rainAt, yearDay } from '../shared/seasons.ts'
-import { poseAt, type State } from '../shared/state.ts'
+import { poseAt, type Row, type State } from '../shared/state.ts'
 import { openedLand } from '../shared/terrain.ts'
 import { chance } from '../shared/weather.ts'
 import { closed, free, inside, isFence, PIECE, swung, type Ring, type Slot } from './farm-fence.ts'
@@ -88,6 +88,8 @@ export class Farm implements Part {
   /** All of them in the order of the rows in world.json. */
   #all(): Built[] { return this.#s.built.filter(b => b.what === 'garden bed') }
   #more(b: Built): BedMore { return (this.#f.beds[b.id] ??= bare()) }
+  /** The rows of all beds within his reach: he waters each of them, and not only those of the nearest bed. */
+  reached(): (Row | null)[] { return this.#near(REACH).flatMap(b => [0, 1, 2].map(i => this.#row(b, i) ?? null)) }
   #near(d: number, all = this.#all()): Built[] { const s = this.#s; return all.filter(b => !b.held && b.left <= 0 && distanceTo(b, s.x, s.z) < d).sort((a, b) => distanceTo(a, s.x, s.z) - distanceTo(b, s.x, s.z)) }
   #row(b: Built, i: number) { return this.#s.rows[this.#all().indexOf(b) * 3 + i] ?? null }
   #put(b: Built, i: number, row: State['rows'][number]) { const at = this.#all().indexOf(b) * 3 + i; this.#s.rows = this.#s.rows.map((r, k) => (k === at ? row : r)) }
@@ -357,9 +359,9 @@ export class Farm implements Part {
   #field(t: Try, word: string, text: string, names: string): string | undefined {
     const beds = this.#near(REACH), held = this.stuff.named(t)
     if (!beds.length) return
-    if (word === 'weed' || (/\bweeds?\b|\bweeding\b/i.test(`${names} ${t.idea ?? ''}`) && /^(pull|dig|cut|use|press|hit|remove|clear|tear|rub|gather|take|throw)$/.test(word) && !/\b(rope|basket|weave)\b/i.test(text))) return this.#weed()
+    if (word === 'weed' || ((/\bweeds?\b/i.test(names) || (/\b(weeds?|weeding)\b/i.test(t.idea ?? '') && held.every(o => stuff(o.key).tool || (stuff(o.key).sharp ?? 0) > 0) && !/\b(path|way|water|river|lake|stream)\b/i.test(t.idea ?? ''))) && /^(pull|dig|cut|use|press|hit|remove|clear|tear|rub|gather|take|throw)$/.test(word) && !/\b(rope|basket|weave)\b/i.test(text))) return this.#weed()
     const crop = this.#crop(names), idea = t.idea ?? ''
-    if ((/^(save|keep|collect|choose|pick)$/.test(word) || /\b(save|keep|collect|choose) \w*\s*(the )?(best |good |some )*(seeds?|plants?)\b/i.test(idea)) && /\bseeds?\b|\bbest\b|\blargest\b/i.test(`${names} ${idea}`)) {
+    if ((/^(save|keep|collect|choose|pick)$/.test(word) || /\b(save|keep|collect|choose)\b.*\b(seeds?|best|largest|biggest)\b/i.test(idea)) && /\bseeds?\b|\bbest\b|\b(larg|bigg)est\b/i.test(`${names} ${idea}`)) {
       const at = this.#cut(this.#crop(`${names} ${idea}`)), c = at && this.crop(this.#row(at.b, at.i)!.what), m = at && this.#more(at.b).rows[at.i]
       if (at && c && FIELD.includes(c as FieldCrop) && m && !m.old && m.eaten < 0.6) {
         const [is, n] = Object.entries(SOWS[c as FieldCrop]).at(c === 'onions' || c === 'grain' ? 0 : -1)! as [string, number], key = this.stuff.key(is, true)!
@@ -368,7 +370,7 @@ export class Farm implements Part {
         return `You look for the largest and strongest of the ${c}. From them you take ${some(n * 2, key)}. The others still stand there.`
       }
     }
-    const digs = held.every(o => stuff(o.key).tool || (stuff(o.key).sharp ?? 0) > 0 || (/^(harvest|reap|pull|pick|cut)$/.test(word) && cropOf(o.is) === crop && !!this.#cut(crop))), takes = /^(harvest|reap|pull|pick|dig|cut|lift|take|use)$/.test(word)
+    const digs = held.every(o => stuff(o.key).tool || (stuff(o.key).sharp ?? 0) > 0 || (cropOf(o.is) === crop && (!!this.#cut(crop) || (/^(harvest|reap|pull|cut|dig)$/.test(word) && !!this.#unripe(crop!))))), takes = /^(harvest|reap|pull|pick|dig|cut|lift|take|use)$/.test(word)
     if (takes && crop && digs && !BUILDS.test(text) && !/\b(plant|sow|seeds?)\b/i.test(idea)) { const at = this.#cut(crop); return at ? this.#harvest(at.b, at.i) : this.#unripe(crop) }
     if (/^(harvest|reap)$/.test(word) && !crop) { const at = this.#cut(); if (at) return this.#harvest(at.b, at.i); return 'Nothing in the garden is ripe yet.' }
     if ((word === 'dig' || word === 'hoe' || word === 'rake' || word === 'loosen') && digs && /\b(rows?|furrow|line|holes? for (the )?seeds?|loose\w*)\b/i.test(`${names} ${idea}`) && !BUILDS.test(`${text} ${names}`) && !/\b(garden bed|deep|large|long)\b/i.test(idea)) {
@@ -386,6 +388,7 @@ export class Farm implements Part {
     if (/\b(feed|for the animals|make (a|an)|compost)\b/i.test(text)) return
     if (!it) { const what = t.things.map(o => parse(o)?.what).find(k => k && this.stuff.have()[k]), is = this.stuff.is(what); return sure && is === 'carrots' && this.#near(REACH).length ? 'You push the carrot back into the earth. It stands there like before, and gets no larger. You take it out again.' : undefined }
     const crop = cropOf(it.is)!, least = SOWS[crop][it.is]!, plain = stuff(it.key).many.replace(/^\w+ of /, ''), beds = this.#near(REACH), b = beds.find(b => [0, 1, 2].some(i => !this.#row(b, i)))
+    if (!sure && (/\b(harvest|reap|save|weeds?)\b/i.test(text) || (beds.length && !b) || (this.#cut(crop) && !/\b(sow|sowing|plant|planting|grow|bury|(in|into|under) (the )?(\w+ )?(earth|soil))\b/i.test(text)))) return // what stands there ripe is meant, and not what he holds
     if (!beds.length) { if (!sure) return; this.stuff.start('plant', 0.1, { event: 'Tried something. It did not work' }); return `You push the ${plain} between the grass. The roots of the grass are thick there, and no earth is open. You pick the ${plain} up again.` }
     if (!b) return 'All of the open earth here has plants.'
     if (it.n < least) return `You have only one ${stuff(it.key).one}. It is not enough for a row.`.replace(/one (handful|bunch) /, 'one $1 ')
@@ -512,7 +515,9 @@ export class Farm implements Part {
       }
     }
     // What lies in his paws or beside him, and shows what is in it.
-    const have = this.stuff, fire = s.fires.some(f => f.until > now && far(f, s) < 3), water = !!waterNear(s.x, s.z, 1.6)
+    const have = this.stuff, open = light && this.#near(REACH + 0.5).some(b => [0, 1, 2].some(i => !this.#row(b, i))), fire = s.fires.some(f => f.until > now && far(f, s) < 3), water = !!waterNear(s.x, s.z, 1.6)
+    if (have.n('potato')) put('shoots', 'A small white shoot comes out of one of the potatoes.', 0.4, 40, s)
+    if (open && ['carrot seeds', 'cabbage seeds', 'onion seeds', 'grain', 'beans'].some(k => have.n(k as FarmStuff))) put('falls', 'A seed falls out of your paw on the open earth, and it is gone between the dark crumbs.', 0.4, 40, s)
     if (have.n('dry grain ears')) put('loose', 'The grains sit loose in the dry ears. Some roll out when you press them.', 0.4, 30, s)
     else if (have.n('grain ears')) put('soft', 'The grains in the fresh ears are still soft. The ears that lie in the sun get pale.', 0.35, 40, s)
     if (have.n('grain') && !have.n('flour')) put('white', 'One of the grains is broken. It is white inside, like dust.', 0.38, 40, s)

@@ -837,7 +837,7 @@ export class World extends EventEmitter {
       if (a.kind === 'wash') s.washed = a.until
       else if (a.kind === 'drink') { s.drank = a.until; s.seen = drankAt(s); s.body.water = 100; s.relieved -= HOUR / 2 }
       else if (a.kind === 'draw') this.#proud(40)
-      else { const bed = this.making.beside('garden bed'), rows = bed ? this.making.tries.rowsOf(bed) : []; if (rows.some(r => r && r.wet < 0.5)) this.#proud(15); for (const r of rows) if (r) r.wet = 1 }
+      else { const bed = this.making.beside('garden bed'), rows = this.grown.by('farm', f => f.reached()) ?? (bed ? this.making.tries.rowsOf(bed) : []); if (rows.some(r => r && r.wet < 0.5)) this.#proud(15); for (const r of rows) if (r) r.wet = 1 }
       if (was) this.grown.needs?.helped(was[0], 'water', 100 - was[1], this.now(), this.grown.ties?.drank(s, this.now()))
       if (a.kind !== 'wash' && a.kind !== 'drink') this.making.practised(a.kind)
       this.changed(WORK[a.kind][1] + (a.kind === 'draw' ? `: ${title}` : ''))
@@ -1441,7 +1441,7 @@ export class World extends EventEmitter {
   water(): string {
     const bed = this.making.beside('garden bed')
     if (!bed) return 'There are no plants of yours within reach.'
-    if (this.making.tries.rowsOf(bed).every(r => !r)) return 'Nothing is planted here.'
+    if ((this.grown.by('farm', f => f.reached()) ?? this.making.tries.rowsOf(bed)).every(r => !r)) return 'Nothing is planted here.'
     this.#face([bed.x, bed.z])
     this.#work('water')
     return 'You watered the plants.'

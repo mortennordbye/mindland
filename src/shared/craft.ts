@@ -111,13 +111,14 @@ export function forgetStuff(key: string): void {
 }
 /** Which stuff he means: the longest name in his words. */
 export function stuffIn(text: string): string | undefined {
+  if (text[0] === '~' && STUFF[text]) return text // his own sense says the kind of a new matter, and not its words
   const t = ` ${text.toLowerCase().replace(/[^\p{L}]+/gu, ' ').trim()} `
   return NAMES.find(([n]) => t.includes(` ${n.replace(/[^\p{L}]+/gu, ' ')} `))?.[1]
 }
 /** "3 sticks", "the two stones", "vine". n is 0 when he said no number. */
 export function parse(text: string): { what: string; n: number } | undefined {
   const what = stuffIn(text)
-  return what === undefined ? undefined : { what, n: countIn(text, stuff(what).one, stuff(what).many) }
+  return what === undefined ? undefined : { what, n: text === what ? 0 : countIn(text, stuff(what).one, stuff(what).many) }
 }
 
 /** Does he name one of it? "Fish" is one fish here. "Sticks" and "3 fish" are not one. */

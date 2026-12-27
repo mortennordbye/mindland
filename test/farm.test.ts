@@ -258,6 +258,15 @@ test('a pen: it opens and closes, the cow goes in, stays there, and needs food a
   b.food = 40; a.s.heaps = [{ id: 'hp', x, z: z - 2, has: { grass: { n: 5, old: 0, wet: 0 } } }]; await a.pass(2); assert(b.food > 44, 'it eats what lies in the pen')
   assert.match(await a.act('lean', ['fence'], { idea: 'open the gate' }), /There is an opening/); assert.match(await a.act('use', ['the cow'], { idea: 'let the cow out of the pen' }), /goes out through the opening/)
 })
+test('his own sense, that knows only the kind, can eat it too', async t => {
+  const a = life(t); a.s.body.food = 30; heap(a.w, { [a.key('onion')]: 2 }); assert.match(a.w.eat(a.key('onion')), /^You ate 2 onions/)
+  a.s.activity = { kind: 'idle' }; a.s.carry = { [a.key('potato')]: { n: 2, old: 0, wet: 0 } } as never; assert.match(a.w.making.tries.layDown(a.key('potato'), 'ground'), /^2 potatoes lie on the ground/); a.s.heaps = []
+  a.s.activity = { kind: 'idle' }; heap(a.w, { [a.key('cooked potato')]: 2, [a.key('grain')]: 2 }); a.s.body.food = 30; assert(!/grain/.test(a.w.eat()), 'raw grain is not his first choice')
+})
+test('he waters all the beds within his reach, and not only the nearest', async t => {
+  const a = life(t), b = thing(a.w, 'garden bed', { x: a.bed.x, z: a.bed.z - 2.2, turn: 0 }); a.w.changed(); a.s.rows = Array.from({ length: 6 }, () => ({ planted: a.clock.now(), grown: 0.3, wet: 0, old: 0, what: 'beans' as const })); Object.assign(a.s, { z: a.bed.z - 1.1 }); a.w.changed(); assert(b.what)
+  a.w.water(); await a.done(); assert(a.s.rows.every(r => r!.wet > 0.9))
+})
 test('no sentence of the field is advice, a number or a word of a machine', () => { assert(told.size > 6); assert.deepEqual([...told].filter(o => !isFact(o)), []) })
 test('the new kinds have words that he can read, and none has the words of another', () => { const all = Object.values(FARM_KINDS).map(k => k.one); assert.equal(new Set(all).size, all.length); assert(all.every(o => !/\d|~/.test(o))) })
 void cpSync; void readFileSync
