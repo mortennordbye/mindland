@@ -37,7 +37,7 @@ export const FARM_KINDS = {
 export type FarmStuff = keyof typeof FARM_KINDS
 /** Other words of his for them. "Ears" alone can be those of the dog. */
 export const ALSO: Partial<Record<FarmStuff, string[]>> = {
-  'grain ears': ['ears of grain', 'ear of grain', 'sheaf of grain', 'sheaves of grain', 'stalks of grain'], 'dry grain ears': ['dry ears of grain', 'dry ear of grain', 'dry sheaf of grain'], grain: ['wheat', 'barley', 'oats', 'corn'],
+  'grain ears': ['ears of grain', 'ear of grain', 'sheaf of grain', 'sheaves of grain', 'stalks of grain'], 'dry grain ears': ['dry ears of grain', 'dry ear of grain', 'dry sheaf of grain'], grain: ['grains', 'grain seeds', 'grain seed', 'seeds of grain', 'kernels', 'wheat', 'barley', 'oats', 'corn'],
   'flat bread': ['bread', 'loaf', 'loaves', 'flatbread', 'loaf of bread'], 'dry beans': ['dried beans', 'dry bean'], dung: ['manure', 'droppings'], ash: ['ash', 'ashes', 'wood ash'], cabbage: ['cabbages'], potato: ['potato tubers'], 'cabbage seeds': ['seeds of cabbage', 'cabbage seed'], 'carrot seeds': ['seeds of carrots', 'seeds of carrot', 'carrot seed'], 'onion seeds': ['seeds of onions', 'onion seed'],
 }
 /** What he puts into the earth for each one, and how many pieces for one row. */
@@ -48,6 +48,7 @@ export const cropOf = (is: string): FieldCrop | undefined => (Object.keys(SOWS) 
 export const SEED_OF: Partial<Record<FieldCrop, FarmStuff>> = { carrots: 'carrot seeds', cabbage: 'cabbage seeds', onions: 'onion seeds' }
 
 const BESIDE = 1.6, big = (t: string) => t[0]!.toUpperCase() + t.slice(1)
+const EARS = /\b(grains?|wheat|barley|oats|corn|ears?|kernels)\b/i, THRESH = /\b(thresh\w*|husks?|chaff|get (the )?grains? out|out of the ears|loose grains?)\b/i
 const FIRE = /\b(fire|flames?|embers?|coals?|ash(es)?|hot stones?|hot flat stones?)\b/i, AIR = /\b(dry|dries|dried|drying|sun|wind|air)\b/i
 
 /** What he has here, and how the work on it goes. farm.ts has one. */
@@ -71,6 +72,8 @@ export class FarmStuffs {
     const m = this.#m?.matter
     if (!m) return
     for (const [is, words] of Object.entries(ALSO)) { const id = m.byIs(is)?.id; if (id) m.also(id, words) }
+    const ears = m.byIs('dry grain ears')?.id ?? m.byIs('grain ears')?.id
+    if (ears && !m.byIs('grain')) m.also(ears, ['grain', 'grains', 'wheat']) // he has not seen it loose yet
     const sand = m.byIs('sand')?.id
     if (sand && m.byIs('grain')) m.also(sand, ['grain of sand', 'grains of sand', 'sand grain', 'sand grains'])
   }
@@ -93,7 +96,11 @@ export class FarmStuffs {
   /** What he names of this list, by what it is, and how many of it he has and means. */
   named(t: Try): { key: string; is: string; n: number }[] {
     const have = this.have(), out: { key: string; is: string; n: number }[] = []
-    for (const o of t.things) { const p = parse(o); if (p && have[p.what]) out.push({ key: p.what, is: this.is(p.what), n: Math.min(have[p.what]!, p.n || have[p.what]!) }) }
+    for (const o of t.things) {
+      let p = parse(o)
+      if ((!p || (!have[p.what] && this.is(p.what) === 'grain')) && EARS.test(o)) { const ears = ['dry grain ears', 'grain ears'].map(is => this.key(is)).find(k => k && have[k]); if (ears) p = { what: ears, n: p?.n ?? 0 } } // the grain is still in its ears
+      if (p && have[p.what]) out.push({ key: p.what, is: this.is(p.what), n: Math.min(have[p.what]!, p.n || have[p.what]!) })
+    }
     return out
   }
 
@@ -112,6 +119,10 @@ export class FarmStuffs {
       return 'The dry ears break open. The grains jump out and lie in a heap, and the light husks fly away in the wind. The empty straw stays.'
     }
     const grain = get('grain')
+    if (grain && all.length === 1 && (/^(thresh|winnow)$/.test(word) || THRESH.test(text) || (word === 'blow' && !FIRE.test(text)))) return 'The grains lie loose already. No ear and no husk is left on them.'
+    if (grain && /^(cook|burn|roast|fry|heat|bake|boil)$/.test(word) && fire && !others('grain').length) { this.start('cook', 0.1, { event: 'Tried something. It did not work' }); return 'The grains get hot and jump. Some are brown now, and they are as hard as before.' }
+    const loose = grain ?? get('flour')
+    if (loose && all.length === 1 && (word === 'dry' || (/^(hang|spread|lay|put)$/.test(word) && AIR.test(text) && !FIRE.test(text)))) return `The ${stuff(loose.key).many.replace(/^\w+ of /, '')} is dry already, and it stays as it is.`
     if (grain && /^(grind|rub|crush|hit|press|pound|mill|use|roll)$/.test(word) && !others('grain').length) {
       const flat = here['flat stone'] ?? 0, round = (here.stone ?? 0) + (here.flint ?? 0)
       if (!flat || (flat < 2 && !round)) { this.start('rub', 0.05, { event: 'Tried something. It did not work' }); return stones || flat || round ? 'The grains jump away to the sides. Under the stone one breaks, and it is white inside.' : 'The grains are hard. They roll away between your paws.' }
@@ -127,7 +138,7 @@ export class FarmStuffs {
       return `${stone ? 'The flat stone is hot at the edge of the fire. The dough hisses on it, and gets brown spots.' : 'The dough lies in the hot ash. It swells a little, and its skin gets hard and brown. You knock the ash off.'} It smells warm and good.`
     }
     if (dough && word === 'press' && all.length === 1) { this.start('press', 0.05, { event: 'Pressed the dough flat' }); return 'The dough gets flat and round under your paws. It is soft and cold, and it sticks a little.' }
-    if (flour && (/^(mix|stir|press|knead|wet|make|use|pour|roll|float|blend|combine)$/.test(word) || heat) && !others('flour', 'grain').length) {
+    if (flour && (/^(mix|stir|press|knead|wet|make|use|pour|roll|float|blend|combine|rub|stack|spread|put)$/.test(word) || heat) && !others('flour', 'grain').length) {
       const pot = !!here.pot && /\b(pot|water)\b/i.test([text, ...t.things].join(' ')), water = waterNear(s.x, s.z, BESIDE) || (pot && waterNear(s.x, s.z, 6)) || s.built.some(b => b.what === 'stone basin' && (b.water ?? 0) > 0.03 && Math.hypot(b.x - s.x, b.z - s.z) < BESIDE)
       if (!water) { this.start('press', 0.05, { event: 'Tried something. It did not work' }); return heat && fire ? 'A little of the flour falls into the heat, and it is black at once. It is only dust, and nothing holds it together.' : 'The flour is dry. It runs between your claws, and nothing holds it together. There is no water here.' }
       if (flour.n < 2) return 'It is so little flour that it only sticks to your paws.'

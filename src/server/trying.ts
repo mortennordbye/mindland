@@ -618,7 +618,7 @@ export class Trying {
       const small = holder && roomIn(holder) ? all.filter(([k]) => fallsThrough(holder!, k)) : []
       if (small.length && small.length < all.length) return once(all.map(([k, b]) => this.layDown(k, on, Math.min(n, b.n))))
       const goods = () => Object.fromEntries(all.map(([k, b]) => [k, Math.min(n, b.n)]))
-      if (holder && (!roomIn(holder) || small.length)) { slid = halfDone(holder, goods()) || between(holder, goods()) || `It ${['frame', 'cover', 'roof'].includes(holder.what) ? 'slides down from' : 'does not stay on'} the ${called(holder)}. `; holder = undefined }
+      if (holder && (!roomIn(holder) || small.length)) { slid = (holder.what === 'garden bed' && holder.left <= 0 ? this.#b.grown?.by('farm', f => f.open(Object.keys(goods()))) : undefined) || halfDone(holder, goods()) || between(holder, goods()) || `It ${['frame', 'cover', 'roof'].includes(holder.what) ? 'slides down from' : 'does not stay on'} the ${called(holder)}. `; holder = undefined }
     }
     const away = flat || low || near || BY.test(on) ? undefined : this.#thing(on, () => true, KNOWN) // it stands some steps away: he goes there, or he hears where it is
     if (away && !this.#at(on)?.here) return `The ${called(away)} is too far away to reach. It stands ${howFar(this.#near(away))}, ${sideOf(s, away.x, away.z)}. ${kept_}`

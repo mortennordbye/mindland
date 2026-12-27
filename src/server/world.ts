@@ -1150,7 +1150,7 @@ export class World extends EventEmitter {
   }
 
   lookAt(target: string): string {
-    const words = bare(target), full = this.#meant(words, 0), seen = this.stories.look(words) ?? this.stories.look(full) ?? this.grown.by('other', o => o.look(full, this.state, this.now())) ?? this.wild.look(full)
+    const words = this.grown.by('farm', f => f.called(bare(target))) ?? bare(target), full = this.#meant(words, 0), seen = this.stories.look(words) ?? this.stories.look(full) ?? this.grown.by('other', o => o.look(full, this.state, this.now())) ?? this.wild.look(full)
     if (typeof seen === 'string') return seen
     if (this.wild.find(full)) this.grown.feels?.met(this.state)
     if (Math.hypot(seen.at[0] - this.state.x, seen.at[1] - this.state.z) > 0.1) this.#face(seen.at)

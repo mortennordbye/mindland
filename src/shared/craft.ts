@@ -111,7 +111,7 @@ export function forgetStuff(key: string): void {
 }
 /** Which stuff he means: the longest name in his words. */
 export function stuffIn(text: string): string | undefined {
-  const t = ` ${text.toLowerCase().replace(/[^\p{L}]+/gu, ' ').trim()} `
+  const t = ` ${text.toLowerCase().replace(/[^\p{L}]+/gu, ' ').trim()} `.replace(/ grains? of (?=sand )/g, ' ')
   return NAMES.find(([n]) => t.includes(` ${n.replace(/[^\p{L}]+/gu, ' ')} `))?.[1]
 }
 /** "3 sticks", "the two stones", "vine". n is 0 when he said no number. */

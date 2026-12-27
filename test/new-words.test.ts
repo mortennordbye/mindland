@@ -4,11 +4,13 @@
  */
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
-import { fire, heap, LAND, spot } from './home.ts'
+import { fire, heap, LAND, spot, thing } from './home.ts'
 import { DRY, his } from './his.ts'
 import { type Have } from '../src/shared/craft.ts'
 import { blocked, connected, rocksNear, type Pt } from '../src/shared/land.ts'
 import { HOUR } from '../src/shared/clock.ts'
+import type { Farm } from '../src/server/farm.ts'
+import { FARM_KINDS, type FarmStuff } from '../src/server/farm-stuff.ts'
 import { SLICE } from '../src/server/cart.ts'
 import { BLOCK, hasCrack, SQUARED, tooLarge, tooSmall } from '../src/shared/stone.ts'
 import type { Raw } from '../src/shared/stone.ts'
@@ -104,5 +106,28 @@ test('cart: a sled of what he has, its load, and the wheels, in his words', asyn
     [axle, [{ do: 'take_apart', thing: 'axle' }], { by: { [SLICE.is]: 4 } }],
     [axle, [['tie', ['2 round slices', '1 pole'], undefined, 'another pair of wheels']], { by: { [SLICE.is]: 0, pole: 5 } }],
     [{ ...axle, first: [...axle.first, tie] }, [['tie', ['sled', '2 vines'], 'axle', 'a cart']], { so: h => haul('cart')(h) && !haul('sled')(h) && !haul('axle')(h), by: { [SLICE.is]: 2, log: 1 } }],
+  ])
+})
+
+// ---- the field
+
+test('farm: to sow, to water, to harvest and to bake, in his words', async t => {
+  const h = bench(t, 'farm'), bed = (has: Have = {}) => ({ paws: has, more: (h: Life) => { h.s.rows = []; thing(h.w, 'garden bed', { x: h.s.x, z: h.s.z + 1.3, turn: 0 }) } }), key = (h: Life, is: string) => ['beans', 'carrots'].includes(is) ? is : h.w.grown.matters!.matter.byIs(is)!.id
+  for (const is of Object.keys(FARM_KINDS) as FarmStuff[]) h.w.grown.part<Farm>('farm')!.stuff.key(is, true)
+  const grows = (grown: number, wet = 1, has: Have = {}) => ({ paws: has, more: (h: Life) => { thing(h.w, 'garden bed', { x: h.s.x, z: h.s.z + 1.3, turn: 0 }); h.s.rows = ['potato', 'beans', 'grain ears'].map(o => ({ planted: h.w.now(), grown, wet, old: 0, size: 0.5, what: key(h, o) as 'beans' })) } })
+  await h.all([
+    [grows(1), [{ do: 'gather', what: 'the ripe plants' }, { do: 'gather', what: 'vegetables' }, { do: 'gather', what: 'food from the garden' }, ['use', ['garden bed'], undefined, 'harvest']], { says: /potatoes, .*beans and .*grain ears/ }],
+    [grows(1), [{ do: 'gather', what: 'potatoes and beans' }], { says: /potatoes and .*beans\./ }],
+    [grows(1), [{ do: 'look_at', target: 'the potatoes' }, { do: 'look_at', target: 'grain' }, { do: 'look_at', target: 'the plants' }], { says: /ripe potatoes, ripe beans/ }],
+    [grows(0.3, 0, { pot: 1 }), [['spread', ['water'], 'garden bed'], ['throw', ['water'], 'plants'], ['use', ['pot'], 'garden bed', 'water the plants'], ['pour', ['water'], 'the potatoes']], { says: /You watered the plants/, built: /^garden bed$/, so: h => h.s.rows.every(r => r!.wet > 0) }],
+    [bed({ potato: 4 }), [['plant', ['1 potato'], 'garden bed']], { says: /You take one potato/ }],
+    [bed({ potato: 1 }), [['plant', ['potatoes'], 'garden bed']], { says: /You have only one potato/ }],
+    [bed({ potato: 4, grain: 4 }), [{ do: 'put_down', what: 'potatoes', on: 'garden bed' }, { do: 'put_down', what: 'grain', on: 'garden bed' }], { says: /no earth is over it/, no: /does not stay/ }],
+    [bed({ grain: 4 }), [['plant', ['grain seeds'], 'garden bed'], ['spread', ['grains'], 'row', 'so that grain grows']], { says: /The earth is over it/ }],
+    [{ paws: { grain: 4 } }, [['spread', ['grain'], 'ground', 'so that grain grows']], { says: /no earth is open/ }],
+    [{ paws: { 'dry grain ears': 4 } }, [['hit', ['grain'], 'stone'], ['rub', ['grain'], undefined, 'get the grain out']], { says: /ears break open/, paws: { grain: 4 } }],
+    [{ paws: { 'grain ears': 4 } }, [['hit', ['grain'], undefined, 'get the grain out']], { says: /soft/, paws: { 'grain ears': 4 } }],
+    [{ paws: { grain: 4 }, by: { stone: 1, 'flat stone': 1, stick: 1 } }, [['hit', ['grain'], 'stick', 'thresh'], ['blow', ['grain'], undefined, 'away with the husks']], { says: /loose already/, paws: { grain: 4 } }],
+    [{ paws: { grain: 4 } }, [['dry', ['grain'], 'sun']], { says: /dry already/ }],
   ])
 })
