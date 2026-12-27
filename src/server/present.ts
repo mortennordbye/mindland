@@ -5,18 +5,19 @@
 import { stepOf } from '../shared/age.ts'
 import { isMat } from '../shared/apart.ts'
 import { isBed } from '../shared/clothes.ts'
-import { dayNumber, HOUR, timeWords } from '../shared/clock.ts'
+import { dayNumber, HOUR, hourOf, timeWords } from '../shared/clock.ts'
 import { list, plainOf, spark, stuff, type FormName, type Have } from '../shared/craft.ts'
 import { grows, mayReachHim } from '../shared/grow.ts'
 import { distanceTo, exposure, homeAt, homesOf, inPot, isStray, partOf, placesOf, type Built, type Goods, type Heap, type Home } from '../shared/made.ts'
 import { atHome, foodHeaps, homeOf, homesWith, larders } from '../shared/store.ts'
 import { trapCalled } from '../shared/ties.ts'
 import { FOOD_A_DAY, type NeedKey, type NeedStep } from '../shared/need.ts'
-import { isLight, rainAt, wetness, wind } from '../shared/seasons.ts'
+import { isLight, lightHours, rainAt, snowfall, wetness, wind } from '../shared/seasons.ts'
 import { knownPlaces } from '../shared/seen.ts'
 import { isDeed } from '../shared/speech.ts'
 import type { State } from '../shared/state.ts'
 import { called, farOf, onlyPosts, wants } from './begun.ts'
+import { woodAt, whyOut, type AtHome } from './firewood.ts'
 import { howFills, knowsFood } from './forage.ts'
 import { isTrap } from './belly.ts'
 import { sayable } from './sayable.ts'
@@ -105,6 +106,25 @@ function fireLine(w: World, home: Home | undefined, all: Heap[], cold: boolean):
   return `No fire burns here. The ${plainOf(fine)} that you have ${isAre(plainOf(fine))} ${wet(fine) <= DRY ? 'dry' : 'almost dry'}. With ${list([...(hit ? stones.map(k => `the ${plainOf(k)}`) : []), ...sticks.map(k => `the ${plainOf(k)}`)])}, ${ALL_FOR_FIRE}${fish}`
 }
 
+const EATS: Record<AtHome['lasts'], string> = { 0: '', 1: 'a fire eats that in a short time.', 2: 'a fire eats that in less than an evening.', 3: 'that feeds a fire in the evening, and not through a whole night.', 4: 'that feeds a fire through a whole night.' }
+/** His wood as he hears of his food, with what a fire eats, and not that it is for a fire. A fire that burns takes wet wood as dry wood. From far away he cannot know if the rain came to it. */
+function woodSays(s: State, now: number, home: Home, { has, wet, lasts, held }: AtHome): string {
+  const here = atHome(s, home), all = Object.entries(has), one = all.length === 1 && all[0]![1] === 1, falls = here && lasts > 2 ? (snowfall(now, s) > 0.1 ? 'snow' : rainAt(now, s) > 0.05 ? 'rain' : '') : ''
+  if (!lasts) return `You have no sticks, poles or logs for a fire ${here ? 'here ' : ''}at home.`
+  return `${here ? 'Here at home you have' : 'At home you left'} ${list(all.map(([k, n]) => amount(k, n)))}${held ? ', with what is in your paws' : ''}.${here && wet !== 'no' ? ` ${one ? 'It' : wet === 'all' ? 'All of it' : 'A part of it'} is wet, and a fire that burns eats wet wood too.` : ''} ${falls ? `When no ${falls} falls into it, ${EATS[lasts]}` : big(EATS[lasts])}`
+}
+const TOWARDS = 3 // hours: so long before the dark he thinks of his wood
+/** With "home": in the morning why his fire is out, towards the evening and beside a low fire how much wood he has. Not again while it is the same. */
+function woodLine(w: World, home: Home | undefined): string | undefined {
+  const s = w.state, now = w.now(), { firewood } = w.making.tries, wood = woodAt(s, now, home)
+  if (!wood || !home || s.activity.kind === 'sleep') return
+  const out = whyOut(s, now), h = hourOf(now), low = s.fires.some(f => f.until > now && f.until - now < LOW_FIRE && far(f, s) < NEAR), said = `${wood.lasts}`, evening = lightHours(now, s).to - TOWARDS
+  if (out && firewood.due('out', `${s.woke}`, Infinity)) { firewood.due('wood', said, 0); return `${out} ${woodSays(s, now, home, wood)}` }
+  return firewood.dueWood(said, h >= evening ? now - (h - evening) * HOUR : undefined, low) ? woodSays(s, now, home, wood) : undefined
+}
+/** For his dream: how much wood lies at his home. */
+export const woodFor = (w: World): string | undefined => { const s = w.state, home = homeOf(s), wood = woodAt(s, w.now(), home); return wood && home && woodSays(s, w.now(), home, wood) }
+
 /** rank: what he can finish comes first. */
 type Work = { id: string; rank: number; d: number; says: string }
 function haveAt(s: State, b: Pt, near: boolean): Have {
@@ -191,6 +211,11 @@ export function presentAt(world: World, all_ = false): { lines: string[]; left?:
   const food = [trapLine(world, hungry), [foodLine(world, home, all), fills].filter(Boolean).join(' ') || undefined, foodSeen], fire = fireLine(world, home, all, (steps.warm ?? 0) > 0), most = pain >= 4 ? 0 : pain === 3 || s.body.sick ? 1 : 2, [first, second] = works(world).slice(0, most)
   const lines = (told: Work[]) => { const work = told.map(o => o.says); return [pawsLine(world), bodyLine(world, steps), placeLine(world, home, told), fire, ...((steps.food ?? 0) >= 2 ? [...food, ...work] : [...work, ...food]), outside].filter(t => t !== undefined) }
   // What does not fit is his work, and not the food at the end: then he is hungry.
-  const out = ([[first, second], [first], []].map(o => lines(o.filter(w => !!w))).find(l => l.length <= MOST_LINES) ?? lines([])).slice(0, MOST_LINES)
+  // His wood is silent when something hurts, but not in the cold. It comes seldom, and then a work waits for it, or what lies outside: never his body or his food.
+  const wood = !s.body.sick && !Object.entries(steps).some(([k, step]) => step >= 3 && k !== 'warm') ? woodLine(world, home) : undefined, room = MOST_LINES - (wood ? 1 : 0)
+  const out = ([[first, second], [first], []].map(o => lines(o.filter(w => !!w))).find(l => l.length <= room) ?? lines([])).slice(0, room)
+  const at = fire ? out.indexOf(fire) : -1
+  if (wood && fire && /Here at home you have/.test(wood)) out[at] = fire.replace(/ You have [^.]* that it can eat\./, '') // it is said one time
+  if (wood) out.splice(fire ? at + 1 : 3, 0, wood)
   return { lines: out.map(sayable), ...(lies?.id && outside && out.includes(outside) && { left: lies.id }) }
 }

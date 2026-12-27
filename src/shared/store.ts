@@ -99,11 +99,13 @@ export const homeOf = (s: At & { built: Built[] }): Home | undefined => [...home
 /** That home, and each other one with a roof. What is in one of them does not lie outside. */
 export const homesWith = (s: At & { built: Built[] }, home = homeOf(s)): Home[] => (home ? [home, ...homesOf(s.built).filter(h => h !== home && roofed(h)).sort((a, b) => off(a, s) - off(b, s))] : [])
 const foods = (g: Goods) => Object.entries(g).some(([k, b]) => stuff(k)?.food && b.n > 0)
-/** His heaps with food in them. all: as he last saw them. Not what swam into a trap or what the water or a hand laid somewhere: he cannot know that. */
-export function foodHeaps(s: { built: Built[]; heaps: Heap[]; hand?: { signs: { kind: string; of: string }[] } | undefined }, all: readonly Heap[] = s.heaps): Heap[] {
+/** His heaps. all: as he last saw them. Not what swam into a trap or what the water or a hand laid somewhere: he cannot know that. */
+export function hisHeaps(s: { built: Built[]; heaps: Heap[]; hand?: { signs: { kind: string; of: string }[] } | undefined }, all: readonly Heap[] = s.heaps): Heap[] {
   const traps = new Set(s.built.filter(b => b.what === 'fish trap').map(b => b.id)), strange = new Set(s.hand?.signs.filter(g => g.kind === 'here').map(g => g.of))
-  return all.filter(h => !(h.in && traps.has(h.in)) && !h.id.startsWith('w') && !strange.has(h.id) && foods(h.has))
+  return all.filter(h => !(h.in && traps.has(h.in)) && !h.id.startsWith('w') && !strange.has(h.id))
 }
+/** The ones with food in them. */
+export const foodHeaps = (s: Parameters<typeof hisHeaps>[0], all?: readonly Heap[]): Heap[] => hisHeaps(s, all).filter(h => foods(h.has))
 /** The food of each of his homes, his main one first. The line about his food and the sign about his store both count here, so they cannot say two things. */
 export const larders = (s: At & { built: Built[] }, all: readonly Heap[], homes = homesWith(s)): { h: Home; heaps: Heap[] }[] => homes.map(h => ({ h, heaps: all.filter(o => homes.find(h => atHome(o, h)) === h) }))
 

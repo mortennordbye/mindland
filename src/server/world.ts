@@ -6,7 +6,7 @@ import { mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { addLine, save, unsaved } from './keep.ts'
 import { around } from './around.ts'
-import { atTree, bare, howFar, inTheWay, isWater, sideOf, wayTo, whyNone, waterOf } from './sights.ts'
+import { atTree, bare, byTrunk, howFar, inTheWay, isWater, sideOf, treeWord, wayTo, whyNone, waterOf } from './sights.ts'
 import { step } from './faults.ts'
 import { cameUpon, FAR_WALK, findsOf, PIECES, SHORT_WALK, untilFood, type Finds, type Tried } from './forage.ts'
 import { lostAt, unwrap } from './hand.ts'
@@ -78,6 +78,7 @@ import { Wild } from './wild.ts'
 import { mustBeReady, noLand, VERSION } from './upgrade.ts'
 import { hangsOn } from '../shared/store.ts'
 import { AT_HOME, HUNG, LAID_ON_FIRE } from './trying.ts'
+import { deadWords, NONE } from './firewood.ts'
 import { distanceTo, exposure, homeAt, homesOf, placesOf, roofed, walkable, type Built } from '../shared/made.ts'
 import { isOne, plainOf, STUFF, stuff, stuffIn } from '../shared/craft.ts'
 import { ends, freshBody, spared } from '../shared/body.ts'
@@ -950,6 +951,8 @@ export class World extends EventEmitter {
       hung = (h: State['heaps'][number]) => !!from && grows('sense') && act === 'gather' && !HUNG.test(name) && s.built.some(b => b.id === h.in && hangsOn(b)), // what hangs to dry stays there, so he means what grows near
       lies = what ? [...s.heaps.filter(h => h.has[what] && !inTrap(h) && !hung(h)).map((h): Pt => [h.x, h.z]), ...(from ? [from] : [])].sort((a, b) => far(a) - far(b))[0] : undefined
     const at: Pt | undefined = wet ? waterOf(s) : item ? [item.x, item.z] : lies, d = at ? far(at) : Infinity
+    const wood = !wet && (act === 'gather' || act === 'pick_up') ? deadWords(name) : undefined
+    if (wood === 'dead' || (wood && d >= NEAR_BY)) return this.#toDead(NEAR_BY)
     if (!at || d >= NEAR_BY || d < 0.2) return
     const land = walkable(s.built), step = this.#inFront(at), to = wet || land.blocked(...step) ? at : step
     return this.#fewSteps(at, to, at, wet ? 'the water' : `the ${item?.name ?? plainOf(what!)}`)
@@ -984,6 +987,11 @@ export class World extends EventEmitter {
     const is = calledWork(b)
     return this.#walk(to, /^\p{Lu}/u.test(is) ? is : `the ${is}`, [b.x, b.z])
   }
+  /** With "home": to the nearest tree with dead branches that he reaches. */
+  #toDead(far: number): string | undefined {
+    const s = this.state, tree = this.making.tries.firewood.tree(far)
+    return tree && this.#walk(byTrunk(s, tree), `the ${treeWord(tree)} with the dead branches`, [tree.x, tree.z])
+  }
   walkTo(target: string): string {
     target = bare(target)
     atTree(this.state, this.now())
@@ -1003,7 +1011,8 @@ export class World extends EventEmitter {
     const catches = target.toLowerCase() === 'fish' && !!this.making.tries.lies('fish') // the fish that play in the pool he cannot catch. Where he knows of one that he can catch or that lies there, he goes to that one
     const animal = place || item || catches ? null : this.wild.find(target)
     if (animal) return this.#walk(animal.stand, animal.name, animal.at)
-    const made = !place && !item ? this.making.find(target) : undefined, source = place || item || made ? undefined : this.making.tries.lies(target)
+    const made = !place && !item ? this.making.find(target) : undefined, wood = place || item || made ? undefined : deadWords(target), source = place || item || made || wood === 'dead' ? undefined : this.making.tries.lies(target)
+    if (wood && !source) { const says = this.#toDead(IN_SIGHT); if (says || wood === 'dead') return says ?? NONE }
     if (made) return this.#walk(this.making.stand(made), `the ${target}`, [made.x, made.z])
     if (source) { // he stops a step in front of it
       const [x, z] = source, d = Math.hypot(x - this.state.x, z - this.state.z), k = Math.min(0.5, d) / (d || 1), to: Pt = [x + (this.state.x - x) * k, z + (this.state.z - z) * k]
@@ -1012,11 +1021,12 @@ export class World extends EventEmitter {
     if (!place && !item) {
       const way = this.wild.missing(target) ?? wayTo(this.state, target, this.now())
       if (typeof way !== 'string') return this.#walk(way.to, way.name, way.face)
+      const hangs = stuffIn(target) === 'stick' ? this.making.tries.firewood.says() : '' // no place with sticks is left that he knows
       const other = this.grown.by('other', o => o.way(target, this.state, this.now()))
       if (other) return this.#walk(other.to, other.name, other.face)
       const spot = this.grown.by('lore', l => l.find(target, this.state, this.now())), to = spot && ([spot.x, spot.z] as Pt)
       if (to) return this.#walk(to, wasThere(stuffIn(target)!), to)
-      return (/^You do not know a place with/.test(way) && this.grown.by('lore', l => l.knows(target, this.state, this.now()))) || way
+      return (/^You do not know a place with/.test(way) && this.grown.by('lore', l => l.knows(target, this.state, this.now()))) || way + hangs
     }
     const surface = item?.on ? this.making.surface(item.on) : undefined
     const near = place && from(this.state, place, target)
