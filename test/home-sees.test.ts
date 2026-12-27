@@ -14,6 +14,7 @@ import { Memory } from '../src/server/memory.ts'
 import { Mind, type Client } from '../src/server/mind.ts'
 import { presentOf } from '../src/server/present.ts'
 import { Sense } from '../src/server/wander.ts'
+import { markEnds, Wishes, type Wish } from '../src/server/wishes.ts'
 import { World } from '../src/server/world.ts'
 import { DAY, dayOf, HOUR, until } from '../src/shared/clock.ts'
 import { fill, form, type Have } from '../src/shared/craft.ts'
@@ -69,7 +70,7 @@ test('the exact act: the pole for the top beam goes to the shelter, and begins n
 const FOR_SHELTER = [
   ['tie', 'top beam', 'a pole lashed along the top of the shelter, by the vine'], ['lean', 'top beam', ''], ['put', 'shelter', 'to make my home stronger'], ['stack', 'ridge of the shelter', 'so the sticks have something firm'],
   ['lean', 'leaning sticks', 'to hold them up in the wind'], ['lean', 'corner of the shelter', ''], ['lean', 'lean-to', 'to strengthen my lean-to'], ['lean', '', 'the pole leans along the top beam'], ['hit', 'corner of the shelter', 'fasten it'],
-  ['press', 'roof', 'the pole holds the cover down'], ['lean', 'the front post of the shelter', 'more firm'], ['hang', 'top beam of the shelter', 'it hangs along the beam'], ['lean', 'ground', 'the pole leans on my shelter and holds it up'],
+  ['press', 'roof', 'the pole holds the cover down'], ['lean', 'the front post of the shelter', 'more firm'], ['hang', 'top beam of the shelter', 'it hangs along the beam'], ['lean', 'ground', 'the pole leans on my shelter and holds it up'], ['lean', 'top beam', 'the pole holds the high roof of the shelter'], ['lean', 'vine', 'lay the strong pole along the top so the sticks have something firm to lean on'],
 ] as const
 const FOR_HOUSE = [
   ['lean', 'beside the shelter', 'the first post of a house'], ['dig', 'ground beside the shelter', 'an upright post'], ['lean', 'corner of the shelter', 'an upright post beside the shelter'], ['set', 'ground', 'a corner post for a house'],
@@ -82,6 +83,30 @@ test('many ways to say it, in both directions', t => {
     assert.equal(a.s().built.filter(b => b.what === 'post').length, posts, name); assert.equal(a.s().carry.pole?.n ?? 0, 1 - posts, name); if (!posts) assert.match(says, /leaning sticks is whole/, name)
   }
 })
+/** What stands on posts: he stands at his whole shelter, and says it in many ways. */
+const HIGHER = [
+  ['lean', 'my shelter', 'make my shelter bigger'], ['dig', 'the ground', 'poles upright in the ground at the corners'], ['dig', 'ground', 'a larger shelter that I can stand in'], ['lean', 'my shelter', 'extend the shelter with more poles'], ['lean', 'my shelter', 'make my shelter taller so I can stand up'],
+  ['put', 'the ground', 'four poles upright in the earth to carry a roof'], ['build', '', 'a bigger shelter'], ['build', '', 'build a hut'], ['press', 'the earth', 'push the pole into the earth so it stands upright'], ['hit', 'the ground', 'drive the pole into the earth as a post'],
+  ['dig', 'beside the shelter', 'a roof for my wood'], ['lean', '', 'a shelter with room for my bed and my food'], ['lean', '', 'a big shelter'], ['dig', 'ground', 'a second shelter, larger, with a roof high enough to stand under'], ['lean', 'the shelter', 'a porch in front of the shelter'],
+] as const
+test('a wish for a larger shelter or a hut begins with a post, and never ends at the small one', t => {
+  for (const [action, on, idea] of HIGHER) for (const n of [1, 4]) {
+    const a = life(t); lives(a); a.carry({ pole: n }); const says = a.tries({ action, things: [`${n} pole${n > 1 ? 's' : ''}`], ...(on && { on }), idea }), name = `${action}, ${on}, ${idea}: ${says}`
+    assert.deepEqual(a.s().built.slice(3).map(b => b.what), ['post'], name); assert.equal(a.s().carry.pole?.n ?? 0, n - 1, name)
+  }
+  for (const [idea, has] of [['make my shelter bigger', { fern: 6 }], ['a higher roof', { stick: 4 }]] as const) { const a = life(t); lives(a); a.carry(has); const [k, n] = Object.entries(has)[0]!, says = a.tries({ action: 'stack', things: [`${n} ${k}s`], on: 'the shelter', idea }); assert.match(says, /A higher roof lies on beams, and beams lie on four posts of poles or logs/, idea); plain(says) }
+})
+test('dry sticks for his fire lie at his shelter, and are no part of it', t => {
+  for (const [action, on, idea] of [['stack', 'under the shelter', 'keep dry sticks for the fire'], ['lean', '', 'keep some dry sticks under the roof so I can start a fire']] as const) { const a = life(t); lives(a); a.carry({ stick: 4 }); const says = a.tries({ action, things: ['4 sticks'], ...(on && { on }), idea }); assert.match(says, /lie in a heap beside you/, idea); assert.equal(a.s().carry.stick, undefined) }
+})
+test('from a larger shelter to a roof on beams, in his own words', async t => {
+  const a = life(t), h = lives(a), say = (action: string, has: Have, on: string, idea: string) => { a.well(); a.s().activity = { kind: 'idle' }; a.carry(has); const says = a.tries({ action, things: Object.entries(has).map(([k, n]) => `${n} ${k}${n > 1 ? 's' : ''}`), ...(on && { on }), idea }); a.s().built = a.s().built.map(b => ({ ...b, left: 0 })); a.world.changed(); return says }
+  for (const [i, idea] of ['make my shelter bigger', 'another pole for the bigger shelter', 'a pole at the next corner', 'the last corner'].entries()) { assert.match(say(['lean', 'lean', 'set', 'dig'][i]!, { pole: 1 }, i ? 'ground' : '', idea), /^You began the post/, idea); const posts = homesOf(a.s().built).filter(o => o.kind === 'house'); assert.equal(posts.length, 1); assert.equal(posts[0]!.parts.length, i + 1); const [x, z] = outOf(posts[0]!, 0, 1); Object.assign(a.s(), { x, z }) }
+  assert.match(begun(a.s(), a.now()).join(), /has a post at each corner\. The beams lie across from post to post/)
+  assert.match(say('tie', { pole: 4, vine: 4 }, 'the posts', 'make my shelter bigger'), /^You began the beams/)
+  for (const idea of ['cover it so the rain stays out', 'a roof on the other side']) assert.match(say('stack', { stick: 8, reed: 14 }, 'the beams', idea), /half of the roof/)
+  assert(homesOf(a.s().built).some(o => o.id !== h.id && roofed(o))); assert.equal(lowHome(a.s()), undefined)
+})
 const FEW = { stick: 2, vine: 2 }, few = (idea: string, action = 'tie', on?: string) => ({ action, things: ['2 sticks', '2 vines'], ...(on && { on }), idea })
 test('two sticks for a tray begin no shelter, and a wish for a shelter does', t => {
   const TRAY = 'a flat tray frame made of two sticks and a vine, with a rim so that food stays on it', frames = (o: ReturnType<typeof few>, grow = ON) => { const a = life(t, grow); a.carry(FEW); const says = a.tries(o); return [a.s().built.filter(b => b.what === 'frame').length, says, a.s().built.map(b => b.name).join()] as const }
@@ -93,7 +118,10 @@ test('two sticks for a tray begin no shelter, and a wish for a shelter does', t 
 
 test('a post that he began outside cannot be taken for his shelter', t => {
   const a = life(t), h = lives(a); begins(a, h)
-  for (const day of [0, 1]) { const [text, ...rest] = begun(a.s(), a.now() + day * DAY); assert.deepEqual(rest, []); plain(text!); assert.match(text!, /house/); assert.match(text!, /is no part of the shelter/); assert.match(text!, /Beams come on it when a post stands at each corner\./); assert(text!.length < 260, text) }
+  for (const day of [0, 1]) { const [text, ...rest] = begun(a.s(), a.now() + day * DAY); assert.deepEqual(rest, []); plain(text!); assert.match(text!, /house/); assert.match(text!, /is no part of the shelter/); assert.match(text!, /A post at each corner would carry beams and the roof of a house, high enough to stand under\./); assert.doesNotMatch(text!, /began a house|house that you began/, 'he only leaned a pole there'); assert(text!.length < 260, text) }
+  const near = Array.from({ length: 24 }, (_, i) => begun(a.s(), a.now() + i * HOUR, 9)); assert.equal(near.filter(o => /would carry/.test(o.join())).length, 8, 'beside it the longer words come only now and then'); near.forEach(o => assert.match(o.join(), /is no part of the shelter/))
+  Object.assign(a.s().built.at(-1)!, { left: 0 }); assert.match(begun(a.s(), a.now()).join(), /house.* It has a post\. Beams come on it when a post stands at each corner\./)
+  Object.assign(a.s().built.at(-1)!, { left: 1 })
   const lines = presentOf(a.world); lines.forEach(plain); assert.match(lines.join('\n'), /^The post that you began outside your shelter is .*half done/m); assert.doesNotMatch(lines.join('\n'), /house/)
   const p = a.s().built.at(-1)!; Object.assign(a.s(), { x: p.x, z: p.z }); a.world.changed(); assert.match(presentOf(a.world).join('\n'), /^You are at your shelter\.|^Your shelter is /m)
 })
@@ -115,13 +143,21 @@ test('he sees how small it is only when nothing presses, and never beside a hous
   const a = life(t), h = lives(a); a.go(24 * (dayOf(a.now()) % 2)); a.well(); assert.equal(lowHome(a.s())?.id, h.id); assert(atEase(a.s(), a.now()))
   const night = () => homeForNight(a.s(), a.now()), LOW = /cannot stand up|lower than you|no box or rack|has no room/
   a.carry({ pole: 1 }); night().forEach(plain); assert.match(night().join('\n'), LOW); assert.match(night().join('\n'), /Four poles like yours, upright in the earth, would carry beams and a roof/)
+  a.carry({}); begins(a, h); a.world.changed(); assert.match(night().join('\n'), /Four \w+ like yours, upright in the earth/, 'the post that he began is such wood too')
   for (const bad of [{ food: 20 }, { water: 20 }, { warm: 15 }, { sick: 1 }, { fear: 60 }]) { a.well(bad); assert.deepEqual(night(), ['The shelter where your bed lies is whole.'], JSON.stringify(bad)) }
   a.well(); house(a.world); a.world.changed(); assert.equal(lowHome(a.s()), undefined); assert.doesNotMatch(night().join('\n'), LOW)
+})
+test('a wish to finish a shelter that is whole hears that it is whole', t => {
+  const a = life(t); lives(a); const wish = (text: string) => { const w = { id: 1, text, at: a.now(), is: 'open', plan: [{ text: 'Keep some dry sticks under the roof' }] } as unknown as Wish; markEnds(w, a.s(), a.now()); return new Wishes(a.dir).sayPlan(w) }
+  assert.match(wish('To finish my shelter, so the rain and wind stay off me, my bed and my food.'), /^Your shelter is whole\.$/m); assert.doesNotMatch(wish('To build a bigger shelter.'), /is whole/); assert.doesNotMatch(wish('To finish my garden bed.'), /is whole/)
+  a.s().built = a.s().built.map(b => (b.what === 'cover' ? { ...b, left: 2 } : b)); assert.doesNotMatch(wish('To finish my shelter.'), /is whole/)
+  setGrow(SENSE); a.s().built = a.s().built.map(b => ({ ...b, left: 0 })); assert.doesNotMatch(wish('To finish my shelter.'), /is whole/)
 })
 test('what lies in the rain is said only when it lies in the rain', t => {
   const a = life(t), h = lives(a); while (rainAt(a.now(), a.s()) < 0.2 || dayOf(a.now()) % 2) a.go(1)
   const night = () => homeForNight(a.s(), a.now()).join('\n'), lay = (u: number, v: number, has: Have) => { const [x, z] = outOf(h, u, v); a.s().heaps = [{ id: 'h900', x, z, has: goods(has) }]; a.world.changed() }
   a.well(); lay(0, 3, { stick: 5 }); homeForNight(a.s(), a.now()).forEach(plain); assert.match(night(), /[Yy]our sticks/); lay(0, 3, { berries: 5 }); assert.match(night(), /[Yy]our berries/)
+  lay(0, 3, { stick: 1 }); assert.doesNotMatch(night(), /stick lies|on your stick/, 'one stick is no store of wood')
   lay(0, -0.1, { stick: 5 }); assert.doesNotMatch(night(), /sticks lie|on your sticks/, 'under the cover it is dry'); lay(30, 0, { stick: 5 }); assert.doesNotMatch(night(), /sticks lie|on your sticks/)
 })
 test('with poles beside his small shelter he sees what four of them carry, also when a post is begun, and not each day', t => {

@@ -32,6 +32,7 @@ const AWAY = 4, THERE = 12, OWN = 5 // metres: so far he walked, or it is no new
 const GROWS: Material[] = ['nuts', 'berries', 'seeds']
 const COLD = 11, BLOWS = 0.3, LEAKS = 0.25, DRY = 0.15 // degrees of a cold night, and how much wind and rain he feels in there
 const LONG = 1.5 * HOUR, JUST = HOUR, FAR = 60, REST = 2, GOOD = 3, OFTEN = 4, SELDOM = 6 // a sleep that he feels, how long it is news, metres to his bed that he thinks of, and the days until he feels the same lack or a good home again. After so many times he is used to the lack, and more days go by
+const SOME_WOOD = 3 // one stick in the rain is no store of his
 const HOME: ReadonlySet<string> = new Set(['small', 'food out', 'wood out']) // with "home": the first two times after GOOD days, and then after SELDOM
 /** Nothing came of it, and it is no reason to come either. */
 const NOTHING = /^(Walked |Found no way|Sat down|Stood up|Kept a thought|Said: |Lay down|Caught no fish|Tried something$|Was |Became |Got a small wound|Slept in the )/
@@ -71,9 +72,9 @@ function inRain(s: State, now: number, h: Home, wet: boolean): Fact[] {
   if (!rains && !wet) return []
   const out = s.heaps.filter(o => atHome(o, h) && !o.id.startsWith('w') && !strange.has(o.id) && placeAt(s.built, o).rain > 0.5).sort((a, b) => Math.hypot(a.x - h.x, a.z - h.z) - Math.hypot(b.x - h.x, b.z - h.z))
   return ([['food out', (k: string) => !!stuff(k).food], ['wood out', isWood]] as const).flatMap(([key, is]) => {
-    const o = out.find(o => (key === 'wood out' || food.has(o.id)) && Object.entries(o.has).some(([k, b]) => is(k) && (rains || b.wet > 0.2))), on = o?.in ? s.built.find(b => b.id === o.in) : undefined
+    const o = out.find(o => (key === 'wood out' || food.has(o.id)) && Object.entries(o.has).some(([k, b]) => is(k) && b.n >= (key === 'wood out' ? SOME_WOOD : 1) && (rains || b.wet > 0.2))), on = o?.in ? s.built.find(b => b.id === o.in) : undefined
     if (!o) return []
-    const all = Object.entries(o.has).filter(([k, b]) => is(k) && (rains || b.wet > 0.2)).slice(0, 2), what = list(all.map(([k, b]) => `your ${b.n === 1 && !/ of /.test(stuff(k).one) ? stuff(k).one : plainOf(k).replace(/\b(handfuls|bunches|armfuls) of /, '')}`)), many = all.length > 1 || all[0]![1].n > 1 || /[^s]s$/.test(what), verb = `${on && hangsOn(on) ? 'hang' : 'lie'}${many ? '' : 's'}`
+    const all = Object.entries(o.has).filter(([k, b]) => is(k) && b.n >= (key === 'wood out' ? SOME_WOOD : 1) && (rains || b.wet > 0.2)).slice(0, 2), what = list(all.map(([k, b]) => `your ${b.n === 1 && !/ of /.test(stuff(k).one) ? stuff(k).one : plainOf(k).replace(/\b(handfuls|bunches|armfuls) of /, '')}`)), many = all.length > 1 || all[0]![1].n > 1 || /[^s]s$/.test(what), verb = `${on && hangsOn(on) ? 'hang' : 'lie'}${many ? '' : 's'}`
     return [{ key, same: [], say: rains ? [`${big(what)} ${verb} outside in the rain.`, `The rain falls on ${what}. ${big(what)} ${verb} in the open.`] : [`It rained, and ${what} ${verb} outside. ${many ? 'They are' : 'It is'} wet.`] }]
   })
 }
@@ -86,7 +87,7 @@ function small(s: State, h: Home): Fact {
 export function homeForNight(s: State, now: number): string[] {
   const mine = homesOf(s.built).filter(h => h.kind === 'shelter' && (['frame', 'cover'] as const).every(w => { const p = partOf(h, w); return p?.left === 0 && p.wear <= 0.2 })), slept = mine.find(h => bedIn(s, h)), whole = slept ? 'The shelter where your bed lies is whole.' : mine[0] ? 'Your shelter is whole.' : '', h = lowHome(s)
   if (!h || dayOf(now) % 2 || !atEase(s, now)) return whole ? [whole] : []
-  const wood = Object.fromEntries([s.carry, ...s.heaps.filter(o => atHome(o, h)).map(o => o.has)].flatMap(g => Object.keys(g)).filter(k => form('post').roles.post!.is(stuff(k)) > 0).map(k => [k, 1])), n = dayOf(now) >> 1
+  const posts = homesOf(s.built).filter(o => o.kind === 'house' && atHome(o, h)).flatMap(o => o.parts.flatMap(p => (p.what === 'post' ? Object.values(p.mix).map(m => ({ [m.of]: 1 })) : []))), wood = Object.fromEntries([s.carry, ...posts, ...s.heaps.filter(o => atHome(o, h)).map(o => o.has)].flatMap(g => Object.keys(g)).filter(k => form('post').roles.post!.is(stuff(k)) > 0).map(k => [k, 1])), n = dayOf(now) >> 1
   return [whole, some(small(s, h).say, n), ...inRain(s, now, h, hours(now - DAY / 2, now).some(t => rainAt(t, s) > 0.2)).map(o => some(o.say, n)), Object.keys(wood).length ? fourPosts(wood) : ''].filter(Boolean)
 }
 

@@ -44,6 +44,25 @@ export function forShelter(act: Action, have: Have, idea: string, on: string, ne
   return kinds.some(wood) && kinds.every(k => wood(k) || ties(k)) ? 'wood' : 'more'
 }
 
+// ---- with "home": something larger than his shelter
+
+const HOMELY = `${SHELTER}|house|home|hut|cabin|roof`, SIZE = 'bigger|larger|higher|taller|wider|broader|roomier|extend(ed|s|ing)?|extension|expand(ed|s|ing)?|enlarg(e|ed|es|ing)|widen(ed|s|ing)?|more (room|space)|stand up|stand upright', LARGER = new RegExp(String.raw`\b(${SIZE}) (\w+ ){0,3}(${HOMELY})\b|\b(${HOMELY}) (\w+ ){0,3}(${SIZE}|i can stand|(with|has|have) room)\b|\ban? (\w+ )?(big|large|high) (\w+ )?(${HOMELY})\b`)
+const MENDS = /\b(mend|mends|repair|fix|strengthen|stronger|firm|firmer|steady|support|supports|prop|brace|holds?|hold up|finish|against)\b/, STANDS_IN = /\b(upright|straight up|in(to)? (a|the) (hole|earth|ground|soil))\b/, WOOD = /\b(poles?|logs?|trunks?|corners?|roof|it|them)\b/
+/** A larger or higher shelter: "make my shelter bigger", "a roof that I can stand up under". */
+export const larger = (idea: string): boolean => LARGER.test(spoken(idea))
+/**
+ * He wants something that stands on posts, and has the wood for one: a larger shelter, a hut, a roof beside his shelter, poles upright in the earth. A row of leaning sticks never becomes that.
+ * It gives the part that comes next. undefined: he wants something else, or no pole and no log is there. has: a whole shelter of his stands somewhere. near: what stands of a house beside him.
+ */
+export function onPosts(act: Action, have: Have, idea: string, on: string, near: { posts: number; beams: boolean }, has: boolean): FormName | undefined {
+  const words = spoken(idea), at = spoken(on), first = namesIn(idea).filter(o => o.first && !have[o.what]).map(o => o.what)
+  if (!['dig', 'lean', 'stack', 'tie', 'press', 'hit', 'spread', 'hang'].includes(act) || !Object.keys(have).some(k => form('post').roles.post!.is(stuff(k)) > 0) || first.some(o => !['some shelter', 'some roof', 'post'].includes(o)) || NOT_FOR_IT.test(words) || FOR_LATER.test(words) || toDry(idea) || bedSides(idea, on)) return
+  const upright = STANDS_IN.test(words) && (WOOD.test(words) || POST.test(words)) && !/\bagainst\b/.test(`${at} ${words}`)
+  const bigger = has && (larger(idea) || (/\b(house|hut|cabin|porch|awning)\b/.test(words) && !first.length && /\b(build|make|begin|start|an?|my)\b/.test(words)) || (act === 'dig' && first[0] === 'some roof' && !MENDS.test(words)))
+  if (!upright && !bigger) return
+  return near.posts < 4 ? 'post' : near.beams || !bigger ? undefined : 'beams'
+}
+
 const FEW = 4, FOR_COVER = new RegExp(String.raw`\b(${SHELTER}|rain|wind|cold|snow|storm|sleep\w*|lie|lying|hid(e|ing)|under|roof|wall|home|house|hut|cabin|night|dry place)\b`)
 /** Words that say how a frame of sticks is made, and name nothing else. */
 const OF_STICKS = /\b(an?|the|my|one|two|three|four|few|some|small|little|big|large|long|short|strong|firm|simple|first|wooden|sticks?|poles?|logs?|wood|vines?|rope|make|build|begin|beginning|start|to|with|of|and|by|from|that|it|is|bound|tied|tie|lashed|together|lean|leans|leaning|row|side|each|other|against|on|up|frame)\b/g

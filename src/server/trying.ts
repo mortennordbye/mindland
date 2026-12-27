@@ -29,7 +29,7 @@ import { oldness } from '../shared/age.ts'
 import { NO_STRENGTH, tooWeak } from './death.ts'
 import { back, isMat, lie, matCalled, named, onBed, opened, rolls, weighs } from '../shared/apart.ts'
 import { does, isOwn, joins, theOwn, wished } from '../shared/own.ts'
-import { another, aside, elsewise, forShelter, noShelter, unframed } from '../shared/which.ts'
+import { another, aside, elsewise, forShelter, larger, noShelter, onPosts, unframed } from '../shared/which.ts'
 import { actIn, Owns } from './own.ts'
 import { Felling } from './felling.ts'
 import { Woodwork } from './woodwork.ts'
@@ -132,6 +132,9 @@ export function damp(now: number, life: Since) { let most = 0; for (let i = 0; i
 
 const fibrous = (what: string) => (stuff(what).bend ?? 0) > 0.5
 /** Carrying, storing, trying things out, and building part by part. What can become of things is in src/shared/craft.ts. */
+/** With "home": he wants a larger shelter, and has only what goes on a small one. */
+const HIGHER = ' A higher roof lies on beams, and beams lie on four posts of poles or logs, upright in the earth.'
+
 export class Trying {
   #b: Body
   #skill: (k: Skill) => number
@@ -1022,6 +1025,9 @@ export class Trying {
       frame: !!shelter && done(partOf(shelter, 'frame') ?? { work: 1, left: 1 } as Built) >= 0.5, frameOpen: !!shelter && (partOf(shelter, 'frame')?.left ?? 0) > 0, cover: !!shelter && !!partOf(shelter, 'cover'), posts, beams: !!house && partOf(house, 'beams')?.left === 0, wall: !!house?.parts.some(p => p.what === 'wall'),
       water: !!waterNear(s.x, s.z, REACH), tree: !!treeNear(s.x, s.z), other: names, shelter: false,
     }
+    // With "home": a larger shelter, a hut and poles upright in the earth begin with a post, also when he stands at his shelter.
+    const high = grows('home') ? onPosts(act, have, idea, on, near, homesOf(s.built).some(h => h.kind === 'shelter' && roofed(h))) : undefined
+    if (high) return this.#build(high, act, have, on, idea) + this.#fires.tookIt(took, all)
     // With "home": wood that he brings to his shelter goes into it, or he hears that it is whole. It begins no house.
     const brought = grows('home') && shelter && partOf(shelter, 'frame') ? forShelter(act, have, idea, on, near) : undefined
     if (brought === 'wood') return this.#build('frame', act, have, on, idea) + this.#fires.tookIt(took, all)
@@ -1100,7 +1106,7 @@ export class Trying {
   #onShelter(act: Action, have: Have, on: string, idea: string, sure = false): string | undefined {
     const h = this.#home('shelter'), frame = h && partOf(h, 'frame'), kinds = Object.keys(have).filter(k => !stuff(k).tool), words = `${on} ${idea.toLowerCase()}`, is = (role: 'lean' | 'cover', k: string) => (role === 'lean' ? form('frame').roles.lean! : form('cover').roles.cover!).is(stuff(k)) > 0
     if (!h || !frame || done(frame) < 0.5 || !kinds.length || (!sure && this.#home('house')) || !['tie', 'stack', 'lean', 'hang', 'press', 'spread', 'weave', 'dig'].includes(act) || !/\b(shelter|lean.?to|leaning (sticks|poles)|cover|roof|thatch)\b/.test(words)) return
-    if (namesIn(idea).some(o => o.first && !['some roof', 'some shelter', 'wall'].includes(o.what)) || /\b(house|hut|cabin|posts?|bed)\b/.test(words) || kinds.some(k => stuff(k).food) || bedSides(idea, on)) return
+    if ((grows('home') && !sure && (FOR_LATER.test(idea) || /\b(for|start|keep) (\w+ ){0,3}(fires?|hearth)\b/.test(words))) || namesIn(idea).some(o => o.first && !['some roof', 'some shelter', 'wall'].includes(o.what)) || /\b(house|hut|cabin|posts?|bed)\b/.test(words) || kinds.some(k => stuff(k).food) || bedSides(idea, on)) return
     const wood = kinds.some(k => is('lean', k)), leafy = kinds.some(k => is('cover', k))
     if (leafy) return wood && act !== 'dig' && form('cover').by.includes(act) ? this.#build('cover', act, have, on, idea) : undefined
     if (wood && act !== 'dig') return this.#build('frame', act, have, on, idea)
@@ -1316,7 +1322,7 @@ export class Trying {
       old = of(side)
       const over = old && old.what === 'cover' && old.left <= 0 && old.wear <= 0.1 && this.#over(old, have)
       if (over) return over
-      if (old && old.left <= 0 && !(what === 'wall' && fill(f, have, old.mix).mix.fill?.has! > (old.mix.fill?.has ?? 0))) return old.wear > 0.1 ? this.goOn(called(old), STRETCH, grows('home') && what === 'frame' ? have : undefined) : this.#fail(act, `The ${called(old)} ${old.what === 'beams' || old.what === 'steps' ? 'are' : 'is'} whole, and there is no room for more on it.${old.what === 'frame' ? `${OPEN_SIDE}${coverSays(home) && ` ${coverSays(home)}`}` : ''}${this.#thin(old)}`, {}, 0.05)
+      if (old && old.left <= 0 && !(what === 'wall' && fill(f, have, old.mix).mix.fill?.has! > (old.mix.fill?.has ?? 0))) return old.wear > 0.1 ? this.goOn(called(old), STRETCH, grows('home') && what === 'frame' ? have : undefined) : this.#fail(act, `The ${called(old)} ${old.what === 'beams' || old.what === 'steps' ? 'are' : 'is'} whole, and there is no room for more on it.${old.what === 'frame' ? `${OPEN_SIDE}${coverSays(home) && ` ${coverSays(home)}`}` : ''}${this.#thin(old)}${grows('home') && f.part === 'shelter' && larger(idea) ? HIGHER : ''}`, {}, 0.05)
     } else side = said ?? sides[0]!
     if (f.part === 'house' && what !== 'floor') {
       const posts = home?.parts.filter(p => p.what === 'post' && p.left <= 0) ?? [], light = !Object.keys(have).some(k => { const m = stuff(k); return ((m.heavy ?? 0) >= 1 && m.stiff) || (m.hard && m.heavy) })
