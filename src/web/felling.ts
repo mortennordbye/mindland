@@ -4,7 +4,7 @@
  */
 import * as THREE from 'three'
 import { fallen, isDown, LIES, share, tall, type Felled } from '../shared/felled.ts'
-import { asMade, ground, putFelled, treesNear } from '../shared/land.ts'
+import { ground, putFelled, putGrove, treeAt } from '../shared/land.ts'
 import type { State } from '../shared/state.ts'
 import type { Tree } from '../shared/terrain.ts'
 import { placeOf } from '../shared/work.ts'
@@ -29,8 +29,9 @@ export class FellingView {
 
   /** true: other trees stand now, so what lies under them is another thing too. */
   update(s: State, now: number): boolean {
-    const list = s.woods ?? [], other = putFelled(s.woods), a = s.activity, work = !s.died && a.kind === 'try' ? a.then.tree : undefined
+    const list = s.woods ?? [], later = putGrove(s.grove), other = putFelled(s.woods), a = s.activity, work = !s.died && a.kind === 'try' ? a.then.tree : undefined
     if (other.length) this.#garden.sources.again()
+    if (later) { this.#garden.later(); this.changed++ }
     // His cut gets deeper while he works.
     const cuts = list.filter(f => !isDown(f)), all: Felled[] = [...list.filter(isDown), ...cuts.filter(f => !work || f.x !== work.x || f.z !== work.z)]
     if (work && a.kind === 'try') all.push({ x: work.x, z: work.z, cut: work.from + (work.to - work.from) * Math.min(1, Math.max(0, (now - a.start) / Math.max(1, a.until - a.start))), at: now, way: 0, side: (placeOf(s)?.turn ?? Math.atan2(work.x - s.x, work.z - s.z)) + Math.PI })
@@ -41,7 +42,7 @@ export class FellingView {
       seen.add(id)
       if (this.#had.get(id)?.key === key) continue
       this.#drop(id)
-      const tree = asMade(() => treesNear(f.x, f.z, 0.5)).find(t => t.x === f.x && t.z === f.z), on = new THREE.Group()
+      const tree = treeAt(f.x, f.z), on = new THREE.Group()
       this.#had.set(id, { key, on }); this.changed++
       if (!tree || key.endsWith('gone')) continue
       const o = new Parts(7); o.begin({ id, craft: 1 }, new THREE.Matrix4())
@@ -49,7 +50,7 @@ export class FellingView {
       o.into(on, this.#garden.made.materials); on.position.set(f.x, ground(f.x, f.z), f.z); this.root.add(on)
     }
     for (const id of [...this.#had.keys()]) if (!seen.has(id)) { this.#drop(id); this.#had.delete(id); this.#ends.delete(id); this.changed++ }
-    return other.length > 0
+    return other.length > 0 || later
   }
   #drop(id: string) { const h = this.#had.get(id); h?.on.removeFromParent(); h?.on.traverse(m => { if (m instanceof THREE.Mesh) m.geometry.dispose() }) }
 
@@ -70,7 +71,7 @@ export class FellingView {
     const id = `${f.x},${f.z}`
     let end = this.#ends.get(id)
     if (end === undefined) { // it comes to rest on the ground that is there
-      const tree = asMade(() => treesNear(f.x, f.z, 0.5)).find(t => t.x === f.x && t.z === f.z), H = tree ? tall(tree) * 0.6 : 3, r = tree ? this.#thick(tree) : 0.2
+      const tree = treeAt(f.x, f.z), H = tree ? tall(tree) * 0.6 : 3, r = tree ? this.#thick(tree) : 0.2
       this.#ends.set(id, end = { r, lean: Math.min(1.75, Math.max(1.15, Math.PI / 2 + 0.02 - Math.atan2(ground(f.x + Math.sin(f.way) * H, f.z + Math.cos(f.way) * H) - ground(f.x, f.z), H))) })
     }
     const k = fallen(f, now), sinks = Math.max(0, t / 1000 - (LIES - 5)) / 5 // at the end it goes down into the grass, and the wood in the heap is left

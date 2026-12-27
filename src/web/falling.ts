@@ -9,7 +9,7 @@ let seed = 5
 const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647
 const LYING = 1500, AIR = 70, UNDER_ONE = 120 // leaves under one tree at most
 /** How far the leaves of a tree reach. */
-const wide = (t: Tree) => (t.model === 'olive' ? 2.4 * t.size : t.model === 'great' ? 7.5 : 7 * t.size)
+const wide = (t: Tree) => (t.model === 'birch' || t.model === 'rowan' ? 0.3 * t.size : t.model === 'olive' ? 2.4 * t.size : t.model === 'great' ? 7.5 : 7 * t.size)
 
 /** What comes down with the seasons: leaves in autumn, on the grass and in the air, and snow in winter. */
 export class Falling {
@@ -58,7 +58,7 @@ export class Falling {
   #move({ position: { x, z } }: THREE.Camera) {
     if (Math.hypot(x - this.#at[0]!, z - this.#at[1]!) < 6) return
     this.#at = [x, z]
-    const far = (t: Tree) => Math.hypot(t.x - x, t.z - z), near = treesNear(x, z, 30).filter(t => t.model !== 'pine').sort((a, b) => far(a) - far(b)).slice(0, 16), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3()
+    const far = (t: Tree) => Math.hypot(t.x - x, t.z - z), near = treesNear(x, z, 30).filter(t => t.model !== 'pine' && t.model !== 'dead').sort((a, b) => far(a) - far(b)).slice(0, 16), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3()
     this.#flying.count = near.length ? AIR : 0
     for (let i = 0; i < this.#flying.count; i++) { const t = near[i % near.length]!, a = rnd() * 6.283, r = wide(t) * Math.sqrt(rnd()) + 0.4, p = [t.x + Math.cos(a) * r, t.z + Math.sin(a) * r] as const; this.#flying.setMatrixAt(i, M.makeTranslation(p[0], ground(...p) + 0.05, p[1])) }
     this.#flying.instanceMatrix.needsUpdate = true

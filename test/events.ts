@@ -5,7 +5,7 @@
 export const SHOWN = [
   'Drove a wedge into a rock', 'Put wood into the crack of a rock', 'Took wood out of the crack of a rock', 'Laid stones round the fire', 'Put water on a rock', 'Rolled a …|Rolled a stone block', 'Split a rock into two halves', 'Threw cold water on a hot rock', 'Worked on a stone block',
   'Chased … away|Chased the dog away', 'Cooked an egg', 'Milked the cow', 'Saw an egg in the grass', 'Saw that … came to meet him', 'Saw that … stays beside him', 'Saw three hens in the grass', 'Saw … eat the food|Saw the dog eat the food', 'Saw … go away|Saw the dog go away', 'Saw … jump down|Saw the cat jump down', 'Stroked the …',
-  'A pot broke in the fire', 'Ate |Ate fish', 'Ate …', 'Ate … …', 'Blew into …, and it made a sound', 'Blew on …', 'Broke an old box open', 'Broke dead branches off a tree', 'Built a dam across the stream',
+  'A pot broke in the fire', 'Ate |Ate fish', 'Ate …', 'Ate … …', 'Blew into …, and it made a sound', 'Blew on …', 'Broke an old box open', 'Broke dead branches off a tree', 'Broke dry twigs off a …|Broke dry twigs off a hazel', 'Peeled bark off a birch', 'Built a dam across the stream',
   'Built a high tower of stones', 'Built the …', 'Burned a pot of clay hard', 'Came to old drawings on the wall of a cave', 'Came to …', 'Caught a fish', 'Caught no fish',
   'Changed …|Changed the hat', 'Climbed up to the nest in the tree', 'Closed a hole in the ground', 'Cooked …', 'Cooked … over the fire', 'Cut at a tree', 'Cut branches from a tree', 'Cut down a tree', 'Drank water',
   'Drew a picture', 'Dried a pot', 'Dried his fur', 'Dried …', 'Dug a hole', 'Dug a hole near the water', 'Dug something out of a low mound', 'Dug up the nuts of the squirrel',

@@ -1,5 +1,6 @@
 import type { OtherShown } from './other.ts'
 import type { PetsShown } from './pets.ts'
+import type { Grove } from './grove.ts'
 import type { SproutShown } from './sprout.ts'
 import type { StoneShown } from './stone.ts'
 import type { TrailsShown } from './trails.ts'
@@ -100,6 +101,7 @@ export type State = {
   dug?: Dug // the same of the raw kinds, only for places that he touched. Not there until he takes the first
   whole?: number // which state of the files of the ground belongs to this world, see src/server/together.ts. Not there until the ground is another one for the first time
   woods?: Felled[] // the trees that he cut down, or began to cut: felled.ts
+  grove?: Grove // the trees and bushes that came later than the land: grove.ts
   trees: Record<string, { at: number; left: number }> // the trees that he cut, by their place: when, and how often he can cut there still
   used: Record<string, number> // how worn his tools are, 0 to 1
   ways: Way[] // what he found out

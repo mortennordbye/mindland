@@ -7,8 +7,9 @@ import { solidsNear, storiesAhead } from './stories.ts'
 import { outcropsIn } from './outcrops.ts'
 import { grows } from './grow.ts'
 import { solidOf, standsNow, Woods, type Felled } from './felled.ts'
+import { bushesNear as thickBushes, groveNow, KNOWN, newTreesNear, setGrove, stands, thickIn, type Bush, type Grove } from './grove.ts'
 
-export { WADE, WATER, type Cave, type Rock, type Tree }
+export { WADE, WATER, type Bush, type Cave, type Rock, type Tree }
 export type Pt = [x: number, z: number]
 /** high and far: how tall it is, and from how far he can see it. Only for natural places. id: its landmark, see landmarks.ts. */
 export type Place = { name: string; at: Pt; stand: Pt; surface?: number; high?: number; far?: number; id?: string }
@@ -23,7 +24,7 @@ let over = NONE, made = false
 const ALL = new Woods([])
 let woods = ALL, said: readonly Felled[] | undefined
 /** What he changed is part of what anybody asks for now. */
-const changed = () => over !== NONE || woods !== ALL
+const changed = () => over !== NONE || woods !== ALL || !!groveNow()
 /** From now on this is what he changed. undefined: nothing. */
 export function putOver(o?: Over, only?: Over): void { // only: take this one away, and leave another one
   if ((over === NONE && !o) || (only && only !== over)) return
@@ -48,7 +49,11 @@ export const ground = (x: number, z: number): number => terrain().ground(x, z) +
 export const height = (x: number, z: number): number => ground(x, z) + (made ? 0 : over.feet?.(x, z) ?? 0)
 /** How steep the ground is: metres up for each metre. */
 export const steep = (x: number, z: number) => { const a = ground(x + 0.3, z) - ground(x - 0.3, z), b = ground(x, z + 0.3) - ground(x, z - 0.3); return Math.sqrt(a * a + b * b) / 0.6 }
-export const treesNear = (x: number, z: number, r: number): Tree[] => { const all = terrain().treesNear(x, z, r); return made || woods === ALL ? all : standing(all) }
+export const treesNear = (x: number, z: number, r: number): Tree[] => { let all = terrain().treesNear(x, z, r); if (made) return all; if (groveNow()) all = [...all, ...newTreesNear(x, z, r).filter(t => stands(t))]; return woods === ALL ? all : standing(all) }
+/** The bushes that he walks round. They are no trees: nothing hangs on them, and nobody cuts them down. Berry bushes are sources, see nature.ts. */
+export const bushesNear = (x: number, z: number, r: number): Bush[] => (made ? [] : thickBushes(x, z, r))
+/** The tree at just this place as it was before he cut it down: one of the first land, or a later one. */
+export const treeAt = (x: number, z: number): Tree | undefined => { const same = (t: Tree) => t.x === x && t.z === z; return terrain().treesNear(x, z, 0.5).find(same) ?? newTreesNear(x, z, 0.5).find(same) }
 /** The same trees without the ones that he cut down, and with the young ones as large as they are now. */
 export const standing = (all: readonly Tree[]): Tree[] => all.flatMap(t => standsNow(t, woods.at(t)) ?? [])
 /** Is this the foot of a tree that he cut down? Nothing hangs there any more. */
@@ -170,6 +175,7 @@ class Ways implements Grid {
   #things = keeper<Things>(KEEP, (i, j) => {
     const x0 = i * PIECE, z0 = j * PIECE, squares: Things['squares'] = Array.from({ length: Q * Q }, () => []), all: { x: number; z: number; r: number }[] = []
     for (const p of this.#t.piecesNear(x0 + PIECE / 2, z0 + PIECE / 2, PIECE / 2 + 3)) { for (const t of p.trees) all.push({ x: t.x, z: t.z, r: this.#own ? solidOf(t, woods.at(t)) : t.trunk }); for (const o of p.rocks) all.push(o) }
+    if (this.#own) { const g = thickIn(i, j); for (const t of g.trees) all.push({ x: t.x, z: t.z, r: solidOf(t, woods.at(t)) }); all.push(...g.bushes) } // the later trees and bushes, none of which goes over the side of its piece
     if (this.#old) all.push(...solidsNear(i, j)) // the places with a story
     if (this.#raw) all.push(...outcropsIn(i, j)) // the large stones of a vein, only with "matter"
     for (const o of all) for (let b = Math.max(0, Math.floor((o.z - o.r - z0) / SQUARE)); b <= Math.min(Q - 1, Math.floor((o.z + o.r - z0) / SQUARE)); b++) for (let a = Math.max(0, Math.floor((o.x - o.r - x0) / SQUARE)); a <= Math.min(Q - 1, Math.floor((o.x + o.r - x0) / SQUARE)); a++) squares[b * Q + a]!.push(o)
@@ -262,6 +268,22 @@ export function putFelled(list?: readonly Felled[]): { x: number; z: number }[] 
   for (const p of other) for (let j = Math.floor((p.z - D) / PIECE); j <= Math.floor((p.z + D) / PIECE); j++) for (let i = Math.floor((p.x - D) / PIECE); i <= Math.floor((p.x + D) / PIECE); i++) w.ways.forgetTrees(i, j)
   w.grid = gridOf(w.ways)
   return other
+}
+/** The trees and bushes that came later, as they are at the moment that is shown. true: some of them are another way now. The same record again costs nothing. */
+export function putGrove(g?: Grove): boolean {
+  const was = groveNow()
+  if (g === was) return false
+  // The record of a window is a new object with each message.
+  if (g && was && g.up === was.up && g.at === was.at && g.gone.join() === was.gone.join() && g.home.join() === was.home.join()) return false
+  setGrove(g); of = null
+  if (!g || !was || g.home.join() !== was.home.join()) { changedWays = new WeakMap(); return true }
+  // Only near his home do they grow, and only there does one of them go.
+  const pieces = new Set<string>(), w = changedNow(terrain()), side = (a: number) => Math.floor((a * KNOWN) / PIECE)
+  for (let k = 0; k < g.home.length; k += 2) pieces.add(`${side(g.home[k]!)},${side(g.home[k + 1]!)}`)
+  for (const id of [...g.gone, ...was.gone]) pieces.add(id.split(':')[0]!)
+  for (const key of pieces) { const [i, j] = key.split(',').map(Number); w.ways.forgetTrees(i!, j!) }
+  w.grid = gridOf(w.ways)
+  return true
 }
 export const blocked = (x: number, z: number): boolean => ways().blocked(x, z)
 const first = new WeakMap<Terrain, Ways>()
@@ -408,7 +430,7 @@ export function connected(a: Pt, b: Pt, g: Grid = land()): boolean { const c = n
 
 /** A tree near him, and a spot behind it, seen from where he is. null: there is no tree near. */
 export function behindTree([x, z]: Pt, g: Grid = land()): { at: Pt; stand: Pt } | null {
-  const trees = treesNear(x, z, 40).sort((a, b) => Math.hypot(a.x - x, a.z - z) - a.trunk - Math.hypot(b.x - x, b.z - z) + b.trunk).slice(0, 8), there = reachedFrom([x, z], g, 1)
+  const trees = treesNear(x, z, 40).filter(t => t.trunk > 0.25).sort((a, b) => Math.hypot(a.x - x, a.z - z) - a.trunk - Math.hypot(b.x - x, b.z - z) + b.trunk).slice(0, 8), there = reachedFrom([x, z], g, 1)
   for (const t of trees) for (const turn of [0, 0.5, -0.5, 1, -1, 1.5, -1.5]) {
     const a = Math.atan2(t.x - x, t.z - z) + turn, r = t.trunk + 0.35, stand: Pt = [t.x + Math.sin(a) * r, t.z + Math.cos(a) * r], c = g.blocked(...stand) ? null : nearestFree(...stand, g, undefined, 2)
     if (c && Math.hypot(c[0] * CELL - stand[0], c[1] * CELL - stand[1]) < 0.4 && there(c)) return { at: [t.x, t.z], stand }

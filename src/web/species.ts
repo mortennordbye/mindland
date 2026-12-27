@@ -7,7 +7,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { numbers } from '../shared/land.ts'
 
 /** The cells of the picture with the twigs. */
-export const TWIG = { spruce: 0, spruce2: 1, pine: 2, oak: 3, oak2: 4, hazel: 5, willow: 6, juniper: 7, blueberry: 8, heather: 9, bramble: 10, rose: 11 }
+export const TWIG = { spruce: 0, spruce2: 1, pine: 2, oak: 3, oak2: 4, hazel: 5, willow: 6, juniper: 7, blueberry: 8, heather: 9, bramble: 10, rose: 11, birch: 12, birch2: 13, rowan: 14, roseGreen: 15 }
 /** leaves: whole cards in random order, so that the first part of them is a thinner crown. stem: only the trunk, to lay something on it. */
 export type Shape = { leaves: THREE.BufferGeometry; wood: THREE.BufferGeometry; stem: THREE.BufferGeometry }
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0)
@@ -137,14 +137,84 @@ export function oak(seed: number, coarse: boolean): Shape {
   return o.done(size)
 }
 
+/** A birch of 1 m, drawn at 10 m: a thin white trunk that gets dark at the foot, limbs that go up and then over, and from them long thin twigs that hang. Each spray hangs from its own point and turns its own way, or they look like ribbons.
+ * forks: it has two trunks. hang: how much its twigs hang, 0 for a young one. leaf: how large its leaves are for its height: those of a small tree are no smaller. */
+export function birch(seed: number, coarse: boolean, { forks = false, hang = 1, limbs = 27, thick = 0.0135, leaf = 1 } = {}): Shape {
+  const H = 10, o = new Growth(seed, V(0, H * 0.58, 0)), { rr, rnd } = o, R = thick * H
+  const bark: Tone = t => { const k = THREE.MathUtils.smoothstep(t, 0.02, 0.13), d = 1 - 0.6 * THREE.MathUtils.smoothstep(t, 0.72, 1); return [(0.24 + 0.76 * k) * d, (0.21 + 0.79 * k) * d, (0.19 + 0.81 * k) * d] }, bough: Tone = t => { const k = Math.max(0, 1 - t * 2.6); return [0.2 + 0.5 * k, 0.15 + 0.52 * k, 0.12 + 0.52 * k] }
+  for (let s = 0; s < (forks ? 2 : 1); s++) {
+    o.again(seed * 90 + s)
+    const high = H * (s ? 0.84 : 1), b = () => rr(-0.025, 0.025) * H, a0 = rnd() * 6.283, off = s ? 0.13 * H : 0, x = Math.cos(a0) * off, z = Math.sin(a0) * off
+    const stem = o.tube([V(0, -0.35, 0), V(b() * 0.4 + x * 0.35, high * 0.25, b() * 0.4 + z * 0.35), V(b() + x * 0.8, high * 0.6, b() + z * 0.8), V(b() * 1.6 + x, high * 0.985, b() * 1.6 + z)], (t, a) => (R * (1 - t) ** 0.85 * (s ? 0.75 : 1) + 0.006) * roots(t, a, 0.7, high), coarse ? 6 : 12, coarse ? 6 : 18, bark, 0.55)
+    if (!coarse && !s) o.butt(12)
+    for (let i = 0; i < limbs; i++) {
+      o.again(seed * 900 + s * 100 + i)
+      const k = (i + rr(0, 0.6)) / limbs, t = Math.min(0.97, 0.2 + 0.78 * k), at = stem.getPointAt(t), a = i * 2.4 + rr(-0.5, 0.5), long = H * (0.215 * Math.sin(Math.PI * (0.24 + 0.7 * k)) + 0.028) * rr(0.72, 1.2), out = V(Math.cos(a), 0, Math.sin(a)), way = (d: number, h: number) => at.clone().addScaledVector(out, long * d).add(V(rr(-0.06, 0.06) * long, long * h, rr(-0.06, 0.06) * long)), rise = 0.65 + 0.5 * k
+      const bow = o.tube([at, way(0.4, rise * 0.62), way(0.8, rise * (1 + 0.1 * hang)), way(1.1, rise * (1 - 0.02 * hang))], u => R * 0.3 * (1.12 - t) * (1.08 - u) + 0.006, coarse ? 3 : 5, coarse ? 3 : 6, bough), sprays = Math.round(((coarse ? 6 : 15) / leaf ** 1.4) * (0.5 + 0.5 * long / (0.24 * H)))
+      for (let q = 0; q < sprays; q++) {
+        const u = Math.min(0.995, 0.12 + 0.88 * (q + rnd()) / sprays), from = bow.getPointAt(u), b2 = rnd() * 6.283, down = hang * rr(0.35, 1.9), l = H * leaf * rr(0.06, 0.125) * (coarse ? 1.3 : 1) * (0.75 + 0.35 * hang * (1 - 0.35 * k)), light = 0.62 + 0.3 * u
+        // Where it leaves the limb it still goes out, and its own weight takes the rest down.
+        o.card(from, V(out.x * 0.35 + Math.cos(b2) * 0.7, 0.45 - down, out.z * 0.35 + Math.sin(b2) * 0.7), l, l * rr(0.72, 0.95) * (coarse ? 1.15 : 1), rnd() < 0.5 ? TWIG.birch : TWIG.birch2, { bend: 0.5 * hang + 0.1, fold: 0.22, segs: coarse ? 1 : 3, light: [light * 0.85, light + 0.16], up: 0.45 })
+      }
+    }
+    for (let q = 0; q < 4; q++) o.card(stem.getPointAt(0.97), V(rr(-0.6, 0.6), 1, rr(-0.6, 0.6)), H * 0.06 * leaf, H * 0.055 * leaf, TWIG.birch, { segs: 1, light: [0.8, 1.05] })
+  }
+  return o.done(1 / H)
+}
+/** A rowan of 1 m, drawn at 5 m: two thin grey stems, and long leaves of many small ones that stand out to all sides. */
+export function rowan(seed: number, coarse: boolean): Shape {
+  const H = 5, o = new Growth(seed, V(0, H * 0.6, 0)), { rr, rnd } = o, grey: Tone = t => { const k = 0.6 + 0.4 * Math.min(1, t * 6); return [k, k, k * 0.97] }
+  for (let s = 0; s < 2; s++) {
+    o.again(seed * 90 + s)
+    const a0 = rnd() * 6.283, off = H * (s ? 0.17 : 0.04), high = H * (s ? 0.8 : 1), at = (d: number, y: number) => V(Math.cos(a0) * off * d + rr(-0.05, 0.05), y, Math.sin(a0) * off * d + rr(-0.05, 0.05)), limbs = 15
+    const stem = o.tube([at(0, -0.3), at(0.3, high * 0.3), at(0.7, high * 0.62), at(1, high * 0.95)], (t, a) => (0.013 * H + 0.008) * (1 - 0.88 * t) * (s ? 0.8 : 1) * roots(t, a, 0.5, high), coarse ? 5 : 9, coarse ? 4 : 10, grey, 0.8)
+    if (!coarse && !s) o.butt(9)
+    for (let i = 0; i < limbs; i++) {
+      o.again(seed * 900 + s * 100 + i)
+      const k = i / (limbs - 1), p = stem.getPointAt(0.26 + 0.72 * k), a = i * 2.4 + s + rr(-0.3, 0.3), long = H * (0.24 * Math.sin(Math.PI * (0.25 + 0.68 * k)) + 0.03) * rr(0.8, 1.2), d = V(Math.cos(a), 0.7 + 0.5 * k, Math.sin(a)).normalize(), line = o.tube([p, p.clone().addScaledVector(d, long * 0.5).add(V(0, 0.05 * long, 0)), p.clone().addScaledVector(d, long)], u => 0.0045 * H * (1.1 - u) * (1.2 - 0.7 * k) + 0.003, coarse ? 3 : 4, 2, grey), many = coarse ? 4 : 9
+      for (let q = 0; q < many; q++) { const u = Math.min(0.99, 0.3 + 0.72 * (q + rnd()) / many), b = rnd() * 6.283, l = H * 0.105 * rr(0.8, 1.2) * (coarse ? 1.45 : 1), last = u > 0.9 ? 0.4 : 1; o.card(line.getPointAt(u), V(d.x * 0.7 + Math.cos(b) * last, rr(-0.15, 0.55), d.z * 0.7 + Math.sin(b) * last), l, l, TWIG.rowan, { bend: 0.4, fold: 0.3, segs: coarse ? 1 : 2, light: [0.42 + 0.3 * u, 0.72 + 0.34 * u], up: 0.4 }) }
+    }
+  }
+  return o.done(1 / H)
+}
+/** A tree of 1 m that is dead and still stands, drawn at 6 m: a grey trunk that is broken off at the top, and the rest of its branches. It has no leaves. */
+export function snag(seed: number, coarse: boolean): Shape {
+  const H = 6, o = new Growth(seed, V(0, H * 0.5, 0)), { rr } = o, grey: Tone = t => { const k = 0.8 + 0.35 * Math.min(1, t * 3); return [k, k * 0.97, k * 0.92] }
+  const stem = o.tube([V(0, -0.35, 0), V(rr(-0.08, 0.08), H * 0.35, rr(-0.08, 0.08)), V(rr(-0.15, 0.15), H * 0.7, rr(-0.15, 0.15)), V(rr(-0.25, 0.25), H * 0.98, rr(-0.25, 0.25))], (t, a) => (t > 0.985 ? 0.3 : 1) * (0.125 * (1 - 0.72 * t) + 0.012 * Math.sin(a * 5)) * roots(t, a, 0.7, H), coarse ? 6 : 12, coarse ? 6 : 22, grey, 0.6)
+  if (!coarse) o.butt(12)
+  for (let i = 0; i < (coarse ? 12 : 22); i++) {
+    o.again(seed * 50 + i)
+    const k = i / 22, p = stem.getPointAt(0.24 + 0.74 * (coarse ? i / 12 : k)), a = i * 2.4 + rr(-0.4, 0.4), long = H * 0.17 * (1.15 - k) * rr(0.25, 1.25), way = (d: number, y: number) => p.clone().add(V(Math.cos(a) * long * d, y * long, Math.sin(a) * long * d)), up = rr(-0.25, 0.3)
+    const bow = o.tube([p, way(0.5, up * 0.7), way(1, up - 0.12)], t => 0.024 * (1.1 - t) * (1.2 - k), coarse ? 3 : 5, coarse ? 2 : 4, grey)
+    if (!coarse && long > 0.6) for (const u of [0.45, 0.7]) { const q = bow.getPointAt(u), b = a + rr(0.5, 1.1) * (rr(-1, 1) < 0 ? -1 : 1), l = long * rr(0.25, 0.45); o.tube([q, q.clone().add(V(Math.cos(b) * l * 0.5, l * 0.1, Math.sin(b) * l * 0.5)), q.clone().add(V(Math.cos(b) * l, -l * 0.05, Math.sin(b) * l))], t => 0.009 * (1.1 - t), 3, 2, grey) }
+  }
+  return o.done(1 / H)
+}
+/** A large bush of 1 m, drawn at its height: many stems from one foot that go up and bow out, with side twigs, and the leaves on their outer part, so that one can look in between them. wide: metres to the side. cells: with and, for the rose, without flowers. */
+export function shrub(seed: number, coarse: boolean, cells: readonly number[], { high = 2, wide = 1, stems = 15, bow = 0.5, twig = 0.42, from = 0.22, cards = 15, tone = [0.62, 0.5, 0.4] as readonly [number, number, number] } = {}): THREE.BufferGeometry {
+  const o = new Growth(seed, V(0, high * 0.4, 0)), { rr, rnd } = o, many = coarse ? Math.round(cards * 0.5) : cards
+  for (let i = 0; i < stems; i++) {
+    o.again(seed * 70 + i)
+    const a = i * 2.4 + rr(-0.35, 0.35), k = Math.sqrt((i + 0.4) / stems), r = wide * k * rr(0.8, 1.05), h = high * (1 - 0.4 * k * k) * rr(0.8, 1), at = (d: number, y: number) => V(Math.cos(a) * r * d + rr(-0.03, 0.03), y, Math.sin(a) * r * d + rr(-0.03, 0.03)), lines = [o.tube([at(0.08, -0.12), at(0.24, h * 0.35), at(0.5, h * 0.7), at(0.82, h * (0.94 - 0.1 * bow * k)), at(1.05, h * (1 - 0.32 * bow * k))], t => (0.0042 * high + 0.003) * (1.15 - t), 3, coarse ? 3 : 7, () => tone)]
+    if (!coarse) for (const u of [0.42, 0.62]) { const p = lines[0]!.getPointAt(u), b = a + rr(0.7, 1.5) * (rnd() < 0.5 ? -1 : 1), l = 0.4 * wide * rr(0.7, 1.1); lines.push(o.tube([p, p.clone().add(V(Math.cos(b) * l * 0.5, l * 0.45, Math.sin(b) * l * 0.5)), p.clone().add(V(Math.cos(b) * l, l * 0.6, Math.sin(b) * l))], t => 0.0022 * high * (1.2 - t), 3, 3, () => tone)) }
+    for (let q = 0; q < many; q++) {
+      const side = !coarse && q % 5 > 2 ? lines[(q % 5) - 2]! : undefined, t = side ? rr(0.3, 0.98) : q === many - 1 ? 0.93 : from + (0.98 - from) * (q + rnd()) / many, p = (side ?? lines[0]!).getPointAt(t), d = (side ?? lines[0]!).getTangentAt(t), b = rnd() * 6.283, last = !side && q === many - 1, l = twig * rr(0.72, 1.2) * (coarse ? 1.35 : 1) * (side ? 0.9 : 1.15 - 0.3 * t), e = last ? 0.25 : 0.8, hue = 0.42 + 0.34 * (p.y / high) + 0.24 * Math.hypot(p.x, p.z) / wide
+      o.card(p, V(d.x * 0.5 + Math.cos(b) * e, d.y * 0.45 + rr(-0.15, 0.4), d.z * 0.5 + Math.sin(b) * e), l, l * 0.95, cells[Math.floor(rnd() * cells.length)]!, { bend: 0.25, fold: 0.3, segs: coarse ? 1 : 2, light: [hue * 0.8, hue + 0.2] })
+    }
+  }
+  return whole(o.done(1 / high))
+}
+
 /** How many of the bunches hang there, of the leaves of the season. A bunch is large, so the last few fall too, and in full winter none is left. */
 export const bunches = (leaves: number) => Math.max(0, leaves - 0.12) / 0.88
 /** A point of the picture with the twigs that is wood and nothing else. */
-const WOOD = [(2 + 0.5) / 4, 0.93 / 4] as const
-/** Wood and leaves as one form, for one draw call: the wood has only its colour, and no bark. It is the first `userData.wood` corners of the list, and stays when the leaves are gone. light: how light it is. */
-export function whole({ leaves, wood }: Shape, light = 1): THREE.BufferGeometry {
+export const WOOD = [(2 + 0.5) / 4, 0.93 / 4] as const
+/** The white of a birch, for whole(). */
+export const WHITE = [3.3, 4.7, 8.2] as const
+/** Wood and leaves as one form, for one draw call: the wood has only its colour, and no bark. It is the first `userData.wood` corners of the list, and stays when the leaves are gone. light: how light it is, or how much of each colour it has. */
+export function whole({ leaves, wood }: Shape, light: number | readonly [number, number, number] = 1): THREE.BufferGeometry {
   const w = wood.clone(), c = w.attributes.color!.array
-  for (let i = 0; i < c.length; i++) c[i]! *= light
+  for (let i = 0; i < c.length; i++) c[i]! *= typeof light === 'number' ? light : light[i % 3]!
   for (let i = 0, uv = w.attributes.uv!; i < uv.count; i++) uv.setXY(i, ...WOOD)
   return Object.assign(mergeGeometries([w, leaves]), { userData: { wood: w.index!.count } })
 }
