@@ -26,7 +26,7 @@ import {
   standAt,
 } from '../shared/seen.ts'
 import { slopeName, slopeOf } from '../shared/slopes.ts'
-import { called, isStuff } from '../shared/names.ts'
+import { called, isLoose, isStuff } from '../shared/names.ts'
 import { materialOf, amountAt, sourcesNear } from '../shared/nature.ts'
 import {
   behindTree,
@@ -938,7 +938,10 @@ export class World extends EventEmitter {
     const hit = all.filter(p => p.name.toLowerCase() === n), own = n.replace(/-/g, ' ').replace(/^((my|own|your) )+/, '')
     if (!hit.length && WITH_ROOF.test(own)) return this.place('home')
     const worth = (p: Place) => { const h = of(p); return h && (n === 'home' || far(p) < BED_KNOWN) ? (roofed(h) ? 2 : 0) + (s.built.some(b => isBed(b) && !b.held && homeAt(s.built, b.x, b.z)?.id === h.id) ? 1 : 0) : 0 }
-    if (!hit.length && homes.length > 1 && BEGUN_HOME.test(own) && BEGUN.test(own)) return all.filter(of).sort((a, b) => worth(a) - worth(b) || far(a) - far(b))[0]
+    if (!hit.length && homes.length && BEGUN_HOME.test(own) && BEGUN.test(own)) { // the kind that he names comes first, and of these the one without a whole roof
+      const kind = (p: Place) => Number(of(p)!.kind === (/\b(shelter|lean to|den)\b/.test(own) ? 'shelter' : /\b(house|hut|cabin)\b/.test(own) ? 'house' : of(p)!.kind)), open = (p: Place) => Number(!roofed(of(p)!))
+      return all.filter(of).sort((a, b) => kind(b) - kind(a) || open(b) - open(a) || worth(a) - worth(b) || far(a) - far(b))[0]
+    }
     if (n === 'fire') { const burns = hit.filter(p => s.fires.some(f => f.until > this.now() && f.x === p.at[0] && f.z === p.at[1])); if (burns.length) hit.splice(0, hit.length, ...burns) } // cold ash is not the one that he means
     return (hit.length ? hit : ['home', 'house', 'hut', 'shelter', 'cabin'].includes(n) ? all.filter(of) : []).sort((a, b) => worth(b) - worth(a) || far(a) - far(b))[0] ?? placeCalled(s, name) ?? this.grown.by('stone', p => p.where(name)) ?? this.grown.by('boat', p => p.where(name)) ?? this.grown.by('bees', p => p.where(name)) ?? this.grown.by('plant', p => p.where(name))
   }
@@ -1000,7 +1003,9 @@ export class World extends EventEmitter {
     if (!grows('sense') || !on.trim()) return
     const s = this.state, words = on.trim().toLowerCase().replace(/^(((right|straight|down|close) )?(on|onto|in|into|inside|at|to|by|beside|near|next to|close to|in front of|over|above|under|below) )?((the|my|your) )*/, '')
     const fire = LAID_ON_FIRE.test(on.trim().toLowerCase()), p = AT_HOME.test(on.trim().toLowerCase()) ? this.place('home') : this.place(fire ? 'fire' : words) ?? this.place(bare(this.#meant(words)))
-    const far = (o: Pt) => Math.hypot(o[0] - s.x, o[1] - s.z), what = p || fire ? undefined : stuffIn(words)
+    const far = (o: Pt) => Math.hypot(o[0] - s.x, o[1] - s.z), built = p || fire ? undefined : /\bleaning\b/.test(words) ? s.built.filter(b => b.what === 'frame').sort((a, b) => far([a.x, a.z]) - far([b.x, b.z]))[0] : this.making.find(words)
+    if (built && !built.held) { const to = this.making.stand(built); return far([built.x, built.z]) < NEAR_BY && far(to) >= 0.2 ? this.#fewSteps([built.x, built.z], to, to, `the ${calledWork(built)}`) : undefined }
+    const what = p || fire || !isLoose(words) ? undefined : stuffIn(words) // "a row of sticks" is no loose stick
     if (what) { // on the flat stones that lie there: no place has their name, and he sees them
       const at = [...s.heaps.filter(h => h.has[what] && !h.in).map((h): Pt => [h.x, h.z]), this.making.tries.source(what, NEAR_BY)].filter(o => !!o && far(o) < NEAR_BY).sort((a, b) => far(a!) - far(b!))[0]
       return at && far(at) >= 0.2 ? this.#fewSteps(at, this.#inFront(at), at, `the ${plainOf(what)}`) : undefined

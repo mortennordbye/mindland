@@ -38,7 +38,7 @@ export function wishesFire(idea: string, act: Action): boolean {
 }
 
 /** Other work that he does with a stone. */
-const STONE_WORK = /\b(sharp\w*|edges?|blades?|knife|knives|points?|flakes?|chips?|split\w*|crush\w*|crack\w*|soft\w*|flat\w*|fib(re|er)s?|threads?|powder|flour|pulp|open|sounds?|music|songs?|notes?|rhythm|drum\w*)\b/
+const STONE_WORK = /\b(sharp\w*|edges?|blades?|knife|knives|points?|flakes?|chips?|split\w*|crush\w*|crack\w*|soft\w*|flat\w*|fib(re|er)s?|threads?|powder|flour|pulp|open|sounds?|music|songs?|notes?|rhythm|drum\w*|cut\w*|tools?|break\w*|thin|pieces?|scrap\w*)\b/
 /** Flint, a second hard stone and something fine between them: whatever he wants it for, sparks fall into it. Only another work in his words is something else. */
 export function strikesFire(act: Action, have: Have, idea: string): boolean {
   const kinds = Object.keys(have), stones = kinds.reduce((n, k) => n + (stuff(k).hard && !stuff(k).tool ? have[k]! : 0), 0)

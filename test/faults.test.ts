@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { chmodSync, existsSync, mkdtempSync, readFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -23,6 +23,7 @@ import { World } from '../src/server/world.ts'
 import { DAY, HOUR, MINUTE, until } from '../src/shared/clock.ts'
 import { allSeen, knownPlaces } from '../src/shared/seen.ts'
 import { needs } from '../src/shared/state.ts'
+import { claimsIn, contrary, idle, lifeIn, lost, meant, again, report, silent, stands, storesIn, stuck, typesIn, CHECKS, type Life } from '../tools/faults.ts'
 import { Virtual } from '../tools/virtual.ts'
 import { nextAt } from './home.ts'
 
@@ -596,4 +597,97 @@ test('what was said before his death does not come to him after it', async t => 
   for (let i = 0; i < 4; i++) await assert.rejects(l.mind.think())
   l.clock.at += HOUR; l.world.state.back = [{ at: l.clock.at, of: 'cold' }] as never; l.world.save(); l.world.stop()
   const b = life(t, [], { dir: l.dir, at: l.clock.at + 1000 }); assert.equal(b.world.state.unheard.length, 0); assert(!existsSync(join(l.dir, HELD)))
+})
+
+// ---- tools/faults.ts: the silent faults of the world, in small lives that nobody lived
+
+type Did = [name: string, input: object, result: string]
+/** A thought: minutes after the one before it, what he read, what he did, and what he said to himself. */
+type Made = { after?: number; read?: string; did?: Did[]; self?: string }
+const MORNING = 1_900_000_000_000 - ((1_900_000_000_000 - 6 * 3_600_000) % DAY) + 8 * HOUR
+function lifeOf(all: Made[], files: Record<string, unknown> = {}): Life {
+  const dir = newDir()
+  let at = MORNING
+  const steps = all.map((o, i) => ({ id: i + 1, at: at += (o.after ?? 5) * MINUTE, kind: 'thought', feeling: 'good', mood: 60, place: '', self: o.self ? [o.self] : [], did: (o.did ?? []).map(([name, input, result]) => ({ name, input, result, ok: true })) }))
+  mkdirSync(join(dir, 'raw'))
+  writeFileSync(join(dir, 'journal.jsonl'), `${steps.map(s => JSON.stringify(s)).join('\n')}\n{"id":99,"at`) // a crash cut the last line
+  writeFileSync(join(dir, 'raw', '2030-01-01.jsonl'), all.map((o, i) => JSON.stringify({ id: i + 1, sent: [`Now:\n${o.read ?? 'You are at the stream.'}`], answer: [] })).join('\n'))
+  for (const [f, v] of Object.entries(files)) writeFileSync(join(dir, `${f}.json`), JSON.stringify(v))
+  return lifeIn(dir)
+}
+const many = (n: number, f: (i: number) => Made) => Array.from({ length: n }, (_, i) => f(i)), whats = (all: { what: string }[]) => all.map(f => f.what).join('\n')
+
+test('faults 1: a work with another name, and a walk to his own store', () => {
+  const l = lifeOf([
+    { did: [['try', { action: 'dig', things: ['1 stick'], idea: 'an open spot for a fire' }, 'You began the garden bed, for a long time.']] },
+    { after: 120, did: [['go_on', { thing: 'the spot' }, 'You went on with the garden bed.']] },
+    { after: 60, did: [['try', { action: 'weave', things: ['6 reeds'], idea: 'a mat to lie on' }, 'You began the mat of reeds.']] },
+    { did: [['walk_to', { target: 'herbs' }, 'You walked to the herbs.']] },
+    { read: 'On the drying rack: 4 bunches of herbs (wet).', did: [['walk_to', { target: 'stream' }, 'You walked to the stream.']] },
+    { did: [['walk_to', { target: 'herbs' }, 'You walked to the herbs.']] },
+    { read: 'On the drying rack: 4 bunches of herbs (wet).', did: [['eat', { what: 'herbs' }, 'You ate 1 bunch of herbs.']] },
+  ]), all = meant(l)
+  assert.deepEqual(all.map(f => [f.times, /garden bed|own store/.exec(f.what)?.[0]]), [[2, 'garden bed'], [1, 'own store']], whats(all))
+  assert(all[0]!.hours! > 2.9 && all[0]!.hours! < 3.1, String(all[0]!.hours))
+})
+test('faults 2: the same poor result three times in two days, not over many days and not what works', () => {
+  const slides: Did = ['put_down', { what: '2 poles', on: 'row of leaning sticks' }, 'It slides down from the row of leaning sticks. 2 poles lie on the ground beside you now.'], hangs: Did = ['put_down', { what: 'herbs', on: 'drying rack' }, '1 bunch of herbs hangs on the drying rack now. The wind goes round it.']
+  assert.match(whats(again(lifeOf(many(3, () => ({ did: [slides] }))))), /put_down, frame, fell apart/)
+  assert.equal(again(lifeOf(many(3, () => ({ after: 36 * 60, did: [slides] })))).length, 0)
+  assert.equal(again(lifeOf(many(6, () => ({ did: [hangs] })))).length, 0)
+  assert.match(whats(again(lifeOf(many(8, i => ({ did: [i % 2 ? ['pick_up', { thing: 'roots' }, 'You have 3 roots now.'] : ['put_down', { what: '3 roots', on: 'basket' }, '3 roots are in the basket now, and it stands beside you.']] }))))), /laid roots down and soon took/)
+})
+test('faults 3: he waits for food that does not change', () => {
+  const rest: Did = ['rest', { minutes: 120 }, 'You rested.'], self = 'I wait until the roots are dry.', wait = (how: string[]) => idle(lifeOf(how.map((h, i) => ({ after: i ? 120 : 5, read: `In the basket: 4 roots${h}.`, self, did: [rest] }))))
+  const [f, ...no] = wait(['', '', ''])
+  assert.equal(f?.times, 2); assert.match(f!.what, /waited for his roots/); assert.equal(no.length, 0)
+  assert.equal(wait([' (wet)', ' (still damp)', ' (almost dry)']).length, 0)
+})
+test('faults 4: a field, a word, a part and an act that the code knows and the life does not', () => {
+  const code = [
+    { file: 'src/server/trails.ts', code: "/** Only with \"trails\". */\nexport type Path = {\n  id: string; at: number; n: number\n  worn?: true // so often he went\n  old?: true\n  by: 'legs' | 'wheel' | 'boat'\n}\nconst A = 'The grass is flat here.', B = `Your ${x} is bare now.`, C = 'Nothing grows on this path.'\n" },
+    { file: 'src/server/usual.ts', code: "const DOES = (name: string) => name === 'gather'\n" },
+  ], paths = many(40, () => ({})).map((_, i) => ({ id: `p${i}`, at: i, n: 1, by: i % 2 ? 'legs' : 'wheel', ...(i > 30 && { old: true }) }))
+  const takes = many(24, i => ({ did: [i % 2 ? ['gather', { what: 'sticks' }, 'You have 2 sticks now.'] : ['pick_up', { thing: 'sticks' }, 'You have 2 sticks now.']] as Did[] })), look = (l: Life) => silent(l, { code, born: () => undefined, events: [] })
+  const all = look(lifeOf(takes, { trails: { paths } })), says = whats(all)
+  assert.match(says, /Path, 40 times in trails\.paths\. Never there: "worn" \(line 4\); "by" was never boat\./)
+  assert.match(says, /"trails" is on, and none of its 3 lines/)
+  assert.match(says, /gather and pick_up alike.*src\/server\/usual\.ts:1\./)
+  const heard = look(lifeOf(takes.map(o => ({ ...o, read: 'The grass is flat here.' })), { trails: { paths } }))
+  assert.doesNotMatch(whats(heard), /none of its/)
+  assert.match(whats(look(lifeOf(takes))), /No sign that these parts are on: trails/)
+  assert.deepEqual(typesIn(code[0]!.code, 'a.ts')[0]!.fields.map(f => f.name), ['id', 'at', 'n', 'worn', 'old', 'by'])
+})
+test('faults 5: a line that stands all day, also when the way to it is another one', () => {
+  const ways = ['to your left', 'behind you'], l = lifeOf(many(30, i => ({ read: `You are hungry.\n${i % 3 ? `Two stones lie far from here, ${ways[i % 2]}, where you last saw them.` : ''}\n${i % 3 ? '' : 'An owl calls in the dark tree.'}` }))), all = stands(l)
+  assert.equal(all.length, 1, whats(all)); assert.equal(all[0]!.times, 20); assert.match(all[0]!.examples[0]!, /Two stones/)
+})
+test('faults 6: two texts that cannot both be true', () => {
+  const both = contrary(lifeOf([{ read: 'In your paws you have two sticks.\nIt still takes sticks or poles, and you have no sticks or poles here.' }]))
+  assert.match(whats(both), /One text said both of stick/)
+  assert.match(whats(contrary(lifeOf([{ read: 'In a basket that stands there (close, to your left): 2 roots.', did: [['go_on', { thing: 'basket' }, 'There is no "basket" beside you.']] }]))), /both of basket/)
+  assert.match(whats(contrary(lifeOf([{ read: 'Here at home you have a fish to eat.\nOn the drying rack: 2 fish (wet).' }]))), /how many fish/)
+  assert.equal(contrary(lifeOf([{ read: 'The fire burns.' }, { read: 'The fire is out.' }, { read: 'What stands here: mat of reeds (close, behind you).', did: [['gather', { what: 'reeds' }, 'There are no reeds within reach.']] }])).length, 0)
+  assert.deepEqual(claimsIn('The drying rack is whole.').map(c => [c.of, c.is]), [['drying rack', 'whole']])
+})
+test('faults 7: what goes away without a word, and food that gets old at once', () => {
+  const rack = (t: string): Made => ({ read: `On the drying rack: ${t}.` })
+  assert.match(whats(lost(lifeOf([rack('4 roots'), rack('2 roots')]))), /roots went away from the drying rack/)
+  assert.equal(lost(lifeOf([{ ...rack('4 roots'), did: [['eat', { what: '2 roots' }, 'You ate 2 roots.']] }, rack('2 roots')])).length, 0)
+  assert.match(whats(lost(lifeOf([{ read: 'In the fish trap: 1 fish.' }, { after: 900, read: 'In the fish trap: 3 fish (they smell old).' }]))), /got old before he used it, up to 3 at the same moment/)
+  const world = { built: [{ id: 'b1', name: 'tray' }], heaps: [{ id: 'h1', in: 'b1', has: { fish: { n: 2, old: 0.9 } } }] }
+  assert.match(whats(lost(lifeOf([{}], { world }))), /2 fish in his tray went bad/)
+})
+test('faults 8: a step of his plan with many acts that does not move', () => {
+  const read = 'You work on this: To have food. The step that is open: Dry the roots in the wind. On the way you found out: It is hard.', turn: Did = ['put_down', { what: 'roots' }, '3 roots lie on the ground beside you now.']
+  const [f] = stuck(lifeOf(many(14, () => ({ after: 60, read, did: [turn] }))))
+  assert.equal(f?.times, 14); assert.match(f!.what, /"Dry the roots in the wind\."/)
+  assert.equal(stuck(lifeOf(many(5, () => ({ after: 60, read, did: [turn] })))).length, 0)
+})
+test('faults: the report has the most hours first, a quiet life has nothing in it, and nothing of the folder changes', () => {
+  assert.equal([1, 2, 3, 5, 6, 7, 8].flatMap(n => CHECKS[n]![1](lifeOf([{ did: [['drink', {}, 'You drank water.']] }, {}]))).length, 0)
+  const text = report([{ check: 5, what: 'a line', times: 90, examples: [] }, { check: 2, what: 'short', times: 9, hours: 0.5, examples: [] }, { check: 1, what: 'long', times: 1, hours: 3, examples: ['one'], where: 'a.ts:1' }])
+  assert.deepEqual([...text.matchAll(/\] (a line|short|long)/g)].map(m => m[1]), ['long', 'short', 'a line']); assert.match(text, /\n5 A line that always stands: 1/)
+  assert.deepEqual([...storesIn('On the drying rack: 1 fish (almost dry), 2 vines and 10 bunches of herbs (wet).').get('drying rack')!].map(o => [o.k, o.n, o.how]), [['fish', 1, 'almost dry'], ['vine', 2, ''], ['herbs', 10, 'wet']])
+  assert.doesNotMatch(readFileSync(join(import.meta.dirname, '../tools/faults.ts'), 'utf8'), /writeFile|appendFile|unlink|rmSync|mkdir/)
 })
