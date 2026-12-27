@@ -837,12 +837,13 @@ export class World extends EventEmitter {
       s.relieved -= HOUR
       const { food, water } = b, bad = a.ill && !b.sick && this.mortal, { ties, needs } = this.grown
       b.food = Math.min(100, b.food + a.food); b.water = Math.min(100, b.water + a.drink)
-      if (!bad) { const tie = ties?.fed(s, a.what, b.food - food, food, this.now()), what = a.dish ?? (STUFF[a.what] ? plainOf(a.what) : a.what); needs?.helped('food', what, b.food - food, this.now(), tie); needs?.helped('water', what, b.water - water, this.now(), tie) }
+      const all = this.making.tries.meal(a)
+      if (!bad) for (const o of all) { const part = a.food ? o.food / a.food : 1, got = (b.food - food) * part, drank = (b.water - water) * part, tie = ties?.fed(s, o.what, got, food, this.now()), what = a.dish ?? (STUFF[o.what] ? plainOf(o.what) : o.what); needs?.helped('food', what, got, this.now(), tie); needs?.helped('water', what, drank, this.now(), tie) }
       if (a.dish) this.making.ate(a.dish)
-      if (!(a.ill && !b.sick && this.mortal)) this.grown.feels?.ate(s, a.dish ?? a.what, a.food, a.until)
-      if (STUFF[a.what] && !a.dish && (!s.known[`ate ${a.what}`] || s.known[`ill ${a.what}`])) s.known[`ate ${a.what}`] = a.until
-      if (a.ill && !b.sick && this.mortal) { s.known[`ill ${a.what}`] = a.until; b.sick = this.now() + 20 * HOUR; b.food = Math.max(0, b.food - 15); s.news = [...s.news, 'Your belly hurts, and it does not keep the food. Something in it was bad.'].slice(-6); this.#touch(-12); this.changed(`Became ill from the ${STUFF[a.what] ? plainOf(a.what) : 'food'}`) }
-      this.changed(`Ate ${a.dish ?? STUFF[a.what]?.many ?? a.what}`)
+      if (!bad) for (const o of all) this.grown.feels?.ate(s, a.dish ?? o.what, o.food, a.until)
+      for (const { what } of all) if (STUFF[what] && !a.dish && (!s.known[`ate ${what}`] || s.known[`ill ${what}`])) s.known[`ate ${what}`] = a.until
+      if (bad) { s.known[`ill ${a.what}`] = a.until; b.sick = this.now() + 20 * HOUR; b.food = Math.max(0, b.food - 15); s.news = [...s.news, 'Your belly hurts, and it does not keep the food. Something in it was bad.'].slice(-6); this.#touch(-12); this.changed(`Became ill from the ${STUFF[a.what] ? plainOf(a.what) : 'food'}`) }
+      for (const { what } of all) this.changed(`Ate ${a.dish ?? STUFF[what]?.many ?? what}`) // the one that made him ill comes first: night.ts puts these two together
     } else if (a.kind === 'toilet') {
       this.state.activity = { kind: 'idle' }
       this.state.relieved = a.until
