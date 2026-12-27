@@ -707,7 +707,7 @@ export class Pets implements Part {
   /** Where the horse is that stands before the cart. undefined: it is gone, or it is not his any more. */
   led(id: string): { x: number; z: number; name: string; hungry: boolean; until: number } | undefined { const b = this.his.find(b => b.id === id), p = b && this.#at(b); return b && { x: p!.x, z: p!.z, name: this.called(b), hungry: b.food < 25, until: b.until } }
   /** It goes this way with the cart behind it. After "until" it does again what it wants, also when nobody leads it any more. */
-  leads(id: string, path: readonly Pt[], start: number, pace: number, until: number, turn?: number): void {
+  draws(id: string, path: readonly Pt[], start: number, pace: number, until: number, turn?: number): void {
     const b = this.his.find(b => b.id === id)
     if (!b) return
     delete b.up; delete b.turn; delete b.goal
