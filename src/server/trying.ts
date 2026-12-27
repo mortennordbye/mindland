@@ -878,6 +878,7 @@ export class Trying {
   #uses(t: Try): string | undefined {
     const s = this.#s, word = t.action.toLowerCase().trim(), idea = (t.idea ?? '').toLowerCase(), on = [t.on, t.where].filter(Boolean).join(' ').toLowerCase(), all = `${word} ${idea}`, use = /^use\b/.test(word), one = t.things.length === 1 ? t.things[0]! : '', have = this.have()
     if (this.#lent) return
+    if (/^(roll|rub)\b/.test(word) && /\b(ropes?|cords?|strings?|twine)\b/.test(idea) && t.things.length && t.things.every(o => { const k = parse(this.#exact(o))?.what; return k && (stuff(k).bend ?? 0) > 0.4 && !stuff(k).flat })) return this.attempt({ ...t, action: 'twist' }) // grass that he rolls between his paws turns into a rope
     if (/^(dig|bury|put|lay|place|push|hide|roast|bake|cook)\b/.test(word) && /\bash(es)?\b/.test(all)) { // roots in the hot ash
       const foods = t.things.filter(o => { const k = parse(this.#exact(o))?.what; return k && have[k] && STUFF[`cooked ${k}`] })
       if (foods.length && foods.length === t.things.length && s.fires.some(f => this.#near(f) < BESIDE)) return s.fires.some(f => f.until > this.#now && this.#near(f) < BESIDE) ? this.attempt({ action: 'cook', things: foods, on: 'fire' }) : `The fire is out. The ash is not hot, and the ${plainOf(parse(this.#exact(foods[0]!))!.what)} ${isAre(plainOf(parse(this.#exact(foods[0]!))!.what)) === 'are' ? 'stay' : 'stays'} raw in it. You took all of it out again.`
