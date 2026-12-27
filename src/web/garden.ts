@@ -3,6 +3,7 @@ import { Water } from 'three/addons/objects/Water.js'
 import { air, HAZE, image, loading, material, NO_MIRROR, SOFT, softly, type Piece, type Quality } from './air.ts'
 import { Made } from './made.ts'
 import { Bushes } from './bushes.ts'
+import { bunches } from './species.ts'
 import { Cover } from './cover.ts'
 import { OldPlaces } from './olden.ts'
 import { GRAIN } from './grain.ts'
@@ -147,7 +148,7 @@ export class Garden {
   season(y: Year, wind: number, r: THREE.WebGLRenderer) {
     air.year.value.set(y.fall, y.snow, wind, 0)
     this.trees.season(y, r)
-    this.cover.season(y.flowers, y.fall * (1 - 0.9 * y.snow), y.leaves); this.bushes.season(y.leaves)
+    this.cover.season(y.flowers, y.fall * (1 - 0.9 * y.snow), y.leaves); this.bushes.season(bunches(y.leaves))
     this.#ripe = (6 + 38 * Math.min(1, Math.max(0, y.fall * 1.6 + (y.warm > 0 ? y.warm * 0.09 : 0) - y.snow))) / FRUIT
     this.#greats = ''
   }

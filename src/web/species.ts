@@ -54,9 +54,9 @@ class Growth {
     this.#wood.push(solid(p, uv, c, index))
     return line
   }
-  /** The lower end of the trunk is closed with pale wood: trees.ts knows it by its light colour. It is under the ground until the tree falls. */
+  /** The lower end of the trunk is closed with pale wood in three rings: trees.ts knows it by its light colour, and gives it its form when the tree falls. Before that it is under the ground. */
   butt(sides: number) {
-    const g = this.#wood[0]!, p = g.attributes.position!, at = [...Array(sides).keys()].map(i => V(p.getX(i), p.getY(i), p.getZ(i))), mid = at.reduce((a, b) => a.add(b), V(0, 0, 0)).divideScalar(sides), all = at.flatMap((a, i) => [mid, a, at[(i + 1) % sides]!])
+    const g = this.#wood[0]!, p = g.attributes.position!, at = [...Array(sides).keys()].map(i => V(p.getX(i), p.getY(i), p.getZ(i))), mid = at.reduce((a, b) => a.add(b), V(0, 0, 0)).divideScalar(sides), on = (i: number, k: number) => mid.clone().lerp(at[i % sides]!, k / 3), all = at.flatMap((_, i) => [0, 1, 2].flatMap(k => [on(i, k), on(i, k + 1), on(i + 1, k + 1), on(i, k), on(i + 1, k + 1), on(i + 1, k)]))
     this.#wood.push(solid(all.flatMap(q => [q.x, q.y, q.z]), all.flatMap(q => [q.x * 0.3, q.z * 0.3]), all.flatMap(() => [2.6, 1.9, 1.15]), all.flatMap((_, i) => (i % 3 ? [i + (i % 3 === 1 ? 1 : -1)] : [i])), all.flatMap(() => [0, -1, 0])))
   }
   /** size: metres in the end for one metre here. */
@@ -137,6 +137,8 @@ export function oak(seed: number, coarse: boolean): Shape {
   return o.done(size)
 }
 
+/** How many of the bunches hang there, of the leaves of the season. A bunch is large, so the last few fall too, and in full winter none is left. */
+export const bunches = (leaves: number) => Math.max(0, leaves - 0.12) / 0.88
 /** A point of the picture with the twigs that is wood and nothing else. */
 const WOOD = [(2 + 0.5) / 4, 0.93 / 4] as const
 /** Wood and leaves as one form, for one draw call: the wood has only its colour, and no bark. It is the first `userData.wood` corners of the list, and stays when the leaves are gone. light: how light it is. */
