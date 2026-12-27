@@ -1,5 +1,6 @@
 import type { OtherShown } from './other.ts'
 import type { SproutShown } from './sprout.ts'
+import type { StoneShown } from './stone.ts'
 import type { TrailsShown } from './trails.ts'
 import type { WiseShown } from './wise.ts'
 import type { Grounds } from './ground.ts'
@@ -40,7 +41,7 @@ export type Activity =
   | { kind: 'wash' | 'drink' | 'water' | 'draw'; start: number; until: number }
   | Making
 /** What comes of a try when the time is over. */
-export type Then = { good?: Record<string, number>; fire?: { id?: string; x: number; z: number; hours: number }; dish?: Dish; row?: Crop | ''; hurt?: number; own?: Built; event: string; skill?: Skill; much?: number; key?: string; ask?: Asked; earth?: EarthWork; tree?: TreeWork }
+export type Then = { good?: Record<string, number>; fire?: { id?: string; x: number; z: number; hours: number }; dish?: Dish; row?: Crop | ''; hurt?: number; own?: Built; event: string; skill?: Skill; much?: number; key?: string; ask?: Asked; earth?: EarthWork; tree?: TreeWork; rock?: { x: number; z: number; edge: number } }
 /** Work at a whole tree: see src/server/felling.ts. x, z: the tree, edge: how far from its middle he stands. from, to: how far the cut goes at the start and at the end, 0 to 1. */
 export type TreeWork = { x: number; z: number; edge: number; from: number; to: number }
 /** Work in the ground: see src/server/digging.ts. x, z: its middle, and edge: how far from it he stands. n, did: loads of earth or pieces in this stretch. from, to: how much of all of it is done at the start and at the end, 0 to 1. of: what he lays. */
@@ -288,7 +289,7 @@ export function feelingOf(s: State, now: number): { word: string; why: string; o
 }
 
 /** What a window gets: the state, the server clock and the cost of today. */
-export type View = { now: number; name: string; state: State; cost: { today: number; limit: number } | null; page?: { title: string; at: number } | null; words?: { waiting: number[]; reached: number[] }; build?: string; place?: Place | null; speed?: number; kinds?: Kinds; ground?: Grounds; next?: { trails?: TrailsShown; other?: OtherShown; sprout?: SproutShown; wise?: WiseShown } } // page: what lies open on the table. words: when somebody spoke, and if it has reached him. build: which page the world gives out now kinds: the look and the words of the new kinds that the state names. place: where he works, as the world has chosen it. It is never saved. speed: only in a short night, how many times as fast his clock goes now. next: his paths, the other raccoon and how the land answers, each only with its switch
+export type View = { now: number; name: string; state: State; cost: { today: number; limit: number } | null; page?: { title: string; at: number } | null; words?: { waiting: number[]; reached: number[] }; build?: string; place?: Place | null; speed?: number; kinds?: Kinds; ground?: Grounds; next?: { trails?: TrailsShown; other?: OtherShown; sprout?: SproutShown; stone?: StoneShown; wise?: WiseShown } } // page: what lies open on the table. words: when somebody spoke, and if it has reached him. build: which page the world gives out now kinds: the look and the words of the new kinds that the state names. place: where he works, as the world has chosen it. It is never saved. speed: only in a short night, how many times as fast his clock goes now. next: his paths, the other raccoon and how the land answers, each only with its switch
 
 export const pathLength = (p: Pt[]) => p.slice(1).reduce((s, b, i) => s + Math.hypot(b[0] - p[i]![0], b[1] - p[i]![1]), 0)
 type Walk = Extract<Activity, { kind: 'walk' }>

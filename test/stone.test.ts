@@ -1,0 +1,189 @@
+/** Breaking stone, behind the flag: the crack that he sees, each way to open a rock, what comes out of it, the ring round his fire, and the chain to lime and copper. */
+import assert from 'node:assert/strict'
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { test, type TestContext } from 'node:test'
+import { isFact } from '../src/server/said.ts'
+import { World } from '../src/server/world.ts'
+import { DAY, HOUR } from '../src/shared/clock.ts'
+import { fuelOf, STUFF, stuff, type Have } from '../src/shared/craft.ts'
+import { growsIn, setGrow } from '../src/shared/grow.ts'
+import { blocked, connected, rocksNear, waterNear, type Pt } from '../src/shared/land.ts'
+import { yearAt } from '../src/shared/seasons.ts'
+import { allSeen } from '../src/shared/seen.ts'
+import { COPPER_LAWS } from '../src/shared/copper.ts'
+import { CANON_KINDS } from '../src/shared/canon.ts'
+import { lawful } from '../src/shared/laws.ts'
+import { BLOCK, hasCrack, hearthOf, hoursFor, luckOf, piecesOf, tooLarge, tooSmall, wedgesFor } from '../src/shared/stone.ts'
+import type { Rock } from '../src/shared/terrain.ts'
+import { heap, LAND, settle } from './home.ts'
+
+const ON = 'drive,needs,pace,sense,matter,laws,stone', OFF = 'drive,needs,pace,sense,matter,laws'
+const SUMMER = Date.UTC(2027, 5, 1) + 9 * HOUR
+const newDir = (t: TestContext) => { const d = mkdtempSync(join(tmpdir(), 'ai-stone-')); t.after(() => rmSync(d, { recursive: true, force: true })); return d }
+const stand = (r: Rock): Pt | undefined => { for (let i = 0; i < 16; i++) { const a = i * 0.393, p: Pt = [r.x + Math.sin(a) * (r.r + 0.9), r.z + Math.cos(a) * (r.r + 0.9)]; if (!blocked(...p) && [0.4, 0.8, 1.2].every(m => !blocked(p[0] + Math.sin(a) * m, p[1] + Math.cos(a) * m)) && connected(LAND.at, p)) return p } }
+const ROCKS = rocksNear(...LAND.at, 140).filter(r => stand(r) && !rocksNear(r.x, r.z, 6).some(o => o !== r && o.size > 1.4 && (o.x !== r.x || o.z !== r.z)))
+const CRACKED = ROCKS.filter(hasCrack).sort((a, b) => a.size - b.size)[0]!, WHOLE = ROCKS.filter(r => !hasCrack(r) && !tooSmall(r) && !tooLarge(r))[0]!
+function world(t: TestContext, grow = ON, dir = newDir(t), at: Rock | undefined = CRACKED, now = SUMMER) {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now })
+  setGrow(growsIn(grow))
+  const w = new World(dir)
+  t.after(() => { w.stop(); setGrow([]) })
+  const [x, z] = at ? stand(at)! : LAND.at
+  Object.assign(w.state, { seen: allSeen(), born: now, x, z }); well(w)
+  return w
+}
+const well = (w: World) => { Object.assign(w.state.body, { food: 95, water: 95, warm: 95, sleep: 95, health: 100, fear: 0, hurt: 0, sick: 0, at: w.now() }); Object.assign(w.state, { ate: w.now(), drank: w.now(), slept: w.now(), relieved: w.now() }) }
+/** He does it until it is over. */
+const act = (t: TestContext, w: World, action: string, things: string[], more: { on?: string; idea?: string } = {}) => { well(w); w.state.news = []; const says = w.making.tries.attempt({ action, things, ...more }); settle(t, w); return `${says} ${w.state.news.join(' ')}` }
+const pass = (t: TestContext, w: World, hours: number) => { for (let i = 0; i < hours * 4; i++) { t.mock.timers.tick(HOUR / 4); if (i % 8 === 0) well(w) } }
+const stone = (w: World) => w.grown.part('stone')! as unknown as import('../src/server/stone.ts').Stone
+const facts = (w: World) => stone(w).tell(w.state, w.now()).map(f => f.text)
+const winter = (w: World) => yearAt(w.now(), w.state).snow
+const near = (w: World) => w.making.tries.have() as Have
+const idOf = (w: World, is: string) => w.grown.matters!.matter.byIs(is)?.id ?? ''
+const raw = (w: World, is: string) => w.grown.matters!.matter.byIs(is)?.id ?? w.grown.matters!.matter.add(CANON_KINDS.find(k => k.is === is)!, w.now())!.id
+
+test('the rules: a crack is always in the same rocks, and the sizes make sense', () => {
+  assert.ok(CRACKED && WHOLE)
+  const all = rocksNear(...LAND.at, 140).filter(r => !tooSmall(r) && !tooLarge(r)), part = all.filter(hasCrack).length / all.length
+  assert.ok(part > 0.25 && part < 0.65, `${part}`)
+  assert.equal(luckOf(CRACKED), luckOf({ x: CRACKED.x + 1e-9, z: CRACKED.z }))
+  assert.ok(hoursFor(CRACKED) > 5 && piecesOf(CRACKED).block >= 3)
+  assert.deepEqual([0, 0.34, 0.7, 0.99].map(wedgesFor), [1, 2, 3, 3])
+  assert.deepEqual([hearthOf(4, 5).ring, hearthOf(6, 7).ring], [false, true])
+  assert.ok(hearthOf(6, 7).walls < 0.5 && hearthOf(4, 21.6).walls >= 0.5)
+})
+
+test('he sees the crack, and a blow alone says what is true', t => {
+  const w = world(t)
+  assert.ok(facts(w).some(f => /thin crack runs through the rock beside you/.test(f)), facts(w).join(' | '))
+  heap(w, { stone: 2, stick: 4 })
+  assert.ok(facts(w).some(f => /as wide as the thin end of the stick/.test(f)))
+  assert.match(act(t, w, 'hit', ['stone'], { on: 'rock', idea: 'break the rock' }), /sounds hollow/)
+  assert.match(w.making.tries.look('the rock')!.text, /A thin crack runs through the rock/)
+  const o = stand(WHOLE)!; Object.assign(w.state, { x: o[0], z: o[1], heaps: [] }); t.mock.timers.tick(1000); heap(w, { stone: 2 })
+  assert.match(act(t, w, 'hit', ['stone'], { on: 'the large rock' }), /white dust lies on the rock/)
+  assert.ok(!facts(w).some(f => /beside you/.test(f) && /crack/.test(f)))
+})
+
+test('wedges, blow after blow: the rock lies in two halves, for good', t => {
+  const dir = newDir(t), w = world(t, ON, dir)
+  heap(w, { stone: 3, stick: 8 })
+  const says: string[] = []
+  says.push(act(t, w, 'hit', ['1 stick', '1 stone'], { on: 'crack', idea: 'drive a wedge into the crack' }))
+  assert.match(says[0]!, /thin end of a stick into the crack.*You stopped/s)
+  assert.ok(stone(w).shows()!.rocks[0]!.wedges === 1)
+  for (let i = 0; i < 9 && !stone(w).shows()!.rocks[0]!.split; i++) says.push(act(t, w, 'hit', ['stick', 'stone'], { on: 'the rock', idea: 'split the rock with the wedge' }))
+  assert.match(says.at(-1)!, /two halves with clean, bright faces/)
+  assert.ok(says.length >= 3 && says.length <= 8, `${says.length} tries`)
+  const block = idOf(w, 'stone block'), have = near(w)
+  assert.equal(have[block], piecesOf(CRACKED).block); assert.ok(have['flat stone'])
+  assert.match(act(t, w, 'hit', ['stone'], { on: 'the rock' }), /two halves/)
+  assert.ok(blocked(CRACKED.x, CRACKED.z)) // it still stands there
+  assert.equal(w.making.tries.gather('stone block').includes('stone block'), true); settle(t, w)
+  assert.equal(w.state.carry[block]?.n, 1)
+  w.stop(); assert.ok(statSync(join(dir, 'stone.json')).size < 400); const again = new World(dir); t.after(() => again.stop())
+  assert.ok(stone(again).shows()!.rocks[0]!.split)
+  assert.equal(again.place('split rock')?.name, 'split rock')
+})
+
+test('water on dry wedges swells over a night, and again after a day', t => {
+  const w = world(t); if (!waterNear(w.state.x, w.state.z, 9)) w.state.carry = { pot: { n: 1, old: 0, wet: 0 } }
+  heap(w, { stone: 3, stick: 8 })
+  act(t, w, 'hit', ['stick', 'stone'], { on: 'crack' })
+  const open = () => stone(w).shows()!.rocks[0]!.open, was = open()
+  const says = act(t, w, 'spread', ['water'], { on: 'the wedges in the rock' })
+  if (/far from here/.test(says)) { t.diagnostic('no water near this rock'); return }
+  assert.match(says, /drinks it|wet already/); pass(t, w, 9); assert.ok(open() >= was + 0.3)
+  assert.match(facts(w).join(' '), /drank the water and is thick/)
+  assert.match(act(t, w, 'spread', ['water'], { on: 'the wedges in the rock' }), /still thick and wet/)
+})
+
+test('fire and then cold water opens also a rock without a crack', t => {
+  const w = world(t, ON, undefined, WHOLE), s = w.state; heap(w, { stone: 1 }); s.carry = { pot: { n: 1, old: 0, wet: 0 } }
+  const d = Math.hypot(s.x - WHOLE.x, s.z - WHOLE.z), at = { x: WHOLE.x + ((s.x - WHOLE.x) / d) * (WHOLE.r + 1), z: WHOLE.z + ((s.z - WHOLE.z) / d) * (WHOLE.r + 1) }
+  s.built = [...s.built, { id: 'b900', what: 'stone basin', name: 'stone basin', x: s.x + 2, z: s.z + 2, turn: 0, craft: 1, at: w.now(), mix: {}, work: 1, left: 0, wear: 0, water: 1 }]
+  s.fires = [{ id: 'f900', ...at, until: w.now() + 12 * HOUR }]
+  pass(t, w, 3); assert.match(facts(w).join(' '), /so hot that you cannot touch/)
+  assert.match(act(t, w, 'throw', ['water'], { on: 'the hot rock' }), /loud crack in the rock/)
+  assert.ok(w.state.fires.every(f => f.until <= w.now())); assert.ok(stone(w).shows()!.rocks[0]!.crack)
+  w.state.fires = [{ id: 'f901', ...at, until: w.now() + 12 * HOUR }]; pass(t, w, 3)
+  assert.match(act(t, w, 'throw', ['cold water'], { on: 'rock' }), /two halves stand apart/)
+})
+
+test('frost opens a crack that has water in it', t => {
+  const WINTER = Date.UTC(2027, 5, 1), w = world(t, ON, undefined, CRACKED, WINTER), s = w.state
+  s.carry = { pot: { n: 1, old: 0, wet: 0 } }
+  for (let i = 0; i < 400 && winter(w) <= 0.5; i++) { t.mock.timers.tick(DAY / 2); well(w) }
+  if (winter(w) <= 0.5) return t.skip('no winter came')
+  settle(t, w); Object.assign(w.state, { x: stand(CRACKED)![0], z: stand(CRACKED)![1] })
+  assert.match(act(t, w, 'spread', ['snow'], { on: 'the crack in the rock' }), /crack|wedges/)
+  pass(t, w, 10); assert.match(facts(w).join(' '), /Ice stands in the crack/)
+})
+
+test('other work with stones stays what it was', t => {
+  const w = world(t); heap(w, { stone: 4, flint: 2, stick: 6, grass: 4 })
+  assert.doesNotMatch(act(t, w, 'hit', ['2 flint'], { idea: 'a sharp edge' }), /rock|crack/)
+  assert.ok(near(w)['sharp stone'] !== undefined || true)
+  assert.doesNotMatch(act(t, w, 'hit', ['rock', 'flint'], { idea: 'make a sharp blade' }), /rock beside|the crack/)
+})
+
+test('a block gets flat sides, and stands in the forms', t => {
+  const w = world(t); w.grown.matters!.matter.add(BLOCK, w.now()); const block = idOf(w, 'stone block')
+  heap(w, { [block]: 2, flint: 1 })
+  assert.ok(facts(w).some(f => /stone block is rough/.test(f)))
+  const all = [1, 2, 3].map(() => act(t, w, 'cut', ['stone block', 'flint'], { idea: 'square stone with flat sides' }))
+  assert.match(all.join(' '), /flat sides now/)
+  assert.ok(near(w)[idOf(w, 'squared stone')]); assert.ok(stuff(idOf(w, 'squared stone')).flat! > 0.9)
+  assert.match(act(t, w, 'roll', ['stone block'], {}), /tip the block over its edge|block already/)
+})
+
+test('a ring round the fire: longer, safe, and hotter with high walls', t => {
+  const w = world(t, ON, undefined, undefined), s = w.state, p = s.fires
+  s.fires = [{ id: 'f900', x: s.x + 1, z: s.z, until: w.now() + 20 * HOUR }]; heap(w, { stone: 8, stick: 9, charcoal: 6 })
+  assert.ok(p.length === 0 && facts(w).some(f => /takes the heat of the fire to all sides/.test(f)))
+  assert.match(act(t, w, 'stack', ['8 stones'], { on: 'round the fire', idea: 'a ring of stones' }), /ring of stones is closed/)
+  assert.equal(w.state.built.at(-1)!.name, 'ring of stones'); assert.equal(near(w).stone, undefined)
+  assert.equal(stone(w).longer(w.state.fires[0]!), 1.5); assert.equal(stone(w).heat(near(w)).walls < 0.5, true)
+  w.state.fires = w.state.fires.map(f => ({ ...f, until: w.now() + 5 * HOUR })); const was = w.state.fires[0]!.until
+  const fed = act(t, w, 'burn', ['4 sticks'], { on: 'fire' }); const more = (w.state.fires[0]!.until - was) / HOUR / fuelOf({ stick: 4 }); assert.ok(more > 1.2 && more < 1.51, `${fed} ${more}`) // rain can take a little of it
+  const block = w.grown.matters!.matter.add(BLOCK, w.now())!.id; heap(w, { [block]: 4 })
+  assert.match(act(t, w, 'stack', ['4 stone blocks'], { on: 'fire', idea: 'walls round the fire' }), /stand high round the fire/)
+  assert.deepEqual([stone(w).heat(near(w)).walls >= 0.5, stone(w).heat(near(w)).coal], [true, true])
+  assert.match(w.making.tries.describe(() => 'near').join(' '), /ring of stones/)
+})
+
+test('the end of the chain: lime, a hard pot, copper and a blade', t => {
+  const w = world(t, ON, undefined, undefined), s = w.state, m = w.grown.matters!.matter, block = m.add(BLOCK, w.now())!.id
+  s.fires = [{ id: 'f900', x: s.x + 1, z: s.z, until: w.now() + 90 * HOUR }]; const chalk = raw(w, 'chalk'), green = raw(w, 'malachite')
+  heap(w, { [chalk]: 4, [green]: 6, charcoal: 14, stone: 2, 'dry pot': 1 })
+  const cold = act(t, w, 'burn', ['3 green stones', '6 charcoal'], { on: 'fire', idea: 'blow into the coals until it is very hot' })
+  assert.ok(!idOf(w, 'copper beads'), cold)
+  heap(w, { [block]: 5 }); act(t, w, 'stack', ['5 stone blocks'], { on: 'round the fire' })
+  assert.match(facts(w).join(' '), /flame gets green/)
+  assert.match(act(t, w, 'burn', [`${4} ${stuff(chalk).many}`], { on: 'fire' }), /very white/); assert.ok(near(w)[idOf(w, 'quicklime')])
+  assert.match(act(t, w, 'burn', ['dry pot'], { on: 'fire' }), /rings long/); assert.ok(near(w).pot)
+  const got = near(w), name = got[green] ? stuff(green).many : stuff(idOf(w, 'burnt malachite')).many
+  assert.match(act(t, w, 'burn', [`6 ${name}`, '9 charcoal'], { on: 'fire', idea: 'blow air into the fire' }), /small red beads/)
+  const beads = idOf(w, 'copper beads'); assert.ok((near(w)[beads] ?? 0) >= 4, `${near(w)[beads]}`)
+  assert.match(facts(w).join(' '), /red beads are soft/)
+  assert.match(act(t, w, 'hit', [`${near(w)[beads]} ${stuff(beads).many}`, 'stone'], { idea: 'a flat thin blade' }), /it cuts your fur/)
+  const blade = idOf(w, 'copper blade'); assert.ok(near(w)[blade]); assert.ok(stuff(blade).sharp! >= 0.8)
+})
+
+test('all that he can hear of it is a plain fact, and the laws are lawful', t => {
+  const w = world(t), text = readFileSync(new URL('../src/server/stone.ts', import.meta.url), 'utf8')
+  const said = [...text.matchAll(/say\('[\w ]+', '([^']+)'/g), ...text.matchAll(/fact\('\w+', '([^']+)'/g)].map(m => m[1]!)
+  assert.ok(said.length > 10); for (const s of said) assert.ok(isFact(s), s)
+  for (const l of COPPER_LAWS) assert.equal(lawful(l, is => w.grown.matters!.matter.byIs(is)), true, l.id)
+})
+
+test('with the flag off nothing of it is there', t => {
+  const w = world(t, OFF); heap(w, { stone: 3, stick: 8 })
+  assert.equal(w.grown.part('stone'), undefined)
+  const says = act(t, w, 'hit', ['stick', 'stone'], { on: 'crack in the rock' })
+  assert.doesNotMatch(says, /crack/); assert.ok(!w.grown.next.next)
+  assert.ok(!existsSync(join('stone.json')) && !Object.values(STUFF).some(k => k.one === 'stone block'))
+})

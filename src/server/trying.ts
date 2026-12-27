@@ -168,6 +168,10 @@ export class Trying {
 
   constructor(body: Body, skill: (k: Skill) => number, practised: (k: Skill, what?: string, much?: number) => void, dir: string, taken: (name: string) => boolean) {
     this.#b = body; this.#skill = skill; this.#practised = practised
+    body.grown?.by('stone', p => { p.hands = {
+      have: () => this.have(), heaps: () => this.heaps(), use: u => this.#use(u), give: (k, n) => { this.give(k, n) }, lay: (k, n, into) => this.#lay(k, n, 0, 0, 0, into), worn: (k, n) => this.#worn(k, n), do: (act, hours, then) => this.#do(act, hours, then),
+      fail: (act, says, hours) => this.#fail(act, says, {}, hours), nature: (act, have, words) => this.#nature(act, have, words), skill, practised: (k, much) => practised(k, '', much), learn: (k, by, of) => this.#learn(k as Way['key'], by, of),
+    } })
     this.play = new Playing(body, { have: () => this.have(), use: u => this.#use(u), old: k => Math.max(0, ...this.#batches(k).map(b => b.old)), skill, practised, cone: t => this.coneOn(t), coned: t => this.#cutAt(t, ' cone', CUTS) })
     this.own = new Owns({
       body, use: h => this.#use(h), lay: (k, n) => this.#lay(k, n), goals: () => this.#goals(), skill: () => skill('crafting'), taken: n => taken(n) || !!this.#at(n), do: (act, hours, then) => this.#do(act, hours, then), fail: (act, says) => this.#fail(act, says), noFire: () => this.#fires.noFire(),
@@ -1166,11 +1170,11 @@ export class Trying {
     }
     if (clay && (act === 'burn' || act === 'cook')) {
       if (!burns) return this.#fail(act, this.#fires.noFire(), {}, 0.05)
-      const good = this.#luck('pot') < CLAY.luck[clay]
+      const hot = !!this.#b.grown?.by('stone', p => p.hotter(2)), good = hot || this.#luck('pot') < CLAY.luck[clay]
       this.#use({ [clay]: 1 }); this.#do('burn', CLAY.burns, good ? { good: { pot: 1 }, event: 'Burned a pot of clay hard', skill: 'crafting' } : { event: 'A pot broke in the fire', skill: 'crafting' })
       if (!good) return `There is a loud crack in the fire. The pot is in pieces.${clay === 'soft pot' ? ' Steam comes out of the wet clay.' : ''}`
       this.#learn('pot', act, ['clay'])
-      return 'It glows red, and then it is dark and hard. It rings when you knock on it. Water stays in it.'
+      return hot ? 'The heat between the high stones is on all its sides. It glows bright orange, and nothing of it cracks. It is as hard as stone now, and it rings long when you knock on it. Water stays in it.' : 'It glows red, and then it is dark and hard. It rings when you knock on it. Water stays in it.'
     }
     if (act === 'plant' || (kinds.length === 1 && have.seeds && ['dig', 'spread', 'press'].includes(act))) return this.#plant(have, act)
     // A spear in the water is for the fish, also when he only says where he pushes it.
@@ -1440,7 +1444,7 @@ export class Trying {
     const mended = name && this.clothes.mend(name)
     if (mended) return mended
     const open = (b: Built) => b.left > 0 || b.wear > 0.1, b = name ? this.#thing(name, open) ?? this.#thing(name) ?? this.own.find(name) : s.built.filter(o => !o.held && o.left > 0 && distanceTo(o, s.x, s.z) < BESIDE).sort((a, b) => b.at - a.at)[0]
-    const ground = !b || (!name && b.left <= 0) ? this.#felling.goOn(name, hours) ?? this.digging?.goOn(name, hours) : undefined
+    const ground = !b || (!name && b.left <= 0) ? this.#felling.goOn(name, hours) ?? this.#b.grown?.by('stone', p => p.goOn(name)) ?? this.digging?.goOn(name, hours) : undefined
     if (ground) return ground
     if (!b) {
       const other = this.#unfinished(name), there = name && !other ? this.#thing(name, undefined, KNOWN) : undefined
@@ -1561,7 +1565,7 @@ export class Trying {
     for (const [k, n] of Object.entries(t.good ?? {})) if (n > 0) { this.give(k, n); if (k.startsWith('~')) b.enjoy(k, b.grown?.drives ? JOY.made : 15) }
     if (t.own) { this.own.born(t.own); const is = s.built.find(p => p.id === t.own!.id); if (is && is.left <= 0) b.grown?.ties?.made(s, is, this.#now) }
     if (t.fire) {
-      const now = this.#now, f = s.fires.find(o => o.id === t.fire!.id), until = Math.min(now + MOST_WOOD * HOUR, Math.max(now, f?.until ?? 0) + t.fire.hours * HOUR), coal = Math.min(COAL.most, (f?.coal ?? 0) + (t.fire.hours > COAL.from ? COAL.each : 0))
+      const now = this.#now, f = s.fires.find(o => o.id === t.fire!.id), long = b.grown?.by('stone', p => p.longer(t.fire!)) ?? 1, until = Math.min(now + MOST_WOOD * long * HOUR, Math.max(now, f?.until ?? 0) + t.fire.hours * long * HOUR), coal = Math.min(COAL.most, (f?.coal ?? 0) + (t.fire.hours > COAL.from ? COAL.each : 0))
       s.fires = f ? s.fires.map(o => (o === f ? { ...o, until, coal } : o)) : [...s.fires, { id: `f${++s.made}`, x: t.fire.x, z: t.fire.z, until, coal }].filter((o, _, all) => all.length <= ROOM.fires || o.until > now || all.filter(p => p.until > o.until).length < ROOM.fires) // cold ash goes, never a fire that burns
       this.#fires.danger(t.fire)
     }
@@ -1593,7 +1597,7 @@ export class Trying {
 
   /** What he sees when he looks closely at a material, a heap or something that he built. */
   look(name: string): { text: string; at: Pt } | undefined {
-    const holds = this.#inPaws(name), own = this.own.look(name) ?? (holds || this.#thing(name) ? undefined : this.play.look(name))
+    const holds = this.#inPaws(name), own = this.own.look(name) ?? (holds || this.#thing(name) ? undefined : this.play.look(name) ?? this.#b.grown?.by('stone', p => p.look(name)))
     if (own) return own
     const s = this.#s, b = holds ?? this.#thing(name), means = (isLandmark(name) && placeCalled(s, name)) || /\bbush/i.test(name) || BUILT.test(name) ? undefined : stuffIn(name), what = means && s.carry[means] ? means : this.#orDry(means) // the bushes are a place, and not the berries
     if (b && b.what !== 'mailbox') this.#b.grown?.ties?.sees(s, this.#now, b)

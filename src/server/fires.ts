@@ -99,16 +99,19 @@ export class Fires {
     return `${warm ? 'Under the ash it is still red. A flame comes up' : act === 'hit' ? 'A spark falls into the fine stuff and stays there, red. You blow, and a flame comes up' : 'The wood smokes, and a red point falls down. You blow, and a flame comes up'}.${fuel < 0.6 ? ' It is small, and it will not find much more to eat.' : ' The fire burns, and it is warm.'}${this.#close(at)}`
   }
   /** The cover of a shelter that a fire there takes. */
-  #catches(at: { x: number; z: number }) { const h = homeAt(this.#s.built, at.x, at.z, 0.35), c = h?.kind === 'shelter' ? partOf(h, 'cover') : undefined; return c && stuff(c.mix.cover!.of).burns ? c : undefined }
+  #catches(at: { x: number; z: number }) { if (this.#ringed(at)) return; const h = homeAt(this.#s.built, at.x, at.z, 0.35), c = h?.kind === 'shelter' ? partOf(h, 'cover') : undefined; return c && stuff(c.mix.cover!.of).burns ? c : undefined }
   /** A floor of wood without stones under the fire. */
-  #floorBurns(h: Home): boolean { const floor = partOf(h, 'floor'); return h.kind === 'house' && !!floor && !!stuff(Object.values(floor.mix)[0]!.of).burns && done(floor) > 0.3 && !this.#p.heaps().some(h => (h.has.stone?.n ?? 0) + (h.has['flat stone']?.n ?? 0) >= 4) }
+  #floorBurns(h: Home, at: { x: number; z: number }): boolean { if (this.#ringed(at)) return false; const floor = partOf(h, 'floor'); return h.kind === 'house' && !!floor && !!stuff(Object.values(floor.mix)[0]!.of).burns && done(floor) > 0.3 && !this.#p.heaps().some(h => (h.has.stone?.n ?? 0) + (h.has['flat stone']?.n ?? 0) >= 4) }
   /** Would a fire there take a part of his home? The same rule as danger(). */
-  #harms(at: { x: number; z: number }): boolean { const h = homeAt(this.#s.built, at.x, at.z, 0.35); return !!this.#catches(at) || (!!h && this.#floorBurns(h)) }
+  #harms(at: { x: number; z: number }): boolean { const h = homeAt(this.#s.built, at.x, at.z, 0.35); return !!this.#catches(at) || (!!h && this.#floorBurns(h, at)) }
+  /** With "stone": a closed ring of stones holds the flames in. */
+  #ringed(at: { x: number; z: number }): boolean { return !!this.#b.grown?.by('stone', p => p.round(at).ring) }
   /** He sees it before the flames take it: that is when the work with the fire is over. */
   #close(at: { x: number; z: number }) { return this.#catches(at) ? ' The flames are close under the leaves of your roof.' : '' }
   /** A free spot in front of him, for a fire. */
   #spot(): { x: number; z: number } | undefined {
-    const s = this.#s
+    const s = this.#s, hearth = this.#b.grown?.by('stone', p => p.place())
+    if (hearth) return { x: hearth[0], z: hearth[1] }
     if (grows('sense')) return this.#safeSpot()
     for (const more of [0.95, 1.2, 0.8]) for (const off of [0, 0.5, -0.5, 1, -1, 1.7, -1.7, Math.PI]) {
       const x = s.x + Math.sin(s.heading + off) * more, z = s.z + Math.cos(s.heading + off) * more
@@ -145,7 +148,7 @@ export class Fires {
       s.body.hurt = Math.min(1, s.body.hurt + 0.3); s.body.calm = Math.max(0, s.body.calm - 35); this.#b.touch(-12)
       s.news = [...s.news, `The ${cover.mix.cover!.of} over the fire caught the flames. The whole cover burned in a moment, and you ran out. Your fur smells of smoke, and one paw is burned.`].slice(-6)
       this.#b.changed('The cover of the shelter burned')
-    } else if (this.#floorBurns(home)) {
+    } else if (this.#floorBurns(home, at)) {
       s.built = s.built.map(b => (b === floor ? { ...b, wear: Math.min(0.95, b.wear + 0.3) } : b))
       s.news = [...s.news, 'The floor under the fire got black, and there is a hole in it now. You stamped the flames out.'].slice(-6)
       s.fires = s.fires.map(f => (f.x === at.x && f.z === at.z ? { ...f, until: this.#now } : f))
