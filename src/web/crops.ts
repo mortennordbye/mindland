@@ -114,7 +114,7 @@ function potatoes(o: Plant, f: Form) {
 /** Beans on their pole, which is HIGH and stands at 0. The pole is in field.ts. */
 export const HIGH = 1.12
 function beans(o: Plant, f: Form) {
-  const { rr, rnd } = o.r, up = [0, 0, 0.42, 0.97, 0.97][f.stage]!, fall = Math.min(1, hangs(f) + (f.pale ? 0.8 : 0)), base = f.pale ? [0xb9a468, 0xa89055, 0xc9b67c, 0x9a8450] : [0x467d2f, 0x538a36, 0x3c6f2b, 0x6d9a44], green = base.map(h => dried(f, rgb(h))), n = [0, 0, by(f, 18, 10, 6), by(f, 48, 28, 16), by(f, 48, 28, 16)][f.stage]!, H = HIGH * up
+  const { rr, rnd } = o.r, up = [0, 0, 0.42, 0.97, 0.97][f.stage]!, fall = Math.min(1, hangs(f) + (f.pale ? 0.8 : 0)), base = f.pale ? [0xb9a468, 0xa89055, 0xc9b67c, 0x9a8450] : [0x467d2f, 0x538a36, 0x3c6f2b, 0x6d9a44], green = base.map(h => dried(f, rgb(h))), n = [0, 0, by(f, 18, 10, 6), by(f, 45, 28, 16), by(f, 45, 28, 16)][f.stage]!, H = HIGH * up
   if (f.level < 2) for (const p0 of f.level ? [0] : [0, 2.6]) { const turns = 4.5 * up, m = Math.ceil(turns * by(f, 6, 4, 0)); o.stem(Array.from({ length: m + 1 }, (_, i) => { const k = i / m, h = k * turns * TAU + p0; return V(Math.cos(h) * 0.021, k * H * (p0 ? 0.88 : 1), Math.sin(h) * 0.021) }), k => 0.0042 * (1 - 0.5 * k), 3, k => blend(dried(f, rgb(0x7c7a42)), green[1]!, k), m) }
   for (let i = 0; i < n; i++) {
     const k = (i + rnd()) / n; if (f.eaten && k < 0.75 && rnd() < 0.85) continue // what stands on the ground eats as high as it can
