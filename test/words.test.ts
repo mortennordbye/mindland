@@ -174,3 +174,12 @@ test('he goes to his trap by each of its names, takes what he left, and names th
     [{}, 'give_name', { thing: 'this place', name: 'Root Hollow' }, { says: /This place is Root Hollow now/ }], [{}, 'give_name', { thing: 'the place where I stand', name: 'Root Hollow' }, { says: /Root Hollow/, no: DENIES }],
   ])
 })
+
+test('the ash is a place: wood lies on it, roots go into it while it is hot, and a fire is no work that ends', async t => {
+  const h = bench(t), burns: Start = { fire: true, paws: { roots: 2, stick: 3 } }
+  await h.all([
+    [burns, 'try', ['dig', ['2 roots'], 'ash', 'bury the roots in the hot ash'], { paws: { roots: 0 }, no: /grass closes/ }, 90],
+    [burns, 'put_down', { what: '3 sticks', on: 'ash' }, { paws: { stick: 0 }, says: /fire/ }],
+    [burns, 'go_on', { thing: 'the fire', hours: 1 }, { says: /^The fire burns/, no: DENIES }],
+  ])
+})
