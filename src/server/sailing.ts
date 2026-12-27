@@ -139,10 +139,11 @@ export class Sailing {
     if (by === 'log' && !island) return // ashore he does not go into the deep water for nothing
     const trip: Trip = { on: c.id, by, goal: to, name, ...(face && { face }), sea: route.sea, ...(route.land && { land: route.land }), ...(stays && { stays: true as const }), ...(fish && { fish: true as const }) }
     if (c.up) this.#p.change(c, { up: undefined, x: at[0], z: at[1] }); else this.#p.loosen(c)
+    const left = this.#b.grown?.by('cart', p => p.let()) // no cart comes with him over the water
     if (pathLength(path) < 0.4) this.#board(trip)
     else { s.activity = { kind: 'walk', path, start: now, to: `the ${what}`, tempo: 1, trip }; this.#b.start(s.activity); this.#p.helm?.walks() }
     const w = wind(now, s)
-    return `${by === 'log' ? 'You go into the water and lay your arms round the wood. It carries your head and your chest, and you push with your legs.' : `You push the ${what} away from the shore and ${c.kind === 'boat' ? 'sit down in it' : 'step on it'}. ${by === 'pole' ? 'The pole finds the ground under the water, and with each push you go on a little.' : by === 'paddle' ? 'You pull the paddle through the water, first on one side and then on the other.' : 'You lie down and pull the water back with your paws. It goes very slowly.'}`}${this.iced(now) ? ' The thin ice breaks in front of you, and it goes slowly.' : ''}${w > ROUGH && by !== 'log' ? ' High waves come from the side, and water jumps over the edge.' : ''} You are on the way to ${name}.`
+    return `${left ? `${left} ` : ''}${by === 'log' ? 'You go into the water and lay your arms round the wood. It carries your head and your chest, and you push with your legs.' : `You push the ${what} away from the shore and ${c.kind === 'boat' ? 'sit down in it' : 'step on it'}. ${by === 'pole' ? 'The pole finds the ground under the water, and with each push you go on a little.' : by === 'paddle' ? 'You pull the paddle through the water, first on one side and then on the other.' : 'You lie down and pull the water back with your paws. It goes very slowly.'}`}${this.iced(now) ? ' The thin ice breaks in front of you, and it goes slowly.' : ''}${w > ROUGH && by !== 'log' ? ' High waves come from the side, and water jumps over the edge.' : ''} You are on the way to ${name}.`
   }
   /** From where he is on the water. */
   #to(c: Craft, from: Pt, to: Pt, name: string, face?: Pt, stays = false, fish = false): string | undefined {

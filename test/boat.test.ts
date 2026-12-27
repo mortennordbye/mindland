@@ -292,6 +292,12 @@ test('he turns round in the middle of a way, and goes on from there', t => {
   const w = world(t); raft(w); heap(w, POLE); w.walkTo('the other shore'); for (let i = 0; i < 400 && !(w.state.afloat && poseAt(w.state, w.now()).x > SHORE[0] + 8); i++) t.mock.timers.tick(500)
   const was = poseAt(w.state, w.now()); w.walkTo('the shore'); const is = poseAt(w.state, w.now()); assert.ok(Math.hypot(was.x - is.x, was.z - is.z) < 0.1); settle(t, w); assert.ok(!w.state.afloat && dry(w.state))
 })
+test('the cart that he pulls stays on the shore', t => {
+  const w = world(t, `${ON},cart`), s = w.state; raft(w); heap(w, POLE)
+  s.built = [...s.built, { id: 'b9', what: 'own', name: 'cart', x: s.x - 1, z: s.z - 1, turn: s.heading, craft: 0.7, at: w.now(), left: 0, wear: 0, work: 1, how: 'tie', haul: 'cart', mix: { body: { of: 'pole', n: 9, has: 9, need: 9, fit: 0.75, parts: { pole: 5, vine: 2 } } } } as (typeof s.built)[number]]
+  const says = w.making.tries.attempt({ action: 'pull', things: ['cart'] } as never); assert.ok(w.grown.by('cart', c => c.pulls), String(says)); settle(t, w); assert.match(w.walkTo('the other shore'), /^You let go\. The cart stands beside you\. You push the raft/)
+  assert.ok(!w.grown.by('cart', c => c.pulls)); settle(t, w); const b = w.state.built.find(b => b.id === 'b9')!; assert.ok(Math.hypot(b.x - SHORE[0], b.z - SHORE[1]) < 4 && Math.hypot(w.state.x - SHORE[0], w.state.z - SHORE[1]) > 20)
+})
 test('what he hears is true in ice, in fog and beside his logs', t => {
   const w = world(t); heap(w, { log: 2 }); const h = w.state.heaps.at(-1)!, wet = waterNear(SHORE[0], SHORE[1], 3)!, off = Math.hypot(wet[0] - SHORE[0], wet[1] - SHORE[1]) || 1
   Object.assign(h, { x: wet[0], z: wet[1] }); assert.ok(facts(w).some(f => /its end touches/.test(f)))
