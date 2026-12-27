@@ -123,12 +123,12 @@ function coat(h: Head, map: THREE.Texture, rows: number, bone: THREE.IUniform, c
       if(vWhat.y>.99){vec2 e=vWay.xy*1.16;float r=length(e),lid=mix(-1.05,.72,vTell.w);if(vOne.y>0.)discard;
         vec3 iris=vCoat*(1.3-.75*smoothstep(.15,.8,r))*(.85+.3*texture(uHair,vec3(atan(e.y,e.x)*2.,r*.4,.3)).g);float pu=length(e*vec2(${h.eye[1] ? '1.9,.75' : '1.,1.'}))/${f(h.eye[0] * 0.8)};
         vec3 c=mix(vec3(.004,.003,.003),iris,smoothstep(.9,1.08,pu));c=mix(c,vec3(.006,.004,.004),smoothstep(.74,.84,r));c+=vec3(.75,.8,.85)*smoothstep(.13,.05,length(e-vec2(-.24,.34)));
-        float shut=smoothstep(lid-.05,lid+.03,e.y+.12*e.x*e.x);diffuseColor.rgb=mix(c,mix(vec3(.006,.005,.004),vec3(.085,.062,.048),smoothstep(.0,.16,e.y+.42-.3*e.x*e.x)),shut);shine=1.-shut;}
+        float shut=smoothstep(lid-.05,lid+.03,e.y+.12*e.x*e.x);diffuseColor.rgb=mix(c,mix(vec3(.006,.005,.004),vec3(.026,.019,.015),smoothstep(.0,.16,e.y+.42-.3*e.x*e.x)),shut);shine=1.-shut;}
       else if(vWhat.y>.97){if(vOne.y>0.)discard;float u=vWay.x,v=vWay.y,w=.98*pow(max(0.,1.-v),.42)*smoothstep(-.25,.18,v);if(abs(u)>w)discard;float barb=sin((v*1.1-abs(u)*.55)*70.);
         diffuseColor.rgb*=(.74+.34*smoothstep(.0,.5,v)-.3*smoothstep(.72,1.,abs(u)/max(w,.01)))*(1.+.09*barb*vOne.w)+.12*smoothstep(.07,.02,abs(u))*(1.-v)*vCoat;}
       else if(vWhat.y>.94){if(vOne.y>0.)discard;float v=vWay.y*6.;diffuseColor.rgb=vTintOf(v)*(.55+.45*smoothstep(0.,.25,vWay.y));}
       else if(vWhat.y>.92){if(vOne.y>0.)discard;float u=vWay.x,v=vWay.y,hair=texture(uHair,vec3(u*.42+vWay.z*3.,v*.1+vWay.z,vWay.z*5.)).g,fine=texture(uHair,vec3(u*1.5,v*.12,vWay.z*7.)).g;
-        if(hair*.6+fine*.4<smoothstep(.35,1.05,abs(u))*.62+smoothstep(.45,1.02,v)*.6-.05)discard;diffuseColor.rgb*=(.55+.6*fine+.35*hair)*mix(.75,1.1,smoothstep(0.,.3,v));shine=.32;}
+        if(hair*.6+fine*.4<smoothstep(.45,1.05,abs(u))*.6+smoothstep(.62,1.02,v)*.6-.1)discard;diffuseColor.rgb*=(.55+.6*fine+.35*hair)*mix(.75,1.1,smoothstep(0.,.3,v));shine=.32;}
       else{shine=vWhat.y*.9;
         if(vOne.y>0.){if(vWhat.x<${f(h.most * 0.03)})discard;vec3 hair=texture(uHair,vAt*${f(0.1 / h.hair)}/vOne.z).rgb;float tuft=texture(uHair,vAt*${f(0.016 / h.hair)}).g,top=(.45+.55*hair.g)*(.72+.28*tuft);
           if(vOne.y>top||hair.r*1.275>${h.thin ? '.34' : '.7'}*(1.-.74*vOne.y/top)*(1.+vOne.w))discard;diffuseColor.rgb*=mix(mix(${h.thin ? '1.,1.25' : '.52,1.38'},vOne.y)*(.82+.36*hair.b)*(.88+.24*tuft),1.,${f(h.flat)});}

@@ -95,7 +95,7 @@ def mane(b, tail):
         h = skin.ray_cast((s * .6, y, z), (-s, 0, 0)); return (np.array(h[0]) + [s * lift, 0, 0], np.array(h[1])) if h[0] is not None and h[0][0] * s > -.01 else (None, None)
     def add(Q, N, wide):
         Q, N = np.array(Q), np.array(N); d = np.gradient(Q, axis=0); d /= np.linalg.norm(d, axis=1, keepdims=True); N = N - d * (N * d).sum(1, keepdims=True); N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-9); out.append((Q, np.cross(d, N), N, wide, r.uniform(-1, 1), r.uniform(.75, 1.3)))
-    for side, many, long in ((-1, 92, .33), (-1, 60, .24), (1, 60, .2)):
+    for side, many, long in ((-1, 100, .42), (-1, 80, .3), (1, 70, .24)):
         for k in np.linspace(0, 1, many):
             k = np.clip(k + r.uniform(-.02, .02), 0, 1) * 5; i = min(4, int(k)); y, z = crest[i] * (1 - k + i) + crest[i + 1] * (k - i); L = long * np.sin(np.pi * min(1, .3 + .55 * k / 5)) * r.uniform(.75, 1.12); drift, wave, phase = r.uniform(-.03, .07), r.uniform(.0, .012), r.uniform(0, 6)
             Q, N = [np.array([r.uniform(-.008, .008), y + .012, z])], [np.array([side * .5, 1, 0])]; last = .01
@@ -103,9 +103,9 @@ def mane(b, tail):
                 zz = z + drift * h ** 1.5 + wave * np.sin(phase + 5 * h); p, n = onto(y + .01 - L * h, zz, side, .012 + (.02 if long > .3 else .008) * np.sin(np.pi * min(1, h * .8)))
                 if p is None: p, n = np.array([side * last, y + .01 - L * h, zz]), np.array([side, .2, 0])
                 last = max(last, abs(p[0])); p[0] = side * max(abs(p[0]), last * .9); Q.append(p); N.append(n * .5 + [side * .5, .15, 0])
-            add(Q, N, r.uniform(.026, .046))
+            add(Q, N, r.uniform(.034, .056))
     for _ in range(16): # between its ears and down over the forehead
-        x = r.uniform(-.03, .03); Q, N = [], []; L = r.uniform(.14, .25)
+        x = r.uniform(-.03, .03); Q, N = [], []; L = r.uniform(.07, .14)
         for h in np.linspace(0, 1, 6):
             y = 1.965 - L * h; hit = skin.ray_cast((x * (1 + h), y, 1.6), (0, 0, -1)); Q.append(np.array([x * (1 + .8 * h), y, (hit[0][2] if hit[0] is not None and hit[0][2] > .8 else .87) + .012 + .01 * np.sin(np.pi * h)])); N.append([x * 4, .4, 1])
         add(Q, N, r.uniform(.018, .03))
