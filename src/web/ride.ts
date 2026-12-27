@@ -4,6 +4,7 @@ import type { BeingShown } from '../shared/pets.ts'
 import { MOVES, type RideShown } from '../shared/ride.ts'
 import { standing } from '../shared/made.ts'
 import type { State } from '../shared/state.ts'
+import { NO_MIRROR } from './air.ts'
 import { UNIT } from './animals.ts'
 import type { Gait } from './gait.ts'
 
@@ -60,7 +61,7 @@ function cloth(): THREE.Mesh {
 export class Riding {
   readonly root = new THREE.Group()
   #ropes = new Ropes(); #cloth = cloth()
-  constructor() { this.root.add(this.#ropes.mesh, this.#cloth) }
+  constructor() { this.root.add(this.#ropes.mesh, this.#cloth); this.root.traverse(o => o.layers.set(NO_MIRROR)) } // as the horse
   /** Is the horse drawn before him in this picture? */
   static busy(n: RideShown | undefined, now: number): boolean { return !!n && (!!n.on || (!!n.move && now >= n.move.at - EARLY && now < n.move.at + MOVES[n.move.how])) }
   /** How he is on it now. undefined: he stands on the ground, or its body is not here yet. */

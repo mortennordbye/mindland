@@ -87,6 +87,7 @@ test('without its body from the file he stands, and nothing falls over', () => {
 test('the rope and the cloth are two calls and few triangles', () => {
   const r = new Riding(), g = new Gait(horse.head, 3); g.update({ does: 'stand', x: HERE[0], y: 0, z: HERE[1], heading: 0, walked: 0, size: 0.92 }, 0, 0, out)
   r.wears({ on: 'h', gear: { h: { rope: true, cloth: true } } }, [{ id: 'h' } as never], EYE, () => g, [new THREE.Vector3(HERE[0], 1.6, HERE[1]), new THREE.Vector3(HERE[0] + 0.1, 1.6, HERE[1])])
+  r.root.traverse(o => assert(!o.layers.isEnabled(0), 'the animals are not in the mirror of the water, and so their rope is not'))
   let calls = 0, triangles = 0; r.root.traverse(o => { if (o instanceof THREE.Mesh && o.visible) { calls++; const d = o.geometry.drawRange.count, n = o.geometry.index!.count; triangles += Math.min(d, n) / 3; const p = o.geometry.attributes.position!; assert((p.array as Float32Array).every(Number.isFinite)) } })
   assert.equal(calls, 2); assert(triangles > 500 && triangles < 5000, `${triangles}`); console.log(`    ${calls} calls, ${triangles} triangles`)
 })

@@ -18,9 +18,9 @@ import type { Try } from '../src/server/trying.ts'
 import { World } from '../src/server/world.ts'
 import { DAY, HOUR } from '../src/shared/clock.ts'
 import { growsIn, setGrow, type Grow } from '../src/shared/grow.ts'
-import { ground, land, water, type Pt } from '../src/shared/land.ts'
-import { walkable } from '../src/shared/made.ts'
-import { beingAt } from '../src/shared/pets.ts'
+import { ground, land, WADE, water, WATER, type Pt } from '../src/shared/land.ts'
+import { homeAt, walkable } from '../src/shared/made.ts'
+import { beingAt, lowest } from '../src/shared/pets.ts'
 import { horseLand } from '../src/shared/ride.ts'
 import { rainAt, wind } from '../src/shared/seasons.ts'
 import { allSeen } from '../src/shared/seen.ts'
@@ -72,10 +72,10 @@ test('the way there: it steps aside, he leans on it, he sits on it, it walks som
   assert.match(does(t, w, 'climb on', ['Rask']), /You lay your arms and your chest over the back of Rask/); assert(!ride(w).on); assert.match(w.state.events.at(-1)!.text, /Leaned on the horse/)
   assert.match(said(w).join(), /weight of your body|no higher than your chest/)
   let says = ''; const all: string[] = []; for (let i = 0; i < 4 && !ride(w).on; i++) all.push(says = does(t, w, 'jump', ['on the back of Rask']))
-  assert(ride(w).on, all.join('\n')); assert(all.length <= 3); assert.match(says, /sit high over the grass/); assert.match(said(w).join(), /lifts a foot under you/)
+  assert(ride(w).on, all.join('\n')); assert(all.length <= 3); assert.match(says, /sit high over the ground/); assert.match(said(w).join(), /lifts a foot under you/)
   const from = { ...w.state }; const first = act(t, w, 'walk', { turn_degrees: 0, metres: 15 }); assert.match(first, /takes some slow steps with you on its back/); assert(Math.hypot(w.state.x - from.x, w.state.z - from.z) < 9.5)
   stands(w); assert.equal(files(w).horses[ID]!.rides, 1)
-  if (!ride(w).on) { assert.match(w.state.news.join(' '), /slide off and fall into the grass/); for (let i = 0; i < 4 && !ride(w).on; i++) does(t, w, 'ride', ['Rask']) }
+  if (!ride(w).on) { assert.match(w.state.news.join(' '), /slide off and fall to the ground/); for (let i = 0; i < 4 && !ride(w).on; i++) does(t, w, 'ride', ['Rask']) }
   assert(ride(w).on); w.state.news = []
   const says2 = w.goTo(FAR); fact(says2); assert.match(says2, /^You ride/); settle(t, w); assert(Math.hypot(w.state.x - FAR[0], w.state.z - FAR[1]) < 12); stands(w)
 })
@@ -118,7 +118,7 @@ test('what his body does by itself, or a life without a mind, also gets him off 
   const w = up(t); assert.equal(w.stroll(60_000), false); t.mock.timers.tick(3 * HOUR); w.watch(true); assert(!ride(w).on, 'nobody sits there for ever'); stands(w)
 })
 test('why it does not go: he sees it, gets down, and goes on foot', t => {
-  for (const [more, being, says] of [[{ tired: 90 }, {}, /breathes fast/], [{ drink: 5 }, {}, /mouth of Rask is dry/], [{}, { food: 20 }, /pulls its head down to the grass/], [{}, { warm: 20 }, /shivers with cold/]] as const) {
+  for (const [more, being, says] of [[{ tired: 90 }, {}, /breathes fast/], [{ drink: 5 }, {}, /mouth of Rask is dry/], [{}, { food: 20 }, /pulls its head down to the ground/], [{}, { warm: 20 }, /shivers with cold/]] as const) {
     const w = up(t); Object.assign(files(w).horses[ID]!, more); Object.assign(horse(w), being)
     const heard = act(t, w, 'walk', { turn_degrees: 0, metres: 10 }); assert.match(heard, says); assert.match(heard, /You get down\./); assert(!ride(w).on); stands(w); assert(w.state.events.slice(-4).some(e => /^Walked/.test(e.text)))
     assert.match(does(t, w, 'climb on', ['Rask']), new RegExp(`${says.source}|too far away`)); assert(!ride(w).on); w.stop()
@@ -223,4 +223,34 @@ test('with a raft at the shore: he gets down before he goes over the water, and 
   bring(w, at); w.state.activity = { kind: 'idle' }; if (!ride(w).on) for (let i = 0; i < 4 && !ride(w).on; i++) does(t, w, 'climb on', ['the horse']); assert(ride(w).on)
   const over = fact(w.walkTo('the other shore')), go = w.state.activity as World['state']['activity']; assert(go.kind === 'walk' && go.trip, over); assert.match(over, /^You get down from the horse\./); assert(!ride(w).on)
   settle(t, w); assert(!ride(w).on)
+})
+test('hours without the program: nobody sleeps on the back of a horse', t => {
+  for (const goes of [false, true]) for (const h of [2, 9]) { const w = up(t), dir = dirOf(w); if (goes) w.goTo(FAR); w.save(); const now = w.now(); w.stop(); const o = world(t, ON, dir, now + h * HOUR); assert(!ride(o).on); assert.equal(o.state.activity.kind, 'idle'); stands(o); o.stop() }
+})
+test('through a wall and over water there is no way to its back', t => {
+  const w = life(t), h = house(w); files(w).horses[ID] = { ...known }; Object.assign(w.state, { x: h.x, z: h.z })
+  const out = Array.from({ length: 60 }, (_, i): Pt => { const r = 2 + (i % 10) * 0.1, a = Math.floor(i / 10) * 1.05; return [h.x + Math.sin(a) * r, h.z + Math.cos(a) * r] }).find(p => !homeAt(w.state.built, ...p))!; horse(w).path = [out, [out[0] + 0.001, out[1]]]; w.changed()
+  for (const a of ['climb on', 'lean on']) assert.match(fact(raw(w, a, ['Rask'])), /You are inside, and Rask stands outside/)
+  assert(!ride(w).on); w.stop(); const o = life(t); files(o).horses[ID] = { ...known }; o.state.afloat = { id: 'r' } as never; assert.match(fact(raw(o, 'climb on', ['Rask'])), /Water is between you and Rask/); assert(!ride(o).on); o.state.afloat = undefined
+})
+test('two horses: he comes to the one that he means', t => {
+  const w = life(t), by: Pt = [AT[0], AT[1] + 1.6]; files(w).horses[ID] = { ...known }; const { name: _, his: __, ...wild } = steed({ look: 1, trust: 30, path: [by, [by[0], by[1] + 0.001]] }); pets(w).file.all.push({ ...wild, name: null, id: 'horse.8' } as Being); w.changed()
+  for (const n of ['the pale yellow horse', 'the yellow horse', 'the other horse']) { const it = pets(w).file.all.at(-1)!; it.path = [by, [by[0], by[1] + 0.001]]; it.job = 'visit'; assert.match(fact(raw(w, 'climb on', [n])), /steps aside|too far|walks on/, n); assert(!ride(w).on, n) }
+  assert.match(does(t, w, 'climb on', ['the brown horse']), /on the back of Rask/)
+})
+test('the words of the horse and another animal, and no horse at all in them', t => {
+  const w = life(t), by: Pt = [AT[0], AT[1] + 1.6]; files(w).horses[ID] = { ...known }; pets(w).file.all.push({ ...steed({ kind: 'cow', name: 'Mu', path: [by, [by[0], by[1] + 0.001]] }), id: 'cow.8' } as Being); w.changed()
+  assert.match(does(t, w, 'ride', ['the cow']), /Mu steps aside|no place for you/); assert.match(does(t, w, 'get down'), /You stand on the ground/); assert(!ride(w).on)
+  assert.doesNotMatch(raw(w, 'press', ['my paw'], { on: 'the horse' }), /lay your arms and your chest/); settle(t, w)
+  assert.match(does(t, w, 'climb on'), /on the back of Rask/); assert.match(does(t, w, 'get down'), /slide down/)
+  assert.match(does(t, w, 'climb on', ['the stone'], { idea: 'reach the back of Rask' }), /on the back of Rask/)
+})
+test('a horse that sleeps gets up first', t => { const w = life(t, ON, { then: 'sleep' }); files(w).horses[ID] = { ...known }; assert.match(does(t, w, 'climb on', ['Rask']), /^Rask gets up on its legs\. You jump/); assert.equal(at(w).does, 'stand') })
+test('the words of a ride are true on each ground: nothing of grass, which snow can cover', t => {
+  const w = up(t, { rides: 0, walked: undefined }), says = [w.goTo(FAR)]; settle(t, w); says.push(...w.state.news); assert.doesNotMatch(says.join(' '), /grass/)
+})
+test('in shallow water each animal stands on the bed, and its body is over the water', () => {
+  assert.equal(lowest('horse'), WATER - 0.45 * 1.35); assert(lowest('horse') < WADE - 0.3); assert(lowest('cow') < WADE); assert(lowest('pig') < WADE); assert.equal(lowest('mouse'), WATER - 0.07); assert(lowest('horse', 0.3) > lowest('horse'))
+  const wet = (() => { for (let r = 5; r < 160; r += 1.5) for (let a = 0; a < 6.28; a += 0.1) { const p: Pt = [LAND.at[0] + Math.sin(a) * r, LAND.at[1] + Math.cos(a) * r], y = ground(...p); if (y < WATER - 0.2 && y > WATER - 0.4) return p } throw new Error('no water') })()
+  for (const kind of ['horse', 'cow'] as const) { const p = beingAt({ kind, path: [wet, [wet[0] + 0.001, wet[1]]], start: 0, pace: 0.7, then: 'stand' }, 1e6, { built: [] } as never); assert(Math.abs(p.y - ground(p.x, p.z)) < 0.01, kind) }
 })

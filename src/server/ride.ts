@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { DAY, dayOf, HOUR } from '../shared/clock.ts'
 import { parse, stuff } from '../shared/craft.ts'
 import { canReach, cellPt, ground, nearestFree, rocksNear, woodsNow, type Grid, type Pt } from '../shared/land.ts'
-import { walkable } from '../shared/made.ts'
+import { homeAt, walkable } from '../shared/made.ts'
 import { FORD, HILL, horseLand, inWood, lengthOf, MOVES, SNOW, STEEP, TROT, WALK, WOOD, type RideMove, type RideShown } from '../shared/ride.ts'
 import { isLight, rainAt, wind, yearAt } from '../shared/seasons.ts'
 import { pathLength, pace, poseAt, SPEED, walkEnd, type State } from '../shared/state.ts'
@@ -28,7 +28,7 @@ const big = (t: string) => t[0]!.toUpperCase() + t.slice(1), r2 = (v: number) =>
 const far = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z)
 const binds = (k: string) => (stuff(k).bend ?? 0) >= 0.95 && !stuff(k).leafy, COVERS = ['cloth blanket', 'woven blanket', 'cloth']
 /** Words. What stands before the horse in them decides: "sit beside the horse" and "jump over the horse" are no way up. */
-const RIDES = /^(ride|mount|straddle|bestride)$/, UP = /^(climb|jump|hop|leap|sit|get|swing|clamber|scramble|step|stand|crawl|go)$/, FROM = /^(climb|jump|hop|leap|get|step|stand|use|clamber)$/, LEANS = /^(lean|lie|rest|press|lay)$/, STROKES = /^(stroke|pet|pat|caress|cuddle|comfort|groom|scratch|brush|touch|rub)$/
+const RIDES = /^(ride|mount|straddle|bestride)$/, UP = /^(climb|jump|hop|leap|sit|get|swing|clamber|scramble|step|stand|crawl|go)$/, FROM = /^(climb|jump|hop|leap|get|step|stand|use|clamber)$/, LEANS = /^(lean|lie|rest|lay)$/, STROKES = /^(stroke|pet|pat|caress|cuddle|comfort|groom|scratch|brush|touch|rub)$/
 const ASIDE = /\b(beside|by|near|next|behind|under|before|front|with|away|around|round|off|from|over|past|at|to|towards?|down|for|between|along|across|out)\b/i, HORSE = /\b(horse|mare|pony|stallion)\b/i, OTHER = /\b(raft|boat|cart|wagon|sled|sledge|sleigh|swing|log|waves?)\b/i
 const HEAD = /\b(halter|bridle|reins?|head|nose|muzzle|mouth|ears|steer\w*)\b/i, HITCHES = /\b(shafts?|cart|wagon|sled|pulls?|pulling)\b/i, OFF = /\b(down|off)\b/i
 /** What he does up there, and the horse stands or goes on under him. */
@@ -119,7 +119,7 @@ export class Rides implements Part {
     if (this.#b.tries?.().weak) return 'Your legs are weak, and they do not hold you on the back of a horse.'
     if (!isLight(now, s)) return `It is dark. ${name} stands still and does not take a step.`
     if (wind(now, s) > 0.8 || rainAt(now, s) > 0.6) return `${name} stands with its tail to the ${rainAt(now, s) > 0.6 ? 'rain' : 'wind'} and its head low, and does not go.`
-    if (h.b.food < 25) return `${name} pulls its head down to the grass and eats, and does not go.`
+    if (h.b.food < 25) return `${name} pulls its head down to the ground and looks for food, and does not go.`
     if (h.thin > 0.45) return `${name} is thin. Its legs shake, and it does not go.`
     if (h.b.warm < 35) return `${name} shivers with cold, and does not go.`
     if (h.grey > 0.7) return `${name} is old. Its back is low, and it stands still.`
@@ -132,8 +132,15 @@ export class Rides implements Part {
 
   /** The horse that he means with these words, before anything else in them. */
   #meant(words: readonly string[]): Steed | undefined {
-    const all = this.#pets?.steeds() ?? [], t = ` ${words.join(' ').toLowerCase().replace(/[^\p{L}]+/gu, ' ')} `, named = all.find(h => h.b.name && t.includes(` ${h.b.name.toLowerCase()} `))
-    return named ?? (HORSE.test(t) && !/\b(wooden|clay|toy|picture|drawing) (\w+ )?horse\b|\bhorse (made|of|shape)/.test(t) ? all.find(h => h.b.his !== undefined) ?? all[0] : undefined)
+    const all = this.#pets?.steeds() ?? [], t = ` ${words.join(' ').toLowerCase().replace(/[^\p{L}]+/gu, ' ')} `, named = all.find(h => h.b.name && t.includes(` ${h.b.name.toLowerCase()} `)), coat = all.filter(h => h.coat.split(' ').some(o => t.includes(` ${o} `))), others = / (other|wild|strange) /.test(t) ? all.filter(h => h.b.his === undefined) : [], these = coat.length ? coat : others.length ? others : all
+    return named ?? (HORSE.test(t) && !/\b(wooden|clay|toy|picture|drawing) (\w+ )?horse\b|\bhorse (made|of|shape)/.test(t) ? these.find(h => h.b.his !== undefined) ?? these[0] : undefined)
+  }
+  /** Why he cannot come to it with his paws: it is too far away, he is indoors, or he is on the water. */
+  #apart(h: Steed): string | undefined {
+    const s = this.#s, name = big(h.name)
+    if (s.afloat && !s.afloat.land) return `Water is between you and ${h.name}.`
+    if (far(h.at, s) > REACH) return `${name} is too far away.`
+    return homeAt(s.built, s.x, s.z) && !homeAt(s.built, h.at.x, h.at.z) ? `You are inside, and ${h.name} stands outside.` : undefined
   }
   #ties(id: string) { return Object.values(this.#b.grown?.by('cart', c => c.shows()?.tied) ?? {}).includes(id) }
   #act(event: string, long = 7000) { this.#b.start({ kind: 'try', act: 'lean', start: this.#now, until: this.#now + long, then: { event } }) }
@@ -142,7 +149,8 @@ export class Rides implements Part {
     const s = this.#s, b = h.b, name = big(h.name), pets = this.#pets!, now = this.#now
     if (this.#f.on?.id === b.id) return `You sit on the back of ${h.name}.`
     if (!isLight(now, s) && far(h.at, s) > 7) return 'You do not see the horse here.'
-    if (far(h.at, s) > REACH) return `${name} is too far away.`
+    const apart = this.#apart(h)
+    if (apart) return apart
     if (h.at.does === 'walk' || h.at.does === 'run') return `${name} walks on, and you do not get hold of it.`
     if (h.size < GROWN) return `${name} is young. Its back is thin, and it bends under your paws.`
     this.#b.face([h.at.x, h.at.z])
@@ -160,7 +168,7 @@ export class Rides implements Part {
       pets.sets(b, false); this.#act('Slid off the horse', 5500)
       return `You jump and lie across the back of ${h.name}, and then you slide down again on the same side. It stands still.`
     }
-    const first = k.sat === undefined
+    const first = k.sat === undefined, wakes = h.at.does === 'lie' || h.at.does === 'sleep' ? `${name} gets up on its legs. ` : ''
     k.failed = 0; k.sat ??= now
     this.#move = { how: 'up', id: b.id, at: now, from: [r2(s.x), r2(s.z), r2(s.heading)] }
     this.#f.on = { id: b.id, since: now }; this.#feet = false; this.#keep()
@@ -170,11 +178,12 @@ export class Rides implements Part {
       pets.likes(b, 1); this.#b.enjoy(`ride ${b.id}`, first ? 30 : 8); if (first) this.#b.proud(12)
       this.#act('Got on the horse')
     } finally { this.#busy = false }
-    const how = step ? `You climb on ${step}, and from there on the back of ${h.name}.` : `You jump, hold on to ${k.rope ? 'the rope' : 'its mane'} and pull yourself up on the back of ${h.name}.`
-    return first ? `${how} It turns its head and looks at you, and stands still. You sit high over the grass, and it is warm under you.` : `${how}${k.cloth ? ` The ${stuff(k.cloth).one} is soft under you.` : ''} You sit there, and it waits.`
+    const how = wakes + (step ? `You climb on ${step}, and from there on the back of ${h.name}.` : `You jump, hold on to ${k.rope ? 'the rope' : 'its mane'} and pull yourself up on the back of ${h.name}.`)
+    return first ? `${how} It turns its head and looks at you, and stands still. You sit high over the ground, and it is warm under you.` : `${how}${k.cloth ? ` The ${stuff(k.cloth).one} is soft under you.` : ''} You sit there, and it waits.`
   }
   #leans(h: Steed): string {
-    const k = this.#knows(h.b.id), first = k.leaned === undefined, now = this.#now
+    const apart = this.#apart(h), k = this.#knows(h.b.id), first = k.leaned === undefined, now = this.#now
+    if (apart) return apart
     if (h.b.his === undefined || h.b.trust < KNOWS) { this.#pets!.sets(h.b, true); this.#b.changed(); return `${big(h.name)} steps aside when you lean on it, and keeps its eyes on you.` }
     k.leaned ??= now; this.#keep()
     this.#b.face([h.at.x, h.at.z]); this.#pets!.sets(h.b, false); this.#pets!.likes(h.b, 2); this.#act('Leaned on the horse')
@@ -231,30 +240,40 @@ export class Rides implements Part {
     if (h && rope && /^(tie|put|make|wrap|loop|lay|fasten|bind|hang|knot|use|weave)$/.test(word) && HEAD.test(all) && !HITCHES.test(all)) return { does: 'rope', h, of: rope }
     if (h && cloth && /^(put|lay|spread|place|cover|hang|throw|use|tie|fasten)$/.test(word)) return { does: 'cloth', h, of: cloth }
     if (stuffs.length && !FROM.test(word)) return
-    const way = `${rest} ${t.on ?? ''} ${t.things.join(' ')}`, onIt = new RegExp(`\\b(on|onto|upon|mount|ride)( to)? (the |its |my |his )?(back of )?(the |my )?(\\w+ )?(horse|mare|pony|stallion|back\\b${h?.b.name || this.#names() ? `|${this.#names()}` : ''})`, 'i')
-    if (RIDES.test(word) && !OTHER.test(said)) { const one = h ?? (names.length ? undefined : this.#pets.steeds().find(o => o.b.his !== undefined && far(o.at, this.#s) < 5)); return one && { does: 'up', h: one } }
-    if (h && LEANS.test(word) && !stuffs.length && !ASIDE.test(way)) return { does: 'lean', h }
+    const way = `${rest} ${t.on ?? ''} ${t.things.join(' ')}`, onIt = new RegExp(`\\b(on|onto|upon|mount|ride|reach(?= (the |its )?back\\b))( to)? (the |its |my |his )?(back of )?(the |my )?(\\w+ )?(horse|mare|pony|stallion|back\\b${h?.b.name || this.#names() ? `|${this.#names()}` : ''})`, 'i')
+    const bare = /^climb( up)? on( it)?$/.test(t.action.toLowerCase().trim()) && !t.on && !t.things.length // these words stand in his tool for the horse
+    if ((RIDES.test(word) || bare) && !OTHER.test(said)) { const one = h ?? (names.length && !bare ? undefined : this.#pets.steeds().find(o => o.b.his !== undefined && far(o.at, this.#s) < 5)); return one && { does: 'up', h: one } }
+    if (h && (LEANS.test(word) || (word === 'press' && /\b(back|chest|weight|body|belly)\b/.test(all.toLowerCase()))) && !stuffs.length && !ASIDE.test(way)) return { does: 'lean', h }
     if (h && UP.test(word) && !ASIDE.test(way) && !(word === 'stand' || word === 'go' || word === 'get' ? !/\b(on|onto|up)\b/i.test(way) : false)) return { does: 'up', h }
     if (FROM.test(word) && onIt.test(idea) && !/\b(off|down|beside|over|look|see|watch)\b/.test(idea)) { const one = this.#meant([idea]) ?? (/\bits back\b/.test(idea) ? h : undefined); if (one && far(one.at, this.#s) < NEAR) return { does: 'up', h: one } }
     if (word === 'use' && h && /\b(ride|sit on|mount)\b/.test(idea) && !stuffs.length) return { does: 'up', h }
     return undefined
   }
+  /** Words that he has only for his horse, and he means something else with them. */
+  #noHorse(t: Try): string | undefined {
+    const act = t.action.toLowerCase().trim(), [word = ''] = act.split(/\s+/), s = this.#s
+    if (!this.words || this.on || (s.afloat && !s.afloat.land)) return
+    if (act === 'get down') return 'You stand on the ground.'
+    const it = RIDES.test(word) || /^(climb|get|sit|jump|hop)( up)? (on|onto)$/.test(act) ? [t.on, ...t.things].find(o => o && this.#pets!.kind(o)) : undefined
+    return it && this.#pets!.keepsOff(it)
+  }
   #names() { return (this.#pets?.steeds() ?? []).flatMap(h => (h.b.name ? [h.b.name.toLowerCase().replace(/[^\p{L} ]/gu, '.')] : [])).join('|') }
   attempt(t: Try): string | undefined {
     const m = this.#mine(t)
-    if (!m) return
+    if (!m) return this.#noHorse(t)
     const { h } = m, k = this.#f.horses[h.b.id], name = big(h.name), s = this.#s
     if (m.does === 'up') return this.#mounts(h)
-    if (m.does === 'lean') return far(h.at, s) > REACH ? `${name} is too far away.` : h.b.his !== undefined && this.on ? `You lay your chest on the neck of ${h.name}. It is warm.` : this.#leans(h)
-    if (m.does === 'down') { this.#gets('down'); this.#b.changed('Got down from the horse'); return `You let yourself slide down from ${h.name}, and stand beside it.` }
+    if (m.does === 'lean') return h.b.his !== undefined && this.#f.on?.id === h.b.id ? `You lay your chest on the neck of ${h.name}. It is warm.` : this.#leans(h)
+    if (m.does === 'down') { if (s.activity.kind === 'walk') this.ends(); else this.#gets('down'); this.#b.changed('Got down from the horse'); return `You let yourself slide down from ${h.name}, and stand beside it.` }
     if (m.does === 'stroke') { this.#pets!.likes(h.b, 2); this.#b.changed('Stroked the horse'); return `You lay your paw on the neck of ${h.name}. It is warm, and one ear turns back to you.` }
     if (m.does === 'go') {
-      const to = [t.on, t.where, ...t.things].filter((o): o is string => !!o && this.#meant([o])?.b !== h.b).map(o => o.replace(/^(to|towards?|along|into) /i, '').replace(/^the /i, '').toLowerCase()).find(o => this.#b.go?.(o, true) !== undefined)
+      const to = [t.on, t.where, ...t.things, t.action.replace(/^\S+\s*/, '')].filter((o): o is string => !!o && this.#meant([o])?.b !== h.b).map(o => o.replace(/^(to|towards?|along|into) /i, '').replace(/^the /i, '').toLowerCase()).find(o => this.#b.go?.(o, true) !== undefined)
       const no = to && this.#no(h)
       if (no) { this.#gets('down'); this.#b.changed(); return `${no} You get down.` }
       return to ? this.#b.go!(to) : `You sit on the back of ${h.name}, and it waits. Its ears turn to where you look.`
     }
-    if (far(h.at, s) > REACH) return `${name} is too far away.`
+    const apart = this.#apart(h)
+    if (apart) return apart
     if (h.b.his === undefined) { this.#pets!.sets(h.b, true); this.#b.changed(); return `${name} steps back from what you hold and looks at you.` }
     const of = m.of!
     if (m.does === 'bare') { const what = k![of as 'rope' | 'cloth']!; delete k![of as 'rope' | 'cloth']; this.#keep(); this.#b.tries?.().give(what, 1); this.#b.changed(`Took the ${stuff(what).one} off the horse`); return `You take the ${stuff(what).one} from ${h.name}. It shakes its head.` }
@@ -325,7 +344,7 @@ export class Rides implements Part {
     this.#keep()
     const place = name === 'another spot' ? 'on' : `${this.#feet || end === 'stops' || end === 'steep' ? 'towards' : 'to'} ${name}`
     const says = first ? `${it} takes some slow steps with you on its back. You move from side to side, and hold on to ${k.rope ? 'the rope' : 'its mane'}. Then it stands still.`
-      : `You ride ${place}. ${this.#feet ? 'For the last steps there is no room for the horse, and you go on foot.' : end === 'stops' ? `On the way ${h.name} stops, puts its head down and eats grass.` : end === 'steep' ? `The ground goes up like a wall there, and ${h.name} stops before it.` : wet ? `${it} goes through the water, and your feet stay dry.` : fast > stretch / 2 ? `${it} trots, and you go up and down with its steps.` : wood > stretch / 2 ? `${it} goes slowly between the trees.` : `${it} walks under you, and the grass goes by.`}`
+      : `You ride ${place}. ${this.#feet ? 'For the last steps there is no room for the horse, and you go on foot.' : end === 'stops' ? `On the way ${h.name} stops and puts its head down to the ground.` : end === 'steep' ? `The ground goes up like a wall there, and ${h.name} stops before it.` : wet ? `${it} goes through the water, and your feet stay dry.` : fast > stretch / 2 ? `${it} trots, and you go up and down with its steps.` : wood > stretch / 2 ? `${it} goes slowly between the trees.` : `${it} walks under you, and the ground goes by.`}`
     return { path, tempo: v / SPEED, stops: !goes && !this.#feet, more: goes || this.#feet, says }
   }
   /** May this walk end before its end, for a voice? Not in the water. */
@@ -344,7 +363,7 @@ export class Rides implements Part {
     if (!t.falls || !stood) return
     this.#gets('fall')
     s.body.hurt = Math.max(s.body.hurt, Math.min(0.1, s.body.hurt + 0.06)); s.washed -= 12 * HOUR; s.body.calm = clamp(s.body.calm - 6)
-    this.news(`${big(h.name)} takes a step to the side, and you slide off and fall into the grass. Your side hurts a little, and there is earth in your fur. ${big(h.name)} stands there and looks down at you.`)
+    this.news(`${big(h.name)} takes a step to the side, and you slide off and fall to the ground. Your side hurts a little, and there is ${yearAt(this.#now, s).snow > 0.3 ? 'snow' : 'earth'} in your fur. ${big(h.name)} stands there and looks down at you.`)
     this.#b.changed('Fell off the horse')
   }
   /** So much sooner was he there than on foot. Asked once: he does not think more often because he rides. */
@@ -388,7 +407,7 @@ export class Rides implements Part {
     if (a.kind !== 'idle') { this.#off(h); return } // his body does something that nobody does up there
     this.#settle(true)
     if (!f.on) return
-    if (now - Math.max(a.start ?? now, on.since) > SITS) { this.news(`${big(h.name)} puts its head down to eat, and you slide down from its back.`); this.#gets('down'); this.#b.changed(); return }
+    if (now - Math.max(a.start ?? now, on.since) > SITS) { this.news(`${big(h.name)} puts its head down to the ground, and you slide down from its back.`); this.#gets('down'); this.#b.changed(); return }
     const off = Math.hypot(h.b.path.at(-1)![0] - s.x, h.b.path.at(-1)![1] - s.z) > 0.03 || Math.abs(Math.atan2(Math.sin(h.at.heading - s.heading), Math.cos(h.at.heading - s.heading))) > 0.03
     if (h.b.job !== 'ridden' || off || h.b.until - now < HOUR / 2) this.#stands(h)
   }

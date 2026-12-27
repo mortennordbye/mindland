@@ -35,7 +35,7 @@ export type Being = Pick<BeingShown, 'id' | 'kind' | 'look' | 'path' | 'start' |
   at: number; food: number; warm: number; fear: number; poor: number // poor: hours in which it had too little of what it depends on. seen: when they were together the last time. on: the last day that counts in days
   seen: number; on?: number; egg?: number; milk?: number; ate?: number // ate: when it had food from him the last time
 }
-export type Steed = { b: Being; at: BeingPose; size: number; thin: number; grey: number; name: string }
+export type Steed = { b: Being; coat: string; at: BeingPose; size: number; thin: number; grey: number; name: string }
 type New = (typeof NEWCOMERS)[number]
 export type PetsFile = { v: 1; since: number; next: Partial<Record<New, number>>; all: Being[]; made: number; dice: number; young?: number; at?: number } // at: until when they have lived. A longer time without them (the switch was off, he was dead) is no time for them
 
@@ -701,11 +701,20 @@ export class Pets implements Part {
   // ---- a horse that carries him, see ride.ts
 
   /** The horses that he has met, the nearest first. */
-  steeds(): Steed[] { return this.here.filter(b => b.kind === 'horse' && b.met).map(b => ({ b, at: this.#at(b), size: this.#size(b, this.#now), thin: this.#thin(b), grey: greyOf(b, this.#s, this.#now), name: this.called(b) })).sort((a, c) => far(a.at, this.#s) - far(c.at, this.#s)) }
+  steeds(): Steed[] { return this.here.filter(b => b.kind === 'horse' && b.met).map(b => ({ b, coat: tint(b), at: this.#at(b), size: this.#size(b, this.#now), thin: this.#thin(b), grey: greyOf(b, this.#s, this.#now), name: this.called(b) })).sort((a, c) => far(a.at, this.#s) - far(c.at, this.#s)) }
   /** It goes this way with him on its back. After "until" it does again what it wants, also when nobody knows any more that it carried him. */
   carries(b: Being, way: Pick<Being, 'path' | 'start' | 'pace' | 'until' | 'turn'>): void { delete b.up; delete b.turn; delete b.goal; Object.assign(b, way, { then: 'stand', job: 'ridden' }); this.#changed() }
   /** He is down. It stays there for a moment, or it steps aside. */
   sets(b: Being, aside: boolean): void { if (aside) this.#backs(b); if (!aside || b.job === 'ridden') this.#stand(b, 'look', HOUR / 5, b.his ? 'by him' : 'visit') }
+  /** He wants to get up on one that carries nobody. */
+  keepsOff(target: string): string | undefined {
+    const [b] = this.#meant(target), s = this.#s
+    if (!b || b.kind === 'horse' || !this.#sees(this.#at(b), SIGHT[b.kind])) return this.missing(target)
+    const name = big(this.called(b)), was = b.path
+    if (far(this.#at(b), s) > REACH) return `${name} is too far away.`
+    this.#backs(b); this.#l.body.changed()
+    return b.path !== was ? `${name} steps aside when you come to its back.` : `There is no place for you on the back of ${this.called(b)}.`
+  }
   likes(b: Being, much: number): void { this.#trusts(b, much); b.seen = this.#now; this.#keep() }
 
   /** A rope or a vine round it: none stays with an animal. */

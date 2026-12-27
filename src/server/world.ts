@@ -594,6 +594,7 @@ export class World extends EventEmitter {
   /** The computer was asleep or off. For him it was a sleep in his bed. */
   #sleptThrough(from: number, now: number) {
     this.#home()
+    this.grown.by('ride', r => r.ends()) // nobody sleeps on the back of a horse
     const was = this.state.activity.kind, left = leftOf(this.state.activity), had = new Set(this.state.events), bed = this.#nest()
     this.state = sleptThrough(this.state, from, now)
     this.state.away += now - from

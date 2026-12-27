@@ -340,7 +340,7 @@ export class Scene {
     this.raccoon.moonlit(this.#asHim ? 0 : this.#moonlit, s.fires, now)
     this.raccoon.root.visible = !this.#grave.update(s, now)
     this.#follow(camera)
-    this.raccoon.mirrored(all || this.#garden.reflects(this.raccoon.root.position.x, this.raccoon.root.position.z, camera))
+    this.raccoon.mirrored(!rider && (all || this.#garden.reflects(this.raccoon.root.position.x, this.raccoon.root.position.z, camera))) // the animals are not in the mirror of the water, so he is not there alone on nothing
     this.#garden.sources.update(s, now, camera)
     if ((this.#garden.deposits.root.visible = !!s.dug)) this.#garden.deposits.update(s.dug!, now, s, camera, this.#garden.land, all) // the message says how much is gone of them only when they are in his world
     this.#garden.old.slices = !!this.next?.cart
