@@ -11,6 +11,7 @@ import { free, isFence, slots, type Ring } from '../src/server/farm-fence.ts'
 import { FARM_KINDS, type FarmStuff } from '../src/server/farm-stuff.ts'
 import type { Being, Pets } from '../src/server/pets.ts'
 import { isFact } from '../src/server/said.ts'
+import { Sense } from '../src/server/wander.ts'
 import { World } from '../src/server/world.ts'
 import { DAY, HOUR, hourOf } from '../src/shared/clock.ts'
 import { stuff } from '../src/shared/craft.ts'
@@ -258,10 +259,11 @@ test('a pen: it opens and closes, the cow goes in, stays there, and needs food a
   b.food = 40; a.s.heaps = [{ id: 'hp', x, z: z - 2, has: { grass: { n: 5, old: 0, wet: 0 } } }]; await a.pass(2); assert(b.food > 44, 'it eats what lies in the pen')
   assert.match(await a.act('lean', ['fence'], { idea: 'open the gate' }), /There is an opening/); assert.match(await a.act('use', ['the cow'], { idea: 'let the cow out of the pen' }), /goes out through the opening/)
 })
-test('his own sense, that knows only the kind, can eat it too', async t => {
-  const a = life(t); a.s.body.food = 30; heap(a.w, { [a.key('onion')]: 2 }); assert.match(a.w.eat(a.key('onion')), /^You ate 2 onions/)
-  a.s.activity = { kind: 'idle' }; a.s.carry = { [a.key('potato')]: { n: 2, old: 0, wet: 0 } } as never; assert.match(a.w.making.tries.layDown(a.key('potato'), 'ground'), /^2 potatoes lie on the ground/); a.s.heaps = []
-  a.s.activity = { kind: 'idle' }; heap(a.w, { [a.key('cooked potato')]: 2, [a.key('grain')]: 2 }); a.s.body.food = 30; assert(!/grain/.test(a.w.eat()), 'raw grain is not his first choice')
+test('his own sense, that acts without a thought, can eat the new kinds and lay them down', async t => {
+  const a = life(t), sense = new Sense(a.w, () => 0.4), eats = (): string | undefined => { for (let i = 0; i < 40; i++) { sense.step(); if (a.s.activity.kind === 'eat') return a.s.activity.what; a.s.activity = { kind: 'idle' } } return undefined }
+  a.s.carry = { [a.key('onion')]: { n: 3, old: 0, wet: 0 } } as never; a.s.body.food = 30; assert.equal(eats(), a.key('onion'))
+  a.s.activity = { kind: 'idle' }; a.fit(); a.s.carry = { [a.key('onion')]: { n: 3, old: 0, wet: 0 } } as never; assert.match(a.w.making.tries.layDown(stuff(a.key('onion')).many, 'ground'), /^3 onions lie on the ground/)
+  a.s.heaps = []; heap(a.w, { [a.key('cooked potato')]: 2, [a.key('grain')]: 2 }); a.s.body.food = 30; assert(!/grain/.test(a.w.eat()), 'raw grain is not his first choice')
 })
 test('he waters all the beds within his reach, and not only the nearest', async t => {
   const a = life(t), b = thing(a.w, 'garden bed', { x: a.bed.x, z: a.bed.z - 2.2, turn: 0 }); a.w.changed(); a.s.rows = Array.from({ length: 6 }, () => ({ planted: a.clock.now(), grown: 0.3, wet: 0, old: 0, what: 'beans' as const })); Object.assign(a.s, { z: a.bed.z - 1.1 }); a.w.changed(); assert(b.what)
