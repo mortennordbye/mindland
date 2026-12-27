@@ -41,6 +41,9 @@ function lines(v: unknown, has: string[]): Stroke[] {
   })
 }
 
+/** He lays something on his fire or down at his home, and neither is here: see layDown(). */
+const NOT_THERE = /^(There is no fire here|The fire burns some steps away|Your (shelter|house|posts?) (is|are) .* You still hold )/
+
 /** What he says about a plan. All of it is read before anything changes. */
 function planIn(input: Record<string, unknown>) {
   const steps = input.steps === undefined ? undefined : stepsIn(input.steps), numbers = (k: string) => (input[k] === undefined ? [] : [input[k]].flat().map(Number)), done = numbers('done'), gave_up = numbers('gave_up'), why = typeof input.why === 'string' ? input.why.trim() : ''
@@ -78,16 +81,16 @@ export class Acts {
     } finally { w.off('change', note) }
   }
 
-  /** With "pace": what he wants to take, eat, drink or see closely lies some steps away. Then he goes there and does it, as anybody does, and needs no thought for the steps. With "sense" also to his bed, when he wants to sleep. What comes between ends it after the walk. free: from here on he can be stopped. */
+  /** With "pace": what he wants to take, eat, drink or see closely lies some steps away, and with "sense" also the place of his that he lays something on, and his bed when he wants to sleep. Then he goes there and does it, as anybody does, and needs no thought for the steps. What comes between ends it after the walk. free: from here on he can be stopped. */
   async near(name: string, input: Record<string, unknown>, free: () => void): Promise<[string, boolean, boolean]> {
-    const { world } = this.#o, s = world.state, first = this.do(name, input), doing = () => world.state.activity.kind, word = input.what ?? input.thing ?? input.target, looks = name === 'look_at', bed = name === 'sleep' && doing() === 'walk' // to his bed
-    if (!bed && (!first[1] || (first[2] && !looks) || !goesFor(name) || !(name === 'drink' || name === 'wash' || typeof word === 'string') || !/ within reach\b| too far away |here that you can eat\./.test(first[0]) && !(name === 'go_on' && /^There is no ".*" beside you\./.test(first[0])))) return first
+    const { world } = this.#o, s = world.state, first = this.do(name, input), doing = () => world.state.activity.kind, word = name === 'put_down' ? input.on : input.what ?? input.thing ?? input.target, looks = name === 'look_at', bed = name === 'sleep' && doing() === 'walk' // to his bed
+    if (!bed && (!first[1] || (first[2] && !looks) || !goesFor(name) || !(name === 'drink' || name === 'wash' || typeof word === 'string') || !/ within reach\b| too far away |here that you can eat\./.test(first[0]) && !(name === 'go_on' && /^There is no ".*" beside you\./.test(first[0])) && !(name === 'put_down' && NOT_THERE.test(first[0])))) return first
     const had = new Set(s.events), { woke } = s, went = bed ? first[0] : world.goNear(name, String(word ?? ''))
     if (went === undefined || doing() !== 'walk') return first
     free()
     while (doing() === 'walk' && !world.state.died) await world.clock.wait(250)
     const came = world.state.events.filter(e => !had.has(e)).map(e => e.text)
-    if (world.state.died || doing() !== 'idle' || world.state.woke !== woke || notHis(came).length || came.some(t => /^(Went behind|Fell asleep|Woke)/.test(t))) return [went, true, false]
+    if (world.state.died || doing() !== 'idle' || world.state.woke !== woke || notHis(came).length || came.some(t => /^(Went behind|Fell asleep|Woke)/.test(t))) return [name === 'put_down' && !world.state.died ? `${went} ${world.making.tries.still(typeof input.what === 'string' ? input.what : '')}` : went, true, false]
     const then = this.do(name, input)
     return [`${went} ${then[0]}`, then[1], then[2]]
   }

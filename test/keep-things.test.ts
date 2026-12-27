@@ -193,3 +193,16 @@ test('rain on him ends his rest in the open, and under his roof he waits for its
 test('in rain he goes to his bed for a rest, and stays there until it ends', t => {
   const { w, bed, off } = behind(t, RAIN); w.rest(150); assert(off() < 0.1); goes(t, w, 1.4); assert.equal(w.state.activity.kind, 'rest'); assert.equal(bed.held, undefined)
 })
+
+test('roots lie on a row of sticks that is well bound, and where they fall through he sees why', t => {
+  const w = world(t), lay = (parts: Have, how: 'tie' | 'weave' | 'press', fit: number, has: Have, what = '') => { const n = Object.values(parts).reduce((a, m) => a + m, 0); w.state.built = [{ id: 'b9', what: 'own', name: 'mesh', x: w.state.x + 0.5, z: w.state.z, turn: 0, craft: 0.5, at: w.now(), left: 0, wear: 0, how, work: 1, mix: { body: { of: Object.keys(parts)[0]!, n, has: n, need: n, fit, parts } } }]; holds(w, has); return w.making.tries.layDown(what, 'mesh') }
+  const row = { stick: 5, vine: 2, grass: 1 }
+  assert.equal(lay(row, 'tie', 1, { roots: 3 }), '3 roots lie on the mesh now.'); assert.deepEqual(w.state.heaps.map(h => [h.in, h.has.roots?.n]), [['b9', 3]]); assert.match(w.making.tries.gather('roots'), /^You have 3 roots now/)
+  assert.equal(lay(row, 'tie', 1, { fish: 1 }), '1 fish lies on the mesh now.')
+  assert.equal(lay(row, 'tie', 1, { nuts: 2 }), 'The nuts fall through between the sticks, vines and bunch of long grass of the mesh. 2 handfuls of nuts lie on the ground beside you now.')
+  assert.match(lay(row, 'tie', 1, { nuts: 2, roots: 3 }), /2 handfuls of nuts lie on the ground beside you now\. 3 roots lie on the mesh now\.$/)
+  assert.equal(lay({ vine: 2, stick: 1 }, 'weave', 0.5, { roots: 3 }), 'The roots fall through between the vines and stick of the mesh. 3 roots lie on the ground beside you now.')
+  assert.equal(lay({ vine: 2, stick: 1 }, 'weave', 0.5, { roots: 1 }), 'The root falls through between the vines and stick of the mesh. 1 root lies on the ground beside you now.')
+  assert.match(lay({ clay: 2, stick: 1 }, 'press', 0.5, { roots: 1 }), /^It does not stay on the mesh\. /)
+  setGrow(growsIn(GROW)); assert.match(lay(row, 'tie', 1, { roots: 3 }), /^It does not stay on the mesh\. /); assert.match(lay({ vine: 2, stick: 1 }, 'weave', 0.5, { roots: 3 }), /^It does not stay on the mesh\. /)
+})

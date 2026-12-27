@@ -12,7 +12,7 @@ import { called as calledSo } from '../shared/names.ts'
 import { BUILT, howFar, sideOf, whyNone } from './sights.ts'
 import { nearFire } from '../shared/body.ts'
 import { isLight, rainAt, sunAt, wetness, type Since, yearAt } from '../shared/seasons.ts'
-import { begun, called, coverSays, farOf, goodsOf, halfDone, LOOKS, stoodHere, stoodThere, wants } from './begun.ts'
+import { begun, between, called, coverSays, farOf, goodsOf, halfDone, LOOKS, stoodHere, stoodThere, wants } from './begun.ts'
 import { didFail, FAILED, failedAt, LOW, needs, type Activity, type Asked, type State, type Then, type Way } from '../shared/state.ts'
 import { JOY } from '../shared/drive.ts'
 import { covering, feedsIt, laidOn, meansOfFire } from '../shared/fire.ts'
@@ -28,7 +28,7 @@ import { isRawPlace, knownRaws, rawsNear, type RawPlace } from '../shared/raws.t
 import { oldness } from '../shared/age.ts'
 import { NO_STRENGTH, tooWeak } from './death.ts'
 import { back, isMat, lie, matCalled, named, onBed, opened, rolls, weighs } from '../shared/apart.ts'
-import { does, isOwn, joins, wished } from '../shared/own.ts'
+import { does, isOwn, joins, theOwn, wished } from '../shared/own.ts'
 import { another, aside, elsewise } from '../shared/which.ts'
 import { actIn, Owns } from './own.ts'
 import { Felling } from './felling.ts'
@@ -37,7 +37,7 @@ import type { Body } from './making.ts'
 import { NO_PLAY, Playing } from './playing.ts'
 import { Clothes, noted } from './clothes.ts'
 import { OVER } from '../shared/clothes.ts'
-import { hangsOn, inOn, inside, isUnder, roomIn } from '../shared/store.ts'
+import { fallsThrough, hangsOn, inOn, inside, isUnder, roomIn } from '../shared/store.ts'
 import { AIR, BARK, BRANCHES, CLAY, COAL, COOKS, EDGES, sure as surely } from '../shared/gets.ts'
 import { Stores } from './stores.ts'
 import { COOKS_IT, Fires, LATER, MOST_WOOD, wishesFire } from './fires.ts'
@@ -93,6 +93,8 @@ const THIN = ' It is thin, and you feel the ground through it.' // a bed that is
 const NIGHTLONG = /\b((to|will|shall|must|should|can|it|that|they) lasts?|(all|whole|the|through the|for the) night|(till|until|by) (the )?(morning|dawn)|for long(er)?|long time)\b/i // so long shall the fire burn: it gets all the wood that he names, as far as it has room
 const FIRE_ = String.raw`((the|my|our|a|hot|red|glowing|burning|warm|small|low) )*(fire|campfire|flames?|coals|embers)`
 const ON_FIRE = new RegExp(`^((right|straight|down) )?((on|onto|in|into|over|above) )?${FIRE_}$`), BY_FIRE = new RegExp(`^((right|down|close|near) )?(at|to|by|beside|near|next to|close to|around|in front of) ${FIRE_}\\b`)
+/** His words for the fire as a place to lay something on, over or beside. */
+export const LAID_ON_FIRE = new RegExp(`${ON_FIRE.source}|${BY_FIRE.source}`)
 /** A flame takes these in a moment, and he worked long for them. */
 const isDear = (k: string) => !!OVER[k] || k === 'pillow' || k === 'cloth' || k === 'basket'
 const isFinished = (k: string) => isDear(k) || k === 'rope' || !!stuff(k).spun // he made it, and it goes only when he means that
@@ -107,7 +109,7 @@ const TAKES_ALONG = /\b(eat\w*|hunt\w*|go|going|with me|walk\w*|way|trip|explor\
 const DRIES_IT = /\b(dry|dries|dried|drying|smok\w*)\b/
 /** What he means with each word: go on with a work or mend it, and lay something down where he lives. */
 const MENDS = /^(repair|mend|patch|fix|finish|complete|continue|add)$/, STORES = /^(store|keep|bring|carry|take|save|leave|drop)$/
-const AT_HOME = /^((at|in|into|inside|under|below|to) )?((the|my|your) )*((roof (of|at) )((the|my|your) )*)?(home|house|hut|cabin|shelter)$|^(under|below) (the |my )?roof$/
+export const AT_HOME = /^((at|in|into|inside|under|below|to) )?((the|my|your) )*((roof (of|at) )((the|my|your) )*)?(home|house|hut|cabin|shelter)$|^(under|below) (the |my )?roof$/
 /** Of what hangs there he takes only when he says that he means it. */
 export const HUNG = /\b(hang\w*|hung|dried|roof|beams?|rack|line|down)\b/i
 const PUTS_ON: ReadonlySet<Action> = new Set(['tie', 'stack', 'lean', 'weave', 'spread', 'press', 'hang'])
@@ -453,6 +455,12 @@ export class Trying {
     return own ? `${said} You once laid ${some(own.has[what]!.n, what)} down ${howFar(this.#near(own))}, ${sideOf(s, own.x, own.z)}.` : said
   }
 
+  /** What he wanted to lay down is still with him. */
+  still(thing = ''): string {
+    const s = this.#s, kinds = thing.split(/\s*,\s*|\s+and\s+/).map(p => parse(p)?.what), all = Object.entries(s.carry), of = all.filter(([k]) => kinds.includes(k)), item = of.length ? undefined : [...s.items, ...s.built].find(o => o.id === s.holding)
+    return item ? `You still hold ${theOwn(item.name)}.` : all.length ? `You still hold ${list((of.length ? of : all).map(([k, b]) => some(b.n, k)))}.` : ''
+  }
+
   layDown(thing = '', on = '', many?: number): string {
     thing = this.clothes.exact(thing, true)
     const s = this.#s, word = thing ? parse(thing) : undefined, parts = thing.split(/\s*,\s*|\s+and\s+/).filter(Boolean), kinds = parts.map(p => parse(p)?.what)
@@ -493,7 +501,10 @@ export class Trying {
     const low = overBed || near?.what === 'bed of leaves' || (near?.what === 'figure' && /ring|circle|fire|hearth/.test(near.name)) // nothing slides down from these
     if (!flat && !low) {
       holder = near
-      if (holder && !roomIn(holder)) { slid = halfDone(holder, Object.fromEntries(all.map(([k, b]) => [k, Math.min(n, b.n)]))) || `It ${['frame', 'cover', 'roof'].includes(holder.what) ? 'slides down from' : 'does not stay on'} the ${called(holder)}. `; holder = undefined }
+      const small = holder && roomIn(holder) ? all.filter(([k]) => fallsThrough(holder!, k)) : []
+      if (small.length && small.length < all.length) return once(all.map(([k, b]) => this.layDown(k, on, Math.min(n, b.n))))
+      const goods = () => Object.fromEntries(all.map(([k, b]) => [k, Math.min(n, b.n)]))
+      if (holder && (!roomIn(holder) || small.length)) { slid = halfDone(holder, goods()) || between(holder, goods()) || `It ${['frame', 'cover', 'roof'].includes(holder.what) ? 'slides down from' : 'does not stay on'} the ${called(holder)}. `; holder = undefined }
     }
     const base = flat || low || near || BY.test(on) ? undefined : this.#base(on, all.map(([k]) => k))
     if (base?.paws) return `The ${base.of} ${isAre(base.of)} in your paws, and ${isAre(base.of) === 'are' ? 'they do' : 'it does'} not lie on the ground.`
