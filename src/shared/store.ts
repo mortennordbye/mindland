@@ -3,34 +3,39 @@
  * They decide how fast the food in it gets old (state.ts) and which animal can come to it (beasts.ts). No other file has a list of such places. Pure functions, for the world and the windows.
  */
 import { stuff } from './craft.ts'
+import { grows } from './grow.ts'
 import { builtBy, design, exposure, homesOf, roofed, vesselOf, within, type Batch, type Built, type DesignName, type Goods, type Heap, type Home } from './made.ts'
 import { does, isOwn, partsIn } from './own.ts'
 
 /** rain: how much of the rain comes to it, so dry is the rest of it. under: it hangs under the roof of a home. */
 export type Place = { dry: number; cool: number; high: number; closed: number; rain: number; under?: true }
-/** What a thing does for what is in it, wherever it stands. on: a thing lies on it and not in it. hangs: things hang on it, in the air, and food dries there by itself. under: a part of a home, and they hang under its roof. How much goes there is in hung.ts, because its cover decides. */
-type Keeper = { kg?: number; cool?: number; high?: number; closed?: number; on?: true; hangs?: true; under?: true }
+/** What a thing does for what is in it, wherever it stands. on: a thing lies on it and not in it. hangs: things hang on it, in the air, and food dries there by itself. under: a part of a home, and they hang under its roof. How much goes there is in hung.ts, because its cover decides. open: sticks with places between them, so small loose things fall through. */
+type Keeper = { kg?: number; cool?: number; high?: number; closed?: number; on?: true; hangs?: true; under?: true; open?: true }
 const KEEPERS: Partial<Record<DesignName, Keeper>> = {
   'cold pit': { cool: 1, closed: 1 }, storehouse: { high: 1, closed: 1 }, shelf: { high: 0.6, on: true }, box: { closed: 1 }, 'fish trap': { closed: 1 }, 'drying rack': { high: 1, on: true, hangs: true }, line: { high: 1, on: true, hangs: true },
   frame: { high: 0.6, hangs: true, under: true }, beams: { high: 0.6, hangs: true, under: true },
 }
 /** What stands on the ground with things in it: an open basket, and a pot with a narrow mouth. */
 export const VESSELS: Record<string, { kg: number; closed: number }> = { basket: { kg: 9, closed: 0.2 }, pot: { kg: 4, closed: 0.6 }, 'dry pot': { kg: 4, closed: 0.6 } }
-const HOLLOW = 8, FOR_ONE = 5, MOST = 25 // kilos: in an own thing with room in it, on each flat piece of one, and at the most
+const HOLLOW = 8, FOR_ONE = 5, FOR_STICK = 0.5, MOST = 25 // kilos: in an own thing with room in it, on each flat piece of one, on each stick of a row, and at the most
+const ROW = 4, TIED = 2, HOLDS = 0.4 // so many sticks side by side, bound at both ends, that do not slip: what is larger than a handful lies across them
 const known = new WeakMap<Built['mix'], Keeper | null>()
-/** An own thing keeps what its parts say: a hollow one has room, and a flat one carries something on its upper side. */
+/** An own thing keeps what its parts say: a hollow one has room, and a flat one carries something on its upper side. So does a low row of sticks that is well bound. */
 function ownKeeper(b: Built): Keeper | undefined {
   let k = known.get(b.mix)
   if (k === undefined) {
     const h = partsIn(b), d = does(b), n = (f: (k: string) => unknown) => Object.entries(h).reduce((n, [k, m]) => n + (f(k) ? m : 0), 0), flat = n(k => (stuff(k).flat ?? 0) >= 0.7 && !stuff(k).food), legs = n(k => (stuff(k).long ?? 0) >= 0.5 && (stuff(k).stiff ?? 0) > 0.5 && !stuff(k).flat)
-    k = d.room ? { kg: HOLLOW, closed: 0.3, high: d.high ? 1 : 0 } : flat >= 2 && b.how !== 'weave' && b.how !== 'press' ? { kg: Math.min(MOST, FOR_ONE * flat), on: true, high: legs >= 3 ? 0.6 : 0 } : null
+    k = d.room ? { kg: HOLLOW, closed: 0.3, high: d.high ? 1 : 0 } : flat >= 2 && b.how !== 'weave' && b.how !== 'press' ? { kg: Math.min(MOST, FOR_ONE * flat), on: true, high: legs >= 3 ? 0.6 : 0 }
+      : (b.how === 'tie' || b.how === 'weave') && !d.high && legs >= ROW && n(k => (stuff(k).bend ?? 0) >= 0.6) >= TIED && (b.mix.body?.fit ?? 0) >= HOLDS ? { kg: Math.min(MOST, FOR_STICK * legs), on: true, open: true } : null
     known.set(b.mix, k)
   }
   return k ?? undefined
 }
 const keeper = (b: Built): Keeper | undefined => (isOwn(b) ? ownKeeper(b) : KEEPERS[b.what])
 /** The kilos that he can lay into it or on it. 0: he can lay nothing there. The trap keeps only what swam into it. */
-export const roomIn = (b: Built) => (b.left > 0 ? 0 : keeper(b)?.kg ?? design(b.what).keeps ?? 0)
+export const roomIn = (b: Built) => (b.left > 0 || (keeper(b)?.open && !grows('sense')) ? 0 : keeper(b)?.kg ?? design(b.what).keeps ?? 0)
+/** A handful of small things, or a grub, does not stay on a row of sticks. */
+export const fallsThrough = (b: Built, what: string) => !!keeper(b)?.open && (/^handful /.test(stuff(what).one) || stuff(what).kg < 0.02)
 export const hangsOn = (b: Built) => !!keeper(b)?.hangs
 /** Does it carry what hangs under a roof? */
 export const isUnder = (b: Built) => !!keeper(b)?.under
