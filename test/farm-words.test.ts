@@ -41,6 +41,8 @@ test('to sow, in many words', t => {
     [['plant', ['potatoes'], { idea: 'potatoes in the garden' }], 'Planted potatoes'], [['plant', ['2 potatoes'], { on: 'garden bed' }], 'Planted potatoes'], [['plant', ['handful of beans'], { on: 'the garden bed', idea: 'beans to grow' }], 'Planted beans'], [['plant', ['onions'], { on: 'the soil' }], 'Planted onions'],
     [['plant', ['cabbage seeds']], 'Planted cabbage'], [['plant', ['seeds of cabbage']], 'Planted cabbage'], [['press', ['carrot seeds'], { on: 'garden bed' }], 'Planted carrots'], [['spread', ['grain'], { on: 'the loose earth', idea: 'sow the grain' }], 'Planted grain'], [['use', ['carrot seeds'], { idea: 'sow them in a row' }], 'Planted carrots'],
     [['dig', ['potato'], { on: 'garden bed', idea: 'put it into the earth' }], 'Planted potatoes'], [['use', ['1 handful of grain'], { on: 'garden bed', idea: 'plant grain' }], 'Planted grain'], [['sow', ['onion seeds'], { where: 'left row' }], 'Planted onions'], [['plant', ['beans']], 'Planted beans'],
+    [['throw', ['grain'], { on: 'garden bed', idea: 'sow it' }], 'Planted grain'], [['spread', ['seeds of carrots'], { on: 'the open row' }], 'Planted carrots'], [['press', ['beans'], { on: 'the dark earth', idea: 'let them grow' }], 'Planted beans'], [['use', ['dry ears of grain'], { on: 'garden bed', idea: 'sow' }], 'Planted grain'],
+    [['use', ['digging stick'], { on: 'garden bed', idea: 'loosen the earth' }], 'Dug a row'],
     [['dig', [], { on: 'garden bed', idea: 'dig a row for seeds' }], 'Dug a row'], [['dig', ['digging stick'], { on: 'garden bed', idea: 'a row in the soil' }], 'Dug a row'],
   ])
 })

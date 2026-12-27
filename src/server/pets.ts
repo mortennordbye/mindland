@@ -532,6 +532,7 @@ export class Pets implements Part {
   #leaves(b: Being, now: number) {
     const at = this.#at(b), away = this.#spot(b.kind, at, 18, 28, false, Math.atan2(at.x - this.#me.x, at.z - this.#me.z))
     if (away && this.#go(b, away, 'stand', 1000, 'goes')) return
+    if (this.#l.body.grown?.by('farm', f => f.penned(at))) return this.#stand(b, 'look', RETRY, 'waits') // behind a closed fence it cannot go
     this.#gone(b, now)
   }
   #gone(b: Being, now: number) {

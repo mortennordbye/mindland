@@ -4,7 +4,7 @@ import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, test, type TestContext } from 'node:test'
-import { fire, heap, LAND, SEED, spot, thing } from './home.ts'
+import { fire, heap, house, LAND, SEED, spot, thing } from './home.ts'
 import { Virtual } from '../tools/virtual.ts'
 import type { Farm } from '../src/server/farm.ts'
 import { free, isFence, slots, type Ring } from '../src/server/farm-fence.ts'
@@ -73,7 +73,7 @@ test('each of the six is sown with its own seed, and what he sows is what grows'
     const says = await a.act('plant', [stuff(is === 'beans' ? is : a.key(is)).many], { on: 'garden bed' })
     assert.match(says, /earth is over (it|them) now/, crop); assert.equal(a.last(), `Planted ${crop} in the garden`)
     assert.equal(a.f.crop(a.s.rows[0]!.what), crop); assert.match(a.f.garden(), new RegExp(`a dark row with ${crop} in it`))
-    a.grown(1); await a.pass(0.5); assert.match(a.f.garden(), new RegExp(`ripe ${crop}`))
+    a.grown(1); await a.pass(0.5); assert.match(a.f.garden(), new RegExp(`ripe (gold )?${crop}`))
     assert.match(await a.take(crop), /^You took \d/); assert(a.n(fruit) >= 3, crop); assert.equal(a.s.rows[0], null); assert(a.s.events.slice(-3).some(e => e.text.startsWith('Harvested ')))
   }
 })
@@ -159,7 +159,7 @@ test('a figure keeps the birds away for some days, and then they are used to it'
 test('grain dries on the stem, and what stays too long falls out. Frost takes the rest', async t => {
   const a = life(t); heap(a.w, { [a.key('grain')]: 1, beans: 1 }); await a.act('plant', ['grain']); await a.act('plant', ['beans']); a.grown(1)
   for (let i = 0; i < 6 && !(row(a, 0).dry >= 40); i++) await a.pass(24)
-  assert.match(a.f.garden(), /dry grain, pale gold.*dry beans in brown pods/); assert(a.f.shows().beds[0]!.rows[0]!.stem)
+  assert.match(a.f.garden(), /dry pale grain.*dry beans in brown pods/); assert(a.f.shows().beds[0]!.rows[0]!.stem)
   await a.take('grain'); assert(a.n('dry grain ears') >= 5); await a.pass(24 * 9); assert.equal(a.s.rows[1], null, 'the pods are empty')
   const w = life(t, { day: 39 }); heap(w.w, { [w.key('cabbage seeds')]: 1 }); await w.act('plant', ['cabbage seeds']); w.grown(0.9); await w.pass(24 * 5); assert(!w.s.rows[0] || row(w, 0).eaten > 0.4)
 })
@@ -274,6 +274,32 @@ test('his own sense, that acts without a thought, can eat the new kinds and lay 
 test('he waters all the beds within his reach, and not only the nearest', async t => {
   const a = life(t), b = thing(a.w, 'garden bed', { x: a.bed.x, z: a.bed.z - 2.2, turn: 0 }); a.w.changed(); a.s.rows = Array.from({ length: 6 }, () => ({ planted: a.clock.now(), grown: 0.3, wet: 0, old: 0, what: 'beans' as const })); Object.assign(a.s, { z: a.bed.z - 1.1 }); a.w.changed(); assert(b.what)
   a.w.water(); await a.done(); assert(a.s.rows.every(r => r!.wet > 0.9))
+})
+/** Two beds beside each other, too far from one place to reach both. */
+const two = (a: ReturnType<typeof life>) => { const b = thing(a.w, 'garden bed', { x: a.bed.x + 3.2, z: a.bed.z, turn: 0 }); a.s.rows = Array.from({ length: 6 }, () => null); a.w.changed(); return b }
+test('one work is for the whole garden: water, seeds, weeds and harvest, although he stands beside one bed only', async t => {
+  const a = life(t), b = two(a); heap(a.w, { beans: 3, [a.key('cabbage seeds')]: 3 })
+  assert.match(await a.act('plant', ['beans', 'cabbage seeds'], { on: 'garden bed' }), /The beans and cabbage seeds lie/); assert.equal(a.last(), 'Planted beans and cabbage in the garden')
+  assert.deepEqual(a.s.rows.map(r => a.f.crop(r?.what)).sort(), ['beans', 'beans', 'beans', 'cabbage', 'cabbage', 'cabbage'])
+  a.grown(0.5); for (const r of a.s.rows) r!.wet = 0; a.w.water(); Object.assign(a.s, { x: a.bed.x - 0.6 }); await a.done(); assert(a.s.rows.every(r => r!.wet > 0.8), 'what he began to water is wet, also when he took a step')
+  for (const o of [a.bed, b]) a.f.file.beds[o.id]!.weeds = 0.9; await a.act('pull', ['weeds']); assert([a.bed, b].every(o => a.f.file.beds[o.id]!.weeds < 0.1))
+  a.grown(1); await a.take('beans'); assert.deepEqual(a.s.rows.flatMap(r => (r ? [a.f.crop(r.what)] : [])), ['cabbage', 'cabbage', 'cabbage'])
+})
+test('a wild one that no way goes to is not where his way leads', t => {
+  const a = life(t, { day: 20 }), wild = a.f.shows().wild; assert(wild.length); const near = (a.f as unknown as { source(name: string): unknown }); a.f.file.seen = wild.map(o => o.id)
+  const names = ['potatoes', 'onions', 'grain', 'beans', 'carrots', 'cabbage'], open = names.filter(n => near.source(n)); assert(open.length)
+  for (let k = 0; k < 16; k++) thing(a.w, 'wall', { x: a.s.x + Math.sin(k * Math.PI / 8) * 2, z: a.s.z + Math.cos(k * Math.PI / 8) * 2, turn: k * Math.PI / 8 })
+  a.w.changed(); assert.deepEqual(open.filter(n => near.source(n)), [])
+})
+test('behind a closed fence an animal of his cannot go away, also when it wants to and he is not there', async t => {
+  const a = life(t, { grow: PETS }), r: Ring = { id: 'rp', x: a.s.x, z: a.s.z - 2, turn: 0, w: 3.2, d: 3.2 }; ring(a, r)
+  const b = cow(a, r.x, r.z, { food: 4, poor: 70 }); a.s.x += 30; await a.pass(12); assert(b.his !== undefined && b.left === undefined); assert(a.f.penned({ x: b.path.at(-1)![0], z: b.path.at(-1)![1] }))
+})
+test('snow on the earth is seen, a house is no fence, and marks go when the plants are gone', async t => {
+  const a = life(t); heap(a.w, { beans: 1 }); await a.act('plant', ['beans']); a.grown(0.5)
+  a.f.file.beds[a.bed.id]!.trace = { who: 'mouse', crop: 'beans', at: a.clock.now() }; assert(a.facts().some(o => /beans in your garden are gnawed. The marks of small teeth are in them/.test(o))); a.s.rows = [null, null, null]; assert(!a.facts().some(o => /gnawed/.test(o)))
+  a.s.born = a.clock.now() - 44 * DAY; assert.match(a.f.garden(), /Snow lies on the earth/); assert(!/damp|open\./.test(a.f.garden()), a.f.garden())
+  const h = house(a.w); Object.assign(a.bed, { x: h.x, z: h.z }); Object.assign(a.s, { x: h.x, z: h.z + 0.6 }); a.w.changed(); assert(!a.facts().some(o => /fence/i.test(o)))
 })
 test('no sentence of the field is advice, a number or a word of a machine', () => { assert(told.size > 6); assert.deepEqual([...told].filter(o => !isFact(o)), []) })
 test('the new kinds have words that he can read, and none has the words of another', () => { const all = Object.values(FARM_KINDS).map(k => k.one); assert.equal(new Set(all).size, all.length); assert(all.every(o => !/\d|~/.test(o))) })
