@@ -18,6 +18,9 @@ export type Gave = 'food' | 'water' | 'warm' | 'dry' | 'rest' | 'keeps'
 export type Run = { at: number; way: number; took: number; got: number; found: 'same' | 'more' | 'less' | 'bad' | 'gone' }
 /** One call of a tool that exists, without the thought that went with it. */
 export type Move = { name: string; input: Record<string, unknown>; n?: number } // n: so many he took then
+/** Where he brings what he took: to a thing of his, by its id, or to FIRE, whichever burns then. does: the one act there. */
+export type Onward = { to: string; does: Move; broke?: number }
+export const FIRE = 'fire'
 export type Tie = {
   id: string; name: string // the id of a thing that he built, of a fire, or of a place of the land. name: as he calls it, without "the" or "your"
   x: number; z: number // where it was at his last look. When it is gone, only this says where
@@ -33,6 +36,8 @@ export type Tie = {
   usual?: Move[] // what he did there the last two times, when it was the same. learn() in src/server/usual.ts
   last?: Move[] // what he did there on the visit before
   broke?: number // so often in a row the usual way did not work
+  then?: Onward // where he went on to with what he took here, the last two times, and what he did with it there. onward() in src/server/usual.ts
+  next?: Onward // the same on the last time
   runs: Run[] // the last MOST_RUNS
   before?: { at: number; way: number; got: number; empty: number; by?: 'way' | 'hour' | 'more' } // the means before the last clear change. by: what is another one since then. more: he made one more such thing
   guess?: true // nobody wrote down when he last saw it. He has not seen it since `seen`, and more is not known

@@ -2,8 +2,8 @@ import { fill, form, goodness, list, plainOf, share, spark, stuff, type FormName
 import { grows } from '../shared/grow.ts'
 import type { Way } from '../shared/state.ts'
 
-/** What is true round him now, for the question if something could come of it. dry: 0 to 1, the driest fine stuff. shelterAt, houseAt: there is room for a new one. tree: a whole tree that can come down is within his reach. */
-export type Round = { frame: boolean; cover: boolean; posts: number; beams: boolean; roof: boolean; front: boolean; shelterAt: () => boolean; houseAt: () => boolean; bedAt: () => boolean; water: boolean; fire: boolean; light: boolean; rain: number; wind: number; dry: number; skill: number; tree: () => boolean }
+/** What is true round him now, for the question if something could come of it. dry: 0 to 1, the driest fine stuff. shelterAt, houseAt: there is room for a new one. tree: a whole tree that can come down is within his reach. rawRoots: it is evening, he can make a fire, and he knows roots, but none from a fire. */
+export type Round = { frame: boolean; cover: boolean; posts: number; beams: boolean; roof: boolean; front: boolean; shelterAt: () => boolean; houseAt: () => boolean; bedAt: () => boolean; water: boolean; fire: boolean; light: boolean; rain: number; wind: number; dry: number; skill: number; tree: () => boolean; rawRoots?: boolean }
 export type Key = Way['key'] | 'tree' | `cooked ${string}` | `dried ${string}` // with "sense" each food counts for itself: who has dried herbs knows nothing of fish yet
 
 const big = (t: string) => t[0]!.toUpperCase() + t.slice(1)
@@ -48,18 +48,21 @@ function others(have: Have, r: Round): [Key, string][] {
   }
   const raw = ['roots', 'fish'].find(k => have[k]), dries = ['berries', 'fruit', 'mushrooms', 'fish'].find(k => have[k])
   if (grows('sense')) out.push(...foods(have, r)); else {
-  if (r.fire && raw) out.push(['cooked', `The ${plainOf(raw)} could get soft over the fire. It would be better food.`])
+  if (r.fire && raw) out.push(['cooked', `The ${plainOf(raw)} could get soft over the fire.`])
   if (dries && r.light && r.rain <= 0.05) out.push(['dried', `The water could go out of the ${plainOf(dries)} in the sun and the wind. What is dry keeps for long.`])
   }
   if (have['stone axe'] && r.tree()) out.push(['tree', 'The stone axe could go all the way through the trunk of this tree, in some hours. The whole tree would come down.'])
   return out
 }
 
+/** It comes in the evening, also when no fire burns and he holds no root. */
+const NEVER_COOKED = 'You have known roots as food for days, and you have never eaten one from the fire. A root could get soft there.'
 /** With "sense": the same for each food that he has. Fish comes first, because it is bad the soonest. */
 function foods(have: Have, r: Round): [Key, string][] {
   const the = (k: string) => plainOf(k).replace(/^(handfuls|bunches) of /, ''), air = r.light && r.rain <= 0.05
   return [
-    ...(r.fire ? ['fish', 'roots'].filter(k => have[k]).map((k): [Key, string] => [`cooked ${k}`, k === 'fish' ? 'The skin of the fish could get brown over the fire. Raw fish can make a belly ill, and fish from the fire does not.' : `The ${the(k)} could get soft over the fire. It would be better food.`]) : []),
+    ...(r.rawRoots && !(r.fire && have.roots) ? [['cooked roots', NEVER_COOKED] as [Key, string]] : []),
+    ...(r.fire ? ['fish', 'roots'].filter(k => have[k]).map((k): [Key, string] => [`cooked ${k}`, k === 'fish' ? 'The skin of the fish could get brown over the fire. Raw fish can make a belly ill, and fish from the fire does not.' : `The ${the(k)} could get soft over the fire.`]) : []),
     ...(air ? ['fish', 'mushrooms', 'berries', 'fruit', 'herbs'].filter(k => have[k]).map((k): [Key, string] => [`dried ${k}`, `The water could go out of the ${the(k)} in the sun and the wind. What is dry keeps for long.`]) : []),
   ]
 }

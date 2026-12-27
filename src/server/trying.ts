@@ -343,7 +343,8 @@ export class Trying {
     if (/\bbush/i.test(name) || BUILT.test(name)) return // a bed of leaves is no leaves
     if (!stuffIn(name)) name = groupIn(name, k => this.#s.heaps.some(h => h.has[k]) || this.source(k))?.what ?? name
     const s = this.#s, what = STUFF[name] ? name : stuffIn(name), far = (p: Pt) => Math.hypot(p[0] - s.x, p[1] - s.z), at = this.source(name)
-    return [...s.heaps.filter(h => what && h.has[what] && (!h.id.startsWith('w') || this.#near(h) < 14)).map((h): Pt => [h.x, h.z]), ...(at ? [at] : [])].sort((a, b) => far(a) - far(b))[0]
+    const hung = (h: Heap) => !!at && grows('sense') && !HUNG.test(name) && s.built.some(b => b.id === h.in && hangsOn(b)) // what hangs to dry stays there, so he means what grows, as in goNear() of world.ts
+    return [...s.heaps.filter(h => what && h.has[what] && !hung(h) && (!h.id.startsWith('w') || this.#near(h) < 14)).map((h): Pt => [h.x, h.z]), ...(at ? [at] : [])].sort((a, b) => far(a) - far(b))[0]
   }
   #raws(at: Pt = [this.#s.x, this.#s.z], r = REACH) { return rawsNear(this.#s, at, r, this.#now) }
   #sources(what?: string, at: Pt = [this.#s.x, this.#s.z], r = REACH): Src[] { const s = this.#s; return [...sourcesNear(at, r).map(o => ({ id: o.id, what: o.what as string, at: o.at, n: amountAt(o, s.taken, this.#now, s), lie: undefined as Lie | undefined })), ...this.#raws(at, r).map(o => ({ id: o.id, what: o.what, at: o.at, n: o.n, lie: o.d.lie as Lie | undefined }))].filter(o => (!what || o.what === what) && o.n > 0).sort((a, b) => Number(a.lie === 'wash') - Number(b.lie === 'wash') || Math.hypot(a.at[0] - s.x, a.at[1] - s.z) - Math.hypot(b.at[0] - s.x, b.at[1] - s.z)) }
@@ -644,8 +645,9 @@ export class Trying {
     if (!f) return name ? `There ${isAre(name)} no ${name} here that you can eat.${why}${own && stuff(own).food ? this.#nearest(own) : ''}` : 'There is nothing to eat within reach.'
     const one = stuff(f.what), last = (t: string) => t.split(' ').at(-1)!, single = last(one.one) !== last(one.many) && !f.what.endsWith('fruit') && new RegExp(`\\b${last(one.one)}$`, 'i').test(name.trim())
     const bare = grows('sense') && !!name && !!one.risk && !f.what.startsWith('dried ') && one.one === one.many && !/\b(all|every|both|rest|more)\b/i.test(name) // "fish" is the word for one and for many. Raw, each one more is a risk
-    const most = parse(name)?.n || (single || bare ? 1 : 5) // "1 grub" and "grub" are one, so that he can taste with care. "Fruit" is any number
-    const n = Math.max(1, Math.min(f.n, 5, most, Math.ceil((98 - s.body.food) / one.food!)))
+    const all = grows('sense') && !!name && !one.risk && f.what !== 'seeds' && !this.heaps().some(h => h.has[f.what]) ? Infinity : 5 // what is in his paws or grows here, and does no harm, he eats until he is full. Out of a store it is never more than five
+    const most = parse(name)?.n || (single || bare ? 1 : all) // "1 grub" and "grub" are one, so that he can taste with care. "Fruit" is any number
+    const n = Math.max(1, Math.min(f.n, all, most, Math.ceil((98 - s.body.food) / one.food!)))
     if (s.body.food > 97) return 'Your belly is full.'
     const put = s.heaps.filter(h => h.has[f.what] && !h.id.startsWith('w') && !s.built.some(b => b.id === h.in && b.what === 'fish trap')), kept = put.filter(h => h.in || vesselOf(h)).map(h => h.id)
     f.take(n)
@@ -793,7 +795,7 @@ export class Trying {
   #noWord(t: Try): string {
     const have = this.#named(t.things, true) as Have, kinds = Object.keys(have), of = list(kinds.map(k => (have[k] === 1 ? stuff(k).one : plainOf(k)))), many = kinds.length > 1 || isAre(of) === 'are'
     if (MAKES.test(t.action.trim())) return kinds.length ? `You turn the ${of} round in your paws. You do not see yet how ${many ? 'they hold' : 'it holds'} together.` : 'You took nothing for it, and nothing comes of empty paws.'
-    const says = this.#b.grown?.by('cart', c => c.plain(t))
+    const says = this.#b.grown?.by('cart', c => c.plain(t)) ?? (/^(turn|flip)\b/i.test(t.action.trim()) && kinds.length ? this.stores.turned(kinds) : undefined)
     if (says) return says
     return `Your paws do not know how to "${t.action.slice(0, 40)}". They know how to ${list(['tie', 'stack', 'lean', 'hit', 'cut', 'dig', 'weave', 'spread', 'press', 'rub', 'burn', 'hang', 'dry', 'cook', 'plant', ...(grows('pets') ? ['stroke'] : []), ...(grows('cart') ? ['push', 'pull', 'load'] : [])])}.`
   }
@@ -1481,7 +1483,7 @@ export class Trying {
       const went = grows('sense') && Object.keys(used).length ? ` ${big(list(Object.entries(used).map(([k, n]) => some(n, k))))} went into it.` : ''
       return this.#stretch(next, f.by[0]!, Math.min(4, Math.max(0.25, hours))) + went
     }
-    if (b.wear <= 0.1) return `The ${called(b)} is whole.${b.what === 'frame' || b.what === 'cover' ? OPEN_SIDE : ''}`
+    if (b.wear <= 0.1) return `The ${called(b)} is whole.${name ? this.stores.drying(b, name) : ''}${b.what === 'frame' || b.what === 'cover' ? OPEN_SIDE : ''}`
     // The same stuff as before, or another that does the same work.
     const [role, m] = Object.entries(b.mix).find(([k]) => k === 'cover' || k === 'fill') ?? Object.entries(b.mix).sort((x, y) => y[1].n - x[1].n)[0]!, is = (k: string) => f.roles[role]?.is(stuff(k)) ?? 0, need = Math.max(1, Math.ceil(m.n * b.wear * 0.6))
     const of = all[m.of] ? m.of : Object.keys(all).filter(k => is(k) > 0).sort((x, y) => is(y) - is(x))[0], have = of ? Math.min(need, all[of]!) : 0

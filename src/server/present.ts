@@ -174,12 +174,13 @@ function foodLine(w: World, home: Home | undefined, all: Heap[]): string | undef
 
 /** Does he think of this food again? When he has not heard of it since he saw it, once on each day, and each hour when he is hungry or not far from it. */
 const comes = (h: Kept, s: State, now: number, soon: boolean) => h.told === undefined || dayNumber(s.born, h.told) !== dayNumber(s.born, now) || (soon && now - h.told >= HOUR)
+const MEAL = 8 // points of food. Less than that far away is no meal, and he thinks of it only near it or when the hunger presses
 /** Food that lies outside, else a mat that he can carry. The nearest one, and not what is beside him. */
-function outsideLine(w: World, home: Home | undefined, all: Kept[], hungry: boolean): { id?: string; says: string; comes: boolean } | undefined {
-  const s = w.state, homes = homesWith(s, home), away = <T extends Pt>(o: T[]) => o.filter(p => far(p, s) >= BESIDE && !homes.some(h => atHome(p, h))).sort((a, b) => far(a, s) - far(b, s))[0], h = away(all), at = (p: Pt) => { const place = placeAt(s, p), here = placeAt(s, s); return place && place !== here ? `at ${place}, ${where(s, p)}` : where(s, p) }
+function outsideLine(w: World, home: Home | undefined, all: Kept[], hungry: boolean, really: boolean): { id?: string; says: string; comes: boolean } | undefined {
+  const s = w.state, homes = homesWith(s, home), away = <T extends Pt>(o: T[]) => o.filter(p => far(p, s) >= BESIDE && !homes.some(h => atHome(p, h))).sort((a, b) => far(a, s) - far(b, s))[0], meal = (h: Kept) => foods(h.has).reduce((n, [k, b]) => n + stuff(k).food! * b.n, 0) >= MEAL || really || far(h, s) < CLOSE, h = away(all.filter(meal)) ?? away(all), at = (p: Pt) => { const place = placeAt(s, p), here = placeAt(s, s); return place && place !== here ? `at ${place}, ${where(s, p)}` : where(s, p) }
   if (h) {
     const f = foods(h.has), what = list(f.slice(0, 2).map(([k, b]) => amount(k, b.n))), one = f.length === 1 && (f[0]![1].n === 1), days = h.at === undefined ? 0 : dayNumber(s.born, w.now()) - dayNumber(s.born, h.at)
-    return { id: h.id, says: days < 1 ? `${big(what)} ${one ? 'lies' : 'lie'} ${at(h)}, where you last saw ${one ? 'it' : 'them'}.` : `You left ${what} ${at(h)}, and you last saw ${one ? 'it' : 'them'} ${days < 2 ? 'yesterday' : days < 7 ? 'some days ago' : 'many days ago'}.`, comes: comes(h, s, w.now(), hungry || far(h, s) < CLOSE) }
+    return { id: h.id, says: days < 1 ? `${big(what)} ${one ? 'lies' : 'lie'} ${at(h)}, where you last saw ${one ? 'it' : 'them'}.` : `You left ${what} ${at(h)}, and you last saw ${one ? 'it' : 'them'} ${days < 2 ? 'yesterday' : days < 7 ? 'some days ago' : 'many days ago'}.`, comes: meal(h) && comes(h, s, w.now(), hungry || far(h, s) < CLOSE) }
   }
   const mat = home && away(s.built.filter(b => isMat(b) && !b.held && b.left <= 0))
   return mat && { says: `${big(your(nameOf(called(mat), 'mat')))} lies outside ${at(mat)}.`, comes: true }
@@ -192,7 +193,7 @@ export function presentAt(world: World, all_ = false): { lines: string[]; left?:
   const s = world.state
   if (!grows('sense') || s.died) return { lines: [] }
   const steps = Object.fromEntries((world.grown.needs?.all ?? []).map(o => [o.key, o.step])) as Partial<Record<NeedKey, NeedStep>>, hungry = (steps.food ?? 0) > 0, pain = Math.max(0, ...Object.values(steps)), home = homeOf(s), all = stores(world)
-  const lies = outsideLine(world, home, all, hungry), outside = lies && (all_ || lies.comes) ? lies.says : undefined, foodSeen = hungry ? knowsFood(s, world.now(), { others: (id, at) => !!world.grown.by('learns', l => l.others(id, at)), worn: world.grown.by('trails', t => t.file)?.wear, tried: world.tried, told: outside }) : undefined, fills = hungry ? howFills(s, [...Object.keys(s.carry), ...all.flatMap(h => Object.keys(h.has))].filter(k => stuff(k)?.food)) : undefined
+  const lies = outsideLine(world, home, all, hungry, (steps.food ?? 0) > 1), outside = lies && (all_ || lies.comes) ? lies.says : undefined, foodSeen = hungry ? knowsFood(s, world.now(), { others: (id, at) => !!world.grown.by('learns', l => l.others(id, at)), worn: world.grown.by('trails', t => t.file)?.wear, tried: world.tried, told: outside }) : undefined, fills = hungry ? howFills(s, [...Object.keys(s.carry), ...all.flatMap(h => Object.keys(h.has))].filter(k => stuff(k)?.food)) : undefined
   const food = [trapLine(world, hungry), [foodLine(world, home, all), fills].filter(Boolean).join(' ') || undefined, foodSeen], fire = fireLine(world, home, all, (steps.warm ?? 0) > 0), most = pain >= 4 ? 0 : pain === 3 || s.body.sick ? 1 : 2, [first, second] = works(world).slice(0, most)
   const lines = (told: Work[]) => { const work = told.map(o => o.says); return [pawsLine(world), bodyLine(world, steps), placeLine(world, home, told), fire, ...((steps.food ?? 0) >= 2 ? [...food, ...work] : [...work, ...food]), outside].filter(t => t !== undefined) }
   // What does not fit is his work, and not the food at the end: then he is hungry.

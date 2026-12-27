@@ -21,7 +21,7 @@ import { blocked, blockedByLand, connected, findPath, ground, height, rocksNear,
 import { landmarksOf } from '../src/shared/landmarks.ts'
 import { across, HOLDS } from '../src/shared/play.ts'
 import { allSeen } from '../src/shared/seen.ts'
-import type { View } from '../src/shared/state.ts'
+import type { State, View } from '../src/shared/state.ts'
 import { STEP, terrain } from '../src/shared/terrain.ts'
 import { atWork } from '../src/shared/work.ts'
 import { Changes, outside as edgeOf } from '../src/web/ground.ts'
@@ -371,4 +371,22 @@ test('feet stand on the stones and the clods that are drawn, and the world calcu
     on++; const top = stone.base + (p[0] - stone.x) * stone.tilt[0] + (p[1] - stone.z) * stone.tilt[1]; under = Math.max(under, top - y); most = Math.max(most, top - ground(...p))
   }
   assert(on > 40); assert(most > 0.015, 'without this he would stand in the stone'); assert(under < 0.012, `${under}`)
+})
+
+test('bare earth for a fire: a small spot, soon done, and never a garden bed. Other work near a fire stays what it was', t => {
+  const w = world(t), SPOT = 'You begin to take the grass off in a small round spot in front of you.', fresh = () => { w.state.activity = { kind: 'idle', start: w.now() } as State['activity'] }
+  const says = (action: string, idea: string, things: string[] = [], on = 'ground') => { const r = w.making.tries.attempt({ action, things, on, idea }), a = w.state.activity; fresh(); return { r, hours: a.kind === 'try' ? (a.until - a.start) / HOUR : 0 } }
+  const places: Pt[] = []
+  for (let a = 0; a < 80; a++) { const p = spot(8 + (a % 8) * 3, -9 + Math.floor(a / 8) * 3, 2); if (places.every(o => Math.hypot(o[0] - p[0], o[1] - p[1]) > 3.8)) places.push(p) }
+  for (const [action, idea, things] of [['dig', 'a bare patch of earth for a fire'], ['clear', 'a bare patch of earth for a fire'], ['dig', 'clear the ground for a fire place'], ['scrape', 'bare ground for the fire'], ['clear', '', ['a spot for a campfire']], ['clear', 'a bare place where I can make a fire and cook my fish near my home']] as [string, string, string[]?][]) {
+    let r = '', hours = 0; do { const [x, z] = places.shift()!; Object.assign(w.state, { x, z }); ({ r, hours } = says(action, idea, things)) } while (/^The earth slides back/.test(r)) // on a steep side it does
+    assert.equal(r, SPOT, `${action} ${idea}`); assert(hours > 0 && hours < 0.6, `${hours}`)
+  }
+  assert(!w.state.built.some(b => b.what === 'garden bed'))
+  for (const [action, idea] of [['dig', 'a fire pit'], ['dig', 'a hole for the fire'], ['dig', 'a garden bed near the fire'], ['clear', 'the ashes from the fire place'], ['dig', 'roots near the fire'], ['dig', 'a place for my seeds'], ['clear', 'a place for fire wood'], ['clear', 'a place for my firewood'], ['clear', 'a bare spot, not for a fire'], ['dig', 'bare ground, no fire here, for a bed']]) { const [x, z] = spot(20, 5); Object.assign(w.state, { x, z }); assert.notEqual(says(action!, idea!).r, SPOT, idea) }
+})
+test('the spot for a fire is really bare earth when it is done', t => {
+  const w = world(t); w.making.tries.attempt({ action: 'dig', things: [], on: 'ground', idea: 'a bare patch of earth for a fire' }); const a = w.state.activity; assert(a.kind === 'try' && a.then.earth); const { x, z } = a.then.earth, BARE = 'The grass is off in the small round spot, and the earth is bare there.'
+  assert(!w.state.news.includes(BARE)); settle(t, w); assert(w.state.news.includes(BARE), 'he hears it when it is so'); Object.assign(w.state, { x, z }); assert.match(w.describe(true), /What you made in the ground here: the small open place \([^)]*\)\./); assert.doesNotMatch(w.describe(true), /only begun|half done|garden/)
+  assert.equal(w.making.tries.attempt({ action: 'dig', things: [], on: 'ground', idea: 'a bare patch of earth for a fire' }), 'The earth is bare here already, where you opened the ground.')
 })
