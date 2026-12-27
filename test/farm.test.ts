@@ -73,7 +73,7 @@ test('each of the six is sown with its own seed, and what he sows is what grows'
     const says = await a.act('plant', [stuff(is === 'beans' ? is : a.key(is)).many], { on: 'garden bed' })
     assert.match(says, /earth is over (it|them) now/, crop); assert.equal(a.last(), `Planted ${crop} in the garden`)
     assert.equal(a.f.crop(a.s.rows[0]!.what), crop); assert.match(a.f.garden(), new RegExp(`a dark row with ${crop} in it`))
-    a.grown(1); await a.pass(0.5); assert.match(a.f.garden(), new RegExp(`ripe ${crop}`))
+    a.grown(1); await a.pass(0.5); assert.match(a.f.garden(), new RegExp(`ripe (gold )?${crop}`))
     assert.match(await a.take(crop), /^You took \d/); assert(a.n(fruit) >= 3, crop); assert.equal(a.s.rows[0], null); assert(a.s.events.slice(-3).some(e => e.text.startsWith('Harvested ')))
   }
 })
@@ -159,7 +159,7 @@ test('a figure keeps the birds away for some days, and then they are used to it'
 test('grain dries on the stem, and what stays too long falls out. Frost takes the rest', async t => {
   const a = life(t); heap(a.w, { [a.key('grain')]: 1, beans: 1 }); await a.act('plant', ['grain']); await a.act('plant', ['beans']); a.grown(1)
   for (let i = 0; i < 6 && !(row(a, 0).dry >= 40); i++) await a.pass(24)
-  assert.match(a.f.garden(), /dry grain, pale gold.*dry beans in brown pods/); assert(a.f.shows().beds[0]!.rows[0]!.stem)
+  assert.match(a.f.garden(), /dry pale grain.*dry beans in brown pods/); assert(a.f.shows().beds[0]!.rows[0]!.stem)
   await a.take('grain'); assert(a.n('dry grain ears') >= 5); await a.pass(24 * 9); assert.equal(a.s.rows[1], null, 'the pods are empty')
   const w = life(t, { day: 39 }); heap(w.w, { [w.key('cabbage seeds')]: 1 }); await w.act('plant', ['cabbage seeds']); w.grown(0.9); await w.pass(24 * 5); assert(!w.s.rows[0] || row(w, 0).eaten > 0.4)
 })

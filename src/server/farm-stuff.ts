@@ -25,7 +25,7 @@ export const FARM_KINDS = {
   'cabbage seeds': kind('cabbage seeds', 'handful of cabbage seeds', 'handfuls of cabbage seeds', 0.02, { shape: 'grain', hue: 'black' }),
   'onion seeds': kind('onion seeds', 'handful of onion seeds', 'handfuls of onion seeds', 0.02, { shape: 'grain', hue: 'black' }),
   'grain ears': kind('grain ears', 'bunch of grain ears', 'bunches of grain ears', 0.15, { leafy: 0.4, burns: 0.4, shape: 'thread', hue: 'yellow' }),
-  'dry grain ears': kind('dry grain ears', 'bunch of dry grain ears', 'bunches of dry grain ears', 0.12, { leafy: 0.4, burns: 0.8, shape: 'thread', hue: 'yellow', depth: 1, of: ['grain ears'] }),
+  'dry grain ears': kind('dry grain ears', 'bunch of dry grain ears', 'bunches of dry grain ears', 0.12, { leafy: 0.4, burns: 0.8, shape: 'thread', hue: 'yellow' }), // some stand wild, so they are not always what became of fresh ones
   grain: kind('grain', 'handful of grain', 'handfuls of grain', 0.1, { food: 3, keeps: 2000, shape: 'grain', hue: 'yellow', depth: 1, of: ['dry grain ears'] }),
   flour: kind('flour', 'handful of flour', 'handfuls of flour', 0.1, { food: 3, keeps: 900, shape: 'grain', hue: 'white', depth: 2, of: ['grain'] }),
   dough: kind('dough', 'lump of dough', 'lumps of dough', 0.25, { food: 6, risk: 0.05, keeps: 20, hue: 'white', depth: 3, of: ['flour'] }),
@@ -105,7 +105,7 @@ export class FarmStuffs {
     const others = (...is: string[]) => all.filter(o => !is.includes(o.is) && !stuff(o.key).hard && !stuff(o.key).tool && o.key !== 'pot')
     // The grains come out of the dry ears.
     const wetEars = get('grain ears'), ears = get('dry grain ears')
-    if ((wetEars || ears) && /^(thresh|hit|beat|rub|press|crush|pound|shake|use|stamp|roll|strip)$/.test(word) && !others('grain ears', 'dry grain ears').length) {
+    if ((wetEars || ears) && /^(thresh|hit|beat|rub|press|crush|pound|shake|use|stamp|roll|strip)$/.test(word) && !others('grain ears', 'dry grain ears', 'stick', 'pole').length) {
       if (!ears) { this.start('hit', 0.1, { event: 'Tried something. It did not work' }); return 'The grains sit fast in the ears. They are soft, and a little white juice comes out.' }
       const n = Math.min(ears.n, 8), key = this.key('grain', true)!
       this.use(ears.key, n); this.start('hit', 0.1 + 0.06 * n, { event: 'Threshed grain', good: { [key]: n, grass: Math.max(1, Math.round(n / 3)) }, skill: 'gardening', much: 0.01 })
@@ -126,6 +126,7 @@ export class FarmStuffs {
       this.use(dough.key, n); this.start('cook', 0.3 + 0.1 * n, { event: 'Baked flat bread', good: { [key]: n }, skill: 'cooking', key: 'cooked' }); this.#b.proud(6)
       return `${stone ? 'The flat stone is hot at the edge of the fire. The dough hisses on it, and gets brown spots.' : 'The dough lies in the hot ash. It swells a little, and its skin gets hard and brown. You knock the ash off.'} It smells warm and good.`
     }
+    if (dough && word === 'press' && all.length === 1) { this.start('press', 0.05, { event: 'Pressed the dough flat' }); return 'The dough gets flat and round under your paws. It is soft and cold, and it sticks a little.' }
     if (flour && (/^(mix|stir|press|knead|wet|make|use|pour|roll|float|blend|combine)$/.test(word) || heat) && !others('flour', 'grain').length) {
       const pot = !!here.pot && /\b(pot|water)\b/i.test([text, ...t.things].join(' ')), water = waterNear(s.x, s.z, BESIDE) || (pot && waterNear(s.x, s.z, 6)) || s.built.some(b => b.what === 'stone basin' && (b.water ?? 0) > 0.03 && Math.hypot(b.x - s.x, b.z - s.z) < BESIDE)
       if (!water) { this.start('press', 0.05, { event: 'Tried something. It did not work' }); return heat && fire ? 'A little of the flour falls into the heat, and it is black at once. It is only dust, and nothing holds it together.' : 'The flour is dry. It runs between your claws, and nothing holds it together. There is no water here.' }
