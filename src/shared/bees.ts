@@ -18,6 +18,8 @@ export const FILLS: readonly [number, number] = [8, 34], EATS: readonly [number,
 const GAIN = 0.32, NEED = WINTER / (EATS[1] - EATS[0])
 /** The days in which a part of them leaves with a queen, and how long they hang in a branch. */
 export const SWARMS: readonly [number, number] = [13, 17], HANGS_FOR = 4
+/** The combs of a tree that hang deeper than his arm goes. Less than WINTER: when he takes all that he can touch in the autumn, they starve. */
+export const DEEP = 3
 /** How high the hole is over the ground, in metres. */
 export const HOLE = 1.12
 /** His hours: smoke keeps them quiet, and a candle burns. */
@@ -71,9 +73,9 @@ export function after(comb: number, day: number, days: number, rich = 1): { comb
 // ---- stuff
 
 type New = Omit<Kind, 'id' | 'at'>
-/** Two combs give the honey of a good meal. It keeps for years, and it does not end his hunger: there are only a few combs in a tree. */
-export const COMB: New = { is: 'honeycomb', one: 'honeycomb', many: 'honeycombs', kg: 0.35, food: 11, keeps: 1700, soft: 0.5, sticky: 0.6, melts: 1, burns: 0.3, shape: 'lump', hue: 'yellow', clear: 0.3, shine: 0.4, depth: 0, of: [] }
-export const HONEY: New = { is: 'honey', one: 'lump of honey', many: 'lumps of honey', kg: 0.25, food: 13, keeps: 2000, sticky: 0.9, dissolves: 0.7, wet: 0.2, shape: 'drop', hue: 'orange', clear: 0.5, shine: 0.7, depth: 1, of: ['honeycomb'] }
+/** Two combs give the honey of a meal. It keeps for years, and it does not end his hunger: his arm gets only a few combs out of a tree. test/bees.test.ts counts a year. */
+export const COMB: New = { is: 'honeycomb', one: 'honeycomb', many: 'honeycombs', kg: 0.35, food: 7, keeps: 1700, soft: 0.5, sticky: 0.6, melts: 1, burns: 0.3, shape: 'lump', hue: 'yellow', clear: 0.3, shine: 0.4, depth: 0, of: [] }
+export const HONEY: New = { is: 'honey', one: 'lump of honey', many: 'lumps of honey', kg: 0.25, food: 8, keeps: 2000, sticky: 0.9, dissolves: 0.7, wet: 0.2, shape: 'drop', hue: 'orange', clear: 0.5, shine: 0.7, depth: 1, of: ['honeycomb'] }
 export const WAX: New = { is: 'beeswax', one: 'lump of wax', many: 'lumps of wax', kg: 0.08, soft: 0.5, melts: 1, burns: 0.7, fuel: 0.1, shape: 'lump', hue: 'yellow', shine: 0.3, depth: 1, of: ['honeycomb'] }
 export const CANDLE: New = { is: 'candle', one: 'candle', many: 'candles', kg: 0.12, burns: 0.4, fuel: 0.1, melts: 1, long: 0.3, shape: 'rod', hue: 'yellow', depth: 2, of: ['beeswax'] }
 export const LOG: New = { is: 'hollow log', one: 'hollow log', many: 'hollow logs', kg: 3.5, long: 0.6, stiff: 0.9, hard: 0.4, burns: 0.8, fuel: 1.6, heavy: 0.5, shape: 'vessel', hue: 'brown', depth: 1, of: ['log'] }

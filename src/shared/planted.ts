@@ -47,13 +47,17 @@ export const stageOf = (k: SortName, up: number): Stage => { const f = sortOf(k)
 export const shareOf = (k: SortName, up: number): number => (up < UP ? 0 : 0.02 + 0.98 * Math.min(1, (up - UP) / (sortOf(k).days - UP)) ** 1.7)
 /** From this share on it stands in his way. Before that he walks through it, and it closes nothing. */
 export const STANDS = 0.2
+/** The most warm days with which it is still thin green stuff. */
+export const thinDays = (k: SortName): number => UP + (sortOf(k).days - UP) * ((STANDS - 0.021) / 0.98) ** (1 / 1.7)
+/** The trunk that stands in his way, in metres. */
+export const thickOf = (k: SortName, up: number): number => sortOf(k).trunk * Math.max(0.35, shareOf(k, up))
 /** How high it is, in metres. */
 export const highOf = (k: SortName, size: number, up: number): number => tall({ model: sortOf(k).model, size: size * shareOf(k, up) })
 export type Planted = { id: string; kind: SortName; x: number; z: number; turn: number; size: number; up: number }
 /** The tree as the land has it. undefined: it is too small to be one. */
 export function treeOf(p: Planted): Tree | undefined {
   const k = shareOf(p.kind, p.up)
-  return k < STANDS ? undefined : { model: sortOf(p.kind).model, x: p.x, z: p.z, size: p.size * k, turn: p.turn, trunk: sortOf(p.kind).trunk * Math.max(0.35, k) }
+  return k < STANDS ? undefined : { model: sortOf(p.kind).model, x: p.x, z: p.z, size: p.size * k, turn: p.turn, trunk: thickOf(p.kind, p.up) }
 }
 /** The free ring round the trunk of the grown tree: so wide is his way past it on each side. */
 export const RING = 1.35

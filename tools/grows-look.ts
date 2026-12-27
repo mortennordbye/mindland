@@ -51,6 +51,12 @@ const SCENES: Record<string, Made> = {
   small: { next: plants([...NAMES.map((k, i) => p(k, i * 1.5, 0, 34, i === 1 ? { fence: true } : {}))]), now: day, from: spot, cam: look([3.7, 1.5, 7], [3.7, 0.6, 0]) },
   planted: { next: plants(AGES.map((up: number, i) => p('oak', [-1.75, -0.75, 1.35, 5.6][i]!, [1.5, 0.75, -0.3, -6][i]!, up, i === 1 ? { fence: true } : {}))), now: day, from: spot, him: { x: X - 2.6, z: Z + 0.75, heading: 0.95 }, cam: look([-0.5, 1.25, 5.7], [0.2, 1.2, -1]), fov: 48 },
 }
+/** The same tree with its bees when they do not fly. */
+const still = { night, rain: find(t => rainAt(t, life) > 0.4 && sun(t).elevation > 25), winter: find(t => yearAt(t, life).snow > 0.8 && sun(t).elevation > 12 && clear(t)) }
+for (const [k, now] of Object.entries(still)) SCENES[`bees-${k}`] = { ...SCENES.bees!, now }
+/** Many young ones at once, and one near the camera, for numbers=on. */
+SCENES.many = { next: plants(Array.from({ length: 20 }, (_, i) => p(NAMES[i % NAMES.length]!, (i % 5) * 1.6 - 3, Math.floor(i / 5) * 1.6 - 3, 30 + (i % 4) * 4))), now: day, from: spot, cam: look([0, 1.6, 7], [0, 0.5, 0]) }
+SCENES.near = { next: plants([p('oak', 0, 0, 108)]), now: day, from: spot, cam: look([1, 1.4, 5], [0, 1.8, 0]) }
 const TINY: Pick<State, 'built' | 'heaps' | 'fires' | 'items'> = { built: [], heaps: [], fires: [], items: [] }
 const shot = (m: Made, doors: Door[]): Shot => { const [cam, to] = doors.length || !m.next?.bees || /look/.test(String(m.cam)) ? m.cam(doors) : ([[m.from![0] + 3, 1.6, m.from![1] + 3], [m.from![0], 1, m.from![1]]] as [Shot['cam'], Shot['at']]), him = m.him ?? { x: m.from![0] + 40, z: m.from![1] + 40, heading: 0 }; return { now: m.now, before: 0, cam, at: to, fov: m.fov ?? 34, all: [], ...(m.next && { next: m.next }), state: { ...life, ...TINY, x: him.x, z: him.z, heading: him.heading, activity: { kind: 'idle', start: m.now - 6e4 }, holding: null, carry: {}, said: null, time: m.now, ...m.state } as State } }
 async function run() {
@@ -70,7 +76,7 @@ async function run() {
     if (said.out) mkdirSync(said.out, { recursive: true })
     for (const n of names) {
       const m = SCENES[n]!, s = await ready(m)
-      if (said.numbers) { const count = (s: Shot) => page.evaluate(s => (window as unknown as { look: Look }).look.measure(s, 1280, 800, 1, 4), s), { next, ...without } = s, a = await count(without), b = await count(s); fine(); console.log(`${n.padEnd(9)} without ${a.calls.toFixed(0)} calls ${Math.round(a.triangles / 1000)}k, with ${b.calls.toFixed(0)} calls ${Math.round(b.triangles / 1000)}k`) }
+      if (said.numbers) { const count = (s: Shot) => page.evaluate(s => (window as unknown as { look: Look }).look.measure(s, 1280, 800, 1, 4), s), { next, ...without } = s; const calm = async (s: Shot) => { let was = await count(s); for (let i = 0; i < 12; i++) { const n = await count(s); if (Math.abs(n.triangles - was.triangles) < 500) return n; was = n } return was } /* the land comes in */; const a = await calm(without), b = await calm(s); fine(); console.log(`${n.padEnd(9)} without ${a.calls.toFixed(0)} calls ${Math.round(a.triangles / 1000)}k, with ${b.calls.toFixed(0)} calls ${Math.round(b.triangles / 1000)}k`) }
       if (said.out) { const url = await show(s); fine(); writeFileSync(join(said.out, `${n}.jpg`), Buffer.from(url.split(',')[1]!, 'base64')); console.log(`${n}.jpg`) }
     }
   } finally { await browser.close(); server.close(); server.closeAllConnections(); rmSync(temp, { recursive: true, force: true }) }

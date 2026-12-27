@@ -13,7 +13,7 @@ import { SORTS } from '../src/shared/planted.ts'
 import { allSeen } from '../src/shared/seen.ts'
 import { fire, heap, LAND, spot, thing } from './home.ts'
 
-const BASE = 'drive,needs,pace,sense,matter,laws', START = Date.UTC(2027, 5, 1) + 9 * HOUR, FREE = spot(0, 0, 1.6)
+const BASE = 'drive,needs,pace,sense,matter,laws', START = Date.UTC(2027, 5, 1) + 9 * HOUR, FREE = spot(6, 0, 1.6)
 const TREE = beeTreesNear(...LAND.at, 400).flatMap(o => { for (let i = 0; i < 16; i++) { const p: Pt = [o.x + Math.sin(i * 0.393) * (o.trunk + 0.8), o.z + Math.cos(i * 0.393) * (o.trunk + 0.8)]; if (!blocked(...p)) return [p] } return [] })[0]!
 type Say = [action: string, things?: string[], on?: string, idea?: string]
 const HAS = { nuts: 6, fruit: 3, stick: 14, grass: 12, seeds: 4, carrots: 3, fish: 2, berries: 6, thread: 2, clay: 6, bark: 4, 'stone axe': 1, log: 1, stone: 4, basket: 1, 'dried fish': 1, herbs: 2 }

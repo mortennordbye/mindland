@@ -7,12 +7,12 @@ import { test, type TestContext } from 'node:test'
 import type { Bees } from '../src/server/bees.ts'
 import { isFact } from '../src/server/said.ts'
 import { World } from '../src/server/world.ts'
-import { after, beeTreesNear, CANDLE, candleNear, COMB, flying, HONEY, LOG, MOST, wild, WAX, WINTER } from '../src/shared/bees.ts'
+import { after, BURN_MS, beeTreesNear, CANDLE, candleNear, COMB, DEEP, flying, HONEY, LOG, MOST, wild, WAX, WINTER } from '../src/shared/bees.ts'
 import { DAY, HOUR } from '../src/shared/clock.ts'
 import { tooBig } from '../src/shared/felled.ts'
 import { growsIn, setGrow } from '../src/shared/grow.ts'
 import { blocked, connected, type Pt } from '../src/shared/land.ts'
-import { isLight, yearDay } from '../src/shared/seasons.ts'
+import { isLight, rainAt, yearDay } from '../src/shared/seasons.ts'
 import { allSeen } from '../src/shared/seen.ts'
 import { roundAt } from '../src/shared/state.ts'
 import { fire, heap, LAND, settle, thing } from './home.ts'
@@ -91,8 +91,8 @@ test('smoke makes them quiet, and then he takes as much as he wants', t => {
 
 test('he takes all in the autumn: they starve in the winter, and he sees it. In another year new ones live there', t => {
   const w = world(t, { day: 34 }); w.state.fires = [{ id: 'f1', x: TREE.x + 1, z: TREE.z + 1, until: w.now() + 9 * HOUR }]
-  assert.match(act(t, w, 'take', ['all the honey'], { on: 'the bees' }), /Nothing with honey/); w.state.fires = []
-  pass(t, w, 24 * 5); assert.ok(facts(w).some(f => /Many dead bees lie at its foot/.test(f)), facts(w).join(' | '))
+  assert.match(act(t, w, 'take', ['all the honey'], { on: 'the bees' }), /deeper than your arm goes/); w.state.fires = []
+  pass(t, w, 24 * 13); assert.ok(facts(w).some(f => /Many dead bees lie at its foot/.test(f)), facts(w).join(' | '))
   assert.match(w.making.tries.look('the bees')!.text, /Nothing moves/)
   assert.ok(bees(w).shows().homes[0]!.dead)
   pass(t, w, 24 * 49); assert.ok(!facts(w).some(f => /dead/.test(f)))
@@ -171,4 +171,34 @@ test('a row near the bees gives one more, in the garden bed and in the field of 
     })
     assert.equal(got[1], got[0]! + 1, `${farm} ${got}`)
   }
+})
+
+test('honey is a treat: one tree that he empties each second day gives him less than a tenth of what he eats in a year', t => {
+  const w = world(t, { day: 14 }), end = w.now() + 48 * DAY; let combs = 0
+  while (w.now() < end) {
+    t.mock.timers.setTime(Date.now() + 2 * DAY); while (!isLight(w.now(), w.state)) t.mock.timers.setTime(Date.now() + HOUR); bees(w).pulse(w.state, w.now()); well(w); w.state.heaps = []; w.state.carry = {}
+    w.state.fires = [{ id: `f${w.now()}`, x: w.state.x + 0.6, z: w.state.z, until: w.now() + 9 * HOUR }]; act(t, w, 'take', ['all the honey'], { on: 'the bees' }); combs += has(w, COMB)
+  }
+  // A year has 48 days, and one day takes about 40 of his food. A comb gives its own food or, pressed, that of its honey.
+  assert.ok(combs >= MOST - DEEP, `${combs}`); assert.ok(combs * Math.max(COMB.food!, HONEY.food!) < 48 * 40 * 0.1, `${combs} combs`)
+})
+test('one who is weak or full of stings gets no comb without smoke: he does not put his arm in', t => {
+  const w = world(t); until(t, w, () => flying(w.now(), w.state) > 0.5); well(w)
+  for (const body of [{ health: 20, hurt: 0 }, { health: 100, hurt: 0.38 }]) { Object.assign(w.state.body, body); assert.match(act(t, w, 'take', ['all the honey'], { on: 'the bees' }), /You have no honeycomb/); assert.equal(has(w, COMB), 0); assert.ok(w.state.body.hurt <= body.hurt) }
+})
+test('the rain puts a candle out, and what is left of it burns again', t => {
+  // An hour that is dry, and rain in the next ones.
+  const w = world(t, { at: LAND.at as Pt }), wet = (h: number) => rainAt(w.now() + h * HOUR, w.state); let n = 0
+  while (n++ < 4000 && !([0, 0.25, 0.5].every(h => wet(h) === 0) && [1, 2, 3, 4, 5, 6].some(h => wet(h) > 0.3))) t.mock.timers.setTime(Date.now() + HOUR / 2)
+  well(w); w.state.heaps = []; give(w, CANDLE, 1); fire(w); assert.match(act(t, w, 'light', ['candle']), /It stands still and small/); w.state.fires = []
+  assert.equal(bees(w).shows().candles!.length, 1); while (wet(0) <= 0.3) t.mock.timers.setTime(Date.now() + HOUR / 4)
+  assert.ok(!facts(w).some(f => /small flame/.test(f))); w.state.news = []; bees(w).pulse(w.state, w.now())
+  assert.ok(!bees(w).shows().candles?.length); assert.match(w.state.news.join(' '), /Drops of rain fall on the candle/); assert.equal(has(w, CANDLE), 1)
+})
+test('times and places in the file that cannot be do no harm', t => {
+  const dir = newDir(t), w = world(t, { dir }), now = w.now(); w.save(); w.stop()
+  writeFileSync(join(dir, 'bees.json'), JSON.stringify({ v: 1, trees: {}, hives: [{ x: TREE.x + 2, z: TREE.z, turn: 0, of: 'basket', comb: 5, at: 9e15, since: 9e15 }, { x: 1e300, z: 0, turn: 0, of: 'log', comb: 0, at: now }], candles: [{ x: 1, z: 0, until: 9e15 }], knows: [], swarm: { x: 0, z: 0, y: 1, at: 9e15, year: 3 } }))
+  const on = new World(dir); bees(on).pulse(on.state, on.now()); on.save(); on.stop()
+  const f = JSON.parse(readFileSync(join(dir, 'bees.json'), 'utf8')) as { hives: { at: number; since?: number }[]; candles: { until: number }[]; swarm?: { at: number } }
+  assert.equal(f.hives.length, 1); assert.ok(f.hives[0]!.at <= Date.now() && (f.hives[0]!.since ?? 0) <= Date.now()); assert.ok(f.candles.every(c => c.until <= Date.now() + BURN_MS)); assert.ok(!f.swarm || f.swarm.at <= Date.now())
 })

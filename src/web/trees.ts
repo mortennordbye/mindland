@@ -138,11 +138,26 @@ export class Trees {
     return (turn, high, side) => { out.set(Math.sin(turn), 0, Math.cos(turn)); ray.set(from.set(t.x + out.x * 3 + out.z * side, low + high, t.z + out.z * 3 - out.x * side), out.clone().negate()); const hit = ray.intersectObject(wood)[0]; return hit && 3 - hit.distance }
   }
 
+  #oak: THREE.Material | undefined
+  /** An oak, for a piece of bark that goes over into its trunk: where the bark is at a point (see bark()), with its place in the picture and its side, all for a mesh that stands as the tree does and wears the same skin. */
+  skin(t: Tree) {
+    const s = at(t), stands = matrix(s).clone(), back = stands.clone().invert(), wood = new THREE.Mesh(this.#trunks.get(s.name)!, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })), ray = new THREE.Raycaster(), low = ground(t.x, t.z), out = new THREE.Vector3(), from = new THREE.Vector3(), { normal, color } = wood.geometry.attributes
+    wood.matrixAutoUpdate = false; wood.matrix.copy(stands); wood.updateMatrixWorld(true)
+    return { stands, back, material: this.#oak!, on: (turn: number, high: number, side: number) => {
+      out.set(Math.sin(turn), 0, Math.cos(turn)); ray.set(from.set(t.x + out.x * 3 + out.z * side, low + high, t.z + out.z * 3 - out.x * side), out.clone().negate())
+      const h = ray.intersectObject(wood)[0], f = h?.face, k = h?.barycoord
+      if (!h || !f || !k || !h.uv) return
+      const mean = (all: THREE.BufferAttribute | THREE.InterleavedBufferAttribute) => [f.a, f.b, f.c].reduce((n, i, j) => n.addScaledVector(from.fromBufferAttribute(all, i), k.getComponent(j)), new THREE.Vector3())
+      return { at: h.point.clone(), uv: [h.uv.x, h.uv.y] as [number, number], n: mean(normal!).normalize(), tone: color ? mean(color) : new THREE.Vector3(1, 1, 1) }
+    } }
+  }
+
   constructor(get: (n: string) => Piece[], q: Quality) {
     this.#reach = 0.7 + 0.3 * Math.min(1, q.grass / 34000); this.#cell = q.shadow > 1024 ? 256 : 192
     const leaves = (r: number, g: number, b: number, leafy?: 1) => material({ map: image('life_leaves_d'), normalMap: image('life_leaves_n', false), color: new THREE.Color(r, g, b), side: THREE.DoubleSide, roughness: 0.6 }, { through: 0.9, ...OWN, ...(leafy && { leafy }) })
     const olive = { leaves: leaves(1.35, 1.75, 0.6, 1), branches: tinted('life_branches', 1, 1, 1), trunk: trunk('life_trunk', 1, 1, 1) }, ever = { ...olive, leaves: leaves(1.3, 1.6, 0.75) }, model = get('olive')
     const oaks = { leaves: twigs([1.08, 1.12, 0.95], 0.85, { ...OWN, leafy: 1 }), trunk: trunk('bark_oak', 1.25, 1.2, 1.1, 1, 0.63) }, needles = twigs([1.5, 1.5, 1.35], 0.45, OWN), firs = { leaves: needles, trunk: trunk('bark_spruce', 1.7, 1.5, 1.35, 0.45, 0.0185) }, pines = { leaves: needles, trunk: trunk('bark_pine', 0.95, 0.95, 0.92, 0.45, 0.0196) }
+    this.#oak = oaks.trunk
     const mats: Partial<Record<Name, Partial<Record<string, THREE.Material>>>> = { oak: oaks, oak2: oaks, olive, ever, spruce: firs, spruce2: firs, spruce3: firs, scots: pines, scots2: pines }, coarse = new Map<Name, Piece[]>(), white = { leaves: twigs([1.08, 1.12, 0.95], 0.85, { ...OWN, body: `${WOODEN.keep}diffuseColor.rgb*=tone(vOwn);${YELLOW('vOwn')}`, normal: WOODEN.back + SOFT_LIGHT }), trunk: trunk('bark_birch', 1, 1, 1, 0.3, 0.0165) }, grey = trunk('bark_oak', 1.25, 1.5, 1.85, 0.35, 0.0165)
     Object.assign(mats, { birch: white, birch2: white, sapling: white, rowan: { leaves: twigs([1.08, 1.12, 0.95], 0.85, { ...OWN, leafy: 1, body: `${WOODEN.keep}diffuseColor.rgb*=tone(vOwn);`, normal: WOODEN.back + SOFT_LIGHT }), trunk: grey }, snag: { trunk: grey } })
     for (const name of NAMES) {
@@ -293,13 +308,14 @@ export class Trees {
     const { x, z } = camera.position, far = (t: Stand) => Math.hypot(t.x - x, t.z - z), seen = (t: Stand, down = false) => { const f = FRAME[t.name], y = t.y + f.y * t.s; this.#ball.center.set(t.x, down ? 2 * WATER - y : y, t.z); this.#ball.radius = Math.hypot(f.r, f.w) * t.s; return this.#frustum.intersectsSphere(this.#ball) }
     // below: only in the reflection
     const by = Object.fromEntries(NAMES.map(n => [n, { near: [], middle: [], below: [], rest: [] }])) as unknown as Record<Name, Record<'near' | 'middle' | 'below' | 'rest', Stand[]>>, greats: Stand[] = []
+    const his = (this.#mine && this.#stands.get(this.#mine)) || [], fourth = his.length > 4 ? his.map(far).sort((a, b) => a - b)[3]! : Infinity
     for (const l of this.#mine ? [...land.near(x, z, GREAT + 2), this.#mine] : land.near(x, z, GREAT + 2)) for (const t of this.#stands.get(l) ?? []) {
       if (!t.s) continue
-      const d = far(t), more = FRAME[t.name].reach * this.#reach, to = by[t.name]
+      const d = far(t), more = FRAME[t.name].reach * this.#reach, to = by[t.name], fine = l !== this.#mine ? 1 : d > fourth ? 0 : Math.min(1, (2 * FRAME[t.name].r * t.s) / 6) ** 2 // of his own only the four nearest have all their leaves, and a small one only from very near
       if (t.great && d < GREAT) greats.push(t)
       if (d >= Math.max(MIDDLE * more, SHADE)) continue
       if (d >= MIDDLE * more || !seen(t)) (all || seen(t, true) ? to.below : to.rest).push(t)
-      else if (d < NEAR * more * (t.lean ? 3 : 1) && !ONE.has(t.name)) to.near.push(t) // one that lies shows its trunk
+      else if (d < NEAR * more * fine * (t.lean ? 3 : 1) && !ONE.has(t.name)) to.near.push(t) // one that lies shows its trunk
       else to.middle.push(t)
     }
     for (const [name, k] of this.#kinds) {

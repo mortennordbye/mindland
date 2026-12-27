@@ -17,6 +17,7 @@ import { Parts } from './parts.ts'
 import { fence, isLarge, plant, treeFor } from './planted.ts'
 import type { Bare } from './cover.ts'
 import type { Garden } from './garden.ts'
+import { timberSkin, Wood } from './timber.ts'
 import type { Trees } from './trees.ts'
 
 const DOORS = 4, EACH = 150, CANDLES = 8, PUFFS = 14, NEAR = 18, FAR = 60, SMALL = 45
@@ -57,10 +58,10 @@ export class Grows {
   lights: THREE.Vector3[] = []
   #trees: Trees
   #t = { value: 0 }; #much = { value: 0 }; #size = { value: 900 }
-  #solid: THREE.Mesh; #inside: THREE.Mesh; #dots: THREE.Points; #near: THREE.InstancedMesh
+  #wood: THREE.Mesh | undefined; #rims: THREE.InstancedMesh[] = []; #solid: THREE.Mesh; #inside: THREE.Mesh; #dots: THREE.Points; #near: THREE.InstancedMesh
   doors: Door[] = []
   #had = ''; #flames = ''; #from: { x: number; z: number; land: object; trees: ReturnType<typeof beeTreesNear> } | undefined
-  #barks = new Map<string, ReturnType<Trees['bark']>>()
+  #barks = new Map<string, { bark: ReturnType<Trees['bark']>; skin: ReturnType<Trees['skin']> }>()
   #planted = ''
   constructor(garden: Garden) {
     const plain = garden.made.materials.plain; this.#trees = garden.trees; garden.small = b => this.#clear(b)
@@ -86,20 +87,25 @@ export class Grows {
     if (key !== this.#had) {
       this.#had = key; this.changed++
       const o = new Parts(11), insides: THREE.BufferGeometry[] = []; this.doors = []; this.lights = []
+      for (const r of this.#rims) { this.root.remove(r); r.geometry.dispose(); r.dispose() } this.#rims = []
       o.begin({ id: 'grows', craft: 1 }, new THREE.Matrix4())
-      for (const e of own) { const k = keyOf(e.tree); let bark = this.#barks.get(k); if (!bark) { if (this.#barks.size > 12) this.#barks.clear(); this.#barks.set(k, (bark = this.#trees.bark(e.tree))) } const h = hole(o, e, bark); if (h) { insides.push(h.inside); this.doors.push({ ...h.door, smoke: smoke(e.home) ? 1 : 0 }) } }
-      for (const h of homes) this.doors.push({ ...hive(o, h), smoke: smoke(h) ? 1 : 0 })
+      for (const e of own) { const k = keyOf(e.tree); let bark = this.#barks.get(k); if (!bark) { if (this.#barks.size > 12) this.#barks.clear(); this.#barks.set(k, (bark = { bark: this.#trees.bark(e.tree), skin: this.#trees.skin(e.tree) })) } const h = hole(o, e, bark.bark, bark.skin); if (h) { insides.push(h.inside); this.#rims.push(h.rim); this.root.add(h.rim); this.doors.push({ ...h.door, smoke: smoke(e.home) ? 1 : 0 }) } }
+      const wood = new Wood(7)
+      for (const h of homes) this.doors.push({ ...hive(o, wood, h), smoke: smoke(h) ? 1 : 0 })
       if (hang) this.doors.push(swarm(o, hang, treesNear(hang.x, hang.z, 7).sort((a, b) => Math.hypot(a.x - hang.x, a.z - hang.z) - Math.hypot(b.x - hang.x, b.z - hang.z))[0]))
       for (const c of candles) {
         const h = 0.035 + 0.11 * left(c), y = standing(s.built, c.x, c.z), g = new THREE.CylinderGeometry(0.0165, 0.019, h, 14, 4), q = g.attributes.position!; for (let i = 0; i < q.count; i++) { const a = Math.atan2(q.getX(i), q.getZ(i)), k = 1 + 0.07 * Math.sin(a * 3 + c.x) * Math.sin(q.getY(i) * 60); q.setX(i, q.getX(i) * k); q.setZ(i, q.getZ(i) * k) }
-        g.computeVertexNormals(); o.painted(g, i => { const v = Math.max(0, q.getY(i) / h + 0.5), k = 1.6 + 3 * v ** 3; return [1.05 * k, 0.5 * k, 0.09 * k] }, [c.x, y + h / 2, c.z]); /* the flame shines through its top */ o.plain(new THREE.CylinderGeometry(0.03, 0.036, 0.012, 14), 0xc8953a, [c.x, y + 0.006, c.z]); o.plain(new THREE.CylinderGeometry(0.0018, 0.0022, 0.016, 5), 0x15100c, [c.x, y + h + 0.006, c.z]) // the wax that ran down makes its foot
+        g.computeVertexNormals(); o.painted(g, i => { const v = Math.max(0, q.getY(i) / h + 0.5), k = 1.6 + 3 * v ** 3; return [1.05 * k, 0.5 * k, 0.09 * k] }, [c.x, y + h / 2, c.z], undefined, undefined, 0.6); /* the flame shines through its top */ o.plain(new THREE.CylinderGeometry(0.03, 0.036, 0.012, 14), 0xc8953a, [c.x, y + 0.006, c.z]); o.plain(new THREE.CylinderGeometry(0.0018, 0.0022, 0.016, 5), 0x15100c, [c.x, y + h + 0.006, c.z]) // the wax that ran down makes its foot
         for (let i = 0; i < 3; i++) { const a = i * 2.3 + c.z; o.plain(new THREE.SphereGeometry(0.0055, 6, 5).scale(1, 2.6, 1), 0xe0ae50, [c.x + Math.sin(a) * 0.0175, y + h - 0.014 - 0.012 * i, c.z + Math.cos(a) * 0.0175]) }
         this.lights.push(new THREE.Vector3(c.x, y + h + 0.05, c.z))
       }
       for (const p of tall) if (p.fence) fence(o, p)
-      for (const p of small) plant(o, p, y.leaves, y.fall, Math.max(0.2, Math.min(1, 5 / small.length)))
+      for (const p of small) plant(o, p, y.leaves, y.fall, Math.max(0.15, Math.min(1, 4 / small.length)))
       this.#spots = [...homes.map(h => ({ x: h.x, z: h.z, r: 0.36 })), ...candles.map(c => ({ x: c.x, z: c.z, r: 0.3 })), ...small.map(p => ({ x: p.x, z: p.z, r: p.fence ? 0.4 : 0.24 })), ...tall.map(p => ({ x: p.x, z: p.z, r: 0.45 })), ...own.flatMap((e, i) => (e.home?.dead && this.doors[i] ? [{ x: this.doors[i].x + this.doors[i].out[0] * 0.45, z: this.doors[i].z + this.doors[i].out[1] * 0.45, r: 0.5 }] : []))]
       this.#where = `|${this.#spots.map(o => `${o.x.toFixed(1)},${o.z.toFixed(1)},${o.r}`).join()}`
+      // The pictures of bark and string come with the first hive.
+      if (homes.length && !this.#wood) { this.#wood = new THREE.Mesh(new THREE.BufferGeometry(), timberSkin()); this.#wood.frustumCulled = false; this.#wood.castShadow = this.#wood.receiveShadow = true; this.root.add(this.#wood) }
+      if (this.#wood) this.#form(this.#wood, homes.length ? wood.geo() : null)
       this.#form(this.#solid, o.merged('plain')); this.#form(this.#inside, insides.length ? joined(insides) : null)
       this.doors.sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z)); this.#points()
     }

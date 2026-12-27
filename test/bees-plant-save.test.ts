@@ -11,7 +11,7 @@ import { SORTS } from '../src/shared/planted.ts'
 import { allSeen } from '../src/shared/seen.ts'
 import { heap, settle, spot } from './home.ts'
 
-const START = Date.UTC(2027, 5, 1) + 9 * HOUR, FREE = spot(0, 0, 1.6)
+const START = Date.UTC(2027, 5, 1) + 9 * HOUR, FREE = spot(6, 0, 1.6)
 const well = (w: World) => { Object.assign(w.state.body, { food: 90, water: 95, warm: 95, sleep: 95, health: 100, fear: 0, hurt: 0, sick: 0, at: w.now() }); Object.assign(w.state, { ate: w.now(), drank: w.now(), slept: w.now(), relieved: w.now() }) }
 /** He has a planted acorn and a hive without bees. */
 function life(t: TestContext, mid = false) {

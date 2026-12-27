@@ -4,7 +4,7 @@
  */
 import { join } from 'node:path'
 import { stepOf } from '../shared/age.ts'
-import { ALSO, after, beeTreesNear, BEES, BURN_MS, CANDLE, candleNear, COMB, FILLS, flying, HANGS_FOR, HELPS, HOLE, HONEY, isComb, isWinter, keyOf, LOG, MOST, putCandles, SMOKE, SMOKES, SWARMS, TAKES, WAX, wild, WINTER, type BeeHome, type BeesShown, type Candle } from '../shared/bees.ts'
+import { ALSO, after, beeTreesNear, BEES, BURN_MS, CANDLE, candleNear, COMB, DEEP, FILLS, flying, HANGS_FOR, HELPS, HOLE, HONEY, isComb, isWinter, keyOf, LOG, MOST, putCandles, SMOKE, SMOKES, SWARMS, TAKES, WAX, wild, WINTER, type BeeHome, type BeesShown, type Candle } from '../shared/bees.ts'
 import { DAY, HOUR } from '../shared/clock.ts'
 import { nameStuff, parse, some, stuff, type Action, type Have } from '../shared/craft.ts'
 import { blocked, connected, treesNear, waterNear, type Place, type Pt } from '../shared/land.ts'
@@ -34,7 +34,8 @@ const OFTEN = 72, SOMETIMES = 48
 const plain = (t = '') => t.toLowerCase().replace(/[^\p{L}\p{N} ]+/gu, ' ').replace(/ +/g, ' ').trim()
 const isNumber = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n)
 const colony = (c: Partial<Colony> | null | undefined): c is Colony => !!c && typeof c === 'object' && isNumber(c.comb) && c.comb >= 0 && c.comb <= MOST && isNumber(c.at) && [c.dead, c.smoke].every(n => n === undefined || isNumber(n))
-const placed = (o: { x?: unknown; z?: unknown } | null | undefined): boolean => !!o && typeof o === 'object' && isNumber(o.x) && isNumber(o.z)
+const FAR = 1e5 // metres: nothing of his is so far away
+const placed = (o: { x?: unknown; z?: unknown } | null | undefined): boolean => !!o && typeof o === 'object' && isNumber(o.x) && isNumber(o.z) && Math.abs(o.x) < FAR && Math.abs(o.z) < FAR
 const rows = <T>(v: unknown): T[] => (Array.isArray(v) ? v as T[] : [])
 /** What smokes and does not burn with a flame. */
 const smoulders = (k: string) => { const s = stuff(k); return !s.tool && !s.food && !!s.burns && ((s.leafy ?? 0) > 0 || !!s.tinder || k === 'bark') }
@@ -54,6 +55,7 @@ export class Bees implements Part {
   #near: { x: number; z: number; all: Tree[] } | undefined
   #looked = -Infinity
   #words = false
+  #sane = false
   constructor(l: Lends) {
     this.#b = l.body; this.#file = join(l.dir, 'bees.json')
     const f = loadPart<BeesFile>(this.#file), w = f?.swarm
@@ -122,11 +124,13 @@ export class Bees implements Part {
 
   #flame() { const s = this.#s, now = this.#now; return s.fires.some(f => f.until > now && Math.hypot(f.x - s.x, f.z - s.z) < 2.4) }
   #smoked(o: Home) { const now = this.#now, s = this.#s; return (o.c.smoke !== undefined && now - o.c.smoke < SMOKE * HOUR && now >= o.c.smoke) || s.fires.some(f => f.until > now && Math.hypot(f.x - o.x, f.z - o.z) - o.r < 1.4) }
-  /** They sting: it hurts and he is afraid, and that is all. One who is weak steps back before they are at him. */
+  /** One who is weak, or whom they stung a short time ago, steps back before they are at him. Then he has no comb either. */
+  #shy() { const b = this.#s.body; return b.health < 30 || b.hurt > 0.25 }
+  /** They sting: it hurts and he is afraid, and that is all. */
   #sting(much: number): string {
     const b = this.#s.body
     b.fear = Math.min(100, (b.fear ?? 0) + 22); b.calm = Math.max(0, b.calm - 12)
-    if (b.health < 30 || b.hurt >= 0.4) return 'They come out in a dark cloud with a loud, high hum. You step back before they are at you.'
+    if (this.#shy()) return 'They come out in a dark cloud with a loud, high hum. You step back before they are at you.'
     b.hurt = Math.max(b.hurt, Math.min(0.4, b.hurt + much)); this.#b.touch(-6)
     return 'They come out in a dark cloud with a loud, high hum, and they sting your nose and your paws. It burns like fire.'
   }
@@ -145,17 +149,18 @@ export class Bees implements Part {
   }
   /** What he gets of their combs. In the smoke or in the winter they sit still. Else he gets one, and then he must let go. */
   #take(home: Home, many: number | undefined, h: Hands): string | undefined {
-    const s = this.#s, now = this.#now, lives = this.#lives(home), there = Math.floor(home.c.comb + 1e-6), winter = isWinter(now, s), quiet = !lives || this.#smoked(home) || (winter && flying(now, s) === 0), where = home.hive ? (home.hive.of === 'log' ? 'the hollow log' : 'the basket') : 'the hole'
+    const s = this.#s, now = this.#now, lives = this.#lives(home), touch = home.c.comb - (home.tree ? DEEP : 0), there = Math.floor(touch + 1e-6), winter = isWinter(now, s), quiet = !lives || this.#smoked(home) || (winter && flying(now, s) === 0), where = home.hive ? (home.hive.of === 'log' ? 'the hollow log' : 'the basket') : 'the hole'
     this.#b.face([home.x, home.z]); this.#knows(home)
     if (home.hive && home.hive.since === undefined && !home.c.comb) return h.fail('dig', `Nothing is in ${where}. No bee lives there.`, 0.05)
-    if (there < 1) { const hit = quiet ? '' : ` ${this.#sting(0.12)}`; return h.fail('dig', `You feel in ${where}. The combs there are thin and empty.${hit}`, 0.1) }
+    if (there < 1) { const hit = quiet ? '' : ` ${this.#sting(0.12)}`; return h.fail('dig', `You feel in ${where}. ${home.c.comb >= 1 ? 'The combs that you can touch are thin and empty. Others hang deeper than your arm goes.' : 'The combs there are thin and empty.'}${hit}`, 0.1) }
+    if (!quiet && this.#shy()) return h.fail('dig', `You reach for ${where}. ${this.#sting(0)} You have no honeycomb.`, 0.05)
     const id = this.#make(COMB)
     if (!id) return
     const n = Math.max(1, Math.min(there, quiet ? many ?? 2 : 1)), left = home.c.comb - n
     this.#put(home, { comb: left, at: now }); h.give(id, n)
     h.do('dig', quiet ? 0.15 + 0.08 * n : 0.1, { event: 'Took honeycomb from the bees' })
     if (this.#b.grown?.drives) this.#b.enjoy('honey', 8, `bees ${home.key}`)
-    const got = `You reach into ${where} and break off ${some(n, id)}, heavy and sticky.`, rest = left < 1 ? 'Nothing with honey in it hangs there any more.' : left < WINTER ? 'Only a little honey hangs there still.' : 'Much honey hangs there still.'
+    const got = `You reach into ${where} and break off ${some(n, id)}, heavy and sticky.`, rest = left < 1 ? 'Nothing with honey in it hangs there any more.' : touch - n < 1 ? 'What hangs there still is deeper than your arm goes.' : left < WINTER ? 'Only a little honey hangs there still.' : 'Much honey hangs there still.'
     if (!lives) return `${got} No bee is there. ${rest}`
     return quiet ? `${got} ${this.#smoked(home) ? 'The bees sit still in the smoke, and only a few of them walk over your paw.' : 'The bees sit close together, cold and slow, and they do not fly.'} ${rest}` : `${got} ${this.#sting(0.22)} You let go and get away from ${where}.`
   }
@@ -187,7 +192,7 @@ export class Bees implements Part {
   // ---- honey, wax and light
 
   #press(word: string, things: string[], all: string, h: Hands): string | undefined {
-    const id = this.#kind(COMB)?.id, have = h.have(), said = things.map(o => parse(o)).find(p => p?.what === id)
+    const id = this.#kind(COMB)?.id, have = h.have(), said = things.map(o => parse(o)).find(p => p?.what === id) ?? (things.some(o => /^((the|a|my) )?combs?$/.test(o)) ? { n: 0 } : undefined)
     if (!id || !have[id] || !said || !/^(press|squeeze|crush|mash|wring|strain|squash|melt|heat|warm|cook|burn|drip|drain|separate|hit|pound)$/.test(word)) return
     const hot = /^(melt|heat|warm|cook|burn)$/.test(word)
     if (hot && !this.#flame()) return h.fail('cook', 'No fire burns beside you. The comb stays as it is.', 0.05)
@@ -198,8 +203,10 @@ export class Bees implements Part {
     return `${hot ? 'The comb gets soft in the heat, and the honey runs out of it.' : 'The thin walls of the comb break, and the honey runs out between your claws.'} What is left of the comb is pale and soft like clay, and it smells sweet. You have ${some(n, honey)} and ${some(n, wax)}.`
   }
   #candle(word: string, things: string[], rest: string, h: Hands): string | undefined {
-    const wax = this.#kind(WAX)?.id, have = h.have(), said = things.map(o => parse(o)?.what), wish = /\bcandles?\b/.test(`${rest} ${things.filter(o => !parse(o)).join(' ')}`) || /^candles?$/.test(things.join(' '))
+    const wax = this.#kind(WAX)?.id, have = h.have(), said = things.map(o => parse(o)?.what), wish = /\bcandles?\b/.test(`${rest} ${things.filter(o => !parse(o)).join(' ')}`) || /^((\d+|a|the|some|two|three) )?(wax )?candles?$/.test(things.join(' '))
     if (!wax || !have[wax] || !/^(make|dip|press|roll|melt|pour|tie|weave|wrap|put|rub|cook|burn|heat|warm|twist|wind|form|shape|build|craft|cover|spread|push|stick|knead|create|hang)$/.test(word)) return
+    const own = this.#kind(CANDLE)?.id
+    if (own && have[own] && said.includes(own) && !said.includes(wax) && !/^(make|dip|roll|form|shape|build|craft|create)$/.test(word)) return // he does something with one that is done
     const string = said.find(k => !!k && !!have[k] && isWick(k)), soft = /^(melt|heat|warm|cook|burn)$/.test(word)
     if (!(said.includes(wax) && (string || wish || soft)) && !wish) return
     if (!said.includes(wax) && things.some(o => { const k = parse(o)?.what; return k && k !== this.#kind(CANDLE)?.id && !isWick(k) })) return
@@ -220,7 +227,7 @@ export class Bees implements Part {
     const burns = candleNear(s.x, s.z, now), id = this.#kind(CANDLE)?.id, have = h.have()
     if (/^(blow|quench|extinguish|put|snuff|stop|pinch)$/.test(word) && burns && (/\bout\b/.test(`${all} ${idea}`) || !/^(put|blow)$/.test(word) || (word === 'blow' && /\bcandles?\b/.test(all)))) {
       if (!id) return
-      this.#set({ ...this.#f, candles: this.#f.candles.filter(c => c !== burns), burnt: Math.min(BURN_MS * 0.9, Math.max(0, BURN_MS - (burns.until - now))) })
+      this.#set({ ...this.#f, candles: this.#f.candles.filter(c => c !== burns), burnt: this.#burnt(burns, now) })
       h.give(id, 1); h.do('blow', 0.02, { event: 'Blew out a candle' }); this.#b.face([burns.x, burns.z])
       return 'You blow, and the small flame is gone. A thin line of smoke goes up from the string. You take the candle, and it is shorter than before.'
     }
@@ -236,6 +243,9 @@ export class Bees implements Part {
     h.do('burn', 0.03, { event: 'Lit a candle' })
     return `The string takes the flame. It stands still and small and yellow, and it does not smoke.${isLight(now, s) ? '' : ' You see your paws, and what lies round you, in its light.'}`
   }
+
+  /** How much of a candle is gone, in ms. */
+  #burnt(c: Candle, now: number) { return Math.min(BURN_MS * 0.9, Math.max(0, BURN_MS - (c.until - now))) }
 
   // ---- a home for them
 
@@ -297,6 +307,7 @@ export class Bees implements Part {
     if (event && /^Said: /.test(event)) return
     if (now - this.#looked < HOUR / 2 && now >= this.#looked) return
     this.#looked = now
+    if (!this.#sane) { this.#sane = true; this.#past(now) }
     const f = this.#f, day = (at: number) => yearDay(at, s), days = (c: Colony) => (now - c.at) / DAY
     let next = f, seen: string | undefined
     // The bees of a tree or a hive: they fill their combs, and in the winter they eat them.
@@ -310,18 +321,26 @@ export class Bees implements Part {
     const hives = f.hives.map(v => {
       if (v.since === undefined || v.dead || days(v) < 0.25) return v
       const bloom = day(now) >= FILLS[0] && day(now) < FILLS[1] ? this.#blooms(v.x, v.z) : 1, n = goes(v, bloom)
-      const why = !n.dead && now - v.since > 3 * DAY ? (bloom < 0.2 ? 'flowers' as const : v.of === 'basket' && day(now) >= FILLS[1] && exposure(s.built, v.x, v.z).rain > 0.6 && !treesNear(v.x, v.z, 5).some(t => Math.hypot(t.x - v.x, t.z - v.z) < t.trunk + 2.2) ? 'rain' as const : undefined) : undefined
+      const why = !n.dead && now - v.since > 3 * DAY ? !flying(now, s) ? undefined : (bloom < 0.2 ? 'flowers' as const : v.of === 'basket' && day(now) >= FILLS[1] && exposure(s.built, v.x, v.z).rain > 0.6 && !treesNear(v.x, v.z, 5).some(t => Math.hypot(t.x - v.x, t.z - v.z) < t.trunk + 2.2) ? 'rain' as const : undefined) : undefined
       if (!why) return n
       const { since, ...rest } = n
       if (Math.hypot(v.x - s.x, v.z - s.z) < 14 && s.activity.kind !== 'sleep') seen = 'The bees come out of their home in a dark cloud. They fly over the trees, and the hum gets low and is gone.'
       return { ...rest, left: why }
     })
     if (trees.length !== Object.keys(f.trees).length || trees.some(([k, c]) => f.trees[k] !== c) || hives.some((v, i) => v !== f.hives[i])) next = { ...next, trees: Object.fromEntries(trees), hives }
-    const candles = next.candles.filter(c => c.until > now)
-    if (candles.length < next.candles.length) next = { ...next, candles }
+    const wet = (c: Candle) => rainAt(now, s) * exposure(s.built, c.x, c.z).rain > 0.05, candles = next.candles.filter(c => c.until > now && !wet(c)), out = next.candles.filter(c => c.until > now && wet(c)), id = this.#kind(CANDLE)?.id
+    // The rain puts them out. They lie there, and one of them is short.
+    if (out.length && id) { s.heaps = [...s.heaps, ...out.map(c => ({ id: `h${++s.made}`, x: c.x, z: c.z, has: { [id]: { n: 1, old: 0, wet: 0.3 } } }))]; if (s.activity.kind !== 'sleep' && out.some(c => Math.hypot(c.x - s.x, c.z - s.z) < 6)) seen = 'Drops of rain fall on the candle, and its flame is out.' }
+    if (candles.length < next.candles.length) next = { ...next, candles, ...(out[0] && { burnt: this.#burnt(out[0], now) }) }
     next = this.#swarms(next, s, now)
     if (next !== f) this.#set(next); else this.#draw()
     if (seen) s.news = [...s.news, seen].slice(-6)
+  }
+  /** A file can hold a time that has not come yet. Nothing of it happened later than now. */
+  #past(now: number): void {
+    const f = this.#f, c = <T extends Colony>(c: T): T => ({ ...c, at: Math.min(c.at, now), ...(c.dead !== undefined && { dead: Math.min(c.dead, now) }), ...(c.smoke !== undefined && { smoke: Math.min(c.smoke, now) }) })
+    const late = [...Object.values(f.trees), ...f.hives].some(o => Math.max(o.at, o.dead ?? 0, o.smoke ?? 0) > now) || f.hives.some(h => (h.since ?? 0) > now) || f.candles.some(o => o.until > now + BURN_MS) || (f.swarm?.at ?? 0) > now || !(Math.abs(f.burnt ?? 0) <= BURN_MS)
+    if (late) this.#set({ ...f, trees: Object.fromEntries(Object.entries(f.trees).map(([k, o]) => [k, c(o)])), hives: f.hives.map(h => ({ ...c(h), ...(h.since !== undefined && { since: Math.min(h.since, now) }) })), candles: f.candles.map(o => ({ ...o, until: Math.min(o.until, now + BURN_MS) })), ...(f.swarm && { swarm: { ...f.swarm, at: Math.min(f.swarm.at, now) } }), burnt: undefined })
   }
   /** Once in a year some of them look for a new home near his. */
   #swarms(f: BeesFile, s: State, now: number): BeesFile {
@@ -360,7 +379,7 @@ export class Bees implements Part {
         if (!beside) { if (fly > 0.1 || o.off < 5) it('hum', fly > 0.1 ? `A deep hum comes from ${o.hive ? `the ${what}` : 'a thick old oak'} near you, and bees fly there and away again.` : `A very low hum comes from ${o.hive ? `the ${what}` : 'a thick old oak'} near you.`, 0.42, OFTEN); continue }
         const smoke = this.#smoked(o), much = o.c.comb
         if (smoke) it('smoke', 'Where the smoke goes, the bees sit still between their combs.', 0.6, 6)
-        else if (winter) it(`winter ${much < 1.2 ? 'thin' : ''}`, much < 1.2 ? `The hum in the ${what} is very weak. Dead bees lie on the ground, and almost no honey is left in the combs.` : `The bees sit close together in the ${what}, and the hum is low. No bee flies.`, 0.55, SOMETIMES)
+        else if (winter && fly === 0) it(`winter ${much < 1.2 ? 'thin' : ''}`, much < 1.2 ? `The hum in the ${what} is very weak. Dead bees lie on the ground, and almost no honey is left in the combs.` : `The bees sit close together in the ${what}, and the hum is low. No bee flies.`, 0.55, SOMETIMES)
         else it('hole', o.hive ? `Bees go in and out of the ${what} that you put there.` : fly > 0.1 ? 'Bees go in and out of a dark hole in the old oak beside you, as high as your head.' : 'There is a dark hole in the old oak beside you, and it hums in it.', 0.55, SOMETIMES)
         if (light) it(`comb ${much >= WINTER ? 'full' : much >= 1 ? 'some' : 'none'}`, much >= WINTER ? `Inside the ${o.hive ? what : 'hole'} hang thick yellow combs, one beside the other. It smells sweet, of honey.` : much >= 1 ? `A few combs with honey hang inside the ${o.hive ? what : 'hole'}, and there are open places between them.` : `The combs inside the ${o.hive ? what : 'hole'} are thin and light, with no honey in them.`, 0.5, SOMETIMES)
       }
@@ -377,13 +396,13 @@ export class Bees implements Part {
       }
     }
     const kind = (k: { is: string }) => { const id = this.#kind(k)?.id; return id && have[id] ? id : undefined }
-    if (kind(COMB)) say('has comb', 'The honeycomb is heavy. Where you hold it, the thin walls break, and honey runs over your claws.', 0.36)
+    if (kind(COMB)) say('has comb', 'The thin walls of the honeycomb break where your claws touch them, and honey runs out.', 0.36, OFTEN * 3)
     const wax = kind(WAX), hot = this.#flame()
-    if (wax && hot) say('wax fire', 'The wax beside the fire is soft, and one side of it runs like water.', 0.4)
-    if (wax && !hot && Object.keys(have).some(isWick)) say('wax string', 'A little wax sticks to the string that you have, and there the string is smooth and stiff.', 0.36)
+    if (wax && hot) say('wax fire', 'The wax beside the fire is soft, and one side of it runs like water.', 0.4, OFTEN * 3)
+    if (wax && !hot && Object.keys(have).some(isWick)) say('wax string', 'A little wax sticks to the string that you have, and there the string is smooth and stiff.', 0.36, OFTEN * 3)
     const candle = kind(CANDLE), lit = candleNear(s.x, s.z, now)
-    if (candle && !lit && !light) say('candle', `You have a candle. ${hot ? 'The fire burns beside you.' : 'Its string is white and dry.'}`, 0.37)
-    if (lit && !light) say('lit', 'The small flame of the candle stands still, and you see your paws in its light.', 0.35, 24)
+    if (candle && !lit && !light) say('candle', `You have a candle. ${hot ? 'The fire burns beside you.' : 'Its string is white and dry.'}`, 0.37, OFTEN * 2)
+    if (lit && !light && rainAt(now, s) * exposure(s.built, lit.x, lit.z).rain <= 0.05) say('lit', 'The small flame of the candle stands still, and you see your paws in its light.', 0.35, 24)
     return out
   }
   told(keys: readonly string[]): void { const all = keys.flatMap(k => /^bees (?:line|hum|hole|comb \S+) (\S+)$/.exec(k)?.[1] ?? []); if (all.some(k => !this.#f.knows.includes(k))) this.#set({ ...this.#f, knows: [...new Set([...this.#f.knows, ...all])].slice(-KEPT) }) }

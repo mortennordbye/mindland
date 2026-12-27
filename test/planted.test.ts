@@ -15,12 +15,13 @@ import { highOf, NAMES, shareOf, SORTS, stageOf, treeOf } from '../src/shared/pl
 import { YEAR, yearAt } from '../src/shared/seasons.ts'
 import { allSeen } from '../src/shared/seen.ts'
 import { terrain } from '../src/shared/terrain.ts'
-import { heap, house, LAND, settle, spot } from './home.ts'
+import { animalSpots } from '../src/shared/animals.ts'
+import { heap, house, LAND, settle, spot, thing } from './home.ts'
 
 const ON = 'drive,needs,pace,sense,matter,laws,plant', OFF = 'drive,needs,pace,sense,matter,laws'
 const START = Date.UTC(2027, 5, 1) + 9 * HOUR
 const newDir = (t: TestContext) => { const d = mkdtempSync(join(tmpdir(), 'ai-plant-')); t.after(() => rmSync(d, { recursive: true, force: true })); return d }
-const FREE = spot(0, 0, 1.6)
+const FREE = spot(6, 0, 1.6)
 function world(t: TestContext, { grow = ON, dir = newDir(t), day = 2, at = FREE as Pt } = {}) {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: START })
   setGrow(growsIn(grow))
@@ -169,4 +170,37 @@ test('with the birches: the seeds of a birch and a rowan lie under them in the a
     give(w, kind, 1); assert.match(act(t, w, 'plant', [`${kind} seed`]), /You dig a small hole/)
     const p = treeOf({ ...plants(w).shows().all.at(-1)!, up: SORTS[kind].days })!; assert.equal(p.model, kind); assert.ok(p.size > 4)
   }
+})
+
+/** One oak in the file, as old as up. */
+const written = (dir: string, all: object[], more: object = {}) => writeFileSync(join(dir, 'planted.json'), JSON.stringify({ v: 1, next: 5, all, seeds: {}, dug: {}, ...more }))
+const oak = (id: string, at: Pt, up: number, more: object = {}) => { const now = Date.now(); return { id, kind: 'oak', x: at[0], z: at[1], turn: 0, size: 0.6, up, at: now - 40 * DAY, grew: now, wet: now, ...more } }
+
+test('he builds a house on a tree while the word is off: with the word on again no trunk stands in it', t => {
+  const dir = newDir(t), w = world(t, { dir, at: LAND.at as Pt }); w.state.heaps = []; const h = house(w); w.save(); w.stop()
+  written(dir, [oak('p1', [h.x, h.z], SORTS.oak.days)]); const on = new World(dir); t.after(() => on.stop()); t.mock.timers.tick(HOUR); plants(on).pulse(on.state, on.now())
+  assert.ok(!blocked(h.x, h.z)); assert.ok(connected(LAND.at, [h.x, h.z])); assert.equal(plants(on).shows().all.length, 1)
+})
+test('a trunk beside a thing of his does not grow into it', t => {
+  const dir = newDir(t), w = world(t, { dir }); w.state.heaps = []; w.save(); w.stop(); const at: Pt = [FREE[0] + 1.5, FREE[1]]
+  written(dir, [oak('p1', at, 48)]); const on = new World(dir); t.after(() => on.stop()); t.mock.timers.tick(HOUR); plants(on).pulse(on.state, on.now()); const was = plantedNow()[0]!.trunk
+  thing(on, 'bench', { x: at[0], z: at[1] + 0.75, turn: 0 }); for (let i = 0; i < 90; i++) { plants(on).waters(); days(t, on, 1) }
+  assert.equal(plantedNow()[0]!.trunk, was); on.state.built = []; for (let i = 0; i < 90; i++) { plants(on).waters(); days(t, on, 1) }; assert.ok(plantedNow()[0]!.trunk > was)
+})
+test('no tree on a place where he or an animal goes', t => {
+  const w = world(t), a = animalSpots(); let n = 0
+  for (const p of [a.den, a.door, a.water.stand, ...a.rounds.map(o => o.at), LAND.at]) { Object.assign(w.state, { x: p[0] - 0.75, z: p[1], heading: Math.PI / 2, activity: { kind: 'idle' } }); w.state.heaps = []; heap(w, { nuts: 1 }); act(t, w, 'plant', ['nut']); n++; for (const o of plants(w).shows().all) assert.ok(Math.hypot(o.x - p[0], o.z - p[1]) > 0.75, `${o.x} ${o.z}`) }
+  assert.ok(n > 3)
+})
+test('two with one name, a place out of the land and a time that never comes: the file is read, and what is right in it stays', t => {
+  const dir = newDir(t), w = world(t, { dir }); w.save(); w.stop()
+  written(dir, [oak('p1', FREE, 20), oak('p1', [FREE[0] + 6, FREE[1]], 20), oak('p2', [1e300, 0], 5), oak('p3', [FREE[0], FREE[1] + 9], 20, { at: 9e15, grew: 9e15, wet: 9e15 })], { next: 1e308 })
+  const on = new World(dir); plants(on).pulse(on.state, on.now()); on.save(); on.stop(); const f = JSON.parse(readFileSync(join(dir, 'planted.json'), 'utf8')) as { next: number; all: { id: string; at: number; grew: number; wet: number }[] }
+  assert.deepEqual(f.all.map(p => p.id), ['p1', 'p3']); assert.ok(Number.isSafeInteger(f.next)); assert.ok(f.all.every(p => Math.max(p.at, p.grew, p.wet) <= Date.now()))
+})
+test('a nut that he only lays down is not planted, and in the snow no fact speaks of dark earth or short grass', t => {
+  const w = world(t); heap(w, { nuts: 2 }); act(t, w, 'put', ['nut'], { on: 'the ground' }); assert.equal(plants(w).shows().all.length, 0)
+  act(t, w, 'plant', ['nut']); assert.equal(plants(w).shows().all.length, 1); const seen: string[] = []
+  for (let i = 0; i < 60; i++) { days(t, w, 1); if (yearAt(w.now(), w.state).snow > 0.5) seen.push(...facts(w), plants(w).look('the nut')?.text ?? '') }
+  assert.ok(seen.length > 0); assert.ok(!seen.some(f => /earth is dark|grass is short|green (shoot|leaves)/.test(f)), seen.join(' | '))
 })

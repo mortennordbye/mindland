@@ -6,16 +6,17 @@ import { join } from 'node:path'
 import { stepOf } from '../shared/age.ts'
 import { DAY, HOUR } from '../shared/clock.ts'
 import { parse, some, stuff, type Have } from '../shared/craft.ts'
-import { blocked, felledAt, ground, plantedNow, putPlanted, treesNear, waterNear, type Place, type Pt } from '../shared/land.ts'
-import { distanceTo, type Built } from '../shared/made.ts'
+import { blocked, felledAt, ground, putPlanted, treesNear, waterNear, type Place, type Pt } from '../shared/land.ts'
+import { distanceTo, homeAt, type Built } from '../shared/made.ts'
 import type { Kind } from '../shared/matter.ts'
+import { animalSpots } from '../shared/animals.ts'
 import { inSeason } from '../shared/nature.ts'
-import { highOf, NAMES, nameSeed, RING, shareOf, SORTS, sortOf, STANDS, stageOf, treeOf, UNDER, UP, YOUNG, type Planted, type PlantShown, type PlantsShown, type SortName } from '../shared/planted.ts'
+import { highOf, NAMES, nameSeed, RING, shareOf, SORTS, sortOf, STANDS, stageOf, thickOf, thinDays, treeOf, UNDER, UP, YOUNG, type Planted, type PlantShown, type PlantsShown, type SortName } from '../shared/planted.ts'
 import { degreesAt, isLight, rainAt, seasonOf, YEAR, yearAt, yearDay } from '../shared/seasons.ts'
 import { placeCalled } from '../shared/seen.ts'
 import type { State } from '../shared/state.ts'
 import { newTreesNear } from '../shared/grove.ts'
-import { terrain, type Tree } from '../shared/terrain.ts'
+import { openedLand, terrain, type Tree } from '../shared/terrain.ts'
 import { loadPart, saveLater } from './keep.ts'
 import type { Body } from './making.ts'
 import type { Fact, Lends, Part } from './part.ts'
@@ -32,7 +33,7 @@ export const MOST = 60
 const NEAR = 2.2, SEES = 13, DRY = 4, WITHERS = 12, SEEDS_BACK = 8 * DAY, OFTEN = 96
 const plain = (t = '') => t.toLowerCase().replace(/[^\p{L}\p{N} ]+/gu, ' ').replace(/ +/g, ' ').trim()
 const isNumber = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n)
-const sound = (p: Partial<Tree_> | null | undefined): p is Tree_ => !!p && typeof p === 'object' && typeof p.id === 'string' && NAMES.includes(p.kind!) && [p.x, p.z, p.turn, p.size, p.up, p.at, p.grew, p.wet].every(isNumber) && p.size! > 0 && p.size! < 14 && p.up! >= 0 && [p.bitten, p.bite, p.took, p.dead].every(n => n === undefined || isNumber(n)) && (p.name === undefined || typeof p.name === 'string') && (p.by === undefined || typeof p.by === 'string')
+const sound = (p: Partial<Tree_> | null | undefined): p is Tree_ => !!p && typeof p === 'object' && typeof p.id === 'string' && NAMES.includes(p.kind!) && Math.abs(p.x!) < 1e5 && Math.abs(p.z!) < 1e5 && [p.x, p.z, p.turn, p.size, p.up, p.at, p.grew, p.wet].every(isNumber) && p.size! > 0 && p.size! < 14 && p.up! >= 0 && [p.bitten, p.bite, p.took, p.dead].every(n => n === undefined || isNumber(n)) && (p.name === undefined || typeof p.name === 'string') && (p.by === undefined || typeof p.by === 'string')
 const EARTH = /\b(earth|ground|soil|hole|grass|clearing|forest)\b/, GROWS = /\b(grow\w*|trees?|plant\w*|sow\w*|sprout\w*|orchard|root\w*|shade)\b/, KEEPS = /\b(hide|store|keep|later|winter|food|save|safe|cold|fresh|squirrel)\b/
 const TREEISH = /\b(trees?|shoots?|saplings?|seedlings?|sprouts?|oaks?|pines?|plants?|acorns?|seeds?)\b/
 const SEASON = { spring: 'spring', summer: 'summer', autumn: 'autumn', winter: 'winter' } as const
@@ -45,12 +46,13 @@ export class Plants implements Part {
   #f: PlantFile
   #shown: PlantsShown = { key: '', all: [] }
   #looked = -Infinity
+  #sane = false
   #under: { x: number; z: number; day: number; all: { kind: SortName; at: Pt; key: string }[] } | undefined
   constructor(l: Lends) {
     this.#b = l.body; this.#file = join(l.dir, 'planted.json')
-    const f = loadPart<PlantFile>(this.#file), all = (Array.isArray(f?.all) ? f.all : []).filter(sound).slice(0, MOST), numbers = (o: unknown) => Object.entries(o && typeof o === 'object' ? o : {})
+    const f = loadPart<PlantFile>(this.#file), all = (Array.isArray(f?.all) ? f.all : []).filter(sound).filter((p, i, a) => a.findIndex(o => o?.id === p.id) === i).slice(0, MOST), numbers = (o: unknown) => Object.entries(o && typeof o === 'object' ? o : {})
     this.#f = {
-      v: 1, all, next: Math.max(isNumber(f?.next) ? f.next : 1, 1 + Math.max(0, ...all.map(p => Number(/\d+$/.exec(p.id)?.[0] ?? 0)))), seeds: Object.fromEntries(numbers(f?.seeds).filter(([, n]) => isNumber(n))) as Record<string, number>,
+      v: 1, all, next: Math.max(...[f?.next, 1, ...all.map(p => 1 + Number(/\d+$/.exec(p.id)?.[0] ?? 0))].filter(n => Number.isSafeInteger(n)) as number[]), seeds: Object.fromEntries(numbers(f?.seeds).filter(([, n]) => isNumber(n))) as Record<string, number>,
       dug: Object.fromEntries(numbers(f?.dug).filter(([k, v]) => NAMES.includes(k as SortName) && Array.isArray(v)).map(([k, v]) => [k, (v as unknown[]).filter(isNumber).slice(0, 20)])),
     }
   }
@@ -67,7 +69,7 @@ export class Plants implements Part {
   }
   /** What he calls it: his own name, or what it is. */
   #called(p: Tree_) { return p.name ?? this.#is(p) }
-  #is(p: Tree_) { const st = stageOf(p.kind, p.up), n = sortOf(p.kind).name; return st === 'shoot' ? `${n.replace(/ tree$/, '')} shoot` : st === 'small' ? `small ${n}` : st === 'young' ? `young ${n}` : n }
+  #is(p: Tree_) { const st = stageOf(p.kind, p.up), n = sortOf(p.kind).name; return st === 'seed' ? `planted ${sortOf(p.kind).seeds}` : st === 'shoot' ? `${n.replace(/ tree$/, '')} shoot` : st === 'small' ? `small ${n}` : st === 'young' ? `young ${n}` : n }
   #the(p: Tree_) { return p.name ? p.name : `the ${this.#is(p)}` }
 
   // ---- a try
@@ -134,10 +136,12 @@ export class Plants implements Part {
       if (seed && have[k]) { kind = seed; use = k; break }
     }
     // "Plant a tree": what he has for it.
+    if (!kind && !plants && things.some(o => YOUNG.test(o))) { const n = NAMES.find(n => { const a = this.#kind(sortOf(n).shoot.is)?.id; return a && have[a] }); if (n) { kind = n; use = this.#kind(sortOf(n).shoot.is)!.id; young = true } }
     if (!kind && plants && things.concat(at).some(o => YOUNG.test(o) || /^(a |the |my |an )?((oak|pine|apple|nut|birch|rowan|new) )?trees?$/.test(o))) for (const n of NAMES) { const a = this.#kind(sortOf(n).shoot.is)?.id, b = n === 'nut' ? undefined : this.#seed(n); if (a && have[a]) { kind = n; use = a; young = true; break } if (b && have[b]) { kind ??= n; use ||= b } }
     if (!kind) return
     if (use === 'nuts' && !(plants || (GROWS.test(idea) && !KEEPS.test(idea) && /^(dig|put|press|push|bury|place)$/.test(word)))) return // to bury nuts is to keep them
     if (!plants && !(EARTH.test(said) || GROWS.test(said) || word === 'bury')) return
+    if (/^(put|place|set|lay|drop)$/.test(word) && !GROWS.test(said) && !/\b(earth|soil|hole|into|under)\b/.test(said)) return // he only lets it lie there
     if (/\b(basket|box|shelf|pot|fire|heap|pile|garden bed)\b/.test(at) && !EARTH.test(at)) return
     if (this.#f.all.length >= MOST) return h.fail('plant', 'The trees that you planted stand on all sides already. You keep it.', 0.05)
     if (yearAt(this.#now, s).snow > 0.5) return h.fail('plant', 'The ground is frozen as hard as stone under the snow. Your claws do not go into it.', 0.1)
@@ -168,7 +172,13 @@ export class Plants implements Part {
     if (s.built.some(b => !b.held && distanceTo(b, x, z) < (home(b) ? 3 : 1.7))) return 'What you built stands close to this place. The roots of a tree go far, and you keep it.'
     if (waterNear(x, z, 0.8) || ground(x, z) < 0.25) return 'The ground here is wet, and water comes into the small hole. You keep it.'
     if (treesNear(x, z, 5).some(t => Math.hypot(t.x - x, t.z - z) < t.trunk + r + 1) || newTreesNear(x, z, 2.4).length || this.#f.all.some(p => Math.hypot(p.x - x, p.z - z) < 2.4)) return 'A tree stands so close here that its roots fill the earth. You keep it.'
+    if (this.#goes(x, z, r + 0.75)) return 'There is no free ground here for a tree. You keep it.'
     if (blocked(x, z) || s.fires.some(f => Math.hypot(f.x - x, f.z - z) < 1.7) || !this.#round(x, z)) return 'There are stones and roots in the earth here. Your claws find no room for it.'
+  }
+  /** Does he, or an animal, come to a place here? A tree never stands on it. */
+  #goes(x: number, z: number, r: number): boolean {
+    const { den, door, water, rounds } = animalSpots(), { places, own } = this.#s.seen, at = openedLand().at
+    return Math.hypot(at[0] - x, at[1] - z) < r + 2 || [den, door, water.stand, ...rounds.map(o => o.at), ...own.map(o => o.at), ...Object.values(places).flatMap(p => [p.spot, p.stand])].some(p => Math.hypot(p[0] - x, p[1] - z) < r)
   }
   /** Can he walk all round it? */
   #round(x: number, z: number) { for (let i = 0; i < 12; i++) for (const r of [0.85, RING]) if (blocked(x + Math.sin(i * 0.5236) * r, z + Math.cos(i * 0.5236) * r)) return false; return true }
@@ -193,7 +203,7 @@ export class Plants implements Part {
     if (!of || have[of]! < 4) return h.fail('lean', 'A few sticks stand round it, and between them there is room for each animal. They fall over, and you keep them.', 0.1)
     if (stageOf(p.kind, p.up) === 'young' || stageOf(p.kind, p.up) === 'grown') return h.fail('lean', `The sticks do not reach round ${this.#the(p)}. It is high, and its bark is hard.`, 0.1)
     h.use({ [of]: Math.min(6, have[of]!) }); this.#put(p, { fence: true }); h.do('lean', 0.4, { event: 'Put a fence round a young tree', skill: 'building', much: 0.02 })
-    return `You push the sticks into the earth in a small ring, close to each other. ${this.#called(p)[0]!.toUpperCase()}${this.#called(p).slice(1)} is in the middle of them.`
+    return `You push the sticks into the earth in a small ring, close to each other. ${this.#the(p)[0]!.toUpperCase()}${this.#the(p).slice(1)} is in the middle of them.`
   }
   #wet(word: string, things: string[], at: string, idea: string, h: Hands): string | undefined {
     const all = `${things.join(' , ')} , ${at} , ${idea}`
@@ -241,12 +251,13 @@ export class Plants implements Part {
     if (event && /^Ate (\S+ )?fruits?$/.test(event) && this.hands) { const id = this.#seed('apple'); if (!(id && this.hands.have()[id])) { const k = this.#make('apple'); if (k) { this.hands.give(k, 1); s.news = [...s.news, 'In the middle of the fruit was a small brown pip, smooth and hard. You did not eat it, and it is in your paw.'].slice(-6) } } }
     if (now - this.#looked < HOUR && now >= this.#looked) return
     this.#looked = now
+    if (!this.#sane) { this.#sane = true; this.#past(now) }
     if (!this.#f.all.length) return this.#draw()
     // How the weather was since the last look, for all of them at once.
     let changed = false
-    const cold = yearAt(now, s).snow > 0.2, stands = new Set(plantedNow().map(t => `${t.x},${t.z}`)), eaters = this.#eaters(s, now)
+    const cold = yearAt(now, s).snow > 0.2, eaters = this.#eaters(s, now)
     const all = this.#f.all.map(p => {
-      if (this.#down(p)) return p.grew === now ? p : { ...p, grew: now, wet: now } // it grows again out of its stump: see felled.ts
+      if (this.#down(p)) { if (now - p.grew < DAY) return p; changed = true; return { ...p, grew: now, wet: now } } // it grows again out of its stump: see felled.ts
       const days = (now - p.grew) / DAY
       if (days < 1 / 24) return p
       changed = true
@@ -261,14 +272,24 @@ export class Plants implements Part {
       }
       // It does not come into his way: it stays thin as long as something of his is near, or he stands there.
       const edge = (u: number) => shareOf(p.kind, u) >= STANDS
-      if (edge(up) && !stands.has(`${p.x},${p.z}`) && !edge(p.up) && !this.#free(p)) { up = p.up; }
+      if (edge(up) && !edge(p.up) && !this.#free(p)) up = p.up
+      // The trunk does not grow into what he built beside it, or over a thing that lies there.
+      else if (thickOf(p.kind, up) > thickOf(p.kind, p.up) && !this.#room(p, thickOf(p.kind, up))) up = p.up
       const next: Tree_ = { ...p, up: Math.min(up, sortOf(p.kind).days + 1), wet, grew: now, ...(dead && { dead }) }
       if (next.fence && (treeOf(next)?.trunk ?? 0) > 0.3) delete next.fence // the trunk fills it, and the old sticks fall
       return dead || cold ? next : this.#bite(next, p, days, now, eaters)
     }).filter(p => !(p.dead && now - p.dead > 20 * DAY))
     if (changed) this.#set({ ...this.#f, all }); else this.#draw()
   }
-  #free(p: Tree_) { const s = this.#s; return this.#off(p) > 1.5 && !s.built.some(b => !b.held && distanceTo(b, p.x, p.z) < (b.site ? 2 : 1.3)) && !s.heaps.some(h => this.#gap(h, p) < 0.9) && !s.fires.some(f => f.until > this.#now && this.#gap(f, p) < 1.3) && this.#round(p.x, p.z) }
+  #free(p: Tree_) { const s = this.#s; return this.#off(p) > 1.5 && !homeAt(s.built, p.x, p.z, 1) && !s.built.some(b => !b.held && distanceTo(b, p.x, p.z) < (b.site ? 2 : 1.3)) && !s.heaps.some(h => this.#gap(h, p) < 0.9) && !s.fires.some(f => f.until > this.#now && this.#gap(f, p) < 1.3) && this.#round(p.x, p.z) }
+  #room(p: Tree_, thick: number) { const s = this.#s; return this.#off(p) > thick + 0.3 && !s.built.some(b => !b.held && distanceTo(b, p.x, p.z) < thick + (b.site ? 1.6 : 0.9)) && !s.heaps.some(h => this.#gap(h, p) < thick + 0.05) && !s.fires.some(f => f.until > this.#now && this.#gap(f, p) < thick + 0.6) }
+  /** The first look. While the switch was off his trees were not in the land, and he could build where one stood: then it is thin again. And a file can hold a time that has not come yet, but nothing of it happened later than now. */
+  #past(now: number): void {
+    const s = this.#s, over = (p: Tree_) => !!treeOf(p) && (!!homeAt(s.built, p.x, p.z) || s.built.some(b => !b.held && distanceTo(b, p.x, p.z) < thickOf(p.kind, p.up) + 0.1))
+    if (this.#f.all.some(over)) this.#set({ ...this.#f, all: this.#f.all.map(p => (over(p) ? { ...p, up: thinDays(p.kind) } : p)) })
+    const f = this.#f, late = (n?: number) => n !== undefined && (n > now || n < now - 1e13), t = (n: number) => (late(n) ? now : n)
+    if (f.all.some(p => [p.at, p.grew, p.wet, p.bite, p.took, p.dead].some(late)) || Object.values(f.seeds).some(late)) this.#set({ ...f, all: f.all.map(p => ({ ...p, at: t(p.at), grew: t(p.grew), wet: t(p.wet), ...(p.bite !== undefined && { bite: t(p.bite) }), ...(p.took !== undefined && { took: t(p.took) }), ...(p.dead !== undefined && { dead: t(p.dead) }) })), seeds: Object.fromEntries(Object.entries(f.seeds).map(([k, n]) => [k, t(n)])) })
+  }
   #gap(a: { x: number; z: number }, b: { x: number; z: number }) { return Math.hypot(a.x - b.x, a.z - b.z) }
   /** The animals of his that eat green things. */
   #eaters(s: State, now: number): { x: number; z: number; kind: string }[] { return (this.#b.grown?.by('pets', p => p.shows()?.all) ?? []).filter(b => ['cow', 'horse', 'hen', 'pig'].includes(b.kind) && b.path.length > 0).map(b => { const at = b.path.at(-1)! as readonly [number, number, ...number[]]; return { x: at[0], z: at[1], kind: b.kind } }) }
@@ -276,7 +297,7 @@ export class Plants implements Part {
   #bite(p: Tree_, was: Tree_, days: number, now: number, eaters: { x: number; z: number; kind: string }[]): Tree_ {
     const st = stageOf(p.kind, was.up), day = Math.floor((now - p.at) / DAY)
     if (p.fence || (st !== 'seed' && st !== 'shoot') || day <= Math.floor((was.grew - p.at) / DAY) || (p.bite !== undefined && now - p.bite < 3 * DAY)) return p
-    const own = eaters.find(e => this.#gap(e, p) < 14), luck = terrain().chance(Math.round(p.x * 100) + day, Math.round(p.z * 100), 1250), k = Math.min(3, Math.max(1, days))
+    const shut = (o: { x: number; z: number }) => !!this.#b.grown?.by('farm', f => f.penned(o)), own = eaters.find(e => this.#gap(e, p) < 14 && shut(e) === shut(p)), luck = terrain().chance(Math.round(p.x * 100) + day, Math.round(p.z * 100), 1250), k = Math.min(3, Math.max(1, days))
     if (luck >= k * (st === 'seed' ? (p.kind === 'nut' || p.kind === 'oak' ? 0.045 : 0.02) : own ? 0.1 : 0.05)) return p
     const bitten = (p.bitten ?? 0) + 1
     if (st === 'seed') return { ...p, dead: now, by: 'mouse' }
@@ -287,24 +308,24 @@ export class Plants implements Part {
 
   tell(s: State, now: number): Fact[] {
     if (s.activity.kind === 'sleep') return []
-    const out: Fact[] = [], h = this.hands, have = h?.have() ?? {}, light = isLight(now, s)
+    const out: Fact[] = [], h = this.hands, have = h?.have() ?? {}, light = isLight(now, s), year = yearAt(now, s), snow = year.snow > 0.2, sunny = light && rainAt(now, s) < 0.05
     const say = (key: string, text: string, weight: number, again = OFTEN, at?: { x: number; z: number }) => out.push({ key: `plant ${key}`, text, weight, again, ...(at && { spots: [[at.x, at.z]] as const }) })
     for (const p of this.#near(light ? SEES : NEAR).slice(0, 4)) {
-      const off = this.#off(p), beside = off < NEAR + (treeOf(p)?.trunk ?? 0), st = stageOf(p.kind, p.up), n = sortOf(p.kind).name, name = p.name ? `${p.name}, the ${n} that you planted,` : `the ${n} that you planted`, Name = name[0]!.toUpperCase() + name.slice(1), high = highOf(p.kind, p.size, p.up)
-      if (p.dead) { if (beside) say(`dead ${p.id}`, p.by === 'mouse' && p.up < UP ? `The earth is open where you put the ${sortOf(p.kind).seeds}, and only a bitten shell lies there.` : p.by ? `Only a short brown stub is left of ${name}. It was bitten off again and again.` : `${Name} is brown and dry, and its leaves fall off when you touch it.`, 0.6, OFTEN, p); continue }
-      if (st === 'seed') { if (beside) say(`seed ${p.id}`, `The earth is dark and flat where you put the ${sortOf(p.kind).seeds}. Nothing green is there.`, 0.32, 72, p); continue }
-      if (p.bite !== undefined && now - p.bite < 4 * DAY) { say(`bitten ${p.id} ${p.bitten}`, `Something bit off the leaves of ${name}. ${p.by === 'hare' ? 'Round droppings of a hare lie beside it.' : p.by === 'mouse' ? 'Tiny marks of teeth are on the stem.' : `Marks of the feet of the ${p.by} are beside it.`}`, 0.6, OFTEN, p); continue }
-      if (this.#dry(p)) { if (beside || off < 6) say(`dry ${p.id}`, `The leaves of ${name} hang down, and the earth round it is dry and grey.`, 0.62, 24, p); continue }
+      const off = this.#off(p), beside = off < NEAR + (treeOf(p)?.trunk ?? 0), st = stageOf(p.kind, p.up), n = sortOf(p.kind).name, green = p.kind === 'pine' ? 'needles' : 'leaves', name = p.name ? `${p.name}, the ${n} that you planted,` : `the ${n} that you planted`, Name = name[0]!.toUpperCase() + name.slice(1), high = highOf(p.kind, p.size, p.up)
+      if (p.dead) { if (beside) say(`dead ${p.id}`, p.by === 'mouse' && p.up < UP ? `The earth is open where you put the ${sortOf(p.kind).seeds}, and only a bitten shell lies there.` : p.by ? `Only a short brown stub is left of ${name}. It was bitten off again and again.` : `${Name} is brown and dry, and its ${green} fall off when you touch it.`, 0.6, OFTEN, p); continue }
+      if (st === 'seed') { if (beside && !snow) say(`seed ${p.id}`, `The earth is dark and flat where you put the ${sortOf(p.kind).seeds}. Nothing green is there.`, 0.32, 72, p); continue }
+      if (p.bite !== undefined && now - p.bite < 4 * DAY) { say(`bitten ${p.id} ${p.bitten}`, `Something bit off the ${green} of ${name}. ${p.by === 'hare' ? 'Round droppings of a hare lie beside it.' : p.by === 'mouse' ? 'Tiny marks of teeth are on the stem.' : `Marks of the feet of the ${p.by} are beside it.`}`, 0.6, OFTEN, p); continue }
+      if (this.#dry(p)) { if (beside || off < 6) say(`dry ${p.id}`, `The ${green} of ${name} hang down, and the earth round it is dry and grey.`, 0.62, 24, p); continue }
       if (this.#bears(p) > 0) { say(`bears ${p.id} ${Math.floor((now - s.born) / (YEAR * DAY))}`, `${sortOf(p.kind).bears === 'fruit' ? 'Red fruit hangs' : 'Nuts hang'} on ${name}.`, 0.6, OFTEN, p); continue }
       const size = st === 'shoot' ? (p.up < 9 && !p.moved ? undefined : 'as high as your paw') : high < 0.8 ? 'as high as your knee' : high < 1.4 ? 'as high as your head' : high < 3 ? 'higher than you' : st === 'grown' ? undefined : 'much higher than you, with a thin trunk'
-      const text = st === 'shoot' && !size ? `A thin green shoot with small leaves comes out of the earth where you put the ${sortOf(p.kind).seeds}.` : st === 'grown' ? `${Name} is a grown tree now, and its shade lies on the ground.`.replace(' now,', ',') : `${Name} is ${size}.`
+      const text = st === 'shoot' && !size ? `A thin ${p.kind === 'pine' || year.leaves > 0.3 ? `green shoot with small ${green}` : 'bare shoot'} comes out of the earth where you put the ${sortOf(p.kind).seeds}.` : st === 'grown' ? `${Name} is a grown tree${sunny && (p.kind === 'pine' || year.leaves > 0.5) ? ', and its shade lies on the ground' : ''}.` : `${Name} is ${size}.`
       if (beside || st !== 'shoot') say(`${st} ${size ?? ''} ${p.id}`, text, st === 'shoot' && !size ? 0.62 : 0.42, OFTEN * 1.5, p)
-      if (beside && !p.fence && st === 'shoot') say(`open ${p.id}`, `The grass round ${name} is short, and small animals walk there.`, 0.33, OFTEN, p)
+      if (beside && light && !snow && !p.fence && st === 'shoot') say(`open ${p.id}`, `The grass round ${name} is short, and small animals walk there.`, 0.33, OFTEN, p)
     }
     const [lie] = this.#lying(), has = lie && this.#seed(lie.kind)
     if (lie && light) {
-      say(`under ${lie.kind}`, UNDER[lie.kind]!.lie, 0.36, OFTEN)
-      if (has && have[has]) say(`root ${lie.kind}`, UNDER[lie.kind]!.root, 0.44, OFTEN * 2)
+      say(`under ${lie.kind}`, snow ? `Small seeds lie on the snow under the tree beside you.` : UNDER[lie.kind]!.lie, 0.36, OFTEN)
+      if (!snow && has && have[has]) say(`root ${lie.kind}`, UNDER[lie.kind]!.root, 0.44, OFTEN * 2)
     }
     const pip = this.#seed('apple')
     if (pip && have[pip]) say('pip', 'The brown pip from the fruit is hard and whole, and one end of it is pointed.', 0.34, OFTEN * 2)
@@ -318,8 +339,8 @@ export class Plants implements Part {
     if (!p || (parse(n) && this.hands?.have()[parse(n)!.what] && !YOUNG.test(n))) return
     const st = stageOf(p.kind, p.up), at: Pt = [p.x, p.z], put = `You ${p.moved ? 'set it into the earth here' : 'put it into the earth'} ${this.#when(p)}.`
     if (p.dead) return { at, text: `It is brown and dry. ${put}` }
-    if (st === 'seed') return { at, text: `Only dark earth is there. Under it lies the ${sortOf(p.kind).seeds}. ${put}` }
-    return { at, text: `${p.name ? `This is ${p.name}, ` : 'This is '}${/^[aeiou]/.test(this.#is(p)) ? 'an' : 'a'} ${this.#is(p)}. ${put}${this.#dry(p) ? ' Its leaves hang down.' : ''}${p.fence ? ' Sticks stand round it.' : ''}${this.#bears(p) > 0 ? ` ${sortOf(p.kind).bears === 'fruit' ? 'Fruit hangs' : 'Nuts hang'} on it.` : ''}` }
+    if (st === 'seed') return { at, text: `Only ${yearAt(this.#now, this.#s).snow > 0.2 ? 'snow' : 'dark earth'} is there. Under it lies the ${sortOf(p.kind).seeds}. ${put}` }
+    return { at, text: `${p.name ? `This is ${p.name}, ` : 'This is '}${/^[aeiou]/.test(this.#is(p)) ? 'an' : 'a'} ${this.#is(p)}. ${put}${this.#dry(p) ? ` Its ${p.kind === 'pine' ? 'needles' : 'leaves'} hang down.` : ''}${p.fence ? ' Sticks stand round it.' : ''}${this.#bears(p) > 0 ? ` ${sortOf(p.kind).bears === 'fruit' ? 'Fruit hangs' : 'Nuts hang'} on it.` : ''}` }
   }
   where(name: string): Place | undefined {
     const n = plain(name).replace(/^(the|a|that|my) /, ''), s = this.#s, own = /^(my )/.test(plain(name))
@@ -334,7 +355,7 @@ export class Plants implements Part {
   shows(): PlantsShown { return this.#shown }
   #draw(): void {
     if (!this.#s) return
-    const now = this.#now, all = this.#f.all.map((p): PlantShown => { const bears = this.#bears(p); return { id: p.id, kind: p.kind, x: p.x, z: p.z, turn: p.turn, size: p.size, up: Math.round(p.up * 2) / 2, ...(p.fence && { fence: true as const }), ...(this.#dry(p) && { dry: true as const }), ...(p.bite !== undefined && now - p.bite < 4 * DAY && { eaten: true as const }), ...(p.dead && { dead: true as const }), ...(bears && { bears }) } }), key = JSON.stringify(all)
+    const now = this.#now, all = this.#f.all.map((p): PlantShown => { const bears = this.#bears(p); return { id: p.id, kind: p.kind, x: p.x, z: p.z, turn: p.turn, size: p.size, up: Math.floor(p.up * 2) / 2, ...(p.fence && { fence: true as const }), ...(this.#dry(p) && { dry: true as const }), ...(p.bite !== undefined && now - p.bite < 4 * DAY && { eaten: true as const }), ...(p.dead && { dead: true as const }), ...(bears && { bears }) } }), key = JSON.stringify(all)
     if (key !== this.#shown.key && (all.length || this.#shown.all.length)) this.#shown = { key, all }
     putPlanted(all.flatMap(p => (p.dead ? [] : treeOf(p) ?? [])))
   }
