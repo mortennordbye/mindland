@@ -90,6 +90,7 @@ if (eyes) {
     await pieces.ready(v.state.x, v.state.z, quality.reach)
     garden.made.page(v.page?.title ?? null)
     land.ground.take(v.ground); land.next = v.next
+    await land.near(v.state, v.now, camera)
     land.eyes(v.state, v.now, camera)
     const picture = renderer.domElement.toDataURL('image/jpeg', 0.82)
     well()
@@ -206,7 +207,7 @@ if (eyes) {
   })
   // The button is there when this address has the page behind the scenes. It lies over the garden, so you see him while you read.
   const eye: Eye = { // for the hand of the owner, which is a part of that page
-    canvas: renderer.domElement, world: () => (view && !past.on ? { s: view.state, now: his.now, kinds: view.kinds } : undefined),
+    canvas: renderer.domElement, world: () => (view && !past.on ? { s: view.state, now: his.now, kinds: view.kinds, grove: view.next?.grove } : undefined),
     ray: (x, y) => { const p = new THREE.Vector3((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2, 0.5).unproject(camera), c = camera.position; return { from: c.toArray(), way: p.sub(c).normalize().toArray() } },
     screen: p => { const v = new THREE.Vector3(...p).project(camera); return v.z > 1 ? null : [((v.x + 1) / 2) * innerWidth, ((1 - v.y) / 2) * innerHeight] },
     kit: () => ({
@@ -275,7 +276,7 @@ if (eyes) {
     if (!begun) { begun = t; compile() }
     if (t - begun < PATIENCE && !shaders().every(p => p.isReady())) return false
     drawn = true; far(100)
-    document.body.classList.add('here')
+    document.body.classList.add('here'); land.animals.open()
     past.fromLink(); wrap.sign(); wrap.link(params)
     return true
   }

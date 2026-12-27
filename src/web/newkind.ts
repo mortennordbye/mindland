@@ -4,6 +4,7 @@ import { stuff } from '../shared/craft.ts'
 import { lookOf } from '../shared/kinds.ts'
 import { CLEAR, type Shape } from '../shared/shape.ts'
 import { material } from './air.ts'
+import { block, isBlock } from './blocks.ts'
 import type { Parts } from './parts.ts'
 import { edgeOf, formOf, mixed, SOFT_NOISE } from './shapes.ts'
 
@@ -50,6 +51,7 @@ const isLoose = (s: Shape) => s.base === 'grain' || s.base === 'drop'
 export const sizeOf = (id: string) => { const s = lookOf(id); return { size: s.size, high: s.size * (isLoose(s) ? 0.2 : s.base === 'sheet' || s.base === 'plate' ? 0.12 : 0.34), loose: isLoose(s), long: s.base === 'rod' } }
 /** many: so many pieces that run together are one larger mound. */
 export function kindPiece(o: Parts, id: string, i: number, many = 1): void {
+  if (isBlock(id)) return block(o, id)
   const s = lookOf(id), mound = s.base === 'grain' && many > 1, own = o.rnd(), size = s.size * (isLoose(s) ? Math.cbrt(many) : 1) * (0.9 + 0.2 * own), tone = 0.94 + 0.12 * o.rnd()
   C.setHex(s.colour).multiplyScalar(tone)
   if (mound) return o.put('kind', cone(s, size, () => o.rnd()), [C.r, C.g, C.b], [0, 0, 0], [0, 0, 0], false, 0)

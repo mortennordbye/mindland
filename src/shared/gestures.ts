@@ -314,8 +314,10 @@ function earAt(s: State, now: number, side: Side, e: { back: number; out: number
 }
 
 const TALKED = 6 * 60_000
+/** An animal near him that he looks at: where its head is, and how much it holds his eyes, 0 to 1. */
+export type Seen = { x: number; y: number; z: number; k: number }
 /** Everything the body does by itself at this moment. */
-export function moves(s: State, now: number, me: { x: number; y: number; z: number; heading: number; low?: Low } = poseAt(s, now)): Moves {
+export function moves(s: State, now: number, me: { x: number; y: number; z: number; heading: number; low?: Low; sees?: readonly Seen[] } = poseAt(s, now)): Moves {
   const a = s.activity, asleep = a.kind === 'sleep', away = asleep || a.kind === 'toilet', low = clamp((50 - s.mood.level) / 35)
   const said = s.said, heard = s.heard.at(-1) ?? -Infinity, before = s.heard.at(-2) ?? -Infinity
   // A voice: he looks to the window. When he speaks he looks at the one he speaks to.
@@ -336,6 +338,7 @@ export function moves(s: State, now: number, me: { x: number; y: number; z: numb
       const k = e.k * step(0.4, 1.4, d) * Math.max(near(d, e.loud), near(d, 8) * (1 - step(1.7, 2.2, side))) * bump((now - e.at) / 1000, e.hold + 1, 0.5, 0.8)
       if (k > 0.001) turn(e, k)
     }
+    for (const e of me.sees ?? []) turn(e, e.k * (1 - speech))
     if (speech && !to) { const g = hogAt(s.wild.hog, now, s.built), d = Math.hypot(g.x - me.x, g.z - me.z); if (g.does !== 'den' && d < 4) turn(g, speech * near(d, 4)) }
     // What comes suddenly out of the quiet goes through the whole body.
     const shock = (at: number, much: number) => { const q = (now - at) / 1000; if (q > 0 && q < 1.5) jolt = Math.max(jolt, much * step(0, 0.13, q) * (1 - step(0.2, 1.4, q))) }

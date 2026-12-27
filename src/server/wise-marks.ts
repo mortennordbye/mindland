@@ -103,7 +103,7 @@ export const badSays = (what: string, bad = true): Said => ({ key: `bad ${what}`
 const THINGS: Record<string, string> = { frame: 'row of leaning sticks', cover: 'cover for the leaning sticks', bed: 'bed with legs', 'bed of leaves': 'mat' }, NO_ONE = /^(beams|steps|stairs|shavings|berry colour|charcoal|resin|clay)$/
 /** What he can make. undefined: another tally speaks of it. */
 export function waySays(key: string, by: Action, of: readonly string[]): Said | undefined {
-  const from = of.filter(k => stuff(k)).slice(0, 2).map(plainOf).join(' and '), name = THINGS[key] ?? key
+  const from = of.filter(k => stuff(k)).slice(0, 2).map(plainOf).join(' and '), name = THINGS[key] ?? (key.startsWith('~') ? stuff(key).one : key)
   if (key === 'dried') return by === 'hang' && of[0] && stuff(of[0]) ? driedSays(of[0]) : undefined
   if (key === 'fire' || !from) return
   if (key === 'cooked') return { key: `cooked ${of[0]}`, ok: true, text: `You cooked ${from} over the fire, and ${many(of[0]!) ? 'they were' : 'it was'} ready to eat.` }

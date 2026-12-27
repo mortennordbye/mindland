@@ -5,6 +5,7 @@ import { ground, height, water, WATER } from '../shared/land.ts'
 import { outOf } from '../shared/made.ts'
 import type { State } from '../shared/state.ts'
 import { material, NO_MIRROR } from './air.ts'
+import type { Animal, Animals } from './animals.ts'
 import { bit, joined, thing, type V3 } from './things.ts'
 import { calm } from './aloft.ts'
 
@@ -146,25 +147,43 @@ type Winged = {
   body: Ring[]; coat: Paint; beak: { at: V3; long: number; r: number; color: number; flat?: number; down?: number }; eye: { at: V3; r: number }
   wing: { at: V3; span: number; chord: number; point: number; many: number; paint: (s: number, c: number) => number; fold: number; thick: number } // point: 0 round, 1 a narrow tip. fold: how long the closed wing is
   tail?: { many: number; long: number; fork: number; wide: number; paint: (i: number, t: number) => number } // fork: over 0 the outer feathers are the long ones, under 0 the middle ones
-  legs?: number; shine?: number; size: number
+  legs?: number; shine?: number; neck?: true; size: number; plume?: [many: number, big: number, head: number] // small feathers over the body, and from which z on they are those of the head
 }
+/** Small feathers that lie over each other from the head to the tail, as tiles do: each is round at its end, and bends with the body. big: metres at the back; those of the head are a third of it. */
+function plumes(g: THREE.BufferGeometry, many: number, big: number, head: number, under: (x: number, y: number, z: number) => boolean = () => false): THREE.BufferGeometry {
+  const p = g.attributes.position!, n = g.attributes.normal!, c = g.attributes.color!, tri = p.count / 3, v = (a: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, i: number) => new THREE.Vector3().fromBufferAttribute(a, i), size: number[] = [], pos: number[] = [], nor: number[] = [], col: number[] = []; let sum = 0
+  for (let i = 0; i < tri; i++) { const a = v(p, i * 3), z = a.z; sum += v(p, i * 3 + 1).sub(a).cross(v(p, i * 3 + 2).sub(a)).length() * (z > head ? 3.5 : 1); size.push(sum) }
+  for (let i = 0; i < many; i++) {
+    const want = ((i + rnd()) / many) * sum; let lo = 0, hi = tri - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (size[m]! < want) lo = m + 1; else hi = m }
+    const u = rnd(), w = rnd() * (1 - u), o = lo * 3, at = v(p, o).multiplyScalar(1 - u - w).addScaledVector(v(p, o + 1), u).addScaledVector(v(p, o + 2), w), N = v(n, o).normalize(); if (under(at.x, at.y, at.z)) continue
+    const long = big * (at.z > head ? 0.5 : 1) * rr(0.8, 1.2), wide = long * 0.24
+    const Y = new THREE.Vector3(rr(-0.14, 0.14), -0.12, -1); Y.addScaledVector(N, -Y.dot(N)).normalize().addScaledVector(N, 0.1).normalize(); const X = N.clone().cross(Y).normalize(), tint = rr(0.93, 1.06), rows = [[0, 0.6, 0.86], [0.5, 1, 0.97], [0.82, 0.7, 1.03], [1, 0.12, 1.08]] as const
+    const put = (r: number, q: number) => { const [k, f, t] = rows[r]!, e = at.clone().addScaledVector(Y, (k - 0.2) * long).addScaledVector(X, q * f * wide).addScaledVector(N, 0.0012 + 0.05 * wide - (q ? 0.1 * wide * f : 0) + 0.015 * long * Math.sin(k * 3)), m = N.clone().addScaledVector(X, q * 0.16).addScaledVector(Y, 0.08 * k).normalize(); pos.push(e.x, e.y, e.z); nor.push(m.x, m.y, m.z); col.push(c.getX(o) * t * tint, c.getY(o) * t * tint, c.getZ(o) * t * tint) }
+    for (let r = 0; r < 3; r++) for (const [a, q] of [[r, -1], [r + 1, 1], [r, 1], [r, -1], [r + 1, -1], [r + 1, 1]] as const) put(a, q)
+  }
+  const f = new THREE.BufferGeometry(); f.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); f.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); f.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); return f
+}
+/** A bird on the ground can also have its legs under its body (tuck, 0 to 1), its head turned aside (head: to its left, up to over its back) and lean (roll). */
+type Posed = Bird & { tuck?: number; head?: number; roll?: number }
 /** A bird. Each wing is a row of feathers with one place in the open air and one on the body. All birds of a kind are one drawing call. */
 function winged(o: Winged, n: number) {
   const list: THREE.BufferGeometry[] = [], same = (g: THREE.BufferGeometry) => { const p = g.attributes.position!; return (i: number) => [p.getX(i), p.getY(i), p.getZ(i)] }
   const put = (g: THREE.BufferGeometry, fold?: (i: number) => number[], zone: [number, number] = [0, 0]) => { every(g, 'aFold', 3, fold ?? same(g)); every(g, 'aZone', 2, () => zone); list.push(g) }
-  const body = loft(o.body, o.coat, 0, 20)
-  put(body); put(fur(body, 1500, 0.012 + o.body.length * 0.0004, 0.0022, [0, -0.1, -1], 0.12))
+  const body = loft(o.body, o.coat, 0, 20), EYE: [number, number] = [1, 0]
+  put(body); if (o.plume) put(plumes(body, o.plume[0], o.plume[1], o.plume[2], (x, y, z) => Math.abs(x) > o.wing.at[0] * 0.6 && y < o.wing.at[1] + 0.004 && y > o.wing.at[1] - o.wing.thick * 1.05 && z < o.wing.at[2] + 0.004 && z > o.wing.at[2] - o.wing.fold * 0.85)); // none where the closed wing lies
+  else put(fur(body, 1500, 0.012 + o.body.length * 0.0004, 0.0022, [0, -0.1, -1], 0.12))
   const b = o.beak; put(bit(b.color, new THREE.ConeGeometry(b.r, b.long, 10).scale(b.flat ?? 0.8, 1, 1), b.at, [Math.PI / 2 + (b.down ?? 0.1), 0, 0]))
   const { at, span, chord, point, many, fold: closed, thick } = o.wing
   for (const k of [-1, 1]) {
-    put(bit(0x0a0808, ball(o.eye.r, o.eye.r, o.eye.r, 8, 6), [k * o.eye.at[0], o.eye.at[1], o.eye.at[2]])); put(bit(0xffffff, ball(o.eye.r * 0.3, o.eye.r * 0.3, o.eye.r * 0.3, 5, 4), [k * (o.eye.at[0] + o.eye.r * 0.6), o.eye.at[1] + o.eye.r * 0.5, o.eye.at[2] + o.eye.r * 0.5]))
+    put(bit(0x0a0808, ball(o.eye.r, o.eye.r, o.eye.r, 8, 6), [k * o.eye.at[0], o.eye.at[1], o.eye.at[2]]), undefined, EYE); put(bit(0xffffff, ball(o.eye.r * 0.3, o.eye.r * 0.3, o.eye.r * 0.3, 5, 4), [k * (o.eye.at[0] + o.eye.r * 0.6), o.eye.at[1] + o.eye.r * 0.5, o.eye.at[2] + o.eye.r * 0.5]), undefined, EYE)
+    if (o.legs && o.plume) { const [z, h, , r] = o.body[2]!, t = loft([[z + 0.012 - r * 0.32, h - r * 0.62, r * 0.05, r * 0.05], [z + 0.012 - r * 0.2, h - r * 0.72, r * 0.3, r * 0.3], [z + 0.012 + r * 0.25, h - r * 0.66, r * 0.34, r * 0.34], [z + 0.012 + r * 0.6, h - r * 0.5, r * 0.05, r * 0.05]], o.coat, k * 0.017, 10, 3); put(t); put(plumes(t, 60, o.plume[1] * 0.7, 9)) }
     if (o.legs) { const y = o.body[2]![1] - o.body[2]![3] * 0.4; put(bit(o.legs, new THREE.CylinderGeometry(0.0032, 0.0032, y, 5), [k * 0.017, y / 2, 0.012]), undefined, [6, 0]); for (const t of [-0.5, 0, 0.5, Math.PI]) put(bit(o.legs, new THREE.CylinderGeometry(0.0018, 0.0028, 0.03, 4), [k * 0.017 + Math.sin(t) * 0.014, 0.003, 0.012 + Math.cos(t) * 0.014], [Math.PI / 2, 0, -t]), undefined, [6, 0]) }
     const pos: number[] = [], shut: number[] = [], col: number[] = [], nor: number[] = []
     for (let i = 0; i < many; i++) {
       // One feather: from the arm (c 0) to its round tip (c 1). At the end of the wing the feathers turn outwards.
       const s = (i + 0.5) / many, half = (span / many) * 0.72, turn = point > 0.5 ? 0.9 * s ** 1.6 : 1.15 * s ** 3, long = chord * (point > 0.5 ? 1 - 0.45 * s + 0.75 * s ** 5 : 1 - 0.12 * s) * (1 - 0.18 * (i % 2) * (point < 0.5 && s > 0.6 ? 1 : 0)), arm: V3 = [at[0] + s * span * (point > 0.5 ? 0.86 : 0.82), at[1], at[2] - (point > 0.5 ? 0.5 : 0.22) * span * s * s + 0.12 * span * s], [dx, dz] = [Math.sin(turn), -Math.cos(turn)]
       const open = (c: number, w: number): V3 => [k * (arm[0] + dx * long * c + -dz * half * w), arm[1] + 0.004 * (i % 3) + 0.012 * Math.sin(c * 3), arm[2] + dz * long * c + dx * half * w * -1]
-      const flat = (c: number, w: number): V3 => { const y = at[1] + 0.006 - s * thick - w * (thick / many) * 1.4 - c * thick * 0.15, z = at[2] + 0.012 - s * closed * 0.42 - c * closed * (0.45 + 0.2 * s), mid = at[1] - thick * 0.5; return [k * (at[0] * (1.02 - 0.55 * smooth(0.55, 1.1, (at[2] - z) / closed)) * Math.sqrt(Math.max(0.35, 1 - ((y - mid) / (thick * 1.15)) ** 2)) + 0.004 + 0.0012 * s * (i % 2)), y, z] }
+      const flat = (c: number, w: number): V3 => { const y = at[1] + 0.006 - s * thick - w * (thick / many) * 1.4 - c * thick * 0.15, z = at[2] + 0.012 - s * closed * 0.42 - c * closed * (0.45 + 0.2 * s), mid = at[1] - thick * 0.5; return [k * (at[0] * (1.02 - 0.55 * smooth(0.55, 1.1, (at[2] - z) / closed)) * Math.sqrt(Math.max(0.35, 1 - ((y - mid) / (thick * 1.15)) ** 2)) + (o.plume ? 0.0045 + o.plume[1] * 0.33 : 0.004) + 0.0012 * s * (i % 2)), y, z] }
       const CS = [0, 0.4, 0.75, 1], W = [0.8, 1, 0.95, 0.25]
       for (let j = 0; j < 3; j++) for (const [a, w] of [[j, -1], [j, 1], [j + 1, 1], [j, -1], [j + 1, 1], [j + 1, -1]] as const) { pos.push(...open(CS[a]!, w * W[a]!)); shut.push(...flat(CS[a]!, w * W[a]!)); const c = rgb(o.wing.paint(s, CS[a]!)).multiplyScalar(w > 0 ? 0.82 : 1.1); col.push(c.r, c.g, c.b); nor.push(k * 0.35, 0.93, 0) }
     }
@@ -182,22 +201,23 @@ function winged(o: Winged, n: number) {
     const g = new THREE.BufferGeometry()
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); every(g, 'normal', 3, () => [0, 1, 0]); put(g, i => shut.slice(i * 3, i * 3 + 3), [7, 0])
   }
-  const g = joined(list), pose = new THREE.InstancedBufferAttribute(new Float32Array(n * 2), 2); g.setAttribute('aPose', pose)
+  const g = joined(list), pose = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4); g.setAttribute('aPose', pose)
   const m = material({ side: THREE.DoubleSide, vertexColors: true, roughness: o.shine ? 0.62 : 0.78 }, {
-    vhead: 'attribute vec3 aFold;attribute vec2 aZone,aPose;',
+    vhead: 'attribute vec3 aFold;attribute vec2 aZone;attribute vec4 aPose;',
     vbody: `{float z=aZone.x;if(z>6.5){vec3 w=transformed;if(aZone.y!=0.){vec2 pv=vec2(aZone.y*${at[0].toFixed(4)},${at[1].toFixed(4)});float s=clamp((abs(w.x)-${at[0].toFixed(4)})/${span.toFixed(4)},0.,1.),a=aPose.y*(.6+.55*s)*aZone.y;w.xy=mat2(cos(a),sin(a),-sin(a),cos(a))*(w.xy-pv)+pv;}transformed=mix(aFold,w,aPose.x);vec3 side=aZone.y!=0.?vec3(aZone.y*.94,.34,0.):vec3(sign(position.x+1e-5)*.8,.6,0.);vNormal=normalize(normalMatrix*(mat3(instanceMatrix)*mix(side,objectNormal,aPose.x)));}
-      else if(z>5.5)transformed=mix(transformed,vec3(transformed.x,${(o.body[2]![1] - o.body[2]![3]).toFixed(4)}+transformed.y*.12,-.03-transformed.y*.5),aPose.x);}`,
+      else if(z>5.5)transformed=mix(transformed,vec3(transformed.x,${(o.body[2]![1] - o.body[2]![3]).toFixed(4)}+transformed.y*.12,-.03-transformed.y*.5),max(aPose.x,aPose.z))+vec3(0.,.03*aPose.z,0.);${o.neck ? `
+      else if(aPose.w!=0.){if(z>.5)transformed.x-=sign(transformed.x)*.009*smoothstep(1.3,2.,abs(aPose.w));float w=smoothstep(-.016,.02,.7*(transformed.z-.076)+.7*(transformed.y-.158)),a=aPose.w*w;mat2 r=mat2(cos(a),-sin(a),sin(a),cos(a));vec2 h=r*vec2(transformed.x,transformed.z-.082);transformed=vec3(h.x,transformed.y-.012*w*smoothstep(1.3,2.4,abs(aPose.w)),h.y+.082);vec3 m=objectNormal;m.xz=r*m.xz;vNormal=normalize(normalMatrix*(mat3(instanceMatrix)*m));}` : ''}}`,
     normal: (o.shine ? `float gl=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),1.5)*step(max(diffuseColor.r,diffuseColor.g),.2);diffuseColor.rgb+=gl*${o.shine.toFixed(2)}*mix(vec3(.02,.16,.3),vec3(.03,.3,.16),.5+.5*sin(vViewPosition.x*3.+vViewPosition.y*9.));` : '') + RIM,
   })
   const mesh = new THREE.InstancedMesh(g, m, n)
   mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.visible = false
-  return { mesh, pose, size: o.size, set(all: (Bird | null)[], sizes?: number[]) {
-    mesh.visible = all.some(Boolean)
+  return { mesh, pose, size: o.size, set(all: (Posed | null)[], sizes?: number[]) {
+    mesh.count = all.findLastIndex(Boolean) + 1; mesh.visible = mesh.count > 0 // each one costs its triangles, also when it has no size
     if (!mesh.visible) return
-    for (let i = 0; i < n; i++) {
+    for (let i = 0; i < mesh.count; i++) {
       const b = all[i], k = b && !b.inside ? o.size * (sizes?.[i] ?? 1) : 0
-      mesh.setMatrixAt(i, b ? M.compose(P.set(b.x, b.y, b.z), Q.setFromEuler(E.set(b.open > 0.5 ? -b.pitch : 0.9 * b.peck - b.pitch, b.heading, 0)), S.set(k, k, k)) : M.makeScale(0, 0, 0))
-      pose.setXY(i, b?.open ?? 0, b?.flap ?? 0)
+      mesh.setMatrixAt(i, b ? M.compose(P.set(b.x, b.y, b.z), Q.setFromEuler(E.set(b.open > 0.5 ? -b.pitch : 0.9 * b.peck - b.pitch, b.heading, b.roll ?? 0)), S.set(k, k, k)) : M.makeScale(0, 0, 0))
+      pose.setXYZW(i, b?.open ?? 0, b?.flap ?? 0, b?.tuck ?? 0, b?.head ?? 0)
     }
     mesh.instanceMatrix.needsUpdate = pose.needsUpdate = true
   } }
@@ -208,13 +228,13 @@ const MAGPIE: Winged = {
   coat: (x, y, z) => mixed(PIE, SNOW, Math.max(smooth(0.118, 0.108, y - z * 0.1) * smooth(0.062, 0.045, z), smooth(0.034, 0.04, Math.abs(x)) * smooth(0.136, 0.141, y) * smooth(0.045, 0.035, z) * smooth(-0.02, -0.01, z))),
   beak: { at: [0, 0.183, 0.154], long: 0.045, r: 0.0105, color: 0x17171a }, eye: { at: [0.0235, 0.196, 0.12], r: 0.0052 },
   wing: { at: [0.04, 0.142, 0.052], span: 0.235, chord: 0.125, point: 0, many: 15, fold: 0.165, thick: 0.058, paint: (s, c) => (s > 0.62 && c > 0.3 && c < 0.9 ? SNOW : s < 0.62 ? 0x12305c : PIE) },
-  tail: { many: 9, long: 0.27, fork: -0.55, wide: 0.0115, paint: (_, t) => (t > 0.85 ? 0x1c1838 : t > 0.45 ? 0x0c3b34 : 0x0e2f3a) }, legs: 0x1b1a1c, shine: 0.14, size: 1.25,
+  tail: { many: 9, long: 0.27, fork: -0.55, wide: 0.0115, paint: (_, t) => (t > 0.85 ? 0x1c1838 : t > 0.45 ? 0x0c3b34 : 0x0e2f3a) }, legs: 0x1b1a1c, shine: 0.1, neck: true, size: 1.25, plume: [2600, 0.019, 0.085],
 }
 const TIT: Winged = {
   body: [[-0.05, 0.05, 0.006, 0.006], [-0.03, 0.052, 0.02, 0.019], [0.0, 0.056, 0.0275, 0.0275], [0.026, 0.066, 0.025, 0.027], [0.042, 0.083, 0.021, 0.02], [0.055, 0.09, 0.02, 0.019], [0.068, 0.089, 0.012, 0.012], [0.074, 0.087, 0.002, 0.002]],
   coat: (x, y, z) => (z > 0.036 && y > 0.076 ? (y > 0.0975 ? rgb(0x3a7cc8) : Math.abs(y - 0.0905) < 0.0028 && Math.abs(x) > 0.004 ? rgb(0x1c2740) : rgb(0xf3f3ee)) : mixed(0x7f9a58, 0xf0cf45, smooth(0.066, 0.058, y - z * 0.35))),
   beak: { at: [0, 0.087, 0.077], long: 0.011, r: 0.0036, color: 0x2c2a2a }, eye: { at: [0.0165, 0.0915, 0.063], r: 0.0031 },
-  wing: { at: [0.021, 0.07, 0.03], span: 0.1, chord: 0.058, point: 0, many: 9, fold: 0.078, thick: 0.03, paint: (s, c) => (c > 0.28 && c < 0.45 ? 0xe8ecec : 0x3d70b0) }, tail: { many: 5, long: 0.055, fork: 0.06, wide: 0.0055, paint: () => 0x3d70b0 }, legs: 0x4a5a70, size: 1.15,
+  wing: { at: [0.021, 0.07, 0.03], span: 0.1, chord: 0.058, point: 0, many: 9, fold: 0.078, thick: 0.03, paint: (s, c) => (c > 0.28 && c < 0.45 ? 0xe8ecec : 0x3d70b0) }, tail: { many: 5, long: 0.055, fork: 0.06, wide: 0.0055, paint: () => 0x3d70b0 }, legs: 0x4a5a70, size: 1.15, plume: [1100, 0.0105, 0.04],
 }
 const SWALLOW: Winged = {
   body: [[-0.06, 0.04, 0.005, 0.005], [-0.035, 0.041, 0.016, 0.015], [0.0, 0.043, 0.0225, 0.0215], [0.032, 0.046, 0.0215, 0.021], [0.054, 0.05, 0.018, 0.0175], [0.068, 0.05, 0.011, 0.011], [0.075, 0.049, 0.002, 0.002]],
@@ -230,7 +250,7 @@ const DUCK: Winged = {
   body: [[-0.17, 0.085, 0.006, 0.006], [-0.14, 0.07, 0.035, 0.026], [-0.06, 0.045, 0.082, 0.062], [0.03, 0.042, 0.088, 0.068], [0.095, 0.062, 0.062, 0.058], [0.118, 0.115, 0.031, 0.034], [0.125, 0.165, 0.033, 0.035], [0.152, 0.183, 0.034, 0.033], [0.178, 0.174, 0.018, 0.018], [0.186, 0.17, 0.004, 0.004]],
   coat: (x, y, z) => mixed(0x7d5c3c, 0xb1926a, 0.5 + 0.5 * Math.sin(z * 150 + Math.sin(x * 120) * 2) * Math.sin(y * 170)).lerp(rgb(z > 0.1 && y > 0.187 ? 0x46301f : 0x9a7a55), z > 0.1 ? 0.7 : 0.15),
   beak: { at: [0, 0.165, 0.202], long: 0.052, r: 0.013, color: 0xc07a2e, flat: 1.35, down: 0.25 }, eye: { at: [0.029, 0.186, 0.16], r: 0.0046 },
-  wing: { at: [0.082, 0.088, 0.06], span: 0.3, chord: 0.13, point: 0, many: 12, fold: 0.2, thick: 0.06, paint: (s, c) => (s < 0.45 && c > 0.55 && c < 0.9 ? 0x2f55a8 : c > 0.9 ? 0xe6dccb : s % 0.2 < 0.1 ? 0x6b4c32 : 0x84623f) }, tail: { many: 5, long: 0.07, fork: -0.3, wide: 0.012, paint: () => 0xa98c66 }, size: 1.2,
+  wing: { at: [0.082, 0.088, 0.06], span: 0.3, chord: 0.13, point: 0, many: 12, fold: 0.2, thick: 0.06, paint: (s, c) => (s < 0.45 && c > 0.55 && c < 0.9 ? 0x2f55a8 : c > 0.9 ? 0xe6dccb : s % 0.2 < 0.1 ? 0x6b4c32 : 0x84623f) }, tail: { many: 5, long: 0.07, fork: -0.3, wide: 0.012, paint: () => 0xa98c66 }, size: 1.2, plume: [2600, 0.028, 0.11],
 }
 const DUCKLING: Winged = {
   body: [[-0.05, 0.03, 0.004, 0.004], [-0.035, 0.025, 0.022, 0.018], [0.0, 0.022, 0.032, 0.026], [0.03, 0.03, 0.024, 0.024], [0.04, 0.052, 0.018, 0.019], [0.052, 0.066, 0.02, 0.0195], [0.066, 0.063, 0.011, 0.011], [0.07, 0.061, 0.002, 0.002]],
@@ -291,9 +311,14 @@ function chicks(feather: number) {
   return { u, mesh: new THREE.Mesh(joined(list), material({ vertexColors: true, roughness: 0.8, side: THREE.DoubleSide }, { uniforms: u, vhead: 'attribute float aWho;uniform float uCall;', vbody: 'transformed.y+=uCall*(.012+.009*sin(uTime*11.+aWho*2.1));' })) }
 }
 
-const BIG: Record<Walker, number> = { magpie: 1, fox: 1.05, squirrel: 1.15, mouse: 1.5 }, FAR: Record<Walker, number> = { magpie: 60, fox: 60, squirrel: 38, mouse: 20 }
+/** A magpie of "pets": it has no body from a file, so it is drawn here. The others go to src/web/animals.ts. */
+export type Pie = Omit<Animal, 'kind'>
+const PETS = 6
+const BIG: Record<Walker, number> = { magpie: 1, fox: 1.05, squirrel: 1.15, mouse: 1.5 }, V0 = new THREE.Vector3(), FAR: Record<Walker, number> = { magpie: 60, fox: 60, squirrel: 38, mouse: 20 }
 type Moves = { lean: number; sit: number; lie: number; down: number; aside: number; tail: number; curl: number; reach: number; run: number; paws: number; heading: number; sink: number }
 
+/** Its own moment in what all of a kind do. */
+const seedOf = (id: string) => [...id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 97, 7)
 /** Its shapes go from the graphics card. One that others use too comes back by itself. */
 const free = (o: THREE.Object3D) => o.traverse(m => { if (m instanceof THREE.Mesh) m.geometry.dispose() })
 /** All of them in the scene. hoglet: makes one more small hedgehog. item: the shape of a thing that has no shape of its own. */
@@ -302,7 +327,7 @@ export class Beasts {
   #item: (id: string) => THREE.Object3D
   #four: Partial<Record<Walker, ReturnType<typeof four>>> = {}
   #how: Partial<Record<Walker, Moves>> = {}
-  #pie = winged(MAGPIE, 1); #tits = winged(TIT, 2); #swallow = winged(SWALLOW, 1); #bat = winged(BAT, 1); #duck = winged(DUCK, 1); #small = winged(DUCKLING, DUCKLINGS)
+  #pie = winged(MAGPIE, 1); #pets = winged(MAGPIE, PETS); #tits = winged(TIT, 2); #swallow = winged(SWALLOW, 1); #bat = winged(BAT, 1); #duck = winged(DUCK, 1); #small = winged(DUCKLING, DUCKLINGS)
   #frog = frog()
   #shade: Record<string, THREE.Mesh> = {}
   #shadeOf: THREE.MeshBasicMaterial
@@ -313,11 +338,13 @@ export class Beasts {
   #load = new Map<string, THREE.Object3D>()
   #hoglets: { root: THREE.Group; heading: number }[] = []; #makes: () => THREE.Mesh; #gait: { value: THREE.Vector4 } | undefined
   #last = 0
+  /** The bodies from files, and those that have one in this picture. While a file is on its way, the old shapes here are drawn. */
+  #animals: Animals; #new: Animal[] = []; #jaws: Partial<Record<Walker, THREE.Group>> = {}; #bites = new Map<Walker, { what: string | undefined; size: number; held: boolean }>()
 
-  constructor(scene: THREE.Scene, shade: THREE.MeshBasicMaterial, hoglet: () => { mesh: THREE.Mesh; gait: { value: THREE.Vector4 } }, item: (id: string) => THREE.Object3D) {
-    this.#scene = scene; this.#item = item; this.#shadeOf = shade
+  constructor(scene: THREE.Scene, shade: THREE.MeshBasicMaterial, hoglet: () => { mesh: THREE.Mesh; gait: { value: THREE.Vector4 } }, item: (id: string) => THREE.Object3D, animals: Animals) {
+    this.#animals = animals; this.#scene = scene; this.#item = item; this.#shadeOf = shade
     this.#makes = () => { const h = hoglet(); this.#gait = h.gait; return h.mesh }
-    for (const o of [this.#pie, this.#tits, this.#swallow, this.#bat, this.#duck, this.#small]) this.#add(o.mesh)
+    for (const o of [this.#pie, this.#pets, this.#tits, this.#swallow, this.#bat, this.#duck, this.#small]) this.#add(o.mesh)
     for (const o of [this.#duck, this.#small]) o.mesh.layers.set(0) // the water shows them
     for (const o of [this.#frog.mesh, this.#den, this.#mud, this.#under.mesh, this.#hole.mesh, this.#dug]) { o.visible = false; this.#add(o) }
     this.#dug.frustumCulled = false
@@ -342,16 +369,24 @@ export class Beasts {
       else { const fish = /fish|grubs/.test(what); o = new THREE.Mesh(joined(fish ? [bit(0x9aa9ae, ball(0.105, 0.026, 0.034)), bit(0x74858c, new THREE.ConeGeometry(0.036, 0.055, 4), [-0.12, 0, 0], [0, 0, -Math.PI / 2], [1, 1, 0.3]), bit(0x101010, ball(0.005), [0.078, 0.008, 0.024])] : [bit(0x7a4a24, ball(0.0125, 0.011, 0.0125)), bit(0xb08a5a, ball(0.0095, 0.004, 0.0095), [0, 0.009, 0])]), this.#wood) }
       this.#load.set(key, o); parent.add(o); o.traverse(m => m.layers.set(NO_MIRROR))
     }
+    if (o.parent !== parent) parent.add(o)
     o.position.copy(at); o.scale.setScalar(size)
   }
 
-  update(s: State, now: number, camera: THREE.Camera) {
+  /** pies: the magpies that belong to "pets". The one of the woods is one of them then, so it is not drawn here too. */
+  update(s: State, now: number, camera: THREE.Camera, pies: readonly Pie[] = []) {
     const t = (now / 1000) % 100000, dt = Math.min(0.2, Math.max(0, (now - this.#last) / 1000)), first = now - this.#last > 5000 || now < this.#last, ease = (k: number) => (first ? 1 : 1 - Math.exp(-dt * k)), all = s.wild.beasts, c = camera.position, off = (p: { x: number; z: number }) => Math.hypot(p.x - c.x, p.z - c.z)
-    this.#last = now
+    this.#last = now; this.#new = []; this.#bites.clear()
     for (const k in this.#shade) this.#shade[k]!.visible = false
     for (const kind of WALKERS) {
       const b = all?.all[kind], p = b && beastAt(b, now, s.built), seen = !!p && p.does !== 'away' && off(p) < FAR[kind], size = b ? BIG[kind] * (0.78 + 0.22 * Math.min(1, (lived(s, now) - b.born) / b.span / 0.25)) : 1
-      if (kind === 'magpie') { this.#magpie(seen ? p : undefined, b?.mouth, t, size, ease, off); continue }
+      if (kind === 'magpie') { this.#chosen(pies, t, dt, first, off); this.#magpie(seen && !pies.length ? p : undefined, b?.mouth, t, size, ease, off); continue }
+      if (seen && this.#animals.has(kind)) {
+        if (this.#four[kind]) this.#four[kind]!.root.visible = false
+        const small = kind !== 'fox'; this.#new.push({ id: `wild ${kind}`, kind, x: p.x, y: p.y, z: p.z, heading: p.heading, pitch: p.pitch, walked: p.walked, does: p.does === 'peck' ? 'eat' : p.does as Animal['does'], size: size / BIG[kind], grey: greyOf(b!, s, now) })
+        this.#bites.set(kind, { what: b!.mouth ?? (small && p.does === 'eat' ? 'nuts' : undefined), size: kind === 'mouse' ? 0.5 : 0.8, held: small && !b!.mouth }); continue
+      }
+      if (this.#jaws[kind]) this.#jaws[kind]!.visible = false
       const f = this.#four[kind] ??= seen ? this.#made(kind) : undefined
       if (!f) continue
       f.root.visible = seen
@@ -383,14 +418,26 @@ export class Beasts {
     // The young of the hedgehog
     const young = hogletsAt(s, now), walks = young[0] && off(young[0]) < 25
     if (walks && !this.#hoglets.length) { const one = this.#makes(); this.#hoglets = [0, 1, 2].map(i => { const root = new THREE.Group(); root.add(i ? one.clone() : one); this.#add(root); return { root, heading: 0 } }) }
+    const has = !!walks && this.#animals.has('hedgehog')
     this.#hoglets.forEach((o, i) => {
-      o.root.visible = !!walks; const y = young[i]; if (!y || !walks) return
+      o.root.visible = !!walks && !has; const y = young[i]; if (!y || !walks) return
       const new_ = first || Math.hypot(o.root.position.x - y.x, o.root.position.z - y.z) > 2, k = new_ ? 1 : ease(3.5), x = o.root.position.x + (y.x - o.root.position.x) * k, z = o.root.position.z + (y.z - o.root.position.z) * k, gone = Math.hypot(x - o.root.position.x, z - o.root.position.z)
       const want = gone > 0.0015 && !new_ ? Math.atan2(x - o.root.position.x, z - o.root.position.z) : y.heading; o.heading += Math.atan2(Math.sin(want - o.heading), Math.cos(want - o.heading)) * ease(5)
       o.root.position.set(x, height(x, z), z); o.root.rotation.y = o.heading; o.root.scale.setScalar(0.46)
       if (!i && this.#gait) { const g = this.#gait.value; g.x = (g.x + gone * 75) % 6283; g.y += ((gone > 0.001 && !new_ ? 1 : 0) - g.y) * ease(8); g.z = 0.2 + 0.1 * Math.sin(t * 6); g.w = 0.25 * Math.sin(t * 0.8) }
+      if (has) { this.#new.push({ id: `hoglet ${i}`, kind: 'hedgehog', x, y: height(x, z), z, heading: o.heading, walked: (this.#gone[i] = (this.#gone[i] ?? 0) + gone), does: gone > 0.001 && !new_ ? 'walk' : 'stand', pace: dt > 0 ? gone / dt : 0, size: 0.5 }); return }
       this.#dark(`hoglet${i}`, x, z, 0.21, 0.27, o.heading, 0)
     })
+    return this.#new
+  }
+  #gone: number[] = []
+  /** When their bodies stand: what they have in their mouths or between their paws goes there. */
+  after() {
+    for (const [kind, b] of this.#bites) {
+      let g = this.#jaws[kind]; if (!g) { if (!b.what) continue; this.#jaws[kind] = g = new THREE.Group(); this.#add(g) }
+      const p = b.held ? this.#animals.held(`wild ${kind}`, g.position) : this.#animals.mouth(`wild ${kind}`, g.position); g.visible = !!p && !!b.what; g.rotation.y = this.#new.find(a => a.kind === kind)?.heading ?? 0
+      this.#carry(kind, b.what, g, V0, b.size)
+    }
   }
   #made(kind: Exclude<Walker, 'magpie'>) { const f = four({ fox: FOX, squirrel: SQUIRREL, mouse: MOUSE }[kind]); this.#add(f.root); return f }
 
@@ -431,6 +478,24 @@ export class Beasts {
     const k = MAGPIE.size * size; this.#beak.visible = off(p) < 40
     this.#beak.position.set(p.x, y, p.z); this.#beak.rotation.set(flies ? -b.pitch : 0.9 * b.peck - b.pitch, b.heading, 0, 'YXZ'); this.#beak.scale.setScalar(k)
     this.#carry('magpie', mouth, this.#beak, P.set(0, 0.162, 0.17).clone(), 0.45)
+  }
+  #how2 = new Map<string, { heading: number; open: number; tuck: number; head: number; roll: number; peck: number; low: number; pitch: number }>()
+  /** The magpies that chose him, or that he feeds: the same shape, and all that "pets" lets one do. Each thing goes over into the next. */
+  #chosen(pies: readonly Pie[], t: number, dt: number, first: boolean, off: (p: { x: number; z: number }) => number) {
+    const all = pies.filter(p => off(p) < FAR.magpie).sort((a, b) => off(a) - off(b)).slice(0, PETS), size: number[] = []
+    this.#pets.set(Array.from({ length: PETS }, (_, i): Posed | null => {
+      const p = all[i]; if (!p) return null
+      let h = this.#how2.get(p.id); const new_ = first || !h; if (!h) this.#how2.set(p.id, (h = { heading: p.heading, open: 0, tuck: 0, head: 0, roll: 0, peck: 0, low: 0, pitch: 0 }))
+      const go = (k: keyof typeof h, v: number, fast: number) => { h[k] += (v - h[k]) * (new_ ? 1 : 1 - Math.exp(-dt * fast)) }, round = (a: number) => Math.atan2(Math.sin(a), Math.cos(a)), own = t + seedOf(p.id), does = p.does, flies = does === 'fly', sleeps = does === 'sleep', down = sleeps || does === 'sit' || does === 'lie', held = does === 'carried', hops = does === 'walk' || does === 'run', still = calm.matches
+      h.heading += round(p.heading - h.heading) * (new_ ? 1 : 1 - Math.exp(-dt * 6))
+      const looks = p.him && (does === 'look' || does === 'stroked' || does === 'sit' || held) ? Math.max(-1.3, Math.min(1.3, round(Math.atan2(p.him[0] - p.x, p.him[2] - p.z) - h.heading))) : 0.7 * Math.sign(Math.sin(own * 0.9)) * Math.min(1, Math.abs(Math.sin(own * 0.9)) * 6)
+      go('open', flies ? 1 : 0, 9); go('tuck', down || held ? 1 : 0, 5); go('low', down ? 0.066 : 0, 4); go('head', sleeps ? 2.55 : flies || hops || does === 'eat' ? 0 : looks, sleeps || h.head > 1.5 ? 2.5 : 8); go('roll', does === 'stroked' ? 0.07 * Math.sign(looks || 1) : 0, 3)
+      go('peck', does === 'eat' ? Math.max(0, Math.sin(own * 2.6)) * (Math.sin(own * 0.7) > -0.3 ? 1 : 0) : 0, 14); go('pitch', flies ? (p.pitch ?? 0) : sleeps ? 0.04 : down || held ? 0.12 : 0.28, 6)
+      const k = MAGPIE.size * p.size, hop = hops && !still ? 0.055 * p.size * Math.abs(Math.sin((p.walked / p.size) * 9)) : 0, y = p.y + hop - (h.low + (held ? 0.03 : 0)) * k + (still ? 0 : 0.0012 * k * Math.sin(own * (sleeps ? 1.4 : 2.6)) * h.tuck); size[i] = p.size
+      if (!flies && !held) this.#dark(`pie${i}`, p.x, p.z, 0.2 * p.size, 0.42 * p.size, h.heading, Math.max(0, p.y + hop - height(p.x, p.z)))
+      return { x: p.x + (p.cold && !still ? 0.002 * Math.sin(t * 71) : 0), y, z: p.z, heading: h.heading, pitch: h.pitch, open: h.open, flap: still ? 0.1 : 0.15 + 0.85 * Math.sin(own * 26) * (Math.sin(own * 2.1) > -0.6 ? 1 : 0.15), peck: h.peck, tuck: h.tuck, head: h.head, roll: h.roll }
+    }), size)
+    for (const id of this.#how2.keys()) if (!pies.some(p => p.id === id)) this.#how2.delete(id)
   }
   /** The nests, and what lies in them. */
   #nest(s: State, off: (p: { x: number; z: number }) => number) {

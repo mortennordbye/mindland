@@ -118,3 +118,14 @@ test('nothing of him comes through the roof, whatever he does there, and on the 
   }
   assert(fast < 5, `${fast.toFixed(1)} m a second: ${where}`); assert(deep < 0.12, `${deep.toFixed(2)} m through the roof: ${at_}`)
 })
+
+test('an animal that he carries lies on his paws, when he stands, eats, rests and is low under a roof', t => {
+  const w = world(t), low = shelter(w), r = his(); r.holds = true; const EYE = new THREE.Vector3(0, 2, 0)
+  const away = spot(0, 6)
+  for (const [name, [x, z]] of [['open', away], ['low', [low.x, low.z]]] as const) for (const activity of [{ kind: 'idle' }, { kind: 'rest' }, { kind: 'eat', what: 'berries' }]) {
+    const s = at(w.state, [x, z], low.turn, activity); for (let i = 0; i < 240; i++) r.update(s, NOON + 60_000 + i * F, F / 1000, EYE)
+    const a = r.lies(), b = r.between, floor = ground(a.x, a.z), what = `${name} ${activity.kind}`
+    assert.ok(Math.hypot(a.x - b.x, a.z - b.z) < 0.05 && Math.abs(a.y - b.y) < 0.12, `${what}: it is not on his paws`); assert.ok(a.y > floor - 0.06, `${what}: ${(a.y - floor).toFixed(2)} under the ground`)
+    if (name === 'low' && activity.kind === 'rest') assert.ok(a.y - floor < 0.3, `${what}: it hangs ${(a.y - floor).toFixed(2)} over the ground`)
+  }
+})

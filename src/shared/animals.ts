@@ -45,7 +45,7 @@ export const treeUnder = (p: Perch): Tree | undefined => treeOf.get(p)
 export type Perch = { x: number; y: number; z: number; on: string; low?: true }
 /** Where birds sit in each model of a tree, at size 1 and without a turn. */
 const BRANCHES: Record<Tree['model'], [x: number, y: number, z: number][]> = {
-  great: [[-0.801, 1.407, 0.083], [0.073, 1.365, 0.192]], olive: [[-0.801, 1.407, 0.083], [0.073, 1.365, 0.192]], far: [[-0.413, 8.956, -4.956]], pine: [],
+  great: [[-0.801, 1.407, 0.083], [0.073, 1.365, 0.192]], olive: [[-0.801, 1.407, 0.083], [0.073, 1.365, 0.192]], far: [[-0.413, 8.956, -4.956]], pine: [], birch: [], rowan: [], dead: [],
 }
 /** The spots of the animals round the place where his life began. */
 type Spots = {

@@ -35,6 +35,7 @@ import {
   lookAhead,
   numbers,
   putFelled,
+  putGrove,
   treesNear,
   Walk,
   waterNear,
@@ -360,7 +361,7 @@ export class World extends EventEmitter {
     try { text = readFileSync(this.#file, 'utf8') } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e
       const land = newLand(this.#dir)
-      openLand(land); putFelled()
+      openLand(land); putFelled(); if (!grows('birch')) putGrove()
       return {
         ...this.#fresh(), born: this.now(), x: land.at[0], z: land.at[1], heading: 0.3, activity: { kind: 'idle' }, holding: null, woke: this.now(), ate: this.now(),
         items: startItems(land.at), said: null, diary: [], events: [], lastThought: null,
@@ -368,7 +369,7 @@ export class World extends EventEmitter {
     }
     const s = JSON.parse(text) as State
     s.land.clear ??= lived(s) // before the places with a story come into his land for the first time
-    openLand(s.land); putFelled(s.woods)
+    openLand(s.land); putFelled(s.woods); if (!grows('birch')) putGrove()
     s.watched = false // no window is open yet
     return beside({ ...this.#fresh(), ...s, body: { ...freshBody(this.now()), ...s.body } })
   }
@@ -919,7 +920,7 @@ export class World extends EventEmitter {
     const s = this.state, n = name.trim().toLowerCase().replace(/^the /, ''), all = knownPlaces(s), far = (p: Place) => Math.hypot(p.stand[0] - s.x, p.stand[1] - s.z), homes = homesOf(s.built)
     const hit = all.filter(p => p.name.toLowerCase() === n)
     if (n === 'fire') { const burns = hit.filter(p => s.fires.some(f => f.until > this.now() && f.x === p.at[0] && f.z === p.at[1])); if (burns.length) hit.splice(0, hit.length, ...burns) } // cold ash is not the one that he means
-    return (hit.length ? hit : ['home', 'house', 'hut', 'shelter', 'cabin'].includes(n) ? all.filter(p => homes.some(h => h.x === p.at[0] && h.z === p.at[1])) : []).sort((a, b) => far(a) - far(b))[0] ?? placeCalled(s, name)
+    return (hit.length ? hit : ['home', 'house', 'hut', 'shelter', 'cabin'].includes(n) ? all.filter(p => homes.some(h => h.x === p.at[0] && h.z === p.at[1])) : []).sort((a, b) => far(a) - far(b))[0] ?? placeCalled(s, name) ?? this.grown.by('stone', p => p.where(name))
   }
 
   /** His words for the place where he lives, when nothing else has this name. */

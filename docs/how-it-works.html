@@ -62,6 +62,11 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "A phone gets fewer plants, and they end sooner. His own eyes get the trees, the floor, the grass and the bushes, but not the scanned plants and the carpets, because no graphics chip draws his picture.",
     "A tree with nuts is an oak, in two shapes. A pine of the land is a spruce in one of three shapes, or a Scots pine in one of two, with a bare red trunk and its needles round the top. The place of a tree says which one it is, so it is always the same one. The code makes these trees when the page opens: round wood, and cards that wear a painted twig each. A tree has fewer and larger twigs a bit further away, and it is dark inside its crown. How thick, how high and where a tree is comes from the land, as before.",
     "Each tree has its own width and tone, near and in its flat picture, and its foot is dark and mossy. It keeps them when it falls and lies.",
+    "Birches, rowans, dead trees that still stand, young trees and large bushes came later (switch: birch). Hazel, wild rose and willow are the bushes, up to two and a half metres high. He walks round all of them, sees them and has a name for them. They come from the number of the land too, but each has a name of its own, and the land does not know them. So no old tree, rock or source moves, and where one of them wants the place of a rock, the plant gives way.",
+    "None of them stands on or close to his things, fires, dug ground, paths, sources, clay, caves or places with a story, and none closes a way. What stands in the way when they come is on a short list in a file of its own, grove.json, and never grows. An older program does not read that file. Later only a small shoot gives way, to what he puts down and to a path that his feet make. What stands stays, until he clears it: a bush comes down with an edge and gives some sticks, and small shoots come out with his paws. What he cleared does not come back.",
+    "A grown tree cannot stand where he saw none yesterday. So within about 40 m of each place where he was, all of them begin as small shoots. Every second day they grow a little, and not while snow lies. The bushes are grown after 12 of his days, the trees after 24. Further away they are grown from the start.",
+    "Birch bark comes off with his paws, in sheets. It is bark like all bark. Dry twigs break off the trees and the bushes. They get no berries and nuts, because he could not eat them.",
+    "In autumn the birches turn yellow and lose their leaves. The wild rose has pink flowers for some days in early summer. Without the switch nobody sees any of them, and their file waits. It holds the time of each step, so a look back shows them as they were then.",
     "The land itself never changes when he cuts a tree down. A short list in his save says which trees are down and how far the young ones are. From sixty on, a cut that he left or a tree that is nearly whole goes from the list, never a stump, and with a very long list he begins no new tree. All that asks for trees sees them through this list: his way, his sight, rain and shade, the birds, the map and the window. A save without the list has all its trees.",
     "The window shows the open cut in the trunk, the fall with its sound, the tree on the ground for a short time, the stump and the young tree. Look back shows the trees of that moment."
    ],
@@ -84,6 +89,9 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "src/web/relief.ts",
     "src/web/cover.ts",
     "src/web/bushes.ts",
+    "src/web/shrubs.ts",
+    "src/shared/grove.ts",
+    "src/server/grove.ts",
     "src/shared/felled.ts",
     "src/web/trees.ts",
     "src/web/species.ts",
@@ -92,6 +100,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "src/web/rocks.ts",
     "tools/build_garden.py",
     "tools/build_twigs.py",
+    "tools/build_birch.py",
     "tools/build_plants.py",
     "tools/pack-garden.ts"
    ],
@@ -1939,6 +1948,38 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
   },
 
   {
+   "id": "animal-look",
+   "group": "grow",
+   "name": "Look of the animals",
+   "what": "The bodies of the animals with four legs and of the hens: their fur, feathers and spines.",
+   "how": [
+    "Each body begins as a model that somebody made and gave away with the licence CC BY 4.0. CREDITS.md and assets/animals/LICENSE name the makers. tools/animals bends it into shape, puts bones in it, says at each point how long the hair is and which way it lies, and paints the coats. No code in the running program needs the first models.",
+    "Each kind is one small packed file with a body for near and a light one for far. The window asks for a file only when such an animal is near, and never before its first picture. Until the file is there, or when it cannot come, the fox, the squirrel, the mouse and the hedgehog have the shape that the code makes, and the others are not seen. A file that did not come, or that is cut, is asked for again after some time, and each time it waits longer. A kind that the window does not know is left out.",
+    "Fur is some thin skins, one over the other, with only the hairs drawn on each. Near there are many, far away few or none. Hens have single feathers that lie over each other, and the hedgehog has spines that it brings with it into a ball. The magpie, the duck and the blue tits have small feathers over the body that the code makes. A magpie that chose him has the same shape as the one of the woods, and it can also sit, sleep with its head on its back, be stroked and lie in his arms.",
+    "The cow, the horse, the dog and the cat also have a picture of their skin in the file, one for each coat, so a patch has a natural edge. The long hair of the horse is made of narrow bands that hang from its neck and its tail.",
+    "An animal that he carries lies on his paws wherever they are, also when he is low under a roof, and in his lap when he sits. Up from the ground and down again it takes half a second. What else he carries is not drawn at that time. He looks at an animal that he strokes or carries or that looks at him, and now and then at the nearest one before him. A squirrel and a mouse hold their food between their paws.",
+    "No movement is recorded. Each pose is worked out from what the animal does: stand, look, eat, sit, lie, sleep, dig, climb, walk and run, being stroked and being carried. A step follows the metres that the animal went, so a foot stays where it stands while the body goes over it. One pose goes over into the next, and each animal has its own time. The tail of one that lies or sits is on the ground and not in it, and a cat sleeps with its chin on its paws and its tail to the side.",
+    "A young one has a larger head for its body. A thin one has a narrow body with ribs that show, and an old one has pale hairs round its mouth.",
+    "All animals of one kind are drawn in one call. There is room for a fixed number of triangles in a picture: when many are near, each gets fewer skins of hair, and then the light body. The large ones and the hens throw a shadow of the sun, the small ones have only the soft dark spot under them. Grass lies down under the eight that are nearest.",
+    "For his own eyes the bodies of all that are near him come before his picture is made.",
+    "tools/animals-look.ts makes pictures of made-up animals in the real garden, a row of moments of each step, and numbers."
+   ],
+   "to": {
+    "animals": "gives them their bodies",
+    "eyes": "he sees them as you do",
+    "window": "draws them"
+   },
+   "files": [
+    "src/web/animals.ts",
+    "src/web/gait.ts",
+    "src/web/animals-bench.ts",
+    "tools/animals",
+    "tools/animals-look.ts"
+   ],
+   "state": "work"
+  },
+
+  {
    "id": "ground-look",
    "group": "grow",
    "name": "Look of changed ground",
@@ -2433,6 +2474,39 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "src/shared/sprout.ts",
     "src/server/sprout.ts",
     "src/web/sprout.ts"
+   ],
+   "state": "built"
+  },
+
+  {
+   "id": "stone",
+   "group": "grow",
+   "name": "Breaking stone",
+   "what": "He can open a large rock, make square stones of it, and build a hearth that is hot enough for lime, hard pots and copper.",
+   "how": [
+    "About half of the rocks that are as high as he is have a crack. The place of the rock decides it, so it is always the same rock. He sees the crack when he comes near, and closely when he stands there. In the dark he sees only the rock at his side. A blow alone does not open a rock.",
+    "His words decide if he means the rock. \"Hit the rock\", \"push the stick into the crack\" and \"break the boulder open\" do. Nuts that he cracks on the rock, grubs under it, a drawing on it and a shelter beside it stay what they always were. Wood that he only pushes in stands in the crack until he hits it, and he can take it out again.",
+    "Wood in the crack and a stone as a hammer open it blow after blow, in several stretches of two hours. Water on the dry wood swells over a night. Water in the crack is ice in the winter and does the same. A fire of two hours close to the rock and then cold water cracks also a rock that was whole.",
+    "The rock then stands there in two halves for good. It is in the way as before, so the land and the places in it do not change. Stone blocks, flat stones and gravel lie beside it. He carries one block at a time, or rolls it.",
+    "With a hard stone and some hours a block gets flat sides. Blocks and squared stones are stuff like any other, so they go into a wall, a floor or steps.",
+    "Stones that he lays round his fire are a ring. From five real stones on it is closed: the flames stay inside, and the same wood burns half as long again. Small bits of stone close nothing. When the stones of a closed ring weigh as much as about three blocks and more, it is a wall: the fire is as hot as the laws say for walls, and hotter with blown air and with charcoal. What really stands there is counted.",
+    "In that heat chalk becomes lime and no pot breaks. Green stone with charcoal and blown air gives small beads of copper, and a stone beats four beads into a small blade. These last laws are there only with this part.",
+    "The window draws the crack along the surface of that very rock. For a split rock it makes a full body with the form and the colours of the rock and cuts it in two, so each half is solid and its foot goes into the ground. Only the nearest ones are drawn so, one after the other with some frames between them, and on a phone with fewer corners. Each block has its own size, tone and broken corners.",
+    "What he did to which rock is in stone.json. An older program does not read it, and what he made stays in his heaps. A broken rock in the file is left out, and the others stay. A work that nobody saw the end of, because he was dead or the switch was off, adds nothing."
+   ],
+   "to": {
+    "making": "the ring is a thing that he built",
+    "laws": "how hot the fire is, and the laws of copper",
+    "kinds": "blocks, squared stones, copper",
+    "said": "what he sees on a rock, a block and a hearth",
+    "window": "the crack, the wedges, the two halves and the ring"
+   },
+   "files": [
+    "src/shared/stone.ts",
+    "src/shared/copper.ts",
+    "src/server/stone.ts",
+    "src/web/stone.ts",
+    "src/web/blocks.ts"
    ],
    "state": "built"
   },

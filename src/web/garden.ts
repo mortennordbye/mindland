@@ -3,6 +3,7 @@ import { Water } from 'three/addons/objects/Water.js'
 import { air, HAZE, image, loading, material, NO_MIRROR, SOFT, softly, type Piece, type Quality } from './air.ts'
 import { Made } from './made.ts'
 import { Bushes } from './bushes.ts'
+import { Shrubs } from './shrubs.ts'
 import { bunches } from './species.ts'
 import { Cover } from './cover.ts'
 import { OldPlaces } from './olden.ts'
@@ -55,6 +56,7 @@ export class Garden {
   trees!: Trees
   cover!: Cover
   bushes!: Bushes
+  shrubs!: Shrubs
   sources!: Sources
   old!: OldPlaces
   land!: Pieces
@@ -89,11 +91,11 @@ export class Garden {
     this.root.add(this.#red = new THREE.InstancedMesh(fruit.g, red, FRUIT * 4))
     this.#red.frustumCulled = false; this.#red.receiveShadow = true; this.#red.layers.set(NO_MIRROR)
     this.made = new Made(name => get(name).map(p => ({ g: p.g, m: scan(name, name === 'fern_02' ? 1.15 : 2, true) })))
-    this.cover = new Cover(get, scan, q); this.bushes = new Bushes(q)
+    this.cover = new Cover(get, scan, q); this.bushes = new Bushes(q); this.shrubs = new Shrubs(q)
     this.sources = new Sources([fruit.g, red])
     this.root.add((this.deposits = new Deposits()).root); this.deposits.root.visible = false
     this.old = new OldPlaces(this.made.materials, this.rocks.form, t => this.trees.bark(t))
-    this.root.add(this.made.root, this.cover.root, this.bushes.root, this.sources.root, this.old.root)
+    this.root.add(this.made.root, this.cover.root, this.bushes.root, this.shrubs.root, this.sources.root, this.old.root)
     this.#pond(q.mirror, land.reach * 0.96)
   }
 
@@ -148,7 +150,7 @@ export class Garden {
   season(y: Year, wind: number, r: THREE.WebGLRenderer) {
     air.year.value.set(y.fall, y.snow, wind, 0)
     this.trees.season(y, r)
-    this.cover.season(y.flowers, y.fall * (1 - 0.9 * y.snow), y.leaves); this.bushes.season(bunches(y.leaves))
+    this.cover.season(y.flowers, y.fall * (1 - 0.9 * y.snow), y.leaves); this.bushes.season(bunches(y.leaves)); this.shrubs.season(y)
     this.#ripe = (6 + 38 * Math.min(1, Math.max(0, y.fall * 1.6 + (y.warm > 0 ? y.warm * 0.09 : 0) - y.snow))) / FRUIT
     this.#greats = ''
   }
@@ -194,6 +196,8 @@ export class Garden {
     this.root.add(water)
   }
 
+  /** The later trees and bushes are other ones now, or larger. */
+  later() { this.trees.later(); this.bushes.later(); this.sources.again() }
   /** The ground is different here now: what grows on it is made again. */
   again(x: number, z: number, r: number) { this.cover.again(x, z, r); this.bushes.again(x, z, r) }
 
@@ -212,7 +216,7 @@ export class Garden {
     this.trees.update(camera, this.land, all)
     this.rocks.update(camera, this.land)
     this.#fruit(x, z)
-    this.cover.update(camera, all); this.bushes.update(camera, all)
+    this.cover.update(camera, all); this.bushes.update(camera, all); this.shrubs.update(camera)
     water.visible = this.#wet(camera)
     this.#whole = all; this.#mirrors = all || (water.visible && this.#open(camera))
   }

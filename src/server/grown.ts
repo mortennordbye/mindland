@@ -13,6 +13,7 @@ import { homesOf, type Built } from '../shared/made.ts'
 import { funAt, type Activity, type State, type View, type Way } from '../shared/state.ts'
 import { putOver } from '../shared/land.ts'
 import { Earth } from './earth.ts'
+import { Groves } from './grove.ts'
 import { CANON_KINDS } from '../shared/canon.ts'
 import { RULES, type Lie } from '../shared/deposits.ts'
 import { isRawPlace, rawAt, rawOf } from '../shared/raws.ts'
@@ -35,6 +36,7 @@ import { Pets } from './pets.ts'
 import { Said } from './said.ts'
 import { ID } from './sayable.ts'
 import { Sprout } from './sprout.ts'
+import { Stone } from './stone.ts'
 import { Hangs } from './stores.ts'
 import { Swift } from './swift.ts'
 import { Trails } from './trails.ts'
@@ -42,7 +44,7 @@ import type { Try } from './trying.ts'
 import { Wisdom } from './wise.ts'
 
 /** The parts with a voice of their own, see part.ts, in their order. sprout moves the time of a take, so it comes before those that read it. farm comes before pets, so that "let the cow into the pen" is about the pen. wise is the last one: it reads what the others keep. */
-const PARTS = { hangs: Hangs, learns: Learns, sprout: Sprout, lore: Lore, trails: Trails, other: Other, swift: Swift, farm: Farm, pets: Pets, wise: Wisdom } satisfies Partial<Record<Grow, new (l: Lends) => Part>>
+const PARTS = { hangs: Hangs, learns: Learns, sprout: Sprout, lore: Lore, trails: Trails, other: Other, swift: Swift, farm: Farm, stone: Stone, pets: Pets, birch: Groves, wise: Wisdom } satisfies Partial<Record<Grow, new (l: Lends) => Part>>
 type Parts = { [K in keyof typeof PARTS]: InstanceType<(typeof PARTS)[K]> }
 const MOST_AT_ONCE = 20 // events that the parts themselves make in one pulse
 
@@ -105,7 +107,8 @@ export function named(v: View): View {
 }
 /** The same for how it is now. With raw kinds in the land the state always says how much is gone of them: from that a window knows that it draws them. */
 export function drawable(v: View): View {
-  const n = named(v), { dug, ...rest } = n.state
+  const n = named(v)
+  const { dug, ...rest } = n.state
   return grows('matter') === !!dug ? n : { ...n, state: dug ? rest : { ...rest, dug: {} } }
 }
 /** For a page that was open before the windows knew new kinds. It would stop at the first one. */
@@ -185,9 +188,9 @@ export class Grown {
   /** What a window gets of them: { next }, or nothing. The same object as long as nothing in it is new. */
   get next(): { next?: NonNullable<View['next']> } {
     if (!this.parts.length) return {}
-    const all = { trails: this.by('trails', p => p.shows()), other: this.by('other', p => p.shows()), sprout: this.by('sprout', p => p.shows()), pets: this.by('pets', p => p.shows()), farm: this.by('farm', p => p.shows()), wise: this.by('wise', p => p.shows()) }, had = this.#next
-    if (!all.trails && !all.other && !all.sprout && !all.pets && !all.farm && !all.wise) return {}
-    if (!had || had.trails !== all.trails || had.other !== all.other || had.sprout !== all.sprout || had.pets !== all.pets || had.farm !== all.farm || had.wise !== all.wise) this.#next = { ...(all.trails && { trails: all.trails }), ...(all.other && { other: all.other }), ...(all.sprout && { sprout: all.sprout }), ...(all.pets && { pets: all.pets }), ...(all.farm && { farm: all.farm }), ...(all.wise && { wise: all.wise }) }
+    const all = { trails: this.by('trails', p => p.shows()), other: this.by('other', p => p.shows()), sprout: this.by('sprout', p => p.shows()), stone: this.by('stone', p => p.shows()), pets: this.by('pets', p => p.shows()), grove: this.by('birch', p => p.shows()), farm: this.by('farm', p => p.shows()), wise: this.by('wise', p => p.shows()) }, had = this.#next
+    if (!all.trails && !all.other && !all.sprout && !all.stone && !all.pets && !all.farm && !all.grove && !all.wise) return {}
+    if (!had || had.trails !== all.trails || had.other !== all.other || had.sprout !== all.sprout || had.stone !== all.stone || had.pets !== all.pets || had.farm !== all.farm || had.grove !== all.grove || had.wise !== all.wise) this.#next = { ...(all.trails && { trails: all.trails }), ...(all.other && { other: all.other }), ...(all.sprout && { sprout: all.sprout }), ...(all.stone && { stone: all.stone }), ...(all.pets && { pets: all.pets }), ...(all.grove && { grove: all.grove }), ...(all.farm && { farm: all.farm }), ...(all.wise && { wise: all.wise }) }
     return { next: this.#next! }
   }
 
@@ -255,11 +258,11 @@ export class Grown {
     const t = words.toLowerCase(), hot = act === 'burn' || act === 'cook', fire = hot || IN_FIRE.test(t), wet = act === 'float' || WET.test(t), keys = Object.keys(have)
     const inPot = keys.length > 1 && !!have.pot || !!all.pot && !have.pot && (act === 'cook' || /\bpot\b/.test(t)), of = keys.filter(k => !(inPot && k === 'pot'))
     if (!of.length || of.length > MOST_OF || (hot && !at.fire) || (wet && !at.water && !(inPot && act === 'cook')) || (['dry', 'hang'].includes(act) && at.wet)) return
-    const kinds = of.map(k => this.#kind(k))
+    const kinds = of.map(k => this.#kind(k)), round = fire && this.by('stone', p => p.heat(have)) || { coal: false, walls: 0 }
     if (kinds.some(k => !k || k.law === OWN)) return
     return {
       act, of: kinds.map((k, i) => ({ is: k!.is, n: have[of[i]!]!, kg: stuff(of[i]!).kg, props: numbers(k!) })),
-      around: { heat: heatOf({ fire: fire && at.fire, coal: false, walls: 0, blown: BLOWN.test(t), sun: at.sun }), water: wet, air: meansOfFire(t) === 'coal' ? 'closed' : BLOWN.test(t) ? 'blown' : 'open', light: at.light, ...(inPot && { vessel: this.#kind('pot')!.is }) },
+      around: { heat: heatOf({ fire: fire && at.fire, ...round, blown: BLOWN.test(t), sun: at.sun }), water: wet, air: meansOfFire(t) === 'coal' ? 'closed' : BLOWN.test(t) ? 'blown' : 'open', light: at.light, ...(inPot && { vessel: this.#kind('pot')!.is }) },
     }
   }
   /** What nature does with it, when a law covers it. A law that cannot be used, also because the table is full, is none: he gets the answer of today. */

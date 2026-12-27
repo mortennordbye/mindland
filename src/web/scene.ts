@@ -4,9 +4,11 @@ import { ground } from '../shared/land.ts'
 import { frost, mist, moonAt, moonLight, moonPhase, rainAt, rainbow, snowfall, sunAt, wind, yearAt } from '../shared/seasons.ts'
 import { isFruit } from '../shared/finds.ts'
 import { design, standing } from '../shared/made.ts'
+import { beingAt, BODY, KINDS, type BeingShown, type Kind } from '../shared/pets.ts'
 import { type State, type View } from '../shared/state.ts'
 import { air, NO_MIRROR, UNDER, underAir, type Quality } from './air.ts'
 import type { Garden } from './garden.ts'
+import { Animals, type Animal, type Model } from './animals.ts'
 import { Wildlife } from './wildlife.ts'
 import { Wonders } from './wonders.ts'
 import { onBoard } from './things.ts'
@@ -26,6 +28,7 @@ import { FellingView } from './felling.ts'
 import { GroundLive } from './ground-live.ts'
 import { OtherOne } from './other.ts'
 import { Sprout } from './sprout.ts'
+import { Broken } from './stone.ts'
 import { Trails } from './trails.ts'
 import { SCALE, EYE_HEIGHT, upright, type Raccoon } from './raccoon.ts'
 
@@ -55,6 +58,8 @@ export function lookAt(e: number): Look {
 }
 
 /** The light, the sky, the small things and the raccoon in the garden. */
+/** The magpies have their shape in beasts.ts, and all others in animals.ts. */
+const parted = (all: (Omit<Animal, 'kind'> & { kind: Kind })[]) => [all.filter(a => a.kind === 'magpie'), all.filter((a): a is Animal => a.kind !== 'magpie')] as const
 export class Scene {
   scene = new THREE.Scene()
   raccoon: Raccoon
@@ -75,6 +80,8 @@ export class Scene {
   #items = new Map<string, THREE.Object3D>()
   #lit = ''
   #wild: Wildlife
+  /** The bodies of the animals. */
+  readonly animals: Animals
   #falling: Falling
   #wonders: Wonders
   #play: Playthings
@@ -101,7 +108,7 @@ export class Scene {
   next: View['next']
   /** Makes a second body like his. */
   another: () => Raccoon = () => { throw new Error('this page makes no second raccoon') }
-  #trails?: Trails; #sprout?: Sprout; #other?: OtherOne; #phone: boolean
+  #trails?: Trails; #sprout?: Sprout; #broken?: Broken; #other?: OtherOne; #phone: boolean
   constructor(renderer: THREE.WebGLRenderer, raccoon: Raccoon, garden: Garden, q: Quality) {
     this.#phone = !q.exact && q.reach < 400
     this.#garden = garden; this.ground = new GroundLive(garden)
@@ -155,7 +162,8 @@ export class Scene {
     this.scene.add(this.#sun, this.#sun.target, this.#hemi, this.#fill, this.#fill.target)
     this.scene.add(garden.root)
     this.#rain()
-    this.#wild = new Wildlife(this.scene, id => this.#item(id))
+    this.animals = new Animals(this.scene, { phone: this.#phone, exact: !!q.exact })
+    this.#wild = new Wildlife(this.scene, id => this.#item(id), this.animals)
     this.#falling = new Falling(this.scene)
     this.#wonders = new Wonders(this.scene, garden.made.materials)
     this.#felling = new FellingView(garden); this.scene.add(this.#felling.root)
@@ -259,10 +267,37 @@ export class Scene {
   }
 
   #add<T extends { root: THREE.Object3D }>(o: T) { this.scene.add(o.root); return o }
+  /** Which animal has his eyes: the one that he strokes or carries or that looks at him, and else now and then the nearest one before him. Any window shows the same. */
+  #sees(s: State, now: number) {
+    const him = this.raccoon.root.position, all = this.#pets(s, now).map((b, i) => {
+      const d = Math.hypot(b.x - him.x, b.z - him.z), way = Math.atan2(b.x - him.x, b.z - him.z) - s.heading, side = Math.abs(Math.atan2(Math.sin(way), Math.cos(way))), close = b.does === 'stroked' || b.does === 'carried' || b.does === 'look', k = (b.does === 'carried' ? 0.45 : close ? 1 : THREE.MathUtils.smoothstep(Math.sin(now / 6300 + i * 2.4), 0.1, 0.45)) * (1 - THREE.MathUtils.smoothstep(d, 3, 4.5)) * (1 - THREE.MathUtils.smoothstep(side, 1.5, 2.3))
+      return { x: b.x + Math.sin(b.heading) * BODY[b.kind][1] * 0.45 * b.size, y: b.y + BODY[b.kind][0] * 1.1 * b.size, z: b.z + Math.cos(b.heading) * BODY[b.kind][1] * 0.45 * b.size, k, far: d + side }
+    }).filter(b => b.k > 0.01).sort((p, q) => q.k - p.k || p.far - q.far)
+    return all.slice(0, 1)
+  }
+  #arms = new Map<string, { held: boolean; x: number; y: number; z: number; from?: readonly [number, number, number]; t: number }>()
+  /** Those of "pets" that this page can draw. A newer server can know more kinds than this page. */
+  #known(): BeingShown[] { return (this.next?.pets?.all ?? []).filter(b => KINDS.includes(b.kind) && b.path.length > 0) }
+  /** Each of them where it is now. It looks at his face. Up into his arms and down from them it takes half a second. */
+  #pets(s: State, now: number): (Omit<Animal, 'kind'> & { kind: Kind })[] {
+    const him = this.raccoon.root.position, face = [him.x, him.y + EYE_HEIGHT * 0.75, him.z] as const
+    const known = this.#known(), at = (p: ReturnType<typeof beingAt>) => (p.does === 'carried' && this.raccoon.between.lengthSq() ? { ...p, ...this.raccoon.lies() } : p) // before his first picture he has no paws yet
+    for (const id of this.#arms.keys()) if (!known.some(b => b.id === id)) this.#arms.delete(id)
+    return known.map(b => {
+      const p = at(beingAt(b, now, s)), held = p.does === 'carried'; let a = this.#arms.get(b.id)
+      if (a && a.held !== held && now - a.t < 1000 && now >= a.t) this.#arms.set(b.id, (a = { ...a, held, from: [a.x, a.y, a.z], t: now })); else if (!a || a.held !== held) this.#arms.set(b.id, (a = { held, x: p.x, y: p.y, z: p.z, t: now }))
+      const k = a.from ? (now - a.t) / 500 : 1
+      if (k >= 0 && k < 1) { const e = THREE.MathUtils.smoothstep(k, 0, 1), [x, y, z] = a.from!; p.x = x + (p.x - x) * e; p.y = y + (p.y - y) * e + 0.08 * Math.sin(Math.PI * k); p.z = z + (p.z - z) * e } else { delete a.from; a.t = now }
+      Object.assign(a, { x: p.x, y: p.y, z: p.z })
+      return { ...p, id: b.id, kind: b.kind, look: b.look, size: b.size, grey: b.grey, thin: b.thin, ...(b.cold && { cold: true }), pace: b.pace, him: face }
+    })
+  }
   #nexts(s: State, now: number, camera: THREE.Camera) {
     const n = this.next
     if (n?.trails) this.#trails ??= this.#add(new Trails(this.#garden.made.materials))
     if (n?.sprout) this.#sprout ??= this.#add(new Sprout(this.#garden.made.materials))
+    if (n?.stone) this.#broken ??= this.#add(new Broken(this.#garden.rocks, this.#garden.made.materials))
+    this.#broken?.update(n?.stone, camera, this.#phone)
     this.#trails?.update(n?.trails, camera, this.#phone); this.#sprout?.update(n?.sprout, camera, this.#phone, n?.trails); this.#other?.update(n?.other, s, now, camera, this.#phone)
   }
 
@@ -272,7 +307,7 @@ export class Scene {
     this.#light(now, s, all ? 100 : dt)
     const t = (now / 1000) % 100000
     const a = s.activity, eating = a.kind === 'eat'
-    if (this.#felling.update(s, now)) this.#falling.again()
+    if (this.#felling.update(s, now, this.next?.grove)) this.#falling.again()
     this.#garden.update(t, camera, all)
     this.ground.update(s, now, camera, all)
     this.#relief.update(camera.position.x, camera.position.z, `${this.ground.changed} ${this.ground.flowed}`, all)
@@ -284,7 +319,7 @@ export class Scene {
       const o = new Parts(3); piece(o, a.what, 0); o.into(this.#meal, this.#garden.made.materials)
     }
     this.#garden.made.drawings(s, now)
-    this.raccoon.update(s, now, dt, camera.position); air.him.value.copy(this.raccoon.root.position)
+    this.raccoon.sees = this.#sees(s, now); this.raccoon.holds = this.#known().some(b => b.then === 'carried'); this.raccoon.update(s, now, dt, camera.position); air.him.value.copy(this.raccoon.root.position)
     this.raccoon.moonlit(this.#asHim ? 0 : this.#moonlit, s.fires, now)
     this.raccoon.root.visible = !this.#grave.update(s, now)
     this.#follow(camera)
@@ -297,13 +332,15 @@ export class Scene {
     if (n) this.#other ??= this.#add(new OtherOne(this.#garden.made.materials, () => this.another()))
     const dots = (camera.projectionMatrix.elements[5]! * this.#r.domElement.height) / 2, seen = this.#garden.made.view
     seen.sharp = all && Number.isFinite(seen.sharp) ? Math.max(dots, seen.sharp) : dots; seen.all = all // a small picture between two others does not change the forms
+    this.#garden.made.full = this.raccoon.holds
     this.#garden.made.update(this.#other?.among(n, worn, now, camera, this.#phone) ?? worn, now, t, this.#night, camera.position, this.raccoon.root, this.raccoon.paw, this.raccoon.raised, this.raccoon.between, !this.#asHim)
-    this.raccoon.span = this.#garden.made.span
+    this.raccoon.span = this.raccoon.holds ? 0.13 : this.#garden.made.span
     this.#work.update(this.raccoon.job, this.raccoon.palms); if (this.#asHim) this.#work.root.visible = false
     const wet = rainAt(now, s)
     this.#drops.visible = wet > 0.02
     air.year.value.z = wind(now, s); air.year.value.w = frost(now, s)
-    this.#wild.update(s, now, camera)
+    const [pies, rest] = parted(this.#pets(s, now))
+    this.animals.update([...rest, ...this.#wild.update(s, now, camera, pies)], now, camera, this.#r.domElement.height / this.#r.getPixelRatio() * camera.projectionMatrix.elements[5]! / 2); this.#wild.after()
     this.#wonders.update(s, now, camera)
     this.#nexts(s, now, camera)
     this.#falling.update(s, now, camera, this.#r.domElement.height / 2)
@@ -332,7 +369,7 @@ export class Scene {
     })
     for (const [id, o] of this.#items) if (!s.items.some(i => i.id === id)) { o.removeFromParent(); this.#items.delete(id); if (!isFruit(id)) o.traverse(m => { if (m instanceof THREE.Mesh) m.geometry.dispose() }) }
     // Trees stand still: a new shadow map only when the sun or the body moves, and then not in each frame.
-    const p = this.raccoon.root.position, key = `${this.raccoon.job ? Math.floor(t * 8) : ''}${p.x.toFixed(2)},${p.z.toFixed(2)},${a.kind},${s.holding},${this.#garden.made.changed},${this.#garden.made.hearth.changed},${this.#wonders.changed},${this.#play.changed},${this.#garden.sources.changed},${this.#garden.old.changed},${this.#garden.deposits.changed},${this.#garden.land.all.size},${this.ground.changed},${this.#felling.changed}${this.#other ? `,${this.#other.changed}` : ''}`
+    const p = this.raccoon.root.position, key = `${this.raccoon.job ? Math.floor(t * 8) : ''}${p.x.toFixed(2)},${p.z.toFixed(2)},${a.kind},${s.holding},${this.#garden.made.changed},${this.#garden.made.hearth.changed},${this.#wonders.changed},${this.#play.changed},${this.#broken?.changed ?? 0},${this.#garden.sources.changed},${this.#garden.old.changed},${this.#garden.deposits.changed},${this.#garden.land.all.size},${this.ground.changed},${this.#felling.changed},${this.animals.shadow}${this.#other ? `,${this.#other.changed}` : ''}`
     this.#garden.shadows = key !== this.#shadow.key && this.#shadow.frame <= 0
     if (this.#garden.shadows) { this.#shadow = { key, frame: 5 }; this.#r.shadowMap.needsUpdate = true }
     this.#shadow.frame--
@@ -358,6 +395,12 @@ export class Scene {
     this.scene.add(this.#drops)
   }
 
+  /** For his own eyes: the bodies of all animals near him are here. It makes one picture only, and does not wait for a next one. */
+  async near(s: State, now: number, camera: THREE.Camera) {
+    this.animals.open(); camera.position.set(s.x, EYE_HEIGHT, s.z); const [pies, rest] = parted(this.#pets(s, now)); this.#wild.update(s, now, camera, pies)
+    for (const a of rest) if (a.does === 'carried' || Math.hypot(a.x - s.x, a.z - s.z) < 120) this.animals.has(a.kind)
+    await this.animals.settled()
+  }
   /** The view from the raccoon's own head. The land must be there: see Pieces.ready. */
   eyes(s: State, now: number, camera: THREE.PerspectiveCamera) {
     const [x, z] = upright(s.built, s.x, s.z)
