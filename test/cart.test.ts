@@ -11,7 +11,7 @@ import type { Being, Pets } from '../src/server/pets.ts'
 import { isFact } from '../src/server/said.ts'
 import type { Try } from '../src/server/trying.ts'
 import { World } from '../src/server/world.ts'
-import { HAULS, HIS_PULL, onWhat, pullOf, trailing } from '../src/shared/cart.ts'
+import { HAULS, HIS_PULL, onWhat, pullOf, trailing, tripAt } from '../src/shared/cart.ts'
 import { DAY, HOUR } from '../src/shared/clock.ts'
 import type { Have } from '../src/shared/craft.ts'
 import { setGrow, type Grow } from '../src/shared/grow.ts'
@@ -153,6 +153,14 @@ test('too heavy and too deep: it does not move, it says why, and the load is as 
 })
 
 // ---- nothing is lost
+
+test('the window finds the cart where the world puts it, at each moment of the way', t => {
+  const w = world(t); put(w, 'cart', { log: 2 }); assert.match(w.making.tries.attempt({ action: 'pull', things: ['cart'], on: 'the lake' }), /rolls behind you/)
+  const a = w.state.activity; assert(a.kind === 'walk'); const from = own(w, 'cart'), pull = part(w).shows().pull!, trip = pull.trip!; assert.deepEqual([pull.id, trip.start], [from.id, a.start])
+  let last: { x: number; z: number } = from, wheel = 0
+  for (let ms = 0; ms < 900_000; ms += 500) { const at = tripAt({ ...trip, path: a.path, from }, poseAt(w.state, a.start + ms).walked); assert(off(at, last) < 0.8 && at.roll >= wheel - 1e-9, 'no jump, and the wheels do not turn back'); last = at; wheel = at.roll }
+  settle(t, w); assert(wheel > 3 && off(own(w, 'cart'), last) < 0.05, `${off(own(w, 'cart'), last)} ${wheel}`)
+})
 
 test('in the middle of a walk the program stops: everything is there once, and he goes on with it', t => {
   const dir = dirNew(), w = world(t, ON, dir); put(w, 'cart', { log: 5, nuts: 7 }); const had = all(w), from = { ...own(w, 'cart') }
