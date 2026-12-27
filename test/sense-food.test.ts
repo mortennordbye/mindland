@@ -145,7 +145,14 @@ test('"herbs" are the ones that grow, and not what hangs on his rack to dry. Wit
 test('he eats herbs until he is full in one act, so many as he said when he says it, and never more than one raw fish', t => {
   const { w } = world(t), eats = (what: string | undefined, has: Have, food = 40) => { well(w, food); w.state.carry = Object.fromEntries(Object.entries(has).map(([k, n]) => [k, { n, old: 0, wet: 0 }])); w.eat(what); const a = w.state.activity; return a.kind === 'eat' ? Object.entries(has).map(([k, n]) => n - (w.state.carry[k]?.n ?? 0)).reduce((a, b) => a + b, 0) : 0 }
   assert.equal(eats('herbs', { herbs: 12 }), 12); assert.equal(eats('herbs', { herbs: 12 }, 90), 4, 'until he is full'); assert.equal(eats('2 bunches of herbs', { herbs: 12 }), 2); assert.equal(eats('1 root', { roots: 6 }), 1)
-  assert.equal(eats('fish', { fish: 4 }), 1); assert(eats('roots', { roots: 20 }) <= 5, 'a raw root has a small risk'); setGrow(ON.filter(g => g !== 'sense')); assert.equal(eats('herbs', { herbs: 12 }), 5)
+  assert.equal(eats('seeds', { seeds: 9 }), 5); assert.equal(eats('fish', { fish: 4 }), 1); assert(eats('roots', { roots: 20 }) <= 5, 'a raw root has a small risk'); setGrow(ON.filter(g => g !== 'sense')); assert.equal(eats('herbs', { herbs: 12 }), 5)
+})
+test('out of a store he eats five at most in one act, from a rack, a box, a basket and a heap', t => {
+  const { w } = world(t), p = free(3, 3), b = (['drying rack', 'box'] as const).map(k => thing(w, k, { x: p.x, z: p.z + 1, turn: 0 }))
+  for (const at of [{ in: b[0]!.id }, { in: b[1]!.id }, { into: 'basket' }, {}]) for (const [name, k] of [['herbs', 'herbs'], ['dried herbs', 'dried herbs'], ['all the herbs', 'herbs'], ['30 dried herbs', 'dried herbs']]) for (const paws of [0, 3]) {
+    stand(w, p); well(w, 20); w.state.carry = paws ? { [k!]: { n: paws, old: 0, wet: 0 } } : {}; w.state.heaps = [{ id: 'h960', x: p.x, z: p.z + 0.5, ...at, has: { [k!]: { n: 30, old: 0, wet: 0 }, ...('into' in at && { basket: { n: 1, old: 0, wet: 0 } }) } }]
+    w.eat(name); assert.equal(30 + paws - (w.state.heaps[0]?.has[k!]?.n ?? 0) - (w.state.carry[k!]?.n ?? 0), 5, `${name} ${JSON.stringify(at)} ${paws}`)
+  }
 })
 test('to turn roots round, or to go on with them on the rack, tells him that they do not dry', t => {
   const { w } = world(t), p = free(3, 3); stand(w, p); thing(w, 'drying rack', { x: p.x, z: p.z + 1, turn: 0 }); w.state.carry = { roots: { n: 3, old: 0, wet: 0 } }
@@ -154,12 +161,15 @@ test('to turn roots round, or to go on with them on the rack, tells him that the
   w.state.carry = { herbs: { n: 2, old: 0, wet: 0 } }; assert.equal(tries('turn', ['herbs']), 'You turn the herbs round.'); assert.doesNotMatch(w.making.tries.goOn('the herbs on the drying rack'), NOT)
 })
 test('in the evening he can notice that he never ate a root from the fire, also when none burns, and not when he did', t => {
-  const FACT = 'You have known roots as food for days, and you have never eaten one from the fire. A root could get soft there. It would be better food.', { w } = world(t), n = new Notices({ body: { get state() { return w.state }, now: () => w.now(), heavy: () => undefined } as never, have: () => ({}), batches: () => [], weak: () => false, home: () => undefined, goals: () => [], skill: () => 0, can: () => false }), evening = BORN + 5 * DAY + until(20, BORN)
-  const at = (hour: number, known: Record<string, number>) => { t.mock.timers.setTime(BORN + 5 * DAY + until(hour, BORN)); well(w); w.state.known = known; return n.look() }
-  const knows = { 'ate roots': NOON - 4 * DAY }, hours = [12, 15, 18, 19, 20, 21, 22, 23, 23.9].filter(h => at(h, knows) === FACT); t.diagnostic(`${hours} ${evening}`)
+  const FACT = 'You have known roots as food for days, and you have never eaten one from the fire. A root could get soft there.', { w } = world(t), n = new Notices({ body: { get state() { return w.state }, now: () => now, heavy: () => undefined } as never, have: () => ({}), batches: () => [], weak: () => false, home: () => undefined, goals: () => [], skill: () => 0, can: () => false })
+  let now = NOON
+  const LIT = [{ key: 'fire', by: 'hit', of: ['flint'], at: NOON, times: 1 }] as typeof w.state.ways; w.state.ways = LIT; w.state.seen = allSeen()
+  const at = (hour: number, known: Record<string, number>) => { now = BORN + 5 * DAY + until(hour, BORN); well(w); w.state.known = known; return n.look() }
+  const knows = { 'ate roots': NOON - 4 * DAY }, hours = [12, 15, 18, 19, 20, 21, 22, 23, 23.9].filter(h => at(h, knows) === FACT); t.diagnostic(`${hours}`)
   assert(hours.length >= 1); assert(!hours.includes(12) && !hours.includes(15)); const h = hours[0]!
-  assert.equal(at(h, {}), undefined); assert.equal(at(h, { 'ate roots': NOON - DAY }), undefined); assert.equal(at(h, { ...knows, 'ate cooked roots': NOON - DAY }), undefined); assert.equal(at(h, { ...knows, 'saw cooked roots': NOON }), undefined, 'not two times on one day')
-  w.state.ways = [{ key: 'cooked', by: 'cook', of: ['roots'], at: NOON, times: 1 }] as typeof w.state.ways; assert.equal(at(h, knows), undefined)
+  assert.equal(at(h, {}), undefined); assert.equal(at(h, { 'ate roots': NOON - DAY }), undefined); assert.equal(at(h, { ...knows, 'ate cooked roots': NOON - DAY }), undefined); assert.equal(at(h, { ...knows, 'saw cooked roots': NOON - 3 * DAY }), undefined, 'not again for some days'); assert.equal(at(h, { ...knows, 'saw cooked roots': NOON - 5 * DAY }), FACT)
+  w.state.ways = []; assert.equal(at(h, knows), undefined, 'he does not know how to make a fire'); w.state.ways = LIT; w.state.seen = { ...allSeen(), things: {} }; assert.equal(at(h, knows), undefined, 'he knows of no roots'); w.state.seen = allSeen()
+  w.state.ways = [...LIT, { key: 'cooked', by: 'cook', of: ['roots'], at: NOON, times: 1 }] as typeof w.state.ways; assert.equal(at(h, knows), undefined)
 })
 test('less than a meal that lies far away comes to him only near it or in a real hunger, and it hides no meal that lies behind it', t => {
   const { w } = world(t); stand(w, FAR); lay(w, 'h901', { x: FAR.x + 1, z: FAR.z }, { herbs: 2 }); thinks(w); stand(w, HERE)

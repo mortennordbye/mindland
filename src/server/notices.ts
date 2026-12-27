@@ -9,13 +9,14 @@ import { grows } from '../shared/grow.ts'
 import { waterNear, type Pt } from '../shared/land.ts'
 import { done, exposure, partOf, placeFor, roomNear, siteFor, type Batch, type Built, type Home } from '../shared/made.ts'
 import { isLight, rainAt, wind } from '../shared/seasons.ts'
+import { knownSource } from '../shared/seen.ts'
 import { could, type Key } from './could.ts'
 import type { Body } from './making.ts'
 import { REACH } from './paws.ts'
 
 /** What the trying lends to this file. can: a whole tree that can come down is within his reach. */
 type Lends = { body: Body; have: () => Have; batches: (what: string) => Batch[]; weak: () => boolean; home: (kind: Home['kind']) => Home | undefined; goals: () => Pt[]; skill: (k: 'making fire') => number; can: () => boolean }
-const DAYS_OF_ROOTS = 3 * DAY, EVENING = 3 * HOUR, DUSK = 2 * HOUR // so long he knows roots, and the evening: before the dark and after it began
+const DAYS_OF_ROOTS = 3 * DAY, ROOTS_AGAIN = 4 * DAY, EVENING = 3 * HOUR, DUSK = 2 * HOUR // so long he knows roots, so long until he can notice it again, and the evening: before the dark and after it began
 const DARK_FEAR = 50, NOTICES = 2 * HOUR, ONCE_MORE = 20 * HOUR // so much fear is no danger yet in the dark; so long between two things that he notices, and until the same one can come again
 
 export class Notices {
@@ -33,7 +34,7 @@ export class Notices {
     const sense = grows('sense'), dark = !isLight(now, s) // with "sense" one thing can come to him in the dark too: a fire. The dark itself makes some fear
     if (now - last < NOTICES || s.activity.kind === 'sleep' || (dark && !sense) || stepOf(s) !== 'well' || s.body.fear >= (dark ? DARK_FEAR : 25) || this.#p.weak() || this.#b.heavy()) return
     const have = this.#p.have()
-    const rawRoots = sense && this.#rawRoots(dark)
+    const rawRoots = sense && this.#rawRoots(dark, !!have.roots)
     if (Object.values(have).reduce((a, n) => a + n, 0) < 2 && !rawRoots) return
     const shelter = this.#p.home('shelter'), house = this.#p.home('house'), whole = (what: FormName, side?: Side) => !!house && partOf(house, what, side)?.left === 0, e = exposure(s.built, s.x, s.z), room = roomNear(s)
     const fine = Object.keys(have).filter(k => (stuff(k).tinder ?? 0) >= 0.5 && !stuff(k).long).flatMap(k => this.#p.batches(k).map(b => b.wet)) // with "sense" what is still damp is not called dry
@@ -47,10 +48,10 @@ export class Notices {
     if (roots) return roots
     return all.find(o => seen(o.key) === -Infinity) ?? all.sort((a, b) => seen(a.key) - seen(b.key))[0]
   }
-  /** Is it evening, and does he know roots well, but none from a fire? */
-  #rawRoots(dark: boolean): boolean {
+  /** Is it evening, can he make a fire, and has he roots or knows where some are, and never ate one from a fire? */
+  #rawRoots(dark: boolean, has: boolean): boolean {
     const s = this.#s, now = this.#now, first = s.known['ate roots']
-    return first !== undefined && now - first >= DAYS_OF_ROOTS && s.known['ate cooked roots'] === undefined && (dark ? isLight(now - EVENING, s) : !isLight(now + DUSK, s))
+    return first !== undefined && now - first >= DAYS_OF_ROOTS && s.known['ate cooked roots'] === undefined && now - (s.known['saw cooked roots'] ?? -Infinity) >= ROOTS_AGAIN && s.ways.some(w => w.key === 'fire') && (has || !!knownSource(s, 'roots')) && (dark ? isLight(now - EVENING, s) : !isLight(now + DUSK, s))
   }
   get now() { return this.#noticed }
   /** He looks round: what he notices now, in words. */

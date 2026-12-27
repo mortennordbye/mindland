@@ -341,3 +341,20 @@ test('what he gathers from the land beside his trap is no act on the trap', t =>
   const l = life(t), b = trap(l, 1); l.ties.made(l.s(), b, l.w.now()); l.away(); l.visit(b, [take('fish')]); assert.deepEqual(names({ ...l.tie(b), usual: l.tie(b).last! }), ['gather'])
   l.ties.sees(l.s(), l.w.now(), b); const was = l.tie(b).last; l.w.goTo(l.w.making.stand(b)); settle(t, l.w); l.ties.sees(l.s(), l.w.now(), b); l.ties.took(l.s(), 'leaves', l.w.now()); l.ties.did(take('leaves'), true, l.w.now(), l.s()); l.away(); assert.deepEqual(l.tie(b).last, was)
 })
+
+test('he ate the fish of the trap, or took another one elsewhere: what he hangs up later is no way of the trap', t => {
+  const l = life(t), b = trap(l), r = rack(l); for (const o of [b, r]) l.ties.made(l.s(), o, l.w.now()); l.away()
+  const takes = () => { l.s().carry = {}; l.put(b, 'fish', 1); l.visit(b, [take('fish')]) }
+  for (let i = 0; i < 2; i++) { takes(); l.s().body.food = 40; l.act(eat('fish')); l.s().body.sick = 0; l.away(); l.carry({ fish: 1 }); l.visit(r, [hang]) }
+  assert.deepEqual([l.tie(b).next, l.tie(b).then], [undefined, undefined], 'eaten')
+  for (let i = 0; i < 2; i++) { takes(); l.ties.took(l.s(), 'fish', l.w.now()); l.visit(r, [hang]) }
+  assert.deepEqual([l.tie(b).next, l.tie(b).then], [undefined, undefined], 'from the land')
+  for (let i = 0; i < 2; i++) { takes(); l.visit(r, [hang]) }
+  assert.equal(l.tie(b).then?.to, r.id)
+})
+
+test('food that he had with him and eats beside a thing is no act on it, and food out of it is', t => {
+  const l = life(t), b = box(l, 'nuts', 9), last = () => l.tie(b).last?.map(m => m.name); l.ties.made(l.s(), b, l.w.now()); l.s().body.food = 40; l.away()
+  l.carry({ roots: 2 }); l.visit(b, [eat('1 root')]); assert.equal(last(), undefined); l.visit(b, [take('nuts', 1), eat('1 root')]); assert.deepEqual(last(), ['gather'])
+  l.carry({}); l.s().body.food = 40; l.visit(b, [eat('2 nuts')]); assert.deepEqual(last(), ['eat'], 'right out of the box'); l.s().body.food = 40; l.visit(b, [take('nuts', 2), eat('nuts')]); assert.deepEqual(last(), ['gather', 'eat'])
+})
