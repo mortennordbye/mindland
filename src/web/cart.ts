@@ -151,7 +151,7 @@ export class Carts {
       const far = Math.hypot(b.x - eye.x, b.z - eye.z), haul = b.haul
       if (far > GONE) continue
       here.add(b.id)
-      const goods = s.heaps.find(h => h.in === b.id)?.has ?? {}, fine = far > NEAR, key = `${haul}${fine}${Object.entries(partsIn(b)).join()}|${Object.entries(goods).map(([k, g]) => `${k}${Math.min(16, g.n)}`).join()}`
+      const goods = s.heaps.find(h => h.in === b.id)?.has ?? {}, fine = far > NEAR * (this.#all.get(b.id)?.key.startsWith(`${haul}true`) ? 0.88 : 1), /* and it goes back a little nearer */ key = `${haul}${fine}${Object.entries(partsIn(b)).join()}|${Object.entries(goods).map(([k, g]) => `${k}${Math.min(16, g.n)}`).join()}`
       let one = this.#all.get(b.id)
       if (one?.key !== key) { const was = one; if (was) this.#drop(was.on); this.#all.set(b.id, one = this.#make(b, haul, goods, fine, key)); if (was) Object.assign(one, { roll: was.roll, trip: was.trip, base: was.base, up: was.up }); this.changed++ }
       // Its pose: where the world has it, or on its way behind him.
