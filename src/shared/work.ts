@@ -4,6 +4,7 @@ import { form, STUFF, stuff, type Action, type Mix } from './craft.ts'
 import { findPath, ground, land, landWith, water, WATER, type Pt } from './land.ts'
 import { boxes, cornerOf, design, distanceTo, done, HU, HV, level, local, outOf, standing, walkable, type Built } from './made.ts'
 import type { State } from './state.ts'
+import { rockOf } from './stone.ts'
 
 export type V3 = [number, number, number]
 /** Points are in metres in the world. */
@@ -355,7 +356,7 @@ const rim = (d: { x: number; z: number; edge: number }): Spot[] => Array.from({ 
 function find(s: State, a: Works): Place | undefined {
   const beds = s.built.filter(b => b.what === 'garden bed'), b = a.kind === 'work' || a.kind === 'apart' ? s.built.find(b => b.id === a.id) : a.kind === 'water' ? beds.filter(b => !b.held && b.left <= 0).sort((p, q) => distanceTo(p, s.x, s.z) - distanceTo(q, s.x, s.z))[0] : a.act === 'plant' && a.then.row !== undefined ? beds[Math.floor(Number(a.then.key ?? 0) / 3)] : undefined
   const fish = a.kind === 'try' && fishes(a)
-  const tree = a.kind === 'try' ? a.then.tree ?? a.then.rock : undefined, dug = tree ? { ...tree, how: 'dig' as const } : a.kind === 'try' ? a.then.earth : undefined
+  const tree = a.kind === 'try' ? a.then.tree ?? rockOf(a.then.key) : undefined, dug = tree ? { ...tree, how: 'dig' as const } : a.kind === 'try' ? a.then.earth : undefined
   if (!fish && !dug && (!b || b.held || b.what === 'mailbox')) return
   const way = a.kind === 'water' ? 'pour' : a.kind === 'try' ? (dug?.how === 'lay' ? 'lay' : 'dig') : wayOf(b!, a.kind === 'work' ? a.act : undefined, a.kind === 'apart' || !!a.mend, done(b!))
   if (way === 'weave' || way === 'lap') return // small work, or what hangs: he sits down where he is and has the pieces in his lap
@@ -445,7 +446,7 @@ function tries(s: State, a: Extract<State['activity'], { kind: 'try' }>, t: numb
   if (then.dish || act === 'cook' || act === 'throw' || act === 'float' || act === 'roll' || act === 'blow' || then.event.startsWith('Tried out ')) return null
   if (fishes(a) && (then.skill || placeOf(s))) return s.carry.spear ? dig(s, here, t, 'spear') : scratch(s, here, t, true)
   if (then.tree) return chop(s, here, t)
-  if (then.rock) return chop(s, here, t, s.carry['stone axe'] ? 'stone axe' : 'stone')
+  if (rockOf(then.key)) return chop(s, here, t, s.carry['stone axe'] ? 'stone axe' : 'stone')
   if (then.earth?.how === 'lay') { const of = then.earth.of ?? 'stone', wait = Math.max(0, Math.ceil(then.earth.n * (1 - far)) - 1); return lay(s, here, t, of, wait, { at: [0, 0.03 + (HALF[of] ?? 0.03), 0.42], along: [1, 0, 0.1], lean: 1.1, crouch: 0.17 }) }
   if (act === 'dig' || then.earth) return s.carry['digging stick'] ? dig(s, here, t) : scratch(s, here, t)
   const undo = /^Took the (.+) apart/.exec(then.event)?.[1]

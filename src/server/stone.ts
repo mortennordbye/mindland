@@ -11,7 +11,7 @@ import { distanceTo, type Built, type Heap } from '../shared/made.ts'
 import type { Kind } from '../shared/matter.ts'
 import { heatOf } from '../shared/laws.ts'
 import { rainAt, yearAt } from '../shared/seasons.ts'
-import { BLOCK, COALS, COOLS, DRESS, FIRE_REACH, FLAT, FREEZES, hasCrack, HEARTH, hearthOf, HEATS, hoursFor, keyOf, LONGER, piecesOf, QUARRY, ROCK, SOAK, SQUARED, STAYS_HOT, STRETCH, SWELLS, tooLarge, tooSmall, WEDGES, wedgesFor, type StoneShown, type Worked } from '../shared/stone.ts'
+import { atRock, BLOCK, COALS, COOLS, DRESS, FIRE_REACH, FLAT, FREEZES, hasCrack, HEARTH, hearthOf, HEATS, hoursFor, isRing, keyOf, LONGER, piecesOf, QUARRY, ROCK, SOAK, SQUARED, STAYS_HOT, STRETCH, SWELLS, tooLarge, tooSmall, WEDGES, wedgesFor, type StoneShown, type Worked } from '../shared/stone.ts'
 import type { Place } from '../shared/land.ts'
 import type { State, Then } from '../shared/state.ts'
 import type { Rock } from '../shared/terrain.ts'
@@ -41,7 +41,6 @@ const hammers = (k: string) => { const s = stuff(k); return k === 'stone axe' ||
 const plain = (t = '') => t.toLowerCase().replace(/[^\p{L}\p{N} ]+/gu, ' ').replace(/ +/g, ' ').trim()
 /** A stick or a pole: thin and stiff enough for a crack. */
 const isWood = (k: string) => { const s = stuff(k); return !s.tool && (s.long ?? 0) > 0.4 && (s.stiff ?? 0) > 0.5 && !!s.burns && !s.flat && k !== 'log' }
-const isRing = (b: Built) => b.ring === true
 
 export class Stone implements Part {
   readonly name = 'stone' as const
@@ -128,7 +127,7 @@ export class Stone implements Part {
     if (more && !wood) return h.fail('hit', 'The wood in the crack is in as deep as it goes, and beside it the crack is wide and empty.', 0.2)
     if (more) { h.use({ [wood!]: 1 }); this.#put(rock, { wedges: sits + 1 }) }
     const all = hoursFor(rock) / (0.8 + 0.6 * h.skill('building')), left = (1 - open) * all, hours = left < STRETCH * 1.25 ? left : STRETCH
-    this.#begin('drive', hours, h, { rock: keyOf(rock), tool: hammer }, { event: 'Drove a wedge into a rock', skill: 'building', much: 0.03, rock: { x: rock.x, z: rock.z, edge: rock.r + 0.35 } })
+    this.#begin('drive', hours, h, { rock: keyOf(rock), tool: hammer }, { event: 'Drove a wedge into a rock', skill: 'building', much: 0.03, key: atRock(rock) })
     const the = hammer === 'stone axe' ? 'back of the axe' : stuff(hammer).one
     return `${more ? `You put the thin end of a ${stuff(wood!).one} into the crack${sits ? ', beside the one before,' : ''} and hit it with the ${the}.` : `You hit the wood in the crack with the ${the}.`} Each blow drives it a little deeper.${hours > 1.4 ? ' It takes a long time.' : ''}`
   }
@@ -266,8 +265,8 @@ export class Stone implements Part {
     h.use(use)
     const parts = { ...(old && old.mix.body?.parts) }
     for (const [k, n] of Object.entries(use)) parts[k] = (parts[k] ?? 0) + n
-    const all = Object.values(parts).reduce((a, n) => a + n, 0), of = Object.keys(parts).sort((a, b) => parts[b]! - parts[a]!)[0]!, mix = { body: { of, parts, n: all, has: all, need: 3, fit: 1 } }
-    if (old) s.built = s.built.map(b => (b === old ? { ...b, mix } : b)); else s.built = [...s.built, { id: `b${++s.made}`, what: 'figure', name: 'ring of stones', x, z, turn: s.heading, craft: 0.5, at: this.#now, mix, work: 1, left: 0, wear: 0, ring: true }]
+    const all = Object.values(parts).reduce((a, n) => a + n, 0), of = Object.keys(parts).sort((a, b) => parts[b]! - parts[a]!)[0]!, mix = { body: { of, parts, n: all, has: all, need: 0, fit: 1 } }
+    if (old) s.built = s.built.map(b => (b === old ? { ...b, mix } : b)); else s.built = [...s.built, { id: `b${++s.made}`, what: 'figure', name: 'ring of stones', x, z, turn: s.heading, craft: 0.5, at: this.#now, mix, work: 1, left: 0, wear: 0 }]
     this.#b.proud(6)
     const is = this.#count(parts)
     say(is.walls >= 0.5 ? 'The stones stand high round the fire place, close to each other. Little wind comes through them.' : is.ring ? 'The ring of stones is closed. The ash and the flames stay inside it.' : 'The stones lie round the fire place. There are open places between them.')

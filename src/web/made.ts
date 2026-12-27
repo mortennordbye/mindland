@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { asMade, ground } from '../shared/land.ts'
 import { HOUR } from '../shared/clock.ts'
 import { stuff } from '../shared/craft.ts'
+import { isRing } from '../shared/stone.ts'
 import { CROPS, deckY, design, done, HIGH, homesOf, HU, HV, level, outOf, partOf, ROPE, hash, standing, swingAngle, vesselOf, within, type Built, type Crop, type Home } from '../shared/made.ts'
 import type { Drawing, Row, State } from '../shared/state.ts'
 import { air, NO_MIRROR } from './air.ts'
@@ -207,7 +208,7 @@ function model(o: Parts, b: Built, rows: Row[] = [], house = false) {
       break
     }
     case 'figure': {
-      if (b.ring) { ringOf(o, b); break }
+      if (isRing(b)) { ringOf(o, b); break }
       const of = madeOf(b, 'body'), n = Math.min(7, Math.max(3, b.mix.body?.n ?? 3))
       if (stuff(of)?.hard || (stuff(of)?.sticky ?? 0) > 0.5) for (let i = 0, y = 0; i < n; i++) { const r = 0.19 - i * 0.02; o.stone(r, [o.rr(-0.03, 0.03), y + r * 0.6, o.rr(-0.03, 0.03)], 0.68, of === 'clay' ? [1.15, 0.78, 0.52] : undefined); y += r * 1.22 }
       else for (let i = 0; i < n; i++) { const a = i * (6.28 / n); o.pole([Math.cos(a) * 0.24, -0.05, Math.sin(a) * 0.24], [Math.cos(a) * -0.08, 0.85 + 0.1 * o.rnd(), Math.sin(a) * -0.08], of === 'log' ? 0.07 : 0.03) }

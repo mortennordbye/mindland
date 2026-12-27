@@ -25,7 +25,7 @@ export const roomNear = (s: { built: readonly Built[]; x: number; z: number }) =
  * One thing, or one part of a home. turn: radians, its front looks to +z at 0. craft: how well it was made, 0 to 1. held: he carries it.
  * work: his hours that it takes in all, left: what is left of them. wear: 0 to 1. A part has the place of its whole home, the home (site) and its side. home: his name for the whole home, on one of its parts. water: in a stone basin, 0 to 1. how: the act that put an own thing together, see own.ts.
  */
-export type Built = { id: string; what: DesignName; name: string; words?: string; x: number; z: number; turn: number; craft: number; at: number; held?: true; mix: Mix; work: number; left: number; wear: number; site?: string; side?: Side; home?: string; water?: number; how?: Action; ring?: true } // ring: stones that lie round a fire place, see stone.ts
+export type Built = { id: string; what: DesignName; name: string; words?: string; x: number; z: number; turn: number; craft: number; at: number; held?: true; mix: Mix; work: number; left: number; wear: number; site?: string; side?: Side; home?: string; water?: number; how?: Action }
 export type Batch = { n: number; old: number; wet: number; air?: number } // old: 0 fresh, 1 bad. wet: 0 to 1. air: food on a rack or a line, 0 fresh, 1 hard and dry
 export type Goods = Record<string, Batch>
 /** What lies somewhere: on the ground, or in or on a thing that keeps it (in). into: the basket or pot of this heap stands there, and all the rest of the heap is in it. */

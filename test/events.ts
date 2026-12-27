@@ -3,6 +3,7 @@
  * A new text goes into one of these lists by hand. Shown: somebody beside him could see or hear it, and it holds nothing of his own thoughts, no name that he gave, and nothing of the guardian angel.
  */
 export const SHOWN = [
+  'Drove a wedge into a rock', 'Laid stones round the fire', 'Put water on a rock', 'Rolled a …|Rolled a stone block', 'Threw cold water on a hot rock', 'Worked on a stone block',
   'A pot broke in the fire', 'Ate |Ate fish', 'Ate …', 'Ate … …', 'Blew into …, and it made a sound', 'Blew on …', 'Broke an old box open', 'Broke dead branches off a tree', 'Built a dam across the stream',
   'Built a high tower of stones', 'Built the …', 'Burned a pot of clay hard', 'Came to old drawings on the wall of a cave', 'Came to …', 'Caught a fish', 'Caught no fish',
   'Changed …|Changed the hat', 'Climbed up to the nest in the tree', 'Closed a hole in the ground', 'Cooked …', 'Cooked … over the fire', 'Cut at a tree', 'Cut branches from a tree', 'Cut down a tree', 'Drank water',

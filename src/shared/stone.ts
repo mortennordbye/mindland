@@ -2,6 +2,7 @@
  * Breaking stone, as rules only: which large rocks have a crack, how far a work opens it, what a split rock leaves, and what a ring of stones does to a fire.
  * The land itself never changes. A rock that he split stands where it stood, as two halves, so no way and no place in the land moves. What he did to it is in src/server/stone.ts.
  */
+import type { Built } from './made.ts'
 import type { Rock } from './terrain.ts'
 import type { Kind } from './matter.ts'
 
@@ -62,3 +63,11 @@ export const QUARRY = /^(mine|quarry|excavate|pry|lever|split|cleave|wedge|chise
 export const WEDGES = /\b(wedges?|stakes?|pegs?|spikes?)\b/
 export const HEARTH = /\b(hearth|fire ?(ring|pit|place|wall)|oven|kiln|furnace|forge|(ring|circle|wall|walls|row|edge|border) (of|round|around|for|from)|round (the|my|this|a) (fire|flames|ash)|around (the|my|this|a) (fire|flames|ash))\b/
 export const FLAT = /\b(square\w*|flat|flatten\w*|smooth\w*|even|dress\w*|shape\w*|straight|sides?|edges?|carv\w*|chisel\w*|trim\w*|face|cube|brick\w*|build\w*|wall|floor)\b/
+
+// ---- in fields that a saved life has already: so no life gets a new form, and an older program reads it too
+
+/** Stones that lie round a fire place are a figure to which nothing is missing, however few they are. No other thing needs nothing. */
+export const isRing = (b: Pick<Built, 'what' | 'mix'>): boolean => b.what === 'figure' && b.mix.body?.need === 0
+/** The rock that he strikes just now, in the key of his try: where it is, and how far from its middle he stands. */
+export const atRock = (r: Rock): string => `rock ${r.x.toFixed(2)} ${r.z.toFixed(2)} ${(r.r + 0.35).toFixed(2)}`
+export const rockOf = (key?: string): { x: number; z: number; edge: number } | undefined => { const [, x, z, edge] = /^rock (\S+) (\S+) (\S+)$/.exec(key ?? '') ?? []; return edge === undefined ? undefined : { x: Number(x), z: Number(z), edge: Number(edge) } }
