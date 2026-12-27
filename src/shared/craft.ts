@@ -140,6 +140,9 @@ export const byGood = (a: string, b: string) => Number(!!stuff(a).risk) - Number
 /** One thing in more than one state has one name: "fish" is also the dried fish, "pot" is also the soft one. His words for a state, and how the thing is called then. */
 const STATES: [RegExp, RegExp][] = [[/\b(dried|dry|smoked)\b/, /\b(dried|dry)\b/], [/\b(cooked|baked|roasted|boiled|fried)\b/, /\bcooked\b/], [/\b(soft|wet)\b/, /\bsoft\b/], [/\b(hard|burnt|fired)\b/, /\bhard\b/], [/\b(raw|fresh)\b/, /^(?!.*\b(dried|cooked)\b)/]]
 const stateIn = (text: string) => STATES.find(([r]) => r.test(text.toLowerCase()))
+/** The state of a food that he names himself: dried, cooked or raw. The words for how it is called then. */
+export const foodState = (text: string): RegExp | undefined => { const said = stateIn(text); return said && (said === STATES[0] || said === STATES[1] || said === STATES[4]) ? said[1] : undefined }
+export const saysRaw = (text: string) => STATES[4]![0].test(text.toLowerCase())
 const STATE = new Set(['cooked', 'dried', 'dry', 'soft', 'hard']), bareName = (k: string) => stuff(k).one.split(' ').filter(w => !STATE.has(w)).join(' ')
 /** The same thing in its other states: for the fish the cooked fish and the dried fish. */
 export const statesOf = (what: string): string[] => { const name = bareName(what); return Object.keys(STUFF).filter(k => k !== what && bareName(k) === name) }
@@ -178,7 +181,7 @@ const MAKE = /^(make|build|craft|construct|create|assemble|form|shape|do|use|try
 const ACTS: [Action, RegExp][] = [
   ['tie', /^(bind|attach|lash|fasten|fix|knot|wrap|wind|join|secure|connect|strap|hold)$/], ['lean', /^(prop|rest|support)$/], ['hit', /^(strike|knock|break|smash|chip|crack|pound|hammer|bang|beat|crush|flake|knap|shatter)$/],
   ['cut', /^(carve|sharpen|chop|split|slice|whittle|saw|trim|shave|strip|peel|scrape|point)$/], ['weave', /^(braid|plait|twist|twine|interlace|knit|thread|sew|stitch)$/], ['spread', /^(lay|cover|thatch|roof|place|put|layer|scatter|line|unroll)$/],
-  ['stack', /^(pile|heap|raise|balance)$/], ['press', /^(push|squeeze|mold|mould|knead|stuff|pack|smear|seal|flatten|plaster|daub|fill)$/], ['rub', /^(grind|polish|drill|spin|smooth)$/], ['burn', /^(light|ignite|kindle|start|feed)$/],
+  ['stack', /^(pile|heap|raise|balance)$/], ['press', /^(push|squeeze|mold|mould|knead|stuff|pack|smear|seal|flatten|plaster|daub|fill)$/], ['rub', /^(grind|polish|drill|spin|smooth)$/], ['burn', /^(light|ignite|kindle|start|feed|relight|rekindle|reignite)$/],
   ['dig', /^(bury|set|stand|erect|drive|plunge|scoop|hollow|open)$/], ['hang', /^(suspend)$/], ['dry', /^(smoke|air)$/], ['cook', /^(roast|boil|bake|grill|heat|warm)$/], ['plant', /^(sow)$/],
   ['throw', /^(toss|hurl|fling|lob|cast|chuck|skip|skim|bounce)$/], ['float', /^(sail|launch|swim)$/], ['roll', /^(tumble)$/], ['blow', /^(whistle|puff)$/],
 ]

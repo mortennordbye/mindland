@@ -9,6 +9,7 @@ import { DRY, his, WET } from './his.ts'
 import { forgetStuff, exactly, meant, nameStuff, stuff, STUFF, whichOf, type Have } from '../src/shared/craft.ts'
 import { canKeep, cook, potFood, siteFor, type Built } from '../src/shared/made.ts'
 import { waterNear } from '../src/shared/land.ts'
+import { HOUR } from '../src/shared/clock.ts'
 
 type Row = [has: Start, name: string, input: Record<string, unknown> | [action: string, things: string[], on?: string, idea?: string], want: Want, most?: number]
 type Start = { paws?: Have; by?: Have; wet?: Have; rack?: Have; fire?: true; food?: number; at?: 'stream'; built?: [string, number][] }
@@ -74,7 +75,8 @@ test('a word finds the thing itself, then another state of it, and never another
 test('he eats what is in his paws first, then what is fresh, and what he keeps for later only when he names it or has nothing else', async t => {
   const h = bench(t), store = { 'dried herbs': 5, 'dried fish': 2 }
   await h.all([
-    [{ paws: { fish: 1 }, rack: store }, 'eat', { what: 'food' }, { paws: { fish: 0 }, rack: store }],
+    [{ paws: { fish: 1 }, rack: store }, 'eat', { what: 'food' }, { paws: { fish: 1 }, rack: store, says: /^1 fish in your paws is raw\. 5 dried bunches of herbs and 2 dried fish hang on the drying rack, and you ate nothing of them\.$/ }],
+    [{ paws: { fish: 1 }, rack: store, food: 8 }, 'eat', { what: 'fish' }, { paws: { fish: 1 }, rack: { 'dried fish': 1 } }], [{ paws: { fish: 1 } }, 'eat', { what: 'food' }, { paws: { fish: 0 } }],
     [{ paws: { 'dried fish': 1 }, by: { berries: 4 }, rack: store }, 'eat', { what: 'food' }, { paws: { 'dried fish': 0 }, by: { berries: 4 }, rack: store }],
     [{ by: { berries: 4, 'cooked fish': 1 }, rack: store }, 'eat', { what: 'food' }, { by: { berries: 4, 'cooked fish': 0 }, rack: store }],
     [{ by: { herbs: 2 }, rack: store }, 'eat', { what: 'herbs' }, { by: { herbs: 0 }, rack: store }],
@@ -88,7 +90,7 @@ test('he eats what is in his paws first, then what is fresh, and what he keeps f
     [{ rack: { 'dried fish': 4 }, food: 8 }, 'eat', {}, { rack: { 'dried fish': 3 } }],
     [{ by: { 'dried herbs': 9 }, food: 8 }, 'eat', { what: 'herbs' }, { by: { 'dried herbs': 4 } }],
     [{ paws: { fish: 1, nuts: 3 } }, 'eat', { what: 'nuts and fish' }, { paws: { fish: 0, nuts: 0 } }],
-    [{ paws: { nuts: 3 } }, 'eat', { what: 'nuts and fish' }, { paws: { nuts: 0 }, says: /You see no fish here/ }],
+    [{ paws: { nuts: 3 } }, 'eat', { what: 'nuts and fish' }, { paws: { nuts: 0 }, says: /You see no fish here/ }], // truly none
     [{}, 'eat', { what: 'a dried fish' }, { says: /There is no dried fish here/ }],
   ])
 })
@@ -106,7 +108,7 @@ test('dry wood and tinder: the dry ones first, and he hears when they are wet', 
 test('what hangs dry comes down when he takes it, and one word with "and" means both things', async t => {
   const h = bench(t)
   await h.all([
-    [{ rack: { 'dried fish': 2 } }, 'gather', { what: 'dry fish' }, { paws: { 'dried fish': 2 } }], [{ rack: { 'dried fish': 2 } }, 'gather', { what: 'fish' }, { paws: { 'dried fish': 2 } }], [{ rack: { 'dried herbs': 3 } }, 'gather', { what: 'herbs' }, { paws: { 'dried herbs': 3 } }],
+    [{ rack: { 'dried fish': 2 } }, 'gather', { what: 'dry fish' }, { paws: { 'dried fish': 2 } }], [{ rack: { 'dried fish': 2 } }, 'gather', { what: 'dried fish that hang there' }, { paws: { 'dried fish': 2 } }], [{ rack: { 'dried herbs': 3 } }, 'gather', { what: 'dried herbs' }, { paws: { 'dried herbs': 3 } }],
     [{ rack: { 'dried fish': 2 } }, 'pick_up', { thing: 'dried fish', how_many: 2 }, { paws: { 'dried fish': 2 } }],
     [{ rack: { fish: 2 } }, 'gather', { what: 'fish' }, { rack: { fish: 2 }, says: /they stay there/ }],
     [{ by: { stick: 3, stone: 2 } }, 'gather', { what: 'sticks and stones' }, { paws: { stick: 3, stone: 2 } }], [{ by: { stick: 3, stone: 2 } }, 'gather', { what: '2 sticks and 1 stone' }, { paws: { stick: 2, stone: 1 } }],
@@ -184,4 +186,96 @@ test('the ash is a place: wood lies on it, roots go into it while it is hot, and
     [burns, 'put_down', { what: '3 sticks', on: 'ash' }, { paws: { stick: 0 }, says: /fire/ }],
     [burns, 'go_on', { thing: 'the fire', hours: 1 }, { says: /^The fire burns/, no: DENIES }],
   ])
+})
+
+const RAW_CAN_HARM = ['fish', 'mushrooms'], ALL_STATES = (k: string) => [k, `cooked ${k}`, `dried ${k}`]
+test('raw food that can make him ill waits while safe food is there, and cooked, dried and raw mean just that', async t => {
+  const h = bench(t), rows: Row[] = [], none = (w: 'paws' | 'by', k: string, n: number) => ({ [w]: { [k]: n } })
+  for (const base of RAW_CAN_HARM) {
+    const [raw, cooked, dried] = ALL_STATES(base) as [string, string, string]
+    for (const input of [{ what: 'food' }, { what: 'something' }, { what: 'some food' }, { what: base }, { what: `the ${base}` }, {}]) {
+      for (const safe of [cooked, dried]) for (const [paws, by] of [[{ [raw]: 1, [safe]: 1 }, {}], [{ [raw]: 1 }, { [cooked]: 1 }], [{ [cooked]: 1 }, { [raw]: 1 }], [{}, { [raw]: 1, [cooked]: 1 }]] as [Have, Have][]) rows.push([{ paws, by }, 'eat', input, { ...(paws[raw] && none('paws', raw, 1)), ...(by[raw] && none('by', raw, 1)), says: /^You ate / }]) // the raw one is still there
+      rows.push([{ paws: { [raw]: 1 } }, 'eat', input, { paws: { [raw]: 0 } }]) // nothing else is there
+    }
+    for (const input of [{ what: 'food' }, {}]) rows.push([{ paws: { [raw]: 1 }, by: { nuts: 3 } }, 'eat', input, { paws: { [raw]: 1 }, says: /^You ate \d handfuls? of nuts/ }])
+    const all = { [raw]: 1, [cooked]: 1, [dried]: 1 }
+    for (const [word, k] of [[`raw ${base}`, raw], [`cooked ${base}`, cooked], [`dried ${base}`, dried], [`roasted ${base}`, cooked], [`dry ${base}`, dried]] as const) for (const at of ['paws', 'by'] as const) {
+      rows.push([{ [at]: all }, 'eat', { what: word }, { [at]: { ...all, [k]: 0 } }])
+      if (word === 'raw mushrooms') continue // fresh ones grow near, and he goes there
+      const rest = Object.fromEntries(Object.entries(all).filter(([o]) => o !== k)); rows.push([{ [at]: rest }, 'eat', { what: word }, { [at]: rest, says: /There (is|are) no .* here that you can eat\. You have 1 / }])
+    }
+  }
+  for (const [has, what] of [[{ roots: 2 }, 'cooked roots']] as [Have, string][]) rows.push([{ paws: has }, 'eat', { what }, { paws: has, says: /You have 2 (cooked )?roots here/ }])
+  await h.all(rows)
+})
+test('his body, that eats by itself, takes no raw fish while cooked fish and nuts are there', async t => {
+  const h = bench(t)
+  for (const paws of [{ fish: 1 }, { mushrooms: 2 }] as Have[]) { h.s.built = []; h.s.heaps = []; h.stand(SPOT); h.holds(paws); heap(h.w, { 'cooked fish': 1, nuts: 2 }); const says = h.w.eat(); assert.match(says, /^You ate 1 cooked fish/); assert.equal(Object.keys(h.s.carry).length, 1) } // as habits.ts does it, without a word
+})
+test('after two foods in one meal the bad one is the one that he remembers, and both are in the list', async t => {
+  const h = bench(t); h.w.mortal = true; let ill = 0
+  for (const what of ['fish and nuts', 'nuts and fish', 'nuts, mushrooms and berries']) for (let i = 0; i < 80; i++) {
+    h.stand(SPOT); h.s.known = {}; h.s.events = []; h.s.heaps = []; h.s.built = []; h.holds({ fish: 1, nuts: 2, mushrooms: 2, berries: 2 }); await h.act('eat', { what })
+    const said = h.s.events.map(e => e.text), foods = what.split(/, | and /)
+    for (const f of foods) assert(said.some(e => e.startsWith('Ate ') && e.includes(f)), `${what}: ${said}`)
+    if (!h.s.body.sick) continue
+    const bad = foods.find(f => RAW_CAN_HARM.includes(f))!; ill++
+    assert.deepEqual(Object.keys(h.s.known).filter(k => k.startsWith('ill ')), [`ill ${bad}`]); assert(said.includes(`Became ill from the ${bad}`)); assert.equal(said.filter(e => e.startsWith('Ate '))[0], `Ate ${bad}`)
+    break
+  }
+  assert.equal(ill, 3)
+})
+test('he never hears that a thing is not there while it hangs before him, burns or does not fit in his paws', async t => {
+  const h = bench(t), rack = { fish: 1, 'dried herbs': 8 }, no = /You see no|There (is|are) no (fish|herbs)/
+  await h.all([
+    [{ rack, by: { stick: 2 } }, 'gather', { what: 'sticks and fish' }, { paws: { stick: 2 }, rack, no, says: /1 fish hangs on the drying rack, and it stays there/ }], [{ rack, by: { stick: 2 } }, 'gather', { what: 'fish and sticks' }, { paws: { stick: 2 }, rack, no, says: /1 fish hangs on the drying rack/ }],
+    [{ rack, by: { stick: 2 } }, 'gather', { what: 'sticks and herbs' }, { paws: { stick: 2 }, rack, no, says: /8 dried bunches of herbs hang on the drying rack/ }], [{ by: { stick: 2, 'cooked fish': 1 } }, 'gather', { what: 'sticks and fish' }, { paws: { stick: 2, 'cooked fish': 1 } }],
+    [{ paws: { log: 2, stick: 1 }, by: { stone: 3, stick: 1 } }, 'gather', { what: 'stones and sticks' }, { by: { stone: 3 }, no: /You see no/ }],
+    [{ by: { stick: 2 } }, 'gather', { what: 'sticks and nuts' }, { says: /You see no nuts here/ }],
+  ])
+  h.s.heaps = []; h.s.built = []; h.stand(SPOT); h.holds({}); heap(h.w, { stick: 2 }); fire(h.w, 12); h.s.fires = h.s.fires.map(f => ({ ...f, coal: 3 })); const { says } = await h.act('gather', { what: 'sticks and charcoal' }); assert.match(says, /too hot to touch/); assert.doesNotMatch(says, /You see no/)
+})
+test('what hangs to dry stays there for "herbs" and "fish", and comes down when he names it so', async t => {
+  const h = bench(t), rack = { 'dried herbs': 8, 'dried fish': 2 }
+  await h.all([
+    ...(['gather', 'pick_up'] as const).flatMap(act => ['herbs', 'the fish', '2 bunches of herbs'].map((what): Row => [{ rack }, act, act === 'gather' ? { what } : { thing: what }, { rack, says: /hang on the drying rack, and they stay there/ }])),
+    [{ rack }, 'gather', { what: 'herbs from the rack' }, { rack: { 'dried herbs': 0, 'dried fish': 2 } }], [{ rack }, 'gather', { what: 'dried bunches of herbs that hang there' }, { rack: { 'dried herbs': 0 } }], [{ rack }, 'gather', { what: 'dry fish' }, { rack: { 'dried fish': 0 } }],
+    [{ rack, by: { nuts: 2 } }, 'gather', { what: 'food' }, { rack, paws: { nuts: 2 } }], [{ rack, by: { 'cooked fish': 1 } }, 'gather', { what: 'fish' }, { rack, paws: { 'cooked fish': 1 } }],
+  ])
+})
+test('"dry sticks and dry grass": he hears it of each one that is wet', async t => {
+  const h = bench(t, WET)
+  await h.all([
+    [{ wet: { stick: 2, grass: 2 } }, 'gather', { what: 'dry sticks and dry grass' }, { paws: { stick: 2, grass: 2 }, says: /They are wet\..*too\. The long grass is wet\./ }], [{ by: { stick: 2 }, wet: { grass: 2 } }, 'gather', { what: 'dry sticks and dry grass' }, { paws: { stick: 2, grass: 2 }, says: /too\. The long grass is wet\./ }],
+    [{ by: { stick: 2, grass: 2 } }, 'gather', { what: 'dry sticks and dry grass' }, { no: /wet/ }],
+  ])
+})
+test('a fish that swam into his trap he does not hear of before he looks into it', async t => {
+  const h = bench(t), run = (what: string) => { h.s.built = []; h.s.heaps = []; h.stand(SPOT); h.holds({ stick: 2 }); const b = thing(h.w, 'fish trap', { x: h.s.x + 0.9, z: h.s.z, turn: 0 }); h.s.heaps = [{ id: 'in', x: b.x, z: b.z, in: b.id, has: { fish: { n: 2, old: 0, wet: 0 } } }]; h.w.changed(); return h.act('put_down', { what }) }
+  for (const what of ['fish', '2 fish', 'food']) assert.doesNotMatch((await run(what)).says, /2 fish|beside you already/)
+})
+test('the only stone that he holds is the one that he means, and of two kinds he hears which', async t => {
+  const h = bench(t)
+  await h.all([
+    [{ paws: { stone: 1 } }, 'put_down', { what: '1 dark smooth stone' }, { paws: { stone: 0 }, by: { stone: 1 }, says: /^1 stone lies/ }], [{ paws: { flint: 1 } }, 'put_down', { what: 'the stone' }, { by: { flint: 1 } }], [{ paws: { stone: 3, stick: 1 } }, 'put_down', { what: '1 dark smooth stone' }, { paws: { stone: 2, stick: 1 } }],
+    [{ paws: { stone: 2, 'flat stone': 1 } }, 'put_down', { what: '1 dark smooth stone' }, { paws: { stone: 2, 'flat stone': 1 }, says: /You hold 2 stones and 1 flat stone\./ }], [{ paws: { stick: 1 } }, 'put_down', { what: 'stone' }, { says: /You have no stones in your paws/ }],
+  ])
+})
+test('the refusal names each kind that hangs there', async t => bench(t).all([[{ rack: { 'dried herbs': 5, 'dried fish': 2, 'dried berries': 1 } }, 'eat', { what: 'food' }, { rack: { 'dried herbs': 5, 'dried fish': 2, 'dried berries': 1 }, says: /^Nothing fresh to eat is here\. (?=.*5 dried bunches of herbs)(?=.*2 dried fish)(?=.*1 dried handful of berries).* hang on the drying rack, and you ate nothing of them\.$/ }], [{ rack: { 'dried herbs': 5 }, by: { nuts: 1 } }, 'eat', { what: 'herbs' }, { rack: { 'dried herbs': 5 }, says: /^No herbs here are fresh\. 5 dried/ }]]))
+test('the ash is warm or cold in all that he hears, he hears what he really did, and which stuff was damp when the red point dies', async t => {
+  const h = bench(t), { s, w } = h, bad: string[] = [], fine = ['1 bunch of long grass', '1 stick'], seen = new Set<string>()
+  const does = async (name: string, input: Record<string, unknown>, ago: number, wet: number, paws: Have) => {
+    s.heaps = []; s.built = []; h.stand(SPOT); s.fires = [{ id: 'f1', x: SPOT[0] + 0.9, z: SPOT[1], until: w.now() - ago * HOUR }]; h.holds(paws); s.carry = Object.fromEntries(Object.entries(s.carry).map(([k, b]) => [k, { ...b, wet: stuff(k).tinder ? wet : 0 }])); w.changed()
+    const { says } = await h.act(name, input), warm = ago < 3, lit = s.fires.some(f => f.until > w.now()) || /A flame comes up|and a flame/.test(says), rains = /rain falls/.test(says), no = (r: RegExp, ok: boolean) => { if (r.test(says) !== ok) bad.push(`${ago} h, wet ${wet}, ${JSON.stringify(input)}: "${says}" (${r} ${ok})`) }
+    if (!warm) no(/ash is cold, and no red point is in it/, true); no(/ash is still warm/, warm && !lit)
+    if (input.action === 'blow' || input.action === 'burn') { if (!lit) no(/You rub/, false); if (input.action === 'blow' && !lit && !rains) no(/You blow/, true) }
+    if (input.action === 'hit' && !lit && !rains) { no(/You blow/, false); no(/You hit/, true) }
+    if (input.action === 'put' && warm && !lit && !rains) no(/You lay them on it/, true)
+    if (/a red point (comes and goes|glows)|you see a red point/i.test(says)) { no(/The long grass is damp\.$/, wet > 0.3); seen.add(`${warm} ${wet}`) }
+  }
+  for (const ago of [1, 2.9, 3.1, 30]) for (const wet of [0, 0.2, 0.5]) for (let i = 0; i < 3; i++) {
+    for (const action of ['blow', 'burn', 'light', 'relight', 'put', 'hit']) { const hits = action === 'hit'; await does('try', { action, things: hits ? ['1 dark smooth stone', '1 stone', ...fine] : fine, on: 'cold ash', idea: 'a flame in the warm ash, fed by dry grass and a stick' }, ago, wet, { grass: 1, stick: 1, ...(hits && { flint: 1, stone: 1 }) }) }
+    if (!i) { await does('put_down', { what: '1 stick', on: 'ash' }, ago, wet, { stick: 1 }); await does('put_down', { what: '1 stick', on: 'the fire' }, ago, wet, { stick: 1 }); for (const target of ['ash', 'the fire', 'cold ash', 'warm ash', 'fireplace']) await does('look_at', { target }, ago, wet, {}) }
+  }
+  assert.deepEqual(bad, []); assert(seen.has('true 0') && seen.has('true 0.5'), [...seen].join()) // both really happened
 })
