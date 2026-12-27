@@ -246,6 +246,12 @@ test('his cow eats in the open garden, he sees whose prints they are, and the fe
     if (shut) assert.equal(row(a, 0).eaten, 0); else { assert(row(a, 0).eaten > 0.02, `${row(a, 0).eaten}`); a.f.file.beds[a.bed.id]!.trace!.at = a.clock.now(); await a.to(12); assert.equal(a.f.file.beds[a.bed.id]!.trace!.who, 'cow') }
   }
 })
+test('the page knows which piece of a fence is a gate, open or closed, also after a new start', async t => {
+  const a = life(t), gates = () => a.f.shows().gates; ring(a, round(a.bed)); assert.equal(gates(), undefined)
+  assert.match(await a.act('use', ['fence'], { idea: 'open the fence' }), /There is an opening/); const [id] = gates()!; assert.equal(gates()!.length, 1); assert(a.s.built.some(b => b.id === id && isFence(b)))
+  assert.match(await a.act('use', ['fence'], { idea: 'close the gate' }), /No side is open/); assert.deepEqual(gates(), [id]); a.again(ON); assert.deepEqual(gates(), [id])
+  a.s.built = a.s.built.filter(b => b.id !== id); assert.equal(gates(), undefined, 'the piece is gone')
+})
 test('a pen: it opens and closes, the cow goes in, stays there, and needs food and water', async t => {
   const a = life(t, { grow: PETS }), [x, z] = [a.s.x, a.s.z - 0.2], r: Ring = { id: 'rp', x, z: z - 2, turn: 0, w: 3.2, d: 3.2 }
   a.s.built = a.s.built.filter(b => b !== a.bed); a.s.rows = []; ring(a, r); Object.assign(a.s, { x, z: z + 0.3 })

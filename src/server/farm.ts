@@ -30,8 +30,9 @@ type BedMore = { weeds: number; tired: number[]; last: string[]; rows: (RowMore 
 /** Work of his paws that has an end: what it does then. It counts only when the event comes. */
 type Doing = { event: string; does: 'cut' | 'weed' | 'feed' | 'save'; bed: string; row?: number; much?: number }
 type Pen = { thirst: number; closed: number }
+/** gates: the pieces of fence that stand open now, and where they belong. hinged: those that he has opened at some time. */
 export type FarmFile = {
-  v: 1; at?: number; beds: Record<string, BedMore>; kin: Partial<Record<FieldCrop, number>>; taken: Record<string, number>; seen: string[]; rings: Ring[]; gates: Record<string, Slot>; pens: Record<string, Pen>
+  v: 1; at?: number; beds: Record<string, BedMore>; kin: Partial<Record<FieldCrop, number>>; taken: Record<string, number>; seen: string[]; rings: Ring[]; gates: Record<string, Slot>; hinged: string[]; pens: Record<string, Pen>
   figures: Record<string, { x: number; z: number; at: number }>; dung: number; doing?: Doing; dice: number
 }
 
@@ -73,7 +74,7 @@ export class Farm implements Part {
       weeds: clamp(num(b.weeds)), tired: [0, 1, 2].map(i => clamp(num(arr(b.tired)[i]))), last: [0, 1, 2].map(i => String(arr(b.last)[i] ?? '')), ...(b.trace && LEAVES[b.trace.who] && { trace: b.trace }),
       rows: [0, 1, 2].map(i => { const r = arr(b.rows)[i]; return r && typeof r === 'object' && typeof r.p === 'number' ? { p: r.p, ...(r.old && { old: true as const }), kin: clamp(num(r.kin)), eaten: clamp(num(r.eaten)), thirst: clamp(num(r.thirst)), ripe: num(r.ripe), dry: num(r.dry) } : null }),
     } satisfies BedMore]))
-    this.#f = { v: 1, ...(typeof f.at === 'number' && { at: f.at }), beds, kin: map(f.kin), taken: map(f.taken), seen: arr(f.seen), rings: arr(f.rings).filter(r => r && [r.x, r.z, r.turn, r.w, r.d].every(Number.isFinite)), gates: map(f.gates), pens: map(f.pens), figures: map(f.figures), dung: num(f.dung), ...(f.doing && typeof f.doing.event === 'string' && { doing: f.doing }), dice: num(f.dice) }
+    this.#f = { v: 1, ...(typeof f.at === 'number' && { at: f.at }), beds, kin: map(f.kin), taken: map(f.taken), seen: arr(f.seen), rings: arr(f.rings).filter(r => r && [r.x, r.z, r.turn, r.w, r.d].every(Number.isFinite)), gates: map(f.gates), hinged: arr(f.hinged).filter(id => typeof id === 'string'), pens: map(f.pens), figures: map(f.figures), dung: num(f.dung), ...(f.doing && typeof f.doing.event === 'string' && { doing: f.doing }), dice: num(f.dice) }
   }
   get file(): FarmFile { return this.#f }
   get #s(): State { return this.#l.body.state }
@@ -459,7 +460,7 @@ export class Farm implements Part {
       if (!b || !r) return
       const to = swung(b, r)
       if (body.blocked(to.x, to.z) && far(to, s) > 0.6) return 'You pull at the fence. It does not turn, because something stands in its way.'
-      f.gates[b.id] = { x: b.x, z: b.z, turn: b.turn }; this.#keep()
+      f.gates[b.id] = { x: b.x, z: b.z, turn: b.turn }; if (!f.hinged.includes(b.id)) f.hinged = [...f.hinged, b.id].slice(-20); this.#keep()
       s.built = s.built.map(o => (o.id === b.id ? { ...o, ...to } : o))
       this.stuff.start('lean', 0.03, { event: 'Opened the fence' })
       return 'You lift one end of the fence and swing it out. There is an opening beside it.'
@@ -546,7 +547,8 @@ export class Farm implements Part {
       return { bed: b.id, rows, dry: wet.length ? tenth(1 - wet.reduce((a, v) => a + v, 0) / wet.length) : 0.5, weeds: tenth(m.weeds), tired: tenth(m.tired.reduce((a, v) => a + v, 0) / 3), ...(this.shut(b) && { shut: true as const }) }
     })
     const wild = this.#wild(me.x, me.z, 40).slice(0, MOST_WILD).map((o): WildShown => ({ id: o.src.id, crop: o.crop, x: Math.round(o.src.at[0] * 100) / 100, z: Math.round(o.src.at[1] * 100) / 100, stage: 4, much: 1 }))
-    const is = { beds, wild }, text = JSON.stringify(is)
+    const gates = s.built.filter(b => isFence(b) && (this.#f.hinged.includes(b.id) || this.#f.gates[b.id])).map(b => b.id)
+    const is = { beds, wild, ...(gates.length && { gates }) }, text = JSON.stringify(is)
     if (this.#shown?.text !== text) this.#shown = { text, is }
     return this.#shown.is
   }

@@ -21,8 +21,8 @@ export type RowShown = { crop: Grown; stage: Stage; part: number; dry: number; e
 export type BedShown = { bed: string; rows: (RowShown | null)[]; dry: number; weeds: number; tired: number; shut?: true }
 /** One of the six where it grows wild. much: 0 to 1, how much of it still stands. */
 export type WildShown = { id: string; crop: FieldCrop; x: number; z: number; stage: Stage; much: number }
-/** beds: only those that are done. wild: those within sight of him, a few. */
-export type FarmShown = { beds: BedShown[]; wild: WildShown[] }
+/** beds: only those that are done. wild: those within sight of him, a few. gates: the ids of the pieces of fence in `state.built` that he uses as a gate, open or closed. A piece becomes one when he opens it for the first time. Not there when he has none. */
+export type FarmShown = { beds: BedShown[]; wild: WildShown[]; gates?: string[] }
 
 // ---- the rules of growing. Pure: the server and the tests use them
 
