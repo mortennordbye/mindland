@@ -91,6 +91,13 @@ function leash(o: Wood, held: number, paws: [THREE.Vector3, THREE.Vector3]) {
   for (const [i, e] of [1, -1].entries()) { const a = V(e * 0.2, 0.25, 0.85), rest = V(e * 0.1, 0.02, 1.15), b = rest.clone().lerp(paws[i]!, held), m = a.clone().lerp(b, 0.5); m.y -= mix(0.09, 0.02, held); o.of('rope').tube(held < 0.5 ? [a, V(e * 0.22, 0.03, 0.96), V(e * 0.16, 0.015, 1.2), V(e * 0.02, 0.015, 1.3)] : [a, m, b, b.clone().add(V(0, -0.1, 0.03))], 0.008, 5, o.tie, { steps: 12, long: 14 }) }
 }
 
+/** The rope over the back of the horse and under it, from shaft to shaft. */
+function girth(o: Wood) {
+  const at = (e: number) => shaft(e, 1.5), ring = [[0.34, 0.15], [0.365, 0.33], [0.355, 0.5], [0.29, 0.65], [0.15, 0.735], [0, 0.75], [-0.15, 0.735], [-0.29, 0.65], [-0.355, 0.5], [-0.365, 0.33], [-0.34, 0.15]] as const
+  for (const d of [0, 0.02]) o.of('rope').tube([at(1), ...ring.map(([x, y]) => V(x, AXLE + 0.034 + y, 1.5 + d)), at(-1)], 0.0085, 5, o.tie, { steps: 30, long: 14 })
+  for (const e of [-1, 1]) lash(o, at(e), Z, X, 0.026, 0.012, { turns: 3, thick: 0.007 })
+}
+
 /** The old cart that lies far away: one round slice is left, the other side is on the ground, and moss and years are on it. */
 export function oldCart(id: string, boards: boolean, poles: boolean): THREE.Object3D {
   const g = new THREE.Group(), a = new Wood(hash(id) % 9999 + 1, false, [0.24, 0.21, 0.15]), b = new Wood(hash(id) % 997 + 1, false, [0.24, 0.21, 0.15]), tip = new THREE.Group()
@@ -147,14 +154,14 @@ export class Carts {
         one.roll = one.base + at.roll; moves = he.walked > trip.lag; held = he.walked >= trip.lag - 0.05
       } else if (held && Math.hypot(b.x + Math.sin(b.turn) * long - s.x, b.z + Math.cos(b.turn) * long - s.z) > 0.6) held = false // he is still on his way to it
       one.up = dt > 0.5 ? Number(held || horse) : mix(one.up, Number(held || horse), 1 - Math.exp(-dt * 9))
-      job = this.#stand(one, haul, p, held && !horse, one.up, horse ? 0.62 : PAW, Object.keys(goods).length > 0, moves) ?? job
+      job = this.#stand(one, haul, p, held && !horse, one.up, horse, Object.keys(goods).length > 0, moves) ?? job
       if (moves) this.changed++
     }
     for (const [id, o] of this.#all) if (!here.has(id)) { this.#drop(o.on); this.#all.delete(id); this.changed++ }
     this.#loose(s, next?.wheel, eye)
     return job
   }
-  #stand(one: One, haul: Haul, p: Pose, held: boolean, up: number, high: number, full: boolean, moves: boolean): Doing | null {
+  #stand(one: One, haul: Haul, p: Pose, held: boolean, up: number, horse: boolean, full: boolean, moves: boolean): Doing | null {
     const c = Math.cos(p.turn), q = Math.sin(p.turn), to = (u: number, v: number): [number, number] => [p.x + u * c + v * q, p.z - u * q + v * c], G = (u: number, v: number) => ground(...to(u, v)), half = HAULS[haul].half, long = HAULS[haul].him
     if (haul === 'sled') { // it lies on the ground with both poles
       const f = V(q * 1.1, G(0, 0.55) - G(0, -0.55), c * 1.1).normalize(), l = V(c * 2 * half, G(half, 0) - G(-half, 0), -q * 2 * half).normalize(), y = f.clone().cross(l).normalize(); l.crossVectors(y, f)
@@ -169,7 +176,8 @@ export class Carts {
     one.wheels!.rotation.x = one.roll / WHEEL
     const him = to(0, long), y = ground(...him)
     if (haul === 'axle') { one.on.updateMatrixWorld(true); return held ? this.#pulls(him, p.turn, [1, -1].map(e => V(e * 0.27, 0, 0).applyMatrix4(one.on.matrix)) as [THREE.Vector3, THREE.Vector3], 0.3, true) : null }
-    const from = AXLE + 0.034, end = 1.68, low = ground(...to(0, end)) + 0.03, lift = mix(Math.atan2(low - mid - from, end), Math.atan2(y + high - mid - from, long - 0.02), up)
+    const from = AXLE + 0.034, end = 1.68, low = ground(...to(0, end)) + 0.03, lift = mix(Math.atan2(low - mid - from, end), Math.atan2(y + (horse ? 0.7 : PAW) - mid - from, long - 0.02), up)
+    if (haul === 'cart' && horse !== !!one.rope) { if (one.rope) { this.#drop(one.rope); delete one.rope } else { const w = new Wood(7); girth(w); one.body.add(one.rope = w.mesh('rope')) } this.changed++ }
     one.body.rotation.x = -lift; one.on.updateMatrixWorld(true)
     if (moves) one.body.rotation.x += 0.004 * Math.sin(one.roll * 23)
     const grips = [1, -1].map(e => shaft(e, long + 0.03).applyMatrix4(one.body.matrixWorld)) as [THREE.Vector3, THREE.Vector3]

@@ -29,7 +29,7 @@ type Step = (typeof STEPS)[number]
 type Trip = { id: string; heap?: true; logs?: true; path: Pt[]; start: number; lag: number; lead?: Pt; from: Pose; long: number }
 type CartFile = { v: 1; pull?: string; trip?: Trip; tied: Record<string, string>; known: Partial<Record<Step, number>> }
 
-const NEAR = 3, SEES = 30, HORSE_AT = 1.5, DEEP = 0.3, STRONG = 0.9, LOG_TRIP = 6 // metres, and how sharp an edge must be for a log
+const NEAR = 3, SEES = 30, HORSE_AT = 1.95, DEEP = 0.3, STRONG = 0.9, LOG_TRIP = 6 // metres, and how sharp an edge must be for a log
 const CART = /\b(carts?|wagons?|waggons?|trolleys?|barrows?|wheelbarrows?|handcarts?|carriages?)\b/, SLED = /\b(sleds?|sledges?|sleighs?)\b/, AXLE = /\b(axles?|axels?|wheel ?sets?|(two |the )?wheels (on|and|with) (a |the )?(pole|stick|axle))\b/
 const WHEELS = /\b(wheels?|slices?|discs?|disks?|round (pieces?|ends?|slabs?|parts?)|rounds)\b/, LOGS = /\blogs?\b|\btrunks?\b/
 const PULLS = /^(pull|push|drag|haul|draw|tow|move|bring|take|carry|wheel|roll|transport|shove|return|get|use)$/, HARD = /^(pull|push|drag|haul|draw|tow|shove|wheel|move|roll)$/, SHOVES = /^(push|kick|shove|nudge|spin|turn)$/

@@ -217,7 +217,7 @@ test('a horse that is his pulls more than he can, stands with the cart, and leav
   assert.match(does(t, w, 'tie', ['rope'], { on: 'the horse', idea: 'hitch the horse to the cart' }), /slides off|round the shoulders/)
   assert.match(does(t, w, 'tie', ['horse', 'rope'], { on: 'the cart' }), /round the shoulders of/); assert.equal(all(w).rope, 1)
   const says = does(t, w, 'pull', ['cart'], { on: 'the lake' }); assert.match(says, /The horse walks behind you and pulls/)
-  const c = own(w, 'cart'), p = part(w).shows()!; assert.deepEqual(p.tied, { [c.id]: 'horse.7' }); const h = pets.led('horse.7')!; assert(Math.hypot(h.x - c.x, h.z - c.z) < 1.8 && off(c, w.state) < 4)
+  const c = own(w, 'cart'), p = part(w).shows()!; assert.deepEqual(p.tied, { [c.id]: 'horse.7' }); const h = pets.led('horse.7')!; assert(Math.hypot(h.x - c.x, h.z - c.z) < 2.2 && off(c, w.state) < 4)
   pets.file.all.find(b => b.id === 'horse.7')!.food = 10; w.changed(); assert.equal(part(w).shows()!.tied, undefined); assert.equal(all(w).rope, 1); assert.match(w.state.news.join(' '), /pulled its head out of the rope/)
 })
 test('the tools: four words more with "cart", none without, and no new tool', t => {
