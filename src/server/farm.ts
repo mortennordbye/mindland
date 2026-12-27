@@ -361,7 +361,7 @@ export class Farm implements Part {
     const n = field ? yieldOf(crop as FieldCrop, { size: r.size ?? 0, eaten: x.eaten, thirst: x.thirst, tired: m.tired[i]!, kin: x.kin }) : 4 + Math.round(3 * (r.size ?? 0))
     const is = !field ? r.what! : crop === 'grain' ? (stem ? 'dry grain ears' : 'grain ears') : crop === 'beans' ? (stem ? 'dry beans' : 'beans') : FRUIT[crop as FieldCrop], key = !field || is === 'carrots' || is === 'beans' ? is : this.stuff.key(is, true)!
     const more = field ? SEED_OF[crop as FieldCrop] : 'seeds', seed = more && this.stuff.key(more, true)
-    return { b, i, crop, field, stem, n, key, seed, eaten: x.eaten > 0.25, pale: m.tired[i]! > 0.45 }
+    return { b, i, crop, field, stem, n: n + (n > 0 && this.#l.body.grown?.by('bees', p => p.helps(b)) ? 1 : 0), key, seed, eaten: x.eaten > 0.25, pale: m.tired[i]! > 0.45 }
   }
   #harvest(at: { b: Built; i: number }[]): string {
     const all = at.map(o => this.#yields(o.b, o.i)), got: Record<string, number> = {}, seeds: Record<string, number> = {}

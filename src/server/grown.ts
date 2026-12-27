@@ -22,6 +22,7 @@ import { Carts } from './cart.ts'
 import { Drives } from './drives.ts'
 import { Farm } from './farm.ts'
 import { Feels } from './feels.ts'
+import { Bees } from './bees.ts'
 import type { Invention } from './inventions.ts'
 import type { Judge } from './judge.ts'
 import { NeedKeeper } from './needs.ts'
@@ -35,6 +36,7 @@ import type { Body } from './making.ts'
 import { Other } from './other.ts'
 import { asked, type Lends, type Part } from './part.ts'
 import { Pets } from './pets.ts'
+import { Plants } from './planted.ts'
 import { Said } from './said.ts'
 import { ID } from './sayable.ts'
 import { Sprout } from './sprout.ts'
@@ -45,8 +47,8 @@ import { Trails } from './trails.ts'
 import type { Try } from './trying.ts'
 import { Wisdom } from './wise.ts'
 
-/** The parts with a voice of their own, see part.ts, in their order. sprout moves the time of a take, so it comes before those that read it. farm comes before pets, so that "let the cow into the pen" is about the pen. wise is the last one: it reads what the others keep. */
-const PARTS = { hangs: Hangs, learns: Learns, sprout: Sprout, lore: Lore, trails: Trails, other: Other, swift: Swift, stone: Stone, cart: Carts, farm: Farm, boat: Boat, pets: Pets, birch: Groves, wise: Wisdom } satisfies Partial<Record<Grow, new (l: Lends) => Part>>
+/** The parts with a voice of their own, see part.ts, in their order. sprout moves the time of a take, so it comes before those that read it. farm comes before pets, so that "let the cow into the pen" is about the pen. bees comes before boat: both make a log hollow, and bees leaves it to the boat at the water. wise is the last one: it reads what the others keep. */
+const PARTS = { hangs: Hangs, learns: Learns, sprout: Sprout, lore: Lore, trails: Trails, other: Other, swift: Swift, stone: Stone, cart: Carts, farm: Farm, bees: Bees, boat: Boat, pets: Pets, birch: Groves, plant: Plants, wise: Wisdom } satisfies Partial<Record<Grow, new (l: Lends) => Part>>
 type Parts = { [K in keyof typeof PARTS]: InstanceType<(typeof PARTS)[K]> }
 const MOST_AT_ONCE = 20 // events that the parts themselves make in one pulse
 
@@ -147,8 +149,8 @@ export class Grown {
     this.#send = send
     if (grows('drive')) { this.drives = new Drives(dir); this.feels = new Feels(dir) }
     if (grows('needs')) { this.needs = new NeedKeeper(dir); this.ties = new Ties(dir, now) }
-    // Eggs and milk of "pets", the round slices of "cart" and what the field of "farm" gives are such kinds too. A life that has new kinds keeps them when the flag goes off again. Without them his heaps would hold something that nobody knows.
-    if (grows('matter') || grows('pets') || grows('farm') || grows('cart') || existsSync(join(dir, 'matter.json'))) { this.matters = new Matters(dir); this.matters.matter.open() }
+    // Eggs and milk of "pets", the round slices of "cart", what the field of "farm" gives, the honey of "bees" and the seeds of "plant" are such kinds too. A life that has new kinds keeps them when the flag goes off again. Without them his heaps would hold something that nobody knows.
+    if (grows('matter') || grows('pets') || grows('farm') || grows('cart') || grows('bees') || grows('plant') || existsSync(join(dir, 'matter.json'))) { this.matters = new Matters(dir); this.matters.matter.open() }
     if (grows('laws')) this.book = new LawBook(dir, this.matters!.matter)
     if (grows('ground')) this.earth = new Earth(dir); else putOver()
     this.parts = (Object.keys(PARTS) as (keyof Parts)[]).filter(grows).map(k => new PARTS[k]({ dir, body }))
@@ -190,9 +192,9 @@ export class Grown {
   /** What a window gets of them: { next }, or nothing. The same object as long as nothing in it is new. */
   get next(): { next?: NonNullable<View['next']> } {
     if (!this.parts.length) return {}
-    const all = { trails: this.by('trails', p => p.shows()), other: this.by('other', p => p.shows()), sprout: this.by('sprout', p => p.shows()), stone: this.by('stone', p => p.shows()), pets: this.by('pets', p => p.shows()), farm: this.by('farm', p => p.shows()), cart: this.by('cart', p => p.shows()), grove: this.by('birch', p => p.shows()), boat: this.by('boat', p => p.shows()), wise: this.by('wise', p => p.shows()) }, had = this.#next
-    if (!all.trails && !all.other && !all.sprout && !all.stone && !all.pets && !all.farm && !all.cart && !all.grove && !all.boat && !all.wise) return {}
-    if (!had || had.trails !== all.trails || had.other !== all.other || had.sprout !== all.sprout || had.stone !== all.stone || had.pets !== all.pets || had.farm !== all.farm || had.cart !== all.cart || had.grove !== all.grove || had.boat !== all.boat || had.wise !== all.wise) this.#next = { ...(all.trails && { trails: all.trails }), ...(all.other && { other: all.other }), ...(all.sprout && { sprout: all.sprout }), ...(all.stone && { stone: all.stone }), ...(all.pets && { pets: all.pets }), ...(all.farm && { farm: all.farm }), ...(all.cart && { cart: all.cart }), ...(all.grove && { grove: all.grove }), ...(all.boat && { boat: all.boat }), ...(all.wise && { wise: all.wise }) }
+    const all = { trails: this.by('trails', p => p.shows()), other: this.by('other', p => p.shows()), sprout: this.by('sprout', p => p.shows()), stone: this.by('stone', p => p.shows()), pets: this.by('pets', p => p.shows()), farm: this.by('farm', p => p.shows()), cart: this.by('cart', p => p.shows()), grove: this.by('birch', p => p.shows()), boat: this.by('boat', p => p.shows()), bees: this.by('bees', p => p.shows()), plant: this.by('plant', p => p.shows()), wise: this.by('wise', p => p.shows()) }, had = this.#next
+    if (!all.trails && !all.other && !all.sprout && !all.stone && !all.pets && !all.farm && !all.cart && !all.grove && !all.boat && !all.bees && !all.plant && !all.wise) return {}
+    if (!had || had.trails !== all.trails || had.other !== all.other || had.sprout !== all.sprout || had.stone !== all.stone || had.pets !== all.pets || had.farm !== all.farm || had.cart !== all.cart || had.grove !== all.grove || had.boat !== all.boat || had.bees !== all.bees || had.plant !== all.plant || had.wise !== all.wise) this.#next = { ...(all.trails && { trails: all.trails }), ...(all.other && { other: all.other }), ...(all.sprout && { sprout: all.sprout }), ...(all.stone && { stone: all.stone }), ...(all.pets && { pets: all.pets }), ...(all.farm && { farm: all.farm }), ...(all.cart && { cart: all.cart }), ...(all.grove && { grove: all.grove }), ...(all.boat && { boat: all.boat }), ...(all.bees && { bees: all.bees }), ...(all.plant && { plant: all.plant }), ...(all.wise && { wise: all.wise }) }
     return { next: this.#next! }
   }
 

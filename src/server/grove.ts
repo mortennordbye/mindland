@@ -7,7 +7,7 @@ import { DAY } from '../shared/clock.ts'
 import { isYoung } from '../shared/felled.ts'
 import { animalSpots } from '../shared/animals.ts'
 import { bushShare, KNOWN, newBushesNear, newTreesNear, plantsOf, roseOpen, STANDS, STEP_DAYS, stands, treeShare, TREE_STEPS, type Bush, type Grove } from '../shared/grove.ts'
-import { asMade, bushesNear, ground, putGrove, treesNear, type Pt, type Tree } from '../shared/land.ts'
+import { asMade, bushesNear, ground, plantedNow, putGrove, treesNear, type Pt, type Tree } from '../shared/land.ts'
 import { grows } from '../shared/grow.ts'
 import { distanceTo } from '../shared/made.ts'
 import { sourceOf } from '../shared/nature.ts'
@@ -56,6 +56,7 @@ export function inHisWay(s: State, g: Grove, wear: Wear = {}, later = false): st
   for (const o of s.fires) add(o.x, o.z, 2)
   for (const o of [...s.heaps, ...s.items]) add(o.x, o.z, 1.2)
   for (const o of s.seen.own) add(...o.at, 1.6)
+  for (const o of plantedNow()) add(o.x, o.z, 1.6)
   for (const p of Object.values(s.seen.places)) { add(...p.spot, 1.2); add(...p.stand, 1.4) }
   add(...openedLand().at as Pt, 3)
   const { den, door, water, rounds } = animalSpots()

@@ -238,6 +238,9 @@ export class Trees {
     })
     return true
   }
+  #mine: Loaded | undefined
+  /** The trees that he planted. They belong to no piece of the land, and grow while one looks. */
+  planted(list: Tree[]) { if (this.#mine) this.drop(this.#mine); this.#mine = list.length ? ({ piece: { trees: list } } as Loaded) : undefined; if (this.#mine) this.add(this.#mine) }
   drop(l: Loaded) {
     this.#stands.delete(l); this.#trees.delete(l)
     const had = this.#places.get(l)
@@ -290,7 +293,7 @@ export class Trees {
     const { x, z } = camera.position, far = (t: Stand) => Math.hypot(t.x - x, t.z - z), seen = (t: Stand, down = false) => { const f = FRAME[t.name], y = t.y + f.y * t.s; this.#ball.center.set(t.x, down ? 2 * WATER - y : y, t.z); this.#ball.radius = Math.hypot(f.r, f.w) * t.s; return this.#frustum.intersectsSphere(this.#ball) }
     // below: only in the reflection
     const by = Object.fromEntries(NAMES.map(n => [n, { near: [], middle: [], below: [], rest: [] }])) as unknown as Record<Name, Record<'near' | 'middle' | 'below' | 'rest', Stand[]>>, greats: Stand[] = []
-    for (const l of land.near(x, z, GREAT + 2)) for (const t of this.#stands.get(l) ?? []) {
+    for (const l of this.#mine ? [...land.near(x, z, GREAT + 2), this.#mine] : land.near(x, z, GREAT + 2)) for (const t of this.#stands.get(l) ?? []) {
       if (!t.s) continue
       const d = far(t), more = FRAME[t.name].reach * this.#reach, to = by[t.name]
       if (t.great && d < GREAT) greats.push(t)

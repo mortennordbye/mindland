@@ -1,3 +1,4 @@
+import { candleNear } from '../shared/bees.ts'
 import { isClosed, isCone, isOpen, opened as opened_ } from '../shared/finds.ts'
 import { quench } from './hand.ts'
 import { Digging } from './digging.ts'
@@ -175,7 +176,7 @@ export class Trying {
       have: () => this.have(), heaps: () => this.heaps(), use: u => this.#use(u), give: (k, n) => { this.give(k, n) }, lay: (k, n, into) => this.#lay(k, n, 0, 0, 0, into), worn: (k, n) => this.#worn(k, n), do: (act, hours, then) => this.#do(act, hours, then),
       fail: (act, says, hours) => this.#fail(act, says, {}, hours), nature: (act, have, words) => this.#nature(act, have, words), skill, practised: (k, much) => practised(k, '', much), learn: (k, by, of) => this.#learn(k as Way['key'], by, of),
     }
-    body.grown?.by('stone', p => { p.hands = hands }); body.grown?.by('boat', p => { p.hands = hands })
+    body.grown?.by('stone', p => { p.hands = hands }); for (const part of ['boat', 'bees', 'plant'] as const) body.grown?.by(part, p => { p.hands = hands })
     this.play = new Playing(body, { have: () => this.have(), use: u => this.#use(u), old: k => Math.max(0, ...this.#batches(k).map(b => b.old)), skill, practised, cone: t => this.coneOn(t), coned: t => this.#cutAt(t, ' cone', CUTS) })
     this.own = new Owns({
       body, use: h => this.#use(h), lay: (k, n) => this.#lay(k, n), goals: () => this.#goals(), skill: () => skill('crafting'), taken: n => taken(n) || !!this.#at(n), do: (act, hours, then) => this.#do(act, hours, then), fail: (act, says) => this.#fail(act, says), noFire: () => this.#fires.noFire(),
@@ -401,6 +402,8 @@ export class Trying {
   }
 
   gather(thing = '', many?: number): string {
+    const own = this.#b.grown?.by('bees', p => p.gather(thing, many)) ?? this.#b.grown?.by('plant', p => p.gather(thing, many))
+    if (own !== undefined) return own
     thing = this.clothes.exact(thing)
     const field = this.#b.grown?.by('farm', f => f.gather(thing))
     if (field !== undefined) return field
@@ -429,7 +432,7 @@ export class Trying {
     const ash = s.fires.find(f => f.coal && this.#near(f) < REACH)
     if (ash && (what === 'charcoal' || (!what && !this.#sources().length))) return ash.until > now ? 'The fire burns. It is too hot to touch.' : take('charcoal', ash.coal!, () => { s.fires = s.fires.map(f => (f === ash ? { ...f, coal: ash.coal! - many! } : f)) })
     const row = this.#ripe(what)
-    if (row >= 0) { const r = s.rows[row]!, n = 4 + Math.round(3 * (r.size ?? 0)); let rest = 0; const says = take(r.what!, n, () => { const bed = this.#beds()[Math.floor(row / 3)]; if (bed) this.#b.grown?.ties?.took(s, r.what!, now, { of: bed, caught: true }); s.rows = s.rows.map((o, i) => (i === row ? null : o)); this.#lay('seeds', 1); if ((rest = n - many!) > 0) this.#lay(r.what!, rest) }); return rest ? `${says} ${big(some(rest, r.what!))} ${rest > 1 ? 'lie' : 'lies'} on the ground beside you.` : says }
+    if (row >= 0) { const r = s.rows[row]!, n = 4 + Math.round(3 * (r.size ?? 0)) + (this.#b.grown?.by('bees', p => p.helps()) ? 1 : 0); let rest = 0; const says = take(r.what!, n, () => { const bed = this.#beds()[Math.floor(row / 3)]; if (bed) this.#b.grown?.ties?.took(s, r.what!, now, { of: bed, caught: true }); s.rows = s.rows.map((o, i) => (i === row ? null : o)); this.#lay('seeds', 1); if ((rest = n - many!) > 0) this.#lay(r.what!, rest) }); return rest ? `${says} ${big(some(rest, r.what!))} ${rest > 1 ? 'lie' : 'lies'} on the ground beside you.` : says }
     const full = what === 'fish' && !!this.#b.grown?.feels && this.heaps().some(h => h.has.fish && s.built.some(b => b.id === h.in && isTrap(b))), src = full ? undefined : this.#sources(what)[0] // with his drive the fish in his trap come before those that still swim
     if (src?.what === 'fish') return this.#fishing.fish(src.id)
     if (what === 'fish' && !src && !this.have().fish && this.play.tiny()) return this.play.tiny()
@@ -689,7 +692,7 @@ export class Trying {
     if (n.sleep < LOW) r *= 0.75
     if (this.frail) r *= 0.6
     r *= 1 - 0.4 * oldness(s, now)
-    if (!isLight(now, s) && !nearFire(s.fires, [s.x, s.z], now)) r *= 0.6
+    if (!isLight(now, s) && !nearFire(s.fires, [s.x, s.z], now) && !candleNear(s.x, s.z, now)) r *= 0.6
     return r
   }
   get weak() { const b = this.#s.body; return b.food <= 0 || b.water <= 0 || b.health < LOW || b.warm < 15 }
@@ -1615,7 +1618,7 @@ export class Trying {
 
   /** What he sees when he looks closely at a material, a heap or something that he built. */
   look(name: string): { text: string; at: Pt } | undefined {
-    const holds = this.#inPaws(name), own = this.own.look(name) ?? (holds || this.#thing(name) ? undefined : this.play.look(name) ?? this.#b.grown?.by('stone', p => p.look(name)) ?? this.#b.grown?.by('boat', p => p.look(name)))
+    const holds = this.#inPaws(name), own = this.own.look(name) ?? (holds || this.#thing(name) ? undefined : this.play.look(name) ?? this.#b.grown?.by('stone', p => p.look(name)) ?? this.#b.grown?.by('boat', p => p.look(name)) ?? this.#b.grown?.by('bees', p => p.look(name)) ?? this.#b.grown?.by('plant', p => p.look(name)))
     if (own) return own
     const s = this.#s, b = holds ?? this.#thing(name), means = (isLandmark(name) && placeCalled(s, name)) || /\bbush/i.test(name) || BUILT.test(name) ? undefined : stuffIn(name), what = means && s.carry[means] ? means : this.#orDry(means) // the bushes are a place, and not the berries
     if (b && b.what !== 'mailbox') this.#b.grown?.ties?.sees(s, this.#now, b)
