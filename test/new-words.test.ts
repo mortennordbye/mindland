@@ -8,11 +8,13 @@ import { fire, heap, LAND, spot, thing } from './home.ts'
 import { DRY, his } from './his.ts'
 import { type Have } from '../src/shared/craft.ts'
 import { blocked, connected, rocksNear, type Pt } from '../src/shared/land.ts'
+import { beeTreesNear } from '../src/shared/bees.ts'
 import { landing, Sea } from '../src/shared/boat.ts'
 import { HOUR } from '../src/shared/clock.ts'
 import type { Boat } from '../src/server/boat.ts'
 import type { Farm } from '../src/server/farm.ts'
 import { FARM_KINDS, type FarmStuff } from '../src/server/farm-stuff.ts'
+import type { Plants } from '../src/server/planted.ts'
 import { SLICE } from '../src/server/cart.ts'
 import { BLOCK, hasCrack, SQUARED, tooLarge, tooSmall } from '../src/shared/stone.ts'
 import type { Raw } from '../src/shared/stone.ts'
@@ -150,4 +152,32 @@ test('boat: a raft that lies on the water already, in his words, and what he doe
     [out, [['use', ['pole'], undefined, 'go back'], ['paddle', [], 'shore'], ['hit', ['water'], undefined, 'with my paws to the shore']], { says: /towards the shore/, no: /slides to the edge/ }],
     [out, [{ do: 'go_on', thing: 'raft' }], { no: /There is no/ }],
   ])
+})
+
+// ---- bees, and trees that he plants
+
+test('bees: honey from the tree, in his words', async t => {
+  const h = bench(t, 'bees'), at = beeTreesNear(...LAND.at, 400).flatMap(o => Array.from({ length: 16 }, (_, i): Pt => [o.x + Math.sin(i * 0.393) * (o.trunk + 0.8), o.z + Math.cos(i * 0.393) * (o.trunk + 0.8)])).find(p => !blocked(...p) && connected(LAND.at, p))!, tree = { at, more: (h: Life) => { h.s.body = { ...h.s.body, hurt: 0 } } }
+  await h.all([
+    [tree, [{ do: 'gather', what: 'honey from the tree' }, { do: 'gather', what: 'honey in the hole' }, { do: 'gather', what: 'honey' }, { do: 'pick_up', thing: 'honey' }, ['take', ['honeycomb'], 'the hole in the tree']], { says: /You (reach into|feel in) the hole/ }],
+    [tree, [{ do: 'eat', what: 'honey' }], { says: /The honey hangs in the hole of the tree/ }],
+    [tree, [{ do: 'walk_to', target: 'the hole in the tree' }], { no: /You know no/ }],
+    [{ ...tree, paws: { stick: 3 }, fire: true }, [['lean', ['burning stick'], 'hole in the tree']], { none: true, paws: { stick: 3 }, says: /hum behind the hole gets louder/ }],
+  ])
+})
+test('plant: a seed, a fruit and a small tree with its roots, in his words', async t => {
+  const h = bench(t, 'plant'), at = spot(12, 8, 4), free = { at, paws: { nuts: 4, fruit: 2 } }, planted = () => h.w.grown.part<Plants>('plant')!.shows().all, tree = { ...free, first: [['plant', ['1 nut'], undefined, 'a tree grows here'] as Phrase, 24, { do: 'water_plants' } as Phrase, 48, { do: 'water_plants' } as Phrase, 48, 24] }
+  let n = 0
+  const more = { more: () => { n = planted().length } }, grew = { so: () => planted().length === n + 1 }
+  await h.all([[{ ...free, ...more }, [['plant', ['1 fruit'], 'ground', 'a fruit tree near my shelter']], grew]])
+  await h.all([[{ ...free, at: spot(-10, 9, 4), ...more }, [['dig', ['ground'], undefined, 'a hole for a nut']], grew]])
+  await h.all([[{ ...free, at: spot(12, -9, 4), ...more }, [['spread', ['nuts'], 'ground', 'so that trees grow']], grew]])
+  await h.all([
+    [{ at: SPOT, paws: { 'digging stick': 1 } }, [['dig', ['small tree'], undefined, 'carry it home'], ['dig', ['digging stick'], 'small tree', 'take it with me']], { none: true, most: 30, says: /No small tree stands beside you|Its roots go deep/ }],
+    [{ at: SPOT }, [['plant', ['small tree']]], { says: /You have no small tree in your paws/ }],
+    [{ ...tree, at: spot(-14, 2, 4) }, [['dig', ['small tree'], undefined, 'carry it home']], { says: /You have 1 nut shoot/ }],
+  ])
+  h.stand(spot(20, 25, 3)) // away from the others
+  for (const [say, says] of [[{ do: 'look_at', target: 'the small tree' }, /A nut shoot/], [{ do: 'put_down', what: 'the small tree' }, /1 nut shoot lies/], [{ do: 'pick_up', thing: 'small tree' }, /nut shoot/]] as const) assert.match((await h.act(say.do, Object.fromEntries(Object.entries(say).slice(1)))).says, says)
+  assert.match((await h.act('try', { action: 'plant', things: ['the small tree'], on: 'the ground' })).says, /You set the nut shoot into a small hole/)
 })

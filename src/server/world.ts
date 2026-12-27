@@ -1150,7 +1150,7 @@ export class World extends EventEmitter {
   }
 
   lookAt(target: string): string {
-    const words = this.grown.by('farm', f => f.called(bare(target))) ?? bare(target), full = this.#meant(words, 0), seen = this.stories.look(words) ?? this.stories.look(full) ?? this.grown.by('other', o => o.look(full, this.state, this.now())) ?? this.wild.look(full)
+    const words = this.grown.by('farm', f => f.called(bare(target))) ?? this.grown.by('plant', p => p.holds(bare(target))) ?? bare(target), full = this.#meant(words, 0), seen = this.stories.look(words) ?? this.stories.look(full) ?? this.grown.by('other', o => o.look(full, this.state, this.now())) ?? this.wild.look(full)
     if (typeof seen === 'string') return seen
     if (this.wild.find(full)) this.grown.feels?.met(this.state)
     if (Math.hypot(seen.at[0] - this.state.x, seen.at[1] - this.state.z) > 0.1) this.#face(seen.at)
@@ -1474,7 +1474,7 @@ export class World extends EventEmitter {
     const dish = !name || !stuffIn(name) || /soup|stew|tea|pot|bowl|compote/.test(name) ? this.making.bowl() : undefined
     if (dish) { start(dish.food, dish.name, dish.name); return `You ate a bowl of ${dish.name}.` }
     if (/\b(soup|stew|tea|compote)\b/i.test(name)) return `There is no ${name} here that you can eat.`
-    return this.making.tries.eat(name)
+    return this.grown.by('bees', b => b.eats(name)) ?? this.making.tries.eat(name)
   }
 
   /** At the latrine when it is near, else behind the next tree. */

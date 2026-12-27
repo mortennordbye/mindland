@@ -446,6 +446,7 @@ export class Trying {
   /** Is all that he has of it hung up? */
   #hangsOnly(k: string): boolean { const s = this.#s; return !s.carry[k] && !this.heaps().some(h => h.has[k] && !s.built.some(b => b.id === h.in && hangsOn(b))) }
   gather(thing = '', many?: number): string {
+    thing = this.#b.grown?.by('plant', p => p.holds(thing, true)) ?? thing
     const own = this.#b.grown?.by('stone', p => p.takes(thing)) ?? this.#b.grown?.by('bees', p => p.gather(thing, many)) ?? this.#b.grown?.by('plant', p => p.gather(thing, many))
     if (own !== undefined) return own
     thing = this.#exactFresh(thing)
@@ -559,6 +560,7 @@ export class Trying {
   }
 
   layDown(thing = '', on = '', many?: number): string {
+    thing = this.#b.grown?.by('plant', p => p.holds(thing)) ?? thing
     const aboard = this.#b.grown?.by('boat', p => p.puts(thing, on, many))
     if (aboard) return aboard
     const load = thing && on ? this.#b.grown?.by('cart', p => p.puts(thing, on, many)) : undefined
