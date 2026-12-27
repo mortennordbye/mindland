@@ -4,7 +4,7 @@
  */
 import { DAY, dayOf, HOUR } from '../shared/clock.ts'
 import { BORED_FROM } from '../shared/drive.ts'
-import { isDeed } from '../shared/speech.ts'
+import { fromPaws, isDeed } from '../shared/speech.ts'
 import { LOW, needs, type State } from '../shared/state.ts'
 import type { Step } from './journal.ts'
 import { WHOLE, type Sleep } from './night.ts'
@@ -14,7 +14,7 @@ export const LONG_ANSWER = 12_000 // tokens. The contact ends after two minutes,
 export const NEAR_LIMIT = 0.9 // of the money of a day: the dearest answer must fit under this, and what is left is for his other thoughts and his dreams
 const STUCK_A_DAY = 3, TRIES = 3, IDLE = 4 * HOUR, APART = 2 * HOUR
 /** What stays when he goes away: a thing that he made or worked on, and what he found out. To gather and to eat is each day's work. */
-const LASTS = /^(Built|Worked on|Mended|Made|Found out how|Planted|Cooked|Dried|Burned a pot|Drew|Wrote a text|Named)\b/
+const LASTS = /^(Found out how|Named)\b/ // and all that came from his paws
 const BODY = ['food', 'water', 'sleep', 'warm', 'health', 'calm'] as const
 
 export type Now = {
@@ -26,7 +26,7 @@ export type Now = {
   tries: number // thoughts in a row in which something did not work
 }
 export function whyLong({ state: s, now, steps, first, heard, night, woke, tries }: Now): Step['long'] {
-  const morning = first && !!night && night.end >= woke, idle = () => now - Math.max(woke, s.woke, s.born, s.back.at(-1)?.at ?? 0, s.events.findLast(e => isDeed(LASTS, e.text))?.at ?? 0) >= IDLE, well = () => { const n = needs(s, now); return !s.body.sick && BODY.every(k => n[k] >= LOW) }
+  const morning = first && !!night && night.end >= woke, idle = () => now - Math.max(woke, s.woke, s.born, s.back.at(-1)?.at ?? 0, s.events.findLast(e => fromPaws(e.text) || isDeed(LASTS, e.text))?.at ?? 0) >= IDLE, well = () => { const n = needs(s, now); return !s.body.sick && BODY.every(k => n[k] >= LOW) }
   const stuck = !heard && (tries >= TRIES || (idle() && well()))
   if (!morning && !stuck) return undefined
   const all = steps(), long = all.filter(j => j.long), today = long.filter(j => dayOf(j.at) === dayOf(now)) // also those that gave no good answer

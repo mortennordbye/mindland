@@ -19,6 +19,7 @@ import { DAY, HOUR, until } from '../src/shared/clock.ts'
 import { BANNED, setGrow, type Grow } from '../src/shared/grow.ts'
 import { allSeen, knownPlaces } from '../src/shared/seen.ts'
 import { heap } from './home.ts'
+import { plainOf, stuff, STUFF } from '../src/shared/craft.ts'
 import { live } from '../tools/grow-lives.ts'
 import { stepsOf } from '../tools/measure.ts'
 import { farMind, planIn, POLICIES } from '../tools/minds.ts'
@@ -40,7 +41,7 @@ function life(t: TestContext, o: Partial<Options> = {}, grow: Grow[] = ['drive']
   } } }
   // The clock goes on while he works on something, so that nobody waits for minutes of his. For all else it stands, until go().
   let made: World | undefined
-  const works: Clock = { ...real, after: (ms, what) => (made?.state.activity.kind === 'try' ? real.after(0, () => { at += ms; what() }) : real.after(ms, what)) }
+  const works: Clock = { ...real, after: (ms, what) => (made?.state.activity.kind === 'try' || made?.state.activity.kind === 'gather' ? real.after(0, () => { at += ms; what() }) : real.after(ms, what)) }
   const world = made = new World(dir, () => at, works), purse = new Purse(dir, 1, () => at), memory = new Memory(dir), journal = new Journal(dir); world.mortal = false; t.after(() => world.stop())
   Object.assign(world.state, { born: START - 10 * DAY, woke: START - 2 * HOUR, events: [] })
   const a = {
@@ -102,6 +103,18 @@ test('all that he is told then is a fact of his own: no number, no advice, no wo
   for (const f of facts) { assert.doesNotMatch(f.replace('A wall of 9 stones', ''), /\d/, f); assert.doesNotMatch(f, BANNED, f); assert.doesNotMatch(f.replace("or it could not be", ""), /\b(should|must|could|need to|have to|why not|maybe|perhaps|plan to|make a plan)\b|\?|~/i, f); assert(f.length < 420, f) }
   const seen = /ever stood there: (.+)\./.exec(all)?.[1] ?? '', names = new Set(places.map(p => p.name)); for (const n of seen.split(/, | and /).filter(Boolean)) assert(names.has(n.replace(/^the /, '')), n)
   assert(facts.length < 20 && all.length < 2600, `${all.length}`); assert.equal(brief('One two three four five', 12), 'One two ...')
+})
+
+test('to lay or to fetch a thing is work for his plan when it moved, and what he picked up was in his paws', async t => {
+  const a = life(t); await a.think(PLAN); const w = () => a.memory.wishes.working!, moved = () => w().moved
+  a.world.state.carry = {}; heap(a.world, { 'flat stone': 2 })
+  a.go(5); const was = moved(); await a.think({ content: [call('put_down', { what: 'flat stones', on: 'big table' })] }); assert.equal(moved(), was, 'there is no table, and nothing moved')
+  a.go(1); await a.think({ content: [call('pick_up', { thing: 'flat stone' })] }); assert(a.world.state.carry['flat stone']); const took = moved(); assert(took! > (was ?? 0))
+  const facts = () => ahead({ world: a.world, memory: a.memory, steps: a.journal.steps }).filter(f => /ever had it in your paws/.test(f)).join(' ')
+  a.go(1); await a.think({ content: [call('put_down', { what: 'flat stones' })] }); assert(moved()! > took!)
+  const none = () => { Object.assign(a.world.state, { carry: {}, heaps: [], known: {}, seen: allSeen([a.world.state.x, a.world.state.z]) }) }, stuffs = Object.keys(STUFF); none()
+  const kind = stuffs.find(k => plainOf(k) === facts().split('paws: ')[1]!.split(/, | and |\./)[0]!)!; assert(facts().includes(plainOf(kind)))
+  heap(a.world, { [kind]: 1 }); a.go(1); await a.think({ content: [call('pick_up', { thing: stuff(kind).one })] }); assert(a.world.state.carry[kind], kind); none(); assert(!facts().includes(plainOf(kind)), 'he had it in his paws')
 })
 
 test('the open step is before him in each thought in few words, a step is done or given up with its reason, and what he found out goes with it', async t => {

@@ -7,7 +7,7 @@ import { isBed } from '../shared/clothes.ts'
 import { exposure, homeAt, partOf, placesOf, roofed, within, type Built, type Home } from '../shared/made.ts'
 import { amountAt, sourcesNear, type Material } from '../shared/nature.ts'
 import { degreesAt, isLight, rainAt, snowfall, wetness, wind } from '../shared/seasons.ts'
-import { isDeed, isSpeech } from '../shared/speech.ts'
+import { fromPaws, isDeed, isSpeech } from '../shared/speech.ts'
 import { didFail, type State } from '../shared/state.ts'
 import { stepOf } from '../shared/age.ts'
 import { isHis } from '../shared/visible.ts'
@@ -33,7 +33,6 @@ const NOTHING = /^(Walked |Found no way|Sat down|Stood up|Kept a thought|Said: |
 const REASON = /^(Saw |Went behind|Relieved|Used the latrine|Fell asleep|Went to sleep|Woke up|Wrote in the diary)/
 const WATER = /^(Drank water|Washed)$/
 /** Who made something was not only walking about. */
-const MADE = /^(Made|Built|Worked on|Mended|Cooked|Laid the|Dug|Cut (down|branches)|Burned a pot|Planted|Drew)\b/
 
 const the = (name: string) => (/^\p{Lu}/u.test(name) ? name : `the ${name}`)
 const big = (t: string) => t[0]!.toUpperCase() + t.slice(1)
@@ -124,7 +123,7 @@ export class Feels {
     const voice = isSpeech(event) // somebody that he meets. A butterfly or the first leaves come by themselves
     if (!voice && (NOTHING.test(event) || didFail(event) || !isHis(event))) return
     if (!voice && REASON.test(event)) return this.#near(s, v => ({ ...v, open: false }))
-    if (MADE.test(event) && !voice) return void (Object.keys(this.#f.visits).length && this.#set({ visits: Object.fromEntries(Object.entries(this.#f.visits).map(([k, v]) => [k, { ...v, n: 0, open: false, gave: true as const }])) }))
+    if (fromPaws(event)) return void (Object.keys(this.#f.visits).length && this.#set({ visits: Object.fromEntries(Object.entries(this.#f.visits).map(([k, v]) => [k, { ...v, n: 0, open: false, gave: true as const }])) }))
     this.#near(s, v => ({ ...v, n: 0, open: false, gave: true as const, ...(WATER.test(event) && { drank: true as const }) }))
   }
   /** He looks at an animal: he is there because of it. */

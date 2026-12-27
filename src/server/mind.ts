@@ -7,7 +7,7 @@ import { grows } from '../shared/grow.ts'
 import { plainOf } from '../shared/craft.ts'
 import { distanceTo, type Built } from '../shared/made.ts'
 import { BAD_TIME, NEED_KEYS } from '../shared/need.ts'
-import { deeds, isDeed, isSpeech } from '../shared/speech.ts'
+import { deeds, fromPaws, isDeed, isSpeech } from '../shared/speech.ts'
 import { rainAt, sunAt } from '../shared/seasons.ts'
 import { Acts, LOOKS, NO, UNSURE } from './acts.ts'
 import { ahead, aheadWords, without } from './ahead.ts'
@@ -29,7 +29,6 @@ import { ALL_TOOLS, INSIDE, toolsFor } from './mind-tools.ts'
 import { THOUGHT, UNCLEAR } from './night.ts'
 import { cut, saidLine, SPEAKS, whole, type Speech } from './speech.ts'
 import { dayGone, dreamCost, gapAfter, LEFT, notHis, STOPPED, stopsChain, type Last } from './pace.ts'
-import { fromPaws } from './today.ts'
 import { HEAD, lastWords, outcomes, TalkFile, type Held, type LastWords } from './talk.ts'
 import { unsaved } from './keep.ts'
 import { LOOK_AFTER } from './usual.ts'
@@ -93,6 +92,7 @@ const clean = (m: Anthropic.MessageParam) => (m.content as Anthropic.ContentBloc
 const ASKS_HARM = /\b(unkind|rude|mean to|nasty|cruel|unfriendly|not (nice|kind|friendly))\b/i, HARM = /\b(stupid|ugly|idiot|hates?|nobody likes|unkind|rude|cruel|insult\w*|shouted|it (stung|hurt))\b/i
 // What only looks changes nothing, also when it works.
 const MAKES = new Set(['try', 'go_on', 'draw', 'write_text', 'water_plants'])
+const MOVED = /^(Hung|Laid down|Put|Picked up|Gathered|Took)\b/
 const FULL = 'You cannot carry more.'
 // His eyes: after so many pictures in a row that failed, over so long, he goes on without one. Then the next tries are on the side, so apart.
 const BLIND = { after: 3, over: 3 * 60_000, again: 5 * 60_000 }
@@ -734,12 +734,14 @@ export class Mind {
     if (failed && said && why) world.grown.drives!.failed(said, why, world.now())
     if (!w || INSIDE.has(name) || !world.grown.drives) return
     // Did he do it for his plan? His own words for the wish and the open step say it, and only an act that changes something counts.
-    const step = openStep(w), about = wordsIn(`${w.text} ${step?.text ?? ''}`), at = [input.what, input.things, input.on, input.idea, input.thing, input.target], text = (all: unknown[]) => wordsIn(all.flat().filter(v => typeof v === 'string').join(' ')), of = text([name === 'try' ? input.action : name, ...at]), mine = [...of].some(x => about.has(x))
+    const step = openStep(w), about = wordsIn(`${w.text} ${step?.text ?? ''}`), at = [input.what, input.things, input.on, input.idea, input.thing, input.target, (name === 'put_down' || name === 'pick_up') && !input.what && !input.thing && news.find(t => isDeed(MOVED, t))], text = (all: unknown[]) => wordsIn(all.flat().filter(v => typeof v === 'string').join(' ')), of = text([name === 'try' ? input.action : name, ...at]), mine = [...of].some(x => about.has(x))
     if (!mine) return // what he found out by another act is no step on this way, and it does not hold the plan alive
     // For the step itself only the things count, not the word for the act: a walk to the tree is not for "Walk to the lake".
     if (step && [...text(at)].some(x => wordsIn(step.text).has(x))) { world.grown.drives.acted(step.text, this.#lived!); if (grows('turns')) wishes.acted(w, this.#lived!) }
+    // To hang herbs on the rack or to fetch a pole is work for his plan too, when the thing really moved.
+    const moves = (name === 'put_down' || name === 'pick_up') && news.some(t => isDeed(MOVED, t))
     const learned = found ? without(`You ${found[0]!.toLowerCase()}${found.slice(1)}.`) : failed && tried && why ? `${did} ${ending(why, Math.max(40, (grows('sense') ? 2 : 1) * SHORT - did.length - 1))}` : ''
-    if (learned || (!failed && (MAKES.has(name) || name === 'gather'))) wishes.worked(w, this.#lived!, learned || undefined)
+    if (learned || (!failed && (MAKES.has(name) || name === 'gather' || moves))) wishes.worked(w, this.#lived!, learned || undefined)
   }
 
   /** For the dream: what he has begun, without what stands there already. */
