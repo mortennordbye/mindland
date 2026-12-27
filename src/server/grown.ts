@@ -30,6 +30,7 @@ import { Lore } from './lore.ts'
 import type { Body } from './making.ts'
 import { Other } from './other.ts'
 import { asked, type Lends, type Part } from './part.ts'
+import { Pets } from './pets.ts'
 import { Said } from './said.ts'
 import { ID } from './sayable.ts'
 import { Sprout } from './sprout.ts'
@@ -41,7 +42,7 @@ import type { Try } from './trying.ts'
 import { Wisdom } from './wise.ts'
 
 /** The parts with a voice of their own, see part.ts, in their order. sprout moves the time of a take, so it comes before those that read it. wise is the last one: it reads what the others keep. */
-const PARTS = { hangs: Hangs, learns: Learns, sprout: Sprout, lore: Lore, trails: Trails, other: Other, swift: Swift, stone: Stone, wise: Wisdom } satisfies Partial<Record<Grow, new (l: Lends) => Part>>
+const PARTS = { hangs: Hangs, learns: Learns, sprout: Sprout, lore: Lore, trails: Trails, other: Other, swift: Swift, stone: Stone, pets: Pets, wise: Wisdom } satisfies Partial<Record<Grow, new (l: Lends) => Part>>
 type Parts = { [K in keyof typeof PARTS]: InstanceType<(typeof PARTS)[K]> }
 const MOST_AT_ONCE = 20 // events that the parts themselves make in one pulse
 
@@ -141,8 +142,8 @@ export class Grown {
     this.#send = send
     if (grows('drive')) { this.drives = new Drives(dir); this.feels = new Feels(dir) }
     if (grows('needs')) { this.needs = new NeedKeeper(dir); this.ties = new Ties(dir, now) }
-    // A life that has new kinds keeps them when the flag goes off again. Without them his heaps would hold something that nobody knows.
-    if (grows('matter') || existsSync(join(dir, 'matter.json'))) { this.matters = new Matters(dir); this.matters.matter.open() }
+    // Eggs and milk of "pets" are such kinds too. A life that has new kinds keeps them when the flag goes off again. Without them his heaps would hold something that nobody knows.
+    if (grows('matter') || grows('pets') || existsSync(join(dir, 'matter.json'))) { this.matters = new Matters(dir); this.matters.matter.open() }
     if (grows('laws')) this.book = new LawBook(dir, this.matters!.matter)
     if (grows('ground')) this.earth = new Earth(dir); else putOver()
     this.parts = (Object.keys(PARTS) as (keyof Parts)[]).filter(grows).map(k => new PARTS[k]({ dir, body }))
@@ -184,9 +185,9 @@ export class Grown {
   /** What a window gets of them: { next }, or nothing. The same object as long as nothing in it is new. */
   get next(): { next?: NonNullable<View['next']> } {
     if (!this.parts.length) return {}
-    const all = { trails: this.by('trails', p => p.shows()), other: this.by('other', p => p.shows()), sprout: this.by('sprout', p => p.shows()), stone: this.by('stone', p => p.shows()), wise: this.by('wise', p => p.shows()) }, had = this.#next
-    if (!all.trails && !all.other && !all.sprout && !all.stone && !all.wise) return {}
-    if (!had || had.trails !== all.trails || had.other !== all.other || had.sprout !== all.sprout || had.stone !== all.stone || had.wise !== all.wise) this.#next = { ...(all.trails && { trails: all.trails }), ...(all.other && { other: all.other }), ...(all.sprout && { sprout: all.sprout }), ...(all.stone && { stone: all.stone }), ...(all.wise && { wise: all.wise }) }
+    const all = { trails: this.by('trails', p => p.shows()), other: this.by('other', p => p.shows()), sprout: this.by('sprout', p => p.shows()), stone: this.by('stone', p => p.shows()), pets: this.by('pets', p => p.shows()), wise: this.by('wise', p => p.shows()) }, had = this.#next
+    if (!all.trails && !all.other && !all.sprout && !all.stone && !all.pets && !all.wise) return {}
+    if (!had || had.trails !== all.trails || had.other !== all.other || had.sprout !== all.sprout || had.stone !== all.stone || had.pets !== all.pets || had.wise !== all.wise) this.#next = { ...(all.trails && { trails: all.trails }), ...(all.other && { other: all.other }), ...(all.sprout && { sprout: all.sprout }), ...(all.stone && { stone: all.stone }), ...(all.pets && { pets: all.pets }), ...(all.wise && { wise: all.wise }) }
     return { next: this.#next! }
   }
 

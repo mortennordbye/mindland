@@ -778,7 +778,7 @@ export class Trying {
   #noWord(t: Try): string {
     const have = this.#named(t.things, true) as Have, kinds = Object.keys(have), of = list(kinds.map(k => (have[k] === 1 ? stuff(k).one : plainOf(k)))), many = kinds.length > 1 || isAre(of) === 'are'
     if (MAKES.test(t.action.trim())) return kinds.length ? `You turn the ${of} round in your paws. You do not see yet how ${many ? 'they hold' : 'it holds'} together.` : 'You took nothing for it, and nothing comes of empty paws.'
-    return `Your paws do not know how to "${t.action.slice(0, 40)}". They know how to ${list(['tie', 'stack', 'lean', 'hit', 'cut', 'dig', 'weave', 'spread', 'press', 'rub', 'burn', 'hang', 'dry', 'cook', 'plant'])}.`
+    return `Your paws do not know how to "${t.action.slice(0, 40)}". They know how to ${list(['tie', 'stack', 'lean', 'hit', 'cut', 'dig', 'weave', 'spread', 'press', 'rub', 'burn', 'hang', 'dry', 'cook', 'plant', ...(grows('pets') ? ['stroke'] : [])])}.`
   }
 
   /** After a try that failed, in which it should have left his paws: what he named and still holds, by its name. A tool that he digs or hits with is in his paws as always. */

@@ -15,6 +15,8 @@ export class Matters {
     this.matter = new Matter(load<MatterFile | undefined>(this.#file, undefined))
     this.#saved = this.matter.file
   }
+  /** The id of this kind. It is made when nobody had it before, and it is on the disk before anything of it can be in a heap. */
+  kindOf(k: Omit<Kind, 'id' | 'at'>, now: number): string | undefined { const id = (this.matter.byIs(k.is) ?? this.matter.add(k, now))?.id; this.save(); return id }
   save(): void { const f = this.matter.file; if (f === this.#saved) return; save(this.#file, f); this.#saved = f }
 }
 
