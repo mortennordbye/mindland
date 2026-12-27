@@ -70,6 +70,7 @@ export class Wood {
   /** Where the next pieces go. */
   at(m = new THREE.Matrix4()) { this.#b.at = m; return this }
   of(s: Skin) { this.#b.tile = TILE[s]; return this.#b }
+  geo() { return this.#b.geo() }
   mesh(name: string) { const m = new THREE.Mesh(this.#b.geo(), timberSkin()); m.castShadow = m.receiveShadow = true; m.name = name; return m }
 }
 type Pole = { skin?: 'bark' | 'pine' | 'wood'; c?: P3; bend?: number; sides?: number; steps?: number; split?: number; tip?: 'cut' | 'point'; stubs?: number; end?: P3; worn?: [number, number]; rough?: number }

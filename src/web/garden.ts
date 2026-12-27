@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { Water } from 'three/addons/objects/Water.js'
-import { air, FADE, HAZE, image, loading, material, NO_MIRROR, SOFT, softly, type Extra, type Piece, type Quality } from './air.ts'
+import { air, choose, FADE, HAZE, image, loading, material, NO_MIRROR, SOFT, softly, type Extra, type Piece, type Quality } from './air.ts'
 import { Made } from './made.ts'
 import { Bushes } from './bushes.ts'
 import { Shrubs } from './shrubs.ts'
@@ -53,6 +53,8 @@ export const mirrorWait = (moved: number, shore: number) => (moved < 1e-4 ? 6 : 
 export class Garden {
   root = new THREE.Group()
   made!: Made
+  /** Where small things stand that high grass would hide: see grows.ts. */
+  small = (b: Bare): Bare => b
   trees!: Trees
   cover!: Cover
   bushes!: Bushes
@@ -204,17 +206,20 @@ export class Garden {
   /** The ground is different here now: what grows on it is made again. */
   again(x: number, z: number, r: number) { this.cover.again(x, z, r); this.bushes.again(x, z, r) }
 
+  /** Seconds, for what goes over from one form to another. */
+  clock = () => performance.now() / 1000
   /** all: this picture must be right at once. */
   update(t: number, camera: THREE.Camera, all = false) {
     const { x, z } = camera.position
     air.time.value = t; air.eye.value.copy(camera.position); air.fade.value = all ? 0 : FADE
+    choose(camera.position, this.clock(), all)
     this.land.update(x, z, all)
     const c = terrain().cavesNear(x, z, 120).sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0]
     air.cave.value.set(c?.x ?? 1e6, c?.z ?? 0, (c?.y ?? 0) + 1.85)
     const water = this.#water
     ;(water.material as THREE.ShaderMaterial).uniforms.time!.value = t * 0.12
     water.position.x = x; water.position.z = z
-    const his = this.old.clear(this.made.bare), bare = overPaths(this.deposits.root.visible ? this.deposits.clear(his) : his), free = this.lies?.(bare) ?? bare
+    const his = this.old.clear(this.made.bare), bare = overPaths(this.deposits.root.visible ? this.deposits.clear(his) : his), free = this.small(this.lies?.(bare) ?? bare)
     this.cover.clear(free); this.bushes.clear(free)
     this.trees.update(camera, this.land, all)
     this.rocks.update(camera, this.land)

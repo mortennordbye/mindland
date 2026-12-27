@@ -30,6 +30,7 @@ async function open(v: View, now: number, phone: boolean, w: number, h: number) 
   camera.layers.enable(NO_MIRROR); renderer.setPixelRatio(1); renderer.setSize(w, h, false)
   land.ground.take(v.ground); land.next = v.next
   let state: State = { ...v.state, activity: { kind: 'idle' }, holding: null, carry: {} } as State
+  let time = 1; garden.clock = () => time // what goes over in half a second does so in the time that the way takes
   const g = garden, roots: Record<Exclude<Kinds, 'all' | 'his'>, THREE.Object3D[]> = { trees: [g.trees.root], bushes: [g.bushes.root, g.shrubs.root], plants: [g.cover.root], rocks: [g.rocks.root], lies: [g.sources.root, g.old.root, g.deposits.root], ground: [g.land.root] }
   const update = (all = false) => { pieces.him = [state.x, state.z]; land.update(state, now, all ? 100 : 0, camera, all); raccoon.root.visible = false; air.him.value.set(1e6, 0, 0) } // the twigs that he pushes aside are no fault
   /** What is in the scene of this kind. The lights stay. */
@@ -48,7 +49,7 @@ async function open(v: View, now: number, phone: boolean, w: number, h: number) 
   }
   const place = (p: THREE.Vector3, at: THREE.Vector3) => { camera.position.copy(p); camera.lookAt(at); camera.updateMatrixWorld() }
   const high = (x: number, z: number) => Math.max(WATER, height(x, z))
-  const still = async (n: number, all = false) => { for (let i = 0; i < n; i++) { await whole(() => { update(all); renderer.shadowMap.needsUpdate = true; renderer.render(land.scene, camera) }); await new Promise(requestAnimationFrame) } }
+  const still = async (n: number, all = false) => { for (let i = 0; i < n; i++) { time += 0.3; await whole(() => { update(all); renderer.shadowMap.needsUpdate = true; renderer.render(land.scene, camera) }); await new Promise(requestAnimationFrame) } }
   const spot = (way: Way, i: number) => {
     const dx = way.to[0] - way.from[0], dz = way.to[2] - way.from[2], l = Math.hypot(dx, dz), d = i * way.step, k = d / l, x = way.from[0] + dx * k, z = way.from[2] + dz * k
     let y = 0; for (let j = -4; j <= 4; j++) y += high(x + (dx / l) * j * 0.5, z + (dz / l) * j * 0.5) / 9 // over small bumps it goes smoothly
@@ -67,7 +68,7 @@ async function open(v: View, now: number, phone: boolean, w: number, h: number) 
     for (let i = 1; i <= way.steps; i++) {
       spot(way, i); renderer.shadowMap.needsUpdate = false
       kinds.forEach((k, n) => dots(k, was[n]!))
-      update(); base.fill(0)
+      time += way.step / (way.him ? 1.4 : 6); update(); base.fill(0)
       kinds.forEach((k, n) => {
         dots(k, is); const a = was[n]!; let many = 0
         for (let p = 0, o = 0; p < size; p++, o += 4) if (Math.abs(a[o]! - is[o]!) > EDGE || Math.abs(a[o + 1]! - is[o + 1]!) > EDGE || Math.abs(a[o + 2]! - is[o + 2]!) > EDGE) { if (k === 'ground') base[p] = 1; if (k === 'ground' || k === 'all' || !base[p]) many++ }
@@ -88,7 +89,7 @@ async function open(v: View, now: number, phone: boolean, w: number, h: number) 
     spot(way, 0); await pieces.ready(camera.position.x, camera.position.z, q.reach); await still(8)
     renderer.info.autoReset = false
     let calls = 0, most = 0, triangles = 0, n = 0
-    for (let i = 0; i <= way.steps; i += 5) { spot(way, i); update(); renderer.info.reset(); renderer.render(land.scene, camera); const r = renderer.info.render; calls += r.calls; most = Math.max(most, r.calls); triangles += r.triangles; n++; if (n % 8 === 0) await new Promise(requestAnimationFrame) }
+    for (let i = 0; i <= way.steps; i += 5) { spot(way, i); time += (5 * way.step) / (way.him ? 1.4 : 6); update(); renderer.info.reset(); renderer.render(land.scene, camera); const r = renderer.info.render; calls += r.calls; most = Math.max(most, r.calls); triangles += r.triangles; n++; if (n % 8 === 0) await new Promise(requestAnimationFrame) }
     renderer.info.autoReset = true
     return { calls: Math.round(calls / n), most, triangles: Math.round(triangles / n) }
   }

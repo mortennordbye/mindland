@@ -172,15 +172,15 @@ const drift = (x: number, z: number, o: number) => Math.sin(x * 0.9 + o) * Math.
 const RANK = [7.317, 3.739] as const, EASE = 1.5, rank = (x: number, z: number) => { const r = x * RANK[0] + z * RANK[1]; return r - Math.floor(r) }
 /** The share of the plants that stand at a distance. */
 const share = (d: number, k: Pick<Kind, 'full' | 'end'>) => 1 - Math.min(1, Math.max(0, (d - k.full) / (k.end - k.full))) ** EASE
-/** How a plant goes from its fine form to the simple one: grass blade by blade, and those that both forms have stand until the wide ones have grown up round them, what has a picture dot by dot, and else each one at its own distance. */
+/** How a plant goes from its fine form to the simple one: grass blade by blade, and those that both forms have stand until the wide ones have grown up round them, what has a picture dot by dot in half a second, and else each one at its own distance. */
 type Goes = 'blades' | 'dots' | 'each'
 const ALL = { value: 1 }, EARLY = 2 // metres before the first plant of a square is seen it is there
 const SAME = 10 // blades of a tuft that both of its forms have
 const HALF = 0.55 // in the last part of its fine way a plant goes over to the simple form
 const grows = (o: Extra, goes: Goes, uGrow: THREE.IUniform, uMuch: THREE.IUniform): Extra => ({
-  ...o, uniforms: { ...o.uniforms, uEye: air.eye, uFade: air.fade, uGrow, uMuch }, vhead: `${goes === 'dots' ? '' : 'uniform vec3 uEye;uniform float uFade;'}uniform vec3 uGrow;uniform float uMuch;attribute float aForm;${o.vhead ?? ''}`,
+  ...o, uniforms: { ...o.uniforms, uEye: air.eye, uFade: air.fade, uGrow, uMuch }, vhead: `uniform vec3 uEye;uniform float uFade;uniform vec3 uGrow;uniform float uMuch;attribute float aForm;${o.vhead ?? ''}`,
   ...(goes === 'dots' && { fade: 'vFade=aForm>.5?vec2(0.,fine_):vec2(fine_,1.);' }),
-  vbody: `${o.vbody ?? ''}vec3 at_=instanceMatrix[3].xyz;float off_=distance(at_,uEye),rank_=fract(dot(at_.xz,vec2(${RANK.join()}))),fine_=uGrow.z>0.?clamp((uGrow.z-off_)/max(uGrow.z*(uFade>0.?${HALF}:0.),1e-4),0.,1.):0.;
+  vbody: `${o.vbody ?? ''}vec3 at_=instanceMatrix[3].xyz;float off_=distance(at_,uEye),rank_=fract(dot(at_.xz,vec2(${RANK.join()}))),fine_=${goes === 'dots' ? `uGrow.z>0.?part_(at_.xz,uGrow.z*${1 - HALF / 2}):0.` : `uGrow.z>0.?clamp((uGrow.z-off_)/max(uGrow.z*(uFade>0.?${HALF}:0.),1e-4),0.,1.):0.`};
     transformed*=clamp((uMuch*(1.-pow(clamp((off_-uGrow.x)/(uGrow.y-uGrow.x),0.,1.),${EASE.toFixed(1)}))*(1.+uFade)-rank_)/max(uFade,1e-4),0.,1.);
     ${goes === 'blades' ? 'float blade_=aForm>1.5?ceil(fine_):clamp((fine_*1.3-uv.x)*3.4,0.,1.);if(aForm<.5)blade_=1.-blade_;if(blade_<=0.)transformed*=0.;else transformed.y*=blade_;' : goes === 'each' ? 'if((fract(rank_*17.)<fine_)!=(aForm>.5))transformed*=0.;' : 'if(aForm>.5?fine_<=0.:fine_>=1.)transformed*=0.;'}`,
 })
@@ -252,8 +252,8 @@ export class Cover {
       add({ g: this.#blue, m: low, what: 'green', side: 32, far: rich < 1 ? 16 : 34, clump: 9.9, many: w => (0.2 + 0.8 * rich) * (70 * w.forest + 170 * w.pine + 60 * w.stone + 10 * w.clay), size: (_, k) => 0.75 + 0.6 * k })
       add({ g: bush(43, [TWIG.heather], 11, 0.28, 0.26, 0.28, { rise: 1.8, bend: 0, dark: 0.7 }), m: heath, what: 'green', side: 32, far: rich < 1 ? 16 : 34, clump: 14.2, many: w => (0.2 + 0.8 * rich) * (110 * w.stone + 34 * w.pine), size: (_, k) => 0.75 + 0.6 * k })
     }
-    small({ g: clover(16), low: clover(8), far: 17, clump: 7.4, many: w => (0.3 + 0.7 * rich) * (70 * w.middle + 190 * w.forest + 90 * w.pine + 60 * w.berry), size: (_, k) => 0.8 + 0.8 * k })
-    small({ g: plume(5, 12), low: plume(4, 6), far: 27, clump: 12.3, many: w => (0.4 + 0.6 * rich) * (90 * w.meadow + 5 * w.middle + 26 * w.clay + 22 * w.stone), size: (w, k) => (0.75 + 0.4 * k) * (1 + 0.85 * w.meadow) })
+    small({ ...(rich < 1 && !q.exact ? { g: clover(8) } : { g: clover(16), low: clover(8) }), far: 17, clump: 7.4, many: w => (0.3 + 0.7 * rich) * (70 * w.middle + 190 * w.forest + 90 * w.pine + 60 * w.berry), size: (_, k) => 0.8 + 0.8 * k })
+    small({ ...(rich < 1 && !q.exact ? { g: plume(4, 6) } : { g: plume(5, 12), low: plume(4, 6) }), far: 27, clump: 12.3, many: w => (0.4 + 0.6 * rich) * (90 * w.meadow + 5 * w.middle + 26 * w.clay + 22 * w.stone), size: (w, k) => (0.75 + 0.4 * k) * (1 + 0.85 * w.meadow) })
     // Old leaves lie under the trees of the forest all the year.
     const flat = new THREE.BufferGeometry()
     flat.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, -0.05, 0.022, 0.012, 0, 0, 0.006, 0.05, 0, 0, -0.05, 0, 0.006, 0.05, -0.022, 0.012, 0], 3)); flat.setAttribute('normal', new THREE.Float32BufferAttribute(Array.from({ length: 18 }, (_, i) => (i % 3 === 1 ? 1 : 0)), 3))

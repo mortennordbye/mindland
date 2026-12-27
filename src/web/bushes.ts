@@ -1,6 +1,6 @@
 /**
  * Bushes round the camera, and the dark on the ground under them and under the trees. They are only for the eye: he cannot take them, they have no berries, and they do not stop him, so none is higher than he is, and they lie down where he goes.
- * Near the camera a bush has all its twigs, further away a part of them, and over some metres it goes from the one form to the other.
+ * Near the camera a bush has all its twigs, further away a part of them, and it goes from the one form to the other in half a second.
  * None stands on his things, his paths, a cleared place, something that he can take, or in front of a cave.
  */
 import * as THREE from 'three'
@@ -8,7 +8,7 @@ import { ground, treesNear, WATER } from '../shared/land.ts'
 import { groveNow, newBushesNear, newTreesNear } from '../shared/grove.ts'
 import { sourcesNear } from '../shared/nature.ts'
 import { terrain, type Tree } from '../shared/terrain.ts'
-import { material, NO_MIRROR, type Lines, type Quality } from './air.ts'
+import { air, material, NO_MIRROR, turns, type Lines, type Quality } from './air.ts'
 import { weights, type Bare, type Weights } from './cover.ts'
 import { changes } from './ground.ts'
 import { bush, TWIG } from './species.ts'
@@ -26,8 +26,10 @@ const KINDS: Kind[] = [
 ]
 const WILLOW = 1, CELL = 2.2, BLOCK = 8 // cells in one block
 const MOST = 360
-export const STEP = 0.5, CAST = 32 // metres that the camera goes before the lists are made again, and how far from it a bush has a shadow
-const SPOTS = 420, M = new THREE.Matrix4(), Q = new THREE.Quaternion(), T = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), N = new THREE.Vector3(), P = new THREE.Vector3(), S = new THREE.Vector3()
+export const CAST = 32 // metres from the camera up to where a bush has a shadow
+/** The lists are right for the two places that the forms are chosen for, and so for all frames until these are other ones. */
+export const within = (line: number) => { const a = air.was.value, b = air.now.value; return (o: { x: number; z: number }) => Math.min(Math.hypot(o.x - a.x, o.z - a.z), Math.hypot(o.x - b.x, o.z - b.z)) < line }
+const SPOTS = 600, M = new THREE.Matrix4(), Q = new THREE.Quaternion(), T = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), N = new THREE.Vector3(), P = new THREE.Vector3(), S = new THREE.Vector3()
 const noise = (x: number, z: number, f: number, k: number) => { const a = x * f + k, b = z * f + k * 1.7; return 0.5 + 0.25 * Math.sin(a + 1.7 * Math.sin(b * 0.8)) + 0.25 * Math.sin(b * 1.13 + 1.4 * Math.sin(a * 0.9 + k)) }
 /** The nearest ones come first in its list, and only they make a shadow: the simple form for all distances, so that a shadow does not change when the bush does. */
 export const shades = (a: THREE.InstancedMesh) => { let all = 0; a.onBeforeShadow = () => { all = a.count; a.count = Math.min(all, a.userData.cast as number ?? 0) }; a.onAfterShadow = () => { a.count = all } }
@@ -38,7 +40,7 @@ export class Bushes {
   #spots: THREE.InstancedMesh
   #blocks = new Map<string, Bush[]>()
   #bare: Bare = { key: '', where: '', at: () => false, near: [] }
-  #at = [1e6, 0]; #todo = true; #last = 0
+  #turn = -1; #todo = true; #last = 0
 
   constructor(q: Quality) {
     this.#far = q.exact ? 34 : q.grass > 20000 ? 58 : 24; this.#near = q.grass > 20000 ? 16 : 7
@@ -96,20 +98,20 @@ export class Bushes {
 
   update(camera: THREE.Camera, all = false) {
     const { x, z } = camera.position
-    if (Math.hypot(x - this.#at[0]!, z - this.#at[1]!) < STEP && !this.#todo) return
-    const side = CELL * BLOCK, end = all || performance.now() - this.#last > 500 ? Infinity : performance.now() + 1.5, near = Math.ceil((this.#far + 3) / side), ci = Math.floor(x / side), cj = Math.floor(z / side), list: Bush[] = []
-    this.#at = [x, z]; this.#todo = false
+    if (turns === this.#turn && !this.#todo) return
+    const side = CELL * BLOCK, end = all || performance.now() - this.#last > 500 ? Infinity : performance.now() + 1.5, near = Math.ceil((this.#far + 5) / side), ci = Math.floor(x / side), cj = Math.floor(z / side), list: Bush[] = []
+    this.#turn = turns; this.#todo = false
     for (let j = cj - near; j <= cj + near; j++) for (let i = ci - near; i <= ci + near; i++) {
-      if (Math.hypot((i + 0.5) * side - x, (j + 0.5) * side - z) > this.#far + side * 0.71 + 3) continue // a little sooner than it is seen
+      if (Math.hypot((i + 0.5) * side - x, (j + 0.5) * side - z) > this.#far + side * 0.71 + 5) continue // a little sooner than it is seen
       const key = `${i},${j}`; let had = this.#blocks.get(key)
       if (!had) { if (performance.now() > end) { this.#todo = true; continue } this.#blocks.set(key, had = this.#fill(i, j)) }
       list.push(...had)
     }
     this.#last = performance.now()
     if (this.#blocks.size > 120) for (const key of this.#blocks.keys()) { const [i, j] = key.split(',').map(Number) as [number, number]; if (Math.hypot((i + 0.5) * side - x, (j + 0.5) * side - z) > 2 * this.#far + side) this.#blocks.delete(key) }
-    const far = (o: { x: number; z: number }) => Math.hypot(o.x - x, o.z - z), seen = list.filter(o => far(o) < this.#far + STEP).sort((a, b) => far(a) - far(b))
-    this.#kinds.forEach((k, kind) => { for (const [mesh, of] of [[k.near, seen.filter(o => o.kind === kind && far(o) < this.#near + STEP)], [k.coarse, seen.filter(o => o.kind === kind)]] as const) { this.#lay(mesh, of, o => M.compose(P.set(o.x, o.y, o.z), Q.setFromAxisAngle(UP, o.turn), S.setScalar(o.s))); mesh.userData.cast = of.filter(o => far(o) < CAST).length } })
-    const dark = [...seen.filter(o => far(o) < 46).map(o => ({ x: o.x, z: o.z, r: 1.25 * KINDS[o.kind]!.wide * o.s })), ...treesNear(x, z, 46).map(t => ({ x: t.x, z: t.z, r: spot(t) })), ...newBushesNear(x, z, 46).map(o => ({ x: o.x, z: o.z, r: 0.75 * o.size }))]
+    const far = (o: { x: number; z: number }) => Math.hypot(o.x - x, o.z - z), close = within(this.#near), seen = list.filter(within(this.#far)).sort((a, b) => far(a) - far(b))
+    this.#kinds.forEach((k, kind) => { for (const [mesh, of] of [[k.near, seen.filter(o => o.kind === kind && close(o))], [k.coarse, seen.filter(o => o.kind === kind)]] as const) { this.#lay(mesh, of, o => M.compose(P.set(o.x, o.y, o.z), Q.setFromAxisAngle(UP, o.turn), S.setScalar(o.s))); mesh.userData.cast = of.filter(o => far(o) < CAST).length } })
+    const dark = [...seen.filter(o => far(o) < 46).map(o => ({ x: o.x, z: o.z, r: 1.25 * KINDS[o.kind]!.wide * o.s })), ...treesNear(x, z, 46).map(t => ({ x: t.x, z: t.z, r: spot(t) })), ...newBushesNear(x, z, 46).map(o => ({ x: o.x, z: o.z, r: 0.75 * o.size }))].sort((a, b) => far(a) - far(b)) // when there is no room for all, a far one is left out, which nobody sees
     this.#lay(this.#spots, dark, ({ x, z, r }) => { const e = 0.35 * r; N.set(ground(x - e, z) - ground(x + e, z), 2 * e, ground(x, z - e) - ground(x, z + e)).normalize(); return M.compose(P.set(x, ground(x, z) + 0.05, z), T.setFromUnitVectors(UP, N), S.setScalar(r)) })
   }
   #lay<O>(mesh: THREE.InstancedMesh, list: O[], how: (o: O) => THREE.Matrix4) {

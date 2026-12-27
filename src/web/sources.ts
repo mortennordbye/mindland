@@ -4,7 +4,7 @@ import { amountAt, KINDS, MATERIALS, sourcesNear, type Material } from '../share
 import { terrain, type Source } from '../shared/terrain.ts'
 import type { State } from '../shared/state.ts'
 import { clump, clumpSkin, lavender } from './cover.ts'
-import { material, NO_MIRROR, tinted, type Lines, type Piece } from './air.ts'
+import { LAG, material, NO_MIRROR, tinted, type Lines, type Piece } from './air.ts'
 import { Parts } from './parts.ts'
 
 type V3 = [number, number, number]
@@ -99,7 +99,7 @@ export class Sources {
   }
   /** A bush stands at each place with berries, also when it has none. On the berry slopes there are others that never have any. */
   #allBushes(x: number, z: number, near: Source[]) {
-    const at = near.filter(s => s.what === 'berries').map(s => ({ x: s.at[0], z: s.at[1], s: 1 })), t = terrain(), side = 6, r = BUSHES + STEP
+    const at = near.filter(s => s.what === 'berries').map(s => ({ x: s.at[0], z: s.at[1], s: 1 })), t = terrain(), side = 6, r = BUSHES + STEP + LAG
     for (let j = Math.floor((z - r) / side); j <= (z + r) / side; j++) for (let i = Math.floor((x - r) / side); i <= (x + r) / side; i++) {
       const c = (k: number) => t.chance(i, j, 420 + k)
       if (c(0) > 0.42) continue
@@ -114,9 +114,9 @@ export class Sources {
     const { x, z } = camera.position
     if (Math.hypot(x - this.#far.x, z - this.#far.z) < STEP && s.taken === this.#seen && Math.abs(now - this.#last) < 20_000) return
     this.#far.copy(camera.position); this.#seen = s.taken; this.#last = now
-    const all = sourcesNear([x, z], BUSHES + STEP), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), base = new THREE.Matrix4(), UP = new THREE.Vector3(0, 1, 0), N = new THREE.Vector3()
+    const all = sourcesNear([x, z], BUSHES + STEP + LAG), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), base = new THREE.Matrix4(), UP = new THREE.Vector3(0, 1, 0), N = new THREE.Vector3()
     for (const k of this.#kinds) {
-      const list = all.flatMap(o => { const n = o.what === k.what && Math.hypot(o.at[0] - x, o.at[1] - z) < FAR + STEP ? amountAt(o, s.taken, now, s) : 0; return n ? [{ o, n }] : [] }), key = list.map(({ o, n }) => `${o.id}:${n}`).join()
+      const list = all.flatMap(o => { const n = o.what === k.what && Math.hypot(o.at[0] - x, o.at[1] - z) < FAR + STEP + LAG ? amountAt(o, s.taken, now, s) : 0; return n ? [{ o, n }] : [] }), key = list.map(({ o, n }) => `${o.id}:${n}`).join()
       if (key === k.key) continue
       k.key = key; this.changed++
       k.mesh = roomy(k.mesh, list.reduce((s, o) => s + o.n, 0))
