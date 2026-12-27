@@ -1217,6 +1217,7 @@ export class World extends EventEmitter {
 
   /** The next part of a long walk. false: he is there, his body cannot wait, or there is no way that brings him nearer. */
   #further(a: Extract<State['activity'], { kind: 'walk' }>, to: Pt): boolean {
+    if (this.grown.by('cart', c => c.broke())) return false
     const s = this.state, now = this.now(), long = pathLength(a.path), gone = (a.before ?? 0) + (long < 0.01 ? 0 : long), dying = stepOf(s) === 'dying', pulls = this.grown.by('cart', c => c.sets()), land = pulls?.land ?? walkable(s.built), at: Pt = pulls?.from ?? [s.x, s.z]
     if (Math.hypot(to[0] - s.x, to[1] - s.z) < (gone ? 3 : 0.15) || reliefHours(s, now) >= BURSTS || awakeHours(s, now) >= DROPS || (dying && gone > 0)) return false
     if (this.#way?.to !== to && !(this.#way && this.#way.to[0] === to[0] && this.#way.to[1] === to[1]) || this.#way!.grid !== land) { this.#way = new Walk(to, land); this.#search = undefined } // after a start of the program, or when he has built something
@@ -1227,7 +1228,7 @@ export class World extends EventEmitter {
     const until = this.#stops ? untilFood(s, found.path, now) : undefined
     if (until) Object.assign(found, { path: until, more: false })
     const comes = pulls && this.grown.by('cart', c => c.draws(found.path, to, now, this.#tempo().tempo, found.more))
-    if (comes) { found.path = comes.path; if (comes.stops) { found.more = false; this.grown.by('cart', c => c.news(comes.says)) } }
+    if (comes) { found.path = comes.path; if (comes.stops) found.more = false; if (comes.short) this.grown.by('cart', c => c.news(comes.says)) }
     const { goal: _, ...rest } = a, path = dying ? some(found.path, FEW_STEPS) : found.path, end = path.at(-1)!
     if (Math.hypot(end[0] - s.x, end[1] - s.z) < 0.15) { this.#noWay = { to, from: at, land }; return false }
     s.activity = { ...rest, ...(comes && { tempo: comes.tempo }), path, start: now, before: gone, ...(until || comes?.stops ? { to: 'another spot' } : found.more || Math.hypot(end[0] - to[0], end[1] - to[1]) > 3 ? { goal: to } : {}), ...(path !== found.path && { goal: undefined, to: 'another spot' }) }

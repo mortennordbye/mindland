@@ -49,7 +49,9 @@ export function after(path: readonly Pt[], lag: number): Pt[] {
 /** Where it is when he has gone so far on his way. */
 export function tripAt(t: Moves & { path: readonly Pt[]; from: Pose }, walked: number) {
   const way = after(t.path, t.lag), gone = Math.max(0, walked - t.lag)
-  return trailing(t.lead ? [t.lead, ...way] : way, gone, t.from, t.long)
+  if (!t.lead) return trailing(way, gone, t.from, t.long)
+  const near = Math.hypot(t.lead[0] - way[0]![0], t.lead[1] - way[0]![1]) // the horse makes its first steps while he goes to his place before it
+  return trailing([t.lead, ...way], near * (t.lag > 0 ? Math.min(1, walked / t.lag) : 1) + gone, t.from, t.long)
 }
 
 /** The ground at one point. path: how much his feet have worn it. wood: a forest floor with roots. soft: sand and the edge of the water. wet: 0 to 1, what rain has done to the earth. */

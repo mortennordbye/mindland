@@ -27,7 +27,7 @@ const STEPS = ['rolls', 'logs', 'slice', 'axle', 'cart', 'sled'] as const
 type Step = (typeof STEPS)[number]
 /** id: what comes along. heap: it is a heap, on logs. lag: metres that he goes before it moves. lead: where the horse stood. from: where it stood. on: what the ground was like for the most part. */
 type Trip = { id: string; heap?: true; logs?: true; path: Pt[]; start: number; lag: number; lead?: Pt; from: Pose; long: number }
-type CartFile = { v: 1; pull?: string; trip?: Trip; tied: Record<string, string>; known: Partial<Record<Step, number>>; wear: Record<string, number> }
+type CartFile = { v: 1; pull?: string; trip?: Trip; tied: Record<string, string>; known: Partial<Record<Step, number>> }
 
 const NEAR = 3, SEES = 30, HORSE_AT = 1.5, DEEP = 0.3, STRONG = 0.9, LOG_TRIP = 6 // metres, and how sharp an edge must be for a log
 const CART = /\b(carts?|wagons?|waggons?|trolleys?|barrows?|wheelbarrows?|handcarts?|carriages?)\b/, SLED = /\b(sleds?|sledges?|sleighs?)\b/, AXLE = /\b(axles?|axels?|wheel ?sets?|(two |the )?wheels (on|and|with) (a |the )?(pole|stick|axle))\b/
@@ -54,7 +54,7 @@ export class Carts implements Part {
   constructor(l: Lends) {
     this.#l = l; this.#file = join(l.dir, 'cart.json')
     const f = loadPart<CartFile>(this.#file), ok = <T extends object>(o: T | undefined): T => (o && typeof o === 'object' ? o : {} as T)
-    this.#f = { v: 1, tied: ok(f?.tied), known: ok(f?.known), wear: ok(f?.wear), ...(typeof f?.pull === 'string' && { pull: f.pull }), ...(f?.trip && Array.isArray(f.trip.path) && { trip: f.trip }) }
+    this.#f = { v: 1, tied: ok(f?.tied), known: ok(f?.known), ...(typeof f?.pull === 'string' && { pull: f.pull }), ...(f?.trip && Array.isArray(f.trip.path) && { trip: f.trip }) }
   }
   get #b() { return this.#l.body }
   get #s() { return this.#b.state }
@@ -115,6 +115,7 @@ export class Carts implements Part {
   // ---- while time goes on
 
   pulse(s: State, now: number, event?: string): void {
+    if (this.#sets) return
     const f = this.#f, a = s.activity
     if (event && /^Rolled a log\b/.test(event)) this.#found('rolls')
     if (!this.#words) this.#slice()
@@ -156,6 +157,7 @@ export class Carts implements Part {
     s.heaps = s.heaps.map(h => (h.in === b!.id ? { ...h, x, z } : h))
     if (s.items.some(i => i.on === b!.id)) s.items = s.items.map(i => (i.on === b!.id ? { ...i, x, z } : i))
     if (went > 0.2 && !t.logs) this.#tries.own.wears(b!.id, went * this.#kg(b!) * (b!.haul === 'cart' || b!.haul === 'axle' ? 2.2e-6 : b!.haul === 'sled' ? 4e-6 : 3e-5) * (1.6 - (b!.mix.body?.fit ?? 0.6)))
+    this.#broken = !this.#by(b!.id)
   }
   /** The round logs come along: he lays the last one in front again. */
   #logsTo(x: number, z: number) {
@@ -169,6 +171,9 @@ export class Carts implements Part {
 
   #front(b: Built): Pt { return front(pose(b), this.#long(b) + (this.#horse(b) ? LEADS + HORSE_AT - this.#long(b) : 0)) }
   #long(b: Built) { return b.haul ? HAULS[b.haul].him : 0.9 }
+  #broken = false
+  /** Did it come to pieces on this part of his way? Then he stands there. */
+  broke(): boolean { this.settle(); const was = this.#broken; this.#broken = false; return was }
   get pulls(): boolean { return this.#f.pull !== undefined }
   /** Before he looks for a way: the land as it is for what he pulls, and where he goes from. undefined: his paws are free. */
   sets(): { from: Pt; land: Grid } | undefined {
@@ -186,7 +191,7 @@ export class Carts implements Part {
     return { from, land: wideGrid(base, cells) }
   }
   /** The way that he found: how far he comes on it with this weight, and how fast. to: where he wants to go. more: this is not the last part. */
-  draws(found: Pt[], to: Pt, start: number, tempo: number, more: boolean): { path: Pt[]; tempo: number; stops: boolean; says: string } | undefined {
+  draws(found: Pt[], to: Pt, start: number, tempo: number, more: boolean): { path: Pt[]; tempo: number; stops: boolean; short: boolean; says: string } | undefined {
     const s = this.#s, b = this.#by(this.#f.pull)
     if (!b) return
     this.settle()
@@ -205,16 +210,19 @@ export class Carts implements Part {
       out.push(q)
     }
     const path = [...pre.slice(0, -1), ...out], lag = lengthOf([...pre.slice(0, -1), out[0]!]), end = path.at(-1)!, it = theOwn(b.name, true), short = why && why !== 'far' ? this.#stops(why, b, it, went) : !more && !why && Math.hypot(end[0] - to[0], end[1] - to[1]) > 1.2 ? this.#narrow(it, to) : ''
-    if (went < 0.3) return { path: [[s.x, s.z], [s.x, s.z]], tempo, stops: true, says: short || `You hold ${this.holds}. It does not move further.` }
+    if (went < 0.3 && !(more && !why && off > 0.35)) return { path: [[s.x, s.z], [s.x, s.z]], tempo, stops: true, short: true, says: short || `You hold ${this.holds}. It does not move further.` }
     const at = horse && this.#b.grown?.by('pets', p => p.led(this.#f.tied[b.id]!)), lead: Pt | undefined = at ? [r2(at.x), r2(at.z)] : undefined, fast = tempo * (went / time)
     this.#f.trip = { id: b.id, path, start, lag, ...(lead && { lead }), from: pose(b), long: horse ? HORSE_AT : this.#long(b), ...(logs && { logs: true as const }) }
-    if (lead) this.#b.grown?.by('pets', p => p.leads(this.#f.tied[b.id]!, [lead, ...after(path, lag)], start + (lag / (fast * 0.55)) * 1000, fast * 0.55, start + 6 * HOUR))
+    this.#sets = true // his walk begins after this, so nothing looks at it yet
+    if (lead) this.#b.grown?.by('pets', p => p.leads(this.#f.tied[b.id]!, [lead, ...after(path, lag)], start + (Math.max(0, lag - Math.hypot(lead[0] - from[0], lead[1] - from[1])) / (fast * 0.55)) * 1000, fast * 0.55, start + 6 * HOUR))
+    this.#sets = false
     this.#keep()
     const main = (Object.entries(seen) as [On, number][]).sort((x, y) => y[1] - x[1])[0]?.[0] ?? 'grass'
     this.#onLogs = false
-    return { path, tempo: fast, stops: !!why, says: short || this.#comes(b, it, main, !!horse, logs) }
+    return { path, tempo: fast, stops: !!why, short: !!why || !!short, says: short || this.#comes(b, it, main, !!horse, logs) }
   }
   #onLogs = false
+  #sets = false
   /** The next part of a long way has no answer to go into. He hears it when he stands. */
   news(says: string) { this.#s.news = [...this.#s.news, says].slice(-6) }
   #under(x: number, z: number): Under {
@@ -363,9 +371,9 @@ export class Carts implements Part {
   /** He goes with it to the place in his words, or some steps. */
   #leads(b: Built, t: Try, all: string): string {
     const go = this.#b.go!, bare = (o: string) => o.toLowerCase().replace(/^\s*(back )?(to|towards?|into|at|onto|on|over|up to|in|near|beside|by)\s+/, '').replace(/^(the|my) /, '').trim(), at = [t.on, t.where, ...t.things, t.action.replace(/^\S+\s*/, ''), IDEA_TO.exec(t.idea ?? '')?.[1], /\bhome\b/.test(all) ? 'home' : undefined]
-    for (const o of at) if (o && bare(o) && this.#mine(o) !== b && !LOGS.test(o.toLowerCase()) && !(parse(o)?.n) && go(bare(o), true) !== undefined) return go(bare(o))!
+    for (const o of at) if (o && bare(o) && this.#mine(o, SEES) !== b && !LOGS.test(o.toLowerCase()) && !(parse(o)?.n) && go(bare(o), true) !== undefined) return go(bare(o))!
     const s = this.#s, from = this.#front(b), h = Math.hypot(from[0] - s.x, from[1] - s.z) < 1 ? s.heading : b.turn, side = Math.abs(Math.atan2(Math.sin(h - b.turn), Math.cos(h - b.turn))) < 1.2 ? h : b.turn
-    const land = wideGrid(walkable(s.built.filter(o => o !== b)), 1)
+    const land = wideGrid(walkable(s.built.filter(o => o !== b)), b.haul ? HAULS[b.haul].cells : 1)
     for (const d of [5, 3.5, 2.2]) for (const off of [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.4, -2.4]) { const to: Pt = [from[0] + Math.sin(side + off) * d, from[1] + Math.cos(side + off) * d]; if (!land.blocked(...to) && reached(from, to, land)) return go(to)!.replace(/^You walked (to another spot|towards another spot)\.( You found no way to go nearer\.)?/, 'You walk some steps with it.').replace(/^You are already at another spot\. ?/, '') }
     return `There is no room before ${theOwn(b.name)}, and it stays where it is.`
   }
