@@ -2,6 +2,7 @@ import { fill, form, list, missing, plainOf, stuff, takes, type FormName, type H
 import { distanceTo, homesOf, partOf, type Built, type Home } from '../shared/made.ts'
 import { DAY, dayOf } from '../shared/clock.ts'
 import { grows } from '../shared/grow.ts'
+import { isOwn, partsIn, theOwn } from '../shared/own.ts'
 import type { State } from '../shared/state.ts'
 
 /** What he sees standing there, in plain words. */
@@ -21,6 +22,13 @@ const OPEN: Partial<Record<Built['what'], { until?: number; first?: string; is: 
 export function halfDone(b: Built, have: Have): string {
   const o = b.left > 0 ? OPEN[b.what] : undefined, bare = grows('sense') && b.what === 'drying rack' && (b.mix.legs?.has ?? 0) < form('drying rack').roles.legs!.need - 1e-6 ? 'Some of its sticks are not there yet' : '', far = farOf(b), kinds = Object.keys(have), [go, ...way] = o?.go.split(' ') ?? []
   return o ? `The ${called(b)} is ${/^(half|less)/.test(far) ? 'only ' : ''}${far}. ${bare || (1 - b.left / b.work <= (o.until ?? 0) ? o.first : o.is)}, and ${goodsOf(have)} ${go}${kinds.length > 1 || have[kinds[0]!] !== 1 ? '' : 's'} ${way.join(' ')}. ` : ''
+}
+/** With "sense": "The roots fall through between the vines and the stick of the flat. " Why nothing stays on a thing of his own that is open between its sticks. Empty for one that is not. */
+export function between(b: Built, have: Have): string {
+  const h = isOwn(b) ? partsIn(b) : {}, kinds = Object.keys(h), goods = Object.keys(have), open = kinds.some(k => (stuff(k).long ?? 0) >= 0.5 && (stuff(k).stiff ?? 0) > 0.5) && !kinds.some(k => (stuff(k).flat ?? 0) >= 0.7)
+  if (!grows('sense') || !open || !['tie', 'weave', 'hang', 'spread'].includes(b.how ?? '') || Object.values(h).reduce((n, m) => n + m, 0) < 2) return ''
+  const falls = goodsOf(have), one = goods.length === 1 && have[goods[0]!] === 1
+  return `T${falls.slice(1)} ${one ? 'falls' : 'fall'} through between ${goodsOf(h)} of ${theOwn(b.name)}. `
 }
 
 const MOST_STOOD = 12, LATELY = 10 * DAY, SAME_SPOT = 1.5 // so many old spots he remembers, for so long, and so near it is the same spot
