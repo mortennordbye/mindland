@@ -65,11 +65,11 @@ export function onPosts(act: Action, have: Have, idea: string, on: string, near:
 
 const FEW = 4, FOR_COVER = new RegExp(String.raw`\b(${SHELTER}|rain|wind|cold|snow|storm|sleep\w*|lie|lying|hid(e|ing)|under|roof|wall|home|house|hut|cabin|night|dry place)\b`)
 /** Words that say how a frame of sticks is made, and name nothing else. */
-const OF_STICKS = /\b(an?|the|my|one|two|three|four|few|some|small|little|big|large|long|short|strong|firm|simple|first|wooden|sticks?|poles?|logs?|wood|vines?|rope|make|build|begin|beginning|start|to|with|of|and|by|from|that|it|is|bound|tied|tie|lashed|together|lean|leans|leaning|row|side|each|other|against|on|up|frame)\b/g
+const OF_STICKS = /^(an?|the|my|one|two|three|four|few|some|small|little|big|large|long|short|strong|firm|simple|first|wooden|sticks?|poles?|logs?|wood|vines?|rope|make|build|begin|beginning|start|to|with|of|and|by|from|that|it|is|bound|tied|tie|lashed|together|lean|leans|leaning|row|side|each|other|against|on|up|frame)$/
 /** With so few sticks he names a thing that is no shelter: "a small tray frame of two sticks", "a stand for my roots". "A frame of sticks" and all that has to do with a roof is the beginning of one. */
 export function noShelter(have: Have, idea: string, on: string): boolean {
   const words = spoken(idea)
-  return /^(an?|my|one) |\bframe\b/.test(words) && (fill(form('frame'), have).mix.lean?.has ?? 0) < FEW && !FOR_COVER.test(`${words} ${spoken(on)}`) && !!words.replace(OF_STICKS, '').trim()
+  return /^(an?|my|one) |\bframe\b/.test(words) && (fill(form('frame'), have).mix.lean?.has ?? 0) < FEW && !FOR_COVER.test(`${words} ${spoken(on)}`) && words.split(/\W+/).some(w => w && !OF_STICKS.test(w))
 }
 /** "A small tray frame" is a small tray. */
 export const unframed = (idea: string): string => idea.replace(/\b(?!(?:an?|the|my|of|and|small|big|little|strong|simple|wooden|stick)\b)(\p{L}+) frame\b/iu, '$1')
