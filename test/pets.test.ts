@@ -1,6 +1,6 @@
 /** The animals of "pets": they come one by one, one that trusts him chooses him, it follows, sleeps near and has needs, and an older program can go on with the same life. */
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, test, type TestContext } from 'node:test'
@@ -208,6 +208,91 @@ test('with the switch off the tools are as before, and with it a few words more'
 test('the page gets the same object as long as nothing is new, with all it needs and no trust', t => {
   const a = life(t); a.put('dog', { name: 'Rask' }); const x = a.p.shows()!, y = a.p.shows()!; assert.equal(x, y); assert.equal(a.w.grown.next.next!.pets, x)
   assert(!JSON.stringify(x).includes('trust')); assert(KINDS.includes(x.all[0]!.kind))
+})
+
+// ---- what a natural wording does
+
+test('he gives food in many ways, and it gets the food that it eats', t => {
+  const fed = (go: (a: ReturnType<typeof life>) => string | undefined) => { const a = life(t), b = a.put('dog', { food: 30, look: 3 }); a.s.carry = { herbs: { n: 2, old: 0, wet: 0 }, fish: { n: 2, old: 0, wet: 0 } }; keep(go(a)); a.pass(HOUR / 3); assert(b.food > 45, `${go}`); assert(b.trust >= 80, `${go}`); assert.equal(a.s.carry.herbs?.n, 2, 'it does not get the herbs') }
+  const tried = (action: string, things: string[], on?: string) => (a: ReturnType<typeof life>) => a.w.making.tries.attempt({ action, things, ...(on && { on }) })
+  fed(a => a.w.wild.offer('dog', 1.6)); fed(a => a.w.wild.offer('the thin dog', 1.6)); fed(tried('throw', ['fish'], 'the dog')); fed(tried('push', ['1 fish'], 'dog')); fed(tried('use', ['fish'], 'the hungry yellow dog')); fed(tried('spread', ['fish'], 'the ground in front of the dog'))
+  fed(a => a.p.putDown('fish', false, 'the dog'))
+})
+
+test('food that it does not eat stays, and he sees that', t => {
+  const a = life(t); a.put('dog', { food: 30 }); a.s.carry = { herbs: { n: 2, old: 0, wet: 0 } }
+  assert.match(keep(a.w.wild.offer('dog', 1.6)), /The dog (looks|smells) at the piece of herbs and (does not come for it|turns its head away)/)
+})
+
+test('a stick that he throws is a game, a stone is a blow, and a push is only a push', t => {
+  const a = life(t), b = a.put('dog', { trust: 60 }), tried = (action: string, things: string[], on?: string) => keep(a.w.making.tries.attempt({ action, things, ...(on && { on }) }))
+  a.s.carry = { stick: { n: 2, old: 0, wet: 0 }, stone: { n: 1, old: 0, wet: 0 } }
+  tried('throw', ['stick'], 'the dog'); assert(b.trust >= 60)
+  const c = a.put('cow', { trust: 60 }, [a.s.x, a.s.z + 1.5]); assert.match(tried('push', ['cow']), /some steps away/); assert(c.trust >= 57)
+  const d = a.put('cat', { trust: 60 }, [a.s.x - 1, a.s.z]); tried('throw', ['stone'], 'the cat'); assert(d.trust <= 40)
+})
+
+test('he strokes a part of it, or the one that is beside him, and presses milk from a cow', t => {
+  const a = life(t), tried = (action: string, things: string[], on?: string, idea?: string) => keep(a.w.making.tries.attempt({ action, things, ...(on && { on }), ...(idea && { idea }) }))
+  a.put('cat', { name: 'Pus' }); assert.match(tried('stroke', ["Pus's ear"]), /purrs/); assert.match(tried('stroke', []), /purrs/); assert.match(tried('stroke', [], 'behind the ear of the cat'), /purrs/)
+  a.put('cow', {}, [a.s.x, a.s.z + 1.5]); a.s.carry = { pot: { n: 1, old: 0, wet: 0 } }
+  assert.match(tried('press', ['pot'], 'the udder of the cow', 'milk'), /runs into the pot/)
+})
+
+test('one that is asleep opens its eyes, and one that was here all the time is not back', t => {
+  const a = life(t); a.put('dog', { ...wild, met: false, then: 'sleep' }); a.p.sees()
+  const seen = a.s.wild.news.map(n => keep(n.text)); assert(seen.length); assert(seen.every(n => !/stands|is back/.test(n)), seen.join(' '))
+})
+
+test('he hears nothing of hunger right after it ate', t => {
+  const a = life(t), _ = a.put('dog', { food: 28, ate: a.clock.now }), hungry = () => a.p.tell(a.s, a.clock.now).some(f => /where food was/.test(f.text)); assert(!hungry())
+  a.clock.now += 7 * HOUR; assert(hungry())
+})
+
+// ---- his save
+
+test('a long time off is no time for them: none gets hungry or leaves, and the others do not all come at once', t => {
+  const a = life(t), b = a.put('dog', { food: 70, name: 'Rask' }); a.p.pulse(a.s, a.clock.now); a.p.tick(a.clock.now)
+  const next = { ...a.p.file.next }, before = a.clock.now
+  a.clock.now += 30 * DAY; a.p.tick(a.clock.now) // the world lived on, and this part did not see it
+  const c = a.p.file.all.find(o => o.id === b.id)!; assert(c.his && c.name === 'Rask' && c.food > 60 && c.poor === 0)
+  for (const k of ['hen', 'pig', 'cow', 'horse'] as const) assert(Math.abs(a.p.file.next[k]! - a.clock.now - (next[k]! - before)) < HOUR, k)
+})
+
+test('a clock that is held two times never puts their times after now', t => {
+  const a = life(t), b = a.put('dog'); a.p.pulse(a.s, a.clock.now); a.p.tick(a.clock.now); a.clock.now += HOUR
+  a.p.held(HOUR); a.p.held(HOUR); assert(b.at <= a.clock.now && b.seen <= a.clock.now)
+})
+
+test('what an old animal of his learned in an older program stays: the new name, the trust, and only one of it', t => {
+  const a = life(t); a.put('hedgehog', { name: 'Rusk' }); a.p.pulse(a.s, a.clock.now); a.p.tick(a.clock.now)
+  a.again(['sense']); Object.assign(a.s.wild.hog, { name: 'Pigg', trust: 85 }); a.clock.now += HOUR
+  a.again(['sense', 'pets']); assert(a.s.waits, 'his time stands still yet'); assert(a.w.wild.find('Pigg'))
+  const all = a.p.file.all.filter(b => b.kind === 'hedgehog'); assert.equal(all.length, 1); assert.equal(all[0]!.name, 'Pigg'); assert.equal(Math.round(all[0]!.trust), 85); assert.equal(a.s.wild.hog.then, 'den')
+})
+
+test('a hedgehog of his that got old is gone, and the one that comes later is another one', t => {
+  const a = life(t), b = a.put('hedgehog', { name: 'Rusk', born: T0 - 260 * DAY }); Object.assign(a.s.wild.hog, { name: 'Rusk', trust: 90, met: true }); a.w.wild.beasts.d.hog.born = b.born
+  a.s.activity = { kind: 'sleep', start: a.clock.now, until: a.clock.now + DAY, bed: false }; a.pass(5 * HOUR)
+  assert(b.over); assert.equal(a.s.wild.hog.name, null); assert(a.s.wild.hog.trust < 30)
+})
+
+test('a broken or half file of them never stops his world', t => {
+  const a = life(t); a.put('dog'); a.w.save(); a.w.stop()
+  for (const bad of ['{"v":1,"all":[{', 'null', '[]', '{"v":1,"since":5,"all":null,"next":null}', '{"v":1,"all":[null,{"kind":"dragon"}]}']) {
+    writeFileSync(join(a.dir, 'pets.json'), bad); const w = new World(a.dir, () => a.clock.now, { now: () => a.clock.now, after: () => () => {}, wait: () => Promise.resolve() })
+    const p = w.grown.part<Pets>('pets')!; assert.deepEqual(p.here, [], bad); p.pulse(w.state, a.clock.now); p.tick(a.clock.now); assert(w.describe()); w.stop()
+  }
+})
+
+test('he dies with the cat in his arms: it stands on the ground', t => {
+  const a = life(t), cat = a.put('cat'); a.p.lift('cat'); assert.equal(cat.job, 'carried')
+  a.s.died = { at: a.clock.now, why: 'cold' } as NonNullable<typeof a.s.died>; a.clock.now += MINUTE; a.p.tick(a.clock.now); assert.notEqual(cat.job, 'carried')
+})
+
+test('one that went away does not come and go for ever: it comes near again only when he does something for it', t => {
+  const a = life(t), b = a.put('dog', { trust: 100, poor: 90 }); a.s.activity = { kind: 'sleep', start: a.clock.now, until: a.clock.now + 9 * DAY, bed: false }
+  a.pass(6 * HOUR, () => { b.poor = 90 }); assert(b.left !== undefined && b.trust <= 50)
 })
 
 test('all that he read in these tests is a fact: no advice, no number and no word of software', () => {

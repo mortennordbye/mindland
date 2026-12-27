@@ -66,6 +66,8 @@ export class Wild {
     this.#eyes = {
       notice: (...a) => this.#notice(...a), result: (text, event) => this.#result(text, event), near: (x, z) => near(this.#s, x, z), indoors: p => indoors(this.#s, p), arm: () => this.#arm(),
       parks: kind => { if (kind === FRIEND) this.#parks(); else this.beasts.parks(kind) },
+      another: () => { this.beasts.anotherHog(); Object.assign(this.#d.hog, { name: null, trust: 10, met: false }) },
+      gives: (whom, what) => this.offer(whom, 1.6, what), other: t => this.#find(t) ?? this.#missing(t) ?? undefined,
     }
     this.#arm()
   }
@@ -337,8 +339,9 @@ export class Wild {
 
   /** An animal by its name: where it is, and where to stand to be near it. */
   find(target: string): { name: string; at: Pt; stand: Pt; on?: string } | null {
-    const pet = this.#pets(p => p.find(target))
-    if (pet) return pet
+    return this.#pets(p => p.find(target)) ?? this.#find(target)
+  }
+  #find(target: string): { name: string; at: Pt; stand: Pt; on?: string } | null {
     const s = this.#s, d = this.#d, now = this.#w.now(), hog = hogAt(d.hog, now), t = target.toLowerCase(), own = d.hog.name?.toLowerCase()
     const by = (x: number, z: number, gap: number): Pt => { const l = Math.hypot(s.x - x, s.z - z) || 1, k = Math.min(gap, l) / l; return [x + (s.x - x) * k, z + (s.z - z) * k] }
     if (t === FRIEND || (own && [own, `${own} the ${FRIEND}`].includes(t))) return hog.does === 'den' || far(hog, s) > 14 ? null : { name: hogName(d), at: [hog.x, hog.z], stand: by(hog.x, hog.z, 0.7) }
@@ -348,8 +351,9 @@ export class Wild {
   }
   /** What to answer for an animal that is not in sight, or null when it is no animal at all. */
   missing(target: string): string | null {
-    const pet = this.#pets(p => p.missing(target))
-    if (pet) return pet
+    return this.#pets(p => p.missing(target)) ?? this.#missing(target)
+  }
+  #missing(target: string): string | null {
     const own = this.#d.hog.name
     if (own && own.toLowerCase() === target.toLowerCase()) return `You do not see ${own} now.`
     const kind = this.beasts.kind(target)
@@ -410,7 +414,7 @@ export class Wild {
 
   /** what: the food that he names. Without it he gives the first that he has. */
   offer(animal: string, reach: number, what?: string): string {
-    const other = this.#pets(p => p.offer(animal, () => this.#piece(what))) ?? this.beasts.offer(animal, () => this.#piece(what))
+    const other = this.#pets(p => p.offer(animal, k => this.#piece(what ?? k), what !== undefined)) ?? this.beasts.offer(animal, () => this.#piece(what))
     if (other) return other
     const s = this.#s, d = this.#d, now = this.#w.now(), found = this.find(animal)
     if (!found) return this.missing(animal) ?? `There is no "${animal}" here.`

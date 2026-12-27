@@ -131,7 +131,7 @@ export class Beasts {
         if (!b) { if (day >= from) this.#born(kind, 1, now) } else if (!this.#parked(kind) && lived(s, now) - b.born > b.span && !b.mouth && (b.job === 'home' || b.then === 'away')) this.#young(kind, b, now)
       })
     }
-    if (winterSleep(s, now)) { if (d.hog.bed === undefined) this.#hogBed() } else delete d.hog.bed
+    if (this.#parked('hedgehog')) delete d.hog.bed; else if (winterSleep(s, now)) { if (d.hog.bed === undefined) this.#hogBed() } else delete d.hog.bed
   }
   #den(kind: Walker): Pt | undefined {
     const d = this.d
@@ -588,13 +588,16 @@ export class Beasts {
     delete this.d.hog.bed
     return 'no'
   }
+  /** Another hedgehog lives here from now on. */
+  anotherHog() { const { n } = this.d.hog; this.d.hog = { born: lived(this.#s, this.#now) - 20 * DAY, span: spanOf('hedgehog', n + 1), n: n + 1 } }
   /** Once each spring: a very old one does not come out of the leaves again. */
   #hogAges() {
     if (this.#parked('hedgehog')) return
     const s = this.#s, h = this.d.hog, now = this.#now, day = yearDay(now, s)
     if (day < 0 || day > 3 || lived(s, now) - h.born < h.span) return
     const w = s.wild
-    this.d.hog = { born: lived(s, now) - 20 * DAY, span: spanOf('hedgehog', h.n + 1), n: h.n + 1, ...(w.hog.met && { after: hogName(w) }) }
+    this.anotherHog()
+    if (w.hog.met) this.d.hog.after = hogName(w)
     Object.assign(w.hog, { name: null, trust: Math.round(w.hog.trust * 0.4) })
   }
 

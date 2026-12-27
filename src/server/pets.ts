@@ -33,10 +33,10 @@ export type Being = Pick<BeingShown, 'id' | 'kind' | 'look' | 'path' | 'start' |
   name: string | null; met: boolean
   his?: number; left?: number; back?: number; over?: true // since when it is with him, when it went, when it comes again. over: it was old, and it does not come again
   at: number; food: number; warm: number; fear: number; poor: number // poor: hours in which it had too little of what it depends on. seen: when they were together the last time. on: the last day that counts in days
-  seen: number; on?: number; egg?: number; milk?: number
+  seen: number; on?: number; egg?: number; milk?: number; ate?: number // ate: when it had food from him the last time
 }
 type New = (typeof NEWCOMERS)[number]
-export type PetsFile = { v: 1; since: number; next: Partial<Record<New, number>>; all: Being[]; made: number; dice: number; young?: number }
+export type PetsFile = { v: 1; since: number; next: Partial<Record<New, number>>; all: Being[]; made: number; dice: number; young?: number; at?: number } // at: until when they have lived. A longer time without them (the switch was off, he was dead) is no time for them
 
 export const isOld = (k: Kind): k is (typeof OLD_ONES)[number] => (OLD_ONES as readonly string[]).includes(k)
 const BIG = new Set<Kind>(['pig', 'cow', 'horse']), GRAZES = new Set<Kind>(['hen', 'pig', 'cow', 'horse']), LIFTS = new Set<Kind>(['cat', 'hen', 'hedgehog', 'squirrel', 'mouse'])
@@ -79,7 +79,17 @@ const eats = (kind: Kind, what: string, is = ''): boolean => {
 /** The one word for its coat, when there are more of its kind. */
 const tint = (b: Being) => COATS[b.kind][b.look]!.split(/ with | and shaggy/)[0]!
 const WORDS: [RegExp, Kind][] = [[/^(dogs?|hounds?|pup|puppy|puppies)$/, 'dog'], [/^(cats?|kittens?|kitty)$/, 'cat'], [/^(hens?|chickens?|chicks?)$/, 'hen'], [/^(pigs?|piglets?|sow)$/, 'pig'], [/^(cows?|calf|calves|cattle)$/, 'cow'], [/^(horses?|foals?|mare|pony)$/, 'horse']]
-const bare = (t: string) => t.toLowerCase().trim().replace(/^(the|a|an|my|that|this) /, '').replace(/^(little|small|young|old|stray) /, '').replace(/[.!?]+$/, '')
+const PART_OF = '(?:head|back|belly|ears?|chin|nose|neck|fur|side|tail|paws?|coat|face|cheeks?|flank|mane|body|feathers|ribs|eyes|udder|legs?|wounds?|spines)'
+/** "The ground in front of the dog", "behind the dog's ear" and "the dog by the fire" are the dog. "A picture of a dog" and "the dog's bed" are not. */
+const bare = (t: string) => {
+  const o = t.toLowerCase().trim().replace(/[.!?]+$/, '').replace(/’/g, "'").replace(new RegExp(`^(?:the |its |behind |under |on )*${PART_OF} of `), '').replace(/^((down |right )?(on|onto|to) )?((the )?(ground|grass|earth|floor|spot|place|snow) )?((right |close |just )?(in front of|near|next to|close to|beside|towards?|to|for|with|at|on|onto|behind|under|around|round|over|by) )?/, '')
+    .replace(new RegExp(`'s? (?:\\w+ )?${PART_OF}$`), '').replace(/(?<=\w) (who|that|which|near|by|beside|behind|under|in|on|at|next to|over there|outside|here|there)( .*)?$/, '')
+  return o.replace(/^((the|a|an|my|that|this|your|our) )+/, '')
+}
+/** Words that can stand before the kind: "the thin brown dog". "A wooden horse" is none. */
+const ADJECTIVES = new Set(('and little small big large young old stray wild tame thin hungry skinny lean starving fat shy scared frightened afraid lost lonely poor sad friendly good dear sweet sleeping tired cold wet shivering quiet calm gentle strange unknown other first second same new injured sick ill dirty soft warm fluffy ' + Object.values(COATS).flat().join(' ').replace(/[-]/g, ' ') + ' gray orange golden dark light striped spotted red-brown').split(' '))
+const NO_PAW = /\b(paws?|hands?|fingers?|arms?|palm)\b/i, PLAYS = /\b(play\w*|fetch\w*|catch\w*|brings?|game|fun|chase it|run after|runs after|follow\w*)\b/i, HARMS = /\b(away|hurt\w*|hit|drive\w*|scare\w*|frighten\w*|kill\w*|off|leave|stop)\b/i
+const GIVES = /^(throw|toss|push|use|press|hold|spread|put|lay|place|leave|drop|roll|show|slide|set)$/
 const says = (text: string, word: string) => new RegExp(`(?<![\\p{L}])${word.replace(/[^\p{L}\p{N} -]/gu, '.')}(?![\\p{L}])`, 'iu').test(text)
 
 /** What it gets from the world of the animals: his eyes, his ears and the clock. */
@@ -92,6 +102,12 @@ export type Eyes = {
   arm(): void
   /** This old animal is with him now, and the old part of the world leaves it alone. */
   parks(kind: (typeof OLD_ONES)[number]): void
+  /** The hedgehog that was with him was old and is gone. Another one lives here from now on. */
+  another(): void
+  /** He gives this food to an animal. what: in his words, or nothing when any will do. */
+  gives(whom: string, what: string): string
+  /** An animal that is not one of these: where it is, or what to say when he does not see it. undefined: it is no animal. */
+  other(target: string): { name: string; at: Pt } | string | undefined
 }
 
 export class Pets implements Part {
@@ -102,8 +118,10 @@ export class Pets implements Part {
   #eyes?: Eyes
   #shown?: { text: string; is: PetsShown }
   #due = 0
-  constructor(l: Lends) { this.#l = l; this.#file = join(l.dir, 'pets.json'); this.#f = { v: 1, since: 0, next: {}, all: [], made: 0, dice: 0, ...loadPart<PetsFile>(this.#file) } }
-  attach(eyes: Eyes): void { this.#eyes = eyes }
+  constructor(l: Lends) { this.#l = l; this.#file = join(l.dir, 'pets.json'); this.#f = { v: 1, since: 0, next: {}, all: [], made: 0, dice: 0, ...loadPart<PetsFile>(this.#file) }; const f = this.#f; f.all = Array.isArray(f.all) ? f.all.filter(b => b && b.kind in LOOKS && Array.isArray(b.path) && b.path.length > 0) : []; f.next = f.next && typeof f.next === 'object' ? f.next : {} }
+  /** From here on it can speak to the rest of his world. The old animals are joined at once, also while his time stands still, so nothing old is written over what is newer. */
+  attach(eyes: Eyes): void { this.#eyes = eyes; this.#joinsOnce() }
+  #joinsOnce(): void { if (!this.#joined) { this.#joined = true; this.#joins(this.#now) } }
   get file(): PetsFile { return this.#f }
   get #s(): State { return this.#l.body.state }
   get #now() { return this.#l.body.now() }
@@ -128,14 +146,14 @@ export class Pets implements Part {
   /** Is this a word for a kind or for one of them? */
   kind(target: string): Kind | undefined {
     const t = bare(target), own = this.#f.all.find(b => b.name && (t === b.name.toLowerCase() || t === `${b.name.toLowerCase()} the ${b.kind}`))
-    const last = t.split(' ').at(-1)!, word = WORDS.find(([r]) => r.test(last))?.[1] ?? this.his.find(b => b.kind === last)?.kind
-    return own?.kind ?? (word && (t === last || COATS[word].some(c => t.startsWith(c.split(/ with | and shaggy/)[0]!))) ? word : undefined)
+    const all = t.split(' '), last = all.at(-1)!, word = WORDS.find(([r]) => r.test(last))?.[1] ?? this.his.find(b => b.kind === last)?.kind
+    return own?.kind ?? (word && all.slice(0, -1).every(w => ADJECTIVES.has(w.replace(/,$/, ''))) ? word : undefined)
   }
   /** Those that he can mean with these words, the nearest first. */
   #meant(target: string): Being[] {
     const t = bare(target), kind = this.kind(target), s = this.#s, now = this.#now
     if (!kind) return []
-    const named = this.here.filter(b => b.name && (t === b.name.toLowerCase() || t.startsWith(`${b.name.toLowerCase()} the `))), all = named.length ? named : this.here.filter(b => b.kind === kind), coat = all.filter(b => t.startsWith(`${tint(b)} `))
+    const named = this.here.filter(b => b.name && (t === b.name.toLowerCase() || t.startsWith(`${b.name.toLowerCase()} the `))), all = named.length ? named : this.here.filter(b => b.kind === kind), coat = all.filter(b => ` ${t}`.includes(` ${tint(b)} `))
     return (coat.length ? coat : all).sort((a, b) => far(beingAt(a, now, s), s) - far(beingAt(b, now, s), s))
   }
   #size(b: Being, now: number) { return b.span ? Math.min(1, 0.45 + (0.55 * Math.max(0, lived(this.#s, now) - b.born)) / GROWN) : 1 }
@@ -158,7 +176,11 @@ export class Pets implements Part {
   get #rests() { const s = this.#s; return !!s.died || !s.woke || !!s.waits }
   pulse(_: State, now: number): void { if (!this.#f.since && !this.#rests) this.#begins(now) }
   tick(now: number): void {
-    if (this.#rests || !this.#f.since) { this.#due = now + HOUR / 4; return }
+    const f = this.#f
+    if (this.#rests || !f.since) { const c = this.#s.died && this.carried; if (c) { this.#down(c); this.#changed() } this.#due = now + HOUR / 4; return }
+    if (f.at !== undefined && now - f.at > DAY / 2) this.held(now - f.at)
+    f.at = now
+    this.#joinsOnce()
     this.#arrivals(now)
     for (const b of this.here) {
       this.#wants(b, now)
@@ -170,6 +192,20 @@ export class Pets implements Part {
     }
     this.#due = now + (this.carried ? 15_000 : HOUR / 4)
     this.#keep()
+  }
+
+  #joined = false
+  /** After a start. While the switch was off the old animals lived on by themselves: what the world knows of one is newer than what is here, and one that got old there does not come back. */
+  #joins(now: number) {
+    const w = this.#s.wild
+    for (const b of this.here) {
+      if (!isOld(b.kind)) continue
+      const o = b.kind === 'hedgehog' ? w.hog : w.beasts?.all[b.kind], born = b.kind === 'hedgehog' ? w.beasts?.hog.born : w.beasts?.all[b.kind]?.born
+      if (!o) continue
+      if (born !== undefined && born > b.born + DAY) { this.#f.all = this.#f.all.filter(a => a !== b); continue }
+      b.trust = o.trust; b.name = o.name ?? b.name
+      this.#tellsOld(b); this.#eyes?.parks(b.kind)
+    }
   }
 
   // ---- how they come
@@ -322,7 +358,7 @@ export class Pets implements Part {
       const round = pt(first.path.at(-1)!), to = this.#spot(b.kind, round, 0.7, 2.8)
       if (to && this.#go(b, to, 'eat', this.#from(0.1, 0.3) * HOUR, first.job === 'visit' ? 'visit' : 'roam')) return
     }
-    const comes = b.kind === 'dog' || b.kind === 'cat' ? 0.55 : 0.3
+    const comes = b.trust >= CHOOSES[b.kind] ? 0.85 : b.kind === 'dog' || b.kind === 'cat' ? 0.55 : 0.3
     if (this.#awake() && far(me, pt(b.home)) < 60 && !this.#inside(me) && s.activity.kind !== 'walk' && this.#dice() < comes) {
       const gap = Math.max(GAP[b.kind] + 0.6, (11 - 0.15 * b.trust) * low), to = this.#spot(b.kind, me, gap, gap + 2, false, Math.atan2(at.x - me.x, at.z - me.z))
       if (to && this.#go(b, to, b.kind === 'dog' || b.kind === 'cat' ? 'sit' : GRAZES.has(b.kind) ? 'eat' : 'look', this.#from(0.25, 0.7) * HOUR, 'visit', false, me)) return
@@ -411,6 +447,7 @@ export class Pets implements Part {
       if (!to || !this.#go(b, to, 'look', HOUR / 4, 'flees', !a.soft, him)) return
       const by = Math.max(0, t - now - 300); b.start += by; b.until += by
       if (!a.soft && b.trust > 10) this.#trusts(b, -0.5)
+      if (a.to === this.called(b) && b.met && this.#sees(p, SIGHT[b.kind])) this.#eyes?.result(`${big(this.called(b))} does not let you come near. It goes some steps away and looks at you.`, `Saw ${this.#plain(b)} go away`)
       return
     }
   }
@@ -423,6 +460,7 @@ export class Pets implements Part {
     const add = much > 0 ? Math.min(much * (b.nature === 'shy' ? 0.8 : 1), A_DAY - b.gained) : much
     if (add > 0) b.gained += add
     b.trust = clamp(b.trust + add)
+    if (isOld(b.kind)) this.#tellsOld(b)
   }
   /** To be near each other. It is what he is lonely without, day and night. Together they give no more than somebody he likes, so a voice and his work still count. */
   closeness(hours: number): void {
@@ -432,11 +470,10 @@ export class Pets implements Part {
     for (const b of this.here) {
       const p = this.#at(b), d = far(p, me)
       if (d > (b.his === undefined ? 10 : 8) || (inside && !this.#inside(p))) continue
-      if (b.his !== undefined) { close++; this.#meets(b, now); this.#trusts(b, 2 * hours) } else if (b.met && this.#awake() && s.activity.kind !== 'walk') { small = Math.max(small, b.trust); if (b.trust < NEAR) this.#trusts(b, 5 * hours); b.seen = now }
+      if (b.his !== undefined) { close++; this.#meets(b, now); this.#trusts(b, (b.food < STARVES || b.warm < 20 ? -0.5 : 2) * hours) } else if (b.met && this.#awake() && s.activity.kind !== 'walk') { small = Math.max(small, b.trust); if (b.trust < NEAR) this.#trusts(b, 5 * hours); b.seen = now }
       const today = dayOf(now)
       if (b.met && this.#awake() && b.trust > 30 && b.on !== today) { b.on = today; b.days++ }
-      if (isOld(b.kind)) this.#tellsOld(b)
-      if (b.his === undefined && b.met && this.#mayChoose(b, d) && this.#dice() < 0.6 * hours) this.#chooses(b, now)
+      if (b.his === undefined && b.met && this.#mayChoose(b, d) && this.#dice() < 1.2 * hours) this.#chooses(b, now)
     }
     this.#olds(hours, now)
     const most = close > 1 ? WITH_TWO : COMPANY
@@ -449,16 +486,16 @@ export class Pets implements Part {
     const apart = now - b.seen
     b.seen = now
     if (apart < 3 * HOUR || !this.#awake()) return
-    const name = big(this.called(b)), me = this.#me
-    const text = { dog: `${name} runs to you, and its tail goes from side to side.`, cat: `${name} comes to meet you and rubs its head on your leg.`, fox: `${name} comes out of the grass, sits down near you and looks at you.` }[b.kind as string] ?? `${name} lifts its head and comes to you.`
+    const name = big(this.called(b)), me = this.#me, at = this.#at(b), beside = far(at, me) < GAP[b.kind] + 1
+    const text = at.does === 'sleep' ? `${name} opens its eyes, looks at you and closes them again.` : b.kind === 'cat' && beside ? `${name} rubs its head on your leg.` : beside ? `${name} looks up at you${b.kind === 'dog' ? ', and its tail goes from side to side' : ''}.` : `${name} ${b.kind === 'dog' ? 'comes to you, and its tail goes from side to side' : 'lifts its head and comes to you'}.`
     if (this.#eyes?.notice(`pet meets ${b.id}`, text, DAY, 14, true, `Saw that ${this.#plain(b)} came to meet him`) && b.job !== 'sleep') this.#settles(b, me, GAP[b.kind], GAP[b.kind] + 0.8, HOUR / 4, 'look')
   }
   /** It has chosen him. He did nothing for it in this moment. */
   #chooses(b: Being, now: number) {
     const name = big(this.called(b)), me = this.#me, who = this.#plain(b)
     Object.assign(b, { his: now, poor: 0, seen: now, food: Math.max(b.food, 45) })
-    this.#settles(b, me, GAP[b.kind] * 0.75, GAP[b.kind] + 0.3, 0.6 * HOUR, BIG.has(b.kind) ? 'stand' : 'lie')
-    this.#eyes?.result(BIG.has(b.kind) ? `${name} comes to you, puts its nose on your shoulder and stays there. When you take a step, it takes a step too.` : `${name} comes to you and lies down at your feet. When you move, it looks up, and it does not go away.`, `Saw that ${who} stays beside him`)
+    this.#settles(b, me, GAP[b.kind] * 0.75, GAP[b.kind] + 0.3, 0.6 * HOUR, BIG.has(b.kind) ? 'stand' : b.kind === 'hen' || b.kind === 'magpie' ? 'sit' : 'lie')
+    this.#eyes?.result(BIG.has(b.kind) ? `${name} comes to you, puts its nose ${b.kind === 'pig' ? 'against your leg' : 'on your shoulder'} and stays there. When you take a step, it takes a step too.` : `${name} comes to you and ${b.kind === 'hen' || b.kind === 'magpie' ? 'sits' : 'lies'} down at your feet. When you move, it looks up, and it does not go away.`, `Saw that ${who} stays beside him`)
     this.#l.body.enjoy(`pet ${b.id}`, 35)
   }
   /** The old animals of his land: one that trusts him deeply can choose him too. It keeps its name, its age and what it knows of him. */
@@ -483,7 +520,7 @@ export class Pets implements Part {
     const w = this.#s.wild, o = b.kind === 'hedgehog' ? w.hog : w.beasts?.all[b.kind as (typeof WALKERS)[number]]
     if (!isOld(b.kind) || !o) return
     o.trust = b.trust; o.name = b.name; o.met = true
-    if (b.over) { if (b.kind === 'hedgehog') { if (w.beasts) w.beasts.hog.born = b.born } else (o as { born: number }).born = b.born } // the old rules send a young one in its place
+    if (b.over) { if (b.kind !== 'hedgehog') (o as { born: number }).born = b.born } // the old rules send a young one in its place
   }
 
   // ---- how it ends
@@ -495,7 +532,7 @@ export class Pets implements Part {
   }
   #gone(b: Being, now: number) {
     b.left = now; delete b.his; delete b.goal
-    b.trust = r2(b.trust * 0.8)
+    b.trust = r2(Math.min(NEAR - 5, b.trust * 0.8)) // it knows him, but he must do something for it before it chooses him once more. So it does not come and go for ever
     if (b.trust > KEEPS && !isOld(b.kind)) b.back = now + this.#from(2, 5) * DAY
     this.#tellsOld(b)
     if (isOld(b.kind)) this.#f.all = this.#f.all.filter(o => o !== b) // it lives on where it lived before
@@ -506,6 +543,7 @@ export class Pets implements Part {
     if (this.#sees(this.#at(b), SIGHT[b.kind])) { this.#stand(b, 'lie', HOUR, 'lair'); return }
     b.over = true; b.left = now; delete b.back
     this.#tellsOld(b)
+    if (b.kind === 'hedgehog') this.#eyes?.another()
     this.#changed()
   }
 
@@ -514,7 +552,7 @@ export class Pets implements Part {
   #is(what: string) { return (stuff(what) as Kind_ | undefined)?.is ?? '' }
   #eats(b: Being, what: string) { return eats(b.kind, what, this.#is(what)) }
   #feeds(b: Being, what: string) {
-    b.food = clamp(b.food + Math.max(12, (stuff(what)?.food ?? 0) * FEEDS[b.kind])); b.poor = Math.max(0, b.poor - 12); b.good++
+    b.food = clamp(b.food + Math.max(12, (stuff(what)?.food ?? 0) * FEEDS[b.kind])); b.poor = Math.max(0, b.poor - 12); b.good++; b.ate = this.#now
     this.#trusts(b, 10)
   }
   #full(b: Being) { return `${big(this.called(b))} smells at your paws and turns its head away. Its belly is round.` }
@@ -536,24 +574,31 @@ export class Pets implements Part {
     return true
   }
   /** What he gives it. undefined: he means none of these. */
-  offer(target: string, piece: () => Item | null): string | undefined {
+  offer(target: string, piece: (what?: string) => Item | null, named = false): string | undefined {
     const [b] = this.#meant(target), s = this.#s
     if (!b) return this.kind(target) ? this.missing(target) : undefined
     const at = this.#at(b), d = far(at, s), name = big(this.called(b))
     if (!this.#sees(at, SIGHT[b.kind])) return this.missing(target)
     if (d > 9) return `${name} is too far away.`
     if (b.food > FULL && b.trust > 30) return this.#full(b) // nothing of his food is lost
-    const i = piece()
+    const i = piece(named ? undefined : this.#suits(b))
     if (!i) return 'You have no food, and there is none within reach.'
     if (s.holding === i.id) s.holding = null
     const a = Math.atan2(at.x - s.x, at.z - s.z), l = Math.min(0.9, d / 2)
     Object.assign(i, { x: s.x + Math.sin(a) * l, z: s.z + Math.cos(a) * l, came: this.#now })
     this.#l.body.changed(`Put food on the grass for ${this.#plain(b)}`)
     if (b.job === 'carried') this.#down(b)
-    if (!this.#eats(b, i.what ?? 'fruit')) { if (d < 3) this.#stand(b, 'look', HOUR / 12, b.his ? 'by him' : 'visit', i); return d < 3 ? `You put the food on the grass. ${name} smells at the ${i.name} and turns its head away.` : `You put the food on the grass. ${name} looks at it and stays where it is.` }
+    if (!this.#eats(b, i.what ?? 'fruit')) { if (d < 3) this.#stand(b, 'look', HOUR / 12, b.his ? 'by him' : 'visit', i); return d < 3 ? `You put the food on the grass. ${name} smells at the ${i.name} and turns its head away.` : `You put the food on the grass. ${name} looks at the ${i.name} and does not come for it.` }
     this.#toFood(b, i)
     if (b.trust < 20 && b.nature === 'shy') b.start += 20_000, b.until += 20_000 // it waits, and then it comes
     return `You put the food on the grass. ${name} looks at it.`
+  }
+  /** Of the food that he has here, the first that this one eats. He gives a dog his fish and not his herbs. undefined: he has none, or he holds it in his paw. */
+  #suits(b: Being): string | undefined {
+    const s = this.#s, held = s.items.find(i => i.id === s.holding && i.id.startsWith('fruit'))
+    if (held && this.#eats(b, held.what ?? 'fruit')) return
+    const k = [s.carry, ...s.heaps.filter(h => far(h, s) < 1.5).map(h => h.has)].flatMap(g => Object.keys(g)).find(k => !!stuff(k)?.food && this.#eats(b, k))
+    return k && (k.startsWith('~') ? stuff(k).one : k)
   }
   #lays(b: Being, now: number) {
     const s = this.#s, h = hourOf(now)
@@ -601,13 +646,27 @@ export class Pets implements Part {
       this.#l.body.start({ kind: 'try', act: 'cook', start: now, until: now + HOUR / 4, then: { event: 'Cooked an egg', good: { [hot]: n } } })
       return `The shell gets hot and dark, and there is a small crack in it. ${n > 1 ? 'They are' : 'It is'} firm inside.`
     }
-    const strokes = /^(stroke|pet|pat|caress|scratch|cuddle|brush|comfort|hug|groom)$/.test(word), rubs = /^(rub|touch|use)$/.test(word), milks = word === 'milk', gives = /^(feed|give|offer|share)$/.test(word), hits = /^(hit|kick|throw|chase|push|cut|beat)$/.test(word)
+    const names = [t.on, ...t.things, rest.join(' ')].filter((o): o is string => !!o), it = names.find(o => this.kind(o)), foods = t.things.map(o => parse(o)?.what).filter((k): k is string => !!k && !!stuff(k).food), stuffs = t.things.filter(o => !this.kind(o) && !NO_PAW.test(o) && parse(o)), idea = t.idea ?? ''
+    if (it !== undefined && foods.length && GIVES.test(word)) return this.#eyes?.gives(bare(it), foods[0]!) // to throw a fish to the dog is no blow
+    if (it !== undefined && /^(call|whistle)$/.test(word)) { const heard = this.said(`${bare(it)}, come`); return `You call.${heard ? ` ${heard}` : ''}` }
+    if (it !== undefined && /^(hold|carry|lift|catch|grab|take)$/.test(word) && !stuffs.length) return this.lift(it) ?? this.missing(it)
+    if (it !== undefined && /^(tie|bind|wrap|wind|attach|fasten)$/.test(word) && stuffs.length) return this.#ties(it, parse(stuffs[0]!)!.what)
+    const strokes = /^(stroke|pet|pat|caress|cuddle|comfort|hug|groom)$/.test(word) || (it !== undefined && /^(scratch|brush)$/.test(word)), rubs = /^(rub|touch|press|lean)$/.test(word) && !stuffs.length || (word === 'use' && (!stuffs.length || /\b(strok\w*|pet\w*|touch\w*|brush\w*|milk)\b/i.test(idea))), milks = word === 'milk' || (it !== undefined && /^(press|rub|use)$/.test(word) && /\bmilk\b/i.test(idea)), gives = /^(feed|give|offer|share)$/.test(word)
+    const hits = /^(hit|kick|chase|push|cut|beat)$/.test(word) || (word === 'throw' && !PLAYS.test(`${idea} ${t.on ?? ''}`) && (stuffs.some(o => /ston|rock|flint/.test(parse(o)!.what)) || HARMS.test(idea))) // a stick that flies past it is a game
     if (!strokes && !rubs && !milks && !gives && !hits) return
-    const words = all.flatMap(o => [o, o.replace(/^.*\b(the|my|to|of|with|at) (?=\S)/i, '')]), whom = (hits || rubs ? [t.on, ...t.things, rest.join(' ')].filter((o): o is string => !!o) : words).find(o => this.kind(o))
-    if (whom === undefined) return milks ? 'There is no animal here that gives milk.' : undefined
+    const words = all.flatMap(o => [o, o.replace(/^.*\b(the|my|to|of|with|at) (?=\S)/i, '')]), whom = hits || rubs || strokes ? it : words.find(o => this.kind(o))
+    if (whom === undefined && (strokes || milks)) {
+      const other = names.map(o => this.#eyes?.other(bare(o))).find(o => o !== undefined), near = other === undefined && !names.some(o => parse(o)) ? this.here.filter(b => b.met && this.#sees(this.#at(b), 9)).sort((a, b) => far(this.#at(a), s) - far(this.#at(b), s))[0] : undefined
+      if (typeof other === 'string') return other
+      if (other) return Math.hypot(other.at[0] - s.x, other.at[1] - s.z) > REACH ? `${big(other.name)} is too far away.` : milks ? `No milk comes from ${other.name}.` : `You hold out your paw to ${other.name}. It keeps away from your paw.`
+      if (near && strokes) return this.#stroke(near) // "behind its ear"
+      if (!near || near.kind !== 'cow') return milks ? 'There is no animal here that gives milk.' : 'There is no animal beside your paws.'
+      return this.#milks(near)
+    }
+    if (whom === undefined) return
     const [b] = this.#meant(whom)
     if (!b || !this.#sees(this.#at(b), SIGHT[b.kind])) return hits && /throw|cut/.test(word) ? undefined : this.missing(whom)
-    if (milks || (rubs && /\bmilk\b/i.test(`${t.idea ?? ''}`))) return b.kind === 'cow' ? this.#milks(b) : `No milk comes from ${this.called(b)}.`
+    if (milks) return b.kind === 'cow' ? this.#milks(b) : `No milk comes from ${this.called(b)}.`
     if (gives) { // grass is no food for him, so the other way does not know it
       const green = t.things.map(o => parse(o)?.what).find(k => k && GREEN.includes(k) && !stuff(k).food)
       if (!green) return
@@ -622,14 +681,26 @@ export class Pets implements Part {
       return `${name} pulls it out of your paw and chews.`
     }
     if (hits) {
-      if (far(this.#at(b), s) > 6) return
+      const blow = /^(hit|kick|cut|beat|push)$/.test(word), d = far(this.#at(b), s)
+      if (d > (blow ? REACH : 9)) return `${big(this.called(b))} is too far away.`
+      if (word === 'push') { this.#trusts(b, -2); const had = b.path; this.#backs(b); this.#l.body.changed(); return b.path !== had ? `${big(this.called(b))} takes some steps away from your paws.` : `${big(this.called(b))} stays where it is.` }
       const at = this.#at(b), name = big(this.called(b)), to = this.#spot(b.kind, at, 10, 16, false, Math.atan2(at.x - s.x, at.z - s.z))
       b.bad++; b.fear = 100; this.#trusts(b, -30)
-      if (to) this.#go(b, to, 'look', HOUR, 'flees', true, s)
+      const ran = !!to && this.#go(b, to, 'look', HOUR, 'flees', true, s)
       this.#l.body.changed(`Chased ${this.#plain(b)} away`)
-      return `${name} cries out and runs away from you. It looks back from far off.`
+      return `${name} ${word === 'chase' ? '' : 'cries out and '}${ran ? 'runs away from you' : 'presses itself to the ground'}.`
     }
     return this.#stroke(b)
+  }
+  /** A rope or a vine round it: none stays with an animal. */
+  #ties(target: string, what: string): string {
+    const [b] = this.#meant(target), with_ = stuff(what).one
+    if (!b || !this.#sees(this.#at(b), SIGHT[b.kind])) return this.missing(target)!
+    const name = big(this.called(b))
+    if (far(this.#at(b), this.#s) > REACH) return `${name} is too far away.`
+    if (b.his === undefined && b.trust < TOUCHED[b.kind]) { this.#backs(b); this.#l.body.changed(); return `${name} steps back from the ${with_} and looks at you.` }
+    this.#l.body.changed()
+    return `You lay the ${with_} round ${this.called(b)}. It shakes its whole body, and the ${with_} slides off.${this.#s.carry[what] ? ' You have it in your paws again.' : ''}`
   }
   #backs(b: Being) { const at = this.#at(b), s = this.#s, to = this.#spot(b.kind, at, 1, 2, false, Math.atan2(at.x - s.x, at.z - s.z)); if (to) this.#go(b, to, 'look', HOUR / 6, b.his ? 'by him' : 'visit', false, s) }
   #stroke(b: Being): string {
@@ -670,8 +741,14 @@ export class Pets implements Part {
     return `You lift ${this.called(b)} up. It lies warm in your arms.`
   }
   /** For put_down. undefined: he means something else. any: he holds nothing else that he could put down. */
-  putDown(what: string | undefined, any: boolean): string | undefined {
-    const b = this.carried
+  putDown(what: string | undefined, any: boolean, on?: string, many?: number): string | undefined {
+    const b = this.carried, food = what === undefined ? undefined : parse(what)
+    if (food && on && this.kind(on) && GREEN.includes(food.what) && !stuff(food.what).food) return this.attempt({ action: 'feed', things: [what!], on: bare(on) })
+    if (food && stuff(food.what).food) { // food for the animal that he names, or one single piece where a hungry one looks on
+      const ground = !on || /^((down|on|onto) )?(the )?(ground|grass|earth|floor|snow)$/i.test(on.trim()), one = ground && (many ?? food.n) === 1 ? this.here.filter(o => o.met && o.job !== 'carried' && o.food < 60 && far(this.#at(o), this.#s) < 9 && this.#sees(this.#at(o), 9) && this.#eats(o, food.what)).sort((a, c) => far(this.#at(a), this.#s) - far(this.#at(c), this.#s))[0] : undefined
+      if (on && this.kind(on)) return this.#eyes?.gives(bare(on), food.what)
+      if (one) return this.#eyes?.gives(one.name ?? this.#plain(one), food.what)
+    }
     if (!b || !(what ? this.#meant(what).includes(b) || /\b(animal|it|pet)\b/.test(what) : any)) return
     const name = this.called(b)
     this.#down(b); this.#changed(`Put down the ${b.kind}`)
@@ -757,15 +834,15 @@ export class Pets implements Part {
       if (!b.met) {
         const young = size < 0.75, group = this.here.filter(o => o.kind === b.kind && !o.met && far(this.#at(o), p) < 14), mother = young && this.here.find(o => o.kind === b.kind && o.his !== undefined && far(this.#at(o), p) < 12), much = group.length > 2 && b.kind === 'hen'
         if (b.kind === 'hen' && !much && !mother && this.here.some(o => o.kind === 'hen' && o.met)) { b.met = true; continue } // one more of them is no news
-        const thin = this.#thin(b) > 0.1 ? ' It is thin.' : ''
-        const text = much ? `Three hens go through the grass ${on} and pick at the ground. When one of them lifts its head, all of them stand still.`
+        const thin = this.#thin(b) > 0.1 ? ' It is thin.' : '', eats = p.does === 'eat', does = { walk: 'walks', run: 'runs', sit: 'sits', lie: 'lies', sleep: 'lies' }[p.does as string] ?? 'stands', looks = p.does === 'sleep' ? 'Its eyes are closed.' : p.does === 'walk' || p.does === 'run' ? 'It has seen you.' : 'It looks at you.'
+        const how = p.does === 'sleep' ? looks : { dog: does === 'stands' ? 'It looks at you, and its tail hangs low.' : looks, cat: does === 'walks' ? looks : 'It looks at you and does not come closer.', pig: eats ? 'It pushes its nose through the ground and grunts.' : looks, cow: eats ? 'It eats grass, and its breath is loud and slow.' : looks, horse: eats ? 'It eats grass, and its ears turn to each sound.' : does === 'stands' ? 'It holds its head high and looks at you.' : looks }[b.kind as string] ?? looks
+        const text = much ? (eats || does === 'walks' ? `Three hens go through the grass ${on} and pick at the ground. When one of them lifts its head, all of them stand still.` : `Three hens are in the grass ${on}, close to each other.`)
           : mother ? `A small ${b.kind} stands close to ${this.called(mother)}, and its legs are not firm yet. It was not there before.`
-          : b.kind === 'dog' ? `A ${young ? 'young ' : ''}dog stands ${on}, ${COATS.dog[b.look]}.${thin} It looks at you, and its tail hangs low.` : b.kind === 'cat' ? `A ${young ? 'young ' : ''}cat sits ${on}, ${COATS.cat[b.look]}.${thin} It looks at you and does not come closer.`
-          : b.kind === 'pig' ? `A pig comes out of the trees ${on}, ${COATS.pig[b.look]}. It pushes its nose through the ground and grunts.` : b.kind === 'cow' ? `A cow stands ${on}, ${COATS.cow[b.look]}. It eats grass, and its breath is loud and slow.` : b.kind === 'horse' ? `A horse stands ${on}, ${COATS.horse[b.look]}. It holds its head high and looks at you.` : b.kind === 'hen' ? `A ${tint(b)} hen goes through the grass ${on} and picks at the ground.` : `${big(an(b.kind))} is ${on}.`
+          : b.kind === 'hen' ? `A ${tint(b)} hen is in the grass ${on}.` : isOld(b.kind) ? `${big(an(b.kind))} is ${on}.` : `A ${young ? 'young ' : ''}${b.kind} ${does} ${on}, ${COATS[b.kind][b.look]}.${thin} ${how}`
         if (eyes.notice(`pet first ${b.id}`, text, Infinity, 28, true, much ? 'Saw three hens in the grass' : `Saw a ${b.kind} ${on}`)) { for (const o of much ? group : [b]) o.met = true; s.wild.told[`pet visits ${b.kind}`] = now }
         continue
       }
-      if (b.his === undefined && b.job === 'visit' && p.does !== 'walk' && p.does !== 'run' && far(p, me) < 14) eyes.notice(`pet visits ${b.kind}`, b.trust > 45 ? `${name} is back, ${on}. It looks at you and does not go away.` : `${name} is back, ${on}. It stays some steps away and looks at you.`, (b.kind === 'dog' || b.kind === 'cat' ? 2 : 5) * DAY, 10, b.kind === 'dog' || b.kind === 'cat', `Saw ${this.#plain(b)} ${on}`)
+      if (b.his === undefined && b.job === 'visit' && p.does !== 'walk' && p.does !== 'run' && far(p, me) < 14) eyes.notice(`pet visits ${b.kind}`, `${name} ${{ sit: 'sits', lie: 'lies', sleep: 'sleeps', eat: 'looks for food' }[p.does as string] ?? 'stands'} ${on}.${p.does === 'sleep' || p.does === 'eat' ? '' : b.trust > 45 ? ' It looks at you and does not go away.' : ' It stays some steps away and looks at you.'}`, (b.kind === 'dog' || b.kind === 'cat' ? 2 : 5) * DAY, 10, b.kind === 'dog' || b.kind === 'cat', `Saw ${this.#plain(b)} ${on}`)
     }
     const egg = this.#l.body.grown?.matters?.matter.byIs(EGG.is)?.id, lies = egg && s.heaps.find(h => h.has[egg] && far(h, me) < 4 && this.#sees(h, 4))
     if (lies) eyes.notice('pet egg', `${big(an(stuff(egg).one))} lies in the grass ${eyes.near(lies.x, lies.z)}. It is ${this.here.some(b => b.kind === 'hen' && far(this.#at(b), lies) < 1.5) ? 'still warm' : 'smooth and pale'}.`, DAY, 14, false, 'Saw an egg in the grass')
@@ -774,7 +851,7 @@ export class Pets implements Part {
       if (b.left === undefined || !b.met || now - b.left < 5 * HOUR || s.wild.told[`pet gone ${b.id} ${b.left}`] !== undefined || far(pt(b.home), me) > 40 || !isLight(now, s)) continue
       const name = b.name ?? `the ${b.kind}`
       if (now - b.left > 6 * DAY) { s.wild.told[`pet gone ${b.id} ${b.left}`] = now; continue }
-      eyes.notice(`pet gone ${b.id} ${b.left}`, b.over ? `You have not seen ${name} since some time. It was old, and it walked slowly.` : `${big(name)} is not here. ${b.food < 25 ? 'It was thin.' : 'Its place in the grass is cold.'}`, Infinity, 5, true, `Saw that the ${b.kind} is gone`)
+      eyes.notice(`pet gone ${b.id} ${b.left}`, b.over ? `You have not seen ${name} for some time. It was old, and it walked slowly.` : `${big(name)} is not here. ${b.food < 25 ? 'It was thin.' : 'Its place in the grass is cold.'}`, Infinity, 5, true, `Saw that the ${b.kind} is gone`)
     }
   }
 
@@ -784,16 +861,16 @@ export class Pets implements Part {
     for (const b of this.here) {
       const p = this.#at(b), d = far(p, me)
       if (!b.met || d > 9 || !this.#sees(p, SIGHT[b.kind])) continue
-      const name = big(this.called(b)), thin = this.#thin(b), put = (key: string, text: string, weight: number, again: number) => out.push({ key: `pet ${key} ${b.id}`, text, weight, again, spots: [[p.x, p.z]] })
+      const of = b.name && !/^[\p{L}' ]+$/u.test(b.name) ? this.#plain(b) : this.called(b), name = big(of), thin = this.#thin(b), put = (key: string, text: string, weight: number, again: number) => out.push({ key: `pet ${key} ${b.id}`, text, weight, again, spots: [[p.x, p.z]] })
       if (b.fear > 45) put('fear', b.his !== undefined && d < 3 ? `${name} presses itself to the ground beside you. It shakes.` : `${name} shakes, and its ears lie flat.`, 0.7, 10)
       if (b.warm < 35) put('cold', `${name} shivers${rainAt(now, s) > 0.1 && b.kind !== 'hen' ? '. Its fur is wet' : ''}.`, 0.6, 12)
       if (b.poor > LEAVES / 2 && b.his !== undefined) put('far', `${name} keeps further away from you than before, and looks to the trees.`, 0.75, 20)
-      if (thin > 0.45) put('ribs', `The ribs of ${this.called(b)} show.${b.his !== undefined ? ' It looks at your paws.' : ''}`, 0.65, b.his !== undefined ? 14 : 40)
-      else if (thin > 0.2 && b.his !== undefined) put('hungry', `${name} smells at the ground where food was, and looks at you.`, 0.5, 24)
+      if (thin > 0.45) put('ribs', `The ribs of ${of} show.${b.his !== undefined ? ' It looks at your paws.' : ''}`, 0.65, b.his !== undefined ? 24 : 40)
+      else if (thin > 0.2 && b.his !== undefined && now - (b.ate ?? 0) > 6 * HOUR) put('hungry', `${name} smells at the ground where food was, and looks at you.`, 0.5, 24)
       if (b.his === undefined || p.does === 'walk' || p.does === 'run') continue
       const bed = s.built.find(o => /^bed/.test(o.what) && !o.held && o.left <= 0 && far(o, p) < 2), fire = s.fires.find(f => f.until > now && far(f, p) < 2.4)
       if (greyOf(b, s, now) > 0.4) put('old', `${name} is grey round the mouth. It gets up slowly in the morning.`, 0.3, 200)
-      if (b.kind !== 'magpie' && (p.does === 'sleep' || p.does === 'lie') && d < 4) put('lies', bed ? `${name} lies beside your bed${p.does === 'sleep' ? ' and sleeps' : ''}.` : fire ? `${name} lies by the fire${p.does === 'sleep' ? ' and sleeps' : ''}, near you.` : `${name} lies near you${p.does === 'sleep' ? ' and sleeps. You hear its breath' : ''}.`, 0.35, 30)
+      if (b.kind !== 'magpie' && (p.does === 'sleep' || p.does === 'lie') && d < 4 && now - b.his > 6 * HOUR) put('lies', bed ? `${name} lies beside your bed${p.does === 'sleep' ? ' and sleeps' : ''}.` : fire ? `${name} lies by the fire${p.does === 'sleep' ? ' and sleeps' : ''}, near you.` : `${name} lies near you${p.does === 'sleep' ? ' and sleeps. You hear its breath' : ''}.`, 0.35, 30)
     }
     return out
   }
@@ -827,7 +904,9 @@ export class Pets implements Part {
   /** For so long he could not act because of us: that is no time for them either. */
   held(by: number): void {
     const f = this.#f
+    if (f.at !== undefined) by = Math.min(by, this.#now - f.at) // what they have lived already is not taken from them, and nothing of theirs comes to stand after now
     if (!(by > 0) || !f.since) return
+    if (f.at !== undefined) f.at += by
     f.since += by; f.next = Object.fromEntries(Object.entries(f.next).map(([k, t]) => [k, t + by]))
     for (const b of f.all) { b.at += by; b.until += by; b.seen += by; for (const k of ['his', 'left', 'back', 'egg', 'milk'] as const) if (b[k] !== undefined) b[k] += by }
     this.#keep()
