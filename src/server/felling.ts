@@ -43,7 +43,7 @@ const MARK = /\b(marks?|carve|sign|signs|letters?|words?|names?|pictures?|faces?
 const ON = /^((the|my|this|that|a|at|on|of|in|with|begun|open|half|whole|big|small|old|down) )*(tree|trunk|pine|cut|cutting|felling|chopping|tree trunk|cut (in|on|of) the (tree|trunk)|cutting (down )?(the |this )?(whole )?(tree|trunk)( down)?|chopping (down )?(the |this )?(tree|trunk)( down)?|felling (the |this )?(tree|trunk))$/
 
 /** A birch and a rowan are trees for the axe. Without them in his land these are only words. */
-const asTree = (t: string) => (grows('birch') ? t.replace(/\b(birch(es)?|rowans?)( trees?)?\b/g, 'tree') : t)
+const asTree = (t: string) => (grows('birch') ? t.replace(/\b(birch(es)?|rowans?|saplings?)( trees?)?\b/g, 'tree') : t)
 
 export class Felling {
   #p: Paws
@@ -70,6 +70,7 @@ export class Felling {
     const tree = treeNear(this.#s.x, this.#s.z), begun = tree && this.#of(tree), else_ = any(PART) || any(MARK) || namesIn(t.idea ?? '').length > 0 || (!!wished(t.idea ?? '')?.sure && !/\b(tree|trunk|pine|cut|cutting|deeper|through|wood|logs?|timber|fall|down)\b/.test(idea))
     const down = any(DOWN) || (any(IT_DOWN) && ![t.on, t.where].some(o => PART.test(plain(o))))
     if (word !== 'fell' && !down && (else_ || !(any(WHOLE) || any(TRUNK) || begun))) return
+    if (!tree && newTreesNear(this.#s.x, this.#s.z, 2.2).length) return // only shoots stand here, see woodwork.ts
     if (!tree) return this.#p.fail('cut', 'There is no tree within reach.', 0.05)
     return this.#cut(tree, STRETCH, t.things.map(o => parse(o)?.what))
   }

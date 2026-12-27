@@ -273,8 +273,8 @@ export function putFelled(list?: readonly Felled[]): { x: number; z: number }[] 
 export function putGrove(g?: Grove): boolean {
   const was = groveNow()
   if (g === was) return false
-  // The record of a window is a new object with each message.
-  if (g && was && g.up === was.up && g.at === was.at && g.gone.join() === was.gone.join() && g.home.join() === was.home.join()) return false
+  // The record of a window is a new object with each message. And when they grew last is nothing that anybody sees: it moves while his world waits.
+  if (g && was && g.up === was.up && g.gone.join() === was.gone.join() && g.home.join() === was.home.join()) return false
   setGrove(g); of = null
   if (!g || !was || g.home.join() !== was.home.join()) { changedWays = new WeakMap(); return true }
   // Only near his home do they grow, and only there does one of them go.

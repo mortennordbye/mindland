@@ -47,7 +47,7 @@ export function begin(s: State, now: number, wear: Wear): Grove {
   const g: Grove = { at: now, up: 0, home: [...known].flatMap(k => k.split(',').map(Number)), gone: [], steps: [now] }
   return { ...g, gone: inHisWay(s, g, wear) }
 }
-/** Those that stand where something of his is or where he walks: on his things, his fires, ground that he dug or cleared, a path, the place in front of a landmark, and where an animal comes out. They are gone, because he keeps such a place free. wear: only at the beginning, later his feet go round them. later: only the shoots give way, because what stands stays. */
+/** Those that stand where something of his is or where he walks: on his things, his fires, ground that he dug or cleared, a path, the place in front of a landmark, and where an animal comes out. They are gone, because he keeps such a place free. A path that his feet make later keeps the shoots away too. later: only the shoots give way, because what stands stays. But when the switch was off for some time he could build where one stood, and then his thing is there. */
 export function inHisWay(s: State, g: Grove, wear: Wear = {}, later = false): string[] {
   const gone = new Set(g.gone), pieces = new Set<string>(), spots: { x: number; z: number; r: number }[] = []
   for (let k = 0; k < g.home.length; k += 2) pieces.add(`${Math.floor((g.home[k]! * KNOWN) / PIECE)},${Math.floor((g.home[k + 1]! * KNOWN) / PIECE)}`)
@@ -66,7 +66,8 @@ export function inHisWay(s: State, g: Grove, wear: Wear = {}, later = false): st
     const [i, j] = key.split(',').map(Number) as [number, number], { trees, bushes } = plantsOf(i, j)
     for (const o of [...trees, ...bushes]) {
       const r = 'r' in o ? o.r : o.trunk
-      if (!gone.has(o.id) && !(later && stands(o, 'kind' in o)) && (spots.some(p => off(p, o.x, o.z) < p.r + r) || dug(o.x, o.z) || (feet.size && walked(o.x, o.z, r)))) gone.add(o.id)
+      const standing = later && stands(o, 'kind' in o)
+      if (standing ? s.built.some(b => !b.held && off(b, o.x, o.z) < 4 && distanceTo(b, o.x, o.z) < r) || s.fires.some(f => off(f, o.x, o.z) < r) : !gone.has(o.id) && (spots.some(p => off(p, o.x, o.z) < p.r + r) || dug(o.x, o.z) || (feet.size && walked(o.x, o.z, r)))) gone.add(o.id)
     }
   }
   return gone.size === g.gone.length ? (g.gone as string[]) : [...gone]
@@ -78,7 +79,7 @@ const FIRST: Record<'birch' | 'rowan' | 'dead' | Bush['kind'], string> = {
   hazel: 'A hazel grows here, a large bush with many straight stems.', rose: 'A wild rose grows here, a wide bush with thorns on its stems.', willow: 'A willow grows here at the water, a bush with long thin twigs.',
 }
 type GroveFile = { v: 1 } & Grove
-const sound = (g: Partial<GroveFile> | undefined): g is GroveFile => !!g && [g.at, g.up].every(Number.isFinite) && [g.home, g.gone, g.steps].every(Array.isArray) && g.home!.every(Number.isFinite) && g.gone!.every(id => typeof id === 'string')
+const sound = (g: Partial<GroveFile> | undefined): g is GroveFile => !!g && Number.isFinite(g.at) && Number.isInteger(g.up) && g.up! >= 0 && g.up! <= TREE_STEPS && [g.home, g.gone, g.steps].every(Array.isArray) && g.home!.length % 2 === 0 && [...g.home!, ...g.steps!].every(Number.isFinite) && g.gone!.every(id => typeof id === 'string')
 export class Groves implements Part {
   readonly name = 'birch' as const
   #b: Body
@@ -106,11 +107,11 @@ export class Groves implements Part {
   }
   told(): void {}
   /** The world stood still for so long: the next step waits too. */
-  held(by: number): void { if (this.#g && by > 0) this.#set({ ...this.#g, at: this.#g.at + by }) }
+  held(by: number): void { if (this.#g && by > 0) { this.#g = { ...this.#g, at: this.#g.at + by }; saveLater(this.#file, { v: 1, ...this.#g } satisfies GroveFile) } } // nobody sees a change, so no window hears of it
   wentBack(now: number, by: number): void { if (this.#g) this.#set(setBack(this.#g, now, by)) }
   close(): void {}
-  /** This one is no more. */
-  ends(id: string): void { if (this.#g) this.#set({ ...this.#g, gone: [...this.#g.gone, id] }) }
+  /** These are no more. */
+  ends(...ids: string[]): void { if (this.#g) this.#set({ ...this.#g, gone: [...new Set([...this.#g.gone, ...ids])] }) }
 
   pulse(s: State, now: number): void {
     const things = `${s.built.map(b => (b.held ? '' : b.id))}|${s.heaps.map(h => h.id)}|${s.fires.map(f => f.id)}|${s.seen.own.length}`
@@ -121,13 +122,12 @@ export class Groves implements Part {
       return this.#set(begin(s, now, trails?.file?.wear ?? {}))
     }
     putGrove(this.#g)
+    const wear = () => this.#b.grown?.part<Part & { file?: { wear: Wear } }>('trails')?.file?.wear ?? {}
     let g = this.#g
     if (things !== this.#things) { this.#things = things; const gone = inHisWay(s, g, {}, true); if (gone !== g.gone) g = { ...g, gone } }
     if (g.up < TREE_STEPS && now - g.at >= STEP_DAYS * DAY) {
-      const gone = inHisWay(s, g, {}, true)
-      if (gone !== g.gone) g = { ...g, gone }
       if (yearAt(now, s).snow > 0.2) g = { ...g, at: now - (STEP_DAYS - 1) * DAY } // it looks again tomorrow
-      else if (s.activity.kind !== 'walk' && !this.#onHim(s, g)) g = { ...g, up: g.up + 1, at: now, steps: [...(g.steps ?? []), now] }
+      else if (s.activity.kind !== 'walk' && !this.#onHim(s, g)) g = { ...g, gone: inHisWay(s, g, wear(), true), up: g.up + 1, at: now, steps: [...(g.steps ?? []), now] }
     }
     if (g !== this.#g) this.#set(g)
   }
@@ -167,6 +167,14 @@ export function bushLook(o: Bush, now: number, s: State): string {
   if (o.kind === 'hazel') return `Many straight stems of the hazel come out of one foot. ${bare ? 'They are bare.' : `Its leaves are round and ${fall ? 'yellow' : 'soft'}.`}`
   if (o.kind === 'willow') return `The willow stands close to the water. ${bare ? 'Its long thin twigs are bare.' : `Its leaves are long and narrow${fall ? ', and they are yellow' : ''}.`}`
   return `The stems of the wild rose bend over to all sides, and they have thorns. ${bare ? 'No leaves are on them.' : roseOpen(y) ? 'Pink flowers are open on it.' : fall ? 'Its leaves are yellow.' : 'It has small green leaves and no flowers.'}`
+}
+/** "The bush", "the bushes": the nearest one that stands there, when he names no kind. */
+export const anyBush = (s: { x: number; z: number }, t: string): Bush | undefined => (/^(\w+ ){0,2}(bush|bushes|shrubs?)$/.test(t) ? bushOf(s) : undefined)
+/** The small ones that come up near him, when he names them. undefined: his words mean something else, or none is here. */
+export function shootsLook(s: State, now: number, t: string): { text: string; at: Pt } | undefined {
+  if (!grows('birch') || !/^(\w+ ){0,2}(shoots?|saplings?|young (trees?|bush(es)?|plants?))$/.test(t)) return
+  const o = [...newTreesNear(s.x, s.z, SEES).filter(o => !stands(o)), ...newBushesNear(s.x, s.z, SEES).filter(o => !stands(o, true))].sort((a, b) => off(a, s.x, s.z) - off(b, s.x, s.z))[0]
+  return o && { text: `The young plants are thin, and they bend when the wind comes. ${yearAt(now, s).leaves < 0.3 ? 'Their twigs are bare.' : 'Small leaves are on them.'}`, at: [o.x, o.z] }
 }
 /** A bush that his paws reach. */
 export const bushAt = (s: { x: number; z: number }): Bush | undefined => { const o = bushOf(s, undefined, 4); return o && off(o, s.x, s.z) < o.r + 1.3 ? o : undefined }
