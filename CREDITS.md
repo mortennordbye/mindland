@@ -8,6 +8,8 @@ The icon (`assets/icon.svg`) is made for this project and has the MIT licence, l
 
 The leaves and needles of the oaks, spruces, pines and bushes (`assets/garden/twigs.webp`) are drawn for this project by `tools/build_twigs.py`, and the code makes the shapes of these plants (`src/web/species.ts`). They have the MIT licence, like the code.
 
+The leaves and ears of the field (`assets/garden/field_d.webp` and `field_n.webp`) are drawn for this project by `tools/build_field.ts`, and the code makes the shapes of these plants (`src/web/crops.ts`). They have the MIT licence, like the code.
+
 The other models and textures of the garden are made from scans of [Poly Haven](https://polyhaven.com), which are [CC0](https://polyhaven.com/license). They were made smaller for the web with `tools/build_garden.py` and `tools/build_plants.py`. They are in `assets/garden.bin` and `assets/garden/`.
 
 | Used for | Source | Made by |
@@ -17,6 +19,7 @@ The other models and textures of the garden are made from scans of [Poly Haven](
 | bark of the spruces | [Knotted Pine Bark](https://polyhaven.com/a/knotted_pine_bark) | Dimitrios Savva |
 | bark of the Scots pines, and of logs on the cart (`cart_*`) | [Pine Bark](https://polyhaven.com/a/pine_bark) | Dimitrios Savva |
 | bark of the wheels, poles and logs of the cart (`cart_*`) | [Bark Willow 02](https://polyhaven.com/a/bark_willow_02) | Charlotte Baglioni |
+| earth of the field (`field_soil_*`) | [Farm Soil](https://polyhaven.com/a/farm_soil) | Amal Kumar |
 | ferns | [Fern 02](https://polyhaven.com/a/fern_02) | Rob Tuytel, Rico Cilliers |
 | grasses of the woods | [Grass Medium 01](https://polyhaven.com/a/grass_medium_01) | Rob Tuytel, Rico Cilliers |
 | grasses of the hills | [Grass Medium 02](https://polyhaven.com/a/grass_medium_02) | Rico Cilliers |
