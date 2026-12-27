@@ -67,5 +67,10 @@ const longWays = (all: Anthropic.Tool[]) => (!grows('sense') ? all : all.map(t =
 /** Where he lays it can be some steps away. */
 const nearPlace = (o: Anthropic.Tool['input_schema']) => { const p = o.properties as Record<string, { description: string }>; return { ...o, properties: { ...p, on: { ...p.on!, description: p.on!.description.replace('within reach', 'near you') } } } }
 const goes = (all: Anthropic.Tool[]) => (grows('pace') ? all.map(t => (goesFor(t.name) ? { ...t, ...(t.name === 'put_down' && { input_schema: nearPlace(t.input_schema) }), description: `${t.description!.replace(/within reach|(?<=^Go on with work )beside you/, 'near you')} When ${t.name === 'put_down' ? 'the place' : 'it'} is some steps away, you walk there first, in the same act.` } : t)) : all)
+/** With "pets" his paws can do two things more, and a small animal is something that he can lift. */
+const withPets = (all: Anthropic.Tool[]) => (!grows('pets') ? all : all.map(t => {
+  const p = t.input_schema.properties as Record<string, { enum?: string[] }>
+  return t.name === 'pick_up' ? { ...t, description: t.description!.replace('a single thing', 'a single thing or a small animal') } : t.name === 'try' ? { ...t, input_schema: { ...t.input_schema, properties: { ...p, action: { ...p.action, enum: [...p.action!.enum!, 'stroke', 'milk'] } } } } : t
+}))
 /** What he can do now. A new thing that he has can bring a new one. */
-export const toolsFor = (w: World) => thinking(goes(longWays([...(w.grown.needs ? FOR_EACH : w.grown.drives ? WITH_DRIVE : TOOLS), ...(w.grown.ties?.all.some(t => t.usual?.length) ? [LOOK_AFTER] : []), ...(w.making.pages.all.length ? DIARY : THOUGHTS), ...toolsNow(w)])))
+export const toolsFor = (w: World) => thinking(goes(longWays(withPets([...(w.grown.needs ? FOR_EACH : w.grown.drives ? WITH_DRIVE : TOOLS), ...(w.grown.ties?.all.some(t => t.usual?.length) ? [LOOK_AFTER] : []), ...(w.making.pages.all.length ? DIARY : THOUGHTS), ...toolsNow(w)]))))
