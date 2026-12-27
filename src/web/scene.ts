@@ -43,7 +43,7 @@ const std = (color: number, o: THREE.MeshStandardMaterialParameters = {}) => new
 
 // The look of the sky at a height of the sun, in degrees. Between two rows the values are mixed.
 // Shadows are drawn only near the camera. They fade out at the edge of that square and do not stop at a line.
-THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fragment.replaceAll('return mix( 1.0, shadow, shadowIntensity );', 'vec2 edge=min(shadowCoord.xy,1.-shadowCoord.xy);return mix(1.,shadow,shadowIntensity*smoothstep(0.,.12,min(edge.x,edge.y))*smoothstep(37.,29.,1./gl_FragCoord.w));')
+THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fragment.replaceAll('return mix( 1.0, shadow, shadowIntensity );', 'vec2 edge=min(shadowCoord.xy,1.-shadowCoord.xy);return mix(1.,shadow,shadowIntensity*smoothstep(0.,.12,min(edge.x,edge.y))*(1.-smoothstep(29.,37.,1./gl_FragCoord.w-max(0.,cameraPosition.y-8.))));')
 type Look = { low: number; mid: number; top: number; fog: number; light: number; power: number; sky: number; ground: number; fill: number; stars: number }
 const LOOKS: [number, Look][] = [
   [-14, { low: 0x25304f, mid: 0x141c38, top: 0x070b1c, fog: 0x1c2540, light: 0x9db8ff, power: 1.9, sky: 0x6f86c8, ground: 0x1c2233, fill: 1.15, stars: 1 }],

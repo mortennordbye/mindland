@@ -39,7 +39,7 @@ class Round {
 }
 type Kind = {
   g: THREE.BufferGeometry; low?: THREE.BufferGeometry; m: THREE.Material; full: number; end: number; fine: number; most: number // in one square; many() is for 8 m x 8 m
-  many: (w: Weights) => number; size: (w: Weights, k: number) => number; thin?: true; far: number; from?: number; what: 'grass' | 'flower' | 'leaf' | 'green' | 'fern'; clump?: number; away?: number; flat?: true; side: number // away: so far from a fern that he can take. thin: a high one does not get as much wider. full, end: up to how many metres from the camera all of them stand, and where the last ones end. fine: up to where one has its fine form, 0: it has only one. All that are so near are one thing to draw, see near. side: of a square: small for the thick grass, large for the rest, which saves draw calls. from: only further away than this
+  many: (w: Weights) => number; size: (w: Weights, k: number) => number; over: boolean; thin?: true; far: number; from?: number; what: 'grass' | 'flower' | 'leaf' | 'green' | 'fern'; clump?: number; away?: number; flat?: true; side: number // over: its two forms change by how far it is over the ground, so its height is not counted. away: so far from a fern that he can take. thin: a high one does not get as much wider. full, end: up to how many metres from the camera all of them stand, and where the last ones end. fine: up to where one has its fine form, 0: it has only one. All that are so near are one thing to draw, see near. side: of a square: small for the thick grass, large for the rest, which saves draw calls. from: only further away than this
   free: THREE.InstancedMesh[]; seed: number; near?: Near
 }
 /** Where nothing grows, because something of his is there. near: the circles in which that is. key: how his things look, where: only the places. */
@@ -198,9 +198,9 @@ export class Cover {
   #bare: Bare = { key: '', where: '', at: () => false, near: [] }
 
   constructor(get: (n: string) => Piece[], scan: (n: string, bright?: number, leafy?: boolean, more?: Extra) => THREE.Material, q: Quality) {
-    const rich = q.grass / 34000, add = ({ m, goes = 'each', ...k }: Omit<Kind, 'free' | 'seed' | 'most' | 'side' | 'm' | 'full' | 'end' | 'fine'> & { side?: number; m: (o: (o: Extra) => Extra) => THREE.Material; goes?: Goes }) => {
+    const rich = q.grass / 34000, add = ({ m, goes = 'each', ...k }: Omit<Kind, 'free' | 'seed' | 'most' | 'side' | 'm' | 'full' | 'end' | 'fine' | 'over'> & { side?: number; m: (o: (o: Extra) => Extra) => THREE.Material; goes?: Goes }) => {
       const side = k.side ?? 16, of = k.what === 'grass' ? Math.min(side, 8) : side, full = 0.12 * k.far + 0.7 * of, end = k.far + 0.5 * of - EARLY, fine = k.low && (rich === 1 || q.exact || (k.what !== 'flower' && k.what !== 'leaf')) /* on a small screen these keep the simple form */ ? (rich === 1 ? 1 : 0.7) * (k.what === 'grass' ? 11 : 5 + 0.35 * side) : 0, much = k.what === 'flower' ? this.#flowers : k.what === 'leaf' ? this.#leaves : ALL
-      this.#kinds.push({ most: 0, ...k, side, full, end, fine, m: m(o => grows(o, goes, { value: new THREE.Vector3(full, end, fine) }, much)), free: [], seed: this.#kinds.length + 1 })
+      this.#kinds.push({ most: 0, ...k, side, full, end, fine, over: goes === 'dots', m: m(o => grows(o, goes, { value: new THREE.Vector3(full, end, fine) }, much)), free: [], seed: this.#kinds.length + 1 })
     }
     const blades = (grow: (o: Extra) => Extra, far = '') => material({ side: THREE.DoubleSide }, grow({
       dull: true, snow: 0.12, through: 0.75, uniforms: { uSmall: air.small, uTrod: air.trod, uTrods: air.trods, uKinds: air.kinds }, vhead: `varying vec3 vT;varying vec3 vC;uniform vec4 uSmall;uniform vec3 uTrod[8];uniform int uTrods;uniform sampler2D uKinds;${GUST}`,
@@ -366,7 +366,7 @@ export class Cover {
       const to = k.near.mesh, all = to.instanceMatrix.array; let n = 0
       for (const m of k.near.list) { // a round cone that holds the whole view, and a metre more
         const a = m[12]! - x, b = m[13]! - y, c = m[14]! - z, deep = -(a * e[8]! + b * e[9]! + c * e[10]!)
-        if (deep > -1 && a * a + b * b + c * c - deep * deep < (Math.max(0, deep) * wide + 1.2) ** 2 && a * a + b * b + c * c < k.fine * k.fine) all.set(m, 16 * n++)
+        if (deep > -1 && a * a + b * b + c * c - deep * deep < (Math.max(0, deep) * wide + 1.2) ** 2 && a * a + (k.over ? 0 : b * b) + c * c < k.fine * k.fine) all.set(m, 16 * n++)
       }
       to.count = n; to.visible = n > 0
       if (n) { to.instanceMatrix.clearUpdateRanges(); to.instanceMatrix.addUpdateRange(0, n * 16); to.instanceMatrix.needsUpdate = true }
