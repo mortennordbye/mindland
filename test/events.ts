@@ -3,6 +3,7 @@
  * A new text goes into one of these lists by hand. Shown: somebody beside him could see or hear it, and it holds nothing of his own thoughts, no name that he gave, and nothing of the guardian angel.
  */
 export const SHOWN = [
+  'Baked flat bread', 'Closed the fence', 'Dried beans', 'Dried grain ears', 'Dug a row in the garden', 'Gathered ash', 'Crushed grain to flour', 'Threshed grain', 'Kept seeds of the best …', 'Let … into the pen|Let the cow into the pen', 'Let … out of the pen|Let the cow out of the pen', 'Made dough', 'Opened the fence', 'Planted … in the garden|Planted beans in the garden', 'Pulled weeds out of the garden', 'Scattered … over the garden|Scattered dung over the garden',
   'Chased … away|Chased the dog away', 'Cooked an egg', 'Milked the cow', 'Saw an egg in the grass', 'Saw that … came to meet him', 'Saw that … stays beside him', 'Saw three hens in the grass', 'Saw … eat the food|Saw the dog eat the food', 'Saw … go away|Saw the dog go away', 'Saw … jump down|Saw the cat jump down', 'Stroked the …',
   'A pot broke in the fire', 'Ate |Ate fish', 'Ate …', 'Ate … …', 'Blew into …, and it made a sound', 'Blew on …', 'Broke an old box open', 'Broke dead branches off a tree', 'Built a dam across the stream',
   'Built a high tower of stones', 'Built the …', 'Burned a pot of clay hard', 'Came to old drawings on the wall of a cave', 'Came to …', 'Caught a fish', 'Caught no fish',
@@ -26,7 +27,7 @@ export const SHOWN = [
   'Threw …, and … fell down', 'Threw ……|Threw a stone down the slope', 'Took a drawing off the wall', 'Took bark from a tree', 'Took his dam apart', 'Took off …|Took off the woven cloak',
   'Took the … apart|Took the bench apart', 'Took … from …|Took boards from an old boat', 'Took … up from the ground|Took flat stones up from the ground', 'Tried out |Tried out the hat',
   'Tried out …', 'Tried something', 'Tried something. It did not work', 'Tried to make a fire', 'Walked a part of the way to …', 'Walked to |Walked to the lake', 'Walked to the …',
-  'Walked to …', 'Washed', 'Watered the plants', 'Worked on the …', 'Wrote a text', 'Wrote in the diary', '… fell to pieces|The hat fell to pieces', 'Put|Put a stick into the water', 'Let|Let the reeds go with the water', 'Harvested|Harvested 2 carrots', 'Gathered|Gathered 3 sticks', 'Gathered …|Gathered 2 reeds',
+  'Walked to …', 'Washed', 'Watered the plants', 'Worked on the …', 'Wrote a text', 'Wrote in the diary', '… fell to pieces|The hat fell to pieces', 'Put|Put a stick into the water', 'Let|Let the reeds go with the water', 'Harvested|Harvested 2 carrots', 'Harvested …|Harvested 2 cabbages', 'Gathered|Gathered 3 sticks', 'Gathered …|Gathered 2 reeds',
 ]
 /** What he thinks, feels and learns, how he is inside, how he sleeps, the names that he gives, and what he sees of a certain animal. */
 export const HIDDEN = [

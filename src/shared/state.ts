@@ -65,7 +65,7 @@ export const PAPER = [100, 75] as const
 export type Stroke = { colour: keyof typeof COLOURS; width: number; points: number[] }
 export type Drawing = { at: number; title: string; strokes: Stroke[]; hand?: number } // hand: how sure the paw was, 0 to 1
 /** One row of the small garden. grown and wet go from 0 to 1. */
-export type Row = { planted: number; grown: number; wet: number; old: number; what?: Crop; size?: number } | null
+export type Row = { planted: number; grown: number; wet: number; old: number; what?: Crop; size?: number } | null // with "farm" what can also be a kind of this world
 export type State = {
   version: number // of the saved form. A new or changed field needs a step in server/upgrade.ts
   land: Homeland // the number that makes his land, and where his life began in it. The land itself is never saved
@@ -257,7 +257,7 @@ export function live(s: State, now: number): State {
       if (Math.hypot(o.x - p.x, o.z - p.z) < SMELLS) news.push(...gone.map(k => rotten(k, on ? inOn(on, on.name, s.built) : `in the ${vesselOf(o) ?? 'heap'}`)), ...(on && isUnder(on) ? [] : dry.map(k => hardNow(k, on!.name)))) // nobody smells it from far away
       return { ...o, has }
     }).filter(o => Object.keys(o.has).length)
-    rows.forEach((r, i) => {
+    if (!grows('farm')) rows.forEach((r, i) => { // with "farm" they grow in src/server/farm.ts
       if (!r) return
       r.wet = Math.min(1, Math.max(0, r.wet + h * (wetness > 0 ? 3 * wetness : -1 / 24)))
       if (r.grown < 1) { if (r.wet > 0 && air > 2) r.grown = Math.min(1, r.grown + h / (24 * (r.what ? DAYS_TO_EAT : DAYS_TO_GROW))) } // dry plants wait, they do not die

@@ -1585,6 +1585,6 @@ export class World extends EventEmitter {
     const wild = this.wild.tell(where)
     const near = items.length ? `\nNear you: ${items.join('; ')}.` : '', made = this.making.describe(where), land = around(s, where)
     if (!open) this.told()
-    return sayable(`${voices}${wild.news}It is ${this.when(this.now())}.\n${sky}${grows('sense') ? '' : this.held() ? ` You hold the ${this.held()!.name}.` : Object.keys(s.carry).length ? '' : ' You hold nothing.'}\n${[feel, mood].filter(Boolean).join(felt_ ? '\n' : ' ')}${heart.map(l => `\n${l}`).join('')}\n${ageWords(s, now)}\n${land}${garden.some(b => b.left <= 0 && distanceTo(b, s.x, s.z) < 8) ? `\nIn your garden, ${rows}.` : ''}${near}${made}${wild.near}`)
+    return sayable(`${voices}${wild.news}It is ${this.when(this.now())}.\n${sky}${grows('sense') ? '' : this.held() ? ` You hold the ${this.held()!.name}.` : Object.keys(s.carry).length ? '' : ' You hold nothing.'}\n${[feel, mood].filter(Boolean).join(felt_ ? '\n' : ' ')}${heart.map(l => `\n${l}`).join('')}\n${ageWords(s, now)}\n${land}${this.grown.by('farm', f => f.garden()) ?? (garden.some(b => b.left <= 0 && distanceTo(b, s.x, s.z) < 8) ? `\nIn your garden, ${rows}.` : '')}${near}${made}${wild.near}`)
   }
 }

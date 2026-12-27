@@ -23,3 +23,26 @@ export type BedShown = { bed: string; rows: (RowShown | null)[]; dry: number; we
 export type WildShown = { id: string; crop: FieldCrop; x: number; z: number; stage: Stage; much: number }
 /** beds: only those that are done. wild: those within sight of him, a few. */
 export type FarmShown = { beds: BedShown[]; wild: WildShown[] }
+
+// ---- the rules of growing. Pure: the server and the tests use them
+
+/** His days from the seed to the ripe plant in good weather, on good earth without weeds. */
+export const DAYS: Record<Grown, number> = { beans: 8, carrots: 9, onions: 10, potatoes: 10, cabbage: 11, grain: 11, tomatoes: 10, pumpkins: 11, flowers: 5 }
+/** Where each stage begins, 0 to 1 of all of its growing. */
+const BEGINS = [0, 0.1, 0.28, 0.6, 1] as const
+export const stageOf = (grown: number): Stage => (grown >= 1 ? 4 : grown >= BEGINS[3] ? 3 : grown >= BEGINS[2] ? 2 : grown >= BEGINS[1] ? 1 : 0)
+export const partOf = (grown: number): number => { const s = stageOf(grown); return s === 4 ? 1 : (grown - BEGINS[s]) / (BEGINS[s + 1]! - BEGINS[s]!) }
+/** What the place gives a plant now. wet: of the row. weeds, tired: of its bed. kin: how good its seeds are, 0 to 1. */
+export type Around = { air: number; light: boolean; wet: number; weeds: number; tired: number; kin: number }
+/** How fast it grows, 1 is good weather. In the cold and in dry earth it waits, and it does not die. */
+export function speed(o: Around): number {
+  const warm = Math.min(1.25, Math.max(0, (o.air - 3) / 9)), water = o.wet > 0 ? 1 : 0.1
+  return warm * water * (o.light ? 1.25 : 0.65) * (1 - 0.4 * o.weeds) * (1 - 0.35 * o.tired) * (1 + 0.12 * o.kin)
+}
+/** Pieces of one row at the best, for paws that know the work. */
+export const YIELDS: Record<FieldCrop, number> = { carrots: 7, cabbage: 3.6, onions: 9, potatoes: 8, beans: 7, grain: 8 }
+/** size: the skill of his paws when he sowed. eaten, thirst: what it lost. */
+export const yieldOf = (crop: FieldCrop, o: { size: number; eaten: number; thirst: number; tired: number; kin: number }): number =>
+  Math.max(1, Math.round(YIELDS[crop] * (0.75 + 0.25 * o.size) * (1 - o.eaten) * (1 - 0.4 * o.thirst) * (1 - 0.35 * o.tired) * (1 + 0.25 * o.kin)))
+/** What the earth has less of after a harvest. The same plant at the same place takes more, and beans give something back. */
+export const tires = (tired: number, crop: Grown, last: string): number => Math.min(1, Math.max(0, tired + (crop === 'beans' ? -0.3 : crop === last ? 0.4 : 0.15)))
