@@ -6,7 +6,7 @@ The raccoon model (`assets/raccoon.bin`) is made by Morten Victor Nordbye. It is
 
 The icon (`assets/icon.svg`) is made for this project and has the MIT licence, like the code. The pictures in `docs/pictures/` are taken from the running program. The raccoon in them has the same terms as the model.
 
-All other models and textures are made from scans of [Poly Haven](https://polyhaven.com), which are [CC0](https://polyhaven.com/license). They were made smaller for the web with `tools/build_garden.py`. They are in `assets/garden.bin` and `assets/garden/`.
+The other models and textures of the garden are made from scans of [Poly Haven](https://polyhaven.com), which are [CC0](https://polyhaven.com/license). They were made smaller for the web with `tools/build_garden.py`. They are in `assets/garden.bin` and `assets/garden/`.
 
 | Used for | Source | Made by |
 |---|---|---|
@@ -25,7 +25,23 @@ All other models and textures are made from scans of [Poly Haven](https://polyha
 | bed of the streams | [River Small Rocks](https://polyhaven.com/a/river_small_rocks) | Rob Tuytel, Rico Cilliers |
 | cloth (in the folder, not used now) | [Denim Fabric 04](https://polyhaven.com/a/denim_fabric_04) | colormass, Rico Cilliers |
 
-The shape of the land, the animals, the house and all things that he makes are made by the code.
+The land, the house, the small animals of air and water, and all things that he makes are made by the code.
+
+### Animals
+
+The bodies in `assets/animals/` are made from the models below with `tools/animals/`. Each has the licence [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), and so have our files, which are changed work: the MIT licence of the code does not cover them. When you share them, name the maker, give the link and the licence, and say that they were changed. [assets/animals/LICENSE](assets/animals/LICENSE) goes with the files.
+
+| Used for | Source | Made by | Changed |
+|---|---|---|---|
+| cow | [Cow](https://sketchfab.com/3d-models/cow-99d333e3b4e4470a8d7d38436489c001) | Josué Boisvert | its shape only, his picture is not used; smoothed, its tail hangs, new coats and eyes |
+| horse | [HORSE [DRAFT HORSE]](https://sketchfab.com/3d-models/horse-draft-horse-725065392aad4b04b7a172f8cd965497) | BlueMesh | fewer triangles, new mane and tail, new coats and eyes |
+| pig | [Piglet](https://sketchfab.com/3d-models/piglet-8343f141936f4c799ed980a3c7c3ae27) | grs | fewer triangles, new short hair |
+| cat | [3d modelling my cat: Fripouille](https://sketchfab.com/3d-models/3d-modelling-my-cat-fripouille-0ab14bf98e754f8d90fe1bf1c84ca66c) | Guillaume Bolis | another pose, new coats and eyes |
+| hen | [Brother Jacob](https://sketchfab.com/3d-models/brother-jacob-e214a0869b6848e98fab75b067042079) | grs | another pose, new feathers and colours |
+| fox and dog | [Fox Anatomy](https://sketchfab.com/3d-models/fox-anatomy-bc5e3b0399784323a161005c74109578) | npbehunin | the skin only; smoothed, new coat and eyes. The dog is bent from it: another muzzle, body, legs and tail |
+| mouse, squirrel and hedgehog | [House Mouse](https://sketchfab.com/3d-models/house-mouse-b2737ba987794081bfb9cebc6aa6b55e) | Jean-Christophe Sekinger | new coat and eyes. The squirrel and the hedgehog are bent from it: other heads, ears, tail, claws and spines |
+
+All of them also got bones, a light body for far away, and hair or feathers. How they move is made by the code.
 
 ## Sounds
 
