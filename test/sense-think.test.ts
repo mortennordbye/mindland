@@ -8,12 +8,13 @@ import { test, type TestContext } from 'node:test'
 import { APIConnectionTimeoutError } from '@anthropic-ai/sdk'
 import type Anthropic from '@anthropic-ai/sdk'
 import { ANSWER, counted, priceOf, Purse, sizeOf, worst } from '../src/server/cost.ts'
-import { Journal } from '../src/server/journal.ts'
+import { Journal, type Step } from '../src/server/journal.ts'
 import { Memory } from '../src/server/memory.ts'
 import { Mind, type Client, type Options } from '../src/server/mind.ts'
 import { toolsFor } from '../src/server/mind-tools.ts'
 import { presentOf } from '../src/server/present.ts'
 import { lastWords } from '../src/server/talk.ts'
+import { ended } from '../src/server/vain.ts'
 import { kept, markEnds, openStep, Wishes, type Wish } from '../src/server/wishes.ts'
 import { World } from '../src/server/world.ts'
 import { DAY, HOUR, until } from '../src/shared/clock.ts'
@@ -198,4 +199,42 @@ test('in the night after a sleep in the evening he reads that he is not tired ye
   w.state.woke = at - HOUR / 2; w.state.activity = { kind: 'idle' }
   assert.match(w.sleep(), /no sleep comes\. You slept not long ago, and you are not tired yet\.$/)
   a.go(3); w.state.activity = { kind: 'idle' }; w.state.body.at = a.now(); assert.match(w.sleep(), /^You slept/)
+})
+
+const MESH = { id: 'b9', what: 'own', name: 'mesh', turn: 0, craft: 0.5, left: 0, wear: 0, how: 'press', work: 1, mix: { body: { of: 'clay', n: 3, has: 3, need: 3, fit: 0.5, parts: { clay: 2, stick: 1 } } } }
+const before = (p: Anthropic.MessageCreateParamsNonStreaming) => /Before now:\n([\s\S]*?)\n\n/.exec(textOf(p))?.[1]?.split('\n').map(l => l.replace(/^day [^:]*: /, '')) ?? []
+/** Three times roots on a mesh that keeps nothing, one try and two looks for what is not there. Then the conversation starts again. */
+async function vain(t: TestContext, sense = true, more: Reply[] = []) {
+  const a = life(t, {}, sense), s = a.l.world.state; s.built = [{ ...MESH, x: s.x + 0.5, z: s.z, at: a.now() } as never]
+  const has = () => { a.l.world.state.carry = { roots: { n: 3, old: 0, wet: 0 } } }, act = async (name: string, input: object) => { await a.think({ content: [call(name, input)] }); a.go(0.1) }
+  for (let k = 0; k < 3; k++) { has(); await act('put_down', { what: '3 roots', on: 'mesh' }); a.l.world.state.heaps = [] }
+  for (let k = 0; k < 2; k++) await act('go_on', { thing: 'line of roots' })
+  has(); await act('put_down', { what: '3 roots' })
+  for (const r of more) { await a.think(r); a.go(0.1) }
+  await a.think(full); a.go(0.1); await a.think(); return { a, list: before(a.sent.at(-1)!) }
+}
+test('when his thoughts begin again he still knows what came to nothing, and equal ones stand there once', async t => {
+  const { a, list } = await vain(t); assert.equal(a.sent.at(-1)!.messages.length, 1); t.diagnostic(list.join('\n'))
+  assert.deepEqual(list.filter(l => /mesh/.test(l)), ['Laid 3 roots on the mesh. They did not stay on it. It was so each time.'])
+  assert.deepEqual(list.filter(l => /line of roots/.test(l)), ['Wanted to go on with the line of roots. There was no "line of roots" beside you. It was so each time.'])
+  assert.equal(list.filter(l => l === 'Laid down 3 roots').length, 1, 'what worked is told as before')
+  assert(a.l.world.state.events.filter(e => e.text === 'Laid down 3 roots').length === 4, 'what happened stays as it is')
+})
+test('without the switch the list of what he did is as before', async t => { const { list } = await vain(t, false); assert.deepEqual(list, Array(4).fill('Laid down 3 roots')) })
+test('the end of an act is short and true: only what came to nothing has one, and the list does not grow', () => {
+  const at = (k: number) => START + k * 60_000, step = (k: number, name: string, input: object, result: string, ok = true) => ({ id: k, at: at(k), kind: 'thought', feeling: '', mood: 50, place: '', did: [{ name, input, result, ok }] }) as Step, ev = (k: number, text: string) => ({ at: at(k) + 1000, text })
+  const list = (events: ReturnType<typeof ev>[], steps: Step[], all = true, told: string[] = []) => ended(events, steps, all, told).map(l => l.text), first = ev(0, 'Woke up'), roots = (k: number) => step(k, 'gather', { what: 'roots' }, 'There are no roots here now. You hold 1 root.')
+  setGrow(['sense']); try {
+    assert.deepEqual(list([first, ev(1, 'Tried to weave the long grass. It did not work')], [step(1, 'try', { action: 'weave', things: ['long grass'] }, 'Over and under. Then the end jumps out and all of it comes loose. You still hold the long grass.')]), ['Woke up', 'Tried to weave the long grass. It did not work: over and under. Then the end jumps out and all of it comes loose.'])
+    assert.deepEqual(list([first, ev(1, 'Laid down 1 bunch of herbs')], [step(1, 'put_down', { what: 'herbs', on: 'the drying rack' }, 'You walked to the drying rack. The drying rack is only begun. There is no stick across it, and the bunch of herbs falls through. 1 bunch of herbs lies on the ground beside you now.')]), ['Woke up', 'Laid 1 bunch of herbs on the drying rack. It did not stay there.'])
+    assert.deepEqual(list([first], [step(1, 'pick_up', { thing: 'fish trap' }, 'The fish trap stays where it is. You cannot carry it.')]), ['Woke up', 'Wanted to pick up the fish trap. You could not carry it.'])
+    assert.deepEqual(list([first, ev(1, 'Walked to the lake')], [step(1, 'walk_to', { target: 'lake' }, 'You walked towards the lake. You found no way to go nearer.')]), ['Woke up', 'Walked towards the lake. You found no way to go nearer.'])
+    // Between two that failed one worked: "each time" would be a lie.
+    const worked = step(2, 'gather', { what: 'roots' }, 'You have 3 roots now.'); assert.deepEqual(list([first, ev(2, 'Gathered 3 roots')], [roots(1), worked, roots(3)]), ['Woke up', 'Wanted to gather roots. There were no roots there.', 'Gathered 3 roots', 'Wanted to gather roots. There were no roots there.'])
+    assert.deepEqual(list([first, ev(2, 'Gathered 3 roots')], [worked]), ['Woke up', 'Gathered 3 roots'])
+    // Not what never began, what broke, or what he hears in any case.
+    assert.deepEqual(list([first], [step(1, 'gather', { what: 'roots' }, 'You did not do it.', false), step(2, 'gather', { what: 'roots' }, '')]), ['Woke up']); assert.deepEqual(list([first], [roots(1)], true, [roots(1).did![0]!.result!]), ['Woke up'])
+    const many = ['roots', 'herbs', 'fish', 'nuts', 'berries', 'reeds', 'vines'].map((what, k) => step(k + 1, 'gather', { what }, `There are no ${what} within reach.`)); assert.equal(list([first], many).length, 6)
+    assert.deepEqual(list([first], many, false), ['Woke up'], 'the night has these answers already')
+  } finally { setGrow([]) }
 })
