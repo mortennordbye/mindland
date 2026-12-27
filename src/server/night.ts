@@ -4,7 +4,7 @@
  * The reasons are for the page behind the scenes. Nothing of them goes to him.
  */
 import { DAY, HOUR, hourOf } from '../shared/clock.ts'
-import { STUFF } from '../shared/craft.ts'
+import { list, STUFF } from '../shared/craft.ts'
 import { RESTED, STARTLED, WIDE } from '../shared/state.ts'
 import type { Moment } from './memory.ts'
 import { deeds, isDeed, isSpeech } from '../shared/speech.ts'
@@ -104,7 +104,7 @@ function kinOf(m: Moment, all: readonly Moment[]): string | undefined {
   const t = m.text, at = m.place && ` at the ${m.place}`, has = (r: RegExp) => all.some(o => isDeed(r, o.text)), who = speaker(t)
   if (who && isSpeech(t)) return `${who} spoke to you more than once.`
   const got = /^(Gathered|Harvested) \d+ (.+)$/.exec(t), ate = /^Ate (.+)$/.exec(t), worked = /^Worked on (the .+)$/.exec(t)
-  if (got) return at && `${got[1]} ${nameOf(got[2]!)}${at}, more than once.`
+  if (got) return at && `${got[1]} ${list(got[2]!.split(/(?:, | and )(?=\d)/).map(n => nameOf(n.replace(/^\d+ /, ''))))}${at}, more than once.`
   if (ate) return has(/^(Became ill|Got ill)/) ? undefined : `Ate ${nameOf(ate[1]!)} more than once, and did not get ill.`
   if (t === 'Drank water') return at && `Drank water${at}, more than once.`
   if (worked) return `Worked on ${worked[1]} more than once.`

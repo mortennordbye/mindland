@@ -7,8 +7,8 @@ import { join } from 'node:path'
 import { DAY, HOUR } from '../shared/clock.ts'
 import { list, parse, some, stuff } from '../shared/craft.ts'
 import { DAYS, FIELD, partOf, speed, stageOf, tires, yieldOf, type BedShown, type FarmShown, type FieldCrop, type Grown, type RowShown, type WildShown } from '../shared/farm.ts'
-import { waterNear, type Pt } from '../shared/land.ts'
-import { distanceTo, exposure, hash, type Built, type Crop } from '../shared/made.ts'
+import { canReach, waterNear, type Pt } from '../shared/land.ts'
+import { distanceTo, exposure, hash, walkable, type Built, type Crop } from '../shared/made.ts'
 import { sourcesNear, type Source } from '../shared/nature.ts'
 import { isOwn } from '../shared/own.ts'
 import { degreesAt, isLight, rainAt, yearDay } from '../shared/seasons.ts'
@@ -27,8 +27,8 @@ type Who = 'hare' | 'mouse' | 'birds' | 'hen' | 'pig' | 'cow' | 'horse'
 type RowMore = { p: number; old?: true; kin: number; eaten: number; thirst: number; ripe: number; dry: number }
 /** last, tired: for each row, what stood there and how poor the earth is. trace: what ate there, and when. */
 type BedMore = { weeds: number; tired: number[]; last: string[]; rows: (RowMore | null)[]; trace?: { who: Who; crop: Grown; at: number } }
-/** Work of his paws that has an end: what it does then. It counts only when the event comes. */
-type Doing = { event: string; does: 'cut' | 'weed' | 'feed' | 'save'; bed: string; row?: number; much?: number }
+/** Work of his paws that has an end: what it does then, with these beds or rows. It counts only when the event comes. what: the key that he sows in the row. */
+type Doing = { event: string; does: 'cut' | 'weed' | 'feed' | 'save' | 'sow' | 'water'; at: { bed: string; row?: number; what?: string }[]; much?: number }
 type Pen = { thirst: number; closed: number }
 /** gates: the pieces of fence that stand open now, and where they belong. hinged: those that he has opened at some time. */
 export type FarmFile = {
@@ -36,7 +36,7 @@ export type FarmFile = {
   figures: Record<string, { x: number; z: number; at: number }>; dung: number; doing?: Doing; dice: number
 }
 
-const REACH = 1.5, SEES = 8, WILD = 7, KEEPS_OFF = 10, FIGURE = 6, FEARS = 5 * DAY, STEP = HOUR / 2 // metres, and how long the birds fear a new figure
+const REACH = 1.5, NEXT = 3.4, SEES = 8, WILD = 7, KEEPS_OFF = 10, FIGURE = 6, FEARS = 5 * DAY, STEP = HOUR / 2 // metres, and how long the birds fear a new figure
 const DRY_STEM = 40, FALLS = 11 * 24, SPENT = 9 * 24 // hours: so long grain and beans need to dry on the stem, until the dry ears are empty, and until flowers and soft fruit are over
 const AGAIN = 14 * DAY, MOST_WILD = 12
 const big = (t: string) => t[0]!.toUpperCase() + t.slice(1), far = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z), clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v)), tenth = (v: number) => Math.round(v * 10) / 10
@@ -51,7 +51,7 @@ const STANDS: Record<FieldCrop, string> = {
   grain: 'Between the grass stand thin stalks with heavy ears. There are hard grains in them.', carrots: 'A plant with fine leaves and a dry flat head stands there. The head is full of small seeds, and the root smells of carrot.', cabbage: 'A dry plant with thick leaves stands there. In its thin pods are small round cabbage seeds.',
   onions: 'Tall round leaves stand between the grass. They smell sharp, like onion.', potatoes: 'Low plants with dark leaves stand there. Where the earth is open, something round and brown looks out of it.', beans: 'A thin plant climbs up on the others there. Pods with beans hang on it.',
 }
-const HOLDS: Record<FieldCrop, [is: FarmStuff | 'beans', n: number][]> = { grain: [['dry grain ears', 3]], carrots: [['carrot seeds', 2]], cabbage: [['cabbage seeds', 2]], onions: [['onion', 5]], potatoes: [['potato', 5]], beans: [['beans', 2]] }
+const HOLDS: Record<FieldCrop, [is: FarmStuff | 'beans', n: number][]> = { grain: [['dry grain ears', 3]], carrots: [['carrot seeds', 2]], cabbage: [['cabbage seeds', 2]], onions: [['onion', 3]], potatoes: [['potato', 3]], beans: [['beans', 2]] }
 const LEAVES: Record<Who, (crop: string) => string> = {
   hare: c => `Something has bitten off leaves of the ${c} in your garden. Small round droppings lie beside them.`, mouse: c => `Some of the ${c} in your garden is gnawed. The marks of small teeth are in it.`,
   birds: c => `Something has picked at the ${c} in your garden. Small prints of birds are in the loose earth.`,
@@ -74,7 +74,7 @@ export class Farm implements Part {
       weeds: clamp(num(b.weeds)), tired: [0, 1, 2].map(i => clamp(num(arr(b.tired)[i]))), last: [0, 1, 2].map(i => String(arr(b.last)[i] ?? '')), ...(b.trace && LEAVES[b.trace.who] && { trace: b.trace }),
       rows: [0, 1, 2].map(i => { const r = arr(b.rows)[i]; return r && typeof r === 'object' && typeof r.p === 'number' ? { p: r.p, ...(r.old && { old: true as const }), kin: clamp(num(r.kin)), eaten: clamp(num(r.eaten)), thirst: clamp(num(r.thirst)), ripe: num(r.ripe), dry: num(r.dry) } : null }),
     } satisfies BedMore]))
-    this.#f = { v: 1, ...(typeof f.at === 'number' && { at: f.at }), beds, kin: map(f.kin), taken: map(f.taken), seen: arr(f.seen), rings: arr(f.rings).filter(r => r && [r.x, r.z, r.turn, r.w, r.d].every(Number.isFinite)), gates: map(f.gates), hinged: arr(f.hinged).filter(id => typeof id === 'string'), pens: map(f.pens), figures: map(f.figures), dung: num(f.dung), ...(f.doing && typeof f.doing.event === 'string' && { doing: f.doing }), dice: num(f.dice) }
+    this.#f = { v: 1, ...(typeof f.at === 'number' && { at: f.at }), beds, kin: map(f.kin), taken: map(f.taken), seen: arr(f.seen), rings: arr(f.rings).filter(r => r && [r.x, r.z, r.turn, r.w, r.d].every(Number.isFinite)), gates: map(f.gates), hinged: arr(f.hinged).filter(id => typeof id === 'string'), pens: map(f.pens), figures: map(f.figures), dung: num(f.dung), ...(f.doing && typeof f.doing.event === 'string' && Array.isArray(f.doing.at) && { doing: { ...f.doing, at: f.doing.at.filter(o => o && typeof o === 'object') } }), dice: num(f.dice) }
   }
   get file(): FarmFile { return this.#f }
   get #s(): State { return this.#l.body.state }
@@ -89,8 +89,21 @@ export class Farm implements Part {
   /** All of them in the order of the rows in world.json. */
   #all(): Built[] { return this.#s.built.filter(b => b.what === 'garden bed') }
   #more(b: Built): BedMore { return (this.#f.beds[b.id] ??= bare()) }
-  /** The rows of all beds within his reach: he waters each of them, and not only those of the nearest bed. */
-  reached(): (Row | null)[] { return this.#near(REACH).flatMap(b => [0, 1, 2].map(i => this.#row(b, i) ?? null)) }
+  /** The beds that he works on in one go: those within his reach, and each one that lies beside one of them. The near ones come first. */
+  #garden(): Built[] {
+    const out = this.#near(REACH), rest = this.#near(20).filter(b => !out.includes(b))
+    for (const b of out) for (const o of [...rest]) if (far(b, o) < NEXT) { out.push(o); rest.splice(rest.indexOf(o), 1) }
+    return out
+  }
+  #rowsOf(beds: Built[]): (Row | null)[] { return beds.flatMap(b => [0, 1, 2].map(i => this.#row(b, i) ?? null)) }
+  /** He begins to water: which beds, and what stands in them. While he does it he can take some steps, so the end must not look again at what is near. */
+  waters(): { beds: number; rows: (Row | null)[] } {
+    const beds = this.#garden().filter(b => this.#rowsOf([b]).some(r => r)), rows = this.#rowsOf(beds)
+    if (beds.length) { this.#f.doing = { event: 'Watered the plants', does: 'water', at: beds.map(b => ({ bed: b.id })) }; this.#keep() }
+    return { beds: beds.length, rows }
+  }
+  /** The rows that he has watered now. */
+  watered(): (Row | null)[] { const d = this.#f.doing; return this.#rowsOf(d?.does === 'water' ? this.#all().filter(b => d.at.some(o => o.bed === b.id)) : this.#near(REACH)) }
   #near(d: number, all = this.#all()): Built[] { const s = this.#s; return all.filter(b => !b.held && b.left <= 0 && distanceTo(b, s.x, s.z) < d).sort((a, b) => distanceTo(a, s.x, s.z) - distanceTo(b, s.x, s.z)) }
   #row(b: Built, i: number) { return this.#s.rows[this.#all().indexOf(b) * 3 + i] ?? null }
   #put(b: Built, i: number, row: State['rows'][number]) { const at = this.#all().indexOf(b) * 3 + i; this.#s.rows = this.#s.rows.map((r, k) => (k === at ? row : r)) }
@@ -279,7 +292,8 @@ export class Farm implements Part {
     if (!crop) return
     const bed = this.#near(60).find(b => [0, 1, 2].some(i => { const r = this.#row(b, i); return r && this.crop(r.what) === crop && r.grown >= 1 }))
     if (bed) return [bed.x, bed.z]
-    return this.#wild(s.x, s.z, 120).filter(o => o.crop === crop && this.#f.seen.includes(o.src.id)).sort((a, b) => Math.hypot(a.src.at[0] - s.x, a.src.at[1] - s.z) - Math.hypot(b.src.at[0] - s.x, b.src.at[1] - s.z))[0]?.src.at
+    const all = this.#wild(s.x, s.z, 120).filter(o => o.crop === crop && this.#f.seen.includes(o.src.id)), can = all.length ? canReach([s.x, s.z], walkable(s.built)) : undefined // some stand where no way goes
+    return all.filter(o => can!(o.src.at)).sort((a, b) => Math.hypot(a.src.at[0] - s.x, a.src.at[1] - s.z) - Math.hypot(b.src.at[0] - s.x, b.src.at[1] - s.z))[0]?.src.at
   }
 
   // ---- the work of his paws
@@ -288,22 +302,29 @@ export class Farm implements Part {
   /** What he began is done when its event comes. Something else came in between: then nothing of it happened. */
   #ends(event?: string) {
     const f = this.#f, d = f.doing, a = this.#s.activity
-    if (!d || (a.kind === 'try' && a.then.event === d.event) || 'left' in a) return
+    if (!d || (a.kind === 'try' && a.then.event === d.event) || (a.kind === 'water' && d.does === 'water') || 'left' in a) return
     delete f.doing
-    const b = this.#all().find(b => b.id === d.bed), m = b && this.#more(b)
-    if (event !== d.event || !b || !m) return
-    if (d.does === 'weed') m.weeds = 0
-    else if (d.does === 'feed') m.tired = m.tired.map(t => clamp(t - (d.much ?? 0)))
-    else if (d.row !== undefined && m.rows[d.row]) {
-      const crop = this.crop(this.#row(b, d.row)?.what), x = m.rows[d.row]!
-      if (d.does === 'save') { x.eaten = Math.min(0.8, x.eaten + 0.3); this.#f.kin[crop as FieldCrop] = clamp((this.#f.kin[crop as FieldCrop] ?? 0) + 0.25) }
-      else { m.tired[d.row] = tires(m.tired[d.row]!, crop, m.last[d.row]!); m.last[d.row] = crop; m.rows[d.row] = null; this.#put(b, d.row, null) }
+    if (event !== d.event || d.does === 'water') return
+    for (const o of d.at) {
+      const b = this.#all().find(b => b.id === o.bed), i = o.row, m = b && this.#more(b)
+      if (!b || !m) continue
+      if (d.does === 'weed') m.weeds = 0
+      else if (d.does === 'feed') m.tired = m.tired.map(t => clamp(t - (d.much ?? 0)))
+      else if (i === undefined) continue
+      else if (d.does === 'sow') { if (o.what && !this.#row(b, i)) this.#put(b, i, { planted: this.#now, grown: 0, wet: 0.3, old: 0, size: this.#skill(), what: o.what as Crop }) }
+      else if (m.rows[i]) {
+        const crop = this.crop(this.#row(b, i)?.what), x = m.rows[i]!
+        if (d.does === 'save') { x.eaten = Math.min(0.8, x.eaten + 0.3); f.kin[crop as FieldCrop] = clamp((f.kin[crop as FieldCrop] ?? 0) + 0.25) }
+        else { m.tired[i] = tires(m.tired[i]!, crop, m.last[i]!); m.last[i] = crop; m.rows[i] = null; this.#put(b, i, null) }
+      }
     }
+    if (d.does === 'sow') this.#matches(this.#now)
   }
   #face(b: Built) { this.#l.body.face([b.x, b.z]) }
   /** Which crop he means with these words. */
   #crop(text: string): Grown | undefined { return WORDS.find(([r]) => r.test(text))?.[1] ?? MIX.find(([r]) => r.test(text))?.[1] }
-  #cut(crop?: Grown): { b: Built; i: number } | undefined { for (const b of this.#near(REACH)) for (let i = 0; i < 3; i++) { const r = this.#row(b, i), c = r && this.crop(r.what); if (r && c !== 'flowers' && r.grown >= 1 && (!crop || c === crop)) return { b, i } } return undefined }
+/** What is ripe in his garden, of this crop or of all: he takes all of it in one go. */
+  #cut(crop?: Grown): { b: Built; i: number }[] { return this.#garden().flatMap(b => [0, 1, 2].flatMap(i => { const r = this.#row(b, i), c = r && this.crop(r.what); return r && c !== 'flowers' && r.grown >= 1 && (!crop || c === crop) ? [{ b, i }] : [] })) }
 
   /** For the hand that takes: what is ripe, the weeds, the ash of a dead fire, and what grows wild. undefined: the old way knows it. */
   gather(thing: string): string | undefined {
@@ -319,7 +340,7 @@ export class Farm implements Part {
     const crop = this.#crop(text), seeds = /\bseeds?\b/.test(text)
     if (thing && !crop) return
     const here = seeds ? undefined : this.#cut(crop)
-    if (here) return this.#harvest(here.b, here.i)
+    if (here?.length) return this.#harvest(here)
     if (!crop) return
     const key = this.stuff.key(seeds ? `${crop.replace(/s$/, '')} seeds` : FRUIT[crop as FieldCrop] ?? crop), wild = this.#wild(s.x, s.z, REACH + 0.3).find(o => o.crop === crop)
     if (key && this.stuff.have()[key] && !wild) return // it lies beside him
@@ -331,25 +352,31 @@ export class Farm implements Part {
     for (const b of this.#near(REACH)) for (let i = 0; i < 3; i++) { const r = this.#row(b, i); if (r && r.grown < 1 && this.crop(r.what) === crop && r.grown > 0.28) return ['carrots', 'potatoes', 'onions'].includes(crop) ? `You push a little earth to the side. The ${crop} under it are still small. You push the earth back.` : crop === 'grain' ? 'The ears are green, and there is nothing hard in them yet. You leave them.' : `The ${crop} here ${crop === 'cabbage' ? 'is' : 'are'} not ripe yet. You leave ${crop === 'cabbage' ? 'it' : 'them'}.` }
     return undefined
   }
-  #harvest(b: Built, i: number): string {
+  /** What one ripe row gives: the harvest, and a handful of seeds of the crops that have some. */
+  #yields(b: Built, i: number) {
     const r = this.#row(b, i)!, m = this.#more(b), x = m.rows[i] ?? { p: r.planted, old: true as const, kin: 0, eaten: 0, thirst: 0, ripe: 0, dry: 0 }, crop = this.crop(r.what), field = FIELD.includes(crop as FieldCrop) && !x.old, stem = (crop === 'grain' || crop === 'beans') && x.dry >= DRY_STEM && !x.old
     const n = field ? yieldOf(crop as FieldCrop, { size: r.size ?? 0, eaten: x.eaten, thirst: x.thirst, tired: m.tired[i]!, kin: x.kin }) : 4 + Math.round(3 * (r.size ?? 0))
     const is = !field ? r.what! : crop === 'grain' ? (stem ? 'dry grain ears' : 'grain ears') : crop === 'beans' ? (stem ? 'dry beans' : 'beans') : FRUIT[crop as FieldCrop], key = !field || is === 'carrots' || is === 'beans' ? is : this.stuff.key(is, true)!
     const more = field ? SEED_OF[crop as FieldCrop] : 'seeds', seed = more && this.stuff.key(more, true)
-    this.#face(b)
-    this.#l.body.grown?.ties?.took(this.#s, key, this.#now, { of: b, caught: true })
-    this.#does({ event: `Harvested ${some(n, key)}`, does: 'cut', bed: b.id, row: i }, crop === 'grain' ? 'cut' : 'dig', 0.15 + 0.035 * n, { good: { [key]: n, ...(seed && { [seed]: 1 }) }, skill: 'gardening', much: 0.02 })
-    const how = { carrots: 'You pull them out by their tops, and dark earth falls off.', cabbage: 'You bite through the thick stems.', onions: 'You pull them up, and their skins rustle.', potatoes: 'You dig with both paws, and one after the other they lie open in the earth.', beans: stem ? 'The brown pods break open in your paws.' : 'You pull the pods off and open them.', grain: stem ? 'You cut the dry stalks near the ground. They rustle, and some grains fall.' : 'You cut the stalks near the ground.', tomatoes: '', pumpkins: '', flowers: '' }[crop]
-    return `You took ${some(n, key)}. ${how}${x.eaten > 0.25 ? ' Something has eaten of them before you.' : ''}${field && crop === 'beans' ? ' Where they stood the earth is dark, with small white knots on the roots.' : m.tired[i]! > 0.45 ? ' They are small, and the earth there is pale.' : ''}${seed && field ? ' From the head of one that stood long you shake a handful of seeds.' : ''}`.replace(/ {2,}/g, ' ').trim()
+    return { b, i, crop, field, stem, n, key, seed, eaten: x.eaten > 0.25, pale: m.tired[i]! > 0.45 }
+  }
+  #harvest(at: { b: Built; i: number }[]): string {
+    const all = at.map(o => this.#yields(o.b, o.i)), got: Record<string, number> = {}, seeds: Record<string, number> = {}
+    for (const o of all) { got[o.key] = (got[o.key] ?? 0) + o.n; if (o.seed) seeds[o.seed] = (seeds[o.seed] ?? 0) + 1; this.#l.body.grown?.ties?.took(this.#s, o.key, this.#now, { of: o.b, caught: true }) }
+    const took = list(Object.entries(got).map(([k, n]) => some(n, k))), n = all.reduce((n, o) => n + o.n, 0), kinds = [...new Map(all.map(o => [o.key, o])).values()], good = { ...got }
+    for (const [k, n] of Object.entries(seeds)) good[k] = (good[k] ?? 0) + n
+    this.#face(all[0]!.b)
+    this.#does({ event: `Harvested ${took}`, does: 'cut', at: all.map(o => ({ bed: o.b.id, row: o.i })) }, all[0]!.crop === 'grain' ? 'cut' : 'dig', 0.1 + 0.08 * all.length + 0.02 * n, { good, skill: 'gardening', much: 0.02 * Math.min(3, all.length) })
+    const how = ({ crop, stem }: (typeof all)[number]) => ({ carrots: 'You pull the carrots out by their tops, and dark earth falls off.', cabbage: 'You bite through the thick stems of the cabbage.', onions: 'You pull the onions up, and their skins rustle.', potatoes: 'You dig for the potatoes with both paws, and one after the other they lie open in the earth.', beans: stem ? 'The brown pods of the beans break open in your paws.' : 'You pull the pods off and open them.', grain: stem ? 'You cut the dry stalks near the ground. They rustle, and some grains fall.' : 'You cut the stalks near the ground.', tomatoes: '', pumpkins: '', flowers: '' })[crop]
+    return [`You took ${took}.`, ...kinds.slice(0, 2).map(how), all.some(o => o.eaten) && 'Something has eaten of them before you.', all.some(o => o.field && o.crop === 'beans') ? 'Where the beans stood the earth is dark, with small white knots on the roots.' : all.some(o => o.pale) && 'Some are small, and the earth there is pale.', all.some(o => o.field && o.seed) && 'From the head of one that stood long you shake a handful of seeds.'].filter(Boolean).join(' ')
   }
   #weed(): string | undefined {
-    const b = this.#near(REACH).sort((a, b) => this.#more(b).weeds - this.#more(a).weeds)[0]
-    if (!b) return
-    if (this.#more(b).weeds < 0.12) return 'Hardly a weed stands in the garden bed.'
-    this.#face(b)
-    const much = this.#more(b).weeds
-    this.#does({ event: 'Pulled weeds out of the garden', does: 'weed', bed: b.id }, 'dig', 0.1 + 0.35 * much, { good: { grass: Math.max(1, Math.round(3 * much)) }, skill: 'gardening', much: 0.015 })
-    return 'You pull the weeds out with their roots. The earth between the rows is open again.'
+    const beds = this.#garden(), all = beds.filter(b => this.#more(b).weeds >= 0.12), much = all.reduce((n, b) => n + this.#more(b).weeds, 0)
+    if (!beds.length) return
+    if (!all.length) return 'Hardly a weed stands in the garden bed.'
+    this.#face(all[0]!)
+    this.#does({ event: 'Pulled weeds out of the garden', does: 'weed', at: all.map(b => ({ bed: b.id })) }, 'dig', 0.1 + 0.35 * much, { good: { grass: Math.max(1, Math.round(3 * much)) }, skill: 'gardening', much: 0.015 })
+    return `You pull the weeds out with their roots${all.length > 1 ? ', in one bed after the other' : ''}. The earth between the rows is open again.`
   }
 
   attempt(t: Try): string | undefined {
@@ -363,17 +390,17 @@ export class Farm implements Part {
     if (word === 'weed' || ((/\bweeds?\b/i.test(names) || (/\b(weeds?|weeding)\b/i.test(t.idea ?? '') && held.every(o => stuff(o.key).tool || (stuff(o.key).sharp ?? 0) > 0) && !/\b(path|way|water|river|lake|stream)\b/i.test(t.idea ?? ''))) && /^(pull|dig|cut|use|press|hit|remove|clear|tear|rub|gather|take|throw)$/.test(word) && !/\b(rope|basket|weave)\b/i.test(text))) return this.#weed()
     const crop = this.#crop(names), idea = t.idea ?? ''
     if ((/^(save|keep|collect|choose|pick)$/.test(word) || /\b(save|keep|collect|choose)\b.*\b(seeds?|best|largest|biggest)\b/i.test(idea)) && /\bseeds?\b|\bbest\b|\b(larg|bigg)est\b/i.test(`${names} ${idea}`)) {
-      const at = this.#cut(this.#crop(`${names} ${idea}`)), c = at && this.crop(this.#row(at.b, at.i)!.what), m = at && this.#more(at.b).rows[at.i]
+      const [at] = this.#cut(this.#crop(`${names} ${idea}`)), c = at && this.crop(this.#row(at.b, at.i)!.what), m = at && this.#more(at.b).rows[at.i]
       if (at && c && FIELD.includes(c as FieldCrop) && m && !m.old && m.eaten < 0.6) {
         const [is, n] = Object.entries(SOWS[c as FieldCrop]).at(c === 'onions' || c === 'grain' ? 0 : -1)! as [string, number], key = this.stuff.key(is, true)!
         this.#face(at.b)
-        this.#does({ event: `Kept seeds of the best ${c}`, does: 'save', bed: at.b.id, row: at.i }, 'cut', 0.25, { good: { [key]: n * 2 }, skill: 'gardening', much: 0.03 })
+        this.#does({ event: `Kept seeds of the best ${c}`, does: 'save', at: [{ bed: at.b.id, row: at.i }] }, 'cut', 0.25, { good: { [key]: n * 2 }, skill: 'gardening', much: 0.03 })
         return `You look for the largest and strongest of the ${c}. From them you take ${some(n * 2, key)}. The others still stand there.`
       }
     }
-    const digs = held.every(o => stuff(o.key).tool || (stuff(o.key).sharp ?? 0) > 0 || (cropOf(o.is) === crop && (!!this.#cut(crop) || (/^(harvest|reap|pull|cut|dig)$/.test(word) && !!this.#unripe(crop!))))), takes = /^(harvest|reap|pull|pick|dig|cut|lift|take|use)$/.test(word)
-    if (takes && crop && digs && !BUILDS.test(text) && !/\b(plant|sow|seeds?)\b/i.test(idea)) { const at = this.#cut(crop); return at ? this.#harvest(at.b, at.i) : this.#unripe(crop) }
-    if (/^(harvest|reap)$/.test(word) && !crop) { const at = this.#cut(); if (at) return this.#harvest(at.b, at.i); return 'Nothing in the garden is ripe yet.' }
+    const digs = held.every(o => stuff(o.key).tool || (stuff(o.key).sharp ?? 0) > 0 || (cropOf(o.is) === crop && (!!this.#cut(crop).length || (/^(harvest|reap|pull|cut|dig)$/.test(word) && !!this.#unripe(crop!))))), takes = /^(harvest|reap|pull|pick|dig|cut|lift|take|use)$/.test(word)
+    if (takes && crop && digs && !BUILDS.test(text) && !/\b(plant|sow|seeds?)\b/i.test(idea)) { const at = this.#cut(crop); return at.length ? this.#harvest(at) : this.#unripe(crop) }
+    if (/^(harvest|reap)$/.test(word) && !crop) { const at = this.#cut(); if (at.length) return this.#harvest(at); return 'Nothing in the garden is ripe yet.' }
     if ((word === 'dig' || word === 'hoe' || word === 'rake' || word === 'loosen') && digs && /\b(rows?|furrow|line|holes? for (the )?seeds?|loose\w*)\b/i.test(`${names} ${idea}`) && !BUILDS.test(`${text} ${names}`) && !/\b(garden bed|deep|large|long)\b/i.test(idea)) {
       const b = beds.find(b => [0, 1, 2].some(i => !this.#row(b, i)))
       if (!b) return
@@ -388,17 +415,21 @@ export class Farm implements Part {
     const held = this.stuff.named(t).filter(o => cropOf(o.is) && SOWS[cropOf(o.is)!][o.is] !== undefined), it = held[0], s = this.#s
     if (/\b(feed|for the animals|make (a|an)|compost)\b/i.test(text)) return
     if (!it) { const what = t.things.map(o => parse(o)?.what).find(k => k && this.stuff.have()[k]), is = this.stuff.is(what); return sure && is === 'carrots' && this.#near(REACH).length ? 'You push the carrot back into the earth. It stands there like before, and gets no larger. You take it out again.' : undefined }
-    const crop = cropOf(it.is)!, least = SOWS[crop][it.is]!, plain = stuff(it.key).many.replace(/^\w+ of /, ''), beds = this.#near(REACH), b = beds.find(b => [0, 1, 2].some(i => !this.#row(b, i)))
-    if (!sure && (/\b(harvest|reap|save|weeds?)\b/i.test(text) || (beds.length && !b) || (this.#cut(crop) && !/\b(sow|sowing|plant|planting|grow|bury|(in|into|under) (the )?(\w+ )?(earth|soil))\b/i.test(text)))) return // what stands there ripe is meant, and not what he holds
+    const crop = cropOf(it.is)!, least = SOWS[crop][it.is]!, plain = stuff(it.key).many.replace(/^\w+ of /, ''), beds = this.#garden(), open = beds.flatMap(b => [0, 1, 2].filter(i => !this.#row(b, i)).map(i => ({ b, i }))), b = open[0]?.b
+    if (!sure && (/\b(harvest|reap|save|weeds?)\b/i.test(text) || (beds.length && !b) || (!!this.#cut(crop).length && !/\b(sow|sowing|plant|planting|grow|bury|(in|into|under) (the )?(\w+ )?(earth|soil))\b/i.test(text)))) return // what stands there ripe is meant, and not what he holds
     if (!beds.length) { if (!sure) return; this.stuff.start('plant', 0.1, { event: 'Tried something. It did not work' }); return `You push the ${plain} between the grass. The roots of the grass are thick there, and no earth is open. You pick the ${plain} up again.` }
     if (!b) return 'All of the open earth here has plants.'
-    if (it.n < least) return `You have only one ${stuff(it.key).one}. It is not enough for a row.`.replace(/one (handful|bunch) /, 'one $1 ')
-    const all = this.#all(), at = all.indexOf(b) * 3
+    // One row of each that he names, and again, until the earth or the seeds are at their end.
+    const left = held.map(o => ({ ...o, crop: cropOf(o.is)!, least: SOWS[cropOf(o.is)!][o.is]! })), rows: { bed: string; row: number; what: string; crop: FieldCrop }[] = [], uses: Record<string, number> = {}
+    for (let more = true; more;) { more = false; for (const o of left) if (o.n >= o.least && open[rows.length]) { const { b, i } = open[rows.length]!; rows.push({ bed: b.id, row: i, what: this.stuff.key(FRUIT[o.crop], true)!, crop: o.crop }); o.n -= o.least; uses[o.key] = (uses[o.key] ?? 0) + o.least; more = true } }
+    if (!rows.length) return `You have only one ${stuff(it.key).one}. It is not enough for a row.`.replace(/one (handful|bunch) /, 'one $1 ')
+    const all = this.#all(), one = Object.keys(uses).length < 2, crops = [...new Set(rows.map(r => r.crop))], pale = open.slice(0, rows.length).some(o => this.#more(o.b).tired[o.i]! > 0.45)
     while (s.rows.length < all.length * 3) s.rows = [...s.rows, null]
-    const i = [0, 1, 2].find(i => !s.rows[at + i])!, fruit = this.stuff.key(FRUIT[crop], true)!
-    this.stuff.use(it.key, least); this.#face(b)
-    this.stuff.start('plant', 0.4 * (1 - 0.4 * this.#skill()), { row: fruit as Crop /* the older program takes any key of STUFF here */, event: `Planted ${crop} in the garden`, skill: 'gardening', key: String(at + i) })
-    return `${crop === 'potatoes' ? 'Each potato lies in a hole of its own.' : `The ${plain} ${/s$/.test(plain) ? 'lie' : 'lies'} in the loose earth, in a line.`} The earth is over ${crop === 'grain' ? 'it' : 'them'} now.${this.#more(b).tired[i]! > 0.45 ? ' It is pale and falls apart between your claws.' : ''}`
+    for (const [k, n] of Object.entries(uses)) this.stuff.use(k, n)
+    this.#face(b)
+    this.#does({ event: `Planted ${list(crops)} in the garden`, does: 'sow', at: rows.map(({ bed, row, what }) => ({ bed, row, what })) }, 'plant', (0.12 + 0.28 * rows.length) * (1 - 0.4 * this.#skill()), { row: rows[0]!.what as Crop /* the first row also by the old way, so that he stands at it and an older program ends it */, key: String(all.indexOf(b) * 3 + rows[0]!.row), skill: 'gardening' })
+    const said = one ? plain : list(Object.keys(uses).map(k => stuff(k).many.replace(/^\w+ of /, ''))), them = !one || /s$/.test(plain)
+    return `${one && crop === 'potatoes' ? 'Each potato lies in a hole of its own.' : `The ${said} ${them ? 'lie' : 'lies'} in the loose earth, in ${rows.length > 1 ? 'lines' : 'a line'}.`} The earth is over ${one && crop === 'grain' ? 'it' : 'them'} now.${pale ? ' It is pale and falls apart between your claws.' : ''}`
   }
   /** Dung and ash on the earth. */
   #feeds(t: Try, word: string, all: string): string | undefined {
@@ -406,7 +437,7 @@ export class Farm implements Part {
     if (!it || !b || !/^(spread|put|lay|dig|press|throw|scatter|mix|use|rub|plant|strew|feed)$/.test(word) || !FIELD_WORDS.test(all)) return
     const n = Math.min(it.n, 3)
     this.stuff.use(it.key, n); this.#face(b)
-    this.#does({ event: `Scattered ${it.is} over the garden`, does: 'feed', bed: b.id, much: n * (it.is === 'dung' ? 0.25 : 0.12) }, 'spread', 0.2, { skill: 'gardening', much: 0.01 })
+    this.#does({ event: `Scattered ${it.is} over the garden`, does: 'feed', at: [{ bed: b.id }], much: n * (it.is === 'dung' ? 0.25 : 0.12) }, 'spread', 0.2, { skill: 'gardening', much: 0.01 })
     return it.is === 'dung' ? 'You work the dung into the earth. It smells strong, and the earth gets dark and crumbly.' : 'The grey ash goes into the earth. The rain and your paws mix it in, and the earth gets darker.'
   }
 
@@ -502,28 +533,26 @@ export class Farm implements Part {
   tell(s: State, now: number): Fact[] {
     if (s.activity.kind === 'sleep' || s.waits) return []
     const out: Fact[] = [], light = isLight(now, s), put = (key: string, text: string, weight: number, again: number | undefined, at: { x: number; z: number }) => out.push({ key: `farm ${key}`, text, weight, ...(again !== undefined && { again }), spots: [[at.x, at.z]] })
-    if (light) for (const o of this.#wild(s.x, s.z, WILD).sort((a, b) => Math.hypot(a.src.at[0] - s.x, a.src.at[1] - s.z) - Math.hypot(b.src.at[0] - s.x, b.src.at[1] - s.z)).slice(0, 2)) put(`wild ${o.crop}`, STANDS[o.crop], 0.55, 40, { x: o.src.at[0], z: o.src.at[1] })
-    for (const b of this.#near(SEES)) {
+    if (light) for (const o of this.#wild(s.x, s.z, WILD).sort((a, b) => Math.hypot(a.src.at[0] - s.x, a.src.at[1] - s.z) - Math.hypot(b.src.at[0] - s.x, b.src.at[1] - s.z)).slice(0, 2)) put(`wild ${o.crop}`, STANDS[o.crop], 0.55, 72, { x: o.src.at[0], z: o.src.at[1] })
+    // All his beds are one garden for him: of two that have the same, he hears it once.
+    const beds = this.#near(SEES), trace = light && beds.flatMap(b => { const t = this.#f.beds[b.id]?.trace; return t && now - t.at < 2 * DAY ? [{ b, t }] : [] }).sort((a, b) => b.t.at - a.t.at)[0], pale = beds.find(b => this.#tired(b))
+    if (trace) put('trace', LEAVES[trace.t.who](trace.t.crop), 0.6, 48, trace.b)
+    if (pale) put('tired', 'The earth in your garden is pale, and it falls apart between your claws.', 0.4, 120, pale)
+    for (const b of beds) {
       const m = this.#f.beds[b.id], r = this.#f.rings.find(r => r.bed === b.id), fences = r ? s.built.filter(o => isFence(o) && o.left <= 0 && far(o, r) < 2.4).length : 0
       if (!m) continue
-      if (m.trace && now - m.trace.at < 2 * DAY && light) put(`trace ${b.id} ${m.trace.who} ${m.trace.crop}`, LEAVES[m.trace.who](m.trace.crop), 0.6, 30, b)
-      if (this.#tired(b)) put(`tired ${b.id}`, 'The earth in your garden is pale, and it falls apart between your claws.', 0.4, 60, b)
-      if (this.shut(b)) put(`shut ${b.id}`, 'The fence closes your garden, and no side of it is open.', 0.4, undefined, b); else if (fences > 1) put(`gap ${b.id} ${fences}`, 'The fence stands along a part of your garden. On the other side the grass goes up to the earth.', 0.4, 30, b)
-      for (let i = 0; i < 3; i++) {
-        const row = this.#row(b, i), x = m.rows[i], crop = row && this.crop(row.what)
-        if (!row || !x || row.grown < 1) continue
-        if (crop === 'grain') put(`ears ${x.p}`, x.dry >= DRY_STEM ? 'The ears of the grain rustle in the wind. Here and there a grain falls out on the earth.' : 'The ears of the grain are gold and heavy, and they hang down.', 0.45, 40, b)
-      }
+      if (this.shut(b)) put(`shut ${b.id}`, 'The fence closes your garden, and no side of it is open.', 0.4, undefined, b); else if (fences > 1) put(`gap ${b.id}`, 'The fence stands along a part of your garden. On the other side the grass goes up to the earth.', 0.4, 72, b)
+      if ([0, 1, 2].some(i => { const row = this.#row(b, i); return row && row.grown >= 1 && this.crop(row.what) === 'grain' && (m.rows[i]?.dry ?? 0) >= DRY_STEM })) put('ears', 'The ears of the grain rustle in the wind. Here and there a grain falls out on the earth.', 0.45, 72, b)
     }
     // What lies in his paws or beside him, and shows what is in it.
     const have = this.stuff, open = light && this.#near(REACH + 0.5).some(b => [0, 1, 2].some(i => !this.#row(b, i))), fire = s.fires.some(f => f.until > now && far(f, s) < 3), water = !!waterNear(s.x, s.z, 1.6)
-    if (have.n('potato')) put('shoots', 'A small white shoot comes out of one of the potatoes.', 0.4, 40, s)
-    if (open && ['carrot seeds', 'cabbage seeds', 'onion seeds', 'grain', 'beans'].some(k => have.n(k as FarmStuff))) put('falls', 'A seed falls out of your paw on the open earth, and it is gone between the dark crumbs.', 0.4, 40, s)
-    if (have.n('dry grain ears')) put('loose', 'The grains sit loose in the dry ears. Some roll out when you press them.', 0.4, 30, s)
-    else if (have.n('grain ears')) put('soft', 'The grains in the fresh ears are still soft. The ears that lie in the sun get pale.', 0.35, 40, s)
-    if (have.n('grain') && !have.n('flour')) put('white', 'One of the grains is broken. It is white inside, like dust.', 0.38, 40, s)
-    if (have.n('flour') && water) put('sticks', 'Your wet paw touches the flour. It sticks together there in a soft lump.', 0.4, 40, s)
-    if (have.n('dough') && fire) put('crust', 'The dough lies near the fire. On the warm side it has a thin hard skin.', 0.45, 30, s)
+    if (have.n('potato')) put('shoots', 'A small white shoot comes out of one of the potatoes.', 0.4, 120, s)
+    if (open && ['carrot seeds', 'cabbage seeds', 'onion seeds', 'grain', 'beans'].some(k => have.n(k as FarmStuff))) put('falls', 'A seed falls out of your paw on the open earth, and it is gone between the dark crumbs.', 0.4, 96, s)
+    if (have.n('dry grain ears')) put('loose', 'The grains sit loose in the dry ears. Some roll out when you press them.', 0.4, 72, s)
+    else if (have.n('grain ears')) put('soft', 'The grains in the fresh ears are still soft. The ears that lie in the sun get pale.', 0.35, 96, s)
+    if (have.n('grain') && !have.n('flour')) put('white', 'One of the grains is broken. It is white inside, like dust.', 0.38, 96, s)
+    if (have.n('flour') && water) put('sticks', 'Your wet paw touches the flour. It sticks together there in a soft lump.', 0.4, 72, s)
+    if (have.n('dough') && fire) put('crust', 'The dough lies near the fire. On the warm side it has a thin hard skin.', 0.45, 48, s)
     for (const r of this.#pens()) if (far(r, s) < 7) {
       const pen = this.#f.pens[r.id], shut = this.#shuts(r.id, r)
       if (shut) put(`pen ${r.id}`, inside(r, s) ? 'The fence stands all round you, and no side is open.' : 'The fence closes a piece of grass all round.', 0.4, inside(r, s) ? 10 : undefined, r)
