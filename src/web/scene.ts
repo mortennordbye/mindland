@@ -311,7 +311,7 @@ export class Scene {
     this.#light(now, s, all ? 100 : dt)
     const t = (now / 1000) % 100000
     const a = s.activity, eating = a.kind === 'eat'
-    if (this.#felling.update(s, now)) this.#falling.again()
+    if (this.#felling.update(s, now, this.next?.grove)) this.#falling.again()
     this.#garden.update(t, camera, all)
     this.ground.update(s, now, camera, all)
     this.#relief.update(camera.position.x, camera.position.z, `${this.ground.changed} ${this.ground.flowed}`, all)
@@ -325,7 +325,7 @@ export class Scene {
     this.#garden.made.slices = this.next?.cart?.wheel; this.#garden.made.field = this.next?.farm
     this.#garden.made.drawings(s, now)
     if (s.built.some(b => b.haul) || this.next?.cart) this.#carts ??= this.#add(new Carts(this.#garden.made.materials))
-    this.raccoon.pull = this.#carts?.update(s, this.next?.cart, now, dt, camera.position) ?? null
+    this.raccoon.pull = this.#carts?.update(s, this.next?.cart, now, dt, camera.position, this.next?.pets?.all) ?? null
     this.raccoon.sees = this.#sees(s, now); this.raccoon.holds = this.#known().some(b => b.then === 'carried'); this.raccoon.update(s, now, dt, camera.position); air.him.value.copy(this.raccoon.root.position)
     this.raccoon.moonlit(this.#asHim ? 0 : this.#moonlit, s.fires, now)
     this.raccoon.root.visible = !this.#grave.update(s, now)

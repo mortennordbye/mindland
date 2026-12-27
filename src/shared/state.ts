@@ -2,6 +2,7 @@ import type { OtherShown } from './other.ts'
 import type { FarmShown } from './farm.ts'
 import type { CartShown } from './cart.ts'
 import type { PetsShown } from './pets.ts'
+import type { Grove } from './grove.ts'
 import type { SproutShown } from './sprout.ts'
 import type { StoneShown } from './stone.ts'
 import type { TrailsShown } from './trails.ts'
@@ -292,7 +293,7 @@ export function feelingOf(s: State, now: number): { word: string; why: string; o
 }
 
 /** What a window gets: the state, the server clock and the cost of today. */
-export type View = { now: number; name: string; state: State; cost: { today: number; limit: number } | null; page?: { title: string; at: number } | null; words?: { waiting: number[]; reached: number[] }; build?: string; place?: Place | null; speed?: number; kinds?: Kinds; ground?: Grounds; next?: { trails?: TrailsShown; other?: OtherShown; sprout?: SproutShown; stone?: StoneShown; wise?: WiseShown; pets?: PetsShown; farm?: FarmShown; cart?: CartShown } } // page: what lies open on the table. words: when somebody spoke, and if it has reached him. build: which page the world gives out now kinds: the look and the words of the new kinds that the state names. place: where he works, as the world has chosen it. It is never saved. speed: only in a short night, how many times as fast his clock goes now. next: his paths, the other raccoon, how the land answers, the rocks that he split the animals of "pets", his field and what he pulls, each only with its switch
+export type View = { now: number; name: string; state: State; cost: { today: number; limit: number } | null; page?: { title: string; at: number } | null; words?: { waiting: number[]; reached: number[] }; build?: string; place?: Place | null; speed?: number; kinds?: Kinds; ground?: Grounds; next?: { trails?: TrailsShown; other?: OtherShown; sprout?: SproutShown; stone?: StoneShown; wise?: WiseShown; pets?: PetsShown; farm?: FarmShown; cart?: CartShown; grove?: Grove } } // page: what lies open on the table. words: when somebody spoke, and if it has reached him. build: which page the world gives out now kinds: the look and the words of the new kinds that the state names. place: where he works, as the world has chosen it. It is never saved. speed: only in a short night, how many times as fast his clock goes now. next: his paths, the other raccoon, how the land answers, the rocks that he split, the new plants the animals of "pets", his field and what he pulls, each only with its switch
 
 export const pathLength = (p: Pt[]) => p.slice(1).reduce((s, b, i) => s + Math.hypot(b[0] - p[i]![0], b[1] - p[i]![1]), 0)
 type Walk = Extract<Activity, { kind: 'walk' }>

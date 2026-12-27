@@ -1,7 +1,7 @@
 /** What he pulls: a cart, a sled, two wheels on a pole, and a round slice of wood. The wheels turn with the way that they roll, the shafts come up to his paws, and what lies on it is what the world says. The rules are in src/shared/cart.ts, and it was a picture first: plan/living-land. */
 import * as THREE from 'three'
-import { HAULS, tripAt, WHEEL, type CartShown, type Haul, type Pose } from '../shared/cart.ts'
-import { ground } from '../shared/land.ts'
+import { HAULS, HORSE_AT, tripAt, WHEEL, type CartShown, type Haul, type Pose } from '../shared/cart.ts'
+import { ground, WATER } from '../shared/land.ts'
 import { hash, type Built, type Goods } from '../shared/made.ts'
 import { partsIn } from '../shared/own.ts'
 import { poseAt, type State } from '../shared/state.ts'
@@ -91,10 +91,18 @@ function leash(o: Wood, held: number, paws: [THREE.Vector3, THREE.Vector3]) {
   for (const [i, e] of [1, -1].entries()) { const a = V(e * 0.2, 0.25, 0.85), rest = V(e * 0.1, 0.02, 1.15), b = rest.clone().lerp(paws[i]!, held), m = a.clone().lerp(b, 0.5); m.y -= mix(0.09, 0.02, held); o.of('rope').tube(held < 0.5 ? [a, V(e * 0.22, 0.03, 0.96), V(e * 0.16, 0.015, 1.2), V(e * 0.02, 0.015, 1.3)] : [a, m, b, b.clone().add(V(0, -0.1, 0.03))], 0.008, 5, o.tie, { steps: 12, long: 14 }) }
 }
 
-/** The rope over the back of the horse and under it, from shaft to shaft. */
-function girth(o: Wood) {
-  const at = (e: number) => shaft(e, 1.5), ring = [[0.34, 0.15], [0.365, 0.33], [0.365, 0.53], [0.315, 0.7], [0.16, 0.785], [0, 0.79], [-0.16, 0.785], [-0.315, 0.7], [-0.365, 0.53], [-0.365, 0.33], [-0.34, 0.15]] as const
-  for (const d of [0, 0.02]) o.of('rope').tube([at(1), ...ring.map(([x, y]) => V(x, AXLE + 0.034 + y, 1.5 + d)), at(-1)], 0.0085, 5, o.tie, { steps: 30, long: 14 })
+type Horse = { id?: string; size?: number; thin?: number }
+/** The rope round the horse as it stands on flat ground: to its side, up from the ground, and forwards from its middle. */
+const RING = [[0.34, 0.844, -0.53], [0.365, 1.02, -0.57], [0.365, 1.215, -0.615], [0.315, 1.38, -0.65], [0.16, 1.44, -0.66], [0, 1.447, -0.66], [-0.16, 1.44, -0.66], [-0.315, 1.38, -0.65], [-0.365, 1.215, -0.615], [-0.365, 1.02, -0.57], [-0.34, 0.844, -0.53]] as const
+/** The same rope on this horse, on this ground: it is smaller when it is young, and it leans with the ground as the horse does. G: the ground so far to the side and so far before the cart. */
+export function ringOn({ size = 1, thin = 0 }: Horse, G: (u: number, v: number) => number): THREE.Vector3[] {
+  const L = 0.55 * size, tips = Math.atan2(G(0, HORSE_AT + L) - G(0, HORSE_AT - L), 2 * L), leans = Math.atan2(G(L / 2, HORSE_AT) - G(-L / 2, HORSE_AT), L), turn = Q.setFromEuler(E.set(-tips, 0, leans))
+  return RING.map(([x, y, z]) => V(x * (1 - 0.1 * thin), y, z).multiplyScalar(size).applyQuaternion(turn).add(V(0, Math.max(G(0, HORSE_AT), WATER - 0.07), HORSE_AT)))
+}
+/** The rope over the back of the horse, from shaft to shaft. */
+function girth(o: Wood, ring: THREE.Vector3[]) {
+  const at = (e: number) => shaft(e, 1.5)
+  for (const d of [0, 0.02]) o.of('rope').tube([at(1), ...ring.map(p => V(p.x, p.y, p.z + d)), at(-1)], 0.0085, 5, o.tie, { steps: 30, long: 14 })
   for (const e of [-1, 1]) lash(o, at(e), Z, X, 0.026, 0.012, { turns: 3, thick: 0.007 })
 }
 
@@ -110,7 +118,7 @@ export function oldCart(id: string, boards: boolean, poles: boolean): THREE.Obje
 }
 
 type One = { key: string; on: THREE.Group; wheels?: THREE.Mesh; body: THREE.Group; rope?: THREE.Mesh; roped: number; end: THREE.Vector3; roll: number; trip: number; base: number; up: number }
-const M = new THREE.Matrix4()
+const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler()
 export class Carts {
   root = new THREE.Group()
   /** The shadows must be drawn again. */
@@ -134,7 +142,7 @@ export class Carts {
     return one
   }
   /** Where each one is in this moment. What comes back is what his paws do when he pulls. */
-  update(s: State, next: CartShown | undefined, now: number, dt: number, eye: THREE.Vector3): Doing | null {
+  update(s: State, next: CartShown | undefined, now: number, dt: number, eye: THREE.Vector3, horses: readonly Horse[] = []): Doing | null {
     let job: Doing | null = null
     const here = new Set<string>(), a = s.activity, he = poseAt(s, now)
     for (const b of s.built) {
@@ -146,14 +154,14 @@ export class Carts {
       let one = this.#all.get(b.id)
       if (one?.key !== key) { const was = one; if (was) this.#drop(was.on); this.#all.set(b.id, one = this.#make(b, haul, goods, fine, key)); if (was) Object.assign(one, { roll: was.roll, trip: was.trip, base: was.base, up: was.up }); this.changed++ }
       // Its pose: where the world has it, or on its way behind him.
-      const mine = next?.pull?.id === b.id, trip = mine && a.kind === 'walk' ? next?.pull?.trip : undefined, horse = !!next?.tied?.[b.id], long = HAULS[haul].him
+      const mine = next?.pull?.id === b.id, trip = mine && a.kind === 'walk' ? next?.pull?.trip : undefined, tied = next?.tied?.[b.id], horse = tied !== undefined && (horses.find(o => o.id === tied) ?? {}), long = HAULS[haul].him
       let p: Pose = b, moves = false, held = mine && (a.kind === 'idle' || a.kind === 'walk')
       if (trip && a.kind === 'walk') {
         const at = tripAt({ ...trip, path: a.path, from: b }, he.walked); p = at
         if (one.trip !== trip.start) { one.base = one.roll; one.trip = trip.start }
         one.roll = one.base + at.roll; moves = he.walked > trip.lag; held = he.walked >= trip.lag - 0.05
       } else if (held && Math.hypot(b.x + Math.sin(b.turn) * long - s.x, b.z + Math.cos(b.turn) * long - s.z) > 0.6) held = false // he is still on his way to it
-      one.up = dt > 0.5 ? Number(held || horse) : mix(one.up, Number(held || horse), 1 - Math.exp(-dt * 9))
+      one.up = dt > 0.5 ? Number(held || !!horse) : mix(one.up, Number(held || !!horse), 1 - Math.exp(-dt * 9))
       job = this.#stand(one, haul, p, held && !horse, one.up, horse, Object.keys(goods).length > 0, moves) ?? job
       if (moves) this.changed++
     }
@@ -161,7 +169,7 @@ export class Carts {
     this.#loose(s, next?.wheel, eye)
     return job
   }
-  #stand(one: One, haul: Haul, p: Pose, held: boolean, up: number, horse: boolean, full: boolean, moves: boolean): Doing | null {
+  #stand(one: One, haul: Haul, p: Pose, held: boolean, up: number, horse: false | Horse, full: boolean, moves: boolean): Doing | null {
     const c = Math.cos(p.turn), q = Math.sin(p.turn), to = (u: number, v: number): [number, number] => [p.x + u * c + v * q, p.z - u * q + v * c], G = (u: number, v: number) => ground(...to(u, v)), half = HAULS[haul].half, long = HAULS[haul].him
     if (haul === 'sled') { // it lies on the ground with both poles
       const f = V(q * 1.1, G(0, 0.55) - G(0, -0.55), c * 1.1).normalize(), l = V(c * 2 * half, G(half, 0) - G(-half, 0), -q * 2 * half).normalize(), y = f.clone().cross(l).normalize(); l.crossVectors(y, f)
@@ -177,8 +185,12 @@ export class Carts {
     const him = to(0, long), y = ground(...him)
     if (haul === 'axle') { one.on.updateMatrixWorld(true); return held ? this.#pulls(him, p.turn, [1, -1].map(e => V(e * 0.27, 0, 0).applyMatrix4(one.on.matrix)) as [THREE.Vector3, THREE.Vector3], 0.3, true) : null }
     const from = AXLE + 0.034, end = 1.68, low = ground(...to(0, end)) + 0.03, lift = mix(Math.atan2(low - mid - from, end), Math.atan2(y + (horse ? 0.7 : PAW) - mid - from, long - 0.02), up)
-    if (haul === 'cart' && horse !== !!one.rope) { if (one.rope) { this.#drop(one.rope); delete one.rope } else { const w = new Wood(7); girth(w); one.body.add(one.rope = w.mesh('rope')) } this.changed++ }
     one.body.rotation.x = -lift; one.on.updateMatrixWorld(true)
+    if (haul === 'cart' && !horse && one.rope) { this.#drop(one.rope); delete one.rope; this.changed++ }
+    if (haul === 'cart' && horse) {
+      const inv = M.copy(one.body.matrixWorld).invert(), ring = ringOn(horse, G).map(o => { const [x, z] = to(o.x, o.z); return V(x, o.y, z).applyMatrix4(inv) })
+      if (!one.rope || ring[5]!.distanceTo(one.end) > 0.015) { const w = new Wood(7); girth(w, ring); if (one.rope) this.#drop(one.rope); one.body.add(one.rope = w.mesh('rope')); one.end.copy(ring[5]!); this.changed++ }
+    }
     if (moves) one.body.rotation.x += 0.004 * Math.sin(one.roll * 23)
     const grips = [1, -1].map(e => shaft(e, long + 0.03).applyMatrix4(one.body.matrixWorld)) as [THREE.Vector3, THREE.Vector3]
     return held ? this.#pulls(him, p.turn, grips, full ? 0.55 : 0.4) : null

@@ -4,6 +4,7 @@
  */
 import * as THREE from 'three'
 import { ground, treesNear, WATER } from '../shared/land.ts'
+import { groveNow, newBushesNear, newTreesNear } from '../shared/grove.ts'
 import { sourcesNear } from '../shared/nature.ts'
 import { terrain, type Tree } from '../shared/terrain.ts'
 import { material, NO_MIRROR, type Quality } from './air.ts'
@@ -53,6 +54,8 @@ export class Bushes {
   season(leaves: number) {
     this.#kinds.forEach((k, i) => { if (!KINDS[i]!.ever) for (const { geometry: g } of [k.near, k.coarse]) { const wood = g.userData.wood as number; g.setDrawRange(0, wood + Math.floor(((g.index!.count - wood) * leaves) / 3) * 3) } })
   }
+  /** The large bushes and the later trees are other ones now: the small ones stand round them. */
+  later() { this.#blocks.clear(); this.#todo = true }
   /** The places of his things are other ones now. */
   clear(bare: Bare) {
     if (bare.where === this.#bare.where) return
@@ -68,15 +71,16 @@ export class Bushes {
   }
 
   #fill(i: number, j: number): Bush[] {
+    const rich = !!groveNow() // with the large bushes there are more groups of the small ones in the open meadow too
     const t = terrain(), side = CELL * BLOCK, mx = (i + 0.5) * side, mz = (j + 0.5) * side, out: Bush[] = [], R = side * 0.71
-    const solid = [...t.treesNear(mx, mz, R + 3).map(o => ({ x: o.x, z: o.z, r: o.trunk + 0.25 })), ...t.rocksNear(mx, mz, R + 3), ...sourcesNear([mx, mz], R + 3).map(o => ({ x: o.at[0], z: o.at[1], r: 0.7 })), ...t.cavesNear(mx, mz, R + 6).map(o => ({ x: o.x, z: o.z, r: 4 }))]
+    const solid = [...t.treesNear(mx, mz, R + 3).map(o => ({ x: o.x, z: o.z, r: o.trunk + 0.25 })), ...newTreesNear(mx, mz, R + 3).map(o => ({ x: o.x, z: o.z, r: o.trunk + 0.35 })), ...newBushesNear(mx, mz, R + 3).map(o => ({ x: o.x, z: o.z, r: 0.45 * o.size })), ...t.rocksNear(mx, mz, R + 3), ...sourcesNear([mx, mz], R + 3).map(o => ({ x: o.at[0], z: o.at[1], r: 0.7 })), ...t.cavesNear(mx, mz, R + 6).map(o => ({ x: o.x, z: o.z, r: 4 }))]
     const kinds = new Map<string, Weights>(), at = (x: number, z: number) => { const a = Math.floor(x / 4), b = Math.floor(z / 4), key = `${a},${b}`; let w = kinds.get(key); if (!w) kinds.set(key, w = weights((a + 0.5) * 4, (b + 0.5) * 4)); return w }
     const round = (x: number, z: number, d: number, what: (x: number, z: number) => boolean) => [[d, 0], [-d, 0], [0, d], [0, -d]].some(([a, b]) => what(x + a!, z + b!))
     for (let b = j * BLOCK; b < (j + 1) * BLOCK; b++) for (let a = i * BLOCK; a < (i + 1) * BLOCK; a++) {
       const luck = (k: number) => t.chance(a, b, 1900 + k), x = (a + 0.1 + 0.8 * luck(0)) * CELL, z = (b + 0.1 + 0.8 * luck(1)) * CELL, y = ground(x, z)
       if (y < WATER + 0.5) continue
       const w = at(x, z), open = w.middle + w.meadow > 0.4, edge = open && round(x, z, 4, (p, q) => { const o = at(p, q); return o.pine + o.forest > 0.5 }) ? 0.7 : 4 * w.pine * (1 - w.pine), wet = y < 0.75 && round(x, z, 3, (p, q) => ground(p, q) < WATER) ? 1 : 0
-      const kind = KINDS.findIndex((k, n) => noise(x, z, k.patch, 18.6 + 3.1 * n) > k.from && luck(2 + n) < k.at(w, edge, wet))
+      const more = rich && open ? 0.08 : 0, kind = KINDS.findIndex((k, n) => noise(x, z, k.patch, 18.6 + 3.1 * n) > k.from - more && luck(2 + n) < (1 + 6 * more) * k.at(w, edge, wet))
       if (kind < 0) continue
       const s = 0.62 + 0.48 * luck(9), r = KINDS[kind]!.wide * s, free = (p: number, q: number) => !this.#bare.at(p, q) && (this.#bare.low?.(p, q) ?? 1) === 1 && changes.growth(p, q, 0.5) === undefined
       if (solid.some(o => Math.hypot(o.x - x, o.z - z) < o.r + r) || !free(x, z) || round(x, z, r, (p, q) => !free(p, q)) || round(x, z, r + 1.1, (p, q) => !free(p, q)) || Math.abs(ground(x + 0.5, z) - ground(x - 0.5, z)) > 0.8 || Math.abs(ground(x, z + 0.5) - ground(x, z - 0.5)) > 0.8) continue
@@ -100,7 +104,7 @@ export class Bushes {
     if (this.#blocks.size > 120) for (const key of this.#blocks.keys()) { const [i, j] = key.split(',').map(Number) as [number, number]; if (Math.hypot((i + 0.5) * side - x, (j + 0.5) * side - z) > 2 * this.#far + side) this.#blocks.delete(key) }
     const far = (o: { x: number; z: number }) => Math.hypot(o.x - x, o.z - z), seen = list.filter(o => far(o) < this.#far).sort((a, b) => far(a) - far(b))
     this.#kinds.forEach((k, kind) => { for (const [mesh, of] of [[k.near, seen.filter(o => o.kind === kind && far(o) < this.#near)], [k.coarse, seen.filter(o => o.kind === kind && far(o) >= this.#near)]] as const) this.#lay(mesh, of, o => M.compose(P.set(o.x, o.y, o.z), Q.setFromAxisAngle(UP, o.turn), S.setScalar(o.s))) })
-    const dark = [...seen.filter(o => far(o) < 46).map(o => ({ x: o.x, z: o.z, r: 1.25 * KINDS[o.kind]!.wide * o.s })), ...treesNear(x, z, 46).map(t => ({ x: t.x, z: t.z, r: spot(t) }))]
+    const dark = [...seen.filter(o => far(o) < 46).map(o => ({ x: o.x, z: o.z, r: 1.25 * KINDS[o.kind]!.wide * o.s })), ...treesNear(x, z, 46).map(t => ({ x: t.x, z: t.z, r: spot(t) })), ...newBushesNear(x, z, 46).map(o => ({ x: o.x, z: o.z, r: 0.75 * o.size }))]
     this.#lay(this.#spots, dark, ({ x, z, r }) => { const e = 0.35 * r; N.set(ground(x - e, z) - ground(x + e, z), 2 * e, ground(x, z - e) - ground(x, z + e)).normalize(); return M.compose(P.set(x, ground(x, z) + 0.05, z), T.setFromUnitVectors(UP, N), S.setScalar(r)) })
   }
   #lay<O>(mesh: THREE.InstancedMesh, list: O[], how: (o: O) => THREE.Matrix4) {
@@ -110,4 +114,4 @@ export class Bushes {
   }
 }
 /** How wide the dark at the foot of a tree is. */
-const spot = (t: Tree) => (t.model === 'pine' ? 0.5 + 0.12 * t.size : t.model === 'far' ? 1 + 1.6 * t.size : t.model === 'olive' ? 1.5 * t.size : 4.2)
+const spot = (t: Tree) => (t.model === 'dead' ? 0.8 : t.model === 'birch' || t.model === 'rowan' ? 0.4 + 0.16 * t.size : t.model === 'pine' ? 0.5 + 0.12 * t.size : t.model === 'far' ? 1 + 1.6 * t.size : t.model === 'olive' ? 1.5 * t.size : 4.2)

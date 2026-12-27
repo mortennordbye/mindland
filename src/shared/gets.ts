@@ -6,6 +6,8 @@ export const EDGES = ['sharp stone', 'old knife', 'axe head']
 type Got = { hours: number; good: Have }
 /** Thin dead branches that his bare paws break off. */
 export const DEAD: Got = { hours: 0.5, good: { stick: 3 } }
+/** The bark of a birch comes off in thin sheets, also without an edge. */
+export const PEEL: Got = { hours: 0.5, good: { bark: 2 } }
 /** One go at the low branches of a tree, or at its bark: with a stone axe, and with a small edge. */
 export const BRANCHES: Record<'axe' | 'edge', Got> = { axe: { hours: 1.5, good: { pole: 3, log: 1 } }, edge: { hours: 1.8, good: { pole: 1, stick: 4 } } }
 export const BARK: Record<'axe' | 'edge', Got> = { axe: { hours: 0.7, good: { bark: 5 } }, edge: { hours: 0.7, good: { bark: 4 } } }

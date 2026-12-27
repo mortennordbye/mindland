@@ -1,6 +1,6 @@
 /** Round wood, wheels, a cart and a sled of "cart": each step from a log that rolls to a load at home, what the ground does to it, and that nothing on it is ever lost. */
 import assert from 'node:assert/strict'
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
@@ -11,7 +11,7 @@ import type { Being, Pets } from '../src/server/pets.ts'
 import { isFact } from '../src/server/said.ts'
 import type { Try } from '../src/server/trying.ts'
 import { World } from '../src/server/world.ts'
-import { HAULS, HIS_PULL, onWhat, pullOf, trailing, tripAt } from '../src/shared/cart.ts'
+import { HAULS, HIS_PULL, HORSE_AT, onWhat, pullOf, trailing, tripAt } from '../src/shared/cart.ts'
 import { DAY, HOUR } from '../src/shared/clock.ts'
 import type { Have } from '../src/shared/craft.ts'
 import { setGrow, type Grow } from '../src/shared/grow.ts'
@@ -21,6 +21,10 @@ import { partsIn } from '../src/shared/own.ts'
 import { rainAt } from '../src/shared/seasons.ts'
 import { allSeen } from '../src/shared/seen.ts'
 import { poseAt } from '../src/shared/state.ts'
+import * as THREE from 'three'
+import { readAnimal } from '../src/web/animals.ts'
+import { ringOn } from '../src/web/cart.ts'
+import { Gait } from '../src/web/gait.ts'
 
 const DRY = (() => { let t = Date.UTC(2027, 3, 1) + 9 * HOUR; while ([0, 1, 2, 3, 4, 5, 6].some(h => rainAt(t + h * HOUR, { born: t }))) t += DAY; return t })()
 const AT = spot(12, 1, 2.2), ON: Grow[] = ['drive', 'needs', 'pace', 'sense', 'pets', 'trails', 'cart']
@@ -63,16 +67,16 @@ test('the whole way, from a log that rolls to a cart with logs at home, and each
   assert.match(does(t, w, 'cut', ['1 log'], { idea: 'a round slice of it' }), /Nothing that you hold goes into the log/)
   heap(w, { 'stone axe': 1, pole: 6, vine: 4 })
   assert.match(does(t, w, 'cut', ['1 log', 'stone axe'], { idea: 'a round slice from its end' }), /two round slices/)
-  assert.match(facts(w).join(), /rolls on its edge. Then it falls/)
-  assert.match(does(t, w, 'push', ['1 pole', '2 slices'], { idea: 'the pole through the middle of both' }), /stand up by themselves/); assert(own(w, 'axle')); assert.match(facts(w).join(), /two wheels stand up/)
+  assert.match(facts(w).join(), /rolls a little way on its edge when you touch it/)
+  assert.match(does(t, w, 'push', ['1 pole', '2 slices'], { idea: 'the pole through the middle of both' }), /stand up by themselves/); assert(own(w, 'axle')); assert.match(facts(w).join(), /two (wheels|round slices) stand up/)
   const { id } = own(w, 'axle')
   assert.match(does(t, w, 'tie', ['4 poles', '2 vines'], { on: 'the axle', idea: 'a frame over the wheels to carry logs' }), /all of it rolls after you/); assert.equal(own(w, 'cart').id, id); assert(!own(w, 'axle'))
   assert.match(facts(w).join(), /stands empty beside the logs/)
   assert.match(does(t, w, 'load', ['5 logs'], { on: 'the cart' }), /On it lie 5 logs now/)
-  assert.match(does(t, w, 'pull', ['cart'], { on: 'home' }), /^You walked to the .*(The cart rolls behind you|You hold the shafts)/)
+  assert.match(does(t, w, 'pull', ['cart'], { on: 'home' }), /^You lay 3 sticks from your paws on the frame on wheels. You walked to the .*(The frame on wheels rolls behind you|You hold the shafts)/)
   assert(off(own(w, 'cart'), w.state) < 1.6); assert.equal(w.state.heaps.find(h => h.in === id)!.has.log!.n, 5); assert(off(w.state, { x: AT[0], z: AT[1] }) > 3)
   const h = w.state.heaps.find(h => h.in === id)!; assert.deepEqual([h.x, h.z], [own(w, 'cart').x, own(w, 'cart').z])
-  assert.match(does(t, w, 'unload', ['cart']), /You take 5 logs.* off the cart/); assert(!w.state.heaps.some(h => h.in === id && h.has.log)); assert.equal(all(w).log, 5)
+  assert.match(does(t, w, 'unload', ['cart']), /You take 5 logs.* off the frame on wheels/); assert(!w.state.heaps.some(h => h.in === id && h.has.log)); assert.equal(all(w).log, 5)
 })
 test('the words of a small model reach each step', t => {
   const w = world(t), id = (() => { put(w, 'axle'); return w.grown.matters!.matter.byIs('round slice of a log')!.id })(), [X, Z] = [w.state.x, w.state.z], axle = own(w, 'axle')
@@ -95,16 +99,38 @@ const BEFORE: [string, string[], Partial<Try>?][] = [
   ['stack', ['logs'], { idea: 'a pile' }], ['stack', ['3 logs'], { idea: 'a wall' }], ['stack', ['2 logs'], { idea: 'a bench' }], ['tie', ['2 logs', '1 vine'], { idea: 'a bench' }], ['tie', ['4 logs', '3 vines'], { idea: 'a raft' }], ['tie', ['3 poles', '2 vines'], { idea: 'a frame for a shelter' }], ['tie', ['5 poles', '5 ferns', '2 vines'], { idea: 'a bed' }], ['lean', ['10 sticks', '1 pole'], { idea: 'a shelter' }],
   ['cut', ['log', 'stone axe'], { idea: 'boards' }], ['cut', ['log', 'stone axe'], { idea: 'a round bowl' }], ['cut', ['log', 'stone axe'], { idea: 'flat pieces' }], ['cut', ['log'], { idea: 'pieces for the fire' }], ['cut', ['log', 'stone axe'], { idea: 'a round table' }], ['cut', ['stick', 'stone axe'], { idea: 'a round peg' }], ['cut', ['fish', 'sharp stone'], { idea: 'slices' }], ['cut', ['roots', 'sharp stone'], { idea: 'thin slices to dry' }], ['cut', ['bark', 'sharp stone'], { idea: 'a round piece' }], ['cut', ['pole', 'stone axe'], { idea: 'two pieces' }],
   ['burn', ['log'], { on: 'fire' }], ['hit', ['nuts', 'stone'], { idea: 'crack them' }], ['hit', ['log', 'stone'], {}], ['hit', ['nuts', 'stone'], { on: 'log', idea: 'crack the nuts open' }], ['put', ['fish'], { on: 'log' }], ['rub', ['stick'], { on: 'log', idea: 'a fire' }], ['use', ['log'], { idea: 'sit on it' }], ['move', ['stones'], { on: 'fire' }], ['push', ['logs'], { on: 'fire', idea: 'keep it burning' }], ['press', ['berries'], { on: 'log' }], ['spread', ['fish'], { on: 'log', idea: 'dry it' }], ['lay', ['stones'], { idea: 'a ring round the fire' }], ['put', ['sticks'], { on: 'fire' }], ['tie', ['vine', 'stick', 'sharp stone'], { idea: 'a stone axe' }], ['tie', ['1 vine', '2 sticks'], { idea: 'a wheel of sticks' }], ['weave', ['8 reeds'], { idea: 'a basket' }], ['weave', ['6 vines'], { idea: 'a round mat' }], ['clear', ['ground'], {}], ['drop', ['stones'], {}], ['set', ['stone'], { idea: 'a marker' }], ['move', ['log'], { idea: 'sit on it' }], ['take', ['log'], { on: 'fire' }], ['throw', ['stone'], { on: 'log' }], ['turn', ['stone'], {}], ['kick', ['stone'], {}], ['shake', ['pole'], {}], ['make', ['sticks'], { idea: 'a fire' }], ['build', ['3 logs', '2 vines'], { idea: 'a raft' }], ['repair', ['shelter'], { }], ['fix', ['stone axe'], {}], ['bind', ['2 sticks', '1 vine'], {}], ['hang', ['fish'], { on: 'pole' }], ['dig', ['pole'], { idea: 'a hole' }], ['bring', ['stone'], { on: 'shelter' }], ['take', ['sticks'], {}], ['empty', ['basket'], {}], ['hold', ['stone'], {}], ['lift', ['log'], {}], ['draw', ['charcoal'], { on: 'bark', idea: 'a cart' }], ['use', ['stone axe'], { on: 'log', idea: 'cut it' }],
+  // on logs, on a tray and a net of his, and round pieces that are no wheels
+  ['push', ['log'], { idea: 'into the fire' }], ['roll', ['stone'], { idea: 'roll it away' }], ['lay', ['pole'], { on: 'the logs', idea: 'a bridge to move over' }], ['push', ['grass'], { on: 'logs', idea: 'fill the holes' }], ['push', ['clay'], { on: 'the logs', idea: 'close the gaps, push it in' }], ['roll', ['log'], { on: 'the other logs', idea: 'a pile' }], ['put', ['log'], { on: 'logs', idea: 'to move them out of the rain' }],
+  ['cut', ['log', 'stone axe'], { idea: 'round pieces for the fire' }], ['cut', ['log', 'stone axe'], { idea: 'rounds to sit on' }], ['cut', ['meat'], { on: 'log', idea: 'slice' }], ['pull', ['net'], { on: 'water' }], ['push', ['stick'], { on: 'tray' }], ['empty', ['tray'], {}], ['push', ['berries'], { on: 'tray', idea: 'to one side' }], ['roll', ['clay'], { on: 'tray', idea: 'a ball' }], ['move', ['stones'], { on: 'tray' }], ['roll', ['leaves'], { on: 'net' }], ['put', ['fish'], { on: 'the net' }], ['pull', ['tray'], { idea: 'to the fire' }], ['take', ['fish'], { where: 'out of the net' }],
+  ['throw', ['stone'], { on: 'the magpie on the cart', idea: 'chase it off the cart' }], ['pull', ['roots'], { on: 'ground beside the cart' }], ['load', ['basket'], { idea: 'with nuts' }], ['put', ['stones'], { on: 'the ground beside the cart' }],
 ]
 for (const cart of [false, true]) test(`what he did before beside a log${cart ? ' and a cart' : ''} has the answer of before`, t => {
   const out = [false, true].map(on => BEFORE.map(([action, things, more = {}]) => {
     const w = world(t, ['drive', 'needs', 'pace', 'sense', 'matter', 'laws', 'trails', ...(on ? ['cart' as const] : [])]), s = w.state; s.made = 100; s.body = { ...s.body, food: 60 }
     const id = w.grown.matters!.kindOf({ is: 'round slice of a log', one: 'round wood slice', many: 'round wood slices', kg: 1.6, stiff: 0.9, shape: 'ring', depth: 1, of: ['log'] } as never, DRY)!
-    heap(w, { log: 5, stone: 8, 'stone axe': 1, 'sharp stone': 1, pole: 5, stick: 14, vine: 6, fern: 6, grass: 6, clay: 4, bark: 3, fish: 2, roots: 4, nuts: 5, berries: 5, reed: 8, leaves: 6, charcoal: 1 }); fire(w)
-    if (cart) s.built = [{ id: 'b99', what: 'own', name: 'cart', x: s.x - 1.6, z: s.z - 1, turn: 0, craft: 0.7, at: DRY, left: 0, wear: 0.2, work: 1, how: 'tie', haul: 'cart', mix: { body: { of: 'pole', n: 9, has: 9, need: 9, fit: 0.7, parts: { [id]: 2, pole: 5, vine: 2 } } } }]
+    heap(w, { log: 5, stone: 8, 'stone axe': 1, 'sharp stone': 1, pole: 5, stick: 14, vine: 6, fern: 6, grass: 6, clay: 4, bark: 3, fish: 2, roots: 4, nuts: 5, berries: 5, reed: 8, leaves: 6, charcoal: 1, basket: 1 }); fire(w)
+    const mine = (id: string, name: string, parts: Have): Built => ({ id, what: 'own', name, x: s.x + 1, z: s.z + 0.4, turn: 0, craft: 0.7, at: DRY, left: 0, wear: 0, work: 1, how: 'tie', mix: { body: { of: 'vine', n: 8, has: 8, need: 8, fit: 0.75, parts } } }), own_ = [mine('b97', 'net', { vine: 6, rope: 2 }), mine('b98', 'tray', { stick: 5, vine: 2, grass: 1 })]; s.built = own_
+    if (cart) s.built = [...own_, { id: 'b99', what: 'own', name: 'cart', x: s.x - 1.6, z: s.z - 1, turn: 0, craft: 0.7, at: DRY, left: 0, wear: 0.2, work: 1, how: 'tie', haul: 'cart', mix: { body: { of: 'pole', n: 9, has: 9, need: 9, fit: 0.7, parts: { [id]: 2, pole: 5, vine: 2 } } } }]
     const says = w.making.tries.attempt({ action, things, ...more } as Try); w.stop(); return says
   }))
-  BEFORE.forEach((b, i) => assert.equal(out[1]![i], out[0]![i], JSON.stringify(b)))
+  // His paws know "pull" and "load" now, so there the old answer that they do not is the one that must be gone.
+  const denies = /^Your paws do not know how to "(pull|drag|haul|load|unload)"/, drags = (b: Try['action'], things: string[]) => /^(pull|drag|haul)$/.test(b) && /^(\d+ )?logs?$/.test(things.join()), known = (says: string) => says.replace(/, (?=press, rub)/, ', ').replace(/( and|,) plant(, stroke)?, push, pull and load\.$/, ' and plant.')
+  BEFORE.forEach((b, i) => (denies.test(out[0]![i]!) ? assert.doesNotMatch(out[1]![i]!, /do not know/, JSON.stringify(b)) : drags(b[0], b[1]) ? assert.match(out[1]![i]!, /digs into the ground/) : assert.equal(known(out[1]![i]!), out[0]![i], JSON.stringify(b))))
+})
+
+test('natural words lead on from what he sees, and nobody says wheel to him before he does', t => {
+  const w = world(t), id = (() => { put(w, 'axle', {}, 'pole with two round slices'); return w.grown.matters!.matter.byIs('round slice of a log')!.id })(), [X, Z] = [w.state.x, w.state.z], axle = own(w, 'axle'), said: string[] = []
+  const each = (has: Have, built: Built[], tries: [RegExp, string, string[], Partial<Try>?][]) => { for (const [ok, action, things, more = {}] of tries) { part(w).let(); Object.assign(w.state, { x: X, z: Z, heading: 0.3, activity: { kind: 'idle' }, carry: {}, heaps: [], built: built.map(b => ({ ...b })) }); heap(w, has); w.changed(); said.push(...facts(w)); const says = does(t, w, action, things, more); assert.match(says, ok, `${action} ${things} ${JSON.stringify(more)}`); said.push(says) } }
+  each({ log: 6 }, [], [[/The log turns over|rolls/, 'push', ['log'], { on: 'the other log' }], [/One end of the log comes up/, 'pull', ['log'], { on: 'home' }], [/The logs turn, and all of it goes/, 'put', ['2 logs'], { idea: 'under the other logs to roll them' }], [/The logs turn, and all of it goes/, 'roll', ['log'], { on: 'the other logs', idea: 'see how far it goes' }]])
+  each({ log: 3, 'stone axe': 1 }, [], [[/two round slices/, 'cut', ['log'], { idea: 'cut the end off' }], [/two round slices/, 'cut', ['log', 'stone axe'], { idea: 'something that rolls' }], [/two round slices/, 'cut', ['log', 'stone axe'], { on: 'across', idea: 'cut it across, not along' }], [/boards/, 'cut', ['log', 'stone axe'], { idea: 'a board across the stream' }]])
+  each({ [id]: 2, pole: 6, vine: 4, 'sharp stone': 1 }, [], [[/until light comes through/, 'cut', ['slice', 'sharp stone'], { idea: 'a hole in the middle' }], [/stand up by themselves/, 'press', ['1 pole'], { on: '2 slices', idea: 'push the pole through both' }], [/stand up by themselves/, 'put', ['round wood slices'], { on: 'the ends of the pole' }]])
+  each({ pole: 6, vine: 3, log: 2 }, [axle], [[/slides down on one side/, 'put', ['log'], { on: 'the pole with two round slices' }], [/slide down, because nothing binds/, 'lay', ['4 poles'], { on: 'the pole with two round slices' }], [/too little to lie still/, 'tie', ['3 poles', '2 vines'], { on: 'the pole with two round slices' }], [/all of it rolls after you.*"frame on round slices"/, 'tie', ['4 poles', '2 vines'], { on: 'the pole with two round slices' }]])
+  assert(said.length > 12); for (const o of said) assert.doesNotMatch(o, /wheel|axle|\bcart\b/i, o)
+  Object.assign(w.state, { x: X, z: Z, heaps: [], built: [{ ...axle }] }); heap(w, { pole: 3, vine: 2 }); assert.match(does(t, w, 'tie', ['3 poles', '2 vines'], { on: 'the pole with two round slices', idea: 'a frame over the wheels' }), /lie still on two wheels/, 'it is his word now')
+})
+test('what he holds goes on the cart only when it stands beside him, and he hears it', t => {
+  const w = world(t); put(w); w.state.carry = { berries: { n: 3, old: 0, wet: 0 } }; assert.match(does(t, w, 'pull', ['cart'], { on: 'the lake' }), /^You lay 3 handfuls of berries from your paws on the cart\. You walked/); assert.match(does(t, w, 'take', ['berries'], { on: 'the cart' }), /You have 3 handfuls of berries/)
+  part(w).let(); const c = own(w, 'cart'); w.state.built = w.state.built.map(b => (b.id === c.id ? { ...b, x: b.x + 9 } : b)); w.changed(); does(t, w, 'pull', ['cart']); assert.equal(w.state.heaps.some(h => h.in === c.id), false, 'not over nine metres'); assert.equal(all(w).berries, 3)
 })
 
 // ---- what the ground does
@@ -133,7 +159,7 @@ test('in snow the wheels stop and the sled goes, and he hears why', t => {
   const w = world(t), c = put(w, 'cart', { log: 6 })
   // 41 days of his year later: winter
   w.state.born = DRY - 43 * DAY; w.state.away = 0
-  const cart = does(t, w, 'pull', ['cart']); assert.match(cart, /The wheels go deep into the snow. The cart (does not move|stands still)/); assert.equal(all(w).log, 6)
+  const cart = does(t, w, 'pull', ['cart']); assert.match(cart, /The round slices go deep into the snow. The cart (does not move|stands still)/); assert.equal(all(w).log, 6)
   part(w).let(); w.state.built = w.state.built.filter(b => b !== own(w, 'cart') && b.id !== c.id); Object.assign(w.state, { x: AT[0], z: AT[1], heading: 0.3, heaps: [] })
   put(w, 'sled', { log: 3 }); assert.match(does(t, w, 'pull', ['sled']), /The sled slides behind you, and on the snow it goes easily/)
 })
@@ -185,7 +211,7 @@ test('the switch goes off in the middle and comes on again: the cart stands ther
 })
 test('a broken file of this part changes nothing of his things', t => {
   const dir = dirNew(), w = world(t, ON, dir); put(w, 'cart', { log: 2 }); const had = all(w); does(t, w, 'pull', ['cart']); w.save(); w.stop()
-  for (const text of ['{', '[]', '{"pull":5,"trip":{"path":3},"tied":7}', '{"pull":"b9999","trip":{"id":"b9999","path":[[0,0],[1,1]],"start":1,"lag":0,"long":1,"from":{"x":0,"z":0,"turn":0}}}']) { writeFileSync(join(dir, 'cart.json'), text); const o = new World(dir); live(o); assert.deepEqual(all(o), had, text); assert.match(does(t, o, 'pull', ['cart']), /rolls|stands/); o.stop() }
+  for (const text of ['{', '[]', '{"pull":5,"trip":{"path":3},"tied":7}', '{"pull":"b1","trip":{"id":"b1","path":[]},"tied":{"b1":4}}', '{"trip":{"id":"b1","path":[[0,0],[1,1]],"start":1}}', '{"trip":{"id":"b1","path":[[0,null]],"start":1,"lag":0,"long":1,"from":{}}}', '{"pull":"b9999","trip":{"id":"b9999","path":[[0,0],[1,1]],"start":1,"lag":0,"long":1,"from":{"x":0,"z":0,"turn":0}}}']) { writeFileSync(join(dir, 'cart.json'), text); const o = new World(dir); live(o); assert.deepEqual(all(o), had, text); assert.match(does(t, o, 'pull', ['cart']), /rolls|stands/); o.stop() }
 })
 test('it falls to pieces on the way: the load lies on the ground there', t => {
   const w = world(t), b = put(w, 'cart', { log: 4 }); w.state.built = w.state.built.map(o => (o.id === b.id ? { ...o, wear: 0.89996 } : o)); w.changed()
@@ -193,7 +219,7 @@ test('it falls to pieces on the way: the load lies on the ground there', t => {
 })
 test('it wears with the way, a wheel moves from side to side, and he binds it again', t => {
   const w = world(t), b = put(w, 'cart', { log: 5 }); does(t, w, 'pull', ['cart'], { on: 'the lake' }); const worn = own(w, 'cart').wear; assert(worn > 0 && worn < 0.05)
-  w.state.built = w.state.built.map(o => (o.id === b.id ? { ...o, wear: 0.7 } : o)); w.changed(); assert.match(facts(w).join(), /One wheel of the cart moves from side to side/)
+  w.state.built = w.state.built.map(o => (o.id === b.id ? { ...o, wear: 0.7 } : o)); w.changed(); assert.match(facts(w).join(), /One of the round slices of the cart moves from side to side/)
   assert.match(does(t, w, 'repair', ['cart']), /nothing beside you goes round it/); heap(w, { vine: 2 }); assert.match(does(t, w, 'repair', ['cart'], { idea: 'bind the wheel again' }), /bind them again with the vine/); assert(own(w, 'cart').wear < 0.3)
 })
 test('he dies on the way: the cart and its load are where he came to', t => {
@@ -222,6 +248,7 @@ test('a horse that is his pulls more than he can, stands with the cart, and leav
   const horse = { id: 'horse.7', kind: 'horse', look: 0, path: [at, [at[0] + 0.001, at[1]]], start: DRY - 1000, pace: 0.7, then: 'look', until: DRY + HOUR, job: 'by him', home: at, nature: 'bold', born: DRY - 60 * DAY, span: 400 * DAY, trust: 90, gained: 0, day: 0, days: 9, good: 9, bad: 0, name: null, met: true, his: DRY - DAY, at: DRY, food: 80, warm: 90, fear: 0, poor: 0, seen: DRY } as unknown as Being
   pets.pulse(s, w.now()); pets.file.all = [horse]
   assert.match(does(t, w, 'tie', ['rope'], { on: 'the horse', idea: 'hitch the horse to the cart' }), /slides off|round the shoulders/)
+  assert.match(does(t, w, 'put', ['rope'], { on: 'the horse', idea: 'so that it pulls the cart' }), /round the shoulders of/); does(t, w, 'untie', ['horse'], { on: 'the cart' }); assert.equal(part(w).shows()!.tied, undefined)
   assert.match(does(t, w, 'tie', ['horse', 'rope'], { on: 'the cart' }), /round the shoulders of/); assert.equal(all(w).rope, 1)
   const says = does(t, w, 'pull', ['cart'], { on: 'the lake' }); assert.match(says, /The horse walks behind you and pulls/)
   const c = own(w, 'cart'), p = part(w).shows()!; assert.deepEqual(p.tied, { [c.id]: 'horse.7' }); const h = pets.led('horse.7')!; assert(Math.hypot(h.x - c.x, h.z - c.z) < 2.2 && off(c, w.state) < 4)
@@ -235,4 +262,18 @@ test('all that he sees is a fact that may be said', t => {
   const w = world(t), seen = new Set<string>(), look = () => { for (const f of facts(w)) seen.add(f) }
   heap(w, { log: 5, pole: 2 }); look(); w.grown.pulse(w.state, w.now(), 'Rolled a log'); look(); w.state.born = DRY - 43 * DAY; look(); put(w); look(); w.state.built = w.state.built.map(b => ({ ...b, wear: 0.7 })); look()
   assert(seen.size >= 5, [...seen].join()); for (const f of seen) assert(isFact(f), f)
+})
+
+test('the rope lies on the back of the horse: a young one, a thin one, and on ground that slopes', () => {
+  const b = readFileSync(join(import.meta.dirname, '../assets/animals/horse.bin')), { head, levels: [l] } = readAnimal(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer), out = new Float32Array(12 * 40)
+  for (const size of [0.8, 0.9, 1]) for (const thin of [0, 1]) for (const [up, across] of [[0, 0], [0.45, 0], [-0.3, 0.1], [0, 0.25], [0.2, -0.2]] as const) {
+    const g = new Gait(head, 3); for (let i = 0; i < 20; i++) g.update({ does: 'stand', x: 0, y: 0, z: HORSE_AT, heading: 0, walked: 0, size: size * 0.92, grown: size, slope: [Math.atan(up), Math.atan(across)] }, 0.1, i / 10, out, 0)
+    const skin = Array.from({ length: l!.n }, (_, i) => { const o = [0, 0, 0]; for (let k = 0; k < 4; k++) { const much = l!.much[i * 4 + k]! / 255, B = l!.bone[i * 4 + k]! * 12; if (much) for (let r = 0; r < 3; r++) o[r]! += much * (out[B + r * 4]! * l!.pos[i * 3]! + out[B + r * 4 + 1]! * l!.pos[i * 3 + 1]! + out[B + r * 4 + 2]! * l!.pos[i * 3 + 2]! + out[B + r * 4 + 3]!) } return new THREE.Vector3(...o) })
+    const ring = ringOn({ size, thin }, (u, v) => up * (v - HORSE_AT) + across * u), mid = ring[0]!.clone().add(ring.at(-1)!).add(ring[5]!).divideScalar(3)
+    for (const [i, p] of ring.entries()) {
+      const near = skin.reduce((a, q) => (q.distanceToSquared(p) < a.distanceToSquared(p) ? q : a)), text = `size ${size}, thin ${thin}, ground ${up} ${across}, place ${i}: ${near.distanceTo(p).toFixed(3)}`
+      if (i > 0 && i < 10) assert.ok(near.distanceTo(p) < 0.13, `it does not hang in the air: ${text}`)
+      if (i > 0 && i < 10) assert.ok(near.distanceTo(mid) < p.distanceTo(mid) + 0.01, `it is not in the horse: ${text}`)
+    }
+  }
 })
