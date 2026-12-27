@@ -1,19 +1,21 @@
 /** He goes over the water: on a raft, in a boat, or in the water with his arms round a log. Where to, by which way, what the wind and the waves do, and how he comes back to dry land in every case. boat.ts has the things themselves, and world.ts asks here before each walk. */
 import { stepOf } from '../shared/age.ts'
-import { adrift, deckOf, floatsAt, freeAt, FROZEN, goes, hangs, HOLDS_BAD, isBoat, isIsland, landing, nameOf, PARTS, ROUGH, Sea, spare, speed, type Afloat, type By, type Craft, type Drift, type Trip } from '../shared/boat.ts'
+import { adrift, canWalk, deckOf, floatsAt, freeAt, FROZEN, goes, hangs, HOLDS_BAD, isBoat, isIsland, landing, nameOf, PARTS, ROUGH, Sea, spare, speed, type Afloat, type By, type Craft, type Drift, type Trip } from '../shared/boat.ts'
 import { HOUR } from '../shared/clock.ts'
 import { stuff } from '../shared/craft.ts'
 import { findPath, isWet, nearestFree, type Pt } from '../shared/land.ts'
 import { walkable } from '../shared/made.ts'
 import { flowAt, windWay } from '../shared/play.ts'
-import { isLight, wind, yearAt } from '../shared/seasons.ts'
+import { isLight, mist, wind, yearAt } from '../shared/seasons.ts'
 import { pathLength, poseAt, SPEED, STEP, type Activity, type State } from '../shared/state.ts'
 import type { Boat } from './boat.ts'
 import type { Body } from './making.ts'
 
 type Walk = Extract<Activity, { kind: 'walk' }>
 const PIECE = 22, FAR = 230, TO_IT = 90 // metres of the way over the water until he looks round again, how far a place can be from here so that he thinks of the water, and how far he goes to what carries him
+const IN_WATER = -0.3 // metres from the top of the water to his feet, when he holds on to the wood
 const AGAIN = 2 * HOUR // so long the water gives him after its first sign
+const FAR_SHORE = 110 // metres over the water to a shore that he sees from here
 const SMALLEST = 60 // square metres of water. In a pool there is nowhere to go
 
 export class Sailing {
@@ -35,13 +37,15 @@ export class Sailing {
   way(to: Pt, name: string, face?: Pt): string | undefined {
     const s = this.#s, at = s.afloat, here: Pt = [s.x, s.z]
     if (at && !at.land) { const c = this.#craft(at); return this.#to(c, here, to, name, face) ?? `You found no way to ${name}.` }
-    if (!at && !this.#p.crafts.some(goes)) return
+    // Some steps to one side end at the water, as always. And who has just come over the water does not go back on it by himself.
+    if ((!at && !this.#p.crafts.some(goes)) || this.#lands || name === 'another spot') return
     if (Math.hypot(to[0] - s.x, to[1] - s.z) < 1.5 || hangs(here, to, walkable(s.built))) return
     if (at) { const c = this.#craft(at); return this.#embark(c, to, name, face) ?? `You found no way to ${name}.` }
     const c = this.#p.near(TO_IT, goes)
-    if (!c || Math.hypot(to[0] - s.x, to[1] - s.z) > FAR) return
+    if (!c || Math.hypot(to[0] - s.x, to[1] - s.z) > FAR || canWalk(here, to, walkable(s.built))) return
     return this.#embark(c, to, name, face)
   }
+  #lands = false
   /** His words for a place on the water or behind it. undefined: there is no such place here. */
   voyage(words: string, fishes = false): string | undefined {
     const s = this.#s, at = s.afloat, on = !!at && !at.land, c = at ? this.#craft(at) : this.#p.near(TO_IT, goes)
@@ -104,8 +108,9 @@ export class Sailing {
   }
   /** Something about the other side, for one who stands at a large water. */
   over(s: State): string | undefined {
+    if (mist(this.#now, s) > 0.3) return // the fog lies on the water
     if (this.#seen && Math.hypot(this.#seen.x - s.x, this.#seen.z - s.z) < 6) return this.#seen.says
-    const w = this.#p.water(), sea = w && this.sea(w), says = !sea || sea.size < 250 ? undefined : this.#island(sea, [s.x, s.z]) ? 'Out in the water there is a small piece of land. The water goes round it on all sides.' : 'Behind the water you see another shore. In between, the water is too deep to walk through.'
+    const me: Pt = [s.x, s.z], w = this.#p.water(), sea = w && this.sea(w), sees = (p?: Pt) => !!p && Math.hypot(p[0] - s.x, p[1] - s.z) < FAR_SHORE, says = !sea || sea.size < 250 ? undefined : sees(this.#island(sea, me)) ? 'Out in the water there is a small piece of land. The water goes round it on all sides.' : sees(this.#across(sea, walkable(s.built), me)) ? 'Behind the water you see another shore. In between, the water is dark, and you do not see the ground under it.' : undefined
     this.#seen = { x: s.x, z: s.z, ...(says && { says }) }
     return says
   }
@@ -114,7 +119,9 @@ export class Sailing {
   // ---- going
 
   /** What carries him. When nothing is there any more, a piece of dead wood lies at the shore: nobody stays on an island for ever. */
-  #craft(at: Afloat): Craft { const s = this.#s, had = this.#p.byId(at.on) ?? (at.land ? this.#p.near(30) : undefined); if (had) { if (had.id !== at.on) at.on = had.id; return had } const w = this.#p.water([s.x, s.z], 40) ?? [s.x, s.z], c = this.#p.add({ kind: 'logs', n: 1, tied: 0, hold: 1, soak: 0.5, x: w[0], z: w[1], turn: 0, from: at.shore }); at.on = c.id; return c }
+  #craft(at: Afloat): Craft { const s = this.#s, its = this.#p.byId(at.on), had = !at.land || (its && this.#reaches(its)) ? its : this.#p.near(30, c => goes(c) && this.#reaches(c)) ?? this.#p.near(30, c => this.#reaches(c)); if (had) { if (had.id !== at.on) at.on = had.id; return had } const w = this.#p.water([s.x, s.z], 40) ?? [s.x, s.z], c = this.#p.add({ kind: 'logs', n: 1, tied: 0, hold: 1, soak: 0.5, x: w[0], z: w[1], turn: 0, from: at.shore }); at.on = c.id; return c }
+  /** Can he come to it from where he stands on the land? */
+  #reaches(c: Craft): boolean { const s = this.#s, g = walkable(s.built), p = this.#p.at(c), stand = c.up ? freeAt(p, g) : landing(p, g); return !!stand && hangs([s.x, s.z], stand, g) }
   #by(c: Craft): By { return !goes(c) || (c.kind === 'logs' && c.hold < PARTS) || spare(c, this.#p.load(c, true)) < -3 ? 'log' : this.#p.mover(c).by }
   /** From the shore: he goes to it, and then over the water. */
   #embark(c: Craft, to: Pt, name: string, face?: Pt, stays = false, fish = false): string | undefined {
@@ -125,18 +132,21 @@ export class Sailing {
     if (this.sea(at).size < SMALLEST) return
     const path = findPath([s.x, s.z], stand, g), end = path.at(-1)!
     if (Math.hypot(end[0] - stand[0], end[1] - stand[1]) > 3) return Math.hypot(at[0] - s.x, at[1] - s.z) > 12 ? `Your ${what} lies on the water, and you cannot come to it on foot.` : undefined
-    const by = this.#by(c), sea = this.sea(at), route = this.#route(sea, to, stays, [s.x, s.z])
+    const by = this.#by(c), sea = this.sea(at)
+    if (by === 'log') { to = this.#shore(c, sea) ?? to; name = 'the shore'; stays = fish = false } // in the cold water he goes the shortest way
+    const route = this.#route(sea, to, stays, [s.x, s.z])
     if (!route) return
     if (by === 'log' && !island) return // ashore he does not go into the deep water for nothing
     const trip: Trip = { on: c.id, by, goal: to, name, ...(face && { face }), sea: route.sea, ...(route.land && { land: route.land }), ...(stays && { stays: true as const }), ...(fish && { fish: true as const }) }
-    if (c.up) this.#p.change(c, { up: undefined, x: at[0], z: at[1] }); else if (c.moored) { this.#p.change(c, { moored: undefined }); this.#p.hands?.give('rope', 1) }
+    if (c.up) this.#p.change(c, { up: undefined, x: at[0], z: at[1] }); else this.#p.loosen(c)
     if (pathLength(path) < 0.4) this.#board(trip)
     else { s.activity = { kind: 'walk', path, start: now, to: `the ${what}`, tempo: 1, trip }; this.#b.start(s.activity); this.#p.helm?.walks() }
     const w = wind(now, s)
-    return `${by === 'log' ? 'You go into the water and lay your arms round the wood. It carries your head and your chest, and you push with your legs.' : `You push the ${what} away from the shore and ${c.kind === 'boat' ? 'sit down in it' : 'step on it'}. ${by === 'pole' ? 'The pole finds the ground under the water, and with each push you go on a little.' : by === 'paddle' ? 'You pull the paddle through the water, first on one side and then on the other.' : 'You lie down and pull the water back with your paws. It goes very slowly.'}`}${w > ROUGH && by !== 'log' ? ' High waves come from the side, and water jumps over the edge.' : ''} You are on the way to ${name}.`
+    return `${by === 'log' ? 'You go into the water and lay your arms round the wood. It carries your head and your chest, and you push with your legs.' : `You push the ${what} away from the shore and ${c.kind === 'boat' ? 'sit down in it' : 'step on it'}. ${by === 'pole' ? 'The pole finds the ground under the water, and with each push you go on a little.' : by === 'paddle' ? 'You pull the paddle through the water, first on one side and then on the other.' : 'You lie down and pull the water back with your paws. It goes very slowly.'}`}${this.iced(now) ? ' The thin ice breaks in front of you, and it goes slowly.' : ''}${w > ROUGH && by !== 'log' ? ' High waves come from the side, and water jumps over the edge.' : ''} You are on the way to ${name}.`
   }
   /** From where he is on the water. */
   #to(c: Craft, from: Pt, to: Pt, name: string, face?: Pt, stays = false, fish = false): string | undefined {
+    if (this.#by(c) === 'log') { to = this.#shore(c) ?? to; name = 'the shore'; stays = fish = false }
     const route = this.#route(this.sea(from), to, stays || (isWet(...to) && floatsAt(...to)), from)
     if (!route) return
     const trip: Trip = { on: c.id, by: this.#by(c), goal: to, name, ...(face && { face }), sea: route.sea, ...(route.land && { land: route.land }), ...(!route.land && { stays: true as const }), ...(fish && { fish: true as const }) }
@@ -151,6 +161,8 @@ export class Sailing {
     const s = this.#s, g = walkable(s.built), near = Math.hypot(to[0] - me[0], to[1] - me[1]) < FAR, own = s.afloat?.land ? me : undefined, edge: { at: Pt; v: number }[] = []
     for (const o of sea.all()) if (!sea.has([o.at[0] + 1, o.at[1]]) || !sea.has([o.at[0] - 1, o.at[1]]) || !sea.has([o.at[0], o.at[1] + 1]) || !sea.has([o.at[0], o.at[1] - 1])) edge.push({ at: o.at, v: o.so * 1.4 + 1.6 * Math.hypot(o.at[0] - to[0], o.at[1] - to[1]) })
     edge.sort((a, b) => a.v - b.v)
+    const beside = own && hangs(own, to, g) ? undefined : sea.near(to, 2.7), step = beside && landing(beside, g)
+    if (beside && step && hangs(step, to, g)) return { sea: sea.to(beside), land: step } // he wants to that very shore
     const no: Pt[] = []
     let second: { at: Pt; land: Pt } | undefined, looked = 0
     for (const o of edge) {
@@ -185,7 +197,8 @@ export class Sailing {
     for (; i < all.length && left > 0; i++) { const a = first.at(-1)!, b = all[i]!, d = Math.hypot(b[0] - a[0], b[1] - a[1]); if (d > left + 4) { const k = left / d; first.push([a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k]); left = 0; break } first.push(b); left -= d }
     const rest = [first.at(-1)!, ...all.slice(i)], end = first.at(-1)!, load = this.#p.load(c, true), w = wind(now, s), a = windWay(now), d = pathLength(first), along = d > 0.1 ? ((end[0] - s.x) * Math.sin(a) + (end[1] - s.z) * Math.cos(a)) / (Math.hypot(end[0] - s.x, end[1] - s.z) || 1) : 0
     const v = Math.max(0.05, speed(c, trip.by, load, w, along) * (this.iced(now) ? 0.4 : 1) * (s.body.sick || stepOf(s) !== 'well' ? 0.7 : 1))
-    s.afloat = { ...s.afloat!, deck: trip.by === 'log' ? -0.3 : deckOf(c, load), drift: undefined }
+    if (trip.by === 'log') this.#p.wets(1, s.afloat!.deck === IN_WATER ? 0 : 12, s.afloat!.deck === IN_WATER ? 0 : 10) // he is in the water himself
+    s.afloat = { ...s.afloat!, deck: trip.by === 'log' ? IN_WATER : deckOf(c, load), drift: undefined }
     if (s.afloat.drift === undefined) delete s.afloat.drift
     this.#b.start({ kind: 'walk', path: d > 0.01 ? first : [first[0]!, [first[0]![0] + 0.001, first[0]![1]]], start: now, to: trip.name, tempo: v / SPEED, trip: { ...trip, sea: rest } } as Walk)
   }
@@ -222,7 +235,7 @@ export class Sailing {
   /** He is in the water. The wood floats, he holds on to it, and it brings him to the nearest shore. */
   #falls(c: Craft) {
     const s = this.#s, parts = c.kind === 'logs' && c.hold < HOLDS_BAD
-    this.#p.wets(1, 18, 30)
+    this.#p.wets(1, 18, 30); s.afloat!.deck = IN_WATER
     const sinks = (k: string) => !(stuff(k).burns || stuff(k).food), h = this.#p.heap(c), lost = !!h && Object.keys(h.has).some(sinks)
     if (h) { s.heaps = s.heaps.flatMap(o => { if (o.id !== h.id) return [o]; const has = Object.fromEntries(Object.entries(o.has).filter(([k]) => !sinks(k))); return Object.keys(has).length ? [{ ...o, has }] : [] }) }
     c = this.#p.change(c, parts ? { tied: 0, hold: 1 } : { hold: Math.max(0, c.hold - 0.2) })
@@ -238,24 +251,24 @@ export class Sailing {
 
   /** He steps out, and it stays at the shore. */
   #ashore(c: Craft, to: Pt, trip?: Trip) {
-    const s = this.#s, g = walkable(s.built), was = s.afloat!, l = freeAt(to, g) ?? was.shore, wet = trip?.by === 'log', all = hangs(was.shore, l, g) || !isIsland(l, g), at = this.#p.at(c)
+    const s = this.#s, g = walkable(s.built), was = s.afloat!, l = freeAt(to, g) ?? was.shore, wet = trip?.by === 'log', all = canWalk(l, was.shore, g), isle = !all && isIsland(l, g), at = this.#p.at(c)
     const goods = this.#p.unload(c, [l[0] + 0.4, l[1] + 0.3])
     Object.assign(s, { x: l[0], z: l[1], activity: { kind: 'idle' } })
     c = this.#p.byId(c.id)!
-    if (all) { delete s.afloat; this.#p.change(c, { x: at[0], z: at[1], from: undefined, drift: undefined, left: at }) } else { s.afloat = { on: c.id, shore: was.shore, deck: 0, land: true }; this.#p.change(c, { x: at[0], z: at[1], drift: undefined, up: true }) }
+    if (all) { delete s.afloat; this.#p.change(c, { x: at[0], z: at[1], from: undefined, drift: undefined, left: at }) } else { s.afloat = { on: c.id, shore: was.shore, deck: 0, land: true, ...(isle && { isle: true as const }) }; this.#p.change(c, { x: at[0], z: at[1], drift: undefined, up: true }) }
     const first = !this.#p.file.crossed, name = trip?.name ?? 'the shore'
-    this.#p.set({ ...this.#p.file, crossed: this.#now, ...(!wet && { warned: undefined }) }); this.#b.proud(first ? 25 : 4); this.#b.enjoy(all ? 'the way over the water' : 'the island', 25)
+    this.#p.set({ ...this.#p.file, crossed: this.#now, ...(!wet && { warned: undefined }) }); this.#b.proud(first ? 25 : 4); this.#b.enjoy(isle ? 'the island' : 'the way over the water', 25)
     if (!wet) s.body.fear = Math.max(0, (s.body.fear ?? 0) - 8)
-    s.news = [...s.news, `${wet ? 'Your feet found the ground, and you came out of the water. Your fur is wet through, and you shake.' : all ? `The ${nameOf(c)} touched the ground, and you stepped on the shore. It lies there at the edge of the water.` : `The ${nameOf(c)} touched the ground, and you stepped on the island. You pulled it up out of the water.`}${goods ? ' What lay on it lies beside you.' : ''}`].slice(-6)
+    s.news = [...s.news, `${wet ? 'Your feet found the ground, and you came out of the water. Your fur is wet through, and you shake.' : all ? `The ${nameOf(c)} touched the ground, and you stepped on the shore. It lies there at the edge of the water.` : `The ${nameOf(c)} touched the ground, and you stepped on the ${isle ? 'island' : 'shore'}. You pulled it up out of the water.`}${goods ? ' What lay on it lies beside you.' : ''}`].slice(-6)
     this.#b.changed(wet ? 'Came out of the water' : `Went over the water to ${name === 'another spot' ? 'another shore' : name}`)
-    if (trip && !trip.stays && !wet && Math.hypot(trip.goal[0] - s.x, trip.goal[1] - s.z) > 1.5) this.#p.helm?.walk(trip.goal, trip.name, trip.face)
+    if (trip && !trip.stays && !wet && Math.hypot(trip.goal[0] - s.x, trip.goal[1] - s.z) > 1.5) { this.#lands = true; try { this.#p.helm?.walk(trip.goal, trip.name, trip.face) } finally { this.#lands = false } }
     else if (trip?.face) this.#b.face(trip.face)
   }
   /** At once back on the dry land from which he set out: his life ends, the program was off for long, or he falls asleep. It lies there beside him. */
   home(near = false): boolean {
     const s = this.#s, was = s.afloat
     if (!was) return false
-    const c = this.#p.byId(was.on), to = (near && !was.land && c && this.#shore(c)) || was.shore, [x, z] = freeAt(to, walkable(s.built)) ?? to
+    const c = this.#p.byId(was.on), by = near && !was.land && c ? this.#shore(c) : undefined, to = by && canWalk(by, was.shore, walkable(s.built)) ? by : was.shore, [x, z] = freeAt(to, walkable(s.built)) ?? to
     if (c) { if (!was.land) this.#p.unload(c, [x + 0.4, z + 0.3]); this.#p.beside(this.#p.byId(c.id)!, [x, z]) }
     delete s.afloat
     Object.assign(s, { x, z, ...(s.activity.kind === 'walk' || s.activity.kind === 'try' ? { activity: { kind: 'idle' as const } } : {}) })
@@ -274,6 +287,7 @@ export class Sailing {
   }
   pulse(s: State, now: number) {
     const at = s.afloat, c = at && this.#p.byId(at.on)
+    if (at?.land && s.activity.kind !== 'walk' && !(c && (c.up || this.#reaches(c)))) this.#craft(at) // what brought him here is gone, and another piece of wood lies at the shore
     if (!at || at.land || !c) return
     const sails = s.activity.kind === 'walk', [x, z] = sails ? [s.x, s.z] : adrift({ x: s.x, z: s.z, ...(at.drift && { drift: at.drift }) }, now)
     if (!sails && floatsAt(x, z)) { s.x = x; s.z = z }
@@ -297,11 +311,12 @@ export class Sailing {
     if (w > ROUGH) say('out waves', `High waves come, and water runs over the ${c.kind === 'boat' ? 'side of the boat' : 'logs'}.`, 0.9, 3)
     else if (spare(c, load) < 0) say('out deep', `Water comes over the ${c.kind === 'boat' ? 'side of the boat' : 'logs'} and runs round your feet.`, 0.85, 3)
     if (c.kind === 'logs' && c.hold < HOLDS_BAD) say('out loose', 'A rope hangs loose, and a gap opens and closes between two logs.', 0.8, 4)
-    say('out', `You are on the ${what}, and there is deep water on all sides.`, 0.75, 1)
+    say('out', `You are on the ${what}, and there is deep water on all sides.`, 0.75, 3)
+    if (this.iced(now)) say('out ice', `Thin grey ice lies on the water round the ${what}. It breaks where you push on it.`, 0.7, 12)
     if (s.afloat!.drift) say('out drift', `Nobody moves the ${what}, and still the shore goes by slowly. The wind pushes it.`, 0.6, 12)
-    if (by === 'paws') say('out paws', `Your paws move the ${what} only a little. Through the clear water you see the ground, not far down.`, 0.5)
+    if (by === 'paws') say('out paws', `Your paws move the ${what} only a little.${light ? ' Through the clear water you see the ground, not far down.' : ''}`, 0.5)
     else if (by === 'pole' && w < 0.6 && s.activity.kind !== 'walk') say('out pole', `The pole stands in the ground under the water, and the ${what} stays where it is.`, 0.4)
-    if (light) say('out fish', 'Down in the deep water large fish stand still. They are longer than the ones at the shore.', 0.55, 48)
+    if (light && !this.iced(now)) say('out fish', 'Down in the deep water large fish stand still. They are longer than the ones at the shore.', 0.55, 48)
     if (light && w < 0.35) say('out calm', 'It is quiet here. No leaf moves, and the sky lies on the water.', 0.4, 48)
   }
 }

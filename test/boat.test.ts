@@ -1,19 +1,20 @@
 /** Rafts and boats, behind the flag: each step that he can see, what carries him, the way over the water and home, the danger, and that his life is safe on dry land in every file. */
 import assert from 'node:assert/strict'
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { isFact } from '../src/server/said.ts'
 import { World } from '../src/server/world.ts'
+import { faults } from '../src/server/faults.ts'
 import { make } from '../src/server/making-tools.ts'
 import type { Pets } from '../src/server/pets.ts'
 import type { Boat } from '../src/server/boat.ts'
-import { deckOf, floatsAt, goes, isBoat, isCraftWord, isRaft, landing, lift, PADDLE, Sea, spare, speed, type Craft } from '../src/shared/boat.ts'
+import { canWalk, deckOf, floatsAt, goes, isBoat, isCraftWord, isIsland, isRaft, landing, lift, PADDLE, roomRound, Sea, spare, speed, type Craft } from '../src/shared/boat.ts'
 import { DAY, HOUR } from '../src/shared/clock.ts'
 import { STUFF, type Have } from '../src/shared/craft.ts'
 import { growsIn, setGrow } from '../src/shared/grow.ts'
-import { blocked, ground, rocksNear, treesNear, WATER, type Pt } from '../src/shared/land.ts'
+import { blocked, ground, rocksNear, treesNear, WATER, waterNear, type Pt } from '../src/shared/land.ts'
 import { sourcesNear } from '../src/shared/nature.ts'
 import { wind, yearAt } from '../src/shared/seasons.ts'
 import { allSeen } from '../src/shared/seen.ts'
@@ -234,12 +235,59 @@ test('a boat: fire and a sharp stone, day after day, and then a paddle', t => {
 test('the land is the same with it and without it', () => {
   const list = () => [[...LAND.at], [-553, -374], [2400, 1900], [-5100, 800]].map(([x, z]) => [treesNear(x!, z!, 70), rocksNear(x!, z!, 70), sourcesNear([x!, z!], 70), Array.from({ length: 900 }, (_, i) => ground(x! + (i % 30) * 4 - 60, z! + Math.floor(i / 30) * 4 - 60))])
   setGrow(growsIn(BASE)); const off = JSON.stringify(list()); setGrow(growsIn(ON)); assert.equal(JSON.stringify(list()), off); setGrow([])
+  // A piece of land that is made stays as it is in this process, so the list alone would not see a change. No file asks for the word.
+  const src = new URL('../src/', import.meta.url), asks = (readdirSync(src, { recursive: true }) as string[]).filter(f => f.endsWith('.ts') && /grows\(['"]boat['"]\)/.test(readFileSync(new URL(f, src), 'utf8'))); assert.deepEqual(asks, [])
 })
 
 test('without the word nothing of it is there', t => {
   const dir = newDir(t), w = world(t, BASE, dir); heap(w, { log: 3, rope: 2 })
   act(t, w, 'push', ['log'], { on: 'the water' }); w.save(); assert.ok(!existsSync(join(dir, 'boat.json')) && !('afloat' in file(dir)) && !w.next.next?.boat)
   assert.throws(() => growsIn('boat'))
+})
+
+test('an island: the raft goes away from it, and he still comes home', t => {
+  const { w } = atIsle(t); w.walkTo('the island'); settle(t, w); assert.ok(w.state.afloat?.isle)
+  act(t, w, 'float', ['raft'], { on: 'the water' }); pass(t, w, 2); assert.ok(facts(w).some(f => /Nothing holds the raft/.test(f)))
+  const c = boat(w).crafts[0]!; boat(w).change(c, { x: c.x + 60, z: c.z + 30, up: undefined }); pass(t, w, 1)
+  assert.ok(facts(w).some(f => /grey log lies in the water/.test(f)), facts(w).join('|')); assert.ok(!facts(w).some(f => /Your log/.test(f)))
+  for (const words of [() => w.walkTo('the mainland'), () => make(w, 'try', { action: 'float', things: ['log'], idea: 'cross the water' })!]) {
+    const s = structuredClone(w.state); assert.match(words(), /arms round the wood/); t.mock.timers.tick(20_000); assert.ok(w.state.body.wet > 0.8, 'he is in the water himself')
+    for (let i = 0; i < 300 && w.state.afloat; i++) { t.mock.timers.tick(20_000); well(w) }
+    assert.ok(!w.state.afloat && dry(w.state)); w.state = { ...s, body: w.state.body }
+  }
+})
+test('land that hangs together is no island, also at its very edge', () => {
+  assert.deepEqual(EDGE.filter(l => isIsland(l)), [])
+  const sea = new Sea(ISLE[0], ISLE[1] - 5), all = [...sea.all()].flatMap(o => { const l = landing(o.at); return l ? [l] : [] })
+  assert.ok(all.some(l => isIsland(l)) && all.filter(l => isIsland(l)).every(l => !canWalk(SHORE, l)))
+  assert.ok(all.filter((_, i) => i % 40 === 0 && !isIsland(all[i]!)).every(l => roomRound(l) > 5000))
+})
+test('steps to one side end at the water, and no way goes on for ever', t => {
+  const w = world(t); raft(w); heap(w, POLE)
+  for (const m of [5, 12, 20, 60]) { Object.assign(w.state, { x: SHORE[0], z: SHORE[1], heading: Math.atan2(OTHER[0] - SHORE[0], OTHER[1] - SHORE[1]) }); w.walk(0, m); settle(t, w); assert.ok(!w.state.afloat) }
+  assert.ok(!events(w).some(e => /over the water/.test(e)))
+  Object.assign(w.state, { x: SHORE[0], z: SHORE[1] }); w.walkTo('out on the lake'); settle(t, w); w.walk(0, 14); settle(t, w); assert.ok(events(w).filter(e => /over the water/.test(e)).length < 2)
+  // A place to which he can walk, also when the way round is long.
+  Object.assign(w.state, { x: SHORE[0], z: SHORE[1] }); delete w.state.afloat; assert.ok(canWalk(SHORE, LAND.at) && canWalk(SHORE, OTHER)); w.goTo(LAND.at, 'home'); assert.ok(w.state.activity.kind === 'walk' && !w.state.activity.trip)
+})
+test('nothing of his is lost: a key out there, a vine at the shore, the logs of the raft', t => {
+  const w = world(t); raft(w); heap(w, { pole: 1, vine: 1 })
+  w.state.items = [...w.state.items, { id: 'k1', name: 'old key', x: SHORE[0], z: SHORE[1], mine: true } as (typeof w.state.items)[number]]
+  assert.match(act(t, w, 'tie', ['raft', 'vine'], { on: 'a root at the shore' }), /stays/); assert.ok(!w.making.tries.have().vine)
+  w.pickUp('old key'); out(t, w); assert.match(w.putDown(), /take it up again/); assert.equal(w.state.holding, 'k1'); w.walkTo('the shore'); settle(t, w); assert.equal(w.state.holding, 'k1')
+  const has = [w.state.carry, ...w.state.heaps.map(h => h.has)]; assert.equal(has.reduce((n, h) => n + (h.vine?.n ?? 0), 0), 1); assert.ok(!has.some(h => h.rope))
+  assert.match(make(w, 'take_apart', { thing: 'raft' })!, /Five logs lie beside you/); settle(t, w); assert.equal(boat(w).crafts.length, 0); assert.equal(w.state.heaps.reduce((n, h) => n + (h.has.log?.n ?? 0), 0), 5); assert.ok(w.state.heaps.every(h => !h.in))
+})
+test('that part of the program breaks while he is out: he stands on the shore', t => {
+  const w = world(t); raft(w); heap(w, POLE); out(t, w); const was = faults.goOn, log = t.mock.method(console, 'error', () => {}); faults.goOn = true
+  try { boat(w).sailing.pulse = () => { throw new Error('a test') }; for (let i = 0; i < 6; i++) t.mock.timers.tick(HOUR / 6); assert.ok(!w.state.afloat && dry(w.state)) } finally { faults.goOn = was; log.mock.restore() }
+})
+test('what he hears is true in ice, in fog and beside his logs', t => {
+  const w = world(t); heap(w, { log: 2 }); const h = w.state.heaps.at(-1)!, wet = waterNear(SHORE[0], SHORE[1], 3)!, off = Math.hypot(wet[0] - SHORE[0], wet[1] - SHORE[1]) || 1
+  Object.assign(h, { x: wet[0], z: wet[1] }); assert.ok(facts(w).some(f => /its end touches/.test(f)))
+  Object.assign(h, { x: SHORE[0] - (2.6 * (wet[0] - SHORE[0])) / off, z: SHORE[1] - (2.6 * (wet[1] - SHORE[1])) / off }); if (!waterNear(h.x, h.z, 0.9)) assert.ok(!facts(w).some(f => /its end touches/.test(f)))
+  w.state.heaps = []; w.state.carry = { log: { n: 1, old: 0, wet: 0 } }; assert.ok(!facts(w).some(f => /its end touches/.test(f)), 'it lies on his shoulder')
+  w.state.carry = {}; raft(w); w.state.born = w.now() - 41 * DAY; well(w); assert.ok(facts(w).some(f => /ice/.test(f)) && !facts(w).some(f => /each wave|carries your weight/.test(f)), facts(w).join('|'))
 })
 
 type Said = [name: string, input: Record<string, unknown>]
@@ -259,6 +307,23 @@ test('what he did at the water before keeps its answer, with a raft beside him',
   const other = OLD.flatMap(o => { const a = run(BASE, o), b = run(ON, o); return a === b ? [] : [`${JSON.stringify(o)}\n  ${a}\n  ${b}`] })
   assert.deepEqual(other, [])
 })
+/** The same acts with logs that float beside him, and with a log that he began to hollow: he means the other wood. */
+const WOOD: Said[] = [
+  T('use', ['log'], 'the water', 'soak it'), T('burn', ['log'], 'the fire'), T('burn', ['log'], undefined, 'glowing coals for the night'), T('stack', ['3 logs'], 'the shore', 'a pile of wood'), T('roll', ['log'], undefined, 'roll it home'), T('press', ['log'], 'the water', 'a dam that holds the water'), T('stack', ['logs', 'stones'], 'the stream', 'a dam'), T('spread', ['logs'], 'the stream', 'a bridge'),
+  T('cut', ['log', 'sharp stone']), T('cut', ['log', 'sharp stone'], undefined, 'a bowl'), T('cut', ['log', 'sharp stone'], undefined, 'a hollow to keep water in'), T('cut', ['log', 'sharp stone'], undefined, 'a trough for water'), T('dig', ['log'], undefined, 'look for beetles inside the log'), T('hit', ['log', 'stone']), T('rub', ['log', 'sharp stone'], undefined, 'smooth'), T('rub', ['stick'], 'the log', 'make fire'),
+  T('press', ['log'], 'the ground', 'a post of the house'), T('use', ['log'], undefined, 'sit on it'), T('use', ['log'], 'the shore', 'a seat by the water'), T('use', ['log'], undefined, 'cross the stream'), T('use', ['rope'], 'the log', 'pull it home'), T('tie', ['rope', 'log'], undefined, 'drag it home'), T('lean', ['log'], 'the shore', 'a seat to look over the lake'), T('tie', ['3 logs', 'rope'], undefined, 'a bench'), T('spread', ['2 logs'], 'the ground', 'a floor'),
+]
+test('another log beside him is still wood for all that it was good for', t => {
+  const run = (grow: string, [name, input]: Said, more?: Partial<Craft>) => { const w = world(t, grow); try { heap(w, { log: 4, stick: 9, stone: 5, vine: 5, rope: 2, pole: 4, 'sharp stone': 1, board: 2 }); w.state.fires = [{ id: 'f', x: SHORE[0] + 1, z: SHORE[1], until: w.now() + 5 * HOUR }]; if (more) raft(w, more); return make(w, name, structuredClone(input)) } finally { w.stop(); t.mock.timers.reset() } }
+  const other = WOOD.flatMap(o => { const a = run(BASE, o); return ([{ n: 1, tied: 0 }, {}, { kind: 'boat', n: 1, tied: 0, hollow: 0.3, up: true, x: SHORE[0] + 0.8, z: SHORE[1] + 0.4 }] as Partial<Craft>[]).flatMap(c => { const b = run(ON, o, c); return a === b ? [] : [`${JSON.stringify([o, c])}\n  ${a}\n  ${b}`] }) })
+  assert.deepEqual(other, [])
+})
+test('a place that he can walk to is on the land, and only the other side of the water is behind it', t => {
+  const w = world(t); raft(w); heap(w, POLE)
+  for (const to of ['the other side of the hill', 'the far side of the meadow', 'the other side of the tree', 'the other side of the stream', 'across the stream', 'out to the meadow', 'out into the forest', 'to the water', 'along the shore', 'the shore', 'the lake']) { w.walkTo(to); assert.ok(!(w.state.activity.kind === 'walk' && w.state.activity.trip), to); w.state.activity = { kind: 'idle' }; Object.assign(w.state, { x: SHORE[0], z: SHORE[1] }) }
+  for (const input of [{ action: 'cross', things: [], on: 'the ford' }, { action: 'cross', things: ['stream'] }, { action: 'cross', things: ['bridge'] }]) { make(w, 'try', input); assert.notEqual(w.state.activity.kind, 'walk') }
+  for (const to of ['the other shore', 'the other side of the lake', 'across the lake', 'onto the raft', 'the middle of the lake']) { assert.match(w.walkTo(to), /You push the raft away/, to); settle(t, w); w.state.news = []; if (w.state.afloat) { w.walkTo('the shore'); settle(t, w) } const c = boat(w).crafts[0]!, q = boat(w).water(SHORE)!; boat(w).change(c, { x: q[0], z: q[1] }); Object.assign(w.state, { x: SHORE[0], z: SHORE[1] }) }
+})
 /** New words: what he says, what there is, and what comes of it. */
 const NEW: [Said, 'logs' | 'two' | 'raft' | 'boat' | 'up' | 'begun' | 'none', RegExp][] = [
   [T('push', ['log'], 'into the water'), 'none', /It floats/], [T('float', ['log']), 'none', /It floats/], [T('roll', ['the log'], 'the lake'), 'none', /It floats/], [T('put', ['2 logs'], 'the water'), 'none', /They float/], [T('throw', ['1 log'], 'the water', 'see if it floats'), 'none', /It floats/],
@@ -266,6 +331,10 @@ const NEW: [Said, 'logs' | 'two' | 'raft' | 'boat' | 'up' | 'begun' | 'none', Re
   [T('weave', ['vine'], 'the logs', 'hold the logs together'), 'logs', /pull until/], [T('mend', ['raft', 'rope']), 'raft', /ropes|tight/], [T('tie', ['raft', 'rope'], 'a tree'), 'raft', /root at the shore/], [T('moor', ['raft']), 'raft', /root at the shore/], [T('pull', ['raft'], 'ashore'), 'raft', /comes up on the shore/], [T('drag', ['the raft'], 'out of the water'), 'raft', /comes up on the shore/], [T('push', ['raft'], 'the water'), 'up', /over the edge of the shore/], [T('launch', ['raft']), 'up', /over the edge/],
   [T('paddle', ['raft'], 'the lake'), 'raft', /on the way to/], [T('row', [], 'across the lake'), 'raft', /other shore/], [T('pole', ['raft'], 'the other shore'), 'raft', /other shore/], [T('sail', ['raft'], undefined, 'out on the lake'), 'raft', /open water/], [T('cross', ['lake']), 'raft', /other shore/], [T('use', ['raft', 'pole'], undefined, 'go to the other side of the lake'), 'raft', /other shore/], [T('float', ['raft'], 'across the lake'), 'raft', /other shore/], [T('ride', ['raft']), 'raft', /on the way to/], [T('stand', ['raft']), 'raft', /on the way to/], [T('use', ['spear', 'raft'], undefined, 'fish from the raft'), 'raft', /open water/], [T('go', ['raft'], 'along the shore'), 'raft', /along the shore/],
   [T('dig', ['log', 'sharp stone'], undefined, 'hollow out the log'), 'none', /fresh wood/], [T('cut', ['log', 'sharp stone'], undefined, 'a canoe'), 'none', /fresh wood/], [T('hollow', ['log', 'sharp stone']), 'none', /fresh wood/], [T('burn', ['log'], undefined, 'hollow it for a boat'), 'none', /red coals/], [T('scrape', ['sharp stone'], 'the log'), 'begun', /scrape/], [T('cut', ['the hollow log', 'sharp stone']), 'begun', /scrape/], [T('burn', ['the log']), 'begun', /coals|black wood/], [T('push', ['boat'], 'the water'), 'boat', /floats high/], [T('paddle', ['boat'], 'across the lake'), 'boat', /sit down in it/], [T('cut', ['board', 'sharp stone'], undefined, 'a paddle'), 'none', /paws go round it/], [T('carve', ['board'], undefined, 'an oar'), 'none', /paws go round it/],
+  // The tool of his paws knows only some acts, so each step must be possible with these.
+  [T('use', ['raft']), 'raft', /open water/], [T('use', ['raft', 'pole'], 'the lake', 'push off from the shore'), 'raft', /open water/], [T('use', ['raft'], undefined, 'step on it'), 'raft', /open water/], [T('float', ['raft'], undefined, 'ride on it'), 'raft', /open water/], [T('use', ['pole'], 'the raft', 'push the raft over the lake'), 'raft', /other shore/], [T('press', ['raft'], undefined, 'see if it carries me'), 'raft', /it carries you/], [T('use', ['boat'], undefined, 'sit in it and cross the lake'), 'boat', /other shore/],
+  [T('use', ['rope', 'raft'], 'a tree', 'so that it does not drift away'), 'raft', /root at the shore/], [T('roll', ['raft'], 'the shore', 'pull it out of the water'), 'raft', /comes up on the shore/], [T('float', ['raft'], 'the water'), 'up', /over the edge/], [T('use', ['logs'], undefined, 'climb on them'), 'logs', /stand in the water/], [T('press', ['logs'], undefined, 'stand on them'), 'logs', /stand in the water/], [T('use', ['rope', 'logs'], undefined, 'hold the logs together'), 'logs', /pull until/],
+  [T('tie', ['5 logs', '4 vines'], undefined, 'something that floats and carries me'), 'none', /into the water/], [T('tie', ['5 logs', 'rope'], undefined, 'a floating platform'), 'none', /into the water/], [T('roll', ['log'], 'the shore', 'take it out again'), 'logs', /pull the logs out/], [['gather', { what: 'log' }], 'logs', /pull the logs out/], [T('cut', ['board', 'sharp stone'], undefined, 'something wide to push the water with'), 'none', /paws go round it/],
   [T('put', ['5 berries'], 'the raft'), 'raft', /lie on the raft/], [T('climb', ['the floating log']), 'logs', /stand in the water/], [['go_on', { thing: 'raft' }], 'logs', /pull until/], [['go_on', { thing: 'boat' }], 'begun', /scrape|coals/], [['go_on', {}], 'logs', /pull until/],
 ]
 test('new words for the wood on the water', t => {

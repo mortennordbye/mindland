@@ -440,6 +440,7 @@ export class World extends EventEmitter {
       this.grown.wentBack(this.now(), ahead)
       this.#looked = Math.min(this.#looked, this.now())
     }
+    if (this.state.afloat && !this.grown.by('boat', () => true)) { const { afloat, ...s } = this.state; this.state = { ...s, x: afloat.shore[0], z: afloat.shore[1], activity: { kind: 'idle' } }; this.#arm() } // that part of the program broke, and nothing else can bring him back from the water
     if (!this.state.woke) return void (this.state.body.at = this.now()) // he has not begun yet
     if (this.state.died) return void (this.state = live(this.state, this.now())) // the weather and the plants go on without him
     const from = this.state.body.at, now = this.now(), a = this.state.activity
@@ -839,7 +840,7 @@ export class World extends EventEmitter {
     } else if (a.kind === 'toilet') {
       this.state.activity = { kind: 'idle' }
       this.state.relieved = a.until
-      this.changed(a.on ? 'Used the latrine' : treesNear(this.state.x, this.state.z, 5).length ? 'Went behind a tree' : 'Relieved himself')
+      this.changed(a.on ? 'Used the latrine' : !(this.state.afloat && !this.state.afloat.land) && treesNear(this.state.x, this.state.z, 5).length ? 'Went behind a tree' : 'Relieved himself')
       if (!a.on && this.#returns(leftOf(a))) return
     } else if (this.making.finish(a)) { /* it is all done there */
     } else if (a.kind !== 'idle') {
@@ -1016,7 +1017,7 @@ export class World extends EventEmitter {
     atTree(this.state, this.now())
     const trail = this.stories.way(target)
     if (trail) return this.#walk(trail.to, trail.name, trail.face)
-    const water = this.grown.by('boat', p => p.asks(target))
+    const water = this.alone ? undefined : this.grown.by('boat', p => p.asks(target))
     if (water) return water
     const lost = lostAt(this.state, target)
     if (lost) return this.#walk(lost, `the place where the ${target} was`)
@@ -1164,7 +1165,7 @@ export class World extends EventEmitter {
   #search: ReturnType<Walk['next']> | undefined // it looks for the next part of it, and is not ready yet
 
   #walk(to: Pt, name: string, face?: Pt): string {
-    const s = this.state, pulls = this.grown.by('cart', c => c.sets()), land = pulls?.land ?? walkable(s.built), dying = stepOf(s) === 'dying', from: Pt = pulls?.from ?? [s.x, s.z], sails = this.grown.by('boat', p => p.sailing.way(to, name, face))
+    const s = this.state, pulls = this.grown.by('cart', c => c.sets()), land = pulls?.land ?? walkable(s.built), dying = stepOf(s) === 'dying', from: Pt = pulls?.from ?? [s.x, s.z], sails = this.alone ? undefined : this.grown.by('boat', p => p.sailing.way(to, name, face)) // his legs alone never go on the water
     if (sails) return sails
     this.#before = grows('sense') ? s.seen.things : undefined; this.#stops = this.#open && !dying; this.#found = false; this.#halted = false
     this.#way = new Walk(to, land)
@@ -1307,6 +1308,7 @@ export class World extends EventEmitter {
   /** turn: only for a thing that he built, in degrees. At 0 it faces him. */
   putDown(on?: string, turn = 0): string {
     const s = this.state, item = s.items.find(i => i.id === s.holding)
+    if (s.afloat && !s.afloat.land && (item || this.making.held()) && !(on && /\b(water|lake)$/i.test(on))) return `The wood under you moves with the water, and the ${(item ?? this.making.held())!.name} slides to the edge. You take it up again.`
     if (this.making.held()) return this.making.putDown(turn, on)
     if (!item) return 'You hold nothing.'
     const opens = this.stories.putDown(on)

@@ -1,5 +1,5 @@
 /** Rafts and boats: what wood carries on the water, how fast it goes, where it can go, and the words for it. No state and no clock, so the world and each window know the same. Only with "boat". See src/server/boat.ts. */
-import { ground, land, nearestFree, cellPt, reachedFrom, WATER, type Grid, type Pt } from './land.ts'
+import { ground, land, nearestFree, cellPt, reachedFrom, Walk, WATER, type Grid, type Pt } from './land.ts'
 import { wind } from './seasons.ts'
 import type { Raw } from './stone.ts'
 
@@ -14,6 +14,7 @@ export type Craft = {
   x: number; z: number; turn: number
   up?: true // it lies on dry land
   moored?: true // a rope holds it at the shore
+  line?: string // what this rope is, when it is no rope
   beams?: true // two poles lie across
   hollow?: number; char?: number // how deep the hollow is, 0 to 1, and how much black wood is in it that nobody scraped out
   load?: string // the heap that lies on it
@@ -26,7 +27,8 @@ export type Drift = { vx: number; vz: number; from: number; until: number }
 /** He is on the water, or on land that has water on all sides. Then this stands in his state. shore: the dry land from which he set out: a file of his life always says that he stands there, so no program can lose him. */
 export type Afloat = {
   on: string; shore: Pt; deck: number // deck: metres from the water to his feet
-  land?: true // he stands on an island
+  land?: true // he stands on land from which he cannot walk back to that shore
+  isle?: true // and it has water on all sides
   drift?: Drift
   file?: { x: number; z: number; heading: number; activity: unknown; at: number } // only in the file: where he really is. at: the time of his body, so that a file that another program wrote on is known
 }
@@ -120,14 +122,34 @@ export function landing([x, z]: Pt, g: Grid = land(), most = 2.6): Pt | undefine
 const SMALL = 5000 // square metres: land with water on all sides that is smaller than this is an island
 /** Square metres that he can walk on from here. It stops when it is no island any more. */
 export function roomRound([x, z]: Pt, g: Grid = land()): number {
-  const seen = new Set<number>(), list: Pt[] = [[Math.round(x), Math.round(z)]]
+  const seen = new Set<number>(), list: Pt[] = [-1, 0, 1].flatMap(a => [-1, 0, 1].map((b): Pt => [Math.floor(x) + a, Math.floor(z) + b])) // one of them is free, also when he stands at the very edge
   const free = (i: number, j: number) => ([[0, 0], [0.5, 0], [0, 0.5], [0.5, 0.5]] as const).some(([a, b]) => !g.blocked(i + a, j + b))
   while (list.length && seen.size <= SMALL) { const [i, j] = list.pop()!, k = key(i, j); if (seen.has(k) || !free(i, j)) continue; seen.add(k); list.push([i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]) }
   return seen.size
 }
-export const isIsland = (p: Pt, g: Grid = land()): boolean => roomRound(p, g) <= SMALL
+export const isIsland = (p: Pt, g: Grid = land()): boolean => {
+  if (roomRound(p, g) > SMALL) return false
+  // The count goes in steps of a metre and does not find each narrow way. So the way on the ground says it: from an island he comes to no place far off.
+  const can = reachedFrom(p, g)
+  return !Array.from({ length: 12 }, (_, i) => nearestFree(p[0] + 75 * Math.sin(i * 0.5236), p[1] + 75 * Math.cos(i * 0.5236), g, undefined, 40)).some(c => c && can(c))
+}
 /** Can he walk from one to the other? Looked up in the land not too far round. */
 export const hangs = (a: Pt, b: Pt, g: Grid = land()): boolean => { const c = nearestFree(...b, g, undefined, 12); return !!c && reachedFrom(a, g)(c) }
+/** The same, however far it is: he would come there on foot. It asks for the way itself, so it takes longer. */
+export function canWalk(a: Pt, b: Pt, g: Grid = land()): boolean {
+  if (hangs(a, b, g)) return true
+  const to = freeAt(b, g)
+  if (!to) return false
+  const way = new Walk(to, g)
+  for (let at = a, i = 0; i < 30; i++) {
+    const work = way.next(at); let r = work.next(); while (!r.done) r = work.next()
+    const end = r.value.path.at(-1)!
+    if (Math.hypot(end[0] - to[0], end[1] - to[1]) < 0.6) return true
+    if (!r.value.more || Math.hypot(end[0] - at[0], end[1] - at[1]) < 0.15) return false
+    at = end
+  }
+  return false
+}
 export const freeAt = (p: Pt, g: Grid = land(), most = 12): Pt | undefined => { const c = nearestFree(...p, g, undefined, most); return c ? cellPt(c) : undefined }
 
 // ---- where it is
@@ -149,6 +171,8 @@ export const BOAT_WORD = /\b(canoe|dug ?out|boat|row ?boat)s?\b/
 export const GOES = /^(paddle|row|sail|pole|punt|steer|cross|ferry|embark|board|drift)$/
 /** Over the water, as the end of a way. */
 export const OVER_WATER = /\b((across|over) (the |this |to )?(\w+ )?(lake|water|pond|pool|other|far)|(other|far|opposite|another) (side|shore|bank)|(out )?(on|onto|to) the (open |deep )?(lake|water)|out (on|to|into) |middle of the (lake|water|pond|pool)|island|deep water|along the (shore|bank|lake))/
+/** Is this a place on the water or behind it, and nothing else? The other side of a hill or of a stream is a place on the land. */
+export const overWater = (t: string): boolean => OVER_WATER.test(t) && !t.replace(/\b(the|an?|this|that|my|go|to|on|onto|in|into|over|across|out|of|from|with|by|and|other|far|opposite|another|side|shore|bank|lake|water|pond|pool|open|deep|middle|raft|boat|canoe|island|along|small|little|piece of land)\b/g, '').trim()
 export const FISHING = /\b(fish\w*|catch\w*|angl\w*)\b/
-export const HOLLOW = /\b(hollow\w*|dig(ging)? (it |the log )?out|dug ?out|canoe|scoop\w*|trough|boat)\b/
+export const HOLLOW = /\b(hollow\w*|dig(ging)? (it |the log )?out|dug ?out|canoe|scoop\w*|boat)\b/
 export const PADDLES = /\b(paddles?|oars?)\b/

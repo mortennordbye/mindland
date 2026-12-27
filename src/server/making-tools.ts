@@ -75,7 +75,7 @@ export function make(world: World, name: string, input: Record<string, unknown>)
   const str = (k: string) => { const v = may(k); if (!v) throw new Unclear(unclear(k)); return v }
   const count = (k: string, low = 1, high = 60) => { const v = input[k]; if (v === undefined) return; if (typeof v !== 'number' || !Number.isFinite(v)) throw new Unclear(unclear(k)); return Math.min(high, Math.max(low, low === 1 ? Math.round(v) : v)) }
   switch (name) {
-    case 'gather': return world.stories.gather(may('what')) ?? (/\bfish/i.test(may('what') ?? '') ? world.grown.by('boat', p => p.fish()) : undefined) ?? m.tries.gather(may('what') && (world.grown.by('cart', c => c.word(str('what').toLowerCase())) ?? str('what').toLowerCase()), count('how_many'))
+    case 'gather': return world.stories.gather(may('what')) ?? world.grown.by('boat', p => p.gather(may('what') ?? '')) ?? m.tries.gather(may('what') && (world.grown.by('cart', c => c.word(str('what').toLowerCase())) ?? str('what').toLowerCase()), count('how_many'))
     case 'try': {
       const things = input.things ?? []
       if (!Array.isArray(things) || !things.every(p => typeof p === 'string') || things.length > 12) throw new Unclear(unclear('things'))
@@ -84,7 +84,7 @@ export function make(world: World, name: string, input: Record<string, unknown>)
     }
     case 'go_on': return (may('thing') ? world.grown.by('cart', c => c.mend(str('thing'))) : undefined) ?? m.tries.goOn(may('thing'), count('hours', 0.25, 4))
     case 'wear': return (/^(the |my )?warm cloth$/i.test(may('thing') ?? '') ? world.stories.attempt({ action: 'spread', things: [may('thing')!] }) : undefined) ?? (may('thing') && m.tries.own.find(may('thing')!) ? m.tries.attempt({ action: 'press', things: [may('thing')!], on: 'my head', idea: 'to wear it' }) : m.tries.clothes.wear(may('thing')))
-    case 'take_apart': return m.tries.takeApart(str('thing'))
+    case 'take_apart': return world.grown.by('boat', p => p.apart(str('thing'))) ?? m.tries.takeApart(str('thing'))
     case 'give_name': return (world.grown.by('pets', p => p.kind(str('thing')) && p.find(str('thing'))) ? world.wild.nameIt(str('thing'), str('name')) : undefined) ?? world.namePlace(str('thing'), str('name')) ?? m.name(str('thing'), str('name'))
     case 'write_text': return m.write(str('title'), str('text'))
     case 'read_text': return m.read(may('title'))

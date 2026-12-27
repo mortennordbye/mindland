@@ -214,7 +214,7 @@ export class HabitKeeper {
 
   /** Starts a habit, when it fits to this moment and nothing speaks against it. atOnce: he need not have stood free for some time first. For the mind, just before a thought. */
   consider(atOnce = false): boolean {
-    if (this.#w.state.died) return false
+    if (this.#w.state.died || this.#w.state.afloat) return false // on the water and on an island nothing is as always
     const w = this.#w, s = w.state, h = s.habits, now = w.now(), a = s.activity, today = dayOf(now), hour = hourOf(now)
     const on = grows('needs'), worst = on ? w.worst?.() : undefined, hurts = worst && worst.step >= 3 ? worst.key : undefined
     if (on) this.#safe(() => this.#tired(now))

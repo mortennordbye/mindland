@@ -5,7 +5,7 @@
  */
 import { join } from 'node:path'
 import { stepOf } from '../shared/age.ts'
-import { adrift, BOAT_WORD, CARRIES, DEEPER, deckOf, FISHING, floatsAt, freeAt, FULL_OF_WATER, goes, GOES, HOLDS_BAD, HOLLOW, isBoat, isCraftWord, isRaft, landing, MOST_LOGS, nameOf, OVER_WATER, PADDLE, PADDLES, PARTS, ROUGH, spare, type BoatShown, type Craft } from '../shared/boat.ts'
+import { adrift, BOAT_WORD, CARRIES, DEEPER, deckOf, FISHING, floatsAt, freeAt, FULL_OF_WATER, goes, GOES, HOLDS_BAD, HOLLOW, isBoat, isCraftWord, isRaft, landing, MOST_LOGS, nameOf, OVER_WATER, overWater, PADDLE, PADDLES, PARTS, ROUGH, spare, type BoatShown, type Craft } from '../shared/boat.ts'
 import { DAY, dayNumber, HOUR } from '../shared/clock.ts'
 import { parse, stuff, type Action, type Have } from '../shared/craft.ts'
 import { waterNear, type Place, type Pt } from '../shared/land.ts'
@@ -33,10 +33,15 @@ const HEAVY = 40 // logs, rafts and boats that are remembered
 const isNumber = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n)
 const plain = (t = '') => t.toLowerCase().replace(/[^\p{L}\p{N} ]+/gu, ' ').replace(/ +/g, ' ').trim()
 const COUNT = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven'], big = (t: string) => t[0]!.toUpperCase() + t.slice(1)
-const ropes = (k: string) => (stuff(k).bend ?? 0) >= 1 && !stuff(k).cloth && !stuff(k).food
+const ropes = (k: string) => !!stuff(k) && (stuff(k).bend ?? 0) >= 1 && !stuff(k).cloth && !stuff(k).food
 const cuts = (k: string) => (stuff(k).sharp ?? 0) > 0.3 || (stuff(k).hard ?? 0) >= 1
 const WET_WORD = /\b(water|lake|pond|pool|stream|river|shore)\b/, LOGS = /\b(logs?|trunks?|tree trunks?)\b/
 const PUSHES = /^(float|push|roll|put|throw|launch|slide|shove|press|drop|lay|drag|pull|haul|use|spread|stack|try|set|test)$/, TIES_ = /^(tie|weave|bind|lash|fasten|join|make|build|use|stack|press|connect|rope|knot|craft|construct|assemble|lean|repair|mend|fix)$/
+const WATERS = /\b(water|lake|pond|pool)\b/, RUNS = /\b(stream|river|brook|ford|bridge)\b/
+// What he wants on it, and what he wants with it on the land. Of the acts of his paws only some can mean the first: "use", "float", "press", "roll".
+const ONTO = /\b(rid(e|ing)|sit|sitting|stand|standing|step|climb|get on|go|cross|push off|travel|explore|drift|sail|steer|row|move|rest|lie)\b/, BEARS = /\b(carr(y|ies)|holds?|bears?|strong|weight)\b/
+const ON_LAND = /\b(ashore|out of the water|take (it|them) out|on land|dry|up|tie|tied|ropes?|vines?|mend|repair|fast|away|stay|fire|burn|roof|bed|wall|table|apart|dam)\b/
+const NOT_A_BOAT = /\b(bowl|cup|flute|drum|box|basket|pot|bed|toy|small|little|bark|house|den|bridge|bench|drink|birds?|bees?|honey|nest|beetles?|grubs?|ants?|worms?|((keep|hold|carry|catch|for|of|with) (the |some |rain ?)?(water|rain)))\b/
 const DIGS_OUT = /^(cut|dig|burn|scrape|carve|hollow|hit|rub|press|char|chop|gouge|use|make|build|chip|shape|scoop|craft|light)$/, HOT = /\b(burn\w*|fire|coals?|embers?|char\w*|glow\w*|flames?)\b/
 const sound = (c: Partial<Craft> | null | undefined): c is Craft => !!c && typeof c === 'object' && typeof c.id === 'string' && (c.kind === 'logs' || c.kind === 'boat') && [c.n, c.tied, c.hold, c.soak, c.x, c.z, c.turn].every(isNumber) && c.n! >= 1 && c.n! <= MOST_LOGS
 
@@ -67,6 +72,8 @@ export class Boat implements Part {
   set(f: BoatFile) { this.#f = f; if (f.all.length || f.made) saveLater(this.#file, f) }
   drop(c: Craft) { this.set({ ...this.#f, all: this.#f.all.filter(o => o.id !== c.id) }) }
   add(c: Omit<Craft, 'id'>): Craft { const it = { ...c, id: `r${this.#f.made + 1}` }, all = [...this.#f.all, it]; this.set({ ...this.#f, made: this.#f.made + 1, all: all.length > HEAVY ? all.filter((o, i) => i || goes(o)) : all }); return it }
+  /** The rope that held it at the shore is his again. */
+  loosen(c: Craft) { if (c.moored) { this.change(this.byId(c.id)!, { moored: undefined, line: undefined }); this.hands?.give(c.line ?? 'rope', 1) } }
   /** Where it is now. */
   at(c: Craft): Pt { return this.#s?.afloat && !this.#s.afloat.land && this.#s.afloat.on === c.id ? [this.#s.x, this.#s.z] : adrift(c, this.#now) }
   far(c: Craft): number { const [x, z] = this.at(c); return Math.hypot(x - this.#s.x, z - this.#s.z) }
@@ -106,21 +113,34 @@ export class Boat implements Part {
   #onWater(word: string, things: string[], rest: string, idea: string, all: string, h: Hands): string | undefined {
     const s = this.#s, c = this.byId(s.afloat!.on), what = c ? nameOf(c) : 'log'
     if (FISHING.test([...things, rest, idea].join(' ')) && !/\b(eat|cook|dry)\b/.test(word)) return this.fish()
+    if (/^(burn|cook|dry|hang|cut|dig|rub|stack|lean|plant|blow|spread|hit)$/.test(word)) return this.#rocks(c, h)
+    if (/^(throw|float)$/.test(word) && !isCraftWord(all) && !OVER_WATER.test(all)) return // a stone, or a leaf that he lets go
     if (GOES.test(word) || isCraftWord(all) || PADDLES.test(all) || OVER_WATER.test(all) || /^(swim|jump|dive|climb|go|move|turn|push)$/.test(word)) {
       if (/^(jump|dive|swim)$/.test(word)) return h.fail('float', `You put one paw over the edge. The water is cold and dark, and nothing is under it to stand on. You take the paw back.`, 0.05)
       if (c && /^(tie|bind|lash|fasten|repair|mend|fix|weave)$/.test(word)) return this.#tieUp(c, things, h, true)
       return this.sailing.voyage(`${rest} , ${idea} , ${things.join(' , ')}`) ?? h.fail('press', `The ${what} turns a little on the water.`, 0.05)
     }
     if (/^(taste|lick|eat|drink|wash|rinse|clean)$/.test(word)) return
-    return h.fail('press', c && isBoat(c) ? 'The boat rocks with each move of your paws, and there is no flat place in it to work on.' : `The ${what === 'log' ? 'wood' : what} rocks with each move of your paws, and what you lay down slides to the edge. You take it up again.`, 0.1)
+    return this.#rocks(c, h)
   }
+  #rocks(c: Craft | undefined, h: Hands): string { const what = c ? nameOf(c) : 'log'; return h.fail('press', c && isBoat(c) ? 'The boat rocks with each move of your paws, and there is no flat place in it to work on.' : `The ${what === 'log' ? 'wood' : what} rocks with each move of your paws, and what you lay down slides to the edge. You take it up again.`, 0.1) }
 
   /** "Paddle across the lake", "float the raft to the other shore", "fish from the raft". */
   #sail(word: string, things: string[], rest: string, idea: string, all: string): string | undefined {
     const to = `${rest} , ${idea}`, craft = isCraftWord(all) || PADDLES.test(all), fishes = FISHING.test(idea) || FISHING.test(rest)
     if (/^(make|build|tie|bind|cut|carve|burn|dig|hollow|scrape|pull|drag|haul|weave|lash|repair|mend|moor|load)$/.test(word)) return
     if (/^(ride|climb|sit|step|get|jump|stand|lie|balance)$/.test(word) && LOGS.test(all) && !craft && (WET_WORD.test(all) || /\bfloating\b/.test(all) || !this.hands?.have().log)) return this.#tooFew(word === 'balance' ? 'stand' : word)
-    const goes_ = GOES.test(word) && (craft || OVER_WATER.test(all) || !things.length || WET_WORD.test(all) || this.near(6, goes) !== undefined)
+    if (word === 'cross' && !craft && RUNS.test(all)) return // a ford or a bridge he crosses on his feet
+    const s = this.#s, text = [...things, to].join(' , '), says_ = `${word} ${to}`
+    if (s.afloat?.land && !this.near(NEAR + 1.5, goes) && LOGS.test(all) && !this.hands?.have().log && (OVER_WATER.test(all) || ONTO.test(to) || /\b(home|back|swim|shore|away)\b/.test(to))) return this.sailing.voyage('back')
+    if (/^(use|float|press|roll)$/.test(word) && !ON_LAND.test(text)) {
+      const c = this.#about([...things, to].join(' , '))
+      if (c && goes(c) && craft) {
+        if (word === 'press' && !c.up && BEARS.test(to)) { this.#b.face(this.at(c)); return this.hands!.fail('press', `You put one foot on the ${nameOf(c)}, and then your whole weight. It goes down a little, and it carries you.`, 0.1) }
+        if (ONTO.test(to) || (word === 'use' && !idea)) return this.sailing.voyage(to, fishes)
+      } else if (c && !c.up && !this.hands?.have().log && (/\b(rid(e|ing)|sit|stand|step|climb|get on|cross|rest|lie)\b/.test(to) || (word === 'press' && BEARS.test(to)))) return this.#tooFew('stand')
+    }
+    const goes_ = GOES.test(word) && (craft || OVER_WATER.test(all) || (!things.length && !rest) || WET_WORD.test(all) || (word !== 'cross' && this.near(6, goes) !== undefined))
     if (!goes_ && !(craft && (OVER_WATER.test(to.replace(/\b(on|onto|into|to) the (water|lake)\b/g, '')) || (fishes && /\b(from|on|in|out)\b/.test(to)) || /^(ride|stand|sit|climb|step|go|jump|get|lie|swim)$/.test(word)))) return
     const c = this.near(90, goes)
     if (!c) return this.#tooFew(word)
@@ -142,7 +162,8 @@ export class Boat implements Part {
   #floats(word: string, things: string[], rest: string, idea: string, h: Hands): string | undefined {
     const s = this.#s, isLog = (o: string) => parse(o)?.what === 'log' || LOGS.test(o) && !/\b(cabin|bench|house|wall)\b/.test(o), log = things.some(isLog) || (!things.length && LOGS.test(rest))
     if (!log || !PUSHES.test(word) || things.some(o => !isLog(o) && !/^((the|a|my) )?(water|lake|pool|pond|shore|raft)$/.test(o)) || /\b(fire|wash|clean|soak|bridge|dam|over the stream|wall|house|post|seat|bench)\b/.test(`${rest} ${idea}`)) return
-    if (word !== 'float' && word !== 'launch' && !WET_WORD.test(`${rest} ${idea} ${things.join(' ')}`) && !/\b(float\w*|swim\w*|sink\w*|raft)\b/.test(`${rest} ${idea}`)) return
+    if (word !== 'float' && RUNS.test(`${rest} ${idea}`)) return
+    if (word !== 'float' && word !== 'launch' && !WATERS.test(`${rest} ${idea} ${things.join(' ')}`) && !/\b(float\w*|swim\w*|sink\w*|raft)\b/.test(`${rest} ${idea}`)) return
     const have = h.have(), at = this.#standsAtWater() ? this.water() : undefined
     if (!at) return
     if (!have.log) { const c = this.near(NEAR + 1, c => c.kind === 'logs' && !goes(c)); if (!c) return; this.#b.face(this.at(c)); return h.fail('float', 'You push the wood down with your paw. It comes up again at once, and rocks.', 0.05) }
@@ -159,8 +180,10 @@ export class Boat implements Part {
   /** Rope round logs that float side by side. */
   #ties(word: string, things: string[], rest: string, idea: string, all: string, h: Hands): string | undefined {
     if (!TIES_.test(word)) return
-    const raft = /\braft\b/.test(all) && !/\b(little|small|toy|bark|tiny|leaves|leaf|sticks?)\b/.test(all), float = this.near(NEAR + 1.5, c => c.kind === 'logs'), logs = [...things, rest, idea].some(o => LOGS.test(o)), have = h.have()
-    if (!raft && !(float && logs && (word === 'tie' || /^(bind|lash|fasten|join|connect|rope|knot|weave|repair|mend|fix)$/.test(word)) && !/\b(bench|bridge|wall|house|frame|table|post|beam|shelf|swing|bed|sledge|cart)\b/.test(all))) return
+    const raft = (/\braft\b/.test(all) || (/^(tie|weave|bind|lash|fasten)$/.test(word) && /\bfloat\w*\b/.test(idea) && things.some(o => LOGS.test(o)))) && !/\b(little|small|toy|bark|tiny|leaves|leaf|sticks?)\b/.test(all), float = this.near(NEAR + 1.5, c => c.kind === 'logs'), logs = [...things, rest, idea].some(o => LOGS.test(o)), have = h.have(), named = things.some(o => ropes(parse(o)?.what ?? '')), whole = !!float && isRaft(float)
+    if (!raft && (/\b(drag|pull|carry|home|roll)\b/.test(idea) || (whole && float.hold > 0.9) || (float?.n === 1 && !!have.log))) return // other logs, for something else
+    if (whole && /^(use|press|stack|lean)$/.test(word) && !named && !/\b(ropes?|vines?|strong\w*|tight\w*|repair|mend|fix)\b/.test(all)) return
+    if (!raft && !(float && logs && (word === 'tie' || (word === 'use' && named) || /^(bind|lash|fasten|join|connect|rope|knot|weave|repair|mend|fix)$/.test(word)) && !/\b(bench|bridge|wall|house|frame|table|post|beam|shelf|swing|bed|sledge|cart)\b/.test(all))) return
     if (!float && !(have.log ?? 0)) return raft && this.#standsAtWater() ? h.fail('tie', `You look at what lies here. ${have.stick || have.pole ? 'A stick floats, but it goes under when you put only one paw on it' : 'Nothing here is thick enough to float under your foot'}.`, 0.1) : undefined
     if (!float && (!this.#standsAtWater() || !this.water())) return raft ? h.fail('tie', 'You roll the logs together. On the dry ground they are so heavy that you can move only one of them at a time, and no deep water is beside you.', 0.2) : undefined
     let c = float, says = ''
@@ -178,8 +201,9 @@ export class Boat implements Part {
     this.#b.face(this.at(c))
     if (c.kind === 'boat') return h.fail('tie', 'The boat is one piece of wood. There is nothing on it to tie.', 0.05)
     if (c.n < 2) return h.fail('tie', 'You lay your paws round the log. It is alone on the water, and there is no other one beside it to tie it to.', 0.1)
-    if (!rope) return h.fail('tie', `You hold the logs together with your paws. When you let go, they drift apart. Nothing beside you goes round ${c.n > 2 ? 'them' : 'both of them'} and holds.`, 0.15)
     if (mends && c.hold > 0.9) return h.fail('tie', 'You pull on the ropes. They are tight, and the logs do not move against each other.', 0.1)
+    if (!rope && mends) return h.fail('tie', 'You pull the loose ends tight with your paws. The old ropes slip open again, and nothing beside you is long enough to go round the logs.', 0.15)
+    if (!rope) return h.fail('tie', `You hold the logs together with your paws. When you let go, they drift apart. Nothing beside you goes round ${c.n > 2 ? 'them' : 'both of them'} and holds.`, 0.15)
     const left = mends ? Math.max(1, Math.ceil((1 - c.hold) * 2)) : c.n - c.tied, n = Math.min(left, have[rope]!, Math.floor(STRETCH / TIES)), poles = !c.beams && !afloat && named.some(k => k === 'pole' || k === 'stick') && (have.pole ?? 0) >= 2
     if (poles) { h.use({ pole: 2 }); c = this.change(c, { beams: true }) }
     this.#begin('tie', (n * TIES) / (0.8 + 0.5 * h.skill('crafting')), h, { id: c.id, n, rope, rate: mends ? 1 : 0 }, { event: 'Tied logs together', skill: 'crafting', much: 0.03 }, 'tie')
@@ -190,8 +214,10 @@ export class Boat implements Part {
   #hollow(word: string, things: string[], rest: string, idea: string, all: string, h: Hands): string | undefined {
     if (!DIGS_OUT.test(word)) return
     const s = this.#s, begun = this.near(NEAR, c => c.kind === 'boat' && !isBoat(c)), log = [...things, rest].some(o => LOGS.test(o)) || (begun && (BOAT_WORD.test(all) || /\b(hollow|black|char\w*|inside)\b/.test(all)))
-    const wants = HOLLOW.test(`${word} ${rest} ${idea}`) && !/\b(bowl|cup|flute|drum|box|basket|pot|bed|toy|small|little|bark|house|den|bridge|bench|drink|birds?|bees?)\b/.test(all)
+    const wants = HOLLOW.test(`${word} ${rest} ${idea}`) && !NOT_A_BOAT.test(all)
     if (isCraftWord(all) && /\braft\b/.test(all) || (!begun && !(wants && (log || BOAT_WORD.test(all)))) || (begun && !log && !wants)) return
+    // The begun one, and not another log beside him that he wants for something else.
+    if (begun && !wants && (NOT_A_BOAT.test(all) || !(/\b(hollow\w*|black|char\w*|inside|deeper)\b/.test(all) || (!idea && !this.hands!.have().log && /^(cut|dig|burn|scrape|carve|hollow|rub|char|chop|gouge|chip|scoop)$/.test(word) && !/\bfire\b/.test(rest))))) return
     if (begun && /^(cut|chop|hit)$/.test(word) && /\b(boards?|firewood|small|pieces|half|sticks?)\b/.test(all)) return
     const have = h.have(), floating = begun ? undefined : this.near(NEAR, c => c.kind === 'logs' && c.n === 1), fire = s.fires.find(f => f.until > this.#now && Math.hypot(f.x - s.x, f.z - s.z) < NEAR + 0.6)
     if (!begun && !have.log && !floating) return
@@ -218,7 +244,7 @@ export class Boat implements Part {
   }
 
   #paddle(word: string, things: string[], rest: string, idea: string, h: Hands): string | undefined {
-    if (!PADDLES.test(`${idea} ${rest} ${things.join(' ')}`) || !/^(cut|carve|make|hit|rub|shape|whittle|split|scrape|craft|use|build|chop)$/.test(word)) return
+    if (!(PADDLES.test(`${idea} ${rest} ${things.join(' ')}`) || (/\b(push|pull|move)\b.*\bwater\b/.test(idea) && things.some(o => parse(o)?.what === 'board'))) || !/^(cut|carve|make|hit|rub|shape|whittle|split|scrape|craft|use|build|chop)$/.test(word)) return
     const have = h.have(), had = this.#kind(PADDLE.is)?.id
     if (word === 'use' && had && have[had] && !idea) return
     const wood = ['board', 'pole', 'log'].find(k => have[k] && (things.some(o => parse(o)?.what === k) || !things.some(o => ['board', 'pole', 'log'].includes(parse(o)?.what ?? '')))), tool = Object.keys(have).filter(cuts).sort((a, b) => (stuff(b).sharp ?? 0) - (stuff(a).sharp ?? 0))[0]
@@ -232,17 +258,18 @@ export class Boat implements Part {
   /** Into the water, up on dry land, and fast to the shore. */
   #moor(word: string, things: string[], rest: string, idea: string, all: string, h: Hands): string | undefined {
     const c = this.#about([...things, rest].join(' , ')) ?? (/^(moor|anchor|beach|launch)$/.test(word) ? this.near(NEAR + 1.5) : undefined)
-    if (!c || (c.kind === 'logs' && !isRaft(c) && !/\braft\b/.test(all) && !/^(pull|drag|haul|lift|take|beach)$/.test(word))) return
+    if (!c || (c.kind === 'logs' && !isRaft(c) && !/\braft\b/.test(all) && !(/^(pull|drag|haul|lift|take|beach)$/.test(word) || /\b(ashore|out of the water|take (it|them) out|on land|dry (land|ground))\b/.test(`${rest} , ${idea}`)))) return
+    if (c.kind === 'boat' && !isBoat(c) && !BOAT_WORD.test(all) && !/\bhollow/.test(all) && (this.hands?.have().log || /\b(dam|seat|sit|bench|soak|bridge|wall)\b/.test(all))) return // another log
     const the = `the ${nameOf(c)}`, to = `${rest} , ${idea}`, inWater = !c.up
-    if (/^(tie|moor|anchor|fasten|bind|lash|secure)$/.test(word) && (/\b(shore|bank|tree|trunk|root|stone|rock|post|bush|land|pole|ground|fast|drift\w*|away|stay\w*)\b/.test(to) || /^(moor|anchor|secure)$/.test(word))) {
+    if ((/^(tie|moor|anchor|fasten|bind|lash|secure)$/.test(word) || (word === 'use' && things.some(o => ropes(parse(o)?.what ?? '')))) && (/\b(shore|bank|tree|trunk|root|stone|rock|post|bush|land|pole|ground|fast|drift\w*|away|stay\w*)\b/.test(to) || /^(moor|anchor|secure)$/.test(word))) {
       const have = h.have(), rope = Object.keys(have).filter(ropes).sort((a, b) => stuff(b).bend! - stuff(a).bend!)[0]
       this.#b.face(this.at(c))
       if (c.moored) return h.fail('tie', `A rope holds ${the} at the shore already.`, 0.05)
       if (!rope) return h.fail('tie', `Nothing beside you goes round the wood and holds. ${big(the)} moves a little with each wave.`, 0.05)
-      h.use({ [rope]: 1 }); this.change(c, { moored: true, drift: undefined }); h.do('tie', 0.15, { event: `Tied the ${nameOf(c)} to the shore` })
+      h.use({ [rope]: 1 }); this.change(c, { moored: true, drift: undefined, ...(rope !== 'rope' && { line: rope }) }); h.do('tie', 0.15, { event: `Tied the ${nameOf(c)} to the shore` })
       return `You put the ${stuff(rope).one} round the wood and round a root at the shore. ${big(the)} pulls on it a little, and stays.`
     }
-    if ((/^(pull|drag|haul|beach|lift|land)$/.test(word) || (/^(push|take|roll|put|move|carry|slide|lean|use)$/.test(word) && /\b(ashore|out of the water|on land|dry (land|ground)|on the (shore|bank|grass)|up)\b/.test(to))) && !/\b(into|in|to|toward|towards) the (water|lake|pond|pool)\b/.test(to)) {
+    if ((/^(pull|drag|haul|beach|lift|land)$/.test(word) || (/^(push|take|roll|put|move|carry|slide|lean|use)$/.test(word) && /\b(ashore|out of the water|on land|dry (land|ground)|on the (shore|bank|grass)|take (it|them) out|up)\b/.test(to))) && !/\b(into|in|to|toward|towards) the (water|lake|pond|pool)\b/.test(to)) {
       this.#b.face(this.at(c))
       if (!inWater) return h.fail('press', `${big(the)} lies on dry ground already.`, 0.05)
       if (c.kind === 'logs' && !isRaft(c) && /\blogs?\b/.test(all) && !c.tied) { this.drop(c); h.lay('log', c.n); h.do('press', 0.1 * c.n, { event: 'Pulled a log out of the water' }); return `You pull the ${c.n > 1 ? 'logs' : 'log'} out. ${c.n > 1 ? 'They lie' : 'It lies'} beside you on the shore, dark and wet.` }
@@ -250,7 +277,7 @@ export class Boat implements Part {
       this.#lies(c, on); h.do('press', 0.25, { event: `Pulled the ${nameOf(c)} ashore` })
       return `You take hold of ${the} and pull. Its end comes up on the shore, and then all of it. Water runs out between the wood.`
     }
-    if (/^(push|launch|shove|slide|roll|put|float|move|drag|pull|throw|press|use|carry|test)$/.test(word) && (word === 'launch' || word === 'float' || WET_WORD.test(to))) {
+    if (/^(push|launch|shove|slide|roll|put|float|move|drag|pull|throw|press|use|carry|test)$/.test(word) && (word === 'launch' || word === 'float' || WATERS.test(to))) {
       if (inWater) { if (word !== 'float' && word !== 'test') return; this.#b.face(this.at(c)); return h.fail('float', this.#lookOf(c), 0.05) }
       const at = this.water(this.at(c), 4) ?? this.water([this.#s.x, this.#s.z], 3)
       this.#b.face(this.at(c))
@@ -262,7 +289,7 @@ export class Boat implements Part {
     }
   }
   /** It lies on land there, and nothing moves it. */
-  #lies(c: Craft, at: Pt) { this.change(c, { up: true, moored: undefined, drift: undefined, x: at[0], z: at[1] }) }
+  #lies(c: Craft, at: Pt) { this.loosen(c); this.change(this.byId(c.id)!, { up: true, drift: undefined, x: at[0], z: at[1] }) }
 
   /** "Put the berries on the raft": they lie on it until he comes to a shore. */
   #stows(word: string, things: string[], rest: string, h: Hands): string | undefined {
@@ -319,7 +346,7 @@ export class Boat implements Part {
   fish(): string | undefined {
     const s = this.#s, h = this.hands, c = s.afloat && !s.afloat.land && this.byId(s.afloat.on)
     if (!h || !c) return
-    const now = this.#now, day = dayNumber(s.born, now), took = this.#f.fished?.day === day ? this.#f.fished.n : 0, spear = !!(s.carry.spear || h.have().spear), luck = this.luck('fish'), chance = ((spear ? 0.72 : 0.42) + 0.3 * h.skill('fishing')) * 0.8 ** took * (0.45 + 0.55 * inSeason('fish', now, s)), act: Action = spear ? 'hit' : 'dig'
+    const now = this.#now, day = dayNumber(s.born, now), took = this.#f.fished?.day === day ? this.#f.fished.n : 0, spear = !!(s.carry.spear || h.have().spear), luck = this.luck('fish'), chance = ((spear ? 0.72 : 0.42) + 0.3 * h.skill('fishing')) * 0.65 ** took * (0.45 + 0.55 * inSeason('fish', now, s)), act: Action = spear ? 'hit' : 'dig'
     if (spear) h.worn('spear', 0.02)
     if (luck > chance) { h.do(act, 0.45, { event: 'Caught no fish', skill: 'fishing' }); return took > 3 ? `You sit still at the edge of the ${nameOf(c)} and look down. Only one dark back goes by, far from your paws.` : `You sit still at the edge of the ${nameOf(c)}. A large fish comes up slowly. ${spear ? 'You push the spear down, and it is gone' : 'Your paw touches it, and it is gone'}.` }
     const n = luck < chance * 0.3 ? 2 : 1
@@ -385,7 +412,7 @@ export class Boat implements Part {
       if (his) continue
       const h = this.heap(o); if (h && Math.hypot(h.x - x, h.z - z) > 4) s.heaps = s.heaps.map(o => (o.id === h.id ? { ...o, x, z } : o)) // it went away with the pole on it
       if (o.kind === 'logs' && !o.up && o.tied && o.tied >= o.n) o = this.change(o, { hold: Math.max(0, o.hold - days * (0.02 + 0.25 * Math.max(0, wind(now, s) - 0.5))) })
-      const d = o.up || o.moored || s.waits || (!s.afloat && this.far(o) < 6) ? undefined : this.sailing.blown([x, z], now, 1)
+      const d = o.up || o.moored || s.waits || ((!s.afloat || s.afloat.land) && this.far(o) < 6) || (s.afloat?.land && s.afloat.on === o.id && !goes(o)) ? undefined : this.sailing.blown([x, z], now, 1)
       this.change(o, { drift: d, ...(d && Math.hypot(d.vx, d.vz) > 0 && !o.left && goes(o) && { left: [x, z] as Pt }) })
     }
   }
@@ -416,10 +443,33 @@ export class Boat implements Part {
   asks(target: string): string | undefined {
     const s = this.#s, on = !!s.afloat && !s.afloat.land, t = plain(target)
     if (!on && !s.afloat && !this.#f.all.length) return
+    if (on && new RegExp(`^((the|my|a|on|onto|to) )*${/boat|canoe|dug/.test(t) ? '(boat|canoe|dug ?out)' : 'raft'}$`).test(t)) return `You are on the ${nameOf(this.byId(s.afloat!.on) ?? { kind: 'logs', n: 1 } as Craft)}.`
+    if (!on && /^(on|onto|into|in|on to) (the |my |a )?(raft|boat|canoe|dug ?out)$/.test(t) && this.near(90, goes)) return this.sailing.voyage('out on the water')
+    if (s.afloat && /^((back )?(to )?(the |my )?(main ?land|dry land|other land|land|shore|home|back))$/.test(t) && !(/home/.test(t) && s.built.some(b => b.what === 'bed' || b.what === 'bed of leaves' || b.what === 'frame'))) return this.sailing.voyage('back')
     if (!on && this.where(t)) { const p = this.where(t)!; return this.helm?.walk(p.stand, `the ${p.name}`, p.at) }
-    if (/\b(old boat|stream|river|bed|house|hut|shelter|fire)\b/.test(t) || (!OVER_WATER.test(t) && !(on && /^(the )?(shore|land|bank|dry land|dry ground|ashore)$/.test(t)) && !(on && /^(the )?(lake|water)$/.test(t)))) return
-    if (!on && /^(the )?(shore|bank|lake|water)\b/.test(t)) return
+    if (/\b(old boat|stream|river|bed|house|hut|shelter|fire)\b/.test(t) || (!overWater(t) && !(on && /^(the )?(shore|land|bank|dry land|dry ground|ashore)$/.test(t)) && !(on && /^(the )?(lake|water)$/.test(t)))) return
+    const by = waterNear(s.x, s.z, NEAR), runs = by && flowAt(...by)
+    if (!on && (/^((to|into|by|at|near) )?(the )?(shore|bank|lake|water|pond|pool)\b/.test(t) || (/\balong\b/.test(t) && !isCraftWord(t)))) return
+    if (!on && !s.afloat && !WATERS.test(t) && !isCraftWord(t) && !this.near(runs ? 5 : 12, goes)) return // the other side of what? Only beside his raft it is the lake
     return this.sailing.voyage(on && /^(the )?(shore|land|bank|dry land|dry ground|ashore)$/.test(t) ? 'ashore' : t)
+  }
+  /** "Gather fish" on the water, and "gather a log" when his logs float before him. */
+  gather(what: string): string | undefined {
+    if (/\bfish/i.test(what)) return this.fish()
+    if (!LOGS.test(what.toLowerCase()) || (this.#s.afloat && !this.#s.afloat.land) || !this.hands || this.hands.have().log || !this.near(NEAR + 1.5, c => c.kind === 'logs' && !c.tied && !c.up)) return
+    return this.#moor('pull', ['log'], '', 'out of the water', 'pull , log , out of the water', this.hands)
+  }
+  /** The raft is logs again. */
+  apart(name: string): string | undefined {
+    const h = this.hands, n = plain(name), c = /\braft\b/.test(n) ? this.near(NEAR + 1.5, c => c.kind === 'logs' && c.tied > 0) : LOGS.test(n) && !/\b(bench|bridge|wall)\b/.test(n) ? this.near(NEAR + 1.5, c => c.kind === 'logs' && c.tied > 0 && !isRaft(c)) : /\bold boat\b/.test(n) ? undefined : BOAT_WORD.test(n) ? this.near(NEAR + 1.5, isBoat) : undefined
+    if (!h || !c || (this.#s.afloat && !this.#s.afloat.land)) return
+    this.#b.face(this.at(c))
+    if (c.kind === 'boat') return h.fail('tie', 'The boat is one piece of wood. There is nothing on it to open.', 0.05)
+    this.loosen(c); this.unload(this.byId(c.id)!, [this.#s.x + 0.4, this.#s.z + 0.3])
+    const left = this.heap(c); if (left) this.#s.heaps = this.#s.heaps.map(o => { if (o.id !== left.id) return o; const { in: _, ...rest } = o; return rest }) // the pole that lay on it
+    if (c.beams) h.lay('pole', 2)
+    this.drop(c); h.lay('log', c.n); h.do('tie', 0.1 * c.n, { event: `Took the ${nameOf(c)} apart` })
+    return `You pull the knots open and roll the logs out of the water. ${big(COUNT[c.n]!)} logs lie beside you, dark and wet. The wet ropes broke between them.`
   }
   goOn(name: string): string | undefined {
     const n = plain(name), h = this.hands
@@ -436,27 +486,29 @@ export class Boat implements Part {
     const out: Fact[] = [], say = (key: string, text: string, weight: number, again = OFTEN) => out.push({ key: `boat ${key}`, text, weight, again }), light = isLight(now, s), have = this.hands?.have() ?? {}
     if (s.afloat && !s.afloat.land) return this.sailing.tell(s, now, say), out
     const at = waterNear(s.x, s.z, NEAR) && this.water(), bad = wind(now, s) > ROUGH
-    if (s.afloat?.land) say('island', 'There is water on all sides of this piece of land.', 0.5, SOMETIMES)
+    if (s.afloat?.isle) say('island', 'There is water on all sides of this piece of land.', 0.5, SOMETIMES)
+    const dead = s.afloat?.land && this.byId(s.afloat.on)
+    if (dead && !goes(dead) && light && this.far(dead) < 14) say(`wood ${dead.id}`, 'A grey log lies in the water at the edge of this land. It floats, and each small wave moves it.', 0.65, SOMETIMES)
     if (at && light) {
       if (this.sailing.iced(now)) { if (this.#f.all.length) say('ice', 'Thin grey ice lies on the water, from this shore to the other one.', 0.45, SOMETIMES) } else {
-        if (have.log && !this.near(NEAR + 2)) say('end', 'A log lies here at the water. Where its end touches the water, each small wave lifts it.', 0.4)
+        if (s.heaps.some(h => h.has.log && Math.hypot(h.x - s.x, h.z - s.z) < NEAR && waterNear(h.x, h.z, 0.9)) && !this.near(NEAR + 2)) say('end', 'A log lies here at the water. Where its end touches the water, each small wave lifts it.', 0.4)
         else { const far = this.sailing.over(s); if (far && (!this.#f.all.length || far.startsWith('Out'))) say(far.startsWith('Out') ? 'isle' : 'over', far, 0.3, OFTEN * 2) }
         if (bad && this.near(NEAR + 3, goes)) say('waves', 'High waves run over the water and break on the shore.', 0.6, 6)
       }
     }
-    const c = this.near(light ? 14 : NEAR + 1)
+    const c = this.near(light ? 14 : NEAR + 1, c => c !== dead || goes(c))
     if (c) {
-      const beside = this.far(c) < NEAR + 2, key = `${c.id} ${c.n} ${c.tied} ${Math.floor((c.hollow ?? 0) * 5)}`
+      const beside = this.far(c) < NEAR + 2, stands = !c.up && this.sailing.iced(now), key = `${c.id} ${c.n} ${c.tied} ${Math.floor((c.hollow ?? 0) * 5)}`
       if (c.left && !c.drift) this.change(c, { left: undefined })
       if (c.kind === 'boat') {
         if (!isBoat(c)) { if (beside) say(`hollow ${key} ${(c.char ?? 0) > 0.02}`, (c.char ?? 0) > 0.02 ? 'The wood in the hollow of the log is black, and it breaks under your claw.' : (c.hollow ?? 0) < 0.03 ? 'The log beside you is whole and round on all sides.' : this.#deep(c), 0.45, SOMETIMES) } else if (c.up) say(`boat up ${c.id}`, 'Your boat lies on the shore, dry and light.', 0.42)
-        else if (beside) say(`boat ${c.id}`, 'Your boat floats high on the water, and each small wave rocks it.', 0.45)
+        else if (beside && !stands) say(`boat ${c.id}`, 'Your boat floats high on the water, and each small wave rocks it.', 0.45)
       } else if (isRaft(c)) {
-        if (beside && c.hold < HOLDS_BAD) say(`loose ${c.id} ${Math.floor(c.hold * 6)}`, c.hold < PARTS * 1.6 ? 'The ropes of the raft are almost through. Between the logs there are gaps as wide as your paw.' : 'A rope on the raft hangs loose, and the logs under it move apart and together.', 0.6, 12)
+        if (beside && c.hold < HOLDS_BAD) say(`loose ${c.id} ${Math.floor(c.hold * 6)}`, c.hold < PARTS * 1.6 ? 'The ropes of the raft are almost through. Between the logs there are gaps as wide as your paw.' : 'A rope on the raft hangs loose, and the logs under it move apart and together.', 0.6, 36)
         if (beside && spare(c, 0) < 1) say(`deep ${c.id}`, 'The logs of the raft are dark and full of water. They lie so deep that small waves run over them.', 0.55, SOMETIMES)
-        if (beside) say(`raft ${c.id}`, c.up ? 'Your raft lies on the shore, and the wood gets dry.' : 'Your raft lies on the water like a floor, and it carries your weight.', 0.42)
-      } else if (beside) say(`logs ${key}`, c.n === 1 ? 'Your log floats on the water. It does not sink, and it rolls when a wave comes.' : this.#lookOf(c), 0.45, SOMETIMES)
-      if (beside && !c.up && !c.moored && goes(c)) say(`free ${c.id}`, `Nothing holds the ${nameOf(c)} at the shore. It moves a little with each wave.`, 0.44, SOMETIMES)
+        if (beside && !stands && (c.up || (c.hold >= HOLDS_BAD && spare(c, 0) >= 0))) say(`raft ${c.id}`, c.up ? 'Your raft lies on the shore, and the wood gets dry.' : 'Your raft lies on the water like a floor, and it carries your weight.', 0.42)
+      } else if (beside && !stands) say(`logs ${key}`, c.n === 1 ? 'Your log floats on the water. It does not sink, and it rolls when a wave comes.' : this.#lookOf(c), 0.45, SOMETIMES)
+      if (beside && !c.up && !c.moored && !stands && goes(c)) say(`free ${c.id}`, `Nothing holds the ${nameOf(c)} at the shore. It moves a little with each wave.`, 0.44, SOMETIMES)
       if (beside && c.moored && !c.up) say(`fast ${c.id}`, `The rope holds the ${nameOf(c)} at the shore.`, 0.3)
     }
     for (const o of this.#f.all) if (o.left && goes(o) && this.far(o) > 5) {
