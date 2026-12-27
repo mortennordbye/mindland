@@ -28,7 +28,7 @@ function bench(t: TestContext, now = DRY) {
     let rack: Built | undefined
     if (has.rack) { rack = thing(w, 'drying rack', { x, z: z - 1, turn: 0 }); if (Object.keys(has.rack).length) s.heaps = [...s.heaps, { id: 'hung', x: rack.x, z: rack.z, in: rack.id, has: Object.fromEntries(Object.entries(has.rack).map(([k, n]) => [k, { n, old: 0, wet: 0, air: 0.2 }])) }] }
     if (has.fire) fire(w, 12)
-    for (const [what, far] of has.built ?? []) if (what === 'mailbox') s.built = [...s.built, { id: 'mail', what, name: what, x: x + 0.9, z: z + 0.9, turn: 0, craft: 1, at: w.now(), mix: {}, work: 0, left: 0, wear: 0 }]; else thing(w, what as never, { x: x + 0.9, z: z + 0.9, turn: 0 }, what === 'frame' ? { site: 's1' } : {}, far)
+    for (const [what, far] of has.built ?? []) if (what === 'mailbox') s.built = [...s.built, { id: 'mail', what, name: what, x: x + 0.9, z: z + 0.9, turn: 0, craft: 1, at: w.now(), mix: {}, work: 0, left: 0, wear: 0 }]; else thing(w, what as never, { x: x + 0.9, z: z + 0.9, turn: 0 }, what === 'frame' || what === 'post' ? { site: 's1' } : {}, far)
     s.built = s.built.map(b => (b.what === 'frame' && b.left > 0 ? { ...b, mix: { ...b.mix, lean: { ...b.mix.lean!, has: 3 } } } : b)) // sticks are still missing in it
     w.changed()
     const before = s.built.length, [action, things, on, idea] = Array.isArray(input) ? input : [], { says, minutes } = await h.act(name, Array.isArray(input) ? { action, things, ...(on && { on }), ...(idea && { idea }) } : input)
@@ -148,5 +148,14 @@ test('"use" with a thing that is there never begins other work', async t => {
     [{ paws: { pot: 1 } }, 'try', ['use', ['pot'], 'stream', 'fill the pot with water'], { paws: { pot: 1 }, says: /no water within reach/ }, 2], [{ paws: { pot: 1 }, at: 'stream' }, 'try', ['use', ['pot'], 'stream', 'fill the pot with water'], { paws: { pot: 1 }, says: /pour it out/ }, 3],
     [{ paws: { basket: 1, 'dried fish': 2 } }, 'try', ['use', ['basket'], undefined, 'put the dried fish in the basket'], { says: /2 dried fish are in the basket/ }, 2], [{ rack: { fish: 2 } }, 'try', ['turn', ['fish'], 'drying rack'], { rack: { fish: 2 }, says: /You turn the fish round/ }, 2],
     [{ rack: { fish: 2 } }, 'try', ['use', ['fish'], 'drying rack', 'take the fish down'], { rack: { fish: 0 }, paws: { fish: 2 } }, 3],
+  ])
+})
+
+test('he goes on with the house by any of its names, and hears that an open post comes before the next one', async t => {
+  const h = bench(t), post: Start = { built: [['post', 0.4]], paws: { log: 2, pole: 2 } }
+  await h.all([
+    ...['house', 'the posts', 'the post', 'my house'].map((thing): Row => [post, 'go_on', { thing, hours: 1 }, { says: /^You went on with the post/ }, 90]),
+    ...['a post at the next corner', 'another post for the house'].map((idea): Row => [post, 'try', ['raise', ['1 log'], undefined, idea], { says: /is not done yet, and you go on with it/, new: null }, 400]),
+    [{ paws: { stick: 1 } }, 'try', ['dig', ['1 stick'], 'grass here', 'a bare patch of earth for a fire'], { new: null, paws: { stick: 1 } }, 60],
   ])
 })
