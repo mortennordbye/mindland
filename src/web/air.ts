@@ -35,6 +35,8 @@ export const NO_MIRROR = 1
 
 export const loading: Promise<unknown>[] = [], images = new Map<string, THREE.Texture>()
 export const loaded = () => Promise.all(loading)
+/** Draws, and draws again when something in it asked for its pictures only now, like the first bed of his field: nobody may see it without them. */
+export async function whole(draw: () => void) { const had = loading.length; draw(); if (loading.length > had) { await loaded(); draw() } }
 /** A picture from the folder. Each is on the graphics card one time, also when many things have it, so nobody changes how it repeats. Unpacked beside the window: else the first frame that needs a picture waits for it. */
 export function image(name: string, color = true, cut = false) {
   const key = `${name} ${color} ${cut}`, had = images.get(key); if (had) return had
