@@ -34,7 +34,7 @@ const laid = (s: State): Heap[] => { const not = new Set(traps(s).map(b => b.id)
 const inAir = (air: number) => (air < 3 ? 0.35 : air < 9 ? 0.7 : 1)
 
 /** Hours until this food is bad, and no more than "most". Rain on it only makes it faster. h: where it lies, else he carries it. */
-function lasts(s: State, now: number, what: string, b: Batch, h: Heap | undefined, most: number, step = 1): number {
+export function lasts(s: State, now: number, what: string, b: Batch, h: Heap | undefined, most: number, step = 1): number {
   const keeps = stuff(what).keeps
   if (!keeps) return most
   const p = h && placeAt(s.built, h)
