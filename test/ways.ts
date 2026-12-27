@@ -2,10 +2,17 @@
 import type { FormName, Have } from '../src/shared/craft.ts'
 import type { Try } from '../src/server/trying.ts'
 
+/** The switches of his real life. */
+export const HIS = 'drive,matter,laws,ground,needs,pace,hangs,learns,lore,swift,trails,sprout,sense,wise,pets,birch'
 /** What stands beside him already. */
 export type Stands = 'nothing' | 'sticks begun' | 'sticks' | 'cover begun' | 'one post' | 'posts' | 'beams' | 'roof' | 'walls'
 /** gives: what must come of it, or a pattern of what he must be told when nothing can come of it. */
 export type Said = Try & { has: Have; stands?: Stands; gives: FormName | 'fire' | RegExp }
+/** With switches some words have another end that is as true. Each has its reason. */
+export const ELSE: Record<string, RegExp> = {
+  'a hole for a post': /^You dig\. The earth that you take out lies in a heap beside the hole\./, // with "ground" he gets the hole that he asks for
+  'a warm coat': /^Nothing new comes of it, and they stay as they are\. There are no vines, rope or thread in it\.$/, // with "sense" his cloth stays whole
+}
 const say = (gives: Said['gives'], has: Have, action: string, things: string[], idea?: string, on?: string, stands?: Stands, where?: string): Said => ({ gives, has, action, things, ...(idea && { idea }), ...(on && { on }), ...(where && { where }), ...(stands && { stands }) })
 
 const flints = { flint: 2 }, axe = { 'sharp stone': 1, stick: 1, vine: 1 }, spear = { 'sharp stone': 1, pole: 1, vine: 1 }, lean = { stick: 10, pole: 1 }

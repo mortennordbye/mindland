@@ -86,7 +86,7 @@ export class Acts {
   /** With "pace": what he wants to take, eat, drink or see closely lies some steps away, and with "sense" also the place of his that he lays something on, and his bed when he wants to sleep. Then he goes there and does it, as anybody does, and needs no thought for the steps. What comes between ends it after the walk. free: from here on he can be stopped. */
   async near(name: string, input: Record<string, unknown>, free: () => void): Promise<[string, boolean, boolean]> {
     const { world } = this.#o, s = world.state, first = this.do(name, input), doing = () => world.state.activity.kind, word = name === 'put_down' ? input.on : input.what ?? input.thing ?? input.target, looks = name === 'look_at', bed = name === 'sleep' && doing() === 'walk' // to his bed
-    if (!bed && (!first[1] || (first[2] && !looks) || !goesFor(name) || !(name === 'drink' || name === 'wash' || typeof word === 'string') || !/ within reach\b| too far away |here that you can eat\./.test(first[0]) && !(name === 'go_on' && /^There is no ".*" beside you\./.test(first[0])) && !(name === 'put_down' && NOT_THERE.test(first[0])))) return first
+    if (!bed && (!first[1] || (first[2] && !looks) || !goesFor(name) || !(name === 'drink' || name === 'wash' || typeof word === 'string') || !/ within reach\b| too far away |here that you can eat\.|you cannot see into it from here\./.test(first[0]) && !(name === 'go_on' && /^There is no ".*" beside you\./.test(first[0])) && !(name === 'put_down' && NOT_THERE.test(first[0])))) return first
     const had = new Set(s.events), { woke } = s, went = bed ? first[0] : world.goNear(name, String(word ?? ''))
     if (went === undefined || doing() !== 'walk') return first
     free()

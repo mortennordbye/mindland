@@ -42,7 +42,7 @@ function lights(t: TestContext, w: World, act: string, things: string[], on?: st
     const says = tries(w, act, things, on, idea), a = w.state.activity, at = a.kind === 'try' ? a.then.fire : undefined
     settle(t, w)
     if (at) return { says, at }
-    assert.match(says, /red point|small flame|the wind blows it out|rain falls|damp/, says)
+    assert.match(says, /red point|small flame|the wind blows it out|rain (falls|comes through)|damp/, says)
     if (/rain falls|damp/.test(says)) { t.mock.timers.tick(HOUR); for (const b of Object.values(w.state.carry)) b.wet = 0 }
     well(w)
   }

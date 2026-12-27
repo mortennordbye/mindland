@@ -41,7 +41,7 @@ import { OVER } from '../shared/clothes.ts'
 import { fallsThrough, hangsOn, inOn, inside, isUnder, roomIn } from '../shared/store.ts'
 import { AIR, BARK, BRANCHES, CLAY, COAL, COOKS, EDGES, sure as surely } from '../shared/gets.ts'
 import { Stores } from './stores.ts'
-import { COOKS_IT, Fires, LATER, MOST_WOOD, wishesFire } from './fires.ts'
+import { COOKS_IT, Fires, LATER, MOST_WOOD, strikesFire, wishesFire } from './fires.ts'
 import { Fishing, TRAPS_APART } from './fishing.ts'
 import type { Hands } from './stone.ts'
 import { Notices } from './notices.ts'
@@ -1147,7 +1147,7 @@ export class Trying {
   #special(act: Action, have: Have, on: string, idea: string, open: Set<string>, onto = ''): string | undefined {
     const s = this.#s, now = this.#now, kinds = Object.keys(have), all = (f: (k: string) => unknown) => kinds.length > 0 && kinds.every(f), fire = s.fires.filter(f => this.#near(f) < 2).sort((a, b) => this.#near(a) - this.#near(b))[0], burns = !!fire && fire.until > now
     const lays = burns && ['stack', 'spread', 'lean', 'press'].includes(act) && fuelOf(have) > 0 && all(k => stuff(k).burns) && laidOn(onto, idea) && !namesIn(idea).some(o => o.first) && (!wished(idea)?.sure || /\b(am|is|are|was)\b/i.test(idea) || (grows('sense') && NIGHTLONG.test(idea))) // "a hat" is no wood for the fire, and "I am not warm" is no name
-    const words = `${idea} ${on}`.toLowerCase(), wantsFire = lays || wishesFire(idea, act)
+    const words = `${idea} ${on}`.toLowerCase(), wantsFire = lays || wishesFire(idea, act) || strikesFire(act, have, idea)
     const food = kinds.filter(k => stuff(k).food && k !== 'seeds'), pot = have.pot ?? this.have().pot
     // Food over the fire or in the air.
     const sense = grows('sense'), onFire = sense && (act === 'dry' ? burns && COOKS_IT.test(words) : !DRIES_IT.test(words) && ['spread', 'stack', 'lean', 'hang', 'throw'].includes(act) && (ON_FIRE.test(onto.trim().toLowerCase()) || (burns && COOKS_IT.test(words)))) // laid on the fire it cooks, and it dries only when he says so

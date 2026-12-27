@@ -8,7 +8,7 @@ import { isBed } from '../shared/clothes.ts'
 import { dayNumber, HOUR, timeWords } from '../shared/clock.ts'
 import { list, plainOf, spark, stuff, type FormName, type Have } from '../shared/craft.ts'
 import { grows, mayReachHim } from '../shared/grow.ts'
-import { distanceTo, exposure, homeAt, homesOf, inPot, partOf, placesOf, type Built, type Goods, type Heap, type Home } from '../shared/made.ts'
+import { distanceTo, exposure, homeAt, homesOf, inPot, partOf, placesOf, roofed, type Built, type Goods, type Heap, type Home } from '../shared/made.ts'
 import { atHome, foodHeaps, homeOf, homesWith, larders } from '../shared/store.ts'
 import { trapCalled } from '../shared/ties.ts'
 import { FOOD_A_DAY, type NeedKey, type NeedStep } from '../shared/need.ts'
@@ -77,13 +77,15 @@ function bodyLine(w: World, steps: Partial<Record<NeedKey, NeedStep>>): string {
 
 const homeName = (h: Home) => { const name = placesOf({ built: h.parts, heaps: [], fires: [] })[0]?.name ?? h.kind; return name === 'posts' ? 'the house that you began' : your(nameOf(name, h.kind)) }
 const bedsIn = (s: State, h: Home) => s.built.filter(b => isBed(b) && homeAt(s.built, b.x, b.z, 0.5)?.id === h.id)
+/** A shelter that has no roof yet is only begun, and it is not called his. */
+const livesIn = (h: Home) => (h.kind === 'shelter' && !roofed(h) && !h.parts.some(p => p.home) ? 'the shelter that you began' : homeName(h))
 /** told: the works that have a line of their own. A bed among them is not named here once more. */
 function placeLine(w: World, home: Home | undefined, told: Work[]): string {
   const s = w.state, now = w.now(), inside = homeAt(s.built, s.x, s.z), dark = !inside && isLight(now, s) && !isLight(now + DUSK, s) ? ' Soon it will be dark.' : ''
-  if (inside) { const [bed] = bedsIn(s, inside); return `You are in ${homeName(inside)}${bed && distanceTo(bed, s.x, s.z) < 1 ? ', at your bed' : ''}.${bed ? '' : ' There is no bed in it.'}` }
-  if (home && distanceTo(home.parts[0]!, s.x, s.z) < BESIDE) return `You are at ${homeName(home)}.${dark}`
+  if (inside) { const [bed] = bedsIn(s, inside); return `You are in ${livesIn(inside)}${bed && distanceTo(bed, s.x, s.z) < 1 ? ', at your bed' : ''}.${bed ? '' : ' There is no bed in it.'}` }
+  if (home && distanceTo(home.parts[0]!, s.x, s.z) < BESIDE) return `You are at ${livesIn(home)}.${dark}`
   const at = placeAt(s, s), here = at ? `You are at ${at}. ` : ''
-  if (home) return `${here}${big(homeName(home))} is ${where(s, home)}.${dark}`
+  if (home) return `${here}${big(livesIn(home))} is ${where(s, home)}.${dark}`
   const bed = w.grown.ties?.bed(s), real = bed && s.built.find(b => far(b, bed) < 1 && called(b) === bed.name) // where he knows it, and the bed itself when it is there
   return `${here}${bed ? `You have no roof.${told.some(o => o.id === real?.id) ? '' : ` ${big(your(nameOf(bed.name, 'bed')))} lies ${where(s, bed, real && distanceTo(real, s.x, s.z))}.`}` : 'You have no roof and no bed.'}${dark}`
 }

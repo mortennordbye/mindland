@@ -8,6 +8,7 @@ import { meansOfFire, unwished } from '../shared/fire.ts'
 import { COOKS, LIGHT } from '../shared/gets.ts'
 import { grows } from '../shared/grow.ts'
 import { waterNear } from '../shared/land.ts'
+import { wished } from '../shared/own.ts'
 import { cook, distanceTo, done, exposure, homeAt, inPot, partOf, type Batch, type Built, type Food, type Heap, type Home } from '../shared/made.ts'
 import { rainAt, wind } from '../shared/seasons.ts'
 import type { State, Then, Way } from '../shared/state.ts'
@@ -36,6 +37,14 @@ export function wishesFire(idea: string, act: Action): boolean {
   return strikes && !no && /\b(warm|heat|light)/.test(t) && !/\b(sleep|lie|lying|house|home|hut|small and light)\b/.test(t)
 }
 
+/** Other work that he does with a stone. */
+const STONE_WORK = /\b(sharp\w*|edges?|blades?|knife|knives|points?|flakes?|chips?|split\w*|crush\w*|crack\w*|soft\w*|flat\w*|fib(re|er)s?|threads?|powder|flour|pulp|open|sounds?|music|songs?|notes?|rhythm|drum\w*)\b/
+/** Flint, a second hard stone and something fine between them: whatever he wants it for, sparks fall into it. Only another work in his words is something else. */
+export function strikesFire(act: Action, have: Have, idea: string): boolean {
+  const kinds = Object.keys(have), stones = kinds.reduce((n, k) => n + (stuff(k).hard && !stuff(k).tool ? have[k]! : 0), 0)
+  return act === 'hit' && !!have.flint && stones > 1 && kinds.some(k => stuff(k).tinder) && !unwished(idea).no && !namesIn(idea).some(o => o.first) && !wished(idea)?.sure && !STONE_WORK.test(idea.toLowerCase())
+}
+
 export class Fires {
   #p: Lends
   constructor(lends: Lends) { this.#p = lends }
@@ -49,7 +58,7 @@ export class Fires {
   /** With "sense": he wants a fire and does not name all that it takes. He has it here, so his paws take it up: something hard or some wood that gets hot, one thing that is dry and fine, and wood that it eats. */
   forFire(t: Try, act: Action, have: Have, idea: string): Have {
     const s = this.#s, all = this.#p.have(), out: Have = {}, kinds = Object.keys(have), said = `${t.action} ${idea}`, wish = meansOfFire(said), free = (k: string) => (all[k] ?? 0) - (have[k] ?? 0) - (out[k] ?? 0), add = (k: string | undefined, n = 1) => { const m = k ? Math.min(n, free(k)) : 0; if (m > 0) out[k!] = (out[k!] ?? 0) + m }
-    if (!['burn', 'rub', 'hit'].includes(act) || unwished(idea).no || wish === 'coal' || wish === 'ash' || namesIn(idea).some(o => o.first) || (act !== 'burn' && !wishesFire(idea, act)) || (t.on && !HOME.test(t.on) && this.#p.thing(t.on)) || kinds.some(k => !stuff(k).burns && !stuff(k).hard) || [...t.things, t.action.trim().split(/\s+/).slice(1).join(' ')].some(o => o && !parse(o) && (this.#p.lies(o) || this.#p.thing(o, undefined, KNOWN)))) return out
+    if (!['burn', 'rub', 'hit'].includes(act) || unwished(idea).no || wish === 'coal' || wish === 'ash' || namesIn(idea).some(o => o.first) || (act !== 'burn' && !wishesFire(idea, act) && !strikesFire(act, have, idea)) || (t.on && !HOME.test(t.on) && this.#p.thing(t.on)) || kinds.some(k => !stuff(k).burns && !stuff(k).hard) || [...t.things, t.action.trim().split(/\s+/).slice(1).join(' ')].some(o => o && !parse(o) && (this.#p.lies(o) || this.#p.thing(o, undefined, KNOWN)))) return out
     if (act === 'burn' && COOKS_IT.test(idea) && !/\bfire\b/.test(idea)) return out
     const sum = (f: (k: string) => unknown) => [...new Set([...kinds, ...Object.keys(out)])].filter(f).reduce((n, k) => n + (have[k] ?? 0) + (out[k] ?? 0), 0), hard = () => sum(k => stuff(k).hard), wood = () => sum(k => stuff(k).long && stuff(k).stiff! > 0.5), eats = WOOD.find(k => free(k) > 0)
     if (s.fires.some(f => f.until > this.#now && this.#near(f) < 2)) { if (!kinds.length && act === 'burn') add(eats, eats === 'stick' ? LIGHTS_WITH : 1); return out }
@@ -92,6 +101,10 @@ export class Fires {
     const warm = fire && now - fire.until < 3 * HOUR
     let t = warm && fuel ? { luck: rain > 0.2 ? 0 : fine.length ? 0.9 * dry : 0.6 * dry, says: 'The ash is still warm. You blow, and a red point comes and goes.' } : spark(have, act, dry, skill, rain, wind(now, s) * e.wind)
     if (!warm && act !== 'hit' && kinds.length === 1 && !t.luck && act === 'burn' && rain <= 0.15 && !((stuff(kinds[0]!).stiff ?? 0) > 0.5 && have[kinds[0]!]! > 1)) t = { ...t, says: this.noFire() === NO_FIRE ? 'Nothing here is hot. It lies there and does not burn.' : this.noFire() }
+    if (rain > 0.15 && !t.luck) { // under a roof that lets the rain in he hears where it comes from
+      const h = homeAt(s.built, s.x, s.z), over = h && (partOf(h, 'cover') ?? partOf(h, 'roof')), falls = over ? 'The rain comes through your roof and falls on it.' : 'The rain falls on it.'
+      t = { luck: 0, says: warm ? `The ash is still warm. ${falls} No flame comes up.` : `${falls} All of it is wet, and nothing gets hot.` }
+    }
     if (this.#p.luck('fire') >= t.luck) { this.#p.do(act, LIGHT.tried, { event: 'Tried to make a fire', skill: 'making fire', much: t.luck > 0 ? 0.11 : 0.02 }); return t.says }
     if (!at) return this.#p.fail(act, 'There is no free, dry spot for it here.', {}, 0.1)
     this.#p.use(burn)

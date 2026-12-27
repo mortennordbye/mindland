@@ -1,11 +1,12 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { blocked, waterNear, type Pt } from '../shared/land.ts'
+import { blocked, canReach, waterNear, type Pt } from '../shared/land.ts'
+import { howFar, sideOf } from './sights.ts'
 import { DAY, HOUR } from '../shared/clock.ts'
 import { list, STUFF, stuff, type Skill } from '../shared/craft.ts'
 import { landmarksNear } from '../shared/landmarks.ts'
 import { placeCalled } from '../shared/seen.ts'
-import { cook, design, distanceTo, done, homeAt, homesOf, inPot, onDeck, partOf, placeFor, placesOf, roofed, skillAt, standOf, WALL_PLACES, type Built, type Food, type Home } from '../shared/made.ts'
+import { cook, design, distanceTo, done, homeAt, homesOf, inPot, onDeck, outOf, partOf, placeFor, placesOf, roofed, skillAt, standOf, walkable, WALL_PLACES, type Built, type Food, type Home } from '../shared/made.ts'
 import { COLOURS, type Activity, type Drawing, type Making as Work, type State } from '../shared/state.ts'
 import { better } from './better.ts'
 import { words } from './alike.ts'
@@ -125,7 +126,11 @@ export class Making {
   holdsMat(name: string) { const b = this.held(); return !!b && matCalled(b, name) }
   /** turn: degrees. At 0 it faces him. on: where he wants it, in his words. */
   putDown(turn: number, on = ''): string {
-    const s = this.#s, b = this.held()!, to = placeFor(b, s.built, s, (turn * Math.PI) / 180, this.#goals())
+    const s = this.#s, b = this.held()!, goes = isMat(b) ? this.#homeMeant(on) : undefined, inside = !!goes && homeAt(s.built, s.x, s.z)?.id === goes.id
+    if (goes && !inside && distanceTo(goes.parts[0]!, s.x, s.z) >= REACH) return `Your ${goes.kind} is ${howFar(this.#near([goes.x, goes.z]))}, ${sideOf(s, goes.x, goes.z)}. You still hold the ${b.name}.`
+    const step = goes && !inside ? this.#stepIn(b, goes, turn) : undefined
+    if (step) Object.assign(s, { x: step.x, z: step.z })
+    const to = step?.to ?? placeFor(b, s.built, s, (turn * Math.PI) / 180, this.#goals())
     const hers = this.#b.grown?.by('other', o => o.hers(to))
     if (hers) return hers
     if (!to) return b.what === 'swing' ? 'There is no room for the swing here, and no strong branch above you.' : b.what === 'bridge' ? 'The bridge does not reach over water here, from bank to bank.' : `There is no room for the ${b.name} here.`
@@ -140,11 +145,21 @@ export class Making {
     return `The ${b.name} stands ${b.what === 'bridge' ? 'over the water' : 'there'} now.`
   }
 
+  /** He is at his home and wants the mat in it: he goes in, to where it fits. */
+  #stepIn(b: Built, h: Home, turn: number): { x: number; z: number; to: Built } | undefined {
+    const s = this.#s, can = canReach([s.x, s.z], walkable(s.built))
+    for (const v of [0, 0.2, -0.3, 0.6, -0.7]) for (const u of [0, 0.4, -0.4, 0.8, -0.8]) {
+      const [x, z] = outOf(h, u, v)
+      if (homeAt(s.built, x, z)?.id !== h.id || this.#b.blocked(x, z) || !can([x, z])) continue
+      const to = placeFor(b, s.built, { ...s, x, z }, (turn * Math.PI) / 180, this.#goals())
+      if (to && homeAt(s.built, to.x, to.z)?.id === h.id) return { x, z, to }
+    }
+  }
   /** The home that he wants a thing to lie in. "Beside the shelter" is not in it. */
   #homeMeant(on: string) {
     const n = plain(on), own = (h: Home) => plain(h.parts.find(p => p.home)?.home ?? '')
     if (/^(beside|by|near|next to|in front of|outside|behind) /.test(n)) return
-    const all = homesOf(this.#s.built).sort((a, b) => this.#near([a.x, a.z]) - this.#near([b.x, b.z])), any = /\b(shelter|cover|roof|frame|house|home|hut|cabin|lean[- ]to)\b/.test(n)
+    const here = (h: Home) => Number(distanceTo(h.parts[0]!, ...this.#me()) < REACH), all = homesOf(this.#s.built).sort((a, b) => here(b) - here(a) || Number(roofed(b)) - Number(roofed(a)) || this.#near([a.x, a.z]) - this.#near([b.x, b.z])), any = /\b(shelter|cover|roof|frame|house|home|hut|cabin|lean[- ]to)\b/.test(n)
     return all.find(h => own(h) && n.includes(own(h))) ?? (any ? all.find(h => n.includes(h.kind)) ?? all[0] : undefined)
   }
 
