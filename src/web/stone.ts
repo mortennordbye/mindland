@@ -79,12 +79,18 @@ function colourOf(map: THREE.Texture | null): ((u: number, v: number) => V3) | u
  * It keeps the colours of the skin. Near the ground it goes straight down into the earth.
  */
 function body(skin: Corner[], c: V3, DEEP: number, dye: (u: number, v: number) => V3): Corner[] {
-  const N = 104, M = 36, LOW = 5, tri = skin.length / 3, hit: { r: number; t: number }[][] = [], d = new THREE.Vector3(), from = new THREE.Vector3(...c), T = Array.from({ length: tri }, (_, i) => { const [a, b, e] = [0, 1, 2].map(k => new THREE.Vector3(...skin[i * 3 + k]!.p)) as [THREE.Vector3, THREE.Vector3, THREE.Vector3], u = b.clone().sub(a), v = e.clone().sub(a); return { a, u, v, n: u.clone().cross(v) } })
+  const N = 76, M = 28, LOW = 4, tri = skin.length / 3, hit: { r: number; t: number }[][] = [], d = new THREE.Vector3(), from = new THREE.Vector3(...c), T = Array.from({ length: tri }, (_, i) => { const [a, b, e] = [0, 1, 2].map(k => new THREE.Vector3(...skin[i * 3 + k]!.p)) as [THREE.Vector3, THREE.Vector3, THREE.Vector3], u = b.clone().sub(a), v = e.clone().sub(a); return { a, u, v, n: u.clone().cross(v) } })
   const way = (i: number, j: number) => { const a = (i / N) * 2 * Math.PI, e = Math.PI / 2 - (j / (M - LOW)) * (Math.PI / 2); return d.set(Math.cos(e) * Math.sin(a), Math.sin(e), Math.cos(e) * Math.cos(a)) }
   const q = new THREE.Vector3(), w = new THREE.Vector3()
+  // For each side only the faces that lie there: else each ray asks all of them.
+  const sides: number[][] = Array.from({ length: N }, () => [])
+  T.forEach((_, k) => {
+    const a = [0, 1, 2].map(n => { const { p } = skin[k * 3 + n]!; return (Math.atan2(p[0] - c[0], p[2] - c[2]) / (2 * Math.PI)) * N }), at = a.map(v => a[0]! + ((((v - a[0]!) % N) + 1.5 * N) % N) - N / 2), lo = Math.min(...at), hi = Math.max(...at), all = hi - lo > 0.4 * N // it lies over or under the middle
+    for (let i = all ? 0 : Math.floor(lo); i <= (all ? N - 1 : Math.ceil(hi)); i++) sides[((i % N) + N) % N]!.push(k)
+  })
   for (let j = 0; j <= M - LOW; j++) hit.push(Array.from({ length: N }, (_, i) => {
     const o = way(i, j); let r = 0, t = -1
-    for (let k = 0; k < tri; k++) { const { a, u, v, n } = T[k]!, D = o.dot(n); if (Math.abs(D) < 1e-12) continue; const s = q.copy(a).sub(from).dot(n) / D; if (s <= r) continue; w.copy(from).addScaledVector(o, s).sub(a); const nn = n.lengthSq(), y = q.copy(w).cross(v).dot(n) / nn, z = q.copy(u).cross(w).dot(n) / nn; if (y >= -1e-6 && z >= -1e-6 && y + z <= 1 + 1e-6) { r = s; t = k } }
+    for (const k of sides[i]!) { const { a, u, v, n } = T[k]!, D = o.dot(n); if (Math.abs(D) < 1e-12) continue; const s = q.copy(a).sub(from).dot(n) / D; if (s <= r) continue; w.copy(from).addScaledVector(o, s).sub(a); const nn = n.lengthSq(), y = q.copy(w).cross(v).dot(n) / nn, z = q.copy(u).cross(w).dot(n) / nn; if (y >= -1e-6 && z >= -1e-6 && y + z <= 1 + 1e-6) { r = s; t = k } }
     return { r, t }
   }))
   for (let k = 0; k < 6; k++) hit.forEach((row, j) => row.forEach((h, i) => { if (h.t >= 0) return; const by = [row[(i + 1) % N]!, row[(i + N - 1) % N]!, hit[j - 1]?.[i], hit[j + 1]?.[i]].find(o => o && o.t >= 0); if (by) { h.r = by.r; h.t = by.t } }))
@@ -116,7 +122,7 @@ function body(skin: Corner[], c: V3, DEEP: number, dye: (u: number, v: number) =
 const broken = (r: Rock) => { const o = luckOf(r, 3) * 9, k = r.size; return (y: number, z: number) => { const a = Math.sin(z * 4.3 / k + o + 1.4 * Math.sin(y * 5 / k + o)), b = Math.sin(y * 9 / k - z * 6 / k + o * 2 + Math.sin(z * 11 / k)); return k * (0.012 * Math.tanh(3 * a) + 0.009 * Math.tanh(4 * b) + 0.0035 * Math.sin(z * 37 / k + y * 23 / k + o) + 0.0025 * Math.sin(y * 61 / k - z * 47 / k + 3 * a)) } }
 /** The broken face of a half. It goes from a point in its middle to the very edge of the cut, so the half is closed. */
 function face(r: Rock, cuts: Cut[], c: V3, at: number, side: 1 | -1): THREE.BufferGeometry {
-  const off = wander(r), up = broken(r), all: Corner[] = [], colour: number[] = [], M = 18, o = luckOf(r, 3) * 9, { a: za, b: zb } = profile(cuts), holes = [0.5, 0.34, 0.67].map(k => mix(za, zb, k)) // where the wedges sat
+  const off = wander(r), up = broken(r), all: Corner[] = [], colour: number[] = [], M = 11, o = luckOf(r, 3) * 9, { a: za, b: zb } = profile(cuts), holes = [0.5, 0.34, 0.67].map(k => mix(za, zb, k)) // where the wedges sat
   const X = (y: number, z: number, t: number) => at + off(y, z) + up(y, z) * Math.min(1, (1 - t) * 5)
   const point = (q: V3, t: number): { c: Corner; l: number } => {
     const y = mix(c[1], q[1], t), z = mix(c[2], q[2], t), e = 0.012, n = new THREE.Vector3(1, -(X(y + e, z, t) - X(y - e, z, t)) / (2 * e), -(X(y, z + e, t) - X(y, z - e, t)) / (2 * e)).normalize().multiplyScalar(-side)
@@ -160,10 +166,12 @@ export class Broken {
     const mine = new Map(v?.rocks.map(w => [keyOf(w), w])), k = phone ? PHONE : 1, far = (r: Rock) => Math.hypot(r.x - x, r.z - z)
     const all = rocksNear(x, z, HALVES * k + 4).filter(r => { const w = mine.get(keyOf(r)); return w?.split ? far(r) < HALVES * k : (hasCrack(r) || w?.crack) && far(r) < CRACKS * k }).sort((a, b) => far(a) - far(b)).slice(0, MOST), want = new Set(all.map(keyOf)), split = new Set<string>()
     for (const [id, h] of this.#had) if (!want.has(id)) { this.#drop(h.on); this.#had.delete(id); this.changed++ }
+    let made = 0
     for (const r of all) {
       const id = keyOf(r), w = mine.get(id), of = w ? `${w.open}${w.wedges}${w.split ? 's' : ''}` : '', had = this.#had.get(id)
       if (w?.split) split.add(id)
       if (had?.of === of) continue
+      if (w?.split && made++) { if (!had) split.delete(id); this.#at = ''; continue } // one in a frame
       if (had) this.#drop(had.on)
       const dye = w?.split ? colourOf((this.#rocks.shapeOf(r).m as THREE.MeshStandardMaterial).map) : undefined
       if (w?.split && !dye) { split.delete(id); this.#at = ''; continue } // the picture of the rock is not here yet
