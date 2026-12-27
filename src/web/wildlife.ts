@@ -4,6 +4,7 @@ import { ground, height, water } from '../shared/land.ts'
 import { type State } from '../shared/state.ts'
 import { air, material, NO_MIRROR, tinted } from './air.ts'
 import { bit, joined, thing, type V3 } from './things.ts'
+import type { Animal, Animals } from './animals.ts'
 import { Beasts, RIM } from './beasts.ts'
 
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(0, 0, 0, 'YXZ'), P = new THREE.Vector3(), ONE = new THREE.Vector3(1, 1, 1)
@@ -174,10 +175,11 @@ export class Wildlife {
   #post = new THREE.Group()
   #roll = 0; #last = 0; #heading = 0
 
-  #beasts: Beasts
+  #beasts: Beasts; #animals: Animals
 
   /** item: the shape of a thing that thing() does not know. */
-  constructor(scene: THREE.Scene, item: (id: string) => THREE.Object3D) {
+  constructor(scene: THREE.Scene, item: (id: string) => THREE.Object3D, animals: Animals) {
+    this.#animals = animals
     const c = document.createElement('canvas')
     c.width = c.height = 64
     const x = c.getContext('2d')!, r = x.createRadialGradient(32, 32, 4, 32, 32, 32)
@@ -190,10 +192,12 @@ export class Wildlife {
     this.#birds.mesh.receiveShadow = this.#wings.mesh.receiveShadow = true
     scene.add(this.#body, this.#birds.mesh, this.#wings.mesh, this.#fish.mesh, this.#home)
     this.#mailbox(scene)
-    this.#beasts = new Beasts(scene, this.#shade.material as THREE.MeshBasicMaterial, () => { const { mesh, uniforms } = hedgehog(); mesh.frustumCulled = false; mesh.receiveShadow = true; return { mesh, gait: uniforms.uGait } }, item)
+    this.#beasts = new Beasts(scene, this.#shade.material as THREE.MeshBasicMaterial, () => { const { mesh, uniforms } = hedgehog(); mesh.frustumCulled = false; mesh.receiveShadow = true; return { mesh, gait: uniforms.uGait } }, item, animals)
     for (const o of [this.#hog.mesh, this.#shade, this.#birds.mesh, this.#wings.mesh, this.#fish.mesh]) o.layers.set(NO_MIRROR)
   }
 
+  /** When the bodies stand. */
+  after() { this.#beasts.after() }
   thing(id: string) { return thing(id) }
 
   /** The bed of the hedgehog: old leaves and sticks, with a dark way in. */
@@ -227,15 +231,17 @@ export class Wildlife {
     scene.add(at)
   }
 
-  update(s: State, now: number, camera: THREE.Camera) {
+  /** Moves them, and gives those that get a body from a file. */
+  update(s: State, now: number, camera: THREE.Camera): Animal[] {
     const t = (now / 1000) % 100000, dt = Math.min(0.2, Math.max(0, (now - this.#last) / 1000)), first = now - this.#last > 5000 || now < this.#last, ease = (k: number) => (first ? 1 : 1 - Math.exp(-dt * k))
     this.#last = now
-    this.#beasts.update(s, now, camera)
+    const beings = this.#beasts.update(s, now, camera)
     // The hedgehog
     const { den, door } = animalSpots() // its bed, and where it comes out
     this.#home.position.set(den[0], ground(...den), den[1]); this.#home.rotation.y = Math.atan2(door[0] - den[0], door[1] - den[1])
     const h = hogAt(s.wild.hog, now, s.built), walks = h.does === 'walk', u = this.#hog.uniforms, near = Math.hypot(h.x - camera.position.x, h.z - camera.position.z) < 30
-    this.#body.visible = h.does !== 'den' && near
+    const out = h.does !== 'den' && near, made = out && this.#animals.has('hedgehog'); this.#body.visible = out && !made
+    if (made) beings.push({ id: 'hedgehog', kind: 'hedgehog', x: h.x, y: h.y, z: h.z, heading: h.heading, walked: h.walked, does: h.does === 'den' ? 'stand' : h.does, pace: s.wild.hog.pace, size: 1 })
     this.#roll += ((h.does === 'ball' ? 1 : 0) - this.#roll) * ease(7)
     const off = Math.atan2(Math.sin(h.heading - this.#heading), Math.cos(h.heading - this.#heading))
     this.#heading += off * ease(5)
@@ -248,7 +254,7 @@ export class Wildlife {
     u.uGait.value.set(step, walks ? 1 : 0, down, h.does === 'sniff' ? 0.4 * Math.sin(t * 0.9) : h.does === 'look' || h.does === 'sit' ? 0.25 * Math.sin(t * 0.5) : 0)
     u.uRoll.value = this.#roll
     const ground_ = s.items.filter(i => !i.on && i.id !== s.holding && Math.hypot(i.x - camera.position.x, i.z - camera.position.z) < 14).sort((a, b) => Math.hypot(a.x - s.x, a.z - s.z) - Math.hypot(b.x - s.x, b.z - s.z))[0]
-    air.small.value.set(this.#body.visible ? h.x : 1e6, h.z, ground_?.x ?? 1e6, ground_?.z ?? 0)
+    air.small.value.set(out ? h.x : 1e6, h.z, ground_?.x ?? 1e6, ground_?.z ?? 0)
     const post = s.built.find(b => b.what === 'mailbox')
     this.#post.visible = !!post
     if (post) { this.#post.position.set(post.x, ground(post.x, post.z), post.z); this.#post.rotation.y = post.turn + Math.PI }
@@ -276,5 +282,6 @@ export class Wildlife {
       this.#fish.up.setX(i, k ? 1 : 0)
     }
     this.#fish.mesh.instanceMatrix.needsUpdate = this.#fish.up.needsUpdate = true
+    return beings
   }
 }

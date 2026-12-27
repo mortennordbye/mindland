@@ -1935,13 +1935,24 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
    "what": "The bodies of the animals with four legs and of the hens: their fur, feathers and spines.",
    "how": [
     "Each body begins as a model that somebody made and gave away with the licence CC BY 4.0. CREDITS.md and assets/animals/LICENSE name the makers. tools/animals bends it into shape, puts bones in it, says at each point how long the hair is and which way it lies, and paints the coats. No code in the running program needs the first models.",
-    "Each kind is one small packed file with a body for near and a light one for far."
+    "Each kind is one small packed file with a body for near and a light one for far. The window asks for a file only when such an animal is near, and never before its first picture. Until the file is there, or when it cannot come, the fox, the squirrel, the mouse and the hedgehog have the shape that the code makes.",
+    "Fur is some thin skins, one over the other, with only the hairs drawn on each. Near there are many, far away few or none. Hens have single feathers that lie over each other, and the hedgehog has spines that it brings with it into a ball. The magpie, the duck and the blue tits have small feathers over the body that the code makes.",
+    "No movement is recorded. Each pose is worked out from what the animal does: stand, look, eat, sit, lie, sleep, dig, climb, walk and run, being stroked and being carried. A step follows the metres that the animal went, so a foot stays where it stands while the body goes over it. One pose goes over into the next, and each animal has its own time.",
+    "All animals of one kind are drawn in one call. There is room for a fixed number of triangles in a picture: when many are near, each gets fewer skins of hair, and then the light body. The large ones and the hens throw a shadow of the sun, the small ones have only the soft dark spot under them. Grass lies down under the eight that are nearest.",
+    "For his own eyes the bodies of all that are near him come before his picture is made.",
+    "tools/animals-look.ts makes pictures of made-up animals in the real garden, a row of moments of each step, and numbers."
    ],
    "to": {
-    "window": "sends the bodies"
+    "animals": "gives them their bodies",
+    "eyes": "he sees them as you do",
+    "window": "draws them"
    },
    "files": [
-    "tools/animals"
+    "src/web/animals.ts",
+    "src/web/gait.ts",
+    "src/web/animals-bench.ts",
+    "tools/animals",
+    "tools/animals-look.ts"
    ],
    "state": "work"
   },

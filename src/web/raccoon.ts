@@ -19,7 +19,7 @@ const IRIS = [0xb9c26a, 0xc9aaa8]
 
 let hairs: THREE.Data3DTexture | undefined // the same for each raccoon, so it is made once
 /** Tiled noise for the hairs: R is the distance to the nearest hair, G and B are random numbers of that hair. */
-function hairTexture(): THREE.Data3DTexture {
+export function hairTexture(): THREE.Data3DTexture {
   if (hairs) return hairs
   const cells = 10, res = 5, n = cells * res, data = new Uint8Array(n * n * n * 4)
   let seed = 11

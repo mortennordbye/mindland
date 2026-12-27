@@ -4,9 +4,11 @@ import { ground } from '../shared/land.ts'
 import { frost, mist, moonAt, moonLight, moonPhase, rainAt, rainbow, snowfall, sunAt, wind, yearAt } from '../shared/seasons.ts'
 import { isFruit } from '../shared/finds.ts'
 import { design, standing } from '../shared/made.ts'
+import { beingAt } from '../shared/pets.ts'
 import { type State, type View } from '../shared/state.ts'
 import { air, NO_MIRROR, UNDER, underAir, type Quality } from './air.ts'
 import type { Garden } from './garden.ts'
+import { Animals, MODELS, type Animal, type Model } from './animals.ts'
 import { Wildlife } from './wildlife.ts'
 import { Wonders } from './wonders.ts'
 import { onBoard } from './things.ts'
@@ -75,6 +77,8 @@ export class Scene {
   #items = new Map<string, THREE.Object3D>()
   #lit = ''
   #wild: Wildlife
+  /** The bodies of the animals. */
+  readonly animals: Animals
   #falling: Falling
   #wonders: Wonders
   #play: Playthings
@@ -155,7 +159,8 @@ export class Scene {
     this.scene.add(this.#sun, this.#sun.target, this.#hemi, this.#fill, this.#fill.target)
     this.scene.add(garden.root)
     this.#rain()
-    this.#wild = new Wildlife(this.scene, id => this.#item(id))
+    this.animals = new Animals(this.scene, { phone: this.#phone, exact: !!q.exact })
+    this.#wild = new Wildlife(this.scene, id => this.#item(id), this.animals)
     this.#falling = new Falling(this.scene)
     this.#wonders = new Wonders(this.scene, garden.made.materials)
     this.#felling = new FellingView(garden); this.scene.add(this.#felling.root)
@@ -259,6 +264,11 @@ export class Scene {
   }
 
   #add<T extends { root: THREE.Object3D }>(o: T) { this.scene.add(o.root); return o }
+  /** Those of "pets", each where it is now. It looks at his face. */
+  #pets(s: State, now: number): Animal[] {
+    const him = this.raccoon.root.position, face = [him.x, him.y + EYE_HEIGHT * 0.75, him.z] as const
+    return (this.next?.pets?.all ?? []).flatMap(b => (MODELS as readonly string[]).includes(b.kind) ? [{ ...beingAt(b, now, s), id: b.id, kind: b.kind as Model, look: b.look, size: b.size, grey: b.grey, thin: b.thin, ...(b.cold && { cold: true }), pace: b.pace, him: face }] : [])
+  }
   #nexts(s: State, now: number, camera: THREE.Camera) {
     const n = this.next
     if (n?.trails) this.#trails ??= this.#add(new Trails(this.#garden.made.materials))
@@ -303,7 +313,7 @@ export class Scene {
     const wet = rainAt(now, s)
     this.#drops.visible = wet > 0.02
     air.year.value.z = wind(now, s); air.year.value.w = frost(now, s)
-    this.#wild.update(s, now, camera)
+    this.animals.update([...this.#pets(s, now), ...this.#wild.update(s, now, camera)], now, camera, this.#r.domElement.height / this.#r.getPixelRatio() * camera.projectionMatrix.elements[5]! / 2); this.#wild.after()
     this.#wonders.update(s, now, camera)
     this.#nexts(s, now, camera)
     this.#falling.update(s, now, camera, this.#r.domElement.height / 2)
@@ -332,7 +342,7 @@ export class Scene {
     })
     for (const [id, o] of this.#items) if (!s.items.some(i => i.id === id)) { o.removeFromParent(); this.#items.delete(id); if (!isFruit(id)) o.traverse(m => { if (m instanceof THREE.Mesh) m.geometry.dispose() }) }
     // Trees stand still: a new shadow map only when the sun or the body moves, and then not in each frame.
-    const p = this.raccoon.root.position, key = `${this.raccoon.job ? Math.floor(t * 8) : ''}${p.x.toFixed(2)},${p.z.toFixed(2)},${a.kind},${s.holding},${this.#garden.made.changed},${this.#garden.made.hearth.changed},${this.#wonders.changed},${this.#play.changed},${this.#garden.sources.changed},${this.#garden.old.changed},${this.#garden.deposits.changed},${this.#garden.land.all.size},${this.ground.changed},${this.#felling.changed}${this.#other ? `,${this.#other.changed}` : ''}`
+    const p = this.raccoon.root.position, key = `${this.raccoon.job ? Math.floor(t * 8) : ''}${p.x.toFixed(2)},${p.z.toFixed(2)},${a.kind},${s.holding},${this.#garden.made.changed},${this.#garden.made.hearth.changed},${this.#wonders.changed},${this.#play.changed},${this.#garden.sources.changed},${this.#garden.old.changed},${this.#garden.deposits.changed},${this.#garden.land.all.size},${this.ground.changed},${this.#felling.changed},${this.animals.shadow}${this.#other ? `,${this.#other.changed}` : ''}`
     this.#garden.shadows = key !== this.#shadow.key && this.#shadow.frame <= 0
     if (this.#garden.shadows) { this.#shadow = { key, frame: 5 }; this.#r.shadowMap.needsUpdate = true }
     this.#shadow.frame--
@@ -358,6 +368,12 @@ export class Scene {
     this.scene.add(this.#drops)
   }
 
+  /** For his own eyes: the bodies of all animals near him are here. It makes one picture only, and does not wait for a next one. */
+  async near(s: State, now: number, camera: THREE.Camera) {
+    this.animals.open(); camera.position.set(s.x, EYE_HEIGHT, s.z); this.#wild.update(s, now, camera)
+    for (const a of this.#pets(s, now)) if (Math.hypot(a.x - s.x, a.z - s.z) < 120) this.animals.has(a.kind)
+    await this.animals.settled()
+  }
   /** The view from the raccoon's own head. The land must be there: see Pieces.ready. */
   eyes(s: State, now: number, camera: THREE.PerspectiveCamera) {
     const [x, z] = upright(s.built, s.x, s.z)
