@@ -238,3 +238,16 @@ test('the end of an act is short and true: only what came to nothing has one, an
     assert.deepEqual(list([first], many, false), ['Woke up'], 'the night has these answers already')
   } finally { setGrow([]) }
 })
+test('the end of an act belongs to that act, also when one thought has more of them, and a name stays a name', () => {
+  const did = (name: string, input: object, result: string) => ({ name, input, result, ok: true })
+  const list = (events: string[], ...all: ReturnType<typeof did>[]) => ended([{ at: START, text: 'Woke up' }, ...events.map((text, i) => ({ at: START + 100 + i, text }))], [{ id: 1, at: START + 50, kind: 'thought', feeling: '', mood: 50, place: '', did: all } as Step]).slice(1).map(l => l.text)
+  setGrow(['sense', 'pace']); try {
+    assert.deepEqual(list(['Walked to the stream', 'Walked to the lake'], did('walk_to', { target: 'stream' }, 'You walked to the stream.'), did('walk_to', { target: 'lake' }, 'You walked towards the lake. You found no way to go nearer.')), ['Walked to the stream', 'Walked towards the lake. You found no way to go nearer.'])
+    assert.deepEqual(list(['Laid down 3 roots', 'Laid down 3 roots'], did('put_down', { what: '3 roots' }, '3 roots lie on the ground beside you now.'), did('put_down', { what: '3 roots', on: 'tray' }, 'It does not stay on the tray. 3 roots lie on the ground beside you now.')), ['Laid down 3 roots', 'Laid 3 roots on the tray. They did not stay on it.'])
+    assert.deepEqual(list(['Tried to weave the reeds. It did not work'], did('try', { action: 'weave', things: ['4 reeds'] }, 'You began the fish trap.'), did('go_on', { thing: 'fish trap' }, 'Over and under. Then the end jumps out.')), ['Tried to weave the reeds. It did not work'])
+    assert.deepEqual(list([], did('go_on', { thing: 'fish stand' }, 'The fish stand is not done. A good part is missing: reeds. You have no reeds here.')), ['Wanted to go on with the fish stand. The fish stand was not done. You had no reeds there.'])
+    assert.deepEqual(list([], did('gather', { what: 'tin can' }, 'There is no tin can within reach that you can take.')), ['Wanted to gather tin can. There was no tin can within reach that you could take.'])
+    assert.deepEqual(list([], did('try', { action: 'cut', things: ['1 tin spoon'], on: 'splinter in my palm' }, 'The tin spoon stays as it is, and nothing comes of it.')), ['Wanted to cut 1 tin spoon on the splinter in your palm. The tin spoon stayed as it was, and nothing came of it.'])
+    assert.deepEqual(list([], did('put_down', { what: 'fish trap' }, 'You have no fish in your paws.')), ['Wanted to lay down the fish trap. You had no fish in your paws.'])
+  } finally { setGrow([]) }
+})
