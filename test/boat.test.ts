@@ -10,7 +10,7 @@ import { faults } from '../src/server/faults.ts'
 import { make } from '../src/server/making-tools.ts'
 import type { Pets } from '../src/server/pets.ts'
 import type { Boat } from '../src/server/boat.ts'
-import { canWalk, deckOf, floatsAt, goes, isBoat, isCraftWord, isIsland, isRaft, landing, lift, PADDLE, roomRound, Sea, spare, speed, type Craft } from '../src/shared/boat.ts'
+import { canWalk, deckOf, floatsAt, goes, isBoat, isCraftWord, isIsland, isRaft, landing, lift, PADDLE, roomRound, Sea, spare, speed, steps, type Craft } from '../src/shared/boat.ts'
 import { DAY, HOUR } from '../src/shared/clock.ts'
 import { STUFF, type Have } from '../src/shared/craft.ts'
 import { growsIn, setGrow } from '../src/shared/grow.ts'
@@ -281,6 +281,16 @@ test('nothing of his is lost: a key out there, a vine at the shore, the logs of 
 test('that part of the program breaks while he is out: he stands on the shore', t => {
   const w = world(t); raft(w); heap(w, POLE); out(t, w); const was = faults.goOn, log = t.mock.method(console, 'error', () => {}); faults.goOn = true
   try { boat(w).sailing.pulse = () => { throw new Error('a test') }; for (let i = 0; i < 6; i++) t.mock.timers.tick(HOUR / 6); assert.ok(!w.state.afloat && dry(w.state)) } finally { faults.goOn = was; log.mock.restore() }
+})
+test('to the raft and off it he never goes under the wood', t => {
+  const w = world(t); raft(w); heap(w, POLE); w.walkTo('the other shore'); const a = w.state.activity; assert.ok(a.kind === 'walk' && a.trip && !w.state.afloat)
+  const c = boat(w).crafts[0]!, floor = WATER + 0.02
+  for (let ms = 0; ms < 20_000 && !w.state.afloat; ms += 100) { const p = poseAt(w.state, w.now()), off = Math.hypot(p.x - c.x, p.z - c.z); assert.ok(p.y >= WATER - 0.29 && (off > 0.7 || p.y > floor), `${off} ${p.y - WATER}`); t.mock.timers.tick(100) }
+  assert.ok(w.state.afloat); assert.ok(steps(WATER - 1, 0) > floor && steps(WATER - 1, 3) < WATER - 0.2 && steps(WATER + 0.5, 3) === WATER + 0.5)
+})
+test('he turns round in the middle of a way, and goes on from there', t => {
+  const w = world(t); raft(w); heap(w, POLE); w.walkTo('the other shore'); for (let i = 0; i < 400 && !(w.state.afloat && poseAt(w.state, w.now()).x > SHORE[0] + 8); i++) t.mock.timers.tick(500)
+  const was = poseAt(w.state, w.now()); w.walkTo('the shore'); const is = poseAt(w.state, w.now()); assert.ok(Math.hypot(was.x - is.x, was.z - is.z) < 0.1); settle(t, w); assert.ok(!w.state.afloat && dry(w.state))
 })
 test('what he hears is true in ice, in fog and beside his logs', t => {
   const w = world(t); heap(w, { log: 2 }); const h = w.state.heaps.at(-1)!, wet = waterNear(SHORE[0], SHORE[1], 3)!, off = Math.hypot(wet[0] - SHORE[0], wet[1] - SHORE[1]) || 1

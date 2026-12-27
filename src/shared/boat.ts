@@ -46,6 +46,8 @@ export const lift = (c: Pick<Craft, 'kind' | 'n' | 'soak'>): number => (c.kind =
 /** Kilos that are left when he is on it with what he has there. Under 0 the water comes over it. */
 export const spare = (c: Pick<Craft, 'kind' | 'n' | 'soak'>, load: number): number => lift(c) - HIM - load
 /** Metres from the water to his feet. */
+/** How high his feet are between the shore and the wood, off metres from its middle: he goes through the shallow water, and up on the wood. Never on the ground of the lake under it. */
+export const steps = (bed: number, off: number): number => { const k = Math.min(1, Math.max(0, (1.15 - off) / 0.45)); return Math.max(bed, WATER - 0.28 + 0.35 * k * k * (3 - 2 * k)) }
 export const deckOf = (c: Pick<Craft, 'kind' | 'n' | 'soak'>, load: number): number => (c.kind === 'boat' ? 0.03 : 0.04 + 0.08 * Math.min(1, Math.max(-1, spare(c, load) / lift(c))))
 /** It carries him, and it does not turn over under him. */
 export const isRaft = (c: Craft): boolean => c.kind === 'logs' && c.n >= CARRIES && c.tied >= c.n

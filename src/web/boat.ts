@@ -99,10 +99,16 @@ const wake = () => new THREE.ShaderMaterial({
   }`,
 })
 
+/** When he steps on it or off it, it is counted from another point, but it does not jump. */
+function stays(o: { turn?: number; at: THREE.Vector3; side: number; ahead: number; his?: boolean }, his: boolean, x: number, z: number) {
+  const dx = o.at.x - x, dz = o.at.z - z
+  if (o.turn !== undefined && o.his === !his && Math.hypot(dx, dz) < 3) { const e = Math.cos(o.turn), f = Math.sin(o.turn); o.side = dx * e - dz * f; o.ahead = dx * f + dz * e }
+  o.his = his
+}
 export class Boats {
   root = new THREE.Group()
   #m: Record<Kind, THREE.Material>
-  #all = new Map<string, { key: string; on: THREE.Group; turn?: number; at: THREE.Vector3; side: number; ahead: number }>()
+  #all = new Map<string, { key: string; on: THREE.Group; turn?: number; at: THREE.Vector3; side: number; ahead: number; his?: boolean }>()
   #wake?: THREE.Mesh
   #goes = 0
   #ice?: THREE.Mesh; #iced = ''
@@ -129,12 +135,16 @@ export class Boats {
       let turn = c.turn
       if (his) {
         // It lies under his feet. How it lies there changes slowly: he goes to its edge, or it turns with him.
-        const p = poseAt(s, now), w = woodAt(s, c.kind, c.n), k = o.turn === undefined ? 1 : eased; turn = p.heading + w.turn
+        const p = poseAt(s, now), w = woodAt(s, c.kind, c.n), k = o.turn === undefined ? 1 : eased; turn = p.heading + w.turn; stays(o, true, p.x, p.z)
         o.turn = o.turn === undefined ? turn : o.turn + Math.atan2(Math.sin(turn - o.turn), Math.cos(turn - o.turn)) * k
         o.side += (w.side - o.side) * k; o.ahead += (w.ahead - o.ahead) * k
         const [e, f] = [Math.cos(o.turn), Math.sin(o.turn)], log = s.activity.kind === 'walk' && s.activity.trip?.by === 'log'
         o.at.set(p.x + o.side * e + o.ahead * f, log ? WATER + 0.1 : p.y, p.z - o.side * f + o.ahead * e)
-      } else { const [a, b] = adrift(c, now); o.at.set(a, WATER + c.sink + m.up, b); o.turn = turn; o.side = o.ahead = 0 }
+      } else { // when he stepped off, it comes softly to where it lies
+        const [a, b] = adrift(c, now), k = o.turn === undefined ? 1 : eased; stays(o, false, a, b); o.side -= o.side * k; o.ahead -= o.ahead * k
+        o.turn = o.turn === undefined ? turn : o.turn + Math.atan2(Math.sin(turn - o.turn), Math.cos(turn - o.turn)) * k
+        const [e, f] = [Math.cos(o.turn), Math.sin(o.turn)]; o.at.set(a + o.side * e + o.ahead * f, WATER + c.sink + m.up, b - o.side * f + o.ahead * e)
+      }
       on.position.copy(o.at); on.rotation.set(m.pitch, o.turn!, m.roll * (c.kind === 'logs' && c.n < 2 ? 3 : 1), 'YXZ')
       if (!first || his) first = { c, on, goes: his && s.activity.kind === 'walk' }
     }

@@ -146,6 +146,8 @@ export class Sailing {
   }
   /** From where he is on the water. */
   #to(c: Craft, from: Pt, to: Pt, name: string, face?: Pt, stays = false, fish = false): string | undefined {
+    const a = this.#s.activity
+    if (a.kind === 'walk' && a.trip) { const p = poseAt(this.#s, this.#now); Object.assign(this.#s, { x: p.x, z: p.z, heading: p.heading }); c = this.#p.change(c, { x: p.x, z: p.z, turn: p.heading }); from = [p.x, p.z] } // he turns round in the middle of a way
     if (this.#by(c) === 'log') { to = this.#shore(c) ?? to; name = 'the shore'; stays = fish = false }
     const route = this.#route(this.sea(from), to, stays || (isWet(...to) && floatsAt(...to)), from)
     if (!route) return

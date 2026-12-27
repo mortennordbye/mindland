@@ -4,7 +4,7 @@ import type { PetsShown } from './pets.ts'
 import type { Grove } from './grove.ts'
 import type { SproutShown } from './sprout.ts'
 import type { StoneShown } from './stone.ts'
-import { adrift, bobOf, rocks, wavesOf, type Afloat, type BoatShown, type Trip } from './boat.ts'
+import { adrift, bobOf, rocks, steps, wavesOf, type Afloat, type BoatShown, type Trip } from './boat.ts'
 import type { TrailsShown } from './trails.ts'
 import type { WiseShown } from './wise.ts'
 import type { Grounds } from './ground.ts'
@@ -303,7 +303,8 @@ export const walkEnd = (a: Walk) => a.start + (pathLength(a.path) / pace(a)) * 1
 
 /** Where the raccoon is at a time. The state holds the whole walk, so every window agrees and no position is sent. */
 export function poseAt(s: State, now: number): { x: number; y: number; z: number; heading: number; walked: number; moving: boolean } {
-  const a = s.activity, foot = (x: number, z: number) => underHim(s, x, z) + (s.afloat && !s.afloat.land ? rocks(bobOf(s.afloat.on), now, wavesOf(now, s)).up : 0) // the wood under him moves on the waves
+  const a = s.activity, wood = a.kind === 'walk' && a.trip && a.trip.by !== 'log' && !s.afloat ? a.path.at(-1) : undefined // he goes to it, and up on it
+  const foot = (x: number, z: number) => (wood ? steps(underHim(s, x, z), Math.hypot(x - wood[0], z - wood[1])) : underHim(s, x, z)) + (s.afloat && !s.afloat.land ? rocks(bobOf(s.afloat.on), now, wavesOf(now, s)).up : 0) // the wood under him moves on the waves
   const seat = a.kind === 'rest' && a.on ? s.built.find(b => b.id === a.on) : undefined
   if (seat && a.kind === 'rest') { // he sits down on it, and stands up where he stood before
     const to = seatOf(seat, a, now, s.built), t = Math.min(1, Math.max(0, Math.min(now - a.start, a.until - now) / 900)), k = t * t * (3 - 2 * t), y = standing(s.built, s.x, s.z)
