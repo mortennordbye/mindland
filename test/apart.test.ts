@@ -70,7 +70,7 @@ test('the mat goes under a frame without a cover, to the same place as a new one
   const w = world(t), h = shelter(w); w.state.built = w.state.built.filter(b => b.what !== 'cover')
   const [x, z] = outOf(h, 0, 0.05), b = mat(w, {}, { x: x + 12, z })
   w.state.built = w.state.built.map(o => (o.id === b.id ? { ...o, held: true as const } : o)); Object.assign(w.state, { x, z, holding: b.id })
-  assert.equal(w.putDown(), 'The mat of long grass lies in your shelter now.')
+  assert.equal(w.putDown(), 'The mat of long grass lies in the shelter that you began now.')
   const lies = w.state.built.find(o => o.id === b.id)!, [a, c] = outOf(h, 0, -0.12)
   assert(Math.hypot(lies.x - a, lies.z - c) < 1e-9); assert.equal(lies.turn, h.turn); assert.equal(homeAt(w.state.built, lies.x, lies.z)!.id, h.id); assert.equal(homesOf(w.state.built)[0]!.parts.length, 1)
   assert.equal(w.making.beside('bed of leaves')!.id, b.id)
@@ -201,11 +201,11 @@ test('only the name of a small thing takes it apart, and not a word that has the
   }
 })
 
-test('he wants the mat under the cover and it lies outside: he is told so', t => {
+test('he wants the mat under the cover: at the shelter he goes in with it, and from further off he hears where it is and still has it', t => {
   const w = world(t), h = shelter(w)
   const from = (v: number, on: string | undefined, heading = h.turn) => { w.state.built = w.state.built.filter(b => b.what !== 'bed of leaves'); const [x, z] = outOf(h, 0, v); Object.assign(w.state, { x, z, heading }); const b = holding(w), says = w.putDown(on), o = w.state.built.find(o => o.id === b.id)!; return { says, in: homeAt(w.state.built, o.x, o.z)?.id === h.id } }
-  for (const v of [3.7, 1.25]) for (const on of ['under the cover', 'shelter', 'in my shelter', 'under the roof', 'the frame', 'my house']) assert.deepEqual(from(v, on), { says: 'The mat of long grass lies on the ground outside your shelter now.', in: false }, `${v} ${on}`)
-  w.state.built = w.state.built.map((b, i) => (i ? b : { ...b, home: 'Leafy' })); assert.match(from(3.7, 'inside Leafy').says, /outside your shelter now/)
+  for (const v of [3.7, 1.25]) for (const on of ['under the cover', 'shelter', 'in my shelter', 'under the roof', 'the frame', 'my house']) v > 2 ? (assert.match(from(v, on).says, /^Your shelter is a few steps away, .*\. You still hold the mat of long grass\.$/), assert(w.making.held(), on)) : assert.deepEqual(from(v, on), { says: 'The mat of long grass lies in your shelter now.', in: true }, `${v} ${on}`)
+  w.state.built = w.state.built.map((b, i) => (i ? b : { ...b, home: 'Leafy' })); assert.match(from(3.7, 'inside Leafy').says, /You still hold the mat/)
   for (const on of [undefined, 'ground', 'beside the shelter', 'in front of the house']) assert.deepEqual(from(3.7, on), { says: 'The mat of long grass lies there now.', in: false })
   assert.deepEqual(from(0.05, 'under the cover'), { says: 'The mat of long grass lies in your shelter now.', in: true })
   w.state.built = []; Object.assign(w.state, at(12, 1, 2.2)); holding(w); assert.equal(w.putDown('shelter'), 'The mat of long grass lies there now.', 'he has no shelter')

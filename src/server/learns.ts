@@ -58,7 +58,7 @@ export const ENDS: Record<string, (o: Asks) => string | undefined> = {
   'the look of a bird': ({ act, of, says }) => (act === 'look' && (of === 'bird' || (BIRDS as readonly string[]).includes(of)) && /^A (small|tiny|black) .*\b(breast|beak|bird)\.$/.test(same(says)) ? `Your eyes have told you all that they can about the ${of}.` : undefined),
   /** He took it here himself, and it is still growing. In the cold time the season is the reason, and not he. */
   'he took it here': ({ act, of, says, s, now, others }) => {
-    const what = act === 'gather' && /^There (is|are) no /.test(says) ? stuffIn(of) as Material | undefined : undefined
+    const what = (act === 'gather' || act === 'pick up') && /^There (is|are) no /.test(says) ? stuffIn(of) as Material | undefined : undefined
     if (!what || what === 'fish') return
     const here = sourcesNear([s.x, s.z], PAWS).filter(o => o.what === what), his = here.find(o => { const t = s.taken[o.id]; return t && !others?.(o.id, t.at) })
     if (!his || here.some(o => amountAt(o, s.taken, now, s) >= 1) || inSeason(what, now, s) <= 0 || amountAt(his, {}, now, s) < 1) return

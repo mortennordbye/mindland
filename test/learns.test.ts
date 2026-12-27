@@ -125,6 +125,7 @@ for (const [row, { yes, no }] of Object.entries(ROWS)) test(`the end of a questi
   assert(end && isFact(end), `${of.says} -> ${end}`)
   assert.equal(ENDS[row]!({ ...no(o), s: o.w.state, now: o.clock.now, others }), undefined)
 })
+test('a picked place answers a "pick_up" as it answers a "gather"', t => { const o = life(t), of = { ...ROWS['he took it here']!.yes(o), act: 'pick up' }; assert.match(ENDS['he took it here']!({ ...of, s: o.w.state, now: o.clock.now, others: () => false })!, /^You took the herbs here/) })
 test('each end has its test, and there are not too many of them', () => { assert.deepEqual(Object.keys(ENDS), Object.keys(ROWS)); assert(Object.keys(ENDS).length <= 20) })
 
 test('the third same answer on one day gets its end, once. On a later day it comes at the first time', t => {

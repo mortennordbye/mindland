@@ -11,13 +11,14 @@ import type { Try } from '../src/server/trying.ts'
 import { World } from '../src/server/world.ts'
 import { HOUR } from '../src/shared/clock.ts'
 import { form, FORM_NAMES, type Have, spark, stuff, stuffIn, takes, type FormName, type Side } from '../src/shared/craft.ts'
+import { GROWS, growsIn, setGrow } from '../src/shared/grow.ts'
 import { COMFORT, felt } from '../src/shared/body.ts'
 import { exposure, homesOf, partOf, siteFor } from '../src/shared/made.ts'
 import { roundAt } from '../src/shared/state.ts'
 import { dried, dryness, placeAt, reaches } from '../src/shared/store.ts'
 import { behindTree, waterNear, type Pt } from '../src/shared/land.ts'
 import { fire, heap, settle, shelter, SOURCES, spot, thing, TREES } from './home.ts'
-import { WAYS, type Stands } from './ways.ts'
+import { ELSE, HIS, WAYS, type Stands } from './ways.ts'
 
 const START = Date.UTC(2026, 11, 23, 9, 20) // late in his morning, in the light
 function world(t: TestContext): World {
@@ -111,7 +112,10 @@ function attempt(t: TestContext, w: World, go: Try, times = 14): { got: string; 
   return { got, says }
 }
 
-test('natural words for making and building lead to what he means, and what cannot work says why', t => {
+/** The switches of his real life, and all that there are. */
+const SETS: [string, string][] = [['no switch', ''], ['his switches', HIS], ['all switches', GROWS.join(',')]]
+for (const [name, on] of SETS) test(`natural words for making and building lead to what he means, and what cannot work says why, with ${name}`, t => {
+  setGrow(growsIn(on)); t.after(() => setGrow([]))
   const w = world(t), { x, z } = w.state
   assert(WAYS.length >= 90)
   for (const o of WAYS) {
@@ -119,6 +123,7 @@ test('natural words for making and building lead to what he means, and what cann
     stands(w, o.stands); heap(w, o.has)
     const { got, says } = attempt(t, w, o), as = `${o.action} [${o.things.join(', ')}] on ${o.on ?? '-'}: "${o.idea ?? ''}" => ${got}: ${says}`
     plain(says.replace(/\d+ /g, ''))
+    if (on && got === 'nothing' && ELSE[o.idea ?? '']?.test(says)) continue
     if (o.gives instanceof RegExp) { assert.equal(got, 'nothing', as); assert.match(says, o.gives, as) } else assert.equal(got, o.gives, as)
   }
 })
