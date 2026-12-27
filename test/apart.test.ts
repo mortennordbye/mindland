@@ -70,7 +70,7 @@ test('the mat goes under a frame without a cover, to the same place as a new one
   const w = world(t), h = shelter(w); w.state.built = w.state.built.filter(b => b.what !== 'cover')
   const [x, z] = outOf(h, 0, 0.05), b = mat(w, {}, { x: x + 12, z })
   w.state.built = w.state.built.map(o => (o.id === b.id ? { ...o, held: true as const } : o)); Object.assign(w.state, { x, z, holding: b.id })
-  assert.equal(w.putDown(), 'The mat of long grass lies in your shelter now.')
+  assert.equal(w.putDown(), 'The mat of long grass lies in the shelter that you began now.')
   const lies = w.state.built.find(o => o.id === b.id)!, [a, c] = outOf(h, 0, -0.12)
   assert(Math.hypot(lies.x - a, lies.z - c) < 1e-9); assert.equal(lies.turn, h.turn); assert.equal(homeAt(w.state.built, lies.x, lies.z)!.id, h.id); assert.equal(homesOf(w.state.built)[0]!.parts.length, 1)
   assert.equal(w.making.beside('bed of leaves')!.id, b.id)

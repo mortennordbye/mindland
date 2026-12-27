@@ -12,6 +12,7 @@ import { better } from './better.ts'
 import { words } from './alike.ts'
 import { Pages, type Page } from './pages.ts'
 import { cut } from './speech.ts'
+import { homeCalled } from './begun.ts'
 import { called, Trying } from './trying.ts'
 import { does, isOwn, seatHere } from '../shared/own.ts'
 import type { Grown } from './grown.ts'
@@ -127,7 +128,7 @@ export class Making {
   /** turn: degrees. At 0 it faces him. on: where he wants it, in his words. */
   putDown(turn: number, on = ''): string {
     const s = this.#s, b = this.held()!, goes = isMat(b) ? this.#homeMeant(on) : undefined, inside = !!goes && homeAt(s.built, s.x, s.z)?.id === goes.id
-    if (goes && !inside && distanceTo(goes.parts[0]!, s.x, s.z) >= REACH) return `Your ${goes.kind} is ${howFar(this.#near([goes.x, goes.z]))}, ${sideOf(s, goes.x, goes.z)}. You still hold the ${b.name}.`
+    if (goes && !inside && distanceTo(goes.parts[0]!, s.x, s.z) >= REACH) return `${homeCalled(goes).replace(/^./, o => o.toUpperCase())} is ${howFar(this.#near([goes.x, goes.z]))}, ${sideOf(s, goes.x, goes.z)}. You still hold the ${b.name}.`
     const step = goes && !inside ? this.#stepIn(b, goes, turn) : undefined
     if (step) Object.assign(s, { x: step.x, z: step.z })
     const to = step?.to ?? placeFor(b, s.built, s, (turn * Math.PI) / 180, this.#goals())
@@ -140,7 +141,7 @@ export class Making {
     this.#b.changed(`Put down the ${b.name}`)
     if (isMat(b)) {
       const home = homeAt(s.built, to.x, to.z), meant = this.#homeMeant(on)
-      return `The ${b.name} lies ${home && (home.kind === 'shelter' || roofed(home)) ? `in your ${home.kind}` : meant && meant.id !== home?.id ? `on the ground outside your ${meant.kind}` : 'there'} now.`
+      return `The ${b.name} lies ${home && (home.kind === 'shelter' || roofed(home)) ? `in ${homeCalled(home)}` : meant && meant.id !== home?.id ? `on the ground outside your ${meant.kind}` : 'there'} now.`
     }
     return `The ${b.name} stands ${b.what === 'bridge' ? 'over the water' : 'there'} now.`
   }
@@ -159,7 +160,7 @@ export class Making {
   #homeMeant(on: string) {
     const n = plain(on), own = (h: Home) => plain(h.parts.find(p => p.home)?.home ?? '')
     if (/^(beside|by|near|next to|in front of|outside|behind) /.test(n)) return
-    const here = (h: Home) => Number(distanceTo(h.parts[0]!, ...this.#me()) < REACH), all = homesOf(this.#s.built).sort((a, b) => here(b) - here(a) || Number(roofed(b)) - Number(roofed(a)) || this.#near([a.x, a.z]) - this.#near([b.x, b.z])), any = /\b(shelter|cover|roof|frame|house|home|hut|cabin|lean[- ]to)\b/.test(n)
+    const begun = /\b(began|begun|started|unfinished|not (done|finished|ready)|leaning)\b/.test(n), here = (h: Home) => Number((begun ? !roofed(h) : roofed(h)) && distanceTo(h.parts[0]!, ...this.#me()) < REACH), all = homesOf(this.#s.built).sort((a, b) => (begun ? Number(roofed(a)) - Number(roofed(b)) : 0) || here(b) - here(a) || Number(roofed(b)) - Number(roofed(a)) || this.#near([a.x, a.z]) - this.#near([b.x, b.z])), any = /\b(shelter|cover|roof|frame|house|home|hut|cabin|lean[- ]to)\b/.test(n)
     return all.find(h => own(h) && n.includes(own(h))) ?? (any ? all.find(h => n.includes(h.kind)) ?? all[0] : undefined)
   }
 

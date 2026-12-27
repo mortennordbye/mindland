@@ -16,7 +16,7 @@ import { isLight, rainAt, wetness, wind } from '../shared/seasons.ts'
 import { knownPlaces } from '../shared/seen.ts'
 import { isDeed } from '../shared/speech.ts'
 import type { State } from '../shared/state.ts'
-import { called, farOf, wants } from './begun.ts'
+import { called, farOf, homeCalled, wants } from './begun.ts'
 import { howFills, knowsFood } from './forage.ts'
 import { isTrap } from './belly.ts'
 import { sayable } from './sayable.ts'
@@ -78,7 +78,7 @@ function bodyLine(w: World, steps: Partial<Record<NeedKey, NeedStep>>): string {
 const homeName = (h: Home) => { const name = placesOf({ built: h.parts, heaps: [], fires: [] })[0]?.name ?? h.kind; return name === 'posts' ? 'the house that you began' : your(nameOf(name, h.kind)) }
 const bedsIn = (s: State, h: Home) => s.built.filter(b => isBed(b) && homeAt(s.built, b.x, b.z, 0.5)?.id === h.id)
 /** A shelter that has no roof yet is only begun, and it is not called his. */
-const livesIn = (h: Home) => (h.kind === 'shelter' && !roofed(h) && !h.parts.some(p => p.home) ? 'the shelter that you began' : homeName(h))
+const livesIn = (h: Home) => (homeCalled(h) === 'the shelter that you began' ? homeCalled(h) : homeName(h))
 /** told: the works that have a line of their own. A bed among them is not named here once more. */
 function placeLine(w: World, home: Home | undefined, told: Work[]): string {
   const s = w.state, now = w.now(), inside = homeAt(s.built, s.x, s.z), dark = !inside && isLight(now, s) && !isLight(now + DUSK, s) ? ' Soon it will be dark.' : ''

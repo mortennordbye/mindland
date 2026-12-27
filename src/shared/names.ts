@@ -7,6 +7,11 @@ const ends = (all: string, word: string) => all === word || all.endsWith(` ${wor
 const MORE = / (?:with|for|round|in|on|at|by|under|from) /
 /** Is it a word for a material? "Key with a red thread" is none. */
 export const isStuff = (words: string) => !!stuffIn(plain(words).split(MORE)[0]!)
+/** Only the stuff as it lies there: "the sticks", "a pile of stones". "The row of leaning sticks" and "a mat of grass" are things that are made of it. */
+export const isLoose = (words: string) => {
+  const n = plain(words), [head = '', ...of] = n.split(' of '), whole = stuffIn(n)
+  return !/\bleaning\b/.test(n) && isStuff(n) && (!of.length || !!stuffIn(head) || whole !== stuffIn(of.join(' of ')) || /\b(pile|heap|stack|bunch|bundle|armful|handful|piece|lump)(s|es)?$/.test(head))
+}
 
 /** Do these words mean it? They are the last words of its name, or of its name without what comes after "of" or "with". Words for a material never do: "stone" is stone, also when a smooth stone lies there. */
 export function isCalled(name: string, words: string): boolean {

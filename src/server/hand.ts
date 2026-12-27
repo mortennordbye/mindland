@@ -110,11 +110,11 @@ export function by(s: State, x: number, z: number, but = ''): string {
 }
 
 /** Earth on the coals for the night keeps them red, as ash does. His words say it: he covers the embers, or the fire must live until the morning. */
-const BANKS = /\b(embers?|coals?|glow(s|ing)?|red)\b|\b(until|till|through|for|all) (the )?(morning|night|dawn|tomorrow)\b|\b(keep|keeps|stay|stays|live|lives|last|lasts|hold|holds|sleep|sleeps) (\w+ )?(alive|hot|warm|burning|longer)\b/, NOT_BANKS = /\b(cook|bake|roast|boil|dry|melt|pot|pit|hole|ring|dead|cold|dark)\b/
+const BANKS = /\b(embers?|coals?|glow(s|ing)?|red)\b|\b(until|till|through|for|all) (the )?(morning|night|dawn|tomorrow)\b|\b(keep|keeps|stay|stays|live|lives|last|lasts|hold|holds|sleep|sleeps) (\w+ ){0,3}(alive|hot|warm|burning|longer)\b/, NOT_BANKS = /\b(cook|bake|roast|boil|dry|melt|pot|pit|hole|ring|dead|cold|dark)\b/
 /** Water or earth on a fire that he stands at. It is his own act, and it works on each fire. Nothing when he means something else. */
 export function quench(s: State, now: number, t: { action: string; things: string[]; on?: string; idea?: string }): { says: string; event?: string } | undefined {
   const act = t.action.toLowerCase(), on = (t.on ?? '').toLowerCase(), idea = (t.idea ?? '').toLowerCase(), things = t.things.map(x => x.toLowerCase())
-  const WET = /\b(water|snow)\b/, DRY = /\b(earth|soil|sand|mud|dirt)\b/, ends = /^(douse|extinguish|quench|put out|smother)/.test(act) || /\b(put|get|go(es)?) (it |them |the \w+ )?out\b|\bextinguish|\bstop the (fire|flames)/.test(idea)
+  const WET = /\b(water|snow)\b/, DRY = /\b(earth|soil|sand|mud|dirt)\b/, ends = /^(douse|extinguish|quench|put out|smother|kill|end)/.test(act) || /\b(put|get|go(es)?) (it |them |the \w+ )?out\b|\bextinguish|(?<!\bnot (to )?)\b(stop|end|kill|smother|douse|quench|choke) (the |my |this )?(\w+ )?(fire|flames?|embers?|coals?|glow)\b/.test(idea)
   // Water or earth right on the flames ends them too. Water that he cooks, snow that he melts and earth round the fire do not.
   const right = /^(on |over |onto |into |in )?(the |my )?(\w+ )?(fire|flames?|burning [\w ]+)$/.test(on.trim()) || things.some(x => /\b(fire|flames?)\b/.test(x)), falls = /^(pour|throw|splash)/.test(act) || (/^(put|place|drop|spread|press|cover)/.test(act) && !things.some(x => /\bpot\b/.test(x)))
   const other = /\b(cook|boil|heat|hot|melt|warm|dry|bake|drink|tea|soup|(in|into) the pot|round|around|beside|ring)\w*\b/.test(`${act} ${on} ${idea}`), out = ends || (falls && right && !other)

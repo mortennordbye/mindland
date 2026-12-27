@@ -8,6 +8,7 @@ import { LAND, shelter, SOURCES, spot, thing, heap, fire } from './home.ts'
 import { World } from '../src/server/world.ts'
 import { Acts } from '../src/server/acts.ts'
 import { Fishing } from '../src/server/fishing.ts'
+import { strikesFire } from '../src/server/fires.ts'
 import { quench } from '../src/server/hand.ts'
 import { presentOf } from '../src/server/present.ts'
 import { DAY, HOUR, MINUTE } from '../src/shared/clock.ts'
@@ -16,6 +17,7 @@ import { growsIn, setGrow } from '../src/shared/grow.ts'
 import { waterNear } from '../src/shared/land.ts'
 import { homeAt, homesOf, outOf, siteFor, type Built } from '../src/shared/made.ts'
 import { amountAt, KINDS, sourcesNear, take, type Taken } from '../src/shared/nature.ts'
+import { isLoose } from '../src/shared/names.ts'
 import { wished } from '../src/shared/own.ts'
 import { rainAt } from '../src/shared/seasons.ts'
 import { allSeen } from '../src/shared/seen.ts'
@@ -160,4 +162,44 @@ test('what began to grow stays when he takes the rest: who picks often gets as m
     const all = [2, 12, 24].map(got), most = amountAt(src.id, {}, DRY, life) + (20 * KINDS[what].most) / KINDS[what].back
     assert(Math.max(...all) - Math.min(...all) <= KINDS[what].most, `${what} ${all}`); assert(Math.max(...all) <= most + 1, `${what} ${all} ${most}`)
   }
+})
+
+test('the shelter that he began is the one without a roof, and never a post beside his home', async t => {
+  const { w, s, stand, act, whole, begun } = two(t)
+  thing(w, 'post', { x: whole.x + 3, z: whole.z + 3, turn: 0 }, { site: `s${++s.made}`, side: 'front left' }, 0.3); w.changed()
+  const at = (name: string) => { const p = w.place(name); return p && (p.at[0] === begun.x && p.at[1] === begun.z ? 'begun' : p.at[0] === whole.x && p.at[1] === whole.z ? 'whole' : 'post') }
+  stand(outOf(whole, 0, 2.2))
+  for (const o of ['the shelter that I began', 'my unfinished shelter', 'the shelter that you began', 'the other shelter']) assert.equal(at(o), 'begun', o)
+  assert.equal(at('the house that I began'), 'post'); assert.equal(at('shelter'), 'whole'); assert.equal(at('home'), 'whole')
+  s.built = s.built.filter(b => b.site === begun.parts[0]!.site); w.changed(); stand(outOf(begun, 0, 6))
+  assert.equal(at('the shelter that you began'), 'begun', 'he hears these words, so he can walk to it'); assert.match((await act('walk_to', { target: 'the shelter that you began' })).says, /^You walked to/)
+})
+test('no home without a roof is "your shelter", and what he brings home does not stay in it while he has a better one', async t => {
+  const { s, stand, act, holds, whole, begun, mat } = two(t), by = (h: typeof whole) => s.heaps.some(o => o.has.herbs && homeAt(s.built, o.x, o.z)?.id === h.id)
+  for (const on of ['home', 'shelter', 'in the shelter']) {
+    s.heaps = []; stand(outOf(begun, 0, 0.9)); holds({ herbs: 3 }); const { says } = await act('put_down', { what: 'herbs', on }); assert(!by(begun), `${on}: ${says}`); assert(by(whole) || /You still hold/.test(says), says)
+  }
+  holds({})
+  for (const on of ['home', 'shelter']) { s.built = s.built.map(b => (b.id === mat.id ? { ...b, held: true as const } : b)); s.holding = mat.id; stand(outOf(begun, 0, 0.9)); const { says } = await act('put_down', { on }), m = s.built.find(b => b.id === mat.id)!; assert(m.held || homeAt(s.built, m.x, m.z)?.id === whole.id, `${on}: ${says}`); assert.doesNotMatch(says, /in your shelter now/) }
+  s.built = s.built.map(b => (b.id === mat.id ? { ...b, held: true as const } : b)); s.holding = mat.id; stand(outOf(begun, 0, 0.9)); assert.match((await act('put_down', { on: 'the shelter that I began' })).says, /lies in the shelter that you began now/)
+  s.built = s.built.filter(b => b.site === begun.parts[0]!.site); s.heaps = []; stand(outOf(begun, 0, 0.9)); holds({ herbs: 3 }); assert.match((await act('put_down', { what: 'herbs', on: 'home' })).says, /in the shelter that you began now/); assert(by(begun))
+})
+test('herbs for the row of leaning sticks do not go to loose sticks', async t => {
+  const { w, s, stand, act, holds, whole } = two(t), [x, z] = outOf(whole, 0, 8); heap(w, { stick: 5 }); s.heaps = s.heaps.map(h => ({ ...h, x, z })); stand(outOf(whole, 0, 6.5)); holds({ herbs: 3 })
+  for (const on of ['row of leaning sticks', 'the row of leaning sticks', 'my leaning sticks']) { const { says } = await act('put_down', { what: 'herbs', on }); assert.doesNotMatch(says, /walked to the sticks|next to the sticks/, says); assert(!s.heaps.some(h => h.has.herbs && h.has.stick), says); holds({ herbs: 3 }); s.heaps = s.heaps.filter(h => h.has.stick); stand(outOf(whole, 0, 6.5)) }
+})
+test('only the stuff itself is loose stuff', () => {
+  for (const o of ['the sticks', 'a pile of stones', 'flat stones', 'bunch of long grass', 'the stones by the stream']) assert(isLoose(o), o)
+  for (const o of ['row of leaning sticks', 'leaning sticks', 'a row of sticks', 'mat of long grass', 'the roof of leaves']) assert(!isLoose(o), o)
+})
+test('words for stones, fires and earth that have one clear meaning', () => {
+  const flint: Have = { flint: 1, stone: 1, grass: 2 }
+  for (const o of ['a cutting tool', 'something to cut with', 'to cut fish', 'a piece that cuts', 'a thin piece', 'to scrape bark', 'break it']) { assert(!strikesFire('hit', flint, o), o); if (/cut/.test(o)) assert.equal(meant('hit', flint, o, '', NONE), 'sharp stone', o) }
+  for (const o of ['', 'warm sparks', 'a spark that catches']) assert(strikesFire('hit', flint, o), o)
+  const s = { x: 0, z: 0, fires: [{ id: 'f', x: 0.5, z: 0, until: 9e9 }], heaps: [], built: [], items: [], carry: {} }, ends = (idea: string, action = 'spread') => { const o = { ...s, fires: [...s.fires] } as unknown as State, q = quench(o, 1, { action, things: ['earth'], on: 'fire', idea }); return !!q && !/stay red/.test(q.says) }
+  for (const o of ['end the fire', 'smother the coals', 'kill the embers']) assert(ends(o), o)
+  for (const o of ['keep the fire alive', 'not to kill the embers', 'keep the embers until the morning']) assert(!ends(o), o)
+  for (const o of ['turn the soil', 'loosen the soil', 'a patch for roots', 'a place for my carrots', 'a row for beans', 'put the herbs in the ground']) assert.equal(meant('dig', { stick: 1 }, o, '', NONE), 'garden bed', o)
+  for (const o of ['a bare patch of earth for a fire', 'a bare patch', 'a clear area']) { assert.notEqual(meant('dig', { stick: 1 }, o, '', NONE), 'garden bed', o); assert(!wished(o)?.sure, `${o} is no thing`) }
+  assert.notEqual(meant('dig', { stick: 1 }, 'a cool place for the roots to keep', '', NONE), 'garden bed')
 })
