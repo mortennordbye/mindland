@@ -90,6 +90,34 @@ test('without "sense" nothing of it is said, and his file is as before', t => {
   const { w, dir } = world(t, ['drive', 'needs', 'pace', 'hangs']); stand(w, FAR); lay(w, 'h901', { x: FAR.x + 1, z: FAR.z }, { herbs: 4, roots: 2 }, 0.1); let all = thinks(w); stand(w, HERE); goes(t, w, 60); all += thinks(w); stand(w, FAR); all += thinks(w)
   assert.doesNotMatch(all, /that you left|behind|as firm|still good/); w.save(); w.stop(); assert.doesNotMatch(readFileSync(join(dir, 'needs.json'), 'utf8'), /"at":\d+,"has"|"left"|"told":\d/)
 })
+test('what he only saw grow, his home, and the rack on which he left food are not a heap that he left outside, and good food comes before bad', t => {
+  const { w } = world(t), h = shelter(w); stand(w, FAR); lay(w, 'h901', { x: FAR.x + 1, z: FAR.z }, { roots: 3, herbs: 4 }); thinks(w); stand(w, h); lay(w, 'h902', { x: h.x + 0.3, z: h.z }, { roots: 5 }); thinks(w)
+  const to = (words: string) => { const x = w.grown.needs!.leftAt(words, w.state); return typeof x === 'object' ? x.x : x }
+  for (const words of ['the berries that I saw', 'the mushrooms you saw yesterday', 'berries where you last saw them', 'the roots I saw by the stream', 'the drying rack where I left the herbs', 'my home where I left the roots']) assert.equal(to(words), undefined, words)
+  assert.equal(to('the roots I left at home'), h.x + 0.3); assert.equal(to('the roots that you left'), FAR.x + 1)
+  goes(t, w, 84); assert.equal(w.grown.needs!.goneBad(w.state, w.now()).length, 1); assert.equal(to('the herbs that you left'), FAR.x + 1)
+  stand(w, HERE); lay(w, 'h903', { x: HERE.x + 0.5, z: HERE.z }, { herbs: 2 }); thinks(w); stand(w, FAR); assert.equal(to('the herbs that you left'), HERE.x + 0.5, 'the good ones, also when the bad ones are nearer')
+})
+test('he does not hear that food is gone while more of it lies there, and of two that are gone he hears one after the other', t => {
+  const { w } = world(t), p = { x: FAR.x + 0.5, z: FAR.z }; stand(w, FAR); lay(w, 'h901', p, { herbs: 4 }); lay(w, 'h902', p, { herbs: 2 }); thinks(w); stand(w, HERE); goes(t, w, 2)
+  w.state.heaps = w.state.heaps.filter(h => h.id !== 'h901'); stand(w, FAR); assert.doesNotMatch(thinks(w), /here (are|is) gone/)
+  lay(w, 'h903', p, { nuts: 2 }); thinks(w); stand(w, HERE); goes(t, w, 2); w.state.heaps = []; stand(w, FAR)
+  const n = () => { well(w); const all = w.describe(true); t.mock.timers.tick(2 * MINUTE); w.told(); return all.match(/that you left here (are|is) gone\./g)?.length ?? 0 } // the thought takes two minutes, and his body goes on
+  assert.deepEqual([n(), n(), n()], [1, 1, 0])
+})
+test('no food is called bad while it is still good in his world', t => {
+  const { w } = world(t); stand(w, FAR); lay(w, 'h901', { x: FAR.x + 1, z: FAR.z }, { grubs: 2 }, 0.3); thinks(w); stand(w, HERE)
+  for (let i = 0; i < 48; i++) { well(w); t.mock.timers.tick(HOUR / 2); well(w); w.describe(true); if (!w.grown.needs!.stores!.length) { assert.deepEqual(w.state.heaps, []); return } }
+  assert.fail('he still counts on it')
+})
+test('when "sense" goes off, what waited to be said is not said', t => {
+  const { w } = world(t); stand(w, FAR); lay(w, 'h901', { x: FAR.x + 1, z: FAR.z }, { herbs: 4 }); thinks(w); stand(w, HERE); goes(t, w, 84); assert.equal(w.grown.needs!.goneBad(w.state, w.now()).length, 1)
+  setGrow(ON.filter(g => g !== 'sense')); well(w); assert.equal(old(w.describe(true)), undefined)
+})
+test('roots in his basket are not in his paws', t => {
+  const { w } = world(t); stand(w, FAR); w.state.carry = { basket: { n: 1, old: 0, wet: 0 }, roots: { n: 3, old: 0.1, wet: 0 } }
+  assert.match(thinks(w), /^The roots that you carry are as firm and heavy as before\. They did not dry\.$/m)
+})
 test('a free life of four days in which he lays food down here and there: how often he hears each of it', async t => {
   const top = mkdtempSync(join(tmpdir(), 'ai-food-life-')), keeper = POLICIES.keeper(), n = { requests: 0, before: 0, 'seen today': 0, 'seen before today': 0, 'does not stay good': 0, 'gone here': 0, firm: 0, 'still good': 0 }; let turn = 0
   t.after(() => rmSync(top, { recursive: true, force: true }))

@@ -351,7 +351,7 @@ export class Hangs implements Part {
   /** Food that does not dry and keeps for long, in his paws or beside him: that it is as firm as before, and that it is still good. */
   #lasts(s: State, now: number): Fact[] {
     const near = s.heaps.filter(h => Math.hypot(h.x - s.x, h.z - s.z) < (isLight(now, s) ? NEAR_ROOF : TOUCH)), of = (g: Goods, here: string, open: boolean) => Object.entries(g).flatMap(([k, b]) => [open ? firmOf(k, b, here) : undefined, goodOf(k, b, here)])
-    return [...of(s.carry, ' in your paws', true), ...near.flatMap(h => of(h.has, ' here', placeAt(s.built, h).closed < 0.5))].filter(f => f !== undefined)
+    return [...of(s.carry, ' that you carry', true), ...near.flatMap(h => of(h.has, ' here', placeAt(s.built, h).closed < 0.5))].filter(f => f !== undefined)
   }
   told(_keys: readonly string[], _now: number): void {}
   held(_by: number): void {}

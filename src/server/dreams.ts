@@ -3,7 +3,7 @@
  * It is a request of its own, and mind.ts says when he sleeps. What the day and the night share stays in mind.ts, and comes in as OfMind.
  */
 import type Anthropic from '@anthropic-ai/sdk'
-import { HOUR, hourOf } from '../shared/clock.ts'
+import { DAY, HOUR, hourOf } from '../shared/clock.ts'
 import { list as inWords, plainOf, stuff } from '../shared/craft.ts'
 import { foodHeaps } from '../shared/store.ts'
 import { grows } from '../shared/grow.ts'
@@ -22,6 +22,7 @@ import { LONG_ANSWER } from './long.ts'
 import { words as wordsIn } from './alike.ts'
 import type { Memory } from './memory.ts'
 import { canBeWrong, onlyDreamt, WHOLE } from './night.ts'
+import type { Kept } from './needs.ts'
 import { presentOf } from './present.ts'
 import { firmOf, goodOf } from './stores.ts'
 import { howFar } from './sights.ts'
@@ -211,11 +212,11 @@ export class Dreams {
     return [by.size > 0 && `What lies where, from the place where you sleep:\n${[...by].slice(0, 8).map(([at, of]) => `${at[0]!.toUpperCase()}${at.slice(1)}: ${inWords([...of])}.`).join('\n')}`, stay.length > 0 && `Nobody can carry these, they stay where they are: ${inWords(stay)}.`].filter(t => t !== false)
   }
 
-  /** What he knows of his food, for the plan of the night: what he left is bad by now, and what he wants to dry stays as it is and is still good. The second one only when his wishes speak of it. */
+  /** What he knows of his food, for the plan of the night: what he left is bad by now, and what he wants to dry stays as it is and is still good. The second one only when his wishes speak of it, and of food that he saw in the last day: how the rest is now he cannot know. */
   #keeps(): string[] {
-    const { world, memory } = this.#o, s = world.state, { needs } = world.grown, wants = memory.wishes.open.flatMap(w => [w.text, ...(w.plan ?? []).filter(p => !p.done).map(p => p.text)]).filter(t => /\b(dry|dries|dried|drying)\b/i.test(t)).join(' ').toLowerCase(), by = new Map<string, string>()
-    for (const g of [s.carry, ...foodHeaps(s, needs?.stores).map(h => h.has)]) for (const [k, b] of Object.entries(g)) if (wants.includes(plainOf(k)) || wants.includes(stuff(k).one)) for (const f of [firmOf(k, b), goodOf(k, b)]) if (f && !by.has(f.key)) by.set(f.key, f.text)
-    return [...needs?.goneBad(s, world.now()) ?? [], ...by.values()]
+    const { world, memory } = this.#o, s = world.state, now = world.now(), { needs } = world.grown, seen: Kept[] = foodHeaps(s, needs?.stores), wants = memory.wishes.open.flatMap(w => [w.text, ...(w.plan ?? []).filter(p => !p.done).map(p => p.text)]).filter(t => /\b(dry|dries|dried|drying)\b/i.test(t)).join(' ').toLowerCase(), by = new Map<string, string>()
+    for (const g of [s.carry, ...seen.filter(h => now - (h.at ?? now) < DAY).map(h => h.has)]) for (const [k, b] of Object.entries(g)) if (wants.includes(plainOf(k)) || wants.includes(stuff(k).one)) for (const f of [firmOf(k, b), goodOf(k, b)]) if (f && !by.has(f.key)) by.set(f.key, f.text)
+    return [...needs?.goneBad(s, now) ?? [], ...by.values()]
   }
 
   /** What his paws did with this day, and the step of his plan that stays open. Only with his drive. from: since when the day goes. */
