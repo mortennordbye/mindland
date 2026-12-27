@@ -107,7 +107,7 @@ def cat(folder):
     d = read('cat', folder)
     X = np.array([-.18761614, .90131684, -.39042047]); c = np.array([-.0036777, .2625976, .09407782]) # the plane that parts its two sides, found by looking for the best mirror
     X /= np.linalg.norm(X); Z = np.array([.03, .33, .37]) - np.array([.1, .08, -.36]); Z -= X * (Z @ X); Z /= np.linalg.norm(Z); R = np.stack([X, np.cross(Z, X), Z])
-    b = Body(d, part=[1]); b.go(lambda P: turn((P - c) @ R.T, (0, 0), math.radians(25))); b.down()
+    b = Body(d, part=[1]); b.go(lambda P: turn((P - c) @ R.T, (0, 0), math.radians(25))); b.I = b.I[:, ::-1]; b.down() # that way of turning makes a mirror, so its outside would be its inside
     b.J = {k: np.array(v, float) for k, v in four((0, .32, -.19), (0, .315, -.05), (0, .3, .06), (0, .325, .14), (0, .345, .185), (0, .355, .22), (0, .34, .3), (.042, .4, .235), (.062, .447, .243),
         [(.05, .27, .12), (.05, .185, .075), (.038, .06, .075), (.035, .02, .1), (.034, .01, .122)], [(.045, .3, -.2), (.055, .2, -.17), (.035, .15, -.305), (.03, .045, -.29), (.028, .035, -.255)],
         [(0, .34, -.29), (0, .3, -.4), (0, .245, -.46), (0, .205, -.52), (0, .18, -.58)]).items()}

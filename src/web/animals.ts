@@ -104,6 +104,7 @@ function coat(h: Head, map: THREE.Texture, rows: number, bone: THREE.IUniform, c
   const skin = SKIN + (ball ? 'attribute vec3 aBall;' : ''), place = PLACE(ball).replaceAll('TELLS', String(TELLS))
   const uniforms = { uHair: { value: hairTexture() }, uBones: bone, uCoat: { value: map }, uMost: { value: h.most }, uRow: { value: rows } }
   const m = material({ roughness: 0.85, side: cards ? THREE.DoubleSide : THREE.FrontSide }, {
+    snow: 0, // they shake it off
     uniforms, vhead: skin,
     vbody: `{${place}vOne=aOne;ivec2 tp=ivec2(${TELLS},int(aOne.x));vTell=texelFetch(uBones,tp,0);vWhat=vec4(aFur.x*uMost,aFur.yzw);vAt=position;vWay=aComb;
       int id=gl_VertexID;vCoat=texelFetch(uCoat,ivec2(id&${ACROSS - 1},(id>>10)+int(vTell.x)*int(uRow)),0).rgb;vCoat*=vCoat;
