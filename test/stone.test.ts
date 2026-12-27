@@ -7,7 +7,7 @@ import { test, type TestContext } from 'node:test'
 import { isFact } from '../src/server/said.ts'
 import { World } from '../src/server/world.ts'
 import { DAY, HOUR } from '../src/shared/clock.ts'
-import { fuelOf, STUFF, stuff, type Have } from '../src/shared/craft.ts'
+import { FORMS, fuelOf, STUFF, stuff, type Have } from '../src/shared/craft.ts'
 import { growsIn, setGrow } from '../src/shared/grow.ts'
 import { blocked, connected, rocksNear, waterNear, type Pt } from '../src/shared/land.ts'
 import { yearAt } from '../src/shared/seasons.ts'
@@ -15,7 +15,7 @@ import { allSeen } from '../src/shared/seen.ts'
 import { COPPER_LAWS } from '../src/shared/copper.ts'
 import { CANON_KINDS } from '../src/shared/canon.ts'
 import { lawful } from '../src/shared/laws.ts'
-import { BLOCK, hasCrack, hearthOf, hoursFor, luckOf, piecesOf, tooLarge, tooSmall, wedgesFor } from '../src/shared/stone.ts'
+import { BLOCK, hasCrack, hearthOf, hoursFor, luckOf, piecesOf, SQUARED, tooLarge, tooSmall, wedgesFor } from '../src/shared/stone.ts'
 import type { Rock } from '../src/shared/terrain.ts'
 import { heap, LAND, settle } from './home.ts'
 
@@ -186,4 +186,44 @@ test('with the flag off nothing of it is there', t => {
   const says = act(t, w, 'hit', ['stick', 'stone'], { on: 'crack in the rock' })
   assert.doesNotMatch(says, /crack/); assert.ok(!w.grown.next.next)
   assert.ok(!existsSync(join('stone.json')) && !Object.values(STUFF).some(k => k.one === 'stone block'))
+})
+
+test('the words of a small mind lead to it, and what he means for something else does not', t => {
+  const goods: Have = { stone: 8, stick: 8, 'sharp stone': 1, nuts: 3, log: 1 }, w = world(t); w.grown.matters!.matter.add(BLOCK, w.now())
+  const says = (action: string, things: string[], more: { on?: string; idea?: string } = {}) => { w.state.heaps = []; heap(w, goods); return act(t, w, action, things, more) }
+  const rock = /crack|two halves/
+  for (const [a, th, more] of [['mine', ['stone'], { on: 'rock' }], ['quarry', [], { on: 'the big rock' }], ['quarry', ['rock'], { idea: 'get stone blocks' }], ['chisel', ['sharp stone', 'stone'], { on: 'rock' }], ['carve', ['sharp stone'], { on: 'the rock' }], ['smash', ['stone'], { on: 'the boulder' }], ['hit', ['rock'], { idea: 'break it open' }]] as const) assert.match(says(a, [...th], more), rock, a)
+  for (const [a, th, more] of [['hit', ['3 nuts', 'stone'], { idea: 'crack the nuts' }], ['split', ['stick', 'sharp stone'], {}], ['carve', ['stick', 'sharp stone'], { idea: 'a wedge' }], ['cut', ['log', 'stone'], { idea: 'split the log' }], ['hit', ['2 stones'], { idea: 'sharp edge' }]] as const) assert.doesNotMatch(says(a, [...th], more), /into the crack|the crack|the rock/, a)
+  let n = 0 // each of these drives the wedge
+  for (const [a, th, more] of [['wedge', ['stick'], { on: 'crack in the rock' }], ['use', ['stone', 'stick'], { on: 'rock', idea: 'split it' }], ['split', ['rock', 'wedge', 'stone'], {}]] as const) { const s = says(a, [...th], more); assert.match(s, rock, a); if (/deeper/.test(s)) n++ }
+  assert.ok(n >= 2, `${n}`)
+})
+
+test('blocks and squared stones stand in a wall, a floor and steps', t => {
+  const w = world(t, ON, undefined, undefined), m = w.grown.matters!.matter, block = m.add(BLOCK, w.now())!.id, sq = m.add(SQUARED, w.now())!.id
+  for (const [what, k, idea] of [['wall', sq, 'a wall of stone'], ['wall', block, 'a wall of stone'], ['floor', sq, 'a floor of flat stones'], ['steps', sq, 'steps up to the door']] as const) {
+    const form = FORMS[what], roles = Object.values(form.roles).filter(r => r.need > 0)
+    t.diagnostic(`${what} of ${stuff(k).many}: ${roles.map(r => r.is(stuff(k)).toFixed(2)).join(' ')} ${idea}`)
+    assert.ok(roles.some(r => r.is(stuff(k)) >= 0.5), `${what} ${k}`)
+  }
+})
+
+test('from the first blow to a blade of copper, in one life', t => {
+  const w = world(t), s = () => w.state, from = w.now(), idea = (is: string) => stuff(idOf(w, is)).many
+  heap(w, { stone: 9, stick: 30, flint: 1 })
+  assert.match(act(t, w, 'hit', ['stone'], { on: 'rock' }), /as wide as the thin end of a stick/)
+  for (let i = 0; i < 12 && !stone(w).shows().rocks[0]?.split; i++) act(t, w, 'hit', ['stick', 'stone'], { on: 'the crack', idea: 'a wedge' })
+  assert.ok(stone(w).shows().rocks[0]!.split); const block = idOf(w, 'stone block')
+  for (let i = 0; i < 4 && !near(w)[idOf(w, 'squared stone')]; i++) act(t, w, 'carve', ['stone block', 'flint'], { idea: 'flat sides' })
+  assert.ok(near(w)[idOf(w, 'squared stone')])
+  s().fires = [{ id: 'f900', x: s().x + 1, z: s().z, until: w.now() + 90 * HOUR }]
+  const rough = near(w)[block] ?? 0; assert.ok(rough >= 2)
+  assert.match(act(t, w, 'put', ['1 squared stone', `${rough} stone blocks`, '8 stones'], { on: 'around the fire' }), /stand high/)
+  heap(w, { [raw(w, 'malachite')]: 6, charcoal: 14, stone: 1 })
+  act(t, w, 'burn', [`6 ${idea('malachite')}`, '9 charcoal'], { on: 'fire', idea: 'blow air into the coals' })
+  const beads = idOf(w, 'copper beads'); assert.ok(beads)
+  for (let i = 0; i < 3 && (near(w)[beads] ?? 0) < 4; i++) { const left = Object.keys(near(w)).find(k => k === idOf(w, 'malachite') || k === idOf(w, 'burnt malachite')); if (!left) break; act(t, w, 'burn', [`${near(w)[left]} ${stuff(left).many}`, 'charcoal'], { on: 'fire', idea: 'blow air into the coals' }) }
+  assert.ok(near(w)[beads]! >= 4, `${near(w)[beads]}`)
+  act(t, w, 'hit', [`4 ${stuff(beads).many}`, 'stone'], { idea: 'a thin blade' })
+  assert.ok(near(w)[idOf(w, 'copper blade')]); t.diagnostic(`${((w.now() - from) / HOUR).toFixed(1)} of his hours with all of it at hand`)
 })

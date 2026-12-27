@@ -38,7 +38,9 @@ const WATER = /\b(water|snow|ice)\b/, COLD = /\b(cold|wet|pour|cool|quench|douse
 const isStone = (k: string) => { const s = stuff(k); return !s.tool && (s.hard ?? 0) >= 0.7 && (s.heavy ?? 0) >= 0.7 }
 /** What drives a wedge or takes chips off a stone. */
 const hammers = (k: string) => { const s = stuff(k); return k === 'stone axe' || k === 'axe head' || ((s.hard ?? 0) >= 0.7 && (s.heavy ?? 0) >= 0.6 && !s.sharp) }
-const plain = (t = '') => t.toLowerCase().replace(/[^\p{L} ]+/gu, ' ').replace(/ +/g, ' ').trim()
+const plain = (t = '') => t.toLowerCase().replace(/[^\p{L}\p{N} ]+/gu, ' ').replace(/ +/g, ' ').trim()
+/** A stick or a pole: thin and stiff enough for a crack. */
+const isWood = (k: string) => { const s = stuff(k); return !s.tool && (s.long ?? 0) > 0.4 && (s.stiff ?? 0) > 0.5 && !!s.burns && !s.flat && k !== 'log' }
 const isRing = (b: Built) => b.ring === true
 
 export class Stone implements Part {
@@ -90,6 +92,11 @@ export class Stone implements Part {
   #rock(t: Try, word: string, things: string[], on: string, idea: string, all: string, h: Hands): string | undefined {
     const digs = QUARRY.test(word) || /\b(quarry\w*|mining|mine (the|this|a|some|for) )/.test(all), wedge = WEDGES.test(all)
     const named = ROCK.test(all) || /\b(rocks?|boulder|wedges?)\b/.test(on) || things.some(o => /^((a|the|this|that) )?(rock|boulder)$/.test(o)) || (/\b(rocks?|boulders?)\b/.test(idea) && /\b(split\w*|break\w*|open|crack\w*|apart|halves|half|pieces|blocks?)\b/.test(idea))
+    // Without the word for a rock: nuts, a log or a block beside the rock are what he means, and a stick that he cuts to a wedge is no blow on the rock.
+    if (!/^(mine|quarry|excavate)$/.test(word) && !(ROCK.test(`${on} , ${things.join(' , ')}`) || /\b(rocks?|boulders?)\b/.test(all) || /\bwedges?\b/.test(on) || /\b(in|into|inside) (the |a |this )?cracks?\b/.test(idea))) {
+      const kinds = things.map(o => parse(o)?.what).filter(k => k !== undefined), soft = kinds.filter(k => !hammers(k) && !stuff(k).sharp), edge = kinds.some(k => stuff(k).sharp)
+      if (kinds.some(k => k === this.#kind(BLOCK.is)?.id || k === this.#kind(SQUARED.is)?.id) || soft.some(k => !isWood(k)) || (soft.length && (edge || !/^(wedge|pry|lever|hit|press|put|push|drive|insert|hammer)$/.test(word)))) return
+    }
     // What he takes a stone for, to make an edge, is his paw stone and not the rock.
     if (!named && !digs && !wedge) return
     if (!digs && !ROCK.test(`${on} , ${things.join(' , ')}`) && !wedge && !/\brocks?\b/.test(on) && /\b(sharp\w*|flakes?|blade|axe|knife|spark|fire ?pit)\b/.test(idea)) return
@@ -111,7 +118,7 @@ export class Stone implements Part {
     return this.#drive(rock, was, hammer, wood, h)
   }
   #hammer(have: Have, things: string[]): string | undefined { const said = things.map(o => parse(o)?.what), all = Object.keys(have).filter(hammers); return all.sort((a, b) => Number(said.includes(b)) - Number(said.includes(a)) || Number(b === 'stone') - Number(a === 'stone') || stuff(a).kg - stuff(b).kg)[0] }
-  #wood(have: Have, things: string[]): string | undefined { const said = things.map(o => parse(o)?.what), all = Object.keys(have).filter(k => { const s = stuff(k); return !s.tool && (s.long ?? 0) > 0.4 && (s.stiff ?? 0) > 0.5 && !!s.burns && !s.flat && k !== 'log' }); return all.sort((a, b) => Number(said.includes(b)) - Number(said.includes(a)) || Number(b === 'stick') - Number(a === 'stick'))[0] }
+  #wood(have: Have, things: string[]): string | undefined { const said = things.map(o => parse(o)?.what), all = Object.keys(have).filter(isWood); return all.sort((a, b) => Number(said.includes(b)) - Number(said.includes(a)) || Number(b === 'stick') - Number(a === 'stick'))[0] }
 
   /** A wedge goes into the crack, and blow after blow it goes deeper. */
   #drive(rock: Rock, was: Worked | undefined, hammer: string | undefined, wood: string | undefined, h: Hands): string {
@@ -157,7 +164,7 @@ export class Stone implements Part {
   /** A block gets flat sides. */
   #square(word: string, things: string[], at: string, h: Hands): string | undefined {
     const have = h.have(), kind = this.#kind(BLOCK.is), all = [...things, at].join(' , ')
-    if (!kind || !have[kind.id] || !/\bblocks?\b/.test(all) || !things.concat(at.split(' , ').slice(0, 1)).some(o => parse(o)?.what === kind.id)) return
+    if (!kind || !have[kind.id] || !/\bblocks?\b/.test(all) || !things.concat(at.split(' , ').slice(0, 1)).some(o => parse(o)?.what === kind.id || /^((the|a|this|\d+) )?((large|big|rough|heavy) )?blocks?$/.test(o))) return
     if (!(/^(cut|hit|rub|press|carve|chisel|square|dress|shape|smooth|flatten|chip|trim|grind|knap)$/.test(word) || (/^(make|form|use|try|work)$/.test(word) && FLAT.test(at))) || /\b(crush\w*|small pieces|gravel|dust|ring|wedges?|powder|sand)\b/.test(all)) return
     const said = things.map(o => parse(o)?.what), tool = Object.keys(have).filter(k => k !== kind.id && (stuff(k).hard ?? 0) >= 0.7 && k !== this.#kind(SQUARED.is)?.id).sort((a, b) => Number(said.includes(b)) - Number(said.includes(a)) || stuff(b).hard! - stuff(a).hard!)[0]
     if (!tool) return h.fail('cut', 'Your claws leave thin white lines on the block. Nothing here is as hard as it is.', 0.2)

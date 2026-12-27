@@ -1217,7 +1217,7 @@ export class Trying {
     }
     // A tree: branches and bark.
     if ((act === 'cut' || act === 'hit') && (/tree|branch|trunk/.test(words)) && !have.log) {
-      const tree = treeNear(s.x, s.z), tool = have['stone axe'] ? 'stone axe' : EDGES.find(k => have[k]) ?? (this.have()['stone axe'] ? 'stone axe' : EDGES.find(k => this.have()[k]) ?? '')
+      const tree = treeNear(s.x, s.z), edge = (h: Have) => EDGES.find(k => h[k]) ?? (grows('stone') ? Object.keys(h).find(k => k[0] === '~' && stuff(k).tool && (stuff(k).sharp ?? 0) >= 0.7) : undefined), tool = have['stone axe'] ? 'stone axe' : edge(have) ?? (this.have()['stone axe'] ? 'stone axe' : edge(this.have()) ?? '')
       if (!tree) return this.#fail(act, 'There is no tree within reach.', {}, 0.05)
       const bark = /bark|skin/.test(words), left = this.branches(tree, bark ? ' bark' : '')
       this.#b.face([tree.x, tree.z])
