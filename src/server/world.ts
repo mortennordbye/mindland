@@ -1319,7 +1319,7 @@ export class World extends EventEmitter {
     const item = s.items.find(i => i.name === name && reach(i)) ?? s.items.find(i => i.name === name)
     const made = item ? undefined : this.making.find(name)
     if (!item && !made && this.making.holdsMat(name)) return `You already hold the ${this.making.held()!.name}.`
-    if (!item && !made) return stuffIn(name) ? this.making.tries.gather(name, many ?? (grows('sense') && isOne(name) ? 1 : undefined)) : `There is no "${name}".`
+    if (!item && !made) return stuffIn(name) || this.making.tries.kindNear(name, NEAR_BY) ? this.making.tries.gather(name, many ?? (grows('sense') && isOne(name) ? 1 : undefined)) : `There is no "${name}".`
     if (item && s.holding === item.id) return `You already hold the ${name}.`
     if (s.holding) return `You hold the ${this.held()!.name} already. One paw does not hold the ${made?.name ?? name} too.`
     if (!item) return this.making.pickUp(made!)

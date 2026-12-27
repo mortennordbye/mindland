@@ -119,6 +119,7 @@ const NEXT_PART = /\b(next|other|another|second|third|fourth|new) (\w+ )?(corner
 /** His words without "a" and "the", for a sentence with "no". */
 const noun = (t: string) => t.trim().replace(/^(an?|the|some|any|my) /i, '')
 const HOUSE_WORD = /\b(house|home|hut|cabin|shelter|posts?|poles?|building)\b/i // "the house" is also the first post of it
+const LIE_THERE = new Set(['fish trap', 'bed of leaves', 'bridge', 'garden bed'])
 const DRIES_IT = /\b(dry|dries|dried|drying|smok\w*)\b/
 /** What he means with each word: go on with a work or mend it, and lay something down where he lives. */
 const MENDS = /^(repair|mend|patch|fix|finish|complete|continue|add)$/, STORES = /^(store|keep|bring|carry|take|save|leave|drop)$/
@@ -530,6 +531,8 @@ export class Trying {
     if (aboard) return aboard
     thing = this.#exact(thing, true)
     const s = this.#s, word = thing ? parse(thing) ?? groupIn(thing, k => s.carry[k]) : undefined, parts = thing.split(/\s*,\s*|\s+and\s+/).filter(Boolean), kinds = parts.map(p => parse(this.#exact(p, true))?.what)
+    const stands = thing ? this.#thing(thing) : undefined
+    if (stands && !(word && s.carry[word.what] && stuff(word.what).one.length >= called(stands).length)) return `You do not hold the ${called(stands)}. It ${LIE_THERE.has(stands.what) ? 'lies' : 'stands'} here.` // his fish trap is no fish
     const foods = thing && !word?.n && isFoodWord(thing) ? Object.keys(s.carry).filter(k => stuff(k).food && k !== 'seeds') : [] // "the food" is all of it
     if (foods.length > 1) return once(foods.map(k => this.layDown(k, on, many)))
     const feeds = grows('sense') && ON_FIRE.test(on.trim().toLowerCase()) && s.fires.some(f => f.until > this.#now && this.#near(f) < 2), lies = (k: string) => (feeds && fuelIn(k) > 0 && !stuff(k).food && !stuff(k).tool && !isFinished(k) ? this.have()[k] ?? 0 : 0) // wood that lies beside the fire is there for it too
@@ -545,7 +548,7 @@ export class Trying {
     if (bed?.what === 'bed of leaves' && (bed.left > 0 || bed.wear > 0.1) && distanceTo(bed, s.x, s.z) < BESIDE && all.every(([k]) => stuff(k).soft && !stuff(k).food)) return this.attempt({ action: 'spread', things: all.map(([k, b]) => `${Math.min(n, b.n)} ${k}`), idea: 'a bed to sleep on', on: 'bed' })
     // Grass or reeds that he lays on the leaning sticks are a cover, as when he spreads them there. "In" and "under" the shelter stay the ground.
     const over = /\b(leaning (sticks|poles)|(sticks|poles|cover|roof) (of|on|over) (the |my )?(shelter|(leaning )?(sticks|poles))|shelter (roof|cover|frame|sticks|poles)|frame|cover)\b/i.test(on) && !/\b(in|into|inside|under|below|beside|next to|near|by|edge|ground|floor|house)\b/i.test(on) ? this.#home('shelter') : undefined, rows = over && partOf(over, 'frame')
-    if (rows && rows.left > 0 && all.every(([k]) => form('frame').roles.lean!.is(stuff(k)) > 0)) return this.attempt({ action: 'lean', things: all.map(([k, b]) => `${Math.min(n, b.n)} ${k}`), idea: 'a row of leaning sticks for my shelter', on: 'leaning sticks' })
+    if (rows && rows.left > 0 && all.every(([k]) => form('frame').roles.lean!.is(stuff(k)) > 0)) return this.goOn(called(rows), STRETCH, Object.fromEntries(all.map(([k, b]) => [k, Math.min(n, b.n)])))
     if (rows && done(rows) >= 0.5 && all.every(([k]) => form('cover').roles.cover!.is(stuff(k)) > 0)) return this.attempt({ action: 'spread', things: all.map(([k, b]) => `${Math.min(n, b.n)} ${k}`), idea: 'a cover that keeps the rain off', on: 'leaning sticks' })
     const spot = on.trim().toLowerCase(), hot = s.fires.some(f => f.until > this.#now && this.#near(f) < 2), kept_ = `You still hold ${list(all.map(([k, b]) => some(Math.min(n, b.n), k)))}.`
     if (grows('sense') && (BY_FIRE.test(spot) || (!thing && ON_FIRE.test(spot)))) { // the ground beside it. Only raw food goes over the flames
@@ -566,7 +569,7 @@ export class Trying {
     const inn = !on || !BY.test(on) ? this.stores.into(what, on, Object.fromEntries(all.map(([k, b]) => [k, Math.min(n, b.n)]))) : undefined // in the basket or the pot that stands there
     if (inn) return inn
     let into: Heap | undefined, holder: Built | undefined, slid = ''
-    const stands = on && !BY.test(on) && !GROUND_FIRST.test(on) ? this.#thing(on) : undefined, flat = !on || (!stands && /\b(ground|grass|floor|heap|here)\b/.test(on.toLowerCase())), near = flat || BY.test(on) ? undefined : this.#thing(on)
+    const own_ = on && !BY.test(on) && !GROUND_FIRST.test(on) ? this.#thing(on) : undefined, flat = !on || (!own_ && /\b(ground|grass|floor|heap|here)\b/.test(on.toLowerCase())), near = flat || BY.test(on) ? undefined : this.#thing(on)
     const overBed = (near?.what === 'bed' || near?.what === 'bed of leaves') && all.every(([k]) => OVER[k] || k === 'pillow')
     const low = overBed || near?.what === 'bed of leaves' || (near?.what === 'figure' && /ring|circle|fire|hearth/.test(near.name)) // nothing slides down from these
     if (!flat && !low) {
@@ -690,12 +693,13 @@ export class Trying {
       if (s.carry[k]) { this.#fromPaws = true; try { this.#use({ [k]: n }) } finally { this.#fromPaws = false } } else this.#use({ [k]: n })
     } })
     const paws = Object.keys(s.carry).filter(eats).sort(order)[0]
-    if (paws) return mine(paws, this.have()[paws]!)
+    const loose = (k: string) => (s.carry[k]?.n ?? 0) + heaps.reduce((n, h) => n + (h.has[k] && !this.#isStore(h, k) ? h.has[k]!.n : 0), 0)
+    if (paws) return mine(paws, named ? this.have()[paws]! : loose(paws))
     const lie = heaps.flatMap(h => Object.keys(h.has).filter(k => eats(k) && !this.#isStore(h, k)).map(k => ({ k, src: undefined as Src | undefined }))), grow = this.#sources().filter(o => o.what !== 'fish' && eats(o.what)).map(src => ({ k: src.what, src }))
     const fresh = [...lie, ...grow].sort((a, b) => order(a.k, b.k) || Number(!!a.src) - Number(!!b.src))[0], hung = heaps.flatMap(h => Object.keys(h.has).filter(k => eats(k) && this.#isStore(h, k)).map(k => ({ k, h }))).sort((a, b) => order(a.k, b.k))[0]
     if (named && hung) return mine(hung.k, hung.h.has[hung.k]!.n)
     if (fresh?.src) { const { src } = fresh; return { what: src.what, n: src.n, take: n => { this.#b.face(src.at); this.#took(src.id, n, src.what) }, old: 0 } }
-    if (fresh) return mine(fresh.k, this.have()[fresh.k]!)
+    if (fresh) return mine(fresh.k, loose(fresh.k))
     return hung && mine(hung.k, hung.h.has[hung.k]!.n, hung.k === want ? undefined : hung.h) // "fish" that hangs there and is not dry yet is just what he names
   }
   /** With "learns": only a crumb of it on his tongue. */

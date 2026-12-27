@@ -23,12 +23,13 @@ function bench(t: TestContext, now = DRY) {
     s.built = []; s.heaps = []; s.fires = []; s.items = []; s.taken = {}; s.holding = null; s.pot = null; h.stand(has.at ? STREAM : SPOT); h.holds(has.paws ?? {})
     if (has.food !== undefined) s.body = { ...s.body, food: has.food }
     const [x, z] = [s.x, s.z]
-    if (has.by) heap(w, { x: x + 0.5, z }, has.by)
-    if (has.wet) { heap(w, { x, z: z + 0.5 }, has.wet); s.heaps = s.heaps.map((o, i, all) => (i < all.length - 1 ? o : { ...o, has: Object.fromEntries(Object.entries(o.has).map(([k, b]) => [k, { ...b, wet: 0.9 }])) })) }
+    if (has.by) heap(w, has.by)
+    if (has.wet) { heap(w, has.wet, 0.9); s.heaps = s.heaps.map((o, i, all) => (i < all.length - 1 ? o : { ...o, z: z - 0.5 })) }
     let rack: Built | undefined
     if (has.rack) { rack = thing(w, 'drying rack', { x, z: z - 1, turn: 0 }); if (Object.keys(has.rack).length) s.heaps = [...s.heaps, { id: 'hung', x: rack.x, z: rack.z, in: rack.id, has: Object.fromEntries(Object.entries(has.rack).map(([k, n]) => [k, { n, old: 0, wet: 0, air: 0.2 }])) }] }
-    if (has.fire) fire(w, { x: x - 0.9, z }, 6)
-    for (const [what, far] of has.built ?? []) thing(w, what as never, { x: x + 0.9, z: z + 0.9, turn: 0 }, {}, far)
+    if (has.fire) fire(w, 12)
+    for (const [what, far] of has.built ?? []) if (what === 'mailbox') s.built = [...s.built, { id: 'mail', what, name: what, x: x + 0.9, z: z + 0.9, turn: 0, craft: 1, at: w.now(), mix: {}, work: 0, left: 0, wear: 0 }]; else thing(w, what as never, { x: x + 0.9, z: z + 0.9, turn: 0 }, what === 'frame' ? { site: 's1' } : {}, far)
+    s.built = s.built.map(b => (b.what === 'frame' && b.left > 0 ? { ...b, mix: { ...b.mix, lean: { ...b.mix.lean!, has: 3 } } } : b)) // sticks are still missing in it
     w.changed()
     const before = s.built.length, [action, things, on, idea] = Array.isArray(input) ? input : [], { says, minutes } = await h.act(name, Array.isArray(input) ? { action, things, ...(on && { on }), ...(idea && { idea }) } : input)
     const count = (g: Record<string, { n: number }>[], k: string) => g.reduce((n, o) => n + (o[k]?.n ?? 0), 0), wrong: string[] = []
@@ -52,7 +53,7 @@ test('no tool says that a food is not there while he has it, in each of its stat
     const paws = { paws: { [k]: 3 } }, by = { by: { [k]: 3 } }
     const tools: [Start, string, Record<string, unknown>][] = [[paws, 'put_down', { what: word }], [paws, 'put_down', { what: word, on: 'ground' }], [paws, 'eat', { what: word }], [by, 'eat', { what: word }], [by, 'gather', { what: word }], [by, 'pick_up', { thing: word }], [paws, 'try', { action: 'throw', things: [word] }], [by, 'try', { action: 'hang', things: [word] }]]
     if (word !== 'food') tools.push([paws, 'look_at', { target: word }], [by, 'look_at', { target: word }])
-    for (const [has, name, input] of tools) { const o = await h.run([has, name, input, { no: DENIES }]); if (o) bad.push(o) }
+    for (const [has, name, input] of tools) { const o = await h.run([has, name, input, { no: DENIES }, 120]); if (o) bad.push(o) }
   }
   assert.deepEqual(bad, [])
 })
