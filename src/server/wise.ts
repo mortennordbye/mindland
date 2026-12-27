@@ -179,7 +179,7 @@ export class Wisdom implements Part {
   /** From the first bite until he knows how it was for him. */
   #ate(s: State, now: number, deed: string) {
     const m = this.#m, a = s.activity
-    if (a.kind === 'eat' && !a.dish && STUFF[a.what] && m.eat?.start !== a.start) {
+    if (a.kind === 'eat' && !a.dish && STUFF[a.what] && (m.eat?.start !== a.start || m.eat.what !== a.what)) {
       const had = m.stock[a.what], left = stockOf(s)[a.what] ?? 0
       m.eat = { what: a.what, n: Math.max(1, Math.round(a.food / stuff(a.what).food!)), start: a.start, before: s.body.food, ...(had && left < had.n && { since: had.at }) }; this.#dirty = true
     }

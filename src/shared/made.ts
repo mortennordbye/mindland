@@ -298,23 +298,29 @@ export function seatOf(b: Built, a: { start: number; until: number }, now: numbe
 
 export const FOOD = ['fruit', 'berries', 'nuts', 'roots', 'fish', 'herbs', 'mushrooms', ...CROPS] as const
 export type Food = (typeof FOOD)[number]
+/** From the field, and only with its switch. They go into the pot too, but no saved recipe has them: an older program could not read it. */
+const FIELD_FOOD = ['potatoes', 'onions', 'cabbage'] as const
+export type InPot = Food | (typeof FIELD_FOOD)[number]
+/** How the pot knows a food. is: its name in the land. undefined: it is not for the pot. */
+export const potFood = (is: string): InPot | undefined => { const raw = is.replace(/^(cooked|dried|dry) /, ''), k = raw === 'potato' ? 'potatoes' : raw === 'onion' ? 'onions' : raw; return ([...FOOD, ...FIELD_FOOD] as string[]).includes(k) ? k as InPot : undefined }
+export const canKeep = (key: string) => key.split('+').every(k => (FOOD as readonly string[]).includes(k))
 export type Dish = { key: string; name: string; plain: string; taste: string; good: number; at: number; bowls: number; food?: number; x?: number; z?: number } // food: what one bowl gives. x, z: the fire where the pot hangs
 export type Recipe = { key: string; name: string; times: number }
 export const DISH_KEEPS = 2 * DAY
 export const inPot = (pot: Dish | null, now: number) => (pot && pot.bowls > 0 && now - pot.at < DISH_KEEPS ? pot : null)
 // sweet, sour, earthy, fresh, hearty
-const TASTE: Record<Food, readonly [number, number, number, number, number]> = { fruit: [3, 2, 0, 0, 0], berries: [2, 3, 0, 0, 0], nuts: [1, 0, 1, 0, 2], roots: [0, 0, 2, 0, 2], fish: [0, 0, 1, 1, 3], herbs: [0, 0, 0, 3, 0], mushrooms: [0, 0, 3, 0, 1], carrots: [2, 0, 1, 0, 0], tomatoes: [0, 2, 0, 1, 1], beans: [0, 0, 1, 0, 3], pumpkins: [1, 0, 0, 0, 2] }
+const TASTE: Record<InPot, readonly [number, number, number, number, number]> = { fruit: [3, 2, 0, 0, 0], berries: [2, 3, 0, 0, 0], nuts: [1, 0, 1, 0, 2], roots: [0, 0, 2, 0, 2], fish: [0, 0, 1, 1, 3], herbs: [0, 0, 0, 3, 0], mushrooms: [0, 0, 3, 0, 1], carrots: [2, 0, 1, 0, 0], tomatoes: [0, 2, 0, 1, 1], beans: [0, 0, 1, 0, 3], pumpkins: [1, 0, 0, 0, 2], potatoes: [0, 0, 2, 0, 2], onions: [1, 0, 0, 2, 0], cabbage: [0, 0, 1, 1, 1] }
 const TASTES = ['sweet', 'sour', 'earthy', 'fresh', 'hearty'] as const
-const ONE: Record<Food, string> = { fruit: 'fruit', berries: 'berry', nuts: 'nut', roots: 'root', fish: 'fish', herbs: 'herb', mushrooms: 'mushroom', carrots: 'carrot', tomatoes: 'tomato', beans: 'bean', pumpkins: 'pumpkin' }
+const ONE: Record<InPot, string> = { fruit: 'fruit', berries: 'berry', nuts: 'nut', roots: 'root', fish: 'fish', herbs: 'herb', mushrooms: 'mushroom', carrots: 'carrot', tomatoes: 'tomato', beans: 'bean', pumpkins: 'pumpkin', potatoes: 'potato', onions: 'onion', cabbage: 'cabbage' }
 // Some things together do something of their own. The same things always do the same.
 const TURNS = [
   { good: 0.2, says: 'It turned a deep red and smells of honey.' }, { good: 0.22, says: 'There is a taste in it that none of its parts has.' }, { good: 0.15, says: 'It became thick and smooth like cream.' },
   { good: 0.12, says: 'It has a crust that cracks.' }, { good: -0.18, says: 'The parts do not go together well. It makes the mouth pull.' }, { good: -0.1, says: 'It came out grey, but it is warm.' }, { good: 0.18, says: 'It tastes a little of smoke, like the fire itself.' },
 ]
 export function hash(text: string): number { let h = 7; for (const c of text) h = Math.imul(h ^ c.codePointAt(0)!, 0x5bd1e995) ^ (h >>> 13); return (h ^ (h >>> 15)) >>> 0 }
-export const keyOf = (parts: Food[]) => [...parts].sort().join('+')
+export const keyOf = (parts: InPot[]) => [...parts].sort().join('+')
 /** What comes out of the pot. skill: 0 to 1. */
-export function cook(parts: Food[], skill: number, now: number): Dish {
+export function cook(parts: InPot[], skill: number, now: number): Dish {
   const key = keyOf(parts), kinds = [...new Set(parts)], sum = TASTES.map((_, i) => parts.reduce((n, p) => n + TASTE[p][i]!, 0)), order = [...sum.keys()].sort((a, b) => sum[b]! - sum[a]!)
   const main = kinds.sort((a, b) => parts.filter(p => p === b).length - parts.filter(p => p === a).length || (a < b ? -1 : 1)).slice(0, 2).map(p => ONE[p]).join(' and ')
   const form = kinds.length === 1 && kinds[0] === 'herbs' ? 'tea' : kinds.length === 1 && kinds[0] === 'fruit' ? 'compote' : sum[4]! >= 4 ? 'stew' : sum[4]! === 0 && sum[0]! >= 4 ? 'compote' : 'soup'
