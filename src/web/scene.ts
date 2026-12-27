@@ -42,7 +42,7 @@ const std = (color: number, o: THREE.MeshStandardMaterialParameters = {}) => new
 
 // The look of the sky at a height of the sun, in degrees. Between two rows the values are mixed.
 // Shadows are drawn only near the camera. They fade out at the edge of that square and do not stop at a line.
-THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fragment.replaceAll('return mix( 1.0, shadow, shadowIntensity );', 'vec2 edge=min(shadowCoord.xy,1.-shadowCoord.xy);return mix(1.,shadow,shadowIntensity*smoothstep(0.,.12,min(edge.x,edge.y)));')
+THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fragment.replaceAll('return mix( 1.0, shadow, shadowIntensity );', 'vec2 edge=min(shadowCoord.xy,1.-shadowCoord.xy);return mix(1.,shadow,shadowIntensity*smoothstep(0.,.12,min(edge.x,edge.y))*smoothstep(37.,29.,1./gl_FragCoord.w));')
 type Look = { low: number; mid: number; top: number; fog: number; light: number; power: number; sky: number; ground: number; fill: number; stars: number }
 const LOOKS: [number, Look][] = [
   [-14, { low: 0x25304f, mid: 0x141c38, top: 0x070b1c, fog: 0x1c2540, light: 0x9db8ff, power: 1.9, sky: 0x6f86c8, ground: 0x1c2233, fill: 1.15, stars: 1 }],
@@ -62,6 +62,7 @@ export function lookAt(e: number): Look {
   return { low: c(A.low, B.low), mid: c(A.mid, B.mid), top: c(A.top, B.top), fog: c(A.fog, B.fog), light: c(A.light, B.light), power: n(A.power, B.power), sky: c(A.sky, B.sky), ground: c(A.ground, B.ground), fill: n(A.fill, B.fill), stars: n(A.stars, B.stars) }
 }
 
+const D = new THREE.Vector3(), V = new THREE.Vector3(), ZERO = new THREE.Vector3(), TURN = new THREE.Matrix4()
 /** The light, the sky, the small things and the raccoon in the garden. */
 /** The magpies have their shape in beasts.ts, and all others in animals.ts. */
 const parted = (all: (Omit<Animal, 'kind'> & { kind: Kind })[]) => [all.filter(a => a.kind === 'magpie'), all.filter((a): a is Animal => a.kind !== 'magpie')] as const
@@ -259,15 +260,18 @@ export class Scene {
     c.set(this.#cover, (t * 0.0011) % 1, (t * 0.0004) % 1, 0)
   }
 
-  /** The sky, the shadows and the small lights are where the camera is. Shadows move in large steps, so they do not swim. */
+  /** The sky, the shadows and the small lights are where the camera is. The picture of the shadows moves in whole dots of itself, so no shadow swims, and in small steps, so none comes at once at its border. */
   #follow(camera: THREE.Camera) {
     this.#dome.position.copy(camera.position)
     ;(this.scene.fog as THREE.FogExp2).density = this.#haze / (1 + Math.max(0, camera.position.y - Math.max(0, ground(camera.position.x, camera.position.z)) - 6) / 16) // the haze lies low, so from above it is thin
-    const him = this.raccoon.root.position, c = camera.position, near = Math.hypot(him.x - c.x, him.z - c.z) < 22, look = near ? him : camera.getWorldDirection(new THREE.Vector3()).setY(0).normalize().multiplyScalar(7).add(c), step = 5
-    const x = Math.round(look.x / step) * step, z = Math.round(look.z / step) * step
-    if (x === this.#center.x && z === this.#center.z && this.#center.y !== Infinity) return
-    this.#center.set(x, Math.max(0, ground(x, z)), z)
-    this.#sun.target.position.copy(this.#center); this.#sun.position.copy(this.#toSun).multiplyScalar(60).add(this.#center); this.#sun.target.updateMatrixWorld()
+    const him = this.raccoon.root.position, c = camera.position, look = camera.getWorldDirection(D).setY(0).normalize().multiplyScalar(7).add(c).lerp(him, 1 - THREE.MathUtils.smoothstep(Math.hypot(him.x - c.x, him.z - c.z), 14, 30)) // round him, and slowly round the camera when it goes away from him
+    if (Math.hypot(look.x - this.#center.x, look.z - this.#center.z) < 1 && this.#center.y !== Infinity) return
+    this.#center.set(look.x, Math.max(0, ground(look.x, look.z)), look.z)
+    const S = this.#sun.shadow, { left, right, top, bottom } = S.camera, to = V.copy(this.#toSun)
+    TURN.lookAt(to, ZERO, S.camera.up).invert(); to.copy(this.#center).applyMatrix4(TURN)
+    const u = (right - left) / S.mapSize.x, v = (top - bottom) / S.mapSize.y
+    to.x = Math.round(to.x / u) * u; to.y = Math.round(to.y / v) * v; to.z = Math.round(to.z)
+    this.#sun.target.position.copy(to.applyMatrix4(TURN.invert())); this.#sun.position.copy(this.#toSun).multiplyScalar(60).add(to); this.#sun.target.updateMatrixWorld()
     this.#shadow.key = ''
   }
 

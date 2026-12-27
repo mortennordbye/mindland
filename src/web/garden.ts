@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { Water } from 'three/addons/objects/Water.js'
-import { air, HAZE, image, loading, material, NO_MIRROR, SOFT, softly, type Piece, type Quality } from './air.ts'
+import { air, FADE, HAZE, image, loading, material, NO_MIRROR, SOFT, softly, type Piece, type Quality } from './air.ts'
 import { Made } from './made.ts'
 import { Bushes } from './bushes.ts'
 import { Shrubs } from './shrubs.ts'
@@ -192,8 +192,8 @@ export class Garden {
       // The mirror has the land to 25 cm below the water too, or a wave shows sky between a bank and its picture. Only the land, or a stone in the water shows its wet part. Not deeper: there hang the borders of the pieces of land, and they are straight bars in the lake.
       const scene = a[1] as THREE.Scene, first = scene.onBeforeRender, deep = Math.min(0.25, Math.max(0, now.elements[13]! - WATER) / 2) // the cut must stay in front of a camera that is near the water
       scene.onBeforeRender = (_r, _s, c) => { const e = c.projectionMatrix.elements; this.#dip.value.set(deep, Math.hypot(e[2]!, e[6]!, e[10]! - 1)) }
-      this.trees.pass.mirror = true
-      try { mirror.apply(water, a) } finally { this.#dip.value.set(0, 0); this.trees.pass.mirror = false; scene.onBeforeRender = first }
+      this.trees.pass.mirror = true; air.mirrors.value = 1
+      try { mirror.apply(water, a) } finally { this.#dip.value.set(0, 0); this.trees.pass.mirror = false; air.mirrors.value = 0; scene.onBeforeRender = first }
     }
     this.root.add(water)
   }
@@ -206,7 +206,7 @@ export class Garden {
   /** all: this picture must be right at once. */
   update(t: number, camera: THREE.Camera, all = false) {
     const { x, z } = camera.position
-    air.time.value = t; air.eye.value.copy(camera.position)
+    air.time.value = t; air.eye.value.copy(camera.position); air.fade.value = all ? 0 : FADE
     this.land.update(x, z, all)
     const c = terrain().cavesNear(x, z, 120).sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0]
     air.cave.value.set(c?.x ?? 1e6, c?.z ?? 0, (c?.y ?? 0) + 1.85)
