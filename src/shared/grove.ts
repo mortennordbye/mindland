@@ -35,7 +35,7 @@ export const roseOpen = (y: Pick<Year, 'warm' | 'fall'>) => y.warm > 3.2 && y.fa
 
 const far = (ax: number, az: number, bx: number, bz: number) => Math.sqrt((ax - bx) * (ax - bx) + (az - bz) * (az - bz))
 const D = 0.7071067811865476, ROUND = [[1, 0], [D, D], [0, 1], [-D, D], [-1, 0], [-D, -D], [0, -1], [D, -D]] as const
-const LUCK = 5452200 // chances that nothing else in the land uses
+const LUCK = 8205400 // chances that nothing else in the land uses
 const PASS = 1.25 // metres that stay free between two of them, and between one of them and all that stood there before
 const SIDE = 1.7 // none stands so near to the side of its piece, so each piece can be made alone
 /** Soft noise, 0 to 1: it makes the groups. */
@@ -54,9 +54,9 @@ const RULES: Rule[] = [
   { what: 'dead', cell: 24, much: ({ w }) => 0.5 * w['pine slope'] + 0.3 * w['old forest'], size: [4.5, 7], r: () => 0.24, steep: 0.4, apart: 2 },
   { what: 'birch', cell: 6, much: ({ w, open, edge }) => 0.3 * w['pine slope'] + 0.55 * edge + 0.5 * w['old forest'] + 0.08 * open + 0.2 * w['stone hill'], group: [13, 0.52], size: [1.7, 3.6], r: () => 0.14, steep: 0.6, apart: 1.2 },
   { what: 'pine', cell: 6, much: ({ w, edge }) => 0.6 * w['pine slope'] + 0.5 * edge + 0.14 * w['old forest'] + 0.35 * w['stone hill'], group: [14, 0.5], size: [1.4, 3.4], r: () => 0.16, steep: 0.6, apart: 1 },
-  { what: 'hazel', cell: 4, much: ({ w, open, edge }) => 0.9 * edge + 0.75 * w['old forest'] + 0.3 * w['pine slope'] + 0.3 * w['stone hill'] + 0.5 * open + 0.3 * w['clay bank'], group: [15, 0.55], size: [1.6, 2.5], r: s => 0.3 * s, steep: 0.5, apart: 1 },
+  { what: 'hazel', cell: 4, much: ({ w, open, edge }) => 0.9 * edge + 0.75 * w['old forest'] + 0.3 * w['pine slope'] + 0.3 * w['stone hill'] + 0.7 * open + 0.3 * w['clay bank'], group: [15, 0.52], size: [1.6, 2.5], r: s => 0.3 * s, steep: 0.5, apart: 1 },
   { what: 'willow', cell: 4, much: ({ damp }) => (damp ? 0.9 : 0), group: [12, 0.4], size: [1.4, 2.3], r: s => 0.3 * s, steep: 0.6, apart: 1 },
-  { what: 'rose', cell: 4, much: ({ w, open, edge }) => 0.75 * edge + 0.6 * open + 0.2 * w['old forest'] + 0.3 * w['clay bank'], group: [16, 0.56], size: [1.2, 1.8], r: s => 0.36 * s, steep: 0.5, apart: 1 },
+  { what: 'rose', cell: 4, much: ({ w, open, edge }) => 0.75 * edge + 0.8 * open + 0.2 * w['old forest'] + 0.3 * w['clay bank'], group: [14, 0.52], size: [1.2, 1.8], r: s => 0.36 * s, steep: 0.5, apart: 1 },
 ]
 const isBush = (what: Rule['what']): what is Bush['kind'] => (BUSHES as readonly string[]).includes(what)
 

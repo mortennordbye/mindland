@@ -4,7 +4,7 @@
  */
 import * as THREE from 'three'
 import { ground, treesNear, WATER } from '../shared/land.ts'
-import { newBushesNear, newTreesNear } from '../shared/grove.ts'
+import { groveNow, newBushesNear, newTreesNear } from '../shared/grove.ts'
 import { sourcesNear } from '../shared/nature.ts'
 import { terrain, type Tree } from '../shared/terrain.ts'
 import { material, NO_MIRROR, type Quality } from './air.ts'
@@ -71,6 +71,7 @@ export class Bushes {
   }
 
   #fill(i: number, j: number): Bush[] {
+    const rich = !!groveNow() // with the large bushes there are more groups of the small ones in the open meadow too
     const t = terrain(), side = CELL * BLOCK, mx = (i + 0.5) * side, mz = (j + 0.5) * side, out: Bush[] = [], R = side * 0.71
     const solid = [...t.treesNear(mx, mz, R + 3).map(o => ({ x: o.x, z: o.z, r: o.trunk + 0.25 })), ...newTreesNear(mx, mz, R + 3).map(o => ({ x: o.x, z: o.z, r: o.trunk + 0.35 })), ...newBushesNear(mx, mz, R + 3).map(o => ({ x: o.x, z: o.z, r: 0.45 * o.size })), ...t.rocksNear(mx, mz, R + 3), ...sourcesNear([mx, mz], R + 3).map(o => ({ x: o.at[0], z: o.at[1], r: 0.7 })), ...t.cavesNear(mx, mz, R + 6).map(o => ({ x: o.x, z: o.z, r: 4 }))]
     const kinds = new Map<string, Weights>(), at = (x: number, z: number) => { const a = Math.floor(x / 4), b = Math.floor(z / 4), key = `${a},${b}`; let w = kinds.get(key); if (!w) kinds.set(key, w = weights((a + 0.5) * 4, (b + 0.5) * 4)); return w }
@@ -79,7 +80,7 @@ export class Bushes {
       const luck = (k: number) => t.chance(a, b, 1900 + k), x = (a + 0.1 + 0.8 * luck(0)) * CELL, z = (b + 0.1 + 0.8 * luck(1)) * CELL, y = ground(x, z)
       if (y < WATER + 0.5) continue
       const w = at(x, z), open = w.middle + w.meadow > 0.4, edge = open && round(x, z, 4, (p, q) => { const o = at(p, q); return o.pine + o.forest > 0.5 }) ? 0.7 : 4 * w.pine * (1 - w.pine), wet = y < 0.75 && round(x, z, 3, (p, q) => ground(p, q) < WATER) ? 1 : 0
-      const kind = KINDS.findIndex((k, n) => noise(x, z, k.patch, 18.6 + 3.1 * n) > k.from && luck(2 + n) < k.at(w, edge, wet))
+      const more = rich && open ? 0.08 : 0, kind = KINDS.findIndex((k, n) => noise(x, z, k.patch, 18.6 + 3.1 * n) > k.from - more && luck(2 + n) < (1 + 6 * more) * k.at(w, edge, wet))
       if (kind < 0) continue
       const s = 0.62 + 0.48 * luck(9), r = KINDS[kind]!.wide * s, free = (p: number, q: number) => !this.#bare.at(p, q) && (this.#bare.low?.(p, q) ?? 1) === 1 && changes.growth(p, q, 0.5) === undefined
       if (solid.some(o => Math.hypot(o.x - x, o.z - z) < o.r + r) || !free(x, z) || round(x, z, r, (p, q) => !free(p, q)) || round(x, z, r + 1.1, (p, q) => !free(p, q)) || Math.abs(ground(x + 0.5, z) - ground(x - 0.5, z)) > 0.8 || Math.abs(ground(x, z + 0.5) - ground(x, z - 0.5)) > 0.8) continue

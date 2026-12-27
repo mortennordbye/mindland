@@ -80,8 +80,11 @@ export class FellingView {
 
   #stump(o: Parts, t: Tree, f: Felled, fresh: boolean) {
     const r = this.#thick(t), low = 0.25, h = CUT * 0.86
-    o.branch(r * 1.1, h + low, [0, -low, 0], BARK, [0, 0, 0], 0)
-    for (let i = 0; i < 5; i++) { const a = i * 1.257 + o.rr(-0.3, 0.3), l = r * o.rr(1.5, 2.1); o.pole([Math.sin(a) * r * 0.6, h * 0.42, Math.cos(a) * r * 0.6], [Math.sin(a) * l, -0.08, Math.cos(a) * l], r * 0.3, BARK) }
+    if (t.model === 'birch') { // white, with some dark marks
+      o.plain(new THREE.CylinderGeometry(r * 1.02, r * 1.12, h + low, 16), 0xc9c2b6, [0, (h - low) / 2, 0])
+      for (let i = 0; i < 6; i++) { const a = i * 2.4 + o.rr(-0.4, 0.4); o.plain(new THREE.CylinderGeometry(r * 1.07, r * 1.08, 0.012, 6, 1, true, a, o.rr(0.5, 1.1)), 0x3a332d, [0, h * (0.35 + 0.1 * i), 0]) }
+    } else o.branch(r * 1.1, h + low, [0, -low, 0], BARK, [0, 0, 0], 0)
+    for (let i = 0; i < (t.model === 'birch' ? 0 : 5); i++) { const a = i * 1.257 + o.rr(-0.3, 0.3), l = r * o.rr(1.5, 2.1); o.pole([Math.sin(a) * r * 0.6, h * 0.42, Math.cos(a) * r * 0.6], [Math.sin(a) * l, -0.08, Math.cos(a) * l], r * 0.3, BARK) }
     // The flat top with its rings, and on the side where it fell a torn edge.
     const top = r * 0.98, col = (n: number, old: number) => (fresh ? n : old), flat: V3 = [-Math.PI / 2, 0, 0]
     o.plain(new THREE.CircleGeometry(top, 22), col(0xd6a76c, 0x8d8069), [0, h + 0.004, 0], flat)
