@@ -210,6 +210,7 @@ export class Making {
       return `The ${called(b)} is called "${to}" now.`
     }
     const dish = s.pot && (['dish', 'food', 'pot'].includes(n) || plain(s.pot.name) === n || s.pot.plain === n) ? s.pot : null, r = s.recipes.find(r => (dish ? r.key === dish.key : plain(r.name) === n))
+    if (dish && !r) { s.pot = { ...dish, name: to }; this.#b.changed(); return `The dish is called "${to}" now.` }
     if (r) {
       s.recipes = s.recipes.map(o => (o === r ? { ...r, name: to } : o))
       if (s.pot?.key === r.key) s.pot = { ...s.pot, name: to }

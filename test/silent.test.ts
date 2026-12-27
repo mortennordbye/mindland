@@ -22,32 +22,9 @@ import { allSeen } from '../src/shared/seen.ts'
 import type { State } from '../src/shared/state.ts'
 import { Virtual } from '../tools/virtual.ts'
 
-import { HIS } from './ways.ts'
+import { DRY, his, WET } from './his.ts'
 
 const NONE = { frame: false, cover: false, posts: 0, beams: false, wall: false, water: false, tree: false }
-const DRY = (() => { let t = Date.UTC(2027, 3, 1) + 9 * HOUR; while ([0, 1, 2, 3, 4, 5].some(h => rainAt(t + h * HOUR, { born: t }))) t += DAY; return t })()
-const WET = (() => { let t = DRY; while ([0, 1, 2].some(h => rainAt(t + (h * HOUR) / 2, { born: DRY }) < 0.4)) t += HOUR / 2; return t })()
-
-/** His world with his switches, on a clock of its own, and his acts as his mind does them. */
-function his(t: TestContext, now = DRY) {
-  setGrow(growsIn(HIS))
-  const dir = mkdtempSync(join(tmpdir(), 'ai-silent-')), clock = new Virtual(now), w = new World(dir, clock.now, clock)
-  const s = new Proxy({} as State, { get: (_, k) => w.state[k as keyof State], set: (_, k, v) => { Object.assign(w.state, { [k]: v }); return true } }) // a walk makes a new state
-  t.after(() => { w.stop(); setGrow([]); rmSync(dir, { recursive: true, force: true }) })
-  w.mortal = false
-  const well = () => { Object.assign(s, { woke: w.now(), relieved: w.now() }); s.body = { ...s.body, at: w.now(), food: 60, water: 80, warm: 75, health: 90, wet: 0, fear: 0, sick: 0 } }
-  const stand = ([x, z]: readonly [number, number]) => { Object.assign(s, { x, z, activity: { kind: 'idle' } }); well() }
-  const acts = new Acts({ world: w, memory: {} } as never, { here: () => ({}), told() {}, kept() {}, lived: () => undefined, planned() {}, means() {}, marks() {}, trouble(at: string, e: unknown) { assert.fail(`${at} ${e}`) } } as never)
-  /** Does it, and waits until his body has ended it. */
-  const act = async (name: string, input: Record<string, unknown>) => {
-    let out: [string, boolean, boolean] | undefined
-    const from = clock.now(), all = acts.near(name, { in_your_head: '', ...input }, () => {}).then(o => { out = o })
-    await clock.run(clock.now() + HOUR, () => !!out); await all; await clock.run(clock.now() + 12 * HOUR, () => s.activity.kind === 'idle')
-    return { says: out![0], minutes: ((clock.now() - from) / MINUTE) }
-  }
-  Object.assign(s, { born: DRY, seen: allSeen() }); stand([LAND.at[0], LAND.at[1]])
-  return { w, s, stand, act, clock, well, holds: (has: Have) => { s.carry = Object.fromEntries(Object.entries(has).map(([k, n]) => [k, { n, old: 0, wet: 0 }])) } }
-}
 /** A shelter with a roof and his bed, and nearer to him one that he only began, with an old mat in the open beside it. */
 function two(t: TestContext, now = DRY) {
   const h = his(t, now), { w, s } = h, whole = shelter(w), bed = thing(w, 'bed of leaves', { x: whole.x, z: whole.z, turn: whole.turn }, { name: 'bed of long grass' })

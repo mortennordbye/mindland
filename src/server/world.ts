@@ -971,8 +971,8 @@ export class World extends EventEmitter {
     if (act === 'go_on') return this.#toWork(name)
     if (act === 'put_down') return this.#toPlace(name)
     const s = this.state, wet = act === 'drink' || act === 'wash', t = wet ? 'water' : bare(this.#meant(name.trim().replace(/^the /i, '').toLowerCase())), far = (p: Pt) => Math.hypot(p[0] - s.x, p[1] - s.z)
-    const item = act === 'pick_up' || act === 'look_at' ? s.items.find(i => i.name === t && i.id !== s.holding) : undefined, what = item || wet ? undefined : stuffIn(t)
-    const inTrap = (h: State['heaps'][number]) => !!this.grown.feels && s.built.some(b => b.id === h.in && b.what === 'fish trap') // a fish that swam into his trap he cannot know of
+    const item = act === 'pick_up' || act === 'look_at' ? s.items.find(i => i.name === t && i.id !== s.holding) : undefined, inTrap = (h: State['heaps'][number]) => !!this.grown.feels && s.built.some(b => b.id === h.in && b.what === 'fish trap'), // a fish that swam into his trap he cannot know of
+      store = (h: State['heaps'][number]) => (act === 'gather' || act === 'eat') && !HUNG.test(name) && s.built.some(b => b.id === h.in && hangsOn(b)), what = item || wet ? undefined : this.making.tries.kindNear(t, NEAR_BY, h => !inTrap(h) && !store(h)) ?? stuffIn(t)
     const built = act === 'look_at' && !item ? this.making.find(t) : undefined
     if (built && !built.held && distanceTo(built, s.x, s.z) >= REACH && far([built.x, built.z]) < NEAR_BY) { const to = this.making.stand(built); return this.#fewSteps([built.x, built.z], to, to, /^\p{Lu}/u.test(built.name) ? built.name : `the ${built.name.replace(/^(the|my|an?) /, '')}`) }
     if (((act === 'pick_up' || act === 'look_at') && !item && this.making.find(t)) || (act === 'eat' && what && !stuff(what).food)) return

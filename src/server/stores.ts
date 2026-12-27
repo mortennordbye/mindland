@@ -178,6 +178,8 @@ export class Stores {
     const have = this.#p.have(), wet = kinds.filter(k => !driesUp(k) && !isDried(k)), on = this.#s.built.find(b => hangsOn(b) && kinds.some(k => this.#heapOf(b)?.has[k]) && distanceTo(b, this.#s.x, this.#s.z) < BESIDE)
     return `You turn the ${list(kinds.map(k => (have[k] === 1 ? stuff(k).one : plainOf(k))))} round.${wet.length ? ` ${this.#stays(wet)}` : on ? this.sees(on) : ''}`
   }
+  /** The first time that he hangs or lays it to dry he sees it already. Empty for what dries, or is dry. */
+  never(kinds: string[]): string { const wet = kinds.filter(k => stuff(k).food && !driesUp(k) && !isDried(k) && !k.startsWith('cooked ')); return grows('sense') && wet.length ? this.#stays(wet) : '' }
   /** What the air never dries: the water stays in it. */
   #stays(kinds: string[]): string {
     const have = this.#p.have(), more = kinds.length > 1 || (have[kinds[0]!] ?? 0) > 1, them = list(kinds.map(k => (have[k] === 1 ? stuff(k).one : plainOf(k))))
@@ -196,7 +198,7 @@ export class Stores {
       for (const batch of this.#take(k, n, this.#heapOf(b)?.id)) { const h = this.#heapOf(b); s.heaps = h ? s.heaps.map(o => (o === h ? { ...o, has: joined(o.has, k, batch) } : o)) : [...s.heaps, { id: `h${++s.made}`, x: b.x, z: b.z, in: b.id, has: { [k]: batch } }]; hung[k] = (hung[k] ?? 0) + batch.n }
     }
     if (isUnder(b)) return this.#underRoof(b, have, hung, full, rest)
-    const name = called(b), more = not.length > 1 || (have[not[0] ?? ''] ?? 0) > 1, stays = not.length ? `The ${list(not.map(k => (have[k] === 1 ? stuff(k).one : plainOf(k))))} ${more ? 'do' : 'does'} not hang there. ${more ? 'They fall' : 'It falls'} down at once, and you take ${more ? 'them' : 'it'} up again.${this.firm(not)}` : '', no = full ? `There is no room for ${Object.keys(hung).length ? 'more' : 'it'} ${inOn(b, name)}.` : ''
+    const name = called(b), more = not.length > 1 || (have[not[0] ?? ''] ?? 0) > 1, stays = not.length ? `The ${list(not.map(k => (have[k] === 1 ? stuff(k).one : plainOf(k))))} ${more ? 'do' : 'does'} not hang there. ${more ? 'They fall' : 'It falls'} down at once, and you take ${more ? 'them' : 'it'} up again.${this.firm(not) || (this.never(not) && ` ${this.never(not)}`)}` : '', no = full ? `There is no room for ${Object.keys(hung).length ? 'more' : 'it'} ${inOn(b, name)}.` : ''
     if (!Object.keys(hung).length) return no || stays || `It hangs ${inOn(b, name)} already.`
     const fell = this.#left + this.#p.spill() // without the basket his paws hold less
     const pieces = Object.values(hung).reduce((a, n) => a + n, 0), what = list(Object.keys(hung).map(plainOf)), p = placeAt(s.built, { x: b.x, z: b.z, in: b.id }), wet = rainAt(this.#now, s) * p.rain > 0.05
@@ -211,7 +213,7 @@ export class Stores {
     if (!Object.keys(hung).length) return no || `The ${them(have)} ${hang(have)} under your roof already.`
     const fell = this.#left + this.#p.spill()
     this.#p.body.face([b.x, b.z]); this.#p.do('hang', 0.05 + Math.min(0.4, 0.02 * Object.values(hung).reduce((a, n) => a + n, 0)), { event: `Hung ${list(Object.keys(hung).map(plainOf))} ${inOn(b, '')}` })
-    const other = rest.length ? `The ${list(rest.map(k => (this.#p.have()[k] === 1 ? stuff(k).one : plainOf(k))))} ${rest.length > 1 || (this.#p.have()[rest[0]!]! > 1 && manyOf(plainOf(rest[0]!))) ? 'stay as they are' : 'stays as it is'}.${this.firm(rest)}` : ''
+    const other = rest.length ? `The ${list(rest.map(k => (this.#p.have()[k] === 1 ? stuff(k).one : plainOf(k))))} ${rest.length > 1 || (this.#p.have()[rest[0]!]! > 1 && manyOf(plainOf(rest[0]!))) ? 'stay as they are' : 'stays as it is'}.${this.firm(rest) || (this.never(rest) && ` ${this.never(rest)}`)}` : ''
     return [`The ${them(hung)} ${hang(hung)} from the ${from} under your roof.`, p.rain < 0.1 ? `The rain does not reach ${it}.` : p.rain < 0.3 ? `When it rains, only a little of it comes through to ${it}.` : p.rain < 0.55 ? `When it rains, some of it comes through to ${it}.` : `The roof is thin, and when it rains, much of it comes through to ${it}.`, no, other].filter(Boolean).join(' ') + fell
   }
   /** How many he has with him or beside him, without what is in the heap `not` already. */

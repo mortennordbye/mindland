@@ -79,7 +79,7 @@ test('the wood that he puts on the fire goes in while the fire has room, and the
   assert.equal(put('all sticks', { stick: 8 }, { stick: 9 }), '8 sticks went into the fire. It grows.'); assert(!w.state.carry.stick, 'what he holds goes first'); assert.equal(all(w, 'stick'), 9)
   put('8 sticks', { stick: 3 }, { stick: 9 }); assert(!w.state.carry.stick); assert.equal(all(w, 'stick'), 4)
   assert.match(put('sticks', { stick: 3 }, {}, 14), /as large as it gets\. .*you keep it\.$/); assert.equal(all(w, 'stick'), 3)
-  assert.equal(put('rope', {}, { rope: 1 }), 'You have no ropes in your paws.'); assert.equal(all(w, 'rope'), 1)
+  assert.equal(put('rope', {}, { rope: 1 }), 'You have no ropes in your paws. 1 rope is here beside you already.'); assert.equal(all(w, 'rope'), 1)
 })
 test('wood that he puts on the fire for the night goes into it, whatever word he takes', t => {
   const w = world(t)
