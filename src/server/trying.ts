@@ -302,6 +302,8 @@ export class Trying {
     s.news = [...s.news, `The ${stuff(tool).one} broke.`].slice(-6)
   }
 
+  /** They are used up: what lies beside him first, and then what he holds. */
+  uses(h: Have) { this.#use(h) }
   /** A part of one is used up. At the end it is gone. */
   spend(what: string, part: number) { const s = this.#s, now = (s.used[what] ?? 0) + part; s.used = { ...s.used, [what]: now >= 0.99 ? 0 : now }; if (now >= 0.99) this.#use({ [what]: 1 }) }
 

@@ -4,6 +4,7 @@ import { DAY, dayOf } from './clock.ts'
 import { PIECE } from './terrain.ts'
 import { grows } from './grow.ts'
 import { form, goodness, list, plainOf, type Action, type FormName, type Mix, type Side, type Skill } from './craft.ts'
+import { HAULS, type Haul } from './cart.ts'
 import { bedAt } from './outcrops.ts'
 import { dryUnder, inTheWay, isOwn } from './own.ts'
 
@@ -25,7 +26,7 @@ export const roomNear = (s: { built: readonly Built[]; x: number; z: number }) =
  * One thing, or one part of a home. turn: radians, its front looks to +z at 0. craft: how well it was made, 0 to 1. held: he carries it.
  * work: his hours that it takes in all, left: what is left of them. wear: 0 to 1. A part has the place of its whole home, the home (site) and its side. home: his name for the whole home, on one of its parts. water: in a stone basin, 0 to 1. how: the act that put an own thing together, see own.ts.
  */
-export type Built = { id: string; what: DesignName; name: string; words?: string; x: number; z: number; turn: number; craft: number; at: number; held?: true; mix: Mix; work: number; left: number; wear: number; site?: string; side?: Side; home?: string; water?: number; how?: Action }
+export type Built = { id: string; what: DesignName; name: string; words?: string; x: number; z: number; turn: number; craft: number; at: number; held?: true; mix: Mix; work: number; left: number; wear: number; site?: string; side?: Side; home?: string; water?: number; how?: Action; haul?: Haul } // haul: it comes along behind him, see cart.ts
 export type Batch = { n: number; old: number; wet: number; air?: number } // old: 0 fresh, 1 bad. wet: 0 to 1. air: food on a rack or a line, 0 fresh, 1 hard and dry
 export type Goods = Record<string, Batch>
 /** What lies somewhere: on the ground, or in or on a thing that keeps it (in). into: the basket or pot of this heap stands there, and all the rest of the heap is in it. */
@@ -112,7 +113,7 @@ export function boxes(b: Built): Box[] {
     case 'wall': return b.side === 'back' ? [[0, -HV, 2 * HU, 0.14]] : b.side === 'front' ? [[-1.375, HV, 0.85, 0.14], [0.875, HV, 1.85, 0.14]] : [[b.side === 'left' ? -HU : HU, 0, 0.14, 2 * HV]]
     case 'frame': return [[-0.92, 0.32, 0.1, 0.1], [0.92, 0.32, 0.1, 0.1], [0, -0.92, 2.1, 0.3]]
     case 'floor': case 'beams': case 'roof': case 'cover': case 'door': case 'steps': case 'bed of leaves': case 'fish trap': case 'line': case 'cold pit': return []
-    case 'own': return inTheWay(b) ? [[0, 0, D.w, D.d]] : []
+    case 'own': if (b.haul) { const { w, d } = HAULS[b.haul]; return [[0, 0, w, d]] } return inTheWay(b) ? [[0, 0, D.w, D.d]] : []
     default: return [[0, 0, D.w, D.d]]
   }
 }
@@ -123,7 +124,7 @@ export function distanceTo(b: Built, x: number, z: number): number {
   return Math.hypot(Math.max(0, Math.abs(u) - w), Math.max(0, Math.abs(v) - d))
 }
 /** Half of the ground that it covers, to its side and to its front. A part of a home covers all of the home. */
-export function halfOf(b: Built): [number, number] { const D = design(b.what); return b.site ? (D.part === 'house' ? [HU, HV] : [LOW.u, 1]) : [D.w / 2, D.d / 2] }
+export function halfOf(b: Built): [number, number] { if (b.haul) return [HAULS[b.haul].w / 2, HAULS[b.haul].d / 2]; const D = design(b.what); return b.site ? (D.part === 'house' ? [HU, HV] : [LOW.u, 1]) : [D.w / 2, D.d / 2] }
 
 // ---- the bridge: a low arch over a stream
 
@@ -156,7 +157,7 @@ type Solid = { x: number; z: number; c: number; s: number; boxes: Box[]; deck: n
 function solid(b: Built, bridges: boolean): Solid | undefined {
   const deck = b.what === 'bridge', all = b.held || (deck && !(bridges && b.left <= 0)) ? [] : boxes(b)
   if (!all.length) return
-  const D = design(b.what), long = deck ? D.d / 2 + 0.1 : 0, r = (b.site ? 2.5 : Math.hypot(D.w, D.d) / 2) + 0.5
+  const D = design(b.what), long = deck ? D.d / 2 + 0.1 : 0, r = (b.site ? 2.5 : Math.hypot(...halfOf(b))) + 0.5
   return { x: b.x, z: b.z, c: Math.cos(b.turn), s: Math.sin(b.turn), boxes: all, deck: long, r, get is() { return `${b.x},${b.z},${b.turn},${long},${r},${all.join()}` } }
 }
 /** Is it in the way there? null: he stands on a bridge, and then nothing is. */
@@ -199,7 +200,7 @@ export function standOf(b: Built, me?: { x: number; z: number }): Pt {
   const D = design(b.what), h: Home = { id: '', kind: D.part ?? 'house', parts: [], x: b.x, z: b.z, turn: b.turn }
   if (b.site) return h.kind === 'shelter' ? outOf(b, 0, 0.05) : outOf(b, -0.5, HV + 0.7)
   if (b.what === 'bed of leaves' || (isOwn(b) && !inTheWay(b))) return [b.x, b.z]
-  const v = D.d / 2 + (b.what === 'bridge' ? 0.15 : 0.4), a = outOf(b, 0, v), c = outOf(b, 0, -v)
+  const v = D.d / 2 + (b.what === 'bridge' ? 0.15 : 0.4), a = outOf(b, 0, b.haul ? HAULS[b.haul].him : v), c = outOf(b, 0, b.haul ? -HAULS[b.haul].d / 2 - 0.4 : -v)
   if (b.what === 'fish trap') { const c = nearestFree(b.x, b.z); return c ? cellPt(c) : [b.x, b.z] }
   if (b.what === 'bridge' && me) return Math.hypot(c[0] - me.x, c[1] - me.z) < Math.hypot(a[0] - me.x, a[1] - me.z) ? c : a
   const o = solid(b, true), shut = (p: Pt) => { const h = o ? hits(o, ...p) : false; return h !== null && (h || blocked(...p)) }

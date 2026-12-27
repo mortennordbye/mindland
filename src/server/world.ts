@@ -264,7 +264,7 @@ export class World extends EventEmitter {
     const body: Body = this.#body = {
       get state() { return w.state }, now: () => w.now(), changed: e => w.changed(e), heavy: () => w.making.heavy(), blocked: (x, z) => walkable(w.state.built).blocked(x, z), face: p => w.#face(p),
       start: a => { w.state.activity = a; w.#arm(); w.changed() }, proud: n => w.#proud(n), touch: n => w.#touch(n), enjoy: (n, m, id) => w.#enjoy(n, m, id),
-      get grown() { return w.grown }, get wild() { return w.wild },
+      get grown() { return w.grown }, get wild() { return w.wild }, tries: () => w.making.tries, go: (to, ask) => (typeof to !== 'string' ? w.goTo(to) : !ask ? w.walkTo(to) : w.place(to) ?? w.#homeCalled(to) ? '' : undefined),
     }
     this.grown = this.#grow() // before his files are read: they can name new kinds
     this.making = new Making(body, dir)
@@ -575,6 +575,7 @@ export class World extends EventEmitter {
   /** The end of his life. After it nobody thinks, nothing is asked from Claude, and only the land goes on. */
   #die() {
     this.state = die(this.#dir, this.state, this.now())
+    this.grown.by('cart', c => c.settle()) // what he pulled stands where he came to
     this.habits.stop()
     this.#timer?.()
     this.changed(`Died of ${this.state.died!.why}`)
@@ -1149,21 +1150,22 @@ export class World extends EventEmitter {
   #search: ReturnType<Walk['next']> | undefined // it looks for the next part of it, and is not ready yet
 
   #walk(to: Pt, name: string, face?: Pt): string {
-    const s = this.state, land = walkable(s.built), dying = stepOf(s) === 'dying', from: Pt = [s.x, s.z]
+    const s = this.state, pulls = this.grown.by('cart', c => c.sets()), land = pulls?.land ?? walkable(s.built), dying = stepOf(s) === 'dying', from: Pt = pulls?.from ?? [s.x, s.z]
     this.#before = grows('sense') ? s.seen.things : undefined; this.#stops = this.#open && !dying; this.#found = false; this.#halted = false
     this.#way = new Walk(to, land)
     this.#search = this.#way.next(from)
     const walk = { kind: 'walk' as const, start: this.now() + (sits(s, this.now()) ? RISES : 0), to: name, ...this.#tempo(), ...(this.#soft && { soft: true as const }) }
     const no = this.#noWay, same = (a: Pt, b: Pt) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.15
-    const found = no && no.land === land && same(no.to, to) && same(no.from, from) ? { path: [from, from], more: false } : inSlice(this.#search)
+    const found = no && no.land === land && same(no.to, to) && same(no.from, from) ? { path: [from, from], more: false } : inSlice(this.#search, pulls ? 60 : undefined)
     if (!found) { // it takes longer: he looks round for the way
       s.activity = { ...walk, path: this.#still(), goal: to }
       this.#lookOn()
       this.changed()
-      return `You walked to ${name}.`
+      return `You walked to ${name}.${pulls ? ` You hold ${this.grown.by('cart', c => c.holds)}.` : ''}`
     }
     this.#search = undefined
-    const until = this.#stops && found.path.length > 1 ? untilFood(s, found.path, this.now()) : undefined, all = until ?? found.path, more = found.more && !until
+    const until = this.#stops && found.path.length > 1 ? untilFood(s, found.path, this.now()) : undefined, comes = pulls && this.grown.by('cart', c => c.draws(until ?? found.path, to, walk.start, walk.tempo, found.more && !until)), all = comes?.path ?? until ?? found.path, more = found.more && !until && !comes?.stops
+    if (comes) { walk.tempo = comes.tempo; face = undefined; if (all.length < 3 && Math.hypot(all.at(-1)![0] - s.x, all.at(-1)![1] - s.z) < 0.15) { this.changed(); return comes.says } }
     if (until) { this.#found = true; face = undefined }
     const path = dying ? some(all, FEW_STEPS) : all, [x, z] = path.at(-1)!, short = path !== all, left = Math.hypot(to[0] - x, to[1] - z)
     if (short) face = undefined
@@ -1182,6 +1184,7 @@ export class World extends EventEmitter {
     this.wild.walks()
     this.#arm()
     this.changed()
+    if (comes) return `You walked ${comes.stops || left > 1.2 && !long ? 'towards' : 'to'} ${name}. ${comes.says}`
     if (short) return `You walked some steps to ${name}. Then your legs gave way, and you are not there yet.`
     return left > 3 && !long && name !== 'another spot' ? `You walked towards ${name}. You found no way to go nearer.` : `You walked to ${name}.`
   }
@@ -1190,7 +1193,7 @@ export class World extends EventEmitter {
    *  ms: so much time is free. */
   stroll(ms: number): boolean {
     const s = this.state, now = this.now(), n = needs(s, now)
-    if (s.activity.kind !== 'idle' || this.alone || s.died || s.waits || s.unheard.length || s.body.sick || stepOf(s) !== 'well' || n.sleep < 15 || !!this.making.heavy() || homeAt(s.built, s.x, s.z)) return false
+    if (s.activity.kind !== 'idle' || this.alone || s.died || s.waits || s.unheard.length || s.body.sick || stepOf(s) !== 'well' || n.sleep < 15 || !!this.making.heavy() || !!this.grown.by('cart', c => c.pulls) || homeAt(s.built, s.x, s.z)) return false
     const land = walkable(s.built), from: Pt = [s.x, s.z], turn = Math.random() < 0.5 ? 1 : -1, way: Pt[] = [from]
     const tempo = 0.55, most = ((ms / 1000 - 2) * tempo * SPEED), size = Math.min(2.6, most / 5) * (0.7 + 0.3 * Math.random()), first = s.heading + turn * (0.3 + 0.6 * Math.random())
     if (size < 0.7) return false
@@ -1214,7 +1217,7 @@ export class World extends EventEmitter {
 
   /** The next part of a long walk. false: he is there, his body cannot wait, or there is no way that brings him nearer. */
   #further(a: Extract<State['activity'], { kind: 'walk' }>, to: Pt): boolean {
-    const s = this.state, now = this.now(), long = pathLength(a.path), gone = (a.before ?? 0) + (long < 0.01 ? 0 : long), dying = stepOf(s) === 'dying', land = walkable(s.built), at: Pt = [s.x, s.z]
+    const s = this.state, now = this.now(), long = pathLength(a.path), gone = (a.before ?? 0) + (long < 0.01 ? 0 : long), dying = stepOf(s) === 'dying', pulls = this.grown.by('cart', c => c.sets()), land = pulls?.land ?? walkable(s.built), at: Pt = pulls?.from ?? [s.x, s.z]
     if (Math.hypot(to[0] - s.x, to[1] - s.z) < (gone ? 3 : 0.15) || reliefHours(s, now) >= BURSTS || awakeHours(s, now) >= DROPS || (dying && gone > 0)) return false
     if (this.#way?.to !== to && !(this.#way && this.#way.to[0] === to[0] && this.#way.to[1] === to[1]) || this.#way!.grid !== land) { this.#way = new Walk(to, land); this.#search = undefined } // after a start of the program, or when he has built something
     this.#search ??= this.#way!.next(at)
@@ -1223,9 +1226,11 @@ export class World extends EventEmitter {
     this.#search = undefined
     const until = this.#stops ? untilFood(s, found.path, now) : undefined
     if (until) Object.assign(found, { path: until, more: false })
+    const comes = pulls && this.grown.by('cart', c => c.draws(found.path, to, now, this.#tempo().tempo, found.more))
+    if (comes) { found.path = comes.path; if (comes.stops) { found.more = false; this.grown.by('cart', c => c.news(comes.says)) } }
     const { goal: _, ...rest } = a, path = dying ? some(found.path, FEW_STEPS) : found.path, end = path.at(-1)!
     if (Math.hypot(end[0] - s.x, end[1] - s.z) < 0.15) { this.#noWay = { to, from: at, land }; return false }
-    s.activity = { ...rest, path, start: now, before: gone, ...(until ? { to: 'another spot' } : found.more || Math.hypot(end[0] - to[0], end[1] - to[1]) > 3 ? { goal: to } : {}), ...(path !== found.path && { goal: undefined, to: 'another spot' }) }
+    s.activity = { ...rest, ...(comes && { tempo: comes.tempo }), path, start: now, before: gone, ...(until || comes?.stops ? { to: 'another spot' } : found.more || Math.hypot(end[0] - to[0], end[1] - to[1]) > 3 ? { goal: to } : {}), ...(path !== found.path && { goal: undefined, to: 'another spot' }) }
     this.wild.walks()
     this.#arm()
     this.changed()
