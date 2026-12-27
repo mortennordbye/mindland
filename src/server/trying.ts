@@ -715,7 +715,7 @@ export class Trying {
     }
     if (first) { this.#b.proud(12); this.#b.touch(4); this.#b.changed(`Found out how to make ${this.#what(key)}: ${this.#from({ of: stuff_, by } as Way)}`) }
   }
-  #what(key: Way['key']) { return key === 'fire' ? 'fire' : key === 'cooked' ? 'food soft over the fire' : key === 'dried' ? 'food that stays good' : key === 'pot' ? 'a pot that holds water' : an(LOOKS[key as FormName] ?? key) }
+  #what(key: Way['key']) { return key === 'fire' ? 'fire' : key === 'cooked' ? 'food soft over the fire' : key === 'dried' ? 'food that stays good' : key === 'pot' ? 'a pot that holds water' : (key as string).startsWith('~') ? plainOf(key) : an(LOOKS[key as FormName] ?? key) }
   #from(w: Pick<Way, 'of' | 'by'>) { return `${w.of.length ? `${list(w.of.map(k => (STUFF[k] && !stuff(k).tool ? plainOf(k) : k)))}, ` : ''}${PAST[w.by]}` }
   /** Is enough here for a way that he knows? A spark needs two hard stones, and wood gets hot only on wood. */
   #enough(w: Way, have: Have) { const n = (f: (k: string) => unknown) => w.of.filter(f).reduce((sum, k) => sum + (have[k] ?? 0), 0); return w.of.every(k => (have[k] ?? 0) > 0) && (w.key !== 'fire' || (w.by === 'hit' ? n(k => stuff(k).hard) : n(k => stuff(k).long && stuff(k).stiff! > 0.5) + 2 * n(k => stuff(k).hard && have.flint)) >= 2) }

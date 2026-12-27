@@ -113,7 +113,7 @@ export class Fires {
   /** A free spot in front of him, for a fire. */
   #spot(): { x: number; z: number } | undefined {
     const s = this.#s, hearth = this.#b.grown?.by('stone', p => p.place())
-    if (hearth) return { x: hearth[0], z: hearth[1] }
+    if (hearth && !(grows('sense') && this.#harms({ x: hearth[0], z: hearth[1] }))) return { x: hearth[0], z: hearth[1] } // a ring that is not closed keeps no flames from his roof
     if (grows('sense')) return this.#safeSpot()
     for (const more of [0.95, 1.2, 0.8]) for (const off of [0, 0.5, -0.5, 1, -1, 1.7, -1.7, Math.PI]) {
       const x = s.x + Math.sin(s.heading + off) * more, z = s.z + Math.cos(s.heading + off) * more

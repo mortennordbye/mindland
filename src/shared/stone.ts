@@ -6,8 +6,8 @@ import type { Built } from './made.ts'
 import type { Rock } from './terrain.ts'
 import type { Kind } from './matter.ts'
 
-/** What he did to one rock. open: 0 to 1, how far the crack is. wedges: how many sit in it. crack: a fire made it. wet: water came to it then. swelled: when the wedges drank last. heat: hours that a fire stood at it, and hot: when it did so last. how: what opened it last. */
-export type Worked = { x: number; z: number; open: number; wedges: number; crack?: true; wet?: number; swelled?: number; heat?: number; hot?: number; how?: 'wood' | 'water' | 'ice' | 'fire'; split?: number }
+/** What he did to one rock. open: 0 to 1, how far the crack is. wedges: how many sit in it. crack: a fire made it. wet: water came to it then. swelled: when the wedges drank last. heat: hours that a fire stood at it, and hot: when it did so last. how: what opened it last. of: the wood that he put in last. */
+export type Worked = { x: number; z: number; open: number; wedges: number; crack?: true; wet?: number; swelled?: number; heat?: number; hot?: number; how?: 'wood' | 'water' | 'ice' | 'fire'; of?: string; split?: number }
 /** What a window gets. key: the same key is the same picture. */
 export type StoneShown = { key: string; rocks: { x: number; z: number; open: number; wedges: number; crack?: true; split?: true }[] }
 
@@ -36,7 +36,7 @@ export const wedgesFor = (open: number) => Math.min(MOST_WEDGES, 1 + Math.floor(
 export const SOAK = 8, SWELLS = 0.4, FREEZES = 0.45, COOLS = 0.55
 /** Hours that a fire must stand at the rock until the cold water breaks it, and how long the rock stays hot. */
 export const HEATS = 2, STAYS_HOT = 3
-export const FIRE_REACH = 1.9 // metres from the side of the rock to a fire that heats it
+export const FIRE_REACH = 1.2 // metres from the side of the rock to the middle of a fire that heats it: the flames come to it. The fire of his home, some steps from a rock, does nothing to it
 
 /** What a rock leaves beside its two halves. */
 export const piecesOf = (r: Rock) => ({ block: Math.max(3, Math.round(r.size * 1.6)), 'flat stone': Math.max(1, Math.round(r.size * 0.8)), gravel: 1 + Math.round(r.size * 0.6) })
@@ -49,9 +49,9 @@ export const SQUARED: Raw = { is: 'squared stone', one: 'squared stone', many: '
 
 // ---- the hearth
 
-const RING = 5, WALLS = 33 // stones that close a ring; kilos of stone that stand round a fire on all sides
+const RING = 5, LEAST_KG = 5.5, WALLS = 33 // stones that close a ring, and what they weigh at least: small bits of stone close nothing; kilos of stone that stand round a fire on all sides
 /** What a ring round a fire does. n: how many stones, kg: what they weigh. ring: no open place is between them. walls: 0 to 1, as the laws ask. */
-export const hearthOf = (n: number, kg: number) => ({ ring: n >= RING, walls: n < 3 ? 0 : Math.min(1, kg / WALLS) })
+export const hearthOf = (n: number, kg: number) => { const ring = n >= RING && kg >= LEAST_KG; return { ring, walls: ring ? Math.min(1, kg / WALLS) : 0 } }
 export const LONGER = 1.5 // the same wood burns so much longer in it
 export const COALS = 2 // pieces of charcoal in the fire that make it one of charcoal
 
@@ -59,10 +59,20 @@ export const COALS = 2 // pieces of charcoal in the fire that make it one of cha
 
 /** A large rock, or what he did to it. "Rock" alone can also be a stone in his paw: see src/server/stone.ts. */
 export const ROCK = /\b(boulders?|cracks?|bedrock|crag|cliff|outcrop|(large|big|great|huge|grey|gray|cracked|split|whole|hot) (rocks?|stones?)|rock ?face|(the|this|that) rock)\b/
-export const QUARRY = /^(mine|quarry|excavate|pry|lever|split|cleave|wedge|chisel|crack)$/
 export const WEDGES = /\b(wedges?|stakes?|pegs?|spikes?)\b/
-export const HEARTH = /\b(hearth|fire ?(ring|pit|place|wall)|oven|kiln|furnace|forge|(ring|circle|wall|walls|row|edge|border) (of|round|around|for|from)|round (the|my|this|a) (fire|flames|ash)|around (the|my|this|a) (fire|flames|ash))\b/
-export const FLAT = /\b(square\w*|flat|flatten\w*|smooth\w*|even|dress\w*|shape\w*|straight|sides?|edges?|carv\w*|chisel\w*|trim\w*|face|cube|brick\w*|build\w*|wall|floor)\b/
+const ROCKY = '(?:rocks?|boulders?|cracks?|clefts?|wedges?|bedrock|crag|cliff|outcrop|(?:large|big|great|huge|cracked|split) stones?)', SMALL = '(?:(?:the|a|an|this|that|large|big|great|huge|grey|gray|old|cracked|whole|heavy|hard|hot|open|thin|narrow|dark|deep|wide|long|stone) )*'
+const AT = new RegExp(`^(?:(?:on|at|to|onto|into|in|inside|against|through|down) )*(?:${SMALL}(?:side|edge|top|face|middle|end|surface|gap|opening|part) (?:of|in|on) )?${SMALL}${ROCKY}\\b`), ELSEWHERE = /\bcracks? (in|of|on) (the |a |my |this )?(log|wood|pot|wall|tree|trunk|bark|ice|roof|floor|door|board|ground|earth|nut|shell|bone|bowl)s?\b/
+/** Do these words name the rock itself? "The ground by the rock", "under the rock" and "the magpie on the rock" do not. */
+export const isAtRock = (t: string): boolean => (AT.test(t) || IN_CRACK.test(t)) && !ELSEWHERE.test(t)
+export const IN_CRACK = /\b(in|into|inside|down) (the |a |this |that )?((thin|narrow|dark|deep|rock|stone) )*(cracks?|cleft)\b/
+/** He wants the rock itself open, or stone out of it. */
+const WANTS = new RegExp(`\\b(split\\w*|break\\w*|open\\w*|(?<!\\b(?:the|a|this|that|its|thin|dark|rock|in|into) )crack(?! (?:of|in) )|cracking|widen\\w*|cleav\\w*|burst|smash\\w*|pry|prying|quarry\\w*|deepen)( it| up| open| apart| off| out| into| pieces?| blocks?| chunks?| slabs?| parts?| some| of| from)* ${SMALL}(rocks?|boulders?|cracks?|bedrock)\\b|\\bcracks? (\\w+ )?(wider|bigger|larger|deeper|open)\\b|\\b(blocks?|slabs?|chunks?|pieces?) (of stone )?(from|off|out of) ${SMALL}(rocks?|boulders?)\\b`)
+export const opensRock = (t: string): boolean => WANTS.test(t) && !ELSEWHERE.test(t)
+/** What he does at the rock or on it, and not to the rock. */
+export const NOT_ROCK = /\b(sharp\w*|flakes?|blades?|axe|knife|edge|point\w*|spear|spark\w*|fire\w*|flames?|sit\w*|seat|rest\w*|sleep\w*|lie|draw\w*|paint\w*|prints?|marks?|signs?|sounds?|music|drum\w*|song|rhythm|tower|shelter|roof|bed|hid\w*|hole|grubs?|worms?|insects?|beetles?|nuts?|seeds?|shells?|dry|soft\w*|fib\w*|clay|pots?|bowl|plate|chas\w*|scare|away|climb\w*|store|food|eat|clean|wash|dust|powder|grind)\b/
+/** A place for a fire, or stones round one. */
+export const HEARTH = /\b(hearth|fire ?(ring|pit|place|wall)s?|fireplaces?|oven|kiln|furnace|forge|(round|around) (the |my |this |a )?(fire|flames|ash|coals)|(ring|circle|walls?|row|edge|border) (of (\w+ )?stones? )?(for|of) (the |my |this |a )?(fire|flames|ash|coals))\b/
+export const FLAT = /\b(square\w*|flat|flatten\w*|smooth\w*|even|dress\w*|straight|carv\w*|chisel\w*|trim\w*|cube|brick\w*)\b/
 
 // ---- in fields that a saved life has already: so no life gets a new form, and an older program reads it too
 

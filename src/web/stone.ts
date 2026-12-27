@@ -78,8 +78,8 @@ function colourOf(map: THREE.Texture | null): ((u: number, v: number) => V3) | u
  * The rock as one full body, for the halves. The model is a thin skin with folds, holes and an open bottom, and a cut through it shows that. So from a point low in the middle a ray goes out to each side, and where it leaves the skin there is a corner of the body.
  * It keeps the colours of the skin. Near the ground it goes straight down into the earth.
  */
-function body(skin: Corner[], c: V3, DEEP: number, dye: (u: number, v: number) => V3): Corner[] {
-  const N = 76, M = 28, LOW = 4, tri = skin.length / 3, hit: { r: number; t: number }[][] = [], d = new THREE.Vector3(), from = new THREE.Vector3(...c), T = Array.from({ length: tri }, (_, i) => { const [a, b, e] = [0, 1, 2].map(k => new THREE.Vector3(...skin[i * 3 + k]!.p)) as [THREE.Vector3, THREE.Vector3, THREE.Vector3], u = b.clone().sub(a), v = e.clone().sub(a); return { a, u, v, n: u.clone().cross(v) } })
+function body(skin: Corner[], c: V3, DEEP: number, dye: (u: number, v: number) => V3, few: boolean): Corner[] {
+  const N = few ? 48 : 76, M = few ? 20 : 28, LOW = 4, tri = skin.length / 3, hit: { r: number; t: number }[][] = [], d = new THREE.Vector3(), from = new THREE.Vector3(...c), T = Array.from({ length: tri }, (_, i) => { const [a, b, e] = [0, 1, 2].map(k => new THREE.Vector3(...skin[i * 3 + k]!.p)) as [THREE.Vector3, THREE.Vector3, THREE.Vector3], u = b.clone().sub(a), v = e.clone().sub(a); return { a, u, v, n: u.clone().cross(v) } })
   const way = (i: number, j: number) => { const a = (i / N) * 2 * Math.PI, e = Math.PI / 2 - (j / (M - LOW)) * (Math.PI / 2); return d.set(Math.cos(e) * Math.sin(a), Math.sin(e), Math.cos(e) * Math.cos(a)) }
   const q = new THREE.Vector3(), w = new THREE.Vector3()
   // For each side only the faces that lie there: else each ray asks all of them.
@@ -153,6 +153,7 @@ export class Broken {
   #dark = new THREE.MeshStandardMaterial({ color: 0x14110d, roughness: 1, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
   #had = new Map<string, { of: string; on: THREE.Group }>()
   #at = ''
+  #rest = 0 // frames until the next split rock is made
   /** The shadows must be drawn again. */
   changed = 0
   constructor(rocks: Rocks, materials: Record<Kind, THREE.Material>) {
@@ -160,6 +161,7 @@ export class Broken {
   }
 
   update(v: StoneShown | undefined, camera: THREE.Camera, phone = false): void {
+    if (this.#rest > 0) this.#rest--
     const { x, z } = camera.position, key = `${Math.round(x / 3)},${Math.round(z / 3)},${v?.key ?? ''}`
     if (key === this.#at) return
     this.#at = key
@@ -171,12 +173,12 @@ export class Broken {
       const id = keyOf(r), w = mine.get(id), of = w ? `${w.open}${w.wedges}${w.split ? 's' : ''}` : '', had = this.#had.get(id)
       if (w?.split) split.add(id)
       if (had?.of === of) continue
-      if (w?.split && made++) { if (!had) split.delete(id); this.#at = ''; continue } // one in a frame
+      if (w?.split && (this.#rest > 0 || made++)) { split.delete(id); this.#at = ''; continue } // one at a time with some frames between them, and until then the rock stands there whole
       if (had) this.#drop(had.on)
       const dye = w?.split ? colourOf((this.#rocks.shapeOf(r).m as THREE.MeshStandardMaterial).map) : undefined
       if (w?.split && !dye) { split.delete(id); this.#at = ''; continue } // the picture of the rock is not here yet
-      const on = dye ? this.#halves(r, dye) : this.#crack(r, w?.open ?? 0, w?.wedges ?? 0)
-      on.position.set(r.x, ground(r.x, r.z), r.z); on.rotation.y = across(r, this.#rocks); this.root.add(on); this.#had.set(id, { of, on }); this.changed++
+      const on = dye ? this.#halves(r, dye, phone) : this.#crack(r, w?.open ?? 0, w?.wedges ?? 0)
+      on.position.set(r.x, ground(r.x, r.z), r.z); on.rotation.y = across(r, this.#rocks); if (dye) this.#rest = 6; this.root.add(on); this.#had.set(id, { of, on }); this.changed++
     }
     this.#rocks.hide(split)
   }
@@ -213,8 +215,8 @@ export class Broken {
   }
 
   /** The rock lies open. Each half leans a little outwards, and there is a small gap between them. */
-  #halves(r: Rock, dye: (u: number, v: number) => V3): THREE.Group {
-    const on = new THREE.Group(), skin = standing(r, this.#rocks), at = middle(skin), off = wander(r), seen = skin.filter(c => c.p[1] > 0), high = Math.max(...seen.map(c => c.p[1])), ends = seen.filter(c => Math.abs(c.p[0] - at) < 0.2 * r.size).map(c => c.p[2]), z = (Math.min(...ends) + Math.max(...ends)) / 2, c: V3 = [at + off(0.14 * high, z), 0.14 * high, z], all = body(skin, c, deep(r), dye)
+  #halves(r: Rock, dye: (u: number, v: number) => V3, few: boolean): THREE.Group {
+    const on = new THREE.Group(), skin = standing(r, this.#rocks), at = middle(skin), off = wander(r), seen = skin.filter(c => c.p[1] > 0), high = Math.max(...seen.map(c => c.p[1])), ends = seen.filter(c => Math.abs(c.p[0] - at) < 0.2 * r.size).map(c => c.p[2]), z = (Math.min(...ends) + Math.max(...ends)) / 2, c: V3 = [at + off(0.14 * high, z), 0.14 * high, z], all = body(skin, c, deep(r), dye, few)
     for (const side of [1, -1] as const) {
       const { kept, cuts } = sideOf(all, p => p[0] - at - off(p[1], p[2]), side), half = new THREE.Group(), pivot = new THREE.Group()
       this.#mesh(meshOf(kept), this.#skin, half); this.#mesh(face(r, cuts, c, at, side), this.#m.stone, half, false) // it casts no shadow of its own: the sun goes along it, and there would be stripes

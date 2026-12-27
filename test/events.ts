@@ -3,7 +3,7 @@
  * A new text goes into one of these lists by hand. Shown: somebody beside him could see or hear it, and it holds nothing of his own thoughts, no name that he gave, and nothing of the guardian angel.
  */
 export const SHOWN = [
-  'Drove a wedge into a rock', 'Laid stones round the fire', 'Put water on a rock', 'Rolled a …|Rolled a stone block', 'Threw cold water on a hot rock', 'Worked on a stone block',
+  'Drove a wedge into a rock', 'Put wood into the crack of a rock', 'Took wood out of the crack of a rock', 'Laid stones round the fire', 'Put water on a rock', 'Rolled a …|Rolled a stone block', 'Split a rock into two halves', 'Threw cold water on a hot rock', 'Worked on a stone block',
   'Chased … away|Chased the dog away', 'Cooked an egg', 'Milked the cow', 'Saw an egg in the grass', 'Saw that … came to meet him', 'Saw that … stays beside him', 'Saw three hens in the grass', 'Saw … eat the food|Saw the dog eat the food', 'Saw … go away|Saw the dog go away', 'Saw … jump down|Saw the cat jump down', 'Stroked the …',
   'A pot broke in the fire', 'Ate |Ate fish', 'Ate …', 'Ate … …', 'Blew into …, and it made a sound', 'Blew on …', 'Broke an old box open', 'Broke dead branches off a tree', 'Built a dam across the stream',
   'Built a high tower of stones', 'Built the …', 'Burned a pot of clay hard', 'Came to old drawings on the wall of a cave', 'Came to …', 'Caught a fish', 'Caught no fish',
