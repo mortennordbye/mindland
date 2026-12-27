@@ -47,7 +47,7 @@ export class Stone implements Part {
   #b: Body
   #file: string
   #f: StoneFile
-  #shown: StoneShown | undefined
+  #shown: StoneShown = { key: '', rocks: [] } // also before the first one: from that a window knows that it draws the cracks
   #rocks: { x: number; z: number; all: Rock[] } | undefined
   constructor(l: Lends) {
     this.#b = l.body; this.#file = join(l.dir, 'stone.json')
@@ -393,10 +393,10 @@ export class Stone implements Part {
     return this.#drive(r, this.#of(r), this.#hammer(have, []), this.#wood(have, []), h)
   }
 
-  shows(): StoneShown | undefined { return this.#shown }
+  shows(): StoneShown { return this.#shown }
   #draw(): void {
     const rocks = Object.values(this.#f.rocks).filter(w => w.open || w.wedges || w.crack || w.split).map(w => ({ x: w.x, z: w.z, open: Math.round(w.open * 10) / 10, wedges: w.wedges, ...(w.crack && { crack: true as const }), ...(w.split && { split: true as const }) })), key = rocks.map(r => `${keyOf(r)} ${r.open}${r.wedges}${r.split ? 's' : ''}`).join()
-    if (key !== (this.#shown?.key ?? '')) this.#shown = rocks.length ? { key, rocks } : undefined
+    if (key !== (this.#shown.key)) this.#shown = { key, rocks }
   }
 
   #kind(is: string): Kind | undefined { return this.#b.grown?.matters?.matter.byIs(is) }
