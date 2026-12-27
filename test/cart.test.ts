@@ -61,7 +61,7 @@ const facts = (w: World) => part(w).tell(w.state, w.now()).map(f => f.text)
 test('the whole way, from a log that rolls to a cart with logs at home, and each next step is there to see', t => {
   const w = world(t); shelter(w); heap(w, { log: 6 })
   assert.deepEqual(facts(w), ['The log is round. It moves a little under your foot.'])
-  assert.match(does(t, w, 'push', ['log']), /^The log turns over|rolls/); assert.match(facts(w).join(), /One log lies across the others/)
+  assert.match(does(t, w, 'push', ['log']), /^(The log turns over|.*rolls)/); assert.match(facts(w).join(), /One log lies across the others/)
   assert.match(does(t, w, 'push', ['3 logs'], { on: 'the other logs', idea: 'to see if they move' }), /The logs turn, and all of it goes forwards/); assert.equal(all(w).log, 6)
   assert.match(facts(w).join(), /cut end of the log is flat and round/)
   assert.match(does(t, w, 'cut', ['1 log'], { idea: 'a round slice of it' }), /Nothing that you hold goes into the log/)
@@ -114,7 +114,7 @@ for (const cart of [false, true]) test(`what he did before beside a log${cart ? 
     const says = w.making.tries.attempt({ action, things, ...more } as Try); w.stop(); return says
   }))
   // His paws know "pull" and "load" now, so there the old answer that they do not is the one that must be gone.
-  const denies = /^Your paws do not know how to "(pull|drag|haul|load|unload)"/, drags = (b: Try['action'], things: string[]) => /^(pull|drag|haul)$/.test(b) && /^(\d+ )?logs?$/.test(things.join()), known = (says: string) => says.replace(/, (?=press, rub)/, ', ').replace(/( and|,) plant(, stroke)?, push, pull and load\.$/, ' and plant.')
+  const denies = /^Your paws do not know how to "(pull|drag|haul|load|unload)"/, drags = (b: Try['action'], things: string[]) => /^(pull|drag|haul)$/.test(b) && /^(\d+ )?logs?$/.test(things.join()), known = (says: string) => says.replace(/( and|,) plant(, stroke)?, push, pull and load\.$/, ' and plant.')
   BEFORE.forEach((b, i) => (denies.test(out[0]![i]!) ? assert.doesNotMatch(out[1]![i]!, /do not know/, JSON.stringify(b)) : drags(b[0], b[1]) ? assert.match(out[1]![i]!, /digs into the ground/) : assert.equal(known(out[1]![i]!), out[0]![i], JSON.stringify(b))))
 })
 
