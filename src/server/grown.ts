@@ -106,8 +106,7 @@ export function named(v: View): View {
 }
 /** The same for how it is now. With raw kinds in the land the state always says how much is gone of them: from that a window knows that it draws them. */
 export function drawable(v: View): View {
-  let n = named(v)
-  if (n.state.grove && !grows('birch')) { const { grove: _, ...rest } = n.state; n = { ...n, state: rest } } // his later trees wait until the word is there again
+  const n = named(v)
   const { dug, ...rest } = n.state
   return grows('matter') === !!dug ? n : { ...n, state: dug ? rest : { ...rest, dug: {} } }
 }
@@ -188,9 +187,9 @@ export class Grown {
   /** What a window gets of them: { next }, or nothing. The same object as long as nothing in it is new. */
   get next(): { next?: NonNullable<View['next']> } {
     if (!this.parts.length) return {}
-    const all = { trails: this.by('trails', p => p.shows()), other: this.by('other', p => p.shows()), sprout: this.by('sprout', p => p.shows()), stone: this.by('stone', p => p.shows()), pets: this.by('pets', p => p.shows()), wise: this.by('wise', p => p.shows()) }, had = this.#next
-    if (!all.trails && !all.other && !all.sprout && !all.stone && !all.pets && !all.wise) return {}
-    if (!had || had.trails !== all.trails || had.other !== all.other || had.sprout !== all.sprout || had.stone !== all.stone || had.pets !== all.pets || had.wise !== all.wise) this.#next = { ...(all.trails && { trails: all.trails }), ...(all.other && { other: all.other }), ...(all.sprout && { sprout: all.sprout }), ...(all.stone && { stone: all.stone }), ...(all.pets && { pets: all.pets }), ...(all.wise && { wise: all.wise }) }
+    const all = { trails: this.by('trails', p => p.shows()), other: this.by('other', p => p.shows()), sprout: this.by('sprout', p => p.shows()), stone: this.by('stone', p => p.shows()), pets: this.by('pets', p => p.shows()), grove: this.by('birch', p => p.shows()), wise: this.by('wise', p => p.shows()) }, had = this.#next
+    if (!all.trails && !all.other && !all.sprout && !all.stone && !all.pets && !all.grove && !all.wise) return {}
+    if (!had || had.trails !== all.trails || had.other !== all.other || had.sprout !== all.sprout || had.stone !== all.stone || had.pets !== all.pets || had.grove !== all.grove || had.wise !== all.wise) this.#next = { ...(all.trails && { trails: all.trails }), ...(all.other && { other: all.other }), ...(all.sprout && { sprout: all.sprout }), ...(all.stone && { stone: all.stone }), ...(all.pets && { pets: all.pets }), ...(all.grove && { grove: all.grove }), ...(all.wise && { wise: all.wise }) }
     return { next: this.#next! }
   }
 

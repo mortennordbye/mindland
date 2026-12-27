@@ -1,7 +1,8 @@
 /**
  * The birches, rowans, dead trees and large bushes in his life: when they come, how they grow, and how he sees and names them. Only with "birch". Where they stand is in shared/grove.ts.
- * Their record is in the state, so a picture of the past has the plants of that time, and a program that does not know them keeps the record and shows none.
+ * grove.json in the folder of his life holds when they came and what is gone, and nothing else: an older program does not read it. It has the time of each step, so a picture of the past has the plants of that time.
  */
+import { join } from 'node:path'
 import { DAY } from '../shared/clock.ts'
 import { isYoung } from '../shared/felled.ts'
 import { animalSpots } from '../shared/animals.ts'
@@ -15,7 +16,9 @@ import type { State } from '../shared/state.ts'
 import { openedLand, PIECE } from '../shared/terrain.ts'
 import { CELL } from '../shared/trails.ts'
 import type { Body } from './making.ts'
+import { loadPart, saveLater } from './keep.ts'
 import type { Fact, Lends, Part } from './part.ts'
+import { setBack } from './pause.ts'
 
 type Wear = Readonly<Record<string, number>> // how much his feet wore each metre, see trails.ts
 const PATH = 0.15 // some walks over the same metre: there begins a path. Where he went one time there is none
@@ -41,11 +44,11 @@ export function begin(s: State, now: number, wear: Wear): Grove {
     const [a, b] = p.split(',').map(v => (Number(v) + 0.5) * 6) as [number, number], i = Math.floor(a / KNOWN), j = Math.floor(b / KNOWN)
     for (let q = j - n; q <= j + n; q++) for (let k = i - n; k <= i + n; k++) { const dx = Math.max(k * KNOWN - a, 0, a - (k + 1) * KNOWN), dz = Math.max(q * KNOWN - b, 0, b - (q + 1) * KNOWN); if (Math.hypot(dx, dz) < SEEN) known.add(`${k},${q}`) }
   }
-  const g: Grove = { at: now, up: 0, home: [...known].flatMap(k => k.split(',').map(Number)), gone: [] }
+  const g: Grove = { at: now, up: 0, home: [...known].flatMap(k => k.split(',').map(Number)), gone: [], steps: [now] }
   return { ...g, gone: inHisWay(s, g, wear) }
 }
-/** Those that stand where something of his is or where he walks: on his things, his fires, ground that he dug or cleared, a path, the place in front of a landmark, and where an animal comes out. They are gone, because he keeps such a place free. wear: only at the beginning, later his feet go round them. */
-export function inHisWay(s: State, g: Grove, wear: Wear = {}): string[] {
+/** Those that stand where something of his is or where he walks: on his things, his fires, ground that he dug or cleared, a path, the place in front of a landmark, and where an animal comes out. They are gone, because he keeps such a place free. wear: only at the beginning, later his feet go round them. later: only the shoots give way, because what stands stays. */
+export function inHisWay(s: State, g: Grove, wear: Wear = {}, later = false): string[] {
   const gone = new Set(g.gone), pieces = new Set<string>(), spots: { x: number; z: number; r: number }[] = []
   for (let k = 0; k < g.home.length; k += 2) pieces.add(`${Math.floor((g.home[k]! * KNOWN) / PIECE)},${Math.floor((g.home[k + 1]! * KNOWN) / PIECE)}`)
   const add = (x: number, z: number, r: number) => { spots.push({ x, z, r }); pieces.add(`${Math.floor(x / PIECE)},${Math.floor(z / PIECE)}`) }
@@ -63,7 +66,7 @@ export function inHisWay(s: State, g: Grove, wear: Wear = {}): string[] {
     const [i, j] = key.split(',').map(Number) as [number, number], { trees, bushes } = plantsOf(i, j)
     for (const o of [...trees, ...bushes]) {
       const r = 'r' in o ? o.r : o.trunk
-      if (!gone.has(o.id) && (spots.some(p => off(p, o.x, o.z) < p.r + r) || dug(o.x, o.z) || (feet.size && walked(o.x, o.z, r)))) gone.add(o.id)
+      if (!gone.has(o.id) && !(later && stands(o, 'kind' in o)) && (spots.some(p => off(p, o.x, o.z) < p.r + r) || dug(o.x, o.z) || (feet.size && walked(o.x, o.z, r)))) gone.add(o.id)
     }
   }
   return gone.size === g.gone.length ? (g.gone as string[]) : [...gone]
@@ -74,14 +77,26 @@ const FIRST: Record<'birch' | 'rowan' | 'dead' | Bush['kind'], string> = {
   birch: 'A birch stands here. Its bark is white, with thin dark marks.', rowan: 'A rowan stands here, a thin tree with smooth grey bark.', dead: 'A dead tree stands here. Its wood is grey, and it has no bark.',
   hazel: 'A hazel grows here, a large bush with many straight stems.', rose: 'A wild rose grows here, a wide bush with thorns on its stems.', willow: 'A willow grows here at the water, a bush with long thin twigs.',
 }
+type GroveFile = { v: 1 } & Grove
+const sound = (g: Partial<GroveFile> | undefined): g is GroveFile => !!g && [g.at, g.up].every(Number.isFinite) && [g.home, g.gone, g.steps].every(Array.isArray) && g.home!.every(Number.isFinite) && g.gone!.every(id => typeof id === 'string')
 export class Groves implements Part {
   readonly name = 'birch' as const
   #b: Body
+  #file: string
+  #g: Grove | undefined
   #things = ''
-  constructor(l: Lends) { this.#b = l.body }
+  constructor(l: Lends) {
+    this.#b = l.body; this.#file = join(l.dir, 'grove.json')
+    const f = loadPart<GroveFile>(this.#file)
+    if (sound(f)) { const { v: _, ...g } = f; this.#g = g }
+    putGrove(this.#g)
+  }
+  get grove(): Grove | undefined { return this.#g }
+  shows(): Grove | undefined { return this.#g }
+  #set(g: Grove) { this.#g = g; putGrove(g); saveLater(this.#file, { v: 1, ...g } satisfies GroveFile); this.#b.changed() }
 
   tell(s: State, now: number): Fact[] {
-    if (!s.grove || !isLight(now, s) || s.activity.kind === 'sleep') return []
+    if (!this.#g || !isLight(now, s) || s.activity.kind === 'sleep') return []
     const out: Fact[] = [], seen = new Set<string>(), first = (kind: keyof typeof FIRST, o: { x: number; z: number }) => { if (!seen.has(kind)) { seen.add(kind); out.push({ key: `birch first ${kind}`, text: FIRST[kind], weight: 0.35, spots: [[o.x, o.z]] }) } }
     for (const t of treesNear(s.x, s.z, SEES)) if (t.model === 'birch' || t.model === 'rowan' || t.model === 'dead') first(t.model, t)
     for (const o of bushesNear(s.x, s.z, SEES)) first(o.kind, o)
@@ -90,27 +105,31 @@ export class Groves implements Part {
     return out
   }
   told(): void {}
-  held(): void {}
-  wentBack(): void {}
+  /** The world stood still for so long: the next step waits too. */
+  held(by: number): void { if (this.#g && by > 0) this.#set({ ...this.#g, at: this.#g.at + by }) }
+  wentBack(now: number, by: number): void { if (this.#g) this.#set(setBack(this.#g, now, by)) }
   close(): void {}
+  /** This one is no more. */
+  ends(id: string): void { if (this.#g) this.#set({ ...this.#g, gone: [...this.#g.gone, id] }) }
 
   pulse(s: State, now: number): void {
     const things = `${s.built.map(b => (b.held ? '' : b.id))}|${s.heaps.map(h => h.id)}|${s.fires.map(f => f.id)}|${s.seen.own.length}`
-    if (!s.grove) {
+    if (!this.#g) {
       const trails = this.#b.grown?.part<Part & { reading: boolean; file?: { wear: Wear } }>('trails')
       if (trails?.reading) return // where he walked is not known yet
-      s.grove = begin(s, now, trails?.file?.wear ?? {}); this.#things = things
-      putGrove(s.grove); this.#b.changed(); return
+      this.#things = things
+      return this.#set(begin(s, now, trails?.file?.wear ?? {}))
     }
-    let g = s.grove
-    if (things !== this.#things) { this.#things = things; const gone = inHisWay(s, g); if (gone !== g.gone) g = { ...g, gone } }
+    putGrove(this.#g)
+    let g = this.#g
+    if (things !== this.#things) { this.#things = things; const gone = inHisWay(s, g, {}, true); if (gone !== g.gone) g = { ...g, gone } }
     if (g.up < TREE_STEPS && now - g.at >= STEP_DAYS * DAY) {
-      const gone = inHisWay(s, g)
+      const gone = inHisWay(s, g, {}, true)
       if (gone !== g.gone) g = { ...g, gone }
       if (yearAt(now, s).snow > 0.2) g = { ...g, at: now - (STEP_DAYS - 1) * DAY } // it looks again tomorrow
-      else if (s.activity.kind !== 'walk' && !this.#onHim(s, g)) g = { ...g, up: g.up + 1, at: now }
+      else if (s.activity.kind !== 'walk' && !this.#onHim(s, g)) g = { ...g, up: g.up + 1, at: now, steps: [...(g.steps ?? []), now] }
     }
-    if (g !== s.grove) { s.grove = g; putGrove(g); this.#b.changed() } else putGrove(g)
+    if (g !== this.#g) this.#set(g)
   }
   /** Would one of them stand where he is, after this step? */
   #onHim(s: State, g: Grove): boolean {

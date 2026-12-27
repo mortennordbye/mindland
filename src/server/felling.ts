@@ -9,9 +9,10 @@ import { JOY } from '../shared/drive.ts'
 import { grows } from '../shared/grow.ts'
 import { newTreesNear } from '../shared/grove.ts'
 import { broad, GROWN, hoursOf, isDown, share, STEP_DAYS, tall, tooBig, isYoung, type Felled } from '../shared/felled.ts'
-import { blocked, ground, putFelled, putGrove, treesNear, type Pt } from '../shared/land.ts'
+import { blocked, ground, putFelled, treesNear, type Pt } from '../shared/land.ts'
 import { distanceTo, halfOf, outOf, treeNear, type Heap } from '../shared/made.ts'
 import { yearAt } from '../shared/seasons.ts'
+import type { Groves } from './grove.ts'
 import type { Activity, Then } from '../shared/state.ts'
 import { squaresNear } from '../shared/stories.ts'
 import { wished } from '../shared/own.ts'
@@ -188,8 +189,8 @@ export class Felling {
     s.woods = s.woods!.flatMap(f => {
       if (!due.includes(f)) return [f]
       if (!isDown(f)) return [] // the bark closes over a cut that he left
-      const dead = grows('birch') && s.grove && newTreesNear(f.x, f.z, 0.1).find(t => t.model === 'dead')
-      if (dead) { s.grove = { ...s.grove!, gone: [...s.grove!.gone, dead.id] }; putGrove(s.grove); return [] } // no young tree comes out of a dead one: its stump falls apart
+      const dead = grows('birch') && newTreesNear(f.x, f.z, 0.1).find(t => t.model === 'dead')
+      if (dead) { this.#p.body.grown?.part<Groves>('birch')?.ends(dead.id); return [] } // no young tree comes out of a dead one: its stump falls apart
       if (cold || this.#taken(f)) return [{ ...f, at: now - (STEP_DAYS - 1) * DAY }] // it looks again tomorrow
       const up = (f.up ?? 0) + 1
       return up >= GROWN ? [] : [{ ...f, up, at: now }]

@@ -1,13 +1,26 @@
 /** The trees and bushes that came later than the land: where they stand, how they grow, and that nothing of the first land moves for them. */
 import assert from 'node:assert/strict'
-import { afterEach, test } from 'node:test'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, test, type TestContext } from 'node:test'
+import { heap, LAND } from './home.ts'
+import { bushAt, bushLook, bushOf, Groves, namedBush, namedTree, treeLook, treeName } from '../src/server/grove.ts'
+import { isFact } from '../src/server/said.ts'
+import { sight, wayTo } from '../src/server/sights.ts'
+import { World } from '../src/server/world.ts'
+import { DAY, until } from '../src/shared/clock.ts'
+import type { Have } from '../src/shared/craft.ts'
 import { offIt, depositsIn } from '../src/shared/deposits.ts'
-import { setGrow } from '../src/shared/grow.ts'
-import { plantsOf, type Grove } from '../src/shared/grove.ts'
-import { putFelled, putGrove, rocksNear, treesNear } from '../src/shared/land.ts'
+import { setGrow, type Grow } from '../src/shared/grow.ts'
+import { BUSH_STEPS, BUSHES, bushShare, groveAt, groveNow, growing, KNOWN, plantsOf, STANDS, TREE_STEPS, treeShare, type Bush, type Grove, type NewTree } from '../src/shared/grove.ts'
+import { blocked, bushesNear, connected, findPath, putFelled, putGrove, rocksNear, treeAt, treesNear, type Pt } from '../src/shared/land.ts'
 import { landmarksOf } from '../src/shared/landmarks.ts'
 import { sourcesNear } from '../src/shared/nature.ts'
+import { yearAt } from '../src/shared/seasons.ts'
+import type { State } from '../src/shared/state.ts'
 import { openLand, PIECE, terrain } from '../src/shared/terrain.ts'
+import { Virtual } from '../tools/virtual.ts'
 
 const far = (a: { x: number; z: number }, x: number, z: number) => Math.hypot(a.x - x, a.z - z)
 /** Lands of some numbers, and in each one some areas. */
@@ -15,7 +28,7 @@ const LANDS = [{ seed: 33, from: [240, 240] as const, at: [100.9, -56] as const 
 const AREAS = [[100, -56], [-300, 200], [900, 700], [160, -30]] as const
 const ALL: Grove = { at: 0, up: 0, home: [], gone: [] } // nothing is known: all are grown
 const open = (l: (typeof LANDS)[number]) => openLand({ version: 1, seed: l.seed, from: l.from, at: l.at } as Parameters<typeof openLand>[0])
-afterEach(() => { setGrow([]); putGrove(); putFelled() })
+afterEach(() => { putGrove(); putFelled(); setGrow([]); openLand(LAND) })
 
 test('no rock, source, landmark or old tree is gone, moved or has another size with the later plants', () => {
   for (const l of LANDS) {
@@ -47,4 +60,124 @@ test('a plant gives way to each rock, source, old tree and raw place', () => {
     }
   }
   assert(n > 100, `${n} plants`)
+})
+
+test('a way between two places that was open stays open, and no plant stands on another', () => {
+  for (const l of LANDS) {
+    const t = open(l); setGrow(['birch']); putGrove()
+    const ends: Pt[] = []
+    for (let a = 0; a < 12; a++) for (const r of [18, 40, 62]) { const p: Pt = [l.at[0] + Math.sin(a * 0.524) * r, l.at[1] + Math.cos(a * 0.524) * r]; if (!blocked(...p) && connected(l.at as Pt, p)) ends.push(p) }
+    assert(ends.length > 8)
+    putGrove(ALL)
+    const all = [...treesNear(...(l.at as Pt), 90).map(o => ({ ...o, r: o.trunk })), ...bushesNear(...(l.at as Pt), 90)] as { x: number; z: number; r: number }[]
+    for (const o of all) for (const q of all) if (o !== q && ('id' in o || 'id' in q)) assert(far(o, q.x, q.z) > o.r + q.r + 1, 'room between two')
+    for (const p of ends) if (!all.some(o => far(o, ...p) < o.r + 0.6)) assert(connected(l.at as Pt, p) && findPath(l.at as Pt, p).length, `the way to ${p} is closed`)
+    assert(t === terrain())
+  }
+})
+
+test('near the places that he knows they begin as shoots that he walks over, and they grow', () => {
+  open(LANDS[0]!); setGrow(['birch'])
+  const home: number[] = []; for (let i = -2; i < 10; i++) for (let j = -8; j < 4; j++) home.push(i, j)
+  const g = (up: number, gone: string[] = []): Grove => ({ at: 0, up, home, gone }), seen = (up: number) => { putGrove(g(up)); return { trees: treesNear(100, -56, 60).filter(t => 'id' in t) as NewTree[], bushes: bushesNear(100, -56, 60) } }
+  assert.deepEqual(seen(0), { trees: [], bushes: [] }); assert(growing(2, -2).bushes.length > 0, 'they are there, and small')
+  let last = 0
+  for (let up = 1; up <= TREE_STEPS; up++) { const now = seen(up), n = now.trees.reduce((a, t) => a + t.size, 0) + now.bushes.reduce((a, b) => a + b.size, 0); assert(n >= last, 'they only grow'); last = n; assert.equal(now.trees.length > 0, treeShare(up) >= STANDS); assert.equal(now.bushes.length > 0, bushShare(up) >= STANDS) }
+  const full = seen(TREE_STEPS), one = full.bushes[0]!, tree = full.trees[0]!
+  assert.equal(bushShare(BUSH_STEPS), 1); assert.equal(treeShare(TREE_STEPS), 1)
+  assert(blocked(one.x, one.z) && blocked(tree.x, tree.z), 'he walks round them'); assert.deepEqual(treeAt(tree.x, tree.z), tree)
+  putGrove(g(TREE_STEPS, [one.id, tree.id])); assert(!bushesNear(one.x, one.z, 0.1).length && !treeAt(tree.x, tree.z)); assert(!blocked(one.x, one.z), 'what is gone is in nobody\'s way')
+  assert.equal(KNOWN, 24)
+})
+
+test('all that he hears of them is a fact, in every season', () => {
+  setGrow(['birch'])
+  const tree = (model: NewTree['model'], size: number, trunk: number): NewTree => ({ id: '', model, x: 0, z: 0, size, turn: 0, trunk }), s = { born: 0 } as unknown as State
+  for (let day = 0; day < 48; day += 3) {
+    const now = T0 + day * DAY
+    for (const t of [tree('birch', 9, 0.28), tree('birch', 2.5, 0.14), tree('rowan', 4, 0.24), tree('dead', 6, 0.24), tree('pine', 2, 0.16)]) { const text = treeLook(t, now, s)!; assert(text.split(/(?<=\.) /).every(isFact), text) }
+    for (const kind of BUSHES) { const text = bushLook({ kind } as Bush, now, s); assert(text.split(/(?<=\.) /).every(isFact), text) }
+  }
+  assert.equal(treeLook(tree('far', 1, 0.5), T0, s), undefined)
+})
+
+test('he has words for each kind, and without the switch they mean nothing new', () => {
+  const words = { birch: ['birch', 'the birch tree', 'nearest birch', 'white birches'], rowan: ['rowan', 'rowan tree'], dead: ['dead tree'] }, bushes = { hazel: ['hazel', 'hazel bush'], rose: ['wild rose', 'rose bush'], willow: ['willow'] }
+  for (const on of [true, false]) {
+    setGrow(on ? ['birch'] : [])
+    for (const [k, all] of Object.entries(words)) for (const w of all) assert.equal(namedTree(w.replace('the ', '')), on ? k : undefined, w)
+    for (const [k, all] of Object.entries(bushes)) for (const w of all) assert.equal(namedBush(w), on ? k : undefined, w)
+  }
+  setGrow(['birch']); assert.equal(namedTree('birch bark'), undefined); assert.equal(namedBush('dead tree'), undefined); assert.equal(treeName({ model: 'far' }), 'tree')
+})
+
+// ---- in a real life
+
+const T0 = Date.UTC(2027, 5, 1) + until(10, Date.UTC(2027, 5, 1))
+const newDir = (t: TestContext) => { const d = mkdtempSync(join(tmpdir(), 'grove-')); t.after(() => rmSync(d, { recursive: true, force: true })); return d }
+const keeps = (dir: string, g: Grove) => { writeFileSync(join(dir, 'grove.json'), JSON.stringify({ v: 1, steps: [g.at], ...g })); return dir }
+const life = (t: TestContext, grow: Grow[], dir = newDir(t), from = T0) => { setGrow(grow); const clock = new Virtual(from), w = new World(dir, clock.now, clock); t.after(() => w.stop()); return { w, s: w.state, clock, dir } }
+const part = (w: World) => w.grown!.part<Groves>('birch')!
+/** All of them grown, and he stands beside this one with these things. */
+function beside(w: World, o: { x: number; z: number; r: number }, has: Have = {}) {
+  for (let i = 0; i < 24; i++) { const a = i * 0.2618, x = o.x + Math.sin(a) * (o.r + 0.5), z = o.z + Math.cos(a) * (o.r + 0.5); if (!blocked(x, z)) { Object.assign(w.state, { x, z, heading: 0, built: [], heaps: [], fires: [], carry: {}, activity: { kind: 'idle' } }); heap(w, has); return true } }
+  return false
+}
+const tries = (w: World, action: string, things: string[], on?: string) => { const says = w.making.tries.attempt({ action, things, ...(on && { on }) }), a = w.state.activity; return { says, good: a.kind === 'try' ? a.then.good : undefined, event: a.kind === 'try' ? a.then.event : undefined } }
+
+test('they come one time, small round all that he knows and never on it, and each second day they grow, but not in the snow', t => {
+  const { w, s, dir } = life(t, ['birch']), p = part(w)
+  p.pulse(s, T0); const g = p.grove!; assert(g.home.length > 40 && g.up === 0 && Math.abs(g.at - T0) < DAY); assert.equal(groveNow(), g)
+  for (let q = -2; q <= 2; q++) for (let k = -2; k <= 2; k++) { const i = Math.floor(s.x / PIECE) + k, j = Math.floor(s.z / PIECE) + q; for (const o of [...growing(i, j).trees, ...growing(i, j).bushes]) for (const b of s.items) assert(far(o, b.x, b.z) > 1.2, 'on his thing') }
+  assert(!treesNear(s.x, s.z, 38).some(o => 'id' in o) && !bushesNear(s.x, s.z, 38).length, 'nothing grown stands where he knows each tree')
+  p.pulse(s, g.at + DAY); assert.equal(p.grove!.up, 0); p.pulse(s, g.at + 2 * DAY); assert.equal(p.grove!.up, 1)
+  let now = g.at + 2 * DAY, frost = 0; for (let d = 0; d < 96; d++) { const up: number = p.grove!.up; p.pulse(s, now += DAY); if (yearAt(now, s).snow > 0.2) { frost++; assert.equal(p.grove!.up, up, 'nothing grows in the snow') } }
+  assert(frost > 5); assert.equal(p.grove!.up, TREE_STEPS); assert.deepEqual(p.grove!.home, g.home)
+  // A look back shows them as they were then.
+  const steps = p.grove!.steps!; assert.equal(steps.length, TREE_STEPS + 1); assert.equal(groveAt(p.grove, steps[0]! - 1), undefined); assert.equal(groveAt(p.grove, steps[4]! + 1)!.up, 4); assert.equal(groveAt(p.grove, now), p.grove)
+  w.save(); assert(!('grove' in JSON.parse(readFileSync(join(dir, 'world.json'), 'utf8'))), 'the form of his save stays as it is')
+})
+
+test('he sees them, walks to them, and his paws get twigs off a bush and bark off a birch', t => {
+  const { w, s } = life(t, ['birch'], keeps(newDir(t), ALL)); assert(groveNow())
+  const [x, z] = [s.x, s.z], bushes = bushesNear(x, z, 120), trees = treesNear(x, z, 120).filter(o => 'id' in o) as NewTree[]
+  for (const kind of BUSHES) {
+    const o = bushes.find(b => b.kind === kind && !treesNear(b.x, b.z, 3).length && !bushesNear(b.x, b.z, 3.5).some(q => q !== b) && beside(w, b)); if (!o) continue
+    const word = kind === 'rose' ? 'wild rose' : kind
+    assert.equal(bushAt(s)!.id, o.id); assert.match(sight(s, T0, word).text, new RegExp(word)); const way = wayTo(s, word, T0); assert(typeof way !== 'string' || /already|here|beside/i.test(way), String(way))
+    const a = tries(w, 'break', ['twigs'], word); assert.deepEqual(a.good, { stick: a.good!.stick }); assert.equal(a.event, `Broke dry twigs off a ${word}`); assert.match(a.says, /dry/)
+    for (let n = 0; n < 6; n++) { s.activity = { kind: 'idle' }; tries(w, 'break', ['twigs'], word) } s.activity = { kind: 'idle' }; assert.match(tries(w, 'break', ['twigs'], word).says, /gone from this/)
+  }
+  const birch = trees.find(o => o.model === 'birch' && o.size > 6 && !treesNear(o.x, o.z, 3.4).some(q => q !== o as unknown) && beside(w, { ...o, r: o.trunk }))!
+  assert.match(sight(s, T0, 'birch').text, /white/)
+  const b = tries(w, 'peel', ['bark'], 'birch'); assert(b.good!.bark! > 0); assert.equal(b.event, 'Peeled bark off a birch')
+  s.activity = { kind: 'idle' }; for (let n = 0; n < 4; n++) { tries(w, 'peel', ['bark'], 'birch'); s.activity = { kind: 'idle' } } assert.match(tries(w, 'peel', ['bark'], 'birch').says, /bark is gone/)
+  assert(birch); setGrow([]); putGrove(); assert.equal(bushOf(s), undefined)
+})
+
+test('a shoot gives way to what he puts down, and a bush that stands stays where it is', t => {
+  const home: number[] = []; for (let i = -12; i < 13; i++) for (let j = -12; j < 13; j++) home.push(Math.floor(LAND.at[0] / KNOWN) + i, Math.floor(LAND.at[1] / KNOWN) + j)
+  for (const up of [BUSH_STEPS, 0]) {
+    const { w, s } = life(t, ['birch'], keeps(newDir(t), { at: T0, up, home, gone: [] })), o = plantsOf(Math.floor(s.x / PIECE), Math.floor(s.z / PIECE)).bushes[0]!
+    s.heaps = [{ id: 'h', x: o.x + o.r + 0.4, z: o.z, has: {} }]; part(w).pulse(s, T0 + 1); assert.equal(part(w).grove!.gone.includes(o.id), !up); w.stop()
+  }
+})
+
+test('he fells a birch as any tree and it grows again, and no tree comes out of the stump of a dead one', t => {
+  const { w, s, clock } = life(t, ['birch'], keeps(newDir(t), ALL)), trees: NewTree[] = []
+  for (let i = -6; i < 7; i++) for (let j = -6; j < 7; j++) trees.push(...growing(i, j).trees)
+  const birch = trees.find(o => o.model === 'birch' && o.size > 6 && !treesNear(o.x, o.z, 4.4).some(q => q.x !== o.x) && beside(w, { ...o, r: o.trunk }, { 'stone axe': 1 }))!, dead = trees.find(o => o.model === 'dead')!
+  assert.match(w.making.tries.attempt({ action: 'chop', things: ['stone axe'], on: 'the birch', idea: 'cut down the whole tree' }), /^You hit the trunk low down/); assert.equal(s.activity.kind === 'try' && !!s.activity.then.tree, true)
+  const now = clock.now(), down = (o: NewTree) => ({ x: o.x, z: o.z, cut: 1, at: now - 9 * DAY, way: 0, down: now - 9 * DAY, up: 0 })
+  s.activity = { kind: 'idle' }; Object.assign(s, { x: LAND.at[0], z: LAND.at[1] }); s.woods = [down(birch), down(dead)]; putFelled(s.woods); assert(!treesNear(birch.x, birch.z, 0.1).length && !treesNear(dead.x, dead.z, 0.1).length)
+  w.making.tries.traps(); assert.deepEqual(s.woods!.map(f => [f.x, f.up]), [[birch.x, 1]]); assert.deepEqual(part(w).grove!.gone, [dead.id]); assert(!treeAt(dead.x, dead.z))
+})
+
+test('with the switch off his file waits, nobody sees them, and it goes on as it was', t => {
+  const a = life(t, ['birch']); part(a.w).pulse(a.s, T0); part(a.w).pulse(a.s, part(a.w).grove!.at + 2 * DAY); a.w.save(); a.w.stop()
+  const saved = () => JSON.parse(readFileSync(join(a.dir, 'grove.json'), 'utf8')), was = saved(); assert.equal(was.up, 1)
+  const b = life(t, [], a.dir, T0 + 3 * DAY); assert.equal(b.w.grown.part('birch'), undefined); assert.equal(b.w.next.next?.grove, undefined); assert(!treesNear(b.s.x, b.s.z, 150).some(o => 'id' in o) && !bushesNear(b.s.x, b.s.z, 150).length); b.w.save(); b.w.stop(); assert.deepEqual(saved(), was)
+  const c = life(t, ['birch'], a.dir, T0 + 3 * DAY), { v: _, ...g } = was; assert.deepEqual({ ...part(c.w).grove, at: 0 }, { ...g, at: 0 }); assert(treesNear(c.s.x, c.s.z, 150).some(o => 'id' in o)); assert(c.w.next.next?.grove); c.w.stop()
+  writeFileSync(join(a.dir, 'grove.json'), '{"v":1,"home":'); const d = life(t, ['birch'], a.dir, T0 + 3 * DAY); assert(!d.s.died, 'a broken file stops nothing')
+  const none = life(t, []); none.w.save(); assert(!existsSync(join(none.dir, 'grove.json')))
 })

@@ -4,6 +4,7 @@
  */
 import * as THREE from 'three'
 import { fallen, isDown, LIES, share, tall, type Felled } from '../shared/felled.ts'
+import { groveAt, type Grove } from '../shared/grove.ts'
 import { ground, putFelled, putGrove, treeAt } from '../shared/land.ts'
 import type { State } from '../shared/state.ts'
 import type { Tree } from '../shared/terrain.ts'
@@ -17,6 +18,7 @@ const FRESH: V3 = [2.9, 2.2, 1.45], OLD_CUT: V3 = [1.6, 1.4, 1.15], BARK: V3 = [
 /** While it falls and lies: how it stands. lean: radians. up, out: metres up and to the side where it falls. */
 export type Lean = { way: number; lean: number; up: number; out: number }
 
+let known: Grove | undefined
 export class FellingView {
   root = new THREE.Group()
   /** The shadows must be drawn again. */
@@ -28,8 +30,9 @@ export class FellingView {
   constructor(garden: Garden) { this.#garden = garden }
 
   /** true: other trees stand now, so what lies under them is another thing too. */
-  update(s: State, now: number): boolean {
-    const list = s.woods ?? [], later = putGrove(s.grove), other = putFelled(s.woods), a = s.activity, work = !s.died && a.kind === 'try' ? a.then.tree : undefined
+  update(s: State, now: number, grove?: Grove): boolean {
+    if (grove) known = grove // a moment of the past comes without it, and the record of now says how they were then
+    const list = s.woods ?? [], later = putGrove(groveAt(known, now)), other = putFelled(s.woods), a = s.activity, work = !s.died && a.kind === 'try' ? a.then.tree : undefined
     if (other.length) this.#garden.sources.again()
     if (later) { this.#garden.later(); this.changed++ }
     // His cut gets deeper while he works.

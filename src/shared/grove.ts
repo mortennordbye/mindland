@@ -11,8 +11,14 @@ import { oldIn, wideOf } from './stories.ts'
 import { outcropsIn } from './outcrops.ts'
 import { PIECE, terrain, WATER, type Kind, type Terrain, type Tree } from './terrain.ts'
 
-/** at: when they grew last. up: how many steps those near his home have grown. home: the squares of KNOWN metres that he knew before they came, two numbers for each. gone: the ones that are no more, by id. */
-export type Grove = { at: number; up: number; home: readonly number[]; gone: readonly string[] }
+/** at: when they grew last. up: how many steps those near his home have grown. home: the squares of KNOWN metres that he knew before they came, two numbers for each. gone: the ones that are no more, by id. steps: when they came, and when each step was. */
+export type Grove = { at: number; up: number; home: readonly number[]; gone: readonly string[]; steps?: readonly number[] }
+/** The same at a moment of the past. undefined: they were not there yet. */
+export function groveAt(g: Grove | undefined, now: number): Grove | undefined {
+  if (!g?.steps?.length || now >= g.steps.at(-1)!) return g
+  const up = g.steps.filter(t => t <= now).length - 1
+  return up < 0 ? undefined : { ...g, up, at: g.steps[up]! }
+}
 export const BUSHES = ['hazel', 'rose', 'willow'] as const
 /** r: the stems in the middle of it. He walks round them, and the twigs outside of them give way. size: how high it is, in metres. */
 export type Bush = { id: string; kind: (typeof BUSHES)[number]; x: number; z: number; size: number; turn: number; r: number }
