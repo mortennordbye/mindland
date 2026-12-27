@@ -14,6 +14,7 @@ import { goesFor, INSIDE } from './mind-tools.ts'
 import { notHis } from './pace.ts'
 import { cleanName, cleanWords, cut } from './speech.ts'
 import { LOOK_AFTER, lookAfter } from './usual.ts'
+import { HEAD } from './talk.ts'
 import { eachOf, MOST_OPEN, MOST_STEPS, NO_ROOM_EACH, sayNext, type Wish } from './wishes.ts'
 import type { World } from './world.ts'
 
@@ -23,6 +24,10 @@ export const NO = /^(There is no |There are no |There is nothing |You know no |Y
 export const WENT_WRONG = 'It did not go as you meant.', UNSURE = 'You do not know what came of it.' // our code broke in his act: his body did not begin anything, or it did
 /** So the line in the log about it begins. It is no failed thought. */
 export const BROKE = 'An act broke, and he goes on'
+
+/** In the thought that goes with it he says that he sleeps just where he is, and not in his bed. */
+const HERE = /\b(right|just|out|down|sleep|stay|lie) here\b|\bwhere I (am|stand|sit|lie)\b/i, IN_BED = /\b(on|in|into|onto) (my|the) ([\w-]+ ){0,3}(bed|mat)\b/i
+const sleepsHere = (head: unknown) => typeof head === 'string' && HERE.test(head) && !IN_BED.test(head)
 
 /** Checks a drawing from the mind. The window draws it, so only known colours and real numbers go through. */
 function lines(v: unknown, has: string[]): Stroke[] {
@@ -73,11 +78,11 @@ export class Acts {
     } finally { w.off('change', note) }
   }
 
-  /** With "pace": what he wants to take, eat, drink or see closely lies some steps away. Then he goes there and does it, as anybody does, and needs no thought for the steps. What comes between ends it after the walk. free: from here on he can be stopped. */
+  /** With "pace": what he wants to take, eat, drink or see closely lies some steps away. Then he goes there and does it, as anybody does, and needs no thought for the steps. With "sense" also to his bed, when he wants to sleep. What comes between ends it after the walk. free: from here on he can be stopped. */
   async near(name: string, input: Record<string, unknown>, free: () => void): Promise<[string, boolean, boolean]> {
-    const { world } = this.#o, s = world.state, first = this.do(name, input), doing = () => world.state.activity.kind, word = input.what ?? input.thing ?? input.target, looks = name === 'look_at'
-    if (!first[1] || (first[2] && !looks) || !goesFor(name) || !(name === 'drink' || name === 'wash' || typeof word === 'string') || !/ within reach\b| too far away |here that you can eat\./.test(first[0]) && !(name === 'go_on' && /^There is no ".*" beside you\./.test(first[0]))) return first
-    const had = new Set(s.events), { woke } = s, went = world.goNear(name, String(word ?? ''))
+    const { world } = this.#o, s = world.state, first = this.do(name, input), doing = () => world.state.activity.kind, word = input.what ?? input.thing ?? input.target, looks = name === 'look_at', bed = name === 'sleep' && doing() === 'walk' // to his bed
+    if (!bed && (!first[1] || (first[2] && !looks) || !goesFor(name) || !(name === 'drink' || name === 'wash' || typeof word === 'string') || !/ within reach\b| too far away |here that you can eat\./.test(first[0]) && !(name === 'go_on' && /^There is no ".*" beside you\./.test(first[0])))) return first
+    const had = new Set(s.events), { woke } = s, went = bed ? first[0] : world.goNear(name, String(word ?? ''))
     if (went === undefined || doing() !== 'walk') return first
     free()
     while (doing() === 'walk' && !world.state.died) await world.clock.wait(250)
@@ -163,7 +168,7 @@ export class Acts {
         }
         case 'go_over_thoughts': case 'read_diary': result = w.readDiary(input.day === undefined ? undefined : Math.round(num('day'))); break
         case 'eat': result = w.eat(or('what')?.toLowerCase()); break
-        case 'sleep': result = w.sleep(true); if (w.state.activity.kind !== 'sleep') return [result, false]; break // he lay awake
+        case 'sleep': result = w.sleep(true, sleepsHere(input[HEAD])); if (w.state.activity.kind !== 'sleep' && w.state.activity.kind !== 'walk') return [result, false]; break // he lay awake
         case 'relieve_yourself': result = w.relieve(); break
         case 'wash': result = w.wash(); break
         case 'drink': result = w.drink(); break
