@@ -1020,6 +1020,8 @@ export class World extends EventEmitter {
   /** With "sense": the work that he names and wants to go on with stands some way off, and he goes there first. undefined: he is there, it is far, or there is no such work. */
   #toWork(name: string): string | undefined {
     if (!grows('sense') || !name.trim()) return
+    const rock = this.grown.by('stone', p => p.work(name.trim(), WORK_NEAR))
+    if (rock) return this.#fewSteps(rock.at as Pt, rock.stand as Pt, rock.stand as Pt, `the ${rock.name}`, 2 * WORK_NEAR)
     const s = this.state, b = this.making.tries.workAt(name.trim()), d = b ? distanceTo(b, s.x, s.z) : 0
     if (!b || b.held || d < 1 || d > WORK_NEAR) return
     const to = this.making.stand(b), way = findPath([s.x, s.z], to, walkable(s.built)), [x, z] = way.at(-1)!
@@ -1330,6 +1332,8 @@ export class World extends EventEmitter {
     const item = s.items.find(i => i.name === name && reach(i)) ?? s.items.find(i => i.name === name)
     const made = item ? undefined : this.making.find(name)
     if (!item && !made && this.making.holdsMat(name)) return `You already hold the ${this.making.held()!.name}.`
+    const wedge = item || made ? undefined : this.grown.by('stone', p => p.takes(name))
+    if (wedge) return wedge
     if (!item && !made) return stuffIn(name) || this.making.tries.kindNear(name, NEAR_BY) ? this.making.tries.gather(name, many ?? (grows('sense') && isOne(name) ? 1 : undefined)) : `There is no "${name}".`
     if (item && s.holding === item.id) return `You already hold the ${name}.`
     if (s.holding) return `You hold the ${this.held()!.name} already. One paw does not hold the ${made?.name ?? name} too.`

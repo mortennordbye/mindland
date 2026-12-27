@@ -446,7 +446,7 @@ export class Trying {
   /** Is all that he has of it hung up? */
   #hangsOnly(k: string): boolean { const s = this.#s; return !s.carry[k] && !this.heaps().some(h => h.has[k] && !s.built.some(b => b.id === h.in && hangsOn(b))) }
   gather(thing = '', many?: number): string {
-    const own = this.#b.grown?.by('bees', p => p.gather(thing, many)) ?? this.#b.grown?.by('plant', p => p.gather(thing, many))
+    const own = this.#b.grown?.by('stone', p => p.takes(thing)) ?? this.#b.grown?.by('bees', p => p.gather(thing, many)) ?? this.#b.grown?.by('plant', p => p.gather(thing, many))
     if (own !== undefined) return own
     thing = this.#exactFresh(thing)
     const field = this.#b.grown?.by('farm', f => f.gather(thing))
@@ -587,6 +587,8 @@ export class Trying {
     const over = /\b(leaning (sticks|poles)|(sticks|poles|cover|roof) (of|on|over) (the |my )?(shelter|(leaning )?(sticks|poles))|shelter (roof|cover|frame|sticks|poles)|frame|cover)\b/i.test(on) && !/\b(in|into|inside|under|below|beside|next to|near|by|edge|ground|floor|house)\b/i.test(on) ? this.#home('shelter') : undefined, rows = over && partOf(over, 'frame')
     if (rows && rows.left > 0 && all.every(([k]) => form('frame').roles.lean!.is(stuff(k)) > 0)) return this.goOn(called(rows), STRETCH, Object.fromEntries(all.map(([k, b]) => [k, Math.min(n, b.n)])))
     if (rows && done(rows) >= 0.5 && all.every(([k]) => form('cover').roles.cover!.is(stuff(k)) > 0)) return this.attempt({ action: 'spread', things: all.map(([k, b]) => `${Math.min(n, b.n)} ${k}`), idea: 'a cover that keeps the rain off', on: 'leaning sticks' })
+    const works = on ? this.#b.grown?.by('stone', p => p.lays(Object.fromEntries(all.map(([k, b]) => [k, Math.min(n, b.n)])), on)) : undefined
+    if (works) { if (works.action === 'stack') this.layDown(thing, 'on the ground', many); return this.attempt(works) } // out of his paws first: these are the ones that he means
     const spot = on.trim().toLowerCase(), hot = s.fires.some(f => f.until > this.#now && this.#near(f) < 2), kept_ = `You still hold ${list(all.map(([k, b]) => some(Math.min(n, b.n), k)))}.`
     if (grows('sense') && (BY_FIRE.test(spot) || (!thing && ON_FIRE.test(spot)))) { // the ground beside it. Only raw food goes over the flames
       if (!(thing && hot && /^((right|down) )?(at|to) /.test(spot) && all.every(([k]) => STUFF[`cooked ${k}`]))) return s.fires.some(f => this.#near(f) < BESIDE) ? this.layDown(thing, 'on the ground', many) : `There is no fire here. ${kept_}`
@@ -622,7 +624,7 @@ export class Trying {
     if (base?.paws) return `The ${base.of} ${isAre(base.of)} in your paws, and ${isAre(base.of) === 'are' ? 'they do' : 'it does'} not lie on the ground.`
     if (base?.bears) into = base.into ?? s.heaps.find(h => !h.in && h.x === base.at![0] && h.z === base.at![1]) ?? { id: `h${++s.made}`, x: base.at![0], z: base.at![1], has: {} }
     if (!flat && !low && !holder && !base && !ash) {
-      if (this.#ground(on) && (!slid || /^(in|inside|into) /i.test(on))) slid = ''
+      if ((this.#ground(on) || this.#b.grown?.by('stone', p => p.beside(on))) && (!slid || /^(in|inside|into) /i.test(on))) slid = ''
       else if (!slid && /\b(water|pool|stream|river|lake)$/.test(on.trim().toLowerCase()) && waterNear(s.x, s.z, REACH)) return this.play.float(all.map(([what, b]) => ({ what, n: Math.min(n, b.n) })))
       else if (!slid) { const at = this.#at(on); return at ? `${big(at.name)} is too far away to reach.` : `There is no "${on}" within reach.` }
     }
@@ -1749,6 +1751,8 @@ export class Trying {
   /** What he built and carries now, by its name. */
   #inPaws(name: string) { const n = name.trim().toLowerCase().replace(/^(the|my) /, ''); return this.#s.built.find(b => b.held && (matCalled(b, n) || [b.name.toLowerCase(), b.what].includes(n))) }
   takeApart(name: string): string {
+    const wedge = this.#b.grown?.by('stone', p => p.takes(name))
+    if (wedge) return wedge
     const s = this.#s, now = this.#now, b = this.#thing(name) ?? this.own.find(name) ?? this.#inPaws(name), stands = !b && this.play.find(name)
     if (stands) return this.play.apart(stands)
     const up = b ? undefined : this.digging?.takeUp(name)

@@ -1,0 +1,84 @@
+/**
+ * The parts that are still off, in the words that he would really use, with his switches of today. Each row: what he has, what he did before, what he says, and what is true after it.
+ * test/words.test.ts does the same for the parts that are on.
+ */
+import assert from 'node:assert/strict'
+import { test, type TestContext } from 'node:test'
+import { fire, heap, LAND, spot } from './home.ts'
+import { DRY, his } from './his.ts'
+import { type Have } from '../src/shared/craft.ts'
+import { blocked, connected, rocksNear, type Pt } from '../src/shared/land.ts'
+import { HOUR } from '../src/shared/clock.ts'
+import { BLOCK, hasCrack, SQUARED, tooLarge, tooSmall } from '../src/shared/stone.ts'
+import type { Raw } from '../src/shared/stone.ts'
+import type { State } from '../src/shared/state.ts'
+
+type Phrase = [action: string, things: string[], on?: string, idea?: string] | { do: string; [k: string]: unknown }
+/** at: where he stands. more: what else is there. first: what he did before it, and a number is so many hours. */
+type Start = { paws?: Have; by?: Have; fire?: true; at?: Pt; more?: (h: Life) => void; first?: (Phrase | number)[] }
+/** paws, by: so many of these are there after it. built: a thing with this name. so: anything else that must be true. */
+type Want = { paws?: Have; by?: Have; says?: RegExp; no?: RegExp; built?: RegExp; none?: true; so?: (h: Life) => unknown; most?: number }
+type Life = ReturnType<typeof his>
+const SPOT = spot(3, 3, 2.2)
+
+/** Kinds that only such a world has. */
+function bench(t: TestContext, also: string, raws: Raw[] = []) {
+  const h = his(t, DRY, also), { w, s } = h, key = (k: string) => { const r = raws.find(r => r.is === k), m = w.grown.matters!.matter; return r ? m.add(r, w.now())!.id : m.byIs(k)?.id ?? k }
+  const keys = (has: Have = {}) => Object.fromEntries(Object.entries(has).map(([k, n]) => [key(k), n]))
+  const say = (p: Phrase) => { h.well(); if (!Array.isArray(p)) { const { do: name, ...input } = p; return h.act(name, input) } const [action, things, on, idea] = p; return h.act('try', { action, things, ...(on && { on }), ...(idea && { idea }) }) }
+  const count = (g: State['carry'][], k: string) => g.reduce((n, o) => n + (o[key(k)]?.n ?? 0), 0)
+  const run = async (has: Start, p: Phrase, want: Want) => {
+    Object.assign(s, { built: [], heaps: [], fires: [], items: [], taken: {}, holding: null, pot: null, news: [] }); h.stand(has.at ?? SPOT); h.holds(keys(has.paws))
+    if (has.by) heap(w, keys(has.by)); if (has.fire) fire(w, 12)
+    has.more?.(h); w.changed(); await h.clock.run(h.clock.now() + 1000)
+    const [x, z] = [s.x, s.z]
+    for (const f of has.first ?? []) if (typeof f === 'number') { for (let i = 0; i < f; i++) { h.well(); await h.clock.run(h.clock.now() + HOUR) } h.stand([x, z]) } else await say(f)
+    const had = s.built.length, { says, minutes } = await say(p), all = `${says} ${s.news.join(' ')}`, wrong: string[] = []
+    for (const [where, wants, g] of [['paws', want.paws, [s.carry] as State['carry'][]], ['ground', want.by, s.heaps.filter(o => !o.in).map(o => o.has)]] as const) for (const [k, n] of Object.entries(wants ?? {})) if (count(g, k) !== n) wrong.push(`${where}: ${count(g, k)} ${k}, and not ${n}`)
+    if (want.says && !want.says.test(all)) wrong.push('he does not hear it'); if (want.no?.test(all)) wrong.push('he hears what is not true')
+    if (want.built && !s.built.some(b => want.built!.test(b.name))) wrong.push(`built: ${s.built.map(b => b.name)}`); if (want.none && s.built.length > had) wrong.push(`built: ${s.built.map(b => b.name)}`)
+    if (want.so && !want.so(h)) wrong.push('it is not so'); if (minutes > (want.most ?? 300)) wrong.push(`${Math.round(minutes)} minutes`)
+    return wrong.length ? `${JSON.stringify(p)}: ${wrong.join('; ')}. "${all}"` : ''
+  }
+  /** Each of these phrases leads to the same. */
+  return { ...h, all: async (rows: [Start, Phrase[], Want][]) => { const bad: string[] = []; for (const [has, phrases, want] of rows) for (const p of phrases) { const o = await run(has, p, want); if (o) bad.push(o) } assert.deepEqual(bad, []) } }
+}
+
+// ---- stone
+
+const NEW_ROCK = rocksNear(...LAND.at, 140).filter(r => hasCrack(r) && !tooSmall(r) && !tooLarge(r)).flatMap(r => { for (let i = 0; i < 16; i++) { const a = i * 0.393, p: Pt = [r.x + Math.sin(a) * (r.r + 0.9), r.z + Math.cos(a) * (r.r + 0.9)], q: Pt = [r.x + Math.sin(a) * (r.r + 6), r.z + Math.cos(a) * (r.r + 6)]; if (!blocked(...p) && !blocked(...q) && connected(LAND.at, p) && connected(LAND.at, q)) return [{ r, p, q }] } return [] })[0]!
+const rocks = (h: Life) => h.w.grown.part('stone')! as unknown as import('../src/server/stone.ts').Stone
+test('stone: the crack, the wedge and the blow, in his words', async t => {
+  const drives = { so: (h: Life) => rocks(h).shows().rocks.some(r => r.open > 0 || r.split), says: /deeper/ }, wedge: Phrase = ['press', ['1 stick'], 'crack in the rock', 'a wedge'], { p: at, q: far } = NEW_ROCK
+  // a world of its own for each phrase, because a rock that he opened stays open
+  const each = async (has: Omit<Start, 'at'>, phrases: Phrase[], want: Want, stand = at) => { for (const p of phrases) { const h = bench(t, 'stone'); await h.all([[{ ...has, at: stand }, [p], want]]); h.w.stop() } }
+  const goods = { paws: { stone: 1 }, by: { stick: 4, 'digging stick': 1 } }
+  await each(goods, [['hit', ['1 stick', '1 stone'], 'crack in the rock', 'split it'], ['hit', ['2 sticks', 'stone'], 'large rock with a crack', 'drive wedges into it'], ['use', ['stick', 'stone'], 'rock', 'split the rock'], ['hit', ['stone'], 'stick', 'drive it into the crack']], drives)
+  await each(goods, [['hit', ['digging stick', 'stone'], 'crack', 'a pointed wedge'], ['dig', ['digging stick'], 'crack', 'open the rock']], { ...drives, by: { 'digging stick': 0, stick: 4 } })
+  await each(goods, [wedge, ['press', ['stick'], 'crack'], ['lean', ['stick'], 'rock', 'wedge']], { by: { stick: 3 }, paws: { stone: 1 }, none: true, says: /stands there and holds/ })
+  await each({ paws: { stick: 2 } }, [{ do: 'put_down', what: 'stick', on: 'crack' }, { do: 'put_down', what: '1 stick', on: 'crack in the rock' }], { paws: { stick: 1 }, says: /into the crack/ })
+  await each({ paws: { stone: 2 } }, [{ do: 'put_down', what: 'stones', on: 'rock' }], { paws: { stone: 0 }, by: { stone: 2 }, no: /There is no/ })
+  const begun = { ...goods, first: [wedge] }
+  await each(begun, [['hit', ['stone', 'wedge']], ['hit', ['wedge'], undefined, 'drive it deeper'], ['hit', ['stone'], 'stick', 'drive it deeper'], ['hit', ['stick'], 'rock', 'deeper'], ['hit', ['stone'], 'wedge', 'a heavy blow'], { do: 'go_on', thing: 'hitting the wedge' }, { do: 'go_on', thing: 'splitting the rock' }, { do: 'go_on' }], { ...drives, by: { stick: 3 } })
+  await each(begun, [{ do: 'gather', what: 'wedge' }, { do: 'gather', what: 'stick from the crack' }, { do: 'pick_up', thing: 'wedge' }, { do: 'take_apart', thing: 'the wedge' }], { paws: { stick: 1 }, by: { stick: 3 }, says: /comes out of the crack/ })
+  await each({ paws: { stone: 1 }, by: { stick: 9 }, first: Array.from({ length: 6 }, (): Phrase => ['hit', ['stick', 'stone'], 'crack', 'a wedge']) }, [{ do: 'go_on', thing: 'the rock' }], { says: /two halves/, no: /There is no/ })
+  await each({ paws: { stone: 1 } }, ['crack', 'rock with the crack', 'the large rock', 'cracked rock'].map(target => ({ do: 'walk_to', target })), { so: h => rocksNear(h.s.x, h.s.z, 3).some(r => hasCrack(r) && Math.hypot(r.x - h.s.x, r.z - h.s.z) - r.r < 1.8), no: /You know no/ }, far)
+})
+test('stone: blocks, squared stones and stones round the fire, in his words', async t => {
+  const h = bench(t, 'stone', [BLOCK, SQUARED]), blocks = { by: { 'stone block': 4, stone: 2 } }, square = { by: { 'squared stone': 3, stone: 3 } }, ring = { built: /^ring of stones$/ }
+  await h.all([
+    [blocks, [{ do: 'gather', what: 'a block' }, { do: 'gather', what: 'blocks of stone' }, { do: 'pick_up', thing: 'block' }], { paws: { 'stone block': 1 }, by: { 'stone block': 3 } }],
+    [square, [{ do: 'gather', what: 'square stone' }, { do: 'pick_up', thing: 'the square stone' }], { paws: { 'squared stone': 1, stone: 0 } }],
+    [{ paws: { 'squared stone': 1 }, by: { stone: 2 } }, [{ do: 'put_down', what: 'square stone' }], { paws: { 'squared stone': 0 }, by: { 'squared stone': 1 } }],
+    [blocks, [['hit', ['block', 'stone'], undefined, 'make it square'], ['cut', ['1 block'], undefined, 'flat sides'], ['hit', ['stone'], 'block', 'a square stone for a wall']], { says: /gets flat/, by: { stone: 2 } }],
+    [blocks, [['hit', ['stone block'], undefined, 'break it into smaller pieces'], ['hit', ['block', 'stone'], undefined, 'split it in half']], { by: { 'stone block': 3, stone: 6 } }],
+    [blocks, [['hit', ['stone block', 'stone'], undefined, 'a sharp edge']], { paws: { 'sharp stone': 1 }, by: { 'stone block': 3, stone: 5 } }],
+    [{ ...blocks, fire: true }, [['stack', ['4 blocks'], 'around the fire'], ['stack', ['blocks'], 'fire', 'so that the fire gets hotter']], { ...ring, by: { 'stone block': 0 } }],
+    [{ paws: { stone: 4 }, by: { stone: 5 }, fire: true }, [{ do: 'put_down', what: 'stones', on: 'around the fire' }, { do: 'put_down', what: '4 stones', on: 'ring round the fire' }], { ...ring, paws: { stone: 0 }, by: { stone: 5 } }],
+    [{ paws: { stone: 4 }, fire: true }, [{ do: 'put_down', what: 'stones', on: 'beside the fire' }], { none: true, paws: { stone: 0 }, by: { stone: 4 } }],
+    [{ by: { stone: 9, stick: 9 }, fire: true, first: [['stack', ['stones'], 'fire']] }, ['hearth', 'fireplace', 'ring of stones'].flatMap(o => [{ do: 'walk_to', target: o }, { do: 'look_at', target: o }]), { no: /You know no|do not see more/ }],
+    [{ by: { stone: 9, stick: 9 }, fire: true }, [['blow', ['fire'], undefined, 'hotter'], ['blow', [], 'coals']], { by: { stick: 9 }, says: /You blow/ }],
+  ])
+  const one = bench(t, 'stone', [BLOCK, SQUARED])
+  await one.all([[{ ...blocks, first: [['hit', ['stone block'], undefined, 'make it square']] }, [{ do: 'go_on', thing: 'the block' }], { paws: { 'squared stone': 1 }, by: { 'stone block': 3 } }]])
+})
