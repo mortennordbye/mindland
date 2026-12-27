@@ -15,7 +15,7 @@ import { share, type Felled } from '../shared/felled.ts'
  * From one form to the next the dots of the one go and those of the other come, over some metres, so nobody sees a moment when a tree changes.
  * The pictures are made from the same models when the page opens, and again when the season changes the leaves.
  */
-const NEAR = 13, MIDDLE = 30, SHADE = 32, VIEWS = 8
+const NEAR = 13, MIDDLE = 30, SHADE = 34, VIEWS = 8
 /** 'ever' is an olive tree that keeps its leaves: one in eight. A needle tree is a spruce or a Scots pine. */
 const NAMES = ['oak', 'oak2', 'olive', 'ever', 'spruce', 'spruce2', 'spruce3', 'scots', 'scots2', 'birch', 'birch2', 'sapling', 'rowan', 'snag'] as const
 type Name = (typeof NAMES)[number]
@@ -305,13 +305,15 @@ export class Trees {
   update(camera: THREE.Camera, land: Pieces, all = false) {
     this.#frustum.setFromProjectionMatrix(M.multiplyMatrices((camera as THREE.PerspectiveCamera).projectionMatrix, camera.matrixWorldInverse))
     const { x, z } = camera.position, far = (t: Stand) => Math.hypot(t.x - x, t.z - z), seen = (t: Stand, down = false) => { const f = FRAME[t.name], y = t.y + f.y * t.s; this.#ball.center.set(t.x, down ? 2 * WATER - y : y, t.z); this.#ball.radius = Math.hypot(f.r, f.w) * t.s + 0.5 + 0.03 * far(t); /* a little more than its form: the camera can still turn before the picture is drawn */ return this.#frustum.intersectsSphere(this.#ball) }
+    // A tree has a shadow as long as any part of it can fall where one sees shadows: a tall one far away lays it down a long way when the sun is low.
+    const { x: sx, y: sy, z: sz } = air.to.value, long = 1 / Math.max(sy, 0.3), shades = (t: Stand) => { const f = FRAME[t.name], h = (f.y + f.r) * t.s * long, a = -sx * h, b = -sz * h, k = Math.min(1, Math.max(0, ((x - t.x) * a + (z - t.z) * b) / (a * a + b * b || 1))); return Math.hypot(t.x + a * k - x, t.z + b * k - z) < SHADE + f.w * t.s }
     // under: near, so that only the reflection and the shadow have this form. below: only in the reflection. rest: only the shadow
     const by = Object.fromEntries(NAMES.map(n => [n, { near: [], middle: [], under: [], below: [], rest: [] }])) as unknown as Record<Name, Record<'near' | 'middle' | 'under' | 'below' | 'rest', Stand[]>>, greats: Stand[] = []
     for (const l of land.near(x, z, GREAT + 2)) for (const t of this.#stands.get(l) ?? []) {
       if (!t.s) continue
       const d = far(t), more = FRAME[t.name].reach * this.#reach, to = by[t.name]
       if (t.great && d < GREAT) greats.push(t)
-      if (d >= Math.max(MIDDLE * more, SHADE)) continue
+      if (d >= MIDDLE * more && !shades(t)) continue
       if (d >= MIDDLE * more || !seen(t)) { (all || seen(t, true) ? to.below : to.rest).push(t); continue }
       if (t.lean) { to.near.push(t); to.rest.push(t); continue } // one that lies shows its trunk, and only its shadow has the other form
       const near = !ONE.has(t.name) && d < NEAR * more

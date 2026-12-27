@@ -3,14 +3,17 @@ import { ground, numbers, steep } from '../shared/land.ts'
 import { PIECE, STEP, terrain, WATER } from '../shared/terrain.ts'
 import { keyOf } from '../shared/stone.ts'
 import type { Rock } from '../shared/terrain.ts'
-import { material, tinted, type Piece } from './air.ts'
+import { FADE, material, tinted, type Lines, type Piece } from './air.ts'
 import type { Loaded, Pieces } from './pieces.ts'
 import { ROW } from './worker.ts'
 
-type Spot = { x: number; y: number; z: number; turn: number; s: number }
+type Spot = { x: number; y: number; z: number; turn: number; s: number; small?: true }
 type Rocky = Piece & { m: number }
 /** Metres from the camera: up to where a rock has its own shape, any shape at all (further when the camera is high and the haze thin), and up to where small stones and caves are drawn. */
-const NEAR = 75, FAR = 230, FROM_HIGH = 330, SMALL = 46, CAVES = 190
+const NEAR = 75, FAR = 230, FROM_HIGH = 330, SMALL = 46, CAVES = 190, MOVES = 4 // MOVES: so far the camera goes before the lists are made again, and so much more of the land is in them
+/** The lines for the material of a rock with its own shape: a large one, and a small stone, which leans a little. */
+export const ROCKS: Lines = [0, NEAR, SMALL]
+const LEANS = 0.03, TILT = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), LEANS)
 const SINK = 0.06 // so much of its size a rock stands in the ground
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), P = new THREE.Vector3(), S = new THREE.Vector3()
 
@@ -22,7 +25,7 @@ class Many {
   #make(g: THREE.BufferGeometry, m: THREE.Material, most: number, cast: boolean) { const a = new THREE.InstancedMesh(g, m, most); a.frustumCulled = false; a.receiveShadow = true; a.castShadow = cast; a.visible = false; this.#to.add(a); return a }
   set(list: Spot[]) {
     if (list.length > this.mesh.instanceMatrix.count) { const old = this.mesh; this.mesh = this.#make(old.geometry, old.material as THREE.Material, Math.ceil(list.length * 1.5), old.castShadow); old.removeFromParent(); old.dispose() }
-    list.forEach((s, i) => this.mesh.setMatrixAt(i, M.compose(P.set(s.x, s.y, s.z), Q.setFromAxisAngle(UP, s.turn), S.setScalar(s.s))))
+    list.forEach((s, i) => this.mesh.setMatrixAt(i, M.compose(P.set(s.x, s.y, s.z), s.small ? Q.setFromAxisAngle(UP, s.turn).multiply(TILT) : Q.setFromAxisAngle(UP, s.turn), S.setScalar(s.s))))
     this.mesh.count = list.length; this.mesh.visible = list.length > 0; this.mesh.instanceMatrix.needsUpdate = true
   }
 }
@@ -43,9 +46,9 @@ export class Rocks {
   #caves: Many
   #flat: Many
   #small = new WeakMap<Loaded, { wet: (Spot & { k: number })[]; flat: Spot[] }>()
-  #at = [1e6, 0]
+  #at = [1e6, 0]; #reach = 0
   #changed = -1
-  #reach = FAR
+  #lines = { value: new THREE.Vector3(NEAR, FAR, FAR) } // the last one goes out when the camera goes up
 
   constructor(rock: Rocky[], mats: THREE.Material[]) {
     this.#mats = mats; this.#big = rock.flatMap((r, i) => (r.m === 0 ? [i] : []))
@@ -53,12 +56,12 @@ export class Rocks {
     const lump = new THREE.IcosahedronGeometry(0.5, 1), p = lump.attributes.position!
     for (let i = 0; i < p.count; i++) { const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)], k = 1 + 0.16 * Math.sin(x * 9 + z * 5) + 0.12 * Math.sin(y * 11 - x * 4); p.setXYZ(i, x * k * 0.8, y * k * 0.62 + 0.14, z * k) }
     lump.computeVertexNormals()
-    this.#far = new Many(lump, material({ color: 0x57523f, roughness: 0.95 }), this.root, false)
+    this.#far = new Many(lump, material({ color: 0x57523f, roughness: 0.95 }, { fade: [NEAR, FAR], uniforms: { uLines: this.#lines } }), this.root, false)
     this.#caves = new Many(this.form = cave(), caveSkin(), this.root)
     const g = new THREE.CylinderGeometry(0.27, 0.36, 0.5, 11, 3), v = g.attributes.position!
     for (let i = 0; i < v.count; i++) { const a = Math.atan2(v.getZ(i), v.getX(i)), k = 1 + 0.1 * Math.sin(a * 2 + 1) + 0.06 * Math.sin(a * 5); v.setX(i, v.getX(i) * k); v.setZ(i, v.getZ(i) * k) }
     g.computeVertexNormals()
-    this.#flat = new Many(g, tinted('grey_plaster', 1.1, 1.08, 0.95), this.root)
+    this.#flat = new Many(g, tinted('grey_plaster', 1.1, 1.08, 0.95, undefined, { fade: [0, SMALL] }), this.root)
   }
 
   /** The very shape that this rock has: s, how much larger than its model it is, and sink, how deep it stands in the ground. */
@@ -87,26 +90,27 @@ export class Rocks {
   }
 
   update(camera: THREE.Camera, land: Pieces) {
-    const { x, y, z } = camera.position, up = y - Math.max(0, ground(x, z)), reach = up > (this.#reach > FAR ? 10 : 14) ? FROM_HIGH : FAR
-    if (Math.hypot(x - this.#at[0]!, z - this.#at[1]!) < 6 && land.changed === this.#changed && reach === this.#reach) return
+    const { x, y, z } = camera.position, up = y - Math.max(0, ground(x, z)), reach = FAR + (FROM_HIGH - FAR) * Math.min(1, Math.max(0, (up - 10) / 10))
+    this.#lines.value.set(NEAR, reach, reach)
+    if (Math.hypot(x - this.#at[0]!, z - this.#at[1]!) < MOVES && land.changed === this.#changed && Math.abs(reach - this.#reach) < MOVES) return
     this.#at = [x, z]; this.#reach = reach; this.#changed = land.changed
     const by: Spot[][] = this.#shapes.map(() => []), big = this.#big, far: Spot[] = [], caves: Spot[] = [], flat: Spot[] = [], hidden = this.#hidden
     const put = (x: number, z: number, size: number, turn: number, sink: number, k: number) => { const n = big[k % big.length]!; by[n]!.push({ x, y: ground(x, z) - size * sink, z, turn, s: size / this.#shapes[n]!.rock.long }) }
-    for (const l of land.near(x, z, reach)) {
-      for (const r of l.piece.rocks) { if (hidden.size && hidden.has(keyOf(r))) continue; if (Math.hypot(r.x - x, r.z - z) < NEAR) put(r.x, r.z, r.size, r.turn, SINK, Math.floor(r.turn * 97)); else far.push({ x: r.x, y: ground(r.x, r.z), z: r.z, turn: r.turn, s: r.size }) }
+    for (const l of land.near(x, z, reach + 2 * MOVES)) {
+      for (const r of l.piece.rocks) { if (hidden.size && hidden.has(keyOf(r))) continue; const d = Math.hypot(r.x - x, r.z - z); if (d < NEAR + MOVES) put(r.x, r.z, r.size, r.turn, SINK, Math.floor(r.turn * 97)); if (d > NEAR * (1 - FADE) - MOVES) far.push({ x: r.x, y: ground(r.x, r.z), z: r.z, turn: r.turn, s: r.size }) }
       for (const c of l.piece.caves) {
         const d = Math.hypot(c.x - x, c.z - z), turn = caveTurn(c), to = (u: number, v: number) => [c.x + u * Math.cos(turn) + v * Math.sin(turn), c.z - u * Math.sin(turn) + v * Math.cos(turn)] as const
-        if (d < CAVES) caves.push({ x: c.x, y: c.y, z: c.z, turn, s: 1 })
-        if (d > NEAR) continue
+        if (d < CAVES + MOVES) caves.push({ x: c.x, y: c.y, z: c.z, turn, s: 1 })
+        if (d > NEAR + MOVES + 4) continue
         // Some rocks lean on the cave, and small ones lie round it.
         const { rnd, rr } = numbers(88)
         for (let i = 0; i < 15; i++) { const a = 1.0 + (i / 14) * 4.3, r = 2.9 * rr(0.97, 1.05), [px, pz] = to(Math.sin(a) * r, Math.cos(a) * r); put(px, pz, rr(1.1, 1.8), rnd() * 6.283, 0.05, i * 2) }
         for (const s of [-1, 1]) { const [px, pz] = to(s * 1.75, 2.45); put(px, pz, 1.5, 1 + s, 0.05, 2 + s) }
       }
-      if (Math.hypot(Math.max(Math.abs(l.x - x) - PIECE / 2, 0), Math.max(Math.abs(l.z - z) - PIECE / 2, 0)) > SMALL || !l.wet.length) continue
+      if (Math.hypot(Math.max(Math.abs(l.x - x) - PIECE / 2, 0), Math.max(Math.abs(l.z - z) - PIECE / 2, 0)) > SMALL + MOVES || !l.wet.length) continue
       const s = this.#stones(l)
-      for (const o of s.wet) if (Math.hypot(o.x - x, o.z - z) < SMALL) by[o.k]!.push({ ...o, s: o.s / this.#shapes[o.k]!.rock.long })
-      for (const o of s.flat) if (Math.hypot(o.x - x, o.z - z) < SMALL) flat.push(o)
+      for (const o of s.wet) if (Math.hypot(o.x - x, o.z - z) < SMALL + MOVES) by[o.k]!.push({ ...o, small: true, s: o.s / this.#shapes[o.k]!.rock.long })
+      for (const o of s.flat) if (Math.hypot(o.x - x, o.z - z) < SMALL + MOVES) flat.push(o)
     }
     this.#shapes.forEach((s, i) => s.many.set(by[i]!))
     this.#far.set(far); this.#caves.set(caves); this.#flat.set(flat)
@@ -157,7 +161,7 @@ function cave(): THREE.BufferGeometry {
   return g
 }
 function caveSkin() {
-  const m = tinted('grey_plaster', 0.95, 0.93, 0.88)
+  const m = tinted('grey_plaster', 0.95, 0.93, 0.88, undefined, { fade: [0, CAVES] })
   m.vertexColors = true; m.side = THREE.DoubleSide
   return m
 }

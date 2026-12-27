@@ -4,7 +4,7 @@ import { amountAt, KINDS, MATERIALS, sourcesNear, type Material } from '../share
 import { terrain, type Source } from '../shared/terrain.ts'
 import type { State } from '../shared/state.ts'
 import { clump, clumpSkin, lavender } from './cover.ts'
-import { material, NO_MIRROR, tinted, type Piece } from './air.ts'
+import { material, NO_MIRROR, tinted, type Lines, type Piece } from './air.ts'
 import { Parts } from './parts.ts'
 
 type V3 = [number, number, number]
@@ -52,7 +52,9 @@ function bush() {
   return o.merged('plain')!
 }
 
-const FAR = 34, BUSHES = 60
+const FAR = 34, BUSHES = 60, STEP = 2 // metres from the camera up to where they are drawn, and how far it goes before the lists are made again
+/** What lies on the ground gets thinner dot by dot, and at this line it is gone. */
+export const LIES: Lines = [0, FAR]
 /** A number from the name of a source, for how its pieces lie. */
 const luck = (id: string) => { let h = 7; for (let i = 0; i < id.length; i++) h = (h * 131 + id.charCodeAt(i)) % 2147483000; return h + 1 }
 /** More room for copies, when there are more than ever before. */
@@ -71,20 +73,20 @@ export class Sources {
   changed = 0
 
   constructor(fruit: [THREE.BufferGeometry, THREE.Material]) {
-    const wood = tinted('rough_wood', 1, 1, 1), stone = tinted('grey_plaster', 1, 1, 1), plain = material({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.65 }, { through: 0.25 })
+    const wood = tinted('rough_wood', 1, 1, 1, undefined, { fade: LIES }), stone = tinted('grey_plaster', 1, 1, 1, undefined, { fade: LIES }), leaves = (fade: Lines) => material({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.65 }, { through: 0.25, fade }), plain = leaves(LIES)
     wood.vertexColors = stone.vertexColors = true
-    const skin = { wood, stone, plain }, wet = material({ vertexColors: true, roughness: 0.16 }) // the dark smooth stones shine
+    const skin = { wood, stone, plain }, wet = material({ vertexColors: true, roughness: 0.16 }, { fade: LIES }) // the dark smooth stones shine
     for (const what of MATERIALS) {
       const shape = SHAPES[what]
       let g: THREE.BufferGeometry, m: THREE.Material, lie: Shape['lie'], cast = !!shape?.cast
       if (what === 'fruit') { [g, m] = fruit; lie = i => { const [x, z] = ring(i, 0.13 + 0.05 * i); return { p: [x, 0.02, z], r: [0, i * 2, 0], s: 1.7 } }; cast = true }
-      else if (what === 'fern') { g = clump(); m = clumpSkin(); cast = true; lie = (i, r) => ({ p: [0, 0, 0], r: [0, i * 0.419, 0], s: 0.92 + 0.12 * r() }) } // each one that he takes makes it thinner
-      else if (what === 'herbs') { g = lavender(); m = clumpSkin(); cast = true; lie = (i, r) => { const [x, z] = ring(i, i ? 0.06 : 0); return { p: [x, 0, z], r: [0, r() * 6.3, 0], s: 0.9 + 0.25 * r() } } }
+      else if (what === 'fern') { g = clump(); m = clumpSkin(LIES); cast = true; lie = (i, r) => ({ p: [0, 0, 0], r: [0, i * 0.419, 0], s: 0.92 + 0.12 * r() }) } // each one that he takes makes it thinner
+      else if (what === 'herbs') { g = lavender(); m = clumpSkin(LIES); cast = true; lie = (i, r) => { const [x, z] = ring(i, i ? 0.06 : 0); return { p: [x, 0, z], r: [0, r() * 6.3, 0], s: 0.9 + 0.25 * r() } } }
       else if (what === 'fish') {
         const p: number[] = [], wide = (t: number) => (t < 0.72 ? 0.036 * Math.sin(Math.PI * Math.min(1, 0.06 + t * 1.18)) ** 0.75 + 0.006 : 0.008 + (t - 0.72) * 0.17)
         for (let i = 0; i < 20; i++) { const z = (t: number) => 0.15 - t * 0.36, a = i / 20, b = (i + 1) / 20, w = wide(a), v = wide(b); p.push(-w, 0, z(a), w, 0, z(a), v, 0, z(b), -w, 0, z(a), v, 0, z(b), -v, 0, z(b)) }
         g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(p.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3))
-        m = material({ color: 0x55604a, side: THREE.DoubleSide, roughness: 0.3, transparent: true, forceSinglePass: true, opacity: 0.75, depthWrite: false }, { vbody: 'float fq=instanceMatrix[3].x*3.;transformed.x+=sin(uTime*4.+fq+position.z*16.)*.022*smoothstep(.1,-.2,position.z);transformed.xz+=vec2(sin(uTime*.21+fq),cos(uTime*.17+fq*2.))*.16;' })
+        m = material({ color: 0x55604a, side: THREE.DoubleSide, roughness: 0.3, transparent: true, forceSinglePass: true, opacity: 0.75, depthWrite: false }, { fade: LIES, vbody: 'float fq=instanceMatrix[3].x*3.;transformed.x+=sin(uTime*4.+fq+position.z*16.)*.022*smoothstep(.1,-.2,position.z);transformed.xz+=vec2(sin(uTime*.21+fq),cos(uTime*.17+fq*2.))*.16;' })
         lie = i => ({ p: [i * 0.3 - 0.15, 0, 0.1 * i], r: [0, i * 0.9, 0], s: 1.5 })
       } else { const o = new Parts(71); shape!.make(o); g = o.merged(shape!.skin)!; m = what === 'flint' ? wet : skin[shape!.skin]; lie = shape!.lie }
       const mesh = new THREE.InstancedMesh(g, m, 8 * KINDS[what].most)
@@ -92,12 +94,12 @@ export class Sources {
       if (what === 'fish') mesh.renderOrder = 1
       this.root.add(mesh); this.#kinds.push({ what, mesh, lie, key: '' })
     }
-    const mesh = new THREE.InstancedMesh(bush(), plain, 90)
+    const mesh = new THREE.InstancedMesh(bush(), leaves([0, BUSHES]), 90)
     mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; this.root.add(mesh); this.#bushes = { mesh, key: '' }
   }
   /** A bush stands at each place with berries, also when it has none. On the berry slopes there are others that never have any. */
   #allBushes(x: number, z: number, near: Source[]) {
-    const at = near.filter(s => s.what === 'berries').map(s => ({ x: s.at[0], z: s.at[1], s: 1 })), t = terrain(), side = 6, r = BUSHES
+    const at = near.filter(s => s.what === 'berries').map(s => ({ x: s.at[0], z: s.at[1], s: 1 })), t = terrain(), side = 6, r = BUSHES + STEP
     for (let j = Math.floor((z - r) / side); j <= (z + r) / side; j++) for (let i = Math.floor((x - r) / side); i <= (x + r) / side; i++) {
       const c = (k: number) => t.chance(i, j, 420 + k)
       if (c(0) > 0.42) continue
@@ -110,11 +112,11 @@ export class Sources {
 
   update(s: State, now: number, camera: THREE.Camera) {
     const { x, z } = camera.position
-    if (Math.hypot(x - this.#far.x, z - this.#far.z) < 2 && s.taken === this.#seen && Math.abs(now - this.#last) < 20_000) return
+    if (Math.hypot(x - this.#far.x, z - this.#far.z) < STEP && s.taken === this.#seen && Math.abs(now - this.#last) < 20_000) return
     this.#far.copy(camera.position); this.#seen = s.taken; this.#last = now
-    const all = sourcesNear([x, z], BUSHES), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), base = new THREE.Matrix4(), UP = new THREE.Vector3(0, 1, 0), N = new THREE.Vector3()
+    const all = sourcesNear([x, z], BUSHES + STEP), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), base = new THREE.Matrix4(), UP = new THREE.Vector3(0, 1, 0), N = new THREE.Vector3()
     for (const k of this.#kinds) {
-      const list = all.flatMap(o => { const n = o.what === k.what && Math.hypot(o.at[0] - x, o.at[1] - z) < FAR ? amountAt(o, s.taken, now, s) : 0; return n ? [{ o, n }] : [] }), key = list.map(({ o, n }) => `${o.id}:${n}`).join()
+      const list = all.flatMap(o => { const n = o.what === k.what && Math.hypot(o.at[0] - x, o.at[1] - z) < FAR + STEP ? amountAt(o, s.taken, now, s) : 0; return n ? [{ o, n }] : [] }), key = list.map(({ o, n }) => `${o.id}:${n}`).join()
       if (key === k.key) continue
       k.key = key; this.changed++
       k.mesh = roomy(k.mesh, list.reduce((s, o) => s + o.n, 0))

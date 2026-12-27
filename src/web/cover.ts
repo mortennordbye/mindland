@@ -5,7 +5,7 @@ import { terrain, type Cave } from '../shared/terrain.ts'
 import { chance } from '../shared/weather.ts'
 import { changes } from './ground.ts'
 import { lean } from './ground-draw.ts'
-import { air, image, material, NO_MIRROR, type Extra, type Piece, type Quality } from './air.ts'
+import { air, image, material, NO_MIRROR, type Extra, type Lines, type Piece, type Quality } from './air.ts'
 import { bush, TWIG } from './species.ts'
 import { GUST, LIVING, SOFT, twigs } from './twigs.ts'
 
@@ -111,7 +111,7 @@ export function lavender() {
   return o.form
 }
 /** What he can take keeps its colour all the year, and the snow does not press it down. */
-export const clumpSkin = () => material({ vertexColors: true, side: THREE.DoubleSide }, { dull: true, snow: 0.12, through: 0.85, vhead: GUST, vbody: 'vec2 vP=instanceMatrix[3].xz;transformed.xz+=uv.y*uv.y*(.02+.06*uYear.z*gustAt(vP))*vec2(sin(uTime*1.3+vP.x*3.),cos(uTime*1.1+vP.y*3.));', normal: SOFT })
+export const clumpSkin = (fade: Lines) => material({ vertexColors: true, side: THREE.DoubleSide }, { dull: true, snow: 0.12, through: 0.85, vhead: GUST, vbody: 'vec2 vP=instanceMatrix[3].xz;transformed.xz+=uv.y*uv.y*(.02+.06*uYear.z*gustAt(vP))*vec2(sin(uTime*1.3+vP.x*3.),cos(uTime*1.1+vP.y*3.));', normal: SOFT, fade })
 /** Flowers of the meadow: thin stems, some narrow leaves at the foot, and open flowers with a yellow middle. The shader gives the petals their colour. */
 function bloom(stems: number, petals: number) {
   const o = new Plant(), { rnd, rr } = numbers(52), green: V3 = [0.13, 0.27, 0.05]
@@ -199,7 +199,7 @@ export class Cover {
 
   constructor(get: (n: string) => Piece[], scan: (n: string, bright?: number, leafy?: boolean, more?: Extra) => THREE.Material, q: Quality) {
     const rich = q.grass / 34000, add = ({ m, goes = 'each', ...k }: Omit<Kind, 'free' | 'seed' | 'most' | 'side' | 'm' | 'full' | 'end' | 'fine'> & { side?: number; m: (o: (o: Extra) => Extra) => THREE.Material; goes?: Goes }) => {
-      const side = k.side ?? 16, of = k.what === 'grass' ? Math.min(side, 8) : side, full = 0.12 * k.far + 0.7 * of, end = k.far + 0.5 * of - EARLY, fine = k.low ? (rich === 1 ? 1 : 0.7) * (k.what === 'grass' ? 11 : 5 + 0.35 * side) : 0, much = k.what === 'flower' ? this.#flowers : k.what === 'leaf' ? this.#leaves : ALL
+      const side = k.side ?? 16, of = k.what === 'grass' ? Math.min(side, 8) : side, full = 0.12 * k.far + 0.7 * of, end = k.far + 0.5 * of - EARLY, fine = k.low && (rich === 1 || q.exact || (k.what !== 'flower' && k.what !== 'leaf')) /* on a small screen these keep the simple form */ ? (rich === 1 ? 1 : 0.7) * (k.what === 'grass' ? 11 : 5 + 0.35 * side) : 0, much = k.what === 'flower' ? this.#flowers : k.what === 'leaf' ? this.#leaves : ALL
       this.#kinds.push({ most: 0, ...k, side, full, end, fine, m: m(o => grows(o, goes, { value: new THREE.Vector3(full, end, fine) }, much)), free: [], seed: this.#kinds.length + 1 })
     }
     const blades = (grow: (o: Extra) => Extra, far = '') => material({ side: THREE.DoubleSide }, grow({
@@ -258,7 +258,7 @@ export class Cover {
     const flat = new THREE.BufferGeometry()
     flat.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, -0.05, 0.022, 0.012, 0, 0, 0.006, 0.05, 0, 0, -0.05, 0, 0.006, 0.05, -0.022, 0.012, 0], 3)); flat.setAttribute('normal', new THREE.Float32BufferAttribute(Array.from({ length: 18 }, (_, i) => (i % 3 === 1 ? 1 : 0)), 3))
     const dry = (grow: (o: Extra) => Extra) => material({ side: THREE.DoubleSide }, grow({ dull: true, vhead: 'varying vec3 vC;varying float vA;', vbody: 'float lk=fract(sin(dot(instanceMatrix[3].xz,vec2(127.1,311.7)))*43758.5);vC=(lk<.4?vec3(.36,.19,.065):lk<.7?vec3(.50,.28,.085):lk<.88?vec3(.27,.145,.06):vec3(.58,.38,.12))*(.75+.5*fract(lk*17.));vA=position.x;', head: 'varying vec3 vC;varying float vA;', body: 'diffuseColor.rgb=vC*(.62+.38*smoothstep(0.,.004,abs(vA)));' }))
-    add({ g: oldLeaf(), low: flat, m: dry, what: 'leaf', far: 22, flat: true, many: w => (0.4 + 0.6 * rich) * (900 * w.forest + 60 * w.pine + 40 * w.middle), size: (_, k) => 0.8 + 0.7 * k })
+    add({ g: oldLeaf(), low: flat, m: dry, what: 'leaf', side: 24, far: 22, flat: true, many: w => (0.4 + 0.6 * rich) * (900 * w.forest + 60 * w.pine + 40 * w.middle), size: (_, k) => 0.8 + 0.7 * k })
     for (const p of get('rock_moss_set_02').slice(0, 1)) add({ side: 24, g: p.g, m: o => scan('rock_moss_set_02', 1, false, o({})), what: 'green', far: 24, many: w => 26 * w.stone ** 2 + 3 * w.clay, size: (_, k) => 0.07 + 0.3 * k ** 4 })
     for (const k of this.#kinds) k.most = Math.ceil(Math.max(...(['forest', 'stone', 'pine', 'berry', 'clay', 'meadow', 'middle'] as const).map(a => k.many({ forest: 0, stone: 0, pine: 0, berry: 0, clay: 0, meadow: 0, middle: 0, [a]: 1 }))) * 1.02 * (k.side / 8) ** 2)
   }
@@ -350,7 +350,7 @@ export class Cover {
     else if (this.#eye.equals(camera.matrixWorld)) return
     this.#eye.copy(camera.matrixWorld)
     for (const k of this.#kinds) {
-      if (!k.low) continue
+      if (!k.fine) continue
       const R = k.fine + 0.6
       if (fresh) {
         const list: number[][] = []

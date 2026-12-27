@@ -9,11 +9,11 @@ import { Cover, type Bare } from './cover.ts'
 import { OldPlaces } from './olden.ts'
 import { GRAIN } from './grain.ts'
 import type { Pieces } from './pieces.ts'
-import { Rocks } from './rocks.ts'
+import { Rocks, ROCKS } from './rocks.ts'
 import { Deposits } from './deposits.ts'
 import { each, file } from './loading.ts'
 import { whole } from './packed.ts'
-import { Sources } from './sources.ts'
+import { LIES, Sources } from './sources.ts'
 import { Trees } from './trees.ts'
 import { lively } from './water.ts'
 import { clear as overPaths } from './trails.ts'
@@ -64,7 +64,7 @@ export class Garden {
   deposits!: Deposits
   /** What else lies on the ground, so that no grass grows through it: the wood of "boat". */
   lies?: (of: Bare) => Bare
-  #red!: THREE.InstancedMesh
+  #red!: THREE.InstancedMesh; #peel!: THREE.Material
   #water!: Water
 
   static async load(q: Quality, land: Pieces): Promise<Garden> {
@@ -83,18 +83,19 @@ export class Garden {
     }
     this.land = land; air.end.value = q.reach
     this.trees = new Trees(get, q)
-    this.rocks = new Rocks([...get('rock_moss_set_01').map(p => ({ ...p, m: 0 })), ...get('rock_moss_set_02').map(p => ({ ...p, m: 1 }))], [scan('rock_moss_set_01'), scan('rock_moss_set_02')])
+    this.rocks = new Rocks([...get('rock_moss_set_01').map(p => ({ ...p, m: 0 })), ...get('rock_moss_set_02').map(p => ({ ...p, m: 1 }))], [scan('rock_moss_set_01', 1, false, { fade: ROCKS }), scan('rock_moss_set_02', 1, false, { fade: ROCKS })])
     land.show(this.#ground(), this.trees)
     if (!q.exact) for (const m of land.root.children) m.renderOrder = 1 // after all that stands on it, so that the graphics card does not paint ground that nobody sees
     this.root.add(this.land.root, this.trees.root, this.rocks.root)
 
     // Fruit hangs in the great trees that are near: 44 in each.
-    const fruit = get('food_pomegranate_01')[0]!, red = scan('food_pomegranate_01', 1.5)
-    this.root.add(this.#red = new THREE.InstancedMesh(fruit.g, red, FRUIT * 4))
+    const fruit = get('food_pomegranate_01')[0]!, red = (o?: Extra) => scan('food_pomegranate_01', 1.5, false, o)
+    this.#peel = red()
+    this.root.add(this.#red = new THREE.InstancedMesh(fruit.g, red({ fade: [0, 35] }), FRUIT * 4))
     this.#red.frustumCulled = false; this.#red.receiveShadow = true; this.#red.layers.set(NO_MIRROR)
     this.made = new Made(name => get(name).map(p => ({ g: p.g, m: scan(name, name === 'fern_02' ? 1.15 : 2, true) })))
     this.cover = new Cover(get, scan, q); this.bushes = new Bushes(q); this.shrubs = new Shrubs(q)
-    this.sources = new Sources([fruit.g, red])
+    this.sources = new Sources([fruit.g, red({ fade: LIES })])
     this.root.add((this.deposits = new Deposits()).root); this.deposits.root.visible = false
     this.old = new OldPlaces(this.made.materials, this.rocks.form, t => this.trees.bark(t))
     this.root.add(this.made.root, this.cover.root, this.bushes.root, this.shrubs.root, this.sources.root, this.old.root)
@@ -279,5 +280,5 @@ export class Garden {
   }
 
   /** A fruit for the paw. */
-  fruit() { return new THREE.Mesh(this.#red.geometry, this.#red.material) }
+  fruit() { return new THREE.Mesh(this.#red.geometry, this.#peel) }
 }
