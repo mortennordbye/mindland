@@ -6,12 +6,16 @@ The raccoon model (`assets/raccoon.bin`) is made by Morten Victor Nordbye. It is
 
 The icon (`assets/icon.svg`) is made for this project and has the MIT licence, like the code. The pictures in `docs/pictures/` are taken from the running program. The raccoon in them has the same terms as the model.
 
+The leaves and needles of the oaks, spruces, pines and bushes (`assets/garden/twigs.webp`) are drawn for this project by `tools/build_twigs.py`, and the code makes the shapes of these plants (`src/web/species.ts`). They have the MIT licence, like the code.
+
 All other models and textures are made from scans of [Poly Haven](https://polyhaven.com), which are [CC0](https://polyhaven.com/license). They were made smaller for the web with `tools/build_garden.py`. They are in `assets/garden.bin` and `assets/garden/`.
 
 | Used for | Source | Made by |
 |---|---|---|
 | trees (`life_*`) | [Island Tree 01](https://polyhaven.com/a/island_tree_01) | Rob Tuytel, Rico Cilliers |
-| trees (`jac_*`) | [Jacaranda Tree](https://polyhaven.com/a/jacaranda_tree) | Rico Cilliers, Rob Tuytel |
+| bark of the oaks | [Jolcham Oak Bark 01](https://polyhaven.com/a/jolcham_oak_bark_01) | Charlotte Baglioni |
+| bark of the spruces | [Knotted Pine Bark](https://polyhaven.com/a/knotted_pine_bark) | Dimitrios Savva |
+| bark of the Scots pines | [Pine Bark](https://polyhaven.com/a/pine_bark) | Dimitrios Savva |
 | fern | [Fern 02](https://polyhaven.com/a/fern_02) | Rob Tuytel, Rico Cilliers |
 | flowers | [Flower Empodium](https://polyhaven.com/a/flower_empodium) | Jenelle van Heerden, Rico Cilliers |
 | flowers | [Flower Gazania](https://polyhaven.com/a/flower_gazania) | James Ray Cock, Jenelle van Heerden |

@@ -13,7 +13,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 SRC, OUT = ROOT / "assets/garden-src", ROOT / "assets/garden"
 # model: (keep only pieces up to this many triangles, reduce each piece to this many, texture size)
 MODELS = {
-    "life_tree": (None, None, 0), "olive": (None, None, 0), "tree_far": (None, None, 0),
+    "life_tree": (None, None, 0), "olive": (None, None, 0),
     "rock_moss_set_01": (None, 1400, 1024), "rock_moss_set_02": (None, 1400, 1024), "food_pomegranate_01": (None, 400, 512),
     "flower_empodium": (900, None, 512), "flower_ursinia": (2300, None, 512), "periwinkle_plant": (4200, None, 512),
     "flower_gazania": (2200, None, 512), "fern_02": (900, None, 512),
