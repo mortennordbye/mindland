@@ -60,10 +60,10 @@ export type On = 'path' | 'grass' | 'forest' | 'sand' | 'mud' | 'snow'
 export const onWhat = (u: Under): On => (u.snow > 0.3 ? 'snow' : u.soft ? 'sand' : u.wet > 0.45 && (u.path >= 0.3 || u.wood) ? 'mud' : u.path >= 0.3 ? 'path' : u.wood ? 'forest' : 'grass')
 /** How much of its weight he must pull with, on flat ground. */
 const HARD: Record<Haul | 'bare' | 'logs', Record<On, number>> = {
-  cart: { path: 0.06, grass: 0.12, forest: 0.24, sand: 0.3, mud: 0.34, snow: 0.36 }, axle: { path: 0.06, grass: 0.12, forest: 0.24, sand: 0.3, mud: 0.34, snow: 0.36 },
+  cart: { path: 0.06, grass: 0.12, forest: 0.24, sand: 0.32, mud: 0.38, snow: 0.6 }, axle: { path: 0.06, grass: 0.12, forest: 0.24, sand: 0.32, mud: 0.38, snow: 0.6 },
   sled: { path: 0.42, grass: 0.38, forest: 0.46, sand: 0.5, mud: 0.36, snow: 0.08 }, bare: { path: 0.6, grass: 0.6, forest: 0.7, sand: 0.7, mud: 0.6, snow: 0.3 }, logs: { path: 0.05, grass: 0.09, forest: 0.2, sand: 0.35, mud: 0.35, snow: 0.35 },
 }
-export const HIS_PULL = 13, HORSE_PULL = 60 // in kilos: so hard he pulls, and a horse
+export const HIS_PULL = 20, HORSE_PULL = 60 // in kilos: so hard he pulls, and a horse
 /** How hard it is to pull there, in kilos. slope: metres up for each metre forwards. */
 export const pullOf = (as: keyof typeof HARD, kg: number, u: Under, slope: number) => kg * (HARD[as][onWhat(u)] * (as === 'cart' && u.path >= 0.65 ? 0.8 : 1) + slope)
 /** How fast it goes, 1 is his own step. */

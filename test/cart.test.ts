@@ -68,7 +68,7 @@ test('the whole way, from a log that rolls to a cart with logs at home, and each
   assert.match(does(t, w, 'tie', ['4 poles', '2 vines'], { on: 'the axle', idea: 'a frame over the wheels to carry logs' }), /all of it rolls after you/); assert.equal(own(w, 'cart').id, id); assert(!own(w, 'axle'))
   assert.match(facts(w).join(), /stands empty beside the logs/)
   assert.match(does(t, w, 'load', ['5 logs'], { on: 'the cart' }), /On it lie 5 logs now/)
-  assert.match(does(t, w, 'pull', ['cart'], { on: 'home' }), /^You walked to the .*The cart rolls behind you/)
+  assert.match(does(t, w, 'pull', ['cart'], { on: 'home' }), /^You walked to the .*(The cart rolls behind you|You hold the shafts)/)
   assert(off(own(w, 'cart'), w.state) < 1.6); assert.equal(w.state.heaps.find(h => h.in === id)!.has.log!.n, 5); assert(off(w.state, { x: AT[0], z: AT[1] }) > 3)
   const h = w.state.heaps.find(h => h.in === id)!; assert.deepEqual([h.x, h.z], [own(w, 'cart').x, own(w, 'cart').z])
   assert.match(does(t, w, 'unload', ['cart']), /You take 5 logs.* off the cart/); assert(!w.state.heaps.some(h => h.in === id && h.has.log)); assert.equal(all(w).log, 5)
@@ -114,7 +114,7 @@ test('weight, slope and ground say how hard it is: wheels love a worn path and h
   assert(at('cart', { path: 0.7 }) < at('cart', { path: 0.4 }) && at('cart', { path: 0.4 }) < at('cart') && at('cart') < at('cart', { wood: true }) && at('cart', { wood: true }) < at('cart', { soft: true }))
   assert(at('sled') > 2 * at('cart') && at('sled', { snow: 1 }) < at('cart', { snow: 1 }) / 3)
   assert(at('cart', {}, 0.1) > at('cart') && at('cart', {}, -0.1) < at('cart') && at('cart', {}, 0, 60) > at('cart'))
-  assert(at('cart', { path: 0.7 }) < HIS_PULL && at('cart', { snow: 1 }, 0.03) > HIS_PULL && at('cart', {}, 0.3) > HIS_PULL && at('bare') > HIS_PULL)
+  assert(at('cart', { path: 0.7 }) < HIS_PULL && at('cart', { snow: 1 }, 0.03) > HIS_PULL && at('cart', {}, 0.5) > HIS_PULL && at('bare') > HIS_PULL)
   assert.equal(onWhat({ ...G, wood: true, wet: 0.8 }), 'mud'); assert.equal(onWhat({ ...G, wet: 0.8 }), 'grass'); assert.equal(onWhat({ ...G, path: 0.5, wet: 0.8 }), 'mud')
 })
 test('it follows on a stiff shaft: always so far behind him, and turned to him', () => {

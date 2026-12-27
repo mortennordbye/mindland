@@ -318,6 +318,7 @@ export class Carts implements Part {
       if (old?.name === 'broken cart') return this.#does('hit', 0.05, 'Tried out the old cart', 'You pull at the old cart. It turns a little on its one wheel. The other side has no wheel, and it digs into the ground.')
     }
     if (TIES.test(word) && !b && /\bhorse\b/.test(what)) return
+    if (!b && (HARD.test(word) || UNLOADS.test(word) || word === 'load') && (CART.test(what) || SLED.test(what))) { const far_ = this.#mine(what, SEES); return far_ ? `${theOwn(far_.name, true)} stands some steps away from you.` : `There is no ${SLED.test(what) ? 'sled' : 'cart'} here.` }
     // Round wood
     if (/^(roll|push|spin|kick|throw|use)$/.test(word) && id && have[id] && !t.on && t.things.length === 1 && parse(t.things[0]!)?.what === id && !/\b(pole|axle|stick|cart)\b/.test(all)) return this.#does('hit', 0.05, 'Tried out a round slice', 'You set the round slice on its edge and push. It rolls some steps by itself. Then it leans to one side and falls, because nothing holds it up.')
     if (SHOVES.test(word) && !b && LOGS.test(t.things.join(' ').toLowerCase()) && !t.on && have.log) { const says = this.#tries.attempt({ ...t, action: 'roll' }); return says }
