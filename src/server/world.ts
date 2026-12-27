@@ -21,6 +21,7 @@ import {
   knownPlaces,
   looked,
   MOST_OWN,
+  HERE,
   namePlace,
   placeCalled,
   standAt,
@@ -78,7 +79,7 @@ import { HabitKeeper, onward } from './habits.ts'
 import { Wild } from './wild.ts'
 import { mustBeReady, noLand, VERSION } from './upgrade.ts'
 import { hangsOn } from '../shared/store.ts'
-import { AT_HOME, HUNG, LAID_ON_FIRE } from './trying.ts'
+import { AT_HOME, HUNG, LAID_ON_FIRE, LEFT } from './trying.ts'
 import { distanceTo, exposure, homeAt, homesOf, placesOf, roofed, walkable, type Built } from '../shared/made.ts'
 import { isOne, plainOf, STUFF, stuff, stuffIn } from '../shared/craft.ts'
 import { ends, freshBody, spared } from '../shared/body.ts'
@@ -979,7 +980,7 @@ export class World extends EventEmitter {
     const built = act === 'look_at' && !item ? this.making.find(t) : undefined
     if (built && !built.held && distanceTo(built, s.x, s.z) >= REACH && far([built.x, built.z]) < NEAR_BY) { const to = this.making.stand(built); return this.#fewSteps([built.x, built.z], to, to, /^\p{Lu}/u.test(built.name) ? built.name : `the ${built.name.replace(/^(the|my|an?) /, '')}`) }
     if (((act === 'pick_up' || act === 'look_at') && !item && this.making.find(t)) || (act === 'eat' && what && !stuff(what).food)) return
-    const from = what && !(act === 'eat' && what === 'fish') && this.making.tries.source(what, NEAR_BY), // a fish that swims he cannot eat
+    const from = what && !LEFT.test(name) && !(act === 'eat' && what === 'fish') && this.making.tries.source(what, NEAR_BY), // a fish that swims he cannot eat
       hung = (h: State['heaps'][number]) => !!from && grows('sense') && act === 'gather' && !HUNG.test(name) && s.built.some(b => b.id === h.in && hangsOn(b)), // what hangs to dry stays there, so he means what grows near
       lies = what ? [...s.heaps.filter(h => h.has[what] && !inTrap(h) && !hung(h)).map((h): Pt => [h.x, h.z]), ...(from ? [from] : [])].sort((a, b) => far(a) - far(b))[0] : undefined
     const at: Pt | undefined = wet ? waterOf(s) : item ? [item.x, item.z] : lies, d = at ? far(at) : Infinity
@@ -1051,6 +1052,10 @@ export class World extends EventEmitter {
     const left = grows('sense') ? this.grown.needs?.leftAt(target, this.state) : undefined
     if (typeof left === 'string') return left
     if (left) return this.#walk([left.x, left.z], left.name, [left.x, left.z])
+    const known = !!this.place(target) || !!this.making.find(target), why = known ? target : target.replace(/ to (drink|wash|fish|sleep|rest|eat|sit)\b.*$/i, '')
+    if (why !== target) return this.walkTo(why) // "the stream to drink"
+    const traps = !known && /\btrap\b/i.test(target) ? this.state.built.filter(b => b.what === 'fish trap' && !b.held).sort((a, b) => Math.hypot(a.x - this.state.x, a.z - this.state.z) - Math.hypot(b.x - this.state.x, b.z - this.state.z))[0] : undefined
+    if (traps) return this.#walk(this.making.stand(traps), `the ${traps.name}`, [traps.x, traps.z]) // "the trap by the stream", "the fish in my trap"
     const full = this.#meant(target)
     if (full !== target && bare(full) === full) return this.walkTo(full)
     const home = this.#homeCalled(target), place = this.place(target) ?? home
@@ -1524,7 +1529,7 @@ export class World extends EventEmitter {
   namePlace(what: string, name: string): string | undefined {
     this.#live()
     const to = cut(cleanName(name), LONGEST_NAME).trim(), was = this.state.seen
-    if (what.trim().toLowerCase().replace(/^the /, '') !== 'here' && !this.place(what)) return undefined
+    if (!HERE.test(what.trim().toLowerCase().replace(/^the /, '')) && !this.place(what)) return undefined
     if (!to || this.place(to) || isLandmark(to) || materialOf(to) || this.state.items.some(i => i.name === to.toLowerCase()) || this.making.find(to, false)) return `"${to || name.slice(0, 40)}" cannot be the name of a place.`
     const seen = namePlace(this.state, what.replace(/^the /i, ''), to)
     if (!seen) return undefined // something that he made: that has its own way

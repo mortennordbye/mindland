@@ -120,6 +120,8 @@ const NEXT_PART = /\b(next|other|another|second|third|fourth|new) (\w+ )?(corner
 const noun = (t: string) => t.trim().replace(/^(an?|the|some|any|my) /i, '')
 const HOUSE_WORD = /\b(house|home|hut|cabin|shelter|posts?|poles?|building)\b/i // "the house" is also the first post of it
 const LIE_THERE = new Set(['fish trap', 'bed of leaves', 'bridge', 'garden bed'])
+/** What he put there himself. */
+export const LEFT = /\b(I|you) (have |had )?(left|laid|put|hid|dropped|brought|gathered|kept|stored)\b/i
 const DRIES_IT = /\b(dry|dries|dried|drying|smok\w*)\b/
 /** What he means with each word: go on with a work or mend it, and lay something down where he lives. */
 const MENDS = /^(repair|mend|patch|fix|finish|complete|continue|add)$/, STORES = /^(store|keep|bring|carry|take|save|leave|drop)$/
@@ -464,6 +466,8 @@ export class Trying {
     const heap = (h: Heap, k: string, b: Batch) => take(k, b.n, () => { this.#fishing.fromTrap(k, many!, h); this.#lifts(k, h); s.heaps = s.heaps.map(o => (o.id === h.id ? { ...o, has: less(o.has, k, many!) } : o)).filter(o => Object.keys(o.has).length) }, 0.2, b.old, b.wet, b.air)
     const dries = dry ? this.heaps().find(h => h.has[what!] && h.has[what!]!.wet <= WET) : undefined
     if (dries && damp(now, s) > WET) return heap(dries, what!, dries.has[what!]!)
+    const mine = LEFT.test(thing) ? this.heaps().find(h => h.has[what!]) : undefined // "the roots that I left" are not the ones that grow here
+    if (mine) return heap(mine, what!, mine.has[what!]!)
     const full = what === 'fish' && !!this.#b.grown?.feels && this.heaps().some(h => h.has.fish && s.built.some(b => b.id === h.in && isTrap(b))), src = full ? undefined : this.#sources(what)[0] // with his drive the fish in his trap come before those that still swim
     if (src?.what === 'fish') return this.#fishing.fish(src.id)
     if (what === 'fish' && !src && !this.have().fish && this.play.tiny()) return this.play.tiny()

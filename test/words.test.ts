@@ -165,3 +165,12 @@ test('a hat is no roof, and leaves over his herbs dry nothing and hang nothing',
   for (const idea of ['a hat of ferns that keeps the rain off my head', 'a hat against the rain', 'mittens for the cold rain']) for (const frame of [true, false]) assert(!['cover', 'frame', 'wall'].includes(meant('tie', { fern: 6, vine: 1 }, idea, '', { frame, cover: false, posts: 0, beams: false, wall: false, water: false, tree: false }) ?? ''), idea)
   await h.all(([['spread', ['3 leaves'], 'herbs', 'cover the herbs with leaves'], ['cover', ['herbs'], undefined, 'cover them with leaves so they stay dry'], ['cover', ['the herbs', 'leaves'], undefined, 'keep the rain off the herbs'], ['use', ['leaves'], 'herbs', 'cover them']] as Exclude<Row[2], Record<string, unknown>>[]).map((input): Row => [{ paws: { leaves: 3 }, by: { herbs: 4 } }, 'try', input, { by: { herbs: 4, leaves: 3 }, says: /They slide off/ }, 10]))
 })
+
+test('he goes to his trap by each of its names, takes what he left, and names the place where he stands', async t => {
+  const h = bench(t), trap: Start = { built: [['fish trap', 1]] }
+  await h.all([
+    ...['the reed trap', 'trap by the stream', 'my trap in the stream', 'the fish in the trap'].map((target): Row => [trap, 'walk_to', { target }, { says: /to the fish trap|already at the fish trap/ }]),
+    [{ by: { roots: 2 } }, 'gather', { what: 'the roots that I left' }, { paws: { roots: 2 }, by: { roots: 0 } }],
+    [{}, 'give_name', { thing: 'this place', name: 'Root Hollow' }, { says: /This place is Root Hollow now/ }], [{}, 'give_name', { thing: 'the place where I stand', name: 'Root Hollow' }, { says: /Root Hollow/, no: DENIES }],
+  ])
+})
