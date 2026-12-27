@@ -165,8 +165,8 @@ export class Broken {
     const { x, z } = camera.position, key = `${Math.round(x / 3)},${Math.round(z / 3)},${v?.key ?? ''}`
     if (key === this.#at) return
     this.#at = key
-    const mine = new Map(v?.rocks.map(w => [keyOf(w), w])), k = phone ? PHONE : 1, far = (r: Rock) => Math.hypot(r.x - x, r.z - z)
-    const all = rocksNear(x, z, HALVES * k + 4).filter(r => { const w = mine.get(keyOf(r)); return w?.split ? far(r) < HALVES * k : (hasCrack(r) || w?.crack) && far(r) < CRACKS * k }).sort((a, b) => far(a) - far(b)).slice(0, MOST), want = new Set(all.map(keyOf)), split = new Set<string>()
+    const mine = new Map(v?.rocks.map(w => [keyOf(w), w])), k = phone ? PHONE : 1, far = (r: Rock) => Math.hypot(r.x - x, r.z - z) / (this.#had.has(keyOf(r)) ? 1.1 : 1) // it goes back a little further away, so that it does not change with each step
+    const all = rocksNear(x, z, HALVES * k * 1.1 + 4).filter(r => { const w = mine.get(keyOf(r)); return w?.split ? far(r) < HALVES * k : (hasCrack(r) || w?.crack) && far(r) < CRACKS * k }).sort((a, b) => far(a) - far(b)).slice(0, MOST), want = new Set(all.map(keyOf)), split = new Set<string>()
     for (const [id, h] of this.#had) if (!want.has(id)) { this.#drop(h.on); this.#had.delete(id); this.changed++ }
     let made = 0
     for (const r of all) {

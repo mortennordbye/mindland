@@ -3,7 +3,7 @@ import { ground, WATER } from '../shared/land.ts'
 import { growing } from '../shared/grove.ts'
 import { terrain, type Tree } from '../shared/terrain.ts'
 import type { Year } from '../shared/seasons.ts'
-import { air, FALL, image, material, NO_MIRROR, SOFT, softly, tinted, type Piece, type Quality } from './air.ts'
+import { air, FALL, image, material, NO_MIRROR, DOTS, PART, SOFT, softly, tinted, type Lines, type Piece, type Quality } from './air.ts'
 import { SOFT as SOFT_LIGHT, twigs, WOODEN } from './twigs.ts'
 import type { Loaded, Pieces } from './pieces.ts'
 import { CUT, type Lean } from './felling.ts'
@@ -12,9 +12,10 @@ import { share, type Felled } from '../shared/felled.ts'
 
 /**
  * All trees. Near the camera a tree has most of its leaves, further away a part of them, and far away it is one flat picture of itself.
+ * From one form to the next the dots of the one go and those of the other come, in half a second, so nobody sees a moment when a tree changes, and a tree at rest is always clean.
  * The pictures are made from the same models when the page opens, and again when the season changes the leaves.
  */
-const NEAR = 13, MIDDLE = 30, SHADE = 32, VIEWS = 8
+const NEAR = 13, MIDDLE = 30, SHADE = 34, VIEWS = 8
 /** 'ever' is an olive tree that keeps its leaves: one in eight. A needle tree is a spruce or a Scots pine. */
 const NAMES = ['oak', 'oak2', 'olive', 'ever', 'spruce', 'spruce2', 'spruce3', 'scots', 'scots2', 'birch', 'birch2', 'sapling', 'rowan', 'snag'] as const
 type Name = (typeof NAMES)[number]
@@ -27,7 +28,7 @@ const MADE: Partial<Record<Name, (coarse: boolean) => Shape>> = {
 const LATER: ReadonlySet<Name> = new Set(['birch', 'birch2', 'sapling', 'rowan', 'snag'])
 /** Thin ones that have one form for all distances: one thing to draw. */
 const ONE: ReadonlySet<Name> = new Set(['sapling', 'snag'])
-/** For each group: middle, half of the height and half of the width of its picture at size 1, how much further than others it keeps its form, and how many can stand near the camera. */
+/** For each group: middle, half of the height and half of the width of its picture at size 1, how much further than others it keeps its form, and for how many near the camera there is room at first. */
 const OF = { oak: { y: 11.3, r: 12, w: 13, reach: 1.3, most: 60 }, olive: { y: 2.5, r: 2.75, w: 2.75, reach: 0.8, most: 130 }, spruce: { y: 0.49, r: 0.53, w: 0.25, reach: 1.35, most: 200 }, scots: { y: 0.49, r: 0.53, w: 0.34, reach: 1.35, most: 200 }, birch: { y: 0.49, r: 0.53, w: 0.34, reach: 1.1, most: 90 }, sapling: { y: 0.49, r: 0.53, w: 0.42, reach: 0.9, most: 90 }, rowan: { y: 0.49, r: 0.53, w: 0.42, reach: 0.9, most: 60 }, snag: { y: 0.49, r: 0.53, w: 0.24, reach: 1.1, most: 30 } }
 const FRAME: Record<Name, (typeof OF)['oak']> = { oak: OF.oak, oak2: OF.oak, olive: OF.olive, ever: OF.olive, spruce: OF.spruce, spruce2: OF.spruce, spruce3: OF.spruce, scots: OF.scots, scots2: OF.scots, birch: OF.birch, birch2: OF.birch, sapling: OF.sapling, rowan: OF.rowan, snag: OF.snag }
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), P = new THREE.Vector3(), S = new THREE.Vector3(), NOTHING = new THREE.Matrix4().makeScale(0, 0, 0)
@@ -35,7 +36,9 @@ const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector
 const turns = (n: Name) => n === 'oak' || n === 'oak2' || n === 'olive' || (LATER.has(n) && n !== 'snag')
 /** A birch gets yellow and not red. */
 const yellow = (n: Name) => n === 'birch' || n === 'birch2' || n === 'sapling'
-type Stand = { x: number; y: number; z: number; s: number; turn: number; name: Name; great: boolean; lean?: Lean }
+type Stand = { x: number; y: number; z: number; s: number; turn: number; name: Name; great: boolean; lean?: Lean; here?: Here }
+/** If a tree has its near form (1 or 0) for the place where the camera was and for the one where it is now, and the same for any form that is not a flat picture. */
+type Here = [number, number, number, number]
 /** How wide it is for its height: no two trees have the same form. */
 const wide = (t: Stand) => 0.88 + 0.26 * (Math.abs(t.x * 3.7 + t.z * 5.9) % 1)
 /** Its tone comes from its form, which stays the same while it falls and lies. OWN below has the same sum. */
@@ -70,8 +73,8 @@ const TONE = 'vec3 tone(float k){return mix(vec3(.74,.86,.90),vec3(1.20,1.10,.84
 const OWN = { vhead: 'varying float vOwn;', vbody: 'vOwn=.5+.5*sin(154.*length(instanceMatrix[0].xyz)/length(instanceMatrix[1].xyz));', head: `varying float vOwn;${TONE}`, body: 'diffuseColor.rgb*=tone(vOwn);' }
 /** Bark that is dark and mossy at the foot, on one side higher than on the other. The height goes along the trunk, so that a tree that lies has the moss at its foot too.
  * rim: how thick the trunk of size 1 is where he cuts. When the tree falls, all below the cut stays as the stump, and the end is rough from the axe: two slanting faces and small steps. */
-const trunk = (name: string, r: number, g: number, b: number, much = 1, rim = 0) => material({ map: image(`${name}_d`), normalMap: image(`${name}_n`, false), color: new THREE.Color(r, g, b), vertexColors: rim > 0 }, {
-  vhead: 'varying vec3 vB;', vbody: `vec3 size_=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));${rim ? `if(instanceMatrix[1].y<.9999*size_.y&&position.y*size_.y<${CUT}+.15){float R=${rim};vec2 q_=position.xz;if(position.y*size_.y<${CUT}){q_*=min(1.,R/max(length(q_),1e-5));vec2 e_=q_/R;transformed.xz=q_;
+const trunk = (name: string, r: number, g: number, b: number, much = 1, rim = 0, fade?: Fade) => material({ map: image(`${name}_d`), normalMap: image(`${name}_n`, false), color: new THREE.Color(r, g, b), vertexColors: rim > 0 }, {
+  ...(fade && { fade }), vhead: 'varying vec3 vB;', vbody: `vec3 size_=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));${rim ? `if(instanceMatrix[1].y<.9999*size_.y&&position.y*size_.y<${CUT}+.15){float R=${rim};vec2 q_=position.xz;if(position.y*size_.y<${CUT}){q_*=min(1.,R/max(length(q_),1e-5));vec2 e_=q_/R;transformed.xz=q_;
     transformed.y=${CUT}/size_.y+R*(.55*abs(e_.x*.8+e_.y*.6-.25)+.09*sin(e_.x*9.+e_.y*4.)+.09*sin(e_.y*11.-e_.x*5.)-.2);}}` : ''}vB=transformed*size_;`, uniforms: { uSoft: { value: softly() } }, head: `varying vec3 vB;${SOFT}`,
   body: `if(vB.y<3.2){vec2 r_=normalize(vB.xz+1e-4);float side_=.5+.5*dot(r_,vec2(-.6,-.8)),m_=soft(r_*2.6+vec2(0.,vB.y*2.3))*.6+soft(vB.xz*9.+vB.y*7.)*.4;
     float moss=smoothstep(.42,.62,m_+.42*side_-.10-vB.y*.17)*${much.toFixed(2)};diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.035,.055,.010),vec3(.115,.160,.030),m_)*(.6+1.6*diffuseColor.g),moss*.85);diffuseColor.rgb*=.42+.58*smoothstep(-.02,.55,vB.y);${rim ? 'if(vColor.r>1.8){float m2_=soft(vB.xz*5.),q_=length(vB.xz)+.07*m2_;diffuseColor.rgb=mix(vec3(.40,.25,.12),vec3(.55,.38,.20),soft(vB.xz*14.+3.))*(.94+.06*sin(q_*(70.+20.*m2_)))*(.8+.2*smoothstep(0.,.25,q_));}' : ''}}`,
@@ -92,25 +95,37 @@ class Copies {
   see = 0
   mirror = 0
   all = 0
-  constructor(g: THREE.BufferGeometry, m: THREE.Material, most: number, pass: { mirror: boolean }, cast: boolean) {
-    const a = (this.mesh = new THREE.InstancedMesh(g, m, most))
+  #pass: { mirror: boolean }
+  constructor(g: THREE.BufferGeometry, m: THREE.Material, most: number, pass: { mirror: boolean }, cast: boolean) { this.#pass = pass; this.mesh = this.#make(g, m, most, cast) }
+  #make(g: THREE.BufferGeometry, m: THREE.Material, most: number, cast: boolean) {
+    const own = new THREE.BufferGeometry(); for (const [k, v] of Object.entries(g.attributes)) own.setAttribute(k, v)
+    own.setIndex(g.index); own.drawRange = g.drawRange; own.userData = g.userData // the same data, and the leaves of the season are the same too
+    own.setAttribute('aHere', new THREE.InstancedBufferAttribute(new Float32Array(most * 4), 4).setUsage(THREE.DynamicDrawUsage))
+    const a = new THREE.InstancedMesh(own, m, most), pass = this.#pass
     a.frustumCulled = false; a.receiveShadow = true; a.castShadow = cast
     a.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
     a.onBeforeRender = () => { a.count = pass.mirror ? this.mirror : this.see }
     a.onBeforeShadow = () => { a.count = this.all }
     a.onAfterRender = a.onAfterShadow = () => { a.count = Math.max(1, this.all) }
+    return a
   }
   /** see: how many of the first ones are in the picture, mirror: in the reflection. */
   set(list: Stand[], see: number, mirror = list.length) {
     this.see = see; this.mirror = mirror; this.all = list.length
-    list.forEach((t, i) => this.mesh.setMatrixAt(i, matrix(t)))
-    this.mesh.instanceMatrix.needsUpdate = true
+    const old = this.mesh
+    if (list.length > old.instanceMatrix.count) { this.mesh = this.#make(old.geometry, old.material as THREE.Material, Math.ceil(list.length * 1.4), old.castShadow); this.mesh.layers.mask = old.layers.mask; old.parent?.add(this.mesh); old.removeFromParent(); old.dispose() } // none is left out: in a thick wood it would come and go
+    const here = this.mesh.geometry.attributes.aHere as THREE.InstancedBufferAttribute
+    list.forEach((t, i) => { this.mesh.setMatrixAt(i, matrix(t)); here.setXYZW(i, ...(t.here ?? [1, 1, 1, 1])) })
+    here.needsUpdate = true; this.mesh.instanceMatrix.needsUpdate = true
     this.mesh.count = Math.max(1, list.length); this.mesh.visible = list.length > 0
   }
 }
 
 /** In autumn a birch gets yellow, each one at its own time. k: its own number. */
 const YELLOW = (k: string) => `if(uYear.x>0.)diffuseColor.rgb=mix(diffuseColor.rgb,dot(diffuseColor.rgb,vec3(.3,.6,.1))*vec3(2.,1.42,.16),smoothstep(0.,.4,uYear.x*1.4-fract(${k}*7.3)));`
+type Fade = Lines | string
+/** For the shader: from which share on and up to which share of its dots a form is drawn. In the reflection a near tree has its middle form. */
+const FORM = { near: 'vFade=vec2(0.,mix(aHere.x,aHere.y,uGo));if(vFade.y<=0.)transformed*=0.;', middle: 'vFade=vec2(uMirrors>.5?0.:mix(aHere.x,aHere.y,uGo),mix(aHere.z,aHere.w,uGo));if(vFade.y<=vFade.x)transformed*=0.;' }
 type Kind = { near: Copies[]; middle: Copies[]; key: string }
 export class Trees {
   root = new THREE.Group()
@@ -154,18 +169,28 @@ export class Trees {
 
   constructor(get: (n: string) => Piece[], q: Quality) {
     this.#reach = 0.7 + 0.3 * Math.min(1, q.grass / 34000); this.#cell = q.shadow > 1024 ? 256 : 192
-    const leaves = (r: number, g: number, b: number, leafy?: 1) => material({ map: image('life_leaves_d'), normalMap: image('life_leaves_n', false), color: new THREE.Color(r, g, b), side: THREE.DoubleSide, roughness: 0.6 }, { through: 0.9, ...OWN, ...(leafy && { leafy }) })
-    const olive = { leaves: leaves(1.35, 1.75, 0.6, 1), branches: tinted('life_branches', 1, 1, 1), trunk: trunk('life_trunk', 1, 1, 1) }, ever = { ...olive, leaves: leaves(1.3, 1.6, 0.75) }, model = get('olive')
-    const oaks = { leaves: twigs([1.08, 1.12, 0.95], 0.85, { ...OWN, leafy: 1 }), trunk: trunk('bark_oak', 1.25, 1.2, 1.1, 1, 0.63) }, needles = twigs([1.5, 1.5, 1.35], 0.45, OWN), firs = { leaves: needles, trunk: trunk('bark_spruce', 1.7, 1.5, 1.35, 0.45, 0.0185) }, pines = { leaves: needles, trunk: trunk('bark_pine', 0.95, 0.95, 0.92, 0.45, 0.0196) }
-    this.#oak = oaks.trunk
-    const mats: Partial<Record<Name, Partial<Record<string, THREE.Material>>>> = { oak: oaks, oak2: oaks, olive, ever, spruce: firs, spruce2: firs, spruce3: firs, scots: pines, scots2: pines }, coarse = new Map<Name, Piece[]>(), white = { leaves: twigs([1.08, 1.12, 0.95], 0.85, { ...OWN, body: `${WOODEN.keep}diffuseColor.rgb*=tone(vOwn);${YELLOW('vOwn')}`, normal: WOODEN.back + SOFT_LIGHT }), trunk: trunk('bark_birch', 1, 1, 1, 0.3, 0.0165) }, grey = trunk('bark_oak', 1.25, 1.5, 1.85, 0.35, 0.0165)
-    Object.assign(mats, { birch: white, birch2: white, sapling: white, rowan: { leaves: twigs([1.08, 1.12, 0.95], 0.85, { ...OWN, leafy: 1, body: `${WOODEN.keep}diffuseColor.rgb*=tone(vOwn);`, normal: WOODEN.back + SOFT_LIGHT }), trunk: grey }, snag: { trunk: grey } })
+    this.#oak = trunk('bark_oak', 1.25, 1.2, 1.1, 1, 0.63) // the same as below, for one that does not change its form
+    const model = get('olive'), coarse = new Map<Name, Piece[]>(), made = new Map<string, Partial<Record<string, THREE.Material>>>(), all = (name: Name) => FRAME[name].reach * this.#reach
+    const crown = (r: number, g: number, b: number, fade: Fade, leafy?: 1) => material({ map: image('life_leaves_d'), normalMap: image('life_leaves_n', false), color: new THREE.Color(r, g, b), side: THREE.DoubleSide, roughness: 0.6 }, { through: 0.9, ...OWN, fade, ...(leafy && { leafy }) })
+    const olive = (fade: Fade) => ({ leaves: crown(1.35, 1.75, 0.6, fade, 1), branches: tinted('life_branches', 1, 1, 1, undefined, { fade }), trunk: trunk('life_trunk', 1, 1, 1, 1, 0, fade) }), green = [1.08, 1.12, 0.95] as [number, number, number], needles = (fade: Fade) => twigs([1.5, 1.5, 1.35], 0.45, { ...OWN, fade }), grey = (fade: Fade) => trunk('bark_oak', 1.25, 1.5, 1.85, 0.35, 0.0165, fade)
+    const MATS: Record<keyof typeof OF | 'ever', (fade: Fade) => Partial<Record<string, THREE.Material>>> = {
+      oak: fade => ({ leaves: twigs(green, 0.85, { ...OWN, fade, leafy: 1 }), trunk: trunk('bark_oak', 1.25, 1.2, 1.1, 1, 0.63, fade) }), olive, ever: fade => ({ ...olive(fade), leaves: crown(1.3, 1.6, 0.75, fade) }),
+      spruce: fade => ({ leaves: needles(fade), trunk: trunk('bark_spruce', 1.7, 1.5, 1.35, 0.45, 0.0185, fade) }), scots: fade => ({ leaves: needles(fade), trunk: trunk('bark_pine', 0.95, 0.95, 0.92, 0.45, 0.0196, fade) }),
+      birch: fade => ({ leaves: twigs(green, 0.85, { ...OWN, fade, body: `${WOODEN.keep}diffuseColor.rgb*=tone(vOwn);${YELLOW('vOwn')}`, normal: WOODEN.back + SOFT_LIGHT }), trunk: trunk('bark_birch', 1, 1, 1, 0.3, 0.0165, fade) }), sapling: fade => MATS.birch(fade),
+      rowan: fade => ({ leaves: twigs(green, 0.85, { ...OWN, fade, leafy: 1, body: `${WOODEN.keep}diffuseColor.rgb*=tone(vOwn);`, normal: WOODEN.back + SOFT_LIGHT }), trunk: grey(fade) }), snag: fade => ({ trunk: grey(fade) }),
+    }
+    /** What a form of a tree wears. The two forms differ only in when they are there. */
+    const dress = (name: Name, near: boolean) => {
+      const group = name === 'ever' ? 'ever' : (Object.keys(OF) as (keyof typeof OF)[]).find(k => OF[k] === FRAME[name])!, key = `${group} ${near}`
+      if (!made.has(key)) made.set(key, MATS[group](near ? FORM.near : FORM.middle))
+      return made.get(key)!
+    }
     for (const name of NAMES) {
       const kind: Kind = { near: [], middle: [], key: '-' }, make = MADE[name], shapes = make && [make(false), make(true)]
       const pieces = (o: Shape): Piece[] => [{ part: 'leaves', g: o.leaves, long: 1 }, { part: 'trunk', g: o.wood, long: 1 }], models = shapes ? LATER.has(name) ? [ONE.has(name) ? [] : pieces(shapes[0]!), name === 'snag' ? [{ part: 'trunk', g: shapes[1]!.wood, long: 1 }] : [{ part: 'leaves', g: whole(shapes[1]!, name === 'rowan' ? [0.8, 1.35, 2.1] : WHITE), long: 1 }]] : [pieces(shapes[0]!), turns(name) ? pieces(shapes[1]!) : [{ part: 'leaves', g: whole(shapes[1]!, 0.42), long: 1 }] /* a needle tree that is not near has no bark, and is one thing to draw */] : [0.85, 0.32].map(share => model.map(p => (p.part === 'leaves' ? { ...p, g: part(p.g, share) } : p)))
       this.#trunks.set(name, shapes ? shapes[0]!.stem : model.find(p => p.part === 'trunk')!.g); coarse.set(name, shapes ? models[1]! : model)
       for (const [i, to] of [kind.near, kind.middle].entries()) for (const p of models[i]!) {
-        const a = new Copies(p.g, mats[name]![p.part]!, FRAME[name].most, this.pass, i === 1)
+        const a = new Copies(p.g, dress(name, !i)[p.part]!, FRAME[name].most, this.pass, i === 1)
         if (p.part === 'leaves' && turns(name)) this.#crowns.push({ g: p.g, full: p.g.drawRange.count === Infinity ? p.g.index!.count : p.g.drawRange.count, bare: 0, oak: !!make, wood: p.g.userData.wood as number | undefined })
         if (!i) a.mesh.layers.set(NO_MIRROR)
         to.push(a); this.root.add(a.mesh)
@@ -173,8 +198,9 @@ export class Trees {
       this.#kinds.set(name, kind)
     }
     // A great tree near the camera has a model of its own, with the crown of the smaller model inside.
+    const giant = olive([0, GREAT])
     for (const p of get('life_tree')) {
-      const g = p.part === 'leaves' ? part(p.g, 0.6) : p.g, a = new Copies(g, olive[p.part as keyof typeof olive], 3, this.pass, false)
+      const g = p.part === 'leaves' ? part(p.g, 0.6) : p.g, a = new Copies(g, giant[p.part as keyof typeof giant], 3, this.pass, false)
       if (p.part === 'leaves') this.#crowns.push({ g, full: g.drawRange.count, bare: 0 })
       a.mesh.layers.set(NO_MIRROR)
       this.#giant.push(a); this.root.add(a.mesh)
@@ -186,7 +212,7 @@ export class Trees {
     for (const name of NAMES) {
       const g = new THREE.Group()
       for (const p of coarse.get(name)!) {
-        const from = mats[name]![p.part] as THREE.MeshStandardMaterial, leafy = p.part === 'leaves', geo = leafy && !MADE[name] ? part(p.g, 0.6) : p.g
+        const from = dress(name, false)[p.part] as THREE.MeshStandardMaterial, leafy = p.part === 'leaves', geo = leafy && !MADE[name] ? part(p.g, 0.6) : p.g
         if (geo !== p.g && name !== 'ever') this.#crowns.push({ g: geo, full: geo.drawRange.count, bare: 0 })
         const m = new THREE.ShaderMaterial({
           glslVersion: THREE.GLSL3, side: from.side, uniforms: { map: { value: from.map }, tint: { value: from.color }, leaf: { value: leafy ? 1 : 0 }, bark: { value: LATER.has(name) && leafy ? 1 : 0 }, cut: { value: from.alphaTest }, lit: { value: from.vertexColors ? 1 : 0 } },
@@ -200,14 +226,14 @@ export class Trees {
     this.#bakery = { scene, camera: new THREE.OrthographicCamera(-1, 1, 1, -1, -40, 40), models: groups, to }
 
     // Far away a tree is a picture that turns to the camera. The shader leaves out the ones that are near enough to have leaves.
-    const near = NAMES.map(n => MIDDLE * FRAME[n].reach * this.#reach)
+    const near = NAMES.map(n => MIDDLE * all(n))
     const m = material({ side: THREE.DoubleSide, alphaTest: 0.3 }, {
-      dull: true, snow: 0.7, through: 0.45, uniforms: { uEye: air.eye, uNear: { value: near }, uColour: { value: to.textures[0] }, uShape: { value: to.textures[1] } },
-      vhead: `uniform vec3 uEye;uniform float uNear[${NAMES.length}];attribute vec4 aTree;varying vec2 vQ;varying vec4 vT;varying vec3 vLeaf;varying vec3 vSide,vOut;varying float vView;`,
+      dull: true, snow: 0.7, through: 0.45, uniforms: { uWas: air.was, uNow: air.now, uGo: air.go, uMirrors: air.mirrors, uNear: { value: near }, uColour: { value: to.textures[0] }, uShape: { value: to.textures[1] } },
+      vhead: `${PART}varying float vGone;uniform float uNear[${NAMES.length}];attribute vec4 aTree;varying vec2 vQ;varying vec4 vT;varying vec3 vLeaf;varying vec3 vSide,vOut;varying float vView;`,
       vbody: `vec3 tp=instanceMatrix[3].xyz;vec3 td=cameraPosition-tp;float ta=atan(td.x,td.z);vSide=vec3(cos(ta),0.,-sin(ta));vOut=vec3(sin(ta),0.,cos(ta));vQ=uv;vT=aTree;vView=mod((ta-aTree.x)/6.2831853*${VIEWS}.,${VIEWS}.);
-        float lean=clamp(td.y/max(length(td.xz),1.),0.,.9);transformed=vSide*position.x+(vec3(0.,1.,0.)-vOut*lean*.7)*position.y;if(distance(tp.xz,uEye.xz)<uNear[int(aTree.y+.5)])transformed*=0.;vLeaf=tp+transformed*length(instanceMatrix[0].xyz);`,
-      head: 'varying vec2 vQ;varying vec4 vT;varying vec3 vLeaf;varying vec3 vSide,vOut;varying float vView;uniform sampler2D uColour,uShape;' + TONE,
-      body: `float v0=floor(vView),vf=smoothstep(.2,.8,vView-v0);vec2 q0=(vec2(v0,vT.y)+clamp(vQ,.01,.99))/vec2(${VIEWS}.,${NAMES.length}.),q1=(vec2(mod(v0+1.,${VIEWS}.),vT.y)+clamp(vQ,.01,.99))/vec2(${VIEWS}.,${NAMES.length}.);
+        float lean=clamp(td.y/max(length(td.xz),1.),0.,.9);transformed=vSide*position.x+(vec3(0.,1.,0.)-vOut*lean*.7)*position.y;vGone=part_(tp.xz,uNear[int(aTree.y+.5)]);if(vGone>=1.)transformed*=0.;vLeaf=tp+transformed*length(instanceMatrix[0].xyz);`,
+      head: 'varying float vGone;varying vec2 vQ;varying vec4 vT;varying vec3 vLeaf;varying vec3 vSide,vOut;varying float vView;uniform sampler2D uColour,uShape;' + TONE,
+      body: `if(vGone>0.&&${DOTS}<vGone)discard;float v0=floor(vView),vf=smoothstep(.2,.8,vView-v0);vec2 q0=(vec2(v0,vT.y)+clamp(vQ,.01,.99))/vec2(${VIEWS}.,${NAMES.length}.),q1=(vec2(mod(v0+1.,${VIEWS}.),vT.y)+clamp(vQ,.01,.99))/vec2(${VIEWS}.,${NAMES.length}.);
         vec4 c0=texture2D(uColour,q0),c1=texture2D(uColour,q1),tc=mix(c0,c1,vf),ts=mix(texture2D(uShape,q0),texture2D(uShape,q1),vf);diffuseColor.a=tc.a;tc.rgb/=max(tc.a,.05);ts/=max(tc.a,.05);
         diffuseColor.rgb=tc.rgb*tc.rgb/.6*mix(vec3(1.),tone(vT.w),clamp(ts.a,0.,1.));vec3 plain=diffuseColor.rgb;if(vT.z>1.5){${YELLOW('vT.w')}}else{${FALL}}diffuseColor.rgb=mix(plain,diffuseColor.rgb,clamp(ts.a,0.,1.)*min(vT.z,1.));`,
       normal: 'vec3 tn=ts.xyz*2.-1.;normal=normalize((viewMatrix*vec4(vSide*tn.x+vec3(0.,1.,0.)*tn.y+vOut*tn.z,0.)).xyz);',
@@ -305,26 +331,29 @@ export class Trees {
   /** Which trees are drawn in which way from here. */
   update(camera: THREE.Camera, land: Pieces, all = false) {
     this.#frustum.setFromProjectionMatrix(M.multiplyMatrices((camera as THREE.PerspectiveCamera).projectionMatrix, camera.matrixWorldInverse))
-    const { x, z } = camera.position, far = (t: Stand) => Math.hypot(t.x - x, t.z - z), seen = (t: Stand, down = false) => { const f = FRAME[t.name], y = t.y + f.y * t.s; this.#ball.center.set(t.x, down ? 2 * WATER - y : y, t.z); this.#ball.radius = Math.hypot(f.r, f.w) * t.s; return this.#frustum.intersectsSphere(this.#ball) }
-    // below: only in the reflection
-    const by = Object.fromEntries(NAMES.map(n => [n, { near: [], middle: [], below: [], rest: [] }])) as unknown as Record<Name, Record<'near' | 'middle' | 'below' | 'rest', Stand[]>>, greats: Stand[] = []
-    const his = (this.#mine && this.#stands.get(this.#mine)) || [], fourth = his.length > 4 ? his.map(far).sort((a, b) => a - b)[3]! : Infinity
-    for (const l of this.#mine ? [...land.near(x, z, GREAT + 2), this.#mine] : land.near(x, z, GREAT + 2)) for (const t of this.#stands.get(l) ?? []) {
+    const { x, z } = camera.position, far = (t: Stand) => Math.hypot(t.x - x, t.z - z), seen = (t: Stand, down = false) => { const f = FRAME[t.name], y = t.y + f.y * t.s; this.#ball.center.set(t.x, down ? 2 * WATER - y : y, t.z); this.#ball.radius = Math.hypot(f.r, f.w) * t.s + 0.5 + 0.03 * far(t); /* a little more than its form: the camera can still turn before the picture is drawn */ return this.#frustum.intersectsSphere(this.#ball) }
+    // A tree has a shadow as long as any part of it can fall where one sees shadows: a tall one far away lays it down a long way when the sun is low.
+    const { x: sx, y: sy, z: sz } = air.to.value, long = 1 / Math.max(sy, 0.3), shades = (t: Stand) => { const f = FRAME[t.name], h = (f.y + f.r) * t.s * long, a = -sx * h, b = -sz * h, k = Math.min(1, Math.max(0, ((x - t.x) * a + (z - t.z) * b) / (a * a + b * b || 1))); return Math.hypot(t.x + a * k - x, t.z + b * k - z) < SHADE + f.w * t.s }
+    // under: near, so that only the reflection and the shadow have this form. below: only in the reflection. rest: only the shadow
+    const by = Object.fromEntries(NAMES.map(n => [n, { near: [], middle: [], under: [], below: [], rest: [] }])) as unknown as Record<Name, Record<'near' | 'middle' | 'under' | 'below' | 'rest', Stand[]>>, greats: Stand[] = []
+    const { was, now } = air, from = (o: THREE.Vector3) => { const far = (t: Stand) => Math.hypot(t.x - o.x, t.z - o.z), his = (this.#mine && this.#stands.get(this.#mine)) || []; return { far, fourth: his.length > 4 ? his.map(far).sort((a, b) => a - b)[3]! : Infinity } }, eyes = [from(was.value), from(now.value)] as const
+    for (const l of this.#mine ? [...land.near(x, z, GREAT + 6), this.#mine] : land.near(x, z, GREAT + 6)) for (const t of this.#stands.get(l) ?? []) {
       if (!t.s) continue
-      const d = far(t), more = FRAME[t.name].reach * this.#reach, to = by[t.name], fine = l !== this.#mine ? 1 : d > fourth ? 0 : Math.min(1, (2 * FRAME[t.name].r * t.s) / 6) ** 2 // of his own only the four nearest have all their leaves, and a small one only from very near
-      if (t.great && d < GREAT) greats.push(t)
-      if (d >= Math.max(MIDDLE * more, SHADE)) continue
-      if (d >= MIDDLE * more || !seen(t)) (all || seen(t, true) ? to.below : to.rest).push(t)
-      else if (d < NEAR * more * fine * (t.lean ? 3 : 1) && !ONE.has(t.name)) to.near.push(t) // one that lies shows its trunk
-      else to.middle.push(t)
+      const more = FRAME[t.name].reach * this.#reach, to = by[t.name], own = l === this.#mine, line = ONE.has(t.name) ? 0 : NEAR * more * (t.lean ? 3 : 1) * (own ? Math.min(1, (2 * FRAME[t.name].r * t.s) / 6) ** 2 : 1) // of his own only the four nearest have all their leaves, and a small one only from very near. One that lies shows its trunk
+      if (t.great && far(t) < GREAT + 4) greats.push(t)
+      const [m0, m1] = eyes.map(e => e.far(t) < MIDDLE * more) as [boolean, boolean], [n0, n1] = eyes.map((e, i) => (i ? m1 : m0) && e.far(t) < line && !(own && e.far(t) > e.fourth)) as [boolean, boolean]
+      if (!m0 && !m1 && !shades(t)) continue
+      t.here = [+n0, +n1, +m0, +m1]
+      if (!(m0 || m1) || !seen(t)) { (all || seen(t, true) ? to.below : to.rest).push(t); continue }
+      if (n0 || n1) to.near.push(t)
+      if (n0 && n1) to.under.push(t); else to.middle.push(t) // on the way from one form to the other it has both
     }
     for (const [name, k] of this.#kinds) {
-      const { near, middle, below, rest } = by[name], list = [...middle, ...near, ...below, ...rest].slice(0, FRAME[name].most), key = `${middle.length},${near.length},${below.length},${list.map(mark).join()}`
+      const { near, middle, under, below, rest } = by[name], list = [...middle, ...under, ...below, ...rest], key = `${middle.length},${near.length},${under.length},${below.length},${list.map(t => mark(t) + t.here!.join('')).join()}`
       if (key === k.key) continue
       k.key = key
-      near.length = Math.min(near.length, FRAME[name].most)
       for (const c of k.near) c.set(near, near.length)
-      for (const c of k.middle) c.set(list, Math.min(middle.length, list.length), Math.min(middle.length + near.length + below.length, list.length))
+      for (const c of k.middle) c.set(list, middle.length, middle.length + under.length + below.length)
     }
     greats.sort((a, b) => far(a) - far(b))
     const key = greats.map(t => t.x).join()

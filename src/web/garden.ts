@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { Water } from 'three/addons/objects/Water.js'
-import { air, HAZE, image, loading, material, NO_MIRROR, SOFT, softly, type Piece, type Quality } from './air.ts'
+import { air, choose, FADE, HAZE, image, loading, material, NO_MIRROR, SOFT, softly, type Extra, type Piece, type Quality } from './air.ts'
 import { Made } from './made.ts'
 import { Bushes } from './bushes.ts'
 import { Shrubs } from './shrubs.ts'
@@ -9,11 +9,11 @@ import { Cover, type Bare } from './cover.ts'
 import { OldPlaces } from './olden.ts'
 import { GRAIN } from './grain.ts'
 import type { Pieces } from './pieces.ts'
-import { Rocks } from './rocks.ts'
+import { Rocks, ROCKS } from './rocks.ts'
 import { Deposits } from './deposits.ts'
 import { each, file } from './loading.ts'
 import { whole } from './packed.ts'
-import { Sources } from './sources.ts'
+import { LIES, Sources } from './sources.ts'
 import { Trees } from './trees.ts'
 import { lively } from './water.ts'
 import { clear as overPaths } from './trails.ts'
@@ -66,7 +66,7 @@ export class Garden {
   deposits!: Deposits
   /** What else lies on the ground, so that no grass grows through it: the wood of "boat". */
   lies?: (of: Bare) => Bare
-  #red!: THREE.InstancedMesh
+  #red!: THREE.InstancedMesh; #peel!: THREE.Material
   #water!: Water
 
   static async load(q: Quality, land: Pieces): Promise<Garden> {
@@ -78,25 +78,26 @@ export class Garden {
 
   private constructor(models: Map<string, Piece[]>, q: Quality, land: Pieces) {
     const get = (n: string) => models.get(n)!
-    const scan = (n: string, bright = 1, leafy = false) => {
-      const m = material({ map: image(`${n}_d`, true, leafy), normalMap: image(`${n}_n`, false), color: new THREE.Color(bright, bright, bright), side: leafy ? THREE.DoubleSide : THREE.FrontSide, alphaTest: leafy ? 0.4 : 0, roughness: 0.8 }, { through: leafy ? 0.7 : 0 })
+    const scan = (n: string, bright = 1, leafy = false, more: Extra = {}) => {
+      const m = material({ map: image(`${n}_d`, true, leafy), normalMap: image(`${n}_n`, false), color: new THREE.Color(bright, bright, bright), side: leafy ? THREE.DoubleSide : THREE.FrontSide, alphaTest: leafy ? 0.4 : 0, roughness: 0.8 }, { through: leafy ? 0.7 : 0, ...more })
       m.alphaToCoverage = leafy
       return m
     }
     this.land = land; air.end.value = q.reach
     this.trees = new Trees(get, q)
-    this.rocks = new Rocks([...get('rock_moss_set_01').map(p => ({ ...p, m: 0 })), ...get('rock_moss_set_02').map(p => ({ ...p, m: 1 }))], [scan('rock_moss_set_01'), scan('rock_moss_set_02')])
+    this.rocks = new Rocks([...get('rock_moss_set_01').map(p => ({ ...p, m: 0 })), ...get('rock_moss_set_02').map(p => ({ ...p, m: 1 }))], [scan('rock_moss_set_01', 1, false, { fade: ROCKS }), scan('rock_moss_set_02', 1, false, { fade: ROCKS })])
     land.show(this.#ground(), this.trees)
     if (!q.exact) for (const m of land.root.children) m.renderOrder = 1 // after all that stands on it, so that the graphics card does not paint ground that nobody sees
     this.root.add(this.land.root, this.trees.root, this.rocks.root)
 
     // Fruit hangs in the great trees that are near: 44 in each.
-    const fruit = get('food_pomegranate_01')[0]!, red = scan('food_pomegranate_01', 1.5)
-    this.root.add(this.#red = new THREE.InstancedMesh(fruit.g, red, FRUIT * 4))
+    const fruit = get('food_pomegranate_01')[0]!, red = (o?: Extra) => scan('food_pomegranate_01', 1.5, false, o)
+    this.#peel = red()
+    this.root.add(this.#red = new THREE.InstancedMesh(fruit.g, red({ fade: [0, 35] }), FRUIT * 4))
     this.#red.frustumCulled = false; this.#red.receiveShadow = true; this.#red.layers.set(NO_MIRROR)
     this.made = new Made(name => get(name).map(p => ({ g: p.g, m: scan(name, name === 'fern_02' ? 1.15 : 2, true) })))
     this.cover = new Cover(get, scan, q); this.bushes = new Bushes(q); this.shrubs = new Shrubs(q)
-    this.sources = new Sources([fruit.g, red])
+    this.sources = new Sources([fruit.g, red({ fade: LIES })])
     this.root.add((this.deposits = new Deposits()).root); this.deposits.root.visible = false
     this.old = new OldPlaces(this.made.materials, this.rocks.form, t => this.trees.bark(t))
     this.root.add(this.made.root, this.cover.root, this.bushes.root, this.shrubs.root, this.sources.root, this.old.root)
@@ -194,8 +195,8 @@ export class Garden {
       // The mirror has the land to 25 cm below the water too, or a wave shows sky between a bank and its picture. Only the land, or a stone in the water shows its wet part. Not deeper: there hang the borders of the pieces of land, and they are straight bars in the lake.
       const scene = a[1] as THREE.Scene, first = scene.onBeforeRender, deep = Math.min(0.25, Math.max(0, now.elements[13]! - WATER) / 2) // the cut must stay in front of a camera that is near the water
       scene.onBeforeRender = (_r, _s, c) => { const e = c.projectionMatrix.elements; this.#dip.value.set(deep, Math.hypot(e[2]!, e[6]!, e[10]! - 1)) }
-      this.trees.pass.mirror = true
-      try { mirror.apply(water, a) } finally { this.#dip.value.set(0, 0); this.trees.pass.mirror = false; scene.onBeforeRender = first }
+      this.trees.pass.mirror = true; air.mirrors.value = 1
+      try { mirror.apply(water, a) } finally { this.#dip.value.set(0, 0); this.trees.pass.mirror = false; air.mirrors.value = 0; scene.onBeforeRender = first }
     }
     this.root.add(water)
   }
@@ -205,10 +206,13 @@ export class Garden {
   /** The ground is different here now: what grows on it is made again. */
   again(x: number, z: number, r: number) { this.cover.again(x, z, r); this.bushes.again(x, z, r) }
 
+  /** Seconds, for what goes over from one form to another. */
+  clock = () => performance.now() / 1000
   /** all: this picture must be right at once. */
   update(t: number, camera: THREE.Camera, all = false) {
     const { x, z } = camera.position
-    air.time.value = t; air.eye.value.copy(camera.position)
+    air.time.value = t; air.eye.value.copy(camera.position); air.fade.value = all ? 0 : FADE
+    choose(camera.position, this.clock(), all)
     this.land.update(x, z, all)
     const c = terrain().cavesNear(x, z, 120).sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0]
     air.cave.value.set(c?.x ?? 1e6, c?.z ?? 0, (c?.y ?? 0) + 1.85)
@@ -281,5 +285,5 @@ export class Garden {
   }
 
   /** A fruit for the paw. */
-  fruit() { return new THREE.Mesh(this.#red.geometry, this.#red.material) }
+  fruit() { return new THREE.Mesh(this.#red.geometry, this.#peel) }
 }
