@@ -51,6 +51,9 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "Things that stand out are landmarks: a lake, a pool, a river, a ford, a cave, a great tree, tall rocks, thick pines, berry bushes, a clay bank and long grass. They come from the land, so the same piece always has the same ones.",
     "The program looks only at the land near a point, and keeps only the last pieces that somebody used. So a far walk does not make it slow.",
     "The window draws the land up to 420 m round the camera, and up to 260 m on a phone. Two helpers beside the page make the pieces, the nearest first. Grass and flowers stand only near the camera, those further away have a simpler shape, far ground has fewer points, and trees far away are flat pictures of themselves.",
+    "Nothing changes its form at once while you look. Which form a thing has is chosen anew when the camera has gone a metre. What is different then goes over in half a second: the dots of the one form go and those of the other come. After that it stands clean, so nothing is between two forms while you stand still. A tree that he planted changes in the same way, only nearer to you. The picture of the shadows moves in whole dots of itself and fades at its border, so no shadow swims or comes at once. His own pictures have no such dots in between: there each thing has one clean form.",
+    "Grass, flowers and ferns grow up out of the ground, plant by plant, as the camera comes near, and go down again behind it. Rocks, small stones and what lies there to be taken come and go in dots, as the trees do. The lists hold a little more land than one sees, so a late list is never seen. A tall tree far away keeps its shadow as long as the shadow falls where one looks.",
+    "tools/pop-look.ts measures this. It moves the camera in small steps and draws each step two times from the same place, first as it was chosen before and then as it is chosen now. What is not the same came or went without a reason.",
     "Haze hides where the drawn land ends. It lies low: from high up it is thin, and you see far. The lakes mirror the banks and the trees. When a hill hides the water, nothing is made for the mirror, and only what the mirror can show is drawn in it.",
     "Near the camera the water is clear where it is shallow, and light moves on its bed. It glitters towards the sun and the moon, the rain draws rings on it, and a thin pale line goes along the bank. The page keeps a small picture of the ground round the camera for this, and writes only what is new. Water that is far away gets a new mirror less often, because it is small in the picture.",
     "Steep rock has its picture from the side, and flowers and ferns have clean edges.",
@@ -94,6 +97,8 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "src/server/grove.ts",
     "src/shared/felled.ts",
     "src/web/trees.ts",
+    "src/web/pop-bench.ts",
+    "tools/pop-look.ts",
     "src/web/species.ts",
     "src/web/twigs.ts",
     "src/web/felling.ts",
@@ -2751,6 +2756,28 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
    "files": [
     "src/shared/failing.ts",
     "tools/failing.ts"
+   ],
+   "state": "built"
+  },
+  {
+   "id": "faults-tool",
+   "group": "grow",
+   "name": "The silent faults",
+   "what": "Where the world does something else than he meant, or nothing, and says nothing of it. For the owner, to see what to repair.",
+   "how": [
+    "Somebody asks for it by hand, with the folder of a life. It only reads: his journal, what he read before each thought, and the files of his state.",
+    "Eight checks: he meant one thing and got another one, the same poor result three times in two of his days, an hour of work or waiting that changed nothing, a part of the code that never fires or fires no more, a line that stands in more than half of the thoughts of a day, two texts that cannot both be true, food and things that go away or go bad without a word, and a step of his plan that does not move.",
+    "It knows no fault by its name. What must fire it finds in the code itself: the lines of each part, the fields of each record and the fixed words that a field can hold. So a new part is in it without a change here.",
+    "When two of his acts get the same answer from the land, it looks for lines of the code that count only one of them.",
+    "What took his time comes first, with his hours. Each line has a number, two examples and, when it is known, the place in the code.",
+    "It can be wrong: a fire goes out by itself, and a field can be rare. So somebody reads the examples before a repair."
+   ],
+   "to": {
+    "failing": "takes from it what he did in each thought",
+    "loops": "takes from it what each answer means"
+   },
+   "files": [
+    "tools/faults.ts"
    ],
    "state": "built"
   },

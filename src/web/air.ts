@@ -8,8 +8,8 @@ export type Quality = { exact?: true; grass: number; flowers: number; shadow: nu
 export type Piece = { part: string; g: THREE.BufferGeometry; long: number }
 
 /** Shared by all materials here: the time, and the direction and colour of the light in the haze. */
-export const air = { time: { value: 0 }, to: { value: new THREE.Vector3(0, 0.2, -1) }, glow: { value: new THREE.Color() }, haze: { value: new THREE.Color() }, year: { value: new THREE.Vector4() }, small: { value: new THREE.Vector4(1e6, 0, 1e6, 0) }, trod: { value: Array.from({ length: 8 }, () => new THREE.Vector3(1e6, 0, 0.1)) }, trods: { value: 0 }, wet: { value: 0 }, kinds: { value: null as THREE.Texture | null }, cave: { value: new THREE.Vector3(1e6, 0, 0) }, eye: { value: new THREE.Vector3() }, him: { value: new THREE.Vector3(1e6, 0, 0) }, end: { value: 400 },
-  roofs: { value: Array.from({ length: 4 }, () => new THREE.Vector4()) }, caps: { value: Array.from({ length: 4 }, () => new THREE.Vector4(-99, 0, 0, 0)) } } // haze: its colour. The fog colour of three.js is made for the screen, and these shaders need light. year: yellow leaves, snow, wind. small: two spots where the grass lies down, x and z. trod: eight more under the animals that are nearest, x, z and how far round. trods: so many of them are in use. wet: how wet the open ground is, 0 to 1. kinds: which kind of land it is round the camera, see cover.ts. cave: the nearest one, and the height under its roof. eye: the camera, also while the water is drawn. him: where he stands. end: how far the land goes. roofs: x, z and the direction of what he built, caps: its height, how much of each side is done, and 1 for a shelter
+export const air = { time: { value: 0 }, to: { value: new THREE.Vector3(0, 0.2, -1) }, glow: { value: new THREE.Color() }, haze: { value: new THREE.Color() }, year: { value: new THREE.Vector4() }, small: { value: new THREE.Vector4(1e6, 0, 1e6, 0) }, trod: { value: Array.from({ length: 8 }, () => new THREE.Vector3(1e6, 0, 0.1)) }, trods: { value: 0 }, wet: { value: 0 }, kinds: { value: null as THREE.Texture | null }, cave: { value: new THREE.Vector3(1e6, 0, 0) }, eye: { value: new THREE.Vector3() }, was: { value: new THREE.Vector3() }, now: { value: new THREE.Vector3() }, go: { value: 1 }, him: { value: new THREE.Vector3(1e6, 0, 0) }, end: { value: 400 }, fade: { value: 0 }, mirrors: { value: 0 },
+  roofs: { value: Array.from({ length: 4 }, () => new THREE.Vector4()) }, caps: { value: Array.from({ length: 4 }, () => new THREE.Vector4(-99, 0, 0, 0)) } } // haze: its colour. The fog colour of three.js is made for the screen, and these shaders need light. year: yellow leaves, snow, wind. small: two spots where the grass lies down, x and z. trod: eight more under the animals that are nearest, x, z and how far round. trods: so many of them are in use. wet: how wet the open ground is, 0 to 1. kinds: which kind of land it is round the camera, see cover.ts. cave: the nearest one, and the height under its roof. eye: the camera, also while the water is drawn. him: where he stands. end: how far the land goes. fade: over how much of the distance one form goes over into the next one, 0: at once, for his eyes and for a picture that must be clean. mirrors: 1 while the water is drawn. roofs: x, z and the direction of what he built, caps: its height, how much of each side is done, and 1 for a shelter
 /** How much of a roof is over a point, 0 to 1: one that he made, or the cave. For the rain, the snow and the falling leaves. */
 export const UNDER = `uniform vec4 uRoofs[4],uCaps[4];uniform vec3 uCave;float under(vec3 p,float e){float u=0.;for(int i=0;i<4;i++){vec4 r=uRoofs[i],c=uCaps[i];if(c.x<-50.)continue;
   vec2 q=p.xz-r.xy;q=vec2(q.x*r.z-q.y*r.w,q.x*r.w+q.y*r.z);
@@ -30,6 +30,30 @@ export const softly = () => { // only when the page draws: a test has no picture
   for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) { const u = x / 4, v = y / 4, i = Math.floor(u), j = Math.floor(v), p = ease(u - i), q = ease(v - j); dots[y * W + x] = 255 * ((at(i, j) * (1 - p) + at(i + 1, j) * p) * (1 - q) + (at(i, j + 1) * (1 - p) + at(i + 1, j + 1) * p) * q) }
   return (noise = Object.assign(new THREE.DataTexture(dots, W, W, THREE.RedFormat), { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true, needsUpdate: true }))
 }
+/** Plants grow up from the ground over so much of their height for each share of the way. */
+export const FADE = 0.14
+const SECONDS = 0.5, STEP = 1, FAST = 1.5
+/** So far the camera can be from the places that the forms are chosen for, also in a fast flight: the lists have so much more of the land. */
+export const LAG = 3.5
+/** How often the places became other ones. A list for exactly these places is right until this changes. */
+export let turns = 0
+let at = 0
+/**
+ * Which form a thing has is chosen for a place of the camera, and not in each frame. When the camera has gone a metre, all that is different from the new place goes over in half a second, dot by dot, and then it stands clean. So at rest nothing is between two forms, and a small step to and fro changes nothing.
+ * A fast flight makes it shorter, and a jump of the camera needs no change. all: this picture must be right at once.
+ */
+export function choose(eye: THREE.Vector3, seconds: number, all = false) {
+  const { was: { value: was }, now: { value: now }, go } = air, step = eye.distanceTo(last), dt = Math.max(0, seconds - at)
+  last.copy(eye); at = seconds
+  if (all || step > LAG || !turns) { if (!turns || go.value < 1 || !now.equals(eye)) turns++; was.copy(eye); now.copy(eye); go.value = 1; return }
+  if (go.value < 1 && (go.value = Math.min(1, go.value + Math.max(dt / SECONDS, step / FAST))) === 1) { was.copy(now); turns++ }
+  if (go.value === 1 && now.distanceTo(eye) > STEP) { was.copy(now); now.copy(eye); go.value = 0; turns++ }
+}
+const last = new THREE.Vector3()
+/** The share of a form that is there at a place with this line: 1 or 0, and between them while it goes over. */
+export const PART = 'uniform vec3 uWas,uNow;uniform float uGo,uMirrors;float part_(vec2 p,float line){return mix(step(distance(p,uWas.xz),line),step(distance(p,uNow.xz),line),uGo);}'
+/** A pattern of dots from 0 to 1 that has no lines. Of two forms one has the dots under a number and the other one the rest, so together they always fill the picture. */
+export const DOTS = 'fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))'
 /** Layer 1 is not drawn in the reflection. */
 export const NO_MIRROR = 1
 
@@ -72,7 +96,11 @@ function cutOut(from: ImageBitmap): Promise<ImageBitmap> {
   return createImageBitmap(d, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
 }
 
-type Extra = { dull?: true; snow?: number | string; through?: number; leafy?: 1; vhead?: string; vbody?: string; vend?: string; head?: string; body?: string; uniforms?: Record<string, THREE.IUniform>; normal?: string }
+/** In the mirror there is only the form that is not near, so there it has no line where it comes. A form that is not there at all has no size, and costs no dots. */
+const FADES = '{vec2 at_=instanceMatrix[3].xz;float to_=instanceMatrix[1].y<.9999*length(instanceMatrix[1].xyz)?uLines.z:uLines.y;vFade=vec2(uLines.x>0.&&!(uMirrors>.5&&to_>0.)?part_(at_,uLines.x):0.,to_>0.?part_(at_,to_):1.);if(vFade.y<=vFade.x)transformed*=0.;}'
+export type Extra = { dull?: true; snow?: number | string; through?: number; leafy?: 1; vhead?: string; vbody?: string; vend?: string; head?: string; body?: string; uniforms?: Record<string, THREE.IUniform>; normal?: string; fade?: Lines | string }
+/** For copies: from which line on it comes, up to which line it is there, in metres from the camera, and up to which one when it lies on its side. 0: no such line. Another form has the same line the other way round. As words of the shader: what sets vFade, for a thing that is not a copy with such lines. */
+export type Lines = readonly [from: number, to: number, lies?: number]
 /** Snow on what looks up, in patches first. Not under a roof of his, and not in the water. */
 const SNOW = (much: number | string = 0.95) => `if(uYear.y>0.){vec3 wp=cameraPosition+(vec4(-vViewPosition,0.)*viewMatrix).xyz;float in_=under(wp,0.);
   float sn=.5+.22*sin(wp.x*1.7+sin(wp.z*1.3)*1.6)+.18*sin(wp.z*2.9-wp.x*1.1)+.1*sin(wp.x*7.+wp.z*5.);
@@ -88,9 +116,10 @@ export const FALL = `if(uYear.x>0.){float fn=.5+.3*sin(vLeaf.x*1.9+sin(vLeaf.z*1
 export function material(p: THREE.MeshStandardMaterialParameters, o: Extra = {}) {
   const { roughness = 0.85, ...rest } = p, m = o.dull ? (new THREE.MeshLambertMaterial(rest as THREE.MeshLambertMaterialParameters) as unknown as THREE.MeshStandardMaterial) : new THREE.MeshStandardMaterial({ roughness, ...rest })
   m.onBeforeCompile = s => {
-    Object.assign(s.uniforms, { uTo: air.to, uGlow: air.glow, uHaze: air.haze, uEnd: air.end, uTime: air.time, uYear: air.year }, underAir, o.uniforms)
-    s.vertexShader = `uniform float uTime;uniform vec4 uYear;${o.leafy ? 'varying vec3 vLeaf;' : ''}${o.vhead ?? ''}\n` + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n${o.leafy ? 'vLeaf=(instanceMatrix*vec4(position,1.)).xyz;' : ''}${o.vbody ?? ''}`).replace('#include <project_vertex>', `#include <project_vertex>\n${o.vend ?? ''}`)
-    s.fragmentShader = `uniform vec3 uTo,uGlow;uniform vec4 uYear;${HAZE}${UNDER}${o.leafy ? 'varying vec3 vLeaf;' : ''}${o.head ?? ''}\n` + s.fragmentShader
+    Object.assign(s.uniforms, { uTo: air.to, uGlow: air.glow, uHaze: air.haze, uEnd: air.end, uTime: air.time, uYear: air.year }, underAir, o.fade && { uWas: air.was, uNow: air.now, uGo: air.go, uMirrors: air.mirrors, ...(typeof o.fade !== 'string' && { uLines: { value: new THREE.Vector3(o.fade[0], o.fade[1], o.fade[2] ?? o.fade[1]) } }) }, o.uniforms)
+    s.vertexShader = `uniform float uTime;uniform vec4 uYear;${o.leafy ? 'varying vec3 vLeaf;' : ''}${o.fade ? `${PART}uniform vec3 uLines;varying vec2 vFade;${typeof o.fade === 'string' && o.fade.includes('aHere') ? 'attribute vec4 aHere;' : ''}` : ''}${o.vhead ?? ''}\n` + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n${o.leafy ? 'vLeaf=(instanceMatrix*vec4(position,1.)).xyz;' : ''}${o.vbody ?? ''}${typeof o.fade === 'string' ? o.fade : o.fade ? FADES : ''}`).replace('#include <project_vertex>', `#include <project_vertex>\n${o.vend ?? ''}`)
+    s.fragmentShader = `uniform vec3 uTo,uGlow;uniform vec4 uYear;${HAZE}${UNDER}${o.leafy ? 'varying vec3 vLeaf;' : ''}${o.fade ? 'varying vec2 vFade;' : ''}${o.head ?? ''}\n` + s.fragmentShader
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\n${o.fade ? `if(vFade.x>0.||vFade.y<1.){float dot_=${DOTS};if(dot_<vFade.x||dot_>=vFade.y)discard;}` : ''}`)
       .replace('#include <map_fragment>', `#include <map_fragment>\n${o.body ?? ''}${o.leafy ? FALL : ''}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${o.normal ?? ''}${SNOW(o.snow)}`)
       .replace('#include <opaque_fragment>', `float toSun=max(dot(normalize((vec4(-vViewPosition,0.)*viewMatrix).xyz),uTo),0.);
@@ -101,7 +130,7 @@ export function material(p: THREE.MeshStandardMaterialParameters, o: Extra = {})
         #include <tonemapping_fragment>`)
       .replace('#include <fog_fragment>', '')
   }
-  m.customProgramCacheKey = () => [o.dull, o.snow, o.through, o.leafy, o.vhead, o.vbody, o.vend, o.head, o.body, o.normal].join('|')
+  m.customProgramCacheKey = () => [o.dull, o.snow, o.through, o.leafy, o.vhead, o.vbody, o.vend, o.head, o.body, o.normal, typeof o.fade === 'string' ? o.fade : !!o.fade].join('|')
   return m
 }
-export const tinted = (name: string, r: number, g: number, b: number, bumps = name) => material({ map: image(`${name}_d`), normalMap: image(`${bumps}_n`, false), color: new THREE.Color(r, g, b) })
+export const tinted = (name: string, r: number, g: number, b: number, bumps = name, o: Extra = {}) => material({ map: image(`${name}_d`), normalMap: image(`${bumps}_n`, false), color: new THREE.Color(r, g, b) }, o)

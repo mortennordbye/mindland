@@ -17,7 +17,7 @@ const FULL: Quality = { grass: 34000, flowers: 1, shadow: 2048, mirror: 768, rea
 const models = (): Piece[] => Array.from({ length: 5 }, () => ({ part: 'x', g: new THREE.BoxGeometry(0.1, 0.1, 0.1), long: 0.1 }))
 const cover = (q = FULL) => new Cover(models, () => new THREE.MeshBasicMaterial(), q)
 const look = (c: Cover, x: number, z: number) => { const camera = new THREE.PerspectiveCamera(); camera.position.set(x, ground(x, z) + 1.6, z); c.update(camera, true) }
-const meshes = (c: Cover) => c.root.children as THREE.InstancedMesh[]
+const meshes = (c: Cover) => (c.root.children as THREE.InstancedMesh[]).filter(m => !m.name.endsWith(' near')) // the fine forms near the camera are the same plants once more
 /** All plants, also the ones that are too far away to be drawn now. Each square keeps its number of plants in the part of the list that it sends. */
 const plants = (c: Cover) => meshes(c).flatMap(m => { const all: { what: number; name: string; x: number; y: number; z: number }[] = [], e = m.instanceMatrix.array, n = m.instanceMatrix.updateRanges[0]!.count / 16; for (let i = 0; i < n; i++) all.push({ what: m.instanceMatrix.count, name: m.name, x: e[16 * i + 12]!, y: e[16 * i + 13]!, z: e[16 * i + 14]! }); return all })
 const near = (c: Cover, x: number, z: number, r: number) => plants(c).filter(p => Math.hypot(p.x - x, p.z - z) < r).map(p => `${p.what},${p.x},${p.y},${p.z}`).sort()

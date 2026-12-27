@@ -18,7 +18,7 @@ import { formOf } from './shapes.ts'
  * All that lies in one piece of the land is one mesh with one material, so it is one draw call, and one more for its shadow. A piece without any has no mesh.
  * Colour and size of what lies there come from shape.ts, as for every other kind, and the loose pieces have the forms of shapes.ts.
  */
-const FAR = 130, LOOSE = 48, SHADE = 34 // metres from the camera: up to where a patch is drawn, its loose pieces, and its shadow
+const FAR = 130, LOOSE = 48, SHADE = 40 // metres from the camera: up to where a patch is drawn, its loose pieces, and its shadow
 /** One number for each way to lie, for the shader. A loose piece has it plus 10. TURF: grass on the edge of a cut, and BLADE one blade of it. */
 const TURF = 9.01, BLADE = 9.4
 const LIES: Record<RawName, number> = { sand: 0, gravel: 1, shell: 2, salt: 3, chalk: 4, 'red ochre': 4, 'yellow ochre': 4, ash: 5, magnetite: 6, malachite: 7, bitumen: 8 }
@@ -95,7 +95,7 @@ function skin(wet: THREE.IUniform<number>): THREE.MeshStandardMaterial {
         bump_=(.007*fold*(.35+.65*old)+.004*b)*mid+.0012*g*fine;k*=1.+.3*near*dust*max(speck,soil);bump_+=.0012*near*dust*max(speck,soil);rough_=mix(mix(.26,.46,old),.92,max(speck*.8,soil));edge=1.-smoothstep(.98,1.0,run+.05*(a-.5));if(loose){k=c*(.75+.5*b);rough_=.85;bump_=0.;}
       }
       if(lie<2.5||lie>3.5&&lie<7.5||lie>8.5){k*=1.-.42*uWet;rough_=mix(rough_,.42,uWet*.75);}else if(lie<3.5)k*=1.-.18*uWet; // earth and stone get dark in the rain
-      diffuseColor=vec4(k,loose?1.:edge*(1.-smoothstep(${(FAR - 25).toFixed(1)},${(FAR - 4).toFixed(1)},vFogDepth)));if(diffuseColor.a<.02)discard;}`,
+      diffuseColor=vec4(k,loose?1.-smoothstep(${LOOSE - 9}.,${LOOSE - 1}.,vFogDepth):edge*(1.-smoothstep(${(FAR - 25).toFixed(1)},${(FAR - 4).toFixed(1)},vFogDepth)));if(diffuseColor.a<.02)discard;}`,
     normal: `{vec3 dx_=dFdx(vViewPosition),dy_=dFdy(vViewPosition),r1_=cross(dy_,normal),r2_=cross(normal,dx_);float det_=dot(dx_,r1_),lie_=mod(vT.w,10.);vec3 face_=normalize(cross(dx_,dy_));if(vT.w>9.5&&(lie_<2.||lie_>=3.))normal=normalize(mix(normal,face_,lie_<2.?.25:.8));else if(vT.w>9.3&&vT.w<9.5)normal=normalize((viewMatrix*vec4(0.,1.,0.,0.)).xyz);else if(lie_>=4.&&lie_<5.)normal=normalize(mix(normal,face_,.35));else if(lie_>=6.&&lie_<8.)normal=normalize(mix(normal,face_,.45));normal=normalize(abs(det_)*normal+sign(det_)*(dFdx(bump_)*r1_+dFdy(bump_)*r2_));}`,
   })
   m.shadowSide = THREE.BackSide // else a steep wall lies in its own shadow, in stripes
