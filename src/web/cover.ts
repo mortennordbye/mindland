@@ -177,11 +177,12 @@ export class Cover {
   constructor(get: (n: string) => Piece[], scan: (n: string, bright?: number, leafy?: boolean) => THREE.Material, q: Quality) {
     const rich = q.grass / 34000, add = (k: Omit<Kind, 'free' | 'seed' | 'most' | 'side'> & { most?: number; side?: number }) => this.#kinds.push({ most: 0, side: k.what === 'grass' ? 8 : 16, ...k, free: [], seed: this.#kinds.length + 1 })
     const blades = (far = '') => material({ side: THREE.DoubleSide }, {
-      dull: true, snow: 0.12, through: 0.75, uniforms: { uSmall: air.small, uKinds: air.kinds }, vhead: `varying vec3 vT;varying vec3 vC;uniform vec4 uSmall;uniform sampler2D uKinds;${GUST}`,
+      dull: true, snow: 0.12, through: 0.75, uniforms: { uSmall: air.small, uTrod: air.trod, uTrods: air.trods, uKinds: air.kinds }, vhead: `varying vec3 vT;varying vec3 vC;uniform vec4 uSmall;uniform vec3 uTrod[8];uniform int uTrods;uniform sampler2D uKinds;${GUST}`,
       // The grass lies down where the hedgehog is, and in the snow. The colour comes from the place, the tuft and the blade, and is worked out here: a blade has few points and many dots.
       vbody: `vec2 vP=instanceMatrix[3].xz;vec4 K=texture2D(uKinds,vP/${(DOTS * PATCH).toFixed(1)});float own=fract(sin(dot(vP,vec2(12.99,78.23)))*43758.5),gust=gustAt(vP);
         transformed.xz+=uv.y*uv.y*(.05+.16*uYear.z*gust)*vec2(sin(uTime*1.3+6.*own+vP.x*.7+vP.y*.4)*.7+1.9*uYear.z*gust,cos(uTime*1.1+4.*own+vP.y*.8)*.7);
         transformed.y*=(1.-.45*uYear.y)*mix(.25,1.,smoothstep(.08,.42,min(distance(vP,uSmall.xy),distance(vP,uSmall.zw))));
+        for(int i=0;i<uTrods;i++)transformed.y*=mix(.3,1.,smoothstep(uTrod[i].z*.55,uTrod[i].z*1.25,distance(vP,uTrod[i].xy)));
         float tall_=.5+.25*sin(vP.x*1.1+1.8*sin(vP.y*.9))+.25*sin(vP.y*1.37-vP.x*.6+1.3*sin(vP.x*.45));transformed.y*=(.85+1.05*tall_*tall_)*(.75+.55*fract(own*31.));${far} // high here and low there
         float n=.5+.25*sin(vP.x*.5+sin(vP.y*.37)*2.)+.25*sin(vP.y*.61-vP.x*.23),far_=.5+.5*sin(vP.x*.11+1.7*sin(vP.y*.083))*sin(vP.y*.13-vP.x*.047),wet_=smoothstep(-.12,-.42,instanceMatrix[3].y);
         vec3 high=mix(vec3(.135,.31,.035),vec3(.32,.42,.07),n);high=mix(high,vec3(.10,.24,.05),K.x*.6);high=mix(high,vec3(.27,.33,.13),K.y*.6);high=mix(high,mix(vec3(.22,.38,.055),vec3(.46,.39,.10),far_*.65+n*.35),K.w*.75);

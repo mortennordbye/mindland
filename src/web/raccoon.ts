@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { NO_MIRROR } from './air.ts'
 import { homeAt, local, outOf, standing, type Built } from '../shared/made.ts'
-import { moves, reach, sits, type Moves, type Pose } from '../shared/gestures.ts'
+import { moves, reach, sits, type Moves, type Pose, type Seen } from '../shared/gestures.ts'
 import { stuff } from '../shared/craft.ts'
 import { poseAt, type State } from '../shared/state.ts'
 import { frailty, oldness } from '../shared/age.ts'
@@ -19,7 +19,7 @@ const IRIS = [0xb9c26a, 0xc9aaa8]
 
 let hairs: THREE.Data3DTexture | undefined // the same for each raccoon, so it is made once
 /** Tiled noise for the hairs: R is the distance to the nearest hair, G and B are random numbers of that hair. */
-function hairTexture(): THREE.Data3DTexture {
+export function hairTexture(): THREE.Data3DTexture {
   if (hairs) return hairs
   const cells = 10, res = 5, n = cells * res, data = new Uint8Array(n * n * n * 4)
   let seed = 11
@@ -144,6 +144,10 @@ export class Raccoon {
   paw = new THREE.Group()
   between = new THREE.Vector3() // the middle between his two palms: what he carries is there
   palms = { L: new THREE.Vector3(), R: new THREE.Vector3() }
+  /** The animal near him that he looks at now. */
+  sees: Seen[] = []
+  /** An animal lies in his arms. */
+  holds = false
   job: Doing | null = null // his work, while his paws are at it
   #job: Doing | null = null; #busy = 0 // the last work, and how much of its pose shows
   #tries = 4 // how often a paw looks for its place. From far away nobody sees it
@@ -250,6 +254,11 @@ export class Raccoon {
     const reach = (much: number) => { chest.worldToLocal(v.copy(aim)); this.#arm(side, much, { at: [k * v.x, v.y, v.z], elbow, palm, close }, walks); chest.updateMatrixWorld(true) }
     for (let i = 0; i < this.#tries; i++) { back(); reach(1); aim.add(goal).sub(this.#palm(side, v)) }
     back(); reach(q)
+  }
+  /** Where an animal lies that he carries, and how it is turned: on his paws, wherever they are, and in his lap when he sits. Across his arms, and it looks to his left. */
+  lies(): { x: number; y: number; z: number; heading: number } {
+    const { x, y, z } = this.between, heading = this.root.rotation.y + Math.PI / 2, lap = THREE.MathUtils.clamp(((this.#hips.y - this.#bones.hips!.position.y) * SCALE) / 0.14, 0, 1)
+    return { x, y: y - 0.03 + 0.1 * lap, z, heading }
   }
   #palm(side: 'L' | 'R', out: THREE.Vector3) { return this.#bones[`hand.${side}`]!.localToWorld(out.set((side === 'L' ? 1 : -1) * 0.11, -0.05, 0.03)) }
 
@@ -379,7 +388,7 @@ export class Raccoon {
     this.#reach = comes('reach', this.#reach, way === 'high' ? 1 : 0, 3)
     this.#dig = comes('dig', this.#dig, way === 'dig' ? 1 : 0, 3)
     this.#sing = comes('sing', this.#sing, doing === 'sing' ? 1 : 0, 3)
-    this.#carry = comes('carry', this.#carry, (s.built.some(b => b.held) || Object.keys(s.carry).some(k => !stuff(k)?.tool || k === 'basket')) && (doing === 'idle' || doing === 'walk' || doing === 'sing') ? 1 : 0, 5)
+    this.#carry = comes('carry', this.#carry, (this.holds || s.built.some(b => b.held) || Object.keys(s.carry).some(k => !stuff(k)?.tool || k === 'basket')) && (doing === 'idle' || doing === 'walk' || doing === 'sing' || (this.holds && (doing === 'rest' || doing === 'eat' || doing === 'drink'))) ? 1 : 0, 5)
     this.#hold = comes('hold', this.#hold, s.holding ? 1 : 0, 5)
     this.#heading ??= p.heading
     const off = Math.atan2(Math.sin(p.heading - this.#heading), Math.cos(p.heading - this.#heading))
@@ -389,7 +398,7 @@ export class Raccoon {
     if (dt > 0) this.#curl = ease(this.#curl, THREE.MathUtils.clamp((this.#heading - this.#lastHeading) / dt, -2, 2), 4)
     this.#lastHeading = this.#heading
     // What the body does by itself. When something else begins in the middle of a small act, the old one goes away softly.
-    const m = moves(s, now, { ...p, heading: this.#heading, ...((st.low || how === 'flat') && { low: how === 'flat' || how === 'four' ? 'lies' : 'sits' }) }), was = this.#moves?.pose
+    const m = moves(s, now, { ...p, heading: this.#heading, ...((st.low || how === 'flat') && { low: how === 'flat' || how === 'four' ? 'lies' : 'sits' }), sees: this.sees }), was = this.#moves?.pose
     if (was && was.key !== m.pose.key) { if (was.k * this.#into > 0.02) { this.#old = { ...was, k: was.k * this.#into, arms: was.arms * this.#into }; this.#fade = 1 } this.#into = m.pose.k > 0.05 ? 0 : 1 }
     this.#moves = m
     this.#fade = Math.max(0, this.#fade - dt / 0.4)

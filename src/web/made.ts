@@ -327,6 +327,8 @@ export class Made {
   #trod = new Trod()
   #floors = new Floors([])
   #sunk = false // the ground is another one since the sheet was laid
+  /** An animal lies in his arms: what he carries besides is not drawn there too. */
+  full = false
   #load = { key: '', on: new THREE.Group() }
   #last: { built: Built[] | null; heaps: unknown; at: number; rows: string } = { built: null, heaps: null, at: 0, rows: '' }
   #tubes: THREE.InstancedMesh
@@ -649,7 +651,7 @@ export class Made {
       g.userData.box = box
     }
     const a = s.activity, busy = !['idle', 'walk', 'sing'].includes(a.kind) && !(a.kind === 'try' && a.then?.event.startsWith('Tried out ')), h = him.rotation.y
-    g.visible = !!key && a.kind !== 'sleep' && a.kind !== 'toilet' && !((busy || a.kind === 'try') && !held)
+    g.visible = !!key && !this.full && a.kind !== 'sleep' && a.kind !== 'toilet' && !((busy || a.kind === 'try') && !held)
     if (!g.visible) return
     const lap = held && busy ? atWork(s, now)?.holds.mine : undefined
     if (lap) { // he works on it, and it lies on his knees

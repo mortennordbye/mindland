@@ -89,7 +89,9 @@ export const failed = (res: ServerResponse) => (e: unknown) => {
 export function openWindow(world: World, view: () => View, eyes: () => Buffer | undefined, dist: string, hosts = ['127.0.0.1', 'localhost'], behind?: (req: IncomingMessage, res: ServerResponse, who?: string) => boolean, past?: (req: IncomingMessage, res: ServerResponse, who: string) => boolean, whoIs: WhoIs = req => req.socket.remoteAddress ?? '', both = false): Server & { windows: () => number; admin: Server } {
   const textures = readdirSync(join(dist, 'garden')).map(f => [`/garden/${f}`, [`garden/${f}`, 'image/webp']] as const)
   const more = ([['progress.js', 'text/javascript; charset=utf-8'], ['wrapped.js', 'text/javascript; charset=utf-8'], ['icon.svg', 'image/svg+xml']] as const).filter(([f]) => existsSync(join(dist, f))).map(([f, type]) => [`/${f}`, [f, type]] as const)
-  const files = new Map([...Object.entries(FILES), ...more, ...textures].map(([url, [file, type]]) => {
+  // The bodies of the animals. The page asks for one only when such an animal is near, so a build without them still opens.
+  const animals = !existsSync(join(dist, 'animals')) ? [] : readdirSync(join(dist, 'animals')).map(f => [`/animals/${f}`, [`animals/${f}`, f.endsWith('.bin') ? 'application/octet-stream' : 'text/plain; charset=utf-8']] as const)
+  const files = new Map([...Object.entries(FILES), ...more, ...textures, ...animals].map(([url, [file, type]]) => {
     const raw = readFileSync(join(dist, file)), body = gzipSync(raw)
     return [url, { type, body, size: raw.length, tag: `"${createHash('sha256').update(body).digest('base64url').slice(0, 20)}"` }]
   }))

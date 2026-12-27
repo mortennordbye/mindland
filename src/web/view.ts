@@ -90,6 +90,7 @@ if (eyes) {
     await pieces.ready(v.state.x, v.state.z, quality.reach)
     garden.made.page(v.page?.title ?? null)
     land.ground.take(v.ground); land.next = v.next
+    await land.near(v.state, v.now, camera)
     land.eyes(v.state, v.now, camera)
     const picture = renderer.domElement.toDataURL('image/jpeg', 0.82)
     well()
@@ -275,7 +276,7 @@ if (eyes) {
     if (!begun) { begun = t; compile() }
     if (t - begun < PATIENCE && !shaders().every(p => p.isReady())) return false
     drawn = true; far(100)
-    document.body.classList.add('here')
+    document.body.classList.add('here'); land.animals.open()
     past.fromLink(); wrap.sign(); wrap.link(params)
     return true
   }

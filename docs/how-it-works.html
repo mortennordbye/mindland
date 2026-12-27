@@ -1939,6 +1939,38 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
   },
 
   {
+   "id": "animal-look",
+   "group": "grow",
+   "name": "Look of the animals",
+   "what": "The bodies of the animals with four legs and of the hens: their fur, feathers and spines.",
+   "how": [
+    "Each body begins as a model that somebody made and gave away with the licence CC BY 4.0. CREDITS.md and assets/animals/LICENSE name the makers. tools/animals bends it into shape, puts bones in it, says at each point how long the hair is and which way it lies, and paints the coats. No code in the running program needs the first models.",
+    "Each kind is one small packed file with a body for near and a light one for far. The window asks for a file only when such an animal is near, and never before its first picture. Until the file is there, or when it cannot come, the fox, the squirrel, the mouse and the hedgehog have the shape that the code makes, and the others are not seen. A file that did not come, or that is cut, is asked for again after some time, and each time it waits longer. A kind that the window does not know is left out.",
+    "Fur is some thin skins, one over the other, with only the hairs drawn on each. Near there are many, far away few or none. Hens have single feathers that lie over each other, and the hedgehog has spines that it brings with it into a ball. The magpie, the duck and the blue tits have small feathers over the body that the code makes. A magpie that chose him has the same shape as the one of the woods, and it can also sit, sleep with its head on its back, be stroked and lie in his arms.",
+    "The cow, the horse, the dog and the cat also have a picture of their skin in the file, one for each coat, so a patch has a natural edge. The long hair of the horse is made of narrow bands that hang from its neck and its tail.",
+    "An animal that he carries lies on his paws wherever they are, also when he is low under a roof, and in his lap when he sits. Up from the ground and down again it takes half a second. What else he carries is not drawn at that time. He looks at an animal that he strokes or carries or that looks at him, and now and then at the nearest one before him. A squirrel and a mouse hold their food between their paws.",
+    "No movement is recorded. Each pose is worked out from what the animal does: stand, look, eat, sit, lie, sleep, dig, climb, walk and run, being stroked and being carried. A step follows the metres that the animal went, so a foot stays where it stands while the body goes over it. One pose goes over into the next, and each animal has its own time. The tail of one that lies or sits is on the ground and not in it, and a cat sleeps with its chin on its paws and its tail to the side.",
+    "A young one has a larger head for its body. A thin one has a narrow body with ribs that show, and an old one has pale hairs round its mouth.",
+    "All animals of one kind are drawn in one call. There is room for a fixed number of triangles in a picture: when many are near, each gets fewer skins of hair, and then the light body. The large ones and the hens throw a shadow of the sun, the small ones have only the soft dark spot under them. Grass lies down under the eight that are nearest.",
+    "For his own eyes the bodies of all that are near him come before his picture is made.",
+    "tools/animals-look.ts makes pictures of made-up animals in the real garden, a row of moments of each step, and numbers."
+   ],
+   "to": {
+    "animals": "gives them their bodies",
+    "eyes": "he sees them as you do",
+    "window": "draws them"
+   },
+   "files": [
+    "src/web/animals.ts",
+    "src/web/gait.ts",
+    "src/web/animals-bench.ts",
+    "tools/animals",
+    "tools/animals-look.ts"
+   ],
+   "state": "work"
+  },
+
+  {
    "id": "ground-look",
    "group": "grow",
    "name": "Look of changed ground",

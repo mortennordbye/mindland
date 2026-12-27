@@ -46,7 +46,7 @@ export type PetsShown = { all: BeingShown[] }
 export const LOOKS: Record<Kind, number> = { dog: 4, cat: 4, hen: 3, pig: 2, cow: 3, horse: 3, hedgehog: 1, squirrel: 1, fox: 1, mouse: 1, magpie: 1 }
 /** The first look of each in plain words, for him and for whoever makes the models. */
 export const COATS: Record<Kind, readonly string[]> = {
-  dog: ['brown with a white chest', 'black with brown legs', 'grey and shaggy', 'yellow with one dark ear'], cat: ['grey with dark stripes', 'black with white paws', 'red with pale stripes', 'white with dark spots'],
+  dog: ['brown with a white chest', 'black with brown legs', 'grey and shaggy', 'yellow with one dark ear'], cat: ['grey with dark stripes', 'black with white paws', 'orange with darker stripes', 'white with dark spots'],
   hen: ['brown', 'white', 'black with a green shine'], pig: ['pink with some dark spots', 'dark brown with stiff hair'], cow: ['brown with a white face', 'black and white', 'pale grey'], horse: ['brown with a black mane', 'pale yellow with a white mane', 'dark grey'],
   hedgehog: ['brown'], squirrel: ['red-brown'], fox: ['red'], mouse: ['brown'], magpie: ['black and white'],
 }
