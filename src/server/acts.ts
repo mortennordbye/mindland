@@ -117,17 +117,17 @@ export class Acts {
     const num = (k: string) => { const v = input[k]; if (typeof v !== 'number' || !Number.isFinite(v)) throw new Unclear(unclear(k)); return v }
     const degrees = (k: string) => num(k) % 360
     const or = (k: string) => (input[k] === undefined ? undefined : str(k))
-    const thing = (v: string) => v.replace(/^the /i, '').toLowerCase()
+    const thing = (v: string) => v.replace(/^the /i, '').toLowerCase(), wheel = (v: string) => w.grown.by('cart', c => c.word(v)) ?? v
     let result: string
     try {
       switch (name) {
         case 'walk_to': result = w.walkTo(thing(str('target'))); break
         case 'walk': result = w.walk(degrees('turn_degrees'), num('metres')); break
         case 'turn': result = w.turn(degrees('degrees')); break
-        case 'pick_up': result = w.grown.by('pets', p => p.lift(thing(str('thing')))) ?? w.pickUp(thing(str('thing')), input.how_many === undefined ? undefined : Math.max(1, Math.round(num('how_many')))); break
+        case 'pick_up': result = w.grown.by('cart', c => c.lift(thing(str('thing')))) ?? w.grown.by('pets', p => p.lift(thing(str('thing')))) ?? w.pickUp(wheel(thing(str('thing'))), input.how_many === undefined ? undefined : Math.max(1, Math.round(num('how_many')))); break
         case 'put_down': {
           const what = or('what'), on = or('on'), many = input.how_many === undefined ? undefined : Math.max(1, Math.round(num('how_many'))), held = w.held()
-          result = w.grown.by('pets', p => p.putDown(what && thing(what), !held, on && thing(on), many)) ?? (held && (!what || isCalled(held.name, thing(what)) || w.making.holdsMat(thing(what))) ? w.putDown(on && thing(on), input.turn_degrees === undefined ? 0 : degrees('turn_degrees')) : w.making.tries.layDown(what, on, many)); break
+          result = (on ? undefined : w.grown.by('cart', c => c.let(what && thing(what)))) ?? w.grown.by('pets', p => p.putDown(what && thing(what), !held, on && thing(on), many)) ?? (held && (!what || isCalled(held.name, thing(what)) || w.making.holdsMat(thing(what))) ? w.putDown(on && thing(on), input.turn_degrees === undefined ? 0 : degrees('turn_degrees')) : w.making.tries.layDown(what && wheel(what), on, many)); break
         }
         case 'say': result = w.say(str('words')); break
         case 'talk_to_yourself': str('words'); result = 'Nobody heard it.'; break

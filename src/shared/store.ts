@@ -2,6 +2,7 @@
  * Places that keep his things: one rule for all of them. What a place is and where it stands gives it four qualities, each from 0 to 1: dry, cool, high and closed.
  * They decide how fast the food in it gets old (state.ts) and which animal can come to it (beasts.ts). No other file has a list of such places. Pure functions, for the world and the windows.
  */
+import { HAULS } from './cart.ts'
 import { stuff } from './craft.ts'
 import { grows } from './grow.ts'
 import { builtBy, design, exposure, homesOf, roofed, vesselOf, within, type Batch, type Built, type DesignName, type Goods, type Heap, type Home } from './made.ts'
@@ -31,7 +32,8 @@ function ownKeeper(b: Built): Keeper | undefined {
   }
   return k ?? undefined
 }
-const keeper = (b: Built): Keeper | undefined => (isOwn(b) ? ownKeeper(b) : KEEPERS[b.what])
+const LOADS = Object.fromEntries(Object.entries(HAULS).map(([k, h]) => [k, { kg: h.kg, on: true as const }]))
+const keeper = (b: Built): Keeper | undefined => (b.haul ? LOADS[b.haul] : isOwn(b) ? ownKeeper(b) : KEEPERS[b.what])
 /** The kilos that he can lay into it or on it. 0: he can lay nothing there. The trap keeps only what swam into it. */
 export const roomIn = (b: Built) => (b.left > 0 || (keeper(b)?.open && !grows('sense')) ? 0 : keeper(b)?.kg ?? design(b.what).keeps ?? 0)
 /** A handful of small things, or a grub, does not stay on a row of sticks. */

@@ -697,6 +697,24 @@ export class Pets implements Part {
     return this.#stroke(b)
   }
   /** A rope or a vine round it: none stays with an animal. */
+  // ---- a horse that draws something, see cart.ts
+
+  /** The horses beside him that he can mean, those that are his first. named: only when his words say so. */
+  drawers(words: string, named = false): { id: string; name: string; his: boolean }[] {
+    const t = ` ${words.toLowerCase().replace(/[^\p{L}]+/gu, ' ')} `, all = this.here.filter(b => b.kind === 'horse' && far(this.#at(b), this.#s) < 5 && this.#size(b, this.#now) > 0.8), says = (b: Being) => /\b(horse|mare|pony|stallion)\b/.test(t) || (!!b.name && t.includes(` ${b.name.toLowerCase()} `))
+    return (named ? all.filter(says) : all).sort((a, b) => Number(b.his !== undefined) - Number(a.his !== undefined) || far(this.#at(a), this.#s) - far(this.#at(b), this.#s)).map(b => ({ id: b.id, name: this.called(b), his: b.his !== undefined }))
+  }
+  /** Where the horse is that stands before the cart. undefined: it is gone, or it is not his any more. */
+  led(id: string): { x: number; z: number; name: string; hungry: boolean; until: number } | undefined { const b = this.his.find(b => b.id === id), p = b && this.#at(b); return b && { x: p!.x, z: p!.z, name: this.called(b), hungry: b.food < 25, until: b.until } }
+  /** It goes this way with the cart behind it. After "until" it does again what it wants, also when nobody leads it any more. */
+  leads(id: string, path: readonly Pt[], start: number, pace: number, until: number, turn?: number): void {
+    const b = this.his.find(b => b.id === id)
+    if (!b) return
+    delete b.up; delete b.turn; delete b.goal
+    Object.assign(b, { path: path.map(([x, z]): Pt => [r2(x), r2(z)]), start, pace: Math.round(pace * 1000) / 1000, then: 'stand', job: 'waits', until, ...(turn !== undefined && { turn: r2(turn) }) }); this.#changed()
+  }
+  free(id: string, now: number): void { const b = this.his.find(b => b.id === id); if (b) { b.until = now; this.#changed() } }
+
   #ties(target: string, what: string): string {
     const [b] = this.#meant(target), with_ = stuff(what).one
     if (!b || !this.#sees(this.#at(b), SIGHT[b.kind])) return this.missing(target)!

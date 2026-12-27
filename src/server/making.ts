@@ -27,6 +27,9 @@ export type Body = {
   enjoy(name: string, much: number, id?: string): void
   readonly wild?: { find(animal: string): unknown; missing(animal: string): string | null; offer(animal: string, reach: number, what?: string): string } // the animals near him
   readonly grown?: Grown // what the flags of "grow" add: see grown.ts
+  tries?(): Trying
+  /** He walks to a place by its name, or to a spot. ask: undefined says that he knows no such place, and nothing happens. */
+  go?(to: string | Pt, ask?: true): string | undefined
 }
 const REACH = 1.3
 const SIP = 0.25 // of a full basin, for one drink or one wash

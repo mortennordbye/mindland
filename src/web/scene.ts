@@ -28,6 +28,7 @@ import { FellingView } from './felling.ts'
 import { GroundLive } from './ground-live.ts'
 import { OtherOne } from './other.ts'
 import { Sprout } from './sprout.ts'
+import { Carts } from './cart.ts'
 import { Broken } from './stone.ts'
 import { Trails } from './trails.ts'
 import { SCALE, EYE_HEIGHT, upright, type Raccoon } from './raccoon.ts'
@@ -108,7 +109,7 @@ export class Scene {
   next: View['next']
   /** Makes a second body like his. */
   another: () => Raccoon = () => { throw new Error('this page makes no second raccoon') }
-  #trails?: Trails; #sprout?: Sprout; #broken?: Broken; #other?: OtherOne; #phone: boolean
+  #trails?: Trails; #sprout?: Sprout; #broken?: Broken; #carts?: Carts; #other?: OtherOne; #phone: boolean
   constructor(renderer: THREE.WebGLRenderer, raccoon: Raccoon, garden: Garden, q: Quality) {
     this.#phone = !q.exact && q.reach < 400
     this.#garden = garden; this.ground = new GroundLive(garden)
@@ -318,7 +319,10 @@ export class Scene {
       for (const m of [...this.#meal.children]) { m.removeFromParent(); (m as THREE.Mesh).geometry.dispose() }
       const o = new Parts(3); piece(o, a.what, 0); o.into(this.#meal, this.#garden.made.materials)
     }
+    this.#garden.made.slices = this.next?.cart?.wheel
     this.#garden.made.drawings(s, now)
+    if (s.built.some(b => b.haul) || this.next?.cart) this.#carts ??= this.#add(new Carts(this.#garden.made.materials))
+    this.raccoon.pull = this.#carts?.update(s, this.next?.cart, now, dt, camera.position) ?? null
     this.raccoon.sees = this.#sees(s, now); this.raccoon.holds = this.#known().some(b => b.then === 'carried'); this.raccoon.update(s, now, dt, camera.position); air.him.value.copy(this.raccoon.root.position)
     this.raccoon.moonlit(this.#asHim ? 0 : this.#moonlit, s.fires, now)
     this.raccoon.root.visible = !this.#grave.update(s, now)
@@ -326,6 +330,7 @@ export class Scene {
     this.raccoon.mirrored(all || this.#garden.reflects(this.raccoon.root.position.x, this.raccoon.root.position.z, camera))
     this.#garden.sources.update(s, now, camera)
     if ((this.#garden.deposits.root.visible = !!s.dug)) this.#garden.deposits.update(s.dug!, now, s, camera, this.#garden.land, all) // the message says how much is gone of them only when they are in his world
+    this.#garden.old.slices = !!this.next?.cart
     this.#garden.old.update(s, now, camera, all)
     if (this.#paws) this.#paws.visible = false
     const worn = this.#clothes.update(s, dt, !this.#asHim), n = this.next?.other
@@ -369,7 +374,7 @@ export class Scene {
     })
     for (const [id, o] of this.#items) if (!s.items.some(i => i.id === id)) { o.removeFromParent(); this.#items.delete(id); if (!isFruit(id)) o.traverse(m => { if (m instanceof THREE.Mesh) m.geometry.dispose() }) }
     // Trees stand still: a new shadow map only when the sun or the body moves, and then not in each frame.
-    const p = this.raccoon.root.position, key = `${this.raccoon.job ? Math.floor(t * 8) : ''}${p.x.toFixed(2)},${p.z.toFixed(2)},${a.kind},${s.holding},${this.#garden.made.changed},${this.#garden.made.hearth.changed},${this.#wonders.changed},${this.#play.changed},${this.#broken?.changed ?? 0},${this.#garden.sources.changed},${this.#garden.old.changed},${this.#garden.deposits.changed},${this.#garden.land.all.size},${this.ground.changed},${this.#felling.changed},${this.animals.shadow}${this.#other ? `,${this.#other.changed}` : ''}`
+    const p = this.raccoon.root.position, key = `${this.raccoon.job ? Math.floor(t * 8) : ''}${p.x.toFixed(2)},${p.z.toFixed(2)},${a.kind},${s.holding},${this.#garden.made.changed},${this.#garden.made.hearth.changed},${this.#wonders.changed},${this.#play.changed},${this.#broken?.changed ?? 0},${this.#carts?.changed ?? 0},${this.#garden.sources.changed},${this.#garden.old.changed},${this.#garden.deposits.changed},${this.#garden.land.all.size},${this.ground.changed},${this.#felling.changed},${this.animals.shadow}${this.#other ? `,${this.#other.changed}` : ''}`
     this.#garden.shadows = key !== this.#shadow.key && this.#shadow.frame <= 0
     if (this.#garden.shadows) { this.#shadow = { key, frame: 5 }; this.#r.shadowMap.needsUpdate = true }
     this.#shadow.frame--

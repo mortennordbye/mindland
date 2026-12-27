@@ -357,6 +357,8 @@ export class Made {
   get materials() { return this.#m }
   /** For the paw: a bowl. */
   tools: Record<'eat', THREE.Group>
+  /** The key of the round slices of wood. What he pulls, its load and these slices are in cart.ts. */
+  slices: string | undefined
   /** The things have changed: the shadows must be drawn again. */
   changed = 0
 
@@ -472,7 +474,7 @@ export class Made {
   /** Makes what looks different now. */
   #make(s: State, now: number) {
     this.#now = now
-    const a = s.activity, up = s.built.filter(b => !b.held), things = up.filter(b => !b.site), homes = homesOf(up), far = (b: Built) => doneNow(b, a, now), groups = (this.#groups = new Map<string, Group>())
+    const a = s.activity, up = s.built.filter(b => !b.held), things = up.filter(b => !b.site && !b.haul), homes = homesOf(up), far = (b: Built) => doneNow(b, a, now), groups = (this.#groups = new Map<string, Group>())
     this.#built = up
     for (const h of homes) {
       const id = `home ${h.id}`, base = this.#homeBase(h)
@@ -485,7 +487,8 @@ export class Made {
     const cuts = works && a.kind === 'work' && (a.act === 'hit' || a.act === 'cut') && !inHouse(works) && Object.values(works.mix).some(m => WOODS.has(m.of ?? '')) ? Math.ceil(far(works) * 6) : 0
     if (works) this.#group(groups, { id: 'work', x: works.x, z: works.z, wide: 1, always: true, more: levels, list: [one(works), ...(cuts ? [{ id: 'chips', key: `chips${works.id}${cuts}`, make: (all: Parts) => { all.begin({ id: works.id, craft: 1 }, this.#base(works), 1); all.lies = this.#lies(works); chips(all, design(works.what), cuts * 14) } }] : [])] })
     const kept = (h: State['heaps'][number]) => (h.in ? up.find(b => b.id === h.in && (b.what === 'shelf' || b.what === 'cold pit' || b.what === 'storehouse' || hangsOn(b))) : undefined)
-    this.#squares('heaps', s.heaps.map(h => ({ id: h.id, x: h.x, z: h.z, key: `${h.id}${h.in ?? ''}${vesselOf(h) ?? ''}${kept(h)?.turn.toFixed(2) ?? ''}${h.x.toFixed(1)},${h.z.toFixed(1)}${lifted(h)},${goodsKey(h.has)}${kept(h) && hangsOn(kept(h)!) ? Object.values(h.has).map(airOf).join() : ''}`, make: all => {
+    const loose = this.slices ? s.heaps.flatMap(h => { if (h.in || !h.has[this.slices!]) return [h]; const { [this.slices!]: _, ...has } = h.has; return Object.keys(has).length ? [{ ...h, has }] : [] }) : s.heaps // cart.ts draws the round slices
+    this.#squares('heaps', loose.map(h => ({ id: h.id, x: h.x, z: h.z, key: `${h.id}${h.in ?? ''}${vesselOf(h) ?? ''}${kept(h)?.turn.toFixed(2) ?? ''}${h.x.toFixed(1)},${h.z.toFixed(1)}${lifted(h)},${goodsKey(h.has)}${kept(h) && hangsOn(kept(h)!) ? Object.values(h.has).map(airOf).join() : ''}`, make: all => {
       const b = kept(h)
       if (h.in && !b) return // in a box or a basket one does not see it
       if (!b) { all.begin({ id: h.id, craft: 1 }, new THREE.Matrix4().compose(new THREE.Vector3(h.x, standing(up, h.x, h.z), h.z), lying(up, h.x, h.z, hash(h.id) % 6, 0.35), ONE)); const v = vesselOf(h), goods = inside(h); return v ? filled(all, goods, v, Object.entries(goods).reduce((n, [k, g]) => n + stuff(k).kg * g.n, 0) / VESSELS[v]!.kg) : heap(all, h.has) }

@@ -51,7 +51,7 @@ function placeAt(s: State, p: Pt): string | undefined {
 // ---- one line for each
 
 function pawsLine(w: World): string {
-  const s = w.state, held = w.held(), all = [...Object.entries(s.carry).filter(([, b]) => b.n > 0).map(([k, b]) => amount(k, b.n)), ...(held ? [the(nameOf(held.name, 'thing that you found'))] : [])]
+  const s = w.state, held = w.held(), pulls = w.grown.by('cart', c => c.holds), all = [...(pulls ? [pulls] : []), ...Object.entries(s.carry).filter(([, b]) => b.n > 0).map(([k, b]) => amount(k, b.n)), ...(held ? [the(nameOf(held.name, 'thing that you found'))] : [])]
   if (!all.length) return 'You have nothing in your paws.'
   const is = (ok: (k: string, b: Goods[string]) => boolean) => Object.entries(s.carry).filter(([k, b]) => ok(k, b)).map(([k, b]) => (b.n === 1 && !/ of /.test(stuff(k).one) ? stuff(k).one : plainOf(k))), verb = (k: string[]) => (k.length > 1 ? 'are' : isAre(k[0]!))
   const wet = is((k, b) => b.wet > 0.4 && !stuff(k).food), old = is((k, b) => !!stuff(k).food && b.old > 0.7), { tries } = w.making

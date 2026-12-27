@@ -2,6 +2,7 @@
  * What he can do at the places with a story: the hidden key, the box, the well, the tracks. Where they are is in src/shared/stories.ts, what they look like in src/shared/olden.ts.
  * Each answer is what he sees and feels at this moment. Nothing says what a thing is for, and no way is the only one: a hard blow opens the box too.
  */
+import { grows } from '../shared/grow.ts'
 import { DAY, HOUR } from '../shared/clock.ts'
 import { stuffIn, stuff, type Action } from '../shared/craft.ts'
 import { caveToWorld, waterNear, type Pt } from '../shared/land.ts'
@@ -97,7 +98,7 @@ export class Stories {
         case 'old stump': return this.#did(o, 'iron') ? 'The stump is grey and soft. A deep crack is in its top, where the iron was.' : `The stump is grey and soft.${(this.#did(o, 'loose') ?? 0) > 0 ? ' The head of an axe is in its top. It moves a little in the crack.' : ' The head of an axe sticks deep in its top, brown with rust. It has no handle.'}`
         case 'old fireplace': return `Black stones lie in a circle, and two flat ones are beside them, as wide as a seat.${warmAsh(o, now, s) ? ' The ash is still warm. Nobody is here. The grass beside one of the flat stones is pressed down.' : ' The ash is cold.'}${has('charcoal') ? ' Pieces of charcoal lie in it.' : ''}`
         case 'hollow tree': return `The tree is so thick that it has a room in it. The hole is as high as your chest.${has('nuts') ? ' Nuts lie in it on dry leaves, in a small heap.' : ' Dry leaves lie in it.'}`
-        case 'broken cart': return `The cart has one wheel left, and moss grows on it.${has('pole') ? ' Two long poles stick out of its front.' : ''}${has('board') ? ' Its floor is of boards, and some are loose.' : ''}${has('rope') ? ' An old rope hangs from its side.' : ''}`
+        case 'broken cart': return `The cart has one wheel left, and moss grows on it.${grows('cart') ? ' The wheel is a round slice of a thick log. A hole is in its middle, and a pole goes through the hole to the other side, where no wheel is.' : ''}${has('pole') ? ' Two long poles stick out of its front.' : ''}${has('board') ? ' Its floor is of boards, and some are loose.' : ''}${has('rope') ? ' An old rope hangs from its side.' : ''}`
         case 'old well': return open ? 'The wall is round, and the flat stone lies beside it. Far down in the dark is water, with a small round piece of sky in it, and your own head. A rope goes down, with a small bucket on it.' : `A flat stone lies on the round wall, wider than the wall itself.${(this.#did(o, 'moved') ?? 0) > 0 ? ' On one side is a dark gap, as wide as your paw.' : ''} When you put your ear on it, you hear a drop fall, and long after it another one.`
         case 'painted rock': return `Red and black lines are on the smooth side of the rock. ${story ? this.picture(story) : ''}${own}`
         case 'wooden chest': return open ? 'The box stands open. Dry grass lies in it.' : `The box is of dark wood, with iron on its corners. The lid does not move. In its front is a small hole, and over the hole a ${story?.sign ?? 'line'} is scratched.${(this.#did(o, 'blows') ?? 0) > 0 ? ' A crack goes through the lid.' : ''}`

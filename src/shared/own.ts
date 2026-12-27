@@ -134,7 +134,7 @@ export const plainName = (act: Action, h: Have) => { const [k = 'stick'] = Objec
 export function lookWords(b: Built): string {
   const d = does(b), h = partsIn(b)
   return [
-    madeWords(b.how ?? 'tie', h), gripWords(gripOf(b) * (1 - 0.6 * b.wear)), d.edge && 'There is a sharp edge on it.', d.far && 'It is longer than you are.', d.room && 'There is room inside it, and small things stay in it.', d.over > 0 && 'It is wide above, and the ground under it lies in the shade.',
+    madeWords(b.how ?? 'tie', h), b.haul === 'sled' ? 'Two smooth poles lie under it, one on each side.' : b.haul && 'It stands on two round slices of wood, and it rolls when you push it.', gripWords(gripOf(b) * (1 - 0.6 * b.wear)), d.edge && 'There is a sharp edge on it.', d.far && 'It is longer than you are.', d.room && 'There is room inside it, and small things stay in it.', d.over > 0 && 'It is wide above, and the ground under it lies in the shade.',
     d.soft && 'It is soft, and it gives way under your paw.', d.kg < 0.8 ? 'It weighs almost nothing.' : d.kg > 7 && 'It is heavy.', b.wear > 0.6 ? 'It is almost in pieces.' : b.wear > 0.25 && 'It is worn, and some of it hangs loose.',
   ].filter(Boolean).join(' ')
 }

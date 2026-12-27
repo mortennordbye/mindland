@@ -15,7 +15,8 @@ The other models and textures of the garden are made from scans of [Poly Haven](
 | trees (`life_*`) | [Island Tree 01](https://polyhaven.com/a/island_tree_01) | Rob Tuytel, Rico Cilliers |
 | bark of the oaks | [Jolcham Oak Bark 01](https://polyhaven.com/a/jolcham_oak_bark_01) | Charlotte Baglioni |
 | bark of the spruces | [Knotted Pine Bark](https://polyhaven.com/a/knotted_pine_bark) | Dimitrios Savva |
-| bark of the Scots pines | [Pine Bark](https://polyhaven.com/a/pine_bark) | Dimitrios Savva |
+| bark of the Scots pines, and of logs on the cart (`cart_*`) | [Pine Bark](https://polyhaven.com/a/pine_bark) | Dimitrios Savva |
+| bark of the wheels, poles and logs of the cart (`cart_*`) | [Bark Willow 02](https://polyhaven.com/a/bark_willow_02) | Charlotte Baglioni |
 | ferns | [Fern 02](https://polyhaven.com/a/fern_02) | Rob Tuytel, Rico Cilliers |
 | grasses of the woods | [Grass Medium 01](https://polyhaven.com/a/grass_medium_01) | Rob Tuytel, Rico Cilliers |
 | grasses of the hills | [Grass Medium 02](https://polyhaven.com/a/grass_medium_02) | Rico Cilliers |

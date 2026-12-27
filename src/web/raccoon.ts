@@ -340,6 +340,8 @@ export class Raccoon {
   /** From far away, fewer layers of fur look the same. */
   detail(distance: number) { this.#tries = distance < 8 ? 4 : distance < 25 ? 1 : 0; const step = distance > 9 ? 4 : distance > 4.5 ? 2 : 1; this.#shells.forEach((m, i) => { m.visible = i % step === 0 && !(step === 2 && distance > 5.8 && i % 8 === 6) }) }
 
+  /** What he pulls behind him, and where his paws hold it. It goes over all other work. */
+  pull: Doing | null = null
   update(s: State, now: number, dt: number, eye: THREE.Vector3) {
     const where = poseAt(s, now), p = { ...where }, dead = !!s.died, doing = s.activity.kind, t = dead ? 0 : now / 1000 % 100000 // a dead one does not breathe
     const ease = (v: number, to: number, speed: number) => mix(v, to, 1 - Math.exp(-dt * speed))
@@ -349,12 +351,12 @@ export class Raccoon {
     if (fit) p.heading = st.how !== 'curled' && this.#sleep < 0.38 ? fit.turn : st.low ? this.#heading ?? p.heading : p.heading // he does not turn while he rolls over
     this.#four = comes('four', this.#four, how === 'four' ? 1 : 0, 2)
     this.#flat = comes('flat', this.#flat, how === 'flat' || (how === 'curled' && st.low && !dead) ? 1 : 0, 1.35)
-    this.#rest = comes('rest', this.#rest, how === 'four' || how === 'flat' ? 0 : (how === 'sit' && st.low) || s.activity.kind === 'rest' || s.activity.kind === 'toilet' || sits(s, now) || atWork(s, now)?.sit || (s.activity.kind === 'idle' && frailty(s.body) > 0.72) ? 1 : 0, p.moving ? 6 : s.activity.kind === 'walk' ? 3.5 : 1.6)
+    this.#rest = comes('rest', this.#rest, how === 'four' || how === 'flat' ? 0 : this.pull ? 0 : (how === 'sit' && st.low) || s.activity.kind === 'rest' || s.activity.kind === 'toilet' || sits(s, now) || atWork(s, now)?.sit || (s.activity.kind === 'idle' && frailty(s.body) > 0.72) ? 1 : 0, p.moving ? 6 : s.activity.kind === 'walk' ? 3.5 : 1.6)
     this.#sleep = THREE.MathUtils.clamp(this.#sleep + (doing === 'sleep' ? dt : -dt) / DOWN, 0, 1) // first he curls up, and then he rolls over
     // Out of the shelter to stand up, and back in to sit, on his own feet. Into his bed he goes from where he stood.
     if (doing === 'sleep') { p.x = s.x; p.z = s.z }
     // His work, and when the world sets him to another place in it, he goes there on his own feet and does not jump.
-    const job = atWork(fit && st.how === 'sit' && st.low ? { ...s, x: fit.x, z: fit.z, heading: fit.turn } : s, now), last = this.#last, jump = last ? Math.hypot(p.x - last.x, p.z - last.z) : 0, slip = this.#slip
+    const job = this.pull ?? atWork(fit && st.how === 'sit' && st.low ? { ...s, x: fit.x, z: fit.z, heading: fit.turn } : s, now), last = this.#last, jump = last ? Math.hypot(p.x - last.x, p.z - last.z) : 0, slip = this.#slip
     this.#last = { x: p.x, z: p.z }
     if (dt > 0.5 || !last) slip.x = slip.z = 0
     else {
