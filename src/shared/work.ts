@@ -10,7 +10,7 @@ export type V3 = [number, number, number]
 /** Points are in metres in the world. */
 export type Grip = { at: V3; k: number; close?: number; elbow?: V3; palm?: V3 } // k: how much the paw is there, 0 when it hangs free
 export type Doing = {
-  kind: 'build' | 'tie' | 'weave' | 'hit' | 'dig' | 'gather' | 'lay' | 'raise' | 'brace' | 'craft' | 'pour'
+  kind: 'build' | 'tie' | 'weave' | 'hit' | 'dig' | 'gather' | 'lay' | 'raise' | 'brace' | 'craft' | 'pour' | 'pull' // pull: a cart or a sled behind him, see src/web/cart.ts
   x: number; z: number; heading: number // where he stands, and to where he looks
   lean: number; yaw: number; crouch: number; look: number; sit?: true // lean: how far he bends forward, in radians. yaw: how the shoulders turn. crouch: metres. look: up or down, over what the back does
   L: Grip; R: Grip

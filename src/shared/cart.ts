@@ -5,7 +5,7 @@ import type { Pt } from './land.ts'
 export type Haul = 'cart' | 'sled' | 'axle'
 /** w, d: the ground that it takes, in metres. kg: so much lies on it. him: so far in front of its middle he walks. cells: so many quarters of a metre a way must be wider for it, on each side. half: half of the way between its wheels. */
 export const HAULS: Record<Haul, { w: number; d: number; kg: number; him: number; cells: 1 | 2; half: number }> = {
-  cart: { w: 1.24, d: 1.5, kg: 50, him: 1.46, cells: 2, half: 0.5 }, sled: { w: 0.84, d: 1.5, kg: 30, him: 1.5, cells: 1, half: 0.3 }, axle: { w: 1.24, d: 0.6, kg: 0, him: 0.5, cells: 2, half: 0.5 },
+  cart: { w: 1.24, d: 1.5, kg: 50, him: 1.46, cells: 2, half: 0.5 }, sled: { w: 0.84, d: 1.5, kg: 30, him: 1.5, cells: 1, half: 0.3 }, axle: { w: 1.24, d: 0.6, kg: 0, him: 0.34, cells: 2, half: 0.5 },
 }
 export const WHEEL = 0.3 // metres: half of a wheel
 /** The animal walks between him and the shafts. */

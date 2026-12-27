@@ -9,6 +9,7 @@ import { terrain, type Cave } from '../shared/terrain.ts'
 import type { Bare } from './cover.ts'
 import { air, material, NO_MIRROR } from './air.ts'
 import { axeHead } from './goods.ts'
+import { oldCart } from './cart.ts'
 import { CUTS, cutSign, footprint, onCave, onRock, signLines, type Now } from './lines.ts'
 import { DARK, GREY, Parts, turned, UP, type Kind, type V3 } from './parts.ts'
 import { caveTurn } from './rocks.ts'
@@ -282,6 +283,8 @@ function small(id: string, m: Record<Kind, THREE.Material>): THREE.Group {
 /** All of it, round the camera. */
 export class OldPlaces {
   root = new THREE.Group()
+  /** With "cart" the old cart has a round slice of wood as its wheel, as he is told. */
+  slices = false
   /** The shadows must be drawn again. */
   changed = 0
   #m: Record<Kind, THREE.Material>
@@ -340,7 +343,8 @@ export class OldPlaces {
 
   #place(o: Old, old: Olden | undefined, now: Now): Out {
     const out: Out = { on: new THREE.Group(), decals: [] }, turn = Math.atan2(o.out[0], o.out[1]), s = new Site(o.id, o.at, turn), story = this.#squares.find(q => q.key === o.of)?.story, did = (w: string) => old?.did[`${o.id}/${w}`] ?? 0, y = ground(...o.at)
-    LOOK[o.name]!(s, o, did, story)
+    if (o.name === 'broken cart' && this.slices) { const c = oldCart(o.id, did('board') > 0, !did('pole')); c.rotation.y += turn; out.on.add(c) }
+    else LOOK[o.name]!(s, o, did, story)
     if (story?.hides.includes(o.id) && !did('hid') && HID[o.name]) { const [u, h, v] = HID[o.name]!; s.o.plain(new THREE.BoxGeometry(0.09, 0.012, 0.045), story.kind === 'plate' ? 0xe9e6da : 0x3b322b, [u, h + s.y(u, v), v], [0.5, 0.4, 0.3]) }
     s.o.into(out.on, this.#m)
     out.on.position.set(o.at[0], y, o.at[1])
@@ -407,7 +411,7 @@ export class OldPlaces {
       for (const o of q.all) {
         const d = Math.hypot(o.at[0] - x, o.at[1] - z), far = Math.min(SEEN, 40 + 45 * LOOKS[o.name][0]); if (d > far + 15 || o.name === 'marked tree') continue
         const drawn = o.name === 'painted rock' ? drawsAt(...o.at) : undefined, did = old ? Object.entries(old.did).filter(([k]) => k.startsWith(`${o.id}/`)).map(([k, v]) => k.slice(o.id.length) + (/loose|moved|blows/.test(k) ? v : '')).join() : ''
-        want.set(o.id, { key: did + marked(o.id, drawn), x: o.at[0], z: o.at[1], far, make: () => this.#place(o, old, drawn) })
+        want.set(o.id, { key: did + marked(o.id, drawn) + (this.slices && o.name === 'broken cart' ? ' slice' : ''), x: o.at[0], z: o.at[1], far, make: () => this.#place(o, old, drawn) })
       }
       if (q.story && (q.story.kind === 'feathers' || q.story.kind === 'marks')) { const [tx, tz] = q.story.trail[1]!; if (Math.hypot(tx - x, tz - z) < 75) want.set(`trail ${q.key}`, { key: '', x: tx, z: tz, far: 60, make: () => this.#trail(q, q.story!) }) }
     }

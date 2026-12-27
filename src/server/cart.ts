@@ -499,11 +499,10 @@ export class Carts implements Part {
 
   // ---- for the windows, and the end
 
-  shows(): CartShown | undefined {
-    if (this.#shown) return Object.keys(this.#shown).length ? this.#shown : undefined
+  shows(): CartShown {
+    if (this.#shown) return this.#shown
     const { pull, trip, tied } = this.#f, wheel = this.#slice()
-    this.#shown = { ...(pull !== undefined && { pull: { id: pull, ...(trip && { trip: { start: trip.start, lag: r2(trip.lag), long: trip.long, ...(trip.lead && { lead: trip.lead }) } }) } }), ...(Object.keys(tied).length && { tied }), ...(wheel && { wheel }) }
-    return this.shows()
+    return this.#shown = { ...(pull !== undefined && { pull: { id: pull, ...(trip && { trip: { start: trip.start, lag: r2(trip.lag), long: trip.long, ...(trip.lead && { lead: trip.lead }) } }) } }), ...(Object.keys(tied).length && { tied }), ...(wheel && { wheel }) }
   }
   held(by: number): void { if (by > 0 && this.#f.trip) { this.#f.trip.start += by; this.#keep() } }
   wentBack(now: number, by: number): void { this.#f = setBack(this.#f, now, by); this.#keep() }
