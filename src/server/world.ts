@@ -965,6 +965,8 @@ export class World extends EventEmitter {
   #meant(words: string, held = Infinity): string {
     const s = this.state, n = words.trim().toLowerCase(), far = (o: { x: number; z: number }) => Math.hypot(o.x - s.x, o.z - s.z), t = this.making.tries
     if (NATURE_WORDS.test(n) || isStuff(n) || s.items.some(i => i.name === n) || this.place(n) || HOME_WORDS.test(n) || isWater(n) || this.making.find(n) || this.making.holdsMat(n) || this.wild.find(n) || this.wild.missing(n) || t.look(n) || t.lies(n)) return words
+    const hauls = this.grown.by('cart', c => c.called(n))
+    if (hauls) return hauls
     const items = s.items.filter(i => i.id === s.holding || i.mine || s.known[i.name] !== undefined || far(i) < IN_SIGHT).map(i => ({ name: i.name, d: i.id === s.holding ? held : far(i) }))
     const gone = (s.hand?.signs ?? []).flatMap(g => (g.kind === 'gone' && g.name ? [{ name: g.name, d: far(g) }] : []))
     const near = (o: { d: number }) => o.d

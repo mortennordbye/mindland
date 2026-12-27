@@ -9,6 +9,7 @@ import { DRY, his } from './his.ts'
 import { type Have } from '../src/shared/craft.ts'
 import { blocked, connected, rocksNear, type Pt } from '../src/shared/land.ts'
 import { HOUR } from '../src/shared/clock.ts'
+import { SLICE } from '../src/server/cart.ts'
 import { BLOCK, hasCrack, SQUARED, tooLarge, tooSmall } from '../src/shared/stone.ts'
 import type { Raw } from '../src/shared/stone.ts'
 import type { State } from '../src/shared/state.ts'
@@ -81,4 +82,27 @@ test('stone: blocks, squared stones and stones round the fire, in his words', as
   ])
   const one = bench(t, 'stone', [BLOCK, SQUARED])
   await one.all([[{ ...blocks, first: [['hit', ['stone block'], undefined, 'make it square']] }, [{ do: 'go_on', thing: 'the block' }], { paws: { 'squared stone': 1 }, by: { 'stone block': 3 } }]])
+})
+
+// ---- a sled and a cart
+
+/** On the cart or the sled lies this. */
+const load = (has: Have) => (h: Life) => { const b = h.s.built.find(b => b.haul === 'sled' || b.haul === 'cart'), on = h.s.heaps.find(o => o.in === b?.id)?.has ?? {}; return !!b && Object.entries(has).every(([k, n]) => (on[k]?.n ?? 0) === n) }, haul = (...sorts: string[]) => (h: Life) => sorts.every(o => h.s.built.some(b => b.haul === o))
+test('cart: a sled of what he has, its load, and the wheels, in his words', async t => {
+  const h = bench(t, 'cart', [SLICE as unknown as Raw]), wood = { by: { log: 5, pole: 6, vine: 6, stick: 8 }, paws: { 'stone axe': 1 } }, tie: Phrase = ['tie', ['3 poles', '2 vines'], undefined, 'a sled'], sled = { ...wood, first: [tie] }, one = { ...sled, paws: { log: 1 } }
+  const wheels = { by: { log: 1, pole: 7, vine: 6, stick: 8, [SLICE.is]: 4 }, paws: { 'stone axe': 1 } }, axle = { ...wheels, first: [['tie', ['2 round slices', '1 pole'], undefined, 'wheels on a pole'] as Phrase] }
+  await h.all([
+    [wood, [tie, ['tie', ['2 poles', '2 sticks', '2 vines'], undefined, 'a sled'], ['build', ['4 poles', '2 vines'], undefined, 'something to drag heavy logs home']], { so: haul('sled') }],
+    [wood, [['tie', ['3 poles', '2 vines'], undefined, 'a rack to dry fish']], { so: h => h.s.built.some(b => b.what === 'drying rack') }],
+    [sled, [{ do: 'put_down', what: '3 logs', on: 'sled' }, ['stack', ['3 logs'], 'sled'], ['load', ['3 logs'], 'the sled'], ['spread', ['3 logs'], 'on the sled']], { so: load({ log: 3 }), by: { log: 2 } }],
+    [sled, [['stack', ['2 sticks and 1 log'], 'sled'], { do: 'put_down', what: '2 sticks and 1 log', on: 'my sled' }], { so: load({ log: 1, stick: 2 }) }],
+    [one, [{ do: 'put_down', what: 'log', on: 'sled' }], { so: load({ log: 1 }), paws: { log: 0 }, by: { log: 5 } }],
+    [one, [{ do: 'put_down', what: 'log', on: 'beside the sled' }], { paws: { log: 0 }, by: { log: 6 } }],
+    [{ ...sled, first: [tie, ['stack', ['3 logs'], 'sled']] }, [['use', ['sled'], undefined, 'pull the logs home'], ['pull', ['sled'], 'north'], ['press', ['sled'], undefined, 'push it']], { so: load({ log: 3 }), says: /slides behind you/ }],
+    [wood, [['lean', ['log'], 'pole', 'roll the log on the poles'], ['tie', ['1 vine'], 'log', 'pull the log home'], ['stack', ['1 log'], '3 logs', 'roll it on them']], { none: true, by: { log: 5, vine: 6, pole: 6 } }],
+    [axle, [{ do: 'look_at', target: 'axle' }, { do: 'look_at', target: 'the wheels' }, { do: 'walk_to', target: 'axle' }], { no: /do not see more|You know no/ }],
+    [axle, [{ do: 'take_apart', thing: 'axle' }], { by: { [SLICE.is]: 4 } }],
+    [axle, [['tie', ['2 round slices', '1 pole'], undefined, 'another pair of wheels']], { by: { [SLICE.is]: 0, pole: 5 } }],
+    [{ ...axle, first: [...axle.first, tie] }, [['tie', ['sled', '2 vines'], 'axle', 'a cart']], { so: h => haul('cart')(h) && !haul('sled')(h) && !haul('axle')(h), by: { [SLICE.is]: 2, log: 1 } }],
+  ])
 })

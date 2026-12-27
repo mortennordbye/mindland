@@ -561,6 +561,8 @@ export class Trying {
   layDown(thing = '', on = '', many?: number): string {
     const aboard = this.#b.grown?.by('boat', p => p.puts(thing, on, many))
     if (aboard) return aboard
+    const load = thing && on ? this.#b.grown?.by('cart', p => p.puts(thing, on, many)) : undefined
+    if (load) return load
     thing = this.#exact(thing, true)
     const s = this.#s, ash = ASH.test(on.trim()) ? s.fires.filter(f => this.#near(f) < BESIDE).sort((a, b) => this.#near(a) - this.#near(b))[0] : undefined
     if (ash && ash.until > this.#now) on = 'fire'
@@ -1753,6 +1755,7 @@ export class Trying {
   takeApart(name: string): string {
     const wedge = this.#b.grown?.by('stone', p => p.takes(name))
     if (wedge) return wedge
+    name = this.#b.grown?.by('cart', p => p.called(name)) ?? name
     const s = this.#s, now = this.#now, b = this.#thing(name) ?? this.own.find(name) ?? this.#inPaws(name), stands = !b && this.play.find(name)
     if (stands) return this.play.apart(stands)
     const up = b ? undefined : this.digging?.takeUp(name)
