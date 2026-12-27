@@ -85,6 +85,8 @@ export class Fires {
     const wet = (k: string) => { const b = this.#p.batches(k); return b.length ? Math.min(...b.map(o => o.wet)) : 0 }, fine = kinds.filter(k => stuff(k).tinder), dry = 1 - (fine.length ? Math.min(...fine.map(wet)) : Math.min(1, ...kinds.map(wet)))
     const rain = rainAt(now, s) * e.rain, skill = this.#p.skill('making fire')
     if (grows('sense') && fire && this.#harms(fire)) fire = undefined // the old ash lies under his roof. A new fire goes to another spot
+    const ring = this.#b.grown?.by('stone', p => p.place())
+    if (ring && fire && Math.hypot(fire.x - ring[0], fire.z - ring[1]) > 0.8) fire = s.fires.find(f => Math.hypot(f.x - ring[0], f.z - ring[1]) <= 0.8) // he has a hearth here, so not on the old ash beside it
     const at = fire ?? this.#spot()
     if (grows('sense') && !at) return this.#p.fail(act, this.#noSpot(), {}, 0.05) // before any flame is there
     const warm = fire && now - fire.until < 3 * HOUR

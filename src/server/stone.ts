@@ -204,16 +204,17 @@ export class Stone implements Part {
   /** Something that is no wood lies in the coals of a fire with high walls. Else the charcoal beside it would only be more wood for the fire. */
   #melt(word: string, things: string[], at: string, h: Hands): string | undefined {
     if (!/^(burn|cook|blow|fan|melt|smelt|heat|roast|bake|fire|feed|puff|put|place|use|try)$/.test(word)) return
-    const s = this.#s, here = this.heat({}), have = h.have(), mm = this.#b.grown?.matters?.matter, out: Have = {}
-    if (here.walls < 0.5 || (/^(put|place|use|try)$/.test(word) && !FIRE.test(at) && !/\bcoals?\b/.test(at))) return
+    const s = this.#s, here = this.heat({}), have = h.have(), mm = this.#b.grown?.matters?.matter, out: Have = {}, cold = !here.walls && !!this.#hearth(s, 2.6) && !s.fires.some(f => f.until > this.#now && Math.hypot(f.x - s.x, f.z - s.z) < 2.6)
+    if ((here.walls < 0.5 && !cold) || (/^(put|place|use|try)$/.test(word) && !FIRE.test(at) && !/\bcoals?\b/.test(at))) return
     for (const o of [...things, ...at.split(' , ')]) { const p = parse(o); if (p && have[p.what] && !stuff(p.what).tool && out[p.what] === undefined) out[p.what] = Math.min(have[p.what]!, p.n || 12) }
     const ores = ['malachite', 'burnt malachite', 'broken malachite', 'ground malachite'].map(is => mm?.byIs(is)?.id).filter(k => k !== undefined), ore = ores.find(k => out[k])
     if (!ore) return
     if (have.charcoal && !out.charcoal && /\bcoals?|charcoal|blow|\bair\b/.test(`${word} ${at}`)) out.charcoal = Math.min(have.charcoal, 12)
     if (!out.charcoal) return
+    if (cold) return h.fail('burn', 'Between the stones there is only cold ash, and the charcoal stays black.', 0.1)
     const only = { [ore]: out[ore]!, charcoal: out.charcoal }, fire = s.fires.find(f => f.until > this.#now && Math.hypot(f.x - s.x, f.z - s.z) < 2.6)
     if (fire) this.#b.face([fire.x, fire.z])
-    return h.nature('burn', only, `${/^(blow|fan|puff)$/.test(word) ? 'blow ' : ''}${at} fire`) ?? h.fail('burn', /\b(blow\w*|fan\w*)\b/.test(`${word} ${at}`) ? 'It gets black between the coals, and that is all. There is only a little of it.' : 'The green stone gets hot between the coals, and it stays a stone. The coals are red. Only where a wind comes in, they are white.', 0.5)
+    return h.nature('burn', only, `${/^(blow|fan|puff)$/.test(word) ? 'blow ' : ''}${at} fire`) ?? h.fail('burn', /\b(blow\w*|fan\w*)\b/.test(`${word} ${at}`) ? 'It gets black between the coals, and that is all. There is only a little of it.' : `The ${stuff(ore).one} gets hot between the coals, and it does not run. The coals are red. Only where a wind comes in, they are white.`, 0.5)
   }
   #free(): Pt | undefined {
     const s = this.#s
@@ -322,7 +323,7 @@ export class Stone implements Part {
   /** What the laws ask of the fire beside him: is it one of charcoal, and how much stands round it. */
   heat(have: Have): { coal: boolean; walls: number } {
     const s = this.#s, now = this.#now, f = s.fires.filter(f => f.until > now && Math.hypot(f.x - s.x, f.z - s.z) < 2.6).sort((a, b) => this.round(b).walls - this.round(a).walls)[0]
-    return f ? { coal: (have.charcoal ?? 0) >= COALS || (f.coal ?? 0) >= COALS, walls: this.round(f).walls } : { coal: false, walls: 0 }
+    return f ? { coal: (have.charcoal ?? 0) >= COALS, walls: this.round(f).walls } : { coal: false, walls: 0 }
   }
   /** Is the fire beside him as hot as this without his breath? */
   hotter(than: number): boolean { return heatOf({ fire: true, ...this.heat({}), blown: false, sun: 0 }) > than }
@@ -335,7 +336,7 @@ export class Stone implements Part {
     for (const r of near) {
       const w = this.#of(r), key = keyOf(r), spots = [[r.x, r.z]] as const, beside = r.off < NEAR, fact = (is: string, text: string, weight: number, again?: number) => out.push({ key: `rock ${is} ${key}`, text, weight, spots, ...(again && { again }) })
       if (r.off > SEES) break
-      if (w?.split) { if (now - w.split < 3 * DAY || beside) fact('split', `The rock ${beside ? 'beside' : 'near'} you lies in two halves. Their faces are clean and bright, and blocks of stone lie there.`, 0.5); continue }
+      if (w?.split) { if (now - w.split < 3 * DAY || beside) fact('split', `The rock ${beside ? 'beside' : 'near'} you lies in two halves. Their faces are clean and bright${s.heaps.some(o => Object.keys(o.has).some(k => k === this.#kind(BLOCK.is)?.id) && Math.hypot(o.x - r.x, o.z - r.z) < r.r + 3) ? ', and blocks of stone lie there' : ''}.`, 0.5); continue }
       if (!this.#cracked(r)) { if (beside && this.#hot(w, now)) fact('hot', 'The rock beside the fire is so hot that you cannot touch it.', 0.5, SOMETIMES); continue }
       if (!w?.open && !w?.wedges) {
         fact(beside ? 'crack' : 'far', beside ? 'A thin crack runs through the rock beside you.' : 'A thin dark crack runs through a large rock near you.', beside ? 0.42 : 0.3, beside ? OFTEN * 2 : undefined)
@@ -355,12 +356,12 @@ export class Stone implements Part {
     if (fire && is?.ring) {
       if (is.walls < 0.5) say('ring', 'The flames stay inside the ring of stones, and the wood burns slowly. Over the low stones the wind still comes in.')
       else say('walls', 'Between the high stones the fire is much hotter than an open one. The stones glow a little on the inside.')
-      const mm = this.#b.grown?.matters?.matter, there = (name: string) => { const k = mm?.byIs(name); return !!k && !!have[k.id] }
+      const mm = this.#b.grown?.matters?.matter, there = (name: string) => { const k = mm?.byIs(name); return k && have[k.id] ? k : undefined }, white = there('chalk'), green = there('malachite') ?? there('burnt malachite')
       if (is.walls >= 0.5) {
-        if (there('chalk')) say('white stone', 'The white stone beside you is soft, and white dust comes off it. In a common fire it stays as it is.', 0.4)
+        if (white) say('white stone', `White dust comes off the ${white.one} beside you. In a common fire it stays as it is.`, 0.4)
         if (have['dry pot'] || have['soft pot']) say('pot', 'The heat comes to all sides between the high stones, and not to one side only.', 0.4)
         if (have.charcoal) say('coal', 'Charcoal burns without smoke. Where air is blown into it, it gets white and very hot.', 0.41)
-        if (have.charcoal && (there('malachite') || there('burnt malachite'))) say('green', 'Where dust of the green stone falls into the hot coals, the flame gets green.', 0.43)
+        if (have.charcoal && green) say('green', `Where dust of the ${green.one} falls into the hot coals, the flame gets green.`, 0.43)
       }
     }
     const beads = this.#kind('copper beads')?.id
