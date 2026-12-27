@@ -21,7 +21,7 @@ import { Dreams } from './dreams.ts'
 import { Inner } from './inner.ts'
 import { KNOWS_MAKING, KNOWS_TONGUE, knowsNow } from './knows.ts'
 import type { Journal, Step } from './journal.ts'
-import { ALL_FOR_FIRE, presentOf } from './present.ts'
+import { ALL_FOR_FIRE, presentAt } from './present.ts'
 import { LONG_ANSWER, NEAR_LIMIT, SHORT_MONEY, whyBored, whyLong } from './long.ts'
 import { alike, words as wordsIn } from './alike.ts'
 import type { Memory } from './memory.ts'
@@ -473,8 +473,9 @@ export class Mind {
     for (const m of memory.moments) if (thoughts.some(e => e.at === m.at && THOUGHT.test(m.text))) this.#told.add(m.id)
     this.#stands = []; this.#seenNow = []
     this.#marks(...memory.wishes.open)
-    const tells = world.describe(true, memory.wishes.working && nowOf(memory.wishes.working)), present = grows('sense') ? presentOf(world) : [] // in this order: describe() brings his body to now
+    const tells = world.describe(true, memory.wishes.working && nowOf(memory.wishes.working)), { lines: present, left } = presentAt(world, first) // in this order: describe() brings his body to now
     if (present.length) this.#stands = present
+    if (left) this.#then.push(() => world.grown.needs?.heardOf(left, here.at))
     const now = this.#apart([...this.#inner.soften(tells, first || mist).split('\n'), ...(mist ? [MIST] : this.#mist.told ? [CLEAR] : [])]), about: string[] = [], events = first ? s.events.filter(e => e.at >= (memory.last?.start ?? 0) && !this.#left.events.has(`${e.at} ${e.text}`) && !heard.some(h => h.at === e.at && saidLine(h) === e.text) && !(now.includes(e.text) && here.at - e.at < HOUR)).slice(-25).map(e => ({ at: e.at, text: e.text.replace(/^Heard a voice/, 'A voice said') })) : []
     if (present.length) { this.#seenNow = tells.split('\n'); this.#marks(...memory.wishes.open) } // no fact stands beside a step when it stands there anyway
     // Only what is new, and always what people say. Then what he smells, hears and feels on his skin.

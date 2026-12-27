@@ -155,6 +155,18 @@ export class Stores {
     const h = this.#roofNear(), to = h && carries(h)
     return h && (to && hangsUnder(to, this.#s.built) ? this.#hang(to, have) : `${whyNot(h.parts[0], this.#s.built)} You still hold ${words(have)}.`)
   }
+  /** With "sense": he wants to dry what never dries, and it lay in the air for long already. Then he sees that it is as it was, once in a while. Else nothing. */
+  firm(kinds: string[]): string {
+    if (!grows('sense')) return ''
+    const now = this.#now, { grown } = this.#p.body, part = grown?.part('hangs'), said = part && grown?.said
+    for (const k of kinds) {
+      const b = [this.#s.carry, ...this.#p.heaps().map(h => h.has)].flatMap(g => g[k] ?? []).sort((a, b) => b.old - a.old)[0], f = b && firmOf(k, b, '', TRIES_AGAIN)
+      if (!f || (said && !said.may(f, now))) continue
+      if (part) said?.heard(part, [f.key], now)
+      return ` ${f.text}`
+    }
+    return ''
+  }
   /** rest: what he named with it, and what does not hang. */
   #hang(b: Built, have: Have, rest: string[] = []): string {
     const s = this.#s, hung: Have = {}, not = Object.keys(have).filter(k => !hangs(k))
@@ -168,7 +180,7 @@ export class Stores {
       for (const batch of this.#take(k, n, this.#heapOf(b)?.id)) { const h = this.#heapOf(b); s.heaps = h ? s.heaps.map(o => (o === h ? { ...o, has: joined(o.has, k, batch) } : o)) : [...s.heaps, { id: `h${++s.made}`, x: b.x, z: b.z, in: b.id, has: { [k]: batch } }]; hung[k] = (hung[k] ?? 0) + batch.n }
     }
     if (isUnder(b)) return this.#underRoof(b, have, hung, full, rest)
-    const name = called(b), more = not.length > 1 || (have[not[0] ?? ''] ?? 0) > 1, stays = not.length ? `The ${list(not.map(k => (have[k] === 1 ? stuff(k).one : plainOf(k))))} ${more ? 'do' : 'does'} not hang there. ${more ? 'They fall' : 'It falls'} down at once, and you take ${more ? 'them' : 'it'} up again.` : '', no = full ? `There is no room for ${Object.keys(hung).length ? 'more' : 'it'} ${inOn(b, name)}.` : ''
+    const name = called(b), more = not.length > 1 || (have[not[0] ?? ''] ?? 0) > 1, stays = not.length ? `The ${list(not.map(k => (have[k] === 1 ? stuff(k).one : plainOf(k))))} ${more ? 'do' : 'does'} not hang there. ${more ? 'They fall' : 'It falls'} down at once, and you take ${more ? 'them' : 'it'} up again.${this.firm(not)}` : '', no = full ? `There is no room for ${Object.keys(hung).length ? 'more' : 'it'} ${inOn(b, name)}.` : ''
     if (!Object.keys(hung).length) return no || stays || `It hangs ${inOn(b, name)} already.`
     const fell = this.#left + this.#p.spill() // without the basket his paws hold less
     const pieces = Object.values(hung).reduce((a, n) => a + n, 0), what = list(Object.keys(hung).map(plainOf)), p = placeAt(s.built, { x: b.x, z: b.z, in: b.id }), wet = rainAt(this.#now, s) * p.rain > 0.05
@@ -183,7 +195,7 @@ export class Stores {
     if (!Object.keys(hung).length) return no || `The ${them(have)} ${hang(have)} under your roof already.`
     const fell = this.#left + this.#p.spill()
     this.#p.body.face([b.x, b.z]); this.#p.do('hang', 0.05 + Math.min(0.4, 0.02 * Object.values(hung).reduce((a, n) => a + n, 0)), { event: `Hung ${list(Object.keys(hung).map(plainOf))} ${inOn(b, '')}` })
-    const other = rest.length ? `The ${list(rest.map(k => (this.#p.have()[k] === 1 ? stuff(k).one : plainOf(k))))} ${rest.length > 1 || (this.#p.have()[rest[0]!]! > 1 && manyOf(plainOf(rest[0]!))) ? 'stay as they are' : 'stays as it is'}.` : ''
+    const other = rest.length ? `The ${list(rest.map(k => (this.#p.have()[k] === 1 ? stuff(k).one : plainOf(k))))} ${rest.length > 1 || (this.#p.have()[rest[0]!]! > 1 && manyOf(plainOf(rest[0]!))) ? 'stay as they are' : 'stays as it is'}.${this.firm(rest)}` : ''
     return [`The ${them(hung)} ${hang(hung)} from the ${from} under your roof.`, p.rain < 0.1 ? `The rain does not reach ${it}.` : p.rain < 0.3 ? `When it rains, only a little of it comes through to ${it}.` : p.rain < 0.55 ? `When it rains, some of it comes through to ${it}.` : `The roof is thin, and when it rains, much of it comes through to ${it}.`, no, other].filter(Boolean).join(' ') + fell
   }
   /** How many he has with him or beside him, without what is in the heap `not` already. */
@@ -323,7 +335,7 @@ export class Hangs implements Part {
   constructor(_l: Lends) {}
   /** How far his food is on its way to be dry: green, half dry, dry. Each once for what hangs there. */
   tell(s: State, now: number): Fact[] {
-    const out: Fact[] = [], by = s.heaps.filter(h => h.in && Math.hypot(h.x - s.x, h.z - s.z) < NEAR_ROOF)
+    const out: Fact[] = grows('sense') ? this.#lasts(s, now) : [], by = s.heaps.filter(h => h.in && Math.hypot(h.x - s.x, h.z - s.z) < NEAR_ROOF)
     for (const h of by) {
       const b = builtBy(s.built, h.in), far = Math.hypot(h.x - s.x, h.z - s.z)
       if (!b || !hangsUnder(b, s.built) || !isUnder(b) || (far > TOUCH && !isLight(now, s))) continue
@@ -336,11 +348,25 @@ export class Hangs implements Part {
     }
     return out
   }
+  /** Food that does not dry and keeps for long, in his paws or beside him: that it is as firm as before, and that it is still good. */
+  #lasts(s: State, now: number): Fact[] {
+    const near = s.heaps.filter(h => Math.hypot(h.x - s.x, h.z - s.z) < (isLight(now, s) ? NEAR_ROOF : TOUCH)), of = (g: Goods, here: string, open: boolean) => Object.entries(g).flatMap(([k, b]) => [open ? firmOf(k, b, here) : undefined, goodOf(k, b, here)])
+    return [...of(s.carry, ' that you carry', true), ...near.flatMap(h => of(h.has, ' here', placeAt(s.built, h).closed < 0.5))].filter(f => f !== undefined)
+  }
   told(_keys: readonly string[], _now: number): void {}
   held(_by: number): void {}
   wentBack(_now: number, _by: number): void {}
   close(): void {}
 }
+const LASTS = 200, AIRED = 12, SOME_DAYS = 96, FIRM = 0.45, GOOD = 0.7 // hours that food keeps, so that it is one that lasts; hours of its age, and rain can have made them two times as fast; how old it is, of 1: until then it is firm, and from then on it smells
+const TRIES_AGAIN = 20, SEEN_AGAIN = 4 * 24, GOOD_AGAIN = 6 * 24 // hours until he hears it again: when he tries to dry it, when he sees it, and that it is still good
+/** Food that keeps for long as it is, and that no wind and no sun dries: roots, carrots, nuts. */
+const stays = (k: string) => !k.startsWith('~') && !!stuff(k).food && !driesUp(k) && !isDried(k) && (stuff(k).keeps ?? 0) >= LASTS
+const one = (k: string, b: Batch) => b.n === 1 && !/^handful/.test(stuff(k).one), nameOf = (k: string, b: Batch) => (one(k, b) ? stuff(k).one : plainOf(k))
+/** "The roots here are as firm and heavy as before. They did not dry." undefined: it dries, it is fresh, wet or old, so it would not be true or nothing to see. */
+export const firmOf = (k: string, b: Batch, here = '', again = SEEN_AGAIN): Fact | undefined => (!stays(k) || b.old * stuff(k).keeps! < AIRED || b.old >= FIRM || b.wet > 0.3 ? undefined : { key: `firm ${k}`, text: `The ${nameOf(k, b)}${here} ${one(k, b) ? 'is as firm and heavy as before. It' : 'are as firm and heavy as before. They'} did not dry.`, weight: 0.35, again })
+/** "The roots here are some days old, and they are still good." */
+export const goodOf = (k: string, b: Batch, here = ''): Fact | undefined => (!stays(k) || b.old * stuff(k).keeps! < SOME_DAYS || b.old >= GOOD ? undefined : { key: `good ${k}`, text: `The ${nameOf(k, b)}${here} ${one(k, b) ? 'is some days old, and it is' : 'are some days old, and they are'} still good.`, weight: 0.3, again: GOOD_AGAIN })
 /** "The herbs under your roof are half dry." */
 export function driesTo(raw: string, how: 'green' | 'half' | 'dry'): string {
   const name = plainOf(raw).replace(/^(handfuls|bunches) of /, ''), one = raw === 'fish' || raw === 'fruit', is = one ? 'is' : 'are'

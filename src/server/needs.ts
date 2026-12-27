@@ -4,19 +4,24 @@
  */
 import { join } from 'node:path'
 import type { Body } from '../shared/body.ts'
-import { DAY, dayOf, HOUR, hourOf } from '../shared/clock.ts'
+import { DAY, dayNumber, dayOf, HOUR, hourOf } from '../shared/clock.ts'
 import { grows, mayReachHim } from '../shared/grow.ts'
 import type { Heap } from '../shared/made.ts'
+import { EATS } from '../shared/learns.ts'
+import { wasThere } from '../shared/lore.ts'
 import { eases, EDGES, episodeEvent, FEELS, foodFor, isDull, lessonSays, MOST_NEEDS, NEED_KEYS, needLines, needStep, PULSE, pulseOf, SAID_BY, strays, tomorrowSays, worstFirst, type Episode, type NeedKey, type NeedNow, type NeedStep, type Worst } from '../shared/need.ts'
-import { stuff } from '../shared/craft.ts'
+import { list, parse, plainOf, stuff, stuffIn } from '../shared/craft.ts'
 import { bedBeside, bedSays, eveningSays, isSore, loses, NIGHT_WORDS, slept, soreFor, soreSays, underAt, type BedAt, type Night } from '../shared/nights.ts'
-import { homeAt } from '../shared/made.ts'
+import { builtBy, homeAt } from '../shared/made.ts'
+import { lasts } from '../shared/signs.ts'
 import { needs, whyNow, type State } from '../shared/state.ts'
+import { atHome, driesUp, foodHeaps, hangsOn, homesWith } from '../shared/store.ts'
 import { NEAR, type Tie } from '../shared/ties.ts'
 import { GIFTS, LOST, WARMTH } from './angel.ts'
 import { called } from './begun.ts'
 import { load, saveLater } from './keep.ts'
 import { setBack } from './pause.ts'
+import { amount } from './present.ts'
 import { aboutNeed } from './wishes.ts'
 
 export const KEEPS = 3 // bad times of each need
@@ -34,6 +39,14 @@ const STRAYS_AGAIN = 3 * HOUR // so long without pain until his thoughts can tur
 const GOOD_AGAIN = 6 * DAY // a good night is news after a hard one, and else so often
 const evening = (now: number) => dayOf(now - 6 * HOUR) // the hours after midnight belong to the evening before
 const WORK_LASTS = 2 * DAY, MOST_HELPS = 12
+const AWAY = HOUR, FORGETS = 7 * DAY, MOST_LEFT = 6 // so long he was not there, or what is gone was no news; so long, and of so many places at the most, he still knows where food lay that is bad by now
+/** His words for food that he left somewhere, and the name of such a place in the answers. */
+const THAT_LEFT = /\b(?:(?:that|which|where) )?(?:you|i) (?:(?:have |had )?(?:last )?(?:left|laid|put|dropped)|last saw)\b/i, A_SPOT = /^(?:(?:the|that|my|your|a) )*(?:place|spot|heap|pile)?$/i, AT_HOME = /\b(?:home|house|hut|shelter|cabin|den)\b/i, WHERE_WAS = /\bplace where the .+ (?:was|were)$/i
+
+/** A heap as he last saw it. at: when. told: when he last heard of it. Only with "sense": a file of an older program has neither. */
+export type Kept = Heap & { at?: number; told?: number }
+/** Food of his that he cannot find any more. old: it is bad by now, and he can know that from far away. here: he came there, and it is gone. at: when he last saw it. n: how much there was of each. */
+type Left = { id: string; x: number; z: number; at: number; n: Record<string, number>; is: 'old' | 'here'; told?: true }
 
 /** One thing that did him good while it hurt. stale: how long he had not looked at the thing that it came from when the pain began. */
 type Help = { what: string; gave: number; at: number; tie?: { id: string; name: string }; stale?: number }
@@ -48,12 +61,12 @@ type Now = Omit<NeedNow, 'key'> & { from: Partial<Record<NeedStep, number>>; gue
  * open: a bad time that goes on. by: until when this file was kept. asleep: when he fell asleep, as long as he sleeps. heard: when he last heard of each step. eased: the pains that are over and that he has not heard of yet.
  * events: bad times that are over, and the world has not been told. lessons: which bad time he last remembered, and when. evening: the day on which he last heard of tomorrow. plan: when the plan last came in pain. strayed: when he heard that his thoughts turn away.
  * hurt: when a need last hurt. silent: his other thoughts were silent in the last thought that reached him.
- * stores: his food as he last saw it, in each heap. What went bad or was taken while he was away he does not know.
+ * stores: his food as he last saw it, in each heap. What went bad or was taken while he was away he does not know. But with "sense" he knows how long food keeps, and what must be bad by now goes to left.
  * night: his last night, see nights.ts. lay: when he last felt that a night was good. bed: the evening on which he last heard what is under him.
  */
 export type NeedsFile = {
   v: 1; now: Partial<Record<NeedKey, Now>>; open: Partial<Record<NeedKey, Bad>>; past: Episode[]; by?: number; asleep?: number; heard?: Partial<Record<NeedKey, Partial<Record<NeedStep, number>>>>
-  eased?: { key: NeedKey; at: number }[]; events?: string[]; lessons?: Partial<Record<NeedKey, { to: number; at: number }>>; evening?: number; plan?: number; strayed?: number; hurt?: number; silent?: true; stores?: Heap[]; night?: Night; lay?: number; bed?: number
+  eased?: { key: NeedKey; at: number }[]; events?: string[]; lessons?: Partial<Record<NeedKey, { to: number; at: number }>>; evening?: number; plan?: number; strayed?: number; hurt?: number; silent?: true; stores?: Kept[]; left?: Left[]; night?: Night; lay?: number; bed?: number
 }
 /** lines: each is a line of its own in what he reads, the most important first: the needs, the thoughts that go away, the relief, the lesson, tomorrow. worst: undefined when all is well. room: how many new lines and words are left in this thought for what he depends on and his routines. */
 export type Felt = { lines: string[]; worst: Worst | undefined; quiet: boolean; room: { lines: number; words: number } }
@@ -74,6 +87,28 @@ function dirtySince(s: State, step: NeedStep, now: number): number | undefined {
   while (to - from > 60_000) { const mid = (from + to) / 2; if (needs(s, mid).clean < EDGES.clean[step - 1]!) to = mid; else from = mid }
   return to >= s.slept && s.washed > 0 ? to : undefined
 }
+
+/** Must this food be bad by now? By the time that it keeps at that place, as if no rain fell on it: rain only makes it faster. What hangs in the air gets dry before that. */
+function isBad(s: State, now: number, h: Kept, what: string): boolean {
+  const b = h.has[what]!, { keeps } = stuff(what), hours = (now - h.at!) / HOUR, on = builtBy(s.built, h.in || undefined)
+  return !!keeps && b.old + hours / keeps >= 1 && !(on && hangsOn(on) && driesUp(what)) && lasts(s, h.at!, what, { ...b, wet: 0 }, h, hours + 1) <= hours - 1 // an hour later, for his world counts in smaller steps
+}
+/** A file of an older program does not say when he saw it. When it still lies there, its age says it. When it is gone, the kinds that no animal eats went bad, and that takes a known time: these come back. Of the others nobody knows what became of them. */
+function since(s: State, now: number, h: Kept, kinds: string[]): string[] | undefined {
+  const is = s.heaps.find(o => o.id === h.id), ago = (hours: number) => { h.at = Math.max(s.born, now - Math.max(0, hours) * HOUR) }
+  if (is) { const k = kinds.find(k => stuff(k).keeps && is.has[k]); return void ago(k ? (is.has[k]!.old - h.has[k]!.old) * stuff(k).keeps! : 0) }
+  const bad = kinds.filter(k => stuff(k).keeps && (1 - h.has[k]!.old) * stuff(k).keeps! * HOUR < now - s.born && !Object.values(EATS).some(e => e.includes(k)))
+  ago(Math.max(0, ...bad.map(k => (1 - h.has[k]!.old) * stuff(k).keeps!)))
+  return bad
+}
+const nameIn = (n: Record<string, number>) => list(Object.entries(n).map(([k, m]) => (m === 1 ? stuff(k).one : plainOf(k)))), areMany = (n: Record<string, number>) => Object.keys(n).length > 1 || Object.values(n)[0]! > 1
+/** "You left four bunches of herbs behind some days ago, and herbs do not stay good so long." */
+function isOld(o: Left, s: State, now: number): string {
+  const kinds = Object.keys(o.n), what = list(kinds.map(plainOf)), days = dayNumber(s.born, now) - dayNumber(s.born, o.at)
+  return `You left ${list(kinds.map(k => amount(k, o.n[k]!)))} behind ${days < 1 ? 'many hours ago' : days < 2 ? 'yesterday' : days < 7 ? 'some days ago' : 'many days ago'}, and ${what} ${kinds.length > 1 || /[^s]s$/.test(what) ? 'do' : 'does'} not stay good so long.`
+}
+/** "The herbs that you left here are gone." */
+const isGone = (o: Left): string => `The ${nameIn(o.n)} that you left here ${areMany(o.n) ? 'are' : 'is'} gone.`
 
 export class NeedKeeper {
   #file: string
@@ -99,7 +134,24 @@ export class NeedKeeper {
   get relieved(): boolean { return !!this.#f.silent && !this.quiet }
   get episodes(): readonly Episode[] { return this.#f.past }
   /** His heaps with food as he last saw them, for present.ts. undefined: nobody wrote it down yet. */
-  get stores(): readonly Heap[] | undefined { return this.#f.stores }
+  get stores(): readonly Kept[] | undefined { return this.#f.stores }
+  /** He heard of the food in this heap. It comes again only after some time, see present.ts. */
+  heardOf(id: string, now: number): void { const h = this.#f.stores?.find(h => h.id === id); if (h) { h.told = now; this.#keep() } }
+  /** What he left and what is bad by now, for the dream. */
+  goneBad(s: State, now: number): string[] { return (this.#f.left ?? []).filter(o => o.is === 'old').map(o => isOld(o, s, now)) }
+  /** "The herbs that you left": the spot where they lay as far as he knows, also when they are bad by now, and not where other herbs are. What can still be good comes first, then what lies outside. undefined: he means something else, such as the rack on which he left them, or berries that he only saw grow. */
+  leftAt(target: string, s: State): { x: number; z: number; name: string } | string | undefined {
+    const says = THAT_LEFT.exec(target), before = target.slice(0, says?.index).trim(), named = stuffIn(before), what = named ?? stuffIn(target)
+    if (says && !named && !A_SPOT.test(before)) return
+    if (!what || !stuff(what).food || /\btrap\b/i.test(target)) return
+    const homes = homesWith(s), out = (h: { x: number; z: number }) => !homes.some(o => atHome(h, o)), far = (h: { x: number; z: number }) => Math.hypot(h.x - s.x, h.z - s.z)
+    const all = [...foodHeaps(s, this.#f.stores).map(h => ({ x: h.x, z: h.z, n: h.has[what]?.n ?? 0, bad: 0 })), ...(this.#f.left ?? []).map(o => ({ x: o.x, z: o.z, n: o.n[what] ?? 0, bad: 1 }))].filter(h => h.n > 0 && !(AT_HOME.test(target) && out(h))).sort((a, b) => a.bad - b.bad || Number(out(b)) - Number(out(a)) || far(a) - far(b))
+    if (!says && !WHERE_WAS.test(target)) { // "four bunches of herbs", as the line about them says it, and he has no other four
+      const n = parse(target)?.n ?? 0, same = all.filter(h => h.n === n)
+      return n > 1 && same.length && same.every(out) ? { ...same[0]!, name: wasThere(what) } : undefined
+    }
+    return all[0] ? { ...all[0], name: wasThere(what) } : says && !/saw$/i.test(says[0]) ? `You do not know of ${plainOf(what)} that you left somewhere.` : undefined
+  }
   /** May this plan or wish come now? When it hurts, only one that is about a need that hurts. */
   stays(text: string): boolean { return !this.quiet || this.all.some(o => o.step >= 3 && aboutNeed(text, o.key)) }
 
@@ -125,7 +177,7 @@ export class NeedKeeper {
       const woke = this.#f.asleep !== undefined
       if (woke) { delete this.#f.asleep; this.#last = undefined; for (const h of Object.values(this.#f.heard ?? {})) delete h[1]; for (const o of Object.values(this.#f.now)) { delete o.hush; delete o.mute } } // a new morning: he can feel it anew
       for (const k of NEED_KEYS) this.#moves(s, k, n[k], now, fresh, woke)
-      this.#stores(s)
+      this.#stores(s, now)
       if (this.quiet) this.#f.hurt = now
       else if (this.#f.strayed !== undefined && now - (this.#f.hurt ?? 0) > STRAYS_AGAIN) delete this.#f.strayed
       if (this.#f.eased) this.#f.eased = this.#f.eased.filter(e => now - e.at <= JUST && (this.#f.now[e.key]?.step ?? 0) < 3)
@@ -251,6 +303,11 @@ export class NeedKeeper {
     const once = (line: string | undefined, then: () => void) => { if (line && left > 0 && words(line) <= left_) { left--; left_ -= words(line); lines.push(line); done.push(then) } }
     if (quiet && f.strayed === undefined) once(this.#strays(s, now, worst!.key, plan), () => { f.strayed = now })
     if (relief) once(eases(relief.key, dayOf(relief.at)), () => { f.eased = f.eased?.filter(e => e !== relief); const o = f.now[relief.key]; if (o) o.hush = now + JUST })
+    let gone = false // one such line in a thought: the next one comes while he is still there
+    if (grows('sense')) for (const o of f.left ?? []) if (!o.told) {
+      const heard = () => { if (o.is === 'old') o.told = true; else f.left = f.left?.filter(p => p !== o) }
+      if (o.is === 'here') { if (!gone) { lines.push(isGone(o)); done.push(heard) } gone = true } else if (!quiet || worst!.key === 'food') once(isOld(o, s, now), heard)
+    }
     if (!quiet) this.#nights(s, now, once, (line, then) => { lines.push(line); done.push(then) }, bed)
     if (!s.unheard.length) { // somebody speaks to him: then the past and tomorrow wait
       const e = need && (!quiet || need.key === worst!.key) && (need.step === 3 || !f.open[need.key]) ? f.past.findLast(e => e.need === need!.key) : undefined, last = e && f.lessons?.[e.need]
@@ -261,9 +318,32 @@ export class NeedKeeper {
     return { lines, worst, quiet, room: { lines: Math.max(0, left + 1), words: Math.max(0, left_) } }
   }
   /** His heaps with food, as he last saw them. At first he knows them all: nobody wrote down what he saw before. */
-  #stores(s: State): void {
+  #stores(s: State, now: number): void {
+    if (grows('sense')) return this.#remembers(s, now)
     const f = this.#f, food = s.heaps.filter(h => Object.keys(h.has).some(k => stuff(k)?.food)), sees = (h: Heap) => Math.hypot(h.x - s.x, h.z - s.z) < NEAR
     f.stores = [...(f.stores ?? []).filter(h => !sees(h) && !food.some(o => o.id === h.id && sees(o))), ...structuredClone(f.stores ? food.filter(sees) : food)]
+  }
+  #hour = -1
+  /** The same with "sense": he knows when he last saw each heap. What must be bad by now he does not count on any more, and when he comes to a spot and the food is gone, he sees that. */
+  #remembers(s: State, now: number): void {
+    const f = this.#f, food = s.heaps.filter(h => Object.keys(h.has).some(k => stuff(k)?.food)), sees = (h: { x: number; z: number }) => Math.hypot(h.x - s.x, h.z - s.z) < NEAR, hour = Math.floor(now / HOUR), looks = hour !== this.#hour, left: Left[] = [], stores: Kept[] = []
+    const there = new Set(food.filter(sees).flatMap(h => Object.keys(h.has))) // what lies here, in another heap too: of that he does not hear that it is gone
+    const stillGone = (o: Left): Left[] => { const n = Object.fromEntries(Object.entries(o.n).filter(([k]) => !there.has(k))); return !sees(o) || !Object.keys(n).length ? [] : o.is === 'here' && Object.keys(n).length === Object.keys(o.n).length ? [o] : [{ id: o.id, x: o.x, z: o.z, at: o.at, n, is: 'here' }] } // the same object as long as nothing changes: tell() holds it until it reached him
+    const leaves = (h: Kept, kinds: string[], is: Left['is']) => { if (kinds.length && foodHeaps(s, [h]).length) left.push({ id: h.id, x: h.x, z: h.z, at: h.at!, n: Object.fromEntries(kinds.map(k => [k, h.has[k]!.n])), is }) }
+    this.#hour = hour
+    for (const h of f.stores ?? food.map((h): Kept => ({ ...structuredClone(h), at: now }))) {
+      if (food.some(o => o.id === h.id && sees(o))) continue
+      const kinds = Object.keys(h.has).filter(k => stuff(k)?.food)
+      if (h.at === undefined) { const bad = since(s, now, h, kinds); if (bad) { if (!sees(h)) leaves(h, bad, 'old'); continue } }
+      if (sees(h)) { if (now - h.at! >= AWAY && !s.news.some(t => /cannot eat that any more/.test(t) && kinds.some(k => t.includes(plainOf(k))))) leaves(h, kinds.filter(k => !there.has(k)), 'here'); continue } // he does not hear it once more when he smelled it
+      const bad = looks ? kinds.filter(k => isBad(s, now, h, k)) : []
+      if (!bad.length) { stores.push(h); continue }
+      leaves(h, bad, 'old')
+      if (bad.length < kinds.length) stores.push({ ...h, has: Object.fromEntries(Object.entries(h.has).filter(([k]) => !bad.includes(k))) })
+    }
+    f.stores = [...stores, ...food.filter(sees).map((h): Kept => ({ ...structuredClone(h), at: now }))]
+    const all = [...(f.left ?? []).flatMap((o): Left[] => (o.is === 'here' || sees(o) ? stillGone(o) : now - o.at < FORGETS + DAY * Number(!o.told) ? [o] : [])), ...left].slice(-MOST_LEFT)
+    if (all.length) f.left = all; else delete f.left
   }
   /** What he has for tomorrow, by what he last saw. When it is another one now, he hears nothing: the one would not be true, and the other one he cannot know. */
   #tomorrow(s: State, now: number): string | undefined { const says = (heaps: Heap[]) => tomorrowSays(foodFor({ ...s, heaps }, now), dayOf(now)), known = says(this.#f.stores ?? s.heaps); return known === says(s.heaps) ? known : undefined }
@@ -303,6 +383,7 @@ export class NeedKeeper {
     for (const e of Object.values(f.open)) e.held = (e.held ?? 0) + by // the days in it are the days of his world, so its times stay
     for (const e of f.eased ?? []) e.at += by
     if (f.night) f.night = { ...f.night, at: f.night.at + by }
+    for (const h of [...f.stores ?? [], ...f.left ?? []]) { if (h.at !== undefined) h.at += by; if (typeof h.told === 'number') h.told += by } // what he keeps does not get older then
     for (const k of ['plan', 'strayed', 'hurt'] as const) if (f[k] !== undefined) f[k] += by
     this.#keep()
   }
