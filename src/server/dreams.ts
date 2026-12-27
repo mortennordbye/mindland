@@ -21,7 +21,7 @@ import { LONG_ANSWER } from './long.ts'
 import { words as wordsIn } from './alike.ts'
 import type { Memory } from './memory.ts'
 import { canBeWrong, onlyDreamt, WHOLE } from './night.ts'
-import { presentOf } from './present.ts'
+import { presentOf, woodFor } from './present.ts'
 import { howFar } from './sights.ts'
 import { cut, SPEAKS } from './speech.ts'
 import { fromPaws, paws, stays as staysOpen } from './today.ts'
@@ -136,7 +136,7 @@ export class Dreams {
       const past = [...some, ...doubted].sort((a, b) => a.at - b.at), beliefs = past.filter(canBeWrong), old = past.map(m => `${canBeWrong(m) ? `${beliefs.indexOf(m) + 1}. ` : ''}${memory.say(m, s.born, now)}`), strongest = memory.day(a.start).filter(o => o.m.at >= from && o.m.kind !== 'small' && !this.#mind.left.moments.has(o.m.id)).slice(0, STRONGEST).map(o => memory.textOf(o.m))
       const wants = memory.wishes.open.map(w => memory.wishes.say(w, s.born)), work = memory.wishes.working, open = begun(s, now), cares = world.grown.ties?.forNight(s, now) ?? [], felt = world.grown.needs?.forNight(from, now, s, world.grown.ties?.bed(s)) ?? []
       // Not with describe(): a thought can be on its way, and what that one was told must stay as it is. His body is at now, for each change of the world comes after its last step.
-      const sense = grows('sense'), present = sense ? presentOf(world) : [], seen = sense ? this.#lies() : []
+      const sense = grows('sense'), present = sense ? [...new Set([...presentOf(world), woodFor(world)])].filter(l => l !== undefined) : [], seen = sense ? this.#lies() : []
       const left = this.#mind.begun(present, open, sense ? memory.wishes.open : [work])
       const wise = world.grown.part<Wisdom>('wise'), grade = wise?.gradeOf() ?? 0, tallies = new Map((world.grown.by('wise', p => p.talliesOf()) ?? []).map(o => [sayable(o.key), o])), over = this.#mind.days?.over(s, a.start, memory.last?.start)
       const words = [memory.self && `Who you are, in your own words:\n${memory.self}`, old.length && `Older memories:\n${old.join('\n')}`, wants.length && `What you want:\n${wants.join('\n')}`, work && memory.wishes.sayPlan(work), present.length > 0 && `How it is with you now:\n${[...present, ...(wise ? [`It is ${seasonOf(now, s)}.`] : [])].join('\n')}`, left.length > 0 && `What you have begun:\n${left.join('\n')}`, seen.length > 0 && seen.join('\n'), memory.tastes.words(), strongest.length > 0 && `The strongest of your day:\n${strongest.join('\n')}`, cares.length > 0 && `What you look after:\n${cares.join('\n')}`, felt.length > 0 && `How your body was today:\n${felt.join('\n')}`, `Your day:\n${day.join('\n')}`, over, tallies.size > 0 && `What your days have shown:\n${[...tallies].map(([name, o]) => `${name}: ${sayable(o.text)}`).join('\n')}`, this.#hands(from), s.body.fear >= 25 && (s.body.fear >= 50 ? 'You fell asleep with a deep fear in you, and your heart still beats fast.' : 'You fell asleep uneasy.'), 'You are asleep. This was your day, and now you dream.'].filter(Boolean).join('\n\n')
