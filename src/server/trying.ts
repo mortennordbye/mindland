@@ -3,8 +3,8 @@ import { quench } from './hand.ts'
 import { Digging } from './digging.ts'
 import { connected, waterNear, type Pt } from '../shared/land.ts'
 import { DAY, HOUR } from '../shared/clock.ts'
-import { FORMS, actOf, bedSides, fill, form, fuelIn, fuelOf, goodness, groupIn, list, meant, missing, namesIn, noneOf, nothing, NOTHING, nothingNew, parse, partsOf, plainOf, share, some, spark, STEADY, stuff, STUFF, stuffIn, takes, toDry, type Action, type FormName, type Have, type Mix, type Side, type Skill } from '../shared/craft.ts'
-import { vesselOf, CROPS, design, distanceTo, done, exposure, FOOD, hash, homeAt, homesOf, outOf, partOf, placeFor, placesOf, roofed, ROOM, roomNear, siteFor, treeNear, walkable, within, type Batch, type Built, type Crop, type Food, type Goods, type Heap, type Home } from '../shared/made.ts'
+import { FORMS, actOf, bedSides, fill, FOR_LATER, form, fuelIn, fuelOf, goodness, groupIn, list, meant, missing, namesIn, noneOf, nothing, NOTHING, nothingNew, parse, partsOf, plainOf, share, some, spark, STEADY, stuff, STUFF, stuffIn, takes, toDry, type Action, type FormName, type Have, type Mix, type Side, type Skill } from '../shared/craft.ts'
+import { vesselOf, CROPS, design, distanceTo, done, exposure, FOOD, hash, homeAt, homesOf, isStray, outOf, partOf, placeFor, placesOf, roofed, ROOM, roomNear, siteFor, treeNear, walkable, within, type Batch, type Built, type Crop, type Food, type Goods, type Heap, type Home } from '../shared/made.ts'
 import { amountAt, grubsNear, inSeason, MATERIALS, sourcesNear, take as takeFrom, type Material } from '../shared/nature.ts'
 import { isLandmark, namePlace, knownPlaces, knownSource, KNOWS, placeCalled } from '../shared/seen.ts'
 import { isTrap } from './belly.ts'
@@ -29,7 +29,7 @@ import { oldness } from '../shared/age.ts'
 import { NO_STRENGTH, tooWeak } from './death.ts'
 import { back, isMat, lie, matCalled, named, onBed, opened, rolls, weighs } from '../shared/apart.ts'
 import { does, isOwn, joins, wished } from '../shared/own.ts'
-import { another, aside, elsewise } from '../shared/which.ts'
+import { another, aside, elsewise, forShelter, noShelter, unframed } from '../shared/which.ts'
 import { actIn, Owns } from './own.ts'
 import { Felling } from './felling.ts'
 import { Woodwork } from './woodwork.ts'
@@ -735,7 +735,7 @@ export class Trying {
   /** With "sense": sticks or grass for the work that stands beside him, whatever he calls that part of it: "a bar for the rack". What he says nothing of goes into it only when it fits there and nothing else comes of it. */
   #meantFor(t: Try, act: Action, have: Have, idea: string, what?: FormName): Built | undefined {
     const kinds = Object.keys(have).filter(k => !stuff(k).tool), words = [t.on, t.where, idea].filter(Boolean).join(' '), s = this.#s
-    if (!PUTS_ON.has(act) || !kinds.length || toDry(idea) || /\b(pile|heap|firewood|tinder|store|spare|supply|dry (wood|grass|sticks)|(keep|stay)s? \w* ?dry|wood for)\b/i.test(idea) || BY.test([t.on, t.where].filter(Boolean).join(' ')) || (act === 'hang' && !WORK_ON.test(idea))) return
+    if (!PUTS_ON.has(act) || !kinds.length || toDry(idea) || FOR_LATER.test(idea) || BY.test([t.on, t.where].filter(Boolean).join(' ')) || (act === 'hang' && !WORK_ON.test(idea))) return
     const b = words ? this.#thing(words, this.#isOpen) : what ? undefined : s.built.filter(b => !b.held && this.#isOpen(b) && distanceTo(b, s.x, s.z) < REACH && form(b.what as FormName).by.includes(act)).sort((a, b) => distanceTo(a, s.x, s.z) - distanceTo(b, s.x, s.z))[0]
     if (!b || this.#aside(b, words) || another(idea) || oneMore(idea, called(b)) || bedSides(idea, t.on ?? '')) return
     if (namesIn(idea).some(o => o.first && o.what !== b.what && !have[o.what] && !(o.what === 'shelf' && b.what === 'drying rack') && !(o.what === 'some bed' && /^bed/.test(b.what)))) return
@@ -934,7 +934,8 @@ export class Trying {
   }
 
   #attempt(t: Try): string {
-    const s = this.#s, idea = (t.idea ?? '').trim() || (/^(roof|thatch|cover)$/i.test(t.action.trim()) ? t.action.trim().toLowerCase() : '')
+    const s = this.#s
+    let idea = (t.idea ?? '').trim() || (/^(roof|thatch|cover)$/i.test(t.action.trim()) ? t.action.trim().toLowerCase() : '')
     const use = /^use$/i.test(t.action.trim())
     let act = actOf(t.action, idea, this.have())! ?? (use ? actIn(idea, this.have()) : MAKES.test(t.action.trim()) && wished(idea)?.sure ? this.#joiner(t.things) : undefined)
     if (tooWeak(s, act ?? 'hit')) return NO_STRENGTH
@@ -1004,21 +1005,27 @@ export class Trying {
     const worn = this.clothes.attempt(act, have, on, idea)
     if (worn !== undefined) return worn
     const shelter = this.#home('shelter'), house = this.#home('house'), posts = house?.parts.filter(p => p.what === 'post' && p.left <= 0).length ?? 0
+    const names = grows('home') && noShelter(have, idea, on) // a thing that is no shelter
+    if (names) idea = unframed(idea)
     const near = {
       frame: !!shelter && done(partOf(shelter, 'frame') ?? { work: 1, left: 1 } as Built) >= 0.5, frameOpen: !!shelter && (partOf(shelter, 'frame')?.left ?? 0) > 0, cover: !!shelter && !!partOf(shelter, 'cover'), posts, beams: !!house && partOf(house, 'beams')?.left === 0, wall: !!house?.parts.some(p => p.what === 'wall'),
-      water: !!waterNear(s.x, s.z, REACH), tree: !!treeNear(s.x, s.z),
+      water: !!waterNear(s.x, s.z, REACH), tree: !!treeNear(s.x, s.z), other: names, shelter: false,
     }
+    // With "home": wood that he brings to his shelter goes into it, or he hears that it is whole. It begins no house.
+    const brought = grows('home') && shelter && partOf(shelter, 'frame') ? forShelter(act, have, idea, on, near) : undefined
+    if (brought === 'wood') return this.#build('frame', act, have, on, idea) + this.#fires.tookIt(took, all)
+    near.shelter = !!brought
     const plain = meant(act, have, idea, on, near), what = plain === 'rope' && !idea && t.on && this.#thing(t.on)?.what === 'bed of leaves' ? 'bed of leaves' : plain, guess = !what || (what === meant(act, have, '', on, near) && (what !== 'figure' || Object.keys(have).length > 1)) // his words led to no form: only the act and the stuff did
     // "Stack the pillow on the blanket": no figure stands up out of what he made. They lie there, and he can take them again.
     const made = grows('sense') && what === 'figure' && guess ? Object.keys(have).filter(isFinished) : []
     if (made.length) return Object.keys(have).some(k => s.carry[k]) ? once(Object.keys(have).flatMap(k => (s.carry[k] ? this.layDown(k, 'on the ground', have[k]) : []))) /* one can take others down with it */ : this.#fail(act, this.#nothing(act, have, idea), {}, 0.05)
     const into = grows('sense') ? this.#meantFor(t, act, have, idea, what) : undefined
-    if (into) return this.goOn(called(into), STRETCH, have)
+    if (into && !(names && into.what === 'frame')) return this.goOn(called(into), STRETCH, have)
     const goesOn = (guess || what === 'shelf') && (t.on || /\b(bind|tie|finish|strengthen|firm|stronger|go on|more)\b/i.test(idea)) ? this.#begun(t.on || idea, act, have, idea) : undefined
     if (goesOn) return this.#build(goesOn, act, have, on, idea)
     const whole = t.on ? this.#whole(t.on, act, have, idea, what, guess) : undefined
     if (whole) return whole
-    const says = this.#sides(act, have, on, idea) ?? this.#onShelter(act, have, on, idea) ?? this.#pile(act, have, idea) ?? (guess && !(act === 'dig' && SEEKS.test(idea)) && !digsUp(act, idea, on) ? this.own.makes(act, have, idea, open, true) : undefined) ?? this.#special(act, have, on, idea, open, t.on)
+    const says = this.#sides(act, have, on, idea) ?? (brought === 'other' ? undefined : this.#onShelter(act, have, on, idea, !!brought)) ?? this.#pile(act, have, idea) ?? (guess && !(act === 'dig' && SEEKS.test(idea)) && !digsUp(act, idea, on) ? this.own.makes(act, have, idea, open, true) : undefined) ?? this.#special(act, have, on, idea, open, t.on)
     if (says !== undefined) return says + this.#fires.tookIt(took, all)
     if (!what) {
       const own = this.own.makes(act, have, idea, open, false) ?? this.#nature(act, have, `${on} ${idea}`, this.#nothing(act, have, idea, `${t.on ?? ''} ${on} ${idea}`))
@@ -1079,9 +1086,9 @@ export class Trying {
   /** What lies or grows within reach, but he has not taken it. He sees it, so "you have none" alone would sound false. */
   #loose(what: string) { const [o] = this.#sources(what); return o ? ` ${big(some(o.n, what))} ${o.n > 1 ? 'are' : 'is'} within reach, and you have not taken ${o.n > 1 ? 'them' : 'it'}.` : '' }
   /** He wants his shelter to be better, with something that makes no cover: stones on the roof, sticks over it, a line round its feet. He is told what the shelter still lacks. */
-  #onShelter(act: Action, have: Have, on: string, idea: string): string | undefined {
+  #onShelter(act: Action, have: Have, on: string, idea: string, sure = false): string | undefined {
     const h = this.#home('shelter'), frame = h && partOf(h, 'frame'), kinds = Object.keys(have).filter(k => !stuff(k).tool), words = `${on} ${idea.toLowerCase()}`, is = (role: 'lean' | 'cover', k: string) => (role === 'lean' ? form('frame').roles.lean! : form('cover').roles.cover!).is(stuff(k)) > 0
-    if (!h || !frame || done(frame) < 0.5 || !kinds.length || this.#home('house') || !['tie', 'stack', 'lean', 'hang', 'press', 'spread', 'weave', 'dig'].includes(act) || !/\b(shelter|lean.?to|leaning (sticks|poles)|cover|roof|thatch)\b/.test(words)) return
+    if (!h || !frame || done(frame) < 0.5 || !kinds.length || (!sure && this.#home('house')) || !['tie', 'stack', 'lean', 'hang', 'press', 'spread', 'weave', 'dig'].includes(act) || !/\b(shelter|lean.?to|leaning (sticks|poles)|cover|roof|thatch)\b/.test(words)) return
     if (namesIn(idea).some(o => o.first && !['some roof', 'some shelter', 'wall'].includes(o.what)) || /\b(house|hut|cabin|posts?|bed)\b/.test(words) || kinds.some(k => stuff(k).food) || bedSides(idea, on)) return
     const wood = kinds.some(k => is('lean', k)), leafy = kinds.some(k => is('cover', k))
     if (leafy) return wood && act !== 'dig' && form('cover').by.includes(act) ? this.#build('cover', act, have, on, idea) : undefined
@@ -1298,7 +1305,7 @@ export class Trying {
       old = of(side)
       const over = old && old.what === 'cover' && old.left <= 0 && old.wear <= 0.1 && this.#over(old, have)
       if (over) return over
-      if (old && old.left <= 0 && !(what === 'wall' && fill(f, have, old.mix).mix.fill?.has! > (old.mix.fill?.has ?? 0))) return old.wear > 0.1 ? this.goOn(called(old)) : this.#fail(act, `The ${called(old)} ${old.what === 'beams' || old.what === 'steps' ? 'are' : 'is'} whole, and there is no room for more on it.${old.what === 'frame' ? `${OPEN_SIDE}${coverSays(home) && ` ${coverSays(home)}`}` : ''}${this.#thin(old)}`, {}, 0.05)
+      if (old && old.left <= 0 && !(what === 'wall' && fill(f, have, old.mix).mix.fill?.has! > (old.mix.fill?.has ?? 0))) return old.wear > 0.1 ? this.goOn(called(old), STRETCH, grows('home') && what === 'frame' ? have : undefined) : this.#fail(act, `The ${called(old)} ${old.what === 'beams' || old.what === 'steps' ? 'are' : 'is'} whole, and there is no room for more on it.${old.what === 'frame' ? `${OPEN_SIDE}${coverSays(home) && ` ${coverSays(home)}`}` : ''}${this.#thin(old)}`, {}, 0.05)
     } else side = said ?? sides[0]!
     if (f.part === 'house' && what !== 'floor') {
       const posts = home?.parts.filter(p => p.what === 'post' && p.left <= 0) ?? [], light = !Object.keys(have).some(k => { const m = stuff(k); return ((m.heavy ?? 0) >= 1 && m.stiff) || (m.hard && m.heavy) })
@@ -1632,7 +1639,7 @@ export class Trying {
     for (const h of homes) if (first.has(h)) {
       const say = (p: Built) => `${called(p)} of ${list([...new Set(Object.values(p.mix).filter(m => m.n).map(m => m.of))]) || 'nothing'}${p.left > 0 ? `, ${farOf(p)}` : p.wear > 0.5 ? ', with large holes' : p.wear > 0.2 ? ', worn by the weather' : ''}`
       const posts = h.parts.filter(p => p.what === 'post' && p.left <= 0), rest = h.parts.filter(p => !posts.includes(p))
-      out.push(`${h.kind === 'shelter' ? 'Your shelter' : 'What you build'} (${where(h.x, h.z)}): ${[posts.length && `${posts.length} ${posts.length > 1 ? 'posts' : 'post'} at the ${posts.length > 1 ? 'corners' : 'corner'}`, ...rest.map(say)].filter(Boolean).join('; ')}.`)
+      out.push(`${h.kind === 'shelter' ? (isStray(h, s.built) ? 'Another shelter' : 'Your shelter') : 'What you build'} (${where(h.x, h.z)}): ${[posts.length && `${posts.length} ${posts.length > 1 ? 'posts' : 'post'} at the ${posts.length > 1 ? 'corners' : 'corner'}`, ...rest.map(say)].filter(Boolean).join('; ')}.`)
     }
     out.push(...begun(s, now, 9))
     const things = s.built.filter(b => !b.site && !b.held && distanceTo(b, s.x, s.z) < 7).sort((a, b) => distanceTo(a, s.x, s.z) - distanceTo(b, s.x, s.z)).slice(0, 7)

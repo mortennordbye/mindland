@@ -2,7 +2,7 @@ import { join } from 'node:path'
 import { DAY, dayNumber, HOUR, hourOf, LIGHT, partOfDay } from '../shared/clock.ts'
 import { unwished } from '../shared/fire.ts'
 import { grows } from '../shared/grow.ts'
-import { homesOf, type Built } from '../shared/made.ts'
+import { homesOf, isStray, type Built } from '../shared/made.ts'
 import { seasonOf, SEASONS, YEAR, yearDay, type Since } from '../shared/seasons.ts'
 import { LOW, type Needs, type State } from '../shared/state.ts'
 import type { NeedKey } from '../shared/need.ts'
@@ -148,7 +148,7 @@ function meantIn(text: string, s: State): { finish: boolean; name: string; parts
   const m = MAKES.exec(text.trim()), rest = m?.[2]
   if (!rest || MORE_IN.test(rest) || FOR_ANOTHER.test(rest)) return []
   const things = [
-    ...homesOf(s.built).map(h => ({ name: `Your ${h.kind}`, parts: h.parts, full: h.kind as string, also: h.kind === 'house' ? ['hut'] : [] })),
+    ...homesOf(s.built).filter(h => !isStray(h, s.built)).map(h => ({ name: `Your ${h.kind}`, parts: h.parts, full: h.kind as string, also: h.kind === 'house' ? ['hut'] : [] })),
     ...s.built.filter(b => !b.site && !b.held && b.what !== 'mailbox').map(b => { const full = bareName(called(b)), [head = full, of] = full.split(/ (?=of |with |for )/); return { name: /^\p{Lu}/u.test(called(b)) ? called(b) : `The ${called(b).replace(/^(?:the|my|your|an?) /i, '')}`, parts: [b], full, also: [...(of ? [head] : []), ...(b.what === 'own' ? [] : [bareName(b.what), bareName(b.what).split(' of ')[0]!]), head.split(' ').at(-1)!] } }),
   ]
   /** At most two words stand before the name: "the long drying rack". And "a bed of ferns" is not his bed of long grass. */

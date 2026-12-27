@@ -1,6 +1,6 @@
-/** How his body fits into the place where he is: how much height is free over a point, and what follows from it. It is only how he looks. The world does not know of it, and he hears nothing of it. */
+/** How his body fits into the place where he is: how much height is free over a point, and what follows from it. It is only how he looks. The world does not know of it. Only that he cannot stand up under a shelter he hears, see src/server/feels.ts. */
 import { ground, type Pt } from '../shared/land.ts'
-import { done, HIGH, homeAt, homesOf, HU, HV, level, local, outOf, partOf, standing, TOP, walkable, type Built, type Home } from '../shared/made.ts'
+import { done, HIGH, homeAt, homesOf, HU, HV, level, local, outOf, partOf, standing, STANDS, TOP, walkable, type Built, type Home } from '../shared/made.ts'
 import type { Side } from '../shared/craft.ts'
 import { does, isOwn } from '../shared/own.ts'
 import { rainAt, yearAt } from '../shared/seasons.ts'
@@ -10,8 +10,9 @@ import { chance } from '../shared/weather.ts'
 import { FRAME, frameParts, placeOf } from '../shared/work.ts'
 import { topOf } from './own.ts'
 
-/** Metres that he needs, up to the tips of his ears: to stand and to sit with a straight back. */
-export const STANDS = 1.45, SITS = 1.18
+export { STANDS }
+/** Metres that he needs to sit with a straight back. */
+export const SITS = 1.18
 const THICK = 0.09 // half of a leaning stick, and how much one lies lower than the next one
 const OVER = 0.6, near = (o: { x: number; z: number }, x: number, z: number, r: number) => Math.abs(o.x - x) < r && Math.abs(o.z - z) < r
 

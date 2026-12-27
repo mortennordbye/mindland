@@ -8,7 +8,7 @@ import { isBed } from '../shared/clothes.ts'
 import { dayNumber, HOUR, timeWords } from '../shared/clock.ts'
 import { list, plainOf, spark, stuff, type FormName, type Have } from '../shared/craft.ts'
 import { grows, mayReachHim } from '../shared/grow.ts'
-import { distanceTo, exposure, homeAt, homesOf, inPot, partOf, placesOf, type Built, type Goods, type Heap, type Home } from '../shared/made.ts'
+import { distanceTo, exposure, homeAt, homesOf, inPot, isStray, partOf, placesOf, type Built, type Goods, type Heap, type Home } from '../shared/made.ts'
 import { atHome, foodHeaps, homeOf, homesWith, larders } from '../shared/store.ts'
 import { trapCalled } from '../shared/ties.ts'
 import { FOOD_A_DAY, type NeedKey, type NeedStep } from '../shared/need.ts'
@@ -16,16 +16,16 @@ import { isLight, rainAt, wetness, wind } from '../shared/seasons.ts'
 import { knownPlaces } from '../shared/seen.ts'
 import { isDeed } from '../shared/speech.ts'
 import type { State } from '../shared/state.ts'
-import { called, farOf, wants } from './begun.ts'
+import { called, farOf, onlyPosts, wants } from './begun.ts'
 import { howFills, knowsFood } from './forage.ts'
 import { isTrap } from './belly.ts'
 import { sayable } from './sayable.ts'
-import { howFar, sideOf } from './sights.ts'
+import { WALK, where } from './sights.ts'
 import { AGO } from './today.ts'
 import type { World } from './world.ts'
 
 export const MOST_LINES = 8
-const BESIDE = 3, AROUND = 6, NEAR = 9, WALK = 90, SOME_WAY = 25 // metres: beside him, round a work or his home, so near he hears of each work, the furthest work that he hears of when he carries something for it, and from where on it is far
+const BESIDE = 3, AROUND = 6, NEAR = 9 // metres: beside him, round a work or his home, and so near he hears of each work
 const LOOKED = 8 * HOUR, LONG_AGO = 12 * HOUR, WELL_AGAIN = 12 * HOUR, DUSK = 2 * HOUR
 const NUMBERS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve']
 type Pt = { x: number; z: number }
@@ -37,10 +37,6 @@ const amount = (what: string, n: number) => (n === 1 ? an(stuff(what).one) : `${
 /** A name of his own as it is, when it can stand in a sentence. Else what the thing is. */
 const nameOf = (name: string, what: string) => (mayReachHim(`You see ${name}.`) ? name : what), own = (t: string) => /^\p{Lu}/u.test(t)
 const your = (name: string) => (own(name) ? name : `your ${name.replace(/^(the|my|your|an?) /i, '')}`), the = (name: string) => (own(name) ? name : `the ${name.replace(/^the /i, '')}`)
-/** "beside you", "not far, to your left", "far from here, behind you". */
-function where(s: State, p: Pt, d = far(s, p)): string {
-  return d < 1.5 ? 'beside you' : `${d < 12 ? howFar(d) : d < SOME_WAY ? 'some way off' : d <= WALK ? 'far from here' : 'a long way from here'}, ${sideOf(s, p.x, p.z)}`
-}
 /** The place of the land that is there: "the stream". */
 function placeAt(s: State, p: Pt): string | undefined {
   const near = knownPlaces(s).filter(k => k.id).map(k => ({ name: k.name, d: Math.min(...[k.at, k.stand].map(q => Math.hypot(q[0] - p.x, q[1] - p.z))) })).filter(k => k.d < 8).sort((a, b) => a.d - b.d)[0]
@@ -76,7 +72,7 @@ const homeName = (h: Home) => { const name = placesOf({ built: h.parts, heaps: [
 const bedsIn = (s: State, h: Home) => s.built.filter(b => isBed(b) && homeAt(s.built, b.x, b.z, 0.5)?.id === h.id)
 /** told: the works that have a line of their own. A bed among them is not named here once more. */
 function placeLine(w: World, home: Home | undefined, told: Work[]): string {
-  const s = w.state, now = w.now(), inside = homeAt(s.built, s.x, s.z), dark = !inside && isLight(now, s) && !isLight(now + DUSK, s) ? ' Soon it will be dark.' : ''
+  const s = w.state, now = w.now(), in_ = homeAt(s.built, s.x, s.z), inside = in_ && grows('home') && (isStray(in_, s.built) || onlyPosts(in_)) ? undefined : in_, dark = !inside && isLight(now, s) && !isLight(now + DUSK, s) ? ' Soon it will be dark.' : ''
   if (inside) { const [bed] = bedsIn(s, inside); return `You are in ${homeName(inside)}${bed && distanceTo(bed, s.x, s.z) < 1 ? ', at your bed' : ''}.${bed ? '' : ' There is no bed in it.'}` }
   if (home && distanceTo(home.parts[0]!, s.x, s.z) < BESIDE) return `You are at ${homeName(home)}.${dark}`
   const at = placeAt(s, s), here = at ? `You are at ${at}. ` : ''
@@ -128,10 +124,13 @@ function works(w: World): Work[] {
       out.push({ id: b.id, rank: enough || whole ? (near ? 0 : 1) : near ? 2 : 3, d, says: `${is} ${takesLine(says, near)}` })
   }
   for (const b of s.built) if (b.left > 0 && !b.held && b.what !== 'mailbox') {
-    const d = distanceTo(b, s.x, s.z), name = nameOf(called(b), b.what), home = b.site ? homesOf(s.built).find(h => h.id === b.site) : undefined, is = isAre(name), how = farOf(b)
-    add(b, d, b.what as FormName, `${big(the(name))}${home ? ` of ${homeName(home)}` : how === 'only begun' ? '' : ' that you began'} ${is} ${where(s, b, d)}, and ${is === 'are' ? 'they are' : 'it is'} ${how}.`, b)
+    const d = distanceTo(b, s.x, s.z), name = nameOf(called(b), b.what), home = b.site ? homesOf(s.built).find(h => h.id === b.site) : undefined, is = isAre(name), how = farOf(b), stray = !!home && isStray(home, s.built)
+    if (stray && d >= NEAR) continue // it is not his home, and what he carries is not for it
+    // With "home": one begun post beside his shelter is not yet a house to him, and no part of the shelter.
+    const of = !home ? (how === 'only begun' ? '' : ' that you began') : stray ? ' of another shelter' : grows('home') && onlyPosts(home) ? ` that you began${homesOf(s.built).some(h => h.kind === 'shelter' && far(h, home) < AROUND * 2) ? ' outside your shelter' : ''}` : ` of ${homeName(home)}`
+    add(b, d, b.what as FormName, `${big(the(name))}${of} ${is} ${where(s, b, d)}, and ${is === 'are' ? 'they are' : 'it is'} ${how}.`, b)
   }
-  for (const h of homesOf(s.built)) if (h.kind === 'shelter' && partOf(h, 'frame')?.left === 0 && !partOf(h, 'cover')) { const b = h.parts[0]!; add(b, distanceTo(b, s.x, s.z), 'cover', `${big(homeName(h))} has no cover, and rain comes in.`) }
+  for (const h of homesOf(s.built)) if (h.kind === 'shelter' && partOf(h, 'frame')?.left === 0 && !partOf(h, 'cover') && !(isStray(h, s.built) && far(h, s) >= NEAR)) { const b = h.parts[0]!; add(b, distanceTo(b, s.x, s.z), 'cover', `${isStray(h, s.built) ? `Another shelter, ${where(s, h)},` : big(homeName(h))} has no cover, and rain comes in.`) }
   return out.sort((a, b) => a.rank - b.rank || a.d - b.d).filter((o, i, all) => all.findIndex(p => p.says === o.says) === i) // two that are the same to him are one sentence
 }
 

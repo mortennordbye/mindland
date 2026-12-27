@@ -2,8 +2,8 @@ import { fill, form, goodness, list, plainOf, share, spark, stuff, type FormName
 import { grows } from '../shared/grow.ts'
 import type { Way } from '../shared/state.ts'
 
-/** What is true round him now, for the question if something could come of it. dry: 0 to 1, the driest fine stuff. shelterAt, houseAt: there is room for a new one. tree: a whole tree that can come down is within his reach. */
-export type Round = { frame: boolean; cover: boolean; posts: number; beams: boolean; roof: boolean; front: boolean; shelterAt: () => boolean; houseAt: () => boolean; bedAt: () => boolean; water: boolean; fire: boolean; light: boolean; rain: number; wind: number; dry: number; skill: number; tree: () => boolean }
+/** What is true round him now, for the question if something could come of it. dry: 0 to 1, the driest fine stuff. shelterAt, houseAt: there is room for a new one. tree: a whole tree that can come down is within his reach. low: only with "home": his shelter is whole, he cannot stand up in it, and no house has a post at each corner. */
+export type Round = { frame: boolean; cover: boolean; posts: number; beams: boolean; roof: boolean; front: boolean; shelterAt: () => boolean; houseAt: () => boolean; bedAt: () => boolean; water: boolean; fire: boolean; light: boolean; rain: number; wind: number; dry: number; skill: number; tree: () => boolean; low?: () => boolean }
 export type Key = Way['key'] | 'tree' | `cooked ${string}` | `dried ${string}` // with "sense" each food counts for itself: who has dried herbs knows nothing of fish yet
 
 const big = (t: string) => t[0]!.toUpperCase() + t.slice(1)
@@ -11,6 +11,8 @@ const of = (have: Have) => list(Object.entries(have).map(([k, n]) => `the ${n ==
 const many = (have: Have) => { const all = Object.entries(have); return all.length > 1 || (/[^s]s$/.test(of(have)) && !/grass$/.test(of(have))) }
 const only = (have: Have, f: (k: string) => unknown): Have => Object.fromEntries(Object.entries(have).filter(([k]) => f(k))), without = (have: Have, what: string) => only(have, k => k !== what)
 type Look = { when?: (r: Round, have: Have) => unknown; part?: number; says: (used: Have, tool: string, have: Have) => string }
+/** What four of them carry. Only with "home". A roof of a house is so high that he stands under it, see HIGH in made.ts. */
+export const fourPosts = (have: Have): string => `Four ${stuff(Object.keys(have)[0]!).many} like yours, upright in the earth, would carry beams and a roof, high enough to stand under.`
 /** What it looks like before he has made it: which things, and what it would be. The first one that he has never made comes first. No name of the thing, and nothing that he shall do. */
 const LOOKS: [FormName, Look][] = [
   ['sharp stone', { when: (_, have) => have.flint, says: (_, __, have) => `${have.flint! > 1 ? 'The dark smooth stones' : `The dark smooth stone and the ${have.stone ? 'stone' : 'flat stone'}`} are hard. Where one hits the other, a thin piece could break off, and it would have a sharp edge.` }],
@@ -36,7 +38,7 @@ const LOOKS: [FormName, Look][] = [
   ['board', { when: (_, have) => have['stone axe'], says: (u, tool) => `${big(of(u))} could open along its length under the ${tool}. Flat pieces would fall off.` }],
   ['fish trap', { when: r => r.water, says: u => `${big(of(u))} could become a cage with a narrow mouth. In this water a fish could swim into it.` }],
   ['soft pot', { says: u => `${big(of(u))} ${many(u) ? 'keep' : 'keeps'} each form that your paws press into it. It could be round and hollow.` }],
-  ['post', { when: r => !r.posts && r.cover && r.houseAt(), says: u => `${big(of(u))} could stand upright in a hole in the earth. It would not move, and it would carry something.` }],
+  ['post', { when: r => (r.low ? r.low() : !r.posts && r.cover && r.houseAt()), says: u => grows('home') ? fourPosts(u) : `${big(of(u))} could stand upright in a hole in the earth. It would not move, and it would carry something.` }],
 ]
 
 /** A fire, and food over it or in the air, are no forms. */

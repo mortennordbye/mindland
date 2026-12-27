@@ -26,6 +26,11 @@ const far = (s: State, [x, z]: readonly [number, number]) => Math.hypot(x - s.x,
 
 /** How far a thing is, and on which side of him, in his words. */
 export const howFar = (m: number) => (m < 1.5 ? 'close' : m < 5 ? 'a few steps away' : m < 12 ? 'not far' : 'far away')
+export const WALK = 90, SOME_WAY = 25 // metres: the furthest work that he hears of when he carries something for it, and from where on it is far
+/** "beside you", "not far, to your left", "far from here, behind you". */
+export function where(s: { x: number; z: number; heading: number }, p: { x: number; z: number }, d = Math.hypot(s.x - p.x, s.z - p.z)): string {
+  return d < 1.5 ? 'beside you' : `${d < 12 ? howFar(d) : d < SOME_WAY ? 'some way off' : d <= WALK ? 'far from here' : 'a long way from here'}, ${sideOf(s, p.x, p.z)}`
+}
 export function sideOf(s: { x: number; z: number; heading: number }, x: number, z: number): string {
   const a = Math.atan2(x - s.x, z - s.z) - s.heading, r = Math.atan2(Math.sin(a), Math.cos(a)) * (180 / Math.PI)
   return Math.abs(r) < 25 ? 'in front of you' : Math.abs(r) > 140 ? 'behind you' : r < 0 ? 'to your right' : 'to your left'
