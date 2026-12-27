@@ -69,17 +69,17 @@ const out = await page.evaluate(async src => {
   inside(896, 768, 128, 256, () => { // a leaf of a weed
     leaf(0, 0, 0, 246, 52, 0.78, 0.42, 7)
   })
-  for (const [x, many] of [[0, 28]] as const) inside(x, 1024, 512, 384, () => { // a piece of a row of grain, 0.86 by 0.84 metres: stalks, their leaves, and ears that hang
-    const m = 457, blade = (px: number, y: number, e: number, l: number, drop: number, tone: number) => { const n = 9; let [a, b] = [px, y]; for (let j = 0; j < n; j++) { const k = j / n, c = px + e * l * 0.75 * Math.sin((j + 1) / n * 1.5), d = y - l * (0.95 * Math.sin((j + 1) / n * 2) - drop * ((j + 1) / n) ** 2.2); stem([[a, b], [c, d]], 6.2 * (1 - k) ** 0.6 + 0.8, tone * (0.86 + 0.2 * k)); a = c; b = d } }
-    for (const back of [1, 0]) for (let i = 0; i < many; i++) {
-      const px = ((i + rnd() * 0.9) / many - 0.5) * 470, high = m * rr(back ? 0.56 : 0.5, 0.77), lean = rr(-16, 16), tone = (back ? 0.56 : 0.8) * rr(0.86, 1.12), at = (t: number): [number, number] => [px + lean * t * t, -high * t]
-      stem([at(0), at(0.35), at(0.7), at(1)], 3.4, tone * 0.9)
-      for (let j = 0; j < 3; j++) blade(...at(rr(0.06, 0.72)), rnd() < 0.5 ? -1 : 1, rr(62, 118), rr(0.5, 1.5), tone * rr(0.75, 1.05))
-      // The ear: the stalk turns over in a short hook, and from there the ear hangs almost straight. Its shade behind it keeps it apart from the next one.
-      const way = lean > 0 ? 1 : -1, hang = rr(1.9, 2.9), n = 13, line: [number, number, number][] = []; let [x0, y0] = at(1)
-      for (let j = 0; j < n + 5; j++) { const a = way * hang * smooth(j / 7, 0, 1); line.push([x0, y0, a]); x0 += Math.sin(a) * 5.6; y0 -= Math.cos(a) * 5.6 }
-      stem(line.slice(0, 7).map(([x, y]): [number, number] => [x, y]), 2.4, tone * 0.9); stem(line.slice(5).map(([x, y]): [number, number] => [x, y]), 13, tone * 0.5)
-      line.slice(5).forEach(([x, y, a], j) => { const k = Math.sin(Math.PI * clamp(0.25 + 0.7 * j / n, 0, 1)) ** 0.7; if (j % 4 === 1) stem([[x, y], [x + Math.sin(a + 0.3 * (j % 8 ? 1 : -1)) * 24, y - Math.cos(a + 0.3 * (j % 8 ? 1 : -1)) * 24]], 1, tone); for (const f of [-1, 1]) leaf(x + Math.cos(a) * f * 2.6 * k, y + Math.sin(a) * f * 2.6 * k, a + f * 0.4, 12 * (0.7 + 0.4 * k), 3.4 * (0.6 + 0.5 * k), tone * rr(0.9, 1.3)) })
+  for (let q = 0; q < 4; q++) inside(q * 256, 1024, 256, 384, () => { // a tuft of grain, half a metre wide and 0.84 high: its foot is narrow, its stalks go apart, and round it the picture stays empty, so its edge is never seen
+    const m = 457, blade = (px: number, y: number, e: number, l: number, drop: number, tone: number) => { const n = 9; let [a, b] = [px, y]; for (let j = 0; j < n; j++) { const k = j / n, c = clamp(px + e * l * 0.7 * Math.sin((j + 1) / n * 1.5), -110, 110), d = y - l * (0.95 * Math.sin((j + 1) / n * 2) - drop * ((j + 1) / n) ** 2.2); stem([[a, b], [c, d]], 5.6 * (1 - k) ** 0.6 + 0.8, tone * (0.86 + 0.2 * k)); a = c; b = d } }
+    for (const [many, back] of [[8, 1], [9, 0]] as const) for (let i = 0; i < many; i++) {
+      const s = ((i + 0.2 + rnd() * 0.6) / many - 0.5) * 2, foot = s * 62 + rr(-8, 8), top = s * 82 + rr(-8, 8), high = m * (0.4 + 0.34 * ((i * 0.618 + back * 0.3 + q * 0.17) % 1)) * (1 - 0.1 * s * s), tone = (back ? 0.62 : 0.86) * rr(0.86, 1.12), at = (t: number): [number, number] => [mix(foot, top, t ** 1.5), -high * t]
+      stem([at(0), at(0.35), at(0.7), at(1)], 3.2, tone * 0.9)
+      for (let j = 0; j < 3; j++) blade(...at(rr(0.05, 0.7)), rnd() < 0.5 ? -1 : 1, rr(50, 100), rr(0.5, 1.5), tone * rr(0.75, 1.05))
+      // The ear: the stalk turns over, and the ear hangs in a bow. Its grains stand off from it, so its outline is not straight.
+      const way = Math.abs(top) > 62 ? -Math.sign(top) : rnd() < 0.5 ? -1 : 1, hang = rr(2.3, 3.1), n = 14, line: [number, number, number][] = []; let [x0, y0] = at(1)
+      for (let j = 0; j < n + 4; j++) { const a = way * hang * smooth(j / 13, 0, 1); line.push([x0, y0, a]); x0 += Math.sin(a) * 4.9; y0 -= Math.cos(a) * 4.9 }
+      stem(line.map(([x, y]): [number, number] => [x, y]), 2.2, tone * 0.7)
+      line.slice(4).forEach(([x, y, a], j) => { const k = Math.sin(Math.PI * clamp(0.22 + 0.76 * j / n, 0, 1)) ** 0.8, f = j % 2 ? 1 : -1; if (j % 3 === 1) stem([[x, y], [x + Math.sin(a + 0.35 * f) * 22, y - Math.cos(a + 0.35 * f) * 22]], 0.9, tone); for (const g of [-f, f]) leaf(x + Math.cos(a) * g * 2 * k, y + Math.sin(a) * g * 2 * k, a + g * 0.62, (g === f ? 11 : 7.5) * (0.6 + 0.45 * k), 3 * (0.6 + 0.5 * k), tone * (g === f ? rr(1, 1.3) : rr(0.62, 0.85))) })
     }
   })
   // The colour of a cut leaf goes on over its edge, so no dark line is seen round it from far away.
@@ -93,7 +93,7 @@ const out = await page.evaluate(async src => {
   normal.putImageData(q, 0, 0)
   const soil = async (url: string) => { const i = new Image(); i.src = url; await i.decode(); const c = canvas(512, 512); c.drawImage(i, 0, 0, 512, 512); return c }
   const web = (c: CanvasRenderingContext2D, k: number) => c.canvas.toDataURL('image/webp', k).split(',')[1]!
-  return [web(d, 0.62), web(normal, 0.3), web(await soil(src.d!), 0.68), web(await soil(src.n!), 0.42)]
+  return [web(d, 0.45), web(normal, 0.2), web(await soil(src.d!), 0.65), web(await soil(src.n!), 0.35)]
 }, { d: read(join(from, 'farm_soil_d.webp')), n: read(join(from, 'farm_soil_n.webp')) } as Record<string, string>)
 for (const [i, name] of ['field_d', 'field_n', 'field_soil_d', 'field_soil_n'].entries()) { const data = Buffer.from(out[i]!, 'base64'); writeFileSync(join(garden, `${name}.webp`), data); console.log(name, Math.round(data.length / 1024), 'KB') }
 await b.close()

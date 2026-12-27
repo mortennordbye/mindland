@@ -36,7 +36,7 @@ const earthSkin = () => (earth_ ??= material({ vertexColors: true, map: image('f
 
 type Made = { earth?: Part; leaf?: Part; wood?: Part }
 /** One bed: x and z are from its middle, y is the height in the land. */
-function bed(b: Built, shown: BedShown, level: Level): Made {
+function bed(b: Built, shown: BedShown, level: Level, on: readonly [boolean, boolean]): Made { // on: another bed goes on from this end
   const { rr, rnd } = numbers(hash(b.id) + 5), s = hash(b.id) % 61, leaves = new Growing(), wood = new Wood(hash(b.id), level > 0), at = (u: number, v: number) => { const [x, z] = outOf(b, u, v); return [x - b.x, z - b.z] as const }, land = (u: number, v: number) => ground(...outOf(b, u, v))
   const bare = (k: number) => !shown.rows[k], edge = (u: number, v: number) => Math.min(HALF[0] - Math.abs(u), HALF[1] - Math.abs(v)) + 0.13 * (fbm(u * 2.6 + s, v * 2.6) - 0.5) + 0.06 * (noise(u * 11 + s, v * 11) - 0.5)
   const line = (k: number, u: number) => (k - 1) * APART + 0.018 * Math.sin(u * 4 + k * 2 + s) + 0.01 * Math.sin(u * 9 + k), over = (k: number, u: number, v: number) => (1 - smooth(Math.abs(v - line(k, u)) / (0.145 * (0.92 + 0.25 * noise(u * 5 + s, k * 7))), 0.3, 1.15)) * (1 - smooth(Math.abs(u), LONG - 0.02, LONG + 0.13))
@@ -56,11 +56,11 @@ function bed(b: Built, shown: BedShown, level: Level): Made {
   shown.rows.forEach((r, k) => {
     if (!isField(r) || r.stage === 0) return
     const strip = r.crop === 'grain' && r.stage > 2, n = strip ? [60, 34, 9][level]! : ROW[r.crop][level], grows = [0, mix(0.8, 1.25, r.part), mix(0.72, 1.2, r.part), mix(0.82, 1, r.part), 1][r.stage]!, dry = Math.round(r.dry * 2) as 0 | 1 | 2, many = r.crop === 'grain'
-    // Grain is one strip: it goes on to the end of the bed, where the next bed begins.
-    if (strip) for (let i = 0; i < 2; i++) { if (noise(i * 5.3 + 2, k + s) < r.eaten * 1.15 - 0.1) continue; const u = (i - 0.5) * WIDE; const c = rr(0.92, 1.06); standing({ stage: r.stage, level, seed: Math.floor(rnd() * 3), dry, ...(r.stem && { pale: true }) }, u, line(k, u), grows, b.turn + (rnd() < 0.5 ? Math.PI : 0), [c, c, c]) }
+    // Grain is one strip: it goes on to the next bed, and where there is none it gets thin and low.
+    if (strip) for (let i = 0; i < 2; i++) { if (noise(i * 5.3 + 2, k + s) < r.eaten * 1.15 - 0.1) continue; const u = (i - 0.5) * WIDE; const c = rr(0.92, 1.06); standing({ stage: r.stage, level, seed: Math.floor(rnd() * 3), dry, end: !on[i]!, ...(r.stem && { pale: true }) }, u, line(k, u), grows, b.turn + (i ? 0 : Math.PI), [c, c, c]) }
     const left = Array.from({ length: n }, (_, i) => i).sort((a, c) => noise(a * 7.7, k + s) - noise(c * 7.7, k + s)), gone = new Set(left.slice(0, Math.round(r.eaten * n)))
     for (let i = 0; i < n; i++) {
-      const pole = r.crop === 'beans', u = pole ? beanAt(k, i, n) : mix(many ? -0.9 : -0.7, many ? 0.9 : 0.7, (many ? i + rnd() * 0.9 : i) / (n - 1 + (many ? 0.9 : 0))) + rr(-0.3, 0.3) * (many ? 0 : 1.4 / n), v = line(k, u) + (pole ? 0 : rr(-1, 1) * (many ? (strip ? 0.125 : 0.1) : 0.014)), size = pole && r.stage > 1 ? 1 : grows * rr(0.88, 1.1), eaten = gone.has(i), light = rr(0.88, 1.1)
+      const pole = r.crop === 'beans', u = pole ? beanAt(k, i, n) : mix(many ? -0.9 : -0.7, many ? 0.9 : 0.7, (many ? i + rnd() * 0.9 : i) / (n - 1 + (many ? 0.9 : 0))) + rr(-0.3, 0.3) * (many ? 0 : 1.4 / n), v = line(k, u) + (pole ? 0 : rr(-1, 1) * (many ? (strip ? 0.125 : 0.1) : 0.014)), size = pole && r.stage > 1 ? 1 : grows * (strip ? rr(0.74, 1.1) : rr(0.88, 1.1)), eaten = gone.has(i), light = rr(0.88, 1.1)
       set({ crop: r.crop, stage: r.stage, level, seed: Math.floor(rnd() * (level ? 3 : 4)), dry, ...(eaten && { eaten }), ...(r.stem && { pale: true }) }, u, v, size, undefined, [light * rr(0.95, 1.05), light, light])
       if (!many) holes.push({ u, v, r: r.stage < 2 ? 0.03 : 0.06 + 0.05 * Number(r.crop === 'cabbage') * r.stage, deep: 0, dark: r.stage < 2 ? 0.8 : 0.45 })
     }
@@ -154,7 +154,8 @@ export class Field {
   static takes(shown: FarmShown | undefined, built: Built[]): Set<string> { const beds = new Set(shown?.beds.map(b => b.bed)); return new Set(shown ? built.filter(b => beds.has(b.id) || b.what === 'fence' || isMan(b)).map(b => b.id) : []) }
   update(shown: FarmShown | undefined, built: Built[], camera: THREE.Camera, phone: boolean, all: boolean): void {
     const c = camera.position, items: (Item & { far: number })[] = [], put = (o: Item) => { const far = Math.hypot(o.x - c.x, o.z - c.z); if (far < SEEN) items.push({ ...o, far }) }
-    for (const s of shown?.beds ?? []) { const b = built.find(b => b.id === s.bed); if (b) put({ id: b.id, x: b.x, z: b.z, key: `${b.turn.toFixed(2)} ${ground(b.x, b.z).toFixed(2)} ${JSON.stringify([s.rows, s.dry, s.weeds, s.tired])}`, make: l => bed(b, s, l) }) }
+    const laid = (shown?.beds ?? []).flatMap(s => { const b = built.find(b => b.id === s.bed); return b ? [{ b, s }] : [] })
+    for (const { b, s } of laid) { const on = [-1, 1].map(i => { const [x, z] = outOf(b, i * 1.76, 0); return laid.some(o => Math.hypot(o.b.x - x, o.b.z - z) < 0.35) }) as [boolean, boolean]; put({ id: b.id, x: b.x, z: b.z, key: `${b.turn.toFixed(2)} ${ground(b.x, b.z).toFixed(2)} ${JSON.stringify([on, s.rows, s.dry, s.weeds, s.tired])}`, make: l => bed(b, s, l, on) }) }
     const fences = shown ? built.filter(b => b.what === 'fence' && !b.held) : [], gates = new Set(shown?.gates ?? []), spot = (b: Built) => `${b.x.toFixed(2)},${b.z.toFixed(2)},${b.turn.toFixed(2)}`
     for (const b of fences) { const work = Math.round(5 * done(b)) / 5, by = fences.filter(o => o !== b && Math.hypot(o.x - b.x, o.z - b.z) < 3.4); put({ id: b.id, x: b.x, z: b.z, small: true, key: `${work} ${[b, ...by].map(b => spot(b) + (gates.has(b.id) ? 'gate' : '')).join()}`, make: l => fence(b, fences, l, work, gates) }) }
     for (const b of shown ? built : []) if (isMan(b) && !b.held) put({ id: b.id, x: b.x, z: b.z, small: true, key: spot(b), make: l => man(b, l) })

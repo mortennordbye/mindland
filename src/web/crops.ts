@@ -7,7 +7,7 @@ import { blend, Body, clamp, mix, noise, smooth, TAU, tint, UP, V, type P3 } fro
 import { GUST } from './twigs.ts'
 
 /** Where each leaf is in the picture: x, y, how wide and how high, of 1024 by 1408. Its foot is in the middle of its lower side. */
-const LEAF = { cabbage: [4, 4, 504, 504], frond: [512, 0, 512, 512], potato: [0, 512, 512, 512], ear: [512, 512, 256, 512], bean: [772, 516, 248, 248], blade: [774, 774, 116, 244], weed: [896, 768, 128, 256], crowd: [0, 1026, 512, 382] } as const
+const LEAF = { cabbage: [4, 4, 504, 504], frond: [512, 0, 512, 512], potato: [0, 512, 512, 512], ear: [512, 512, 256, 512], bean: [772, 516, 248, 248], blade: [774, 774, 116, 244], weed: [896, 768, 128, 256], tuft0: [4, 1030, 248, 378], tuft1: [260, 1030, 248, 378], tuft2: [516, 1030, 248, 378], tuft3: [772, 1030, 248, 378] } as const
 type Leaf = keyof typeof LEAF
 /** The picture is pale, so the colour of a leaf is stronger than what one sees. */
 export const rgb = (hex: number): P3 => { const c = new THREE.Color(hex); return [c.r * 1.75, c.g * 1.72, c.b * 1.6] }
@@ -19,7 +19,7 @@ export function cropSkin(): THREE.Material {
     vhead: `attribute float aTile;varying float vSoft;${GUST}`,
     vbody: '{vSoft=step(9.5,aTile)+step(19.5,aTile);vec3 wp=(modelMatrix*vec4(position,1.)).xyz;float k=mod(aTile,10.);transformed.xz+=k*(.05+.3*uYear.z*gustAt(wp.xz))*vec2(sin(uTime*1.5+wp.x*2.3+wp.z)+.8*uYear.z,cos(uTime*1.2+wp.z*2.1));}',
     head: 'varying float vSoft;',
-    body: '{vec2 lx=dFdx(vMapUv)*vec2(1024.,1408.),ly=dFdy(vMapUv)*vec2(1024.,1408.);diffuseColor.a*=1.+.13*max(0.,.5*log2(max(dot(lx,lx),dot(ly,ly))));}', // from far away a thin leaf does not go away
+    body: '{vec2 lx=dFdx(vMapUv)*vec2(1024.,1408.),ly=dFdy(vMapUv)*vec2(1024.,1408.);diffuseColor.a*=1.+(vSoft>1.5?-.03:.13)*max(0.,.5*log2(max(dot(lx,lx),dot(ly,ly))));}', // from far away a thin leaf does not go away. Many stalks behind each other must not close to a wall
     normal: 'if(vSoft>.5)normal=normalize(vNormal);',
   }))
 }
@@ -140,15 +140,18 @@ function stalk(o: Plant, f: Form, more: number) {
         const x = o.p[i]!; const j = from + Math.floor((i - from) / 6) * 6, my = (o.p[j + 1]! + o.p[j + 4]!) / 2, mz = (o.p[j + 2]! + o.p[j + 5]!) / 2, e = 1.25 - nod * (Math.floor((i - from) / 6) / 5); o.p[i] = 0; o.p[i + 1] = my + x * Math.cos(e); o.p[i + 2] = mz - x * Math.sin(e); o.n[i] = 1; o.n[i + 1] = 0.3; o.n[i + 2] = 0 }
       for (let i = from; i < o.p.length; i += 3) { o.p[i]! += top.x; o.p[i + 1]! += top.y; o.p[i + 2]! += top.z } } }
 }
-/** Half a row of grain from full height on, WIDE long: pictures of many stalks behind each other, so one does not see through it. The stalks before it are plants. */
+const TUFTS = ['tuft0', 'tuft1', 'tuft2', 'tuft3'] as const
+/** Half a row of grain from full height on, WIDE long: tufts of many stalks, dense in the middle. Those at the side are lower and lean out. end: here the row ends, at +x, and it gets thin and low there. */
 export const WIDE = 0.88
-export function crowd(f: Pick<Form, 'stage' | 'level' | 'seed' | 'dry' | 'pale'>): Plant {
-  const key = `crowd ${f.stage} ${f.level} ${f.seed} ${f.dry} ${f.pale ?? ''}`, had = forms.get(key); if (had) return had
-  const o = new Plant(f.seed * 19 + 7), { rr } = o.r, g = { ...f, crop: 'grain' } as Form, gold = f.stage === 4, green = dried(g, rgb(gold ? 0x8f963f : 0x6f9340)), ripe = f.pale ? rgb(0xdccb98) : gold ? rgb(0xdcb45c) : rgb(0xa9b862), layers = [[-0.1, -0.055, 0, 0.055, 0.1], [-0.09, 0, 0.09], [-0.06, 0.06]][f.level]!
-  const col = (k: number) => (v: number): P3 => tint(blend(tint(green, 0.5 + 0.6 * v), ripe, gold ? smooth(v, 0.08, 0.78) : smooth(v, 0.62, 0.85)), k)
-  const put = (x: number, z: number, turn: number, wide: number, a: number, b: number) => { const from = o.p.length, k = Math.cos(turn), s = Math.sin(turn); o.card('crowd', wide, rr(0.86, 0.98) * (1 - 0.12 * hangs(g)), a, b, rr(-0.022, 0.022), col(rr(0.88, 1.12)), by(g, 3, 2, 1), by(g, 3, 2, 1)); for (let j = from; j < o.p.length; j += 3) { const u = o.p[j]!, v = o.p[j + 2]!; o.p[j] = x + u * k + v * s; o.p[j + 2] = z - u * s + v * k } }
-  layers.forEach((z, i) => { const turned = (i + f.seed) % 2, off = rr(0, 0.25); put(-WIDE * 0.24, z, rr(-0.05, 0.05), WIDE * 0.58, turned ? 0.55 + off : off, turned ? off : 0.55 + off); put(WIDE * 0.24, z, rr(-0.05, 0.05), WIDE * 0.58, turned ? off + 0.2 : 0.95 - off, turned ? off + 0.7 : 0.4 - off) })
-  for (let i = 0, n = by(g, 5, 4, 2); i < n; i++) { const a = rr(0, 0.68); put(((i + 0.5) / n - 0.5) * WIDE + rr(-0.03, 0.03), 0, 1.57 + rr(-0.4, 0.4), 0.27, a, a + 0.31) }
+export function crowd(f: Pick<Form, 'stage' | 'level' | 'seed' | 'dry' | 'pale'> & { end: boolean }): Plant {
+  const key = `crowd ${f.stage} ${f.level} ${f.seed} ${f.dry} ${f.pale ?? ''} ${f.end}`, had = forms.get(key); if (had) return had
+  const o = new Plant(f.seed * 19 + 7), { rr, rnd } = o.r, g = { ...f, crop: 'grain' } as Form, gold = f.stage === 4, green = dried(g, rgb(gold ? 0x6f8f38 : 0x6f9340)), ripe = f.pale ? rgb(0xdccb98) : gold ? rgb(0xdcb45c) : rgb(0xa9b862), n = by(g, 27, 18, 10)
+  for (let i = 0; i < n; i++) {
+    const side = [0, -1, 1, 0, 1, -1][i % 6]!, x = ((i + 0.5 + rr(-0.6, 0.6)) / n - 0.5) * WIDE, last = f.end ? smooth(x / WIDE, 0.2, 0.5) : 0, z = side * rr(0.05, 0.125) * (1 - 0.4 * last), out = V(last * rr(0.1, 0.4), 0, side * rr(0.06, 0.32)), k = rr(0.74, 1.14) * (side ? 1 : 0.92), high = rr(0.78, 1.14) * (side ? 0.86 : 1) * (1 - 0.3 * last * rnd()) * (1 - 0.12 * hangs(g))
+    const turn = rr(-0.6, 0.6) + (i % 4 === 3 ? 1.57 : 0), c = Math.cos(turn), s = Math.sin(turn), from = o.p.length
+    o.card(TUFTS[(i + f.seed) % 4]!, rr(0.4, 0.5) * by(g, 1, 1.05, 1.15), high, i % 2, 1 - i % 2, rr(-0.03, 0.03), v => tint(blend(tint(green, 0.5 + 0.6 * v), ripe, gold ? smooth(v, 0.12, 0.92) : smooth(v, 0.62, 0.85)), k), by(g, 2, 1, 1), by(g, 3, 2, 1))
+    for (let j = from; j < o.p.length; j += 3) { const u = o.p[j]!, w = o.p[j + 2]!, t = (o.p[j + 1]! / high) ** 1.4 * high; o.p[j] = x + u * c + w * s + out.x * t; o.p[j + 2] = z - u * s + w * c + out.z * t }
+  }
   o.done(0.75, 1.1, 0.75); o.t = o.t.map(t => t + 10); forms.set(key, o); return o
 }
 /** What grows between the rows by itself. */
