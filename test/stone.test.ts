@@ -175,7 +175,7 @@ test('the end of the chain: lime, a hard pot, copper and a blade', t => {
 
 test('all that he can hear of it is a plain fact, and the laws are lawful', t => {
   const w = world(t), text = readFileSync(new URL('../src/server/stone.ts', import.meta.url), 'utf8')
-  const said = [...text.matchAll(/say\('[\w ]+', '([^']+)'/g), ...text.matchAll(/fact\('\w+', '([^']+)'/g)].map(m => m[1]!)
+  const said = [...text.matchAll(/(?:say|fact)\('[^']+', (?:'([^']+)'|`([^`]+)`)/g)].map(m => (m[1] ?? m[2])!.replace(/\$\{[^}]*\}/g, 'stick'))
   assert.ok(said.length > 10); for (const s of said) assert.ok(isFact(s), s)
   for (const l of COPPER_LAWS) assert.equal(lawful(l, is => w.grown.matters!.matter.byIs(is)), true, l.id)
 })
