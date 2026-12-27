@@ -1,4 +1,8 @@
 import * as THREE from 'three'
+import { MIXED, type FarmShown } from '../shared/farm.ts'
+import { cropSkin } from './crops.ts'
+import { Field } from './field.ts'
+import { farmed } from './harvest.ts'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { asMade, ground } from '../shared/land.ts'
 import { HOUR } from '../shared/clock.ts'
@@ -330,7 +334,7 @@ export class Made {
   /** An animal lies in his arms: what he carries besides is not drawn there too. */
   full = false
   #load = { key: '', on: new THREE.Group() }
-  #last: { built: Built[] | null; heaps: unknown; at: number; rows: string } = { built: null, heaps: null, at: 0, rows: '' }
+  #last: { built: Built[] | null; heaps: unknown; at: number; rows: string; beds?: number | undefined } = { built: null, heaps: null, at: 0, rows: '' }
   #tubes: THREE.InstancedMesh
   #chimes: Built[] = []
   #swings: { b: Built; mesh: THREE.Group }[] = []
@@ -359,11 +363,15 @@ export class Made {
   tools: Record<'eat', THREE.Group>
   /** The key of the round slices of wood. What he pulls, its load and these slices are in cart.ts. */
   slices: string | undefined
+  /** His field, when the world has "farm": field.ts draws it. */
+  get field(): FarmShown | undefined { return this.#field }
+  set field(f) { if (!!f !== farmed.on) this.#load.key = ''; this.#field = f; farmed.on = !!f }
+  #field: FarmShown | undefined
   /** The things have changed: the shadows must be drawn again. */
   changed = 0
 
   constructor(flower: Flower) {
-    this.#m = { wood: woodSkin(), stone: stoneSkin(), plain: plainSkin(), glow: new THREE.MeshBasicMaterial(), kind: kindSkin(false), clear: kindSkin(true) }
+    this.#m = { wood: woodSkin(), stone: stoneSkin(), plain: plainSkin(), glow: new THREE.MeshBasicMaterial(), kind: kindSkin(false), clear: kindSkin(true), get crop() { return cropSkin() } } // its picture comes only when there is something of the field
     this.#flower = flower
     this.hearth = new Hearth(this.#m)
     this.root.add(this.#trod.root, this.#carried, this.#load.on, this.#light, this.hearth.root)
@@ -474,13 +482,13 @@ export class Made {
   /** Makes what looks different now. */
   #make(s: State, now: number) {
     this.#now = now
-    const a = s.activity, up = s.built.filter(b => !b.held), things = up.filter(b => !b.site && !b.haul), homes = homesOf(up), far = (b: Built) => doneNow(b, a, now), groups = (this.#groups = new Map<string, Group>())
+    const a = s.activity, up = s.built.filter(b => !b.held), drawn = Field.takes(this.field, up), things = up.filter(b => !b.site && !b.haul && !drawn.has(b.id)), homes = homesOf(up), far = (b: Built) => doneNow(b, a, now), groups = (this.#groups = new Map<string, Group>())
     this.#built = up
     for (const h of homes) {
       const id = `home ${h.id}`, base = this.#homeBase(h)
       this.#group(groups, { id, x: h.x, z: h.z, wide: 2.5, more: h.parts.map(p => p.what + (p.side ?? '')).join(), list: h.parts.map(p => ({ id: p.id, key: this.#look(p, far(p)), front: h.kind === 'house' && (p.what === 'door' || (p.what === 'wall' && p.side === 'front')), make: o => { o.begin(p, base, p.what === 'frame' ? (frameParts(p, far(p)) - 0.5) / (FRAME.posts + leaning(p)) : far(p)); if (h.kind === 'house') housePart(o, p, h, dryOf(p, now)); else shelterPart(o, p, h) } })) })
     }
-    const inHouse = (b: Built) => homes.some(h => h.kind === 'house' && within(h, b.x, b.z)), rowsOf = (b: Built) => { const i = things.filter(o => o.what === 'garden bed').indexOf(b); return s.rows.slice(i * 3, i * 3 + 3) }, levels = homes.map(h => done(partOf(h, 'floor') ?? { work: 1, left: 1 } as Built) > 0.5).join()
+    const inHouse = (b: Built) => homes.some(h => h.kind === 'house' && within(h, b.x, b.z)), rowsOf = (b: Built) => { const i = things.filter(o => o.what === 'garden bed').indexOf(b); return this.field ? [] : s.rows.slice(i * 3, i * 3 + 3) }, levels = homes.map(h => done(partOf(h, 'floor') ?? { work: 1, left: 1 } as Built) > 0.5).join() + (this.field ? ' farm' : '') // the harvest has another look with "farm", so all is made again when a look back goes over that day
     // What he works on now changes often, so it is a group of its own.
     const works = a.kind === 'work' ? things.find(b => b.id === a.id) : undefined, one = (b: Built): Loose => ({ id: b.id, x: b.x, z: b.z, key: this.#look(b, far(b)) + (b.what === 'garden bed' ? rowsOf(b).map(r => Math.round((r?.wet ?? 0) * 3)).join('') : ''), make: (all: Parts) => { all.begin(b, this.#base(b), far(b)); if (b.what === 'bed of leaves') all.lies = this.#lies(b); model(all, b, rowsOf(b), inHouse(b)) } })
     this.#squares('things', things.filter(b => b !== works).map(one), levels, groups)
@@ -500,7 +508,7 @@ export class Made {
       Object.entries(h.has).slice(0, 10).forEach(([what, g], i) => { for (let n = 0; n < Math.min(8, g.n); n++) all.at(turned([-0.42 + (i % 5) * 0.21 + (n % 2) * 0.07, [0.13, 0.38][Math.floor(i / 5)]! + (n % 4 > 1 ? 0.05 : 0), -0.06 + (n % 2) * 0.1 + (n > 3 ? 0.05 : 0)], [0, H + n, 0]).scale(new THREE.Vector3(0.55, 0.55, 0.55)), () => piece(all, what, n)) })
     } })), levels, groups, true)
     this.#eye.busy = true
-    const key = [...groups.values()].map(g => g.key).join() + s.fires.map(f => f.id).join()
+    const key = [...groups.values()].map(g => g.key).join() + s.fires.map(f => f.id).join() + [...drawn].join()
     if (key === this.bare.key) { if (this.#sunk) { this.#sunk = false; this.#trod.lay(this.#floors) } return }
     // What follows the things: ferns, lamps, chimes, signs, flowers, and the roofs for the rain and the snow. #nearest gives them to what is near.
     this.#leafy = up.flatMap(b => {
@@ -524,7 +532,7 @@ export class Made {
     this.#words = whole.filter(b => b.what === 'sign'); this.#told = ''
     this.#roofs = homes.map(h => { const on = (p?: Built) => (p ? Math.max(0, Math.min(1, far(p) * 1.15 - 0.15 - p.wear * 0.5)) : 0); return h.kind === 'house' ? { h, y: level(h), l: on(partOf(h, 'roof', 'left')), r: on(partOf(h, 'roof', 'right')), low: 0 } : { h, y: ground(h.x, h.z), l: on(partOf(h, 'cover')), r: on(partOf(h, 'cover')), low: 1 } }).filter(r => r.l + r.r > 0)
     this.#fresh = true
-    const low = things.filter(b => !['swing', 'bridge', 'fish trap', 'line', 'cold pit'].includes(b.what)), all = patches(homes, low.filter(b => !inHouse(b)), s.fires, s.heaps.filter(h => !h.in), low.filter(inHouse)), where = all.map(p => p.key).join('|')
+    const low = up.filter(b => !b.site && !b.haul && !['swing', 'bridge', 'fish trap', 'line', 'cold pit'].includes(b.what)), all = patches(homes, low.filter(b => !inHouse(b)), s.fires, s.heaps.filter(h => !h.in), low.filter(inHouse)), where = all.map(p => p.key).join('|')
     if (where === this.bare.where) { this.bare.key = key; if (this.#sunk) this.#trod.lay(this.#floors) }
     else { const floors = (this.#floors = new Floors(all)); this.bare = { key, where, near: this.#trod.lay(floors), at: (x, z) => floors.bare(x, z) } } // near: only where something is new, so the grass of the other places stays
     this.#sunk = false
@@ -673,7 +681,7 @@ export class Made {
   /** open: he is in his house, and the front wall goes away so that one sees him. */
   update(s: State, now: number, t: number, night: boolean, camera: THREE.Vector3, him: THREE.Object3D, paw: THREE.Object3D, raised: number, between: THREE.Vector3, open: boolean) {
     const a = s.activity, rows = s.rows.map(r => Math.round((r?.wet ?? 0) * 3)).join('')
-    if (s.built !== this.#last.built || s.heaps !== this.#last.heaps || rows !== this.#last.rows || (a.kind === 'work' && Math.abs(now - this.#last.at) > 250) || Math.abs(now - this.#last.at) > HOUR /* fern gets brown */ || this.bare.key === '') { this.#last = { built: s.built, heaps: s.heaps, at: now, rows }; this.#make(s, now) }
+    if (s.built !== this.#last.built || s.heaps !== this.#last.heaps || rows !== this.#last.rows || this.field?.beds.length !== this.#last.beds || (a.kind === 'work' && Math.abs(now - this.#last.at) > 250) || Math.abs(now - this.#last.at) > HOUR /* fern gets brown */ || this.bare.key === '') { this.#last = { built: s.built, heaps: s.heaps, at: now, rows, beds: this.field?.beds.length }; this.#make(s, now) }
     this.hearth.update(s, now, t, night, camera, paw)
     wet.value = damp(now, s)
     const home = open ? homesOf(this.#built).find(h => h.kind === 'house' && within(h, him.position.x, him.position.z)) : undefined, id = home ? `home ${home.id}` : ''
@@ -714,8 +722,9 @@ export class Made {
 
   /** Flowers and food in the rows of his garden beds. */
   #plants(s: State) {
-    const beds = this.#built.filter(b => b.what === 'garden bed')
-    s.rows.forEach((row, k) => {
+    // With "farm" only what comes from mixed seeds has these plants. field.ts draws the others.
+    const f = this.field, beds = f ? f.beds.map(d => this.#built.find(b => b.id === d.bed)) : this.#built.filter(b => b.what === 'garden bed'), rows = f ? f.beds.flatMap(d => [0, 1, 2].map(i => { const r = d.rows[i]; return r && (MIXED as readonly string[]).includes(r.crop) ? { what: r.crop as Crop, grown: r.stage === 4 ? 1 : (r.stage + r.part) / 4.05, wet: 0, size: 0 } : null })) : s.rows
+    rows.forEach((row, k) => {
       const bed = beds[Math.floor(k / 3)], grown = row?.grown ?? 0, r = (this.#rows[k] ??= (() => { const none = new THREE.BufferGeometry() /* with the lists that the shader of the skin asks for: it is made before the first plant grows */; for (const [k, n] of [['position', 3], ['normal', 3], ['uv', 2], ['color', 4]] as const) none.setAttribute(k, new THREE.Float32BufferAttribute([], n)); const mesh = new THREE.InstancedMesh(none, this.#m.plain, 7); mesh.castShadow = mesh.receiveShadow = true; this.root.add(mesh); return { mesh, key: '' } })())
       r.mesh.visible = !!row && !!bed && grown > 0.02
       if (!row || !bed || !r.mesh.visible) return
@@ -730,6 +739,6 @@ export class Made {
       r.mesh.instanceMatrix.needsUpdate = true; r.mesh.computeBoundingSphere()
       this.changed++
     })
-    for (let k = s.rows.length; k < this.#rows.length; k++) this.#rows[k]!.mesh.visible = false
+    for (let k = rows.length; k < this.#rows.length; k++) this.#rows[k]!.mesh.visible = false
   }
 }

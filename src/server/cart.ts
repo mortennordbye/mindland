@@ -222,7 +222,7 @@ export class Carts implements Part {
     const at = horse && this.#b.grown?.by('pets', p => p.led(this.#f.tied[b.id]!)), lead: Pt | undefined = at ? [r2(at.x), r2(at.z)] : undefined, fast = tempo * (went / time)
     this.#f.trip = { id: b.id, path, start, lag, ...(lead && { lead }), from: pose(b), long: horse ? HORSE_AT : this.#long(b), ...(logs && { logs: true as const }) }
     this.#sets = true // his walk begins after this, so nothing looks at it yet
-    if (lead) this.#b.grown?.by('pets', p => p.leads(this.#f.tied[b.id]!, [lead, ...after(path, lag)], start + (Math.max(0, lag - Math.hypot(lead[0] - from[0], lead[1] - from[1])) / (fast * 0.55)) * 1000, fast * 0.55, start + 6 * HOUR))
+    if (lead) this.#b.grown?.by('pets', p => p.draws(this.#f.tied[b.id]!, [lead, ...after(path, lag)], start + (Math.max(0, lag - Math.hypot(lead[0] - from[0], lead[1] - from[1])) / (fast * 0.55)) * 1000, fast * 0.55, start + 6 * HOUR))
     this.#sets = false
     this.#keep()
     const main = (Object.entries(seen) as [On, number][]).sort((x, y) => y[1] - x[1])[0]?.[0] ?? 'grass'
@@ -279,7 +279,7 @@ export class Carts implements Part {
       if (!b || !at || !rope || at.hungry) { this.#frees(id, at?.hungry ? `${big(at.name)} pulled its head out of the rope, and it looks for grass.` : undefined); continue }
       if (this.#f.trip?.id === id) continue
       const [x, z] = front(pose(b), HORSE_AT)
-      if (Math.hypot(at.x - x, at.z - z) > 0.15 || at.until - now < HOUR / 4) this.#b.grown?.by('pets', p => p.leads(being, Math.hypot(at.x - x, at.z - z) > 0.15 ? [[at.x, at.z], [x, z]] : [[x, z], [x + 0.001, z]], now, 0.7, now + HOUR, b.turn))
+      if (Math.hypot(at.x - x, at.z - z) > 0.15 || at.until - now < HOUR / 4) this.#b.grown?.by('pets', p => p.draws(being, Math.hypot(at.x - x, at.z - z) > 0.15 ? [[at.x, at.z], [x, z]] : [[x, z], [x + 0.001, z]], now, 0.7, now + HOUR, b.turn))
     }
   }
   #frees(id: string, says?: string) {

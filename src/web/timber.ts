@@ -29,8 +29,9 @@ export function timberSkin(): THREE.MeshStandardMaterial {
   return skin_ = m
 }
 
-type Dot = { p: THREE.Vector3; uv: [number, number]; c: P3 }
-class Body {
+export type Dot = { p: THREE.Vector3; uv: [number, number]; c: P3; t?: number }
+/** Sheets and tubes with a colour at each corner. */
+export class Body {
   p: number[] = []; n: number[] = []; u: number[] = []; c: number[] = []; t: number[] = []; i: number[] = []; tile = 0; at = new THREE.Matrix4()
   /** A sheet of nu by nv squares. round: its two sides meet. Its front is where du x dv points. */
   sheet(nu: number, nv: number, f: (u: number, v: number) => Dot, round = false) {
@@ -40,7 +41,7 @@ class Body {
     for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
       const q = d[j * w + i]!, l = i > 0 ? i - 1 : round ? nu - 1 : 0, r = i < nu ? i + 1 : round ? 1 : nu, s = Math.max(0, j - 1), t = Math.min(nv, j + 1)
       A.subVectors(d[j * w + r]!.p, d[j * w + l]!.p); B.subVectors(d[t * w + i]!.p, d[s * w + i]!.p); A.cross(B); if (A.lengthSq() < 1e-18) A.set(0, 1, 0); A.normalize()
-      this.p.push(q.p.x, q.p.y, q.p.z); this.n.push(A.x, A.y, A.z); this.u.push(...q.uv); this.c.push(...q.c); this.t.push(this.tile)
+      this.p.push(q.p.x, q.p.y, q.p.z); this.n.push(A.x, A.y, A.z); this.u.push(...q.uv); this.c.push(...q.c); this.t.push(q.t ?? this.tile)
     }
     for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = o + j * w + i; this.i.push(a, a + 1, a + w, a + 1, a + w + 1, a + w) }
   }

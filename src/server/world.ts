@@ -850,7 +850,7 @@ export class World extends EventEmitter {
       if (a.kind === 'wash') s.washed = a.until
       else if (a.kind === 'drink') { s.drank = a.until; s.seen = drankAt(s); s.body.water = 100; s.relieved -= HOUR / 2 }
       else if (a.kind === 'draw') this.#proud(40)
-      else { const bed = this.making.beside('garden bed'), rows = bed ? this.making.tries.rowsOf(bed) : []; if (rows.some(r => r && r.wet < 0.5)) this.#proud(15); for (const r of rows) if (r) r.wet = 1 }
+      else { const bed = this.making.beside('garden bed'), rows = this.grown.by('farm', f => f.watered()) ?? (bed ? this.making.tries.rowsOf(bed) : []); if (rows.some(r => r && r.wet < 0.5)) this.#proud(15); for (const r of rows) if (r) r.wet = 1 }
       if (was) this.grown.needs?.helped(was[0], 'water', 100 - was[1], this.now(), this.grown.ties?.drank(s, this.now()))
       if (a.kind !== 'wash' && a.kind !== 'drink') this.making.practised(a.kind)
       this.changed(WORK[a.kind][1] + (a.kind === 'draw' ? `: ${title}` : ''))
@@ -1439,9 +1439,9 @@ export class World extends EventEmitter {
     return 'You used the latrine.'
   }
 
-  #work(kind: keyof typeof WORK) {
+  #work(kind: keyof typeof WORK, times = 1) {
     const now = this.now()
-    this.state.activity = { kind, start: now, until: now + WORK[kind][0] * this.making.pace(kind) }
+    this.state.activity = { kind, start: now, until: now + times * WORK[kind][0] * this.making.pace(kind) }
     this.#arm()
     this.changed()
   }
@@ -1465,9 +1465,10 @@ export class World extends EventEmitter {
   water(): string {
     const bed = this.making.beside('garden bed')
     if (!bed) return 'There are no plants of yours within reach.'
-    if (this.making.tries.rowsOf(bed).every(r => !r)) return 'Nothing is planted here.'
+    const all = this.grown.by('farm', f => f.waters()) // all the beds of his garden in one go
+    if ((all?.rows ?? this.making.tries.rowsOf(bed)).every(r => !r)) return 'Nothing is planted here.'
     this.#face([bed.x, bed.z])
-    this.#work('water')
+    this.#work('water', all?.beds)
     return 'You watered the plants.'
   }
 
@@ -1609,6 +1610,6 @@ export class World extends EventEmitter {
     const wild = this.wild.tell(where)
     const near = items.length ? `\nNear you: ${items.join('; ')}.` : '', made = this.making.describe(where), land = around(s, where)
     if (!open) this.told()
-    return sayable(`${voices}${wild.news}It is ${this.when(this.now())}.\n${sky}${grows('sense') ? '' : this.held() ? ` You hold the ${this.held()!.name}.` : Object.keys(s.carry).length ? '' : ' You hold nothing.'}\n${[feel, mood].filter(Boolean).join(felt_ ? '\n' : ' ')}${heart.map(l => `\n${l}`).join('')}\n${ageWords(s, now)}\n${land}${garden.some(b => b.left <= 0 && distanceTo(b, s.x, s.z) < 8) ? `\nIn your garden, ${rows}.` : ''}${near}${made}${wild.near}`)
+    return sayable(`${voices}${wild.news}It is ${this.when(this.now())}.\n${sky}${grows('sense') ? '' : this.held() ? ` You hold the ${this.held()!.name}.` : Object.keys(s.carry).length ? '' : ' You hold nothing.'}\n${[feel, mood].filter(Boolean).join(felt_ ? '\n' : ' ')}${heart.map(l => `\n${l}`).join('')}\n${ageWords(s, now)}\n${land}${this.grown.by('farm', f => f.garden()) ?? (garden.some(b => b.left <= 0 && distanceTo(b, s.x, s.z) < 8) ? `\nIn your garden, ${rows}.` : '')}${near}${made}${wild.near}`)
   }
 }

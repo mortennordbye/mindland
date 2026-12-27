@@ -5,13 +5,16 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
+import { FARM_KINDS } from '../src/server/farm-stuff.ts'
 import { make } from '../src/server/making-tools.ts'
+import { Matters } from '../src/server/matters.ts'
 import { Ties } from '../src/server/ties.ts'
 import { BROKE_TWICE, learn, LOOK_AFTER, lookAfter, NO_USUAL, SAYS, tending } from '../src/server/usual.ts'
 import { World } from '../src/server/world.ts'
 import { DAY, dayOf, HOUR, hourOf, MINUTE, until } from '../src/shared/clock.ts'
 import { BANNED, setGrow } from '../src/shared/grow.ts'
 import type { Habit } from '../src/shared/habits.ts'
+import { stuff } from '../src/shared/craft.ts'
 import { blocked, connected, waterNear, type Pt } from '../src/shared/land.ts'
 import { standOf, type Built } from '../src/shared/made.ts'
 import { sourcesNear } from '../src/shared/nature.ts'
@@ -199,6 +202,15 @@ test('a store: his mind takes what it took before, his body only what he needs, 
 test('his body eats only what he ate there before, and only when he named it', t => {
   const l = life(t), b = box(l, 'nuts', 12); l.knows(b, [take('nuts')]); l.s().body.food = 20; l.away(); const food = l.s().body.food; assert.doesNotMatch(l.alone(b)!.says, /\bate\b/); assert(l.s().body.food <= food); assert(l.has(b, 'nuts') >= 5)
   l.carry({}); l.put(b, 'nuts', 12); l.tie(b).usual = [eat()]; l.away(); assert.doesNotMatch(l.alone(b)!.says, /\bate\b/); assert.equal(l.has(b, 'nuts'), 12)
+})
+
+test('his body alone eats and takes a new kind of matter by its words, because its key is no word', t => {
+  const l = life(t), m = new Matters(l.dir); m.matter.open(); t.after(() => m.matter.close())
+  for (const is of ['potato', 'onion', 'cooked potato', 'grain', 'flour', 'flat bread', 'dry beans'] as const) {
+    const id = m.kindOf(FARM_KINDS[is], DAWN)!, b = box(l, id, 40), name = stuff(id).many; if (stuff(id).risk) continue
+    l.knows(b, [take(name, 3), eat(name)]); l.s().body.food = 50; l.away(); const r = l.alone(b)!; assert(!r.stopped, `${is}: ${r.says}`); assert.match(r.says, /You ate \d/, is); assert(l.has(b, id) < 40)
+    l.away(); l.tie(b).usual = [take(name, 3)]; l.s().body.food = 50; const q = l.alone(b)!; assert(!q.stopped, `${is}: ${q.says}`); assert(l.paws(id) > 0, is); l.carry({}); l.s().built = l.s().built.filter(o => o !== b); l.s().heaps = []
+  }
 })
 
 test('a garden: he waters it, takes what is ripe when he did so before, and else he stops before it', async t => {

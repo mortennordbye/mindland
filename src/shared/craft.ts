@@ -132,6 +132,8 @@ export function groupIn(text: string, has: (what: string) => unknown): { what: s
   const t = text.toLowerCase(), what = GROUPS.find(([r]) => r.test(t))?.[1].find(has)
   return what === undefined ? undefined : { what, n: countIn(t) }
 }
+/** The words for a key, for a hand that knows only words. New matter has a key like "~4", and that is none. */
+export const wordOf = (what: string) => (what.startsWith('~') ? stuff(what).many : what)
 /** Only the stuff, without a measure: "leaves", "long grass", "ferns". */
 export const plainOf = (what: string) => stuff(what).many.replace(/^\w+ of /, '')
 

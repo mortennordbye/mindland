@@ -121,3 +121,13 @@ test('what hangs in a house without a floor hangs from its beams, also on a slop
   assert(Math.abs(box.max.y - level({ x, z, turn: 0 }) - HIGH - 0.27) < 0.06, `${box.max.y - level({ x, z, turn: 0 }) - HIGH}`)
   show([]); assert.equal(freed, more.length); assert.equal(meshes().size, was.size)
 })
+test('a fire does not bring the pictures of the field, and goods get their look with the field and lose it without', async t => {
+  const { images } = await import('../src/web/air.ts'), { nameStuff } = await import('../src/shared/craft.ts'), { FARM_KINDS } = await import('../src/server/farm-stuff.ts')
+  nameStuff('~990', FARM_KINDS.potato)
+  const made = page(t), [x, z] = [300, 300], heaps = [{ id: 'h1', x, z, has: { '~990': { n: 3, old: 0, wet: 0 } } }], built: Built[] = [], field = () => [...images.keys()].some(k => k.startsWith('field'))
+  const show = (now: number) => made.update({ built, heaps, rows: [], fires: [{ id: 'f1', x: x + 2, z, until: 9e6 }], carry: {}, drawings: [], wall: [], activity: { kind: 'idle' }, x, z, born: 0, items: [], sky: [] } as unknown as State, now, 0, false, new THREE.Vector3(x, 2, z), HIM, HIM, 0, new THREE.Vector3(), false)
+  const crops = () => { let n = 0; made.root.traverse(o => { if (o instanceof THREE.Mesh && o.geometry.attributes.aTile) n++ }); return n }
+  show(1e6); assert.ok(!field()); assert.equal(crops(), 0)
+  made.field = { beds: [], wild: [] }; show(1e6); assert.ok(field()); assert.equal(crops(), 1)
+  made.field = undefined; show(1e6); assert.equal(crops(), 0) // a look back to an older day
+})

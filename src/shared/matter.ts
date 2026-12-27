@@ -200,7 +200,15 @@ export class Matter {
     if (old) for (const w of allOf(old)) if (this.#words.get(w) === k.id) this.#words.delete(w)
     this.#ids.set(k.id, k); this.#is.set(k.is, k.id)
     for (const w of allOf(k)) if (!this.#words.has(w)) this.#words.set(w, k.id)
-    if (this.#open) nameStuff(k.id, k, allOf(k))
+    if (this.#open) nameStuff(k.id, k, [...allOf(k), ...(this.#also.get(k.id) ?? [])])
+  }
+  #also = new Map<string, readonly string[]>()
+  /** More words for a kind, that no other kind of this world has. They are not saved: who needs them says them again after a start. */
+  also(id: string, words: readonly string[]) {
+    const k = this.#ids.get(id), old = this.#also.get(id)
+    if (!k || (old?.length === words.length && old.every((w, i) => w === words[i]))) return
+    this.#also.set(id, words)
+    if (this.#open) this.#put(k)
   }
   /** The saved form. The same object until something changes. */
   get file(): MatterFile { return (this.#file ??= { v: 1, next: this.#next, kinds: [...this.#ids.values()] }) }

@@ -35,6 +35,8 @@ export const NO_MIRROR = 1
 
 export const loading: Promise<unknown>[] = [], images = new Map<string, THREE.Texture>()
 export const loaded = () => Promise.all(loading)
+/** Draws, and draws again when something in it asked for its pictures only now, like the first bed of his field: nobody may see it without them. */
+export async function whole(draw: () => void) { const had = loading.length; draw(); if (loading.length > had) { await loaded(); draw() } }
 /** A picture from the folder. Each is on the graphics card one time, also when many things have it, so nobody changes how it repeats. Unpacked beside the window: else the first frame that needs a picture waits for it. */
 export function image(name: string, color = true, cut = false) {
   const key = `${name} ${color} ${cut}`, had = images.get(key); if (had) return had
@@ -70,17 +72,17 @@ function cutOut(from: ImageBitmap): Promise<ImageBitmap> {
   return createImageBitmap(d, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
 }
 
-type Extra = { dull?: true; snow?: number; through?: number; leafy?: 1; vhead?: string; vbody?: string; vend?: string; head?: string; body?: string; uniforms?: Record<string, THREE.IUniform>; normal?: string }
+type Extra = { dull?: true; snow?: number | string; through?: number; leafy?: 1; vhead?: string; vbody?: string; vend?: string; head?: string; body?: string; uniforms?: Record<string, THREE.IUniform>; normal?: string }
 /** Snow on what looks up, in patches first. Not under a roof of his, and not in the water. */
-const SNOW = (much = 0.95) => `if(uYear.y>0.){vec3 wp=cameraPosition+(vec4(-vViewPosition,0.)*viewMatrix).xyz;float in_=under(wp,0.);
+const SNOW = (much: number | string = 0.95) => `if(uYear.y>0.){vec3 wp=cameraPosition+(vec4(-vViewPosition,0.)*viewMatrix).xyz;float in_=under(wp,0.);
   float sn=.5+.22*sin(wp.x*1.7+sin(wp.z*1.3)*1.6)+.18*sin(wp.z*2.9-wp.x*1.1)+.1*sin(wp.x*7.+wp.z*5.);
   float up=inverseTransformDirection(normal,viewMatrix).y;
-  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.80,.85,.93),smoothstep(0.,.3,uYear.y*1.3-sn)*smoothstep(.3,.75,up)*(1.-in_)*smoothstep(-.5,-.4,wp.y)*${much.toFixed(2)});}`
+  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.80,.85,.93),smoothstep(0.,.3,uYear.y*1.3-sn)*smoothstep(.3,.75,up)*(1.-in_)*smoothstep(-.5,-.4,wp.y)*${typeof much === 'string' ? much : much.toFixed(2)});}`
 /** Leaves turn yellow, orange and red, each branch at its own time. */
 export const FALL = `if(uYear.x>0.){float fn=.5+.3*sin(vLeaf.x*1.9+sin(vLeaf.z*1.4)*2.)+.2*sin(vLeaf.y*2.6+vLeaf.z*1.7),fk=smoothstep(0.,.35,uYear.x*1.35-fn),fl=dot(diffuseColor.rgb,vec3(.3,.6,.1));
   vec3 fc=fn<.5?mix(vec3(1.5,.95,.12),vec3(1.7,.62,.08),fn*2.):mix(vec3(1.7,.62,.08),vec3(1.25,.22,.07),fn*2.-1.);diffuseColor.rgb=mix(diffuseColor.rgb,fl*fc*1.25,fk);}`
 /**
- * A material with haze that glows towards the sun, and light that comes through leaves. snow: how much of it the snow can hide.
+ * A material with haze that glows towards the sun, and light that comes through leaves. snow: how much of it the snow can hide, as a number or as words of the shader.
  * dull: it has no shine, which costs less for each dot. For grass and needles, where many blades lie over each other.
  */
 export function material(p: THREE.MeshStandardMaterialParameters, o: Extra = {}) {

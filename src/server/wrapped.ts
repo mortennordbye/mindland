@@ -26,11 +26,11 @@ const FIRST = ', for the first time', FIRSTS = new RegExp(`${FIRST}$`)
 const KINDS: [key: string, is: RegExp, k: number][] = [
   ['built', /^(?:Built|Finished) (.+)$/, 46], ['nofire', /^Tried to make a fire/, 0], ['fire', /^Made a fire/, 20], ['made', /^Made (.+)$/, 40], ['fail', /^Tried (?:something|to (.+))\. It did not work/, 0],
   ['nofish', /^Caught no fish/, 0], ['fish', /^Caught (?:a|\d+) fish|^Gathered \d+ fish/, 30], ['fed', /^(?:Gave food to|Put food on the grass for) (.+)$/, 38], ['cooked', /^Cooked (.+?)(?: over the fire)?$/, 27], ['mended', /^Mended (.+)$/, 24],
-  ['song', /^Sang a song/, 25], ['drew', /^Drew a picture/, 36], ['planted', /^Planted seeds/, 33], ['harvest', /^Harvested (.+)$/, 36], ['letter', /^Put a letter in the mailbox/, 40], ['wrote', /^Wrote /, 0], ['drank', /^Drank water/, 0], ['washed', /^Washed/, 0], ['ate', /^Ate (.+)$/, 0],
+  ['song', /^Sang a song/, 25], ['drew', /^Drew a picture/, 36], ['planted', /^Planted /, 33], ['harvest', /^Harvested (.+)$/, 36], ['letter', /^Put a letter in the mailbox/, 40], ['wrote', /^Wrote /, 0], ['drank', /^Drank water/, 0], ['washed', /^Washed/, 0], ['ate', /^Ate (.+)$/, 0],
 ]
 const FIRST_K: Record<string, number> = { built: 70, made: 66, fire: 72, fish: 64, cooked: 60, drew: 60, song: 50, planted: 56, harvest: 58, letter: 56, fed: 60 }
 const DULL = /^(Tried|Caught no|Ate|Drank|Gathered|Worked|Laid|Put|Picked|Said|Walked|Washed|Wrote)\b/ // a first time of these is on the list, or not even there
-const plainFood = (t: string) => t.replace(/^(?:some|a|an|\d+) /, '').replace(/^(?:handfuls?|pieces?|bunch(?:es)?) of /, '')
+const plainFood = (t: string) => t.replace(/^(?:some|a|an|\d+) /, '').replace(/^(?:handfuls?|pieces?|bunch(?:es)?) of /, '').replace(/(, | and )\d+ (?:(?:handfuls?|heads?|bunch(?:es)?) of )?/g, '$1')
 /** Can one see far from here, away from the sun, where a rainbow stands? */
 const free = (p: { x: number; z: number }, sun: number) => { const a = (sun * Math.PI) / 180, [dx, dz] = [Math.sin(a), -Math.cos(a)]; return !treesNear(p.x, p.z, 16).some(t => { const on = (t.x - p.x) * dx + (t.z - p.z) * dz; return on > -8 && Math.abs((t.x - p.x) * dz - (t.z - p.z) * dx) < 1.8 + 0.7 * Math.max(0, on) }) }
 const inc = (r: Record<string, number>, k: string, n = 1) => { r[k] = (r[k] ?? 0) + n }

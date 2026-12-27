@@ -7,7 +7,7 @@ import type Anthropic from '@anthropic-ai/sdk'
 import { HOUR, MINUTE } from '../shared/clock.ts'
 import { hogAt, hogName } from '../shared/animals.ts'
 import { calledBeast, out } from '../shared/beasts.ts'
-import { actOf, parse, plainOf, stuff } from '../shared/craft.ts'
+import { actOf, parse, plainOf, stuff, wordOf } from '../shared/craft.ts'
 import { mayReachHim } from '../shared/grow.ts'
 import { placesOf, type Built } from '../shared/made.ts'
 import { amountAt, sourcesNear } from '../shared/nature.ts'
@@ -245,11 +245,11 @@ class Run implements Tending {
         if (!k || !b) return named && s.fires.some(f => f.id === t.id && f.coal && f.until <= now) ? m.input : undefined
         if (!here[k]) return
         if (tries.heaps().find(h => h.has[k])?.in !== t.id) return 'stop' // another heap of it is nearer, and his paws would go there
-        if (alone && b.what === 'fish trap' && food >= HUNGRY) return { ...m.input, what: k, how_many: Math.min(here[k].n, typeof m.input.how_many === 'number' ? m.input.how_many : m.n ?? 1) } // he is full: no more than the last times, and the rest stays in the water
-        if (!alone || b.what === 'fish trap' || !stuff(k).food) return named ? m.input : { ...m.input, what: k }
+        if (alone && b.what === 'fish trap' && food >= HUNGRY) return { ...m.input, what: wordOf(k), how_many: Math.min(here[k].n, typeof m.input.how_many === 'number' ? m.input.how_many : m.n ?? 1) } // he is full: no more than the last times, and the rest stays in the water
+        if (!alone || b.what === 'fish trap' || !stuff(k).food) return named ? m.input : { ...m.input, what: wordOf(k) }
         if (this.#left.some(o => kindOf(o) === 'eat' && (kindsOf(o)[0] ?? this.#named()) === k)) return // he eats it out of the store, where it is counted
         const n = safe(k) ? Math.min(here[k].n - LEAVES, need(k)) : 0 // his own store
-        return n >= 1 ? { what: k, how_many: Math.floor(n) } : undefined
+        return n >= 1 ? { what: wordOf(k), how_many: Math.floor(n) } : undefined
       }
       case 'eat': {
         const k = named ?? (alone ? this.#named() : this.#taken ?? only), have = k && (place ? tries.eatable(k)?.what === k : here[k] ?? s.carry[k])
@@ -257,7 +257,7 @@ class Run implements Tending {
         if (!alone) return k && !have ? undefined : k ? (tries.eatable(k)?.old ?? 0) > OLD ? undefined : named ? m.input : { ...m.input, what: plainOf(k) } : place ? m.input : undefined
         if (!k || !have || !(safe(k) || caught(k)) || (tries.eatable(k)?.old ?? 0) > OLD) return
         const heap = tries.heaps().find(h => h.has[k]), most = heap && !caught(k) ? heap.has[k]!.n - LEAVES : Infinity, n = Math.floor(Math.min(need(k), most)) // he eats first what lies there, and then what is in his paws
-        return n >= 1 ? { what: `${n} ${k}` } : undefined
+        return n >= 1 ? { what: `${n} ${wordOf(k)}` } : undefined
       }
       case 'drink': return alone && needs(s, now).water >= THIRSTY ? undefined : m.input
       case 'water': return b && tries.rowsOf(b).some(r => r) ? m.input : undefined

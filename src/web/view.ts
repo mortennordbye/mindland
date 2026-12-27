@@ -36,7 +36,7 @@ import { letters } from './letters.ts'
 import { typing } from './keys.ts'
 import { touch } from './touch.ts'
 import { keep, read } from './store.ts'
-import { loaded, NO_MIRROR, type Quality } from './air.ts'
+import { loaded, NO_MIRROR, whole, type Quality } from './air.ts'
 import { Garden } from './garden.ts'
 import { Pace } from './pace.ts'
 import { Parts } from './parts.ts'
@@ -91,7 +91,7 @@ if (eyes) {
     garden.made.page(v.page?.title ?? null)
     land.ground.take(v.ground); land.next = v.next
     await land.near(v.state, v.now, camera)
-    land.eyes(v.state, v.now, camera)
+    await whole(() => land.eyes(v.state, v.now, camera))
     const picture = renderer.domElement.toDataURL('image/jpeg', 0.82)
     well()
     return picture

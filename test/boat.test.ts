@@ -394,7 +394,7 @@ test('the window: few pieces and few corners, it moves with him, and an old stat
   const w = world(t); raft(w, { n: 7, tied: 7, beams: true }); heap(w, POLE); act(t, w, 'put', ['1 pole'], { on: 'the raft' }); w.state.carry = { pole: { n: 1, old: 0, wet: 0 } }
   boat(w).add({ kind: 'boat', n: 1, tied: 0, hold: 1, soak: 0, hollow: 1, up: true, x: SHORE[0] + 2, z: SHORE[1], turn: 0 }); boat(w).add({ kind: 'boat', n: 1, tied: 0, hold: 1, soak: 0, hollow: 0.4, char: 0.2, up: true, x: SHORE[0] - 2, z: SHORE[1], turn: 0 }); boat(w).add({ kind: 'logs', n: 7, tied: 7, hold: 1, soak: 0, moored: true, x: LAKE.from[0], z: LAKE.from[1], turn: 0 })
   out(t, w)
-  const m = new THREE.MeshStandardMaterial(), b = new Boats({ wood: m, stone: m, plain: m, glow: m, kind: m, clear: m }), eye = new THREE.PerspectiveCamera(); eye.position.set(w.state.x, 2, w.state.z + 4)
+  const m = new THREE.MeshStandardMaterial(), b = new Boats({ wood: m, stone: m, plain: m, glow: m, kind: m, clear: m, crop: m }), eye = new THREE.PerspectiveCamera(); eye.position.set(w.state.x, 2, w.state.z + 4)
   b.update(w.next.next!.boat, w.state, w.now(), eye)
   let draws = 0, corners = 0; b.root.traverse(o => { if (o instanceof THREE.Mesh) { draws++; corners += (o.geometry.index?.count ?? o.geometry.attributes.position.count) / 3 } })
   if (process.env.SHOW) console.log('draws', draws, 'triangles', corners)

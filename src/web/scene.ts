@@ -4,6 +4,7 @@ import { ground } from '../shared/land.ts'
 import { frost, mist, moonAt, moonLight, moonPhase, rainAt, rainbow, snowfall, sunAt, wind, yearAt } from '../shared/seasons.ts'
 import { isFruit } from '../shared/finds.ts'
 import { design, standing } from '../shared/made.ts'
+import { doneNow } from './made.ts'
 import { beingAt, BODY, KINDS, type BeingShown, type Kind } from '../shared/pets.ts'
 import { type State, type View } from '../shared/state.ts'
 import { air, NO_MIRROR, UNDER, underAir, type Quality } from './air.ts'
@@ -28,6 +29,7 @@ import { FellingView } from './felling.ts'
 import { GroundLive } from './ground-live.ts'
 import { OtherOne } from './other.ts'
 import { Sprout } from './sprout.ts'
+import { Field } from './field.ts'
 import { Carts } from './cart.ts'
 import { Broken } from './stone.ts'
 import { Boats } from './boat.ts'
@@ -110,7 +112,7 @@ export class Scene {
   next: View['next']
   /** Makes a second body like his. */
   another: () => Raccoon = () => { throw new Error('this page makes no second raccoon') }
-  #trails?: Trails; #sprout?: Sprout; #broken?: Broken; #carts?: Carts; #boats?: Boats; #other?: OtherOne; #phone: boolean
+  #trails?: Trails; #sprout?: Sprout; #broken?: Broken; #carts?: Carts; #field?: Field; #boats?: Boats; #other?: OtherOne; #phone: boolean
   constructor(renderer: THREE.WebGLRenderer, raccoon: Raccoon, garden: Garden, q: Quality) {
     this.#phone = !q.exact && q.reach < 400
     this.#garden = garden; this.ground = new GroundLive(garden)
@@ -299,6 +301,8 @@ export class Scene {
     if (n?.trails) this.#trails ??= this.#add(new Trails(this.#garden.made.materials))
     if (n?.sprout) this.#sprout ??= this.#add(new Sprout(this.#garden.made.materials))
     if (n?.stone) this.#broken ??= this.#add(new Broken(this.#garden.rocks, this.#garden.made.materials))
+    if (n?.farm) this.#field ??= this.#add(new Field())
+    this.#field?.update(n?.farm, s.built, camera, this.#phone, all, this.ground.changed, b => doneNow(b, s.activity, now))
     this.#broken?.update(n?.stone, camera, this.#phone)
     if (n?.boat && !this.#boats) { const b = (this.#boats = this.#add(new Boats(this.#garden.made.materials))); this.#garden.lies = bare => b.clear(bare) }
     this.#boats?.update(n?.boat, s, now, camera, all)
@@ -322,7 +326,7 @@ export class Scene {
       for (const m of [...this.#meal.children]) { m.removeFromParent(); (m as THREE.Mesh).geometry.dispose() }
       const o = new Parts(3); piece(o, a.what, 0); o.into(this.#meal, this.#garden.made.materials)
     }
-    this.#garden.made.slices = this.next?.cart?.wheel
+    this.#garden.made.slices = this.next?.cart?.wheel; this.#garden.made.field = this.next?.farm
     this.#garden.made.drawings(s, now)
     if (s.built.some(b => b.haul) || this.next?.cart) this.#carts ??= this.#add(new Carts(this.#garden.made.materials))
     this.raccoon.pull = this.#carts?.update(s, this.next?.cart, now, dt, camera.position, this.next?.pets?.all) ?? null
@@ -377,7 +381,7 @@ export class Scene {
     })
     for (const [id, o] of this.#items) if (!s.items.some(i => i.id === id)) { o.removeFromParent(); this.#items.delete(id); if (!isFruit(id)) o.traverse(m => { if (m instanceof THREE.Mesh) m.geometry.dispose() }) }
     // Trees stand still: a new shadow map only when the sun or the body moves, and then not in each frame.
-    const p = this.raccoon.root.position, key = `${this.raccoon.job ? Math.floor(t * 8) : ''}${p.x.toFixed(2)},${p.z.toFixed(2)},${a.kind},${s.holding},${this.#garden.made.changed},${this.#garden.made.hearth.changed},${this.#wonders.changed},${this.#play.changed},${this.#broken?.changed ?? 0},${this.#carts?.changed ?? 0},${this.#boats?.changed ?? 0},${this.#garden.sources.changed},${this.#garden.old.changed},${this.#garden.deposits.changed},${this.#garden.land.all.size},${this.ground.changed},${this.#felling.changed},${this.animals.shadow}${this.#other ? `,${this.#other.changed}` : ''}`
+    const p = this.raccoon.root.position, key = `${this.raccoon.job ? Math.floor(t * 8) : ''}${p.x.toFixed(2)},${p.z.toFixed(2)},${a.kind},${s.holding},${this.#garden.made.changed},${this.#garden.made.hearth.changed},${this.#wonders.changed},${this.#play.changed},${this.#broken?.changed ?? 0},${this.#carts?.changed ?? 0},${this.#field?.changed ?? 0},${this.#boats?.changed ?? 0},${this.#garden.sources.changed},${this.#garden.old.changed},${this.#garden.deposits.changed},${this.#garden.land.all.size},${this.ground.changed},${this.#felling.changed},${this.animals.shadow}${this.#other ? `,${this.#other.changed}` : ''}`
     this.#garden.shadows = key !== this.#shadow.key && this.#shadow.frame <= 0
     if (this.#garden.shadows) { this.#shadow = { key, frame: 5 }; this.#r.shadowMap.needsUpdate = true }
     this.#shadow.frame--
