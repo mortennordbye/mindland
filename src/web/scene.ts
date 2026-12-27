@@ -308,7 +308,7 @@ export class Scene {
     this.#light(now, s, all ? 100 : dt)
     const t = (now / 1000) % 100000
     const a = s.activity, eating = a.kind === 'eat'
-    if (this.#felling.update(s, now)) this.#falling.again()
+    if (this.#felling.update(s, now, this.next?.grove)) this.#falling.again()
     this.#garden.update(t, camera, all)
     this.ground.update(s, now, camera, all)
     this.#relief.update(camera.position.x, camera.position.z, `${this.ground.changed} ${this.ground.flowed}`, all)

@@ -1,3 +1,4 @@
+import { groveNow, newTreesNear } from '../shared/grove.ts'
 import { standing, woodsNow, type Pt } from '../shared/land.ts'
 import { thingsOf, walkedOn, type Been, type Thing } from '../shared/past.ts'
 import { yearAt } from '../shared/seasons.ts'
@@ -30,9 +31,9 @@ class Ground {
   fresh = 0
   constructor(make: Make) { this.#make = make }
 
-  #woods = woodsNow()
+  #woods = woodsNow(); #grove = groveNow()
   /** Other trees stand now: the squares with trees are drawn again. */
-  trees() { if (this.#woods === woodsNow()) return; this.#woods = woodsNow(); for (const k of [...this.#had.keys()]) if (k.startsWith('fine')) this.#had.delete(k); this.fresh++ }
+  trees() { if (this.#woods === woodsNow() && this.#grove === groveNow()) return; this.#woods = woodsNow(); this.#grove = groveNow(); for (const k of [...this.#had.keys()]) if (k.startsWith('fine')) this.#had.delete(k); this.fresh++ }
 
   #get(how: 'fine' | 'wide', i: number, j: number) {
     const key = `${how},${i},${j}`, c = this.#had.get(key)
@@ -66,8 +67,8 @@ function drawn(t: Tile): HTMLCanvasElement {
   const c = document.createElement('canvas'), k = SHARP / side, x = (c.width = c.height = SHARP, c.getContext('2d')!), to = (a: number, from: number) => (a - from * side) * k
   x.imageSmoothingQuality = 'high'; x.drawImage(soft, 0, 0, SHARP, SHARP)
   for (const r of t.rocks) { const u = to(r.x, t.i), v = to(r.z, t.j), w = r.r * k; x.fillStyle = '#23261f66'; x.beginPath(); x.ellipse(u + w * 0.25, v + w * 0.3, w, w * 0.85, r.x, 0, 7); x.fill(); x.fillStyle = r.wood ? '#7a5c3c' : '#8b877b'; x.beginPath(); x.ellipse(u, v, w, w * 0.85, r.x, 0, 7); x.fill(); x.fillStyle = '#b4b0a2'; x.beginPath(); x.ellipse(u - w * 0.2, v - w * 0.25, w * 0.55, w * 0.4, r.x, 0, 7); x.fill() }
-  for (const o of standing(t.trees).sort((a, b) => a.z - b.z)) {
-    const u = to(o.x, t.i), v = to(o.z, t.j), r = Math.max(2.5, (o.model === 'great' ? 5.2 : o.model === 'olive' ? 1.6 * o.size : o.model === 'pine' ? 0.24 * o.size : 5 * o.size) * k)
+  for (const o of standing([...t.trees, ...newTreesNear((t.i + 0.5) * side, (t.j + 0.5) * side, side * 0.75).filter(o => o.x >= t.i * side && o.x < (t.i + 1) * side && o.z >= t.j * side && o.z < (t.j + 1) * side)]).sort((a, b) => a.z - b.z)) {
+    const u = to(o.x, t.i), v = to(o.z, t.j), r = Math.max(2.5, (o.model === 'great' ? 5.2 : o.model === 'olive' ? 1.6 * o.size : o.model === 'far' ? 5 * o.size : o.model === 'dead' ? 0.4 : 0.24 * o.size) * k)
     x.fillStyle = '#1d2c1255'; x.beginPath(); x.ellipse(u + r * 0.25, v + r * 0.3, r, r, 0, 0, 7); x.fill()
     if (o.model === 'pine') { // a dark star
       for (const [much, colour] of [[1, '#2f4a2c'], [0.55, '#3f6138']] as const) { x.fillStyle = colour; x.beginPath(); for (let i = 0; i < 16; i++) { const q = r * much * (i % 2 ? 0.62 : 1.1), a = i * 0.3927 + o.turn; x.lineTo(u + Math.cos(a) * q, v + Math.sin(a) * q) } x.fill() }

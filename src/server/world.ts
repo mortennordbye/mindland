@@ -35,6 +35,7 @@ import {
   lookAhead,
   numbers,
   putFelled,
+  putGrove,
   treesNear,
   Walk,
   waterNear,
@@ -360,7 +361,7 @@ export class World extends EventEmitter {
     try { text = readFileSync(this.#file, 'utf8') } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e
       const land = newLand(this.#dir)
-      openLand(land); putFelled()
+      openLand(land); putFelled(); if (!grows('birch')) putGrove()
       return {
         ...this.#fresh(), born: this.now(), x: land.at[0], z: land.at[1], heading: 0.3, activity: { kind: 'idle' }, holding: null, woke: this.now(), ate: this.now(),
         items: startItems(land.at), said: null, diary: [], events: [], lastThought: null,
@@ -368,7 +369,7 @@ export class World extends EventEmitter {
     }
     const s = JSON.parse(text) as State
     s.land.clear ??= lived(s) // before the places with a story come into his land for the first time
-    openLand(s.land); putFelled(s.woods)
+    openLand(s.land); putFelled(s.woods); if (!grows('birch')) putGrove()
     s.watched = false // no window is open yet
     return beside({ ...this.#fresh(), ...s, body: { ...freshBody(this.now()), ...s.body } })
   }

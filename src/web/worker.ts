@@ -14,7 +14,7 @@ export type Tile = { fine: boolean; i: number; j: number; pixels: Uint8ClampedAr
 export const FINE = { side: 96, wide: 192 }, WIDE = { side: 384, wide: 128 }
 export type Ask = { land: Homeland } | { i: number; j: number } | { tile: 'fine' | 'wide'; i: number; j: number }
 
-const CROWN: Record<Tree['model'], number> = { great: 7.5, olive: 2.4, far: 6.5, pine: 0.2 }
+const CROWN: Record<Tree['model'], number> = { great: 7.5, olive: 2.4, far: 6.5, pine: 0.2, birch: 0, rowan: 0, dead: 0 }
 export const crown = (t: Tree) => (t.model === 'great' ? 7.5 : CROWN[t.model] * t.size)
 
 export function makePiece(t: Terrain, i: number, j: number): Made {

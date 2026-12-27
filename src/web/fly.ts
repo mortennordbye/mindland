@@ -17,10 +17,11 @@ export function hidden(x: number, z: number, p: { x: number; y?: number; z: numb
   let bad = 0.4 * Math.max(0, height(p.x, p.z) - height(x, z)) + (built.length ? 3 * behindBuilt(built, x, z, p) : 0)
   for (const o of treesNear(x, z, far + 4)) {
     const k = Math.min(1, Math.max(0, ((o.x - x) * dx + (o.z - z) * dz) / far ** 2)), off = Math.hypot(o.x - x - dx * k, o.z - z - dz * k)
-    if (k > 0) bad += 3 * Math.max(0, 1.3 - off / (o.model === 'pine' ? 2.4 : o.model === 'great' ? 2.2 : 0.6 + (o.size < 0.8 ? 3.4 : 1.4) * k)) // a pine has branches down to the ground, and a small tree has them where the camera is
+    if (k > 0) bad += 3 * Math.max(0, 1.3 - off / (o.model === 'pine' ? Math.min(2.4, 0.6 * o.size) : LATER.has(o.model) ? (o.model === 'dead' ? 0.5 : 0.4 + 0.12 * o.size) : o.model === 'great' ? 2.2 : 0.6 + (o.size < 0.8 ? 3.4 : 1.4) * k)) // a pine has branches down to the ground, and a small tree has them where the camera is
   }
   return bad
 }
+const LATER = new Set(['birch', 'rowan', 'dead']) // their size is their height, see grove.ts
 /** A spot so far from a point from where no tree, no hill and nothing that he built hides it. first: the side to try first, 0 is +z. y: how high the camera is. */
 export function freeSide(x: number, z: number, far: number, first = 0.2, built: Built[] = [], y?: number): { x: number; z: number } {
   let best = { x, z }, least = Infinity
@@ -35,7 +36,7 @@ export function photoFrom(t: { x: number; z: number; turn?: number }, far: numbe
   let best = { x: t.x, z: t.z, far }, least = Infinity
   for (const [j, k] of [1, 0.8, 0.64].entries()) for (let i = 0; i < 12; i++) {
     const r = far * k, a = (t.turn ?? 0.2) + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.5236, x = t.x + Math.sin(a) * r, z = t.z + Math.cos(a) * r
-    const crown = treesNear(x, z, 6).reduce((n, o) => n + (o.model === 'pine' ? 0 : 2 * Math.max(0, 1 - Math.hypot(o.x - x, o.z - z) / (o.model === 'great' ? 5.2 : 1.5 + 2.5 * o.size))), 0) // the leaves round the camera itself
+    const crown = treesNear(x, z, 6).reduce((n, o) => n + (o.model === 'pine' || o.model === 'dead' ? 0 : 2 * Math.max(0, 1 - Math.hypot(o.x - x, o.z - z) / (o.model === 'great' ? 5.2 : LATER.has(o.model) ? 0.26 * o.size : 1.5 + 2.5 * o.size))), 0) // the leaves round the camera itself
     const bad = hidden(t.x, t.z, { x, z, y: height(t.x, t.z) + 0.36 * r }, built) + crown + 0.1 * i + 0.4 * j
     if (bad < least) { least = bad; best = { x, z, far: r } }
   }
