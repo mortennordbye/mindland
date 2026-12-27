@@ -510,11 +510,13 @@ export class Mind {
     const spoken = heard.map(h => `${h.name} ${h.text}`), told = new Set([...heard.map(saidLine), ...events.filter(e => e.at >= before[0]!.at).map(e => e.text)])
     const found = thin ? [] : memory.recall([...spoken, ...spoken, here.place, world.held()?.name ?? '', ...(sights && !first && !heard.length && !afraid ? sights : [said, mine]), this.#inner.scent].join(' '), here.place, here.mood, here.at, this.#told, heard.length ? 6 : first ? 5 : afraid ? 12 : 2, heard.some(h => ASKS_HARM.test(h.text)) ? m => this.#inner.pull(m) + (HARM.test(m.text) ? 0.8 : 0) : this.#inner.pull).filter(m => !told.has(m.text) && !thoughts.some(e => alike(m.text, e.text)) && memory.say(m, s.born, here.at) && (!afraid || aboutNeed(m.text, pain.key))).filter((m, i, l) => !calm || !aboutNeed(m.text, 'food') || l.findIndex(o => aboutNeed(o.text, 'food')) === i).slice(0, afraid ? 1 : undefined)
     const memories = found.map(m => memory.say(m, s.born, here.at)), planned = this.#plan(first, now), wanted = [...this.#forDay(first, quiet), ...this.#wanted(first, [...new Set(heard.map(h => h.name))], here.place, animal), ...planned, ...this.#promised(heard.length > 0)]
+    const wonders = quiet || heard.length || wanted.some(l => WISH_COMES.test(l)) ? undefined : world.grown.by('interest', p => p.passing([...present, ...now]))
+    if (wonders) this.#then.push(wonders.came)
     for (const m of found) this.#told.add(m.id)
     if (heard.length) for (const m of memory.moments) if (told.has(m.text)) this.#told.add(m.id) // what somebody says now is no memory a moment later
     this.#then.push(() => { memory.came(found, here.at); if (found.some(m => m.mood >= 60 && people.all.some(p => p.visits > 1 && m.text.includes(p.name)))) world.thinksOf() })
-    const own = first || heard.length || wanted.length || quiet ? undefined : this.#inner.passing(here.place, this.#told, animal)
-    const plan = calm && (own || meets || wanted.some(l => WISH_COMES.test(l))) ? undefined : this.#inShort(planned.length > 0) // the last words weigh most: with "turns" they are not always his plan
+    const own = wonders?.text ?? (first || heard.length || wanted.length || quiet ? undefined : this.#inner.passing(here.place, this.#told, animal))
+    const plan = (calm || wonders) && (own || meets || wanted.some(l => WISH_COMES.test(l))) ? undefined : this.#inShort(planned.length > 0) // the last words weigh most: with "turns" they are not always his plan
     // And when he is not hungry, a plan for food does not stand there in the same words again and again.
     const short = plan && calm && plan === this.#foodPlan.text && here.at - this.#foodPlan.at < FOOD_PLAN ? undefined : plan
     if (short && turns && aboutNeed(short, 'food')) this.#then.push(() => { this.#foodPlan = { text: short, at: here.at } })
@@ -707,6 +709,7 @@ export class Mind {
       const short = this.#short(c.name, actIn(c.input), world.now() - from), news = deeds(world.state.events.filter(e => !had.has(e))).map(e => e.text), nothing = news.some(t => NOTHING_CAME.test(t))
       if (ok && nothing && !unsure.has(i)) { failed.add(i); ties?.did(move, false, world.now()) }
       if (this.#lived !== undefined && ok && !unsure.has(i)) this.#learns(c.name, actIn(c.input), content, news, failed.has(i))
+      if (!slept && ok && !unsure.has(i)) world.grown.by('interest', p => p.came({ name: c.name, input: actIn(c.input), result: content, news, failed: failed.has(i) }))
       if (ok && short && !unsure.has(i) && !(c.name === 'sleep' && failed.has(i))) { this.#results.at(-1)!.content = did[i]!.result = content.replace(/\.$/, ', but only for a short time.'); this.#save(); write() } // when he only came to his bed, he did not sleep
       const but = cut(did.flatMap((d, i) => (d.result && (!d.ok || failed.has(i)) ? [d.result] : [])).join(' '), 300)
       if (but && this.#kept.length) this.#o.memory.failed(this.#kept, but)

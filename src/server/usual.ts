@@ -29,7 +29,7 @@ export const LOOK_AFTER: Anthropic.Tool = { name: 'look_after', description: 'Go
 /** What he reads that no other act says. {it}: "your fish trap". test/usual.test.ts reads each one. */
 export const SAYS = {
   went: 'You went to {it}.', burns: 'The fire burns.', low: 'The fire burns, but it is low.', out: 'The fire is out.', old: 'What lies there smells old.', ripe: 'Something in it is ripe.',
-  noWood: 'You have nothing with you that the fire can eat.', noWay: 'You did not come to {it}.', animal: '{who} is near you, and you stopped.', came: 'Something came between, and you stopped.', nothing: 'You did nothing more there.',
+  noWood: 'You have nothing with you that the fire can eat.', noWay: 'You did not come to {it}.', animal: '{who} is near you, and you stopped.', came: 'Something came between, and you stopped.', nothing: 'You did nothing more there.', held: 'You came by {who}, and you stopped.',
 } as const
 
 const REACH = 1.5, THERE = 1.5, MOVED = 1, NEAR_PLACE = 8, GONE_NEAR = 5 // metres: what his paws reach, how near his spot he is there, so far from its old spot a thing is another one's doing, and how near a place and the spot of a thing that is gone he must be
@@ -198,6 +198,8 @@ class Run implements Tending {
     if (s.unheard.length) { this.#say('came'); return this.#why = true }
     const animal = animalNear(w)
     if (animal) { const who = animal[0]!.toUpperCase() + animal.slice(1); this.#say('animal', mayReachHim(`${who} is near you.`) ? who : 'An animal'); return this.#why = true }
+    const held = w.grown.by('interest', p => p.stops(s, w.now())) // something that he wonders about
+    if (held) { this.#say('held', held); return this.#why = true }
     const key = worst?.step === 4 && !(this.#worst?.step === 4 && this.#worst.key === worst.key) ? worst.key : undefined
     return s.woke !== this.#woke || !to?.it || (far(s, to.stand) > THERE && far(s, to.at) > (isPlace(this.#t.id) ? NEAR_PLACE : NEAR)) || (!!key && !HELPS[key].some(g => this.#t.gave[g]))
   }

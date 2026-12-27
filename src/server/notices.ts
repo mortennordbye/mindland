@@ -3,7 +3,7 @@
  * trying.ts asks here when it tells him what is round him, and says when that has reached him.
  */
 import { HOUR } from '../shared/clock.ts'
-import { stuff, type FormName, type Have, type Side } from '../shared/craft.ts'
+import { form, FORM_NAMES, stuff, type FormName, type Have, type Side } from '../shared/craft.ts'
 import { stepOf } from '../shared/age.ts'
 import { grows } from '../shared/grow.ts'
 import { waterNear, type Pt } from '../shared/land.ts'
@@ -41,7 +41,9 @@ export class Notices {
       water: !!waterNear(s.x, s.z, REACH), fire: s.fires.some(f => f.until > now && this.#near(f) < 2), light: !dark, rain: rainAt(now, s) * e.rain, wind: wind(now, s) * e.wind, dry: fine.length && !(sense && Math.min(...fine) > 0.25) ? 1 - Math.min(...fine) : 0, skill: this.#p.skill('making fire'), tree: () => this.#p.can(),
     }, k => (k === 'tree' ? !!s.woods?.length : false) || s.ways.some(w => w.key === k || (sense && `${w.key} ${w.of[0]}` === k && w.of.length === 1)) || s.built.some(b => b.what === k)).filter(o => now - seen(o.key) >= ONCE_MORE && (!dark || o.key === 'fire')), fire = sense && have.fish ? all.find(o => o.key === 'fire') : undefined
     if (fire) return fire
-    return all.find(o => seen(o.key) === -Infinity) ?? all.sort((a, b) => seen(a.key) - seen(b.key))[0]
+    // What one of the acts makes that he likes, or that he wonders about, comes first.
+    const likes = this.#b.grown?.by('interest', p => p.acts), mine = likes?.size ? all.filter(o => FORM_NAMES.includes(o.key as FormName) && form(o.key as FormName).by.some(a => likes.has(a))) : []
+    return mine.find(o => seen(o.key) === -Infinity) ?? all.find(o => seen(o.key) === -Infinity) ?? all.sort((a, b) => seen(a.key) - seen(b.key))[0]
   }
   get now() { return this.#noticed }
   /** He looks round: what he notices now, in words. */

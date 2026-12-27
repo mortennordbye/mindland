@@ -1221,7 +1221,8 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "\"On his mind\" stands under the clock, for the same people who can open Admin. It shows only the most important part, in his own words: his newest thought, the sentence in it that says what he will or wants to do, and the steps of his plan. When he works on no plan, it shows at most three wishes. A window without Admin does not get it. While Admin is open it is hidden, because the left box of Admin stands there and says the same.",
     "\"On his mind\" follows you into the past. The steps of a plan are not shown there, because only how they are now is kept. It costs nothing: no AI is asked for it.",
     "With the switch \"needs\", \"On his mind\" also shows how his body is: only the needs that are not well, the worst first, each with four small marks and since when. It is red only when his life is in danger. When it hurts, it says that his plan waits, and the plan is grey with only its next step. A plan about that same need does not wait.",
-    "Under it stands what he looks after: at most three things, what each gave him, when he last looked, and his routine with it. A question mark means that he does not know how it stands now. When it hurts there are two, and what can help comes first. What he learned from a bad time stands there for one day, and again when the same need presses. All of this is only for now, not for the past."
+    "Under it stands what he looks after: at most three things, what each gave him, when he last looked, and his routine with it. A question mark means that he does not know how it stands now. When it hurts there are two, and what can help comes first. What he learned from a bad time stands there for one day, and again when the same need presses. All of this is only for now, not for the past.",
+    "With the switch \"interest\", what he wonders about stands under his plan: at most three questions in his own words, only when there are some, and only for now."
    ],
    "to": {
     "angel": "has the buttons to heal him, to wake him, to make a night go fast and to bring him back",
@@ -1858,7 +1859,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
    "how": [
     "It is learned from two visits after each other on which he did the same, at most four acts: take, eat, drink, lay down, hang up, water, mend, and put wood on a fire. A visit on which there was nothing for him changes nothing.",
     "He goes to where the thing was at his last look, and he looks first. Then each act goes through the same function of the world as his own act.",
-    "It stops when the thing is gone, when something is there that he never saw there or something of his is missing, at old food, near a walking animal, at a voice, when another need gets critical, after a sleep, and when an act fails. After two runs in a row that failed the way is forgotten.",
+    "It stops when the thing is gone, when something is there that he never saw there or something of his is missing, at old food, near a walking animal, at a voice, at a thing that he wonders about, when another need gets critical, after a sleep, and when an act fails. After two runs in a row that failed the way is forgotten.",
     "His body alone feeds no fire and mends nothing. It eats only what he ate there before, only as much as he needs, and no food that can make him ill. The one exception is fresh raw fish out of his own trap: when he chose to eat it there on both visits, when he is hungry, and when the last one did not make him ill. When he is full it takes only as many as the last time. It leaves five in a store.",
     "A run is not saved. After a stop of the program it is over, and what he had taken is in his paws. The same when a voice or his own act ends it while he takes something.",
     "The act look_after is among his tools as soon as one thing has such a way. It costs one thought. With a strong habit his body does it alone, without a thought."
@@ -2502,6 +2503,34 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
    "state": "built"
   },
 
+  {
+   "id": "interest",
+   "group": "grow",
+   "name": "What he wonders about",
+   "what": "He can have at most three interests of his own, each with a question in his own words. His dream chooses them out of what held him.",
+   "how": [
+    "It works with the switch \"interest\", and only together with \"wise\". Nobody writes a list of topics. New animals, things and work of the world come in by the same keys: an animal, a thing, a stuff, a place, a deed, a voice, or an act of his paws such as to tie.",
+    "The program collects what held him more than once: what he met on two days without a need, what his paws liked, what he wondered about in his own words, what is his and was never tried, and what he wanted and let go. Food, the weather and his trap are none of it.",
+    "At night the dream reads at most six of these as facts, and can choose one, with a sentence and a question of his own. The code checks that it is one of the six, that the question speaks of it, that it is made of what he knows, and that it holds no advice. None is a good answer. It costs no more thoughts.",
+    "Only an answer of the world feeds an interest: something that he made or found out, or what he saw when he tried. Talk, a walk to it and work for food do not. The next dream reads what came of it and can ask the next question, so to tie can lead to a net or a raft without a ladder that we wrote.",
+    "When the same came of it four times, he hears that it was the same each time. When nothing new came for five days it rests, and to meet the thing wakes it. An interest that was fed in the last two days does not lose its place to a new one.",
+    "It comes to his mind when he is well, not hungry and not afraid: once in the morning, and then at most each three hours, first one that is near him. Then he reads his question, what last came of it and what is true here. The short line of his plan stays away in that thought. Nothing says what he could do.",
+    "What a thing here could become by an act that he likes comes to his mind before other things. A usual way stops at a thing that he wonders about, once in a day for each.",
+    "For you, \"On his mind\" shows his questions under his plan, at most three. A visitor does not get them.",
+    "It is kept in interests.json. A broken file is an empty one. A program from before does not read it."
+   ],
+   "to": {
+    "thoughts": "one of his questions, with what is true here",
+    "night": "what held him, and what came of his questions",
+    "usual": "a usual way stops at it",
+    "making": "what he likes to do comes first",
+    "admin": "his questions, on \"On his mind\""
+   },
+   "files": [
+    "src/server/interests.ts"
+   ],
+   "state": "built"
+  },
   {
    "id": "wise",
    "group": "grow",
