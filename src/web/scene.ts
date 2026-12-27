@@ -4,7 +4,7 @@ import { ground } from '../shared/land.ts'
 import { frost, mist, moonAt, moonLight, moonPhase, rainAt, rainbow, snowfall, sunAt, wind, yearAt } from '../shared/seasons.ts'
 import { isFruit } from '../shared/finds.ts'
 import { design, standing } from '../shared/made.ts'
-import { beingAt } from '../shared/pets.ts'
+import { beingAt, BODY } from '../shared/pets.ts'
 import { type State, type View } from '../shared/state.ts'
 import { air, NO_MIRROR, UNDER, underAir, type Quality } from './air.ts'
 import type { Garden } from './garden.ts'
@@ -264,6 +264,14 @@ export class Scene {
   }
 
   #add<T extends { root: THREE.Object3D }>(o: T) { this.scene.add(o.root); return o }
+  /** Which animal has his eyes: the one that he strokes or carries or that looks at him, and else now and then the nearest one before him. Any window shows the same. */
+  #sees(s: State, now: number) {
+    const him = this.raccoon.root.position, all = this.#pets(s, now).map((b, i) => {
+      const d = Math.hypot(b.x - him.x, b.z - him.z), way = Math.atan2(b.x - him.x, b.z - him.z) - s.heading, side = Math.abs(Math.atan2(Math.sin(way), Math.cos(way))), close = b.does === 'stroked' || b.does === 'carried' || b.does === 'look', k = (close ? 1 : THREE.MathUtils.smoothstep(Math.sin(now / 6300 + i * 2.4), 0.1, 0.45)) * (1 - THREE.MathUtils.smoothstep(d, 3, 4.5)) * (1 - THREE.MathUtils.smoothstep(side, 1.5, 2.3))
+      return { x: b.x + Math.sin(b.heading) * BODY[b.kind][1] * 0.45 * b.size, y: b.y + BODY[b.kind][0] * 1.1 * b.size, z: b.z + Math.cos(b.heading) * BODY[b.kind][1] * 0.45 * b.size, k, far: d + side }
+    }).filter(b => b.k > 0.01).sort((p, q) => q.k - p.k || p.far - q.far)
+    return all.slice(0, 1)
+  }
   /** Those of "pets", each where it is now. It looks at his face. */
   #pets(s: State, now: number): Animal[] {
     const him = this.raccoon.root.position, face = [him.x, him.y + EYE_HEIGHT * 0.75, him.z] as const
@@ -294,7 +302,7 @@ export class Scene {
       const o = new Parts(3); piece(o, a.what, 0); o.into(this.#meal, this.#garden.made.materials)
     }
     this.#garden.made.drawings(s, now)
-    this.raccoon.update(s, now, dt, camera.position)
+    this.raccoon.sees = this.#sees(s, now); this.raccoon.update(s, now, dt, camera.position)
     this.raccoon.moonlit(this.#asHim ? 0 : this.#moonlit, s.fires, now)
     this.raccoon.root.visible = !this.#grave.update(s, now)
     this.#follow(camera)

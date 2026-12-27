@@ -30,7 +30,8 @@ def read(name, folder):
         for a in arm: a.data.pose_position = 'REST'
     keep = [o for o in bpy.context.scene.objects if o.type == 'MESH' and not o.name.startswith('Icosphere') and not any(s in o.name for s in c.get('skip', []))
             and ('keep' not in c or any(s.material and s.material.name in c['keep'] for s in o.material_slots))]
-    for o in keep if c.get('finer') else []: q = o.modifiers.new('s', 'SUBSURF'); q.levels = 1
+    for o in keep if c.get('finer') else []: # first the seams are closed: else each piece shrinks away from the next one, and the grass shows through
+        q = o.modifiers.new('w', 'WELD'); q.merge_threshold = 1e-5 * max(o.dimensions) / max(1e-9, max(o.matrix_world.to_scale())); q = o.modifiers.new('s', 'SUBSURF'); q.levels = 1
     bpy.context.view_layer.update(); dg = bpy.context.evaluated_depsgraph_get()
     P, I, part, CP, CC, off, r = [], [], [], [], [], 0, np.random.RandomState(4)
     for k, o in enumerate(keep):

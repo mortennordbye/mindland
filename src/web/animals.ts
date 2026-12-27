@@ -19,21 +19,21 @@ const UNIT: Record<Model, number> = { dog: 0.98, cat: 0.8, hen: 0.98, pig: 0.87,
 const FAR: Record<Model, number> = { dog: 110, cat: 70, hen: 60, pig: 120, cow: 180, horse: 190, fox: 80, squirrel: 42, mouse: 22, hedgehog: 45 }
 const LARGE = new Set<Model>(['cow', 'horse', 'pig', 'dog'])
 
-type Head = { kind: Model; low: V3; span: number; most: number; looks: number; eye: [pupil: number, slit: number]; hair: number; thin?: 1; flat?: number; feather?: 1; spines?: 1; bones: Bone[]; belly: number; wide: number; levels: [points: number, triangles: number][] }
-type Level = { n: number; pos: Float32Array; nor: Int8Array; comb: Int8Array; fur: Uint8Array; bone: Uint8Array; much: Uint8Array; looks: Uint8Array[]; idx: Uint16Array | Uint32Array; ball?: Float32Array }
+type Head = { kind: Model; low: V3; span: number; most: number; looks: number; eye: [pupil: number, slit: number]; hair: number; thin?: 1; flat?: number; feather?: 1; spines?: 1; strands?: 1; skin?: number[]; bones: Bone[]; belly: number; wide: number; levels: [points: number, triangles: number][] }
+type Level = { n: number; pos: Float32Array; nor: Int8Array; comb: Int8Array; fur: Uint8Array; bone: Uint8Array; much: Uint8Array; looks: Uint8Array[]; idx: Uint16Array | Uint32Array; uv?: Uint16Array; ball?: Float32Array }
 /** The file as numbers. tools/animals/make.py writes it. */
-export function readAnimal(file: ArrayBuffer): { head: Head; levels: Level[] } {
+export function readAnimal(file: ArrayBuffer): { head: Head; levels: Level[]; skins: Uint8Array<ArrayBuffer>[] } {
   const long = new DataView(file).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(file, 4, long))) as Head, from = new Uint8Array(file); let at = 4 + long
   const bytes = <T extends Int8Array | Uint8Array>(to: T, n: number, columns: number, first = 0, step = columns) => { for (let c = 0; c < columns; c++) for (let i = 0, v = 0, o = first + c; i < n; i++, o += step) to[o] = v = (v + from[at++]!) & 255; return to }
   const words = (to: Uint16Array, n: number, columns: number) => { for (let c = 0; c < columns; c++, at += n * 2) for (let i = 0, v = 0, o = c; i < n; i++, o += columns) { const d = from[at + i]! | (from[at + n + i]! << 8); to[o] = v = (v + ((d >>> 1) ^ -(d & 1))) & 65535 } return to }
-  const levels = head.levels.map(([n, tris]): Level => {
+  const levels = head.levels.map(([n, tris], level): Level => {
     const raw = words(new Uint16Array(n * 3), n, 3), nor = bytes(new Int8Array(n * 3), n, 3), comb = bytes(new Int8Array(n * 3), n, 3), fur = bytes(new Uint8Array(n * 4), n, 4), bone = bytes(new Uint8Array(n * 4), n, 4), much = bytes(new Uint8Array(n * 4), n, 4), looks = Array.from({ length: head.looks }, () => bytes(new Uint8Array(n * 3), n, 3))
-    return { n, pos: Float32Array.from(raw, (v, i) => head.low[i % 3]! + (v / 65535) * head.span), nor, comb, fur, bone, much, looks, idx: words(new Uint16Array(tris * 3), tris * 3, 1) }
+    return { n, pos: Float32Array.from(raw, (v, i) => head.low[i % 3]! + (v / 65535) * head.span), nor, comb, fur, bone, much, looks, idx: words(new Uint16Array(tris * 3), tris * 3, 1), ...(head.skin && !level && { uv: words(new Uint16Array(n * 2), n, 2) }) }
   })
-  return { head, levels }
+  return { head, levels, skins: (head.skin ?? []).map(n => from.slice(at, (at += n))) }
 }
 
-const smooth = THREE.MathUtils.smoothstep, FEATHER = 250, SPINE = 244 // in the place of "how much it shines": 255 is an eye
+const smooth = THREE.MathUtils.smoothstep, FEATHER = 250, SPINE = 244 /* and 238 is a strand of long hair */ // in the place of "how much it shines": 255 is an eye
 /** Points spread evenly over the skin, each on a triangle. */
 function* spread(l: Level, n: number, rnd: () => number) {
   const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), sums: number[] = []; let sum = 0
@@ -98,29 +98,37 @@ const SKIN = `uniform highp sampler2D uBones;uniform sampler2D uCoat;uniform flo
   mat4 boneAt(float i){ivec2 p=ivec2(int(i*255.+.5)*3,int(aOne.x));vec4 a=texelFetch(uBones,p,0),b=texelFetch(uBones,p+ivec2(1,0),0),c=texelFetch(uBones,p+ivec2(2,0),0);return mat4(a.x,b.x,c.x,0.,a.y,b.y,c.y,0.,a.z,b.z,c.z,0.,a.w,b.w,c.w,1.);}
   mat4 skin(){mat4 m=boneAt(aBone.x)*aMuch.x;if(aMuch.y>0.)m+=boneAt(aBone.y)*aMuch.y;if(aMuch.z>0.)m+=boneAt(aBone.z)*aMuch.z;if(aMuch.w>0.)m+=boneAt(aBone.w)*aMuch.w;return m;}\n`
 const PLACE = (ball: boolean) => `mat4 sk=skin();${ball ? 'attribute_ball' : ''}`.replace('attribute_ball', 'float roll=texelFetch(uBones,ivec2(TELLS+1,int(aOne.x)),0).x;')
+/** The pictures of the skin, one for each look, as one stack on the graphics card. */
+async function stack(skins: Uint8Array<ArrayBuffer>[], most: number) {
+  const all = await Promise.all(skins.map(b => createImageBitmap(new Blob([b], { type: 'image/webp' }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }))), W = Math.min(most, all[0]!.width), c = new OffscreenCanvas(W, W).getContext('2d', { willReadFrequently: true })!, dots = new Uint8Array(W * W * 4 * all.length)
+  all.forEach((b, i) => { c.drawImage(b, 0, 0, W, W); dots.set(c.getImageData(0, 0, W, W).data, i * W * W * 4); b.close() })
+  return Object.assign(new THREE.DataArrayTexture(dots, W, W, all.length), { magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true, anisotropy: 4, needsUpdate: true })
+}
 /** The coat. aOne: which animal, which layer (1 is the tips of the hair, 0 the skin, -1 all in one), how large the pattern of the hair is, how much of the hairs is left. */
-function coat(h: Head, map: THREE.Texture, rows: number, bone: THREE.IUniform, cards: boolean) {
+function coat(h: Head, map: THREE.Texture, rows: number, bone: THREE.IUniform, cards: boolean, painted?: THREE.Texture) {
   const ball = !!h.spines, f = (v = 0) => v.toFixed(5)
-  const skin = SKIN + (ball ? 'attribute vec3 aBall;' : ''), place = PLACE(ball).replaceAll('TELLS', String(TELLS))
-  const uniforms = { uHair: { value: hairTexture() }, uBones: bone, uCoat: { value: map }, uMost: { value: h.most }, uRow: { value: rows } }
+  const skin = SKIN + (ball ? 'attribute vec3 aBall;' : '') + (painted ? 'attribute vec2 aSkin;varying vec2 vSkin;' : ''), place = PLACE(ball).replaceAll('TELLS', String(TELLS))
+  const uniforms = { uHair: { value: hairTexture() }, uBones: bone, uCoat: { value: map }, uMost: { value: h.most }, uRow: { value: rows }, ...(painted && { uSkin: { value: painted } }) }
   const m = material({ roughness: 0.85, side: cards ? THREE.DoubleSide : THREE.FrontSide }, {
     snow: 0, // they shake it off
     uniforms, vhead: skin,
-    vbody: `{${place}vOne=aOne;ivec2 tp=ivec2(${TELLS},int(aOne.x));vTell=texelFetch(uBones,tp,0);vWhat=vec4(aFur.x*uMost,aFur.yzw);vAt=position;vWay=aComb;
+    vbody: `{${place}vOne=aOne;ivec2 tp=ivec2(${TELLS},int(aOne.x));vTell=texelFetch(uBones,tp,0);vWhat=vec4(aFur.x*uMost,aFur.yzw);vAt=position;vWay=aComb;${painted ? 'vSkin=aSkin;' : ''}
       int id=gl_VertexID;vCoat=texelFetch(uCoat,ivec2(id&${ACROSS - 1},(id>>10)+int(vTell.x)*int(uRow)),0).rgb;vCoat*=vCoat;
       float l=aOne.y<0.?.5:aOne.y;vec3 n=normal;transformed+=(aOne.y<0.?n:normalize(n+aComb*(.35+1.25*l)))*vWhat.x*l*step(aFur.y,.97);
       transformed-=n*vTell.z*aFur.z*uMost*(.45+.35*sin(position.z*${f(TAU_RIBS / h.wide)}));
       mat4 ma=sk;vec3 w=(ma*vec4(transformed,1.)).xyz,wn=mat3(ma)*n;${ball ? `if(roll>.001){mat4 mb=boneAt(0.);vec3 bn=normalize(aBall-vec3(0.,.082,.07));w=mix(w,(mb*vec4(aBall+vec3(0.,.012,0.)*roll,1.)).xyz,roll);wn=mix(wn,mat3(mb)*bn,roll);if(aFur.y>.99)w=mix(w,(mb*vec4(0.,.08,.07,1.)).xyz,roll);}` : ''}
       transformed=w;vNormal=normalize(normalMatrix*wn);}`,
-    head: 'uniform mediump sampler3D uHair;varying vec3 vAt,vCoat,vWay;varying vec4 vWhat;flat varying vec4 vOne,vTell;',
-    body: `float shine=0.;diffuseColor.rgb*=mix(vCoat,vec3(dot(vCoat,vec3(.3,.6,.1))*.4+.42),vTell.y*.75*vWhat.w);
+    head: `uniform mediump sampler3D uHair;varying vec3 vAt,vCoat,vWay;varying vec4 vWhat;flat varying vec4 vOne,vTell;${painted ? 'uniform mediump sampler2DArray uSkin;varying vec2 vSkin;' : ''}`,
+    body: `float shine=0.;vec3 coat_=vCoat;${painted ? 'vec3 dot_=texture(uSkin,vec3(vSkin,vTell.x)).rgb;if(vWhat.y<.92)coat_=dot_*dot_;' : ''}diffuseColor.rgb*=mix(coat_,vec3(dot(coat_,vec3(.3,.6,.1))*.4+.42),vTell.y*.75*vWhat.w);
       if(vWhat.y>.99){vec2 e=vWay.xy*1.16;float r=length(e),lid=mix(-1.05,.72,vTell.w);if(vOne.y>0.)discard;
         vec3 iris=vCoat*(1.3-.75*smoothstep(.15,.8,r))*(.85+.3*texture(uHair,vec3(atan(e.y,e.x)*2.,r*.4,.3)).g);float pu=length(e*vec2(${h.eye[1] ? '1.9,.75' : '1.,1.'}))/${f(h.eye[0] * 0.8)};
         vec3 c=mix(vec3(.004,.003,.003),iris,smoothstep(.9,1.08,pu));c=mix(c,vec3(.006,.004,.004),smoothstep(.74,.84,r));c+=vec3(.75,.8,.85)*smoothstep(.13,.05,length(e-vec2(-.24,.34)));
-        float shut=smoothstep(lid-.05,lid+.03,e.y+.12*e.x*e.x);diffuseColor.rgb=mix(c,vec3(.012,.009,.008),shut);shine=1.-shut;}
+        float shut=smoothstep(lid-.05,lid+.03,e.y+.12*e.x*e.x);diffuseColor.rgb=mix(c,mix(vec3(.006,.005,.004),vec3(.085,.062,.048),smoothstep(.0,.16,e.y+.42-.3*e.x*e.x)),shut);shine=1.-shut;}
       else if(vWhat.y>.97){if(vOne.y>0.)discard;float u=vWay.x,v=vWay.y,w=.98*pow(max(0.,1.-v),.42)*smoothstep(-.25,.18,v);if(abs(u)>w)discard;float barb=sin((v*1.1-abs(u)*.55)*70.);
         diffuseColor.rgb*=(.74+.34*smoothstep(.0,.5,v)-.3*smoothstep(.72,1.,abs(u)/max(w,.01)))*(1.+.09*barb*vOne.w)+.12*smoothstep(.07,.02,abs(u))*(1.-v)*vCoat;}
       else if(vWhat.y>.94){if(vOne.y>0.)discard;float v=vWay.y*6.;diffuseColor.rgb=vTintOf(v)*(.55+.45*smoothstep(0.,.25,vWay.y));}
+      else if(vWhat.y>.92){if(vOne.y>0.)discard;float u=vWay.x,v=vWay.y,hair=texture(uHair,vec3(u*.42+vWay.z*3.,v*.1+vWay.z,vWay.z*5.)).g,fine=texture(uHair,vec3(u*1.5,v*.12,vWay.z*7.)).g;
+        if(hair*.6+fine*.4<smoothstep(.35,1.05,abs(u))*.62+smoothstep(.45,1.02,v)*.6-.05)discard;diffuseColor.rgb*=(.55+.6*fine+.35*hair)*mix(.75,1.1,smoothstep(0.,.3,v));shine=.32;}
       else{shine=vWhat.y*.9;
         if(vOne.y>0.){if(vWhat.x<${f(h.most * 0.03)})discard;vec3 hair=texture(uHair,vAt*${f(0.1 / h.hair)}/vOne.z).rgb;float tuft=texture(uHair,vAt*${f(0.016 / h.hair)}).g,top=(.45+.55*hair.g)*(.72+.28*tuft);
           if(vOne.y>top||hair.r*1.275>${h.thin ? '.34' : '.7'}*(1.-.74*vOne.y/top)*(1.+vOne.w))discard;diffuseColor.rgb*=mix(mix(${h.thin ? '1.,1.25' : '.52,1.38'},vOne.y)*(.82+.36*hair.b)*(.88+.24*tuft),1.,${f(h.flat)});}
@@ -140,23 +148,23 @@ const TAU_RIBS = 34
 /** All of one kind: a mesh for near, one for far and one that only makes the shadow. */
 class Kind {
   readonly head: Head; readonly near: Drawn; readonly far: Drawn; readonly shade: Drawn
-  constructor(file: ArrayBuffer, bone: THREE.IUniform, fine: boolean) {
-    const { head, levels } = readAnimal(file), [a, b] = levels as [Level, Level], eye: V3 = [0, 0, 0.2]; this.head = head
+  constructor({ head, levels }: ReturnType<typeof readAnimal>, bone: THREE.IUniform, fine: boolean, painted?: THREE.Texture) {
+    const [a, b] = levels as [Level, Level], eye: V3 = [0, 0, 0.2]; this.head = head
     const near = head.feather ? feathers(a, fine ? 3400 : 1500, fine ? 1 : 1.4) : head.spines ? spines(a, fine ? 5200 : 2400, fine ? 1 : 1.4, eye) : a, far = head.feather ? feathers(b, 420, 2.4) : head.spines ? spines(b, 900, 2.2, eye) : b
-    this.near = new Drawn(near, head, bone); this.far = new Drawn(far, head, bone); this.shade = new Drawn(b, head, bone, true)
+    this.near = new Drawn(near, head, bone, false, painted); this.far = new Drawn(far, head, bone); this.shade = new Drawn(b, head, bone, true)
   }
   get all() { return [this.near, this.far, this.shade] }
 }
 /** One level of a kind on the graphics card, as many times as it is asked for in this picture. */
 class Drawn {
   readonly mesh: THREE.Mesh; readonly tris: number; #ones: THREE.InstancedBufferAttribute; #n = 0; readonly #g = new THREE.InstancedBufferGeometry()
-  constructor(l: Level, h: Head, bone: THREE.IUniform, shade = false) {
+  constructor(l: Level, h: Head, bone: THREE.IUniform, shade = false, painted?: THREE.Texture) {
     const g = this.#g, put = (name: string, a: THREE.TypedArray, size: number, norm = true) => g.setAttribute(name, new THREE.BufferAttribute(a, size, norm))
-    put('position', l.pos, 3, false); put('normal', l.nor, 3); put('aComb', l.comb, 3); put('aFur', l.fur, 4); put('aBone', l.bone, 4); put('aMuch', l.much, 4); if (l.ball) put('aBall', l.ball, 3, false); else if (h.spines) put('aBall', l.pos, 3, false)
+    put('position', l.pos, 3, false); put('normal', l.nor, 3); put('aComb', l.comb, 3); put('aFur', l.fur, 4); put('aBone', l.bone, 4); put('aMuch', l.much, 4); if (l.uv && painted) put('aSkin', l.uv, 2); if (l.ball) put('aBall', l.ball, 3, false); else if (h.spines) put('aBall', l.pos, 3, false)
     g.setIndex(new THREE.BufferAttribute(l.idx, 1)); g.setAttribute('aOne', (this.#ones = new THREE.InstancedBufferAttribute(new Float32Array(COPIES * 4), 4).setUsage(THREE.DynamicDrawUsage))); g.instanceCount = 0; this.tris = l.idx.length / 3
     const rows = Math.ceil(l.n / ACROSS), dots = new Uint8Array(ACROSS * rows * l.looks.length * 4); l.looks.forEach((c, k) => { for (let i = 0; i < l.n; i++) dots.set([c[i * 3]!, c[i * 3 + 1]!, c[i * 3 + 2]!, 255], (k * rows * ACROSS + i) * 4) })
     const map = new THREE.DataTexture(dots, ACROSS, rows * l.looks.length); map.needsUpdate = true
-    const { m, deep } = coat(h, map, rows, bone, l.n > 6e4 || !!h.feather)
+    const { m, deep } = coat(h, map, rows, bone, !!h.feather || !!h.strands, painted)
     this.mesh = new THREE.Mesh(g, m); this.mesh.frustumCulled = false
     if (shade) { // it draws nothing in the picture itself, only in the one of the sun
       this.mesh.castShadow = true; this.mesh.customDepthMaterial = deep; this.mesh.onBeforeRender = () => { g.instanceCount = 0 }; this.mesh.onBeforeShadow = () => { g.instanceCount = this.#n }
@@ -196,13 +204,16 @@ export class Animals {
   async load(kind: Model, read = async (f: string) => { const r = await fetch(f); if (!r.ok) throw new Error(`${f}: ${r.status}`); return r.arrayBuffer() }) {
     return this.#coming[kind] ??= (async () => {
       this.#kinds[kind] = 'comes'
-      try { const k = new Kind(await read(`animals/${kind}.bin`), this.#uBones, !this.#phone && !this.#exact); this.#kinds[kind] = k; for (const d of k.all) { d.mesh.visible = false; this.#scene.add(d.mesh) } } catch (e) { console.warn(`No body for the ${kind}:`, e); this.#kinds[kind] = 'lost' } // then its old look stays
+      try { const got = readAnimal(await read(`animals/${kind}.bin`)), k = new Kind(got, this.#uBones, !this.#phone && !this.#exact, got.skins.length ? await stack(got.skins, this.#phone ? 384 : 768) : undefined); this.#kinds[kind] = k; for (const d of k.all) { d.mesh.visible = false; this.#scene.add(d.mesh) } } catch (e) { console.warn(`No body for the ${kind}:`, e); this.#kinds[kind] = 'lost' } // then its old look stays
     })()
   }
   /** All files that were asked for are here. For his own eyes, which make only one picture. */
   async settled() { await Promise.all(Object.values(this.#coming)) }
   /** Where the end of its nose is, and how its head is turned: for what it carries. */
   mouth(id: string, out: THREE.Vector3, down = 0) { return this.#ones.get(id)?.gait.mouth(out, down) }
+
+  /** Where it holds something between its paws. */
+  held(id: string, out: THREE.Vector3) { return this.#ones.get(id)?.gait.held(out) }
 
   update(list: readonly Animal[], now: number, camera: THREE.Camera, sizeOf = 900) {
     const dt = Math.min(0.2, Math.max(0, (now - this.#last) / 1000)), jump = now - this.#last > 5000 || now < this.#last, t = (now / 1000) % 100000, eye = camera.position; this.#last = now; this.#n++

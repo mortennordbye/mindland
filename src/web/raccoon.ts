@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { NO_MIRROR } from './air.ts'
 import { homeAt, local, outOf, standing, type Built } from '../shared/made.ts'
-import { moves, reach, sits, type Moves, type Pose } from '../shared/gestures.ts'
+import { moves, reach, sits, type Moves, type Pose, type Seen } from '../shared/gestures.ts'
 import { stuff } from '../shared/craft.ts'
 import { poseAt, type State } from '../shared/state.ts'
 import { frailty, oldness } from '../shared/age.ts'
@@ -144,6 +144,8 @@ export class Raccoon {
   paw = new THREE.Group()
   between = new THREE.Vector3() // the middle between his two palms: what he carries is there
   palms = { L: new THREE.Vector3(), R: new THREE.Vector3() }
+  /** The animal near him that he looks at now. */
+  sees: Seen[] = []
   job: Doing | null = null // his work, while his paws are at it
   #job: Doing | null = null; #busy = 0 // the last work, and how much of its pose shows
   #tries = 4 // how often a paw looks for its place. From far away nobody sees it
@@ -389,7 +391,7 @@ export class Raccoon {
     if (dt > 0) this.#curl = ease(this.#curl, THREE.MathUtils.clamp((this.#heading - this.#lastHeading) / dt, -2, 2), 4)
     this.#lastHeading = this.#heading
     // What the body does by itself. When something else begins in the middle of a small act, the old one goes away softly.
-    const m = moves(s, now, { ...p, heading: this.#heading, ...((st.low || how === 'flat') && { low: how === 'flat' || how === 'four' ? 'lies' : 'sits' }) }), was = this.#moves?.pose
+    const m = moves(s, now, { ...p, heading: this.#heading, ...((st.low || how === 'flat') && { low: how === 'flat' || how === 'four' ? 'lies' : 'sits' }), sees: this.sees }), was = this.#moves?.pose
     if (was && was.key !== m.pose.key) { if (was.k * this.#into > 0.02) { this.#old = { ...was, k: was.k * this.#into, arms: was.arms * this.#into }; this.#fade = 1 } this.#into = m.pose.k > 0.05 ? 0 : 1 }
     this.#moves = m
     this.#fade = Math.max(0, this.#fade - dt / 0.4)

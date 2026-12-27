@@ -14,7 +14,8 @@ test('each animal has one small file, with a coat for each look and a maker that
   assert.ok(files.reduce((n, f) => n + statSync(join(dir, f)).size, 0) < 2.5e6)
   for (const k of MODELS) {
     const { head, levels } = body(k); assert.ok(KINDS.includes(k)); assert.equal(head.looks, COATS[k].length, k); assert.ok(licence.includes(`${k}.bin`), k)
-    assert.ok(levels[0]!.idx.length / 3 < 9000 && levels[1]!.idx.length / 3 <= 1300, k)
+    assert.ok(levels[0]!.idx.length / 3 < 12500 && levels[1]!.idx.length / 3 < 1900, k)
+    assert.ok(head.belly > 0.1 * head.bones[0]![3] && head.belly < head.bones[0]![3], `${k} has its belly over the ground`)
     for (const l of levels) {
       let room = 0; const p = (i: number, c: number) => l.pos[l.idx[i]! * 3 + c]!; for (let t = 0; t < l.idx.length; t += 3) for (const c of [0, 1, 2]) { const d = (c + 1) % 3, e = (c + 2) % 3; room += p(t, c) * (p(t + 1, d) * p(t + 2, e) - p(t + 1, e) * p(t + 2, d)) }
       assert.ok(room > 0, `${k} has its skin on the outside`)

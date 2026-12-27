@@ -82,19 +82,40 @@ def horse(folder):
              [(.17, 1.08, .46), (.19, .88, .29), (.2, .5, .32), (.2, .17, .27), (.2, .03, .42)], [(.18, 1.2, -.84), (.18, .93, -.76), (.18, .57, -1.08), (.18, .19, -1.12), (.18, .03, -1.02)],
              [(0, 1.4, -1.04), (0, 1.25, -1.13), (0, 1.0, -1.19), (0, .75, -1.21), (0, .5, -1.2)])
     d = read('horse', folder); b = Body(d, J, eye([.105, 1.765, .973], [.93, .05, .35], .03, '1d110a', .75))
-    r = np.random.RandomState(3); hair = []
-    # the mane falls to its right side, and to both between the ears. The tail is one soft body
-    crest = np.array([(1.96, .84), (1.95, .72), (1.90, .56), (1.80, .4), (1.68, .24), (1.56, .12)])
-    for i in range(len(crest) - 1):
-        for t in np.linspace(0, 1, 11)[:-1]:
-            y, z = crest[i] * (1 - t) + crest[i + 1] * t; k = (i + t) / 5
-            for side, long in ((-1, .30), (1, .17)):
-                long = long * math.sin(math.pi * min(1, .34 + .56 * k)) + r.uniform(-.025, .025)
-                for h in np.linspace(0, 1, 9): hair.append(((side * (.006 + .085 * min(1, 3 * h) ** .7 + .02 * h), y + .012 - long * h, z + .03 * h), (.017 * (1 - .5 * h), .026, .03 * (1 - .5 * h))))
-    for t in np.linspace(0, 1, 9): hair.append(((.0, 1.96 - .19 * t, .855 + .115 * t), (.034 * (1 - .5 * t), .025, .018)))
-    tail = tube([J['t0'], J['t1'], J['t2'], J['t3'], J['t4']], [.035, .055, .075, .07, .02], 9)
-    P, I = solid(np.array([[0, 1.5, .5], [0, 1.501, .5], [.001, 1.5, .5]]), np.array([[0, 1, 2]]), .012, 5, hair + tail, fine=1, fill=False)
-    n = len(b.P); b.I = np.vstack([b.I, I + n]); b.P = np.vstack([b.P, P]); b.hair = (n, len(P)); return b
+    tail = tube([J['t0'], J['t1'], J['t2'], J['t3'], J['t4']], [.03, .045, .055, .045, .012], 9)
+    P, I = solid(np.array([[0, 1.5, .5], [0, 1.501, .5], [.001, 1.5, .5]]), np.array([[0, 1, 2]]), .014, 4, tail, fine=1, fill=False)
+    b.strands = mane(b, [np.array(J[f't{i}'], float) for i in range(5)]); n = len(b.P); b.I = np.vstack([b.I, I + n]); b.P = np.vstack([b.P, P]); b.hair = (n, len(P)); return b
+
+def mane(b, tail):
+    """The long hair of a horse, in strands: the points of each, to its side, out of the body, how wide, a number of its own and how light. The mane falls over the right side of the neck, the forelock between the eyes, and the tail round its own line."""
+    from mathutils.bvhtree import BVHTree
+    skin = BVHTree.FromPolygons(b.P.tolist(), b.I.tolist()); r = np.random.RandomState(3); out = []; up = np.array([0, 1., 0])
+    crest = np.array([(1.965, .86), (1.95, .74), (1.90, .58), (1.80, .42), (1.68, .26), (1.55, .13)])
+    def onto(y, z, s, lift): # the side of the neck at this height
+        h = skin.ray_cast((s * .6, y, z), (-s, 0, 0)); return (np.array(h[0]) + [s * lift, 0, 0], np.array(h[1])) if h[0] is not None and h[0][0] * s > -.01 else (None, None)
+    def add(Q, N, wide):
+        Q, N = np.array(Q), np.array(N); d = np.gradient(Q, axis=0); d /= np.linalg.norm(d, axis=1, keepdims=True); N = N - d * (N * d).sum(1, keepdims=True); N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-9); out.append((Q, np.cross(d, N), N, wide, r.uniform(-1, 1), r.uniform(.75, 1.3)))
+    for side, many, long in ((-1, 92, .33), (-1, 60, .24), (1, 60, .2)):
+        for k in np.linspace(0, 1, many):
+            k = np.clip(k + r.uniform(-.02, .02), 0, 1) * 5; i = min(4, int(k)); y, z = crest[i] * (1 - k + i) + crest[i + 1] * (k - i); L = long * np.sin(np.pi * min(1, .3 + .55 * k / 5)) * r.uniform(.75, 1.12); drift, wave, phase = r.uniform(-.03, .07), r.uniform(.0, .012), r.uniform(0, 6)
+            Q, N = [np.array([r.uniform(-.008, .008), y + .012, z])], [np.array([side * .5, 1, 0])]; last = .01
+            for h in np.linspace(.12, 1, 6):
+                zz = z + drift * h ** 1.5 + wave * np.sin(phase + 5 * h); p, n = onto(y + .01 - L * h, zz, side, .012 + (.02 if long > .3 else .008) * np.sin(np.pi * min(1, h * .8)))
+                if p is None: p, n = np.array([side * last, y + .01 - L * h, zz]), np.array([side, .2, 0])
+                last = max(last, abs(p[0])); p[0] = side * max(abs(p[0]), last * .9); Q.append(p); N.append(n * .5 + [side * .5, .15, 0])
+            add(Q, N, r.uniform(.026, .046))
+    for _ in range(16): # between its ears and down over the forehead
+        x = r.uniform(-.03, .03); Q, N = [], []; L = r.uniform(.14, .25)
+        for h in np.linspace(0, 1, 6):
+            y = 1.965 - L * h; hit = skin.ray_cast((x * (1 + h), y, 1.6), (0, 0, -1)); Q.append(np.array([x * (1 + .8 * h), y, (hit[0][2] if hit[0] is not None and hit[0][2] > .8 else .87) + .012 + .01 * np.sin(np.pi * h)])); N.append([x * 4, .4, 1])
+        add(Q, N, r.uniform(.018, .03))
+    ts = np.linspace(0, 1, 5)
+    for j in range(76):
+        a = j * 2.4; begin = r.uniform(0, .3) ** 1.5; end = r.uniform(.8, 1.12); Q, N = [], []
+        for h in np.linspace(0, 1, 8):
+            t = begin + (end - begin) * h; c = np.array([np.interp(min(t, 1), ts, [q[k] for q in tail]) for k in range(3)]) - up * max(0, t - 1) * .9; R = np.interp(t, [0, .25, .6, 1, 1.2], [.03, .058, .072, .05, .02]) * r.uniform(.9, 1.1); o = np.array([np.cos(a), 0, np.sin(a)]); Q.append(c + o * R); N.append(o + up * .1)
+        add(Q, N, r.uniform(.026, .045))
+    return out
 
 def pig(folder):
     d = read('pig', folder); j = d['joints']; g = lambda n: j[n]
@@ -138,9 +159,9 @@ def dog(folder):
     b.I = b.I[~(b.P[:, 2] < -.258 - .14 * (.38 - b.P[:, 1]))[b.I].any(1)]
     def bend(P):
         P = P.copy(); y, z = P[:, 1].copy(), P[:, 2].copy(); head = smooth(.27, .35, z) * smooth(.36, .44, y); muzzle = smooth(.40, .46, z) * smooth(.40, .44, y)
-        P[:, 2] = np.where(z > .405, .405 + (z - .405) * (1 - .32 * smooth(.405, .45, z)), z); P[:, 0] *= 1 + .2 * head + .42 * muzzle; P[:, 1] -= .02 * smooth(.5, .45, y) * muzzle
+        P[:, 2] = np.where(z > .405, .405 + (z - .405) * (1 - .32 * smooth(.405, .45, z)), z); P[:, 0] *= 1 + .2 * head + .42 * muzzle; P[:, 1] -= .025 * smooth(.505, .45, y) * muzzle
         ear = (y > .54) & (z > .2); P[ear, 1] = .54 + (y[ear] - .54) * .82; P[ear, 0] *= 1.08
-        body = smooth(.18, .3, y) * (1 - head); P[:, 0] *= 1 + .17 * body; P[:, 1] -= .03 * body * smooth(.36, .24, y) * smooth(-.12, .0, z)
+        body = smooth(.18, .3, y) * (1 - head); P[:, 0] *= 1 + .2 * body + .16 * body * smooth(-.02, .14, z); P[:, 1] -= .05 * body * smooth(.38, .24, y) * smooth(-.14, .06, z); P[:, 2] += .02 * body * smooth(.14, .2, z) * smooth(.42, .3, y)
         leg = smooth(.24, .16, y); P[:, 0] = np.where(leg > 0, np.sign(P[:, 0]) * (np.abs(P[:, 0]) + (np.abs(P[:, 0]) - .055) * .28 * leg), P[:, 0])
         P[:, 2] = np.where(z < .1, .1 + (P[:, 2] - .1) * .9, P[:, 2]); return P * 1.13
     b.go(bend); T = [(0, .43, -.215), (0, .485, -.285), (.012, .575, -.315), (.035, .62, -.25), (.05, .55, -.17)]
@@ -166,9 +187,14 @@ def squirrel(folder):
     for q in (1, -1):
         for t in np.linspace(0, 1, 9): ears.append(((q * (.0135 + .0065 * t), e[1] + .008 + .025 * t, e[2] - .023 - .005 * t), (.0082 * (1 - .82 * t ** 1.5), .004, .0036 * (1 - .5 * t))))
     b.J.update(ear=np.array([.0135, e[1] + .008, e[2] - .023]), eartip=np.array([.02, e[1] + .033, e[2] - .028]))
-    T = [(0, .03, -.022), (0, .036, -.062), (0, .062, -.102), (0, .108, -.128), (0, .162, -.14), (0, .205, -.162)]
-    b.J.update({f't{i}': np.array(T[k]) for i, k in enumerate((0, 1, 2, 3, 5))})
-    b.solid(.0019, 3, ears + tube(T, [.013, .012, .016, .019, .018, .007])); return b.down()
+    T = [(0, .03, -.022), (0, .031, -.056), (0, .05, -.095), (0, .098, -.116), (0, .148, -.104), (0, .19, -.112), (0, .212, -.142)] # an S: back, up, in to the body, and out at the end
+    b.J.update({f't{i}': np.array(T[k]) for i, k in enumerate((0, 2, 3, 4, 6))}); paws = []; P = b.P; gone = np.zeros(len(P), bool)
+    for g, wide, long in (('f', .0042, .013), ('h', .005, .015)): # its own paws, with toes: those of the mouse are too thin for this size
+        at = b.J[g + '3']; p = np.abs(P[:, 0]) - at[0]; gone |= (np.abs(p) < .013) & (P[:, 2] > at[2] - .001) & (P[:, 2] < at[2] + .035) & (P[:, 1] < (.012 if g == 'f' else .009)); b.J[g + '4'] = at + [0, -.0015, long + .002]
+        for q in (1, -1):
+            paws += tube([(q * at[0], b.J[g + '2'][1] * .9, b.J[g + '2'][2] + .002), (q * at[0], .0052, at[2])], [.0042, .0044], 8) + [((q * at[0], .0042, at[2] + .002), (wide * 1.25, .0036, .0062))]
+            for d in (-1.35, -.45, .45, 1.35): paws += tube([(q * at[0] + d * wide * .62, .0042, at[2] + .004), (q * at[0] + d * wide * 1.0, .0046, at[2] + long * .62), (q * at[0] + d * wide * 1.12, .0021, at[2] + long * (1.06 - .1 * abs(d)))], [.0021, .0021, .0014], 6)
+    b.I = b.I[~gone[b.I].any(1)]; b.solid(.0014, 2, ears + tube(T, [.0075, .008, .012, .017, .018, .015, .006]) + paws); return b.down()
 
 def hedgehog(folder):
     b = small(folder)

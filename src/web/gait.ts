@@ -22,20 +22,20 @@ const about = (yaw: number, pitch: number, roll = 0) => new Quaternion().setFrom
 const angleTo = (y: number, z: number, ty: number, tz: number) => round(Math.atan2(tz, ty) - Math.atan2(z, y))
 
 /** How each kind goes and holds itself. stride: how long its steps are. bend: how much the back works when it runs. hop: it jumps with both hind feet at once. neck, head: how it holds them, 0 is as the model stands. tail: up, and how much it swings. */
-type Way = { stride?: number; bend?: number; hop?: number; nod?: number; tail: readonly [up: number, swing: number, fast: number]; tailRuns?: number; tailSits?: number; tailSleeps?: number; neck?: number; lies: 'paws' | 'under'; sleeps: 'curl' | 'flat' | 'aside'; upright?: number }
+type Way = { stride?: number; bend?: number; hop?: number; nod?: number; tail: readonly [up: number, swing: number, fast: number]; tailRuns?: number; tailSits?: number; tailSleeps?: number; neck?: number; lies: 'paws' | 'under'; sleeps: 'curl' | 'flat' | 'aside' | 'paws'; upright?: number }
 const WAYS: Record<string, Way> = {
-  dog: { bend: 0.8, tail: [0, 0.16, 5], tailSits: 0.2, tailSleeps: -1.25, lies: 'paws', sleeps: 'curl' }, cat: { bend: 1, tail: [0.35, 0.22, 1.3], tailRuns: 0.35, tailSits: -0.2, lies: 'paws', sleeps: 'curl' },
-  fox: { bend: 0.9, tail: [0.62, 0.1, 1.4], tailRuns: 0.95, tailSits: 0.1, lies: 'paws', sleeps: 'curl' }, squirrel: { stride: 1.5, bend: 1.5, hop: 1, tail: [0, 0.1, 9], tailRuns: -0.42, tailSits: 0.35, lies: 'paws', sleeps: 'curl', upright: 0.92 },
+  dog: { bend: 0.8, tail: [0, 0.16, 5], tailSits: 0.2, tailSleeps: -0.95, lies: 'paws', sleeps: 'paws' }, cat: { bend: 1, tail: [0.35, 0.22, 1.3], tailRuns: 0.35, tailSits: -0.2, lies: 'paws', sleeps: 'paws' },
+  fox: { bend: 0.9, tail: [0.62, 0.1, 1.4], tailRuns: 0.95, tailSits: 0.1, lies: 'paws', sleeps: 'paws' }, squirrel: { stride: 1.5, bend: 1.5, hop: 1, tail: [0, 0.1, 9], tailRuns: -0.42, tailSits: 0.35, lies: 'paws', sleeps: 'curl', upright: 0.92 },
   mouse: { stride: 1.2, bend: 0.5, tail: [0, 0.22, 1.7], tailSits: 0, lies: 'paws', sleeps: 'curl', upright: 0.72 }, hedgehog: { bend: 0.1, tail: [0, 0, 1], lies: 'paws', sleeps: 'curl' },
   pig: { bend: 0.25, nod: 0.5, tail: [0, 0.35, 6], lies: 'under', sleeps: 'flat' }, cow: { bend: 0.12, nod: 1, tail: [0, 0.2, 1.5], lies: 'under', sleeps: 'aside' }, horse: { bend: 0.2, nod: 1, tail: [0.12, 0.22, 1.9], tailRuns: 0.55, lies: 'under', sleeps: 'aside' },
   hen: { tail: [0, 0, 1], lies: 'under', sleeps: 'aside' },
 }
 
-type Knobs = { moves: number; sit: number; lie: number; curl: number; flat: number; aside: number; eat: number; yaw: number; look: number; stroke: number; held: number; dig: number; climb: number; paws: number; ball: number; turn: number; eye: number; ear: number; speed: number; lean: number }
+type Knobs = { moves: number; sit: number; lie: number; curl: number; flat: number; aside: number; eat: number; yaw: number; look: number; stroke: number; held: number; dig: number; climb: number; paws: number; ball: number; rest: number; turn: number; eye: number; ear: number; speed: number; lean: number }
 /** One animal: it remembers how it stood a moment ago, so that one pose goes over into the next. */
 export class Gait {
   readonly #at = new Map<string, number>(); readonly #p: Vector3[]; readonly #r: Quaternion[]; readonly #j: Vector3[]; readonly #end: Vector3[]
-  readonly #k: Knobs = { moves: 0, sit: 0, lie: 0, curl: 0, flat: 0, aside: 0, eat: 0, yaw: 0, look: 0, stroke: 0, held: 0, dig: 0, climb: 0, paws: 0, ball: 0, turn: 0, eye: 1, ear: 0, speed: 0, lean: 0 }
+  readonly #k: Knobs = { moves: 0, sit: 0, lie: 0, curl: 0, flat: 0, aside: 0, eat: 0, yaw: 0, look: 0, stroke: 0, held: 0, dig: 0, climb: 0, paws: 0, ball: 0, rest: 0, turn: 0, eye: 1, ear: 0, speed: 0, lean: 0 }
   readonly #way: Way; readonly #leg: number; readonly #four: boolean; #phase: number; #walked = 0; #last: V3 | undefined; #heading = 0; readonly #bow = new Map<number, readonly [number, number]>()
   readonly #root = new Matrix4(); #t = 0
   /** Where its feet are, in the world: for the dark spots under them. */
@@ -84,7 +84,7 @@ export class Gait {
 
     const down = m.does === 'sleep' || m.does === 'lie', small = w.upright !== undefined, sits = m.does === 'sit' || (small && (m.does === 'eat' || m.does === 'look'))
     go('moves', goes ? 1 : 0, goes ? 10 : 7); go('sit', sits && this.#four && (small || w.lies === 'paws') ? 1 : 0, 3.2); go('lie', down || m.does === 'carried' || (m.does === 'sit' && (!this.#four || w.lies === 'under')) ? 1 : 0, 2.4)
-    const deep = m.does === 'sleep'; go('curl', (deep && w.sleeps === 'curl') || m.does === 'ball' ? 1 : 0, 1.8); go('flat', deep && w.sleeps === 'flat' ? 1 : 0, 1.8); go('aside', deep && w.sleeps === 'aside' ? 1 : 0, 1.6)
+    const deep = m.does === 'sleep'; go('curl', (deep && w.sleeps === 'curl') || m.does === 'ball' ? 1 : 0, 1.8); go('flat', deep && w.sleeps === 'flat' ? 1 : 0, 1.8); go('aside', deep && w.sleeps === 'aside' ? 1 : 0, 1.6); go('rest', deep && w.sleeps === 'paws' ? 1 : 0, 1.8)
     go('eat', (m.does === 'eat' && !small) || m.does === 'drink' || m.does === 'sniff' || m.does === 'dig' ? (m.does === 'sniff' ? 0.75 : 1) : 0, 3.2); go('stroke', m.does === 'stroked' ? 1 : 0, 3); go('held', m.does === 'carried' ? 1 : 0, 4); go('dig', m.does === 'dig' ? 1 : 0, 6); go('climb', m.does === 'climb' ? 1 : 0, 6); go('paws', small && m.does === 'eat' ? 1 : 0, 6); go('ball', m.does === 'ball' ? 1 : 0, 5)
     // It looks at him, or round it.
     const roam = 0.5 * Math.sin(tt * 0.31) + 0.35 * Math.sin(tt * 0.83 + 1), held = Math.round(roam * 2.4) / 2.4; let yaw = goes ? 0 : held * 0.75, high = 0
@@ -107,6 +107,9 @@ export class Gait {
   }
   /** Where a point of the head is in the world, for what it carries: from the end of its nose, in the axes of the head. */
   mouth(out: Vector3, down = 0) { const i = this.#at.get('head')!; return out.copy(this.#end[i]!).add(V.set(0, -down, 0)).sub(this.#j[i]!).applyQuaternion(this.#r[i]!).add(this.#p[i]!).applyMatrix4(this.#root) }
+
+  /** Where the thing is that it holds between its front paws. */
+  held(out: Vector3) { const a = this.#at.get('f3l')!, b = this.#at.get('f3r')!; return out.copy(this.#p[a]!).add(this.#p[b]!).multiplyScalar(0.5).add(V.set(0, 0.07 * this.#leg, 0.1 * this.#leg)).applyMatrix4(this.#root) }
 
   /** The neck and the head: how far they go down (added to how the model holds them), and to the side. chest: how the chest is turned. */
   #neck(chest: number, yaw0: number, down: number, nose: number, yaw: number, roll = 0) {
@@ -137,7 +140,7 @@ export class Gait {
     const k = this.#k, w = this.#way, L = this.#leg, t = this.#t, ph = this.#phase, S = this.#rest('f0l'), H = this.#rest('h0l'), P = this.#rest('pelvis'), hop = w.hop ?? 0, bound = Math.max(run, 0), M = k.moves, bends = w.bend ?? 0.5, alive = m.still ? 0 : 1, stands = (1 - M) * (1 - k.lie) * (1 - k.sit) * alive
     // The two bends of the body: the back in a run, and a curve to the side in a turn.
     const flex = 0.24 * bends * bound * M * Math.sin(TAU * (ph + 0.06)), rock = (0.05 + 0.05 * bends) * bound * M * Math.sin(TAU * (ph - 0.12)), jump = bound * M * L * (hop ? 0.34 : 0.1) * Math.max(-0.4, Math.sin(TAU * (ph + 0.55))), bob = M * (1 - bound) * L * (-0.028 + 0.014 * Math.cos(TAU * 2 * (ph + 0.12))) + trot * M * L * 0.02 * Math.cos(TAU * 2 * ph)
-    const side = M * (1 - bound) * Math.sin(TAU * (ph + 0.1)), sway = stands * Math.sin(t * 0.37) * 0.022 * L + side * 0.018 * L, [neckDown, bow] = this.#down(), deep = Math.max(k.curl, k.aside) * k.lie
+    const side = M * (1 - bound) * Math.sin(TAU * (ph + 0.1)), sway = stands * Math.sin(t * 0.37) * 0.022 * L + side * 0.018 * L, [neckDown, bow] = this.#down(), deep = Math.max(k.curl, k.aside, k.rest) * k.lie
     // How high the body is, and how it leans: standing, sitting, lying.
     const S0 = Math.atan2(S.y - P.y, S.z - P.z), T = Math.hypot(S.y - P.y, S.z - P.z), sitY = (w.upright ? 0.46 : 0.42) * P.y, rise = w.upright ?? Math.asin(clamp((S.y * 1.03 - sitY) / T, -0.9, 0.95)) - S0, sitZ = S.z - T * Math.cos(rise + S0) - (w.upright ? 0.1 * L : 0), drop = this.shape.belly * (k.held ? 0.98 : 0.94 + 0.12 * k.curl), low = w.upright || k.held > 0.01 ? 0 : (w.lies === 'paws' ? 0.17 : 0.08) * k.lie * (1 - k.flat), sinks = -low * L, tips = low * (1 - 0.85 * k.curl)
     const y = mix(mix(bob + jump, sitY - P.y, k.sit), -drop + sinks, k.lie), z = k.sit * (sitZ - P.z) * (w.upright ? 0.35 : 1), dig = k.dig * Math.sin(t * 17), bowing = bow * k.eat * (1 - k.lie), pitch = -rise * k.sit - tips + flex + rock + bowing, front = -rise * k.sit * (w.upright ? 0.92 : 1) - tips - flex + rock + bowing - (w.upright ? 0 : 0.05 * k.sit), curl = k.curl * 0.82 + k.held * 0.12, turn = k.turn * 0.5
@@ -145,13 +148,13 @@ export class Gait {
     this.#trunk(new Vector3(sway - k.lean * L * 0.4, y, z), pitch + arch, front - arch, 0, curl + turn * 0.35, 0.02 * side * (1 - bound) + k.lean + stands * 0.012 * Math.sin(t * 0.37))
     if (k.curl > 0.01) { const i = this.#at.get('spine')!, dx = (this.#rest('spine').x - this.#p[i]!.x) * k.curl, dz = (this.#rest('spine').z - this.#p[i]!.z) * k.curl; for (const n of ['pelvis', 'spine', 'chest']) this.#p[this.#at.get(n)!]!.add(V.set(dx, 0, dz)) } // it rolls up round its middle
     const cy = curl + turn * 0.35, py = -cy
-    const rest = deep > 0.01 ? this.#down(this.shape.belly * (w.sleeps === 'curl' ? 1 : 0.9) + (w.sleeps === 'curl' && !w.upright ? 0.15 * L : 0))[0] : 0
+    const rest = deep > 0.01 ? this.#down(this.shape.belly * (w.sleeps === 'curl' ? 1 : 0.9) + (w.upright ? 0 : w.sleeps === 'curl' ? 0.15 * L : w.sleeps === 'paws' ? 0.1 * L : 0))[0] : 0
     // The head.
     const nod = (w.nod ?? 0.25) * M * (1 - bound) * 0.055 * Math.sin(TAU * 2 * (ph + 0.18)), chew = k.eat * (1 - k.dig) * alive * (0.035 * Math.sin(t * 5.2) + 0.03 * Math.sin(t * 1.1)), nibble = k.paws * 0.05 * Math.sin(t * 21) * alive
     this.#neck(front - arch, cy, neckDown * k.eat * (1 - 0.3 * k.dig) + chew + nod + (w.neck ?? 0) + bound * M * 0.12 * (1 - hop) + rest * deep + k.lie * (1 - deep) * (w.lies === 'under' ? 0.18 : 0.02) + k.flat * 0.1 + k.sit * (w.upright ? 0.1 : -0.02) - k.look * 0.45 * (1 - k.eat),
-      -0.465 * Math.min(1, neckDown) * k.eat * 0.65 - 0.465 * Math.min(1, rest) * deep - k.look * 0.5 - rock * 0.5 + nibble + k.sit * (w.upright ? 0.12 : 0) + (k.eat ? 0.1 * dig : 0) + k.stroke * -0.12, k.yaw + turn * 0.6 + k.curl * 0.95 + k.aside * 1.1 + chew * 0.8, k.curl * 0.25 + k.stroke * 0.12 * Math.sign(k.yaw || 1))
+      -0.465 * Math.min(1, neckDown) * k.eat * 0.65 - 0.465 * Math.min(1, rest) * deep - k.look * 0.5 - rock * 0.5 + nibble + k.sit * (w.upright ? 0.12 : 0) + (k.eat ? 0.1 * dig : 0) + k.stroke * -0.12, k.yaw + turn * 0.6 + k.curl * 0.95 + k.aside * 1.1 + k.rest * 0.16 + chew * 0.8, k.curl * 0.25 + k.stroke * 0.12 * Math.sign(k.yaw || 1))
     // The tail.
-    const happy = k.stroke * (this.shape.kind === 'dog' ? 1 : 0), up = mix(mix(mix(w.tail[0], w.tailRuns ?? w.tail[0], M * bound), w.tailSits ?? w.tail[0], k.sit), mix(0.12, w.tailSleeps ?? 0.12, k.curl), k.lie) - arch * -4, wag = (w.tail[1] * (0.6 + 0.4 * M) + 0.42 * happy) * alive * (1 - 0.8 * k.lie)
+    const happy = k.stroke * (this.shape.kind === 'dog' ? 1 : 0), up = mix(mix(mix(w.tail[0], w.tailRuns ?? w.tail[0], M * bound), w.tailSits ?? w.tail[0], k.sit), mix(0.12, w.tailSleeps ?? 0.12, Math.max(k.curl, k.rest)), k.lie) - arch * -4, wag = (w.tail[1] * (0.6 + 0.4 * M) + 0.42 * happy) * alive * (1 - 0.8 * k.lie)
     if (happy) { const r = this.#t; this.#t = r * 2.6; this.#tail(pitch * (1 - 0.75 * k.sit), up, 0, wag, k.curl * 1.5, py); this.#t = r } else this.#tail(pitch * (1 - 0.8 * k.sit) * (1 - 0.7 * bound * M), up, k.sit * (w.upright ? 0 : -0.35), wag, k.curl * 1.5 + k.sit * (w.upright ? 0 : 0.8) + k.lie * (1 - k.curl) * 0.35, py)
     // The legs.
     const offs = { hl: 0, hr: mix(mix(0.5, 0.5, trot), hop ? 0.03 : 0.1, bound), fl: mix(mix(0.25, 0.5, trot), hop ? 0.42 : 0.52, bound), fr: mix(mix(0.75, 1, trot), hop ? 0.46 : 0.64, bound) }
@@ -167,7 +170,7 @@ export class Gait {
       const hip = this.#now(gd, this.#rest(`${g}0${s}`)), yg = fore ? cy : py, at = (dx: number, hy: number, dz: number) => { const v = new Vector3(q * dx, 0, dz).applyAxisAngle(Y, yg); return new Vector3(hip.x + v.x, hy, hip.z + v.z) }
       const put = (weight: number, where: Vector3, a: number, b: number) => { if (weight < 0.001) return; to.lerp(where, weight); low = mix(low, a, weight); toe = mix(toe, b, weight) }
       if (!fore) put(k.sit * (1 - k.lie), new Vector3(c.x * 1.25, pad, mix(hip.z, S.z, w.upright ? 0.05 : 0.34) - len * (w.upright ? 0.55 : 0.3)), flat, 0)
-      else if (w.upright && k.sit > 0) { const nose = this.#now('head', this.#end[this.#at.get('head')!]!), chest = this.#now('chest', S); put(k.sit * (1 - k.lie), new Vector3(q * Math.abs(c.x) * mix(0.75, 0.42, k.paws), mix(chest.y - 0.1 * L, nose.y - 0.2 * L, k.paws), mix(chest.z + 0.42 * L, nose.z - 0.12 * L, k.paws)), mix(-0.2, -1.2, k.paws), mix(0.9, -0.9, k.paws)) }
+      else if (w.upright && k.sit > 0) { const nose = this.#now('head', this.#end[this.#at.get('head')!]!), chest = this.#now('chest', S); put(k.sit * (1 - k.lie), new Vector3(q * Math.abs(c.x) * mix(0.75, 0.42, k.paws), mix(chest.y - 0.1 * L, nose.y - 0.46 * L, k.paws), mix(chest.z + 0.42 * L, nose.z - 0.16 * L, k.paws)), mix(-0.2, -0.45, k.paws), mix(0.9, 0.35, k.paws)) }
       const tuck = Math.max(k.curl, k.held)
       if (w.lies === 'paws') put(k.lie, fore ? at(0, pad, mix(0.66, -0.2, tuck) * (S.y - c.y)) : at(Math.abs(c.x) * 0.35, pad, -0.12 * L - len * 0.3 + 0.1 * L * tuck), flat, 0)
       else put(k.lie * (1 - k.flat), fore ? at(0.02 * L, pad * 0.9, 0.24 * L) : at(0.1 * L, pad, -0.02 * L), fore ? under : flat, fore ? under * 0.9 : 0)

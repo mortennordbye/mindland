@@ -331,7 +331,7 @@ export class Beasts {
   #hoglets: { root: THREE.Group; heading: number }[] = []; #makes: () => THREE.Mesh; #gait: { value: THREE.Vector4 } | undefined
   #last = 0
   /** The bodies from files, and those that have one in this picture. While a file is on its way, the old shapes here are drawn. */
-  #animals: Animals; #new: Animal[] = []; #jaws: Partial<Record<Walker, THREE.Group>> = {}; #bites = new Map<Walker, { what: string | undefined; size: number }>()
+  #animals: Animals; #new: Animal[] = []; #jaws: Partial<Record<Walker, THREE.Group>> = {}; #bites = new Map<Walker, { what: string | undefined; size: number; held: boolean }>()
 
   constructor(scene: THREE.Scene, shade: THREE.MeshBasicMaterial, hoglet: () => { mesh: THREE.Mesh; gait: { value: THREE.Vector4 } }, item: (id: string) => THREE.Object3D, animals: Animals) {
     this.#animals = animals; this.#scene = scene; this.#item = item; this.#shadeOf = shade
@@ -375,7 +375,7 @@ export class Beasts {
       if (seen && this.#animals.has(kind)) {
         if (this.#four[kind]) this.#four[kind]!.root.visible = false
         const small = kind !== 'fox'; this.#new.push({ id: `wild ${kind}`, kind, x: p.x, y: p.y, z: p.z, heading: p.heading, pitch: p.pitch, walked: p.walked, does: p.does === 'peck' ? 'eat' : p.does as Animal['does'], size: size / BIG[kind], grey: greyOf(b!, s, now) })
-        this.#bites.set(kind, { what: b!.mouth ?? (small && p.does === 'eat' ? 'nuts' : undefined), size: kind === 'mouse' ? 0.7 : 1 }); continue
+        this.#bites.set(kind, { what: b!.mouth ?? (small && p.does === 'eat' ? 'nuts' : undefined), size: kind === 'mouse' ? 0.5 : 0.8, held: small && !b!.mouth }); continue
       }
       if (this.#jaws[kind]) this.#jaws[kind]!.visible = false
       const f = this.#four[kind] ??= seen ? this.#made(kind) : undefined
@@ -422,11 +422,11 @@ export class Beasts {
     return this.#new
   }
   #gone: number[] = []
-  /** When their bodies stand: what they have in their mouths goes there. */
+  /** When their bodies stand: what they have in their mouths or between their paws goes there. */
   after() {
     for (const [kind, b] of this.#bites) {
       let g = this.#jaws[kind]; if (!g) { if (!b.what) continue; this.#jaws[kind] = g = new THREE.Group(); this.#add(g) }
-      const p = this.#animals.mouth(`wild ${kind}`, g.position); g.visible = !!p && !!b.what; g.rotation.y = this.#new.find(a => a.kind === kind)?.heading ?? 0
+      const p = b.held ? this.#animals.held(`wild ${kind}`, g.position) : this.#animals.mouth(`wild ${kind}`, g.position); g.visible = !!p && !!b.what; g.rotation.y = this.#new.find(a => a.kind === kind)?.heading ?? 0
       this.#carry(kind, b.what, g, V0, b.size)
     }
   }
