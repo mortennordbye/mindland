@@ -34,14 +34,14 @@ const NEAR = 3, SEES = 30, DEEP = 0.3, STRONG = 0.9, LOG_TRIP = 6 // metres, and
 const CART = /\b(carts?|wagons?|waggons?|trolleys?|barrows?|wheelbarrows?|handcarts?|carriages?)\b/, SLED = /\b(sleds?|sledges?|sleighs?)\b/, AXLE = /\b(axles?|axels?|wheel ?sets?|(pole|stick) (with|and) (the |two )*(wheels|(round )?(wood )?slices)|(two |the )?wheels (on|and|with) (a |the )?(pole|stick|axle))\b/
 const WHEELS = /\b(wheels?|slices?|discs?|disks?|round (pieces?|ends?|slabs?|parts?)|rounds)\b/, LOGS = /\blogs?\b|\btrunks?\b/, ACROSS = /\b(ends? off|off (the|one|its|an|each) ends?|across(?! (the|a|my))|\w* ?that rolls?|to roll)\b/, THROUGH = /\b(through|middle|holes?|wheels?|roll\w*|turns?|turning|axles?|ends?|spins?)\b/
 /** A round piece that is no wheel for him: wood for the fire, or a seat. */
-const ROUND = /\b(wheels?|slices?|discs?|disks?)\b/, NO_WHEEL = /\b(fire\w*|fuel|burn\w*|sit\w*|seats?|stools?|bowls?|plates?|tables?|boards?|drum)\b/, NO_ROLL = /\b(piles?|heaps?|walls?|roofs?|bridges?|gaps?|holes?|close|fill\w*|cover\w*|rain|dry\w*|fire|floor|beds?|rafts?|sit|seats?|not)\b/, BY = /^(beside|by|near|next to|under|behind|before|in front of|around|round|the ground|ground)\b/, DRAWS = /\b(bark|charcoal|pictures?|drawings?|sketch|berry colour)\b/
+const ROUND = /\b(wheels?|slices?|discs?|disks?)\b/, NO_WHEEL = /\b(fire\w*|fuel|burn\w*|sit\w*|seats?|stools?|bowls?|plates?|tables?|boards?|drum)\b/, NO_ROLL = /\b(keep\w*|stays?|still|stops?|from rolling|roll away|piles?|heaps?|walls?|roofs?|bridges?|gaps?|holes?|close|fill\w*|cover\w*|rain|dry\w*|fire|floor|beds?|rafts?|sit|seats?|not)\b/, BY = /^(beside|by|near|next to|under|behind|before|in front of|around|round|the ground|ground)\b/, DRAWS = /\b(bark|charcoal|pictures?|drawings?|sketch|berry colour)\b/
 const PULLS = /^(pull|push|drag|haul|draw|tow|move|bring|take|carry|wheel|roll|transport|shove|return|get|use|walk)$/, HARD = /^(pull|push|drag|haul|draw|tow|shove|wheel|move|roll)$/, SHOVES = /^(push|kick|shove|nudge|spin|turn)$/
 const CUTS = /^(cut|saw|chop|split|slice|carve|hew|hit|make|burn|scrape|shape|use|create|craft|build)$/, JOINS = /^(tie|put|push|stick|fit|join|attach|connect|fix|make|build|craft|create|use|assemble|bind|lash|set|place|lay|stack|lean|insert|slide|press|mount|fasten|weave|hang|thread|drill|bore)$/
 const LOADS = /^(load|put|lay|place|stack|pile|set|throw|heap|store|fill|tie|add|drop|spread)$/, UNLOADS = /^(unload|empty|tip|dump|unpack|clear|unstack)$/, MENDS = /^(repair|mend|fix|bind|strengthen|patch|tighten|tie|lash|rebind)$/, LEAVES = /^(leave|release|drop|unhitch|unhook|let|park|stop|put)$/
 const ON_IT = /\b(on|onto|in|into|off|from|with|to) (the |my |a |this )?(\w+ )?(carts?|wagons?|barrows?|wheelbarrows?|handcarts?|sleds?|sledges?|sleighs?)\b/
 const WRAPS = /^(put|lay|place|hang|wrap|loop|throw|set|use)$/, HORSE = /\b(horse|mare|pony|stallion)\b/
-/** What he wants to make is there to be pulled with a load, whatever he calls it. */
-const TO_DRAG = /\b(drag|pull|haul|tow|move|carry|bring)\w*\b.*\b(logs?|wood|loads?|stones?|heavy|things|much|more)\b|\b(drag|pull|haul|tow) (it|them|behind)\b/, OTHER = /\b(traps?|racks?|shelters?|houses?|roofs?|walls?|baskets?|nets?|rafts?|boats?|fences?|doors?|beds?|bridges?|ropes?|bags?|posts?|frames? for|fish|water)\b/
+/** All that he says of it is that a load is pulled with it. "A ladder to move heavy things up" and each other thing with a name is that thing. */
+const TO_DRAG = /^(?:(?:something|a thing|with which|for|so that|so|that|i|we|it|want|can|will|to) )*(?:drag|pull|haul|tow)\w*\b(?!.*\b(?:up|down|out)\b).*\b(?:logs?|wood|loads?|stones?|heavy|things|much|more|it|them|behind)\b/, OTHER = /\b(traps?|racks?|shelters?|houses?|roofs?|walls?|baskets?|nets?|rafts?|boats?|fences?|doors?|beds?|bridges?|ropes?|bags?|posts?|frames? for|fish|water)\b/
 const TIES = /^(tie|hitch|harness|yoke|bind|attach|fasten|hook|rope|connect)$/, FREES = /^(untie|unhitch|unharness|free|release|loosen|unyoke|detach|unhook)$/
 const IDEA_TO = /\b(?:to|towards|toward|into) (?:the |my )?([\p{L}' ]+?)(?=[.,;]| and | so | for | with | where |$)/u
 const big = (t: string) => t[0]!.toUpperCase() + t.slice(1), far = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z), r2 = (n: number) => Math.round(n * 100) / 100
@@ -141,7 +141,10 @@ export class Carts implements Part {
       else this.settle()
     }
     const b = this.#by(f.pull)
-    if (f.pull !== undefined && (!b || (a.kind !== 'idle' && a.kind !== 'walk') || (a.kind === 'walk' && (!!a.relief || (!f.trip && !a.goal))) || (a.kind === 'idle' && Math.hypot(s.x - this.#front(b)[0], s.z - this.#front(b)[1]) > 1.2))) this.#lets()
+    if (f.pull !== undefined && (!b || (a.kind !== 'idle' && a.kind !== 'walk') || (a.kind === 'walk' && (!!a.relief || (!f.trip && !a.goal))) || (a.kind === 'idle' && Math.hypot(s.x - this.#front(b)[0], s.z - this.#front(b)[1]) > 1.2))) {
+      this.#lets()
+      if (b && a.kind === 'drink') this.news(`You let go of ${theOwn(b.name)} to drink. It stands beside you.`)
+    }
     this.#horses(s, now)
   }
   /** His paws are off it. It stands where it is. */
@@ -365,6 +368,8 @@ export class Carts implements Part {
     if (word === 'unload') { const v = vessel && parse(vessel)!.what, h = v && this.#s.heaps.find(h => vesselOf(h) === v && far(h, this.#s) < NEAR), goods = h ? Object.entries(inside(h)).map(([k, o]) => some(o.n, k)) : []; return goods.length ? `The ${plainOne(v!)} stands here with ${list(goods)} in it, as before.` : 'Nothing lies on it that comes off.' }
     if (!/^(pull|drag|haul|tow)$/.test(word)) return
     if (k === 'log') return this.#does('hit', 0.05, 'Tried out round logs', 'One end of the log comes up, and the other end digs into the ground. It moves a little, and it is heavy.')
+    const stands = this.#s.built.find(b => !b.held && far(b, this.#s) < NEAR && t.things.some(o => o.toLowerCase().replace(/^(the|my|a) /, '') === b.name.toLowerCase())) // "fish trap" is no fish
+    if (stands) return `You pull at ${theOwn(stands.name)} with both paws. It stays where it is.`
     return k ? `You pull at the ${name}. ${is === 'are' ? 'They come' : 'It comes'} a little way with you, and nothing more happens.` : 'You pull with both paws. It stays where it is.'
   }
   #does(act: 'tie' | 'stack' | 'hit' | 'cut' | 'burn' | 'press', hours: number, event: string, says: string): string { const now = this.#now; this.#b.start({ kind: 'try', act, start: now, until: now + Math.max(4000, hours * HOUR), then: { event } }); return says }

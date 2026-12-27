@@ -32,6 +32,9 @@ export type Part = {
   close(): void
 }
 
+/** What he wants to keep, to dry, to store or to hang is never used up by a part that has another use for it: "put flour in the basket, keep it for the winter" makes no dough. */
+export const SAVES = /\b(keep\w*|kept|stor(e|es|ed|ing)|sav(e|es|ed|ing)|safe|hide|hid(den|ing)|dry|dries|dried|drying|hang\w*|later|winter|tomorrow|cold day)\b/i
+
 const broken = new WeakSet<Part>()
 /** Asks a part for something. After a fault it is quiet until the next start, and his world goes on. */
 export function asked<R>(p: Part, what: () => R): R | undefined {

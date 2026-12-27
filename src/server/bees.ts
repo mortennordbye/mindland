@@ -126,7 +126,9 @@ export class Bees implements Part {
   lift(name: string): string | undefined { const h = this.hands, n = plain(name); return h && isComb(n) && !this.#s.heaps.some(o => [COMB, HONEY].some(k => { const id = this.#kind(k)?.id; return id && o.has[id] && Math.hypot(o.x - this.#s.x, o.z - this.#s.z) < 3 })) ? this.gather(name) : undefined }
   /** "Eat honey", and it still hangs behind the bees. undefined: he has some, or no comb is near. */
   eats(name: string): string | undefined {
-    const n = plain(name), h = this.hands, had = [COMB, HONEY].some(k => { const id = this.#kind(k)?.id; return id && h?.have()[id] }), o = isComb(n) && !had ? this.#homes(REACH).find(o => o.c.comb >= 1) : undefined
+    const n = plain(name), h = this.hands, comb = this.#kind(COMB)?.id, honey = this.#kind(HONEY)?.id
+    if (comb && h?.have()[comb] && !(honey && h.have()[honey]) && /\bhoney\b/.test(n) && !/\bcombs?\b|honeycomb/.test(n)) return this.#b.tries?.().eat(stuff(comb).one) // the honey is in the comb that he holds
+    const had = [COMB, HONEY].some(k => { const id = this.#kind(k)?.id; return id && h?.have()[id] }), o = isComb(n) && !had ? this.#homes(REACH).find(o => o.c.comb >= 1) : undefined
     return o && `The honey hangs in the ${o.hive ? 'hive' : 'hole of the tree'}, behind the bees. You have none in your paws.`
   }
   #flame() { const s = this.#s, now = this.#now; return s.fires.some(f => f.until > now && Math.hypot(f.x - s.x, f.z - s.z) < 2.4) }

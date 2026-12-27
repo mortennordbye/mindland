@@ -4,6 +4,7 @@ import { clothIn } from './clothes.ts'
 import type { Built, Goods, Heap } from './made.ts'
 import { isOwn } from './own.ts'
 import type { Way } from './state.ts'
+import { isRing } from './stone.ts'
 
 // ---- the sleeping mat
 
@@ -34,8 +35,8 @@ export function named(name: string, has: (what: string) => unknown): string | un
   return one ? clothIn(t, has) : head && of && STUFF[stuffIn(of) ?? ''] ? named(head, has) : undefined
 }
 
-/** How much of a part is still good when a thing that stands is taken apart. An own thing has few parts, and he only opens what holds them. */
-export const back = (b: Built, n: number) => (isOwn(b) ? n - Math.floor(n * b.wear) : Math.floor(n * 0.7 * (1 - b.wear)))
+/** How much of a part is still good when a thing that stands is taken apart. An own thing has few parts, and he only opens what holds them. Stones that only lie round a fire are as good as before. */
+export const back = (b: Built, n: number) => (isRing(b) ? n : isOwn(b) ? n - Math.floor(n * b.wear) : Math.floor(n * 0.7 * (1 - b.wear)))
 
 /** gives: what is still good. says: what became of the rest. no: it does not come apart, and why. */
 export type Opened = { gives: Have; says: string } | { no: string }

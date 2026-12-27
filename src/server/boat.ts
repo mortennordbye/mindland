@@ -8,7 +8,7 @@ import { stepOf } from '../shared/age.ts'
 import { adrift, BOAT_WORD, CARRIES, DEEPER, deckOf, FISHING, floatsAt, freeAt, FULL_OF_WATER, goes, GOES, HOLDS_BAD, HOLLOW, isBoat, isCraftWord, isRaft, landing, MOST_LOGS, nameOf, OVER_WATER, overWater, PADDLE, PADDLES, PARTS, ROUGH, spare, type BoatShown, type Craft } from '../shared/boat.ts'
 import { DAY, dayNumber, HOUR } from '../shared/clock.ts'
 import { parse, stuff, type Action, type Have } from '../shared/craft.ts'
-import { waterNear, type Place, type Pt } from '../shared/land.ts'
+import { ground, water as surface, waterNear, type Place, type Pt } from '../shared/land.ts'
 import { walkable, type Heap } from '../shared/made.ts'
 import type { Kind } from '../shared/matter.ts'
 import { inSeason } from '../shared/nature.ts'
@@ -112,7 +112,9 @@ export class Boat implements Part {
   /** On the water there is little that he can do with his paws. */
   #onWater(word: string, things: string[], rest: string, idea: string, all: string, h: Hands): string | undefined {
     const s = this.#s, c = this.byId(s.afloat!.on), what = c ? nameOf(c) : 'log'
-    if (FISHING.test([...things, rest, idea].join(' ')) && !/\b(eat|cook|dry)\b/.test(word)) return this.fish()
+    if (FISHING.test([word, ...things, rest, idea].join(' ')) && !/\b(eat|cook|dry)\b/.test(word)) return this.fish()
+    const rod = things.map(o => parse(o)?.what).find(k => k === 'pole' || k === 'stick')
+    if (rod && /\b(deep|depth|bottom)\b/.test(`${rest} ${idea}`)) return !h.have()[rod] ? `You have no ${rod} here.` : h.fail('press', surface(s.x, s.z) - ground(s.x, s.z) < (rod === 'pole' ? 2 : 0.9) ? `You push the ${rod} down into the water. Its end touches the ground there.` : `You push the ${rod} down into the water as far as your paw goes. Its end touches nothing.`, 0.05)
     const text = [...things, rest, idea].join(' , '), oar = things.every(o => /^((my|the|a|both|two) )*(paws?|hands?|poles?|paddles?|water|sticks?|boards?|arms?|raft|boat)$/.test(o)) // he moves it with his paws or with a pole, and he lays nothing down
     if (oar && /^(use|push|pull|press|hit|dig|paddle|row|pole|move|float)$/.test(word) && /\b(back|home|shore|land|bank)\b/.test(text) && !/\b(other|far|opposite|across|along)\b/.test(text)) { const says = this.sailing.voyage('to the shore'); if (says) return says }
     if (oar && /^(use|push|pull|press|hit|dig)$/.test(word) && (/\b(mov\w*|paddl\w*|row\w*|forwards?|further|go(es)?)\b/.test(text) || (things.length > 0 && WATERS.test(text)))) { const says = this.sailing.voyage(text.includes('other') || text.includes('across') ? text : 'further on the water'); if (says) return says }
@@ -544,7 +546,8 @@ export class Boat implements Part {
     if (key !== this.#shown.key) this.#shown = { key, all }
     return this.#shown
   }
-  held(by: number): void { const j = this.#f.job, on = <T extends { from: number; until: number }>(d: T): T => ({ ...d, from: d.from + by, until: d.until + by }); if (by > 0) { this.#looked += by; this.set({ ...this.#f, ...(j && { job: { ...j, start: j.start + by, until: j.until + by } }), all: this.#f.all.map(c => (c.drift ? { ...c, drift: on(c.drift) } : c)) }) } }
+  /** No time for his body, but his act goes on to its end, and the job with it: the same as in stone.ts. */
+  held(by: number): void { const j = this.#f.job, a = this.#s.activity, late = j && a.kind === 'try' && a.start === j.start ? Math.max(0, this.#now - j.until) : 0, on = <T extends { from: number; until: number }>(d: T): T => ({ ...d, from: d.from + by, until: d.until + by }); if (by > 0) { this.#looked += by; this.set({ ...this.#f, ...(j && late && { job: { ...j, start: j.start + late, until: j.until + late } }), all: this.#f.all.map(c => (c.drift ? { ...c, drift: on(c.drift) } : c)) }) } }
   wentBack(now: number, by: number): void { this.set(setBack(this.#f, now, by)); this.#looked = -Infinity }
   close(): void {}
 

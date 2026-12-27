@@ -8,7 +8,7 @@ import { fire, heap, LAND, spot, thing } from './home.ts'
 import { DRY, his } from './his.ts'
 import { type Have } from '../src/shared/craft.ts'
 import { blocked, connected, rocksNear, type Pt } from '../src/shared/land.ts'
-import { beeTreesNear } from '../src/shared/bees.ts'
+import { beeTreesNear, COMB } from '../src/shared/bees.ts'
 import { landing, Sea } from '../src/shared/boat.ts'
 import { DAY, HOUR } from '../src/shared/clock.ts'
 import type { Boat } from '../src/server/boat.ts'
@@ -73,6 +73,25 @@ test('stone: the crack, the wedge and the blow, in his words', async t => {
   await each({ paws: { stone: 1 }, by: { stick: 9 }, first: Array.from({ length: 6 }, (): Phrase => ['hit', ['stick', 'stone'], 'crack', 'a wedge']) }, [{ do: 'go_on', thing: 'the rock' }], { says: /two halves/, no: /There is no/ })
   await each({ paws: { stone: 1 } }, ['crack', 'rock with the crack', 'the large rock', 'cracked rock'].map(target => ({ do: 'walk_to', target })), { so: h => rocksNear(h.s.x, h.s.z, 3).some(r => hasCrack(r) && Math.hypot(r.x - h.s.x, r.z - h.s.z) - r.r < 1.8), no: /You know no/ }, far)
 })
+test('stone: a crack in his shelter is not the crack of the rock beside it', async t => {
+  const { p: at } = NEW_ROCK, whole = (h: Life) => rocks(h).shows().rocks.length === 0
+  // his shelter with a cover that is worn, so near to the rock as in his life
+  const more = (h: Life) => { const { x, z } = h.s, by = { x: x + 0.5, z: z + 0.5, turn: 0 }, site = { site: 's77' }; thing(h.w, 'frame', by, site); thing(h.w, 'cover', by, { ...site, wear: 0.5 }) }
+  const start = { at, more, paws: { grass: 6, stick: 4, stone: 1 } }, THINGS = ['shelter', 'hut', 'house', 'home', 'cover', 'roof', 'wall', 'frame', 'drying rack', 'bed', 'basket', 'tray']
+  const phrases: Phrase[] = [
+    ['press', ['grass'], undefined, 'crack in the shelter'], ['press', ['grass'], 'crack in the shelter'], ['put', ['grass'], 'crack in the cover'], ['press', ['grass'], 'shelter', 'close the crack'], ['press', ['3 grass'], 'cover', 'in the crack'], ['put', ['grass'], 'cover', 'mend the crack'], ['mend', ['grass'], 'crack in the shelter'], ['repair', ['grass'], undefined, 'crack in the shelter'],
+    ...THINGS.flatMap((o): Phrase[] => [['press', ['1 stick'], `crack in the ${o}`], ['press', ['1 stick'], o, 'push it into the crack'], ['press', ['1 stick'], undefined, `into the crack of my ${o}`], ['press', ['1 stick'], 'crack', `the wind comes through my ${o}`]]),
+    ['press', ['grass'], 'crack between the sticks'], ['press', ['1 stick'], undefined, 'into the crack between the poles'], ['press', ['grass'], 'gap between two poles', 'no wind in the crack'],
+  ]
+  // with stone the same is true after each of them as without it
+  const now = (h: Life) => JSON.stringify([h.s.activity.kind, Object.entries(h.s.carry).map(([k, b]) => [k, b.n]), h.s.built.map(b => [b.name, b.left.toFixed(2), b.wear.toFixed(2)])]), was: string[] = [], is: string[] = [], old = bench(t, '')
+  await old.all([[start, phrases, { so: h => was.push(now(h)) }]]); old.w.stop()
+  const h = bench(t, 'stone'); await h.all([[start, phrases, { so: h => is.push(now(h)) && whole(h), no: /rock/ }]])
+  for (const i of [6, 7]) assert.match(is[i]!, /"cover","0.00","0.00"/, 'the cover is mended')
+  assert.deepEqual(phrases.flatMap((p, i) => (is[i] === was[i] ? [] : [`${JSON.stringify(p)}: ${is[i]}, and not ${was[i]}`])), [])
+  h.w.stop()
+  for (const p of [['press', ['1 stick'], 'crack in the rock', 'stone for my shelter'], ['press', ['1 stick'], 'crack in the rock beside the shelter'], ['hit', ['1 stick', '1 stone'], 'crack', 'blocks for my house'], ['press', ['1 stick'], 'crack']] as Phrase[]) { const h = bench(t, 'stone'); await h.all([[start, [p], { paws: { stick: 3 }, so: h => !whole(h) }]]); h.w.stop() }
+})
 test('stone: blocks, squared stones and stones round the fire, in his words', async t => {
   const h = bench(t, 'stone', [BLOCK, SQUARED]), blocks = { by: { 'stone block': 4, stone: 2 } }, square = { by: { 'squared stone': 3, stone: 3 } }, ring = { built: /^ring of stones$/ }
   await h.all([
@@ -110,6 +129,9 @@ test('cart: a sled of what he has, its load, and the wheels, in his words', asyn
     [wood, [['lean', ['log'], 'pole', 'roll the log on the poles'], ['tie', ['1 vine'], 'log', 'pull the log home'], ['stack', ['1 log'], '3 logs', 'roll it on them']], { none: true, by: { log: 5, vine: 6, pole: 6 } }],
     [axle, [{ do: 'look_at', target: 'axle' }, { do: 'look_at', target: 'the wheels' }, { do: 'walk_to', target: 'axle' }], { no: /do not see more|You know no/ }],
     [axle, [{ do: 'take_apart', thing: 'axle' }], { by: { [SLICE.is]: 4 } }],
+    [{ more: h => { thing(h.w, 'fish trap', { x: h.s.x + 1, z: h.s.z, turn: 0 }) }, by: { fish: 1 } }, [['pull', ['fish trap']]], { says: /You pull at the fish trap/ }],
+    [{ ...sled, at: [...new Sea(149, -15.5).all()].map(o => landing(o.at)).find((p): p is Pt => !!p)!, first: [tie, ['grab', ['sled']]] }, [{ do: 'drink' }], { says: /You let go of the sled to drink/ }],
+    [wood, [['tie', ['4 poles', '4 vines'], undefined, 'to drag the logs home'], ['tie', ['3 poles', '2 vines'], undefined, 'to pull heavy stones']], { so: haul('sled') }],
     [axle, [['tie', ['2 round slices', '1 pole'], undefined, 'another pair of wheels']], { by: { [SLICE.is]: 0, pole: 5 } }],
     [{ ...axle, first: [...axle.first, tie] }, [['tie', ['sled', '2 vines'], 'axle', 'a cart']], { so: h => haul('cart')(h) && !haul('sled')(h) && !haul('axle')(h), by: { [SLICE.is]: 2, log: 1 } }],
   ])
@@ -138,6 +160,17 @@ test('farm: to sow, to water, to harvest and to bake, in his words', async t => 
   ])
 })
 
+test('the ground and the harvest: so many as he names, and he hears where the rest lies', async t => {
+  const h = bench(t, 'farm'), by = { by: { stone: 9, 'flat stone': 7, board: 6 } }
+  await h.all([
+    [by, [['spread', ['4 stones'], 'ground', 'a floor']], { by: { stone: 5 }, says: /The floor of stones is done/ }],
+    [{ ...by, at: spot(12, 8, 3) }, [['spread', ['3 flat stones'], 'ground', 'a path']], { by: { 'flat stone': 4 } }],
+    [{ ...by, at: spot(-10, 9, 3) }, [['spread', ['2 boards'], 'ground', 'a floor']], { by: { board: 4 } }],
+    [{ ...by, at: spot(12, -9, 3) }, [['spread', ['stones'], 'ground', 'a floor']], { by: { stone: 0 } }],
+    [{ paws: { log: 1, stone: 3 }, more: h => { thing(h.w, 'garden bed', { x: h.s.x, z: h.s.z + 1.3, turn: 0 }); h.s.rows = [0, 1, 2].map(() => ({ planted: h.w.now(), grown: 1, wet: 1, old: 0, size: 1, what: h.w.grown.part<Farm>('farm')!.stuff.key('cabbage', true)! as 'beans' })) } }, [{ do: 'gather', what: 'cabbage' }], { says: /Your paws are full\. .*cabbage.* beside you/ }],
+  ])
+})
+
 // ---- a raft and a boat
 
 test('boat: a raft that lies on the water already, in his words, and what he does on it', async t => {
@@ -153,16 +186,20 @@ test('boat: a raft that lies on the water already, in his words, and what he doe
     [tied, [['push', ['raft'], 'lake', 'cross the lake'], ['lean', ['me'], 'raft', 'climb on it']], { says: /step on it/ }],
     [out, [['use', ['pole'], undefined, 'go back'], ['paddle', [], 'shore'], ['hit', ['water'], undefined, 'with my paws to the shore']], { says: /towards the shore/, no: /slides to the edge/ }],
     [out, [{ do: 'go_on', thing: 'raft' }], { no: /There is no/ }],
+    [out, [['fish', []], ['fish', ['paws']]], { no: /slides to the edge/ }],
+    [out, [['use', ['stick'], undefined, 'see how deep the water is']], { says: /You have no stick here/ }],
+    [{ ...out, paws: { pole: 1 } }, [['use', ['pole'], undefined, 'see how deep the water is'], ['push', ['pole'], 'water', 'does it touch the bottom']], { says: /You push the pole down into the water.* Its end touches/ }],
   ])
 })
 
 // ---- bees, and trees that he plants
 
 test('bees: honey from the tree, in his words', async t => {
-  const h = bench(t, 'bees'), at = beeTreesNear(...LAND.at, 400).flatMap(o => Array.from({ length: 16 }, (_, i): Pt => [o.x + Math.sin(i * 0.393) * (o.trunk + 0.8), o.z + Math.cos(i * 0.393) * (o.trunk + 0.8)])).find(p => !blocked(...p) && connected(LAND.at, p))!, tree = { at, more: (h: Life) => { h.s.body = { ...h.s.body, hurt: 0 } } }
+  const h = bench(t, 'bees', [COMB]), at = beeTreesNear(...LAND.at, 400).flatMap(o => Array.from({ length: 16 }, (_, i): Pt => [o.x + Math.sin(i * 0.393) * (o.trunk + 0.8), o.z + Math.cos(i * 0.393) * (o.trunk + 0.8)])).find(p => !blocked(...p) && connected(LAND.at, p))!, tree = { at, more: (h: Life) => { h.s.body = { ...h.s.body, hurt: 0 } } }
   await h.all([
     [tree, [{ do: 'gather', what: 'honey from the tree' }, { do: 'gather', what: 'honey in the hole' }, { do: 'gather', what: 'honey' }, { do: 'pick_up', thing: 'honey' }, ['take', ['honeycomb'], 'the hole in the tree']], { says: /You (reach into|feel in) the hole/ }],
     [tree, [{ do: 'eat', what: 'honey' }], { says: /The honey hangs in the hole of the tree/ }],
+    [{ ...tree, paws: { [COMB.is]: 2 } }, [{ do: 'eat', what: 'honey' }], { says: /You ate/, no: /no honey/ }],
     [tree, [{ do: 'walk_to', target: 'the hole in the tree' }], { no: /You know no/ }],
     [{ ...tree, paws: { stick: 3 }, fire: true }, [['lean', ['burning stick'], 'hole in the tree']], { none: true, paws: { stick: 3 }, says: /hum behind the hole gets louder/ }],
   ])
@@ -193,6 +230,8 @@ test('ride: a rope and a way for his horse, in his words', async t => {
   await h.all([
     [rope, [['tie', ['rope'], 'horse'], ['tie', ['rope'], 'horse', 'lead it'], ['put', ['rope'], 'horse', 'around its neck'], ['hang', ['rope'], 'Rask'], ['tie', ['rope', 'horse'], undefined, 'to lead it home'], { do: 'put_down', what: 'rope', on: 'horse' }], { paws: { rope: 0 }, says: /behind its ears/, no: /slides off/ }],
     [by, [['tie', ['horse'], 'tree', 'so that it stays']], { says: /Nothing in your paws or beside you goes round the head of Rask/ }],
+    [rope, [['tie', ['horse'], 'tree', 'so that it stays']], { paws: { rope: 0 }, says: /You lay the rope round the nose of Rask/ }],
+    [{ ...by, paws: { basket: 1 } }, [{ do: 'put_down', what: 'basket', on: 'horse' }], { paws: { basket: 1 }, says: /It slides off on the other side/, no: /no horse/ }],
     [{ ...by, by: { 'cloth blanket': 1 } }, [{ do: 'put_down', what: 'cloth blanket', on: 'horse' }, ['put', ['cloth blanket'], 'horse', 'a soft seat']], { by: { 'cloth blanket': 0 }, says: /on the back of Rask/ }],
     [by, [['ride', [], 'the drying rack']], { says: /over the back of Rask/ }],
     [up, [['go', [], 'drying rack'], ['ride', ['horse'], undefined, 'to the drying rack']], { says: /Rask/, no: /do not know how|get down/ }],
@@ -203,16 +242,26 @@ test('ride: a rope and a way for his horse, in his words', async t => {
 // ---- the animals
 
 test('animals: to feed one and to speak to it, in his words', async t => {
+  t.mock.method(Math, 'random', () => 0.42)
   const h = bench(t, ''), food = { paws: { fish: 2, nuts: 2 } }, dog = { ...food, more: (h: Life) => { beast(h, 'dog', { food: 40, trust: 20 }) } }, none = { ...food, more: (h: Life) => { h.w.grown.part<Pets>('pets')!.file.all = [] } }
   await h.all([
     [dog, [{ do: 'offer_food', animal: 'dog' }, ['give', ['fish'], 'dog'], ['feed', ['dog']], ['throw', ['fish'], 'dog'], ['lean', ['fish'], 'dog'], { do: 'put_down', what: '1 fish', on: 'near the dog' }], { paws: { fish: 1, nuts: 2 }, says: /The dog looks at it/ }],
     [dog, [['put', ['fish'], undefined, 'food for the dog'], ['use', ['fish'], undefined, 'feed the dog'], ['press', ['1 fish'], undefined, 'hold it out to the dog on my open paw'], ['throw', ['1 fish'], undefined, 'for the dog']], { paws: { fish: 1, 'dried fish': 0 }, says: /The dog looks at it/, most: 20 }],
-    [none, [['put', ['1 nuts'], undefined, 'food for the fox'], { do: 'put_down', what: '1 nuts', on: 'near the fox' }], { paws: { nuts: 1 }, by: { nuts: 1 }, says: /You do not see a fox now\. 1 handful of nuts lies/ }],
-    [none, [['hold', ['nuts'], 'fox']], { paws: { nuts: 2 }, says: /You do not see a fox now/ }],
-    [none, [['put', ['fish'], undefined, 'dry it, and keep it away from the dog']], { no: /do not see/ }],
+    // he does not plainly give it: his food stays his
+    [dog, ['food for me, not for the dog', 'out of reach for the dog', 'dry them in the sun near the dog', 'dry them so I have food for the dog in the winter', 'a winter store, not food for the dog', 'food for me and later for the dog', 'keep it for the dog'].map((idea): Phrase => ['put', ['fish'], undefined, idea]), { no: /The dog/, so: h => !h.s.items.length }],
+    [none, ['a winter store, not food for the dog', 'food for the dog', 'food for the fox'].map((idea): Phrase => ['put', ['nuts'], undefined, idea]), { no: /do not see/, so: h => !h.s.items.length }],
+    // more than one: he hears what it got, and what he still has
+    [{ ...dog, paws: { fish: 3 } }, [['put', ['3 fish'], undefined, 'food for the dog'], ['give', ['3 fish'], 'dog'], { do: 'put_down', what: '3 fish', on: 'dog' }], { paws: { fish: 2 }, says: /You put 1 fish on the grass\. The dog looks at it\. You still have 2 fish\./ }],
+    // the food that he names is not there, but another food is
+    [dog, [['give', ['dried fish'], 'dog'], ['put', ['dried fish'], undefined, 'food for the dog'], { do: 'put_down', what: 'dried fish', on: 'dog' }], { paws: { fish: 2 }, says: /You have no dried fish/, no: /no food/ }],
   ])
-  for (let i = 0; i < 96 && !h.w.wild.find('hedgehog'); i++) { h.well(); await h.clock.run(h.clock.now() + HOUR / 2) }
-  const hog = h.w.wild.find('hedgehog')!; h.stand(hog.stand); h.holds({ nuts: 2 })
-  assert.match((await h.act('say', { words: 'Hello hedgehog, do not be afraid' })).says, /The hedgehog turns its ears to you/)
-  assert.match((await h.act('try', { action: 'put', things: ['1 nuts'], idea: 'food for the hedgehog' })).says, /The hedgehog looks at it/)
+  h.stand(SPOT); h.holds({ nuts: 2 })
+  const say = async (words: string) => (await h.act('say', { words })).says, soft = 'Hello hedgehog, do not be afraid', ears = /turns (its|her)/, is = (then: 'look' | 'ball') => { const [x, z] = [h.s.x + 1, h.s.z]; Object.assign(h.s.wild.hog, { path: [[x, z], [x, z]], start: h.w.now(), then, until: h.w.now() + HOUR }) }
+  is('look'); assert.match(await say(soft), /The hedgehog turns its ears to you/)
+  for (const o of ['Go away, hedgehog!', 'Go away, hedgehog', 'HELLO HEDGEHOG', 'Hello hedgehog!']) { is('look'); assert.doesNotMatch(await say(o), ears, o) }
+  is('ball'); assert.doesNotMatch(await say(soft), ears, 'rolled up') // it has no face now
+  is('look'); assert.match(await say(soft), ears)
+  const rest = (then: 'sit' | 'sleep') => Object.assign(h.s.wild.beasts!.all, { squirrel: { ...h.s.wild.beasts!.all.squirrel, name: null, trust: 30, good: 0, pace: 1, den: [h.s.x, h.s.z], path: [[h.s.x + 1, h.s.z], [h.s.x + 1.001, h.s.z]], up: undefined, start: h.w.now() - 1000, then, job: 'visit', until: h.w.now() + HOUR } })
+  rest('sit'); assert.match(await say('Hello squirrel'), /The squirrel turns its ears/); rest('sleep'); assert.doesNotMatch(await say('Hello squirrel'), ears)
+  is('look'); assert.match((await h.act('try', { action: 'put', things: ['1 nuts'], idea: 'food for the hedgehog' })).says, /The hedgehog looks at it/)
 })

@@ -1070,7 +1070,8 @@ export class Trying {
         if (!stuff(what).food && stuff(what).burns && /\b(fire|campfire|flames?|coals|embers)\b/i.test(`${rest} ${t.idea ?? ''}`) && first(t.on ?? '') !== whom) return // it is the fire that gets it, for their good
     if (!stuff(what).food) return has[what] ? `The ${has[what] === 1 ? stuff(what).one : plainOf(what)} ${has[what] === 1 ? 'is' : isAre(plainOf(what))} no food, and you keep ${them(has[what]!, what)}.` : undefined
     if (!has[what] && !this.#sources(what).length) return `You have no ${plainOf(what)} in your paws or beside you.`
-    return wild.offer(whom, REACH, what)
+    const offers = () => wild.offer(whom, REACH, what), n = Math.max(0, ...gives.map(o => parse(o)).filter(o => o?.what === what).map(o => o!.n))
+    return this.#b.grown?.by('pets', p => p.serves({ what, n }, offers)) ?? offers()
   }
   /** With "sense": "add sticks to the fire", "feed the fire", "put more on it". undefined: it is another word, no wood, or another place, as "feed the bird". */
   #feeds(t: Try): string | undefined {
@@ -1818,7 +1819,9 @@ export class Trying {
     if (t.tree) { this.#felling.end(a); return true }
     if (t.earth) { this.digging ? this.digging.end(a) : this.#free(''); return true }
     const asked = t.ask && this.#asked(a.act, t.ask)
-    for (const [k, n] of Object.entries(t.good ?? {})) if (n > 0) { this.give(k, n); if (k.startsWith('~')) b.enjoy(k, b.grown?.drives ? JOY.made : 15) }
+    const over: Have = {}
+    for (const [k, n] of Object.entries(t.good ?? {})) if (n > 0) { const lies = this.give(k, n); if (lies) over[k] = lies; if (k.startsWith('~')) b.enjoy(k, b.grown?.drives ? JOY.made : 15) }
+    if (Object.keys(over).length) s.news = [...s.news, `Your paws are full. ${big(lie(over))} beside you.`].slice(-6)
     if (t.own) { this.own.born(t.own); const is = s.built.find(p => p.id === t.own!.id); if (is && is.left <= 0) b.grown?.ties?.made(s, is, this.#now) }
     if (t.fire) {
       const now = this.#now, f = s.fires.find(o => o.id === t.fire!.id), long = b.grown?.by('stone', p => p.longer(t.fire!)) ?? 1, until = Math.min(now + MOST_WOOD * long * HOUR, Math.max(now, f?.until ?? 0) + t.fire.hours * long * HOUR), coal = Math.min(COAL.most, (f?.coal ?? 0) + (t.fire.hours > COAL.from ? COAL.each : 0))

@@ -12,7 +12,7 @@ import { distanceTo, homeAt, type Built, type Heap } from '../shared/made.ts'
 import type { Kind } from '../shared/matter.ts'
 import { heatOf } from '../shared/laws.ts'
 import { isLight, rainAt, yearAt } from '../shared/seasons.ts'
-import { atRock, BLOCK, COALS, COOLS, DRESS, FIRE_REACH, FLAT, FREEZES, hasCrack, HEARTH, hearthOf, HEATS, hoursFor, IN_CRACK, isAtRock, isRing, keyOf, LONGER, NOT_ROCK, opensRock, piecesOf, ROCK, SOAK, SQUARED, STAYS_HOT, STRETCH, SWELLS, tooLarge, tooSmall, WEDGES, wedgesFor, type StoneShown, type Worked } from '../shared/stone.ts'
+import { atRock, BLOCK, COALS, COOLS, DRESS, FIRE_REACH, FLAT, FREEZES, hasCrack, HEARTH, hearthOf, HEATS, hoursFor, IN_CRACK, isAtRock, isElsewhere, isRing, keyOf, LONGER, NOT_ROCK, opensRock, piecesOf, ROCK, SOAK, SQUARED, STAYS_HOT, STRETCH, SWELLS, tooLarge, tooSmall, WEDGES, wedgesFor, type StoneShown, type Worked } from '../shared/stone.ts'
 import type { Place } from '../shared/land.ts'
 import type { State, Then } from '../shared/state.ts'
 import type { Rock } from '../shared/terrain.ts'
@@ -103,12 +103,15 @@ export class Stone implements Part {
   #rock(t: Try, word: string, things: string[], rest: string[], idea: string, h: Hands): string | undefined {
     const all = [...things, ...rest, idea].join(' , ')
     if (/^(burn|light|kindle|ignite)$/.test(word)) { const by = /\b(rock|boulder)\b/.test(all) && this.#aim(false); if (by) this.#b.face([by.x, by.z]); return } // his fire goes to a free spot in front of him, and that is at the rock
+    // The place that he names wins over his idea. With a crack alone, another thing in his idea is the one that has it, but "blocks for my house" is only what he strikes for.
+    const other = (o: string) => isElsewhere(o) || this.#s.built.some(b => !isRing(b) && !parse(b.name) && !WEDGES.test(b.name) && !isAtRock(plain(b.name)) && o.replace(/^((on|at|to|in|into|against|under|over|of|the|my) )+/, '') === plain(b.name)), names = (o: string) => /\b(rocks?|boulders?)\b/.test(o), bare = idea.replace(/\bfor (a |the |my |this )?(\w+ )?\w+$/, '')
+    if (rest.some(other) ? !rest.some(o => isAtRock(o) && !/^((in|into|the|a) )*(cracks?|gap)$/.test(o)) : !rest.some(names) && !things.some(names) && isElsewhere(STRIKES.test(word) ? bare : idea)) return
     const opens = opensRock(idea) || opensRock([word, ...rest].join(' ')), inCrack = IN_CRACK.test(idea) && !NOT_ROCK.test(idea), named = rest.some(isAtRock), sits = !!this.#sits(), deeper = sits && STRIKES.test(word) && (WEDGES.test(all) || /\b(deeper|further|farther)\b/.test(idea)) && !NOT_ROCK.test(idea), pushed = named && WEDGES.test(idea) && /^(lean|press|put|push|insert|place|stick|jam|set)$/.test(word) && things.some(o => { const k = parse(o)?.what; return !!k && (isWood(k) || k === POINTED) }), crack = inCrack || pushed || rest.some(o => isAtRock(o) && /\b(cracks?|clefts?|gap|opening|wedges?)\b/.test(o))
     const isRock = (o: string) => /^((a|the|this|that) )?(rock|boulder)$/.test(o) || (ROCK.test(o) && isAtRock(o)), kinds = things.filter(o => !isRock(o)).map(o => parse(o)?.what).filter(k => k !== undefined), blocks = [BLOCK, SQUARED].map(k => this.#kind(k.is)?.id), wood = kinds.find(k => isWood(k) || k === POINTED) ?? (inCrack ? rest.map(o => parse(o)?.what).find(k => !!k && (isWood(k) || k === POINTED)) : undefined), sticks = t.on ? [...t.things, t.on] : t.things, soft = kinds.find(k => !hammers(k) && !stuff(k).sharp && !isWood(k) && k !== POINTED && k !== 'pot'), hits = kinds.some(hammers)
     const digs = DIGS.test(word) && !rest.length && things.every(o => { const k = parse(o)?.what, n = o.replace(/^((\d+|a|an|the|my|some) )+/, ''); return isRock(o) || (k !== undefined && (n === stuff(k).one || n === stuff(k).many)) }) && kinds.every(k => hammers(k) || stuff(k).sharp || isWood(k)), strikes = STRIKES.test(word) || opens
     if (!named && !opens && !inCrack && !deeper && !digs && !things.some(isRock) && !(WEDGES.test(things.join(' , ')) && !rest.length && STRIKES.test(word) && hits)) return
     const wet = POURS.test(word) && !hits && !wood && !soft && (/^(pour|splash|soak|douse|wet)$/.test(word) || WATER.test(things.join(' , ')) || (WATER.test(idea) && kinds.every(k => k === 'pot'))), out = /\b(pull\w*|take|taking|get|remove|draw)\b.*\b(out|off|from|back)\b/.test(idea) && /\b(wedges?|sticks?|wood|it)\b/.test(idea)
-    if (!wet && !out && !opens && !inCrack && !(crack && WEDGES.test(idea)) && NOT_ROCK.test(idea)) return
+    if (!wet && !out && !opens && !inCrack && !(crack && WEDGES.test(idea)) && NOT_ROCK.test(crack && wood && rest.some(names) ? bare : idea)) return
     if (kinds.some(k => blocks.includes(k)) && !opens) return
     if (!wet && (!(STRIKES.test(word) || PUTS.test(word) || opens) || (/^(dig|rub|lean)$/.test(word) && !crack && !opens))) return
     if (!crack && !opens && kinds.length && kinds.every(k => k === 'flint') && rest.every(o => /^(on )?(a )?rock$/.test(o))) return // one hard stone on another one
@@ -509,7 +512,11 @@ export class Stone implements Part {
   /** The kind is in the table and on the disk before a heap names it. */
   #make(k: typeof BLOCK): Kind | undefined { const m = this.#b.grown?.matters, had = m?.matter.byIs(k.is), it = had ?? m?.matter.add(k, this.#now); if (it && !had) m!.save(); this.#words(); return it }
 
-  held(by: number): void { const j = this.#f.job; if (by > 0 && j) this.#set({ ...this.#f, job: { ...j, start: j.start + by, until: j.until + by } }) }
+  /** No time for his body, but his act goes on to its end, and the job with it. When the program was off for long, his act ends now: see sleptThrough() in pause.ts. */
+  held(by: number): void {
+    const j = this.#f.job, a = this.#s.activity, late = j ? this.#now - j.until : 0
+    if (by > 0 && j && late > 0 && a.kind === 'try' && a.start === j.start) this.#set({ ...this.#f, job: { ...j, start: j.start + late, until: j.until + late } })
+  }
   wentBack(now: number, by: number): void { this.#set(setBack(this.#f, now, by)); this.#looked = -Infinity }
   close(): void {}
   #set(f: StoneFile) { this.#f = f; if (f.job || Object.keys(f.rocks).length || f.dress) saveLater(this.#file, f) }

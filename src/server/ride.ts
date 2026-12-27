@@ -242,7 +242,7 @@ export class Rides implements Part {
     if (h && (gear?.rope || gear?.cloth) && (word === 'remove' || word === 'untie' || word === 'loosen' || (/^(take|pull)$/.test(word) && /\boff\b/.test(all))) && /\b(rope|halter|bridle|cloth|blanket|vine)\b/i.test(all)) return { does: 'bare', h, of: /\b(cloth|blanket)\b/i.test(all) && gear.cloth ? 'cloth' : gear.rope ? 'rope' : 'cloth' }
     const only = stuffs.length === 1 && !/\b(legs?|feet|foot|tail|back|basket|pack|carry|load|bags?)\b/i.test(all) // the rope is for the horse, and holds nothing on it
     if (h && rope && (/^(tie|put|make|wrap|loop|lay|fasten|bind|hang|knot|use|weave)$/.test(word) && HEAD.test(all) || only && /^(tie|put|wrap|loop|lay|fasten|bind|hang|knot|throw)$/.test(word)) && !HITCHES.test(all)) return { does: 'rope', h, of: rope }
-    if (h && !stuffs.length && /^(tie|bind|fasten)$/.test(word) && t.things.some(o => this.#meant([o])) && !HITCHES.test(all)) return { does: 'rope', h }
+    if (h && !stuffs.length && /^(tie|bind|fasten)$/.test(word) && t.things.some(o => this.#meant([o])) && !HITCHES.test(all)) return { does: 'rope', h, of: Object.keys(have).find(k => binds(k)) }
     if (h && cloth && /^(put|lay|spread|place|cover|hang|throw|use|tie|fasten)$/.test(word)) return { does: 'cloth', h, of: cloth }
     if (stuffs.length && !FROM.test(word)) return
     const way = `${rest} ${t.on ?? ''} ${t.things.join(' ')}`, onIt = new RegExp(`\\b(on|onto|upon|mount|ride|reach(?= (the |its )?back\\b))( to)? (the |its |my |his )?(back of )?(the |my )?(\\w+ )?(horse|mare|pony|stallion|back\\b${h?.b.name || this.#names() ? `|${this.#names()}` : ''})`, 'i')
@@ -295,7 +295,10 @@ export class Rides implements Part {
   /** put_down: a rope or a cloth on the horse, also when it lies beside him. undefined: another place, or another thing. */
   puts(what: string | undefined, on: string): string | undefined {
     const k = what && parse(what)?.what
-    return k && this.#have()[k] && this.#meant([on]) && (binds(k) || COVERS.includes(k)) ? this.attempt({ action: 'put', things: [what], on }) : undefined
+    if (!k || !this.#have()[k]) return
+    const h = this.#meant([on]), is = stuff(k)
+    if (h && (binds(k) || COVERS.includes(k))) return this.attempt({ action: 'put', things: [what], on })
+    if (h && !is.food && !is.leafy && far(h.at, this.#s) < NEAR) return `You lay the ${is.one} on the back of ${h.name}. It slides off on the other side, and you take it up again.`
   }
   #takes(what: string) {
     const s = this.#s, less = (g: State['carry']) => { const { [what]: b, ...rest } = g; return b!.n > 1 ? { ...g, [what]: { ...b!, n: b!.n - 1 } } : rest }

@@ -130,7 +130,8 @@ test('a hare and birds eat while he is away and leave a trace, never all of it. 
 function ring(a: ReturnType<typeof life>, r: Ring, but = 0) { for (const p of slots(r).slice(but)) thing(a.w, 'fence', p); a.f.file.rings.push(r); a.w.changed() }
 const round = (b: Built): Ring => ({ id: `r${b.id}`, x: b.x, z: b.z, turn: b.turn, w: 3.2, d: 1.6, bed: b.id })
 test('a fence that is closed all round keeps the hare out. With a gap it does not, and birds fly over it', async t => {
-  const a = life(t), open = life(t); setGrow(ON)
+  t.mock.method(Math, 'random', () => 0.42) // the same days each time
+  const a = life(t), open = life(t); setGrow(ON); a.f.file.dice = open.f.file.dice = 0
   for (const o of [a, open]) { heap(o.w, { [o.key('cabbage seeds')]: 1, [o.key('grain')]: 1 }); await o.act('plant', ['cabbage seeds']); await o.act('plant', ['grain']); o.grown(0.5) }
   ring(a, round(a.bed)); ring(open, round(open.bed), 1)
   assert(a.f.shut(a.bed) && !open.f.shut(open.bed)); assert(a.f.shows().beds[0]!.shut && !open.f.shows().beds[0]!.shut); assert(a.facts().some(o => /no side of it is open/.test(o))); assert(open.facts().some(o => /along a part/.test(o)))

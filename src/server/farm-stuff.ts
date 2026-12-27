@@ -9,6 +9,7 @@ import { isLight, rainAt } from '../shared/seasons.ts'
 import type { State, Then } from '../shared/state.ts'
 import { HOUR } from '../shared/clock.ts'
 import type { Body } from './making.ts'
+import { SAVES } from './part.ts'
 import type { Try } from './trying.ts'
 
 type Raw = Omit<Kind, 'id' | 'at'>
@@ -49,6 +50,8 @@ export const SEED_OF: Partial<Record<FieldCrop, FarmStuff>> = { carrots: 'carrot
 
 const BESIDE = 1.6, big = (t: string) => t[0]!.toUpperCase() + t.slice(1)
 const EARS = /\b(grains?|wheat|barley|oats|corn|ears?|kernels)\b/i, THRESH = /\b(thresh\w*|husks?|chaff|get (the )?grains? out|out of the ears|loose grains?)\b/i
+/** Only with water flour is dough. */
+const WETS = /\b(water|dough|wet|bread)\b/i
 const FIRE = /\b(fire|flames?|embers?|coals?|ash(es)?|hot stones?|hot flat stones?)\b/i, AIR = /\b(dry|dries|dried|drying|sun|wind|air)\b/i
 
 /** What he has here, and how the work on it goes. farm.ts has one. */
@@ -138,7 +141,7 @@ export class FarmStuffs {
       return `${stone ? 'The flat stone is hot at the edge of the fire. The dough hisses on it, and gets brown spots.' : 'The dough lies in the hot ash. It swells a little, and its skin gets hard and brown. You knock the ash off.'} It smells warm and good.`
     }
     if (dough && word === 'press' && all.length === 1) { this.start('press', 0.05, { event: 'Pressed the dough flat' }); return 'The dough gets flat and round under your paws. It is soft and cold, and it sticks a little.' }
-    if (flour && (/^(mix|stir|press|knead|wet|make|use|pour|roll|float|blend|combine|rub|stack|spread|put)$/.test(word) || heat) && !others('flour', 'grain').length) {
+    if (flour && (/^(mix|stir|press|knead|wet|make|use|pour|roll|float|blend|combine|rub|stack|spread|put)$/.test(word) && (WETS.test(`${text} ${t.things.join(' ')}`) || (/^(mix|stir|knead|wet|make|pour|blend|press)$/.test(word) && !SAVES.test(text))) || heat) && !others('flour', 'grain').length) {
       const pot = !!here.pot && /\b(pot|water)\b/i.test([text, ...t.things].join(' ')), water = waterNear(s.x, s.z, BESIDE) || (pot && waterNear(s.x, s.z, 6)) || s.built.some(b => b.what === 'stone basin' && (b.water ?? 0) > 0.03 && Math.hypot(b.x - s.x, b.z - s.z) < BESIDE)
       if (!water) { this.start('press', 0.05, { event: 'Tried something. It did not work' }); return heat && fire ? 'A little of the flour falls into the heat, and it is black at once. It is only dust, and nothing holds it together.' : 'The flour is dry. It runs between your claws, and nothing holds it together. There is no water here.' }
       if (flour.n < 2) return 'It is so little flour that it only sticks to your paws.'
