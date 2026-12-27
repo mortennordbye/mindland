@@ -9,7 +9,7 @@ import { COOKS, LIGHT } from '../shared/gets.ts'
 import { grows } from '../shared/grow.ts'
 import { waterNear } from '../shared/land.ts'
 import { wished } from '../shared/own.ts'
-import { cook, distanceTo, done, exposure, homeAt, inPot, partOf, type Batch, type Built, type Food, type Heap, type Home } from '../shared/made.ts'
+import { cook, distanceTo, done, exposure, homeAt, inPot, partOf, type Batch, type Built, type InPot, type Heap, type Home } from '../shared/made.ts'
 import { rainAt, wind } from '../shared/seasons.ts'
 import type { State, Then, Way } from '../shared/state.ts'
 import type { Body } from './making.ts'
@@ -171,17 +171,17 @@ export class Fires {
     }
   }
 
-  pot(act: Action, parts: (readonly [string, string])[], fire: { x: number; z: number }): string {
+  pot(act: Action, parts: (readonly [string, string])[], fire: { x: number; z: number }, out = ''): string {
     const s = this.#s, now = this.#now, old = inPot(s.pot, now)
     if (old) return `There is still ${old.name} in the pot.`
     const use: Have = {}
     for (const [k] of parts) use[k] = (use[k] ?? 0) + 1
-    const dish = cook(parts.map(p => p[1] as Food), this.#p.skill('cooking'), now), own = s.recipes.find(r => r.key === dish.key)
+    const dish = cook(parts.map(p => p[1] as InPot), this.#p.skill('cooking'), now), own = s.recipes.find(r => r.key === dish.key)
     if (own) dish.name = own.name
     const food = parts.reduce((n, [k, raw]) => n + Math.max(stuff(k).food!, stuff(`cooked ${raw}`)?.food ?? 0), 0) * (1.1 + 0.3 * dish.good)
     dish.bowls = Math.max(1, Math.ceil(food / 32)); dish.food = food / dish.bowls; dish.x = fire.x; dish.z = fire.z
     this.#p.use(use)
     this.#p.do('cook', COOKS.pot, { dish, event: `Cooked ${dish.name}`, skill: 'cooking' })
-    return `There is ${dish.name} in the pot, enough for ${dish.bowls} ${dish.bowls > 1 ? 'bowls' : 'bowl'}. ${dish.taste}`
+    return `There is ${dish.name} in the pot, enough for ${dish.bowls} ${dish.bowls > 1 ? 'bowls' : 'bowl'}. ${dish.taste}${out}`
   }
 }

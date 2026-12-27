@@ -79,7 +79,7 @@ test('the wood that he puts on the fire goes in while the fire has room, and the
   assert.equal(put('all sticks', { stick: 8 }, { stick: 9 }), '8 sticks went into the fire. It grows.'); assert(!w.state.carry.stick, 'what he holds goes first'); assert.equal(all(w, 'stick'), 9)
   put('8 sticks', { stick: 3 }, { stick: 9 }); assert(!w.state.carry.stick); assert.equal(all(w, 'stick'), 4)
   assert.match(put('sticks', { stick: 3 }, {}, 14), /as large as it gets\. .*you keep it\.$/); assert.equal(all(w, 'stick'), 3)
-  assert.equal(put('rope', {}, { rope: 1 }), 'You have no ropes in your paws.'); assert.equal(all(w, 'rope'), 1)
+  assert.equal(put('rope', {}, { rope: 1 }), 'You have no ropes in your paws. 1 rope is here beside you already.'); assert.equal(all(w, 'rope'), 1)
 })
 test('wood that he puts on the fire for the night goes into it, whatever word he takes', t => {
   const w = world(t)
@@ -107,7 +107,7 @@ test('he stacks sticks and a rope: he hears of both', t => {
 test('one answer for five things says it once', t => {
   const w = world(t); thing(w, 'drying rack', { x: AT[0] + 12, z: AT[1], turn: 0 }, { mix: fill(form('drying rack'), { stick: 4, grass: 4 }).mix }); holds(w, { stick: 5, grass: 1, fern: 2, reed: 4, vine: 1 })
   const five = 'two ferns, four reeds, a bunch of long grass, a vine and five sticks'
-  assert.equal(w.making.tries.layDown(five, 'drying rack'), 'The drying rack is too far away to reach.')
+  assert.equal(w.making.tries.layDown(five, 'drying rack'), 'The drying rack is too far away to reach. It stands far away, to your left. You still hold 2 ferns, 4 reeds, 1 bunch of long grass, 1 vine and 5 sticks.')
   assert.match(w.making.tries.layDown(five, 'the fire'), /^There is no fire here that burns\. You still hold 2 ferns, 4 reeds, 1 bunch of long grass, 1 vine and 5 sticks\.$/)
   assert.equal(loose(w, 'stick'), 5)
 })

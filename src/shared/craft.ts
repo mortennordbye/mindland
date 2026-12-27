@@ -125,12 +125,46 @@ export const isOne = (text: string): boolean => { const what = stuffIn(text); re
 
 /** Words for more than one stuff. They mean the first one of these that is there. */
 const GROUPS: [RegExp, string[]][] = [
-  [/\b(wood|firewood|timber|kindling|brushwood)\b/, ['stick', 'pole', 'log', 'board']], [/\b(tinder|fluff)\b/, ['shavings', 'grass', 'leaves', 'bark', 'fern', 'reed']],
-  [/\b(food|something to eat)\b/, ['fruit', 'berries', 'nuts', 'roots', 'fish', 'mushrooms', 'herbs', 'grubs']],
+  [/\b(wood|firewood|timber|kindling|brushwood)\b/, ['stick', 'pole', 'log', 'board']], [/\b(tinder|fluff|something dry|something to burn)\b/, ['shavings', 'grass', 'leaves', 'bark', 'fern', 'reed']],
+  [/\b(food|something to eat|meal)\b/, ['fruit', 'berries', 'nuts', 'roots', 'fish', 'mushrooms', 'herbs', 'grubs']],
 ]
 export function groupIn(text: string, has: (what: string) => unknown): { what: string; n: number } | undefined {
-  const t = text.toLowerCase(), what = GROUPS.find(([r]) => r.test(t))?.[1].find(has)
+  const t = text.toLowerCase(), group = GROUPS.find(([r]) => r.test(t)), what = group?.[1].find(has) ?? (group && isFoodWord(t) ? foods(has, t)[0] : undefined)
   return what === undefined ? undefined : { what, n: countIn(t) }
+}
+/** "Food", "a meal", "something to eat": all that he can eat, and no thing by its name. */
+export const isFoodWord = (text: string) => stuffIn(text) === undefined && GROUPS.at(-1)![0].test(text.toLowerCase())
+/** All food that is there: first what does him no harm, and of that the most filling. */
+const foods = (has: (what: string) => unknown, text = '') => { const said = stateIn(text); return Object.keys(STUFF).filter(k => stuff(k).food && k !== 'seeds' && has(k) && (!said || said[1].test(stuff(k).one))).sort(byGood) }
+export const byGood = (a: string, b: string) => Number(!!stuff(a).risk) - Number(!!stuff(b).risk) || stuff(b).food! - stuff(a).food!
+/** One thing in more than one state has one name: "fish" is also the dried fish, "pot" is also the soft one. His words for a state, and how the thing is called then. */
+const STATES: [RegExp, RegExp][] = [[/\b(dried|dry|smoked)\b/, /\b(dried|dry)\b/], [/\b(cooked|baked|roasted|boiled|fried)\b/, /\bcooked\b/], [/\b(soft|wet)\b/, /\bsoft\b/], [/\b(hard|burnt|fired)\b/, /\bhard\b/], [/\b(raw|fresh)\b/, /^(?!.*\b(dried|cooked)\b)/]]
+const stateIn = (text: string) => STATES.find(([r]) => r.test(text.toLowerCase()))
+const STATE = new Set(['cooked', 'dried', 'dry', 'soft', 'hard']), bareName = (k: string) => stuff(k).one.split(' ').filter(w => !STATE.has(w)).join(' ')
+/** The same thing in its other states: for the fish the cooked fish and the dried fish. */
+export const statesOf = (what: string): string[] => { const name = bareName(what); return Object.keys(STUFF).filter(k => k !== what && bareName(k) === name) }
+/**
+ * Which of his things does a word mean? One answer for all that he does: the thing itself, then the same thing in another state (cooked, dried, still soft), when he names no other state, and then the first one of a group ("wood", "food").
+ * has: where he looks, the nearest first (his paws, and then the ground). Without a match it is what the word says, and then he does not have it.
+ */
+export function whichOf(text: string, ...has: ((what: string) => unknown)[]): { what: string; n: number } | undefined {
+  const p = parse(text)
+  if (!p) { for (const h of has) { const g = groupIn(text, h); if (g) return g } return }
+  if (has.some(h => h(p.what))) return p
+  const said = stateIn(text), same = statesOf(p.what).filter(k => !said || said[1].test(stuff(k).one)).sort((a, b) => (stuff(b).food ?? 0) - (stuff(a).food ?? 0))
+  for (const h of has) { const k = same.find(h); if (k) return { what: k, n: p.n } }
+  return p
+}
+const AROUND_NAME = /^(\d+|an?|the|my|some|all|both|one|two|three|four|five|six|of|more|few|other|this|that|these|those|raw|fresh|dry|dried|cooked|soft|hard|wet|smoked|clay|from|on|in|to|dry|rack|line|hangs?|hanging|there|here|ground|basket)$/
+/** The same words with the name of the thing that he really has: "2 fish" is "2 dried fish" when he has only those. Other words stay as they are: a fish trap is no fish. */
+export function exactly(text: string, ...has: ((what: string) => unknown)[]): string {
+  const p = parse(text), w = p && whichOf(text, ...has)
+  if (!p || !w || w.what === p.what) return text
+  const t = text.toLowerCase().split(/[^\p{L}\d]+/u).filter(Boolean), name = NAMES.find(([n, k]) => k === p.what && ` ${t.join(' ')} `.includes(` ${n.replace(/[^\p{L}]+/gu, ' ')} `))
+  const words = name?.[0].split(/[^\p{L}]+/u) ?? [], at = t.findIndex((_, i) => words.every((o, j) => t[i + j] === o)), rest = [...t.slice(0, Math.max(0, at)), ...t.slice(at + words.length)]
+  if (at < 0 || !rest.every(o => AROUND_NAME.test(o))) return text
+  const [, says] = stateIn(text) ?? [], keep = (o: string) => !(says && STATES.some(([r]) => r.test(o)))
+  return [...t.slice(0, at).filter(keep), p.n === 1 || (!p.n && isOne(text)) ? stuff(w.what).one : stuff(w.what).many, ...t.slice(at + words.length)].join(' ')
 }
 /** The words for a key, for a hand that knows only words. New matter has a key like "~4", and that is none. */
 export const wordOf = (what: string) => (what.startsWith('~') ? stuff(what).many : what)
@@ -362,6 +396,8 @@ export function shelterFrame(words: string): boolean {
   if (!/\bframe(s|work)?\b/.test(t) || namesIn(t).some(o => o.first && !['some shelter', 'some roof', 'wall'].includes(o.what))) return false
   return /\b(shelter|lean to|leaning|roof|cover|hut|house|home|cabin|den|tent)\b|\b(hide|sleep) (in|under)\b|\bover (me|my head|my bed)\b|\b(rain|wind)\b/.test(t) || (!/\bround\b/.test(t) && !t.replace(PLAIN_FRAME, ' ').replace(PART, ' ').replace(MAKES, ' ').trim())
 }
+/** What he wears has the rain in its words too. */
+const WEARS = /\b(hats?|hood|umbrella|parasol|gloves?|mittens?|socks?|shoes?|boots?|scarf|helmet|crown|mask)\b/
 /** His words for a shelter of sticks that lean, and for its parts. */
 const LEAN_TO = /\b(shelter|lean to|leaning (sticks|poles)|row of (\w+ )?sticks)\b/
 
@@ -380,6 +416,7 @@ export function meant(action: Action, have: Have, idea: string, on: string, near
   const leafy = any(s => roofing(s) > 0), clay = kinds.length > 0 && kinds.every(k => (stuff(k).sticky ?? 0) > 0.5 && stuff(k).sticky! < 1), upright = any(s => form('post').roles.post!.is(s)), sticks = any(s => leg(s) > 0), soft = any(s => s.soft && !s.food)
   if (words && bedSides(idea, on) && !near.posts && !near.wall && !full('bed') && !kinds.every(k => stuff(k).soft)) return undefined // loose leaves hold nothing up: see #sides in trying.ts
   if (/\bbundle\b/.test(words) && action === 'tie') return undefined
+  if (WEARS.test(words) && !names.some(o => o.first) && !/\b(shelter|roof|sticks|house)\b/.test(`${words} ${at}`)) return undefined // "a hat that keeps the rain off" is no roof
   // Sticks and poles that he brings to a shelter with open places go into it, whatever he calls that work.
   if (near.frameOpen && !(near.frame && leafy) && !near.posts && can('frame') && sticks && (/\b(shelter|lean to|leaning|hut|den)\b/.test(`${words} ${at}`) || /\bframe\b/.test(at) || shelterFrame(words))) return 'frame'
   if (near.frame && kinds.length > 0 && kinds.every(k => leg(stuff(k)) > 0) && !near.posts && ['stack', 'lean', 'tie', 'hang'].includes(action) && /\b(gaps?|holes?|opening|open side|close)\b/.test(words)) return 'frame' // he closes the shelter with sticks

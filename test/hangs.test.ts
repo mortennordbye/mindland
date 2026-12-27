@@ -204,7 +204,7 @@ test('what he names first is where it goes: a shelf in the shelter is no roof, a
 test('he takes and sees "the herbs" also when they are dry', t => {
   const { w } = life(t, { 'dried herbs': 3 }); tried(w, 'hang', ['dried herbs'], 'roof')
   assert.match(w.lookAt('herbs'), /dried bunch of herbs/i); assert.match(w.making.tries.gather('the herbs'), /3 dried bunches of herbs/); assert.deepEqual(up(w), {})
-  setGrow([]); free(w); w.state.heaps = [{ id: 'q', x: w.state.x, z: w.state.z, has: { 'dried herbs': { n: 1, old: 0, wet: 0 } } }]; assert.match(w.making.tries.gather('herbs'), /^There are no herbs/, 'off is as it was')
+  setGrow([]); free(w); w.state.heaps = [{ id: 'q', x: w.state.x, z: w.state.z, has: { 'dried herbs': { n: 1, old: 0, wet: 0 } } }]; assert.match(w.making.tries.gather('herbs'), /^You have 1 dried bunch of herbs/, 'the word for a thing finds it also when it is dry, with every switch')
 })
 
 test('no word of a roof when it is gone, and none of green or dry herbs when some are dry and some are not', t => {

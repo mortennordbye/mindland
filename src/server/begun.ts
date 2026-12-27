@@ -17,6 +17,7 @@ export const homeCalled = (h: Home, kind: string = h.kind) => (h.kind === 'shelt
 export const goodsOf = (have: Have) => `the ${list(Object.entries(have).map(([k, n]) => (n === 1 ? stuff(k).one : plainOf(k))))}`
 /** Why a thing that is not done keeps nothing: what is not there yet, and which way the things go. until: so long the first words are true. The window shows the legs of a rack first, and then what lies across them. */
 const OPEN: Partial<Record<Built['what'], { until?: number; first?: string; is: string; go: string }>> = {
+  frame: { is: 'Some of its sticks are not there yet', go: 'slide down' },
   'drying rack': { until: 4 / 7, first: 'There is no stick across it', is: 'Not all the sticks across it are there', go: 'fall through' }, line: { is: 'It is not tied at both ends', go: 'fall down' }, shelf: { is: 'There are open places in it from side to side', go: 'fall through' },
   box: { is: 'It is not closed on all sides', go: 'fall out' }, storehouse: { is: 'Its floor and its sides are not whole', go: 'fall through' }, 'cold pit': { is: 'The lid covers only a part of the hole', go: 'slide off' }, table: { is: 'Its upper side is not whole', go: 'fall through' }, workbench: { is: 'Its upper side is not whole', go: 'fall through' },
 }

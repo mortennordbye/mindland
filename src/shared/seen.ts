@@ -202,10 +202,12 @@ export function knownSource(s: State, what: Material): Source | undefined {
   const can = canReach([s.x, s.z], walkable(s.built)) // one on the other side of the river is no good when there is one here
   return nearest(s, all.filter(o => can(o.at))) ?? nearest(s, all)
 }
+/** His words for the spot where he stands. */
+export const HERE = /^(here|((this|the) )?(place|spot) (here|(where|that) (i|you) (stand|am|are)( on| at| now)?)|this (place|spot)|where (i|you) (stand|am|are)( now)?)$/
 /** He gives a place a name. "here" is the spot where he stands. Null when there is no such place. */
 export function namePlace(s: State, what: string, name: string): Seen | null {
   const n = what.trim().toLowerCase()
-  if (n === 'here') return { ...s.seen, own: [...s.seen.own.filter(o => Math.hypot(o.at[0] - s.x, o.at[1] - s.z) > 1.5), { name, at: [s.x, s.z] as Pt }].slice(-MOST_OWN) }
+  if (HERE.test(n)) return { ...s.seen, own: [...s.seen.own.filter(o => Math.hypot(o.at[0] - s.x, o.at[1] - s.z) > 1.5), { name, at: [s.x, s.z] as Pt }].slice(-MOST_OWN) }
   const own = s.seen.own.find(o => o.name.toLowerCase() === n)
   if (own) return { ...s.seen, own: s.seen.own.map(o => (o === own ? { ...o, name } : o)) }
   const place = placeCalled(s, n)
