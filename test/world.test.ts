@@ -391,3 +391,9 @@ test('he sits down beside a tree and not with his nose in it, and he sees the co
   for (const [size, is] of [[3.9, false], [4, true]] as const) { const was = TREES.map(o => o.size), near = terrain().treesNear(s.x, s.z, 8); const had = near.map(o => o.size); for (const o of near) o.size = size; assert.equal(/^Brown/.test(hangs()), is, `${size}`); near.forEach((o, i) => { o.size = had[i]! }); assert.deepEqual(TREES.map(o => o.size), was) }
   s.items = [{ id: 'cone', name: 'pine cone', x: s.x + 0.5, z: s.z }]; for (const q of ['cones', 'pine cone']) assert.equal(w.lookAt(q), 'A brown pine cone. It is open and dry.')
 })
+
+test('the program was off for hours in the middle of a long walk: it starts, and he stands where he can stand', t => {
+  const d = dir(), now = Date.UTC(2027, 5, 1, 9); t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now }); let w = world(t, d)
+  const a = spot(0, 0), b = spot(3, 0), far = spot(-13, 2); Object.assign(w.state, { x: a[0], z: a[1], activity: { kind: 'walk', path: findPath(a, b), start: now, to: 'another spot', goal: far } }); w.save(); w.stop()
+  t.mock.timers.setTime(now + 9 * HOUR); w = world(t, d); const p = poseAt(w.state, w.now()); assert(!walkable(w.state.built).blocked(p.x, p.z)); assert.notEqual(w.state.activity.kind, 'sleep')
+})

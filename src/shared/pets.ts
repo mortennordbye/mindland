@@ -60,9 +60,11 @@ export const RUNS: Record<Kind, number> = { dog: 1.7, cat: 1.4, hen: 0.9, pig: 1
 const long = (p: readonly Pt[]) => p.slice(1).reduce((n, q, i) => n + Math.hypot(q[0] - p[i]![0], q[1] - p[i]![1]), 0)
 /** When it is at the end of its way. */
 export const arrives = (b: Pick<BeingShown, 'path' | 'start' | 'pace'>) => b.start + (long(b.path) / b.pace) * 1000
+/** So low its feet can be. In shallow water it stands on the bed, and the water goes round its legs. Where it is deeper, its body is over the water. */
+export const lowest = (kind: Kind, size = 1): number => WATER - Math.max(0.07, 0.45 * BODY[kind][0] * size)
 /** y: the ground under its feet, or the height in the air. pitch: only in the air. walked: metres since the start of this way. */
 export type BeingPose = { x: number; y: number; z: number; heading: number; pitch: number; walked: number; does: Does }
-export function beingAt(b: Pick<BeingShown, 'kind' | 'path' | 'start' | 'pace' | 'up' | 'then' | 'turn'>, now: number, s: State): BeingPose {
+export function beingAt(b: Pick<BeingShown, 'kind' | 'path' | 'start' | 'pace' | 'up' | 'then' | 'turn'> & { size?: number }, now: number, s: State): BeingPose {
   if (b.then === 'carried') { // in his arms, before his chest, and it looks to his left
     const p = poseAt(s, now)
     return { x: p.x + Math.sin(p.heading) * 0.3, y: p.y + 0.68, z: p.z + Math.cos(p.heading) * 0.3, heading: p.heading + Math.PI / 2, pitch: 0, walked: 0, does: 'carried' }
@@ -79,5 +81,5 @@ export function beingAt(b: Pick<BeingShown, 'kind' | 'path' | 'start' | 'pace' |
     if (now >= end && b.turn !== undefined) heading = b.turn
     else for (let i = b.path.length - 1; i > 0; i--) { const [c, d] = [b.path[i - 1]!, b.path[i]!]; if (Math.hypot(d[0] - c[0], d[1] - c[1]) > 1e-6) { heading = Math.atan2(d[0] - c[0], d[1] - c[1]); break } }
   }
-  return { x: p.x, y: Math.max(p.y, WATER - 0.07), z: p.z, heading, pitch: 0, walked: p.walked, does: now < b.start ? 'look' : p.moving ? (b.pace > RUNS[b.kind] ? 'run' : 'walk') : b.then }
+  return { x: p.x, y: Math.max(p.y, lowest(b.kind, b.size)), z: p.z, heading, pitch: 0, walked: p.walked, does: now < b.start ? 'look' : p.moving ? (b.pace > RUNS[b.kind] ? 'run' : 'walk') : b.then }
 }

@@ -344,6 +344,21 @@ export function wideGrid(base: Grid, more: 1 | 2): Grid {
   return had[more] = g
 }
 
+const others = new WeakMap<Grid, Grid>()
+/** The same land for a large animal: free(x, z, was) says for each cell if it can stand there. One for each land, so it is asked once. */
+export function gridFor(base: Grid, free: (x: number, z: number, was: boolean) => boolean): Grid {
+  const had = others.get(base)
+  if (had) return had
+  const g: Grid = {
+    blocked: (x, z) => !free(x, z, !base.blocked(x, z)),
+    nav: keeper<Nav>(24, (i, j) => { const { part } = base.nav(i, j), out = new Uint8Array(CELLS); for (let b = 0, c = 0; b < S; b++) for (let a = 0; a < S; a++, c++) out[c] = free((i * S + a) * CELL, (j * S + b) * CELL, part[c]! > 0) ? 1 : 0; return navOf(out) }),
+    doors: (() => { const [across, down] = [false, true].map(d => keeper<Door[]>(200, (i, j) => doorsOf(g, i, j, d))) as [ReturnType<typeof keeper<Door[]>>, ReturnType<typeof keeper<Door[]>>]; return (i, j, d) => (d ? down : across)(i, j) })(),
+    *ready(i, j, doors) { for (const [a, b] of doors ? [[i, j], [i + 1, j], [i, j + 1], [i - 1, j], [i, j - 1]] as const : [[i, j]] as const) { yield* base.ready(a, b, true); g.nav(a, b); yield } },
+  }
+  others.set(base, g)
+  return g
+}
+
 /** The nearest water within reach, or null. */
 export function waterNear(x: number, z: number, reach: number): Pt | null {
   for (let r = 0.2; r <= reach; r += 0.1) for (let i = 0; i < 24; i++) {

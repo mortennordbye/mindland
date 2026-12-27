@@ -77,5 +77,10 @@ const withCart = (all: Anthropic.Tool[]) => (!grows('cart') ? all : all.map(t =>
   const p = t.input_schema.properties as Record<string, { enum?: string[] }>
   return t.name !== 'try' ? t : { ...t, input_schema: { ...t.input_schema, properties: { ...p, action: { ...p.action, enum: [...p.action!.enum!, 'push', 'pull', 'load', 'unload'] } } } }
 }))
+/** With a horse of his that is grown up he has two words more. */
+const withRide = (w: World, all: Anthropic.Tool[]) => (!w.grown.by('ride', r => r.words) ? all : all.map(t => {
+  const p = t.input_schema.properties as Record<string, { enum?: string[] }>
+  return t.name !== 'try' ? t : { ...t, input_schema: { ...t.input_schema, properties: { ...p, action: { ...p.action, enum: [...p.action!.enum!, 'climb on', 'get down'] } } } }
+}))
 /** What he can do now. A new thing that he has can bring a new one. */
-export const toolsFor = (w: World) => thinking(goes(longWays(withCart(withPets([...(w.grown.needs ? FOR_EACH : w.grown.drives ? WITH_DRIVE : TOOLS), ...(w.grown.ties?.all.some(t => t.usual?.length) ? [LOOK_AFTER] : []), ...(w.making.pages.all.length ? DIARY : THOUGHTS), ...toolsNow(w)])))))
+export const toolsFor = (w: World) => thinking(goes(longWays(withRide(w, withCart(withPets([...(w.grown.needs ? FOR_EACH : w.grown.drives ? WITH_DRIVE : TOOLS), ...(w.grown.ties?.all.some(t => t.usual?.length) ? [LOOK_AFTER] : []), ...(w.making.pages.all.length ? DIARY : THOUGHTS), ...toolsNow(w)]))))))

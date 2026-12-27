@@ -31,6 +31,7 @@ import { OtherOne } from './other.ts'
 import { Sprout } from './sprout.ts'
 import { Field } from './field.ts'
 import { Carts } from './cart.ts'
+import { Riding } from './ride.ts'
 import { Broken } from './stone.ts'
 import { Boats } from './boat.ts'
 import { Trails } from './trails.ts'
@@ -112,7 +113,7 @@ export class Scene {
   next: View['next']
   /** Makes a second body like his. */
   another: () => Raccoon = () => { throw new Error('this page makes no second raccoon') }
-  #trails?: Trails; #sprout?: Sprout; #broken?: Broken; #carts?: Carts; #field?: Field; #boats?: Boats; #other?: OtherOne; #phone: boolean
+  #trails?: Trails; #sprout?: Sprout; #broken?: Broken; #carts?: Carts; #field?: Field; #riding?: Riding; #boats?: Boats; #other?: OtherOne; #phone: boolean
   constructor(renderer: THREE.WebGLRenderer, raccoon: Raccoon, garden: Garden, q: Quality) {
     this.#phone = !q.exact && q.reach < 400
     this.#garden = garden; this.ground = new GroundLive(garden)
@@ -330,11 +331,16 @@ export class Scene {
     this.#garden.made.drawings(s, now)
     if (s.built.some(b => b.haul) || this.next?.cart) this.#carts ??= this.#add(new Carts(this.#garden.made.materials))
     this.raccoon.pull = this.#carts?.update(s, this.next?.cart, now, dt, camera.position, this.next?.pets?.all) ?? null
-    this.raccoon.sees = this.#sees(s, now); this.raccoon.holds = this.#known().some(b => b.then === 'carried'); this.raccoon.update(s, now, dt, camera.position); air.him.value.copy(this.raccoon.root.position)
+    this.raccoon.sees = this.#sees(s, now); this.raccoon.holds = this.#known().some(b => b.then === 'carried')
+    const beasts = () => { const [pies, rest] = parted(this.#pets(s, now)); this.animals.update([...rest, ...this.#wild.update(s, now, camera, pies)], now, camera, this.#r.domElement.height / this.#r.getPixelRatio() * camera.projectionMatrix.elements[5]! / 2) }, rides = Riding.busy(this.next?.ride, now) && !s.died
+    if (rides) beasts() // the horse comes first, and then he sits where its back is
+    this.raccoon.update(s, now, dt, camera.position); if (rides || this.next?.ride?.gear) this.#riding ??= this.#add(new Riding())
+    const rider = rides ? this.#riding!.rider(this.next!.ride, s, now, id => this.animals.gait(id)) : undefined; if (rider) this.raccoon.sit(rider, now / 1000)
+    air.him.value.copy(this.raccoon.root.position)
     this.raccoon.moonlit(this.#asHim ? 0 : this.#moonlit, s.fires, now)
     this.raccoon.root.visible = !this.#grave.update(s, now)
     this.#follow(camera)
-    this.raccoon.mirrored(all || this.#garden.reflects(this.raccoon.root.position.x, this.raccoon.root.position.z, camera))
+    this.raccoon.mirrored(!rider && (all || this.#garden.reflects(this.raccoon.root.position.x, this.raccoon.root.position.z, camera))) // the animals are not in the mirror of the water, so he is not there alone on nothing
     this.#garden.sources.update(s, now, camera)
     if ((this.#garden.deposits.root.visible = !!s.dug)) this.#garden.deposits.update(s.dug!, now, s, camera, this.#garden.land, all) // the message says how much is gone of them only when they are in his world
     this.#garden.old.slices = !!this.next?.cart
@@ -351,8 +357,8 @@ export class Scene {
     const wet = rainAt(now, s)
     this.#drops.visible = wet > 0.02
     air.year.value.z = wind(now, s); air.year.value.w = frost(now, s)
-    const [pies, rest] = parted(this.#pets(s, now))
-    this.animals.update([...rest, ...this.#wild.update(s, now, camera, pies)], now, camera, this.#r.domElement.height / this.#r.getPixelRatio() * camera.projectionMatrix.elements[5]! / 2); this.#wild.after()
+    if (!rides) beasts()
+    this.#wild.after(); this.#riding?.wears(this.next?.ride, this.next?.pets?.all ?? [], camera.position, id => this.animals.gait(id), rider?.rope && rider.sits > 0.9 && rider.arms > 0.9 ? this.raccoon.palms_ : undefined)
     this.#wonders.update(s, now, camera)
     this.#nexts(s, now, camera, all)
     this.#falling.update(s, now, camera, this.#r.domElement.height / 2)
@@ -416,7 +422,8 @@ export class Scene {
   /** The view from the raccoon's own head. The land must be there: see Pieces.ready. */
   eyes(s: State, now: number, camera: THREE.PerspectiveCamera) {
     const [x, z] = upright(s.built, s.x, s.z)
-    camera.position.set(x, standing(s.built, x, z) + EYE_HEIGHT, z)
+    const horse = this.next?.ride?.on && this.next.pets?.all.find(b => b.id === this.next!.ride!.on)
+    camera.position.set(x, standing(s.built, x, z) + EYE_HEIGHT + (horse ? 1.02 * horse.size : 0), z) // from the back of a horse he sees further
     camera.lookAt(x + Math.sin(s.heading) * 4, camera.position.y - 0.85, z + Math.cos(s.heading) * 4)
     camera.updateMatrixWorld()
     this.#asHim = true

@@ -112,6 +112,13 @@ export class Gait {
   /** Where a point of the head is in the world, for what it carries: from the end of its nose, in the axes of the head. */
   mouth(out: Vector3, down = 0) { const i = this.#at.get('head')!; return out.copy(this.#end[i]!).add(V.set(0, -down, 0)).sub(this.#j[i]!).multiplyScalar(this.#big).applyQuaternion(this.#r[i]!).add(this.#p[i]!).applyMatrix4(this.#root) }
 
+  /** For who sits on it. A point of the body as it was made, where it is in the world now, and how that bone is turned there. */
+  on(bone: string, v: Vector3, out: Vector3) { return out.copy(this.#now(bone, v)).applyMatrix4(this.#root) }
+  turned(bone: string, out: Quaternion) { return out.setFromRotationMatrix(new Matrix4().extractRotation(this.#root)).multiply(this.#r[this.#at.get(bone)!]!) }
+  matrix(bone: string, out: Matrix4) { const i = this.#at.get(bone)!; return out.compose(this.#p[i]!.clone().sub(this.#j[i]!.clone().applyQuaternion(this.#r[i]!)), this.#r[i]!, new Vector3(1, 1, 1)).premultiply(this.#root) }
+  get size() { return new Vector3().setFromMatrixScale(this.#root).z }
+  get trot() { return this.#k.trot * this.#k.moves }
+
   /** Where the thing is that it holds between its front paws. */
   held(out: Vector3) { const a = this.#at.get('f3l')!, b = this.#at.get('f3r')!; return out.copy(this.#p[a]!).add(this.#p[b]!).multiplyScalar(0.5).add(V.set(0, 0.07 * this.#leg, 0.1 * this.#leg)).applyMatrix4(this.#root) }
 
