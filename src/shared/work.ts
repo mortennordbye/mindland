@@ -2,6 +2,7 @@
 import { HOUR } from './clock.ts'
 import { form, STUFF, stuff, type Action, type Mix } from './craft.ts'
 import { findPath, ground, land, landWith, water, WATER, type Pt } from './land.ts'
+import { aboard } from './aboard.ts'
 import { boxes, cornerOf, design, distanceTo, done, HU, HV, level, local, outOf, standing, walkable, type Built } from './made.ts'
 import type { State } from './state.ts'
 import { rockOf } from './stone.ts'
@@ -329,6 +330,7 @@ const kept = new WeakMap<Activity, Place | null>()
 export function placeOf(s: State): Place | null {
   const a = s.activity
   if (a.kind !== 'work' && a.kind !== 'apart' && a.kind !== 'water' && a.kind !== 'try') return null
+  if (s.afloat && !s.afloat.land) return null // on the water he goes nowhere for it
   let p = kept.get(a)
   if (p === undefined) kept.set(a, p = find(s, a as Works) ?? null)
   return p
@@ -461,6 +463,7 @@ function tries(s: State, a: Extract<State['activity'], { kind: 'try' }>, t: numb
 /** What his body does with his work at this moment. null: he has no work in his paws, or he is on the way to it, or it has a movement of its own. */
 export function atWork(s: State, now: number): Doing | null {
   const a = s.activity
+  if (s.afloat && !s.afloat.land && !s.died) return aboard(s, now)
   if (s.died || (a.kind !== 'work' && a.kind !== 'gather' && a.kind !== 'try' && a.kind !== 'apart' && a.kind !== 'water')) return null
   const far = clamp((now - a.start) / Math.max(1, a.until - a.start), 0, 1), place = placeOf(s), p = place && workPlace(s, now), t = Math.max(0, now - a.start) / 1000 - (place ? lengthOf(place.way) / PACE : 0)
   if (a.kind === 'gather') return gather(s, t, far, a.what, a.many)

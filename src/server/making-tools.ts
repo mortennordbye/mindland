@@ -75,7 +75,7 @@ export function make(world: World, name: string, input: Record<string, unknown>)
   const str = (k: string) => { const v = may(k); if (!v) throw new Unclear(unclear(k)); return v }
   const count = (k: string, low = 1, high = 60) => { const v = input[k]; if (v === undefined) return; if (typeof v !== 'number' || !Number.isFinite(v)) throw new Unclear(unclear(k)); return Math.min(high, Math.max(low, low === 1 ? Math.round(v) : v)) }
   switch (name) {
-    case 'gather': return world.stories.gather(may('what')) ?? m.tries.gather(may('what') && (world.grown.by('cart', c => c.word(str('what').toLowerCase())) ?? str('what').toLowerCase()), count('how_many'))
+    case 'gather': return world.stories.gather(may('what')) ?? (/\bfish/i.test(may('what') ?? '') ? world.grown.by('boat', p => p.fish()) : undefined) ?? m.tries.gather(may('what') && (world.grown.by('cart', c => c.word(str('what').toLowerCase())) ?? str('what').toLowerCase()), count('how_many'))
     case 'try': {
       const things = input.things ?? []
       if (!Array.isArray(things) || !things.every(p => typeof p === 'string') || things.length > 12) throw new Unclear(unclear('things'))

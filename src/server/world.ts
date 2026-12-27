@@ -280,6 +280,7 @@ export class World extends EventEmitter {
   judged(judge = this.#judge) { this.#judge = judge; const { book, matters } = this.grown; if (judge && book && grows('judge')) this.grown.judge = judge(book, matters!.matter) }
   #go() {
     const { pauses } = this
+    this.grown.by('boat', p => { p.helm = { walk: (to, name, face) => this.#walk(to, name, face), strange: text => { this.state.news = [...this.state.news, text].slice(-6); this.#stir(); this.changed() }, walks: () => this.wild.walks() } })
     this.grown.feels?.opened(this.state, this.now())
     this.grown.ties?.before(this.state, this.grown.feels?.looks ?? {}, this.now())
     this.#diary = new Diary(this.#dir)
@@ -371,7 +372,9 @@ export class World extends EventEmitter {
     s.land.clear ??= lived(s) // before the places with a story come into his land for the first time
     openLand(s.land); putFelled(s.woods); if (!grows('birch')) putGrove()
     s.watched = false // no window is open yet
-    return beside({ ...this.#fresh(), ...s, body: { ...freshBody(this.now()), ...s.body } })
+    const now = beside({ ...this.#fresh(), ...s, body: { ...freshBody(this.now()), ...s.body } }), his = this.grown.by('boat', p => p.opens(now))
+    if (!his) delete now.afloat // without "boat" he stands on dry land, as the file says
+    return his ?? now
   }
 
   /** What a new world has. A record that is older than a part of the state takes that part from here. */
@@ -575,6 +578,7 @@ export class World extends EventEmitter {
   }
   /** The end of his life. After it nobody thinks, nothing is asked from Claude, and only the land goes on. */
   #die() {
+    this.#home()
     this.state = die(this.#dir, this.state, this.now())
     this.grown.by('cart', c => c.settle()) // what he pulled stands where he came to
     this.habits.stop()
@@ -587,6 +591,7 @@ export class World extends EventEmitter {
   }
   /** The computer was asleep or off. For him it was a sleep in his bed. */
   #sleptThrough(from: number, now: number) {
+    this.#home()
     const was = this.state.activity.kind, left = leftOf(this.state.activity), had = new Set(this.state.events), bed = this.#nest()
     this.state = sleptThrough(this.state, from, now)
     this.state.away += now - from
@@ -633,7 +638,11 @@ export class World extends EventEmitter {
   /** What a window and his own eyes get of the parts that stand in the land: { next }, or nothing. */
   get next() { return this.grown.next }
 
-  save() { this.grown.save(this.state, () => save(this.#file, this.#plain())) }
+  save() { this.grown.save(this.state, () => save(this.#file, this.#ashore(this.#plain()))) }
+  /** On the water his file says that he stands on dry land: see boat.ts. */
+  #ashore(s: State): State { if (!s.afloat) return s; const { afloat: _, ...dry } = s; return this.grown.by('boat', p => p.plain(s)) ?? { ...dry, x: s.afloat.shore[0], z: s.afloat.shore[1], activity: { kind: 'idle' } } }
+  /** Back to dry land at once. near: the nearest one. */
+  #home(near = false) { return this.state.afloat ? this.grown.by('boat', p => p.sailing.home(near)) : undefined }
   /** As a program from before "needs" can read it. Without "needs" it is the state itself. */
   #plain(): State { const { ties } = this.grown; if (!ties) return this.state; const [habits, his] = this.habits.apart(); ties.keeps(his); return { ...this.state, habits } }
   /** No hour of his life may be lost, so while the disk takes nothing, his body waits. */
@@ -687,7 +696,7 @@ export class World extends EventEmitter {
   /** From the tree back to where he was, without a word. The walk is no act of his, so nothing of it stands in what happened. false: he stays here. */
   #returns(to: Spot | undefined): boolean {
     const s = this.state
-    if (!to || stepOf(s) === 'dying' || Math.hypot(to.x - s.x, to.z - s.z) < 0.3) return false
+    if (!to || s.afloat || stepOf(s) === 'dying' || Math.hypot(to.x - s.x, to.z - s.z) < 0.3) return false
     const path = findPath([s.x, s.z], [to.x, to.z], walkable(s.built)), end = path.at(-1)!
     if (Math.hypot(end[0] - to.x, end[1] - to.z) > 1) return false
     const back = { kind: 'walk' as const, path, start: this.now(), to: BACK, ...this.#tempo(), left: to }
@@ -697,7 +706,7 @@ export class World extends EventEmitter {
   }
   /** false: there is no tree near. Then it happens where he stands. */
   #behindTree(): boolean {
-    const s = this.state, left = this.#stays() ? { left: { x: s.x, z: s.z, heading: s.heading } } : {}, now = this.now(), land = walkable(s.built), b = behindTree([s.x, s.z], land)
+    const s = this.state, left = this.#stays() ? { left: { x: s.x, z: s.z, heading: s.heading } } : {}, now = this.now(), land = walkable(s.built), b = s.afloat && !s.afloat.land ? null : behindTree([s.x, s.z], land)
     s.activity = b ? { kind: 'walk', path: findPath([s.x, s.z], b.stand, land), start: now, to: 'a tree', relief: true, ...this.#tempo(), ...left } : { kind: 'toilet', start: now, until: now + TREE }
     this.wild.walks()
     this.#arm()
@@ -741,6 +750,7 @@ export class World extends EventEmitter {
     this.#live()
     if (this.state.died) return
     const a = this.state.activity
+    if (a.kind === 'walk' && a.trip && this.grown.by('boat', p => p.sailing.arrives(a))) { if (this.state.activity.kind === 'idle' && !this.#must()) this.#free(); return }
     const at = workPlace(this.state, this.now())
     if (at) Object.assign(this.state, { x: at.x, z: at.z, heading: at.heading }) // he went to his work, and there he is
     if (a.kind === 'walk' && a.about) { this.state.activity = { kind: 'idle', start: this.#stood }; this.changed(); if (!this.#must()) this.#free(); return } // he stands where he stood before
@@ -921,7 +931,7 @@ export class World extends EventEmitter {
     const s = this.state, n = name.trim().toLowerCase().replace(/^the /, ''), all = knownPlaces(s), far = (p: Place) => Math.hypot(p.stand[0] - s.x, p.stand[1] - s.z), homes = homesOf(s.built)
     const hit = all.filter(p => p.name.toLowerCase() === n)
     if (n === 'fire') { const burns = hit.filter(p => s.fires.some(f => f.until > this.now() && f.x === p.at[0] && f.z === p.at[1])); if (burns.length) hit.splice(0, hit.length, ...burns) } // cold ash is not the one that he means
-    return (hit.length ? hit : ['home', 'house', 'hut', 'shelter', 'cabin'].includes(n) ? all.filter(p => homes.some(h => h.x === p.at[0] && h.z === p.at[1])) : []).sort((a, b) => far(a) - far(b))[0] ?? placeCalled(s, name) ?? this.grown.by('stone', p => p.where(name))
+    return (hit.length ? hit : ['home', 'house', 'hut', 'shelter', 'cabin'].includes(n) ? all.filter(p => homes.some(h => h.x === p.at[0] && h.z === p.at[1])) : []).sort((a, b) => far(a) - far(b))[0] ?? placeCalled(s, name) ?? this.grown.by('stone', p => p.where(name)) ?? this.grown.by('boat', p => p.where(name))
   }
 
   /** His words for the place where he lives, when nothing else has this name. */
@@ -961,6 +971,7 @@ export class World extends EventEmitter {
   /** He goes there when no water is in between, the way round is short, and it ends within reach of this spot. */
   #fewSteps(at: Pt, to: Pt, reach: Pt, name: string): string | undefined {
     const s = this.state, land = walkable(s.built), d = Math.hypot(at[0] - s.x, at[1] - s.z)
+    if (s.afloat && !s.afloat.land) return
     for (let m = 0.5; m < d - 1.5; m += 0.5) { const p: Pt = [s.x + ((at[0] - s.x) * m) / d, s.z + ((at[1] - s.z) * m) / d]; if (land.blocked(...p) && waterNear(...p, 0.3)) return } // the other bank
     const way = findPath([s.x, s.z], to, land), end = way.at(-1)!
     if (pathLength(way) > 1.6 * NEAR_BY || Math.hypot(end[0] - reach[0], end[1] - reach[1]) > REACH) return
@@ -989,7 +1000,7 @@ export class World extends EventEmitter {
   /** With "sense" and "pace": he wants to sleep, and a bed that he knows lies some steps away: he goes to it. One under a whole roof comes first, and in rain also before the one beside him. undefined: he is at his bed, he is too weak to walk, or none is near. */
   #toBed(): string | undefined {
     const s = this.state, land = walkable(s.built), { ties } = this.grown, far = (b: { x: number; z: number }) => Math.hypot(b.x - s.x, b.z - s.z), wet = this.#rainedOn(this.now())
-    if (!grows('sense') || !grows('pace') || stepOf(s) === 'dying') return
+    if (!grows('sense') || !grows('pace') || stepOf(s) === 'dying' || (s.afloat && !s.afloat.land)) return
     const dry = (b: Built) => exposure(s.built, b.x, b.z).rain < 0.5, moved = (b: Built) => { const t = ties?.byId(b.id); return !!t && Math.hypot(t.x - b.x, t.z - b.z) > 1 } // then he does not know where it is
     const beds = s.built.filter(b => isBed(b) && (b.left <= 0 || b.what === 'bed of leaves') && far(b) < NEAR_BY && !moved(b)).sort((a, b) => Number(dry(b)) - Number(dry(a)) || far(a) - far(b)), at = (b: Built) => distanceTo(b, s.x, s.z) < REACH
     if (beds.some(b => at(b) && (dry(b) || !wet))) return
@@ -1005,6 +1016,8 @@ export class World extends EventEmitter {
     atTree(this.state, this.now())
     const trail = this.stories.way(target)
     if (trail) return this.#walk(trail.to, trail.name, trail.face)
+    const water = this.grown.by('boat', p => p.asks(target))
+    if (water) return water
     const lost = lostAt(this.state, target)
     if (lost) return this.#walk(lost, `the place where the ${target} was`)
     const left = grows('sense') ? this.grown.needs?.leftAt(target, this.state) : undefined
@@ -1079,7 +1092,7 @@ export class World extends EventEmitter {
   /** With "sense" a voice ends a long walk after some steps, so that nobody waits for him for long. */
   #halt() {
     const s = this.state, a = s.activity
-    if (!grows('sense') || a.kind !== 'walk' || a.relief || a.about || a.to === BACK || this.alone) return
+    if (!grows('sense') || a.kind !== 'walk' || a.relief || a.about || a.trip || a.to === BACK || this.alone) return
     const p = poseAt(s, this.now()), end = a.path.at(-1)!, long = pathLength(a.path), gone = Math.max(0, p.walked - (a.before ?? 0)), on = a.goal ? Math.hypot(a.goal[0] - end[0], a.goal[1] - end[1]) : 0
     if ((a.before ?? 0) + long + on <= SHORT_WALK || long + on - gone <= GOES_ON + HEARS) return
     s.activity = { ...a, path: gone + HEARS < long ? some(a.path, gone + HEARS) : a.path, goal: a.goal ?? [end[0], end[1]] }
@@ -1151,7 +1164,8 @@ export class World extends EventEmitter {
   #search: ReturnType<Walk['next']> | undefined // it looks for the next part of it, and is not ready yet
 
   #walk(to: Pt, name: string, face?: Pt): string {
-    const s = this.state, pulls = this.grown.by('cart', c => c.sets()), land = pulls?.land ?? walkable(s.built), dying = stepOf(s) === 'dying', from: Pt = pulls?.from ?? [s.x, s.z]
+    const s = this.state, pulls = this.grown.by('cart', c => c.sets()), land = pulls?.land ?? walkable(s.built), dying = stepOf(s) === 'dying', from: Pt = pulls?.from ?? [s.x, s.z], sails = this.grown.by('boat', p => p.sailing.way(to, name, face))
+    if (sails) return sails
     this.#before = grows('sense') ? s.seen.things : undefined; this.#stops = this.#open && !dying; this.#found = false; this.#halted = false
     this.#way = new Walk(to, land)
     this.#search = this.#way.next(from)
@@ -1194,7 +1208,7 @@ export class World extends EventEmitter {
    *  ms: so much time is free. */
   stroll(ms: number): boolean {
     const s = this.state, now = this.now(), n = needs(s, now)
-    if (s.activity.kind !== 'idle' || this.alone || s.died || s.waits || s.unheard.length || s.body.sick || stepOf(s) !== 'well' || n.sleep < 15 || !!this.making.heavy() || !!this.grown.by('cart', c => c.pulls) || homeAt(s.built, s.x, s.z)) return false
+    if (s.activity.kind !== 'idle' || (s.afloat && !s.afloat.land) || this.alone || s.died || s.waits || s.unheard.length || s.body.sick || stepOf(s) !== 'well' || n.sleep < 15 || !!this.making.heavy() || !!this.grown.by('cart', c => c.pulls) || homeAt(s.built, s.x, s.z)) return false
     const land = walkable(s.built), from: Pt = [s.x, s.z], turn = Math.random() < 0.5 ? 1 : -1, way: Pt[] = [from]
     const tempo = 0.55, most = ((ms / 1000 - 2) * tempo * SPEED), size = Math.min(2.6, most / 5) * (0.7 + 0.3 * Math.random()), first = s.heading + turn * (0.3 + 0.6 * Math.random())
     if (size < 0.7) return false
@@ -1386,6 +1400,7 @@ export class World extends EventEmitter {
       s.activity = { kind: 'rest', start: now, until: now + STILL * MINUTE }; this.#sat = { start: now, warm: s.body.warm }; this.#arm(); this.changed()
       return `You lie still with closed eyes, but no sleep comes. ${!wide && grows('sense') && (hourOf(now) >= BEDTIME || hourOf(now) < 5) ? 'You slept not long ago, and you are not tired yet' : `You ${wide ? 'are wide awake' : 'have slept enough'}`}.`
     }
+    if (this.#home(true)) this.#byItself = `${this.#byItself} Your eyes fell shut on the water. The wood touched the shore, and you lay down on the land.`.trim()
     const bed = this.making.beside('bed') ?? this.making.beside('bed of leaves') ?? s.built.find(b => b.what === 'bed of leaves' && !b.held && b.left < b.work && distanceTo(b, s.x, s.z) < REACH) // a thin bed is better than none
     const went = feels && !here ? this.#toBed() : undefined
     if (went) return went
