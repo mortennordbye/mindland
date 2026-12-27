@@ -973,6 +973,9 @@ export class World extends EventEmitter {
     if (trail) return this.#walk(trail.to, trail.name, trail.face)
     const lost = lostAt(this.state, target)
     if (lost) return this.#walk(lost, `the place where the ${target} was`)
+    const left = grows('sense') ? this.grown.needs?.leftAt(target, this.state) : undefined
+    if (typeof left === 'string') return left
+    if (left) return this.#walk([left.x, left.z], left.name, [left.x, left.z])
     const full = this.#meant(target)
     if (full !== target && bare(full) === full) return this.walkTo(full)
     const home = this.#homeCalled(target), place = this.place(target) ?? home

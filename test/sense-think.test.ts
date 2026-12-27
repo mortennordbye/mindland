@@ -12,6 +12,7 @@ import { Journal } from '../src/server/journal.ts'
 import { Memory } from '../src/server/memory.ts'
 import { Mind, type Client, type Options } from '../src/server/mind.ts'
 import { toolsFor } from '../src/server/mind-tools.ts'
+import type { Kept } from '../src/server/needs.ts'
 import { presentOf } from '../src/server/present.ts'
 import { lastWords } from '../src/server/talk.ts'
 import { kept, markEnds, openStep, Wishes, type Wish } from '../src/server/wishes.ts'
@@ -185,6 +186,18 @@ test('a full moment: hunger, a trap, food at home and a half rack, and each stan
   assert.doesNotMatch(now, /8 sticks|Around you: |What stands here: |are thirsty, and/)
 })
 
+test('the dream knows that herbs from some days ago are bad, and that the roots that he wants to dry did not dry', async t => {
+  for (const wish of ['To dry my roots for the winter.', 'To see the hill.']) {
+    const a = life(t, { dreams: NIGHTS }), { world, mind, memory } = a.l, s = world.state, far = { x: s.x + 30, z: s.z }, lay = (id: string, p: { x: number; z: number }, what: string, old: number) => ({ id, ...p, has: { [what]: { n: 4, old, wet: 0 } } })
+    memory.wishes.add(wish, '', a.now(), s.born); s.heaps = [lay('h1', { x: s.x + 0.3, z: s.z }, 'roots', 0.35)]; world.describe(true)
+    ;(world.grown.needs!.stores as Kept[]).push({ ...lay('h2', far, 'herbs', 0.1), at: a.now() - 4 * DAY })
+    a.go(1); Object.assign(s.body, { at: a.now(), food: 90, water: 90 }); world.describe(true)
+    s.activity = { kind: 'sleep', start: a.now(), until: a.now() + 9 * HOUR, bed: true }
+    a.replies.push({ content: [says(JSON.stringify({ dream: 'Grass.', stays: [], i_am: '', wishes: [], no_longer_true: [] }))] }); await mind.dream()
+    const x = a.sent.at(-1)!.messages[0]!.content as string; assert.match(x, /^You left four bunches of herbs behind some days ago, and herbs do not stay good so long\.$/m); assert.doesNotMatch(x, /herbs .*last saw/)
+    assert.equal(/^The roots are as firm and heavy as before\. They did not dry\.\nThe roots are some days old, and they are still good\.$/m.test(x), /roots/.test(wish), x)
+  }
+})
 test('a long sleep at dusk brings his dream when the last one is almost a day ago', async t => {
   for (const [sense, n] of [[true, 1], [false, 0]] as const) {
     const a = life(t, {}, sense), w = a.l.world, at = NOON + until(17, NOON) + DAY; a.go((at - a.now()) / HOUR)

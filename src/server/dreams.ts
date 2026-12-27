@@ -4,7 +4,8 @@
  */
 import type Anthropic from '@anthropic-ai/sdk'
 import { HOUR, hourOf } from '../shared/clock.ts'
-import { list as inWords, plainOf } from '../shared/craft.ts'
+import { list as inWords, plainOf, stuff } from '../shared/craft.ts'
+import { foodHeaps } from '../shared/store.ts'
 import { grows } from '../shared/grow.ts'
 import { design } from '../shared/made.ts'
 import { seasonOf } from '../shared/seasons.ts'
@@ -22,6 +23,7 @@ import { words as wordsIn } from './alike.ts'
 import type { Memory } from './memory.ts'
 import { canBeWrong, onlyDreamt, WHOLE } from './night.ts'
 import { presentOf } from './present.ts'
+import { firmOf, goodOf } from './stores.ts'
 import { howFar } from './sights.ts'
 import { cut, SPEAKS } from './speech.ts'
 import { fromPaws, paws, stays as staysOpen } from './today.ts'
@@ -136,7 +138,7 @@ export class Dreams {
       const past = [...some, ...doubted].sort((a, b) => a.at - b.at), beliefs = past.filter(canBeWrong), old = past.map(m => `${canBeWrong(m) ? `${beliefs.indexOf(m) + 1}. ` : ''}${memory.say(m, s.born, now)}`), strongest = memory.day(a.start).filter(o => o.m.at >= from && o.m.kind !== 'small' && !this.#mind.left.moments.has(o.m.id)).slice(0, STRONGEST).map(o => memory.textOf(o.m))
       const wants = memory.wishes.open.map(w => memory.wishes.say(w, s.born)), work = memory.wishes.working, open = begun(s, now), cares = world.grown.ties?.forNight(s, now) ?? [], felt = world.grown.needs?.forNight(from, now, s, world.grown.ties?.bed(s)) ?? []
       // Not with describe(): a thought can be on its way, and what that one was told must stay as it is. His body is at now, for each change of the world comes after its last step.
-      const sense = grows('sense'), present = sense ? presentOf(world) : [], seen = sense ? this.#lies() : []
+      const sense = grows('sense'), present = sense ? presentOf(world) : [], seen = sense ? [...this.#lies(), ...this.#keeps()] : []
       const left = this.#mind.begun(present, open, sense ? memory.wishes.open : [work])
       const wise = world.grown.part<Wisdom>('wise'), grade = wise?.gradeOf() ?? 0, tallies = new Map((world.grown.by('wise', p => p.talliesOf()) ?? []).map(o => [sayable(o.key), o])), over = this.#mind.days?.over(s, a.start, memory.last?.start)
       const words = [memory.self && `Who you are, in your own words:\n${memory.self}`, old.length && `Older memories:\n${old.join('\n')}`, wants.length && `What you want:\n${wants.join('\n')}`, work && memory.wishes.sayPlan(work), present.length > 0 && `How it is with you now:\n${[...present, ...(wise ? [`It is ${seasonOf(now, s)}.`] : [])].join('\n')}`, left.length > 0 && `What you have begun:\n${left.join('\n')}`, seen.length > 0 && seen.join('\n'), memory.tastes.words(), strongest.length > 0 && `The strongest of your day:\n${strongest.join('\n')}`, cares.length > 0 && `What you look after:\n${cares.join('\n')}`, felt.length > 0 && `How your body was today:\n${felt.join('\n')}`, `Your day:\n${day.join('\n')}`, over, tallies.size > 0 && `What your days have shown:\n${[...tallies].map(([name, o]) => `${name}: ${sayable(o.text)}`).join('\n')}`, this.#hands(from), s.body.fear >= 25 && (s.body.fear >= 50 ? 'You fell asleep with a deep fear in you, and your heart still beats fast.' : 'You fell asleep uneasy.'), 'You are asleep. This was your day, and now you dream.'].filter(Boolean).join('\n\n')
@@ -207,6 +209,13 @@ export class Dreams {
     }
     const stay = [...new Set(s.built.filter(b => !b.site && !b.held && b.what !== 'mailbox' && (design(b.what).fixed || isTrap(b))).map(b => `the ${b.name}`))]
     return [by.size > 0 && `What lies where, from the place where you sleep:\n${[...by].slice(0, 8).map(([at, of]) => `${at[0]!.toUpperCase()}${at.slice(1)}: ${inWords([...of])}.`).join('\n')}`, stay.length > 0 && `Nobody can carry these, they stay where they are: ${inWords(stay)}.`].filter(t => t !== false)
+  }
+
+  /** What he knows of his food, for the plan of the night: what he left is bad by now, and what he wants to dry stays as it is and is still good. The second one only when his wishes speak of it. */
+  #keeps(): string[] {
+    const { world, memory } = this.#o, s = world.state, { needs } = world.grown, wants = memory.wishes.open.flatMap(w => [w.text, ...(w.plan ?? []).filter(p => !p.done).map(p => p.text)]).filter(t => /\b(dry|dries|dried|drying)\b/i.test(t)).join(' ').toLowerCase(), by = new Map<string, string>()
+    for (const g of [s.carry, ...foodHeaps(s, needs?.stores).map(h => h.has)]) for (const [k, b] of Object.entries(g)) if (wants.includes(plainOf(k)) || wants.includes(stuff(k).one)) for (const f of [firmOf(k, b), goodOf(k, b)]) if (f && !by.has(f.key)) by.set(f.key, f.text)
+    return [...needs?.goneBad(s, world.now()) ?? [], ...by.values()]
   }
 
   /** What his paws did with this day, and the step of his plan that stays open. Only with his drive. from: since when the day goes. */
