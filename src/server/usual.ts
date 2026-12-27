@@ -198,7 +198,7 @@ class Run implements Tending {
     if (s.unheard.length) { this.#say('came'); return this.#why = true }
     const animal = animalNear(w)
     if (animal) { const who = animal[0]!.toUpperCase() + animal.slice(1); this.#say('animal', mayReachHim(`${who} is near you.`) ? who : 'An animal'); return this.#why = true }
-    const held = w.grown.by('interest', p => p.stops(s, w.now())) // something that he wonders about
+    const held = w.grown.by('interest', p => p.stops(s, w.now(), this.#t.id)) // something that he wonders about
     if (held) { this.#say('held', held); return this.#why = true }
     const key = worst?.step === 4 && !(this.#worst?.step === 4 && this.#worst.key === worst.key) ? worst.key : undefined
     return s.woke !== this.#woke || !to?.it || (far(s, to.stand) > THERE && far(s, to.at) > (isPlace(this.#t.id) ? NEAR_PLACE : NEAR)) || (!!key && !HELPS[key].some(g => this.#t.gave[g]))

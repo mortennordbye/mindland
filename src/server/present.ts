@@ -12,7 +12,7 @@ import { distanceTo, exposure, homeAt, homesOf, inPot, partOf, placesOf, type Bu
 import { atHome, foodHeaps, homeOf, homesWith, larders } from '../shared/store.ts'
 import { trapCalled } from '../shared/ties.ts'
 import { FOOD_A_DAY, type NeedKey, type NeedStep } from '../shared/need.ts'
-import { isLight, rainAt, wetness, wind } from '../shared/seasons.ts'
+import { isLight, rainAt, wetness, wind, yearDay, YEAR } from '../shared/seasons.ts'
 import { knownPlaces } from '../shared/seen.ts'
 import { isDeed } from '../shared/speech.ts'
 import type { State } from '../shared/state.ts'
@@ -183,6 +183,14 @@ function outsideLine(w: World, home: Home | undefined, all: Kept[], hungry: bool
   return mat && { says: `${big(your(nameOf(called(mat), 'mat')))} lies outside ${at(mat)}.`, comes: true }
 }
 
+/** Only with "turns". In the winter and in the last weeks before it, what he has at home and with him is less than he eats in one day. Then his food matters before he is hungry: when he is, the day is over and he freezes too. All that he reads of it is as without "turns". */
+export function lean(w: World): boolean {
+  const s = w.state, year = yearDay(w.now(), s) / YEAR
+  if (year < COLD_NEAR) return false
+  const pot = inPot(s.pot, w.now()), all = [s.carry, ...stores(w).map(h => h.has)].flatMap(foods).reduce((n, [k, b]) => n + stuff(k).food! * b.n, 0) + (pot ? pot.bowls * (pot.food ?? 20) : 0)
+  return all < FOOD_A_DAY
+}
+const COLD_NEAR = 2 / 3 // of his year: the last third of the autumn, and then the winter
 /** Not hungry: one line of his food at most, at his trap, at his home, or in the morning and in the evening, and not the same one again and again. */
 function fewWords(w: World, home: Home | undefined, all: Heap[], heard: Heard): string | undefined {
   const s = w.state, now = w.now(), trap = trapLine(w, false), here = !!home && atHome(s, home), part = partOfDay(now), says = trap?.includes(' is beside you.') ? trap : here ? foodLine(w, home, all) : MORNING_AND_EVENING.test(part) ? trap ?? foodLine(w, home, all) : undefined
@@ -198,8 +206,8 @@ const SAME_FOOD = 3 * HOUR, MORNING_AND_EVENING = /^(morning|evening)$/
 export function presentAt(world: World, all_ = false, heard?: Heard): { lines: string[]; left?: string; heard?: Heard } {
   const s = world.state
   if (!grows('sense') || s.died) return { lines: [] }
-  const steps = Object.fromEntries((world.grown.needs?.all ?? []).map(o => [o.key, o.step])) as Partial<Record<NeedKey, NeedStep>>, turns = grows('turns'), hungry = (steps.food ?? 0) > (turns ? 1 : 0), pain = Math.max(0, ...Object.values(steps)), home = homeOf(s), all = stores(world)
-  const lies = outsideLine(world, home, all, hungry), few = turns && !hungry && !!heard, today = dayNumber(s.born, world.now()), mat = !!lies && !lies.id, outside = lies && (few && !mat ? false : mat && turns && heard ? heard.mat !== today : all_ || lies.comes) ? lies.says : undefined, foodSeen = hungry ? knowsFood(s, world.now(), { others: (id, at) => !!world.grown.by('learns', l => l.others(id, at)), worn: world.grown.by('trails', t => t.file)?.wear, tried: world.tried, told: outside }) : undefined, fills = hungry ? howFills(s, [...Object.keys(s.carry), ...all.flatMap(h => Object.keys(h.has))].filter(k => stuff(k)?.food)) : undefined
+  const steps = Object.fromEntries((world.grown.needs?.all ?? []).map(o => [o.key, o.step])) as Partial<Record<NeedKey, NeedStep>>, turns = grows('turns'), bare = turns && lean(world), hungry = (steps.food ?? 0) > (turns && !bare ? 1 : 0), pain = Math.max(0, ...Object.values(steps)), home = homeOf(s), all = stores(world)
+  const lies = outsideLine(world, home, all, hungry), few = turns && !bare && !hungry && !!heard, today = dayNumber(s.born, world.now()), mat = !!lies && !lies.id, outside = lies && (few && !mat ? false : mat && turns && !bare && heard ? heard.mat !== today : all_ || lies.comes) ? lies.says : undefined, foodSeen = hungry ? knowsFood(s, world.now(), { others: (id, at) => !!world.grown.by('learns', l => l.others(id, at)), worn: world.grown.by('trails', t => t.file)?.wear, tried: world.tried, told: outside }) : undefined, fills = hungry ? howFills(s, [...Object.keys(s.carry), ...all.flatMap(h => Object.keys(h.has))].filter(k => stuff(k)?.food)) : undefined
   const food = few ? [fewWords(world, home, all, heard!)] : [trapLine(world, hungry), [foodLine(world, home, all), fills].filter(Boolean).join(' ') || undefined, foodSeen], fire = fireLine(world, home, all, (steps.warm ?? 0) > 0), most = pain >= 4 ? 0 : pain === 3 || s.body.sick ? 1 : 2, [first, second] = works(world).slice(0, most)
   const lines = (told: Work[]) => { const work = told.map(o => o.says); return [pawsLine(world), bodyLine(world, steps), placeLine(world, home, told), fire, ...((steps.food ?? 0) >= 2 ? [...food, ...work] : [...work, ...food]), outside].filter(t => t !== undefined) }
   // What does not fit is his work, and not the food at the end: then he is hungry.

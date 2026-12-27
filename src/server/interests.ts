@@ -176,10 +176,10 @@ export class Interests implements Part {
     const text = [`You wondered ${toHim(it.question)}.`, last ? (it.same >= SAME ? `It was the same each time: ${low(last)}` : `This came of it last: ${low(last)}`) : none, this.#now(it, here)].filter(Boolean).join(' ')
     return { text, came: () => { it.told = f.told = now; this.#keep() } }
   }
-  /** Does something of his interests lie or stand here, so that a usual round stops? Once in a day for each. */
-  stops(s: State, now: number): string | undefined {
+  /** Does something of his interests lie or stand here, so that a usual round stops? Once in a day for each. not: the thing to which he goes. */
+  stops(s: State, now: number, not = ''): string | undefined {
     if (s.body.sick || (this.#b.grown?.needs?.all[0]?.step ?? 0) >= 2) return
-    const i = this.awake.find(i => { const at = kindOf(i.about) === 'thing' ? this.#at_(i.about) : undefined; return !!at && s.holding !== idOf(i.about) && Math.hypot(at[0] - s.x, at[1] - s.z) < 4 && dayNumber(s.born, this.#f.stopped[i.about] ?? 0) !== dayNumber(s.born, now) && this.nameOf(i.about) })
+    const i = this.awake.find(i => { const at = kindOf(i.about) === 'thing' ? this.#at_(i.about) : undefined; return !!at && s.holding !== idOf(i.about) && idOf(i.about) !== not && Math.hypot(at[0] - s.x, at[1] - s.z) < 4 && dayNumber(s.born, this.#f.stopped[i.about] ?? 0) !== dayNumber(s.born, now) && this.nameOf(i.about) })
     if (!i) return
     this.#f.stopped = { ...Object.fromEntries(Object.entries(this.#f.stopped).filter(([k]) => this.#f.all.some(o => o.about === k))), [i.about]: now }; this.#keep()
     return this.nameOf(i.about)

@@ -11,7 +11,7 @@ import { Journal } from '../src/server/journal.ts'
 import { Memory } from '../src/server/memory.ts'
 import { Mind } from '../src/server/mind.ts'
 import { Purse } from '../src/server/cost.ts'
-import { presentAt, type Heard } from '../src/server/present.ts'
+import { lean, presentAt, type Heard } from '../src/server/present.ts'
 import { filledToday, newToday } from '../src/server/today.ts'
 import { Wishes } from '../src/server/wishes.ts'
 import { World } from '../src/server/world.ts'
@@ -95,6 +95,11 @@ test('not hungry: one line of his food at most, and not the same one again. Hung
   const reads = (food: number) => { well(w, food); const p = presentAt(w, false, heard); heard = p.heard ?? heard; return p.lines.filter(l => ABOUT.test(l) && !l.startsWith('You are')) }
   for (const food of [90, 50]) { heard = {}; assert.equal(reads(food).length, 1, `${food}`); assert.deepEqual(reads(food), []); t.mock.timers.tick(4 * HOUR); assert.equal(reads(food).length, 1) }
   const all = reads(20); assert.match(all.join(' '), /Here at home you have .* to eat\..*fill you/); assert.deepEqual(reads(20), all, 'in hunger it stands in each thought')
+})
+test('in the cold time with almost nothing to eat the food stays in front before he is hungry', t => {
+  const { w } = world(t), s = w.state, at = (day: number) => { s.born = w.now() - day * DAY; well(w) }; s.built = []; s.pot = null
+  at(14); assert.equal(lean(w), false, 'in the summer he finds more tomorrow'); at(30); assert.equal(lean(w), false); at(33); assert(lean(w)); at(40); assert(lean(w))
+  assert.match(presentAt(w, false, {}).lines.join(' '), /You have no food/); s.carry = { 'dried herbs': { n: 2, old: 0, wet: 0 } } as never; assert(lean(w), 'a few bites are nothing'); s.carry = { 'cooked fish': { n: 6, old: 0, wet: 0 } } as never; assert.equal(lean(w), false)
 })
 test('what he ate, what was new, and the words of the form', t => {
   const { w } = world(t), s = w.state; well(w); s.events = [{ at: NOON, text: `Ate ${'cooked fish'}` }, { at: NOON, text: 'Ann said: "Ate roots"' }]; Object.assign(s.known, { 'ate cooked fish': NOON, 'well cooked fish': NOON, 'ate herbs': 1, 'well herbs': 1 })

@@ -21,7 +21,7 @@ import { Dreams } from './dreams.ts'
 import { Inner } from './inner.ts'
 import { KNOWS_MAKING, KNOWS_TONGUE, knowsNow } from './knows.ts'
 import type { Journal, Step } from './journal.ts'
-import { ALL_FOR_FIRE, presentAt, type Heard } from './present.ts'
+import { ALL_FOR_FIRE, lean, presentAt, type Heard } from './present.ts'
 import { LONG_ANSWER, NEAR_LIMIT, SHORT_MONEY, whyBored, whyLong } from './long.ts'
 import { alike, words as wordsIn } from './alike.ts'
 import type { Memory } from './memory.ts'
@@ -357,6 +357,8 @@ export class Mind {
   #foodPlan = { text: '', at: 0 }
   #heardOf: Heard = {} // of his food, only with "turns"
   /** How hungry he is, 0 to 4. */
+  /** Only with "turns": is his food what matters most now? When he is hungry, and when it is cold and he has almost nothing. */
+  get #eats(): boolean { return this.#hunger >= 2 || lean(this.#o.world) }
   get #hunger(): number { return this.#o.world.grown.needs?.all.find(o => o.key === 'food')?.step ?? 0 }
   /** The time of his life, without the time in which nobody was there for him. Only with his drive: without it a plan keeps no time. */
   get #lived(): number | undefined { const { world } = this.#o; return world.grown.drives ? world.now() - (world.state.away ?? 0) : undefined }
@@ -482,12 +484,12 @@ export class Mind {
     for (const m of memory.moments) if (thoughts.some(e => e.at === m.at && THOUGHT.test(m.text))) this.#told.add(m.id)
     this.#stands = []; this.#seenNow = []
     this.#marks(...memory.wishes.open)
-    if (this.#lived !== undefined && memory.wishes.takeTurns(this.#lived, this.#hunger >= 2)) this.#planned = 0 // he sees all of its plan once
+    if (this.#lived !== undefined && memory.wishes.takeTurns(this.#lived, grows('turns') && this.#eats)) this.#planned = 0 // he sees all of its plan once
     const tells = world.describe(true, memory.wishes.working && nowOf(memory.wishes.working)), turns = grows('turns'), { lines: present, left, heard: knows } = presentAt(world, first, turns ? (first ? { ...this.#heardOf, food: undefined } : this.#heardOf) : undefined) // in this order: describe() brings his body to now
     if (present.length) this.#stands = present
     if (knows) this.#then.push(() => { this.#heardOf = knows })
     if (left) this.#then.push(() => world.grown.needs?.heardOf(left, here.at))
-    const calm = turns && this.#hunger < 2
+    const calm = turns && !this.#eats
     const now = this.#apart([...this.#inner.soften(tells, first || mist).split('\n').filter(l => !calm || !FOOD_LORE.test(l)), ...(mist ? [MIST] : this.#mist.told ? [CLEAR] : [])]), about: string[] = [], events = first ? s.events.filter(e => e.at >= (memory.last?.start ?? 0) && !this.#left.events.has(`${e.at} ${e.text}`) && !heard.some(h => h.at === e.at && saidLine(h) === e.text) && !(now.includes(e.text) && here.at - e.at < HOUR)).slice(grows('sense') ? 0 : -25).map(e => ({ at: e.at, text: e.text.replace(/^Heard a voice/, 'A voice said') })) : [], before = ended(events, this.#left.events.size ? [] : this.#o.journal.steps, true, this.#before).slice(-25) // what is left out of what happened can stand in his acts too
     if (present.length) { this.#seenNow = tells.split('\n'); this.#marks(...memory.wishes.open) } // no fact stands beside a step when it stands there anyway
     // Only what is new, and always what people say. Then what he smells, hears and feels on his skin.
