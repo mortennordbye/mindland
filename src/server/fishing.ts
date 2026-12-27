@@ -54,7 +54,7 @@ export class Fishing {
     return `${s.carry.fish ? this.#p.gets({ fish: n }, 'caught') : `You have ${n > 1 ? 'two fish' : 'a fish'}.`} ${n > 1 ? 'They are' : 'It is'} cold and strong, and ${n > 1 ? 'they do' : 'it does'} not move any more.`
   }
 
-  /** The trap catches by itself, slowly. The water wears it, and it takes from the fish that live there. Looked at once in a while. */
+  /** The trap catches by itself, slowly. The water wears it. Fish swim by in all water, and where some live it catches more: it takes one of those as long as there are any. Looked at once in a while. */
   tick() {
     const s = this.#s, now = this.#now
     for (const t of s.built) if (t.what === 'fish trap' && t.left <= 0 && !(s.activity.kind === 'apart' && s.activity.id === t.id)) { // no fish swims in while his paws are in it
@@ -62,9 +62,9 @@ export class Fishing {
       if (n_ < 1) continue
       s.built = s.built.map(o => (o === t ? { ...o, at: now, wear: Math.min(1, o.wear + 0.02) } : o))
       if (n >= 3 || t.wear > TRAP_TORN || s.built.some(o => o.what === 'fish trap' && o.left <= 0 && o.id !== t.id && Math.hypot(o.x - t.x, o.z - t.z) < TRAPS_APART && s.built.findIndex(b => b.id === o.id) < s.built.findIndex(b => b.id === t.id))) continue
-      const src = sourcesNear([t.x, t.z], 3).find(o => o.what === 'fish'), much = (src ? 0.95 : 0.8) * inSeason('fish', now, s) * (1 - 0.5 * t.wear)
-      if ((hash(`${t.id} ${Math.floor(now / HOUR)}`) % 1000) / 1000 > much || (src && amountAt(src.id, s.taken, now, s) < 1)) continue
-      if (src) s.taken = takeFrom(src.id, 1, s.taken, now, s).taken
+      const src = sourcesNear([t.x, t.z], 3).find(o => o.what === 'fish'), lives = !!src && amountAt(src.id, s.taken, now, s) >= 1, much = (lives ? 0.95 : 0.8) * inSeason('fish', now, s) * (1 - 0.5 * t.wear)
+      if ((hash(`${t.id} ${Math.floor(now / HOUR)}`) % 1000) / 1000 > much) continue
+      if (lives) s.taken = takeFrom(src.id, 1, s.taken, now, s).taken
       s.heaps = h ? s.heaps.map(o => (o === h ? { ...o, has: put(o.has, 'fish', 1) } : o)) : [...s.heaps, { id: `h${++s.made}`, x: t.x, z: t.z, in: t.id, has: { fish: { n: 1, old: 0, wet: 0 } } }]
     }
   }

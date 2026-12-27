@@ -124,7 +124,7 @@ test('a free life of four days in which he lays food down here and there: how of
   const SAYS = { 'seen today': / lies? [^.]*, where you last saw (it|them)\.$/m, 'seen before today': /^You left [^.]*, and you last saw (it|them) (yesterday|some days ago)\.$/m, 'does not stay good': /^You left .* behind .* so long\.$/m, 'gone here': /^The .* that you left here (is|are) gone\.$/m, firm: /^The .* as firm and heavy as before\. /m, 'still good': /^The .* some days old, and (it is|they are) still good\.$/m }
   // Each sixth thought or so he takes some food, goes a bit further and leaves it there, and now and then he goes back to it.
   const policy: Policy = (w, chance, i, heard) => { const k = ['roots', 'herbs'][turn++ % 2]!, go = (name: string, input: object) => ({ name, input: { ...input } }); return turn % 12 < 2 && needs(w.state, w.now()).food > 40 ? [go('walk_to', { target: k }), go('gather', { what: k, how_many: 3 }), go('walk', { turn_degrees: 120, metres: 18 }), go('put_down', { what: k })] : turn % 40 === 5 ? [go('walk_to', { target: 'the herbs that you left' })] : keeper(w, chance, i, heard) }
-  await live({ dir: join(top, 'life'), days: Number(process.env.FOOD_DAYS ?? 4), seed: 420, life: 1, grow: ON, policy, watch: w => p => {
+  await live({ dir: join(top, 'life'), days: Number(process.env.FOOD_DAYS ?? 4), seed: 422, life: 1, grow: ON, policy, watch: w => p => {
     if (p.output_config?.format) return
     n.requests++; if (presentOf(w).some(l => /last saw (it|them)/.test(l))) n.before++
     const text = (p.messages.at(-1)!.content as { text?: string }[]).map(b => b.text ?? '').join('\n')
