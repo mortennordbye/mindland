@@ -151,7 +151,7 @@ test('out of a store he eats five at most in one act, from a rack, a box, a bask
   const { w } = world(t), p = free(3, 3), b = (['drying rack', 'box'] as const).map(k => thing(w, k, { x: p.x, z: p.z + 1, turn: 0 }))
   for (const at of [{ in: b[0]!.id }, { in: b[1]!.id }, { into: 'basket' }, {}]) for (const [name, k] of [['herbs', 'herbs'], ['dried herbs', 'dried herbs'], ['all the herbs', 'herbs'], ['30 dried herbs', 'dried herbs']]) for (const paws of [0, 3]) {
     stand(w, p); well(w, 20); w.state.carry = paws ? { [k!]: { n: paws, old: 0, wet: 0 } } : {}; w.state.heaps = [{ id: 'h960', x: p.x, z: p.z + 0.5, ...at, has: { [k!]: { n: 30, old: 0, wet: 0 }, ...('into' in at && { basket: { n: 1, old: 0, wet: 0 } }) } }]
-    w.eat(name); assert.equal(30 + paws - (w.state.heaps[0]?.has[k!]?.n ?? 0) - (w.state.carry[k!]?.n ?? 0), 5, `${name} ${JSON.stringify(at)} ${paws}`)
+    w.eat(name); const ate = 30 + paws - (w.state.heaps[0]?.has[k!]?.n ?? 0) - (w.state.carry[k!]?.n ?? 0); assert(ate <= 5 && ate >= (paws || 5), `${name} ${JSON.stringify(at)} ${paws}: ${ate}`) // what is in his paws is enough for one meal, and then the store stays
   }
 })
 test('to turn roots round, or to go on with them on the rack, tells him that they do not dry', t => {

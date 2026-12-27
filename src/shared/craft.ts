@@ -396,6 +396,8 @@ export function shelterFrame(words: string): boolean {
   if (!/\bframe(s|work)?\b/.test(t) || namesIn(t).some(o => o.first && !['some shelter', 'some roof', 'wall'].includes(o.what))) return false
   return /\b(shelter|lean to|leaning|roof|cover|hut|house|home|cabin|den|tent)\b|\b(hide|sleep) (in|under)\b|\bover (me|my head|my bed)\b|\b(rain|wind)\b/.test(t) || (!/\bround\b/.test(t) && !t.replace(PLAIN_FRAME, ' ').replace(PART, ' ').replace(MAKES, ' ').trim())
 }
+/** What he wears has the rain in its words too. */
+const WEARS = /\b(hats?|hood|umbrella|parasol|gloves?|mittens?|socks?|shoes?|boots?|scarf|helmet|crown|mask)\b/
 /** His words for a shelter of sticks that lean, and for its parts. */
 const LEAN_TO = /\b(shelter|lean to|leaning (sticks|poles)|row of (\w+ )?sticks)\b/
 
@@ -414,6 +416,7 @@ export function meant(action: Action, have: Have, idea: string, on: string, near
   const leafy = any(s => roofing(s) > 0), clay = kinds.length > 0 && kinds.every(k => (stuff(k).sticky ?? 0) > 0.5 && stuff(k).sticky! < 1), upright = any(s => form('post').roles.post!.is(s)), sticks = any(s => leg(s) > 0), soft = any(s => s.soft && !s.food)
   if (words && bedSides(idea, on) && !near.posts && !near.wall && !full('bed') && !kinds.every(k => stuff(k).soft)) return undefined // loose leaves hold nothing up: see #sides in trying.ts
   if (/\bbundle\b/.test(words) && action === 'tie') return undefined
+  if (WEARS.test(words) && !names.some(o => o.first) && !/\b(shelter|roof|sticks|house)\b/.test(`${words} ${at}`)) return undefined // "a hat that keeps the rain off" is no roof
   // Sticks and poles that he brings to a shelter with open places go into it, whatever he calls that work.
   if (near.frameOpen && !(near.frame && leafy) && !near.posts && can('frame') && sticks && (/\b(shelter|lean to|leaning|hut|den)\b/.test(`${words} ${at}`) || /\bframe\b/.test(at) || shelterFrame(words))) return 'frame'
   if (near.frame && kinds.length > 0 && kinds.every(k => leg(stuff(k)) > 0) && !near.posts && ['stack', 'lean', 'tie', 'hang'].includes(action) && /\b(gaps?|holes?|opening|open side|close)\b/.test(words)) return 'frame' // he closes the shelter with sticks

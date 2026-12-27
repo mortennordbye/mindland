@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
 import { heap, fire, NATURE, SOURCES, spot, thing } from './home.ts'
 import { DRY, his, WET } from './his.ts'
-import { forgetStuff, exactly, nameStuff, stuff, STUFF, whichOf, type Have } from '../src/shared/craft.ts'
+import { forgetStuff, exactly, meant, nameStuff, stuff, STUFF, whichOf, type Have } from '../src/shared/craft.ts'
 import { canKeep, cook, potFood, siteFor, type Built } from '../src/shared/made.ts'
 import { waterNear } from '../src/shared/land.ts'
 
@@ -158,4 +158,10 @@ test('he goes on with the house by any of its names, and hears that an open post
     ...['a post at the next corner', 'another post for the house'].map((idea): Row => [post, 'try', ['raise', ['1 log'], undefined, idea], { says: /is not done yet, and you go on with it/, new: null }, 400]),
     [{ paws: { stick: 1 } }, 'try', ['dig', ['1 stick'], 'grass here', 'a bare patch of earth for a fire'], { new: null, paws: { stick: 1 } }, 60],
   ])
+})
+
+test('a hat is no roof, and leaves over his herbs dry nothing and hang nothing', async t => {
+  const h = bench(t)
+  for (const idea of ['a hat of ferns that keeps the rain off my head', 'a hat against the rain', 'mittens for the cold rain']) for (const frame of [true, false]) assert(!['cover', 'frame', 'wall'].includes(meant('tie', { fern: 6, vine: 1 }, idea, '', { frame, cover: false, posts: 0, beams: false, wall: false, water: false, tree: false }) ?? ''), idea)
+  await h.all(([['spread', ['3 leaves'], 'herbs', 'cover the herbs with leaves'], ['cover', ['herbs'], undefined, 'cover them with leaves so they stay dry'], ['cover', ['the herbs', 'leaves'], undefined, 'keep the rain off the herbs'], ['use', ['leaves'], 'herbs', 'cover them']] as Exclude<Row[2], Record<string, unknown>>[]).map((input): Row => [{ paws: { leaves: 3 }, by: { herbs: 4 } }, 'try', input, { by: { herbs: 4, leaves: 3 }, says: /They slide off/ }, 10]))
 })

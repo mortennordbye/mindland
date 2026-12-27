@@ -866,9 +866,18 @@ export class Trying {
   }
   /** "Use the trap: empty it", "open the mailbox", "use the fire on the fish". The thing exists, so he does that with it, or he sees at once that nothing comes of it. He never begins other work for these words. undefined: it is another try. */
   #uses(t: Try): string | undefined {
-    const s = this.#s, word = t.action.toLowerCase().trim(), idea = (t.idea ?? '').toLowerCase(), on = [t.on, t.where].filter(Boolean).join(' ').toLowerCase(), all = `${word} ${idea}`, use = /^use\b/.test(word), one = t.things.length === 1 ? t.things[0]! : ''
-    if (!one || this.#lent) return
-    const lies = this.#lies(one), k = parse(one)?.what, have = this.have()
+    const s = this.#s, word = t.action.toLowerCase().trim(), idea = (t.idea ?? '').toLowerCase(), on = [t.on, t.where].filter(Boolean).join(' ').toLowerCase(), all = `${word} ${idea}`, use = /^use\b/.test(word), one = t.things.length === 1 ? t.things[0]! : '', have = this.have()
+    if (this.#lent) return
+    if (/^(cover|spread|lay|put|place|use|hide)\b/.test(word) && /\b(cover\w*|over|(from|off) the (rain|sun)|rain off|hide)\b/.test(all) && !/\b(roof|shelter|house|hut|sticks|fire|ground|dig|hole|pit)\b/.test(`${on} ${idea}`)) { // leaves over his herbs: no roof and no drying
+      const said = [...t.things, t.on ?? '', ...idea.split(/\b(?:with|under|over|the)\b/)].map(o => parse(this.#exact(o))?.what).filter((k): k is string => !!k && !!have[k]), food = said.find(k => stuff(k).food), over = said.find(k => !stuff(k).food && (stuff(k).leafy ?? 0) > 0.3)
+      if (food && over) {
+        for (const k of [food, over]) if (s.carry[k]) this.layDown(k, 'on the ground')
+        this.#do('spread', 0.05, { event: `Laid ${plainOf(over)} on ${plainOf(food)}` })
+        return `You lay the ${plainOf(over)} over the ${plainOf(food)}. They are light, and nothing holds them there. They slide off, and all of it lies side by side on the ground.`
+      }
+    }
+    if (!one) return
+    const lies = this.#lies(one), k = parse(one)?.what
     if (lies?.id === 'top' && /\b(spin\w*|twirl\w*|twist\w*|danc\w*|turn\w*|use)\b/.test(all) && !/^(throw|float|burn|hit|cut|dig)$/.test(word)) {
       this.#b.enjoy(lies.name, 8, lies.id); this.#do('roll', 0.02, { event: `Spun the ${lies.name}` })
       return `You turn the ${lies.name} between your paws and let go. It dances on its point, and its stripes run into each other. Then it leans over, rolls and lies still.`
@@ -1603,9 +1612,11 @@ export class Trying {
     }
     return { mix, used }
   }
+  /** The newest open part of his home, when he calls it by the name of all of it: "the house" is also its first post. */
+  #ofHouse(name: string, far: number): Built | undefined { const s = this.#s; return HOUSE_WORD.test(name) ? s.built.filter(o => o.site && !o.held && o.left > 0 && distanceTo(o, s.x, s.z) < far).sort((a, b) => b.at - a.at)[0] : undefined }
   /** The place of a work of his that is not done or that is worn, by its name, so that he can walk to it first. Without a name the nearest one that is not done. undefined: he has none that he can mean, or it is too far away. */
   workAt(name = ''): Built | undefined {
-    const s = this.#s, open = (b: Built) => b.what !== 'mailbox' && !isOwn(b) && (b.left > 0 || (!!name && b.wear > 0.1)), b = name ? this.#thing(name, open, KNOWN) : s.built.filter(b => !b.held && open(b) && distanceTo(b, s.x, s.z) < KNOWN).sort((a, b) => distanceTo(a, s.x, s.z) - distanceTo(b, s.x, s.z))[0]
+    const s = this.#s, open = (b: Built) => b.what !== 'mailbox' && !isOwn(b) && (b.left > 0 || (!!name && b.wear > 0.1)), b = name ? this.#thing(name, open, KNOWN) ?? this.#ofHouse(name, KNOWN) : s.built.filter(b => !b.held && open(b) && distanceTo(b, s.x, s.z) < KNOWN).sort((a, b) => distanceTo(a, s.x, s.z) - distanceTo(b, s.x, s.z))[0]
     return b
   }
 
@@ -1616,7 +1627,7 @@ export class Trying {
     if (this.#b.heavy()) return `Your paws are full. You hold the ${this.#b.heavy()}.`
     const mended = name && this.clothes.mend(name)
     if (mended) return mended
-    const open = (b: Built) => b.left > 0 || b.wear > 0.1, b = name ? this.#thing(name, open) ?? this.#thing(name) ?? this.own.find(name) ?? (HOUSE_WORD.test(name) ? s.built.filter(o => o.site && !o.held && o.left > 0 && distanceTo(o, s.x, s.z) < BESIDE).sort((a, b) => b.at - a.at)[0] : undefined) : s.built.filter(o => !o.held && o.left > 0 && distanceTo(o, s.x, s.z) < BESIDE).sort((a, b) => b.at - a.at)[0]
+    const open = (b: Built) => b.left > 0 || b.wear > 0.1, b = name ? this.#thing(name, open) ?? this.#thing(name) ?? this.own.find(name) ?? this.#ofHouse(name, BESIDE) : s.built.filter(o => !o.held && o.left > 0 && distanceTo(o, s.x, s.z) < BESIDE).sort((a, b) => b.at - a.at)[0]
     const ground = !b || (!name && b.left <= 0) ? this.#felling.goOn(name, hours) ?? this.#b.grown?.by('stone', p => p.goOn(name)) ?? this.#b.grown?.by('boat', p => p.goOn(name ?? '')) ?? this.digging?.goOn(name, hours) : undefined
     if (ground) return ground
     if (!b) {
