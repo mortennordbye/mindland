@@ -52,8 +52,8 @@ def weights(P, I, B, voxel, leg=0):
         for i in np.where(bad)[0]: W[i, np.argmin([np.linalg.norm(Q[i] - (p + (q - p) * np.clip((Q[i] - p) @ (q - p) / max(1e-9, (q - p) @ (q - p)), 0, 1))) for _, p, q in B.values()])] = 1
     if leg: # a small body lies on its feet: the lower legs move only what is near them, not the belly
         for j, n in enumerate(names):
-            if n[0] in 'fh' and n[1] in '123':
-                _, p, q = B[n]; t = np.clip((Q - p) @ (q - p) / max(1e-9, (q - p) @ (q - p)), 0, 1); d = np.linalg.norm(Q - p - t[:, None] * (q - p), axis=1); k = smooth(leg * 1.9, leg, d); W[:, names.index(n[0] + '0' + n[-1])] += W[:, j] * (1 - k) * .35; W[:, names.index('chest' if n[0] == 'f' else 'pelvis')] += W[:, j] * (1 - k) * .65; W[:, j] *= k
+            if n[0] in 'fh' and n[1] in '0123':
+                _, p, q = B[n]; t = np.clip((Q - p) @ (q - p) / max(1e-9, (q - p) @ (q - p)), 0, 1); d = np.linalg.norm(Q - p - t[:, None] * (q - p), axis=1); big = 1.7 if n[1] == '0' else 1; k = smooth(leg * 1.9 * big, leg * big, d); W[:, names.index('chest' if n[0] == 'f' else 'pelvis')] += W[:, j] * (1 - k); W[:, j] *= k
     print('  weights', len(Q), 'points,', bad.sum(), 'without heat'); t = near(Q)
     def of(X): 
         out = np.zeros((len(X), W.shape[1]))

@@ -25,7 +25,7 @@ const angleTo = (y: number, z: number, ty: number, tz: number) => round(Math.ata
 type Way = { stride?: number; bend?: number; hop?: number; nod?: number; tail: readonly [up: number, swing: number, fast: number]; tailRuns?: number; tailSits?: number; tailSleeps?: number; neck?: number; lies: 'paws' | 'under'; sleeps: 'curl' | 'flat' | 'aside'; upright?: number }
 const WAYS: Record<string, Way> = {
   dog: { bend: 0.8, tail: [0, 0.16, 5], tailSits: 0.2, tailSleeps: -1.25, lies: 'paws', sleeps: 'curl' }, cat: { bend: 1, tail: [0.35, 0.22, 1.3], tailRuns: 0.35, tailSits: -0.2, lies: 'paws', sleeps: 'curl' },
-  fox: { bend: 0.9, tail: [0.62, 0.1, 1.4], tailRuns: 0.95, tailSits: 0.1, lies: 'paws', sleeps: 'curl' }, squirrel: { stride: 1.5, bend: 1.5, hop: 1, tail: [0, 0.1, 9], tailRuns: -0.55, tailSits: 0.35, lies: 'paws', sleeps: 'curl', upright: 0.92 },
+  fox: { bend: 0.9, tail: [0.62, 0.1, 1.4], tailRuns: 0.95, tailSits: 0.1, lies: 'paws', sleeps: 'curl' }, squirrel: { stride: 1.5, bend: 1.5, hop: 1, tail: [0, 0.1, 9], tailRuns: -0.42, tailSits: 0.35, lies: 'paws', sleeps: 'curl', upright: 0.92 },
   mouse: { stride: 1.2, bend: 0.5, tail: [0, 0.22, 1.7], tailSits: 0, lies: 'paws', sleeps: 'curl', upright: 0.72 }, hedgehog: { bend: 0.1, tail: [0, 0, 1], lies: 'paws', sleeps: 'curl' },
   pig: { bend: 0.25, nod: 0.5, tail: [0, 0.35, 6], lies: 'under', sleeps: 'flat' }, cow: { bend: 0.12, nod: 1, tail: [0, 0.2, 1.5], lies: 'under', sleeps: 'aside' }, horse: { bend: 0.2, nod: 1, tail: [0.12, 0.22, 1.9], tailRuns: 0.55, lies: 'under', sleeps: 'aside' },
   hen: { tail: [0, 0, 1], lies: 'under', sleeps: 'aside' },
@@ -152,7 +152,7 @@ export class Gait {
       -0.465 * Math.min(1, neckDown) * k.eat * 0.65 - 0.465 * Math.min(1, rest) * deep - k.look * 0.5 - rock * 0.5 + nibble + k.sit * (w.upright ? 0.12 : 0) + (k.eat ? 0.1 * dig : 0) + k.stroke * -0.12, k.yaw + turn * 0.6 + k.curl * 0.95 + k.aside * 1.1 + chew * 0.8, k.curl * 0.25 + k.stroke * 0.12 * Math.sign(k.yaw || 1))
     // The tail.
     const happy = k.stroke * (this.shape.kind === 'dog' ? 1 : 0), up = mix(mix(mix(w.tail[0], w.tailRuns ?? w.tail[0], M * bound), w.tailSits ?? w.tail[0], k.sit), mix(0.12, w.tailSleeps ?? 0.12, k.curl), k.lie) - arch * -4, wag = (w.tail[1] * (0.6 + 0.4 * M) + 0.42 * happy) * alive * (1 - 0.8 * k.lie)
-    if (happy) { const r = this.#t; this.#t = r * 2.6; this.#tail(pitch * (1 - 0.75 * k.sit), up, 0, wag, k.curl * 1.5, py); this.#t = r } else this.#tail(pitch * (1 - 0.8 * k.sit), up, k.sit * (w.upright ? 0 : -0.35), wag, k.curl * 1.5 + k.sit * (w.upright ? 0 : 0.8) + k.lie * (1 - k.curl) * 0.35, py)
+    if (happy) { const r = this.#t; this.#t = r * 2.6; this.#tail(pitch * (1 - 0.75 * k.sit), up, 0, wag, k.curl * 1.5, py); this.#t = r } else this.#tail(pitch * (1 - 0.8 * k.sit) * (1 - 0.7 * bound * M), up, k.sit * (w.upright ? 0 : -0.35), wag, k.curl * 1.5 + k.sit * (w.upright ? 0 : 0.8) + k.lie * (1 - k.curl) * 0.35, py)
     // The legs.
     const offs = { hl: 0, hr: mix(mix(0.5, 0.5, trot), hop ? 0.03 : 0.1, bound), fl: mix(mix(0.25, 0.5, trot), hop ? 0.42 : 0.52, bound), fr: mix(mix(0.75, 1, trot), hop ? 0.46 : 0.64, bound) }
     for (const s of ['l', 'r'] as const) for (const g of ['h', 'f'] as const) {
