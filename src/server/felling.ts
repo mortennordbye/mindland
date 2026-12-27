@@ -43,7 +43,7 @@ const MARK = /\b(marks?|carve|sign|signs|letters?|words?|names?|pictures?|faces?
 const ON = /^((the|my|this|that|a|at|on|of|in|with|begun|open|half|whole|big|small|old|down) )*(tree|trunk|pine|cut|cutting|felling|chopping|tree trunk|cut (in|on|of) the (tree|trunk)|cutting (down )?(the |this )?(whole )?(tree|trunk)( down)?|chopping (down )?(the |this )?(tree|trunk)( down)?|felling (the |this )?(tree|trunk))$/
 
 /** A birch and a rowan are trees for the axe. Without them in his land these are only words. */
-const asTree = (t: string) => (grows('birch') ? t.replace(/\b(birch(es)?|rowans?|saplings?)( trees?)?\b/g, 'tree') : t)
+export const asTree = (t: string) => (grows('birch') ? t.replace(/\b(birch(es)?|rowans?|saplings?)( trees?)?\b/g, 'tree') : t)
 
 export class Felling {
   #p: Paws

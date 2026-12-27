@@ -31,7 +31,7 @@ import { back, isMat, lie, matCalled, named, onBed, opened, rolls, weighs } from
 import { does, isOwn, joins, theOwn, wished } from '../shared/own.ts'
 import { another, aside, elsewise } from '../shared/which.ts'
 import { actIn, Owns } from './own.ts'
-import { Felling } from './felling.ts'
+import { asTree, Felling } from './felling.ts'
 import { Woodwork } from './woodwork.ts'
 import type { Body } from './making.ts'
 import { NO_PLAY, Playing } from './playing.ts'
@@ -61,6 +61,8 @@ const OPEN_SIDE = ' One side is open. You go in and out there.'
 const PAST: Record<Action, string> = { tie: 'tied', stack: 'stacked', lean: 'leaned together', hit: 'hit', cut: 'cut', dig: 'dug', weave: 'woven', spread: 'spread out', press: 'pressed', rub: 'rubbed', burn: 'put to the fire', hang: 'hung up', dry: 'dried', cook: 'cooked', plant: 'put into the earth', throw: 'thrown', float: 'laid on the water', roll: 'rolled', blow: 'blown into' }
 const CUTS = 4, TREE_BACK = 30, BARK_BACK = 40 // how often one tree gives wood, and his days until it can give all of it again
 /** He wants to get into the cone, and not to bury it, to hang it up or to press it into clay. What he clearly says of the cone or its seeds comes before what he wants to do with them later. */
+/** "The birch" is a tree for each act at a tree. Its bark, twigs and wood keep their words. */
+const asLow = (o: string) => (/^((at|on|to|from|of|against|under|the|a|this|that|small|big|young|white) )*(birch|rowan|sapling)( tree| trunk)?$/i.test(o.trim()) ? asTree(o.toLowerCase()) : o)
 const opens = (t: Try) => { const idea = (t.idea ?? '').trim(), said = `${t.action} ${idea}`, open = '(open|crack|break|smash|split)\\w*'; return new RegExp(`\\b${open} (it|((the|a|my|this) )?(\\w+ )?cone)\\b|\\b(get|take|pick|pull|shake)\\w* (out )?(the |its |some |at the )?(seeds|kernels|nuts)\\b`, 'i').test(said) || (/\b(open\w*|crack\w*|break\w*|broken?|smash\w*|split\w*|seeds?|kernels?|scales?|nuts?)\b/i.test(said) && !/\b(bury|plant\w*|grows?|tree|print|string|hangs?|necklace|holes?|ground|earth|soil)\b/i.test(idea)) }
 const FELL = (cone: string) => (cone === 'cone' ? 'They fell out long ago.' : 'They fell out when it opened.') // the first one lay there open
 /** How long it takes to take so many up from the ground, or off the plant. */
@@ -858,7 +860,7 @@ export class Trying {
       if (natural) return natural
       if (this.#toFire(t)) t = { ...t, action: 'burn' }
     }
-    if (!this.#lent && !tooWeak(s, 'hit') && !this.#b.heavy() && !t.things.some(o => this.own.find(o))) { const wood = this.#felling.attempt(t) ?? this.#wood.before(t); if (typeof wood === 'string') return wood; t = wood }
+    if (!this.#lent && !tooWeak(s, 'hit') && !this.#b.heavy() && !t.things.some(o => this.own.find(o))) { const wood = this.#felling.attempt(t) ?? this.#wood.before(t); if (typeof wood === 'string') return wood; t = grows('birch') && treeNear(s.x, s.z) ? { ...wood, things: wood.things.map(asLow), ...(wood.on && { on: asLow(wood.on) }), ...(wood.where && { where: asLow(wood.where) }) } : wood }
     // A thing that he invented has its own answers. All other throwing, floating and rolling is play.
     const own = !this.#lent && t.things.some(o => this.own.find(o))
     const was = s.activity, says = (own || tooWeak(s, 'dig') || this.#b.heavy() ? undefined : this.stores.attempt(t) ?? this.digging?.attempt(t)) ?? (own ? undefined : this.play.attempt(t)) ?? this.play.dug(this.#attempt(t)), a = s.activity

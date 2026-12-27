@@ -238,6 +238,8 @@ test('while his mind waits nothing of the land is made again', t => {
 test('he looks at a bush, at the young plants and at the birch by many names', t => {
   const { w, s } = life(t, ['birch'], keeps(newDir(t), ALL)), o = bushesNear(s.x, s.z, 120).find(o => o.kind === 'hazel' && !bushesNear(o.x, o.z, 5).some(q => q !== o) && beside(w, o))!
   for (const word of ['hazel', 'the bush', 'the bushes', 'large bush', 'hazel bush']) { assert.match(sight(s, T0, word).text, /hazel/, word); const way = wayTo(s, word, T0); assert(typeof way !== 'string' && way.name === 'the nearest hazel', word) }
+  assert.match(w.making.tries.attempt({ action: 'hit', things: ['the hazel'] }), /bend and spring back/); s.activity = { kind: 'idle' }; assert.match(w.making.tries.attempt({ action: 'pick', things: ['nuts'], on: 'hazel' }), /nothing to eat/); s.activity = { kind: 'idle' }
   assert(o); const birch = treesNear(s.x, s.z, 120).find(o => o.model === 'birch' && o.size > 6 && !treesNear(o.x, o.z, 3.4).some(q => q.x !== o.x) && beside(w, { ...o, r: o.trunk })); assert(birch)
   for (const [action, things, on, idea] of [['peel', ['the birch']], ['use', ['paws'], 'birch', 'peel off the bark'], ['cut', ['bark'], 'the birch', 'sheets']] as const) { s.trees = {} as typeof s.trees; s.activity = { kind: 'idle' }; assert.match(w.making.tries.attempt({ action, things: [...things], ...(on && { on }), ...(idea && { idea }) }), /claw under the white bark/, action) }
+  s.activity = { kind: 'idle' }; assert.match(w.making.tries.attempt({ action: 'hit', things: ['the birch'] }), /^The tree does not move/)
 })

@@ -164,9 +164,9 @@ export function treeLook(t: Tree, now: number, s: State): string | undefined {
 export const bushOf = (s: { x: number; z: number }, kind?: Bush['kind'], r = 18): Bush | undefined => (grows('birch') ? bushesNear(s.x, s.z, r).filter(o => !kind || o.kind === kind).sort((a, b) => off(a, s.x, s.z) - a.r - off(b, s.x, s.z) + b.r)[0] : undefined)
 export function bushLook(o: Bush, now: number, s: State): string {
   const y = yearAt(now, s), bare = y.leaves < 0.3, fall = y.fall > 0.5
-  if (o.kind === 'hazel') return `Many straight stems of the hazel come out of one foot. ${bare ? 'They are bare.' : `Its leaves are round and ${fall ? 'yellow' : 'soft'}.`}`
-  if (o.kind === 'willow') return `The willow stands close to the water. ${bare ? 'Its long thin twigs are bare.' : `Its leaves are long and narrow${fall ? ', and they are yellow' : ''}.`}`
-  return `The stems of the wild rose bend over to all sides, and they have thorns. ${bare ? 'No leaves are on them.' : roseOpen(y) ? 'Pink flowers are open on it.' : fall ? 'Its leaves are yellow.' : 'It has small green leaves and no flowers.'}`
+  if (o.kind === 'hazel') return `Many straight stems of the hazel come out of one foot. ${bare ? 'They are bare.' : `Its leaves are round and ${fall ? 'yellow and brown' : 'soft'}.`}`
+  if (o.kind === 'willow') return `The willow stands close to the water. ${bare ? 'Its long thin twigs are bare.' : `Its leaves are long and narrow${fall ? ', and they are yellow and brown' : ''}.`}`
+  return `The stems of the wild rose bend over to all sides, and they have thorns. ${bare ? 'No leaves are on them.' : roseOpen(y) ? 'Pink flowers are open on it.' : fall ? 'Its leaves are yellow and brown.' : 'It has small green leaves and no flowers.'}`
 }
 /** "The bush", "the bushes": the nearest one that stands there, when he names no kind. */
 export const anyBush = (s: { x: number; z: number }, t: string): Bush | undefined => (/^(\w+ ){0,2}(bush|bushes|shrubs?)$/.test(t) ? bushOf(s) : undefined)

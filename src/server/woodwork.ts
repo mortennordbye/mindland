@@ -11,7 +11,7 @@ import type { Tree } from '../shared/terrain.ts'
 import { newBushesNear, newTreesNear, roseOpen, stands, type Bush } from '../shared/grove.ts'
 import { grows } from '../shared/grow.ts'
 import { yearAt } from '../shared/seasons.ts'
-import { bushAt, bushName, type Groves } from './grove.ts'
+import { bushAt, bushName, namedBush, type Groves } from './grove.ts'
 import type { Body } from './making.ts'
 import type { Try } from './trying.ts'
 
@@ -45,6 +45,10 @@ export class Woodwork {
       if (tree.model === 'birch' && !edge) return this.#peels(tree)
     }
     if (bush && word !== 'split' && (hands || /^(cut|chop)$/.test(word)) && (!tree || BUSH.test(said)) && (BUSH.test(said) ? !t.things.some(o => parse(o)?.what !== 'stick' && all[parse(o)?.what ?? '']) || BRANCH.test(said) : BRANCH.test(said) && !all.stick)) return this.#twigs(bush)
+    if (bush && t.things.length && t.things.every(o => namedBush(o.toLowerCase().replace(/^(the|a|an|this|that) /, '')) === bush.kind || /^(the |a |this |that )?bush$/i.test(o))) { // his whole paw on it, and no part of it named
+      this.#p.body.face([bush.x, bush.z])
+      return this.#p.fail('hit', `The stems of the ${bushName(bush.kind)} bend and spring back, and it stands as before.`, 0.1)
+    }
     if (tree && !tool && (BREAKS.test(word) || TAKES.test(word) || /^(peel|strip|scrape)$/.test(word))) {
       if (BARK.test(said) && !all.bark) {
         if (edge) return { ...t, action: 'cut', on: `the bark of the tree` }
