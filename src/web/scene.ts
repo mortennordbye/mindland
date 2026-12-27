@@ -32,6 +32,7 @@ import { Sprout } from './sprout.ts'
 import { Field } from './field.ts'
 import { Carts } from './cart.ts'
 import { Broken } from './stone.ts'
+import { Boats } from './boat.ts'
 import { Trails } from './trails.ts'
 import { SCALE, EYE_HEIGHT, upright, type Raccoon } from './raccoon.ts'
 
@@ -111,7 +112,7 @@ export class Scene {
   next: View['next']
   /** Makes a second body like his. */
   another: () => Raccoon = () => { throw new Error('this page makes no second raccoon') }
-  #trails?: Trails; #sprout?: Sprout; #broken?: Broken; #carts?: Carts; #field?: Field; #other?: OtherOne; #phone: boolean
+  #trails?: Trails; #sprout?: Sprout; #broken?: Broken; #carts?: Carts; #field?: Field; #boats?: Boats; #other?: OtherOne; #phone: boolean
   constructor(renderer: THREE.WebGLRenderer, raccoon: Raccoon, garden: Garden, q: Quality) {
     this.#phone = !q.exact && q.reach < 400
     this.#garden = garden; this.ground = new GroundLive(garden)
@@ -295,7 +296,7 @@ export class Scene {
       return { ...p, id: b.id, kind: b.kind, look: b.look, size: b.size, grey: b.grey, thin: b.thin, ...(b.cold && { cold: true }), pace: b.pace, him: face }
     })
   }
-  #nexts(s: State, now: number, camera: THREE.Camera, all: boolean) {
+  #nexts(s: State, now: number, camera: THREE.Camera, all = false) {
     const n = this.next
     if (n?.trails) this.#trails ??= this.#add(new Trails(this.#garden.made.materials))
     if (n?.sprout) this.#sprout ??= this.#add(new Sprout(this.#garden.made.materials))
@@ -303,6 +304,8 @@ export class Scene {
     if (n?.farm) this.#field ??= this.#add(new Field())
     this.#field?.update(n?.farm, s.built, camera, this.#phone, all, this.ground.changed, b => doneNow(b, s.activity, now))
     this.#broken?.update(n?.stone, camera, this.#phone)
+    if (n?.boat && !this.#boats) { const b = (this.#boats = this.#add(new Boats(this.#garden.made.materials))); this.#garden.lies = bare => b.clear(bare) }
+    this.#boats?.update(n?.boat, s, now, camera, all)
     this.#trails?.update(n?.trails, camera, this.#phone); this.#sprout?.update(n?.sprout, camera, this.#phone, n?.trails); this.#other?.update(n?.other, s, now, camera, this.#phone)
   }
 
@@ -378,7 +381,7 @@ export class Scene {
     })
     for (const [id, o] of this.#items) if (!s.items.some(i => i.id === id)) { o.removeFromParent(); this.#items.delete(id); if (!isFruit(id)) o.traverse(m => { if (m instanceof THREE.Mesh) m.geometry.dispose() }) }
     // Trees stand still: a new shadow map only when the sun or the body moves, and then not in each frame.
-    const p = this.raccoon.root.position, key = `${this.raccoon.job ? Math.floor(t * 8) : ''}${p.x.toFixed(2)},${p.z.toFixed(2)},${a.kind},${s.holding},${this.#garden.made.changed},${this.#garden.made.hearth.changed},${this.#wonders.changed},${this.#play.changed},${this.#broken?.changed ?? 0},${this.#carts?.changed ?? 0},${this.#field?.changed ?? 0},${this.#garden.sources.changed},${this.#garden.old.changed},${this.#garden.deposits.changed},${this.#garden.land.all.size},${this.ground.changed},${this.#felling.changed},${this.animals.shadow}${this.#other ? `,${this.#other.changed}` : ''}`
+    const p = this.raccoon.root.position, key = `${this.raccoon.job ? Math.floor(t * 8) : ''}${p.x.toFixed(2)},${p.z.toFixed(2)},${a.kind},${s.holding},${this.#garden.made.changed},${this.#garden.made.hearth.changed},${this.#wonders.changed},${this.#play.changed},${this.#broken?.changed ?? 0},${this.#carts?.changed ?? 0},${this.#field?.changed ?? 0},${this.#boats?.changed ?? 0},${this.#garden.sources.changed},${this.#garden.old.changed},${this.#garden.deposits.changed},${this.#garden.land.all.size},${this.ground.changed},${this.#felling.changed},${this.animals.shadow}${this.#other ? `,${this.#other.changed}` : ''}`
     this.#garden.shadows = key !== this.#shadow.key && this.#shadow.frame <= 0
     if (this.#garden.shadows) { this.#shadow = { key, frame: 5 }; this.#r.shadowMap.needsUpdate = true }
     this.#shadow.frame--

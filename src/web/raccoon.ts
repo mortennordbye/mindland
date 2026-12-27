@@ -3,6 +3,7 @@ import { NO_MIRROR } from './air.ts'
 import { homeAt, local, outOf, standing, type Built } from '../shared/made.ts'
 import { moves, reach, sits, type Moves, type Pose, type Seen } from '../shared/gestures.ts'
 import { stuff } from '../shared/craft.ts'
+import { steps as onto } from '../shared/boat.ts'
 import { poseAt, type State } from '../shared/state.ts'
 import { frailty, oldness } from '../shared/age.ts'
 import { atWork, type Doing, type Grip } from '../shared/work.ts'
@@ -151,6 +152,9 @@ export class Raccoon {
   job: Doing | null = null // his work, while his paws are at it
   #job: Doing | null = null; #busy = 0 // the last work, and how much of its pose shows
   #tries = 4 // how often a paw looks for its place. From far away nobody sees it
+  #wood?: { x: number; y?: number; z: number; on?: boolean } // the raft or the boat under him, or the one that he steps on or off. y: how high its top is. on: he stands on it
+  /** What is under a point of him: the ground or a floor, and on the water the wood and not the ground of the lake. */
+  #under(s: State, x: number, z: number) { const w = this.#wood, bed = standing(s.built, x, z); return !w ? bed : w.on ? w.y! : onto(bed, Math.hypot(x - w.x, z - w.z), w.y) }
   #slip = { x: 0, z: 0 }; #last?: { x: number; z: number } // he is seen so far from where the state has him, for a moment
   span = 0.1 // how far the thing that he carries goes to each side, in metres
   #balls: THREE.Group[] = []
@@ -317,7 +321,7 @@ export class Raccoon {
   /** Where a hind foot is when he is on four paws, or on his belly with his legs folded beside him. */
   #hind(goal: { at: THREE.Vector3; turn: THREE.Quaternion }, k: 1 | -1, p: { x: number; z: number }, down: number, flat: number, s: State) {
     const h = this.#heading!, c = Math.cos(h), q = Math.sin(h), x = mix(goal.at.x - 0.24 * q, p.x - 0.2 * q + k * 0.2 * c, flat), z = mix(goal.at.z - 0.24 * c, p.z - 0.2 * c - k * 0.2 * q, flat)
-    goal.at.lerp(new THREE.Vector3(x, mix(goal.at.y, standing(s.built, x, z) + ANKLE, flat), z), down)
+    goal.at.lerp(new THREE.Vector3(x, mix(goal.at.y, this.#under(s, x, z) + ANKLE, flat), z), down)
     goal.turn.slerp(new THREE.Quaternion().setFromAxisAngle(UP, h + 0.25 * k), flat * down)
   }
 
@@ -357,15 +361,18 @@ export class Raccoon {
     if (doing === 'sleep') { p.x = s.x; p.z = s.z }
     // His work, and when the world sets him to another place in it, he goes there on his own feet and does not jump.
     const job = this.pull ?? atWork(fit && st.how === 'sit' && st.low ? { ...s, x: fit.x, z: fit.z, heading: fit.turn } : s, now), last = this.#last, jump = last ? Math.hypot(p.x - last.x, p.z - last.z) : 0, slip = this.#slip
+    const sea = s.afloat && !s.afloat.land
     this.#last = { x: p.x, z: p.z }
     if (dt > 0.5 || !last) slip.x = slip.z = 0
     else {
-      if (jump > 0.1 && jump < 4 && !p.moving && (job || this.#busy > 0.01)) { slip.x += last.x - p.x; slip.z += last.z - p.z }
+      if (jump > 0.1 && jump < 4 && ((!p.moving && (job || this.#busy > 0.01)) || (this.#wood && !sea))) { slip.x += last.x - p.x; slip.z += last.z - p.z }
       const off = Math.hypot(slip.x, slip.z), k = off > 1e-4 ? Math.max(0, 1 - (dt * 0.8) / off) : 0
       slip.x *= k; slip.z *= k
     }
     const slid = Math.hypot(slip.x, slip.z)
-    if (slid) { p.x += slip.x; p.z += slip.z; p.y = standing(s.built, p.x, p.z) }
+    const a = s.activity, wood = a.kind === 'walk' && a.trip && a.trip.by !== 'log' ? a.path.at(-1) : undefined
+    this.#wood = sea ? { x: where.x, y: where.y, z: where.z, on: slid < 0.02 } : wood ? { x: wood[0], z: wood[1] } : slid && this.#wood ? { ...this.#wood, on: false } : undefined // off it he steps over its edge
+    if (slid) { p.x += slip.x; p.z += slip.z; p.y = this.#under(s, p.x, p.z) }
     // Softly from the place of the world to the place where he fits, on his own feet, and back.
     const aside = this.#off, back = how === 'four' ? headBack(s.built, p, this.#heading ?? p.heading) : 0, goes = how === 'four' ? { x: -back * Math.sin(this.#heading ?? p.heading), z: -back * Math.cos(this.#heading ?? p.heading) } : fit ? { x: fit.x - s.x, z: fit.z - s.z } : { x: 0, z: 0 }, ox = goes.x - aside.x, oz = goes.z - aside.z, left = Math.hypot(ox, oz), go = dt > 0.5 ? left : Math.min(left, dt * Math.min(0.6, 0.05 + 4 * left))
     if (left > 1e-5) { aside.x += (ox * go) / left; aside.z += (oz * go) / left }
@@ -374,7 +381,7 @@ export class Raccoon {
     this.job = job && this.#busy > 0.5 ? job : null
     const step = Math.max(go, slid > 0.02 ? dt * 0.8 : 0)
     p.x += aside.x; p.z += aside.z
-    if (Math.hypot(aside.x, aside.z) > 0.001 || doing === 'sleep') p.y = standing(s.built, p.x, p.z)
+    if (Math.hypot(aside.x, aside.z) > 0.001 || doing === 'sleep') p.y = this.#under(s, p.x, p.z)
     this.#walk = comes('walk', this.#walk, p.moving || (dt > 0 && step / dt > 0.12) ? 1 : 0, 7)
     this.#frail = ease(this.#frail, dead ? 0 : frailty(s.body), 1)
     old.value = oldness(s, now); soaked.value = Math.round(Math.min(1, (s.body?.wet ?? 0) * 1.3) * 20) / 20
@@ -578,7 +585,7 @@ export class Raccoon {
     hips.y += mix(mix(0.09 - Math.min(soles[0]!.y, soles[1]!.y), -0.27, r), 0, z)
     hips.z -= stands * ((soles[0]!.z + soles[1]!.z) / 2 + 0.07) // when he bends his knees, the body goes back over the feet
     if (down > 0.001) { // his hips are over his hind feet, and the middle of him stays where he is
-      const c = Math.cos(this.#heading), q = Math.sin(this.#heading), tall = (mix(0.3, 0.27, full) * four + 0.165 * flat) / Math.max(1e-6, four + flat), rises = standing(s.built, p.x - BACK * q, p.z - BACK * c) - p.y, front = standing(s.built, p.x + BACK * q, p.z + BACK * c) - p.y
+      const c = Math.cos(this.#heading), q = Math.sin(this.#heading), tall = (mix(0.3, 0.27, full) * four + 0.165 * flat) / Math.max(1e-6, four + flat), rises = this.#under(s, p.x - BACK * q, p.z - BACK * c) - p.y, front = this.#under(s, p.x + BACK * q, p.z + BACK * c) - p.y
       hips.y = mix(hips.y, (tall + rises) / SCALE, down); hips.z = mix(hips.z, -BACK / SCALE, down)
       this.#bones.hips!.rotation.x -= down * Math.atan2(front - rises, 2 * BACK)
     }
@@ -586,7 +593,7 @@ export class Raccoon {
     // Each foot is on the ground under it. When a leg is too short for that, the body goes down a little.
     const goals = SIDES.map(([side]) => {
       const f = feet[side], up = f.k < 1 ? Math.sin(Math.PI * f.k) * (0.018 + 0.03 * w) : 0, tip = f.tip + (side === 'R' ? tap : 0), end = tip > 0 ? TOE : HEEL, c = Math.cos(tip), q = Math.sin(tip)
-      const low = standing(s.built, f.x, f.z) - p.y
+      const low = this.#under(s, f.x, f.z) - p.y
       f.slip = Number.isNaN(f.slip) ? f.low - low : f.slip * Math.exp(-dt * 8); f.low = low // the new place slopes in another way: the legs find it softly
       const y = p.y + low + f.slip + ANKLE * c + end * q + up, on = end - (end * c) + ANKLE * q
       const goal = { at: new THREE.Vector3(f.x + Math.sin(f.yaw) * on, y, f.z + Math.cos(f.yaw) * on), turn: new THREE.Quaternion().setFromAxisAngle(UP, f.yaw).multiply(new THREE.Quaternion().setFromAxisAngle(ALONG, tip)), yaw: f.yaw, up, foot: f }
@@ -601,8 +608,12 @@ export class Raccoon {
     if (z < 1 && !(seat && r > 0.99)) SIDES.forEach(([side], i) => {
       const g = goals[i]!, foot = this.#bones[`foot.${side}`]!, sat = foot.getWorldPosition(v).clone(), half = this.#heading! + Math.atan2(Math.sin(g.yaw - this.#heading!), Math.cos(g.yaw - this.#heading!)) / 2, k = SIDES[i]![1] * flat, knee = new THREE.Vector3(Math.sin(half) * (1 - r) + 0.5 * k * Math.cos(half), r + 0.7 * flat, Math.cos(half) * (1 - r) - 0.5 * k * Math.sin(half))
       if (r > 0.01 && !seat) { // his heels are on the ground in front of him, also where it goes down. Over a steep edge the legs hang down
-        const steep = 0.6 * THREE.MathUtils.smoothstep(p.y - standing(s.built, sat.x, sat.z), 0.08, 0.4)
-        sat.x = mix(sat.x, p.x, steep); sat.z = mix(sat.z, p.z, steep); sat.y += THREE.MathUtils.clamp(standing(s.built, sat.x, sat.z) - p.y, -0.4, 0.15)
+        const steep = 0.6 * THREE.MathUtils.smoothstep(p.y - this.#under(s, sat.x, sat.z), 0.08, 0.4)
+        sat.x = mix(sat.x, p.x, steep); sat.z = mix(sat.z, p.z, steep); sat.y += THREE.MathUtils.clamp(this.#under(s, sat.x, sat.z) - p.y, -0.4, 0.15)
+        if (this.#wood?.on && !s.afloat?.wide) { // a boat is narrow: his feet lie together in the middle of it
+          const e = Math.cos(this.#heading!), q = Math.sin(this.#heading!), u = (sat.x - p.x) * e - (sat.z - p.z) * q, less = (THREE.MathUtils.clamp(u, -0.075, 0.075) - u) * r
+          sat.x += less * e; sat.z -= less * q
+        }
       }
       const at = g.at.lerp(sat, r), turn = g.turn.slerp(foot.getWorldQuaternion(new THREE.Quaternion()), r)
       at.y += 0.05 * Math.sin(Math.PI * r)
@@ -616,7 +627,7 @@ export class Raccoon {
       this.root.position.lerp(v.set(b.x, b.y ?? p.y, b.z), over)
       this.root.quaternion.slerp(new THREE.Quaternion().setFromAxisAngle(UP, b.turn).multiply(dead ? DEAD : ASLEEP), over)
       this.root.updateMatrixWorld(true)
-      const up = Math.max(...Object.entries(THICK).map(([n, r]) => { this.#bones[n]!.getWorldPosition(v); const y = standing(s.built, v.x, v.z); return mix(y, b.y ?? y, over) + r * SCALE - v.y })) // on a slope too, no part of him is in the ground
+      const up = Math.max(...Object.entries(THICK).map(([n, r]) => { this.#bones[n]!.getWorldPosition(v); const y = this.#under(s, v.x, v.z); return mix(y, b.y ?? y, over) + r * SCALE - v.y })) // on a slope too, no part of him is in the ground
       this.root.position.y += up * Math.min(1, over * 6)
     }
     this.root.updateMatrixWorld(true)
@@ -625,7 +636,7 @@ export class Raccoon {
     if (fore > 0.01) SIDES.forEach(([side, k], i) => {
       const from = this.#bones.chest!.getWorldQuaternion(new THREE.Quaternion()).invert(), way = (x: number, y: number, z: number): V3 => { v.set(k * x, y, z).applyAxisAngle(UP, this.#heading!).applyQuaternion(from); return [k * v.x, v.y, v.z] } // the elbow goes back and the palm down, however far his chest is on its way
       const g = goals[1 - i]!, h = this.#heading!, c = Math.cos(h), q = Math.sin(h), b = flat / Math.max(1e-6, four + flat), on = mix(0.5, 0, b), x = mix(g.foot.x + on * q, p.x + 0.4 * q, b) + k * mix(0.235, 0.085, b) * c, z = mix(g.foot.z + on * c, p.z + 0.4 * c, b) - k * mix(0.235, 0.085, b) * q
-      this.#grip(side, fore, { k: 1, at: [x, standing(s.built, x, z) + 0.035 + 1.2 * g.up * (1 - b), z], elbow: way(0.35 + 0.3 * b, 0.1, -1), palm: way(0, -1, 0.2), close: 0.12 }, true)
+      this.#grip(side, fore, { k: 1, at: [x, this.#under(s, x, z) + 0.035 + 1.2 * g.up * (1 - b), z], elbow: way(0.35 + 0.3 * b, 0.1, -1), palm: way(0, -1, 0.2), close: 0.12 }, true)
     })
     if (this.#busy > 0.01 && this.#job) for (const side of ['L', 'R'] as const) this.#grip(side, this.#busy * this.#job[side].k * (1 - z), this.#job[side])
     // Between the ground and his work an arm can have two ways to turn. It takes its time for the change and does not flip.

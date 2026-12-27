@@ -1,6 +1,7 @@
 /** What he makes with his paws: the parts of his homes, the things in them, dishes, and how his work gets better. Pure functions, for the world and the windows. */
-import { blocked, cellPt, ground, height, inCave, land, landWith, nearestFree, reachedFrom, treesNear, waterNear, type Grid, type Place, type Pt } from './land.ts'
+import { blocked, cellPt, ground, height, inCave, land, landWith, nearestFree, reachedFrom, treesNear, WATER, waterNear, type Grid, type Place, type Pt } from './land.ts'
 import { DAY, dayOf } from './clock.ts'
+import type { Afloat } from './boat.ts'
 import { PIECE } from './terrain.ts'
 import { grows } from './grow.ts'
 import { form, goodness, list, plainOf, type Action, type FormName, type Mix, type Side, type Skill } from './craft.ts'
@@ -148,6 +149,9 @@ export function standing(built: Built[], x: number, z: number): number {
   }
   return h
 }
+
+/** The height of what is under his feet: the ground or a floor, and on the water the wood that carries him. */
+export const underHim = (s: { built: Built[]; afloat?: Afloat }, x: number, z: number): number => (s.afloat && !s.afloat.land ? WATER + s.afloat.deck : standing(s.built, x, z))
 
 // ---- walking round the things
 

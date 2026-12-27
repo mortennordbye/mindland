@@ -30,6 +30,9 @@ export const SHOWN = [
   'Took the … apart|Took the bench apart', 'Took … from …|Took boards from an old boat', 'Took … up from the ground|Took flat stones up from the ground', 'Tried out |Tried out the hat',
   'Tried out …', 'Tried something', 'Tried something. It did not work', 'Tried to make a fire', 'Walked a part of the way to …', 'Walked to |Walked to the lake', 'Walked to the …',
   'Walked to …', 'Washed', 'Watered the plants', 'Worked on the …', 'Wrote a text', 'Wrote in the diary', '… fell to pieces|The hat fell to pieces', 'Put|Put a stick into the water', 'Let|Let the reeds go with the water', 'Harvested|Harvested 2 carrots', 'Harvested …|Harvested 2 cabbages', 'Gathered|Gathered 3 sticks', 'Gathered …|Gathered 2 reeds',
+  // On the water, see boat.ts and sailing.ts.
+  'Pushed a log into the water', 'Tied logs together', 'Made a raft', 'Burned a hollow into a log', 'Hollowed a log', 'Made a boat out of a log', 'Carved a paddle', 'Tied the … to the shore|Tied the raft to the shore', 'Pulled a log out of the water', 'Pulled the … ashore|Pulled the raft ashore',
+  'Pushed the … into the water|Pushed the raft into the water', 'Pulled the … to the water|Pulled the raft to the water', 'Put something on the …|Put something on the raft', 'Stopped on the water on the way to …|Stopped on the water on the way to the other shore', 'Went out on the water with the …|Went out on the water with the raft', 'Went over the water to …|Went over the water to the island', 'Fell into the water', 'Came out of the water',
 ]
 /** What he thinks, feels and learns, how he is inside, how he sleeps, the names that he gives, and what he sees of a certain animal. */
 export const HIDDEN = [
