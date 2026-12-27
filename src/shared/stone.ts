@@ -42,7 +42,7 @@ export const FIRE_REACH = 1.2 // metres from the side of the rock to the middle 
 export const piecesOf = (r: Rock) => ({ block: Math.max(3, Math.round(r.size * 1.6)), 'flat stone': Math.max(1, Math.round(r.size * 0.8)), gravel: 1 + Math.round(r.size * 0.6) })
 export const DRESS = 2.5 // hours to make the sides of one block flat
 
-type Raw = Omit<Kind, 'id' | 'at'>
+export type Raw = Omit<Kind, 'id' | 'at'>
 /** The kinds that come out of it. The words are his from the first moment, because he sees what they are. */
 export const BLOCK: Raw = { is: 'stone block', one: 'stone block', many: 'stone blocks', kg: 5.4, shape: 'block', hue: 'grey', hard: 0.9, heavy: 1, tight: 0.3, holdsHeat: 0.8, brittle: 0.2, depth: 1, of: ['stone'], law: 'stone' }
 export const SQUARED: Raw = { is: 'squared stone', one: 'squared stone', many: 'squared stones', kg: 4.8, shape: 'block', hue: 'grey', hard: 0.9, heavy: 1, flat: 0.95, tight: 0.6, holdsHeat: 0.8, brittle: 0.2, depth: 2, of: ['stone block'], law: 'stone' }

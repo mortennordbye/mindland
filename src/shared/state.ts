@@ -4,10 +4,11 @@ import type { PetsShown } from './pets.ts'
 import type { Grove } from './grove.ts'
 import type { SproutShown } from './sprout.ts'
 import type { StoneShown } from './stone.ts'
+import { adrift, bobOf, rocks, steps, wavesOf, type Afloat, type BoatShown, type Trip } from './boat.ts'
 import type { TrailsShown } from './trails.ts'
 import type { WiseShown } from './wise.ts'
 import type { Grounds } from './ground.ts'
-import { builtBy, vesselOf, design, distanceTo, done, exposure, homeAt, level, local, outOf, quality, seatOf, standing, type Batch, type Built, type Crop, type Dish, type Fire, type Goods, type Heap, type Practice, type Recipe } from './made.ts'
+import { builtBy, vesselOf, design, distanceTo, done, exposure, homeAt, level, local, outOf, quality, seatOf, standing, underHim, type Batch, type Built, type Crop, type Dish, type Fire, type Goods, type Heap, type Practice, type Recipe } from './made.ts'
 import { waterNear, type Pt } from './land.ts'
 import { HOUR } from './clock.ts'
 import { degreesAt, isLight, snowfall, wetness as wetnessAt, wind as windAt, yearAt } from './seasons.ts'
@@ -36,7 +37,7 @@ export const SPEED = 0.55 // metres each second
 export type Item = { id: string; name: string; x: number; z: number; on?: string; slot?: number; came?: number; mine?: true; what?: string } // came: when it arrived. mine: he picked it up, so it stays. what: which food it is, when it is no fruit
 export type Activity =
   | { kind: 'idle'; start?: number } // start: since when he stands there
-  | { kind: 'walk'; path: Pt[]; start: number; to: string; relief?: true; tempo?: number; soft?: true; before?: number; goal?: Pt; near?: number; about?: true } // about: some steps round while he thinks, back to the same spot. relief: it goes behind a tree by itself. before: metres of the same walk before this part. goal: the end of a long walk, when this path is only a part of it. near: from before, and not used any more
+  | { kind: 'walk'; path: Pt[]; start: number; to: string; relief?: true; tempo?: number; soft?: true; before?: number; goal?: Pt; near?: number; about?: true; trip?: Trip } // trip: a part of a voyage, see src/server/sailing.ts. about: some steps round while he thinks, back to the same spot. relief: it goes behind a tree by itself. before: metres of the same walk before this part. goal: the end of a long walk, when this path is only a part of it. near: from before, and not used any more
   | { kind: 'rest'; start: number; until: number; deep?: true; on?: string } // deep: a voice does not end it. on: the seat, a thing he built
   | { kind: 'sleep'; start: number; until: number; bed: boolean; on?: string; short?: number } // on: the bed that he made. short: hours of sleep that the cold or the rain took from him
   | { kind: 'eat'; start: number; until: number; what: string; dish?: string; food: number; drink: number; ill?: true }
@@ -132,6 +133,7 @@ export type State = {
   burns?: Burn[] // things that burn where no hearth is
   hid?: Hid[] // things that lie under leaves
   hand?: HandState // what the hand of the owner did. Only the page behind the scenes has it
+  afloat?: Afloat // he is on the water or on an island. Not there on dry land: see src/server/boat.ts
   began: 'with nothing' // an older world had a house from the start, and is refused
 }
 /** Why his mind cannot act: the program was off, the money of the day is used, Claude does not answer, or something here is broken. */
@@ -292,7 +294,7 @@ export function feelingOf(s: State, now: number): { word: string; why: string; o
 }
 
 /** What a window gets: the state, the server clock and the cost of today. */
-export type View = { now: number; name: string; state: State; cost: { today: number; limit: number } | null; page?: { title: string; at: number } | null; words?: { waiting: number[]; reached: number[] }; build?: string; place?: Place | null; speed?: number; kinds?: Kinds; ground?: Grounds; next?: { trails?: TrailsShown; other?: OtherShown; sprout?: SproutShown; stone?: StoneShown; wise?: WiseShown; pets?: PetsShown; cart?: CartShown; grove?: Grove } } // page: what lies open on the table. words: when somebody spoke, and if it has reached him. build: which page the world gives out now kinds: the look and the words of the new kinds that the state names. place: where he works, as the world has chosen it. It is never saved. speed: only in a short night, how many times as fast his clock goes now. next: his paths, the other raccoon, how the land answers, the rocks that he split, the new plants and the animals of "pets", what he pulls, each only with its switch
+export type View = { now: number; name: string; state: State; cost: { today: number; limit: number } | null; page?: { title: string; at: number } | null; words?: { waiting: number[]; reached: number[] }; build?: string; place?: Place | null; speed?: number; kinds?: Kinds; ground?: Grounds; next?: { trails?: TrailsShown; other?: OtherShown; sprout?: SproutShown; stone?: StoneShown; boat?: BoatShown; wise?: WiseShown; pets?: PetsShown; cart?: CartShown; grove?: Grove } } // page: what lies open on the table. words: when somebody spoke, and if it has reached him. build: which page the world gives out now kinds: the look and the words of the new kinds that the state names. place: where he works, as the world has chosen it. It is never saved. speed: only in a short night, how many times as fast his clock goes now. next: his paths, the other raccoon, how the land answers, the rocks that he split, the new plants and the animals of "pets", what he pulls, each only with its switch
 
 export const pathLength = (p: Pt[]) => p.slice(1).reduce((s, b, i) => s + Math.hypot(b[0] - p[i]![0], b[1] - p[i]![1]), 0)
 type Walk = Extract<Activity, { kind: 'walk' }>
@@ -301,7 +303,8 @@ export const walkEnd = (a: Walk) => a.start + (pathLength(a.path) / pace(a)) * 1
 
 /** Where the raccoon is at a time. The state holds the whole walk, so every window agrees and no position is sent. */
 export function poseAt(s: State, now: number): { x: number; y: number; z: number; heading: number; walked: number; moving: boolean } {
-  const a = s.activity
+  const a = s.activity, wood = a.kind === 'walk' && a.trip && a.trip.by !== 'log' && !s.afloat ? a.path.at(-1) : undefined // he goes to it, and up on it
+  const foot = (x: number, z: number) => (wood ? steps(underHim(s, x, z), Math.hypot(x - wood[0], z - wood[1])) : underHim(s, x, z)) + (s.afloat && !s.afloat.land ? rocks(bobOf(s.afloat.on), now, wavesOf(now, s)).up : 0) // the wood under him moves on the waves
   const seat = a.kind === 'rest' && a.on ? s.built.find(b => b.id === a.on) : undefined
   if (seat && a.kind === 'rest') { // he sits down on it, and stands up where he stood before
     const to = seatOf(seat, a, now, s.built), t = Math.min(1, Math.max(0, Math.min(now - a.start, a.until - now) / 900)), k = t * t * (3 - 2 * t), y = standing(s.built, s.x, s.z)
@@ -312,8 +315,8 @@ export function poseAt(s: State, now: number): { x: number; y: number; z: number
   if (bed) return { x: bed.x, y: standing(s.built, bed.x, bed.z) + (bed.what === 'bed' ? 0.3 : 0.1), z: bed.z, heading: bed.turn, walked: 0, moving: false }
   const work = workPlace(s, now) // beside it, and first on the way there
   if (work) return work
-  if (a.kind !== 'walk') return { x: s.x, y: standing(s.built, s.x, s.z), z: s.z, heading: s.heading, walked: 0, moving: false }
-  const walked = Math.max(0, ((now - a.start) / 1000) * pace(a))
+  if (a.kind !== 'walk') { const [x, z] = s.afloat?.drift ? adrift({ x: s.x, z: s.z, drift: s.afloat.drift }, now) : [s.x, s.z]; return { x, y: foot(x, z), z, heading: s.heading, walked: 0, moving: false } }
+  const sails = !!a.trip && !!s.afloat && !s.afloat.land, walked = Math.max(0, ((now - a.start) / 1000) * pace(a))
   let left = walked, heading = s.heading
   for (let i = 0; i < a.path.length - 1; i++) {
     const p = a.path[i]!, q = a.path[i + 1]!, d = Math.hypot(q[0] - p[0], q[1] - p[1])
@@ -321,10 +324,10 @@ export function poseAt(s: State, now: number): { x: number; y: number; z: number
     heading = Math.atan2(q[0] - p[0], q[1] - p[1])
     if (left <= d) {
       const k = left / d, x = p[0] + (q[0] - p[0]) * k, z = p[1] + (q[1] - p[1]) * k
-      return { x, y: standing(s.built, x, z), z, heading, walked: walked + (a.before ?? 0), moving: walked > 0 }
+      return { x, y: foot(x, z), z, heading, walked: sails ? 0 : walked + (a.before ?? 0), moving: !sails && walked > 0 }
     }
     left -= d
   }
   const [x, z] = a.path.at(-1)!
-  return { x, y: standing(s.built, x, z), z, heading, walked: pathLength(a.path) + (a.before ?? 0), moving: false }
+  return { x, y: foot(x, z), z, heading, walked: sails ? 0 : pathLength(a.path) + (a.before ?? 0), moving: false }
 }

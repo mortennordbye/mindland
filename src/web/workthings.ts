@@ -37,7 +37,10 @@ export class WorkThings {
     this.#seen.clear()
     const h = d.holds, v = (p: V3) => new THREE.Vector3(...p), along = (on: THREE.Object3D, way: V3) => on.quaternion.setFromUnitVectors(UP, v(way).normalize())
     if (h.long) {
-      const { of, from, to, thick } = h.long, l = v(from).distanceTo(v(to)), on = this.#one('long', `${of}${thick}`, o => o.branch(thick, 2, [0, 0, 0], BARK))
+      const { of, from, to, thick } = h.long, l = v(from).distanceTo(v(to)), on = this.#one('long', `${of}${thick}`, o => {
+        o.branch(thick, 2, [0, 0, 0], of === 'paddle' ? LIGHT : BARK)
+        if (of === 'paddle') o.with(() => o.board(0.15, 0.5, 0.02, [0, 0.25, 0], LIGHT)) // its blade is at the lower end
+      })
       on.position.set(...from); along(on, [to[0] - from[0], to[1] - from[1], to[2] - from[2]]); on.scale.set(1, l / 2, 1)
     }
     if (h.pile) {

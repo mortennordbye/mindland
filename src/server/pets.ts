@@ -412,7 +412,7 @@ export class Pets implements Part {
   /** Called at the start of each walk of his. */
   walks(): void {
     const s = this.#s, a = s.activity, now = this.#now
-    if (a.kind !== 'walk' || a.about || a.path.length < 2) return
+    if (a.kind !== 'walk' || a.about || a.trip || a.path.length < 2) return
     for (const b of this.here) {
       if (b.job === 'carried' || b.job === 'goes' || b.kind === 'magpie') continue
       if (b.his !== undefined) aside(`the ${b.kind}`, () => this.#follows(b, a, now)); else this.#gives(b, a, now)
@@ -769,6 +769,7 @@ export class Pets implements Part {
     }
     if (!b || !(what ? this.#meant(what).includes(b) || /\b(animal|it|pet)\b/.test(what) : any)) return
     const name = this.called(b)
+    if (this.#s.afloat) return `${big(name)} looks at the water on all sides and holds on to your fur.`
     this.#down(b); this.#changed(`Put down the ${b.kind}`)
     return `You set ${name} down, and it stands beside you.`
   }
@@ -776,9 +777,17 @@ export class Pets implements Part {
     const p = this.#me, g = this.#land, k = [0, 0.8, -0.8, 1.6, -1.6, 3.1].find(a => !g.blocked(p.x + Math.sin(p.heading + a) * 0.5, p.z + Math.cos(p.heading + a) * 0.5)), at: Pt = k === undefined ? [r2(p.x), r2(p.z)] : [r2(p.x + Math.sin(p.heading + k) * 0.5), r2(p.z + Math.cos(p.heading + k) * 0.5)]
     Object.assign(b, { path: [at, [at[0] + 0.001, at[1]]], start: this.#now, then: 'look', job: b.his ? 'by him' : 'visit', until: this.#now + HOUR / 8 })
   }
+  /** He fell into the water. The small one in his arms swims to the shore by itself. Its name, when there was one. */
+  swims([x, z]: Pt): string | undefined {
+    const b = this.here.find(b => b.job === 'carried')
+    if (!b) return
+    Object.assign(b, { path: [[x, z], [x + 0.001, z]], start: this.#now, then: 'look', job: 'by him', until: this.#now + HOUR }); b.fear = clamp(b.fear + 30)
+    return this.called(b)
+  }
   /** It does not stay in his arms when he lies down or needs his paws. true: it is on the ground now, and that was its plan. */
   #lets(b: Being, now: number): boolean {
     const s = this.#s, k = s.activity.kind
+    if (s.afloat) return false // it holds on to him until there is land again
     if (now < b.until && !s.holding && !this.#l.body.heavy() && ['idle', 'walk', 'rest', 'eat', 'drink'].includes(k)) return false
     const name = big(this.called(b))
     this.#down(b)

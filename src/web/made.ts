@@ -655,7 +655,7 @@ export class Made {
     }
     const a = s.activity, busy = !['idle', 'walk', 'sing'].includes(a.kind) && !(a.kind === 'try' && a.then?.event.startsWith('Tried out ')), h = him.rotation.y
     g.visible = !!key && !this.full && a.kind !== 'sleep' && a.kind !== 'toilet' && !((busy || a.kind === 'try') && !held)
-    if (!g.visible) return
+    if (!g.visible || (s.afloat && atWork(s, now)?.holds.long && !(g.visible = false))) return // the pole or the paddle goes into the water, see workthings.ts
     const lap = held && busy ? atWork(s, now)?.holds.mine : undefined
     if (lap) { // he works on it, and it lies on his knees
       const box = g.userData.box as THREE.Box3, k = Math.min(0.85, 0.6 / Math.max(box.max.x - box.min.x, box.max.z - box.min.z, 0.1))

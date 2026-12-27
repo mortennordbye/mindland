@@ -17,6 +17,7 @@ import { Groves } from './grove.ts'
 import { CANON_KINDS } from '../shared/canon.ts'
 import { RULES, type Lie } from '../shared/deposits.ts'
 import { isRawPlace, rawAt, rawOf } from '../shared/raws.ts'
+import { Boat } from './boat.ts'
 import { Carts } from './cart.ts'
 import { Drives } from './drives.ts'
 import { Feels } from './feels.ts'
@@ -44,7 +45,7 @@ import type { Try } from './trying.ts'
 import { Wisdom } from './wise.ts'
 
 /** The parts with a voice of their own, see part.ts, in their order. sprout moves the time of a take, so it comes before those that read it. wise is the last one: it reads what the others keep. */
-const PARTS = { hangs: Hangs, learns: Learns, sprout: Sprout, lore: Lore, trails: Trails, other: Other, swift: Swift, stone: Stone, cart: Carts, pets: Pets, birch: Groves, wise: Wisdom } satisfies Partial<Record<Grow, new (l: Lends) => Part>>
+const PARTS = { hangs: Hangs, learns: Learns, sprout: Sprout, lore: Lore, trails: Trails, other: Other, swift: Swift, stone: Stone, cart: Carts, boat: Boat, pets: Pets, birch: Groves, wise: Wisdom } satisfies Partial<Record<Grow, new (l: Lends) => Part>>
 type Parts = { [K in keyof typeof PARTS]: InstanceType<(typeof PARTS)[K]> }
 const MOST_AT_ONCE = 20 // events that the parts themselves make in one pulse
 
@@ -188,9 +189,9 @@ export class Grown {
   /** What a window gets of them: { next }, or nothing. The same object as long as nothing in it is new. */
   get next(): { next?: NonNullable<View['next']> } {
     if (!this.parts.length) return {}
-    const all = { trails: this.by('trails', p => p.shows()), other: this.by('other', p => p.shows()), sprout: this.by('sprout', p => p.shows()), stone: this.by('stone', p => p.shows()), pets: this.by('pets', p => p.shows()), cart: this.by('cart', p => p.shows()), grove: this.by('birch', p => p.shows()), wise: this.by('wise', p => p.shows()) }, had = this.#next
-    if (!all.trails && !all.other && !all.sprout && !all.stone && !all.pets && !all.cart && !all.grove && !all.wise) return {}
-    if (!had || had.trails !== all.trails || had.other !== all.other || had.sprout !== all.sprout || had.stone !== all.stone || had.pets !== all.pets || had.cart !== all.cart || had.grove !== all.grove || had.wise !== all.wise) this.#next = { ...(all.trails && { trails: all.trails }), ...(all.other && { other: all.other }), ...(all.sprout && { sprout: all.sprout }), ...(all.stone && { stone: all.stone }), ...(all.pets && { pets: all.pets }), ...(all.cart && { cart: all.cart }), ...(all.grove && { grove: all.grove }), ...(all.wise && { wise: all.wise }) }
+    const all = { trails: this.by('trails', p => p.shows()), other: this.by('other', p => p.shows()), sprout: this.by('sprout', p => p.shows()), stone: this.by('stone', p => p.shows()), pets: this.by('pets', p => p.shows()), cart: this.by('cart', p => p.shows()), grove: this.by('birch', p => p.shows()), boat: this.by('boat', p => p.shows()), wise: this.by('wise', p => p.shows()) }, had = this.#next
+    if (!all.trails && !all.other && !all.sprout && !all.stone && !all.pets && !all.cart && !all.grove && !all.boat && !all.wise) return {}
+    if (!had || had.trails !== all.trails || had.other !== all.other || had.sprout !== all.sprout || had.stone !== all.stone || had.pets !== all.pets || had.cart !== all.cart || had.grove !== all.grove || had.boat !== all.boat || had.wise !== all.wise) this.#next = { ...(all.trails && { trails: all.trails }), ...(all.other && { other: all.other }), ...(all.sprout && { sprout: all.sprout }), ...(all.stone && { stone: all.stone }), ...(all.pets && { pets: all.pets }), ...(all.cart && { cart: all.cart }), ...(all.grove && { grove: all.grove }), ...(all.boat && { boat: all.boat }), ...(all.wise && { wise: all.wise }) }
     return { next: this.#next! }
   }
 
