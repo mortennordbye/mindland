@@ -1,14 +1,17 @@
 /** What grows round the camera: the same place always looks the same, and nothing grows where it may not. */
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import * as THREE from 'three'
 import { ground } from '../src/shared/land.ts'
 import { sourcesNear } from '../src/shared/nature.ts'
 import { openLand, terrain, VERSION } from '../src/shared/terrain.ts'
-import { clump, Cover, fern, type Bare } from '../src/web/cover.ts'
+import { Bushes } from '../src/web/bushes.ts'
+import { clump, Cover, type Bare } from '../src/web/cover.ts'
 import type { Piece, Quality } from '../src/web/air.ts'
 import { own } from '../src/web/trees.ts'
 
+THREE.ImageBitmapLoader.prototype.loadAsync = () => new Promise(() => {}) // a test has no pictures
 openLand({ version: VERSION, seed: 420, from: [0, -240], at: [0, -240] })
 const FULL: Quality = { grass: 34000, flowers: 1, shadow: 2048, mirror: 768, reach: 420 }, PHONE: Quality = { grass: 14000, flowers: 0.5, shadow: 1024, mirror: 512, reach: 260 }
 const models = (): Piece[] => Array.from({ length: 5 }, () => ({ part: 'x', g: new THREE.BoxGeometry(0.1, 0.1, 0.1), long: 0.1 }))
@@ -16,9 +19,8 @@ const cover = (q = FULL) => new Cover(models, () => new THREE.MeshBasicMaterial(
 const look = (c: Cover, x: number, z: number) => { const camera = new THREE.PerspectiveCamera(); camera.position.set(x, ground(x, z) + 1.6, z); c.update(camera, true) }
 const meshes = (c: Cover) => c.root.children as THREE.InstancedMesh[]
 /** All plants, also the ones that are too far away to be drawn now. Each square keeps its number of plants in the part of the list that it sends. */
-const plants = (c: Cover) => meshes(c).flatMap(m => { const all: { what: number; x: number; y: number; z: number }[] = [], e = m.instanceMatrix.array, n = m.instanceMatrix.updateRanges[0]!.count / 16; for (let i = 0; i < n; i++) all.push({ what: m.instanceMatrix.count, x: e[16 * i + 12]!, y: e[16 * i + 13]!, z: e[16 * i + 14]! }); return all })
+const plants = (c: Cover) => meshes(c).flatMap(m => { const all: { what: number; name: string; x: number; y: number; z: number }[] = [], e = m.instanceMatrix.array, n = m.instanceMatrix.updateRanges[0]!.count / 16; for (let i = 0; i < n; i++) all.push({ what: m.instanceMatrix.count, name: m.name, x: e[16 * i + 12]!, y: e[16 * i + 13]!, z: e[16 * i + 14]! }); return all })
 const near = (c: Cover, x: number, z: number, r: number) => plants(c).filter(p => Math.hypot(p.x - x, p.z - z) < r).map(p => `${p.what},${p.x},${p.y},${p.z}`).sort()
-const GRASS = 1020 // so many tufts fit in one square, and no other plant has this number
 /** A place of each kind of land near his first spot. */
 const places = (['old forest', 'pine slope', 'wild meadow', 'garden'] as const).map(kind => { for (let r = 0; r < 600; r += 8) for (let a = 0; a < 6.28; a += 0.4) { const x = 104 + r * Math.cos(a), z = 54 + r * Math.sin(a); if (terrain().kinds(x, z)[kind] > 0.9 && ground(x, z) > 0) return [x, z] as const } throw new Error(`no ${kind}`) })
 
@@ -48,17 +50,32 @@ test('no plant hides what he can take from the ground', () => {
 })
 
 test('the fern that he can take is high, and the ferns for the eye are low and stand away from it', () => {
-  const box = (g: THREE.BufferGeometry) => { g.computeBoundingBox(); return g.boundingBox! }, high = box(clump()).max.y, low = box(fern(6, 13)).max.y
-  assert(high > 0.78 && high < 0.95, `${high}`); assert(low * 1.3 < 0.25, `${low}`)
-  const size = (m: THREE.InstancedMesh) => m.geometry.attributes.position!.count, LOW = [size({ geometry: fern(6, 13) } as THREE.InstancedMesh), size({ geometry: fern(6, 6) } as THREE.InstancedMesh)]
+  const g = clump(); g.computeBoundingBox()
+  assert(g.boundingBox!.max.y > 0.78 && g.boundingBox!.max.y < 0.95, `${g.boundingBox!.max.y}`)
+  const file = readFileSync(new URL('../assets/garden.bin', import.meta.url)), wild = (JSON.parse(file.subarray(4, 4 + file.readUInt32LE(0)).toString()) as { model: string; span: number[] }[]).find(m => m.model === 'wild_fern')!
   let seen = 0, some = 0
-  for (const o of sourcesNear([104, 54], 300).filter(o => o.what === 'fern').slice(0, 8)) { const c = cover(); look(c, ...o.at); seen++; for (const m of meshes(c)) if (LOW.includes(size(m))) for (let i = 0, e = m.instanceMatrix.array; i < m.instanceMatrix.updateRanges[0]!.count / 16; i++) { some++; assert(Math.hypot(e[16 * i + 12]! - o.at[0], e[16 * i + 14]! - o.at[1]) >= 1.99) } }
+  for (const o of sourcesNear([104, 54], 300).filter(o => o.what === 'fern').slice(0, 8)) { const c = cover(); look(c, ...o.at); seen++; for (const m of meshes(c)) if (m.name === 'fern') for (let i = 0, e = m.instanceMatrix.array; i < m.instanceMatrix.updateRanges[0]!.count / 16; i++) { some++; assert(Math.hypot(e[16 * i + 12]! - o.at[0], e[16 * i + 14]! - o.at[1]) >= 1.99); assert(e[16 * i + 5]! * wild.span[1]! < 0.5) } }
   assert(seen > 3 && some > 50, `${seen} ${some}`)
+})
+
+test('a bush stands on nothing that he has, takes or walks on, is not higher than he is, and is the same for each visitor', () => {
+  let seen = 0
+  for (const q of [FULL, PHONE]) for (const [x, z] of [...places, [150, -34], [106, 10]] as const) {
+    const at = (b: Bushes) => { const all: { x: number; z: number; s: number }[] = []; for (const m of b.root.children as THREE.InstancedMesh[]) if (m.geometry.userData.wood !== undefined || m.castShadow) for (let i = 0, e = m.instanceMatrix.array; i < m.count; i++) all.push({ x: e[16 * i + 12]!, z: e[16 * i + 14]!, s: Math.hypot(e[16 * i]!, e[16 * i + 2]!) }); return all }
+    const camera = new THREE.PerspectiveCamera(), b = new Bushes(q); camera.position.set(x, ground(x, z) + 1.6, z); b.update(camera, true)
+    const all = at(b), again = new Bushes(q); again.update(camera, true); assert.deepEqual(at(again), all)
+    for (const o of all) { seen++; for (const t of terrain().treesNear(o.x, o.z, 3)) assert(Math.hypot(t.x - o.x, t.z - o.z) > t.trunk + 0.4); for (const s of sourcesNear([o.x, o.z], 2)) assert(Math.hypot(s.at[0] - o.x, s.at[1] - o.z) > 0.9); assert(ground(o.x, o.z) > -0.1) }
+    const near = all[0]; if (!near) continue
+    b.clear({ key: 'a', where: 'a', at: (p, r) => Math.hypot(p - near.x, r - near.z) < 1, near: [{ x: near.x, z: near.z, r: 1 }] }); b.update(camera, true)
+    assert(!at(b).some(o => Math.hypot(o.x - near.x, o.z - near.z) < 1.5))
+    for (const m of b.root.children as THREE.InstancedMesh[]) if (m.castShadow) { m.geometry.computeBoundingBox(); assert(m.geometry.boundingBox!.max.y * 1.1 < 1.7, `${m.geometry.boundingBox!.max.y}`) }
+  }
+  assert(seen > 60, `${seen}`)
 })
 
 test('only grass stands in the wet edge of the water, and nothing in the deep', () => {
   let wet = 0
-  for (const [x, z] of [[106, 10], [136, 52], [142, 40], [184, 46]] as const) { const c = cover(); look(c, x, z); for (const p of plants(c)) { const y = ground(p.x, p.z); assert(y > -0.61, `${y}`); if (y < -0.365) { wet++; assert.equal(p.what, GRASS) } } }
+  for (const [x, z] of [[106, 10], [136, 52], [142, 40], [184, 46]] as const) { const c = cover(); look(c, x, z); for (const p of plants(c)) { const y = ground(p.x, p.z); assert(y > -0.61, `${y}`); if (y < -0.365) { wet++; assert.equal(p.name, 'grass') } } }
   assert(wet > 20, `${wet}`)
 })
 

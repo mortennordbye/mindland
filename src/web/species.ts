@@ -55,8 +55,8 @@ class Growth {
   /** size: metres in the end for one metre here. */
   done(size = 1): Shape {
     for (let i = this.#cards.length - 1; i > 0; i--) { const k = Math.floor(this.rnd() * (i + 1)), o = this.#cards[i]!; this.#cards[i] = this.#cards[k]!; this.#cards[k] = o }
-    const leaves = solid(this.#p, this.#uv, this.#c, this.#cards.flat(), this.#n), wood = mergeGeometries(this.#wood), stem = this.#wood[0]!
-    for (const g of [leaves, wood, stem]) g.scale(size, size, size)
+    const leaves = solid(this.#p, this.#uv, this.#c, this.#cards.flat(), this.#n), stem = this.#wood[0] ?? new THREE.BufferGeometry(), wood = this.#wood.length ? mergeGeometries(this.#wood) : stem
+    if (size !== 1) for (const g of [leaves, wood, stem]) g.scale(size, size, size)
     return { leaves, wood, stem }
   }
 }
@@ -125,4 +125,26 @@ export function oak(seed: number, coarse: boolean): Shape {
     }
   }
   return o.done(size)
+}
+
+/** A point of the picture with the twigs that is wood and nothing else. */
+const WOOD = [(2 + 0.5) / 4, 0.93 / 4] as const
+/** Wood and leaves as one form, for one draw call: the wood has only its colour, and no bark. It is the first `userData.wood` corners of the list, and stays when the leaves are gone. light: how light it is. */
+export function whole({ leaves, wood }: Shape, light = 1): THREE.BufferGeometry {
+  const w = wood.clone(), c = w.attributes.color!.array
+  for (let i = 0; i < c.length; i++) c[i]! *= light
+  for (let i = 0, uv = w.attributes.uv!; i < uv.count; i++) uv.setXY(i, ...WOOD)
+  return Object.assign(mergeGeometries([w, leaves]), { userData: { wood: w.index!.count } })
+}
+type Look = { stems?: number; rise?: number; bend?: number; fold?: number; segs?: number; dark?: number; low?: number }
+/** A bush or a low plant: n twigs in a dome of radius R and height H. rise: how steep they stand, low: how high the lowest ones start, dark: how much light comes to its foot. */
+export function bush(seed: number, cells: readonly number[], n: number, R: number, H: number, long: number, { stems = 0, rise = 0.8, bend = 0.2, fold = 0.3, segs = 1, dark = 0.4, low = 0.1 }: Look = {}): THREE.BufferGeometry {
+  const o = new Growth(seed, V(0, H * 0.3, 0)), { rr, rnd } = o
+  for (let i = 0; i < stems; i++) for (let j = 0, a = i * 2.4, r = R * 0.75 * Math.sqrt((i + 0.5) / stems), at = (k: number, h: number, b = a) => V(Math.cos(b) * r * k, h, Math.sin(b) * r * k); j < 2; j++) o.tube(j ? [at(0.5, H * 0.45), at(0.8, H * 0.62, a + 0.6), at(1.1, H * 0.74, a + 1)] : [at(0.12, -0.1), at(0.45, H * 0.38), at(1, H * 0.72)], t => (0.006 * H + 0.004) * (1.1 - t) * (j ? 0.6 : 1), 3, segs + 1, () => [0.75, 0.7, 0.62])
+  for (let i = 0; i < n; i++) {
+    const k = Math.sqrt((i + 0.5) / n), a = i * 2.399 + rr(-0.3, 0.3), y = H * (low + (0.82 - low) * Math.sqrt(Math.max(0, 1 - k * k)) * rr(0.45, 1)), r = R * k * 0.72, out = 0.35 + 0.8 * k, l = long * rr(0.78, 1.2), h = y / H
+    o.card(V(Math.cos(a) * r, y - l * 0.25, Math.sin(a) * r), V(Math.cos(a) * out, rise * rr(0.5, 1.3) * (1.15 - 0.6 * k), Math.sin(a) * out), l, l * 0.95, cells[Math.floor(rnd() * cells.length)]!, { bend, fold, segs, light: [dark + 0.25 * h, 0.7 + 0.4 * h] })
+  }
+  const shape = o.done()
+  return stems ? whole(shape) : shape.leaves
 }

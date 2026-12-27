@@ -6,7 +6,7 @@ import { air, FALL, image, material, NO_MIRROR, SOFT, softly, tinted, type Piece
 import { twigs } from './twigs.ts'
 import type { Loaded, Pieces } from './pieces.ts'
 import type { Lean } from './felling.ts'
-import { oak, scots, spruce, type Shape } from './species.ts'
+import { oak, scots, spruce, whole, type Shape } from './species.ts'
 import { share, type Felled } from '../shared/felled.ts'
 
 /**
@@ -129,7 +129,7 @@ export class Trees {
     const mats: Record<Name, Partial<Record<string, THREE.Material>>> = { oak: oaks, oak2: oaks, olive, ever, spruce: firs, spruce2: firs, spruce3: firs, scots: pines, scots2: pines }, coarse = new Map<Name, Piece[]>()
     for (const name of NAMES) {
       const kind: Kind = { near: [], middle: [], key: '-' }, make = MADE[name], shapes = make && [make(false), make(true)]
-      const pieces = (o: Shape): Piece[] => [{ part: 'leaves', g: o.leaves, long: 1 }, { part: 'trunk', g: o.wood, long: 1 }], models = shapes ? shapes.map(pieces) : [0.85, 0.32].map(share => model.map(p => (p.part === 'leaves' ? { ...p, g: part(p.g, share) } : p)))
+      const pieces = (o: Shape): Piece[] => [{ part: 'leaves', g: o.leaves, long: 1 }, { part: 'trunk', g: o.wood, long: 1 }], models = shapes ? [pieces(shapes[0]!), turns(name) ? pieces(shapes[1]!) : [{ part: 'leaves', g: whole(shapes[1]!, 0.42), long: 1 }] /* a needle tree that is not near has no bark, and is one thing to draw */] : [0.85, 0.32].map(share => model.map(p => (p.part === 'leaves' ? { ...p, g: part(p.g, share) } : p)))
       this.#trunks.set(name, shapes ? shapes[0]!.stem : model.find(p => p.part === 'trunk')!.g); coarse.set(name, shapes ? models[1]! : model)
       for (const [i, to] of [kind.near, kind.middle].entries()) for (const p of models[i]!) {
         const a = new Copies(p.g, mats[name][p.part]!, FRAME[name].most, this.pass, i === 1)
