@@ -3,6 +3,7 @@ import type { Goods } from '../shared/made.ts'
 import { OVER } from '../shared/clothes.ts'
 import { stuff } from '../shared/craft.ts'
 import { clothPiece } from './clothes.ts'
+import { block, isBlock, pileOf } from './blocks.ts'
 import { kindPiece, sizeOf } from './newkind.ts'
 import { BARK, DARK, GREASY, GREY, LIGHT, turned, type Parts, type V3 } from './parts.ts'
 
@@ -153,11 +154,12 @@ export const goodsKey = (g: Goods) => Object.entries(g).map(([k, b]) => `${k}${M
 /** A heap: long things lie side by side and in layers, the rest is a mound. Each kind has its own place. In his paws all is together: the small things lie on the long ones. */
 export function heap(o: Parts, g: Goods, close = 1, held = false) {
   const kinds = Object.entries(g).sort((a, b) => Number(LONG.has(b[0])) - Number(LONG.has(a[0])) || b[1].n * stuff(b[0]).kg - a[1].n * stuff(a[0]).kg).slice(0, 8)
-  let back = 0, side = 0, top = 0
+  let back = 0, side = 0, top = 0, blocks = 0
   for (const [what, b] of kinds) {
     const n = Math.min(MOST[what] ?? 9, b.n)
+    if (isBlock(what) && !held) { for (let i = 0; i < Math.min(9, b.n); i++) { const at = pileOf(blocks++); o.at(turned(at.p, [0, at.turn, 0]), () => block(o, what)) } continue }
     if (what[0] === '~') { // in the place of a small thing, and as large as it is
-      const { size, high, loose, long } = sizeOf(what), wide = Math.max(1, size / 0.13), a = side++ * 2.4 + 0.6, r = kinds.length > 1 ? (held ? 0.075 : 0.18) * Math.sqrt(side) * close * Math.min(1.4, wide) : 0, x = Math.cos(a) * r, z = held ? Math.sin(a) * r * 0.6 + Math.max(0, back - 0.06) / 2 : -Math.abs(Math.sin(a) * r) - (back ? 0.12 : 0)
+      const { size, high, loose, long } = sizeOf(what), wide = Math.max(1, size / 0.13), a = side++ * 2.4 + 0.6, r = blocks ? 0.78 : kinds.length > 1 ? (held ? 0.075 : 0.18) * Math.sqrt(side) * close * Math.min(1.4, wide) : 0, x = Math.cos(a) * r, z = held ? Math.sin(a) * r * 0.6 + Math.max(0, back - 0.06) / 2 : -Math.abs(Math.sin(a) * r) - (back ? 0.12 : 0)
       if (loose) o.at(turned([x, held ? top : 0, z], [0, 0, 0]), () => kindPiece(o, what, 0, n))
       else for (let i = 0; i < n; i++) { const t = i * 2.4, q = long ? 0 : 0.5 * size * Math.sqrt(i) * close, up = high * (long ? i * 0.4 : Math.max(0, i - 2) * 0.5) + (held ? top : 0); o.at(turned([x + Math.cos(t) * q, up, z + Math.sin(t) * q + (long ? (i % 3 - 1) * 0.12 * size : 0)], [0, long ? 0 : t * 1.7, 0]), () => kindPiece(o, what, i)) }
     } else if (LONG.has(what)) {
@@ -166,8 +168,8 @@ export function heap(o: Parts, g: Goods, close = 1, held = false) {
       for (let i = 0, r = 0, k = 0; i < n; i++) { o.at(turned([o.rr(-0.04, 0.04), r * h, back + (k + r * 0.5) * w * close], [0, o.rr(-0.06, 0.06), 0]), () => one(o, what, i)); if (++k >= row - r) { r++; k = 0 }; top = Math.max(top, (r + 0.6) * h) }
       back += row * w * close + 0.06
     } else {
-      const a = side++ * 2.4 + 0.6, r = kinds.length > 1 ? (held ? 0.075 : 0.24) * Math.sqrt(side) * close : 0, x = Math.cos(a) * r, z = held ? Math.sin(a) * r * 0.6 + Math.max(0, back - 0.06) / 2 : Math.abs(Math.sin(a) * r) * -1 - (back ? 0.12 : 0), big = ['leaves', 'fern', 'grass', 'bark', 'pumpkins', 'flat stone', 'basket', 'pot', 'dry pot', 'soft pot', 'cloth', 'pillow'].includes(what) || !!OVER[what]
-      for (let i = 0; i < n; i++) { const t = i * 2.4, q = (big ? 0.085 : 0.055) * Math.sqrt(i) * close, up = (big ? 0.03 : 0.022) * Math.max(0, OVER[what] ? 2 * i : i - 3) * (what === 'basket' || what.endsWith('pot') ? 0 : 1) + (held ? top : 0); o.at(turned([x + Math.cos(t) * q, up, z + Math.sin(t) * q], [0, held && what === 'herbs' ? 0.25 * Math.sin(t) : t * 1.7, 0]), () => one(o, what, i)) }
+      const a = side++ * 2.4 + 0.6, r = blocks ? 0.74 : kinds.length > 1 ? (held ? 0.075 : 0.24) * Math.sqrt(side) * close : 0, x = Math.cos(a) * r, z = held ? Math.sin(a) * r * 0.6 + Math.max(0, back - 0.06) / 2 : Math.abs(Math.sin(a) * r) * -1 - (back ? 0.12 : 0), big = ['leaves', 'fern', 'grass', 'bark', 'pumpkins', 'flat stone', 'basket', 'pot', 'dry pot', 'soft pot', 'cloth', 'pillow'].includes(what) || !!OVER[what]
+      for (let i = 0; i < n; i++) { const t = i * 2.4, apart = blocks > 0 && what === 'flat stone', q = (apart ? 0.21 : big ? 0.085 : 0.055) * Math.sqrt(i) * close, up = (big ? 0.03 : 0.022) * Math.max(0, OVER[what] ? 2 * i : i - 3) * (what === 'basket' || what.endsWith('pot') ? 0 : 1) + (held ? top : 0) - (apart ? 0.02 : 0); o.at(turned([x + Math.cos(t) * q, up, z + Math.sin(t) * q], [0, held && what === 'herbs' ? 0.25 * Math.sin(t) : t * 1.7, 0]), () => one(o, what, i)) }
     }
   }
 }

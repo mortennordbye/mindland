@@ -1,6 +1,8 @@
 import * as THREE from 'three'
 import { ground, numbers, steep } from '../shared/land.ts'
 import { PIECE, STEP, terrain, WATER } from '../shared/terrain.ts'
+import { keyOf } from '../shared/stone.ts'
+import type { Rock } from '../shared/terrain.ts'
 import { material, tinted, type Piece } from './air.ts'
 import type { Loaded, Pieces } from './pieces.ts'
 import { ROW } from './worker.ts'
@@ -9,6 +11,7 @@ type Spot = { x: number; y: number; z: number; turn: number; s: number }
 type Rocky = Piece & { m: number }
 /** Metres from the camera: up to where a rock has its own shape, any shape at all (further when the camera is high and the haze thin), and up to where small stones and caves are drawn. */
 const NEAR = 75, FAR = 230, FROM_HIGH = 330, SMALL = 46, CAVES = 190
+const SINK = 0.06 // so much of its size a rock stands in the ground
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), P = new THREE.Vector3(), S = new THREE.Vector3()
 
 /** Copies of one shape. There is always room for all of them. */
@@ -31,6 +34,9 @@ export const caveTurn = (c: { out: [number, number] }) => Math.atan2(c.out[0], c
 export class Rocks {
   root = new THREE.Group()
   #shapes: { rock: Rocky; many: Many }[]
+  #big: number[] // the shapes that a large rock can have
+  #mats: THREE.Material[]
+  #hidden: ReadonlySet<string> = new Set()
   /** The form of each cave: its way in is to +z. */
   form!: THREE.BufferGeometry
   #far: Many
@@ -42,6 +48,7 @@ export class Rocks {
   #reach = FAR
 
   constructor(rock: Rocky[], mats: THREE.Material[]) {
+    this.#mats = mats; this.#big = rock.flatMap((r, i) => (r.m === 0 ? [i] : []))
     this.#shapes = rock.map(r => ({ rock: r, many: new Many(r.g, mats[r.m]!, this.root) }))
     const lump = new THREE.IcosahedronGeometry(0.5, 1), p = lump.attributes.position!
     for (let i = 0; i < p.count; i++) { const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)], k = 1 + 0.16 * Math.sin(x * 9 + z * 5) + 0.12 * Math.sin(y * 11 - x * 4); p.setXYZ(i, x * k * 0.8, y * k * 0.62 + 0.14, z * k) }
@@ -53,6 +60,11 @@ export class Rocks {
     g.computeVertexNormals()
     this.#flat = new Many(g, tinted('grey_plaster', 1.1, 1.08, 0.95), this.root)
   }
+
+  /** The very shape that this rock has: s, how much larger than its model it is, and sink, how deep it stands in the ground. */
+  shapeOf(r: Rock): { g: THREE.BufferGeometry; m: THREE.Material; s: number; sink: number } { const { rock } = this.#shapes[this.#big[Math.floor(r.turn * 97) % this.#big.length]!]!; return { g: rock.g, m: this.#mats[rock.m]!, s: r.size / rock.long, sink: r.size * SINK } }
+  /** These rocks are drawn elsewhere: he split them. */
+  hide(keys: ReadonlySet<string>) { if (keys.size === this.#hidden.size && [...keys].every(k => this.#hidden.has(k))) return; this.#hidden = keys; this.#changed = -1 }
 
   /** The stones at the water in one piece. They are always at the same spots. */
   #stones(l: Loaded) {
@@ -78,10 +90,10 @@ export class Rocks {
     const { x, y, z } = camera.position, up = y - Math.max(0, ground(x, z)), reach = up > (this.#reach > FAR ? 10 : 14) ? FROM_HIGH : FAR
     if (Math.hypot(x - this.#at[0]!, z - this.#at[1]!) < 6 && land.changed === this.#changed && reach === this.#reach) return
     this.#at = [x, z]; this.#reach = reach; this.#changed = land.changed
-    const by: Spot[][] = this.#shapes.map(() => []), big = this.#shapes.flatMap((s, i) => (s.rock.m === 0 ? [i] : [])), far: Spot[] = [], caves: Spot[] = [], flat: Spot[] = []
+    const by: Spot[][] = this.#shapes.map(() => []), big = this.#big, far: Spot[] = [], caves: Spot[] = [], flat: Spot[] = [], hidden = this.#hidden
     const put = (x: number, z: number, size: number, turn: number, sink: number, k: number) => { const n = big[k % big.length]!; by[n]!.push({ x, y: ground(x, z) - size * sink, z, turn, s: size / this.#shapes[n]!.rock.long }) }
     for (const l of land.near(x, z, reach)) {
-      for (const r of l.piece.rocks) { if (Math.hypot(r.x - x, r.z - z) < NEAR) put(r.x, r.z, r.size, r.turn, 0.06, Math.floor(r.turn * 97)); else far.push({ x: r.x, y: ground(r.x, r.z), z: r.z, turn: r.turn, s: r.size }) }
+      for (const r of l.piece.rocks) { if (hidden.size && hidden.has(keyOf(r))) continue; if (Math.hypot(r.x - x, r.z - z) < NEAR) put(r.x, r.z, r.size, r.turn, SINK, Math.floor(r.turn * 97)); else far.push({ x: r.x, y: ground(r.x, r.z), z: r.z, turn: r.turn, s: r.size }) }
       for (const c of l.piece.caves) {
         const d = Math.hypot(c.x - x, c.z - z), turn = caveTurn(c), to = (u: number, v: number) => [c.x + u * Math.cos(turn) + v * Math.sin(turn), c.z - u * Math.sin(turn) + v * Math.cos(turn)] as const
         if (d < CAVES) caves.push({ x: c.x, y: c.y, z: c.z, turn, s: 1 })

@@ -3,12 +3,14 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { asMade, ground } from '../shared/land.ts'
 import { HOUR } from '../shared/clock.ts'
 import { stuff } from '../shared/craft.ts'
+import { isRing } from '../shared/stone.ts'
 import { CROPS, deckY, design, done, HIGH, homesOf, HU, HV, level, outOf, partOf, ROPE, hash, standing, swingAngle, vesselOf, within, type Built, type Crop, type Home } from '../shared/made.ts'
 import type { Drawing, Row, State } from '../shared/state.ts'
 import { air, NO_MIRROR } from './air.ts'
 import { rolls } from '../shared/apart.ts'
 import { DRIED, frond, FROND, goodsKey, heap, LEAF, piece, REED, STRAW, tieColour } from './goods.ts'
-import { kindSkin } from './newkind.ts'
+import { BLOCK_SIZE, block, isBlock } from './blocks.ts'
+import { kindPiece, kindSkin, sizeOf } from './newkind.ts'
 import { Hearth, inPaw } from './hearth.ts'
 import { covers, dryOf, housePart, inColour, madeOf, shelterPart, tieOf } from './home.ts'
 import { BARK, DARK, joined, LIGHT, lying, ONE, Parts, small, turned, UP, type Fine, type Kind, type Made as Shapes, type V3 } from './parts.ts'
@@ -88,6 +90,31 @@ function rolled(o: Parts, b: Built) {
 
 /** How high the edge of a hole is over its bottom, on the lower side of it. The heap of earth beside it does not count. */
 const rim = (b: Built) => { const y = [0, 1, 2, 3, 4, 5, 6, 7].map(i => ground(b.x + 1.12 * Math.cos(i * 0.785), b.z + 1.12 * Math.sin(i * 0.785))).sort((a, c) => a - c); return Math.max(0, y[3]! - ground(b.x, b.z)) }
+
+/** The stones round his fire: the large ones make the ring, one row over the other, and the small ones close it. Each one goes a little into the ground under it. */
+function ringOf(o: Parts, b: Built) {
+  const cos = Math.cos(b.turn), sin = Math.sin(b.turn), low = (x: number, z: number) => ground(b.x + x * cos + z * sin, b.z - x * sin + z * cos) - ground(b.x, b.z)
+  const all = Object.entries(b.mix.body?.parts ?? {}).flatMap(([k, n]) => { const own = k[0] === '~', big = isBlock(k), long = big ? BLOCK_SIZE[0] : own ? sizeOf(k).size : k === 'flat stone' ? 0.27 : 0.22; return Array.from({ length: Math.min(n, 60) }, () => ({ k, own, big, long, high: big ? BLOCK_SIZE[1] : own ? long * 0.66 : k === 'flat stone' ? 0.09 : 0.13 })) }).sort((p, q) => Number(q.own) - Number(p.own) || q.long - p.long)
+  // Few stones lie in a smaller ring, so that what he is told is closed also looks closed.
+  const wide = Math.max(0.42, Math.min(all[0]?.big ? 0.66 : 0.58, all.reduce((a, p) => a + p.long, 0) * 1.08 / 6.283))
+  let y = 0
+  for (let row = 0; all.length; row++) {
+    const R = wide - 0.012 * row, round = 6.283 * R, here: typeof all = []
+    let used = 0
+    while (all.length && used + all[0]!.long * 0.96 <= round) { const p = all.shift()!; here.push(p); used += p.long }
+    if (!here.length) break
+    // A row that is nearly full closes. A few stones on top lie side by side.
+    const each = used > 0.62 * round || !row ? round / used : 1
+    let a = row * 1.9 + 0.4
+    for (const { k, own, big, long, high } of here) {
+      const part = (long * each) / R, at = a + part / 2, r = R + o.rr(-0.02, 0.02), x = Math.cos(at) * r, z = Math.sin(at) * r, up = row ? y - 0.012 : low(x, z) - (big ? 0.045 : 0.03)
+      a += part
+      if (own) o.at(turned([x, up, z], [o.rr(-0.05, 0.05), -at + Math.PI / 2 + o.rr(-0.1, 0.1), o.rr(-0.05, 0.05)]), () => (big ? block(o, k, [0, 0, -1]) : kindPiece(o, k, 0)))
+      else o.stone(long * 0.53 * o.rr(0.88, 1.1), [x, up + high * 0.5, z], k === 'flat stone' ? 0.34 : 0.72, o.rnd() < 0.3 ? [1.05, 1, 0.9] : undefined)
+    }
+    y += Math.max(...here.map(p => p.high)) * 0.94
+  }
+}
 
 /** The model of one thing. It stands on y 0 and looks to +z. */
 function model(o: Parts, b: Built, rows: Row[] = [], house = false) {
@@ -183,6 +210,7 @@ function model(o: Parts, b: Built, rows: Row[] = [], house = false) {
       break
     }
     case 'figure': {
+      if (isRing(b)) { ringOf(o, b); break }
       const of = madeOf(b, 'body'), n = Math.min(7, Math.max(3, b.mix.body?.n ?? 3))
       if (stuff(of)?.hard || (stuff(of)?.sticky ?? 0) > 0.5) for (let i = 0, y = 0; i < n; i++) { const r = 0.19 - i * 0.02; o.stone(r, [o.rr(-0.03, 0.03), y + r * 0.6, o.rr(-0.03, 0.03)], 0.68, of === 'clay' ? [1.15, 0.78, 0.52] : undefined); y += r * 1.22 }
       else for (let i = 0; i < n; i++) { const a = i * (6.28 / n); o.pole([Math.cos(a) * 0.24, -0.05, Math.sin(a) * 0.24], [Math.cos(a) * -0.08, 0.85 + 0.1 * o.rnd(), Math.sin(a) * -0.08], of === 'log' ? 0.07 : 0.03) }
