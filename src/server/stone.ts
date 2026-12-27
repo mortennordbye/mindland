@@ -338,7 +338,8 @@ export class Stone implements Part {
       if (w?.split) { if (now - w.split < 3 * DAY || beside) fact('split', `The rock ${beside ? 'beside' : 'near'} you lies in two halves. Their faces are clean and bright${s.heaps.some(o => Object.keys(o.has).some(k => k === this.#kind(BLOCK.is)?.id) && Math.hypot(o.x - r.x, o.z - r.z) < r.r + 3) ? ', and blocks of stone lie there' : ''}.`, 0.5); continue }
       if (!this.#cracked(r)) { if (beside && this.#hot(w, now)) fact('hot', 'The rock beside the fire is so hot that you cannot touch it.', 0.5, SOMETIMES); continue }
       if (!w?.open && !w?.wedges) {
-        fact(beside ? 'crack' : 'far', beside ? 'A thin crack runs through the rock beside you.' : 'A thin dark crack runs through a large rock near you.', beside ? 0.42 : 0.3, beside ? OFTEN * 2 : undefined)
+        // A crack that he only passes: one in a day, and when he knows some such rocks it is nothing new.
+        if (beside || (Object.keys(this.#f.rocks).length < 3 && !(now - this.#passed < DAY))) fact(beside ? 'crack' : 'far', beside ? 'A thin crack runs through the rock beside you.' : 'A thin dark crack runs through a large rock near you.', beside ? 0.42 : 0.3, beside ? OFTEN * 2 : undefined)
         if (beside && hammer && wood) fact('fits', `The crack in the rock is as wide as the thin end of the ${stuff(wood).one}.`, 0.4, OFTEN)
       } else {
         const how = w.how === 'water' && w.wedges ? 'The wood in the crack of the rock drank the water and is thick. ' : w.how === 'ice' ? 'Ice stands in the crack of the rock. ' : w.wedges ? 'Wood sits fast in the crack of the rock. ' : ''
@@ -367,8 +368,9 @@ export class Stone implements Part {
     if (beads && (have[beads] ?? 0) >= 4 && hammer) say('beads', 'The red beads are soft for a stone. A blow leaves a flat, bright place on them.', 0.45)
     return out
   }
+  #passed = -Infinity // when he heard of a crack in passing
   /** What he heard of a rock is a rock that he can go back to. */
-  told(keys: readonly string[]): void { for (const k of keys) { const at = /^rock \S+.* (-?[\d.]+),(-?[\d.]+)$/.exec(k), r = at && this.#rocks?.all.find(r => keyOf(r) === `${at[1]},${at[2]}`); if (r && !this.#of(r)) this.#put(r, {}) } }
+  told(keys: readonly string[], now = this.#now): void { for (const k of keys) { if (k.startsWith('rock far ')) this.#passed = now; const at = /^rock \S+.* (-?[\d.]+),(-?[\d.]+)$/.exec(k), r = at && this.#rocks?.all.find(r => keyOf(r) === `${at[1]},${at[2]}`); if (r && !this.#of(r)) this.#put(r, {}) } }
   /** He looks at a rock closely. */
   look(name: string): { text: string; at: Pt } | undefined {
     const n = plain(name)
