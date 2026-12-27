@@ -610,7 +610,8 @@ export class Trying {
     if (name && !want && !/\b(food|meal|bite|anything|something)\b/i.test(name)) return
     const eats = (k: string) => (want ? k === want || (k.endsWith(` ${want}`)) : k !== 'seeds') && !!stuff(k).food
     const own = [s.carry, ...this.heaps().map(h => h.has)].flatMap(g => Object.keys(g)).filter(eats)
-    own.sort((a, b) => (exact ? Number(b === want) - Number(a === want) : 0) || Number(!!stuff(b).food && !stuff(b).risk) - Number(!stuff(a).risk) || (stuff(a).keeps ?? 1e4) - (stuff(b).keeps ?? 1e4))
+    const poor = (k: string) => Number(!want && k.startsWith('~') && stuff(k).food! < 4) // raw grain and raw potatoes only when he names them, or when nothing else is here
+    own.sort((a, b) => (exact ? Number(b === want) - Number(a === want) : 0) || poor(a) - poor(b) || Number(!!stuff(b).food && !stuff(b).risk) - Number(!stuff(a).risk) || (stuff(a).keeps ?? 1e4) - (stuff(b).keeps ?? 1e4))
     if (own[0]) { const k = own[0]; return { what: k, n: this.have()[k]!, take: n => { this.#b.grown?.feels?.goods(s); this.#fishing.fromTrap(k, n, this.heaps().find(h => h.has[k])); this.#use({ [k]: n }) }, old: Math.max(...this.#batches(k).map(b => b.old)) } }
     const src = this.#sources().filter(o => o.what !== 'fish' && eats(o.what)).sort((a, b) => (stuff(a.what).risk ?? 0) - (stuff(b.what).risk ?? 0))[0]
     if (src) return { what: src.what, n: src.n, take: n => { this.#b.face(src.at); this.#took(src.id, n, src.what) }, old: 0 }
