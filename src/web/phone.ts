@@ -19,8 +19,8 @@ export function press(on: readonly Part[], what: Part): Part[] {
 }
 /** What he does, for the one line: false marks the words that it leaves out there. */
 export function inLine(text: string): [words: string, stays: boolean][] {
-  const m = /^(Asleep)( in the .+?)?( until )(about )(.+)$/.exec(text)
-  return m ? [[m[1]!, true], [m[2] ?? '', false], [m[3]!, true], [m[4]!, false], [m[5]!, true]] : [[text, true]]
+  const [, does = text, time = ''] = /^(.+?)(, [^,]+ your time)$/.exec(text) ?? [], m = /^(Asleep)( in the .+?)?( until )(about )(.+)$/.exec(does)
+  return [...(m ? [[m[1]!, true], [m[2] ?? '', false], [m[3]!, true], [m[4]!, false], [m[5]!, true]] : [[does, true]]) as [string, boolean][], ...(time ? [[time, false] as [string, boolean]] : [])]
 }
 export function writeDoes(at: HTMLElement, text: string): void {
   if (at.textContent === text) return

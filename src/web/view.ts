@@ -24,7 +24,7 @@ import { openMap } from './map.ts'
 import { earAt, openSound } from './sound.ts'
 import { places } from './known.ts'
 import { ageOf, howHeIs, sameWorld } from './life.ts'
-import { doing, lastOf, left, lightOf, mindWords, ofHim, progress } from './words.ts'
+import { doesFor, doing, lastOf, left, lightOf, mindWords, ofHim, progress } from './words.ts'
 import { far, file, watchLoading } from './loading.ts'
 import { talk } from './talk.ts'
 import { openPage } from './page.ts'
@@ -147,7 +147,7 @@ if (eyes) {
   const typed = (id: string) => !!$<HTMLInputElement>(id).value.trim()
   const renew = renewal(() => past.on || covered || typed('words') || typed('page') || document.body.classList.contains('lost'), () => location.reload(), document.documentElement.dataset.build)
   // Between two messages the window works out the weather, the warmth and the plants itself, with the same rules as the world.
-  const refresh = () => { if (view && !document.hidden) { const now = his.now; view.state = live(view.state, now); if (!past.on) { bars(needs(view.state, now)); writeDoes($('does'), $('doing').textContent = doing(view.state, sits(view.state, now))); work(view.state, now); how({ ...view, now }) } } }
+  const refresh = () => { if (view && !document.hidden) { const now = his.now; view.state = live(view.state, now); if (!past.on) { bars(needs(view.state, now)); $('doing').textContent = doing(view.state, sits(view.state, now)); writeDoes($('does'), doesFor(view.state, now, sits(view.state, now), !!view.speed)); work(view.state, now); how({ ...view, now }) } } }
   const learned = openLearned()
   const write = (v: View) => { document.body.classList.toggle('gone', !!view?.state.died); panel(v, !past.on); learned(v.next?.wise); how(v); garden.made.page(v.page?.title ?? null); page(v.page ?? null) }
   // The window can show a moment of the past. The news from the world still come, and wait.
@@ -477,7 +477,7 @@ function how(v: View) {
 function panel(v: View, now: boolean) {
   const s = v.state, today = dayOf(v.now)
   document.title = `${$('name').textContent = $('whose').textContent = v.name} · Mindland`
-  writeDoes($('does'), $('doing').textContent = doing(s, sits(s, v.now)))
+  $('doing').textContent = doing(s, sits(s, v.now)); writeDoes($('does'), doesFor(s, v.now, sits(s, v.now), !!v.speed))
   work(s, v.now)
   $('is').hidden = !s.lastThought
   $('season').textContent = `It is ${seasonOf(Math.max(v.now, s.born), s)}. ${ageOf(s, v.now)}`

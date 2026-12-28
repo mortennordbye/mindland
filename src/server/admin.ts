@@ -6,9 +6,9 @@ import { clockTime, DAY, dayNumber, dayOf, HOUR, hourOf } from '../shared/clock.
 import { sits } from '../shared/gestures.ts'
 import { inWords, strengthOf } from '../shared/habits.ts'
 import { list, some } from '../shared/craft.ts'
-import { OFF } from '../shared/past.ts'
+import { indexAt, OFF } from '../shared/past.ts'
 import { failing, type Failing } from '../shared/failing.ts'
-import { feelingOf, live, needs, type Drawing, type View } from '../shared/state.ts'
+import { feelingOf, live, needs, type Drawing, type State, type View } from '../shared/state.ts'
 import type { Ask, Hand } from './hand.ts'
 import type { Journal, Step } from './journal.ts'
 import type { Memory, Moment } from './memory.ts'
@@ -108,6 +108,15 @@ export function admin(o: AdminParts): (req: IncomingMessage, res: ServerResponse
     return { ...when(wrong.at), list: wrong.list.map(f => ({ ...f, since: when(f.since), last: when(f.last) })) }
   }
 
+  let day: { d: number; got: number; list: ReturnType<Past['lines']> } | undefined, forget: NodeJS.Timeout | undefined
+  /** The state at a moment of the past, for the box under the clock. While the past plays, the window asks more than once in a second, so the day is read once and kept for a minute. */
+  const stateAt = (at: number): State | undefined => {
+    const d = dayOf(at), end = day?.list.at(-1)?.t ?? 0
+    if (o.past && (day?.d !== d || (at > end && Date.now() - day.got > 5000))) day = { d, got: Date.now(), list: o.past.lines(d) } // the day of today still grows
+    clearTimeout(forget); forget = setTimeout(() => { day = undefined }, 60_000).unref()
+    return day?.list[indexAt(day.list, at)]?.v.state
+  }
+
   const open = new Map<ServerResponse, string>()
   const send = (res: ServerResponse, name: string, data: unknown) => (res.writableLength > STUCK ? res.destroy() : res.write(`event: ${name}\ndata: ${JSON.stringify(data)}\n\n`))
   world.on('change', () => { if (open.size) { const n = now(); for (const r of open.keys()) send(r, 'now', n) } })
@@ -153,7 +162,10 @@ export function admin(o: AdminParts): (req: IncomingMessage, res: ServerResponse
     if (path === '/admin/now') return json(now())
     if (path === '/admin/hand') { const then = at === undefined ? undefined : o.past?.at(at)?.v.state; return json(at !== undefined && !then ? null : o.hand?.()?.show(ask.get('of') ?? undefined, then, at) ?? null) }
     if (path === '/admin/steps') return json(steps())
-    if (path === '/admin/mind') return json({ mind: onMind(journal, memory.wishes, world.state.born, at, world.grown.needs && { state: world.state, now: world.now(), needs: world.grown.needs, ties: world.grown.ties, habits: world.habits, wonders: world.grown.by('interest', p => p.asks) }) }) // the box under the clock
+    if (path === '/admin/mind') { // the box under the clock
+      const { needs, ties } = world.grown, state = at === undefined ? world.state : stateAt(at)
+      return json({ mind: onMind(journal, memory.wishes, world.state.born, at, state && { state, now: at ?? world.now(), ...(needs && { needs, ties, habits: world.habits, wonders: world.grown.by('interest', p => p.asks) }) }) })
+    }
     if (path === '/admin/then') return json(at === undefined ? null : now(at))
     if (path.startsWith('/admin/past/') && o.past) return o.past.answer(path.slice(12), ask, res, true, () => memory.dreams.map(d => ({ at: d.at, kind: 'dream' as const, text: d.text })), '', (from, to) => ownOf(journal.back(journal.after(to)), memory.dreams, from, to)), true
     if (path === '/admin/raw') return json(raw(Number(ask.get('id'))))

@@ -16,7 +16,7 @@ import { namesOn } from '../src/web/map.ts'
 import { HOLD, paws } from '../src/web/paws.ts'
 import { aimOf, planOf } from '../src/web/progress.ts'
 import { sameWorld } from '../src/web/life.ts'
-import { enough, heard, lastOf, mindWords, ofHim } from '../src/web/words.ts'
+import { doesFor, enough, heard, lastOf, mindWords, ofHim } from '../src/web/words.ts'
 
 const g = globalThis as Record<string, unknown>
 
@@ -265,4 +265,11 @@ test('when fewer pixels do not help, they come back', () => {
 test('no picture of the garden is there two times', () => {
   const seen = new Map<string, string>()
   for (const f of readdirSync('assets/garden')) { const k = createHash('sha256').update(readFileSync(`assets/garden/${f}`)).digest('hex'); assert(!seen.has(k), `${f} is the same picture as ${seen.get(k)}`); seen.set(k, f) }
+})
+
+test('while he rests or sleeps the line says how long that still takes, and only when that is known and true', () => {
+  const T = Date.UTC(2027, 0, 5), s = (activity: State['activity'], more = {}) => ({ activity, built: [], ...more }) as unknown as State, rest = s({ kind: 'rest', start: T, until: T + 10 * 60_000 })
+  assert.match(doesFor(rest, T), /^Resting until \d\d:\d\d, 10 min your time$/); assert.match(doesFor(s({ kind: 'sleep', start: T, until: T + 65 * 60_000, bed: false }), T), /^Asleep until about \d\d:\d\d, 1 h 5 min your time$/)
+  assert.doesNotMatch(doesFor(rest, T, false, true), /your time/, 'a short night goes faster than our time'); assert.doesNotMatch(doesFor(rest, T + 11 * 60_000), /your time/)
+  assert.equal(doesFor(s({ kind: 'idle' }), T), 'Standing still'); assert.equal(doesFor({ ...rest, died: { at: T, why: 'cold' } } as State, T), 'Dead, of cold')
 })
