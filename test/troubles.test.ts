@@ -69,7 +69,8 @@ test('what wakes him: the cold more than once bothers him, and hunger is not one
   const a = life(t), p = a.part(), wakes = (by: string) => { p.pulse(a.w.state, a.now(), by); a.go(24) }
   wakes('Woke up'); assert.deepEqual(p.all, {}); for (let i = 0; i < 2; i++) { wakes('Woke up from the cold'); wakes('Woke up from the hunger') } assert.deepEqual(p.forNight().map(o => o.text), ['The cold woke you. It was so more than once in these days.'])
   const sleeps = (h: number) => { p.pulse({ ...a.w.state, activity: { kind: 'sleep', start: a.now(), until: a.now() + h * HOUR } } as never, a.now()); a.go(h); p.pulse(a.w.state, a.now(), 'Woke up') }; const n = () => p.all['night:cold']!.times.length, was = n(); sleeps(3); assert.equal(n(), was, 'a nap by day')
-  a.go(11); sleeps(7); assert.equal(n(), was + 1, 'a whole night')
+  a.go(11); sleeps(0.1); assert.equal(n(), was, 'some minutes in the night')
+  sleeps(7); assert.equal(n(), was + 1, 'a whole night')
 })
 
 const bad = (a: ReturnType<typeof life>) => { for (let i = 0; i < 3; i++) a.does(NO_STICKS, 24) }

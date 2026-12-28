@@ -412,7 +412,7 @@ export class Mind {
   #apart(lines: string[]): string[] {
     const present = this.#stands
     if (!present.length) return lines
-    const { world } = this.#o, open = new Set(begun(world.state, world.now())), has = present.join(' '), paws = /\bpaws?\b|\bhold\b/i.test(has), body = (l: string) => /^You(r| are| feel)?\b[^(]*$/.test(l) && NEED_KEYS.some(k => aboutNeed(l, k))
+    const { world } = this.#o, open = new Set([...begun(world.state, world.now()), ...begun(world.state, world.now(), 9)]), has = present.join(' '), paws = /\bpaws?\b|\bhold\b/i.test(has), body = (l: string) => /^You(r| are| feel)?\b[^(]*$/.test(l) && NEED_KEYS.some(k => aboutNeed(l, k))
     const trap = present.map(l => /^(.+?) (?:is beside you|lies .*)\. .*(?:in it|into it)\b/.exec(l)?.[1]?.toLowerCase()).find(Boolean) // when he last looked into this one stands there already
     const fire = present.some(l => /^The fire (?:burns|is out)\b/.test(l)) && lines.filter(l => ONE_FIRE.test(l)).length === 1
     return lines.flatMap(l => {

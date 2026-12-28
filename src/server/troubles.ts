@@ -109,7 +109,7 @@ export class Troubles implements Part {
     const by = event && /^Woke up from the (cold|rain|snow)$/.exec(event)?.[1], from = this.#slept
     if (by) this.#counts(`night:${by}`, false, [])
     // Only a whole night can say that nothing woke him. A nap by day says nothing.
-    else if (event === 'Woke up' && from !== undefined && now - from >= LEAST_NIGHT && nightly(from)) for (const k of Object.keys(this.#f.all)) if (k.startsWith('night:')) this.#counts(k, true, [])
+    else if (event === 'Woke up' && from !== undefined && now - from >= LEAST_NIGHT * HOUR && nightly(from)) for (const k of Object.keys(this.#f.all)) if (k.startsWith('night:')) this.#counts(k, true, [])
     this.#slept = s.activity.kind === 'sleep' ? s.activity.start : undefined
   }
   #counts(key: string, ok: boolean, so: readonly string[], began?: number): void {

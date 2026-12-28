@@ -1296,7 +1296,9 @@ export class Trying {
     if (high) { const says = this.#build(high, act, have, on, idea); return says + this.#fires.tookIt(took, all, says) }
     // With "home": wood that he brings to his shelter goes into it, or he hears that it is whole. It begins no house.
     const brought = grows('home') && shelter && partOf(shelter, 'frame') ? forShelter(act, have, idea, on, near) : undefined
-    if (brought === 'wood') { const says = this.#build('frame', act, have, on, idea); return says + this.#fires.tookIt(took, all, says) }
+    // The sticks stand all: what he ties over its roof with something that covers goes to the roof, where it is thin.
+    const over = brought === 'wood' && partOf(shelter!, 'frame')!.left <= 0 && /\b(roof|cover|thatch|thin)\b/.test(`${on} ${idea}`.toLowerCase()) && Object.keys(have).some(k => form('cover').roles.cover!.is(stuff(k)) > 0)
+    if (brought === 'wood') { const says = this.#build(over ? 'cover' : 'frame', act, have, on, idea); return says + this.#fires.tookIt(took, all, says) }
     near.shelter = !!brought
     const plain = meant(act, have, idea, on, near), what = plain === 'rope' && !idea && t.on && this.#thing(t.on)?.what === 'bed of leaves' ? 'bed of leaves' : plain, guess = !what || (what === meant(act, have, '', on, near) && (what !== 'figure' || Object.keys(have).length > 1)) // his words led to no form: only the act and the stuff did
     // "Stack the pillow on the blanket": no figure stands up out of what he made. They lie there, and he can take them again.

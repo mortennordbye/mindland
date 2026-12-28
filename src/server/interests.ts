@@ -155,7 +155,7 @@ export class Interests implements Part {
   #says({ result, news, failed }: Came): { text: string; is: string } | undefined {
     const deeds = news.filter(t => isDeed('', t)), made = failed ? undefined : deeds.find(t => /^(Found out|Made|Built)\b/.test(t)), tried = deeds.find(t => /^Tried to /.test(t)), answer = without(result.replace(/^You walked? to [^.]*\. /, '').replace(/ You still hold [^.]*\./, ''))
     const text = plainly(made ? `You ${didOf(made.replace(/^(Found out how [^:]+): .*/, '$1'))}.` : tried ? `You ${didOf(tried.replace(/\. It did not work$/, ''))}. ${answer}` : answer, 190) ?? plainly(answer, 190)
-    return !text ? undefined : { text, is: (made ? text : answer).toLowerCase().replace(NUMBER, '').replace(/[^\p{L}]+/gu, ' ').trim() } // the same answer with another thing is the same result
+    return !text ? undefined : { text, is: (made ? text : answer).toLowerCase().split(/[^\p{L}]+/u).filter(w => w && !w.match(NUMBER)).join(' ') } // the same answer with another thing is the same result
   }
 
   // ---- what comes to his mind
