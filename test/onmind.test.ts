@@ -137,10 +137,10 @@ test('only words that say when he does it are a time', () => {
 const tomorrow = (t: string) => ahead({ text: t, at: clock(9) }, undefined, [], clock(9))
 test('what is next: the plan in front when its time is now, and one row for later', () => {
   const house = wish(1, ['Raise posts at the other corners.', 'Bind beams']), company = wish(2, ['Sit a little way off from it in the evening, without reaching for it, so it gets used to me'], { each: 'evening' }), none = { text: '', at: clock(9) }
-  assert.deepEqual(ahead(none, house, [house, company], clock(9)), [{ when: 'After this', text: 'Raise posts at the other corners' }, { when: 'This evening', text: 'Sit a little way off from it in the evening' }])
-  assert.deepEqual(ahead(none, company, [house, company], clock(9)), [{ when: 'This evening', text: 'Sit a little way off from it in the evening' }], 'by day it is not what comes after this')
+  assert.deepEqual(ahead(none, house, [house, company], clock(9)), [{ when: 'After this', text: 'Raise posts at the other corners' }, { when: 'This evening', text: 'Sit a little way off from it, without reaching for it' }])
+  assert.deepEqual(ahead(none, company, [house, company], clock(9)), [{ when: 'This evening', text: 'Sit a little way off from it, without reaching for it' }], 'by day it is not what comes after this')
   assert.deepEqual(ahead(none, company, [company], clock(19)), [{ when: 'After this', text: 'Sit a little way off from it in the evening' }])
-  assert.deepEqual(ahead(none, company, [company], clock(23)), [{ when: 'Tomorrow evening', text: 'Sit a little way off from it in the evening' }])
+  assert.deepEqual(ahead(none, company, [company], clock(23)), [{ when: 'Tomorrow evening', text: 'Sit a little way off from it, without reaching for it' }])
   assert.deepEqual(ahead({ text: 'In the evening I will sit by the hedgehog.', at: clock(9) }, house, [house, company], clock(10)).map(n => n.text), ['Raise posts at the other corners', 'Sit by the hedgehog'], 'his newest words for the evening, and not two rows for it')
   assert.deepEqual(ahead(none, undefined, [], clock(9)), []); assert.deepEqual(ahead(none, { ...house, plan: [{ text: 'Raise posts', done: true }] }, [], clock(9)), [])
 })

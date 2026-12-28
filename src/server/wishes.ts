@@ -55,6 +55,7 @@ const LONG = 300, AGAIN = 6 * HOUR
 const ENDED = 60 // so many that are over stay in this file
 export const UNTOUCHED = 3 * DAY // after so long without anything done for it, a plan is no longer before him in each thought
 const FOUND = 3
+const SOON = 2 * HOUR // two acts for a waiting wish within this time are no chance
 const IN_VAIN = 4 // so often the same try comes to nothing while a wish stands in front, and then another one has its turn
 const STUCK = 2 * DAY, OFTEN = 6 // for so long, and so many acts for one wish, and no step of it is over. As in drives.ts
 export const SHORT = 110
@@ -149,6 +150,23 @@ export const aboutCompany = (text: string): boolean => /\b(company|friends?|anim
 const WAITS = new WeakMap<PlanStep, string>()
 /** Looks at each step that is not over. why: what makes this step wait, or nothing. "Carry them home" waits with the step before it. */
 export function markWaits(w: Wish | undefined, why: (text: string) => string | undefined): void { let before: string | undefined; for (const s of w?.plan ?? []) { if (s.done || s.gone) { WAITS.delete(s); continue } const t = why(s.text) ?? (before && /\b(?:them|it|these|those)\b/i.test(s.text) ? before : undefined); before = t; if (t) WAITS.set(s, t); else WAITS.delete(s) } }
+/** Only with "turns". HOURS: the part of the day that this step names, when that is not now: "Sit near it in the evening", in the morning. It follows from his clock, so it is no part of the saved plan. */
+const HOURS = new WeakMap<PlanStep, Each>()
+const AT_HOUR = /\b(?:(?:in|during|each|every|this|at)(?: the)?|when (?:the|it is|it's))(?: (?:early|late))? (morning|dawn|sunrise|midday|noon|afternoon|evening|sunset|dusk|night)\b/gi
+/** The parts of the day in which this step is meant, or none. In doubt none: "until this evening", "sticks for a fire in the evening", "so it dries in the night" and "keep it dry at night" are work for any hour. */
+const hoursOf = (text: string): Each[] => /^keep\b/i.test(text) ? [] : [...text.split(/,?\s+(?:so|because|that|which|where|if|before|until|till)\b/i)[0]!.matchAll(AT_HOUR)].filter(m => !/\b(?:by|after|not|for(?: \S+){1,3})\s+$/i.test(text.slice(0, m.index))).flatMap(m => EACH_PARTS.find(([r]) => r.test(m[1]!.toLowerCase()))?.[1] ?? [])
+/** The other part of the day that this step is for, or nothing when it can be done now. */
+export const hourOfStep = (s: PlanStep): Each | undefined => HOURS.get(s)
+/** Looks at each step that is not over. "Let it come closer" waits with the step before it, as in markWaits(). */
+export function markHours(w: Wish | undefined, now: number): void {
+  const part = partIn(now); let before: Each | undefined
+  for (const s of w?.plan ?? []) {
+    HOURS.delete(s)
+    if (s.done || s.gone || !grows('turns')) continue
+    const all = hoursOf(s.text), other: Each | undefined = all.length ? (all.includes(part as Each) ? undefined : all[0]) : /\b(?:them|it|these|those)\b/i.test(s.text) ? before : undefined
+    before = other; if (other) HOURS.set(s, other)
+  }
+}
 /** Only with "sense". ENDS: what the step waits for or makes is there now: "You are not ill now." It does not hide the next step any more, and only he calls it done. LACKS: what the unfinished thing of this step still needs. Both follow from the world, so they are no part of the saved plan. */
 const ENDS = new WeakMap<PlanStep, string>(), LACKS = new WeakMap<PlanStep, string>()
 const ILL = '(?:fever|illness|sickness)', WELL = new RegExp(`\\b(?:until|till)\\b[^.;]*?(?:\\b${ILL}\\b[^.;,]*\\b(?:gone|goes|over|passed|passes|left|leaves|ends?|ended)\\b|\\bI(?: am|'m| feel| get) (?:\\w+ )?well\\b|\\bnot (?:ill|sick)\\b)|^(?:get|be|become) well\\b|^let the ${ILL} (?:pass|go)\\b`, 'i')
@@ -165,7 +183,7 @@ function meantIn(text: string, s: State): { finish: boolean; name: string; parts
   const m = MAKES.exec(text.trim()), rest = m?.[2]
   if (!rest || MORE_IN.test(rest) || FOR_ANOTHER.test(rest)) return []
   const part = m[1] && grows('home') ? s.built.filter(b => b.site && b.what !== 'frame' && b.what !== 'cover' && bareName(called(b)) === bareName(rest.split(/[,;]/)[0]!).replace(/^(?:(?:half|not|yet|begun|unfinished|done|finished) )+/, '')) : [] // "finish the half-done post": one part of a house
-  if (part.length === 1) return [{ finish: true, name: `The ${called(part[0]!)}`, parts: part, part: true }]
+  if (part.length === 1 || (part.length && grows('turns') && part.every(b => b.left <= 0))) return [{ finish: true, name: `The ${called(part[0]!)}`, parts: part, part: true }] // more than one, and none is half done: whichever he meant, it is whole
   const things = [
     ...homesOf(s.built).filter(h => !isStray(h, s.built)).map(h => ({ name: `Your ${h.kind}`, parts: h.parts, full: h.kind as string, also: h.kind === 'house' ? ['hut'] : [] })),
     ...s.built.filter(b => !b.site && !b.held && b.what !== 'mailbox').map(b => { const full = bareName(called(b)), [head = full, of] = full.split(/ (?=of |with |for )/); return { name: /^\p{Lu}/u.test(called(b)) ? called(b) : `The ${called(b).replace(/^(?:the|my|your|an?) /i, '')}`, parts: [b], full, also: [...(of ? [head] : []), ...(b.what === 'own' ? [] : [bareName(b.what), bareName(b.what).split(' of ')[0]!]), head.split(' ').at(-1)!] } }),
@@ -175,7 +193,12 @@ function meantIn(text: string, s: State): { finish: boolean; name: string; parts
   const full = things.filter(t => says(t.full, true)), all = full.length ? full : things.filter(t => t.also.some(a => says(a, false)))
   return all.map(({ name, parts }) => ({ finish: !!m[1], name, parts }))
 }
-/** Looks at each step that he has not called over, see ENDS and LACKS. Only two kinds: to get well, and a thing of his with its name. In doubt a step stays as it is. said: does this stand before him already, or a line about one of these parts? Then it is not said once more beside the step. */
+/** Only with "home" and "turns": "raise posts at the other corners", and a post stands at each corner. "Bind beams across the posts", and they lie there. More than one house: nobody knows which one he means. */
+const CARRIES: [RegExp, (h: Built[]) => boolean, string][] = [
+  [/^(?:raise|set|set up|put up|stand|build|dig in) (?:(?:the|other|more|three|two|last|whole|strong) )*posts\b.*\bcorners?\b/i, h => h.filter(b => b.what === 'post' && b.left <= 0).length >= 4, 'A post stands at each corner.'],
+  [/^(?:bind|tie|lay|put|set|build) (?:(?:the|strong|long) )*beams\b.*\bposts\b/i, h => h.some(b => b.what === 'beams' && b.left <= 0), 'The beams lie on the posts.'],
+]
+/** Looks at each step that he has not called over, see ENDS and LACKS. Only a few kinds: to get well, a thing of his with its name, and what carries his house. In doubt a step stays as it is. said: does this stand before him already, or a line about one of these parts? Then it is not said once more beside the step. */
 export function markEnds(w: Wish | undefined, s: State, now: number, said: (text: string, parts: readonly Built[]) => boolean = () => false): void {
   if (w && grows('home')) { const all = meantIn(w.text.replace(/^to /i, ''), s).filter(t => t.finish); if (all.length && all.every(t => /^Your shelter/.test(t.name) && !begun({ ...s, built: t.parts }, now).length && t.parts.every(p => p.left <= 0 && p.wear <= 0.2))) WHOLE.set(w, 'Your shelter is whole.'); else WHOLE.delete(w) }
   for (const step of w?.plan ?? []) {
@@ -183,6 +206,8 @@ export function markEnds(w: Wish | undefined, s: State, now: number, said: (text
     if (step.done || step.gone || !grows('sense')) continue
     const well = WELL.exec(step.text)
     if (well) { if (!s.body.sick && !MORE_IN.test(step.text.slice(well.index + well[0].length).replace(/\band (?:eat|drink|sleep|rest) only\b/i, ''))) ENDS.set(step, s.events.findLast(e => /^(?:Became ill|Was well again)/.test(e.text))?.text === 'Was well again' ? 'The fever is gone.' : 'You are not ill now.'); continue }
+    const carries = grows('home') && grows('turns') && !MORE_IN.test(step.text) ? CARRIES.find(([r]) => r.test(step.text)) : undefined, houses = carries ? homesOf(s.built).filter(h => h.kind === 'house') : []
+    if (carries && houses.length === 1 && carries[1](houses[0]!.parts)) { ENDS.set(step, carries[2]); continue }
     const all = meantIn(step.text, s), of = all.map(t => (t.part ? undefined : begun({ ...s, built: t.parts }, now)[0]))
     if (!all.length || all.some(t => t.part && t.parts[0]!.left > 0)) continue
     // To build one is about a new one: only what he began after he wanted it can be that one.
@@ -190,14 +215,20 @@ export function markEnds(w: Wish | undefined, s: State, now: number, said: (text
     else { const open = of.filter(t => t !== undefined); if (open.length === 1 && !said(open[0]!, all[of.indexOf(open[0])]!.parts)) LACKS.set(step, open[0]!) }
   }
 }
-/** The step that he can go on with: the first that is not over, does not wait and has not reached its end. When all of them wait, the first of these. */
-export const openStep = (w?: Wish): PlanStep | undefined => { const open = w?.plan?.filter(s => !s.done && !s.gone) ?? [], left = open.filter(s => !ENDS.has(s)); return left.find(s => !WAITS.has(s)) ?? left[0] ?? open[0] }
+/** The step that he can go on with: the first that is not over, does not wait, is not for another part of the day and has not reached its end. When there is none, the first that is only for another part of the day, and then the first of the others. */
+export const openStep = (w?: Wish): PlanStep | undefined => { const open = w?.plan?.filter(s => !s.done && !s.gone) ?? [], left = open.filter(s => !ENDS.has(s)); return left.find(s => !WAITS.has(s) && !HOURS.has(s)) ?? left.find(s => !WAITS.has(s)) ?? left[0] ?? open[0] }
 /** The fact that stands beside a step, with a space before it, or nothing. */
 const beside = (s: PlanStep) => { const t = ENDS.get(s) ?? LACKS.get(s); return t ? ` ${t}` : '' }
+/** "The next step is for the evening: sit near it." The step stays in his words. */
+const forHour = (s: PlanStep) => { const each = HOURS.get(s); return each && `The next step is for the ${each === 'midday' ? 'middle of the day' : each}: ${stop(s.text)}.` }
+/** Only with "turns": the end that a step got from the world and not from him, see Wishes.sees(). */
+const SEEN = /^The .+ is whole\.$/, seen = (s: PlanStep) => !!s.done && SEEN.test(s.why ?? '')
+/** The half-done thing that he wanted to finish. While something of its kind was half done he wrote these words, so nobody can take them for a new one that he has not begun. */
+const HALF = /^(?:finish|complete|go on with|work on)\s+(?:up\s+)?(?:(?:the|my|this|that)\s+)?(?:half|unfinished|begun)\b/i
 /** What comes next in his plan, as he hears it. none: what he hears when no step is left. */
 export function sayNext(w: Wish, none: string): string {
   const next = openStep(w), waits = next && WAITS.get(next), before = next ? w.plan!.slice(0, w.plan!.indexOf(next)).filter(s => !s.done && !s.gone) : [], fact = next ? beside(next) : ''
-  return !next ? none : waits ? `What is left of your plan waits. ${waits}` : `The first step that ${!before.length ? 'is not done' : before.some(s => ENDS.has(s)) ? 'is still open' : 'does not wait'}: ${fact ? `${stop(next.text)}.${fact}` : next.text}`
+  return !next ? (w.plan?.some(seen) && none.startsWith('You called') ? 'Each step of it is over.' : none) : waits ? `What is left of your plan waits. ${waits}` : forHour(next) ?? `The first step that ${!before.length ? 'is not done' : before.some(s => ENDS.has(s)) ? 'is still open' : 'does not wait'}: ${fact ? `${stop(next.text)}.${fact}` : next.text}`
 }
 
 /** What he does for this wish now: the wish and the open step of its plan. "Find roots to eat" is about his hunger, also in a plan for a house. */
@@ -288,26 +319,55 @@ export class Wishes {
       return !!eat && put(eat, lived, f?.id)
     }
     // One that he only does each morning has its hour. It leads when it has a plan.
-    const can = (w: Wish) => (w.plan?.length ? w.plan.some(s => !s.done && !s.gone && !WAITS.has(s)) : !w.each), all = this.open.filter(w => w !== f && can(w)).sort((a, b) => stood(a) - stood(b))
+    for (const w of this.open) markHours(w, now)
+    // can: a step of it is for now. In the night no step counts as one for another hour, for then he sleeps and nothing should change.
+    const could = (w: Wish, free = (_: PlanStep) => true) => (w.plan?.length ? w.plan.some(s => !s.done && !s.gone && !WAITS.has(s) && !ENDS.has(s) && free(s)) : !w.each), can = (w: Wish) => could(w, s => partIn(now) === 'night' || !HOURS.has(s))
+    const rest = this.open.filter(w => w !== f && could(w)).sort((a, b) => stood(a) - stood(b)), all = rest.filter(can)
     const part = partIn(now), soon = partIn(now + HOUR), partAt = (at: number) => partIn(now - (lived - at)), justNow = (at?: number) => at !== undefined && lived - at < DAY / 2 && partAt(at) === part // in this same evening
     /** Its part of the day is over. What he chose himself at another hour has its turn like any wish. */
     const past = (w: Wish, p = part) => !!partFor(w) && partFor(w) !== p && !(w.holds === undefined && this.#his(w) && partAt(w.front ?? lived) !== partFor(w))
-    const spent = !f || !can(f) || Math.max(0, ...this.#vain.values()) >= IN_VAIN
-    if (!spent && partFor(f) === part) return false
+    const spent = !f || !could(f) || Math.max(0, ...this.#vain.values()) >= IN_VAIN, off = !spent && !can(f) && lived - f.front! >= HOUR // off: all of it that is left is for another part of the day
+    if (!spent && !off && partFor(f) === part) return false
     const held = (id?: number, from = all): Wish | undefined => { const w = from.find(o => o.id === id); return w && past(w, soon) ? held(w.holds, from.filter(o => o !== w)) : w }
     const back = held((f ?? this.#f.wishes.filter(w => w.is !== 'open').sort((a, b) => b.ended! - a.ended!)[0])?.holds) // the one in front can also have ended
     const over = spent || f.holds !== undefined || past(f), long = !!f && lived - f.front! >= DAY
     // Not for less than an hour, not twice in one evening, and not when he chose another one in this evening.
-    const due = part === soon && (over || !justNow(f.front)) ? all.find(w => partFor(w) === part && !justNow(w.stood)) : undefined
+    const due = part === soon && (over || off || !justNow(f.front)) ? all.find(w => partFor(w) === part && !justNow(w.stood)) : undefined
     if (due && due !== back) return put(due, lived, (back ?? (over || long ? undefined : f))?.id)
     if (back) return put(back, lived - Math.min(DAY, Math.max(0, (back.stood ?? lived) - (back.front ?? lived))), back.holds)
-    if (!over && !long) return false
+    if (!over && !long && !off) return false
     // After a plan that is over the food is not the first that comes. When there is nothing else, it stands in front every other day, or nothing would be left in his head but this.
-    const first = (of: Wish[]) => (over ? of.find(w => !food(w)) : undefined) ?? of.find(w => !food(w) || lived - stood(w) >= DAY), others = all.filter(partFor)
+    const first = (of: Wish[]) => (over || off ? of.find(w => !food(w)) : undefined) ?? of.find(w => !food(w) || lived - stood(w) >= DAY), others = all.filter(partFor)
     const next = first(all.filter(w => !partFor(w))) ?? (spent || (long && food(f)) ? first(others) : undefined)
     if (next) return put(next)
-    if (f && food(f)) { if (others.length) delete f.holds; else { delete f.works; delete f.holds; f.stood = lived } this.#save() } // he has eaten, and all that is left has another hour: the food stays
+    if (!over && !long) return false // nothing else is for now, so it stays
+    // Only what is for another hour is left. The wish whose place it holds still comes back, and there is always one in front.
+    const late = held(f?.holds, rest) ?? (spent ? first(rest.filter(w => !partFor(w))) ?? first(rest) : undefined)
+    if (late) return put(late)
+    if (f && food(f)) { if (rest.some(partFor)) delete f.holds; else { delete f.works; delete f.holds; f.stood = lived } this.#save() } // he has eaten, and all that is left has another hour: the food stays
     return false
+  }
+  #lately = new Map<number, number>() // when he last did something for a wish that waits. Not saved: after a new start it counts from the beginning
+  /**
+   * Only with "turns": he did something for this wish, and another one stands in front. sure: he named it, to a person or as the work that he goes on with, so it comes in front at once, as when he says that he works on it.
+   * One other act can be chance: a pole that lay in his way. So only the second one in SOON counts as his choice, and it takes the place from none that came less than an hour ago or that has its own part of the day now. true: it stands in front now.
+   * What is about food stays with takeTurns(): hunger brings it.
+   */
+  chose(w: Wish, lived: number, sure: boolean, now = lived): boolean {
+    const f = this.front, before = this.#lately.get(w.id) ?? Infinity
+    if (!grows('turns') || w === f || !this.waits(w, now)) return false
+    this.#lately.set(w.id, lived)
+    if (!sure && (!(lived - before >= 0 && lived - before <= SOON) || (f && (f.holds === w.id || lived - (f.front ?? -Infinity) < HOUR || partFor(f) === partIn(now))))) { w.moved = lived; this.#save(); return false }
+    this.#lately.clear(); this.workOn(w, lived)
+    return true
+  }
+  /** Can it come in front by what he does? It has a step for now, it is not in front, and it is not about food. */
+  waits(w: Wish, now: number): boolean { markHours(w, now); const s = openStep(w); return w.is === 'open' && !w.works && !!s && !WAITS.has(s) && !HOURS.has(s) && !ENDS.has(s) && !wantsFood(w.text) }
+  /** Only with "turns": a half-done thing that he wanted to finish is whole. The step gets its end now, for when he begins the next post nobody can see any more which one it was about. The fact stands beside it, and nothing says that he called it done. */
+  sees(w: Wish): void {
+    const over = grows('turns') ? (w.plan ?? []).filter(s => HALF.test(s.text) && SEEN.test(ENDS.get(s) ?? '')) : []
+    for (const s of over) { s.done = true; s.why = ENDS.get(s)!; ENDS.delete(s) }
+    if (over.length) { delete w.acts; this.#save() }
   }
   /** May the night put this one in front? By day he chooses himself. The night would choose the same one each time, so only one that is not about food, and that never stood there and has no part of the day of its own when another one does. */
   mayLead(w: Wish): boolean { return !wantsFood(w.text) && (!this.front || (w.stood === undefined && w.front === undefined && !partFor(w))) }
@@ -315,8 +375,8 @@ export class Wishes {
   #his(w: Wish) { return !grows('turns') || w.front === undefined || (w.moved ?? -Infinity) >= w.front }
   /** A new plan takes the place of the old one. A step with the same words stays done. works: this is what he works on now. */
   plan(w: Wish, steps: readonly PlanStep[], works = true, lived?: number) {
-    const had = w.plan ?? [], over = new Map(had.filter(s => s.gone || s.why).map(s => [plain(s.text), s])), was = had.map(s => plain(s.text)).join('|')
-    const done = new Set(had.filter(s => s.done).map(s => plain(s.text))), plan = steps.map(s => ({ ...s, text: cut(s.text.trim(), STEP_LONG) })).filter(s => s.text).slice(0, MOST_STEPS)
+    const had = w.plan ?? [], over = new Map(had.filter(s => !seen(s) && (s.gone || s.why)).map(s => [plain(s.text), s])), was = had.map(s => plain(s.text)).join('|')
+    const done = new Set(had.filter(s => s.done && !seen(s)).map(s => plain(s.text))), plan = steps.map(s => ({ ...s, text: cut(s.text.trim(), STEP_LONG) })).filter(s => s.text).slice(0, MOST_STEPS)
     if (plan.length) w.plan = plan.map(s => { const o = over.get(plain(s.text)); return { text: s.text, ...(s.done || done.has(plain(s.text)) ? { done: true as const } : o?.gone && { gone: true as const }), ...(o?.why && { why: o.why }) } })
     else { delete w.plan; delete w.works }
     if (works && w.plan) this.#works(w, lived)
@@ -351,7 +411,7 @@ export class Wishes {
     return [
       w.works ? (long < 0.75 * DAY ? 'It came first in your mind today.' : `It has come first in your mind ${long < 1.75 * DAY ? 'since yesterday' : long < 7 * DAY ? 'for some days' : 'for many days'}.`) : (w.stood ?? -Infinity) >= from ? 'For a part of this day it came first in your mind.' : !(w.each && !w.plan?.length) && 'It did not come first in your mind today.',
       w.learned && w.learned.at >= from && !NO_SUBJECT.test(w.learned.text) && !NOT_IN_IT.test(w.learned.text) && `This came of it today: ${stop(w.learned.text)}.`,
-      over ? (w.plan!.some(s => s.gone) ? 'No step of its plan is open, and you still want it.' : 'You called each step of its plan done, and you still want it.') : w.acts && w.acts.times >= OFTEN && lived - w.acts.since >= STUCK && 'For some days you have done something for it again and again, and no step of it was over.',
+      over ? (w.plan!.some(s => s.gone) ? 'No step of its plan is open, and you still want it.' : `${w.plan!.some(seen) ? 'Each step of its plan is over' : 'You called each step of its plan done'}, and you still want it.`) : w.acts && w.acts.times >= OFTEN && lived - w.acts.since >= STUCK && 'For some days you have done something for it again and again, and no step of it was over.',
     ].filter(Boolean).join(' ')
   }
   /** It worked now, so what he found out when it did not work is over. tried: the begin of these words. */
@@ -369,7 +429,7 @@ export class Wishes {
     const next = openStep(w), too = fire ? w.plan?.find(s => s !== next && !s.done && !s.gone && !WAITS.has(s) && /\bfires?\b/i.test(s.text) && !unwished(s.text).no) : undefined, waits = next && WAITS.get(next), learned = w.learned && lived - w.learned.at <= DAY && !(grows('sense') && (NO_SUBJECT.test(w.learned.text) || NOT_IN_IT.test(w.learned.text))) ? w.learned.text : ''
     const lead = this.#his(w) ? 'You work on this' : `You want this${this.open.length > 1 ? ' too' : ''}`
     if (!next) return grows('turns') && !w.plan?.length ? `${lead}: ${stop(clause(w.text, SHORT))}.` : undefined
-    return `${lead}: ${stop(grows('turns') ? clause(w.text) : brief(w.text, 70))}. ${waits ? `What is left of your plan waits. ${waits}` : `The step that is open: ${stop(next.text)}.${beside(next)}`}${too ? ` This step of your plan is open too: ${stop(too.text)}.` : ''}${learned ? ` On the way you found out: ${stop(learned)}.` : ''}`
+    return `${lead}: ${stop(grows('turns') ? clause(w.text) : brief(w.text, 70))}. ${waits ? `What is left of your plan waits. ${waits}` : forHour(next) ?? `The step that is open: ${stop(next.text)}.${beside(next)}`}${too ? ` This step of your plan is open too: ${stop(too.text)}.` : ''}${learned ? ` On the way you found out: ${stop(learned)}.` : ''}`
   }
   /** The plan as he reads it. What is done is done because he said so. */
   sayPlan(w: Wish): string {

@@ -8,7 +8,7 @@ import type { Journal, Step } from './journal.ts'
 import { building, lately, type Builds } from './lately.ts'
 import type { NeedKeeper } from './needs.ts'
 import type { Ties } from './ties.ts'
-import { aboutNeed, brief, eachOf, nowOf, openStep, type Each, type PlanStep, type Wish } from './wishes.ts'
+import { aboutNeed, brief, eachOf, hourOfStep, markEnds, markHours, nowOf, openStep, type Each, type PlanStep, type Wish } from './wishes.ts'
 
 /** The most important of what goes on in him, all in his own words. words: all of his newest thought, thought: the short form of it. next: what comes, at most two. lately: what he did, the newest first. builds: only while a building of his is not whole. plan: only when he works on a wish with steps, and now is the step that he can go on with, -1 for none. */
 export type OnMind = { at: number; day: number; clock: string; feeling: string; words: string; thought: string; next: Next[]; lately: { clock: string; text: string }[]; builds: Builds | null; plan: { wish: string; steps: PlanStep[]; now?: number } | null; wants: string[]
@@ -91,12 +91,18 @@ function timeOfWish(w: Wish, now: number): Later | undefined {
   if (w.due === null || w.due <= now || w.due - now >= DAY) return
   return { part: partOfDay(w.due).replace('late ', '') as Part, at: w.due, to: w.due + HOUR }
 }
+/** The step without its time of the day, when that stands beside it already: "This evening: Sit a little way off from it". */
+const timeless = (text: string, { part }: Later) => { const m = part && AT.exec(text); return m && !/^tomorrow$/i.test(m[1]!) && timeIn(m[0], 0)?.part === part ? `${text.slice(0, m.index)} ${text.slice(m.index + m[0].length).replace(/^ comes\b/, '')}`.replace(/\s+/g, ' ').replace(/ (?=[,.;:]|$)/g, '').replace(/^[ ,]+/, '') : text }
 /** What comes, at most two. First the open step of the plan in front, when its time is now, then what is for later today or tomorrow. said: his own sentence, and when he said it. For the past there are no wishes here. */
 export function ahead(said: { text: string; at: number }, front: Wish | undefined, open: readonly Wish[], now: number, sleeps = false): Next[] {
   const own = said.text && now - said.at < DAY ? ownNext(said.text, said.at) : undefined, isLater = (l?: Later) => !!l && l.at > now
-  const step = (w: Wish) => { const s = openStep(w); return s && fitting(clauses(s.text)) }, plan = front && !isLater(timeOfWish(front, now)) ? step(front) : undefined
+  /** The step that will be open in that part of the day, and not the one of now. */
+  const step = (w: Wish, l?: Later) => { markHours(w, l ? (l.at + l.to) / 2 : now); const s = openStep(w); markHours(w, now); return s && fitting(clauses(l ? timeless(s.text, l) : s.text)) }
+  /** When its open step comes: at the time of the wish, or of the step itself. */
+  const time = (w: Wish) => { markHours(w, now); const s = openStep(w), each = s && hourOfStep(s), l = timeOfWish(w, now); return isLater(l) || !each || each === 'day' ? l : comes(each, now) }
+  const plan = front && !isLater(time(front)) ? step(front) : undefined
   const soon = !plan && own && !isLater(own.later) && !(own.later && own.later.to <= now) && !(sleeps && /\b(sleep|lie|rest|bed)\b/i.test(own.text)) ? own.text : undefined
-  const later = [...(own && isLater(own.later) ? [{ at: own.later!.at, when: whenWords(own.later!, now), text: own.text }] : []), ...open.flatMap(w => { const l = timeOfWish(w, now), text = step(w); return l && isLater(l) && text ? [{ at: l.at, when: whenWords(l, now), text }] : [] })]
+  const later = [...(own && isLater(own.later) ? [{ at: own.later!.at, when: whenWords(own.later!, now), text: own.text }] : []), ...open.flatMap(w => { const l = time(w), text = l && step(w, l); return l && isLater(l) && text ? [{ at: l.at, when: whenWords(l, now), text }] : [] })]
   const rows = [...(plan ? [{ when: 'After this', text: plan }] : soon ? [{ when: 'Soon', text: soon }] : []), ...later.filter((r, i) => later.findIndex(o => o.when === r.when) === i).sort((a, b) => a.at - b.at).map(({ when, text }) => ({ when, text }))]
   return rows.filter((r, i) => rows.findIndex(o => o.text === r.text) === i).slice(0, 2)
 }
@@ -164,6 +170,7 @@ export function onMind(journal: Pick<Journal, 'back' | 'after'>, wishes: { all: 
     const w = at === undefined ? wishes.working : undefined
     const open = wishes.all.filter(w => (at === undefined ? w.is === 'open' : w.at <= at && (w.is === 'open' || (w.ended ?? 0) > at)))
     const { thought, next } = split(text), now = cares?.now ?? at ?? s.at, dead = !!cares?.state.died
+    if (at === undefined && cares?.state.built) for (const w of open) { markHours(w, now); markEnds(w, cares.state, now) } // time can go by since his last thought
     return { at: s.at, day: dayNumber(born, s.at), clock: clockTime(s.at), feeling: s.feeling, words: text.replace(/\s+/g, ' ').trim(), thought: shorter(thought || next),
       next: dead ? [] : ahead({ text: thought ? next : '', at: s.at }, w, at === undefined ? open : [], now, cares?.state.activity?.kind === 'sleep'),
       lately: dead ? [] : lately(cares?.state.events ?? [], now).map(e => ({ clock: clockTime(e.at), text: e.text })), builds: !dead && cares?.state.built ? building(cares.state) : null,

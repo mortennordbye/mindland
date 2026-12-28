@@ -24,6 +24,7 @@ import type { Journal, Step } from './journal.ts'
 import { ALL_FOR_FIRE, lean, presentAt, type Heard } from './present.ts'
 import { LONG_ANSWER, NEAR_LIMIT, SHORT_MONEY, whyBored, whyLong } from './long.ts'
 import { alike, words as wordsIn } from './alike.ts'
+import { namesWork, promises, serves } from './chosen.ts'
 import type { Memory } from './memory.ts'
 import { ALL_TOOLS, INSIDE, toolsFor } from './mind-tools.ts'
 import { THOUGHT, UNCLEAR } from './night.ts'
@@ -35,7 +36,7 @@ import { LOOK_AFTER } from './usual.ts'
 import { triedIn } from './tried.ts'
 import { NOT_IN_IT, withoutNearest } from './sights.ts'
 import { ended } from './vain.ts'
-import { aboutNeed, ending, kept, markEnds, markWaits, nextOf, nowOf, openStep, SHORT, type Wish } from './wishes.ts'
+import { aboutNeed, ending, kept, markEnds, markHours, markWaits, nextOf, nowOf, openStep, SHORT, type Wish } from './wishes.ts'
 import type { World } from './world.ts'
 
 export { ALL_TOOLS } // tools/golden.ts also runs inside an old program, and that has the list here
@@ -184,6 +185,7 @@ export class Mind {
     this.#sort()
     this.#file = new TalkFile(memory.dir, [o.model, ALL_TOOLS, grows('sense') ? knowsNow(FACTS) + EACH_BEGINS : FACTS])
     this.#resume()
+    this.#marks(...memory.wishes.open) // which steps wait or are over is no part of the saved plan, and the windows ask for the open step before his next thought
     const held = this.#file.held() // the program ended while words were left out. Nobody knows if they were the reason
     if (!held) return
     this.#hears(held.unheard)
@@ -391,7 +393,7 @@ export class Mind {
   }
   #linked = ''
   /** Which steps of this plan the season does not let him do now. */
-  #marks(...all: (Wish | undefined)[]) { const { world } = this.#o; for (const w of all) { markWaits(w, t => world.grown.waits(t, world.state, world.now())); markEnds(w, world.state, world.now(), (t, parts) => this.#said(t) || this.#seenNow.includes(t) || this.#works(parts).length > 0) } }
+  #marks(...all: (Wish | undefined)[]) { const { world } = this.#o; for (const w of all) { markWaits(w, t => world.grown.waits(t, world.state, world.now())); markHours(w, world.now()); markEnds(w, world.state, world.now(), (t, parts) => this.#said(t) || this.#seenNow.includes(t) || this.#works(parts).length > 0); if (w) this.#o.memory.wishes.sees(w) } }
   #stands: string[] = [] // what stands before him in this thought in any case, see present.ts. Only with "sense"
   #seenNow: string[] = [] // what he sees and hears in this thought beside it
   /** The open parts of this work that present has a line of its own for. */
@@ -718,7 +720,7 @@ export class Mind {
       await world.settled()
       const short = this.#short(c.name, actIn(c.input), world.now() - from), news = deeds(world.state.events.filter(e => !had.has(e))).map(e => e.text), nothing = news.some(t => NOTHING_CAME.test(t))
       if (ok && nothing && !unsure.has(i)) { failed.add(i); ties?.did(move, false, world.now()) }
-      if (this.#lived !== undefined && ok && !unsure.has(i)) this.#learns(c.name, actIn(c.input), content, news, failed.has(i))
+      if (this.#lived !== undefined && ok && !unsure.has(i)) { this.#learns(c.name, actIn(c.input), content, news, failed.has(i)); this.#chose(c.name, actIn(c.input), thoughtIn(c.input) || m.content.flatMap(b => (b.type === 'text' ? [b.text] : [])).join(' '), news, failed.has(i), look.heard.length > 0) }
       if (!slept && ok && !unsure.has(i)) world.grown.by('interest', p => p.came({ name: c.name, input: actIn(c.input), result: content, news, failed: failed.has(i) }))
       if (!slept && ok && !unsure.has(i)) world.grown.by('better', p => p.came({ name: c.name, input: actIn(c.input), result: content, news, failed: failed.has(i) }))
       if (ok && short && !unsure.has(i) && !(c.name === 'sleep' && failed.has(i))) { this.#results.at(-1)!.content = did[i]!.result = content.replace(/\.$/, ', but only for a short time.'); this.#save(); write() } // when he only came to his bed, he did not sleep
@@ -758,6 +760,19 @@ export class Mind {
     const moves = (name === 'put_down' || name === 'pick_up') && news.some(t => isDeed(MOVED, t))
     const learned = found ? without(`You ${found[0]!.toLowerCase()}${found.slice(1)}.`) : failed && tried && why && !NOT_IN_IT.test(why) ? `${did} ${ending(why, Math.max(40, (grows('sense') ? 2 : 1) * SHORT - did.length - 1))}` : ''
     if (learned || (!failed && (MAKES.has(name) || name === 'gather' || moves))) { wishes.worked(w, this.#lived!, learned || undefined); if (!failed) world.grown.by('better', p => p.worked(w.id)) }
+  }
+
+  /** Only with "turns": he works for a wish that waits, or tells a person that he will. Then it is his own choice and comes in front, see Wishes.chose(). Only when it is clearly this one wish: in doubt nothing changes. */
+  #chose(name: string, input: Record<string, unknown>, head: string, news: readonly string[], failed: boolean, heard: boolean) {
+    const { world, memory: { wishes } } = this.#o, lived = this.#lived, now = world.now(), f = wishes.front
+    if (!grows('turns') || lived === undefined || (INSIDE.has(name) && name !== 'say')) return
+    const moves = (name === 'put_down' || name === 'pick_up') && news.some(t => isDeed(MOVED, t)), act = { name, input, head, moved: (moves && movedIn(news)) || '' }
+    const told = name === 'say' && heard, goes = name === 'go_on', does = !failed && (name === 'try' || name === 'gather' || moves)
+    const is = (w: Wish) => (told ? promises(w, String(input.words ?? '')) : goes ? namesWork(w, String(input.thing ?? '')) : does && serves(w, act)), all = wishes.open.filter(w => (w === f || wishes.waits(w, now)) && is(w)), w = all[0]
+    if (!w || all.length > 1) return
+    if (w === f) { if (told || goes) wishes.worked(w, lived); return } // it stands there, and now it is what he works on, also when his paws did not come to it
+    if (wishes.chose(w, lived, told || goes, now)) this.#planned = 0 // he sees all of its plan once, as after a turn
+    if (!told && !failed) world.grown.by('better', p => p.worked(w.id))
   }
 
   /** For the dream: what he has begun, without what stands there already. */
