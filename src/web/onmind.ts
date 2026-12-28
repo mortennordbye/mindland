@@ -61,8 +61,8 @@ export function openMind(now: () => { at: number | undefined; thought: number | 
       return el('li', { className: b.step }, el('div', {}, FEELS[b.need][n - 1] ?? FEELS[b.need].at(-1)!, ' ', el('small', { textContent: b.since })), bar)
     })))
     if (waits) out.push(el('p', { textContent: waits }))
-    const open = long === m.at, whole = m.thought === m.words, said = el('span', { textContent: `"${open ? m.words : m.thought}"`, dir: 'auto' })
-    out.push(whole ? el('p', { className: 'thought', title: `At ${m.clock}` }, said) : press(el('button', { type: 'button', className: 'thought', title: open ? 'Press to see less' : 'Press to see all of it' }, said, open ? '' : '\u2060...'), open, () => { long = open ? 0 : m.at }))
+    const open = long === m.at, whole = m.thought === m.words, said = el('span', { textContent: `"${open ? m.words : m.thought}${open || whole || m.thought.endsWith(' ...') ? '' : ' ...'}"`, dir: 'auto' })
+    out.push(whole ? el('p', { className: 'thought', title: `At ${m.clock}` }, said) : press(el('button', { type: 'button', className: 'thought', title: open ? 'Press to see less' : 'Press to see all of it' }, said), open, () => { long = open ? 0 : m.at }))
     if (!dead && m.next.length) out.push(name('Next'), rows(...m.next.map(n => [n.when, n.text, n.when === 'After this' ? still : ''] as [string, string, string])))
     if (!dead && m.lately.length) out.push(name('Done lately'), rows(...m.lately.map(d => [d.clock, ofHim(d.text)] as [string, string])))
     if (!dead && m.builds) {
