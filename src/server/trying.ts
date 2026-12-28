@@ -13,7 +13,7 @@ import { called as calledSo, isLoose } from '../shared/names.ts'
 import { BUILT, NOT_IN_IT, howFar, sideOf, wayTo, whereItIs, whyNone } from './sights.ts'
 import { nearFire } from '../shared/body.ts'
 import { isLight, rainAt, sunAt, wetness, type Since, yearAt } from '../shared/seasons.ts'
-import { begun, between, called, coverSays, farOf, goodsOf, halfDone, homeCalled, LOOKS, stoodHere, stoodThere, wants } from './begun.ts'
+import { AROUND, begun, between, called, coverSays, farOf, goodsOf, halfDone, homeCalled, houseSays, LOOKS, nextOf, stoodHere, stoodThere, wants } from './begun.ts'
 import { didFail, FAILED, failedAt, LOW, needs, type Activity, type Asked, type State, type Then, type Way } from '../shared/state.ts'
 import { JOY } from '../shared/drive.ts'
 import { covering, feedsIt, laidOn, meansOfFire } from '../shared/fire.ts'
@@ -121,6 +121,7 @@ const NEXT_PART = /\b(next|other|another|second|third|fourth|new) (\w+ )?(corner
 /** His words without "a" and "the", for a sentence with "no". */
 const noun = (t: string) => t.trim().replace(/^(an?|the|some|any|my) /i, '')
 const HOUSE_WORD = /\b(house|home|hut|cabin|shelter|posts?|poles?|building)\b/i // "the house" is also the first post of it
+const ALL_OF_IT = /\b(house|home|hut|cabin|building)\b/i, PART_OF_IT = /\b(posts?|poles?|beams?|walls?|floor|door)\b/i, NOT_IT = /\b(shelter|roof|lean|leaning|fence|rack|bed|trees?|birds?|dog|cat|hens?|animals?|store|stones?|garden|pen|raft|boat)\b/i // his words for the house that he began, and for what is another thing
 const LIE_THERE = new Set(['fish trap', 'bed of leaves', 'bridge', 'garden bed'])
 /** The place of a fire, by its ash. */
 const ASH = /^(on |in |into |onto |under |over )?((the|my|hot|warm|cold|old|red|glowing) )*ash(es)?$/i
@@ -242,8 +243,9 @@ export class Trying {
   /** The heaps, boxes and shelves within reach. Inside a house and round it, all of it is near. */
   heaps(): Heap[] {
     const s = this.#s, h = homeAt(s.built, s.x, s.z, 0.8)
-    return s.heaps.filter(o => this.#near(o) < BESIDE || (h && homeAt(s.built, o.x, o.z, 0.8) === h)).sort((a, b) => this.#near(a) - this.#near(b))
+    return s.heaps.filter(o => this.#near(o) < BESIDE || (h && homeAt(s.built, o.x, o.z, 0.8) === h) || (this.#site && !o.in && !vesselOf(o) && Math.hypot(o.x - this.#site.x, o.z - this.#site.z) < AROUND)).sort((a, b) => this.#near(a) - this.#near(b))
   }
+  #site?: Home // the house on which he works now: what lies beside it is beside him too
   /** What he gets now, and how much of it he has with what was in his paws before. */
   #gets(got: Have, verb = 'got', end = ''): string {
     const all = (g: Have) => list(Object.entries(g).map(([k, n]) => some(n, k))), had = this.#s.carry, kinds = Object.keys(got)
@@ -952,9 +954,9 @@ export class Trying {
     if (mine !== undefined) return mine
     const uses = this.#uses(t)
     if (uses !== undefined) return uses
-    const s = this.#s, was = s.activity, had = s.carry, begun_ = s.built.filter(b => b.what === 'post' && b.left > 0 && !b.held), aim = grows('sense') ? this.#workNamed(t) : undefined, first_ = this.#start(t), a = s.activity
+    const s = this.#s, was = s.activity, had = s.carry, stands = s.built.filter(b => b.what === 'post' && b.left > 0 && !b.held), aim = grows('sense') ? this.#workNamed(t) : undefined, first_ = this.#start(t), a = s.activity
     // He speaks of the next post or of a beam, and the open post comes first: he hears that, so that he does not wait for the other one.
-    const on_ = a !== was && a.kind === 'work' && NEXT_PART.test(`${t.on ?? ''} ${t.idea ?? ''}`) ? begun_.find(b => b.id === a.id) : undefined, first = on_ ? `The ${called(on_)} that you began is not done yet, and you go on with it. ${first_}` : first_
+    const on_ = a !== was && a.kind === 'work' && NEXT_PART.test(`${t.on ?? ''} ${t.idea ?? ''}`) ? stands.find(b => b.id === a.id) : undefined, first = on_ ? `The ${called(on_)} that you began is not done yet, and you go on with it. ${first_}` : first_
     const says = aim && a !== was && a.kind === 'try' && s.built.includes(aim) && !first.includes(called(aim)) ? `${first} The ${called(aim)} is as it was.` : first
     // To try what he never tried is a little joy in itself, whatever comes of it. The same again gives less and less.
     if (this.#b.grown?.drives && a !== was && a.kind === 'try') this.#b.enjoy('', JOY.attempt, `try ${a.act} ${[...new Set([...t.things, t.on ?? ''].map(o => parse(o)?.what).filter(o => o))].sort().join()}`)
@@ -1597,7 +1599,7 @@ export class Trying {
   }
 
   /** Something that stands: a thing, or a part of a home. It begins now and goes on until it is done. */
-  #build(what: FormName, act: Action, have: Have, on: string, idea: string): string {
+  #build(what: FormName, act: Action, have: Have, on: string, idea: string, hours = STRETCH): string {
     const s = this.#s, now = this.#now, f = form(what), words = ` ${on} ${idea.toLowerCase()} `
     const sides: Side[] = what === 'post' ? ['front left', 'front right', 'back right', 'back left'] : what === 'wall' ? ['back', 'left', 'right', 'front'] : what === 'roof' ? ['left', 'right'] : ['']
     const home = f.part && this.#home(f.part), said = sides.find(d => d && d.split(' ').every(w => words.includes(` ${w} `) || words.includes(`${w} `)))
@@ -1640,7 +1642,7 @@ export class Trying {
       this.#use(used)
       const more = what === 'wall' && old.left <= 0 ? 1.5 : 0 // clay on a wall that stood without it
       s.built = s.built.map(o => (o === old ? { ...o, mix, left: o.left + more, work: o.work + more, wear: o.wear * 0.7 } : o))
-      return this.#stretch(s.built.find(o => o.id === old!.id)!, act)
+      return this.#stretch(s.built.find(o => o.id === old!.id)!, act, hours)
     }
     if (!roomNear(s)) return 'There is no room for one more thing here.'
     if (s.built.length >= ROOM.land) return 'You have made so many things in this land that you would lose sight of one more.'
@@ -1673,7 +1675,7 @@ export class Trying {
       return `The ${k} ${isAre(k) === 'are' ? 'lie across the beams now, and they stay' : 'lies across the beams now, and it stays'} there. You see the sky between the wood, and nothing holds the rain back yet. ${noneOf(takes(what, 'cover'))}`
     }
     if (!STEADY[what] || what === 'cover' || what === 'frame') this.#b.face(what === 'cover' || what === 'frame' ? outOf(to, 0, -0.4) : [to.x, to.z]); else this.#b.face(outOf(to, 0, 0))
-    return `${this.#stretch(to, act)}${home ? '' : stoodHere(s, to, now)}`
+    return `${this.#stretch(to, act, hours)}${home ? '' : stoodHere(s, to, now)}`
   }
   /** Better stuff goes over the thin places of a roof that is whole already. It takes the place of the poorest. */
   #over(b: Built, have: Have): string | undefined {
@@ -1709,6 +1711,22 @@ export class Trying {
   }
   #standsAt(h: Home) { const posts = h.parts.filter(p => p.what === 'post').length; return `The ${posts > 1 ? 'posts' : 'post'} that you set ${posts > 1 ? 'stand' : 'stands'} ${howFar(this.#near(h))}, ${sideOf(this.#s, h.x, h.z)}.` }
 
+  /** With "home": the house that he began and that is not whole, when his words are for a house or for a part of one, or when he names nothing. The one beside him comes first, and then the one with more of it. */
+  #house(name: string): Home | undefined {
+    if (!grows('home') || (name && (NOT_IT.test(name) || !(ALL_OF_IT.test(name) || PART_OF_IT.test(name))))) return
+    const here = this.#home('house'), whole = (h: Home) => h.parts.filter(p => p.left <= 0).length
+    return homesOf(this.#s.built).filter(h => h.kind === 'house' && nextOf(h) && this.#near(h) < SAME_HOUSE).sort((a, b) => Number(b === here) - Number(a === here) || whole(b) - whole(a) || this.#near(a) - this.#near(b))[0]
+  }
+  /** He goes on with a house of which no part is open: the next part that it can carry begins, of what he has here and in the way of his own tries. undefined: what is here is not enough for it, or he named another part. */
+  #next(h: Home, name: string, hours: number, only?: Have): string | undefined {
+    const what = nextOf(h)!, f = form(what), part = ALL_OF_IT.test(name) ? undefined : /\b(beam|wall|floor|door)/i.exec(name)?.[1]!.toLowerCase()
+    if (part && !what.startsWith(part)) return
+    const { used } = this.#fitting({ what, mix: {} }, only ?? this.have(), { mix: {}, used: {} }), { mix, short } = fill(f, used)
+    if (short ? !(what === 'roof' && short === 'cover' && (mix.rafters?.has ?? 0) >= 1) : share(f, mix) < 0.15) return
+    const stands = h.parts.some(p => p.what === what && p.side && name.toLowerCase().includes(p.side)), had = new Set(this.#s.built), says = this.#build(what, f.by[0]!, used, '', stands ? '' : name, hours), made = this.#s.built.find(b => !had.has(b))
+    return !made || made.left < made.work ? says : `${says}${what === 'post' ? ` It stands at the ${made.side} corner of the house that you began.` : ''} ${big(list(Object.entries(used).map(([k, n]) => some(n, k))))} went into it.`
+  }
+
   /** One stretch of work on a thing that is not done. */
   #stretch(b: Built, act: Action, hours = STRETCH): string {
     const s = this.#s, now = this.#now, f = form(b.what as FormName), ready = share(f, b.mix) * b.work - (b.work - b.left), quick = this.#rate(b.what as FormName, b.mix), rate = quick * this.#slowly(Math.min(b.left / quick, ready / quick, hours) * HOUR)
@@ -1729,7 +1747,7 @@ export class Trying {
   }
 
   /** With "sense": where the same stuff is at an end, another that fits there takes its place: what grew first, and then what he made for such a use. Poor stuff he leaves, and what is not needed for the work to be done. */
-  #fitting(b: Built, all: Have, first: { mix: Mix; used: Have }): { mix: Mix; used: Have } {
+  #fitting(b: Pick<Built, 'what' | 'mix'>, all: Have, first: { mix: Mix; used: Have }): { mix: Mix; used: Have } {
     const f = form(b.what as FormName), roles = Object.fromEntries(Object.entries(f.roles).filter(([, r]) => !r.may && !r.stays).map(([k, r]) => [k, { ...r, is: (s: Parameters<typeof r.is>[0]) => { const fit = r.is(s); return r.poor && fit < POOR ? 0 : fit } }]))
     let mix: Mix = { ...b.mix, ...first.mix }, used = { ...first.used }
     for (const made of [false, true]) {
@@ -1744,23 +1762,36 @@ export class Trying {
   /** The place of a work of his that is not done or that is worn, by its name, so that he can walk to it first. Without a name the nearest one that is not done. undefined: he has none that he can mean, or it is too far away. */
   workAt(name = ''): Built | undefined {
     const s = this.#s, open = (b: Built) => b.what !== 'mailbox' && !isOwn(b) && (b.left > 0 || (!!name && b.wear > 0.1)), b = name ? this.#thing(name, open, KNOWN) ?? this.#ofHouse(name, KNOWN) : s.built.filter(b => !b.held && open(b) && distanceTo(b, s.x, s.z) < KNOWN).sort((a, b) => distanceTo(a, s.x, s.z) - distanceTo(b, s.x, s.z))[0]
-    return b
+    const house = !b || (name && b.site) ? this.#house(name) : undefined
+    return house && !(b && (b.site === house.id || this.#isHome(name))) ? house.parts[0] : b
   }
-
+  /** "My home" is the shelter in which he lives, as long as there is work on it. */
+  #isHome(name: string) { return /\bhome\b/i.test(name) && !/\b(house|hut|cabin|building|posts?|poles?)\b/i.test(name) }
   /** Goes on with work, or mends what the weather has worn. */
-  goOn(name = '', hours = STRETCH, only?: Have): string {
+  goOn(name = '', hours = STRETCH, only?: Have): string { this.#site = this.#house(name); if (this.#site !== this.#home('house')) this.#site = undefined; try { return this.#goOn(name, hours, only) } finally { this.#site = undefined } }
+
+  #goOn(name: string, hours: number, only?: Have): string {
     const s = this.#s
     if (tooWeak(s, 'build')) return NO_STRENGTH
     if (this.#b.heavy()) return `Your paws are full. You hold the ${this.#b.heavy()}.`
     const mended = name && this.clothes.mend(name)
     if (mended) return mended
-    const open = (b: Built) => b.left > 0 || b.wear > 0.1, b = name ? this.#thing(name, open) ?? this.#thing(name) ?? this.own.find(name) ?? this.#ofHouse(name, BESIDE) : s.built.filter(o => !o.held && o.left > 0 && distanceTo(o, s.x, s.z) < BESIDE).sort((a, b) => b.at - a.at)[0]
+    const open = (b: Built) => b.left > 0 || b.wear > 0.1, found = name ? this.#thing(name, open) ?? this.#thing(name) ?? this.own.find(name) ?? this.#ofHouse(name, BESIDE) : s.built.filter(o => !o.held && o.left > 0 && distanceTo(o, s.x, s.z) < BESIDE).sort((a, b) => b.at - a.at)[0]
+    // His word is for the house that he began, and no part of it is open. A worn post that he names, and the open shelter that he calls his home, are what he means.
+    const means = this.#house(name), other = means && found && (!name || !found.site || (found.site === means.id ? found.left > 0 : found.left > 0 && this.#isHome(name)) || (found.left <= 0 && found.wear > 0.1 && !ALL_OF_IT.test(name))), house = other ? undefined : means
+    let b = house ? undefined : found
     const ground = !b || (!name && b.left <= 0) ? this.#felling.goOn(name, hours) ?? this.#b.grown?.by('stone', p => p.goOn(name)) ?? this.#b.grown?.by('boat', p => p.goOn(name ?? '')) ?? this.digging?.goOn(name, hours) : undefined
     if (ground) return ground
     if (!b && ON_FIRE.test(name.trim().toLowerCase())) { const f = s.fires.filter(f => this.#near(f) < BESIDE).sort((a, b) => b.until - a.until)[0]; if (f) return f.until > this.#now ? `The fire burns${f.until - this.#now < HOUR ? ' low' : ''}. It eats wood, and it is never done.` : `The fire here is out. ${ashSays(f, this.#now)}` }
+    if (house && !b && house === this.#site) {
+      const next = this.#next(house, name, Math.min(4, Math.max(0.25, hours)), only)
+      if (next) return next
+      if (!found || found.site !== house.id || found.wear <= 0.1) return houseSays(s, house, this.#now)
+      b = found
+    }
     if (!b) {
-      const other = this.#unfinished(name), there = name && !other ? this.#thing(name, undefined, KNOWN) : undefined
-      return `${name ? `There is no "${name.slice(0, 40)}" beside you.` : 'There is no work beside you that is not done.'}${other ? ` ${this.#standsAt(other)}` : there ? ` The ${called(there)} is ${howFar(this.#near(there))}, ${sideOf(s, there.x, there.z)}.` : ''}`
+      const stands = house ?? this.#unfinished(name), there = name && !stands ? this.#thing(name, undefined, KNOWN) : undefined
+      return `${name ? `There is no "${name.slice(0, 40)}" beside you.` : 'There is no work beside you that is not done.'}${stands ? ` ${this.#standsAt(stands)}` : there ? ` The ${called(there)} is ${howFar(this.#near(there))}, ${sideOf(s, there.x, there.z)}.` : ''}`
     }
     if (b.what === 'mailbox') return 'There is nothing to do on it.'
     const f = form(b.what), all = only ?? this.have(), same = Object.fromEntries(Object.values(b.mix).filter(m => m.of && all[m.of]).map(m => [m.of, all[m.of]!]))
