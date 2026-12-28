@@ -135,3 +135,10 @@ test('in his thoughts: the last line follows the turn, the food does not repeat 
   const hungers = await reads(0.2, 20); assert.match(hungers.split('\n').at(-1)!, /this( too)?: To have food enough/); assert.match(hungers, /^You have eaten (bunches of )?herbs before, and you were well after it\.$/m, 'what he knows of food comes with the hunger'); assert.match((await reads(0.1, 20)).split('\n').at(-1)!, /this( too)?: To have food enough/, 'in hunger each time')
   const turned = await reads(24); assert.match(turned, /You want this too\. It is wish 2: To build a house/); await until_(/You want this too: To build a house\. The step that is open: Dig a hole\.$/)
 })
+test('when the same try for the wish in front comes to nothing again and again, another one has its turn before its day is over', t => {
+  const { w, food, friend, turn, front } = mine(t)
+  for (let n = 0; n < 3; n++) w.vain(food, 'Tried to dig for roots. It did not work')
+  w.vain(food, 'Tried to make a fire'); w.vain(friend, 'Tried to dig for roots. It did not work'); assert.equal(turn(0.2), food.id, 'three times, and one of another kind')
+  w.vain(food, 'Tried to dig for roots. It did not work'); assert.equal(turn(0.3, true), food.id, 'he is hungry, so the food stays'); assert.notEqual(turn(0.3), food.id)
+  const now = front(); assert.equal(turn(0.6), now, 'the new one has a day of its own, and the count begins again'); assert.equal(w.open.length, 3)
+})

@@ -10,7 +10,7 @@ import { amountAt, grubsNear, inSeason, MATERIALS, sourcesNear, take as takeFrom
 import { isLandmark, namePlace, knownPlaces, knownSource, KNOWS, placeCalled } from '../shared/seen.ts'
 import { isTrap } from './belly.ts'
 import { called as calledSo, isLoose } from '../shared/names.ts'
-import { BUILT, howFar, sideOf, wayTo, whereItIs, whyNone } from './sights.ts'
+import { BUILT, NOT_IN_IT, howFar, sideOf, wayTo, whereItIs, whyNone } from './sights.ts'
 import { nearFire } from '../shared/body.ts'
 import { isLight, rainAt, sunAt, wetness, type Since, yearAt } from '../shared/seasons.ts'
 import { begun, between, called, coverSays, farOf, goodsOf, halfDone, homeCalled, LOOKS, stoodHere, stoodThere, wants } from './begun.ts'
@@ -134,6 +134,7 @@ export const AT_HOME = /^((at|in|into|inside|under|below|to) )?((the|my|your) )*
 /** Of what hangs there he takes only when he says that he means it. */
 const FROM_STORE = /\b(from|on|off|under) (the |my )?(\w+ )?(rack|roof|line|beams?)\b|\bhang(s|ing)?\b/i
 export const HUNG = /\b(hang\w*|hung|dried|roof|beams?|rack|line|down)\b/i
+const FED = 45 // so full he looks for food to lay by, and not for his meal
 const PUTS_ON: ReadonlySet<Action> = new Set(['tie', 'stack', 'lean', 'weave', 'spread', 'press', 'hang'])
 /** Better than what he made is what grew: it goes into a work first. */
 const MADE_OF_IT = new Set(['rope', 'board']), POOR = 0.5
@@ -356,6 +357,11 @@ export class Trying {
     const all = [...knownPlaces(s).filter(p => plain(p.name) === n), ...(old ? [old] : [])]
     return all[0] && { name: /^\p{Lu}/u.test(all[0].name) ? all[0].name : `the ${all[0].name}`, here: all.some(p => Math.min(this.#near({ x: p.at[0], z: p.at[1] }), this.#near({ x: p.stand[0], z: p.stand[1] })) < BESIDE) }
   }
+  /** The same for a found thing that he lays down: only a thing that stands there, or a basket. */
+  knownAt(on: string): { name: string; here: boolean } | undefined {
+    const at = this.#at(on), n = at?.name.replace(/^the /, '').toLowerCase()
+    return at && (this.#s.built.some(b => !b.held && b.name.toLowerCase() === n) || this.#s.heaps.some(h => vesselOf(h) === n)) ? at : undefined
+  }
   /** Is what he names only the ground here, or something that stands in it? Things lie beside it then. */
   #ground(on: string): boolean {
     const s = this.#s, t = on.toLowerCase(), h = homeAt(s.built, s.x, s.z)
@@ -381,7 +387,8 @@ export class Trying {
     const s = this.#s, what = STUFF[name] ? name : stuffIn(name), far = (p: Pt) => Math.hypot(p[0] - s.x, p[1] - s.z)
     const nearest = (least: number) => {
       const at = this.source(name, 200, least), hung = (h: Heap) => !!at && grows('sense') && !HUNG.test(name) && s.built.some(b => b.id === h.in && hangsOn(b)) // what hangs to dry stays there, so he means what grows, as in goNear() of world.ts
-      return [...s.heaps.filter(h => what && (h.has[what]?.n ?? 0) >= least && !hung(h) && (!h.id.startsWith('w') || this.#near(h) < 14)).map((h): Pt => [h.x, h.z]), ...(at ? [at] : [])].sort((a, b) => far(a) - far(b))[0]
+      const kept = (h: Heap) => !!at && grows('sense') && !!vesselOf(h) && !!what && !!stuff(what).food && s.body.food >= FED && !/\b(my|basket|home|laid|left|kept|stored?)\b/i.test(name) // his store is for eating. When he is not hungry he means where they grow
+      return [...s.heaps.filter(h => what && (h.has[what]?.n ?? 0) >= least && !hung(h) && !kept(h) && (!h.id.startsWith('w') || this.#near(h) < 14)).map((h): Pt => [h.x, h.z]), ...(at ? [at] : [])].sort((a, b) => far(a) - far(b))[0]
     }
     // With "home": who goes to "sticks" does not mean the single one that he left at his home, when he knows a place with more.
     return (grows('home') && !isOne(name) ? nearest(Math.max(2, parse(name)?.n ?? 0)) ?? nearest(2) : undefined) ?? nearest(1)
@@ -1127,7 +1134,7 @@ export class Trying {
     // A thing that he invented has its own answers. All other throwing, floating and rolling is play.
     const own = !this.#lent && t.things.some(o => this.own.find(o))
     const was = s.activity, says = (own || tooWeak(s, 'dig') || this.#b.heavy() ? undefined : this.stores.attempt(t) ?? this.digging?.attempt(t)) ?? (own ? undefined : this.play.attempt(t)) ?? this.play.dug(this.#attempt(t)), a = s.activity
-    if (a !== was && a.kind === 'try' && a.then.event === FAILED) s.activity = samePlace(a, { ...a, then: { ...a.then, event: failedAt(this.#aim(t)) } })
+    if (a !== was && a.kind === 'try' && a.then.event === FAILED) s.activity = samePlace(a, { ...a, then: { ...a.then, event: failedAt(NOT_IN_IT.exec(says)?.[1]?.replace(/^/, 'dig for ') ?? this.#aim(t)) } })
     return says
   }
   /** A thing that he found, in his paws or beside him, by its name or the end of it. */
@@ -1502,7 +1509,7 @@ export class Trying {
         if ((alive || 'left' in here || here.wet) && !winter) return this.#fail(act, `${opens} ${'left' in here ? 'It is loose here, and nothing in it moves now.' : here.wet ? 'It is wet and cold, and nothing in it moves.' : `It is ${here.wood || wetness(now, s) * exposure(s.built, s.x, s.z).rain > 0.1 ? '' : 'dry and '}firm here, and nothing in it moves.`}`, {}, 0.3)
         if (alive) return this.#fail(act, `${opens} Nothing in it moves.`, {}, 0.3)
       }
-      if (under) return this.#fail(act, `${opens} There ${under === 'clay' ? 'is no clay' : `are no ${under.replace(/s?$/, 's')}`} in it here.`, {}, 0.3)
+      if (under) return this.#fail(act, `${opens} There ${under === 'clay' ? 'is no clay' : `are no ${under.replace(/s?$/, 's')}`} in it here.${k && grows('sense') ? this.#nearest(k) : ''}`, {}, 0.3)
       // Without an idea he only looks what is in it. A garden does not begin by itself.
       if (old) { const [here] = this.#sources().filter(o => o.what === 'roots' || o.what === 'clay'); const only = `${opens} There is only dark earth in it here.`; return here ? this.gather(here.what) : this.digging?.bare(only) ?? this.#fail(act, only, {}, 0.3) }
     }

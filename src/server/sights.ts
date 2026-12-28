@@ -18,6 +18,10 @@ import { knownRaws, rawsNear } from '../shared/raws.ts'
 import { knownSlopes, slopeIn } from '../shared/slopes.ts'
 
 const IN_SIGHT = 14, CLOSE = 12 // metres: water and trees that he finds by looking round, and from where he sees what hangs on a bush
+/** He looked for this in the ground, and nothing of it was there. */
+export const NOT_IN_IT = /\bThere (?:is|are) no (\w+) in it here\./
+/** The answer without where the nearest is: that changes with each step of his, and later it is not true any more. */
+export const withoutNearest = (says: string) => says.replace(/ (?:The nearest that you have seen|You once laid) .*$/s, '')
 /** Things that somebody builds: "bed of leaves" is no leaves. */
 export const BUILT = /\b(bed|nest|shelter|house|hut|wall|fence|ring|table|roof|mat)\b/i
 const WATER = /^(some |clear |open |the )*(water|stream|river|brook|pool|lake|pond)$/
