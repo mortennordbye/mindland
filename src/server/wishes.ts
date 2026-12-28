@@ -1,4 +1,5 @@
 import { join } from 'node:path'
+import { NOT_IN_IT } from './sights.ts'
 import { DAY, dayNumber, HOUR, hourOf, LIGHT, partOfDay } from '../shared/clock.ts'
 import { unwished } from '../shared/fire.ts'
 import { grows } from '../shared/grow.ts'
@@ -54,6 +55,7 @@ const LONG = 300, AGAIN = 6 * HOUR
 const ENDED = 60 // so many that are over stay in this file
 export const UNTOUCHED = 3 * DAY // after so long without anything done for it, a plan is no longer before him in each thought
 const FOUND = 3
+const IN_VAIN = 4 // so often the same try comes to nothing while a wish stands in front, and then another one has its turn
 const STUCK = 2 * DAY, OFTEN = 6 // for so long, and so many acts for one wish, and no step of it is over. As in drives.ts
 export const SHORT = 110
 /** A short piece of a text: whole sentences when they fit, else whole words. */
@@ -219,6 +221,7 @@ export class Wishes {
   #file: string
   #old: Shelf<Wish>
   #f: { next: number; wishes: Wish[] }
+  #vain = new Map<string, number>() // what he tried in vain for the one in front since it stands there, and how often. Not saved: after a new start it counts from the beginning
   #spoke = new Map<number, number>() // when the person of this wish last spoke
 
   constructor(dir: string) { this.#old = new Shelf(dir, 'wishes', w => w.id); this.#file = join(dir, 'wishes.json'); this.#f = load(this.#file, { next: 1, wishes: [] }) }
@@ -258,11 +261,12 @@ export class Wishes {
     for (const o of this.#f.wishes) if (o !== w) delete o.works
     w.works = true
     if (!grows('turns')) return
+    if (was !== w) this.#vain.clear()
     if (was !== w) { if (was && lived !== undefined) was.stood = lived; w.front = lived }
     delete w.holds
   }
   /**
-   * Only with "turns": his wishes take turns. After about one of his days in front, or when nothing of it can be done, the open wish that waited longest takes the place. Nothing ends and nothing is lost.
+   * Only with "turns": his wishes take turns. After about one of his days in front, or when nothing of it can be done, or the same try for it came to nothing again and again, the open wish that waited longest takes the place. Nothing ends and nothing is lost.
    * hungry: then the food comes in front at once, and when he has eaten the one before it comes back for the rest of its day. true: another one stands in front now.
    */
   takeTurns(lived: number, hungry: boolean): boolean {
@@ -278,7 +282,7 @@ export class Wishes {
     const can = (w: Wish) => (w.plan?.length ? w.plan.some(s => !s.done && !s.gone && !WAITS.has(s)) : !w.each), all = this.open.filter(w => w !== f && can(w)).sort((a, b) => stood(a) - stood(b))
     const back = f?.holds === undefined ? undefined : all.find(w => w.id === f.holds)
     if (back) return put(back, lived - Math.min(DAY, Math.max(0, (back.stood ?? lived) - (back.front ?? lived))))
-    const over = !f || !can(f) || f.holds !== undefined
+    const over = !f || !can(f) || f.holds !== undefined || Math.max(0, ...this.#vain.values()) >= IN_VAIN
     if (!over && lived - f.front! < DAY) return false
     // After a plan that is over the food is not the first that comes. When there is nothing else, it stands in front every other day, or nothing would be left in his head but this.
     const next = (over ? all.find(w => !food(w)) : undefined) ?? all.find(w => !food(w) || lived - stood(w) >= DAY)
@@ -320,12 +324,14 @@ export class Wishes {
   }
   /** Only with "turns": he did one more thing for it, whatever came of it. */
   acted(w: Wish, lived: number) { w.acts = w.acts ? { ...w.acts, times: w.acts.times + 1 } : { since: lived, times: 1 }; this.#save() }
+  /** Only with "turns": he tried this for it, and it came to nothing. When the same comes to nothing again and again, another wish has its turn. */
+  vain(w: Wish, tried: string) { if (grows('turns') && w === this.front) this.#vain.set(tried, (this.#vain.get(tried) ?? 0) + 1) }
   /** Only with "turns", for the night: how it went with this wish. from: since when the day goes, in the time of his life. */
   went(w: Wish, lived: number, from: number): string {
     const long = lived - (w.front ?? lived), over = !!w.plan?.length && !openStep(w)
     return [
       w.works ? (long < 0.75 * DAY ? 'It came first in your mind today.' : `It has come first in your mind ${long < 1.75 * DAY ? 'since yesterday' : long < 7 * DAY ? 'for some days' : 'for many days'}.`) : (w.stood ?? -Infinity) >= from ? 'For a part of this day it came first in your mind.' : !(w.each && !w.plan?.length) && 'It did not come first in your mind today.',
-      w.learned && w.learned.at >= from && !NO_SUBJECT.test(w.learned.text) && `This came of it today: ${stop(w.learned.text)}.`,
+      w.learned && w.learned.at >= from && !NO_SUBJECT.test(w.learned.text) && !NOT_IN_IT.test(w.learned.text) && `This came of it today: ${stop(w.learned.text)}.`,
       over ? (w.plan!.some(s => s.gone) ? 'No step of its plan is open, and you still want it.' : 'You called each step of its plan done, and you still want it.') : w.acts && w.acts.times >= OFTEN && lived - w.acts.since >= STUCK && 'For some days you have done something for it again and again, and no step of it was over.',
     ].filter(Boolean).join(' ')
   }
@@ -341,14 +347,14 @@ export class Wishes {
   }
   /** The plan in few words, for each thought: what he wants, the step that is open, and the last thing that he learned on the way, as long as that is no older than one of his days. Nothing when no step is open: what is over does not hold him. fire: he has all that a fire begins with, so a later step about a fire comes to his mind too. */
   sayShort(w: Wish, lived: number, fire = false): string | undefined {
-    const next = openStep(w), too = fire ? w.plan?.find(s => s !== next && !s.done && !s.gone && !WAITS.has(s) && /\bfires?\b/i.test(s.text) && !unwished(s.text).no) : undefined, waits = next && WAITS.get(next), learned = w.learned && lived - w.learned.at <= DAY && !(grows('sense') && NO_SUBJECT.test(w.learned.text)) ? w.learned.text : ''
+    const next = openStep(w), too = fire ? w.plan?.find(s => s !== next && !s.done && !s.gone && !WAITS.has(s) && /\bfires?\b/i.test(s.text) && !unwished(s.text).no) : undefined, waits = next && WAITS.get(next), learned = w.learned && lived - w.learned.at <= DAY && !(grows('sense') && (NO_SUBJECT.test(w.learned.text) || NOT_IN_IT.test(w.learned.text))) ? w.learned.text : ''
     const lead = this.#his(w) ? 'You work on this' : `You want this${this.open.length > 1 ? ' too' : ''}`
     if (!next) return grows('turns') && !w.plan?.length ? `${lead}: ${stop(clause(w.text, SHORT))}.` : undefined
     return `${lead}: ${stop(grows('turns') ? clause(w.text) : brief(w.text, 70))}. ${waits ? `What is left of your plan waits. ${waits}` : `The step that is open: ${stop(next.text)}.${beside(next)}`}${too ? ` This step of your plan is open too: ${stop(too.text)}.` : ''}${learned ? ` On the way you found out: ${stop(learned)}.` : ''}`
   }
   /** The plan as he reads it. What is done is done because he said so. */
   sayPlan(w: Wish): string {
-    const plan = w.plan ?? [], next = openStep(w), found = w.found?.filter(f => !(grows('sense') && NO_SUBJECT.test(f)) && !plan.some(s => s.why && (f.startsWith(s.why.slice(0, 40)) || s.why.startsWith(f.slice(0, 40))))), over = (s: PlanStep) => (s.done || s.gone ? ` (${s.done ? 'done' : 'given up'}${s.why ? `: ${stop(s.why)}` : ''})` : WAITS.has(s) ? ` (waits: ${stop(WAITS.get(s)!)})` : s !== next && beside(s) ? ` (${stop(beside(s).trim())})` : '')
+    const plan = w.plan ?? [], next = openStep(w), found = w.found?.filter(f => !(grows('sense') && (NO_SUBJECT.test(f) || NOT_IN_IT.test(f))) && !plan.some(s => s.why && (f.startsWith(s.why.slice(0, 40)) || s.why.startsWith(f.slice(0, 40))))), over = (s: PlanStep) => (s.done || s.gone ? ` (${s.done ? 'done' : 'given up'}${s.why ? `: ${stop(s.why)}` : ''})` : WAITS.has(s) ? ` (waits: ${stop(WAITS.get(s)!)})` : s !== next && beside(s) ? ` (${stop(beside(s).trim())})` : '')
     return `${this.#his(w) ? 'What you work on now is' : 'You want this too. It is'} wish ${w.id}: ${w.text}${WHOLE.has(w) ? `\n${WHOLE.get(w)}` : ''}\nYour plan for it:\n${plan.map((s, i) => `${i + 1}. ${s.text}${over(s)}`).join('\n')}${found?.length ? `\nWhat you found out on the way: ${found.map(f => `${stop(f)}.`).join(' ')}` : ''}\n${sayNext(w, plan.some(s => s.gone) ? 'No step of it is open.' : 'You called each step of it done.')}`
   }
 

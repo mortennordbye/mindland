@@ -33,6 +33,7 @@ import { HEAD, lastWords, outcomes, TalkFile, type Held, type LastWords } from '
 import { unsaved } from './keep.ts'
 import { LOOK_AFTER } from './usual.ts'
 import { triedIn } from './tried.ts'
+import { NOT_IN_IT, withoutNearest } from './sights.ts'
 import { ended } from './vain.ts'
 import { aboutNeed, ending, kept, markEnds, markWaits, nextOf, nowOf, openStep, SHORT, type Wish } from './wishes.ts'
 import type { World } from './world.ts'
@@ -742,7 +743,7 @@ export class Mind {
 
   /** Only with his drive: what did not work and what he saw then stays for a time, and when he works on a plan, what he found out stays with it. news: what happened in this act. */
   #learns(name: string, input: Record<string, unknown>, result: string, news: string[], failed: boolean) {
-    const { world, memory: { wishes } } = this.#o, w = wishes.working, tried = news.find(t => /^Tried to /.test(t)), why = without(result.replace(/ You still hold [^.]*\./, '')), found = news.find(t => /^Found out (how|that)/.test(t))
+    const { world, memory: { wishes } } = this.#o, w = wishes.working, tried = news.find(t => /^Tried to /.test(t)), why = without(withoutNearest(result).replace(/ You still hold [^.]*\./, '')), found = news.find(t => /^Found out (how|that)/.test(t))
     const said = tried && `You ${tried[0]!.toLowerCase()}${tried.slice(1).replace(/\. It did not work$/, '')}`, did = `${said}.` // what he tried stays with what came of it: "It lies in the air" alone says nothing later
     if (failed && said && why) world.grown.drives!.failed(said, why, world.now())
     if (grows('sense')) for (const t of news) { const made = /^Made (a fire)$/.exec(t); if (made) wishes.managed(`You tried to make ${made[1]}.`) }
@@ -752,9 +753,10 @@ export class Mind {
     if (!mine) return // what he found out by another act is no step on this way, and it does not hold the plan alive
     // For the step itself only the things count, not the word for the act: a walk to the tree is not for "Walk to the lake".
     if (step && [...text(at)].some(x => wordsIn(step.text).has(x))) { world.grown.drives.acted(step.text, this.#lived!); if (grows('turns')) wishes.acted(w, this.#lived!) }
+    if (failed && tried) wishes.vain(w, tried)
     // To hang herbs on the rack or to fetch a pole is work for his plan too, when the thing really moved.
     const moves = (name === 'put_down' || name === 'pick_up') && news.some(t => isDeed(MOVED, t))
-    const learned = found ? without(`You ${found[0]!.toLowerCase()}${found.slice(1)}.`) : failed && tried && why ? `${did} ${ending(why, Math.max(40, (grows('sense') ? 2 : 1) * SHORT - did.length - 1))}` : ''
+    const learned = found ? without(`You ${found[0]!.toLowerCase()}${found.slice(1)}.`) : failed && tried && why && !NOT_IN_IT.test(why) ? `${did} ${ending(why, Math.max(40, (grows('sense') ? 2 : 1) * SHORT - did.length - 1))}` : ''
     if (learned || (!failed && (MAKES.has(name) || name === 'gather' || moves))) { wishes.worked(w, this.#lived!, learned || undefined); if (!failed) world.grown.by('better', p => p.worked(w.id)) }
   }
 

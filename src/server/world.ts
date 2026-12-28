@@ -6,7 +6,7 @@ import { mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { addLine, save, unsaved } from './keep.ts'
 import { around } from './around.ts'
-import { atTree, bare, byTrunk, howFar, inTheWay, isWater, sideOf, wayTo, whyNone, waterOf } from './sights.ts'
+import { atTree, bare, byTrunk, howFar, inTheWay, isWater, sideOf, wayTo, whyNone, waterOf, withoutNearest } from './sights.ts'
 import { step } from './faults.ts'
 import { cameUpon, FAR_WALK, findsOf, PIECES, SHORT_WALK, untilFood, type Finds, type Tried } from './forage.ts'
 import { lostAt, unwrap } from './hand.ts'
@@ -1195,7 +1195,7 @@ export class World extends EventEmitter {
   repeats(act: string, says: string, of = '', on = of): string {
     const a = this.state.activity
     if (act !== 'look' && a.kind === 'try' && !didFail(a.then.event)) return says // it worked, so nothing was in vain
-    const day = dayNumber(this.state.born, this.now()), key = `${act} ${of} ${says}`
+    const day = dayNumber(this.state.born, this.now()), key = `${act} ${of} ${withoutNearest(says)}`
     if (this.#answers.day !== day) this.#answers = { day, times: new Map() }
     const n = (this.#answers.times.get(key) ?? 0) + 1
     this.#answers.times.set(key, n)
@@ -1398,7 +1398,7 @@ export class World extends EventEmitter {
       const keeps = this.making.tries.stores.keepsFind(on, item)
       if (keeps) { if (keeps.done) { s.holding = null; this.changed(`Put the ${item.name} ${keeps.done}`) } return keeps.says }
     }
-    if (on && !by && !place && !/^(ground|grass|floor)$/.test(on)) return `You cannot put things on "${on}".`
+    if (on && !by && !place && !/^(ground|grass|floor)$/.test(on)) { const known = grows('sense') ? this.making.tries.knownAt(on) : undefined; return known && !known.here ? `The ${known.name.replace(/^(the|my|your) /i, '')} is too far away to reach.` : `You cannot put things on "${on}".` } // near() in acts.ts goes there first
     if (place && Math.hypot(place.at[0] - s.x, place.at[1] - s.z) > REACH) return `The ${on} is too far away to reach.`
     if (place) {
       const n = s.items.filter(i => i.on === place.name).length // side by side on the surface
