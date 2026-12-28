@@ -59,6 +59,7 @@ import { agree, ageWords, die, FEW_STEPS, over, tells, turned } from './death.ts
 import { oldness, stepOf } from '../shared/age.ts'
 import { give, heal, type Gift } from './angel.ts'
 import { AHEAD, GAP, howLong, sleptThrough, steady, wentBack } from './pause.ts'
+import { LIES, Restless } from './restless.ts'
 import {
   cleanName,
   cleanWords,
@@ -83,7 +84,7 @@ import { AT_HOME, HUNG, LAID_ON_FIRE, LEFT } from './trying.ts'
 import { treeName } from './grove.ts'
 import { deadWords, NONE } from './firewood.ts'
 import { distanceTo, exposure, homeAt, homesOf, placesOf, roofed, walkable, type Built } from '../shared/made.ts'
-import { isOne, plainOf, STUFF, stuff, stuffIn } from '../shared/craft.ts'
+import { isOne, list, plainOf, STUFF, stuff, stuffIn } from '../shared/craft.ts'
 import { ends, freshBody, spared } from '../shared/body.ts'
 import { isDeed, isSpeech } from '../shared/speech.ts'
 import { inside, type Heart } from '../shared/senses.ts'
@@ -496,6 +497,7 @@ export class World extends EventEmitter {
     this.#needed()
     this.#hungers()
     this.#upAgain()
+    this.#stretches()
     this.grown.pulse(this.state, this.now())
   }
   /** With "sense": he lies in his bed in the dark for a long time, nothing hurts him or keeps him awake, and his body can sleep: then he falls asleep. A rest of an hour or less is on purpose, and he stays awake in it. Within an hour of a voice he listens, and stays awake too. */
@@ -523,6 +525,21 @@ export class World extends EventEmitter {
     if (!of.length) return
     a.until = now
     this.#byItself = `${this.#rainedOn(now) ? `${IN_RAIN} ` : ''}${satLong(of)}`
+    this.#arm()
+  }
+  #restless = new Restless()
+  /** With "restless": he slept enough, and he has sat for long. Who is ill, hurt, afraid, cold or tired rests as long as he wants, who can sleep in his night lies on, and who waits under a roof for the rain to end does too. */
+  #stretches() {
+    const a = this.state.activity, now = this.now(), s = this.state, b = s.body
+    if (!grows('restless') || a.kind !== 'rest' || a.deep || s.waits || s.died) return
+    this.#restless.sits(a.start, now)
+    const h = hourOf(now), night = h >= NIGHT || h < 5
+    if (a.until - now <= MINUTE || stepOf(s) !== 'well' || b.sick || b.health < LOW || b.calm < LOW || b.fear >= UNEASY || b.warm < SHIVERS || awakeHours(s, now) >= (night ? LIES_AWAKE : TIRED * PER_SLEEP) || ((rainAt(now, s) > 0.05 || snowfall(now, s) > 0.05) && !this.#rainedOn(now))) return
+    const says = this.#restless.feels(a.start, now)
+    if (!says) return
+    a.until = now
+    const of = says.first && isLight(now, s) ? missing(s, this.grown.needs?.stores) : [] // as in #upAgain(), which comes too late now
+    this.#byItself = `${this.#rainedOn(now) ? `${IN_RAIN} ` : ''}${says.text}${of.length ? ` ${list(of).replace(/^./, c => c.toUpperCase())}.` : ''}`
     this.#arm()
   }
   /** With "sense": hunger that begins to hurt in his sleep wakes him, or an almost empty belly. One time in a night, not near the end of his sleep, and after it he can sleep on. */
@@ -1463,7 +1480,7 @@ export class World extends EventEmitter {
     const wide = wideAwake(s, now)
     const late = grows('sense') && (hourOf(now) >= NIGHT || hourOf(now) < 5) && awakeHours(s, now) >= LIES_AWAKE // after a sleep in the evening he can sleep on in the same night
     if (wide || (rested(s, now) && !late)) { // he lies there for a while. Without it each new try is a thought that costs money
-      s.activity = { kind: 'rest', start: now, until: now + STILL * MINUTE }; this.#sat = { start: now, warm: s.body.warm }; this.#arm(); this.changed()
+      s.activity = { kind: 'rest', start: now, until: now + (grows('restless') ? LIES : STILL) * MINUTE }; this.#sat = { start: now, warm: s.body.warm }; this.#arm(); this.changed()
       return `You lie still with closed eyes, but no sleep comes. ${!wide && grows('sense') && (hourOf(now) >= BEDTIME || hourOf(now) < 5) ? 'You slept not long ago, and you are not tired yet' : `You ${wide ? 'are wide awake' : 'have slept enough'}`}.`
     }
     if (this.#home(true)) this.#byItself = `${this.#byItself} Your eyes fell shut on the water. The wood touched the shore, and you lay down on the land.`.trim()

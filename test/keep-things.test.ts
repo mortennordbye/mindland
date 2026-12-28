@@ -163,6 +163,16 @@ function byDay(t: TestContext, order: boolean, sense = true) {
   if (order) { const h = homesOf(w.state.built)[0]!; w.state.heaps = [{ id: 'h1', x: h.x, z: h.z, has: { nuts: { n: 60, old: 0, wet: 0 } } }]; w.state.ways.push({ key: 'fire', act: 'rub', of: ['sticks'], at: w.now() } as never) }
   return w
 }
+const restless = (t: TestContext, hour: number, awake: number) => { const w = inBed(t, hour, awake); w.wild.stop(); setGrow(growsIn(GROW + ',sense,restless')); return w }
+const restlessDay = (t: TestContext) => { const w = restless(t, 12, 5); t.mock.timers.setTime(noon); well(w, 5); w.state.ways.push({ key: 'fire', act: 'rub', of: ['sticks'], at: w.now() } as never); return w }
+test('restless: legs that slept enough end a rest, sooner after each one', t => {
+  const a = restlessDay(t), first = sat(t, a); assert(first >= 0.49 && first < 0.6, `${first}`); assert.match(a.describe(), /Your legs became restless, and you are not tired\. There is no food at home\./)
+  const says: string[] = []; for (let i = 0; i < 6; i++) { const h = sat(t, a); assert(h > 0.15 && h < 0.25, `${h}`); says.push(a.describe()) } assert.match(says[0]!, /became restless, and you are not tired\.(?! There is)/); assert.match(says[5]!, /Your legs are restless\. You have been still for a long time in these hours, and you are not tired\./); assert.doesNotMatch(says.join('\n').match(/Your legs[^.]*\.[^.]*\./g)!.join(), /\d|should|must/)
+  t.mock.timers.tick(5 * HOUR); well(a, 5); assert(sat(t, a) >= 0.49, 'after hours without a rest he can sit again'); a.describe(); assert(sat(t, a, 5) < 0.1, 'a short one ends by itself'); assert.doesNotMatch(a.describe(), /restless/)
+})
+for (const [name, needs] of [['ill', w => { w.state.body.sick = w.now() + DAY }], ['afraid', w => { w.state.body.fear = 80 }], ['tired', w => { w.state.woke = w.now() - 10 * HOUR }]] as [string, (w: World) => void][]) test(`restless: who is ${name} rests as long as he wants`, t => { const w = restlessDay(t); needs(w); w.rest(55); t.mock.timers.tick(0.8 * HOUR); assert.equal(w.state.activity.kind, 'rest'); assert.doesNotMatch(w.describe(), /restless/) })
+test('restless: when no sleep comes he lies there for some minutes', t => { const n = restless(t, 22, 1); n.sleep(); const from = n.now(); while (n.state.activity.kind === 'rest') t.mock.timers.tick(MINUTE); assert(n.now() - from <= 11 * MINUTE) })
+test('restless: who can sleep in his night falls asleep as before', t => { const s = restless(t, 22, 5); s.rest(120); goes(t, s, 1); assert.equal(s.state.activity.kind, 'sleep') })
 test('by day he sits for an hour while his life is not in order, and hears what is missing', t => {
   const w = byDay(t, false), h = sat(t, w); assert(h >= 1 && h < 1.2, `${h}`)
   const says = w.describe(); assert.match(says, /You have sat for a good while, and it is still day\. There is no food at home and you have never made a fire\./); assert.doesNotMatch(says.match(/You have sat[^.]*\.[^.]*\./)![0], /\d|should|must/)
