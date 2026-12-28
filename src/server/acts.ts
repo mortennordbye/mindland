@@ -235,6 +235,7 @@ export class Acts {
     const { world, memory } = this.#o, now = world.now()
     const true_ = is === 'came true'
     memory.wishes.end(w, true_ ? 'done' : 'dropped', now, this.#mind.lived() === undefined ? undefined : why)
+    world.grown.by('better', p => p.ended(w.id, true_))
     this.#mind.means()
     if (true_ && now - w.at >= HOUR) world.cameTrue()
     this.#mind.told(memory.keep({ ...this.#mind.here(), text: `${is === 'let go' ? 'You let go of something you wanted' : `Something you wanted ${is}`}: ${w.text}`, kind: 'happened', strength: true_ ? 0.6 : 0.4, held: true }).id)
