@@ -994,7 +994,7 @@ export class Trying {
       this.#do('press', 0.02, { event: 'Filled a pot with water, and poured it out' })
       return 'The pot is full of water, and it is heavy. When you go, the water runs over the edge, and you pour it out again. You still hold the pot.'
     }
-    if (lies?.id === 'cup' && (use || /^(fill|dip|press|scoop|put|hold)\b/.test(word)) && /\b(water|stream|river|lake|pool)\b/.test(`${on} ${idea}`) && !/\b(fire|ash|coals?|flames?)\b/.test(on)) {
+    if (lies?.id === 'cup' && !grows('cup') && (use || /^(fill|dip|press|scoop|put|hold)\b/.test(word)) && /\b(water|stream|river|lake|pool)\b/.test(`${on} ${idea}`) && !/\b(fire|ash|coals?|flames?)\b/.test(on)) {
       if (!waterNear(s.x, s.z, REACH)) return 'There is no water within reach.'
       this.#do('press', 0.02, { event: `Filled the ${lies.name} with water, and poured it out` })
       return `The ${lies.name} is full of water, up to the chip in its rim. It is small, and when you go, the water runs over the edge. You pour it out again. You still have the ${lies.name}.`

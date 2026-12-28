@@ -1,4 +1,6 @@
 import * as THREE from 'three'
+import { isCup } from '../shared/cup.ts'
+import { inCup } from './cup.ts'
 import { showBeds } from '../shared/outcrops.ts'
 import { ground } from '../shared/land.ts'
 import { frost, mist, moonAt, moonLight, moonPhase, rainAt, rainbow, snowfall, sunAt, wind, yearAt } from '../shared/seasons.ts'
@@ -391,6 +393,7 @@ export class Scene {
         o.scale.setScalar(1 / SCALE); o.position.copy(o.userData.foot).multiplyScalar(-1 / SCALE).applyQuaternion(o.quaternion)
       }
       else { o.scale.setScalar(isFruit(it.id) ? 1.7 : 1); const table = s.built.find(b => b.id === it.on), shelf = table?.what === 'shelf'; o.position.set(it.x, standing(s.built, it.x, it.z) + ((table && design(table.what).surface) ?? (it.on ? 0.1 : 0)), it.z); if (table) o.rotation.set(0, shelf ? table.turn : 0, 0); else o.quaternion.copy(lying(s.built, it.x, it.z, 0, 0.12)); onBoard(o, it.id, shelf) }
+      if (isCup(it.id)) inCup(o, this.next?.cup?.[it.id])
       o.visible = !(held && (!['idle', 'walk', 'rest', 'sing'].includes(a.kind))) && !(it.on && !held && placeAt(s.built, { x: it.x, z: it.z, in: it.on }).closed >= 1) // in a box one does not see it
     })
     for (const [id, o] of this.#items) if (!s.items.some(i => i.id === id)) { o.removeFromParent(); this.#items.delete(id); if (!isFruit(id)) o.traverse(m => { if (m instanceof THREE.Mesh) m.geometry.dispose() }) }

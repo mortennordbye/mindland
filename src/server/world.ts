@@ -873,11 +873,12 @@ export class World extends EventEmitter {
       const s = this.state, title = s.drawings.at(-1)?.title
       s.activity = { kind: 'idle' }
       const was: [NeedKey, number] | undefined = a.kind === 'wash' ? ['clean', needs(s, this.now()).clean] : a.kind === 'drink' ? ['water', s.body.water] : undefined
+      const sip = a.kind === 'drink' ? this.grown.by('cup', c => c.drunk(a.start)) : undefined // out of his cup it is a small drink
       if (a.kind === 'wash') s.washed = a.until
-      else if (a.kind === 'drink') { s.drank = a.until; s.seen = drankAt(s); s.body.water = 100; s.relieved -= HOUR / 2 }
+      else if (a.kind === 'drink') { s.drank = a.until; if (sip === undefined) s.seen = drankAt(s); s.body.water = Math.min(100, s.body.water + (sip ?? 100)); s.relieved -= (HOUR / 2) * ((sip ?? 100) / 100) }
       else if (a.kind === 'draw') this.#proud(40)
       else { const bed = this.making.beside('garden bed'), rows = this.grown.by('farm', f => f.watered()) ?? (bed ? this.making.tries.rowsOf(bed) : []); if (rows.some(r => r && r.wet < 0.5)) this.#proud(15); for (const r of rows) if (r) r.wet = 1 }
-      if (was) this.grown.needs?.helped(was[0], 'water', 100 - was[1], this.now(), this.grown.ties?.drank(s, this.now()))
+      if (was) this.grown.needs?.helped(was[0], 'water', Math.min(100 - was[1], sip ?? 100), this.now(), sip === undefined ? this.grown.ties?.drank(s, this.now()) : undefined)
       if (a.kind !== 'wash' && a.kind !== 'drink') this.making.practised(a.kind)
       this.changed(WORK[a.kind][1] + (a.kind === 'draw' ? `: ${title}` : ''))
     }
@@ -1185,7 +1186,7 @@ export class World extends EventEmitter {
     this.changed()
     const water = isWater(full) || /\btrap\b/i.test(full) ? this.grown.by('learns', l => l.water(this.state, this.now())) : undefined
     const known = this.grown.by('learns', l => l.recalls(full, seen.text))
-    return [seen.text, water, known].filter(Boolean).join(' ')
+    return [seen.text, this.grown.by('cup', c => c.looks(full)), water, known].filter(Boolean).join(' ')
   }
   /** What does not go through repeats(): he gathers, picks up, lays down and walks. With "learns" the third same answer on one day gets its end. */
   asks(act: string, on: string, says: string): string { const end = this.grown.by('learns', l => l.asked(act, on, says, this.now())); return end ? `${says} ${end}` : says }
@@ -1388,6 +1389,8 @@ export class World extends EventEmitter {
     if (s.afloat && !s.afloat.land && (item || this.making.held()) && !(on && /\b(water|lake)$/i.test(on))) return `The wood under you moves with the water, and the ${(item ?? this.making.held())!.name} slides to the edge. You take it up again.`
     if (this.making.held()) return this.making.putDown(turn, on)
     if (!item) return 'You hold nothing.'
+    const byFire = on && LAID_ON_FIRE.test(on.trim().toLowerCase()) ? this.grown.by('cup', c => c.toFire()) : undefined
+    if (byFire) return byFire
     const opens = this.stories.putDown(on)
     if (opens) return opens
     if (on && /\b(water|pool|stream|river|lake)$/i.test(on) && waterNear(s.x, s.z, REACH)) return this.making.tries.play.float([{ what: item.name, n: 1, item }])
@@ -1396,7 +1399,7 @@ export class World extends EventEmitter {
     const place = on && !by && !/^(ground|grass|floor)$/.test(on) ? this.making.surface(on) : undefined
     if (on && !by && !place && grows('sense') && !/^(ground|grass|floor)$/.test(on)) {
       const keeps = this.making.tries.stores.keepsFind(on, item)
-      if (keeps) { if (keeps.done) { s.holding = null; this.changed(`Put the ${item.name} ${keeps.done}`) } return keeps.says }
+      if (keeps) { if (!keeps.done) return keeps.says; s.holding = null; const spilt = this.grown.by('cup', c => c.falls(item)); this.changed(`Put the ${item.name} ${keeps.done}`); return spilt ? `${keeps.says} ${spilt}` : keeps.says }
     }
     if (on && !by && !place && !/^(ground|grass|floor)$/.test(on)) { const known = grows('sense') ? this.making.tries.knownAt(on) : undefined; return known && !known.here ? `The ${known.name.replace(/^(the|my|your) /i, '')} is too far away to reach.` : `You cannot put things on "${on}".` } // near() in acts.ts goes there first
     if (place && Math.hypot(place.at[0] - s.x, place.at[1] - s.z) > REACH) return `The ${on} is too far away to reach.`
@@ -1526,6 +1529,8 @@ export class World extends EventEmitter {
     this.#arm()
     this.changed()
   }
+  /** What is in his cup. */
+  #holds(id: string): string { const inside = this.grown.by('cup', c => c.holds(id)); return inside ? `, ${inside}` : '' }
   #atWater() { const p = waterNear(this.state.x, this.state.z, REACH) ?? this.making.basin() ?? this.stories.water(); return !!p && (this.#face(p), true) }
 
   wash(): string {
@@ -1537,7 +1542,7 @@ export class World extends EventEmitter {
   }
 
   drink(): string {
-    if (!this.#atWater()) return 'There is no water within reach.'
+    if (!this.#atWater()) return this.grown.by('cup', c => c.drink()) ?? 'There is no water within reach.'
     this.making.sip()
     this.#work('drink')
     return 'You drank water.'
@@ -1666,7 +1671,7 @@ export class World extends EventEmitter {
     const where = (x: number, z: number) => `${Math.hypot(x - s.x, z - s.z).toFixed(1)} m, ${sideOf(s, x, z)}`
     const now = this.now(), n = needs(s, now), body = s.body
     const items = s.items.filter(i => i.id !== s.holding && Math.hypot(i.x - s.x, i.z - s.z) < 5)
-      .map(i => `${i.name} (${i.on ? `${this.making.tries.stores.whereFind(i.on)}, ` : ''}${where(i.x, i.z)})`)
+      .map(i => `${i.name} (${i.on ? `${this.making.tries.stores.whereFind(i.on)}, ` : ''}${where(i.x, i.z)}${this.#holds(i.id)})`)
     const why = whyNow(s, now).map(w => w.words).filter(Boolean), about = (w: string) => why.some(t => t.includes(w))
     const felt_ = this.grown.needs?.tell(s, now, plan, this.grown.ties?.bed(s)), quiet = !!felt_?.quiet, { body: lines = [], tie, fits } = felt_ ? this.#feels(felt_, why, now) : {}
     const feel = felt_ ? [...lines, n.food >= 85 ? 'Your belly is full.' : '', n.food < 1 && now - s.ate < GONE_SOON ? 'You ate not long ago, and nothing of it is left in your belly.' : '', body.wet > 0.4 ? 'You are wet.' : '', ...tells(s, now)].filter(Boolean).join('\n') : [
