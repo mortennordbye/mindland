@@ -488,10 +488,11 @@ export class Mind {
     this.#stands = []; this.#seenNow = []
     this.#marks(...memory.wishes.open)
     if (this.#lived !== undefined && memory.wishes.takeTurns(this.#lived, grows('turns') && this.#eats)) this.#planned = 0 // he sees all of its plan once
-    const tells = world.describe(true, memory.wishes.working && nowOf(memory.wishes.working)), turns = grows('turns'), { lines: present, left, heard: knows } = presentAt(world, first, turns ? (first ? { ...this.#heardOf, food: undefined } : this.#heardOf) : undefined) // in this order: describe() brings his body to now
+    const tells = world.describe(true, memory.wishes.working && nowOf(memory.wishes.working)), turns = grows('turns'), { lines: present, left, trap, heard: knows } = presentAt(world, first, turns ? (first ? { ...this.#heardOf, food: undefined } : this.#heardOf) : undefined) // in this order: describe() brings his body to now
     if (present.length) this.#stands = present
     if (knows) this.#then.push(() => { this.#heardOf = knows })
     if (left) this.#then.push(() => world.grown.needs?.heardOf(left, here.at))
+    if (trap) this.#then.push(() => world.grown.feels?.looked(world.state, trap, here.at))
     const calm = turns && !this.#eats
     const now = this.#apart([...this.#inner.soften(tells, first || mist).split('\n').filter(l => !calm || !FOOD_LORE.test(l)), ...(mist ? [MIST] : this.#mist.told ? [CLEAR] : [])]), about: string[] = [], events = first ? s.events.filter(e => e.at >= (memory.last?.start ?? 0) && !this.#left.events.has(`${e.at} ${e.text}`) && !heard.some(h => h.at === e.at && saidLine(h) === e.text) && !(now.includes(e.text) && here.at - e.at < HOUR)).slice(grows('sense') ? 0 : -25).map(e => ({ at: e.at, text: e.text.replace(/^Heard a voice/, 'A voice said') })) : [], before = ended(events, this.#left.events.size ? [] : this.#o.journal.steps, true, this.#before).slice(-25) // what is left out of what happened can stand in his acts too
     if (present.length) { this.#seenNow = tells.split('\n'); this.#marks(...memory.wishes.open) } // no fact stands beside a step when it stands there anyway
@@ -740,6 +741,7 @@ export class Mind {
     const { world, memory: { wishes } } = this.#o, w = wishes.working, tried = news.find(t => /^Tried to /.test(t)), why = without(result.replace(/ You still hold [^.]*\./, '')), found = news.find(t => /^Found out (how|that)/.test(t))
     const said = tried && `You ${tried[0]!.toLowerCase()}${tried.slice(1).replace(/\. It did not work$/, '')}`, did = `${said}.` // what he tried stays with what came of it: "It lies in the air" alone says nothing later
     if (failed && said && why) world.grown.drives!.failed(said, why, world.now())
+    if (grows('sense')) for (const t of news) { const made = /^Made (a fire)$/.exec(t); if (made) wishes.managed(`You tried to make ${made[1]}.`) }
     if (!w || INSIDE.has(name) || !world.grown.drives) return
     // Did he do it for his plan? His own words for the wish and the open step say it, and only an act that changes something counts.
     const step = openStep(w), about = wordsIn(`${w.text} ${step?.text ?? ''}`), at = [input.what, input.things, input.on, input.idea, input.thing, input.target, (name === 'put_down' || name === 'pick_up') && !input.what && !input.thing && movedIn(news)], text = (all: unknown[]) => wordsIn(all.flat().filter(v => typeof v === 'string').join(' ')), of = text([name === 'try' ? input.action : name === 'put_down' || name === 'pick_up' ? '' : name, ...at]), mine = [...of].some(x => about.has(x))

@@ -12,7 +12,7 @@ import { distanceTo, homeAt, type Built, type Heap } from '../shared/made.ts'
 import type { Kind } from '../shared/matter.ts'
 import { heatOf } from '../shared/laws.ts'
 import { isLight, rainAt, yearAt } from '../shared/seasons.ts'
-import { atRock, BLOCK, COALS, COOLS, DRESS, FIRE_REACH, FLAT, FREEZES, hasCrack, HEARTH, hearthOf, HEATS, hoursFor, IN_CRACK, isAtRock, isRing, keyOf, LONGER, NOT_ROCK, opensRock, piecesOf, ROCK, SOAK, SQUARED, STAYS_HOT, STRETCH, SWELLS, tooLarge, tooSmall, WEDGES, wedgesFor, type StoneShown, type Worked } from '../shared/stone.ts'
+import { atRock, BLOCK, COALS, COOLS, DRESS, FIRE_REACH, FLAT, FREEZES, hasCrack, HEARTH, hearthOf, HEATS, hoursFor, IN_CRACK, isAtRock, isElsewhere, isRing, keyOf, LONGER, NOT_ROCK, opensRock, piecesOf, ROCK, SOAK, SQUARED, STAYS_HOT, STRETCH, SWELLS, tooLarge, tooSmall, WEDGES, wedgesFor, type StoneShown, type Worked } from '../shared/stone.ts'
 import type { Place } from '../shared/land.ts'
 import type { State, Then } from '../shared/state.ts'
 import type { Rock } from '../shared/terrain.ts'
@@ -42,7 +42,13 @@ const hammers = (k: string) => { const s = stuff(k); return k === 'stone axe' ||
 const plain = (t = '') => t.toLowerCase().replace(/[^\p{L}\p{N} ]+/gu, ' ').replace(/ +/g, ' ').trim()
 /** A stick or a pole: thin and stiff enough for a crack. */
 const isWood = (k: string) => { const s = stuff(k); return !s.tool && (s.long ?? 0) > 0.4 && (s.stiff ?? 0) > 0.5 && !!s.burns && !s.flat && k !== 'log' }
+/** A stick with a hard point is a good wedge too. It is a tool of his, so it goes in only when he names it. */
+const POINTED = 'digging stick'
+/** More words for what comes out of a rock. Only a world that has the kind knows them. */
+const ALSO = { [BLOCK.is]: ['block', 'blocks', 'block of stone', 'blocks of stone', 'block of rock', 'blocks of rock', 'rock block', 'rock blocks'], [SQUARED.is]: ['square stone', 'square stones', 'squared block', 'squared blocks', 'square block', 'square blocks', 'square stone block', 'square stone blocks', 'squared stone block', 'squared stone blocks', 'cut stone', 'cut stones', 'dressed stone', 'dressed stones'] }
+const RING_WORDS = /^(hearth|fire ?(place|ring|pit)|(stone )?ring( of stones)?( (round|around) the (fire|ash))?|stones (round|around) the (fire|ash)|oven|kiln|furnace)$/, FIRE_ONLY = /^(on |into |at |over )?(the |my |a )?(red |hot )?(fire|flames?|embers?|coals?)$/
 
+const GOES_ON = /^((the|a|my) )?((\w+ing|split|break|open|drive|large|big|cracked) (at |on |in )?(the |a |my )?)*(rock|boulder|crack|wedges?)\b/
 const isNumber = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n)
 /** One rock of the file, as it must be. A broken one is left out, and the others stay. */
 const sound = (key: string, w: Worked | null | undefined): boolean => !!w && typeof w === 'object' && isNumber(w.x) && isNumber(w.z) && keyOf(w) === key && isNumber(w.open) && isNumber(w.wedges) && [w.wet, w.swelled, w.heat, w.hot, w.split].every(n => n === undefined || isNumber(n))
@@ -90,19 +96,22 @@ export class Stone implements Part {
     const h = this.hands
     if (!h || stepOf(this.#s) === 'dying' || this.#b.heavy()) return // then the answer is the same as for each other work
     const [first = '', ...more] = t.action.toLowerCase().trim().split(/\s+/), word = first, things = t.things.map(plain), rest = [more.join(' '), t.on, t.where].map(plain).filter(Boolean), idea = plain(t.idea), at = [...rest, idea].join(' , '), all = [...things, at].join(' , ')
-    return this.#ring(word, things, rest.join(' , '), idea, h) ?? this.#melt(word, things, at, h) ?? this.#roll(word, all, h) ?? this.#square(word, things, at, h) ?? this.#rock(t, word, things, rest, idea, h)
+    return this.#blows(word, things, rest, idea, h) ?? this.#ring(word, things, rest.join(' , '), idea, h) ?? this.#pieces(word, things, rest, idea, h) ?? this.#melt(word, things, at, h) ?? this.#roll(word, all, h) ?? this.#square(word, things, at, h) ?? this.#rock(t, word, things, rest, idea, h)
   }
 
   /** What he does to a large rock. undefined: he means something else, also when he does it on the rock or beside it. */
   #rock(t: Try, word: string, things: string[], rest: string[], idea: string, h: Hands): string | undefined {
     const all = [...things, ...rest, idea].join(' , ')
     if (/^(burn|light|kindle|ignite)$/.test(word)) { const by = /\b(rock|boulder)\b/.test(all) && this.#aim(false); if (by) this.#b.face([by.x, by.z]); return } // his fire goes to a free spot in front of him, and that is at the rock
-    const opens = opensRock(idea) || opensRock([word, ...rest].join(' ')), inCrack = IN_CRACK.test(idea) && !NOT_ROCK.test(idea), named = rest.some(isAtRock), crack = inCrack || rest.some(o => isAtRock(o) && /\b(cracks?|clefts?|gap|opening|wedges?)\b/.test(o))
-    const isRock = (o: string) => /^((a|the|this|that) )?(rock|boulder)$/.test(o) || (ROCK.test(o) && isAtRock(o)), kinds = things.filter(o => !isRock(o)).map(o => parse(o)?.what).filter(k => k !== undefined), blocks = [BLOCK, SQUARED].map(k => this.#kind(k.is)?.id), wood = kinds.find(isWood), soft = kinds.find(k => !hammers(k) && !stuff(k).sharp && !isWood(k) && k !== 'pot'), hits = kinds.some(hammers)
+    // The place that he names wins over his idea. With a crack alone, another thing in his idea is the one that has it, but "blocks for my house" is only what he strikes for.
+    const other = (o: string) => isElsewhere(o) || this.#s.built.some(b => !isRing(b) && !parse(b.name) && !WEDGES.test(b.name) && !isAtRock(plain(b.name)) && o.replace(/^((on|at|to|in|into|against|under|over|of|the|my) )+/, '') === plain(b.name)), names = (o: string) => /\b(rocks?|boulders?)\b/.test(o), bare = idea.replace(/\bfor (a |the |my |this )?(\w+ )?\w+$/, '')
+    if (rest.some(other) ? !rest.some(o => isAtRock(o) && !/^((in|into|the|a) )*(cracks?|gap)$/.test(o)) : !rest.some(names) && !things.some(names) && isElsewhere(STRIKES.test(word) ? bare : idea)) return
+    const opens = opensRock(idea) || opensRock([word, ...rest].join(' ')), inCrack = IN_CRACK.test(idea) && !NOT_ROCK.test(idea), named = rest.some(isAtRock), sits = !!this.#sits(), deeper = sits && STRIKES.test(word) && (WEDGES.test(all) || /\b(deeper|further|farther)\b/.test(idea)) && !NOT_ROCK.test(idea), pushed = named && WEDGES.test(idea) && /^(lean|press|put|push|insert|place|stick|jam|set)$/.test(word) && things.some(o => { const k = parse(o)?.what; return !!k && (isWood(k) || k === POINTED) }), crack = inCrack || pushed || rest.some(o => isAtRock(o) && /\b(cracks?|clefts?|gap|opening|wedges?)\b/.test(o))
+    const isRock = (o: string) => /^((a|the|this|that) )?(rock|boulder)$/.test(o) || (ROCK.test(o) && isAtRock(o)), kinds = things.filter(o => !isRock(o)).map(o => parse(o)?.what).filter(k => k !== undefined), blocks = [BLOCK, SQUARED].map(k => this.#kind(k.is)?.id), wood = kinds.find(k => isWood(k) || k === POINTED) ?? (inCrack ? rest.map(o => parse(o)?.what).find(k => !!k && (isWood(k) || k === POINTED)) : undefined), sticks = t.on ? [...t.things, t.on] : t.things, soft = kinds.find(k => !hammers(k) && !stuff(k).sharp && !isWood(k) && k !== POINTED && k !== 'pot'), hits = kinds.some(hammers)
     const digs = DIGS.test(word) && !rest.length && things.every(o => { const k = parse(o)?.what, n = o.replace(/^((\d+|a|an|the|my|some) )+/, ''); return isRock(o) || (k !== undefined && (n === stuff(k).one || n === stuff(k).many)) }) && kinds.every(k => hammers(k) || stuff(k).sharp || isWood(k)), strikes = STRIKES.test(word) || opens
-    if (!named && !opens && !inCrack && !digs && !things.some(isRock) && !(WEDGES.test(things.join(' , ')) && !rest.length && STRIKES.test(word) && hits)) return
+    if (!named && !opens && !inCrack && !deeper && !digs && !things.some(isRock) && !(WEDGES.test(things.join(' , ')) && !rest.length && STRIKES.test(word) && hits)) return
     const wet = POURS.test(word) && !hits && !wood && !soft && (/^(pour|splash|soak|douse|wet)$/.test(word) || WATER.test(things.join(' , ')) || (WATER.test(idea) && kinds.every(k => k === 'pot'))), out = /\b(pull\w*|take|taking|get|remove|draw)\b.*\b(out|off|from|back)\b/.test(idea) && /\b(wedges?|sticks?|wood|it)\b/.test(idea)
-    if (!wet && !out && !opens && !inCrack && NOT_ROCK.test(idea)) return
+    if (!wet && !out && !opens && !inCrack && !(crack && WEDGES.test(idea)) && NOT_ROCK.test(crack && wood && rest.some(names) ? bare : idea)) return
     if (kinds.some(k => blocks.includes(k)) && !opens) return
     if (!wet && (!(STRIKES.test(word) || PUTS.test(word) || opens) || (/^(dig|rub|lean)$/.test(word) && !crack && !opens))) return
     if (!crack && !opens && kinds.length && kinds.every(k => k === 'flint') && rest.every(o => /^(on )?(a )?rock$/.test(o))) return // one hard stone on another one
@@ -121,7 +130,7 @@ export class Stone implements Part {
     if (soft && !opens) return h.fail('press', `The ${stuff(soft).one} does not hold in the crack, and it comes out again.`, 0.1)
     if (was?.wedges && !wood && (strikes || hits)) return this.#drive(rock, was, hammer, undefined, h)
     if (wood || wedge) {
-      if (strikes || hits) { if (crack || opens || wedge || hits) return this.#drive(rock, was, hammer, this.#wood(have, t.things), h) } else if (crack) return this.#into(rock, was, this.#wood(have, t.things), h)
+      if (strikes || hits) { if (crack || opens || wedge || hits || deeper) return this.#drive(rock, was, hammer, this.#wood(have, sticks), h) } else if (crack) return this.#into(rock, was, this.#wood(have, sticks), h)
       return h.fail('hit', `The wood jumps back from the rock, and the rock does not move. A crack runs through it, ${this.#width(was?.open ?? 0)}.`, 0.2)
     }
     if (strikes || hits) return h.fail('hit', `${hammer ? 'The blow sounds hollow. White dust falls into the crack, and the crack stays as it is.' : 'The rock does not move, and your paws hurt. There is a crack in it.'} It is ${this.#width(was?.open ?? 0)}.`, 0.3)
@@ -142,8 +151,18 @@ export class Stone implements Part {
     this.#put(rock, { wedges: was.wedges - 1 }); h.give(was.of ?? 'stick', 1); h.do('press', 0.1, { event: 'Took wood out of the crack of a rock' })
     return 'The wood comes out of the crack, and you have it again.'
   }
+  /** The rock beside him in which his wood sits. */
+  #sits(): (Rock & { off: number }) | undefined { return this.#near(this.#s).find(r => r.off < NEAR && !this.#of(r)?.split && !!this.#of(r)?.wedges) }
+  /** He takes the wedge, or the stick in the crack. undefined: none sits here, or he means another one. */
+  takes(name: string): string | undefined {
+    const n = plain(name).replace(/^(the|my|a|that) /, ''), h = this.hands, r = this.#sits()
+    if (!h || !r || !(/^((wood|wooden) )?wedges?( of wood)?$/.test(n) || /^(wedges?|sticks?|poles?|wood) .*\b(crack|cleft|rock|boulder)$/.test(n)) || this.#s.built.some(b => b.name.toLowerCase() === n)) return
+    if (this.#b.heavy()) return `Your paws are full. You hold the ${this.#b.heavy()}.`
+    this.#b.face([r.x, r.z])
+    return this.#out(r, this.#of(r), h)
+  }
   #hammer(have: Have, things: string[]): string | undefined { const said = things.map(o => parse(o)?.what), all = Object.keys(have).filter(hammers); return all.sort((a, b) => Number(said.includes(b)) - Number(said.includes(a)) || Number(b === 'stone') - Number(a === 'stone') || stuff(a).kg - stuff(b).kg)[0] }
-  #wood(have: Have, things: string[]): string | undefined { const said = things.map(o => parse(o)?.what), all = Object.keys(have).filter(isWood); return all.sort((a, b) => Number(said.includes(b)) - Number(said.includes(a)) || Number(b === 'stick') - Number(a === 'stick'))[0] }
+  #wood(have: Have, things: string[]): string | undefined { const said = things.map(o => parse(o)?.what), all = Object.keys(have).filter(k => isWood(k) || (k === POINTED && said.includes(k))); return all.sort((a, b) => Number(said.includes(b)) - Number(said.includes(a)) || Number(b === 'stick') - Number(a === 'stick'))[0] }
 
   /** A wedge goes into the crack, and blow after blow it goes deeper. */
   #drive(rock: Rock, was: Worked | undefined, hammer: string | undefined, wood: string | undefined, h: Hands): string {
@@ -186,6 +205,35 @@ export class Stone implements Part {
   #hot(w: Worked | undefined, now: number) { return !!w && (w.heat ?? 0) >= HEATS && now - (w.hot ?? 0) < STAYS_HOT * HOUR }
   #wide(open: number) { return open < 0.35 ? 'The crack is a little wider than before.' : open < 0.7 ? 'The crack is as wide as your paw.' : 'The crack goes nearly through the rock.' }
 
+  /** A block that he breaks lies there in pieces. Nothing of it is gone. */
+  #pieces(word: string, things: string[], rest: string[], idea: string, h: Hands): string | undefined {
+    const have = h.have(), id = this.#kind(BLOCK.is)?.id, said = things.map(o => parse(o)?.what), sharp = /\b(sharp\w*|flakes?|blades?|knife|axe)\b/.test(idea)
+    if (!id || !have[id] || !said.includes(id) || !said.every(k => k === id || (k && (hammers(k) || stuff(k).sharp))) || !STRIKES.test(word) || !(sharp || /^(break|smash|split|crush|cleave)$/.test(word) || /\b(break\w*|split\w*|half|halves|crush\w*|pieces|smaller|gravel)\b/.test(idea)) || !rest.every(o => /^(on )?(the |a )?(ground|earth|stone|rock)$/.test(o))) return
+    const tool = Object.keys(have).filter(k => (k !== id || have[id]! > 1) && hammers(k)).sort((a, b) => Number(b === 'stone') - Number(a === 'stone'))[0]
+    if (!tool) return h.fail('hit', 'Nothing here is as hard as the block. It stays whole.', 0.2)
+    h.use({ [id]: 1 }); h.lay('stone', sharp ? 3 : 4); if (sharp) h.give('sharp stone', 1)
+    h.do('hit', 0.4, { event: 'Broke a stone block' })
+    return `The block breaks under the blows of the ${stuff(tool).one}. ${sharp ? 'One thin piece has a sharp edge, and you have it. The' : 'The'} rough pieces lie beside you. They are stones like the others here.`
+  }
+  /** His breath alone goes into the fire. He named no wood, so none goes in. */
+  #blows(word: string, things: string[], rest: string[], idea: string, h: Hands): string | undefined {
+    const said = [...things, ...rest]
+    if (!/^(blow|fan|puff)$/.test(word) || !said.length || !said.every(o => FIRE_ONLY.test(o)) || /\bout\b/.test(idea) || parse(idea)) return
+    const f = this.#s.fires.filter(f => f.until > this.#now && Math.hypot(f.x - this.#s.x, f.z - this.#s.z) < 2)[0]
+    if (!f) return
+    this.#b.face([f.x, f.z])
+    return h.fail('blow', this.round(f).walls >= 0.5 ? 'You blow in between the high stones. The coals there get white for a moment, and then red again.' : 'You blow into the fire. For a moment the flames are bright, and it is warm on your face.', 0.02)
+  }
+  /** Does he name the large rock beside him? What he lays there lies on the ground at its side. */
+  beside(on: string): boolean { return isAtRock(plain(on)) && !!this.#aim(false) }
+  /** What he lays down round a fire makes a ring, and wood that he puts on a crack goes into it. undefined: it lies down as anything else. */
+  lays(all: Have, on: string): Try | undefined {
+    const kinds = Object.keys(all), n = plain(on), things = kinds.map(k => `${all[k]} ${stuff(k).many}`), s = this.#s
+    if (!kinds.length || !n) return
+    if (kinds.every(isStone) && HEARTH.test(n) && !/\b(beside|next|near)\b/.test(n) && s.fires.some(f => Math.hypot(f.x - s.x, f.z - s.z) < 3)) return { action: 'stack', things, on: 'around the fire' }
+    if (kinds.length === 1 && (isWood(kinds[0]!) || kinds[0] === POINTED) && isAtRock(n) && /\b(cracks?|cleft)\b/.test(n) && !/\b(beside|next|near|under)\b/.test(n) && this.#aim(true)) return { action: 'press', things: [`1 ${stuff(kinds[0]!).one}`], on: 'the crack in the rock' }
+  }
+
   /** A block gets flat sides. */
   #square(word: string, things: string[], at: string, h: Hands): string | undefined {
     const have = h.have(), kind = this.#kind(BLOCK.is), all = [...things, at].join(' , ')
@@ -226,7 +274,7 @@ export class Stone implements Part {
     const n = Object.values(use).reduce((a, b) => a + b, 0)
     this.#b.face(at)
     this.#begin('ring', Math.min(2, 0.2 + 0.12 * n), h, { at: [at[0], at[1]], with: use }, { event: 'Laid stones round the fire', skill: 'building', much: 0.02 }, 'stack')
-    return `You lay ${Object.entries(use).map(([k, n]) => some(n, k)).join(' and ')} ${fire ? (fire.until > now ? 'round the fire, close to each other' : 'round the old ash, close to each other') : 'in a round row, with a free place in the middle'}.`
+    return `You lay ${Object.entries(use).map(([k, n]) => some(n, k)).join(' and ')} ${fire ? (fire.until > now ? 'round the fire' : 'round the old ash') + (n > 1 ? ', close to each other' : '') : 'in a round row, with a free place in the middle'}.`
   }
   /** Something that is no wood lies in the coals of a fire with high walls. Else the charcoal beside it would only be more wood for the fire. */
   #melt(word: string, things: string[], at: string, h: Hands): string | undefined {
@@ -262,6 +310,7 @@ export class Stone implements Part {
       // Nobody was there when it ended: he was dead, or the switch was off. How far he came is not known, so nothing is added.
       if (now - j.until < HOUR) this.#end(j, Math.min(1, Math.max(0, (now - j.start) / Math.max(1, j.until - j.start))), s, this.hands)
     }
+    this.#words()
     if (now - this.#looked >= HOUR / 4 || now < this.#looked) { this.#weather(s, now); this.#looked = now }
   }
   #looked = -Infinity
@@ -415,6 +464,10 @@ export class Stone implements Part {
   /** He looks at a rock closely. */
   look(name: string): { text: string; at: Pt } | undefined {
     const n = plain(name)
+    if (RING_WORDS.test(n.replace(/^(the|my|a) /, ''))) {
+      const b = this.#hearth(this.#s, SEES), is = b && this.#count(b.mix.body?.parts ?? {}), f = b && this.#s.fires.find(f => Math.hypot(f.x - b.x, f.z - b.z) < 1)
+      return b && { at: [b.x, b.z], text: `${is!.walls >= 0.5 ? 'High, heavy stones stand' : 'Stones lie'} in a ring${is!.ring ? ', close to each other' : ', with open places between them'}. ${!f ? 'The place in the middle is free.' : f.until > this.#now ? 'The fire burns in the middle.' : 'Old ash lies in the middle.'}` }
+    }
     if (!ROCK.test(n) && !/^((the|a) )?(rock|crack|wedges?)\b/.test(n)) return
     const light = isLight(this.#now, this.#s), r = this.#near(this.#s).find(r => r.off < (light ? SEES : NEAR) && (!/crack|wedge|split|halves/.test(n) || this.#cracked(r)))
     if (!r) return
@@ -423,21 +476,26 @@ export class Stone implements Part {
     if (!this.#cracked(r)) return { at, text: `The rock is grey and hard${tooLarge(r) ? ', and higher than you' : ''}. It is whole on all sides.${this.#hot(w, this.#now) ? ' It is so hot that you cannot touch it.' : ''}` }
     return { at, text: !w?.open && !w?.wedges ? 'A thin crack runs through the rock, from the top down to the ground. The thin end of a stick fits into it.' : `A crack runs through the rock, ${this.#width(w.open)}.${w.wedges ? ` ${w.wedges > 1 ? 'Some wedges' : 'A wedge'} of wood ${w.wedges > 1 ? 'sit' : 'sits'} in it.` : ''}${w.wet ? ' It is wet inside.' : ''}` }
   }
-  /** "The rock with the crack": the one that he began, or the nearest one that he knows of. Any other name of a rock is the name of a place, and he hears that he knows none. */
+  /** "The rock with the crack": the one that he began, or the nearest one that he knows of or sees now. Any other name of a rock is the name of a place, and he hears that he knows none. */
   where(name: string): Place | undefined {
-    const n = plain(name).replace(/^(the|a|that|my) /, ''), split = /^((split|open|broken) (rock|boulder)|quarry|(rock|boulder) (in|with) (the )?two halves)$/.test(n)
-    if (!split && !/^(((large|big|grey|gray|cracked|great) )*(rock|boulder)( with (the|a) ((thin|dark|wide) )*crack)?|crack( in the (large |big )?rock)?)$/.test(n)) return
-    const s = this.#s, all = Object.values(this.#f.rocks).filter(w => (split ? w.split : !w.split && (w.crack || w.open || w.wedges || rocksNear(w.x, w.z, 0.5).some(r => keyOf(r) === keyOf(w) && hasCrack(r))))).map(w => ({ w, far: Math.hypot(w.x - s.x, w.z - s.z) })).sort((a, b) => Number(!!b.w.open || !!b.w.wedges) - Number(!!a.w.open || !!a.w.wedges) || a.far - b.far)[0]
+    const n = plain(name).replace(/^(the|a|that|my) /, ''), ring = RING_WORDS.test(n) ? this.#hearth(this.#s, 400) : undefined, split = /^((split|open|broken) (rock|boulder)|quarry|(rock|boulder) (in|with) (the )?two halves)$/.test(n)
+    if (ring) { const s = this.#s, to = Math.atan2(s.x - ring.x, s.z - ring.z); for (const off of [0, 0.6, -0.6, 1.2, -1.2, 2, -2, Math.PI]) { const p: Pt = [ring.x + Math.sin(to + off) * 1.1, ring.z + Math.cos(to + off) * 1.1]; if (!blocked(...p) && !this.#b.blocked(...p)) return { name: 'ring of stones', at: [ring.x, ring.z], stand: p } } }
+    if (!split && !/^(((large|big|grey|gray|cracked|great) )*(rock|boulder)( with (the|a|my) ((thin|dark|wide|wooden) )*(crack|wedges?))?|crack( in the (large |big )?rock)?|wedges?( in the (crack|(large |big )?rock))?)$/.test(n)) return
+    const s = this.#s, eyes = isLight(this.#now, s) ? SEES : NEAR, seen = this.#near(s).filter(r => r.off < eyes && this.#cracked(r) && !this.#of(r)).map(r => ({ x: r.x, z: r.z, open: 0, wedges: 0 }) as Worked), all = [...Object.values(this.#f.rocks), ...seen].filter(w => (split ? w.split : !w.split && (w.crack || w.open || w.wedges || rocksNear(w.x, w.z, 0.5).some(r => keyOf(r) === keyOf(w) && hasCrack(r))))).map(w => ({ w, far: Math.hypot(w.x - s.x, w.z - s.z) })).sort((a, b) => Number(!!b.w.open || !!b.w.wedges) - Number(!!a.w.open || !!a.w.wedges) || a.far - b.far)[0]
     if (!all || all.far > 400) return
     const { w } = all, r = rocksNear(w.x, w.z, 0.5).find(r => keyOf(r) === keyOf(w))
     if (!r) return
     const to = Math.atan2(s.x - w.x, s.z - w.z)
     for (const off of [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.2, -2.2, Math.PI]) { const p: Pt = [w.x + Math.sin(to + off) * (r.r + 0.8), w.z + Math.cos(to + off) * (r.r + 0.8)]; if (!blocked(...p)) return { name: w.split ? 'split rock' : 'rock with the crack', at: [w.x, w.z], stand: p } }
   }
-  /** He goes on with the rock that he began. */
+  /** The rock in which his wedge sits, when he names it as his work and stands some steps from it. */
+  work(name: string, far: number): Place | undefined { const s = this.#s, p = GOES_ON.test(plain(name)) && !this.#sits() ? this.where('rock with the wedge') : undefined, w = p && this.#f.rocks[keyOf({ x: p.at[0], z: p.at[1] })]; return w?.wedges && Math.hypot(p!.at[0] - s.x, p!.at[1] - s.z) < far ? p : undefined }
+  /** He goes on with the rock that he began, or with the block that is flat on some sides. */
   goOn(name: string): string | undefined {
-    const n = plain(name), h = this.hands, r = this.#near(this.#s).find(r => r.off < NEAR && !this.#of(r)?.split && !!this.#of(r)?.wedges)
-    if (!h || !r || (n && !/^((the|a|my) )?((split|splitting|break|breaking|open|opening|large|big|cracked) (the |a )?)*(rock|boulder|crack|wedges?)\b/.test(n))) return
+    const n = plain(name), h = this.hands, r = this.#sits(), block = this.#kind(BLOCK.is)?.id
+    if (h && block && this.#f.dress && h.have()[block] && (n ? /\b(blocks?|squared? stones?)\b/.test(n) : !r)) return this.#square('hit', [stuff(block).one], '', h)
+    if (h && !r && n && GOES_ON.test(n)) return this.#near(this.#s).some(r => r.off < NEAR && this.#of(r)?.split) ? 'The rock lies open in two halves. Nothing on it is left to do.' : undefined
+    if (!h || !r || (n && !GOES_ON.test(n))) return
     this.#b.face([r.x, r.z])
     const have = h.have()
     return this.#drive(r, this.#of(r), this.#hammer(have, []), this.#wood(have, []), h)
@@ -449,11 +507,16 @@ export class Stone implements Part {
     if (key !== (this.#shown.key)) this.#shown = { key, rocks }
   }
 
+  #words(): void { const m = this.#b.grown?.matters?.matter; if (m) for (const [is, words] of Object.entries(ALSO)) { const id = m.byIs(is)?.id; if (id) m.also(id, words) } }
   #kind(is: string): Kind | undefined { return this.#b.grown?.matters?.matter.byIs(is) }
   /** The kind is in the table and on the disk before a heap names it. */
-  #make(k: typeof BLOCK): Kind | undefined { const m = this.#b.grown?.matters, had = m?.matter.byIs(k.is), it = had ?? m?.matter.add(k, this.#now); if (it && !had) m!.save(); return it }
+  #make(k: typeof BLOCK): Kind | undefined { const m = this.#b.grown?.matters, had = m?.matter.byIs(k.is), it = had ?? m?.matter.add(k, this.#now); if (it && !had) m!.save(); this.#words(); return it }
 
-  held(by: number): void { const j = this.#f.job; if (by > 0 && j) this.#set({ ...this.#f, job: { ...j, start: j.start + by, until: j.until + by } }) }
+  /** No time for his body, but his act goes on to its end, and the job with it. When the program was off for long, his act ends now: see sleptThrough() in pause.ts. */
+  held(by: number): void {
+    const j = this.#f.job, a = this.#s.activity, late = j ? this.#now - j.until : 0
+    if (by > 0 && j && late > 0 && a.kind === 'try' && a.start === j.start) this.#set({ ...this.#f, job: { ...j, start: j.start + late, until: j.until + late } })
+  }
   wentBack(now: number, by: number): void { this.#set(setBack(this.#f, now, by)); this.#looked = -Infinity }
   close(): void {}
   #set(f: StoneFile) { this.#f = f; if (f.job || Object.keys(f.rocks).length || f.dress) saveLater(this.#file, f) }

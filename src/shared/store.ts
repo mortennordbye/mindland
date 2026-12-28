@@ -47,11 +47,16 @@ export const inOn = (b: Built, name: string, built?: Built[]) => (isUnder(b) ? (
 /** The home with a roof in which a line hangs. Without one it has nothing to hang from. */
 export const roofOver = (built: Built[], p: { x: number; z: number }, d = 0): Home | undefined => homesOf(built).find(h => within(h, p.x, p.z, d) && roofed(h))
 
+/** What he can lay over a basket so that the rain runs off. */
+export const isLid = (what: string) => ['fern', 'leaves', 'bark'].includes(what)
+const LETS_IN = 0.2 // of the rain, through such a lid
+const lidded = (h: Partial<Heap>) => grows('sense') && h.into === 'basket' && Object.keys(h.has ?? {}).some(isLid) && Object.keys(h.has ?? {}).some(k => k !== 'basket' && !isLid(k))
+
 const SAFE: Place = { dry: 1, cool: 0, high: 0, closed: 1, rain: 0 }
 /** The four qualities of the place where a heap is. What was in a thing that is gone lies on the open ground. */
 export function placeAt(built: Built[], h: Pick<Heap, 'x' | 'z' | 'in' | 'into'> & Partial<Heap>): Place {
   const b = builtBy(built, h.in || undefined), k = b && keeper(b)
-  if (!b) { const closed = VESSELS[vesselOf(h) ?? '']?.closed ?? 0, rain = exposure(built, h.x, h.z).rain * (1 - closed); return { dry: 1 - rain, cool: 0, high: 0, closed, rain } }
+  if (!b) { const closed = VESSELS[vesselOf(h) ?? '']?.closed ?? 0, rain = exposure(built, h.x, h.z).rain * (1 - closed) * (lidded(h) ? LETS_IN : 1); return { dry: 1 - rain, cool: 0, high: 0, closed, rain } }
   if (!k) return SAFE
   const closed = k.closed ?? 0, rain = closed >= 1 ? 0 : exposure(built, b.x, b.z).rain * (1 - closed)
   return { dry: 1 - rain, cool: k.cool ?? 0, high: k.high ?? 0, closed, rain, ...(k.under && { under: true as const }) }

@@ -965,14 +965,16 @@ export class World extends EventEmitter {
   #meant(words: string, held = Infinity): string {
     const s = this.state, n = words.trim().toLowerCase(), far = (o: { x: number; z: number }) => Math.hypot(o.x - s.x, o.z - s.z), t = this.making.tries
     if (NATURE_WORDS.test(n) || isStuff(n) || s.items.some(i => i.name === n) || this.place(n) || HOME_WORDS.test(n) || isWater(n) || this.making.find(n) || this.making.holdsMat(n) || this.wild.find(n) || this.wild.missing(n) || t.look(n) || t.lies(n)) return words
+    const hauls = this.grown.by('cart', c => c.called(n))
+    if (hauls) return hauls
     const items = s.items.filter(i => i.id === s.holding || i.mine || s.known[i.name] !== undefined || far(i) < IN_SIGHT).map(i => ({ name: i.name, d: i.id === s.holding ? held : far(i) }))
     const gone = (s.hand?.signs ?? []).flatMap(g => (g.kind === 'gone' && g.name ? [{ name: g.name, d: far(g) }] : []))
     const near = (o: { d: number }) => o.d
     return (called([...items, ...s.built.filter(b => !b.held).map(b => ({ name: b.name, d: far(b) }))], n, near) ?? called(gone, n, near))?.name ?? words
   }
 
-  /** What he wants to take, eat, drink or see closely lies near, but not within reach: he goes just to that one. undefined: it is far, water or something else is in between, or he cannot know of it. */
-  goNear(act: string, name: string): string | undefined {
+  /** What he wants to take, eat, drink or see closely lies near, but not within reach: he goes just to that one. grows_: only where it grows, and not to his own store. undefined: it is far, water or something else is in between, or he cannot know of it. */
+  goNear(act: string, name: string, grows_ = false): string | undefined {
     if (act === 'go_on') return this.#toWork(name)
     if (act === 'put_down') return this.#toPlace(name)
     const s = this.state, wet = act === 'drink' || act === 'wash', t = wet ? 'water' : bare(this.#meant(name.trim().replace(/^the /i, '').toLowerCase())), far = (p: Pt) => Math.hypot(p[0] - s.x, p[1] - s.z)
@@ -983,7 +985,7 @@ export class World extends EventEmitter {
     if (((act === 'pick_up' || act === 'look_at') && !item && this.making.find(t)) || (act === 'eat' && what && !stuff(what).food)) return
     const from = what && !LEFT.test(name) && !(act === 'eat' && what === 'fish') && this.making.tries.source(what, NEAR_BY), // a fish that swims he cannot eat
       hung = (h: State['heaps'][number]) => !!from && grows('sense') && act === 'gather' && !HUNG.test(name) && s.built.some(b => b.id === h.in && hangsOn(b)), // what hangs to dry stays there, so he means what grows near
-      lies = what ? [...s.heaps.filter(h => h.has[what] && !inTrap(h) && !hung(h)).map((h): Pt => [h.x, h.z]), ...(from ? [from] : [])].sort((a, b) => far(a) - far(b))[0] : undefined
+      lies = what ? [...(grows_ ? [] : s.heaps).filter(h => h.has[what] && !inTrap(h) && !hung(h)).map((h): Pt => [h.x, h.z]), ...(from ? [from] : [])].sort((a, b) => far(a) - far(b))[0] : undefined
     const at: Pt | undefined = wet ? waterOf(s) : item ? [item.x, item.z] : lies, d = at ? far(at) : Infinity
     if (!at || d >= NEAR_BY || d < 0.2) return
     const land = walkable(s.built), step = this.#inFront(at), to = wet || land.blocked(...step) ? at : step
@@ -1020,6 +1022,8 @@ export class World extends EventEmitter {
   /** With "sense": the work that he names and wants to go on with stands some way off, and he goes there first. undefined: he is there, it is far, or there is no such work. */
   #toWork(name: string): string | undefined {
     if (!grows('sense') || !name.trim()) return
+    const rock = this.grown.by('stone', p => p.work(name.trim(), WORK_NEAR))
+    if (rock) return this.#fewSteps(rock.at as Pt, rock.stand as Pt, rock.stand as Pt, `the ${rock.name}`, 2 * WORK_NEAR)
     const s = this.state, b = this.making.tries.workAt(name.trim()), d = b ? distanceTo(b, s.x, s.z) : 0
     if (!b || b.held || d < 1 || d > WORK_NEAR) return
     const to = this.making.stand(b), way = findPath([s.x, s.z], to, walkable(s.built)), [x, z] = way.at(-1)!
@@ -1146,7 +1150,7 @@ export class World extends EventEmitter {
   }
 
   lookAt(target: string): string {
-    const words = bare(target), full = this.#meant(words, 0), seen = this.stories.look(words) ?? this.stories.look(full) ?? this.grown.by('other', o => o.look(full, this.state, this.now())) ?? this.wild.look(full)
+    const words = this.grown.by('farm', f => f.called(bare(target))) ?? this.grown.by('plant', p => p.holds(bare(target))) ?? bare(target), full = this.#meant(words, 0), seen = this.stories.look(words) ?? this.stories.look(full) ?? this.grown.by('other', o => o.look(full, this.state, this.now())) ?? this.wild.look(full)
     if (typeof seen === 'string') return seen
     if (this.wild.find(full)) this.grown.feels?.met(this.state)
     if (Math.hypot(seen.at[0] - this.state.x, seen.at[1] - this.state.z) > 0.1) this.#face(seen.at)
@@ -1330,6 +1334,8 @@ export class World extends EventEmitter {
     const item = s.items.find(i => i.name === name && reach(i)) ?? s.items.find(i => i.name === name)
     const made = item ? undefined : this.making.find(name)
     if (!item && !made && this.making.holdsMat(name)) return `You already hold the ${this.making.held()!.name}.`
+    const wedge = item || made ? undefined : this.grown.by('stone', p => p.takes(name))
+    if (wedge) return wedge
     if (!item && !made) return stuffIn(name) || this.making.tries.kindNear(name, NEAR_BY) ? this.making.tries.gather(name, many ?? (grows('sense') && isOne(name) ? 1 : undefined)) : `There is no "${name}".`
     if (item && s.holding === item.id) return `You already hold the ${name}.`
     if (s.holding) return `You hold the ${this.held()!.name} already. One paw does not hold the ${made?.name ?? name} too.`
@@ -1360,6 +1366,10 @@ export class World extends EventEmitter {
     // A bed is no table, but a small thing can lie at its edge.
     const bed = on ? this.making.find(on) : undefined, by = bed?.what === 'bed of leaves' && Math.hypot(bed.x - s.x, bed.z - s.z) < 3 ? on!.replace(/^the /i, '') : ''
     const place = on && !by && !/^(ground|grass|floor)$/.test(on) ? this.making.surface(on) : undefined
+    if (on && !by && !place && grows('sense') && !/^(ground|grass|floor)$/.test(on)) {
+      const keeps = this.making.tries.stores.keepsFind(on, item)
+      if (keeps) { if (keeps.done) { s.holding = null; this.changed(`Put the ${item.name} ${keeps.done}`) } return keeps.says }
+    }
     if (on && !by && !place && !/^(ground|grass|floor)$/.test(on)) return `You cannot put things on "${on}".`
     if (place && Math.hypot(place.at[0] - s.x, place.at[1] - s.z) > REACH) return `The ${on} is too far away to reach.`
     if (place) {
@@ -1468,7 +1478,7 @@ export class World extends EventEmitter {
     const dish = !name || !stuffIn(name) || /soup|stew|tea|pot|bowl|compote/.test(name) ? this.making.bowl() : undefined
     if (dish) { start(dish.food, dish.name, dish.name); return `You ate a bowl of ${dish.name}.` }
     if (/\b(soup|stew|tea|compote)\b/i.test(name)) return `There is no ${name} here that you can eat.`
-    return this.making.tries.eat(name)
+    return this.grown.by('bees', b => b.eats(name)) ?? this.making.tries.eat(name)
   }
 
   /** At the latrine when it is near, else behind the next tree. */
@@ -1628,7 +1638,7 @@ export class World extends EventEmitter {
     const where = (x: number, z: number) => `${Math.hypot(x - s.x, z - s.z).toFixed(1)} m, ${sideOf(s, x, z)}`
     const now = this.now(), n = needs(s, now), body = s.body
     const items = s.items.filter(i => i.id !== s.holding && Math.hypot(i.x - s.x, i.z - s.z) < 5)
-      .map(i => `${i.name} (${i.on ? `on the ${this.making.nameOf(i.on)}, ` : ''}${where(i.x, i.z)})`)
+      .map(i => `${i.name} (${i.on ? `${this.making.tries.stores.whereFind(i.on)}, ` : ''}${where(i.x, i.z)})`)
     const why = whyNow(s, now).map(w => w.words).filter(Boolean), about = (w: string) => why.some(t => t.includes(w))
     const felt_ = this.grown.needs?.tell(s, now, plan, this.grown.ties?.bed(s)), quiet = !!felt_?.quiet, { body: lines = [], tie, fits } = felt_ ? this.#feels(felt_, why, now) : {}
     const feel = felt_ ? [...lines, n.food >= 85 ? 'Your belly is full.' : '', n.food < 1 && now - s.ate < GONE_SOON ? 'You ate not long ago, and nothing of it is left in your belly.' : '', body.wet > 0.4 ? 'You are wet.' : '', ...tells(s, now)].filter(Boolean).join('\n') : [

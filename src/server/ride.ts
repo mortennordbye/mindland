@@ -34,6 +34,8 @@ const HEAD = /\b(halter|bridle|reins?|head|nose|muzzle|mouth|ears|steer\w*)\b/i,
 /** What he does up there, and the horse stands or goes on under him. */
 const STAYS = new Set(['walk_to', 'walk', 'turn', 'look_at', 'walk_softly_to', 'say', 'sing', 'talk_to_yourself', 'remember', 'wish', 'change_wish', 'choose_name', 'feel', 'keep_thought', 'go_over_thoughts', 'name_it', 'give_name'])
 
+const bareTo = (o: string) => o.replace(/^(to|towards?|along|into) /i, '').replace(/^(the|my) /i, '').toLowerCase()
+
 export class Rides implements Part {
   readonly name = 'ride' as const
   #l: Lends
@@ -233,16 +235,19 @@ export class Rides implements Part {
     if (up) {
       if (/^(dismount|unmount|alight)$/.test(word) || (/^(get|climb|jump|slide|hop|step|come|go|swing|leap|drop|slip)$/.test(word) && OFF.test(`${rest} ${t.on ?? ''} ${t.things.join(' ')}`)) || (/^(stand|step|jump|get)$/.test(word) && /\b(on|to|onto) (the )?(ground|grass|earth)\b/i.test(said))) return { does: 'down', h: up }
       if (/^(ride|trot|gallop|steer)$/.test(word) && !OTHER.test(said)) return { does: 'go', h: up }
+      if (/^(go|walk|travel|run|move)$/.test(word) && !stuffs.length && !OFF.test(all) && (h?.b === up.b || [t.on, t.where, ...t.things, rest].some(o => o && this.#b.go?.(bareTo(o), true) !== undefined))) return { does: 'go', h: up }
       if (STROKES.test(word) && (h?.b === up.b || !names.length) && !stuffs.length) return { does: 'stroke', h: up }
     }
     const gear = h && this.#f.horses[h.b.id]
     if (h && (gear?.rope || gear?.cloth) && (word === 'remove' || word === 'untie' || word === 'loosen' || (/^(take|pull)$/.test(word) && /\boff\b/.test(all))) && /\b(rope|halter|bridle|cloth|blanket|vine)\b/i.test(all)) return { does: 'bare', h, of: /\b(cloth|blanket)\b/i.test(all) && gear.cloth ? 'cloth' : gear.rope ? 'rope' : 'cloth' }
-    if (h && rope && /^(tie|put|make|wrap|loop|lay|fasten|bind|hang|knot|use|weave)$/.test(word) && HEAD.test(all) && !HITCHES.test(all)) return { does: 'rope', h, of: rope }
+    const only = stuffs.length === 1 && !/\b(legs?|feet|foot|tail|back|basket|pack|carry|load|bags?)\b/i.test(all) // the rope is for the horse, and holds nothing on it
+    if (h && rope && (/^(tie|put|make|wrap|loop|lay|fasten|bind|hang|knot|use|weave)$/.test(word) && HEAD.test(all) || only && /^(tie|put|wrap|loop|lay|fasten|bind|hang|knot|throw)$/.test(word)) && !HITCHES.test(all)) return { does: 'rope', h, of: rope }
+    if (h && !stuffs.length && /^(tie|bind|fasten)$/.test(word) && t.things.some(o => this.#meant([o])) && !HITCHES.test(all)) return { does: 'rope', h, of: Object.keys(have).find(k => binds(k)) }
     if (h && cloth && /^(put|lay|spread|place|cover|hang|throw|use|tie|fasten)$/.test(word)) return { does: 'cloth', h, of: cloth }
     if (stuffs.length && !FROM.test(word)) return
     const way = `${rest} ${t.on ?? ''} ${t.things.join(' ')}`, onIt = new RegExp(`\\b(on|onto|upon|mount|ride|reach(?= (the |its )?back\\b))( to)? (the |its |my |his )?(back of )?(the |my )?(\\w+ )?(horse|mare|pony|stallion|back\\b${h?.b.name || this.#names() ? `|${this.#names()}` : ''})`, 'i')
     const bare = /^climb( up)? on( it)?$/.test(t.action.toLowerCase().trim()) && !t.on && !t.things.length // these words stand in his tool for the horse
-    if ((RIDES.test(word) || bare) && !OTHER.test(said)) { const one = h ?? (names.length && !bare ? undefined : this.#pets.steeds().find(o => o.b.his !== undefined && far(o.at, this.#s) < 5)); return one && { does: 'up', h: one } }
+    if ((RIDES.test(word) || bare) && !OTHER.test(said)) { const one = h ?? (names.length && !bare && !(word === 'ride' && !t.things.length && t.on && this.#b.go?.(bareTo(t.on), true) !== undefined) ? undefined : this.#pets.steeds().find(o => o.b.his !== undefined && far(o.at, this.#s) < 5)); return one && { does: 'up', h: one } }
     if (h && (LEANS.test(word) || (word === 'press' && /\b(back|chest|weight|body|belly)\b/.test(all.toLowerCase()))) && !stuffs.length && !ASIDE.test(way)) return { does: 'lean', h }
     if (h && UP.test(word) && !ASIDE.test(way) && !(word === 'stand' || word === 'go' || word === 'get' ? !/\b(on|onto|up)\b/i.test(way) : false)) return { does: 'up', h }
     if (FROM.test(word) && onIt.test(idea) && !/\b(off|down|beside|over|look|see|watch)\b/.test(idea)) { const one = this.#meant([idea]) ?? (/\bits back\b/.test(idea) ? h : undefined); if (one && far(one.at, this.#s) < NEAR) return { does: 'up', h: one } }
@@ -253,7 +258,7 @@ export class Rides implements Part {
   #noHorse(t: Try): string | undefined {
     const act = t.action.toLowerCase().trim(), [word = ''] = act.split(/\s+/), s = this.#s
     if (!this.words || this.on || (s.afloat && !s.afloat.land)) return
-    if (act === 'get down') return 'You stand on the ground.'
+    if (/^((get|climb|jump|step|slide|come)( down| off)( from.*)?|dismount)$/.test(act)) return 'You stand on the ground.'
     const it = RIDES.test(word) || /^(climb|get|sit|jump|hop)( up)? (on|onto)$/.test(act) ? [t.on, ...t.things].find(o => o && this.#pets!.kind(o)) : undefined
     return it && this.#pets!.keepsOff(it)
   }
@@ -267,7 +272,7 @@ export class Rides implements Part {
     if (m.does === 'down') { if (s.activity.kind === 'walk') this.ends(); else this.#gets('down'); this.#b.changed('Got down from the horse'); return `You let yourself slide down from ${h.name}, and stand beside it.` }
     if (m.does === 'stroke') { this.#pets!.likes(h.b, 2); this.#b.changed('Stroked the horse'); return `You lay your paw on the neck of ${h.name}. It is warm, and one ear turns back to you.` }
     if (m.does === 'go') {
-      const to = [t.on, t.where, ...t.things, t.action.replace(/^\S+\s*/, '')].filter((o): o is string => !!o && this.#meant([o])?.b !== h.b).map(o => o.replace(/^(to|towards?|along|into) /i, '').replace(/^the /i, '').toLowerCase()).find(o => this.#b.go?.(o, true) !== undefined)
+      const to = [t.on, t.where, ...t.things, t.action.replace(/^\S+\s*/, '')].filter((o): o is string => !!o && this.#meant([o])?.b !== h.b).concat(/\bhome\b/i.test(t.idea ?? '') ? ['home'] : /\b(?:to|towards?) ((?:the |my )?[^,.;]+)/i.exec(t.idea ?? '')?.[1] ?? []).map(bareTo).find(o => this.#b.go?.(o, true) !== undefined)
       const no = to && this.#no(h)
       if (no) { this.#gets('down'); this.#b.changed(); return `${no} You get down.` }
       return to ? this.#b.go!(to) : `You sit on the back of ${h.name}, and it waits. Its ears turn to where you look.`
@@ -279,12 +284,21 @@ export class Rides implements Part {
     if (m.does === 'bare') { const what = k![of as 'rope' | 'cloth']!; delete k![of as 'rope' | 'cloth']; this.#keep(); this.#b.tries?.().give(what, 1); this.#b.changed(`Took the ${stuff(what).one} off the horse`); return `You take the ${stuff(what).one} from ${h.name}. It shakes its head.` }
     if (m.does === 'rope') {
       if (k?.rope) return `${name} has the ${stuff(k.rope).one} round its head already.`
+      if (!of) return `Nothing in your paws or beside you goes round the head of ${h.name} and holds.`
       this.#takes(of); this.#knows(h.b.id).rope = of; this.#keep(); this.#pets!.sets(h.b, false); this.#act('Put a rope on the horse')
       return `You lay the ${stuff(of).one} round the nose of ${h.name} and behind its ears, and tie it. It stays there, and when you pull a little, the head comes with it.`
     }
     if (k?.cloth) return `The ${stuff(k.cloth).one} lies on the back of ${h.name} already.`
     this.#takes(of); this.#knows(h.b.id).cloth = of; this.#keep(); this.#pets!.sets(h.b, false); this.#act('Put a cloth on the horse')
     return `You lay the ${stuff(of).one} on the back of ${h.name}. It smells at it, and the ${stuff(of).one} stays there.`
+  }
+  /** put_down: a rope or a cloth on the horse, also when it lies beside him. undefined: another place, or another thing. */
+  puts(what: string | undefined, on: string): string | undefined {
+    const k = what && parse(what)?.what
+    if (!k || !this.#have()[k]) return
+    const h = this.#meant([on]), is = stuff(k)
+    if (h && (binds(k) || COVERS.includes(k))) return this.attempt({ action: 'put', things: [what], on })
+    if (h && !is.food && !is.leafy && far(h.at, this.#s) < NEAR) return `You lay the ${is.one} on the back of ${h.name}. It slides off on the other side, and you take it up again.`
   }
   #takes(what: string) {
     const s = this.#s, less = (g: State['carry']) => { const { [what]: b, ...rest } = g; return b!.n > 1 ? { ...g, [what]: { ...b!, n: b!.n - 1 } } : rest }

@@ -3,6 +3,7 @@
  * What it needs from the rest of his mind stays in mind.ts, and comes in as OfMind.
  */
 import { HOUR } from '../shared/clock.ts'
+import { grows } from '../shared/grow.ts'
 import { isCalled } from '../shared/names.ts'
 import { COLOURS, needs, PAPER, type State, type Stroke } from '../shared/state.ts'
 import { faultIn, faults } from './faults.ts'
@@ -42,6 +43,7 @@ function lines(v: unknown, has: string[]): Stroke[] {
 }
 
 /** He lays something on his fire or down at his home, and neither is here: see layDown(). */
+const GONE_HERE = /^There (is|are) no [^.]* here now\./ // this spot is empty, and more of it can grow some steps away
 const NOT_THERE = /^(There is no fire here|The fire burns some steps away|Your (shelter|house|posts?) (is|are) .* You still hold )/
 
 /** What he says about a plan. All of it is read before anything changes. */
@@ -86,8 +88,8 @@ export class Acts {
   /** With "pace": what he wants to take, eat, drink or see closely lies some steps away, and with "sense" also the place of his that he lays something on, and his bed when he wants to sleep. Then he goes there and does it, as anybody does, and needs no thought for the steps. What comes between ends it after the walk. free: from here on he can be stopped. */
   async near(name: string, input: Record<string, unknown>, free: () => void): Promise<[string, boolean, boolean]> {
     const { world } = this.#o, s = world.state, first = this.do(name, input), doing = () => world.state.activity.kind, word = name === 'put_down' ? input.on : input.what ?? input.thing ?? input.target, looks = name === 'look_at', bed = name === 'sleep' && doing() === 'walk' // to his bed
-    if (!bed && (!first[1] || (first[2] && !looks) || !goesFor(name) || !(name === 'drink' || name === 'wash' || typeof word === 'string') || !/ within reach\b| too far away |here that you can eat\.|you cannot see into it from here\./.test(first[0]) && !(name === 'go_on' && /^There is no ".*" beside you\./.test(first[0])) && !(name === 'put_down' && NOT_THERE.test(first[0])))) return first
-    const had = new Set(s.events), { woke } = s, went = bed ? first[0] : world.goNear(name, String(word ?? ''))
+    if (!bed && (!first[1] || (first[2] && !looks) || !goesFor(name) || !(name === 'drink' || name === 'wash' || typeof word === 'string') || !/ within reach\b| too far away |here that you can eat\.|you cannot see into it from here\./.test(first[0]) && !(grows('sense') && GONE_HERE.test(first[0])) && !(name === 'go_on' && /^There is no ".*" beside you\./.test(first[0])) && !(name === 'put_down' && NOT_THERE.test(first[0])))) return first
+    const had = new Set(s.events), { woke } = s, went = bed ? first[0] : world.goNear(name, String(word ?? ''), grows('sense') && GONE_HERE.test(first[0]))
     if (went === undefined || doing() !== 'walk') return first
     free()
     while (doing() === 'walk' && !world.state.died) await world.clock.wait(250)
@@ -119,17 +121,17 @@ export class Acts {
     const num = (k: string) => { const v = input[k]; if (typeof v !== 'number' || !Number.isFinite(v)) throw new Unclear(unclear(k)); return v }
     const degrees = (k: string) => num(k) % 360
     const or = (k: string) => (input[k] === undefined ? undefined : str(k))
-    const thing = (v: string) => v.replace(/^the /i, '').toLowerCase(), wheel = (v: string) => w.grown.by('cart', c => c.word(v)) ?? v
+    const thing = (v: string) => v.replace(/^the /i, '').toLowerCase(), wheel = (v: string) => w.grown.by('cart', c => c.word(v)) ?? w.grown.by('plant', p => p.holds(v, true)) ?? v
     let result: string
     try {
       switch (name) {
         case 'walk_to': result = w.walkTo(thing(str('target'))); break
         case 'walk': result = w.walk(degrees('turn_degrees'), num('metres')); break
         case 'turn': result = w.turn(degrees('degrees')); break
-        case 'pick_up': result = w.grown.by('cart', c => c.lift(thing(str('thing')))) ?? w.grown.by('pets', p => p.lift(thing(str('thing')))) ?? w.pickUp(wheel(thing(str('thing'))), input.how_many === undefined ? undefined : Math.max(1, Math.round(num('how_many')))); break
+        case 'pick_up': result = w.grown.by('cart', c => c.lift(thing(str('thing')))) ?? w.grown.by('boat', b => b.lift(thing(str('thing')))) ?? w.grown.by('pets', p => p.lift(thing(str('thing')))) ?? w.grown.by('bees', b => b.lift(thing(str('thing')))) ?? w.pickUp(wheel(thing(str('thing'))), input.how_many === undefined ? undefined : Math.max(1, Math.round(num('how_many')))); break
         case 'put_down': {
           const what = or('what'), on = or('on'), many = input.how_many === undefined ? undefined : Math.max(1, Math.round(num('how_many'))), held = w.held()
-          result = (on ? undefined : w.grown.by('cart', c => c.let(what && thing(what)))) ?? w.grown.by('pets', p => p.putDown(what && thing(what), !held, on && thing(on), many)) ?? (held && (!what || isCalled(held.name, thing(what)) || w.making.holdsMat(thing(what))) ? w.putDown(on && thing(on), input.turn_degrees === undefined ? 0 : degrees('turn_degrees')) : w.making.tries.layDown(what && wheel(what), on, many)); break
+          result = (on ? w.grown.by('ride', r => r.puts(what && thing(what), thing(on))) : w.grown.by('cart', c => c.let(what && thing(what)))) ?? w.grown.by('pets', p => p.putDown(what && thing(what), !held, on && thing(on), many)) ?? (held && (!what || isCalled(held.name, thing(what)) || w.making.holdsMat(thing(what))) ? w.putDown(on && thing(on), input.turn_degrees === undefined ? 0 : degrees('turn_degrees')) : w.making.tries.layDown(what && wheel(what), on, many)); break
         }
         case 'say': result = w.say(str('words')); break
         case 'talk_to_yourself': str('words'); result = 'Nobody heard it.'; break

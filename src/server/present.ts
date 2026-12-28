@@ -141,8 +141,9 @@ function works(w: World): Work[] {
 }
 
 /** The trap beside him, else the one that he has not looked into for the longest time. Only what he saw: what is in it now he cannot know from far away. */
+const trapHere = (s: State) => s.built.filter(b => isTrap(b) && far(b, s) < BESIDE).sort((a, b) => far(a, s) - far(b, s))[0]
 function trapLine(w: World, hungry: boolean): string | undefined {
-  const s = w.state, now = w.now(), looks = w.grown.feels?.looks ?? {}, traps = s.built.filter(isTrap), here = traps.filter(b => far(b, s) < BESIDE).sort((a, b) => far(a, s) - far(b, s))[0], b = here ?? [...traps].sort((a, b) => (looks[a.id]?.at ?? 0) - (looks[b.id]?.at ?? 0))[0]
+  const s = w.state, now = w.now(), looks = w.grown.feels?.looks ?? {}, traps = s.built.filter(isTrap), here = trapHere(s), b = here ?? [...traps].sort((a, b) => (looks[a.id]?.at ?? 0) - (looks[b.id]?.at ?? 0))[0]
   if (!b) return
   const name = big(trapCalled(s, b)) // the one beside him is always the nearest
   if (here) { const n = s.heaps.find(h => h.in === b.id)?.has.fish?.n ?? 0; return `${name} is beside you. ${n > 1 ? `${big(NUMBERS[n] ?? 'many')} fish are in it.` : n ? 'A fish is in it.' : 'No fish is in it now.'}` }
@@ -205,8 +206,8 @@ export const presentOf = (world: World): string[] => presentAt(world, true).line
 /** Only with "turns": what he heard of his food last, and on which day of the mat that lies outside. Below real hunger the same line comes again only after some hours. */
 export type Heard = { food?: { text: string; at: number }; mat?: number }
 const SAME_FOOD = 3 * HOUR, MORNING_AND_EVENING = /^(morning|evening)$/
-/** The same for a thought. all: also what he heard a short time ago. left: the heap outside that a line is about. When that line has reached him, needs.ts keeps it. */
-export function presentAt(world: World, all_ = false, heard?: Heard): { lines: string[]; left?: string; heard?: Heard } {
+/** The same for a thought. all: also what he heard a short time ago. left: the heap outside that a line is about. When that line has reached him, needs.ts keeps it. trap: the one beside him, when a line says what is in it. When that has reached him, he has looked into it. */
+export function presentAt(world: World, all_ = false, heard?: Heard): { lines: string[]; left?: string; trap?: Built; heard?: Heard } {
   const s = world.state
   if (!grows('sense') || s.died) return { lines: [] }
   const steps = Object.fromEntries((world.grown.needs?.all ?? []).map(o => [o.key, o.step])) as Partial<Record<NeedKey, NeedStep>>, turns = grows('turns'), bare = turns && lean(world), hungry = (steps.food ?? 0) > (turns && !bare ? 1 : 0), pain = Math.max(0, ...Object.values(steps)), home = homeOf(s), all = stores(world)
@@ -215,6 +216,7 @@ export function presentAt(world: World, all_ = false, heard?: Heard): { lines: s
   const lines = (told: Work[]) => { const work = told.map(o => o.says); return [pawsLine(world), bodyLine(world, steps), placeLine(world, home, told), fire, ...((steps.food ?? 0) >= 2 ? [...food, ...work] : [...work, ...food]), outside].filter(t => t !== undefined) }
   // What does not fit is his work, and not the food at the end: then he is hungry.
   const out = ([[first, second], [first], []].map(o => lines(o.filter(w => !!w))).find(l => l.length <= MOST_LINES) ?? lines([])).slice(0, MOST_LINES)
+  const beside = trapHere(s), seen = food.find(f => f?.includes(' is beside you.'))
   const told = turns && heard ? { ...heard, ...(few && food[0] && out.includes(food[0]) && { food: { text: food[0], at: world.now() } }), ...(mat && outside && out.includes(outside) && { mat: today }) } : undefined
-  return { lines: out.map(sayable), ...(lies?.id && outside && out.includes(outside) && { left: lies.id }), ...(told && { heard: told }) }
+  return { lines: out.map(sayable), ...(lies?.id && outside && out.includes(outside) && { left: lies.id }), ...(beside && seen && out.includes(seen) && { trap: beside }), ...(told && { heard: told }) }
 }

@@ -116,12 +116,21 @@ export class Bees implements Part {
     if (!h || !thing || this.#b.heavy()) return
     this.#name()
     if (/\b(hives?|hollow log)\b/.test(n)) { const own = this.#homes(REACH).find(o => o.hive); if (own) return this.#up(own, h) }
-    if (!isComb(n) || !/\b(honey|combs?|honey ?combs?)$/.test(n)) return
+    if (!isComb(n) || !/\b(honey|combs?|honey ?combs?)( (from|in|inside|out of|of|behind) ((the|this|that|a|old|oak|hollow|wild|bees?) )*(trees?|oak|holes?|bees|hives?|nest)( (in|of) ((the|old|oak) )*(tree|bees|oak))?)?$/.test(n)) return
     const id = this.#kind(COMB)?.id, honey = this.#kind(HONEY)?.id, home = this.#homes(REACH).find(o => o.c.comb >= 1)
     if (h.heaps().some(o => (id && o.has[id]) || (honey && o.has[honey])) && !/\b(bees?|hives?|tree|hole)\b/.test(n)) return
     return home && this.#take(home, many ?? (parse(n)?.n || undefined), h)
   }
 
+  /** pick_up: what hangs in the hole he takes in the same way. What lies on the ground is no comb of theirs. */
+  lift(name: string): string | undefined { const h = this.hands, n = plain(name); return h && isComb(n) && !this.#s.heaps.some(o => [COMB, HONEY].some(k => { const id = this.#kind(k)?.id; return id && o.has[id] && Math.hypot(o.x - this.#s.x, o.z - this.#s.z) < 3 })) ? this.gather(name) : undefined }
+  /** "Eat honey", and it still hangs behind the bees. undefined: he has some, or no comb is near. */
+  eats(name: string): string | undefined {
+    const n = plain(name), h = this.hands, comb = this.#kind(COMB)?.id, honey = this.#kind(HONEY)?.id
+    if (comb && h?.have()[comb] && !(honey && h.have()[honey]) && /\bhoney\b/.test(n) && !/\bcombs?\b|honeycomb/.test(n)) return this.#b.tries?.().eat(stuff(comb).one) // the honey is in the comb that he holds
+    const had = [COMB, HONEY].some(k => { const id = this.#kind(k)?.id; return id && h?.have()[id] }), o = isComb(n) && !had ? this.#homes(REACH).find(o => o.c.comb >= 1) : undefined
+    return o && `The honey hangs in the ${o.hive ? 'hive' : 'hole of the tree'}, behind the bees. You have none in your paws.`
+  }
   #flame() { const s = this.#s, now = this.#now; return s.fires.some(f => f.until > now && Math.hypot(f.x - s.x, f.z - s.z) < 2.4) }
   #smoked(o: Home) { const now = this.#now, s = this.#s; return (o.c.smoke !== undefined && now - o.c.smoke < SMOKE * HOUR && now >= o.c.smoke) || s.fires.some(f => f.until > now && Math.hypot(f.x - o.x, f.z - o.z) - o.r < 1.4) }
   /** One who is weak, or whom they stung a short time ago, steps back before they are at him. Then he has no comb either. */
@@ -177,6 +186,8 @@ export class Bees implements Part {
   /** A bundle that only smoulders, held under them. */
   #smoke(word: string, things: string[], all: string, h: Hands): string | undefined {
     const o = this.#here(), about = BEES.test(all) || /\bhole\b/.test(all)
+    const glows = about && /^(lean|put|hold|push|use|press|stick|lay|place|throw|hit)$/.test(word) && /\b(burning|glowing|hot)\b/.test(all) && !SMOKES.test(all)
+    if (glows && o && h.have().stick) { if (!this.#fire(o)) return h.fail('burn', 'No fire burns near here, and the stick is cold.', 0.05); this.#b.face([o.x, o.z]); return h.fail('burn', this.#lives(o) ? 'The end of the stick glows and goes out again. Only a thin line of smoke comes from it, and the hum behind the hole gets louder.' : 'The end of the stick glows and goes out again. No bee comes out.', 0.05) }
     if (!o || !about || !(SMOKES.test(`${word} ${all}`) || (/^(burn|light|wave|blow)$/.test(word) && things.some(t => { const k = parse(t)?.what; return !!k && smoulders(k) }))) || /\b(fish|herbs?|meat|dry|candles?)\b/.test(all)) return
     const have = h.have(), said = things.map(t => parse(t)?.what).filter(k => k !== undefined && have[k] && smoulders(k)), of = said[0] ?? ['grass', 'leaves', 'bark', 'fern', 'reed'].find(k => have[k])
     this.#b.face([o.x, o.z])
@@ -424,7 +435,8 @@ export class Bees implements Part {
   /** "The bees", "the bee tree", "the hive": where they fly to, or the one that he knows. */
   where(name: string): Place | undefined {
     const n = plain(name).replace(/^(the|a|that|my|where) /, ''), swarm = /^(bee )?swarm$|^lump of bees$/.test(n), hive = /^(bee ?)?hives?$/.test(n)
-    const s = this.#s
+    const s = this.#s, hole = /^(dark )?hole( (in|of) (the )?((old|hollow|bee) )?(tree|oak|bees))?$/.test(n)
+    if (hole) { const o = this.#homes(FLOWN).find(o => o.tree && (this.#f.knows.includes(o.key) || o.off < HEARS)); return o && this.#stand('tree with the bees', [o.x, o.z], o.r + 0.65) }
     if (swarm) { const w = this.#swarm(60); return w && this.#stand('swarm of bees', [w.x, w.z], 0.75) }
     if (!hive && !/^((wild|honey) )?(bees?|bee tree|bees tree|tree (with|of) (the )?(wild )?bees|bees nest|bee nest|honey tree|oak with (the )?bees|honey|line of bees|flying bees)$/.test(n)) return
     const known = this.#f.knows, all = this.#homes(FLOWN).filter(o => (hive ? o.hive : known.includes(o.key) || o.off < HEARS)).sort((a, b) => Number(this.#lives(b)) - Number(this.#lives(a)) || a.off - b.off)

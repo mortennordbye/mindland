@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { isFact } from '../src/server/said.ts'
 import { World } from '../src/server/world.ts'
-import { DAY, HOUR } from '../src/shared/clock.ts'
+import { DAY, HOUR, MINUTE } from '../src/shared/clock.ts'
 import { FORMS, fuelOf, STUFF, stuff, type Have } from '../src/shared/craft.ts'
 import { growsIn, setGrow } from '../src/shared/grow.ts'
 import { blocked, connected, rocksNear, waterNear, type Pt } from '../src/shared/land.ts'
@@ -277,4 +277,24 @@ test('a split rock teaches no false way, and "rock" is the way to a cracked one 
   assert.ok(!w.state.ways.some(v => v.key === idOf(w, 'stone block') as never)); assert.doesNotMatch(w.making.tries.describe(() => 'near').join(' '), /You know a way.*stone block/)
   for (const f of facts(w)) assert.ok(isFact(f), f)
   assert.equal(w.place('split rock')?.name, 'split rock')
+})
+
+test('a pause of the program or of his mind during a blow takes nothing from his work', t => {
+  const open = (pause?: (w: World) => void) => {
+    const w = world(t); heap(w, { stone: 2, stick: 4 }); w.making.tries.attempt({ action: 'hit', things: ['stick', 'stone'], on: 'the crack', idea: 'a wedge' })
+    t.mock.timers.tick(HOUR / 2); well(w); pause?.(w); settle(t, w); t.mock.timers.tick(MINUTE); w.stop(); const r = stone(w).shows().rocks[0]!.open; t.mock.timers.reset(); return r
+  }
+  const all = open()
+  assert.ok(all > 0.2, `${all}`)
+  assert.equal(open(w => { w.cannotAct('money'); t.mock.timers.tick(HOUR / 4); w.canAct() }), all)
+  assert.equal(open(w => { w.cannotAct('money'); t.mock.timers.tick(5 * HOUR); w.canAct() }), all)
+  for (const hours of [1.2, 6]) assert.equal(open(w => { w.pauses = true; w.save(); t.mock.timers.setTime(Date.now() + hours * HOUR); t.mock.timers.tick(MINUTE); w.pauses = false }), all, `${hours}`)
+})
+test('stones that he takes from round his fire are all there again', t => {
+  const w = world(t), block = idOf(w, 'stone block') || w.grown.matters!.matter.add(BLOCK, w.now())!.id
+  Object.assign(w.state, { fires: [{ id: 'f1', x: w.state.x + 0.8, z: w.state.z, until: 0, coal: 0 }] }); heap(w, { stone: 8, [block]: 6 })
+  act(t, w, 'stack', ['8 stones'], { on: 'round the fire', idea: 'a ring of stones' }); act(t, w, 'stack', ['6 stone blocks'], { on: 'round the fire', idea: 'a ring of stones' })
+  assert.deepEqual([near(w).stone, near(w)[block]], [undefined, undefined])
+  w.making.tries.takeApart('ring of stones'); settle(t, w)
+  assert.deepEqual([near(w).stone, near(w)[block]], [8, 6]); assert.ok(!w.state.built.some(b => b.name === 'ring of stones'))
 })

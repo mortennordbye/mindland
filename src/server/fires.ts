@@ -51,6 +51,9 @@ export const ashSays = (f: { until: number }, now: number) => (now - f.until < H
 const ASH_WORDS = /\b(ash(es)?|embers?|coals|glow\w*|fire ?place|old fire|relight\w*|rekindle\w*|reignite\w*)\b/, THE_FIRE = /^((on|onto|in|into|over|at|to) )?((the|my|old|out|cold|warm) )*(camp)?fire$/
 const DAMP = 0.3, ALL_WET = 0.6 // from here on he feels it in his paws
 
+/** Wood, grass and leaves. Not food, no tool, and nothing that he worked for. */
+export const laidToBurn = (k: string) => fuelIn(k) > 0 && !stuff(k).food && !stuff(k).tool && !stuff(k).spun && !['rope', 'cloth', 'basket', 'pillow', 'board'].includes(k) && k[0] !== '~'
+
 export class Fires {
   #p: Lends
   constructor(lends: Lends) { this.#p = lends }
@@ -76,7 +79,11 @@ export class Fires {
     return out
   }
   /** He hears what his paws took up for it. was: what he had before. */
-  tookIt(took: Have, was: Have): string {
+  tookIt(took: Have, was: Have, says = ''): string {
+    const now = this.#p.have(), burned = / flame comes up/.test(says) ? Object.keys(was).filter(k => !took[k] && fuelIn(k) && stuff(k).tinder && (now[k] ?? 0) < was[k]!).map((k): [string, number] => [k, was[k]! - (now[k] ?? 0)]) : []
+    return this.#took(took, was) + (grows('sense') && burned.length ? ` ${big(list(burned.map(([k, n]) => some(n, k))))} burned in it.` : '')
+  }
+  #took(took: Have, was: Have): string {
     const all = Object.entries(took), now = this.#p.have()
     if (!all.length) return ''
     const what = list(all.map(([k, n]) => some(n, k)))
@@ -125,10 +132,18 @@ export class Fires {
     if (this.#p.luck('fire') >= t.luck) { this.#p.do(act, LIGHT.tried, { event: 'Tried to make a fire', skill: 'making fire', much: t.luck > 0 ? 0.11 : 0.02 }); return first + t.says }
     if (!at) return this.#p.fail(act, 'There is no free, dry spot for it here.', {}, 0.1)
     this.#p.use(burn)
-    const id = fire?.id
-    this.#p.do(act, LIGHT.lit, { fire: { ...(id && { id }), x: at.x, z: at.z, hours: Math.max(0.15, fuel) }, event: 'Made a fire', skill: 'making fire', much: 0.14 })
+    const id = fire?.id, eats = fuel + (grows('sense') ? this.#onAsh(at) : 0)
+    this.#p.do(act, LIGHT.lit, { fire: { ...(id && { id }), x: at.x, z: at.z, hours: Math.max(0.15, eats) }, event: 'Made a fire', skill: 'making fire', much: 0.14 })
     if (!warm) this.#p.learn('fire', act, kinds)
-    return `${first}${warm ? 'Under the ash it is still red. A flame comes up' : act === 'hit' ? 'A spark falls into the fine stuff and stays there, red. You blow, and a flame comes up' : 'The wood smokes, and a red point falls down. You blow, and a flame comes up'}.${fuel < 0.6 ? ' It is small, and it will not find much more to eat.' : ' The fire burns, and it is warm.'}${this.#close(at)}`
+    return `${first}${warm ? 'Under the ash it is still red. A flame comes up' : act === 'hit' ? 'A spark falls into the fine stuff and stays there, red. You blow, and a flame comes up' : 'The wood smokes, and a red point falls down. You blow, and a flame comes up'}.${eats < 0.6 ? ' It is small, and it will not find much more to eat.' : ' The fire burns, and it is warm.'}${this.#close(at)}`
+  }
+  /** What burns and lies right where the flame comes up burns with it: he laid it on the ash for that. Hours of fire that it gives. */
+  #onAsh(at: { x: number; z: number }): number {
+    const s = this.#s, h = s.heaps.find(h => !h.in && !h.into && Math.hypot(h.x - at.x, h.z - at.z) < 0.3), burns = Object.entries(h?.has ?? {}).filter(([k, b]) => laidToBurn(k) && b.wet <= ALL_WET)
+    if (!h || !burns.length) return 0
+    const has = Object.fromEntries(Object.entries(h.has).filter(([k]) => !burns.some(b => b[0] === k)))
+    s.heaps = s.heaps.map(o => (o === h ? { ...o, has } : o)).filter(o => Object.keys(o.has).length)
+    return fuelOf(Object.fromEntries(burns.map(([k, b]) => [k, b.n])))
   }
   /** The cover of a shelter that a fire there takes. */
   #catches(at: { x: number; z: number }) { if (this.#ringed(at)) return; const h = homeAt(this.#s.built, at.x, at.z, 0.35), c = h?.kind === 'shelter' ? partOf(h, 'cover') : undefined; return c && stuff(c.mix.cover!.of).burns ? c : undefined }

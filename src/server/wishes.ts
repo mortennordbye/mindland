@@ -326,6 +326,11 @@ export class Wishes {
       over ? (w.plan!.some(s => s.gone) ? 'No step of its plan is open, and you still want it.' : 'You called each step of its plan done, and you still want it.') : w.acts && w.acts.times >= OFTEN && lived - w.acts.since >= STUCK && 'For some days you have done something for it again and again, and no step of it was over.',
     ].filter(Boolean).join(' ')
   }
+  /** It worked now, so what he found out when it did not work is over. tried: the begin of these words. */
+  managed(tried: string) {
+    for (const w of this.open) { if (w.learned?.text.startsWith(tried)) delete w.learned; if (w.found?.some(f => f.startsWith(tried))) w.found = w.found.filter(f => !f.startsWith(tried)) }
+    this.#save()
+  }
   /** Has nothing come of its plan for some days? A plan from before this was counted begins to count now. */
   untouched(w: Wish, lived: number): boolean {
     if (w.moved === undefined) { w.moved = lived; this.#save() }
