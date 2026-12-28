@@ -108,20 +108,21 @@ export function admin(o: AdminParts): (req: IncomingMessage, res: ServerResponse
     return { ...when(wrong.at), list: wrong.list.map(f => ({ ...f, since: when(f.since), last: when(f.last) })) }
   }
 
-  let day: { d: number; got: number; list: ReturnType<Past['lines']> } | undefined, forget: NodeJS.Timeout | undefined
-  /** The state at a moment of the past, for the box under the clock. While the past plays, the window asks more than once in a second, so the day is read once and kept for a minute. */
+  let day: { d: number; got: number; used: number; list: ReturnType<Past['lines']> } | undefined
+  /** The state at a moment of the past, for the box under the clock. While the past plays, the window asks more than once in a second, so the day is read once and kept until nobody has asked for a minute. */
   const stateAt = (at: number): State | undefined => {
-    const d = dayOf(at), end = day?.list.at(-1)?.t ?? 0
-    if (o.past && (day?.d !== d || (at > end && Date.now() - day.got > 5000))) day = { d, got: Date.now(), list: o.past.lines(d) } // the day of today still grows
-    clearTimeout(forget); forget = setTimeout(() => { day = undefined }, 60_000).unref()
-    return day?.list[indexAt(day.list, at)]?.v.state
+    const d = dayOf(at), t = performance.now(), end = day?.list.at(-1)?.t ?? 0
+    if (o.past && (day?.d !== d || (at > end && t - day.got > 5000))) day = { d, got: t, used: t, list: o.past.lines(d) } // the day of today still grows
+    if (!day) return
+    day.used = t
+    return day.list[indexAt(day.list, at)]?.v.state
   }
 
   const open = new Map<ServerResponse, string>()
   const send = (res: ServerResponse, name: string, data: unknown) => (res.writableLength > STUCK ? res.destroy() : res.write(`event: ${name}\ndata: ${JSON.stringify(data)}\n\n`))
   world.on('change', () => { if (open.size) { const n = now(); for (const r of open.keys()) send(r, 'now', n) } })
   journal.on('step', (s: Step) => { for (const r of open.keys()) send(r, 'step', short(s)) })
-  setInterval(() => { for (const r of open.keys()) r.write('event: alive\ndata: 1\n\n') }, 25_000).unref()
+  setInterval(() => { if (day && performance.now() - day.used > 60_000) day = undefined; for (const r of open.keys()) r.write('event: alive\ndata: 1\n\n') }, 25_000).unref()
 
   return (req, res, who = '') => {
     const [path = '/', query] = (req.url ?? '/').split('?'), ask = new URLSearchParams(query)
