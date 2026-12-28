@@ -11,14 +11,14 @@ import type { Came } from '../src/server/interests.ts'
 import { Journal } from '../src/server/journal.ts'
 import { Memory } from '../src/server/memory.ts'
 import { Mind } from '../src/server/mind.ts'
-import { outcome, type Troubles } from '../src/server/troubles.ts'
+import { outcome, slowly, type Troubles } from '../src/server/troubles.ts'
 import { World } from '../src/server/world.ts'
 import { DAY, HOUR, until } from '../src/shared/clock.ts'
 import { BANNED, setGrow, type Grow } from '../src/shared/grow.ts'
 
 assert(SEED)
 const BORN = Date.UTC(2027, 5, 1), MORNING = BORN + 5 * DAY + until(8, BORN), ALL = () => true
-const OFF: Grow[] = ['drive', 'needs', 'pace', 'hangs', 'learns', 'lore', 'sense', 'wise', 'turns', 'interest'], ON: Grow[] = [...OFF, 'better']
+const OFF: Grow[] = ['drive', 'needs', 'pace', 'hangs', 'learns', 'lore', 'sense', 'wise', 'turns', 'interest'], ON: Grow[] = [...OFF, 'better', 'swift']
 const ADVICE = /\b(should|must|need to|have to|you could|try to|why not|maybe|perhaps)\b|\d|\?/i
 const act = (name: string, input: Record<string, unknown>, result: string, news: string[] = []): Came => ({ name, input, result, news, failed: false })
 const COLD = act('try', { action: 'hit', things: ['1 stone'], on: '2 bunches of long grass', idea: 'a fire' }, 'A red point glows, and goes out again.', ['Tried to make a fire. It did not work']), WARM = act('try', { action: 'hit' }, 'A flame comes up.', ['Made a fire'])
@@ -101,4 +101,16 @@ test('his save: off and on again, a broken file, a clock that stood', t => {
   const again = (grow: Grow[]) => { setGrow(grow); const w = new World(a.dir, a.now); t.after(() => w.stop()); return w.grown.part<Troubles>('better') }
   assert.equal(again(OFF), undefined); assert.equal(readFileSync(file, 'utf8'), kept); const p = again(ON)!; assert.equal(p.all['far:stick']!.times.length, 3); const was = p.all['far:stick']!.times[0]!.at; p.held(DAY); assert.equal(p.all['far:stick']!.times[0]!.at, was + DAY); assert.equal(p.all['far:stick']!.change!.before.bad, 3)
   a.w.save(); for (const broken of ['{', '[]', 'null', '{"v":2}', '{"v":1,"all":{"fire:":{"times":[{"at":"x"}]},"far:stick":null},"told":"x"}']) { writeFileSync(file, broken); const q = again(ON)!; assert.deepEqual(q.all, {}, broken); assert.deepEqual(q.forNight(), []); assert.equal(q.passing(), undefined) }
+})
+
+test('slow work: digging and thick wood with bare paws bother him, a good tool ends it, and thin stuff is no trouble', t => {
+  const a = life(t), s = a.w.state, p = a.part()
+  const works = (what: string, mix: object, carry: object, h = 24) => { Object.assign(s, { carry, built: [{ id: 'b1', what, name: what, x: s.x, z: s.z, turn: 0, work: 2, left: 1, wear: 0, mix, held: undefined }], activity: { kind: 'work', id: 'b1', act: 'dig', rate: 1, start: a.now(), until: a.now() + 2 * HOUR } }); const go = (at: number) => p.pulse(s, a.now() + at); go(HOUR / 10); const early = JSON.stringify(p.all); go(HOUR / 5); go(HOUR); const says = p.passing(); a.go(h); return { early, says } }
+  const POST = { post: { of: 'pole', has: 1 } }, ROOF = { rafters: { of: 'log', has: 4 } }
+  assert.equal(works('post', POST, {}).early, '{}', 'too early to know'); assert.equal(works('post', POST, {}).says?.text, 'You dug with your bare paws, and it went slowly. It was so more than once in these days.')
+  assert.equal(p.all['slow:dig']!.times.length, 2, 'one work counts once'); works('beams', ROOF, {}); works('beams', ROOF, {}); assert.deepEqual(p.forNight().map(o => o.name).sort(), ['digging with your bare paws', 'thick wood in your bare paws'])
+  p.wants('slow:dig', 7, 'To have something hard that opens the earth'); p.worked(7); a.go(1); const tool = { 'digging stick': { n: 1, old: 0, wet: 0 } }; works('post', POST, tool, 3); const { says } = works('post', POST, tool, 3)
+  assert.equal(says?.text ?? p.passing()?.text, 'You wanted this: To have something hard that opens the earth. Since you worked on it, your digging went fast each time. Before that it went badly more than once.')
+  const n = Object.keys(p.all).length; works('mat of long grass', {}, {}); assert.equal(Object.keys(p.all).length, n)
+  Object.assign(s, { built: [], carry: {}, activity: { kind: 'try', act: 'dig', start: a.now(), until: a.now() + HOUR, then: { earth: { id: 'e1', how: 'dig', x: 0, z: 0, n: 5, did: 0, from: 0, to: 1, edge: 1 } } } }); assert.deepEqual(slowly(s, a.now()), { key: 'slow:dig', ok: false }); setGrow(OFF); assert.equal(slowly(s, a.now()), undefined, 'without tools that help, slow work is only work')
 })

@@ -5,10 +5,12 @@
  */
 import { join } from 'node:path'
 import { DAY, dayNumber, HOUR } from '../shared/clock.ts'
-import { plainOf, stuff, stuffIn } from '../shared/craft.ts'
-import { mayReachHim } from '../shared/grow.ts'
+import { FORMS, plainOf, stuff, stuffIn, type FormName } from '../shared/craft.ts'
+import { grows, mayReachHim } from '../shared/grow.ts'
 import { isLight, rainAt } from '../shared/seasons.ts'
 import { exposure } from '../shared/made.ts'
+import { isOwn } from '../shared/own.ts'
+import { swift, woodIn, workOf } from '../shared/swift.ts'
 import { LEAST_NIGHT } from '../shared/nights.ts'
 import type { State } from '../shared/state.ts'
 import { words } from './alike.ts'
@@ -32,6 +34,7 @@ export type Bother = { key: string; name: string; text: string }
 const LASTS = 5 * DAY, TIMES = 16, MOST = 40, NIGHTS = 3, LONG = 190 // what is older says nothing of now; so many times of one kind, kinds in all, and for one night
 const APART = 3 * HOUR, AGAIN = DAY // between two that come to his mind, and for the same one
 const FRESH = HOUR, GIVES_UP = 2 * LASTS // so long after it went badly he still hears it; so long without an answer, and it can bother him anew
+const FEELS = HOUR / 7, HELPS = 2 // so long he works before he knows how it goes, and a tool that makes it so many times as fast helps: as in swift.ts
 const SOON = 2, WET = 0.3, NEAR = 3
 const ends = (t: string) => t.replace(/[.\s]+$/, ''), big = (t: string) => t[0]!.toUpperCase() + t.slice(1), are = (k: string) => (/[^s]s$/.test(plainOf(k)) ? 'were' : 'was')
 
@@ -42,6 +45,8 @@ function wordsOf(key: string): { name: string; bad: string; well: (each: boolean
     : kind === 'far' && stuffIn(of) ? { name: `no ${plainOf(of)} near you`, bad: `You wanted ${plainOf(of)}, and there ${are(of)} none near you`, well: (e: boolean) => `what you laid down gave you ${plainOf(of)} when you wanted some, ${often(e)}` }
     : kind === 'off' ? { name: `what you lay on the ${of}`, bad: `What you laid on the ${of} did not stay there`, well: (e: boolean) => `what you laid on the ${of} stayed there ${often(e)}` }
     : kind === 'night' ? { name: `the ${of} in your sleep`, bad: `The ${of} woke you`, well: (e: boolean) => (e ? `the ${of} has not woken you` : `the ${of} has let you sleep in most nights`) }
+    : key === 'slow:dig' ? { name: 'digging with your bare paws', bad: 'You dug with your bare paws, and it went slowly', well: (e: boolean) => `your digging went fast ${often(e)}` }
+    : key === 'slow:wood' ? { name: 'thick wood in your bare paws', bad: 'You worked on thick wood with your bare paws, and it went slowly', well: (e: boolean) => `your work on thick wood went fast ${often(e)}` }
     : undefined
   return w && mayReachHim(`${w.bad}.`) ? w : undefined
 }
@@ -69,6 +74,16 @@ export function outcome({ name, input, result, news }: Came, own: ReadonlySet<st
   }
 }
 
+/** How his work goes now, for the ground and for thick wood: with bare paws it goes slowly, and with a good tool it does not. Practice does not count, and a tool that helps a little says nothing. */
+export function slowly(s: State, now: number): { key: string; ok: boolean } | undefined {
+  const a = s.activity, b = a.kind === 'work' && !a.mend ? s.built.find(b => b.id === a.id) : undefined
+  const work = b && !isOwn(b) && Object.hasOwn(FORMS, b.what) ? workOf(b.what as FormName, b.mix) : a.kind === 'try' && a.then.earth?.how === 'dig' ? { what: 'garden bed' as const, act: 'dig' as const, stuff: [] } : undefined
+  const key = work?.act === 'dig' ? 'slow:dig' : work?.act === 'cut' && woodIn(work.stuff) === 'thick' ? 'slow:wood' : undefined
+  if (!key || !grows('swift')) return
+  const { by, rate } = swift({ ...s, skills: {} }, work!, now)
+  return !by ? { key, ok: false } : rate >= HELPS ? { key, ok: true } : undefined
+}
+
 const isTrouble = (o: unknown): o is Trouble => { const t = o as Trouble; return !!t && typeof t === 'object' && Array.isArray(t.times) && t.times.every(i => i && Number.isFinite(i.at) && typeof i.ok === 'boolean' && Array.isArray(i.so) && i.so.every(k => typeof k === 'string')) && (t.change === undefined || (!!t.change && Number.isFinite(t.change.wish) && Number.isFinite(t.change.at) && typeof t.change.text === 'string' && Number.isFinite(t.change.before?.good) && Number.isFinite(t.change.before?.bad))) && (t.vain === undefined || (Array.isArray(t.vain) && t.vain.every(v => typeof v === 'string'))) }
 /** A broken file, or one from a later program, is an empty one: then nothing bothers him yet. */
 function read(file: string): File {
@@ -86,6 +101,7 @@ export class Troubles implements Part {
   #own: ReadonlySet<string> = new Set() // what he had laid down near him then
   #began: number | undefined // and when that was
   #slept: number | undefined // since when he sleeps
+  #works: number | undefined // when the work began that he knows already
   #hot: { key: string; at: number } | undefined // what just went badly once more
   constructor(l: Lends) { this.#b = l.body; this.#file = join(l.dir, 'troubles.json'); this.#f = read(this.#file) }
   get all(): Readonly<Record<string, Trouble>> { return this.#f.all }
@@ -110,6 +126,11 @@ export class Troubles implements Part {
     if (by) this.#counts(`night:${by}`, false, [])
     // Only a whole night can say that nothing woke him. A nap by day says nothing.
     else if (event === 'Woke up' && from !== undefined && now - from >= LEAST_NIGHT * HOUR && nightly(from)) for (const k of Object.keys(this.#f.all)) if (k.startsWith('night:')) this.#counts(k, true, [])
+    const a = s.activity
+    if ((a.kind === 'work' || a.kind === 'try') && now - a.start >= FEELS) {
+      if (this.#works !== a.start) { this.#works = a.start; const o = slowly(s, now); if (o) this.#counts(o.key, o.ok, []) }
+      else if (this.#hot?.key.startsWith('slow:')) this.#hot.at = now // he hears it when the work is over
+    }
     this.#slept = s.activity.kind === 'sleep' ? s.activity.start : undefined
   }
   #counts(key: string, ok: boolean, so: readonly string[], began?: number): void {
