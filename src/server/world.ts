@@ -528,13 +528,13 @@ export class World extends EventEmitter {
     this.#arm()
   }
   #restless = new Restless()
-  /** With "restless": he slept enough, and he has sat for long. Who is ill, hurt, afraid, cold or tired rests as long as he wants, who can sleep in his night lies on, and who waits under a roof for the rain to end does too. */
+  /** With "restless": he slept enough, and he has sat for long. Who is ill, hurt, afraid, cold or tired rests as long as he wants, who can fall asleep in his night does, and who waits under a roof for the rain to end does too. */
   #stretches() {
     const a = this.state.activity, now = this.now(), s = this.state, b = s.body
     if (!grows('restless') || a.kind !== 'rest' || a.deep || s.waits || s.died) return
     this.#restless.sits(a.start, now)
-    const h = hourOf(now), night = h >= NIGHT || h < 5
-    if (a.until - now <= MINUTE || stepOf(s) !== 'well' || b.sick || b.health < LOW || b.calm < LOW || b.fear >= UNEASY || b.warm < SHIVERS || awakeHours(s, now) >= (night ? LIES_AWAKE : TIRED * PER_SLEEP) || ((rainAt(now, s) > 0.05 || snowfall(now, s) > 0.05) && !this.#rainedOn(now))) return
+    const h = hourOf(now), falls = (h >= NIGHT || h < 5) && awakeHours(s, now) >= LIES_AWAKE && now - a.start < 0.6 * HOUR // see #dozes(): in his bed he falls asleep first
+    if (falls || a.until - now <= MINUTE || stepOf(s) !== 'well' || b.sick || b.health < LOW || b.calm < LOW || b.fear >= UNEASY || b.warm < SHIVERS || needs(s, now).sleep <= EDGES.sleep[0]! || ((rainAt(now, s) > 0.05 || snowfall(now, s) > 0.05) && !this.#rainedOn(now))) return
     const says = this.#restless.feels(a.start, now)
     if (!says) return
     a.until = now
