@@ -488,7 +488,7 @@ export class Mind {
     for (const m of memory.moments) if (thoughts.some(e => e.at === m.at && THOUGHT.test(m.text))) this.#told.add(m.id)
     this.#stands = []; this.#seenNow = []
     this.#marks(...memory.wishes.open)
-    if (this.#lived !== undefined && memory.wishes.takeTurns(this.#lived, grows('turns') && this.#eats)) this.#planned = 0 // he sees all of its plan once
+    if (this.#lived !== undefined && memory.wishes.takeTurns(this.#lived, grows('turns') && this.#eats, world.now())) this.#planned = 0 // he sees all of its plan once
     const tells = world.describe(true, memory.wishes.working && nowOf(memory.wishes.working)), turns = grows('turns'), { lines: present, left, trap, heard: knows } = presentAt(world, first, turns ? (first ? { ...this.#heardOf, food: undefined } : this.#heardOf) : undefined) // in this order: describe() brings his body to now
     if (present.length) this.#stands = present
     if (knows) this.#then.push(() => { this.#heardOf = knows })
