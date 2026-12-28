@@ -139,6 +139,8 @@ const lastOf = (each: Each, now: number) => now - ((hourOf(now) - EACH_AT[each] 
 export const nextOf = (each: Each, now: number, days = 1): number => lastOf(each, now) + days * DAY
 /** Is this plan or wish about the need? Then it stays before him when it hurts. The words of BODY. */
 export const aboutNeed = (text: string, key: NeedKey): boolean => [...BODY, ...MORE].some(([k, words]) => k === key && words.test(text))
+/** Is it food that he wants with it? What stands after "so" or ", to" is only what it is good for: a house "so the rain stays off me and my food" is no food. */
+const wantsFood = (text: string): boolean => aboutNeed(text.replace(/^to /i, '').split(/,?\s+so\b|,\s*to\b|\bbecause\b/i)[0]!, 'food')
 
 /** Is it about somebody who is near him? An animal brings it back. */
 export const aboutCompany = (text: string): boolean => /\b(company|friends?|animals?|hedgehog|fox|cat|dog|pets?|tame|someone|somebody|stays? near)\b/i.test(text)
@@ -159,9 +161,11 @@ const OTHER = /\b(?:another|second|third|two|three|new|more|other|next|extra|aga
 const FOR_ANOTHER = /\bfor (?!me\b|myself\b|sleeping\b|drying\b|the (?:night|winter)\b|my (?:herbs|fish|food)\b)/i
 const bareName = (t: string) => t.toLowerCase().replace(/^(?:the|my|your|an?) /, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
 /** The things of his that this step finishes or makes, each with its parts. More than one: nobody knows which one he means. */
-function meantIn(text: string, s: State): { finish: boolean; name: string; parts: Built[] }[] {
+function meantIn(text: string, s: State): { finish: boolean; name: string; parts: Built[]; part?: true }[] {
   const m = MAKES.exec(text.trim()), rest = m?.[2]
   if (!rest || MORE_IN.test(rest) || FOR_ANOTHER.test(rest)) return []
+  const part = m[1] && grows('home') ? s.built.filter(b => b.site && b.what !== 'frame' && b.what !== 'cover' && bareName(called(b)) === bareName(rest.split(/[,;]/)[0]!).replace(/^(?:(?:half|not|yet|begun|unfinished|done|finished) )+/, '')) : [] // "finish the half-done post": one part of a house
+  if (part.length === 1) return [{ finish: true, name: `The ${called(part[0]!)}`, parts: part, part: true }]
   const things = [
     ...homesOf(s.built).filter(h => !isStray(h, s.built)).map(h => ({ name: `Your ${h.kind}`, parts: h.parts, full: h.kind as string, also: h.kind === 'house' ? ['hut'] : [] })),
     ...s.built.filter(b => !b.site && !b.held && b.what !== 'mailbox').map(b => { const full = bareName(called(b)), [head = full, of] = full.split(/ (?=of |with |for )/); return { name: /^\p{Lu}/u.test(called(b)) ? called(b) : `The ${called(b).replace(/^(?:the|my|your|an?) /i, '')}`, parts: [b], full, also: [...(of ? [head] : []), ...(b.what === 'own' ? [] : [bareName(b.what), bareName(b.what).split(' of ')[0]!]), head.split(' ').at(-1)!] } }),
@@ -179,8 +183,8 @@ export function markEnds(w: Wish | undefined, s: State, now: number, said: (text
     if (step.done || step.gone || !grows('sense')) continue
     const well = WELL.exec(step.text)
     if (well) { if (!s.body.sick && !MORE_IN.test(step.text.slice(well.index + well[0].length).replace(/\band (?:eat|drink|sleep|rest) only\b/i, ''))) ENDS.set(step, s.events.findLast(e => /^(?:Became ill|Was well again)/.test(e.text))?.text === 'Was well again' ? 'The fever is gone.' : 'You are not ill now.'); continue }
-    const all = meantIn(step.text, s), of = all.map(t => begun({ ...s, built: t.parts }, now)[0])
-    if (!all.length) continue
+    const all = meantIn(step.text, s), of = all.map(t => (t.part ? undefined : begun({ ...s, built: t.parts }, now)[0]))
+    if (!all.length || all.some(t => t.part && t.parts[0]!.left > 0)) continue
     // To build one is about a new one: only what he began after he wanted it can be that one.
     if (all.every((t, i) => !of[i] && t.parts.every(p => p.left <= 0 && p.wear <= 0.2) && (t.finish || Math.min(...t.parts.map(p => p.at)) >= w!.at))) ENDS.set(step, `${all[0]!.name} is whole.`)
     else { const open = of.filter(t => t !== undefined); if (open.length === 1 && !said(open[0]!, all[of.indexOf(open[0])]!.parts)) LACKS.set(step, open[0]!) }
@@ -271,11 +275,11 @@ export class Wishes {
    */
   takeTurns(lived: number, hungry: boolean): boolean {
     if (!grows('turns')) return false
-    const f = this.front, food = (w: Wish) => aboutNeed(w.text, 'food'), stood = (w: Wish) => Math.min(lived, w.stood ?? w.at)
+    const f = this.front, food = (w: Wish) => wantsFood(w.text), stood = (w: Wish) => Math.min(lived, w.stood ?? w.at)
     if (f && !((f.front ?? Infinity) <= lived)) { f.front = lived; this.#save() } // the first time, or the clock went back
     const put = (w: Wish, since = lived, holds?: number) => { this.#works(w, lived); w.front = since; if (holds !== undefined) w.holds = holds; this.#save(); return true }
     if (hungry) {
-      const eat = f && aboutNeed(nowOf(f), 'food') ? undefined : this.open.filter(food).sort((a, b) => Number(!!openStep(b)) - Number(!!openStep(a)) || stood(b) - stood(a))[0]
+      const eat = f && (food(f) || wantsFood(openStep(f)?.text ?? '')) ? undefined : this.open.filter(food).sort((a, b) => Number(!!openStep(b)) - Number(!!openStep(a)) || stood(b) - stood(a))[0]
       return !!eat && put(eat, lived, f?.id)
     }
     // One that he only does each morning has its hour. It leads when it has a plan.
@@ -291,7 +295,7 @@ export class Wishes {
     return false
   }
   /** May the night put this one in front? By day he chooses himself. The night would choose the same one each time, so only one that is not about food, and that never stood there when another one does. */
-  mayLead(w: Wish): boolean { return !aboutNeed(w.text, 'food') && (!this.front || (w.stood === undefined && w.front === undefined)) }
+  mayLead(w: Wish): boolean { return !wantsFood(w.text) && (!this.front || (w.stood === undefined && w.front === undefined)) }
   /** Did he do something for it since it stands in front, or choose it? Else it is only what he wants. */
   #his(w: Wish) { return !grows('turns') || w.front === undefined || (w.moved ?? -Infinity) >= w.front }
   /** A new plan takes the place of the old one. A step with the same words stays done. works: this is what he works on now. */

@@ -994,6 +994,11 @@ export class Trying {
       this.#do('press', 0.02, { event: 'Filled a pot with water, and poured it out' })
       return 'The pot is full of water, and it is heavy. When you go, the water runs over the edge, and you pour it out again. You still hold the pot.'
     }
+    if (lies?.id === 'cup' && (use || /^(fill|dip|press|scoop|put|hold)\b/.test(word)) && /\b(water|stream|river|lake|pool)\b/.test(`${on} ${idea}`) && !/\b(fire|ash|coals?|flames?)\b/.test(on)) {
+      if (!waterNear(s.x, s.z, REACH)) return 'There is no water within reach.'
+      this.#do('press', 0.02, { event: `Filled the ${lies.name} with water, and poured it out` })
+      return `The ${lies.name} is full of water, up to the chip in its rim. It is small, and when you go, the water runs over the edge. You pour it out again. You still have the ${lies.name}.`
+    }
     const b = this.#thing(one)
     if (!b || isOwn(b)) return
     const looks = /^(open|look|check|see|search|empty)\b/.test(word) || (use && (!idea || /^(to )?(open|look|check|see|search|empty|find|take|get)\b/.test(idea)))
@@ -1256,6 +1261,7 @@ export class Trying {
       if (here) { have[p.what] = Math.min(here, (have[p.what] ?? 0) + (p.n || here)); if (!p.n) open.add(p.what) }
       else if (act === 'hit' && this.#lies(thing)) { const item = this.#lies(thing)!; if (item.id === 'stone') blow = true; else found ??= item }
       else if (p && (act === 'cut' || act === 'hit') && ['stick', 'pole', 'log', 'bark'].includes(p.what) && treeNear(s.x, s.z)) on += ` tree ${thing.toLowerCase()}`
+      else if (p && this.#lies(thing)) return `The ${this.#lies(thing)!.name} stays as it is, and nothing comes of it.` // the clay cup is no clay
       else if (p && !/tree|fire|water|ground/.test(thing.toLowerCase()) && !this.#thing(thing)) return `You have no ${plainOf(p.what)} in your paws or beside you.${this.#other(p.what)}${this.#loose(p.what) || this.#onTree(p.what)}`
       else if (p || /tree|fire|water|ground|earth|grass|soil/.test(thing.toLowerCase()) || this.#thing(thing)) on += ` ${thing.toLowerCase()}`
       else { const item = this.#lies(thing); if (item?.id === 'spoon' && act === 'dig') continue; return item ? `The ${item.name} stays as it is, and nothing comes of it.` : `There is no "${thing.slice(0, 40)}" in your paws or beside you.` }
@@ -1382,7 +1388,8 @@ export class Trying {
   /** He wants his shelter to be better, with something that makes no cover: stones on the roof, sticks over it, a line round its feet. He is told what the shelter still lacks. */
   #onShelter(act: Action, have: Have, on: string, idea: string, sure = false): string | undefined {
     const h = this.#home('shelter'), frame = h && partOf(h, 'frame'), kinds = Object.keys(have).filter(k => !stuff(k).tool), words = `${on} ${idea.toLowerCase()}`, is = (role: 'lean' | 'cover', k: string) => (role === 'lean' ? form('frame').roles.lean! : form('cover').roles.cover!).is(stuff(k)) > 0
-    if (!h || !frame || done(frame) < 0.5 || !kinds.length || (!sure && this.#home('house')) || !['tie', 'stack', 'lean', 'hang', 'press', 'spread', 'weave', 'dig'].includes(act) || !/\b(shelter|lean.?to|leaning (sticks|poles)|cover|roof|thatch)\b/.test(words)) return
+    const house = this.#home('house'), roofless = house && !partOf(house, 'beams') && house.parts.filter(p => p.what === 'post' && p.left <= 0).length < 4 // a first post beside his shelter takes no roof yet, so his words mean the shelter
+    if (!h || !frame || done(frame) < 0.5 || !kinds.length || (!sure && roofless !== undefined && !roofless) || !['tie', 'stack', 'lean', 'hang', 'press', 'spread', 'weave', 'dig'].includes(act) || !/\b(shelter|lean.?to|leaning (sticks|poles)|cover|roof|thatch)\b/.test(words)) return
     if ((grows('home') && !sure && (FOR_LATER.test(idea) || /\b(for|start|keep) (\w+ ){0,3}(fires?|hearth)\b/.test(words))) || namesIn(idea).some(o => o.first && !['some roof', 'some shelter', 'wall'].includes(o.what)) || /\b(house|hut|cabin|posts?|bed)\b/.test(words) || kinds.some(k => stuff(k).food) || bedSides(idea, on)) return
     const wood = kinds.some(k => is('lean', k)), leafy = kinds.some(k => is('cover', k))
     if (leafy) return wood && act !== 'dig' && form('cover').by.includes(act) ? this.#build('cover', act, have, on, idea) : undefined
