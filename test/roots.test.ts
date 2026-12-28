@@ -24,7 +24,7 @@ const basket = (w: World, dx: number) => { w.state.heaps = [{ id: 'h1', x: w.sta
 
 test('digging in vain says where the nearest roots are, as gathering does, and what he tried has its right name', t => {
   const { w, s } = world(t), dig = () => { s.activity = { kind: 'idle' }; return w.making.tries.attempt({ action: 'dig', things: ['1 stick'], on: 'bank', idea: 'roots to fill the basket' }) }
-  assert.match(dig(), /There are no roots in it here\. The nearest that you have seen are [^.]+\.$/)
+  assert.match(dig(), /There are no roots in it here\. The nearest that you have seen are [^.]+\.( Water comes up from below, slowly and brown, and the hole fills\.)?$/) // the spot can lie near water
   assert.equal(s.activity.kind === 'try' && s.activity.then.event, 'Tried to dig for roots. It did not work')
   s.seen = { ...s.seen, things: {} }
 })
