@@ -265,6 +265,11 @@ export class Wishes {
     if (found) { const t = short(found); w.learned = { at: lived, text: t }; w.found = [...(w.found ?? []).filter(f => f !== t), t].slice(-FOUND) }
     this.#save()
   }
+  /** It worked now, so what he found out when it did not work is over. tried: the begin of these words. */
+  managed(tried: string) {
+    for (const w of this.open) { if (w.learned?.text.startsWith(tried)) delete w.learned; if (w.found?.some(f => f.startsWith(tried))) w.found = w.found.filter(f => !f.startsWith(tried)) }
+    this.#save()
+  }
   /** Has nothing come of its plan for some days? A plan from before this was counted begins to count now. */
   untouched(w: Wish, lived: number): boolean {
     if (w.moved === undefined) { w.moved = lived; this.#save() }

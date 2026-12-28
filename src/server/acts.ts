@@ -3,6 +3,7 @@
  * What it needs from the rest of his mind stays in mind.ts, and comes in as OfMind.
  */
 import { HOUR } from '../shared/clock.ts'
+import { grows } from '../shared/grow.ts'
 import { isCalled } from '../shared/names.ts'
 import { COLOURS, needs, PAPER, type State, type Stroke } from '../shared/state.ts'
 import { faultIn, faults } from './faults.ts'
@@ -42,6 +43,7 @@ function lines(v: unknown, has: string[]): Stroke[] {
 }
 
 /** He lays something on his fire or down at his home, and neither is here: see layDown(). */
+const GONE_HERE = /^There (is|are) no [^.]* here now\./ // this spot is empty, and more of it can grow some steps away
 const NOT_THERE = /^(There is no fire here|The fire burns some steps away|Your (shelter|house|posts?) (is|are) .* You still hold )/
 
 /** What he says about a plan. All of it is read before anything changes. */
@@ -86,8 +88,8 @@ export class Acts {
   /** With "pace": what he wants to take, eat, drink or see closely lies some steps away, and with "sense" also the place of his that he lays something on, and his bed when he wants to sleep. Then he goes there and does it, as anybody does, and needs no thought for the steps. What comes between ends it after the walk. free: from here on he can be stopped. */
   async near(name: string, input: Record<string, unknown>, free: () => void): Promise<[string, boolean, boolean]> {
     const { world } = this.#o, s = world.state, first = this.do(name, input), doing = () => world.state.activity.kind, word = name === 'put_down' ? input.on : input.what ?? input.thing ?? input.target, looks = name === 'look_at', bed = name === 'sleep' && doing() === 'walk' // to his bed
-    if (!bed && (!first[1] || (first[2] && !looks) || !goesFor(name) || !(name === 'drink' || name === 'wash' || typeof word === 'string') || !/ within reach\b| too far away |here that you can eat\.|you cannot see into it from here\./.test(first[0]) && !(name === 'go_on' && /^There is no ".*" beside you\./.test(first[0])) && !(name === 'put_down' && NOT_THERE.test(first[0])))) return first
-    const had = new Set(s.events), { woke } = s, went = bed ? first[0] : world.goNear(name, String(word ?? ''))
+    if (!bed && (!first[1] || (first[2] && !looks) || !goesFor(name) || !(name === 'drink' || name === 'wash' || typeof word === 'string') || !/ within reach\b| too far away |here that you can eat\.|you cannot see into it from here\./.test(first[0]) && !(grows('sense') && GONE_HERE.test(first[0])) && !(name === 'go_on' && /^There is no ".*" beside you\./.test(first[0])) && !(name === 'put_down' && NOT_THERE.test(first[0])))) return first
+    const had = new Set(s.events), { woke } = s, went = bed ? first[0] : world.goNear(name, String(word ?? ''), grows('sense') && GONE_HERE.test(first[0]))
     if (went === undefined || doing() !== 'walk') return first
     free()
     while (doing() === 'walk' && !world.state.died) await world.clock.wait(250)

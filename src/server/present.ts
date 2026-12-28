@@ -141,8 +141,9 @@ function works(w: World): Work[] {
 }
 
 /** The trap beside him, else the one that he has not looked into for the longest time. Only what he saw: what is in it now he cannot know from far away. */
+const trapHere = (s: State) => s.built.filter(b => isTrap(b) && far(b, s) < BESIDE).sort((a, b) => far(a, s) - far(b, s))[0]
 function trapLine(w: World, hungry: boolean): string | undefined {
-  const s = w.state, now = w.now(), looks = w.grown.feels?.looks ?? {}, traps = s.built.filter(isTrap), here = traps.filter(b => far(b, s) < BESIDE).sort((a, b) => far(a, s) - far(b, s))[0], b = here ?? [...traps].sort((a, b) => (looks[a.id]?.at ?? 0) - (looks[b.id]?.at ?? 0))[0]
+  const s = w.state, now = w.now(), looks = w.grown.feels?.looks ?? {}, traps = s.built.filter(isTrap), here = trapHere(s), b = here ?? [...traps].sort((a, b) => (looks[a.id]?.at ?? 0) - (looks[b.id]?.at ?? 0))[0]
   if (!b) return
   const name = big(trapCalled(s, b)) // the one beside him is always the nearest
   if (here) { const n = s.heaps.find(h => h.in === b.id)?.has.fish?.n ?? 0; return `${name} is beside you. ${n > 1 ? `${big(NUMBERS[n] ?? 'many')} fish are in it.` : n ? 'A fish is in it.' : 'No fish is in it now.'}` }
@@ -188,15 +189,15 @@ function outsideLine(w: World, home: Home | undefined, all: Kept[], hungry: bool
 
 /** All that he knows of this moment, the most important first, MOST_LINES at most. The same moment gives the same words. */
 export const presentOf = (world: World): string[] => presentAt(world, true).lines
-/** The same for a thought. all: also what he heard a short time ago. left: the heap outside that a line is about. When that line has reached him, needs.ts keeps it. */
-export function presentAt(world: World, all_ = false): { lines: string[]; left?: string } {
+/** The same for a thought. all: also what he heard a short time ago. left: the heap outside that a line is about. When that line has reached him, needs.ts keeps it. trap: the one beside him, when a line says what is in it. When that has reached him, he has looked into it. */
+export function presentAt(world: World, all_ = false): { lines: string[]; left?: string; trap?: Built } {
   const s = world.state
   if (!grows('sense') || s.died) return { lines: [] }
   const steps = Object.fromEntries((world.grown.needs?.all ?? []).map(o => [o.key, o.step])) as Partial<Record<NeedKey, NeedStep>>, hungry = (steps.food ?? 0) > 0, pain = Math.max(0, ...Object.values(steps)), home = homeOf(s), all = stores(world)
   const lies = outsideLine(world, home, all, hungry, (steps.food ?? 0) > 1), outside = lies && (all_ || lies.comes) ? lies.says : undefined, foodSeen = hungry ? knowsFood(s, world.now(), { others: (id, at) => !!world.grown.by('learns', l => l.others(id, at)), worn: world.grown.by('trails', t => t.file)?.wear, tried: world.tried, told: outside }) : undefined, fills = hungry ? howFills(s, [...Object.keys(s.carry), ...all.flatMap(h => Object.keys(h.has))].filter(k => stuff(k)?.food)) : undefined
-  const food = [trapLine(world, hungry), [foodLine(world, home, all), fills].filter(Boolean).join(' ') || undefined, foodSeen], fire = fireLine(world, home, all, (steps.warm ?? 0) > 0), most = pain >= 4 ? 0 : pain === 3 || s.body.sick ? 1 : 2, [first, second] = works(world).slice(0, most)
+  const trap = trapLine(world, hungry), beside = trapHere(s), food = [trap, [foodLine(world, home, all), fills].filter(Boolean).join(' ') || undefined, foodSeen], fire = fireLine(world, home, all, (steps.warm ?? 0) > 0), most = pain >= 4 ? 0 : pain === 3 || s.body.sick ? 1 : 2, [first, second] = works(world).slice(0, most)
   const lines = (told: Work[]) => { const work = told.map(o => o.says); return [pawsLine(world), bodyLine(world, steps), placeLine(world, home, told), fire, ...((steps.food ?? 0) >= 2 ? [...food, ...work] : [...work, ...food]), outside].filter(t => t !== undefined) }
   // What does not fit is his work, and not the food at the end: then he is hungry.
   const out = ([[first, second], [first], []].map(o => lines(o.filter(w => !!w))).find(l => l.length <= MOST_LINES) ?? lines([])).slice(0, MOST_LINES)
-  return { lines: out.map(sayable), ...(lies?.id && outside && out.includes(outside) && { left: lies.id }) }
+  return { lines: out.map(sayable), ...(lies?.id && outside && out.includes(outside) && { left: lies.id }), ...(beside && trap && out.includes(trap) && { trap: beside }) }
 }

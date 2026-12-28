@@ -30,6 +30,7 @@ const LETTERS = 12 // letters he took out and did not lay on a shelf or a table
 const ROUND_DEN = 40, FROM_DEN = 60 // metres: so far from its den the hedgehog goes to look at a house, and so far it comes with him
 const HIS_WATER = 60 // metres: water so near his home is where things for him come to the bank
 const A_DAY = 9 // most trust in one day
+const HEARS = 6 // metres: so near an animal hears a soft voice
 const SEASON = { spring: 'It is spring. New leaves come out on the trees.', summer: 'It is summer. The days are long and the meadow is full of flowers.', autumn: 'It is autumn. The leaves turn yellow and red.', winter: 'It is winter. The days are short and the trees are almost bare.' }
 const an = (name: string) => (/^[aeiou]/.test(name) ? 'an ' : 'a ') + name
 const big = (text: string) => text[0]!.toUpperCase() + text.slice(1)
@@ -310,7 +311,7 @@ export class Wild {
     if (t) this.#scare = step(this.#w.clock, PART, () => t - now, () => {
       if (hogAt(g, this.#w.now()).does === 'den') return
       this.#stand('ball', 35_000)
-      this.#trust(a.soft ? 0 : it ? -6 : -1)
+      this.#trust(a.soft ? 0 : it ? -2 : -0.5)
       if (it) this.#result(`${this.name()} rolled up into a ball when you came.`)
     })
   }
@@ -329,7 +330,7 @@ export class Wild {
     this.#birds()
     this.beasts.said(text)
     const now = this.#w.now(), g = hogAt(this.#d.hog, now)
-    if (g.does === 'den' || far(this.#s, g) > 4) return heard
+    if (g.does === 'den' || far(this.#s, g) > HEARS) return heard
     if (text.includes('!') || (text.length > 6 && text === text.toUpperCase())) { this.#trust(-3); if (this.#d.hog.trust < 50) this.#stand('ball', 20_000) }
     else if (now - this.#soft > HOUR / 2) { this.#soft = now; this.#trust(2) }
     return heard
@@ -339,7 +340,7 @@ export class Wild {
   #hears(text: string): string | undefined {
     if (!grows('pets') || text.includes('!') || (text.length > 6 && text === text.toUpperCase()) || /\b(go|get|keep|stay) (away|off|out|back)\b|\b(leave|shoo|scram|stop)\b/i.test(text)) return // a loud or an angry voice
     const own = this.#d.hog.name, words = [...(own && text.toLowerCase().includes(own.toLowerCase()) ? [own] : []), ...(text.toLowerCase().match(/\p{L}+/gu) ?? [])].filter(o => o !== 'fish' && o !== 'birds')
-    for (const o of words) { const it = this.#find(o); if (it && !this.#hides(it.name) && Math.hypot(it.at[0] - this.#s.x, it.at[1] - this.#s.z) < 6) return `${big(it.name)} turns ${/duck|magpie|bird|tit|robin|sparrow|crow|jay|owl/.test(it.name) ? `${it.name.includes('duck') ? 'her' : 'its'} head` : 'its ears'} to you.` }
+    for (const o of words) { const it = this.#find(o); if (it && !this.#hides(it.name) && Math.hypot(it.at[0] - this.#s.x, it.at[1] - this.#s.z) < HEARS) return `${big(it.name)} turns ${/duck|magpie|bird|tit|robin|sparrow|crow|jay|owl/.test(it.name) ? `${it.name.includes('duck') ? 'her' : 'its'} head` : 'its ears'} to you.` }
     return undefined
   }
 

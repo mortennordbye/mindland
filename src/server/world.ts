@@ -973,8 +973,8 @@ export class World extends EventEmitter {
     return (called([...items, ...s.built.filter(b => !b.held).map(b => ({ name: b.name, d: far(b) }))], n, near) ?? called(gone, n, near))?.name ?? words
   }
 
-  /** What he wants to take, eat, drink or see closely lies near, but not within reach: he goes just to that one. undefined: it is far, water or something else is in between, or he cannot know of it. */
-  goNear(act: string, name: string): string | undefined {
+  /** What he wants to take, eat, drink or see closely lies near, but not within reach: he goes just to that one. grows_: only where it grows, and not to his own store. undefined: it is far, water or something else is in between, or he cannot know of it. */
+  goNear(act: string, name: string, grows_ = false): string | undefined {
     if (act === 'go_on') return this.#toWork(name)
     if (act === 'put_down') return this.#toPlace(name)
     const s = this.state, wet = act === 'drink' || act === 'wash', t = wet ? 'water' : bare(this.#meant(name.trim().replace(/^the /i, '').toLowerCase())), far = (p: Pt) => Math.hypot(p[0] - s.x, p[1] - s.z)
@@ -985,7 +985,7 @@ export class World extends EventEmitter {
     if (((act === 'pick_up' || act === 'look_at') && !item && this.making.find(t)) || (act === 'eat' && what && !stuff(what).food)) return
     const from = what && !LEFT.test(name) && !(act === 'eat' && what === 'fish') && this.making.tries.source(what, NEAR_BY), // a fish that swims he cannot eat
       hung = (h: State['heaps'][number]) => !!from && grows('sense') && act === 'gather' && !HUNG.test(name) && s.built.some(b => b.id === h.in && hangsOn(b)), // what hangs to dry stays there, so he means what grows near
-      lies = what ? [...s.heaps.filter(h => h.has[what] && !inTrap(h) && !hung(h)).map((h): Pt => [h.x, h.z]), ...(from ? [from] : [])].sort((a, b) => far(a) - far(b))[0] : undefined
+      lies = what ? [...(grows_ ? [] : s.heaps).filter(h => h.has[what] && !inTrap(h) && !hung(h)).map((h): Pt => [h.x, h.z]), ...(from ? [from] : [])].sort((a, b) => far(a) - far(b))[0] : undefined
     const at: Pt | undefined = wet ? waterOf(s) : item ? [item.x, item.z] : lies, d = at ? far(at) : Infinity
     if (!at || d >= NEAR_BY || d < 0.2) return
     const land = walkable(s.built), step = this.#inFront(at), to = wet || land.blocked(...step) ? at : step
@@ -1366,6 +1366,10 @@ export class World extends EventEmitter {
     // A bed is no table, but a small thing can lie at its edge.
     const bed = on ? this.making.find(on) : undefined, by = bed?.what === 'bed of leaves' && Math.hypot(bed.x - s.x, bed.z - s.z) < 3 ? on!.replace(/^the /i, '') : ''
     const place = on && !by && !/^(ground|grass|floor)$/.test(on) ? this.making.surface(on) : undefined
+    if (on && !by && !place && grows('sense') && !/^(ground|grass|floor)$/.test(on)) {
+      const keeps = this.making.tries.stores.keepsFind(on, item)
+      if (keeps) { if (keeps.done) { s.holding = null; this.changed(`Put the ${item.name} ${keeps.done}`) } return keeps.says }
+    }
     if (on && !by && !place && !/^(ground|grass|floor)$/.test(on)) return `You cannot put things on "${on}".`
     if (place && Math.hypot(place.at[0] - s.x, place.at[1] - s.z) > REACH) return `The ${on} is too far away to reach.`
     if (place) {
@@ -1634,7 +1638,7 @@ export class World extends EventEmitter {
     const where = (x: number, z: number) => `${Math.hypot(x - s.x, z - s.z).toFixed(1)} m, ${sideOf(s, x, z)}`
     const now = this.now(), n = needs(s, now), body = s.body
     const items = s.items.filter(i => i.id !== s.holding && Math.hypot(i.x - s.x, i.z - s.z) < 5)
-      .map(i => `${i.name} (${i.on ? `on the ${this.making.nameOf(i.on)}, ` : ''}${where(i.x, i.z)})`)
+      .map(i => `${i.name} (${i.on ? `${this.making.tries.stores.whereFind(i.on)}, ` : ''}${where(i.x, i.z)})`)
     const why = whyNow(s, now).map(w => w.words).filter(Boolean), about = (w: string) => why.some(t => t.includes(w))
     const felt_ = this.grown.needs?.tell(s, now, plan, this.grown.ties?.bed(s)), quiet = !!felt_?.quiet, { body: lines = [], tie, fits } = felt_ ? this.#feels(felt_, why, now) : {}
     const feel = felt_ ? [...lines, n.food >= 85 ? 'Your belly is full.' : '', n.food < 1 && now - s.ate < GONE_SOON ? 'You ate not long ago, and nothing of it is left in your belly.' : '', body.wet > 0.4 ? 'You are wet.' : '', ...tells(s, now)].filter(Boolean).join('\n') : [
