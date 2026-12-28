@@ -139,8 +139,8 @@ test('they come one time, small round all that he knows and never on it, and eac
   w.save(); assert(!('grove' in JSON.parse(readFileSync(join(dir, 'world.json'), 'utf8'))), 'the form of his save stays as it is')
 })
 
-test('he sees them, walks to them, and his paws get twigs off a bush and bark off a birch', t => {
-  const { w, s } = life(t, ['birch'], keeps(newDir(t), ALL)); assert(groveNow())
+for (const on of [['birch'], ['birch', 'home']] as Grow[][]) test(`he sees them, walks to them, and his paws get twigs off a bush and bark off a birch, with ${on.join(' and ')}`, t => {
+  const { w, s } = life(t, on, keeps(newDir(t), ALL)); assert(groveNow())
   const [x, z] = [s.x, s.z], bushes = bushesNear(x, z, 120), trees = treesNear(x, z, 120).filter(o => 'id' in o) as NewTree[]
   for (const kind of BUSHES) {
     const o = bushes.find(b => b.kind === kind && !treesNear(b.x, b.z, 3).length && !bushesNear(b.x, b.z, 3.5).some(q => q !== b) && beside(w, b)); if (!o) continue
@@ -151,6 +151,7 @@ test('he sees them, walks to them, and his paws get twigs off a bush and bark of
   }
   const birch = trees.find(o => o.model === 'birch' && o.size > 6 && !treesNear(o.x, o.z, 3.4).some(q => q !== o as unknown) && beside(w, { ...o, r: o.trunk }))!
   assert.match(sight(s, T0, 'birch').text, /white/)
+  if (on.includes('home')) { assert.match(sight(s, T0, 'birch', undefined, o => w.making.tries.firewood.on(o)).text, /Thin dead branches stick out low on it\./); assert.match(w.making.tries.look('dead branches')!.text, /low on the birch beside you\./) }
   const b = tries(w, 'peel', ['bark'], 'birch'); assert(b.good!.bark! > 0); assert.equal(b.event, 'Peeled bark off a birch')
   s.activity = { kind: 'idle' }; for (let n = 0; n < 4; n++) { tries(w, 'peel', ['bark'], 'birch'); s.activity = { kind: 'idle' } } assert.match(tries(w, 'peel', ['bark'], 'birch').says, /bark is gone/)
   assert(birch); setGrow([]); putGrove(); assert.equal(bushOf(s), undefined)

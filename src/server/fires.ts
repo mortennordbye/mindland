@@ -27,7 +27,8 @@ const NO_FIRE = 'There is no fire here that burns.', FAR_FIRE = 9 // metres: fro
 /** Now, and not later or away from it. "Baked clay" is no food. */
 export const COOK = /\b(cook\w*|roast\w*|bak(e|es|ing)|grill\w*)\b/, LATER = /\b(later|tomorrow|tonight|another day|some day|next day|away from|not)\b/, COOKS_IT = { test: (t: string) => COOK.test(t) && !LATER.test(t) }
 /** What a fire begins with and what it eats, the best first. Nothing that he made for another use, and never food. */
-const TINDER = ['shavings', 'grass', 'leaves', 'bark', 'reed', 'fern'], WOOD = ['stick', 'pole', 'log'], LIGHTS_WITH = 4 // sticks
+const TINDER = ['shavings', 'grass', 'leaves', 'bark', 'reed', 'fern']
+export const WOOD = ['stick', 'pole', 'log'], LIGHTS_WITH = 4 // sticks
 
 /** Does he want to make or feed a fire with it? "By the fire" only says where, and with another thing in his words the fire is not what he makes. */
 export function wishesFire(idea: string, act: Action): boolean {

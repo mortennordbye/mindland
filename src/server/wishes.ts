@@ -2,7 +2,7 @@ import { join } from 'node:path'
 import { DAY, dayNumber, HOUR, hourOf, LIGHT, partOfDay } from '../shared/clock.ts'
 import { unwished } from '../shared/fire.ts'
 import { grows } from '../shared/grow.ts'
-import { homesOf, type Built } from '../shared/made.ts'
+import { homesOf, isStray, type Built } from '../shared/made.ts'
 import { seasonOf, SEASONS, YEAR, yearDay, type Since } from '../shared/seasons.ts'
 import { LOW, type Needs, type State } from '../shared/state.ts'
 import type { NeedKey } from '../shared/need.ts'
@@ -148,6 +148,8 @@ export function markWaits(w: Wish | undefined, why: (text: string) => string | u
 /** Only with "sense". ENDS: what the step waits for or makes is there now: "You are not ill now." It does not hide the next step any more, and only he calls it done. LACKS: what the unfinished thing of this step still needs. Both follow from the world, so they are no part of the saved plan. */
 const ENDS = new WeakMap<PlanStep, string>(), LACKS = new WeakMap<PlanStep, string>()
 const ILL = '(?:fever|illness|sickness)', WELL = new RegExp(`\\b(?:until|till)\\b[^.;]*?(?:\\b${ILL}\\b[^.;,]*\\b(?:gone|goes|over|passed|passes|left|leaves|ends?|ended)\\b|\\bI(?: am|'m| feel| get) (?:\\w+ )?well\\b|\\bnot (?:ill|sick)\\b)|^(?:get|be|become) well\\b|^let the ${ILL} (?:pass|go)\\b`, 'i')
+/** Only with "home": what this wish wants to finish is whole now. He hears it with his whole plan, and only he says that the wish is over. */
+const WHOLE = new WeakMap<Wish, string>()
 const MAKES = /^(?:(finish|complete|go on with|work on)|build|make|weave|put up|set up)\s+(?:up\s+)?(?:(?:the|my|this|that|an?)\s+)?(.+)$/i
 /** Something more is in the step than this one thing. Then nobody but him knows when it is over. */
 const MORE_IN = /\bthen\b|\bafter that\b|(?:\band|,)\s+(?:also\s+)?(?:add|begin|bring|build|carry|catch|cook|cover|cut|dig|dry|eat|fetch|fill|find|finish|gather|get|go|hang|lay|look|make|mend|move|pick|plant|put|repair|see|set|sleep|start|store|take|test|tie|try|use|walk|watch|weave)\b/i
@@ -159,7 +161,7 @@ function meantIn(text: string, s: State): { finish: boolean; name: string; parts
   const m = MAKES.exec(text.trim()), rest = m?.[2]
   if (!rest || MORE_IN.test(rest) || FOR_ANOTHER.test(rest)) return []
   const things = [
-    ...homesOf(s.built).map(h => ({ name: `Your ${h.kind}`, parts: h.parts, full: h.kind as string, also: h.kind === 'house' ? ['hut'] : [] })),
+    ...homesOf(s.built).filter(h => !isStray(h, s.built)).map(h => ({ name: `Your ${h.kind}`, parts: h.parts, full: h.kind as string, also: h.kind === 'house' ? ['hut'] : [] })),
     ...s.built.filter(b => !b.site && !b.held && b.what !== 'mailbox').map(b => { const full = bareName(called(b)), [head = full, of] = full.split(/ (?=of |with |for )/); return { name: /^\p{Lu}/u.test(called(b)) ? called(b) : `The ${called(b).replace(/^(?:the|my|your|an?) /i, '')}`, parts: [b], full, also: [...(of ? [head] : []), ...(b.what === 'own' ? [] : [bareName(b.what), bareName(b.what).split(' of ')[0]!]), head.split(' ').at(-1)!] } }),
   ]
   /** At most two words stand before the name: "the long drying rack". And "a bed of ferns" is not his bed of long grass. */
@@ -169,6 +171,7 @@ function meantIn(text: string, s: State): { finish: boolean; name: string; parts
 }
 /** Looks at each step that he has not called over, see ENDS and LACKS. Only two kinds: to get well, and a thing of his with its name. In doubt a step stays as it is. said: does this stand before him already, or a line about one of these parts? Then it is not said once more beside the step. */
 export function markEnds(w: Wish | undefined, s: State, now: number, said: (text: string, parts: readonly Built[]) => boolean = () => false): void {
+  if (w && grows('home')) { const all = meantIn(w.text.replace(/^to /i, ''), s).filter(t => t.finish); if (all.length && all.every(t => /^Your shelter/.test(t.name) && !begun({ ...s, built: t.parts }, now).length && t.parts.every(p => p.left <= 0 && p.wear <= 0.2))) WHOLE.set(w, 'Your shelter is whole.'); else WHOLE.delete(w) }
   for (const step of w?.plan ?? []) {
     ENDS.delete(step); LACKS.delete(step)
     if (step.done || step.gone || !grows('sense')) continue
@@ -346,7 +349,7 @@ export class Wishes {
   /** The plan as he reads it. What is done is done because he said so. */
   sayPlan(w: Wish): string {
     const plan = w.plan ?? [], next = openStep(w), found = w.found?.filter(f => !(grows('sense') && NO_SUBJECT.test(f)) && !plan.some(s => s.why && (f.startsWith(s.why.slice(0, 40)) || s.why.startsWith(f.slice(0, 40))))), over = (s: PlanStep) => (s.done || s.gone ? ` (${s.done ? 'done' : 'given up'}${s.why ? `: ${stop(s.why)}` : ''})` : WAITS.has(s) ? ` (waits: ${stop(WAITS.get(s)!)})` : s !== next && beside(s) ? ` (${stop(beside(s).trim())})` : '')
-    return `${this.#his(w) ? 'What you work on now is' : 'You want this too. It is'} wish ${w.id}: ${w.text}\nYour plan for it:\n${plan.map((s, i) => `${i + 1}. ${s.text}${over(s)}`).join('\n')}${found?.length ? `\nWhat you found out on the way: ${found.map(f => `${stop(f)}.`).join(' ')}` : ''}\n${sayNext(w, plan.some(s => s.gone) ? 'No step of it is open.' : 'You called each step of it done.')}`
+    return `${this.#his(w) ? 'What you work on now is' : 'You want this too. It is'} wish ${w.id}: ${w.text}${WHOLE.has(w) ? `\n${WHOLE.get(w)}` : ''}\nYour plan for it:\n${plan.map((s, i) => `${i + 1}. ${s.text}${over(s)}`).join('\n')}${found?.length ? `\nWhat you found out on the way: ${found.map(f => `${stop(f)}.`).join(' ')}` : ''}\n${sayNext(w, plan.some(s => s.gone) ? 'No step of it is open.' : 'You called each step of it done.')}`
   }
 
   /** The old wish that makes room for this one, or undefined. Only for what his body needs now, and never one that is itself about his body or that waits for its hour. */

@@ -76,7 +76,7 @@ export const ENDS: Record<string, (o: Asks) => string | undefined> = {
 }
 const ownLook = (what: string) => { const { one } = stuff(what); return one.startsWith('fish') ? 'a fish' : an(one) } // as in Trying.look()
 /** What changes in an answer although it is the same one: what lies further away, and what a bird does just now. */
-const same = (says: string) => says.replace(/ (The nearest that you have seen|You once laid|You hold|You still hold|What it picks) .*$/, '')
+const same = (says: string) => says.replace(/ (Thin dead branches|The nearest that you have seen|You once laid|You hold|You still hold|What it picks) .*$/, '')
 
 // ---- a crumb
 

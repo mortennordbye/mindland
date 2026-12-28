@@ -27,6 +27,11 @@ const far = (s: State, [x, z]: readonly [number, number]) => Math.hypot(x - s.x,
 
 /** How far a thing is, and on which side of him, in his words. */
 export const howFar = (m: number) => (m < 1.5 ? 'close' : m < 5 ? 'a few steps away' : m < 12 ? 'not far' : 'far away')
+export const WALK = 90, SOME_WAY = 25 // metres: the furthest work that he hears of when he carries something for it, and from where on it is far
+/** "beside you", "not far, to your left", "far from here, behind you". */
+export function where(s: { x: number; z: number; heading: number }, p: { x: number; z: number }, d = Math.hypot(s.x - p.x, s.z - p.z)): string {
+  return d < 1.5 ? 'beside you' : `${d < 12 ? howFar(d) : d < SOME_WAY ? 'some way off' : d <= WALK ? 'far from here' : 'a long way from here'}, ${sideOf(s, p.x, p.z)}`
+}
 export function sideOf(s: { x: number; z: number; heading: number }, x: number, z: number): string {
   const a = Math.atan2(x - s.x, z - s.z) - s.heading, r = Math.atan2(Math.sin(a), Math.cos(a)) * (180 / Math.PI)
   return Math.abs(r) < 25 ? 'in front of you' : Math.abs(r) > 140 ? 'behind you' : r < 0 ? 'to your right' : 'to your left'
@@ -57,6 +62,8 @@ export function atTree(s: State, now: number): Set<string> {
   stood.set(s, o); return o.at
 }
 const OTHER = /^(another|other|different|new) /, PINE = /^((another|other|different|new|nearest|next|big|small|tall|old|young) )*(pine|fir)( tree)?s?$/
+/** Where he stands at the side of a trunk that is nearest to him. */
+export const byTrunk = (s: { x: number; z: number }, o: Tree): Pt => { const d = Math.hypot(o.x - s.x, o.z - s.z), k = o.trunk + 0.6; return [o.x + ((s.x - o.x) * k) / d, o.z + ((s.z - o.z) * k) / d] }
 /** The tree that his words mean, or what he sees instead. undefined: the words are of no tree. */
 function treeIn(s: State, now: number, t: string): { tree: Tree; other: boolean } | string | undefined {
   const kind = namedTree(t), pine = !kind && PINE.test(t), other = OTHER.test(t)
@@ -132,8 +139,8 @@ function footOf(s: State, now: number, t: string): { text: string; at: Pt } | un
   return { text: Math.min(far(s, near.at), far(s, near.stand)) > CLOSE ? `It is too far away to see what lies there.${whereItIs(s, near.at)}` : groundLook(s, now, near.at, `${/tree|pine/.test(p.name) ? 'under' : 'at'} ${name}`, 5), at: near.at }
 }
 
-/** What has no name of its own. at: where he turns to. */
-export function sight(s: State, now: number, target: string, cone: (tree: Pick<Tree, 'x' | 'z'>) => boolean = () => true): { text: string; at: Pt } {
+/** What has no name of its own. at: where he turns to. cone: does one hang there. dead: does he reach dead branches on it. */
+export function sight(s: State, now: number, target: string, cone: (tree: Pick<Tree, 'x' | 'z'>) => boolean = () => true, dead: (tree: Tree) => boolean = () => false): { text: string; at: Pt } {
   const t = bare(target).toLowerCase().replace(/^(the|a|an|some|my|your) /, ''), me: Pt = [s.x, s.z], rain = rainAt(now, s), snow = snowfall(now, s), light = isLight(now, s), year = yearAt(now, s), say = (text: string, at = me) => ({ text, at })
   if (isWater(t)) {
     const at = waterOf(s)
@@ -157,7 +164,7 @@ export function sight(s: State, now: number, target: string, cone: (tree: Pick<T
   if (typeof tree === 'string') return say(tree)
   if (tree) {
     const { tree: o, other } = tree, r = crown(o), at: Pt = [o.x, o.z], nuts = outOfSeason(s, now, 'nuts', r, at), hang = sourcesNear(at, r).some(q => q.what === 'nuts' && amountAt(q, s.taken, now, s) > 0)
-    return say(`${other ? `Another ${treeName(o)} stands ${howFar(far(s, at) - o.trunk)}, ${sideOf(s, ...at)}. ` : ''}${treeLook(o, now, s) ?? (o.model === 'pine' ? 'The tree has dark needles.' : year.leaves < 0.3 ? 'The branches of the tree are bare.' : year.fall > 0.5 ? 'The leaves of the tree are yellow and brown.' : 'The tree has green leaves.')}${nuts ? ` ${nuts}` : hang && far(s, at) - o.trunk < CLOSE ? ' What you see there: nuts.' : ''}`, at)
+    return say(`${other ? `Another ${treeName(o)} stands ${howFar(far(s, at) - o.trunk)}, ${sideOf(s, ...at)}. ` : ''}${treeLook(o, now, s) ?? (o.model === 'pine' ? 'The tree has dark needles.' : year.leaves < 0.3 ? 'The branches of the tree are bare.' : year.fall > 0.5 ? 'The leaves of the tree are yellow and brown.' : 'The tree has green leaves.')}${nuts ? ` ${nuts}` : hang && far(s, at) - o.trunk < CLOSE ? ' What you see there: nuts.' : ''}${dead(o) && light && far(s, at) - o.trunk < CLOSE ? ' Thin dead branches stick out low on it.' : ''}`, at)
   }
   const kind = namedBush(t), bush = kind && bushOf(s, kind)
   if (kind) return bush ? say(bushLook(bush, now, s), [bush.x, bush.z]) : say(`You see no ${bushName(kind)} near you.`)
@@ -192,7 +199,7 @@ export function wayTo(s: State, target: string, now: number): { name: string; to
   const kind = namedTree(t), shrub = namedBush(t), bush = shrub && bushOf(s, shrub), toBush = (o: Bush) => { const k = (o.r + 0.6) / (far(s, [o.x, o.z]) || 1); return { name: `the nearest ${bushName(o.kind)}`, to: [o.x + (s.x - o.x) * k, o.z + (s.z - o.z) * k] as Pt, face: [o.x, o.z] as Pt } }
   if (shrub) return bush ? toBush(bush) : `You see no ${bushName(shrub)} near you.`
   const tree = kind || /^((nearest|next|another|other|different|new) )?((pine|fir)( tree)?|tree)s?$/.test(t) ? treeIn(s, now, t) : undefined
-  if (tree) { if (typeof tree === 'string') return tree; const { tree: o, other } = tree; return { name: `${other ? 'another' : 'the nearest'} ${kind ? treeName(o) : PINE.test(t) ? 'pine' : 'tree'}`, to: [o.x + ((s.x - o.x) * (o.trunk + 0.6)) / far(s, [o.x, o.z]), o.z + ((s.z - o.z) * (o.trunk + 0.6)) / far(s, [o.x, o.z])], face: [o.x, o.z] } }
+  if (tree) { if (typeof tree === 'string') return tree; const { tree: o, other } = tree; return { name: `${other ? 'another' : 'the nearest'} ${kind ? treeName(o) : PINE.test(t) ? 'pine' : 'tree'}`, to: byTrunk(s, o), face: [o.x, o.z] } }
   if (/^(sky|sun|moon|stars?|clouds?)$/.test(t)) return `No way goes up to the ${t}.`
   if (/^((cold|old|warm) )?(ash(es)?|embers|coals|fire ?place|camp ?fire)$/.test(t)) { const f = knownPlaces(s).filter(p => p.name === 'fire').sort((a, b) => far(s, a.at) - far(s, b.at))[0]; if (f) return { name: 'the ash of the fire', to: f.stand, face: f.at } }
   if (/^(ground|earth|soil)$/.test(t)) return 'You stand on it.'

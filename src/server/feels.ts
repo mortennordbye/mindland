@@ -1,18 +1,23 @@
 /** What he notices about his own day: that he comes to one place again and again and nothing comes of it, that a tree has nothing yet, and how it is to sleep and to be in his home. Facts that are true at that moment, never advice. Only with his drive. */
 import { join } from 'node:path'
 import { DAY, dayOf, HOUR } from '../shared/clock.ts'
-import { plainOf } from '../shared/craft.ts'
-import type { Place, Pt } from '../shared/land.ts'
+import { form, list, plainOf, stuff } from '../shared/craft.ts'
+import { ground, type Place, type Pt } from '../shared/land.ts'
+import { grows } from '../shared/grow.ts'
+import { EDGES } from '../shared/need.ts'
 import { isBed } from '../shared/clothes.ts'
-import { exposure, homeAt, partOf, placesOf, roofed, within, type Built, type Home } from '../shared/made.ts'
+import { design, exposure, halfOf, homeAt, homesOf, local, outOf, partOf, placesOf, roofed, STANDS, within, type Built, type Home } from '../shared/made.ts'
 import { amountAt, sourcesNear, type Material } from '../shared/nature.ts'
 import { degreesAt, isLight, rainAt, snowfall, wetness, wind } from '../shared/seasons.ts'
 import { fromPaws, isDeed, isSpeech } from '../shared/speech.ts'
-import { didFail, type State } from '../shared/state.ts'
+import { didFail, needs, type State } from '../shared/state.ts'
+import { atHome, foodHeaps, hangsOn, homeOf, placeAt } from '../shared/store.ts'
+import { FRAME } from '../shared/work.ts'
 import { stepOf } from '../shared/age.ts'
 import { isHis } from '../shared/visible.ts'
 import { ate, filledBy, fromBefore, goods, got, loose, mealSays, noMeals, trapSays, trapsNow, type Look, type Meals } from './belly.ts'
 import { load, saveLater } from './keep.ts'
+import { fourPosts } from './could.ts'
 import { setBack } from './pause.ts'
 import { howFar, outOfSeason, sideOf } from './sights.ts'
 
@@ -27,6 +32,8 @@ const AWAY = 4, THERE = 12, OWN = 5 // metres: so far he walked, or it is no new
 const GROWS: Material[] = ['nuts', 'berries', 'seeds']
 const COLD = 11, BLOWS = 0.3, LEAKS = 0.25, DRY = 0.15 // degrees of a cold night, and how much wind and rain he feels in there
 const LONG = 1.5 * HOUR, JUST = HOUR, FAR = 60, REST = 2, GOOD = 3, OFTEN = 4, SELDOM = 6 // a sleep that he feels, how long it is news, metres to his bed that he thinks of, and the days until he feels the same lack or a good home again. After so many times he is used to the lack, and more days go by
+const SOME_WOOD = 3 // one stick in the rain is no store of his
+const HOME: ReadonlySet<string> = new Set(['small', 'food out', 'wood out']) // with "home": the first two times after GOOD days, and then after SELDOM
 /** Nothing came of it, and it is no reason to come either. */
 const NOTHING = /^(Walked |Found no way|Sat down|Stood up|Kept a thought|Said: |Lay down|Caught no fish|Tried something$|Was |Became |Got a small wound|Slept in the )/
 /** He came for this, or an animal was there. The place gave him nothing, but it is no walk in a circle. */
@@ -41,6 +48,47 @@ const some = <T>(all: readonly T[], n: number): T => all[n % all.length]!
 export const yours = (b: Built) => (/^\p{Lu}/u.test(b.name) ? b.name : `your ${b.name.replace(/^(the|my|an?) /, '')}`)
 /** Where the wind finds its way in. */
 const gapOf = (h: Home) => (h.kind === 'shelter' ? 'at the open side' : (['back', 'left', 'right', 'front'] as const).some(s => partOf(h, 'wall', s)?.left !== 0) ? 'where no wall stands' : partOf(h, 'door')?.left === 0 ? 'through the gaps in the walls' : 'through the open doorway')
+
+// ---- with "home": what is too small, in the state as it is now
+
+/** Nothing presses: no hunger, thirst or cold, no illness, no fear. Only then he looks at how he lives. */
+export const atEase = (s: State, now: number): boolean => { const n = needs(s, now), b = s.body; return !s.died && stepOf(s) === 'well' && !b.sick && b.hurt <= 0.1 && b.fear < 25 && n.food >= EDGES.food[1]! && n.water >= EDGES.water[1]! && n.warm >= EDGES.warm[1]! }
+/** His shelter, when it is whole and all the home that he has. A house with a roof, or with a post at each corner, ends it. undefined: then nothing of this is said. */
+export function lowHome(s: State): Home | undefined {
+  const h = homeOf(s), front = h && Math.min(...[-0.9, 0, 0.9].map(u => ground(...outOf(h, u, FRAME.front))))
+  if (h?.kind !== 'shelter' || !roofed(h) || (['frame', 'cover'] as const).some(w => partOf(h, w)?.left !== 0) || ground(h.x, h.z) + FRAME.top - front! >= STANDS) return
+  return homesOf(s.built).some(o => o.kind === 'house' && (roofed(o) || o.parts.filter(p => p.what === 'post').length > 3)) ? undefined : h
+}
+const bedIn = (s: State, h: Home) => s.built.find(b => isBed(b) && !b.held && b.left <= 0 && within(h, b.x, b.z))
+/** Is there no place beside his bed where a box or a rack stands? The sticks at the back go down to the ground. */
+function fullOf(h: Home, bed: Built): boolean {
+  const [u, v] = local(h, bed.x, bed.z), a = bed.turn - h.turn, [w, d] = halfOf(bed), c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(a)), x = w * c + d * s, z = w * s + d * c
+  return Math.max(1.05 - (u + x), u - x + 1.05, 0.45 - (v + z), v - z + 0.77) < Math.min(design('box').d, design('drying rack').d)
+}
+/** What of his lies or hangs in the rain near his shelter. wet: it rained before, and it is wet from it. Food first, then wood. */
+function inRain(s: State, now: number, h: Home, wet: boolean): Fact[] {
+  const rains = rainAt(now, s) > 0.1, food = new Set(foodHeaps(s).map(o => o.id)), strange = new Set(s.hand?.signs.filter(g => g.kind === 'here').map(g => g.of)), isWood = (k: string) => (stuff(k).fuel ?? 0) >= 0.3 && !!stuff(k).long && !stuff(k).tool
+  if (!rains && !wet) return []
+  const out = s.heaps.filter(o => atHome(o, h) && !o.id.startsWith('w') && !strange.has(o.id) && placeAt(s.built, o).rain > 0.5).sort((a, b) => Math.hypot(a.x - h.x, a.z - h.z) - Math.hypot(b.x - h.x, b.z - h.z))
+  return ([['food out', (k: string) => !!stuff(k).food], ['wood out', isWood]] as const).flatMap(([key, is]) => {
+    const o = out.find(o => (key === 'wood out' || food.has(o.id)) && Object.entries(o.has).some(([k, b]) => is(k) && b.n >= (key === 'wood out' ? SOME_WOOD : 1) && (rains || b.wet > 0.2))), on = o?.in ? s.built.find(b => b.id === o.in) : undefined
+    if (!o) return []
+    const all = Object.entries(o.has).filter(([k, b]) => is(k) && b.n >= (key === 'wood out' ? SOME_WOOD : 1) && (rains || b.wet > 0.2)).slice(0, 2), what = list(all.map(([k, b]) => `your ${b.n === 1 && !/ of /.test(stuff(k).one) ? stuff(k).one : plainOf(k).replace(/\b(handfuls|bunches|armfuls) of /, '')}`)), many = all.length > 1 || all[0]![1].n > 1 || /[^s]s$/.test(what), verb = `${on && hangsOn(on) ? 'hang' : 'lie'}${many ? '' : 's'}`
+    return [{ key, same: [], say: rains ? [`${big(what)} ${verb} outside in the rain.`, `The rain falls on ${what}. ${big(what)} ${verb} in the open.`] : [`It rained, and ${what} ${verb} outside. ${many ? 'They are' : 'It is'} wet.`] }]
+  })
+}
+/** How small it is. Each sentence is looked at now. */
+function small(s: State, h: Home): Fact {
+  const bed = bedIn(s, h), high = ['You cannot stand up under your shelter. The sticks are too low over your head.', 'Your shelter is lower than you are. You go in bent, and you stand up only outside.'], room = bed && fullOf(h, bed) && !s.built.some(b => ['box', 'drying rack'].includes(b.what) && within(h, b.x, b.z)) ? ['Under your shelter there is room for your bed, and for no box or rack beside it.', 'Beside your bed under the leaning sticks, a rack or a box has no room.'] : []
+  return { key: 'small', same: [], say: room.length ? [room[0]!, high[0]!, room[1]!, high[1]!] : high }
+}
+/** For his dream: that the shelter with his bed is whole, and on each second night how small it is, what is outside in the rain, and what the wood at home would carry. The same facts as by day. */
+export function homeForNight(s: State, now: number): string[] {
+  const mine = homesOf(s.built).filter(h => h.kind === 'shelter' && (['frame', 'cover'] as const).every(w => { const p = partOf(h, w); return p?.left === 0 && p.wear <= 0.2 })), slept = mine.find(h => bedIn(s, h)), whole = slept ? 'The shelter where your bed lies is whole.' : mine[0] ? 'Your shelter is whole.' : '', h = lowHome(s)
+  if (!h || dayOf(now) % 2 || !atEase(s, now)) return whole ? [whole] : []
+  const posts = homesOf(s.built).filter(o => o.kind === 'house' && atHome(o, h)).flatMap(o => o.parts.flatMap(p => (p.what === 'post' ? Object.values(p.mix).map(m => ({ [m.of]: 1 })) : []))), wood = Object.fromEntries([s.carry, ...posts, ...s.heaps.filter(o => atHome(o, h)).map(o => o.has)].flatMap(g => Object.keys(g)).filter(k => form('post').roles.post!.is(stuff(k)) > 0).map(k => [k, 1])), n = dayOf(now) >> 1
+  return [whole, some(small(s, h).say, n), ...inRain(s, now, h, hours(now - DAY / 2, now).some(t => rainAt(t, s) > 0.2)).map(o => some(o.say, n)), Object.keys(wood).length ? fourPosts(wood) : ''].filter(Boolean)
+}
 
 /** tie: he hears about what he depends on in this thought, in the place of the line about his traps. It is one of the two. quiet: a need hurts. fits: is there room for one line more in this thought? It takes the room. */
 export type Felt = { tie: boolean; quiet: boolean; fits: (line: string) => boolean }
@@ -180,9 +228,10 @@ export class Feels {
   #feels(s: State, now: number, says: string, body = false): string | undefined {
     const last = this.#f.home, days = (at = -Infinity) => dayOf(now) - dayOf(at), e = exposure(s.built, s.x, s.z), home = e.home && roofed(e.home) ? e.home : undefined
     const slept = this.#slept && now - this.#slept.to < JUST && Math.hypot(this.#slept.x - s.x, this.#slept.z - s.z) < 1 ? this.#slept : undefined, back = home && this.#home?.id === home.id && now - this.#home.at < JUST
-    if ((!slept && !back) || s.died || Object.values(last).some(t => days(t.at) < 1)) return
-    const lacks = this.#lacks(s, now, says, home, slept).filter(o => !body || (o.key !== 'ground' && o.key !== 'bed')), good = lacks.length || !home ? undefined : this.#good(s, now, says, home, body && slept ? { ...slept, bed: false } : slept)
-    const it = lacks.filter(o => days(last[o.key]?.at) >= ((last[o.key]?.n ?? 0) < OFTEN ? REST : SELDOM)).sort((a, b) => (last[a.key]?.at ?? 0) - (last[b.key]?.at ?? 0))[0] ?? (good && days(last.good?.at) >= GOOD ? good : undefined)
+    const mine = grows('home') && home && lowHome(s)?.id === home.id && atEase(s, now) ? home : undefined, wet = !!mine && rainAt(now, s) > 0.1 // rain on his things he sees from his bed at each moment
+    if ((!slept && !back && !wet) || s.died || Object.values(last).some(t => days(t.at) < 1)) return
+    const outside = mine ? inRain(s, now, mine, !!slept && hours(slept.from, slept.to).some(t => rainAt(t, s) > 0.2)) : [], lacks = [...(slept || back ? this.#lacks(s, now, says, home, slept) : []), ...outside, ...(mine && (slept || back) ? [small(s, mine)] : [])].filter(o => !body || (o.key !== 'ground' && o.key !== 'bed')), good = lacks.some(o => !HOME.has(o.key)) || !home || (!slept && !back) ? undefined : this.#good(s, now, says, home, body && slept ? { ...slept, bed: false } : slept)
+    const it = lacks.filter(o => days(last[o.key]?.at) >= (HOME.has(o.key) ? ((last[o.key]?.n ?? 0) < 2 ? GOOD : SELDOM) : (last[o.key]?.n ?? 0) < OFTEN ? REST : SELDOM)).sort((a, b) => (last[a.key]?.at ?? 0) - (last[b.key]?.at ?? 0))[0] ?? (good && days(last.good?.at) >= GOOD ? good : undefined)
     if (!it) return
     const n = last[it.key]?.n ?? 0
     this.same = new Set(it.same)
