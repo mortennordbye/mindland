@@ -359,6 +359,10 @@ export function goodness(f: Form, mix: Mix): number {
  * The names of things in his words, as whole words. A roof, a shelter and a bed can be more than one form: what stands there and what he holds decide which.
  * A longer name wins over a shorter one inside it: a flower box is no box.
  */
+/** What he calls a shelter of leaning sticks. */
+export const SHELTER = 'shelters?|tent|lean to|den|hideout|(row of )?leaning (sticks|poles)|(sticks|poles) (that lean|leaning)'
+/** Wood for later, that shall become no thing. */
+export const FOR_LATER = /\b(pile|heap|firewood|tinder|store|spare|supply|dry (wood|grass|sticks)|(keep|stay)s? \w* ?dry|wood for)\b/i
 type Named = FormName | 'some roof' | 'some shelter' | 'some bed' | 'some blanket' | 'some cloak'
 const NAMED: [Named, string][] = [
   ['stone axe', '(stone )?(axe|axes|hatchet|hammer)'], ['spear', 'spears?|harpoon|lance'], ['fish trap', '(fish(ing)? )?traps?|(fish(ing)? )cage|cage (for|to catch) (the |some |a )?fish|fishing basket'], ['rope', 'ropes?|cord|string|twine|strap|fishing line'], ['thread', '(ball of |balls of )?(thread|threads|yarn)'], ['cloth', '(pieces? of |sheet of )?(cloths?|fabric|textile|linen)'], ['pillow', CLOTHS.pillow],
@@ -367,7 +371,7 @@ const NAMED: [Named, string][] = [
   ['basket', 'baskets?|bag|sack|net|pouch|backpack'], ['soft pot', '(clay |cooking )?(pots?|bowls?|cups?|jars?|jug|vessel|pan|mug|plates?|dish)'], ['berry colour', '(berry )?(colou?rs?|paint|ink|dye|juice)'],
   ['drying rack', '(fish |food |herb |meat )?(drying|smoking|smoke|fish|herb|food) ?(rack|frame|stand)s?|racks? (for|to) (\\w+ ){0,2}(dry|drying|smoke|smoking|fish|herbs|meat|food|hang|hanging)( \\w+)?'], ['line', '(drying|washing|clothes|hanging|storage) ?lines?'],
   ['storehouse', '(store|storage|food) ?(houses?|huts?|sheds?|rooms?)|granary|pantry|larder|sheds?|(small|little) (house|hut) (on (posts|legs|stilts) )?for (my |the |all )?(\\w+ )?(stores|supplies|food|storage)'],
-  ['some shelter', 'shelters?|tent|lean to|den|hideout|(row of )?leaning (sticks|poles)|(sticks|poles) (that lean|leaning)'], ['some roof', 'sides? of (the |a |my )?roof|roofs?|roofing|thatch|(?<!to )covers?|covering'],
+  ['some shelter', SHELTER], ['some roof', 'sides? of (the |a |my )?roof|roofs?|roofing|thatch|(?<!to )covers?|covering'],
   ['post', '(corner )?(posts?|pillars?|columns?)'], ['beams', 'beams?|cross ?beams?'], ['door', 'doors?|gate'], ['steps', 'steps?|stairs?'], ['floor', 'floors?|platform'], ['wall', 'walls?|(?<!on )(?<!side by )(the )?(open )?sides?(?! by side)(?! of (the |a |my )?roof)'],
   ['workbench', 'work ?(bench|table)|(bench|table) to work'], ['table', 'tables?|desk'], ['chair', 'chairs?|stools?|seats?'], ['bench', 'bench(es)?'], ['shelf', 'shel(f|ves)|rack'], ['box', '(storage )?(box|boxes|chest|crate|container)'],
   ['latrine', 'latrine|toilet|privy|outhouse'], ['garden bed', '(garden|flower|vegetable|seed|planting) ?(beds?|plot|patch|rows?)|gardens?|field|bed for (my |the |some )?(seeds|plants|vegetables)'], ['drawing board', 'drawing board|board to (draw|paint) on|easel|canvas'],
@@ -407,15 +411,16 @@ const LEAN_TO = /\b(shelter|lean to|leaning (sticks|poles)|row of (\w+ )?sticks)
 /**
  * What comes of it. The act and the material decide first: only a form that this act can make of this stuff is possible. His idea chooses between those: the thing that he names, then looser words.
  * undefined: nothing comes of it, and he is told what the stuff did. near: the parts of homes and the things that stand beside him.
+ * Only with "home", see which.ts: shelter: this goes to his shelter, so a beam in his words is the one of the shelter, and no house is meant. other: he names a thing that is no shelter.
  */
-export function meant(action: Action, have: Have, idea: string, on: string, near: { frame: boolean; frameOpen?: boolean; cover: boolean; posts: number; beams: boolean; wall: boolean; water: boolean; tree: boolean }): FormName | undefined {
+export function meant(action: Action, have: Have, idea: string, on: string, near: { frame: boolean; frameOpen?: boolean; cover: boolean; posts: number; beams: boolean; wall: boolean; water: boolean; tree: boolean; shelter?: boolean; other?: boolean }): FormName | undefined {
   const can = (n: FormName) => form(n).by.includes(action), kinds = Object.keys(have), any = (f: (s: Stuff) => unknown) => kinds.some(k => f(stuff(k)))
   const full = (n: FormName) => !fill(form(n), have).short
   /** Enough of it is right that what he sees afterwards is about this stuff. */
   const partly = (n: FormName) => { const { mix, tool } = fill(form(n), have); return !!tool || Object.keys(mix).length > 0 || (n !== 'post' && Object.values(form(n).roles).filter(r => !r.may && !r.stays).length === 1 && !form(n).part) }
   const words = idea.toLowerCase(), at = on.toLowerCase(), leanTo = LEAN_TO.test(`${words} ${at}`.replace(/-/g, ' ')) && !near.posts && !/\b(posts?|house|corner)\b/.test(`${words} ${at}`) // "the top beam of the shelter" is the pole on which its sticks lean, and no part of a house
-  const names = namesIn(idea).filter(o => !(leanTo && o.what === 'beams') && !(have[o.what] && !(o.what in FORMS && full(o.what as FormName))) && !(o.what === 'beams' && near.beams) && !(o.what === 'post' && near.posts >= 4)) // what stands there already, and "the sharp stone on the stick": what he holds is not what he makes
-  const house = (/\b(house|home|hut|cabin)\b/.test(words) && !names.some(o => o.what === 'bird house')) || (!names.some(o => o.first) && /\b(posts?|beams?|house|corner)\b/.test(at) && !leanTo)
+  const names = namesIn(idea).filter(o => !(leanTo && o.what === 'beams') && !(have[o.what] && !(o.what in FORMS && full(o.what as FormName))) && !(o.what === 'beams' && (near.beams || near.shelter)) && !(o.what === 'post' && near.posts >= 4)) // what stands there already, and "the sharp stone on the stick": what he holds is not what he makes
+  const house = (/\b(house|home|hut|cabin)\b/.test(words) && !names.some(o => o.what === 'bird house')) || (!near.shelter && !names.some(o => o.first) && /\b(posts?|beams?|house|corner)\b/.test(at) && !leanTo)
   const leafy = any(s => roofing(s) > 0), clay = kinds.length > 0 && kinds.every(k => (stuff(k).sticky ?? 0) > 0.5 && stuff(k).sticky! < 1), upright = any(s => form('post').roles.post!.is(s)), sticks = any(s => leg(s) > 0), soft = any(s => s.soft && !s.food)
   if (words && bedSides(idea, on) && !near.posts && !near.wall && !full('bed') && !kinds.every(k => stuff(k).soft)) return undefined // loose leaves hold nothing up: see #sides in trying.ts
   if (/\bbundle\b/.test(words) && action === 'tie') return undefined
@@ -481,7 +486,7 @@ export function meant(action: Action, have: Have, idea: string, on: string, near
   if (leafy && near.frame && ['spread', 'hang', 'weave', 'lean', 'stack'].includes(action) && !/ground|grass|floor/.test(at)) return 'cover'
   switch (action) {
     case 'dig': return upright ? 'post' : /\bgarden\b/.test(at) ? 'garden bed' : undefined // open earth is a garden only when he says so
-    case 'lean': return any(leg) ? 'frame' : undefined
+    case 'lean': return any(leg) && !near.other ? 'frame' : undefined
     case 'spread': return any(s => s.soft && !s.food) ? 'bed of leaves' : clay ? undefined : any(s => (s.flat ?? 0) > 0.9 || (s.long ?? 0) >= 0.9) && !/\b(path|trail|road|track|way)\b/.test(words) ? 'floor' : undefined
     case 'press': return full('stone axe') ? 'stone axe' : full('spear') ? 'spear' : clay ? 'soft pot' : any(s => s.food && s.soft) ? 'berry colour' : any(s => s.soft && !s.food) && !any(s => s.sticky) ? 'bed of leaves' : undefined
     case 'stack': return any(s => s.soft && !s.food) && !any(s => s.stiff) ? 'bed of leaves' : full('figure') ? 'figure' : undefined

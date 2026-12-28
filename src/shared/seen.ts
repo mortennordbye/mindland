@@ -195,9 +195,9 @@ export function drankAt(s: State): Seen {
 export const isLandmark = (word: string) => (LANDMARKS as readonly string[]).includes(plain(word)) || plain(word) in OLD
 /** What he has seen lie or grow in the land round him, also what is empty now. */
 export const knownSources = (s: State): Source[] => sourcesNear([s.x, s.z], KNOWS).filter(o => s.seen.things[o.id] !== undefined)
-/** The nearest place where he saw something of this kind, and where it was not empty when he last saw it. */
-export function knownSource(s: State, what: Material): Source | undefined {
-  const all = sourcesNear([s.x, s.z], KNOWS).filter(o => o.what === what && s.seen.things[o.id]! > 0)
+/** The nearest place where he saw something of this kind, and where it was not empty when he last saw it. least: so many of it. */
+export function knownSource(s: State, what: Material, least = 1): Source | undefined {
+  const all = sourcesNear([s.x, s.z], KNOWS).filter(o => o.what === what && s.seen.things[o.id]! >= least)
   if (all.length < 2) return all[0]
   const can = canReach([s.x, s.z], walkable(s.built)) // one on the other side of the river is no good when there is one here
   return nearest(s, all.filter(o => can(o.at))) ?? nearest(s, all)

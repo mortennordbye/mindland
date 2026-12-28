@@ -4,7 +4,6 @@
  */
 import { actOf, namesIn, parse, plainOf, stuff, type Action, type Have } from '../shared/craft.ts'
 import { DEAD, PEEL } from '../shared/gets.ts'
-import { treeNear } from '../shared/made.ts'
 import { wished } from '../shared/own.ts'
 import type { Then } from '../shared/state.ts'
 import type { Tree } from '../shared/terrain.ts'
@@ -13,14 +12,16 @@ import { grows } from '../shared/grow.ts'
 import { yearAt } from '../shared/seasons.ts'
 import { bushAt, bushName, namedBush, type Groves } from './grove.ts'
 import type { Body } from './making.ts'
+import { deadWords } from './firewood.ts'
 import type { Try } from './trying.ts'
 
 type At = Pick<Tree, 'x' | 'z'>
-/** left: how many times something still comes off this tree with his paws. took: it came off now. */
-type Paws = { body: Body; have: () => Have; do: (act: Action, hours: number, then: Then) => void; fail: (act: Action, says: string, hours: number) => string; left: (tree: At) => number; took: (tree: At) => void; bark: (tree: At) => number; peeled: (tree: At) => void; gets: (got: Have) => string }
+/** left: how many times something still comes off this tree with his paws. tree: the one within his reach, first one where something is left. took: it came off now. none: the words when no dead branches are within his reach. far: the same when no pine is. */
+type Paws = { body: Body; have: () => Have; do: (act: Action, hours: number, then: Then) => void; fail: (act: Action, says: string, hours: number) => string; left: (tree: At) => number; tree: () => Tree | undefined; took: (tree: At) => void; none: () => string; far: () => string; bark: (tree: At) => number; peeled: (tree: At) => void; gets: (got: Have) => string }
 /** Words for what paws do with wood, and words for the parts of a tree that they reach. */
 const BREAKS = /^(snap|break|crack|pull|tear|rip|bend|twist|pluck|split)$/, TAKES = /^(take|get|collect|gather|pick)$/, BRANCH = /\b(branch|branches|twigs?)\b/, BARK = /\bbark\b/, BUSH = /\b(hazel|rose|willow|bush)\b/
 const MAKES = /^(make|build|craft|construct|create|form|shape)$/, PIECES = /\b(pieces?|half|halves|parts?|firewood|kindling|wood|chips?|short|shorter|smaller|length)\b/, CARVED = /\b(hooks?|bowls?|cups?|dish|plates?|mugs?|spoons?|forks?|combs?|figures?|figurines?|statue|toys?|dolls?|whistles?|flutes?|pipes?|pegs?|pins?|needles?|buttons?|beads?|handles?|masks?|dice)$/, HOLLOW = /\b(bowl|cup|dish|plate|mug|pot|spoon)\b/
+const HITS = /^(hit|strike|knock|kick|cut|chop|saw)$/, PINE = /^((?:the |a |this |that |old |big |small |nearest )*)(?:pine|fir)(?: tree)?(?= beside me$| here$|$)/i
 /** He wants a plant of "birch" out of his way: what he names, and that all of it goes. */
 const GROWTH = '(?:bush(?:es)?|shrubs?|shoots?|saplings?|seedlings?|undergrowth|thickets?|hazels?|willows?|(?:wild )?roses?|young (?:plants?|trees?|birch(?:es)?|rowans?|pines?))(?! (?:twigs?|stems?|sticks?|stalks?|branch|branches|leaves|poles?|rods?))'
 const PLANT = new RegExp(`\\b${GROWTH}\\b`), SMALL = /\b(shoots?|saplings?|seedlings?|undergrowth|young|small|thin)\b/, OUT = '(?:clear(?:ing)?|remov(?:e|ing)|uproot(?:ing)?|fell(?:ing)?|get(?:ting)? rid of|(?:cut|chop|hack|pull|tear|rip|dig|take|taking|cutting|chopping|pulling|digging)(?: (?:down|up|out|away|off)))'
@@ -34,9 +35,12 @@ export class Woodwork {
 
   /** What he sees, or the same try in words that the forms know. */
   before(t: Try): Try | string {
-    const s = this.#p.body.state, word = t.action.toLowerCase().trim().split(/\s+/)[0]!, idea = (t.idea ?? '').toLowerCase(), at = `${t.on ?? ''} ${t.where ?? ''}`.toLowerCase(), said = `${t.things.join(' ')} ${at} ${idea}`.toLowerCase()
+    const tree = this.#p.tree(), word = t.action.toLowerCase().trim().split(/\s+/)[0]!, off = !tree && grows('home') && (HITS.test(word) || BREAKS.test(word)) ? [...t.things, t.on ?? ''].find(o => PINE.test(o)) : undefined
+    if (off !== undefined) return this.#p.far()
+    if (tree && grows('home') && (HITS.test(word) || BREAKS.test(word))) t = { ...t, things: t.things.map(o => o.replace(PINE, '$1tree')), ...(t.on && { on: t.on.replace(PINE, '$1tree') }) } // the pine beside him is the tree
+    const idea = (t.idea ?? '').toLowerCase(), at = `${t.on ?? ''} ${t.where ?? ''}`.toLowerCase(), said = `${t.things.join(' ')} ${at} ${idea}`.toLowerCase()
     const all = this.#p.have(), has = t.things.map(o => parse(o)?.what).filter((k): k is string => !!k && !!all[k]), edge = Object.keys(all).some(k => (stuff(k).sharp ?? 0) > 0), tool = has.some(k => stuff(k).hard || stuff(k).tool)
-    const tree = treeNear(s.x, s.z), bush = bushAt(s), bare = !tool && !namesIn(t.idea ?? '').some(o => o.first)
+    const home = grows('home') && !tool, bush = bushAt(this.#p.body.state), bare = !tool && !namesIn(t.idea ?? '').some(o => o.first)
     const hands = BREAKS.test(word) || TAKES.test(word), away = grows('birch') ? this.#clears(t, bush, all) : undefined
     if (away) return away
     if (bush && hands && /\b(flowers?|blossoms?|roses|hips?|nuts?|berr(y|ies)|fruits?)\b/.test(t.things.join(' ').toLowerCase()) && !t.things.some(o => all[parse(o)?.what ?? ''])) return this.#picks(bush, /\b(flowers?|blossoms?|roses)\b/.test(t.things.join(' ').toLowerCase()))
@@ -49,13 +53,18 @@ export class Woodwork {
       this.#p.body.face([bush.x, bush.z])
       return this.#p.fail('hit', `The stems of the ${bushName(bush.kind)} bend and spring back, and it stands as before.`, 0.1)
     }
+    // With "home": "cut dead branches" and "break sticks on the pine" are what his paws do with the dead ones. An edge that he names cuts the living ones, as before.
+    if (home && word !== 'split' && (HITS.test(word) || BREAKS.test(word) || TAKES.test(word))) {
+      const from = (what: string) => deadWords(`${what} on ${at}`) === 'dead', dead = (!all.stick || /\bdead\b/.test(said) || BRANCH.test(said)) && (from(t.things.join(' ')) || (HITS.test(word) && !edge && from(`${idea} on ${t.things.join(' ')}`)))
+      if (dead) return tree ? this.branches(tree) : this.#p.none()
+    }
     if (tree && !tool && (BREAKS.test(word) || TAKES.test(word) || /^(peel|strip|scrape)$/.test(word))) {
       if (BARK.test(said) && !all.bark) {
         if (edge) return { ...t, action: 'cut', on: `the bark of the tree` }
         this.#p.body.face([tree.x, tree.z])
         return this.#p.fail('cut', 'The bark sits tight on the wood. Your claws only leave thin lines in it.', 0.1)
       }
-      if (word !== 'split' && ((BRANCH.test(said) && (!all.stick || /\b(tree|dead)\b/.test(said))) || (BREAKS.test(word) && !t.things.some(o => parse(o)) && /\btree\b/.test(`${t.things.join(' ')} ${at}`.toLowerCase())))) return this.#branches(tree)
+      if (word !== 'split' && ((BRANCH.test(said) && (!all.stick || /\b(tree|dead)\b/.test(said))) || (BREAKS.test(word) && !t.things.some(o => parse(o)) && /\btree\b/.test(`${t.things.join(' ')} ${at}`.toLowerCase())))) return this.branches(tree)
     }
     // A piece of wood that he holds.
     const wood = has.length === 1 && ['stick', 'pole', 'log'].includes(has[0]!) ? has[0]! : undefined
@@ -66,7 +75,7 @@ export class Woodwork {
   }
 
   /** The thin dead ones low on the trunk come off without a tool. They are only sticks, and there are few. */
-  #branches(tree: Tree): string {
+  branches(tree: Tree): string {
     this.#p.body.face([tree.x, tree.z])
     if (this.#p.left(tree) < 1) return this.#p.fail('hit', 'The dead branches that you reach are gone from this tree. The living ones bend, and they do not break off.', 0.05)
     this.#p.took(tree)
