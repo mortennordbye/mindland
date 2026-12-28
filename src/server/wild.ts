@@ -311,7 +311,7 @@ export class Wild {
     if (t) this.#scare = step(this.#w.clock, PART, () => t - now, () => {
       if (hogAt(g, this.#w.now()).does === 'den') return
       this.#stand('ball', 35_000)
-      this.#trust(a.soft ? 0 : it ? -2 : -0.5)
+      this.#trust(a.soft ? 0 : it ? (grows('sense') ? -2 : -6) : grows('sense') ? -0.5 : -1)
       if (it) this.#result(`${this.name()} rolled up into a ball when you came.`)
     })
   }
@@ -330,7 +330,7 @@ export class Wild {
     this.#birds()
     this.beasts.said(text)
     const now = this.#w.now(), g = hogAt(this.#d.hog, now)
-    if (g.does === 'den' || far(this.#s, g) > HEARS) return heard
+    if (g.does === 'den' || far(this.#s, g) > (grows('sense') ? HEARS : 4)) return heard
     if (text.includes('!') || (text.length > 6 && text === text.toUpperCase())) { this.#trust(-3); if (this.#d.hog.trust < 50) this.#stand('ball', 20_000) }
     else if (now - this.#soft > HOUR / 2) { this.#soft = now; this.#trust(2) }
     return heard

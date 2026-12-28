@@ -80,7 +80,7 @@ export class Fires {
   }
   /** He hears what his paws took up for it. was: what he had before. */
   tookIt(took: Have, was: Have, says = ''): string {
-    const now = this.#p.have(), burned = / flame comes up/.test(says) ? Object.keys(was).filter(k => !took[k] && fuelIn(k) && (now[k] ?? 0) < was[k]!).map((k): [string, number] => [k, was[k]! - (now[k] ?? 0)]) : []
+    const now = this.#p.have(), burned = / flame comes up/.test(says) ? Object.keys(was).filter(k => !took[k] && fuelIn(k) && stuff(k).tinder && (now[k] ?? 0) < was[k]!).map((k): [string, number] => [k, was[k]! - (now[k] ?? 0)]) : []
     return this.#took(took, was) + (grows('sense') && burned.length ? ` ${big(list(burned.map(([k, n]) => some(n, k))))} burned in it.` : '')
   }
   #took(took: Have, was: Have): string {
