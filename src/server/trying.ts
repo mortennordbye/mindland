@@ -446,7 +446,8 @@ export class Trying {
   /** Is all that he has of it hung up? */
   #hangsOnly(k: string): boolean { const s = this.#s; return !s.carry[k] && !this.heaps().some(h => h.has[k] && !s.built.some(b => b.id === h.in && hangsOn(b))) }
   gather(thing = '', many?: number): string {
-    const own = this.#b.grown?.by('bees', p => p.gather(thing, many)) ?? this.#b.grown?.by('plant', p => p.gather(thing, many))
+    thing = this.#b.grown?.by('plant', p => p.holds(thing, true)) ?? thing
+    const own = this.#b.grown?.by('stone', p => p.takes(thing)) ?? this.#b.grown?.by('bees', p => p.gather(thing, many)) ?? this.#b.grown?.by('plant', p => p.gather(thing, many))
     if (own !== undefined) return own
     thing = this.#exactFresh(thing)
     const field = this.#b.grown?.by('farm', f => f.gather(thing))
@@ -559,8 +560,11 @@ export class Trying {
   }
 
   layDown(thing = '', on = '', many?: number): string {
+    thing = this.#b.grown?.by('plant', p => p.holds(thing)) ?? thing
     const aboard = this.#b.grown?.by('boat', p => p.puts(thing, on, many))
     if (aboard) return aboard
+    const load = thing && on ? this.#b.grown?.by('cart', p => p.puts(thing, on, many)) : undefined
+    if (load) return load
     thing = this.#exact(thing, true)
     const s = this.#s, ash = ASH.test(on.trim()) ? s.fires.filter(f => this.#near(f) < BESIDE).sort((a, b) => this.#near(a) - this.#near(b))[0] : undefined
     if (ash && ash.until > this.#now) on = 'fire'
@@ -587,6 +591,8 @@ export class Trying {
     const over = /\b(leaning (sticks|poles)|(sticks|poles|cover|roof) (of|on|over) (the |my )?(shelter|(leaning )?(sticks|poles))|shelter (roof|cover|frame|sticks|poles)|frame|cover)\b/i.test(on) && !/\b(in|into|inside|under|below|beside|next to|near|by|edge|ground|floor|house)\b/i.test(on) ? this.#home('shelter') : undefined, rows = over && partOf(over, 'frame')
     if (rows && rows.left > 0 && all.every(([k]) => form('frame').roles.lean!.is(stuff(k)) > 0)) return this.goOn(called(rows), STRETCH, Object.fromEntries(all.map(([k, b]) => [k, Math.min(n, b.n)])))
     if (rows && done(rows) >= 0.5 && all.every(([k]) => form('cover').roles.cover!.is(stuff(k)) > 0)) return this.attempt({ action: 'spread', things: all.map(([k, b]) => `${Math.min(n, b.n)} ${k}`), idea: 'a cover that keeps the rain off', on: 'leaning sticks' })
+    const works = on ? this.#b.grown?.by('stone', p => p.lays(Object.fromEntries(all.map(([k, b]) => [k, Math.min(n, b.n)])), on)) : undefined
+    if (works) { if (works.action === 'stack') this.layDown(thing, 'on the ground', many); return this.attempt(works) } // out of his paws first: these are the ones that he means
     const spot = on.trim().toLowerCase(), hot = s.fires.some(f => f.until > this.#now && this.#near(f) < 2), kept_ = `You still hold ${list(all.map(([k, b]) => some(Math.min(n, b.n), k)))}.`
     if (grows('sense') && (BY_FIRE.test(spot) || (!thing && ON_FIRE.test(spot)))) { // the ground beside it. Only raw food goes over the flames
       if (!(thing && hot && /^((right|down) )?(at|to) /.test(spot) && all.every(([k]) => STUFF[`cooked ${k}`]))) return s.fires.some(f => this.#near(f) < BESIDE) ? this.layDown(thing, 'on the ground', many) : `There is no fire here. ${kept_}`
@@ -614,7 +620,7 @@ export class Trying {
       const small = holder && roomIn(holder) ? all.filter(([k]) => fallsThrough(holder!, k)) : []
       if (small.length && small.length < all.length) return once(all.map(([k, b]) => this.layDown(k, on, Math.min(n, b.n))))
       const goods = () => Object.fromEntries(all.map(([k, b]) => [k, Math.min(n, b.n)]))
-      if (holder && (!roomIn(holder) || small.length)) { slid = halfDone(holder, goods()) || between(holder, goods()) || `It ${['frame', 'cover', 'roof'].includes(holder.what) ? 'slides down from' : 'does not stay on'} the ${called(holder)}. `; holder = undefined }
+      if (holder && (!roomIn(holder) || small.length)) { slid = (holder.what === 'garden bed' && holder.left <= 0 ? this.#b.grown?.by('farm', f => f.open(Object.keys(goods()))) : undefined) || halfDone(holder, goods()) || between(holder, goods()) || `It ${['frame', 'cover', 'roof'].includes(holder.what) ? 'slides down from' : 'does not stay on'} the ${called(holder)}. `; holder = undefined }
     }
     const away = flat || low || near || BY.test(on) ? undefined : this.#thing(on, () => true, KNOWN) // it stands some steps away: he goes there, or he hears where it is
     if (away && !this.#at(on)?.here) return `The ${called(away)} is too far away to reach. It stands ${howFar(this.#near(away))}, ${sideOf(s, away.x, away.z)}. ${kept_}`
@@ -622,7 +628,7 @@ export class Trying {
     if (base?.paws) return `The ${base.of} ${isAre(base.of)} in your paws, and ${isAre(base.of) === 'are' ? 'they do' : 'it does'} not lie on the ground.`
     if (base?.bears) into = base.into ?? s.heaps.find(h => !h.in && h.x === base.at![0] && h.z === base.at![1]) ?? { id: `h${++s.made}`, x: base.at![0], z: base.at![1], has: {} }
     if (!flat && !low && !holder && !base && !ash) {
-      if (this.#ground(on) && (!slid || /^(in|inside|into) /i.test(on))) slid = ''
+      if ((this.#ground(on) || this.#b.grown?.by('stone', p => p.beside(on))) && (!slid || /^(in|inside|into) /i.test(on))) slid = ''
       else if (!slid && /\b(water|pool|stream|river|lake)$/.test(on.trim().toLowerCase()) && waterNear(s.x, s.z, REACH)) return this.play.float(all.map(([what, b]) => ({ what, n: Math.min(n, b.n) })))
       else if (!slid) { const at = this.#at(on); return at ? `${big(at.name)} is too far away to reach.` : `There is no "${on}" within reach.` }
     }
@@ -1064,7 +1070,8 @@ export class Trying {
         if (!stuff(what).food && stuff(what).burns && /\b(fire|campfire|flames?|coals|embers)\b/i.test(`${rest} ${t.idea ?? ''}`) && first(t.on ?? '') !== whom) return // it is the fire that gets it, for their good
     if (!stuff(what).food) return has[what] ? `The ${has[what] === 1 ? stuff(what).one : plainOf(what)} ${has[what] === 1 ? 'is' : isAre(plainOf(what))} no food, and you keep ${them(has[what]!, what)}.` : undefined
     if (!has[what] && !this.#sources(what).length) return `You have no ${plainOf(what)} in your paws or beside you.`
-    return wild.offer(whom, REACH, what)
+    const offers = () => wild.offer(whom, REACH, what), n = Math.max(0, ...gives.map(o => parse(o)).filter(o => o?.what === what).map(o => o!.n))
+    return this.#b.grown?.by('pets', p => p.serves({ what, n }, offers)) ?? offers()
   }
   /** With "sense": "add sticks to the fire", "feed the fire", "put more on it". undefined: it is another word, no wood, or another place, as "feed the bird". */
   #feeds(t: Try): string | undefined {
@@ -1749,6 +1756,9 @@ export class Trying {
   /** What he built and carries now, by its name. */
   #inPaws(name: string) { const n = name.trim().toLowerCase().replace(/^(the|my) /, ''); return this.#s.built.find(b => b.held && (matCalled(b, n) || [b.name.toLowerCase(), b.what].includes(n))) }
   takeApart(name: string): string {
+    const wedge = this.#b.grown?.by('stone', p => p.takes(name))
+    if (wedge) return wedge
+    name = this.#b.grown?.by('cart', p => p.called(name)) ?? name
     const s = this.#s, now = this.#now, b = this.#thing(name) ?? this.own.find(name) ?? this.#inPaws(name), stands = !b && this.play.find(name)
     if (stands) return this.play.apart(stands)
     const up = b ? undefined : this.digging?.takeUp(name)
@@ -1809,7 +1819,9 @@ export class Trying {
     if (t.tree) { this.#felling.end(a); return true }
     if (t.earth) { this.digging ? this.digging.end(a) : this.#free(''); return true }
     const asked = t.ask && this.#asked(a.act, t.ask)
-    for (const [k, n] of Object.entries(t.good ?? {})) if (n > 0) { this.give(k, n); if (k.startsWith('~')) b.enjoy(k, b.grown?.drives ? JOY.made : 15) }
+    const over: Have = {}
+    for (const [k, n] of Object.entries(t.good ?? {})) if (n > 0) { const lies = this.give(k, n); if (lies) over[k] = lies; if (k.startsWith('~')) b.enjoy(k, b.grown?.drives ? JOY.made : 15) }
+    if (Object.keys(over).length) s.news = [...s.news, `Your paws are full. ${big(lie(over))} beside you.`].slice(-6)
     if (t.own) { this.own.born(t.own); const is = s.built.find(p => p.id === t.own!.id); if (is && is.left <= 0) b.grown?.ties?.made(s, is, this.#now) }
     if (t.fire) {
       const now = this.#now, f = s.fires.find(o => o.id === t.fire!.id), long = b.grown?.by('stone', p => p.longer(t.fire!)) ?? 1, until = Math.min(now + MOST_WOOD * long * HOUR, Math.max(now, f?.until ?? 0) + t.fire.hours * long * HOUR), coal = Math.min(COAL.most, (f?.coal ?? 0) + (t.fire.hours > COAL.from ? COAL.each : 0))

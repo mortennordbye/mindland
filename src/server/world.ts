@@ -965,6 +965,8 @@ export class World extends EventEmitter {
   #meant(words: string, held = Infinity): string {
     const s = this.state, n = words.trim().toLowerCase(), far = (o: { x: number; z: number }) => Math.hypot(o.x - s.x, o.z - s.z), t = this.making.tries
     if (NATURE_WORDS.test(n) || isStuff(n) || s.items.some(i => i.name === n) || this.place(n) || HOME_WORDS.test(n) || isWater(n) || this.making.find(n) || this.making.holdsMat(n) || this.wild.find(n) || this.wild.missing(n) || t.look(n) || t.lies(n)) return words
+    const hauls = this.grown.by('cart', c => c.called(n))
+    if (hauls) return hauls
     const items = s.items.filter(i => i.id === s.holding || i.mine || s.known[i.name] !== undefined || far(i) < IN_SIGHT).map(i => ({ name: i.name, d: i.id === s.holding ? held : far(i) }))
     const gone = (s.hand?.signs ?? []).flatMap(g => (g.kind === 'gone' && g.name ? [{ name: g.name, d: far(g) }] : []))
     const near = (o: { d: number }) => o.d
@@ -1020,6 +1022,8 @@ export class World extends EventEmitter {
   /** With "sense": the work that he names and wants to go on with stands some way off, and he goes there first. undefined: he is there, it is far, or there is no such work. */
   #toWork(name: string): string | undefined {
     if (!grows('sense') || !name.trim()) return
+    const rock = this.grown.by('stone', p => p.work(name.trim(), WORK_NEAR))
+    if (rock) return this.#fewSteps(rock.at as Pt, rock.stand as Pt, rock.stand as Pt, `the ${rock.name}`, 2 * WORK_NEAR)
     const s = this.state, b = this.making.tries.workAt(name.trim()), d = b ? distanceTo(b, s.x, s.z) : 0
     if (!b || b.held || d < 1 || d > WORK_NEAR) return
     const to = this.making.stand(b), way = findPath([s.x, s.z], to, walkable(s.built)), [x, z] = way.at(-1)!
@@ -1146,7 +1150,7 @@ export class World extends EventEmitter {
   }
 
   lookAt(target: string): string {
-    const words = bare(target), full = this.#meant(words, 0), seen = this.stories.look(words) ?? this.stories.look(full) ?? this.grown.by('other', o => o.look(full, this.state, this.now())) ?? this.wild.look(full)
+    const words = this.grown.by('farm', f => f.called(bare(target))) ?? this.grown.by('plant', p => p.holds(bare(target))) ?? bare(target), full = this.#meant(words, 0), seen = this.stories.look(words) ?? this.stories.look(full) ?? this.grown.by('other', o => o.look(full, this.state, this.now())) ?? this.wild.look(full)
     if (typeof seen === 'string') return seen
     if (this.wild.find(full)) this.grown.feels?.met(this.state)
     if (Math.hypot(seen.at[0] - this.state.x, seen.at[1] - this.state.z) > 0.1) this.#face(seen.at)
@@ -1330,6 +1334,8 @@ export class World extends EventEmitter {
     const item = s.items.find(i => i.name === name && reach(i)) ?? s.items.find(i => i.name === name)
     const made = item ? undefined : this.making.find(name)
     if (!item && !made && this.making.holdsMat(name)) return `You already hold the ${this.making.held()!.name}.`
+    const wedge = item || made ? undefined : this.grown.by('stone', p => p.takes(name))
+    if (wedge) return wedge
     if (!item && !made) return stuffIn(name) || this.making.tries.kindNear(name, NEAR_BY) ? this.making.tries.gather(name, many ?? (grows('sense') && isOne(name) ? 1 : undefined)) : `There is no "${name}".`
     if (item && s.holding === item.id) return `You already hold the ${name}.`
     if (s.holding) return `You hold the ${this.held()!.name} already. One paw does not hold the ${made?.name ?? name} too.`
@@ -1468,7 +1474,7 @@ export class World extends EventEmitter {
     const dish = !name || !stuffIn(name) || /soup|stew|tea|pot|bowl|compote/.test(name) ? this.making.bowl() : undefined
     if (dish) { start(dish.food, dish.name, dish.name); return `You ate a bowl of ${dish.name}.` }
     if (/\b(soup|stew|tea|compote)\b/i.test(name)) return `There is no ${name} here that you can eat.`
-    return this.making.tries.eat(name)
+    return this.grown.by('bees', b => b.eats(name)) ?? this.making.tries.eat(name)
   }
 
   /** At the latrine when it is near, else behind the next tree. */

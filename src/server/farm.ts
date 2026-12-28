@@ -45,6 +45,8 @@ const YOUNG: Partial<Record<Grown, string>> = { beans: 'young beans that begin t
 const RIPE: Partial<Record<Grown, string>> = { grain: 'ripe gold grain with hanging ears', cabbage: 'ripe cabbage, round and firm', flowers: 'flowers in bloom' }
 const WORDS: [RegExp, FieldCrop][] = [[/\bcarrots?\b/i, 'carrots'], [/\bcabbages?\b/i, 'cabbage'], [/\bonions?\b/i, 'onions'], [/\bpotato(es)?\b/i, 'potatoes'], [/\bbeans?\b/i, 'beans'], [/\b(grain|wheat|barley|oats|corn|ears of|sheaf|sheaves)\b/i, 'grain']]
 const MIX: [RegExp, Grown][] = [[/\btomato(es)?\b/i, 'tomatoes'], [/\bpumpkins?\b/i, 'pumpkins']]
+/** All that stands ripe, and not one plant by its name. */
+const ALL_RIPE = /^((all|the|my|some|ripe|fresh|of|food|from|in|out) )*(vegetables?|crops?|harvest|plants?|food|rows?)( (from|in|of|out of) (the |my )*(garden|garden bed|bed|field|rows?))?$/i
 const FIELD_WORDS = /\b(garden|beds?|rows?|field|plot|patch|soil|earth|plants?|crops?|furrow)\b/i, BUILDS = /\b(fence|roof|hat|basket|rope|shelter|house|wall|necklace|toy|figure|doll|picture|soup|stew|new garden|another|second|new bed)\b/i
 /** How it stands wild, and what he finds of it there. */
 const STANDS: Record<FieldCrop, string> = {
@@ -299,6 +301,24 @@ export class Farm implements Part {
     return all.filter(o => can!(o.src.at)).sort((a, b) => Math.hypot(a.src.at[0] - s.x, a.src.at[1] - s.z) - Math.hypot(b.src.at[0] - s.x, b.src.at[1] - s.z))[0]?.src.at
   }
 
+  /** What he calls the plants in his garden, when he stands before it: then he looks at the bed. undefined: something else is meant. */
+  called(name: string): string | undefined {
+    const n = name.trim().toLowerCase(), crop = this.#crop(n), [b] = this.#near(REACH + 1).filter(b => [0, 1, 2].some(i => { const r = this.#row(b, i); return r && (!crop || this.crop(r.what) === crop) }))
+    if (!b || /\b(seeds?|flour|bread|cooked)\b/.test(n) || !(crop || /^((the|my|young|small|ripe|green) )*(plants?|crops?|rows?|vegetables?|field|seedlings?|garden)$/.test(n))) return
+    return crop && Object.keys(this.stuff.have()).some(k => cropOf(this.stuff.is(k)) === crop) ? undefined : b.name
+  }
+  /** "Pour water on the plants": that is to water them. */
+  pours(t: Try): boolean {
+    const word = t.action.toLowerCase().trim().split(/\s+/)[0]!, all = [...t.things, t.on, t.where, t.idea].filter(Boolean).join(' '), place = [t.on, t.where, t.idea, ...t.things.filter(o => !/^(\w+ )*water$/i.test(o))].filter(Boolean).join(' ')
+    if (!this.#near(REACH).length || !/\bwater\w*\b/i.test(`${word} ${all}`) || !/^(water|pour|spread|throw|put|use|press|sprinkle|splash|spray|give|empty|hit|carry|bring|wet)$/.test(word) || /\b(dig|ditch|channel|basin|fire|flour|dough|out of)\b/i.test(all)) return false
+    return (FIELD_WORDS.test(place) || !!this.#crop(place)) && t.things.every(o => /\bwater\b/i.test(o) || !!parse(o) && ['pot', 'cup', 'bowl'].includes(parse(o)!.what) || (!this.stuff.have()[parse(o)?.what ?? ''] && !!this.#crop(o)) || /\b(plants?|garden|bed|pot|bowl|cup|shell|leaf)\b/i.test(o))
+  }
+  /** What he laid on the open earth of a bed, and did not cover. */
+  open(kinds: string[]): string | undefined {
+    if (!kinds.length || !kinds.every(k => { const is = this.stuff.is(k), c = cropOf(is); return c && SOWS[c][is] !== undefined || is === 'seeds' })) return
+    return 'You lay it on the loose earth of the garden bed, and no earth is over it. '
+  }
+
   // ---- the work of his paws
 
   #does(d: Doing, act: Parameters<FarmStuffs['start']>[0], hours: number, then: Omit<Parameters<FarmStuffs['start']>[2], 'event'> = {}) { this.#f.doing = d; this.#keep(); this.stuff.start(act, hours, { ...then, event: d.event }) }
@@ -341,7 +361,9 @@ export class Farm implements Part {
       return 'You take the grey ash out of the cold fireplace. It is light, and it runs between your claws.'
     }
     const crop = this.#crop(text), seeds = /\bseeds?\b/.test(text)
-    if (thing && !crop) return
+    const two = WORDS.filter(([r]) => r.test(text)).map(([, c]) => c), more = !seeds && two.length > 1 ? two.flatMap(c => this.#cut(c)) : []
+    if (more.length) return this.#harvest(more)
+    if (thing && !crop) { const ripe = ALL_RIPE.test(text.trim()) && (/ripe|vegetable|crop|harvest|garden|field|bed/.test(text)) ? this.#cut() : []; return ripe.length ? this.#harvest(ripe) : undefined }
     const here = seeds ? undefined : this.#cut(crop)
     if (here?.length) return this.#harvest(here)
     if (!crop) return
@@ -404,6 +426,7 @@ export class Farm implements Part {
     const digs = held.every(o => stuff(o.key).tool || (stuff(o.key).sharp ?? 0) > 0 || (cropOf(o.is) === crop && (!!this.#cut(crop).length || (/^(harvest|reap|pull|cut|dig)$/.test(word) && !!this.#unripe(crop!))))), takes = /^(harvest|reap|pull|pick|dig|cut|lift|take|use)$/.test(word)
     if (takes && crop && digs && !BUILDS.test(text) && !/\b(plant|sow|seeds?)\b/i.test(idea)) { const at = this.#cut(crop); return at.length ? this.#harvest(at) : this.#unripe(crop) }
     if (/^(harvest|reap)$/.test(word) && !crop) { const at = this.#cut(); if (at.length) return this.#harvest(at); return 'Nothing in the garden is ripe yet.' }
+    if (/^(use|take|cut|pull|dig|pick)$/.test(word) && !held.length && /\b(harvest|reap|take what is ripe|ripe)\b/i.test(text) && FIELD_WORDS.test(names) && !BUILDS.test(text)) { const at = this.#cut(); return at.length ? this.#harvest(at) : 'Nothing in the garden is ripe yet.' }
     if ((/^(dig|hoe|rake|loosen)$/.test(word) || (word === 'use' && held.length > 0 && held.every(o => stuff(o.key).tool))) && digs && /\b(rows?|furrow|line|holes? for (the )?seeds?|loose\w*)\b/i.test(`${names} ${idea}`) && !BUILDS.test(`${text} ${names}`) && !/\b(garden bed|deep|large|long)\b/i.test(idea)) {
       const b = beds.find(b => [0, 1, 2].some(i => !this.#row(b, i)))
       if (!b) return
@@ -413,7 +436,7 @@ export class Farm implements Part {
     return undefined
   }
   #sows(t: Try, word: string, text: string): string | undefined {
-    const means = /\b(sow|sowing|plant|planting|grow)\b/i.test(text), sure = /^(sow|plant|seed)$/.test(word) || (means && /^(throw|spread|scatter|press|bury|drop)$/.test(word) && this.#near(REACH).length > 0)
+    const means = /\b(sow|sowing|plant|planting|grows?)\b/i.test(text), sure = /^(sow|plant|seed)$/.test(word) || (means && /^(throw|spread|scatter|press|bury|drop)$/.test(word) && (this.#near(REACH).length > 0 || (!this.#garden().length && /\b(sow|sowing|plant|planting|so that|it grows?|they grow)\b/i.test(text) && !/\b(sun|wind|dry\w*)\b/i.test(text))))
     if (!sure && !(/^(dig|bury|put|press|push|spread|scatter|set|lay|drop|use|place)$/.test(word) && (/\b(rows?|earth|soil|garden bed)\b/i.test(t.on ?? '') && !/\b(dry|dried|drying|sun|wind)\b/i.test(text) || /\b(sow|plant|planting|sowing|grow|bury|garden|furrow|(in|into|under) (the )?(\w+ )?(earth|soil|rows?|bed))\b/i.test(text)))) return
     const held = this.stuff.named(t).filter(o => cropOf(o.is) && SOWS[cropOf(o.is)!][o.is] !== undefined), it = held[0], s = this.#s
     if (/\b(feed|for (the |my |a )?(animals?|birds?|hens?|cows?|pigs?|horses?|mouse|mice|squirrel)|make (a|an)|compost)\b/i.test(text)) return
@@ -425,7 +448,7 @@ export class Farm implements Part {
     // One row of each that he names, and again, until the earth or the seeds are at their end.
     const left = held.map(o => ({ ...o, crop: cropOf(o.is)!, least: SOWS[cropOf(o.is)!][o.is]! })), rows: { bed: string; row: number; what: string; crop: FieldCrop }[] = [], uses: Record<string, number> = {}
     for (let more = true; more;) { more = false; for (const o of left) if (o.n >= o.least && open[rows.length]) { const { b, i } = open[rows.length]!; rows.push({ bed: b.id, row: i, what: this.stuff.key(FRUIT[o.crop], true)!, crop: o.crop }); o.n -= o.least; uses[o.key] = (uses[o.key] ?? 0) + o.least; more = true } }
-    if (!rows.length) return `You have only one ${stuff(it.key).one}. It is not enough for a row.`.replace(/one (handful|bunch) /, 'one $1 ')
+    if (!rows.length) return `${(this.stuff.have()[it.key] ?? 0) > it.n ? 'You take one' : 'You have only one'} ${stuff(it.key).one}. It is not enough for a row.`.replace(/one (handful|bunch) /, 'one $1 ')
     const all = this.#all(), one = Object.keys(uses).length < 2, crops = [...new Set(rows.map(r => r.crop))], pale = open.slice(0, rows.length).some(o => this.#more(o.b).tired[o.i]! > 0.45)
     while (s.rows.length < all.length * 3) s.rows = [...s.rows, null]
     for (const [k, n] of Object.entries(uses)) this.stuff.use(k, n)
@@ -522,7 +545,7 @@ export class Farm implements Part {
   #says(b: Built): string {
     const m = this.#f.beds[b.id], rows = [0, 1, 2].map(i => { const r = this.#row(b, i); return r ? this.#plant(this.crop(r.what), r.grown, m?.rows[i] ?? undefined) : '' }), full = [...new Set(rows.filter(Boolean))], open = rows.filter(r => !r).length, dry = [0, 1, 2].some(i => { const r = this.#row(b, i); return r && r.wet <= 0 }), damp = [0, 1, 2].some(i => (this.#row(b, i)?.wet ?? 0) > 0)
     const says = [...full, ...(open && full.length ? [open > 1 ? 'open earth' : 'an open row'] : [])], weeds = m?.weeds ?? 0, white = yearAt(this.#now, this.#s).snow > 0.5 && exposure(this.#s.built, b.x, b.z).rain > 0.5
-    return `${full.length ? `there ${/s\b|^(carrots|beans)/.test(says[0]!.split(' ').find(w => !['ripe', 'young', 'tall', 'small', 'bitten', 'dry'].includes(w)) ?? '') ? 'are' : 'is'} ${list(says)}.` : white ? 'nothing grows. Snow lies on the earth.' : 'nothing grows. The earth lies open.'}${full.length ? (white ? ' Snow lies on the earth.' : dry ? ' The earth is pale and dry.' : damp ? ' The earth is damp.' : '') : ''}${weeds > 0.65 ? ' Weeds stand thick between the rows.' : weeds > 0.3 ? ' Weeds grow between the rows.' : ''}`
+    return `${full.length ? `there ${/^(small|young) (grain |cabbage )?plants?\b|^small cabbage plants/.test(says[0]!) || /s\b|^(carrots|beans)/.test(says[0]!.split(' ').find(w => !['ripe', 'young', 'tall', 'small', 'bitten', 'dry'].includes(w)) ?? '') ? 'are' : 'is'} ${list(says)}.` : white ? 'nothing grows. Snow lies on the earth.' : 'nothing grows. The earth lies open.'}${full.length ? (white ? ' Snow lies on the earth.' : dry ? ' The earth is pale and dry.' : damp ? ' The earth is damp.' : '') : ''}${weeds > 0.65 ? ' Weeds stand thick between the rows.' : weeds > 0.3 ? ' Weeds grow between the rows.' : ''}`
   }
   #plant(crop: Grown, grown: number, x?: RowMore): string {
     const stage = stageOf(grown), mixed = !FIELD.includes(crop as FieldCrop) && stage < 3, name = mixed ? 'plants' : crop, stem = !!x && (crop === 'grain' || crop === 'beans') && x.dry >= DRY_STEM

@@ -80,6 +80,7 @@ export function make(world: World, name: string, input: Record<string, unknown>)
       const things = input.things ?? []
       if (!Array.isArray(things) || !things.every(p => typeof p === 'string') || things.length > 12) throw new Unclear(unclear('things'))
       const t = { action: str('action'), things: things as string[], on: may('on'), where: may('where'), idea: may('idea')?.slice(0, 200) }
+      if (world.grown.by('farm', p => p.pours(t))) return world.water()
       return world.repeats(t.action, world.wild.beasts.tries(t.action, [...things, t.on, t.where, t.idea].join(' ')) ?? world.stories.attempt(t) ?? m.tries.attempt(t), things.join())
     }
     case 'go_on': return (may('thing') ? world.grown.by('cart', c => c.mend(str('thing'))) : undefined) ?? m.tries.goOn(may('thing'), count('hours', 0.25, 4))

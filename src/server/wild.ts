@@ -19,7 +19,7 @@ import { openedLand } from '../shared/terrain.ts'
 import { cleanWords, visitorName } from './speech.ts'
 import type { Clock } from './time.ts'
 import { Beasts } from './beasts.ts'
-import { sleepsIn } from '../shared/beasts.ts'
+import { ducksAt, out, sleepsIn } from '../shared/beasts.ts'
 
 const LOOK = 40_000 // how often it looks round for something new
 const PART = 'the hedgehog, the things that arrive and what he notices' // for the log
@@ -325,7 +325,7 @@ export class Wild {
 
   /** What he says near it. A soft voice is good, a loud one is not. */
   said(text: string): string | undefined {
-    const heard = this.#pets(p => p.said(text))
+    const heard = this.#pets(p => p.said(text)) ?? this.#hears(text)
     this.#birds()
     this.beasts.said(text)
     const now = this.#w.now(), g = hogAt(this.#d.hog, now)
@@ -333,6 +333,21 @@ export class Wild {
     if (text.includes('!') || (text.length > 6 && text === text.toUpperCase())) { this.#trust(-3); if (this.#d.hog.trust < 50) this.#stand('ball', 20_000) }
     else if (now - this.#soft > HOUR / 2) { this.#soft = now; this.#trust(2) }
     return heard
+  }
+
+  /** With "pets": one of the old animals, when he names it and it is near. It hears him, and he sees that. */
+  #hears(text: string): string | undefined {
+    if (!grows('pets') || text.includes('!') || (text.length > 6 && text === text.toUpperCase()) || /\b(go|get|keep|stay) (away|off|out|back)\b|\b(leave|shoo|scram|stop)\b/i.test(text)) return // a loud or an angry voice
+    const own = this.#d.hog.name, words = [...(own && text.toLowerCase().includes(own.toLowerCase()) ? [own] : []), ...(text.toLowerCase().match(/\p{L}+/gu) ?? [])].filter(o => o !== 'fish' && o !== 'birds')
+    for (const o of words) { const it = this.#find(o); if (it && !this.#hides(it.name) && Math.hypot(it.at[0] - this.#s.x, it.at[1] - this.#s.z) < 6) return `${big(it.name)} turns ${/duck|magpie|bird|tit|robin|sparrow|crow|jay|owl/.test(it.name) ? `${it.name.includes('duck') ? 'her' : 'its'} head` : 'its ears'} to you.` }
+    return undefined
+  }
+
+  /** Its face cannot be seen: it is rolled up, it sleeps, or its head is under the water. A frog shows nothing at all. */
+  #hides(name: string): boolean {
+    const now = this.#w.now(), kind = this.beasts.kind(name)
+    if (name === hogName(this.#d)) return ['ball', 'den'].includes(hogAt(this.#d.hog, now).does)
+    return kind === 'frog' || (kind === 'duck' ? (ducksAt(this.#s, now)[0]?.dips ?? 0) > 0 : out(this.#s, now).some(o => o.kind === kind && ['sleep', 'fly', 'climb'].includes(o.at.does)))
   }
 
   // ---- what he can do with animals and things

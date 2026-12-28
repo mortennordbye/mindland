@@ -61,13 +61,16 @@ export const COALS = 2 // pieces of charcoal in the fire that make it one of cha
 export const ROCK = /\b(boulders?|cracks?|bedrock|crag|cliff|outcrop|(large|big|great|huge|grey|gray|cracked|split|whole|hot) (rocks?|stones?)|rock ?face|(the|this|that) rock)\b/
 export const WEDGES = /\b(wedges?|stakes?|pegs?|spikes?)\b/
 const ROCKY = '(?:rocks?|boulders?|cracks?|clefts?|wedges?|bedrock|crag|cliff|outcrop|(?:large|big|great|huge|cracked|split) stones?)', SMALL = '(?:(?:the|a|an|this|that|large|big|great|huge|grey|gray|old|cracked|whole|heavy|hard|hot|open|thin|narrow|dark|deep|wide|long|stone) )*'
-const AT = new RegExp(`^(?:(?:on|at|to|onto|into|in|inside|against|through|down) )*(?:${SMALL}(?:side|edge|top|face|middle|end|surface|gap|opening|part) (?:of|in|on) )?${SMALL}${ROCKY}\\b`), ELSEWHERE = /\bcracks? (in|of|on) (the |a |my |this )?(log|wood|pot|wall|tree|trunk|bark|ice|roof|floor|door|board|ground|earth|nut|shell|bone|bowl)s?\b/
+const AT = new RegExp(`^(?:(?:on|at|to|onto|into|in|inside|against|through|down) )*(?:${SMALL}(?:side|edge|top|face|middle|end|surface|gap|opening|part) (?:of|in|on) )?${SMALL}${ROCKY}\\b`), THINGS = 'shelters?|huts?|houses?|homes?|cabins?|covers?|roofs?|walls?|floors?|doors?|frames?|racks?|beds?|baskets?|trays?|box(?:es)?|boats?|rafts?|sleds?|carts?|fences?|mats?|pots?|bowls?|trees?|trunks?', NAMES_ROCK = /\b(rocks?|boulders?|bedrock|crag|cliff|outcrop|(large|big|great|huge|cracked|split) stones?)\b/
+const THING = new RegExp(`\\b(${THINGS})\\b`), ELSEWHERE = new RegExp(`\\b(?:cracks?|clefts?|gaps?|openings?|holes?) (?:(?:in|of|on|at|through|under|along|inside|between) (?:(?:the|a|an|my|this|that|its|old|new|small|large|wooden|woven) )*(?:(?!rock|boulder)\\w+ )?(?:${THINGS}|logs?|wood|sticks?|poles?|branch(?:es)?|barks?|ice|boards?|ground|earth|nuts?|shells?|bones?)\\b)`)
+/** Do these words name another thing that can have a crack or a gap, and no rock? "The crack in the cover", "the wall of my shelter". A crack is the rock's only when he names the rock, or nothing else. */
+export const isElsewhere = (t: string): boolean => ELSEWHERE.test(t) || (THING.test(t) && !NAMES_ROCK.test(t))
 /** Do these words name the rock itself? "The ground by the rock", "under the rock" and "the magpie on the rock" do not. */
-export const isAtRock = (t: string): boolean => (AT.test(t) || IN_CRACK.test(t)) && !ELSEWHERE.test(t)
+export const isAtRock = (t: string): boolean => (AT.test(t) || IN_CRACK.test(t) || /\b(wood|sticks?|poles?) in (the |a |this |that )?((large|big) )?(rock|boulder)\b/.test(t)) && !isElsewhere(t)
 export const IN_CRACK = /\b(in|into|inside|down) (the |a |this |that )?((thin|narrow|dark|deep|rock|stone) )*(cracks?|cleft)\b/
 /** He wants the rock itself open, or stone out of it. */
 const WANTS = new RegExp(`\\b(split\\w*|break\\w*|open\\w*|(?<!\\b(?:the|a|this|that|its|thin|dark|rock|in|into) )crack(?! (?:of|in) )|cracking|widen\\w*|cleav\\w*|burst|smash\\w*|pry|prying|quarry\\w*|deepen)( it| up| open| apart| off| out| into| pieces?| blocks?| chunks?| slabs?| parts?| some| of| from)* ${SMALL}(rocks?|boulders?|cracks?|bedrock)\\b|\\bcracks? (\\w+ )?(wider|bigger|larger|deeper|open)\\b|\\b(blocks?|slabs?|chunks?|pieces?) (of stone )?(from|off|out of) ${SMALL}(rocks?|boulders?)\\b`)
-export const opensRock = (t: string): boolean => WANTS.test(t) && !ELSEWHERE.test(t)
+export const opensRock = (t: string): boolean => WANTS.test(t) && !isElsewhere(t)
 /** What he does at the rock or on it, and not to the rock. */
 export const NOT_ROCK = /\b(sharp\w*|flakes?|blades?|axe|knife|edge|point\w*|spear|spark\w*|fire\w*|flames?|sit\w*|seat|rest\w*|sleep\w*|lie|draw\w*|paint\w*|prints?|marks?|signs?|sounds?|music|drum\w*|song|rhythm|tower|shelter|roof|bed|hid\w*|hole|grubs?|worms?|insects?|beetles?|nuts?|seeds?|shells?|dry|soft\w*|fib\w*|clay|pots?|bowl|plate|chas\w*|scare|away|climb\w*|store|food|eat|clean|wash|dust|powder|grind)\b/
 /** A place for a fire, or stones round one. */
