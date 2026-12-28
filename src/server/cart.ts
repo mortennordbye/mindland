@@ -41,7 +41,7 @@ const LOADS = /^(load|put|lay|place|stack|pile|set|throw|heap|store|fill|tie|add
 const ON_IT = /\b(on|onto|in|into|off|from|with|to) (the |my |a |this )?(\w+ )?(carts?|wagons?|barrows?|wheelbarrows?|handcarts?|sleds?|sledges?|sleighs?)\b/
 const WRAPS = /^(put|lay|place|hang|wrap|loop|throw|set|use)$/, HORSE = /\b(horse|mare|pony|stallion)\b/
 /** All that he says of it is that a load is pulled with it. "A ladder to move heavy things up" and each other thing with a name is that thing. */
-const TO_DRAG = /^(?:(?:something|a thing|with which|for|so that|so|that|i|we|it|want|can|will|to) )*(?:drag|pull|haul|tow)\w*\b(?!.*\b(?:up|down|out)\b).*\b(?:logs?|wood|loads?|stones?|heavy|things|much|more|it|them|behind)\b/, OTHER = /\b(traps?|racks?|shelters?|houses?|roofs?|walls?|baskets?|nets?|rafts?|boats?|fences?|doors?|beds?|bridges?|ropes?|bags?|posts?|frames? for|fish|water)\b/
+const TO_DRAG = /^(?:(?:something|a thing|with which|for|so|that|i|we|it|want|can|will|to) )*(?:drag|pull|haul|tow)\w*\b(?!.*\b(?:up|down|out)\b).*\b(?:logs?|wood|loads?|stones?|heavy|things|much|more|it|them|behind)\b/, OTHER = /\b(traps?|racks?|shelters?|houses?|roofs?|walls?|baskets?|nets?|rafts?|boats?|fences?|doors?|beds?|bridges?|ropes?|bags?|posts?|frames? for|fish|water)\b/
 const TIES = /^(tie|hitch|harness|yoke|bind|attach|fasten|hook|rope|connect)$/, FREES = /^(untie|unhitch|unharness|free|release|loosen|unyoke|detach|unhook)$/
 const IDEA_TO = /\b(?:to|towards|toward|into) (?:the |my )?([\p{L}' ]+?)(?=[.,;]| and | so | for | with | where |$)/u
 const big = (t: string) => t[0]!.toUpperCase() + t.slice(1), far = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z), r2 = (n: number) => Math.round(n * 100) / 100
