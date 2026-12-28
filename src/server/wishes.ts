@@ -37,7 +37,7 @@ export type Wish = {
   front?: number // since when it stands in front. Not moved: that begins anew with each bunch that he gathers and with each night
   stood?: number // when it last left the front
   acts?: { since: number; times: number } // what he did for it since a step was last over. By the wish and not by the step: the night gives a step other words
-  holds?: number // it is about food and stands in front only as long as he is hungry: the number of the wish whose place it holds
+  holds?: number // it stands in front only as long as he is hungry, or in its part of the day: the number of the wish whose place it holds
 }
 /** "each morning", "every evening". day: he named no time. */
 export type Each = 'morning' | 'midday' | 'afternoon' | 'evening' | 'night' | 'day'
@@ -209,8 +209,12 @@ const comes = (w: Wish, each: Each, now: number) => { const at = lastOf(each, no
 /** So many days in a row he did nothing for it. */
 const daysMissed = (missed = 0) => Math.min(missed, SELDOMER) + 3 * Math.max(0, missed - SELDOMER)
 const PASSED: Record<Exclude<Each, 'day'>, [is: string, over: string]> = { morning: ['It is morning.', 'The morning is over.'], midday: ['It is the middle of the day.', 'The middle of the day is over.'], afternoon: ['It is afternoon.', 'The afternoon is over.'], evening: ['It is evening.', 'The evening is over.'], night: ['It is night.', 'The night comes.'] }
+/** The part of his day in the words of Each. */
+const partIn = (now: number) => partOfDay(now).replace('late morning', 'morning')
+/** The only part of the day in which this one stands in front, or none. Food is for the whole day: it keeps its turn like the others, or he would think of it each morning or too seldom. */
+const partFor = (w: Wish) => { const each = eachIn(w); return each === 'day' || wantsFood(w.text) ? undefined : each }
 /** "It is morning." It can also come later in the day, and then that is said. */
-const opens = (each: Each, now: number) => { const p = partOfDay(now).replace('late morning', 'morning'); return each === 'day' ? '' : `${PASSED[each][p === each ? 0 : 1]} ` }
+const opens = (each: Each, now: number) => { const p = partIn(now); return each === 'day' ? '' : `${PASSED[each][p === each ? 0 : 1]} ` }
 const meant = (w: Wish) => `You meant this for each ${w.each === 'midday' ? 'day around midday' : w.each}: ${w.text.replace(/\s+/g, ' ').replace(/[\s.!?]+$/, '')}.`
 /** He wants one more thing for each day, and there are MOST_EACH already. */
 export const NO_ROOM_EACH = 'You carry four things already that you want to do each day. There is no room for one more.'
@@ -267,13 +271,14 @@ export class Wishes {
     if (!grows('turns')) return
     if (was !== w) this.#vain.clear()
     if (was !== w) { if (was && lived !== undefined) was.stood = lived; w.front = lived }
-    delete w.holds
+    if (was !== w || !partFor(w)) delete w.holds // a new plan for the one of this evening takes nothing from the wish whose place it holds
   }
   /**
    * Only with "turns": his wishes take turns. After about one of his days in front, or when nothing of it can be done, or the same try for it came to nothing again and again, the open wish that waited longest takes the place. Nothing ends and nothing is lost.
    * hungry: then the food comes in front at once, and when he has eaten the one before it comes back for the rest of its day. true: another one stands in front now.
+   * One for a part of the day, such as each evening, comes in front when this part begins, and when it is over the one before it comes back in the same way. At other hours it leads only when he chose it himself, or when no other one can. now: the time on his clock, for lived stands still when nobody is there for him.
    */
-  takeTurns(lived: number, hungry: boolean): boolean {
+  takeTurns(lived: number, hungry: boolean, now = lived): boolean {
     if (!grows('turns')) return false
     const f = this.front, food = (w: Wish) => wantsFood(w.text), stood = (w: Wish) => Math.min(lived, w.stood ?? w.at)
     if (f && !((f.front ?? Infinity) <= lived)) { f.front = lived; this.#save() } // the first time, or the clock went back
@@ -284,18 +289,28 @@ export class Wishes {
     }
     // One that he only does each morning has its hour. It leads when it has a plan.
     const can = (w: Wish) => (w.plan?.length ? w.plan.some(s => !s.done && !s.gone && !WAITS.has(s)) : !w.each), all = this.open.filter(w => w !== f && can(w)).sort((a, b) => stood(a) - stood(b))
-    const back = f?.holds === undefined ? undefined : all.find(w => w.id === f.holds)
-    if (back) return put(back, lived - Math.min(DAY, Math.max(0, (back.stood ?? lived) - (back.front ?? lived))))
-    const over = !f || !can(f) || f.holds !== undefined || Math.max(0, ...this.#vain.values()) >= IN_VAIN
-    if (!over && lived - f.front! < DAY) return false
+    const part = partIn(now), soon = partIn(now + HOUR), partAt = (at: number) => partIn(now - (lived - at)), justNow = (at?: number) => at !== undefined && lived - at < DAY / 2 && partAt(at) === part // in this same evening
+    /** Its part of the day is over. What he chose himself at another hour has its turn like any wish. */
+    const past = (w: Wish, p = part) => !!partFor(w) && partFor(w) !== p && !(w.holds === undefined && this.#his(w) && partAt(w.front ?? lived) !== partFor(w))
+    const spent = !f || !can(f) || Math.max(0, ...this.#vain.values()) >= IN_VAIN
+    if (!spent && partFor(f) === part) return false
+    const held = (id?: number, from = all): Wish | undefined => { const w = from.find(o => o.id === id); return w && past(w, soon) ? held(w.holds, from.filter(o => o !== w)) : w }
+    const back = held((f ?? this.#f.wishes.filter(w => w.is !== 'open').sort((a, b) => b.ended! - a.ended!)[0])?.holds) // the one in front can also have ended
+    const over = spent || f.holds !== undefined || past(f), long = !!f && lived - f.front! >= DAY
+    // Not for less than an hour, not twice in one evening, and not when he chose another one in this evening.
+    const due = part === soon && (over || !justNow(f.front)) ? all.find(w => partFor(w) === part && !justNow(w.stood)) : undefined
+    if (due && due !== back) return put(due, lived, (back ?? (over || long ? undefined : f))?.id)
+    if (back) return put(back, lived - Math.min(DAY, Math.max(0, (back.stood ?? lived) - (back.front ?? lived))), back.holds)
+    if (!over && !long) return false
     // After a plan that is over the food is not the first that comes. When there is nothing else, it stands in front every other day, or nothing would be left in his head but this.
-    const next = (over ? all.find(w => !food(w)) : undefined) ?? all.find(w => !food(w) || lived - stood(w) >= DAY)
+    const first = (of: Wish[]) => (over ? of.find(w => !food(w)) : undefined) ?? of.find(w => !food(w) || lived - stood(w) >= DAY), others = all.filter(partFor)
+    const next = first(all.filter(w => !partFor(w))) ?? (spent || (long && food(f)) ? first(others) : undefined)
     if (next) return put(next)
-    if (f && food(f)) { delete f.works; delete f.holds; f.stood = lived; this.#save() }
+    if (f && food(f)) { if (others.length) delete f.holds; else { delete f.works; delete f.holds; f.stood = lived } this.#save() } // he has eaten, and all that is left has another hour: the food stays
     return false
   }
-  /** May the night put this one in front? By day he chooses himself. The night would choose the same one each time, so only one that is not about food, and that never stood there when another one does. */
-  mayLead(w: Wish): boolean { return !wantsFood(w.text) && (!this.front || (w.stood === undefined && w.front === undefined)) }
+  /** May the night put this one in front? By day he chooses himself. The night would choose the same one each time, so only one that is not about food, and that never stood there and has no part of the day of its own when another one does. */
+  mayLead(w: Wish): boolean { return !wantsFood(w.text) && (!this.front || (w.stood === undefined && w.front === undefined && !partFor(w))) }
   /** Did he do something for it since it stands in front, or choose it? Else it is only what he wants. */
   #his(w: Wish) { return !grows('turns') || w.front === undefined || (w.moved ?? -Infinity) >= w.front }
   /** A new plan takes the place of the old one. A step with the same words stays done. works: this is what he works on now. */

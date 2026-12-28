@@ -23,14 +23,14 @@ import { setGrow, type Grow } from '../src/shared/grow.ts'
 
 const BORN = Date.UTC(2027, 5, 1), NOON = BORN + 5 * DAY + until(11, BORN), ON: Grow[] = ['drive', 'needs', 'pace', 'hangs', 'sense', 'turns'], OFF = ON.filter(g => g !== 'turns')
 const steps = (...all: string[]) => all.map(text => ({ text }))
-function mine(t: TestContext) {
+function mine(t: TestContext, when = '') {
   setGrow(ON); const dir = mkdtempSync(join(tmpdir(), 'ai-turns-')); t.after(() => { setGrow([]); rmSync(dir, { recursive: true, force: true }) })
-  const w = new Wishes(dir), food = w.add('To have food enough for many days, not only fish, and to learn which things are safe to eat', 'each morning', NOON - 3 * DAY, BORN)!, friend = w.add('To have company, someone who stays near, maybe the hedgehog, without my frightening it', 'each evening', NOON - 2 * DAY, BORN)!, house = w.add('To build a house', '', NOON - DAY, BORN)!
+  const w = new Wishes(dir), food = w.add('To have food enough for many days, not only fish, and to learn which things are safe to eat', 'each morning', NOON - 3 * DAY, BORN)!, friend = w.add('To have company, someone who stays near, maybe the hedgehog, without my frightening it', when, NOON - 2 * DAY, BORN)!, house = w.add('To build a house', '', NOON - DAY, BORN)!
   w.plan(food, steps('Dry the herbs', 'Fetch roots'), true, NOON); w.plan(friend, steps('Sit near the hedgehog'), false, NOON - DAY); w.plan(house, steps('Dig a hole', 'Raise a post'), false, NOON - DAY)
   return { dir, w, food, friend, house, front: () => w.front?.id, turn: (days: number, hungry = false) => { w.takeTurns(NOON + days * DAY, hungry); return w.front?.id } }
 }
 
-test('after a day in front the wish that waited longest takes the place, also one of each evening, and nothing ends', t => {
+test('after a day in front the wish that waited longest takes the place, and nothing ends', t => {
   const { w, food, friend, house, turn, front } = mine(t)
   assert.equal(turn(0.5), food.id); w.worked(food, NOON + 0.9 * DAY); assert.equal(turn(0.95), food.id)
   assert.equal(turn(1), friend.id, 'that he gathered does not begin the day anew'); assert.equal(turn(1.9), friend.id); assert.equal(turn(2), house.id); assert.equal(turn(3), food.id); assert.equal(turn(4), friend.id)
@@ -63,7 +63,7 @@ test('a wish that he has only for its hour does not lead, and one without a plan
   turn(2.1); assert.match(w.sayPlan(w.front!), /^You want this too\. It is wish 1: /)
 })
 test('which wish comes to his mind: not the one in front, none of each evening, and company when an animal is near', t => {
-  const { w, food, friend, house } = mine(t), later = NOON + 10 * HOUR
+  const { w, food, friend, house } = mine(t, 'each evening'), later = NOON + 10 * HOUR
   assert.equal(w.passing(later)?.id, house.id); assert.equal(w.passing(later, true)?.id, friend.id); w.came([friend], later); assert.equal(w.passing(later + HOUR, true), undefined); assert.equal(w.quiet(later + 3 * HOUR, true)?.id, friend.id)
   w.end(house, 'done', later); assert.equal(w.passing(later + DAY), undefined); assert(food.works)
 })
@@ -141,4 +141,47 @@ test('when the same try for the wish in front comes to nothing again and again, 
   w.vain(food, 'Tried to make a fire'); w.vain(friend, 'Tried to dig for roots. It did not work'); assert.equal(turn(0.2), food.id, 'three times, and one of another kind')
   w.vain(food, 'Tried to dig for roots. It did not work'); assert.equal(turn(0.3, true), food.id, 'he is hungry, so the food stays'); assert.notEqual(turn(0.3), food.id)
   const now = front(); assert.equal(turn(0.6), now, 'the new one has a day of its own, and the count begins again'); assert.equal(w.open.length, 3)
+})
+
+/** at(day, hour): which wish leads then. */
+function hours(t: TestContext) { const m = mine(t, 'each evening'); return { ...m, at: (day: number, hour: number, hungry = false) => { m.w.takeTurns(NOON + day * DAY + (hour - 11) * HOUR, hungry); return m.front() } } }
+test('a wish for each evening leads in the evening, the house by day, and what it interrupts has the rest of its turn', t => {
+  const { w, food, friend, house, at } = hours(t)
+  assert.equal(at(0, 18), friend.id); assert.equal(at(0, 21.9), friend.id); assert.equal(at(0, 22.1), food.id, 'the food comes back'); w.workOn(house, NOON + DAY - 2 * HOUR)
+  assert.equal(at(1, 9), house.id); assert.equal(at(1, 14), house.id); assert.equal(at(1, 17.4), house.id)
+  for (let h = 17.6; h < 21.9; h += 0.2) assert.equal(at(1, h), friend.id, `${h}`)
+  for (const h of [22.1, 30, 37]) assert.equal(at(1, h), house.id, `${h}`) // eight hours before the evening, and 16 are left
+  assert.equal(at(2, 14.2), food.id, 'after a day in all the turn is over'); assert.equal(at(2, 19), friend.id); assert.equal(at(3, 9), food.id, 'the food has its whole turn, not only the morning'); assert.equal(w.open.length, 3)
+})
+test('an evening wish that stands there since yesterday without holding a place goes in the morning', t => {
+  const { w, food, friend, house, at } = hours(t); w.takeTurns(NOON, false); w.workOn(friend, NOON + 7 * HOUR); assert.equal(at(1, 8), house.id); assert.equal(at(1, 18), friend.id); assert.equal(at(2, 8), house.id); assert(food)
+})
+test('hunger in the evening: the food at once, then the evening wish, and after the evening the house', t => {
+  const { w, food, friend, house, at } = hours(t); w.workOn(house, NOON)
+  assert.equal(at(0, 18), friend.id); assert.equal(at(0, 19, true), food.id); assert.equal(at(0, 19.5), friend.id); assert.equal(at(0, 20, true), food.id); assert.equal(at(0, 23), house.id); assert.equal(at(1, 16.9), house.id, 'its turn is over, and the food had the place yesterday'); assert.equal(at(1, 17.2), house.id)
+  assert.equal(at(1, 17.4, true), food.id); assert.equal(at(1, 18), friend.id, 'he has eaten in the evening'); assert.equal(at(1, 21.3, true), food.id); assert.equal(at(1, 21.5), house.id, 'not for less than an hour')
+  assert.equal(at(1, 21.7), house.id)
+})
+test('the only wish that can lead stays in front, and nothing flips', t => {
+  const { w, food, friend, house, at } = hours(t); for (const o of [house, food]) w.end(o, 'done', NOON); w.workOn(friend, NOON - 16 * HOUR)
+  for (const h of [9, 9.2, 10, 14, 19, 23, 33, 60]) assert.equal(at(0, h), friend.id, `${h}`)
+  const morning = w.add('To greet the sun', 'each morning', NOON, BORN)!; w.plan(morning, steps('Sit on the hill'), false, NOON); for (const h of [14, 14.2, 14.4, 16]) assert.equal(at(3, h), friend.id, `${h}`); assert.equal(at(4, 7), morning.id); for (const h of [13, 14, 14.2]) assert.equal(at(4, h), morning.id, 'neither has its hour, so nothing changes'); assert.equal(at(4, 18), friend.id)
+})
+test('only the food and an evening wish: there is always one in front, and hunger in the evening leaves the food there', t => {
+  const { w, food, friend, house, at } = hours(t); w.end(house, 'done', NOON)
+  for (let h = 11; h < 200; h += 0.5) { const id = at(0, h, h % 24 >= 21 && h % 24 < 22.5); assert(id, `${h}`); if (h % 24 >= 17.5 && h % 24 < 21) assert.equal(id, friend.id, `${h}`) } assert(food)
+})
+test('in the evening he can do something else, end the wish, or fail with it, and it does not take the place again', t => {
+  const { w, friend, house, at } = hours(t), eve = NOON + 7 * HOUR; w.workOn(house, NOON)
+  at(0, 18); w.plan(friend, steps('Hum softly'), true, eve); assert.equal(at(0, 22.5), house.id, 'a new plan for it keeps the place of the house')
+  at(1, 18); w.workOn(house, eve + DAY + HOUR); assert.equal(at(1, 19.2), house.id, 'he chose it'); assert.equal(at(1, 21), house.id)
+  assert.equal(at(2, 18), friend.id); for (let n = 0; n < 4; n++) w.vain(friend, 'Tried to call it'); assert.equal(at(2, 19), house.id); assert.equal(at(2, 19.3), house.id)
+  w.workOn(house, eve + 3 * DAY - 8 * HOUR); assert.equal(at(3, 18), friend.id); w.end(friend, 'done', eve + 3 * DAY); assert.equal(at(3, 18.5), house.id); assert.equal(at(4, 9.5), house.id)
+})
+test('what he chose himself by day has its turn, also after a meal, and the night puts no evening wish in front', t => {
+  const { w, food, friend, house, at } = hours(t); w.workOn(house, NOON); w.workOn(friend, NOON + HOUR); assert.equal(at(0, 14), friend.id); assert.equal(at(0, 15, true), food.id); assert.equal(at(0, 16), friend.id)
+  assert.equal(w.mayLead(w.add('To hear the owl', 'each night', NOON, BORN)!), false)
+})
+test('the hour is the one on his clock, not the time of his life', t => {
+  const { w, friend, house, front } = mine(t, 'each evening'); w.workOn(house, NOON - 5 * HOUR); w.takeTurns(NOON + HOUR, false, NOON + 8 * HOUR); assert.equal(front(), friend.id); w.takeTurns(NOON + 2 * HOUR, false, NOON + 22 * HOUR); assert.equal(front(), house.id)
 })
