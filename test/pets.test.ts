@@ -112,7 +112,7 @@ test('company: with one of his beside him it goes up to that of a good friend an
   body.company = 90; stay(); a.p.closeness(1); assert.equal(body.company, 90)
   body.company = 2; a.s.activity = { kind: 'sleep', start: a.clock.now, until: a.clock.now + DAY, bed: false }; stay(); a.p.closeness(5); assert(body.company > 30)
   b.his = undefined; a.s.activity = { kind: 'idle' }; body.company = 2; for (let i = 0; i < 20; i++) { stay(); a.p.closeness(1); if (b.his !== undefined) b.his = undefined; b.days = 0 }
-  assert(body.company < 45, 'one that is not his is less')
+  assert(body.company <= 60, 'one that is not his is less')
 })
 
 test('one bad day changes nothing, some days without care do, and with trust left it comes back', t => {
@@ -293,6 +293,37 @@ test('he dies with the cat in his arms: it stands on the ground', t => {
 test('one that went away does not come and go for ever: it comes near again only when he does something for it', t => {
   const a = life(t), b = a.put('dog', { trust: 100, poor: 90 }); a.s.activity = { kind: 'sleep', start: a.clock.now, until: a.clock.now + 9 * DAY, bed: false }
   a.pass(6 * HOUR, () => { b.poor = 90 }); assert(b.left !== undefined && b.trust <= 50)
+})
+
+test('to talk with a dog that knows him brings them together, and then it chooses him', t => {
+  const a = life(t), b = a.put('dog', { ...wild, job: 'visit', trust: 55, good: 0 }), c = a.s.body
+  c.company = 10; assert.match(keep(a.p.said('Hello, dog. I am a little lonely today.'))!, /turns its ears/)
+  assert(b.trust > 56 && c.company > 15); const [had, was] = [b.trust, c.company]
+  a.p.said('Hello, dog.'); assert.equal(b.trust, had, 'many words at once are one talk'); assert.equal(c.company, was)
+  a.clock.now += HOUR; a.p.said('Go away, dog.'); assert.equal(b.trust, had, 'an angry word brings nobody closer')
+  for (let i = 0; i < 3; i++) { a.clock.now += HOUR; a.p.said('Good evening, dog.') }
+  assert(b.trust >= 60); b.until = a.clock.now + DAY
+  a.pass(6 * HOUR, () => { b.path = [[a.s.x + 1, a.s.z], [a.s.x + 1.001, a.s.z]] }); assert(b.his !== undefined)
+})
+
+test('a dog that knows him is more company than a strange one, and it goes along with him', t => {
+  const a = life(t), near = (trust: number) => { a.p.file.all = []; const b = a.put('dog', { ...wild, job: 'visit', trust, days: 0, until: a.clock.now + 2 * DAY }); a.s.body.company = 10; for (let i = 0; i < 40; i++) a.p.closeness(0.5); return b && a.s.body.company }
+  const some = near(25), more = near(55); assert(more > some + 3 && more > 35 && more < 60, `${some} ${more}`)
+  const walks = (trust: number) => { let n = 0; for (let i = 0; i < 20; i++) { a.p.file.all = []; const b = a.put('dog', { ...wild, job: 'visit', trust }), from: Pt = [a.s.x, a.s.z]; a.s.activity = { kind: 'walk', path: findPath(from, spot(12, 4), walkable(a.s.built)), start: a.clock.now } as typeof a.s.activity; a.p.walks(); if (b.job === 'follow') n++ } return n }
+  assert(walks(55) > 5); assert.equal(walks(30), 0)
+})
+
+test('he sees what a hungry dog looks at, feels it when it is close, and misses it when it is gone', t => {
+  const a = life(t), b = a.put('dog', { ...wild, job: 'visit', trust: 55, food: 40 }), tell = () => a.p.tell(a.s, a.clock.now).map(f => keep(f.text)).join(' ')
+  a.s.body.company = 80; a.s.carry = {}; a.s.heaps = []; assert.equal(tell(), '')
+  a.s.carry = { herbs: { n: 1, old: 0, wet: 0 } }; assert.equal(tell(), '', 'a dog eats no herbs')
+  a.s.carry = { fish: { n: 1, old: 0, wet: 0 } }; assert.match(tell(), /The dog looks at the fish in your paws/)
+  b.food = 80; assert.equal(tell(), ''); a.s.carry = {}; b.food = 40
+  heap(a.w, { fish: 1 }); assert.match(tell(), /fish near you/); a.s.heaps = []
+  a.s.body.company = 11; assert.match(tell(), /close to you\. The quiet around you feels smaller/)
+  b.job = 'follow'; assert.match(tell(), /came along with you/)
+  a.stand([a.s.x + 60, a.s.z]); assert.match(tell(), /The dog is not here\. Your ears listen for it/)
+  a.s.body.company = 80; assert.equal(tell(), '')
 })
 
 test('all that he read in these tests is a fact: no advice, no number and no word of software', () => {

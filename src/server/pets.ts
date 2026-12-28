@@ -14,11 +14,12 @@ import { homeAt, roofed, walkable } from '../shared/made.ts'
 import type { Kind as Kind_ } from '../shared/matter.ts'
 import { arrives, beingAt, COATS, LOOKS, NEWCOMERS, OLD_ONES, type BeingPose, type BeingShown, type Kind, type PetsShown, type Rests } from '../shared/pets.ts'
 import { degreesAt, isLight, lightHours, rainAt, wind, yearAt } from '../shared/seasons.ts'
-import { pathLength, poseAt, walkEnd, type Item, type State } from '../shared/state.ts'
+import { LOW, pathLength, poseAt, walkEnd, type Item, type State } from '../shared/state.ts'
 import { openedLand } from '../shared/terrain.ts'
 import { chance } from '../shared/weather.ts'
 import { aside } from './faults.ts'
 import { loadPart, saveLater } from './keep.ts'
+import { placeAt, reaches } from '../shared/store.ts'
 import type { Fact, Lends, Part } from './part.ts'
 import { setBack } from './pause.ts'
 import type { Try } from './trying.ts'
@@ -59,6 +60,9 @@ const A_DAY = 15, DAYS = 3, NEAR = 55 // most trust in one day, on so many days 
 const LEAVES = 60, THIN = 45, STARVES = 15, FULL = 85, KEEPS = 25 // hours of want until it goes, its food when it begins to be thin, when it is in want and when it takes no more, and the trust with which it comes again
 const COMPANY = 70, WITH_TWO = 76, GROWN = 14 * DAY // as much as somebody he likes gives him, and no more. A young one is grown up after so long
 const RETRY = HOUR / 3, REACH = 2.2
+const FRIENDS = 45, TALKS = HOUR / 2 // with so much trust it answers his voice and goes along with him, and so long after one talk the next one counts
+const mostBy = (trust: number) => 10 + 0.5 * trust // so much company one gives that belongs to nobody: more, the better they know each other
+const HARSH = /\b(go|get|keep|stay) (away|off|out|back)\b|\b(leave|shoo|scram|stop)\b/i
 
 const an = (t: string) => (/^[aeiou]/.test(t) ? 'an ' : 'a ') + t, big = (t: string) => t[0]!.toUpperCase() + t.slice(1), r2 = (v: number) => Math.round(v * 100) / 100
 const far = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z), pt = ([x, z]: Pt) => ({ x, z }), clamp = (v: number, a = 0, b = 100) => Math.min(b, Math.max(a, v))
@@ -423,7 +427,9 @@ export class Pets implements Part {
     if (a.kind !== 'walk' || a.about || a.trip || a.path.length < 2) return
     for (const b of this.here) {
       if (b.job === 'carried' || b.job === 'goes' || b.job === 'ridden' || b.kind === 'magpie') continue
-      if (b.his !== undefined) aside(`the ${b.kind}`, () => this.#follows(b, a, now)); else this.#gives(b, a, now)
+      if (b.his !== undefined) aside(`the ${b.kind}`, () => this.#follows(b, a, now))
+      else if (b.kind === 'dog' && b.met && b.trust >= FRIENDS && b.fear < 30 && b.job === 'visit' && far(pt(a.path.at(-1)!), pt(b.home)) < 60 && this.#dice() < 0.7) aside(`the ${b.kind}`, () => this.#follows(b, a, now)) // a friend goes along, also before it is his
+      else this.#gives(b, a, now)
     }
   }
   /** It goes the same way behind him, and stops a little before him, so it never stands where he steps. */
@@ -486,7 +492,7 @@ export class Pets implements Part {
     this.#olds(hours, now)
     const most = close > 1 ? WITH_TWO : COMPANY
     if (close && body.company < most) body.company = Math.min(most, body.company + 0.45 * hours * (most - body.company))
-    else if (small >= 20 && body.company < 10 + 0.3 * small) body.company = Math.min(10 + 0.3 * small, body.company + (10 * hours * small) / 100)
+    else if (small >= 20 && body.company < mostBy(small)) body.company = Math.min(mostBy(small), body.company + (10 * hours * small) / 100)
   }
   #mayChoose(b: Being, d: number) { const s = this.#s; return b.trust >= CHOOSES[b.kind] && b.days >= DAYS && b.fear < 30 && d < 5 && this.#awake() && s.activity.kind !== 'walk' && this.his.length < MOST_HIS + (b.kind === 'hen' ? 2 : 0) }
   /** They are together again after some hours. */
@@ -858,13 +864,23 @@ export class Pets implements Part {
       const seen = this.#sees(at, SIGHT[b.kind]), name = big(this.called(b))
       if (b.his === undefined && b.trust < 45) { if (seen) { this.#trusts(b, 1); out.push(`${name} looks at you and stays where it is.`) } continue }
       if (b.job === 'food') continue
-      if (d < GAP[b.kind] + 1) { if (seen) out.push(`${name} turns its ears to you.`); b.seen = this.#now; continue }
+      if (d < GAP[b.kind] + 1) { if (seen) { out.push(`${name} turns its ears to you.`); this.#talks(b, text) } b.seen = this.#now; continue }
       if (b.kind === 'cat' && this.#dice() < 0.3) { if (seen) out.push(`${name} looks at you, and stays where it is.`); continue }
       const me = this.#me, to = this.#spot(b.kind, me, GAP[b.kind], GAP[b.kind] + 0.6, !BIG.has(b.kind), Math.atan2(at.x - me.x, at.z - me.z))
-      if (to && this.#go(b, to, 'look', HOUR / 5, b.his ? 'by him' : 'visit', d > 5, me) && seen) out.push(`${name} lifts its head and comes to you.`)
+      if (to && this.#go(b, to, 'look', HOUR / 5, b.his ? 'by him' : 'visit', d > 5, me) && seen) { out.push(`${name} lifts its head and comes to you.`); this.#talks(b, text) }
     }
     return out.length ? out.slice(0, 2).join(' ') : undefined
   }
+  /** It answered his voice. Both know each other a little better then, and he is less alone. An angry word does nothing of that. */
+  #talks(b: Being, text: string) {
+    const now = this.#now, c = this.#s.body, most = b.his === undefined ? mostBy(b.trust) : COMPANY
+    if (HARSH.test(text) || now - (this.#talked.get(b.id) ?? -Infinity) < TALKS) return
+    this.#talked.set(b.id, now)
+    this.#trusts(b, 2)
+    if (c.company < most) c.company = Math.min(most, c.company + 6)
+    this.#keep()
+  }
+  #talked = new Map<string, number>()
   nameIt(target: string, name: string, asked: string): string | undefined {
     if (!this.kind(target)) return
     const [b] = this.#meant(target)
@@ -947,12 +963,29 @@ export class Pets implements Part {
       if (b.poor > LEAVES / 2 && b.his !== undefined) put('far', `${name} keeps further away from you than before, and looks to the trees.`, 0.75, 20)
       if (thin > 0.45) put('ribs', `The ribs of ${of} show.${b.his !== undefined ? ' It looks at your paws.' : ''}`, 0.65, b.his !== undefined ? 24 : 40)
       else if (thin > 0.2 && b.his !== undefined && now - (b.ate ?? 0) > 6 * HOUR) put('hungry', `${name} smells at the ground where food was, and looks at you.`, 0.5, 24)
-      if (b.his === undefined || p.does === 'walk' || p.does === 'run') continue
+      const still = p.does !== 'walk' && p.does !== 'run', food = still && d < 6 && b.food < 60 && b.fear <= 45 ? this.#wishes(b) : undefined
+      if (food) put('wants', `${name} looks at the ${plainOf(food.what)} ${food.paws ? 'in your paws' : 'near you'}, and then at you.`, 0.6, 8)
+      if (still && d < 4 && b.trust >= FRIENDS && b.fear <= 45) {
+        if (b.job === 'follow') put('along', `${name} came along with you.`, 0.5, 12)
+        if (s.body.company < LOW + 10) put('close', `${name} is close to you. The quiet around you feels smaller.`, 0.55, 10)
+      }
+      if (b.his === undefined || !still) continue
       const bed = s.built.find(o => /^bed/.test(o.what) && !o.held && o.left <= 0 && far(o, p) < 2), fire = s.fires.find(f => f.until > now && far(f, p) < 2.4)
       if (greyOf(b, s, now) > 0.4) put('old', `${name} is grey round the mouth. It gets up slowly in the morning.`, 0.3, 200)
       if (b.kind !== 'magpie' && (p.does === 'sleep' || p.does === 'lie') && d < 4 && now - b.his > 6 * HOUR) put('lies', bed ? `${name} lies beside your bed${p.does === 'sleep' ? ' and sleeps' : ''}.` : fire ? `${name} lies by the fire${p.does === 'sleep' ? ' and sleeps' : ''}, near you.` : `${name} lies near you${p.does === 'sleep' ? ' and sleeps. You hear its breath' : ''}.`, 0.35, 30)
     }
+    // The one that he knows best is not here, and he is alone.
+    const best = this.here.filter(b => b.met && b.trust >= FRIENDS).sort((a, b) => b.trust - a.trust)[0]
+    if (best && s.body.company < LOW && far(this.#at(best), me) > 25) out.push({ key: `pet misses ${best.id}`, text: `${big(this.called(best))} is not here. Your ears listen for it.`, weight: 0.45, again: 16 })
     return out
+  }
+  /** Food that it eats and that it sees or smells here: in his paws, or on the ground near him. */
+  #wishes(b: Being): { what: string; paws: boolean } | undefined {
+    const s = this.#s, me = this.#me, held = s.items.find(i => i.id === s.holding && i.id.startsWith('fruit')), good = (k: string) => !!stuff(k)?.food && this.#eats(b, k)
+    const paws = [...(held ? [held.what ?? 'fruit'] : []), ...Object.keys(s.carry)].find(good)
+    if (paws) return { what: paws, paws: true }
+    const lies = s.heaps.filter(h => far(h, me) < 2.5 && reaches('fox', placeAt(s.built, h))).flatMap(h => Object.keys(h.has)).find(good)
+    return lies === undefined ? undefined : { what: lies, paws: false }
   }
   told(): void {}
 
