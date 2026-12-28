@@ -1,7 +1,7 @@
 /** What his paws did with the day goes into his night, and large work that he began stays with him. Both only with his drive. */
 import { SEED, spot, thing } from './home.ts'
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
@@ -17,6 +17,7 @@ import { Wishes } from '../src/server/wishes.ts'
 import { World } from '../src/server/world.ts'
 import { DAY, HOUR, until } from '../src/shared/clock.ts'
 import type { FormName, Side } from '../src/shared/craft.ts'
+import { fromPaws } from '../src/shared/speech.ts'
 import { BANNED, mayReachHim, setGrow, type Grow } from '../src/shared/grow.ts'
 
 assert(SEED)
@@ -35,6 +36,24 @@ test('the day of his paws in one line: what they made, what they went on with, o
   assert.equal(say(['Made 3 ropes', 'Worked on the hut', 'Worked on the bed', 'Built the hut', 'Made the sky clear'], trap), 'This came from your paws today: they made ropes, worked on the bed and built the hut.')
   assert.equal(say(['Made a thing: kite', 'Cooked fish over the fire'], trap, 1), 'Today your paws made a kite and cooked fish over the fire.')
   const many = say(['Made a rope', 'Built the bed', 'Built the shelf', 'Built the box', 'Built the table', 'Made a pot']); assert.equal(many.split(/, | and /).length, 4)
+})
+
+// Each event that makes him better at something is work of his paws, or it stands here with its reason.
+const NO_WORK: [RegExp, string][] = [
+  [/^(Caught (a|no) fish|Got seeds out of a pine cone)$/, 'food for the day'], [/^(Took bark from a tree|Peeled bark off a birch|Broke (dead branches|dry twigs) off a |Pulled up young plants)/, 'he only gathers it'], [/^(Put wood on the fire|Put thing into the fire)$/, 'it feeds a fire'],
+  [/^(Tried to make a fire|A pot broke in the fire)$/, 'nothing came of it'], [/^(Threw thing|Blew into thing|Put stones on each other|Let a small boat of bark go)/, 'play'], [/^Watered a young tree$/, 'water for the day, as for all plants'],
+]
+test('each kind of work that makes him better is on the one list of what came from his paws', () => {
+  const found = new Set<string>(), dir = new URL('../src/server/', import.meta.url)
+  for (const f of readdirSync(dir)) for (const line of readFileSync(new URL(f, dir), 'utf8').split('\n')) {
+    const parts = f === 'playing.ts' ? (/#do\('/.test(line) && /'(crafting|building|throwing|singing|gardening)'/.test(line) ? [line] : []) : [...line.matchAll(/event: (.*?)\bskill: /g)].map(m => m[1]!)
+    for (const p of parts) for (const m of p.replace(/\$\{[^{}`]*\}/g, 'thing').matchAll(/(?<=[`'])\p{Lu}[^`'$]*(?=[`'$])/gu)) if (!/^You /.test(m[0])) found.add(m[0].endsWith(' ') ? `${m[0]}thing` : m[0])
+  }
+  assert(found.size > 45, `${found.size}`)
+  const lost = [...found].filter(t => !fromPaws(t) && !NO_WORK.some(([r]) => r.test(t))); assert.deepEqual(lost, [], 'new: put it into FROM_PAWS in src/shared/speech.ts, or here with its reason')
+  for (const [r, why] of NO_WORK) assert([...found].some(t => r.test(t) && !fromPaws(t)), why)
+  for (const t of ['Hung herbs on the drying rack', 'Hung fish under the roof', 'Split a rock into two halves', 'Burned a hollow into a log', 'Gave the bees a home', 'Dug a row in the garden', 'Built the hut', 'Worked on the hut', 'Mended the hut', 'Laid the path of flat stones', 'Closed a hole in the ground', 'Wrote a text', 'Drew a picture']) assert(fromPaws(t), t)
+  for (const t of ['Made the sky clear', 'Dried his fur', 'Laid down 3 sticks', 'Dug up the nuts of the squirrel', 'Gathered 3 nuts', 'Ate fish', 'Drew said: "hello"', 'Put on the hat', 'Put 3 herbs in a heap']) assert(!fromPaws(t), t)
 })
 
 test('what a visitor says is never the work of his paws, also when the name is Drew', async t => {

@@ -53,6 +53,8 @@ export const outOf = (b: At, u: number, v: number): Pt => { const c = Math.cos(b
 
 // ---- homes. A house is 3.6 m by 3.4 m, a shelter is small and open to the front
 
+/** Metres that he needs to stand, up to the tips of his ears. */
+export const STANDS = 1.45
 export const HU = 1.8, HV = 1.7, HIGH = 1.75, TOP = 3.05
 const LOW = { u: 1.05, back: -1, front: 0.45 }
 export type Home = At & { id: string; kind: 'house' | 'shelter'; parts: Built[] }
@@ -262,12 +264,15 @@ export function siteFor(kind: 'house' | 'shelter', built: Built[], me: { x: numb
   return why
 }
 
+const isWhole = (h: Home) => h.kind === 'shelter' && (['frame', 'cover'] as const).every(w => partOf(h, w)?.left === 0)
+/** A shelter that he only began, when another home of his has a whole roof. Nothing without "home". */
+export const isStray = (h: Home, built: Built[]): boolean => grows('home') && h.kind === 'shelter' && !isWhole(h) && !roofed(h) && homesOf(built).some(o => o !== h && (isWhole(o) || (o.kind === 'house' && roofed(o))))
 /** The places that he made. The nearest one of a name is the one he means. */
 export function placesOf(s: Mine): Place[] {
   const out: Place[] = []
   for (const h of homesOf(s.built)) {
     const own = h.parts.find(p => p.home)?.home
-    out.push({ name: own ?? (h.kind === 'shelter' ? 'shelter' : roofed(h) || h.parts.some(p => p.what === 'wall') ? 'house' : 'posts'), at: [h.x, h.z], stand: h.kind === 'shelter' ? outOf(h, 0, 0.05) : outOf(h, -0.5, HV - 0.5) })
+    out.push({ name: own ?? (h.kind === 'shelter' ? (isStray(h, s.built) ? 'row of leaning sticks' : 'shelter') : roofed(h) || h.parts.some(p => p.what === 'wall') ? 'house' : 'posts'), at: [h.x, h.z], stand: h.kind === 'shelter' ? outOf(h, 0, 0.05) : outOf(h, -0.5, HV - 0.5) })
   }
   for (const b of s.built) if (!b.site && !b.held) { const D = design(b.what); out.push({ name: b.name, at: [b.x, b.z], stand: standOf(b), ...(D.surface && b.left <= 0 && { surface: D.surface }) }) }
   for (const f of s.fires) out.push({ name: 'fire', at: [f.x, f.z], stand: fireStand(f, s.built) })

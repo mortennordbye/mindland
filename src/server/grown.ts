@@ -23,6 +23,7 @@ import { Drives } from './drives.ts'
 import { Farm } from './farm.ts'
 import { Feels } from './feels.ts'
 import { Bees } from './bees.ts'
+import { Interests } from './interests.ts'
 import type { Invention } from './inventions.ts'
 import type { Judge } from './judge.ts'
 import { NeedKeeper } from './needs.ts'
@@ -45,11 +46,12 @@ import { Stone } from './stone.ts'
 import { Hangs } from './stores.ts'
 import { Swift } from './swift.ts'
 import { Trails } from './trails.ts'
+import { Troubles } from './troubles.ts'
 import type { Try } from './trying.ts'
 import { Wisdom } from './wise.ts'
 
 /** The parts with a voice of their own, see part.ts, in their order. sprout moves the time of a take, so it comes before those that read it. farm comes before pets, so that "let the cow into the pen" is about the pen. bees comes before boat: both make a log hollow, and bees leaves it to the boat at the water. wise is the last one: it reads what the others keep. */
-const PARTS = { hangs: Hangs, learns: Learns, sprout: Sprout, lore: Lore, trails: Trails, other: Other, swift: Swift, stone: Stone, ride: Rides, cart: Carts, farm: Farm, bees: Bees, boat: Boat, pets: Pets, birch: Groves, plant: Plants, wise: Wisdom } satisfies Partial<Record<Grow, new (l: Lends) => Part>>
+const PARTS = { hangs: Hangs, learns: Learns, sprout: Sprout, lore: Lore, trails: Trails, other: Other, swift: Swift, stone: Stone, ride: Rides, cart: Carts, farm: Farm, bees: Bees, boat: Boat, pets: Pets, birch: Groves, plant: Plants, wise: Wisdom, interest: Interests, better: Troubles } satisfies Partial<Record<Grow, new (l: Lends) => Part>>
 type Parts = { [K in keyof typeof PARTS]: InstanceType<(typeof PARTS)[K]> }
 const MOST_AT_ONCE = 20 // events that the parts themselves make in one pulse
 

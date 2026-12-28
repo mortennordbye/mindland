@@ -5,7 +5,7 @@
  */
 import { ACTIONS, list, parse, plainOf, stuff, STUFF } from '../shared/craft.ts'
 import { DAY, dayNumber } from '../shared/clock.ts'
-import { likes, usedTo } from '../shared/drive.ts'
+import { likes, usedTo, type DriveFile } from '../shared/drive.ts'
 import { BANNED } from '../shared/grow.ts'
 import { sourceOf } from '../shared/nature.ts'
 import { knownPlaces } from '../shared/seen.ts'
@@ -19,7 +19,7 @@ import type { World } from './world.ts'
 const OLD = 2 // so used to a place, in the count of drive.ts: less than half of its joy is left
 const MOST = 6, FEW = 3 // things in one line, and lines of one kind
 const DOES: Record<string, string> = { walk: 'to walk', look: 'to look at things', gather: 'to gather things', rest: 'to sit still', draw: 'to draw', sing: 'to sing', write: 'to write' } // the kinds of doing(). What his body needs is no choice of his
-const verb = (kind: string): string | undefined => DOES[kind] ?? ((ACTIONS as readonly string[]).includes(kind) ? `to ${kind}` : undefined)
+export const verb = (kind: string): string | undefined => DOES[kind] ?? ((ACTIONS as readonly string[]).includes(kind) ? `to ${kind}` : undefined)
 const the = (name: string) => (/^\p{Lu}/u.test(name) ? name : `the ${name}`)
 const unique = (all: string[]) => [...new Set(all)]
 /** A sentence of the world for this text: without the ones that count something, and short. */
@@ -27,6 +27,9 @@ export const without = (text: string): string => brief((sayable(text).match(/[^.
 /** The name of a step or a wish inside a line: no point at its end. */
 const inside = (text: string) => brief(text).replace(/[\s.]+$/, '')
 
+/** What his paws like, out of what he felt after it: "to tie", the dearest first. */
+export const likedActs = (f: DriveFile): string[] => Object.keys(f.acts).filter(k => verb(k) && f.acts[k]!.n >= 3 && likes(f, k) > 0.1).sort((a, b) => likes(f, b) - likes(f, a)).slice(0, FEW)
+export const AFTER_THIS = 'After this you felt better than before: '
 /** The facts, one text for each. steps: his log, for what he took and tried. */
 export function ahead({ world, memory, steps }: { world: World; memory: Memory; steps: readonly Step[] }): string[] {
   const s = world.state, now = world.now(), drives = world.grown.drives
@@ -42,8 +45,8 @@ export function ahead({ world, memory, steps }: { world: World; memory: Memory; 
   // ---- what he saw himself, and never came to. He can only say what he remembers
   const been = new Set([...steps.map(j => j.place), ...memory.moments.map(m => m.place)]), near = (p: { at: [number, number] }) => Math.hypot(p.at[0] - s.x, p.at[1] - s.z)
   say(places.filter(p => !Object.hasOwn(f.used, p.id!) && !been.has(p.name)).sort((a, b) => near(a) - near(b)).map(p => the(p.name)), t => `You have seen this, and you do not remember that you ever stood there: ${t}.`)
-  const have = world.making.tries.have(), mine = unique([...Object.keys(have), ...s.heaps.flatMap(h => Object.keys(h.has))]), tried = did.filter(d => d.name === 'try' || d.name === 'gather' || d.name === 'eat')
-  const words = tried.flatMap(d => [d.input.what, d.input.on, d.input.things].flat().filter(v => typeof v === 'string')).flatMap(v => parse(v)?.what ?? []), used = new Set([...words, ...s.ways.flatMap(w => w.of), ...s.built.flatMap(b => Object.values(b.mix).map(m => m.of)), ...Object.keys(f.used).flatMap(k => (k.startsWith('try ') ? k.slice(k.indexOf(' ', 4) + 1).split(',') : []))])
+  const have = world.making.tries.have(), mine = unique([...Object.keys(have), ...s.heaps.flatMap(h => Object.keys(h.has))]), tried = did.filter(d => d.name === 'try' || d.name === 'gather' || d.name === 'eat' || d.name === 'pick_up' || d.name === 'put_down')
+  const words = tried.flatMap(d => [d.input.what, d.input.on, d.input.things, d.input.thing].flat().filter(v => typeof v === 'string')).flatMap(v => parse(v)?.what ?? []), used = new Set([...words, ...s.ways.flatMap(w => w.of), ...s.built.flatMap(b => Object.values(b.mix).map(m => m.of)), ...Object.keys(f.used).flatMap(k => (k.startsWith('try ') ? k.slice(k.indexOf(' ', 4) + 1).split(',') : k.startsWith('gather ') ? [k.slice(7)] : []))])
   const touched = new Set([...used, ...mine, ...Object.keys(s.known).flatMap(k => (/^(ate|well|ill) /.test(k) ? [k.replace(/^\w+ /, '')] : []))]), seen = unique(Object.keys(s.seen.things).flatMap(id => sourceOf(id)?.what ?? []))
   say(seen.filter(k => !touched.has(k)).map(plainOf), t => `You have seen this lie or grow, and you do not remember that you ever had it in your paws: ${t}.`)
   const hands = new Set(did.flatMap(d => (d.name === 'try' ? [d.input.action] : d.name === 'gather' ? ['gather'] : [])))
@@ -71,7 +74,7 @@ export function ahead({ world, memory, steps }: { world: World; memory: Memory; 
   // ---- what he liked
   const liked = memory.tastes.words()
   if (liked) out.push(...liked.split('\n'))
-  say(Object.keys(f.acts).filter(k => verb(k) && f.acts[k]!.n >= 3 && likes(f, k) > 0.1).sort((a, b) => likes(f, b) - likes(f, a)).slice(0, FEW).map(k => verb(k)!), t => `After this you felt better than before: ${t}.`)
+  say(likedActs(f).map(k => verb(k)!), t => `${AFTER_THIS}${t}.`)
   return out
 }
 /** The same as one text for him. */
