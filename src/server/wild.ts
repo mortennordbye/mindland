@@ -182,6 +182,8 @@ export class Wild {
 
   /** Is one of this kind near him now? The same that stand in the list of the animals. */
   near(kind: string): boolean { return this.#near(() => '').some(t => { const name = t.replace(/ \(.*$/, ''); return !name.startsWith('nest of ') && (name === kind || name.endsWith(` ${kind}`)) }) }
+  /** An animal is with him for which he can sit still: no bird, because one is always near. */
+  get company(): boolean { const s = this.#s, d = this.#d, now = this.#w.now(), hog = hogAt(d.hog, now); return (hog.does !== 'den' && far(hog, poseAt(s, now)) < 6) || !!this.#pets(p => p.near(() => ''))?.length || this.beasts.near(() => '').some(t => !/^(nest of|duck|swallow|bat) /.test(t)) }
   #near(where: (x: number, z: number) => string): string[] {
     const s = this.#s, d = this.#d, now = this.#w.now(), me = poseAt(s, now), hog = hogAt(d.hog, now), animals: string[] = this.#pets(p => p.near(where)) ?? []
     const does = { walk: 'it walks', sniff: 'it looks for food', eat: 'it eats', drink: 'it drinks', look: 'it stands still', sit: 'it sits', ball: 'it is rolled up', den: '' }

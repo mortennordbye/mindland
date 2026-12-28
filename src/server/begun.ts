@@ -56,7 +56,8 @@ export function stoodHere(s: State, b: Built, now: number): string {
   return old ? ` ${/^\p{Lu}/u.test(old.name) ? old.name : `Your old ${old.name}`} ${LAY.has(old.what) ? 'lay' : WAS.has(old.what) ? 'was' : 'stood'} just here.` : ''
 }
 
-const BESIDE = 3, AROUND = 6 // metres: what lies beside him, and beside the work
+const BESIDE = 3 // metres: what lies beside him
+export const AROUND = 6 // metres: what lies beside the work
 const LAID = 200 // metres
 const MOST = 3, WALK = 60 // so many other works are told, and only those that are not further away
 const big = (t: string) => t[0]!.toUpperCase() + t.slice(1), isAre = (t: string) => (/s$/.test(t) ? 'are' : 'is')
@@ -111,6 +112,15 @@ function posts_(h: Home, has: string[], next: string, comes: string, way: number
   return `${is} ${has.length ? `It has ${list(has)}.` : now ? `Only ${now.what === 'beams' ? 'the beams' : now.what === 'roof' ? 'a part of the roof' : `a ${now.what}`} of it ${now.what === 'beams' ? 'are' : 'is'} begun.` : ''}${comes}${next && ` ${next}`}`.replace(/ {2,}/g, ' ')
 }
 const CORNERS: Side[] = ['front left', 'front right', 'back right', 'back left']
+/** The parts of a house in their order: one carries the next. */
+const ORDER: [FormName, (Side | undefined)[]][] = [['post', CORNERS], ['beams', [undefined]], ['roof', ['left', 'right']], ['wall', ['back', 'left', 'right', 'front']], ['floor', [undefined]], ['door', [undefined]]]
+/** The part of this house that comes next. undefined: all of it is whole. */
+export const nextOf = (h: Home): FormName | undefined => ORDER.find(([what, sides]) => sides.some(d => partOf(h, what, d)?.left !== 0))?.[0]
+/** With "home": what the next post is, and that the wood which lies here can be it. */
+function postSays(have: Have): string {
+  const is = form('post').roles.post!.is, k = Object.keys(have).filter(k => is(stuff(k)) > 0).sort((a, b) => is(stuff(b)) - is(stuff(a)))[0], one = k && have[k] === 1
+  return `A post is a pole or a log that stands upright in the earth.${k ? ` The ${one ? stuff(k).one : plainOf(k)} that you have here ${one ? 'is' : 'are'} long and thick enough to stand like that${one ? '' : ', each as one post'}.` : ' You have no poles or logs here.'}`
+}
 function shelter(h: Home, have: Have): string | undefined {
   const frame = partOf(h, 'frame'), cover = partOf(h, 'cover')
   if (frame && frame.left > 0) return `Your shelter is not done. The row of leaning sticks is ${farOf(frame)}.${(frame.mix.ridge?.has ?? 0) >= 1 ? ` The ${frame.mix.ridge!.n ? frame.mix.ridge!.of : 'tree'} at the top is there, and ${(frame.mix.lean?.has ?? 0) < 5 ? 'only a few sticks lean on it' : 'sticks lean on it, with open places between them'}.` : ''} ${wants('frame', have, frame)}${cover ? '' : ' No cover lies on the sticks, and rain and wind come through.'}`
@@ -130,19 +140,23 @@ function laid(s: State, h: Home, what: FormName, have: Have): string {
 function house(h: Home, have: Have, way: number, s: State, more: boolean): string | undefined {
   const part = (what: FormName, side?: Side) => partOf(h, what, side), whole = (b?: Built) => b?.left === 0, sides = (what: FormName, all: Side[]) => all.filter(d => whole(part(what, d)))
   const posts = CORNERS.filter(d => whole(part('post', d))), beams = whole(part('beams')), roof = sides('roof', ['left', 'right']), walls = sides('wall', ['back', 'left', 'right', 'front']), floor = whole(part('floor')), door = whole(part('door'))
-  if (posts.length === 4 && beams && roof.length === 2 && walls.length === 4 && floor && door) return
+  const next = nextOf(h)
+  if (!next) return
   const stands = [
     posts.length === 4 ? 'a post at each corner' : posts.length ? `${posts.length > 1 ? 'posts' : 'a post'} at the ${list(posts)} corner` : '', beams && 'the beams on the posts', roof.length === 2 ? 'the roof' : roof.length ? `the ${roof[0]} half of the roof` : '',
     walls.length === 4 ? 'all the walls' : walls.length ? `the ${list(walls)} wall` : '', floor && 'the floor', door && 'the door'].filter(o => typeof o === 'string' && o) as string[]
   const gone = [posts.length < 4 && (posts.length ? 'posts at the other corners' : 'posts at the corners'), !beams && 'beams', roof.length < 2 && (roof.length ? 'the other half of the roof' : 'a roof'), walls.length < 4 && (walls.length ? 'the other walls' : 'walls'), !floor && 'a floor', !door && 'a door'].filter(o => typeof o === 'string')
   // What is begun goes before what is not. Then one part carries the next.
-  const now = h.parts.find(p => p.left > 0 && p.what !== 'steps'), next: FormName = posts.length < 4 ? 'post' : !beams ? 'beams' : roof.length < 2 ? 'roof' : walls.length < 4 ? 'wall' : !floor ? 'floor' : 'door'
+  const now = h.parts.find(p => p.left > 0 && p.what !== 'steps')
   const comes = roof.length < 2 && walls.length < 4 ? ' Rain and wind come in.' : roof.length < 2 ? ' Rain comes in.' : walls.length < 4 || !door ? ' Wind comes in.' : ''
   const why: Partial<Record<FormName, string>> = { post: 'Each post stands in a hole in the earth.', beams: 'The beams lie across from post to post, and nothing carries a roof without them.', roof: 'The roof lies on the beams.', wall: 'The walls stand between the posts.', floor: '', door: 'The door hangs in the front wall.' }
-  if (grows('home')) return `${posts_(h, hasOf(posts.length, beams, roof.length, walls, floor, door), next === 'post' ? 'Beams come on it when a post stands at each corner.' : now ? '' : why[next]!, roof.length ? comes : '', way, s.built, more)} ${now ? `The ${called(now)} ${isAre(called(now))} ${farOf(now)}. ${wants(now.what as FormName, have, now)}` : wants(next, have)}${laid(s, h, now?.what as FormName ?? next, have)}`
+  if (grows('home')) return `${posts_(h, hasOf(posts.length, beams, roof.length, walls, floor, door), next === 'post' ? 'Beams come on it when a post stands at each corner.' : now ? '' : why[next]!, roof.length ? comes : '', way, s.built, more)} ${now ? `The ${called(now)} ${isAre(called(now))} ${farOf(now)}. ${wants(now.what as FormName, have, now)}` : next === 'post' ? postSays(have) : wants(next, have)}${laid(s, h, now?.what as FormName ?? next, have)}`
   if (grows('drive')) return `${hasAndNot(posts.length, beams, roof.length, walls, floor, door, what => h.parts.filter(p => p.what === what && p.left > 0).length, way)}${comes} ${now ? `The ${called(now)} ${isAre(called(now))} ${farOf(now)}. ${wants(now.what as FormName, have, now)}` : `${why[next]} ${wants(next, have)}`.trim()}`
   return `What you build on posts is not a whole house yet.${stands.length ? ` There ${stands.length > 1 || isAre(stands[0]!.split(' at ')[0]!) === 'are' ? 'are' : 'is'} ${list(stands)}.` : ''} Still missing: ${list(gone as string[])}.${comes} ${now ? `The ${called(now)} is ${farOf(now)}. ${wants(now.what as FormName, have, now)}` : `${why[next]} ${wants(next, have)}`.trim()}`
 }
+
+/** The same for this house alone, for one who wants to go on with it. */
+export const houseSays = (s: State, h: Home, time: number): string => house(h, haveAt(s, h), dayOf(time) % 2, s, false) ?? ''
 
 /**
  * What he has begun and not finished, one text for each, the nearest first: what of it stands, what is missing against rain and wind, and what goes into the next part that he does not have there.
