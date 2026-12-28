@@ -52,6 +52,7 @@ export const HIDDEN = [
 /** These look like events and are none: words on the admin page, and cards of the story. */
 export const NO_EVENT = [
   'Ate cooked ', 'Looked into the trap two times', // the points of a finished copy, for the owner
+  'Ate cooked …', 'Built', 'Carried … to …', 'Cooked and ate …', 'Laid down', 'Talked with …', 'Worked on', 'Worked on ', // the box "On his mind", which joins events for the owner: lately.ts
   'A wish came true', 'Broke the …', 'Came back', 'Compared with …', 'Dried food eaten days later', 'Failed …', 'Hid the … under leaves…', 'Kept a thought', 'Let a star fall',
   'Gave him rest', 'Gave him water', 'Kept him dry', 'Kept him warm', 'Kept his food', 'Let go of a wish', 'Made the sky clear', 'Moved the …', 'Put here', 'Put it here', 'Put the … back into the world', 'Put … there', 'Sang …', 'Sent a gust of wind',
   'Laid … on …. …', 'Walked towards', 'Wanted to …. …', // how an act ended, only in the list that he reads: vain.ts

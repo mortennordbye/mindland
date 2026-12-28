@@ -6,8 +6,8 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import './tmp.ts'
 import { Journal } from '../src/server/journal.ts'
-import { agoWords, gaveWords, HURTS, onMind, routineWords, split, type Cares } from '../src/server/onmind.ts'
-import { Wishes } from '../src/server/wishes.ts'
+import { agoWords, ahead, gaveWords, HURTS, onMind, ownNext, routineWords, split, type Cares } from '../src/server/onmind.ts'
+import { Wishes, type Wish } from '../src/server/wishes.ts'
 import { DAY, dayOf, HOUR, hourOf } from '../src/shared/clock.ts'
 import { BANNED } from '../src/shared/grow.ts'
 import type { Habit } from '../src/shared/habits.ts'
@@ -37,7 +37,7 @@ test('it shows his newest words, his wishes, or the plan that he works on', () =
   for (const n of [1, 2, 3]) w.add(`Wish ${n}.`, '', T0 + n, T0)
   const m = onMind(j, w, T0)!
   assert.equal(m.thought, 'The water is cold.'); assert.deepEqual(m.wants, ['Wish 3.', 'Wish 2.', 'Wish 1.']); assert.equal(m.plan, null)
-  assert.deepEqual(Object.keys(m).sort(), ['at', 'clock', 'day', 'feeling', 'next', 'plan', 'thought', 'wants'], 'no cost, no model, no numbers of his mood')
+  assert.deepEqual(Object.keys(m).sort(), ['at', 'builds', 'clock', 'day', 'feeling', 'lately', 'next', 'plan', 'thought', 'wants', 'words'], 'no cost, no model, no numbers of his mood')
   w.plan(fish, [{ text: 'Gather reeds', done: true }, { text: 'Weave a cage' }])
   const p = onMind(j, w, T0)!
   assert.deepEqual(p.plan, { wish: 'To catch a fish.', steps: [{ text: 'Gather reeds', done: true }, { text: 'Weave a cage' }], now: 1 }); assert.deepEqual(p.wants, [])
@@ -72,7 +72,7 @@ test('without his needs nothing is new, and the past and a dead one have none of
   const m = life(), c = cares([need('food', 3)], { ties: [tie('fish trap')] }), plain = m()
   assert.deepEqual(m({ state: {} as State, now: NOW }), plain)
   assert.deepEqual(m(c, T0 + 2 * MIN), m(undefined, T0 + 2 * MIN))
-  assert.deepEqual(m(cares([need('food', 4)], { died: true, ties: [tie('fish trap')] })), plain)
+  assert.deepEqual(m(cares([need('food', 4)], { died: true, ties: [tie('fish trap')] })), { ...plain, next: [] }, 'and for a dead one nothing comes next')
   assert.deepEqual(Object.keys(m(c)).filter(k => !(k in plain)).sort(), ['body', 'learned', 'looksAfter', 'waits'])
 })
 test('his body: only what is not well, in the order of his needs, and nothing when all is well', () => {
@@ -115,4 +115,50 @@ test('what he learned stays for a day, and comes back when the same need presses
 })
 test('each need has words for each of its steps, without digits and software words', () => {
   for (const k of NEED_KEYS) { assert.equal(FEELS[k].length, EDGES[k].length, k); for (const t of [...FEELS[k], HURTS[k]]) assert.ok(t.length < 30 && !/\d/.test(t) && !BANNED.test(t), t) }
+})
+
+// ---- what comes next, what he did and what he builds
+const clock = (h: number) => NOW + (h - 15) * HOUR, say = (t: string, h: number) => { const o = ownNext(t, clock(h)); return [o.text, o.later ? Math.round(hourOf(o.later.at) * 10) / 10 : null] }
+const wish = (id: number, steps: string[], more: Partial<Wish> = {}): Wish => ({ id, at: T0, text: `Wish ${id}.`, when: '', due: null, is: 'open', ended: null, met: T0, plan: steps.map(text => ({ text })), ...more })
+
+test('his own sentence is cut only at the end of a clause, and a condition stays with it', () => {
+  assert.deepEqual(say('When the sun is lower I will sit a little way off from the hedgehog, without reaching for it, so that it gets used to me.', 9), ['Sit a little way off from the hedgehog', 17.5])
+  assert.deepEqual(say('I will hang the herbs now, and in the evening I will sit by the fire.', 9), ['Sit by the fire', 17.5])
+  assert.deepEqual(say('I will rest first, then go to the fire in the evening.', 9), ['Rest first, then go to the fire in the evening', null], 'the evening is not when he rests')
+  assert.deepEqual(say('I want to see the lake.', 9), ['I want to see the lake', null], 'a wish does not become a promise')
+  assert.equal(say('If the rain stops, I will go out to the far lake and look for reeds there.', 9)[0], 'If the rain stops, I will go out to the far lake and look for reeds there')
+  assert.equal(say('If the rain stops I will go out.', 9)[0], 'If the rain stops I will go out')
+  assert.equal(say('I will look, and if there is one, I will take it home and cook it over the fire.', 9)[0], 'Look, and if there is one, I will take it home and cook it over the fire')
+})
+test('only words that say when he does it are a time', () => {
+  assert.equal(say('I will gather grass for the night.', 9)[1], null); assert.equal(say('I will dry the herbs that got wet last night.', 9)[1], null); assert.equal(say('I will keep this, so I can look again tomorrow.', 9)[1], null); assert.equal(say('I will sit where the sun is warm.', 9)[1], null)
+  assert.deepEqual(say('I sleep until the morning, when I will search the pines.', 23), ['Search the pines', 5.6])
+})
+const tomorrow = (t: string) => ahead({ text: t, at: clock(9) }, undefined, [], clock(9))
+test('what is next: the plan in front when its time is now, and one row for later', () => {
+  const house = wish(1, ['Raise posts at the other corners.', 'Bind beams']), company = wish(2, ['Sit a little way off from it in the evening, without reaching for it, so it gets used to me'], { each: 'evening' }), none = { text: '', at: clock(9) }
+  assert.deepEqual(ahead(none, house, [house, company], clock(9)), [{ when: 'After this', text: 'Raise posts at the other corners' }, { when: 'This evening', text: 'Sit a little way off from it in the evening' }])
+  assert.deepEqual(ahead(none, company, [house, company], clock(9)), [{ when: 'This evening', text: 'Sit a little way off from it in the evening' }], 'by day it is not what comes after this')
+  assert.deepEqual(ahead(none, company, [company], clock(19)), [{ when: 'After this', text: 'Sit a little way off from it in the evening' }])
+  assert.deepEqual(ahead(none, company, [company], clock(23)), [{ when: 'Tomorrow evening', text: 'Sit a little way off from it in the evening' }])
+  assert.deepEqual(ahead({ text: 'In the evening I will sit by the hedgehog.', at: clock(9) }, house, [house, company], clock(10)).map(n => n.text), ['Raise posts at the other corners', 'Sit by the hedgehog'], 'his newest words for the evening, and not two rows for it')
+  assert.deepEqual(ahead(none, undefined, [], clock(9)), []); assert.deepEqual(ahead(none, { ...house, plan: [{ text: 'Raise posts', done: true }] }, [], clock(9)), [])
+})
+test('without a plan his own sentence stands there, and not when its time is over', () => {
+  assert.deepEqual(tomorrow('I will go to the stream.'), [{ when: 'Soon', text: 'Go to the stream' }]); assert.deepEqual(tomorrow('Tomorrow I will look for reeds.'), [{ when: 'Tomorrow', text: 'Look for reeds' }]); assert.deepEqual(tomorrow('This morning I will look for reeds.'), [{ when: 'Soon', text: 'Look for reeds' }])
+  const eve = { text: 'In the evening I will sit by the fire.', at: clock(9) }
+  assert.deepEqual([clock(18), clock(23)].map(t => ahead(eve, undefined, [], t)), [[{ when: 'Soon', text: 'Sit by the fire' }], []])
+  assert.deepEqual(ahead({ text: 'I will lie down in my bed.', at: clock(22) }, undefined, [], clock(23), true), [], 'he sleeps already'); assert.deepEqual(ahead({ text: 'I will go to the stream.', at: clock(9) - 2 * DAY }, undefined, [], clock(9)), [])
+})
+test('a long thought ends at a sentence, all of it is there too, and nothing stands there twice', () => {
+  const m = (text: string, c?: Partial<Cares['state']>) => { const dir = folder(), j = new Journal(dir); j.write(thought(clock(14), [text])); return onMind(j, new Wishes(dir), T0, undefined, { state: { events: [], built: [], ...c } as unknown as State, now: NOW })! }
+  const one = 'The grass is wet and the stream is loud today, and I hear a bird that I do not know.', two = 'It sits high in the great tree, where the leaves are thick, and it does not stop for me.', all = m(`${one} ${two} I will go to the stream.`)
+  assert.deepEqual([all.thought, all.words, all.next], [one, `${one} ${two} I will go to the stream.`, [{ when: 'Soon', text: 'Go to the stream' }]])
+  const only = m('I will go to the stream.'); assert.deepEqual([only.thought, only.next], ['I will go to the stream.', []])
+  const dead = m(`${one} I will go to the stream.`, { died: { at: NOW }, events: [{ at: clock(14), text: 'Washed' }] } as never); assert.deepEqual([dead.next, dead.lately, dead.builds], [[], [], null])
+})
+test('a moment of the past has what he did until then, and no steps of a plan', () => {
+  const dir = folder(), j = new Journal(dir), w = new Wishes(dir); j.write(thought(clock(9), ['The sun is up. In the evening I will sit by the fire.'])); w.plan(w.add('A house.', '', T0, T0)!, [{ text: 'Raise posts' }])
+  const m = onMind(j, w, T0, clock(10), { state: { events: [{ at: clock(8), text: 'Washed' }, { at: clock(11), text: 'Drank water' }], built: [] } as unknown as State, now: clock(10) })!
+  assert.deepEqual(m.lately, [{ clock: '08:00', text: 'Washed' }]); assert.deepEqual(m.next, [{ when: 'This evening', text: 'Sit by the fire' }]); assert.equal(m.plan, null)
 })

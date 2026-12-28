@@ -31,6 +31,12 @@ export function doing(s: State, sitting = false): string {
   }
 }
 
+/** The same for the box under his name. While he rests or sleeps it also says how long that still takes for the person who looks, when the world knows it. fast: in a short night no time of theirs is true. */
+export function doesFor(s: State, now: number, sitting = false, fast = false): string {
+  const a = s.activity, rests = !s.died && !fast && (a.kind === 'rest' || a.kind === 'sleep') && a.until > now
+  return `${doing(s, sitting)}${rests ? `, ${left(a.until - now)} your time` : ''}`
+}
+
 const PART: [number, string][] = [[0.1, 'only begun'], [0.22, 'still far from done'], [0.29, 'a quarter done'], [0.37, 'a third done'], [0.47, 'almost half done'], [0.55, 'half done'], [0.63, 'a little over half done'], [0.71, 'two thirds done'], [0.85, 'three quarters done'], [0.99, 'almost done']]
 const LEAST = 60_000, AFTER = 5000 // AFTER: the world needs a moment to say what comes next
 /**

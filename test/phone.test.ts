@@ -28,6 +28,7 @@ test('the browser keeps what was chosen, but no open menu and no open field, and
 test('the line is short while he sleeps, and no other words are cut', () => {
   const line = (t: string) => inLine(t).filter(([, stays]) => stays).map(([w]) => w).join(''), whole = (t: string) => inLine(t).map(([w]) => w).join('')
   for (const t of ['Asleep until about 22:56', 'Asleep in the shelter until about 22:56']) { assert.equal(line(t), 'Asleep until 22:56'); assert.equal(whole(t), t) }
+  assert.equal(line('Resting until 10:00, 10 min your time'), 'Resting until 10:00'); assert.equal(line('Asleep until about 22:56, 1 h 5 min your time'), 'Asleep until 22:56'); assert.equal(whole('Asleep in the shelter until about 22:56, 1 h 5 min your time'), 'Asleep in the shelter until about 22:56, 1 h 5 min your time')
   for (const t of ['Walking about', 'Walking to the pool', 'Asleep']) assert.equal(line(t), t)
 })
 test('the page has each button of a phone one time, and a computer shows none of them', () => {
