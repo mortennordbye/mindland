@@ -28,31 +28,34 @@ import type { Tried } from './tried.ts'
 import { aboutNeed } from './wishes.ts'
 
 /** about: a key: act:tie, thing:whistle, animal:hedgehog, place:1,-2:pool, stuff:reed, person:Ann, deed:split a rock. question: his words, as "if the whistle can call someone near". found: what came of it, the newest last. fed: when something new last came of it. same: so many times in a row the same came. asked: so often it came to his mind since then. */
-export type Interest = { about: string; words: string; question: string; found: string[]; born: number; fed: number; same: number; asked?: number; told?: number; woke?: number; heard?: string[] } // heard: what came of it already, without its numbers
+export type Interest = { about: string; words: string; question: string; found: string[]; born: number; fed: number; same: number; asked?: number; told?: number; woke?: number; heard?: string[]; on?: { day: number; told: number; anew?: true } } // heard: what came of it already, without its numbers. on: the last day of his life on which it came to his mind or began anew, and how often it came then
 /** What he met, without a need. days: on which days of his life, the last ones. did: his paws did something with it. */
 type Met = { days: number[]; at: number; did?: true }
 type File = { v: 1; all: Interest[]; met: Record<string, Met>; told: number; stopped: Record<string, number> } // told: when one of them last came to his mind. stopped: when a usual round last stopped at one
 /** One line for the dream. name: how the key is called there. */
 export type Seed = { key: string; name: string; text: string }
-/** What an act of his came to. news: what happened in it. */
-export type Came = { name: string; input: Record<string, unknown>; result: string; news: readonly string[]; failed: boolean }
+/** What an act of his came to. news: what happened in it. by: what changed the cup, when he only comes by and sees it (cup.ts). */
+export type Came = { name: string; input: Record<string, unknown>; result: string; news: readonly string[]; failed: boolean; by?: 'fire' | 'air' }
 /** An act of one of his last thoughts, as his journal has it. */
 export type Done = { name: string; ok?: boolean }
 
 export const MOST = 3
-const FOUND = 3, HEARD = 12, SEEDS = 6, MOST_MET = 80, DAYS = 4, LONG = 110, SAME = 4, NEAR = 12, FAR = 40 // the last two in metres: near him, and too far to say where it lies
+const FOUND = 3, HEARD = 12, SEEDS = 6, MOST_MET = 80, DAYS = 4, LONG = 110, SAME = 4, A_DAY = 2, NEAR = 12, FAR = 40 // A_DAY: so often the same question on one of his days. The last two in metres: near him, and too far to say where it lies
 const ANIMALS = ['hedgehog', 'squirrel', 'fox', 'hare', 'deer', 'owl', 'duck', 'magpie', 'bat', 'frog', 'mole']
 const RESTS = 5 * DAY, APART = 3 * HOUR, FARTHEST = 2 * DAY, NEW_AGAIN = 2 * DAY // so long without anything new, and it rests; so long between two times that one comes to his mind, and for the same question twice as long after each time that nothing new came of it, up to FARTHEST; so long an interest is safe from a new one that wants its room
 const MEAL = /\b(food|eat|eats|ate|meal|hungry|hunger|cook\w*|taste\w*)\b/i, NOT_HIS = /^(moon|mist|snow|rainbow|butterfly|bird|beside|heap|fish|message|letter|mailbox|swing|boat|it is .*|.* eats|food for .*|sign .*|a mark on the wall)$/
 const HOME = new Set(['mailbox', 'fish trap', 'drying rack', 'frame', 'cover', 'bed of leaves', 'post', 'beams', 'roof', 'wall', 'door', 'floor', 'garden bed'])
 const LOOKING = new Set(['look_at']), GOING = new Set(['walk_to', 'walk_softly_to', 'pick_up', 'put_down']), IN_HEAD = new Set(['say', 'talk_to_yourself', 'remember', 'wish', 'change_wish', 'choose_name', 'feel', 'keep_thought', 'go_over_thoughts', 'write_diary', 'read_diary', 'look_at']), NO_DEED = new Set([...[...IN_HEAD].filter(n => !LOOKING.has(n)), 'eat', 'drink', 'wash', 'sleep', 'rest', 'walk', 'turn', 'relieve_yourself', 'look_after', 'take_apart']) // GOING: to go there or to take it is no answer
 const PAUSE = new Set(['rest', 'sleep', 'eat', 'drink', 'wait']), CARE = new Set([...IN_HEAD, ...PAUSE, 'wash', 'relieve_yourself', 'walk', 'turn']) // after one of PAUSE he is free, and CARE is no work
-const TOLD = /^(?:(?:rain fell into|less water is in) .+ than before|white steam comes up from .+)/i // what a cup says of itself when he comes by, see cup.ts
-/** What a fire, the rain and the frost do with the water in his cup: first how a question names them, then what only they do. */
-const DOES = [[/\b(?:fires?|flames?|embers|coals|hearth)\b/i, /\b(?:white steam|dry and hot)\b/i], [/\brain(?:s|y)?\b/i, /\brain fell\b/i], [/\b(?:ice|icy|frost|snow|winter|freeze|freezes)\b/i, /\bice\b/i]] as const
-/** Does this say what he wondered about, also when it came by itself? The rain in his cup says nothing about a fire. */
-const answers = (question: string, text: string) => DOES.some(([asks, is]) => asks.test(question) && is.test(text))
-const wantsFire = (question: string) => DOES[0][0].test(question)
+/** What a cup says of itself when he comes by, see cup.ts. */
+const TOLD = /^(?:(?:rain fell into|less water is in) .+ than before|white steam comes up from .+|no water is in .+ any more|the water in .+ is gone|what is in .+ is ice|the ice in .+ is water again)/i, UNSEEN = /^you do not see .+ (?:now|here)\.?$/i
+/** What can change the water in his cup: first how a question names it, then what only this does. The sun and the wind leave no words of their own. */
+const CAUSES = { fire: [/\b(?:fires?|flames?|embers|coals|hearth|hot|heats?|heated|heating|boils?|boiling|steams?|steaming)\b/i, /\bwhite steam\b|\bdry and hot\b/i], rain: [/\b(?:rain|rains|rainy|raining|rainwater|sky)\b/i, /\brain fell\b/i], frost: [/\b(?:ice|icy|frost|frosty|snow|snows|winter|freeze|freezes|freezing|frozen|cold)\b/i, /\bice\b/i], air: [/\b(?:sun|sunny|sunlight|wind|air)\b/i, undefined] } as const
+type Cause = keyof typeof CAUSES
+const KINDS = Object.keys(CAUSES) as Cause[], didIt = (text: string) => KINDS.filter(k => CAUSES[k][1]?.test(text)), named = (question: string) => KINDS.filter(k => CAUSES[k][0].test(question))
+/** Does this change of his cup say something about his question? Not when the question names another cause: the rain says nothing about a fire. by: what did it, when the words do not say so. */
+const answers = (question: string, text: string, by?: Cause) => { const asks = named(question), did = didIt(text); return !asks.length || (did.length ? did : by ? [by] : []).some(k => asks.includes(k)) }
+const wantsFire = (question: string) => /\b(?:fires?|flames?|embers|coals|hearth)\b/i.test(question)
 /** Is his head free now? After a rest, a sleep, food or a drink, and when his last thoughts brought no work. */
 const isFree = (lately: readonly (readonly Done[])[]) => { const last = lately.flat().findLast(d => !IN_HEAD.has(d.name)); return lately.flat().every(d => CARE.has(d.name)) || (!!last && last.ok !== false && PAUSE.has(last.name)) }
 const NUMBER = /\b(a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|many|some|\d+)\b/gi, ASKS = /^(if|whether|how|what|where|why|who|when|which)\b/i, ADVICE = /\b(should|must|ought|have to|could|need to)\b/i
@@ -82,10 +85,11 @@ export function keyOf(id: string, s: State, kindOfPet: (id: string) => string | 
 }
 
 const isOne = (o: unknown): o is Interest => { const i = o as Interest; return !!i && typeof i === 'object' && [i.about, i.words, i.question].every(t => typeof t === 'string' && t) && Array.isArray(i.found) && i.found.every(t => typeof t === 'string') && [i.born, i.fed, i.same].every(Number.isFinite) }
-/** For some days what a cup said of itself was kept as what came of his question. It goes, and what he tried stays. */
+/** For some days the rain in his cup, and an animal that he did not see, were kept as what came of his question. That goes, and what is true stays. Less water has no cause in its words: it goes only when such a false one is there and nothing true of the cause. */
 const cleaned = (i: Interest): Interest => {
-  const isTrue = (t: string) => !TOLD.test(t) || answers(i.question, t), found = i.found.filter(isTrue), heard = Array.isArray(i.heard) ? i.heard.filter(isTrue) : undefined
-  return !i.about.startsWith('thing:') || !isCup(idOf(i.about)) || (found.length === i.found.length && heard?.length === i.heard?.length) ? i : { ...i, found, ...(heard && { heard }), same: 0 }
+  const heard = Array.isArray(i.heard) ? i.heard : [], all = [...i.found, ...heard], cup = i.about.startsWith('thing:') && isCup(idOf(i.about)), told = cup ? all.filter(t => TOLD.test(t) && didIt(t).length) : [], old = told.some(t => !answers(i.question, t)) && !told.some(t => answers(i.question, t))
+  const isTrue = (t: string) => !UNSEEN.test(t) && (!cup || !TOLD.test(t) || (didIt(t).length || old ? answers(i.question, t) : true)), found = i.found.filter(isTrue)
+  return all.every(isTrue) ? i : { ...i, found, ...(i.heard && { heard: heard.filter(isTrue) }), same: 0 }
 }
 /** A broken file, or one from a later program, is an empty one: then he begins to wonder anew. */
 function read(file: string): File {
@@ -131,10 +135,12 @@ export class Interests implements Part {
     if (from === now) return // a new start: what was before is counted already, or nobody saw how it was
     for (const [id, h] of Object.entries(used)) if (h.at > from && h.at <= now) { const key = keyOf(id, s, p => this.#b.grown?.by('pets', o => o.here.find(b => b.id === p)?.kind)); if (key) this.#meets(key, s, now, calm, /^(try|own|pet|stroke|ride) /.test(id)) }
   }
-  /** He went far away from a thing and is near it again: then its question does not wait longer for what was before. */
+  /** He went far away from a thing and is near it again: then its question does not wait longer for what was before. Once in a day of his. */
   #back() {
-    for (const i of this.#f.all) if (kindOf(i.about) === 'thing') { const d = this.#off(i.about); if (d >= FAR) this.#away.add(i.about); else if (d < NEAR && this.#away.delete(i.about) && i.asked) { delete i.asked; this.#keep() } }
+    for (const i of this.#f.all) if (kindOf(i.about) === 'thing') { const d = this.#off(i.about); if (d >= FAR) this.#away.add(i.about); else if (d < NEAR && this.#away.delete(i.about) && i.asked && !this.#on(i).anew) { delete i.asked; i.on = { ...this.#on(i), anew: true }; this.#keep() } }
   }
+  /** What this question did today. */
+  #on(i: Interest): NonNullable<Interest['on']> { const day = dayNumber(this.#b.state.born, this.#b.now()); return i.on?.day === day ? i.on : { day, told: 0 } }
   /** He met it. That wakes one that rests. Only what he did without a need counts as something that held him. */
   #meets(key: string, s: State, now: number, calm: boolean, did = false) {
     const i = this.#f.all.find(o => o.about === key), was = this.#f.met[key]
@@ -167,7 +173,7 @@ export class Interests implements Part {
     if (c.name === 'try' && !byItself) for (const o of [...s.items, ...s.built]) { const key = `thing:${o.id}`; if (!this.#f.met[key]?.did && keyOf(o.id, s) && (o.id === s.holding || says(bare(o.name).split(' ').at(-1)!, JSON.stringify(c.input)) || this.#isAbout(key, c))) this.#meets(key, s, now, false, true) }
     if (of.some(t => { const w = parse(t)?.what; return !!w && isFood(w) }) || MEAL.test(String(c.input.idea ?? ''))) return
     for (const i of this.#f.all) {
-      if (!this.#isAbout(i.about, c) || (GOING.has(c.name) || (LOOKING.has(c.name) && (!/^(?:animal|place):/.test(i.about) || i.found.length || /^(You look for|There is no|You know no)|too far away|You hold |There (is|are) no /.test(c.result)))) || (byItself && !answers(i.question, c.result))) continue // a look answers only for an animal or a place
+      if (!this.#isAbout(i.about, c) || (GOING.has(c.name) || (LOOKING.has(c.name) && (!/^(?:animal|place):/.test(i.about) || i.found.length || /^(You look for|There is no|You know no|You do not see)|too far away|You hold |There (is|are) no /.test(c.result)))) || (byItself && !answers(i.question, c.result, c.by))) continue // a look answers only for an animal or a place
       const { text, is } = this.#says(c) ?? {}
       if (this.#rests(i, now)) i.woke = now
       if (!text || !is) continue
@@ -206,15 +212,15 @@ export class Interests implements Part {
     if (kind === 'act') { const k = this.#untried(id, tried); return k ? `Here ${/[^s]s$/.test(plainOf(k)) ? 'are' : 'is'} ${plainOf(k)}, and you do not remember that you ever did it with that.` : '' }
     return kind === 'animal' && this.#isNear(i.about, tried) ? 'It is near you now.' : ''
   }
-  /** One of his questions, with what last came of it and what is true here. It comes by day in a free moment, at most every three hours, when he is well and not afraid. While nothing new comes of it, the same question waits twice as long each time. tried: what his journal knows of his tries. lately: the acts of his last two thoughts. It counts only after came(). */
+  /** One of his questions, with what last came of it and what is true here. It comes by day in a free moment, at most every three hours, when he is well and not afraid. While nothing new comes of it, the same question waits twice as long each time, and it comes twice in a day of his at most. Not in a look that tells a fact about its own thing. tried: what his journal knows of his tries. lately: the acts of his last two thoughts. It counts only after came(). */
   passing(tried: Tried = () => undefined, lately: readonly (readonly Done[])[] = []): { text: string; came(): void } | undefined {
-    const s = this.#b.state, now = this.#b.now(), f = this.#f
+    const s = this.#b.state, now = this.#b.now(), f = this.#f, facts = this.#b.grown?.said?.now ?? []
     if (s.body.sick || s.body.fear >= 25 || (this.#b.grown?.needs?.all[0]?.step ?? 0) >= 2 || now - f.told < APART || partOfDay(now) === 'night' || !isFree(lately)) return
-    const all = this.awake.filter(i => this.nameOf(i.about) && now - (i.told ?? 0) >= Math.min(FARTHEST, APART * 2 ** Math.max(0, (i.asked ?? 0) - 1))).map(i => ({ i, near: this.#isNear(i.about, tried) })).filter(({ i, near }) => this.#fits(i, near)).sort((a, b) => Number(b.near) - Number(a.near) || (a.i.told ?? 0) - (b.i.told ?? 0)), it = (all.find(o => o.near && o.i.told !== f.told) ?? all.find(o => o.i.told !== f.told) ?? all[0])?.i
+    const all = this.awake.filter(i => this.nameOf(i.about) && this.#on(i).told < A_DAY && !facts.some(t => this.#names(i.about).some(n => says(n, t))) && now - (i.told ?? 0) >= Math.min(FARTHEST, APART * 2 ** Math.max(0, (i.asked ?? 0) - 1))).map(i => ({ i, near: this.#isNear(i.about, tried) })).filter(({ i, near }) => this.#fits(i, near)).sort((a, b) => Number(b.near) - Number(a.near) || (a.i.told ?? 0) - (b.i.told ?? 0)), it = (all.find(o => o.near && o.i.told !== f.told) ?? all.find(o => o.i.told !== f.told) ?? all[0])?.i
     if (!it) return
     const last = it.found.at(-1), none = this.#never(it.about, tried) ? 'You do not remember that you ever tried anything with it.' : 'Nothing has come of it yet.'
     const text = [`You wondered ${toHim(it.question)}.`, last ? (it.same >= SAME ? `It was the same each time: ${low(last)}` : `This came of it last: ${low(last)}`) : none, this.#now(it, tried)].filter(Boolean).join(' ')
-    return { text, came: () => { it.told = f.told = now; it.asked = (it.asked ?? 0) + 1; this.#keep() } }
+    return { text, came: () => { it.told = f.told = now; it.asked = (it.asked ?? 0) + 1; const on = this.#on(it); it.on = { ...on, told: on.told + 1 }; this.#keep() } }
   }
   /** Did he surely never try anything with it? Only for what he found and did not build: what he made he had in his paws, and it can have another name by now. When nobody knows, it is no. */
   #never(key: string, tried: Tried): boolean { const o = kindOf(key) === 'thing' ? this.#b.state.items.find(i => i.id === idOf(key)) : undefined; return !!o && !this.#f.met[key]?.did && tried(o.name) === false }
@@ -251,7 +257,7 @@ export class Interests implements Part {
     const now = this.#b.now(), name = this.nameOf(key), had = this.#f.all.find(i => i.about === key), of = words(`${name} ${idOf(key).replace(/[^a-z]+/gi, ' ')}`)
     const q = plainly(question.replace(/^\s*I wonder(?:ed)?\s+/i, ''), LONG)?.replace(/\.$/, ''), w = plainly(his, LONG)
     if (!name || !q || !w || !ASKS.test(q) || !known(q) || ADVICE.test(q.replace(/\bcould\b/g, '')) || MEAL.test(q) || !this.#exists(q, world) || !mayReachHim(`You wondered ${toHim(low(q))}.`) || ![...words(`${q} ${w}`)].some(x => of.has(x))) return false
-    if (had) { if (had.question === low(q)) return false; Object.assign(had, { question: low(q), words: w, same: 0, woke: now, found: [], heard: [] }); delete had.asked } else {
+    if (had) { if (had.question === low(q)) return false; Object.assign(had, { question: low(q), words: w, same: 0, woke: now, found: [], heard: [] }); delete had.asked; delete had.on } else {
       const room = this.#f.all.length < MOST ? undefined : this.#f.all.filter(i => now - Math.max(i.fed, i.born, i.woke ?? 0) >= NEW_AGAIN).sort((a, b) => a.fed - b.fed)[0]
       if (this.#f.all.length >= MOST && !room) return false
       this.#f.all = [...this.#f.all.filter(i => i !== room), { about: key, words: w, question: low(q), found: [], born: now, fed: now, same: 0 }]

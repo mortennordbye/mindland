@@ -282,3 +282,13 @@ test('who looks in reads what he did, and not what he knows', () => {
   assert.equal(visible('Found out that a stick stays on the water'), null)
   for (const a of ['throw', 'float', 'roll', 'blow']) assert((ACTIONS as readonly string[]).includes(a))
 })
+
+test('the whistle that he names gives its note, also beside a fire, and his breath on the fire stays that', t => {
+  const w = world(t, MEADOW), s = w.state, NOTE = 'A high, soft note comes out of the whistle.'; s.items = [{ id: 'whistle', name: 'wooden whistle', x: s.x, z: s.z }]
+  for (const [id, until] of [['none', 0], ['burns', w.now() + 9 * HOUR], ['ash', w.now() - HOUR]] as const) {
+    s.fires = id === 'none' ? [] : [{ id, x: s.x + 1, z: s.z, until } as never]
+    for (const [action, idea, on] of [['blow', ''], ['blow', 'softly into it'], ['use', 'blow softly into it'], ['blow', 'a sound'], ['blow', 'a note beside the fire'], ['blow', '', 'fire']] as const) { s.holding = 'whistle'; assert.equal(tries(w, action, ['wooden whistle'], idea, on), NOTE, `${id} ${action} ${idea}`) }
+    if (id === 'none') continue
+    s.holding = 'whistle'; assert.notEqual(tries(w, 'blow', [], 'the fire gets bigger'), NOTE)
+  }
+})

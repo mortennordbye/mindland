@@ -16,7 +16,7 @@ import { Mind } from '../src/server/mind.ts'
 import { triedIn } from '../src/server/tried.ts'
 import { onMind } from '../src/server/onmind.ts'
 import { World } from '../src/server/world.ts'
-import { DAY, HOUR, until } from '../src/shared/clock.ts'
+import { DAY, dayNumber, HOUR, until } from '../src/shared/clock.ts'
 import { BANNED, setGrow, type Grow } from '../src/shared/grow.ts'
 
 assert(SEED)
@@ -170,7 +170,7 @@ test('a false result goes when the file loads, a true one stays, and the form of
   const load = (about: string, question: string, found: string[], heard: string[] = [], same = 6) => { a.w.save(); const f = { v: 1, all: [{ about, words: 'The cup.', question, found, born: BORN, fed: BORN, same, asked: 3, told: BORN, heard }], met: { fox: { days: [1], at: BORN } }, told: BORN, stopped: {} }; writeFileSync(file, JSON.stringify(f)); const w = new World(a.dir, a.now); t.after(() => w.stop()); return { f, i: w.grown.part<Interests>('interest')!.all[0]! } }
   const { f, i } = load('thing:cup', FIRE, [RAIN, TRY, LESS], [low, 'less water is in the clay cup than before', 'it hisses'])
   assert.deepEqual(i, { ...f.all[0], found: [TRY], heard: ['it hisses'], same: 0 }, 'nothing else changed, and no word is new to an older program')
-  assert.deepEqual(load('thing:cup', FIRE, [STEAM]).i.found, [STEAM], 'only a fire makes steam, so it is an answer'); assert.deepEqual(load('thing:cup', 'who made the clay cup', [STEAM]).i.found, []); assert.deepEqual(load('thing:cup', 'if rain fills the clay cup', [RAIN]).i.found, [RAIN])
+  assert.deepEqual(load('thing:cup', FIRE, [STEAM]).i.found, [STEAM], 'only a fire makes steam, so it is an answer'); assert.deepEqual(load('thing:cup', 'what the rain does with the clay cup', [STEAM]).i.found, []); assert.deepEqual(load('thing:cup', 'if rain fills the clay cup', [RAIN]).i.found, [RAIN])
   for (const [about, q, was] of [['thing:whistle', 'if the whistle sings', RAIN], ['thing:cup', FIRE, 'The rain fell into the ash.'], ['act:tie', 'what I can tie', STEAM]] as const) { const o = load(about, q, [was], ['x']); assert.deepEqual(o.i, o.f.all[0], `${about} ${was}`) }
 })
 
@@ -192,7 +192,7 @@ test('a question about a thing comes only near it, and the one about a fire only
 test('a question that became quiet begins anew when he comes back to the thing', t => {
   const a = life(t), p = a.part(), s = a.w.state, w = s.items[0]!, x = w.x, i = () => p.all[0]!; a.wonder(); const pulse = () => p.pulse(s, a.now())
   Object.assign(i(), { asked: 4 }); pulse(); assert.equal(i().asked, 4, 'he was here all the time'); w.x = s.x + 60; pulse(); assert.equal(i().asked, 4); s.holding = 'whistle'; pulse(); s.holding = null; assert.equal(i().asked, undefined)
-  Object.assign(i(), { asked: 4 }); w.x = s.x + 60; pulse(); w.x = s.x + 20; pulse(); assert.equal(i().asked, 4, 'not near yet'); w.x = x; pulse(); assert.equal(i().asked, undefined)
+  Object.assign(i(), { asked: 4 }); w.x = s.x + 60; pulse(); w.x = x; pulse(); assert.equal(i().asked, 4, 'once in a day'); a.go(24); w.x = s.x + 60; pulse(); w.x = s.x + 20; pulse(); assert.equal(i().asked, 4, 'not near yet'); w.x = x; pulse(); assert.equal(i().asked, undefined)
 })
 
 test('his mind gives his last acts to his questions', async t => {
@@ -200,4 +200,49 @@ test('his mind gives his last acts to his questions', async t => {
   const step = (kind: string, did?: unknown[] | null) => journal.write({ at: a.now(), kind, place: '', feeling: '', mood: 50, ...(did !== undefined && { did }) } as never); step('thought', [{ name: 'try', input: {} }]); step('thought', [{ name: 'rest', input: {}, ok: true }]); step('thought', null); step('event')
   const client = { messages: { create: async () => ({ content: [{ type: 'text', text: 'Hm.' }], stop_reason: 'end_turn', usage: { input_tokens: 100, output_tokens: 10, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, cache_creation: null } }) as unknown as Anthropic.Message } }
   await new Mind({ world: w, client, purse: new Purse(dir, 1, a.now), see: async () => Buffer.from('x'), model: 'claude-haiku-5-5', gap: 0, memory, journal }).think(); assert.deepEqual(last, [[{ name: 'rest', input: {}, ok: true }], []])
+})
+
+/** He holds a full cup at a fire that burns so long. hours: time goes on in small steps. */
+function atFire(t: TestContext, question = FIRE, burning = 4) {
+  const a = withCup(t, question), { s } = a, cups = a.w.grown.part<Cups>('cup')!, hours = (h: number) => { for (let i = 0; i < h * 12; i++) { a.go(1 / 12); cups.pulse(s, a.now()) } }; a.burns(1.5, a.now() + burning * HOUR); s.holding = 'cup'
+  cups.file.all.cup = { water: 0.9, heat: 10, at: a.now(), x: s.x, z: s.z, held: true, saw: { much: 'full', feel: 'cold' } }; const by = () => { const f = cups.tell(s)[0]?.text; cups.told(); return f }
+  return { ...a, cups, hours, by, seen: () => a.it().found }
+}
+test('he looks at the cup by the fire, and the steam is what came of his question', t => {
+  const a = atFire(t); a.cups.toFire(true); a.hours(0.5); assert.match(a.w.lookAt('clay cup'), /White steam comes up from it\./); assert.equal(a.by(), undefined, 'he saw it already'); assert.deepEqual(a.seen(), [STEAM])
+  const b = atFire(t); b.cups.toFire(true); b.hours(0.5); assert.equal(b.by(), STEAM); (b.part().all[0] as { found: string[]; heard?: string[] }).found = []; delete b.it().heard; b.w.lookAt('clay cup'); assert.deepEqual(b.seen(), [STEAM], 'also when he had seen it steam before he wondered')
+  const c = atFire(t); c.s.fires = []; c.w.lookAt('clay cup'); assert.deepEqual(c.seen(), [], 'a cold cup says nothing about a fire')
+})
+test('the fire took the water while he was away, and that is an answer also after a new start. The air is none', t => {
+  const GONE = 'No water is in the clay cup any more.', leaves = (a: ReturnType<typeof atFire>, h: number) => { const x = a.s.x; a.s.x += 60; a.hours(h); a.s.x = x }
+  const a = atFire(t); a.cups.toFire(true); leaves(a, 8); const saved = JSON.parse(JSON.stringify(a.cups.file)); assert.equal(saved.all.cup.fire, true); assert.equal(a.by(), GONE); assert.deepEqual(a.seen(), [GONE]); assert.equal(a.cups.file.all.cup!.fire, undefined, 'it is told, so it is over')
+  const b = atFire(t); b.cups.toFire(true); leaves(b, 8); b.w.lookAt('clay cup'); assert.deepEqual(b.seen(), [GONE], 'he looks into it first')
+  const c = atFire(t); c.s.fires = []; c.s.holding = null; Object.assign(c.cups.file.all.cup!, { water: 0.02, held: undefined }); assert.equal(c.by(), GONE); assert.deepEqual(c.seen(), [], 'no fire was there')
+  a.w.save(); const file = join(a.dir, 'interests.json'); writeFileSync(file, JSON.stringify({ v: 1, all: a.part().all, met: {}, told: 0, stopped: {} })); const w = new World(a.dir, a.now); t.after(() => w.stop()); assert.deepEqual(w.grown.part<Interests>('interest')!.all[0]!.found, [GONE], 'the next start keeps it')
+})
+test('a cup fact goes only when his question names another cause', t => {
+  const GONE = 'No water is in the clay cup any more.', ICE = 'What is in the clay cup is ice, white and hard.', MELTS = 'The ice in the clay cup is water again.'
+  const all: [string, string[], string[]][] = [['how long water stays in the clay cup', [GONE, LESS, RAIN, STEAM, ICE], []], ['if the clay cup fills when I leave it under the sky', [RAIN], [STEAM]], ['what happens to rainwater in the clay cup', [RAIN], [STEAM, ICE]], ['what happens when the water in the clay cup gets hot', [STEAM], [RAIN, ICE]], ['what the frost does with the clay cup', [ICE, MELTS], [RAIN, STEAM]], ['what the sun does with the clay cup', [], [RAIN, STEAM, ICE]], [FIRE, [STEAM], [RAIN, ICE, MELTS]]]
+  const a = withCup(t), file = join(a.dir, 'interests.json')
+  for (const [question, yes, no] of all) for (const [text, is] of [...yes.map(o => [o, 1] as const), ...no.map(o => [o, 0] as const)]) {
+    Object.assign(a.it(), { question, found: [], heard: [] }); a.saw(text); assert.equal(a.it().found.length, is, `${question}: ${text}`)
+    a.w.save(); writeFileSync(file, JSON.stringify({ v: 1, all: [{ about: 'thing:cup', words: 'The cup.', question, found: [text], born: BORN, fed: BORN, same: 5 }], met: {}, told: 0, stopped: {} })); const w = new World(a.dir, a.now), i = w.grown.part<Interests>('interest')!.all[0]!; w.stop(); assert.deepEqual([i.found.length, i.same], [is, is ? 5 : 0], `saved, ${question}: ${text}`)
+  }
+})
+test('that an animal is not in sight is no answer, also when it is kept already', t => {
+  const a = life(t), p = a.part(), NONE = 'You do not see a hedgehog now.', q = 'where does the hedgehog go'; assert(p.choose('animal:hedgehog', 'The hedgehog walks away.', q, ALL)); p.came({ name: 'look_at', input: { target: 'hedgehog' }, result: NONE, news: [], failed: false }); assert.deepEqual(p.all[0]!.found, [])
+  a.w.save(); writeFileSync(join(a.dir, 'interests.json'), JSON.stringify({ v: 1, all: [{ about: 'animal:hedgehog', words: 'It walks.', question: q, found: [NONE, 'It sniffs at a leaf.'], heard: ['you do not see hedgehog now', 'it sniffs at leaf'], born: BORN, fed: BORN, same: 5 }], met: {}, told: 0, stopped: {} })); const w = new World(a.dir, a.now); t.after(() => w.stop()); const i = w.grown.part<Interests>('interest')!.all[0]!
+  assert.deepEqual([i.found, i.heard, i.same], [['It sniffs at a leaf.'], ['it sniffs at leaf'], 0])
+})
+test('to go away and come back brings a question at most twice in one of his days, also after a new start', t => {
+  const a = life(t); a.wonder(); const s = a.w.state, x = s.x, days = new Map<number, number>(); let p = a.part(), anew = 0
+  for (let h = 0; h < 96; h++) {
+    p.all[0]!.woke = a.now(); s.x = x + 60; p.pulse(s, a.now()); a.go(0.5); s.x = x; const was = p.all[0]!.asked; p.pulse(s, a.now()); if (was && !p.all[0]!.asked) anew++; a.go(0.5)
+    if (h === 30) { a.w.save(); writeFileSync(join(a.dir, 'interests.json'), JSON.stringify({ v: 1, all: p.all, met: {}, told: 0, stopped: {} })); const w = new World(a.dir, a.now); t.after(() => w.stop()); Object.assign(w.state, { x: s.x, z: s.z, items: s.items, born: BORN }); Object.assign(w.state.body, s.body); p = w.grown.part<Interests>('interest')! }
+    const o = p.passing(NEVER, [does('rest')]); if (o) { o.came(); const d = dayNumber(BORN, a.now()); days.set(d, (days.get(d) ?? 0) + 1) }
+  }
+  assert(Math.max(...days.values()) <= 2, JSON.stringify([...days])); assert([...days.values()].filter(n => n === 2).length >= 3, JSON.stringify([...days])); assert(anew <= days.size + 1, `${anew}`)
+})
+test('no question in the look that tells a fact about its own thing', t => {
+  const a = atFire(t); a.cups.toFire(true); a.hours(0.5); const text = a.w.describe(true); assert.match(text, /White steam comes up from the clay cup\./); assert.equal(a.part().passing(), undefined); a.w.told(); assert.match(a.w.describe(true), /clay cup \(/); assert.match(a.part().passing()!.text, /This came of it last: white steam comes up/)
 })
