@@ -92,13 +92,13 @@ function over(c: C, w: number, h: number, from: number, full: number, dark: stri
   c.fillStyle = g; c.fillRect(0, h * from, w, h * (1 - from))
 }
 
-export type Extra = { world?: CanvasImageSource; clear?: boolean; still?: boolean; rate?: number; drawing?: HTMLCanvasElement; foot?: string; top?: number; bottom?: number } // clear: the real land lies under this canvas. rate: how fast the time goes. top, bottom: pixels that the buttons take
+export type Extra = { world?: CanvasImageSource; clear?: boolean; still?: boolean; rate?: number; drawing?: HTMLCanvasElement; foot?: string; top?: number; bottom?: number; right?: number } // clear: the real land lies under this canvas. rate: how fast the time goes. top, bottom: pixels that the buttons take. right: pixels that the list takes
 /** Draws a card at a second of its life. */
-export function paintCard(c: C, w: number, h: number, card: Card, sec: number, o: Extra = {}) {
-  const l = LOOKS[card.theme], u = Math.min(w, h), tall = h > w, still = !!o.still, t = still ? 9 : sec, x = tall ? w * 0.075 : Math.max(w * 0.07, u * 0.08), wide = tall ? w - 2 * x : Math.min(w * 0.68, w - 2 * x), top = Math.max(o.top ?? 0, h * (tall ? 0.1 : 0.09)) + u * 0.015, foot = h - Math.max(o.bottom ?? 0, h * 0.05)
+export function paintCard(c: C, whole: number, h: number, card: Card, sec: number, o: Extra = {}) {
+  const w = whole - (o.right ?? 0), l = LOOKS[card.theme], u = Math.min(w, h), tall = h > w, still = !!o.still, t = still ? 9 : sec, x = tall ? w * 0.075 : Math.max(w * 0.07, u * 0.08), wide = tall ? w - 2 * x : Math.min(w * 0.68, w - 2 * x), top = Math.max(o.top ?? 0, h * (tall ? 0.1 : 0.09)) + u * 0.015, foot = h - Math.max(o.bottom ?? 0, h * 0.05)
   c.save()
   const real = card.kind === 'shot' || !!card.shot
-  if (real) { if (o.world) c.drawImage(o.world, 0, 0, w, h); else c.clearRect(0, 0, w, h) } else land(c, w, h, card, sec, still)
+  if (real) { if (o.world) c.drawImage(o.world, 0, 0, whole, h); else c.clearRect(0, 0, whole, h) } else land(c, whole, h, card, sec, still)
   const small = u * (tall ? 0.043 : 0.036)
   if (card.kind === 'shot') {
     // One line of words on a strip of paper, and the hour on a small one.
@@ -116,7 +116,7 @@ export function paintCard(c: C, w: number, h: number, card: Card, sec: number, o
   if (real) {
     // The first and the last card: the land itself, and large words.
     const dark = l.hills[2], end = card.kind === 'end'
-    over(c, w, h, end ? 0.26 : 0.34, end ? 0.86 : 0.94, dark)
+    over(c, whole, h, end ? 0.26 : 0.34, end ? 0.86 : 0.94, dark)
     const big = fit(c, card.big, tall ? wide : w * (end ? 0.56 : 0.72), h * (end ? (tall ? 0.24 : 0.34) : 0.34), u * (tall ? 0.165 : 0.15), heavy, 0.98), sub = card.small ? small * 1.7 : 0
     const size = small * 1.02, rows = card.rows ?? [], gap = size * 1.62, low = tall ? rows.length * gap + small * 0.8 : 0, y = foot - low - sub - big.high - (o.foot ? small * 1.9 : 0)
     c.font = plain(small * 1.05); c.fillStyle = l.sun; c.textBaseline = 'alphabetic'; c.globalAlpha = out(t / 0.5); c.fillText(card.top, x, y - small * 0.7); c.globalAlpha = 1
