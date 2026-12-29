@@ -16,7 +16,7 @@ import type { Try } from './trying.ts'
 
 /** What the trying lends to this file. */
 type Paws = {
-  over(): boolean; hole(): { x: number; z: number; r: number; deep: number } | undefined; body: Body; have(): Have; heaps(): Heap[]; spill(): string; down(what: string, on: string, n: number): string; thing(name: string, ok?: (b: Built) => boolean): Built | undefined; do(act: Action, hours: number, then: Then): void; fail(act: Action, says: string): string
+  over(): boolean; hole(): { x: number; z: number; r: number; deep: number } | undefined; body: Body; have(): Have; heaps(): Heap[]; spill(at?: string): string; down(what: string, on: string, n: number): string; thing(name: string, ok?: (b: Built) => boolean): Built | undefined; do(act: Action, hours: number, then: Then): void; fail(act: Action, says: string): string
   build(what: FormName, act: Action, have: Have, idea: string): string; learn(act: Action, of: string): void
 }
 const BESIDE = 3, SEES = 4 // metres: what lies beside him, and from where he sees that food became dry
@@ -201,7 +201,7 @@ export class Stores {
     if (isUnder(b)) return this.#underRoof(b, have, hung, full, rest)
     const name = called(b), more = not.length > 1 || (have[not[0] ?? ''] ?? 0) > 1, stays = not.length ? `The ${list(not.map(k => (have[k] === 1 ? stuff(k).one : plainOf(k))))} ${more ? 'do' : 'does'} not hang there. ${more ? 'They fall' : 'It falls'} down at once, and you take ${more ? 'them' : 'it'} up again.${this.firm(not) || (this.never(not) && ` ${this.never(not)}`)}` : '', no = full ? `There is no room for ${Object.keys(hung).length ? 'more' : 'it'} ${inOn(b, name)}.` : ''
     if (!Object.keys(hung).length) return no || stays || `It hangs ${inOn(b, name)} already.`
-    const fell = this.#left + this.#p.spill() // without the basket his paws hold less
+    const fell = this.#left + this.#p.spill(b.id) // without the basket his paws hold less
     const pieces = Object.values(hung).reduce((a, n) => a + n, 0), what = list(Object.keys(hung).map(plainOf)), p = placeAt(s.built, { x: b.x, z: b.z, in: b.id }), wet = rainAt(this.#now, s) * p.rain > 0.05
     this.#p.body.face([b.x, b.z])
     this.#p.do('hang', 0.05 + Math.min(0.4, 0.02 * pieces), { event: `Hung ${what} ${inOn(b, name)}` })
@@ -212,7 +212,7 @@ export class Stores {
     const s = this.#s, them = (h: Have) => list(Object.entries(h).map(([k, n]) => (n === 1 ? stuff(k).one : plainOf(k)))), hang = (h: Have) => (Object.keys(h).length > 1 || Object.values(h)[0]! > 1 ? 'hang' : 'hangs')
     const from = b.what === 'beams' ? 'beams' : 'sticks', no = full ? `No more hangs under your roof. The ${from} are full.` : '', p = placeAt(s.built, { x: b.x, z: b.z, in: b.id }), it = hang(hung) === 'hang' ? 'them' : 'it'
     if (!Object.keys(hung).length) return no || `The ${them(have)} ${hang(have)} under your roof already.`
-    const fell = this.#left + this.#p.spill()
+    const fell = this.#left + this.#p.spill(b.id)
     this.#p.body.face([b.x, b.z]); this.#p.do('hang', 0.05 + Math.min(0.4, 0.02 * Object.values(hung).reduce((a, n) => a + n, 0)), { event: `Hung ${list(Object.keys(hung).map(plainOf))} ${inOn(b, '')}` })
     const other = rest.length ? `The ${list(rest.map(k => (this.#p.have()[k] === 1 ? stuff(k).one : plainOf(k))))} ${rest.length > 1 || (this.#p.have()[rest[0]!]! > 1 && manyOf(plainOf(rest[0]!))) ? 'stay as they are' : 'stays as it is'}.${this.firm(rest) || (this.never(rest) && ` ${this.never(rest)}`)}` : ''
     return [`The ${them(hung)} ${hang(hung)} from the ${from} under your roof.`, p.rain < 0.1 ? `The rain does not reach ${it}.` : p.rain < 0.3 ? `When it rains, only a little of it comes through to ${it}.` : p.rain < 0.55 ? `When it rains, some of it comes through to ${it}.` : `The roof is thin, and when it rains, much of it comes through to ${it}.`, no, other].filter(Boolean).join(' ') + fell

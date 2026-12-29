@@ -30,8 +30,16 @@ export function deadWords(text: string): 'dead' | 'wood' | undefined {
 }
 
 /** Wood that lies or stands in the land: "fallen wood", "dead branches", "sticks from the ground". It is never what stands in a thing of his, but when he names that thing. */
-const LAND = /\b(fallen|dead|deadwood|from the (ground|trees?|forest|woods?))\b/, KEPT = /\b(baskets?|pots?|box|chest|shelf|shelves|rack|stored?|storehouse|left|laid|put|kept|hang\w*)\b/
-export function ofLand(text: string): boolean { const t = text.toLowerCase(), what = stuffIn(t); return grows('sense') && LAND.test(t) && !KEPT.test(t) && (what ? WOOD.includes(what) : ANY.test(t)) }
+const LAND = /\b(fallen|dead|deadwood|from the (ground|trees?|forest|woods?))\b/, KEPT = /\b(baskets?|pots?|box(es)?|chest|bag|shelf|shelves|rack|line|tray|mesh|net|sled|sledge|cart|wagon|raft|boat|pile|heap|stack|bundle|pit|cellar|table|bench|roof|beams?|home|house|hut|cabin|shelter|storehouse|stor(ed?|age)|left|laid|put|kept|saved|gathered|brought|collected|dropped|carried|hang\w*|hung|my|mine|own)\b/
+/** Where a new part of his words begins, and which part only says for what it is or beside what it lies. "Fallen wood for my house" is not in his house. */
+const PART_OF = / (?=(?:for|near|beside|around|round|behind|in|on|from|that|to) )/, ONLY = /^(for|near|beside|around|round|behind|to) /
+/** things: what stands in his world, also under a name that he gave it. */
+export function ofLand(text: string, things: readonly { name: string }[] = []): boolean {
+  const t = text.toLowerCase(), what = stuffIn(t)
+  if (!grows('sense') || !LAND.test(t)) return false
+  const said = ` ${t.split(PART_OF).filter(p => !ONLY.test(p)).join(' ')} `
+  return !KEPT.test(said) && !things.some(b => said.includes(` ${b.name.toLowerCase()} `)) && (what ? WOOD.includes(what) : ANY.test(t))
+}
 
 export const NONE = 'You see no dead branches near you that you reach.'
 const SEES = 5, NEAR = 12, AT_FIRE = 9 // metres: from where he sees the dead branches by himself, how far he looks for wood, and what is still beside his fire

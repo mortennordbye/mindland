@@ -7,6 +7,7 @@ import { fuelIn, fuelOf, list, namesIn, parse, plainOf, some, spark, stuff, type
 import { meansOfFire, unwished } from '../shared/fire.ts'
 import { COOKS, LIGHT } from '../shared/gets.ts'
 import { grows } from '../shared/grow.ts'
+import { OVER } from '../shared/clothes.ts'
 import { waterNear } from '../shared/land.ts'
 import { wished } from '../shared/own.ts'
 import { cook, distanceTo, done, exposure, homeAt, inPot, partOf, type Batch, type Built, type InPot, type Heap, type Home } from '../shared/made.ts'
@@ -55,7 +56,7 @@ const ASH_WORDS = /\b(ash(es)?|embers?|coals|glow\w*|fire ?place|old fire|religh
 const DAMP = 0.3, ALL_WET = 0.6 // from here on he feels it in his paws
 
 /** Wood, grass and leaves. Not food, no tool, and nothing that he worked for. */
-export const laidToBurn = (k: string) => fuelIn(k) > 0 && !stuff(k).food && !stuff(k).tool && !stuff(k).spun && !['rope', 'cloth', 'basket', 'pillow', 'board'].includes(k) && k[0] !== '~'
+export const laidToBurn = (k: string) => fuelIn(k) > 0 && !stuff(k).food && !stuff(k).tool && !stuff(k).spun && !OVER[k] && !['rope', 'cloth', 'basket', 'pillow', 'board'].includes(k) && k[0] !== '~'
 
 export class Fires {
   #p: Lends

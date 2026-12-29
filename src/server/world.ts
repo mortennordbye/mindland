@@ -1016,7 +1016,7 @@ export class World extends EventEmitter {
     if (act === 'put_down') return this.#toPlace(name, thing)
     const s = this.state, wet = act === 'drink' || act === 'wash', t = wet ? 'water' : bare(this.#meant(name.trim().replace(/^the /i, '').toLowerCase())), far = (p: Pt) => Math.hypot(p[0] - s.x, p[1] - s.z)
     const item = act === 'pick_up' || act === 'look_at' ? s.items.find(i => i.name === t && i.id !== s.holding) : undefined, inTrap = (h: State['heaps'][number]) => !!this.grown.feels && s.built.some(b => b.id === h.in && b.what === 'fish trap'), // a fish that swam into his trap he cannot know of
-      wild = ofLand(name), // the wood of the land is not what stands in his basket
+      wild = ofLand(name, s.built), // the wood of the land is not what stands in his basket
       store = (h: State['heaps'][number]) => (wild && keeps(h)) || ((act === 'gather' || act === 'eat') && !HUNG.test(name) && s.built.some(b => b.id === h.in && hangsOn(b))), what = item || wet ? undefined : this.making.tries.kindNear(t, NEAR_BY, h => !inTrap(h) && !store(h)) ?? stuffIn(t)
     const built = act === 'look_at' && !item ? this.making.find(t) : undefined
     if (built && !built.held && distanceTo(built, s.x, s.z) >= REACH && far([built.x, built.z]) < NEAR_BY) { const to = this.making.stand(built); return this.#fewSteps([built.x, built.z], to, to, /^\p{Lu}/u.test(built.name) ? built.name : `the ${built.name.replace(/^(the|my|an?) /, '')}`) }
@@ -1049,9 +1049,9 @@ export class World extends EventEmitter {
     const fire = LAID_ON_FIRE.test(on.trim().toLowerCase()), p = AT_HOME.test(on.trim().toLowerCase()) ? this.place('home') : this.place(fire ? 'fire' : words) ?? this.place(bare(this.#meant(words)))
     const far = (o: Pt) => Math.hypot(o[0] - s.x, o[1] - s.z), built = p || fire ? undefined : /\bleaning\b/.test(words) ? s.built.filter(b => b.what === 'frame').sort((a, b) => far([a.x, a.z]) - far([b.x, b.z]))[0] : this.making.find(words)
     if (built && !built.held) { const to = this.making.stand(built); return far([built.x, built.z]) < NEAR_BY && far(to) >= 0.2 ? this.#fewSteps([built.x, built.z], to, to, `the ${calledWork(built)}`) : undefined }
-    const burns = (f: { until: number }) => f.until > this.now(), wants = !p && ASH_PLACE.test(words) ? s.fires : fire && this.making.tries.forAsh(thing) && !s.fires.some(f => burns(f) && far([f.x, f.z]) < NEAR_BY) ? s.fires.filter(f => !burns(f)) : []
-    const ash = [...wants].sort((a, b) => far([a.x, a.z]) - far([b.x, b.z]))[0] // the ash that he names, and for his wood also the ash when no fire burns near
-    if (ash) { const at: Pt = [ash.x, ash.z], to = knownPlaces(s).find(o => o.name === 'fire' && o.at[0] === ash.x && o.at[1] === ash.z)?.stand ?? this.#inFront(at); return far(at) < NEAR_BY && far(to) >= 0.2 ? this.#fewSteps(at, to, to, burns(ash) ? 'the fire' : 'the ash') : undefined }
+    const burns = (f: { until: number }) => f.until > this.now(), wants = !p && ASH_PLACE.test(words) || fire && this.making.tries.forAsh(thing) && !s.fires.some(f => burns(f) && far([f.x, f.z]) < NEAR_BY)
+    const ash = s.fires.filter(f => wants && !burns(f)).sort((a, b) => far([a.x, a.z]) - far([b.x, b.z]))[0] // the ash that he names, and for his wood also the ash when no fire burns near. Never flames: his things would burn
+    if (ash) { const at: Pt = [ash.x, ash.z], to = knownPlaces(s).find(o => o.name === 'fire' && o.at[0] === ash.x && o.at[1] === ash.z)?.stand ?? this.#inFront(at); return far(at) < NEAR_BY && far(to) >= 0.2 ? this.#fewSteps(at, to, to, 'the ash') : undefined }
     const what = p || fire || !isLoose(words) ? undefined : stuffIn(words) // "a row of sticks" is no loose stick
     if (what) { // on the flat stones that lie there: no place has their name, and he sees them
       const at = [...s.heaps.filter(h => h.has[what] && !h.in).map((h): Pt => [h.x, h.z]), this.making.tries.source(what, NEAR_BY)].filter(o => !!o && far(o) < NEAR_BY).sort((a, b) => far(a!) - far(b!))[0]

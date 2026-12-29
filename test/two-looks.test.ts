@@ -10,6 +10,8 @@ import { World } from '../src/server/world.ts'
 import { HOUR } from '../src/shared/clock.ts'
 import type { Have } from '../src/shared/craft.ts'
 import { vesselOf, type Home } from '../src/shared/made.ts'
+import { ofLand } from '../src/server/firewood.ts'
+import { setGrow } from '../src/shared/grow.ts'
 import { Virtual } from '../tools/virtual.ts'
 
 /** With what is in HIS, these are the switches of his life now. */
@@ -78,6 +80,36 @@ test('the ash lies some steps away, and he goes there; from far away he does not
   ash(l, 1, 5); await stays('fish', 'fire', /^There is no fire here/) // food waits for a flame
   // A fire that burns comes before nearer ash.
   l.s.fires = [...l.s.fires, { id: 'f901', x: l.s.x, z: l.s.z + 6, until: l.w.now() + 5 * HOUR }]; assert.match((await l.act('put_down', { what: 'ferns', on: 'fire' })).says, /^You walked to the fire\./)
+})
+test('for "ash" he never goes to flames, and nothing of his burns there', async t => {
+  const burning = (l: Life, off: number) => ({ id: 'f901', x: l.s.x, z: l.s.z + off, until: l.w.now() + 5 * HOUR })
+  for (const [hot, cold] of [[4, 6], [1, 2.5]] as const) for (const what of ['fern', 'rope']) for (const on of ['the cold ash', 'ash', 'fireplace']) {
+    const l = life(t); ash(l, 9, cold); l.s.fires = [...l.s.fires, burning(l, hot)]; l.holds({ [what]: 2 }); const { says } = await l.act('put_down', { what: `${what}s`, on }); assert.match(says, /lie on the ash now\. The ash is cold/, `${on}, ${hot}, ${cold}: ${says}`); assert.equal(total(l, what), 2)
+    if (cold < 3) { l.holds({ [what]: 2 }); await l.act('try', { action: 'put', things: [`2 ${what}s`], on: 'ash', idea: '' }); assert.equal(total(l, what), 4) }
+  }
+  for (const on of ['ash', 'the cold ash', 'fireplace']) { const l = life(t); l.s.fires = [burning(l, 5)]; l.holds({ fern: 5 }); assert.match((await l.act('put_down', { what: 'ferns', on })).says, /^There is no "[a-z ]+" within reach\.$/); assert.equal(l.s.carry.fern!.n, 5) }
+})
+test('what lies on the ash takes no line from his stores', async t => {
+  const l = life(t); for (const [i, k] of (['box', 'shelf', 'drying rack'] as const).entries()) { const b = thing(l.w, k, { x: l.s.x + 1.2 + 0.3 * i, z: l.s.z - 0.5 * i, turn: 0 }); l.s.heaps = [...l.s.heaps, { id: `h8${i}`, x: b.x, z: b.z, in: b.id, has: goods({ herbs: 1 }) }] }
+  ash(l, 1, -0.7); l.holds({ leaves: 1, fern: 5 }); await l.act('put_down', { what: 'leaves', on: 'ash' }); await l.act('put_down', { what: 'ferns', on: 'the ground' })
+  for (const place of ['In the box: ', 'On the shelf: ', 'On the drying rack: ', 'On the ash (', 'On the ground (']) assert(look(l).some(o => o.startsWith(place)), `${place} ${look(l).join(' | ')}`)
+})
+test('a blanket or a cloak is not laid on dead ash for the next flame', async t => {
+  for (const what of ['woven blanket', 'cloth blanket', 'woven cloak', 'cloth cloak']) for (const off of [1, 5]) { const l = life(t); ash(l, 1, off); l.holds({ [what]: 1 }); assert.match((await l.act('put_down', { what, on: 'fire' })).says, /^There is no fire here/, what); assert.equal(l.s.carry[what]?.n, 1) }
+  const l = life(t), f = ash(l, 1); l.s.heaps = [{ id: 'h900', x: f.x, z: f.z, has: goods({ 'woven blanket': 1, leaves: 1 }) }]
+  for (let i = 0; i < 20 && total(l, 'leaves'); i++) { l.holds({ flint: 1, stone: 1, bark: 1 }); l.well(); await l.act('try', { action: 'hit', things: ['1 dark smooth stone', '1 stone'], on: '1 piece of bark', idea: 'a spark for a fire on the ash' }) }
+  assert.deepEqual([total(l, 'leaves'), total(l, 'woven blanket')], [0, 1])
+})
+test('what his paws do not hold without the basket lies where he hears it', async t => {
+  for (const on of ['ash', 'shelf']) { const l = life(t); ash(l, 1); thing(l.w, 'shelf', { x: l.s.x - 1, z: l.s.z, turn: 0 }); l.holds({ basket: 1, stick: 24, leaves: 2 }); assert.match((await l.act('put_down', { what: 'basket', on })).says, /Your paws do not hold the rest: .* lie on the ground beside you\.$/, on); assert(look(l).some(o => /^On the ground \(.*sticks/.test(o)), look(l).join(' | ')) }
+})
+test('a thing that he built and named "fireplace" is not the ash', async t => {
+  const l = life(t); ash(l, 9, -1); thing(l.w, 'shelf', { x: l.s.x + 1, z: l.s.z, turn: 0 }, { name: 'fireplace' }); l.holds({ roots: 2 }); assert.match((await l.act('put_down', { what: 'roots', on: 'fireplace' })).says, /^2 roots lie on the .*fireplace.* now\.$/)
+})
+test('which words mean the wood of the land', t => {
+  setGrow(['sense', 'home']); t.after(() => setGrow([])); const things = [{ name: 'Long Arm' }]
+  for (const o of ['fallen wood', 'dry sticks and fallen wood', 'dead branches', 'sticks from the ground', 'sticks from the tree', 'fallen wood for my house', 'sticks from the ground near my shelter', 'fallen sticks beside the pile']) assert(ofLand(o, things), o)
+  for (const o of ['dead sticks on the stiff tray', 'fallen sticks that I gathered', 'fallen sticks that I brought home', 'sticks from the wood pile', 'dead branches from the sled', 'dead sticks in the cart', 'dead sticks on the line', 'my dead sticks', 'fallen sticks for the fire from my basket', 'dead sticks on Long Arm', 'fallen sticks under the roof', 'dry sticks', 'fallen leaves']) assert(!ofLand(o, things), o)
 })
 test('what he takes out of his own things he hears as his own, and it is no wood of the land', async t => {
   for (const off of [0.8, 5]) {
