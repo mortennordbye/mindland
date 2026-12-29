@@ -41,8 +41,15 @@ function actOf(o: Record<string, unknown>): Act | undefined {
     default: return { name, input: { ...(what && { what }) } } // he hears that he cannot do it
   }
 }
-/** The acts of the list of this walk, and if there were more than fit in one go. */
+/** The list as he gave it. The model can send it as text, or one act without a list round it. */
+function given(all: unknown): unknown[] {
+  if (typeof all === 'string') { if (!said(all)) return []; try { const o: unknown = JSON.parse(all); return typeof o === 'string' ? [o] : given(o) } catch { return [all] } }
+  return Array.isArray(all) ? all : all && typeof all === 'object' && Object.keys(all).length ? [all] : []
+}
+/** The acts of the list of this walk. more: he wanted more than fits in one go, or something that nobody can read as an act. */
 export function listIn(name: string, input: unknown): { acts: Act[]; more: boolean } {
-  const all = WALKS.has(name) ? (input as Record<string, unknown> | null)?.[THEN] : undefined, acts = Array.isArray(all) ? all.flatMap(o => (o && typeof o === 'object' ? actOf(o as Record<string, unknown>) ?? [] : [])) : []
-  return { acts: acts.slice(0, MOST), more: acts.length > MOST }
+  const all = WALKS.has(name) ? given((input as Record<string, unknown> | null)?.[THEN]) : [], acts: Act[] = []
+  let lost = false
+  for (const o of all) { const a = o && typeof o === 'object' ? actOf(o as Record<string, unknown>) : undefined; if (a) acts.push(a); else if (said(o) || (o && typeof o === 'object' && Object.values(o).some(said))) lost = true }
+  return { acts: acts.slice(0, MOST), more: lost || acts.length > MOST }
 }

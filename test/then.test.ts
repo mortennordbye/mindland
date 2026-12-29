@@ -80,7 +80,10 @@ test('an empty list is only a walk, and two walks with a list each get their own
 
 test('odd parts of a list harm nothing', async t => {
   assert.deepEqual(listIn('walk_to', { then: [null, 'x', {}, { act: '' }, { act: 'null' }, { act: 'drink', what: '' }] }).acts, [{ name: 'drink', input: {} }])
-  for (const then of [undefined, null, 'x', {}]) assert.deepEqual(listIn('walk', { then }).acts, [])
+  for (const then of [undefined, null, {}, '', '[]', 'null', [null, {}, { act: '' }]]) assert.deepEqual(listIn('walk', { then }), { acts: [], more: false })
+  // One act alone, or the list as text, is as good. What nobody can read is not lost in silence.
+  for (const then of [{ act: 'drink' }, '[{"act":"drink"}]', '{"act":"drink"}']) assert.deepEqual(listIn('walk', { then }), { acts: [{ name: 'drink', input: {} }], more: false })
+  for (const then of ['pick up poles', ['pick_up poles'], [{ what: 'poles' }]]) assert.deepEqual(listIn('walk', { then }), { acts: [], more: true })
   assert.deepEqual(listIn('say', { then: [{ act: 'drink' }] }).acts, [])
   assert.deepEqual(listIn('walk_to', { then: [{ act: 'put_down', what: 'poles', on: 'ground', how_many: '2' }, { act: 'eat', what: '1 fish', how_many: 1 }, { act: 'tie', what: 'poles', how_many: 2, with: 'null', on: 'none' }, { act: 'gather', what: 'nuts', how_many: 0 }] }).acts,
     [{ name: 'put_down', input: { what: 'poles', how_many: 2 } }, { name: 'eat', input: { what: '1 fish' } }, { name: 'try', input: { action: 'tie', things: ['2 poles'] } }, { name: 'gather', input: { what: 'nuts' } }])
