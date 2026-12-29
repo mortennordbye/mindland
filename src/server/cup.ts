@@ -18,8 +18,8 @@ import { setBack } from './pause.ts'
 import type { Try } from './trying.ts'
 
 type Item = State['items'][number]
-/** at: until when it is counted. x, z, held: where it was then. saw: how it was when he last saw it. */
-type Cup = Filled & { at: number; x: number; z: number; held?: true; saw: { much: Much; feel: Feel } }
+/** at: until when it is counted. x, z, held: where it was then. saw: how it was when he last saw it. fire: since then it got warm beside a fire. An older program does not read it. */
+type Cup = Filled & { at: number; x: number; z: number; held?: true; fire?: true; saw: { much: Much; feel: Feel } }
 /** sip: he drinks from it since this time, and how much it was. */
 type File = { v: 1; all: Record<string, Cup>; sip?: { start: number; water: number; heat: number } }
 
@@ -56,9 +56,9 @@ export class Cups implements Part {
   #here(reach = REACH): Item | undefined { const s = this.#s; return s.items.filter(i => isCup(i.id) && this.#off(i) <= reach).sort((a, b) => Number(b.id === s.holding) - Number(a.id === s.holding) || this.#off(a) - this.#off(b))[0] }
   #of(i: Item): Cup { const [x, z] = this.#at(i), now = this.#b.now(); return this.#f.all[i.id] ?? { water: 0, heat: Math.max(1, degreesAt(now, this.#s)), at: now, x, z, saw: { much: 'none', feel: 'cold' } } }
   /** It is so from now on, and he sees it himself: it is no news for him. */
-  #set(i: Item, c: Filled) {
-    const [x, z] = this.#at(i)
-    this.#f.all = { ...this.#f.all, [i.id]: { ...c, at: this.#b.now(), x, z, ...(this.#s.holding === i.id && { held: true as const }), saw: { much: much(c.water), feel: feel(c) } } }
+  #set(i: Item, of: Filled & { fire?: true }) {
+    const [x, z] = this.#at(i), { fire, ...c } = of
+    this.#f.all = { ...this.#f.all, [i.id]: { ...c, at: this.#b.now(), x, z, ...(this.#s.holding === i.id && { held: true as const }), ...(fire && c.heat > WARM && { fire }), saw: { much: much(c.water), feel: feel(c) } } }
     this.#keep()
   }
   /** It lies in a basket or in another thing without a flat top: there it falls over. */
@@ -76,9 +76,9 @@ export class Cups implements Part {
       if (hours < 1 / 60 && !spills && moved < 0.01 && !!c.held === held) continue
       const e = exposure(s.built, x, z), fire = held ? 0 : Math.max(0, ...s.fires.filter(f => f.until > now).map(f => { const d = Math.hypot(f.x - x, f.z - z); return d < 1 ? 1 : d < 2 ? 2 - d : 0 }))
       const next = after(spills ? { ...c, water: 0 } : c, { fire: fire * 0.95, rain: rainAt(now, s) * e.rain, air: degreesAt(now, s), frost: !held && yearAt(now, s).snow > FROZEN }, Math.max(0, hours))
-      const { held: _, ...rest } = c, sees = this.#off(i) < SEES && !this.#news(i.name, { ...c, ...next }) // small changes that he sees and does not think about
+      const { held: _, fire: was, ...rest } = c, sees = this.#off(i) < SEES && !this.#news(i.name, { ...c, ...next }) // small changes that he sees and does not think about
       all ??= { ...this.#f.all }
-      all[i.id] = { ...rest, ...next, ...(sees && { saw: { much: much(next.water), feel: feel(next) } }), at: now, x, z, ...(held && { held: true as const }) }
+      all[i.id] = { ...rest, ...next, ...(sees && { saw: { much: much(next.water), feel: feel(next) } }), at: now, x, z, ...(held && { held: true as const }), ...(((fire > 0 && next.heat > WARM) || (was && !(sees && next.heat <= WARM))) && { fire: true as const }) }
     }
     const gone = Object.keys(all ?? this.#f.all).filter(id => !s.items.some(i => i.id === id))
     if (gone.length) { all ??= { ...this.#f.all }; for (const id of gone) delete all[id] }
@@ -111,10 +111,12 @@ export class Cups implements Part {
     const t = this.#told, c = t && this.#f.all[t.id]
     this.#told = undefined
     if (!t || !c) return
-    this.#f.all = { ...this.#f.all, [t.id]: { ...c, saw: { much: much(c.water), feel: feel(c) } } }; this.#keep()
-    const item = this.#s.items.find(i => i.id === t.id) // he sees what comes of it, also when he only sits there. That is an answer to what he wondered
-    if (item) this.#b.grown?.by('interest', p => p.came({ name: 'try', input: { things: [item.name] }, result: t.text, news: [], failed: false }))
+    const item = this.#s.items.find(i => i.id === t.id), { fire, ...rest } = c
+    this.#f.all = { ...this.#f.all, [t.id]: { ...rest, ...(fire && c.heat > WARM && { fire }), saw: { much: much(c.water), feel: feel(c) } } }; this.#keep()
+    if (item) this.#answers(item.name, c, t.text)
   }
+  /** He sees what comes of it, also when he only sits there. That can be an answer to what he wondered. */
+  #answers(name: string, c: Cup, text: string) { this.#b.grown?.by('interest', p => p.came({ name: 'try', input: { things: [name] }, result: text, news: [], failed: false, by: c.fire ? 'fire' : 'air' })) }
   /** He laid it into a basket. */
   falls(i: Item): string | undefined {
     const c = isCup(i.id) ? this.#f.all[i.id] : undefined
@@ -127,6 +129,8 @@ export class Cups implements Part {
     const i = this.#s.items.find(i => i.name === name && isCup(i.id))
     if (!i || this.#off(i) > SEES) return
     const c = this.#of(i), m = much(c.water), f = feel(c)
+    const sees = this.#news(name, m !== 'none' && (f === 'steam' || f === 'ice') ? { ...c, saw: { much: m, feel: 'cold' } } : c) // steam and ice he sees each time that he looks
+    if (sees) this.#answers(name, c, sees)
     if (this.#f.all[i.id]) this.#set(i, c)
     return m === 'none' ? LEVEL.none : f === 'ice' ? ICE[m] : `${LEVEL[m]}${f === 'steam' ? ' White steam comes up from it.' : f === 'warm' ? ' It is warm.' : ''}`
   }

@@ -75,7 +75,7 @@ export class Playing {
     const weak = tooWeak(this.#s, 'hit')
     if (dam) return weak ? NO_STRENGTH : this.#dam(all, word)
     if (act === 'stack') return this.#stack(all, idea, at)
-    if (act === 'blow') return this.#blow(all, idea, at)
+    if (act === 'blow') return this.#blow(all, idea, at, t.things.some(o => /\bwhistle\b/i.test(o)))
     if (!all.length) return 'Your paw is empty, and it only moves the air.'
     if (this.#b.heavy()) return `Your paws are full. You hold the ${this.#b.heavy()}.`
     if (weak) return NO_STRENGTH
@@ -362,10 +362,11 @@ export class Playing {
 
   // ---- a sound, a hole, a voice, steps
 
-  #blow(all: Thing[], idea: string, at: string): string | undefined {
+  /** whistle: he names it, and then no fire near him is meant. */
+  #blow(all: Thing[], idea: string, at: string, whistle: boolean): string | undefined {
     const s = this.#s, now = this.#now, o = all[0], f = o ? undefined : s.fires.filter(f => this.#near(f) < 2).sort((a, b) => this.#near(a) - this.#near(b))[0]
     if (f && /\b(fire|flames?|ash|embers?|coal|spark|glow)\b/.test(`${idea} ${at}`)) { this.#do('blow', 4000, FAILED); return f.until > now ? 'You blow into the fire. For a moment the flames are bright, and it is warm on your face.' : now - f.until < 3 * HOUR ? 'You blow on the ash. A red point comes and goes. There is nothing on it that catches it.' : 'You blow on the ash. It is cold and grey, and it flies up.' }
-    if (wishesFire(idea, 'burn') || /\b(fire|flame|ash|embers?|coal|spark)\b/.test(`${idea} ${at}`) || (s.fires.some(f => this.#near(f) < 2 && now - f.until < 3 * HOUR) && !/\b(sound|note|sing|music|whistle|play)\b/.test(idea))) return
+    if (!(whistle && o?.item?.id.split('~')[0] === 'whistle') && (wishesFire(idea, 'burn') || /\b(fire|flame|ash|embers?|coal|spark)\b/.test(`${idea} ${at}`) || (s.fires.some(f => this.#near(f) < 2 && now - f.until < 3 * HOUR) && !/\b(sound|note|sing|music|whistle|play)\b/.test(idea)))) return
     if (!o) return 'You blow into the air. It is warm at your mouth, and then it is gone.'
     const id = o.item?.id.split('~')[0], name = this.#name({ ...o, n: 1 })
     if (light(o.what, o.item?.id) && o.what !== 'grass') { const way = drifting([s.x + Math.sin(s.heading) * 0.4, s.z + Math.cos(s.heading) * 0.4, height(s.x, s.z) + 0.9], 0.02, s.heading, hash(`${now} blow`)); this.#away({ ...o, n: 1 }, [{ how: 'drifts', ...way }], 900); this.#do('blow', 5000, `Blew on ${this.#a(name)}`); this.#joy('blow', 'flies'); return `The ${name} flies up from your paw, turns round, and comes down in front of you.` }

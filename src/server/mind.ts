@@ -521,7 +521,7 @@ export class Mind {
     const memories = found.map(m => memory.say(m, s.born, here.at)), planned = this.#plan(first, now), wanted = [...this.#forDay(first, quiet), ...this.#wanted(first, [...new Set(heard.map(h => h.name))], here.place, animal), ...planned, ...this.#promised(heard.length > 0)]
     const bothers = quiet || heard.length ? undefined : world.grown.by('better', p => p.passing()) // what goes badly again and again, or what became better
     if (bothers) this.#then.push(bothers.came)
-    const wonders = bothers || quiet || heard.length || wanted.some(l => WISH_COMES.test(l)) ? undefined : world.grown.by('interest', p => p.passing(triedIn(this.#o.journal, s.born)))
+    const wonders = bothers || quiet || heard.length || wanted.some(l => WISH_COMES.test(l)) ? undefined : world.grown.by('interest', p => p.passing(triedIn(this.#o.journal, s.born), this.#o.journal.steps.filter(o => o.kind === 'thought').slice(-2).map(o => o.did ?? [])))
     if (wonders) this.#then.push(wonders.came)
     for (const m of found) this.#told.add(m.id)
     if (heard.length) for (const m of memory.moments) if (told.has(m.text)) this.#told.add(m.id) // what somebody says now is no memory a moment later

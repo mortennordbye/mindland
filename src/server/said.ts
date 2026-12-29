@@ -25,6 +25,8 @@ export class Said {
   #f: SaidFile
   #next = new Map<Part, string[]>() // the keys of the last look, until told()
   #refused = new Set<string>()
+  /** The facts of the last look. */
+  now: readonly string[] = []
   constructor(dir: string) { this.#file = join(dir, 'said.json'); this.#f = { v: 1, said: {}, ...loadPart<SaidFile>(this.#file) } }
   /** How many facts were no plain facts. Each one counts once. */
   get refused(): number { return this.#refused.size }
@@ -51,7 +53,7 @@ export class Said {
       if (f.spots?.some(a => spots.some(b => Math.hypot(a[0] - b[0], a[1] - b[1]) < ONE_PLACE))) continue
       spots.push(...(f.spots ?? [])); this.#next.set(p, [f.key]); out.push(f.text); room -= n
     }
-    return out
+    return this.now = out
   }
   /** The lines of the last look reached him. */
   told(now: number): void { const all = [...this.#next]; this.#next.clear(); for (const [p, keys] of all) this.heard(p, keys, now) }
