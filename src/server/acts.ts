@@ -4,7 +4,7 @@
  */
 import { HOUR } from '../shared/clock.ts'
 import { grows } from '../shared/grow.ts'
-import { realOf, shown } from './idle.ts'
+import { hasFor, realOf, shown } from './idle.ts'
 import { isCalled } from '../shared/names.ts'
 import { COLOURS, needs, PAPER, type State, type Stroke } from '../shared/state.ts'
 import { faultIn, faults } from './faults.ts'
@@ -118,12 +118,12 @@ export class Acts {
   }
   /** With "idle": what he does while he sits is done for real when the world has that act, and then he sits down. When the world does not know it, or it cannot be here, only his paws know it, and he hears nothing of that. */
   async #sits(input: Record<string, unknown>, free: () => void): Promise<[string, boolean, boolean]> {
-    const { world } = this.#o, real = typeof input.meanwhile === 'string' && Number.isFinite(input.minutes) ? realOf(input.meanwhile) : undefined, doing = () => world.state.activity
-    if (!real) return this.do('rest', input)
+    const { world } = this.#o, s = world.state, real = typeof input.meanwhile === 'string' && Number.isFinite(input.minutes) ? realOf(input.meanwhile) : undefined, { tries } = world.making, doing = () => world.state.activity
+    if (!real || (!('sing' in real) && !hasFor(real, s, tries.heaps()))) return this.do('rest', input)
     world.mine()
     const was = doing()
     let says: string | undefined
-    try { says = 'sing' in real ? world.making.sing(real.sing) : world.making.tries.play.attempt(real) } catch (e) { this.#mind.trouble(`${BROKE} (meanwhile)`, faultIn(e)) }
+    try { says = 'sing' in real ? world.making.sing(real.sing) : tries.play.attempt(real) } catch (e) { this.#mind.trouble(`${BROKE} (meanwhile)`, faultIn(e)) }
     if (doing() === was || doing().kind === 'idle') return this.do('rest', input)
     free()
     const had = new Set(world.state.events), { woke } = world.state

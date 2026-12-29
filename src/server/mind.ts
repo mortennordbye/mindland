@@ -847,7 +847,7 @@ export class Mind {
       const [as, asks] = brings ? ['gather', { what: wanted(actIn(c.input).things).map(o => o.what).join(' and '), on: actIn(c.input).to }] as [string, Record<string, unknown>] : [c.name, actIn(c.input)] // for his plan and his wish it is what he took and for what
       if (this.#lived !== undefined && ok && !unsure.has(i)) { this.#learns(as, asks, content, news, failed.has(i)); this.#chose(as, asks, thoughtIn(c.input) || c.of || (grows('rows') && head) || m.content.flatMap(b => (b.type === 'text' ? [b.text] : [])).join(' ') || (this.#saidLast(SAME_WORK)?.text ?? ''), news, failed.has(i), look.heard.length > 0, world.now() - start, signs) }
       if (!slept && ok && !unsure.has(i)) { const act = { name: c.name, input: actIn(c.input), result: content, news, failed: failed.has(i) }; world.grown.by('interest', p => p.came((grows('idle') && didIt(act)) || act)) }
-      if (!slept && ok) world.grown.by('between', p => p.came({ name: c.name, input: actIn(c.input), result: content, news, failed: failed.has(i) }))
+      if (!slept && ok) world.grown.by('between', p => p.came({ name: c.name, input: actIn(c.input), result: content, news, failed: failed.has(i) }, this.#o.memory.people.all, this.#o.memory.moments))
       if (!slept && ok && !unsure.has(i)) world.grown.by('better', p => p.came({ name: c.name, input: actIn(c.input), result: content, news, failed: failed.has(i) }))
       const got = !slept && ok && !unsure.has(i) ? world.grown.by('stirs', p => p.came({ name: c.name, input: actIn(c.input), result: content, news, failed: failed.has(i) })) : undefined // the third time in vain gets to him, and so does what works at last
       if (got) this.#o.memory.gotTo(news, start, got)

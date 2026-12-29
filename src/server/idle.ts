@@ -16,20 +16,28 @@ import type { Try } from './trying.ts'
 /** last: when something lay there for him. what: which one. day, n: how often on that day. */
 type File = { v: 1; last?: number; what?: string; day?: number; n?: number; at: Record<string, number> }
 const APART = 4 * HOUR, EACH = 1.5 * DAY, MOST = 2, NEAR = 1.4 // so long between two of them, so long until the same one again, so many in a day, and metres
-const NONE = /\b(?:nothing|not|never|no|if|maybe|thinking|think|watch\w*|listen\w*|look\w*|remember\w*|want\w*|wish\w*|could|would|about)\b|n't\b/
+const NONE = /\b(?:nothing|not|never|no|if|maybe|could|would|silently|in my (?:head|mind)|without)\b|n't\b/
+// Each begins with what he does himself: "while the blackbird sings" is the bird, and "leaning on the pile of stones" moves none of them.
+const SELF = String.raw`^(?:(?:i(?:'m| am)?|just|then|slowly|softly|quietly|(?:try|trying) to) )*`, SOME = String.raw`(?:(?:an?|the|some|few|my|small|little|flat|round|two|three|\d+) )*`
+const BLOWS = new RegExp(String.raw`${SELF}(?:(?:blow|blowing|toot|tooting)(?: \w+ly)?(?: an?(?: \w+)? (?:note|tone|tune))?(?: once| again)?(?: into| in| on)?|(?:try|trying|play|playing)(?: on)?) (?:the|my|a) (?:\w+ )?whistle\b(?! (?:clean|dry|off)\b)`)
+const SINGS = new RegExp(String.raw`${SELF}(?:hum|humming|sing|singing)(?: (?:to|an?|the|my|softly|quietly|low|under|something|some|with|along|old|that|it|about|over|for|again|now|one)\b| "|$)`)
+const THROWS = new RegExp(String.raw`${SELF}(?:throw|toss|chuck|skip|lob)(?:p?ing)? ${SOME}(?:stone|pebble)s?(?: away| (?:in|into|on|over|across) (?:the|a) (?:water|stream|pool|pond|lake|river))?$`), STACKS = new RegExp(String.raw`${SELF}(?:stack|stacking|pil(?:e|ing) up|balanc(?:e|ing)) (?:up )?${SOME}(?:stones|pebbles)(?: (?:on|on top of) each other| one on (?:the|another)(?: other)?)?$`)
 
-/** The act of the world that he means with what he does while he sits. undefined: only his paws know it. */
-export function realOf(words: string): Try | { sing: string } | undefined { for (const part of words.split(/[,.;]| and | while /)) { const it = realIn(part, words); if (it) return it } return undefined }
-function realIn(part: string, words: string): Try | { sing: string } | undefined {
-  const t = part.toLowerCase().replace(/[’‘]/g, "'"), own = /"([^"]{3,})"/.exec(words.replace(/[“”]/g, '"'))?.[1]
-  if (NONE.test(t)) return
-  if (/\b(?:blow\w*|play\w*|toot\w*|try\w*|whistling)\b[^.]*\bwhistle\b/.test(t) && !/\b(?:without|carv\w*|clean\w*)\b/.test(t)) return { action: 'blow', things: ['whistle'], idea: 'a note' }
-  if (/\b(?:hum|hums|humming|sing|sings|singing)\b/.test(t)) return { sing: own ?? 'Hm, hm, hmm' }
-  const [, what] = /\b(?:throw|toss|chuck|skip|flick|lob)(?:s|es|ing|p?ing|p?s)?\b[^.]*?\b(stone|pebble)s?\b/.exec(t) ?? []
-  if (what && !/\b(?:catch\w*|paw to paw|hand to hand|up and down|at the (?:dog|cat|bird|magpie))\b/.test(t)) return { action: 'throw', things: ['stone'], idea: /\b(?:water|stream|pool|lake|river)\b/.test(t) ? 'into the water' : 'away' }
-  if (/\b(?:stack|pil|balanc)(?:e|es|s|ing)?\b[^.]*\b(?:stones|pebbles)\b/.test(t)) return { action: 'stack', things: ['3 stones'], idea: 'one on the other' }
+/** The act of the world that he means with what he does while he sits. undefined: only his paws know it. In doubt it is that: a thing that flies away or falls down without his will would be a lie. */
+export function realOf(words: string): Try | { sing: string } | undefined {
+  const all = words.toLowerCase().replace(/[’‘]/g, "'").replace(/[“”]/g, '"'), own = /"([^"]{3,})"/.exec(words.replace(/[“”]/g, '"'))?.[1]
+  for (const t of all.split(/[,.;]| and | while /).map(p => p.trim())) {
+    if (NONE.test(t.replace(/".*$/, ''))) continue
+    if (BLOWS.test(t)) return { action: 'blow', things: ['whistle'], idea: 'a note' }
+    if (SINGS.test(t)) return { sing: own ?? 'Hm, hm, hmm' }
+    if (/\bcatch\w*\b/.test(all)) continue // it comes back into his paw
+    if (THROWS.test(t)) return { action: 'throw', things: ['stone'], idea: /\b(?:water|stream|pool|pond|lake|river)\b/.test(t) ? 'into the water' : 'away' }
+    if (STACKS.test(t)) return { action: 'stack', things: ['3 stones'], idea: 'one on the other' }
+  }
   return undefined
 }
+/** Stones that he throws or stacks while he sits are those in his paws. What lies in a pile waits for a work, and stays. */
+export const hasFor = (real: Try, s: Pick<State, 'carry'>, heaps: readonly { has: State['carry'] }[]): boolean => !['throw', 'stack'].includes(real.action) || ((s.carry.stone?.n ?? 0) >= (real.action === 'stack' ? 3 : 1) && !heaps.some(h => h.has.stone))
 /** What came of the act that he did just before he sat down, as an act of its own: his question about the whistle has its answer. undefined: he only rested. */
 export function didIt({ name, input, result, news, failed }: Came): Came | undefined {
   const real = name === 'rest' && typeof input.meanwhile === 'string' ? realOf(input.meanwhile) : undefined, says = result.replace(/ ?\bYou rested\b.*$/s, '')
