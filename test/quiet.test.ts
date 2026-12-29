@@ -76,6 +76,7 @@ test('the window: his last words with their time, and what he does without a wor
   l.go(0.5); await l.think(call('gather', { what: 'sticks' }))
   const m = box(); assert.equal(m.words, "My back hurts. I'll rest at the brook soon."); assert.equal(m.clock, '10:00'); assert.deepEqual(m.silent, { clock: '10:30', does: 'Gather sticks' })
   assert.deepEqual(m.next, [], 'what he wanted soon can be done already')
+  setGrow(ON); assert.equal(box().silent, undefined, 'off, the box is as before'); setGrow([...ON, 'quiet'])
   assert.equal(ownOf(l.journal.steps.toReversed(), [], BORN, l.now() + 1).thought?.text, m.words, 'and the story of his day has only real words')
 })
 

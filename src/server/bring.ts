@@ -10,7 +10,7 @@ import { hangsOn } from '../shared/store.ts'
 import { isTrap } from './belly.ts'
 import { between } from './knack.ts'
 import { BESIDE } from './paws.ts'
-import { isFor, reasonIn } from './reasons.ts'
+import { mayTake, reasonIn } from './reasons.ts'
 import { given, said } from './then.ts'
 import type { World } from './world.ts'
 
@@ -50,7 +50,7 @@ export async function bring(world: World, near: Near, input: Record<string, unkn
   const at = b ? world.making.stand(b) : house ? world.making.stand(house.parts[0]!) : here ? undefined : world.standAt(bare), fire = /\bfire\b/i.test(bare)
   const stand: Pt = at ? [...at] : [s().x, s().z], where = !named || here ? undefined : /^(?:the|a|an|my|your) /i.test(named) ? named.replace(/^my /i, 'your ') : /^\p{Lu}/u.test(named) ? named : `the ${named}`, why = here || (at && !b && !house && !fire) ? undefined : reasonIn(where)
   const wants: Want[] = [], none: string[] = [], { woke } = s(), light = isLight(world.now(), s()), before = new Set(s().events), step = world.worst()?.step ?? 0, free = () => {}
-  const lies = (h: Heap, k: string) => !!h.has[k] && far(h, stand) >= BESIDE && !s().built.some(b => b.id === h.in && (isTrap(b) || hangsOn(b))) && isFor(h, `${bare} ${k}`)
+  const lies = (h: Heap, k: string) => !!h.has[k] && far(h, stand) >= BESIDE && !s().built.some(b => b.id === h.in && (isTrap(b) || hangsOn(b))) && mayTake(s(), h, bare)
   /** Where he knows that it lies or grows, the nearest one first. A spot that was empty when he last saw it comes after all others: it grows again there. */
   const spot = (k: string): Pt | undefined => [tries.source(k, FURTHEST) ?? (s().heaps.some(h => lies(h, k)) ? undefined : tries.source(k, FURTHEST, 0)), ...s().heaps.filter(h => lies(h, k)).map((h): Pt => [h.x, h.z])].filter((p): p is Pt => !!p && far(s(), p) < FURTHEST).sort((a, b) => far(s(), a) - far(s(), b))[0]
   for (const { what, n } of all) {
@@ -100,9 +100,11 @@ export async function bring(world: World, near: Near, input: Record<string, unkn
     walks++
     if (!(await go(stand, at && where ? where : 'the spot from before'))) { lost = !end; break }
     for (const w of holds) {
-      const was = has(w.k)
+      const was = has(w.k), held = new Map(wants.map(o => [o, has(o.k)]))
+      if (!was || w.n <= 0) continue
       const [says] = await near('put_down', { what: plainOf(w.k), how_many: Math.min(w.n, was), ...(tries.isHome(bare) && { on: bare }), ...(why && { for: why }) }, free)
-      const n = was - has(w.k); laid[w.k] = (laid[w.k] ?? 0) + n; w.n -= n
+      // A basket takes along what lies in it, and that is there then too.
+      const n = was - has(w.k); for (const o of wants) { const m = held.get(o)! - has(o.k); if (m > 0) { laid[o.k] = (laid[o.k] ?? 0) + m; o.n -= m } }
       if (!n) { w.why = says; w.tries = TRIES }
       await world.settled()
       if (ends()) break
@@ -113,7 +115,7 @@ export async function bring(world: World, near: Near, input: Record<string, unkn
   }
   // What came of it, in the order in which it matters to him.
   const came = Object.entries(laid).filter(([, n]) => n > 0), now = s(), left = wants.filter(w => w.n > 0), hold = wants.filter(w => has(w.k) > 0 && (has(w.k) !== had[w.k] || w.n > 0)), out: string[] = []
-  if (named && !here && !at) out.push(`You see no ${bare.replace(/^your? /i, '')} yet, so you brought it to where you stood.`)
+  if (named && !here && !at) out.push(`You see no ${bare.replace(/^your? /i, '')} yet${came.length ? ', so you brought it to where you stood' : ''}.`)
   if (came.length) out.push(`You walked back ${['', 'once', 'twice', 'three times'][walks] ?? 'many times'}. ${list(came.map(([k, n]) => some(n, k)))} ${came.reduce((n, [, m]) => n + m, 0) > 1 ? 'lie' : 'lies'} ${at ? `at ${where}` : 'there'} now${why && !(at && where && reasonIn(where) === why) ? `, for ${why}` : ''}.`)
   if (end) out.push(end)
   else if (dark && left.length) out.push('It became dark.')

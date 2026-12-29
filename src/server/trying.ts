@@ -37,7 +37,7 @@ import { Woodwork } from './woodwork.ts'
 import { deadWords, Firewood, ofLand } from './firewood.ts'
 import type { Body } from './making.ts'
 import { NO_PLAY, Playing } from './playing.ts'
-import { forWords, isFor, liesFor, sameReason } from './reasons.ts'
+import { forWords, kept, liesFor, mayTake, sameReason } from './reasons.ts'
 import { words as wordsIn } from './alike.ts'
 import { Clothes, noted } from './clothes.ts'
 import { OVER } from '../shared/clothes.ts'
@@ -100,7 +100,7 @@ const THIN = ' It is thin, and you feel the ground through it.' // a bed that is
 /** Right on the fire or over it, and not beside it. */
 const NIGHTLONG = /\b((to|will|shall|must|should|can|it|that|they) lasts?|(all|whole|the|through the|for the) night|(till|until|by) (the )?(morning|dawn)|for long(er)?|long time)\b/i // so long shall the fire burn: it gets all the wood that he names, as far as it has room
 const FIRE_ = String.raw`((the|my|our|a|hot|red|glowing|burning|warm|small|low) )*(fire|campfire|flames?|coals|embers)`
-const ON_FIRE = new RegExp(`^((right|straight|down) )?((on|onto|in|into|over|above) )?${FIRE_}$`), BY_FIRE = new RegExp(`^((right|down|close|near) )?(at|to|by|beside|near|next to|close to|around|in front of) ${FIRE_}\\b`)
+export const ON_FIRE = new RegExp(`^((right|straight|down) )?((on|onto|in|into|over|above) )?${FIRE_}$`), BY_FIRE = new RegExp(`^((right|down|close|near) )?(at|to|by|beside|near|next to|close to|around|in front of) ${FIRE_}\\b`)
 /** His words for the fire as a place to lay something on, over or beside. */
 export const LAID_ON_FIRE = new RegExp(`${ON_FIRE.source}|${BY_FIRE.source}`)
 /** A flame takes these in a moment, and he worked long for them. */
@@ -135,7 +135,7 @@ const AT_ASH = /^((the|my|our|old|cold|warm|hot|grey|dead) )*((camp)?fire|fire ?
 /** What he put there himself. */
 export const LEFT = /\b(I|you) (have |had )?(left|laid|put|hid|dropped|brought|gathered|kept|stored)\b/i
 const LIGHTS_IT = /^(hit|strike|rub|burn|light|kindle|spark)\b/i
-const FIRE_NEAR = 12 // metres: from further away "the fire" is one that he wants to have here
+export const FIRE_NEAR = 12 // metres: from further away "the fire" is one that he wants to have here
 /** The words that stand round the name of a thing and do not make it another one, and his words for a part of a house. */
 const OF_IT = /^(the|my|our|of|and|old|wet|dry|worn|whole|top|side|sides|end|ends|left|right|back|front|edge|upper|lower|corner|house|shelter|home|hut|roof|cover|posts?|beams?|walls?|floor|door|frame|rack|sticks|leaning|row|lean|to)$/, HOME_PART = /\b(house|home|hut|cabin|roof|posts?|beams?|walls?|floor|door|rafters?|corners?)\b/
 /** His words for what he laid by, and for what still grows. */
@@ -288,14 +288,14 @@ export class Trying {
   /** Only with "knack". What he says of the act that his paws do now: a pile that he laid down for another thing stays out of it. undefined: he does nothing now, and all that lies here is his. */
   #said: string | undefined
   #why: string | undefined // what he lays down now is for this
-  #mayTake(h: Heap, said = this.#said): boolean { return said === undefined || !h.for || isFor(h, said) }
+  #mayTake(h: Heap, said = this.#said): boolean { return said === undefined || mayTake(this.#s, h, said) }
   /** Does it with his words for it, and tells him of the piles that his paws left alone. named: the stuff that he named. */
   #sorted(said: string, named: string[], does: () => string): string {
     if (!grows('knack')) return does()
-    const s = this.#s, before = this.#said, was = s.activity
-    this.#said = [before, said].filter(Boolean).join(' ')
+    const s = this.#s, before = this.#said, was = s.activity, all = [before, said].filter(Boolean).join(' '), saved = before === undefined ? this.heaps().filter(h => kept(s, h, all)) : []
+    this.#said = all
     try {
-      const says = does(), a = s.activity, left = before !== undefined || (a !== was && !(a.kind === 'try' && didFail(a.then.event))) ? [] : this.heaps().filter(h => !this.#mayTake(h)), told = `${says} `.toLowerCase()
+      const had = does(), took = saved.flatMap(h => { const o = s.heaps.find(o => o.id === h.id)?.has, less_ = Object.keys(h.has).flatMap(k => { const n = h.has[k]!.n - (o?.[k]?.n ?? 0); return n > 0 ? [some(n, k)] : [] }); return less_.length ? [`You took ${list(less_)} that you kept ${forWords(h.for!)}.`] : [] }), says = took.length ? `${had} ${took.join(' ')}` : had, a = s.activity, left = before !== undefined || (a !== was && !(a.kind === 'try' && didFail(a.then.event))) ? [] : this.heaps().filter(h => !this.#mayTake(h)), told = `${says} `.toLowerCase()
       const of = left.flatMap(h => { const kinds = Object.keys(h.has).filter(k => named.includes(k) || told.includes(` ${plainOf(k)}`) || told.includes(` ${stuff(k).one}`)); return kinds.length ? [liesFor(h, kinds)] : [] })
       return of.length ? `${says.replace(/^You have no [^.]* in your paws or beside you\. ?/, '')} ${once(of)}`.trim() : says // "beside you" would be no truth
     } finally { this.#said = before }
@@ -305,7 +305,7 @@ export class Trying {
     if (!why || !grows('knack')) return lay()
     const had = new Set(this.#s.heaps)
     this.#why = why
-    try { const says = lay(), is = this.#s.heaps.find(h => !had.has(h) && h.for && sameReason(h.for, why)); return is ? `${says} ${is.has && Object.values(is.has).reduce((n, b) => n + b.n, 0) === 1 ? 'It lies' : 'They lie'} there ${forWords(why)}.` : says } finally { this.#why = undefined }
+    try { const says = lay(), is = this.#s.heaps.find(h => !had.has(h) && h.for && sameReason(h.for, why)); return is ? `${says} ${Object.values(is.has).reduce((n, b) => n + b.n, 0) === 1 ? 'It lies' : 'They lie'} there ${forWords(why)}.` : says } finally { this.#why = undefined }
   }
   #fromPaws = false // what he holds goes first, and only then what lies there
   /** The heap that he takes it out of first, when he said where. */
@@ -315,7 +315,7 @@ export class Trying {
     for (const [what, n] of Object.entries(uses)) {
       let left = n
       if (this.#fromPaws) { left -= Math.min(n, s.carry[what]?.n ?? 0); s.carry = less(s.carry, what, n - left) }
-      const at = this.#outOf, all = this.heaps().filter(h => this.#mayTake(h))
+      const at = this.#outOf, all = this.heaps().filter(h => this.#mayTake(h)).sort((a, b) => (this.#said === undefined ? 0 : Number(kept(s, a, this.#said)) - Number(kept(s, b, this.#said)))) // in the cold he takes what he kept for something else last
       for (const h of at ? [...all.filter(h => h.id === at), ...all.filter(h => h.id !== at)] : all) { const k = Math.min(left, h.has[what]?.n ?? 0); if (k > 0) { this.#lifts(what, h); s.heaps = s.heaps.map(o => (o.id === h.id ? { ...o, has: less(o.has, what, k) } : o)).filter(o => Object.keys(o.has).length); left -= k } }
       if (left > 0) s.carry = less(s.carry, what, left)
     }
@@ -328,9 +328,9 @@ export class Trying {
     return n - fits
   }
   #lay(what: string, n: number, old = 0, wet = 0, air = 0, into?: Heap) {
-    const s = this.#s, h = into ?? this.#pileHere(), why = grows('knack') && this.#why && !h?.in && !h?.into ? { for: this.#why } : {}
+    const s = this.#s, h = into ?? this.#pileHere(), why = grows('knack') && this.#why && !h?.in && !h?.into ? { for: this.#why, since: this.#now } : {}
     if (h) this.#laid.delete(`${h.id} ${what}`)
-    if (h && s.heaps.some(o => o.id === h.id)) { s.heaps = s.heaps.map(o => { if (o.id !== h.id) return o; const { into: held, ...rest } = o; return { ...(held && o.has[held] ? o : rest), has: put(o.has, what, n, old, wet, air) } }); return } // a basket that is gone holds nothing, also when a new one comes there
+    if (h && s.heaps.some(o => o.id === h.id)) { s.heaps = s.heaps.map(o => { if (o.id !== h.id) return o; const { into: held, ...rest } = o; return { ...(held && o.has[held] ? o : rest), ...why, has: put(o.has, what, n, old, wet, air) } }); return } // a basket that is gone holds nothing, also when a new one comes there
     const at = (i: number) => { const a = s.heading + 0.5 + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.6; return { x: s.x + Math.sin(a) * 0.6, z: s.z + Math.cos(a) * 0.6 } }, { x, z } = (h ? undefined : [0, 1, 2, 3, 4, 5].map(at).find(p => !this.#atAsh(p) && !(grows('knack') && s.heaps.some(o => o.for !== undefined && Math.hypot(o.x - p.x, o.z - p.z) < 0.35)))) ?? at(0) // on the ground is not on the ash
     s.heaps = [...s.heaps, h ? { ...h, ...why, has: put({}, what, n, old, wet, air) } : { id: `h${++s.made}`, x, z, ...why, has: put({}, what, n, old, wet, air) }]
   }

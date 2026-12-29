@@ -17,7 +17,7 @@ import { knownPlaces } from '../shared/seen.ts'
 import { isDeed } from '../shared/speech.ts'
 import type { State } from '../shared/state.ts'
 import { called, farOf, fitsIn, homeCalled, onlyPosts, stillTakes, wants, wantsOf, workWords } from './begun.ts'
-import { forWords, goesInto, isFor } from './reasons.ts'
+import { forWords, isFor, mayTake } from './reasons.ts'
 import { woodAt, whyOut, type AtHome } from './firewood.ts'
 import { holesIn } from './fishing.ts'
 import { howFills, knowsFood } from './forage.ts'
@@ -136,7 +136,7 @@ export const woodFor = (w: World): string | undefined => { const s = w.state, ho
 type Work = { id: string; rank: number; d: number; says: string; lacks: string[][]; at: Pt; is: string; holds: boolean } // is: how far it is and what is missing, without where it stands and what he has. holds: he carries something that goes into it
 export function haveAt(s: State, b: Pt, near: boolean, work: string): Have {
   const out: Have = {}
-  for (const g of [s.carry, ...(near ? s.heaps.filter(h => !s.built.some(t => t.id === h.in && t.what === 'fish trap') && goesInto(h, work) && (far(h, s) < BESIDE || far(h, b) < AROUND)).map(h => h.has) : [])]) for (const [k, o] of Object.entries(g)) out[k] = (out[k] ?? 0) + o.n
+  for (const g of [s.carry, ...(near ? s.heaps.filter(h => !s.built.some(t => t.id === h.in && t.what === 'fish trap') && mayTake(s, h, work) && (far(h, s) < BESIDE || far(h, b) < AROUND)).map(h => h.has) : [])]) for (const [k, o] of Object.entries(g)) out[k] = (out[k] ?? 0) + o.n
   return out
 }
 /** What he laid beside this work for it, with his reason. What lies beside him he sees anyway. */
