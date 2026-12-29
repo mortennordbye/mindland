@@ -1033,7 +1033,8 @@ export class World extends EventEmitter {
     const from = what && !LEFT.test(name) && !(act === 'eat' && what === 'fish') && this.making.tries.source(what, NEAR_BY), // a fish that swims he cannot eat
       hung = (h: State['heaps'][number]) => !!from && grows('sense') && act === 'gather' && !HUNG.test(name) && s.built.some(b => b.id === h.in && hangsOn(b)), // what hangs to dry stays there, so he means what grows near
       lies = what ? [...(grows_ ? [] : s.heaps).filter(h => h.has[what] && !inTrap(h) && !hung(h) && !(wild && keeps(h))).map((h): Pt => [h.x, h.z]), ...(from ? [from] : [])].sort((a, b) => far(a) - far(b))[0] : undefined
-    const at: Pt | undefined = wet ? waterOf(s) : item ? [item.x, item.z] : lies, d = at ? far(at) : Infinity
+    const ash = grows('sense') && what === 'charcoal' && !lies ? s.fires.filter(f => (f.coal ?? 0) >= 1 && f.until <= this.now()).sort((a, b) => far([a.x, a.z]) - far([b.x, b.z]))[0] : undefined
+    const at: Pt | undefined = wet ? waterOf(s) : item ? [item.x, item.z] : lies ?? (ash && [ash.x, ash.z]), d = at ? far(at) : Infinity
     const wood = !wet && (act === 'gather' || act === 'pick_up') ? deadWords(name) : undefined
     if (wood === 'dead' || (wood && d >= NEAR_BY)) return this.#toDead(NEAR_BY)
     if (!at || d >= NEAR_BY || d < 0.2) return

@@ -159,16 +159,10 @@ export class Stores {
   }
   /** With "sense": he wants to dry what never dries, and it lay in the air for long already. Then he sees that it is as it was, once in a while. Else nothing. */
   firm(kinds: string[]): string {
-    return this.#once(kinds.map(k => { const b = [this.#s.carry, ...this.#p.heaps().map(h => h.has)].flatMap(g => g[k] ?? []).sort((a, b) => b.old - a.old)[0]; return b && firmOf(k, b, '', TRIES_AGAIN) }))
+    return onceOf(this.#p.body, kinds.map(k => { const b = [this.#s.carry, ...this.#p.heaps().map(h => h.has)].flatMap(g => g[k] ?? []).sort((a, b) => b.old - a.old)[0]; return b && firmOf(k, b, '', TRIES_AGAIN) }))
   }
   /** With "sense": he cooked it, and it does not stay good as long as before. Once in a while. */
-  cooked(kinds: string[]): string { return this.#once(kinds.map(k => soonOf(`cooked ${k}`))) }
-  /** The first of these facts that he did not hear lately. */
-  #once(facts: (Fact | undefined)[]): string {
-    const now = this.#now, { grown } = this.#p.body, part = grown?.part('hangs'), said = part && grown?.said, f = grows('sense') ? facts.find(f => f && (!said || said.may(f, now))) : undefined
-    if (f && part) said?.heard(part, [f.key], now)
-    return f ? ` ${f.text}` : ''
-  }
+  cooked(kinds: string[]): string { return onceOf(this.#p.body, kinds.map(k => soonOf(`cooked ${k}`))) }
   /** With "sense": he goes on with the drying, and the rack itself is whole. Then he sees how far that food is. */
   drying(b: Built, words: string): string {
     const k = hangsOn(b) && grows('sense') ? words.toLowerCase().split(/[^a-z]+/).map(o => stuffIn(o)!).find(k => stuff(k)?.food) : undefined
@@ -377,6 +371,12 @@ export class Stores {
   }
 }
 
+/** With "sense": the first of these facts that he did not hear lately, for the answer to an act. */
+export function onceOf(b: Body, facts: (Fact | undefined)[]): string {
+  const now = b.now(), part = b.grown?.part('hangs'), said = part && b.grown?.said, f = grows('sense') ? facts.find(f => f && (!said || said.may(f, now))) : undefined
+  if (f && part) said?.heard(part, [f.key], now)
+  return f ? ` ${f.text}` : ''
+}
 const NEAR_ROOF = 4, TOUCH = 1.5 // metres: from there he sees how dry it is, and so near he feels it in the dark too
 const HALF = 0.4, ALMOST = 0.75, BEGUN = 0.08, GREEN = 0.3 // of 1, how much of the water is out of it
 /** What he sees of the things that hang under his roof. The things themselves are heaps, so it has no file. Only with "hangs". */

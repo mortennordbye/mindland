@@ -72,11 +72,11 @@ test('an animal that he names gets the food, also beside a fire', t => {
 
 test('the wood that he puts on the fire goes in while the fire has room, and the rest lies beside it', t => {
   const w = world(t), put = (what: string, has: Have, on: Have, hours = 1) => { w.state.fires = []; well(w); fire(w, hours); holds(w, has); if (Object.keys(on).length) w.state.heaps = [{ id: 'h900', x: AT[0] + 0.5, z: AT[1] + 0.5, has: Object.fromEntries(Object.entries(on).map(([k, n]) => [k, { n, old: 0, wet: 0 }])) }]; const says = w.making.tries.layDown(what, 'on the fire'); settle(t, w); return says }
-  assert.equal(put('logs', { log: 3 }, {}), '3 logs went into the fire. It grows.'); assert(w.state.fires[0]!.until - w.now() > 12 * HOUR, 'the whole night'); assert.equal(all(w, 'log'), 0)
-  assert.equal(put('sticks', { stick: 20 }, {}), '20 sticks went into the fire. It grows.')
-  assert.match(put('all sticks', { stick: 80 }, {}), /^\d+ sticks went into the fire\. It grows\. The fire takes no more now\. \d+ sticks lie on the ground beside you now\.$/); assert(!w.state.carry.stick); assert(all(w, 'stick') > 20)
+  assert.match(put('logs', { log: 3 }, {}), /^3 logs went into the fire\. It grows\.( The \w+ are [^.]+\.)?$/); assert(w.state.fires[0]!.until - w.now() > 12 * HOUR, 'the whole night'); assert.equal(all(w, 'log'), 0)
+  assert.match(put('sticks', { stick: 20 }, {}), /^20 sticks went into the fire\. It grows\.( The \w+ are [^.]+\.)?$/)
+  assert.match(put('all sticks', { stick: 80 }, {}), /^\d+ sticks went into the fire\. It grows\.(?: The sticks are [^.]+\.)? The fire takes no more now\. \d+ sticks lie on the ground beside you now\.$/); assert(!w.state.carry.stick); assert(all(w, 'stick') > 20)
   w.state.fires[0]!.until = w.now() + HOUR; well(w); const lay = all(w, 'stick'); assert.match(w.making.tries.layDown('sticks', 'on the fire'), /sticks went into the fire/, 'he can put on what lies beside it'); settle(t, w); assert(all(w, 'stick') < lay)
-  assert.equal(put('all sticks', { stick: 8 }, { stick: 9 }), '8 sticks went into the fire. It grows.'); assert(!w.state.carry.stick, 'what he holds goes first'); assert.equal(all(w, 'stick'), 9)
+  assert.match(put('all sticks', { stick: 8 }, { stick: 9 }), /^8 sticks went into the fire\. It grows\.( The \w+ are [^.]+\.)?$/); assert(!w.state.carry.stick, 'what he holds goes first'); assert.equal(all(w, 'stick'), 9)
   put('8 sticks', { stick: 3 }, { stick: 9 }); assert(!w.state.carry.stick); assert.equal(all(w, 'stick'), 4)
   assert.match(put('sticks', { stick: 3 }, {}, 14), /as large as it gets\. .*you keep it\.$/); assert.equal(all(w, 'stick'), 3)
   assert.equal(put('rope', {}, { rope: 1 }), 'You have no ropes in your paws. 1 rope is here beside you already.'); assert.equal(all(w, 'rope'), 1)

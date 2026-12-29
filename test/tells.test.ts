@@ -5,6 +5,7 @@ import { at, fire, shelter, spot, thing } from './home.ts'
 import { his, WET } from './his.ts'
 import { wants, wantsOf } from '../src/server/begun.ts'
 import { presentOf } from '../src/server/present.ts'
+import { HOUR } from '../src/shared/clock.ts'
 import { fill, form, FORMS, stuff, type FormName, type Have } from '../src/shared/craft.ts'
 import { outOf } from '../src/shared/made.ts'
 import { roofOver } from '../src/shared/store.ts'
@@ -99,4 +100,18 @@ test('each answer about an empty trap says that there are holes in it', async t 
   torn(0.1); for (const says of await all()) assert.doesNotMatch(says, /holes/)
   torn(0.7); for (const says of await all()) assert.match(says, /large holes in it/)
   torn(0.95); for (const says of await all()) { assert.match(says, /large holes in it/); assert.match(says, /a fish swims out through/i) }
+})
+test('a log in the fire is another thing than a stick, and he hears it once', async t => {
+  const l = his(t), p = spot(12, 1, 2.2); l.stand(p); l.s.heaps = []; fire(l.w, 3)
+  const put = async (k: string) => { l.stand(p); l.holds({ [k]: k === 'stick' ? 3 : 1 }); return (await l.act('put_down', { what: k, on: 'fire' })).says }
+  assert.match(await put('stick'), /3 sticks went into the fire\. It grows\. The sticks are thin, and the flames eat them quickly\./); assert.doesNotMatch(await put('stick'), /thin/)
+  assert.match(await put('pole'), /The pole is thicker than a stick, and it lasts longer in the flames\./); assert.match(await put('log'), /The log is thick, and the flames eat it slowly\./)
+})
+test('charcoal in cold ash is named, and with the words of the line he takes it', async t => {
+  const l = his(t), p = spot(12, 1, 2.2), LIES = /Pieces of charcoal lie in it\./, ash = (off: number, ago: number, coal: number) => { l.stand(p); l.s.carry = {}; l.s.heaps = []; l.s.fires = [{ id: 'f900', x: p[0] + off, z: p[1], until: l.w.now() - ago * HOUR, ...(coal && { coal }) }]; l.w.changed() }
+  for (const ago of [1, 20]) { ash(0.8, ago, 6); assert.match(l.w.describe(), LIES); assert.match(l.w.lookAt('ash'), LIES); ash(0.8, ago, 0); assert.doesNotMatch(l.w.describe() + l.w.lookAt('ash'), /charcoal/) }
+  ash(0.8, -2, 6); assert.doesNotMatch(l.w.describe(), /charcoal/, 'it burns')
+  for (const off of [0.8, 5]) for (const [act, name] of [['pick_up', 'thing'], ['gather', 'what']] as const) for (const what of ['charcoal', 'pieces of charcoal', 'the charcoal in the cold ash', 'charcoal from the ash']) {
+    ash(off, 20, 6); const { says } = await l.act(act, { [name]: what }); assert.ok((l.s.carry.charcoal?.n ?? 0) > 0, `${act} ${what} ${off}: ${says}`)
+  }
 })

@@ -14,7 +14,9 @@ import { cook, distanceTo, done, exposure, homeAt, inPot, partOf, type Batch, ty
 import { rainAt, wind } from '../shared/seasons.ts'
 import type { State, Then, Way } from '../shared/state.ts'
 import type { Body } from './making.ts'
+import type { Fact } from './part.ts'
 import { BESIDE, big, HOME, isAre, KNOWN, them } from './paws.ts'
+import { onceOf } from './stores.ts'
 import type { Try } from './trying.ts'
 
 /** What the trying lends to this file. nothing: the words when nothing comes of it. lies: a thing that nobody built, by its name. */
@@ -49,7 +51,14 @@ export function strikesFire(act: Action, have: Have, idea: string): boolean {
 
 /** How long ash stays warm, and what he sees and feels in it. */
 export const HOT_ASH = 3 * HOUR
-export const ashSays = (f: { until: number }, now: number) => (now - f.until < HOT_ASH ? 'The ash is still warm.' : 'The ash is cold, and no red point is in it.')
+export const ashSays = (f: { until: number; coal?: number }, now: number) => `${now - f.until < HOT_ASH ? 'The ash is still warm.' : 'The ash is cold, and no red point is in it.'}${coalIn(f)}`
+/** With "sense": the charcoal in the ash, in the words with which he can take it. */
+export const coalIn = (f: { coal?: number }): string => (!grows('sense') || !((f.coal ?? 0) >= 1) ? '' : f.coal! >= 2 ? ' Pieces of charcoal lie in it.' : ' A piece of charcoal lies in it.')
+/** How the flames eat this wood, as he sees it: a log is another thing than a stick. */
+export function burnsHow(k: string, n: number): Fact | undefined {
+  const one = fuelIn(k), them = n > 1 ? ['are', 'them'] as const : ['is', 'it'] as const, s = stuff(k)
+  return !s.long || one < 0.3 ? undefined : { key: `burns ${k}`, text: `The ${n > 1 ? s.many : s.one} ${them[0]} ${one >= 3 ? `thick, and the flames eat ${them[1]} slowly` : one >= 1 ? `thicker than ${n > 1 ? 'sticks' : 'a stick'}, and ${n > 1 ? 'they last' : 'it lasts'} longer in the flames` : `thin, and the flames eat ${them[1]} quickly`}.`, weight: 0.3, again: 4 * 24 }
+}
 /** Does it lie right where a fire is or was? Then he sees it on the ash, and what can burn of it burns with the next flame. For the words and for the burning, so that they stay the same. */
 export const onAsh = (h: Pick<Heap, 'x' | 'z'> & Partial<Heap>, f: { x: number; z: number }) => !h.in && !h.into && Math.hypot(h.x - f.x, h.z - f.z) < 0.3
 const ASH_WORDS = /\b(ash(es)?|embers?|coals|glow\w*|fire ?place|old fire|relight\w*|rekindle\w*|reignite\w*)\b/, THE_FIRE = /^((on|onto|in|into|over|at|to) )?((the|my|old|out|cold|warm) )*(camp)?fire$/
@@ -108,7 +117,7 @@ export class Fires {
       if (!fuel) return 'The fire is as large as it gets. More wood only rolls off it, and you keep it.'
       this.#p.use(burn); this.#p.do('burn', 0.08, { fire: { id: fire.id, x: fire.x, z: fire.z, hours: fuel }, event: 'Put wood on the fire', skill: 'making fire', much: 0.01 })
       const put_ = big(list(Object.entries(burn).map(([k, n]) => some(n, k))))
-      return fuel < 0.3 ? `${put_} burned up at once with a high flame. Then the fire is as before.${this.#close(fire)}` : `${put_} went into the fire. It grows.${this.#close(fire)}${Object.entries(all).some(([k, n]) => n > (burn[k] ?? 0)) ? ' You keep the rest.' : ''}`
+      return fuel < 0.3 ? `${put_} burned up at once with a high flame. Then the fire is as before.${this.#close(fire)}` : `${put_} went into the fire. It grows.${onceOf(this.#b, [burnsHow(...Object.entries(burn).sort(([a, n], [b, m]) => m * fuelIn(b) - n * fuelIn(a))[0]!)])}${this.#close(fire)}${Object.entries(all).some(([k, n]) => n > (burn[k] ?? 0)) ? ' You keep the rest.' : ''}`
     }
     const wet = (k: string) => { const b = this.#p.batches(k); return b.length ? Math.min(...b.map(o => o.wet)) : 0 }, fine = kinds.filter(k => stuff(k).tinder), dry = 1 - (fine.length ? Math.min(...fine.map(wet)) : Math.min(1, ...kinds.map(wet)))
     const rain = rainAt(now, s) * e.rain, skill = this.#p.skill('making fire')
