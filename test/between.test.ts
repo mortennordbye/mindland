@@ -145,6 +145,11 @@ test('the mailbox: beside the line of who is away he reads that a letter reaches
   assert.equal(b.finds('ola', 'The roof holds now. Come by again!', all, () => true), 'Words for Ola: The roof holds now. Come by again.')
   assert.match(b.writes(false)!.text, /^In the night you found words for Ola: "The roof holds now\. Come by again\." What you write/); m.world.changed('Put a letter in the mailbox'); assert.equal(b.open.length, 0)
 })
+test('the owner reads each kind of open thing, also the ones that are no food', t => {
+  const l = life(t), at = l.world.now(), one = (kind: string, more: object) => ({ who: kind === 'took' || kind === 'lost' || kind === 'gave' ? 'magpie' : 'person 1', call: 'the magpie', kind, at, times: 0, ...more })
+  writeFileSync(join(l.dir, 'between.json'), JSON.stringify({ v: 1, calls: {}, all: [one('took', { thing: 'tin spoon', of: 'spoon' }), one('lost', { thing: 'glass marble', of: 'marble' }), one('gave', { thing: 'an acorn' }), one('said', { thing: 'roots' }), one('asked', { text: 'Do you fish?' }), one('words', { text: 'Come back.' })] }))
+  assert.deepEqual(new Between({ dir: l.dir, body: l.world, state: l.world.state, now: l.world.now } as never).forOwner().map(o => o.replace(/^The magpie|the magpie/, 'M')), ['M has the tin spoon', 'The glass marble is gone, and a feather lay there', 'M brought him an acorn', 'He told M that it gets some roots', 'He asked M: "Do you fish?"', 'He has words for M: "Come back."'])
+})
 test('off: tools and each word as before, and a life goes on and off, with a broken file too', async t => {
   t.mock.method(Math, 'random', () => 0.5) // what passes through his mind is by chance
   const run = async (more: Grow[]) => { const l = life(t, more); l.is(true); await l.think(say(PROMISE)); await l.comes(); l.world.hear('Hello', 'Ola'); await l.think(say('Ola. Do you have a fire?', 'Ola')); l.go(20); l.world.hear('Back', 'Ola'); await l.think(); return { l, sent: l.sent } }
