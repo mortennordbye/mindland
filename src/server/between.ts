@@ -257,7 +257,14 @@ export class Between implements Part {
   forOwner(): string[] {
     return this.#f.all.filter(o => !o.kept).map(o => {
       const call = this.#calls(o)
-      return { said: `He told ${call} that it gets ${o.thing ? `some ${plainOf(o.thing)}` : 'something to eat'}`, asked: `He asked ${call}: "${o.text}"`, took: `${big(call)} has the ${o.thing}`, lost: `The ${o.thing} is gone, and a feather lay there`, gave: `${big(call)} brought him ${o.thing}`, words: `He has words for ${call}: "${o.text}"` }[o.kind]
+      switch (o.kind) { // one at a time: a tin spoon is no food
+        case 'said': return `He told ${call} that it gets ${o.thing ? `some ${plainOf(o.thing)}` : 'something to eat'}`
+        case 'asked': return `He asked ${call}: "${o.text}"`
+        case 'took': return `${big(call)} has the ${o.thing}`
+        case 'lost': return `The ${o.thing} is gone, and a feather lay there`
+        case 'gave': return `${big(call)} brought him ${o.thing}`
+        case 'words': return `He has words for ${call}: "${o.text}"`
+      }
     })
   }
   held(by: number): void { if (this.#f.all.length) this.#set(this.#f.all.map(o => ({ ...o, at: o.at + by, ...(o.last !== undefined && { last: o.last + by }) }))) }
