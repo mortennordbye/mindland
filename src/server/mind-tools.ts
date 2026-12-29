@@ -90,5 +90,12 @@ const inOneGo = (all: Anthropic.Tool[]) => (grows('rows') ? withThen(all) : all)
 /** With "voice" he can also curse, laugh or mutter. */
 const ALOUD: Record<string, string> = { say: 'Say something out loud: a word, a curse, a laugh, half a sentence, or more.', talk_to_yourself: 'Mutter something to yourself. Nobody hears it.' }
 const rough = (all: Anthropic.Tool[]) => (!grows('voice') ? all : all.map(t => (Object.hasOwn(ALOUD, t.name) ? { ...t, description: ALOUD[t.name]! } : t)))
+/** With "between" he says who his words are for, and he can climb. With "idle" a rest has room for what his paws and his mouth do meanwhile. */
+const withSmall = (all: Anthropic.Tool[]) => (!grows('between') && !grows('idle') ? all : all.map(t => {
+  const p = t.input_schema.properties as Record<string, { enum?: string[] }>, given = (properties: object) => ({ ...t, input_schema: { ...t.input_schema, properties, required: Object.keys(properties) } })
+  if (grows('between') && t.name === 'say') return given({ to: text('Who you say it to: what you call them. "myself" when it is for nobody else.'), ...p })
+  if (grows('between') && t.name === 'try') return { ...t, input_schema: { ...t.input_schema, properties: { ...p, action: { ...p.action, enum: [...p.action!.enum!, 'climb'] } } } }
+  return grows('idle') && t.name === 'rest' ? given({ ...p, meanwhile: text('What your paws fiddle with, or what your mouth does, while you sit there. A few words.') }) : t
+}))
 /** What he can do now. A new thing that he has can bring a new one. */
-export const toolsFor = (w: World) => thinking(rough(inOneGo(goes(longWays(withRide(w, withCart(withPets([...(w.grown.needs ? FOR_EACH : w.grown.drives ? WITH_DRIVE : TOOLS), ...(w.grown.ties?.all.some(t => t.usual?.length) ? [LOOK_AFTER] : []), ...(w.making.pages.all.length ? DIARY : THOUGHTS), ...toolsNow(w)]))))))), `${grows('voice') ? MUTTERS : IN_HEAD}${grows('rows') ? ONE_GO : ''}`)
+export const toolsFor = (w: World) => thinking(withSmall(rough(inOneGo(goes(longWays(withRide(w, withCart(withPets([...(w.grown.needs ? FOR_EACH : w.grown.drives ? WITH_DRIVE : TOOLS), ...(w.grown.ties?.all.some(t => t.usual?.length) ? [LOOK_AFTER] : []), ...(w.making.pages.all.length ? DIARY : THOUGHTS), ...toolsNow(w)])))))))), `${grows('voice') ? MUTTERS : IN_HEAD}${grows('rows') ? ONE_GO : ''}`)

@@ -1007,6 +1007,10 @@ export class Pets implements Part {
   fed(id: string, what: string): void { const b = this.#one(id); if (b) { b.food = clamp(b.food + Math.max(12, (stuff(what)?.food ?? 0) * FEEDS[b.kind])); b.ate = this.#now } }
   /** So many hours without water. */
   suffers(id: string, hours: number): void { const b = this.#one(id); if (b) b.poor = clamp(b.poor + 2 * hours, 0, 200) }
+  /** The one that stands as this in "Animals near you", for what is between them. */
+  idOf(near: string): string | undefined { return this.here.find(b => b.met && near === (b.name ? `${b.name} the ${b.kind}` : this.#plain(b).slice(4)))?.id }
+  /** paws: food in his paws that it eats. */
+  about(id: string): { called: string; kind: string; name: string | null; ate?: number; paws?: string } | undefined { const b = this.#one(id), food = b && this.#wishes(b); return b && { called: this.called(b), kind: b.kind, name: b.name, ...(b.ate !== undefined && { ate: b.ate }), ...(food?.paws && { paws: food.what }) } }
   /** For what he likes: those beside him, by a key and in words. */
   with(): [key: string, name: string][] { return this.here.filter(b => b.met && far(this.#at(b), this.#me) < 4).map(b => [b.kind, this.called(b)]) }
   /** For his dream: who is with him, and how it is with them. */

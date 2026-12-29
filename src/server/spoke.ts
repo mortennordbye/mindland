@@ -3,7 +3,7 @@ import { dayOf, HOUR } from '../shared/clock.ts'
 import { CURSES, isSpeech } from '../shared/speech.ts'
 
 /** Words that can stand with a name when he talks to it: "Good morning, you old dog". */
-const CALLS = new Set([...CURSES, ...'hello hi hey hah ha oh ah well ok okay yes so right now then good morning evening night day boy girl you again come here thanks thank sorry easy stupid silly old lazy fat little sweet poor dear dumb greedy nosy sit stay eat move off quiet shut up what'.split(' ')])
+export const CALLS = new Set([...CURSES, ...'hello hi hey hah ha oh ah well ok okay yes so right now then good morning evening night day boy girl you again come here thanks thank sorry easy stupid silly old lazy fat little sweet poor dear dumb greedy nosy sit stay eat move off quiet shut up what'.split(' ')])
 /** Words that are said to somebody: just before the name, or as a part of their own before it. A curse is not enough: "Damn dog." */
 const HAILS = new Set('hello hi hey you come thanks thank'.split(' ')), HAILS_APART = new Set([...HAILS, ...'morning evening sorry easy sit stay move'.split(' ')])
 const ANSWERS = HOUR / 3 // so long after a voice his words are for the one who spoke
