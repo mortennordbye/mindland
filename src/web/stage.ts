@@ -76,8 +76,8 @@ export function openStage(o: { renderer: THREE.WebGLRenderer; land: Scene; garde
       }
       still = !!homeAt(v.state.built, p.x, p.z); pull = 1; to = side; fresh = true; asked = 0
     },
-    /** One picture. sec: since the shot began. still: no moves of the camera. big: he is larger, for a picture to keep. soft: the shot goes on from the one before, so the camera does not fly in from far. right: so many pixels at the right side are covered, and he stands in the middle of the rest. */
-    draw(v: View, now: number, dt: number, sec: number, size: { w: number; h: number; sharp: number }, how: { still?: boolean; big?: boolean; soft?: boolean; right?: number } = {}): HTMLCanvasElement {
+    /** One picture. sec: since the shot began. still: no moves of the camera. big: he is larger, for a picture to keep. soft: the shot goes on from the one before, so the camera does not fly in from far. right: so many pixels at the right side are covered, and he stands in the middle of the rest. free: he stands in the middle between these two heights, because a list is below. */
+    draw(v: View, now: number, dt: number, sec: number, size: { w: number; h: number; sharp: number }, how: { still?: boolean; big?: boolean; soft?: boolean; right?: number; free?: [number, number] } = {}): HTMLCanvasElement {
       if (size.w !== w || size.h !== h || size.sharp !== sharp) { ({ w, h, sharp } = size); o.renderer.setPixelRatio(sharp); o.renderer.setSize(w, h, false); cam.aspect = w / h }
       cam.fov = sky ? 64 : cam.aspect < 1 ? 46 : 36 // a rainbow is wide
       if (how.right) cam.setViewOffset(w, h, how.right / 2, 0, w, h); else cam.clearViewOffset()
@@ -99,6 +99,7 @@ export function openStage(o: { renderer: THREE.WebGLRenderer; land: Scene; garde
       look.copy(him).y -= (how.big ? 0.09 : 0.05) * r * pull * (cam.aspect < 1 ? 2.2 : 1) - sky
       if (it) { look.x += it.x; look.z += it.z }
       cam.lookAt(look); cam.updateMatrixWorld()
+      if (how.free) { cam.setViewOffset(w, h, (how.right ?? 0) / 2, ((1 - want.copy(him).project(cam).y) * h - how.free[0] - how.free[1]) / 2, w, h); cam.updateProjectionMatrix() }
       o.garden.made.page(v.page?.title ?? null)
       o.pieces.him = [p.x, p.z]
       o.land.ground.take(v.ground); o.land.next = v.next

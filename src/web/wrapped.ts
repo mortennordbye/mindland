@@ -25,7 +25,8 @@ const css = `
 #wrapped .list time { color: #a99d92; font-weight: 600; font-variant-numeric: tabular-nums } #wrapped .list ol ol time { font-weight: 400 } #wrapped .list button[aria-expanded=true], #wrapped .list .on { color: #fff; font-weight: 700 } #wrapped .list button[aria-expanded=true] time, #wrapped .list ol ol .on, #wrapped .list .on time { color: #ffd166; font-weight: 700 } #wrapped .list ol ol .on { font-weight: 400 }
 #wrapped .list ol ol span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden } #wrapped .list .all { margin-top: 8px; padding-top: 9px; border-top: 1px solid #ffffff2a; border-radius: 0; color: #e6c79c; text-decoration: underline } #wrapped .list .back { position: sticky; top: -12px; z-index: 1; margin: 0 0 4px; padding: 9px 8px; background: #2b1c29; color: #e6c79c } #wrapped .list ol ol .day { color: #e6c79c; text-decoration: underline } #wrapped .did { display: none }
 @media (min-width: 900px) { #wrapped .list:not([hidden]) ~ .acts { right: 334px } }
-@media (max-width: 899px) { #wrapped .did { display: block } #wrapped .list { display: none } #wrapped .list.open { display: block; left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right)); top: auto; bottom: max(8px, env(safe-area-inset-bottom)); width: auto; max-height: 56dvh; background: #150b14f0 } #wrapped .list button { padding: 9px 8px } #wrapped .list ol ol button { padding: 8px } }
+@media (max-width: 899px) { #wrapped .did { display: block } #wrapped .list { display: none } #wrapped .list.open { display: block; left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right)); top: auto; bottom: max(8px, env(safe-area-inset-bottom)); width: auto; max-height: 50dvh; background: #150b14fa } #wrapped .list button { padding: 9px 8px } #wrapped .list ol ol button { padding: 8px } }
+@media (max-width: 899px) and (orientation: landscape) { #wrapped .list.open { left: auto; width: 300px; top: 62px; max-height: none } }
 @media (max-width: 519px) { #wrapped .far { gap: 2px } #wrapped .far i.new { margin-left: 3px } #wrapped .did { order: 8; margin-left: auto } #wrapped .row { flex-wrap: wrap } #wrapped .others { order: 7; margin: 0 } #wrapped .row { gap: 4px } #wrapped .row button { padding: 0 8px; font-size: 14px } #wrapped .acts button { padding: 0 12px } }`
 const el = <K extends keyof HTMLElementTagNameMap>(name: K, o: Partial<HTMLElementTagNameMap[K]> = {}, ...inside: (Node | string)[]): HTMLElementTagNameMap[K] => { const e = document.createElement(name); Object.assign(e, o); e.append(...inside); return e }
 const get = async <T>(path: string): Promise<T | null | undefined> => { try { const r = await fetch(path); return r.ok ? await r.json() as T : undefined } catch { return undefined } }
@@ -59,7 +60,7 @@ export default async function wrapped(o: Given) {
   const earlier = button('\u2039', 'The one before. Key: Page Up', () => step(-1)), later = button('\u203a', 'The one after. Key: Page Down', () => step(1)), which = el('span', { className: 'which' })
   const others = el('div', { className: 'others', hidden: true }, earlier, which, later)
   const step = (by: number) => { const l = story?.others ?? [], to = l[l.indexOf(story?.which ?? -1) + by]; if (to !== undefined && !film) void load(of, to) }
-  const panel = el('nav', { className: 'list', hidden: true, id: 'wrapped-list' }), did = button('All he did', 'The list of what he did', () => { opens(!panel.classList.contains('open')); if (panel.classList.contains('open')) panel.querySelector('button')?.focus() })
+  const panel = el('nav', { className: 'list', hidden: true, id: 'wrapped-list' }), did = button('All he did', 'The list of what he did', () => { opens(!panel.classList.contains('open')); if (panel.classList.contains('open')) (panel.querySelector<HTMLElement>('[aria-expanded=true]') ?? panel.querySelector('button'))?.focus() })
   const opens = (yes: boolean) => { panel.classList.toggle('open', yes); did.setAttribute('aria-expanded', String(yes)) } // on a narrow screen the list is behind this button
   did.classList.add('did'); did.hidden = true; did.setAttribute('aria-controls', panel.id); panel.setAttribute('aria-label', 'What he did')
   const bar = el('div', { className: 'bar' }, far, el('div', { className: 'row' }, ...tabs, others, did, el('span', { className: 'gap' }), pause, shut))
@@ -130,6 +131,7 @@ export default async function wrapped(o: Given) {
     const all = s?.others ?? [], i = all.indexOf(s?.which ?? -1)
     others.hidden = all.length < 2; earlier.disabled = i <= 0; later.disabled = i >= all.length - 1; which.textContent = !s ? '' : k === 'day' ? (s.which === s.now ? 'Today so far' : `Day ${s.which}`) : s.when
     if (s ? s.which !== s.now && i === all.filter(d => d !== s.now).length - 1 || k === 'away' : s === null && k === 'away') o.seen(s ?? null) // nothing was written down in that time: then the sign has nothing to show
+    if (!box.contains(document.activeElement) || document.activeElement!.matches(':disabled')) box.focus() // the button that was pressed can be gone: the keys go on working
     play(true); go(0)
   }
   const bars = (yes: boolean) => far.replaceChildren(...(yes ? cards.map((c, i) => el('i', { className: i && c.scene !== cards[i - 1]!.scene ? 'new' : '' }, el('b'))) : []))
@@ -162,7 +164,9 @@ export default async function wrapped(o: Given) {
   // ---- each picture
   const size = () => (film ? { w: TALL[0], h: TALL[1], sharp: 1 } : { w: innerWidth, h: innerHeight, sharp: Math.min(devicePixelRatio, 1.5) })
   /** So many pixels at the right side are under the list. */
-  const right = () => (film || panel.hidden || getComputedStyle(did).display !== 'none' ? 0 : panel.offsetWidth + 24)
+  const right = () => (film || panel.offsetWidth > innerWidth * 0.6 || !panel.offsetWidth ? 0 : panel.offsetWidth + 24)
+  /** On a phone the open list is over the lower part: the heights between which one can see him. */
+  const free = (): [number, number] | undefined => (!film && panel.offsetWidth > innerWidth * 0.6 ? [bar.offsetHeight, innerHeight - panel.offsetHeight] : undefined)
   function draw(dt: number) {
     const card = cards[at], z = size(), k = film ? 1 : Math.min(devicePixelRatio, 2), w = Math.round(z.w * k), h = Math.round(z.h * k), still = calm.matches && !film, side = right(), soft = !!card?.shot && !story1 && card.scene !== undefined && story?.of === 'day' && cards[at - 1]?.scene === card.scene // the next cut of the same scene
     if (film && soft && !ready) return // the picture before stays until this one is there
@@ -173,7 +177,7 @@ export default async function wrapped(o: Given) {
       // The last card stays: its shot goes on from its beginning.
       const end = card.kind === 'end', m = timeAt(card.shot, end ? sec % card.seconds : sec, card.seconds), v = reel(m.now)
       rate = m.rate; quiet = { v, now: m.now }
-      world = o.stage.draw(v, m.now, playing ? dt * rate : 0, sec, z, { still, soft, right: side })
+      world = o.stage.draw(v, m.now, playing ? dt * rate : 0, sec, z, { still, soft, right: side, ...(free() && { free: free()! }) })
       o.hear(v, m.now)
     } else if (quiet) o.hear(quiet.v, quiet.now) // a time that stands still is silent
     const wait = !ready
@@ -246,6 +250,7 @@ export default async function wrapped(o: Given) {
 
   // ---- hands and keys
   canvas.onclick = e => { if (film) return; const back = e.clientX < innerWidth * 0.3; go(back ? (sec > 1.5 && at ? at : at - 1) : at + 1) }
+  box.onclick = () => { setTimeout(() => { if (open && !box.contains(document.activeElement)) box.focus() }) } // the window takes the focus from a button after a press (fly.ts), and the keys must go on working here
   box.onkeydown = e => {
     e.stopPropagation()
     if (e.metaKey || e.ctrlKey || e.altKey || film) return
