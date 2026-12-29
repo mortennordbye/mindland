@@ -133,7 +133,7 @@ export const woodFor = (w: World): string | undefined => { const s = w.state, ho
 
 /** rank: what he can finish comes first. lacks: the stuff that is neither with him nor at the work, one list for each part of it, and one kind of a list is enough. at: where the work is. */
 type Work = { id: string; rank: number; d: number; says: string; lacks: string[][]; at: Pt; is: string; holds: boolean } // is: how far it is and what is missing, without where it stands and what he has. holds: he carries something that goes into it
-function haveAt(s: State, b: Pt, near: boolean): Have {
+export function haveAt(s: State, b: Pt, near: boolean): Have {
   const out: Have = {}
   for (const g of [s.carry, ...(near ? s.heaps.filter(h => !s.built.some(t => t.id === h.in && t.what === 'fish trap') && (far(h, s) < BESIDE || far(h, b) < AROUND)).map(h => h.has) : [])]) for (const [k, o] of Object.entries(g)) out[k] = (out[k] ?? 0) + o.n
   return out

@@ -22,6 +22,14 @@ const FIELD = {
 /** Each walk gets its list. */
 export const withThen = (all: Anthropic.Tool[]): Anthropic.Tool[] => all.map(t => (!WALKS.has(t.name) ? t : { ...t, input_schema: { ...t.input_schema, properties: { ...(t.input_schema.properties as object), [THEN]: FIELD }, required: [...(t.input_schema.required ?? []), THEN] } }))
 
+/** Only with "evening": he knocks off for the day. What he still does before he lies down has the same acts as the list of a walk, and he names one piece of work for tomorrow. The words were tried with his real model. */
+export const BEFORE = 'before', TOMORROW = 'tomorrow'
+const EVENING = {
+  [BEFORE]: { ...FIELD, description: 'What you still do before you lie down, one act after the other: dry stuff that lies under the open sky goes under your roof, a tool that you left goes to your bed. It is empty when all of it lies where it should.' },
+  [TOMORROW]: text('The one piece of work that you go at tomorrow, when you have eaten. One thing only, in a few words. It can be empty.'),
+}
+export const withEvening = (all: Anthropic.Tool[]): Anthropic.Tool[] => all.map(t => (t.name !== 'sleep' ? t : { ...t, input_schema: { ...t.input_schema, properties: { ...(t.input_schema.properties as object), ...EVENING }, required: [...(t.input_schema.required ?? []), BEFORE, TOMORROW] } }))
+
 export type Act = { name: string; input: Record<string, unknown> }
 /** An empty word, or the word "null", is no word. The model fills each place. */
 const said = (v: unknown) => (typeof v === 'string' && v.trim() && !/^(?:null|none|undefined|n\/a|-+)$/i.test(v.trim()) ? v.trim() : undefined)
@@ -48,7 +56,16 @@ function given(all: unknown): unknown[] {
 }
 /** The acts of the list of this walk. more: he wanted more than fits in one go, or something that nobody can read as an act. */
 export function listIn(name: string, input: unknown): { acts: Act[]; more: boolean } {
-  const all = WALKS.has(name) ? given((input as Record<string, unknown> | null)?.[THEN]) : [], acts: Act[] = []
+  return actsOf(WALKS.has(name) ? given((input as Record<string, unknown> | null)?.[THEN]) : [])
+}
+/** What he still does before he lies down. He puts a list into an act of the list now and then: that one is read flat. To lie down is the end of it, and no act in it. */
+export function beforeIn(name: string, input: unknown): { acts: Act[]; more: boolean } {
+  const flat = (all: unknown): unknown[] => given(all).flatMap(o => (o && typeof o === 'object' && !Array.isArray(o) ? [o, ...flat((o as Record<string, unknown>)[THEN])] : [o]))
+  const { acts, more } = actsOf(name === 'sleep' ? flat((input as Record<string, unknown> | null)?.[BEFORE]) : [])
+  return { acts: acts.filter(a => a.name !== 'sleep'), more }
+}
+function actsOf(all: unknown[]): { acts: Act[]; more: boolean } {
+  const acts: Act[] = []
   let lost = false
   for (const o of all) { const a = o && typeof o === 'object' ? actOf(o as Record<string, unknown>) : undefined; if (a) acts.push(a); else if (said(o) || (o && typeof o === 'object' && Object.values(o).some(said))) lost = true }
   return { acts: acts.slice(0, MOST), more: lost || acts.length > MOST }

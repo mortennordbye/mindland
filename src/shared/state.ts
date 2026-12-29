@@ -177,7 +177,7 @@ export function needs(s: State, now: number): Needs {
   const a = s.activity, tires = 1 + 0.25 * oldness(s, now), awake = (at: number) => bar(awakeHours(s, at) * tires, 18, DROPS + 2)
   const n = {
     food: s.body.food, water: s.body.water,
-    sleep: a.kind === 'sleep' ? awake(a.start) + (100 - awake(a.start)) * Math.min(1, Math.max(0, (now - a.start) / (a.until - a.start))) : awake(now),
+    sleep: a.kind === 'sleep' ? awake(a.start) + ((a.short && grows('evening') ? bar(PER_SLEEP * a.short * tires, 18, DROPS + 2) : 100) - awake(a.start)) * Math.min(1, Math.max(0, (now - a.start) / (a.until - a.start))) : awake(now),
     toilet: bar(reliefHours(s, now), 5, BURSTS),
     clean: bar((now - s.washed) / HOUR, 36, 60),
     fun: funAt(s, now),
