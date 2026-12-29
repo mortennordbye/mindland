@@ -8,6 +8,8 @@ import { test, type TestContext } from 'node:test'
 import type Anthropic from '@anthropic-ai/sdk'
 import { buildingOf, namesWork, promises, serves } from '../src/server/chosen.ts'
 import { Purse } from '../src/server/cost.ts'
+import { DayList } from '../src/server/daylist.ts'
+import { didOf } from '../src/server/didof.ts'
 import { Journal } from '../src/server/journal.ts'
 import { Memory } from '../src/server/memory.ts'
 import { Mind } from '../src/server/mind.ts'
@@ -127,6 +129,21 @@ test('a step whose end is there does not stand open: a fire, a thing or a stone 
   s.carry = {}; ev('Gathered 1 dark smooth stone'); assert.equal(open(), 'Sing'); ev('Gathered 1 stone'); assert.equal(open(), STONE); plan('Fetch a log'); ev('Gathered 1 log'); assert.equal(open(), 'Fetch a log', 'nobody sees where he wants it')
   // The night writes the same step again: it keeps its time. A step from before this has none, and then nobody knows.
   plan(SPARK); ev('Made a fire'); wishes.plan(w, steps(SPARK), true, NINE + 9 * HOUR); assert.equal(w.plan![0]!.at, NINE); markEnds(w, s, l.w.now()); assert.match(wishes.sayPlan(w), /You have made a fire/); delete (w as Wish).plan![0]!.at; markEnds(w, s, l.w.now()); assert.doesNotMatch(wishes.sayPlan(w), /made a fire/)
+})
+
+test('what came of a thing that he wanted for the day', () => {
+  setGrow(ON); const whole = (e: string, ...x: string[]) => didOf(e, x).whole
+  assert(whole('Light a fire with birch bark and roast the roots while it is hot.', 'Made a fire', 'Cooked 2 roots over the fire')); assert(!whole('Light a fire with birch bark and roast the roots while it is hot.', 'Cooked 2 roots over the fire', 'Tried to make a fire'))
+  assert.deepEqual(didOf('Get a stone and reeds, so the mat lies still.', ['Gathered 1 stone']), { did: ['you gathered a stone'], whole: false }); assert(whole('Get a stone and reeds, so the mat lies still.', 'Gathered 1 stone', 'Gathered 3 reeds'))
+  assert(whole('Lay the wet moss and grass on the rack by the door, and gather some berries.', 'Put moss on the drying rack', 'Hung grass on the drying rack', 'Gathered 5 berries')); assert(!whole('Put the loose ferns in the basket.', 'Put ferns on the ground')); assert(whole('Finish the beams on the posts.', 'Built the beams on the posts')); assert(!whole('Finish the beams on the posts.', 'Worked on the beams on the posts'))
+  assert(whole('Pick up the blue thread, the shell and the walking stick.', 'Picked up the spool of blue thread', 'Gathered 1 shell', 'Picked up the walking stick')); assert(!whole('Fetch the stone.', 'Gathered 1 dark smooth stone'))
+  for (const e of ['Eat no more than one berry.', 'Look into the fish trap.', 'Gather roots each morning.', 'Sit by the lake.', 'Be kind.', '']) assert(!whole(e, 'Ate a berry', 'Gathered 3 roots', 'Made a fire'), e); setGrow([])
+})
+test('the list of the day leaves out what he did, says what he began, and does not forget it', t => {
+  const { dir, s, w } = life(t), list = new DayList(dir), night = NINE - 11 * HOUR; list.leaves({ for_the_day: ['Make a fire.', 'Fetch a stone and reeds.', 'Look into the trap.'] }, night, NINE - 10 * HOUR, 1, () => true)
+  const says = (l = list) => l.tell(s, w.now(), night, true)?.text; assert.equal(says(), 'Before you slept you wanted this for the day: Make a fire. Fetch a stone and reeds. Look into the trap.')
+  s.events = [{ at: NINE - 10.5 * HOUR, text: 'Gathered 2 reeds' }, { at: NINE, text: 'Made a fire' }, { at: NINE, text: 'Gathered 1 stone' }]; assert.equal(says(), 'Before you slept you wanted this for the day: Fetch a stone and reeds. Since then you gathered a stone. Look into the trap.'); s.events = []; assert.doesNotMatch(says()!, /fire/); assert.match(list.over(s, NINE + 13 * HOUR, night)!, /Make a fire/, 'the night hears all of it')
+  list.leaves({ for_the_day: ['Make a fire.'] }, NINE, NINE + HOUR, 1, () => true); s.events = [{ at: NINE + 2 * HOUR, text: 'Made a fire' }]; assert.equal(list.tell(s, NINE + 3 * HOUR, NINE, true), undefined)
 })
 
 test('an older plan and an older list of the day still open', t => {
