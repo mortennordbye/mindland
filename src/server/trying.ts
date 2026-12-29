@@ -713,6 +713,8 @@ export class Trying {
     if (stones.length) return `You have no ${plainOf(word!.what)} in your paws. You hold ${list(stones.map(k => some(s.carry[k]!.n, k)))}.`
     const stands = thing ? this.#thing(thing) : undefined
     if (stands && !(word && s.carry[word.what] && stuff(word.what).one.length >= called(stands).length)) return `You do not hold the ${called(stands)}. It ${LIE_THERE.has(stands.what) ? 'lies' : 'stands'} here.` // his fish trap is no fish
+    const works_ = grows('sense') && thing && on ? this.#ontoWork(parts, on, many) : undefined
+    if (works_) return works_
     const foods = thing && !word?.n && isFoodWord(thing) ? Object.keys(s.carry).filter(k => stuff(k).food && k !== 'seeds') : [] // "the food" is all of it
     if (foods.length > 1) return once(foods.map(k => this.layDown(k, on, many)))
     const feeds = grows('sense') && ON_FIRE.test(on.trim().toLowerCase()) && s.fires.some(f => f.until > this.#now && this.#near(f) < 2), lies = (k: string) => (feeds && fuelIn(k) > 0 && !stuff(k).food && !stuff(k).tool && !isFinished(k) ? this.have()[k] ?? 0 : 0) // wood that lies beside the fire is there for it too
@@ -1513,6 +1515,25 @@ export class Trying {
   #joiner(things: string[]): Action | undefined {
     const have = this.#named(things, true) as Have, all = (f: (k: string) => unknown) => Object.keys(have).length > 0 && Object.keys(have).every(f)
     return !Object.keys(have).length ? undefined : all(k => fibrous(k) && !stuff(k).flat) ? 'weave' : Object.keys(have).some(fibrous) ? 'tie' : all(k => stuff(k).sticky) ? 'press' : 'stack'
+  }
+  /** He lays stuff on a work of his that is not done and that still takes it: "reeds on the left half of the roof". Then he goes on with it, and nothing slides down. On whole beams the roof comes next, and on the posts the beams. What the work does not take lies where it did before. undefined: he only lays it down. */
+  #ontoWork(parts: string[], on: string, many?: number): string | undefined {
+    const s = this.#s, low = on.trim().toLowerCase()
+    if (BY.test(on) || GROUND_FIRST.test(on) && !/\bfloor\b/.test(low) || /^(in|into|inside|below|beneath|behind|against|at)\b/.test(low) || (AT_HOME.test(low) && !/\broof\b/.test(low)) || this.#b.heavy() || tooWeak(s, 'build')) return
+    const b = this.#thing(on) ?? (/^((on|onto|over|across|to|the|my|top|of|four|all) )*posts$/.test(low) ? this.#home('house')?.parts.find(p => p.what === 'post') : undefined), goods: Have = {}
+    if (!b || isOwn(b) || !(b.what in FORMS)) return
+    const roles = (o: Pick<Built, 'what'>) => Object.entries(form(o.what as FormName).roles).filter(([n, r]) => !r.stays && !(b.what === 'drying rack' && n === 'lace')), fits = (k: string, o: Pick<Built, 'what' | 'mix'>) => !stuff(k).tool && !stuff(k).food && !isDear(k) && roles(o).some(([n, r]) => r.is(stuff(k)) > 0 && (o.mix[n]?.has ?? 0) < r.need - 1e-6)
+    const kind = (p: string) => parse(this.#exact(p, true)), has = (p: string) => { const k = kind(p)?.what; return k && s.carry[k] ? k : undefined }
+    const home = b.site ? this.#home('house') : undefined, next = home?.id === b.site && b.left <= 0 && (b.what === 'beams' || b.what === 'post') ? nextOf(home!) : undefined
+    const open = [b, ...(b.what === 'beams' && b.left <= 0 ? s.built.filter(o => o.site === b.site && o.what === 'roof') : [])].find(o => o.left > 0 && parts.some(p => { const k = has(p); return k && fits(k, o) }))
+    const begins = open ? undefined : next === 'roof' && b.what === 'beams' ? 'the roof of the house' : next === 'beams' && b.what === 'post' ? 'beams' : undefined, work = open ?? (begins && { what: next!, mix: {} })
+    if (!work) return
+    const goes = parts.filter(p => { const k = has(p); return k && fits(k, work) }), rest = parts.filter(p => !goes.includes(p))
+    for (const p of goes) { const { what, n } = kind(p)!; goods[what] = Math.min(many ?? (n || Infinity), s.carry[what]!.n) }
+    if (!goes.length) return
+    const was = s.activity, built = s.built, says = this.goOn(open ? called(open) : begins!, STRETCH, goods), began = s.activity !== was || s.built !== built
+    if (!began && b.what === 'post') return // they lie at the posts, ready for it
+    return once([began ? says : `${says} You still hold ${list(Object.entries(goods).map(([k, n]) => some(n, k)))}.`, ...rest.map(p => this.layDown(p, on))])
   }
   /** What he names, or an open part of the same home, that takes this stuff: it is not done, or the weather has worn it. A whole thing that it would fit is meant too, and he hears that it is whole. */
   #ontoIt(on: string, act: Action, have: Have): Built | undefined {
