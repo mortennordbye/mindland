@@ -84,8 +84,9 @@ import { hangsOn } from '../shared/store.ts'
 import { AT_HOME, HUNG, keeps, LAID_ON_FIRE, LEFT } from './trying.ts'
 import { treeName } from './grove.ts'
 import { deadWords, NONE, ofLand } from './firewood.ts'
-import { distanceTo, exposure, homeAt, homesOf, placesOf, roofed, walkable, type Built } from '../shared/made.ts'
+import { calledPlace, distanceTo, exposure, homeAt, homesOf, placesOf, roofed, walkable, type Built } from '../shared/made.ts'
 import { isOne, list, plainOf, STUFF, stuff, stuffIn } from '../shared/craft.ts'
+import { HEAP } from '../shared/loops.ts'
 import { ends, freshBody, spared } from '../shared/body.ts'
 import { isDeed, isSpeech } from '../shared/speech.ts'
 import { inside, type Heart } from '../shared/senses.ts'
@@ -155,6 +156,14 @@ const MORNING = 6.5, BEDTIME = 18, NIGHT = 20, LIES_AWAKE = 3, TIRED = 3 // hour
 const [, , HURTS, EMPTY] = EDGES.food as [number, number, number, number], HUNGRY = /^Woke up from the hunger$/
 type Spot = { x: number; z: number; heading: number }
 const BACK = 'where you were'
+/** "The poles that you laid down", "where you put the vines": which stuff lies there. "The bed of leaves that you laid" and "the leaf bed" are things that he made, and no heap. */
+function laidStuff(target: string): string | undefined {
+  const left = LEFT.exec(target); if (!left) return
+  const parts = [target.slice(0, left.index).replace(/ (?:that|which|where) *$/i, ''), target.slice(left.index + left[0].length)], said = parts.find(p => stuffIn(p))?.toLowerCase().trim(), what = said && stuffIn(said)
+  if (!said || !what) return
+  const own = ` ${stuff(what).one} ${stuff(what).many} `, made = / (\p{L}+) of /u.exec(` ${said} `)?.[1], last = said.replace(/ (?:down|there|here|away|by|near|beside|at|in|on|under) .*$| (?:down|there|here|away)$/, '').split(' ').at(-1)!
+  return (!made || HEAP.test(made) || own.includes(` ${made} `)) && (own.includes(` ${last} `) || stuffIn(last) === what) ? what : undefined
+}
 /** Where he was before he went behind a tree, when he goes back there. It stands in what his body does, so a new start of the program does not lose it. */
 const leftOf = (a: State['activity']) => (a as { left?: Spot }).left
 // Short work of the body: how long it takes, and what the diary of events says.
@@ -1105,6 +1114,8 @@ export class World extends EventEmitter {
     const left = grows('sense') ? this.grown.needs?.leftAt(target, this.state) : undefined
     if (typeof left === 'string') return left
     if (left) return this.#walk([left.x, left.z], left.name, [left.x, left.z])
+    const laid = grows('rows') ? this.#laid(target) : undefined
+    if (laid) return this.#walk(walkable(this.state.built).blocked(...this.#inFront(laid.at)) ? laid.at : this.#inFront(laid.at), `the ${laid.name}`, laid.at)
     const known = !!this.place(target) || !!this.making.find(target), why = known ? target : target.split(/ to (?:drink|wash|fish|sleep|rest|eat|sit)\b/i)[0]!
     if (why !== target) return this.walkTo(why) // "the stream to drink"
     const traps = !known && /\btrap\b/i.test(target) ? this.state.built.filter(b => b.what === 'fish trap' && !b.held).sort((a, b) => Math.hypot(a.x - this.state.x, a.z - this.state.z) - Math.hypot(b.x - this.state.x, b.z - this.state.z))[0] : undefined
@@ -1139,6 +1150,14 @@ export class World extends EventEmitter {
     const surface = item?.on ? this.making.surface(item.on) : undefined
     const near = place && from(this.state, place, target)
     return this.#walk((place && standAt(this.state, place, target)) ?? surface?.stand ?? [item!.x, item!.z], place && near === place && this.#his(place.name) ? place.name : `the ${target.replace(/^((the|my|your) )+/i, '')}`, near?.at ?? [item!.x, item!.z])
+  }
+
+  /** Only with "rows": the heap that he means by the name that he reads for it, "poles and vines", or by "the poles that you laid down". Else the same stuff that grows nearer took its place, and the rest of the row found no vines there. */
+  #laid(target: string): { at: Pt; name: string } | undefined {
+    const s = this.state, far = (h: { x: number; z: number }) => Math.hypot(h.x - s.x, h.z - s.z), what = laidStuff(target), said = target.toLowerCase().split(' and ').sort().join()
+    if (this.place(target)) return
+    const name = (h: State['heaps'][number]) => calledPlace(s, { name: 'heap', at: [h.x, h.z] }), h = s.heaps.filter(h => !h.in && !h.id.startsWith('w') && (what ? h.has[what] : Object.keys(h.has).length > 1 && name(h).split(' and ').sort().join() === said)).sort((a, b) => far(a) - far(b))[0]
+    return h && { at: [h.x, h.z], name: what ? plainOf(what) : name(h) }
   }
 
   /** Some way along the running water, on his side of it. way: 0 when he does not say which way. Then he goes on as he is turned. */

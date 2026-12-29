@@ -257,6 +257,7 @@ test('pace: the rest after a round, and work that is none', () => {
   const up: At = [{ stick: 3 }, {}], down: At = [{}, { 0: { stick: 3 } }], turns: At[] = [up, down, up, down, up, down]
   assert.equal(most(turns.slice(0, 4)), 1); assert.equal(most(turns), 2); assert.equal(most(turns, HOUR), 0, 'over a long time it is no round')
   assert.equal(most([up, down, up, [{}, { 30: { stick: 3 } }], up]), 2, 'also when he lays them somewhere else each time')
+  assert.equal(most([0, 1, 2].flatMap((): At[] => [[{ axe: 1 }, { 0: { berry: 3 } }], [{ berry: 3 }, { 0: { axe: 1 } }]])), 2, 'two kinds in turns, and nothing comes in')
   assert.equal(most([...turns.slice(0, 4), [{}, { 0: { stick: 3 } }, true], up, down]), 1, 'he worked with it')
   for (const [what, all] of Object.entries<At[]>({
     'six loads from the wood to the house': [0, 1, 2, 3, 4, 5].flatMap((n): At[] => [[{ stick: 3 }, { 0: { stick: 18 - 3 * n }, 60: { stick: 3 * n } }], [{}, { 0: { stick: 18 - 3 * n }, 60: { stick: 3 * n + 3 } }]]),
@@ -265,6 +266,7 @@ test('pace: the rest after a round, and work that is none', () => {
     'fish after fish': [0, 1, 2, 3, 4].flatMap((n): At[] => [[{ fish: 5 - n, 'cooked fish': n }, {}, true]]),
     'one fish after the other out of the trap, cooked and eaten': [0, 1, 2, 3].flatMap((): At[] => [[{ fish: 1 }, {}], [{ 'cooked fish': 1 }, {}, true], [{}, {}]]),
     'beam after beam': [0, 1, 2, 3].flatMap((n): At[] => [[{ pole: 1, vine: 2 }, { 0: { pole: 4 - n } }], [{}, { 0: { pole: 4 - n } }, true]]),
+    'an axe that he lays down to gather berries, and takes up after it': [0, 1, 2, 3, 4].flatMap((n): At[] => [[{ axe: 1, berry: n }, {}], [{ berry: n }, { 0: { axe: 1 } }], [{ berry: n + 1 }, { 0: { axe: 1 } }]]),
     'a stone that he takes up for each work': [0, 1, 2, 3].flatMap((): At[] => [[{ stone: 1 }, {}], [{ stone: 1 }, {}, true], [{}, { 0: { stone: 1 } }]]),
   })) assert(most(all) < ROUND, what)
 })

@@ -53,7 +53,9 @@ test('off: his first text and his tools are as before, and each switch changes o
   const v = life(t, ['voice']); await v.think(); const voice = v.sent[0]!
   assert.equal(first(voice), `${first(was)}\n\n${VOICE}`); assert.match(head(voice), /as raw as it comes: a curse/); assert.match(tool(voice, 'say').description!, /a curse, a laugh/); assert.match(tool(voice, 'talk_to_yourself').description!, /^Mutter/)
   const other = (p: Sent) => p.tools!.map(o => JSON.stringify(o).replaceAll(head(p), '')).filter(o => !/"name":"(say|talk_to_yourself)"/.test(o)) // a wish, what he keeps and all else are asked for as before
-  assert.deepEqual(other(voice), other(was)); assert.deepEqual(other(rows), other(was))
+  assert.deepEqual(other(voice), other(was))
+  const plain = (l: string[]) => l.map(o => o.replace(/ After a walk in the same go, (?:near|beside) you means where you are then\.| The next acts of the same go you do where you have come to\./g, '')), on = other(rows)
+  assert.deepEqual(plain(on), other(was)); assert.deepEqual(on.filter((o, i) => o !== other(was)[i]).map(o => (JSON.parse(o) as { name: string }).name).sort(), ['drink', 'eat', 'gather', 'go_on', 'look_at', 'pick_up', 'put_down', 'try', 'walk', 'walk_softly_to', 'walk_to', 'wash'])
 })
 test('the voice stands before his rules', t => { const { mind } = life(t, ['voice']); assert(mind.system.endsWith(VOICE)); assert.doesNotMatch(VOICE + ROWS, /—|–/) })
 
@@ -80,8 +82,8 @@ test('a curse and a laugh are no shout, and "GET OUT!" is one', t => {
   setGrow([...ON, 'voice']); for (const s of soft) assert(!isLoud(s), s); for (const s of loud) assert(isLoud(s), s)
 })
 test('words that chase, with a "!", are loud too: the fox drops his fish. Care, the weather and his own way are none', t => {
-  const loud = ['Shoo!', 'Get off my fish!', 'Hey! Fox! Drop it, you bastard!', 'Scram, you thief!', 'Oi, get away from that!', 'Piss off!', 'Clear off, fox!', 'Leave it!', 'Get lost!', 'You, back off!', 'Get out!', 'Bloody fox, get out of there!', 'Stay away from my food!', 'Shoo, shoo! Go on.']
-  const soft = ['Get out of this rain, little one!', 'Get back here, dog!', 'Come back!', "I'm gonna get out of here!", "Don't go away!", 'Go away, rain!', 'Go back to sleep, dog!', 'Shoo.', 'Get off my fish.', 'Get away. Ha!', 'Damn it, I have to go back!', 'Yes! Damn good!', 'Bloody hell!', 'The bird is off!']
+  const loud = ['Shoo!', 'Get off my fish!', 'Hey! Fox! Drop it, you bastard!', 'Scram, you thief!', 'Oi, get away from that!', 'Piss off!', 'Clear off, fox!', 'Leave it!', 'Get lost!', 'You, back off!', 'Get out!', 'Bloody fox, get out of there!', 'Stay away from my food!', 'Shoo, shoo! Go on.', 'Leave my fish alone!', 'Oi, leave that damn fish alone, fox!', 'Little bastard, get off my fish!', 'Get off my fish, you little shit!']
+  const soft = ['Get out of this rain, little one!', 'Little one, stay back!', 'Poor bastard, get out of there!', "Don't leave me alone!", 'Leave my fish alone.', 'I leave my fish alone!', 'Get back here, dog!', 'Come back!', "I'm gonna get out of here!", "Don't go away!", 'Go away, rain!', 'Go back to sleep, dog!', 'Shoo.', 'Get off my fish.', 'Get away. Ha!', 'Damn it, I have to go back!', 'Yes! Damn good!', 'Bloody hell!', 'The bird is off!']
   const a = life(t, ['voice']); for (const s of loud) assert(isLoud(s), s); for (const s of soft) assert(!isLoud(s), s)
   const w = a.world, [x, z] = spot(4, 4), at = (text: string) => { const fox = { kind: 'fox', name: null, den: [x + 30, z], path: [[x + 5, z], [x + 5, z + 0.001]], start: a.now() - 1000, pace: 1, then: 'eat', until: a.now() + HOUR, next: Infinity, trust: 20, good: 0, bad: 0, met: true, nature: 'bold', gained: 0, day: 0, mouth: 'fish' }; w.state.wild.beasts!.all = { fox } as never; Object.assign(w.state, { x, z }); w.say(text); return w.state.wild.beasts!.all.fox! }
   const gone = at('Get off my fish!'); assert(!gone.mouth && gone.trust < 20, 'it lets the fish fall and trusts him less'); const stays = at('Ha! Damn good!'); assert.equal(stays.mouth, 'fish'); assert(stays.trust >= 20)

@@ -30,15 +30,16 @@ const set = (words: string) => new Set(words.split(' '))
 const LEADS = set('hey oi oy hah ha oh ah no now you just and well then right come on fox magpie bird dog cat'), PLACES = set('away off out back')
 const SENDS = set('get go keep stay back piss clear bugger fuck sod push buzz'), WHOLE = set('drop+it drop+that leave+it leave+that get+lost beat+it let+go paws+off hands+off'), PARTS = set('paws nose teeth claws mouth beak snout')
 const KIND = set('rain wind storm snow sun cold winter night smoke fire water ice sleep bed little small poor dear') // he sends the weather away, or wants the best for somebody
-/** Does he chase with these words? "Shoo!" and "Get off my fish!" do. "Get out of this rain, little one!" is care, "Get back here!" calls, and "I have to go back!" is his own way. Each part of a sentence with a "!" is read from its first word. */
+/** Does he chase with these words? "Shoo!", "Get off my fish!" and "Leave my fish alone!" do. "Get out of this rain, little one!" is care, "Get back here!" calls, and "I have to go back!" is his own way. Each part of a sentence with a "!" is read from its first word. */
 function chases(text: string): boolean {
   return text.toLowerCase().split(/(?<=[.!?…])/).filter(s => s.includes('!')).some(s => {
-    if ((s.match(/\p{L}+/gu) ?? []).some(w => KIND.has(w))) return false
+    if ((s.match(/\p{L}+/gu) ?? []).some((w, i, all) => KIND.has(w) && !(/^(?:little|small)$/.test(w) && CURSES.includes(all[i + 1] ?? '')))) return false // "little bastard" is no care
     return s.split(/[,;:]/).some(part => {
       const all = part.match(/[\p{L}'’]+/gu) ?? [], w = all.filter((o, i) => !(CURSES.includes(o) && all[i + 1] !== 'off') && !(o === 'the' && CURSES.includes(all[i + 1] ?? '')))
       while (w.length > 1 && LEADS.has(w[0]!)) w.shift()
       const [a = '', b = '', c = '', d = ''] = w
       if (a === 'shoo' || a === 'scram' || WHOLE.has(`${a}+${b}`)) return true
+      if (a === 'leave' && w.length > 2 && w.at(-1) === 'alone') return true // "Leave my fish alone!"
       if (a === 'get' && b === 'your' && PARTS.has(c)) return PLACES.has(d)
       return SENDS.has(a) && PLACES.has(b) && !(b === 'back' && /^(?:here|to|in|inside|home|up)$/.test(c))
     })

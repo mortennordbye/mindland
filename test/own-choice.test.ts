@@ -136,10 +136,14 @@ test('the same without a promise: his going on alone is enough, and so are the p
   a.wishes.workOn(a.friend, a.w.now() - 2 * HOUR); a.friend.front = a.w.now() - 2 * HOUR
   await a.think('pick_up', { in_your_head: 'Three poles for my house.', thing: 'poles', how_many: 3 }); assert.equal(a.wishes.front?.id, a.friend.id, 'one act'); await a.think('put_down', { in_your_head: 'They will be posts for the house.', what: '3 poles' }); assert.equal(a.wishes.front?.id, a.house.id); assert.match(await a.last(), WORKS)
 })
-test('with "rows" the thought of the first act counts for the acts after it that have none', async t => {
-  const poles = async (on: Grow[], first: string, then?: string) => { const a = morning(t); setGrow([...ON, ...on]); await a.think(); await a.think('pick_up', { in_your_head: first, thing: 'poles', how_many: 3 }, ['put_down', { what: '3 poles', ...(then && { in_your_head: then }) }]); assert.equal(a.s.carry.pole, undefined, 'both acts are done'); return a.wishes.front?.id === a.house.id }
-  assert(await poles(['rows'], 'Three poles for my house.')); assert(!await poles([], 'Three poles for my house.'), 'as before')
-  assert(!await poles(['rows'], 'Three poles for the fire.')); assert(!await poles(['rows'], 'Three poles for my house.', 'They will burn well in the fire.'), 'its own thought comes first')
+test('with "rows" the thought of the first act counts for the acts after it that have none, and one row is one sign', async t => {
+  const poles = async (on: Grow[], times: number, first: string, then?: string) => { const a = morning(t); setGrow([...ON, ...on]); await a.think(); for (let i = 0; i < times; i++) { await a.think('pick_up', { in_your_head: first, thing: 'poles', how_many: 3 }, ['put_down', { what: '3 poles', ...(then && { in_your_head: then }) }]); assert(a.w.state.carry.pole === undefined && a.journal.steps.at(-1)!.did!.every(d => d.ok), 'both acts are done') } return a.wishes.front?.id === a.house.id }
+  for (const one of ['Not the house today. I only tidy up.', 'The house can wait, I am hungry.']) assert(!await poles(['rows'], 1, one), one)
+  assert(!await poles(['rows'], 1, 'Three poles for my house.'), 'one row can be chance'); assert(!await poles(['rows'], 1, 'Three poles for my house.', 'They will be posts for the house.'), 'also when both acts have a thought'); assert(await poles([], 1, 'Three poles for my house.', 'They will be posts for the house.'), 'without the switch these are two, as before')
+  assert(await poles(['rows'], 2, 'Three poles for my house.'), 'two rows are his choice'); assert(!await poles([], 1, 'Three poles for my house.'), 'as before')
+  assert(!await poles(['rows'], 2, 'Three poles for the fire.'))
+  const walks = async (then?: string) => { const a = morning(t); setGrow([...ON, 'rows']); await a.think(); delete a.house.moved; await a.think('look_at', { in_your_head: 'Three poles for my house.', target: 'poles' }, ['pick_up', { thing: 'poles', how_many: 3, ...(then && { in_your_head: then }) }]); assert.equal(a.w.state.carry.pole?.n, 3); return a.house.moved !== undefined }
+  assert(await walks(), 'the borrowed thought is the one sign'); assert(!await walks('They will burn well in the fire.'), 'its own thought comes first')
 })
 test('the house stands in front by its turn, and he goes on with it in vain: then it is what he works on', async t => {
   const a = morning(t); await a.think(); a.wishes.workOn(a.house, a.w.now()); a.house.moved = NINE - DAY; assert.match(await a.last(), /^You want this too: To build/); await a.think('go_on', { in_your_head: 'On with it.', thing: 'house', hours: 1 }); assert.match(await a.last(), WORKS)
