@@ -18,6 +18,7 @@ import { isDeed } from '../shared/speech.ts'
 import type { State } from '../shared/state.ts'
 import { called, farOf, fitsIn, homeCalled, onlyPosts, stillTakes, wantsOf } from './begun.ts'
 import { woodAt, whyOut, type AtHome } from './firewood.ts'
+import { holesIn } from './fishing.ts'
 import { howFills, knowsFood } from './forage.ts'
 import { isTrap } from './belly.ts'
 import { sayable } from './sayable.ts'
@@ -166,7 +167,7 @@ function trapLine(w: World, hungry: boolean): string | undefined {
   const s = w.state, now = w.now(), looks = w.grown.feels?.looks ?? {}, traps = s.built.filter(isTrap), here = trapHere(s), b = here ?? [...traps].sort((a, b) => (looks[a.id]?.at ?? 0) - (looks[b.id]?.at ?? 0))[0]
   if (!b) return
   const name = big(trapCalled(s, b)) // the one beside him is always the nearest
-  if (here) { const n = s.heaps.find(h => h.in === b.id)?.has.fish?.n ?? 0; return `${name} is beside you. ${n > 1 ? `${big(NUMBERS[n] ?? 'many')} fish are in it.` : n ? 'A fish is in it.' : 'No fish is in it now.'}` }
+  if (here) { const n = s.heaps.find(h => h.in === b.id)?.has.fish?.n ?? 0; return `${name} is beside you. ${n > 1 ? `${big(NUMBERS[n] ?? 'many')} fish are in it.` : n ? 'A fish is in it.' : `No fish is in it now.${holesIn(b)}`}` }
   const o = looks[b.id], since = o ? now - o.at : 0
   if (!hungry && since < LOOKED) return
   const day = o && (AGO[dayNumber(s.born, now) - dayNumber(s.born, o.at)] ?? 'many days ago'), seen = !o ? '' : o.is === 'made' ? ' You have not looked into it since you made it.' : o.is === 'unknown' ? (since >= LONG_AGO ? ' You have not looked into it for a long time.' : '') : ` You last looked into it ${day}${day === 'many days ago' ? '' : `, ${timeWords(o.at)}`}.`

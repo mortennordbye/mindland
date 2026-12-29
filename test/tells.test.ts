@@ -92,3 +92,11 @@ test('cooked roots do not keep as long as raw ones: he hears it when he cooks th
   const cook = async (k: string) => { l.stand(p); l.holds({ [k]: 2 }); return (await l.act('try', { action: 'cook', things: [`2 ${k}`], idea: 'a warm meal', on: 'fire' })).says }
   assert.doesNotMatch(await cook('fish'), /stay good/); assert.match(await cook('roots'), SOON); assert.doesNotMatch(await cook('roots'), SOON)
 })
+test('each answer about an empty trap says that there are holes in it', async t => {
+  const l = his(t), p = spot(12, 1, 2.2); l.stand(p); l.s.heaps = []
+  const b = thing(l.w, 'fish trap', { x: p[0] + 0.8, z: p[1], turn: 0 }), torn = (wear: number) => { l.s.built = l.s.built.map(o => (o.id === b.id ? { ...o, wear } : o)); l.w.changed() }
+  const all = async () => { l.stand(p); return [presentOf(l.w).find(o => /trap/.test(o))!, l.w.lookAt('fish trap'), (await l.act('gather', { what: 'fish' })).says, (await l.act('eat', { what: 'fish' })).says] }
+  torn(0.1); for (const says of await all()) assert.doesNotMatch(says, /holes/)
+  torn(0.7); for (const says of await all()) assert.match(says, /large holes in it/)
+  torn(0.95); for (const says of await all()) { assert.match(says, /large holes in it/); assert.match(says, /a fish swims out through/i) }
+})
