@@ -67,7 +67,7 @@ export function storesIn(text: string): Map<string, ReturnType<typeof goodsIn>> 
     if (/^Your fish trap\b/.test(l)) trap = 'fish trap'
     if (trap && /\bNo fish is in it now\./.test(l)) out.set(trap, [])
     const m = /^(On|In) (the|your|an?) ("?[\p{L} ]+"?)(?: \([^)]*\))?: (.+)$/u.exec(l), home = /^(?:Here at home you have|At home you left) ([^.]+?) to eat\./.exec(l), paws = /^In your paws(?: and your basket)? you have ([^.]+)\./.exec(l)
-    if (m && !/^(ground|heap)\b/.test(m[3]!)) out.set(m[3]!.replace(/ that stands there$/, ''), goodsIn(m[4]!)); if (home) out.set('home', goodsIn(home[1]!)); if (paws) out.set('paws', goodsIn(paws[1]!)); if (/^You have nothing in your paws\./.test(l)) out.set('paws', [])
+    if (m && !/^(ground|heap|ash)\b/.test(m[3]!)) out.set(m[3]!.replace(/ that stands there$/, ''), goodsIn(m[4]!)); if (home) out.set('home', goodsIn(home[1]!)); if (paws) out.set('paws', goodsIn(paws[1]!)); if (/^You have nothing in your paws\./.test(l)) out.set('paws', [])
   }
   return out
 }
@@ -110,11 +110,11 @@ export function meant({ moments, ...rest }: Life): Fault[] {
     const k = stuffIn(d.words), next = moments[i + 1]
     if (!/^walk(_softly)?_to$/.test(d.name) || !(d.kind === 'went well' || /^You are already at/.test(d.result)) || !k || !STUFF[k] || d !== m.acts.at(-1) || !next || /\b(rack|tray|basket|heap|trap|that hang)\b|\bmy\b/i.test(d.words)) return false
     const store = [...storesIn(next.text)].find(([s, g]) => !/^(home|paws)$/.test(s) && g.some(o => base(o.k) === base(k)))
-    if (!store || sentences(next.text).some(t => /^On the ground\b/.test(t) && stuffIn(t.split(':')[1] ?? '') && goodsIn(t.split(':')[1]!.replace(/;/g, ',')).some(o => o.k === k))) return false
+    if (!store || sentences(next.text).some(t => /^On the (ground|ash)\b/.test(t) && stuffIn(t.split(':')[1] ?? '') && goodsIn(t.split(':')[1]!.replace(/;/g, ',')).some(o => o.k === k))) return false
     return ![...next.acts, ...(moments[i + 2]?.acts ?? [])].slice(0, 3).some(b => (/^(gather|pick_up|eat|try|look_at)$/.test(b.name) && !POOR.has(b.kind) && base(stuffIn(b.words) ?? '') === base(k)) || b.name === 'put_down')
   })
   put('He walked to what grows, and came to his own store of it. He used nothing there.', own)
-  put('He took or ate another stuff than he named.', all.filter(({ d }) => { if (!/^(gather|pick_up|eat)$/.test(d.name) || d.kind !== 'went well') return false; const k = stuffIn(d.words), got = /\bYou (?:have|took|ate) ([^.]+?)(?: now)?\./.exec(d.result)?.[1], g = got && stuffIn(got); return !!k && !!g && base(k) !== base(g) && ![...wordsOf(got)].some(w => wordsOf(d.words).has(w)) }))
+  put('He took or ate another stuff than he named.', all.filter(({ d }) => { if (!/^(gather|pick_up|eat)$/.test(d.name) || d.kind !== 'went well') return false; const k = stuffIn(d.words), got = /\bYou (?:have|took|ate) ([^.]+?)(?: now| (?:out of|off|down from|that) [^.]*)?\./.exec(d.result)?.[1], g = got && stuffIn(got); return !!k && !!g && base(k) !== base(g) && ![...wordsOf(got)].some(w => wordsOf(d.words).has(w)) }))
   return out
 }
 
@@ -267,7 +267,7 @@ export function claimsIn(text: string): Claim[] {
   // "mat of reeds" is no reed, and "2 bunches of long grass" are the grass
   const name = (t: string) => { const w = t.toLowerCase().replace(new RegExp(`^(?:(?:${NUMBERS}|\\d+) )+`), '').trim(); return stuffIn(w) === undefined || (/ of /.test(w) && w === t.toLowerCase().trim()) ? w : ` ${stuffIn(w)}` }
   for (const l of text.split('\n')) {
-    const ground = /^On the ground(?: and on the plants near you)? ?\(close[^)]*\): (.+)$/.exec(l)?.[1]
+    const ground = /^On the (?:ground|ash)(?: and on the plants near you| under your roof)? ?\(close[^)]*\): (.+)$/.exec(l)?.[1]
     if (ground) for (const o of goodsIn(ground)) add(` ${o.k}`, 'near', l)
     else for (const [, w] of l.matchAll(/"?([\p{L}\d ]+)"? \(close\b/gu)) add(name(w!.replace(/^ *(?:In an?|On the|In the|Your) /, '').replace(/ that stands there$/, '')), 'near', l)
   }

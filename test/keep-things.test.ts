@@ -125,7 +125,7 @@ test('long grass that he gathers is what grows, and what hangs on his rack stays
 test('his only rope hangs some steps away: he walks to it and takes it', t => {
   const w = world(t), b = thing(w, 'drying rack', { x: AT[0] + 4, z: AT[1], turn: 0 }, { mix: fill(form('drying rack'), { stick: 4, grass: 4 }).mix }); holds(w, {})
   w.state.heaps = [{ id: 'h900', x: b.x, z: b.z, in: b.id, has: { rope: { n: 1, old: 0, wet: 0 } } }]; assert.match(w.goNear('gather', 'rope') ?? '', /^You walked to /); settle(t, w); well(w)
-  assert.equal(w.making.tries.gather('rope'), 'You have 1 rope now.'); settle(t, w); assert.equal(w.state.carry.rope?.n, 1)
+  assert.equal(w.making.tries.gather('rope'), 'You took 1 rope off the drying rack. You have 1 rope now.'); settle(t, w); assert.equal(w.state.carry.rope?.n, 1)
 })
 
 const BORN = Date.UTC(2027, 5, 1), at = (n: number, hour: number) => BORN + n * DAY + until(hour, BORN)
@@ -208,7 +208,7 @@ test('in rain he goes to his bed for a rest, and stays there until it ends', t =
 test('roots lie on a row of sticks that is well bound, and where they fall through he sees why', t => {
   const w = world(t), lay = (parts: Have, how: 'tie' | 'weave' | 'press', fit: number, has: Have, what = '') => { const n = Object.values(parts).reduce((a, m) => a + m, 0); w.state.built = [{ id: 'b9', what: 'own', name: 'mesh', x: w.state.x + 0.5, z: w.state.z, turn: 0, craft: 0.5, at: w.now(), left: 0, wear: 0, how, work: 1, mix: { body: { of: Object.keys(parts)[0]!, n, has: n, need: n, fit, parts } } }]; holds(w, has); return w.making.tries.layDown(what, 'mesh') }
   const row = { stick: 5, vine: 2, grass: 1 }
-  assert.equal(lay(row, 'tie', 1, { roots: 3 }), '3 roots lie on the mesh now.'); assert.deepEqual(w.state.heaps.map(h => [h.in, h.has.roots?.n]), [['b9', 3]]); assert.match(w.making.tries.gather('roots'), /^You have 3 roots now/)
+  assert.equal(lay(row, 'tie', 1, { roots: 3 }), '3 roots lie on the mesh now.'); assert.deepEqual(w.state.heaps.map(h => [h.in, h.has.roots?.n]), [['b9', 3]]); assert.match(w.making.tries.gather('roots'), /^You took 3 roots off the mesh\. You have 3 roots now/)
   assert.equal(lay(row, 'tie', 1, { fish: 1 }), '1 fish lies on the mesh now.')
   assert.equal(lay(row, 'tie', 1, { nuts: 2 }), 'The nuts fall through between the sticks, vines and bunch of long grass of the mesh. 2 handfuls of nuts lie on the ground beside you now.')
   assert.match(lay(row, 'tie', 1, { nuts: 2, roots: 3 }), /2 handfuls of nuts lie on the ground beside you now\. 3 roots lie on the mesh now\.$/)
