@@ -52,7 +52,7 @@ test('off: his first text and his tools are as before, and each switch changes o
   const r = life(t, ['rows']); await r.think(); const rows = r.sent[0]!
   assert.equal(first(rows), first(was).replace(IN_A_ROW, ROWS)); assert(first(rows).includes(`${ROWS}${EACH_BEGINS}`)); assert.equal(head(rows), `${head(was)} For the next acts of the same go it can be empty.`)
   const v = life(t, ['voice']); await v.think(); const voice = v.sent[0]!
-  assert.equal(first(voice), `${first(was)}\n\n${VOICE}`); assert.match(head(voice), /as raw as it comes: a curse/); assert.match(tool(voice, 'say').description!, /a curse, a laugh/); assert.match(tool(voice, 'talk_to_yourself').description!, /^Mutter/)
+  assert.equal(first(voice), `${first(was)}\n\n${VOICE}`); assert.match(head(voice), /^What you mutter while you do it: a curse/); assert.match(tool(voice, 'say').description!, /a curse, a laugh/); assert.match(tool(voice, 'talk_to_yourself').description!, /^Mutter/)
   const other = (p: Sent) => p.tools!.map(o => JSON.stringify(o).replaceAll(head(p), '')).filter(o => !/"name":"(say|talk_to_yourself)"/.test(o)) // a wish, what he keeps and all else are asked for as before
   assert.deepEqual(other(voice), other(was))
   const bare = (l: string[]) => l.map(o => { const t = JSON.parse(o) as Anthropic.Tool, { [THEN]: list, ...properties } = t.input_schema.properties as Record<string, unknown>; return JSON.stringify(list ? { ...t, input_schema: { ...t.input_schema, properties, required: t.input_schema.required!.filter(k => k !== THEN) } } : t) }), on = other(rows)
