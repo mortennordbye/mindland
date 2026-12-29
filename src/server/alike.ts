@@ -20,3 +20,10 @@ export function words(text: string): Set<string> {
 export const mine = (text: string) => text.replace(THOUGHT, '')
 /** Does the older one say nearly the same as the newer one? More than half of its words are in it. */
 export function alike(older: string, newer: string): boolean { const a = words(mine(older)), b = words(mine(newer)); return a.size > 0 && [...a].filter(w => b.has(w)).length > a.size / 2 }
+/** Without "Day 7, evening, at the stream:" before it. */
+const HEAD = /^day \d+[^:.]{0,60}[:.] /i, COUNTS = /\b(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b/gi
+/** Does the newer note say hardly anything that the older one does not? Most of its words are in it, and no other number is in it. */
+export function nearlySame(older: string, newer: string): boolean {
+  const [a, b] = [older, newer].map(t => t.replace(HEAD, '')) as [string, string], had = words(a), now = words(b), counts = new Set(a.toLowerCase().match(COUNTS))
+  return now.size > 0 && [...now].filter(w => had.has(w)).length >= 0.7 * now.size && (b.toLowerCase().match(COUNTS) ?? []).every(n => counts.has(n))
+}

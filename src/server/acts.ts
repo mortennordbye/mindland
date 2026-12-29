@@ -2,7 +2,7 @@
  * What a tool does when he uses it: it reads what he gave with it, asks the world, and tells him what came of it. The words of the tools are in mind-tools.ts.
  * What it needs from the rest of his mind stays in mind.ts, and comes in as OfMind.
  */
-import { HOUR } from '../shared/clock.ts'
+import { dayNumber, HOUR } from '../shared/clock.ts'
 import { grows } from '../shared/grow.ts'
 import { isCalled } from '../shared/names.ts'
 import { COLOURS, needs, PAPER, type State, type Stroke } from '../shared/state.ts'
@@ -10,6 +10,7 @@ import { faultIn, faults } from './faults.ts'
 import { sayable } from './sayable.ts'
 import { stepsIn } from './long.ts'
 import { make, Unclear, unclear } from './making-tools.ts'
+import { nearlySame } from './alike.ts'
 import type { Memory } from './memory.ts'
 import { goesFor, INSIDE } from './mind-tools.ts'
 import { notHis } from './pace.ts'
@@ -171,6 +172,7 @@ export class Acts {
         case 'feel': result = w.feel(str('feeling'), str('why')); break
         case 'write_diary': case 'keep_thought': {
           const wrote = name === 'write_diary', kept = str(wrote ? 'entry' : 'thought')
+          if (!wrote && grows('sense') && w.state.diary.some(e => dayNumber(born, e.at) === dayNumber(born, now) && nearlySame(e.text, kept))) { result = 'You thought nearly the same today already, and it is still in your head.'; break }
           result = w.writeDiary(kept)
           // The night weighs it like all of his day, so what belongs to a wish or is new can come back to him.
           const m = memory.thought({ ...this.#mind.here(), at: w.state.diary.at(-1)!.at, text: `${wrote ? 'You wrote in your diary' : 'You thought'}: ${cut(kept, 600)}`, kind: 'happened', strength: 0.35, held: true }); this.#mind.told(m.id); this.#mind.kept(m.id); break

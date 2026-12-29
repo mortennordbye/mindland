@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import type Anthropic from '@anthropic-ai/sdk'
+import { nearlySame } from '../src/server/alike.ts'
 import { buildingOf, namesWork, promises, serves } from '../src/server/chosen.ts'
 import { Purse } from '../src/server/cost.ts'
 import { DayList } from '../src/server/daylist.ts'
@@ -144,6 +145,13 @@ test('the list of the day leaves out what he did, says what he began, and does n
   const says = (l = list) => l.tell(s, w.now(), night, true)?.text; assert.equal(says(), 'Before you slept you wanted this for the day: Make a fire. Fetch a stone and reeds. Look into the trap.')
   s.events = [{ at: NINE - 10.5 * HOUR, text: 'Gathered 2 reeds' }, { at: NINE, text: 'Made a fire' }, { at: NINE, text: 'Gathered 1 stone' }]; assert.equal(says(), 'Before you slept you wanted this for the day: Fetch a stone and reeds. Since then you gathered a stone. Look into the trap.'); s.events = []; assert.doesNotMatch(says()!, /fire/); assert.match(list.over(s, NINE + 13 * HOUR, night)!, /Make a fire/, 'the night hears all of it')
   list.leaves({ for_the_day: ['Make a fire.'] }, NINE, NINE + HOUR, 1, () => true); s.events = [{ at: NINE + 2 * HOUR, text: 'Made a fire' }]; assert.equal(list.tell(s, NINE + 3 * HOUR, NINE, true), undefined)
+})
+
+test('a thought that says nearly the same as one of today is not kept twice', async t => {
+  const l = life(t), one = 'Day 6, morning, at the shelter: The five shells lie in a row by the door. The mat is nearly done, and I will weave the edge after the rain.', two = 'The five shells lie in a row by the door. The mat is still nearly done. I will weave the edge after the rain.'
+  const keep = async (thought: string) => { await l.think('keep_thought', { thought }); return [l.did()[0]!.result, l.s.diary.length, l.memory.moments.filter(m => m.text.startsWith('You thought')).length] }
+  assert.deepEqual(await keep(one), ['It stays in your head.', 1, 1]); assert.deepEqual(await keep(two), ['You thought nearly the same today already, and it is still in your head.', 1, 1]); assert.equal((await keep(two.replace('five', 'nine')))[1], 2, 'another number is news')
+  assert(!nearlySame(one, 'The dog came to me at the lake and sat down.')); await l.go(24); l.s.activity = { kind: 'idle' }; await l.think(); assert.equal((await keep(two))[0], 'It stays in your head.', 'another day')
 })
 
 test('an older plan and an older list of the day still open', t => {
