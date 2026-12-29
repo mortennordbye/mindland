@@ -14,6 +14,7 @@ import { didOf } from '../src/server/didof.ts'
 import { Journal } from '../src/server/journal.ts'
 import { Memory } from '../src/server/memory.ts'
 import { Mind } from '../src/server/mind.ts'
+import { Will } from '../src/server/will.ts'
 import { markEnds, openStep, Wishes, type Wish } from '../src/server/wishes.ts'
 import { World } from '../src/server/world.ts'
 import { DAY, HOUR, until } from '../src/shared/clock.ts'
@@ -154,6 +155,14 @@ test('a thought that says nearly the same as one of today is not kept twice', as
   assert(!nearlySame(one, 'The dog came to me at the lake and sat down.')); await l.go(24); l.s.activity = { kind: 'idle' }; await l.think(); assert.equal((await keep(two))[0], 'It stays in your head.', 'another day')
 })
 
+test('a word about tomorrow comes back on the next day, and not after he did it', t => {
+  const l = life(t), { s, memory } = l, a = (name: string, input: object, result = '') => ({ name, input: input as Record<string, unknown>, ok: true, result }), w = memory.will, say = (...x: string[]) => w.after([], x, '', NINE)
+  for (const x of ['Tomorrow: reeds, the mat.', 'Tomorrow I go back for the shell.', 'Tomorrow I will go back for the shell.', 'Tomorrow the mat, first thing.']) { const v = new Will(mkdtempSync(join(tmpdir(), 'ai-steady-'))); v.after([], [x], '', NINE); assert.deepEqual(v.begun.map(b => b.text), [x]) }
+  say('Tomorrow it rains again.', 'Tomorrow the roots will be dry.', 'Tomorrow I rest by the lake.', 'Tomorrow is a new day for me.', 'I said tomorrow, and that is over.', 'In the morning the trap was empty.'); assert.equal(w.begun.length, 0)
+  say('Tomorrow I go back for the shell.', 'Tomorrow: reeds, the mat.'); const comes = (h: number) => { for (let i = 0; i < 40; i++) { const x = w.passing(s, memory, '', NINE + h * HOUR + i * 41 * 60_000, new Set(), () => undefined); w.undo(); if (/these were your words/.test(x ?? '')) return x } }
+  s.woke = NINE - HOUR; assert.equal(comes(2), undefined, 'not before he slept'); s.woke = NINE + 20 * HOUR; assert.match(comes(21)!, /Tomorrow/)
+  w.after([a('walk_to', { target: 'shell' }), a('look_at', { target: 'mat' })], [], '', NINE + 22 * HOUR); assert.equal(w.begun.length, 2); w.after([a('pick_up', { thing: 'shell' })], [], '', NINE + 22 * HOUR); assert.deepEqual(w.begun.map(b => b.text), ['Tomorrow: reeds, the mat.']); w.after([a('try', { action: 'weave', things: ['2 reeds'], on: 'mat' })], [], '', NINE + 23 * HOUR); assert.equal(w.begun.length, 0)
+})
 test('an older plan and an older list of the day still open', t => {
   setGrow(ON); const dir = mkdtempSync(join(tmpdir(), 'ai-steady-')); t.after(() => { setGrow([]); rmSync(dir, { recursive: true, force: true }) }); const w = new Wishes(dir), o = w.add(HOUSE, '', NINE, BORN)!; w.plan(o, PLAN, true, NINE); assert(w.mayLead(w.add('To see the sea', '', NINE, BORN)!, NINE), 'nobody has looked at the house yet'); w.stands(o, 5, NINE + HOUR); w.stands(o, 5, NINE + 5 * HOUR); assert.equal(o.stands!.at, NINE + HOUR); w.stands(o, undefined, NINE + 6 * HOUR); assert.equal(o.stands, undefined)
 })

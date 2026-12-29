@@ -24,6 +24,9 @@ type Act = { name: string; input: Record<string, unknown>; ok?: boolean; done?: 
 const QUIET = 40 * MINUTE, DULL = 50 * MINUTE, BACK = HOUR, OLD = 4 * DAY, KEEP = 12, EMPTY = 5 * HOUR
 const STILL = new Set(['rest', 'walk', 'turn', 'feel', 'look_at', 'talk_to_yourself', 'say', 'write_diary', 'read_diary', 'keep_thought', 'go_over_thoughts', 'remember', 'sleep', 'wish', 'change_wish'])
 const PLAN = /\b(I'll|I will|I'm going to|I am going to|I want to|I'd like to|I would like to|I'd love to|I hope (?:to|I)|I wish I could|I want|I wonder|maybe I|perhaps I|I could|I might|I'm gonna|I wanna|(?:I|I've) gotta(?! (?:say|admit|love|be)\b)|I've got to(?! (?:say|admit|love|be)\b))\b|(?<!\S\s+)(?:gonna|gotta(?! (?:say|admit|love|be)\b))\b/i
+/** Without "I will": "Tomorrow: reeds, the mat", "Tomorrow I go back for the shell". Not what only comes: "Tomorrow it rains", "Tomorrow the roots will be dry". */
+const NEXT_DAY = /^(?:(?:so|then|and|but|right|ok|okay|well),? )?(?:tomorrow(?: morning)?|first thing in the morning)\b[:,]?\s*(?=\w)(?!(?:it|there|he|she|they|you|we|is|comes)\b)(?!(?!I\b).*\b(?:will|is|are|may|might|could|comes?)\b)/i, IS_LATER = /\btomorrow\b|^first thing in the morning\b/i
+const IDLES = /\b(stay|wait|rest|sit|stand|watch|listen|sleep|do nothing|enjoy)\b/i // to go back or to leave is something, when it is for the next day: he goes back for the shell
 const NOTHING = /\b(stay|wait|rest|sit|stand|watch|listen|let|see (if|whether|what|who)|keep (an eye|still|watching)|enjoy|leave|do nothing|note|write|head back|go back|look around|settle)\b/i
 const PROMISE = /\b(I'll|I will|I'm going to|I am going to|I promise to|I'm gonna|(?:I|I've) gotta|I've got to)\b|(?<!\S\s+)(?:gonna|gotta)\b/i, NO = /\b(not|never|cannot|no longer|no way (?:I|am I)|like hell)\b|n't\b(?! worry\b)/i, MEANS = /\bI(?:'ll|'m gonna|'m not gonna| ain't gonna|(?:'ve)? gotta|'ve got to| will| won't| do not want| don't want| am not going|'m not going| no longer want)\b/i
 const PROMISED = 2 * DAY, TIMES = 4, LATER = 6 * HOUR // so long a promise holds him, so often it comes, and so long between its last times when he does not sleep
@@ -44,10 +47,13 @@ const NAMELESS = new Set('something some one it them back up down out more good 
 /** What he wants to do, out of his words: "carry", with "my mat", "under the shelter". Of more than one deed it is the last one: to go somewhere and fetch a thing is not done by the walk. */
 type Deed = { verb: string; of: Set<string>; to: string }
 function deedIn(text: string): Deed | undefined {
-  const m = PLAN.exec(text) ?? PROMISE.exec(text)
+  const own = PLAN.exec(text) ?? PROMISE.exec(text), next = own ? null : NEXT_DAY.exec(text), m = own ?? next
   if (!m) return
+  // "Tomorrow: reeds, the mat" has only the names of things. What he does with the last of them does it.
+  const things = next ? text.slice(next[0].length) : 'I'
+  if (!/^I\b/i.test(things) && !shares(words(things.split(/\s+/)[0]!), KNOWN())) { const of = things.split(/,\s*|\s+(?:and|then)\s+|[.!]/).map(p => words(p)).findLast(w => w.size); return of && { verb: '', of, to: '' } }
   const parts = text.slice(m.index + m[0].length).split(/\s+(?:and|then)\s+|,\s*/).map(p => {
-    const l = p.toLowerCase().trim().replace(/^(?:(?:to|also|now|then|first|soon|still|just|try to|go and|come and|be able to|i will|i'll) )+/, ''), t = grows('voice') ? l.replace(GO_DO, '') : l, [verb = '', ...rest] = t.split(/\s+/), all = rest.join(' '), cut = /\b(under|at|by|in|into|inside|to|on|onto|near|for|from|with|before|after|until|when|if|so|because|about|beside|tonight|today|tomorrow|this (?:evening|morning))\b/.exec(all)
+    const l = p.toLowerCase().trim().replace(/^i (?=\w)/, '').replace(/^(?:(?:to|also|now|then|first|soon|still|just|try to|go and|come and|be able to|i will|i'll) )+/, ''), k = l.replace(/^(?:go|come|be) back for (?=\S)/, 'fetch '), t = grows('voice') ? k.replace(GO_DO, '') : k, [verb = '', ...rest] = t.split(/\s+/), all = rest.join(' '), cut = /\b(under|at|by|in|into|inside|to|on|onto|near|for|from|with|before|after|until|when|if|so|because|about|beside|tonight|today|tomorrow|this (?:evening|morning))\b/.exec(all)
     return { verb: verb.replace(/[^a-z]/g, ''), of: words((cut ? all.slice(0, cut.index) : all).split(' ').filter(w => !NAMELESS.has(w.replace(/[^a-z]/g, ''))).join(' ')), to: cut ? all.slice(cut.index) : '', same: /\b(it|them)\b/.test(all) }
   }), i = Math.max(0, parts.findLastIndex(p => shares(words(p.verb), KNOWN()))), d = parts[i]!
   if (!d.verb) return
@@ -56,6 +62,7 @@ function deedIn(text: string): Deed | undefined {
 const shares = (a: Iterable<string>, b: Set<string>) => [...a].some(x => b.has(x))
 /** Did this act do it? The deed with the thing does, and never only the place: a walk does it only when he wanted to go there. */
 function does(a: Act, d: Deed): boolean {
+  if (!d.verb) return !STILL.has(a.name) && a.name !== 'walk_to' && a.name !== 'walk_softly_to' && shares(d.of, words(about(a)))
   if (GOES.has(d.verb)) return (a.name === 'walk_to' || a.name === 'walk_softly_to') && shares(words(String(a.input.target ?? '')), new Set([...d.of, ...words(d.to)]))
   if (!shares(words(d.verb), words(`${called(a)} ${SPEAKS[a.name] ?? ''} ${a.name.replaceAll('_', ' ')} ${a.input.action ?? ''} ${a.input.idea ?? ''}`))) return false
   if (FREE.has(a.name) || !d.of.size) return true
@@ -113,7 +120,7 @@ export class Will {
         f.begun = [...f.begun.filter(b => !like(b)), { at: now, text: t, met: had?.met ?? now, back: had?.back ?? 0, to }].slice(-KEEP)
         continue
       }
-      if (!PLAN.test(t) || NOTHING.test(t)) continue
+      if (IS_LATER.test(t) ? !(PLAN.test(t) || NEXT_DAY.test(t)) || IDLES.test(t) : !PLAN.test(t) || NOTHING.test(t)) continue
       if (!f.begun.some(b => [...words(b.text)].filter(x => mine.has(x)).length >= Math.min(3, mine.size))) f.begun = [...f.begun, { at: now, text: t, met: now, back: 0 }].slice(-KEEP)
     }
     f.begun = f.begun.filter(b => (b.to !== undefined ? now - b.at < PROMISED : now - b.at < OLD && b.back < 3 && !NO.test(b.text)))
@@ -173,7 +180,7 @@ export class Will {
   }
 
   #open(s: State, now: number): string | undefined {
-    const b = this.#f.begun.filter(b => b.to === undefined && now - b.met > BACK).sort((a, b) => a.met - b.met)[0]
+    const b = this.#f.begun.filter(b => b.to === undefined && now - b.met > BACK && !(IS_LATER.test(b.text) && s.woke <= b.at)).sort((a, b) => a.met - b.met)[0]
     if (!b) return undefined
     b.met = now; b.back++
     return `${dayNumber(s.born, b.at) === dayNumber(s.born, now) ? `Today, ${timeWords(b.at)},` : `On day ${dayNumber(s.born, b.at)}`} these were your words: "${b.text}"`
