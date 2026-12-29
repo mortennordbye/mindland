@@ -9,7 +9,7 @@ import { canKeep, potFood, vesselOf, CROPS, design, distanceTo, done, exposure, 
 import { amountAt, grubsNear, inSeason, MATERIALS, sourcesNear, take as takeFrom, type Material } from '../shared/nature.ts'
 import { isLandmark, namePlace, knownPlaces, knownSource, KNOWS, placeCalled } from '../shared/seen.ts'
 import { isTrap } from './belly.ts'
-import { called as calledSo, isLoose } from '../shared/names.ts'
+import { called as calledSo, isLoose, isStuff } from '../shared/names.ts'
 import { BUILT, NOT_IN_IT, howFar, sideOf, wayTo, whereItIs, whyNone } from './sights.ts'
 import { nearFire } from '../shared/body.ts'
 import { isLight, rainAt, sunAt, wetness, type Since, yearAt } from '../shared/seasons.ts'
@@ -1173,6 +1173,11 @@ export class Trying {
     const s = this.#s, n = name.toLowerCase().trim(), only = n.replace(/^(the|my|an?|one|\d+) /, ''), here = s.items.filter(i => s.holding === i.id || this.#near(i) < REACH)
     return here.find(i => (parse(n) ? only === i.name : n.endsWith(i.name))) ?? calledSo(here, only, i => (s.holding === i.id ? 0 : this.#near(i)))
   }
+  /** Does he mean the spool that is here: by its name, or by the thread on it? */
+  #isSpool(thing: string): boolean {
+    const s = this.#s, is = (i?: State['items'][number]) => i?.id.split('~')[0] === 'spool', lies = this.#lies(thing)
+    return lies ? is(lies) : isStuff(thing) && parse(thing)?.what === 'thread' && s.items.some(i => is(i) && (s.holding === i.id || this.#near(i) < REACH))
+  }
   /** The spool of red thread ties nothing. That does not say that thread is too weak. What stands already can be tied with something else, so only loose stuff is named. */
   #onSpool(t: Try, all: Have): string {
     const k = [...t.things, t.on ?? ''].filter(o => !this.#lies(o) && !this.#thing(o)).map(o => parse(o)).find(p => p && all[p.what]), one = k && (k.n === 1 || all[k.what] === 1)
@@ -1292,7 +1297,7 @@ export class Trying {
       if (here) { have[p.what] = Math.min(here, (have[p.what] ?? 0) + (p.n || here)); if (!p.n) open.add(p.what) }
       else if (act === 'hit' && this.#lies(thing)) { const item = this.#lies(thing)!; if (item.id === 'stone') blow = true; else found ??= item }
       else if (p && (act === 'cut' || act === 'hit') && ['stick', 'pole', 'log', 'bark'].includes(p.what) && treeNear(s.x, s.z)) on += ` tree ${thing.toLowerCase()}`
-      else if (p && act === 'tie' && grows('lore') && this.#lies(thing)?.id === 'spool') return this.#onSpool(t, all)
+      else if (act === 'tie' && grows('lore') && !all.thread && this.#isSpool(thing)) return this.#onSpool(t, all)
       else if (p && this.#lies(thing)) return `The ${this.#lies(thing)!.name} stays as it is, and nothing comes of it.` // the clay cup is no clay
       else if (p && !/tree|fire|water|ground/.test(thing.toLowerCase()) && !this.#thing(thing)) return `You have no ${plainOf(p.what)} in your paws or beside you.${this.#other(p.what)}${this.#loose(p.what) || this.#onTree(p.what)}`
       else if (p || /tree|fire|water|ground|earth|grass|soil/.test(thing.toLowerCase()) || this.#thing(thing)) on += ` ${thing.toLowerCase()}`

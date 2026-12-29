@@ -13,6 +13,7 @@ import { Lore } from '../src/server/lore.ts'
 import { placeForWork, presentAt, presentOf } from '../src/server/present.ts'
 import { isFact } from '../src/server/said.ts'
 import { DAY, HOUR } from '../src/shared/clock.ts'
+import { FINDS, lateFind } from '../src/shared/finds.ts'
 import type { FormName, Have } from '../src/shared/craft.ts'
 import { setGrow } from '../src/shared/grow.ts'
 import type { LoreFile, Spot } from '../src/shared/lore.ts'
@@ -32,8 +33,8 @@ function begun(t: TestContext, what: FormName = 'beams'): Life & { lore: Lore } 
   return { ...l, lore }
 }
 /** He took some there an hour ago, or saw that nothing is left. */
-function knows({ lore, w }: { lore: Lore } & Life, o: Source, none = false) {
-  const [x, z] = o.at, all = lore.file.spots[o.what] ?? []; Object.assign(lore.file, { spots: { ...lore.file.spots, [o.what]: [...all, { x, z, at: w.now() - HOUR, n: 1, by: 'took', ...(none && { none }) }] } })
+function knows({ lore, w }: { lore: Lore } & Life, o: Pick<Source, 'what' | 'at'>, none = false, by: Spot['by'] = 'took') {
+  const [x, z] = o.at, all = lore.file.spots[o.what] ?? []; Object.assign(lore.file, { spots: { ...lore.file.spots, [o.what]: [...all, { x, z, at: w.now() - HOUR, n: 1, by, ...(none && { none }) }] } })
 }
 const line = (l: Life) => presentOf(l.w).find(t => /It still takes/.test(t)) ?? assert.fail(presentOf(l.w).join('\n')), count = (text: string) => text.match(KNEW)?.length ?? 0
 
@@ -51,9 +52,10 @@ test('a place that was empty: another kind comes before it, and alone it is said
   knows(l, VINE); assert.match(line(l), /no vines or rope here\. You know where vines grew when you last were there, [^.]+\.$/)
 })
 test('the sentence is the same at each step, and there is none at the place itself', t => {
-  const l = begun(t); knows(l, POLE); const says = line(l).slice(line(l).indexOf('You know where')), [x, z] = WORK
-  for (const [dx, dz] of [[1, 0], [0, 2], [-3, 0], [4, 4], [-5, 3]] as const) { l.stand([x + dx, z + dz]); if (far(POLE, [x + dx, z + dz]) > 12) assert(line(l).endsWith(says), `${dx} ${dz}: ${line(l)}`) }
-  l.holds({ vine: 1 }); l.stand([POLE.at[0] + 1, POLE.at[1]]); const at = presentOf(l.w).find(t => /It still takes/.test(t)); if (at) { assert.match(at, /with you\.$/); assert.equal(count(at), 0) }
+  const l = begun(t), [x, z] = WORK; knows(l, { what: 'pole', at: [x + 20, z] }); const says = line(l).slice(line(l).indexOf('You know where')), other = { what: 'pole' as const, at: [x - 22, z] as [number, number] }
+  knows(l, other, false, 'saw') // some steps to that side it is the nearer one to him
+  for (const [dx, dz] of [[1, 0], [0, 2], [-3, 0], [4, 4], [-5, 3]] as const) { l.stand([x + dx, z + dz]); assert(line(l).endsWith(says), `${dx} ${dz}: ${line(l)}`) }
+  l.holds({ vine: 1 }); l.stand([x + 19, z]); const at = presentOf(l.w).find(t => /It still takes/.test(t)); if (at) { assert.match(at, /with you\.$/); assert.equal(count(at), 0) }
   const work = l.s.built.at(-1)!; assert.equal(placeForWork(l.w.state, l.lore, l.w.now()), undefined); l.stand([work.x, work.z]); assert.equal(count(line(l)), 1)
 })
 test('from some steps away: what lies at the work is not told as missing', t => {
@@ -68,7 +70,11 @@ test('his fact of the day is about another kind, and it is not used up', t => {
   for (const k of ['vine', 'reed', 'clay', 'fern', 'grass', 'roots'] as const) for (const o of of(k).slice(0, 2)) knows(l, o)
   const work = placeForWork(w.state, lore, w.now())!; assert.equal(work.kind, 'pole'); assert(!tells().some(f => f.key === 'where pole')); assert(tells().length); for (const f of tells()) assert(!alike(f.text, work.says), f.text)
   for (let i = 0; i < 6; i++) { const look = all(); assert.equal((look.match(/You know where poles/g) ?? []).length, 1, look); w.told(); l.stand([WORK[0] + i / 2, WORK[1]]) }
-  s.built = []; assert(lore.file.day !== undefined || tells().some(f => f.key === 'where pole'), 'with no work it is a fact like the others')
+  // He saw poles nearer to the work than where he took some: two places, in other words, and still one kind.
+  Object.assign(lore.file, { spots: {}, day: undefined, heard: {} }); l.stand(WORK); knows(l, { what: 'pole', at: [WORK[0] + 14, WORK[1]] }, false, 'saw'); knows(l, { what: 'pole', at: [WORK[0] - 60, WORK[1]] })
+  const line_ = placeForWork(w.state, lore, w.now())!.says; assert.match(line_, /You saw poles /); assert.deepEqual(tells(), [])
+  s.built = []; const [free] = tells(); assert.equal(free!.key, 'where pole'); assert(!alike(free!.text, line_), 'the words alone would not find it')
+  assert(lore.file.day !== undefined || tells().some(f => f.key === 'where pole'), 'with no work it is a fact like the others')
 })
 test('the places by themselves: the nearer kind, the season, very far away, and words that name no stuff of the land', t => {
   setGrow(['lore']); const dir = mkdtempSync(join(tmpdir(), 'ai-place-')); t.after(() => { setGrow([]); rmSync(dir, { recursive: true, force: true }) })
@@ -81,6 +87,7 @@ test('the places by themselves: the nearer kind, the season, very far away, and 
   assert.equal(asks({ vine: [p(20)], pole: [p(90)] }, [['poles', 'logs'], ['vines', 'rope']])!.kind, 'pole'); assert.equal(asks({ pole: [p(900)] }, [['poles']])!.says, 'You know where poles lay when you last were there, far from the pool.')
   assert.equal(asks({ pole: [p(20, { by: 'saw' })] }, [['poles']])!.says, 'You saw poles near the pool.')
   assert.match(asks({ berries: [p(20)] }, [['berries']], YEAR - 7)!.says, /^You know where berries grew when you last were there, near the pool\. It is winter, and no berries hang on the bushes\.$/)
+  assert.equal(asks({ pole: [p(7)] }, [['poles']]), undefined, 'his look names them'); for (const far of [9, 11]) assert(asks({ pole: [p(far)] }, [['poles']]), 'it does not name them so far away')
   assert.equal(asks({ pole: [p(30)], log: [p(60)] }, [['poles', 'logs']], 20, 58), undefined, 'he stands where logs lie, and these will do'); assert.equal(asks({}, [['poles'], ['boards', 'something else'], []]), undefined)
 })
 test('without "lore" the line of his work is as before', t => {
@@ -93,6 +100,14 @@ test('the spool of red thread: the thread stays on it, and he does not hear that
   hold({ pole: 3 }); assert.equal(tie(['spool of red thread', 'poles']), 'The thread stays on the spool, and the poles are not tied.')
   hold({}); assert.equal(tie(['spool of red thread'], 'beams'), 'The thread stays on the spool, and nothing is tied with it.'); assert.equal(tie(['spool of red thread', 'pole']), 'The thread stays on the spool, and nothing is tied with it.', 'he has no pole')
   assert.equal(s.holding, 'spool')
+  const POLES = 'The thread stays on the spool, and the poles are not tied.', NONE = 'The thread stays on the spool, and nothing is tied with it.', late = lateFind(FINDS.findIndex(f => f.id === 'spool'))
+  for (const { id, name } of [{ id: 'spool', name: 'spool of red thread' }, late]) for (const held of [true, false]) {
+    s.items = [{ id, name, x: s.x + 0.5, z: s.z }] as never; s.holding = held ? id : null; hold({ pole: 3 })
+    for (const word of ['red thread', 'thread', 'the red thread', 'spool', name]) assert.equal(tie([word, 'poles']), POLES, `${id} ${word}`)
+    for (const word of ['thread', 'spool']) assert.equal(tie([word]), NONE, `${id} ${word}`)
+    hold({ pole: 3, thread: 2 }); assert.doesNotMatch(tie(['thread', 'poles']), /spool/)
+  }
+  s.items = []; s.holding = null; hold({ pole: 3 }); assert.match(tie(['red thread', 'poles']), /^You have no thread/)
   const at = w.now(), did = [{ name: 'try', input: { action: 'tie', things: ['spool of red thread'], on: 'pole' }, ok: true, result: 'The thread stays on the spool, and the pole is not tied.' }]
   const list = ended([{ at: at - 1, text: 'Woke up' }], [{ id: 1, kind: 'thought', at, did }] as never).map(o => o.text); assert(list.some(o => /The thread stayed on the spool, and the pole was not tied\.$/.test(o)), JSON.stringify(list))
 })
