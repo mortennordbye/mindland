@@ -10,6 +10,7 @@ import { dampOf, driesUp, isLid, hangs, hangsOn, inOn, inside, isDried, isUnder,
 import { wished } from '../shared/own.ts'
 import { called } from './begun.ts'
 import { noted } from './clothes.ts'
+import { worthOf } from './forage.ts'
 import type { Body } from './making.ts'
 import type { Fact, Lends, Part } from './part.ts'
 import type { Try } from './trying.ts'
@@ -158,15 +159,15 @@ export class Stores {
   }
   /** With "sense": he wants to dry what never dries, and it lay in the air for long already. Then he sees that it is as it was, once in a while. Else nothing. */
   firm(kinds: string[]): string {
-    if (!grows('sense')) return ''
-    const now = this.#now, { grown } = this.#p.body, part = grown?.part('hangs'), said = part && grown?.said
-    for (const k of kinds) {
-      const b = [this.#s.carry, ...this.#p.heaps().map(h => h.has)].flatMap(g => g[k] ?? []).sort((a, b) => b.old - a.old)[0], f = b && firmOf(k, b, '', TRIES_AGAIN)
-      if (!f || (said && !said.may(f, now))) continue
-      if (part) said?.heard(part, [f.key], now)
-      return ` ${f.text}`
-    }
-    return ''
+    return this.#once(kinds.map(k => { const b = [this.#s.carry, ...this.#p.heaps().map(h => h.has)].flatMap(g => g[k] ?? []).sort((a, b) => b.old - a.old)[0]; return b && firmOf(k, b, '', TRIES_AGAIN) }))
+  }
+  /** With "sense": he cooked it, and it does not stay good as long as before. Once in a while. */
+  cooked(kinds: string[]): string { return this.#once(kinds.map(k => soonOf(`cooked ${k}`))) }
+  /** The first of these facts that he did not hear lately. */
+  #once(facts: (Fact | undefined)[]): string {
+    const now = this.#now, { grown } = this.#p.body, part = grown?.part('hangs'), said = part && grown?.said, f = grows('sense') ? facts.find(f => f && (!said || said.may(f, now))) : undefined
+    if (f && part) said?.heard(part, [f.key], now)
+    return f ? ` ${f.text}` : ''
   }
   /** With "sense": he goes on with the drying, and the rack itself is whole. Then he sees how far that food is. */
   drying(b: Built, words: string): string {
@@ -400,7 +401,8 @@ export class Hangs implements Part {
   /** Food that does not dry and keeps for long, in his paws or beside him: that it is as firm as before, and that it is still good. */
   #lasts(s: State, now: number): Fact[] {
     const near = s.heaps.filter(h => Math.hypot(h.x - s.x, h.z - s.z) < (isLight(now, s) ? NEAR_ROOF : TOUCH)), of = (g: Goods, here: string, open: boolean) => Object.entries(g).flatMap(([k, b]) => [open ? firmOf(k, b, here) : undefined, goodOf(k, b, here)])
-    return [...of(s.carry, ' that you carry', true), ...near.flatMap(h => of(h.has, ' here', placeAt(s.built, h).closed < 0.5))].filter(f => f !== undefined)
+    const his = near.filter(h => !s.built.some(b => b.id === h.in && b.what === 'fish trap')).map(h => h.has)
+    return [...of(s.carry, ' that you carry', true), ...near.flatMap(h => of(h.has, ' here', placeAt(s.built, h).closed < 0.5)), ...his.flatMap(g => Object.keys(g).map(soonOf)), ...worthOf(s, [s.carry, ...his])].filter(f => f !== undefined)
   }
   told(_keys: readonly string[], _now: number): void {}
   held(_by: number): void {}
@@ -416,6 +418,8 @@ const one = (k: string, b: Batch) => b.n === 1 && !/^handful/.test(stuff(k).one)
 export const firmOf = (k: string, b: Batch, here = '', again = SEEN_AGAIN): Fact | undefined => (!stays(k) || b.old * stuff(k).keeps! < AIRED || b.old >= FIRM || b.wet > 0.3 ? undefined : { key: `firm ${k}`, text: `The ${nameOf(k, b)}${here} ${one(k, b) ? 'is as firm and heavy as before. It' : 'are as firm and heavy as before. They'} did not dry.`, weight: 0.35, again })
 /** "The roots here are some days old, and they are still good." */
 export const goodOf = (k: string, b: Batch, here = ''): Fact | undefined => (!stays(k) || b.old * stuff(k).keeps! < SOME_DAYS || b.old >= GOOD ? undefined : { key: `good ${k}`, text: `The ${nameOf(k, b)}${here} ${one(k, b) ? 'is some days old, and it is' : 'are some days old, and they are'} still good.`, weight: 0.3, again: GOOD_AGAIN })
+/** Cooked food that lies there: "Cooked roots do not stay good as long as raw ones." undefined: it is raw, or raw it is gone as soon. */
+export const soonOf = (k: string): Fact | undefined => { const raw = k.replace(/^cooked /, ''); return raw === k || !((stuff(raw).keeps ?? 0) > 2 * (stuff(k).keeps ?? Infinity)) ? undefined : { key: `soon ${k}`, text: `Cooked ${plainOf(raw).replace(/^(bunches|handfuls) of /, '')} do not stay good as long as raw ones.`, weight: 0.4, again: SEEN_AGAIN } }
 /** "The herbs under your roof are half dry." */
 export function driesTo(raw: string, how: 'green' | 'half' | 'dry'): string {
   const name = plainOf(raw).replace(/^(handfuls|bunches) of /, ''), one = raw === 'fish' || raw === 'fruit', is = one ? 'is' : 'are'

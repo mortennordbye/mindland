@@ -11,7 +11,7 @@ import { amountAt, inSeason, sourcesNear, take as takeFrom } from '../shared/nat
 import { called } from './begun.ts'
 import { emptyTrap, isTrap, trapNear } from './belly.ts'
 import type { Body } from './making.ts'
-import { put, REACH } from './paws.ts'
+import { pawsFull, put, REACH } from './paws.ts'
 import { howFar, sideOf, whyNone } from './sights.ts'
 import { AGO } from './today.ts'
 
@@ -45,7 +45,7 @@ export class Fishing {
     const at = waterNear(s.x, s.z, REACH)
     if (at) this.#b.face(at)
     if (spear) this.#p.worn('spear', 0.03)
-    if (this.#p.room() - this.#p.load() < 0.4) return 'Your paws are full.'
+    if (this.#p.room() - this.#p.load() < 0.4) return pawsFull(s)
     const until = now + 0.35 * HOUR
     if (luck > chance) { this.#b.start({ kind: 'try', act: spear ? 'hit' : 'dig', start: now, until, then: { event: 'Caught no fish', skill: 'fishing' } }); return spear ? 'You push the spear into the water. The fish turns away faster.' : luck > 0.7 ? 'You put your paws into the water. The fish are gone at once.' : 'You touch one. It is smooth and slides out of your paws.' }
     const n = Math.min(spear && luck < chance * 0.3 ? 2 : 1, amountAt(id, s.taken, now, s))

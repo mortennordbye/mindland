@@ -1,7 +1,7 @@
 /** The world says what is there: which of his things fit a work, what is in his paws, his basket and his store, and what a thing is like that he looks at. */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { at, shelter, spot, thing } from './home.ts'
+import { at, fire, shelter, spot, thing } from './home.ts'
 import { his, WET } from './his.ts'
 import { wants, wantsOf } from '../src/server/begun.ts'
 import { presentOf } from '../src/server/present.ts'
@@ -72,4 +72,23 @@ test('a basket says if it stands under his roof or in the open, and when the rai
 test('what he lays down near his home, and not under its roof, lies in the open', async t => {
   const l = his(t), home = shelter(l.w); l.stand(outOf(home, 0, 3)); l.s.heaps = []; l.holds({ herbs: 3 })
   assert.match((await l.act('put_down', { what: 'herbs' })).says, /lie on the ground beside you now, in the open\./)
+})
+test('when his paws are full he hears what is in them, and what takes both paws', async t => {
+  const l = his(t), p = spot(12, 1, 2.2); l.stand(p); l.s.heaps = [{ id: 'h900', x: p[0] + 0.5, z: p[1], has: { log: { n: 1, old: 0, wet: 0 }, herbs: { n: 3, old: 0, wet: 0 } } }]; l.holds({ log: 1, stone: 2 })
+  assert.match((await l.act('pick_up', { thing: 'log' })).says, /^Your paws are full\. You hold 1 log and 2 stones\. 1 log is too much on top of it\.$/)
+  l.holds({}); l.s.built = [...l.s.built, { ...thing(l.w, 'chair', { x: p[0], z: p[1], turn: 0 }), held: true as const }].slice(-1); l.s.holding = l.s.built[0]!.id
+  assert.match((await l.act('gather', { what: 'herbs' })).says, /^Your paws are full\. You hold the chair\. The chair takes both paws\.$/)
+})
+test('what his herbs are worth against the best that he ate, once until it changes', t => {
+  const l = his(t), p = spot(12, 1, 2.2), WORTH = /All the herbs here together fill you [a-z ]+\./; l.stand(p)
+  const look = (n: number) => { l.s.heaps = [{ id: 'h900', x: p[0] + 0.5, z: p[1], has: { herbs: { n, old: 0, wet: 0 } } }]; l.w.changed(); const says = WORTH.exec([l.w.describe()].join())?.[0]; l.w.told(); return says }
+  assert.equal(look(8), undefined, 'he ate nothing yet')
+  l.s.known = { ...l.s.known, 'well herbs': 1, 'well cooked fish': 1 }
+  assert.equal(look(4), 'All the herbs here together fill you far less than one cooked fish.'); assert.equal(look(4), undefined)
+  assert.equal(look(8), 'All the herbs here together fill you less than one cooked fish.'); assert.equal(look(9), undefined); assert.match(look(14)!, /about as much as one cooked fish/); assert.equal(look(60), undefined)
+})
+test('cooked roots do not keep as long as raw ones: he hears it when he cooks them, and not each time', async t => {
+  const l = his(t), p = spot(12, 1, 2.2), SOON = /Cooked roots do not stay good as long as raw ones\./; l.stand(p); l.s.heaps = []; fire(l.w, 90)
+  const cook = async (k: string) => { l.stand(p); l.holds({ [k]: 2 }); return (await l.act('try', { action: 'cook', things: [`2 ${k}`], idea: 'a warm meal', on: 'fire' })).says }
+  assert.doesNotMatch(await cook('fish'), /stay good/); assert.match(await cook('roots'), SOON); assert.doesNotMatch(await cook('roots'), SOON)
 })

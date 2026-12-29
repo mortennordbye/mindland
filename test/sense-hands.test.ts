@@ -80,7 +80,7 @@ test('what he lays on the fire is cooked, and it dries only when he says so', t 
   const w = world(t); fire(w)
   for (const [act, on, idea] of [['spread', 'fire', ''], ['put', 'the fire', 'to cook them'], ['lay', 'on the fire', ''], ['hang', 'over the fire', ''], ['stack', 'fire', 'cook fish']] as const) { well(w); holds(w, { fish: 1 }); assert.match(tries(w, act, ['fish'], on, idea), /You have 1 cooked fish\.$/, `${act} ${on} ${idea}`) }
   for (const [act, on, idea] of [['put', 'over the fire', 'to dry in the smoke'], ['dry', 'fire', ''], ['smoke', 'fire', ''], ['spread', 'beside the fire', '']] as const) { well(w); holds(w, { fish: 1 }); assert.match(tries(w, act, ['fish'], on, idea), /You have 1 dried fish\.$/, `${act} ${on} ${idea}`) }
-  well(w); holds(w, { roots: 2 }); assert.match(w.making.tries.layDown('roots', 'on the fire'), /You have 2 cooked roots\.$/)
+  well(w); holds(w, { roots: 2 }); assert.match(w.making.tries.layDown('roots', 'on the fire'), /You have 2 cooked roots\.( Cooked roots do not stay good as long as raw ones\.)?$/)
   well(w); w.state.fires = []; holds(w, { fish: 1 }); assert.equal(tries(w, 'put', ['fish'], 'fire'), 'There is no fire here that burns. You still hold the fish.')
 })
 

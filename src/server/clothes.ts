@@ -4,6 +4,7 @@ import { exposure, type Batch } from '../shared/made.ts'
 import { nearFire } from '../shared/body.ts'
 import { isLight, snowfall, wetness, wind } from '../shared/seasons.ts'
 import { FAILED, type State } from '../shared/state.ts'
+import { pawsFull } from './paws.ts'
 import type { Try } from './trying.ts'
 import type { Body } from './making.ts'
 
@@ -44,7 +45,7 @@ export class Clothes {
   /** Puts it on. Without a thing, or with "off", he takes off what he wears. */
   wear(thing = ''): string {
     const s = this.#s, w = s.wears, have = this.#p.have()
-    if (this.#p.body.heavy()) return `Your paws are full. You hold the ${this.#p.body.heavy()}.`
+    if (this.#p.body.heavy()) return pawsFull(this.#s, this.#p.body.heavy())
     if (!thing) {
       if (!w) return 'You wear nothing. There is only your own fur.'
       const falls = this.#off()

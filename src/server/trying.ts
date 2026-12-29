@@ -46,7 +46,7 @@ import { ashSays, COOKS_IT, Fires, HOT_ASH, laidToBurn, LATER, MOST_WOOD, onAsh,
 import { Fishing, TRAPS_APART } from './fishing.ts'
 import type { Hands } from './stone.ts'
 import { Notices } from './notices.ts'
-import { BESIDE, big, HOME, IN_BASKET, isAre, KNOWN, PAWS, put, REACH, SAME_HOUSE, them } from './paws.ts'
+import { BESIDE, big, HOME, IN_BASKET, isAre, KNOWN, PAWS, pawsFull, put, REACH, SAME_HOUSE, them } from './paws.ts'
 
 const MOST_LAID = 200
 /** His answer says already that he has it. */
@@ -465,7 +465,7 @@ export class Trying {
     else if (src && ['hit', 'rub', 'tie', 'lean', 'stack', 'spread'].includes(act) && !(wood && ['stick', 'pole', 'log', 'bark'].includes(src.what))) need.push({ src, n: p!.n || 1 })
     let load = this.load, ms = 0
     const takes = need.map(({ src, n }) => { const o = this.#goAt(src), kg = stuff(src.what).kg, m = Math.min(n, o.n, Math.floor((this.room - load) / kg + 1e-6)); load += Math.max(0, m) * kg; return { k: src.what, m, o } }), full = takes.find(o => o.m < 1 && !all[o.k])
-    if (full) return `Your paws are full. ${big(some(1, full.k))} is too much on top of it.`
+    if (full) return pawsFull(s, '', `${big(some(1, full.k))} is too much on top of it.`)
     const got = takes.filter(o => o.m > 0)
     for (const { k, m, o } of got) { o.took(m); this.give(k, m, 0, damp(now, s)); ms += takes_(k, m, o.slow); this.#b.enjoy(`gather ${k}`, 4) }
     return got.length ? { t, took: { all: got.map(o => some(o.m, o.k)), ms } } : { t }
@@ -516,13 +516,13 @@ export class Trying {
     const wood = deadWords(thing), heavy = this.#b.heavy(), off = () => { const tree = heavy ? undefined : this.firewood.tree(REACH); return tree && this.#wood.branches(tree) }, dead = wood === 'dead' || (wood && !what) ? off() : undefined
     if (dead) return dead
     if (thing && !what) return `There ${isAre(thing)} no ${noun(thing)} within reach that you can take.${wood ? this.#moreSticks() : ''}`
-    if (heavy) return `Your paws are full. You hold the ${heavy}.`
+    if (heavy) return pawsFull(s, heavy)
     const lifted = what && this.stores.lift(what)
     if (lifted) return lifted
     const most = many ?? (word?.n || Infinity), dry = !!what && !stuff(what).food && DRY_WORD.test(thing) // he wants it for a fire: the dry ones first, and else he hears that they are wet
     const take = (k: string, n: number, from: () => void, slow = 1, old = 0, wet = 0, air = 0, out?: (m: number) => string | undefined): string => {
       const free = k === 'basket' ? n : Math.floor((this.room - this.load) / stuff(k).kg + 1e-6), m = Math.min(n, most, free)
-      if (free < 1) return `Your paws are full. ${big(some(1, k))} is too much on top of it.`
+      if (free < 1) return pawsFull(s, '', `${big(some(1, k))} is too much on top of it.`)
       if (m < 1) return 'You took nothing.'
       const where = out?.(m), got = where ? `${where}. You have ${some(m + (s.carry[k]?.n ?? 0), k)} now.` : this.#gets({ [k]: m }, 'took', ' now')
       many = m; from()
@@ -1287,7 +1287,7 @@ export class Trying {
     const blown = act === 'blow' && grows('sense') ? Object.keys(this.#named(t.things, true)) : []
     if (blown.some(isFinished) && blown.every(k => isFinished(k) || !stuff(k).burns)) return this.#fail('blow', NOTHING.blow, {}, 0.02)
     act = (act === 'throw' || act === 'roll') && this.play.atFire([t.on, t.where].filter(Boolean).join(' ').toLowerCase() || idea.toLowerCase()) ? (t.things.some(o => { const k = parse(o)?.what; return !!k && !!stuff(k).food }) ? 'cook' : 'burn') : NO_PLAY[act] ?? act
-    if (this.#b.heavy()) return `Your paws are full. You hold the ${this.#b.heavy()}.`
+    if (this.#b.heavy()) return pawsFull(this.#s, this.#b.heavy())
     if (['cut', 'dig', 'press', 'rub'].includes(act) && this.#coneIn(t) && opens(t) && t.things.some(o => { const k = parse(o)?.what; return !!k && !!(stuff(k).hard || stuff(k).sharp) })) act = 'hit'
     if (act === 'dig' && t.things.length && namesIn(idea).some(o => o.first && o.what === 'digging stick') && t.things.every(o => { const k = parse(o)?.what; return k === 'stick' || k === 'pole' || !!(k && stuff(k).sharp) })) act = 'cut' // he wants to have one, and has only the stick for it
     const cone = this.#cone(t, act)
@@ -1495,7 +1495,7 @@ export class Trying {
       this.#do('cook', COOKS.one + COOKS.each * n, { good, event: `Cooked ${list(Object.keys(each))} over the fire`, skill: 'cooking', key: 'cooked' })
       for (const k of Object.keys(each)) this.#learn('cooked', act, [k])
       const left = rest.length ? ` ${big(list(rest.map(k => some(have[k]! - (each[k] ?? 0), k))))} did not go over the fire.` : ''
-      return `${Object.keys(each).map(k => (k === 'roots' ? 'The roots get soft and smell sweet.' : k === 'fish' ? 'The skin gets brown and cracks, and it smells very good.' : 'It gets soft and warm, and it smells good.')).filter((t, i, all) => all.indexOf(t) === i).join(' ')} ${this.#gets(good)}${burnt ? ' One fell into the fire.' : ''}${left}`
+      return `${Object.keys(each).map(k => (k === 'roots' ? 'The roots get soft and smell sweet.' : k === 'fish' ? 'The skin gets brown and cracks, and it smells very good.' : 'It gets soft and warm, and it smells good.')).filter((t, i, all) => all.indexOf(t) === i).join(' ')} ${this.#gets(good)}${burnt ? ' One fell into the fire.' : ''}${left}${this.stores.cooked(Object.keys(each))}`
     }
     if (food.length && (act === 'dry' || act === 'hang' || act === 'spread')) {
       const what = food.find(k => STUFF[`dried ${k}`]), wet = wetness(now, s) * exposure(s.built, s.x, s.z).rain > 0.1
@@ -1553,7 +1553,7 @@ export class Trying {
         const here = grubsNear([s.x, s.z], s.taken, now, s)
         if ('left' in here && here.left > 0) {
           const n = Math.min(here.left, Math.floor((this.room - this.load) / stuff('grubs').kg + 1e-6))
-          if (n < 1) return 'Your paws are full. There is no room in them for what moves in the ground.'
+          if (n < 1) return pawsFull(s, '', 'There is no room in them for what moves in the ground.')
           if (Math.hypot(here.at[0] - s.x, here.at[1] - s.z) > 0.3) this.#b.face(here.at)
           s.taken = { ...s.taken, [here.id]: { at: now, left: here.left - n } }
           this.#b.start({ kind: 'gather', what: 'grubs', many: n, start: now, until: now + 0.3 * HOUR }); this.#b.changed()
@@ -1817,7 +1817,7 @@ export class Trying {
   #goOn(name: string, hours: number, only?: Have): string {
     const s = this.#s
     if (tooWeak(s, 'build')) return NO_STRENGTH
-    if (this.#b.heavy()) return `Your paws are full. You hold the ${this.#b.heavy()}.`
+    if (this.#b.heavy()) return pawsFull(this.#s, this.#b.heavy())
     const mended = name && this.clothes.mend(name)
     if (mended) return mended
     const open = (b: Built) => b.left > 0 || b.wear > 0.1, found = name ? this.#thing(name, open) ?? this.#thing(name) ?? this.own.find(name) ?? this.#ofHouse(name, BESIDE) : s.built.filter(o => !o.held && o.left > 0 && distanceTo(o, s.x, s.z) < BESIDE).sort((a, b) => b.at - a.at)[0]
@@ -1875,7 +1875,7 @@ export class Trying {
     if (on && !has[on] && named(name, k => k === on) === on) return `You wear the ${stuff(on).one} now.`
     const o = k && has[k] && this.#opens(k)
     if (!k || !o) return
-    if (this.#b.heavy()) return `Your paws are full. You hold the ${this.#b.heavy()}.`
+    if (this.#b.heavy()) return pawsFull(this.#s, this.#b.heavy())
     if ('no' in o) return o.no
     if (k === 'basket' && !this.heaps().some(h => h.has.basket) && s.carry.basket!.n === 1) { const all = s.carry; s.carry = less(all, k, 1); const over = this.load > this.room + 1e-6; s.carry = all; if (over) return 'The basket is full of what you carry. Your paws alone do not hold all of it.' }
     const { wet } = this.#taken(k)!, worn = s.used[k]
