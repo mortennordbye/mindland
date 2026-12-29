@@ -18,26 +18,35 @@ export type Facts = {
   far: { m: number; name: string } // how far from his home, and what is there
   did: Record<string, number>; ate: Record<string, number>; mended: Record<string, number>; tried?: Record<string, number>; spots: Record<string, number> // tried: what did not work, when that is known. spots: hours awake near each place
   gone: string[]; firsts: string[]; hog: string | null; step: 'young' | 'grown' | 'old'
-  big: Big[]; said: { at: number; text: string }[]; drew: number[]; view: Spot | null; there?: string[] // there: the things and homes that stand at the end of it
+  big: Big[]; said: { at: number; text: string }[]; drew: number[]; view: Spot | null; there?: string[]; best?: Best[] // there: the things and homes that stand at the end of it. best: the best step of each of its scenes, for the time away
 }
 export const OF = ['day', 'away', 'season', 'year'] as const
 export type Of = (typeof OF)[number]
 export const THEMES = ['dawn', 'water', 'moss', 'fire', 'night', 'snow', 'leaf'] as const
 export type Theme = (typeof THEMES)[number]
 /** A piece of the recorded past to play again. */
-export type Shot = { from: number; at: number; x: number; z: number; sky?: true; built?: true } // sky: it is about something in the sky, on the other side than the sun. built: it is about what he built, so his home stands behind him
+export type Shot = { from: number; at: number; x: number; z: number; sky?: true; built?: true; said?: true; see?: [x: number, z: number] } // sky: it is about something in the sky, on the other side than the sun. built: it is about what he built, so his home stands behind him. said: he speaks in it. see: where the animal or the thing is that it is about
+/** One thing of a day, for the full list. scene: the number of its scene. big: the words while it is played. */
+export type Thing = { at: number; line: string; big: string; scene: number; shot: Shot }
+/** One cut of a scene. line: for the list. sure: a big thing or a first time. drew: he drew a picture then. */
+export type Step = { line: string; big: string; shot: Shot; theme: Theme; k: number; sure?: true; drew?: true }
+/** Things of a day that belong together. */
+export type Scene = { name: string; at: number; steps: Step[] }
+export type Tale = { scenes: Scene[]; things: Thing[] }
+export type Best = Omit<Step, 'sure' | 'drew'>
 /** One card. The part that draws knows only these fields and nothing of his life. */
 export type Card = {
   kind: 'title' | 'number' | 'words' | 'list' | 'days' | 'shot' | 'drawing' | 'quote' | 'end'
   theme: Theme; seconds: number; top: string; big: string; small?: string
   rows?: { name: string; n?: string }[]; days?: { n: number; name: string }[]
   shot?: Shot; drawing?: number; private?: true // private: only for the page behind the scenes
+  scene?: number; line?: string // of a cut: the number of its scene in the list at the side, and its line there
 }
 /** facts: the lines for the still picture. */
-export type Story = { id: string; of: Of; name: string; title: string; when: string; theme: Theme; from: number; to: number; quiet: boolean; cards: Card[]; facts: string[]; view: Spot | null; which?: number; others?: number[] } // which: the number of this day, season or year. others: all that can be told
+export type Story = { id: string; of: Of; name: string; title: string; when: string; theme: Theme; from: number; to: number; quiet: boolean; cards: Card[]; facts: string[]; view: Spot | null; which?: number; others?: number[]; now?: number; scenes?: { name: string; at: number; day?: number }[]; things?: Thing[] } // which: the number of this day, season or year. others: all that can be told. now: the day that is not over yet, as far as it is there. scenes: the list at the side, for the time away its days. things: all of a day, each once
 /** What only the owner gets. */
 export type Own = { thought?: { at: number; text: string }; dream?: { at: number; text: string } }
-export type Told = { of: Of; name: string; born: number; days: Facts[]; before?: Facts[]; all: boolean; own?: Own; since?: boolean } // all: the time is over, so nothing more comes to it
+export type Told = { of: Of; name: string; born: number; days: Facts[]; before?: Facts[]; all: boolean; own?: Own; since?: boolean; tale?: Tale } // tale: of a day, its scenes. all: the time is over, so nothing more comes to it
 
 // ---- small words
 
@@ -64,7 +73,7 @@ export function asFar(m: number, pick: (l: string[]) => string = l => l[0]!): st
 
 // ---- the days together
 
-type Sum = Omit<Facts, 'v' | 'd' | 'from' | 'to' | 'day' | 'age' | 'view' | 'there'>
+type Sum = Omit<Facts, 'v' | 'd' | 'from' | 'to' | 'day' | 'age' | 'view' | 'there' | 'best'>
 export function together(days: Facts[]): Sum {
   const z: Sum = { hours: { seen: 0, asleep: 0, rain: 0, wet: 0, snow: 0, hog: 0 }, cold: 99, walked: 0, happy: 0, stands: 0, made: 0, voices: 0, far: { m: 0, name: '' }, did: {}, ate: {}, mended: {}, tried: {}, spots: {}, gone: [], firsts: [], hog: null, step: 'young', big: [], said: [], drew: [] }
   let seen = 0
@@ -202,6 +211,21 @@ export function bestOf(all: Big[], most: number, least = 0, sure?: Big): Big[] {
 const GOOD = 24, SHOT = 8
 const shot = (b: Big, top: string, big: string): Card => ({ kind: 'shot', theme: DAY_THEME[b.key] ?? 'moss', seconds: Math.min(10, SHOT + (big.length > 60 ? 1.5 : 0)), top, big, shot: { from: b.from, at: b.at, x: b.x, z: b.z, ...(b.key === 'rainbow' && { sky: true as const }), ...(b.thing && { built: true as const }) } })
 
+/** How long a day or a time away is: about AIM seconds, and never more than MOST. A cut is so long, and one with many words a little longer. */
+export const AIM = 132, MOST = 180
+/** Seconds for a text of his own. */
+const readsIn = (t: string, most = 260) => 5 + Math.min(most, t.length) / 40
+const END = 9, CUT = 4.5, cutOf = (s: { big: string }) => CUT + (s.big.length > 60 ? 0.5 : 0)
+/** Which steps of some scenes are shown. First the best one of each scene, then all that is big or new, and then what is good, as long as there is time for it. All the others stay in the list only. */
+export function choose<T extends Best & { sure?: true }>(scenes: T[][], used: number, aim = AIM, most = MOST): Set<T> {
+  const out = new Set<T>(), good = (a: T, b: T) => b.k - a.k || a.shot.at - b.shot.at
+  const take = (l: T[], end: number) => { for (const s of l.sort(good)) if (!out.has(s) && used + cutOf(s) <= end) { out.add(s); used += cutOf(s) } }
+  take(scenes.flatMap(l => l.toSorted(good).slice(0, 1)), most)
+  take(scenes.flat().filter(s => s.sure), most)
+  take(scenes.flatMap(l => l.filter(s => s.k >= 12).sort(good).slice(0, 8)), aim)
+  return out
+}
+
 /** His last words of a time: the one that is most like a sentence of its own. */
 const words = (said: { at: number; text: string }[]) => [...said].sort((a, b) => sentence(b.text) - sentence(a.text) || a.at - b.at)[0]
 /** How good a line stands alone: not too short, not too long, whole. */
@@ -212,10 +236,10 @@ export function tell(o: Told): Story {
   const long = o.of === 'season' || o.of === 'year', was = o.before?.length ? together(o.before) : null, n = days.length, over = !!s.did.end, sad = over || !!s.did.back
   const season = SEASONS[seasonNo(first) % 4]!, dayName = (b: { at: number }) => `Day ${dayNumber(o.born, b.at)}, ${clockTime(b.at)}`
   const span = first.day === last.day ? `Day ${first.day}` : `Days ${first.day} to ${last.day}`
-  const bigs = bestOf(s.big, o.of === 'day' ? 4 : 5, GOOD, largestNew(s.big, last.there)), quiet = !long && bigs.filter(b => b.k >= 34).length < 2
+  const bigs = bestOf(s.big, o.of === 'day' ? 4 : 5, GOOD, largestNew(s.big, last.there)), quiet = !long && (o.tale ? o.tale.scenes.flatMap(c => c.steps) : days.flatMap(d => d.best ?? [])).filter(c => c.k >= 30).length < 3
   const top = [...bigs].sort((a, b) => b.k - a.k || b.at - a.at)[0], word = o.of === 'season' ? season : o.of === 'year' ? 'year' : 'day'
   const theme: Theme = over ? 'night' : o.of === 'season' ? SEASON_THEME[seasonNo(first) % 4]! : o.of === 'year' ? 'fire' : quiet ? 'moss' : DAY_THEME[top?.key ?? ''] ?? pick(['dawn', 'moss', 'water', 'leaf']) as Theme
-  const title = long ? titleOf(word, days, o.before) : over ? 'His last day' : quiet ? pick(['A quiet day', 'A slow day', 'Not much. And that is fine.']) : o.of === 'day' ? `The day ${nounOf(top!)}` : o.since === false ? pick(['Life went on', 'One thing after the other']) : pick(['You missed some things', 'He did not wait for you', 'Life went on'])
+  const title = long ? titleOf(word, days, o.before) : over ? 'His last day' : o.of === 'day' && !o.all ? 'Today so far' : quiet ? pick(['A quiet day', 'A slow day', 'Not much. And that is fine.']) : o.of === 'day' ? `The day ${nounOf(top!)}` : o.since === false ? pick(['Life went on', 'One thing after the other']) : pick(['You missed some things', 'He did not wait for you', 'Life went on'])
   const when = o.of === 'season' ? `${up(season)} of year ${yearNo(first) + 1}` : o.of === 'year' ? `Year ${yearNo(first) + 1}` : span
   const look = [...days].reverse().find(d => d.view)?.view ?? null, back = (v: Spot | null) => (v ? { from: v.at - 8000, at: v.at, x: v.x, z: v.z } : undefined)
   const away = o.since === false ? 'His last three days' : 'While you were away', cards: Card[] = [], shots = bigs.map(b => shot(b, dayName(b), lineOf(b, o.name, pick)))
@@ -225,48 +249,42 @@ export function tell(o: Told): Story {
   card({ kind: 'title', theme, seconds: 4.5, top: o.of === 'away' ? away : o.of === 'day' ? when : `${o.name}, wrapped`, big: long ? (o.of === 'year' ? `His year ${yearNo(first) + 1}` : `His ${season}`) : title,
     small: long ? `${span}${o.all ? '' : ', so far'}` : o.of === 'away' ? `${span} of ${o.name}` : quiet ? '' : `${o.name}, wrapped`, shot: back((long ? days.find(d => d.view)?.view : null) ?? look) })
 
-  if (quiet) {
-    // Honest: only what he did.
-    const calm = [did(s, 'rest') ? `He sat down to rest ${times(did(s, 'rest'))}` : '', did(s, 'drank') ? `drank water ${times(did(s, 'drank'))}` : '', s.walked > 20 ? `walked ${metres(s.walked)}` : ''].filter(Boolean)
-    if (calm.length) card({ kind: 'words', theme: 'moss', seconds: 6, top: pick(['All that there is to tell', 'The news of the day', 'In short']), big: `${up(list(calm.map((t, i) => (i ? t.replace(/^He /, '') : t))))}.`.replace(/^(Drank|Walked)/, m => `He ${low(m)}`), small: sad ? '' : pick(['Some days are like that.', 'Not every day needs a story.', 'That is all. That is a day too.']) })
-    while (shots.length) next()
+  if (!long) {
+    const cut = (s: Best & { drew?: true }, scene: number, line: string) => { card({ kind: 'shot', theme: s.theme, seconds: cutOf(s), top: dayName({ at: s.shot.said ? s.shot.at - 2000 : s.shot.at }), big: s.big, shot: s.shot, scene, line }); if (s.drew) card({ kind: 'drawing', theme: 'dawn', seconds: 5, top: 'He drew this', big: '', drawing: s.shot.at, scene }) }
+    const own = (o.own?.thought ? readsIn(o.own.thought.text) : 0) + (o.own?.dream ? readsIn(o.own.dream.text) + 1 : 0), used = 4.5 + END + own + (quiet ? 6 : 0) + 5 * (o.tale?.scenes ?? []).flatMap(c => c.steps).filter(c => c.drew).length
+    if (quiet) {
+      // Honest: only what he did.
+      const calm = [did(s, 'rest') ? `He sat down to rest ${times(did(s, 'rest'))}` : '', did(s, 'drank') ? `drank water ${times(did(s, 'drank'))}` : '', s.walked > 20 ? `walked ${metres(s.walked)}` : ''].filter(Boolean)
+      if (calm.length) card({ kind: 'words', theme: 'moss', seconds: 6, top: o.of === 'day' && !o.all ? 'Up to now' : pick(['All that there is to tell', 'The news of the day', 'In short']), big: `${up(list(calm.map((t, i) => (i ? t.replace(/^He /, '') : t))))}.`.replace(/^(Drank|Walked)/, m => `He ${low(m)}`), small: sad || (o.of === 'day' && !o.all) ? '' : pick(['Some days are like that.', 'Not every day needs a story.', 'That is all. That is a day too.']) })
+    }
+    if (o.tale) { const on = choose(o.tale.scenes.map(c => c.steps), used); o.tale.scenes.forEach((c, i) => c.steps.forEach(s => { if (on.has(s)) cut(s, i, s.line) })) }
+    else { const all = days.map(d => d.best ?? []), on = choose(all, used); all.forEach((l, i) => l.forEach(s => { if (on.has(s)) cut(s, i, s.line) })) }
   } else {
     next()
-    if (s.walked >= 60) card({ kind: 'number', theme: long ? 'dawn' : 'leaf', seconds: 5, top: pick(['On his own four paws', 'He walked', 'Paws on the ground']), big: metres(s.walked), small: sad ? '' : asFar(s.walked, pick) })
-    if (long && n > 3) { const far = days.reduce((a, b) => (b.walked > a.walked ? b : a)); card({ kind: 'days', theme: 'water', seconds: 6, top: 'How far he walked, day by day', big: `Day ${far.day}: ${metres(far.walked)}`, small: days.some(d => d !== far && d.walked > 0.8 * far.walked) ? 'His longest day on foot.' : 'No other day comes near it.', days: days.map(d => ({ n: Math.round(d.walked), name: `Day ${d.day}` })) }) }
+    if (s.walked >= 60) card({ kind: 'number', theme: 'dawn', seconds: 5, top: pick(['On his own four paws', 'He walked', 'Paws on the ground']), big: metres(s.walked), small: sad ? '' : asFar(s.walked, pick) })
+    if (n > 3) { const far = days.reduce((a, b) => (b.walked > a.walked ? b : a)); card({ kind: 'days', theme: 'water', seconds: 6, top: 'How far he walked, day by day', big: `Day ${far.day}: ${metres(far.walked)}`, small: days.some(d => d !== far && d.walked > 0.8 * far.walked) ? 'His longest day on foot.' : 'No other day comes near it.', days: days.map(d => ({ n: Math.round(d.walked), name: `Day ${d.day}` })) }) }
     next()
     const food = best(s.ate), meals = food.reduce((k, [, x]) => k + x, 0)
-    if (food.length === 1 && meals > 1) card({ kind: 'words', theme: 'fire', seconds: 5, top: long ? 'What he ate' : 'On his plate. He has no plate.', big: up(food[0]![0]), small: `${up(times(meals))}. And nothing else.` })
-    else if (food.length > 1) card({ kind: 'list', theme: 'fire', seconds: 6, top: long ? 'What he ate most' : 'On his plate. He has no plate.', big: long ? pick([`Number one: ${food[0]![0]}`, `${up(food[0]![0])}. Again and again.`]) : up(food[0]![0]), rows: food.slice(0, long ? 5 : 3).map(([name, k]) => ({ name: up(name), n: times(k) })) })
+    if (food.length === 1 && meals > 1) card({ kind: 'words', theme: 'fire', seconds: 5, top: 'What he ate', big: up(food[0]![0]), small: `${up(times(meals))}. And nothing else.` })
+    else if (food.length > 1) card({ kind: 'list', theme: 'fire', seconds: 6, top: 'What he ate most', big: pick([`Number one: ${food[0]![0]}`, `${up(food[0]![0])}. Again and again.`]), rows: food.slice(0, 5).map(([name, k]) => ({ name: up(name), n: times(k) })) })
     next()
-    if (long) {
-      const hog = s.hours.hog, fed = did(s, 'fed'), name = s.hog ?? 'The hedgehog'
-      if (hog >= 1) card({ kind: 'words', theme: 'moss', seconds: 5, top: 'Best friend', big: up(name), small: `${some(Math.round(hog), 'hour')} close to him${fed ? `. He gave food to animals ${times(fed)}` : ''}.` })
-      else if (s.voices > 1) card({ kind: 'words', theme: 'moss', seconds: 5, top: 'Best friend', big: 'A voice at the window', small: `Somebody spoke to him ${times(s.voices)}.` })
-      const [place] = best(s.spots)
-      if (place && place[1] >= 1) card({ kind: 'words', theme: 'water', seconds: 5, top: 'Favourite place', big: up(the(place[0])), small: `He was awake there for ${some(Math.round(place[1]), 'hour')}.` })
-      next()
-      const fresh = [...new Set(s.firsts)]
-      if (fresh.length) card({ kind: 'list', theme: 'dawn', seconds: 7, top: 'For the first time in his life', big: fresh.length > 5 ? `${fresh.length} first times` : some(fresh.length, 'first time'), rows: fresh.slice(-5).map(name => ({ name: `He ${low(name)}` })) })
-      const gone = [...new Set(s.gone)], fix = best(s.mended)
-      if (gone.length || fix.length) card({ kind: 'words', theme: 'leaf', seconds: 6, top: gone.length ? 'Not there any more' : 'It broke. He mended it.', big: gone.length ? up(list(gone.slice(0, 3).map(the))) : up(the(fix[0]![0])), small: fix.length ? `He mended ${the(fix[0]![0])} ${times(fix[0]![1])}${gone.length ? '' : pick(['. It will happen again.', '.', '. The rain does not care.'].slice(s.hours.rain > 1 ? 0 : 1, s.hours.rain > 1 ? 3 : 2))}` : gone.length > 3 ? `And ${gone.length - 3} more.` : '' })
-    } else {
-      const h = s.hours
-      if (s.drew.length) card({ kind: 'drawing', theme: 'dawn', seconds: 6, top: pick(['From the artist himself', 'He drew this', 'The picture of the day']), big: '', drawing: s.drew.at(-1)! })
-      else if (h.snow >= 1) card({ kind: 'number', theme: 'snow', seconds: 5, top: 'It snowed for', big: some(Math.round(h.snow), 'hour'), small: `At the coldest it was ${Math.round(s.cold)} degrees.` })
-      else if (h.rain >= 1) card({ kind: 'number', theme: 'water', seconds: 5, top: 'It rained for', big: some(Math.round(h.rain), 'hour'), small: h.wet >= 0.5 ? `He was out in it for ${some(Math.max(1, Math.round(h.wet)), 'hour')} of them.`.replace(/for 1 hour of them/, h.rain < 1.5 ? 'too' : 'for 1 hour of them') : 'He stayed dry.' })
-    }
+    const hog = s.hours.hog, fed = did(s, 'fed'), name = s.hog ?? 'The hedgehog'
+    if (hog >= 1) card({ kind: 'words', theme: 'moss', seconds: 5, top: 'Best friend', big: up(name), small: `${some(Math.round(hog), 'hour')} close to him${fed ? `. He gave food to animals ${times(fed)}` : ''}.` })
+    else if (s.voices > 1) card({ kind: 'words', theme: 'moss', seconds: 5, top: 'Best friend', big: 'A voice at the window', small: `Somebody spoke to him ${times(s.voices)}.` })
+    const [place] = best(s.spots)
+    if (place && place[1] >= 1) card({ kind: 'words', theme: 'water', seconds: 5, top: 'Favourite place', big: up(the(place[0])), small: `He was awake there for ${some(Math.round(place[1]), 'hour')}.` })
     next()
-  }
-  if (!long && !sad) {
-    const tried = best(s.tried ?? {}), n = tried.reduce((k, [, x]) => k + x, 0)
-    if (n) card({ kind: 'list', theme: 'moss', seconds: 6, top: 'What did not work', big: n === 1 ? 'One try' : some(n, 'try', 'tries'), rows: tried.slice(0, 5).map(([name, k]) => ({ name: up(name), n: times(k) })) })
+    const fresh = [...new Set(s.firsts)]
+    if (fresh.length) card({ kind: 'list', theme: 'dawn', seconds: 7, top: 'For the first time in his life', big: fresh.length > 5 ? `${fresh.length} first times` : some(fresh.length, 'first time'), rows: fresh.slice(-5).map(name => ({ name: `He ${low(name)}` })) })
+    const gone = [...new Set(s.gone)], fix = best(s.mended)
+    if (gone.length || fix.length) card({ kind: 'words', theme: 'leaf', seconds: 6, top: gone.length ? 'Not there any more' : 'It broke. He mended it.', big: gone.length ? up(list(gone.slice(0, 3).map(the))) : up(the(fix[0]![0])), small: fix.length ? `He mended ${the(fix[0]![0])} ${times(fix[0]![1])}${gone.length ? '' : pick(['. It will happen again.', '.', '. The rain does not care.'].slice(s.hours.rain > 1 ? 0 : 1, s.hours.rain > 1 ? 3 : 2))}` : gone.length > 3 ? `And ${gone.length - 3} more.` : '' })
+    next()
   }
   const said = words(s.said.filter(t => !bigs.some(b => b.of && t.text.startsWith(b.of.slice(0, 30)))))
-  if (said && sentence(said.text) > 1 && !sad) card({ kind: 'quote', theme: 'night', seconds: 5 + said.text.length / 40, top: 'He said', big: said.text, small: dayName(said) })
-  if (o.own?.thought) card({ kind: 'quote', theme: 'night', seconds: 5 + o.own.thought.text.length / 40, top: 'He thought', big: o.own.thought.text, small: dayName(o.own.thought), private: true })
-  if (o.own?.dream) card({ kind: 'quote', theme: 'night', seconds: 6 + o.own.dream.text.length / 40, top: 'He dreamed', big: o.own.dream.text.length > 260 ? `${o.own.dream.text.slice(0, 257).trimEnd()}...` : o.own.dream.text, private: true })
-  while (shots.length) next()
+  if (long && said && sentence(said.text) > 1 && !sad) card({ kind: 'quote', theme: 'night', seconds: 5 + said.text.length / 40, top: 'He said', big: said.text, small: dayName(said) })
+  if (o.own?.thought) card({ kind: 'quote', theme: 'night', seconds: readsIn(o.own.thought.text), top: 'He thought', big: o.own.thought.text, small: dayName(o.own.thought), private: true })
+  if (o.own?.dream) card({ kind: 'quote', theme: 'night', seconds: readsIn(o.own.dream.text, long ? Infinity : 260) + 1, top: 'He dreamed', big: o.own.dream.text.length > 260 ? `${o.own.dream.text.slice(0, 257).trimEnd()}...` : o.own.dream.text, private: true })
+  if (long) while (shots.length) next()
 
   if (long && was) {
     // Only when both times have a record of about the same length, else the comparison would lie.
@@ -280,8 +298,8 @@ export function tell(o: Told): Story {
     if (was.step !== s.step) card({ kind: 'words', theme: 'dawn', seconds: 4.5, top: 'How he changed', big: s.step === 'grown' ? 'He grew up' : 'He grew old', small: `He has built ${some(s.made, 'thing')} in his life. ${s.stands} of them ${s.stands === 1 ? 'stands' : 'stand'} there now.` })
   }
   const facts = [`${metres(s.walked)} on foot`, ...((best(s.ate)[0]?.[1] ?? 0) > 1 ? [`Ate ${best(s.ate)[0]![0]} ${times(best(s.ate)[0]![1])}`] : []), ...(did(s, 'built', 'made') ? [`Made ${some(did(s, 'built', 'made'), 'thing')}`] : []), ...(did(s, 'fail', 'nofire') > 1 ? [`Failed ${times(did(s, 'fail', 'nofire'))}`] : []), ...(did(s, 'song') ? [`Sang ${times(did(s, 'song'))}`] : []), ...(best(s.spots)[0] ? [`Most hours at ${the(best(s.spots)[0]![0])}`] : [])].slice(0, 4)
-  card({ kind: 'end', theme, seconds: 9, top: long && !over ? `${when}. This was` : when, big: long || o.of === 'day' ? title : away, rows: facts.map(name => ({ name })), shot: back(look) })
-  return { id: `${o.of}-${o.of === 'season' ? seasonNo(first) : o.of === 'year' ? yearNo(first) : last.day}${o.all ? '' : '-part'}`, of: o.of, name: o.name, title: long || o.of === 'day' ? title : away, when, theme, from: first.from, to: last.to, quiet, cards, facts, view: look }
+  card({ kind: 'end', theme, seconds: END, top: long && !over ? `${when}. This was` : when, big: long || o.of === 'day' ? title : away, rows: facts.map(name => ({ name })), shot: back(look) })
+  return { id: `${o.of}-${o.of === 'season' ? seasonNo(first) : o.of === 'year' ? yearNo(first) : last.day}${o.all ? '' : '-part'}`, of: o.of, name: o.name, title: long || o.of === 'day' ? title : away, when, theme, from: first.from, to: last.to, quiet, cards, facts, view: look, ...(o.tale ? { scenes: o.tale.scenes.map(({ name, at }) => ({ name, at })), things: o.tale.things } : !long && { scenes: days.map(d => ({ name: `Day ${d.day}`, at: d.from, day: d.day })) }) }
 }
 
 /** The whole days that a story of this kind is about, and those before them. The last time that is over, or when there is none, what there is of it. */
