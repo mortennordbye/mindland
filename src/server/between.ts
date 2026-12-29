@@ -120,6 +120,9 @@ export class Between implements Part {
   /** Somebody speaks. What he asked that one just before has its answer, whatever it is. */
   heard(p: Person, at: number): void { this.#voice = { id: p.id, name: p.name, at }; this.#ends(o => o.kind === 'asked' && o.who === `person ${p.id}` && at - o.at < VISIT) }
 
+  /** The words of this one reach him only now: he slept when they came. So what he says next is for them. */
+  reads(p: Person): void { this.#voice = { id: p.id, name: p.name, at: this.#b.now() } }
+
   /** For whom his words are. to: what he says himself about it. It is wrong at times, so one that he calls in his words comes first, and only one who is there counts. */
   #whom(words: string, to: string): Near | undefined {
     const now = this.#b.now(), v = this.#voice, there = v && now - v.at < ANSWERS ? { who: `person ${v.id}`, call: v.name, kind: 'person', name: v.name } : undefined
@@ -199,14 +202,14 @@ export class Between implements Part {
   }
   /** Somebody comes back: his open question to that one, the words that the night gave him for them, and what happened since. moments: his memories. */
   back(p: Person, moments: readonly Moment[]): Line | undefined {
-    const now = this.#b.now(), all = this.#f.all.filter(o => o.who === `person ${p.id}` && (o.kind === 'words' || (o.kind === 'asked' && (p.before === null || o.at <= p.before + VISIT)))), { before } = p
+    const now = this.#b.now(), all = this.#f.all.filter(o => o.who === `person ${p.id}` && (o.kind === 'words' || (o.kind === 'asked' && p.last - o.at >= VISIT))), { before } = p
     const since = before !== null && p.last - before > GONE ? moments.filter(m => m.kind === 'happened' && !m.pale && !m.piece && m.at > before + VISIT && m.at < now && !NO_NEWS.test(m.text)).sort((a, b) => b.strength - a.strength).filter((m, i, l) => l.findIndex(o => o.text === m.text) === i).slice(0, 3).sort((a, b) => a.at - b.at) : []
     const text = [...all.map(o => this.#says(o)), since.length > 0 && `Since ${p.name} was here: ${since.map(m => m.text.replace(/\.$/, '')).join('. ')}.`].filter(Boolean).join('\n')
     return text ? { text, came: () => this.#ends(o => all.some(e => same(e, o))) } : undefined
   }
   /** A new day, or a new start: the words of the night for somebody who is away, and that a letter reaches those who come by. away: he feels just now that somebody is away. */
-  writes(away: boolean): Line | undefined {
-    const now = this.#b.now(), o = this.#f.all.find(o => o.kind === 'words' && now - (o.last ?? -Infinity) >= APART), box = this.#b.state.built.some(b => b.what === 'mailbox' && !b.held && b.left <= 0)
+  writes(away: boolean, calm = true): Line | undefined {
+    const now = this.#b.now(), o = !calm ? undefined : this.#f.all.find(o => o.kind === 'words' && now - (o.last ?? -Infinity) >= APART), box = this.#b.state.built.some(b => b.what === 'mailbox' && !b.held && b.left <= 0)
     if (!o && !(away && box)) return
     return { text: [o && this.#says(o), box && 'What you write and put into the mailbox reaches those who come by here.'].filter(Boolean).join(' '), came: () => { if (o) this.#came(o) } }
   }
@@ -238,5 +241,5 @@ export class Between implements Part {
   close(): void {}
 }
 /** What is no news for a visitor: his thoughts, what somebody said, and what comes each day. */
-const NO_NEWS = /^(?:You |Once |Heard |Said|A voice|Saw .+ near |Cooked |Ate |Woke |Went |Fell asleep|Sang )|"/
+const NO_NEWS = /^(?:You |Your |Most |Each |Once |Heard |Said|A voice|Saw .+ near |Cooked |Ate |Woke |Went |Fell asleep|Sang )|"/
 const same = (a: Open, b: Open) => a.who === b.who && a.kind === b.kind && a.at === b.at && a.thing === b.thing

@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { DAY, dayNumber, HOUR } from '../shared/clock.ts'
 import type { State } from '../shared/state.ts'
 import { plainly } from './daylist.ts'
-import { isFree, toHim, type Done } from './interests.ts'
+import { isFree, toHim, type Came, type Done } from './interests.ts'
 import { loadPart, saveLater } from './keep.ts'
 import type { Body } from './making.ts'
 import type { Fact, Lends, Part } from './part.ts'
@@ -29,6 +29,11 @@ function realIn(part: string, words: string): Try | { sing: string } | undefined
   if (what && !/\b(?:catch\w*|paw to paw|hand to hand|up and down|at the (?:dog|cat|bird|magpie))\b/.test(t)) return { action: 'throw', things: ['stone'], idea: /\b(?:water|stream|pool|lake|river)\b/.test(t) ? 'into the water' : 'away' }
   if (/\b(?:stack|pil|balanc)(?:e|es|s|ing)?\b[^.]*\b(?:stones|pebbles)\b/.test(t)) return { action: 'stack', things: ['3 stones'], idea: 'one on the other' }
   return undefined
+}
+/** What came of the act that he did just before he sat down, as an act of its own: his question about the whistle has its answer. undefined: he only rested. */
+export function didIt({ name, input, result, news, failed }: Came): Came | undefined {
+  const real = name === 'rest' && typeof input.meanwhile === 'string' ? realOf(input.meanwhile) : undefined, says = result.replace(/ ?\bYou rested\b.*$/s, '')
+  return real && !('sing' in real) && says ? { name: 'try', input: { ...real }, result: says, news, failed } : undefined
 }
 /** His own words for it, as a window shows them: "turning a leaf in my paws". undefined: they cannot be shown. */
 export function shown(words: unknown): string | undefined { const t = plainly(words, 90)?.replace(/\.$/, '').replace(/\bmy\b/gi, 'his').replace(/\bme\b/gi, 'him'); return t && !/^(?:nothing|none|no)\b/i.test(t) ? t.charAt(0).toLowerCase() + t.slice(1) : undefined }

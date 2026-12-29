@@ -9,6 +9,7 @@ import type Anthropic from '@anthropic-ai/sdk'
 import { Purse } from '../src/server/cost.ts'
 import { DayList } from '../src/server/daylist.ts'
 import { Idle, realOf, shown } from '../src/server/idle.ts'
+import type { Interests } from '../src/server/interests.ts'
 import { Journal } from '../src/server/journal.ts'
 import { Memory } from '../src/server/memory.ts'
 import { Mind, type Client } from '../src/server/mind.ts'
@@ -57,6 +58,10 @@ test('he sits and blows his whistle: it sounds. Without a whistle he only rests,
   const l = life(t); l.lay('whistle', 'wooden whistle'); const { out } = await l.think(sits('blowing the whistle')); assert.match(out[0]!, /^A high, soft note comes out of the whistle\. You rested/); assert(l.events().some(e => /^Blew into a wooden whistle/.test(e)))
   const m = life(t), is = await m.think(sits('blowing the whistle')); assert.match(is.out[0]!, /^You rested/); assert(!m.events().some(e => /whistle|Tried/.test(e)))
   const h = life(t), hums = await h.think(sits('humming')); assert.match(hums.out[0]!, /^You rested/); assert(h.world.state.said?.song); assert(h.events().includes('Sang a song'))
+})
+test('what the whistle did is the answer to his own question about it', async t => {
+  const l = life(t), asks = l.world.grown.part<Interests>('interest')!; l.lay('whistle', 'wooden whistle'); const q = { about: 'thing:whistle', words: 'It is mine.', question: 'what sound comes out of the whistle', found: [], born: T0, fed: T0, same: 0, heard: [] }
+  ;(asks.all as object[]).push(q); await l.think(sits('turning the whistle in my paws')); assert.deepEqual(q.found, []); await l.think(sits('blowing the whistle')); assert.match(String(q.found[0]), /breath makes a sound in a wooden whistle\.$/)
 })
 test('a voice in the middle of it ends it, and he does not sit down after it', async t => {
   const l = life(t); l.lay('whistle', 'wooden whistle'); l.clock.after(3000, () => l.world.hear('Hello', 'Ola')); await l.think(sits('blowing the whistle', 60)); assert(!l.events().includes('Sat down to rest'), l.events().join('; '))

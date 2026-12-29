@@ -19,6 +19,7 @@ import { KNOWS } from './death.ts'
 import { aside } from './faults.ts'
 import { lately } from './diary.ts'
 import { Dreams } from './dreams.ts'
+import { didIt } from './idle.ts'
 import { Inner } from './inner.ts'
 import { KNOWS_MAKING, KNOWS_TONGUE, knowsNow } from './knows.ts'
 import type { Journal, Step } from './journal.ts'
@@ -548,6 +549,8 @@ export class Mind {
     if (first) world.grown.by('between', b => b.remembers(memory.moments))
     const between = world.grown.by('between', b => b.passing(near(tells.split('\n')), !quiet && !heard.length && !(pain?.key === 'food' && pain.step >= 2)))
     if (between) this.#then.push(between.came)
+    const speaks = heard.map(h => people.find(h.name)).findLast(p => p)
+    if (speaks) this.#then.push(() => { world.grown.by('between', b => b.reads(speaks)) })
     const bothers = quiet || heard.length || between?.text ? undefined : world.grown.by('better', p => p.passing()) // what goes badly again and again, or what became better
     if (bothers) this.#then.push(bothers.came)
     const wonders = between?.text || bothers || quiet || heard.length || wanted.some(l => WISH_COMES.test(l)) ? undefined : world.grown.by('interest', p => p.passing(triedIn(this.#o.journal, s.born), this.#o.journal.steps.filter(o => o.kind === 'thought').slice(-2).map(o => o.did ?? [])))
@@ -571,7 +574,7 @@ export class Mind {
     for (const m of night) { this.#told.add(m.id); if (!clear.includes(m)) memories.push(memory.say(m, s.born, here.at)) }
     if (memories.length) words += `\nThis comes to your mind:\n${memories.join('\n')}`
     if (first) {
-      const diary = thoughts.map(e => `${world.when(e.at)}: ${e.text.replace(OWN_TIME, '')}`).join('\n'), came = this.#before.filter(b => !diary.includes(b)), dream = memory.dreams.at(-1), gone = people.away(here.at, s.born), writes = heard.length ? undefined : world.grown.by('between', b => b.writes(!!gone)), away = [gone, writes?.text].filter(Boolean).join(' ')
+      const diary = thoughts.map(e => `${world.when(e.at)}: ${e.text.replace(OWN_TIME, '')}`).join('\n'), came = this.#before.filter(b => !diary.includes(b)), dream = memory.dreams.at(-1), gone = people.away(here.at, s.born), writes = world.grown.by('between', b => b.writes(!!gone, !heard.length)), away = [gone, writes?.text].filter(Boolean).join(' ')
       if (writes) this.#then.push(writes.came)
       if (away) about.push(away)
       if (gone) { this.#then.push(() => { people.missed(here.at); world.misses() }) }
@@ -776,7 +779,7 @@ export class Mind {
       const short = this.#short(c.name, actIn(c.input), world.now() - from), news = deeds(world.state.events.filter(e => !had.has(e))).map(e => e.text), nothing = news.some(t => NOTHING_CAME.test(t))
       if (ok && nothing && !unsure.has(i)) { failed.add(i); ties?.did(move, false, world.now()) }
       if (this.#lived !== undefined && ok && !unsure.has(i)) { this.#learns(c.name, actIn(c.input), content, news, failed.has(i)); this.#chose(c.name, actIn(c.input), thoughtIn(c.input) || c.of || (grows('rows') && head) || m.content.flatMap(b => (b.type === 'text' ? [b.text] : [])).join(' '), news, failed.has(i), look.heard.length > 0, world.now() - start, signs) }
-      if (!slept && ok && !unsure.has(i)) world.grown.by('interest', p => p.came({ name: c.name, input: actIn(c.input), result: content, news, failed: failed.has(i) }))
+      if (!slept && ok && !unsure.has(i)) { const act = { name: c.name, input: actIn(c.input), result: content, news, failed: failed.has(i) }; world.grown.by('interest', p => p.came((grows('idle') && didIt(act)) || act)) }
       if (!slept && ok) world.grown.by('between', p => p.came({ name: c.name, input: actIn(c.input), result: content, news, failed: failed.has(i) }))
       if (!slept && ok && !unsure.has(i)) world.grown.by('better', p => p.came({ name: c.name, input: actIn(c.input), result: content, news, failed: failed.has(i) }))
       if (ok && short && !unsure.has(i) && !(c.name === 'sleep' && failed.has(i))) { tell(i, did[i]!.result = content.replace(/\.$/, ', but only for a short time.'), !ok, true); this.#save(); write() } // when he only came to his bed, he did not sleep

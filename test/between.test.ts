@@ -84,6 +84,10 @@ test('a visitor who comes back: the open question and what happened since, once,
   l.world.hear('Yes', 'Ola'); assert.doesNotMatch(await l.think(), /You asked Ola|Since Ola/); assert.equal(l.between()!.open.length, 0)
   await l.think(say('What do you eat at home?', 'Ola')); l.go(0.1); l.world.hear('Bread', 'Ola'); assert.equal(l.between()!.open.length, 0, 'an answer in the same visit')
 })
+test('a voice that came in his sleep is answered in the morning, and his question goes to that one', async t => {
+  const l = life(t); l.is(false); l.world.hear('Hello there', 'Ola'); l.go(6); await l.think(say('Ola. Do you have a fire where you live?', 'Ola')); assert.equal(l.between()!.open[0]?.kind, 'asked')
+  l.go(12); l.world.hear('I am back', 'Ola'); assert.match(await l.think(), /You asked Ola: "Do you have a fire where you live\?"/)
+})
 /** The magpie has its nest here, with this in it. */
 function nest(l: ReturnType<typeof life>, name: string) {
   const s = l.world.state, n = { ...nestTree([s.x, s.z])!, has: [{ id: 'own.9', name, x: 0, z: 0, mine: true as const }], seen: true as const }; s.wild.beasts = { ...l.world.state.wild.beasts!, nests: [n] }
