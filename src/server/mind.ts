@@ -8,6 +8,7 @@ import { plainOf } from '../shared/craft.ts'
 import { distanceTo, type Built } from '../shared/made.ts'
 import { BAD_TIME, NEED_KEYS } from '../shared/need.ts'
 import { deeds, fromPaws, isDeed, isSpeech } from '../shared/speech.ts'
+import { BIRDS } from '../shared/animals.ts'
 import { rainAt, sunAt } from '../shared/seasons.ts'
 import { Acts, LOOKS, NO, UNSURE } from './acts.ts'
 import { ahead, aheadWords, without } from './ahead.ts'
@@ -29,6 +30,7 @@ import type { Memory } from './memory.ts'
 import { ALL_TOOLS, INSIDE, toolsFor } from './mind-tools.ts'
 import { THOUGHT, UNCLEAR } from './night.ts'
 import { Rounds } from './rounds.ts'
+import { animalsIn, spokeTo } from './spoke.ts'
 import { cut, saidLine, SPEAKS, whole, type Speech } from './speech.ts'
 import { dayGone, dreamCost, gapAfter, LEFT, notHis, STOPPED, stopsChain, type Last } from './pace.ts'
 import { HEAD, lastWords, outcomes, TalkFile, type Held, type LastWords } from './talk.ts'
@@ -53,6 +55,10 @@ export const FACTS = ' You have the body of a raccoon, with dark grey fur, a rin
 export const IN_A_ROW = ' In one moment you can do some things one after the other.'
 /** The same with "sense": his body has always done it so. */
 export const EACH_BEGINS = ' Each one begins when the one before it is over, at the place where you are then.'
+/** With "rows" it says how a piece of work goes in one thought. It takes the place of IN_A_ROW. */
+export const ROWS = ' What you have in mind you do in one go, all its acts in the same moment, and not only the first: you walk there, pick it up, walk back, and lay it down or tie it. When something comes between, or one of them does not work, you stop there and see how it is.'
+/** With "voice": how he talks and thinks. It stands before his rules, and in the first text of his nights too. */
+export const VOICE = "You live alone out here, and you talk the way you think: rough, short, half a sentence when half is enough. You say I'm, don't and can't. You grumble about the cold, the wet, your back and your empty belly. When something goes wrong or hurts, a curse comes out loud before anything else, shit or damn or bloody hell, at the rain, the wood or your own paws. When something goes right at last, that comes out loud too. Tired, you have two words. Glad, you talk too much. Hurt or afraid, you make no jokes. You are kind, but it comes out sideways. When all is quiet you mostly say nothing, or you mutter, sigh or laugh. You do not greet everybody, and you do not say a thing twice. You never swear at somebody who comes to see you, and you never talk down on a kind of people. What you do, plan and keep you name plainly, so that you understand it later. Your old thoughts and what you kept sound stiffer than you do."
 /** His own rules stand behind all that is true for everybody. Only with "wise". */
 export const RULES = 'What you have found out in your life, in your own words:'
 /** How Claude is asked. A new try is only for live(): it waits longer each time, and the purse counts each one. */
@@ -187,7 +193,7 @@ export class Mind {
     })
     world.on('change', () => { if (world.state.activity.kind === 'sleep') void this.dream() })
     this.#sort()
-    this.#file = new TalkFile(memory.dir, [o.model, ALL_TOOLS, grows('sense') ? knowsNow(FACTS) + EACH_BEGINS : FACTS])
+    this.#file = new TalkFile(memory.dir, [o.model, ALL_TOOLS, grows('sense') ? `${knowsNow(FACTS)}${EACH_BEGINS}${grows('rows') ? ROWS : ''}${grows('voice') ? VOICE : ''}` : FACTS])
     this.#resume()
     this.#marks(...memory.wishes.open) // which steps wait or are over is no part of the saved plan, and the windows ask for the open step before his next thought
     const held = this.#file.held() // the program ended while words were left out. Nobody knows if they were the reason
@@ -207,7 +213,7 @@ export class Mind {
 
   get system() { return this.#first(this.#days?.rules) }
   /** The first text. rules: those of this day. The dream gets them as they are at that moment. */
-  #first(rules: readonly string[] = []) { const { name } = this.#o.world.state; return `${name ? `Your name is ${name}. ` : ''}You can do whatever you want.${knowsNow(FACTS)}${grows('learns') ? KNOWS_TONGUE : ''}${grows('pace') ? IN_A_ROW : ''}${grows('sense') ? EACH_BEGINS : ''}${rules.length ? `\n\n${RULES}\n${rules.join('\n')}` : ''}` }
+  #first(rules: readonly string[] = []) { const { name } = this.#o.world.state; return `${name ? `Your name is ${name}. ` : ''}You can do whatever you want.${knowsNow(FACTS)}${grows('learns') ? KNOWS_TONGUE : ''}${grows('rows') ? ROWS : grows('pace') ? IN_A_ROW : ''}${grows('sense') ? EACH_BEGINS : ''}${grows('voice') ? `\n\n${VOICE}` : ''}${rules.length ? `\n\n${RULES}\n${rules.join('\n')}` : ''}` }
 
   /** After a sleep his day is sorted, also when the program was off in the night. The log keeps what became of each moment. */
   #sort() {
@@ -508,6 +514,10 @@ export class Mind {
     this.#fresh = [...present, ...now].filter(l => !/^It is day \d/.test(l) && !this.#lines.has(l)).length + senses.length
     let words = this.#inner.clock([...now.filter(l => /(?:^It is day \d)|(says|said): "/.test(l) || !this.#lines.has(l)), ...senses].join('\n'), first)
     const animal = turns && now.some(l => l.startsWith('Animals near you: ')), meets = turns && now.some(l => !this.#lines.has(l) && MEETS.test(l))
+    const near = (all: Iterable<string>) => animalsIn([...all].find(l => l.startsWith('Animals near you: '))), were = grows('voice') ? new Set(near(this.#lines)) : undefined
+    const back = were && !quiet && !heard.length ? near(tells.split('\n')).filter(a => !were.has(a)) : [] // what he read of it stands in the journal, so a restart does not tell it again
+    const kinds = back.length ? [...BIRDS, ...(world.grown.by('pets', p => p.here.map(b => b.kind)) ?? [])] : [], talked = back.length ? spokeTo(s.events, back, here.at, this.#o.journal.steps.flatMap(o => (here.at - o.at < DAY ? (o.recalled ?? []).map(text => ({ at: o.at, text })) : [])), k => kinds.filter(o => k === o || k.endsWith(` ${o}`)).length > 1) : undefined // he talked to it today, and here it comes again
+    if (talked) words += `\n${talked}`
     this.#lines = new Set([...present, ...now])
     // Who speaks, and what fits to them, to the place and to the last thing he said to himself, comes to mind.
     for (const name of new Set(heard.map(h => h.name))) {
@@ -557,7 +567,7 @@ export class Mind {
     if (short) words += `\n${short}`
     if (present.length && !first) words = `Now:\n${present.join('\n')}\n\n${words}`
     content.push({ type: 'text', text: words })
-    return { content, heard, recalled: [...senses, ...about, ...wanted, ...memories, ...(own ? [own] : []), ...(short ? [short] : [])] }
+    return { content, heard, recalled: [...senses, ...(talked ? [talked] : []), ...about, ...wanted, ...memories, ...(own ? [own] : []), ...(short ? [short] : [])] }
   }
 
   /** A good answer came, so he has heard and seen all that was in the look. */

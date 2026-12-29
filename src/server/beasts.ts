@@ -7,6 +7,7 @@ import {
 import { DAY, dayNumber, dayOf, HOUR, hourOf } from '../shared/clock.ts'
 import { plainOf, stuff } from '../shared/craft.ts'
 import { grows } from '../shared/grow.ts'
+import { isLoud } from '../shared/speech.ts'
 import { EATS, earlyWords } from '../shared/learns.ts'
 import { amountAt, sourceOf, sourcesNear, take } from '../shared/nature.ts'
 import { FINDS, isFruit, LATE, lateFind } from '../shared/finds.ts'
@@ -619,7 +620,7 @@ export class Beasts {
     for (const { kind, b, at } of out(s, this.#now)) if (!(kind === 'magpie' && b.job === 'home') && far(at, s) < BESIDE[kind] && !(this.#t.indoors(s) && !this.#t.indoors(at))) { this.#trust(b, 14 * hours); this.#with(b, 10 * hours) }
   }
   said(text: string) {
-    const s = this.#s, now = this.#now, loud = text.includes('!') || (text.length > 6 && text === text.toUpperCase())
+    const s = this.#s, now = this.#now, loud = isLoud(text)
     for (const { kind, b, at } of out(s, now)) {
       if (far(at, s) > (loud ? 15 : 6) || (kind === 'magpie' && b.job === 'home')) continue
       if (loud) this.#flees(kind, b, true)

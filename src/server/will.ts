@@ -14,6 +14,7 @@ import { load, save } from './keep.ts'
 import { words } from './alike.ts'
 import type { Memory } from './memory.ts'
 import { yours } from './feels.ts'
+import { whines } from '../shared/speech.ts'
 import { lostAt } from './hand.ts'
 import { howFar, sideOf } from './sights.ts'
 
@@ -22,16 +23,17 @@ type Act = { name: string; input: Record<string, unknown>; ok?: boolean; done?: 
 
 const QUIET = 40 * MINUTE, DULL = 50 * MINUTE, BACK = HOUR, OLD = 4 * DAY, KEEP = 12, EMPTY = 5 * HOUR
 const STILL = new Set(['rest', 'walk', 'turn', 'feel', 'look_at', 'talk_to_yourself', 'say', 'write_diary', 'read_diary', 'keep_thought', 'go_over_thoughts', 'remember', 'sleep', 'wish', 'change_wish'])
-const PLAN = /\b(I'll|I will|I'm going to|I am going to|I want to|I'd like to|I would like to|I'd love to|I hope (?:to|I)|I wish I could|I want|I wonder|maybe I|perhaps I|I could|I might)\b/i
+const PLAN = /\b(I'll|I will|I'm going to|I am going to|I want to|I'd like to|I would like to|I'd love to|I hope (?:to|I)|I wish I could|I want|I wonder|maybe I|perhaps I|I could|I might|I'm gonna|I wanna|(?:I|I've) gotta(?! (?:say|admit|love|be)\b)|I've got to(?! (?:say|admit|love|be)\b))\b|(?<!\S\s+)(?:gonna|gotta(?! (?:say|admit|love|be)\b))\b/i
 const NOTHING = /\b(stay|wait|rest|sit|stand|watch|listen|let|see (if|whether|what|who)|keep (an eye|still|watching)|enjoy|leave|do nothing|note|write|head back|go back|look around|settle)\b/i
-const PROMISE = /\b(I'll|I will|I'm going to|I am going to|I promise to)\b/i, NO = /\b(not|never|cannot|no longer)\b|n't\b/i, MEANS = /\bI(?:'ll| will| won't| do not want| don't want| am not going|'m not going| no longer want)\b/i
+const PROMISE = /\b(I'll|I will|I'm going to|I am going to|I promise to|I'm gonna|(?:I|I've) gotta|I've got to)\b|(?<!\S\s+)(?:gonna|gotta)\b/i, NO = /\b(not|never|cannot|no longer|no way (?:I|am I)|like hell)\b|n't\b(?! worry\b)/i, MEANS = /\bI(?:'ll|'m gonna|'m not gonna| ain't gonna|(?:'ve)? gotta|'ve got to| will| won't| do not want| don't want| am not going|'m not going| no longer want)\b/i
 const PROMISED = 2 * DAY, TIMES = 4, LATER = 6 * HOUR // so long a promise holds him, so often it comes, and so long between its last times when he does not sleep
 // What an act is called, and the words he may use for it.
-const ALSO: Record<string, string> = { draw: 'draw drawing picture paint', gather: 'gather collect find pick get fetch', go_on: 'build finish mend repair fix make work', write_text: 'write story poem', sing: 'sing song', water_plants: 'water plants', eat: 'eat food', drink: 'drink', wash: 'wash', pick_up: 'pick take hold get fetch', look_at: 'look see closer', offer_food: 'give feed offer bring', name_it: 'name call', write_letter: 'letter write', read_letter: 'letter read', put_down: 'put lay carry bring move place drag set', sleep: 'sleep nap bed', rest: 'sit rest' }
+const ALSO: Record<string, string> = { draw: 'draw drawing picture paint', gather: 'gather collect find pick get fetch grab', go_on: 'build finish mend repair fix patch make work', write_text: 'write story poem', sing: 'sing song', water_plants: 'water plants', eat: 'eat food', drink: 'drink', wash: 'wash', pick_up: 'pick take hold get fetch grab', look_at: 'look see closer', offer_food: 'give feed offer bring', name_it: 'name call', write_letter: 'letter write', read_letter: 'letter read', put_down: 'put lay carry bring move place drag set', sleep: 'sleep nap bed', rest: 'sit rest' }
 const SPEAKS: Record<string, string> = { say: 'talk speak ask call greet' }
 // The same for what he does with things.
-const TRIES: Record<string, string> = { tie: 'tie bind rope', stack: 'stack pile build', lean: 'lean build', hit: 'hit break', cut: 'cut', dig: 'dig hole', weave: 'weave', spread: 'spread', press: 'press', rub: 'rub', burn: 'burn fire light', hang: 'hang', dry: 'dry', cook: 'cook boil soup stew', plant: 'plant seed sow' }
-const GOES = new Set('go walk come visit run climb hike return explore follow'.split(' ')), CARRY = new Set('put lay carry bring move place drag set take get fetch'.split(' '))
+const TRIES: Record<string, string> = { tie: 'tie bind rope', stack: 'stack pile build', lean: 'lean build', hit: 'hit break', cut: 'cut chop', dig: 'dig hole', weave: 'weave', spread: 'spread', press: 'press', rub: 'rub', burn: 'burn fire light', hang: 'hang', dry: 'dry', cook: 'cook boil soup stew', plant: 'plant seed sow' }
+const GOES = new Set('go walk come visit run climb hike return explore follow'.split(' ')), CARRY = new Set('put lay carry bring move place drag set take get fetch grab'.split(' '))
+const GO_DO = /^go (?=(?:get|grab|fetch|find|look|check|dig|cut|chop|make|build|mend|fix|patch|finish|put|pick|gather|collect|catch|eat|drink|wash|sleep|cook|tie|hang)\b)/ // "I'm gonna go fix the roof" is about the roof
 const FREE = new Set(['draw', 'write_text', 'write_letter', 'sing', 'say', 'sleep', 'wash', 'drink', 'rest']) // the act names no thing, or only a title
 const HOMES = /\b(shelter|house|home|hut|cabin|roof)\b/i, IDLE = /^(stay|wait|rest|sit|stand|watch|listen|let|see|keep|enjoy|leave|do|head|look|settle|hold)$/
 const called = (a: Act) => { const by = String(a.input.action).toLowerCase(); return `${ALSO[a.name] ?? ''} ${a.name === 'try' && Object.hasOwn(TRIES, by) ? `${TRIES[by]} make` : a.name === 'try' ? 'make' : ''}` }
@@ -45,7 +47,7 @@ function deedIn(text: string): Deed | undefined {
   const m = PLAN.exec(text) ?? PROMISE.exec(text)
   if (!m) return
   const parts = text.slice(m.index + m[0].length).split(/\s+(?:and|then)\s+|,\s*/).map(p => {
-    const t = p.toLowerCase().trim().replace(/^(?:(?:to|also|now|then|first|soon|still|just|try to|go and|come and|be able to|i will|i'll) )+/, ''), [verb = '', ...rest] = t.split(/\s+/), all = rest.join(' '), cut = /\b(under|at|by|in|into|inside|to|on|onto|near|for|from|with|before|after|until|when|if|so|because|about|beside|tonight|today|tomorrow|this (?:evening|morning))\b/.exec(all)
+    const l = p.toLowerCase().trim().replace(/^(?:(?:to|also|now|then|first|soon|still|just|try to|go and|come and|be able to|i will|i'll) )+/, ''), t = grows('voice') ? l.replace(GO_DO, '') : l, [verb = '', ...rest] = t.split(/\s+/), all = rest.join(' '), cut = /\b(under|at|by|in|into|inside|to|on|onto|near|for|from|with|before|after|until|when|if|so|because|about|beside|tonight|today|tomorrow|this (?:evening|morning))\b/.exec(all)
     return { verb: verb.replace(/[^a-z]/g, ''), of: words((cut ? all.slice(0, cut.index) : all).split(' ').filter(w => !NAMELESS.has(w.replace(/[^a-z]/g, ''))).join(' ')), to: cut ? all.slice(cut.index) : '', same: /\b(it|them)\b/.test(all) }
   }), i = Math.max(0, parts.findLastIndex(p => shares(words(p.verb), KNOWN()))), d = parts[i]!
   if (!d.verb) return
@@ -103,7 +105,7 @@ export class Will {
     for (const text of said) for (const s of text.split(/(?<=[.!?])\s+|\n+/)) {
       const t = plain(s).trim()
       f.begun = f.begun.filter(b => { const d = b.done ? undefined : deedIn(b.text); return !d || !undoes(t, d) })
-      if (t.length < 15 || t.length > 180 || NO.test(t)) continue // what he will not do is no plan
+      if (t.length < 15 || t.length > 180 || NO.test(t) || whines(t)) continue // what he will not do is no plan
       const mine = words(t), d = deedIn(t)
       if (d && did.some(a => does(a, d))) continue // he is doing it
       if (voices?.length && d && PROMISE.test(t) && !IDLE.test(d.verb) && shares(words(d.verb), KNOWN()) && (d.of.size || !GOES.has(d.verb) || (words(d.to).size && !/^(back|home)\b/.test(d.to))) && aloud.includes(t)) {
