@@ -1,6 +1,7 @@
 import { shown } from './idle.ts'
 import { list, parse, some } from '../shared/craft.ts'
 import { clockTime, DARK, DAY, dayNumber, dayOf, HOUR, hourOf, LIGHT, partOfDay, until } from '../shared/clock.ts'
+import { grows } from '../shared/grow.ts'
 import { strengthOf, STRONG, inWords, type Habit } from '../shared/habits.ts'
 import { episodeEvent, sinceWords, STEP_NAMES, type NeedKey, type StepName } from '../shared/need.ts'
 import { whines } from '../shared/speech.ts'
@@ -219,7 +220,7 @@ export function onMind(journal: Pick<Journal, 'back' | 'after'>, wishes: { all: 
     const w = at === undefined ? wishes.working : undefined
     const open = wishes.all.filter(w => (at === undefined ? w.is === 'open' : w.at <= at && (w.is === 'open' || (w.ended ?? 0) > at)))
     const { thought, next } = split(text), now = cares?.now ?? at ?? s.at, dead = !!cares?.state.died, acts = chosen(newest, at === undefined ? cares?.row : undefined)
-    const last = newest && newest !== s && !dead ? (newest.did ?? []).flatMap(d => (d.result !== undefined && !NOT_DONE.has(d.result) ? [actWords(d.name, d.input)] : [])).findLast(t => t) : undefined // with "quiet" many goes have no words
+    const last = grows('quiet') && newest && newest !== s && !dead ? (newest.did ?? []).flatMap(d => (d.result !== undefined && !NOT_DONE.has(d.result) ? [actWords(d.name, d.input)] : [])).findLast(t => t) : undefined // with "quiet" many goes have no words
     if (at === undefined && cares?.state.built) for (const w of open) { markHours(w, now); markEnds(w, cares.state, now) } // time can go by since his last thought
     return { at: s.at, day: dayNumber(born, s.at), clock: clockTime(s.at), feeling: s.feeling, words: text.replace(/\s+/g, ' ').trim(), thought: shorter(thought || next), ...(last && { silent: { clock: clockTime(newest!.at), does: last } }),
       next: dead ? [] : [...acts, ...(at === undefined && cares?.job ? [cares.job] : []), ...ahead({ text: thought ? next : '', at: s.at, ...(last && { since: true as const }) }, w, at === undefined ? open : [], now, cares?.state.activity?.kind === 'sleep').filter(n => !cares?.job || (n.when !== cares.job.when && !alike(cares.job.text, n.text))).slice(0, cares?.job ? 1 : 2).map(n => (acts.length && n.when === 'After this' ? { ...n, when: 'After that' } : n))],

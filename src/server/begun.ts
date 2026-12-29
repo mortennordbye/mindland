@@ -5,7 +5,7 @@ import { DAY, dayOf, HOUR } from '../shared/clock.ts'
 import { grows } from '../shared/grow.ts'
 import { isOwn, partsIn, theOwn } from '../shared/own.ts'
 import type { State } from '../shared/state.ts'
-import { goesInto } from './reasons.ts'
+import { mayTake } from './reasons.ts'
 import { where } from './sights.ts'
 
 /** What he sees standing there, in plain words. */
@@ -70,7 +70,7 @@ export const workWords = (b: Built): string => [called(b), b.what, b.site && 'ho
 /** What he has with him or beside the work. With "knack" not what he laid there for another thing. */
 function haveAt(s: State, b: { x: number; z: number }, work: string): Have {
   const out: Have = {}
-  for (const g of [s.carry, ...s.heaps.filter(h => Math.hypot(h.x - s.x, h.z - s.z) < BESIDE || Math.hypot(h.x - b.x, h.z - b.z) < AROUND).filter(h => goesInto(h, work)).map(h => h.has)]) for (const [k, o] of Object.entries(g)) out[k] = (out[k] ?? 0) + o.n
+  for (const g of [s.carry, ...s.heaps.filter(h => Math.hypot(h.x - s.x, h.z - s.z) < BESIDE || Math.hypot(h.x - b.x, h.z - b.z) < AROUND).filter(h => mayTake(s, h, work)).map(h => h.has)]) for (const [k, o] of Object.entries(g)) out[k] = (out[k] ?? 0) + o.n
   return out
 }
 /** One part of a work that is still open. takes: what goes into it, in words. fits: what of his own goes into it now, the best first. state: how far that goes. binds: it holds the rest together. */

@@ -2,11 +2,11 @@
 import { SEED } from './home.ts'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { DRY, his } from './his.ts'
+import { DRY, his, WET } from './his.ts'
 import { HIS } from './ways.ts'
 import { toolsFor } from '../src/server/mind-tools.ts'
 import { actWords } from '../src/server/onmind.ts'
-import { forWords, isFor, reasonIn } from '../src/server/reasons.ts'
+import { forWords, kept, mayTake, reasonIn } from '../src/server/reasons.ts'
 import { outside } from '../src/server/window.ts'
 import { World } from '../src/server/world.ts'
 import { Purse } from '../src/server/cost.ts'
@@ -14,14 +14,14 @@ import { Journal } from '../src/server/journal.ts'
 import { Memory } from '../src/server/memory.ts'
 import { Mind } from '../src/server/mind.ts'
 import { Acts } from '../src/server/acts.ts'
-import { HOUR, MINUTE } from '../src/shared/clock.ts'
+import { DAY, HOUR, MINUTE } from '../src/shared/clock.ts'
 import { growsIn, setGrow } from '../src/shared/grow.ts'
 import { isLight } from '../src/shared/seasons.ts'
 import type { Heap } from '../src/shared/made.ts'
 
 assert(SEED)
 const ROWS = 'voice,rows', ON = `${ROWS},knack`
-const pile = (id: string, [x, z]: readonly [number, number], has: Record<string, number>, why?: string): Heap => ({ id, x, z, ...(why && { for: why }), has: Object.fromEntries(Object.entries(has).map(([k, n]) => [k, { n, old: 0, wet: 0 }])) })
+const pile = (id: string, [x, z]: readonly [number, number], has: Record<string, number>, why?: string): Heap => ({ id, x, z, ...(why && { for: why, since: DRY }), has: Object.fromEntries(Object.entries(has).map(([k, n]) => [k, { n, old: 0, wet: 0 }])) })
 /** His whole act, as his mind waits for it. */
 async function fetch(o: ReturnType<typeof his>, to: string, things: [string, number][], meanwhile?: () => void) {
   let out: [string, boolean, boolean] | undefined
@@ -46,8 +46,6 @@ test('the switch: off, his tools are as before and a reason is no word that his 
 test('his words for what a pile is for', () => {
   assert.equal(reasonIn('For the beams of my house.'), 'the beams of your house'); assert.equal(reasonIn('to make a rope'), 'to make a rope'); assert.equal(reasonIn(' null '), undefined); assert.equal(reasonIn(3), undefined)
   assert.equal(forWords('the beams'), 'for the beams'); assert.equal(forWords('to make a rope'), 'to make a rope')
-  const h = pile('h', [0, 0], { pole: 2 }, 'the beams')
-  assert(isFor(h, 'beams on the posts') && isFor(h, 'house') && !isFor(h, 'burn pole fire') && !isFor(h, 'a spear')); assert(isFor(pile('h', [0, 0], { stick: 4 }, 'the night'), 'burn fire'))
 })
 
 test('a pile for the beams: he reads it, more poles for nothing do not go into it, and his fire leaves it alone until he names it', async t => {
@@ -140,4 +138,53 @@ test('the program ends while he fetches: he reads that he began, and the poles a
   void m.ends(); w.save(); w.stop(); const again = new World(dir, clock.now, clock); t.after(() => again.stop()); await clock.run(clock.now() + HOUR)
   let over = false; void mind(again).think().finally(() => { over = true }); await clock.run(clock.now() + HOUR, () => over)
   assert.match(sent[1]!, /You began to fetch it, and you did not come to the end of it\./); assert((again.state.carry.pole?.n ?? 0) + all(again, 'pole') <= 4)
+})
+
+test('a reason keeps a pile only from another work that the world knows, and in doubt from none', async t => {
+  const { s } = his(t, DRY, ON), no = (why: string, said: string, has: Record<string, number> = { grass: 4, stick: 4 }) => kept(s, pile('h', [0, 0], has, why), said)
+  for (const why of ['later', 'tomorrow', 'the morning', 'the fine stuff I need', 'the next spark', 'the fire after rain', 'the cold', 'the pile I want under my roof', 'the pile', 'the grass', 'the morning to dry it', 'your shelter', 'the strike', 'the embers']) assert(!no(why, 'hit flint fire'), why)
+  for (const said of ['burn fire', 'hit flint a spark that catches in the dry long grass', 'a warm glow', 'blow embers', 'a spear', 'stack']) assert(!no('the fire', said), said)
+  assert(no('the fire', 'weave a rope') && no('the beams', 'burn 2 poles fire') && no('the house', 'burn fire') && !no('the house', 'beams on the posts') && !no('your shelter', 'weave a basket') && !no('the fire', 'dig 1 stick roots to lay by in the basket'))
+  s.carry = { basket: { n: 1, old: 0, wet: 0 } }; assert(!no('the basket', 'burn fire'), 'he has a basket, so it is a place')
+})
+
+test('a reason ends with its work, also for a work that never began, and when he freezes or his fire goes out at night', async t => {
+  const { s, w, act, clock, well } = his(t, DRY, ON), h = pile('h', [s.x + 0.8, s.z], { pole: 2 }, 'the beams'), burn = 'burn pole fire'
+  const part = (what: string, left: number, side = '') => ({ id: `${what}${side}`, what, name: what, side, site: 'home', x: s.x + 6, z: s.z, at: DRY, left, work: 1, wear: 0, mix: {} })
+  s.built = [part('post', 0, 'front left'), part('beams', 1)] as never; assert(kept(s, h, burn))
+  s.built = [part('post', 0, 'front left'), part('beams', 0)] as never; assert(!kept(s, h, burn), 'they are whole'); assert(kept(s, { ...h, for: 'the house' }, burn), 'and the house is not')
+  s.built = []; assert(kept(s, h, burn)); s.body = { ...s.body, at: DRY + 3 * DAY }; assert(!kept(s, h, burn)); s.body = { ...s.body, at: DRY }
+  s.body.warm = 20; assert(kept(s, h, burn) && mayTake(s, h, burn) && !mayTake(s, h, 'weave a rope')); s.body.warm = 80; assert(!mayTake(s, h, burn))
+  while (isLight(clock.now(), s)) await clock.run(clock.now() + HOUR / 2)
+  await clock.run(clock.now() + HOUR); well(); const near = { ...pile('h', [s.x + 0.8, s.z], { pole: 2 }, 'the beams'), since: clock.now() }; s.activity = { kind: 'idle' }; s.heaps = [near]
+  s.fires = [{ id: 'f1', x: s.x + 0.5, z: s.z, until: w.now() + 5 * HOUR }] as never; assert(!mayTake(s, near, burn)); s.fires = [{ id: 'f1', x: s.x + 0.5, z: s.z, until: w.now() + HOUR / 2 }] as never
+  const { says } = await act('try', { action: 'burn', things: ['1 pole'], on: 'fire' }); assert.equal(all(w, 'pole'), 1, says); assert.match(says, /You took 1 pole that you kept for the beams\.$/)
+})
+
+test('his paws light a fire only for food that he lays on it, never with his poles, and not when one burns that he goes to', async t => {
+  const kit = { flint: 2, stone: 1, grass: 6, stick: 8 }
+  const go = async (input: Record<string, unknown>, has: Record<string, number> = kit, holds: Record<string, number> = {}, fire = 0, name = 'try') => {
+    const o = his(t, DRY, ON), { s } = o; s.heaps = [pile('h', [s.x + 1, s.z], has)]; o.holds({ fish: 1, ...holds }); s.ways = [way('fire', ['flint', 'grass'], 5)]; s.skills = { 'making fire': { level: 1, at: s.woke, day: 0, times: 0, told: 0 } } as never
+    if (fire) s.fires = [{ id: 'f1', x: s.x + fire, z: s.z, until: o.w.now() + 9 * HOUR }] as never
+    const { says } = await o.act(name, input); return { says, tried: s.events.filter(e => /^(Tried to make a fire|Made a fire)/.test(e.text)).length, wood: (s.carry.pole?.n ?? 0) + (s.carry.log?.n ?? 0) + all(o.w, 'pole') + all(o.w, 'log') }
+  }
+  const cook = { action: 'cook', things: ['1 fish'], on: 'fire' }
+  for (const no of [await go({ what: 'fish', on: 'stone by the old fire' }, kit, {}, 0, 'put_down'), await go({ what: 'fish', on: 'beside the fire' }, kit, {}, 0, 'put_down'), await go({ ...cook, on: 'sun', idea: 'dry in the sun, no fire' }), await go({ action: 'cook', things: ['1 fish'], idea: 'without fire' }), await go(cook, kit, {}, 9.5), await go(cook, kit, {}, 11)]) assert.equal(no.tried, 0, no.says)
+  for (const [has, holds] of [[{ flint: 2, grass: 6 }, { pole: 2 }], [{ flint: 2, grass: 6, log: 1 }, {}]] as const) { const r = await go(cook, { ...has }, { ...holds }); assert.equal(r.tried, 0, r.says); assert.equal(r.wood, 'pole' in holds ? 2 : 1) }
+  const yes = await go(cook, kit, { pole: 2 }); assert(yes.tried > 0, yes.says); assert.equal(yes.wood, 2)
+})
+
+test('bring: a basket takes along what lies in it, and that is there then', async t => {
+  const o = his(t, DRY, ON); o.s.heaps = [{ ...pile('b', [o.s.x + 8, o.s.z], { basket: 1, stick: 6 }), into: 'basket' }]
+  const says = await fetch(o, 'here', [['basket', 1], ['sticks', 6]]); assert(!/Not there yet/.test(says), says); assert.match(says, /6 sticks/)
+  const none = his(t, DRY, ON); none.s.heaps = []; assert(!/you brought it/.test(await fetch(none, 'the raft', [['ropes', 2]])))
+})
+
+test('bring: a fox at his food, a strange animal and a storm that makes him cold end it, and nothing gets lost', async t => {
+  for (const text of ['Saw a fox run away with a fish', 'Saw a wolf between the trees', 'The cover of the shelter fell to pieces', 'Became ill']) {
+    const o = his(t, DRY, ON); o.s.heaps = []; const says = await fetch(o, 'here', [['poles', 9]], () => o.w.changed(text))
+    assert.match(says, /^Something came between\. You brought nothing\./, text); const n = o.s.carry.pole?.n ?? 0; if (n) assert.match(says, new RegExp(`You still hold ${n} pole`))
+  }
+  const c = his(t, WET, ON); c.s.heaps = []; assert.match(await fetch(c, 'here', [['poles', 9]], () => { c.s.body = { ...c.s.body, warm: 8 } }), /^You are so cold that it hurts\. You brought nothing\./)
+  const o = his(t, WET, ON); o.s.heaps = []; assert.match(await fetch(o, 'here', [['poles', 4]]), /4 poles lie there now\./, 'rain alone ends nothing')
 })
