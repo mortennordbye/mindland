@@ -28,6 +28,7 @@ import { namesWork, promises, serves } from './chosen.ts'
 import type { Memory } from './memory.ts'
 import { ALL_TOOLS, INSIDE, toolsFor } from './mind-tools.ts'
 import { THOUGHT, UNCLEAR } from './night.ts'
+import { Rounds } from './rounds.ts'
 import { cut, saidLine, SPEAKS, whole, type Speech } from './speech.ts'
 import { dayGone, dreamCost, gapAfter, LEFT, notHis, STOPPED, stopsChain, type Last } from './pace.ts'
 import { HEAD, lastWords, outcomes, TalkFile, type Held, type LastWords } from './talk.ts'
@@ -42,7 +43,7 @@ import type { World } from './world.ts'
 export { ALL_TOOLS } // tools/golden.ts also runs inside an old program, and that has the list here
 
 export type Client = { messages: { create(p: Anthropic.MessageCreateParamsNonStreaming): Promise<Anthropic.Message> } }
-export type Options = { world: World; client: Client; purse: Purse; see: () => Promise<Buffer>; name?: string; model: string; gap: number; near?: number; memory: Memory; journal: Journal; dreams?: string; long?: boolean | ((usd: number) => boolean); bored?: boolean | ((usd: number) => boolean) } // dreams: the model for the night. Without it, the same as by day. long: false when it never thinks by day, or a question if there is money for it. bored: the same for a long thought when he is truly bored. It is off when nothing is said, and it needs his drive
+export type Options = { world: World; client: Client; purse: Purse; see: () => Promise<Buffer>; name?: string; model: string; gap: number; near?: number; memory: Memory; journal: Journal; dreams?: string; long?: boolean | ((usd: number) => boolean); mornings?: boolean; bored?: boolean | ((usd: number) => boolean) } // dreams: the model for the night. Without it, the same as by day. long: false when it never thinks by day, or a question if there is money for it. mornings: false when it thinks only after tries that came to nothing, and then its words stay in his memory. bored: the same for a long thought when he is truly bored. It is off when nothing is said, and it needs his drive
 
 /** What a grown one knows of the year. A fact, no advice. */
 const YEAR_GOES = ' The year goes round: spring, summer, autumn, winter, and then spring again. In winter it is cold, snow lies on the ground, and almost nothing grows.'
@@ -75,6 +76,8 @@ const WORDS_LAST = 4 * HOUR, WORDS_LONG = 400 // so long his last own words go o
 /** With "sense" he thinks a little more. One level for all his thoughts of the day: another one would make the cache worth nothing. */
 const effort = () => (grows('sense') ? 'medium' as const : 'low' as const)
 const MOST_OUT = 16_000 // tokens of one answer
+/** The most that his next thought can cost, in dollars: a conversation grows by LONGEST at most, and then comes one more look. With "sense" his day ends when this does not fit under the limit any more. began: tokens in its first request, 0 when nobody knows. */
+export function dearest(model: string, began = 0): number { const all = (began || 15_000) + LONGEST + 5000; return priceOf(model, { input_tokens: 0, cache_creation_input_tokens: all, cache_creation: { ephemeral_1h_input_tokens: all }, output_tokens: MOST_OUT } as Anthropic.Usage) }
 const FOOD_PLAN = 2 * HOUR // so long the same short plan for food does not come again when he is not hungry. Only with "turns"
 const PLAN_AGAIN = 3 * HOUR // so long after he last saw his plan he sees it again. A new conversation begins with it
 const oslo = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Oslo', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' })
@@ -137,6 +140,7 @@ export class Mind {
   #planned = 0 // when he last saw his plan, or wrote it
   #tries = 0 // thoughts in a row in which something did not work, and nothing was made
   #last: Last | undefined // what the last thought came to, for the rest after it. Only with "pace"
+  #rounds = new Rounds() // where his stuff lay after his last acts. Only with "pace"
   #still = 0 // looks in a row with nothing new in them
   #fresh = 0 // new lines in this look
   #ahead: number | undefined // his last thought stands in the future, because a clock was put back. Then the rest counts from here
@@ -576,10 +580,10 @@ export class Mind {
 
   /** The model of the night takes this thought when it is a moment that counts and there is money for its longest answer. When it gives nothing good, the model of the day thinks as always. */
   async #askLong(body: Anthropic.MessageCreateParamsNonStreaming, first: boolean, heard: boolean): Promise<{ m: Anthropic.Message; why: Step['long']; usd: number; next?: Anthropic.MessageParam; facts?: string[] } | undefined> {
-    const { world, client, purse, journal, memory, dreams, model, long = true, bored = false } = this.#o
+    const { world, client, purse, journal, memory, dreams, model, long = true, mornings = true, bored = false } = this.#o
     if ((!long && !bored) || !dreams || dreams === model) return undefined
     const at = { state: world.state, now: world.now(), steps: () => journal.steps, heard }, { drives } = world.grown
-    const why = (long ? whyLong({ ...at, first, night: memory.last, woke: this.#woke, tries: this.#tries }) : undefined) ?? (bored && drives && !world.grown.needs?.quiet ? whyBored({ ...at, bored: drives.bored(funAt(world.state, at.now), at.now), plan: memory.wishes.working, lived: this.#lived! }) : undefined)
+    const why = (long ? whyLong({ ...at, first, night: memory.last, woke: this.#woke, tries: this.#tries, mornings }) : undefined) ?? (bored && drives && !world.grown.needs?.quiet ? whyBored({ ...at, bored: drives.bored(funAt(world.state, at.now), at.now), plan: memory.wishes.working, lived: this.#lived! }) : undefined)
     if (!why) return undefined
     // When he is bored, his own days stand before him too. They stay in the conversation when the answer is good. Else he was not told.
     const facts = why === 'bored' ? ahead({ world, memory, steps: journal.steps }) : undefined, last = body.messages.at(-1)!, next: Anthropic.MessageParam | undefined = facts?.length ? { role: 'user', content: [...(last.content as Anthropic.ContentBlockParam[]), { type: 'text' as const, text: aheadWords(facts) }] } : undefined
@@ -684,10 +688,16 @@ export class Mind {
     this.#results = []
     // An empty answer is not sent back.
     this.#talk.push(next, ...(empty ? [] : [{ role: 'assistant' as const, content: m.content }]))
+    if (long?.why === 'stuck' && this.#o.mornings === false) { // the model of the day cannot read the thinking of the other one, so his words stay
+      const kept = calls.map(c => thoughtIn(c.input)).find(Boolean) ?? step.self?.[0]
+      if (kept) { const { id } = this.#o.memory.thought({ ...this.#here(), text: `You thought: ${cut(kept, 600)}`, kind: 'happened', strength: 0.5, held: true }); this.#told.add(id); this.#kept.push(id) }
+    }
     this.#save()
     const quick = grows('pace'), step_ = () => world.grown.needs?.step ?? 0, acts: Last['acts'] = []
     let came: string[] = [], stopped: '' | typeof STOPPED | typeof LEFT = '' // what he did not make since this look, and what he reads for the rest of the row, when it waits
     this.#still = this.#fresh ? 0 : this.#still + 1
+    const head = thoughtIn(calls[0]?.input) // in a row the other acts often have no thought of their own, and they are for the same thing
+    let round = 0; if (quick) this.#rounds.after(world.state, world.now())
     for (const [i, c] of calls.entries()) {
       if (over()) return
       const slept = world.state.activity.kind === 'sleep' // his body was faster than his mind
@@ -720,7 +730,7 @@ export class Mind {
       await world.settled()
       const short = this.#short(c.name, actIn(c.input), world.now() - from), news = deeds(world.state.events.filter(e => !had.has(e))).map(e => e.text), nothing = news.some(t => NOTHING_CAME.test(t))
       if (ok && nothing && !unsure.has(i)) { failed.add(i); ties?.did(move, false, world.now()) }
-      if (this.#lived !== undefined && ok && !unsure.has(i)) { this.#learns(c.name, actIn(c.input), content, news, failed.has(i)); this.#chose(c.name, actIn(c.input), thoughtIn(c.input) || m.content.flatMap(b => (b.type === 'text' ? [b.text] : [])).join(' '), news, failed.has(i), look.heard.length > 0) }
+      if (this.#lived !== undefined && ok && !unsure.has(i)) { this.#learns(c.name, actIn(c.input), content, news, failed.has(i)); this.#chose(c.name, actIn(c.input), thoughtIn(c.input) || (grows('rows') && head) || m.content.flatMap(b => (b.type === 'text' ? [b.text] : [])).join(' '), news, failed.has(i), look.heard.length > 0) }
       if (!slept && ok && !unsure.has(i)) world.grown.by('interest', p => p.came({ name: c.name, input: actIn(c.input), result: content, news, failed: failed.has(i) }))
       if (!slept && ok && !unsure.has(i)) world.grown.by('better', p => p.came({ name: c.name, input: actIn(c.input), result: content, news, failed: failed.has(i) }))
       if (ok && short && !unsure.has(i) && !(c.name === 'sleep' && failed.has(i))) { this.#results.at(-1)!.content = did[i]!.result = content.replace(/\.$/, ', but only for a short time.'); this.#save(); write() } // when he only came to his bed, he did not sleep
@@ -729,10 +739,11 @@ export class Mind {
       if (!quick) continue
       const inside = INSIDE.has(c.name), act = { name: c.name, ok, worked: worked && !failed.has(i), took: world.now() - start } // what is only in his head breaks no row
       acts.push(act)
+      round = Math.max(round, this.#rounds.after(world.state, world.now(), act.ok && act.worked && MAKES.has(c.name)))
       came = notHis(world.state.events.filter(e => !before.has(e)).map(e => e.text))
       if (stopsChain(inside ? { ok: true, worked: true } : act, came, was, step_())) stopped = came.length || step_() > was ? STOPPED : LEFT
     }
-    if (quick) this.#last = { at: world.now(), acts, news: came.length > 0, step: step_(), newLines: this.#fresh, still: this.#still }
+    if (quick) this.#last = { at: world.now(), acts, news: came.length > 0, step: step_(), newLines: this.#fresh, still: this.#still, round }
     if (quick) { const rode = world.grown.by('ride', r => r.spare()) ?? 0; this.#rode = came.length || step_() >= 3 ? 0 : rode }
     this.#inner.after(did.map((d, i) => (failed.has(i) || unsure.has(i) ? { ...d, done: false } : d)), step.self ?? [], this.#here().place)
     // A try is what he does with his paws, or a way that he wanted to go. What he makes ends the row, and what only keeps him alive changes nothing.
@@ -843,8 +854,7 @@ export class Mind {
     return !world.alone && !world.state.unheard.length
   }
 
-  /** The most that his next thought can cost, in dollars: a conversation grows by LONGEST at most, and then comes one more look. */
-  get #dearest(): number { const all = (this.#began || 15_000) + LONGEST + 5000; return priceOf(this.#o.model, { input_tokens: 0, cache_creation_input_tokens: all, cache_creation: { ephemeral_1h_input_tokens: all }, output_tokens: MOST_OUT } as Anthropic.Usage) }
+  get #dearest(): number { return dearest(this.#o.model, this.#began) }
 
   async live(signal?: AbortSignal): Promise<void> {
     const { world, purse } = this.#o

@@ -120,19 +120,24 @@ test('roots in his basket are not in his paws', t => {
   const { w } = world(t); stand(w, FAR); w.state.carry = { basket: { n: 1, old: 0, wet: 0 }, roots: { n: 3, old: 0.1, wet: 0 } }
   assert.match(thinks(w), /^The roots that you carry are as firm and heavy as before\. They did not dry\.$/m)
 })
-test('a free life of four days in which he lays food down here and there: how often he hears each of it', async t => {
-  const top = mkdtempSync(join(tmpdir(), 'ai-food-life-')), keeper = POLICIES.keeper(), n = { requests: 0, before: 0, 'seen today': 0, 'seen before today': 0, 'does not stay good': 0, 'gone here': 0, firm: 0, 'still good': 0 }; let turn = 0
+// What becomes of his food is chance: in about half of such lives he never comes back to a spot from which it is gone. So one life after the other is lived until each of the two facts has come, six at most, and in each of them he hears nothing too often.
+test('free lives of four days in which he lays food down here and there: how often he hears each of it', async t => {
+  const top = mkdtempSync(join(tmpdir(), 'ai-food-life-')), came = { 'does not stay good': 0, 'gone here': 0 }, one = async (seed: number) => {
+    const keeper = POLICIES.keeper(), n = { requests: 0, before: 0, 'seen today': 0, 'seen before today': 0, 'does not stay good': 0, 'gone here': 0, firm: 0, 'still good': 0 }; let turn = 0
+    const SAYS = { 'seen today': / lies? [^.]*, where you last saw (it|them)\.$/m, 'seen before today': /^You left [^.]*, and you last saw (it|them) (yesterday|some days ago)\.$/m, 'does not stay good': /^You left .* behind .* so long\.$/m, 'gone here': /^The .* that you left here (is|are) gone\.$/m, firm: /^The .* as firm and heavy as before\. /m, 'still good': /^The .* some days old, and (it is|they are) still good\.$/m }
+    // Each sixth thought or so he takes some food, goes a bit further and leaves it there, and now and then he goes back to it.
+    const policy: Policy = (w, chance, i, heard) => { const k = ['roots', 'herbs'][turn++ % 2]!, go = (name: string, input: object) => ({ name, input: { ...input } }); return turn % 12 < 2 && needs(w.state, w.now()).food > 40 ? [go('walk_to', { target: k }), go('gather', { what: k, how_many: 3 }), go('walk', { turn_degrees: 120, metres: 18 }), go('put_down', { what: k })] : turn % 40 === 5 ? [go('walk_to', { target: 'the herbs that you left' })] : keeper(w, chance, i, heard) }
+    await live({ dir: join(top, `${seed}`), days: Number(process.env.FOOD_DAYS ?? 4), seed, life: 1, grow: ON, policy, watch: w => p => {
+      if (p.output_config?.format) return
+      n.requests++; if (presentOf(w).some(l => /last saw (it|them)/.test(l))) n.before++
+      const text = (p.messages.at(-1)!.content as { text?: string }[]).map(b => b.text ?? '').join('\n')
+      for (const [k, r] of Object.entries(SAYS)) { const hit = r.exec(text)?.[0]; if (!hit) continue; n[k as keyof typeof SAYS]++; if (k === 'gone here') assert(!w.state.heaps.some(h => h.has[stuffIn(hit)!] && Math.hypot(h.x - w.state.x, h.z - w.state.z) < 1), hit) }
+    } })
+    t.diagnostic(JSON.stringify(n)); assert(n.requests > 200); assert(2 * (n['seen today'] + n['seen before today']) < n.before, 'much less often than in each thought'); for (const k of ['does not stay good', 'gone here'] as const) came[k] += n[k]; for (const k of ['does not stay good', 'gone here', 'firm', 'still good'] as const) assert(n[k] <= 10, k)
+  }
   t.after(() => rmSync(top, { recursive: true, force: true }))
-  const SAYS = { 'seen today': / lies? [^.]*, where you last saw (it|them)\.$/m, 'seen before today': /^You left [^.]*, and you last saw (it|them) (yesterday|some days ago)\.$/m, 'does not stay good': /^You left .* behind .* so long\.$/m, 'gone here': /^The .* that you left here (is|are) gone\.$/m, firm: /^The .* as firm and heavy as before\. /m, 'still good': /^The .* some days old, and (it is|they are) still good\.$/m }
-  // Each sixth thought or so he takes some food, goes a bit further and leaves it there, and now and then he goes back to it.
-  const policy: Policy = (w, chance, i, heard) => { const k = ['roots', 'herbs'][turn++ % 2]!, go = (name: string, input: object) => ({ name, input: { ...input } }); return turn % 12 < 2 && needs(w.state, w.now()).food > 40 ? [go('walk_to', { target: k }), go('gather', { what: k, how_many: 3 }), go('walk', { turn_degrees: 120, metres: 18 }), go('put_down', { what: k })] : turn % 40 === 5 ? [go('walk_to', { target: 'the herbs that you left' })] : keeper(w, chance, i, heard) }
-  await live({ dir: join(top, 'life'), days: Number(process.env.FOOD_DAYS ?? 4), seed: 422, life: 1, grow: ON, policy, watch: w => p => {
-    if (p.output_config?.format) return
-    n.requests++; if (presentOf(w).some(l => /last saw (it|them)/.test(l))) n.before++
-    const text = (p.messages.at(-1)!.content as { text?: string }[]).map(b => b.text ?? '').join('\n')
-    for (const [k, r] of Object.entries(SAYS)) { const hit = r.exec(text)?.[0]; if (!hit) continue; n[k as keyof typeof SAYS]++; if (k === 'gone here') assert(!w.state.heaps.some(h => h.has[stuffIn(hit)!] && Math.hypot(h.x - w.state.x, h.z - w.state.z) < 1), hit) }
-  } })
-  t.diagnostic(JSON.stringify(n)); assert(n.requests > 200); assert(2 * (n['seen today'] + n['seen before today']) < n.before, 'much less often than in each thought'); assert(n['does not stay good'] > 0 && n['gone here'] > 0); for (const k of ['does not stay good', 'gone here', 'firm', 'still good'] as const) assert(n[k] <= 10, k)
+  for (let seed = 423; seed < 429 && !(came['does not stay good'] && came['gone here']); seed++) await one(seed)
+  assert(came['does not stay good'] > 0 && came['gone here'] > 0, JSON.stringify(came))
 })
 
 test('"herbs" are the ones that grow, and not what hangs on his rack to dry. With words of the rack it is the rack', t => {

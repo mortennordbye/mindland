@@ -119,8 +119,8 @@ function morning(t: TestContext) {
   const client = { messages: { create: async (p: Anthropic.MessageCreateParamsNonStreaming) => { sent.push(structuredClone(p)); const content = replies.shift() ?? [{ type: 'text', text: 'Hm.' }]; return { content, stop_reason: content.some(b => 'name' in b) ? 'tool_use' : 'end_turn', usage: { input_tokens: 100, output_tokens: 10, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, cache_creation: null } } as unknown as Anthropic.Message } } }
   const mind = () => new Mind({ world: w, client, purse: new Purse(dir, 1, () => w.now()), see: async () => Buffer.from('x'), model: 'claude-haiku-5-5', gap: 0, memory, journal })
   let m = mind(), n = 0
-  /** One thought with this act. It gives the words that he reads in it. */
-  const think = async (name?: string, input: object = {}) => { await clock.run(clock.now() + 0.05 * HOUR); well(); if (name) replies.push([{ type: 'tool_use', id: `c${++n}`, name, input }]); let over = false; const done = m.think().finally(() => { over = true }); await clock.run(clock.now() + DAY, () => over); await done; return (sent.at(-1)!.messages.at(-1)!.content as Anthropic.ContentBlockParam[]).flatMap(b => (b.type === 'text' ? [b.text] : [])).join('\n') }
+  /** One thought with this act, and with more in the same row. It gives the words that he reads in it. */
+  const think = async (name?: string, input: object = {}, ...more: [name: string, input: object][]) => { await clock.run(clock.now() + 0.05 * HOUR); well(); if (name) replies.push([[name, input] as const, ...more].map(([name, input]) => ({ type: 'tool_use', id: `c${++n}`, name, input }))); let over = false; const done = m.think().finally(() => { over = true }); await clock.run(clock.now() + DAY, () => over); await done; return (sent.at(-1)!.messages.at(-1)!.content as Anthropic.ContentBlockParam[]).flatMap(b => (b.type === 'text' ? [b.text] : [])).join('\n') }
   return { ...l, memory, journal, wishes, friend, house, think, again: () => { m = mind() }, last: async () => { let words = ''; for (let i = 0; i < 6 && !/^You (work on|want) this/.test(words.split('\n').at(-1)!); i++) words = await think(); return words.split('\n').at(-1)! } }
 }
 const WORKS = /^You work on this: To build a real house by my shelter[^.]*\. The step that is open: Raise posts in dug holes at the other three corners\./
@@ -135,6 +135,11 @@ test('the same without a promise: his going on alone is enough, and so are the p
   const a = morning(t); await a.think(); await a.think('go_on', { in_your_head: 'On with it.', thing: 'house', hours: 1 }); assert.equal(a.wishes.front?.id, a.house.id); assert.match(await a.last(), /To build a real house|Raise posts/)
   a.wishes.workOn(a.friend, a.w.now() - 2 * HOUR); a.friend.front = a.w.now() - 2 * HOUR
   await a.think('pick_up', { in_your_head: 'Three poles for my house.', thing: 'poles', how_many: 3 }); assert.equal(a.wishes.front?.id, a.friend.id, 'one act'); await a.think('put_down', { in_your_head: 'They will be posts for the house.', what: '3 poles' }); assert.equal(a.wishes.front?.id, a.house.id); assert.match(await a.last(), WORKS)
+})
+test('with "rows" the thought of the first act counts for the acts after it that have none', async t => {
+  const poles = async (on: Grow[], first: string, then?: string) => { const a = morning(t); setGrow([...ON, ...on]); await a.think(); await a.think('pick_up', { in_your_head: first, thing: 'poles', how_many: 3 }, ['put_down', { what: '3 poles', ...(then && { in_your_head: then }) }]); assert.equal(a.s.carry.pole, undefined, 'both acts are done'); return a.wishes.front?.id === a.house.id }
+  assert(await poles(['rows'], 'Three poles for my house.')); assert(!await poles([], 'Three poles for my house.'), 'as before')
+  assert(!await poles(['rows'], 'Three poles for the fire.')); assert(!await poles(['rows'], 'Three poles for my house.', 'They will burn well in the fire.'), 'its own thought comes first')
 })
 test('the house stands in front by its turn, and he goes on with it in vain: then it is what he works on', async t => {
   const a = morning(t); await a.think(); a.wishes.workOn(a.house, a.w.now()); a.house.moved = NINE - DAY; assert.match(await a.last(), /^You want this too: To build/); await a.think('go_on', { in_your_head: 'On with it.', thing: 'house', hours: 1 }); assert.match(await a.last(), WORKS)
