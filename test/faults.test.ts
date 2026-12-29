@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import Anthropic from '@anthropic-ai/sdk'
-import { Purse } from '../src/server/cost.ts'
+import { endOf, Purse } from '../src/server/cost.ts'
 import { faults } from '../src/server/faults.ts'
 import { Hand } from '../src/server/hand.ts'
 import { Journal } from '../src/server/journal.ts'
@@ -33,7 +33,7 @@ const newDir = () => mkdtempSync(join(tmpdir(), 'ai-faults-'))
 const usage = (o: object = {}) => ({ input_tokens: 100, output_tokens: 100, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, cache_creation: null, ...o }) as Anthropic.Usage
 let ids = 0
 const call = (name: string, input: object) => ({ type: 'tool_use', id: `${name}${ids++}`, name, input })
-type Reply = Error | { content: object[]; stop_reason?: string; usage?: Anthropic.Usage }
+type Reply = Error | { content: object[]; stop_reason?: string; stop_details?: object; usage?: Anthropic.Usage }
 const says = (...content: object[]): Reply => ({ content }), full = usage({ output_tokens: 6_100 }), refusal: Reply = { content: [], stop_reason: 'refusal' }
 
 /** A life on a clock of its own. The same folder again is a restart. */
@@ -117,6 +117,16 @@ test('words that were refused are not sent again. They stay in the log, and he i
   await assert.rejects(l.mind.think()); assert.doesNotMatch(l.told(), / said: "/)
   l.asleep(); await l.mind.dream()
   assert.doesNotMatch(String(l.sent.at(-1)!.messages[0]!.content), /rude/)
+})
+
+test('why Claude refused stands in the log, for a thought and for a dream, and he reads nothing of it', async t => {
+  quiet(t)
+  const why: Reply = { content: [], stop_reason: 'refusal', stop_details: { type: 'refusal', category: 'reasoning_extraction', explanation: 'It asks\nfor hidden words.' } }, REASON = /ended with refusal \(reasoning_extraction: It asks for hidden words\.\)$/
+  const l = life(t, [], { always: why }), troubles = () => l.journal.steps.filter(s => s.kind === 'trouble')
+  await live(l, () => troubles().length > 0); assert.match(troubles()[0]!.text!, REASON)
+  await assert.rejects(l.mind.think(), REASON); assert.doesNotMatch(l.told(), /hidden words|reasoning/)
+  const n = troubles().length; l.asleep(); await l.mind.dream().catch(() => {}); assert.match(troubles().slice(n).at(-1)!.text!, REASON)
+  assert.equal(endOf({ stop_reason: 'refusal', stop_details: { type: 'refusal', category: null, explanation: null } }), 'refusal'); assert.equal(endOf({ stop_reason: 'max_tokens' }), 'max_tokens')
 })
 
 test('a dream that Claude refused takes nothing out of the conversation: each act still has its answer', async t => {

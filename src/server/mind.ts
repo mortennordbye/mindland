@@ -13,7 +13,7 @@ import { rainAt, sunAt } from '../shared/seasons.ts'
 import { Acts, LOOKS, NO, UNSURE } from './acts.ts'
 import { ahead, aheadWords, without } from './ahead.ts'
 import { begun, called, farOf } from './begun.ts'
-import { hasPrice, priceOf, worst, type Purse } from './cost.ts'
+import { endOf, hasPrice, priceOf, worst, type Purse } from './cost.ts'
 import { DayList } from './daylist.ts'
 import { KNOWS } from './death.ts'
 import { aside } from './faults.ts'
@@ -610,7 +610,7 @@ export class Mind {
       const acts = m.content.some(b => b.type === 'tool_use')
       stop = m.stop_reason
       if (acts ? stop === 'tool_use' : stop === 'end_turn' && m.content.some(b => b.type === 'text' && b.text.trim())) return { m, why, usd, next, facts }
-      throw new Error(`The answer ended with ${stop}`)
+      throw new Error(`The answer ended with ${endOf(m)}`)
     } catch (e) {
       const text = `A long thought failed, and the model of the day thinks: ${e instanceof Error ? e.message : e}`
       console.error(text)
@@ -693,7 +693,7 @@ export class Mind {
 
     if (!good) { // a fault of the technology, not of him: live() lets his body wait
       if (m.stop_reason === 'refusal' && this.#leaveOut(look.heard, this.#told, ++this.#refused) > 1) this.#noWords() // a letter can be in them
-      throw new Error(`The answer ended with ${m.stop_reason}`)
+      throw new Error(`The answer ended with ${endOf(m)}`)
     }
     this.#results = []
     // An empty answer is not sent back.
