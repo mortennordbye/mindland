@@ -255,8 +255,8 @@ test('he digs a root up with a stick, and the stick is no thing that stands in t
 test('he picks up one when he names one, and how many he names', t => {
   setGrow(['sense']); t.after(() => setGrow([]))
   const w = world(t), pick = (name: string, n?: number) => { w.state.activity = { kind: 'idle' }; w.state.carry = {}; w.state.heaps = [{ id: 'h1', x: w.state.x, z: w.state.z + 0.3, at: w.state.body.at, has: { fish: { n: 3, old: 0, wet: 0 }, stick: { n: 3, old: 0, wet: 0 } } } as never]; const says = w.pickUp(name, n); settle(t, w); return says }
-  assert.equal(pick('fish'), 'You have 1 fish now.'); assert.equal(w.state.heaps[0]!.has.fish!.n, 2); assert.equal(pick('fish', 2), 'You have 2 fish now.'); assert.equal(pick('3 fish'), 'You have 3 fish now.')
-  assert.equal(pick('stick'), 'You have 1 stick now.'); assert.equal(pick('sticks'), 'You have 3 sticks now.')
+  assert.equal(pick('fish'), 'You took up 1 fish that lay there. You have 1 fish now.'); assert.equal(w.state.heaps[0]!.has.fish!.n, 2); assert.equal(pick('fish', 2), 'You took up 2 fish that lay there. You have 2 fish now.'); assert.equal(pick('3 fish'), 'You took up 3 fish that lay there. You have 3 fish now.')
+  assert.match(pick('stick'), / You have 1 stick now\.$/); assert.match(pick('sticks'), / You have 3 sticks now\.$/)
   setGrow([]); assert.equal(pick('fish'), 'You have 3 fish now.')
 })
 

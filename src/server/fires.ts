@@ -49,6 +49,8 @@ export function strikesFire(act: Action, have: Have, idea: string): boolean {
 /** How long ash stays warm, and what he sees and feels in it. */
 export const HOT_ASH = 3 * HOUR
 export const ashSays = (f: { until: number }, now: number) => (now - f.until < HOT_ASH ? 'The ash is still warm.' : 'The ash is cold, and no red point is in it.')
+/** Does it lie right where a fire is or was? Then he sees it on the ash, and what can burn of it burns with the next flame. For the words and for the burning, so that they stay the same. */
+export const onAsh = (h: Pick<Heap, 'x' | 'z'> & Partial<Heap>, f: { x: number; z: number }) => !h.in && !h.into && Math.hypot(h.x - f.x, h.z - f.z) < 0.3
 const ASH_WORDS = /\b(ash(es)?|embers?|coals|glow\w*|fire ?place|old fire|relight\w*|rekindle\w*|reignite\w*)\b/, THE_FIRE = /^((on|onto|in|into|over|at|to) )?((the|my|old|out|cold|warm) )*(camp)?fire$/
 const DAMP = 0.3, ALL_WET = 0.6 // from here on he feels it in his paws
 
@@ -140,11 +142,11 @@ export class Fires {
   }
   /** What burns and lies right where the flame comes up burns with it: he laid it on the ash for that. Hours of fire that it gives. */
   #onAsh(at: { x: number; z: number }): number {
-    const s = this.#s, h = s.heaps.find(h => !h.in && !h.into && Math.hypot(h.x - at.x, h.z - at.z) < 0.3), burns = Object.entries(h?.has ?? {}).filter(([k, b]) => laidToBurn(k) && b.wet <= ALL_WET)
-    if (!h || !burns.length) return 0
-    const has = Object.fromEntries(Object.entries(h.has).filter(([k]) => !burns.some(b => b[0] === k)))
-    s.heaps = s.heaps.map(o => (o === h ? { ...o, has } : o)).filter(o => Object.keys(o.has).length)
-    return fuelOf(Object.fromEntries(burns.map(([k, b]) => [k, b.n])))
+    const s = this.#s, burns = (k: string, b: Batch) => laidToBurn(k) && b.wet <= ALL_WET, on = s.heaps.filter(h => onAsh(h, at) && Object.entries(h.has).some(([k, b]) => burns(k, b)))
+    if (!on.length) return 0
+    const fuel = on.reduce((n, h) => n + fuelOf(Object.fromEntries(Object.entries(h.has).filter(([k, b]) => burns(k, b)).map(([k, b]) => [k, b.n]))), 0)
+    s.heaps = s.heaps.map(o => (on.includes(o) ? { ...o, has: Object.fromEntries(Object.entries(o.has).filter(([k, b]) => !burns(k, b))) } : o)).filter(o => Object.keys(o.has).length)
+    return fuel
   }
   /** The cover of a shelter that a fire there takes. */
   #catches(at: { x: number; z: number }) { if (this.#ringed(at)) return; const h = homeAt(this.#s.built, at.x, at.z, 0.35), c = h?.kind === 'shelter' ? partOf(h, 'cover') : undefined; return c && stuff(c.mix.cover!.of).burns ? c : undefined }

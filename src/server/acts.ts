@@ -89,7 +89,7 @@ export class Acts {
   async near(name: string, input: Record<string, unknown>, free: () => void): Promise<[string, boolean, boolean]> {
     const { world } = this.#o, s = world.state, first = this.do(name, input), doing = () => world.state.activity.kind, word = name === 'put_down' ? input.on : input.what ?? input.thing ?? input.target, looks = name === 'look_at', bed = name === 'sleep' && doing() === 'walk' // to his bed
     if (!bed && (!first[1] || (first[2] && !looks) || !goesFor(name) || !(name === 'drink' || name === 'wash' || name === 'go_on' || typeof word === 'string') || !/ within reach\b| too far away |here that you can eat\.|you cannot see into it from here\./.test(first[0]) && !(grows('sense') && GONE_HERE.test(first[0])) && !(name === 'go_on' && /^There is no (".*" beside you\.|work beside you that is not done\. The posts? that you set )/.test(first[0])) && !(name === 'put_down' && NOT_THERE.test(first[0])))) return first
-    const had = new Set(s.events), { woke } = s, went = bed ? first[0] : world.goNear(name, String(word ?? ''), grows('sense') && GONE_HERE.test(first[0]))
+    const had = new Set(s.events), { woke } = s, went = bed ? first[0] : world.goNear(name, String(word ?? ''), grows('sense') && GONE_HERE.test(first[0]), typeof input.what === 'string' ? input.what : '')
     if (went === undefined || doing() !== 'walk') return first
     free()
     while (doing() === 'walk' && !world.state.died) await world.clock.wait(250)

@@ -29,6 +29,10 @@ export function deadWords(text: string): 'dead' | 'wood' | undefined {
   return !grows('home') || ELSE.test(t) || (what && what !== 'stick') ? undefined : DEAD.test(t) ? 'dead' : ANY.test(t) ? 'wood' : undefined
 }
 
+/** Wood that lies or stands in the land: "fallen wood", "dead branches", "sticks from the ground". It is never what stands in a thing of his, but when he names that thing. */
+const LAND = /\b(fallen|dead|deadwood|from the (ground|trees?|forest|woods?))\b/, KEPT = /\b(baskets?|pots?|box|chest|shelf|shelves|rack|stored?|storehouse|left|laid|put|kept|hang\w*)\b/
+export function ofLand(text: string): boolean { const t = text.toLowerCase(), what = stuffIn(t); return grows('sense') && LAND.test(t) && !KEPT.test(t) && (what ? WOOD.includes(what) : ANY.test(t)) }
+
 export const NONE = 'You see no dead branches near you that you reach.'
 const SEES = 5, NEAR = 12, AT_FIRE = 9 // metres: from where he sees the dead branches by himself, how far he looks for wood, and what is still beside his fire
 const EVENING = 3, LOW = LIGHTS_WITH * 0.4 // hours that a fire burns: in an evening, and with the sticks that one fire begins with
