@@ -15,6 +15,7 @@ import { LIGHTS_WITH, WOOD } from './fires.ts'
 import { treeName } from './grove.ts'
 import type { Body } from './making.ts'
 import { REACH } from './paws.ts'
+import { goesInto } from './reasons.ts'
 import { byTrunk, howFar, sideOf } from './sights.ts'
 import { indoors } from './wild.ts'
 
@@ -53,7 +54,7 @@ export type AtHome = { has: Have; wet: 'no' | 'part' | 'all'; lasts: 0 | 1 | 2 |
 /** The wood at his home, and what is in his paws when he is there. Then he also sees what the water or a hand laid there. With no home, or before his first fire, nothing. The same when he is away and his wood lies in another home of his. */
 export function woodAt(s: State, now: number, home: Home | undefined = homeOf(s)): AtHome | undefined {
   if (!grows('home') || !home || !hasFire(s)) return
-  const here = atHome(s, home), mine = here ? s.carry : {}, heaps = here ? s.heaps.filter(h => !s.built.some(b => b.id === h.in && b.what === 'fish trap')) : hisHeaps(s), goods = [...heaps.filter(h => atHome(h, home)).map(h => h.has), mine], has: Have = {}, { from, to } = lightHours(now, s)
+  const here = atHome(s, home), mine = here ? s.carry : {}, heaps = here ? s.heaps.filter(h => !s.built.some(b => b.id === h.in && b.what === 'fish trap')) : hisHeaps(s), goods = [...heaps.filter(h => atHome(h, home) && goesInto(h, 'fire')).map(h => h.has), mine], has: Have = {}, { from, to } = lightHours(now, s)
   let wet = 0, n = 0
   for (const g of goods) for (const k of WOOD) if (g[k]) { has[k] = (has[k] ?? 0) + g[k].n; n += g[k].n; if (g[k].wet > WET) wet += g[k].n }
   if (!n && !here && homesWith(s, home).some(h => h !== home && heaps.some(o => atHome(o, h) && WOOD.some(k => o.has[k])))) return

@@ -1,5 +1,5 @@
 import { shown } from './idle.ts'
-import { list } from '../shared/craft.ts'
+import { list, parse, some } from '../shared/craft.ts'
 import { clockTime, DARK, DAY, dayNumber, dayOf, HOUR, hourOf, LIGHT, partOfDay, until } from '../shared/clock.ts'
 import { strengthOf, STRONG, inWords, type Habit } from '../shared/habits.ts'
 import { episodeEvent, sinceWords, STEP_NAMES, type NeedKey, type StepName } from '../shared/need.ts'
@@ -11,11 +11,15 @@ import type { HabitKeeper } from './habits.ts'
 import type { Journal, Step } from './journal.ts'
 import { building, lately, type Builds } from './lately.ts'
 import type { NeedKeeper } from './needs.ts'
+import { LEFT, STOPPED } from './pace.ts'
+import { wanted } from './bring.ts'
+import { forWords } from './reasons.ts'
 import type { Ties } from './ties.ts'
 import { aboutNeed, brief, eachOf, hourOfStep, markEnds, markHours, nowOf, openStep, type Each, type PlanStep, type Wish } from './wishes.ts'
 
 /** The most important of what goes on in him, all in his own words. words: all of his newest thought, thought: the short form of it. next: what comes: the acts that he chose already, at most two, and then the step of his plan and what is for later, at most two. lately: what he did, the newest first. yesterday: before the last midnight, so the clock alone would mislead. builds: only while a building of his is not whole. plan: only when he works on a wish with steps, and now is the step that he can go on with, -1 for none. */
 export type OnMind = { at: number; day: number; clock: string; feeling: string; words: string; thought: string; next: Next[]; lately: { clock: string; text: string; yesterday?: true }[]; builds: Builds | null; plan: { wish: string; steps: PlanStep[]; now?: number } | null; wants: string[]
+  silent?: { clock: string; does: string } // he did something after these words and said nothing with it: when, and what it was. Then the words have a time in the box
   // Only with "needs", and only for now, never for a moment of the past:
   body?: { need: NeedKey; step: StepName; since: string }[] // the worst first. Empty when all is well. since: "since this morning". Empty when nobody knows it
   waits?: string | null // "His plan waits: his belly hurts." Null when it does not hurt, and for a plan about that need
@@ -30,6 +34,7 @@ export type Next = { when: string; text: string; chosen?: true }
 export type Cares = { state: State; now: number; row?: number; needs?: Pick<NeedKeeper, 'all' | 'episodes' | 'quiet' | 'worst'>; ties?: Pick<Ties, 'all'>; habits?: Pick<HabitKeeper, 'of'>; wonders?: readonly string[]; between?: readonly string[]; job?: { when: string; text: string } | undefined } // job: the work that he named in the evening, only with "evening"
 
 const WANTS = 3, THINGS = 3, LESSONS = 2, BACK = 40 // so many steps back it looks for his last words
+const NOT_DONE: ReadonlySet<string> = new Set([STOPPED, LEFT])
 const WILL = /\b(I['’]ll|I will|I['’]m going to|I am going to|I want to|I['’]d like to|I would like to|I['’]d love to|I hope to|I could|I might|maybe I|perhaps I|I['’]m gonna|I wanna|(?:I|I['’]ve) gotta|I['’]ve got to)\b|(?<!\S\s+)(?:gonna|gotta)\b/i
 const NOT = /\bI(?: will| am going to| want to| could| might|['’]ll|['’]m going to|['’]m gonna) (?:not|never)\b|\b(?:no way (?:I|am I)|like hell)\b|\bI could(?:n['’]t| hardly)\b/i
 const sentences = (text: string) => text.split(/(?<=[.!?]["”’']?)\s+/).map(s => s.trim()).filter(Boolean)
@@ -98,15 +103,15 @@ function timeOfWish(w: Wish, now: number): Later | undefined {
 }
 /** The step without its time of the day, when that stands beside it already: "This evening: Sit a little way off from it". */
 const timeless = (text: string, { part }: Later) => { const m = part && AT.exec(text); return m && !/^tomorrow$/i.test(m[1]!) && timeIn(m[0], 0)?.part === part ? `${text.slice(0, m.index)} ${text.slice(m.index + m[0].length).replace(/^ comes\b/, '')}`.replace(/\s+/g, ' ').replace(/ (?=[,.;:]|$)/g, '').replace(/^[ ,]+/, '') : text }
-/** What comes, at most two. First the open step of the plan in front, when its time is now, then what is for later today or tomorrow. said: his own sentence, and when he said it. For the past there are no wishes here. */
-export function ahead(said: { text: string; at: number }, front: Wish | undefined, open: readonly Wish[], now: number, sleeps = false): Next[] {
+/** What comes, at most two. First the open step of the plan in front, when its time is now, then what is for later today or tomorrow. said: his own sentence, and when he said it. since: he did something after it, so what he wanted to do soon can be done already. For the past there are no wishes here. */
+export function ahead(said: { text: string; at: number; since?: true }, front: Wish | undefined, open: readonly Wish[], now: number, sleeps = false): Next[] {
   const own = said.text && now - said.at < DAY ? ownNext(said.text, said.at) : undefined, isLater = (l?: Later) => !!l && l.at > now
   /** The step that will be open in that part of the day, and not the one of now. */
   const step = (w: Wish, l?: Later) => { markHours(w, l ? (l.at + l.to) / 2 : now); const s = openStep(w); markHours(w, now); return s && fitting(clauses(l ? timeless(s.text, l) : s.text)) }
   /** When its open step comes: at the time of the wish, or of the step itself. */
   const time = (w: Wish) => { markHours(w, now); const s = openStep(w), each = s && hourOfStep(s), l = timeOfWish(w, now); return isLater(l) || !each || each === 'day' ? l : comes(each, now) }
   const plan = front && !isLater(time(front)) ? step(front) : undefined
-  const soon = !plan && own && !isLater(own.later) && !(own.later && own.later.to <= now) && !(sleeps && /\b(sleep|lie|rest|bed)\b/i.test(own.text)) ? own.text : undefined
+  const soon = !plan && own && !said.since && !isLater(own.later) && !(own.later && own.later.to <= now) && !(sleeps && /\b(sleep|lie|rest|bed)\b/i.test(own.text)) ? own.text : undefined
   const later = [...(own && isLater(own.later) ? [{ at: own.later!.at, when: whenWords(own.later!, now), text: own.text }] : []), ...open.flatMap(w => { const l = time(w), text = l && step(w, l); return l && isLater(l) && text ? [{ at: l.at, when: whenWords(l, now), text }] : [] })]
   const rows = [...(plan ? [{ when: 'After this', text: plan }] : soon ? [{ when: 'Soon', text: soon }] : []), ...later.filter((r, i) => later.findIndex(o => o.when === r.when) === i).sort((a, b) => a.at - b.at).map(({ when, text }) => ({ when, text }))]
   return rows.filter((r, i) => rows.findIndex(o => o.text === r.text) === i).slice(0, 2)
@@ -118,6 +123,7 @@ const wordsOf = (s: Step) => {
 
 /** What he does with only a word for it. All that is not here, and not in the words below, is only in his head or too small for a row. */
 const PLAIN: Record<string, string> = { eat: 'Eat', drink: 'Drink', wash: 'Wash', sleep: 'Sleep', rest: 'Rest', relieve_yourself: 'Relieve himself', walk: 'Walk on', offer_food: 'Offer food', sing: 'Sing', draw: 'Draw', water_plants: 'Water the plants', read_letter: 'Read a letter', write_letter: 'Write a letter', write_text: 'Write on his paper', read_text: 'Read' }
+const ofHis = (t: string) => t.replace(/\b(?:my|your)\b/gi, 'his')
 const the = (t: string) => (/^(?:the|my|a|an|his) |^\p{Lu}/u.test(t) ? t.replace(/^my /, 'his ') : `the ${t}`), INTO = /\b(?:basket|pot|cup|trap|store|storehouse|pit|hole|bag|box|water|pool|stream|lake)\b/
 /** An act that he chose, for a visitor: "Put 2 poles on the ground". Nothing about how it ends. */
 export function actWords(name: string, input: unknown): string | undefined {
@@ -129,7 +135,8 @@ export function actWords(name: string, input: unknown): string | undefined {
       case 'look_at': return of('target') && `Look at ${the(of('target'))}`
       case 'gather': return of('what') && `Gather ${counted(of('what'))}`
       case 'pick_up': return of('thing') && `Pick up ${counted(of('thing'))}`
-      case 'put_down': { const what = counted(of('what')), on = of('on'); return on ? `Put ${what || 'what he holds'} ${INTO.test(on) ? 'into' : 'on'} ${the(on)}` : `Lay down ${what || 'what he holds'}` }
+      case 'put_down': { const what = counted(of('what')), on = of('on'); return on ? `Put ${what || 'what he holds'} ${INTO.test(on) ? 'into' : 'on'} ${the(on)}` : `Lay down ${[what || 'what he holds', of('for') && forWords(ofHis(of('for')).replace(/^for /i, ''))].filter(Boolean).join(' ')}` }
+      case 'bring': { const things = wanted(i.things).map(o => { const k = parse(o.what)?.what; return k ? some(o.n, k) : /^\d/.test(o.what) ? o.what : `${o.n} ${o.what}` }), to = ofHis(of('to')); return things.length ? `Fetch ${list(things)}${to && !/^here$/i.test(to) ? ` for ${the(to)}` : ''}` : undefined }
       case 'eat': return of('what') ? `Eat ${of('what')}` : PLAIN.eat
       case 'wear': return of('thing') && `Put on ${the(of('thing'))}`
       case 'go_on': return of('thing') ? `Go on with ${the(of('thing'))}` : 'Go on with his work'
@@ -147,7 +154,8 @@ const CHOSEN = 2 // of the acts that he has chosen so many are shown
 function chosen(s: Step | undefined, row: number | undefined): Next[] {
   if (!s || row === undefined || s.id < row || (s.stop && s.stop !== 'tool_use')) return []
   const all = (s.did ?? []).flatMap(d => (d.result === undefined ? [actWords(d.name, d.input)] : [])).filter((t, i, l) => !!t && t !== l[i - 1]) as string[]
-  return all.slice(0, CHOSEN).map((text, i) => ({ when: i ? 'Then' : 'After this', text, chosen: true }))
+  const goes = s.did?.find(d => d.result === undefined)?.name === 'bring' // it takes an hour, and he does it now
+  return all.slice(0, CHOSEN).map((text, i) => ({ when: i ? 'Then' : goes ? 'Now' : 'After this', text, chosen: true }))
 }
 
 // ---- what a visitor reads about his body and his things. None of it reaches him
@@ -211,9 +219,10 @@ export function onMind(journal: Pick<Journal, 'back' | 'after'>, wishes: { all: 
     const w = at === undefined ? wishes.working : undefined
     const open = wishes.all.filter(w => (at === undefined ? w.is === 'open' : w.at <= at && (w.is === 'open' || (w.ended ?? 0) > at)))
     const { thought, next } = split(text), now = cares?.now ?? at ?? s.at, dead = !!cares?.state.died, acts = chosen(newest, at === undefined ? cares?.row : undefined)
+    const last = newest && newest !== s && !dead ? (newest.did ?? []).flatMap(d => (d.result !== undefined && !NOT_DONE.has(d.result) ? [actWords(d.name, d.input)] : [])).findLast(t => t) : undefined // with "quiet" many goes have no words
     if (at === undefined && cares?.state.built) for (const w of open) { markHours(w, now); markEnds(w, cares.state, now) } // time can go by since his last thought
-    return { at: s.at, day: dayNumber(born, s.at), clock: clockTime(s.at), feeling: s.feeling, words: text.replace(/\s+/g, ' ').trim(), thought: shorter(thought || next),
-      next: dead ? [] : [...acts, ...(at === undefined && cares?.job ? [cares.job] : []), ...ahead({ text: thought ? next : '', at: s.at }, w, at === undefined ? open : [], now, cares?.state.activity?.kind === 'sleep').filter(n => !cares?.job || (n.when !== cares.job.when && !alike(cares.job.text, n.text))).slice(0, cares?.job ? 1 : 2).map(n => (acts.length && n.when === 'After this' ? { ...n, when: 'After that' } : n))],
+    return { at: s.at, day: dayNumber(born, s.at), clock: clockTime(s.at), feeling: s.feeling, words: text.replace(/\s+/g, ' ').trim(), thought: shorter(thought || next), ...(last && { silent: { clock: clockTime(newest!.at), does: last } }),
+      next: dead ? [] : [...acts, ...(at === undefined && cares?.job ? [cares.job] : []), ...ahead({ text: thought ? next : '', at: s.at, ...(last && { since: true as const }) }, w, at === undefined ? open : [], now, cares?.state.activity?.kind === 'sleep').filter(n => !cares?.job || (n.when !== cares.job.when && !alike(cares.job.text, n.text))).slice(0, cares?.job ? 1 : 2).map(n => (acts.length && n.when === 'After this' ? { ...n, when: 'After that' } : n))],
       lately: dead ? [] : lately(cares?.state.events ?? [], now).map(e => ({ clock: clockTime(e.at), text: e.text, ...(dayOf(e.at) < dayOf(now) && { yesterday: true as const }) })), builds: !dead && cares?.state.built ? building(cares.state) : null,
       plan: w?.plan ? { wish: first(w.text), steps: w.plan, now: w.plan.indexOf(openStep(w)!) } : null, wants: w ? [] : open.slice(-WANTS).reverse().map(w => first(w.text)), ...(cares && at === undefined && cared(cares, w, open)) }
   }

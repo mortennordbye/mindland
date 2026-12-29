@@ -7,7 +7,7 @@ import { fromPaws, isDeed, isSpeech } from '../shared/speech.ts'
 import type { State } from '../shared/state.ts'
 import { alike, words } from './alike.ts'
 import { nextDeed } from './didof.ts'
-import { called, farOf, stillTakes, wantsOf } from './begun.ts'
+import { called, farOf, stillTakes, wantsOf, workWords } from './begun.ts'
 import type { Lore } from './lore.ts'
 import type { Memory, Moment } from './memory.ts'
 import { amount, haveAt } from './present.ts'
@@ -44,7 +44,7 @@ export function jobOf(text: string, now: number, lived: number, open: readonly W
 export function jobNeeds(j: Job, s: State, lore: Pick<Lore, 'forWork'> | undefined, now: number): string | undefined {
   const mine = words(j.text), b = s.built.filter((b): b is Built & { what: FormName } => b.left > 0 && !b.held && b.what !== 'mailbox').map(b => ({ b, n: [...words(called(b))].filter(w => mine.has(w)).length })).filter(o => o.n).sort((a, b) => b.n - a.n || far(a.b, s) - far(b.b, s))[0]?.b
   if (b) {
-    const takes = wantsOf(b.what, haveAt(s, b, true), b), lacks = takes.open.filter(o => o.state === 'none').map(o => o.takes.split(/, | or /)), name = called(b), knows = lacks.length ? lore?.forWork(lacks, b, s, now) : undefined
+    const takes = wantsOf(b.what, haveAt(s, b, true, workWords(b)), b), lacks = takes.open.filter(o => o.state === 'none').map(o => o.takes.split(/, | or /)), name = called(b), knows = lacks.length ? lore?.forWork(lacks, b, s, now) : undefined
     return sayable(`${/^(?:the|your) /i.test(name) || /^\p{Lu}/u.test(name) ? name[0]!.toUpperCase() + name.slice(1) : `The ${name}`} ${/(?<!s)s$/.test(name.split(' of ')[0]!) ? 'are' : 'is'} ${farOf(b)}. ${stillTakes(takes, far(b, s) < 9)}${knows ? ` ${knows.says}` : ''}`)
   }
   const kind = stuffIn(j.text)

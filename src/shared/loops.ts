@@ -24,7 +24,7 @@ export const MOST_LOOPS = 50
 
 /** The tools that do something in the land, and where each one says with what. The first word that is in a list counts. */
 export const DOES: Record<string, readonly string[]> = {
-  walk_to: ['target'], walk_softly_to: ['target'], walk: [], look_at: ['target'], pick_up: ['thing'], put_down: ['on', 'what'], gather: ['what'], eat: ['what'], drink: [], wash: [], sleep: [], rest: [], relieve_yourself: [],
+  walk_to: ['target'], walk_softly_to: ['target'], walk: [], look_at: ['target'], pick_up: ['thing'], put_down: ['on', 'what'], gather: ['what'], bring: ['to'], eat: ['what'], drink: [], wash: [], sleep: [], rest: [], relieve_yourself: [],
   offer_food: ['animal'], try: ['on', 'things', 'where'], go_on: ['thing'], take_apart: ['thing'], wear: ['thing'], water_plants: [], read_letter: [],
 }
 /** The tools that only say, feel, keep, write, draw or name something. The land gives no answer to them. */
