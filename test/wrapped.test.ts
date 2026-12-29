@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import { test } from 'node:test'
 import { build } from 'esbuild'
+import * as THREE from 'three'
 import { Past } from '../src/server/past.ts'
 import { outside } from '../src/server/window.ts'
 import { scenesOf } from '../src/server/scenes.ts'
@@ -13,12 +14,13 @@ import { factsOf, ownOf, Wrapped } from '../src/server/wrapped.ts'
 import { World } from '../src/server/world.ts'
 import { LAND } from './home.ts'
 import { DAY, dayOf, HOUR, MINUTE } from '../src/shared/clock.ts'
+import { height } from '../src/shared/land.ts'
 import { dayStart, type Mark, type Moment } from '../src/shared/past.ts'
 import type { State } from '../src/shared/state.ts'
 import { AIM, asFar, bestOf, choose, daysFor, MOST, seasonNo, tell, titleOf, type Best, type Big, type Facts, type Scene, type Step, type Story } from '../src/shared/story.ts'
 import { awayNow, newest, signOf } from '../src/web/ready.ts'
 import { spoken } from '../src/web/cards.ts'
-import { timeAt } from '../src/web/wrapped.ts'
+import { listed, timeAt } from '../src/web/wrapped.ts'
 
 const dir = () => mkdtempSync(join(tmpdir(), 'ai-wrapped-')), D0 = 62000, T0 = dayStart(D0) + 8 * HOUR
 type Kept = Moment<{ name: string; state: State; page: null }>
@@ -306,4 +308,25 @@ test('the camera shows an animal also when he sits in his shelter, and says when
   v.state = { ...v.state, built: [home('frame'), home('cover')] as unknown as State['built'] }
   const shot = (more: object) => stage.aim({ from: T0, at: T0, x, z, ...more }, v as never, 1.4), to = (d: number) => [x + Math.sin(open + 0.6) * d, z + Math.cos(open + 0.6) * d]
   assert.equal(await shot({ see: to(4), size: 0.25 }), true); assert.equal(await shot({ see: to(4), size: 0.02 }), false); assert.equal(await shot({}), true)
+})
+
+test('after a bare greeting other words to an animal are told, and a second bare one is not', t => {
+  const says = ['Good morning, dog.', 'I have dug up fat roots by the river, dog.', 'Hello, dog.', 'Hedgehog, the rain comes. Sleep under my roof.'], s = told(life(t)(says.map((w, i) => ({ t: T0 + 2 * i * HOUR, event: `Said: "${w}"` }))))
+  assert.deepEqual(cuts(s).map(c => c.big).filter(b => b.startsWith('"')), [0, 1, 3].map(i => `"${says[i]}"`))
+})
+test('a scene that lost its only card is not in the list, and a day of the time away is', () => {
+  const cards = [{ scene: 0, line: 'He ate' }, { scene: 2, line: 'He slept' }, { scene: 1 }]
+  assert.deepEqual([{}, {}, {}, { day: 4 }].map((c, i) => listed(c, i, cards)), [true, false, true, true])
+})
+test('the camera takes the best spot that shows the animal, with both in the picture, and his words never go out', async t => {
+  const { openStage } = await import('../src/web/stage.ts'), stage = openStage({ renderer: { setPixelRatio() {}, setSize() {}, shadowMap: {}, render(_: unknown, c: THREE.PerspectiveCamera) { cam = c.clone() } }, land: { ground: { take() {} }, update() {} }, garden: { made: { page() {} } }, pieces: { ready: () => Promise.resolve() }, reach: 100 } as never)
+  let cam!: THREE.PerspectiveCamera, seen = 0, gone = 0
+  const v = life(t)([{ t: T0 }])[0]!.v, on = (x: number, y: number, z: number) => Math.abs(new THREE.Vector3(x, y, z).project(cam).x)
+  for (let i = 0; i < 60; i++) for (const wide of [1.27, 0.46]) {
+    const [x, z] = [LAND.at[0] + 9 * Math.sin(i * 1.9) * (i % 5), LAND.at[1] + 9 * Math.cos(i * 1.9) * (i % 5)], d = 2.2 + (i % 4) * 1.5, see = [x + Math.sin(i) * d, z + Math.cos(i) * d] as [number, number], state = { ...v.state, x, z }, shot = { from: T0, at: T0, x, z, see, size: 0.35 }
+    const shown = await stage.aim(shot, { ...v, state } as never, wide)
+    if (shown) { seen++; stage.draw({ ...v, state } as never, T0, 0.02, 4, { w: 900 * wide, h: 900, sharp: 1 }); assert(on(x, height(x, z) + 0.5, z) < 1 && on(see[0], height(...see) + 0.2, see[1]) < 1, `out of the picture at ${i} ${wide}`) } else gone++
+    assert.equal(await stage.aim({ ...shot, said: true }, { ...v, state } as never, wide), true)
+  }
+  assert(gone < 55, `${gone} of ${seen + gone} go out`) // 68 when only the cheapest spot was asked
 })

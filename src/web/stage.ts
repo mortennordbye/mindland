@@ -12,6 +12,7 @@ import type { Pieces } from './pieces.ts'
 import type { Scene } from './scene.ts'
 import { behindBuilt, roomAt, sideOf } from './sight.ts'
 
+const EDGE = 0.92, BODY = 0.25 // of the free half of the picture: so far to the side may he and the animal reach. BODY: metres from his middle to his side
 const REACH = 170, JUMP = 9 // metres of land that must be there before a shot begins, and a move that is a cut
 const ease = (k: number) => { const x = Math.min(1, Math.max(0, k)); return 1 - (1 - x) ** 3 }
 /** Plays moments of the past in the real land for Wrapped: the camera flies to him, goes slowly round him and stays with him. The scene of the window belongs to it while Wrapped is open. */
@@ -44,7 +45,7 @@ export function openStage(o: { renderer: THREE.WebGLRenderer; land: Scene; garde
   /** Where the camera sees both him and an animal or a thing: not through trees, not too far away, and with nothing at the edge. wide: of the free part of the picture. */
   const both = (v: View, x: number, z: number, heading: number, [sx, sz]: readonly [number, number], wide: number, size?: number, up?: number) => {
     const a = Math.atan2(sx - x, sz - z), part = up !== undefined, high = Math.tan(((wide < 1 ? 46 : 36) * Math.PI) / 360), half = high * wide * 0.64, built = v.state.built, y = standing(built, x, z) + 1.5
-    let best = { side: a, far: 6, k: 0.5, shown: false }, least = Infinity, ground = height(sx, sz) + (up ?? 0)
+    let best = { side: a, far: 6, k: 0.5, shown: false }, least = Infinity, good: typeof best | undefined, cheap = Infinity, ground = height(sx, sz) + (up ?? 0)
     // An animal far from him stands in front, and he is small behind it. Else it would be a dot in the grass.
     const away = Math.hypot(sx - x, sz - z), spots = [...Array(20).keys()].flatMap(i => (part ? [4.6, 5.6, 6.8] : [3.8, 4.6, 5.6, 6.8]).map(r => [(i * Math.PI) / 10, r, 0.3 * (r - 3.8) + 0.4 * Math.max(0, away - 6)] as const)).concat(away > 6 ? [-0.24, -0.12, 0, 0.12, 0.24].flatMap(off => [3.9, 4.8].map(d => [off, away + d, 0.5] as const)) : size && size < 0.5 && away > 2 ? [-0.36, -0.24, -0.12, 0.12, 0.24, 0.36].flatMap(off => [2, 2.6, 3.4].map(d => [off, away + d, 0.4] as const)) : []) // a small animal is near the camera
     for (const [turn, r, costs] of spots) {
@@ -53,14 +54,16 @@ export function openStage(o: { renderer: THREE.WebGLRenderer; land: Scene; garde
       const large = size === undefined ? 1 : size / (2 * near * high) // its part of the height of the picture
       // The camera goes a little nearer and round him, and stays out of trunks and homes there too.
       const hides = ([[0, 1], [0.05, 1], [0.09, 0.9], [0.3, 0.8]].some(([on, k]) => solid(v, x + Math.sin(side + on!) * r * k!, z + Math.cos(side + on!) * r * k!, undefined)) ? 9 : 0) + crowded(v, c) + rocky(x, z, c) + 0.7 * rocky(sx, sz, c) + hidden(x, z, c, built) + (part ? 0 : 0.7 * hidden(sx, sz, c, built)) + 20 * Math.max(0, 0.12 - large) + costs + 0.05 * Math.min(8, near) + 0.35 * (1 - Math.cos(side - heading))
-      if (hides < least) for (const k of [0.25, 0.4, 0.55]) {
+      const clear = large >= 0.065 && hides < 9 && (part || (hidden(sx, sz, c, built) < 1.5 && hidden(x, z, c, built) < 1.5))
+      if (hides < least || (clear && hides < cheap)) for (const k of [0.25, 0.4, 0.55]) {
         const to = Math.atan2(x + (sx - x) * k - c.x, z + (sz - z) * k - c.z), turned = (px: number, pz: number) => { const b = Math.atan2(px - c.x, pz - c.z) - to; return Math.atan2(Math.sin(b), Math.cos(b)) }, off = (px: number, pz: number) => { const by = Math.abs(turned(px, pz)); return by > 1.4 ? 9 : Math.tan(by) }
         const under = part ? 0 : ((y - 0.1 - ground) / near - 1.1 / r) / high, low = under > 0.3 && (wide < 1 || turned(sx, sz) > -0.2) // under: 0 the middle of the picture, 1 its lower edge. low: the words stand there
         const bad = hides + (low ? 3 : 0) + 3 * Math.max(0, under - 0.35) + 20 * Math.max(0, under - 0.8) + 8 * (Math.max(0, off(x, z) - half) + Math.max(0, off(sx, sz) - half)) + 0.4 * Math.max(off(x, z), off(sx, sz)) + (part ? 0 : (near < r && turned(sx, sz) > -0.06 ? 0.8 : 0) + 8 * Math.max(0, 0.24 - Math.abs(turned(sx, sz) - turned(x, z)))) // nobody stands behind him, and the words stand at the left, below: what is near stands at the right
-        if (bad < least) { least = bad; best = { side, far: r, k, shown: large >= 0.065 && under < 0.95 && (part || (hidden(sx, sz, c, built) < 1.5 && hidden(x, z, c, built) < 1.5)) } }
+        if (bad < least) { least = bad; best = { side, far: r, k, shown: false } }
+        if (clear && bad < cheap && under < 0.95 && !(wide < 1 ? under > 0.8 : under > 0.55 && turned(sx, sz) > -0.12) && Math.max(off(x, z) + BODY / r, off(sx, sz) + (size ?? 0) / near) < EDGE * high * wide && (near < r || Math.abs(turned(sx, sz) - turned(x, z)) > (BODY + 0.15 + (size ?? 0) / 2) / r)) { cheap = bad; good = { side, far: r, k, shown: true } }
       }
     }
-    return best
+    return good ?? best
   }
   return {
     /** Waits for the land and finds the place of the camera. v: the state at the end of the shot. False: the animal that it is about cannot be shown. */
@@ -76,7 +79,11 @@ export function openStage(o: { renderer: THREE.WebGLRenderer; land: Scene; garde
       if (s.see && !sky) {
         const d = Math.hypot(s.see[0] - p.x, s.see[1] - p.z)
         // At home an animal beside him is in the picture from its open front too.
-        if (s.up !== undefined || (d < 14 && d > (roomAt(v.state.built, p.x, p.z) ? 2 : 0.5))) { const b = both(v, p.x, p.z, p.heading, s.see, wide, s.size, s.up), k = b.k; shown = b.shown || s.size === undefined; side = b.side; far = b.far; lift = b.far > 8 ? 1.25 : 1.5; it = { x: (s.see[0] - p.x) * k, y: s.up === undefined ? 0 : (s.up - 0.45) * k, z: (s.see[1] - p.z) * k } }
+        if (s.up !== undefined || (d < 14 && d > (roomAt(v.state.built, p.x, p.z) ? 2 : 0.5))) {
+          const b = both(v, p.x, p.z, p.heading, s.see, wide, s.size, s.up), k = b.k; shown = b.shown || s.size === undefined
+          // What he says is always told: when the animal cannot be shown, one sees him alone.
+          if (shown || !s.said) { side = b.side; far = b.far; lift = b.far > 8 ? 1.25 : 1.5; it = { x: (s.see[0] - p.x) * k, y: s.up === undefined ? 0 : (s.up - 0.45) * k, z: (s.see[1] - p.z) * k } } else shown = true
+        }
       }
       still = !!roomAt(v.state.built, p.x, p.z); pull = 1; to = side; fresh = true; asked = 0
       return shown

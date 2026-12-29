@@ -42,6 +42,8 @@ export function timeAt(s: Shot, sec: number, seconds: number): { now: number; ra
   return t < fast ? { now: s.from + t * rate, rate } : { now: slow + t - fast, rate: 1 }
 }
 
+/** Is this scene in the list at the side? One that lost its only card has nothing to play. */
+export const listed = (c: { day?: number }, i: number, cards: { scene?: number; line?: string }[]) => c.day !== undefined || cards.some(o => o.scene === i && o.line !== undefined)
 let sheet: HTMLDialogElement | undefined
 const drawn = new Map<number, HTMLCanvasElement>()
 /** Wrapped: the cards of a story go on by themselves over the land of the window. */
@@ -86,7 +88,7 @@ export default async function wrapped(o: Given) {
       scene.setAttribute('aria-controls', steps.id)
       return { scene, steps, cards: marks }
     })
-    panel.replaceChildren(el('h2', { textContent: title() }), el('ol', {}, ...rows.map(r => el('li', {}, r.scene, r.steps))), ...(all?.length ? [Object.assign(row(() => { full(); lines[0]?.focus() }, `All ${all.length} things of this day`), { className: 'all' })] : []))
+    panel.replaceChildren(el('h2', { textContent: title() }), el('ol', {}, ...rows.flatMap((r, i) => (listed(list[i]!, i, cards) ? [el('li', {}, r.scene, r.steps)] : []))), ...(all?.length ? [Object.assign(row(() => { full(); lines[0]?.focus() }, `All ${all.length} things of this day`), { className: 'all' })] : []))
     marked()
   }
   const title = () => (story!.of === 'away' ? 'What he did, day by day' : story!.which === story!.now ? 'What he did today' : `What he did on day ${story!.which}`)

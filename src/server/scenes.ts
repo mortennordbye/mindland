@@ -61,8 +61,8 @@ const named = (text: string) => [...new Set(text.toLowerCase().split(/[^a-z]+/).
 const POLITE = /\b(?:hello|hi|hey|good|morning|day|evening|night|goodnight|little|young|old|like|want|will|may|can|going|here|there)\b/g
 /** What he says to an animal, without the greeting and without its name. */
 const beyond = (text: string) => { const t = text.toLowerCase(); return words(t.replace(POLITE, ' ').replace(/[a-z]+/g, w => (ANIMALS.has(w) || BIRDS.has(w) ? ' ' : w))) }
-/** Does he say nearly the same to an animal as before? Half of the shorter one is in the other one, or it is a bare greeting. */
-const greets = (a: string, b: string) => { const p = beyond(a), q = beyond(b), [few, many] = p.size < q.size ? [p, q] : [q, p]; return 2 * [...few].filter(w => many.has(w)).length >= few.size }
+/** Does he say nearly the same to an animal as before? Half of the shorter one is in the other one, or it is a bare greeting. a: the older one. After a bare greeting other words are new. */
+const greets = (a: string, b: string) => { const p = beyond(a), q = beyond(b), [few, many] = p.size < q.size ? [p, q] : [q, p]; return !q.size || (!!p.size && 2 * [...few].filter(w => many.has(w)).length >= few.size) }
 /** How high they are, in metres. */
 const SIZE: Record<string, number> = { dog: 0.6, cat: 0.35, hen: 0.4, pig: 0.7, cow: 1.3, horse: 1.6, hedgehog: 0.2, fox: 0.45, squirrel: 0.25, mouse: 0.1, magpie: 0.25, birds: 0.15 }
 /** Where the first of these animals is that is near him, and how high it is: for the camera. */
