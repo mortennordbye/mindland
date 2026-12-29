@@ -34,6 +34,7 @@ import { animalsIn, spokeTo } from './spoke.ts'
 import { cut, saidLine, SPEAKS, whole, type Speech } from './speech.ts'
 import { dayGone, dreamCost, gapAfter, LEFT, notHis, STOPPED, stopsChain, type Last } from './pace.ts'
 import { HEAD, lastWords, outcomes, TalkFile, type Held, type LastWords } from './talk.ts'
+import { listIn, REST, THEN } from './then.ts'
 import { unsaved } from './keep.ts'
 import { LOOK_AFTER } from './usual.ts'
 import { triedIn } from './tried.ts'
@@ -56,7 +57,7 @@ export const IN_A_ROW = ' In one moment you can do some things one after the oth
 /** The same with "sense": his body has always done it so. */
 export const EACH_BEGINS = ' Each one begins when the one before it is over, at the place where you are then.'
 /** With "rows" it says how a piece of work goes in one thought. It takes the place of IN_A_ROW. */
-export const ROWS = ' What you have in mind you do in one go: you think once, and then you do all its acts one after the other, not only the first. What is far away now is near you when you have walked there. So you walk to it, pick it up, walk back, and lay it down or tie it, and all of that is one go. Only when something comes between, or one of the acts does not work, you stop there.'
+export const ROWS = ' What you have in mind you do in one go. When you walk somewhere, you know what you go there for, and you do that when you are there, one act after the other. Only when something comes between, or one of the acts does not work, you stop there.'
 /** With "voice": how he talks and thinks. It stands before his rules, and in the first text of his nights too. */
 export const VOICE = "You live alone out here, and you talk the way you think: rough, short, half a sentence when half is enough. You say I'm, don't and can't. You grumble about the cold, the wet, your back and your empty belly. When something goes wrong or hurts, a curse comes out loud before anything else, shit or damn or bloody hell, at the rain, the wood or your own paws. When something goes right at last, that comes out loud too. Tired, you have two words. Glad, you talk too much. Hurt or afraid, you make no jokes. You are kind, but it comes out sideways. When all is quiet you mostly say nothing, or you mutter, sigh or laugh. You do not greet everybody, and you do not say a thing twice. You never swear at somebody who comes to see you, and you never talk down on a kind of people. What you do, plan and keep you name plainly, so that you understand it later. Your old thoughts and what you kept sound stiffer than you do."
 /** His own rules stand behind all that is true for everybody. Only with "wise". */
@@ -125,7 +126,7 @@ function selfLines(j: Step): { at: number; text: string }[] {
 
 /** The thought that goes with an act, and the act without it. */
 const thoughtIn = (input: unknown) => { const t = (input as Record<string, unknown> | null)?.[HEAD]; return typeof t === 'string' ? t.trim() : '' }
-const actIn = (input: unknown): Record<string, unknown> => { const { [HEAD]: _, ...rest } = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>; return rest }
+const actIn = (input: unknown): Record<string, unknown> => { const { [HEAD]: _, [THEN]: _then, ...rest } = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>; return rest }
 
 export class Mind {
   #o: Options
@@ -670,7 +671,8 @@ export class Mind {
     if (first || !this.#began) this.#began = size
     if (!long) purse.pay(usd)
     if (over()) return // he died before the answer came: nobody has this thought, also when he came back in between
-    const calls = m.content.filter(b => b.type === 'tool_use'), empty = !calls.length && !m.content.some(b => b.type === 'text' && b.text.trim()) // without words and without acts he did nothing
+    // With "rows" a walk has a list of what he does there. Each part of it is an act like all others. It has the id of its walk, for Claude wants one answer for each call.
+    const calls = m.content.filter(b => b.type === 'tool_use').flatMap(({ id, name, input }) => { const { acts, more } = grows('rows') ? listIn(name, input) : { acts: [], more: false }; return [{ id, name, input: input as unknown, of: '', more }, ...acts.map(a => ({ id, name: a.name, input: a.input as unknown, of: thoughtIn(input), more }))] }), empty = !calls.length && !m.content.some(b => b.type === 'text' && b.text.trim()) // without words and without acts he did nothing
     this.#silent = empty ? this.#silent + 1 : 0
     const good = calls.length ? m.stop_reason === 'tool_use' : m.stop_reason === 'end_turn' && this.#silent <= SILENT
     const failed = new Set<number>(), unsure = new Set<number>() // what he did and what did not work, and where nobody knows it
@@ -710,6 +712,16 @@ export class Mind {
     const { woke } = world.state, night = () => grows('rows') && world.state.woke !== woke // he slept in the row, and looks again before he does the rest
     const signs = grows('rows') ? new Set<Wish>() : undefined // one row is one sign, for its acts often have one thought together
     let round = 0; if (quick) this.#rounds.after(world.state, world.now())
+    let told: string[] = [], of = '' // what he reads for this call: of the walk, and then of each act of its list
+    /** The answer is on the disk before the next act begins, so until then it says that he did not get to the rest. */
+    const tell = (i: number, content: string, bad: boolean, again = false) => {
+      const c = calls[i]!, open = !stopped && (calls[i + 1]?.id === c.id || (c.more && calls[i + 1]?.id !== c.id))
+      if (again) told[told.length - 1] = content
+      else if (of === c.id) told.push(content)
+      else { told = [content]; of = c.id; this.#results.push({ type: 'tool_result', tool_use_id: c.id, content, is_error: bad }) }
+      this.#results.at(-1)!.content = [...told, ...(open ? [REST.open] : [])].filter(Boolean).join(' ')
+    }
+    let quiet = '' // the call whose rest he heard of already
     for (const [i, c] of calls.entries()) {
       if (over()) return
       const slept = world.state.activity.kind === 'sleep' // his body was faster than his mind
@@ -717,7 +729,8 @@ export class Mind {
       await world.settled()
       if (over()) return
       if (stopped && !(stopped === LEFT && INSIDE.has(c.name))) { // a visitor who asked gets his answer, also when his paws could not do what came before it
-        this.#results.push({ type: 'tool_result', tool_use_id: c.id, content: stopped, is_error: true })
+        if (quiet !== c.id) tell(i, of !== c.id ? stopped : stopped === LEFT ? REST.left : REST.stopped, true)
+        quiet = c.id
         Object.assign(did[i]!, { result: stopped, ok: false })
         this.#save(); journal.write({ ...step, did }, i === calls.length - 1)
         continue
@@ -729,7 +742,7 @@ export class Mind {
       if (over()) return
       const { ties } = world.grown, a = world.state.activity, move = { name: c.name, input: actIn(c.input), ...(a !== body && a.kind === 'gather' && { n: a.many }) }
       if (!slept && !usual) ties?.did(move, ok && worked, from, world.state)
-      this.#results.push({ type: 'tool_result', tool_use_id: c.id, content, is_error: !ok })
+      tell(i, content, !ok)
       Object.assign(did[i]!, { result: content, ok, begun: usual ? worked : world.state.activity !== body && world.state.activity.kind !== 'idle' }) // for the log only
       if (content.endsWith(UNSURE)) unsure.add(i)
       if (ok && !worked) failed.add(i)
@@ -742,10 +755,10 @@ export class Mind {
       await world.settled()
       const short = this.#short(c.name, actIn(c.input), world.now() - from), news = deeds(world.state.events.filter(e => !had.has(e))).map(e => e.text), nothing = news.some(t => NOTHING_CAME.test(t))
       if (ok && nothing && !unsure.has(i)) { failed.add(i); ties?.did(move, false, world.now()) }
-      if (this.#lived !== undefined && ok && !unsure.has(i)) { this.#learns(c.name, actIn(c.input), content, news, failed.has(i)); this.#chose(c.name, actIn(c.input), thoughtIn(c.input) || (grows('rows') && head) || m.content.flatMap(b => (b.type === 'text' ? [b.text] : [])).join(' '), news, failed.has(i), look.heard.length > 0, signs) }
+      if (this.#lived !== undefined && ok && !unsure.has(i)) { this.#learns(c.name, actIn(c.input), content, news, failed.has(i)); this.#chose(c.name, actIn(c.input), thoughtIn(c.input) || c.of || (grows('rows') && head) || m.content.flatMap(b => (b.type === 'text' ? [b.text] : [])).join(' '), news, failed.has(i), look.heard.length > 0, signs) }
       if (!slept && ok && !unsure.has(i)) world.grown.by('interest', p => p.came({ name: c.name, input: actIn(c.input), result: content, news, failed: failed.has(i) }))
       if (!slept && ok && !unsure.has(i)) world.grown.by('better', p => p.came({ name: c.name, input: actIn(c.input), result: content, news, failed: failed.has(i) }))
-      if (ok && short && !unsure.has(i) && !(c.name === 'sleep' && failed.has(i))) { this.#results.at(-1)!.content = did[i]!.result = content.replace(/\.$/, ', but only for a short time.'); this.#save(); write() } // when he only came to his bed, he did not sleep
+      if (ok && short && !unsure.has(i) && !(c.name === 'sleep' && failed.has(i))) { tell(i, did[i]!.result = content.replace(/\.$/, ', but only for a short time.'), !ok, true); this.#save(); write() } // when he only came to his bed, he did not sleep
       const but = cut(did.flatMap((d, i) => (d.result && (!d.ok || failed.has(i)) ? [d.result] : [])).join(' '), 300)
       if (but && this.#kept.length) this.#o.memory.failed(this.#kept, but)
       if (!quick) continue

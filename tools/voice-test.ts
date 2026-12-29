@@ -16,6 +16,7 @@ import { INSIDE } from '../src/server/mind-tools.ts'
 import { CONTACT, Mind, type Client } from '../src/server/mind.ts'
 import type { Being, Pets } from '../src/server/pets.ts'
 import { HEAD } from '../src/server/talk.ts'
+import { listIn, THEN } from '../src/server/then.ts'
 import { World } from '../src/server/world.ts'
 import { DAY, HOUR, hourOf } from '../src/shared/clock.ts'
 import { GROWS, setGrow, type Grow } from '../src/shared/grow.ts'
@@ -59,7 +60,7 @@ export async function life(grow: Grow[], start: number) {
   Object.assign(w.state, { slept: start - 4 * HOUR, diary: KEPT.map((text, i) => ({ at: start - (3 - i) * HOUR, text })) })
   const mind = new Mind({ world: w, client, purse: new Purse(dir, 1e6, clock.now), see: async () => Buffer.from('x'), name: 'Kåre', model: MODEL, gap: 120_000, memory, journal: new Journal(dir), long: false })
   const h = {
-    w, memory, s, clock, get asked() { return asked! },
+    w, memory, s, clock, mind, get asked() { return asked! },
     stand: ([x, z]: readonly [number, number]) => { Object.assign(w.state, { x, z, activity: { kind: 'idle' } }) },
     holds: (has: Record<string, number>) => { w.state.carry = Object.fromEntries(Object.entries(has).map(([k, n]) => [k, { n, old: 0, wet: 0 }])) },
     body: (more: Partial<World['state']['body']> = {}) => { const at = clock.now(); Object.assign(w.state, { relieved: at - HOUR, washed: at - 5 * HOUR, drank: at - HOUR, waits: null }); w.state.body = { ...w.state.body, at, food: 70, water: 85, warm: 70, health: 95, calm: 75, company: 60, purpose: 70, wet: 0, fear: 0, sick: 0, hurt: 0, ...more } },
@@ -122,10 +123,10 @@ export function answerOf(moment: number, arm: Arm, n: number, content: readonly 
   for (const b of content) {
     if (b.type === 'text' && b.text.trim()) thought.push(b.text.trim())
     if (b.type !== 'tool_use') continue
-    const { [HEAD]: head, ...input } = (b.input ?? {}) as Record<string, unknown>
+    const { [HEAD]: head, [THEN]: _then, ...input } = (b.input ?? {}) as Record<string, unknown>
     if (typeof head === 'string' && head.trim()) thought.push(head.trim())
     if (b.name === 'say') said.push(String(input.words ?? '')); else if (b.name === 'talk_to_yourself') thought.push(String(input.words ?? ''))
-    else acts.push(`${b.name}${Object.keys(input).length ? ` ${Object.values(input).flat().map(v => (typeof v === 'object' ? JSON.stringify(v) : String(v))).join(', ')}` : ''}`)
+    else for (const a of [{ name: b.name, input }, ...listIn(b.name, b.input).acts]) acts.push(`${a.name}${Object.keys(a.input).length ? ` ${Object.values(a.input).flat().map(v => (typeof v === 'object' ? JSON.stringify(v) : String(v))).join(', ')}` : ''}`)
   }
   return { moment, arm, n, thought, said, acts, stop }
 }

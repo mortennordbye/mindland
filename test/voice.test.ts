@@ -20,6 +20,7 @@ import { spokeTo, talksTo } from '../src/server/spoke.ts'
 import { tone } from '../src/server/taste.ts'
 import { Will } from '../src/server/will.ts'
 import type { Wish } from '../src/server/wishes.ts'
+import { THEN } from '../src/server/then.ts'
 import { World } from '../src/server/world.ts'
 import { DAY, HOUR, until } from '../src/shared/clock.ts'
 import { isLoud, whines } from '../src/shared/speech.ts'
@@ -54,8 +55,8 @@ test('off: his first text and his tools are as before, and each switch changes o
   assert.equal(first(voice), `${first(was)}\n\n${VOICE}`); assert.match(head(voice), /as raw as it comes: a curse/); assert.match(tool(voice, 'say').description!, /a curse, a laugh/); assert.match(tool(voice, 'talk_to_yourself').description!, /^Mutter/)
   const other = (p: Sent) => p.tools!.map(o => JSON.stringify(o).replaceAll(head(p), '')).filter(o => !/"name":"(say|talk_to_yourself)"/.test(o)) // a wish, what he keeps and all else are asked for as before
   assert.deepEqual(other(voice), other(was))
-  const plain = (l: string[]) => l.map(o => o.replace(/ After a walk in the same go, (?:near|beside) you means where you are then\.| The next acts of the same go you do where you have come to\./g, '')), on = other(rows)
-  assert.deepEqual(plain(on), other(was)); assert.deepEqual(on.filter((o, i) => o !== other(was)[i]).map(o => (JSON.parse(o) as { name: string }).name).sort(), ['drink', 'eat', 'gather', 'go_on', 'look_at', 'pick_up', 'put_down', 'try', 'walk', 'walk_softly_to', 'walk_to', 'wash'])
+  const bare = (l: string[]) => l.map(o => { const t = JSON.parse(o) as Anthropic.Tool, { [THEN]: list, ...properties } = t.input_schema.properties as Record<string, unknown>; return JSON.stringify(list ? { ...t, input_schema: { ...t.input_schema, properties, required: t.input_schema.required!.filter(k => k !== THEN) } } : t) }), on = other(rows)
+  assert.deepEqual(bare(on), other(was)); assert.deepEqual(on.filter((o, i) => o !== other(was)[i]).map(o => (JSON.parse(o) as { name: string }).name).sort(), ['walk', 'walk_softly_to', 'walk_to'])
 })
 test('the voice stands before his rules', t => { const { mind } = life(t, ['voice']); assert(mind.system.endsWith(VOICE)); assert.doesNotMatch(VOICE + ROWS, /—|–/) })
 
