@@ -124,6 +124,6 @@ test('off: tools and each word as before, and a life goes on and off, with a bro
   const run = async (more: Grow[]) => { const l = life(t, more); l.is(true); await l.think(say(PROMISE)); await l.comes(); l.world.hear('Hello', 'Ola'); await l.think(say('Ola. Do you have a fire?', 'Ola')); l.go(20); l.world.hear('Back', 'Ola'); await l.think(); return { l, sent: l.sent } }
   const off = await run([]), on = await run(['between']); assert(!existsSync(join(off.l.dir, 'between.json'))); assert.doesNotMatch(JSON.stringify(off.sent), /"climb"|Who you say it to|You told the dog|Since Ola/); assert.match(JSON.stringify(on.sent), /Who you say it to/)
   const words = (s: Sent[]) => JSON.stringify(s.map(p => p.messages.at(-1))).replace(/say\d+/g, 'id'); assert.equal(words(off.sent.slice(0, 2)), words(on.sent.slice(0, 2)), 'nothing is added where nothing is open')
-  on.l.world.save(); const f = join(on.l.dir, 'between.json'), kept = existsSync(f) ? readFileSync(f, 'utf8') : ''; assert.match(kept, /"v":1/)
+  on.l.world.save(); const f = join(on.l.dir, 'between.json'), kept = readFileSync(f, 'utf8'); assert.match(kept, /"v":1/)
   for (const bad of ['{', '{"v":2}', '{"v":1,"all":[{"kind":"x"},null],"calls":7}']) { writeFileSync(f, bad); assert.deepEqual(new Between({ dir: on.l.dir, body: on.l.world as never }).open, []) }
 })
