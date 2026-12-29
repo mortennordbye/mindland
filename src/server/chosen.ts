@@ -14,10 +14,10 @@ const namesOf = (w: Wish): Set<string> => new Set([...about(w.text), ...about(op
 /** He goes on with this thing: is it the work for this wish? "house" is, and "shelter" is not when the house only stands by the shelter. */
 export const namesWork = (w: Wish, thing: string): boolean => hits(words(thing.replace(/^(?:the|my|a|an)\s+/i, '').split(PLACES)[0]!), namesOf(w))
 
-const WILL = /\b(?:I will|I'll|I am going to|I'm going to)\s+/i, NO = /\b(?:not|never|cannot|no longer|instead of)\b|n't\b|\?/i
+const WILL = /\b(?:I will|I'll|I am going to|I'm going to|I'm gonna|(?:I|I've) gotta|I've got to)\s+|(?<!\S\s+)(?:gonna|gotta)\s+/i, NO = /\b(?:not|never|cannot|no longer|instead of|no way (?:I|am I)|like hell)\b|n't\b(?! worry\b)|\?/i
 /** Not now, or only perhaps. */
 const LATER = /\b(?:tomorrow|later|soon|tonight|some ?day|one day|next|another day|maybe|perhaps|when|once|if|unless|until|after|(?:in|this|each|every) (?:the )?(?:morning|midday|afternoon|evening|night|spring|summer|autumn|winter))\b/i
-const DEED = /^(?:(?:also|now|then|first|just|still|to|I will|I'll|try to) )*(?:(?:go|carry|keep) on (?:with|building|making|working on)|continue (?:with|building|making|working on|to build)|work (?:more )?on|(?:start|begin) (?:with|building|working on|to build)|build(?: more)?(?: on)?|finish|complete|make|raise|put up|set up)\s+(.+)$/i
+const DEED = /^(?:(?:also|now|then|first|just|still|to|I will|I'll|try to|go) )*(?:(?:go|carry|keep) on (?:with|building|making|working on)|continue (?:with|building|making|working on|to build)|work (?:more )?on|get (?:on with|back to (?:building|making|working on))|(?:start|begin) (?:with|building|working on|to build)|build(?: more)?(?: on)?|finish|complete|make|raise|put up|set up)\s+(.+)$/i
 /** Does he say here that he will work for this wish now? Only his own "I will", and the thing that he names must be what the wish is about. */
 export function promises(w: Wish, said: string): boolean {
   const names = namesOf(w), all = said.replace(/[‘’]/g, "'").replace(/["“][^"”]*["”]/g, ' ').split(/(?<=[.!?])\s+|\n+/)
@@ -29,7 +29,7 @@ export function promises(w: Wish, said: string): boolean {
 
 type Act = { name: string; input: Record<string, unknown>; head: string; moved: string } // head: what he thought with it. moved: what lies elsewhere now
 const FIRE = /\b(?:for|on|into|onto|feed\w*|keep\w*)\s+(?:(?:the|my|a|this)\s+)?(?:\w+\s+)?(?:fires?|ash|flames?|embers?|coals)\b|\bburn/i
-const WHOSE = /\bfor\s+(?:the|my|a|an|this|its)\s+(.+)/gi, NEUTRAL = words('night while time moment day rest winter cold rain')
+const WHOSE = /\bfor\s+(?:the|my|a|an|this|its)\s+(.+)/gi, NEUTRAL = words('night while time moment day rest winter cold rain love life sake hell')
 /**
  * Does this act plainly serve the wish? Two signs together: the thing is in a step of its plan that is not over, and his words with the act name what the wish is about. So a pole for the house counts.
  * A pole for the fire, herbs on the rack beside the house, or a stone that he only carries do not, for the thing, the place or the reason is another one.

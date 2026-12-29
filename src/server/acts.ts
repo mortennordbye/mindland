@@ -27,8 +27,10 @@ export const WENT_WRONG = 'It did not go as you meant.', UNSURE = 'You do not kn
 export const BROKE = 'An act broke, and he goes on'
 
 /** In the thought that goes with it he says that he sleeps just where he is, and not in his bed. "It is cold out here", "the roots lie here" and "I cannot sleep here" do not say it. */
-const HERE = /(?:\bI\b.*?|^\W*(?:just |now )*)\b(?:sleep|stay|rest|lie|curl up)(?: [\w']+){0,3} (?:here|where I (?:am|stand|sit|lie))\b/i, NOT_HERE = /\b(?:not|never|cannot|out here)\b|n['’]t\b/i, IN_BED = /\b(on|in|into|onto) (my|the) ([\w-]+ ){0,3}(bed|mat)\b/i
-export const sleepsHere = (head: unknown) => typeof head === 'string' && head.split(/[.!?;,]|\b(?:so|but)\b/).some(t => HERE.test(t) && !NOT_HERE.test(t)) && !IN_BED.test(head)
+const HERE = /(?:\bI\b.*?|^\W*(?:just |now )*)\b(?:sleep(?:ing)?|stay(?:ing)?|rest(?:ing)?|lie|lying|crash(?:ing)?|curl(?:ing)? up)(?: [\w']+){0,3} (?:here|where I (?:am|stand|sit|lie))\b/i, NOT_HERE = /\b(?:not|never|cannot|out here)\b|n['’]t\b/i, IN_BED = /\b(on|in|into|onto) (my|the) ([\w-]+ ){0,3}(bed|mat)\b/i
+/** "I see the cat, sleeping here": another one lies there, and not he. */
+const OTHERS = (t: string) => { const w = t.toLowerCase().split(/[\s,]+/), i = w.findIndex(o => /^(?:sleep|stay|rest|ly|crash|curl)ing$/.test(o)); return i > 0 && w.slice(Math.max(0, i - 3), i).some(o => /^(?:the|an?|that|this)$/.test(o)) }
+export const sleepsHere = (head: unknown) => typeof head === 'string' && head.split(/[.!?;]|\b(?:so|but)\b/).some(s => !OTHERS(s) && s.split(',').some(t => HERE.test(t) && !NOT_HERE.test(t))) && !IN_BED.test(head)
 
 /** Checks a drawing from the mind. The window draws it, so only known colours and real numbers go through. */
 function lines(v: unknown, has: string[]): Stroke[] {

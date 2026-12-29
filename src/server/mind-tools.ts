@@ -49,8 +49,9 @@ const DIARY = [tool('write_diary', 'Write in your diary. The diary stays.', { en
 const THOUGHTS = [tool('keep_thought', 'Think about your day and keep the thought in your head.', { thought: text('What you think.') }), maybe(tool('go_over_thoughts', 'Go through the thoughts that you kept.'), EARLIER)]
 // For these he needs no body, so it goes on with what it does alone.
 export const INSIDE = new Set(['say', 'talk_to_yourself', 'remember', 'wish', 'change_wish', 'choose_name', 'feel', 'keep_thought', 'go_over_thoughts', 'write_diary', 'read_diary'])
+const IN_HEAD = 'What is in your head while you do it: a smell, a picture, a feeling, a memory, a question, half a sentence.', RAW_HEAD = 'What goes through your head while you do it, as raw as it comes: a curse, a smell, a picture, a memory, a question, half a sentence.', ONE_GO = ' For the next acts of the same go it can be empty.'
 /** An act has a place for the thought that goes with it. Without it, he tells what he does like a report to somebody. */
-const thinking = (all: Anthropic.Tool[]): Anthropic.Tool[] => all.map(t => (INSIDE.has(t.name) || t.name === 'say' || t.name === 'sing' ? t : { ...t, input_schema: { ...t.input_schema, properties: { [HEAD]: text('What is in your head while you do it: a smell, a picture, a feeling, a memory, a question, half a sentence.'), ...(t.input_schema.properties as object) }, required: [HEAD, ...(t.input_schema.required ?? [])] } }))
+const thinking = (all: Anthropic.Tool[], head = IN_HEAD): Anthropic.Tool[] => all.map(t => (INSIDE.has(t.name) || t.name === 'say' || t.name === 'sing' ? t : { ...t, input_schema: { ...t.input_schema, properties: { [HEAD]: text(head), ...(t.input_schema.properties as object) }, required: [HEAD, ...(t.input_schema.required ?? [])] } }))
 // With his drive he can also give up a step, and keep the reason of what is over.
 const WITH_DRIVE = TOOLS.map(t => (t.name === 'change_wish' ? { ...t, input_schema: { ...t.input_schema, properties: { ...(t.input_schema.properties as object), gave_up: list('The numbers of the steps that you gave up.', 'number'), why: text('Why it is done, given up or over, or what you found out on the way.') } } } : t))
 /** With "needs" he can want something for each day. */
@@ -82,5 +83,8 @@ const withRide = (w: World, all: Anthropic.Tool[]) => (!w.grown.by('ride', r => 
   const p = t.input_schema.properties as Record<string, { enum?: string[] }>
   return t.name !== 'try' ? t : { ...t, input_schema: { ...t.input_schema, properties: { ...p, action: { ...p.action, enum: [...p.action!.enum!, 'climb on', 'get down'] } } } }
 }))
+/** With "voice" he can also curse, laugh or mutter. */
+const ALOUD: Record<string, string> = { say: 'Say something out loud: a word, a curse, a laugh, half a sentence, or more.', talk_to_yourself: 'Mutter something to yourself. Nobody hears it.' }
+const rough = (all: Anthropic.Tool[]) => (!grows('voice') ? all : all.map(t => (Object.hasOwn(ALOUD, t.name) ? { ...t, description: ALOUD[t.name]! } : t)))
 /** What he can do now. A new thing that he has can bring a new one. */
-export const toolsFor = (w: World) => thinking(goes(longWays(withRide(w, withCart(withPets([...(w.grown.needs ? FOR_EACH : w.grown.drives ? WITH_DRIVE : TOOLS), ...(w.grown.ties?.all.some(t => t.usual?.length) ? [LOOK_AFTER] : []), ...(w.making.pages.all.length ? DIARY : THOUGHTS), ...toolsNow(w)]))))))
+export const toolsFor = (w: World) => thinking(rough(goes(longWays(withRide(w, withCart(withPets([...(w.grown.needs ? FOR_EACH : w.grown.drives ? WITH_DRIVE : TOOLS), ...(w.grown.ties?.all.some(t => t.usual?.length) ? [LOOK_AFTER] : []), ...(w.making.pages.all.length ? DIARY : THOUGHTS), ...toolsNow(w)])))))), `${grows('voice') ? RAW_HEAD : IN_HEAD}${grows('rows') ? ONE_GO : ''}`)

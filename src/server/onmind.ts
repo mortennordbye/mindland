@@ -1,6 +1,7 @@
 import { clockTime, DARK, DAY, dayNumber, dayOf, HOUR, hourOf, LIGHT, partOfDay, until } from '../shared/clock.ts'
 import { strengthOf, STRONG, inWords, type Habit } from '../shared/habits.ts'
 import { episodeEvent, sinceWords, STEP_NAMES, type NeedKey, type StepName } from '../shared/need.ts'
+import { whines } from '../shared/speech.ts'
 import type { State } from '../shared/state.ts'
 import { HELPS, LEAST_WORTH, unsureOf, worthNow, type Gave, type Tie } from '../shared/ties.ts'
 import type { HabitKeeper } from './habits.ts'
@@ -25,14 +26,14 @@ export type Next = { when: string; text: string }
 export type Cares = { state: State; now: number; needs?: Pick<NeedKeeper, 'all' | 'episodes' | 'quiet' | 'worst'>; ties?: Pick<Ties, 'all'>; habits?: Pick<HabitKeeper, 'of'>; wonders?: readonly string[] }
 
 const WANTS = 3, THINGS = 3, LESSONS = 2, BACK = 40 // so many steps back it looks for his last words
-const WILL = /\b(I['’]ll|I will|I['’]m going to|I am going to|I want to|I['’]d like to|I would like to|I['’]d love to|I hope to|I could|I might|maybe I|perhaps I)\b/i
-const NOT = /\bI(?: will| am going to| want to| could| might|['’]ll|['’]m going to) (?:not|never)\b|\bI could(?:n['’]t| hardly)\b/i
+const WILL = /\b(I['’]ll|I will|I['’]m going to|I am going to|I want to|I['’]d like to|I would like to|I['’]d love to|I hope to|I could|I might|maybe I|perhaps I|I['’]m gonna|I wanna|(?:I|I['’]ve) gotta|I['’]ve got to)\b|(?<!\S\s+)(?:gonna|gotta)\b/i
+const NOT = /\bI(?: will| am going to| want to| could| might|['’]ll|['’]m going to|['’]m gonna) (?:not|never)\b|\b(?:no way (?:I|am I)|like hell)\b|\bI could(?:n['’]t| hardly)\b/i
 const sentences = (text: string) => text.split(/(?<=[.!?]["”’']?)\s+/).map(s => s.trim()).filter(Boolean)
 const first = (text: string) => sentences(text)[0] ?? ''
 
 /** Takes the last sentence about what he will do out of a thought. What he will not do is no next step. */
 export function split(text: string): { thought: string; next: string } {
-  const all = sentences(text), i = all.findLastIndex(s => WILL.test(s) && !NOT.test(s))
+  const all = sentences(text), i = all.findLastIndex(s => WILL.test(s) && !NOT.test(s) && !whines(s))
   return { thought: all.filter((_, k) => k !== i).join(' '), next: all[i] ?? '' }
 }
 
@@ -42,7 +43,7 @@ const LONG = 160, CLAUSES = 60, LONGEST = 110, HOURS: Record<Exclude<Each, 'day'
 type Part = keyof typeof HOURS
 /** A time of the day that comes. to: when it is over. */
 type Later = { part?: Part; at: number; to: number }
-const SURE = /^(I['’]ll|I will|I['’]m going to|I am going to)\s+/i, IF = /^(?:(?:and|but|or|then|so) )*(if|unless|until|when|once|after|as soon as|while|before)\b/i, SMALL = /^(and|then|so|but|now|next|first|later|soon|afterwards|\s)*$/i
+const SURE = /^(I['’]ll|I will|I['’]m going to|I am going to|I['’]m gonna|(?:I|I['’]ve) gotta|I['’]ve got to|gonna|gotta)\s+/i, IF = /^(?:(?:and|but|or|then|so) )*(if|unless|until|when|once|after|as soon as|while|before)\b/i, SMALL = /^(and|then|so|but|now|next|first|later|soon|afterwards|\s)*$/i
 const AT = /\b(this|tomorrow|each|every|in the|at|(?:when|once|as soon as)(?: the)?) (?:early |late )?(dawn|sunrise|morning|midday|noon|afternoon|evening|sunset|dusk|nightfall|night)\b/i
 const LOWER = /\bsun (?:(?:is|gets|goes|stands|sinks) (?:lower|low|down)|sets)\b|\b(?:when|once|as soon as) it (?:is|gets|grows) dark\b/i, big = (t: string) => t.charAt(0).toUpperCase() + t.slice(1)
 /** The short form of a thought: as many whole sentences as fit, at least the first. */

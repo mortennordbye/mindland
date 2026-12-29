@@ -8,6 +8,7 @@ import { aside, step } from './faults.ts'
 import { lookPlace, sight, whereItIs } from './sights.ts'
 import { plainOf, stuff } from '../shared/craft.ts'
 import { grows } from '../shared/grow.ts'
+import { isLoud } from '../shared/speech.ts'
 import { earlyWords } from '../shared/learns.ts'
 import type { Firewood } from './firewood.ts'
 import type { Learns } from './learns.ts'
@@ -340,14 +341,14 @@ export class Wild {
     this.beasts.said(text)
     const now = this.#w.now(), g = hogAt(this.#d.hog, now)
     if (g.does === 'den' || far(this.#s, g) > (grows('sense') ? HEARS : 4)) return heard
-    if (text.includes('!') || (text.length > 6 && text === text.toUpperCase())) { this.#trust(-3); if (this.#d.hog.trust < 50) this.#stand('ball', 20_000) }
+    if (isLoud(text)) { this.#trust(-3); if (this.#d.hog.trust < 50) this.#stand('ball', 20_000) }
     else if (now - this.#soft > HOUR / 2) { this.#soft = now; this.#trust(2) }
     return heard
   }
 
   /** With "pets": one of the old animals, when he names it and it is near. It hears him, and he sees that. */
   #hears(text: string): string | undefined {
-    if (!grows('pets') || text.includes('!') || (text.length > 6 && text === text.toUpperCase()) || /\b(go|get|keep|stay) (away|off|out|back)\b|\b(leave|shoo|scram|stop)\b/i.test(text)) return // a loud or an angry voice
+    if (!grows('pets') || isLoud(text) || /\b(go|get|keep|stay) (away|off|out|back)\b|\b(leave|shoo|scram|stop)\b/i.test(text)) return // a loud or an angry voice
     const own = this.#d.hog.name, words = [...(own && text.toLowerCase().includes(own.toLowerCase()) ? [own] : []), ...(text.toLowerCase().match(/\p{L}+/gu) ?? [])].filter(o => o !== 'fish' && o !== 'birds')
     for (const o of words) { const it = this.#find(o); if (it && !this.#hides(it.name) && Math.hypot(it.at[0] - this.#s.x, it.at[1] - this.#s.z) < HEARS) return `${big(it.name)} turns ${/duck|magpie|bird|tit|robin|sparrow|crow|jay|owl/.test(it.name) ? `${it.name.includes('duck') ? 'her' : 'its'} head` : 'its ears'} to you.` }
     return undefined
