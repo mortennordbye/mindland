@@ -49,6 +49,79 @@ test('which of his words the world can do', () => {
   for (const t of ['turning a leaf in my paws', 'rolling a pebble', 'thinking about the whistle', 'looking at the whistle', 'nothing', 'I do not sing', 'chewing a grass stem', 'cleaning the whistle', 'tossing a stone from paw to paw', 'whistling through my teeth']) assert.equal(realOf(t), undefined, t)
   assert.equal(shown('Turning a leaf in my paws.'), 'turning a leaf in his paws'); assert.equal(shown('nothing'), undefined); assert.equal(shown(undefined), undefined)
 })
+/** What he answered in a test of the forms, all of it. Only the first one is an act of the world. */
+const ANSWERS = [
+  'hum a little tune while I watch the flames lick the sticks',
+  'listening to the drops tapping on the fern roof',
+  'look at the blue tit hopping in the low branches',
+  'look at the blue tit hopping in the thin branches of the tree beside me',
+  'look at the blue tit hopping in the thin branches',
+  'look at the blue tit in the thin branches above me',
+  'look at the blue tit in the thin branches',
+  'look at the dog, and wait to see if it comes nearer',
+  'look at the dog, keeping my paws still and my voice low',
+  'look at the dog',
+  'look at the drops tapping on the roof, first here, then there',
+  'look at the drops tapping the roof, first here, then there',
+  'look at the fire and watch the sparks go up into the dark',
+  'look at the fire, watching the sparks climb up into the dark',
+  'look at the fire, watching the sticks catch and the sparks go up into the dark',
+  'look at the rain tapping on the roof, first here, then there',
+  'look at the robin hopping in the thin branches near me',
+  'look at the robin hopping in the thin young trees',
+  'look at the robin in the low dead branches',
+  'look at the robin on the low branch, and let it be',
+  'look at the robin on the thin dead branch',
+  'look at the water and the fish trap lying in the stream',
+  'look at the water running over the stones and listen to its small sounds',
+  'look at the water running over the stones, and listen to its small sounds',
+  'look at the water running over the stones, and the fish trap lying in it',
+  'look at the water running over the stones',
+  'looking at the flames and listening to the blackbird above',
+  'poking the fire now and then with a stick, listening to the blackbird',
+  'poking the fire now and then with a stick, watching the sparks go up',
+  'pulling at a long blade of grass, turning it between my paws',
+  'pulls a stem of long grass through my fingers',
+  'turning a bit of dry grass over in my paws, watching the flames',
+  'turning a blade of long grass between my fingers, watching the robin',
+  'turning a dark smooth stone over in my paws, slowly',
+  'turning a dark smooth stone over in my paws',
+  'turning a dry leaf over in my paws, watching the dog from the corner of my eye',
+  'turning a dry reed over in my paws and watching the fire',
+  'turning a dry stick in my paws, watching the sparks go up into the dark',
+  'turning a dry stick over in my paws, poking the embers now and then',
+  'turning a dry stick over in my paws, slowly',
+  'turning a long blade of grass over in my paws, picking at its edge',
+  'turning a long grass stem between my paws',
+  'turning a small stick over in my paws',
+  'turning a small stone over and over in my paws, watching the water',
+  'turning a smooth pebble over in my paws, watching the water',
+  'turning a smooth stone over in my paws, and watching the drops tap the roof',
+  'turning the pine cone over in my paws',
+  'turning the wooden whistle over in my paws, watching the robin',
+  'turns a stick in my paws and feeds the fire now and then',
+  'watch the drops tap on the roof, first here, then there',
+  'watching the blue tit hop in the thin branches above',
+  'watching the drops fall one step off, turning a small stone in my paws',
+  'watching the robin hop about in the grass, turning a dry stick over in my paws',
+  'watching the robin hop about the thin branches, paws loose in my lap',
+  'watching the robin hop in the grass, turning a fern frond over in my paws',
+  'watching the robin hop in the thin grass',
+  'watching the robin, turning a dry leaf over in my paws',
+  'watching the wind move the herbs on the rack',
+  'watching the wind ruffle the water, fur still wrong way',
+]
+test('what sounds like an act and is none stays with his paws', () => {
+  assert.equal(ANSWERS.length, 59); assert.deepEqual(ANSWERS.filter(t => realOf(t)), [ANSWERS[0]]); assert.deepEqual(realOf(ANSWERS[0]!), { sing: 'Hm, hm, hmm' })
+  for (const t of ['tossing a small stone up and catching it', 'tossing a stone, catching it', 'tossing a pebble up and down', 'turning a stick while the blackbird sings', 'the blackbird sings above me, my paws are still', 'poking the fire while the kettle hums', 'flicking water at the stones', 'flicking ash off a stone', 'throwing bits of bark past the stone', 'leaning on the pile of stones', 'trying to whistle back at the blackbird', 'playing with the whistle in my paws', 'blowing on my paws beside the whistle', 'throwing a stone for the dog', 'toss a dark smooth stone from one paw to the other', 'tossing the stone between my paws', 'chuck a stone at the damn squirrel', 'throw my flint stone away', 'rolling a stone and flicking it', 'humming in my head']) assert.equal(realOf(t), undefined, t)
+  for (const [t, act] of [['skipping stones on the stream', 'throw'], ['throwing a small stone away', 'throw'], ['blowing softly into the wooden whistle', 'blow'], ['balancing pebbles on each other', 'stack']] as const) assert.equal((realOf(t) as { action?: string })?.action, act, t)
+})
+test('stones of a pile stay where they lie: only those in his paws fly or stand on each other', async t => {
+  const l = life(t), s = l.world.state, pile = { id: 'h9', x: s.x + 0.6, z: s.z, has: { stone: { n: 5, old: 0, wet: 0 } } }; s.heaps = [pile]
+  for (const words of ['stacking stones', 'throwing a stone']) { const { out } = await l.think(sits(words)); assert.match(out[0]!, /^You rested/); assert.equal(l.world.state.heaps[0]!.has.stone!.n, 5, words) }
+  l.world.state.carry = { stone: { n: 4, old: 0, wet: 0 } }; await l.think(sits('stacking stones')); assert.equal(l.world.state.heaps[0]!.has.stone!.n, 5); assert.equal(l.world.state.carry.stone!.n, 4)
+  l.world.state.heaps = []; await l.think(sits('stacking stones')); assert.equal(l.world.state.carry.stone?.n, 1); assert(l.events().some(e => /^Put stones on each other/.test(e)))
+})
 test('he sits and turns a leaf: it is shown, it gives him nothing, and it goes no further than words', async t => {
   const l = life(t), { world } = l; let seen = ''; world.on('change', () => { if (world.state.activity.kind === 'rest') seen = doing(world.state) })
   const { out } = await l.think(sits('turning a leaf in my paws')); assert.match(out[0]!, /^You rested/); assert.match(seen, /^Resting until .*, turning a leaf in his paws$/); assert.deepEqual([world.state.carry, world.state.items], [{}, []])
