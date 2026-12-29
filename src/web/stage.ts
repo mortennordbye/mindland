@@ -10,7 +10,7 @@ import { NO_MIRROR } from './air.ts'
 import type { Garden } from './garden.ts'
 import type { Pieces } from './pieces.ts'
 import type { Scene } from './scene.ts'
-import { behindBuilt, sideOf } from './sight.ts'
+import { behindBuilt, roomAt, sideOf } from './sight.ts'
 
 const REACH = 170, JUMP = 9 // metres of land that must be there before a shot begins, and a move that is a cut
 const ease = (k: number) => { const x = Math.min(1, Math.max(0, k)); return 1 - (1 - x) ** 3 }
@@ -26,7 +26,7 @@ export function openStage(o: { renderer: THREE.WebGLRenderer; land: Scene; garde
   const crowded = (v: View, c: { x: number; z: number }) => v.state.built.reduce((n, b) => n + (b.site || b.held ? 0 : 4 * Math.max(0, 1.6 - Math.hypot(b.x - c.x, b.z - c.z))), 0)
   /** Chooses the side with the fewest trees, and in a home the open one. */
   const choose = (v: View, x: number, z: number, heading: number, wide: number) => {
-    const home = homeAt(v.state.built, x, z), others = homesOf(v.state.built).filter(p => p !== home), r = wide < 1 ? 5.6 : 5, built = v.state.built, feet = standing(built, x, z)
+    const home = roomAt(v.state.built, x, z), others = homesOf(v.state.built).filter(p => p !== home), r = wide < 1 ? 5.6 : 5, built = v.state.built, feet = standing(built, x, z)
     if (home) {
       // From the open front, as far away as the trees and his other home leave room.
       let best = { side: home.turn, far: 2.6 }, least = Infinity
@@ -57,7 +57,7 @@ export function openStage(o: { renderer: THREE.WebGLRenderer; land: Scene; garde
         const to = Math.atan2(x + (sx - x) * k - c.x, z + (sz - z) * k - c.z), turned = (px: number, pz: number) => { const b = Math.atan2(px - c.x, pz - c.z) - to; return Math.atan2(Math.sin(b), Math.cos(b)) }, off = (px: number, pz: number) => { const by = Math.abs(turned(px, pz)); return by > 1.4 ? 9 : Math.tan(by) }
         const under = part ? 0 : ((y - 0.1 - ground) / near - 1.1 / r) / high, low = under > 0.4 && (wide < 1 || turned(sx, sz) > -0.1) // under: 0 the middle of the picture, 1 its lower edge. low: the words stand there
         const bad = hides + (low ? 3 : 0) + 20 * Math.max(0, under - 0.8) + 8 * (Math.max(0, off(x, z) - half) + Math.max(0, off(sx, sz) - half)) + 0.4 * Math.max(off(x, z), off(sx, sz)) + (part ? 0 : (near < r && turned(sx, sz) > -0.06 ? 0.8 : 0) + 8 * Math.max(0, 0.24 - Math.abs(turned(sx, sz) - turned(x, z)))) // nobody stands behind him, and the words stand at the left, below: what is near stands at the right
-        if (bad < least) { least = bad; best = { side, far: r, k, shown: large >= 0.035 && under < 0.95 && (part || (hidden(sx, sz, c, built) < 1.5 && hidden(x, z, c, built) < 1.5)) } }
+        if (bad < least) { least = bad; best = { side, far: r, k, shown: large >= 0.05 && under < 0.95 && (part || (hidden(sx, sz, c, built) < 1.5 && hidden(x, z, c, built) < 1.5)) } }
       }
     }
     return best
@@ -75,9 +75,10 @@ export function openStage(o: { renderer: THREE.WebGLRenderer; land: Scene; garde
       let shown = true
       if (s.see && !sky) {
         const d = Math.hypot(s.see[0] - p.x, s.see[1] - p.z)
-        if (s.up !== undefined || (d > 0.5 && d < 14)) { const b = both(v, p.x, p.z, p.heading, s.see, wide, s.size, s.up), k = b.k; shown = b.shown || s.size === undefined; side = b.side; far = b.far; lift = b.far > 8 ? 1.25 : 1.5; it = { x: (s.see[0] - p.x) * k, y: s.up === undefined ? 0 : (s.up - 0.45) * k, z: (s.see[1] - p.z) * k } }
+        // At home an animal beside him is in the picture from its open front too.
+        if (s.up !== undefined || (d < 14 && d > (roomAt(v.state.built, p.x, p.z) ? 2 : 0.5))) { const b = both(v, p.x, p.z, p.heading, s.see, wide, s.size, s.up), k = b.k; shown = b.shown || s.size === undefined; side = b.side; far = b.far; lift = b.far > 8 ? 1.25 : 1.5; it = { x: (s.see[0] - p.x) * k, y: s.up === undefined ? 0 : (s.up - 0.45) * k, z: (s.see[1] - p.z) * k } }
       }
-      still = !!homeAt(v.state.built, p.x, p.z); pull = 1; to = side; fresh = true; asked = 0
+      still = !!roomAt(v.state.built, p.x, p.z); pull = 1; to = side; fresh = true; asked = 0
       return shown
     },
     /** One picture. sec: since the shot began. still: no moves of the camera. big: he is larger, for a picture to keep. soft: the shot goes on from the one before, so the camera does not fly in from far. right: so many pixels at the right side are covered, and he stands in the middle of the rest. free: he stands in the middle between these two heights, because a list is below. */
@@ -89,7 +90,7 @@ export function openStage(o: { renderer: THREE.WebGLRenderer; land: Scene; garde
       const p = poseAt(v.state, now), jump = fresh || Math.hypot(p.x - him.x, p.z - him.z) > JUMP
       want.set(p.x, p.y + 0.45, p.z)
       if (jump) { if (!fresh) { it = undefined; const c = choose(v, p.x, p.z, p.heading, cam.aspect); side = to = c.side; far = c.far; lift = c.lift } him.copy(want) } else him.lerp(want, 1 - Math.exp(-dt * 6))
-      if (sec - asked > 1.2 && !how.still && !sky && !it) { asked = sec; if (!homeAt(v.state.built, p.x, p.z) && hidden(p.x, p.z, cam.position, v.state.built) > 0.9) { const c = choose(v, p.x, p.z, to, cam.aspect); to = c.side; lift = c.lift } }
+      if (sec - asked > 1.2 && !how.still && !sky && !it) { asked = sec; if (!roomAt(v.state.built, p.x, p.z) && hidden(p.x, p.z, cam.position, v.state.built) > 0.9) { const c = choose(v, p.x, p.z, to, cam.aspect); to = c.side; lift = c.lift } }
       side += Math.atan2(Math.sin(to - side), Math.cos(to - side)) * (1 - Math.exp(-dt * 2))
       const calm = Math.min(1, 7 / far), k = how.still ? 1 : 1 - (1 - ease(sec / 1.9)) * (how.soft ? 0.12 : 1) * calm, a = side + (how.still || still ? 0 : ((1 - k) * 0.5 + sec * 0.018) * calm), r = (how.big ? 0.82 : 1) * far * (1 + (1 - k) * 2.6 - (how.still ? 0 : 0.012 * Math.min(sec, 20))), up = lift + (1 - k) * 7
       // Never from inside a trunk or behind a wall: then it comes nearer.

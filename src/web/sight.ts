@@ -15,6 +15,12 @@ export function sideOf(built: Built[], x: number, z: number, heading: number, ab
   return h ? Math.atan2(x - h.x, z - h.z) : heading
 }
 
+/** The home that he is in, for the camera. A house that has only posts and beams is open to all sides, so there it is as in the open land. */
+export function roomAt(built: Built[], x: number, z: number): Home | undefined {
+  const h = homeAt(built, x, z)
+  return h?.kind === 'house' && !h.parts.some(p => p.what === 'wall' || p.what === 'roof') ? undefined : h
+}
+
 /** Something flat or square that nobody sees through, in the directions of its thing. from, to: two corners. roof: it hangs under this line instead, y = top - fall * how far to the side (or, for a shelter, to the back). */
 type Pane = { from: [u: number, y: number, v: number]; to: [u: number, y: number, v: number]; roof?: { top: number; fall: number; back?: true }; front?: true }
 type Solid = { x: number; y: number; z: number; turn: number; far: number; home?: Home; panes: Pane[] }

@@ -10,7 +10,7 @@ import { homesOf, outOf, standing, type Built } from '../src/shared/made.ts'
 import { homeland, openLand, PIECE } from '../src/shared/terrain.ts'
 import { ground } from '../src/shared/land.ts'
 import { Fly, freeSide, goRound, hidden, openSide, photoFrom } from '../src/web/fly.ts'
-import { behindBuilt, behindBushes, bushesFrom, followed, riseOf, sideOf } from '../src/web/sight.ts'
+import { behindBuilt, behindBushes, bushesFrom, followed, riseOf, roomAt, sideOf } from '../src/web/sight.ts'
 import { Pace } from '../src/web/pace.ts'
 import { open } from '../src/web/known.ts'
 import { namesOn } from '../src/web/map.ts'
@@ -311,4 +311,10 @@ test('a small bush, and the drying rack with what hangs from it, hide him', t =>
   const rack = { id: 'r', what: 'drying rack', name: 'drying rack', x: x + Math.sin(S) * 0.8, z: z + Math.cos(S) * 0.8, turn: S, craft: 0.7, at: 0, wear: 0, work: 2, left: 0, mix: {} } as unknown as Built
   assert(behindBuilt([rack], x, z, cam) > 0.3); const free = goRound(x, z, cam, [rack], [5])
   assert(free && behindBuilt([rack], x, z, at(free.side, free.far)) === 0)
+})
+
+test('between the posts and beams of a house that has only begun the camera is as in the open land', () => {
+  const frame = ['back left', 'front right'].map(s => part('post', s)), [x, z] = [HOUSE.x, HOUSE.z]
+  assert.equal(roomAt([...frame, part('beams')], x, z), undefined); assert.equal(roomAt([...frame, part('wall', 'back')], x, z)?.kind, 'house')
+  assert.equal(roomAt([part('frame'), part('cover')], x, z)?.kind, 'shelter')
 })
