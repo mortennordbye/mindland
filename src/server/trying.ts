@@ -134,7 +134,7 @@ export const LEFT = /\b(I|you) (have |had )?(left|laid|put|hid|dropped|brought|g
 const DRIES_IT = /\b(dry|dries|dried|drying|smok\w*)\b/
 /** What he means with each word: go on with a work or mend it, and lay something down where he lives. */
 const MENDS = /^(repair|mend|patch|fix|finish|complete|continue|add)$/, STORES = /^(store|keep|bring|carry|take|save|leave|drop)$/
-export const AT_HOME = /^((at|in|into|inside|under|below|to) )?((the|my|your) )*((roof (of|at) )((the|my|your) )*)?(home|house|hut|cabin|shelter)$|^(under|below) (the |my )?roof$/
+export const AT_HOME = /^((at|in|into|inside|under|below|to) )?((the|my|your) )*((roof (of|at) )((the|my|your) )*)?(home|house|hut|cabin|shelter)$|^(under|below) ((the|my|your) )*((home|house|hut|cabin|shelter)('s)? )?(roof|cover)( (of|over) (the |my |your )?(home|house|hut|cabin|shelter))?$/
 /** Of what hangs there he takes only when he says that he means it. */
 const FROM_STORE = /\b(from|on|off|under) (the |my )?(\w+ )?(rack|roof|line|beams?)\b|\bhang(s|ing)?\b/i
 export const HUNG = /\b(hang\w*|hung|dried|roof|beams?|rack|line|down)\b/i
@@ -489,7 +489,7 @@ export class Trying {
   /** Is all that he has of it hung up? */
   #hangsOnly(k: string): boolean { const s = this.#s; return !s.carry[k] && !this.heaps().some(h => h.has[k] && !s.built.some(b => b.id === h.in && hangsOn(b))) }
   gather(thing = '', many?: number): string {
-    const whole = grows('sense') ? this.stores.whole(thing) : undefined, up = whole && !this.#b.heavy() ? this.stores.lift(whole, thing) : undefined
+    const whole = grows('sense') ? this.stores.whole(thing, this.heaps()) : undefined, up = whole && !this.#b.heavy() ? this.stores.lift(whole, thing) : undefined
     if (up) return up
     thing = whole ?? thing // "the basket with the leaves" is the basket, and not the leaves
     thing = this.#b.grown?.by('plant', p => p.holds(thing, true)) ?? thing
@@ -2005,7 +2005,7 @@ export class Trying {
     if (b && b.what !== 'mailbox') return { at: holds ? [s.x, s.z] : [b.x, b.z], text: `${holds && isMat(b) ? `${big(an(called(b)))}. You hold it${rolls(b) ? ', rolled up' : ' in your arms'}.` : b.left > 0 ? `It is ${farOf(b)}.${b.what === 'bed of leaves' ? THIN : ''}${grows('sense') && !isOwn(b) ? ` ${wants(b.what as FormName, this.have(), b)}` : ''}` : b.what === 'bed of leaves' ? `${big(an(called(b)))}. It is thick and soft.` : `${big(an(called(b)))}${Object.keys(b.mix).length ? ` of ${list([...new Set(Object.values(b.mix).map(m => m.of))])}` : ''}.`}${b.wear > 0.5 ? ' The weather has torn large holes in it.' : b.wear > 0.2 ? ' The weather has worn it.' : ''}${b.words ? ` It says "${b.words}".` : ''}${b.what === 'fish trap' && b.left <= 0 ? this.#fishing.caught(b) : this.stores.sees(b)}${(b.what === 'garden bed' && b.left <= 0 && this.#b.grown?.by('farm', f => f.look(b))) || ''}${near_ ? '' : whereItIs(s, [b.x, b.z])}` }
     const cloth = this.clothes.look(name)
     if (cloth) return { at: [s.x, s.z], text: cloth }
-    const stands = what ? this.stores.stands(what) : undefined
+    const stands = what ? this.stores.stands(what, name) : undefined
     if (stands) return stands
     const at = what && (this.have()[what] ? [s.x, s.z] as Pt : this.#sources(what)[0]?.at)
     if (!what || !at) return

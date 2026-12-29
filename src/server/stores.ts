@@ -74,7 +74,7 @@ export class Stores {
     if (!act || !HANGS.has(act)) return
     const house = t.on && !SIDE.test(t.on) && (act === 'stack' || /^(put|place|lay)\b/i.test(t.action)) && (!idea || KEEPS.test(idea)) && !namesIn(idea).some(o => o.first) ? this.#p.thing(t.on, b => b.what === 'storehouse' && b.left <= 0) : undefined, inIt = house ? t.things.map(o => parse(o)) : []
     if (inIt.length && inIt.every(p => p && this.#s.carry[p.what])) return inIt.map(p => this.#p.down(p!.what, t.on!, p!.n || Infinity)).join(' ')
-    if (act === 'stack' && t.on && (!idea || KEEPS.test(idea))) { const kind = this.#p.thing(t.on) ? undefined : this.#vessel(t.on), goods: Have = {}; if (kind) { for (const o of t.things) { const p = parse(o); if (!p || !all[p.what]) return; if (p.what !== kind) goods[p.what] = Math.min(all[p.what]!, p.n || all[p.what]!) } if (Object.keys(goods).length) return this.#fills(kind, goods) } }
+    if (act === 'stack' && t.on && (!idea || KEEPS.test(idea))) { const kind = this.#p.thing(t.on) ? undefined : this.#vessel(t.on), goods: Have = {}; if (kind) { for (const o of t.things) { const p = parse(o); if (!p || !all[p.what]) return; if (p.what !== kind) goods[p.what] = Math.min(all[p.what]!, p.n || all[p.what]!) } if (Object.keys(goods).length) return this.#fills(kind, goods, false, undefined, t.on) } }
     for (const o of t.things) { const p = parse(o) ?? groupIn(o, k => all[k]), n = p && all[p.what]; if (n) have[p.what] = Math.min(n, (have[p.what] ?? 0) + (p.n || n)); else if (!this.#hanging(o)) return }
     if (!Object.keys(have).length) return
     const place = [t.on, t.where].filter(Boolean).join(' '), airy = Object.keys(have).every(k => driesUp(k)) && (act === 'hang' || act === 'dry') && !ELSE.test(`${place} ${idea}`.toLowerCase()) && !namesIn(idea).some(o => o.first && o.what !== 'drying rack' && o.what !== 'line')
@@ -233,15 +233,18 @@ export class Stores {
 
   // ---- a basket or a pot that stands there with things in it
 
-  /** said: his words for it. "The empty basket" and "the basket with the roots" are not the one that only stands nearer. */
-  #standing(kind: string, said = '') {
-    const all = this.#p.heaps().filter(h => vesselOf(h) === kind), has = (h: Heap) => Object.keys(inside(h)), named = said.toLowerCase().split(/\bbasket\b|\bpot\b/)[1]?.split(/,|\band\b|\bor\b|\b(?:with|full of|of|holding)\b/).map(o => stuffIn(o)).filter(k => k)
-    return (/\bempty\b/.test(said) ? all.find(h => !has(h).length) : named?.length ? all.find(h => named.every(k => has(h).includes(k!))) ?? all.find(h => named.some(k => has(h).includes(k!))) : undefined) ?? all[0]
+  /** said: his words for it. */
+  #standing(kind: string, said = '') { const all = this.#p.heaps().filter(h => vesselOf(h) === kind); return this.named(all, said) ?? all[0] }
+  /** "The empty basket", "the full basket" and "the basket with the roots" are not the one that only stands nearer. undefined: his words do not say which one, or it is not among these. */
+  named(all: readonly Heap[], words: string): Heap | undefined {
+    const said = words.toLowerCase(), has = (h: Heap) => Object.keys(inside(h)), named = said.split(/\bbasket\b|\bpot\b/)[1]?.split(/,|\band\b|\bor\b|\b(?:with|full of|of|holding)\b/).map(o => stuffIn(o)).filter(k => k)
+    return /\bempty\b/.test(said) ? all.find(h => !has(h).length) : named?.length ? all.find(h => named.every(k => has(h).includes(k!))) ?? all.find(h => named.some(k => has(h).includes(k!))) : /\b(full|all|everything|what)\b/.test(said) ? all.find(h => has(h).length) : undefined
   }
-  /** "The basket with the leaves", "the basket and all that is in it", "the empty basket": he means the whole of it. Which one it is. */
-  whole(thing: string): string | undefined {
+  /** "The basket with the leaves", "the basket and all that is in it", "the empty basket": he means the whole of it. Which kind it is. near: he takes it from among these, and "a basket of leaves" is only an amount of leaves when none of them has leaves in it. */
+  whole(thing: string, near?: readonly Heap[]): string | undefined {
     const [, own] = /^(?:(?:the|my|a|this|that|one|1|whole|full|empty) )*(basket|(?:dry )?pot)(?: (?:with|full of|of(?! clay)|holding|and (?:all|everything|what)|that|which) .+)?$/.exec(thing.trim().toLowerCase()) ?? []
-    return own && !this.#p.thing(thing) ? own : undefined
+    const much = near && /\b(?:basket|pot) (?:full )?of (?!clay)/i.test(thing) && !this.named(near.filter(h => vesselOf(h) === own), thing)
+    return own && !much && !this.#p.thing(thing) ? own : undefined
   }
   /** The basket or the pot that he means, when he has one here. */
   #vessel(on: string): string | undefined {
@@ -259,12 +262,12 @@ export class Stores {
     if (!kind) return
     const { [kind]: _, ...goods } = have
     if (kind === 'soft pot' && Object.keys(goods).length) return SOFT
-    return Object.keys(goods).length ? this.#fills(kind, goods) : undefined
+    return Object.keys(goods).length ? this.#fills(kind, goods, false, undefined, on) : undefined
   }
   /** at: where the basket that he puts down stands then. */
-  #fills(kind: string, have: Have, down = false, at?: [number, number]): string | undefined {
+  #fills(kind: string, have: Have, down = false, at?: [number, number], said = ''): string | undefined {
     const s = this.#s, laid: Have = {}
-    let to = down ? undefined : this.#standing(kind)
+    let to = down ? undefined : this.#standing(kind, said)
     const free = VESSELS[kind]!.kg - (to ? kilos(inside(to)) : 0), more = Object.keys(have).filter(k => this.#loose(k, to?.id))
     // First he sees if anything goes in. Until then it stays in his paws.
     if (!more.length) return `It is in the ${kind} already.`
@@ -309,8 +312,8 @@ export class Stores {
     return `You took up the ${empty ? `empty ${kind}` : `${kind}, with ${words(have)} in it`}.${finds.length ? ` ${big(list(finds))} ${finds.length > 1 ? 'fall' : 'falls'} out and ${finds.length > 1 ? 'lie' : 'lies'} on the ground.` : ''}`
   }
   /** What he sees when he looks at one that stands there. */
-  stands(kind: string): { text: string; at: [number, number] } | undefined {
-    const h = VESSELS[kind] ? this.#standing(kind) : undefined
+  stands(kind: string, said = ''): { text: string; at: [number, number] } | undefined {
+    const h = VESSELS[kind] ? this.#standing(kind, said) : undefined
     if (!h) return
     const goods = inside(h), finds = this.#finds(h), have = Object.fromEntries(Object.entries(goods).map(([k, b]) => [k, b.n]))
     return { at: [h.x, h.z], text: `The ${stuff(kind).one} stands ${this.#there(h)}. ${Object.keys(have).length || finds.length ? `In it ${many(have) || Object.keys(have).length + finds.length > 1 ? 'lie' : 'lies'} ${list([...Object.entries(goods).map(([k, b]) => noted(k, b)), ...finds])}.` : 'It is empty.'}${this.#rainsInto(h)}` }
@@ -325,7 +328,7 @@ export class Stores {
 
   /** A single find goes on a tray, on a shelf, in a box or in the basket, as his other things do. done: where it is then. undefined: no such thing of his is here. */
   keepsFind(on: string, item: State['items'][number]): { says: string; done?: string } | undefined {
-    const s = this.#s, b = this.#p.thing(on), kind = b ? undefined : this.#vessel(on), h = kind ? this.#standing(kind) : undefined, at = b ?? h
+    const s = this.#s, b = this.#p.thing(on), kind = b ? undefined : this.#vessel(on), h = kind ? this.#standing(kind, on) : undefined, at = b ?? h
     if (!at) return
     if (b && (!roomIn(b) || hangsOn(b) || b.what === 'fish trap')) return { says: `The ${item.name} does not stay on the ${called(b)}. You still hold it.` }
     const n = s.items.filter(i => i.on === at.id).length, off = b ? 0.12 : 0.05

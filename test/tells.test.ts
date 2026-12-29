@@ -132,3 +132,36 @@ test('what he made with his own paws is not told as a lump that something became
   const tray = m.add({ ...(stiff as object), is: 'a stiff tray', shape: 'lump', depth: 1, of: ['stick'], law: 'own' } as never, 1)!, glass = m.add({ ...(stiff as object), is: 'glass', shape: 'lump', depth: 1, of: ['stick'], law: 'some law' } as never, 2)!
   assert.equal(knownOf({ stick: 2, [tray.id]: 1 }, [], m).length, 1, 'only what came of it in another way'); assert.deepEqual(knownOf({ [tray.id]: 1 }, [], m), []); assert.equal(knownOf({ [glass.id]: 1 }, [], m).length, 1)
 })
+test('"under the cover" and "under the shelter roof" are under his roof', async t => {
+  const l = his(t), home = shelter(l.w)
+  for (const on of ['under the cover of my shelter', 'under the cover', 'under the shelter roof', "under my shelter's roof"]) {
+    l.stand(outOf(home, 0, 1.6)); l.s.heaps = []; l.holds({ basket: 1, roots: 5 }); const { says } = await l.act('put_down', { what: 'basket', on })
+    assert.match(says, /under your roof now, with 5 roots in it\./, `${on}: ${says}`); assert.ok(roofOver(l.s.built, l.s.heaps[0]!), on)
+  }
+})
+test('his words for a basket count when he fills it and when he looks at it', async t => {
+  const l = his(t), p = spot(12, 1, 2.2), set = () => { l.stand(p); l.s.heaps = []; basket(l, { roots: 3 }, [p[0] + 0.4, p[1]]); return basket(l, {}, [p[0], p[1] + 0.9]) }
+  const empty = set(); l.holds({ herbs: 2 }); await l.act('put_down', { what: 'herbs', on: 'in the empty basket' }); assert.equal(l.s.heaps.find(h => h.id === empty)!.has.herbs?.n, 2)
+  set(); l.holds({}); assert.match(l.w.lookAt('the empty basket'), /It is empty\./); assert.match(l.w.lookAt('basket'), /3 roots/)
+})
+test('"a basket of leaves" is an amount of leaves, when no basket with leaves stands there', async t => {
+  const l = his(t), p = spot(12, 1, 2.2)
+  for (const what of ['a basket of leaves', 'a basket full of leaves']) for (const has of [undefined, {}, { leaves: 2 }] as (Have | undefined)[]) {
+    l.stand(p); l.s.carry = {}; l.s.heaps = [{ id: 'h900', x: p[0] + 0.5, z: p[1], has: { leaves: { n: 4, old: 0, wet: 0 } } }]; if (has) basket(l, has, [p[0], p[1] + 0.9])
+    const { says } = await l.act('gather', { what }); if (has?.leaves) assert.deepEqual(holds(l), { basket: 1, leaves: 2 }, says); else { assert.deepEqual(Object.keys(holds(l)), ['leaves'], `${what}: ${says}`); assert.match(says, /leaves that lay there/) }
+  }
+})
+test('"the full basket" is not an empty one that stands nearer', async t => {
+  const l = his(t), p = spot(12, 1, 2.2)
+  for (const thing of ['the full basket', 'the basket with all that is in it', 'the basket and everything in it']) {
+    l.stand(p); l.s.carry = {}; l.s.heaps = []; basket(l, {}, [p[0] + 0.4, p[1]]); basket(l, { roots: 3 }, [p[0], p[1] + 0.9])
+    const { says } = await l.act('pick_up', { thing }); assert.deepEqual(holds(l), { basket: 1, roots: 3 }, `${thing}: ${says}`)
+  }
+})
+test('he walks to the basket that he names, and not to the nearest one', async t => {
+  const l = his(t), p = spot(12, 1, 2.2)
+  for (const [name, arg] of [['pick_up', 'thing'], ['gather', 'what']] as const) for (const [what, has] of [['the empty basket', { basket: 1 }], ['the basket with the herbs', { basket: 1, herbs: 2 }]] as const) {
+    l.stand(p); l.s.carry = {}; l.s.heaps = []; basket(l, { roots: 3 }, [p[0] + 4, p[1]]); basket(l, {}, [p[0], p[1] + 7]); basket(l, { herbs: 2 }, [p[0], p[1] - 7])
+    const { says } = await l.act(name, { [arg]: what }); assert.deepEqual(holds(l), has, `${name} ${what}: ${says}`)
+  }
+})
