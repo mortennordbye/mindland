@@ -6,7 +6,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import type Anthropic from '@anthropic-ai/sdk'
-import { nearlySame } from '../src/server/alike.ts'
 import { buildingOf, namesWork, promises, serves } from '../src/server/chosen.ts'
 import { Purse } from '../src/server/cost.ts'
 import { DayList } from '../src/server/daylist.ts'
@@ -89,6 +88,7 @@ test('no new wish waits for ever, however he works on the building', t => {
   for (const every of [5, 24, 30, 47, 60, 1000]) { const h = first('To have a sharp axe', every); assert(h > 11 && h <= 7 * 24, `each ${every} hours: ${h}`) }
   assert(first('To have a sharp axe', 30, []) <= 6 * 24, 'also alone with the house'); assert(first('To have a sharp axe', 30, undefined, true) <= 7 * 24, 'also one that a version before this one let wait')
   for (const need of ['To have a warm coat for the frost', 'To keep the cold out at night', 'To have clean water near my bed', 'To sleep dry']) assert.equal(first(need, 30), 1, need)
+  for (const other of ['To have a sharp axe, so I get wood for warm evenings', 'To have a fire place of stones', 'To have a warm mat', 'To brush the coat of the dog', 'To keep the dog warm', 'To have a sleeping mat']) assert(first(other, 30) > 11, other)
 })
 test('when the same work fails again and again, the tool that waits behind it may come', t => {
   setGrow(ON); const dir = mkdtempSync(join(tmpdir(), 'ai-steady-')); t.after(() => { setGrow([]); rmSync(dir, { recursive: true, force: true }) })
@@ -143,8 +143,10 @@ test('a step whose end is there does not stand open: a fire, a thing or a stone 
   const STONE = 'Look for another dark smooth stone, so I have one to spare'; plan(STONE); s.events = []; s.carry = goods({ flint: 3 }); assert.equal(open(), STONE, 'perhaps he had all three when he wrote it'); delete w.plan![0]!.at; s.carry = goods({ flint: 2 }); assert.equal(open(), STONE); s.carry = goods({ flint: 3 }); assert.equal(open(), 'Sing'); assert.match(wishes.sayPlan(w), /You have three dark smooth stones with you/)
   s.carry = {}; s.heaps = [{ id: 'h9', x: s.x, z: s.z, has: goods({ flint: 1 }) }] as unknown as typeof s.heaps; plan(STONE); assert.equal(open(), STONE); s.heaps = []; s.carry = goods({ flint: 1, stone: 3 }); ev('Gathered 1 dark smooth stone'); assert.equal(open(), STONE, 'that one was his already'); s.carry = goods({ flint: 2 }); assert.equal(open(), 'Sing'); assert.match(wishes.sayPlan(w), /You have more dark smooth stones now than when you wrote this/); s.carry = {}; assert.equal(open(), STONE);
   plan(SPARK); ev('Made a fire'); assert.equal(open(), 'Sing'); s.events = []; assert.equal(open(), 'Sing', 'what happened is not kept for long, and the end stays'); plan('Fetch a log'); ev('Gathered 1 log'); assert.equal(open(), 'Fetch a log', 'nobody sees where he wants it')
-  // The night writes the same step again: it keeps its time. A step from before this has none, and then nobody knows.
-  plan(SPARK); ev('Made a fire'); wishes.plan(w, steps(SPARK), true, NINE + 9 * HOUR); assert.equal(w.plan![0]!.at, NINE); markEnds(w, s, l.w.now()); assert.match(wishes.sayPlan(w), /You have made a fire/); wishes.plan(w, steps('Sing'), true, NINE); wishes.plan(w, steps(SPARK), true, NINE); delete (w as Wish).plan![0]!.at; markEnds(w, s, l.w.now()); assert.doesNotMatch(wishes.sayPlan(w), /made a fire/)
+  // What is written new starts open, also with the same words.
+  plan(SPARK); ev('Made a fire'); assert.equal(open(), 'Sing'); wishes.plan(w, steps(SPARK, 'Sing'), true, NINE + 9 * HOUR); assert.equal(open(), SPARK); assert.doesNotMatch(wishes.sayPlan(w), /made a fire/); ev('Made a fire', 10); assert.equal(open(), 'Sing')
+  // A step from before this has no time, and then nobody knows what he had or did when he wrote it.
+  plan(SPARK); ev('Made a fire'); delete (w as Wish).plan![0]!.at; assert.equal(open(), SPARK); plan('Find a stone'); delete w.plan![0]!.at; s.carry = {}; assert.equal(open(), 'Find a stone'); s.heaps = [{ id: 'h9', x: s.x, z: s.z, has: goods({ stone: 1 }) }] as unknown as typeof s.heaps; assert.equal(open(), 'Find a stone'); assert.doesNotMatch(wishes.sayPlan(w), /when you wrote/)
 })
 
 /** Each of these is near to what he did since then or has with him, and it is not that. The step stays open and nothing is said. */
@@ -161,7 +163,7 @@ test('a step that is only near to what he did stays open, and nothing false stan
 })
 const WHOLE: [string, ...string[]][] = [
   ['Make a fire.', 'Made a fire'], ['Light a fire and roast the root before it is dark.', 'Made a fire', 'Cooked roots over the fire'], ['Make a fire, so I can dry my fur.', 'Made a fire'], ['Pick up the walking stick.', 'Picked up the walking stick'], ['Gather a log and a stone.', 'Gathered 2 logs', 'Gathered 1 stone'],
-  ['Make a stone axe.', 'Made a thing: stone axe'], ['Make a rope.', 'Made 1 rope'], ['Finish the beams on the posts.', 'Built the beams on the posts'], ['Put the clay cup on the shelf.', 'Put the clay cup on the shelf'], ['Mend the shelter.', 'Mended the shelter'], ['Drink water.', 'Drank water'],
+  ['Make a stone axe.', 'Made a thing: stone axe'], ['Make a rope.', 'Made 1 rope'], ['Finish the beams on the posts.', 'Built the beams on the posts'], ['Put the clay cup on the shelf.', 'Put the clay cup on the shelf'], ['Mend the shelter.', 'Mended the shelter'], ['Drink water.', 'Drank water'], ['Drink at the stream.', 'Drank water'], ['Finish the half done post.', 'Built the post'],
 ]
 /** What happened is near to it, and it is not the whole of it. */
 const NOT_WHOLE: [string, ...string[]][] = [
@@ -172,7 +174,7 @@ const NOT_WHOLE: [string, ...string[]][] = [
   // another thing, with a longer or a shorter name
   ['Make a rope ladder.', 'Made 1 rope'], ['Make a rope.', 'Made a thing: rope ladder'], ['Make a stone axe.', 'Made a thing: stone knife'], ['Make a fire pit.', 'Made a fire'], ['Finish the axe handle.', 'Made a thing: axe'], ['Find the flat stone.', 'Gathered 1 stone'], ['Fetch the stone.', 'Gathered 1 dark smooth stone'], ['Make a bigger basket.', 'Made 1 basket'],
   // more to do, and a certain place, way or end
-  ['Make a fire in the clay oven.', 'Made a fire'], ['Make a fire with two sticks.', 'Made a fire'], ['Make a fire and dry the cup in it.', 'Made a fire'], ['Make a fire that burns all night.', 'Made a fire'], ['Fetch the log home.', 'Gathered 1 log'], ['Find a stone and strike it.', 'Gathered 1 stone'], ['Find a stone.', 'Gathered 1 stone'], ['Put the cup on the shelf.', 'Put the cup on the ground'], ['Hang the fish over the fire.', 'Hung fish on the drying rack'], ['Lay a stone beside the fire.', 'Laid down 1 stone'],
+  ['Make a fire in the clay oven.', 'Made a fire'], ['Make a fire with two sticks.', 'Made a fire'], ['Make a fire and dry the cup in it.', 'Made a fire'], ['Make a fire that burns all night.', 'Made a fire'], ['Fetch the log home.', 'Gathered 1 log'], ['Find a stone and strike it.', 'Gathered 1 stone'], ['Find a stone.', 'Gathered 1 stone'], ['Fetch my stone.', 'Gathered 1 stone'], ['Gather a stone, so I have four.', 'Gathered 1 stone'], ['Fetch the log, so we can raise the roof.', 'Gathered 1 log'], ['Put the cup on the shelf.', 'Put the cup on the ground'], ['Hang the fish over the fire.', 'Hung fish on the drying rack'], ['Lay a stone beside the fire.', 'Laid down 1 stone'],
   // not the deed
   ['Make a fire.', 'Tried to make a fire'], ['Find out what the shell does.', 'Gathered 1 shell'], ['Look for the cat at the stones.', 'Gathered 3 stones'], ['Find a new place to fish.', 'Gathered 1 fish'], ['Make no fire.', 'Made a fire'], ['Eat no more than one berry.', 'Ate a berry'], ['Look into the fish trap.', 'Gathered 1 fish'], ['Drink and eat before work.', 'Drank water'], ['Sit by the lake.', 'Drank water'], ['', 'Made a fire'],
 ]
@@ -187,24 +189,6 @@ test('the list of the day leaves out what he did, says what he began, and does n
   const says = (l = list) => l.tell(s, w.now(), night, true)?.text; assert.equal(says(), 'Before you slept you wanted this for the day: Make a fire. Fetch a stone and a reed. Look into the trap.')
   s.events = [{ at: NINE - 10.5 * HOUR, text: 'Gathered 1 reed' }, { at: NINE, text: 'Made a fire' }, { at: NINE, text: 'Gathered 1 stone' }]; assert.equal(says(), 'Before you slept you wanted this for the day: Fetch a stone and a reed. Since then you gathered a stone. Look into the trap.'); s.events = []; assert.doesNotMatch(says()!, /fire/); assert.match(list.over(s, NINE + 13 * HOUR, night)!, /Make a fire/, 'the night hears all of it')
   list.leaves({ for_the_day: ['Make a fire.'] }, NINE, NINE + HOUR, 1, () => true); s.events = [{ at: NINE + 2 * HOUR, text: 'Made a fire' }]; assert.equal(list.tell(s, NINE + 3 * HOUR, NINE, true), undefined)
-})
-
-const SAME_NOTE: [string, string][] = [['The mat is dry now.', 'The mat is dry.'], ['Day 6, morning, at the lake: The mat is dry. I will weave the edge.', 'Day 6, evening, at home: The mat is still dry, and I will weave the edge.'], ['The bowl leaks. I want a lid for it.', 'I want a lid for it. The bowl leaks!']]
-/** Nearly the same words, and they say another thing. Each is tried in both orders. */
-const OPPOSITE: [string, string][] = [
-  ['The fern bed is dry.', 'The fern bed is not dry.'], ['The bowl holds water.', 'The bowl holds no water.'], ['I trust the knots.', "I don't trust the knots."], ['The fish came back.', 'The fish never came back.'], ['The cat chased the dog to the lake.', 'The dog chased the cat to the lake.'], ['The dog likes nuts and not berries.', 'The dog likes berries and not nuts.'], ['The left side leaks, the right side is good.', 'The right side leaks, the left side is good.'],
-  ['The post stands before the wall.', 'The post stands after the wall.'], ['The bowl is under the shelf.', 'The bowl is on the shelf.'], ['The mat is dry.', 'The mat is wet.'], ['The mat was dry.', 'The mat is dry.'], ['Five shells lie here.', 'Four shells lie here.'], ['The mat is done.', 'The mat is nearly done.'], ['The mat is done.', 'Is the mat done?'], ['I gave Ola the bowl.', 'Ola gave me the bowl.'], ['The lake is warm. The bowl is mine.', 'The lake is warm. The bowl is yours.'],
-]
-const LONG_NOTE = 'Day 6, evening, at home: The bowl is dry. The dog slept by the door and the cat ate a berry. The lake was cold today. I want a lid for the bowl.'
-const OTHER_NOTE: [string, string][] = [[LONG_NOTE, 'The bowl is dry.'], [LONG_NOTE, 'The dog ate a berry.'], [LONG_NOTE, 'The lake was cold.'], [LONG_NOTE, `${LONG_NOTE} The cat is ill.`], ['The dog slept by the door and dreamt.', 'The dog slept by the door.'], ['', ''], ['Hm.', 'Ah.']]
-test('a thought that says nearly the same as one of today is not kept twice', async t => {
-  const l = life(t), one = 'Day 6, morning, at the shelter: The five shells lie in a row by the door. The mat is nearly done, and I will weave the edge after the rain.', two = 'The five shells still lie in a row by the door. The mat is nearly done. I will weave the edge after the rain.'
-  const keep = async (thought: string) => { await l.think('keep_thought', { thought }); return [l.did()[0]!.result, l.s.diary.length, l.memory.moments.filter(m => m.text.startsWith('You thought')).length] }
-  assert.deepEqual(await keep(one), ['It stays in your head.', 1, 1]); assert.deepEqual(await keep(two), ['You thought nearly the same today already, and it is still in your head.', 1, 1]); assert.equal((await keep(two.replace('five', 'nine')))[1], 2, 'another number is news')
-  for (const [a, b] of SAME_NOTE) assert(nearlySame(a, b), b)
-  for (const [a, b] of OTHER_NOTE) assert(!nearlySame(a, b), b)
-  for (const [a, b] of OPPOSITE) { assert(!nearlySame(a, b), b); assert(!nearlySame(b, a), a) }
-  assert(!nearlySame(one, 'The dog came to me at the lake and sat down.')); await l.go(24); l.s.activity = { kind: 'idle' }; await l.think(); assert.equal((await keep(two))[0], 'It stays in your head.', 'another day')
 })
 
 const NO_PLANS = ['Tomorrow feels far away from here.', 'Tomorrow I might be hungry again.', 'Tomorrow I will be dry again.', 'Tomorrow I will feel better, I hope.', 'Tomorrow seems a long way off.', 'Tomorrow the sun shines on the lake.', 'Tomorrow the rain stops, and then the wind.', 'Tomorrow, maybe, better luck for me.', 'Tomorrow: sun and no worries.', 'Tomorrow I know more about the lake.', 'Tomorrow brings new fish to the trap.', 'Tomorrow the roots smell better than today.', 'Tomorrow I have a new day at the lake.']

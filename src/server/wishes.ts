@@ -65,7 +65,9 @@ export const LONG_WORK = HOUR // nobody works so long for a thing by chance
 const IN_VAIN = 4 // so often the same try comes to nothing while a wish stands in front, and then another one has its turn
 const LONGEST = 4 * DAY // so long at most a new wish waits behind a building, also when he works on it each day
 /** Warmth, water, sleep and his health do not wait behind a building. */
-const PRESSING = /\b(?:warm\w*|cold|frost\w*|freez\w*|coat|cloak|blanket|ill|sick|illness|fever|wounds?)\b/i
+const PRESSING = /\b(?:warm\w*|cold|frost\w*|freez\w*|coat|cloak|blanket|ill|sick|illness|fever|wounds?)\b/i, NO_NEED = /\b(?:fire ?places?|hearth|mats?|dogs?|cats?|horses?|hedgehogs?|ducks?|birds?|animals?)\b/i
+/** Only what he wants to have, not what it is good for. */
+const pressing = (text: string): boolean => { const t = text.split(/,?\s+so\b/i)[0]!; return !NO_NEED.test(t) && (PRESSING.test(t) || aboutNeed(t, 'water') || aboutNeed(t, 'sleep')) }
 const STUCK = 2 * DAY, OFTEN = 6 // for so long, and so many acts for one wish, and no step of it is over. As in drives.ts
 export const SHORT = 110
 /** A short piece of a text: whole sentences when they fit, else whole words. */
@@ -223,7 +225,7 @@ function cameOf(step: PlanStep, s: State): string | undefined {
   if (kind && sameThing(what, stuff(kind).one)) {
     // "Gathered 1 stone" can be his own one from his own heap. So it counts what he has, in his paws and in all his heaps.
     const has = s.carry[kind]?.n ?? 0, all = s.heaps.reduce((n, h) => n + (h.has[kind]?.n ?? 0), has), more = /more|another/i.test(many)
-    if (all > (step.had ??= all)) return `You have more ${plainOf(kind)} now than when you wrote this.`
+    if (at !== undefined && all > (step.had ??= all)) return `You have more ${plainOf(kind)} now than when you wrote this.`
     // With three, one of them is one more, but only for an older step: for another one it is known how many he had.
     return has >= (more ? (at === undefined ? 3 : Infinity) : /third/i.test(many) ? 3 : /second/i.test(many) ? 2 : 1) ? `You have ${amount(kind, has)} with you.` : undefined
   }
@@ -425,7 +427,7 @@ export class Wishes {
   mayLead(w: Wish, lived?: number, fresh = false): boolean {
     if (wantsFood(w.text) || (this.front && (w.stood !== undefined || w.front !== undefined || partFor(w)))) return false
     const building = grows('turns') && lived !== undefined ? this.#building(lived) : undefined
-    if (!building || building === w || PRESSING.test(w.text) || aboutNeed(w.text, 'water') || aboutNeed(w.text, 'sleep') || (w.behind !== undefined && !this.#behind(w, lived!))) return true
+    if (!building || building === w || pressing(w.text) || (w.behind !== undefined && !this.#behind(w, lived!))) return true
     if (fresh && !w.works) { w.behind ??= lived!; this.#save() }
     return false
   }
@@ -435,8 +437,7 @@ export class Wishes {
   plan(w: Wish, steps: readonly PlanStep[], works = true, lived?: number) {
     const had = w.plan ?? [], over = new Map(had.filter(s => !seen(s) && (s.gone || s.why)).map(s => [plain(s.text), s])), was = had.map(s => plain(s.text)).join('|')
     const done = new Set(had.filter(s => s.done && !seen(s)).map(s => plain(s.text))), plan = steps.map(s => ({ ...s, text: cut(s.text.trim(), STEP_LONG) })).filter(s => s.text).slice(0, MOST_STEPS)
-    const old = new Map(had.map(s => [plain(s.text), s]))
-    if (plan.length) w.plan = plan.map(s => { const o = over.get(plain(s.text)), was = old.get(plain(s.text)), at = was ? was.at : lived; return { text: s.text, ...(at !== undefined && grows('turns') && { at }), ...(was?.came && { came: was.came }), ...(was?.had !== undefined && { had: was.had }), ...(s.done || done.has(plain(s.text)) ? { done: true as const } : o?.gone && { gone: true as const }), ...(o?.why && { why: o.why }) } })
+    if (plan.length) w.plan = plan.map(s => { const o = over.get(plain(s.text)), at = lived; return { text: s.text, ...(at !== undefined && grows('turns') && { at }), ...(s.done || done.has(plain(s.text)) ? { done: true as const } : o?.gone && { gone: true as const }), ...(o?.why && { why: o.why }) } })
     else { delete w.plan; delete w.works }
     if (works && w.plan) this.#works(w, lived)
     if (lived !== undefined && w.plan?.map(s => plain(s.text)).join('|') !== was) w.moved = lived

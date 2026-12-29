@@ -26,18 +26,19 @@ const NEXT = new RegExp(`,? (?:and |then |and then )(?=(?:${VERBS})\\b)|, (?=(?:
 const OPEN = /\b(?:no|not|never|only|less|than|until|each|every|enough|all|both|when|if|out|again)\b/
 const REST = /,? (?:by|with|so|for|near|beside|under|at|over|from|to|that|which|where|while|because|before|after|as|between|around|round|behind|inside|outside)\b.*|[;(,].*/, PLACE = / (?:in|into|on|onto) /
 /** What can stand behind the thing and asks for nothing more: why he wants it, or that it is soon. */
-const NOTHING_MORE = /^(?:,? so (?:i|we|that i|that we)\b.*|,? before (?:it|they|the (?:evening|night|dark|rain))\b[^,]*|)$/
+const NOTHING_MORE = /^(?:,? so (?:that )?(?:i|we)\b(?!.*\b(?:\d+|two|three|four|five|six|seven|eight|nine|ten|twelve|more|enough)\b).*|,? before (?:it|they|the (?:evening|night|dark|rain))\b[^,]*|)$/
 const HOW = /^(?:(?:the|my|an?|some|more|many|few|several|lot|of|new|next|dry|wet|loose|fresh|raw|old|good|big|small|\d+|one|two|three|four|five|six|seven|eight|nine|ten|twelve) )+/
 /** Has something of it come? The thing itself or some of it, "the beams on the posts" for the beams, and "the left side of the roof" for the roof. Then he hears what he did, and it is not over. */
 const partly = (thing: string, is: string) => { const t = `${thing} `.replace(HOW, '').trim(), x = bareThing(is); return t !== '' && (sameThing(t, is) || x.startsWith(`${bareThing(t)} on the `) || x.endsWith(` of the ${bareThing(t)}`)) }
-/** Is this one deed all of it? With a number in what happened, more than one thing is never sure. */
-const wholly = (thing: string, is: string) => { const n = /^\d+/.exec(is)?.[0], one = isOne(bareThing(thing)); return sameThing(thing, is) && !/^\d/.test(thing) && (kindOf(thing) === undefined ? n === undefined || n === '1' : one && (n === undefined || /^(?:the|my|an?|one) /.test(thing))) }
+/** Is this one deed all of it? With a number in what happened, more than one thing is never sure, and nobody knows if it was his own one or the one that he meant. */
+const wholly = (thing: string, is: string) => { const n = /^\d+/.exec(is)?.[0], one = isOne(bareThing(thing)); return sameThing(thing, is) && !/^\d/.test(thing) && (kindOf(thing) === undefined ? n === undefined || n === '1' : one && (n === undefined || /^(?:an?|one) /.test(thing))) }
 
 /** did: what he did of it, in words that can reach him. whole: he did all of it. texts: what happened to him since he wanted it. */
 export function didOf(entry: string, texts: readonly string[]): { did: string[]; whole: boolean } {
   const did = new Set<string>()
   let whole = true
-  for (const part of entry.toLowerCase().trim().replace(/\.$/, '').split(NEXT)) {
+  for (const own of entry.toLowerCase().trim().replace(/\.$/, '').split(NEXT)) {
+    const part = own.replace(/^drink(?: water)?(?: (?:at|from) the \w+)?$/, 'drink water').replace(/^(finish (?:the|my) )(?:half[- ]done|unfinished|begun) /, '$1')
     const [says, is] = DEEDS.find(([r]) => r.test(part)) ?? []
     if (!says || !is || OPEN.test(part)) { whole = false; continue }
     const all = part.replace(says, ''), rest = REST.exec(all.replace(/, (?:and )?(?=(?:the|my|an?) )/g, ' and '))?.[0] ?? '', body = all.replace(/, (?:and )?(?=(?:the|my|an?) )/g, ' and '), [things = '', place, more] = (rest ? body.slice(0, body.length - rest.length) : body).split(PLACE)
