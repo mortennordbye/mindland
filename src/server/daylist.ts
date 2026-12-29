@@ -2,7 +2,7 @@
 import { join } from 'node:path'
 import { DAY, HOUR } from '../shared/clock.ts'
 import { list } from '../shared/craft.ts'
-import { mayReachHim } from '../shared/grow.ts'
+import { grows, mayReachHim } from '../shared/grow.ts'
 import type { State } from '../shared/state.ts'
 import type { Grade } from '../shared/wise.ts'
 import { loadPart, save, saveLater } from './keep.ts'
@@ -11,12 +11,12 @@ import { didOf } from './didof.ts'
 import { onlyDreamt } from './night.ts'
 import { setBack } from './pause.ts'
 
-/** night: when he lay down for the sleep in which it came. at: when it came. next: for the day after it, or for some days. cold: for the time of frost. over: those of today that he did, because what happened is not kept for long. read: it has come to him. */
-type List = { night: number; at: number; today: string[]; next?: string; cold?: string; read?: true; over?: string[] }
+/** night: when he lay down for the sleep in which it came. at: when it came. next: for the day after it, or for some days. cold: for the time of frost. free: what he feels like doing for no use, with "idle". over: those of today that he did, because what happened is not kept for long. read: it has come to him. */
+type List = { night: number; at: number; today: string[]; next?: string; cold?: string; free?: string; read?: true; over?: string[] }
 /** rules: as they were at the first thought after he woke. They change only then, so that the first text of his day stays in the cache. woke: when that was. */
 type Day = { v: 1; rules: string[]; woke?: number; list?: List }
 /** What a dream says of it, not looked at yet. */
-export type Wanted = { for_the_day?: unknown; after_it?: unknown; before_the_cold?: unknown }
+export type Wanted = { for_the_day?: unknown; after_it?: unknown; before_the_cold?: unknown; for_no_use?: unknown }
 
 export const MOST_TODAY = 3
 /** From which grade on he also looks at the day after, at some days, and at the winter. */
@@ -66,16 +66,16 @@ export class DayList {
   }
   /** For the next dream: what he wanted of the day that is over. night: when he lay down. */
   over(s: State, night: number, last: number | undefined): string | undefined { const l = this.#is(s, night, last); return l && night - l.night >= SAME_NIGHT ? this.#says(l, 'What you wanted for this day, before it came: ') : undefined }
-  #says({ today, next, cold }: List, head: string): string { return [today.length > 0 && `${head}${today.join(' ')}`, next && `What you want for after that: ${next}`, cold && `What you want before the cold time: ${cold}`].filter(Boolean).join(' ') }
+  #says({ today, next, cold, free }: List, head: string): string { return [today.length > 0 && `${head}${today.join(' ')}`, free && `What you felt like doing, for no use at all: ${free}`, next && `What you want for after that: ${next}`, cold && `What you want before the cold time: ${cold}`].filter(Boolean).join(' ') }
 
   /** What the dream leaves. Only what is known, short and in plain words stays, and the rest is left out. It gives what he has now, for the log. */
   leaves(d: Wanted, night: number, now: number, grade: Grade, known: (text: string) => boolean): string[] {
     const all: string[] = [], one = (v: unknown) => { const t = sentence(v); if (!t || !known(t) || all.some(o => alike(o, t))) return; all.push(t); return t }
-    const today = (Array.isArray(d.for_the_day) ? d.for_the_day : []).slice(0, 2 * MOST_TODAY).map(v => (all.length < MOST_TODAY ? one(v) : undefined)).filter(t => t !== undefined), next = grade >= NEXT_FROM ? one(d.after_it) : undefined, cold = grade >= COLD_FROM ? one(d.before_the_cold) : undefined
-    const { list: had, ...rest } = this.#f, list: List | undefined = all.length ? { night, at: now, today, ...(next && { next }), ...(cold && { cold }) } : had && night - had.night < SAME_NIGHT ? had : undefined // a second dream of the same night takes nothing away
+    const today = (Array.isArray(d.for_the_day) ? d.for_the_day : []).slice(0, 2 * MOST_TODAY).map(v => (all.length < MOST_TODAY ? one(v) : undefined)).filter(t => t !== undefined), next = grade >= NEXT_FROM ? one(d.after_it) : undefined, cold = grade >= COLD_FROM ? one(d.before_the_cold) : undefined, free = grows('idle') ? one(d.for_no_use) : undefined
+    const { list: had, ...rest } = this.#f, list: List | undefined = all.length ? { night, at: now, today, ...(next && { next }), ...(cold && { cold }), ...(free && { free }) } : had && night - had.night < SAME_NIGHT ? had : undefined // a second dream of the same night takes nothing away
     this.#f = { ...rest, ...(list && { list }) }
     save(this.#file, this.#f)
-    return [...today, ...(next ? [`${next} (after that)`] : []), ...(cold ? [`${cold} (before the cold time)`] : [])]
+    return [...today, ...(next ? [`${next} (after that)`] : []), ...(cold ? [`${cold} (before the cold time)`] : []), ...(free ? [`${free} (for no use)`] : [])]
   }
   wentBack(now: number, by: number): void { this.#f = setBack(this.#f, now, by); saveLater(this.#file, this.#f) }
 }

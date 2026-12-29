@@ -4,6 +4,7 @@
  */
 import { HOUR } from '../shared/clock.ts'
 import { grows } from '../shared/grow.ts'
+import { realOf, shown } from './idle.ts'
 import { isCalled } from '../shared/names.ts'
 import { COLOURS, needs, PAPER, type State, type Stroke } from '../shared/state.ts'
 import { faultIn, faults } from './faults.ts'
@@ -91,6 +92,7 @@ export class Acts {
   /** With "pace": what he wants to take, eat, drink or see closely lies some steps away, and with "sense" also the place of his that he lays something on, and his bed when he wants to sleep. Then he goes there and does it, as anybody does, and needs no thought for the steps. What comes between ends it after the walk. free: from here on he can be stopped. */
   async near(name: string, input: Record<string, unknown>, free: () => void): Promise<[string, boolean, boolean]> {
     if (this.#isFind(name, input)) return this.near('pick_up', { ...input, thing: input.what, what: undefined }, free)
+    if (name === 'rest' && grows('idle')) return this.#sits(input, free)
     const { world } = this.#o, s = world.state, doing = () => world.state.activity.kind, word = name === 'put_down' ? input.on : input.what ?? input.thing ?? input.target, looks = name === 'look_at', before = this.#before(name, input)
     if (before && 'far' in before) return [before.far, true, false]
     const had = new Set(s.events), { woke } = s, first: [string, boolean, boolean] = before ? [before.walks, true, true] : this.do(name, input), bed = name === 'sleep' && doing() === 'walk' // to his bed
@@ -103,6 +105,23 @@ export class Acts {
     if (world.state.died || doing() !== 'idle' || world.state.woke !== woke || notHis(came).length || came.some(t => /^(Went behind|Fell asleep|Woke)/.test(t))) return [name === 'put_down' && !world.state.died ? `${went} ${world.making.tries.still(typeof input.what === 'string' ? input.what : '')}` : went, true, false]
     const then = this.do(name, input)
     return [`${went} ${then[0]}`, then[1], then[2]]
+  }
+  /** With "idle": what he does while he sits is done for real when the world has that act, and then he sits down. When the world does not know it, or it cannot be here, only his paws know it, and he hears nothing of that. */
+  async #sits(input: Record<string, unknown>, free: () => void): Promise<[string, boolean, boolean]> {
+    const { world } = this.#o, real = typeof input.meanwhile === 'string' && Number.isFinite(input.minutes) ? realOf(input.meanwhile) : undefined, doing = () => world.state.activity
+    if (!real) return this.do('rest', input)
+    world.mine()
+    const was = doing()
+    let says: string | undefined
+    try { says = 'sing' in real ? world.making.sing(real.sing) : world.making.tries.play.attempt(real) } catch (e) { this.#mind.trouble(`${BROKE} (meanwhile)`, faultIn(e)) }
+    if (doing() === was || doing().kind === 'idle') return this.do('rest', input)
+    free()
+    const had = new Set(world.state.events), { woke } = world.state
+    while (['try', 'sing'].includes(doing().kind) && !world.state.died) await world.clock.wait(250)
+    const heard = 'sing' in real ? '' : says ?? ''
+    if (world.state.died || doing().kind !== 'idle' || world.state.woke !== woke || notHis(world.state.events.filter(e => !had.has(e)).map(e => e.text)).length) return [heard || 'You hummed.', true, true]
+    const [rested, ok, worked] = this.do('rest', input)
+    return [`${heard} ${rested}`.trim(), ok, worked]
   }
   /** "Gather the clay cup": the name of a thing that he found comes before the clay in it, and he picks it up. */
   #isFind(name: string, { what }: Record<string, unknown>): boolean {
@@ -211,7 +230,7 @@ export class Acts {
         case 'name_it': result = w.wild.nameIt(thing(str('animal')), str('name')); break
         case 'read_letter': result = this.#letter(); break
         case 'write_letter': result = w.writeLetter(str('words')); break
-        case 'rest': result = w.rest(num('minutes')); break
+        case 'rest': result = w.rest(num('minutes'), false, grows('idle') ? shown(input.meanwhile) : undefined); break
         default: {
           const made = make(w, name, input)
           if (made === undefined) return [`You cannot do "${name}".`, false]

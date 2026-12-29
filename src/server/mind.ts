@@ -489,6 +489,7 @@ export class Mind {
     }
   }
 
+  #offered = false // the last look had something for his own thought
   /** What it sees and knows now. A picture goes along only when the view is a new one. What is told one time only is not used up here: #reached() does that. */
   async #look(): Promise<{ content: Anthropic.ContentBlockParam[]; heard: Speech[]; recalled: string[] }> {
     const { world, memory } = this.#o, s = world.state, { people } = memory, content: Anthropic.ContentBlockParam[] = []
@@ -551,11 +552,15 @@ export class Mind {
     if (bothers) this.#then.push(bothers.came)
     const wonders = between?.text || bothers || quiet || heard.length || wanted.some(l => WISH_COMES.test(l)) ? undefined : world.grown.by('interest', p => p.passing(triedIn(this.#o.journal, s.born), this.#o.journal.steps.filter(o => o.kind === 'thought').slice(-2).map(o => o.did ?? [])))
     if (wonders) this.#then.push(wonders.came)
+    // Something of no use that lies here, in a free moment. Never when the look before brought him something of this kind.
+    const lies = first || between?.text || bothers || wonders || this.#offered || quiet || heard.length || wanted.some(l => WISH_COMES.test(l)) ? undefined : world.grown.by('idle', p => p.passing(world.grown.by('interest', i => i.asks) ?? [], this.#o.journal.steps.filter(o => o.kind === 'thought').slice(-2).map(o => o.did ?? [])))
+    if (lies) this.#then.push(lies.came)
+    if (grows('idle')) this.#then.push(() => { this.#offered = !!(between?.text || bothers || wonders || lies) })
     for (const m of found) this.#told.add(m.id)
     if (heard.length) for (const m of memory.moments) if (told.has(m.text)) this.#told.add(m.id) // what somebody says now is no memory a moment later
     this.#then.push(() => { memory.came(found, here.at); if (found.some(m => m.mood >= 60 && people.all.some(p => p.visits > 1 && m.text.includes(p.name)))) world.thinksOf() })
-    const own = between?.text ?? bothers?.text ?? wonders?.text ?? (first || heard.length || wanted.length || quiet ? undefined : this.#inner.passing(here.place, this.#told, animal))
-    const plan = (calm || wonders || bothers || between?.text) && (own || meets || wanted.some(l => WISH_COMES.test(l))) ? undefined : this.#inShort(planned.length > 0) // the last words weigh most: with "turns" they are not always his plan
+    const own = between?.text ?? bothers?.text ?? wonders?.text ?? lies?.text ?? (first || heard.length || wanted.length || quiet ? undefined : this.#inner.passing(here.place, this.#told, animal))
+    const plan = (calm || wonders || bothers || between?.text || lies) && (own || meets || wanted.some(l => WISH_COMES.test(l))) ? undefined : this.#inShort(planned.length > 0) // the last words weigh most: with "turns" they are not always his plan
     // And when he is not hungry, a plan for food does not stand there in the same words again and again.
     const short = plan && calm && plan === this.#foodPlan.text && here.at - this.#foodPlan.at < FOOD_PLAN ? undefined : plan
     if (short && turns && aboutNeed(short, 'food')) this.#then.push(() => { this.#foodPlan = { text: short, at: here.at } })

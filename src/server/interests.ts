@@ -57,7 +57,7 @@ const KINDS = Object.keys(CAUSES) as Cause[], didIt = (text: string) => KINDS.fi
 const answers = (question: string, text: string, by?: Cause) => { const asks = named(question), did = didIt(text); return !asks.length || (did.length ? did : by ? [by] : []).some(k => asks.includes(k)) }
 const wantsFire = (question: string) => /\b(?:fires?|flames?|embers|coals|hearth)\b/i.test(question)
 /** Is his head free now? After a rest, a sleep, food or a drink, and when his last thoughts brought no work. */
-const isFree = (lately: readonly (readonly Done[])[]) => { const last = lately.flat().findLast(d => !IN_HEAD.has(d.name)); return lately.flat().every(d => CARE.has(d.name)) || (!!last && last.ok !== false && PAUSE.has(last.name)) }
+export const isFree = (lately: readonly (readonly Done[])[]) => { const last = lately.flat().findLast(d => !IN_HEAD.has(d.name)); return lately.flat().every(d => CARE.has(d.name)) || (!!last && last.ok !== false && PAUSE.has(last.name)) }
 const NUMBER = /\b(a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|many|some|\d+)\b/gi, ASKS = /^(if|whether|how|what|where|why|who|when|which)\b/i, ADVICE = /\b(should|must|ought|have to|could|need to)\b/i
 const THE = /^(the|an?|my|your|his|her|its|their|this|that|these|those|any|some|every|each|no|of|with|from|into|by)$/, IS = /^(is|are|was|were|has|have|can|could|will|would|does|do|did|may|might)$/, SOMEONE = /^(some|any|every|no)(one|body|thing|where)$/ // before a thing, and after one
 const says = (name: string, text: string) => new RegExp(`(?<!\\p{L})${name.toLowerCase().replace(/[^\p{L}\p{N} ]/gu, '.')}(?!\\p{L})`, 'u').test(text.toLowerCase())

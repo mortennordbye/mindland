@@ -1,3 +1,4 @@
+import { shown } from './idle.ts'
 import { list } from '../shared/craft.ts'
 import { clockTime, DARK, DAY, dayNumber, dayOf, HOUR, hourOf, LIGHT, partOfDay, until } from '../shared/clock.ts'
 import { strengthOf, STRONG, inWords, type Habit } from '../shared/habits.ts'
@@ -133,6 +134,7 @@ export function actWords(name: string, input: unknown): string | undefined {
       case 'go_on': return of('thing') ? `Go on with ${the(of('thing'))}` : 'Go on with his work'
       case 'take_apart': return of('thing') && `Take ${the(of('thing'))} apart`
       case 'look_after': return of('thing') && `Look after ${the(of('thing'))}`
+      case 'rest': { const t = shown(i.meanwhile); return t ? `Rest, ${t}` : PLAIN.rest }
       case 'try': { const things = (Array.isArray(i.things) ? i.things : [i.things]).filter(t => typeof t === 'string' && t.trim()) as string[]; return of('action') && `${of('action')} ${list(things.length ? things : [of('on') && the(of('on'))].filter(Boolean))}${things.length && of('on') ? ` ${INTO.test(of('on')) ? 'into' : 'on'} ${the(of('on'))}` : ''}`.trim() }
       default: return PLAIN[name]
     }
