@@ -67,6 +67,8 @@ export function meant(c: Came): Is | undefined {
 
 const low = (t: string) => t[0]!.toLowerCase() + t.slice(1), big = (t: string) => t[0]!.toUpperCase() + t.slice(1)
 type New = Omit<Stir, 'at' | 'told'>
+/** The first one of these is a day that he remembers. The first sharp stone is a small joy. */
+const GREAT = /\b(?:fire|axe|post|posts|beams|roof|walls?|door|house|raft|boat|pot|cloak|bow|flute|cart|bread)\b/
 /** What an event does to him. The first one that fits counts. s: his world after it. */
 const EVENTS: [RegExp, (m: RegExpExecArray, s: State) => New | undefined][] = [
   [/^The cover of the shelter burned$/, () => ({ key: 'burned', cause: 'the cover of your shelter burned', v: -25, half: 10 })],
@@ -84,7 +86,7 @@ const EVENTS: [RegExp, (m: RegExpExecArray, s: State) => New | undefined][] = [
   [/^Fell (?:into the water|off the horse)$/, m => ({ key: m[0], cause: `you ${low(m[0])}`, v: -12, half: 3 })],
   [/^Got a small wound$/, () => ({ key: 'wound', cause: 'you hurt your paw', v: -6, half: 3 })],
   [/^Woke up from the (cold|rain|snow|hunger)$/, m => ({ key: `woke:${m[1]}`, cause: `the ${m[1]} woke you`, v: -8, half: 4 })],
-  [/^Found out how to make (.+?)(?::|$)/, m => ({ key: `made:${m[1]!.replace(/^(?:an?|the) /, '')}`, cause: `you made ${m[1]} for the first time`, v: 16, half: 8 })],
+  [/^Found out how to make (.+?)(?::|$)/, (m, s) => { const it = m[1]!.replace(/^(?:an?|the) /, ''); return { key: `made:${it}`, ...(s.built.some(b => b.name.replace(/^(?:the|my) /i, '') === it) ? { cause: `you finished the ${it}` } : { cause: `you made ${m[1]} for the first time` }), ...(GREAT.test(it) ? { v: 16, half: 8 } : { v: 8, half: 4 }) } }],
   [/^Built the (.+)$/, (m, s) => { const hours = Math.max(0, ...s.built.filter(b => b.name.replace(/^(?:the|my) /i, '') === m[1] || b.what === m[1]).map(b => b.work)); return { key: `made:${m[1]}`, cause: `you finished the ${m[1]}`, v: Math.min(20, 5 + 2.5 * hours), half: Math.min(10, 3 + hours) } }],
   [/^Made a (?:raft|boat out of a log)$/, m => ({ key: 'made:boat', cause: `you ${low(m[0])}`, v: 22, half: 10 })],
   [/^(?:Cut down a .+|Split a rock into two halves|Opened an old .+)$/, m => ({ key: m[0], cause: `you ${low(m[0])}`, v: 12, half: 5 })],
@@ -121,9 +123,9 @@ function baseOf(level: number, sum: number): number { let a = 0, b = 100; for (l
 const num = Number.isFinite, isStir = (o: unknown): o is Stir => { const s = o as Stir; return !!s && typeof s.key === 'string' && typeof s.cause === 'string' && num(s.v) && num(s.at) && num(s.half) && s.half > 0 && num(s.told) }
 const only = <T>(o: unknown, is: (v: T) => boolean): Record<string, T> => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o as Record<string, T> : {}).filter(([, v]) => is(v)))
 /** A broken file, or one from a later program, is an empty one: then his mood is how his needs stand. */
-function read(file: string): File {
+function read(file: string): File | undefined {
   const f = loadPart<File>(file)
-  return f?.v !== 1 ? { v: 1, stirs: [], rows: {}, met: {}, eased: 0 } : { v: 1, stirs: Array.isArray(f.stirs) ? f.stirs.filter(isStir) : [], rows: only<Row>(f.rows, r => !!r && num(r.n) && num(r.at)), met: only<number>(f.met, num), eased: num(f.eased) ? f.eased! : 0 }
+  return f?.v !== 1 ? undefined : { v: 1, stirs: Array.isArray(f.stirs) ? f.stirs.filter(isStir) : [], rows: only<Row>(f.rows, r => !!r && num(r.n) && num(r.at)), met: only<number>(f.met, num), eased: num(f.eased) ? f.eased! : 0 }
 }
 
 export class Stirs implements Part {
@@ -133,11 +135,13 @@ export class Stirs implements Part {
   #f: File
   #base: number | undefined
   #at = 0
+  #new: boolean // his first time with this: his mood from before says nothing about his needs
   #news: ReadonlySet<string> | undefined // what he was told once and what this has seen already
   #body: { key: string; text: string; at: number } | undefined // what his body does after a row in vain, or when it works at last
+  #awake = '' // what keeps him awake just now. The window shows it first
   #offers = new Map<string, () => void>()
   #shown: { why: string[] } = { why: [] }
-  constructor(l: Lends) { this.#b = l.body; this.#file = join(l.dir, 'stirs.json'); this.#f = read(this.#file) }
+  constructor(l: Lends) { this.#b = l.body; this.#file = join(l.dir, 'stirs.json'); const f = read(this.#file); this.#new = !f; this.#f = f ?? { v: 1, stirs: [], rows: {}, met: {}, eased: 0 } }
 
   get all(): readonly Stir[] { return this.#f.stirs }
   #sum(now: number) { return this.#f.stirs.reduce((n, o) => n + left(o, now), 0) }
@@ -167,12 +171,14 @@ export class Stirs implements Part {
     const stays = this.#f.stirs.filter(o => Math.abs(left(o, now)) >= FADED || now - o.at < DAY)
     if (stays.length < this.#f.stirs.length) { this.#f.stirs = stays; this.#keep() }
     s.mood = { at: now, level: moodOf(this.#base!, this.#sum(now)) }
-    const why = [...this.#f.stirs].filter(o => Math.abs(left(o, now)) >= STILL && !/\p{Lu}/u.test(o.cause) && !o.key.startsWith('voice:')).sort((a, b) => Math.abs(left(b, now)) - Math.abs(left(a, now))).slice(0, 3).map(o => `${big(o.cause)}.`)
+    if (s.activity.kind !== 'rest' || !s.activity.awake) this.#awake = ''
+    const why = [...this.#f.stirs].filter(o => o.key === this.#awake || Math.abs(left(o, now)) >= STILL && !/\p{Lu}/u.test(o.cause) && !o.key.startsWith('voice:')).sort((a, b) => Number(b.key === this.#awake) - Number(a.key === this.#awake) || Math.abs(left(b, now)) - Math.abs(left(a, now))).slice(0, 3).map(o => `${big(o.cause)}.`)
     if (why.join() !== this.#shown.why.join()) this.#shown = { why }
   }
   #follows(s: State, now: number) {
-    this.#base ??= baseOf(s.mood.level, this.#sum(now))
     const { happy } = needs(s, now)
+    if (this.#new) { this.#new = false; this.#base = happy; this.#keep() }
+    this.#base ??= baseOf(s.mood.level, this.#sum(now))
     if (this.#at) this.#base = happy + (this.#base - happy) * Math.exp(-Math.max(0, now - this.#at) / HOUR / FOLLOWS)
     this.#at = now
   }
@@ -243,7 +249,7 @@ export class Stirs implements Part {
     if (b && now - b.at < HEARS) { const key = `stirs ${b.at} ${b.text}`; out.push({ key, text: b.text, weight: 0.95 }); this.#offers.set(key, () => { this.#body = undefined }) }
     if (s.activity.kind !== 'sleep') for (const o of this.#f.stirs) {
       const due = BACK[o.told], text = this.#words(o, now), v = Math.abs(left(o, now))
-      if (due === undefined || Math.abs(o.v) < LARGE * 0.5 || v < STILL || now - o.at < due * HOUR || !isFact(text) || !this.#large(o)) continue
+      if (due === undefined || Math.abs(o.v) < LARGE * 0.5 || v < STILL || (o.v > 0 && o.told) || now - o.at < due * HOUR || !isFact(text) || !this.#large(o)) continue
       const key = `stirs ${o.key} ${o.at} ${o.told}`
       out.push({ key, text, weight: 0.4 + v / 100 })
       this.#offers.set(key, () => { this.#f.stirs = this.#f.stirs.map(p => (p.key === o.key && p.at === o.at ? { ...p, told: p.told + 1 + BACK.slice(p.told + 1).filter(h => this.#b.now() - p.at >= h * HOUR).length } : p)); this.#keep() })
@@ -261,6 +267,7 @@ export class Stirs implements Part {
     if (!s.woke || awakeHours(s, now) >= TRIED_AWAKE || (h < 17 && h >= 5) || stepOf(s) !== 'well' || b.sick || b.fear >= 38 || [n.food, n.water, n.warm, n.toilet, n.sleep, n.health].some(v => v < LOW + 5)) return
     const [o] = this.#f.stirs.filter(o => !o.woke && !o.bare && o.at > s.woke && Math.abs(left(o, now)) >= LARGE * 0.6 && this.#large(o) && isFact(this.#words(o, now))).sort((x, y) => Math.abs(left(y, now)) - Math.abs(left(x, now)))
     if (!o) return
+    this.#awake = o.key
     this.#f.stirs = this.#f.stirs.map(p => (p === o ? { ...o, woke: true, told: Math.max(1, o.told) } : p)); this.#keep()
     return this.#words(o, now)
   }

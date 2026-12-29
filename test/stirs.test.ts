@@ -11,7 +11,12 @@ import { Memory } from '../src/server/memory.ts'
 import { isFact } from '../src/server/said.ts'
 import { left, meant, moodOf, MOST, whenWas, type Stir } from '../src/server/stirs.ts'
 import type { Came } from '../src/server/interests.ts'
+import { scenesOf } from '../src/server/scenes.ts'
+import { outside } from '../src/server/window.ts'
 import { World } from '../src/server/world.ts'
+import type { View } from '../src/shared/state.ts'
+import { reclines } from '../src/web/stance.ts'
+import { doing } from '../src/web/words.ts'
 import { Virtual } from '../tools/virtual.ts'
 
 const ON = 'drive,matter,laws,needs,pace,sense,restless,voice', NOON = Date.UTC(2027, 5, 1) + 18 * HOUR
@@ -68,6 +73,10 @@ test('something large of the day keeps him awake one time, and never one who nee
   const evening = NOON + 2 * HOUR + ((19 - hourOf(NOON) + 24) % 24 - 2) * HOUR
   const l = life(t, undefined, undefined, evening); night(l); l.w.changed(); l.w.changed('The cover of the shelter burned')
   assert.match(l.w.sleep(true, true), /^You lie still with closed eyes, but no sleep comes\. A while ago the cover of your shelter burned\.$/); assert.equal((l.s().activity as { awake?: true }).awake, true)
+  assert.equal(doing(l.s()), 'Lying awake'); assert.equal(reclines(l.s(), l.clock.now()), true)
+  const v = { now: l.clock.now(), name: 'Test', state: l.s(), cost: null, page: null, ...l.w.next } as View, told = (o: View) => JSON.stringify(scenesOf([{ t: l.clock.now(), v: o }], [], l.clock.now() - HOUR, l.clock.now() + HOUR, []))
+  assert.equal(v.next?.stirs?.why[0], 'The cover of your shelter burned.'); assert.deepEqual(outside(v).next?.stirs, { why: [] }, 'what he feels is only for the admin page')
+  assert.match(told(v), /He lay awake for a while\. The cover of his shelter burned\./); assert.match(told(outside(v)), /He lay awake for a while\./); assert.doesNotMatch(told(outside(v)), /while\. The cover/)
   await l.go(0.6); assert.equal(l.s().activity.kind, 'idle'); assert.match(l.w.sleep(true, true), /^You slept/); assert.equal(l.s().activity.kind, 'sleep')
   for (const [why, how] of Object.entries({ tired: s => { s.woke = evening - 20 * HOUR }, hungry: s => { s.body.food = 20 }, thirsty: s => { s.body.water = 20 }, cold: s => { s.body.warm = 25 }, ill: s => { s.body.sick = evening + HOUR } } satisfies Record<string, (s: World['state']) => void> as Record<string, (s: World['state']) => void>)) {
     const o = life(t, undefined, undefined, evening); night(o); o.w.changed(); o.w.changed('The cover of the shelter burned'); how(o.s()); o.w.sleep(true, true); assert.equal(o.s().activity.kind, 'sleep', why)
