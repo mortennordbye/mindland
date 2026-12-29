@@ -94,3 +94,9 @@ export class Purse {
     save(this.#file, { day: this.#day, spent: this.#spent })
   }
 }
+
+/** How an answer ended, for the log only. When Claude refused, its kind of reason and its own words for it stand there too: without them nobody knows what to change. */
+export function endOf(m: Pick<Anthropic.Message, 'stop_reason'> & Partial<Pick<Anthropic.Message, 'stop_details'>>): string {
+  const why = [m.stop_details?.category, m.stop_details?.explanation].filter(Boolean).join(': ').replace(/\s+/g, ' ')
+  return `${m.stop_reason}${why && ` (${why.slice(0, 400)})`}`
+}

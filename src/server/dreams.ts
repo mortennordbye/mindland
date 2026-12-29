@@ -15,7 +15,7 @@ import { begun } from './begun.ts'
 import { isTrap } from './belly.ts'
 import { AFTER_THIS, likedActs, verb } from './ahead.ts'
 import { homeForNight } from './feels.ts'
-import { priceOf, type Purse } from './cost.ts'
+import { endOf, priceOf, type Purse } from './cost.ts'
 import { COLD_FROM, DAYS_FROM, isKnown, MOST_TODAY, NEXT_FROM, type DayList, type Wanted } from './daylist.ts'
 import { sayable } from './sayable.ts'
 import type { Journal, Step } from './journal.ts'
@@ -172,7 +172,7 @@ export class Dreams {
       night.paid++
       if (world.state.died || (world.state.back.at(-1)?.at ?? 0) > now) return
       if (m.stop_reason === 'refusal') this.#mind.refused(past.map(m => m.id))
-      if (m.stop_reason !== 'end_turn') throw new Error(`The dream ended with ${m.stop_reason}`)
+      if (m.stop_reason !== 'end_turn') throw new Error(`The dream ended with ${endOf(m)}`)
       const d = JSON.parse(m.content.flatMap(b => (b.type === 'text' ? [b.text] : [])).join('')) as { dream: string; stays: string[]; i_am: string; wishes?: { number: number; wish: string; is: string; when?: string; steps?: { step: string; done: boolean }[]; work_on?: boolean }[]; no_longer_true?: { number: number; found: string }[]; proved?: { key?: unknown; words?: unknown }; wonders?: { key?: unknown; words?: unknown; question?: unknown }; change?: { key?: unknown; why?: unknown; wish?: unknown; steps?: unknown } } & Wanted
       const dream = cut(d.dream.trim(), 1500), i_am = cut(d.i_am.trim(), 1500), who = i_am.length * 5 < memory.self.length ? '' : i_am, awake = wordsIn([words, ...all.map(e => e.text)].join('\n')), dreamt = wordsIn(dream), stays = d.stays.map(t => cut(t.trim(), 300)).filter(t => t && !onlyDreamt(wordsIn(t), dreamt, awake)).slice(0, 8), here = this.#mind.here()
       // First what ends, then what changes, then what is new: so there is room for it. A change of a wish that he does not have is a new one.
