@@ -105,7 +105,7 @@ function begins() {
     purse ??= new Purse(dir, limit)
     if (!mind && grows('judge')) { const pays = purse, client = clock.held(new Anthropic(CONTACT)); world.judged((book, matter) => new Judge({ client, purse: pays, model: judges, book, matter, now: world.now, day: () => dayIn(Date.now()) })) } // it counts by itself what a lost request costs. Money has the real day, not his
     if (!mind) console.log(`${name()} thinks with ${model} and dreams with ${dreams}, at most $${purse.limit} a day`)
-    mind ??= new Mind({ world, client: clock.held(asks = counted(new Anthropic(CONTACT), purse)), purse, see: () => eyes.see(view()), model, dreams, gap: Number(env.THOUGHT_GAP_SECONDS ?? 120) * 1000, near: Number(env.WATCHED_GAP_SECONDS ?? 25) * 1000, memory, journal, long: env.LONG_THOUGHTS === 'on', bored: env.LONG_BORED === 'on' })
+    mind ??= new Mind({ world, client: clock.held(asks = counted(new Anthropic(CONTACT), purse)), purse, see: () => eyes.see(view()), model, dreams, gap: Number(env.THOUGHT_GAP_SECONDS ?? 120) * 1000, near: Number(env.WATCHED_GAP_SECONDS ?? 25) * 1000, memory, journal, long: env.LONG_THOUGHTS === 'on' || env.LONG_THOUGHTS === 'stuck', mornings: env.LONG_THOUGHTS !== 'stuck', bored: env.LONG_BORED === 'on' })
   } else console.log('He has no mind: the body moves by chance')
   lives = lives.then(() => (mind ? mind.live() : wander(world)))
 }

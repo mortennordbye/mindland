@@ -94,6 +94,26 @@ test('tries in a row that did not work bring it too, in the middle of the conver
   assert.equal(long, 3); assert.equal(a.models().replaceAll('D', ''), 'NNNN')
 })
 
+test('only when he is stuck: none in the morning or after quiet hours, one after three tries in vain, two a day at most, and its words stay after a restart', async t => {
+  const o = { mornings: false }, a = life(t, o), vain = async () => { for (let i = 0; i < 3; i++) { a.go(0.1); assert.equal((await a.think(FAILS)).long, undefined) } a.go(2) }
+  assert.equal((await a.think()).long, undefined); a.go(5); assert.equal((await a.think()).long, undefined, 'four quiet hours are no reason')
+  await vain(); const s = await a.think({ content: [think('stuck'), says('Hm.'), call('talk_to_yourself', { in_your_head: 'The ground here is empty. I look at the stream.', words: 'On.' }), call('feel', { in_your_head: 'Better.', feeling: 'calm', why: 'the stream' })] })
+  assert.deepEqual([s.model, s.long, s.first], [NIGHTS, 'stuck', false])
+  const kept = () => a.l.memory.moments.filter(m => m.text.startsWith('You thought: ')); assert.deepEqual(kept().map(m => [m.text, Math.round(m.strength * 10), m.kind]), [['You thought: The ground here is empty. I look at the stream.', 5, 'happened']])
+  a.again(); assert.equal(kept().length, 1); assert.equal((await a.think()).long, undefined)
+  await vain(); const moon = { content: [call('walk_to', { in_your_head: 'x'.repeat(900), target: 'moon' })] }; assert.equal((await a.think(moon)).long, 'stuck'); assert.equal(kept().length, 2); assert(kept()[1]!.text.length < 620); assert(kept()[1]!.but, 'what came of it stands with it')
+  await vain(); assert.equal((await a.think()).long, undefined, 'two a day'); assert.equal(a.models().replaceAll('D', ''), 'NN')
+  a.go(24); assert.equal((await a.think()).long, 'stuck', 'the next day again')
+})
+
+test('stuck and without money, or when the answer is no use, the small model thinks and nothing is kept', async t => {
+  for (const [paid, bad] of [[0.8, []], [0, [{ error: new Error('down') }]], [0, [{ content: [call('say', { in_your_head: 'x', words: 'x' })], stop_reason: 'max_tokens' }]]] as [number, Reply[]][]) {
+    const a = life(t, { mornings: false }); for (let i = 0; i < 3; i++) { await a.think(FAILS); a.go(0.1) }
+    a.l.purse.pay(paid); const s = await a.think(...bad, { content: [says('Hm.')] }); assert.deepEqual([s.model, s.long], [DAYS, undefined]); assert(!a.l.memory.moments.some(m => m.text.startsWith('You thought: ')))
+  }
+  const a = life(t); a.go(2); for (let i = 0; i < 4; i++) { await a.think(FAILS); a.go(2.1) } assert.match(a.models(), /N/); assert(!a.l.memory.moments.some(m => m.text.startsWith('You thought: ')), 'with "on" it is as before')
+})
+
 test('what he has begun stands in the first text and beside his plan, and not two times when he sees it', async t => {
   const a = life(t, { dreams: undefined }), s = a.l.world.state, all = () => wordsOf(a.sent.at(-1)!), many = () => all().split('The bed is only begun').length - 1
   const bed = thing(a.l.world, 'bed', { x: s.x + 30, z: s.z, turn: 0 }, {}, 0.1)

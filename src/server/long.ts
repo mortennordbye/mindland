@@ -12,7 +12,7 @@ import type { PlanStep, Wish } from './wishes.ts'
 
 export const LONG_ANSWER = 12_000 // tokens. The contact ends after two minutes, and in that time not more than this comes
 export const NEAR_LIMIT = 0.9 // of the money of a day: the dearest answer must fit under this, and what is left is for his other thoughts and his dreams
-const STUCK_A_DAY = 3, TRIES = 3, IDLE = 4 * HOUR, APART = 2 * HOUR
+const STUCK_A_DAY = 3, ONLY_STUCK = 2, TRIES = 3, IDLE = 4 * HOUR, APART = 2 * HOUR
 /** What stays when he goes away: a thing that he made or worked on, and what he found out. To gather and to eat is each day's work. */
 const LASTS = /^(Found out how|Named)\b/ // and all that came from his paws
 const BODY = ['food', 'water', 'sleep', 'warm', 'health', 'calm'] as const
@@ -24,17 +24,18 @@ export type Now = {
   night: Readonly<Sleep> | undefined // his last night
   woke: number // the end of it, or of the time when nobody was there for him
   tries: number // thoughts in a row in which something did not work
+  mornings?: boolean // false: only when his tries come to nothing, not in the morning, not after quiet hours, and at most ONLY_STUCK times a day
 }
-export function whyLong({ state: s, now, steps, first, heard, night, woke, tries }: Now): Step['long'] {
-  const morning = first && !!night && night.end >= woke, idle = () => now - Math.max(woke, s.woke, s.born, s.back.at(-1)?.at ?? 0, s.events.findLast(e => fromPaws(e.text) || isDeed(LASTS, e.text))?.at ?? 0) >= IDLE, well = () => { const n = needs(s, now); return !s.body.sick && BODY.every(k => n[k] >= LOW) }
-  const stuck = !heard && (tries >= TRIES || (idle() && well()))
+export function whyLong({ state: s, now, steps, first, heard, night, woke, tries, mornings = true }: Now): Step['long'] {
+  const morning = mornings && first && !!night && night.end >= woke, idle = () => now - Math.max(woke, s.woke, s.born, s.back.at(-1)?.at ?? 0, s.events.findLast(e => fromPaws(e.text) || isDeed(LASTS, e.text))?.at ?? 0) >= IDLE, well = () => { const n = needs(s, now); return !s.body.sick && BODY.every(k => n[k] >= LOW) }
+  const stuck = !heard && (tries >= TRIES || (mornings && idle() && well()))
   if (!morning && !stuck) return undefined
   const all = steps(), long = all.filter(j => j.long), today = long.filter(j => dayOf(j.at) === dayOf(now)) // also those that gave no good answer
   if (morning && !today.some(j => j.long === 'morning') && !all.some(j => j.kind === 'thought' && j.at >= night.end)) {
     const how = all.findLast(j => j.kind === 'night' && j.at === night.end)?.night?.how // the parts of a night count together
     if (how ? how === 'whole' : night.end - night.start >= WHOLE) return 'morning'
   }
-  return stuck && today.filter(j => j.long === 'stuck').length < STUCK_A_DAY && now - (long.at(-1)?.at ?? -Infinity) >= APART ? 'stuck' : undefined
+  return stuck && today.filter(j => j.long === 'stuck').length < (mornings ? STUCK_A_DAY : ONLY_STUCK) && now - (long.at(-1)?.at ?? -Infinity) >= APART ? 'stuck' : undefined
 }
 
 export const SHORT_MONEY = 0.6 // of the money of a day: to be bored is no need, so more is left for his other thoughts and his dreams

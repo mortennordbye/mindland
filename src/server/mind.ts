@@ -42,7 +42,7 @@ import type { World } from './world.ts'
 export { ALL_TOOLS } // tools/golden.ts also runs inside an old program, and that has the list here
 
 export type Client = { messages: { create(p: Anthropic.MessageCreateParamsNonStreaming): Promise<Anthropic.Message> } }
-export type Options = { world: World; client: Client; purse: Purse; see: () => Promise<Buffer>; name?: string; model: string; gap: number; near?: number; memory: Memory; journal: Journal; dreams?: string; long?: boolean | ((usd: number) => boolean); bored?: boolean | ((usd: number) => boolean) } // dreams: the model for the night. Without it, the same as by day. long: false when it never thinks by day, or a question if there is money for it. bored: the same for a long thought when he is truly bored. It is off when nothing is said, and it needs his drive
+export type Options = { world: World; client: Client; purse: Purse; see: () => Promise<Buffer>; name?: string; model: string; gap: number; near?: number; memory: Memory; journal: Journal; dreams?: string; long?: boolean | ((usd: number) => boolean); mornings?: boolean; bored?: boolean | ((usd: number) => boolean) } // dreams: the model for the night. Without it, the same as by day. long: false when it never thinks by day, or a question if there is money for it. mornings: false when it thinks only after tries that came to nothing, and then its words stay in his memory. bored: the same for a long thought when he is truly bored. It is off when nothing is said, and it needs his drive
 
 /** What a grown one knows of the year. A fact, no advice. */
 const YEAR_GOES = ' The year goes round: spring, summer, autumn, winter, and then spring again. In winter it is cold, snow lies on the ground, and almost nothing grows.'
@@ -578,10 +578,10 @@ export class Mind {
 
   /** The model of the night takes this thought when it is a moment that counts and there is money for its longest answer. When it gives nothing good, the model of the day thinks as always. */
   async #askLong(body: Anthropic.MessageCreateParamsNonStreaming, first: boolean, heard: boolean): Promise<{ m: Anthropic.Message; why: Step['long']; usd: number; next?: Anthropic.MessageParam; facts?: string[] } | undefined> {
-    const { world, client, purse, journal, memory, dreams, model, long = true, bored = false } = this.#o
+    const { world, client, purse, journal, memory, dreams, model, long = true, mornings = true, bored = false } = this.#o
     if ((!long && !bored) || !dreams || dreams === model) return undefined
     const at = { state: world.state, now: world.now(), steps: () => journal.steps, heard }, { drives } = world.grown
-    const why = (long ? whyLong({ ...at, first, night: memory.last, woke: this.#woke, tries: this.#tries }) : undefined) ?? (bored && drives && !world.grown.needs?.quiet ? whyBored({ ...at, bored: drives.bored(funAt(world.state, at.now), at.now), plan: memory.wishes.working, lived: this.#lived! }) : undefined)
+    const why = (long ? whyLong({ ...at, first, night: memory.last, woke: this.#woke, tries: this.#tries, mornings }) : undefined) ?? (bored && drives && !world.grown.needs?.quiet ? whyBored({ ...at, bored: drives.bored(funAt(world.state, at.now), at.now), plan: memory.wishes.working, lived: this.#lived! }) : undefined)
     if (!why) return undefined
     // When he is bored, his own days stand before him too. They stay in the conversation when the answer is good. Else he was not told.
     const facts = why === 'bored' ? ahead({ world, memory, steps: journal.steps }) : undefined, last = body.messages.at(-1)!, next: Anthropic.MessageParam | undefined = facts?.length ? { role: 'user', content: [...(last.content as Anthropic.ContentBlockParam[]), { type: 'text' as const, text: aheadWords(facts) }] } : undefined
@@ -686,6 +686,10 @@ export class Mind {
     this.#results = []
     // An empty answer is not sent back.
     this.#talk.push(next, ...(empty ? [] : [{ role: 'assistant' as const, content: m.content }]))
+    if (long?.why === 'stuck' && this.#o.mornings === false) { // the model of the day cannot read the thinking of the other one, so his words stay
+      const kept = calls.map(c => thoughtIn(c.input)).find(Boolean) ?? step.self?.[0]
+      if (kept) { const { id } = this.#o.memory.thought({ ...this.#here(), text: `You thought: ${cut(kept, 600)}`, kind: 'happened', strength: 0.5, held: true }); this.#told.add(id); this.#kept.push(id) }
+    }
     this.#save()
     const quick = grows('pace'), step_ = () => world.grown.needs?.step ?? 0, acts: Last['acts'] = []
     let came: string[] = [], stopped: '' | typeof STOPPED | typeof LEFT = '' // what he did not make since this look, and what he reads for the rest of the row, when it waits
