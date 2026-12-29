@@ -176,6 +176,9 @@ export function comeBack(old: Files, now: number, where: Where): Files {
     const kept = p.kept.filter(before)
     return p.first >= from ? { ...p, kept, visits: 0, said: 0, before: null, gap: died.at } : p.last < from ? { ...p, kept } : { ...p, kept, last: p.before !== null && p.before < from ? p.before : p.first, gap: died.at }
   })
+  // What got to him on that day, and what was in vain then, is gone with the day.
+  const stirs = files['stirs.json']
+  if (Array.isArray(stirs?.stirs)) files['stirs.json'] = { ...stirs, stirs: stirs.stirs.filter(before), rows: Object.fromEntries(Object.entries(stirs.rows ?? {}).filter(([, r]) => before(r as { at: number }))), met: Object.fromEntries(Object.entries(stirs.met ?? {}).filter(([, at]) => (at as number) < from)), eased: 0 }
   const tastes = files['tastes.json']
   if (tastes && died.why === 'cold') {
     const t: Taste = tastes.tastes['sky:cold'] ?? { name: 'the cold', v: 0, n: 1, first: died.at, last: died.at, full: 0, at: died.at, told: 0, from: [] }
