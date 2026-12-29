@@ -25,7 +25,7 @@ import { inOn } from '../shared/store.ts'
 export type Body = {
   readonly state: State; now(): number; changed(event?: string): void
   heavy(): string; blocked(x: number, z: number): boolean; face(p: Pt): void; start(a: Activity): void
-  proud(much: number): void; touch(much: number): void
+  proud(much: number): void; touch(much: number, cause?: string): void
   /** id: the thing or the place itself, when its name can be the name of another one too. */
   enjoy(name: string, much: number, id?: string): void
   readonly wild?: { find(animal: string): unknown; missing(animal: string): string | null; offer(animal: string, reach: number, what?: string): string; near(kind: string): boolean } // the animals near him

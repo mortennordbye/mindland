@@ -319,7 +319,7 @@ export class Mind {
   #notice(text: string) {
     const { memory, journal } = this.#o, speech = isSpeech(text), strength = speech ? 0.5 : MARKS.find(([r]) => r.test(text))?.[1]
     // It is in this conversation already. What each day has is held too, so that the night can make one thing of it, or let it go.
-    if (strength || SMALL.test(text)) this.#told.add(memory.keep({ ...this.#here(), text, kind: strength ? 'happened' : 'small', strength: strength ?? 0.1, held: true, ...(isDeed(DEEP, text) && { deep: true as const }) }).id)
+    if (strength || SMALL.test(text)) this.#told.add(memory.keep({ ...this.#here(), text, kind: strength ? 'happened' : 'small', strength: strength ?? 0.1, held: true, ...(grows('stirs') && { got: this.#o.world.grown.by('stirs', p => p.of(text, this.#o.world.now())) ?? 0 }), ...(isDeed(DEEP, text) && { deep: true as const }) }).id)
     if (fromPaws(text)) this.#o.world.grown.drives?.made(text, this.#o.world.now())
     this.#sort()
     if (!speech && (BY_ITSELF.test(text) || BAD_TIME.test(text))) journal.write({ ...this.#here(), kind: 'event', text })
@@ -765,6 +765,8 @@ export class Mind {
       if (this.#lived !== undefined && ok && !unsure.has(i)) { this.#learns(c.name, actIn(c.input), content, news, failed.has(i)); this.#chose(c.name, actIn(c.input), thoughtIn(c.input) || c.of || (grows('rows') && head) || m.content.flatMap(b => (b.type === 'text' ? [b.text] : [])).join(' '), news, failed.has(i), look.heard.length > 0, world.now() - start, signs) }
       if (!slept && ok && !unsure.has(i)) world.grown.by('interest', p => p.came({ name: c.name, input: actIn(c.input), result: content, news, failed: failed.has(i) }))
       if (!slept && ok && !unsure.has(i)) world.grown.by('better', p => p.came({ name: c.name, input: actIn(c.input), result: content, news, failed: failed.has(i) }))
+      const got = !slept && ok && !unsure.has(i) ? world.grown.by('stirs', p => p.came({ name: c.name, input: actIn(c.input), result: content, news, failed: failed.has(i) })) : undefined // the third time in vain gets to him, and so does what works at last
+      if (got) this.#o.memory.gotTo(news, start, got)
       if (ok && short && !unsure.has(i) && !(c.name === 'sleep' && failed.has(i))) { tell(i, did[i]!.result = content.replace(/\.$/, ', but only for a short time.'), !ok, true); this.#save(); write() } // when he only came to his bed, he did not sleep
       const but = cut(did.flatMap((d, i) => (d.result && (!d.ok || failed.has(i)) ? [d.result] : [])).join(' '), 300)
       if (but && this.#kept.length) this.#o.memory.failed(this.#kept, but)

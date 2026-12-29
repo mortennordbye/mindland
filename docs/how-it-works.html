@@ -987,18 +987,26 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
    "id": "feelings",
    "group": "mind",
    "name": "Feelings",
-   "what": "A mood that follows his body and what happens, slowly.",
+   "what": "A mood that follows his needs, and what really happened on top of it.",
    "how": [
     "He can put his own word on it, and that word counts.",
-    "When his body is in need he is told the need, and not that he feels good."
+    "When his body is in need he is told the need, and not that he feels good.",
+    "With the switch \"stirs\" his mood is where his needs stand, and a limited part from what really happened. Each such thing has its cause in plain words, a strength and a half time. A walk to a known place or a short rest no longer lifts him. Without the switch it is as before: each of those lifts him a little, and his mood stood at the top most of the day.",
+    "The same thing in vain weighs more each time, within ten hours and until he sleeps. The second time he hears that it was the second time, and from the third time also how his body is then: \"That was the third time that the fire did not come. Your jaw is tight.\" When it works after that, the cause is gone and he feels relief. Only what the stuff itself did counts. An answer that says that the world did not understand him, that he does not have the thing or that he is too far away counts as nothing.",
+    "Large things last for hours: a cover that burned, a thing that is gone, an animal that is not there any more, great danger, nobody for days, a work of days that is finished, the first thing of its kind, a friend who comes back. Such a cause comes back to him as a fact at most three times, about two, six and fourteen hours later, as long as it is still strong.",
+    "Something large of the day keeps him awake in the evening, one time and for half an hour. Then he can sleep. This never happens when he has been awake for long, is hungry, thirsty, cold, ill, afraid or in the rain.",
+    "There is no hole. What happened can take him down only so far, and near that point the same thing moves him less. A night takes half of all away, and food, an animal, a song and work that works take the edge off. Only his needs can take him lower.",
+    "It is kept in stirs.json. A broken file is an empty one. A program from before does not read it. The bar \"Happy\" then shows his mood, and the admin page shows the causes."
    ],
    "to": {
-    "memory": "a strong feeling makes a strong memory",
+    "memory": "a strong feeling makes a strong memory. With \"stirs\" it is what got to him that does it",
+    "night": "something large of the day keeps him awake once",
     "acts": "a sad body walks slowly and low",
     "taste": "what he feels at a place becomes a like or a dislike"
    },
    "files": [
-    "src/shared/state.ts"
+    "src/shared/state.ts",
+    "src/server/stirs.ts"
    ],
    "state": "built"
   },

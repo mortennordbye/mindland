@@ -140,7 +140,7 @@ export class Bees implements Part {
     const b = this.#s.body
     b.fear = Math.min(100, (b.fear ?? 0) + 22); b.calm = Math.max(0, b.calm - 12)
     if (this.#shy()) return 'They come out in a dark cloud with a loud, high hum. You step back before they are at you.'
-    b.hurt = Math.max(b.hurt, Math.min(0.4, b.hurt + much)); this.#b.touch(-6)
+    b.hurt = Math.max(b.hurt, Math.min(0.4, b.hurt + much)); this.#b.touch(-6, 'the bees stung you')
     return 'They come out in a dark cloud with a loud, high hum, and they sting your nose and your paws. It burns like fire.'
   }
   /** The bees that his words are about, within his reach. */

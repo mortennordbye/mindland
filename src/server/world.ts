@@ -114,6 +114,7 @@ import {
   didFail,
   DROPS,
   feelingOf,
+  PLAIN_MOOD,
   funAt,
   held,
   live,
@@ -193,6 +194,7 @@ const FELL = /^Slept in the (rain|snow)$/
 /** The first time in an evening that he lies down without his bed. He can still get up. */
 const LAY = 'Lay down on the bare ', EVENING = 6 * HOUR, BED_NEAR = 20, BED_KNOWN = 60
 const STILL = 45 // minutes that he lies there when no sleep comes
+const LIES_WITH = 30 // the same when something that happened keeps him awake
 /** Small things that lie round the spot where he wakes up for the first time. */
 const THINGS = [['cap', 'red cap'], ['spoon', 'tin spoon'], ['stone', 'smooth stone'], ['feather', 'blue feather'], ['marble', 'glass marble'], ['cone', 'pine cone']] as const
 function startItems([mx, mz]: Pt): Item[] {
@@ -285,7 +287,7 @@ export class World extends EventEmitter {
     const w = this
     const body: Body = this.#body = {
       get state() { return w.state }, now: () => w.now(), changed: e => w.changed(e), heavy: () => w.making.heavy(), blocked: (x, z) => walkable(w.state.built).blocked(x, z), face: p => w.#face(p),
-      start: a => { w.state.activity = a; w.#arm(); w.changed() }, proud: n => w.#proud(n), touch: n => w.#touch(n), enjoy: (n, m, id) => w.#enjoy(n, m, id),
+      start: a => { w.state.activity = a; w.#arm(); w.changed() }, proud: n => w.#proud(n), touch: (n, cause) => w.#touch(n, cause), enjoy: (n, m, id) => w.#enjoy(n, m, id),
       get grown() { return w.grown }, get wild() { return w.wild }, tries: () => w.making.tries, go: (to, ask) => (typeof to !== 'string' ? w.goTo(to) : !ask ? w.walkTo(to) : w.place(to) ?? w.#homeCalled(to) ? '' : undefined),
     }
     this.grown = this.#grow() // before his files are read: they can name new kinds
@@ -736,7 +738,7 @@ export class World extends EventEmitter {
   #must(): boolean {
     const s = this.state, now = this.now()
     if (reliefHours(s, now) >= BURSTS) {
-      this.#touch(-6)
+      this.#touch(-6, 'you could not wait until you were behind a tree')
       this.#byItself = this.#behindTree() ? 'You could not wait any longer and went behind a tree.' : 'You could not wait any longer. There was no tree near you, so it happened where you stood.'
     } else if (awakeHours(s, now) >= DROPS) { this.#byItself = 'You fell asleep where you were.'; this.sleep() }
     else return false
@@ -868,7 +870,7 @@ export class World extends EventEmitter {
       if (!a.bed) s.washed -= GROUND * Math.max(0, end - a.start)
       s.activity = { kind: 'idle' }
       s.woke = end - (PER_SLEEP * (a.short ?? 0) + (night?.hours ?? 0)) * HOUR // he is still tired by the sleep that he did not get, and by the hard ground
-      if (night?.mood) this.#touch(night.mood)
+      if (night?.mood) this.#touch(night.mood, night.mood < 0 ? 'you lay hard in your sleep' : undefined)
       if (first) { const now = this.now(); Object.assign(s, { relieved: now, washed: now, ate: now, drank: now, body: freshBody(now), fun: { at: now, level: 70 }, mood: { at: now, level: 62 }, events: [] }) } // the night before his life is nothing that he remembers
       const startled = this.#startled, hungry = this.#hungry
       this.#startled = this.#hungry = false
@@ -1398,8 +1400,11 @@ export class World extends EventEmitter {
 
   /** A cold and a bad mood make it slow, a very good mood a little fast. */
   #tempo() { const m = this.state.mood.level, step = stepOf(this.state); return { tempo: (this.#soft ? 0.5 : 1) * (this.state.body.sick ? 0.65 : 1) * (this.making.tries.frail ? 0.7 : 1) * (m < 28 ? 0.75 : m < 45 ? 0.88 : m > 80 ? 1.1 : 1) * (step === 'dying' ? 0.6 : step === 'danger' ? 0.8 : 1) * (1 - 0.4 * oldness(this.state, this.now())) } }
-  /** Something happened that lifts the mood or pulls it down. */
-  #touch(much: number) { this.state.mood.level = Math.min(100, Math.max(0, this.state.mood.level + much)) }
+  /** Something happened that lifts the mood or pulls it down. With "stirs" only what has a cause does, and stirs.ts knows the large things from what happened. */
+  #touch(much: number, cause?: string) {
+    if (grows('stirs')) { if (cause) this.grown.by('stirs', p => p.touched(much, cause)); return }
+    this.state.mood.level = Math.min(100, Math.max(0, this.state.mood.level + much))
+  }
 
   #face([x, z]: Pt) { this.state.heading = Math.atan2(x - this.state.x, z - this.state.z) }
 
@@ -1551,6 +1556,11 @@ export class World extends EventEmitter {
     const lies = feels && !here && !bed && this.#liesDown()
     if (lies) return lies
     if (bed && grows('sense') && grows('pace')) this.#intoBed(bed)
+    const keeps = feels ? this.grown.by('stirs', p => p.wakeful()) : undefined // something large of this day: he lies there with it for a while, and then he can sleep
+    if (keeps) {
+      s.activity = { kind: 'rest', start: now, until: now + LIES_WITH * MINUTE, awake: true }; this.#seat = { start: now, how: 'good' }; this.#sat = { start: now, warm: s.body.warm }; this.#arm(); this.changed('Lay awake')
+      return `You lie still with closed eyes, but no sleep comes. ${keeps}`
+    }
     // When he is tired at night he sleeps on towards the morning, up to a half longer than he needs. With "sense" his night begins in the evening and lasts until the first light.
     const need = Math.min(Math.max((awakeHours(s, now) / PER_SLEEP) * (1 + 0.35 * oldness(s, now)), 0.5), 8), h = hourOf(now), sense = grows('sense'), light = sense ? lightHours(now, s).from : MORNING, night = h >= (sense && need >= TIRED ? BEDTIME : NIGHT) || h < light - 0.5
     const hours = night && sense ? Math.max(need, (light - h + 24) % 24) : night ? Math.min(need * 1.5, Math.max(need, (MORNING - h + 24) % 24)) : need
@@ -1671,7 +1681,7 @@ export class World extends EventEmitter {
     s.body.company = Math.min(100, s.body.company + 35)
     // The first words make him glad, a long talk is only a talk, and one who never stops takes his calm.
     if (s.heard.length > MANY_WORDS) s.body.calm = Math.max(0, s.body.calm - 8)
-    this.#touch(s.heard.length > MANY_WORDS ? -4 : s.heard.length > 3 ? 0 : 7)
+    this.#touch(s.heard.length > MANY_WORDS ? -4 : s.heard.length > 3 ? 0 : 7, s.heard.length > MANY_WORDS ? 'the voices did not stop' : undefined)
     this.changed(saidLine(speech))
     this.mine() // he stops and listens
     this.#stir()
@@ -1747,7 +1757,7 @@ export class World extends EventEmitter {
     if (quiet) heart.length = 0 // when it hurts, only his body speaks
     if (this.grown.drives) heart.push(...(quiet ? [] : this.grown.tell(s, now)), ...(this.grown.feels?.tell(s, now, own, fits && { tie: !!tie, quiet, fits }) ?? [])) // one voice: his drive says how bored he is
     heart.push(...this.grown.facts(s, now, quiet))
-    const mood = need || (low.length && !felt.own) ? '' : `You feel ${felt.word}.`
+    const mood = need || (low.length && !felt.own) || (grows('stirs') && !felt.own && felt.word === PLAIN_MOOD) ? '' : `You feel ${felt.word}.`
     const voices = s.unheard.map(u => (now - u.at > HOUR / 2 ? `On ${this.when(u.at)}, ${saidLine(u)}\n` : `${saysLine(u)}\n`)).join('')
     const wet = rainAt(now, s), air = degreesAt(now, s), sky = `It is ${air < 0 ? 'freezing cold' : air < 6 ? 'cold' : air < 11 ? 'chilly' : air < 16 ? 'cool' : air < 20 ? 'mild' : 'warm'}${wet > 0.6 ? ' and it rains hard' : wet > 0 ? ' and it rains' : snowfall(now, s) > 0 ? ' and it snows' : ''}.${isLight(now, s) ? '' : ' It is dark.'}`
     const garden = s.built.filter(b => b.what === 'garden bed'), beds = new Set(garden.filter(b => b.left <= 0).sort((a, b) => distanceTo(a, s.x, s.z) - distanceTo(b, s.x, s.z)).slice(0, BEDS)), rows = s.rows.flatMap((r, i) => (!beds.has(garden[Math.floor(i / 3)]!) ? [] : [`row ${i + 1} ${!r ? 'is empty' : `${r.grown >= 1 ? (r.what ? `has ripe ${r.what}` : 'is in bloom') : r.grown < 0.15 ? 'has seeds in it' : r.grown < 0.4 ? 'has small green plants' : `has ${r.grown < 0.75 ? 'half-grown' : 'tall'} ${r.what ? `plants of ${r.what}` : 'plants'}`}${r.wet > 0 ? '' : ', the soil is dry'}`}`])).join('; ')

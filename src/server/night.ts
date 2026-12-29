@@ -5,6 +5,7 @@
  */
 import { DAY, HOUR, hourOf } from '../shared/clock.ts'
 import { list, STUFF } from '../shared/craft.ts'
+import { grows } from '../shared/grow.ts'
 import { RESTED, STARTLED, WIDE } from '../shared/state.ts'
 import type { Moment } from './memory.ts'
 import { deeds, isDeed, isSpeech } from '../shared/speech.ts'
@@ -81,13 +82,14 @@ export function weigh(m: Moment, stored: readonly Moment[], know: Know): { weigh
   let like = 0
   if (mine.size) for (const o of stored) { if (o.kind !== 'dream') like = Math.max(like, shares(mine, know.words(o)) / mine.size); if (like === 1) break }
   const fresh = mine.size ? 1 - like : 0
-  const plain = isDeed(ROUTINE, m.text) && m.kind !== 'kept', felt = plain ? 0 : Math.abs(m.mood - 55)
+  const plain = isDeed(ROUTINE, m.text) && m.kind !== 'kept', felt = plain ? 0 : grows('stirs') && m.got !== undefined ? 45 * m.got : Math.abs(m.mood - 55)
   const wish = plain ? undefined : know.wishes.find(w => [...w.words].some(x => x.length > 3 && !PLAIN.has(x) && mine.has(x)))
   const spoke = isSpeech(m.text) || /^A letter/.test(m.text), person = spoke || know.names.some(n => m.text.includes(n)), alone = spoke && !stored.some(o => isSpeech(o.text) && m.at - o.at < 2 * DAY)
   if (m.deep) why.push('He was near death.')
   else if (must) why.push('He needs it to live.')
   if (m.kind === 'kept') why.push('He wanted to keep it.')
-  if (felt >= 18 && m.feeling) why.push(`He felt ${m.feeling}.`)
+  const got = grows('stirs') && m.got !== undefined
+  if (got ? felt >= 9 : felt >= 18 && m.feeling) why.push(got ? 'It got to him.' : `He felt ${m.feeling}.`)
   if (fresh >= 0.6) why.push('It was new.')
   if (spoke) why.push(`Somebody spoke to him${alone ? ', and he had been alone' : ''}.`)
   else if (person) why.push('It is about somebody he knows.')
