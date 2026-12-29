@@ -81,10 +81,10 @@ import { HabitKeeper, onward } from './habits.ts'
 import { Wild } from './wild.ts'
 import { mustBeReady, noLand, VERSION } from './upgrade.ts'
 import { hangsOn } from '../shared/store.ts'
-import { AT_HOME, HUNG, keeps, LAID_ON_FIRE, LEFT } from './trying.ts'
+import { AT_HOME, HUNG, keeps, LAID_ON_FIRE, LEFT, type Try } from './trying.ts'
 import { treeName } from './grove.ts'
 import { deadWords, NONE, ofLand } from './firewood.ts'
-import { calledPlace, distanceTo, exposure, homeAt, homesOf, placesOf, roofed, walkable, type Built } from '../shared/made.ts'
+import { calledPlace, distanceTo, exposure, homeAt, homesOf, placesOf, roofed, vesselOf, walkable, type Built } from '../shared/made.ts'
 import { isOne, list, plainOf, STUFF, stuff, stuffIn } from '../shared/craft.ts'
 import { HEAP } from '../shared/loops.ts'
 import { ends, freshBody, spared } from '../shared/body.ts'
@@ -92,7 +92,8 @@ import { isDeed, isSpeech } from '../shared/speech.ts'
 import { inside, type Heart } from '../shared/senses.ts'
 import { Making, type Body } from './making.ts'
 import type { Grounds } from '../shared/ground.ts'
-import { called as calledWork } from './begun.ts'
+import { called as calledWork, onlyPosts } from './begun.ts'
+import { isAre } from './paws.ts'
 import { sayable } from './sayable.ts'
 import { doing, Grown } from './grown.ts'
 import { grows } from '../shared/grow.ts'
@@ -991,7 +992,9 @@ export class World extends EventEmitter {
       return all.filter(of).sort((a, b) => kind(b) - kind(a) || open(b) - open(a) || worth(a) - worth(b) || far(a) - far(b))[0]
     }
     if (n === 'fire') { const burns = hit.filter(p => s.fires.some(f => f.until > this.now() && f.x === p.at[0] && f.z === p.at[1])); if (burns.length) hit.splice(0, hit.length, ...burns) } // cold ash is not the one that he means
-    return (hit.length ? hit : ['home', 'house', 'hut', 'shelter', 'cabin'].includes(n) ? all.filter(of) : []).sort((a, b) => worth(b) - worth(a) || far(a) - far(b))[0] ?? placeCalled(s, name) ?? this.grown.by('stone', p => p.where(name)) ?? this.grown.by('boat', p => p.where(name)) ?? this.grown.by('bees', p => p.where(name)) ?? this.grown.by('plant', p => p.where(name))
+    // With "home": the house that he builds is "the house" from its first posts on, also beside his shelter. "Home" is where his bed is.
+    const house = grows('home') && !hit.length && /^((my|own|your) )*(house|hut|cabin)$/.test(n) ? all.filter(p => { const h = of(p); return h?.kind === 'house' && !onlyPosts(h) }) : []
+    return (hit.length ? hit : house.length ? house : ['home', 'house', 'hut', 'shelter', 'cabin'].includes(n) ? all.filter(of) : []).sort((a, b) => worth(b) - worth(a) || far(a) - far(b))[0] ?? placeCalled(s, name) ?? this.grown.by('stone', p => p.where(name)) ?? this.grown.by('boat', p => p.where(name)) ?? this.grown.by('bees', p => p.where(name)) ?? this.grown.by('plant', p => p.where(name))
   }
 
   /** His words for the place where he lives, when nothing else has this name. */
@@ -1040,6 +1043,8 @@ export class World extends EventEmitter {
     const land = walkable(s.built), step = this.#inFront(at), to = wet || land.blocked(...step) ? at : step
     return this.#fewSteps(at, to, at, wet ? 'the water' : `the ${item?.name ?? plainOf(what!)}`)
   }
+  /** With "sense": he wants more of it than lies in his basket here, and it grows some steps away. */
+  toMore(what: string, many?: number): string | undefined { return !this.state.afloat && this.making.tries.wantsMore(what, many, NEAR_BY) ? this.goNear('gather', what, true) : undefined }
   /** Half a metre in front of it, as he comes. */
   #inFront(at: Pt): Pt { const s = this.state, d = Math.hypot(at[0] - s.x, at[1] - s.z), k = Math.min(0.5, d) / (d || 1); return [at[0] + (s.x - at[0]) * k, at[1] + (s.z - at[1]) * k] }
   /** He goes there when no water is in between, the way round is short, and it ends within reach of this spot. */
@@ -1051,11 +1056,19 @@ export class World extends EventEmitter {
     if (pathLength(way) > most || Math.hypot(end[0] - reach[0], end[1] - reach[1]) > REACH) return
     return this.#walk(to, name, at)
   }
+  /** With "sense": he tries something on a thing of his or on his fire that is not here. walks: he goes there first. far: he hears where it is, and nothing begins here. undefined: he does it where he is. */
+  toTry(t: Try): { walks: string } | { far: string } | undefined {
+    const s = this.state, away = !s.afloat && !this.grown.by('ride', r => r.on) ? this.making.tries.awayFrom(t) : undefined
+    if (!away) return
+    const { of, name, near, stays } = away, at: Pt = [of.x, of.z], to = 'what' in of ? this.making.stand(of) : knownPlaces(s).find(o => o.name === 'fire' && o.at[0] === of.x && o.at[1] === of.z)?.stand ?? this.#inFront(at)
+    const walks = near < NEAR_BY && !stays ? this.#fewSteps(at, to, to, /^\p{Lu}/u.test(name) ? name : `the ${name}`) : undefined
+    return walks ? { walks } : { far: `The ${name} ${isAre(name)} too far away to reach. ${isAre(name) === 'are' ? 'They are' : 'It is'} ${howFar(near)}, ${sideOf(s, of.x, of.z)}.${stays || ` ${this.making.tries.still(t.things.join(' and '))}`}`.trim() }
+  }
   /** With "sense": the place of his that he names to lay something on or in stands some steps away. undefined: it is far, it is no place of his, or it is his trap. */
   #toPlace(on: string, thing: string): string | undefined {
     if (!grows('sense') || !on.trim()) return
     const s = this.state, words = on.trim().toLowerCase().replace(/^(((right|straight|down|close) )?(on|onto|in|into|inside|at|to|by|beside|near|next to|close to|in front of|over|above|under|below) )?((the|my|your) )*/, '')
-    const fire = LAID_ON_FIRE.test(on.trim().toLowerCase()), p = AT_HOME.test(on.trim().toLowerCase()) ? this.place('home') : this.place(fire ? 'fire' : words) ?? this.place(bare(this.#meant(words)))
+    const fire = LAID_ON_FIRE.test(on.trim().toLowerCase()), p = AT_HOME.test(on.trim().toLowerCase()) ? this.place(/\b(house|hut|cabin)$/.test(words) ? 'house' : 'home') : this.place(fire ? 'fire' : words) ?? this.place(bare(this.#meant(words)))
     const far = (o: Pt) => Math.hypot(o[0] - s.x, o[1] - s.z), built = p || fire ? undefined : /\bleaning\b/.test(words) ? s.built.filter(b => b.what === 'frame').sort((a, b) => far([a.x, a.z]) - far([b.x, b.z]))[0] : this.making.find(words)
     if (built && !built.held) { const to = this.making.stand(built); return far([built.x, built.z]) < NEAR_BY && far(to) >= 0.2 ? this.#fewSteps([built.x, built.z], to, to, `the ${calledWork(built)}`) : undefined }
     const burns = (f: { until: number }) => f.until > this.now(), wants = !p && ASH_PLACE.test(words) || fire && this.making.tries.forAsh(thing) && !s.fires.some(f => burns(f) && far([f.x, f.z]) < NEAR_BY)
@@ -1135,7 +1148,8 @@ export class World extends EventEmitter {
     if (made) return this.#walk(this.making.stand(made), `the ${target.replace(/^((the|my|your) )+/i, '')}`, [made.x, made.z])
     if (source) { // he stops a step in front of it
       const [x, z] = source, d = Math.hypot(x - this.state.x, z - this.state.z), k = Math.min(0.5, d) / (d || 1), to: Pt = [x + (this.state.x - x) * k, z + (this.state.z - z) * k]
-      return this.#walk(walkable(this.state.built).blocked(...to) ? source : to, `the ${stuffIn(target) ? plainOf(stuffIn(target)!) : target}`, source)
+      const what = stuffIn(target), h = what && grows('sense') ? this.state.heaps.find(h => h.x === x && h.z === z && vesselOf(h) && h.has[what]) : undefined // what he laid by is not what grows, and he hears that
+      return this.#walk(walkable(this.state.built).blocked(...to) ? source : to, `the ${what ? plainOf(what) : target}${h && vesselOf(h) !== what ? ` in your ${vesselOf(h)}` : ''}`, source)
     }
     if (!place && !item) {
       const way = this.wild.missing(target) ?? wayTo(this.state, target, this.now())

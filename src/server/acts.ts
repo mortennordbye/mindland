@@ -74,6 +74,7 @@ export class Acts {
   /** Does it, and tells if it worked: then his body began something, or something changed. "There is no water within reach." is an answer, but he did not drink. */
   do(name: string, input: Record<string, unknown>): [string, boolean, boolean] {
     const w = this.#o.world
+    if (this.#isFind(name, input)) return this.do('pick_up', { thing: input.what })
     if (!INSIDE.has(name)) w.mine()
     const down = w.grown.by('ride', r => r.before(name, input)) // what he does not do on the back of a horse he does beside it
     if (down?.done) return [down.says, true, false]
@@ -89,9 +90,12 @@ export class Acts {
 
   /** With "pace": what he wants to take, eat, drink or see closely lies some steps away, and with "sense" also the place of his that he lays something on, and his bed when he wants to sleep. Then he goes there and does it, as anybody does, and needs no thought for the steps. What comes between ends it after the walk. free: from here on he can be stopped. */
   async near(name: string, input: Record<string, unknown>, free: () => void): Promise<[string, boolean, boolean]> {
-    const { world } = this.#o, s = world.state, first = this.do(name, input), doing = () => world.state.activity.kind, word = name === 'put_down' ? input.on : input.what ?? input.thing ?? input.target, looks = name === 'look_at', bed = name === 'sleep' && doing() === 'walk' // to his bed
-    if (!bed && (!first[1] || (first[2] && !looks) || !goesFor(name) || !(name === 'drink' || name === 'wash' || name === 'go_on' || typeof word === 'string') || !/ within reach\b| too far away |here that you can eat\.|you cannot see into it from here\./.test(first[0]) && !(grows('sense') && GONE_HERE.test(first[0])) && !(name === 'go_on' && /^There is no (".*" beside you\.|work beside you that is not done\. The posts? that you set )/.test(first[0])) && !(name === 'put_down' && NOT_THERE.test(first[0])))) return first
-    const had = new Set(s.events), { woke } = s, went = bed ? first[0] : world.goNear(name, String(word ?? ''), grows('sense') && GONE_HERE.test(first[0]), typeof input.what === 'string' ? input.what : '')
+    if (this.#isFind(name, input)) return this.near('pick_up', { ...input, thing: input.what, what: undefined }, free)
+    const { world } = this.#o, s = world.state, doing = () => world.state.activity.kind, word = name === 'put_down' ? input.on : input.what ?? input.thing ?? input.target, looks = name === 'look_at', before = this.#before(name, input)
+    if (before && 'far' in before) return [before.far, true, false]
+    const had = new Set(s.events), { woke } = s, first: [string, boolean, boolean] = before ? [before.walks, true, true] : this.do(name, input), bed = name === 'sleep' && doing() === 'walk' // to his bed
+    if (!before && !bed && (!first[1] || (first[2] && !looks) || !goesFor(name) || !(name === 'drink' || name === 'wash' || name === 'go_on' || typeof word === 'string') || !/ within reach\b| too far away |here that you can eat\.|you cannot see into it from here\./.test(first[0]) && !(grows('sense') && GONE_HERE.test(first[0])) && !(name === 'go_on' && /^There is no (".*" beside you\.|work beside you that is not done\. The posts? that you set )/.test(first[0])) && !(name === 'put_down' && NOT_THERE.test(first[0])))) return first
+    const went = bed || before ? first[0] : world.goNear(name, String(word ?? ''), grows('sense') && GONE_HERE.test(first[0]), typeof input.what === 'string' ? input.what : '')
     if (went === undefined || doing() !== 'walk') return first
     free()
     while (doing() === 'walk' && !world.state.died) await world.clock.wait(250)
@@ -99,6 +103,21 @@ export class Acts {
     if (world.state.died || doing() !== 'idle' || world.state.woke !== woke || notHis(came).length || came.some(t => /^(Went behind|Fell asleep|Woke)/.test(t))) return [name === 'put_down' && !world.state.died ? `${went} ${world.making.tries.still(typeof input.what === 'string' ? input.what : '')}` : went, true, false]
     const then = this.do(name, input)
     return [`${went} ${then[0]}`, then[1], then[2]]
+  }
+  /** "Gather the clay cup": the name of a thing that he found comes before the clay in it, and he picks it up. */
+  #isFind(name: string, { what }: Record<string, unknown>): boolean {
+    const s = this.#o.world.state, n = typeof what === 'string' ? what.trim().toLowerCase().replace(/^(the|my|an?) /, '') : ''
+    return name === 'gather' && grows('sense') && n.includes(' ') && s.items.some(i => i.name.toLowerCase() === n && i.id !== s.holding && Math.hypot(i.x - s.x, i.z - s.z) < 12)
+  }
+  /** What he goes to before he begins: his fire or his thing some steps away, on which he tries something, and more of what he gathers than lies in his basket here. far: it is too far away, and nothing begins. undefined: he does it here. */
+  #before(name: string, input: Record<string, unknown>): { walks: string } | { far: string } | undefined {
+    const { world } = this.#o, words = (k: string) => (typeof input[k] === 'string' && (input[k] as string).trim() ? { [k]: input[k] as string } : {}), many = Number(input.how_many)
+    if (name !== 'try' && name !== 'gather') return
+    world.mine()
+    if (name === 'try' && typeof input.action === 'string' && Array.isArray(input.things)) return world.toTry({ action: input.action, things: input.things.map(String), ...words('on'), ...words('idea') })
+    if (name !== 'gather' || typeof input.what !== 'string') return
+    const walks = world.toMore(input.what, many >= 1 ? Math.round(many) : undefined)
+    return walks ? { walks } : undefined
   }
   /** His usual way with a thing of his, as one act: it goes on until it is over or something stops it. */
   async after({ thing }: Record<string, unknown>): Promise<[string, boolean, boolean]> {
@@ -133,6 +152,9 @@ export class Acts {
         case 'pick_up': result = w.grown.by('cart', c => c.lift(thing(str('thing')))) ?? w.grown.by('boat', b => b.lift(thing(str('thing')))) ?? w.grown.by('pets', p => p.lift(thing(str('thing')))) ?? w.grown.by('bees', b => b.lift(thing(str('thing')))) ?? w.pickUp(wheel(thing(str('thing'))), input.how_many === undefined ? undefined : Math.max(1, Math.round(num('how_many')))); break
         case 'put_down': {
           const what = or('what'), on = or('on'), many = input.how_many === undefined ? undefined : Math.max(1, Math.round(num('how_many'))), held = w.held()
+          // The find in his paw is one of several things that he names, or a part of "everything".
+          const all = grows('sense') && !!what && /^(all|everything)( (of it|(that )?(i|you) (have|hold|carry)))?$/i.test(what), parts = grows('sense') && held && what && !all && !isCalled(held.name, thing(what)) ? what.split(/\s*,\s*|\s+and\s+/i).filter(Boolean) : [], one = parts.length > 1 ? parts.find(p => isCalled(held!.name, thing(p))) : undefined
+          if (all || one) { const rest = all ? w.making.tries.layAll(on) : w.making.tries.layDown(wheel(parts.filter(p => p !== one).join(' and ')), on, many); result = [rest, held && w.putDown(on && thing(on))].filter(Boolean).join(' ') || 'You carry nothing.'; break }
           result = (on ? w.grown.by('ride', r => r.puts(what && thing(what), thing(on))) : w.grown.by('cart', c => c.let(what && thing(what)))) ?? w.grown.by('pets', p => p.putDown(what && thing(what), !held, on && thing(on), many)) ?? (held && (!what || isCalled(held.name, thing(what)) || w.making.holdsMat(thing(what))) ? w.putDown(on && thing(on), input.turn_degrees === undefined ? 0 : degrees('turn_degrees')) : w.making.tries.layDown(what && wheel(what), on, many)); break
         }
         case 'say': result = w.say(str('words')); break
