@@ -69,7 +69,7 @@ export class DayList {
     return this.job(s)
   }
   /** He did something for it. */
-  touches(wish: number, lived: number): void { const j = this.#f.job; if (j?.wish === wish) this.#keep({ ...j, lived }) }
+  touches(wish: number, lived: number): void { const j = this.#f.job; if (j?.wish === wish && grows('evening')) this.#keep({ ...j, lived }) }
   /** Its wish came in front on this day. After that he can choose another one, until the next morning. */
   leads(now: number): void { const j = this.#f.job; if (j) this.#keep({ ...j, led: dayOf(now) }) }
   /** Is it over? He did it, its step or its wish is over, or he did nothing for it for two of his days. */

@@ -225,6 +225,12 @@ test('a restart between the nap and the night keeps it. With the word off, or on
   const a = again(DUSK + HOUR); assert.equal(a.next.evening, 'asked'); lies(a.w, a.next.now()); assert.equal(a.next.speed, 20_000); a.next.end()
   assert.equal(again(DUSK + HOUR, growsIn('drive')).next.wanted, false); assert.equal(again(DUSK + DAY).next.evening, 'can'); assert.equal(aheadOf(dir), clock.ahead)
 })
+test('a new version of the program keeps it too: the clock stops at normal speed, and the next start goes on', async t => {
+  const l = dusk(t), { w, clock, dir } = l; l.angel.fast(); lies(w, clock.now()); assert.equal(clock.speed, 20_000); await until(() => clock.now() > DUSK + HOUR / 10)
+  clock.close(); assert.equal(clock.speed, undefined); w.changed(); assert.equal(clock.speed, undefined, 'nothing makes it fast again'); const now = clock.now(); w.stop()
+  const c = folder(); cpSync(dir, c, { recursive: true }); setGrow(EVE); const next = new ShortNight(c, outside(20_000, { now: now - aheadOf(c) })), { w: again } = life(t, c, next, dreams()); again.canAct()
+  assert.equal(next.evening, 'asked'); lies(again, next.now()); assert.equal(next.speed, 20_000); next.end(); assert(!('morning' in JSON.parse(readFileSync(join(c, 'clock.json'), 'utf8'))), 'the owner ends it')
+})
 test('to press again or to wake him ends it, and by day and without the word all is as it was', async t => {
   const l = dusk(t), { w, clock, angel } = l; angel.fast(); angel.fast(); angel.normal(); assert.equal(l.button(), 'fast'); w.sleep(); assert(sleeps(w)); assert.equal(clock.speed, undefined)
   angel.fast(); await until(() => clock.now() > DUSK + HOUR / 10); angel.wake(); assert(!sleeps(w)); assert.equal(clock.wanted, false); assert.equal(l.button(), 'fast')

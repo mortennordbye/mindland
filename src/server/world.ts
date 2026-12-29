@@ -398,7 +398,7 @@ export class World extends EventEmitter {
   /** The sleep that he does not get: he stays as tired as he still is. */
   #lost(a: { start: number; until: number; short?: number }, at: number) {
     // Who sleeps on until the first light has all his rest before it. What comes after that is no loss.
-    if (a.short) return Math.max(0, awakeHours(this.state, a.start) / PER_SLEEP - (at - a.start) / HOUR) // a nap, only with "evening"
+    if (a.short && grows('evening')) return Math.max(0, awakeHours(this.state, a.start) / PER_SLEEP - (at - a.start) / HOUR) // a nap, only with "evening"
     if (grows('sense')) { const hours = awakeHours(this.state, a.start), whole = Math.min(a.until - a.start, (hours / PER_SLEEP) * HOUR); return whole > 0 ? (hours * Math.max(0, a.start + whole - at)) / whole / PER_SLEEP : 0 }
     return a.until > a.start ? (awakeHours(this.state, a.start) * Math.max(0, a.until - at)) / (a.until - a.start) / PER_SLEEP : 0
   }
@@ -898,7 +898,7 @@ export class World extends EventEmitter {
       const startled = this.#startled, hungry = this.#hungry
       this.#startled = this.#hungry = false
       const by = hungry ? 'hunger' : a.short && /^The (cold|rain|snow) woke you\./.exec(this.#byItself)?.[1]
-      if (a.short && !this.#byItself && end >= a.until && hourOf(end) > EARLY) this.#byItself = 'You woke up, and the evening is not over.'
+      if (a.short && grows('evening') && !this.#byItself && end >= a.until && hourOf(end) > EARLY) this.#byItself = 'You woke up, and the evening is not over.'
       if (this.#dozed) this.#byItself = `You fell asleep while you lay there. ${this.#byItself}`.trim()
       this.#dozed = false
       this.changed(startled ? STARTLED : by ? `Woke up from the ${by}` : 'Woke up')

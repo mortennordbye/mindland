@@ -138,6 +138,12 @@ export class ShortNight implements Clock {
     this.#turn(true)
     try { this.#write(this.#ahead) } catch { /* the file is a little in front, and that is good too */ }
   }
+  /** The program stops. The clock is normal again, and the wish for this night stays in the file: the next start goes on with it. */
+  close() {
+    if (!this.#on) return
+    this.#on = false; this.#turn(true)
+    try { this.#write(this.#ahead) } catch { /* as in end() */ }
+  }
   look = () => {
     const s = this.#world?.state, m = this.#morning
     if (!this.#on || !s) return

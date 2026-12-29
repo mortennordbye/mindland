@@ -111,4 +111,4 @@ function begins() {
 }
 
 const end = ending({ world, mind: () => mind, eyes, lost: () => asks?.lost(), exit: () => process.exit(0) })
-for (const s of ['SIGTERM', 'SIGINT'] as const) process.on(s, () => { clock.end(); end() })
+for (const s of ['SIGTERM', 'SIGINT'] as const) process.on(s, () => { clock.close(); end() })

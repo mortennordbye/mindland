@@ -1,4 +1,5 @@
 /** The acts of the guardian angel, in the world that runs: he is healed, he is woken, his night goes fast, or he comes back from death. What becomes of him is in angel.ts. */
+import { grows } from '../shared/grow.ts'
 import type { Pt } from '../shared/land.ts'
 import { walkable } from '../shared/made.ts'
 import { sensed } from '../shared/senses.ts'
@@ -54,8 +55,10 @@ export function guardian(o: Parts): Angel {
       note('Was woken by the guardian angel. He does not know why he woke')
     },
     fast() {
+      const danger = () => { if (inDanger(world.state)) throw new Error('His life is in danger, so the night cannot go fast.') }
+      if (grows('evening') && !world.state.died) danger() // he can be awake then, and that is not the reason
       world.canBe('the night cannot go fast', !o.night?.evening)
-      if (inDanger(world.state)) throw new Error('His life is in danger, so the night cannot go fast.')
+      danger()
       if (!o.night || o.night.wanted) return
       written()
       keep(dir, 'short-night') // the way back to this evening. Without it the night stays as it is
