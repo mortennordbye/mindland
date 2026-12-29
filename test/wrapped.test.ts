@@ -33,7 +33,7 @@ function life(t: { after(f: () => void): void }) {
   }
 }
 const day = (n: number, more: Partial<Facts> = {}): Facts => ({
-  v: 4, d: D0 + n, from: dayStart(D0 + n), to: dayStart(D0 + n + 1), day: n + 1, age: n + 0.5, hours: { seen: 24, asleep: 8, rain: 0, wet: 0, snow: 0, hog: 0 }, cold: 9, walked: 500, happy: 60, stands: 3, made: 3, voices: 0,
+  v: 5, d: D0 + n, from: dayStart(D0 + n), to: dayStart(D0 + n + 1), day: n + 1, age: n + 0.5, hours: { seen: 24, asleep: 8, rain: 0, wet: 0, snow: 0, hog: 0 }, cold: 9, walked: 500, happy: 60, stands: 3, made: 3, voices: 0,
   far: { m: 40, name: 'the pool' }, did: {}, ate: {}, mended: {}, spots: {}, gone: [], firsts: [], hog: null, step: 'young', big: [], said: [], drew: [], view: null, ...more })
 const big = (key: string, k: number, at: number, more: Partial<Big> = {}): Big => ({ key, k, at, from: at - 5000, x: 1, z: 2, ...more })
 const text = (s: Story) => JSON.stringify(s)
@@ -277,4 +277,33 @@ test('today so far can be asked for, is made fresh each time, and is no day that
 test('what a visitor said is in no scene, only that somebody spoke and what he answered', t => {
   const s = told(life(t)([{ t: T0, more: { heard: [T0] } }, { t: T0 + MINUTE, event: 'Said: "Hello, Anna. I am well."' }, { t: T0 + 5 * HOUR, more: { heard: [T0, T0 + 5 * HOUR] } }]))
   assert.deepEqual(s.scenes!.map(c => c.name), ['Somebody spoke to him', 'Somebody spoke to him']); assert.deepEqual(cuts(s).map(c => c.big), ['"Hello, Anna. I am well."', 'Somebody spoke to him.'])
+})
+
+test('nearly the same greeting is told once a day, and all of them stand in the full list', t => {
+  const says = ['Good morning, dog. Stay as near as you like.', 'Hello, dog. Stay near me if you like.', 'I found red berries behind the hill, dog.', 'Hello, dog. You may stay as near as you like.'], s = told(life(t)(says.map((w, i) => ({ t: T0 + 2 * i * HOUR, event: `Said: "${w}"` }))))
+  assert.deepEqual(cuts(s).map(c => c.big).filter(b => b.startsWith('"')), [`"${says[0]}"`, `"${says[2]}"`]); assert.deepEqual(s.things!.map(o => o.line).filter(l => l.startsWith('"')), says.map(w => `"${w}"`))
+})
+test('a scene is named after a thing that it shows: with breakfast he eats, also when a fire did not burn before it', t => {
+  const list = life(t)([{ t: T0 - 3 * HOUR, event: 'Cooked fish over the fire' }, { t: T0 - 2.9 * HOUR, event: 'Tried to make a fire' }, { t: T0 - 2.8 * HOUR, event: 'Ate 1 cooked fish' }]), [scene] = scenesOf(list, [], T0 - 2.95 * HOUR, T0 + HOUR, []).scenes
+  assert.equal(scene!.name, 'Cooked fish for breakfast'); assert.equal([...scene!.steps].sort((a, b) => b.k - a.k)[0]!.big, 'He ate 1 cooked fish.')
+})
+test('a card knows the part of his home on which he works', t => {
+  const beams = { id: 'b', what: 'beams', name: 'beams', site: 's1', x: LAND.at[0] + 4, z: LAND.at[1], turn: 0, craft: 1, at: T0, mix: {}, work: 20, left: 3, wear: 0 } as unknown as State['built'][0], wall = { ...beams, id: 'w', what: 'wall', name: 'wall', side: 'back', left: 0, at: T0 + 2 * HOUR } as State['built'][0]
+  const s = told(life(t)([{ t: T0 - HOUR, does: { kind: 'work', id: 'b', start: T0 - HOUR, until: T0 } as State['activity'], more: { built: [beams] } }, { t: T0, event: 'Worked on the beams' }, { t: T0 + HOUR, does: { kind: 'work', id: 'w', start: T0 + HOUR, until: T0 + 2 * HOUR } as State['activity'], more: { built: [beams, wall] } }, { t: T0 + 2 * HOUR, event: 'Built the wall' }])), shots = cuts(s).map(c => c.shot!), near = (dz: number) => [LAND.at[0] + 4, LAND.at[1] + dz].map(n => Math.round(n * 10) / 10)
+  assert.deepEqual(shots.map(o => [o.built, o.see, o.up]), [[true, near(0), 1.75], [true, near(-1.7), 0.8]])
+})
+test('that he saw an animal of which nothing is there any more is no scene', t => {
+  const s = told(life(t)([{ t: T0, event: 'Gathered 3 poles' }, { t: T0 + HOUR, event: 'Saw the magpie near the hill' }]))
+  assert(!cuts(s).some(c => /magpie/.test(c.big))); assert(s.things!.some(o => /magpie/.test(o.line)))
+})
+test('that he changed a thing for the first time is no card of a season', t => {
+  const f = factsOf(life(t)([{ t: T0, event: 'Changed the long hook' }, { t: T0 + HOUR, event: 'Made a fire' }]), [{ at: T0, kind: 'first', text: 'Changed the long hook, for the first time' }, { at: T0 + HOUR, kind: 'first', text: 'Made a fire, for the first time' }], dayStart(D0), dayStart(D0 + 1))!
+  assert.deepEqual(f.big.filter(b => b.key === 'first').map(b => b.of), ['made a fire'])
+})
+test('the camera shows an animal also when he sits in his shelter, and says when it cannot be shown', async t => {
+  const { openStage } = await import('../src/web/stage.ts'), stage = openStage({ renderer: {}, land: {}, garden: {}, pieces: { ready: () => Promise.resolve() }, reach: 100 } as never), { openSide } = await import('../src/web/fly.ts')
+  const v = life(t)([{ t: T0 }])[0]!.v, [x, z] = LAND.at, open = openSide({ x, z, turn: 0 }, [4]).side, home = (what: string) => ({ id: what, what, name: what, site: 's1', x, z, turn: open, craft: 1, at: 0, mix: {}, work: 2, left: 0, wear: 0 })
+  v.state = { ...v.state, built: [home('frame'), home('cover')] as unknown as State['built'] }
+  const shot = (more: object) => stage.aim({ from: T0, at: T0, x, z, ...more }, v as never, 1.4), to = (d: number) => [x + Math.sin(open + 0.6) * d, z + Math.cos(open + 0.6) * d]
+  assert.equal(await shot({ see: to(4), size: 0.25 }), true); assert.equal(await shot({ see: to(4), size: 0.02 }), false); assert.equal(await shot({}), true)
 })

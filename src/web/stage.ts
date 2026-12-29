@@ -40,29 +40,31 @@ export function openStage(o: { renderer: THREE.WebGLRenderer; land: Scene; garde
     if (inCave(x, z)) return { side: caveTurn(terrain().cavesNear(x, z, 5)[0] ?? { x, y: 0, z, out: [0, 1] }) + 0.12, far: r, lift: 1 }
     return { ...openSide({ x, z, turn: sideOf(built, x, z, heading, made) }, [r, 4, 3.2], others, 3, built, feet + 1.6), lift: 1.4 } // not through trees, and not from behind the wall of his house
   }
-  let pull = 1, still = false, it: { x: number; z: number } | undefined // it: from him to the point between him and what the shot is about
+  let pull = 1, still = false, it: { x: number; y: number; z: number } | undefined // it: from him to the point between him and what the shot is about
   /** Where the camera sees both him and an animal or a thing: not through trees, not too far away, and with nothing at the edge. wide: of the free part of the picture. */
-  const both = (v: View, x: number, z: number, heading: number, [sx, sz]: readonly [number, number], wide: number) => {
-    const a = Math.atan2(sx - x, sz - z), half = Math.tan(((wide < 1 ? 46 : 36) * Math.PI) / 360) * wide * 0.64, built = v.state.built, y = standing(built, x, z) + 1.5
-    let best = { side: a, far: 6, k: 0.5 }, least = Infinity
+  const both = (v: View, x: number, z: number, heading: number, [sx, sz]: readonly [number, number], wide: number, size?: number, up?: number) => {
+    const a = Math.atan2(sx - x, sz - z), part = up !== undefined, high = Math.tan(((wide < 1 ? 46 : 36) * Math.PI) / 360), half = high * wide * 0.64, built = v.state.built, y = standing(built, x, z) + 1.5
+    let best = { side: a, far: 6, k: 0.5, shown: false }, least = Infinity, ground = height(sx, sz) + (up ?? 0)
     // An animal far from him stands in front, and he is small behind it. Else it would be a dot in the grass.
-    const away = Math.hypot(sx - x, sz - z), spots = [...Array(20).keys()].flatMap(i => [3.8, 4.6, 5.6, 6.8].map(r => [(i * Math.PI) / 10, r, 0.3 * (r - 3.8) + 0.4 * Math.max(0, away - 6)] as const)).concat(away > 6 ? [-0.24, -0.12, 0, 0.12, 0.24].flatMap(off => [3.9, 4.8].map(d => [off, away + d, 0.5] as const)) : [])
+    const away = Math.hypot(sx - x, sz - z), spots = [...Array(20).keys()].flatMap(i => (part ? [4.6, 5.6, 6.8] : [3.8, 4.6, 5.6, 6.8]).map(r => [(i * Math.PI) / 10, r, 0.3 * (r - 3.8) + 0.4 * Math.max(0, away - 6)] as const)).concat(away > 6 ? [-0.24, -0.12, 0, 0.12, 0.24].flatMap(off => [3.9, 4.8].map(d => [off, away + d, 0.5] as const)) : size && size < 0.5 && away > 2 ? [-0.36, -0.24, -0.12, 0.12, 0.24, 0.36].flatMap(off => [2, 2.6, 3.4].map(d => [off, away + d, 0.4] as const)) : []) // a small animal is near the camera
     for (const [turn, r, costs] of spots) {
       const side = a + turn, c = { x: x + Math.sin(side) * r, z: z + Math.cos(side) * r, y }, near = Math.hypot(c.x - sx, c.z - sz)
-      if (near < 1.8) continue
+      if (near < 1.8 && !part) continue
+      const large = size === undefined ? 1 : size / (2 * near * high) // its part of the height of the picture
       // The camera goes a little nearer and round him, and stays out of trunks and homes there too.
-      const hides = ([[0, 1], [0.05, 1], [0.09, 0.9], [0.3, 0.8]].some(([on, k]) => solid(v, x + Math.sin(side + on!) * r * k!, z + Math.cos(side + on!) * r * k!, undefined)) ? 9 : 0) + crowded(v, c) + rocky(x, z, c) + 0.7 * rocky(sx, sz, c) + hidden(x, z, c, built) + 0.7 * hidden(sx, sz, c, built) + costs + 0.05 * Math.min(8, near) + 0.35 * (1 - Math.cos(side - heading))
+      const hides = ([[0, 1], [0.05, 1], [0.09, 0.9], [0.3, 0.8]].some(([on, k]) => solid(v, x + Math.sin(side + on!) * r * k!, z + Math.cos(side + on!) * r * k!, undefined)) ? 9 : 0) + crowded(v, c) + rocky(x, z, c) + 0.7 * rocky(sx, sz, c) + hidden(x, z, c, built) + (part ? 0 : 0.7 * hidden(sx, sz, c, built)) + 14 * Math.max(0, 0.09 - large) + costs + 0.05 * Math.min(8, near) + 0.35 * (1 - Math.cos(side - heading))
       if (hides < least) for (const k of [0.25, 0.4, 0.55]) {
         const to = Math.atan2(x + (sx - x) * k - c.x, z + (sz - z) * k - c.z), turned = (px: number, pz: number) => { const b = Math.atan2(px - c.x, pz - c.z) - to; return Math.atan2(Math.sin(b), Math.cos(b)) }, off = (px: number, pz: number) => { const by = Math.abs(turned(px, pz)); return by > 1.4 ? 9 : Math.tan(by) }
-        const bad = hides + 8 * (Math.max(0, off(x, z) - half) + Math.max(0, off(sx, sz) - half)) + 0.4 * Math.max(off(x, z), off(sx, sz)) + (near < r && turned(sx, sz) > -0.06 ? 0.8 : 0) + 8 * Math.max(0, 0.24 - Math.abs(turned(sx, sz) - turned(x, z))) // nobody stands behind him, and the words stand at the left, below: what is near stands at the right
-        if (bad < least) { least = bad; best = { side, far: r, k } }
+        const under = part ? 0 : ((y - 0.1 - ground) / near - 1.1 / r) / high, low = under > 0.4 && (wide < 1 || turned(sx, sz) > -0.1) // under: 0 the middle of the picture, 1 its lower edge. low: the words stand there
+        const bad = hides + (low ? 3 : 0) + 20 * Math.max(0, under - 0.8) + 8 * (Math.max(0, off(x, z) - half) + Math.max(0, off(sx, sz) - half)) + 0.4 * Math.max(off(x, z), off(sx, sz)) + (part ? 0 : (near < r && turned(sx, sz) > -0.06 ? 0.8 : 0) + 8 * Math.max(0, 0.24 - Math.abs(turned(sx, sz) - turned(x, z)))) // nobody stands behind him, and the words stand at the left, below: what is near stands at the right
+        if (bad < least) { least = bad; best = { side, far: r, k, shown: large >= 0.035 && under < 0.95 && (part || (hidden(sx, sz, c, built) < 1.5 && hidden(x, z, c, built) < 1.5)) } }
       }
     }
     return best
   }
   return {
-    /** Waits for the land and finds the place of the camera. v: the state at the end of the shot. */
-    async aim(s: Shot, v: View, wide: number) {
+    /** Waits for the land and finds the place of the camera. v: the state at the end of the shot. False: the animal that it is about cannot be shown. */
+    async aim(s: Shot, v: View, wide: number): Promise<boolean> {
       await o.pieces.ready(s.x, s.z, Math.min(REACH, o.reach))
       const p = poseAt(v.state, s.at)
       made = !!s.built
@@ -70,11 +72,13 @@ export function openStage(o: { renderer: THREE.WebGLRenderer; land: Scene; garde
       sky = 0
       if (s.sky) { const a = sunAt(s.at, v.state).azimuth * (Math.PI / 180); side = Math.atan2(-Math.sin(a), Math.cos(a)); far = 6.5; lift = 0.3; sky = 1.5 } // the sun is behind the camera
       it = undefined
-      if (s.see && !sky && !homeAt(v.state.built, p.x, p.z)) {
+      let shown = true
+      if (s.see && !sky) {
         const d = Math.hypot(s.see[0] - p.x, s.see[1] - p.z)
-        if (d > 0.5 && d < 14) { const b = both(v, p.x, p.z, p.heading, s.see, wide); side = b.side; far = b.far; lift = b.far > 8 ? 1.25 : 1.5; it = { x: (s.see[0] - p.x) * b.k, z: (s.see[1] - p.z) * b.k } }
+        if (s.up !== undefined || (d > 0.5 && d < 14)) { const b = both(v, p.x, p.z, p.heading, s.see, wide, s.size, s.up), k = b.k; shown = b.shown || s.size === undefined; side = b.side; far = b.far; lift = b.far > 8 ? 1.25 : 1.5; it = { x: (s.see[0] - p.x) * k, y: s.up === undefined ? 0 : (s.up - 0.45) * k, z: (s.see[1] - p.z) * k } }
       }
       still = !!homeAt(v.state.built, p.x, p.z); pull = 1; to = side; fresh = true; asked = 0
+      return shown
     },
     /** One picture. sec: since the shot began. still: no moves of the camera. big: he is larger, for a picture to keep. soft: the shot goes on from the one before, so the camera does not fly in from far. right: so many pixels at the right side are covered, and he stands in the middle of the rest. free: he stands in the middle between these two heights, because a list is below. */
     draw(v: View, now: number, dt: number, sec: number, size: { w: number; h: number; sharp: number }, how: { still?: boolean; big?: boolean; soft?: boolean; right?: number; free?: [number, number] } = {}): HTMLCanvasElement {
@@ -97,7 +101,10 @@ export function openStage(o: { renderer: THREE.WebGLRenderer; land: Scene; garde
       cam.position.set(x, Math.max(him.y + up - 0.4, height(x, z) + 0.5), z)
       // The words stand below, so he stands a little over the middle.
       look.copy(him).y -= (how.big ? 0.09 : 0.05) * r * pull * (cam.aspect < 1 ? 2.2 : 1) - sky
-      if (it) { look.x += it.x; look.z += it.z }
+      if (it) { // as far down as to him, also when that point is nearer: else his head is out of the picture
+        const tilt = (cam.position.y - look.y) / Math.max(1, Math.hypot(look.x - x, look.z - z)); look.x += it.x; look.z += it.z
+        look.y = cam.position.y - tilt * Math.hypot(look.x - x, look.z - z) + it.y
+      }
       cam.lookAt(look); cam.updateMatrixWorld()
       if (how.free) { cam.setViewOffset(w, h, (how.right ?? 0) / 2, ((1 - want.copy(him).project(cam).y) * h - how.free[0] - how.free[1]) / 2, w, h); cam.updateProjectionMatrix() }
       o.garden.made.page(v.page?.title ?? null)

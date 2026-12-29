@@ -146,7 +146,7 @@ export default async function wrapped(o: Given) {
     void prepare(at)
   }
   /** Gets the past and the land for a card. While a card of paper is shown, the next one can already get ready. */
-  async function prepare(n: number) {
+  async function prepare(n: number): Promise<void> {
     const card = cards[n], mark = call
     if (!card) return
     if (card.drawing !== undefined && !drawn.has(card.drawing)) {
@@ -156,7 +156,12 @@ export default async function wrapped(o: Given) {
     if (card.shot && aimed !== n) {
       const s = card.shot, r = await o.reel(s.at).catch(() => null)
       if (mark !== call || !open || (n !== at && cards[at]?.shot)) return
-      if (r) { await o.stage.aim(s, r(s.at), (size().w - right()) / size().h).catch((e: unknown) => console.error('a shot of Wrapped:', e)); if (mark !== call || !open || (n !== at && n !== at + 1)) return; reel = r; aimed = n } else if (n === at) { if (story1) { ready = true; return } return go(n + 1) } // this day cannot be read
+      if (r) {
+        const shown = await o.stage.aim(s, r(s.at), (size().w - right()) / size().h).catch((e: unknown) => void console.error('a shot of Wrapped:', e))
+        if (mark !== call || !open || (n !== at && n !== at + 1) || cards[n] !== card) return
+        if (shown === false && !story1) { cards.splice(n, 1); aimed = -1; bars(true); if (rows.length) scenes(); return n === at ? go(n) : prepare(n) } // the animal cannot be seen from anywhere, so the scene goes out. It stays in the full list
+        reel = r; aimed = n
+      } else if (n === at) { if (story1) { ready = true; return } return go(n + 1) } // this day cannot be read
     }
     if (n === at) { ready = true; if (cards[at + 1]?.shot && !card.shot) void prepare(at + 1); else if (cards[at + 1]?.shot) void o.reel(cards[at + 1]!.shot!.at).catch(() => null) }
   }

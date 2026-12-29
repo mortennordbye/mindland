@@ -317,7 +317,7 @@ if (eyes) {
       const others = homesOf(v.state.built).filter(o => o !== h), low = others.some(o => o.kind === 'shelter' && within(h, o.x, o.z, 4) && placeIn(h, o.x, o.z)[1] > 0)
       lift = h.kind === 'house' && low ? 2.1 : 0.75 // over the shelter that stands before his house
       const y = goal.y + lift
-      inside = at; open = h.kind === 'house' ? openSide(h, [most], others, 0.35, v.state.built, y) : openSide(h, [Math.min(camera.aspect < 1 ? 5.6 : 4.6, most), Math.min(4, most), 3.4], others, 1.7, v.state.built, y) // his house can stand before the shelter, and then one looks in from its side
+      inside = at; open = h.kind === 'house' && h.parts.some(p => p.what === 'wall' || p.what === 'roof') ? openSide(h, [most], others, 0.35, v.state.built, y) : openSide(h, [Math.min(camera.aspect < 1 ? 5.6 : 4.6, most), Math.min(4, most), 3.4], others, 1.7, v.state.built, y) // his house can stand before the shelter, and then one looks in from its side. A house that has only posts and beams is open to all sides, so the shelter before it need not hide him
     }
     const into = inside ? open.side : inCave(goal.x, goal.z) ? caveTurn(terrain().cavesNear(goal.x, goal.z, 5)[0] ?? { out: [0, 1] }) + 0.12 : a.kind === 'draw' ? v.state.heading + 2.4 : null
     if (!inside) lift = 0.75
