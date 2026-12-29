@@ -9,7 +9,7 @@ import { test } from 'node:test'
 import type Anthropic from '@anthropic-ai/sdk'
 import { ROWS, VOICE, type Client } from '../src/server/mind.ts'
 import { Till } from '../tools/bet-a2.ts'
-import { answerOf, ask, asksOf, contracts, copies, costOf, MOMENTS, MOST, pageOf, rules, type Answer } from '../tools/voice-test.ts'
+import { answerOf, ask, asksOf, chosen, contracts, copies, costOf, MOMENTS, MOST, pageOf, rules, type Answer } from '../tools/voice-test.ts'
 
 const some = [MOMENTS[1]!, MOMENTS[5]!, MOMENTS[10]!], textOf = (p: unknown) => JSON.stringify(p)
 const usage = { input_tokens: 1000, output_tokens: 300, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 }
@@ -32,6 +32,14 @@ test('without a key and with a wrong limit it sends nothing', () => {
   const run = (...a: string[]) => spawnSync(process.execPath, ['tools/voice-test.ts', ...a], { cwd: join(import.meta.dirname, '..'), env: { ...process.env, ANTHROPIC_API_KEY: '' }, encoding: 'utf8' })
   assert.match(run('most=0.5').stderr, /at most 0\.4/); assert.match(run('out=voice-out').stderr, /not in this repository/)
   const dry = run(); assert.equal(dry.status, 0, dry.stderr); assert.match(dry.stdout, /DRY: nothing was sent, for there is no key/); for (const m of MOMENTS) assert(dry.stdout.includes(m.name))
+})
+test('it can ask one moment alone, and that one keeps its number', async () => {
+  assert.deepEqual([chosen('poles'), chosen('11, rude'), chosen('dog'), chosen('poles,nothing like it'), chosen(''), chosen('13')], [[10], [6, 10], [0, 1], undefined, undefined, undefined])
+  const asks = { without: await asksOf('without', some), with: await asksOf('with', some) }, dir = mkdtempSync(join(tmpdir(), 'ai-voice-')), file = join(dir, 'answers.jsonl'), sent: unknown[] = [], got = await ask(asks, new Till(MOST, file), file, client(sent), 1, () => {}, [2])
+  assert.equal(sent.length, 6); assert(got.length === 6 && got.every(a => a.moment === 2)); assert(sent.every(p => /Fetch poles/.test(textOf(p)))); await ask(asks, new Till(MOST, file), file, client(sent)); assert.equal(sent.length, 18, 'and the others can come later')
+  const page = pageOf(got, rules(got, [], some), 0.01, some, [2]); assert(page.includes('3. Poles far') && !page.includes('Ola asks')); assert.equal(rules(got.filter(a => a.arm === 'with'), [], some).find(r => /poles/.test(r.rule))!.is, '2 at most, and 3 of 3 answers have two or more')
+  const run = (only: string) => spawnSync(process.execPath, ['tools/voice-test.ts', `only=${only}`], { cwd: join(import.meta.dirname, '..'), env: { ...process.env, ANTHROPIC_API_KEY: '' }, encoding: 'utf8' }), dry = run('poles')
+  assert.equal(dry.status, 0, dry.stderr); assert.match(dry.stdout, /==== 11\. Poles far/); assert.doesNotMatch(dry.stdout, /==== 1\. /); assert.match(dry.stdout, /DRY: nothing was sent[^]*\b6 answers of/); assert.match(run('gold').stderr, /names no moment/)
 })
 test('the rules count what they say', () => {
   assert(contracts("I'm wet") && contracts('It’s wet') && contracts('gonna rain')); assert(!contracts("the dog's bed") && !contracts('I am wet'))
