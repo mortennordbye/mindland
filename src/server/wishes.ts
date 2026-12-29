@@ -207,13 +207,13 @@ function meantIn(text: string, s: State): { finish: boolean; name: string; parts
 /** Only with "home" and "turns": "raise posts at the other corners", and a post stands at each corner. "Bind beams across the posts", and they lie there. More than one house: nobody knows which one he means. */
 const CARRIES: [RegExp, (h: Built[]) => boolean, string][] = [
   [/^(?:raise|set|set up|put up|stand|build|dig in) (?:(?:the|other|more|three|two|last|whole|strong) )*posts\b.*\bcorners?\b/i, h => h.filter(b => b.what === 'post' && b.left <= 0).length >= 4, 'A post stands at each corner.'],
-  [/^(?:bind|tie|lay|put|set|build) (?:(?:the|strong|long) )*beams\b.*\bposts\b/i, h => h.some(b => b.what === 'beams' && b.left <= 0), 'The beams lie on the posts.'],
+  [/^(?:bind|tie|lay|put|set|build) (?:(?:the|strong|long) )*(?:beams\b|(?:logs?|poles?)(?: (?:or|and) (?:logs?|poles?))? across\b).*\bposts\b/i, h => h.some(b => b.what === 'beams' && b.left <= 0), 'The beams lie on the posts.'],
 ]
 /** Behind the thing in such a step nothing more can stand than why he wants it. "In the oven", "with a lid", "that burns all night" and "to the posts" ask for more than the thing. */
 const WHY = String.raw`(?:,? so (?:that )?(?:I|we|my|the (?!fire|flame|spark)|a |no )\b[^,;.]*)?\.?$`
-/** A step whose end is that a fire burns: "Make a fire", "Find a stone to strike, so the sparks will come". */
 /** "Find a stone, so I have four": the end says how many he wants, so one of them is not enough. */
-const SO_MANY = /\bso (?:that )?(?:I|there) (?:have|are|will be) (?:[2-9]|1\d|two|three|four|five|six|seven|eight|nine|ten|many|enough)\b/i
+const SO_MANY = /\bso\b.*\b(?:[2-9]|1\d|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|several|many|enough)\b/i
+/** A step whose end is that a fire burns: "Make a fire", "Find a stone to strike, so the sparks will come". */
 const LIGHTS = new RegExp(`^(?:make|light|start|build|kindle) (?:up )?(?:(?:the|my|an?|new) )*fire${WHY}|^(?:find|look for|get) (?:an?|another|one more|a second) (?:\\w+ ){0,2}stone(?: to strike)?,? so (?:that )?(?:the|an?) (?:fire|sparks?) (?:can |could |will )?(?:comes?|catch(?:es)?|starts?)\\.?$`, 'i')
 const FINDS = new RegExp(`^(?:find|look for|search for|gather|get) (one more|another|an?|one|a second|a third) ([^,;.]+?)${WHY}`, 'i'), MAKES_ONE = new RegExp(`^(?:make|weave|twist|carve|tie|build) (?:me )?(?:an?|one|another) ([^,;.]+?)${WHY}`, 'i')
 /** For another hour, or not for one time only. */

@@ -103,6 +103,15 @@ test('the half-done post is whole: the step has its end for good, also when the 
   next.left = 0; post('back left'); look(); assert.equal(openStep(house)!.text, CORNERS, 'three corners are not all'); const last = post('back right', 0.9); look(); assert.equal(openStep(house)!.text, CORNERS); last.left = 0; look(); assert.match(openStep(house)!.text, /^Bind beams/); assert(!house.plan![1]!.done, 'only he calls that one done')
   W.stepsDone(house, [2, 3, 4, 5], { lived: NINE }); assert.equal(sayNext(house, 'You called each step of it done.'), 'Each step of it is over.'); assert.doesNotMatch(W.went(house, NINE, NINE), /You called/)
 })
+test('logs or poles bound across the posts are beams too, and with the beams that step is over', t => {
+  const { w, s, post, dir } = world(t), W = new Wishes(dir), house = W.add(HOUSE, '', NINE, BORN)!, ROOF = 'Cover the roof thickly with reeds.'; for (const side of ['front left', 'front right', 'back left', 'back right'] as const) post(side)
+  const at = s.built.at(-1)!, beams = thing(w, 'beams', { x: at.x, z: at.z, turn: at.turn }, { site: 's99', side: '' }, 0.5)
+  for (const step of ['Bind logs or poles across all the posts, so they cannot slide.', 'Lay poles across the posts.', 'Bind beams across the posts with vine.']) {
+    beams.left = 1; W.plan(house, steps(step, ROOF), true, NINE); markEnds(house, s, w.now()); assert.equal(openStep(house)!.text, step)
+    beams.left = 0; markEnds(house, s, w.now()); assert.equal(openStep(house)!.text, ROOF, step)
+  }
+  W.plan(house, steps('Lay poles beside the posts.', ROOF), true, NINE); markEnds(house, s, w.now()); assert.equal(openStep(house)!.text, 'Lay poles beside the posts.')
+})
 test('no false end: two posts of which one is half done, and new words for a new half-done post', t => {
   const { w, s, post, dir } = world(t), W = new Wishes(dir), house = W.add(HOUSE, '', NINE, BORN)!, look = () => { markEnds(house, s, w.now()); W.sees(house) }; post('front left'); const two = post('front right', 0.5)
   W.plan(house, steps(POST, CORNERS), true, NINE); look(); assert.equal(openStep(house)!.text, POST); two.left = 0; look(); assert(house.plan![0]!.done)
