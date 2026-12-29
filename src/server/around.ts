@@ -12,7 +12,9 @@ import { sideOf } from './sights.ts'
 import { isTrap } from './belly.ts'
 
 const HOMES = 2, LONG_WAY = 90 // so many homes that he is away from are told, and from so many metres on it is a long way back
-const NEAR = 25, FAR_PLACES = 8, NEAR_MADE = 9, HERE = 8, MOST = 7 // NEAR_MADE: in a village he hears of so many of his own things round him, what he lives by and then the nearest ones, and that there are more
+const NEAR = 25, FAR_PLACES = 8, NEAR_MADE = 9, MOST = 7 // NEAR_MADE: in a village he hears of so many of his own things round him, what he lives by and then the nearest ones, and that there are more
+/** Metres: so near to him the look names what lies and grows. */
+export const HERE = 8
 const spot = ([x, z]: readonly [number, number]) => `${x},${z}`, there = (o: { x: number; z: number }) => spot([o.x, o.z])
 /** The places that the lines are about, and which of them are his home. One look at each thing, so that many things do not make it slow. */
 export function told(s: State): { all: Place[]; home: Place[]; made: Set<Place> } {

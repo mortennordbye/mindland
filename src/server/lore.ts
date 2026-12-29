@@ -5,12 +5,16 @@ import { STUFF, stuffIn } from '../shared/craft.ts'
 import { allNamed, allNotNow, onlyGets, keepSpot, MOST_HEARD, ONE_SPOT, seasonSays, spotSays, type LoreFile, type Spot } from '../shared/lore.ts'
 import { inSeason, MATERIALS, sourceOf, sourcesNear, type Material } from '../shared/nature.ts'
 import { isRawPlace, keyOf, rawAt, rawOf } from '../shared/raws.ts'
+import { grows } from '../shared/grow.ts'
 import { isLight } from '../shared/seasons.ts'
 import type { State } from '../shared/state.ts'
 import { load, saveLater } from './keep.ts'
 import type { Body } from './making.ts'
 import type { Fact, Lends, Part } from './part.ts'
+import { alike } from './alike.ts'
+import { HERE as NAMED } from './around.ts'
 import { setBack } from './pause.ts'
+import { placeForWork } from './present.ts'
 import { isFact } from './said.ts'
 import { BUILT } from './sights.ts'
 
@@ -23,7 +27,8 @@ const NO_STUFF = /\b(bush(es)?|traps?|racks?|baskets?|heaps?|piles?)\b/i // word
 
 const isMaterial = (k: string): k is Material => (MATERIALS as readonly string[]).includes(k)
 const given = (k: string, s: State, now: number) => !isMaterial(k) || inSeason(k, now, s) > 0
-const off = (p: Spot, s: State) => Math.hypot(p.x - s.x, p.z - s.z)
+type At = { x: number; z: number }
+const off = (p: Spot, s: At) => Math.hypot(p.x - s.x, p.z - s.z)
 const isSpot = (p: Partial<Spot> | null) => !!p && [p.x, p.z, p.at, p.n].every(Number.isFinite)
 /** Most of it comes again from what he took and saw. So a broken file is an empty one, and it never holds up the start of his life. */
 function read(file: string): LoreFile {
@@ -52,7 +57,7 @@ export class Lore implements Part {
 
   /** Which kind his words mean, when they mean only the stuff. */
   #kind(target: string): string | undefined { return NO_STUFF.test(target) || BUILT.test(target) ? undefined : stuffIn(target) }
-  #spots(what: string | undefined, s: State): Spot[] { return what && Object.hasOwn(this.#f.spots, what) ? [...this.#f.spots[what]!].sort((a, b) => off(a, s) - off(b, s)) : [] }
+  #spots(what: string | undefined, s: At): Spot[] { return what && Object.hasOwn(this.#f.spots, what) ? [...this.#f.spots[what]!].sort((a, b) => off(a, s) - off(b, s)) : [] }
   /** The nearest spot that he knows for this word. Not where he saw that nothing was left a short time ago or stands now, and not when the season gives none. For walk_to. */
   find(target: string, s: State, now: number): { x: number; z: number } | undefined {
     const what = this.#kind(target), p = this.#spots(what, s).find(p => !p.none || (now - p.at > BACK && off(p, s) > ONE_SPOT))
@@ -60,8 +65,18 @@ export class Lore implements Part {
   }
   /** What he knows of the nearest place with this, when find() gives none: for "You do not know a place with ...", which is not true then. With now also why he does not go, when the season is why. */
   knows(target: string, s: State, now?: number): string | undefined {
-    const what = this.#kind(target), p = this.#spots(what, s)[0], says = p && this.#says(what!, p, s)
-    return says && now !== undefined && isMaterial(what!) && !given(what, s, now) ? `${says} ${seasonSays([what], s, now)}` : says
+    const what = this.#kind(target), p = this.#spots(what, s)[0]
+    return p && this.#why(what!, p, s, now)
+  }
+  #why(what: string, p: Spot, s: State, now?: number): string | undefined {
+    const says = this.#says(what, p, s)
+    return says && now !== undefined && isMaterial(what) && !given(what, s, now) ? `${says} ${seasonSays([what], s, now)}` : says
+  }
+  /** One sentence for a work that lacks stuff: where he knew it. lacks: see works() in present.ts. The first part of which he knows a place that was not empty, and of its kinds the place nearest to the work: not to him, so it is the same at each step. Only when there is none, an empty place. Nothing when he stands so near to such a place that his look names what lies there. */
+  forWork(lacks: readonly (readonly string[])[], work: At, s: State, now: number): { kind: string; says: string } | undefined {
+    const all = lacks.flatMap((names, part) => [...new Set(names.map(n => this.#kind(n)))].flatMap(k => this.#spots(k, work).map(p => ({ k: k!, p, part, none: !!p.none || !given(k!, s, now) })))).sort((a, b) => Number(a.none) - Number(b.none) || a.part - b.part || off(a.p, work) - off(b.p, work))
+    const it = all.find(o => this.#says(o.k, o.p, s))
+    return !it || all.some(o => o.part === it.part && (o === it || !o.none) && off(o.p, s) < NAMED) ? undefined : { kind: it.k, says: this.#why(it.k, it.p, s, now)! }
   }
   /** The sentence without the place, when the name that he gave the place cannot stand in a fact. */
   #says(what: string, p: Spot, s: State): string | undefined {
@@ -83,11 +98,12 @@ export class Lore implements Part {
     return none.length && onlyGets(text) && allNamed(text).length === none.length && !none.some(k => has(s, k)) ? seasonSays(none.slice(0, 2), s, now) : undefined
   }
 
-  /** Once a day, in the light: one of the kinds that he took most often, has none of, and does not stand at. */
+  /** Once a day, in the light: one of the kinds that he took most often, has none of, and does not stand at. Not the one that stands beside his work in this look, and nothing in nearly the same words: that would be left out there, and the fact of this day would be gone. */
   tell(s: State, now: number): Fact[] {
     if (this.#f.day === dayOf(now) || !isLight(now, s)) return []
-    const often = Object.entries(this.#f.spots).map(([k, all]) => ({ k, all, n: all.reduce((n, p) => n + (p.by === 'took' ? p.n : 0), 0) })).filter(o => o.n && STUFF[o.k] && given(o.k, s, now) && !has(s, o.k) && !o.all.some(p => off(p, s) < HERE))
-      .map(({ k, n }) => { const all = this.#spots(k, s), p = all.find(p => !p.none && p.by === 'took') ?? all.find(p => !p.none) ?? all[0]!, id = `${k} ${Math.round(p.x)},${Math.round(p.z)}${p.none ? ' none' : ''}`; return { k, n, p, id, times: this.#f.heard?.[id] ?? 0 } }).filter(o => o.times < AGAIN.length).sort((a, b) => b.n - a.n || (a.k < b.k ? -1 : 1)).slice(0, KINDS_TOLD)
+    const work = grows('sense') ? placeForWork(s, this, now) : undefined, all = Object.entries(this.#f.spots).map(([k, all]) => ({ k, all, n: all.reduce((n, p) => n + (p.by === 'took' ? p.n : 0), 0) })).filter(o => o.n && STUFF[o.k] && o.k !== work?.kind && given(o.k, s, now) && !has(s, o.k) && !o.all.some(p => off(p, s) < HERE))
+      .map(({ k, n }) => { const all = this.#spots(k, s), p = all.find(p => !p.none && p.by === 'took') ?? all.find(p => !p.none) ?? all[0]!, id = `${k} ${Math.round(p.x)},${Math.round(p.z)}${p.none ? ' none' : ''}`; return { k, n, p, id, times: this.#f.heard?.[id] ?? 0 } }).filter(o => o.times < AGAIN.length).sort((a, b) => b.n - a.n || (a.k < b.k ? -1 : 1)), often: typeof all = []
+    for (const o of all) { if (often.length === KINDS_TOLD) break; if (!work || !alike(this.#says(o.k, o.p, s) ?? '', work.says)) often.push(o) } // one after the other: each sentence takes time
     this.#about = new Map(often.map(o => [`where ${o.k}`, o.id]))
     return often.flatMap(({ k, p, times }, i) => {
       const text = this.#says(k, p, s)
