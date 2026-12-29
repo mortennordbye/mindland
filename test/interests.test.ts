@@ -6,7 +6,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import type Anthropic from '@anthropic-ai/sdk'
+import { words } from '../src/server/alike.ts'
 import { Purse } from '../src/server/cost.ts'
+import type { Cups } from '../src/server/cup.ts'
 import { keyOf, MOST, toHim, type Came, type Interests } from '../src/server/interests.ts'
 import { Journal } from '../src/server/journal.ts'
 import { Memory } from '../src/server/memory.ts'
@@ -74,7 +76,7 @@ test('in his thoughts it stands in the place of the plan, his act feeds it, and 
   const mind = new Mind({ world: w, client, purse: new Purse(dir, 1, a.now), see: async () => Buffer.from('x'), model: 'claude-haiku-5-5', gap: 0, memory, journal }), text = async () => { a.go(0.2); await mind.think(); return (sent.at(-1)!.messages.at(-1)!.content as Anthropic.ContentBlockParam[]).flatMap(b => (b.type === 'text' ? [b.text] : [])).join('\n') }
   let last = ''; for (let i = 0; i < 9 && !/You wondered/.test(last); i++) last = await text()
   assert.match(last.split('\n').at(-1)!, /^You wondered if the whistle could call someone near\./); assert.doesNotMatch(last, /You (work on|want) this/)
-  acts = [{ type: 'tool_use', id: 'x1', name: 'look_at', input: { target: 'wooden whistle' } }]; assert.doesNotMatch(await text(), /You wondered/); assert.equal(a.part().all[0]!.found.length, 1, JSON.stringify(a.part().all))
+  acts = [{ type: 'tool_use', id: 'x1', name: 'try', input: { action: 'blow', things: ['wooden whistle'], idea: 'a sound' } }]; assert.doesNotMatch(await text(), /You wondered/); assert.equal(a.part().all[0]!.found.length, 1, JSON.stringify(a.part().all))
   const page = onMind(journal, memory.wishes, BORN, undefined, { state: w.state, now: a.now(), wonders: a.part().asks } as never); assert.deepEqual(page!.wonders, ['If the whistle could call someone near.']); assert.equal(onMind(journal, memory.wishes, BORN, undefined, { state: w.state, now: a.now(), wonders: [] } as never)!.wonders, undefined)
 })
 
@@ -140,4 +142,62 @@ test('a question is only about what is in his land or what he met', t => {
   const a = life(t), p = a.part(), ask = (q: string, world: string[] = []) => { const is = p.choose('thing:whistle', 'The whistle.', q, ALL, new Set(world)); (p.all as unknown[]).splice(0); return is }
   for (const q of ['if the whistle opens the computer and the internet', 'if computers can hear the whistle', 'if the whistle opens internet', 'if the old computer opens the whistle', 'if the whistle has an engine']) assert.equal(ask(q), false, q)
   for (const q of ['if the whistle can call someone near', 'where the whistle came from', 'if the fox hears my whistle', 'how the whistle sings']) assert.equal(ask(q), true, q); assert.equal(ask('if the whistle wakes the thunder'), false); assert.equal(ask('if the whistle wakes the thunder', ['thunder']), true)
+})
+
+/** He has a clay cup beside him, and wonders what a fire does with the water in it. */
+const FIRE = 'what happens to water in the clay cup if the cup stands close by a fire', RAIN = 'Rain fell into the clay cup, and more water is in it than before.', LESS = 'Less water is in the clay cup than before.', STEAM = 'White steam comes up from the clay cup.'
+function withCup(t: TestContext, question = FIRE) {
+  const a = life(t, [...ON, 'cup']), s = a.w.state; s.items = [{ id: 'cup', name: 'clay cup', x: s.x + 1, z: s.z, mine: true }]; assert(a.part().choose('thing:cup', 'The clay cup holds water.', question, ALL, words(`${question} water fire`)))
+  const burns = (x = 3, until = a.now() + 99 * DAY) => { s.fires = [{ id: 'f1', x: s.x + x, z: s.z, until } as never] }, saw = (result: string) => a.part().came({ name: 'try', input: { things: ['clay cup'] }, result, news: [], failed: false }) // as cup.ts gives it, when he comes by
+  return { ...a, s, burns, saw, it: () => a.part().all[0]! }
+}
+
+test('what he only sees of a thing is no result, and what a fire did is one when he wondered about a fire', t => {
+  const a = withCup(t), p = a.part(), look = (target: string, result: string) => p.came({ name: 'look_at', input: { target }, result, news: [], failed: false })
+  a.saw(RAIN); a.saw(LESS); look('clay cup', 'A small cup of red clay. It is full of water.'); assert.deepEqual(a.it().found, []); assert.equal(a.it().heard, undefined); a.burns(); assert.match(p.passing()!.text, /close by a fire\. Nothing has come of it yet\. It lies /)
+  p.came({ name: 'try', input: { action: 'put', things: ['clay cup'], on: 'fire' }, result: 'The clay cup stands beside the fire now.', news: [], failed: false }); assert.equal(a.it().found.length, 1); a.saw(STEAM); assert.equal(a.it().found.at(-1), STEAM)
+  const b = withCup(t, 'if rain fills the clay cup'); b.saw(STEAM); assert.deepEqual(b.it().found, []); b.saw(RAIN); assert.deepEqual(b.it().found, [RAIN])
+  const c = life(t), q = c.part(); assert(q.choose('animal:fox', 'The fox is red.', 'where the fox sleeps', ALL)); q.came({ name: 'look_at', input: { target: 'the fox' }, result: 'The fox lies under a pine.', news: [], failed: false }); assert.equal(q.all[0]!.found.length, 1, 'an animal answers a look')
+})
+
+test('the water in his cup itself: rain fills it, and that is no answer about a fire', t => {
+  const a = withCup(t), cup = a.w.grown.part<Cups>('cup')!; cup.file.all.cup = { water: 0.9, heat: 8, at: a.now(), x: a.s.x + 1, z: a.s.z, saw: { much: 'little', feel: 'cold' } }
+  assert.equal(cup.tell(a.s)[0]?.text, RAIN); cup.told(); assert.deepEqual(a.it().found, [])
+})
+
+test('a false result goes when the file loads, a true one stays, and the form of the file is the same', t => {
+  const a = withCup(t), file = join(a.dir, 'interests.json'), TRY = 'You tried to put the clay cup on the fire. White steam comes up from the clay cup.', low = 'rain fell into the clay cup and more water is in it than before'
+  const load = (about: string, question: string, found: string[], heard: string[] = [], same = 6) => { a.w.save(); const f = { v: 1, all: [{ about, words: 'The cup.', question, found, born: BORN, fed: BORN, same, asked: 3, told: BORN, heard }], met: { fox: { days: [1], at: BORN } }, told: BORN, stopped: {} }; writeFileSync(file, JSON.stringify(f)); const w = new World(a.dir, a.now); t.after(() => w.stop()); return { f, i: w.grown.part<Interests>('interest')!.all[0]! } }
+  const { f, i } = load('thing:cup', FIRE, [RAIN, TRY, LESS], [low, 'less water is in the clay cup than before', 'it hisses'])
+  assert.deepEqual(i, { ...f.all[0], found: [TRY], heard: ['it hisses'], same: 0 }, 'nothing else changed, and no word is new to an older program')
+  assert.deepEqual(load('thing:cup', FIRE, [STEAM]).i.found, [STEAM], 'only a fire makes steam, so it is an answer'); assert.deepEqual(load('thing:cup', 'who made the clay cup', [STEAM]).i.found, []); assert.deepEqual(load('thing:cup', 'if rain fills the clay cup', [RAIN]).i.found, [RAIN])
+  for (const [about, q, was] of [['thing:whistle', 'if the whistle sings', RAIN], ['thing:cup', FIRE, 'The rain fell into the ash.'], ['act:tie', 'what I can tie', STEAM]] as const) { const o = load(about, q, [was], ['x']); assert.deepEqual(o.i, o.f.all[0], `${about} ${was}`) }
+})
+
+const does = (...names: string[]) => names.map(name => ({ name, ok: true }))
+test('a question comes in a free moment, and not between two works', t => {
+  const a = life(t), p = a.part(), text = (...last: { name: string; ok?: boolean }[][]) => p.passing(NEVER, last)?.text; a.wonder()
+  for (const last of [[does('try'), does('try')], [does('rest'), does('gather')], [does('rest', 'walk_to')], [does('rest'), does('try', 'keep_thought')], [does('try'), []], [does('go_on'), does('say')], [does('try'), does('relieve_yourself')], [does('try'), does('look_after')], [does('walk_to'), [{ name: 'rest', ok: false }]]]) assert.equal(text(...last), undefined, JSON.stringify(last))
+  for (const last of [[does('try'), does('rest')], [does('gather'), does('walk_to', 'eat')], [does('try'), does('drink', 'say')], [does('sleep')], [[], []], [does('say'), does('look_at')], [does('wash'), []]]) assert.match(text(...last) ?? '', /^You wondered/, JSON.stringify(last))
+  assert.equal(p.all[0]!.asked, undefined, 'what he did not hear is not counted')
+})
+
+test('a question about a thing comes only near it, and the one about a fire only where one burns', t => {
+  const a = life(t), p = a.part(), s = a.w.state, w = s.items[0]!, x = w.x; a.wonder()
+  w.x = s.x + 40; assert.equal(p.passing(NEVER), undefined); w.x = s.x + 13; assert.equal(p.passing(NEVER), undefined); s.holding = 'whistle'; assert.match(p.passing(NEVER)!.text, /You hold it now\.$/); s.holding = null; w.x = x; assert(p.passing(NEVER))
+  const b = withCup(t), says = () => b.part().passing()?.text; assert.equal(says(), undefined, 'no fire'); b.burns(3, b.now() - 1); assert.equal(says(), undefined, 'only ash'); b.burns(30); assert.equal(says(), undefined, 'a fire far away'); b.burns(); assert(says())
+  const c = life(t), q = c.part(); assert(q.choose('animal:owl', 'The owl is quiet.', 'where the owl sleeps', ALL)); assert(q.passing(), 'an animal is not held to one place')
+})
+
+test('a question that became quiet begins anew when he comes back to the thing', t => {
+  const a = life(t), p = a.part(), s = a.w.state, w = s.items[0]!, x = w.x, i = () => p.all[0]!; a.wonder(); const pulse = () => p.pulse(s, a.now())
+  Object.assign(i(), { asked: 4 }); pulse(); assert.equal(i().asked, 4, 'he was here all the time'); w.x = s.x + 60; pulse(); assert.equal(i().asked, 4); s.holding = 'whistle'; pulse(); s.holding = null; assert.equal(i().asked, undefined)
+  Object.assign(i(), { asked: 4 }); w.x = s.x + 60; pulse(); w.x = s.x + 20; pulse(); assert.equal(i().asked, 4, 'not near yet'); w.x = x; pulse(); assert.equal(i().asked, undefined)
+})
+
+test('his mind gives his last acts to his questions', async t => {
+  const a = life(t), { w, dir } = a, memory = new Memory(dir), journal = new Journal(dir); a.wonder(); let last: unknown; const p = a.part(), was = p.passing.bind(p); t.mock.method(p, 'passing', (tried: never, acts: unknown) => { last = acts; return was(tried, acts as never) })
+  const step = (kind: string, did?: unknown[] | null) => journal.write({ at: a.now(), kind, place: '', feeling: '', mood: 50, ...(did !== undefined && { did }) } as never); step('thought', [{ name: 'try', input: {} }]); step('thought', [{ name: 'rest', input: {}, ok: true }]); step('thought', null); step('event')
+  const client = { messages: { create: async () => ({ content: [{ type: 'text', text: 'Hm.' }], stop_reason: 'end_turn', usage: { input_tokens: 100, output_tokens: 10, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, cache_creation: null } }) as unknown as Anthropic.Message } }
+  await new Mind({ world: w, client, purse: new Purse(dir, 1, a.now), see: async () => Buffer.from('x'), model: 'claude-haiku-5-5', gap: 0, memory, journal }).think(); assert.deepEqual(last, [[{ name: 'rest', input: {}, ok: true }], []])
 })
