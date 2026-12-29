@@ -1,4 +1,5 @@
-import { fill, form, list, missing, plainOf, stuff, takes, type FormName, type Have, type Side } from '../shared/craft.ts'
+import { fill, form, list, missing, partsOf, plainOf, stuff, takes, type FormName, type Have, type Side, type Stuff } from '../shared/craft.ts'
+import { OVER } from '../shared/clothes.ts'
 import { distanceTo, homesOf, isStray, partOf, roofed, type Built, type Home } from '../shared/made.ts'
 import { DAY, dayOf, HOUR } from '../shared/clock.ts'
 import { grows } from '../shared/grow.ts'
@@ -69,15 +70,44 @@ function haveAt(s: State, b: { x: number; z: number }): Have {
   for (const g of [s.carry, ...s.heaps.filter(h => Math.hypot(h.x - s.x, h.z - s.z) < BESIDE || Math.hypot(h.x - b.x, h.z - b.z) < AROUND).map(h => h.has)]) for (const [k, o] of Object.entries(g)) out[k] = (out[k] ?? 0) + o.n
   return out
 }
-/** What still goes into it, and what of that he does not have. b: the same work, when it is begun. */
-export function wants(what: FormName, have: Have, b?: Pick<Built, 'mix'>): string {
-  const f = form(what), mix = b?.mix ?? {}, open = Object.entries(f.roles).filter(([k, r]) => !r.may && !r.stays && (mix[k]?.has ?? 0) < r.need - 1e-6)
-  if (!open.length) return 'All that it takes is in it, and only the work is not done.'
-  const now = fill(f, have, mix).mix, words = (k: string) => takes(what, k), least = Math.min(...open.map(([k, r]) => (mix[k]?.has ?? 0) / r.need))
-  const none = open.filter(([k]) => (now[k]?.has ?? 0) <= (mix[k]?.has ?? 0) + 1e-6), few = open.filter(([k, r]) => !none.some(([n]) => n === k) && now[k]!.has < r.need - 1e-6)
-  const kinds = [...new Set(open.map(([k]) => words(k)))].join(', and ')
-  return `${b ? `${missing(least)}: ${kinds}.` : `It takes ${kinds}.`}${none.length ? ` You have no ${[...new Set(none.map(([k]) => words(k).replace(/^an? /, '').replace(/ or an? /g, ' or ')))].join(', and no ')} here.` : few.length ? ' What you have here is a part of that.' : ' What you have here is enough for that.'}`
+/** One part of a work that is still open. takes: what goes into it, in words. fits: what of his own goes into it now, the best first. state: how far that goes. binds: it holds the rest together. */
+type Open = { takes: string; fits: string[]; state: 'none' | 'part' | 'enough'; binds: boolean }
+/** What still goes into a work, as data, so that nobody has to read it out of the words. far: how much is missing, only for a work that is begun. */
+export type Wants = { open: Open[]; far?: string; have: Have }
+const POOR = 0.5
+/** b: the same work, when it is begun. It counts as his paws do: what goes into one part is not there for the next one, and what goOn() in trying.ts leaves where it is does not count. */
+export function wantsOf(what: FormName, have: Have, b?: Pick<Built, 'mix'>): Wants {
+  const f = form(what), mix = b?.mix ?? {}, inIt = (k: string): Have => (mix[k] ? partsOf(mix[k]) : {}), open = Object.entries(f.roles).filter(([k, r]) => !r.may && !r.stays && (mix[k]?.has ?? 0) < r.need - 1e-6)
+  const roles = Object.fromEntries(open.map(([k, r]) => [k, { ...r, is: (s: Stuff) => { const fit = r.is(s); return r.poor && fit < POOR && !Object.keys(inIt(k)).some(o => stuff(o) === s) ? 0 : fit } }]))
+  const now = fill({ ...f, roles }, Object.fromEntries(Object.entries(have).filter(([k]) => { const s = stuff(k); return !s.tool && !s.food && !s.cloth && !s.spun && !OVER[k] })), mix).mix
+  return { have, ...(b && open.length && { far: missing(Math.min(...open.map(([k, r]) => (mix[k]?.has ?? 0) / r.need))) }), open: open.map(([k, r]) => {
+    const is = now[k] ? partsOf(now[k]) : {}, fits = Object.keys(is).filter(o => is[o]! > (inIt(k)[o] ?? 0)).sort((x, y) => r.is(stuff(y)) - r.is(stuff(x)))
+    return { takes: takes(what, k), fits, state: !fits.length ? 'none' : now[k]!.has < r.need - 1e-6 ? 'part' : 'enough', binds: k === 'lace' }
+  }) }
 }
+const WHOLE = 'All that it takes is in it, and only the work is not done.'
+/** What of his own goes into it, and which part is not there: "you have poles here, and long grass that binds them, enough for that". here: also "with you". */
+function hasFor(w: Wants, here: string): string {
+  const not = (all: Open[]) => [...new Set(all.map(o => `no ${o.takes.replace(/^an? /, '').replace(/ or an? /g, ' or ')}`))].join(', and ')
+  const of = (state: Open['state']) => w.open.filter(o => o.state === state), enough = of('enough'), part = of('part'), none = not(of('none'))
+  if (!enough.length && !part.length) return `you have ${none} ${here}`
+  if (!grows('sense')) return none ? `you have ${none} ${here}` : `what you have here is ${part.length ? 'a part of' : 'enough for'} that`
+  const said = new Set<string>(), name = (k: string) => (w.have[k] === 1 && !/ of /.test(stuff(k).one) ? `a ${stuff(k).one}` : plainOf(k)), it = w.open.length > 1 ? 'them' : 'it'
+  /** Each kind one time. What binds, and is not in the words for it, he hears with what it does. */
+  const words = (o: Open, few: boolean): string[] => {
+    const kinds = o.fits.filter(k => !said.has(k)), names = list(kinds.map(few ? plainOf : name)); for (const k of kinds) said.add(k)
+    return !names ? [] : [`${few ? 'not enough ' : ''}${names}${!o.binds || kinds.every(k => o.takes.includes(plainOf(k))) ? '' : few ? ` to bind ${it}` : ` that ${kinds.length < 2 && !/s$/.test(names.replace(/grass$/, '')) ? 'binds' : 'bind'} ${it}`}`]
+  }
+  const [first, ...more] = [...enough.flatMap(o => words(o, false)), ...part.flatMap(o => words(o, enough.length > 0))]
+  return `you have ${[`${first} ${here}`, ...more].join(', and ')}${part.length ? (enough.length && more.some(m => m.startsWith('not enough')) ? '' : ', a part of that') : none ? '' : ', enough for that'}${none && `, and ${none}`}`
+}
+/** What still goes into it, and what of that he has. */
+export function wants(what: FormName, have: Have, b?: Pick<Built, 'mix'>): string { const w = wantsOf(what, have, b); return w.open.length ? `${w.far ? `${w.far}: ` : 'It takes '}${kindsOf(w)}. ${big(hasFor(w, 'here'))}.` : WHOLE }
+const kindsOf = (w: Wants) => [...new Set(w.open.map(o => o.takes))].join(', and ')
+/** The same in the words for a thought. near: he is at the work, and else it is only what he carries. */
+export function stillTakes(w: Wants, near: boolean): string { const has = hasFor(w, near ? 'here' : 'with you'); return w.open.length ? `It still takes ${kindsOf(w)}${fitsIn(w) ? `. ${big(has)}` : `, and ${has}`}.` : WHOLE }
+/** Has he anything that goes into it? */
+export const fitsIn = (w: Wants): boolean => w.open.some(o => o.fits.length > 0)
 
 /** What the cover of a shelter still lets through. Empty when it is whole and close. */
 export function coverSays(h: Home): string {

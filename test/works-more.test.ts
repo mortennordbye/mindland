@@ -32,7 +32,7 @@ test('the real case: one post and three poles beside it become four posts, and t
   assert.equal(a.whole('post'), 4); assert.deepEqual([...new Set(a.parts('post').map(b => b.side))].sort(), ['back left', 'back right', 'front left', 'front right']); assert.equal(a.s.heaps.length, 0, 'each post took one pole')
   assert(hours > 4 && hours < 12, `three posts are the work of hours: ${hours}`)
   assert.match(says[0]!, /^You began the post.* It stands at the front right corner of the house that you began\. 1 pole went into it\.$/); assert.match(says[1]!, /^You went on with the post/)
-  const now = await a.go('the house'); assert(now.minutes < 1); assert.match(now.says, /has a post at each corner\..* It takes poles or logs, and vines or rope\. You have no poles or logs, and no vines or rope here\./)
+  const now = await a.go('the house'); assert(now.minutes < 1); assert.match(now.says, /has a post at each corner\..* It takes poles or logs, and vines, rope or long grass\. You have no poles or logs, and no vines, rope or long grass here\./)
 })
 test('it takes as long as when he sets the post himself', async t => {
   const a = onePost(t, { pole: 1 }), one = a.whole('post'); await a.go('house'); const by = a.s.built.at(-1)!, b = onePost(t); b.holds({ pole: 1 }); await b.act('try', { action: 'dig', things: ['1 pole'], idea: 'a post of the house' }); const as = b.s.built.at(-1)!

@@ -129,7 +129,7 @@ test('he goes on with other stuff that fits there, and hears what is still missi
   w.state.built = [{ ...b, left: 0 }]; assert.equal(w.making.tries.workAt('rack'), undefined)
 })
 test('a look at his work says what is missing, and nothing says that a stick across it is', t => {
-  const w = world(t), b = rack(w); holds(w, { stick: 5 }); assert.equal(w.lookAt('drying rack'), 'It is half done. A good part is missing: sticks or poles. What you have here is enough for that.')
+  const w = world(t), b = rack(w); holds(w, { stick: 5 }); assert.equal(w.lookAt('drying rack'), 'It is half done. A good part is missing: sticks or poles. You have sticks here, enough for that.')
   holds(w, {}); assert.equal(w.lookAt('drying rack'), 'It is half done. A good part is missing: sticks or poles. You have no sticks or poles here.')
   assert.equal(halfDone(b, { herbs: 2 }), 'The drying rack is only half done. Some of its sticks are not there yet, and the herbs fall through. ')
 })
