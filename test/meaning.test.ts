@@ -47,6 +47,9 @@ const ROWS: Row[] = [
   ...many(['beams', 'shelter, beams'], 'poles', 'roof', ROOF),
   ...many(['beams', 'shelter, beams'], 'sticks', 'roof', ['rafters for the roof of the house', 'poles across the beams for the roof', 'the left half of the roof']),
   ...many(['beams', 'shelter, beams'], 'poles', 'roof', [''], 'the beams'),
+  ...['roof', 'the roof', 'the roof of the house'].flatMap(on => many(['beams', 'shelter, beams'], 'poles', 'roof', [''], on)), // in the list of a walk he gives no idea
+  ...many(['shelter, beams'], 'poles', 'roof', ['poles for the right half'], 'roof'),
+  ...many(['shelter, beams'], 'grass', 'mends cover', [''], 'the roof of my shelter'),
   ...many(['beams', 'shelter, beams'], 'poles', 'wall', WALL),
   ...many(['beams', 'shelter, beams'], 'sticks', 'wall', WALL),
   ...many(['posts', 'shelter, posts'], 'poles', 'beams', ['beams across the posts', 'a beam from post to post', 'rafters for the roof of the house', 'a roof on the house']),
@@ -85,6 +88,7 @@ test('he takes apart only the thing that he names, and no word costs him his bed
   h.stand([bed.x + 0.8, bed.z])
   const has = (b: Built) => h.s.built.some(o => o.id === b.id)
   for (const word of ['mat of long grass', 'the mat of long grass', 'mat']) { const { says } = await h.act('take_apart', { thing: word }); assert.ok(has(bed) && has(mat), `${word}: ${says}`); assert.match(says, /mat of long grass is /) }
+  for (const word of ['old mat', 'grass mat', 'mat of grass', 'the mat at the stream']) { const { says } = await h.act('take_apart', { thing: word }); assert.ok(has(bed) && has(mat), `${word}: ${says}`) }
   await h.act('take_apart', { thing: 'bed of long grass' }); assert.ok(!has(bed) && has(mat))
 })
 test('what he ties on a thing of his goes there and does not become a rope', async t => {
@@ -101,6 +105,12 @@ test('he goes to the fire that he names and makes no second one', async t => {
   h.stand(at); h.s.fires = [{ id: 'f1', x: f[0], z: f[1], until: h.w.now() + 3 * 1_200_000 }]; h.holds({ stick: 3 })
   const { says } = await h.act('try', { action: 'burn', things: ['3 sticks'], on: 'fire' })
   assert.match(says, /^You walked to the fire\. 3 sticks went into the fire/); assert.equal(h.s.fires.length, 1); assert.ok(!h.s.carry.stick)
+})
+test('the cold ash of an old fire far away keeps him from no fire here', async t => {
+  const h = his(t), f = spot(0, 0)
+  h.stand(spot(23, 0)); h.s.fires = [{ id: 'f1', x: f[0], z: f[1], until: h.w.now() - 3 * 1_200_000 }]; h.holds({ flint: 2, grass: 3, stick: 4 })
+  const { says } = await h.act('try', { action: 'hit', things: ['2 dark smooth stones'], on: 'long grass on the ash', idea: 'a fire' }), more = await h.act('try', { action: 'hit', things: ['2 dark smooth stones'], on: 'the ash', idea: 'a fire' })
+  for (const o of [says, more.says]) assert.doesNotMatch(o, /too far away/)
 })
 test('a thing of his that is far away is not here: he hears where it is, and nothing begins', async t => {
   const h = his(t), rack = beside(h, 'drying rack', 0)

@@ -131,6 +131,7 @@ const FIREPLACE = /^(on |in |into |onto |at )?((the|my) )*fire ?place$/i
 const AT_ASH = /^((the|my|our|old|cold|warm|hot|grey|dead) )*((camp)?fire|fire ?place|ash(es)?|embers|coals)( of (the|my) fire)?$/
 /** What he put there himself. */
 export const LEFT = /\b(I|you) (have |had )?(left|laid|put|hid|dropped|brought|gathered|kept|stored)\b/i
+const LIGHTS_IT = /^(hit|strike|rub|burn|light|kindle|spark)\b/i
 const FIRE_NEAR = 12 // metres: from further away "the fire" is one that he wants to have here
 /** The words that stand round the name of a thing and do not make it another one, and his words for a part of a house. */
 const OF_IT = /^(the|my|our|of|and|old|wet|dry|worn|whole|top|side|sides|end|ends|left|right|back|front|edge|upper|lower|corner|house|shelter|home|hut|roof|cover|posts?|beams?|walls?|floor|door|frame|rack|sticks|leaning|row|lean|to)$/, HOME_PART = /\b(house|home|hut|cabin|roof|posts?|beams?|walls?|floor|door|rafters?|corners?)\b/
@@ -602,7 +603,8 @@ export class Trying {
     const fire = ON_FIRE.test(low), ash = ASH.test(low)
     if (fire || ash) {
       const all = s.fires.filter(f => ash || burns(f)).sort((a, b) => this.#near(a) - this.#near(b)), of = all[0]
-      return !of || s.fires.some(f => here(f) && (ash || burns(f))) || (fire && this.#near(of) >= FIRE_NEAR) ? undefined : { of, name: burns(of) ? 'fire' : 'ash', near: this.#near(of), stays }
+      const strikes = LIGHTS_IT.test(t.action.trim()) // a cold place for a fire far away keeps nobody from a fire here
+      return !of || s.fires.some(f => here(f) && (ash || burns(f))) || ((fire || (strikes && !burns(of))) && this.#near(of) >= FIRE_NEAR) ? undefined : { of, name: burns(of) ? 'fire' : 'ash', near: this.#near(of), stays }
     }
     const k = parse(low)?.what, home = this.#home('house', BESIDE)
     if ((k === 'basket' || k === 'pot') && !have[k]) { const of = s.heaps.filter(h => vesselOf(h) === k && this.#near(h) < KNOWN).sort((a, b) => this.#near(a) - this.#near(b))[0]; return of && { of, name: k, near: this.#near(of), stays } }
@@ -960,9 +962,9 @@ export class Trying {
   }
   /** Before he takes a thing apart: his words fit more than one, and none has just this name. Then he hears which ones there are, and all of them stay. undefined: it is clear. */
   #which(name: string, b: Built): string | undefined {
-    const n = spaced(name).replace(/^ (the|my|your|an?) /, ' '), is = (o: Built) => [o.name.toLowerCase(), called(o)].some(c => ` ${c} ` === n)
+    const n = spaced(name).replace(/^ (the|my|your|an?) /, ' '), is = (o: Built) => [o.name.toLowerCase(), called(o)].some(c => ` ${c} ` === n), head = ` ${n.trim().replace(/ (of|at|by|in|on|under|beside|near|from) .*/, '').split(' ').at(-1)} `
     if (b.site || is(b)) return
-    const has = (o: Built) => ` ${called(o).toLowerCase()} `.includes(n), other = has(b) ? undefined : this.#s.built.filter(o => !o.site && !o.held && has(o) && this.#near(o) < KNOWN).sort((a, b) => this.#near(a) - this.#near(b))[0]
+    const has = (o: Built) => ` ${called(o).toLowerCase()} `.includes(head), other = has(b) ? undefined : this.#s.built.filter(o => !o.site && !o.held && has(o) && this.#near(o) < KNOWN).sort((a, b) => this.#near(a) - this.#near(b))[0]
     if (other) return `The ${called(b)} is beside you, and the ${called(other)} is ${howFar(this.#near(other))}, ${sideOf(this.#s, other.x, other.z)}. You took nothing apart.`
     const all = this.#things(name).filter(o => !o.site && has(o) === has(b)), names = [...new Set(all.map(called))]
     return names.length > 1 ? `Your word is for more than one thing here: ${list(names.map(o => `the ${o}`))}. You took none of them apart.` : undefined
@@ -1481,6 +1483,7 @@ export class Trying {
   #ontoIt(on: string, act: Action, have: Have): Built | undefined {
     const home = this.#home('house'), b = this.#thing(on) ?? (HOME_PART.test(on.toLowerCase()) ? home?.parts[0] : undefined), kinds = Object.keys(have).filter(k => !stuff(k).tool), house = b?.site && home?.id === b.site
     if (!b || isOwn(b) || !kinds.length || !(b.what in FORMS) || b.what === 'bed of leaves') return
+    if (/\broof\b/i.test(on) && !/\bshelter\b/i.test(on) && home && partOf(home, 'beams')?.left === 0 && (partOf(home, 'roof') || kinds.some(k => form('roof').roles.rafters?.is(stuff(k)) || (stuff(k).long && stuff(k).stiff)))) return
     const all = [b, ...this.#s.built.filter(o => b.site && o.site === b.site && o !== b)].filter(o => form(o.what as FormName).by.includes(act)), roles = (o: Built) => Object.entries(form(o.what as FormName).roles).filter(([, r]) => !r.stays), takes = (r: Role) => kinds.some(k => r.is(stuff(k)) > 0)
     const open = all.find(o => o.left > 0 && roles(o).some(([n, r]) => takes(r) && (o.mix[n]?.has ?? 0) < r.need - 1e-6)), main = (o: Built) => roles(o).find(([n]) => n === 'cover') ?? roles(o).sort(([a], [b]) => (o.mix[b]?.n ?? 0) - (o.mix[a]?.n ?? 0))[0]
     return open ?? (house ? undefined : all.find(o => o.wear > 0.1 && takes(main(o)![1])) ?? all.find(o => o.left <= 0 && roles(o).some(([, r]) => takes(r))))
