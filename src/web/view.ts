@@ -24,7 +24,7 @@ import { openMap } from './map.ts'
 import { earAt, openSound } from './sound.ts'
 import { places } from './known.ts'
 import { ageOf, howHeIs, sameWorld } from './life.ts'
-import { doesFor, doing, lastOf, left, lightOf, mindWords, ofHim, progress } from './words.ts'
+import { doesFor, doing, eyesOf, lastOf, left, lightOf, mindWords, ofHim, progress } from './words.ts'
 import { far, file, watchLoading } from './loading.ts'
 import { talk } from './talk.ts'
 import { openPage } from './page.ts'
@@ -148,6 +148,7 @@ if (eyes) {
   const renew = renewal(() => past.on || covered || typed('words') || typed('page') || document.body.classList.contains('lost'), () => location.reload(), document.documentElement.dataset.build)
   // Between two messages the window works out the weather, the warmth and the plants itself, with the same rules as the world.
   const refresh = () => { if (view && !document.hidden) { const now = his.now; view.state = live(view.state, now); if (!past.on) { bars(needs(view.state, now)); $('doing').textContent = doing(view.state, sits(view.state, now)); writeDoes($('does'), doesFor(view.state, now, sits(view.state, now), !!view.speed)); work(view.state, now); how({ ...view, now }) } } }
+  $('open').addEventListener('click', () => { const v = past.now ?? view; if (v) sees(v) })
   const learned = openLearned()
   const write = (v: View) => { document.body.classList.toggle('gone', !!view?.state.died); panel(v, !past.on); learned(v.next?.wise); how(v); garden.made.page(v.page?.title ?? null); page(v.page ?? null) }
   // The window can show a moment of the past. The news from the world still come, and wait.
@@ -474,6 +475,14 @@ function how(v: View) {
   document.body.classList.toggle('dead', !!v.state.died)
 }
 
+/** His last picture stands in the details, so it is loaded only while they are open. */
+function sees({ state: { lastThought }, cost }: View) {
+  const img = $<HTMLImageElement>('eyes'), src = eyesOf(lastThought, !!cost, document.body.classList.contains('details'))
+  // Only a picture that came is shown: after a new start there is none until he looks again.
+  if (src === null) { $('sees').hidden = true; img.removeAttribute('src') }
+  else if (src && img.getAttribute('src') !== src) { img.onload = () => { $('sees').hidden = false }; img.onerror = () => { $('sees').hidden = true }; img.src = src }
+}
+
 function panel(v: View, now: boolean) {
   const s = v.state, today = dayOf(v.now)
   document.title = `${$('name').textContent = $('whose').textContent = v.name} · Mindland`
@@ -482,10 +491,7 @@ function panel(v: View, now: boolean) {
   $('is').hidden = !s.lastThought
   $('season').textContent = `It is ${seasonOf(Math.max(v.now, s.born), s)}. ${ageOf(s, v.now)}`
   $('thought').textContent = mindWords(s, now ? !!v.cost : undefined)
-  const img = $<HTMLImageElement>('eyes'), src = `eyes.jpg?${s.lastThought}`
-  // Only a picture that came is shown: after a new start there is none until he looks again.
-  if (!s.lastThought || !v.cost) { $('sees').hidden = true; img.removeAttribute('src') }
-  else if (img.getAttribute('src') !== src) { img.onload = () => { $('sees').hidden = false }; img.onerror = () => { $('sees').hidden = true }; img.src = src }
+  sees(v)
   const d = s.diary.at(-1)
   $('diary').textContent = d?.text ?? 'Nothing yet.'
   rows($('today'), s.events.filter(e => dayOf(e.at) === today).slice(-12).reverse().map(e => ({ ...e, text: ofHim(e.text) })))

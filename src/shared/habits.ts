@@ -39,7 +39,7 @@ export const strengthOf = (h: Habit, now: number) => h.strength * 0.5 ** (Math.m
 
 // do: "you often ...". did: "and you ...". does: for the admin page.
 const ACTS: Record<string, [does: string, did: string, he: string, after: string]> = {
-  drink: ['drink', 'drank', 'Drinks', 'you drink'], wash: ['wash', 'washed', 'Washes', 'you wash'], rest: ['sit', 'sat down', 'Sits', 'a rest'], visit: ['stand for a while', 'stood there', 'Stands for a while', ''],
+  drink: ['drink', 'drank', 'Drinks', 'you drink'], wash: ['wash', 'washed', 'Washes', 'you wash'], rest: ['sit', 'sat down', 'Sits', 'a rest'], visit: ['stand for a while', 'stood there', 'Stands for a while', 'you stand for a while'],
   toilet: ['use the latrine', 'used it', 'Uses the latrine', 'the latrine'], eat: ['eat', 'ate something', 'Eats', 'you eat'], wake: ['wake up', 'woke up', 'Wakes up', 'you wake up'],
   draw: ['draw', 'drew', 'Draws', 'you draw'], build: ['build', 'built', 'Builds', 'you build something'], gather: ['gather things', 'gathered', 'Gathers things', 'you gather things'], cook: ['cook', 'cooked', 'Cooks', 'you cook'],
   write: ['write', 'wrote', 'Writes', 'you write'], sing: ['sing', 'sang', 'Sings', 'you sing'], plant: ['plant something', 'planted', 'Plants something', 'you plant something'], water: ['water the plants', 'watered', 'Waters the plants', 'you water the plants'], light: ['make a fire', 'made a fire', 'Makes a fire', 'you make a fire'], craft: ['make things', 'made something', 'Makes things', 'you make something'],
@@ -90,7 +90,7 @@ export function gaveNothing(h: Habit): string {
 /** For the admin page only. */
 export function inWords(h: Habit, now: number): { text: string; how: string } {
   const p = part(h), s = strengthOf(h, now), last = dayOf(now) - (h.days.at(-1) ?? 0)
-  const text = `${acts(h)[2]}${where(h).replace(/^ your /, ' his ')} ${p ? (p === 'midday' ? 'around midday' : `in the ${p}`) : `after ${ACTS[h.when.slice(6)]![3].replace(/^you (\w+)/, 'he $1s').replace(' your ', ' his ')}`}`
+  const text = `${acts(h)[2]}${where(h).replace(/^ your /, ' his ')} ${p ? (p === 'midday' ? 'around midday' : `in the ${p}`) : `after ${ACTS[h.when.slice(6)]![3].replace(/^you (\w+)/, (_, does: string) => `he ${does}${/(?:s|sh|ch)$/.test(does) ? 'es' : 's'}`).replace(' your ', ' his ')}`}`
   if (h.meant !== undefined && !h.days.length) return { text, how: 'He decided it himself, and it is no habit yet.' }
   return { text, how: `${s > 0.75 ? 'A very strong habit' : s >= STRONG ? 'A strong habit' : s > 0.35 ? 'It is becoming a habit' : 'Only a beginning'}${last > 2 ? ', and it fades' : ''}. He did it ${last < 1 ? 'today' : last < 2 ? 'yesterday' : `${last} days ago`}${h.ran === dayOf(now) ? ', and his body did it alone today' : h.ran ? ', and his body has done it alone' : ''}.${h.meant !== undefined ? ' He decided it himself.' : ''}${h.tired ? ' It gave nothing the last times, so his body does not do it alone.' : ''}` }
 }

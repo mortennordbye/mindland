@@ -115,3 +115,5 @@ export function paint(c: HTMLCanvasElement, d: Drawing | undefined, left = Infin
     x.stroke()
   }
 }
+/** The address of what he saw last. null: there is no such picture. '': nobody looks at it now, so nothing is loaded and what is there stays. */
+export const eyesOf = (lastThought: number | null, thinks: boolean, open: boolean): string | null => (!lastThought || !thinks ? null : open ? `eyes.jpg?${lastThought}` : '')
