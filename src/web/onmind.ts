@@ -78,6 +78,7 @@ export function openMind(now: () => { at: number | undefined; thought: number | 
     if (!dead) {
       if (m.plan) part(`His plan: ${m.plan.wish}`, [el('ul', { className: still }, ...m.plan.steps.map((s, i) => { const li = el('li', { className: s.done ? 'done' : i === next ? 'now' : '', textContent: s.text }); if (s.done) li.setAttribute('aria-label', `${s.text}, done`); return li }))], still)
       else if (m.wants.length) part('What he wants', [el('ul', { className: still }, ...m.wants.map(w => el('li', { textContent: w })))], still)
+      if (m.between?.length) part('Between him and others', [el('ul', { className: 'wonders' }, ...m.between.slice(-3).map(t => el('li', { textContent: t, dir: 'auto' })))])
       if (m.wonders?.length) part('What he wonders about', [el('ul', { className: 'wonders' }, ...m.wonders.slice(0, 3).map(w => el('li', { textContent: w, dir: 'auto' })))])
       if (m.looksAfter?.length) part('What he looks after', [el('ul', { className: 'things' }, ...m.looksAfter.map(t => el('li', { className: t.unsure ? 'unsure' : '' }, el('span', { dir: 'auto' }, t.name, el('small', { textContent: ` · ${t.routine}` })), el('small', { textContent: `${t.gave} ${t.seen}` }))))])
       if (m.learned?.length) part('What he learned', m.learned.map(l => el('p', { className: 'learned', textContent: l, dir: 'auto' })))

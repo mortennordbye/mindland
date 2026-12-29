@@ -1,3 +1,4 @@
+import { shown } from './idle.ts'
 import { list } from '../shared/craft.ts'
 import { clockTime, DARK, DAY, dayNumber, dayOf, HOUR, hourOf, LIGHT, partOfDay, until } from '../shared/clock.ts'
 import { strengthOf, STRONG, inWords, type Habit } from '../shared/habits.ts'
@@ -18,13 +19,14 @@ export type OnMind = { at: number; day: number; clock: string; feeling: string; 
   body?: { need: NeedKey; step: StepName; since: string }[] // the worst first. Empty when all is well. since: "since this morning". Empty when nobody knows it
   waits?: string | null // "His plan waits: his belly hurts." Null when it does not hurt, and for a plan about that need
   looksAfter?: { name: string; gave: string; seen: string; unsure: boolean; routine: string }[] // THINGS at most. fewer when it hurts. gave: "Fed him two times." seen: "Last look this morning." routine: "a habit in the morning", "no routine yet"
+  between?: string[] // what is open between him and others. Only with "between"
   wonders?: string[] // his questions, in his own words. Only with "interest", and only when there are some
   learned?: string[] // the last bad time of a need, for one day after it, and while the same need presses again
 }
 /** when: "After this", "This evening", "Soon". text: his own words, cut only at the end of a clause. chosen: an act that he has chosen already, so it waits for nothing. */
 export type Next = { when: string; text: string; chosen?: true }
 /** Where his body, his things, what he did and what he builds come from. For a moment of the past it is the state of that moment, and only the last two are shown. World.grown has needs and ties, and World.habits the habits. row: only while his mind works or he does what he chose: from this step of his log on, an act without a result still comes. */
-export type Cares = { state: State; now: number; row?: number; needs?: Pick<NeedKeeper, 'all' | 'episodes' | 'quiet' | 'worst'>; ties?: Pick<Ties, 'all'>; habits?: Pick<HabitKeeper, 'of'>; wonders?: readonly string[] }
+export type Cares = { state: State; now: number; row?: number; needs?: Pick<NeedKeeper, 'all' | 'episodes' | 'quiet' | 'worst'>; ties?: Pick<Ties, 'all'>; habits?: Pick<HabitKeeper, 'of'>; wonders?: readonly string[]; between?: readonly string[] }
 
 const WANTS = 3, THINGS = 3, LESSONS = 2, BACK = 40 // so many steps back it looks for his last words
 const WILL = /\b(I['’]ll|I will|I['’]m going to|I am going to|I want to|I['’]d like to|I would like to|I['’]d love to|I hope to|I could|I might|maybe I|perhaps I|I['’]m gonna|I wanna|(?:I|I['’]ve) gotta|I['’]ve got to)\b|(?<!\S\s+)(?:gonna|gotta)\b/i
@@ -132,6 +134,7 @@ export function actWords(name: string, input: unknown): string | undefined {
       case 'go_on': return of('thing') ? `Go on with ${the(of('thing'))}` : 'Go on with his work'
       case 'take_apart': return of('thing') && `Take ${the(of('thing'))} apart`
       case 'look_after': return of('thing') && `Look after ${the(of('thing'))}`
+      case 'rest': { const t = shown(i.meanwhile); return t ? `Rest, ${t}` : PLAIN.rest }
       case 'try': { const things = (Array.isArray(i.things) ? i.things : [i.things]).filter(t => typeof t === 'string' && t.trim()) as string[]; return of('action') && `${of('action')} ${list(things.length ? things : [of('on') && the(of('on'))].filter(Boolean))}${things.length && of('on') ? ` ${INTO.test(of('on')) ? 'into' : 'on'} ${the(of('on'))}` : ''}`.trim() }
       default: return PLAIN[name]
     }
@@ -179,12 +182,13 @@ function thing(t: Tie, now: number, h: Habit | undefined) {
   const seen = never ? `Made ${agoWords(t.since, now)}${unsure ? ', and he has not looked since' : ''}.` : `Last look ${agoWords(t.seen, now)}.${unsure ? ' He does not know how it stands.' : ''}`
   return { name: t.name[0]!.toUpperCase() + t.name.slice(1), gave: gaveWords(t), seen, unsure, routine: routineWords(h, now) }
 }
-function cared({ state, now, needs, ties, habits, wonders }: Cares, w: Wish | undefined, open: readonly Wish[]): Pick<OnMind, 'body' | 'waits' | 'looksAfter' | 'learned'> {
+function cared({ state, now, needs, ties, habits, wonders, between }: Cares, w: Wish | undefined, open: readonly Wish[]): Pick<OnMind, 'body' | 'waits' | 'looksAfter' | 'learned'> {
   if (state.died) return {}
   const all = needs?.all.filter(n => n.step > 0) ?? [], worst = needs?.quiet ? needs.worst : undefined, about = w ? [w] : open
   const helps = (t: Tie) => Number(!!worst && HELPS[worst.key].some(g => t.gave[g])) // what can end the pain comes first
   const past = [...needs?.episodes ?? []].sort((a, b) => b.to - a.to).filter((e, i, l) => l.findIndex(o => o.need === e.need) === i)
   return {
+    ...(between?.length && { between: between.slice(-THINGS) }),
     ...(wonders?.length && { wonders: wonders.slice(0, THINGS) }),
     ...(needs && {
       body: all.map(n => ({ need: n.key, step: STEP_NAMES[n.step] as StepName, since: n.guess ? '' : sinceWords(n.since, now) })),

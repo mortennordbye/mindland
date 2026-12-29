@@ -43,7 +43,7 @@ export type Item = { id: string; name: string; x: number; z: number; on?: string
 export type Activity =
   | { kind: 'idle'; start?: number } // start: since when he stands there
   | { kind: 'walk'; path: Pt[]; start: number; to: string; relief?: true; tempo?: number; soft?: true; before?: number; goal?: Pt; near?: number; about?: true; ride?: true; trip?: Trip } // ride: a horse carries him, see ride.ts. trip: a part of a voyage, see src/server/sailing.ts. about: some steps round while he thinks, back to the same spot. relief: it goes behind a tree by itself. before: metres of the same walk before this part. goal: the end of a long walk, when this path is only a part of it. near: from before, and not used any more
-  | { kind: 'rest'; start: number; until: number; deep?: true; on?: string; awake?: true } // deep: a voice does not end it. awake: he lies there, and something that happened does not let him sleep. on: the seat, a thing he built
+  | { kind: 'rest'; start: number; until: number; deep?: true; on?: string; awake?: true; meanwhile?: string } // deep: a voice does not end it. awake: he lies there, and something that happened does not let him sleep. on: the seat, a thing he built. meanwhile: what his paws or his mouth do, in his own words
   | { kind: 'sleep'; start: number; until: number; bed: boolean; on?: string; short?: number } // on: the bed that he made. short: hours of sleep that the cold or the rain took from him
   | { kind: 'eat'; start: number; until: number; what: string; dish?: string; food: number; drink: number; ill?: true }
   | { kind: 'toilet'; start: number; until: number; on?: string } // on: the latrine

@@ -1516,12 +1516,12 @@ export class World extends EventEmitter {
     const far = (b: Built) => Math.hypot(b.x - s.x, b.z - s.z), bed = s.built.filter(b => (on ? b === on : isBed(b) && !b.held && (distanceTo(b, s.x, s.z) < 1 || (falls && !fire && far(b) < BED_IN_RAIN))) && roof(b) > roof(s) + 0.2).sort((a, b) => far(a) - far(b))[0]
     if (bed && canReach([s.x, s.z], land)([bed.x, bed.z])) Object.assign(s, { x: bed.x, z: bed.z, heading: bed.turn })
   }
-  rest(minutes: number, deep = false): string { // minutes of his day
+  rest(minutes: number, deep = false, meanwhile?: string): string { // minutes of his day
     const asked = Math.min(Math.max(minutes, 1), 12 * 60)
     const now = this.now(), m = deep ? asked : this.#sits(asked, now), seat = deep ? undefined : this.making.seat()
     if (!seat && !deep && grows('sense')) this.#intoBed()
     if (!seat && this.grown.drives) this.#besideTree() // without his drive he lives as in the version before
-    this.state.activity = { kind: 'rest', start: now, until: now + m * MINUTE, ...(deep && { deep: true as const }), ...seat }
+    this.state.activity = { kind: 'rest', start: now, until: now + m * MINUTE, ...(deep && { deep: true as const }), ...seat, ...(meanwhile && { meanwhile }) }
     this.#sat = { start: now, warm: this.state.body.warm }
     this.#arm()
     const on = seat ? this.making.nameOf(seat.on) : restsOn(this.state, this.state)?.name

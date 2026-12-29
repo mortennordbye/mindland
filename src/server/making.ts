@@ -28,7 +28,7 @@ export type Body = {
   proud(much: number): void; touch(much: number, cause?: string): void
   /** id: the thing or the place itself, when its name can be the name of another one too. */
   enjoy(name: string, much: number, id?: string): void
-  readonly wild?: { find(animal: string): unknown; missing(animal: string): string | null; offer(animal: string, reach: number, what?: string): string; near(kind: string): boolean } // the animals near him
+  readonly wild?: { find(animal: string): unknown; missing(animal: string): string | null; offer(animal: string, reach: number, what?: string): string; near(kind: string): boolean; nameIt?(animal: string, name: string): string } // the animals near him
   readonly grown?: Grown // what the flags of "grow" add: see grown.ts
   tries?(): Trying
   /** He walks to a place by its name, or to a spot. ask: undefined says that he knows no such place, and nothing happens. */
