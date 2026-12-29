@@ -4,7 +4,7 @@ import { test, type TestContext } from 'node:test'
 import { shelter, spot, thing } from './home.ts'
 import { DRY, his } from './his.ts'
 import { distanceTo, siteFor, type Built } from '../src/shared/made.ts'
-import type { Have } from '../src/shared/craft.ts'
+import { parse, type Have } from '../src/shared/craft.ts'
 
 const CORNERS = ['front left', 'front right', 'back right', 'back left'] as const
 type Place = { x: number; z: number; turn: number }
@@ -146,4 +146,38 @@ test('he wants more than lies in his basket: he goes on to where it grows, and h
   lay(5); await h.act('gather', { what: 'long grass', how_many: 3 }); assert.deepEqual([h.s.x, h.s.z], [...here], 'there is enough of it in his basket')
   lay(); const mine = await h.act('gather', { what: 'long grass from my basket', how_many: 3 })
   assert.deepEqual([h.s.x, h.s.z], [...here]); assert.equal(h.s.carry.grass?.n, 1, mine.says); assert.match(mine.says, /No more of it is here\./)
+})
+
+// ---- what he lays on a work that is not done
+type Lay = [what: string, on: string, gives: 'in' | 'down' | RegExp]
+test('what he lays on a work that still takes it goes into the work, and the rest lies where it did', async t => {
+  const h = bench(t), bad: string[] = [], { w, s } = h, near = (d: number) => ({ x: s.x + d, z: s.z, turn: 0 })
+  const half = (more: Partial<Built> = {}) => { const b = thing(w, 'roof', h.at, { site: 's2', side: 'left', ...more }); const mix = { rafters: { ...b.mix.rafters!, n: 2, has: 2, of: 'pole', parts: { pole: 2 } }, cover: { ...b.mix.cover!, of: 'grass', n: 2, has: 2, parts: { grass: 2 } } }; s.built = s.built.map(o => (o.id === b.id ? { ...o, mix, left: o.work } : o)) }
+  const all = async (stands: Stands, more: () => void, rows: Lay[]) => {
+    for (const [what, on, gives] of rows) {
+      h.scene(stands, Object.fromEntries(what.split(' and ').map(o => { const p = parse(o)!; return [p.what, p.n || 1] }))); more(); w.changed()
+      const was = JSON.stringify(s.carry), parts = JSON.stringify(s.built.map(b => [b.id, b.mix])), { says } = await h.act('put_down', { what, on }), into = JSON.stringify(s.built.map(b => [b.id, b.mix])) !== parts
+      const ok = gives === 'in' ? into && /went into it/.test(says) && !/slides|does not stay|lies? on the ground/.test(says) : gives === 'down' ? !into && JSON.stringify(s.carry) !== was : gives.test(says)
+      if (!ok) bad.push(`${stands} | ${what} | ${on}: ${says.slice(0, 200)}`)
+    }
+  }
+  for (const stands of ['beams', 'shelter, beams'] as const) await all(stands, half, [
+    ['6 reeds', 'left half of the roof', 'in'], ['6 reeds', 'the left half of the roof', 'in'], ['6 bunches of long grass', 'roof of the house', 'in'], ['2 poles', 'left half of the roof', 'in'], ['2 poles', 'beams', 'in'], ['2 poles and 6 reeds', 'left half of the roof', 'in'],
+    ['2 roots', 'left half of the roof', /slides? down|does not stay/], ['stone axe', 'left half of the roof', /slides? down|does not stay/], ['6 reeds', 'beside the left half of the roof', 'down'], ['6 reeds', 'under the roof', 'down'], ['6 reeds', 'the ground', 'down'],
+  ])
+  await all('beams', () => {}, [['4 poles', 'beams', 'in'], ['4 poles', 'the beams on the posts', 'in'], ['2 roots', 'beams', /does not stay/], ['6 reeds', 'beams', /rafters|sticks or poles|falls? down between|takes/]])
+  await all('beams', () => { thing(w, 'roof', h.at, { site: 's2', side: 'left' }) }, [['6 reeds', 'left half of the roof', /slides? down/]])
+  await all('posts', () => { thing(w, 'beams', h.at, { site: 's2', side: '' }); const b = s.built.at(-1)!; s.built = s.built.map(o => (o.id === b.id ? { ...o, left: o.work, mix: { long: { ...b.mix.long!, n: 2, has: 2 } } } : o)) }, [['2 poles', 'beams', /missing: .*(rope|vine)/], ['2 poles and 3 ropes', 'beams', 'in']])
+  await all('posts', () => {}, [['4 poles', 'posts', 'down'], ['4 poles and 3 ropes', 'posts', 'in']])
+  const part = (what: Parameters<typeof thing>[1], role: string, place = near(1.2), more: Partial<Built> = {}) => () => { const b = thing(w, what, place, more), m = b.mix[role]!; s.built = s.built.map(o => (o.id === b.id ? { ...o, left: o.work, mix: { ...o.mix, [role]: { ...m, n: 1, has: 1 } } } : o)) }
+  await all('beams', part('floor', 'floor', h.at, { site: 's2', side: '' }), [['4 boards', 'floor', 'in']])
+  await all('beams', part('wall', 'body', h.at, { site: 's2', side: 'back' }), [['6 sticks', 'back wall', 'in']])
+  await all('nothing', () => part('fence', 'posts', near(1.2))(), [['6 sticks', 'fence', 'in']])
+  await all('nothing', () => part('bed', 'soft', near(1.2))(), [['6 bunches of long grass', 'bed', 'in']])
+  await all('nothing', () => part('fish trap', 'weave', near(1.2))(), [['6 reeds', 'fish trap', 'in'], ['2 roots', 'fish trap', /./]])
+  await all('nothing', () => { thing(w, 'table', near(1.2)) }, [['4 boards', 'table', 'down'], ['6 reeds', 'table', 'down']])
+  await all('nothing', () => { thing(w, 'drying rack', near(1.2)) }, [['6 reeds', 'drying rack', 'down']])
+  h.scene('beams', { reed: 6 }); half(); h.stand([h.at.x + 6, h.at.z]); w.changed()
+  const { says } = await h.act('put_down', { what: '6 reeds', on: 'left half of the roof' }); assert.match(says, /^You walked to .*6 reeds went into it\./)
+  assert.deepEqual(bad, [])
 })
