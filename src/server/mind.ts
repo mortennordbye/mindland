@@ -75,6 +75,8 @@ const WORDS_LAST = 4 * HOUR, WORDS_LONG = 400 // so long his last own words go o
 /** With "sense" he thinks a little more. One level for all his thoughts of the day: another one would make the cache worth nothing. */
 const effort = () => (grows('sense') ? 'medium' as const : 'low' as const)
 const MOST_OUT = 16_000 // tokens of one answer
+/** The most that his next thought can cost, in dollars: a conversation grows by LONGEST at most, and then comes one more look. With "sense" his day ends when this does not fit under the limit any more. began: tokens in its first request, 0 when nobody knows. */
+export function dearest(model: string, began = 0): number { const all = (began || 15_000) + LONGEST + 5000; return priceOf(model, { input_tokens: 0, cache_creation_input_tokens: all, cache_creation: { ephemeral_1h_input_tokens: all }, output_tokens: MOST_OUT } as Anthropic.Usage) }
 const FOOD_PLAN = 2 * HOUR // so long the same short plan for food does not come again when he is not hungry. Only with "turns"
 const PLAN_AGAIN = 3 * HOUR // so long after he last saw his plan he sees it again. A new conversation begins with it
 const oslo = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Oslo', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' })
@@ -843,8 +845,7 @@ export class Mind {
     return !world.alone && !world.state.unheard.length
   }
 
-  /** The most that his next thought can cost, in dollars: a conversation grows by LONGEST at most, and then comes one more look. */
-  get #dearest(): number { const all = (this.#began || 15_000) + LONGEST + 5000; return priceOf(this.#o.model, { input_tokens: 0, cache_creation_input_tokens: all, cache_creation: { ephemeral_1h_input_tokens: all }, output_tokens: MOST_OUT } as Anthropic.Usage) }
+  get #dearest(): number { return dearest(this.#o.model, this.#began) }
 
   async live(signal?: AbortSignal): Promise<void> {
     const { world, purse } = this.#o

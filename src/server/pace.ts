@@ -1,4 +1,4 @@
-/** When he thinks again. The rest follows what happened: short after a look and while he works, longer after any other act of his body, long when nothing is new. It also says when a chain of acts stops, and it keeps the cost of the day under the limit. Pure. Only with "pace". */
+/** When he thinks again. The rest follows what happened: very short after acts that went well, short after a look and after what failed, long when nothing is new. It also says when a chain of acts stops, and it keeps the cost of the day under the limit. Pure. Only with "pace". */
 import type { NeedStep } from '../shared/need.ts'
 import { isStrange, STAR } from '../shared/hand.ts'
 import { isSpeech } from '../shared/speech.ts'
@@ -11,8 +11,7 @@ export type Last = { at: number; acts: { name: string; ok: boolean; worked: bool
 /** gap: the pause of today, THOUGHT_GAP_SECONDS. near: the longest one while somebody watches and the money allows it. dream: dollars that one more dream can cost. Without it DREAM. */
 export type Rests = { gap: number; near: number; watched: boolean; dream?: number }
 
-export const QUICK = 15_000, WORK = 20_000, AFTER = 40_000 // after what took no time, failed or hurts, after work that went well, and after any other act of his body
-const WORKS = new Set(['try', 'go_on', 'gather', 'pick_up', 'put_down', 'walk_to']) // while he works the next step follows soon. After a rest, food or a bath he takes his time
+export const SOON = 4_000, QUICK = 15_000, AFTER = 40_000 // after acts that went well and took time, after what took no time, failed or hurts, and after a thought without an act
 export const STILLER = [1, 2, 4] as const // times gap, when nothing was new once, twice, and more often
 export const NO_TIME = 5_000 // an act that took less than this took no time
 /**
@@ -33,11 +32,12 @@ const DAY_OUT = 24 * 3_600_000
 /** The rest that what happened asks for. */
 function natural(last: Last | undefined, gap: number): number {
   if (!last) return gap
-  const { acts, news, step, newLines, still } = last, act = acts.at(-1), hurts = step >= 3, quick = Math.min(QUICK, gap), after = Math.min(AFTER, gap)
+  const { acts, news, step, newLines, still } = last, act = acts.length > 0, hurts = step >= 3, quick = Math.min(QUICK, gap), after = Math.min(AFTER, gap)
   if (news) return quick
   if (hurts) return still < 2 ? quick : after
   if (still >= 2 || (!act && !newLines)) return gap * STILLER[Math.min(Math.max(still, 1), STILLER.length) - 1]! // also when he only looks again and again
-  return act && (!act.ok || !act.worked || act.took < NO_TIME) ? quick : act && WORKS.has(act.name) ? Math.min(WORK, gap) : after
+  if (!act) return after
+  return acts.every(a => a.ok && a.worked) && acts.some(a => a.took >= NO_TIME) ? Math.min(SOON, gap) : quick // a row that failed is no quick one, also when he spoke or felt something after it. This is the brake against fast rounds
 }
 
 /** How long the money lets him wait: 0 under the line. Never longer than until midnight, because then there is new money. */
