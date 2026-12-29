@@ -28,7 +28,7 @@ export type LastWords = { at: number; text: string }
 /** What he last said to himself in this conversation: beside an act, or for nobody to hear. */
 export function lastWords(talk: Anthropic.MessageParam[]): string {
   const own = (b: Anthropic.ContentBlockParam): unknown => (b.type === 'text' ? b.text : b.type === 'tool_use' ? (b.input as Record<string, unknown> | null)?.[b.name === 'talk_to_yourself' ? 'words' : HEAD] : '')
-  const last = talk.at(-1)
+  const last = grows('quiet') ? talk.findLast(m => m.role === 'assistant' && Array.isArray(m.content) && m.content.some(b => { const t = own(b); return typeof t === 'string' && !!t.trim() })) : talk.at(-1) // with "quiet" the last go can be without words
   return last?.role === 'assistant' && Array.isArray(last.content) ? last.content.map(own).findLast((t): t is string => typeof t === 'string' && !!t.trim())?.replace(/\s+/g, ' ').trim() ?? '' : ''
 }
 

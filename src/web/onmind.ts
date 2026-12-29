@@ -10,7 +10,7 @@ const css = `
 #mind header button { margin-left: auto; background: #ffffff18; color: inherit; border: 0; border-radius: 6px; padding: 3px 11px; min-height: 26px; font: inherit; cursor: pointer }
 #mind .thought { display: block; width: 100%; background: none; border: 0; padding: 0; margin: 6px 0 0; color: inherit; text-align: left; font: italic 16px/1.5 Georgia, serif; cursor: pointer } #mind p.thought { cursor: auto }
 #mind .rows { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 4px 10px; margin: 3px 0 0; line-height: 1.5 } #mind .rows dt { color: #bdb5a6; font-variant-numeric: tabular-nums } #mind .rows dd { margin: 0; font-weight: 500 } #mind .rows .still { color: #9a9284 }
-#mind .day { color: #bdb5a6; margin: 5px 0 -1px; font-size: 13px }
+#mind .silent { color: #bdb5a6; margin: 5px 0 0; line-height: 1.4 } #mind .day { color: #bdb5a6; margin: 5px 0 -1px; font-size: 13px }
 #mind .parts { display: flex; gap: 4px; margin: 6px 0 5px } #mind .parts i { flex: 1; height: 8px; border-radius: 4px; background: #ffffff24; overflow: hidden } #mind .parts b { display: block; height: 100%; background: #d9a86c } #mind .builds + p { color: #bdb5a6 }
 #mind .more { display: block; width: 100%; background: none; border: 0; padding: 0; margin: 12px 0 0; min-height: 26px; color: #cfc7b8; text-align: left; font: inherit; cursor: pointer }
 #mind li { display: block; border: 0; padding: 2px 0 2px 20px; position: relative } #mind li::before { content: ""; position: absolute; left: 2px; top: 8px; width: 8px; height: 8px; box-sizing: border-box; border-radius: 50%; border: 1.5px solid #d9a86c }
@@ -56,7 +56,7 @@ export function openMind(now: () => { at: number | undefined; thought: number | 
     if (text === drawn) return
     drawn = text
     const old = m.day === day ? '' : `Day ${m.day}, ${m.clock}`, name = (t: string) => el('h3', { textContent: t }), rows = (...list: [string, string, string?][]) => el('dl', { className: 'rows' }, ...list.flatMap(([l, t, c = '']) => [el('dt', { textContent: l, className: c }), el('dd', { textContent: t, className: c, dir: 'auto' })]))
-    title.textContent = dead ? 'His last thought' : 'He thinks'; when.textContent = old; title.title = old || `At ${m.clock}`
+    title.textContent = dead ? 'His last thought' : 'He thinks'; when.textContent = old || (m.silent && !dead ? `at ${m.clock}` : ''); title.title = old || `At ${m.clock}`
     const out: HTMLElement[] = [], more: HTMLElement[] = [], waits = !dead && m.waits, still = waits ? 'still' : '', next = m.plan?.now ?? m.plan?.steps.findIndex(s => !s.done)
     if (!dead && m.body?.length) out.push(el('ul', { className: 'body' }, ...m.body.map(b => {
       const n = STEP_NAMES.indexOf(b.step), bar = el('span', { className: 'steps' }, ...[1, 2, 3, 4].map(i => el('i', { className: i <= n ? 'on' : '' })))
@@ -66,6 +66,7 @@ export function openMind(now: () => { at: number | undefined; thought: number | 
     if (waits) out.push(el('p', { textContent: waits }))
     const open = long === m.at, whole = m.thought === m.words, said = el('span', { textContent: `"${open ? m.words : m.thought}${open || whole || m.thought.endsWith(' ...') ? '' : ' ...'}"`, dir: 'auto' })
     out.push(whole ? el('p', { className: 'thought', title: `At ${m.clock}` }, said) : press(el('button', { type: 'button', className: 'thought', title: open ? 'Press to see less' : 'Press to see all of it' }, said), open, () => { long = open ? 0 : m.at }))
+    if (!dead && m.silent) out.push(el('p', { className: 'silent', textContent: `At ${m.silent.clock}, without a word: ${m.silent.does[0]!.toLowerCase()}${m.silent.does.slice(1)}.`, dir: 'auto' }))
     if (!dead && m.next.length) out.push(name('Next'), rows(...m.next.map(n => [n.when, n.text, !n.chosen && n.when.startsWith('After t') ? still : ''] as [string, string, string])))
     if (!dead && m.lately.length) out.push(name('Done lately'), ...parted(m.lately).map(list => rows(...list.map(d => [d.clock, ofHim(d.text)] as [string, string]))).flatMap((l, i) => (i || m.lately[0]!.yesterday ? [el('p', { className: 'day', textContent: 'Yesterday' }), l] : [l])))
     if (!dead && m.builds) {
