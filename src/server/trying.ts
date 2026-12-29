@@ -1338,7 +1338,7 @@ export class Trying {
     const shelter = this.#home('shelter'), house = this.#home('house'), posts = house?.parts.filter(p => p.what === 'post' && p.left <= 0).length ?? 0
     const names = grows('home') && noShelter(have, idea, on) // a thing that is no shelter
     const near = {
-      frame: !!shelter && done(partOf(shelter, 'frame') ?? { work: 1, left: 1 } as Built) >= 0.5, frameOpen: !!shelter && (partOf(shelter, 'frame')?.left ?? 0) > 0, cover: !!shelter && !!partOf(shelter, 'cover'), posts, beams: !!house && partOf(house, 'beams')?.left === 0, wall: !!house?.parts.some(p => p.what === 'wall'),
+      frame: !!shelter && done(partOf(shelter, 'frame') ?? { work: 1, left: 1 } as Built) >= 0.5, frameOpen: !!shelter && (partOf(shelter, 'frame')?.left ?? 0) > 0, cover: !!shelter && !!partOf(shelter, 'cover'), posts, beams: !!house && partOf(house, 'beams')?.left === 0, roof: !!house && !!partOf(house, 'roof'), under: !!shelter && homeAt(s.built, s.x, s.z)?.id === shelter.id, wall: !!house?.parts.some(p => p.what === 'wall'),
       water: !!waterNear(s.x, s.z, REACH), tree: !!treeNear(s.x, s.z), other: names, shelter: false,
     }
     // With "home": a larger shelter, a hut and poles upright in the earth begin with a post, also when he stands at his shelter.
