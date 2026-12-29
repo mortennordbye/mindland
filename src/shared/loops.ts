@@ -96,6 +96,9 @@ export function sortOf(act: string, says: string, good = true): Act['kind'] {
   return BREAKS.test(t) ? 'fell apart' : NOTHING.test(t) ? 'nothing came' : 'other'
 }
 
+/** What stands in the log for an act of a row that he never began, see STOPPED and LEFT in src/server/pace.ts. It is no try. */
+export const NEVER_BEGAN = /^You did not do it\.(?: Something came between\.)?$|^You fell asleep before you did it\.$/
+
 type Line = { id?: number; at?: number; kind?: string; did?: { name?: string; input?: unknown; result?: string; ok?: boolean }[] }
 /** The acts of a journal, each once: a thought is written twice, and the later line of an id counts. A line that a crash cut is left out. */
 export function actsOf(lines: Iterable<string>): Act[] {
@@ -108,7 +111,7 @@ export function actsOf(lines: Iterable<string>): Act[] {
   }
   const steps = [...all.values()].sort((a, b) => a.at! - b.at! || a.id! - b.id!), first = steps.length ? dayOf(steps[0]!.at!) : 0
   return steps.flatMap(s => (s.kind === 'thought' && Array.isArray(s.did) ? s.did : []).flatMap((d): Act[] => {
-    if (typeof d.name !== 'string' || !Object.hasOwn(DOES, d.name) || typeof d.result !== 'string') return []
+    if (typeof d.name !== 'string' || !Object.hasOwn(DOES, d.name) || typeof d.result !== 'string' || NEVER_BEGAN.test(d.result)) return []
     const word = d.name === 'try' ? (d.input as { action?: unknown } | null)?.action : undefined, act = d.name === 'try' && typeof word === 'string' && TRIES.has(word.toLowerCase().trim()) ? word.toLowerCase().trim() : d.name
     return [{ at: s.at!, day: dayOf(s.at!) - first + 1, act, of: ofIn(d.name, d.input), says: lettersOf(d.result), kind: sortOf(d.name, d.result, d.ok !== false) }]
   }))

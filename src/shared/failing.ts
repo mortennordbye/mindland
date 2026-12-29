@@ -4,7 +4,7 @@
  */
 import { DAY, HOUR } from './clock.ts'
 import { fill, form, FORM_NAMES, list, plainOf, some, stuff, STUFF, stuffIn, type FormName } from './craft.ts'
-import { actsOf, type Act } from './loops.ts'
+import { actsOf, NEVER_BEGAN, type Act } from './loops.ts'
 import { done, homesOf, type Built, type Goods, type Heap } from './made.ts'
 import { BAD_TIME } from './need.ts'
 
@@ -15,7 +15,7 @@ export type Line = { id: number; at: number; kind: string; text?: string; heard?
 export type Stands = {
   state?: { x: number; z: number; built: Built[]; heaps: Heap[]; carry: Goods }
   needs?: readonly { key: string; step: number; since: number }[] // those that are not well
-  wishes?: readonly { is: string; at: number; moved?: number; plan?: { text: string; done?: boolean }[] }[]
+  wishes?: readonly { text?: string; is: string; at: number; moved?: number; plan?: { text: string; done?: boolean }[] }[]
   step?: { text: string; since: number; times: number } // the step of his plan that is open, and how many acts he did for it
 }
 export type Sort = 'refused' | 'denied' | 'same look' | 'to and fro' | 'same note' | 'nothing won' | 'harm' | 'begun' | 'food away' | 'food in trap' | 'low' | 'plan'
@@ -111,7 +111,7 @@ function again(steps: readonly Line[], now: number): Failing[] {
 
   // The same note again: a belief or a worry that nothing ends. Many are only a diary, so they weigh little.
   const bag = (t: string) => new Set(t.toLowerCase().replace(/^day \d+[^:]*:/, '').split(/[^\p{L}]+/u).filter(w => w.length > 4)), like = (a: Set<string>, b: Set<string>) => a.size && b.size ? [...a].filter(w => b.has(w)).length / Math.min(a.size, b.size) : 0
-  const notes = thoughts.flatMap(o => (o.did ?? []).filter(d => d.name === 'keep_thought' || d.name === 'remember').map(d => ({ at: o.at, text: wordsIn(d), bag: bag(wordsIn(d)) }))), used = new Set<(typeof notes)[number]>()
+  const notes = thoughts.flatMap(o => (o.did ?? []).filter(d => (d.name === 'keep_thought' || d.name === 'remember') && !NEVER_BEGAN.test(d.result ?? '')).map(d => ({ at: o.at, text: wordsIn(d), bag: bag(wordsIn(d)) }))), used = new Set<(typeof notes)[number]>()
   for (const [i, n] of notes.entries()) if (!used.has(n)) {
     const g = notes.slice(i).filter(m => !used.has(m) && m.at - n.at < DAY && like(n.bag, m.bag) > 0.35), last = g.at(-1)
     for (const m of g) used.add(m)
@@ -132,6 +132,8 @@ function again(steps: readonly Line[], now: number): Failing[] {
 const NEEDS: Record<string, string> = { food: 'He is hungry', water: 'He is thirsty', warm: 'He is cold', sleep: 'He is tired', toilet: 'He needs to relieve himself', clean: 'He is dirty' }
 const MET: Record<string, string> = { food: 'eat', water: 'drink', sleep: 'sleep', toilet: 'relieve_yourself', clean: 'wash' }
 
+/** The name of a plan: the first sentence of his wish, short. */
+const firstOf = (text: string) => { const t = text.trim().split(/(?<=[.!?])\s/)[0]!.replace(/\.$/, ''); return t.length > 90 ? `${t.slice(0, t.lastIndexOf(' ', 88))} ...` : t }
 /** What is wrong at this moment. It goes away with its cause. */
 function standing(steps: readonly Line[], { state: s, needs, wishes, step }: Stands, now: number): Failing[] {
   const thoughts = thoughtsOf(steps), out: Failing[] = [], hours = (at: number) => (now - at) / HOUR
@@ -142,9 +144,9 @@ function standing(steps: readonly Line[], { state: s, needs, wishes, step }: Sta
     const act = MET[n.key], after = act ? didIn(thoughts.filter(o => o.at > n.since)) : [], did = after.filter(a => a.act === act && a.kind === 'went well').length, rest = after.filter(a => a.act === 'rest').length
     add('low', `${NEEDS[n.key] ?? n.key}, and it does not end.${act ? ` Since then he did ${after.length} acts, and ${did || 'none'} of them ${did > 1 ? 'were' : 'was'} to ${DO[act] ?? act}.${rest ? ` ${rest} ${rest > 1 ? 'were' : 'was'} to rest.` : ''}` : ''}`, n.since, hours(n.since) * n.step, own(thoughts.findLast(o => o.at > n.since && own(o))))
   }
-  const open = (wishes ?? []).filter(w => w.is === 'open').flatMap(w => { const all = (w.plan ?? []).filter(p => !p.done); return all.length ? [{ at: w.moved ?? w.at, all, of: w.plan!.length }] : [] })
+  const open = (wishes ?? []).filter(w => w.is === 'open').flatMap(w => { const all = (w.plan ?? []).filter(p => !p.done); return all.length ? [{ at: w.moved ?? w.at, all, of: w.plan!.length, name: firstOf(w.text ?? '') }] : [] })
   if (step && step.times >= STEP_ACTS && open.some(o => o.all.some(p => p.text === step.text))) add('plan', `One step of his plan stays open. He did ${step.times} acts for it.`, step.since, step.times, step.text, { times: step.times })
-  for (const o of open) if (hours(o.at) * HOUR > STILL && o.all[0]!.text !== step?.text) add('plan', `A plan of his does not move. ${o.all.length} of its ${o.of} steps are open.`, o.at, hours(o.at) / 6, o.all[0]!.text)
+  for (const o of open) if (hours(o.at) * HOUR > STILL && o.all[0]!.text !== step?.text) add('plan', `${o.name ? `His plan "${o.name}"` : 'A plan of his'} does not move. ${o.all.length} of its ${o.of} steps are open.`, o.at, hours(o.at) / 6, o.all[0]!.text)
   if (!s) return out
 
   const homes = homesOf(s.built), far = (o: { x: number; z: number }) => Math.min(...homes.map(h => Math.hypot(h.x - o.x, h.z - o.z)), Infinity)

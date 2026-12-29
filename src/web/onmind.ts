@@ -10,6 +10,7 @@ const css = `
 #mind header button { margin-left: auto; background: #ffffff18; color: inherit; border: 0; border-radius: 6px; padding: 3px 11px; min-height: 26px; font: inherit; cursor: pointer }
 #mind .thought { display: block; width: 100%; background: none; border: 0; padding: 0; margin: 6px 0 0; color: inherit; text-align: left; font: italic 16px/1.5 Georgia, serif; cursor: pointer } #mind p.thought { cursor: auto }
 #mind .rows { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 4px 10px; margin: 3px 0 0; line-height: 1.5 } #mind .rows dt { color: #bdb5a6; font-variant-numeric: tabular-nums } #mind .rows dd { margin: 0; font-weight: 500 } #mind .rows .still { color: #9a9284 }
+#mind .day { color: #bdb5a6; margin: 5px 0 -1px; font-size: 13px }
 #mind .parts { display: flex; gap: 4px; margin: 6px 0 5px } #mind .parts i { flex: 1; height: 8px; border-radius: 4px; background: #ffffff24; overflow: hidden } #mind .parts b { display: block; height: 100%; background: #d9a86c } #mind .builds + p { color: #bdb5a6 }
 #mind .more { display: block; width: 100%; background: none; border: 0; padding: 0; margin: 12px 0 0; min-height: 26px; color: #cfc7b8; text-align: left; font: inherit; cursor: pointer }
 #mind li { display: block; border: 0; padding: 2px 0 2px 20px; position: relative } #mind li::before { content: ""; position: absolute; left: 2px; top: 8px; width: 8px; height: 8px; box-sizing: border-box; border-radius: 50%; border: 1.5px solid #d9a86c }
@@ -26,6 +27,8 @@ export const FEELS: Record<NeedKey, readonly string[]> = {
   food: ['A little hungry', 'Hungry', 'Hungry, and it hurts', 'Starving'], water: ['A little thirsty', 'Thirsty', 'Thirsty, and it hurts', 'Dying of thirst'], warm: ['A little cold', 'Cold', 'Cold, and it hurts', 'Freezing to death'],
   sleep: ['A little tired', 'Tired', 'So tired that it hurts'], toilet: ['Feels his bladder', 'His bladder is full', 'His bladder hurts'], clean: ['A little dirty', 'Dirty, and it itches', 'Dirty, and his skin burns'],
 }
+/** What he did today, and what was yesterday: the newest is first, so the older ones follow. */
+export const parted = <T extends { yesterday?: true }>(all: readonly T[]): T[][] => [all.filter(d => !d.yesterday), all.filter(d => d.yesterday)].filter(l => l.length)
 const big = (t: string) => t[0]!.toUpperCase() + t.slice(1)
 const AGAIN = 10_000, SOON = 700, LEAST = 120 // LEAST: with less room it lies over what is below
 
@@ -63,10 +66,10 @@ export function openMind(now: () => { at: number | undefined; thought: number | 
     if (waits) out.push(el('p', { textContent: waits }))
     const open = long === m.at, whole = m.thought === m.words, said = el('span', { textContent: `"${open ? m.words : m.thought}${open || whole || m.thought.endsWith(' ...') ? '' : ' ...'}"`, dir: 'auto' })
     out.push(whole ? el('p', { className: 'thought', title: `At ${m.clock}` }, said) : press(el('button', { type: 'button', className: 'thought', title: open ? 'Press to see less' : 'Press to see all of it' }, said), open, () => { long = open ? 0 : m.at }))
-    if (!dead && m.next.length) out.push(name('Next'), rows(...m.next.map(n => [n.when, n.text, n.when === 'After this' ? still : ''] as [string, string, string])))
-    if (!dead && m.lately.length) out.push(name('Done lately'), rows(...m.lately.map(d => [d.clock, ofHim(d.text)] as [string, string])))
+    if (!dead && m.next.length) out.push(name('Next'), rows(...m.next.map(n => [n.when, n.text, !n.chosen && n.when.startsWith('After t') ? still : ''] as [string, string, string])))
+    if (!dead && m.lately.length) out.push(name('Done lately'), ...parted(m.lately).map(list => rows(...list.map(d => [d.clock, ofHim(d.text)] as [string, string]))).flatMap((l, i) => (i || m.lately[0]!.yesterday ? [el('p', { className: 'day', textContent: 'Yesterday' }), l] : [l])))
     if (!dead && m.builds) {
-      const bar = el('div', { className: 'parts' }, ...m.builds.parts.map(p => { const b = el('b'); b.style.width = `${(p.has / p.of) * 100}%`; return el('i', {}, b) }))
+      const bar = el('div', { className: 'parts' }, ...m.builds.parts.map(p => { const b = el('b'); b.style.width = `${Math.min(100, ((p.has + (p.begun ?? 0)) / p.of) * 100)}%`; return el('i', {}, b) }))
       bar.ariaHidden = 'true'
       out.push(name(`He builds: ${m.builds.what}`), bar, el('p', { className: 'builds', textContent: m.builds.stands }), ...(m.builds.then ? [el('p', { textContent: m.builds.then })] : []))
     }

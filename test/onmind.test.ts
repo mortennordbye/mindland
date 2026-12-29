@@ -6,7 +6,9 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import './tmp.ts'
 import { Journal } from '../src/server/journal.ts'
-import { agoWords, ahead, gaveWords, HURTS, onMind, ownNext, routineWords, split, type Cares } from '../src/server/onmind.ts'
+import { actWords, agoWords, ahead, gaveWords, HURTS, onMind, ownNext, routineWords, split, type Cares } from '../src/server/onmind.ts'
+import { INSIDE } from '../src/server/mind-tools.ts'
+import { LEFT } from '../src/server/pace.ts'
 import { Wishes, type Wish } from '../src/server/wishes.ts'
 import { DAY, dayOf, HOUR, hourOf } from '../src/shared/clock.ts'
 import { BANNED } from '../src/shared/grow.ts'
@@ -14,7 +16,7 @@ import type { Habit } from '../src/shared/habits.ts'
 import { EDGES, episodeEvent, NEED_KEYS, sinceWords, type Episode, type NeedKey, type NeedNow, type NeedStep } from '../src/shared/need.ts'
 import type { State } from '../src/shared/state.ts'
 import type { Tie } from '../src/shared/ties.ts'
-import { FEELS } from '../src/web/onmind.ts'
+import { FEELS, parted } from '../src/web/onmind.ts'
 
 const T0 = Date.UTC(2027, 0, 1), MIN = 60_000, folder = () => mkdtempSync(join(tmpdir(), 'ai-onmind-'))
 const thought = (at: number, self: string[], more = {}) => ({ at, kind: 'thought' as const, feeling: 'calm', mood: 50, place: '', self, ...more })
@@ -161,4 +163,27 @@ test('a moment of the past has what he did until then, and no steps of a plan', 
   const dir = folder(), j = new Journal(dir), w = new Wishes(dir); j.write(thought(clock(9), ['The sun is up. In the evening I will sit by the fire.'])); w.plan(w.add('A house.', '', T0, T0)!, [{ text: 'Raise posts' }])
   const m = onMind(j, w, T0, clock(10), { state: { events: [{ at: clock(8), text: 'Washed' }, { at: clock(11), text: 'Drank water' }], built: [] } as unknown as State, now: clock(10) })!
   assert.deepEqual(m.lately, [{ clock: '08:00', text: 'Washed' }]); assert.deepEqual(m.next, [{ when: 'This evening', text: 'Sit by the fire' }]); assert.equal(m.plan, null)
+})
+test('what he chose already in this thought comes before the step of his plan, and only what still comes', () => {
+  const dir = folder(), j = new Journal(dir), w = new Wishes(dir), state = { events: [], built: [] } as unknown as State
+  w.plan(w.add('A house.', '', T0, T0)!, [{ text: 'Raise posts' }])
+  const did = [{ name: 'walk_to', input: { target: 'fish trap' }, result: 'You walk.', ok: true }, { name: 'say', input: { words: 'Hm.' } }, { name: 'pick_up', input: { thing: 'sticks', how_many: 3 } }, { name: 'put_down', input: { what: '1 root', on: 'basket' } }, { name: 'eat', input: {} }]
+  const s = j.write({ ...thought(clock(14), ['Fish first.']), stop: 'tool_use', did }), next = (row: number | undefined = j.began, k: Journal = j) => onMind(k, w, T0, undefined, { state, now: NOW, ...(row !== undefined && row >= 0 && { row }) })!.next, plan = { when: 'After this', text: 'Raise posts' }
+  assert.deepEqual(next(), [{ when: 'After this', text: 'Pick up 3 sticks', chosen: true }, { when: 'Then', text: 'Put 1 root into the basket', chosen: true }, { when: 'After that', text: 'Raise posts' }])
+  assert.deepEqual(next(-1), [plan], 'his mind does nothing now'); const again = new Journal(dir); assert.deepEqual(next(again.began, again), [plan], 'the program began again, and the rest of the row is gone')
+  j.write({ ...s, did: did.map(d => (d.result ? d : { ...d, result: LEFT, ok: false })) }); assert.deepEqual(next(), [plan], 'what he left out does not come')
+  j.write({ ...thought(clock(14.5), []), stop: 'refusal', did }); assert.deepEqual(next(), [plan], 'an answer that did not count does nothing')
+})
+test('an act that he chose, in words for a visitor, and nothing of what is only in his head', () => {
+  const w = (name: string, input: object = {}) => actWords(name, input)
+  assert.deepEqual([w('walk_to', { target: 'Ola' }), w('walk_to', { target: 'the lake' }), w('try', { action: 'tie', things: ['2 poles', '1 rope'], on: 'posts', idea: 'x' }), w('try', { action: 'dig', on: 'ground' }), w('gather', { what: 'herbs' }), w('put_down'), w('rest', { minutes: 30 }), w('go_on', { thing: 'house' }), w('eat', { what: '1 cooked fish' })],
+    ['Walk to Ola', 'Walk to the lake', 'Tie 2 poles and 1 rope on the posts', 'Dig the ground', 'Gather herbs', 'Lay down what he holds', 'Rest', 'Go on with the house', 'Eat 1 cooked fish'])
+  for (const name of [...INSIDE, 'turn', 'something_new']) assert.equal(w(name, { thought: 'x', words: 'x' }), undefined, name)
+  assert.equal(actWords('walk_to', null), undefined)
+})
+test('what he did before the last midnight is marked, for the clock alone would mislead', () => {
+  const dir = folder(), j = new Journal(dir), now = clock(9); j.write(thought(clock(8), ['The sun is up.']))
+  const { lately } = onMind(j, new Wishes(dir), T0, undefined, { state: { events: [{ at: clock(9) - 14 * HOUR, text: 'Drank water' }, { at: clock(8), text: 'Washed' }], built: [] } as unknown as State, now })!
+  assert.deepEqual(lately, [{ clock: '08:00', text: 'Washed' }, { clock: '19:00', text: 'Drank water', yesterday: true }])
+  assert.deepEqual(parted(lately).map(l => l.map(d => d.text)), [['Washed'], ['Drank water']]); assert.deepEqual(parted(lately.slice(1)).length, 1)
 })

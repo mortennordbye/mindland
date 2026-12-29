@@ -25,7 +25,7 @@ export type Of = (typeof OF)[number]
 export const THEMES = ['dawn', 'water', 'moss', 'fire', 'night', 'snow', 'leaf'] as const
 export type Theme = (typeof THEMES)[number]
 /** A piece of the recorded past to play again. */
-export type Shot = { from: number; at: number; x: number; z: number; sky?: true; built?: true; said?: true; see?: [x: number, z: number] } // sky: it is about something in the sky, on the other side than the sun. built: it is about what he built, so his home stands behind him. said: he speaks in it. see: where the animal or the thing is that it is about
+export type Shot = { from: number; at: number; x: number; z: number; sky?: true; built?: true; said?: true; see?: [x: number, z: number]; size?: number; up?: number } // sky: it is about something in the sky, on the other side than the sun. built: it is about what he built, so his home stands behind him. said: he speaks in it. see: where the animal, the thing or the part of his home is that it is about. size: how high that animal is, in metres: a small one needs a near camera. up: how high over the ground the middle of that part is
 /** One thing of a day, for the full list. scene: the number of its scene. big: the words while it is played. */
 export type Thing = { at: number; line: string; big: string; scene: number; shot: Shot }
 /** One cut of a scene. line: for the list. sure: a big thing or a first time. drew: he drew a picture then. */

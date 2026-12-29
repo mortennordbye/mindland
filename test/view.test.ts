@@ -8,15 +8,17 @@ import type { State } from '../src/shared/state.ts'
 import { SPEED } from '../src/shared/state.ts'
 import { homesOf, outOf, standing, type Built } from '../src/shared/made.ts'
 import { homeland, openLand, PIECE } from '../src/shared/terrain.ts'
+import { ground } from '../src/shared/land.ts'
 import { Fly, freeSide, goRound, hidden, openSide, photoFrom } from '../src/web/fly.ts'
-import { behindBuilt, followed, riseOf, sideOf } from '../src/web/sight.ts'
+import { behindBuilt, behindBushes, bushesFrom, followed, riseOf, roomAt, sideOf } from '../src/web/sight.ts'
 import { Pace } from '../src/web/pace.ts'
 import { open } from '../src/web/known.ts'
 import { namesOn } from '../src/web/map.ts'
 import { HOLD, paws } from '../src/web/paws.ts'
 import { aimOf, planOf } from '../src/web/progress.ts'
 import { sameWorld } from '../src/web/life.ts'
-import { doesFor, enough, heard, lastOf, mindWords, ofHim } from '../src/web/words.ts'
+import { doesFor, doing, enough, eyesOf, heard, lastOf, mindWords, ofHim } from '../src/web/words.ts'
+import { SHOWN } from './events.ts'
 
 const g = globalThis as Record<string, unknown>
 
@@ -272,4 +274,47 @@ test('while he rests or sleeps the line says how long that still takes, and only
   assert.match(doesFor(rest, T), /^Resting until \d\d:\d\d, 10 min your time$/); assert.match(doesFor(s({ kind: 'sleep', start: T, until: T + 65 * 60_000, bed: false }), T), /^Asleep until about \d\d:\d\d, 1 h 5 min your time$/)
   assert.doesNotMatch(doesFor(rest, T, false, true), /your time/, 'a short night goes faster than our time'); assert.doesNotMatch(doesFor(rest, T + 11 * 60_000), /your time/)
   assert.equal(doesFor(s({ kind: 'idle' }), T), 'Standing still'); assert.equal(doesFor({ ...rest, died: { at: T, why: 'cold' } } as State, T), 'Dead, of cold')
+})
+
+test('his picture is loaded only while the details are open', () => {
+  assert.deepEqual([eyesOf(7, true, false), eyesOf(7, true, true), eyesOf(null, true, true), eyesOf(7, false, true)], ['', 'eyes.jpg?7', null, null])
+  assert.doesNotMatch(readFileSync(new URL('../src/web/view.ts', import.meta.url), 'utf8'), /eyes\.jpg/, 'the window asks for it in this one way only')
+})
+
+test('what he does has its thing, and never tells the end before it comes', () => {
+  const says = (act: string, event: string, more = {}) => doing({ activity: { kind: 'try', act, then: { event, ...more }, start: 0, until: 9 } } as unknown as State)
+  const fire = { fire: { x: 0, z: 0, hours: 2 } }
+  assert.deepEqual([says('hit', 'Made a fire', fire), says('hit', 'Tried to make a fire'), says('hang', 'Hung herbs on the drying rack'), says('cook', 'Cooked fish over the fire'), says('burn', 'Put wood on the fire', fire), says('hit', 'Broke dry twigs off a rowan')],
+    ['Trying to make a fire', 'Trying to make a fire', 'Hanging herbs on the drying rack', 'Cooking fish over the fire', 'Putting wood on the fire', 'Breaking dry twigs off a rowan'])
+  // Good or bad, the words are the same.
+  const FAILED = 'Tried something. It did not work'
+  for (const [act, ...ends] of [['tie', 'Made a rope', FAILED, 'Tried to tie the axe and the grass. It did not work', 'Made a thing: bar', 'Changed the bar'], ['hit', 'Caught a fish', 'Caught no fish'], ['burn', 'Burned a pot of clay hard', 'A pot broke in the fire'], ['stack', 'Put stones on each other', 'Put stones on each other, and they fell', 'Built a high tower of stones'], ['throw', 'Threw a stone into the water', 'Threw a stone, and it jumped over the water twice', 'Threw a stone at a tree', 'Threw a stone, and a nut fell down'], ['hit', 'Worked on a stone block', 'Broke a stone block'], ['hit', 'Drove a wedge into a rock', 'Split a rock into two halves']] as const)
+    assert.equal(new Set(ends.map(e => says(act, e))).size, 1, ends.map(e => says(act, e)).join(' / '))
+  // No act stands there alone where a thing is missing, and what is only his is not told.
+  for (const act of ['tie', 'stack', 'lean', 'hit', 'cut', 'weave', 'spread', 'press', 'rub', 'hang', 'dry', 'throw', 'roll']) assert.match(says(act, FAILED), / /)
+  assert.equal(says('weave', 'Changed Rex'), 'Weaving something'); assert.equal(says('press', 'Tasted mushrooms'), 'Tasting something')
+  for (const o of SHOWN) assert.doesNotMatch(says('hit', o.split('|')[1] ?? o.replaceAll('…', 'thing')), /did not|, and|\b(fell|broke|caught|made|rang|found)\b/i, o)
+})
+
+test('a small bush, and the drying rack with what hangs from it, hide him', t => {
+  t.after(() => bushesFrom(() => []))
+  openLand(homeland(1))
+  const { x, z } = HOUSE, open = freeSide(x, z, 5), S = Math.atan2(open.x - x, open.z - z), at = (side: number, far: number) => ({ x: x + Math.sin(side) * far, z: z + Math.cos(side) * far, y: ground(x, z) + 2 }), cam = at(S, 5), stands = (side: number, far: number, high: number) => bushesFrom(() => [{ ...at(side, far), r: 0.7, high }])
+  assert.equal(behindBushes(x, z, cam), 0); assert.equal(goRound(x, z, cam, [], [5]), null)
+  stands(S, 1.6, 1.2)
+  assert(behindBushes(x, z, cam) > 0.5); const to = goRound(x, z, cam, [], [5])
+  assert(to && behindBushes(x, z, at(to.side, to.far)) < 0.1, 'it goes to a side where it does not stand')
+  stands(S, 1.6, 0.35); assert(behindBushes(x, z, cam) < 0.35, 'one looks over a low one')
+  stands(S + Math.PI, 1.6, 1.2); assert.equal(behindBushes(x, z, cam), 0, 'behind him it hides nothing')
+  stands(S, 1.6, 1.2); assert.equal(behindBushes(x, z, { ...cam, y: cam.y + 30 }), 0, 'nor from high up')
+  bushesFrom(() => [])
+  const rack = { id: 'r', what: 'drying rack', name: 'drying rack', x: x + Math.sin(S) * 0.8, z: z + Math.cos(S) * 0.8, turn: S, craft: 0.7, at: 0, wear: 0, work: 2, left: 0, mix: {} } as unknown as Built
+  assert(behindBuilt([rack], x, z, cam) > 0.3); const free = goRound(x, z, cam, [rack], [5])
+  assert(free && behindBuilt([rack], x, z, at(free.side, free.far)) === 0)
+})
+
+test('between the posts and beams of a house that has only begun the camera is as in the open land', () => {
+  const frame = ['back left', 'front right'].map(s => part('post', s)), [x, z] = [HOUSE.x, HOUSE.z]
+  assert.equal(roomAt([...frame, part('beams')], x, z), undefined); assert.equal(roomAt([...frame, part('wall', 'back')], x, z)?.kind, 'house')
+  assert.equal(roomAt([part('frame'), part('cover')], x, z)?.kind, 'shelter')
 })

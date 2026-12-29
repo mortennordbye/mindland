@@ -6,11 +6,21 @@ import { isHis, visible } from '../shared/visible.ts'
 import { COLOURS, PAPER, type Drawing, type State } from '../shared/state.ts'
 
 const DOING = { wash: 'Washing', drink: 'Drinking', water: 'Watering his plants', draw: 'Drawing', write: 'Writing', sing: 'Singing' }
-const ACT: Record<Action, string> = { tie: 'Tying', stack: 'Stacking', lean: 'Leaning', hit: 'Hitting', cut: 'Cutting', dig: 'Digging', weave: 'Weaving', spread: 'Spreading', press: 'Pressing', rub: 'Rubbing', burn: 'Busy with fire', hang: 'Hanging', dry: 'Drying', cook: 'Cooking', plant: 'Planting', throw: 'Throwing', float: 'At the water', roll: 'Rolling something', blow: 'Blowing' }
+const ACT: Record<Action, string> = { tie: 'Tying something', stack: 'Putting things on each other', lean: 'Leaning something', hit: 'Hitting something', cut: 'Cutting something', dig: 'Digging', weave: 'Weaving something', spread: 'Spreading something out', press: 'Pressing something', rub: 'Rubbing something', burn: 'Busy with fire', hang: 'Hanging something up', dry: 'Drying something', cook: 'Cooking', plant: 'Planting', throw: 'Throwing something', float: 'At the water', roll: 'Rolling something', blow: 'Blowing' }
+/** The event of a try is written when it begins, and it tells the end already. So only work that has one end only is told by it. What can fail, and what he makes, stays the act. */
+const NOW: Record<string, string> = { Hung: 'Hanging', Cooked: 'Cooking', Dried: 'Drying', Put: 'Putting', Laid: 'Laying', Peeled: 'Peeling', Took: 'Taking', Cut: 'Cutting', Worked: 'Working', Harvested: 'Harvesting', Planted: 'Planting', Scattered: 'Scattering', Threshed: 'Threshing', Crushed: 'Crushing', Carved: 'Carving', Hollowed: 'Hollowing', Tied: 'Tying', Pushed: 'Pushing', Pulled: 'Pulling', Rolled: 'Rolling', Filled: 'Filling', Poured: 'Pouring', Blew: 'Blowing', Lit: 'Lighting', Opened: 'Opening', Closed: 'Closing', Held: 'Holding', Pressed: 'Pressing', Milked: 'Milking', Watered: 'Watering', Baked: 'Baking', Threw: 'Throwing', Mended: 'Mending', Played: 'Playing', Knocked: 'Knocking', Spun: 'Spinning', Broke: 'Breaking', Dug: 'Digging', Let: 'Letting' }
+/** Events with more than one end, in words that are the same for each of them. */
+const SAME: [end: RegExp, words: string][] = [[/^(?:Made|Tried to make) a fire$/, 'Trying to make a fire'], [/^Caught /, 'Trying to catch fish'], [/^Dug (?:something out|up the nuts)/, 'Digging'], [/^Tasted /, 'Tasting something'], [/^(?:Broke|Worked on) a stone block$/, 'Working on a stone block'], [/^(?:Burned a pot of clay hard|A pot broke in the fire)$/, 'Burning a pot of clay'], [/^(?:Put stones on each other|Built a high tower of stones)/, 'Putting stones on each other'], [/^(?:Built a dam across|Put .+ into) the stream$/, 'Building a dam'], [/^Drove a wedge into a rock|^Split a rock/, 'Working on a rock']]
+function trying(act: Action, event: string): string {
+  const same = SAME.find(([end]) => end.test(event))?.[1]
+  if (same) return same
+  const [verb = '', ...rest] = (visible(event) ?? '').split(' '), of = rest.join(' ').replace(/(?:,| and it) .*$/, '')
+  return NOW[verb] && of ? `${NOW[verb]} ${verb === 'Threw' ? of.replace(/ (?:into the (?:water|air)|at a tree)$/, '') : of}` : ACT[act]
+}
 const builds = (s: State, id: string) => { const b = s.built.find(b => b.id === id); return !!b && b.what !== 'mailbox' && form(b.what).skill === 'building' }
 /** A thing that he made, by its name. Of a home it is one part: the left wall, or one half of the roof. */
 const named = (b: Built) => (b.site && ['wall', 'roof'].includes(b.what) ? `${b.side} ${b.what === 'roof' ? 'half of the roof' : b.what}` : b.name)
-/** What he does, in words. */
+/** What he does, in words. Never how it ends. */
 export function doing(s: State, sitting = false): string {
   const a = s.activity, name = (id: string) => { const b = s.built.find(b => b.id === id); return b ? named(b) : 'work' }
   if (s.died) return `Dead, of ${s.died.why}`
@@ -23,7 +33,7 @@ export function doing(s: State, sitting = false): string {
     case 'gather': return `Gathering ${stuff(a.what)?.many ?? a.what}`
     case 'try': if (a.then?.tree) return 'Cutting down a tree'
       if (a.then?.earth) return a.then.earth.how === 'lay' ? `Laying ${stuff(a.then.earth.of ?? 'stone')?.many ?? 'stones'}` : a.act === 'press' ? 'Making the ground flat' : 'Digging'
-      return a.then?.event.startsWith('Tried out ') ? `Trying out ${a.then.event.slice(10)}` : ACT[a.act]
+      return a.then?.event.startsWith('Tried out ') ? `Trying out ${a.then.event.slice(10)}` : a.then?.fire && !a.then.event.startsWith('Put ') ? 'Trying to make a fire' : trying(a.act, a.then?.event ?? '')
     case 'work': return `${a.mend ? 'Mending' : builds(s, a.id) ? 'Building' : 'Working on'} the ${name(a.id)}`
     case 'apart': return `Taking the ${name(a.id)} apart`
     case 'idle': return sitting ? 'Sitting on the ground' : 'Standing still'
@@ -115,3 +125,5 @@ export function paint(c: HTMLCanvasElement, d: Drawing | undefined, left = Infin
     x.stroke()
   }
 }
+/** The address of what he saw last. null: there is no such picture. '': nobody looks at it now, so nothing is loaded and what is there stays. */
+export const eyesOf = (lastThought: number | null, thinks: boolean, open: boolean): string | null => (!lastThought || !thinks ? null : open ? `eyes.jpg?${lastThought}` : '')

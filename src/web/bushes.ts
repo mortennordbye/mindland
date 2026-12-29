@@ -11,18 +11,19 @@ import { terrain, type Tree } from '../shared/terrain.ts'
 import { air, material, NO_MIRROR, turns, type Lines, type Quality } from './air.ts'
 import { weights, type Bare, type Weights } from './cover.ts'
 import { changes } from './ground.ts'
+import type { Leafy } from './sight.ts'
 import { bush, TWIG } from './species.ts'
 import { LIVING, twigs } from './twigs.ts'
 
 type Bush = { x: number; y: number; z: number; s: number; turn: number; kind: number }
-/** at: how likely it is at a place. edge: how near the border of a wood is, wet: at the water. patch, from: how large its groups are, and how rare. wide: metres to the side at size 1. */
-type Kind = { shape: (coarse: boolean) => THREE.BufferGeometry; ever?: true; at: (w: Weights, edge: number, wet: number) => number; patch: number; from: number; wide: number }
+/** at: how likely it is at a place. edge: how near the border of a wood is, wet: at the water. patch, from: how large its groups are, and how rare. wide, high: metres to the side and up at size 1. */
+type Kind = { shape: (coarse: boolean) => THREE.BufferGeometry; ever?: true; at: (w: Weights, edge: number, wet: number) => number; patch: number; from: number; wide: number; high: number }
 const KINDS: Kind[] = [
-  { shape: c => bush(31, [TWIG.hazel], c ? 20 : 46, 0.8, 1.3, c ? 0.62 : 0.46, { stems: c ? 5 : 8, segs: c ? 1 : 2 }), at: (w, edge) => 0.7 * edge + 0.55 * w.forest + 0.25 * w.pine + 0.2 * w.stone + 0.3 * w.clay + 0.1 * w.middle, patch: 0.17, from: 0.56, wide: 0.8 },
-  { shape: c => bush(33, [TWIG.willow], c ? 20 : 48, 0.8, 1.3, c ? 0.66 : 0.5, { stems: c ? 5 : 9, rise: 1.4, segs: c ? 1 : 2 }), at: (_, __, wet) => 0.75 * wet, patch: 0.2, from: 0.42, wide: 0.8 },
-  { shape: c => bush(35, [TWIG.juniper], c ? 60 : 150, 0.46, 1, c ? 0.25 : 0.19, { rise: 1.2, bend: 0.1, fold: 0.5, dark: 0.3 }), ever: true, at: (w, edge) => 0.45 * w.stone + 0.2 * w.pine + 0.3 * edge, patch: 0.23, from: 0.6, wide: 0.5 },
-  { shape: c => bush(37, [TWIG.bramble], c ? 12 : 32, 0.75, 0.6, c ? 0.62 : 0.5, { stems: c ? 3 : 6, rise: 0.75, bend: 0.65, segs: c ? 1 : 3 }), at: (w, edge) => 0.6 * edge + 0.35 * w.forest + 0.3 * w.clay + 0.08 * w.middle, patch: 0.21, from: 0.64, wide: 0.75 },
-  { shape: c => bush(38, [TWIG.rose], c ? 14 : 36, 0.7, 1, c ? 0.56 : 0.4, { stems: c ? 4 : 7, bend: 0.35, segs: c ? 1 : 2 }), at: (w, edge) => 0.7 * edge + 0.13 * w.middle + 0.1 * w.meadow + 0.2 * w.clay, patch: 0.19, from: 0.6, wide: 0.7 },
+  { shape: c => bush(31, [TWIG.hazel], c ? 20 : 46, 0.8, 1.3, c ? 0.62 : 0.46, { stems: c ? 5 : 8, segs: c ? 1 : 2 }), at: (w, edge) => 0.7 * edge + 0.55 * w.forest + 0.25 * w.pine + 0.2 * w.stone + 0.3 * w.clay + 0.1 * w.middle, patch: 0.17, from: 0.56, wide: 0.8, high: 1.3 },
+  { shape: c => bush(33, [TWIG.willow], c ? 20 : 48, 0.8, 1.3, c ? 0.66 : 0.5, { stems: c ? 5 : 9, rise: 1.4, segs: c ? 1 : 2 }), at: (_, __, wet) => 0.75 * wet, patch: 0.2, from: 0.42, wide: 0.8, high: 1.3 },
+  { shape: c => bush(35, [TWIG.juniper], c ? 60 : 150, 0.46, 1, c ? 0.25 : 0.19, { rise: 1.2, bend: 0.1, fold: 0.5, dark: 0.3 }), ever: true, at: (w, edge) => 0.45 * w.stone + 0.2 * w.pine + 0.3 * edge, patch: 0.23, from: 0.6, wide: 0.5, high: 1 },
+  { shape: c => bush(37, [TWIG.bramble], c ? 12 : 32, 0.75, 0.6, c ? 0.62 : 0.5, { stems: c ? 3 : 6, rise: 0.75, bend: 0.65, segs: c ? 1 : 3 }), at: (w, edge) => 0.6 * edge + 0.35 * w.forest + 0.3 * w.clay + 0.08 * w.middle, patch: 0.21, from: 0.64, wide: 0.75, high: 0.6 },
+  { shape: c => bush(38, [TWIG.rose], c ? 14 : 36, 0.7, 1, c ? 0.56 : 0.4, { stems: c ? 4 : 7, bend: 0.35, segs: c ? 1 : 2 }), at: (w, edge) => 0.7 * edge + 0.13 * w.middle + 0.1 * w.meadow + 0.2 * w.clay, patch: 0.19, from: 0.6, wide: 0.7, high: 1 },
 ]
 const WILLOW = 1, CELL = 2.2, BLOCK = 8 // cells in one block
 const MOST = 360
@@ -92,6 +93,17 @@ export class Bushes {
       const s = 0.62 + 0.48 * luck(9), r = KINDS[kind]!.wide * s, free = (p: number, q: number) => !this.#bare.at(p, q) && (this.#bare.low?.(p, q) ?? 1) === 1 && changes.growth(p, q, 0.5) === undefined
       if (solid.some(o => Math.hypot(o.x - x, o.z - z) < o.r + r) || !free(x, z) || round(x, z, r, (p, q) => !free(p, q)) || round(x, z, r + 1.1, (p, q) => !free(p, q)) || Math.abs(ground(x + 0.5, z) - ground(x - 0.5, z)) > 0.8 || Math.abs(ground(x, z + 0.5) - ground(x, z - 0.5)) > 0.8) continue
       out.push({ x, y: y - 0.04, z, s, turn: luck(10) * 6.283, kind })
+    }
+    return out
+  }
+
+  /** The small bushes round a point, for the camera that looks for him. Also where nobody has looked yet. */
+  near(x: number, z: number, r: number): Leafy[] {
+    const side = CELL * BLOCK, out: Leafy[] = []
+    for (let j = Math.floor((z - r) / side); j <= Math.floor((z + r) / side); j++) for (let i = Math.floor((x - r) / side); i <= Math.floor((x + r) / side); i++) {
+      const key = `${i},${j}`; let had = this.#blocks.get(key)
+      if (!had) this.#blocks.set(key, had = this.#fill(i, j))
+      for (const o of had) if (Math.hypot(o.x - x, o.z - z) < r + 1) out.push({ x: o.x, z: o.z, r: KINDS[o.kind]!.wide * o.s, high: KINDS[o.kind]!.high * o.s })
     }
     return out
   }

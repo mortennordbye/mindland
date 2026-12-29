@@ -83,6 +83,9 @@ export class Journal extends EventEmitter {
   #date = '' // the last day on which old steps were packed
   #open: { date: string; steps: Step[] } = { date: '', steps: [] } // the packed day that was read last
 
+  /** The first step that this program writes itself. What stands open in an older one comes no more. */
+  readonly began: number
+
   constructor(dir: string) {
     super()
     this.#dir = dir
@@ -99,6 +102,7 @@ export class Journal extends EventEmitter {
     for (const date of dates) { if (!this.#packed[date]) try { this.#packed[date] = this.#about(unpack(dir, date)) } catch { /* a broken day is only lost for the page */ } }
     for (const id of this.#steps.keys()) this.#next = Math.max(this.#next, id + 1)
     for (const p of Object.values(this.#packed)) this.#next = Math.max(this.#next, p.to + 1)
+    this.began = this.#next
     const last = [...this.#steps.values()].at(-1)
     if (last) this.#pack(last.at)
   }

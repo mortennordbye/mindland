@@ -4,6 +4,7 @@ import { air, choose, FADE, HAZE, image, loading, material, NO_MIRROR, SOFT, sof
 import { Made } from './made.ts'
 import { Bushes } from './bushes.ts'
 import { Shrubs } from './shrubs.ts'
+import { bushesFrom } from './sight.ts'
 import { bunches } from './species.ts'
 import { Cover, type Bare } from './cover.ts'
 import { OldPlaces } from './olden.ts'
@@ -96,7 +97,7 @@ export class Garden {
     this.root.add(this.#red = new THREE.InstancedMesh(fruit.g, red({ fade: [0, 35] }), FRUIT * 4))
     this.#red.frustumCulled = false; this.#red.receiveShadow = true; this.#red.layers.set(NO_MIRROR)
     this.made = new Made(name => get(name).map(p => ({ g: p.g, m: scan(name, name === 'fern_02' ? 1.15 : 2, true) })))
-    this.cover = new Cover(get, scan, q); this.bushes = new Bushes(q); this.shrubs = new Shrubs(q)
+    this.cover = new Cover(get, scan, q); this.bushes = new Bushes(q); bushesFrom((x, z, r) => this.bushes.near(x, z, r)); this.shrubs = new Shrubs(q)
     this.sources = new Sources([fruit.g, red({ fade: LIES })])
     this.root.add((this.deposits = new Deposits()).root); this.deposits.root.visible = false
     this.old = new OldPlaces(this.made.materials, this.rocks.form, t => this.trees.bark(t))

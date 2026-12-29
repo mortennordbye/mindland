@@ -45,6 +45,16 @@ test('of a building it counts only what stands', () => {
   assert.deepEqual(line(...posts), ['All 4 posts stand', 'Then beams, roof, walls, door']); assert.deepEqual(line(...posts.slice(1)), ['3 of 4 posts stand', 'Then beams, roof, walls, door'])
   assert.deepEqual(line(...posts, part('beams', ''), part('roof', 'left')), ['One half of the roof is on', 'Then walls, door']); assert.deepEqual(line(...posts, part('beams', ''), part('roof', 'left'), part('roof', 'right'), ...walls), ['All 4 walls stand', 'Then door'])
 })
+test('a part that he has begun shows its share, in the bar and in words', () => {
+  const of = (...built: Built[]) => { const b = building({ built })!; return [b.stands, b.then, b.parts.map(p => p.has + (p.begun ?? 0))] as const }
+  assert.deepEqual(of(...posts, part('beams', '', 0.26)), ['The beams are almost done', 'Then roof, walls, door', [4, 0.87, 0, 0, 0]])
+  assert.deepEqual(of(...posts, part('beams', '', 1)).slice(0, 1), ['The beams are half done'])
+  assert.deepEqual(of(...posts, part('beams', '', 1.9)), ['All 4 posts stand', 'Then beams, roof, walls, door', [4, 0.05, 0, 0, 0]], 'a first pole is no news, but the bar has it')
+  assert.deepEqual(of(...posts, part('beams', ''), part('roof', 'left'), part('roof', 'right', 1)), ['One half of the roof is on, and the other is half done', 'Then walls, door', [4, 1, 1.5, 0, 0]])
+  assert.equal(of(...posts, part('beams', ''), part('roof', 'left', 1))[0], 'The first half of the roof is half done'); assert.equal(of(...posts, part('beams', ''), part('roof', 'left'), part('roof', 'right'), walls[0]!, part('wall', 'left', 1))[0], '1 of 4 walls stands, and the next one is half done')
+  assert.equal(of(...posts, part('beams', ''), part('roof', 'left'), part('roof', 'right'), part('wall', 'left', 1))[0], 'The first wall is half done'); assert.equal(of(part('frame', '', 0, 's2'), part('cover', '', 0.2, 's2'))[0], 'The cover is almost done')
+  for (const b of [...posts, part('beams', '')]) assert.equal('begun' in building({ built: [...posts, part('beams', '')] })!.parts[0]!, false, b.id)
+})
 test('no building, a whole one and a few begun posts show nothing', () => {
   const house = [...posts, part('beams', ''), part('roof', 'left'), part('roof', 'right'), ...walls, part('door', 'front')], shelter = [part('frame', '', 0, 's2'), part('cover', '', 0, 's2')]
   for (const built of [[], house, shelter, [part('post', 'back left', 1)]]) assert.equal(building({ built }), null)

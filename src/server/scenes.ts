@@ -5,13 +5,14 @@
 import { hogAt } from '../shared/animals.ts'
 import { out } from '../shared/beasts.ts'
 import { DAY, HOUR, hourOf } from '../shared/clock.ts'
-import { homeAt, homesOf, roofed } from '../shared/made.ts'
+import { cornerOf, HIGH, homeAt, homesOf, HU, HV, outOf, roofed, TOP, type Built } from '../shared/made.ts'
 import { indexAt, type Mark, type Moment } from '../shared/past.ts'
 import { beingAt } from '../shared/pets.ts'
 import { knownPlaces } from '../shared/seen.ts'
 import { poseAt, type State } from '../shared/state.ts'
 import type { Big, Scene, Step, Tale, Theme, Thing } from '../shared/story.ts'
 import { isHis } from '../shared/visible.ts'
+import { alike, words } from './alike.ts'
 import { called } from './begun.ts'
 import type { Kept } from './past.ts'
 
@@ -41,7 +42,7 @@ const THEMES: Record<Topic, Theme> = { home: 'moss', fire: 'fire', animals: 'daw
 /** What an event is about, and how good it is to look at. The first one that fits counts. */
 const KINDS: [is: RegExp, topic: Topic, k: number][] = [
   [/^(?:Built|Finished) /, 'made', 66], [/^Worked on /, 'made', 40], [/^Mended /, 'made', 40], [/^Tried to make a fire/, 'fire', 32], [/^Made a fire/, 'fire', 48], [/^Put wood on the fire/, 'fire', 10], [/^Cooked /, 'fire', 42],
-  [/^Made /, 'made', 50], [/^Sang /, 'art', 45], [/^Played /, 'art', 45], [/^Drew /, 'art', 50], [/^(?:Wrote|Put a letter) /, 'art', 42], [/^Gave food to |^Put food on the grass for |^Stroked |^Saw that /, 'animals', 46], [/^Milked /, 'animals', 44],
+  [/^Made /, 'made', 50], [/^Changed /, 'made', 24], [/^Sang /, 'art', 45], [/^Played /, 'art', 45], [/^Drew /, 'art', 50], [/^(?:Wrote|Put a letter) /, 'art', 42], [/^Gave food to |^Put food on the grass for |^Stroked |^Saw that /, 'animals', 46], [/^Milked /, 'animals', 44],
   [/^Saw an? [a-z ]*(?:slope|egg|camp)/, 'own', 34], [/^Saw smoke |^Saw new |^Saw old |^Saw foot|^Saw feathers /, 'own', 34], [/^Saw /, 'animals', 34], [/^(?:Planted|Harvested|Watered|Pulled weeds|Dug a row) ?/, 'garden', 44],
   [/^Caught /, 'water', 44], [/^Went (?:out on|over) the water/, 'water', 52], [/^(?:Gathered|Took|Picked up) (?:\d+ )?fish$/, 'water', 34], [/^(?:Broke|Cut|Peeled) /, 'made', 34], [/^(?:Hung|Dried) /, 'made', 30], [/^Tried something\. |^Tried to /, 'own', 30],
   [/^Gathered /, 'stuff', 16], [/^(?:Laid|Put|Picked|Took) /, 'stuff', 5], [/^Ate /, 'self', 20], [/^Drank /, 'self', 12], [/^Washed/, 'self', 20], [/^Walked /, 'stuff', 0],
@@ -50,13 +51,28 @@ const FOOD_WITH_FIRE = 1.5 * HOUR
 /** What he needs for a house: he fetches it for the work that comes after it. */
 const TIMBER = /\b(?:poles?|logs?|boards?|vines?|ropes?|digging stick)$/
 
-type Item = Thing & { topic: Topic; k: number; text: string; s: State; begun: number; key: string; target?: string; food?: string; who?: string[]; first?: true; still?: string }
+type Item = Thing & { topic: Topic; k: number; text: string; s: State; begun: number; key: string; target?: string; food?: string; who?: string[]; first?: true; still?: string; aside?: true } // aside: it stands only in the full list, because it is no scene of its own
 type Part = { items: Item[]; topic: Topic }
 
 const ANIMALS = new Set(['dog', 'cat', 'hen', 'pig', 'cow', 'horse', 'hedgehog', 'fox', 'squirrel', 'mouse', 'magpie'])
 const BIRDS = new Set(['bird', 'birds', 'tit', 'tits', 'robin', 'robins', 'blackbird', 'sparrow', 'swallow', 'swallows', 'duck', 'ducks'])
 /** The animals that a text names, in that order. */
 const named = (text: string) => [...new Set(text.toLowerCase().split(/[^a-z]+/).flatMap(w => (ANIMALS.has(w) ? [w] : BIRDS.has(w) ? ['birds'] : [])))]
+const POLITE = /\b(?:hello|hi|hey|good|morning|day|evening|night|goodnight|little|young|old|like|want|will|may|can|going|here|there)\b/g
+/** What he says to an animal, without the greeting and without its name. */
+const beyond = (text: string) => { const t = text.toLowerCase(); return words(t.replace(POLITE, ' ').replace(/[a-z]+/g, w => (ANIMALS.has(w) || BIRDS.has(w) ? ' ' : w))) }
+/** Does he say nearly the same to an animal as before? Half of the shorter one is in the other one, or it is a bare greeting. a: the older one. After a bare greeting other words are new. */
+const greets = (a: string, b: string) => { const p = beyond(a), q = beyond(b), [few, many] = p.size < q.size ? [p, q] : [q, p]; return !q.size || (!!p.size && 2 * [...few].filter(w => many.has(w)).length >= few.size) }
+/** How high they are, in metres. */
+const SIZE: Record<string, number> = { dog: 0.6, cat: 0.35, hen: 0.4, pig: 0.7, cow: 1.3, horse: 1.6, hedgehog: 0.2, fox: 0.45, squirrel: 0.25, mouse: 0.1, magpie: 0.25, birds: 0.15 }
+/** Where the first of these animals is that is near him, and how high it is: for the camera. */
+const seen = (who: string[], v: Kept, t: number, me: { x: number; z: number }): Pick<Thing['shot'], 'see' | 'size'> => { for (const w of who) { const see = whereIs(w, v, t, me); if (see) return { see, size: SIZE[w] ?? 0.3 } } return {} }
+/** Where the middle of a part of his home is, so that the camera has the part in the picture on which he works. */
+function placeOf(b: Built): Pick<Thing['shot'], 'see' | 'up'> {
+  const s = b.side, [u, v] = b.what === 'post' ? cornerOf(s) : b.what === 'wall' ? (s === 'back' ? [0, -HV] : s === 'front' ? [0, HV] : [s === 'left' ? -HU : HU, 0]) : b.what === 'roof' ? [s === 'left' ? -HU / 2 : HU / 2, 0] : b.what === 'door' || b.what === 'steps' ? [0, HV] : [0, 0]
+  const [x, z] = outOf(b, u!, v!)
+  return { see: [round(x), round(z)], up: b.what === 'beams' ? HIGH : b.what === 'roof' ? round((HIGH + TOP) / 2) : ['floor', 'steps'].includes(b.what) ? 0.1 : 0.8 }
+}
 /** Where an animal of this kind is at a time, when it is near him. */
 function whereIs(kind: string, v: Kept, t: number, me: { x: number; z: number }): [number, number] | undefined {
   const s = v.state, all = [...(v.next?.pets?.all ?? []).filter(b => b.kind === kind).map(b => beingAt(b, t, s)), ...out(s, t).filter(b => b.kind === kind).map(b => b.at)]
@@ -79,20 +95,23 @@ function itemsOf(list: Moment<Kept>[], marks: Mark[], from: number, to: number, 
     const p = poseAt(s, at), it: Item = { at: Math.round(at), line: text, big: `${text}.`, scene: 0, shot: { from: Math.round(Math.max(from, Math.min(start, at - 4000))), at: Math.round(at), x: round(p.x), z: round(p.z) }, text, s, begun: Math.max(from, begun), key: text, ...o }
     items.push(it); return it
   }
+  const told: string[] = []
   for (const { at, text, i } of eventsOf(inside, from, to)) {
     const v = inside[i]!.v, s = v.state, a = inside[i - 1]?.v.state.activity, busy = a && 'until' in a && a.kind !== 'rest' && a.kind !== 'sleep' ? a : undefined, begun = busy ? Math.max(busy.start, at - 6 * HOUR) : at, start = busy ? Math.max(busy.start, at - 45_000) : at - 6000
     const said = /^Said: "([^]*)"$/.exec(text)?.[1]
     if (said !== undefined) {
-      const voice = heard.findLast(t => t < at && at - t < HOUR / 3), who = named(said), me = poseAt(s, at), see = voice === undefined ? who.map(w => whereIs(w, v, at + 2000, me)).find(Boolean) : undefined
+      const voice = heard.findLast(t => t < at && at - t < HOUR / 3), who = named(said), see = voice === undefined ? seen(who, v, at + 2000, poseAt(s, at)) : {}
       if (voice !== undefined) answered.add(voice)
       const it = put(at, text, { topic: voice !== undefined ? 'voice' : who.length ? 'animals' : 'said', k: voice !== undefined ? 46 : 32, ...(who.length && voice === undefined && { who }), key: `said ${who[0] ?? ''}` }, s)
       // He says it while the words are shown: the shot begins a little before.
-      it.line = `"${said}"`; it.big = `"${short(said)}"`; it.shot = { ...it.shot, at: Math.round(at + 2000), said: true, ...(see && { see }) }
+      it.line = `"${said}"`; it.big = `"${short(said)}"`; it.shot = { ...it.shot, at: Math.round(at + 2000), said: true, ...see }
+      // Nearly the same greeting is told once a day.
+      if (voice === undefined) { if (told.some(o => who.length ? greets(o, short(said)) : alike(o, said) || alike(said, o))) it.aside = true; else told.push(who.length ? short(said) : said) }
       continue
     }
     const hit = KINDS.find(([is]) => is.test(text)), first = news.has(`${at} ${text}`), it = put(at, text, { topic: hit?.[1] ?? 'own', k: hit?.[2] ?? 34, ...(first && { first }) }, s, begun, start)
     const [verb = '', ...rest] = text.split(' '), of = rest.join(' '), who = it.topic === 'animals' ? named(text) : []
-    if (it.topic === 'animals') { it.who = who; const see = who.map(w => whereIs(w, v, at, it.shot)).find(Boolean); if (see) it.shot.see = see }
+    if (it.topic === 'animals') { it.who = who; Object.assign(it.shot, seen(who, v, at, it.shot)); if (who.length && !it.shot.see && /^Saw (?!that )/.test(text)) it.aside = true } // an animal that is not there any more is no picture
     it.line = text.replace(/^Gathered /, 'Fetched ').replace(/ on the posts$/, '').replace(/^Saw that /, '')
     if (text.startsWith('Saw that ')) it.line = up(it.line)
     if (verb === 'Ate' || verb === 'Cooked') it.food = plainFood(of.replace(/ over the fire$/, ''))
@@ -101,7 +120,7 @@ function itemsOf(list: Moment<Kept>[], marks: Mark[], from: number, to: number, 
     if (it.topic === 'water' && verb === 'Gathered' && s.built.some(b => b.what === 'fish trap' && Math.hypot(b.x - it.shot.x, b.z - it.shot.z) < 4)) it.line = `Took ${of} from the trap`
     // What he built is found by its name and its time, or by the work itself, so the story knows if it is a part of his home.
     const id = a?.kind === 'work' ? a.id : undefined, thing = /^(?:Built|Finished|Worked on) /.test(text) || (verb === 'Mended' && id) ? s.built.find(b => (id ? b.id === id : b.left <= 0 && Math.abs(b.at - at) < 1000 && `the ${called(b)}` === of)) : undefined, home = thing?.site ? homesOf(s.built).find(h => h.id === thing.site) : undefined
-    if (thing) { it.target = thing.what; if (home) it.shot.built = true; else it.shot.see = [round(thing.x), round(thing.z)] }
+    if (thing) { it.target = thing.what; if (home) Object.assign(it.shot, { built: true }, placeOf(thing)); else it.shot.see = [round(thing.x), round(thing.z)] }
     if (home) {
       it.topic = 'home'; if (verb === 'Built') it.k = 74 // a new part of his home is always shown
       const same = home.parts.filter(b => b.what === thing!.what && b.left <= 0), name = `${of.replace(/ on the posts$/, '')} of his ${home.kind}`
@@ -126,7 +145,7 @@ function itemsOf(list: Moment<Kept>[], marks: Mark[], from: number, to: number, 
     if (!m) continue
     const v = at(b.at), text = m[2](b), it = put(b.at, text, { topic: m[0], k: m[1] }, v.state, b.at, b.from)
     if (b.key === 'rainbow') it.shot.sky = true
-    if (b.key === 'hog') { it.who = ['hedgehog']; const see = whereIs('hedgehog', v, b.at, it.shot); if (see) it.shot.see = see }
+    if (b.key === 'hog') { it.who = ['hedgehog']; Object.assign(it.shot, seen(it.who, v, b.at, it.shot)); if (!it.shot.see) it.aside = true }
   }
   heard.forEach((t, i) => { if (!(i && t - heard[i - 1]! < HOUR) && ![...answered].some(a => a >= t && a - t < HOUR)) put(t, 'Somebody spoke to him', { topic: 'voice', k: 40 }, at(t).state, t, t - 2000) })
   items.sort((a, b) => a.at - b.at)
@@ -251,10 +270,12 @@ const counted = (line: string, n: number) => { if (line.startsWith('Tried ')) re
 
 /** The day, or a part of it, in scenes. big: the good moments of its facts. */
 export function scenesOf(list: Moment<Kept>[], marks: Mark[], from: number, to: number, big: Big[]): Tale {
-  const items = itemsOf(list, marks, from, to, big), walks = items.filter(i => i.text.startsWith('Walked ')), scenes: Scene[] = []
+  const items = itemsOf(list, marks, from, to, big), walks = items.filter(i => i.aside || i.text.startsWith('Walked ')), scenes: Scene[] = []
   const parts = partsOf(items.filter(i => !walks.includes(i)))
+  // A scene that has its name from what he ate shows him eating, and not only a fire that did not burn.
+  for (const p of parts) if (p.topic === 'fire' && !p.items.some(i => /^(?:Made a fire|Cooked )/.test(i.text))) { const ate = p.items.find(i => i.text.startsWith('Ate ')); if (ate) ate.k = Math.max(...p.items.map(i => i.k)) + 1 }
   for (const p of parts) { for (const i of p.items) i.scene = scenes.length; scenes.push({ name: nameOf(p), at: p.items[0]!.at, steps: stepsOf(p) }) }
-  // A walk goes with what he did when he was there.
+  // A walk goes with what he did when he was there, and so does what is only in the full list.
   for (const w of walks) { const n = scenes.findLastIndex(s => s.at <= w.at), next = items.find(i => i.at >= w.at && !walks.includes(i)); w.scene = Math.max(0, next && next.at - w.at < HOUR ? next.scene : n) }
   return { scenes, things: items.map(({ at, line, big, scene, shot }) => ({ at, line, big, scene, shot })) }
 }

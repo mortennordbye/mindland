@@ -18,7 +18,7 @@ import type { Kept } from './past.ts'
 import { eventsOf, plainFood, scenesOf } from './scenes.ts'
 
 /** Raise this when the facts of a day are found in another way. Then they are made again, one day at a time. */
-const RULE = 4
+const RULE = 5
 const STEP = 2 * 60_000 // it looks at the day in such steps
 const NEAR = 9, CLOSE = 2.6, KEEP = 12, SCENES = 10 // metres to a place, metres to the hedgehog, moments of one day, and scenes of it for the time away
 const FIRST = ', for the first time', FIRSTS = new RegExp(`${FIRST}$`)
@@ -30,7 +30,7 @@ const KINDS: [key: string, is: RegExp, k: number][] = [
   ['song', /^Sang a song/, 25], ['drew', /^Drew a picture/, 36], ['planted', /^Planted /, 33], ['harvest', /^Harvested (.+)$/, 36], ['letter', /^Put a letter in the mailbox/, 40], ['wrote', /^Wrote /, 0], ['drank', /^Drank water/, 0], ['washed', /^Washed/, 0], ['ate', /^Ate (.+)$/, 0],
 ]
 const FIRST_K: Record<string, number> = { built: 70, made: 66, fire: 72, fish: 64, cooked: 60, drew: 60, song: 50, planted: 56, harvest: 58, letter: 56, fed: 60 }
-const DULL = /^(Tried|Caught no|Ate|Drank|Gathered|Worked|Laid|Put|Picked|Said|Walked|Washed|Wrote)\b/ // a first time of these is on the list, or not even there
+const DULL = /^(Tried|Changed|Caught no|Ate|Drank|Gathered|Worked|Laid|Put|Picked|Said|Walked|Washed|Wrote)\b/ // a first time of these is on the list, or not even there. What he changed is told by no word and seen in no picture
 /** Can one see far from here, away from the sun, where a rainbow stands? */
 const free = (p: { x: number; z: number }, sun: number) => { const a = (sun * Math.PI) / 180, [dx, dz] = [Math.sin(a), -Math.cos(a)]; return !treesNear(p.x, p.z, 16).some(t => { const on = (t.x - p.x) * dx + (t.z - p.z) * dz; return on > -8 && Math.abs((t.x - p.x) * dz - (t.z - p.z) * dx) < 1.8 + 0.7 * Math.max(0, on) }) }
 /** The best step of a scene, under the name of the scene. Of two as good the newest, so of a new house its door and not its first post. */
