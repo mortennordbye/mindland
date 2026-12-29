@@ -7,7 +7,9 @@ import { test, type TestContext } from 'node:test'
 import { DAY, HOUR, hourOf, MINUTE } from '../src/shared/clock.ts'
 import { growsIn, setGrow } from '../src/shared/grow.ts'
 import { didFail, needs } from '../src/shared/state.ts'
-import { Memory } from '../src/server/memory.ts'
+import { words } from '../src/server/alike.ts'
+import { Memory, type Moment } from '../src/server/memory.ts'
+import { weigh, type Know } from '../src/server/night.ts'
 import { isFact } from '../src/server/said.ts'
 import { left, meant, moodOf, MOST, whenWas, type Stir } from '../src/server/stirs.ts'
 import type { Came } from '../src/server/interests.ts'
@@ -115,6 +117,8 @@ test('a friend who comes back lifts him, and nobody for days is a cause that end
 test('the night keeps a moment because it got to him, and not because he felt very good', t => {
   const l = life(t), m = new Memory(l.dir), base = { at: NOON, kind: 'happened' as const, place: '', feeling: 'very good', mood: 98, strength: 0.3, held: true as const }
   const plain = m.keep({ ...base, text: 'Looked at a grey stone', got: 0 }), hit = m.keep({ ...base, text: 'The cover of the shelter burned', got: 1 }); assert(hit.strength > plain.strength + 0.2); assert.equal(plain.strength, 0.3)
+  const know = { words, wishes: [], names: [] } as unknown as Know, of = (o: Moment) => weigh(o, [], { ...know, words: x => words(x.text) } as Know)
+  assert(!of(plain).why.some(o => /felt|got to him/.test(o))); assert(of(hit).why.includes('It got to him.')); assert(of(hit).weight > of(plain).weight + 0.2)
 })
 test('he goes on after a new start, a broken file is an empty one, and without the word all is as before', async t => {
   const l = life(t); l.fed(); await l.go(1); l.w.changed('The cover of the shelter burned'); const level = l.s().mood.level; l.w.save(); l.w.stop()

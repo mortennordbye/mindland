@@ -76,6 +76,7 @@ export const ROUTINE = /^(?:(?:Walked to|Went behind a tree|Drank|Washed|Sat dow
 const shares = (a: Set<string>, b: Set<string>) => { let n = 0; for (const w of a) if (b.has(w)) n++; return n }
 const speaker = (text: string) => /^([^":]{1,40}) said: "/.exec(text)?.[1]?.replace(/^A letter from /, '')
 
+const EVEN = 0.15 // only with "stirs": each moment had about so much from a mood that was always high. Without it he would forget most of a day
 /** How much it weighs, and why. stored: what he remembers from before. */
 export function weigh(m: Moment, stored: readonly Moment[], know: Know): { weight: number; why: string[] } {
   const mine = know.words(m), why: string[] = [], must = stays(m)
@@ -85,16 +86,16 @@ export function weigh(m: Moment, stored: readonly Moment[], know: Know): { weigh
   const plain = isDeed(ROUTINE, m.text) && m.kind !== 'kept', felt = plain ? 0 : grows('stirs') && m.got !== undefined ? 45 * m.got : Math.abs(m.mood - 55)
   const wish = plain ? undefined : know.wishes.find(w => [...w.words].some(x => x.length > 3 && !PLAIN.has(x) && mine.has(x)))
   const spoke = isSpeech(m.text) || /^A letter/.test(m.text), person = spoke || know.names.some(n => m.text.includes(n)), alone = spoke && !stored.some(o => isSpeech(o.text) && m.at - o.at < 2 * DAY)
+  const got = grows('stirs') && m.got !== undefined
   if (m.deep) why.push('He was near death.')
   else if (must) why.push('He needs it to live.')
   if (m.kind === 'kept') why.push('He wanted to keep it.')
-  const got = grows('stirs') && m.got !== undefined
   if (got ? felt >= 9 : felt >= 18 && m.feeling) why.push(got ? 'It got to him.' : `He felt ${m.feeling}.`)
   if (fresh >= 0.6) why.push('It was new.')
   if (spoke) why.push(`Somebody spoke to him${alone ? ', and he had been alone' : ''}.`)
   else if (person) why.push('It is about somebody he knows.')
   if (wish) why.push(`It belongs to his wish: ${wish.text.replace(/[^.!?]$/, '$&.')}`)
-  return { weight: must ? 1 : Math.min(1, 0.6 * m.strength + 0.15 * Math.min(1, felt / 45) + 0.25 * fresh + (person ? 0.15 : 0) + (alone ? 0.1 : 0) + (wish ? 0.2 : 0) + (m.kind === 'kept' ? 0.4 : 0)), why }
+  return { weight: must ? 1 : Math.min(1, 0.6 * m.strength + 0.15 * Math.min(1, felt / 45) + 0.25 * fresh + (got && !plain ? EVEN : 0) + (person ? 0.15 : 0) + (alone ? 0.1 : 0) + (wish ? 0.2 : 0) + (m.kind === 'kept' ? 0.4 : 0)), why }
 }
 
 // ---- moments of the same kind
