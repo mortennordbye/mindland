@@ -56,7 +56,7 @@ export const IN_A_ROW = ' In one moment you can do some things one after the oth
 /** The same with "sense": his body has always done it so. */
 export const EACH_BEGINS = ' Each one begins when the one before it is over, at the place where you are then.'
 /** With "rows" it says how a piece of work goes in one thought. It takes the place of IN_A_ROW. */
-export const ROWS = ' What you have in mind you do in one go, all its acts in the same moment, and not only the first: you walk there, pick it up, walk back, and lay it down or tie it. When something comes between, or one of them does not work, you stop there and see how it is.'
+export const ROWS = ' What you have in mind you do in one go: you think once, and then you do all its acts one after the other, not only the first. What is far away now is near you when you have walked there. So you walk to it, pick it up, walk back, and lay it down or tie it, and all of that is one go. Only when something comes between, or one of the acts does not work, you stop there.'
 /** With "voice": how he talks and thinks. It stands before his rules, and in the first text of his nights too. */
 export const VOICE = "You live alone out here, and you talk the way you think: rough, short, half a sentence when half is enough. You say I'm, don't and can't. You grumble about the cold, the wet, your back and your empty belly. When something goes wrong or hurts, a curse comes out loud before anything else, shit or damn or bloody hell, at the rain, the wood or your own paws. When something goes right at last, that comes out loud too. Tired, you have two words. Glad, you talk too much. Hurt or afraid, you make no jokes. You are kind, but it comes out sideways. When all is quiet you mostly say nothing, or you mutter, sigh or laugh. You do not greet everybody, and you do not say a thing twice. You never swear at somebody who comes to see you, and you never talk down on a kind of people. What you do, plan and keep you name plainly, so that you understand it later. Your old thoughts and what you kept sound stiffer than you do."
 /** His own rules stand behind all that is true for everybody. Only with "wise". */
@@ -707,6 +707,7 @@ export class Mind {
     let came: string[] = [], stopped: '' | typeof STOPPED | typeof LEFT = '' // what he did not make since this look, and what he reads for the rest of the row, when it waits
     this.#still = this.#fresh ? 0 : this.#still + 1
     const head = thoughtIn(calls[0]?.input) // in a row the other acts often have no thought of their own, and they are for the same thing
+    const signs = grows('rows') ? new Set<Wish>() : undefined // one row is one sign, for its acts often have one thought together
     let round = 0; if (quick) this.#rounds.after(world.state, world.now())
     for (const [i, c] of calls.entries()) {
       if (over()) return
@@ -740,7 +741,7 @@ export class Mind {
       await world.settled()
       const short = this.#short(c.name, actIn(c.input), world.now() - from), news = deeds(world.state.events.filter(e => !had.has(e))).map(e => e.text), nothing = news.some(t => NOTHING_CAME.test(t))
       if (ok && nothing && !unsure.has(i)) { failed.add(i); ties?.did(move, false, world.now()) }
-      if (this.#lived !== undefined && ok && !unsure.has(i)) { this.#learns(c.name, actIn(c.input), content, news, failed.has(i)); this.#chose(c.name, actIn(c.input), thoughtIn(c.input) || (grows('rows') && head) || m.content.flatMap(b => (b.type === 'text' ? [b.text] : [])).join(' '), news, failed.has(i), look.heard.length > 0) }
+      if (this.#lived !== undefined && ok && !unsure.has(i)) { this.#learns(c.name, actIn(c.input), content, news, failed.has(i)); this.#chose(c.name, actIn(c.input), thoughtIn(c.input) || (grows('rows') && head) || m.content.flatMap(b => (b.type === 'text' ? [b.text] : [])).join(' '), news, failed.has(i), look.heard.length > 0, signs) }
       if (!slept && ok && !unsure.has(i)) world.grown.by('interest', p => p.came({ name: c.name, input: actIn(c.input), result: content, news, failed: failed.has(i) }))
       if (!slept && ok && !unsure.has(i)) world.grown.by('better', p => p.came({ name: c.name, input: actIn(c.input), result: content, news, failed: failed.has(i) }))
       if (ok && short && !unsure.has(i) && !(c.name === 'sleep' && failed.has(i))) { this.#results.at(-1)!.content = did[i]!.result = content.replace(/\.$/, ', but only for a short time.'); this.#save(); write() } // when he only came to his bed, he did not sleep
@@ -783,8 +784,8 @@ export class Mind {
     if (learned || (!failed && (MAKES.has(name) || name === 'gather' || moves))) { wishes.worked(w, this.#lived!, learned || undefined); if (!failed) world.grown.by('better', p => p.worked(w.id)) }
   }
 
-  /** Only with "turns": he works for a wish that waits, or tells a person that he will. Then it is his own choice and comes in front, see Wishes.chose(). Only when it is clearly this one wish: in doubt nothing changes. */
-  #chose(name: string, input: Record<string, unknown>, head: string, news: readonly string[], failed: boolean, heard: boolean) {
+  /** Only with "turns": he works for a wish that waits, or tells a person that he will. Then it is his own choice and comes in front, see Wishes.chose(). Only when it is clearly this one wish: in doubt nothing changes. signs: the wishes that this row was a sign for already, only with "rows". */
+  #chose(name: string, input: Record<string, unknown>, head: string, news: readonly string[], failed: boolean, heard: boolean, signs?: Set<Wish>) {
     const { world, memory: { wishes } } = this.#o, lived = this.#lived, now = world.now(), f = wishes.front
     if (!grows('turns') || lived === undefined || (INSIDE.has(name) && name !== 'say')) return
     const moves = (name === 'put_down' || name === 'pick_up') && news.some(t => isDeed(MOVED, t)), act = { name, input, head, moved: (moves && movedIn(news)) || '' }
@@ -792,7 +793,8 @@ export class Mind {
     const is = (w: Wish) => (told ? promises(w, String(input.words ?? '')) : goes ? namesWork(w, String(input.thing ?? '')) : does && serves(w, act)), all = wishes.open.filter(w => (w === f || wishes.waits(w, now)) && is(w)), w = all[0]
     if (!w || all.length > 1) return
     if (w === f) { if (told || goes) wishes.worked(w, lived); return } // it stands there, and now it is what he works on, also when his paws did not come to it
-    if (wishes.chose(w, lived, told || goes, now)) this.#planned = 0 // he sees all of its plan once, as after a turn
+    if ((told || goes || !signs?.has(w)) && wishes.chose(w, lived, told || goes, now)) this.#planned = 0 // he sees all of its plan once, as after a turn
+    signs?.add(w)
     if (!told && !failed) world.grown.by('better', p => p.worked(w.id))
   }
 

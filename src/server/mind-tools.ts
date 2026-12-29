@@ -83,8 +83,16 @@ const withRide = (w: World, all: Anthropic.Tool[]) => (!w.grown.by('ride', r => 
   const p = t.input_schema.properties as Record<string, { enum?: string[] }>
   return t.name !== 'try' ? t : { ...t, input_schema: { ...t.input_schema, properties: { ...p, action: { ...p.action, enum: [...p.action!.enum!, 'climb on', 'get down'] } } } }
 }))
+/** With "rows" an act after a walk happens at the place where he is then, and the words for what is near him say so. */
+const THERE = ' After a walk in the same go, near you means where you are then.', NEXT = ' The next acts of the same go you do where you have come to.'
+const inOneGo = (all: Anthropic.Tool[]) => (!grows('rows') ? all : all.map(t => {
+  const p = t.input_schema.properties as Record<string, { description: string }>
+  if (t.name === 'put_down') return { ...t, input_schema: { ...t.input_schema, properties: { ...p, on: { ...p.on, description: p.on!.description.replace('on or in.', `on or in.${THERE}`) } } } }
+  if (t.name === 'walk_to' || t.name === 'walk' || t.name === 'walk_softly_to') return { ...t, description: `${t.description}${NEXT}` }
+  return t.name === 'try' ? { ...t, description: `${t.description}${THERE.replace('near you', 'beside you')}` } : goesFor(t.name) ? { ...t, description: `${t.description}${THERE}` } : t
+}))
 /** With "voice" he can also curse, laugh or mutter. */
 const ALOUD: Record<string, string> = { say: 'Say something out loud: a word, a curse, a laugh, half a sentence, or more.', talk_to_yourself: 'Mutter something to yourself. Nobody hears it.' }
 const rough = (all: Anthropic.Tool[]) => (!grows('voice') ? all : all.map(t => (Object.hasOwn(ALOUD, t.name) ? { ...t, description: ALOUD[t.name]! } : t)))
 /** What he can do now. A new thing that he has can bring a new one. */
-export const toolsFor = (w: World) => thinking(rough(goes(longWays(withRide(w, withCart(withPets([...(w.grown.needs ? FOR_EACH : w.grown.drives ? WITH_DRIVE : TOOLS), ...(w.grown.ties?.all.some(t => t.usual?.length) ? [LOOK_AFTER] : []), ...(w.making.pages.all.length ? DIARY : THOUGHTS), ...toolsNow(w)])))))), `${grows('voice') ? RAW_HEAD : IN_HEAD}${grows('rows') ? ONE_GO : ''}`)
+export const toolsFor = (w: World) => thinking(rough(inOneGo(goes(longWays(withRide(w, withCart(withPets([...(w.grown.needs ? FOR_EACH : w.grown.drives ? WITH_DRIVE : TOOLS), ...(w.grown.ties?.all.some(t => t.usual?.length) ? [LOOK_AFTER] : []), ...(w.making.pages.all.length ? DIARY : THOUGHTS), ...toolsNow(w)]))))))), `${grows('voice') ? RAW_HEAD : IN_HEAD}${grows('rows') ? ONE_GO : ''}`)

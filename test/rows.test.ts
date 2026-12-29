@@ -14,7 +14,9 @@ import { LEFT, STOPPED } from '../src/server/pace.ts'
 import { World } from '../src/server/world.ts'
 import { HOUR } from '../src/shared/clock.ts'
 import { setGrow } from '../src/shared/grow.ts'
+import { chanceOf } from '../tools/grow-lives.ts'
 import { Virtual } from '../tools/virtual.ts'
+import { life as made, MOMENTS, timeOf, WORDS } from '../tools/voice-test.ts'
 
 type Act = [name: string, input: Record<string, unknown>]
 const ROW: Act[] = [['gather', { what: 'sticks', in_your_head: 'Wood for the wall.' }], ['gather', { what: 'poles' }], ['put_down', { what: 'sticks' }], ['put_down', { what: 'poles' }]]
@@ -63,4 +65,28 @@ test('the program ends in the middle of a row: what is done stays, and nothing o
   const l = life(t); let second = false; const w = l.w, look = inSecond(() => { second = true }); w.on('change', () => look(w)); void l.mind().think().catch(() => {}); await l.clock.run(l.clock.now() + HOUR, () => second); assert(second)
   void l.mind().ends(); l.again(); await l.clock.run(l.clock.now() + HOUR); const { carry, heaps } = l.w.state, all = (k: 'stick' | 'pole') => (carry[k]?.n ?? 0) + heaps.reduce((n, h) => n + (h.has[k]?.n ?? 0), 0)
   assert.deepEqual([all('stick'), all('pole'), carry.stick?.n], [3, 3, 3]); await l.think(); assert.equal(l.sent.length, 2); assert.match(text(l.sent[1]!), /You have 3 sticks now/)
+})
+
+/** The posts of a house stand beside him, and what he laid down for the beams lies far off, where he cannot see it. Nearer, other poles grow. Gives what came of each act of this row. */
+async function far(t: TestContext, grow: typeof WORDS.with, ...row: Act[]) {
+  const m = MOMENTS.find(o => o.kind === 'poles')!, { random } = Math; Math.random = chanceOf(900); t.after(() => { Math.random = random })
+  const h = await made(grow, timeOf(m.hour, false)); t.after(() => h.ends()); await m.play(h); const s = h.s(), heap = s.heaps[0]!; assert(Math.hypot(heap.x - s.x, heap.z - s.z) > 30); const look = JSON.stringify(h.asked.messages.at(-1)); assert(look.includes('Places you know further away: poles and vines'))
+  await h.think(...row); await h.think()
+  return { s: h.s(), says: (h.asked.messages.at(-1)!.content as Anthropic.ContentBlockParam[]).flatMap(b => (b.type === 'tool_result' ? [String(b.content)] : [])) }
+}
+const TO: Act = ['walk_to', { in_your_head: 'Poles for the house.', target: 'poles and vines' }]
+test('a whole piece of work far away in one row: there, take it, back, lay it down and tie it', async t => {
+  const { s, says } = await far(t, WORDS.with, TO, ['pick_up', { thing: 'vines', how_many: 2 }], ['pick_up', { thing: 'poles', how_many: 2 }], ['walk_to', { target: 'house' }], ['put_down', { what: 'poles' }], ['try', { action: 'tie', things: ['1 pole', '1 vine'], on: 'posts', idea: 'a beam for the house' }])
+  assert.deepEqual(says.map(r => r.split('.')[0]), ['You walked to the poles and vines', 'You took up 2 vines that lay there', 'You took up 2 poles that lay there', 'You walked to the house', '2 poles lie on the ground beside you now', 'You began the beams on the posts, for a long time'])
+  assert(s.built.some(b => b.what === 'beams')); assert.equal(s.heaps[0]!.has.pole!.n, 4, 'they came from the far heap')
+})
+test('to look closely and to lay it on a thing happen at the place where he is then', async t => {
+  const { says } = await far(t, WORDS.with, TO, ['look_at', { target: 'poles' }], ['gather', { what: 'poles', how_many: 1 }], ['walk_to', { target: 'posts' }], ['put_down', { what: 'pole', on: 'posts' }])
+  assert.match(says[1]!, /^A pole\./); assert.match(says[2]!, /^You took up 1 pole that lay there/); assert.match(says[3]!, /^You walked to the posts/); assert(says[4] !== LEFT && says[4] !== STOPPED && !/far away|within reach/.test(says[4]!), says[4])
+})
+test('the name that he reads for his heap leads to it, and so do "the poles that you laid down". Without "rows" it is as before: to the poles that grow nearer', async t => {
+  const vines: Act = ['pick_up', { thing: 'vines' }]
+  for (const target of ['poles and vines', 'the vines and poles', 'the poles that you laid down']) { const { says } = await far(t, WORDS.with, ['walk_to', { target }], vines); assert.match(says[1]!, /^You took up 4 vines/, target) }
+  const { says } = await far(t, WORDS.with, ['walk_to', { target: 'poles' }], ['pick_up', { thing: 'poles' }]); assert.match(says[1]!, /^You have 3 poles now/, 'plain "poles" are the nearest ones')
+  assert.match((await far(t, WORDS.without, TO, vines)).says[1]!, /^There are no vines within reach/)
 })
