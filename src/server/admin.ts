@@ -165,7 +165,7 @@ export function admin(o: AdminParts): (req: IncomingMessage, res: ServerResponse
     if (path === '/admin/steps') return json(steps())
     if (path === '/admin/mind') { // the box under the clock
       const { needs, ties } = world.grown, state = at === undefined ? world.state : stateAt(at)
-      return json({ mind: onMind(journal, memory.wishes, world.state.born, at, state && { state, now: at ?? world.now(), ...(at === undefined && world.busy && { row: journal.began }), ...(needs && { needs, ties, habits: world.habits, wonders: world.grown.by('interest', p => p.asks), ...(at === undefined && { between: world.grown.by('between', p => p.forOwner()) }) }) }) })
+      return json({ mind: onMind(journal, memory.wishes, world.state.born, at, state && { state, now: at ?? world.now(), ...(at === undefined && world.busy && { row: journal.began }), job: at === undefined ? o.mind()?.job : undefined, ...(needs && { needs, ties, habits: world.habits, wonders: world.grown.by('interest', p => p.asks), ...(at === undefined && { between: world.grown.by('between', p => p.forOwner()) }) }) }) })
     }
     if (path === '/admin/then') return json(at === undefined ? null : now(at))
     if (path.startsWith('/admin/past/') && o.past) return o.past.answer(path.slice(12), ask, res, true, () => memory.dreams.map(d => ({ at: d.at, kind: 'dream' as const, text: d.text })), '', (from, to) => ownOf(journal.back(journal.after(to)), memory.dreams, from, to)), true

@@ -6,6 +6,7 @@ import { episodeEvent, sinceWords, STEP_NAMES, type NeedKey, type StepName } fro
 import { whines } from '../shared/speech.ts'
 import type { State } from '../shared/state.ts'
 import { HELPS, LEAST_WORTH, unsureOf, worthNow, type Gave, type Tie } from '../shared/ties.ts'
+import { alike } from './alike.ts'
 import type { HabitKeeper } from './habits.ts'
 import type { Journal, Step } from './journal.ts'
 import { building, lately, type Builds } from './lately.ts'
@@ -26,7 +27,7 @@ export type OnMind = { at: number; day: number; clock: string; feeling: string; 
 /** when: "After this", "This evening", "Soon". text: his own words, cut only at the end of a clause. chosen: an act that he has chosen already, so it waits for nothing. */
 export type Next = { when: string; text: string; chosen?: true }
 /** Where his body, his things, what he did and what he builds come from. For a moment of the past it is the state of that moment, and only the last two are shown. World.grown has needs and ties, and World.habits the habits. row: only while his mind works or he does what he chose: from this step of his log on, an act without a result still comes. */
-export type Cares = { state: State; now: number; row?: number; needs?: Pick<NeedKeeper, 'all' | 'episodes' | 'quiet' | 'worst'>; ties?: Pick<Ties, 'all'>; habits?: Pick<HabitKeeper, 'of'>; wonders?: readonly string[]; between?: readonly string[] }
+export type Cares = { state: State; now: number; row?: number; needs?: Pick<NeedKeeper, 'all' | 'episodes' | 'quiet' | 'worst'>; ties?: Pick<Ties, 'all'>; habits?: Pick<HabitKeeper, 'of'>; wonders?: readonly string[]; between?: readonly string[]; job?: { when: string; text: string } | undefined } // job: the work that he named in the evening, only with "evening"
 
 const WANTS = 3, THINGS = 3, LESSONS = 2, BACK = 40 // so many steps back it looks for his last words
 const WILL = /\b(I['’]ll|I will|I['’]m going to|I am going to|I want to|I['’]d like to|I would like to|I['’]d love to|I hope to|I could|I might|maybe I|perhaps I|I['’]m gonna|I wanna|(?:I|I['’]ve) gotta|I['’]ve got to)\b|(?<!\S\s+)(?:gonna|gotta)\b/i
@@ -212,7 +213,7 @@ export function onMind(journal: Pick<Journal, 'back' | 'after'>, wishes: { all: 
     const { thought, next } = split(text), now = cares?.now ?? at ?? s.at, dead = !!cares?.state.died, acts = chosen(newest, at === undefined ? cares?.row : undefined)
     if (at === undefined && cares?.state.built) for (const w of open) { markHours(w, now); markEnds(w, cares.state, now) } // time can go by since his last thought
     return { at: s.at, day: dayNumber(born, s.at), clock: clockTime(s.at), feeling: s.feeling, words: text.replace(/\s+/g, ' ').trim(), thought: shorter(thought || next),
-      next: dead ? [] : [...acts, ...ahead({ text: thought ? next : '', at: s.at }, w, at === undefined ? open : [], now, cares?.state.activity?.kind === 'sleep').map(n => (acts.length && n.when === 'After this' ? { ...n, when: 'After that' } : n))],
+      next: dead ? [] : [...acts, ...(at === undefined && cares?.job ? [cares.job] : []), ...ahead({ text: thought ? next : '', at: s.at }, w, at === undefined ? open : [], now, cares?.state.activity?.kind === 'sleep').filter(n => !cares?.job || (n.when !== cares.job.when && !alike(cares.job.text, n.text))).slice(0, cares?.job ? 1 : 2).map(n => (acts.length && n.when === 'After this' ? { ...n, when: 'After that' } : n))],
       lately: dead ? [] : lately(cares?.state.events ?? [], now).map(e => ({ clock: clockTime(e.at), text: e.text, ...(dayOf(e.at) < dayOf(now) && { yesterday: true as const }) })), builds: !dead && cares?.state.built ? building(cares.state) : null,
       plan: w?.plan ? { wish: first(w.text), steps: w.plan, now: w.plan.indexOf(openStep(w)!) } : null, wants: w ? [] : open.slice(-WANTS).reverse().map(w => first(w.text)), ...(cares && at === undefined && cared(cares, w, open)) }
   }

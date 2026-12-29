@@ -2,7 +2,7 @@
 import { stuffIn } from '../shared/craft.ts'
 import { homesOf, isStray, partOf, type Home } from '../shared/made.ts'
 import type { State } from '../shared/state.ts'
-import { words } from './alike.ts'
+import { alike, words } from './alike.ts'
 import { called, nextOf } from './begun.ts'
 import { aboutNeed, openStep, type Wish } from './wishes.ts'
 
@@ -29,6 +29,12 @@ export function buildingOf(w: Wish, s: Pick<State, 'built'>): number | undefined
   const homes = homesOf(s.built).filter(h => !isStray(h, s.built) && half(h) && (h.kind === 'house' ? isHouse(w) : namesWork(w, h.kind))).flatMap(h => h.parts)
   const all = homes.length ? homes : s.built.filter(b => !b.site && !b.held && b.what !== 'mailbox' && b.left > 0 && namesWork(w, called(b)))
   return all.length ? all.reduce((n, b) => n + b.work - b.left, 0) : undefined
+}
+
+/** Only with "evening": the wish that the work of tomorrow is for. By what he goes at, else by any word in it. When it fits more than one, the one in front, and else none. */
+export function jobFor(text: string, open: readonly Wish[], front?: Wish): Wish | undefined {
+  const thing = text.trim().replace(/^\S+\s*/, ''), all = words(text), one = (is: (w: Wish) => boolean) => { const l = open.filter(is); return l.length < 2 ? l[0] : l.find(w => w === front) }
+  return one(w => !w.each && namesWork(w, thing)) ?? one(w => !w.each && (namesPart(w, text) || hits(about(w.text), all))) ?? one(w => (w.plan ?? []).some(s => !s.done && !s.gone && alike(s.text, text)))
 }
 
 const WILL = /\b(?:I will|I'll|I am going to|I'm going to|I'm gonna|(?:I|I've) gotta|I've got to)\s+|(?<!\S\s+)(?:gonna|gotta)\s+/i, NO = /\b(?:not|never|cannot|no longer|instead of|no way (?:I|am I)|like hell)\b|n't\b(?! worry\b)|\?/i

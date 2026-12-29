@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { DAY, dayNumber, HOUR, MINUTE, timeWords } from '../shared/clock.ts'
+import { DAY, dayNumber, dayOf, HOUR, MINUTE, timeWords } from '../shared/clock.ts'
 import { isFruit, isLetter } from '../shared/finds.ts'
 import { clearness, knownPlaces, KNOWS, sees } from '../shared/seen.ts'
 import { homeAt, placesOf } from '../shared/made.ts'
@@ -11,7 +11,7 @@ import { sourcesNear } from '../shared/nature.ts'
 import { grows } from '../shared/grow.ts'
 import { funAt, LOW, needs, type State } from '../shared/state.ts'
 import { load, save } from './keep.ts'
-import { words } from './alike.ts'
+import { alike, words } from './alike.ts'
 import { bareThing } from './didof.ts'
 import { namesIn, stuffIn } from '../shared/craft.ts'
 import type { Memory } from './memory.ts'
@@ -140,6 +140,17 @@ export class Will {
     f.begun = f.begun.filter(b => (b.to !== undefined ? now - b.at < PROMISED : now - b.at < OLD && b.back < 3 && !NO.test(b.text)))
     if (place !== f.still.place) f.still = { place, since: now }
     this.#save()
+  }
+
+  /** Only with "evening": what he said last on this day about tomorrow, also in these words of now. */
+  later(now: number, said: readonly string[]): string | undefined {
+    const mine = [...this.#f.begun.filter(b => b.to === undefined && !b.done && dayOf(b.at) === dayOf(now) && IS_LATER.test(b.text)).map(b => b.text), ...said.flatMap(t => t.split(/(?<=[.!?])\s+|\n+/)).map(t => plain(t).trim()).filter(t => IS_LATER.test(t) && !NO.test(t) && !IDLES.test(t) && !!deedIn(t))]
+    return mine.at(-1)
+  }
+  /** What he named as his work of tomorrow stands in one place, so the same words do not come from here too. */
+  joins(job: string): void {
+    const left = this.#f.begun.filter(b => b.to !== undefined || !IS_LATER.test(b.text) || !(alike(job, b.text) || alike(b.text, job)))
+    if (left.length < this.#f.begun.length) { this.#f.begun = left; this.#save() }
   }
 
   /** What he told somebody that he will do, or once that he did it. It comes in the next thought, after about an hour, and then after a sleep or some hours. may: does it go with what hurts him now? It counts only after came(). */

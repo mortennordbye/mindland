@@ -6,7 +6,7 @@ import { grows } from '../shared/grow.ts'
 import { FAR_WALK } from './forage.ts'
 import { LATER_TOOLS, MAKING_TOOLS, toolsNow } from './making-tools.ts'
 import { HEAD } from './talk.ts'
-import { withThen } from './then.ts'
+import { withEvening, withThen } from './then.ts'
 import { LOOK_AFTER } from './usual.ts'
 import { MOST_STEPS } from './wishes.ts'
 import type { World } from './world.ts'
@@ -87,6 +87,8 @@ const withRide = (w: World, all: Anthropic.Tool[]) => (!w.grown.by('ride', r => 
 }))
 /** With "rows" a walk has a list for what he does there. */
 const inOneGo = (all: Anthropic.Tool[]) => (grows('rows') ? withThen(all) : all)
+/** With "evening" the sleep has a list for what he does before it, and his work for tomorrow. */
+const knocksOff = (all: Anthropic.Tool[]) => (grows('evening') ? withEvening(all) : all)
 /** With "voice" he can also curse, laugh or mutter. */
 const ALOUD: Record<string, string> = { say: 'Say something out loud: a word, a curse, a laugh, half a sentence, or more.', talk_to_yourself: 'Mutter something to yourself. Nobody hears it.' }
 const rough = (all: Anthropic.Tool[]) => (!grows('voice') ? all : all.map(t => (Object.hasOwn(ALOUD, t.name) ? { ...t, description: ALOUD[t.name]! } : t)))
@@ -98,4 +100,4 @@ const withSmall = (all: Anthropic.Tool[]) => (!grows('between') && !grows('idle'
   return grows('idle') && t.name === 'rest' ? given({ ...p, meanwhile: text('What your paws fiddle with, or what your mouth does, while you sit there. A few words.') }) : t
 }))
 /** What he can do now. A new thing that he has can bring a new one. */
-export const toolsFor = (w: World) => thinking(withSmall(rough(inOneGo(goes(longWays(withRide(w, withCart(withPets([...(w.grown.needs ? FOR_EACH : w.grown.drives ? WITH_DRIVE : TOOLS), ...(w.grown.ties?.all.some(t => t.usual?.length) ? [LOOK_AFTER] : []), ...(w.making.pages.all.length ? DIARY : THOUGHTS), ...toolsNow(w)])))))))), `${grows('voice') ? MUTTERS : IN_HEAD}${grows('rows') ? ONE_GO : ''}`)
+export const toolsFor = (w: World) => thinking(withSmall(rough(knocksOff(inOneGo(goes(longWays(withRide(w, withCart(withPets([...(w.grown.needs ? FOR_EACH : w.grown.drives ? WITH_DRIVE : TOOLS), ...(w.grown.ties?.all.some(t => t.usual?.length) ? [LOOK_AFTER] : []), ...(w.making.pages.all.length ? DIARY : THOUGHTS), ...toolsNow(w)]))))))))), `${grows('voice') ? MUTTERS : IN_HEAD}${grows('rows') ? ONE_GO : ''}`)
