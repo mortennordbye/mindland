@@ -12,6 +12,8 @@ import { grows } from '../shared/grow.ts'
 import { funAt, LOW, needs, type State } from '../shared/state.ts'
 import { load, save } from './keep.ts'
 import { words } from './alike.ts'
+import { bareThing } from './didof.ts'
+import { namesIn, stuffIn } from '../shared/craft.ts'
 import type { Memory } from './memory.ts'
 import { yours } from './feels.ts'
 import { whines } from '../shared/speech.ts'
@@ -24,8 +26,10 @@ type Act = { name: string; input: Record<string, unknown>; ok?: boolean; done?: 
 const QUIET = 40 * MINUTE, DULL = 50 * MINUTE, BACK = HOUR, OLD = 4 * DAY, KEEP = 12, EMPTY = 5 * HOUR
 const STILL = new Set(['rest', 'walk', 'turn', 'feel', 'look_at', 'talk_to_yourself', 'say', 'write_diary', 'read_diary', 'keep_thought', 'go_over_thoughts', 'remember', 'sleep', 'wish', 'change_wish'])
 const PLAN = /\b(I'll|I will|I'm going to|I am going to|I want to|I'd like to|I would like to|I'd love to|I hope (?:to|I)|I wish I could|I want|I wonder|maybe I|perhaps I|I could|I might|I'm gonna|I wanna|(?:I|I've) gotta(?! (?:say|admit|love|be)\b)|I've got to(?! (?:say|admit|love|be)\b))\b|(?<!\S\s+)(?:gonna|gotta(?! (?:say|admit|love|be)\b))\b/i
-/** Without "I will": "Tomorrow: reeds, the mat", "Tomorrow I go back for the shell". Not what only comes: "Tomorrow it rains", "Tomorrow the roots will be dry". */
-const NEXT_DAY = /^(?:(?:so|then|and|but|right|ok|okay|well),? )?(?:tomorrow(?: morning)?|first thing in the morning)\b[:,]?\s*(?=\w)(?!(?:it|there|he|she|they|you|we|is|comes)\b)(?!(?!I\b).*\b(?:will|is|are|may|might|could|comes?)\b)/i, IS_LATER = /\btomorrow\b|^first thing in the morning\b/i
+/** Without "I will": "Tomorrow: reeds, the mat", "Tomorrow I go back for the shell". Not what only comes or how it feels: see nextDay(). */
+const NEXT_DAY = /^(?:(?:so|then|and|but|right|ok|okay|well),? )?(?:tomorrow(?: morning)?|first thing in the morning)\b([:,]?)\s*(?=\w)/i, IS_LATER = /\btomorrow\b|^first thing in the morning\b/i
+/** How he is or what he thinks is no deed. */
+const STATES = /^(?:be|am|feel|have|know|need|seem|think|remember|forget|hope|like|love|become|wake)$/
 const IDLES = /\b(stay|wait|rest|sit|stand|watch|listen|sleep|do nothing|enjoy)\b/i // to go back or to leave is something, when it is for the next day: he goes back for the shell
 const NOTHING = /\b(stay|wait|rest|sit|stand|watch|listen|let|see (if|whether|what|who)|keep (an eye|still|watching)|enjoy|leave|do nothing|note|write|head back|go back|look around|settle)\b/i
 const PROMISE = /\b(I'll|I will|I'm going to|I am going to|I promise to|I'm gonna|(?:I|I've) gotta|I've got to)\b|(?<!\S\s+)(?:gonna|gotta)\b/i, NO = /\b(not|never|cannot|no longer|no way (?:I|am I)|like hell)\b|n't\b(?! worry\b)/i, MEANS = /\bI(?:'ll|'m gonna|'m not gonna| ain't gonna|(?:'ve)? gotta|'ve got to| will| won't| do not want| don't want| am not going|'m not going| no longer want)\b/i
@@ -46,8 +50,18 @@ const KNOWN = () => (known ??= new Set([...words([...Object.values(ALSO), ...Obj
 const NAMELESS = new Set('something some one it them back up down out more good new'.split(' ')) // they name no thing
 /** What he wants to do, out of his words: "carry", with "my mat", "under the shelter". Of more than one deed it is the last one: to go somewhere and fetch a thing is not done by the walk. */
 type Deed = { verb: string; of: Set<string>; to: string }
+const deedAt = (p: string) => shares(words(p.trim().split(/\s+/)[0]!), KNOWN())
+/** A word about the next day that is a plan: he does a deed that he can do, or he names only things. "Tomorrow the sun shines" and "Tomorrow feels far away" are none. */
+function nextDay(text: string): RegExpExecArray | null {
+  const m = NEXT_DAY.exec(text), rest = m ? text.slice(m[0].length) : ''
+  if (!m) return null
+  if (/^I\b/i.test(rest)) { const verb = rest.replace(/^I\s+(?:(?:also|then|first|just) )?/i, ''); return deedAt(verb) && !STATES.test(verb.split(/\s+/)[0]!.toLowerCase()) ? m : null }
+  if (m[1] === ':' && deedAt(rest)) return m
+  const things = rest.replace(/[.!]+$/, '').split(/,\s*(?:(?:and|then)\s+)?|\s+(?:and|then)\s+/).filter(p => !/^first(?: thing)?$/i.test(p))
+  return things.length > 0 && things.every(p => { const t = bareThing(p); return (m[1] === ':' ? t.split(' ').length <= 3 : /^(?:the|my)\s+\S+$/i.test(p)) && (stuffIn(t) !== undefined || namesIn(t).length > 0 || /\b(?:trap|fire)$/.test(t)) }) ? m : null
+}
 function deedIn(text: string): Deed | undefined {
-  const own = PLAN.exec(text) ?? PROMISE.exec(text), next = own ? null : NEXT_DAY.exec(text), m = own ?? next
+  const own = PLAN.exec(text) ?? PROMISE.exec(text), next = own ? null : nextDay(text), m = own ?? next
   if (!m) return
   // "Tomorrow: reeds, the mat" has only the names of things. What he does with the last of them does it.
   const things = next ? text.slice(next[0].length) : 'I'
@@ -120,7 +134,7 @@ export class Will {
         f.begun = [...f.begun.filter(b => !like(b)), { at: now, text: t, met: had?.met ?? now, back: had?.back ?? 0, to }].slice(-KEEP)
         continue
       }
-      if (IS_LATER.test(t) ? !(PLAN.test(t) || NEXT_DAY.test(t)) || IDLES.test(t) : !PLAN.test(t) || NOTHING.test(t)) continue
+      if (IS_LATER.test(t) ? !d || IDLES.test(t) || (PLAN.test(t) && STATES.test(d.verb)) : !PLAN.test(t) || NOTHING.test(t)) continue
       if (!f.begun.some(b => [...words(b.text)].filter(x => mine.has(x)).length >= Math.min(3, mine.size))) f.begun = [...f.begun, { at: now, text: t, met: now, back: 0 }].slice(-KEEP)
     }
     f.begun = f.begun.filter(b => (b.to !== undefined ? now - b.at < PROMISED : now - b.at < OLD && b.back < 3 && !NO.test(b.text)))

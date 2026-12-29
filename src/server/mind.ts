@@ -4,7 +4,7 @@ import { placesFrom } from '../shared/seen.ts'
 import { DAY, dayNumber, HOUR, hourOf, MINUTE } from '../shared/clock.ts'
 import { feelingOf, funAt } from '../shared/state.ts'
 import { grows } from '../shared/grow.ts'
-import { actOf, plainOf } from '../shared/craft.ts'
+import { plainOf } from '../shared/craft.ts'
 import { distanceTo, type Built } from '../shared/made.ts'
 import { BAD_TIME, NEED_KEYS } from '../shared/need.ts'
 import { deeds, fromPaws, isDeed, isSpeech } from '../shared/speech.ts'
@@ -25,6 +25,7 @@ import type { Journal, Step } from './journal.ts'
 import { ALL_FOR_FIRE, lean, presentAt, type Heard } from './present.ts'
 import { LONG_ANSWER, NEAR_LIMIT, SHORT_MONEY, whyBored, whyLong } from './long.ts'
 import { alike, words as wordsIn } from './alike.ts'
+import { sameThing } from './didof.ts'
 import { buildingOf, namesWork, promises, serves } from './chosen.ts'
 import type { Memory } from './memory.ts'
 import { ALL_TOOLS, INSIDE, toolsFor } from './mind-tools.ts'
@@ -124,15 +125,10 @@ function selfLines(j: Step): { at: number; text: string }[] {
   return self.map(text => ({ at: j.at, text }))
 }
 
-/** He made or built a thing in this act: which of the tries that came to nothing were for it? Those by the same act that speak of this thing, or in which there was nothing but what he has used now. */
-function solved(name: string, input: Record<string, unknown>, news: readonly string[]): ((found: string) => boolean) | undefined {
-  const made = news.map(t => /^(?:Made|Built) (?:a thing: )?(?!a fire$)(.+)$/.exec(t)?.[1]).find(Boolean), act = name === 'try' ? actOf(String(input.action ?? ''), String(input.idea ?? ''), {}) : undefined
-  if (!made || (name === 'try' && !act)) return
-  const thing = wordsIn(made), used = wordsIn([input.things].flat().filter(v => typeof v === 'string').join(' '))
-  return found => {
-    const [, by, of = '', came = ''] = /^You tried to (\w+) (.+?)\. (.*)$/s.exec(found) ?? []
-    return !!by && (!act || by === act) && ([...thing].some(w => wordsIn(came).has(w)) || (!!act && [...wordsIn(of)].every(w => used.has(w))))
-  }
+/** He made or built a thing in this act: which of the tries that came to nothing were for it? Only those that began to be this thing. What he tried with the same stuff can have been for another one. */
+function solved(news: readonly string[]): ((found: string) => boolean) | undefined {
+  const made = news.map(t => /^(?:Made|Built) (?:a thing: )?(?!a fire$)(.+)$/.exec(t)?.[1]).find(Boolean)
+  return made ? found => { const thing = /\bIt begins to be (.+?)\. (?:Then|But)\b/.exec(found)?.[1]; return !!thing && sameThing(thing, made) } : undefined
 }
 
 /** The thought that goes with an act, and the act without it. */
@@ -796,7 +792,7 @@ export class Mind {
     const said = tried && `You ${tried[0]!.toLowerCase()}${tried.slice(1).replace(/\. It did not work$/, '')}`, did = `${said}.` // what he tried stays with what came of it: "It lies in the air" alone says nothing later
     if (failed && said && why) world.grown.drives!.failed(said, why, world.now())
     if (grows('sense')) for (const t of news) { const made = /^Made (a fire)$/.exec(t); if (made) wishes.managed(`You tried to make ${made[1]}.`) }
-    if (grows('sense') && !failed) { const is = solved(name, input, news); if (is) wishes.managed(is) }
+    if (grows('sense') && !failed) { const is = solved(news); if (is) wishes.managed(is) }
     if (!w || INSIDE.has(name) || !world.grown.drives) return
     // Did he do it for his plan? His own words for the wish and the open step say it, and only an act that changes something counts.
     const step = openStep(w), about = wordsIn(`${w.text} ${step?.text ?? ''}`), at = [input.what, input.things, input.on, input.idea, input.thing, input.target, (name === 'put_down' || name === 'pick_up') && !input.what && !input.thing && movedIn(news)], text = (all: unknown[]) => wordsIn(all.flat().filter(v => typeof v === 'string').join(' ')), of = text([name === 'try' ? input.action : name === 'put_down' || name === 'pick_up' ? '' : name, ...at]), mine = [...of].some(x => about.has(x))

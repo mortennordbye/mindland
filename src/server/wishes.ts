@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import { NOT_IN_IT } from './sights.ts'
 import { DAY, dayNumber, HOUR, hourOf, LIGHT, partOfDay } from '../shared/clock.ts'
-import { stuffIn } from '../shared/craft.ts'
+import { plainOf, stuff, stuffIn } from '../shared/craft.ts'
 import { unwished } from '../shared/fire.ts'
 import { grows } from '../shared/grow.ts'
 import { homesOf, isStray, type Built } from '../shared/made.ts'
@@ -9,13 +9,14 @@ import { seasonOf, SEASONS, YEAR, yearDay, type Since } from '../shared/seasons.
 import { LOW, type Needs, type State } from '../shared/state.ts'
 import type { NeedKey } from '../shared/need.ts'
 import { begun, called } from './begun.ts'
+import { sameThing } from './didof.ts'
 import { load, save } from './keep.ts'
 import { amount } from './present.ts'
 import { Shelf } from './shelf.ts'
 import { cut } from './speech.ts'
 
 /** One step of his plan, in his own words. done, gone: he said so. gone: he gave it up. why: his words for it. */
-export type PlanStep = { text: string; done?: true; gone?: true; why?: string; at?: number } // at: when he wrote it, in the time of his life. Older steps have none
+export type PlanStep = { text: string; done?: true; gone?: true; why?: string; at?: number; came?: string; had?: number } // at: when he wrote it, in the time of his life. Older steps have none. came: what he did for it since then. had: how many he had of what he wants to find. See cameOf()
 export type Wish = {
   id: number; at: number; text: string
   when: string // his own words for when it comes back, or empty
@@ -40,7 +41,7 @@ export type Wish = {
   stood?: number // when it last left the front
   acts?: { since: number; times: number } // what he did for it since a step was last over. By the wish and not by the step: the night gives a step other words
   stands?: { far: number; at: number } // the building of this wish that is not whole: so many hours of work are in it, and when that last changed
-  behind?: true // the night gave it to him while a building was half done. It comes in front when that work is done or stands still, see takeTurns()
+  behind?: number // since when it waits, in the time of his life: the night gave it to him while a building was half done. It comes in front when that work is done or stands still, and in any case after LONGEST
   holds?: number // it stands in front only as long as he is hungry, or in its part of the day: the number of the wish whose place it holds
 }
 /** "each morning", "every evening". day: he named no time. */
@@ -62,6 +63,9 @@ const FOUND = 3
 const SOON = 2 * HOUR // two acts for a waiting wish within this time are no chance
 export const LONG_WORK = HOUR // nobody works so long for a thing by chance
 const IN_VAIN = 4 // so often the same try comes to nothing while a wish stands in front, and then another one has its turn
+const LONGEST = 4 * DAY // so long at most a new wish waits behind a building, also when he works on it each day
+/** Warmth, water, sleep and his health do not wait behind a building. */
+const PRESSING = /\b(?:warm\w*|cold|frost\w*|freez\w*|coat|cloak|blanket|ill|sick|illness|fever|wounds?)\b/i
 const STUCK = 2 * DAY, OFTEN = 6 // for so long, and so many acts for one wish, and no step of it is over. As in drives.ts
 export const SHORT = 110
 /** A short piece of a text: whole sentences when they fit, else whole words. */
@@ -203,24 +207,28 @@ const CARRIES: [RegExp, (h: Built[]) => boolean, string][] = [
   [/^(?:raise|set|set up|put up|stand|build|dig in) (?:(?:the|other|more|three|two|last|whole|strong) )*posts\b.*\bcorners?\b/i, h => h.filter(b => b.what === 'post' && b.left <= 0).length >= 4, 'A post stands at each corner.'],
   [/^(?:bind|tie|lay|put|set|build) (?:(?:the|strong|long) )*beams\b.*\bposts\b/i, h => h.some(b => b.what === 'beams' && b.left <= 0), 'The beams lie on the posts.'],
 ]
-/** A step whose end is that a fire burns: "Make a fire", "Find a stone to strike, so the sparks will come". Not one for a certain place or hour, and not one for each time: "Feed the fire before noon". */
-const FIRE = '(?:fires?|flames?|sparks?)', LIGHTS = new RegExp(`^(?:make|light|start|build|kindle|strike)\\s+(?:up\\s+)?(?:(?:the|my|an?|new|small|good|warm|real)\\s+)*${FIRE}\\b|\\bso\\b[^.;]*\\b${FIRE}\\s+(?:(?:can|could|will|may)\\s+)?(?:comes?|catch(?:es)?|takes?|starts?)\\b`, 'i')
-const EACH_TIME = /\b(?:each|every|always|whenever|when|again|tonight|tomorrow|until|till|before|after|all night|by|near|beside|inside|outside|under|at|not)\b/i
-/** "Find one more smooth stone". A step to fetch or to bring it is about where it lies then, and nobody sees that here. */
-const FINDS = /^(?:find|look for|search for|pick up|take|gather|get)\s+(?:me\s+)?(one more|another|an?|one|a second|a third)\s+(.+)$/i, FIND_CUT = /[,;.(]|\s+(?:so|for|to|from|by|at|near|that|which|with|in|on|under|and|until)\b/i
-/** What he did after he wrote this step, and what is there now, when that is its end. */
+/** Behind the thing in such a step nothing more can stand than why he wants it. "In the oven", "with a lid", "that burns all night" and "to the posts" ask for more than the thing. */
+const WHY = String.raw`(?:,? so (?:that )?(?:I|we|my|the (?!fire|flame|spark)|a |no )\b[^,;.]*)?\.?$`
+/** A step whose end is that a fire burns: "Make a fire", "Find a stone to strike, so the sparks will come". */
+const LIGHTS = new RegExp(`^(?:make|light|start|build|kindle) (?:up )?(?:(?:the|my|an?|new) )*fire${WHY}|^(?:find|look for|get) (?:an?|another|one more|a second) (?:\\w+ ){0,2}stone(?: to strike)?,? so (?:that )?(?:the|an?) (?:fire|sparks?) (?:can |could |will )?(?:comes?|catch(?:es)?|starts?)\\.?$`, 'i')
+const FINDS = new RegExp(`^(?:find|look for|search for|gather|get) (one more|another|an?|one|a second|a third) ([^,;.]+?)${WHY}`, 'i'), MAKES_ONE = new RegExp(`^(?:make|weave|twist|carve|tie|build) (?:me )?(?:an?|one|another) ([^,;.]+?)${WHY}`, 'i')
+/** For another hour, or not for one time only. */
+const EACH_TIME = /\b(?:each|every|always|whenever|when|again|tonight|tomorrow|until|till|before|after|not)\b/i
+/** What he did after he wrote this step, and what is there now, when that is its end. Only when the whole step is about this one thing: what stands here must be true, and in doubt nothing does. */
 function cameOf(step: PlanStep, s: State): string | undefined {
   const { text, at } = step, since = at === undefined ? [] : s.events.filter(e => e.at - (s.away ?? 0) > at).map(e => e.text) // an older step has no time, and then nobody knows what came after it
-  if (MORE_IN.test(text)) return
-  if (LIGHTS.test(text)) return !EACH_TIME.test(text) && !FOR_ANOTHER.test(text) && since.includes('Made a fire') ? 'You have made a fire since you wrote this.' : undefined
-  const [, many = '', rest = ''] = FINDS.exec(text) ?? [], kind = rest && stuffIn(rest.split(FIND_CUT)[0]!)
-  if (kind) {
-    const has = s.carry[kind]?.n ?? 0, more = /more|another/i.test(many), found = since.some(t => { const m = /^(?:Gathered|Picked up|Took) (?:the )?(?:\d+ )?(.+)$/.exec(t); return !!m && stuffIn(m[1]!) === kind })
-    // With "one more" nobody knows how many he had when he wrote it, but with three one of them is one more.
-    return found ? `You have found ${amount(kind, 1)} since you wrote this.` : has >= (more || /third/i.test(many) ? 3 : /second/i.test(many) ? 2 : 1) ? `You have ${amount(kind, has)} with you.` : undefined
+  if (MORE_IN.test(text) || EACH_TIME.test(text)) return
+  if (LIGHTS.test(text)) { if (since.includes('Made a fire')) return 'You have made a fire since you wrote this.' }
+  const [, many = '', what = ''] = FINDS.exec(text) ?? [], kind = what && sameThing(what, what) ? stuffIn(what) : undefined
+  if (kind && sameThing(what, stuff(kind).one)) {
+    // "Gathered 1 stone" can be his own one from his own heap. So it counts what he has, in his paws and in all his heaps.
+    const has = s.carry[kind]?.n ?? 0, all = s.heaps.reduce((n, h) => n + (h.has[kind]?.n ?? 0), has), more = /more|another/i.test(many)
+    if (all > (step.had ??= all)) return `You have more ${plainOf(kind)} now than when you wrote this.`
+    // With three, one of them is one more, but only for an older step: for another one it is known how many he had.
+    return has >= (more ? (at === undefined ? 3 : Infinity) : /third/i.test(many) ? 3 : /second/i.test(many) ? 2 : 1) ? `You have ${amount(kind, has)} with you.` : undefined
   }
-  const thing = /^(?:make|weave|twist|carve|tie|build)\s+(?:me\s+)?(?:an?|one|another|a second)\s+(.+)$/i.exec(text)?.[1]?.split(FIND_CUT)[0]!.split(' of ')[0], name = thing && bareName(thing)
-  if (name && since.map(t => /^(?:Made|Built) (?:a thing: )?(?:(?:the|an?) )?(?:\d+ )?(.+)$/.exec(t)?.[1]).some(o => o && (bareName(o) === name || (stuffIn(o) !== undefined && stuffIn(o) === stuffIn(name))))) return `You have made ${/^[aeiou]/.test(name) ? 'an' : 'a'} ${name} since you wrote this.`
+  const thing = MAKES_ONE.exec(text)?.[1]
+  if (thing && since.some(t => { const m = /^(?:Made|Built) (?:a thing: )?(.+)$/.exec(t); return !!m && sameThing(m[1]!, thing) })) return `You have made ${/^[aeiou]/i.test(thing) ? 'an' : 'a'} ${thing} since you wrote this.`
 }
 /** Looks at each step that he has not called over, see ENDS and LACKS. Only a few kinds: to get well, a thing of his with its name, what carries his house, and what he made or found after he wrote the step, see cameOf(). In doubt a step stays as it is. said: does this stand before him already, or a line about one of these parts? Then it is not said once more beside the step. */
 export function markEnds(w: Wish | undefined, s: State, now: number, said: (text: string, parts: readonly Built[]) => boolean = () => false): void {
@@ -232,7 +240,8 @@ export function markEnds(w: Wish | undefined, s: State, now: number, said: (text
     if (well) { if (!s.body.sick && !MORE_IN.test(step.text.slice(well.index + well[0].length).replace(/\band (?:eat|drink|sleep|rest) only\b/i, ''))) ENDS.set(step, s.events.findLast(e => /^(?:Became ill|Was well again)/.test(e.text))?.text === 'Was well again' ? 'The fever is gone.' : 'You are not ill now.'); continue }
     const carries = grows('home') && grows('turns') && !MORE_IN.test(step.text) ? CARRIES.find(([r]) => r.test(step.text)) : undefined, houses = carries ? homesOf(s.built).filter(h => h.kind === 'house') : []
     if (carries && houses.length === 1 && carries[1](houses[0]!.parts)) { ENDS.set(step, carries[2]); continue }
-    const came = grows('turns') ? cameOf(step, s) : undefined
+    const came = grows('turns') ? step.came ?? cameOf(step, s) : undefined
+    if (came && / since you wrote this\.$/.test(came)) step.came = came // what happened is not kept for long, and this stays true
     if (came) { ENDS.set(step, came); continue }
     const all = meantIn(step.text, s), of = all.map(t => (t.part ? undefined : begun({ ...s, built: t.parts }, now)[0]))
     if (!all.length || all.some(t => t.part && t.parts[0]!.left > 0)) continue
@@ -354,7 +363,7 @@ export class Wishes {
     const spent = !f || !could(f) || Math.max(0, ...this.#vain.values()) >= IN_VAIN, off = !spent && !can(f) && lived - f.front! >= HOUR // off: all of it that is left is for another part of the day
     if (!spent && !off && partFor(f) === part) return false
     // What the night gave him waits behind the building that he began. When nothing more can be done for the wish in front, it does not: perhaps it is the tool for that work.
-    const waiting = this.open.filter(w => w !== f && could(w)).sort((a, b) => stood(a) - stood(b)), building = this.#building(lived), old = building ? waiting.filter(w => !w.behind) : waiting, rest = spent && !old.some(can) ? waiting : old, all = rest.filter(can)
+    const waiting = this.open.filter(w => w !== f && could(w)).sort((a, b) => stood(a) - stood(b)), building = this.#building(lived), old = building ? waiting.filter(w => !this.#behind(w, lived)) : waiting, rest = spent && !old.some(can) ? waiting : old, all = rest.filter(can)
     const held = (id?: number, from = all): Wish | undefined => { const w = from.find(o => o.id === id); return w && past(w, soon) ? held(w.holds, from.filter(o => o !== w)) : w }
     const back = held((f ?? this.#f.wishes.filter(w => w.is !== 'open').sort((a, b) => b.ended! - a.ended!)[0])?.holds) // the one in front can also have ended
     const over = spent || f.holds !== undefined || past(f), long = !!f && lived - f.front! >= DAY
@@ -381,6 +390,7 @@ export class Wishes {
     if (far === undefined) delete w.stands; else w.stands = { far, at: lived }
     this.#save()
   }
+  #behind = (w: Wish, lived: number): boolean => typeof w.behind === 'number' && lived - w.behind < LONGEST
   /** The wish with a building that is half done and that he can go on with. When it stood still for two of his days, also while it had its turn, it holds back nothing any more: then something is missing for it, and a new wish can be the way to that. And in any case after twice that time. */
   #building(lived: number): Wish | undefined {
     return this.open.find(w => {
@@ -411,12 +421,12 @@ export class Wishes {
     for (const s of over) { s.done = true; s.why = ENDS.get(s)!; ENDS.delete(s) }
     if (over.length) { delete w.acts; this.#save() }
   }
-  /** May the night put this one in front? By day he chooses himself. The night would choose the same one each time, so only one that is not about food, and that never stood there and has no part of the day of its own when another one does. And none while a building of his is half done and he can go on with it. fresh: this night gave it to him, and then it waits behind that work. */
+  /** May the night put this one in front? By day he chooses himself. The night would choose the same one each time, so only one that is not about food, and that never stood there and has no part of the day of its own when another one does. And none while a building of his is half done and he can go on with it. fresh: this night gave it to him, and then it waits behind that work, but no longer than LONGEST. What his body needs never waits. */
   mayLead(w: Wish, lived?: number, fresh = false): boolean {
     if (wantsFood(w.text) || (this.front && (w.stood !== undefined || w.front !== undefined || partFor(w)))) return false
     const building = grows('turns') && lived !== undefined ? this.#building(lived) : undefined
-    if (!building || building === w) return true
-    if (fresh && !w.works) { w.behind = true; this.#save() }
+    if (!building || building === w || PRESSING.test(w.text) || aboutNeed(w.text, 'water') || aboutNeed(w.text, 'sleep') || (w.behind !== undefined && !this.#behind(w, lived!))) return true
+    if (fresh && !w.works) { w.behind ??= lived!; this.#save() }
     return false
   }
   /** Did he do something for it since it stands in front, or choose it? Else it is only what he wants. */
@@ -426,7 +436,7 @@ export class Wishes {
     const had = w.plan ?? [], over = new Map(had.filter(s => !seen(s) && (s.gone || s.why)).map(s => [plain(s.text), s])), was = had.map(s => plain(s.text)).join('|')
     const done = new Set(had.filter(s => s.done && !seen(s)).map(s => plain(s.text))), plan = steps.map(s => ({ ...s, text: cut(s.text.trim(), STEP_LONG) })).filter(s => s.text).slice(0, MOST_STEPS)
     const old = new Map(had.map(s => [plain(s.text), s]))
-    if (plan.length) w.plan = plan.map(s => { const o = over.get(plain(s.text)), at = old.has(plain(s.text)) ? old.get(plain(s.text))!.at : lived; return { text: s.text, ...(at !== undefined && grows('turns') && { at }), ...(s.done || done.has(plain(s.text)) ? { done: true as const } : o?.gone && { gone: true as const }), ...(o?.why && { why: o.why }) } })
+    if (plan.length) w.plan = plan.map(s => { const o = over.get(plain(s.text)), was = old.get(plain(s.text)), at = was ? was.at : lived; return { text: s.text, ...(at !== undefined && grows('turns') && { at }), ...(was?.came && { came: was.came }), ...(was?.had !== undefined && { had: was.had }), ...(s.done || done.has(plain(s.text)) ? { done: true as const } : o?.gone && { gone: true as const }), ...(o?.why && { why: o.why }) } })
     else { delete w.plan; delete w.works }
     if (works && w.plan) this.#works(w, lived)
     if (lived !== undefined && w.plan?.map(s => plain(s.text)).join('|') !== was) w.moved = lived
