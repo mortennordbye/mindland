@@ -20,6 +20,7 @@ export class Matters {
   save(): void { const f = this.matter.file; if (f === this.#saved) return; save(this.#file, f); this.#saved = f }
 }
 
+export const OWN = 'own' // in the place of the law: he put it together himself. It is no stuff of nature, so no question is about it
 export const MOST_KNOWN = 6
 const MOST_PARTS = 3
 const an = (t: string) => `${/^[aeiou]/i.test(t) ? 'an' : 'a'} ${t}`
@@ -39,7 +40,8 @@ export function knownOf(have: Have, ways: readonly Way[], matter: Matter): strin
     const t = text(from), line = `${t[0]!.toUpperCase()}${t.slice(1)}`
     if (mayReachHim(line)) out.add(line)
   }
-  const made = matter.file.kinds.filter(k => k.of.length && (held.has(k.id) || k.of.some(o => held.has(kind(o)?.id ?? '')))).sort((a, b) => Number(held.has(b.id)) - Number(held.has(a.id)) || b.at - a.at)
+  // What he made with his own paws has its name and its place already. "Sticks became a plain lump" is not true of his tray.
+  const made = matter.file.kinds.filter(k => k.of.length && k.law !== OWN && (held.has(k.id) || k.of.some(o => held.has(kind(o)?.id ?? '')))).sort((a, b) => Number(held.has(b.id)) - Number(held.has(a.id)) || b.at - a.at)
   for (const k of made) say(k.of, from => `${from} became ${an(k.one)}.`)
   // A way with only the old stuff is told by trying.ts already.
   const own = ways.filter(w => w.of.some(o => { const k = kind(o); return !!k && k.id[0] === '~' && held.has(k.id) })).sort((a, b) => b.at - a.at)

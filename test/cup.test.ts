@@ -96,3 +96,10 @@ test('what is not about water in the cup stays as it was', t => {
 test('the clock went back, or a pause: the cup has no time for it', t => {
   const { w } = life(t); full(w); w.putDown('ground'); const c = w.grown.part('cup')!; c.held(DAY); c.pulse!(w.state, w.now()); assert(inside(w)!.water > 0.9); c.wentBack(w.now(), DAY); t.mock.timers.tick(HOUR); c.pulse!(w.state, w.now()); assert(inside(w)!.water > 0.9)
 })
+test('he is thirsty, and his full cup stands some steps away: he goes to it, and to the water when it is empty or nearer', t => {
+  const { w } = life(t), s = w.state, goes = () => { const was = [s.x, s.z] as const, says = w.goNear('drink', 'water'); t.mock.timers.tick(HOUR / 6); s.activity = { kind: 'idle' }; const end = [w.state.x, w.state.z] as const; Object.assign(w.state, { x: was[0], z: was[1] }); return { says, end } }
+  full(w); const [x, z] = [s.x, s.z]; assert.match(w.putDown(), /./); const cup = s.items.find(i => i.id === 'cup')!, off = spot(8, 4); Object.assign(s, { x: off[0], z: off[1] }); w.changed()
+  assert(Math.hypot(cup.x - off[0], cup.z - off[1]) > 2.5 && Math.hypot(x - off[0], z - off[1]) < 9); const o = goes(); assert.match(o.says ?? '', /You walked to the clay cup\./); assert(Math.hypot(o.end[0] - cup.x, o.end[1] - cup.z) < 1.8)
+  Object.assign(w.state, { x: o.end[0], z: o.end[1] }); assert.match(w.drink(), /^You drank the water from the clay cup\./)
+  w.state.activity = { kind: 'idle' }; w.state.holding = null; Object.assign(w.state, { x: off[0], z: off[1] }); assert.doesNotMatch(goes().says ?? '', /cup/, 'it is empty')
+})

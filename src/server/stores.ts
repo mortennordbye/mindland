@@ -1,5 +1,5 @@
 /** The places that keep his things, as he uses them: hanging food and other things on a rack or a line, and what he sees there. The rule for what each place does is in src/shared/store.ts. */
-import { actOf, fill, form, groupIn, list, namesIn, parse, plainOf, some, stuff, stuffIn, type Action, type FormName, type Have } from '../shared/craft.ts'
+import { actOf, fill, form, fuelIn, groupIn, list, namesIn, parse, plainOf, some, stuff, stuffIn, type Action, type FormName, type Have } from '../shared/craft.ts'
 import { design, builtBy, distanceTo, homesOf, outOf, roofed, vesselOf, type Batch, type Built, type Goods, type Heap } from '../shared/made.ts'
 import { grows } from '../shared/grow.ts'
 import { carries, hangsUnder, whyNot } from '../shared/hung.ts'
@@ -235,7 +235,7 @@ export class Stores {
 
   /** said: his words for it. "The empty basket" and "the basket with the roots" are not the one that only stands nearer. */
   #standing(kind: string, said = '') {
-    const all = this.#p.heaps().filter(h => vesselOf(h) === kind), has = (h: Heap) => Object.keys(inside(h)), named = said.split(/\bbasket\b|\bpot\b/)[1]?.split(/,|\band\b|\bor\b|\b(?:with|full of|of|holding)\b/).map(o => stuffIn(o)).filter(k => k)
+    const all = this.#p.heaps().filter(h => vesselOf(h) === kind), has = (h: Heap) => Object.keys(inside(h)), named = said.toLowerCase().split(/\bbasket\b|\bpot\b/)[1]?.split(/,|\band\b|\bor\b|\b(?:with|full of|of|holding)\b/).map(o => stuffIn(o)).filter(k => k)
     return (/\bempty\b/.test(said) ? all.find(h => !has(h).length) : named?.length ? all.find(h => named.every(k => has(h).includes(k!))) ?? all.find(h => named.some(k => has(h).includes(k!))) : undefined) ?? all[0]
   }
   /** "The basket with the leaves", "the basket and all that is in it", "the empty basket": he means the whole of it. Which one it is. */
@@ -337,7 +337,7 @@ export class Stores {
   /** "on the shelf", "in the basket". */
   whereFind(id: string): string { const b = this.#s.built.find(b => b.id === id), h = b ? undefined : this.#s.heaps.find(h => h.id === id), v = h && vesselOf(h); return b ? (design(b.what).surface ? `on the ${b.name}` : inOn(b, b.name)) : v ? `in the ${v}` : 'on the ground' }
 
-  #goods(b: Built, h: Heap, more: string[] = []) { return list([...Object.entries(h.has).map(([k, o]) => { const damp = hangsOn(b) || k.startsWith('dried ') ? dampOf(k, o, true) : '', smells = o.old > 0.7 && !!stuff(k).food; return damp && !(k.startsWith('dried ') && damp === 'hard and dry') && !(smells && damp.startsWith('still fresh')) ? `${some(o.n, k)} (${damp}${smells ? ', and they smell old' : ''})` : noted(k, o) }), ...more]) }
+  #goods(b: Built, h: Heap, more: string[] = []) { return list([...Object.entries(h.has).map(([k, o]) => { const damp = hangsOn(b) || k.startsWith('dried ') ? dampOf(k, o, true) : '', smells = o.old > 0.7 && !!stuff(k).food; return damp && !(k.startsWith('dried ') && damp === 'hard and dry') && !(smells && damp.startsWith('still fresh')) ? `${some(o.n, k)} (${damp}${smells ? ', and they smell old' : ''})` : grows('sense') && hangsOn(b) && fuelIn(k) > 0 && !stuff(k).food && o.wet <= 0.1 ? `${some(o.n, k)} (dry)` : noted(k, o) }), ...more]) }
   /** One line of all that he sees round him. */
   tells(b: Built, h: Heap) { return `${big(inOn(b, called(b), this.#s.built))}: ${this.#goods(b, h)}.` }
   /** What he sees in or on the thing that he looks at. */

@@ -4,10 +4,12 @@ import { test } from 'node:test'
 import { at, fire, shelter, spot, thing } from './home.ts'
 import { his, WET } from './his.ts'
 import { wants, wantsOf } from '../src/server/begun.ts'
+import { knownOf } from '../src/server/matters.ts'
 import { presentOf } from '../src/server/present.ts'
 import { HOUR } from '../src/shared/clock.ts'
-import { fill, form, FORMS, stuff, type FormName, type Have } from '../src/shared/craft.ts'
+import { fill, form, FORMS, plainOf, stuff, type FormName, type Have } from '../src/shared/craft.ts'
 import { outOf } from '../src/shared/made.ts'
+import { Matter } from '../src/shared/matter.ts'
 import { roofOver } from '../src/shared/store.ts'
 
 test('a work names those of his things that go into it, and what is not there', t => {
@@ -114,4 +116,19 @@ test('charcoal in cold ash is named, and with the words of the line he takes it'
   for (const off of [0.8, 5]) for (const [act, name] of [['pick_up', 'thing'], ['gather', 'what']] as const) for (const what of ['charcoal', 'pieces of charcoal', 'the charcoal in the cold ash', 'charcoal from the ash']) {
     ash(off, 20, 6); const { says } = await l.act(act, { [name]: what }); assert.ok((l.s.carry.charcoal?.n ?? 0) > 0, `${act} ${what} ${off}: ${says}`)
   }
+})
+test('from some steps away he sees what hangs on his rack, and that the fire burns', async t => {
+  const l = his(t), p = spot(12, 1, 2.2), b = thing(l.w, 'drying rack', { x: p[0] + 5, z: p[1], turn: 0 }, { mix: fill(form('drying rack'), { stick: 9, vine: 3 }).mix })
+  l.stand(p); l.s.heaps = [{ id: 'h900', x: b.x, z: b.z, in: b.id, has: { herbs: { n: 4, old: 0, wet: 0 }, fern: { n: 3, old: 0, wet: 0 } } }, { id: 'h901', x: b.x, z: b.z + 0.8, has: { roots: { n: 2, old: 0, wet: 0 } } }]; l.w.changed()
+  for (const what of ['drying rack', 'the rack', 'my drying rack']) assert.match(l.w.lookAt(what), /4 bunches of herbs/, what); assert.match(l.w.lookAt('drying rack'), /3 ferns \(dry\)/); assert.match((await l.act('look_at', { target: 'drying rack' })).says, /4 bunches of herbs/)
+  for (const off of [0.8, 5, 8]) { l.stand(p); l.s.fires = [{ id: 'f900', x: p[0], z: p[1] + off, until: l.w.now() + 3 * HOUR }]; l.w.changed(); for (const what of ['fire', 'the fire']) assert.match(l.w.lookAt(what), /The fire burns/, `${what} ${off}`) }
+})
+test('dry ferns are dry, and nothing in the words reads as wet', t => {
+  const l = his(t), p = spot(12, 1, 2.2), look = (wet: number, k = 'fern') => { l.stand(p); l.s.heaps = []; l.s.carry = { [k]: { n: 3, old: 0, wet } }; return l.w.lookAt(plainOf(k)) }
+  assert.match(look(0), /It is dry\./); assert.doesNotMatch(look(0), /water|wet/); assert.match(look(0.8), /It is wet now\./); assert.doesNotMatch(look(0.8), /dry/); assert.doesNotMatch(look(0.25), /dry|is wet/); assert.match(look(0, 'grass'), /dry/); assert.doesNotMatch(look(0, 'roots'), /It is dry/)
+})
+test('what he made with his own paws is not told as a lump that something became', () => {
+  const m = new Matter(), stiff = { kg: 1, hard: 0.6 } as never
+  const tray = m.add({ ...(stiff as object), is: 'a stiff tray', shape: 'lump', depth: 1, of: ['stick'], law: 'own' } as never, 1)!, glass = m.add({ ...(stiff as object), is: 'glass', shape: 'lump', depth: 1, of: ['stick'], law: 'some law' } as never, 2)!
+  assert.equal(knownOf({ stick: 2, [tray.id]: 1 }, [], m).length, 1, 'only what came of it in another way'); assert.deepEqual(knownOf({ [tray.id]: 1 }, [], m), []); assert.equal(knownOf({ [glass.id]: 1 }, [], m).length, 1)
 })
