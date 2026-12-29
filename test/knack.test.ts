@@ -6,7 +6,7 @@ import { DRY, his, WET } from './his.ts'
 import { HIS } from './ways.ts'
 import { toolsFor } from '../src/server/mind-tools.ts'
 import { actWords } from '../src/server/onmind.ts'
-import { forWords, kept, mayTake, reasonIn } from '../src/server/reasons.ts'
+import { forWords, kept, mayTake, openIn, reasonIn } from '../src/server/reasons.ts'
 import { outside } from '../src/server/window.ts'
 import { World } from '../src/server/world.ts'
 import { Purse } from '../src/server/cost.ts'
@@ -161,6 +161,16 @@ test('a reason ends with its work, also for a work that never began, and when he
   const { says } = await act('try', { action: 'burn', things: ['1 pole'], on: 'fire' }); assert.equal(all(w, 'pole'), 1, says); assert.match(says, /You took 1 pole that you kept for the beams\.$/)
 })
 
+test('stones that he kept for another work still strike his fire, and the sticks beside them do not go into it until he is cold', async t => {
+  const { s, act } = his(t, DRY, ON); s.carry = {}; s.heaps = [pile('h', [s.x + 0.8, s.z], { flint: 2, stick: 4, grass: 3 }, 'the beams')]
+  const strike = { action: 'hit', things: ['2 dark smooth stones'], idea: 'a fire' }, first = await act('try', strike)
+  assert.doesNotMatch(first.says, /You have no dark smooth stones?|dark smooth stones? beside you lies? there for/); assert.deepEqual(openIn(s, s.heaps[0]!, 'hit flint a fire'), { flint: s.heaps[0]!.has.flint }); assert.deepEqual(openIn(s, s.heaps[0]!, 'weave a rope'), {})
+  s.body.warm = 36; assert(mayTake(s, s.heaps[0]!, 'hit flint a fire'), 'he is cold')
+})
+test('bring: the log is too much on top of the sticks, so he walks once more for it', async t => {
+  const o = his(t, DRY, ON), { s } = o; s.carry = {}; s.heaps = [pile('far', [s.x + 14, s.z], { stick: 5, stone: 2, log: 1 })]
+  const says = await fetch(o, 'here', [['stick', 5], ['log', 1]]); assert.match(says, /^You walked back twice\. 5 sticks and 1 log lie there now\.$/)
+})
 test('his paws light a fire only for food that he lays on it, never with his poles, and not when one burns that he goes to', async t => {
   const kit = { flint: 2, stone: 1, grass: 6, stick: 8 }
   const go = async (input: Record<string, unknown>, has: Record<string, number> = kit, holds: Record<string, number> = {}, fire = 0, name = 'try') => {

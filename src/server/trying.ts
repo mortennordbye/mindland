@@ -37,7 +37,7 @@ import { Woodwork } from './woodwork.ts'
 import { deadWords, Firewood, ofLand } from './firewood.ts'
 import type { Body } from './making.ts'
 import { NO_PLAY, Playing } from './playing.ts'
-import { forWords, kept, liesFor, mayTake, sameReason } from './reasons.ts'
+import { forWords, kept, liesFor, mayTake, openIn, sameReason } from './reasons.ts'
 import { words as wordsIn } from './alike.ts'
 import { Clothes, noted } from './clothes.ts'
 import { OVER } from '../shared/clothes.ts'
@@ -118,6 +118,7 @@ const RISKY = 0.05 // from here on a food makes him ill often enough to matter: 
 const DRY_WORD = /\b(dry|dead|tinder|kindling|firewood)\b/i, WET = 0.3, DRY = 0.1 // from here on he sees that it is wet, as in dampOf() of store.ts, and up to here that it is dry
 const SMALL_MEAL = 14 // what fills his belly a little
 const FRESH_NEAR = 15 // metres
+const COVERS: ReadonlySet<string> = new Set(['roof', 'wall']) // stuff that lies on these and is no part of them slides down
 const GROUND_FIRST = /^((down|right) )?((on|onto|in|at|to|over) )?((the|my|this|bare|dry|wet|soft|green|open|long|flat) )*(ground|grass|floor|heap|earth|here)\b/i
 const SOUP = /\b(pot|soup|stew|tea|boil\w*)\b/i
 const NEXT_PART = /\b(next|other|another|second|third|fourth|new) (\w+ )?(corner|post)\b|\bbeams?\b/i
@@ -270,7 +271,7 @@ export class Trying {
   /** All that he can use now: in his paws, and beside him. */
   have(said = this.#said): Have {
     const out: Have = {}
-    for (const g of [this.#s.carry, ...this.heaps().filter(h => this.#mayTake(h, said)).map(h => h.has)]) for (const [k, b] of Object.entries(g)) out[k] = (out[k] ?? 0) + b.n
+    for (const g of [this.#s.carry, ...this.heaps().map(h => (said === undefined ? h.has : openIn(this.#s, h, said)))]) for (const [k, b] of Object.entries(g)) out[k] = (out[k] ?? 0) + b.n
     if (this.#lent) out[this.#lent.what] ??= 1
     return out
   }
@@ -296,7 +297,7 @@ export class Trying {
     this.#said = all
     try {
       const had = does(), took = saved.flatMap(h => { const o = s.heaps.find(o => o.id === h.id)?.has, less_ = Object.keys(h.has).flatMap(k => { const n = h.has[k]!.n - (o?.[k]?.n ?? 0); return n > 0 ? [some(n, k)] : [] }); return less_.length ? [`You took ${list(less_)} that you kept ${forWords(h.for!)}.`] : [] }), says = took.length ? `${had} ${took.join(' ')}` : had, a = s.activity, left = before !== undefined || (a !== was && !(a.kind === 'try' && didFail(a.then.event))) ? [] : this.heaps().filter(h => !this.#mayTake(h)), told = `${says} `.toLowerCase()
-      const of = left.flatMap(h => { const kinds = Object.keys(h.has).filter(k => named.includes(k) || told.includes(` ${plainOf(k)}`) || told.includes(` ${stuff(k).one}`)); return kinds.length ? [liesFor(h, kinds)] : [] })
+      const of = left.flatMap(h => { const open = openIn(s, h, all), kinds = Object.keys(h.has).filter(k => !open[k]).filter(k => named.includes(k) || told.includes(` ${plainOf(k)}`) || told.includes(` ${stuff(k).one}`)); return kinds.length ? [liesFor(h, kinds)] : [] })
       return of.length ? `${says.replace(/^You have no [^.]* in your paws or beside you\. ?/, '')} ${once(of)}`.trim() : says // "beside you" would be no truth
     } finally { this.#said = before }
   }
@@ -1534,17 +1535,25 @@ export class Trying {
     return !Object.keys(have).length ? undefined : all(k => fibrous(k) && !stuff(k).flat) ? 'weave' : Object.keys(have).some(fibrous) ? 'tie' : all(k => stuff(k).sticky) ? 'press' : 'stack'
   }
   /** He lays stuff on a work of his that is not done and that still takes it: "reeds on the left half of the roof". Then he goes on with it, and nothing slides down. On whole beams the roof comes next, and on the posts the beams. What the work does not take lies where it did before. undefined: he only lays it down. */
+  #onlyLies = false
   #ontoWork(parts: string[], on: string, many?: number): string | undefined {
     const s = this.#s, low = on.trim().toLowerCase()
+    if (this.#onlyLies) return
     if (BY.test(on) || GROUND_FIRST.test(on) && !/\bfloor\b/.test(low) || /^(in|into|inside|below|beneath|behind|against|at)\b/.test(low) || (AT_HOME.test(low) && !/\broof\b/.test(low)) || this.#b.heavy() || tooWeak(s, 'build')) return
     const b = this.#thing(on) ?? (/^((on|onto|over|across|to|the|my|top|of|four|all) )*posts$/.test(low) ? this.#home('house')?.parts.find(p => p.what === 'post') : undefined), goods: Have = {}
     if (!b || isOwn(b) || !(b.what in FORMS)) return
-    const roles = (o: Pick<Built, 'what'>) => Object.entries(form(o.what as FormName).roles).filter(([n, r]) => !r.stays && !(b.what === 'drying rack' && n === 'lace')), fits = (k: string, o: Pick<Built, 'what' | 'mix'>) => !stuff(k).tool && !stuff(k).food && !isDear(k) && roles(o).some(([n, r]) => r.is(stuff(k)) > 0 && (o.mix[n]?.has ?? 0) < r.need - 1e-6)
+    const roles = (o: Pick<Built, 'what'>) => Object.entries(form(o.what as FormName).roles).filter(([n, r]) => !r.stays && !(b.what === 'drying rack' && n === 'lace')), fits = (k: string, o: Pick<Built, 'what' | 'mix'>, full = false) => !stuff(k).tool && !stuff(k).food && !isDear(k) && roles(o).some(([n, r]) => r.is(stuff(k)) > 0 && (full || (o.mix[n]?.has ?? 0) < r.need - 1e-6))
     const kind = (p: string) => parse(this.#exact(p, true)), has = (p: string) => { const k = kind(p)?.what; return k && s.carry[k] ? k : undefined }
     const home = b.site ? this.#home('house') : undefined, next = home?.id === b.site && b.left <= 0 && (b.what === 'beams' || b.what === 'post') ? nextOf(home!) : undefined
     const open = [b, ...(b.what === 'beams' && b.left <= 0 ? s.built.filter(o => o.site === b.site && o.what === 'roof') : [])].find(o => o.left > 0 && parts.some(p => { const k = has(p); return k && fits(k, o) }))
     const begins = open ? undefined : next === 'roof' && b.what === 'beams' ? 'the roof of the house' : next === 'beams' && b.what === 'post' ? 'beams' : undefined, work = open ?? (begins && { what: next!, mix: {} })
-    if (!work) return
+    if (!work) {
+      const takes = COVERS.has(b.what) && parts.some(p => { const k = has(p); return k && fits(k, b, true) })
+      if (!takes || (b.left <= 0 && b.wear > 0.1)) return
+      const holds = parts.flatMap(p => { const k = has(p); return k ? [some(s.carry[k]!.n, k)] : [] })
+      if (b.left > 0) return once([this.goOn(called(b), STRETCH, {}), `It needs no more of that. You still hold ${list(holds)}.`]) // all of it is in there, and only the work is left
+      this.#onlyLies = true; try { return once([`The ${called(b)} is whole.`, ...parts.map(p => this.layDown(p, on, many))]) } finally { this.#onlyLies = false }
+    }
     const goes = parts.filter(p => { const k = has(p); return k && fits(k, work) }), rest = parts.filter(p => !goes.includes(p))
     for (const p of goes) { const { what, n } = kind(p)!; goods[what] = Math.min(many ?? (n || Infinity), s.carry[what]!.n) }
     if (!goes.length) return

@@ -230,6 +230,11 @@ test('"nobody has spoken to you" is only said when it is true, and a letter is n
   assert.match(people.about(people.find('Ingrid')!, born, 0), /has spoken to you once before, the last time on day 1/)
 })
 
+test('with \"between\" his words have a name: what he promises the dog is no promise to a voice', t => {
+  const l = life(t), now = l.clock.at, says = (to: string | undefined, words: string, voices = ['Ola']) => { const w = new Will(newDir()); w.after([{ name: 'say', input: { ...(to !== undefined && { to }), words } }], [words], '', now, voices); return w.begun.map(b => b.to) }
+  const FISH = "I'll give you some fish later."; assert.deepEqual([says(undefined, FISH), says('Ola', FISH), says('the voice', FISH)], [['Ola'], ['Ola'], ['Ola']])
+  for (const to of ['dog', 'the dog', 'myself']) assert.deepEqual(says(to, FISH), [], to); assert.deepEqual(says('Ola', FISH, ['Ola', 'Anna']), ['Ola'])
+})
 test('his own plans: an act that fits closes them, and nothing is said about what did not happen', t => {
   const l = life(t), now = l.clock.at
   for (const [said, name, input] of [['I will make a fire tonight before it gets dark.', 'try', { action: 'burn', things: ['3 sticks'] }], ['I will sleep under the big tree tonight.', 'sleep', {}], ['I want to talk to Ingrid about the sea.', 'say', { words: 'Hello' }], ['I will cook something in the pot.', 'try', { action: 'cook', things: ['2 mushrooms'] }]] as const) {

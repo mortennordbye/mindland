@@ -165,6 +165,10 @@ test('what he lays on a work that still takes it goes into the work, and the res
     ['6 reeds', 'left half of the roof', 'in'], ['6 reeds', 'the left half of the roof', 'in'], ['6 bunches of long grass', 'roof of the house', 'in'], ['2 poles', 'left half of the roof', 'in'], ['2 poles', 'beams', 'in'], ['2 poles and 6 reeds', 'left half of the roof', 'in'],
     ['2 roots', 'left half of the roof', /slides? down|does not stay/], ['stone axe', 'left half of the roof', /slides? down|does not stay/], ['6 reeds', 'beside the left half of the roof', 'down'], ['6 reeds', 'under the roof', 'down'], ['6 reeds', 'the ground', 'down'],
   ])
+  // As on day 20: the cover is all there, first with work left, then whole.
+  const full = (left: number) => () => { half(); s.built = s.built.map(b => (b.side === 'left' ? { ...b, left, mix: Object.fromEntries(Object.entries(b.mix).map(([k, m]) => [k, { ...m, n: 11, has: m.need }])) } : b)) }
+  await all('beams', full(2), [['3 reeds', 'left half of the roof', /^You went on with the left half of the roof.*needs no more of that\. You still hold 3 reeds\.$/]])
+  await all('beams', full(0), [['3 reeds', 'left half of the roof', /^The left half of the roof is whole\. It slides down/], ['2 roots', 'left half of the roof', /^(?!The left half of the roof is whole)/]])
   await all('beams', () => {}, [['4 poles', 'beams', 'in'], ['4 poles', 'the beams on the posts', 'in'], ['2 roots', 'beams', /does not stay/], ['6 reeds', 'beams', /rafters|sticks or poles|falls? down between|takes/]])
   await all('beams', () => { thing(w, 'roof', h.at, { site: 's2', side: 'left' }) }, [['6 reeds', 'left half of the roof', /slides? down/]])
   await all('posts', () => { thing(w, 'beams', h.at, { site: 's2', side: '' }); const b = s.built.at(-1)!; s.built = s.built.map(o => (o.id === b.id ? { ...o, left: o.work, mix: { long: { ...b.mix.long!, n: 2, has: 2 } } } : o)) }, [['2 poles', 'beams', /missing: .*(rope|vine)/], ['2 poles and 3 ropes', 'beams', 'in']])

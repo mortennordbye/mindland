@@ -115,6 +115,10 @@ test('a friend who comes back lifts him, and nobody for days is a cause that end
   for (let i = 0; i < 6; i++) { l.fed(); await l.go(6) }
   l.w.hear('I am here again', 'Ola'); assert(l.p().all.some(o => o.cause === 'Ola came back and talked with you' && o.v > first!.v))
 })
+test('one half of the roof is no finished roof, and the half that is whole has its name', async t => {
+  const l = life(t); l.fed(); l.w.changed('Found out how to make a roof: from poles and reeds, tied'); await l.go(0.05); assert(!l.p().all.some(o => o.key.startsWith('made:roof')), JSON.stringify(l.p().all))
+  l.w.changed('Built the left half of the roof'); await l.go(0.05); assert(l.p().all.some(o => /you finished the left half of the roof/.test(JSON.stringify(o))), JSON.stringify(l.p().all))
+})
 test('it is the second time only when it was the same failure', async t => {
   const l = life(t), says = async (...all: Came[]) => { const out: string[] = []; for (const c of all) { l.p().came(c); await l.go(0.05); l.fed(); out.push(...l.look().split('\n').filter(o => /time that|At last/.test(o))) } return out }
   l.fed(); l.w.changed()

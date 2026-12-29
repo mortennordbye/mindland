@@ -74,6 +74,7 @@ type New = Omit<Stir, 'at' | 'told'>
 /** The first one of these is a day that he remembers. The first sharp stone is a small joy. */
 const GREAT = /\b(?:fire|axe|post|posts|beams|roof|walls?|door|house|raft|boat|pot|cloak|bow|flute|cart|bread)\b/
 /** What an event does to him. The first one that fits counts. s: his world after it. */
+const IN_PARTS = /^(?:roof|wall)$/ // a house has more than one of these: the first one is built, and the roof is not. "Built the left half of the roof" tells what is whole
 const EVENTS: [RegExp, (m: RegExpExecArray, s: State) => New | undefined][] = [
   [/^The cover of the shelter burned$/, () => ({ key: 'burned', cause: 'the cover of your shelter burned', v: -25, half: 10 })],
   [/^The floor burned a little$/, () => ({ key: 'burned floor', cause: 'the fire burned a hole in your floor', v: -10, half: 4 })],
@@ -90,7 +91,7 @@ const EVENTS: [RegExp, (m: RegExpExecArray, s: State) => New | undefined][] = [
   [/^Fell (?:into the water|off the horse)$/, m => ({ key: m[0], cause: `you ${low(m[0])}`, v: -12, half: 3 })],
   [/^Got a small wound$/, () => ({ key: 'wound', cause: 'you hurt your paw', v: -6, half: 3 })],
   [/^Woke up from the (cold|rain|snow|hunger)$/, m => ({ key: `woke:${m[1]}`, cause: `the ${m[1]} woke you`, v: -8, half: 4 })],
-  [/^Found out how to make (.+?)(?::|$)/, (m, s) => { const it = m[1]!.replace(/^(?:an?|the) /, ''); return { key: `made:${it}`, ...(s.built.some(b => b.name.replace(/^(?:the|my) /i, '') === it) ? { cause: `you finished the ${it}` } : { cause: `you made ${m[1]} for the first time` }), ...(GREAT.test(it) ? { v: 16, half: 8 } : { v: 8, half: 4 }) } }],
+  [/^Found out how to make (.+?)(?::|$)/, (m, s) => { const it = m[1]!.replace(/^(?:an?|the) /, ''); if (IN_PARTS.test(it)) return undefined; return { key: `made:${it}`, ...(s.built.some(b => b.name.replace(/^(?:the|my) /i, '') === it) ? { cause: `you finished the ${it}` } : { cause: `you made ${m[1]} for the first time` }), ...(GREAT.test(it) ? { v: 16, half: 8 } : { v: 8, half: 4 }) } }],
   [/^Built the (.+)$/, (m, s) => { const hours = Math.max(0, ...s.built.filter(b => b.name.replace(/^(?:the|my) /i, '') === m[1] || b.what === m[1]).map(b => b.work)); return { key: `made:${m[1]}`, cause: `you finished the ${m[1]}`, v: Math.min(20, 5 + 2.5 * hours), half: Math.min(10, 3 + hours) } }],
   [/^Made a (?:raft|boat out of a log)$/, m => ({ key: 'made:boat', cause: `you ${low(m[0])}`, v: 22, half: 10 })],
   [/^(?:Cut down a .+|Split a rock into two halves|Opened an old .+)$/, m => ({ key: m[0], cause: `you ${low(m[0])}`, v: 12, half: 5 })],

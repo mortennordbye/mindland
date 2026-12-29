@@ -54,7 +54,7 @@ function open(s: Mine, w: Work, since: number | undefined): boolean {
   return all.some(b => b.left > 0) || (!all.length && young && !s.ways.some(o => (form === 'bed' ? /^bed/.test(o.key) : o.key === form) && o.at > since!))
 }
 /** He freezes, or it is night and his fire is about to go out or went out just now. Then he burns what is there. */
-const COLD = 30, LOW = HOUR, OUT = 3 * HOUR, NEAR = 12
+const COLD = 45, LOW = HOUR, OUT = 3 * HOUR, NEAR = 12
 const urgent = (s: Mine) => s.body.warm < COLD || (!isLight(s.body.at, s as State) && s.fires.some(f => Math.hypot(f.x - s.x, f.z - s.z) < NEAR && f.until - s.body.at < LOW && s.body.at - f.until < OUT) && !s.fires.some(f => Math.hypot(f.x - s.x, f.z - s.z) < NEAR && f.until - s.body.at >= LOW))
 
 type Pile = Pick<Heap, 'for' | 'has' | 'since'>
@@ -68,6 +68,8 @@ export function kept(s: Mine, h: Pile, said: string): boolean {
 }
 /** Can this use take from the heap? */
 export const mayTake = (s: Mine, h: Pile, said: string): boolean => !kept(s, h, said) || (FIRE.is.test(said) && urgent(s))
+/** What of the heap he can use now. Stones that he kept for another work can still strike a spark: they stay as they are. */
+export const openIn = (s: Mine, h: Pile, said: string): Pile['has'] => (mayTake(s, h, said) ? h.has : FIRE.is.test(said) ? Object.fromEntries(Object.entries(h.has).filter(([k]) => k === 'flint' || k === 'stone')) : {})
 /** "The 2 poles beside you lie there for the beams." */
 export function liesFor(h: Pick<Heap, 'for' | 'has'>, kinds = Object.keys(h.has)): string {
   const all = kinds.filter(k => h.has[k]), one = all.length === 1 && h.has[all[0]!]!.n === 1

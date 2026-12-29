@@ -122,15 +122,18 @@ export class Will {
       if (on && a.name !== 'walk_to' && !f.looked.includes(on)) f.looked = [...f.looked, on].slice(-300)
       f.begun = f.begun.flatMap(b => { const d = b.done ? undefined : deedIn(b.text); return !d || !does(a, d) ? [b] : b.to === undefined ? [] : [{ ...b, done: true as const }] })
     }
-    const aloud = acts.filter(a => a.name === 'say' && a.ok !== false).map(a => plain(String(a.input.words ?? ''))).join('\n')
+    // With "between" he says who his words are for. What he promises an animal is no promise to a voice, and between.ts keeps it.
+    const says = acts.filter(a => a.name === 'say' && a.ok !== false).map(a => ({ to: String(a.input.to ?? '').trim(), words: plain(String(a.input.words ?? '')) })), isVoice = (to: string) => !to || !!voices?.some(n => n && to.toLowerCase().includes(n.toLowerCase())) || /^(?:the |a )?(?:voice|stranger|visitor)\b/i.test(to)
+    const aloud = says.filter(o => isVoice(o.to)).map(o => o.words).join('\n'), others = says.filter(o => !isVoice(o.to)).map(o => o.words).join('\n')
     for (const text of said) for (const s of text.split(/(?<=[.!?])\s+|\n+/)) {
       const t = plain(s).trim()
       f.begun = f.begun.filter(b => { const d = b.done ? undefined : deedIn(b.text); return !d || !undoes(t, d) })
       if (t.length < 15 || t.length > 180 || NO.test(t) || whines(t)) continue // what he will not do is no plan
       const mine = words(t), d = deedIn(t)
       if (d && did.some(a => does(a, d))) continue // he is doing it
+      if (!aloud.includes(t) && others.includes(t) && /\byou\b/i.test(t)) continue // it is said to an animal or to himself
       if (voices?.length && d && PROMISE.test(t) && !IDLE.test(d.verb) && shares(words(d.verb), KNOWN()) && (d.of.size || !GOES.has(d.verb) || (words(d.to).size && !/^(back|home)\b/.test(d.to))) && aloud.includes(t)) {
-        const like = (b: Begun) => { const o = deedIn(b.text); return !b.done && !!o && o.verb === d.verb && (o.of.size || d.of.size ? shares(o.of, d.of) : shares(words(o.to), words(d.to))) }, had = f.begun.find(b => b.to !== undefined && like(b)), to = voices.findLast(n => n && aloud.includes(n)) ?? voices.at(-1)!
+        const like = (b: Begun) => { const o = deedIn(b.text); return !b.done && !!o && o.verb === d.verb && (o.of.size || d.of.size ? shares(o.of, d.of) : shares(words(o.to), words(d.to))) }, had = f.begun.find(b => b.to !== undefined && like(b)), to = voices.findLast(n => n && says.some(o => o.words.includes(t) && o.to.toLowerCase().includes(n.toLowerCase()))) ?? voices.findLast(n => n && aloud.includes(n)) ?? voices.at(-1)!
         f.begun = [...f.begun.filter(b => !like(b)), { at: now, text: t, met: had?.met ?? now, back: had?.back ?? 0, to }].slice(-KEEP)
         continue
       }
