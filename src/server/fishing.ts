@@ -11,13 +11,16 @@ import { amountAt, inSeason, sourcesNear, take as takeFrom } from '../shared/nat
 import { called } from './begun.ts'
 import { emptyTrap, isTrap, trapNear } from './belly.ts'
 import type { Body } from './making.ts'
-import { put, REACH } from './paws.ts'
+import { pawsFull, put, REACH } from './paws.ts'
 import { howFar, sideOf, whyNone } from './sights.ts'
 import { AGO } from './today.ts'
 
 /** What the trying lends to this file. room, load: kilos that he can carry, and that he carries now. */
 type Lends = { body: Body; have: () => Have; skill: (k: 'fishing') => number; luck: (salt: string) => number; worn: (tool: string, much: number) => void; room: () => number; load: () => number; took: (id: string, n: number, what: string) => void; gets: (got: Have, verb: string) => string }
 export const TRAP_EACH = 9, TRAP_TORN = 0.9, TRAPS_APART = 2 // hours between two looks at a trap, the wear at which the fish swim through it, and metres between two traps
+
+/** With "sense": why his trap is empty, as he sees it on the trap. A look at it names the holes itself. */
+export const holesIn = (b: Built): string => (!grows('sense') || b.wear <= 0.5 ? '' : ` There are large holes in it${b.wear > TRAP_TORN ? ', and a fish swims out through them' : ''}.`)
 
 export class Fishing {
   #p: Lends
@@ -30,7 +33,7 @@ export class Fishing {
   /** With his drive: he takes it out of a trap of his, so he sees into it, and he knows later where it was from. */
   fromTrap(what: string, n: number, h?: Heap) { const s = this.#s, b = h?.in ? s.built.find(b => b.id === h.in && isTrap(b)) : undefined, feels = this.#b.grown?.feels; if (b && feels) { feels.got(s, what, n, b); feels.looked(s, b, this.#now) } }
   /** He wants fish, and none is here. Beside his trap he sees that it is empty. */
-  noFish(): string { const feels = this.#b.grown?.feels, b = feels && trapNear(this.#s); if (!b) return whyNone(this.#s, this.#now, 'fish') + this.#trapFar(); feels.looked(this.#s, b, this.#now); this.#b.grown?.ties?.sees(this.#s, this.#now, b); return ` ${emptyTrap(b)}` }
+  noFish(): string { const feels = this.#b.grown?.feels, b = feels && trapNear(this.#s); if (!b) return whyNone(this.#s, this.#now, 'fish') + this.#trapFar(); feels.looked(this.#s, b, this.#now); this.#b.grown?.ties?.sees(this.#s, this.#now, b); return ` ${emptyTrap(b)}${holesIn(b)}` }
   /** With "sense": his trap that is not here, and when he last looked into it. What is in it now he does not know. */
   #trapFar(): string {
     const s = this.#s, now = this.#now, looks = this.#b.grown?.feels?.looks, b = grows('sense') && looks ? s.built.filter(b => isTrap(b)).sort((a, b) => this.#near(a) - this.#near(b))[0] : undefined, o = b && looks![b.id]
@@ -45,7 +48,7 @@ export class Fishing {
     const at = waterNear(s.x, s.z, REACH)
     if (at) this.#b.face(at)
     if (spear) this.#p.worn('spear', 0.03)
-    if (this.#p.room() - this.#p.load() < 0.4) return 'Your paws are full.'
+    if (this.#p.room() - this.#p.load() < 0.4) return pawsFull(s)
     const until = now + 0.35 * HOUR
     if (luck > chance) { this.#b.start({ kind: 'try', act: spear ? 'hit' : 'dig', start: now, until, then: { event: 'Caught no fish', skill: 'fishing' } }); return spear ? 'You push the spear into the water. The fish turns away faster.' : luck > 0.7 ? 'You put your paws into the water. The fish are gone at once.' : 'You touch one. It is smooth and slides out of your paws.' }
     const n = Math.min(spear && luck < chance * 0.3 ? 2 : 1, amountAt(id, s.taken, now, s))
@@ -69,7 +72,7 @@ export class Fishing {
     }
   }
   /** What he sees in his trap. */
-  caught(t: Built) { this.#b.grown?.feels?.looked(this.#s, t, this.#now); const n = this.#s.heaps.find(h => h.in === t.id)?.has.fish?.n ?? 0; return n < 1 ? ' No fish is in it now.' : n < 2 ? ' A fish is in it.' : ' Some fish are in it.' }
+  caught(t: Built) { this.#b.grown?.feels?.looked(this.#s, t, this.#now); const n = this.#s.heaps.find(h => h.in === t.id)?.has.fish?.n ?? 0; return n < 1 ? ` No fish is in it now.${grows('sense') && t.wear > TRAP_TORN ? ' A fish swims out through such holes.' : ''}` : n < 2 ? ' A fish is in it.' : ' Some fish are in it.' }
 
   inTrap = '' // the trap beside him, when he is told of the fish in it
   /** What he heard of the trap beside him has reached him. */

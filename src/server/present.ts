@@ -16,8 +16,9 @@ import { isLight, lightHours, rainAt, snowfall, wetness, wind, yearDay, YEAR } f
 import { knownPlaces } from '../shared/seen.ts'
 import { isDeed } from '../shared/speech.ts'
 import type { State } from '../shared/state.ts'
-import { called, farOf, homeCalled, onlyPosts, wants } from './begun.ts'
+import { called, farOf, fitsIn, homeCalled, onlyPosts, stillTakes, wants, wantsOf } from './begun.ts'
 import { woodAt, whyOut, type AtHome } from './firewood.ts'
+import { holesIn } from './fishing.ts'
 import { howFills, knowsFood } from './forage.ts'
 import { isTrap } from './belly.ts'
 import { sayable } from './sayable.ts'
@@ -137,19 +138,11 @@ function haveAt(s: State, b: Pt, near: boolean): Have {
   for (const g of [s.carry, ...(near ? s.heaps.filter(h => !s.built.some(t => t.id === h.in && t.what === 'fish trap') && (far(h, s) < BESIDE || far(h, b) < AROUND)).map(h => h.has) : [])]) for (const [k, o] of Object.entries(g)) out[k] = (out[k] ?? 0) + o.n
   return out
 }
-/** What wants() says, in one sentence: "It still takes sticks or poles, and what you have here is enough for that." When its words are others, they stay as they are. */
-function takesLine(says: string, near: boolean): string {
-  const [, kinds, rest = ''] = /^(?:[^:.]* missing: |It takes )([^.]+)\.(.*)$/.exec(says) ?? [], here = near ? 'what you have here' : 'what you carry', no = /^ You have (no .+) here\.$/.exec(rest)?.[1]
-  if (/^All that it takes/.test(says)) return 'All that it takes is in it, and only the work is not done.'
-  return !kinds ? says : `It still takes ${kinds}${/enough/.test(rest) ? `, and ${here} is enough for that` : /a part/.test(rest) ? `, and ${here} is a part of that` : no ? `, and you have ${no} ${near ? 'here' : 'with you'}` : ''}.`
-}
-/** The kinds after "You have no" in what wants() says. */
-const lacksIn = (says: string): string[][] => / You have no (.+) here\.$/.exec(says)?.[1]!.split(', and no ').map(part => part.split(/, | or /)) ?? []
 function works(s: State): Work[] {
   const out: Work[] = [], add = (b: Built, d: number, what: FormName, is: string, begun?: Built) => {
-    const near = d < NEAR, says = wants(what, haveAt(s, b, near), begun), enough = /is enough for that/.test(says), whole = /^All that it takes/.test(says)
-    if (near || (d < WALK && says !== wants(what, {}, begun))) // from far away only when he carries something for it
-      out.push({ id: b.id, rank: enough || whole ? (near ? 0 : 1) : near ? 2 : 3, d, is: `${what} ${begun ? farOf(begun) : ''} ${wants(what, {}, begun)}`, holds: wants(what, haveAt(s, b, false), begun) !== wants(what, {}, begun), says: `${is} ${takesLine(says, near)}`, lacks: lacksIn(near ? says : wants(what, haveAt(s, b, true), begun)), at: { x: b.x, z: b.z } })
+    const near = d < NEAR, takes = wantsOf(what, haveAt(s, b, near), begun), all = near ? takes : wantsOf(what, haveAt(s, b, true), begun)
+    if (near || (d < WALK && fitsIn(takes))) // from far away only when he carries something for it
+      out.push({ id: b.id, rank: takes.open.every(o => o.state === 'enough') ? (near ? 0 : 1) : near ? 2 : 3, d, is: `${what} ${begun ? farOf(begun) : ''} ${wants(what, {}, begun)}`, holds: fitsIn(wantsOf(what, haveAt(s, b, false), begun)), says: `${is} ${stillTakes(takes, near)}`, lacks: all.open.filter(o => o.state === 'none').map(o => o.takes.split(/, | or /)), at: { x: b.x, z: b.z } })
   }
   for (const b of s.built) if (b.left > 0 && !b.held && b.what !== 'mailbox') {
     const d = distanceTo(b, s.x, s.z), name = nameOf(called(b), b.what), home = b.site ? homesOf(s.built).find(h => h.id === b.site) : undefined, is = isAre(name), how = farOf(b), stray = !!home && isStray(home, s.built)
@@ -174,7 +167,7 @@ function trapLine(w: World, hungry: boolean): string | undefined {
   const s = w.state, now = w.now(), looks = w.grown.feels?.looks ?? {}, traps = s.built.filter(isTrap), here = trapHere(s), b = here ?? [...traps].sort((a, b) => (looks[a.id]?.at ?? 0) - (looks[b.id]?.at ?? 0))[0]
   if (!b) return
   const name = big(trapCalled(s, b)) // the one beside him is always the nearest
-  if (here) { const n = s.heaps.find(h => h.in === b.id)?.has.fish?.n ?? 0; return `${name} is beside you. ${n > 1 ? `${big(NUMBERS[n] ?? 'many')} fish are in it.` : n ? 'A fish is in it.' : 'No fish is in it now.'}` }
+  if (here) { const n = s.heaps.find(h => h.in === b.id)?.has.fish?.n ?? 0; return `${name} is beside you. ${n > 1 ? `${big(NUMBERS[n] ?? 'many')} fish are in it.` : n ? 'A fish is in it.' : `No fish is in it now.${holesIn(b)}`}` }
   const o = looks[b.id], since = o ? now - o.at : 0
   if (!hungry && since < LOOKED) return
   const day = o && (AGO[dayNumber(s.born, now) - dayNumber(s.born, o.at)] ?? 'many days ago'), seen = !o ? '' : o.is === 'made' ? ' You have not looked into it since you made it.' : o.is === 'unknown' ? (since >= LONG_AGO ? ' You have not looked into it for a long time.' : '') : ` You last looked into it ${day}${day === 'many days ago' ? '' : `, ${timeWords(o.at)}`}.`

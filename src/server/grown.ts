@@ -30,7 +30,7 @@ import type { Judge } from './judge.ts'
 import { NeedKeeper } from './needs.ts'
 import { Ties } from './ties.ts'
 import { LawBook } from './lawbook.ts'
-import { knownOf, Matters } from './matters.ts'
+import { knownOf, Matters, OWN } from './matters.ts'
 import { wallsOf, type Walls } from './walls.ts'
 import { Learns } from './learns.ts'
 import { Lore } from './lore.ts'
@@ -72,7 +72,6 @@ const STANDS = /\b(stand\w*|lean\w*|upright|roof\w*|walls?|posts?|beams?|house|h
 const BLOWN = /\b(blow\w*|bellows|fan(ning|ned)?)\b/, IN_FIRE = /\b(fire|flames?|embers?|coals?)\b/, WET = /\b(water|stream|river|pool|pond|lake|soak\w*|wash\w*|wet)\b/
 const LONGEST = 2 // hours. The rest of a long wait goes by without him: a try keeps his paws, and he must eat and sleep
 const ALONE: readonly Action[] = ['dry', 'hang', 'burn', 'cook', 'float'] // the sun, the fire and the water work on all of it at once
-const OWN = 'own' // in the place of the law: he put it together himself. It is no stuff of nature, so no question is about it
 const WHERE: Record<Lie, string> = { bank: 'Along the water', scar: 'Where the earth lies open in the slope', vein: 'In the rock that looks out of the hill', crust: 'On the flat ground', bed: 'Round a burnt tree', seep: 'Where something dark comes out of the ground', wash: 'In small round pieces at the edge of the water' }
 
 /** What he does, in one word: the act of a try and of his work, and else the kind of what keeps his body busy. */

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { blocked, canReach, waterNear, type Pt } from '../shared/land.ts'
+import { pawsFull } from './paws.ts'
 import { howFar, sideOf } from './sights.ts'
 import { DAY, HOUR } from '../shared/clock.ts'
 import { list, STUFF, stuff, type Skill } from '../shared/craft.ts'
@@ -107,7 +108,7 @@ export class Making {
     if (isMat(b)) {
       const a = s.activity
       if (a.kind === 'sleep' ? a.on === b.id : a.kind === 'rest' && restsOn(s, s, a.on) === b) return `You ${a.kind === 'sleep' ? 'lie' : 'sit'} on the ${b.name}.`
-      if (weighs(b) > this.tries.room - this.tries.load + 1e-6) return `Your paws are full. The ${b.name} is too much on top of it.`
+      if (weighs(b) > this.tries.room - this.tries.load + 1e-6) return pawsFull(s, '', `The ${b.name} is too much on top of it.`)
     }
     s.built = s.built.map(o => (o === b ? { ...b, held: true as const } : o))
     s.holding = b.id
@@ -233,7 +234,7 @@ export class Making {
   /** Takes what a text or a picture needs: something flat, and a little of what leaves a mark. Returns what is missing, in words. */
   #marks(sheet: boolean): string {
     const have = this.tries.have(), ink = ['charcoal', 'berry colour'].find(k => have[k]), flat = SHEETS.find(k => have[k])
-    if (this.heavy()) return `Your paws are full. You hold the ${this.heavy()}.`
+    if (this.heavy()) return pawsFull(this.#s, this.heavy())
     if (!ink) return 'You have nothing here that leaves a mark.'
     if (sheet && !flat) return 'You have nothing flat here that a mark stays on.'
     this.tries.spend(ink, 0.3)

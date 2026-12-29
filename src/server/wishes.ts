@@ -212,6 +212,8 @@ const CARRIES: [RegExp, (h: Built[]) => boolean, string][] = [
 /** Behind the thing in such a step nothing more can stand than why he wants it. "In the oven", "with a lid", "that burns all night" and "to the posts" ask for more than the thing. */
 const WHY = String.raw`(?:,? so (?:that )?(?:I|we|my|the (?!fire|flame|spark)|a |no )\b[^,;.]*)?\.?$`
 /** A step whose end is that a fire burns: "Make a fire", "Find a stone to strike, so the sparks will come". */
+/** "Find a stone, so I have four": the end says how many he wants, so one of them is not enough. */
+const SO_MANY = /\bso (?:that )?(?:I|there) (?:have|are|will be) (?:[2-9]|1\d|two|three|four|five|six|seven|eight|nine|ten|many|enough)\b/i
 const LIGHTS = new RegExp(`^(?:make|light|start|build|kindle) (?:up )?(?:(?:the|my|an?|new) )*fire${WHY}|^(?:find|look for|get) (?:an?|another|one more|a second) (?:\\w+ ){0,2}stone(?: to strike)?,? so (?:that )?(?:the|an?) (?:fire|sparks?) (?:can |could |will )?(?:comes?|catch(?:es)?|starts?)\\.?$`, 'i')
 const FINDS = new RegExp(`^(?:find|look for|search for|gather|get) (one more|another|an?|one|a second|a third) ([^,;.]+?)${WHY}`, 'i'), MAKES_ONE = new RegExp(`^(?:make|weave|twist|carve|tie|build) (?:me )?(?:an?|one|another) ([^,;.]+?)${WHY}`, 'i')
 /** For another hour, or not for one time only. */
@@ -219,7 +221,7 @@ const EACH_TIME = /\b(?:each|every|always|whenever|when|again|tonight|tomorrow|u
 /** What he did after he wrote this step, and what is there now, when that is its end. Only when the whole step is about this one thing: what stands here must be true, and in doubt nothing does. */
 function cameOf(step: PlanStep, s: State): string | undefined {
   const { text, at } = step, since = at === undefined ? [] : s.events.filter(e => e.at - (s.away ?? 0) > at).map(e => e.text) // an older step has no time, and then nobody knows what came after it
-  if (MORE_IN.test(text) || EACH_TIME.test(text)) return
+  if (MORE_IN.test(text) || EACH_TIME.test(text) || SO_MANY.test(text)) return
   if (LIGHTS.test(text)) { if (since.includes('Made a fire')) return 'You have made a fire since you wrote this.' }
   const [, many = '', what = ''] = FINDS.exec(text) ?? [], kind = what && sameThing(what, what) ? stuffIn(what) : undefined
   if (kind && sameThing(what, stuff(kind).one)) {

@@ -22,6 +22,7 @@ import { loadPart, saveLater } from './keep.ts'
 import { placeAt, reaches } from '../shared/store.ts'
 import type { Fact, Lends, Part } from './part.ts'
 import { setBack } from './pause.ts'
+import { pawsFull } from './paws.ts'
 import type { Try } from './trying.ts'
 
 /** What it is about. It decides what comes next when it is there. */
@@ -785,7 +786,7 @@ export class Pets implements Part {
     if (c === b) return `${name} lies in your arms already.`
     if (far(at, s) > REACH) return `${name} is too far away to reach.`
     if (!LIFTS.has(b.kind) && (size > 0.75 || BIG.has(b.kind) && b.kind !== 'pig')) return `${name} is too heavy for your arms.`
-    if (c || s.holding || body.heavy()) return `Your paws are full.${c ? ` ${big(this.called(c))} lies in your arms.` : ''}`
+    if (c || s.holding || body.heavy()) return pawsFull(s, body.heavy(), c ? `${big(this.called(c))} lies in your arms.` : '')
     if (b.his === undefined && b.trust < Math.max(50, TOUCHED[b.kind])) { this.#backs(b); return `${name} slips out of your paws and looks at you from some steps away.` }
     delete b.up; delete b.goal; delete b.turn
     Object.assign(b, { job: 'carried', then: 'carried', path: [[r2(at.x), r2(at.z)], [r2(at.x) + 0.001, r2(at.z)]], start: this.#now, until: this.#now + 2 * HOUR, seen: this.#now })

@@ -65,9 +65,9 @@ test('one axe is an axe, and two traps have two names, the same ones in each lin
 test('at the half rack with sticks: what it takes, and that he holds enough', t => {
   const { w, s } = world(t, day(5, 13)); shelter(w); const p = free(14, 0, 1.5); half(w, 'drying rack', p, { stick: 3, vine: 2 }, 0.5); carry(w, { stick: 8, grass: 2 }, 0); s().items = [{ id: 'stone', name: 'smooth stone', x: 0, z: 0 }]; s().holding = 'stone'; stand(w, { x: p.x, z: p.z + 0.9 })
   const all = block(t, w, 'AT THE HALF RACK')
-  assert.match(all, /^In your paws you have eight sticks, two bunches of long grass and the smooth stone\./m); assert.match(all, /^The drying rack that you began is beside you, and it is .*It still takes .*, and what you have here is enough for that\.$/m)
+  assert.match(all, /^In your paws you have eight sticks, two bunches of long grass and the smooth stone\./m); assert.match(all, /^The drying rack that you began is beside you, and it is .*It still takes .*\. You have sticks here, enough for that\.$/m)
   carry(w, {}); s().holding = null; w.changed(); assert.match(block(t, w, 'the same without sticks'), /and you have no .* here\.$/m)
-  carry(w, { stick: 8 }); const [x, z] = spot(-14, 0); stand(w, [x, z]); assert.match(block(t, w, 'the same from far'), /^The drying rack .* and what you carry is enough for that\.$/m)
+  carry(w, { stick: 8 }); const [x, z] = spot(-14, 0); stand(w, [x, z]); assert.match(block(t, w, 'the same from far'), /^The drying rack .* You have sticks with you, enough for that\.$/m)
   carry(w, { herbs: 1 }); w.changed(); assert.doesNotMatch(presentOf(w).join('\n'), /drying rack/, 'far away and with nothing for it, he does not think of it')
 })
 test('far from home at dusk: where home is, that it will be dark, and what he left outside', t => {

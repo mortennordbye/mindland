@@ -198,6 +198,8 @@ export class Cups implements Part {
     this.#b.face(this.#at(i)); this.#b.start({ kind: 'drink', start: now, until: now + 6000 })
     return `You drank the water from the ${i.name}. ${c.heat > WARM ? 'It was warm, and the warmth goes down into your belly.' : 'It was cold and clear.'} It is a small drink, and the cup is empty.`
   }
+  /** Where the nearest cup stands that he can drink from, when that is not within his reach already. */
+  full(far: number): Item | undefined { const s = this.#s; return s.items.filter(i => isCup(i.id) && this.#off(i) < far && !this.#lies(i, s) && (c => c.water >= 0.15 && c.heat >= 0 && c.heat <= HOT)(this.#of(i))).sort((a, b) => this.#off(a) - this.#off(b))[0] }
   /** How much a drink that began then was for his thirst, when it came out of the cup. Once. */
   drunk(start: number): number | undefined { const p = this.#f.sip; if (!p) return; delete this.#f.sip; this.#keep(); return p.start === start ? GIVES * p.water : undefined }
 

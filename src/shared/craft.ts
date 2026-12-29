@@ -5,6 +5,7 @@
  */
 import { CLOTHS, WRAP } from './cloth-words.ts'
 import { countIn } from './count.ts'
+import { grows } from './grow.ts'
 import type { Material } from './nature.ts'
 
 /** Each from 0 to 1 where nothing else is said. kg: of one. food and drink: what one gives to the bars. keeps: his hours until it is bad. risk: how often it makes him ill. */
@@ -342,7 +343,7 @@ const TAKES: Record<string, string> = {
   // for the paws
   head: 'a sharp stone', handle: 'a stick', point: 'a sharp stone', shaft: 'a pole or a log', 'digging stick shaft': 'a stick or a pole', core: 'a dark smooth stone', hammer: 'a stone', wood: 'a stick or a pole', 'board wood': 'a log', edge: 'a sharp stone or an axe', 'basket weave': 'vines, reeds or long grass', fibre: 'vines, long grass or reeds', clay: 'clay', berries: 'berries', strands: 'bark, vines, long grass or reeds', threads: 'balls of thread', cloth: 'pieces of cloth', seam: 'vines, rope or thread', weave: 'long grass or reeds', 'pillow cloth': 'cloth',
 }
-export const takes = (what: FormName, role: string): string => TAKES[`${what} ${role}`] ?? TAKES[role] ?? 'something else'
+export const takes = (what: FormName, role: string): string => TAKES[`${what} ${role}`] ?? (role === 'lace' && grows('sense') ? 'vines, rope or long grass' : TAKES[role]) ?? 'something else'
 /** Says that a kind of part is not there: "There is no stick in it." */
 export const noneOf = (words: string) => `There ${/^(an? |(clay|cloth|bark|resin)\b)/.test(words) ? 'is' : 'are'} no ${words.replace(/^an? /, '').replace(/ or an? /g, ' or ')} in it.`
 /** How much is missing, in words. part: 0 to 1, what is there. */

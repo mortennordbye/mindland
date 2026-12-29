@@ -84,7 +84,7 @@ import { hangsOn } from '../shared/store.ts'
 import { AT_HOME, HUNG, keeps, LAID_ON_FIRE, LEFT } from './trying.ts'
 import { treeName } from './grove.ts'
 import { deadWords, NONE, ofLand } from './firewood.ts'
-import { calledPlace, distanceTo, exposure, homeAt, homesOf, placesOf, roofed, walkable, type Built } from '../shared/made.ts'
+import { calledPlace, distanceTo, exposure, homeAt, homesOf, placesOf, roofed, vesselOf, walkable, type Built } from '../shared/made.ts'
 import { isOne, list, plainOf, STUFF, stuff, stuffIn } from '../shared/craft.ts'
 import { HEAP } from '../shared/loops.ts'
 import { ends, freshBody, spared } from '../shared/body.ts'
@@ -1033,12 +1033,15 @@ export class World extends EventEmitter {
     const from = what && !LEFT.test(name) && !(act === 'eat' && what === 'fish') && this.making.tries.source(what, NEAR_BY), // a fish that swims he cannot eat
       hung = (h: State['heaps'][number]) => !!from && grows('sense') && act === 'gather' && !HUNG.test(name) && s.built.some(b => b.id === h.in && hangsOn(b)), // what hangs to dry stays there, so he means what grows near
       lies = what ? [...(grows_ ? [] : s.heaps).filter(h => h.has[what] && !inTrap(h) && !hung(h) && !(wild && keeps(h))).map((h): Pt => [h.x, h.z]), ...(from ? [from] : [])].sort((a, b) => far(a) - far(b))[0] : undefined
-    const at: Pt | undefined = wet ? waterOf(s) : item ? [item.x, item.z] : lies, d = at ? far(at) : Infinity
+    const ash = grows('sense') && what === 'charcoal' && !lies ? s.fires.filter(f => (f.coal ?? 0) >= 1 && f.until <= this.now()).sort((a, b) => far([a.x, a.z]) - far([b.x, b.z]))[0] : undefined
+    const { stores } = this.making.tries, all = grows('sense') && !wet && act !== 'eat' ? s.heaps.filter(h => vesselOf(h) && far([h.x, h.z]) < NEAR_BY).sort((a, b) => far([a.x, a.z]) - far([b.x, b.z])) : [], kind = all.length ? stores.whole(name, all) : undefined, basket = kind && stores.named(all.filter(h => vesselOf(h) === kind), name) // the empty one, or the one with the herbs
+    const water = wet ? waterOf(s) : undefined, cup = act === 'drink' ? this.grown.by('cup', c => c.full(Math.min(NEAR_BY, water ? far(water) : Infinity))) : undefined // his own cup with water, when it is nearer than the lake
+    const at: Pt | undefined = cup ? [cup.x, cup.z] : wet ? water : item ? [item.x, item.z] : basket ? [basket.x, basket.z] : lies ?? (ash && [ash.x, ash.z]), d = at ? far(at) : Infinity
     const wood = !wet && (act === 'gather' || act === 'pick_up') ? deadWords(name) : undefined
     if (wood === 'dead' || (wood && d >= NEAR_BY)) return this.#toDead(NEAR_BY)
     if (!at || d >= NEAR_BY || d < 0.2) return
-    const land = walkable(s.built), step = this.#inFront(at), to = wet || land.blocked(...step) ? at : step
-    return this.#fewSteps(at, to, at, wet ? 'the water' : `the ${item?.name ?? plainOf(what!)}`)
+    const land = walkable(s.built), step = this.#inFront(at), to = (wet && !cup) || land.blocked(...step) ? at : step
+    return this.#fewSteps(at, to, at, cup ? `the ${cup.name}` : wet ? 'the water' : `the ${item?.name ?? (basket ? kind : plainOf(what!))}`)
   }
   /** Half a metre in front of it, as he comes. */
   #inFront(at: Pt): Pt { const s = this.state, d = Math.hypot(at[0] - s.x, at[1] - s.z), k = Math.min(0.5, d) / (d || 1); return [at[0] + (s.x - at[0]) * k, at[1] + (s.z - at[1]) * k] }

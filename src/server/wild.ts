@@ -42,7 +42,7 @@ export const indoors = (s: State, p: { x: number; z: number }) => inCave(p.x, p.
 const near = (s: State, x: number, z: number) => { const all = knownPlaces(s).filter(p => p.name !== 'heap' && !p.name.startsWith('bed') && Math.hypot(p.at[0] - x, p.at[1] - z) < 25); return all.length ? `near the ${all.reduce((a, b) => (Math.hypot(b.at[0] - x, b.at[1] - z) < Math.hypot(a.at[0] - x, a.at[1] - z) ? b : a)).name}` : 'not far from you' }
 
 /** What the world lets the animals do. */
-export type Host = { readonly grown?: { by<R>(name: 'learns', what: (l: Learns) => R): R | undefined; by<R>(name: 'pets', what: (p: Pets) => R): R | undefined }; state: State; now(): number; clock: Clock; changed(event?: string): void; acts(a: State['activity']): void; held(): { id: string; name: string } | undefined; readonly making: { post(moved: boolean): 'new' | 'moved' | false; tries: { coneOn(tree: { x: number; z: number }): boolean; firewood: Firewood; look(name: string): { text: string; at: Pt } | undefined } } }
+export type Host = { readonly grown?: { by<R>(name: 'learns', what: (l: Learns) => R): R | undefined; by<R>(name: 'pets', what: (p: Pets) => R): R | undefined }; state: State; now(): number; clock: Clock; changed(event?: string): void; acts(a: State['activity']): void; held(): { id: string; name: string } | undefined; readonly making: { post(moved: boolean): 'new' | 'moved' | false; tries: { coneOn(tree: { x: number; z: number }): boolean; firewood: Firewood; look(name: string, far?: number): { text: string; at: Pt } | undefined } } }
 
 /** The hedgehog, the things that arrive, the letters, and what he notices of all this. No requests to Claude: habits and chance are enough. */
 export class Wild {
@@ -397,7 +397,7 @@ export class Wild {
       return { text: letter ? this.#quote(letter) : (!item.what && textOf(item.id)) || `It is ${an(item.name)}.`, at: s.holding === item.id ? [s.x, s.z] : [item.x, item.z] }
     }
     if (/^splinters?\b.*\b(palm|paw|hand|finger|skin)/i.test(target)) return { text: 'The skin of your paw is whole. There is no splinter in it.', at: [s.x, s.z] } // an older world said that one sat there, and he can still remember it
-    const made = this.#w.making.tries.look(target) ?? this.#pets(p => p.look(target)) ?? this.beasts.look(target)
+    const made = this.#w.making.tries.look(target, 9) ?? this.#pets(p => p.look(target)) ?? this.beasts.look(target)
     if (made) return made
     const place = placeCalled(s, target)
     if (place) { const p = from(s, place, target); return { text: lookPlace(s, this.#w.now(), p), at: p.at } }
