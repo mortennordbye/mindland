@@ -36,23 +36,26 @@ const EASES = 0.75, EASED = 3 * HOUR, NIGHT = 0.5
 const DOING: Record<Action, string> = { tie: 'tying', stack: 'stacking', lean: 'leaning', hit: 'hitting', cut: 'cutting', dig: 'digging', weave: 'weaving', spread: 'spreading', press: 'pressing', rub: 'rubbing', burn: 'burning', hang: 'hanging', dry: 'drying', cook: 'cooking', plant: 'planting', throw: 'throwing', float: 'floating', roll: 'rolling', blow: 'blowing' }
 /** The answers in which the stuff itself did not do what he wanted. All others can be his words that the world did not understand, so they are none. */
 const REAL = /\b(only dark earth|in it here|nothing in it moves|meet(s)? only water|round crumbs|wrong place|sticks there|falls? apart|falls? (?:down|to|back|through)|comes? off again|slides? (?:down|off|away)|(?:do|does) not (?:stay|hold on|move)|no edge|stay(s)? closed|The rain (?:falls|makes))\b/
-const NOT_HIS = /"|\bnot clear\b|You have (?:no|nothing)\b|You do not|You cannot|You know (?:no|where)\b|There (?:is|are) no (?!clay|roots?|grubs?)|nothing comes of it|as before|stays cool/i
+/** Not his: when the answer begins so. After what the stuff did it can go on with what is missing. And what it says anywhere: that nothing changed, or that it was not clear. */
+const NOT_HIS = /"|You have (?:no|nothing)\b|You do not|You cannot|You know (?:no|where)\b|There (?:is|are) no (?!clay|roots?|grubs?)/i, NOTHING = /\bnot clear\b|nothing comes of it|as before|stays cool/i
+/** What he lays on a work of his: it did not take it, and that is no failure of his paws. */
+const WORKS = /\b(?:beams?|posts?|roof|walls?|floor|door|house|shelter|cover)\b/
 
-type Is = { key: string; ok: boolean; bad: string; well: string; much?: number; looks?: true } // looks: he only looked for it, and to ask once more at the same place is no new time
+type Is = { key: string; ok: boolean; bad: string; well: string; much?: number; looks?: true; how?: string } // how: in which way it was in vain. Only the same way is the same thing once more. looks: he only looked for it, and to ask once more at the same place is no new time
 /** What an act says about something that he wants: it was in vain, or it worked. undefined: it says nothing, or the world did not understand him. */
 export function meant(c: Came): Is | undefined {
   const { name, input, news, failed } = c, answer = c.result.replace(/^You walked to [^.]+\. (?=.)/, ''), o = outcome(c)
   if (o?.key === 'fire:') return { key: 'fire', ok: o.ok, bad: 'the fire did not come', well: 'the fire came' }
-  if (o?.key.startsWith('off:')) { const on = o.key.slice(4); return { key: o.key, ok: o.ok, bad: `what you laid on the ${on} did not stay there`, well: `it stayed on the ${on}` } }
+  if (o?.key.startsWith('off:')) { const on = o.key.slice(4); return WORKS.test(on) ? undefined : { key: o.key, ok: o.ok, bad: `what you laid on the ${on} did not stay there`, well: `it stayed on the ${on}` } }
   if (news.includes('Caught no fish')) return { key: 'fish', ok: false, bad: 'no fish came', well: 'a fish came' }
   if (news.some(t => /^Caught a fish/.test(t))) return { key: 'fish', ok: true, bad: 'no fish came', well: 'a fish came' }
   if (name === 'gather' || name === 'pick_up') {
     const said = String(input.what ?? input.thing ?? '').toLowerCase(), k = /,|\band\b/.test(said) ? undefined : stuffIn(said), it = k ? plainOf(k) : '', are = /[^s]s$/.test(it) ? 'were' : 'was'
     if (!k) return
-    const of = { key: `have:${k}`, bad: `there ${are} no ${it} where you looked`, well: `you found ${it}` }
+    const of = { key: `have:${k}`, bad: `there ${are} no ${it} where you looked`, well: `you got ${it}` }
     if (/^You (?:have|took) \d/.test(answer) && !failed) return { ...of, ok: true }
     const full = /^Your paws are full\b.*[.] (?:1 (.+)|\d+ .+) (?:is|are) too much on top of it\.$/.exec(answer)
-    if (full) return { ...of, ok: false, bad: `the ${full[1] ?? it} did not go into your paws`, much: 0.8 }
+    if (full) return { ...of, ok: false, bad: `the ${full[1] ?? it} did not go into your paws`, much: 0.8, how: 'full' }
     const none = /^There (?:is|are) no (?:loose )?([^".]+?) (?:within reach|here now)\b/.exec(answer)?.[1]
     return none && stuffIn(none) === k && !/ here (?:is|are|lie|lies) in |\bYou hold\b|a few steps away|\bclose,|beside you|\bhangs?\b|You once laid|Your .+ lies/.test(answer) ? { ...of, ok: false, much: 0.6, looks: true } : undefined
   }
@@ -60,9 +63,10 @@ export function meant(c: Came): Is | undefined {
   if (!act) return
   const of = { key: `try:${act}`, bad: `the ${DOING[act]} came to nothing`, well: `the ${DOING[act]} worked` }
   if (!news.some(t => /^Tried /.test(t))) return failed || !news.length ? undefined : { ...of, ok: true }
-  if (/^It begins to be .+ (?:is|are) at an end\./.test(answer)) return { ...of, ok: false, bad: 'what you had was at an end too soon', much: 0.8 }
+  if (/^It begins to be .+ (?:is|are) at an end\./.test(answer)) return { ...of, ok: false, bad: 'what you had was at an end too soon', much: 0.8, how: 'end' }
   const none = act === 'dig' ? /There (?:is|are) no ([a-z ]+) in it here\./.exec(answer)?.[1] : undefined
-  return REAL.test(answer) && !NOT_HIS.test(answer) ? { ...of, ok: false, ...(none && { bad: `the earth had no ${none} in it` }) } : undefined
+  const first = /^.*?[.!?](?= |$)/.exec(answer)?.[0] ?? answer, real = REAL.exec(answer)?.[0]
+  return real && !NOT_HIS.test(first) && !NOTHING.test(answer) ? { ...of, ok: false, how: none ?? real, ...(none && { bad: `the earth had no ${none} in it` }) } : undefined
 }
 
 const low = (t: string) => t[0]!.toLowerCase() + t.slice(1), big = (t: string) => t[0]!.toUpperCase() + t.slice(1)
@@ -72,7 +76,7 @@ const GREAT = /\b(?:fire|axe|post|posts|beams|roof|walls?|door|house|raft|boat|p
 /** What an event does to him. The first one that fits counts. s: his world after it. */
 const EVENTS: [RegExp, (m: RegExpExecArray, s: State) => New | undefined][] = [
   [/^The cover of the shelter burned$/, () => ({ key: 'burned', cause: 'the cover of your shelter burned', v: -25, half: 10 })],
-  [/^The floor burned a little$/, () => ({ key: 'burned', cause: 'the fire burned a hole in your floor', v: -10, half: 4 })],
+  [/^The floor burned a little$/, () => ({ key: 'burned floor', cause: 'the fire burned a hole in your floor', v: -10, half: 4 })],
   [/^(?!Found)(.+) fell to pieces$/, m => ({ key: `broke:${m[1]}`, cause: `${low(m[1]!)} fell to pieces`, v: -14, half: 8 })],
   [/^Saw that (.+) is gone$/, m => (/\b(?:dog|cat|hen|pig|cow|horse)\b/.test(m[1]!) ? { key: `gone:${m[1]}`, cause: `${low(m[1]!)} was not there any more`, v: -22, half: 14 } : { key: `gone:${m[1]}`, cause: `${m[1]} was gone from its place`, v: -12, half: 8 })],
   [/^Saw (.+ run away with .+)$/, m => ({ key: 'stolen', cause: `${low(m[1]!).replace(' run away ', ' ran away ')}`, v: -13, half: 8 })],
@@ -97,6 +101,15 @@ const EVENTS: [RegExp, (m: RegExpExecArray, s: State) => New | undefined][] = [
   [/^Read a letter$/, () => ({ key: 'letter', cause: 'you read a letter', v: 9, half: 5 })],
   [/^Sang a song$/, () => ({ key: 'sang', cause: 'you sang a song', v: 4, half: 2 })],
 ]
+const named = (t: string) => t.toLowerCase().replace(/^(?:an?|the|your) /, '')
+/** Is this loss put right by what happened now? The thing is there again, or it is whole again. A thing that he only walks to or speaks of is not. */
+function rights(key: string, event: string): boolean {
+  const [kind, ...rest] = key.split(':'), of = named(rest.join(':')).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), has = (verbs: RegExp) => !!of && new RegExp(`^(?:${verbs.source}) (?:[a-z]+ ){0,3}?${of}\\b`, 'i').test(event)
+  if (key === 'burned') return /^(?:Built|Finished|Mended) .*\b(?:cover|roof)\b/.test(event)
+  if (key === 'burned floor') return /^(?:Built|Finished|Mended) .*\bfloor\b/.test(event)
+  if (kind === 'broke') return has(/Built|Made|Mended|Burned/)
+  return kind === 'gone' && !/ is gone$/.test(event) && (has(/Found|Picked up|Took up|Made|Stroked|Leaned on|Got on|Saw that something brought/) || new RegExp(`^Saw (?:that )?(?:(?:an?|the) )?(?:young )?(?:[a-z]+ )?${of}\\b(?! run)`, 'i').test(event))
+}
 /** What is told him once and is no event. */
 const NEWS: [RegExp, (m: RegExpExecArray) => New][] = [
   [/^The (.+) smells? bad\. You cannot eat that any more\.$/, m => ({ key: `rot:${m[1]}`, cause: `the ${m[1]} went bad`, v: -7, half: 3 })],
@@ -167,7 +180,7 @@ export class Stirs implements Part {
     if (event) this.#happens(s, now, event)
     for (const t of news) for (const [is, what] of NEWS) { const m = is.exec(t); if (m) { this.stir(what(m)); break } }
     if (s.body.company > 40) this.#ends('alone')
-    else if (s.body.company < 15 && now - Math.max(s.born, s.heard.at(-1) ?? 0) > 2 * DAY && !this.#f.stirs.some(o => o.key === 'alone')) this.stir({ key: 'alone', cause: 'nobody has talked with you for days', bare: true, v: -10, half: 24 })
+    else if (s.body.company < 15 && now - Math.max(s.born, s.heard.at(-1) ?? 0, s.back.at(-1)?.at ?? 0) > 2 * DAY && !this.#f.stirs.some(o => o.key === 'alone')) this.stir({ key: 'alone', cause: 'nobody has talked with you for days', bare: true, v: -10, half: 24 })
     const stays = this.#f.stirs.filter(o => Math.abs(left(o, now)) >= FADED || now - o.at < DAY)
     if (stays.length < this.#f.stirs.length) { this.#f.stirs = stays; this.#keep() }
     s.mood = { at: now, level: moodOf(this.#base!, this.#sum(now)) }
@@ -185,6 +198,7 @@ export class Stirs implements Part {
   #happens(s: State, now: number, event: string) {
     if (isSpeech(event)) return this.#voice(event, now)
     if (/^Woke up(?: from |$)/.test(event)) this.#night(s, now)
+    for (const o of this.#f.stirs) if (rights(o.key, event)) this.#ends(o.key)
     for (const [is, what] of EVENTS) { const m = is.exec(event), n = m && what(m, s); if (n) { this.stir(n); break } }
     if (isDeed(GOOD, event) || (event === 'Stood up again' && s.body.warm > 60 && s.fires.some(f => f.until > now && Math.hypot(f.x - s.x, f.z - s.z) < 3))) this.#eases(now)
   }
@@ -214,20 +228,22 @@ export class Stirs implements Part {
     if (burned) { this.stir({ key: 'burnt food', cause: 'a part of your food fell into the fire', v: -11, half: 5 }); return 11 / MOST }
     const is = meant(c)
     if (!is) return 0
-    const last = Object.hasOwn(this.#f.rows, is.key) && now - this.#f.rows[is.key]!.at < ROW ? this.#f.rows[is.key]! : undefined, had = last?.n ?? 0, key = `vain:${is.key}`
-    if (is.ok) {
+    const row = is.how ? `${is.key}/${is.how}` : is.key, key = `vain:${row}`, mine = (k: string) => k === is.key || k.startsWith(`${is.key}/`), fresh = Object.entries(this.#f.rows).filter(([, r]) => now - r.at < ROW)
+    if (is.ok) { // it ends each way in which it was in vain
+      const had = Math.max(0, ...fresh.filter(([k]) => mine(k)).map(([, r]) => r.n))
       if (!had) return 0
-      const { [is.key]: _, ...rows } = this.#f.rows
-      this.#f.rows = rows; this.#ends(key); this.#keep()
+      this.#f.rows = Object.fromEntries(fresh.filter(([k]) => !mine(k))); this.#f.stirs = this.#f.stirs.filter(o => !(o.key.startsWith('vain:') && mine(o.key.slice(5)))); this.#keep()
+      if (this.#body && mine(this.#body.key.slice(5))) this.#body = undefined
       if (had < 2) return 0
       const v = Math.min(14, 3 + 3 * had)
       this.stir({ key: `worked:${is.key}`, cause: `${is.well} at last`, v, half: 3 })
       if (had > 2) this.#says(key, `At last ${is.well}. Your shoulders come down.`)
       return v / MOST
     }
+    const last = fresh.find(([k]) => k === row)?.[1]
     if (is.looks && last && now - last.at < HOUR) return 0
-    const n = had + 1, v = VAIN[Math.min(n, VAIN.length) - 1]! * (is.much ?? 1)
-    this.#f.rows = Object.fromEntries([...Object.entries(this.#f.rows).filter(([k]) => k !== is.key), [is.key, { n, at: now }] as const].slice(-MOST_ROWS))
+    const n = (last?.n ?? 0) + 1, v = VAIN[Math.min(n, VAIN.length) - 1]! * (is.much ?? 1)
+    this.#f.rows = Object.fromEntries([...Object.entries(this.#f.rows).filter(([k]) => k !== row), [row, { n, at: now }] as const].slice(-MOST_ROWS))
     this.#ends(key); this.#ends(`worked:${is.key}`)
     this.stir({ key, cause: `${is.bad}${n > 2 ? ', again and again' : ''}`, v: -v, half: n > 2 ? 4 : 2 })
     this.#keep()

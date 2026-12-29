@@ -8,6 +8,7 @@ import { DAY, HOUR, hourOf, MINUTE } from '../src/shared/clock.ts'
 import { growsIn, setGrow } from '../src/shared/grow.ts'
 import { didFail, needs } from '../src/shared/state.ts'
 import { words } from '../src/server/alike.ts'
+import { comeBack, LOST } from '../src/server/angel.ts'
 import { Memory, type Moment } from '../src/server/memory.ts'
 import { weigh, type Know } from '../src/server/night.ts'
 import { isFact } from '../src/server/said.ts'
@@ -54,7 +55,7 @@ test('the same thing in vain weighs more each time, and what works at last bring
   assert(steps.every(d => d > 0) && levels[3]! < start - 6, `${start}: ${levels}`)
   assert.deepEqual(lines, ['That was the second time that the log did not go into your paws.', 'That was the third time that the log did not go into your paws. Your jaw is tight.', 'That was the fourth time that the log did not go into your paws. Heat goes up into your ears.'])
   assert(lines.every(isFact)); assert.equal(l.p().all.length, 1, 'one cause, once')
-  l.p().came(GOT); l.w.changed(); assert(l.s().mood.level > start); assert.match(l.look(), /^At last you found logs\. Your shoulders come down\.$/m)
+  l.p().came(GOT); l.w.changed(); assert(l.s().mood.level > start); assert.match(l.look(), /^At last you got logs\. Your shoulders come down\.$/m)
 })
 test('a failure that comes from the world not understanding him is none of his', () => {
   setGrow(growsIn(ON))
@@ -113,6 +114,36 @@ test('a friend who comes back lifts him, and nobody for days is a cause that end
   l.w.hear('hello', 'Ola'); assert(!l.p().all.some(o => o.key === 'alone')); const [first] = l.p().all; assert.match(first!.cause, /^Ola talked with you$/)
   for (let i = 0; i < 6; i++) { l.fed(); await l.go(6) }
   l.w.hear('I am here again', 'Ola'); assert(l.p().all.some(o => o.cause === 'Ola came back and talked with you' && o.v > first!.v))
+})
+test('it is the second time only when it was the same failure', async t => {
+  const l = life(t), says = async (...all: Came[]) => { const out: string[] = []; for (const c of all) { l.p().came(c); await l.go(0.05); l.fed(); out.push(...l.look().split('\n').filter(o => /time that|At last/.test(o))) } return out }
+  l.fed(); l.w.changed()
+  const none = act('gather', { what: 'logs' }, 'There are no logs within reach. The nearest that you have seen are far away, to your left.'), dig = (says_: string) => act('try', { action: 'dig', things: ['1 stick'] }, `You open the ground a little and feel in it. ${says_}`, ['Tried to dig the stick. It did not work'])
+  assert.deepEqual(await says(none, FULL), []); assert.deepEqual(await says(dig('It is wet and cold, and nothing in it moves.'), dig('There are no roots in it here.')), [])
+  assert.deepEqual(await says(FULL, dig('There are no roots in it here.')), ['That was the second time that the log did not go into your paws.', 'That was the second time that the earth had no roots in it.'])
+  l.p().came(GOT); assert(!l.p().all.some(o => o.key.startsWith('vain:have:log')), 'all of it is over when he has it')
+})
+test('what the stuff itself did counts also when the answer then says what is missing, and a work that did not take it does not', () => {
+  setGrow(growsIn(ON))
+  const tie = (says: string) => meant(act('try', { action: 'tie', things: ['1 sharp stone', '1 stick'] }, says, ['Tried to tie the sharp stone and the stick. It did not work']))
+  assert.equal(tie('The stone slides off the stick at the first blow. Nothing holds it there. There are no vines, rope or long grass in it. 1 stick broke. You still hold the sharp stone and stick.')?.ok, false)
+  assert.equal(tie('The stones do not stay on the shelter. They slide down, and the shelter is as before.'), undefined); assert.equal(tie('There is no pole here to go through the two slices. They fall down.'), undefined)
+  for (const on of ['beams on the posts', 'left half of the roof', 'posts']) assert.equal(meant(act('put_down', { what: '2 poles', on }, `It does not stay on the ${on}. 2 poles lie on the ground beside you now.`)), undefined, on)
+  setGrow([])
+})
+test('a loss that is put right is over', async t => {
+  const start = NOON - 4 * HOUR
+  for (const [bad, good, other] of [['The cover of the shelter burned', 'Built the cover on the sticks', 'Built the bench'], ['Saw that the spoon is gone', 'Found the spoon again that the water took', 'Saw a fox run away with a spoon'], ['Saw that the spoon is gone', 'Picked up the spoon', 'Walked to the spoon'], ['Saw that the dog is gone', 'Saw that the dog came to meet him', 'Ola said: "I saw the dog"'], ['The hat fell to pieces', 'Mended the hat', 'Mended the cloak']] as const) {
+    const l = life(t, undefined, undefined, start); l.fed(); await l.go(0.5); l.w.changed(bad); const is = () => l.p().all.filter(o => o.v < -9 && o.key !== 'stolen').length; assert.equal(is(), 1, bad)
+    await l.go(1); l.w.changed(other); assert(is() >= 1, other); l.w.changed(good); assert.equal(is(), 0, good)
+    for (let i = 0; i < 8; i++) { l.fed(); await l.go(1); assert.doesNotMatch(l.look(), /cover of your shelter burned|spoon was gone|not there any more|hat fell/, good) }
+  }
+})
+test('who comes back from death knows nothing of his last day from this', () => {
+  const at = NOON, one = (key: string, when: number): Stir => ({ key, cause: 'you were in danger from hunger', v: -20, at: when, half: 14, told: 0 })
+  const dir = mkdtempSync(join(tmpdir(), 'ai-stirs-')); setGrow(growsIn(`${ON},stirs`)); const w = new World(dir, () => at); w.stop(); setGrow([]); rmSync(dir, { recursive: true, force: true })
+  const f = comeBack({ 'world.json': { ...w.state, died: { at, why: 'hunger', grave: [0, 0] } }, 'stirs.json': { v: 1, stirs: [one('danger', at - HOUR), one('old', at - LOST - HOUR)], rows: { fire: { n: 2, at: at - HOUR } }, met: { Ola: at - HOUR, Bo: at - 2 * LOST }, eased: at - HOUR } }, at + 2 * HOUR, { at: [0, 0] })['stirs.json'] as { stirs: Stir[]; rows: object; met: object }
+  assert.deepEqual([f.stirs.map(o => o.key), f.rows, f.met], [['old'], {}, { Bo: at - 2 * LOST }])
 })
 test('the night keeps a moment because it got to him, and not because he felt very good', t => {
   const l = life(t), m = new Memory(l.dir), base = { at: NOON, kind: 'happened' as const, place: '', feeling: 'very good', mood: 98, strength: 0.3, held: true as const }
