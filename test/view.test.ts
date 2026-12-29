@@ -8,8 +8,9 @@ import type { State } from '../src/shared/state.ts'
 import { SPEED } from '../src/shared/state.ts'
 import { homesOf, outOf, standing, type Built } from '../src/shared/made.ts'
 import { homeland, openLand, PIECE } from '../src/shared/terrain.ts'
+import { ground } from '../src/shared/land.ts'
 import { Fly, freeSide, goRound, hidden, openSide, photoFrom } from '../src/web/fly.ts'
-import { behindBuilt, followed, riseOf, sideOf } from '../src/web/sight.ts'
+import { behindBuilt, behindBushes, bushesFrom, followed, riseOf, sideOf } from '../src/web/sight.ts'
 import { Pace } from '../src/web/pace.ts'
 import { open } from '../src/web/known.ts'
 import { namesOn } from '../src/web/map.ts'
@@ -17,7 +18,6 @@ import { HOLD, paws } from '../src/web/paws.ts'
 import { aimOf, planOf } from '../src/web/progress.ts'
 import { sameWorld } from '../src/web/life.ts'
 import { doesFor, doing, enough, eyesOf, heard, lastOf, mindWords, ofHim } from '../src/web/words.ts'
-
 import { SHOWN } from './events.ts'
 
 const g = globalThis as Record<string, unknown>
@@ -294,4 +294,21 @@ test('what he does has its thing, and never tells the end before it comes', () =
   for (const act of ['tie', 'stack', 'lean', 'hit', 'cut', 'weave', 'spread', 'press', 'rub', 'hang', 'dry', 'throw', 'roll']) assert.match(says(act, FAILED), / /)
   assert.equal(says('weave', 'Changed Rex'), 'Weaving something'); assert.equal(says('press', 'Tasted mushrooms'), 'Tasting something')
   for (const o of SHOWN) assert.doesNotMatch(says('hit', o.split('|')[1] ?? o.replaceAll('…', 'thing')), /did not|, and|\b(fell|broke|caught|made|rang|found)\b/i, o)
+})
+
+test('a small bush, and the drying rack with what hangs from it, hide him', t => {
+  t.after(() => bushesFrom(() => []))
+  openLand(homeland(1))
+  const { x, z } = HOUSE, open = freeSide(x, z, 5), S = Math.atan2(open.x - x, open.z - z), at = (side: number, far: number) => ({ x: x + Math.sin(side) * far, z: z + Math.cos(side) * far, y: ground(x, z) + 2 }), cam = at(S, 5), stands = (side: number, far: number, high: number) => bushesFrom(() => [{ ...at(side, far), r: 0.7, high }])
+  assert.equal(behindBushes(x, z, cam), 0); assert.equal(goRound(x, z, cam, [], [5]), null)
+  stands(S, 1.6, 1.2)
+  assert(behindBushes(x, z, cam) > 0.5); const to = goRound(x, z, cam, [], [5])
+  assert(to && behindBushes(x, z, at(to.side, to.far)) < 0.1, 'it goes to a side where it does not stand')
+  stands(S, 1.6, 0.35); assert(behindBushes(x, z, cam) < 0.35, 'one looks over a low one')
+  stands(S + Math.PI, 1.6, 1.2); assert.equal(behindBushes(x, z, cam), 0, 'behind him it hides nothing')
+  stands(S, 1.6, 1.2); assert.equal(behindBushes(x, z, { ...cam, y: cam.y + 30 }), 0, 'nor from high up')
+  bushesFrom(() => [])
+  const rack = { id: 'r', what: 'drying rack', name: 'drying rack', x: x + Math.sin(S) * 0.8, z: z + Math.cos(S) * 0.8, turn: S, craft: 0.7, at: 0, wear: 0, work: 2, left: 0, mix: {} } as unknown as Built
+  assert(behindBuilt([rack], x, z, cam) > 0.3); const free = goRound(x, z, cam, [rack], [5])
+  assert(free && behindBuilt([rack], x, z, at(free.side, free.far)) === 0)
 })

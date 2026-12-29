@@ -1,3 +1,4 @@
+import { newBushesNear } from '../shared/grove.ts'
 import { ground } from '../shared/land.ts'
 import { design, done, HIGH, homeAt, homesOf, HU, HV, level, local, standing, TOP, within, type Built, type Home } from '../shared/made.ts'
 import { inTheWay } from '../shared/own.ts'
@@ -28,6 +29,8 @@ function tall(b: Built): Pane[] {
     case 'drawing board': return [box(0, 0, 0.84, 0.3, 1.25)]
     case 'latrine': return b.mix.screen ? [box(0, -0.52, 1.12, 0.1, 1.3), box(-0.56, -0.2, 0.1, 0.6, 1.3), box(0.56, -0.2, 0.1, 0.6, 1.3)] : []
     case 'figure': return [box(0, 0, 0.4, 0.4, 0.85)]
+    case 'drying rack': return [box(0, 0, 1.16, 0.4, 0.94, 0.7), box(0, 0, 1.16, 0.12, 1.2, 1.04)] // its bars with what hangs from them, and one sees between them
+    case 'storehouse': return [box(0, 0, 1.4, 1.1, 1.5, 0.58)] // it stands on legs
     case 'own': return inTheWay(b) ? [box(0, 0, w, d, 0.8)] : []
     default: return []
   }
@@ -87,3 +90,23 @@ export function behindBuilt(built: Built[], x: number, z: number, p: { x: number
   }
   return hit / BODY.length
 }
+
+/** A bush for the eye of the camera: its middle, how far its leaves go to the side, and how high it is. */
+export type Leafy = { x: number; z: number; r: number; high: number }
+let small: (x: number, z: number, r: number) => Leafy[] = () => []
+/** The small bushes are only in the picture, so the garden that draws them says where they stand. */
+export const bushesFrom = (of: typeof small) => { small = of }
+/** How much of him is behind the bushes, seen from p: 0 nothing, 1 all that one can see of him. From high up one looks over a low one. */
+export function behindBushes(x: number, z: number, p: { x: number; y?: number; z: number }): number {
+  const dx = p.x - x, dz = p.z - z, far = Math.hypot(dx, dz) || 1, feet = ground(x, z), eye = (p.y ?? feet + EYES) - feet, all = [...small(x + dx / 2, z + dz / 2, far / 2 + 1), ...newBushesNear(x + dx / 2, z + dz / 2, far / 2 + 2).map(o => ({ x: o.x, z: o.z, r: 0.55 * o.size, high: o.size }))]
+  let open = 1
+  for (const o of all) {
+    const k = ((o.x - x) * dx + (o.z - z) * dz) / far ** 2, off = Math.hypot(o.x - x - dx * k, o.z - z - dz * k)
+    if (k <= 0 || k >= 1 || off > o.r + SIDE) continue
+    // The lines from the camera to his feet and to his ears, at the bush: how much between them it covers.
+    const low = eye * k, high = TALL + (eye - TALL) * k, up = Math.min(1, Math.max(0, (ground(o.x, o.z) - feet + o.high - low) / (high - low)))
+    open *= 1 - up * Math.min(1, (o.r + SIDE - off) / (2 * SIDE)) * 0.9 // its leaves are never quite closed
+  }
+  return 1 - open
+}
+const TALL = 1.1, SIDE = 0.25 // so high and so far to the side is he
