@@ -16,7 +16,9 @@ import { namesOn } from '../src/web/map.ts'
 import { HOLD, paws } from '../src/web/paws.ts'
 import { aimOf, planOf } from '../src/web/progress.ts'
 import { sameWorld } from '../src/web/life.ts'
-import { doesFor, enough, eyesOf, heard, lastOf, mindWords, ofHim } from '../src/web/words.ts'
+import { doesFor, doing, enough, eyesOf, heard, lastOf, mindWords, ofHim } from '../src/web/words.ts'
+
+import { SHOWN } from './events.ts'
 
 const g = globalThis as Record<string, unknown>
 
@@ -277,4 +279,19 @@ test('while he rests or sleeps the line says how long that still takes, and only
 test('his picture is loaded only while the details are open', () => {
   assert.deepEqual([eyesOf(7, true, false), eyesOf(7, true, true), eyesOf(null, true, true), eyesOf(7, false, true)], ['', 'eyes.jpg?7', null, null])
   assert.doesNotMatch(readFileSync(new URL('../src/web/view.ts', import.meta.url), 'utf8'), /eyes\.jpg/, 'the window asks for it in this one way only')
+})
+
+test('what he does has its thing, and never tells the end before it comes', () => {
+  const says = (act: string, event: string, more = {}) => doing({ activity: { kind: 'try', act, then: { event, ...more }, start: 0, until: 9 } } as unknown as State)
+  const fire = { fire: { x: 0, z: 0, hours: 2 } }
+  assert.deepEqual([says('hit', 'Made a fire', fire), says('hit', 'Tried to make a fire'), says('hang', 'Hung herbs on the drying rack'), says('cook', 'Cooked fish over the fire'), says('burn', 'Put wood on the fire', fire), says('hit', 'Broke dry twigs off a rowan')],
+    ['Trying to make a fire', 'Trying to make a fire', 'Hanging herbs on the drying rack', 'Cooking fish over the fire', 'Putting wood on the fire', 'Breaking dry twigs off a rowan'])
+  // Good or bad, the words are the same.
+  const FAILED = 'Tried something. It did not work'
+  for (const [act, ...ends] of [['tie', 'Made a rope', FAILED, 'Tried to tie the axe and the grass. It did not work', 'Made a thing: bar', 'Changed the bar'], ['hit', 'Caught a fish', 'Caught no fish'], ['burn', 'Burned a pot of clay hard', 'A pot broke in the fire'], ['stack', 'Put stones on each other', 'Put stones on each other, and they fell', 'Built a high tower of stones'], ['throw', 'Threw a stone into the water', 'Threw a stone, and it jumped over the water twice', 'Threw a stone at a tree', 'Threw a stone, and a nut fell down'], ['hit', 'Worked on a stone block', 'Broke a stone block'], ['hit', 'Drove a wedge into a rock', 'Split a rock into two halves']] as const)
+    assert.equal(new Set(ends.map(e => says(act, e))).size, 1, ends.map(e => says(act, e)).join(' / '))
+  // No act stands there alone where a thing is missing, and what is only his is not told.
+  for (const act of ['tie', 'stack', 'lean', 'hit', 'cut', 'weave', 'spread', 'press', 'rub', 'hang', 'dry', 'throw', 'roll']) assert.match(says(act, FAILED), / /)
+  assert.equal(says('weave', 'Changed Rex'), 'Weaving something'); assert.equal(says('press', 'Tasted mushrooms'), 'Tasting something')
+  for (const o of SHOWN) assert.doesNotMatch(says('hit', o.split('|')[1] ?? o.replaceAll('…', 'thing')), /did not|, and|\b(fell|broke|caught|made|rang|found)\b/i, o)
 })
