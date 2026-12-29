@@ -52,12 +52,12 @@ export function openStage(o: { renderer: THREE.WebGLRenderer; land: Scene; garde
       if (near < 1.8 && !part) continue
       const large = size === undefined ? 1 : size / (2 * near * high) // its part of the height of the picture
       // The camera goes a little nearer and round him, and stays out of trunks and homes there too.
-      const hides = ([[0, 1], [0.05, 1], [0.09, 0.9], [0.3, 0.8]].some(([on, k]) => solid(v, x + Math.sin(side + on!) * r * k!, z + Math.cos(side + on!) * r * k!, undefined)) ? 9 : 0) + crowded(v, c) + rocky(x, z, c) + 0.7 * rocky(sx, sz, c) + hidden(x, z, c, built) + (part ? 0 : 0.7 * hidden(sx, sz, c, built)) + 14 * Math.max(0, 0.09 - large) + costs + 0.05 * Math.min(8, near) + 0.35 * (1 - Math.cos(side - heading))
+      const hides = ([[0, 1], [0.05, 1], [0.09, 0.9], [0.3, 0.8]].some(([on, k]) => solid(v, x + Math.sin(side + on!) * r * k!, z + Math.cos(side + on!) * r * k!, undefined)) ? 9 : 0) + crowded(v, c) + rocky(x, z, c) + 0.7 * rocky(sx, sz, c) + hidden(x, z, c, built) + (part ? 0 : 0.7 * hidden(sx, sz, c, built)) + 20 * Math.max(0, 0.12 - large) + costs + 0.05 * Math.min(8, near) + 0.35 * (1 - Math.cos(side - heading))
       if (hides < least) for (const k of [0.25, 0.4, 0.55]) {
         const to = Math.atan2(x + (sx - x) * k - c.x, z + (sz - z) * k - c.z), turned = (px: number, pz: number) => { const b = Math.atan2(px - c.x, pz - c.z) - to; return Math.atan2(Math.sin(b), Math.cos(b)) }, off = (px: number, pz: number) => { const by = Math.abs(turned(px, pz)); return by > 1.4 ? 9 : Math.tan(by) }
         const under = part ? 0 : ((y - 0.1 - ground) / near - 1.1 / r) / high, low = under > 0.3 && (wide < 1 || turned(sx, sz) > -0.2) // under: 0 the middle of the picture, 1 its lower edge. low: the words stand there
         const bad = hides + (low ? 3 : 0) + 3 * Math.max(0, under - 0.35) + 20 * Math.max(0, under - 0.8) + 8 * (Math.max(0, off(x, z) - half) + Math.max(0, off(sx, sz) - half)) + 0.4 * Math.max(off(x, z), off(sx, sz)) + (part ? 0 : (near < r && turned(sx, sz) > -0.06 ? 0.8 : 0) + 8 * Math.max(0, 0.24 - Math.abs(turned(sx, sz) - turned(x, z)))) // nobody stands behind him, and the words stand at the left, below: what is near stands at the right
-        if (bad < least) { least = bad; best = { side, far: r, k, shown: large >= 0.05 && under < 0.95 && (part || (hidden(sx, sz, c, built) < 1.5 && hidden(x, z, c, built) < 1.5)) } }
+        if (bad < least) { least = bad; best = { side, far: r, k, shown: large >= 0.065 && under < 0.95 && (part || (hidden(sx, sz, c, built) < 1.5 && hidden(x, z, c, built) < 1.5)) } }
       }
     }
     return best
