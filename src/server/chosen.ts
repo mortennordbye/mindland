@@ -2,11 +2,12 @@
 import { stuffIn } from '../shared/craft.ts'
 import { homesOf, isStray, partOf, type Home } from '../shared/made.ts'
 import type { State } from '../shared/state.ts'
-import { words } from './alike.ts'
+import { alike, words } from './alike.ts'
 import { called, nextOf } from './begun.ts'
 import { aboutNeed, openStep, type Wish } from './wishes.ts'
 
-const PLACES = /[,;.(]|\s+(?:by|with|so|for|near|beside|under|in|into|inside|at|on|onto|over|of|from|to|across|around|outside|behind|that|which|where|when|while|until|because|without)\b/i
+/** Behind these words stands no longer the thing, but where, with what or why. */
+export const PLACES = /[,;.(]|\s+(?:by|with|so|for|near|beside|under|in|into|inside|at|on|onto|over|of|from|to|across|around|outside|behind|that|which|where|when|while|until|because|without)\b/i
 const PLAIN = words('real good nice own warm dry big bigger better best new small large long strong whole thick first last other second third one two three four more some half done finished unfinished begun place thing something work way')
 /** What a wish or a step is about, without the word for the deed and without where and why: "build a real house by my shelter" is about a house. */
 const about = (text: string): string[] => [...words(text.trim().replace(/^to\s+/i, '').replace(/^\S+\s*/, ' ').split(PLACES)[0]!)].filter(w => !PLAIN.has(w))
@@ -29,6 +30,18 @@ export function buildingOf(w: Wish, s: Pick<State, 'built'>): number | undefined
   const homes = homesOf(s.built).filter(h => !isStray(h, s.built) && half(h) && (h.kind === 'house' ? isHouse(w) : namesWork(w, h.kind))).flatMap(h => h.parts)
   const all = homes.length ? homes : s.built.filter(b => !b.site && !b.held && b.what !== 'mailbox' && b.left > 0 && namesWork(w, called(b)))
   return all.length ? all.reduce((n, b) => n + b.work - b.left, 0) : undefined
+}
+
+/** He says what he does not do: "not the beams again". That is no work. What comes after "so" or "before" is only the reason or the time. */
+export const refuses = (text: string): boolean => /\b(?:not|never|cannot|no more|no longer|instead of|enough of)\b|n['’]t\b/i.test(text.split(/,|\b(?:so|because|before|after|until|unless|if|when|that|which)\b/i)[0]!)
+/** Only with "evening": the wish that the work of tomorrow is for. A part of the house and a step of a plan name it best, then the thing that he goes at, and else any word. When it fits more than one, the one in front, and else none. */
+export function jobFor(text: string, open: readonly Wish[], front?: Wish): Wish | undefined {
+  if (refuses(text)) return
+  const thing = text.trim().replace(/^\S+\s*/, ''), all = words(text), roof = hits(all, HOUSE) && hits(all, COMMON) && !ELSE.test(text) // "sticks for the house roof"
+  for (const is of [(w: Wish) => !w.each && isHouse(w) && (roof || namesPart(w, text)), (w: Wish) => (w.plan ?? []).some(s => !s.done && !s.gone && alike(s.text, text)), (w: Wish) => !w.each && namesWork(w, thing), (w: Wish) => !w.each && hits(about(w.text), all)]) {
+    const l = open.filter(is)
+    if (l.length) return l.length < 2 ? l[0] : l.find(w => w === front)
+  }
 }
 
 const WILL = /\b(?:I will|I'll|I am going to|I'm going to|I'm gonna|(?:I|I've) gotta|I've got to)\s+|(?<!\S\s+)(?:gonna|gotta)\s+/i, NO = /\b(?:not|never|cannot|no longer|instead of|no way (?:I|am I)|like hell)\b|n't\b(?! worry\b)|\?/i

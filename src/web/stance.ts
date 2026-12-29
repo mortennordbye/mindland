@@ -94,6 +94,7 @@ const seed = (t: number) => Math.floor(t / 1000) % 1e9, AHEAD = [-500, 0, 400, 8
 /** After some minutes of rest he lies down, and now and then he sits up again for a time. Not on wet ground or in snow. */
 export function reclines(s: State, now: number): boolean {
   const a = s.activity
+  if (a.kind === 'rest' && a.awake) return true // he lay down to sleep
   if (a.kind !== 'rest' || a.on || now < a.start + (3 + 4 * chance(seed(a.start), 91)) * MINUTE) return false
   if (roomOver(s.built, s.x, s.z) === Infinity && (rainAt(now, s) > 0.05 || s.body.wet > 0.5 || yearAt(now, s).snow > 0.2)) return false
   const n = Math.floor((now - a.start) / (20 * MINUTE))

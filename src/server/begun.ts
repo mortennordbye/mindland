@@ -5,6 +5,7 @@ import { DAY, dayOf, HOUR } from '../shared/clock.ts'
 import { grows } from '../shared/grow.ts'
 import { isOwn, partsIn, theOwn } from '../shared/own.ts'
 import type { State } from '../shared/state.ts'
+import { mayTake } from './reasons.ts'
 import { where } from './sights.ts'
 
 /** What he sees standing there, in plain words. */
@@ -64,10 +65,12 @@ const MOST = 3, WALK = 60 // so many other works are told, and only those that a
 const big = (t: string) => t[0]!.toUpperCase() + t.slice(1), isAre = (t: string) => (/s$/.test(t) ? 'are' : 'is')
 const poorCover = (b: Built) => (b.mix.cover?.fit ?? 1) < 0.5
 
-/** What he has with him or beside the work. */
-function haveAt(s: State, b: { x: number; z: number }): Have {
+/** All that he can say of a work: its name, what it is, and that it is a part of the house. */
+export const workWords = (b: Built): string => [called(b), b.what, b.site && 'house'].filter(Boolean).join(' ')
+/** What he has with him or beside the work. With "knack" not what he laid there for another thing. */
+function haveAt(s: State, b: { x: number; z: number }, work: string): Have {
   const out: Have = {}
-  for (const g of [s.carry, ...s.heaps.filter(h => Math.hypot(h.x - s.x, h.z - s.z) < BESIDE || Math.hypot(h.x - b.x, h.z - b.z) < AROUND).map(h => h.has)]) for (const [k, o] of Object.entries(g)) out[k] = (out[k] ?? 0) + o.n
+  for (const g of [s.carry, ...s.heaps.filter(h => Math.hypot(h.x - s.x, h.z - s.z) < BESIDE || Math.hypot(h.x - b.x, h.z - b.z) < AROUND).filter(h => mayTake(s, h, work)).map(h => h.has)]) for (const [k, o] of Object.entries(g)) out[k] = (out[k] ?? 0) + o.n
   return out
 }
 /** One part of a work that is still open. takes: what goes into it, in words. fits: what of his own goes into it now, the best first. state: how far that goes. binds: it holds the rest together. */
@@ -186,7 +189,7 @@ function house(h: Home, have: Have, way: number, s: State, more: boolean): strin
 }
 
 /** The same for this house alone, for one who wants to go on with it. */
-export const houseSays = (s: State, h: Home, time: number): string => house(h, haveAt(s, h), dayOf(time) % 2, s, false) ?? ''
+export const houseSays = (s: State, h: Home, time: number): string => house(h, haveAt(s, h, `${h.kind} house`), dayOf(time) % 2, s, false) ?? ''
 
 /**
  * What he has begun and not finished, one text for each, the nearest first: what of it stands, what is missing against rain and wind, and what goes into the next part that he does not have there.
@@ -195,7 +198,7 @@ export const houseSays = (s: State, h: Home, time: number): string => house(h, h
 export function begun(state: State, time: number, near = Infinity): string[] {
   const s = state, drive = grows('drive'), way = dayOf(time) % 2, far = (b: { x: number; z: number }) => Math.hypot(b.x - s.x, b.z - s.z)
   // Beside it he hears the same at each look, so the longer words come only in each third hour. The dream has them always.
-  const elsewhere = (h: Home) => isStray(h, s.built), seldom = near < Infinity && Math.floor(time / HOUR) % TELLS !== 0, homes = homesOf(s.built).filter(h => far(h) < near && !(elsewhere(h) && (far(h) >= ELSEWHERE ? dayOf(time) % TELLS : seldom))).sort((a, b) => far(a) - far(b)).flatMap(h => (elsewhere(h) ? stray(s, h, far(h)) : h.kind === 'shelter' ? (drive ? shelter(h, haveAt(s, h))?.replace(/^Your shelter is not done\./, way ? 'The shelter that you began is not done.' : 'You began a shelter, and it is not done.').replace(/^Your shelter is a row/, way ? 'The shelter that you began is a row' : 'You began a shelter. It is a row') : shelter(h, haveAt(s, h))) : house(h, haveAt(s, h), way, s, !seldom)) ?? [])
+  const elsewhere = (h: Home) => isStray(h, s.built), seldom = near < Infinity && Math.floor(time / HOUR) % TELLS !== 0, homes = homesOf(s.built).filter(h => far(h) < near && !(elsewhere(h) && (far(h) >= ELSEWHERE ? dayOf(time) % TELLS : seldom))).sort((a, b) => far(a) - far(b)).flatMap(h => (elsewhere(h) ? stray(s, h, far(h)) : h.kind === 'shelter' ? (drive ? shelter(h, haveAt(s, h, `${h.kind} house`))?.replace(/^Your shelter is not done\./, way ? 'The shelter that you began is not done.' : 'You began a shelter, and it is not done.').replace(/^Your shelter is a row/, way ? 'The shelter that you began is a row' : 'You began a shelter. It is a row') : shelter(h, haveAt(s, h, `${h.kind} house`))) : house(h, haveAt(s, h, `${h.kind} house`), way, s, !seldom)) ?? [])
   const rest = s.built.filter(b => !b.site && !b.held && b.what !== 'mailbox' && b.left > 0 && distanceTo(b, s.x, s.z) < (drive ? near : Math.min(near, WALK))).sort((a, b) => far(a) - far(b)).slice(0, MOST)
-  return [...homes, ...rest.map(b => (drive ? `${way ? `The ${called(b)} that you began` : `You began the ${called(b)}. It`} is ${farOf(b)}.${far(b) < WALK ? ` ${wants(b.what as FormName, haveAt(s, b), b)}` : ''}` : `The ${called(b)} is ${farOf(b)}. ${wants(b.what as FormName, haveAt(s, b), b)}`))]
+  return [...homes, ...rest.map(b => (drive ? `${way ? `The ${called(b)} that you began` : `You began the ${called(b)}. It`} is ${farOf(b)}.${far(b) < WALK ? ` ${wants(b.what as FormName, haveAt(s, b, workWords(b)), b)}` : ''}` : `The ${called(b)} is ${farOf(b)}. ${wants(b.what as FormName, haveAt(s, b, workWords(b)), b)}`))]
 }

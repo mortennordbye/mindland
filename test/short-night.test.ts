@@ -18,7 +18,7 @@ import { ShortNight } from '../src/server/short-night.ts'
 import { aheadOf, type Clock } from '../src/server/time.ts'
 import { World } from '../src/server/world.ts'
 import { DAY, dayOf, HOUR, MINUTE } from '../src/shared/clock.ts'
-import { setGrow } from '../src/shared/grow.ts'
+import { growsIn, setGrow } from '../src/shared/grow.ts'
 import { rainAt } from '../src/shared/seasons.ts'
 import { allSeen } from '../src/shared/seen.ts'
 import type { State } from '../src/shared/state.ts'
@@ -193,6 +193,52 @@ test('the page: the button, the words of the short night, and the bar', () => {
   const a = asks(s, EVENING + 3 * HOUR, 'Kåre', 60)!; assert.deepEqual([a.act, a.title, a.button, a.done, a.also], ['normal', 'Kåre sleeps', 'Normal speed', 1 / 3, undefined])
   assert.match(a.bad, /^The night goes fast\. It is \d\d:\d\d, and he sleeps until about \d\d:\d\d\.$/); assert.equal(a.more, 'About 2 minutes left. While he dreams, the clock goes at its normal speed.')
   assert.match(asks(s, EVENING + 6 * HOUR, '', 1)!.more, /^About 1 minute left/); assert.match(asks(s, EVENING + 8 * HOUR, '', 60)!.more, /^Less than a minute left/)
+})
+
+/** With "evening" he can nap before his night. The computer stands at 18:18 of his day, and he is tired after a long one. */
+const DUSK = EVENING - 2.7 * HOUR, EVE = growsIn('drive,matter,needs,pace,hangs,learns,lore,sense,wise,turns,home,rows,evening')
+function dusk(t: TestContext, now = DUSK, grow = EVE) {
+  setGrow(grow); t.after(() => setGrow([])); const o: Computer = { now }, dir = evening(t, now), clock = new ShortNight(dir, outside(20_000, o)), l = life(t, dir, clock, dreams(o)); l.w.mortal = false
+  const button = () => { const a = asks(l.w.state, clock.now(), 'K', clock.speed, l.angel.evening!()); return a && [a.act, a.also?.act].filter(Boolean).join() }, to = (h: number) => { o.now += Math.max(0, EVENING + (h - 21) * HOUR - clock.now()); if (sleeps(l.w)) l.w.state.activity = { kind: 'idle' }; l.w.changed() }
+  const well = () => { l.w.state.waits = null; Object.assign(l.w.state.body, { at: clock.now(), food: 90, water: 90, warm: 80, health: 95, calm: 80, wet: 0, fear: 0, sick: 0, hurt: 0 }) }
+  well(); return { ...l, clock, button, to, well }
+}
+const WHEN = ['before the nap', 'in the nap', 'between the nap and the night', 'in the night']
+for (const [n, when] of WHEN.entries()) test(`one press is enough for the whole night: ${when}`, async t => {
+  const l = dusk(t), { w, clock } = l, press = (i: number) => { if (i === n) { assert.match(l.button()!, /fast/); l.angel.fast() } }, wakes = () => until(() => !sleeps(w), 'he wakes')
+  press(0); assert.equal(clock.speed, undefined, 'he is awake'); assert.equal(l.button(), n < 1 ? 'normal' : 'fast')
+  w.sleep(); press(1); assert(sleeps(w))
+  if (n < 2) { assert.equal(clock.speed, 20_000); assert.equal(l.button(), 'normal'); await wakes(); assert(clock.now() < EVENING, 'it was a nap') } else { l.to(19.9); assert(!sleeps(w)) }
+  assert.equal(clock.speed, undefined); const at = clock.now(); await soon(10); assert.equal(clock.now(), at, 'the clock is normal while he is awake'); assert.equal(l.button(), n < 2 ? 'normal' : 'fast')
+  press(2); l.to(21.5); l.well(); w.sleep(); press(3); assert(sleeps(w)); await until(() => clock.speed === 20_000, 'fast, but not while he dreams'); await wakes(); assert(clock.now() > EVENING + 7 * HOUR, 'the whole night')
+  assert.equal(l.button(), undefined); assert(!('morning' in JSON.parse(readFileSync(join(l.dir, 'clock.json'), 'utf8'))), 'it is over in the morning')
+  assert.equal(l.journal.steps.filter(s => /made the night go fast/.test(s.text ?? '')).length, 1)
+})
+const lies = (w: World, now: number) => { w.state.activity = { kind: 'sleep', start: now, until: now + HOUR, bed: true }; w.changed() }
+test('a night that breaks off is normal while he is awake, and fast again when he sleeps on', async t => {
+  const l = dusk(t), { w, clock } = l; l.to(21.5); l.angel.fast(); l.well(); w.sleep(); await until(() => clock.now() > EVENING + 3 * HOUR); w.state.body.warm = 3; await until(() => !sleeps(w)); l.well(); w.changed()
+  assert.equal(clock.speed, undefined); assert.equal(l.angel.evening!(), 'asked'); lies(w, clock.now()); assert.equal(clock.speed, 20_000)
+})
+test('a restart between the nap and the night keeps it. With the word off, or on the next evening, it is gone', t => {
+  const l = dusk(t), { clock, dir } = l; l.angel.fast(); l.w.stop()
+  const again = (now: number, grow = EVE) => { const c = folder(); cpSync(dir, c, { recursive: true }); setGrow(grow); const next = new ShortNight(c, outside(20_000, { now })), { w } = life(t, c, next, dreams()); w.canAct(); return { next, w } }
+  const a = again(DUSK + HOUR); assert.equal(a.next.evening, 'asked'); lies(a.w, a.next.now()); assert.equal(a.next.speed, 20_000); a.next.end()
+  assert.equal(again(DUSK + HOUR, growsIn('drive')).next.wanted, false); assert.equal(again(DUSK + DAY).next.evening, 'can'); assert.equal(aheadOf(dir), clock.ahead)
+})
+test('a new version of the program keeps it too: the clock stops at normal speed, and the next start goes on', async t => {
+  const l = dusk(t), { w, clock, dir } = l; l.angel.fast(); lies(w, clock.now()); assert.equal(clock.speed, 20_000); await until(() => clock.now() > DUSK + HOUR / 10)
+  clock.close(); assert.equal(clock.speed, undefined); w.changed(); assert.equal(clock.speed, undefined, 'nothing makes it fast again'); const now = clock.now(); w.stop()
+  const c = folder(); cpSync(dir, c, { recursive: true }); setGrow(EVE); const next = new ShortNight(c, outside(20_000, { now: now - aheadOf(c) })), { w: again } = life(t, c, next, dreams()); again.canAct()
+  assert.equal(next.evening, 'asked'); lies(again, next.now()); assert.equal(next.speed, 20_000); next.end(); assert(!('morning' in JSON.parse(readFileSync(join(c, 'clock.json'), 'utf8'))), 'the owner ends it')
+})
+test('to press again or to wake him ends it, and by day and without the word all is as it was', async t => {
+  const l = dusk(t), { w, clock, angel } = l; angel.fast(); angel.fast(); angel.normal(); assert.equal(l.button(), 'fast'); w.sleep(); assert(sleeps(w)); assert.equal(clock.speed, undefined)
+  angel.fast(); await until(() => clock.now() > DUSK + HOUR / 10); angel.wake(); assert(!sleeps(w)); assert.equal(clock.wanted, false); assert.equal(l.button(), 'fast')
+  for (const o of [dusk(t, DUSK - 5 * HOUR), dusk(t, DUSK, growsIn('drive'))]) { assert.equal(o.button(), undefined); assert.throws(() => o.angel.fast(), /He does not sleep\./) }
+})
+test('the page says what the fast night will do, also while he is awake', () => {
+  const s = { born: T0, woke: T0, built: [], body: { health: 90, at: DUSK }, activity: { kind: 'idle' } } as unknown as State, a = asks(s, DUSK, 'K', undefined, 'can')!, b = asks(s, DUSK, 'K', undefined, 'asked')!
+  assert.deepEqual([a.act, a.button, b.act, b.button], ['fast', 'Speed up the night', 'normal', 'Normal speed']); assert.match(a.more, /each time he sleeps, until the morning/); assert.match(b.bad, /When he sleeps, the night goes fast/); assert.equal(asks(s, DUSK, 'K'), undefined)
 })
 
 test('the time in the page goes on between two news, never back, and never far without news', () => {

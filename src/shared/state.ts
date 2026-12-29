@@ -43,7 +43,7 @@ export type Item = { id: string; name: string; x: number; z: number; on?: string
 export type Activity =
   | { kind: 'idle'; start?: number } // start: since when he stands there
   | { kind: 'walk'; path: Pt[]; start: number; to: string; relief?: true; tempo?: number; soft?: true; before?: number; goal?: Pt; near?: number; about?: true; ride?: true; trip?: Trip } // ride: a horse carries him, see ride.ts. trip: a part of a voyage, see src/server/sailing.ts. about: some steps round while he thinks, back to the same spot. relief: it goes behind a tree by itself. before: metres of the same walk before this part. goal: the end of a long walk, when this path is only a part of it. near: from before, and not used any more
-  | { kind: 'rest'; start: number; until: number; deep?: true; on?: string } // deep: a voice does not end it. on: the seat, a thing he built
+  | { kind: 'rest'; start: number; until: number; deep?: true; on?: string; awake?: true; meanwhile?: string } // deep: a voice does not end it. awake: he lies there, and something that happened does not let him sleep. on: the seat, a thing he built. meanwhile: what his paws or his mouth do, in his own words
   | { kind: 'sleep'; start: number; until: number; bed: boolean; on?: string; short?: number } // on: the bed that he made. short: hours of sleep that the cold or the rain took from him
   | { kind: 'eat'; start: number; until: number; what: string; dish?: string; food: number; drink: number; ill?: true }
   | { kind: 'toilet'; start: number; until: number; on?: string } // on: the latrine
@@ -65,7 +65,7 @@ export type Making = { start: number; until: number } & (
   | { kind: 'apart'; id: string }
   | { kind: 'write' | 'sing' })
 /** Something that he found out: what became of what, and how. name: his own word for it. */
-export type Way = { key: FormName | 'fire' | 'cooked' | 'dried' | 'pot'; by: Action; of: string[]; at: number; times: number; name?: string }
+export type Way = { key: FormName | 'fire' | 'cooked' | 'dried' | 'pot'; by: Action; of: string[]; at: number; times: number; name?: string; took?: Record<string, number> } // took: how much of each stuff went into the last one, only with "knack"
 export type Entry = { at: number; text: string; wrote?: boolean } // wrote: he wrote it down. Else it was only a thought, and no window gets it
 export const COLOURS = { black: '#2b2622', white: '#fffdf6', red: '#c03a32', orange: '#dd7a2c', yellow: '#e3b02f', green: '#4f7d3a', blue: '#3f78a8', purple: '#7d4f94', brown: '#7a5638', pink: '#d97f97' }
 export const PAPER = [100, 75] as const
@@ -177,7 +177,7 @@ export function needs(s: State, now: number): Needs {
   const a = s.activity, tires = 1 + 0.25 * oldness(s, now), awake = (at: number) => bar(awakeHours(s, at) * tires, 18, DROPS + 2)
   const n = {
     food: s.body.food, water: s.body.water,
-    sleep: a.kind === 'sleep' ? awake(a.start) + (100 - awake(a.start)) * Math.min(1, Math.max(0, (now - a.start) / (a.until - a.start))) : awake(now),
+    sleep: a.kind === 'sleep' ? awake(a.start) + ((a.short && grows('evening') ? bar(PER_SLEEP * a.short * tires, 18, DROPS + 2) : 100) - awake(a.start)) * Math.min(1, Math.max(0, (now - a.start) / (a.until - a.start))) : awake(now),
     toilet: bar(reliefHours(s, now), 5, BURSTS),
     clean: bar((now - s.washed) / HOUR, 36, 60),
     fun: funAt(s, now),
@@ -292,17 +292,17 @@ export function live(s: State, now: number): State {
 /** Why his health changes now, the worst first. */
 export const whyNow = (s: State, now: number) => reasons(s.body, roundAt(s, now, s))
 
-export const FEELING_LASTS = 3 * HOUR
+export const FEELING_LASTS = 3 * HOUR, PLAIN_MOOD = 'neither good nor bad'
 /** His own word, or a plain word for the mood when he has not said one for some time. */
 export function feelingOf(s: State, now: number): { word: string; why: string; own: boolean } {
   if (s.feeling && now - s.feeling.at < FEELING_LASTS) return { ...s.feeling, own: true }
   const m = s.mood.level, fear = s.body.fear ?? 0
   if (fear >= 38) return { word: fear >= 65 ? 'very afraid' : 'afraid', why: '', own: false }
-  return { word: m > 80 ? 'very good' : m > 62 ? 'good' : m > 45 ? 'neither good nor bad' : m > 28 ? 'low' : 'very low', why: '', own: false }
+  return { word: m > 80 ? 'very good' : m > 62 ? 'good' : m > 45 ? PLAIN_MOOD : m > 28 ? 'low' : 'very low', why: '', own: false }
 }
 
 /** What a window gets: the state, the server clock and the cost of today. */
-export type View = { now: number; name: string; state: State; cost: { today: number; limit: number } | null; page?: { title: string; at: number } | null; words?: { waiting: number[]; reached: number[] }; build?: string; place?: Place | null; speed?: number; kinds?: Kinds; ground?: Grounds; next?: { trails?: TrailsShown; other?: OtherShown; sprout?: SproutShown; stone?: StoneShown; boat?: BoatShown; wise?: WiseShown; pets?: PetsShown; farm?: FarmShown; cart?: CartShown; grove?: Grove; bees?: BeesShown; plant?: PlantsShown; ride?: RideShown; cup?: CupShown } } // page: what lies open on the table. words: when somebody spoke, and if it has reached him. build: which page the world gives out now kinds: the look and the words of the new kinds that the state names. place: where he works, as the world has chosen it. It is never saved. speed: only in a short night, how many times as fast his clock goes now. next: his paths, the other raccoon, how the land answers, the rocks that he split, the new plants the animals of "pets", his field, what he pulls, his bees, the trees that he planted and what is in his cup, each only with its switch
+export type View = { now: number; name: string; state: State; cost: { today: number; limit: number } | null; page?: { title: string; at: number } | null; words?: { waiting: number[]; reached: number[] }; build?: string; place?: Place | null; speed?: number; kinds?: Kinds; ground?: Grounds; next?: { trails?: TrailsShown; other?: OtherShown; sprout?: SproutShown; stone?: StoneShown; boat?: BoatShown; wise?: WiseShown; pets?: PetsShown; farm?: FarmShown; cart?: CartShown; grove?: Grove; bees?: BeesShown; plant?: PlantsShown; ride?: RideShown; cup?: CupShown; stirs?: { why: string[] } } } // page: what lies open on the table. words: when somebody spoke, and if it has reached him. build: which page the world gives out now kinds: the look and the words of the new kinds that the state names. place: where he works, as the world has chosen it. It is never saved. speed: only in a short night, how many times as fast his clock goes now. next: his paths, the other raccoon, how the land answers, the rocks that he split, the new plants the animals of "pets", his field, what he pulls, his bees, the trees that he planted, what is in his cup and what got to him, each only with its switch
 
 export const pathLength = (p: Pt[]) => p.slice(1).reduce((s, b, i) => s + Math.hypot(b[0] - p[i]![0], b[1] - p[i]![1]), 0)
 type Walk = Extract<Activity, { kind: 'walk' }>

@@ -6,7 +6,7 @@ import { stepOf } from '../shared/age.ts'
 import { isMat } from '../shared/apart.ts'
 import { isBed } from '../shared/clothes.ts'
 import { dayNumber, HOUR, hourOf, partOfDay, timeWords } from '../shared/clock.ts'
-import { list, plainOf, spark, stuff, type FormName, type Have } from '../shared/craft.ts'
+import { list, plainOf, some, spark, stuff, type FormName, type Have } from '../shared/craft.ts'
 import { grows, mayReachHim } from '../shared/grow.ts'
 import { distanceTo, exposure, homeAt, homesOf, inPot, isStray, partOf, placesOf, roofed, type Built, type Goods, type Heap, type Home } from '../shared/made.ts'
 import { atHome, foodHeaps, homeOf, homesWith, larders } from '../shared/store.ts'
@@ -16,7 +16,8 @@ import { isLight, lightHours, rainAt, snowfall, wetness, wind, yearDay, YEAR } f
 import { knownPlaces } from '../shared/seen.ts'
 import { isDeed } from '../shared/speech.ts'
 import type { State } from '../shared/state.ts'
-import { called, farOf, fitsIn, homeCalled, onlyPosts, stillTakes, wants, wantsOf } from './begun.ts'
+import { called, farOf, fitsIn, homeCalled, onlyPosts, stillTakes, wants, wantsOf, workWords } from './begun.ts'
+import { forWords, isFor, mayTake } from './reasons.ts'
 import { woodAt, whyOut, type AtHome } from './firewood.ts'
 import { holesIn } from './fishing.ts'
 import { howFills, knowsFood } from './forage.ts'
@@ -133,16 +134,21 @@ export const woodFor = (w: World): string | undefined => { const s = w.state, ho
 
 /** rank: what he can finish comes first. lacks: the stuff that is neither with him nor at the work, one list for each part of it, and one kind of a list is enough. at: where the work is. */
 type Work = { id: string; rank: number; d: number; says: string; lacks: string[][]; at: Pt; is: string; holds: boolean } // is: how far it is and what is missing, without where it stands and what he has. holds: he carries something that goes into it
-function haveAt(s: State, b: Pt, near: boolean): Have {
+export function haveAt(s: State, b: Pt, near: boolean, work: string): Have {
   const out: Have = {}
-  for (const g of [s.carry, ...(near ? s.heaps.filter(h => !s.built.some(t => t.id === h.in && t.what === 'fish trap') && (far(h, s) < BESIDE || far(h, b) < AROUND)).map(h => h.has) : [])]) for (const [k, o] of Object.entries(g)) out[k] = (out[k] ?? 0) + o.n
+  for (const g of [s.carry, ...(near ? s.heaps.filter(h => !s.built.some(t => t.id === h.in && t.what === 'fish trap') && mayTake(s, h, work) && (far(h, s) < BESIDE || far(h, b) < AROUND)).map(h => h.has) : [])]) for (const [k, o] of Object.entries(g)) out[k] = (out[k] ?? 0) + o.n
   return out
+}
+/** What he laid beside this work for it, with his reason. What lies beside him he sees anyway. */
+function laidFor(s: State, b: Pt, work: string): string {
+  const all = grows('knack') ? s.heaps.filter(h => h.for && far(h, b) < AROUND && far(h, s) >= BESIDE && isFor(h, work)) : []
+  return all.slice(0, 2).map(h => { const n = Object.values(h.has).reduce((n, g) => n + g.n, 0); return ` By it ${n > 1 ? 'lie' : 'lies'} ${list(Object.entries(h.has).map(([k, g]) => some(g.n, k)))} ${forWords(h.for!)}.` }).join('')
 }
 function works(s: State): Work[] {
   const out: Work[] = [], add = (b: Built, d: number, what: FormName, is: string, begun?: Built) => {
-    const near = d < NEAR, takes = wantsOf(what, haveAt(s, b, near), begun), all = near ? takes : wantsOf(what, haveAt(s, b, true), begun)
+    const near = d < NEAR, work = workWords(b), takes = wantsOf(what, haveAt(s, b, near, work), begun), all = near ? takes : wantsOf(what, haveAt(s, b, true, work), begun)
     if (near || (d < WALK && fitsIn(takes))) // from far away only when he carries something for it
-      out.push({ id: b.id, rank: takes.open.every(o => o.state === 'enough') ? (near ? 0 : 1) : near ? 2 : 3, d, is: `${what} ${begun ? farOf(begun) : ''} ${wants(what, {}, begun)}`, holds: fitsIn(wantsOf(what, haveAt(s, b, false), begun)), says: `${is} ${stillTakes(takes, near)}`, lacks: all.open.filter(o => o.state === 'none').map(o => o.takes.split(/, | or /)), at: { x: b.x, z: b.z } })
+      out.push({ id: b.id, rank: takes.open.every(o => o.state === 'enough') ? (near ? 0 : 1) : near ? 2 : 3, d, is: `${what} ${begun ? farOf(begun) : ''} ${wants(what, {}, begun)}`, holds: fitsIn(wantsOf(what, haveAt(s, b, false, work), begun)), says: `${is} ${stillTakes(takes, near)}${laidFor(s, b, work)}`, lacks: all.open.filter(o => o.state === 'none').map(o => o.takes.split(/, | or /)), at: { x: b.x, z: b.z } })
   }
   for (const b of s.built) if (b.left > 0 && !b.held && b.what !== 'mailbox') {
     const d = distanceTo(b, s.x, s.z), name = nameOf(called(b), b.what), home = b.site ? homesOf(s.built).find(h => h.id === b.site) : undefined, is = isAre(name), how = farOf(b), stray = !!home && isStray(home, s.built)

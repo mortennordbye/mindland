@@ -21,7 +21,7 @@ import { putFelled, putGrove } from '../shared/land.ts'
 type Dated = { day: number; clock: string }
 type StepView = Step & Dated
 type MomentView = Moment & Dated & { now: number }
-type Now = View & Dated & { needs: Needs; feeling: { word: string; why: string; own: boolean }; self: string; selves: number; named: boolean; sitting: boolean }
+type Now = View & Dated & { needs: Needs; feeling: { word: string; why: string; own: boolean }; self: string; selves: number; named: boolean; sitting: boolean; evening?: 'can' | 'asked' }
 
 // ---- the overlay
 const host = document.createElement('div'), root = host.attachShadow({ mode: 'open' })
@@ -118,7 +118,7 @@ function drawNow(n: Now) {
   $('called').textContent = n.named ? n.name : 'He has none'
   $('doing').textContent = [howHeIs(s, n.now, n.name), s.died ? 'He has no thoughts any more, and nothing costs money. His diary, his memories and his days stay. You can bring him back here. A new life comes only if you decide it: npm run new-life.' : doing(s, n.sitting)].filter(Boolean).join(' ')
   $('feeling').textContent = n.feeling.word[0]!.toUpperCase() + n.feeling.word.slice(1)
-  $('why').textContent = `${n.feeling.own ? `His own word. ${n.feeling.why}` : 'From his mood. He has not said a word for it lately.'} Mood ${Math.round(s.mood.level)} of 100.`
+  $('why').textContent = `${n.feeling.own ? `His own word. ${n.feeling.why}` : 'From his mood. He has not said a word for it lately.'} Mood ${Math.round(s.mood.level)} of 100.${n.next?.stirs?.why.length ? ` What got to him, in the words that he reads: ${n.next.stirs.why.join(' ')}` : ''}`
   if (s.died) { $('feeling').textContent = 'Nothing any more'; $('why').textContent = '' }
   $('self').textContent = n.self || 'Nothing yet. He may write it after a night.'
   $('selves').textContent = n.selves ? `Version ${n.selves}. The older ones are under Memory.` : ''
@@ -136,7 +136,7 @@ let news: Now | undefined
 setInterval(() => { if (news?.speed && then === undefined && !host.hidden) angel({ ...news, now: his.now }) }, 500)
 let left = 0, sure = false, busy = false, no = '', drawn = '' // left: the death that you left in peace. no: why it did not work
 function angel(n: Now) {
-  const box = $('angel'), a = then === undefined ? asks(n.state, n.now, n.name, n.speed) : undefined, peace = !!a?.died && left === a.died
+  const box = $('angel'), a = then === undefined ? asks(n.state, n.now, n.name, n.speed, n.evening) : undefined, peace = !!a?.died && left === a.died
   if (!a) { sure = false; no = '' }
   const goes = a?.done !== undefined, key = JSON.stringify([goes ? { ...a, bad: '', more: '', done: 0 } : a, peace, sure, busy, no])
   box.hidden = !a

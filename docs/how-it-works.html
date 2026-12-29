@@ -399,6 +399,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "In the window he fits under what he built (src/web/stance.ts). It measures how much height is free over a point: under the leaning sticks of a shelter, under a roof and its beams, and under a thing of his own with a cover. Where he cannot stand, he goes in and out on four paws, or bent low when his paws are full. There he eats, writes, talks and works sitting, with his face to the open side, and he rests on his belly along the shelter. He sits and lies so that no part of him is in a wall, a trunk or a stone. This is only how he looks: his place in the world, what he hears and what he sees stay the same.",
     "In a long rest he sits first. After some minutes he lies down on his belly, looks round and breathes, and now and then he lays his chin on his paws and closes his eyes. Later he may sit up for a time. On wet ground or in snow he only sits.",
     "With the switch \"sense\" a sleep that begins from his hour 18 on lasts until the first light when he needs about three hours of sleep or more, and from hour 20 on always. Hunger that begins to hurt wakes him one time in a night. After a sleep in the evening he can sleep on when he was awake for three hours, and a long sleep at dusk brings his dream when the last one was eighteen hours ago. Cold, rain or illness can wake him too. What he sleeps longer than he needs is no loss when he is woken.",
+    "With the switch \"evening\" the long night begins at about his hour 21. From hour 16 until then he is awake as long as he is not tired: \"It is early, and you are not tired yet.\" When he is tired, he naps for less than an hour, wakes in the same evening, and is still as tired as he was without that hour. So he does not lose sleep that he needs, and no dream comes. One who is ill, weak, cold, hurt or worn out, or whose last night was cut short, sleeps from hour 18 on as before. Rain that ends a nap does not begin his night. When he only wants to sleep and no sleep comes, he looks up soon two times. From the third time in one evening or night on he lies there longer each time, until his sleep can come. In the evening beside a burning fire his legs are still, and he sits as long as he meant to.",
     "With \"sense\" a long rest ends at the moment when his hunger begins to hurt: \"The hunger did not let you rest any longer.\" When he then rests again with the same pain, he can.",
     "With \"sense\" he does not sit through his day while his life is not in order. In order means: a roof, a finished bed under it, food at home for a day, and that he once made a fire. While one of them is missing, a rest by day ends after one of his hours, and he hears what is missing: \"You have sat for a good while, and it is still day. There is no food at home and you have never made a fire.\" Then he does something, or sits down again. When all four are there, he sits as long as he likes. Who is ill, hurt, afraid, cold or tired, and who waits under a roof for rain to end, rests as long as before.",
     "With \"sense\" he goes into his bed when he rests beside it and the bed has the better roof. In rain he goes up to six metres for it. When he wants to sleep, a bed under a whole roof up to 30 metres away comes before an old mat in the open. When he sits in the open and rain makes his fur wet through, his rest ends one time in that rain, and he hears: \"You sat in the rain, with no roof over you. Your fur is wet through.\"",
@@ -799,7 +800,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "\"Heal him\" works only when he is in danger or dying. After it he is out of danger, and the illness or the wound is gone, but he is weak, thin and tired. He feels: \"It is warm all at once, and your breath is calm. You do not know where the warmth came from.\"",
     "\"Bring him back\" works while a dead life is there. It asks once more before it does it. It works also after a restart, and as often as you want. He wakes where he died: \"You open your eyes. You lie on the ground, and your body is stiff. There is a hole in what you remember.\" The time that he was dead does not make him older.",
     "\"Wake him\" works while he sleeps. In the night before his first morning, his life begins at that moment, and that day is his day 1. The dream breaks off: \"All at once you are awake, in the middle of a dream. You do not know what woke you.\" He is still tired by the sleep that he did not get, and for four of his hours he cannot sleep again. Only a body that is so tired that it falls down sleeps all the same. You can also wake him when the program was off for a moment in this night. When he waits for money, for contact or because of a fault, you cannot.",
-    "\"Speed up the night\" makes his clock go 60 times as fast while he sleeps, so a night of about three hours takes some minutes. A copy of him is made first, and when that is not possible the night does not go fast. Nothing is left out: each beat of his world, his fire, his body and his dream come in their order and at their own time. While he dreams, or while another request to Claude is open, the clock is normal, and after a request that failed it stays normal for five minutes. It becomes normal at once when he wakes for any reason, dies or is in danger, when his body waits, when the disk takes nothing, and when you press \"Normal speed\". It is for one night only, it never begins by itself, and after a restart it is off. The log on the admin page says when you did it. He does not know it. After it, his time stays ahead of yours.",
+    "\"Speed up the night\" makes his clock go 60 times as fast while he sleeps, so a night of about three hours takes some minutes. A copy of him is made first, and when that is not possible the night does not go fast. Nothing is left out: each beat of his world, his fire, his body and his dream come in their order and at their own time. While he dreams, or while another request to Claude is open, the clock is normal, and after a request that failed it stays normal for five minutes. It becomes normal at once when he wakes for any reason, dies or is in danger, when his body waits, when the disk takes nothing, and when you press \"Normal speed\". It is for one night only, it never begins by itself, and after a restart it is off. With the switch \"evening\" one press from about his hour 16 on is for each sleep until the first light, also when he is still awake: while he is awake the clock is normal, and the button and its text say what comes. That stands in clock.json, so a restart in between does not lose it. It ends in the morning, when you press \"Normal speed\" or \"Wake him\", when he dies or is in danger, and when the disk takes nothing. The log on the admin page says when you did it. He does not know it. After it, his time stays ahead of yours.",
     "\"Give him\" fills one of his bars, or all, at any time when he lives. He feels it and gets no reason, for example: \"A warmth goes through you, from your ears to your tail. There is nothing here that it comes from.\" A given warmth goes out of him slowly over some hours. The happy bar is made from the others, so it follows them.",
     "Before healing and bringing back, a full copy of him is made. When no copy can be made, nothing is done and the page says why.",
     "His death ends at one moment: all his files change together, and the note of his death goes away with them. When the power goes in the middle, he is dead as before, or the next start goes on and he lives.",
@@ -988,18 +989,26 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
    "id": "feelings",
    "group": "mind",
    "name": "Feelings",
-   "what": "A mood that follows his body and what happens, slowly.",
+   "what": "A mood that follows his needs, and what really happened on top of it.",
    "how": [
     "He can put his own word on it, and that word counts.",
-    "When his body is in need he is told the need, and not that he feels good."
+    "When his body is in need he is told the need, and not that he feels good.",
+    "With the switch \"stirs\" his mood is where his needs stand, and a limited part from what really happened. Each such thing has its cause in plain words, a strength and a half time. A walk to a known place or a short rest no longer lifts him. Without the switch it is as before: each of those lifts him a little, and his mood stood at the top most of the day.",
+    "The same thing in vain weighs more each time, within ten hours and until he sleeps. Only the same failure is the same thing: no log near him and paws that are too full for a log are two. The second time he hears that it was the second time, and from the third time also how his body is then: \"That was the third time that the fire did not come. Your jaw is tight.\" When it works after that, the cause is gone and he feels relief. Only what the stuff itself did counts. An answer that says that the world did not understand him, that he does not have the thing or that he is too far away counts as nothing, and so does what a work of his did not take.",
+    "Large things last for hours: a cover that burned, a thing that is gone, an animal that is not there any more, great danger, nobody for days, a work of days that is finished, the first thing of its kind, a friend who comes back. A loss comes back to him as a fact at most three times, about two, six and fourteen hours later, and a joy one time, as long as it is still strong. A loss that is put right is over: the thing or the animal is there again, or the cover is new. Who comes back from death keeps nothing of his last day here.",
+    "Something large of the day keeps him awake in the evening, one time and for half an hour. Then he can sleep. This never happens when he has been awake for long, is hungry, thirsty, cold, ill, afraid or in the rain.",
+    "There is no hole. What happened can take him down only so far, and near that point the same thing moves him less. A night takes half of all away, and food, an animal, a song and work that works take the edge off. Only his needs can take him lower.",
+    "It is kept in stirs.json. A broken file is an empty one. A program from before does not read it. The bar \"Happy\" then shows his mood, and the admin page shows the causes."
    ],
    "to": {
-    "memory": "a strong feeling makes a strong memory",
+    "memory": "a strong feeling makes a strong memory. With \"stirs\" it is what got to him that does it",
+    "night": "something large of the day keeps him awake once",
     "acts": "a sad body walks slowly and low",
     "taste": "what he feels at a place becomes a like or a dislike"
    },
    "files": [
-    "src/shared/state.ts"
+    "src/shared/state.ts",
+    "src/server/stirs.ts"
    ],
    "state": "built"
   },
@@ -1024,6 +1033,8 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "It thinks longer only in the first try of a night. After a dream that got lost or was cut, the next one is short. When its longest answer does not fit under the limit of the day, a short one comes, then one of the model of the day, and then none.",
     "With the switch \"wise\" the dream also gets what his days have shown, and can make one rule of it in his own words. The rules stand in the first text of each thought, at most twelve, and they change only at night, so the cache holds in the day.",
     "With \"wise\" it can also leave at most three short things for the day, and when he has come further one for after that, and one for before the cold time. He reads them once when he wakes, and again only when a conversation starts again. Pain, fear or an illness hides them until it is over. The next night takes them away.",
+    "With the switch \"evening\" the act of sleeping has two places more: what he still does before he lies down, one act after the other, and the one piece of work that he goes at tomorrow. An act that does not work does not keep him from sleeping, and one that finds him too tired is left. The work of tomorrow stands in day.json, in his own words, and nowhere else. In the morning he hears it once, with what he knows of what it needs. What the dream leaves for the day then says that it came in the night, and nothing in it says the same again.",
+    "With \"evening\" he also hears, from dusk on, which tools and what dry stuff of his lie under the open sky, once for the same things and only when he has a roof. When he sits by a fire that burns in the evening and nothing presses, one thing of the day comes back to him: an animal, a find or what went wrong, and not his work. The window shows the work of tomorrow under what comes next.",
     "When he reads that list again in the day, what he did since then is gone from it. When he did a part of one thing, that stands behind it, as \"Since then you gathered a log\". It counts only deeds that leave a plain word, such as a fire, a fish that he cooked or a thing that he fetched. More than one of a thing, a number, a certain one of his own, or a part of a house is never sure. In doubt the thing stays. The next dream reads the whole list.",
     "With \"sense\" an old memory comes only at a start, for a voice, for pain that makes him afraid, or for a place or a kind of thing that is new to him in this conversation.",
     "The dream gets his plan and what he has begun. It can change the plan, make one for a new wish, and say what he works on.",
@@ -1042,6 +1053,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "src/server/today.ts",
     "src/server/night.ts",
     "src/server/daylist.ts",
+    "src/server/evening.ts",
     "src/server/didof.ts"
    ],
    "state": "built",
@@ -1080,6 +1092,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "With \"turns\" a step that names a part of the day, such as \"sit near it in the evening\", is not the open step at other hours. The next step that he can do now stands there. When all that is left is for another hour, he reads for which one, and after an hour another wish with something to do now leads. A time that only says why, as in \"so it dries in the night\", closes nothing.",
     "With \"turns\" and \"home\" a step to finish a half-done part of the house gets its end in the saved plan when no such part is half done any more, or the next post would open it again. The fact stands beside it, and no word says that he called it done. Posts at each corner, and beams on them, end their steps too, and only he calls those done.",
     "With \"turns\" a building that he began and that is half done holds the place for its work. A new wish of the night gets its plan and waits behind it, and by day he can still choose that wish at any time. Hunger and the hour of a wish come in front as before. When nothing more can be done for the wish in front, or when the building stood still for two of his days although it had its turn, the new wish can lead: perhaps it is the tool that is missing. No new wish waits longer than four days, also when he works on the building each day. A wish about warmth, water, sleep or his health never waits, when that is what he wants to have and not only what it is good for.",
+    "With the switch \"evening\" the wish that the work of tomorrow is for leads the day. It comes in front at his first look in the morning, when he is not hungry, thirsty, cold, ill or in pain, and a new wish of the night waits behind it as behind a building. The wish is found by a part of the house or a step of a plan first, then by the thing, and only then by any word. What he says that he does not do is no work. A day in front does not move it. It ends when he did the work, when the part of a building that he named stands, when its step or its wish is over, when he names another work, or when he did nothing for it for two days. By day he can choose another wish, and then this one comes back the next morning. When the work belongs to no wish, he hears it again in a new conversation of that day. When he names none, his last words of that day about tomorrow count, and they do not come from a second place.",
     "With \"turns\" a step also has its end when he did after he wrote it what it is for: a fire burned, he made the thing with exactly this name, or he has more of that stone than when he wrote it. The fact stands beside the step, and only he calls it done. A step that is written new starts open, also with the same words. A step that asks for more than this one thing, such as a place, a way, a lid or another deed, stays open, and nothing is said about it. When a thing is made, what he found out from the tries that began to be this thing is over too.",
     "The food comes in front at once when he is hungry, and when he has eaten, the other wish has the rest of its day. In the winter and in the last weeks before it the food also stays in front before he is hungry, as long as he has less at home and in his paws than he eats in one day. What lies further away is no store then. When he has more, the wishes take turns there too. He can choose it himself at any time. The night cannot bring it back in front. When food is the only wish, it leads every other day.",
     "With \"turns\" the last line of a thought is not always his plan. It stays away when a wish, an animal or a find comes, and the same words about food come again only after two of his hours. Hunger ends all of this. A wish that he has done nothing for in its turn begins with \"You want this too\".",
@@ -1354,7 +1367,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "The button Wrapped under the clock opens it, and the links ?wrapped=day, ?wrapped=away, ?wrapped=season and ?wrapped=year do too. The two arrows beside the tabs go to the day, season or year before and after, and ?wrapped=day&n=2 is the link to day 2. Each day that is over stays there. A small sign on the button says when a day or a season is over that this browser has not shown yet. After more than a day of his without you it says \"since you left\" first, and the button opens that story. The browser keeps the start of that time until you opened the story, so a reload or a short look does not lose it. When nothing was written down in that time, the sign goes too.",
     "After his death the last day and the last season are over too, and they can be opened.",
     "Cards with large words go on by themselves. Between them the camera flies to his best moments and plays them again from the record of the past. What took long goes by fast, and the card says how many times as fast.",
-    "A day is told whole, from morning to night. Things that belong together are one scene: poles, posts and beams are his house, and a fire that would not burn, the fire, cooking and eating are fire and food. Each scene has cuts of 4 to 5 seconds, one for each step, with its hour and a line. What he said is shown while he says it. A small thing that he did again and again, such as fetching sticks, is one step with a count.",
+    "A day is told whole, from morning to night. With the switch \"evening\" he goes to bed in it when his night begins, and not at a nap before it. Things that belong together are one scene: poles, posts and beams are his house, and a fire that would not burn, the fire, cooking and eating are fire and food. Each scene has cuts of 4 to 5 seconds, one for each step, with its hour and a line. What he said is shown while he says it. A small thing that he did again and again, such as fetching sticks, is one step with a count.",
     "A day takes about two minutes and never more than three. Each scene has its best step, then come big things and first times, and then what is good to look at as long as there is time. The rest stays in the list only. Nearly the same greeting to an animal is told once a day. A scene that has its name from what he ate shows him eating.",
     "The list at the side shows the scenes, and the steps of the one that is played. Press one to go there. \"All 68 things of this day\" opens the full list with each thing once, also each walk: each line plays its moment, and \"Back to the story\" goes on where the story was. On a phone the list is behind the button \"All he did\". The list stands beside him: the camera puts him in the middle of the free part, and when a scene is about an animal or a thing, that is in the picture too. For a part of his home the camera stands far enough away to have him and that part. A small animal is near the camera, also when he sits in his shelter. When it cannot be seen large enough from anywhere, the scene goes out and stays only in the full list. What he said to it stays: then one sees him alone. A scene that lost its only card is not in the list at the side.",
     "The arrow after the last whole day goes to \"Today so far\". It is made fresh each time and does not count as seen. \"While you were away\" shows the best scenes of each day, in order, in three minutes at most, and each day has a button to see all of it.",
@@ -2633,6 +2646,58 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
    "state": "built"
   },
   {
+   "id": "between",
+   "group": "grow",
+   "name": "What is open between him and others",
+   "what": "A promise to the dog, a question that got no answer, or what the magpie took comes back to him when that one is there again. What he does with it is his own.",
+   "how": [
+    "It works with the switch \"between\", and only together with \"sense\".",
+    "The program reads what he says aloud. When he tells an animal that it gets something to eat, that is a promise. \"I will not reach for you\" and \"I'll get you!\" are none. It ends when the animal has eaten from him, and then he hears once that he did it.",
+    "To say something has a place for whom he says it to. That word is wrong at times, so a name that he calls in his words comes first, and only one who is really there counts. A word that he uses for an animal without a name on two of his days becomes its name.",
+    "A question to a visitor stays open when no more words came from that one in the same visit. When the visitor comes back, he reads his question once, with at most three things that happened since. He decides if he tells them.",
+    "When he saw the magpie fly off with a thing, he reads that when the bird is there again, or when he comes to its nest and something shines in it. When he did not see it and only a feather lay there, he reads both facts beside each other and nobody says who it was. It ends when the thing is back. He can walk to a nest that he has seen, from far away too, and climb up to it.",
+    "He holds at most three of these for each one. Each comes at most three times, at least three hours of his day apart, and not when somebody speaks, when a need hurts or when he is hungry. It has the place of his own thought, so he never reads both. All of them have an end after some days.",
+    "When he feels that somebody he knows is away, he also reads that what he puts into the mailbox reaches those who come by. That is true: each visitor sees his letters. His dream reads what is open, and can leave him words for somebody who is away. He writes them or not.",
+    "For you, \"On his mind\" shows what is open, at most three. A visitor does not get it.",
+    "In doubt it is no promise: a false one would be a lie of the world, and a missed one is nothing. He must say that this one gets food, in words that can mean nothing else, and it must be clear to whom he speaks. A promise is kept only by food that he laid down after his words, and when he named a food, only by that one. Cooked fish is fish.",
+    "A word that he uses for the only animal there on two of his days becomes its name. It begins with a large letter, and it is nobody and nothing that he knows: no visitor, no part of the body, no thing, plant or place.",
+    "He can climb. A nest has its things, see \"Animals and finds\". From a tree or a large rock he sees no more than from the ground, and he hears that. On other things his paws find no hold.",
+    "It is kept in between.json. A broken file is an empty one. A program from before does not read it."
+   ],
+   "to": {
+    "thoughts": "what is open with the one who is here",
+    "night": "what is open, and words for somebody who is away",
+    "admin": "what is open, on \"On his mind\""
+   },
+   "files": [
+    "src/server/between.ts"
+   ],
+   "state": "built"
+  },
+  {
+   "id": "idle",
+   "group": "grow",
+   "name": "What he does for no use",
+   "what": "While he sits, his paws and his mouth do something of his own. At times he sees a thing that lies there for no use at all.",
+   "how": [
+    "It works with the switch \"idle\", and only together with \"interest\".",
+    "To rest has a place for what his paws or his mouth do meanwhile, in his own words. A window shows it: \"Resting until 14:20, turning a leaf in his paws\". He gets no thing by it, for he may name a leaf that is not there.",
+    "When it means an act that the world has, he does it for real just before he sits down: he blows his whistle, hums or sings, throws a stone, or lays stones on each other. The thing must be there. When it is not, or when his words can mean something else, he only rests and hears of no fault. The stones are those in his paws: a pile that lies there waits for a work, and stays as it is. A voice or an animal in the middle of it ends it, and then he does not sit down. What came of it also answers his own question about that thing.",
+    "Some free moments show him what lies there: the whistle in his paws or beside him, with his own question about it when he has one, or charcoal near him that leaves black lines. These are facts, and no word says what he could do with them. They come at most twice a day, at least four hours of his day apart, not the same one within a day and a half, and never just after a thought that brought him a question or something else of his own. They wait when a need is strong, when somebody speaks and when he works. His questions about other things come as before, see \"What he wonders about\".",
+    "His dream can name one thing that he feels like doing and that is of no use for food, fire or house. It stands in his list for the day.",
+    "It is kept in idle.json. A broken file is an empty one. A program from before does not read it."
+   ],
+   "to": {
+    "thoughts": "what lies there in a free moment",
+    "night": "one thing for no use, for the day that comes",
+    "making": "the whistle, a song, a stone"
+   },
+   "files": [
+    "src/server/idle.ts"
+   ],
+   "state": "built"
+  },
+  {
    "id": "restless",
    "group": "grow",
    "name": "Legs that slept enough",
@@ -2666,6 +2731,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "When an animal comes near and he talked to it today, he reads one line: \"You talked to the dog a short time ago.\" It comes only when it was not there in the look before, when nobody speaks and when no need hurts. It counts only when he talked to it (\"Hey, dog.\") and not only of it (\"The dog is gone.\"), and not when he answered a visitor. A list (\"Fire, soup, dog.\") does not count, and an animal with a name counts only by its name. When there are two of a kind in his land, he hears nothing, for it could be the other one. He reads it once for each thing that he said, also after a restart: what he read stands in the journal.",
     "What reads his words knows rough ones too. A \"Ha!\" or a \"Damn it!\" is no shout for the animals: a shout has a word of four or more capitals with its \"!\", or is all in capitals. Words that chase are loud too when they have a \"!\": \"Shoo!\", \"Get off my fish!\" or \"Leave my fish alone!\". \"Get out of this rain, little one!\" is care and chases nobody. His grumbling lowers his mood and his taste only a third as much as before, and what he likes counts as always. Curses and short forms do not make two sentences alike.",
     "\"I'm gonna\", \"I gotta\" and \"I've got to\" are plans and promises like \"I will\", and \"no way I'm gonna\" is none. \"I'm gonna freeze\" is a complaint and no plan. These forms of a plan are known without the switch too.",
+    "The switch \"quiet\" lets him be silent. The place beside each act is then for a few words that slip out of him, about his body, the weather, somebody or a smell, and he leaves it out when none do. Before it he had to say something for each go, and he told his own work. In a go without words his last ones keep their own time: they go over to his next conversation for four hours, a thing that he takes without a word up to two goes after \"these poles are for the house\" still counts for that wish, and what comes to his mind fits to what he does. His night reads what came of a silent act, and not \"You tried something\". The box in the window shows his last words with their time, and under them when he did something without a word and what it was.",
     "Both need \"sense\". Without them his first text and all that he can do are byte for byte as before.",
     "tools/voice-test.ts asks in twelve made-up moments with the old and the new text, three answers each, and writes one page with both beside each other for the owner. It counts short forms, swear words, how often he says nothing, and how many acts he does in one go. With only=poles it asks that moment alone. It never spends more than 40 cents, and without a key it only prints what it would ask."
    ],
@@ -2682,6 +2748,32 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "src/server/mind.ts",
     "src/server/mind-tools.ts",
     "tools/voice-test.ts"
+   ],
+   "state": "built"
+  },
+  {
+   "id": "knack",
+   "group": "grow",
+   "name": "What his paws know",
+   "what": "He fetches all that a work needs in one act, a pile keeps the reason for which he laid it down, and what he did well three times his body does by itself when one piece is missing.",
+   "how": [
+    "The switch \"knack\" gives him the act \"bring\": to what, and which things. He walks to where he knows that they lie or grow, one kind after the other, takes them, walks back and lays them down there. Each step is a walk, a gather or a put_down as he has them anyway, with their time, and the page shows each of them. What he carries already counts. A spot that was empty when he last saw it comes after all others. He looks for a kind in at most three spots, not further than 150 metres away.",
+    "One act has at most three walks. His paws hold two to four poles, so four poles are one or two walks, and one more is for the rest. A longer row would be half a day without a thought. What is not there then he hears, with what his paws found: \"Not there yet: 3 logs.\" Of a thing that he never saw he hears that he knows of none, and the rest still comes.",
+    "Between two steps a voice, an animal that he did not expect, a need that begins to hurt, sleep and the night end it. In the night he still brings home what he holds. He reads how far he came. When the program stops in the middle, he reads that he began and did not come to the end.",
+    "A pile can have a reason. What he puts down can be for something, in his own words, and what he brings to a work is for that work. The reason stands in what he sees (\"2 poles, for the beams\") and at the work when he is not beside the pile. Two piles for two things stay two. No window gets the reason, only the owner sees it in what he does.",
+    "His body does not burn or use up a pile that is for another work, but only when the world knows for certain what it is for: a fire, a part of the house, a bed, a rope, a basket, a trap or a rack. A time, a place, the name of the stuff and all other words (\"later\", \"the fine stuff\") only stand there and lock nothing. In doubt nothing is locked. The parts of a house belong together, and so do sparks, ash, embers and cooking. A reason ends when its work is whole, when he has made that thing since then, or after two days when the work never began. When he freezes, or his fire is about to go out at night, he burns what is there, that pile last, and he reads: \"You took 1 pole that you kept for the beams.\" He can always name what the pile is for, or take it up himself.",
+    "What he did three times his paws know. When he cooks and no fire burns near, they strike it first, when two hard stones, dry fine stuff and sticks lie there. They never take poles or logs for it, and they do it only for food that he lays on the fire, not beside it, not in the sun and not when he says \"no fire\". To a fire that burns within twelve metres he walks, as before. After two sparks that do not catch he stops and reads why. In the rain he does not try. When he ties with a rope and has none, they twist it first from the stuff of his own rope. He reads what they did in the order in which it happened. It is only for one missing piece, and never with stuff that is for something else.",
+    "He knows how much his last rope, basket or beam took. When he looks at that stuff again, he reads how much of it is here and how much the last one took. Of a thing that he never made he hears nothing.",
+    "It needs \"sense\" and \"rows\". Without the switch his acts and all that he reads are as before, and a pile with a reason is a pile like each other one."
+   ],
+   "to": {
+    "making": "what goes into a work, and what stays out of it",
+    "thoughts": "fewer goes for one piece of work"
+   },
+   "files": [
+    "src/server/bring.ts",
+    "src/server/knack.ts",
+    "src/server/reasons.ts"
    ],
    "state": "built"
   },

@@ -18,6 +18,7 @@ import { feelingOf, poseAt, type Item, type State } from '../shared/state.ts'
 import { back, isMat, onBed, openHeap } from '../shared/apart.ts'
 import { called } from './begun.ts'
 import { step } from './faults.ts'
+import { grows } from '../shared/grow.ts'
 import type { Journal } from './journal.ts'
 import { unsaved } from './keep.ts'
 import { keep } from './revisions.ts'
@@ -220,7 +221,7 @@ export class Hand {
     o.journal.on('step', (j: { at: number; kind: string; self?: string[]; thinking?: string; did?: { name: string; input: unknown }[] }) => {
       if (j.kind !== 'thought' || !this.#s.hand) return
       const d = this.#s.hand.log.find(d => d.seen && !d.took && j.at >= d.seen && j.at - d.seen < 4 * HOUR), said = j.did?.find(x => x.name === 'say' || x.name === 'talk_to_yourself')?.input as { words?: string } | undefined
-      const text = j.self?.join(' ') || said?.words || j.thinking
+      const text = j.self?.join(' ') || said?.words || (grows('quiet') ? '' : j.thinking) // a go without words says nothing of it, and a later one can
       if (d && text) d.took = text.slice(0, 400)
     })
     this.#arm()

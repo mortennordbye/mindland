@@ -26,7 +26,7 @@ export function doing(s: State, sitting = false): string {
   if (s.died) return `Dead, of ${s.died.why}`
   switch (a.kind) {
     case 'walk': return a.about ? 'Walking about' : `Walking to ${a.to}`
-    case 'rest': return `Resting ${a.on ? `on the ${name(a.on)} ` : ''}until ${clockTime(a.until)}`
+    case 'rest': return a.awake ? 'Lying awake' : `Resting ${a.on ? `on the ${name(a.on)} ` : ''}until ${clockTime(a.until)}${a.meanwhile ? `, ${a.meanwhile}` : ''}`
     case 'sleep': return `Asleep${a.on ? ` in the ${name(a.on)}` : ''} until about ${clockTime(a.until)}`
     case 'toilet': return a.on ? 'At the latrine' : 'Behind a tree'
     case 'eat': return `Eating ${a.dish ?? stuff(a.what)?.many ?? a.what}`

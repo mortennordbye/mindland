@@ -21,7 +21,9 @@ const DEEDS: [says: RegExp, is: RegExp][] = [
   [/^drink /, /^Drank (water)\b/],
 ]
 const VERBS = 'make light start cook roast fetch gather get find look see pick dig collect finish build weave put mend repair fix lay hang drink wash eat bring keep bind tie work take share give turn feel fill go sit leave count try'.split(' ').join('|')
-const NEXT = new RegExp(`,? (?:and |then |and then )(?=(?:${VERBS})\\b)|, (?=(?:${VERBS})\\b)`)
+/** Where the next deed begins in his words. more: other words for deeds. */
+export const nextDeed = (more: readonly string[] = []) => { const all = [VERBS, ...more].join('|'); return new RegExp(`,? (?:and |then |and then )(?=(?:${all})\\b)|, (?=(?:${all})\\b)`) }
+const NEXT = nextDeed()
 /** Nobody can see from one deed that this is done. */
 const OPEN = /\b(?:no|not|never|only|less|than|until|each|every|enough|all|both|when|if|out|again)\b/
 const REST = /,? (?:by|with|so|for|near|beside|under|at|over|from|to|that|which|where|while|because|before|after|as|between|around|round|behind|inside|outside)\b.*|[;(,].*/, PLACE = / (?:in|into|on|onto) /

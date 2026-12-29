@@ -13,6 +13,7 @@ import { findPath, height, waterNear, type Pt } from '../shared/land.ts'
 import { homeAt, roofed, walkable } from '../shared/made.ts'
 import type { Kind as Kind_ } from '../shared/matter.ts'
 import { arrives, beingAt, COATS, LOOKS, NEWCOMERS, OLD_ONES, type BeingPose, type BeingShown, type Kind, type PetsShown, type Rests } from '../shared/pets.ts'
+import { grows } from '../shared/grow.ts'
 import { degreesAt, isLight, lightHours, rainAt, wind, yearAt } from '../shared/seasons.ts'
 import { LOW, pathLength, poseAt, walkEnd, type Item, type State } from '../shared/state.ts'
 import { openedLand } from '../shared/terrain.ts'
@@ -35,7 +36,7 @@ export type Being = Pick<BeingShown, 'id' | 'kind' | 'look' | 'path' | 'start' |
   name: string | null; met: boolean
   his?: number; left?: number; back?: number; over?: true // since when it is with him, when it went, when it comes again. over: it was old, and it does not come again
   at: number; food: number; warm: number; fear: number; poor: number // poor: hours in which it had too little of what it depends on. seen: when they were together the last time. on: the last day that counts in days
-  seen: number; on?: number; egg?: number; milk?: number; ate?: number // ate: when it had food from him the last time
+  seen: number; on?: number; egg?: number; milk?: number; ate?: number; had?: { what: string; laid: number; at: number } // ate: when it had food from him the last time. had: the same with what it was, and when he laid it down. laid is 0 when nobody knows. Only with "between"
 }
 export type Steed = { b: Being; coat: string; at: BeingPose; size: number; thin: number; grey: number; name: string }
 type New = (typeof NEWCOMERS)[number]
@@ -569,10 +570,11 @@ export class Pets implements Part {
 
   #is(what: string) { return (stuff(what) as Kind_ | undefined)?.is ?? '' }
   #eats(b: Being, what: string) { return eats(b.kind, what, this.#is(what)) }
-  #feeds(b: Being, what: string) {
-    b.food = clamp(b.food + Math.max(12, (stuff(what)?.food ?? 0) * FEEDS[b.kind])); b.poor = Math.max(0, b.poor - 12); b.good++; b.ate = this.#now
+  #feeds(b: Being, what: string, laid = this.#now) {
+    b.food = clamp(b.food + Math.max(12, (stuff(what)?.food ?? 0) * FEEDS[b.kind])); b.poor = Math.max(0, b.poor - 12); b.good++; b.ate = this.#now; this.#had(b, what, laid)
     this.#trusts(b, 10)
   }
+  #had(b: Being, what: string, laid: number) { if (grows('between')) b.had = { what, laid, at: this.#now } }
   #full(b: Being) { return `${big(this.called(b))} smells at your paws and turns its head away. Its belly is round.` }
   #toFood(b: Being, i: Item): boolean {
     const at = this.#at(b), a = Math.atan2(at.x - i.x, at.z - i.z), gap = Math.min(0.3, far(at, i)), to: Pt = [r2(i.x + Math.sin(a) * gap), r2(i.z + Math.cos(a) * gap)]
@@ -586,7 +588,7 @@ export class Pets implements Part {
     if (!i) return false
     const what = i.what ?? 'fruit', name = big(this.called(b)), seen = this.#sees(at, SIGHT[b.kind])
     s.items = s.items.filter(o => o !== i)
-    this.#feeds(b, what)
+    this.#feeds(b, what, i.came ?? 0)
     this.#stand(b, 'look', HOUR / 6, b.his ? 'by him' : 'visit', this.#me)
     if (seen) { b.seen = now; this.#eyes?.result(b.kind === 'hen' ? `${name} picks the ${i.name} to pieces and swallows them one by one.` : `${name} eats the ${i.name}${b.food < 60 ? ', smells at the empty spot and looks at you.' : ' and licks its mouth.'}`, `Saw ${this.#plain(b)} eat the food`) }
     return true
@@ -1004,9 +1006,13 @@ export class Pets implements Part {
   /** It found so much food. */
   fills(id: string, much: number): void { const b = this.#one(id); if (b) b.food = Math.min(FULL, b.food + much) }
   /** It ate one piece of this. */
-  fed(id: string, what: string): void { const b = this.#one(id); if (b) { b.food = clamp(b.food + Math.max(12, (stuff(what)?.food ?? 0) * FEEDS[b.kind])); b.ate = this.#now } }
+  fed(id: string, what: string): void { const b = this.#one(id); if (b) { b.food = clamp(b.food + Math.max(12, (stuff(what)?.food ?? 0) * FEEDS[b.kind])); b.ate = this.#now; this.#had(b, what, 0) } }
   /** So many hours without water. */
   suffers(id: string, hours: number): void { const b = this.#one(id); if (b) b.poor = clamp(b.poor + 2 * hours, 0, 200) }
+  /** The one that stands as this in "Animals near you", for what is between them. */
+  idOf(near: string): string | undefined { return this.here.find(b => b.met && near === (b.name ? `${b.name} the ${b.kind}` : this.#plain(b).slice(4)))?.id }
+  /** paws: food in his paws that it eats. */
+  about(id: string): { called: string; kind: string; name: string | null; had?: Being['had']; paws?: string } | undefined { const b = this.#one(id), food = b && this.#wishes(b); return b && { called: this.called(b), kind: b.kind, name: b.name, ...(b.had && { had: b.had }), ...(food?.paws && { paws: food.what }) } }
   /** For what he likes: those beside him, by a key and in words. */
   with(): [key: string, name: string][] { return this.here.filter(b => b.met && far(this.#at(b), this.#me) < 4).map(b => [b.kind, this.called(b)]) }
   /** For his dream: who is with him, and how it is with them. */
@@ -1040,7 +1046,7 @@ export class Pets implements Part {
     if (!(by > 0) || !f.since) return
     if (f.at !== undefined) f.at += by
     f.since += by; f.next = Object.fromEntries(Object.entries(f.next).map(([k, t]) => [k, t + by]))
-    for (const b of f.all) { b.at += by; b.until += by; b.seen += by; for (const k of ['his', 'left', 'back', 'egg', 'milk'] as const) if (b[k] !== undefined) b[k] += by }
+    for (const b of f.all) { b.at += by; b.until += by; b.seen += by; for (const k of ['his', 'left', 'back', 'egg', 'milk'] as const) if (b[k] !== undefined) b[k] += by; if (b.had) b.had = { ...b.had, laid: b.had.laid + by, at: b.had.at + by } }
     this.#keep()
   }
   wentBack(now: number, by: number): void { if (this.#f.since) { this.#f = setBack(this.#f, now, by); this.#due = 0; this.#keep() } }

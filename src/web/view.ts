@@ -147,12 +147,12 @@ if (eyes) {
   const typed = (id: string) => !!$<HTMLInputElement>(id).value.trim()
   const renew = renewal(() => past.on || covered || typed('words') || typed('page') || document.body.classList.contains('lost'), () => location.reload(), document.documentElement.dataset.build)
   // Between two messages the window works out the weather, the warmth and the plants itself, with the same rules as the world.
-  const refresh = () => { if (view && !document.hidden) { const now = his.now; view.state = live(view.state, now); if (!past.on) { bars(needs(view.state, now)); $('doing').textContent = doing(view.state, sits(view.state, now)); writeDoes($('does'), doesFor(view.state, now, sits(view.state, now), !!view.speed)); work(view.state, now); how({ ...view, now }) } } }
+  const refresh = () => { if (view && !document.hidden) { const now = his.now; view.state = live(view.state, now); if (!past.on) { bars(barsOf(view, now)); $('doing').textContent = doing(view.state, sits(view.state, now)); writeDoes($('does'), doesFor(view.state, now, sits(view.state, now), !!view.speed)); work(view.state, now); how({ ...view, now }) } } }
   $('open').addEventListener('click', () => { const v = past.now ?? view; if (v) sees(v) })
   const learned = openLearned()
   const write = (v: View) => { document.body.classList.toggle('gone', !!view?.state.died); panel(v, !past.on); learned(v.next?.wise); how(v); garden.made.page(v.page?.title ?? null); page(v.page ?? null) }
   // The window can show a moment of the past. The news from the world still come, and wait.
-  const past = lookBack({ live: () => view && { view, now: his.now }, own: () => !!behind?.isOpen(), changed: whole => { const v = past.now ?? view; if (!v) return; if (whole) write(v); else how(v); bars(needs(v.state, v.now)); behind?.follow(past.at) } })
+  const past = lookBack({ live: () => view && { view, now: his.now }, own: () => !!behind?.isOpen(), changed: whole => { const v = past.now ?? view; if (!v) return; if (whole) write(v); else how(v); bars(barsOf(v, v.now)); behind?.follow(past.at) } })
   // His life as a page. It takes pictures of old days with this same scene, so the scene itself waits while it is open.
   let covered = false, settle = false
   past.story.onclick = async () => {
@@ -391,6 +391,8 @@ const BARS: [keyof Needs, string][] = [['happy', 'Happy'], ['food', 'Food'], ['h
 const FIRST: (keyof Needs)[] = ['happy', 'food', 'health', 'sleep']
 let shown: Needs | undefined
 const colourOf = (v: number) => (v < LOW ? '#e0633f' : v < 55 ? '#e3b04b' : '#8fbf5a')
+/** With "stirs" his mood is true: how his needs stand and what got to him. Then "Happy" shows it. */
+const barsOf = (v: View, now: number): Needs => { const n = needs(v.state, now); return v.next?.stirs ? { ...n, happy: v.state.mood.level } : n }
 /** A full bar is good. The mind does not get these numbers. */
 function bars(n: Needs) {
   const el = $('bars'), all = isPhone() || read('all bars') === 'on', happy = $('happy').querySelector('b')!
