@@ -65,7 +65,7 @@ export type Making = { start: number; until: number } & (
   | { kind: 'apart'; id: string }
   | { kind: 'write' | 'sing' })
 /** Something that he found out: what became of what, and how. name: his own word for it. */
-export type Way = { key: FormName | 'fire' | 'cooked' | 'dried' | 'pot'; by: Action; of: string[]; at: number; times: number; name?: string }
+export type Way = { key: FormName | 'fire' | 'cooked' | 'dried' | 'pot'; by: Action; of: string[]; at: number; times: number; name?: string; took?: Record<string, number> } // took: how much of each stuff went into the last one, only with "knack"
 export type Entry = { at: number; text: string; wrote?: boolean } // wrote: he wrote it down. Else it was only a thought, and no window gets it
 export const COLOURS = { black: '#2b2622', white: '#fffdf6', red: '#c03a32', orange: '#dd7a2c', yellow: '#e3b02f', green: '#4f7d3a', blue: '#3f78a8', purple: '#7d4f94', brown: '#7a5638', pink: '#d97f97' }
 export const PAPER = [100, 75] as const

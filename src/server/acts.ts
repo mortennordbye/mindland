@@ -7,6 +7,9 @@ import { grows } from '../shared/grow.ts'
 import { isCalled } from '../shared/names.ts'
 import { COLOURS, needs, PAPER, type State, type Stroke } from '../shared/state.ts'
 import { faultIn, faults } from './faults.ts'
+import { bring, BRING } from './bring.ts'
+import { first, missing } from './knack.ts'
+import { reasonIn } from './reasons.ts'
 import { sayable } from './sayable.ts'
 import { stepsIn } from './long.ts'
 import { make, Unclear, unclear } from './making-tools.ts'
@@ -90,6 +93,13 @@ export class Acts {
 
   /** With "pace": what he wants to take, eat, drink or see closely lies some steps away, and with "sense" also the place of his that he lays something on, and his bed when he wants to sleep. Then he goes there and does it, as anybody does, and needs no thought for the steps. What comes between ends it after the walk. free: from here on he can be stopped. */
   async near(name: string, input: Record<string, unknown>, free: () => void): Promise<[string, boolean, boolean]> {
+    const lacks = grows('knack') ? missing(this.#o.world, name, input) : undefined
+    if (!lacks) return this.#near(name, input, free)
+    free()
+    const { says, goes } = await first(this.#o.world, lacks, (n, i) => this.#near(n, i, () => {})), then = goes ? await this.#near(name, input, free) : undefined
+    return [[...says, then?.[0] ?? (lacks === 'fire' ? 'No fire burns, and you did not cook.' : 'You did not tie it.')].join(' '), true, then?.[2] ?? false]
+  }
+  async #near(name: string, input: Record<string, unknown>, free: () => void): Promise<[string, boolean, boolean]> {
     if (this.#isFind(name, input)) return this.near('pick_up', { ...input, thing: input.what, what: undefined }, free)
     const { world } = this.#o, s = world.state, doing = () => world.state.activity.kind, word = name === 'put_down' ? input.on : input.what ?? input.thing ?? input.target, looks = name === 'look_at', before = this.#before(name, input)
     if (before && 'far' in before) return [before.far, true, false]
@@ -126,6 +136,12 @@ export class Acts {
     if (typeof thing !== 'string' || !thing.trim()) return [unclear('thing'), false, false]
     try { const { says, worked } = await lookAfter(world, ties, thing.trim()); return [sayable(says), true, worked] } catch (e) { const [says, ok] = this.#broke(LOOK_AFTER.name, e, was); return [says, ok, ok] }
   }
+  /** All that a work needs, fetched as one act. */
+  async bring(input: Record<string, unknown>): Promise<[string, boolean, boolean]> {
+    const { world } = this.#o, was = world.state.activity
+    world.mine()
+    try { const [says, ok, worked] = await bring(world, (name, i, free) => this.near(name, i, free), input); return [sayable(says), ok, worked] } catch (e) { const [says, ok] = this.#broke(BRING.name, e, was); return [says, ok, ok] }
+  }
   /** Nobody knows how much of the act he did. His body goes on with what it does now, and he is told only what is true in any case. */
   #broke(name: string, e: unknown, was: State['activity']): [string, boolean] {
     const w = this.#o.world
@@ -151,11 +167,11 @@ export class Acts {
         case 'turn': result = w.turn(degrees('degrees')); break
         case 'pick_up': result = w.grown.by('cart', c => c.lift(thing(str('thing')))) ?? w.grown.by('boat', b => b.lift(thing(str('thing')))) ?? w.grown.by('pets', p => p.lift(thing(str('thing')))) ?? w.grown.by('bees', b => b.lift(thing(str('thing')))) ?? w.pickUp(wheel(thing(str('thing'))), input.how_many === undefined ? undefined : Math.max(1, Math.round(num('how_many')))); break
         case 'put_down': {
-          const what = or('what'), on = or('on'), many = input.how_many === undefined ? undefined : Math.max(1, Math.round(num('how_many'))), held = w.held()
+          const what = or('what'), on = or('on'), many = input.how_many === undefined ? undefined : Math.max(1, Math.round(num('how_many'))), held = w.held(), lay = (how: () => string) => w.making.tries.layFor(reasonIn(input.for), how)
           // The find in his paw is one of several things that he names, or a part of "everything".
           const all = grows('sense') && !!what && /^(all|everything)( (of it|(that )?(i|you) (have|hold|carry)))?$/i.test(what), parts = grows('sense') && held && what && !all && !isCalled(held.name, thing(what)) ? what.split(/\s*,\s*|\s+and\s+/i).filter(Boolean) : [], one = parts.length > 1 ? parts.find(p => isCalled(held!.name, thing(p))) : undefined
-          if (all || one) { const rest = all ? w.making.tries.layAll(on) : w.making.tries.layDown(wheel(parts.filter(p => p !== one).join(' and ')), on, many); result = [rest, held && w.putDown(on && thing(on))].filter(Boolean).join(' ') || 'You carry nothing.'; break }
-          result = (on ? w.grown.by('ride', r => r.puts(what && thing(what), thing(on))) : w.grown.by('cart', c => c.let(what && thing(what)))) ?? w.grown.by('pets', p => p.putDown(what && thing(what), !held, on && thing(on), many)) ?? (held && (!what || isCalled(held.name, thing(what)) || w.making.holdsMat(thing(what))) ? w.putDown(on && thing(on), input.turn_degrees === undefined ? 0 : degrees('turn_degrees')) : w.making.tries.layDown(what && wheel(what), on, many)); break
+          if (all || one) { const rest = all ? lay(() => w.making.tries.layAll(on)) : lay(() => w.making.tries.layDown(wheel(parts.filter(p => p !== one).join(' and ')), on, many)); result = [rest, held && w.putDown(on && thing(on))].filter(Boolean).join(' ') || 'You carry nothing.'; break }
+          result = (on ? w.grown.by('ride', r => r.puts(what && thing(what), thing(on))) : w.grown.by('cart', c => c.let(what && thing(what)))) ?? w.grown.by('pets', p => p.putDown(what && thing(what), !held, on && thing(on), many)) ?? (held && (!what || isCalled(held.name, thing(what)) || w.making.holdsMat(thing(what))) ? w.putDown(on && thing(on), input.turn_degrees === undefined ? 0 : degrees('turn_degrees')) : lay(() => w.making.tries.layDown(what && wheel(what), on, many))); break
         }
         case 'say': result = w.say(str('words')); break
         case 'talk_to_yourself': str('words'); result = 'Nobody heard it.'; break

@@ -1,5 +1,6 @@
 /** Only with "rows": what he does when he has walked somewhere. The walk has a list for it, for a small model nearly always chooses one act alone, and words do not change that. Each part of the list becomes the act that he has anyway. */
 import type Anthropic from '@anthropic-ai/sdk'
+import { grows } from '../shared/grow.ts'
 
 /** The place in a walk for what comes after it. */
 export const THEN = 'then'
@@ -19,12 +20,15 @@ const FIELD = {
     with: text('Only for tie: what binds it.'),
   } },
 }
+/** Only with "knack": what he lays down can be for something. */
+export const FOR = 'What it is for, in your own words, when it is for something. Without this, it only lies there.'
+const WITH_FOR = { ...FIELD, items: { ...FIELD.items, properties: { ...FIELD.items.properties, for: text(`Only for put_down. ${FOR}`) } } }
 /** Each walk gets its list. */
-export const withThen = (all: Anthropic.Tool[]): Anthropic.Tool[] => all.map(t => (!WALKS.has(t.name) ? t : { ...t, input_schema: { ...t.input_schema, properties: { ...(t.input_schema.properties as object), [THEN]: FIELD }, required: [...(t.input_schema.required ?? []), THEN] } }))
+export const withThen = (all: Anthropic.Tool[]): Anthropic.Tool[] => all.map(t => (!WALKS.has(t.name) ? t : { ...t, input_schema: { ...t.input_schema, properties: { ...(t.input_schema.properties as object), [THEN]: grows('knack') ? WITH_FOR : FIELD }, required: [...(t.input_schema.required ?? []), THEN] } }))
 
 export type Act = { name: string; input: Record<string, unknown> }
 /** An empty word, or the word "null", is no word. The model fills each place. */
-const said = (v: unknown) => (typeof v === 'string' && v.trim() && !/^(?:null|none|undefined|n\/a|-+)$/i.test(v.trim()) ? v.trim() : undefined)
+export const said = (v: unknown) => (typeof v === 'string' && v.trim() && !/^(?:null|none|undefined|n\/a|-+)$/i.test(v.trim()) ? v.trim() : undefined)
 const GROUND = /^(?:on )?(?:the |bare )*(?:ground|floor|earth|grass)$/i
 function actOf(o: Record<string, unknown>): Act | undefined {
   const name = said(o.act), what = said(o.what), on = said(o.on), n = Number(o.how_many ?? 0), how_many = Number.isFinite(n) && n >= 1 ? Math.round(n) : undefined
@@ -34,7 +38,7 @@ function actOf(o: Record<string, unknown>): Act | undefined {
     case 'walk_to': case 'look_at': { const target = what ?? on; return { name, input: { ...(target && { target }) } } }
     case 'pick_up': return { name, input: { ...(what && { thing: what }), ...many } }
     case 'gather': return { name, input: { ...(what && { what }), ...many } }
-    case 'put_down': return { name, input: { ...(what && { what }), ...many, ...(on && !GROUND.test(on) && { on }) } }
+    case 'put_down': return { name, input: { ...(what && { what }), ...many, ...(on && !GROUND.test(on) && { on }), ...(grows('knack') && said(o.for) && { for: said(o.for) }) } }
     case 'tie': return { name: 'try', input: { action: 'tie', things: [some(what), said(o.with)].filter(t => t !== undefined), ...(on && !GROUND.test(on) && { on }) } }
     case 'eat': return { name, input: { ...(what && { what: some(what) }) } }
     case 'drink': return { name, input: {} }
@@ -42,7 +46,7 @@ function actOf(o: Record<string, unknown>): Act | undefined {
   }
 }
 /** The list as he gave it. The model can send it as text, or one act without a list round it. */
-function given(all: unknown): unknown[] {
+export function given(all: unknown): unknown[] {
   if (typeof all === 'string') { if (!said(all)) return []; try { const o: unknown = JSON.parse(all); return typeof o === 'string' ? [o] : given(o) } catch { return [all] } }
   return Array.isArray(all) ? all : all && typeof all === 'object' && Object.keys(all).length ? [all] : []
 }

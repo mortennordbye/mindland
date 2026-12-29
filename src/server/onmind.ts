@@ -1,4 +1,4 @@
-import { list } from '../shared/craft.ts'
+import { list, parse, some } from '../shared/craft.ts'
 import { clockTime, DARK, DAY, dayNumber, dayOf, HOUR, hourOf, LIGHT, partOfDay, until } from '../shared/clock.ts'
 import { strengthOf, STRONG, inWords, type Habit } from '../shared/habits.ts'
 import { episodeEvent, sinceWords, STEP_NAMES, type NeedKey, type StepName } from '../shared/need.ts'
@@ -10,6 +10,8 @@ import type { Journal, Step } from './journal.ts'
 import { building, lately, type Builds } from './lately.ts'
 import type { NeedKeeper } from './needs.ts'
 import { LEFT, STOPPED } from './pace.ts'
+import { wanted } from './bring.ts'
+import { forWords } from './reasons.ts'
 import type { Ties } from './ties.ts'
 import { aboutNeed, brief, eachOf, hourOfStep, markEnds, markHours, nowOf, openStep, type Each, type PlanStep, type Wish } from './wishes.ts'
 
@@ -118,6 +120,7 @@ const wordsOf = (s: Step) => {
 
 /** What he does with only a word for it. All that is not here, and not in the words below, is only in his head or too small for a row. */
 const PLAIN: Record<string, string> = { eat: 'Eat', drink: 'Drink', wash: 'Wash', sleep: 'Sleep', rest: 'Rest', relieve_yourself: 'Relieve himself', walk: 'Walk on', offer_food: 'Offer food', sing: 'Sing', draw: 'Draw', water_plants: 'Water the plants', read_letter: 'Read a letter', write_letter: 'Write a letter', write_text: 'Write on his paper', read_text: 'Read' }
+const ofHis = (t: string) => t.replace(/\b(?:my|your)\b/gi, 'his')
 const the = (t: string) => (/^(?:the|my|a|an|his) |^\p{Lu}/u.test(t) ? t.replace(/^my /, 'his ') : `the ${t}`), INTO = /\b(?:basket|pot|cup|trap|store|storehouse|pit|hole|bag|box|water|pool|stream|lake)\b/
 /** An act that he chose, for a visitor: "Put 2 poles on the ground". Nothing about how it ends. */
 export function actWords(name: string, input: unknown): string | undefined {
@@ -129,7 +132,8 @@ export function actWords(name: string, input: unknown): string | undefined {
       case 'look_at': return of('target') && `Look at ${the(of('target'))}`
       case 'gather': return of('what') && `Gather ${counted(of('what'))}`
       case 'pick_up': return of('thing') && `Pick up ${counted(of('thing'))}`
-      case 'put_down': { const what = counted(of('what')), on = of('on'); return on ? `Put ${what || 'what he holds'} ${INTO.test(on) ? 'into' : 'on'} ${the(on)}` : `Lay down ${what || 'what he holds'}` }
+      case 'put_down': { const what = counted(of('what')), on = of('on'); return on ? `Put ${what || 'what he holds'} ${INTO.test(on) ? 'into' : 'on'} ${the(on)}` : `Lay down ${[what || 'what he holds', of('for') && forWords(ofHis(of('for')).replace(/^for /i, ''))].filter(Boolean).join(' ')}` }
+      case 'bring': { const things = wanted(i.things).map(o => { const k = parse(o.what)?.what; return k ? some(o.n, k) : /^\d/.test(o.what) ? o.what : `${o.n} ${o.what}` }), to = ofHis(of('to')); return things.length ? `Fetch ${list(things)}${to && !/^here$/i.test(to) ? ` for ${the(to)}` : ''}` : undefined }
       case 'eat': return of('what') ? `Eat ${of('what')}` : PLAIN.eat
       case 'wear': return of('thing') && `Put on ${the(of('thing'))}`
       case 'go_on': return of('thing') ? `Go on with ${the(of('thing'))}` : 'Go on with his work'
@@ -146,7 +150,8 @@ const CHOSEN = 2 // of the acts that he has chosen so many are shown
 function chosen(s: Step | undefined, row: number | undefined): Next[] {
   if (!s || row === undefined || s.id < row || (s.stop && s.stop !== 'tool_use')) return []
   const all = (s.did ?? []).flatMap(d => (d.result === undefined ? [actWords(d.name, d.input)] : [])).filter((t, i, l) => !!t && t !== l[i - 1]) as string[]
-  return all.slice(0, CHOSEN).map((text, i) => ({ when: i ? 'Then' : 'After this', text, chosen: true }))
+  const goes = s.did?.find(d => d.result === undefined)?.name === 'bring' // it takes an hour, and he does it now
+  return all.slice(0, CHOSEN).map((text, i) => ({ when: i ? 'Then' : goes ? 'Now' : 'After this', text, chosen: true }))
 }
 
 // ---- what a visitor reads about his body and his things. None of it reaches him

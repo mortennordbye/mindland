@@ -38,6 +38,7 @@ import { HEAD, lastWords, outcomes, TalkFile, type Held, type LastWords } from '
 import { listIn, REST, THEN } from './then.ts'
 import { unsaved } from './keep.ts'
 import { LOOK_AFTER } from './usual.ts'
+import { BRING, wanted } from './bring.ts'
 import { triedIn } from './tried.ts'
 import { NOT_IN_IT, withoutNearest } from './sights.ts'
 import { ended } from './vain.ts'
@@ -80,6 +81,7 @@ const newRow = (): Row => ({ unread: 0, level: 0, over: false, events: [], momen
 const SILENT = 3 // so many empty answers in a row can be quiet moments. After them it is a fault, and his body waits
 const LONGER = 6_000 // tokens: when so much came after its first request, the conversation starts again from the diary and the last events. A late life begins with more, and must not start again each time
 const LONGEST = 24_000 // the same with "sense": a restart costs him what he was about to do
+const HALF_WAY = 'You began to fetch it, and you did not come to the end of it.'
 const QUIET_GOES = 40, SAME_WORK = 3 // so many goes back his last words are looked for, and so many goes without words still belong to the ones before them
 const WORDS_LAST = 4 * HOUR, WORDS_LONG = 400 // so long his last own words go over to the next conversation, and so many letters of them
 /** With "sense" he thinks a little more. One level for all his thoughts of the day: another one would make the cache worth nothing. */
@@ -750,14 +752,15 @@ export class Mind {
         this.#save(); journal.write({ ...step, did }, i === calls.length - 1)
         continue
       }
-      const had = new Set(world.state.events), body = world.state.activity, was = step_(), start = world.now(), usual = c.name === LOOK_AFTER.name
+      const had = new Set(world.state.events), body = world.state.activity, was = step_(), start = world.now(), brings = c.name === BRING.name && grows('knack'), usual = c.name === LOOK_AFTER.name || brings
       if (usual) free()
+      if (brings) { tell(i, HALF_WAY, false); this.#save() } // it takes an hour, and after a restart in the middle he does not read that he did not begin
       world.grown.by('better', p => p.begins())
-      const [content, ok, worked] = slept ? ['You fell asleep before you did it.', false, false] as const : usual ? await this.#acts.after(actIn(c.input)) : quick ? await this.#acts.near(c.name, c.name === 'sleep' ? c.input as Record<string, unknown> : actIn(c.input), free) : this.#acts.do(c.name, actIn(c.input)), from = world.now()
+      const [content, ok, worked] = slept ? ['You fell asleep before you did it.', false, false] as const : brings ? await this.#acts.bring(actIn(c.input)) : usual ? await this.#acts.after(actIn(c.input)) : quick ? await this.#acts.near(c.name, c.name === 'sleep' ? c.input as Record<string, unknown> : actIn(c.input), free) : this.#acts.do(c.name, actIn(c.input)), from = world.now()
       if (over()) return
       const { ties } = world.grown, a = world.state.activity, move = { name: c.name, input: actIn(c.input), ...(a !== body && a.kind === 'gather' && { n: a.many }) }
       if (!slept && !usual) ties?.did(move, ok && worked, from, world.state)
-      tell(i, content, !ok)
+      tell(i, content, !ok, brings)
       Object.assign(did[i]!, { result: content, ok, begun: usual ? worked : world.state.activity !== body && world.state.activity.kind !== 'idle' }) // for the log only
       if (content.endsWith(UNSURE)) unsure.add(i)
       if (ok && !worked) failed.add(i)
@@ -770,7 +773,8 @@ export class Mind {
       await world.settled()
       const short = this.#short(c.name, actIn(c.input), world.now() - from), news = deeds(world.state.events.filter(e => !had.has(e))).map(e => e.text), nothing = news.some(t => NOTHING_CAME.test(t))
       if (ok && nothing && !unsure.has(i)) { failed.add(i); ties?.did(move, false, world.now()) }
-      if (this.#lived !== undefined && ok && !unsure.has(i)) { this.#learns(c.name, actIn(c.input), content, news, failed.has(i)); this.#chose(c.name, actIn(c.input), thoughtIn(c.input) || c.of || (grows('rows') && head) || m.content.flatMap(b => (b.type === 'text' ? [b.text] : [])).join(' ') || (this.#saidLast(SAME_WORK)?.text ?? ''), news, failed.has(i), look.heard.length > 0, world.now() - start, signs) }
+      const [as, asks] = brings ? ['gather', { what: wanted(actIn(c.input).things).map(o => o.what).join(' and '), on: actIn(c.input).to }] as [string, Record<string, unknown>] : [c.name, actIn(c.input)] // for his plan and his wish it is what he took and for what
+      if (this.#lived !== undefined && ok && !unsure.has(i)) { this.#learns(as, asks, content, news, failed.has(i)); this.#chose(as, asks, thoughtIn(c.input) || c.of || (grows('rows') && head) || m.content.flatMap(b => (b.type === 'text' ? [b.text] : [])).join(' ') || (this.#saidLast(SAME_WORK)?.text ?? ''), news, failed.has(i), look.heard.length > 0, world.now() - start, signs) }
       if (!slept && ok && !unsure.has(i)) world.grown.by('interest', p => p.came({ name: c.name, input: actIn(c.input), result: content, news, failed: failed.has(i) }))
       if (!slept && ok && !unsure.has(i)) world.grown.by('better', p => p.came({ name: c.name, input: actIn(c.input), result: content, news, failed: failed.has(i) }))
       if (ok && short && !unsure.has(i) && !(c.name === 'sleep' && failed.has(i))) { tell(i, did[i]!.result = content.replace(/\.$/, ', but only for a short time.'), !ok, true); this.#save(); write() } // when he only came to his bed, he did not sleep
