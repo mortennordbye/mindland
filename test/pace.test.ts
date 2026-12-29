@@ -10,7 +10,7 @@ import { Journal } from '../src/server/journal.ts'
 import { Memory } from '../src/server/memory.ts'
 import { Mind } from '../src/server/mind.ts'
 import { toolsFor } from '../src/server/mind-tools.ts'
-import { AFTER, CAREFUL, dayGone, dreamCost, gapAfter, HELD, LEFT, notHis, QUICK, REST, STOPPED, stopsChain, THOUGHT, type Last, type Rests } from '../src/server/pace.ts'
+import { AFTER, CAREFUL, dayGone, dreamCost, gapAfter, HELD, LEFT, notHis, QUICK, REST, STOPPED, stopsChain, THOUGHT, WORK, type Last, type Rests } from '../src/server/pace.ts'
 import { World } from '../src/server/world.ts'
 import { DAY, HOUR, hourOf } from '../src/shared/clock.ts'
 import { STAR } from '../src/shared/hand.ts'
@@ -69,7 +69,7 @@ test('while somebody looks in he walks some steps round between two thoughts, an
 // ---- with "pace": the rest after what happened, and the money
 
 const RESTS: Rests = { gap: 120_000, near: 25_000, watched: false }, RICH = { today: 0, limit: 1 }
-const last = (o: Partial<Last> = {}): Last => ({ at: 0, acts: [], news: false, step: 0, newLines: 1, still: 0, ...o }), act = (took: number, ok = true, worked = true) => ({ name: 'x', ok, worked, took })
+const last = (o: Partial<Last> = {}): Last => ({ at: 0, acts: [], news: false, step: 0, newLines: 1, still: 0, ...o }), act = (took: number, ok = true, worked = true, name = 'x') => ({ name, ok, worked, took })
 const rest = (o: Partial<Last>, r: Partial<Rests> = {}) => gapAfter(last(o), RICH, 0, { ...RESTS, ...r }) / 1000
 
 test('pace: the rest follows what happened', () => {
@@ -81,6 +81,19 @@ test('pace: the rest follows what happened', () => {
   assert.equal(rest({ newLines: 0, still: 5, step: 4 }), 40, 'pain does not let him rest long'); assert.equal(rest({ newLines: 0, still: 5, news: true }), 15)
   assert.equal(gapAfter(undefined, RICH, 0, RESTS), 120_000)
   assert.deepEqual([rest({ newLines: 0, still: 9 }, { watched: true }), rest({ acts: [act(60_000)] }, { watched: true }), rest({ acts: [act(0)] }, { watched: true })], [25, 25, 15])
+})
+
+test('pace: while he works the next thought comes sooner', () => {
+  const does = (name: string, o: Partial<Last> = {}, r: Partial<Rests> = {}, ok = true, worked = true) => rest({ acts: [act(60_000, ok, worked, name)], ...o }, r)
+  for (const name of ['try', 'go_on', 'gather', 'pick_up', 'put_down', 'walk_to']) {
+    assert.equal(does(name), WORK / 1000, name); assert.equal(does(name, {}, {}, false), 15, `${name} that failed`); assert.equal(does(name, {}, {}, true, false), 15, `${name} that did not work`)
+    assert.equal(does(name, { news: true }), 15); assert.equal(does(name, { step: 3 }), 15); assert.equal(does(name, { newLines: 0, still: 2 }), 240, 'nothing new: as before')
+    assert.equal(does(name, {}, { watched: true }), 20); assert.equal(does(name, {}, { gap: 10_000 }), 10, 'never longer than the pause of today')
+  }
+  for (const name of ['rest', 'sleep', 'eat', 'drink', 'wash', 'walk']) assert.equal(does(name), 40, name)
+  assert.equal(rest({ acts: [act(60_000, true, true, 'gather'), act(60_000, true, true, 'eat')] }), 40, 'the last act counts')
+  assert.equal(rest({ acts: [act(0, true, true, 'put_down')] }), 15, 'what took no time')
+  assert(gapAfter(last({ acts: [act(60_000, true, true, 'gather')] }), { today: 0.7, limit: 1 }, 0.4, RESTS) > 120_000, 'the money comes first')
 })
 
 test('pace: a chain stops at what failed, at what he did not make and at a need that gets worse', () => {
@@ -152,7 +165,7 @@ function live({ kind = 'busy', usd: flat = 0.0007, keep, limit = 1, dream = 0.02
     pay(usd); thoughts++; waited = 0
     const x = chance(), took = kind === 'restless' ? 0 : kind === 'quiet' ? (x < 0.3 ? 60_000 : -1) : x < 0.45 ? 0 : x < 0.85 ? 20_000 + chance() * 60_000 : 300_000, fresh = kind !== 'quiet' || took > 0 || chance() < 0.2
     still = fresh ? 0 : still + 1; next = t + 5000 + Math.max(0, took)
-    l = { at: clock(next), acts: took < 0 ? [] : [act(took)], news: false, step: 0, newLines: fresh ? 1 : 0, still }
+    l = { at: clock(next), acts: took < 0 ? [] : [act(took, true, true, took === 300_000 ? 'rest' : 'gather')], news: false, step: 0, newLines: fresh ? 1 : 0, still }
   }
   return { thoughts, answers, unheard, longest: longest / 60_000, noon: noon / 1000, most: Math.max(...paid.values()), cost: [...paid.values()].reduce((a, b) => a + b, 0) }
 }

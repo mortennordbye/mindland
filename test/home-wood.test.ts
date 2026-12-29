@@ -217,7 +217,7 @@ test('with no place left that he knows, "walk to sticks" tells what hangs beside
 test('in a made-up life of some days each fact is there, and it is seldom', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'ai-wood-life-')), n = { thoughts: 0, dead: 0, wood: 0, both: 0 }
   try {
-    await live({ dir: join(dir, 'l'), policy: POLICIES.keeper(), days: 2, seed: 420, life: 1, grow: growsIn('drive,matter,laws,ground,shapes,walls,needs,pace,hangs,learns,lore,swift,trails,sprout,sense,wise,home'), watch: () => p => {
+    await live({ dir: join(dir, 'l'), policy: POLICIES.keeper(), days: 3, seed: 420, life: 1, grow: growsIn('drive,matter,laws,ground,shapes,walls,needs,pace,hangs,learns,lore,swift,trails,sprout,sense,wise,home'), watch: () => p => {
       if (p.output_config?.format) return
       const last = p.messages.at(-1)!.content, text = typeof last === 'string' ? last : last.map(b => (b.type === 'text' ? b.text : '')).join('\n'), wood = text.split('\n').filter(l => /(a fire eats that|that feeds a fire|for a fire (here )?at home)/i.test(l))
       n.thoughts++; n.dead += +/^Thin dead branches/m.test(text); n.wood += +(wood.length > 0); n.both += +(wood.length > 1)

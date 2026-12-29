@@ -1,4 +1,4 @@
-/** When he thinks again. The rest follows what happened: short after a look, longer after an act of his body, long when nothing is new. It also says when a chain of acts stops, and it keeps the cost of the day under the limit. Pure. Only with "pace". */
+/** When he thinks again. The rest follows what happened: short after a look and while he works, longer after any other act of his body, long when nothing is new. It also says when a chain of acts stops, and it keeps the cost of the day under the limit. Pure. Only with "pace". */
 import type { NeedStep } from '../shared/need.ts'
 import { isStrange, STAR } from '../shared/hand.ts'
 import { isSpeech } from '../shared/speech.ts'
@@ -11,7 +11,8 @@ export type Last = { at: number; acts: { name: string; ok: boolean; worked: bool
 /** gap: the pause of today, THOUGHT_GAP_SECONDS. near: the longest one while somebody watches and the money allows it. dream: dollars that one more dream can cost. Without it DREAM. */
 export type Rests = { gap: number; near: number; watched: boolean; dream?: number }
 
-export const QUICK = 15_000, AFTER = 40_000 // after what took no time, failed or hurts, and after an act of his body
+export const QUICK = 15_000, WORK = 20_000, AFTER = 40_000 // after what took no time, failed or hurts, after work that went well, and after any other act of his body
+const WORKS = new Set(['try', 'go_on', 'gather', 'pick_up', 'put_down', 'walk_to']) // while he works the next step follows soon. After a rest, food or a bath he takes his time
 export const STILLER = [1, 2, 4] as const // times gap, when nothing was new once, twice, and more often
 export const NO_TIME = 5_000 // an act that took less than this took no time
 /**
@@ -36,7 +37,7 @@ function natural(last: Last | undefined, gap: number): number {
   if (news) return quick
   if (hurts) return still < 2 ? quick : after
   if (still >= 2 || (!act && !newLines)) return gap * STILLER[Math.min(Math.max(still, 1), STILLER.length) - 1]! // also when he only looks again and again
-  return act && (!act.ok || !act.worked || act.took < NO_TIME) ? quick : after
+  return act && (!act.ok || !act.worked || act.took < NO_TIME) ? quick : act && WORKS.has(act.name) ? Math.min(WORK, gap) : after
 }
 
 /** How long the money lets him wait: 0 under the line. Never longer than until midnight, because then there is new money. */
