@@ -90,3 +90,13 @@ test('the name that he reads for his heap leads to it, and so do "the poles that
   const { says } = await far(t, WORDS.with, ['walk_to', { target: 'poles' }], ['pick_up', { thing: 'poles' }]); assert.match(says[1]!, /^You have 3 poles now/, 'plain "poles" are the nearest ones')
   assert.match((await far(t, WORDS.without, TO, vines)).says[1]!, /^There are no vines within reach/)
 })
+test('"the bed of leaves that you laid" is his bed and no heap of leaves, and a heap has its own name in many words', async t => {
+  const { says } = await far(t, WORDS.with, ['walk_to', { target: 'the bed of vines that you laid' }]), plain = await far(t, WORDS.without, ['walk_to', { target: 'the bed of vines that you laid' }]); assert.equal(says[0], plain.says[0])
+  for (const target of ['the heap of vines that you laid down', 'where you put the vines', 'the 4 vines you left there']) assert.match((await far(t, WORDS.with, ['walk_to', { target }], ['pick_up', { thing: 'vines' }])).says[1]!, /^You took up 4 vines/, target)
+})
+
+test('he falls asleep in the middle of a row: after the night he looks again before he does the rest', async t => {
+  const l = life(t, [['sleep', { in_your_head: 'Tired.' }], ...ROW]); l.w.state.woke = l.clock.now() - 20 * HOUR; let over = false
+  void l.mind().think().finally(() => { over = true }); await l.clock.run(l.clock.now() + 30 * HOUR, () => over)
+  assert(over); assert(l.w.state.events.some(e => /^Woke up/.test(e.text) && e.at > l.clock.now() - HOUR)); assert.deepEqual(results(l).slice(1), [STOPPED, STOPPED, STOPPED, STOPPED]); assert.deepEqual(l.w.state.carry, {})
+})

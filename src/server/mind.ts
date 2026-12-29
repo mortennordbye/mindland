@@ -707,6 +707,7 @@ export class Mind {
     let came: string[] = [], stopped: '' | typeof STOPPED | typeof LEFT = '' // what he did not make since this look, and what he reads for the rest of the row, when it waits
     this.#still = this.#fresh ? 0 : this.#still + 1
     const head = thoughtIn(calls[0]?.input) // in a row the other acts often have no thought of their own, and they are for the same thing
+    const { woke } = world.state, night = () => grows('rows') && world.state.woke !== woke // he slept in the row, and looks again before he does the rest
     const signs = grows('rows') ? new Set<Wish>() : undefined // one row is one sign, for its acts often have one thought together
     let round = 0; if (quick) this.#rounds.after(world.state, world.now())
     for (const [i, c] of calls.entries()) {
@@ -752,7 +753,7 @@ export class Mind {
       acts.push(act)
       round = Math.max(round, this.#rounds.after(world.state, world.now(), act.ok && act.worked && MAKES.has(c.name)))
       came = notHis(world.state.events.filter(e => !before.has(e)).map(e => e.text))
-      if (stopsChain(inside ? { ok: true, worked: true } : act, came, was, step_())) stopped = came.length || step_() > was ? STOPPED : LEFT
+      if (stopsChain(inside ? { ok: true, worked: true } : act, came, was, step_()) || night()) stopped = came.length || step_() > was || night() ? STOPPED : LEFT
     }
     if (quick) this.#last = { at: world.now(), acts, news: came.length > 0, step: step_(), newLines: this.#fresh, still: this.#still, round }
     if (quick) { const rode = world.grown.by('ride', r => r.spare()) ?? 0; this.#rode = came.length || step_() >= 3 ? 0 : rode }

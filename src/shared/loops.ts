@@ -47,7 +47,7 @@ const OF_REST = longest([...each(PLACES), ...each(ANIMALS), ...each(FORM_NAMES),
 const PLACE_FIRST: ReadonlySet<string> = new Set(['walk_to', 'walk_softly_to', 'look_at'])
 const letters = (text: string) => ` ${text.toLowerCase().replace(/[^\p{L}]+/gu, ' ').trim()} `
 
-const HEAP = /^(some|all|most|both|rest|one|lot|pile|heap|bundle|bunch|armful|handful|piece)s?$/
+export const HEAP = /^(some|all|most|both|rest|one|lot|pile|heap|bundle|bunch|armful|handful|piece)s?$/
 /** What these words are for, out of the closed lists. place: "long grass" is the place, and not the stuff. */
 function known(text: string, place: boolean): string | undefined {
   const t = letters(text), find = (all: Words) => all.find(([w]) => t.includes(` ${w} `)), stuff = find(OF_STUFF), rest = find(OF_REST), key = stuff?.[1] ?? stuffIn(text)
