@@ -1,4 +1,4 @@
-/** When he thinks again. The rest follows what happened: short after a look, longer after an act of his body, long when nothing is new. It also says when a chain of acts stops, and it keeps the cost of the day under the limit. Pure. Only with "pace". */
+/** When he thinks again. The rest follows what happened: short after a look and while he works, longer after any other act of his body, long when nothing is new. It also says when a chain of acts stops, and it keeps the cost of the day under the limit. Pure. Only with "pace". */
 import type { NeedStep } from '../shared/need.ts'
 import { isStrange, STAR } from '../shared/hand.ts'
 import { isSpeech } from '../shared/speech.ts'
@@ -11,15 +11,17 @@ export type Last = { at: number; acts: { name: string; ok: boolean; worked: bool
 /** gap: the pause of today, THOUGHT_GAP_SECONDS. near: the longest one while somebody watches and the money allows it. dream: dollars that one more dream can cost. Without it DREAM. */
 export type Rests = { gap: number; near: number; watched: boolean; dream?: number }
 
-export const QUICK = 15_000, AFTER = 40_000 // after what took no time, failed or hurts, and after an act of his body
+export const QUICK = 15_000, WORK = 20_000, AFTER = 40_000 // after what took no time, failed or hurts, after work that went well, and after any other act of his body
+const WORKS = new Set(['try', 'go_on', 'gather', 'pick_up', 'put_down', 'walk_to']) // while he works the next step follows soon. After a rest, food or a bath he takes his time
 export const STILLER = [1, 2, 4] as const // times gap, when nothing was new once, twice, and more often
 export const NO_TIME = 5_000 // an act that took less than this took no time
 /**
  * The governor. A line goes up through the day of the purse, from FIRST of the limit to REST, or to CAREFUL while somebody watches. What is over CAREFUL is for voices.
  * Under the line the rest follows what happened. Over it he waits until the line is where the money is, but not longer than the money that is left asks for, and never longer than HELD: a day of such rests costs that part of the limit.
+ * FIRST leaves room for two dreams just after midnight, which cost up to 0.08 of a dollar each. With 0.05 he stood still for minutes after each act until noon.
  */
-export const FIRST = 0.05, REST = 0.6, CAREFUL = 0.8, HELD = 0.2
-export const THOUGHT = 0.0012, DREAM = 0.025 // dollars: a dear thought (the usual one of 12,500 tokens costs half of it with the cache of an hour, see mind.ts, and the first one after a night twice as much), and what the line leaves free for a dream just before midnight (a tenth of the limit at most)
+export const FIRST = 0.2, REST = 0.75, CAREFUL = 0.8, HELD = 0.2
+export const THOUGHT = 0.0012, DREAM = 0.025 // dollars: a dear thought, not the usual one (438 real ones cost 0.00057 on average with the cache of an hour, see mind.ts). It counts only over the line, and it is dear so that dear thoughts do not use the money of the voices. And what the line leaves free for a dream just before midnight (a tenth of the limit at most)
 const DREAM_READS = 15_000 // tokens. The longest dream so far had about 12,500
 /** What one dream can cost with "sense", where it thinks longer: a long day before it, and the longest answer, by the prices of this model. Of it the line leaves a fifth of the limit free at most. */
 export const dreamCost = (model: string): number => priceOf(model, { input_tokens: DREAM_READS, output_tokens: LONG_ANSWER } as Anthropic.Usage)
@@ -35,7 +37,7 @@ function natural(last: Last | undefined, gap: number): number {
   if (news) return quick
   if (hurts) return still < 2 ? quick : after
   if (still >= 2 || (!act && !newLines)) return gap * STILLER[Math.min(Math.max(still, 1), STILLER.length) - 1]! // also when he only looks again and again
-  return act && (!act.ok || !act.worked || act.took < NO_TIME) ? quick : after
+  return act && (!act.ok || !act.worked || act.took < NO_TIME) ? quick : act && WORKS.has(act.name) ? Math.min(WORK, gap) : after
 }
 
 /** How long the money lets him wait: 0 under the line. Never longer than until midnight, because then there is new money. */
