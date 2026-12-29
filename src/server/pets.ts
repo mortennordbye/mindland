@@ -58,6 +58,7 @@ const MOST_HIS = 4, MOST_OF: Record<New, number> = { dog: 2, cat: 3, hen: 6, pig
 const COMES: Record<Exclude<New, 'dog' | 'cat'>, [number, number]> = { hen: [7, 10], pig: [12, 16], cow: [17, 23], horse: [26, 34] }, FIRST = [0.2, 0.8] as const, SECOND = [3, 5] as const
 const A_DAY = 15, DAYS = 3, NEAR = 55 // most trust in one day, on so many days they were together before it can choose him, and most trust that comes only from being near: for more he must do something for it
 const LEAVES = 60, THIN = 45, STARVES = 15, FULL = 85, KEEPS = 25 // hours of want until it goes, its food when it begins to be thin, when it is in want and when it takes no more, and the trust with which it comes again
+const FINDS = 20, ALONE = 8 * DAY // the food up to which one of his finds something by itself, and after so long a time with nothing from his paw that is not enough for it
 const COMPANY = 70, WITH_TWO = 76, GROWN = 14 * DAY // as much as somebody he likes gives him, and no more. A young one is grown up after so long
 const RETRY = HOUR / 3, REACH = 2.2
 const FRIENDS = 45, TALKS = HOUR / 2 // with so much trust it answers his voice and goes along with him, and so long after one talk the next one counts
@@ -303,14 +304,15 @@ export class Pets implements Part {
     b.at = now
     const h = Math.min(6 * HOUR, gone) / HOUR, s = this.#s, p = this.#at(b), snow = yearAt(now, s).snow > 0.3, inHome = homeAt(s.built, p.x, p.z), dry = this.#inside(p) || (!!inHome && roofed(inHome)), fire = s.fires.some(f => f.until > now && far(f, p) < 3.5)
     const finds = GRAZES.has(b.kind) && !snow && !this.#l.body.grown?.by('farm', f => f.bare(p)) // grass, seeds and worms are everywhere as long as no snow lies, but not for long behind a fence
+    const little = b.his === undefined ? 40 : FINDS, alone = b.his !== undefined && b.food < THIN && now - Math.max(b.his, b.ate ?? 0) > ALONE
     if (finds && b.food < 75) b.food = Math.min(75, b.food + 3 * h)
-    else if (b.his === undefined && !snow && b.food < 40) b.food = Math.min(40, b.food + h) // one that belongs to nobody finds a little by itself
+    else if (!snow && b.food < little) b.food = Math.min(little, b.food + h) // a little it finds by itself: one of his stays thin on it, but it does not starve
     else b.food = Math.max(b.his === undefined ? 20 : 4, b.food - USES[b.kind] * (b.his === undefined || snow ? 1 : 0.65) * h)
     const degrees = degreesAt(now, s) - (rainAt(now, s) > 0.2 && !dry ? 6 : 0) + (dry ? 5 : 0), to = fire ? 100 : degrees < FEELS_COLD[b.kind] - (this.#size(b, now) < 0.75 ? -4 : 0) ? 10 : 85
     b.warm += clamp(to - b.warm, -10 * h, 25 * h)
     b.fear = clamp(b.fear - 14 * h + (wind(now, s) > 0.8 && !dry ? 24 * Math.min(1, h) : 0))
     const apart = far(p, this.#me) > 40 && now - b.seen > 2 * DAY
-    b.poor = clamp(b.poor + h * (b.his === undefined ? -1 : b.food < STARVES || b.warm < 20 || apart ? 1 : -1.5), 0, 200)
+    b.poor = clamp(b.poor + h * (b.his === undefined ? -1 : b.food < STARVES || b.warm < 20 || apart || alone ? 1 : -1.5), 0, 200)
   }
   /** So much of its want shows. */
   #thin(b: Being) { return clamp((THIN - b.food) / THIN, 0, 1) }

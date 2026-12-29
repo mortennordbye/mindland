@@ -126,6 +126,17 @@ test('one bad day changes nothing, some days without care do, and with trust lef
   assert(b.left === undefined && !b.over, 'it is back')
 })
 
+test('his dog finds a little by itself: after days without his food it is thin and still there, his food makes it better, and only after a long time it goes', t => {
+  const a = life(t), b = a.put('dog', { food: 40, trust: 95 }), days = (n: number) => a.pass(n * DAY, () => { b.seen = a.clock.now; b.warm = 80 }, 5 * MINUTE)
+  a.s.activity = { kind: 'sleep', start: a.clock.now, until: a.clock.now + 60 * DAY, bed: false }
+  days(5); assert(b.left === undefined && b.his !== undefined && b.poor < 10, `${b.poor}`); assert(b.food > 15 && b.food < 25, `${b.food}`)
+  const sleep = a.s.activity; a.s.activity = { kind: 'idle' }; a.to(11); Object.assign(b, { path: [[a.s.x + 1, a.s.z], [a.s.x + 1.001, a.s.z]], start: a.clock.now - 1000, until: a.clock.now + HOUR })
+  assert(a.p.tell(a.s, a.clock.now).some(f => /ribs of the dog show/.test(f.text)), 'one sees that it is thin')
+  a.s.activity = sleep; a.p.fed(b.id, 'fish'); assert(b.food > 30, 'his food is better')
+  days(6); assert(b.left === undefined && b.his !== undefined, 'the time counts from his food')
+  days(5.5); assert(b.left !== undefined && b.his === undefined, 'nothing from his paw for a long time')
+})
+
 test('it is hungry and cold where he can see it, in facts, and each one waits a long time before it comes again', t => {
   const a = life(t), b = a.put('dog', { food: 5, warm: 20, fear: 80, poor: 40, born: T0 - 240 * DAY })
   const facts = a.p.tell(a.s, a.clock.now); facts.forEach(f => keep(f.text))
