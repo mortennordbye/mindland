@@ -91,7 +91,7 @@ export async function bring(world: World, near: Near, input: Record<string, unkn
         await world.settled(); ends()
         const got = has(w.k) - was - Math.max(0, before_ - down(w.k))
         full = tries.room - tries.load < stuff(w.k).kg
-        w.why = got > 0 ? '' : says
+        w.why = got > 0 || (FULL.test(says) && wants.some(o => o !== w && has(o.k) > 0)) ? '' : says // what is too much on top of the rest comes with the next walk, when his paws are empty
         if (has(w.k) < w.n && !full) w.tries++
       }
     }
@@ -127,5 +127,6 @@ export async function bring(world: World, near: Near, input: Record<string, unkn
   if (hold.length && !now.died) out.push(`You still hold ${list(hold.map(w => some(has(w.k), w.k)))}.`)
   return [[...new Set(out)].join(' '), true, came.length > 0 || hold.length > 0]
 }
+const FULL = /^Your paws are full\b/
 /** What he feels when a need ends it. */
 const HURTS: Partial<Record<string, string>> = { food: 'Your belly hurts.', water: 'Your head hurts from thirst.', warm: 'You are so cold that it hurts.', sleep: 'You can hardly stay awake.', toilet: 'Your bladder hurts.', clean: 'Your skin burns.' }

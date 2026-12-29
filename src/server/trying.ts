@@ -37,7 +37,7 @@ import { Woodwork } from './woodwork.ts'
 import { deadWords, Firewood, ofLand } from './firewood.ts'
 import type { Body } from './making.ts'
 import { NO_PLAY, Playing } from './playing.ts'
-import { forWords, kept, liesFor, mayTake, sameReason } from './reasons.ts'
+import { forWords, kept, liesFor, mayTake, openIn, sameReason } from './reasons.ts'
 import { words as wordsIn } from './alike.ts'
 import { Clothes, noted } from './clothes.ts'
 import { OVER } from '../shared/clothes.ts'
@@ -270,7 +270,7 @@ export class Trying {
   /** All that he can use now: in his paws, and beside him. */
   have(said = this.#said): Have {
     const out: Have = {}
-    for (const g of [this.#s.carry, ...this.heaps().filter(h => this.#mayTake(h, said)).map(h => h.has)]) for (const [k, b] of Object.entries(g)) out[k] = (out[k] ?? 0) + b.n
+    for (const g of [this.#s.carry, ...this.heaps().map(h => (said === undefined ? h.has : openIn(this.#s, h, said)))]) for (const [k, b] of Object.entries(g)) out[k] = (out[k] ?? 0) + b.n
     if (this.#lent) out[this.#lent.what] ??= 1
     return out
   }
@@ -296,7 +296,7 @@ export class Trying {
     this.#said = all
     try {
       const had = does(), took = saved.flatMap(h => { const o = s.heaps.find(o => o.id === h.id)?.has, less_ = Object.keys(h.has).flatMap(k => { const n = h.has[k]!.n - (o?.[k]?.n ?? 0); return n > 0 ? [some(n, k)] : [] }); return less_.length ? [`You took ${list(less_)} that you kept ${forWords(h.for!)}.`] : [] }), says = took.length ? `${had} ${took.join(' ')}` : had, a = s.activity, left = before !== undefined || (a !== was && !(a.kind === 'try' && didFail(a.then.event))) ? [] : this.heaps().filter(h => !this.#mayTake(h)), told = `${says} `.toLowerCase()
-      const of = left.flatMap(h => { const kinds = Object.keys(h.has).filter(k => named.includes(k) || told.includes(` ${plainOf(k)}`) || told.includes(` ${stuff(k).one}`)); return kinds.length ? [liesFor(h, kinds)] : [] })
+      const of = left.flatMap(h => { const open = openIn(s, h, all), kinds = Object.keys(h.has).filter(k => !open[k]).filter(k => named.includes(k) || told.includes(` ${plainOf(k)}`) || told.includes(` ${stuff(k).one}`)); return kinds.length ? [liesFor(h, kinds)] : [] })
       return of.length ? `${says.replace(/^You have no [^.]* in your paws or beside you\. ?/, '')} ${once(of)}`.trim() : says // "beside you" would be no truth
     } finally { this.#said = before }
   }
