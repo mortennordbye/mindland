@@ -7,7 +7,7 @@ import type { State } from '../shared/state.ts'
 import type { Grade } from '../shared/wise.ts'
 import { loadPart, save, saveLater } from './keep.ts'
 import { alike, words } from './alike.ts'
-import { HOLDS, isDue, jobDay, jobOf, oneJob, type Job } from './evening.ts'
+import { HOLDS, isDue, jobDay, jobOf, oneJob, stands, type Job } from './evening.ts'
 import type { Wish } from './wishes.ts'
 import { didOf } from './didof.ts'
 import { onlyDreamt } from './night.ts'
@@ -76,8 +76,8 @@ export class DayList {
   looks(s: State, now: number, lived: number, find: (id: number) => Wish | undefined): Job | undefined {
     const j = this.job(s)
     if (!j) return
-    const { did, whole } = didOf(j.text, since(s, j.at)), w = j.wish === undefined ? undefined : find(j.wish), step = w?.plan?.find(p => p.text === j.step)
-    if (whole || (j.wish !== undefined && !w) || step?.done || step?.gone || lived - j.lived >= HOLDS) { this.#keep(undefined); return }
+    const texts = since(s, j.at), { did, whole } = didOf(j.text, texts), w = j.wish === undefined ? undefined : find(j.wish), step = w?.plan?.find(p => p.text === j.step)
+    if (whole || stands(j.text, texts) || (j.wish !== undefined && !w) || step?.done || step?.gone || lived - j.lived >= HOLDS) { this.#keep(undefined); return }
     if (did.length > (j.did ?? 0) || lived < j.lived) this.#keep({ ...j, did: did.length, lived })
     return this.#f.job
   }

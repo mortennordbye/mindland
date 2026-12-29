@@ -53,7 +53,7 @@ import { openedLand, openLand } from '../shared/terrain.ts'
 import { outOfStone } from '../shared/outcrops.ts'
 import { newLand } from './newland.ts'
 import { Diary } from './diary.ts'
-import { DAY, dayNumber, HOUR, hourOf, MINUTE, timeWords, until } from '../shared/clock.ts'
+import { DAY, dayNumber, dayOf, EVE, HOUR, hourOf, MINUTE, timeWords, until } from '../shared/clock.ts'
 import { heart as heart_ } from './heart.ts'
 import { agree, ageWords, die, FEW_STEPS, over, tells, turned } from './death.ts'
 import { oldness, stepOf } from '../shared/age.ts'
@@ -195,8 +195,9 @@ const FELL = /^Slept in the (rain|snow)$/
 const LAY = 'Lay down on the bare ', EVENING = 6 * HOUR, BED_NEAR = 20, BED_KNOWN = 60
 const STILL = 45 // minutes that he lies there when no sleep comes
 const LIES_WITH = 30 // the same when something that happened keeps him awake
+const LONGER = 45 // only with "evening": so many minutes more he lies there each time, from his third try in one evening or night on
 /** Hours, only with "evening". From LONG on he sleeps through to the first light. Between EARLY and then he only naps, or lies awake when he is not tired: a nap is shorter than any part of a night, see howWas() in night.ts. */
-const EARLY = 16, LONG = 21, NAP = 0.8
+const EARLY = EVE, LONG = 21, NAP = 0.8
 /** Small things that lie round the spot where he wakes up for the first time. */
 const THINGS = [['cap', 'red cap'], ['spoon', 'tin spoon'], ['stone', 'smooth stone'], ['feather', 'blue feather'], ['marble', 'glass marble'], ['cone', 'pine cone']] as const
 function startItems([mx, mz]: Pt): Item[] {
@@ -365,21 +366,31 @@ export class World extends EventEmitter {
     this.#finish()
   }
   /** His sleep, or an error that says why the guardian angel can do nothing with it. so: what cannot be now. */
-  asleep(so: string) {
+  asleep(so: string) { this.canBe(so, true); return this.state.activity as Extract<State['activity'], { kind: 'sleep' }> }
+  /** The same, also while he is awake. */
+  canBe(so: string, asleep = false): void {
     this.#live()
     if (this.state.waits?.why === 'off') this.canAct() // the program was off, and now it runs again
     const { activity: a, died, waits } = this.state
-    if (died || a.kind !== 'sleep') throw new Error(died ? 'He is dead.' : 'He does not sleep.')
+    if (died || (asleep && a.kind !== 'sleep')) throw new Error(died ? 'He is dead.' : 'He does not sleep.')
     if (waits) throw new Error(`His body waits now, so ${so}.`)
-    return a
   }
   /** Only with "evening": he is worn out, ill, weak or cold, or something hurts. Then his night begins as early as he wants. */
   #worn(now: number): boolean {
-    const s = this.state, b = s.body
-    return stepOf(s) !== 'well' || !!b.sick || b.health < LOW || b.warm < EDGES.warm[0]! || !!this.grown.needs?.quiet || cutShort(s) || needs(s, now).sleep < EDGES.sleep[1]!
+    const s = this.state, b = s.body, up = s.events.findLast(e => isDeed('Woke up', e.text)), nap = !!up && hourOf(up.at) > EARLY && hourOf(up.at) < LONG // what broke off a nap took nothing from his night
+    return stepOf(s) !== 'well' || !!b.sick || b.health < LOW || b.warm < EDGES.warm[0]! || !!this.grown.needs?.quiet || (cutShort(s) && !nap) || needs(s, now).sleep < EDGES.sleep[1]!
   }
   /** From which hour on his night can begin. early: the hour without "evening". */
   #nightFrom(early: number, now: number): number { return grows('evening') && !this.#worn(now) ? LONG : early }
+  #tried = { night: 0, n: 0, lies: 0 } // lies: since then he lies there for longer
+  /** Only with "evening": he only wants to sleep, and no sleep comes. Two times he looks up soon. After that he stays there, longer each time, until his sleep can come. Minutes, or 0: as at each other hour. slept: he can sleep when he has been awake for some hours, and else when his night begins. */
+  #tries(now: number, slept: boolean): number {
+    const h = hourOf(now), s = this.state
+    if (!grows('evening') || (h < EARLY && h >= lightHours(now, s).from)) return 0
+    const night = dayOf(now) - (h < EARLY ? 1 : 0), n = this.#tried.night === night ? this.#tried.n + 1 : 1; this.#tried = { night, n, lies: n < 3 ? 0 : now }
+    const can = (slept ? LIES_AWAKE - awakeHours(s, now) : LONG - h) * 60
+    return n < 3 ? 0 : Math.max(LIES, can > 0 ? Math.min((n - 2) * LONGER, can + 1) : LONGER)
+  }
   /** With "evening": he sits at his fire when the day is over. There his legs are still. */
   #byFire(now: number): boolean { const s = this.state; return grows('evening') && (hourOf(now) >= BEDTIME || hourOf(now) < 5) && s.fires.some(f => f.until > now && Math.hypot(f.x - s.x, f.z - s.z) < AT_FIRE) }
   #startled = false
@@ -560,7 +571,7 @@ export class World extends EventEmitter {
     const a = this.state.activity, now = this.now(), s = this.state, b = s.body
     if (!grows('restless') || a.kind !== 'rest' || a.deep || s.waits || s.died) return
     const h = hourOf(now), falls = (h >= this.#nightFrom(NIGHT, now) || h < 5) && awakeHours(s, now) >= LIES_AWAKE && now - a.start < 0.6 * HOUR // see #dozes(): in his bed he falls asleep first
-    if (falls || a.until - now <= MINUTE || this.#needsRest(now) || this.#byFire(now)) return
+    if (falls || a.start === this.#tried.lies || a.until - now <= MINUTE || this.#needsRest(now) || this.#byFire(now)) return
     const says = feels(s.events, a.start, now, this.#seat?.start === a.start && this.#seat.how === 'good')
     if (!says) return
     a.until = now
@@ -1560,8 +1571,9 @@ export class World extends EventEmitter {
     const late = grows('sense') && (hourOf(now) >= this.#nightFrom(NIGHT, now) || hourOf(now) < 5) && awakeHours(s, now) >= LIES_AWAKE // after a sleep in the evening he can sleep on in the same night
     const early = grows('evening') && hourOf(now) >= EARLY && hourOf(now) < this.#nightFrom(EARLY, now), fresh = early && needs(s, now).sleep >= EDGES.sleep[0]!
     if (wide || (rested(s, now) && !late) || fresh) { // he lies there for a while. Without it each new try is a thought that costs money
-      s.activity = { kind: 'rest', start: now, until: now + (grows('restless') ? this.#sits(LIES, now) : STILL) * MINUTE }; this.#sat = { start: now, warm: s.body.warm }; this.#arm(); this.changed()
-      return `You lie still with closed eyes, but no sleep comes. ${!wide && grows('sense') && (hourOf(now) >= BEDTIME || hourOf(now) < 5) ? 'You slept not long ago, and you are not tired yet' : !wide && !rested(s, now) ? 'It is early, and you are not tired yet' : `You ${wide ? 'are wide awake' : 'have slept enough'}`}.`
+      const longer = this.#tries(now, wide || !early || awakeHours(s, now) < LIES_AWAKE)
+      s.activity = { kind: 'rest', start: now, until: now + (longer || (grows('restless') ? this.#sits(LIES, now) : STILL)) * MINUTE }; if (longer) this.#seat = { start: now, how: 'good' }; this.#sat = { start: now, warm: s.body.warm }; this.#arm(); this.changed()
+      return `You lie still with closed eyes, but no sleep comes. ${!wide && early && awakeHours(s, now) >= LIES_AWAKE ? 'It is early, and you are not tired yet' : !wide && grows('sense') && (hourOf(now) >= BEDTIME || hourOf(now) < 5) ? 'You slept not long ago, and you are not tired yet' : !wide && !rested(s, now) ? 'It is early, and you are not tired yet' : `You ${wide ? 'are wide awake' : 'have slept enough'}`}.`
     }
     if (this.#home(true)) this.#byItself = `${this.#byItself} Your eyes fell shut on the water. The wood touched the shore, and you lay down on the land.`.trim()
     const bed = this.making.beside('bed') ?? this.making.beside('bed of leaves') ?? s.built.find(b => b.what === 'bed of leaves' && !b.held && b.left < b.work && distanceTo(b, s.x, s.z) < REACH) // a thin bed is better than none

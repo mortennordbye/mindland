@@ -8,6 +8,7 @@ export const FAST = 60
 const MIDNIGHT = 6 * 3_600_000 // one of his midnights, after 1970-01-01 00:00 UTC. So he is awake in the evening in Oslo.
 export const DAWN = 6, DUSK = 20 // the sun rises and sets
 export const LIGHT = 5.6, DARK = 20.4 // from here on it looks light, or dark
+export const EVE = 16 // only with "evening": from this hour a sleep can be a nap before his night, and what the owner wants for the night counts until the light
 
 export const dayOf = (now: number) => Math.floor((now - MIDNIGHT) / DAY)
 /** The hour of his day, 0 to 24. */

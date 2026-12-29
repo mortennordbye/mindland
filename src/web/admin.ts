@@ -21,7 +21,7 @@ import { putFelled, putGrove } from '../shared/land.ts'
 type Dated = { day: number; clock: string }
 type StepView = Step & Dated
 type MomentView = Moment & Dated & { now: number }
-type Now = View & Dated & { needs: Needs; feeling: { word: string; why: string; own: boolean }; self: string; selves: number; named: boolean; sitting: boolean }
+type Now = View & Dated & { needs: Needs; feeling: { word: string; why: string; own: boolean }; self: string; selves: number; named: boolean; sitting: boolean; evening?: 'can' | 'asked' }
 
 // ---- the overlay
 const host = document.createElement('div'), root = host.attachShadow({ mode: 'open' })
@@ -136,7 +136,7 @@ let news: Now | undefined
 setInterval(() => { if (news?.speed && then === undefined && !host.hidden) angel({ ...news, now: his.now }) }, 500)
 let left = 0, sure = false, busy = false, no = '', drawn = '' // left: the death that you left in peace. no: why it did not work
 function angel(n: Now) {
-  const box = $('angel'), a = then === undefined ? asks(n.state, n.now, n.name, n.speed) : undefined, peace = !!a?.died && left === a.died
+  const box = $('angel'), a = then === undefined ? asks(n.state, n.now, n.name, n.speed, n.evening) : undefined, peace = !!a?.died && left === a.died
   if (!a) { sure = false; no = '' }
   const goes = a?.done !== undefined, key = JSON.stringify([goes ? { ...a, bad: '', more: '', done: 0 } : a, peace, sure, busy, no])
   box.hidden = !a

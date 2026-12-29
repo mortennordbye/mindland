@@ -15,7 +15,7 @@ import type { World } from './world.ts'
 const SAYS: Record<Gift, string> = { food: 'a full belly', water: 'water', sleep: 'rest', toilet: 'relief', warm: 'warmth', clean: 'clean fur', health: 'health', calm: 'calm', fun: 'joy', company: 'company', purpose: 'purpose', all: 'all that he needs' }
 
 /** begins: his mind goes on, or begins. stop: ends the program, because his files are half changed and the next start must put them right. */
-type Parts = { dir: string; world: World; memory: Memory; journal: Journal; night?: Pick<ShortNight, 'begin' | 'end' | 'speed'>; safe: Pick<Safe, 'second'>; begins: () => void; stop: (e: unknown) => void }
+type Parts = { dir: string; world: World; memory: Memory; journal: Journal; night?: Pick<ShortNight, 'begin' | 'end' | 'wanted' | 'evening'>; safe: Pick<Safe, 'second'>; begins: () => void; stop: (e: unknown) => void }
 
 /** Where he opens his eyes: beside the bed that he died in, else on the spot where he died, or the nearest free one. */
 export function whereHeWakes(world: World): Where {
@@ -50,20 +50,22 @@ export function guardian(o: Parts): Angel {
     wake() {
       const a = world.state.activity
       world.wake(a.kind === 'sleep' && memory.dreamed === a.start)
+      o.night?.end()
       note('Was woken by the guardian angel. He does not know why he woke')
     },
     fast() {
-      world.asleep('the night cannot go fast')
+      world.canBe('the night cannot go fast', !o.night?.evening)
       if (inDanger(world.state)) throw new Error('His life is in danger, so the night cannot go fast.')
-      if (!o.night || o.night.speed) return
+      if (!o.night || o.night.wanted) return
       written()
       keep(dir, 'short-night') // the way back to this evening. Without it the night stays as it is
       o.safe.second()
       note('The guardian angel made the night go fast. He does not know it')
       o.night.begin()
     },
+    evening: () => o.night?.evening,
     normal() {
-      if (!o.night?.speed) return // it ended by itself just now
+      if (!o.night?.wanted) return // it ended by itself just now
       o.night.end()
       note('The guardian angel gave the night its normal speed again. He does not know it')
     },
