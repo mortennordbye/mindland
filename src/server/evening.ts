@@ -14,7 +14,7 @@ import { amount, haveAt } from './present.ts'
 import { sayable } from './sayable.ts'
 import { where } from './sights.ts'
 import { brief, type Wish } from './wishes.ts'
-import { jobFor } from './chosen.ts'
+import { jobFor, PLACES, refuses } from './chosen.ts'
 
 /** The work that he named for a day, in his words. lived: when he last did something for it, in the time of his life. wish, step: what it belongs to. told: the last day on which he heard it. led: the last day on which its wish came in front for it. did: so many things he had done of it. */
 export type Job = { text: string; at: number; lived: number; wish?: number; step?: string; told?: number; led?: number; did?: number }
@@ -24,11 +24,11 @@ export const HOLDS = 2 * DAY // so long a job stays when he does nothing for it
 const NEXT = nextDeed('cut chop walk raise set carry weed plant sow split drag hammer lash close cover smoke catch fish clear start begin go come look then'.split(' '))
 const LEAD = /^(?:(?:so|then|and|but|right|ok|okay|well|first|now),? |tomorrow(?: morning)?\b[:,]? *|(?:first thing )?in the morning\b,? *|first thing\b,? *|(?:I will|I['’]ll|I am going to|I['’]m going to|I['’]m gonna|I want to|gonna|(?:I|I['’]ve) gotta|I go and|I)\s+|to (?=\p{L}))+/iu
 const NONE = /^(?:nothing|none|no|null|undefined|n\/a|-+|empty|no (?:plan|plans|work|job)|I do not know|I don['’]t know)?[.!]?$/i
-/** One piece of work, as he said it. The first one when he names more. */
+/** One piece of work, as he said it. The first one when he names more. What he does not do is none. */
 export function oneJob(said: unknown): string | undefined {
   if (typeof said !== 'string') return
   const first = said.replace(/["“”]/g, "'").replace(/\s+/g, ' ').trim().split(/(?<=[.!?])\s+(?=\S)|;\s*|\n/)[0]!, bare = first.replace(LEAD, ''), one = brief(bare.split(NEXT)[0]!.replace(/[\s.,!?:]+$/, ''), 110)
-  return NONE.test(one) || one.length < 3 ? undefined : one[0]!.toUpperCase() + one.slice(1)
+  return NONE.test(one) || refuses(one) || one.length < 3 ? undefined : one[0]!.toUpperCase() + one.slice(1)
 }
 /** For which day it is. What he says before the first light is for the day that begins. */
 export const jobDay = (now: number): number => dayOf(now) + (hourOf(now) < LIGHT ? 0 : 1)
@@ -38,6 +38,13 @@ export const isDue = (j: Job, now: number): boolean => dayOf(now) > jobDay(j.at)
 export function jobOf(text: string, now: number, lived: number, open: readonly Wish[], front?: Wish): Job {
   const w = jobFor(text, open, front), step = w?.plan?.find(s => !s.done && !s.gone && (alike(s.text, text) || alike(text, s.text)))?.text
   return { text, at: now, lived, ...(w && { wish: w.id }), ...(step && { step }) }
+}
+
+const BUILDS = /^(?:(?:(?:go|carry|keep) on (?:with|building|tying|laying)|work (?:more )?on|continue(?: with)?|start(?: with)?|build|finish|complete|make|set(?: up)?|raise|put up|tie|lay|bind|lash|fasten|close|cover)\s+)?(?:(?:the|my) )?(?:(?:rest|last part|other part) of )?/i, MANY = /\b(?:each|every|all|both|more|two|three|four|five|six|\d+)\b/i
+/** The thing itself that he meant to build stands now: "tie the beams", and he built the beams on the posts. One of many posts, or one half of a roof, is not it. */
+export function stands(job: string, texts: readonly string[]): boolean {
+  const name = (t: string) => t.split(PLACES)[0]!.trim().toLowerCase().replace(/^(?:the|my|an?) /, ''), it = name(job.trim().replace(BUILDS, ''))
+  return it !== '' && !MANY.test(job) && texts.some(t => { const is = /^(?:Built|Finished) (.+)$/.exec(t); return !!is && name(is[1]!) === it })
 }
 
 /** What he knows of what this work needs: how far the thing is that it names and what still goes into it, or where he knew the stuff that it names. */

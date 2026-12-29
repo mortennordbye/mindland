@@ -154,7 +154,8 @@ function itemsOf(list: Moment<Kept>[], marks: Mark[], from: number, to: number, 
   heard.forEach((t, i) => { if (!(i && t - heard[i - 1]! < HOUR) && ![...answered].some(a => a >= t && a - t < HOUR)) put(t, 'Somebody spoke to him', { topic: 'voice', k: 40 }, at(t).state, t, t - 2000) })
   items.sort((a, b) => a.at - b.at)
   // ---- what goes with what comes later
-  const bed = inside.find(m => m.v.state.activity.kind === 'sleep' && m.t >= from && hourOf(m.t) > 17)?.t
+  const nap = (a: State['activity']) => a.kind === 'sleep' && a.short !== undefined && a.until - a.start < HOUR // a short sleep in the evening. The day goes on after it
+  const bed = inside.find(m => m.v.state.activity.kind === 'sleep' && !nap(m.v.state.activity) && m.t >= from && hourOf(m.t) > 17)?.t
   items.forEach((it, i) => {
     if (it.topic === 'made' && !it.target && TIMBER.test(it.text) || (it.topic === 'stuff' && TIMBER.test(it.text))) { const work = items.slice(i + 1).find(o => o.topic === 'home' && o.target); if (work && work.begun - it.at < 3 * HOUR) { it.topic = 'home'; if (!it.first && it.k) it.k = Math.min(38, it.k + (it.text.startsWith('Gathered ') ? 16 : 0)) } }
     if (it.topic === 'self' && it.food && it.food !== 'water' && items.some(o => o.text.startsWith('Cooked ') && it.at > o.at && it.at - o.at < FOOD_WITH_FIRE)) it.topic = 'fire'

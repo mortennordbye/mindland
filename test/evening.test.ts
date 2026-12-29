@@ -16,7 +16,7 @@ import { Mind } from '../src/server/mind.ts'
 import { toolsFor } from '../src/server/mind-tools.ts'
 import { onMind } from '../src/server/onmind.ts'
 import { beforeIn } from '../src/server/then.ts'
-import { Wishes } from '../src/server/wishes.ts'
+import { Wishes, type Wish } from '../src/server/wishes.ts'
 import { World } from '../src/server/world.ts'
 import { DAY, HOUR, hourOf } from '../src/shared/clock.ts'
 import { growsIn, setGrow, type Grow } from '../src/shared/grow.ts'
@@ -79,6 +79,13 @@ test('one job: the first when he names two, and in his own words', () => {
 test('a job finds the wish that it is for, and in doubt none', t => {
   const l = life(t, at(20)), { lake, house } = wants(l, at(20)); assert.equal(jobFor('Finish the beams', l.wishes.open, lake), house); assert.equal(jobFor('Cut two poles for the house', l.wishes.open, lake), house); assert.equal(jobFor('Walk to the lake', l.wishes.open), lake); assert.equal(jobFor('Weave a mat', l.wishes.open, lake), undefined)
 })
+test('a part of the house and a step of a plan come before a word that two wishes share', () => {
+  const w = (id: number, text: string, ...plan: string[]) => ({ id, text, is: 'open', at: 0, plan: steps(...plan) }) as unknown as Wish, house = w(1, HOUSE, ...PLAN.map(s => s.text)), dry = w(2, 'To keep dry sticks under my roof', 'Make a basket for the dry sticks'), lake = w(3, 'To see the lake', 'Walk to the lake'), all = [dry, house, lake]
+  for (const [text, is] of [['Lay sticks over the beams', house], ['Gather sticks for the house roof', house], ['Fetch sticks for the roof of the house', house], ['Close the roof with poles and sticks', house], ['Cut two poles for the beams', house], ['Set a post at each corner', house], ['Make a basket for the dry sticks', dry], ['Put dry sticks in a basket', dry], ['Walk to the lake', lake], ['Finish the beams so no rain comes in', house], ['Finish the beams before I walk to the lake, not after', house]] as const) for (const front of [undefined, dry, house]) assert.equal(jobFor(text, all, front)?.id, is.id, text)
+  for (const text of ['Not the beams again', 'No more work on the house', 'Never the lake', 'I will not go on with the house', "Don't touch the beams"]) assert.equal(jobFor(text, all, house), undefined, text)
+  for (const text of ['Not the beams again', 'No more beams.', 'Never go to the lake again', "I won't go to the lake", 'I will not go on with the house']) assert.equal(oneJob(text), undefined, text)
+  assert.equal(oneJob('Close the roof so the rain does not come in'), 'Close the roof so the rain does not come in')
+})
 test('in the morning he hears his own words once, and the wish of that work leads his day', async t => {
   const l = life(t, at(21.5)), { house, lake } = wants(l, at(20)); l.s.woke = at(6); assert.equal(l.wishes.front, lake)
   await l.think('sleep', { in_your_head: 'Done.', before: [], tomorrow: 'Finish the beams' })
@@ -104,6 +111,11 @@ test('the job ends when it is done, when another one is named, or after two days
   name('Fetch the bird house', 21); s.events = [{ at: at(31), text: 'Picked up the bird house' }]; assert(!d.looks(s, at(32), at(32), find))
   name('Weave a mat', 45); name('Dig a hole', 46); assert.equal(d.job(s)!.text, 'Dig a hole'); name('', 46.5); assert.equal(d.job(s)!.text, 'Dig a hole')
   const { house } = wants(l, at(20)); name('Finish the beams', 70); assert.equal(d.job(s)!.wish, house.id); d.touches(house.id, at(100)); assert(d.looks(s, at(140), at(140), find)); l.wishes.end(l.wishes.find(house.id)!, 'done', at(141)); assert(!d.looks(s, at(141), at(141), find))
+})
+test('a job on a part of a building ends when that part is built, and only then', t => {
+  const l = life(t, at(20)), { s } = l, d = new DayList(l.dir), ends = (job: string, ...did: string[]) => { d.names(job, undefined, s, at(21), at(21), l.wishes.open); assert.equal(d.job(s)!.text, job); s.events = did.map((text, i) => ({ at: at(31 + i / 10), text })); return !d.looks(s, at(32), at(32), id => l.wishes.find(id)) }
+  for (const job of ['Finish the beams', 'Tie the beams', 'Lay the beams', 'Lay the rest of the beams', 'Bind the beams with vines', 'Go on with the beams', 'The beams']) for (const is of ['Built the beams', 'Built the beams on the posts']) assert(ends(job, 'Worked on the beams', is), `${job}: ${is}`)
+  for (const [job, is] of [['Tie the beams', 'Worked on the beams'], ['Lay sticks over the beams', 'Built the beams'], ['Cut two poles for the beams', 'Built the beams'], ['Set the posts', 'Built the post'], ['Set a post at each corner', 'Built the post'], ['Close the roof with sticks', 'Built the left half of the roof'], ['Look at the beams', 'Built the beams']] as const) assert(!ends(job, is), `${job}: ${is}`)
 })
 test('one truth: his words "Tomorrow: ..." become the job when he names none, and they do not come from two places', async t => {
   const l = life(t, at(20.5)); l.s.woke = at(6); l.memory.will.after([], ['Tomorrow I will weave a mat of reeds.'], '', at(20)); assert.equal(l.memory.will.begun.length, 1)
@@ -148,6 +160,28 @@ test('the long night begins later, and who is ill or worn out sleeps as early as
   const early = await lies(t, 18.5); assert(early.hours < 1, `${early.hours}`); const night = await lies(t, 21.2); assert(night.hours > 7, `${night.hours}`)
   assert((await lies(t, 18.5, { sick: true })).hours > 9); assert((await lies(t, 18.5, { woke: -8 })).hours > 9)
   const fresh = await lies(t, 17, { woke: 9 }); assert.notEqual(fresh.kind, 'sleep'); assert.match(fresh.says, /no sleep comes. It is early, and you are not tired yet\./)
+})
+test('why no sleep comes is true, also in the evening', async t => {
+  assert.match((await lies(t, 18.3, { woke: 7.5 })).says, /no sleep comes\. It is early, and you are not tired yet\./); assert.match((await lies(t, 18.3, { woke: 17 })).says, /You slept not long ago, and you are not tired yet\./)
+  assert.match((await lies(t, 22, { woke: 20.5 })).says, /You slept not long ago/)
+})
+for (const [what, from, woke, most] of [['in the evening', 18.1, 9.5, 5], ['in the night, when he woke at midnight', 24.1, 24, 6]] as const) test(`he only wants to sleep, and he lies there longer each time: ${what}`, async t => {
+  const l = life(t, at(from), [...WITH, 'restless']), long: number[] = []; l.s.woke = at(woke)
+  for (let i = 0; i < 40; i++) { l.well(); assert.match(l.w.sleep(true), i || from < 24 ? /./ : /no sleep comes/); const a = l.s.activity; if (a.kind !== 'rest') break; const start = l.clock.now(); await l.clock.run(start + DAY, () => l.s.activity.kind === 'idle'); long.push(Math.round((l.clock.now() - start) / HOUR * 60)) }
+  t.diagnostic(`${long.join()} minutes`); assert.equal(l.s.activity.kind as string, 'sleep'); assert(long.length >= 3 && long.length <= most, long.join()); assert(long[0]! <= 11 && long[2]! > 20)
+})
+test('after a morning sleep that was enough he lies there as long as before', async t => {
+  const l = life(t, at(9)); l.s.woke = at(8); for (let i = 0; i < 4; i++) { l.well(); assert.match(l.w.sleep(true), /no sleep comes/); const a = l.s.activity as { start: number; until: number }; assert.equal(Math.round((a.until - a.start) / HOUR * 60), 45); await l.clock.run(a.until + 1000) }
+})
+test('rain, cold or a fire that goes out in his nap does not begin his night, and takes nothing from it', async t => {
+  for (const what of ['rain', 'cold', 'fire']) {
+    const l = life(t, at(18.6)), { s } = l; s.woke = at(6); l.well(); if (what === 'fire') s.fires = [{ id: 'f1', x: s.x + 1, z: s.z + 1, at: at(18), until: at(18.8), big: 1 }] as never
+    l.w.sleep(true); assert.equal(l.s.activity.kind, 'sleep', what); if (what === 'cold') l.s.body.warm = 5; if (what === 'rain') { l.s.built = []; l.s.body.wet = 0.45; l.s.sky = [{ kind: 'rain', from: at(18.5), until: at(20.5) }] as never }
+    await l.clock.run(at(21), () => l.s.activity.kind === 'idle'); const up = l.clock.now(), woke = l.s.events.findLast(e => /^Woke up/.test(e.text))!.text; t.diagnostic(`${what}: ${hourOf(up).toFixed(2)} ${woke}`)
+    assert(up <= at(19.45) && (what !== 'rain' || up < at(19.2)), what); assert.equal(woke, what === 'rain' ? 'Woke up from the rain' : 'Woke up')
+    await l.clock.run(up + HOUR / 12); l.well(); l.s.sky = []; l.w.sleep(true); const a = l.s.activity; assert(a.kind !== 'sleep' || (a.until - a.start) < HOUR, `${what}: the long night waits`)
+    await l.clock.run(at(21.2)); l.well(); l.w.sleep(true); const b = l.s.activity; assert(b.kind === 'sleep' && b.until > at(28), what)
+  }
 })
 test('a nap in the evening takes no sleep from his night, and his memory waits for the night', async t => {
   const { l } = await lies(t, 19), was = needs(l.s, at(19)).sleep; let woke = false; l.w.on('event', (e: string) => { if (e === 'Woke up') woke = true })

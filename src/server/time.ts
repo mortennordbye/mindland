@@ -23,4 +23,6 @@ export const real: Clock = {
 export const CLOCK = 'clock.json'
 /** How far, in milliseconds, from the text of the file. */
 export function aheadIn(text: string | undefined): number { try { const n = (JSON.parse(text ?? '{}') as { ahead?: unknown } | null)?.ahead; return typeof n === 'number' && n > 0 && Number.isFinite(n) ? n : 0 } catch { return 0 } } // a broken one: see heal() in revisions.ts
+/** The day whose morning ends the fast night that the owner wants, only with "evening". An older program does not look at it. */
+export function morningIn(dir: string): number | undefined { try { const n = (JSON.parse(readFileSync(join(dir, CLOCK), 'utf8')) as { morning?: unknown } | null)?.morning; return typeof n === 'number' && Number.isFinite(n) ? n : undefined } catch { return } }
 export function aheadOf(dir: string): number { try { return aheadIn(readFileSync(join(dir, CLOCK), 'utf8')) } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; return 0 } }

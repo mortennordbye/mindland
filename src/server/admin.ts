@@ -23,7 +23,7 @@ import { ownOf } from './wrapped.ts'
 
 export type AdminParts = { world: World; view: () => View; journal: Journal; memory: Memory; mind: () => Mind | undefined; dir: string; dist: string; past?: Past; angel?: Angel; hand?: () => Hand | undefined; names?: string[] } // names: the window has it too, for everybody who can open the window under one of these names
 /** What only the owner can do, by hand. Each one throws in plain words when it cannot be done now. */
-export type Angel = { heal(): void; back(): void; wake(): void; fast(): void; normal(): void; give(what: string): void }
+export type Angel = { heal(): void; back(): void; wake(): void; fast(): void; normal(): void; give(what: string): void; evening?(): 'can' | 'asked' | undefined } // evening: what the owner can still want for this night, or wants, while he is awake
 const LOCAL = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']), NAMES = ['127.0.0.1', 'localhost']
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const NIGHTS = 10, SORTED = 3 * DAY, FAR = 40 * DAY // SORTED: after so long, each moment of a day has had its night. FAR: so far one question for nights goes back
@@ -51,7 +51,7 @@ export function admin(o: AdminParts): (req: IncomingMessage, res: ServerResponse
     const then = at === undefined ? undefined : o.past?.at(at)
     if (at !== undefined && !then) return null
     const v: View = then ? { ...then.v, now: at!, cost: null } : o.view(), s = live(v.state, Math.min(v.now, then ? then.t + OFF : Infinity)), selves = memory.selves.filter(m => m.at <= v.now)
-    return { ...v, state: { ...s, events: s.events.slice(-30), diary: s.diary.slice(-1), drawings: s.drawings.slice(-1) }, ...when(v.now), needs: needs(s, v.now), feeling: feelingOf(s, v.now), self: selves.at(-1)?.text ?? '', selves: selves.length, named: !!v.state.name, sitting: sits(s, v.now) }
+    return { ...v, state: { ...s, events: s.events.slice(-30), diary: s.diary.slice(-1), drawings: s.drawings.slice(-1) }, ...when(v.now), needs: needs(s, v.now), feeling: feelingOf(s, v.now), self: selves.at(-1)?.text ?? '', selves: selves.length, named: !!v.state.name, sitting: sits(s, v.now), ...(!then && o.angel?.evening?.() && { evening: o.angel.evening() }) }
   }
   const remembered = (list: readonly (typeof memory.moments)[number][]) => list.map(m => ({ ...m, ...when(m.at), now: memory.strength(m, world.now()) }))
   // As it was then: what came later is left out, and what is only counted now is not told as if it was so then.

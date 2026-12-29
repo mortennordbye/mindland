@@ -330,3 +330,11 @@ test('the camera takes the best spot that shows the animal, with both in the pic
   }
   assert(gone < 55, `${gone} of ${seen + gone} go out`) // 68 when only the cheapest spot was asked
 })
+
+test('he goes to bed when his night begins, and not at a nap in the evening', t => {
+  const at = (h: number) => dayStart(D0) + h * HOUR, sleep = (from: number, to: number, nap = false): State['activity'] => ({ kind: 'sleep', start: at(from), until: at(to), bed: true, ...(nap && { short: 2 }) }), kept = life(t), day = [{ t: at(15), event: 'Built the wall' }, { t: at(18.1), event: 'Ate roots' }]
+  const beds = (more: Parameters<typeof kept>[0]) => { const k = kept([...day, ...more]), f = factsOf(k, [], at(0), at(24))!; return (JSON.stringify(scenesOf(k, [], f.from, f.to, f.big)).match(/[^"]*to bed/gi) ?? []).join() }
+  assert.match(beds([{ t: at(18.3), event: 'Went to sleep in the bed', does: sleep(18.3, 29) }]), /Roots, and to bed/)
+  const nap = [{ t: at(18.3), event: 'Went to sleep in the bed', does: sleep(18.3, 19.1, true) }, { t: at(19.1), event: 'Woke up' }]
+  assert.equal(beds(nap), ''); assert.match(beds([...nap, { t: at(20.8), event: 'Ate nuts' }, { t: at(21.1), event: 'Went to sleep in the bed', does: sleep(21.1, 29) }]), /Nuts, and to bed/)
+})
