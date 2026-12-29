@@ -186,7 +186,7 @@ export class Dreams {
           const other = w && text && text !== w.text, on = w ?? (is === 'new' && text && !memory.wishes.same(text) ? memory.wishes.add(text, when, now, s.born, s.away) : undefined)
           if (!on || (w && !other && !plan.length && !work_on && !when)) return []
           if (w && (other || when)) memory.wishes.change(w, other ? text : undefined, when && !(eachOf(when) && !w.each && memory.wishes.full(when)) ? when : undefined, now, s.born, s.away)
-          const leads = grows('turns') ? (work_on || !memory.wishes.front) && memory.wishes.mayLead(on) : work_on || !memory.wishes.working
+          const may = grows('turns') && memory.wishes.mayLead(on, this.#mind.lived(), !w), leads = grows('turns') ? (work_on || !memory.wishes.front) && may : work_on || !memory.wishes.working
           if (plan.length) memory.wishes.plan(on, plan, leads, this.#mind.lived())
           else if (work_on && on.plan && (leads || !grows('turns'))) memory.wishes.workOn(on, grows('turns') ? this.#mind.lived() : undefined)
           this.#mind.means(on)
@@ -209,7 +209,7 @@ export class Dreams {
         const had = idea ? memory.wishes.same(idea) : undefined, steps = Array.isArray(change!.steps) ? change!.steps.filter((t): t is string => typeof t === 'string' && !!t.trim()).map(t => ({ text: t })) : []
         const w = idea && (steps.length || had?.plan?.length) ? had ?? memory.wishes.add(idea, '', now, s.born, s.away) : undefined // without a step he could never work on it
         if (w) {
-          if (steps.length && !had?.plan?.length) memory.wishes.plan(w, steps, memory.wishes.mayLead(w), this.#mind.lived())
+          if (steps.length && !had?.plan?.length) memory.wishes.plan(w, steps, memory.wishes.mayLead(w, this.#mind.lived(), !had), this.#mind.lived())
           this.#mind.means(w); world.grown.by('better', p => p.wants(named.key, w.id, w.text))
         }
         wishes.push(`${w ? 'He wants to change' : 'Nothing came of his idea to change'} ${named.name}: ${w?.text ?? cut(String(change!.wish ?? ''), 300)}${typeof change!.why === 'string' ? ` Why it is so, as he sees it: ${cut(change!.why.trim(), 300)}` : ''}`)

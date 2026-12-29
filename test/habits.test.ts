@@ -265,3 +265,13 @@ test('without "needs" such words are what they were: they come one time', t => {
   const now = DAWN + 2 * HOUR; f.came(f.now(now, [], ''), now); assert.deepEqual([w.due, w.when], [null, '']); for (let i = 1; i < MOST_OPEN; i++) f.add(`w${i}`, 'each day', now, 0); assert(f.full('each day'))
   const l = life(t, false); l.h.saw('Ate fish'); assert.deepEqual(Object.keys(l.w.state.habits.all[0]!), ['when', 'act', 'place', 'strength', 'at', 'days', 'hour'])
 })
+test('no habit has an empty end in its words, whatever he did before it', () => {
+  const acts = ['drink', 'wash', 'rest', 'visit', 'toilet', 'eat', 'wake', 'draw', 'build', 'gather', 'cook', 'write', 'sing', 'plant', 'water', 'light', 'craft', 'tend']
+  for (const a of acts) {
+    const h: Habit = { when: `after ${a}`, act: 'gather', place: '', strength: 0.7, at: DAWN, days: [dayOf(DAWN)], hour: 7 }
+    for (const t of [asAlways(h, DAWN), notices(h, DAWN), inWords(h, DAWN).text]) assert.doesNotMatch(t, /\b[Aa]fter *(?:,|$)|  |\bhe \w*(?:sh|ch)s\b/, `${a}: ${t}`)
+    fine(notices(h, DAWN))
+  }
+  const h: Habit = { when: 'after visit', act: 'gather', place: '', strength: 0.7, at: DAWN, days: [dayOf(DAWN)], hour: 7 }
+  assert.deepEqual([asAlways(h, DAWN), notices(h, DAWN), inWords(h, DAWN).text], [', as you often do after you stand for a while', 'After you stand for a while, you often gather things.', 'Gathers things after he stands for a while'])
+})

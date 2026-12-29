@@ -64,6 +64,7 @@ test('a bush stands on nothing that he has, takes or walks on, is not higher tha
     const at = (b: Bushes) => { const all: { x: number; z: number; s: number }[] = []; for (const m of b.root.children as THREE.InstancedMesh[]) if (m.geometry.userData.wood !== undefined || m.castShadow) for (let i = 0, e = m.instanceMatrix.array; i < m.count; i++) all.push({ x: e[16 * i + 12]!, z: e[16 * i + 14]!, s: Math.hypot(e[16 * i]!, e[16 * i + 2]!) }); return all }
     const camera = new THREE.PerspectiveCamera(), b = new Bushes(q); camera.position.set(x, ground(x, z) + 1.6, z); b.update(camera, true)
     const all = at(b), again = new Bushes(q); again.update(camera, true); assert.deepEqual(at(again), all)
+    for (const o of all.slice(0, 9)) assert(new Bushes(q).near(o.x, o.z, 1).some(p => Math.hypot(p.x - o.x, p.z - o.z) < 0.01 && p.high < 1.5), 'the camera knows it too')
     for (const o of all) { seen++; for (const t of terrain().treesNear(o.x, o.z, 3)) assert(Math.hypot(t.x - o.x, t.z - o.z) > t.trunk + 0.4); for (const s of sourcesNear([o.x, o.z], 2)) assert(Math.hypot(s.at[0] - o.x, s.at[1] - o.z) > 0.9); assert(ground(o.x, o.z) > -0.1) }
     const near = all[0]; if (!near) continue
     b.clear({ key: 'a', where: 'a', at: (p, r) => Math.hypot(p - near.x, r - near.z) < 1, near: [{ x: near.x, z: near.z, r: 1 }] }); b.update(camera, true)

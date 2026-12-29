@@ -43,7 +43,7 @@ export function ofLand(text: string, things: readonly { name: string }[] = []): 
 
 export const NONE = 'You see no dead branches near you that you reach.'
 const SEES = 5, NEAR = 12, AT_FIRE = 9 // metres: from where he sees the dead branches by himself, how far he looks for wood, and what is still beside his fire
-const EVENING = 3, LOW = LIGHTS_WITH * 0.4 // hours that a fire burns: in an evening, and with the sticks that one fire begins with
+const EVENING = 3, low = () => LIGHTS_WITH * 0.4 // hours that a fire burns: in an evening, and with the sticks that one fire begins with. low is asked when it is needed: fires.ts can still be on its way when this file starts
 const SOUGHT = 3, SOON = 6, SELDOM = 20 // hours
 const WET = 0.4 // from here on the line of his paws says that it is wet
 /** Did he ever make a fire? One that somebody else lit is not his. */
@@ -109,7 +109,7 @@ export class Firewood {
     const s = this.#s, now = this.#now
     this.#heard.clear()
     if (!grows('home') || s.activity.kind === 'sleep' || this.#p.body.grown?.needs?.quiet || homeAt(s.built, s.x, s.z)) return
-    const wants = now - this.#sought < SOUGHT * HOUR || (woodAt(s, now)?.hours ?? Infinity) < LOW
+    const wants = now - this.#sought < SOUGHT * HOUR || (woodAt(s, now)?.hours ?? Infinity) < low()
     if (!wants && Object.keys(s.trees).some(k => k.endsWith(' dead'))) return
     const t = this.#visible(wants ? NEAR : SEES)
     return t && this.due('dead', '', wants ? SOON : SELDOM) ? this.#seen(t) : undefined

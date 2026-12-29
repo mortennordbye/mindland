@@ -5,6 +5,7 @@
  */
 import { CLOTHS, WRAP } from './cloth-words.ts'
 import { countIn } from './count.ts'
+import { grows } from './grow.ts'
 import type { Material } from './nature.ts'
 
 /** Each from 0 to 1 where nothing else is said. kg: of one. food and drink: what one gives to the bars. keeps: his hours until it is bad. risk: how often it makes him ill. */
@@ -342,7 +343,7 @@ const TAKES: Record<string, string> = {
   // for the paws
   head: 'a sharp stone', handle: 'a stick', point: 'a sharp stone', shaft: 'a pole or a log', 'digging stick shaft': 'a stick or a pole', core: 'a dark smooth stone', hammer: 'a stone', wood: 'a stick or a pole', 'board wood': 'a log', edge: 'a sharp stone or an axe', 'basket weave': 'vines, reeds or long grass', fibre: 'vines, long grass or reeds', clay: 'clay', berries: 'berries', strands: 'bark, vines, long grass or reeds', threads: 'balls of thread', cloth: 'pieces of cloth', seam: 'vines, rope or thread', weave: 'long grass or reeds', 'pillow cloth': 'cloth',
 }
-export const takes = (what: FormName, role: string): string => TAKES[`${what} ${role}`] ?? TAKES[role] ?? 'something else'
+export const takes = (what: FormName, role: string): string => TAKES[`${what} ${role}`] ?? (role === 'lace' && grows('sense') ? 'vines, rope or long grass' : TAKES[role]) ?? 'something else'
 /** Says that a kind of part is not there: "There is no stick in it." */
 export const noneOf = (words: string) => `There ${/^(an? |(clay|cloth|bark|resin)\b)/.test(words) ? 'is' : 'are'} no ${words.replace(/^an? /, '').replace(/ or an? /g, ' or ')} in it.`
 /** How much is missing, in words. part: 0 to 1, what is there. */
@@ -371,7 +372,7 @@ const NAMED: [Named, string][] = [
   ['basket', 'baskets?|bag|sack|net|pouch|backpack'], ['soft pot', '(clay |cooking )?(pots?|bowls?|cups?|jars?|jug|vessel|pan|mug|plates?|dish)'], ['berry colour', '(berry )?(colou?rs?|paint|ink|dye|juice)'],
   ['drying rack', '(fish |food |herb |meat )?(drying|smoking|smoke|fish|herb|food) ?(rack|frame|stand)s?|racks? (for|to) (\\w+ ){0,2}(dry|drying|smoke|smoking|fish|herbs|meat|food|hang|hanging)( \\w+)?'], ['line', '(drying|washing|clothes|hanging|storage) ?lines?'],
   ['storehouse', '(store|storage|food) ?(houses?|huts?|sheds?|rooms?)|granary|pantry|larder|sheds?|(small|little) (house|hut) (on (posts|legs|stilts) )?for (my |the |all )?(\\w+ )?(stores|supplies|food|storage)'],
-  ['some shelter', SHELTER], ['some roof', 'sides? of (the |a |my )?roof|roofs?|roofing|thatch|(?<!to )covers?|covering'],
+  ['some shelter', SHELTER], ['some roof', 'sides? of (the |a |my )?roof|roofs?|roofing|thatch|rafters?|(?<!to )covers?|covering'],
   ['post', '(corner )?(posts?|pillars?|columns?)'], ['beams', 'beams?|cross ?beams?'], ['door', 'doors?|gate'], ['steps', 'steps?|stairs?'], ['floor', 'floors?|platform'], ['wall', 'walls?|(?<!on )(?<!side by )(the )?(open )?sides?(?! by side)(?! of (the |a |my )?roof)'],
   ['workbench', 'work ?(bench|table)|(bench|table) to work'], ['table', 'tables?|desk'], ['chair', 'chairs?|stools?|seats?'], ['bench', 'bench(es)?'], ['shelf', 'shel(f|ves)|rack'], ['box', '(storage )?(box|boxes|chest|crate|container)'],
   ['latrine', 'latrine|toilet|privy|outhouse'], ['garden bed', '(garden|flower|vegetable|seed|planting) ?(beds?|plot|patch|rows?)|gardens?|field|bed for (my |the |some )?(seeds|plants|vegetables)'], ['drawing board', 'drawing board|board to (draw|paint) on|easel|canvas'],
@@ -408,21 +409,37 @@ const WEARS = /\b(hats?|hood|umbrella|parasol|gloves?|mittens?|socks?|shoes?|boo
 /** His words for a shelter of sticks that lean, and for its parts. */
 const LEAN_TO = /\b(shelter|lean to|leaning (sticks|poles)|row of (\w+ )?sticks)\b/
 
+/** His words for the one or the other, when his shelter and his house stand side by side. A beam of the shelter and a place beside it are no house and no shelter. */
+const OF_SHELTER = new RegExp(`\\b(${SHELTER}|sticks)\\b`), OF_HOUSE = /\b(house|hut|cabin|posts?|beams?|rafters?|corners?)\b/, ITS_WOOD = new RegExp(`\\b(beams?|posts?|rafters?) (of|on|in|under) ((the|my|our) )?(${SHELTER})\\b`, 'g'), BY_ONE = new RegExp(`\\b(beside|by|near|next to|outside|outside of) ((the|my|our) )?(${SHELTER}|house|hut|cabin|posts?)\\b`, 'g')
+const spoken = (t: string) => t.toLowerCase().replace(/[^\p{L}]+/gu, ' ').trim()
+function whose(idea: string, on: string): 'shelter' | 'house' | undefined {
+  const [words = '', at = ''] = [idea, on].map(t => spoken(t).replace(ITS_WOOD, 'shelter').replace(BY_ONE, ' '))
+  if (/\b(posts?|beams?|rafters?|corners?)\b/.test(at) || OF_HOUSE.test(words)) return 'house'
+  return OF_SHELTER.test(words) || OF_SHELTER.test(at) || /\bcovers?\b/.test(at) ? 'shelter' : OF_HOUSE.test(at) ? 'house' : undefined
+}
+/** He mends something, and makes nothing new. */
+const MENDING = /\b(mend\w*|repair\w*|patch\w*|fix\w*|holes?|gaps?|thin|thicker|worn|torn|leak\w*)\b/
+/** What he lays on the beams or ties over them. "Between the beams" and "down from the beams" is a wall. */
+const ON_BEAMS = /\b(on|onto|over|across|along|to|top of) ((the|my|both|all) )*(beams?|rafters?)\b/, OFF_BEAMS = /\b(between|below|under|beneath|against|from|down)\b/
+
 /**
  * What comes of it. The act and the material decide first: only a form that this act can make of this stuff is possible. His idea chooses between those: the thing that he names, then looser words.
  * undefined: nothing comes of it, and he is told what the stuff did. near: the parts of homes and the things that stand beside him.
+ * roof: a part of the roof of the house is there. under: he stands in his shelter.
  * Only with "home", see which.ts: shelter: this goes to his shelter, so a beam in his words is the one of the shelter, and no house is meant. other: he names a thing that is no shelter.
  */
-export function meant(action: Action, have: Have, idea: string, on: string, near: { frame: boolean; frameOpen?: boolean; cover: boolean; posts: number; beams: boolean; wall: boolean; water: boolean; tree: boolean; shelter?: boolean; other?: boolean }): FormName | undefined {
+export function meant(action: Action, have: Have, idea: string, on: string, near: { frame: boolean; frameOpen?: boolean; cover: boolean; posts: number; beams: boolean; roof?: boolean; under?: boolean; wall: boolean; water: boolean; tree: boolean; shelter?: boolean; other?: boolean }): FormName | undefined {
   const can = (n: FormName) => form(n).by.includes(action), kinds = Object.keys(have), any = (f: (s: Stuff) => unknown) => kinds.some(k => f(stuff(k)))
   const full = (n: FormName) => !fill(form(n), have).short
   /** Enough of it is right that what he sees afterwards is about this stuff. */
   const partly = (n: FormName) => { const { mix, tool } = fill(form(n), have); return !!tool || Object.keys(mix).length > 0 || (n !== 'post' && Object.values(form(n).roles).filter(r => !r.may && !r.stays).length === 1 && !form(n).part) }
   const words = idea.toLowerCase(), at = on.toLowerCase(), leanTo = LEAN_TO.test(`${words} ${at}`.replace(/-/g, ' ')) && (!near.posts || (near.frame && near.posts < 4)) && !/\b(posts?|house|corner)\b/.test(`${words} ${at}`) // "the top beam of the shelter" is the pole on which its sticks lean, and no part of a house
-  const up = near.posts >= 4 || (near.posts > 0 && (!near.frame || /\b(house|hut|cabin|posts?|corner)\b/.test(`${words} ${at}`))) // one post beside his shelter carries nothing yet: his words for a roof and a wall mean the shelter, until he speaks of the house
-  const names = namesIn(idea).filter(o => !(leanTo && o.what === 'beams') && !(have[o.what] && !(o.what in FORMS && full(o.what as FormName))) && !(o.what === 'beams' && (near.beams || near.shelter)) && !(o.what === 'post' && near.posts >= 4)) // what stands there already, and "the sharp stone on the stick": what he holds is not what he makes
+  const one = near.shelter ? 'shelter' : whose(idea, on), up = near.posts >= 4 ? !near.frame || one !== 'shelter' : (near.posts > 0 && (!near.frame || /\b(house|hut|cabin|posts?|corner)\b/.test(`${words} ${at}`))) // one post beside his shelter carries nothing yet: his words for a roof and a wall mean the shelter, until he speaks of the house
+  const said = namesIn(idea).length || !near.beams || !/\b(roof|rafters?)\b/.test(at) ? namesIn(idea) : namesIn(on), names = said.filter(o => !(leanTo && o.what === 'beams') && !(have[o.what] && !(o.what in FORMS && full(o.what as FormName))) && !(o.what === 'beams' && (near.beams || near.shelter)) && !(o.what === 'post' && near.posts >= 4)) // what stands there already, and "the sharp stone on the stick": what he holds is not what he makes
   const house = (/\b(house|home|hut|cabin)\b/.test(words) && !names.some(o => o.what === 'bird house')) || (!near.shelter && !names.some(o => o.first) && /\b(posts?|beams?|house|corner)\b/.test(at) && !leanTo)
   const leafy = any(s => roofing(s) > 0), clay = kinds.length > 0 && kinds.every(k => (stuff(k).sticky ?? 0) > 0.5 && stuff(k).sticky! < 1), upright = any(s => form('post').roles.post!.is(s)), sticks = any(s => leg(s) > 0), soft = any(s => s.soft && !s.food)
+  // "The roof" can be the one of the shelter or the one of the house. The house has one only where beams lie, and grass lies there only on wood.
+  const high = up && (one === 'house' || !near.frame || (near.beams && (MENDING.test(words) ? !!near.roof && !near.under : !!near.roof || sticks)))
   if (words && bedSides(idea, on) && !near.posts && !near.wall && !full('bed') && !kinds.every(k => stuff(k).soft)) return undefined // loose leaves hold nothing up: see #sides in trying.ts
   if (/\bbundle\b/.test(words) && action === 'tie') return undefined
   if (WEARS.test(words) && !names.some(o => o.first) && !/\b(shelter|roof|sticks|house)\b/.test(`${words} ${at}`)) return undefined // "a hat that keeps the rain off" is no roof
@@ -432,13 +449,19 @@ export function meant(action: Action, have: Have, idea: string, on: string, near
   // Sticks that lean on a strong one are a shelter, also when he calls it a hut or a wall against the wind. A house stands on posts.
   if (!near.posts && !near.frame && can('frame') && full('frame') && fill(form('frame'), have).mix.lean!.has >= 4 && ['lean', 'stack', 'tie'].includes(action) && (house || /\bwind ?(break|shield|screen)\b/.test(words) || names.some(o => o.first && o.what === 'wall')) && names.every(o => !o.first || ['wall', 'some roof', 'some shelter'].includes(o.what))) return 'frame'
   // "The left half of the roof, poles laid across the beams": left is a side of the roof, and no wall. Without beams he hears what is missing.
-  if (names.some(o => o.what === 'some roof') && !names.some(o => o.what !== 'some roof' && o.what !== 'beams' && o.what !== 'post' && (o.first || o.what === 'wall')) && !(names.some(o => o.first && o.what === 'beams') && !near.beams) && !near.frame && !clay && can('roof') && (near.beams || near.posts >= 4)) return near.beams || !can('beams') || !full('beams') ? 'roof' : 'beams'
+  if (names.some(o => o.what === 'some roof') && !names.some(o => o.what !== 'some roof' && o.what !== 'beams' && o.what !== 'post' && (o.first || o.what === 'wall')) && !(names.some(o => o.first && o.what === 'beams') && !near.beams) && (!near.frame || high) && !/\b(under|below|beneath) ((the|my|a) )?roof\b/.test(words) && !clay && can('roof') && (near.beams || near.posts >= 4)) return near.beams || !can('beams') || !full('beams') ? 'roof' : 'beams'
   const roofs = near.frame && !near.cover && leafy && !have.cloth && can('cover') && (/\b(shelter|roof|sticks|frame|lean to|den)\b/.test(at) || (/\b(on|over|onto|across|for) (the |my )?(leaning )?(shelter|roof|sticks|frame|lean to|den)\b/.test(words))) // a blanket on the open shelter is its cover
+  // Wood or grass that he lays on the beams is the roof, whatever he calls it. Between the beams and the ground is the wall. More beams go nowhere.
+  if (near.beams && up && !clay && !said.some(o => o.first && o.what !== 'beams' && !have[o.what])) {
+    const wood = kinds.some(k => leg(stuff(k)) > 0 || roofing(stuff(k)) > 0) && kinds.every(k => leg(stuff(k)) > 0 || roofing(stuff(k)) > 0 || binds(stuff(k)) > 0), where = `on ${spoken(on).replace(/^(on|onto|over|across|to) /, '')} . ${spoken(idea)}`
+    if (said.some(o => o.first && o.what === 'beams') && can('beams') && full('beams')) return 'beams'
+    if (wood && can('roof') && ON_BEAMS.test(where) && !OFF_BEAMS.test(where) && !/\b(walls?|sides?|wind)\b/.test(where)) return 'roof'
+  }
   let lost = false // he named a thing that cannot come of this act and this stuff
   if (words) {
     // A bed is soft stuff in a heap, or poles that are tied. Sticks that lean round a bed are a frame.
     const bed = (): FormName => (can('bed') && (full('bed') || (any(s => beam(s) > 0) && any(s => binds(s) > 0))) ? 'bed' : soft ? 'bed of leaves' : sticks && action === 'lean' ? 'frame' : 'bed of leaves')
-    const roof = (): FormName => (near.beams ? 'roof' : near.frame && !up && (leafy || !can('frame')) ? 'cover' : up || house ? 'roof' : sticks || !leafy ? 'frame' : 'cover')
+    const roof = (): FormName => (near.beams && high ? 'roof' : near.frame && !high && (leafy || !can('frame')) ? 'cover' : high || (house && one !== 'shelter') ? 'roof' : sticks || !leafy ? 'frame' : 'cover')
     const shelter = (): FormName => (near.frame && leafy ? 'cover' : sticks || !leafy ? 'frame' : 'cover')
     const twists = can('rope') && !full('line') && kinds.length > 0 && kinds.every(k => fibre(stuff(k))) // long grass alone is no line yet: it becomes a rope first
     const cloth = (k: 'blanket' | 'cloak'): FormName => (have.cloth && !/\b(woven|grass|reeds?)\b/.test(words) ? `cloth ${k}` : `woven ${k}`), over = /\b(over|cover|covers|covering|round|around) (me|myself|my (body|back|shoulders|legs|fur))\b/.test(words)

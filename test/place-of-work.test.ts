@@ -39,28 +39,28 @@ function knows({ lore, w }: { lore: Lore } & Life, o: Pick<Source, 'what' | 'at'
 const line = (l: Life) => presentOf(l.w).find(t => /It still takes/.test(t)) ?? assert.fail(presentOf(l.w).join('\n')), count = (text: string) => text.match(KNEW)?.length ?? 0
 
 test('what it lacks, and where he knew it: one sentence more, and the words before it are as they were', t => {
-  const l = begun(t), was = line(l); assert.match(was, / It still takes poles or logs, and vines or rope, and you have no poles or logs, and no vines or rope here\.$/); assert.equal(count(was), 0, 'he knows no place')
+  const l = begun(t), was = line(l); assert.match(was, / It still takes poles or logs, and vines, rope or long grass, and you have no poles or logs, and no vines, rope or long grass here\.$/); assert.equal(count(was), 0, 'he knows no place')
   knows(l, POLE); const is = line(l); t.diagnostic(is); assert(is.startsWith(`${was} You know where poles lay when you last were there, `), is); assert.equal(count(is), 1); assert(isFact(is.slice(was.length + 1)))
   knows(l, VINE); assert.equal(line(l), is, 'two kinds are missing, and the first one counts')
-  l.holds({ pole: 1 }); assert.match(line(l), /and you have no vines or rope here\. You know where vines grew when you last were there, /); assert.equal(count(line(l)), 1)
+  l.holds({ pole: 1 }); assert.match(line(l), /You have a pole here, a part of that, and no vines, rope or long grass\. You know where vines grew when you last were there, /); assert.equal(count(line(l)), 1)
   l.holds({ pole: 9, vine: 9 }); assert.equal(count(line(l)), 0, 'he has all')
   l.holds({ pole: 1, rope: 1 }); assert.equal(count(line(l)), 0, 'a part of each is there')
 })
 test('a place that was empty: another kind comes before it, and alone it is said as it was', t => {
   const l = begun(t); knows(l, POLE, true)
   assert.match(line(l), /You know where poles lay, [^.]+\. When you last looked, no poles were left there\.$/); assert.equal(count(line(l)), 1)
-  knows(l, VINE); assert.match(line(l), /no vines or rope here\. You know where vines grew when you last were there, [^.]+\.$/)
+  knows(l, VINE); assert.match(line(l), /no vines, rope or long grass here\. You know where vines grew when you last were there, [^.]+\.$/)
 })
 test('the sentence is the same at each step, and there is none at the place itself', t => {
   const l = begun(t), [x, z] = WORK; knows(l, { what: 'pole', at: [x + 20, z] }); const says = line(l).slice(line(l).indexOf('You know where')), other = { what: 'pole' as const, at: [x - 22, z] as [number, number] }
   knows(l, other, false, 'saw') // some steps to that side it is the nearer one to him
   for (const [dx, dz] of [[1, 0], [0, 2], [-3, 0], [4, 4], [-5, 3]] as const) { l.stand([x + dx, z + dz]); assert(line(l).endsWith(says), `${dx} ${dz}: ${line(l)}`) }
-  l.holds({ vine: 1 }); l.stand([x + 19, z]); const at = presentOf(l.w).find(t => /It still takes/.test(t)); if (at) { assert.match(at, /with you\.$/); assert.equal(count(at), 0) }
+  l.holds({ vine: 1 }); l.stand([x + 19, z]); const at = presentOf(l.w).find(t => /It still takes/.test(t)); if (at) { assert.match(at, /You have a vine with you, a part of that, and no poles or logs\.$/); assert.equal(count(at), 0) }
   const work = l.s.built.at(-1)!; assert.equal(placeForWork(l.w.state, l.lore, l.w.now()), undefined); l.stand([work.x, work.z]); assert.equal(count(line(l)), 1)
 })
 test('from some steps away: what lies at the work is not told as missing', t => {
   const l = begun(t); knows(l, POLE); l.holds({ vine: 4 }); const p = [[0, 20], [20, 0], [-20, 0], [0, -20], [14, 14]].map(([a, b]) => [WORK[0] + a!, WORK[1] + b!] as const).find(p => far(POLE, p) > 14)!; l.stand(p)
-  assert.match(line(l), /and you have no poles or logs with you\. You know where poles lay /)
+  assert.match(line(l), /You have vines with you, and no poles or logs\. You know where poles lay /)
   l.s.heaps = [{ id: 'h900', x: WORK[0] + 1, z: WORK[1], has: { pole: { n: 4, old: 0, wet: 0 } } }]; assert.equal(count(line(l)), 0)
 })
 test('his fact of the day is about another kind, and it is not used up', t => {

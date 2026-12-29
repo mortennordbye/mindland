@@ -7,7 +7,7 @@ import { actOf, parse, plainOf, stuff, STUFF, type Action, type Have } from '../
 import { JOY } from '../shared/drive.ts'
 import { even, HIGHEST, lay, lift, openStill, type AreaFile } from '../shared/ground.ts'
 import { ground, inCave, isWet, rocksNear, treesNear, WATER, type Pt } from '../shared/land.ts'
-import { distanceTo, homeAt } from '../shared/made.ts'
+import { distanceTo, homeAt, homesOf, within } from '../shared/made.ts'
 import { sourcesNear } from '../shared/nature.ts'
 import { placeCalled } from '../shared/seen.ts'
 import { across, HOLDS } from '../shared/play.ts'
@@ -151,6 +151,7 @@ export class Digging {
     const does = actOf(word, idea, all), digs = does === 'dig' || /^(heap|pile|mound|scoop|level|flatten|even|smooth|clear|close|fill|terrace|pave)$/.test(word), makes = /^(make|build|create|form|shape|construct|do|use)$/.test(word)
     if (OTHER.test(head) || (kinds.length && ACROSS.test(idea) && !IS.dam.test(whole) && !/\b(path|trail|road|track|walkway|channel|yard|floor)\b/.test(head) && !IS.hole.test(head))) return // that is a bridge
     if (kinds.length) {
+      if (this.#inHouse(head, `${where} ${idea}`)) return // the floor between his posts is the one of the house
       if (does !== 'spread' && word !== 'pave' && does !== 'press' && !makes && !(does === 'stack' && (IS.path.test(head) || IS.yard.test(head)))) return
       const plain = !head && (!where.trim() || SOIL.test(where) || /\b(grass|here|path|yard)\b/.test(where))
       if (kinds.length > 1 || soil || !(plain || IS.path.test(said) || IS.yard.test(said) || /^(the |on |over )*(bare |flat |wet )*(ground|earth)$/.test(head) || word === 'pave')) return
@@ -166,6 +167,12 @@ export class Digging {
     if (IS.bank.test(head)) return this.#start('bank', t, whole)
     if (IS.hole.test(head) || (does === 'dig' && (soil || tool || !t.things.length) && IS.hole.test(whole))) return this.#start('hole', t, whole)
     if (does === 'dig' && /\b(deep\w*|wide\w*|big\w*|large\w*|more|further)\b/.test(whole) && this.#open('hole')) return this.#start('hole', t, whole)
+  }
+  /** Where a post stands at each corner, his word for the floor is for the house. His words for a path or a yard stay what they are. */
+  #inHouse(head: string, rest: string): boolean {
+    const s = this.#s, says = /\bfloor\b/.test(head) && !/\b(yard|terrace|courtyard|patio|square|paving|pavement|path|trail|road|track|walkway|way|shelter|lean to|outside|front of|beside|next to|near)\b/.test(`${head} ${rest}`)
+    const h = says && homesOf(s.built).find(h => h.kind === 'house' && within(h, s.x, s.z, 0.8))
+    return !!h && h.parts.filter(p => p.what === 'post' && p.left <= 0).length >= 4
   }
   /** He clears a spot for a fire: only the grass goes off, so it is quick, and the earth is really bare there after it. */
   #forFire(t: Try): string | undefined {

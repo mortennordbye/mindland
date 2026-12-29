@@ -8,6 +8,7 @@ import { test } from 'node:test'
 import './tmp.ts'
 import { DAY, HOUR, until } from '../src/shared/clock.ts'
 import { ACTIONS, FORM_NAMES, forgetStuff, nameStuff, nothing, STUFF, type Have } from '../src/shared/craft.ts'
+import { LEFT, STOPPED } from '../src/server/pace.ts'
 import { actsOf, DOES, FIRST, INNER, lettersOf, loopsOf, MOST_LOOPS, share, sortOf } from '../src/shared/loops.ts'
 import { live } from '../tools/grow-lives.ts'
 import { POLICIES } from '../tools/minds.ts'
@@ -26,6 +27,11 @@ test('a thought that is written twice counts once, and a cut line stops nothing'
   assert.deepEqual(actsOf(lines).map(a => [a.act, a.of, a.kind, a.day]), [['look_at', 'mushrooms', 'same words', 1], ['look_at', 'mushrooms', 'same words', 1]])
   assert.deepEqual(actsOf([look(0, 'mushroom', CAP)[0]!]), [], 'an act without an answer is not over')
   assert.deepEqual(loopsOf([]), []); assert.equal(share([]), 0)
+})
+
+test('an act of a row that he never began is no try', () => {
+  const lines = [STOPPED, LEFT, 'You fell asleep before you did it.'].flatMap((result, h) => thought(h, { name: 'gather', input: { what: 'reeds' }, result, ok: false }))
+  assert.deepEqual(actsOf(lines), []); assert.equal(actsOf(thought(4, { name: 'gather', input: { what: 'reeds' }, result: 'You did not find it.', ok: false })).length, 1)
 })
 
 test('three times on one day or six times in all is a loop, and the most frequent stands first', () => {

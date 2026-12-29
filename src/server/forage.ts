@@ -3,13 +3,14 @@
  * Facts that he saw or felt himself, never what grows where he has not been. It reads, and changes nothing. Only with "sense".
  */
 import { DAY, dayNumber } from '../shared/clock.ts'
-import { list, plainOf, stuff } from '../shared/craft.ts'
+import { list, plainOf, stuff, STUFF } from '../shared/craft.ts'
 import { blocked, canReach, type Pt } from '../shared/land.ts'
-import { walkable } from '../shared/made.ts'
+import { walkable, type Goods } from '../shared/made.ts'
 import { amountAt, FOODS, KINDS, sourcesNear, type Material, type Source } from '../shared/nature.ts'
 import { clearness, knownSources, sees } from '../shared/seen.ts'
 import { needs, type State } from '../shared/state.ts'
 import { homeOf } from '../shared/store.ts'
+import type { Fact } from './part.ts'
 import { howFar, sideOf } from './sights.ts'
 import { AGO } from './today.ts'
 
@@ -99,4 +100,14 @@ export function howFills(s: State, has: readonly string[]): string | undefined {
   const big = by[0]!.of[0]!, small = by.at(-1)!.of[0]!, many = by.length > 1 && stuff(big).food! >= 6 * stuff(small).food!
   const says = list(by.map(o => `${list(o.of.map(plainOf)).replace(/\b(bunches|handfuls) of /g, '')} ${o.says}`))
   return `${says[0]!.toUpperCase()}${says.slice(1)}.${many ? ` It takes many ${stuff(small).many} to feel as full as after one ${stuff(big).one}.` : ''}`
+}
+const AS_MUCH = [[0.35, 'far less than one'], [0.75, 'less than one'], [1.5, 'about as much as one'], [2.6, 'about as much as two']] as const
+/** What a store of small food, such as herbs, is worth against the best that he ate: "All the herbs here together fill you less than one cooked fish." goods: what is beside him and in his paws. Once until it is another word. */
+export function worthOf(s: State, goods: readonly Goods[]): Fact[] {
+  const best = Object.keys(STUFF).filter(k => (stuff(k).food ?? 0) >= FILLS[1][0] && /^(cooked )?(fish|roots|carrots|fruit)$/.test(k) && ate(s, k)).sort((a, b) => stuff(b).food! - stuff(a).food!)[0]
+  if (!best) return []
+  return [...new Set(goods.flatMap(g => Object.keys(g)).map(dried))].filter(k => stuff(k).food && stuff(k).food! < FILLS[1][0] && (ate(s, k) || ate(s, `dried ${k}`))).flatMap(k => {
+    const all = goods.flatMap(g => [k, `dried ${k}`].flatMap(o => (g[o] ? [{ n: g[o].n, food: g[o].n * stuff(o).food! }] : []))), n = all.reduce((a, o) => a + o.n, 0), part = all.reduce((a, o) => a + o.food, 0) / stuff(best).food!, says = AS_MUCH.find(([most]) => part < most)?.[1]
+    return n < 3 || !says ? [] : [{ key: `worth ${k} ${says} ${best}`, text: `All the ${plainOf(k).replace(/^(bunches|handfuls) of /, '')} here together fill you ${says} ${says.endsWith('two') && best !== 'fish' && best !== 'cooked fish' ? stuff(best).many : stuff(best).one}.`, weight: 0.45, again: 4 * 24 }]
+  })
 }

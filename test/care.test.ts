@@ -14,7 +14,9 @@ import { Mind } from '../src/server/mind.ts'
 import { copy, deathOf, heal, keep, list, prepare, restore, sameWay, setDeath, thisOne, type Safe } from '../src/server/revisions.ts'
 import { World } from '../src/server/world.ts'
 import { DAY, HOUR } from '../src/shared/clock.ts'
+import { setGrow } from '../src/shared/grow.ts'
 import type { Waits } from '../src/shared/state.ts'
+import { chanceOf } from '../tools/grow-lives.ts'
 import { Virtual } from '../tools/virtual.ts'
 import './home.ts'
 
@@ -86,7 +88,8 @@ test('a missing target is an error and is never made, a cut copy is thrown away,
   keep(dir, 'by-hand', T0)
   await assert.rejects(copy(dir, none, T0), /ENOENT/); assert(!existsSync(none))
   mkdirSync(join(backup, 'revisions')); writeFileSync(join(backup, 'revisions', 'x.json.gz.tmp'), 'half')
-  for (let t = T0 + 1000; t < T0 + 90 * OUT; t += OUT / 2) { keep(dir, 'hours', t); if (Math.random() < 0.3) await copy(dir, backup, t) } // the share is often away
+  const chance = chanceOf(7)
+  for (let t = T0 + 1000; t < T0 + 90 * OUT; t += OUT / 2) { keep(dir, 'hours', t); if (chance() < 0.3) await copy(dir, backup, t) } // the share is often away
   await copy(dir, backup, T0 + 90 * OUT)
   assert(!readdirSync(join(backup, 'revisions')).some(f => f.endsWith('.tmp')))
   assert.equal(list(backup)[0]!.why, 'by-hand'); assert(list(backup).length < 90 && list(backup).at(-1)!.name === list(dir).at(-1)!.name)
@@ -145,9 +148,16 @@ function mindOf(t: TestContext, create: () => Promise<Anthropic.Message>, limit 
 const usage = { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, cache_creation: null }
 const fine = async () => ({ content: [{ type: 'text', text: 'Hm.' }], stop_reason: 'end_turn', usage }) as unknown as Anthropic.Message
 
+/** What the metrics say now. */
+async function said(t: TestContext, { world, journal, purse, mind, dir }: Pick<ReturnType<typeof mindOf>, 'world' | 'journal' | 'purse' | 'mind' | 'dir'>): Promise<string> {
+  const server = openMetrics({ world, journal, purse, safe: { kept: T0, backup: false, copied: 0, copyWorks: false, keep: () => {}, second: () => {} }, dir, mind: () => mind, windows: () => 0 }).listen(0, '127.0.0.1')
+  await new Promise(r => server.once('listening', r)); t.after(() => { server.close(); server.closeAllConnections() })
+  return fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/metrics`).then(r => r.text())
+}
+
 test('the world knows when his mind cannot act, why, and since when, until a thought works again', async t => {
   let how: () => Promise<Anthropic.Message> = fine
-  const { clock, world, mind, purse, dir } = mindOf(t, () => how())
+  const { clock, world, mind, purse, dir, journal } = mindOf(t, () => how())
   void mind.live()
   await clock.run(T0 + 5 * 60_000); assert.equal(world.state.waits, null)
   how = async () => { throw Object.assign(new Error('529 overloaded'), { status: 529 }) }
@@ -161,6 +171,11 @@ test('the world knows when his mind cannot act, why, and since when, until a tho
   how = () => new Promise(() => {}); await clock.run(T0 + 110 * 60_000); assert.equal((world.state.waits as Waits | null)?.why, 'contact')
   const poor = mindOf(t, fine); poor.purse.pay(5); void poor.mind.live(); await poor.clock.run(T0 + 60_000)
   assert.equal(poor.world.state.waits!.why, 'money')
+  // The limit is not reached to the cent: what is left is too little for the longest answer, so he waits for money all the same.
+  setGrow(['sense']); t.after(() => setGrow([]))
+  const nearly = mindOf(t, fine, 2); nearly.purse.pay(1.999); void nearly.mind.live(); await nearly.clock.run(T0 + 6 * HOUR)
+  assert.equal(nearly.world.state.waits!.why, 'money'); assert(!nearly.purse.empty); assert.match(await said(t, nearly), /raccoon_limit_reached 1\n/)
+  setGrow([]); await poor.clock.run(T0 + 61_000); assert.match(await said(t, poor), /raccoon_limit_reached 1\n/); assert.match(await said(t, { world, journal, purse, mind, dir }), /raccoon_limit_reached 0\n/)
   // The program was off.
   world.stop(); world.state.waits = null; world.save(); assert(!purse.empty)
   const again = new World(dir, () => clock.now() + HOUR / 2, clock); again.stop()

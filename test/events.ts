@@ -56,6 +56,7 @@ export const NO_EVENT = [
   'Ate', 'Built ', 'Cooked', 'Cooked ', 'Drank', 'Drew', 'Fetched ', 'Gathered ', 'Made ', 'Mended', 'Mended ', 'Put the ', 'Put up a post', 'Saw that ', 'Took … from the trap', 'Tried ', 'Tried to make', 'Walked', 'Walked ', // the captions and first words of the scenes of Wrapped, made of events that a visitor may read: scenes.ts
   'A wish came true', 'Broke the …', 'Came back', 'Compared with …', 'Dried food eaten days later', 'Failed …', 'Hid the … under leaves…', 'Kept a thought', 'Let a star fall',
   'Gave him rest', 'Gave him water', 'Kept him dry', 'Kept him warm', 'Kept his food', 'Let go of a wish', 'Made the sky clear', 'Moved the …', 'Put here', 'Put it here', 'Put the … back into the world', 'Put … there', 'Sang …', 'Sent a gust of wind',
+  'Lay down …', 'Put … … …', 'Read', // the acts that he chose and has not begun, in the box "On his mind": onmind.ts
   'Laid … on …. …', 'Walked towards', 'Wanted to …. …', // how an act ended, only in the list that he reads: vain.ts
   'Sent a rainbow', 'Sent a shower', 'Sent fog', 'Set fire to the …', 'Took the …', 'Was almost', '… fell',
 ]

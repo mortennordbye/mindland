@@ -14,6 +14,7 @@ import { chance } from '../shared/weather.ts'
 import { loadPart, saveLater } from './keep.ts'
 import type { Fact, Lends, Part } from './part.ts'
 import { setBack } from './pause.ts'
+import { pawsFull } from './paws.ts'
 import type { Pets, Steed } from './pets.ts'
 import type { Try } from './trying.ts'
 
@@ -159,7 +160,7 @@ export class Rides implements Part {
     if (b.his === undefined || b.trust < KNOWS) { pets.sets(b, true); if (b.his === undefined && b.trust > 10) pets.likes(b, -0.5); this.#b.changed(); return b.trust < KNOWS ? `${name} steps aside when you come to its back, and keeps its eyes on you.` : `${name} lets you stand at its side. When your weight comes on its back, it steps away.` }
     if (this.#ties(b.id)) return `The two shafts are at the sides of ${h.name}, and there is no room for your legs.`
     const full = this.#b.heavy(), no = this.#no(h), k = this.#knows(b.id)
-    if (full) return `Your paws are full. You hold the ${full}.`
+    if (full) return pawsFull(this.#s, full)
     if (no) return no
     if (k.tired > ENOUGH && b.trust < ENOUGH) { pets.sets(b, true); return `${name} lays its ears back and steps away from you.` }
     if (k.leaned === undefined) return this.#leans(h)

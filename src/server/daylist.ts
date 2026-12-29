@@ -1,16 +1,18 @@
 /** What he wants of the day, as his dream left it, and his rules as they stand in his thoughts on this day: day.json in the folder of his life. Only with "wise". A broken file counts as none: he wakes without a list. */
 import { join } from 'node:path'
 import { DAY, HOUR } from '../shared/clock.ts'
+import { list } from '../shared/craft.ts'
 import { mayReachHim } from '../shared/grow.ts'
 import type { State } from '../shared/state.ts'
 import type { Grade } from '../shared/wise.ts'
 import { loadPart, save, saveLater } from './keep.ts'
 import { alike, words } from './alike.ts'
+import { didOf } from './didof.ts'
 import { onlyDreamt } from './night.ts'
 import { setBack } from './pause.ts'
 
-/** night: when he lay down for the sleep in which it came. at: when it came. next: for the day after it, or for some days. cold: for the time of frost. read: it has come to him. */
-type List = { night: number; at: number; today: string[]; next?: string; cold?: string; read?: true }
+/** night: when he lay down for the sleep in which it came. at: when it came. next: for the day after it, or for some days. cold: for the time of frost. over: those of today that he did, because what happened is not kept for long. read: it has come to him. */
+type List = { night: number; at: number; today: string[]; next?: string; cold?: string; read?: true; over?: string[] }
 /** rules: as they were at the first thought after he woke. They change only then, so that the first text of his day stays in the cache. woke: when that was. */
 type Day = { v: 1; rules: string[]; woke?: number; list?: List }
 /** What a dream says of it, not looked at yet. */
@@ -53,11 +55,14 @@ export class DayList {
     const l = this.#f.list
     return l && l.at >= Math.max(s.born, s.back.at(-1)?.at ?? 0) && now - l.night < LASTS && last - l.night < SAME_NIGHT ? l : undefined
   }
-  /** As he reads it, in one line. again: a new conversation, and he does not have it in his head any more. came: it reached him. */
+  /** As he reads it, in one line. What he did since then is gone from it, and what he did a part of says so. again: a new conversation, and he does not have it in his head any more. came: it reached him. */
   tell(s: State, now: number, last: number | undefined, again: boolean): { text: string; came(): void } | undefined {
     const l = this.#is(s, now, last)
     if (!l || (l.read && !again)) return
-    return { text: this.#says(l, 'Before you slept you wanted this for the day: '), came: () => { if (!l.read) { l.read = true; saveLater(this.#file, this.#f) } } }
+    const since = s.events.filter(e => e.at > l.at).map(e => e.text), all = l.today.filter(t => !l.over?.includes(t)).map(t => ({ t, ...didOf(t, since) })), over = all.filter(o => o.whole).map(o => o.t)
+    if (over.length) { l.over = [...l.over ?? [], ...over]; saveLater(this.#file, this.#f) }
+    const text = this.#says({ ...l, today: all.filter(o => !o.whole).map(o => `${o.t}${o.did.length ? ` Since then ${list(o.did)}.` : ''}`) }, 'Before you slept you wanted this for the day: ')
+    return text ? { text, came: () => { if (!l.read) { l.read = true; saveLater(this.#file, this.#f) } } } : undefined
   }
   /** For the next dream: what he wanted of the day that is over. night: when he lay down. */
   over(s: State, night: number, last: number | undefined): string | undefined { const l = this.#is(s, night, last); return l && night - l.night >= SAME_NIGHT ? this.#says(l, 'What you wanted for this day, before it came: ') : undefined }

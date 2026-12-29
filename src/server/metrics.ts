@@ -93,7 +93,7 @@ export function openMetrics(o: MetricParts): Server {
       ['faults_total', 'counter', 'Steps of a side part (the animals, his habits, the hand) and acts of his that our own code broke, since the start of the process. The log says where.', faults.count],
       ['cost_today_dollars', 'gauge', 'What today cost, until midnight in Oslo.', purse?.today ?? 0],
       ['cost_limit_dollars', 'gauge', 'The most that one day may cost.', purse?.limit ?? 0],
-      ['limit_reached', 'gauge', 'The limit of today is reached. He rests until midnight in Oslo.', !!purse?.empty],
+      ['limit_reached', 'gauge', 'The limit of today is reached, or what is left is too little for one more thought. He rests until midnight in Oslo.', !!purse?.empty || (!s.died && s.waits?.why === 'money')],
       ['mood', 'gauge', 'His mood, from 0 to 100.', s.mood.level],
       ['health', 'gauge', 'His health, from 0 to 100.', n.health],
       ['lowest_bar', 'gauge', 'The lowest of all that he needs, from 0 to 100.', Math.min(...Object.values(bars))],

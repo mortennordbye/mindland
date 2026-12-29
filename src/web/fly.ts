@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { height, treesNear } from '../shared/land.ts'
 import type { Built } from '../shared/made.ts'
 import { slides, typing } from './keys.ts'
-import { behindBuilt } from './sight.ts'
+import { behindBuilt, behindBushes } from './sight.ts'
 
 const KEYS: Record<string, [side: number, up: number, on: number]> = {
   KeyW: [0, 0, 1], ArrowUp: [0, 0, 1], KeyS: [0, 0, -1], ArrowDown: [0, 0, -1], KeyA: [-1, 0, 0], ArrowLeft: [-1, 0, 0], KeyD: [1, 0, 0], ArrowRight: [1, 0, 0],
@@ -11,10 +11,10 @@ const KEYS: Record<string, [side: number, up: number, on: number]> = {
 const HIGH = 60, TWICE = 300 // metres over the ground, ms between two presses
 const HARD = 0.8 // when so much hides him, the camera goes round it
 
-/** How much trees, hills and what he built hide him at a point from the camera at p. 0: nothing, and from 1 on it is hard to see. */
+/** How much trees, bushes, hills and what he built hide him at a point from the camera at p. 0: nothing, and from 1 on it is hard to see. */
 export function hidden(x: number, z: number, p: { x: number; y?: number; z: number }, built: Built[] = []): number {
   const dx = p.x - x, dz = p.z - z, far = Math.hypot(dx, dz) || 1
-  let bad = 0.4 * Math.max(0, height(p.x, p.z) - height(x, z)) + (built.length ? 3 * behindBuilt(built, x, z, p) : 0)
+  let bad = 0.4 * Math.max(0, height(p.x, p.z) - height(x, z)) + (built.length ? 3 * behindBuilt(built, x, z, p) : 0) + 2.5 * behindBushes(x, z, p)
   for (const o of treesNear(x, z, far + 4)) {
     const k = Math.min(1, Math.max(0, ((o.x - x) * dx + (o.z - z) * dz) / far ** 2)), off = Math.hypot(o.x - x - dx * k, o.z - z - dz * k)
     if (k > 0) bad += 3 * Math.max(0, 1.3 - off / (o.model === 'pine' ? Math.min(2.4, 0.6 * o.size) : LATER.has(o.model) ? (o.model === 'dead' ? 0.5 : 0.4 + 0.12 * o.size) : o.model === 'great' ? 2.2 : 0.6 + (o.size < 0.8 ? 3.4 : 1.4) * k)) // a pine has branches down to the ground, and a small tree has them where the camera is

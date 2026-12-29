@@ -15,7 +15,7 @@ const MOST = 5 // so many acts at the most that left nothing in what happened, t
 const AGAIN = ' It was so each time.'
 /** What did not stay where he laid it, and where that was, when the answer says it. */
 const FELL = /\b(?:does not stay on|slides down from) ((?:the |\p{Lu})[^.]+)\.|\b(?:falls?|slides?) (?:through|down|off|out)\b/u
-const VAIN = /\b(nothing comes of it|stays on the spool|found no way to|You cannot carry it|not hang there|too far away|not know how to)\b|^You have nothing | (?:is|are) not done\. (?:All |.*You have no [^.]* here\.$)/
+const VAIN = /\b(nothing comes of it|stays on the spool|found no way to|You cannot carry it|not hang there|too far away|not know how to)\b|^You have nothing | (?:is|are) not done\. (?:All |.*You have [^.]*\bno [^.]*\.$)/
 const WAS: Record<string, string> = { is: 'was', are: 'were', has: 'had', have: 'had', do: 'did', does: 'did', cannot: 'could not', stays: 'stayed', comes: 'came', here: 'there' }
 /** These can also be the name of a thing, "the fish stand", so only after a word such as "you" or "it". */
 const DOES: Record<string, string> = { can: 'could', stay: 'stayed', stand: 'stood', stands: 'stood', hold: 'held', carry: 'carried', know: 'knew', reach: 'reached', burns: 'burned' }

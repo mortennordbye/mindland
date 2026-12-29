@@ -9,6 +9,7 @@ import { wind } from '../shared/seasons.ts'
 import { didFail, FAILED, type Item, type Then } from '../shared/state.ts'
 import { NO_STRENGTH, tooWeak } from './death.ts'
 import type { Body } from './making.ts'
+import { pawsFull } from './paws.ts'
 import { goes, howFar, runsOn, sideOf } from './sights.ts'
 import { called } from '../shared/names.ts'
 import { wishesFire } from './fires.ts'
@@ -77,7 +78,7 @@ export class Playing {
     if (act === 'stack') return this.#stack(all, idea, at)
     if (act === 'blow') return this.#blow(all, idea, at, t.things.some(o => /\bwhistle\b/i.test(o)))
     if (!all.length) return 'Your paw is empty, and it only moves the air.'
-    if (this.#b.heavy()) return `Your paws are full. You hold the ${this.#b.heavy()}.`
+    if (this.#b.heavy()) return pawsFull(this.#s, this.#b.heavy())
     if (weak) return NO_STRENGTH
     if (act === 'float') return this.float(all, words)
     if (act === 'roll') return namesIn(idea).some(o => o.first) ? undefined : this.#roll(all[0]!) // clay rolled to a pot is work
@@ -298,7 +299,7 @@ export class Playing {
     if (!all.length || all.some(o => o.item || !(o.what in TALL)) || namesIn(idea).some(o => o.first && o.what !== 'figure') || /\b(ring|circle|hearth|fire|wall|house|shelter|bed|leaves|dam|path|pile|heap|store|keep|hold|mark)\b/.test(`${idea} ${at}`)) return
     if (at && !/\b(ground|grass|here|stones?|tower|top|it|each other|rocks?|cairn|spot)\b/.test(at)) return
     if (!HIGH.test(idea) && (idea ? !(old && /\b(tower|cairn|stones?)\b/.test(idea)) : !old && all.reduce((n, o) => n + o.n, 0) < 2)) return
-    if (this.#b.heavy()) return `Your paws are full. You hold the ${this.#b.heavy()}.`
+    if (this.#b.heavy()) return pawsFull(this.#s, this.#b.heavy())
     const place = old ?? this.#spot()
     if (!place) return this.#no('stack', 'There is no free, flat spot for it here.')
     const skill = this.#g.skill('building'), blows = wind(now, s) * exposure(s.built, place.x, place.z).wind, kinds = all.flatMap(o => Array.from({ length: o.n }, () => o.what)), of = [...(old?.of ?? [])], from = of.length, use: Have = {}

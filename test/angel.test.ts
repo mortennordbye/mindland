@@ -23,6 +23,7 @@ import { DAY, HOUR } from '../src/shared/clock.ts'
 import { dread } from '../src/shared/scar.ts'
 import { live, needs, roundAt, type State } from '../src/shared/state.ts'
 import { asks } from '../src/web/angel.ts'
+import { chanceOf } from '../tools/grow-lives.ts'
 import { Virtual } from '../tools/virtual.ts'
 import './home.ts'
 
@@ -208,7 +209,8 @@ test('the pieces come to his mind now and then, and get weaker over many days', 
   const m = new Memory(dir), dark = m.moments.find(o => o.text === darkPiece('cold'))!, pieces = m.moments.filter(o => o.piece), about = (o: Moment) => m.recall(o.text, '', 40, back + HOUR, new Set(), 5).includes(o)
   assert(pieces.every(about), 'near something of that day')
   for (let i = 0; i < 40; i++) m.keep({ at: back + i * 0.2 * DAY, text: `Gathered ${['moss', 'nuts', 'clay', 'reeds'][i % 4]} at the ${['lake', 'hill'][i % 2]} ${i}`, kind: 'happened', place: 'lake', feeling: 'calm', mood: 60, strength: 0.35 })
-  let nights = 0; for (let i = 0; i < 200; i++) if (m.forNight(back + 8 * DAY, back + 8 * DAY, () => false, Math.random).includes(dark)) nights++
+  const chance = chanceOf(7)
+  let nights = 0; for (let i = 0; i < 200; i++) if (m.forNight(back + 8 * DAY, back + 8 * DAY, () => false, chance).includes(dark)) nights++
   assert(nights > 5 && nights < 160, `in some dreams: ${nights} of 200`)
   const s = [0, 5, 15, 40].map(d => m.strength(dark, back + d * DAY)); assert(s[0]! > 0.4 && s[1]! < s[0]! && s[2]! < s[1]! && s[3]! < 0.04, String(s)); assert(!m.recall('dark paws', '', 40, back + 60 * DAY, new Set(), 5).includes(dark))
 })

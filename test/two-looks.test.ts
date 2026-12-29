@@ -101,7 +101,7 @@ test('a blanket or a cloak is not laid on dead ash for the next flame', async t 
   assert.deepEqual([total(l, 'leaves'), total(l, 'woven blanket')], [0, 1])
 })
 test('what his paws do not hold without the basket lies where he hears it', async t => {
-  for (const on of ['ash', 'shelf']) { const l = life(t); ash(l, 1); thing(l.w, 'shelf', { x: l.s.x - 1, z: l.s.z, turn: 0 }); l.holds({ basket: 1, stick: 24, leaves: 2 }); assert.match((await l.act('put_down', { what: 'basket', on })).says, /Your paws do not hold the rest: .* lie on the ground beside you\.$/, on); assert(look(l).some(o => /^On the ground \(.*sticks/.test(o)), look(l).join(' | ')) }
+  for (const on of ['ash', 'shelf']) { const l = life(t); ash(l, 1); thing(l.w, 'shelf', { x: l.s.x - 1, z: l.s.z, turn: 0 }); l.holds({ basket: 1, stick: 24, leaves: 2 }); assert.match((await l.act('put_down', { what: 'basket', on })).says, /Your paws do not hold the rest: .* lie on the ground beside you\. You still hold /, on); assert(look(l).some(o => /^On the ground \(.*sticks/.test(o)), look(l).join(' | ')) }
 })
 test('a thing that he built and named "fireplace" is not the ash', async t => {
   const l = life(t); ash(l, 9, -1); thing(l.w, 'shelf', { x: l.s.x + 1, z: l.s.z, turn: 0 }, { name: 'fireplace' }); l.holds({ roots: 2 }); assert.match((await l.act('put_down', { what: 'roots', on: 'fireplace' })).says, /^2 roots lie on the .*fireplace.* now\.$/)

@@ -14,7 +14,7 @@ import { inside, joined, roomIn, VESSELS } from '../shared/store.ts'
 import { WATER } from '../shared/terrain.ts'
 import { wearAt } from '../shared/trails.ts'
 import { loadPart, saveLater } from './keep.ts'
-import { isAre } from './paws.ts'
+import { isAre, pawsFull } from './paws.ts'
 import type { Kind } from '../shared/matter.ts'
 import type { Fact, Lends, Part } from './part.ts'
 import { setBack } from './pause.ts'
@@ -405,11 +405,11 @@ export class Carts implements Part {
   #take(b: Built): string | undefined {
     this.#laid = ''
     const s = this.#s, loose = Object.entries(s.carry).filter(([k]) => !stuff(k).tool)
-    if (this.#b.heavy()) return `Your paws are full. You hold the ${this.#b.heavy()}.`
+    if (this.#b.heavy()) return pawsFull(this.#s, this.#b.heavy())
     if (this.#tries.weak) return `You take hold of ${theOwn(b.name)} and pull. Your legs are weak, and it does not move.`
     if (!b.haul && (b.how === 'dig' || b.how === 'plant')) return `${theOwn(b.name, true)} stands firm in the earth.`
     if (loose.length && roomIn(b) && distanceTo(b, s.x, s.z) < NEAR) { const on = Object.entries(this.#moves(Object.fromEntries(loose.map(([k, o]) => [k, o.n])), b, true)); if (on.length) this.#laid = `You lay ${list(on.map(([k, n]) => some(n, k)))} from your paws on ${theOwn(b.name)}. ` }
-    if (Object.keys(s.carry).some(k => !stuff(k).tool) && this.#tries.load > 1.5) return `Your paws are full. They do not hold ${b.haul ? 'the shafts' : theOwn(b.name)} too.`
+    if (Object.keys(s.carry).some(k => !stuff(k).tool) && this.#tries.load > 1.5) return pawsFull(s, '', `They do not hold ${b.haul ? 'the shafts' : theOwn(b.name)} too.`)
     this.#f.pull = b.id; this.#keep()
     return
   }

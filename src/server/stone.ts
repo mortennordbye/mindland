@@ -20,6 +20,7 @@ import { loadPart, saveLater } from './keep.ts'
 import type { Body } from './making.ts'
 import type { Fact, Lends, Part } from './part.ts'
 import { setBack } from './pause.ts'
+import { pawsFull } from './paws.ts'
 import type { Try } from './trying.ts'
 
 /** What his paws lend to this file: see Trying. */
@@ -157,7 +158,7 @@ export class Stone implements Part {
   takes(name: string): string | undefined {
     const n = plain(name).replace(/^(the|my|a|that) /, ''), h = this.hands, r = this.#sits()
     if (!h || !r || !(/^((wood|wooden) )?wedges?( of wood)?$/.test(n) || /^(wedges?|sticks?|poles?|wood) .*\b(crack|cleft|rock|boulder)$/.test(n)) || this.#s.built.some(b => b.name.toLowerCase() === n)) return
-    if (this.#b.heavy()) return `Your paws are full. You hold the ${this.#b.heavy()}.`
+    if (this.#b.heavy()) return pawsFull(this.#s, this.#b.heavy())
     this.#b.face([r.x, r.z])
     return this.#out(r, this.#of(r), h)
   }

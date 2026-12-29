@@ -1,11 +1,11 @@
 import { list, stuffIn } from '../shared/craft.ts'
 import { DAY, HOUR, MINUTE } from '../shared/clock.ts'
 import { isStrange } from '../shared/hand.ts'
-import { homesOf, isStray, type DesignName, type Home } from '../shared/made.ts'
+import { done, homesOf, isStray, type DesignName, type Home } from '../shared/made.ts'
 import { isSpeech } from '../shared/speech.ts'
 import type { State } from '../shared/state.ts'
 import { isHis, visible } from '../shared/visible.ts'
-import { onlyPosts } from './begun.ts'
+import { farOf, onlyPosts } from './begun.ts'
 
 /** What he did lately and what stands of the house that he builds, for the box "On his mind". Only for a visitor: none of it reaches him. */
 export type Done = { at: number; text: string }
@@ -43,20 +43,25 @@ export function lately(events: readonly Done[], now: number): Done[] {
   return rows.slice(-MOST).reverse()
 }
 
-/** parts: in the order in which one carries the next, with how many of them stand. stands, then: the two lines under the bar. */
-export type Builds = { what: string; parts: { name: string; has: number; of: number }[]; stands: string; then: string }
+/** parts: in the order in which one carries the next, with how many of them stand. begun: how much of the next ones is done, 0.5 for the half of one. stands, then: the two lines under the bar. */
+export type Builds = { what: string; parts: { name: string; has: number; of: number; begun?: number }[]; stands: string; then: string }
 type Part = [what: DesignName, name: string, of: number, all: string]
 const PARTS: Record<Home['kind'], Part[]> = {
   house: [['post', 'posts', 4, 'All 4 posts stand'], ['beams', 'beams', 1, 'The beams lie on the posts'], ['roof', 'roof', 2, 'The roof is whole'], ['wall', 'walls', 4, 'All 4 walls stand'], ['door', 'door', 1, 'The door hangs']],
   shelter: [['frame', 'the frame', 1, 'The leaning sticks stand'], ['cover', 'the cover', 1, 'The cover is whole']],
 }
-/** The building that he began last and that is not whole. Only a part without work left stands. A few begun posts are no house yet: nobody knows what they become. */
+const SEEN = 0.2 // from this share on the words say how far a begun part is
+/** The building that he began last and that is not whole. Only a part without work left stands, and one that he has begun counts with its share. A few begun posts are no house yet: nobody knows what they become. */
 export function building({ built }: Pick<State, 'built'>): Builds | null {
-  const begun = homesOf(built).filter(h => !onlyPosts(h) && !isStray(h, built)).map(h => ({ h, at: Math.max(...h.parts.map(p => p.at)), parts: PARTS[h.kind].map(([what, name, of, all]) => ({ name, of, all, has: Math.min(of, h.parts.filter(p => p.what === what && p.left <= 0).length) })) }))
+  const begun = homesOf(built).filter(h => !onlyPosts(h) && !isStray(h, built)).map(h => ({ h, at: Math.max(...h.parts.map(p => p.at)), parts: PARTS[h.kind].map(([what, name, of, all]) => {
+    const mine = h.parts.filter(p => p.what === what), has = Math.min(of, mine.filter(p => p.left <= 0).length), open = mine.filter(p => p.left > 0 && done(p) > 0).sort((a, b) => done(b) - done(a)).slice(0, of - has)
+    return { name, of, all, has, open }
+  }) }))
   const { h, parts } = begun.filter(b => b.parts.some(p => p.has < p.of)).sort((a, b) => b.at - a.at)[0] ?? {}
   if (!h || !parts) return null
-  const i = parts.findIndex(p => p.has < p.of), { name, has, of } = parts[i]!, before = has ? undefined : parts[i - 1]
-  const stands = has ? (name === 'roof' ? 'One half of the roof is on' : `${has} of ${of} ${name} ${has === 1 ? 'stands' : 'stand'}`) : before?.all ?? (h.kind === 'house' ? 'No post stands yet' : 'The leaning sticks do not all stand yet')
+  const i = parts.findIndex(p => p.has < p.of), { name, has, of, open: [now] } = parts[i]!, far = now && done(now) >= SEEN ? farOf(now) : '', before = has || far ? undefined : parts[i - 1]
+  const half = has && name === 'roof', stood = has ? (half ? 'One half of the roof is on' : `${has} of ${of} ${name} ${has === 1 ? 'stands' : 'stand'}`) : ''
+  const stands = stood ? `${stood}${far && `, and ${half ? 'the other' : 'the next one'} is ${far}`}` : far ? (of > 1 ? `The first ${name === 'roof' ? 'half of the roof' : name.replace(/s$/, '')} is ${far}` : `${/^the /.test(name) ? `T${name.slice(1)}` : `The ${name}`} ${name === 'beams' ? 'are' : 'is'} ${far}`) : before?.all ?? (h.kind === 'house' ? 'No post stands yet' : 'The leaning sticks do not all stand yet')
   const comes = parts.slice(before ? i : i + 1).filter(p => p.has < p.of).map(p => p.name)
-  return { what: `a ${h.kind}`, parts: parts.map(({ name, has, of }) => ({ name, has, of })), stands, then: comes.length ? `Then ${comes.join(', ')}` : '' }
+  return { what: `a ${h.kind}`, parts: parts.map(({ name, has, of, open }) => ({ name, has, of, ...(open.length && { begun: Math.round(open.reduce((n, p) => n + done(p), 0) * 100) / 100 }) })), stands, then: comes.length ? `Then ${comes.join(', ')}` : '' }
 }

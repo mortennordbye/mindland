@@ -16,8 +16,9 @@ import { isLight, lightHours, rainAt, snowfall, wetness, wind, yearDay, YEAR } f
 import { knownPlaces } from '../shared/seen.ts'
 import { isDeed } from '../shared/speech.ts'
 import type { State } from '../shared/state.ts'
-import { called, farOf, homeCalled, onlyPosts, wants } from './begun.ts'
+import { called, farOf, fitsIn, homeCalled, onlyPosts, stillTakes, wants, wantsOf } from './begun.ts'
 import { woodAt, whyOut, type AtHome } from './firewood.ts'
+import { holesIn } from './fishing.ts'
 import { howFills, knowsFood } from './forage.ts'
 import { isTrap } from './belly.ts'
 import { sayable } from './sayable.ts'
@@ -131,25 +132,17 @@ function woodLine(w: World, home: Home | undefined): string | undefined {
 export const woodFor = (w: World): string | undefined => { const s = w.state, home = homeOf(s), wood = woodAt(s, w.now(), home); return wood && home && woodSays(s, w.now(), home, wood) }
 
 /** rank: what he can finish comes first. lacks: the stuff that is neither with him nor at the work, one list for each part of it, and one kind of a list is enough. at: where the work is. */
-type Work = { id: string; rank: number; d: number; says: string; lacks: string[][]; at: Pt }
+type Work = { id: string; rank: number; d: number; says: string; lacks: string[][]; at: Pt; is: string; holds: boolean } // is: how far it is and what is missing, without where it stands and what he has. holds: he carries something that goes into it
 function haveAt(s: State, b: Pt, near: boolean): Have {
   const out: Have = {}
   for (const g of [s.carry, ...(near ? s.heaps.filter(h => !s.built.some(t => t.id === h.in && t.what === 'fish trap') && (far(h, s) < BESIDE || far(h, b) < AROUND)).map(h => h.has) : [])]) for (const [k, o] of Object.entries(g)) out[k] = (out[k] ?? 0) + o.n
   return out
 }
-/** What wants() says, in one sentence: "It still takes sticks or poles, and what you have here is enough for that." When its words are others, they stay as they are. */
-function takesLine(says: string, near: boolean): string {
-  const [, kinds, rest = ''] = /^(?:[^:.]* missing: |It takes )([^.]+)\.(.*)$/.exec(says) ?? [], here = near ? 'what you have here' : 'what you carry', no = /^ You have (no .+) here\.$/.exec(rest)?.[1]
-  if (/^All that it takes/.test(says)) return 'All that it takes is in it, and only the work is not done.'
-  return !kinds ? says : `It still takes ${kinds}${/enough/.test(rest) ? `, and ${here} is enough for that` : /a part/.test(rest) ? `, and ${here} is a part of that` : no ? `, and you have ${no} ${near ? 'here' : 'with you'}` : ''}.`
-}
-/** The kinds after "You have no" in what wants() says. */
-const lacksIn = (says: string): string[][] => / You have no (.+) here\.$/.exec(says)?.[1]!.split(', and no ').map(part => part.split(/, | or /)) ?? []
 function works(s: State): Work[] {
   const out: Work[] = [], add = (b: Built, d: number, what: FormName, is: string, begun?: Built) => {
-    const near = d < NEAR, says = wants(what, haveAt(s, b, near), begun), enough = /is enough for that/.test(says), whole = /^All that it takes/.test(says)
-    if (near || (d < WALK && says !== wants(what, {}, begun))) // from far away only when he carries something for it
-      out.push({ id: b.id, rank: enough || whole ? (near ? 0 : 1) : near ? 2 : 3, d, says: `${is} ${takesLine(says, near)}`, lacks: lacksIn(near ? says : wants(what, haveAt(s, b, true), begun)), at: { x: b.x, z: b.z } })
+    const near = d < NEAR, takes = wantsOf(what, haveAt(s, b, near), begun), all = near ? takes : wantsOf(what, haveAt(s, b, true), begun)
+    if (near || (d < WALK && fitsIn(takes))) // from far away only when he carries something for it
+      out.push({ id: b.id, rank: takes.open.every(o => o.state === 'enough') ? (near ? 0 : 1) : near ? 2 : 3, d, is: `${what} ${begun ? farOf(begun) : ''} ${wants(what, {}, begun)}`, holds: fitsIn(wantsOf(what, haveAt(s, b, false), begun)), says: `${is} ${stillTakes(takes, near)}`, lacks: all.open.filter(o => o.state === 'none').map(o => o.takes.split(/, | or /)), at: { x: b.x, z: b.z } })
   }
   for (const b of s.built) if (b.left > 0 && !b.held && b.what !== 'mailbox') {
     const d = distanceTo(b, s.x, s.z), name = nameOf(called(b), b.what), home = b.site ? homesOf(s.built).find(h => h.id === b.site) : undefined, is = isAre(name), how = farOf(b), stray = !!home && isStray(home, s.built)
@@ -174,7 +167,7 @@ function trapLine(w: World, hungry: boolean): string | undefined {
   const s = w.state, now = w.now(), looks = w.grown.feels?.looks ?? {}, traps = s.built.filter(isTrap), here = trapHere(s), b = here ?? [...traps].sort((a, b) => (looks[a.id]?.at ?? 0) - (looks[b.id]?.at ?? 0))[0]
   if (!b) return
   const name = big(trapCalled(s, b)) // the one beside him is always the nearest
-  if (here) { const n = s.heaps.find(h => h.in === b.id)?.has.fish?.n ?? 0; return `${name} is beside you. ${n > 1 ? `${big(NUMBERS[n] ?? 'many')} fish are in it.` : n ? 'A fish is in it.' : 'No fish is in it now.'}` }
+  if (here) { const n = s.heaps.find(h => h.in === b.id)?.has.fish?.n ?? 0; return `${name} is beside you. ${n > 1 ? `${big(NUMBERS[n] ?? 'many')} fish are in it.` : n ? 'A fish is in it.' : `No fish is in it now.${holesIn(b)}`}` }
   const o = looks[b.id], since = o ? now - o.at : 0
   if (!hungry && since < LOOKED) return
   const day = o && (AGO[dayNumber(s.born, now) - dayNumber(s.born, o.at)] ?? 'many days ago'), seen = !o ? '' : o.is === 'made' ? ' You have not looked into it since you made it.' : o.is === 'unknown' ? (since >= LONG_AGO ? ' You have not looked into it for a long time.' : '') : ` You last looked into it ${day}${day === 'many days ago' ? '' : `, ${timeWords(o.at)}`}.`
@@ -232,15 +225,19 @@ function fewWords(w: World, home: Home | undefined, all: Heap[], heard: Heard): 
 /** All that he knows of this moment, the most important first, MOST_LINES at most. The same moment gives the same words. */
 export const presentOf = (world: World): string[] => presentAt(world, true).lines
 /** Only with "turns": what he heard of his food last, and on which day of the mat that lies outside. Below real hunger the same line comes again only after some hours. */
-export type Heard = { food?: { text: string; at: number }; mat?: number }
+export type Heard = { food?: { text: string; at: number }; mat?: number; works?: Record<string, string> } // works: how each work stood when he last heard of it in this conversation
 const SAME_FOOD = 3 * HOUR, MORNING_AND_EVENING = /^(morning|evening)$/
-/** The same for a thought. all: also what he heard a short time ago. left: the heap outside that a line is about. When that line has reached him, needs.ts keeps it. trap: the one beside him, when a line says what is in it. When that has reached him, he has looked into it. */
-export function presentAt(world: World, all_ = false, heard?: Heard): { lines: string[]; left?: string; trap?: Built; heard?: Heard } {
+const BESIDE_WORK = 1.5 // metres: where() calls it "beside you"
+/** Does this work come to his mind now? When it is new to him in this conversation or stands in another way than he heard, when he has all for it now and had not, when he is beside it, or when he holds something for it. */
+const isNews = (o: Work, was?: string): boolean => o.d < BESIDE_WORK || o.holds || !was?.startsWith(o.is) || (o.rank < 2 && !was.endsWith(ENOUGH))
+const ENOUGH = ' +', heardAs = (o: Work, was?: string) => `${o.is}${o.rank < 2 || (was?.startsWith(o.is) && was.endsWith(ENOUGH)) ? ENOUGH : ''}`
+/** The same for a thought. known: the works that he does not hear of now, because he knows how they stand. all: also what he heard a short time ago. left: the heap outside that a line is about. When that line has reached him, needs.ts keeps it. trap: the one beside him, when a line says what is in it. When that has reached him, he has looked into it. */
+export function presentAt(world: World, all_ = false, heard?: Heard): { lines: string[]; known?: string[]; left?: string; trap?: Built; heard?: Heard } {
   const s = world.state
   if (!grows('sense') || s.died) return { lines: [] }
   const steps = Object.fromEntries((world.grown.needs?.all ?? []).map(o => [o.key, o.step])) as Partial<Record<NeedKey, NeedStep>>, turns = grows('turns'), bare = turns && lean(world), hungry = (steps.food ?? 0) > (turns && !bare ? 1 : 0), pain = Math.max(0, ...Object.values(steps)), home = homeOf(s), all = stores(world)
   const lies = outsideLine(world, home, all, hungry, (steps.food ?? 0) > 1), few = turns && !bare && !hungry && !!heard, today = dayNumber(s.born, world.now()), mat = !!lies && !lies.id, outside = lies && (few && !mat ? false : mat && turns && !bare && heard ? heard.mat !== today : all_ || lies.comes) ? lies.says : undefined, foodSeen = hungry ? knowsFood(s, world.now(), { others: (id, at) => !!world.grown.by('learns', l => l.others(id, at)), worn: world.grown.by('trails', t => t.file)?.wear, tried: world.tried, told: outside }) : undefined, fills = hungry ? howFills(s, [...Object.keys(s.carry), ...all.flatMap(h => Object.keys(h.has))].filter(k => stuff(k)?.food)) : undefined
-  const food = few ? [fewWords(world, home, all, heard!)] : [trapLine(world, hungry), [foodLine(world, home, all), fills].filter(Boolean).join(' ') || undefined, foodSeen], fire = fireLine(world, home, all, (steps.warm ?? 0) > 0), most = pain >= 4 ? 0 : pain === 3 || s.body.sick ? 1 : 2, [work, second] = works(s).slice(0, most), known = work && world.grown.by('lore', l => placeForWork(s, l, world.now(), work)), first = known ? { ...work, says: known.says } : work
+  const food = few ? [fewWords(world, home, all, heard!)] : [trapLine(world, hungry), [foodLine(world, home, all), fills].filter(Boolean).join(' ') || undefined, foodSeen], fire = fireLine(world, home, all, (steps.warm ?? 0) > 0), most = pain >= 4 ? 0 : pain === 3 || s.body.sick ? 1 : 2, open = works(s).slice(0, most), now = open.filter(o => !turns || !heard || isNews(o, heard.works?.[o.id])), [work, second] = now, known = work && world.grown.by('lore', l => placeForWork(s, l, world.now(), work)), first = known ? { ...work, says: known.says } : work
   const lines = (told: Work[]) => { const work = told.map(o => o.says); return [pawsLine(world), bodyLine(world, steps), placeLine(world, home, told), fire, ...((steps.food ?? 0) >= 2 ? [...food, ...work] : [...work, ...food]), outside].filter(t => t !== undefined) }
   // What does not fit is his work, and not the food at the end: then he is hungry.
   // His wood is silent when something hurts, but not in the cold. It comes seldom, and then a work waits for it, or what lies outside: never his body or his food.
@@ -250,6 +247,6 @@ export function presentAt(world: World, all_ = false, heard?: Heard): { lines: s
   if (wood && fire && /Here at home you have/.test(wood)) out[at] = fire.replace(/ You have [^.]* that it can eat\./, '') // it is said one time
   if (wood) out.splice(fire ? at + 1 : 3, 0, wood)
   const beside = trapHere(s), seen = food.find(f => f?.includes(' is beside you.'))
-  const told = turns && heard ? { ...heard, ...(few && food[0] && out.includes(food[0]) && { food: { text: food[0], at: world.now() } }), ...(mat && outside && out.includes(outside) && { mat: today }) } : undefined
-  return { lines: out.map(sayable), ...(lies?.id && outside && out.includes(outside) && { left: lies.id }), ...(beside && seen && out.includes(seen) && { trap: beside }), ...(told && { heard: told }) }
+  const told = turns && heard ? { ...heard, ...(few && food[0] && out.includes(food[0]) && { food: { text: food[0], at: world.now() } }), ...(mat && outside && out.includes(outside) && { mat: today }), works: { ...heard.works, ...Object.fromEntries([first, second].flatMap(o => (o && out.includes(o.says) ? [[o.id, heardAs(o, heard.works?.[o.id])]] : []))) } } : undefined
+  return { lines: out.map(sayable), ...(now.length < open.length && { known: open.filter(o => !now.includes(o)).map(o => sayable(o.says)) }), ...(lies?.id && outside && out.includes(outside) && { left: lies.id }), ...(beside && seen && out.includes(seen) && { trap: beside }), ...(told && { heard: told }) }
 }

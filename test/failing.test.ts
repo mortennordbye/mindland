@@ -10,6 +10,7 @@ import { test, type TestContext } from 'node:test'
 import { shelter, spot, thing } from './home.ts'
 import { admin } from '../src/server/admin.ts'
 import { Journal } from '../src/server/journal.ts'
+import { LEFT } from '../src/server/pace.ts'
 import { Memory } from '../src/server/memory.ts'
 import { openWindow } from '../src/server/window.ts'
 import { World } from '../src/server/world.ts'
@@ -34,6 +35,11 @@ test('the same act that is refused three times is one line, with his last words 
   assert.deepEqual([f!.times, f!.since, f!.last, f!.words, f!.says, f!.now], [3, at(1), at(3), 'Reeds, look 3.', NONE, undefined])
   assert.deepEqual(find(vain.slice(1), 4, 'refused'), [], 'two times is no fault')
   assert.equal(find([...vain, { ...vain[2]!, self: ['Written twice.'] }], 4, 'refused')[0]!.times, 3, 'the journal writes a thought twice')
+})
+
+test('acts of a row that he never began are no tries, and break no count', () => {
+  const left = [1, 2, 3].map(h => gather(h, 'reeds', LEFT)).map(l => ({ ...l, did: l.did!.map(d => ({ ...d, ok: false })) }))
+  assert.deepEqual(failing(left, {}, at(4)).filter(f => f.sort !== 'nothing won'), []); assert.equal(find([gather(0, 'reeds', NONE), ...left, gather(4, 'reeds', NONE)], 5, 'refused').length, 0)
 })
 
 test('what is solved goes away by itself: it went well two times, or it stayed away for two of his days', () => {
@@ -106,6 +112,8 @@ test('how it stands now: half a work, food far away, fish in the trap, hunger an
   assert.equal(find([], 8, 'low', { needs: [{ key: 'food', step: 1, since: at(3) }] }).length, 0)
   const wishes = [{ is: 'open', at: at(0), moved: at(1), plan: [{ text: 'Find clay', done: true }, { text: 'Look for reeds' }] }, { is: 'done', at: at(0), plan: [{ text: 'Old' }] }]
   assert.deepEqual(find([], 20, 'plan', { wishes }).map(o => [o.text, o.words]), [['A plan of his does not move. 1 of its 2 steps are open.', 'Look for reeds']]); assert.equal(find([], 5, 'plan', { wishes }).length, 0)
+  const named = [{ ...wishes[0]!, text: 'To make a chair of reeds. It is for the evening.' }]
+  assert.equal(find([], 20, 'plan', { wishes: named })[0]!.text, 'His plan "To make a chair of reeds" does not move. 1 of its 2 steps are open.', 'five lines without a name say nothing')
   const step = { text: 'Look for reeds', since: at(2), times: 9 }
   assert.deepEqual(find([], 20, 'plan', { wishes, step }).map(o => [o.times, o.since]), [[9, at(2)]], 'one step is one line'); assert.equal(find([], 20, 'plan', { wishes: [], step }).length, 0, 'the wish is over')
 })
