@@ -1,6 +1,6 @@
 /** The places that keep his things, as he uses them: hanging food and other things on a rack or a line, and what he sees there. The rule for what each place does is in src/shared/store.ts. */
 import { actOf, fill, form, groupIn, list, namesIn, parse, plainOf, some, stuff, stuffIn, type Action, type FormName, type Have } from '../shared/craft.ts'
-import { design, builtBy, distanceTo, homesOf, outOf, vesselOf, type Batch, type Built, type Goods, type Heap } from '../shared/made.ts'
+import { design, builtBy, distanceTo, homesOf, outOf, roofed, vesselOf, type Batch, type Built, type Goods, type Heap } from '../shared/made.ts'
 import { grows } from '../shared/grow.ts'
 import { carries, hangsUnder, whyNot } from '../shared/hung.ts'
 import { DEEP } from '../shared/gets.ts'
@@ -238,18 +238,27 @@ export class Stores {
 
   // ---- a basket or a pot that stands there with things in it
 
-  #standing(kind: string) { return this.#p.heaps().find(h => vesselOf(h) === kind) }
+  /** said: his words for it. "The empty basket" and "the basket with the roots" are not the one that only stands nearer. */
+  #standing(kind: string, said = '') {
+    const all = this.#p.heaps().filter(h => vesselOf(h) === kind), has = (h: Heap) => Object.keys(inside(h)), named = said.split(/\bbasket\b|\bpot\b/)[1]?.split(/,|\band\b|\bor\b|\b(?:with|full of|of|holding)\b/).map(o => stuffIn(o)).filter(k => k)
+    return (/\bempty\b/.test(said) ? all.find(h => !has(h).length) : named?.length ? all.find(h => named.every(k => has(h).includes(k!))) ?? all.find(h => named.some(k => has(h).includes(k!))) : undefined) ?? all[0]
+  }
+  /** "The basket with the leaves", "the basket and all that is in it", "the empty basket": he means the whole of it. Which one it is. */
+  whole(thing: string): string | undefined {
+    const [, own] = /^(?:(?:the|my|a|this|that|one|1|whole|full|empty) )*(basket|(?:dry )?pot)(?: (?:with|full of|of(?! clay)|holding|and (?:all|everything|what)|that|which) .+)?$/.exec(thing.trim().toLowerCase()) ?? []
+    return own && !this.#p.thing(thing) ? own : undefined
+  }
   /** The basket or the pot that he means, when he has one here. */
   #vessel(on: string): string | undefined {
     const n = on.trim().toLowerCase().replace(/^(in|into|inside|to|on top of|onto|on|over) /, '').replace(/^(the|my|a|an) /, ''), k = /\b(baskets?|pots?)( of clay)?$/.test(n) && !/\b(fish|fishing)\b/.test(n) ? stuffIn(n) : undefined, has = this.#p.have()
     return k && (this.#standing(k) || has[k]) ? k : k === 'pot' ? ['dry pot', 'soft pot'].find(o => has[o]) : undefined
   }
   /** He lays something into a basket or a pot, or he puts down the basket with all that is in it. undefined: he means something else. */
-  into(what: string | undefined, on: string, have: Have): string | undefined {
+  into(what: string | undefined, on: string, have: Have, at?: [number, number]): string | undefined {
     const s = this.#s, flat = !on || /\b(ground|grass|floor|here)\b/i.test(on)
     if (flat) {
       const { basket, ...rest } = s.carry, loose = Object.fromEntries(Object.entries(rest).filter(([k]) => !stuff(k).tool).map(([k, b]) => [k, b.n]))
-      return what === 'basket' && basket && Object.keys(loose).length ? this.#fills('basket', loose, true) : undefined
+      return what === 'basket' && basket && Object.keys(loose).length ? this.#fills('basket', loose, true, at) : undefined
     }
     const kind = this.#p.thing(on) ? undefined : this.#vessel(on)
     if (!kind) return
@@ -257,7 +266,8 @@ export class Stores {
     if (kind === 'soft pot' && Object.keys(goods).length) return SOFT
     return Object.keys(goods).length ? this.#fills(kind, goods) : undefined
   }
-  #fills(kind: string, have: Have, down = false): string | undefined {
+  /** at: where the basket that he puts down stands then. */
+  #fills(kind: string, have: Have, down = false, at?: [number, number]): string | undefined {
     const s = this.#s, laid: Have = {}
     let to = down ? undefined : this.#standing(kind)
     const free = VESSELS[kind]!.kg - (to ? kilos(inside(to)) : 0), more = Object.keys(have).filter(k => this.#loose(k, to?.id))
@@ -265,7 +275,7 @@ export class Stores {
     if (!more.length) return `It is in the ${kind} already.`
     if (!more.some(k => stuff(k).kg <= free + 1e-6)) return down ? undefined : `There is no room for it in the ${kind}.`
     if (!to) {
-      const own = this.#take(kind, 1)[0]!, [x, z] = this.#spot()
+      const own = this.#take(kind, 1)[0]!, [x, z] = at ?? this.#spot()
       to = { id: `h${++s.made}`, x, z, into: kind, has: { [kind]: own } }; s.heaps = [...s.heaps, to]
     }
     const id = to.id, now = () => s.heaps.find(h => h.id === id)!, put = (k: string, want: number) => {
@@ -280,35 +290,38 @@ export class Stores {
     this.#p.body.changed(`Put ${list(Object.keys(laid).map(plainOf))} in the ${kind}`)
     const under = Object.keys(inside(now())).some(k => !isLid(k)) && Object.keys(laid).every(isLid)
     if (grows('sense') && !down && kind === 'basket' && under) return `${big(words(laid))} ${many(laid) ? 'lie' : 'lies'} over what is in the ${kind} now, and ${many(laid) ? 'they keep' : 'it keeps'} most of the rain off. The ${kind} stands ${this.#there(to)}.${fell}`
-    return down ? `The ${kind} stands beside you now, with ${words(laid)} in it.${fell}` : `${big(words(laid))} ${many(laid) ? 'are' : 'is'} in the ${kind} now, and it stands ${this.#there(to)}.${fell}`
+    return down ? `The ${kind} stands ${grows('sense') ? this.#there(to) : 'beside you'} now, with ${words(laid)} in it.${fell}` : `${big(words(laid))} ${many(laid) ? 'are' : 'is'} in the ${kind} now, and it stands ${this.#there(to)}.${fell}`
   }
-  #there(h: Heap) { return Math.hypot(h.x - this.#s.x, h.z - this.#s.z) < 1.2 ? 'beside you' : 'there' }
+  #there(h: Heap) { const roof = this.roof(h); return `${Math.hypot(h.x - this.#s.x, h.z - this.#s.z) < 1.2 ? 'beside you' : 'there'}${roof && `, ${roof}`}` }
+  /** With "sense", when he has a roof: is this spot under it? Else he believes that all of his things are. */
+  roof(h: { x: number; z: number }): '' | 'under your roof' | 'in the open' { const built = this.#s.built; return !grows('sense') || !homesOf(built).some(roofed) ? '' : roofOver(built, h) ? 'under your roof' : 'in the open' }
+  #rainsInto(h: Heap) { return rainAt(this.#now, this.#s) * placeAt(this.#s.built, h).rain > 0.05 ? (this.roof(h) === 'under your roof' ? ' Some of the rain comes through and falls into it.' : ' The rain falls into it.') : '' }
   /** Free ground before him, or a little to the side. */
   #spot(): [number, number] {
     const s = this.#s, at = (i: number): [number, number] => { const a = s.heading + 0.5 + (i % 2 ? -1 : 1) * Math.ceil(i / 2) * 0.6; return [s.x + Math.sin(a) * 0.65, s.z + Math.cos(a) * 0.65] }
     return [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(at).find(([x, z]) => !this.#p.body.blocked(x, z) && !s.built.some(b => !b.site && !b.held && b.what !== 'line' && distanceTo(b, x, z) < 0.2) && !s.heaps.some(h => !h.in && Math.hypot(h.x - x, h.z - z) < 0.4)) ?? at(0)
   }
   /** He takes up the basket or the pot with all that is in it, if he can carry that. undefined: none stands here with something in it. */
-  lift(kind: string): string | undefined {
-    const s = this.#s, h = VESSELS[kind] ? this.#standing(kind) : undefined, goods = h && inside(h)
-    if (!h || !goods || !Object.keys(goods).length) return
+  lift(kind: string, said = ''): string | undefined {
+    const s = this.#s, h = VESSELS[kind] ? this.#standing(kind, said) : undefined, goods = h && inside(h), empty = !Object.keys(goods ?? {}).length
+    if (!h || !goods || (empty && this.#standing(kind) === h)) return
     const was = s.carry, have = Object.fromEntries(Object.entries(goods).map(([k, b]) => [k, b.n]))
     s.carry = Object.entries(h.has).reduce((g, [k, b]) => joined(g, k, b), was)
     if (this.#p.over()) { s.carry = was; return `The ${kind} is too heavy with all that is in it${Object.keys(was).length ? ' and with what you carry' : ''}. In it: ${words(have)}.` }
     s.heaps = s.heaps.filter(o => o.id !== h.id)
     const finds = this.#finds(h); s.items = s.items.map(i => { if (i.on !== h.id) return i; const { on: _, ...rest } = i; return rest }) // his paws do not hold them too
     this.#p.body.face([h.x, h.z]); this.#p.body.changed(`Took up the ${kind}`)
-    return `You took up the ${kind}, with ${words(have)} in it.${finds.length ? ` ${big(list(finds))} ${finds.length > 1 ? 'fall' : 'falls'} out and ${finds.length > 1 ? 'lie' : 'lies'} on the ground.` : ''}`
+    return `You took up the ${empty ? `empty ${kind}` : `${kind}, with ${words(have)} in it`}.${finds.length ? ` ${big(list(finds))} ${finds.length > 1 ? 'fall' : 'falls'} out and ${finds.length > 1 ? 'lie' : 'lies'} on the ground.` : ''}`
   }
   /** What he sees when he looks at one that stands there. */
   stands(kind: string): { text: string; at: [number, number] } | undefined {
     const h = VESSELS[kind] ? this.#standing(kind) : undefined
     if (!h) return
-    const goods = inside(h), finds = this.#finds(h), have = Object.fromEntries(Object.entries(goods).map(([k, b]) => [k, b.n])), rain = rainAt(this.#now, this.#s) * placeAt(this.#s.built, h).rain > 0.05
-    return { at: [h.x, h.z], text: `The ${stuff(kind).one} stands ${this.#there(h)}. ${Object.keys(have).length || finds.length ? `In it ${many(have) || Object.keys(have).length + finds.length > 1 ? 'lie' : 'lies'} ${list([...Object.entries(goods).map(([k, b]) => noted(k, b)), ...finds])}.` : 'It is empty.'}${rain ? ' The rain falls into it.' : ''}` }
+    const goods = inside(h), finds = this.#finds(h), have = Object.fromEntries(Object.entries(goods).map(([k, b]) => [k, b.n]))
+    return { at: [h.x, h.z], text: `The ${stuff(kind).one} stands ${this.#there(h)}. ${Object.keys(have).length || finds.length ? `In it ${many(have) || Object.keys(have).length + finds.length > 1 ? 'lie' : 'lies'} ${list([...Object.entries(goods).map(([k, b]) => noted(k, b)), ...finds])}.` : 'It is empty.'}${this.#rainsInto(h)}` }
   }
   /** The same in one line of all that he sees round him. */
-  tellsOf(h: Heap, where: string) { const goods = Object.entries(inside(h)); return goods.length ? `In a ${vesselOf(h)} that stands there (${where}): ${list(goods.map(([k, b]) => noted(k, b)))}.` : `An empty ${vesselOf(h)} stands there (${where}).` }
+  tellsOf(h: Heap, where: string) { const goods = Object.entries(inside(h)), at = [where, this.roof(h)].filter(Boolean).join(', '); return `${goods.length ? `In a ${vesselOf(h)} that stands there (${at}): ${list(goods.map(([k, b]) => noted(k, b)))}.` : `An empty ${vesselOf(h)} stands there (${at}).`}${grows('sense') ? this.#rainsInto(h) : ''}` }
 
   // ---- in words
 

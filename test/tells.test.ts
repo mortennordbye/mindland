@@ -1,11 +1,13 @@
 /** The world says what is there: which of his things fit a work, what is in his paws, his basket and his store, and what a thing is like that he looks at. */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { spot, thing } from './home.ts'
-import { his } from './his.ts'
+import { at, shelter, spot, thing } from './home.ts'
+import { his, WET } from './his.ts'
 import { wants, wantsOf } from '../src/server/begun.ts'
 import { presentOf } from '../src/server/present.ts'
 import { fill, form, FORMS, stuff, type FormName, type Have } from '../src/shared/craft.ts'
+import { outOf } from '../src/shared/made.ts'
+import { roofOver } from '../src/shared/store.ts'
 
 test('a work names those of his things that go into it, and what is not there', t => {
   const l = his(t), p = spot(12, 1, 2.2); l.stand(p); l.s.heaps = []
@@ -28,4 +30,46 @@ test('for each work: a kind is named only when it goes into it, and enough is re
       assert.doesNotMatch(says, /undefined|\d|, ,| {2}| a (?:[^ ]+ of )?(?:sticks|vines)\b/, says)
     }
   }
+})
+const basket = (l: ReturnType<typeof his>, has: Have, at: readonly [number, number]) => { const id = `h${++l.s.made}`; l.s.heaps = [...l.s.heaps, { id, x: at[0], z: at[1], into: 'basket', has: Object.fromEntries(['basket', ...Object.keys(has)].map(k => [k, { n: has[k] ?? 1, old: 0, wet: 0 }])) }]; return id }
+const holds = (l: ReturnType<typeof his>) => Object.fromEntries(Object.entries(l.s.carry).map(([k, b]) => [k, b.n]))
+
+test('"the basket with the leaves, ferns and sticks" is the whole basket, and "the leaves out of the basket" are the leaves', async t => {
+  const l = his(t), p = spot(12, 1, 2.2), full = { leaves: 4, fern: 3, stick: 2 }
+  for (const [what, off] of [['the basket with the leaves, ferns and sticks', 0.5], ['basket with all in it', 0.5], ['my basket and all that is in it', 0.5], ['the full basket', 0.5], ['basket full of leaves', 2.6]] as const) {
+    l.stand(p); l.s.carry = {}; l.s.heaps = []; basket(l, full, [p[0] + off, p[1]])
+    const { says } = await l.act('pick_up', { thing: what }); assert.match(says, /You took up the basket, with .* in it\./, `${what}: ${says}`); assert.deepEqual(holds(l), { basket: 1, ...full }); assert.equal(l.s.heaps.length, 0)
+  }
+  l.stand(p); l.s.carry = {}; l.s.heaps = []; basket(l, full, [p[0] + 0.5, p[1]])
+  await l.act('pick_up', { thing: 'the leaves out of the basket' }); assert.deepEqual(holds(l), { leaves: 4 })
+  l.stand(p); l.holds({ stone: 5 }); l.s.heaps = []; basket(l, { stone: 9 }, [p[0] + 0.5, p[1]])
+  assert.match((await l.act('pick_up', { thing: 'the basket with the stones' })).says, /^The basket is too heavy with all that is in it and with what you carry\. In it: 9 stones\.$/); assert.deepEqual(holds(l), { stone: 5 })
+})
+test('"the empty basket" and "the basket with the roots" are not the one that only stands nearer', async t => {
+  const l = his(t), p = spot(12, 1, 2.2)
+  for (const [what, has] of [['the empty basket', { basket: 1 }], ['basket with the herbs', { basket: 1, herbs: 2 }]] as const) {
+    l.stand(p); l.s.carry = {}; l.s.heaps = []; basket(l, { roots: 3 }, [p[0] + 0.4, p[1]]); basket(l, {}, [p[0], p[1] + 0.9]); basket(l, { herbs: 2 }, [p[0], p[1] - 1])
+    const { says } = await l.act('pick_up', { thing: what }); assert.deepEqual(holds(l), has, says)
+  }
+})
+test('a basket that he puts on or under something keeps its food, or he hears what stays in his paws', async t => {
+  const l = his(t), home = shelter(l.w), food = { basket: 1, roots: 5, herbs: 2 }, near = outOf(home, 0, 1.6), rack = thing(l.w, 'drying rack', { ...at(14, 6), turn: 0 }, { mix: fill(form('drying rack'), { stick: 9, vine: 3 }).mix })
+  for (const on of ['shelter', 'under the roof of my shelter', 'in the shelter']) for (const what of ['basket', 'the basket with the roots']) {
+    l.stand(near); l.s.heaps = []; l.holds(food); const { says } = await l.act('put_down', { what, on })
+    assert.match(says, /The basket stands .*under your roof now, with .*5 roots.* in it\./, `${what} ${on}: ${says}`); assert.deepEqual(holds(l), {}); assert.equal(l.s.heaps.length, 1); assert.equal(l.s.heaps[0]!.into, 'basket'); assert.ok(roofOver(l.s.built, l.s.heaps[0]!))
+  }
+  l.stand([rack.x, rack.z + 0.9]); l.s.heaps = []; l.holds(food); const { says } = await l.act('put_down', { what: 'basket', on: 'drying rack' })
+  assert.match(says, /You still hold 5 roots and 2 bunches of herbs\.$/); assert.deepEqual(holds(l), { roots: 5, herbs: 2 })
+  l.stand([rack.x, rack.z + 0.9]); l.s.heaps = []; l.holds(food); await l.act('put_down', { what: 'basket', on: 'beside the drying rack' }); assert.equal(l.s.heaps[0]!.into, 'basket'); assert.deepEqual(holds(l), {})
+})
+test('a basket says if it stands under his roof or in the open, and when the rain falls into it', t => {
+  const l = his(t, WET), home = shelter(l.w), [x, z] = outOf(home, 0, 1.4); l.stand([x, z]); l.s.heaps = []
+  const id = basket(l, { roots: 3 }, outOf(home, 0.6, 0)); const line = () => l.w.describe().split('\n').find(o => /basket/.test(o))!
+  assert.match(line(), /^In a basket that stands there \([^)]*, under your roof\): 3 roots\.( Some of the rain comes through and falls into it\.)?$/); assert.match(l.w.lookAt('basket'), /stands .*under your roof\./)
+  l.s.heaps = l.s.heaps.map(h => (h.id === id ? { ...h, x: x + 0.4, z: z + 0.9 } : h)); l.w.changed()
+  assert.match(line(), /^In a basket that stands there \([^)]*, in the open\): 3 roots\. The rain falls into it\.$/); assert.match(l.w.lookAt('basket'), /in the open\..* The rain falls into it\./)
+})
+test('what he lays down near his home, and not under its roof, lies in the open', async t => {
+  const l = his(t), home = shelter(l.w); l.stand(outOf(home, 0, 3)); l.s.heaps = []; l.holds({ herbs: 3 })
+  assert.match((await l.act('put_down', { what: 'herbs' })).says, /lie on the ground beside you now, in the open\./)
 })
