@@ -70,6 +70,12 @@ test('what he says is what he builds, with his old shelter beside the house or w
   assert.deepEqual(bad, [])
 })
 
+test('to go on with the roof is the roof of his house when beams lie there, and the shelter is mended by its own name', async t => {
+  const h = bench(t), go = async (word: string, wear: number) => { h.scene('shelter, beams', { pole: 6, rope: 3 }); h.s.built = h.s.built.map(b => (b.what === 'cover' ? { ...b, wear } : b)); const { says } = await h.act('go_on', { thing: word }); return { says, roof: h.s.built.some(b => b.what === 'roof') } }
+  for (const word of ['the roof of the house', 'the roof of my house', 'house']) { const o = await go(word, 0.5); assert.ok(o.roof, `${word}: ${o.says}`) }
+  for (const word of ['roof', 'the roof']) { const o = await go(word, 0); assert.ok(o.roof, `${word}: ${o.says}`) }
+  for (const word of ['the roof of my shelter', 'shelter']) { const o = await go(word, 0.5); assert.ok(!o.roof, `${word}: ${o.says}`) }
+})
 /** A thing of his some metres beside where he stands. */
 const beside = (h: ReturnType<typeof his>, what: Parameters<typeof thing>[1], d: number, more: Partial<Built> = {}) => { const at = spot(d, 0); return thing(h.w, what, { x: at[0], z: at[1], turn: 0 }, more) }
 test('he takes apart only the thing that he names, and no word costs him his bed', async t => {

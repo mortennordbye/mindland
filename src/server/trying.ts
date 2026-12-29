@@ -1828,9 +1828,10 @@ export class Trying {
 
   /** With "home": the house that he began and that is not whole, when his words are for a house or for a part of one, or when he names nothing. The one beside him comes first, and then the one with more of it. */
   #house(name: string): Home | undefined {
-    if (!grows('home') || (name && (NOT_IT.test(name) || !(ALL_OF_IT.test(name) || PART_OF_IT.test(name))))) return
+    const roof = grows('sense') && /\broof\b/i.test(name), of = roof ? name.replace(/\broof\b/gi, ' ') : name // the roof of the house, where its beams lie. The one of the shelter has its own words
+    if (!grows('home') || (name && (NOT_IT.test(of) || !(roof || ALL_OF_IT.test(name) || PART_OF_IT.test(name))))) return
     const here = this.#home('house'), whole = (h: Home) => h.parts.filter(p => p.left <= 0).length
-    return homesOf(this.#s.built).filter(h => h.kind === 'house' && nextOf(h) && this.#near(h) < SAME_HOUSE).sort((a, b) => Number(b === here) - Number(a === here) || whole(b) - whole(a) || this.#near(a) - this.#near(b))[0]
+    return homesOf(this.#s.built).filter(h => h.kind === 'house' && nextOf(h) && (!roof || nextOf(h) === 'roof') && this.#near(h) < SAME_HOUSE).sort((a, b) => Number(b === here) - Number(a === here) || whole(b) - whole(a) || this.#near(a) - this.#near(b))[0]
   }
   /** He goes on with a house of which no part is open: the next part that it can carry begins, of what he has here and in the way of his own tries. undefined: what is here is not enough for it, or he named another part. */
   #next(h: Home, name: string, hours: number, only?: Have): string | undefined {
