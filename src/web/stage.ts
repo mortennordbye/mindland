@@ -21,6 +21,9 @@ export function openStage(o: { renderer: THREE.WebGLRenderer; land: Scene; garde
   let side = 0, to = 0, far = 5, lift = 1.6, fresh = true, asked = 0, sky = 0, made = false, w = 0, h = 0, sharp = 0
   /** Is this spot in a trunk, in a rock or in a home that he is not in? */
   const solid = (v: View, x: number, z: number, mine: string | undefined) => treesNear(x, z, 5).some(t => Math.hypot(t.x - x, t.z - z) < t.trunk + 0.45) || rocksNear(x, z, 4).some(q => Math.hypot(q.x - x, q.z - z) < q.r + 0.4) || ![undefined, mine].includes(homeAt(v.state.built, x, z, 0.5)?.id)
+  /** How much a rock hides a point from the camera, and how near the camera is to a thing that would fill the picture, such as the mailbox. */
+  const rocky = (x: number, z: number, c: { x: number; z: number }) => { const dx = c.x - x, dz = c.z - z, far = Math.hypot(dx, dz) || 1; return rocksNear((x + c.x) / 2, (z + c.z) / 2, far / 2 + 3).reduce((n, q) => { const k = Math.min(1, Math.max(0, ((q.x - x) * dx + (q.z - z) * dz) / far ** 2)); return n + 4 * Math.max(0, 1.15 - Math.hypot(q.x - x - dx * k, q.z - z - dz * k) / (q.r + 0.1)) }, 0) }
+  const crowded = (v: View, c: { x: number; z: number }) => v.state.built.reduce((n, b) => n + (b.site || b.held ? 0 : 4 * Math.max(0, 1.6 - Math.hypot(b.x - c.x, b.z - c.z))), 0)
   /** Chooses the side with the fewest trees, and in a home the open one. */
   const choose = (v: View, x: number, z: number, heading: number, wide: number) => {
     const home = homeAt(v.state.built, x, z), others = homesOf(v.state.built).filter(p => p !== home), r = wide < 1 ? 5.6 : 5, built = v.state.built, feet = standing(built, x, z)
@@ -28,7 +31,7 @@ export function openStage(o: { renderer: THREE.WebGLRenderer; land: Scene; garde
       // From the open front, as far away as the trees and his other home leave room.
       let best = { side: home.turn, far: 2.6 }, least = Infinity
       for (const off of [0, 0.2, -0.2, 0.4, -0.4, 0.6, -0.6, ...(home.kind === 'shelter' ? [0.9, -0.9, 1.2, -1.2, 1.5, -1.5] : [])]) for (let r = 4.4; r >= 2.6; r -= 0.3) {
-        const a = home.turn + off, at = { x: x + Math.sin(a) * r, z: z + Math.cos(a) * r }, bad = 0.6 * Math.abs(off) + 0.5 * (4.4 - r) + (solid(v, at.x, at.z, home.id) ? 9 : 0) + (r < 3.2 ? 1 : 0) + Math.min(1, 0.4 * hidden(x, z, at)) + 4 * behindBuilt(built, x, z, { ...at, y: feet + 1 })
+        const a = home.turn + off, at = { x: x + Math.sin(a) * r, z: z + Math.cos(a) * r }, bad = 0.6 * Math.abs(off) + 0.5 * (4.4 - r) + (solid(v, at.x, at.z, home.id) ? 9 : 0) + crowded(v, at) + crowded(v, { x: at.x + (x - at.x) * 0.25, z: at.z + (z - at.z) * 0.25 }) + Math.min(3, rocky(x, z, at)) + (r < 3.2 ? 1 : 0) + Math.min(1, 0.4 * hidden(x, z, at)) + 4 * behindBuilt(built, x, z, { ...at, y: feet + 1 })
         if (bad < least) { least = bad; best = { side: a, far: r } }
       }
       const low = home.kind === 'house' && others.some(p => p.kind === 'shelter' && within(home, p.x, p.z, 4) && local(home, p.x, p.z)[1] > 0) // over the shelter that stands before his house
@@ -43,14 +46,15 @@ export function openStage(o: { renderer: THREE.WebGLRenderer; land: Scene; garde
     const a = Math.atan2(sx - x, sz - z), half = Math.tan(((wide < 1 ? 46 : 36) * Math.PI) / 360) * wide * 0.64, built = v.state.built, y = standing(built, x, z) + 1.5
     let best = { side: a, far: 6, k: 0.5 }, least = Infinity
     // An animal far from him stands in front, and he is small behind it. Else it would be a dot in the grass.
-    const away = Math.hypot(sx - x, sz - z), spots = [...Array(20).keys()].flatMap(i => [3.8, 4.6, 5.6, 6.8].map(r => [(i * Math.PI) / 10, r, 0.3 * (r - 3.8) + 0.4 * Math.max(0, away - 6)] as const)).concat(away > 6 ? [-0.24, -0.12, 0, 0.12, 0.24].flatMap(off => [2.4, 3.2].map(d => [off, away + d, 0.5] as const)) : [])
+    const away = Math.hypot(sx - x, sz - z), spots = [...Array(20).keys()].flatMap(i => [3.8, 4.6, 5.6, 6.8].map(r => [(i * Math.PI) / 10, r, 0.3 * (r - 3.8) + 0.4 * Math.max(0, away - 6)] as const)).concat(away > 6 ? [-0.24, -0.12, 0, 0.12, 0.24].flatMap(off => [3.9, 4.8].map(d => [off, away + d, 0.5] as const)) : [])
     for (const [turn, r, costs] of spots) {
       const side = a + turn, c = { x: x + Math.sin(side) * r, z: z + Math.cos(side) * r, y }, near = Math.hypot(c.x - sx, c.z - sz)
       if (near < 1.8) continue
-      const hides = (solid(v, c.x, c.z, undefined) ? 9 : 0) + hidden(x, z, c, built) + 0.7 * hidden(sx, sz, c, built) + costs + 0.05 * Math.min(8, near) + 0.35 * (1 - Math.cos(side - heading))
+      // The camera goes a little nearer and round him, and stays out of trunks and homes there too.
+      const hides = ([[0, 1], [0.05, 1], [0.09, 0.9], [0.3, 0.8]].some(([on, k]) => solid(v, x + Math.sin(side + on!) * r * k!, z + Math.cos(side + on!) * r * k!, undefined)) ? 9 : 0) + crowded(v, c) + rocky(x, z, c) + 0.7 * rocky(sx, sz, c) + hidden(x, z, c, built) + 0.7 * hidden(sx, sz, c, built) + costs + 0.05 * Math.min(8, near) + 0.35 * (1 - Math.cos(side - heading))
       if (hides < least) for (const k of [0.25, 0.4, 0.55]) {
-        const to = Math.atan2(x + (sx - x) * k - c.x, z + (sz - z) * k - c.z), off = (px: number, pz: number) => { const b = Math.atan2(px - c.x, pz - c.z) - to, by = Math.atan2(Math.sin(b), Math.cos(b)); return Math.abs(by) > 1.4 ? 9 : Math.abs(Math.tan(by)) }
-        const bad = hides + 8 * (Math.max(0, off(x, z) - half) + Math.max(0, off(sx, sz) - half)) + 0.4 * Math.max(off(x, z), off(sx, sz))
+        const to = Math.atan2(x + (sx - x) * k - c.x, z + (sz - z) * k - c.z), turned = (px: number, pz: number) => { const b = Math.atan2(px - c.x, pz - c.z) - to; return Math.atan2(Math.sin(b), Math.cos(b)) }, off = (px: number, pz: number) => { const by = Math.abs(turned(px, pz)); return by > 1.4 ? 9 : Math.tan(by) }
+        const bad = hides + 8 * (Math.max(0, off(x, z) - half) + Math.max(0, off(sx, sz) - half)) + 0.4 * Math.max(off(x, z), off(sx, sz)) + (near < r && turned(sx, sz) > -0.06 ? 0.8 : 0) + 8 * Math.max(0, 0.24 - Math.abs(turned(sx, sz) - turned(x, z))) // nobody stands behind him, and the words stand at the left, below: what is near stands at the right
         if (bad < least) { least = bad; best = { side, far: r, k } }
       }
     }
@@ -68,7 +72,7 @@ export function openStage(o: { renderer: THREE.WebGLRenderer; land: Scene; garde
       it = undefined
       if (s.see && !sky && !homeAt(v.state.built, p.x, p.z)) {
         const d = Math.hypot(s.see[0] - p.x, s.see[1] - p.z)
-        if (d > 0.5 && d < 14) { const b = both(v, p.x, p.z, p.heading, s.see, wide); side = b.side; far = b.far; lift = 1.5; it = { x: (s.see[0] - p.x) * b.k, z: (s.see[1] - p.z) * b.k } }
+        if (d > 0.5 && d < 14) { const b = both(v, p.x, p.z, p.heading, s.see, wide); side = b.side; far = b.far; lift = b.far > 8 ? 1.25 : 1.5; it = { x: (s.see[0] - p.x) * b.k, z: (s.see[1] - p.z) * b.k } }
       }
       still = !!homeAt(v.state.built, p.x, p.z); pull = 1; to = side; fresh = true; asked = 0
     },
@@ -83,7 +87,7 @@ export function openStage(o: { renderer: THREE.WebGLRenderer; land: Scene; garde
       if (jump) { if (!fresh) { it = undefined; const c = choose(v, p.x, p.z, p.heading, cam.aspect); side = to = c.side; far = c.far; lift = c.lift } him.copy(want) } else him.lerp(want, 1 - Math.exp(-dt * 6))
       if (sec - asked > 1.2 && !how.still && !sky && !it) { asked = sec; if (!homeAt(v.state.built, p.x, p.z) && hidden(p.x, p.z, cam.position, v.state.built) > 0.9) { const c = choose(v, p.x, p.z, to, cam.aspect); to = c.side; lift = c.lift } }
       side += Math.atan2(Math.sin(to - side), Math.cos(to - side)) * (1 - Math.exp(-dt * 2))
-      const k = how.still ? 1 : 1 - (1 - ease(sec / 1.9)) * (how.soft ? 0.12 : 1), a = side + (how.still || still ? 0 : (1 - k) * 0.5 + sec * 0.018), r = (how.big ? 0.82 : 1) * far * (1 + (1 - k) * 2.6 - (how.still ? 0 : 0.012 * Math.min(sec, 20))), up = lift + (1 - k) * 7
+      const calm = Math.min(1, 7 / far), k = how.still ? 1 : 1 - (1 - ease(sec / 1.9)) * (how.soft ? 0.12 : 1) * calm, a = side + (how.still || still ? 0 : ((1 - k) * 0.5 + sec * 0.018) * calm), r = (how.big ? 0.82 : 1) * far * (1 + (1 - k) * 2.6 - (how.still ? 0 : 0.012 * Math.min(sec, 20))), up = lift + (1 - k) * 7
       // Never from inside a trunk or behind a wall: then it comes nearer.
       const mine = homeAt(v.state.built, p.x, p.z)?.id
       let free = 1
