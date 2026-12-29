@@ -119,7 +119,6 @@ function itemsOf(list: Moment<Kept>[], marks: Mark[], from: number, to: number, 
     if (text.startsWith('Saw that ')) it.line = up(it.line)
     if (verb === 'Ate' || verb === 'Cooked') it.food = plainFood(of.replace(/ over the fire$/, ''))
     if (verb === 'Drank') it.food = 'water'
-    if (text === 'Lay awake') it.big = ['He lay awake for a while.', ofHim(v.next?.stirs?.why[0] ?? '')].join(' ').trim()
     if (it.topic === 'stuff' || it.topic === 'water') { const [what = '', where] = of.replace(/^(?:down|up) /, '').split(/ (?=(?:in|on) (?:the|a) )/); it.food = plainFood(what); it.key = `${verb} ${it.food.replace(/s$/, '')} ${where ?? ''}`.trim() } else if (it.topic !== 'made') it.key = text.replace(/\d+ /g, '')
     if (it.topic === 'water' && verb === 'Gathered' && s.built.some(b => b.what === 'fish trap' && Math.hypot(b.x - it.shot.x, b.z - it.shot.z) < 4)) it.line = `Took ${of} from the trap`
     // What he built is found by its name and its time, or by the work itself, so the story knows if it is a part of his home.
@@ -132,6 +131,7 @@ function itemsOf(list: Moment<Kept>[], marks: Mark[], from: number, to: number, 
     }
     if (it.topic === 'fire') { const f = s.fires.find(f => Math.hypot(f.x - it.shot.x, f.z - it.shot.z) < 4); if (f) it.shot.see = [round(f.x), round(f.z)] }
     it.big = it.still ?? `${isHis(text) && !text.startsWith('Saw that ') ? `He ${low(it.line)}` : it.line}${first ? FIRST : ''}.`
+    if (text === 'Lay awake') it.big = ['He lay awake for a while.', ofHim(v.next?.stirs?.why[0] ?? '')].join(' ').trim()
     if (first) { it.line += FIRST; it.k = Math.max(it.k + 12, hit?.[2] === 0 ? 0 : 40) }
     if (it.topic === 'stuff' && verb === 'Walked') it.k = 0
   }
