@@ -1173,6 +1173,11 @@ export class Trying {
     const s = this.#s, n = name.toLowerCase().trim(), only = n.replace(/^(the|my|an?|one|\d+) /, ''), here = s.items.filter(i => s.holding === i.id || this.#near(i) < REACH)
     return here.find(i => (parse(n) ? only === i.name : n.endsWith(i.name))) ?? calledSo(here, only, i => (s.holding === i.id ? 0 : this.#near(i)))
   }
+  /** The spool of red thread ties nothing. That does not say that thread is too weak. What stands already can be tied with something else, so only loose stuff is named. */
+  #onSpool(t: Try, all: Have): string {
+    const k = [...t.things, t.on ?? ''].filter(o => !this.#lies(o) && !this.#thing(o)).map(o => parse(o)).find(p => p && all[p.what]), one = k && (k.n === 1 || all[k.what] === 1)
+    return `The thread stays on the spool, and ${k ? `the ${one ? stuff(k.what).one : stuff(k.what).many} ${one ? 'is' : 'are'} not tied` : 'nothing is tied with it'}.`
+  }
   /** What somebody beside him sees him try: the act and the things. Never his own words for what it should become. */
   #aim(t: Try): string {
     const s = this.#s, act = t.action.toLowerCase().trim(), name = (o = '') => { const n = o.toLowerCase().trim(), p = parse(n) ?? groupIn(n, () => 1); return s.items.find(i => n.endsWith(i.name))?.name ?? (p ? (p.n === 1 ? stuff(p.what).one : plainOf(p.what)) : (this.#thing(n) ?? this.#lies(n))?.name) }
@@ -1287,6 +1292,7 @@ export class Trying {
       if (here) { have[p.what] = Math.min(here, (have[p.what] ?? 0) + (p.n || here)); if (!p.n) open.add(p.what) }
       else if (act === 'hit' && this.#lies(thing)) { const item = this.#lies(thing)!; if (item.id === 'stone') blow = true; else found ??= item }
       else if (p && (act === 'cut' || act === 'hit') && ['stick', 'pole', 'log', 'bark'].includes(p.what) && treeNear(s.x, s.z)) on += ` tree ${thing.toLowerCase()}`
+      else if (p && act === 'tie' && grows('lore') && this.#lies(thing)?.id === 'spool') return this.#onSpool(t, all)
       else if (p && this.#lies(thing)) return `The ${this.#lies(thing)!.name} stays as it is, and nothing comes of it.` // the clay cup is no clay
       else if (p && !/tree|fire|water|ground/.test(thing.toLowerCase()) && !this.#thing(thing)) return `You have no ${plainOf(p.what)} in your paws or beside you.${this.#other(p.what)}${this.#loose(p.what) || this.#onTree(p.what)}`
       else if (p || /tree|fire|water|ground|earth|grass|soil/.test(thing.toLowerCase()) || this.#thing(thing)) on += ` ${thing.toLowerCase()}`
