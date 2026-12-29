@@ -24,6 +24,9 @@ const times = (n: number) => (n === 2 ? 'twice' : `${n} times`)
 /** "3 bunches of long grass" to "long grass". */
 export const plainFood = (t: string) => t.replace(/^(?:some|a|an|\d+) /, '').replace(/^(?:handfuls?|pieces?|bunch(?:es)?|armfuls?) of /, '').replace(/(, | and )\d+ (?:(?:handfuls?|heads?|bunch(?:es)?|armfuls?) of )?/g, '$1')
 
+/** A cause of stirs.ts for one who looks. */
+const ofHim = (t: string) => t.replace(/\byour\b/g, 'his').replace(/\b(with|meet|beside|woke|stung) you\b/g, '$1 him').replace(/\byou were\b/g, 'he was').replace(/^You were\b/, 'He was').replace(/^You\b/, 'He').replace(/\byou\b/g, 'he')
+
 /** The things of a time that he did or that one beside him could see, each once and in order. i: the number of its moment. */
 export function* eventsOf(inside: Moment<Kept>[], from: number, to: number): Generator<{ at: number; text: string; i: number }> {
   const seen = new Set<string>()
@@ -42,7 +45,7 @@ const THEMES: Record<Topic, Theme> = { home: 'moss', fire: 'fire', animals: 'daw
 /** What an event is about, and how good it is to look at. The first one that fits counts. */
 const KINDS: [is: RegExp, topic: Topic, k: number][] = [
   [/^(?:Built|Finished) /, 'made', 66], [/^Worked on /, 'made', 40], [/^Mended /, 'made', 40], [/^Tried to make a fire/, 'fire', 32], [/^Made a fire/, 'fire', 48], [/^Put wood on the fire/, 'fire', 10], [/^Cooked /, 'fire', 42],
-  [/^Made /, 'made', 50], [/^Changed /, 'made', 24], [/^Sang /, 'art', 45], [/^Played /, 'art', 45], [/^Drew /, 'art', 50], [/^(?:Wrote|Put a letter) /, 'art', 42], [/^Gave food to |^Put food on the grass for |^Stroked |^Saw that /, 'animals', 46], [/^Milked /, 'animals', 44],
+  [/^Made /, 'made', 50], [/^Changed /, 'made', 24], [/^Lay awake$/, 'bed', 40], [/^Sang /, 'art', 45], [/^Played /, 'art', 45], [/^Drew /, 'art', 50], [/^(?:Wrote|Put a letter) /, 'art', 42], [/^Gave food to |^Put food on the grass for |^Stroked |^Saw that /, 'animals', 46], [/^Milked /, 'animals', 44],
   [/^Saw an? [a-z ]*(?:slope|egg|camp)/, 'own', 34], [/^Saw smoke |^Saw new |^Saw old |^Saw foot|^Saw feathers /, 'own', 34], [/^Saw /, 'animals', 34], [/^(?:Planted|Harvested|Watered|Pulled weeds|Dug a row) ?/, 'garden', 44],
   [/^Caught /, 'water', 44], [/^Went (?:out on|over) the water/, 'water', 52], [/^(?:Gathered|Took|Picked up) (?:\d+ )?fish$/, 'water', 34], [/^(?:Broke|Cut|Peeled) /, 'made', 34], [/^(?:Hung|Dried) /, 'made', 30], [/^Tried something\. |^Tried to /, 'own', 30],
   [/^Gathered /, 'stuff', 16], [/^(?:Laid|Put|Picked|Took) /, 'stuff', 5], [/^Ate /, 'self', 20], [/^Drank /, 'self', 12], [/^Washed/, 'self', 20], [/^Walked /, 'stuff', 0],
@@ -128,6 +131,7 @@ function itemsOf(list: Moment<Kept>[], marks: Mark[], from: number, to: number, 
     }
     if (it.topic === 'fire') { const f = s.fires.find(f => Math.hypot(f.x - it.shot.x, f.z - it.shot.z) < 4); if (f) it.shot.see = [round(f.x), round(f.z)] }
     it.big = it.still ?? `${isHis(text) && !text.startsWith('Saw that ') ? `He ${low(it.line)}` : it.line}${first ? FIRST : ''}.`
+    if (text === 'Lay awake') it.big = ['He lay awake for a while.', ofHim(v.next?.stirs?.why[0] ?? '')].join(' ').trim()
     if (first) { it.line += FIRST; it.k = Math.max(it.k + 12, hit?.[2] === 0 ? 0 : 40) }
     if (it.topic === 'stuff' && verb === 'Walked') it.k = 0
   }

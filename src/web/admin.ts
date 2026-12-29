@@ -118,7 +118,7 @@ function drawNow(n: Now) {
   $('called').textContent = n.named ? n.name : 'He has none'
   $('doing').textContent = [howHeIs(s, n.now, n.name), s.died ? 'He has no thoughts any more, and nothing costs money. His diary, his memories and his days stay. You can bring him back here. A new life comes only if you decide it: npm run new-life.' : doing(s, n.sitting)].filter(Boolean).join(' ')
   $('feeling').textContent = n.feeling.word[0]!.toUpperCase() + n.feeling.word.slice(1)
-  $('why').textContent = `${n.feeling.own ? `His own word. ${n.feeling.why}` : 'From his mood. He has not said a word for it lately.'} Mood ${Math.round(s.mood.level)} of 100.`
+  $('why').textContent = `${n.feeling.own ? `His own word. ${n.feeling.why}` : 'From his mood. He has not said a word for it lately.'} Mood ${Math.round(s.mood.level)} of 100.${n.next?.stirs?.why.length ? ` What got to him, in the words that he reads: ${n.next.stirs.why.join(' ')}` : ''}`
   if (s.died) { $('feeling').textContent = 'Nothing any more'; $('why').textContent = '' }
   $('self').textContent = n.self || 'Nothing yet. He may write it after a night.'
   $('selves').textContent = n.selves ? `Version ${n.selves}. The older ones are under Memory.` : ''

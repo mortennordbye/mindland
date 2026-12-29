@@ -122,7 +122,7 @@ export class Inner {
     const n = needs(s, now), was = this.#was, mood = s.mood.level
     const body = !was ? 0 : (['food', 'water', 'sleep', 'warm', 'calm', 'fun', 'company', 'purpose'] as const).reduce((sum, k) => { const d = n[k] - was.n[k]; return sum + (d > 0 ? d / 90 : k === 'warm' || k === 'calm' ? d / 45 : 0) }, 0)
     const tells = tone(mine.join(' ')) // with "voice" he grumbles all day, and that does not make his day a bad one
-    const felt = Math.min(1, Math.max(-1, (was ? (mood - was.mood) / 10 / (1 + (now - was.at) / HOUR) + body : 0) + (tells < 0 && grows('voice') ? 0.2 : 0.6) * tells))
+    const felt = Math.min(1, Math.max(-1, (was ? (mood - was.mood) / 10 / (1 + (now - was.at) / HOUR) + body : 0) + (grows('voice') && (tells < 0 || grows('stirs')) ? 0.2 : 0.6) * tells))
     const said = words(mine.join(' ')), things = this.#with(acts.filter(a => a.ok !== false && a.done !== false), place, now).map(t => ({ ...t, much: t.much * ([...words(t.name)].some(x => said.has(x)) ? 2 : 1) }))
     w.pleases(tastes.live(things, felt, place, now, s.born))
     this.#was = { at: now, mood: w.state.mood.level, n: needs(w.state, now) }

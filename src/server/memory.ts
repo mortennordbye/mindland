@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import { DAY, dayNumber, HOUR, timeWords } from '../shared/clock.ts'
 import { alike, mine, words } from './alike.ts'
+import { grows } from '../shared/grow.ts'
 import { load, save, saveLater } from './keep.ts'
 import { setBack } from './pause.ts'
 import { PALE_FOR, sleepsIn, THOUGHT, WRONG, sorted, stays, UNCLEAR, weigh, wornOf, type Know, type Night, type Part, type Sleep } from './night.ts'
@@ -27,10 +28,11 @@ export type Moment = {
   worn?: number // 0 to 1: how unclear it is after a bad sleep
   dim?: number // when he woke up too early, and it was unclear
   pale?: number // when a night let it go. For some days a piece of it can still come back
+  got?: number // 0 to 1: how much it got to him. Only with "stirs", see stirs.ts
   piece?: true // only a piece is left: he does not know from when or where. See angel.ts
 }
 /** A moment as it comes. */
-export type Fresh = Pick<Moment, 'at' | 'text' | 'kind' | 'place' | 'feeling' | 'mood' | 'strength' | 'deep' | 'held'>
+export type Fresh = Pick<Moment, 'at' | 'text' | 'kind' | 'place' | 'feeling' | 'mood' | 'strength' | 'deep' | 'held' | 'got'>
 export type Self = { at: number; text: string }
 type File = {
   next: number; moments: Moment[]; selves: Self[]; dreams: Self[]; dreamed: number
@@ -130,9 +132,9 @@ export class Memory {
   }
   #add(m: Fresh): Moment {
     const f = this.#f, small = m.kind === 'small', same = f.moments.find(o => o.text === m.text && m.at - o.at < 2 * DAY && !o.pale && (!small || (o.held && o.place === m.place)))
-    if (same) { if (!small) same.back++; delete same.but; if (same.held) same.times = (same.times ?? 1) + 1; same.last = m.at; return same } // the same thing again makes it stronger, not double
+    if (same) { if (!small) same.back++; delete same.but; if (same.held) same.times = (same.times ?? 1) + 1; same.last = m.at; if (m.got && m.got > (same.got ?? 0)) same.got = m.got; return same } // the same thing again makes it stronger, not double
     // A strong feeling, good or bad, makes a strong memory.
-    const made: Moment = { ...m, id: f.next++, strength: Math.min(1, m.strength + Math.abs(m.mood - 55) / 200), back: 0, last: m.at, ...(this.air.length && { with: this.air }) }
+    const made: Moment = { ...m, id: f.next++, ...(grows('stirs') && { got: m.got ?? 0 }), strength: Math.min(1, m.strength + (grows('stirs') ? 0.25 * (m.got ?? 0) : Math.abs(m.mood - 55) / 200)), back: 0, last: m.at, ...(this.air.length && { with: this.air }) }
     f.moments.push(made)
     if (speech(made)) this.#spoken++
     // Many voices push out only other voices, never his own life.
@@ -140,6 +142,9 @@ export class Memory {
     else if (f.moments.length > MOST) this.#fade(m.at, o => !stays(o))
     return made
   }
+
+  /** Only with "stirs": what happened just now got to him after all, as the third time in vain. since: when his act began. */
+  gotTo(texts: readonly string[], since: number, got: number) { const m = this.#f.moments.findLast(m => m.last >= since && texts.includes(m.text)); if (m && got > (m.got ?? 0)) { m.strength = Math.min(1, m.strength + 0.25 * (got - (m.got ?? 0))); m.got = got; saveLater(this.#file, this.#f) } }
 
   /** The weakest moment of this kind goes. */
   #fade(now: number, of: (m: Moment) => boolean) {
@@ -161,7 +166,7 @@ export class Memory {
       if (m.kind === 'small' && fits < 0.4) return [] // a walk to the water comes back only when that is what it is about
       if (strong < 0.04 || (!fits && more < 0.3 && !(here && strong > 0.3))) return []
       const again = m.back ? 0.8 * 0.5 ** ((now - m.last) / DAY / 3) : 0 // what was in his mind some hours ago does not come at once again
-      return [{ m, score: fits * (0.25 + 1.2 * strong) + here + more + 0.6 * strong + 0.15 * (1 - Math.abs(m.mood - mood) / 100) - again }]
+      return [{ m, score: fits * (0.25 + 1.2 * strong) + here + more + 0.6 * strong + (grows('stirs') ? 0.4 : 0.15) * (1 - Math.abs(m.mood - mood) / 100) - again }]
     }).sort((a, b) => b.score - a.score).filter(f => !f.m.pale || !pale++).slice(0, most).map(f => f.m) // one piece at a time, and each one comes once
   }
 
