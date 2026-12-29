@@ -28,6 +28,7 @@ import { namesWork, promises, serves } from './chosen.ts'
 import type { Memory } from './memory.ts'
 import { ALL_TOOLS, INSIDE, toolsFor } from './mind-tools.ts'
 import { THOUGHT, UNCLEAR } from './night.ts'
+import { Rounds } from './rounds.ts'
 import { cut, saidLine, SPEAKS, whole, type Speech } from './speech.ts'
 import { dayGone, dreamCost, gapAfter, LEFT, notHis, STOPPED, stopsChain, type Last } from './pace.ts'
 import { HEAD, lastWords, outcomes, TalkFile, type Held, type LastWords } from './talk.ts'
@@ -139,6 +140,7 @@ export class Mind {
   #planned = 0 // when he last saw his plan, or wrote it
   #tries = 0 // thoughts in a row in which something did not work, and nothing was made
   #last: Last | undefined // what the last thought came to, for the rest after it. Only with "pace"
+  #rounds = new Rounds() // where his stuff lay after his last acts. Only with "pace"
   #still = 0 // looks in a row with nothing new in them
   #fresh = 0 // new lines in this look
   #ahead: number | undefined // his last thought stands in the future, because a clock was put back. Then the rest counts from here
@@ -695,6 +697,7 @@ export class Mind {
     let came: string[] = [], stopped: '' | typeof STOPPED | typeof LEFT = '' // what he did not make since this look, and what he reads for the rest of the row, when it waits
     this.#still = this.#fresh ? 0 : this.#still + 1
     const head = thoughtIn(calls[0]?.input) // in a row the other acts often have no thought of their own, and they are for the same thing
+    let round = 0; if (quick) this.#rounds.after(world.state, world.now())
     for (const [i, c] of calls.entries()) {
       if (over()) return
       const slept = world.state.activity.kind === 'sleep' // his body was faster than his mind
@@ -736,10 +739,11 @@ export class Mind {
       if (!quick) continue
       const inside = INSIDE.has(c.name), act = { name: c.name, ok, worked: worked && !failed.has(i), took: world.now() - start } // what is only in his head breaks no row
       acts.push(act)
+      round = Math.max(round, this.#rounds.after(world.state, world.now(), act.ok && act.worked && MAKES.has(c.name)))
       came = notHis(world.state.events.filter(e => !before.has(e)).map(e => e.text))
       if (stopsChain(inside ? { ok: true, worked: true } : act, came, was, step_())) stopped = came.length || step_() > was ? STOPPED : LEFT
     }
-    if (quick) this.#last = { at: world.now(), acts, news: came.length > 0, step: step_(), newLines: this.#fresh, still: this.#still }
+    if (quick) this.#last = { at: world.now(), acts, news: came.length > 0, step: step_(), newLines: this.#fresh, still: this.#still, round }
     if (quick) { const rode = world.grown.by('ride', r => r.spare()) ?? 0; this.#rode = came.length || step_() >= 3 ? 0 : rode }
     this.#inner.after(did.map((d, i) => (failed.has(i) || unsure.has(i) ? { ...d, done: false } : d)), step.self ?? [], this.#here().place)
     // A try is what he does with his paws, or a way that he wanted to go. What he makes ends the row, and what only keeps him alive changes nothing.

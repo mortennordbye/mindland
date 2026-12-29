@@ -10,9 +10,10 @@ import { Journal } from '../src/server/journal.ts'
 import { Memory } from '../src/server/memory.ts'
 import { dearest, Mind } from '../src/server/mind.ts'
 import { toolsFor } from '../src/server/mind-tools.ts'
-import { AFTER, CAREFUL, dayGone, dreamCost, gapAfter, HELD, LEFT, notHis, QUICK, REST, SOON, STOPPED, stopsChain, THOUGHT, type Last, type Rests } from '../src/server/pace.ts'
+import { AFTER, CAREFUL, dayGone, dreamCost, gapAfter, HELD, LEFT, notHis, QUICK, REST, ROUND, SOON, STOPPED, stopsChain, THOUGHT, type Last, type Rests } from '../src/server/pace.ts'
 import { World } from '../src/server/world.ts'
-import { DAY, HOUR, hourOf } from '../src/shared/clock.ts'
+import { Rounds } from '../src/server/rounds.ts'
+import { DAY, HOUR, hourOf, MINUTE } from '../src/shared/clock.ts'
 import { STAR } from '../src/shared/hand.ts'
 import { poseAt, STARTLED, walkEnd } from '../src/shared/state.ts'
 import { Virtual } from '../tools/virtual.ts'
@@ -149,6 +150,7 @@ function live({ kind = 'busy', price = 1, usd: each = 0.0007, keep, limit = 1, d
   const costs = keep && bill(keep), dream = night_ * price, early = first * price, dear = DEAREST * price, over = () => (sense ? today() + LONGEST_THOUGHT * price > limit : today() >= limit); let usd = each * price
   let seed = 7; const chance = () => (seed = (seed * 16807) % 2147483647) / 2147483647
   const start = Date.parse(from), end = start + days * 24 * 3_600_000, paid = new Map<string, number>()
+  const lay = [[], []] as [number[], number[]]
   let t = start, thoughts = 0, answers = 0, unheard = 0, longest = 0, noon = 0, waited = 0, on = '', next = start, l: Last | undefined, slept = -1, still = 0
   const today = () => paid.get(oslo(clock(t)).day) ?? 0, pay = (n: number) => { const d = oslo(clock(t)).day; paid.set(d, (paid.get(d) ?? 0) + n) }
   for (; t < end; t += 1000) {
@@ -166,10 +168,12 @@ function live({ kind = 'busy', price = 1, usd: each = 0.0007, keep, limit = 1, d
     pay(usd); thoughts++; waited = 0
     const x = chance(), took = kind === 'round' ? (thoughts % 2 ? 18_000 : 0) : kind === 'restless' ? 0 : kind === 'quiet' ? (x < 0.3 ? 60_000 : -1) : x < 0.45 ? 0 : x < 0.85 ? 20_000 + chance() * 60_000 : 300_000, fresh = kind !== 'quiet' || took > 0 || chance() < 0.2
     still = fresh ? 0 : still + 1; next = t + 5000 + Math.max(0, took)
-    l = { at: clock(next), acts: took < 0 ? [] : [act(took, true, true, took === 300_000 ? 'rest' : 'gather')], news: false, step: 0, newLines: fresh ? 1 : 0, still }
+    l = { at: clock(next), acts: took < 0 ? [] : [act(took, true, true, took === 300_000 ? 'rest' : 'gather')], news: false, step: 0, newLines: fresh ? 1 : 0, still, ...(kind === 'round' && { round: lately(lay[thoughts % 2]!, now) }) }
   }
   return { thoughts, answers, unheard, longest: longest / 60_000, noon: noon / 1000, most: Math.max(...paid.values()), cost: [...paid.values()].reduce((a, b) => a + b, 0) }
 }
+/** The same stuff lay just so: how often in the last two hours of his. */
+const lately = (all: number[], now: number) => { const n = all.filter(at => at <= now && now - at < 2 * HOUR).length; all.push(now); return n }
 const SUMMER = '2027-07-09T22:00Z' // midnight in Oslo, and there he falls asleep 40 minutes before the next one
 
 test('pace: a whole day without visitors stays under its part of the limit, by one thought at most', () => {
@@ -230,17 +234,39 @@ test('pace: with two dollars a dear day never passes the limit, and in the eveni
   }
 })
 
-// He takes sticks up and lays them down again, all day. Each look has a new line, so the pauses for "nothing new" do not come. Only two things slow him: the act that took no time, and the line of the money.
-test('pace: a round of acts that work and are of no use is slowed by the money, and not by the pauses for "nothing new"', async () => {
+// He takes sticks up and lays them down again, all day. Each look has a new line, so the pauses for "nothing new" do not come.
+test('pace: a round of acts that work and are of no use soon gets the long pauses', async () => {
   const at: number[] = [], usd = 0.0012, dir = mkdtempSync(join(tmpdir(), 'ai-round-'))
   await life({ dir: join(dir, 'l'), days: 3, seed: 420, life: 1, usd, grow: ['drive', 'needs', 'pace', 'sense'], policy: w => [w.state.carry.stick ? { name: 'put_down', input: { what: 'sticks' } } : { name: 'gather', input: { what: 'sticks' } }], watch: (w, clock) => {
     const s = w.state; s.heaps.push({ id: 'h1', x: s.x + 1, z: s.z, has: { stick: { n: 3, old: 0, wet: 0 } } })
-    return p => { Object.assign(s.body, { food: 90, water: 90, warm: 80, health: 100 }); if (!p.output_config?.format) at.push(clock.now()) }
+    return p => { Object.assign(s.body, { food: 90, water: 90, warm: 80, health: 100 }); Object.assign(s, { relieved: clock.now(), washed: clock.now(), drank: clock.now() }); if (!p.output_config?.format) at.push(clock.now()) }
   } })
   const gaps = at.slice(1).map((t, i) => t - at[i]!), days = new Map<string, number>(); for (const t of at) days.set(dayIn(t), (days.get(dayIn(t)) ?? 0) + usd)
-  assert(gaps.slice(0, 100).every(g => g < 30_000), 'the round goes on'); assert(gaps.some((g, i) => i > 100 && g > 120_000), 'then the money makes him slow'); for (const [d, n] of days) assert(n <= REST + usd, `${d}: ${n}`)
-  // The same with two dollars: the money stops him later, but the line of the day holds.
+  assert(gaps.slice(0, 3).every(g => g < 30_000), `${gaps.slice(0, 12)}`); assert(gaps.slice(8, 30).every(g => g >= 120_000), `${gaps.slice(0, 60)}`); assert(gaps.slice(3, 100).every(g => g >= 40_000), 'also when a need hurts'); for (const [d, n] of days) assert(n <= REST + usd, `${d}: ${n}`)
+  // With two dollars and nobody there, the pauses alone keep him far under the line.
+  const two = live({ kind: 'round', usd, limit: 2, dream: 0, sense: true, days: 2 }); assert(two.most < 0.4, JSON.stringify(two))
   for (const [limit, watched] of [[1, false], [1, true], [2, false], [2, true]] as const) { const r = live({ kind: 'round', usd, limit, dream: 0, sense: true, days: 2, watched: () => watched }); assert(r.most <= (watched ? CAREFUL : REST) * limit + usd, JSON.stringify(r)); assert(r.longest < 10) }
+})
+
+test('pace: the rest after a round, and work that is none', () => {
+  const o = { acts: [act(60_000)] }; assert.deepEqual([0, 1, 2, 3, 4, 9].map(round => rest({ ...o, round })), [4, 4, 40, 120, 240, 240]); assert.equal(rest({ ...o, round: 9, news: true }), 15); assert.equal(rest({ ...o, round: 9, step: 3 }), 40, 'pain does not let him rest long'); assert.equal(rest({ ...o, round: 9 }, { watched: true }), 25)
+  const g = (all: Record<string, number>) => Object.fromEntries(Object.entries(all).map(([k, n]) => [k, { n, old: 0, wet: 0 }]))
+  /** Moments one after the other: his paws, and what lies at each metre. Gives the most that one of them says. */
+  type At = [paws: Record<string, number>, ground: Record<number, Record<string, number>>, works?: boolean]
+  const most = (all: At[], each = MINUTE * 5) => { const r = new Rounds(); return Math.max(...all.map(([paws, ground, works], i) => r.after({ carry: g(paws), heaps: Object.entries(ground).map(([x, has]) => ({ id: x, x: Number(x), z: 0, has: g(has) })) }, i * each, works))) }
+  const up: At = [{ stick: 3 }, {}], down: At = [{}, { 0: { stick: 3 } }], turns: At[] = [up, down, up, down, up, down]
+  assert.equal(most(turns.slice(0, 4)), 1); assert.equal(most(turns), 2); assert.equal(most(turns, HOUR), 0, 'over a long time it is no round')
+  assert.equal(most([up, down, up, [{}, { 30: { stick: 3 } }], up]), 2, 'also when he lays them somewhere else each time')
+  assert.equal(most([...turns.slice(0, 4), [{}, { 0: { stick: 3 } }, true], up, down]), 1, 'he worked with it')
+  for (const [what, all] of Object.entries<At[]>({
+    'six loads from the wood to the house': [0, 1, 2, 3, 4, 5].flatMap((n): At[] => [[{ stick: 3 }, { 0: { stick: 18 - 3 * n }, 60: { stick: 3 * n } }], [{}, { 0: { stick: 18 - 3 * n }, 60: { stick: 3 * n + 3 } }]]),
+    'six loads that grow in the wood': [0, 1, 2, 3, 4, 5].flatMap((n): At[] => [[{ stick: 3 }, { 60: { stick: 3 * n } }], [{}, { 60: { stick: 3 * n + 3 } }]]),
+    'until his paws are full': [1, 2, 3, 4, 5, 6].map((n): At => [{ stick: n }, {}]),
+    'fish after fish': [0, 1, 2, 3, 4].flatMap((n): At[] => [[{ fish: 5 - n, 'cooked fish': n }, {}, true]]),
+    'one fish after the other out of the trap, cooked and eaten': [0, 1, 2, 3].flatMap((): At[] => [[{ fish: 1 }, {}], [{ 'cooked fish': 1 }, {}, true], [{}, {}]]),
+    'beam after beam': [0, 1, 2, 3].flatMap((n): At[] => [[{ pole: 1, vine: 2 }, { 0: { pole: 4 - n } }], [{}, { 0: { pole: 4 - n } }, true]]),
+    'a stone that he takes up for each work': [0, 1, 2, 3].flatMap((): At[] => [[{ stone: 1 }, {}], [{ stone: 1 }, {}, true], [{}, { 0: { stone: 1 } }]]),
+  })) assert(most(all) < ROUND, what)
 })
 
 test('pace: the governor', () => {

@@ -1,4 +1,4 @@
-/** When he thinks again. The rest follows what happened: very short after acts that went well, short after a look and after what failed, long when nothing is new. It also says when a chain of acts stops, and it keeps the cost of the day under the limit. Pure. Only with "pace". */
+/** When he thinks again. The rest follows what happened: very short after acts that went well, short after a look and after what failed, long when nothing is new or when he goes round with the same stuff. It also says when a chain of acts stops, and it keeps the cost of the day under the limit. Pure. Only with "pace". */
 import type { NeedStep } from '../shared/need.ts'
 import { isStrange, STAR } from '../shared/hand.ts'
 import { isSpeech } from '../shared/speech.ts'
@@ -6,13 +6,14 @@ import type Anthropic from '@anthropic-ai/sdk'
 import { priceOf, type Purse } from './cost.ts'
 import { LONG_ANSWER } from './long.ts'
 
-/** What the last thought came to. at: when the last act of it was over, or the thought itself. took: milliseconds outside. news: something that he did not make. step: the step of his worst need. newLines: new lines in the last look. still: looks in a row without a new line, 0 when the last one had some. */
-export type Last = { at: number; acts: { name: string; ok: boolean; worked: boolean; took: number }[]; news: boolean; step: NeedStep; newLines: number; still: number }
+/** What the last thought came to. at: when the last act of it was over, or the thought itself. took: milliseconds outside. news: something that he did not make. step: the step of his worst need. newLines: new lines in the last look. still: looks in a row without a new line, 0 when the last one had some. round: how often the stuff that he moved lay just so lately, see rounds.ts. */
+export type Last = { at: number; acts: { name: string; ok: boolean; worked: boolean; took: number }[]; news: boolean; step: NeedStep; newLines: number; still: number; round?: number }
 /** gap: the pause of today, THOUGHT_GAP_SECONDS. near: the longest one while somebody watches and the money allows it. dream: dollars that one more dream can cost. Without it DREAM. */
 export type Rests = { gap: number; near: number; watched: boolean; dream?: number }
 
 export const SOON = 4_000, QUICK = 15_000, AFTER = 40_000 // after acts that went well and took time, after what took no time, failed or hurts, and after a thought without an act
 export const STILLER = [1, 2, 4] as const // times gap, when nothing was new once, twice, and more often
+export const ROUND = 2 // so many times the same stuff lay just so, and it is a round of no use
 export const NO_TIME = 5_000 // an act that took less than this took no time
 /**
  * The governor. A line goes up through the day of the purse, from FIRST of the limit to REST, or to CAREFUL while somebody watches. What is over CAREFUL is for voices.
@@ -32,11 +33,12 @@ const DAY_OUT = 24 * 3_600_000
 /** The rest that what happened asks for. */
 function natural(last: Last | undefined, gap: number): number {
   if (!last) return gap
-  const { acts, news, step, newLines, still } = last, act = acts.length > 0, hurts = step >= 3, quick = Math.min(QUICK, gap), after = Math.min(AFTER, gap)
+  const { acts, news, step, newLines, still, round = 0 } = last, act = acts.length > 0, hurts = step >= 3, quick = Math.min(QUICK, gap), after = Math.min(AFTER, gap)
   if (news) return quick
-  if (hurts) return still < 2 ? quick : after
+  if (hurts) return still < 2 && round < ROUND ? quick : after
   if (still >= 2 || (!act && !newLines)) return gap * STILLER[Math.min(Math.max(still, 1), STILLER.length) - 1]! // also when he only looks again and again
   if (!act) return after
+  if (round >= ROUND) return round === ROUND ? after : gap * (round > ROUND + 1 ? 2 : 1)
   return acts.every(a => a.ok && a.worked) && acts.some(a => a.took >= NO_TIME) ? Math.min(SOON, gap) : quick // a row that failed is no quick one, also when he spoke or felt something after it. This is the brake against fast rounds
 }
 
