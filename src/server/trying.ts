@@ -2,7 +2,7 @@ import { candleNear } from '../shared/bees.ts'
 import { isClosed, isCone, isOpen, opened as opened_ } from '../shared/finds.ts'
 import { quench } from './hand.ts'
 import { Digging } from './digging.ts'
-import { connected, waterNear, type Pt } from '../shared/land.ts'
+import { connected, rocksNear, treesNear, waterNear, type Pt } from '../shared/land.ts'
 import { DAY, HOUR } from '../shared/clock.ts'
 import { FORMS, actOf, bedSides, byGood, exactly, fill, FOR_LATER, form, fuelIn, fuelOf, goodness, groupIn, isFoodWord, isOne, list, meant, missing, namesIn, noneOf, nothing, NOTHING, nothingNew, parse, partsOf, plainOf, share, some, spark, STEADY, stuff, STUFF, stuffIn, statesOf, foodState, saysRaw, takes, toDry, type Action, type FormName, type Have, type Mix, type Role, type Side, type Skill } from '../shared/craft.ts'
 import { canKeep, potFood, vesselOf, CROPS, design, distanceTo, done, exposure, FOOD, hash, homeAt, homesOf, isStray, outOf, partOf, placeFor, placesOf, roofed, ROOM, roomNear, siteFor, treeNear, walkable, within, type Batch, type Built, type Fire, type Crop, type Food, type Goods, type Heap, type Home } from '../shared/made.ts'
@@ -45,6 +45,7 @@ import { Stores } from './stores.ts'
 import { ashSays, coalIn, COOKS_IT, Fires, HOT_ASH, laidToBurn, LATER, MOST_WOOD, onAsh, strikesFire, wishesFire } from './fires.ts'
 import { Fishing, TRAPS_APART } from './fishing.ts'
 import type { Hands } from './stone.ts'
+import { tooSmall } from '../shared/stone.ts'
 import { Notices } from './notices.ts'
 import { BESIDE, big, HOME, IN_BASKET, isAre, KNOWN, PAWS, pawsFull, put, REACH, SAME_HOUSE, them } from './paws.ts'
 
@@ -1142,6 +1143,21 @@ export class Trying {
     const near = s.built.filter(b => !b.held && open(b) && distanceTo(b, s.x, s.z) < BESIDE).sort((a, b) => Number(b.left > 0) - Number(a.left > 0) || distanceTo(a, s.x, s.z) - distanceTo(b, s.x, s.z))[0]
     return this.goOn(near && called(near), STRETCH, near && Object.keys(have).length ? have : undefined)
   }
+  /** With "between" he can climb. A nest, a fence, a horse and what floats have their own answer before this one. From a tree or a rock he sees no more than from the ground, and that is what he hears. */
+  #climbs(t: Try): string {
+    const s = this.#s, words = [t.on, ...t.things, t.where].filter(Boolean).join(' ').toLowerCase() || (t.idea ?? '').toLowerCase(), off = (o: { x: number; z: number }, r: number) => this.#near(o) - r
+    const tree = treesNear(s.x, s.z, 6).filter(o => off(o, o.trunk) < BESIDE).sort((a, b) => off(a, a.trunk) - off(b, b.trunk))[0], rock = rocksNear(s.x, s.z, 8).filter(o => !tooSmall(o) && off(o, o.r) < BESIDE).sort((a, b) => off(a, a.r) - off(b, b.r))[0]
+    const wood = /\b(trees?|trunk|branch(es)?|pines?|oaks?|birch(es)?|rowans?|olives?)\b/.test(words), stone = /\b(rocks?|boulders?|stones?)\b/.test(words), built = wood || stone ? undefined : s.built.find(b => !b.held && this.#near(b) < 2 * BESIDE && words.includes(b.name.replace(/^(the|my|an?) /, '').toLowerCase()))
+    if (this.#b.heavy()) return pawsFull(s, this.#b.heavy())
+    if (built || (words && !wood && !stone)) return `Your paws find no hold ${built ? `on the ${called(built)}` : 'there'} to climb up.`
+    const up = stone && !wood ? undefined : tree
+    if (!up && (wood || !rock)) return `There is no ${wood ? 'tree' : stone ? 'large rock' : 'tree and no large rock'} within reach.`
+    const at = up ?? rock!
+    this.#b.face([at.x, at.z])
+    if (up && up.trunk < 0.12) return this.#fail('lean', 'You hold on to the trunk and pull. It is thin and bends down with you, and your feet stay on the ground.', {}, 0.05)
+    this.#do('lean', 0.1, { event: up ? 'Climbed up a tree' : 'Climbed up on a rock' })
+    return `You climb up ${up ? 'the trunk a little way' : 'on the rock'} and look round. You see no more than from the ground. Then you climb down again.`
+  }
   /** With "sense": he does not know this word for his paws. What he sees then, and what they know. */
   #noWord(t: Try): string {
     const have = this.#named(t.things, true) as Have, kinds = Object.keys(have), of = list(kinds.map(k => (have[k] === 1 ? stuff(k).one : plainOf(k)))), many = kinds.length > 1 || isAre(of) === 'are'
@@ -1352,6 +1368,7 @@ export class Trying {
     if (own !== undefined) return own
     const keeps = !act && !use && grows('sense') ? this.#keeps(t, idea) : undefined
     if (keeps !== undefined) return keeps
+    if (!act && grows('between') && /^climb\b/i.test(t.action.trim())) return this.#climbs(t)
     if (!act) { const says = use ? 'You turn it round in your paws. Nothing comes of it.' : grows('sense') ? this.#noWord(t) : `You do not know how to "${t.action}".`; this.own.failed(t.action, this.#named(t.things, true) as Have, idea, says); return says }
     const blown = act === 'blow' && grows('sense') ? Object.keys(this.#named(t.things, true)) : []
     if (blown.some(isFinished) && blown.every(k => isFinished(k) || !stuff(k).burns)) return this.#fail('blow', NOTHING.blow, {}, 0.02)

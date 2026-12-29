@@ -6,9 +6,10 @@ import { join } from 'node:path'
 import { DAY, dayNumber, HOUR } from '../shared/clock.ts'
 import { plainOf, stuff, stuffIn } from '../shared/craft.ts'
 import { mayReachHim } from '../shared/grow.ts'
+import { knownPlaces } from '../shared/seen.ts'
 import type { State } from '../shared/state.ts'
 import { plainly } from './daylist.ts'
-import type { Came } from './interests.ts'
+import { toHim, type Came } from './interests.ts'
 import { loadPart, save, saveLater } from './keep.ts'
 import type { Body } from './making.ts'
 import type { Moment } from './memory.ts'
@@ -34,21 +35,31 @@ const big = (t: string) => t.charAt(0).toUpperCase() + t.slice(1), plain = (t: s
 
 // ---- what a promise to an animal is
 
-const NOT = /\b(?:not|never|cannot|no way|if|unless|maybe|perhaps|might|would|could|nothing|like hell)\b|n't\b/i
-const FOOD = /\b(?:some|something|one|half|bit|bite|piece|share|scraps?|leftovers|food|breakfast|dinner|supper|meal|treat|rest of it|heads?|tails?|guts|bones?)\b/i, NO_FOOD = /\b(?:chance|look|warning|kick|smack|whack|slap|beating|trouble|day|time|nerve)\b/i
-const GIVES = /\bI(?:'ll| will| promise to|'m (?:gonna|going to)| am going to) (?:\w+ ){0,2}?(share|give|bring|save|keep|leave|get|fetch|find|catch|throw)\b(.*)$/i, GETS = /\byou(?:'ll| will|'re (?:gonna|going to)| are going to)? (?:\w+ )?(get|have|eat)\b(.*)$/i
-const foodIn = (t: string): string | undefined => { for (const w of t.toLowerCase().match(/\p{L}+/gu) ?? []) { const k = stuffIn(w); if (k && stuff(k).food) return k } return undefined }
+// In doubt it is none. A false promise would be a lie of the world, and a missed one is nothing.
+const NOT = /\b(?:no|none|not|never|cannot|if|unless|until|or|maybe|perhaps|might|would|could|nothing|like hell|think|hope|wish|guess|away|out of|off|from you|when (?!I(?:'m back| (?:have|get|find|catch|come|cook))\b))\b|n't\b/i
+const JOKE = /\b(?:as if|in your dreams|yeah,? right|fat chance|kidding|joking)\b/i, TAKEN_BACK = /^\s*(?:not|never|no|nope)\b/i
+const BEGINS = String.raw`(?:^|[,;:]\s*|\b(?:and|but|so|then|well|okay|ok|sure|yes|dog|promise|swear) )`
+const GIVES = new RegExp(String.raw`${BEGINS}(I)(?:'ll| will| promise to|'m (?:gonna|going to)| am going to) (?:(?!you\b)\w+ ){0,2}?(share|give|bring|save|keep|leave|get|fetch|find|catch|throw)\b(.*)$`, 'i'), GETS = new RegExp(String.raw`${BEGINS}you(?:('ll| will|'re (?:gonna|going to)| are going to))? (?:\w+ )?(get|have|eat)\b(.*)$`, 'i')
+/** What he gives: some words of its own, one that can be food, and then the end or a word that begins something new. "Fish trap" and "a dry piece of ground" are no food. */
+const GIVEN = new RegExp(String.raw`^((?:(?:some|half|all|most|more|rest|lot|bits?|pieces?|bites?|share|part|couple|handful|heads?|tails?|scraps) of |(?!(?:and|or|for|from|in|into|on|onto|with|at|by|to|under|near|behind|about|than|like|of|as|eaten|caught|had|been|got|you|it)\b)[\p{L}'-]+ ){0,5}?)((?!(?:the|an?|all|my|your|this|that|these|those)\b)[\p{L}'-]+)(?=$|[,.!;:]| (?:with|for|to|from|when|once|later|soon|tomorrow|today|tonight|now|too|then|again|after|before|in|on|here|there|and|while|as|heads?|tails?|bones?|guts|skins?|scraps|dog|cat|boy|girl|buddy|friend|you)\b)(.*)$`, 'iu')
+const MEAL = /^(?:food|breakfast|dinner|supper|meal|treat|share|scraps|leftovers|heads?|tails?)$/i, SOME = /^(?:some|more|half|rest|little|plenty)$/i
+const foodOf = (w: string): string | undefined => { const k = stuffIn(w.toLowerCase()); return k && stuff(k).food ? k : undefined }
 /** Does he say here that somebody gets food from him? "I will not reach for you" and "I'll get you!" say nothing of it. food: which one, when he names it. */
 export function promisesFood(words: string): { food?: string } | undefined {
   const all = plain(words)
-  for (const s of all.split(/(?<=[.!?;])\s+/)) {
-    if (s.endsWith('?')) continue
-    const m = GIVES.exec(s) ?? GETS.exec(s)
-    if (!m) continue
-    const verb = m[1]!.toLowerCase(), rest = m[2]!, gives = /^I\b/.test(m[0]), clause = s.slice(Math.max(0, s.slice(0, m.index).search(/\bbut\b[^,]*$/i)))
-    if (NOT.test(clause) || NO_FOOD.test(rest) || !(verb === 'share' || FOOD.test(rest) || foodIn(rest)) || (gives && verb !== 'share' && !/\byou\b/i.test(rest)) || (!gives && verb !== 'get' && !/^you(?:'| will| are)/i.test(m[0]))) continue
-    const food = foodIn(rest) ?? foodIn(all)
-    return food ? { food } : {}
+  if (JOKE.test(all)) return
+  for (const [i, s] of all.split(/(?<=[.!?;])\s+/).entries()) {
+    const gives = GIVES.exec(s), m = gives ?? GETS.exec(s)
+    if (!m || s.endsWith('?')) continue
+    const verb = m[2]!.toLowerCase(), clause = s.slice(Math.max(0, s.slice(0, m.index + 4).search(/\bbut\b[^,]*$/i)))
+    if (NOT.test(clause) || TAKEN_BACK.test(all.split(/(?<=[.!?;])\s+/)[i + 1] ?? '') || (!gives && !m[1] && verb !== 'get')) continue
+    const own = m[3]!.trim(), toYou = /^you\b/i.test(own), [, , what = '', then = ''] = GIVEN.exec(own.replace(/^you /i, '')) ?? []
+    // For whom it is: "I'll get some fish" is his own fish.
+    if (gives && (verb === 'share' ? /\bwith (?!you\b)/i.test(then) : !toYou && !/^ (?:for|to) you\b/i.test(then))) continue
+    const food = foodOf(what), others = [...new Set((all.match(/\p{L}+/gu) ?? []).map(foodOf).filter(k => k !== undefined))]
+    if (food) return { food }
+    if ((MEAL.test(what) && !/\bmy (?:head|tail)/i.test(own)) || (/^something$/i.test(what) && /^ to eat\b/i.test(then))) return {}
+    if (SOME.test(what) && others.length) return others.length === 1 ? { food: others[0]! } : {}
   }
   return undefined
 }
@@ -56,8 +67,13 @@ export function promisesFood(words: string): { food?: string } | undefined {
 export const questionIn = (words: string): string | undefined => { const q = plain(words).split(/(?<=[.!?])\s+/).findLast(s => s.endsWith('?')); return q && q.split(' ').length > 2 && q.length > 11 ? cut(q, 160) : undefined }
 
 const COMMON = new Set([...CALLS, ...'friend friends buddy bud mate pal fella fellow animal beast creature bird pup puppy hound kitty kitten everyone everybody anyone anybody somebody all world sky rain wind fire god myself self me nobody none visitor stranger voice woods himself itself one this that dog cat cow horse hen fox magpie hedgehog squirrel mouse duck frog robin birds fish'.split(' ')])
+/** What he can speak to, or be busy with, and what is never the name of an animal: his body, his home and his land. */
+const NO_NAME = new Set('body belly stomach gut head face eye ear nose mouth tongue tooth teeth throat back leg foot feet paw hand finger claw tail fur skin heart bone knee shoulder arm chest blood pain hunger sleep dream mind house home hut shelter roof wall beam post pole frame floor door window bed bench table chair box basket trap net rack line rope cloth mat cup pot bowl tool axe knife spear stick log wood stone rock pebble ash charcoal smoke flame ember spark hearth oven kiln garden field fence pen cart sled boat raft mailbox whistle drawing picture text letter diary book song tree bush leaf leaves branch root flower grass fern reed moss herb berry mushroom seed plant forest hill mountain valley cave shore beach island bank meadow path trail lake pool pond stream river sea water ice snow storm thunder cloud mist fog moon star earth ground mud sand clay land morning evening night day winter spring summer autumn work life death luck feather nest egg'.split(' '))
 /** A word that can be a name: one word that is no word for just anybody. */
-const nameOf = (to: string): string | undefined => { const w = plain(to).toLowerCase().replace(/[^\p{L} '-]/gu, '').replace(/^(?:(?:the|my|you|old|little|good|damn) )+/, '').trim(); return /^[\p{L}'-]{3,16}$/u.test(w) && !COMMON.has(w) && !stuffIn(w) ? w : undefined }
+const nameOf = (to: string): string | undefined => { const w = plain(to).replace(/[^\p{L} '-]/gu, '').replace(/^(?:(?:the|my|you|old|little|good|damn) )+/i, '').trim(), is = w.toLowerCase(); return /^\p{Lu}[\p{L}'-]{2,15}$/u.test(w) && ![is, is.replace(/s$/, '')].some(o => COMMON.has(o) || NO_NAME.has(o)) && !stuffIn(is) ? is : undefined }
+/** What he remembers, said to him: the world writes it of him, and his wishes are in his own words. */
+const toYou = (t: string) => toHim(t.replace(/\bhe was\b/gi, 'you were').replace(/\bhe has\b/gi, 'you have').replace(/\bhe does\b/gi, 'you do').replace(/\bhimself\b/gi, 'yourself').replace(/\bhis\b/gi, 'your').replace(/\b(?:he|him)\b/gi, 'you'))
+const raw = (food: string) => food.replace(/^(?:cooked|dried) /, '')
 
 const isOpen = (o: unknown): o is Open => { const e = o as Open; return !!e && typeof e === 'object' && KINDS.includes(e.kind) && [e.who, e.call].every(t => typeof t === 'string') && [e.at, e.times].every(Number.isFinite) && [e.text, e.thing, e.of].every(t => t === undefined || typeof t === 'string') }
 /** A broken file, or one from a later program, is an empty one. */
@@ -95,13 +111,13 @@ export class Between implements Part {
   #magpie(): string { const n = this.#b.state.wild.beasts?.all.magpie?.name; return n || 'the magpie' }
   pulse(s: State, now: number, event?: string): void {
     this.#ends(o => now - o.at > LASTS[o.kind] || (!!o.of && s.items.some(i => i.id === o.of)))
-    for (const o of this.#f.all) if (o.kind === 'said' && !o.kept && (this.#pet(o.who)?.ate ?? 0) > o.at) this.#kept(o, now)
+    for (const o of this.#f.all) { const had = o.kind === 'said' && !o.kept ? this.#pet(o.who)?.had : undefined; if (had && had.laid > o.at && isIt(o, had.what)) this.#kept(o, now) }
     if (!event) return
     const took = /^Saw (.+) fly off with the (.+)$/.exec(event)?.[2], gone = /^Saw that the (.+) is gone$/.exec(event)?.[1], fed = /^Put food on the grass for (.+)$/.exec(event)?.[1]?.toLowerCase(), brought = /^Saw (.+) bring (.+?)( that was gone)?$/.exec(event)
     if (took) { const i = this.#with(took); if (i) this.#adds({ who: 'magpie', call: this.#magpie(), kind: 'took', at: now, thing: took, of: i.id }) }
     if (gone) { const i = this.#with(gone); if (i && s.items.some(o => o.name === FEATHER)) this.#adds({ who: 'magpie', call: this.#magpie(), kind: 'lost', at: now, thing: gone, of: i.id }) }
     if (brought && brought[1]!.toLowerCase() === this.#magpie().toLowerCase()) this.#adds({ who: 'magpie', call: this.#magpie(), kind: 'gave', at: now, thing: brought[2]! })
-    if (fed) for (const o of this.#f.all) if (!o.who.includes('.') && !o.who.startsWith('person ') && fed === this.#calls(o).toLowerCase()) { if (o.kind === 'said' && !o.kept) this.#kept(o, now); if (o.kind === 'gave') this.#ends(e => e === o) }
+    if (fed) for (const o of this.#f.all) if (!o.who.includes('.') && !o.who.startsWith('person ') && fed === this.#calls(o).toLowerCase()) { if (o.kind === 'said' && !o.kept && isIt(o, s.items.findLast(i => now - (i.came ?? 0) < 1000 && i.id.startsWith('fruit'))?.what ?? 'fruit')) this.#kept(o, now); if (o.kind === 'gave') this.#ends(e => e === o) }
     if (event === 'Put a letter in the mailbox') this.#ends(o => o.kind === 'words')
   }
   #kept(o: Open, now: number) { this.#set(this.#f.all.map(e => (e === o ? { ...e, kept: true as const, at: now, times: 0 } : e))) }
@@ -131,26 +147,34 @@ export class Between implements Part {
     if (by.length) return by.length === 1 ? by[0] : by.find(o => is(o, t))
     const animals = this.#near.filter(o => o.who !== 'nest')
     if (/^(?:myself|me|nobody|no ?one|self|none)?$/.test(t)) return !t && there && !animals.length ? there : undefined
-    return nameOf(to) && !there && animals.length === 1 ? animals[0] : t === 'visitor' || t === 'voice' || t === 'the voice' ? there : undefined
+    return t === 'visitor' || t === 'voice' ? there : undefined
   }
-  /** He did this. Only what he says aloud counts here. */
-  came({ name, input }: Came): void {
+  /** The only animal there, when he calls it by a word that nobody knows. That says who it is, and is too little for a promise. */
+  #only(): Near | undefined { const v = this.#voice, animals = this.#near.filter(o => o.who !== 'nest'); return animals.length === 1 && !(v && this.#b.now() - v.at < ANSWERS) ? animals[0] : undefined }
+  /** He did this. Only what he says aloud counts here. people: all that he knows. told: what he remembers that happened. */
+  came({ name, input }: Came, people: readonly Person[] = [], told: readonly Moment[] = []): void {
     if (name !== 'say' || typeof input.words !== 'string') return
     const { words } = input, to = typeof input.to === 'string' ? input.to : '', whom = this.#whom(words, to), now = this.#b.now()
-    if (!whom) return
+    if (!whom) { const one = this.#only(); if (one) this.#learnsName(one, to, people, told); return }
     if (whom.kind === 'person') { const q = questionIn(words); if (q) this.#adds({ who: whom.who, call: whom.call, kind: 'asked', at: now, text: q }); return }
     const p = promisesFood(words)
     if (p) this.#adds({ who: whom.who, call: whom.call, kind: 'said', at: now, ...(p.food && { thing: p.food }) })
-    this.#learnsName(whom, to)
+    this.#learnsName(whom, to, people, told)
   }
   /** A word that he uses for an animal without a name on two of his days is its name. */
-  #learnsName(a: Near, to: string) {
+  #learnsName(a: Near, to: string, people: readonly Person[], told: readonly Moment[]) {
     const w = nameOf(to), day = dayNumber(this.#b.state.born, this.#b.now()), key = `${a.who} ${w}`
-    if (!w || a.name || w === a.kind || w.endsWith(` ${a.kind}`)) return
+    if (!w || a.name || w === a.kind || w.endsWith(` ${a.kind}`) || this.#isKnown(w, people, told)) return
     const days = [...new Set([...(this.#f.calls[key] ?? []), day])].slice(-2)
     this.#f = { ...this.#f, calls: Object.fromEntries([...Object.entries(this.#f.calls).filter(([k]) => k !== key), [key, days] as const].slice(-MOST)) }
     if (days.length > 1) { this.#b.wild?.nameIt?.(a.call.replace(/^the /, ''), big(w)); this.#f.calls = Object.fromEntries(Object.entries(this.#f.calls).filter(([k]) => !k.startsWith(`${a.who} `))) }
     saveLater(this.#file, this.#f)
+  }
+
+  /** Is this word somebody or something else already: one that he knows, a thing, a place, or a word from what happened to him? */
+  #isKnown(w: string, people: readonly Person[], told: readonly Moment[]): boolean {
+    const s = this.#b.state, all = [...people.map(p => p.name), ...[...s.items, ...s.built, ...knownPlaces(s)].map(o => o.name), ...told.filter(m => m.kind === 'happened' && !m.text.includes('"')).map(m => m.text)], one = (t: string) => t.toLowerCase().replace(/s$/, '')
+    return all.some(t => (t.match(/[\p{L}'-]+/gu) ?? []).some(o => one(o) === one(w)))
   }
 
   // ---- what comes to his mind
@@ -169,7 +193,7 @@ export class Between implements Part {
   #says(o: Open, night = false): string {
     const call = this.#calls(o), Call = big(call)
     switch (o.kind) {
-      case 'said': return o.kept ? `You did what you told ${call}.` : `You told ${call} that it gets ${o.thing ? `some ${plainOf(o.thing)}` : 'something to eat'} from you${o.who.includes('.') && o.times % 2 === 0 ? ', and it has had nothing from you since' : ''}.`
+      case 'said': return o.kept ? `You did what you told ${call}.` : `You told ${call} that it gets ${o.thing ? `some ${plainOf(o.thing)}` : 'something to eat'} from you${o.who.includes('.') && o.times % 2 === 0 && (this.#pet(o.who)?.had?.at ?? 0) <= o.at ? ', and it has had nothing from you since' : ''}.`
       case 'asked': return `You asked ${o.call}: "${o.text}" ${o.call} went before you heard an answer.`
       case 'took': return `${Call} flew off with the ${o.thing}. You have not had it back.`
       case 'lost': return night ? `The ${o.thing} was gone, and a ${FEATHER} lay there.` : `${Call} has black and white feathers. A ${FEATHER} lay where the ${o.thing} had been.`
@@ -204,7 +228,7 @@ export class Between implements Part {
   back(p: Person, moments: readonly Moment[]): Line | undefined {
     const now = this.#b.now(), all = this.#f.all.filter(o => o.who === `person ${p.id}` && (o.kind === 'words' || (o.kind === 'asked' && p.last - o.at >= VISIT))), { before } = p
     const since = before !== null && p.last - before > GONE ? moments.filter(m => m.kind === 'happened' && !m.pale && !m.piece && m.at > before + VISIT && m.at < now && !NO_NEWS.test(m.text)).sort((a, b) => b.strength - a.strength).filter((m, i, l) => l.findIndex(o => o.text === m.text) === i).slice(0, 3).sort((a, b) => a.at - b.at) : []
-    const text = [...all.map(o => this.#says(o)), since.length > 0 && `Since ${p.name} was here: ${since.map(m => m.text.replace(/\.$/, '')).join('. ')}.`].filter(Boolean).join('\n')
+    const text = [...all.map(o => this.#says(o)), since.length > 0 && `Since ${p.name} was here: ${since.map(m => toYou(m.text.replace(/\.$/, ''))).join('. ')}.`].filter(Boolean).join('\n')
     return text ? { text, came: () => this.#ends(o => all.some(e => same(e, o))) } : undefined
   }
   /** A new day, or a new start: the words of the night for somebody who is away, and that a letter reaches those who come by. away: he feels just now that somebody is away. */
@@ -241,5 +265,7 @@ export class Between implements Part {
   close(): void {}
 }
 /** What is no news for a visitor: his thoughts, what somebody said, and what comes each day. */
-const NO_NEWS = /^(?:You |Your |Most |Each |Once |Heard |Said|A voice|Saw .+ near |Cooked |Ate |Woke |Went |Fell asleep|Sang )|"/
+const NO_NEWS = /^(?:You |Your |After you |Something you |Most |Each |Once |Heard |Said|A voice|Saw .+ near |Cooked |Ate |Woke |Went |Fell asleep|Sang )|"/
+/** Is this food what he told that one? A cooked fish is a fish. */
+const isIt = (o: Open, what: string) => !o.thing || raw(o.thing) === raw(what)
 const same = (a: Open, b: Open) => a.who === b.who && a.kind === b.kind && a.at === b.at && a.thing === b.thing

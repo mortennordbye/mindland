@@ -780,7 +780,7 @@ export class Mind {
       if (ok && nothing && !unsure.has(i)) { failed.add(i); ties?.did(move, false, world.now()) }
       if (this.#lived !== undefined && ok && !unsure.has(i)) { this.#learns(c.name, actIn(c.input), content, news, failed.has(i)); this.#chose(c.name, actIn(c.input), thoughtIn(c.input) || c.of || (grows('rows') && head) || m.content.flatMap(b => (b.type === 'text' ? [b.text] : [])).join(' '), news, failed.has(i), look.heard.length > 0, world.now() - start, signs) }
       if (!slept && ok && !unsure.has(i)) { const act = { name: c.name, input: actIn(c.input), result: content, news, failed: failed.has(i) }; world.grown.by('interest', p => p.came((grows('idle') && didIt(act)) || act)) }
-      if (!slept && ok) world.grown.by('between', p => p.came({ name: c.name, input: actIn(c.input), result: content, news, failed: failed.has(i) }))
+      if (!slept && ok) world.grown.by('between', p => p.came({ name: c.name, input: actIn(c.input), result: content, news, failed: failed.has(i) }, this.#o.memory.people.all, this.#o.memory.moments))
       if (!slept && ok && !unsure.has(i)) world.grown.by('better', p => p.came({ name: c.name, input: actIn(c.input), result: content, news, failed: failed.has(i) }))
       if (ok && short && !unsure.has(i) && !(c.name === 'sleep' && failed.has(i))) { tell(i, did[i]!.result = content.replace(/\.$/, ', but only for a short time.'), !ok, true); this.#save(); write() } // when he only came to his bed, he did not sleep
       const but = cut(did.flatMap((d, i) => (d.result && (!d.ok || failed.has(i)) ? [d.result] : [])).join(' '), 300)

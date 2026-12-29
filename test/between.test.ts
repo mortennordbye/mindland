@@ -18,6 +18,8 @@ import { World } from '../src/server/world.ts'
 import { DAY, HOUR, until } from '../src/shared/clock.ts'
 import { setGrow, type Grow } from '../src/shared/grow.ts'
 import { nestTree } from '../src/shared/beasts.ts'
+import { rocksNear, treesNear } from '../src/shared/land.ts'
+import { tooSmall } from '../src/shared/stone.ts'
 
 assert(SEED)
 const BORN = Date.UTC(2027, 3, 1), START = BORN + 5 * DAY + until(10, BORN), ON: Grow[] = ['drive', 'needs', 'pace', 'sense', 'turns', 'pets', 'voice', 'rows']
@@ -47,8 +49,10 @@ function life(t: TestContext, more: Grow[] = ['between'], dir = mkdtempSync(join
 const PROMISE = "Easy, dog. Got no fish on me, but you'll get some. Promise.", TOLD = /You told the dog that it gets some fish from you/
 
 test('what is a promise of food to an animal, and what is none', () => {
-  for (const [t, food] of [[PROMISE, 'fish'], ["I'll share my fish with you.", 'fish'], ['I will bring you something.', undefined], ["You'll get your share, dog.", undefined], ['You get the head. Promise.', undefined], ["I'll save you a piece of these roots.", 'roots']] as const) assert.deepEqual(promisesFood(t), food ? { food } : {}, t)
+  for (const [t, food] of [[PROMISE, 'fish'], ["I'll share my fish with you.", 'fish'], ['I will bring you something to eat.', undefined], ["You'll get your share, dog.", undefined], ['You get the head. Promise.', undefined], ["I'll save you a piece of these roots.", 'roots'], ["Oh yes, I'll give you all my fish.", 'fish'], ["I'll keep some cooked fish for you.", 'fish'], ['I will share a little with you when I have more roots.', 'roots'], ['I will share more when I have roots and fish to spare.', undefined]] as const) assert.deepEqual(promisesFood(t), food ? { food } : {}, t)
   for (const t of ['I will not reach for you.', "I'll get you!", "I'll catch you, you thief.", "You'll get nothing from me.", "You won't get any fish.", 'Will you get some fish?', "I'll leave you alone.", "You'll get a kick.", "If you stay, you'll get some.", 'Good fish, this one.', "I'll get some fish.", 'I will come back to you.']) assert.equal(promisesFood(t), undefined, t)
+  // In doubt it is none.
+  for (const t of ["You'll get no fish.", "I'll keep the fish and you get none.", 'I will share the fire with you.', "I'll share my roof with you, dog.", "I'll share this spot with you.", "I'll share the fire with you while I cook the fish.", "I'll share my fish with the cat.", "I'll keep my fish away from you.", "I'll keep you away from my roots.", "I'll get you out of my roots!", "I'll throw you off my fish!", "You will have the fish off me when I'm dead.", "I'll get you one of these days.", "I'll get you for that one.", "I'll save you from that fox, one way or another.", "I'll give you some room.", "I'll leave you some space.", "You'll get some rest here.", "You'll have some company tonight.", "I'll find you a dry piece of ground.", "I'll bring you some long grass for a bed.", "I'll get you a fish trap.", "I'll give you something to be scared of.", "I'll leave you with something to think about.", 'I will bring you something.', "I'll give you a bone. Hah, as if.", "Sure, I'll share my fish with you. In your dreams.", "You'll get some fish. Not now.", "I'll hide it. You get one sniff.", "You'll get your nose burned on that fish.", "You'll get wet fish or nothing", 'You will eat when I say.', 'You have eaten my fish.', 'You can have the root if you sit.', "I'll keep you warm, bony thing."]) assert.equal(promisesFood(t), undefined, t)
   assert.equal(questionIn('Morning. Do you live far from here?'), 'Do you live far from here?'); for (const t of ['Right?', 'You hear?', 'I live here.']) assert.equal(questionIn(t), undefined, t)
 })
 test('a promise to the dog comes back when the dog comes, at most three times, and ends when the dog has eaten from him', async t => {
@@ -57,7 +61,7 @@ test('a promise to the dog comes back when the dog comes, at most three times, a
   for (let i = 0; i < 6; i++) if (TOLD.test(await l.comes())) n++
   assert.equal(n, 3); assert.equal(l.between()!.open.length, 0, 'and then it is over')
   const m = life(t); m.is(true); await m.think(say(PROMISE)); assert.match(await m.comes(), /You told the dog that it gets some fish from you, and it has had nothing from you since\./)
-  m.mine.ate = m.now(); m.go(1.2); m.world.changed(); assert.match(await m.think(), /You did what you told the dog\./); assert.equal(m.between()!.open.length, 0)
+  m.mine.had = { what: 'cooked fish', laid: m.now(), at: m.now() }; m.go(1.2); m.world.changed(); assert.match(await m.think(), /You did what you told the dog\./); assert.equal(m.between()!.open.length, 0)
   for (let i = 0; i < 2; i++) assert.doesNotMatch(await m.comes(), /told the dog/)
 })
 test('it comes with the fish in his paws too, and not when he is very hungry or somebody speaks', async t => {
@@ -71,16 +75,38 @@ test('the word "to" is not trusted blindly, and one that he did not mean gets no
   await l.think(say("Easy, dog. You'll get some fish.", 'myself')); assert.equal(l.between()!.open[0]?.who, 'dog.1', 'he calls it in his words')
   const m = life(t); m.is(true); await m.think(); await m.think(say("You'll get some fish.", 'myself')); assert.equal(m.between()!.open.length, 0)
   await m.think(say("You'll get some fish.", 'the cat')); assert.equal(m.between()!.open.length, 0, 'no cat is there')
+  for (const to of ['belly', 'Belly', 'Ola', 'Rusk']) { await m.think(say('Come on, you will have your meal soon.', to)); assert.equal(m.between()!.open.length, 0, to) }
 })
 test('a word that he uses for the dog on two days is its name', async t => {
   const l = life(t); l.is(true); await l.think(); await l.think(say('Come here.', 'Rusk')); await l.think(say('Come here.', 'Rusk')); assert.equal(l.mine.name, null, 'one day is no habit')
   await l.think(say('Come here.', 'buddy')); l.go(24); l.mine.until = l.now() + DAY; await l.think(); await l.think(say('Move.', 'buddy')); assert.equal(l.mine.name, null)
   await l.think(say('Sit.', 'Rusk')); assert.equal(l.mine.name, 'Rusk'); assert.match(await l.comes(1), /Animals near you: Rusk the dog/)
 })
+test('a name never comes from somebody he knows, his body, a thing, a place or a word from what happened', async t => {
+  const l = life(t); l.is(true); l.memory.people.hear('Ola', l.now() - 9 * DAY); l.world.state.items = [{ id: 'x1', name: 'Crooked thing', x: 0, z: 0 }]; l.memory.keep({ at: l.now() - DAY, text: 'Walked to Greywater', kind: 'happened', strength: 0.5, place: '', feeling: 'calm', mood: 70 }); await l.think()
+  const all = ['Ola', 'Belly', 'Roof', 'Beams', 'Crooked', 'Greywater', 'Fern', 'River', 'rusk']; for (let day = 0; day < 2; day++) { l.mine.until = l.now() + 2 * DAY; await l.think(); for (const to of all) { await l.think(say('Come here.', to)); assert.equal(l.mine.name, null, to) } l.go(24) }
+  l.mine.until = l.now() + 2 * DAY; await l.think(); await l.think(say('Come here.', 'Rusk')); l.go(24); l.mine.until = l.now() + DAY; await l.think(); await l.think(say('Come here.', 'Rusk')); assert.equal(l.mine.name, 'Rusk')
+})
+test('only what he laid down after his words keeps a promise, and only the food that he named', async t => {
+  const l = life(t); l.is(true); await l.think(say(PROMISE)); const o = () => l.between()!.open[0]!, at = l.now()
+  const eats = (what: string, laid: number) => { l.mine.had = { what, laid, at: l.now() }; l.world.changed(); return !!o().kept }
+  l.go(1); assert(!eats('fish', at - HOUR), 'it lay there before he said it'); assert(!eats('cooked roots', l.now()), 'roots are no fish'); assert.doesNotMatch(await l.comes(), /nothing from you since/, 'but it had something')
+  assert(eats('cooked fish', l.now()))
+  // In his world: he gives it roots, and then a fish.
+  const m = life(t); m.is(true); await m.think(say(PROMISE)); m.go(0.1)
+  for (const [what, kept] of [['cooked roots', false], ['fish', true]] as const) { m.mine.food = 40; m.world.state.carry = { [what]: { n: 1, old: 0, wet: 0 } }; assert.match(m.world.offer('dog'), /^You put the food on the grass/); m.go(0.2); m.pets.tick(m.now()); m.world.changed(); assert.equal(m.mine.had?.what, what); assert.equal(!!m.between()!.open[0]!.kept, kept, what) }
+})
+test('to climb a tree, a rock or something else has a true answer', async t => {
+  const l = life(t), s = l.world.state, acts = new Acts({ world: l.world, memory: l.memory }, {} as never), climbs = (on?: string) => { s.activity = { kind: 'idle' }; return acts.do('try', { action: 'climb', things: [], ...(on && { on }), idea: 'to see far' })[0] }; l.is(false)
+  const far = (o: { x: number; z: number }) => Math.hypot(o.x - s.x, o.z - s.z), tree = treesNear(s.x, s.z, 90).filter(o => !rocksNear(o.x, o.z, 9).length).sort((a, b) => far(a) - far(b))[0]!, rock = rocksNear(s.x, s.z, 120).filter(o => !tooSmall(o) && !treesNear(o.x, o.z, 9).length).sort((a, b) => far(a) - far(b))[0]!
+  Object.assign(s, { x: tree.x + tree.trunk + 0.5, z: tree.z }); assert.equal(climbs('the tree'), 'You climb up the trunk a little way and look round. You see no more than from the ground. Then you climb down again.'); assert(isFact(climbs())); assert.equal(climbs('rock'), 'There is no large rock within reach.'); assert.equal(climbs('the hill'), 'Your paws find no hold there to climb up.')
+  Object.assign(s, { x: rock.x + rock.r + 0.5, z: rock.z }); assert.match(climbs('the rock'), /^You climb up on the rock and look round\./); assert.equal(climbs('tree'), 'There is no tree within reach.')
+  setGrow(ON); assert.match(climbs('the rock'), /do(?:es)? not know how to "climb"/, 'without the word it is as before')
+})
 test('a visitor who comes back: the open question and what happened since, once, and an answered one is gone', async t => {
   const l = life(t); l.is(false); l.world.hear('Hello there', 'Ola'); await l.think(say('Ola. Do you have a fire where you live?', 'Ola')); assert.equal(l.between()!.open.length, 1)
-  l.go(20); for (const [text, strength, kind] of [['Finished the beams', 0.9, 'happened'], ['Made a fire', 0.7, 'happened'], ['Gathered 2 roots', 0.9, 'small'], ['You thought: rain', 0.9, 'happened']] as const) l.memory.keep({ at: l.now() - 5 * HOUR, text, kind, strength, place: '', feeling: 'calm', mood: 70 })
-  l.world.hear('I am back', 'Ola'); const told = await l.think(); assert.match(told, /You asked Ola: "Do you have a fire where you live\?" Ola went before you heard an answer\.\nSince Ola was here: Finished the beams\. Made a fire\.$/)
+  l.go(20); for (const [text, strength, kind] of [['Finished the beams', 0.9, 'happened'], ['Made a fire', 0.7, 'happened'], ['Gathered 2 roots', 0.9, 'small'], ['You thought: rain', 0.9, 'happened'], ['Saw that the dog stays beside him', 0.8, 'happened']] as const) l.memory.keep({ at: l.now() - 5 * HOUR, text, kind, strength, place: '', feeling: 'calm', mood: 70 })
+  l.world.hear('I am back', 'Ola'); const told = await l.think(); assert.match(told, /You asked Ola: "Do you have a fire where you live\?" Ola went before you heard an answer\.\nSince Ola was here: Finished the beams\. Saw that the dog stays beside you\. Made a fire\.$/)
   l.world.hear('Yes', 'Ola'); assert.doesNotMatch(await l.think(), /You asked Ola|Since Ola/); assert.equal(l.between()!.open.length, 0)
   await l.think(say('What do you eat at home?', 'Ola')); l.go(0.1); l.world.hear('Bread', 'Ola'); assert.equal(l.between()!.open.length, 0, 'an answer in the same visit')
 })
