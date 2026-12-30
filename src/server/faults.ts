@@ -11,6 +11,9 @@ export function faultIn(e: unknown): string {
   return `${e.name}: ${e.message}${at ? ` at ${at}` : ''}`
 }
 
+/** An input that nobody can read. Only the words of this error reach him. Any other error is a fault of ours, and he never sees its text. */
+export class Unclear extends TypeError {}
+
 const seen = new Set<string>() // the faults that the log has
 /** Does something of a side part: the animals, his habits, the hand of the owner. A fault in it must not end his life, and the log gets each kind of it once. false: it broke. */
 export function aside(part: string, what: () => void): boolean {

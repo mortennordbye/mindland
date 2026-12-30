@@ -7,7 +7,8 @@ import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import Anthropic from '@anthropic-ai/sdk'
 import { endOf, Purse } from '../src/server/cost.ts'
-import { faults } from '../src/server/faults.ts'
+import { faults, Unclear } from '../src/server/faults.ts'
+import { asked } from '../src/server/part.ts'
 import { Hand } from '../src/server/hand.ts'
 import { Journal } from '../src/server/journal.ts'
 import { openMetrics } from '../src/server/metrics.ts'
@@ -368,6 +369,11 @@ test('when our code breaks in an act, he reads a fact, the log says where, and h
   assert.equal(said.length, 1); assert.match(said[0]!, /look_at.*TypeError: Cannot read properties of undefined.*/)
 })
 
+test('words that nobody can read are no fault of a side part: he hears it, and the animals go on', t => {
+  goesOn(t); const part = { name: 'pets' } as never, was = faults.count
+  assert.throws(() => asked(part, () => { throw new Unclear('Nothing happened. It was not clear which thing.') }), Unclear); assert.equal(faults.count, was); assert.equal(asked(part, () => 'on'), 'on', 'it goes on')
+  assert.equal(asked(part, () => { throw new TypeError('ours') }), undefined); assert.equal(faults.count, was + 1); assert.equal(asked(part, () => 'on'), undefined, 'a fault of ours still ends it until the next start')
+})
 test('an act that breaks when his legs are on the way already: the walk still ends, and his mind does not wait for it for ever', async t => {
   goesOn(t); t.mock.timers.enable({ apis: ['setTimeout'] })
   const l = life(t, [says(call('walk', { turn_degrees: 0, metres: 3 })), says(call('talk_to_yourself', { words: 'hm' }))]), walks = l.world.wild.walks

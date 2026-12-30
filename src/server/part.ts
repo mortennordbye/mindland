@@ -1,7 +1,7 @@
 /** What a part of the world must have that tells him facts and keeps a file of its own: things that hang, what he learns, what he knows of places, his paths, how the land answers, who else lives there, how fast his paws are. Each is behind its own switch, and grown.ts holds them. */
 import type { Grow } from '../shared/grow.ts'
 import type { State } from '../shared/state.ts'
-import { aside } from './faults.ts'
+import { aside, Unclear } from './faults.ts'
 import type { Body } from './making.ts'
 import type { Try } from './trying.ts'
 
@@ -40,6 +40,8 @@ const broken = new WeakSet<Part>()
 export function asked<R>(p: Part, what: () => R): R | undefined {
   if (broken.has(p)) return
   let r: R | undefined
-  if (!aside(p.name, () => { r = what() })) { broken.add(p); return }
+  let his: Unclear | undefined // he said it so that nobody can read it: that is no fault of the part, and he hears it
+  if (!aside(p.name, () => { try { r = what() } catch (e) { if (!(e instanceof Unclear)) throw e; his = e } })) { broken.add(p); return }
+  if (his) throw his
   return r
 }

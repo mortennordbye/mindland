@@ -4,6 +4,7 @@ import { OVER } from '../shared/clothes.ts'
 import { WALL_PLACES } from '../shared/made.ts'
 import { COLOURS, PAPER } from '../shared/state.ts'
 import type { World } from './world.ts'
+import { Unclear } from './faults.ts'
 
 const tool = (name: string, description: string, properties: Record<string, unknown> = {}, required = Object.keys(properties)): Anthropic.Tool =>
   ({ name, description, input_schema: { type: 'object', properties, required, additionalProperties: false } })
@@ -31,8 +32,7 @@ const UNCLEAR: Record<string, string> = {
 /** What he is told when Claude left something out, or sent something that nobody can read. In his words, not in ours. */
 export const unclear = (k: string) => `Nothing happened. It was not clear ${UNCLEAR[k] ?? 'what you meant'}.`
 
-/** An input that nobody can read. Only the words of this error reach him. Any other error is a fault of ours, and he never sees its text. */
-export class Unclear extends TypeError {}
+export { Unclear } from './faults.ts'
 
 // He can try anything with anything. What comes of it he sees himself, so no text here says what can be made, or of what.
 export const MAKING_TOOLS: Anthropic.Tool[] = [

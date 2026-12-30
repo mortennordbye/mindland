@@ -48,6 +48,7 @@ export async function bring(world: World, near: Near, input: Record<string, unkn
   // Where to. A work that he began has the pile for it. A place has not, and what he names and nobody knows is what he wants to begin.
   const bare = named.replace(/^(?:the|my) /i, ''), here = HERE.test(bare), b = here ? undefined : tries.workAt(bare) ?? (HOUSE.test(bare) ? tries.workAt('house') : undefined), house = !here && !b && HOUSE.test(bare) ? homesOf(s().built).find(h => h.kind === 'house') : undefined
   const at = b ? world.making.stand(b) : house ? world.making.stand(house.parts[0]!) : here ? undefined : world.standAt(bare), fire = /\bfire\b/i.test(bare)
+  const basket = !!at && !b && !house && /\bbasket\b/i.test(bare) && !/\b(?:beside|by|near|next to|under|behind)\b.*\bbasket\b/i.test(named) // what he brings to his basket goes into it
   const stand: Pt = at ? [...at] : [s().x, s().z], where = !named || here ? undefined : /^(?:the|a|an|my|your) /i.test(named) ? named.replace(/^my /i, 'your ') : /^\p{Lu}/u.test(named) ? named : `the ${named}`, why = here || (at && !b && !house && !fire) ? undefined : reasonIn(where)
   const wants: Want[] = [], none: string[] = [], { woke } = s(), light = isLight(world.now(), s()), before = new Set(s().events), step = world.worst()?.step ?? 0, free = () => {}
   const lies = (h: Heap, k: string) => !!h.has[k] && far(h, stand) >= BESIDE && !s().built.some(b => b.id === h.in && (isTrap(b) || hangsOn(b))) && mayTake(s(), h, bare)
@@ -102,7 +103,7 @@ export async function bring(world: World, near: Near, input: Record<string, unkn
     for (const w of holds) {
       const was = has(w.k), held = new Map(wants.map(o => [o, has(o.k)]))
       if (!was || w.n <= 0) continue
-      const [says] = await near('put_down', { what: plainOf(w.k), how_many: Math.min(w.n, was), ...(tries.isHome(bare) && { on: bare }), ...(why && { for: why }) }, free)
+      const [says] = await near('put_down', { what: plainOf(w.k), how_many: Math.min(w.n, was), ...((tries.isHome(bare) || basket) && { on: bare }), ...(why && { for: why }) }, free)
       // A basket takes along what lies in it, and that is there then too.
       const n = was - has(w.k); for (const o of wants) { const m = held.get(o)! - has(o.k); if (m > 0) { laid[o.k] = (laid[o.k] ?? 0) + m; o.n -= m } }
       if (!n) { w.why = says; w.tries = TRIES }
@@ -115,8 +116,9 @@ export async function bring(world: World, near: Near, input: Record<string, unkn
   }
   // What came of it, in the order in which it matters to him.
   const came = Object.entries(laid).filter(([, n]) => n > 0), now = s(), left = wants.filter(w => w.n > 0), hold = wants.filter(w => has(w.k) > 0 && (has(w.k) !== had[w.k] || w.n > 0)), out: string[] = []
+  const inside = basket && came.every(([k, n]) => now.heaps.some(h => h.has.basket && far(h, stand) < BESIDE && (h.has[k]?.n ?? 0) >= n))
   if (named && !here && !at) out.push(`You see no ${bare.replace(/^your? /i, '')} yet${came.length ? ', so you brought it to where you stood' : ''}.`)
-  if (came.length) out.push(`You walked back ${['', 'once', 'twice', 'three times'][walks] ?? 'many times'}. ${list(came.map(([k, n]) => some(n, k)))} ${came.reduce((n, [, m]) => n + m, 0) > 1 ? 'lie' : 'lies'} ${at ? `at ${where}` : 'there'} now${why && !(at && where && reasonIn(where) === why) ? `, for ${why}` : ''}.`)
+  if (came.length) out.push(`You walked back ${['', 'once', 'twice', 'three times'][walks] ?? 'many times'}. ${list(came.map(([k, n]) => some(n, k)))} ${inside ? (came.reduce((n, [, m]) => n + m, 0) > 1 ? 'are' : 'is') : came.reduce((n, [, m]) => n + m, 0) > 1 ? 'lie' : 'lies'} ${at ? `${inside ? 'in' : 'at'} ${where}` : 'there'} now${why && !(at && where && reasonIn(where) === why) ? `, for ${why}` : ''}.`)
   if (end) out.push(end)
   else if (dark && left.length) out.push('It became dark.')
   if (lost) out.push(`You did not get back to ${where ?? 'the spot from before'}.`)

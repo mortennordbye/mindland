@@ -171,6 +171,13 @@ test('bring: the log is too much on top of the sticks, so he walks once more for
   const o = his(t, DRY, ON), { s } = o; s.carry = {}; s.heaps = [pile('far', [s.x + 14, s.z], { stick: 5, stone: 2, log: 1 })]
   const says = await fetch(o, 'here', [['stick', 5], ['log', 1]]); assert.match(says, /^You walked back twice\. 5 sticks and 1 log lie there now\.$/)
 })
+test('bring: what he brings to his basket goes into it, and beside the basket it lies there', async t => {
+  for (const [to, into] of [['basket', true], ['my basket', true], ['beside the basket', false]] as const) {
+    const o = his(t, DRY, ON), { s } = o; s.carry = {}; s.heaps = [{ ...pile('home', [s.x + 1, s.z], { basket: 1 }), into: 'basket' }, pile('far', [s.x + 14, s.z], { stick: 6 })] as never
+    const says = await fetch(o, to, [['stick', 6]]), basket = s.heaps.find(h => h.has.basket)!
+    assert.equal(basket.has.stick?.n ?? 0, into ? 6 : 0, `${to}: ${says}`); if (into) assert.match(says, /^You walked back once\. 6 sticks are in (?:the|your) basket now\.$/)
+  }
+})
 test('his paws light a fire only for food that he lays on it, never with his poles, and not when one burns that he goes to', async t => {
   const kit = { flint: 2, stone: 1, grass: 6, stick: 8 }
   const go = async (input: Record<string, unknown>, has: Record<string, number> = kit, holds: Record<string, number> = {}, fire = 0, name = 'try') => {
