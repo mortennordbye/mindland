@@ -1,0 +1,121 @@
+/** A press on a thing in the window: which thing is found, where the card goes, and what it says. Everything here is made up. */
+import assert from 'node:assert/strict'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { test, type TestContext } from 'node:test'
+import { at, house, LAND, shelter, SOURCES, thing, TREES } from './home.ts'
+import { World } from '../src/server/world.ts'
+import { DAY, HOUR } from '../src/shared/clock.ts'
+import { level, outOf, standing, type Built } from '../src/shared/made.ts'
+import { ground } from '../src/shared/land.ts'
+import { plainName } from '../src/shared/own.ts'
+import type { State } from '../src/shared/state.ts'
+import { Virtual } from '../tools/virtual.ts'
+import { found, stillAt, type Found, type Scene } from '../src/web/found.ts'
+import type { V3 } from '../src/web/pick.ts'
+import { placeOf } from '../src/web/press.ts'
+import { tell } from '../src/web/told.ts'
+
+const NOW = Date.UTC(2027, 0, 1) + 10 * HOUR
+function life(t: TestContext) {
+  const clock = new Virtual(NOW), w = new World(mkdtempSync(join(tmpdir(), 'ai-press-')), clock.now, clock), s = w.state
+  Object.assign(s, { born: NOW - 9 * DAY, items: [], heaps: [], built: [], fires: [], activity: { kind: 'idle' } }); s.x = LAND.at[0] + 40
+  s.wild.hog.then = 'den'
+  t.after(() => w.stop())
+  const scene = (more: Partial<Scene> = {}): Scene => ({ s, now: clock.now(), name: 'Kåre', ...more })
+  return { w, s, scene }
+}
+const look = (from: V3, to: V3) => { const d = to.map((v, i) => v - from[i]!), far = Math.hypot(...d); return { from, way: d.map(v => v / far) as V3 } }
+const on = (s: State, p: { x: number; z: number }, up: number): V3 => [p.x, standing(s.built, p.x, p.z) + up, p.z]
+const says = (w: Scene, f: Found | undefined) => { const t = f && tell(w, f.of); return t && [t.name, t.sub, ...t.lines] }
+const mix = (of: string, n: number, parts: Record<string, number> = { [of]: n }, need = 1) => ({ body: { of, parts, n, has: n, need, fit: 1 } })
+const made = (w: World, what: 'own' | 'figure', p: { x: number; z: number }, more: Partial<Built>) => { const b = thing(w, what, { ...p, turn: 0 }, { at: NOW - 2 * DAY, ...more }); return b }
+
+test('a small thing wins over the large one on which it lies, and only ground is nothing', t => {
+  const { w, s, scene } = life(t), p = at(-3, -4, 1.2), bed = thing(w, 'bed of leaves', { ...p, turn: 0 }, { name: 'bed of fern' }), from = on(s, { x: p.x - 3, z: p.z }, 3)
+  assert.equal(found(scene(), look(from, on(s, p, 0.1)))?.of, `built:${bed.id}`)
+  s.items.push({ id: 'marble', name: 'glass marble', x: p.x, z: p.z + 0.2, came: NOW - 3 * DAY, mine: true })
+  assert.equal(found(scene(), look(from, on(s, s.items[0]!, 0.08)))?.of, 'items:marble')
+  const pile = made(w, 'figure', { x: p.x + 0.5, z: p.z }, { name: 'small tower', mix: mix('flat stone', 3) })
+  assert.equal(found(scene(), look(from, on(s, pile, 0.3)))?.of, `built:${pile.id}`)
+  assert.equal(found(scene(), { from, way: [0, 1, 0] }), undefined)
+})
+
+test('in a house one gets what one sees: through the open front the things and the floor, from outside the wall and the roof', t => {
+  const { w, s, scene } = life(t), h = house(w), y = level(h), p = (u: number, v: number, up: number): V3 => { const [x, z] = outOf(h, u, v); return [x, y + up, z] }, part = (what: string, side = '') => `built:${h.parts.find(p => p.what === what && (p.side ?? '') === side)!.id}`
+  const table = s.built.find(b => b.what === 'table')!, front = p(0.9, 4.5, 1.2), to: V3 = [table.x, y + 0.45, table.z], press = (from: V3, to: V3) => found(scene(), look(from, to))?.of
+  assert.equal(press(front, to), part('wall', 'front'), 'he is not in it, so the front stands')
+  assert.equal(press(p(0.9, 2.4, 1.2), to), `built:${table.id}`, 'so near to a wall of sticks one looks through its gaps')
+  const [x, z] = outOf(h, -0.3, 0.3); Object.assign(s, { x, z })
+  assert.equal(press(front, to), `built:${table.id}`)
+  assert.equal(press(front, p(0.9, 0.2, 0)), part('floor'))
+  assert.equal(press(front, p(-0.3, 0.3, 0.7)), 'him')
+  assert.equal(press(front, p(0.3, -1.7, 1.4)), part('wall', 'back'))
+  assert.equal(press(p(-5, 0.3, 1), to), part('wall', 'left')); assert.equal(press(p(5, 0.3, 1), p(0, 0.3, 1)), part('wall', 'right'))
+  assert.equal(press(p(-4, 0, 6), p(-0.9, 0, 2.4)), part('roof', 'left')); assert.equal(press(p(4, 0, 6), p(0.9, 0, 2.4)), part('roof', 'right'))
+  assert.equal(press(p(0.2, 0, 1), p(0.9, 0, 2.4)), part('roof', 'right'), 'also from below')
+})
+
+test('a shelter, a tree, a bush with berries, a fire and a dog are found, and the card closes when one is gone', t => {
+  const { w, s, scene } = life(t), h = shelter(w), [cx, cz] = outOf(h, 0, -4)
+  assert.equal(found(scene(), look([cx, standing(s.built, h.x, h.z) + 1.5, cz], on(s, { x: outOf(h, 0, -0.6)[0], z: outOf(h, 0, -0.6)[1] }, 0.5)))?.of, `built:${h.parts.find(p => p.what === 'cover')!.id}`)
+  const tree = TREES.find(o => o.trunk > 0.3 && !TREES.some(q => q !== o && Math.hypot(q.x - o.x, q.z - o.z) < 8))!, near = (o: { x: number; z: number }, r: number, up: number): V3 => { for (let a = 0; a < 6.3; a += 0.4) { const x = o.x + Math.sin(a) * r, z = o.z + Math.cos(a) * r; if (Math.abs(ground(x, z) - ground(o.x, o.z)) < 1) return [x, ground(o.x, o.z) + up, z] } throw new Error('no place') }
+  const t1 = found(scene(), look(near(tree, 4, 1.4), [tree.x, ground(tree.x, tree.z) + 1, tree.z])); assert.equal(t1?.of, `tree:${tree.x},${tree.z}`)
+  assert.match(says(scene(), t1)!.join(' '), /tree|Pine|Oak/)
+  const bush = SOURCES.find(o => o.what === 'berries')!, b = { x: bush.at[0], z: bush.at[1] }
+  assert.equal(found(scene(), look(near(b, 2.5, 1.2), [b.x, ground(b.x, b.z) + 0.45, b.z]))?.of, `plant:${bush.id}`)
+  const p = at(6, -6), pet = { id: 'dog.1', kind: 'dog', look: 0, size: 1, grey: 0, thin: 0, his: true, path: [[p.x, p.z]], start: 0, pace: 1, then: 'stand' } as const, world = scene({ next: { pets: { all: [pet as never] } } })
+  const dog = found(world, look(near(p, 3, 1.5), on(s, p, 0.3)))!; assert.equal(dog.of, 'pet:dog.1')
+  assert.deepEqual(says(world, dog), ['Dog', 'A dog, brown with a white chest', 'It knows him well, and it stays with him.', 'It has no name yet.'])
+  assert.equal(stillAt(scene(), dog), undefined)
+  s.fires = [{ id: 'f1', x: p.x, z: p.z, until: NOW + HOUR }]
+  const f = found(scene(), look(near(p, 3, 1.5), on(s, p, 0.15)))!; assert.deepEqual(says(scene(), f), ['Fire', 'It burns'])
+  assert.deepEqual(says(scene({ now: NOW + 2 * HOUR }), f), ['Fireplace', 'The fire is out', 'The ash is still warm.'])
+  assert.deepEqual(says(scene({ now: NOW + 9 * HOUR }), f), ['Fireplace', 'The fire is out', 'The ash is cold.'])
+})
+
+test('the words for what he made: only his own names are called so, and a figure says what it really is', t => {
+  const { w, s, scene } = life(t), p = at(-3, -4), of = (b: Built) => { const t = tell(scene(), `built:${b.id}`)!; return [t.name, t.sub, ...t.lines] }
+  const parts = { pole: 2, rope: 6, grass: 18 }
+  assert.deepEqual(of(made(w, 'own', p, { name: 'poles lashed', how: 'tie', wear: 0.02, mix: mix('pole', 26, parts) })), ['Poles lashed', 'He gave it this name', 'Made of 2 poles, 6 ropes and 18 bunches of long grass, tied together.', 'Made on day 8. In good shape.'])
+  assert.equal(of(made(w, 'own', p, { name: plainName('tie', parts), how: 'tie', mix: mix('pole', 26, parts) }))[1], 'He made it')
+  assert.deepEqual(of(made(w, 'figure', p, { name: 'prop pole standing up', mix: mix('flat stone', 3) })), ['Prop pole standing up', 'He gave it this name', 'It is a pile of 3 flat stones.', 'Made on day 8. As good as new.'])
+  assert.equal(of(made(w, 'figure', p, { name: 'heap of stones', mix: mix('stone', 4) }))[1], 'He made it')
+  assert.deepEqual(of(made(w, 'figure', p, { name: 'ring of stones', mix: mix('stone', 8, { stone: 8 }, 0) })).slice(1, 3), ['He made it', 'It is a ring of 8 stones.'])
+  const bed = thing(w, 'bed of leaves', { ...p, turn: 0 }, { name: 'bed of long grass', wear: 0.48, at: NOW - 2 * DAY, mix: mix('grass', 6) })
+  assert.deepEqual(of(bed), ['Bed of long grass', 'He sleeps here', 'Made of 6 bunches of long grass.', 'Made on day 8. Half worn.'])
+  const rack = thing(w, 'drying rack', { ...p, turn: 0 }, { at: NOW - DAY })
+  s.heaps = [{ id: 'h1', x: p.x, z: p.z, in: rack.id, has: { fish: { n: 2, old: 0.9, wet: 0, air: 0 } } }]
+  assert(of(rack).some(l => /^On it: 2 fish \(.*going bad\)\.$/.test(l)), of(rack).join('|'))
+  s.wild.mail = []
+})
+
+test('a part of his house says which part, how worn, and that a half of the roof leaks', t => {
+  const { w, scene } = life(t), h = house(w), roof = h.parts.find(p => p.what === 'roof' && p.side === 'right')!, floor = h.parts.find(p => p.what === 'floor')!, of = (b: Built) => tell(scene(), `built:${b.id}`)!
+  assert.deepEqual([of(floor).name, of(floor).sub, of(floor).lines[0]], ['Floor', 'A part of his house', 'Whole. As good as new.'])
+  roof.wear = 0.63; assert.equal(of(roof).name, 'Right half of the roof'); assert.match(of(roof).lines[0]!, /^Worn\. The weather has torn large holes in it, and the rain comes in here\.$/)
+  floor.left = floor.work / 2; assert.match(of(floor).lines[0]!, /half done/i)
+})
+
+test('heaps, baskets and finds, without what he keeps to himself', t => {
+  const { s, scene } = life(t), g = (n: number, old = 0) => ({ n, old, wet: 0 })
+  s.heaps = [{ id: 'h1', x: 0, z: 0, into: 'basket', for: 'SECRET', has: { basket: g(1), nuts: g(1) } }, { id: 'h2', x: 0, z: 0, for: 'SECRET', has: { pole: g(2) } }, { id: 'h3', x: 0, z: 0, into: 'basket', has: { basket: g(1) } }, { id: 'h4', x: 0, z: 0, has: { stone: g(2), fish: g(1, 0.9) } }] as State['heaps']
+  s.items = [{ id: 'watch', name: '<b>pocket</b> watch', x: 0, z: 0, came: NOW - 3 * DAY, mine: true }, { id: 'coin', name: 'coin', x: 0, z: 0, came: NOW }]
+  const of = (id: string) => { const t = tell(scene(), id)!; return [t.name, t.sub, ...t.lines] }
+  assert.match(of('heaps:h1').join('|'), /^Basket\|He keeps things in it\|In it: 1 handful of nuts \(fresh\)\.$/); assert.deepEqual(of('heaps:h2'), ['2 poles', 'They lie on the ground']); assert.deepEqual(of('heaps:h3'), ['Basket', 'Nothing is in it'])
+  assert.match(of('heaps:h4').join('|'), /2 stones and 1 fish \(.*going bad.*\)/)
+  assert.doesNotMatch(JSON.stringify(s.heaps.map(h => of(`heaps:${h.id}`))), /SECRET/)
+  assert.deepEqual(of('items:watch'), ['<b>pocket</b> watch', 'A thing that he found', 'It came here on day 7, and he keeps it.'], 'the card puts it there as text')
+  assert.equal(of('items:coin')[1], 'He has not picked it up yet')
+  s.holding = 'coin'; assert.equal(tell(scene(), 'items:coin'), undefined); assert.deepEqual(of('him').slice(0, 3), ['Kåre', 'Standing still', 'In his paw: coin.'])
+})
+
+test('the card stands beside the thing, over no box, and in the picture of a phone', () => {
+  const hit = (a: { x: number; y: number; w: number; h: number }, b: typeof a) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+  for (const [room, boxes] of [[{ w: 1500, h: 950 }, [{ x: 16, y: 16, w: 330, h: 190 }, { x: 16, y: 800, w: 250, h: 130 }]], [{ w: 390, h: 844 }, [{ x: 16, y: 16, w: 358, h: 60 }, { x: 16, y: 770, w: 358, h: 58 }]]] as const)
+    for (let x = 30; x < room.w; x += 60) for (let y = 120; y < room.h - 110; y += 60) {
+      const size = { w: 270, h: 150 }, thing = { x: x - 17, y: y - 17, w: 34, h: 34 }, me = { ...placeOf(size, thing, boxes, room), ...size }
+      assert(!hit(me, thing) && !boxes.some(b => hit(me, b)), `${x}, ${y}`); assert(me.x >= 12 && me.y >= 12 && me.x + me.w <= room.w - 12 && me.y + me.h <= room.h - 12)
+    }
+})

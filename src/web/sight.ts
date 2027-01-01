@@ -21,8 +21,8 @@ export function roomAt(built: Built[], x: number, z: number): Home | undefined {
   return h?.kind === 'house' && !h.parts.some(p => p.what === 'wall' || p.what === 'roof') ? undefined : h
 }
 
-/** Something flat or square that nobody sees through, in the directions of its thing. from, to: two corners. roof: it hangs under this line instead, y = top - fall * how far to the side (or, for a shelter, to the back). */
-type Pane = { from: [u: number, y: number, v: number]; to: [u: number, y: number, v: number]; roof?: { top: number; fall: number; back?: true }; front?: true }
+/** Something flat or square that nobody sees through, in the directions of its thing. of: the part of a home that it is. from, to: two corners. roof: it hangs under this line instead, y = top - fall * how far to the side (or, for a shelter, to the back). */
+type Pane = { from: [u: number, y: number, v: number]; to: [u: number, y: number, v: number]; roof?: { top: number; fall: number; back?: true }; front?: true; of?: Built }
 type Solid = { x: number; y: number; z: number; turn: number; far: number; home?: Home; panes: Pane[] }
 
 const box = (u: number, v: number, w: number, d: number, high: number, low = 0): Pane => ({ from: [u - w / 2, low, v - d / 2], to: [u + w / 2, high, v + d / 2] })
@@ -44,13 +44,14 @@ function tall(b: Built): Pane[] {
 function housePanes(h: Home): Pane[] {
   const out: Pane[] = [], both = 2 * HU + THICK, long = 2 * HV + THICK, slope = (TOP - HIGH) / HU
   for (const p of h.parts) {
-    const share = done(p), high = HIGH * share // a wall grows from the ground up
+    const share = done(p), high = HIGH * share, from = out.length // a wall grows from the ground up
     if (share < 0.15) continue
     if (p.what === 'wall') {
       if (p.side === 'back') out.push(box(0, -HV, both, THICK, high), ...(share === 1 ? [box(0, -HV, HU, THICK, HIGH + (TOP - HIGH) / 2, HIGH)] : []))
       else if (p.side === 'front') out.push({ ...box(-1.375, HV, 0.85, THICK, high), front: true }, { ...box(0.875, HV, 1.85, THICK, high), front: true })
       else out.push(box(p.side === 'left' ? -HU : HU, 0, THICK, long, high))
     } else if (p.what === 'roof' && share > 0.3) { const s = p.side === 'left' ? -1 : 1; out.push({ from: [s < 0 ? -HU - 0.4 : 0, HIGH - 0.4, -HV - 0.4], to: [s < 0 ? 0 : HU + 0.4, TOP + 0.2, HV + 0.4], roof: { top: TOP, fall: slope } }) }
+    for (const o of out.slice(from)) o.of = p
   }
   return out
 }
@@ -61,26 +62,27 @@ function solidsOf(built: Built[]): Solid[] {
   known.set(built, all = [])
   for (const home of homesOf(built)) {
     const { x, z, turn } = home, cover = home.parts.find(p => p.what === 'cover')
-    const panes = home.kind === 'house' ? housePanes(home) : cover && done(cover) > 0.3 ? [{ from: [-1.1, 0, -1.1], to: [1.1, 1.3, 0.4], roof: { top: 0.94, fall: 0.9, back: true } } satisfies Pane] : []
+    const panes = home.kind === 'house' ? housePanes(home) : cover && done(cover) > 0.3 ? [{ from: [-1.1, 0, -1.1], to: [1.1, 1.3, 0.4], roof: { top: 0.94, fall: 0.9, back: true }, of: cover } satisfies Pane] : []
     if (panes.length) all.push({ x, z, turn, home, y: home.kind === 'house' ? level(home) : ground(x, z), far: 3.2, panes })
   }
   for (const b of built) if (!b.site && !b.held && done(b) > 0.3) { const panes = tall(b); if (panes.length) all.push({ x: b.x, z: b.z, turn: b.turn, y: ground(b.x, b.z), far: 1.2, panes }) }
   return all
 }
-type Spot = [u: number, y: number, v: number]
-/** Does the line from a to c go through it? */
-function stops({ from, to, roof }: Pane, a: Spot, c: Spot): boolean {
+export type Spot = [u: number, y: number, v: number]
+/** Where the line from a to c goes into it, 0 to 1. undefined: it goes past it. */
+export function meets({ from, to, roof }: Pick<Pane, 'from' | 'to' | 'roof'>, a: Spot, c: Spot): number | undefined {
   let near = 0, far = 1
   for (const i of [0, 1, 2] as const) {
     const d = c[i] - a[i]
-    if (Math.abs(d) < 1e-6) { if (a[i] < from[i] || a[i] > to[i]) return false; continue }
+    if (Math.abs(d) < 1e-6) { if (a[i] < from[i] || a[i] > to[i]) return; continue }
     const p = (from[i] - a[i]) / d, q = (to[i] - a[i]) / d
     near = Math.max(near, Math.min(p, q)); far = Math.min(far, Math.max(p, q))
-    if (near > far) return false
+    if (near > far) return
   }
-  if (!roof) return true
+  if (!roof) return near
   const over = (k: number) => a[1] + (c[1] - a[1]) * k - roof.top + roof.fall * (roof.back ? -(a[2] + (c[2] - a[2]) * k) : Math.abs(a[0] + (c[0] - a[0]) * k))
-  return over(near) * over(far) <= 0 // it comes in under the roof and goes out over it
+  const p = over(near), q = over(far)
+  return p * q <= 0 ? near + (p === q ? 0 : ((far - near) * p) / (p - q)) : undefined // it comes in under the roof and goes out over it, or the other way
 }
 const BODY = [[0, 0.35], [0, 0.75], [0, 1.1], [-0.25, 0.65], [0.25, 0.65]] as const // to the side, and up
 const EYES = 2 // so high over his feet is the camera, when nobody says it
@@ -92,16 +94,26 @@ export function behindBuilt(built: Built[], x: number, z: number, p: { x: number
   let hit = 0
   for (const [side, up] of BODY) {
     const ax = x + (dz / long) * side, az = z - (dx / long) * side
-    if (near.some(s => { const [u, v] = local(s, ax, az), [e, f] = local(s, p.x, p.z), a: Spot = [u, y + up - s.y, v], c: Spot = [e, eye - s.y, f]; return s.panes.some(o => !(o.front && s.home!.id === mine?.id) && stops(o, a, c)) })) hit++
+    if (near.some(s => { const [u, v] = local(s, ax, az), [e, f] = local(s, p.x, p.z), a: Spot = [u, y + up - s.y, v], c: Spot = [e, eye - s.y, f]; return s.panes.some(o => !(o.front && s.home!.id === mine?.id) && meets(o, a, c) !== undefined) })) hit++
   }
   return hit / BODY.length
 }
 
-/** A bush for the eye of the camera: its middle, how far its leaves go to the side, and how high it is. */
-export type Leafy = { x: number; z: number; r: number; high: number }
+/** The walls and roofs on the way of a look, as they are drawn, and how many metres away. mine: the home that he is in. The window takes its open front away. */
+export function wallsOn(built: Built[], [x, y, z]: Spot, [dx, dy, dz]: Spot, far: number, mine?: string): { t: number; of: Built }[] {
+  return solidsOf(built).flatMap(s => {
+    if (!s.home) return []
+    const [u, v] = local(s, x, z), [e, f] = local(s, x + dx * far, z + dz * far)
+    return s.panes.flatMap(o => { const k = o.of && !(o.front && s.home!.id === mine) ? meets(o, [u, y - s.y, v], [e, y + dy * far - s.y, f]) : undefined; return k ? [{ t: k * far, of: o.of! }] : [] })
+  })
+}
+
+/** A bush for the eye of the camera: its middle, how far its leaves go to the side, and how high it is. kind: its name, for the one who looks. */
+export type Leafy = { x: number; z: number; r: number; high: number; kind?: string }
 let small: (x: number, z: number, r: number) => Leafy[] = () => []
 /** The small bushes are only in the picture, so the garden that draws them says where they stand. */
 export const bushesFrom = (of: typeof small) => { small = of }
+export const smallBushes = (x: number, z: number, r: number) => small(x, z, r)
 /** How much of him is behind the bushes, seen from p: 0 nothing, 1 all that one can see of him. From high up one looks over a low one. */
 export function behindBushes(x: number, z: number, p: { x: number; y?: number; z: number }): number {
   const dx = p.x - x, dz = p.z - z, far = Math.hypot(dx, dz) || 1, feet = ground(x, z), eye = (p.y ?? feet + EYES) - feet, all = [...small(x + dx / 2, z + dz / 2, far / 2 + 1), ...newBushesNear(x + dx / 2, z + dz / 2, far / 2 + 2).map(o => ({ x: o.x, z: o.z, r: 0.55 * o.size, high: o.size }))]
