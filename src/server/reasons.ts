@@ -56,20 +56,35 @@ function open(s: Mine, w: Work, since: number | undefined): boolean {
 const KEEPS = /\b(?:winter|stor\w+|keep\w*|kept|dry|lay by|laid by|later|sav\w+)\b/i
 /** Words that say nothing of a work, of a person or of another thing. */
 const PLAIN = /^(?:winter|stor\w+|keep\w*|kept|dry\w*|dried|lay\w*|laid|by|later|sav\w+|hold\w*|food|stuff|things?|supply|supplies|heaps?|piles?|for|the|an?|of|and|or|your|it|them|they|to|so|out|from|rain|snow|cold|wet|safe|always|waiting|ready|next|until|now|then|some|more|all|days?|times?|tomorrow|evening|what|s)$/i
-/** Does it only say that he lays it by? "The dog's spot, soft and dry", "Ada, when she comes later" and "the fence, later" say what it is for. What comes behind a place or a time does not count. */
-const lays = (why: string) => KEEPS.test(why) && why.replace(PLACE, '').split(/[,;.:]/)[0]!.split(/[^\p{L}]+/u).filter(Boolean).every(w => PLAIN.test(w) || !!stuffIn(w))
+/** A person, an animal or a name that his words are for. A first word with a capital is a name when it is no word of storing. */
+const SOMEBODY = /\b(?:dog|cat|horse|bird|fox|deer|animal|friend|visitor|guest|somebody|someone|anybody|gift|present|he|she|him|her|his)s?\b/i
+const somebody = (why: string) => SOMEBODY.test(why) || why.split(/[^\p{L}]+/u).filter(Boolean).some((w, i) => /^\p{Lu}\p{L}/u.test(w) && (i > 0 || (!PLAIN.test(w) && !worksIn(w).length && !stuffIn(w))))
+const plainWords = (t: string) => t.split(/[^\p{L}]+/u).filter(Boolean)
+/** Does all of it only say that he lays it by? "The dog's spot, soft and dry", "keeping it laid by, and for the dog" and "the fence, later" say what it is for. */
+const lays = (why: string) => KEEPS.test(why) && !somebody(why) && why.split(/[,;.:]|\band (?=for |to )/).every(t => plainWords(` ${t.trim()}`.replace(PLACE, '')).every(w => PLAIN.test(w) || !!stuffIn(w)))
 /** Only with "order": he lays it by, and it is for no work. under: he wants it under his roof, and then dry wood for a fire is laid by too. */
 export const onlyKeeps = (why: string | undefined, under = false): boolean => { const all = why ? worksOf(why) : []; return !why || (all.length ? under && all.every(w => w === FIRE) : lays(why)) }
-/** The work that his words are for. "A prop standing up under the beam" names one only in the place, and that counts when nothing else is named and it is for nobody. */
-const SOMEBODY = /\b(?:dog|cat|horse|bird|fox|deer|animal|friend|visitor|guest|somebody|someone|gift|present)s?\b|\p{Lu}\p{L}+/u
-const forWork = (why: string) => { const all = worksOf(why); return all.length || SOMEBODY.test(why) ? all : worksIn(why) }
-/** Only with "order": may what he lays down for this lie in that heap, and what is the heap for then? The same words, or both only laid by, or both for one work that the world knows. Words that are true for only a half of it go, and the name of the work stays. undefined: two heaps for two things stay two. */
+/** The work that his words are for. "A prop standing up under the beam" names one only in the place, and that counts when nothing else is named. */
+const forWork = (why: string) => { const all = worksOf(why); return all.length ? all : worksIn(why) }
+/** When he wants what he laid by, or how: what two such reasons must have in common. */
+const laidFor = (why: string) => (/\bwinter\b/i.test(why) ? 'winter' : /\blater\b/i.test(why) ? 'later' : /\bdry\b/i.test(why) ? 'keeping dry' : 'keeping'), IF = /\b(?:when|until|after|before|if|because|so that)\b/i
+const sidesOf = (why: string) => plainWords(why.toLowerCase()).filter(w => /^(?:left|right|back|front)$/.test(w)).sort().join()
+/** Only with "order": may what he lays down for this lie in that heap, and what is the heap for then? Only when nothing true gets lost: the same words, the same time for which he lays it by, or one part of his house or the fire that both name. undefined: two heaps for two things stay two. */
 export function together(was: string | undefined, why: string | undefined): { for?: string } | undefined {
   if (sameReason(was, why)) return why ? { for: why } : {}
-  if (onlyKeeps(was) && onlyKeeps(why)) return was && why && [was, why].every(t => /\bwinter\b/i.test(t)) ? { for: 'winter' } : {}
+  if ([was, why].some(t => t && somebody(t))) return
+  if (onlyKeeps(was) && onlyKeeps(why)) {
+    const [one, two] = [was, why].filter(t => t !== undefined), key = laidFor(one!)
+    if (two === undefined) return { for: !IF.test(one!) && plainWords(one!).some(w => stuffIn(w)) ? key : one! } // without the name of the stuff, because other stuff lies there now
+    return IF.test(one!) || IF.test(two) || laidFor(two) !== key ? undefined : { for: key }
+  }
   if (!was || !why) return
-  const a = forWork(was), b = forWork(why), work = a.find(w => b.includes(w)), name = work && work.is.exec(was)?.[0].toLowerCase()
-  return work && !(isHouse(work) && /^(?:house|hut|cabin)$/.test(name!)) ? { for: work === FIRE ? 'the fire' : `the ${name}` } : a.some(isHouse) && b.some(isHouse) ? { for: 'the house' } : undefined // each part is for the house
+  const b = forWork(why), work = forWork(was).find(w => b.includes(w))
+  if (!work || work.form) return // two ropes are for two things
+  if (work === FIRE) return [was, why].every(t => /\bfire\b/i.test(t) && !/\bcook|\broast/i.test(t)) ? { for: 'the fire' } : undefined
+  const name = work.is.exec(was)![0].toLowerCase(), sides = sidesOf(was)
+  if (/^(?:house|hut|cabin|shelter|lean-to)$/.test(name)) return
+  return !/^(?:wall|roof|rafter)s?$/.test(name) ? { for: `the ${name}` } : sides === sidesOf(why) && !sides.includes(',') ? { for: `the ${sides && `${sides} ${/^wall/.test(name) ? '' : 'half of the '}`}${name}` } : undefined
 }
 /** What the heap is for, as long as that is so. Only with "order" a reason ends: when it is old and the world knows that this work is done, or that nobody began it. */
 export const reasonOf = (s: Mine, h: Pile): string | undefined => { const all = h.for && grows('order') && h.since !== undefined && s.body.at - h.since >= HOLDS ? worksOf(h.for) : []; return all.length && !all.some(w => open(s, w, h.since)) ? undefined : h.for }

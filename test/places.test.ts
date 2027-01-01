@@ -168,10 +168,40 @@ test('the props for one beam are one heap, and what is for two works is two', as
   const a = at(t); for (const why of ['props for the beam of the left roof', 'a prop standing up under the beam', 'a stack to stand on, so my paws reach the beam']) { a.to(-0.5, 0); a.s.carry = {}; a.holds({ pole: 1 }); await a.act('put_down', { what: 'pole', on: 'floor under the roof', for: why }) }
   assert.equal(a.s.heaps.length, 1); assert.equal(a.s.heaps[0]!.for, 'the beam')
   a.to(-0.5, 0); a.holds({ pole: 1 }); await a.act('put_down', { what: 'pole', on: 'floor under the roof', for: 'the bed' }); assert.equal(a.s.heaps.length, 2)
-  assert.equal(together('the dog, a soft spot under the roof', 'the beam'), undefined); assert.equal(together('a dry heap for the fire, under the roof', 'the roof'), undefined); assert.deepEqual(together('the beams', 'the left wall of the house'), { for: 'the house' }); assert.deepEqual(together(undefined, 'the beam'), undefined)
+  assert.equal(together('the dog, a soft spot under the roof', 'the beam'), undefined); assert.equal(together('a dry heap for the fire, under the roof', 'the roof'), undefined); assert.equal(together(undefined, 'the beam'), undefined)
+})
+test('two reasons join only when nothing true gets lost', () => {
+  for (const [one, two] of [['the dog\'s bed', 'my bed'], ['the basket for Ada', 'a new basket'], ['props for the left wall', 'the right wall'], ['a rope to tie the beam', 'a rope for the fish trap'], ['the beams', 'the left wall of the house'], ['the roof', 'the left half of the roof'], ['cooking on the fire', 'the low fire'], ['later, when I have a better way to tie it', 'winter'], ['winter', 'later'], ['keeping it dry', 'winter'], [undefined, 'keeping it laid by, and for the dog when he\'s hungry']] as const) { assert.equal(together(one, two), undefined, `${one} + ${two}`); assert.equal(together(two, one), undefined, `${two} + ${one}`) }
+  for (const [one, two, is] of [['winter', undefined, 'winter'], ['keeping roots laid by for winter', 'winter', 'winter'], ['keeping roots laid by for winter', undefined, 'winter'], ['later, when I have a better way to tie it', undefined, 'later, when I have a better way to tie it'], ['props for the beam of the left roof', 'a prop standing up under the beam', 'the beam'], ['the left wall of the house', 'props for the left wall', 'the left wall'], ['fuel, the fire is low', 'sticks for the fire', 'the fire']] as const) { assert.deepEqual(together(one, two), { for: is }, `${one} + ${two}`); assert.deepEqual(together(two, one), { for: is }, `${two} + ${one}`) }
+})
+test('after a walk to another thing than his house, what he lays down without a spot lies there', async t => {
+  const act = (name: string, input: object) => ({ name, input }), down = act('put_down', { what: '3 sticks', for: 'dry sticks kept under my roof by the fire, for lighting it later' })
+  for (const target of ['cold ash', 'drying rack', 'stiff tray', 'shelter', 'dog', 'right wall of the house']) assert(staysHere([act('walk_to', { target }), down], 1), target)
+  for (const target of ['house', 'my house', 'the hut', 'home']) assert(!staysHere([act('walk_to', { target }), down], 1), target)
+  assert(!staysHere([act('walk_to', { target: 'cold ash' }), act('walk_to', { target: 'house' }), down], 2)); assert(staysHere([act('walk_to', { target: 'drying rack' }), act('put_down', { what: 'nuts' }), down], 2)); assert(!staysHere([act('walk_to', { target: 'drying rack' }), act('put_down', { what: 'nuts', on: 'floor under my roof' }), down], 2))
+  const a = at(t); a.to(3, 2.6); a.s.fires = [{ id: 'f1', x: a.s.x + 0.8, z: a.s.z, until: a.w.now() - 2 * DAY }]; a.holds({ stick: 3 }) // ash that is cold since long
+  await a.act('put_down', { ...down.input, ...(staysHere([act('walk_to', { target: 'cold ash' }), down], 1) && { [STAYS]: true }) })
+  const { says } = await a.act('burn', { what: 'sticks' }); assert.doesNotMatch(says, /too far/)
+})
+test('in the dark he lays a thing beside him also by a fire, and never walks for nothing', async t => {
+  const s0 = at(t).s; let now = DRY; while (isLight(now, s0)) now += HOUR / 2
+  for (const k of ['stone axe', 'flat stone']) for (const fire of [true, false]) {
+    const a = at(t, now); a.to(3.5, 3); if (fire) a.s.fires = [{ id: 'f1', x: a.s.x + 1, z: a.s.z, until: a.w.now() + 3 * HOUR }]
+    a.holds({ [k]: 1 }); const from = [a.s.x, a.s.z], { says } = await a.act('put_down', { what: k }); assert.match(says, /beside you/, says); assert.doesNotMatch(says, /walked/, says); assert.deepEqual([a.s.x, a.s.z], from, says)
+  }
+  // the day ends on the way: he lays it where he went, not beside him
+  const a = at(t); a.to(3.5, 4); a.holds({ grass: 2 }); const run = a.w.toSpot.bind(a.w); a.w.toSpot = to => { const says = run(to); a.s.fires = [{ id: 'f9', x: to.stand[0] + 0.5, z: to.stand[1], until: a.w.now() + HOUR }]; return says }
+  const { says } = await a.act('put_down', { what: 'long grass' }); assert.match(says, /^You walked /); assert.doesNotMatch(says, /beside you/)
+})
+test('wet stuff does not go to the dry, and a heap that is full gets no more', async t => {
+  const a = at(t), lays = async (k: string, n: number, wet = 0, input = {}) => { a.to(-0.5, 0); a.s.carry = {}; a.holds({ [k]: n }); a.s.carry = { [k]: { ...a.s.carry[k]!, wet } }; return (await a.act('put_down', { what: some(2, k).slice(2), ...input })).says }
+  await lays('stick', 4); await lays('stick', 4, 0.9); assert.deepEqual(a.s.heaps.map(h => h.has.stick!.n), [4, 4]); assert(a.s.heaps.some(h => h.has.stick!.wet < 0.05))
+  await lays('stick', 2, 0.1); assert.deepEqual(a.s.heaps.map(h => h.has.stick!.n).sort(), [4, 6]) // a little damp is the same
+  clear(a); for (let i = 0; i < 12; i++) agrees(a, await lays('grass', 10), 'long grass')
+  assert(a.s.heaps.length >= 3, String(a.s.heaps.length)); for (const h of a.s.heaps) assert(h.has.grass!.n < 40, String(h.has.grass!.n))
 })
 test('what a person, an animal or another work is named for is not laid by', () => {
-  for (const why of ['the dog\'s spot, soft and dry', 'Ada, when she comes later', 'the fence, later', 'a spot for the dog, soft and off the wet ground']) assert(!onlyKeeps(why), why)
+  for (const why of ['the dog\'s spot, soft and dry', 'Ada, when she comes later', 'the fence, later', 'keeping it laid by, and for the dog when he\'s hungry', 'keeping it dry, and for the fence', 'a spot for the dog, soft and off the wet ground']) assert(!onlyKeeps(why), why)
   for (const why of [undefined, 'winter', 'keeping roots laid by for winter, out of the rain', 'later, when I have a better way to tie it', 'keeping food under the roof']) assert(onlyKeeps(why), why)
 })
 test('the spot of a piece that is done is the place of its kind from then on', async t => {

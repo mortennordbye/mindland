@@ -52,9 +52,11 @@ const OUTSIDE: ReadonlySet<Kind> = new Set(['stones', 'poles'])
 
 /** A word of ours in an act of a row, that he never reads: it lies where he stands. */
 export const STAYS = 'where_he_stands'
-/** A later act in the same row works with it: then it lies where he stands. */
+/** A later act in the same row works with it, or in this row he walked to another thing than his house: then it lies where he stands. */
 export function staysHere(acts: readonly { name: string; input: unknown }[], i: number): boolean {
   const word = (o: unknown) => (typeof o === 'string' ? o : ''), of = (a: { input: unknown }) => (a.input ?? {}) as Record<string, unknown>, me = acts[i]!, what = word(of(me).what), kinds = what.split(/,| and /).map(p => stuffIn(p)).filter(Boolean)
+  const went = acts.slice(0, i).findLast(a => /^walk/.test(a.name) || (a.name === 'put_down' && !!homeSpot(word(of(a).on)))), to = went && /^walk/.test(went.name) ? word(of(went).target) : undefined
+  if (to !== undefined && !/^(?:(?:the|my|our) )*(?:house|home|hut|cabin)$/i.test(to.trim())) return true
   return acts.slice(i + 1).some(a => a.name === 'go_on' || [of(a).what, of(a).thing, of(a).on, ...(Array.isArray(of(a).things) ? of(a).things as unknown[] : [])].some(o => { const k = stuffIn(word(o)); return k !== undefined && (!kinds.length || kinds.includes(k)) }))
 }
 
@@ -182,10 +184,11 @@ export class Spots {
     const s = this.#s, land = walkable(s.built), [u, v] = local(h, ...at), inside = within(h, ...at), k = inside ? 0.6 : 1 + 0.6 / (Math.hypot(u, v) || 1), step = outOf(h, u * k, v * k), stand = land.blocked(...step) ? at : step
     if ((this.#near({ x: at[0], z: at[1] }) > 1.5 || !this.open(at)) && !canReach([s.x, s.z], land)(stand)) return
     const spot = h.kind === 'house' ? spotsOf(s, h, { x: at[0], z: at[1] })[0] : undefined, wall = spot && / by the \w+ wall$/.test(spot) ? sayWhere(h, spot).replace(/^(?:in|out)side (?:by )?/, '') : ''
+    if (!this.open(at, { x: stand[0], z: stand[1] })) return // from there a wall would be in between
     return { at, of, stand, ...(into && { into }), name: name || (wall.startsWith('the ') ? `${wall} of your house` : h.kind === 'shelter' ? 'your shelter' : spot === 'behind the house' ? 'the back of your house' : spot === 'by the fire' ? 'the fire' : 'your house'), u, v, home: h }
   }
   /** Does nothing stand between him and that spot, such as a wall of his house? */
-  open(at: Pt): boolean { const s = this.#s; if (homeAt(s.built, ...at)?.id === homeAt(s.built, s.x, s.z)?.id) return true; const land = walkable(s.built), d = this.#near({ x: at[0], z: at[1] }); return steps(0.1, d - 0.1, 0.1).every(m => !land.blocked(s.x + ((at[0] - s.x) * m) / d, s.z + ((at[1] - s.z) * m) / d)) }
+  open(at: Pt, s: { x: number; z: number } = this.#s): boolean { const { built } = this.#s; if (homeAt(built, ...at)?.id === homeAt(built, s.x, s.z)?.id) return true; const land = walkable(built), d = Math.hypot(at[0] - s.x, at[1] - s.z); return steps(0.1, d - 0.1, 0.1).every(m => !land.blocked(s.x + ((at[0] - s.x) * m) / d, s.z + ((at[1] - s.z) * m) / d)) }
   #atFire(p: { x: number; z: number }) { return this.#s.fires.some(f => Math.hypot(f.x - p.x, f.z - p.z) < 1.8) }
 
   // ---- what stays when the last of it is gone
