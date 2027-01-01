@@ -365,7 +365,7 @@ test('a visitor has no such route and no such button, and the owner has both', a
 })
 
 test('a click finds the thing under the mouse, else the ground, and what the hand puts has its own shape', async t => {
-  const { w } = life(t), s = w.state, { pick } = await import('../src/web/hand.ts'), { standing } = await import('../src/shared/made.ts'), { looksLike } = await import('../src/shared/finds.ts')
+  const { w } = life(t), s = w.state, { pick } = await import('../src/web/pick.ts'), { standing } = await import('../src/shared/made.ts'), { looksLike } = await import('../src/shared/finds.ts')
   const from = [LAND.at[0]! - 3, 0, LAND.at[1]!] as [number, number, number]; from[1] = standing(s.built, from[0], from[2]) + 4
   const look = (x: number, y: number, z: number) => { const d = [x - from[0], y - from[1], z - from[2]], far = Math.hypot(...d); return { from, way: d.map(v => v / far) as [number, number, number] } }
   const table = thing(w, 'table', { ...at(-3, -4, 0.9), turn: 0.4 }), up = standing(s.built, table.x, table.z)

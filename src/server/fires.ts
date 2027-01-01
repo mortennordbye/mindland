@@ -10,7 +10,7 @@ import { grows } from '../shared/grow.ts'
 import { OVER } from '../shared/clothes.ts'
 import { waterNear } from '../shared/land.ts'
 import { wished } from '../shared/own.ts'
-import { cook, distanceTo, done, exposure, homeAt, inPot, partOf, type Batch, type Built, type InPot, type Heap, type Home } from '../shared/made.ts'
+import { cook, distanceTo, done, exposure, homeAt, HOT_ASH, inPot, partOf, type Batch, type Built, type InPot, type Heap, type Home } from '../shared/made.ts'
 import { rainAt, wind } from '../shared/seasons.ts'
 import type { State, Then, Way } from '../shared/state.ts'
 import { roofAbove } from './begun.ts'
@@ -50,8 +50,7 @@ export function strikesFire(act: Action, have: Have, idea: string): boolean {
   return act === 'hit' && !!have.flint && stones > 1 && kinds.some(k => stuff(k).tinder) && !unwished(idea).no && !namesIn(idea).some(o => o.first) && !wished(idea)?.sure && !STONE_WORK.test(idea.toLowerCase())
 }
 
-/** How long ash stays warm, and what he sees and feels in it. */
-export const HOT_ASH = 3 * HOUR
+/** What he sees and feels in the ash. */
 export const ashSays = (f: { until: number; coal?: number }, now: number) => `${now - f.until < HOT_ASH ? 'The ash is still warm.' : 'The ash is cold, and no red point is in it.'}${coalIn(f)}`
 /** With "sense": the charcoal in the ash, in the words with which he can take it. */
 export const coalIn = (f: { coal?: number }): string => (!grows('sense') || !((f.coal ?? 0) >= 1) ? '' : f.coal! >= 2 ? ' Pieces of charcoal lie in it.' : ' A piece of charcoal lies in it.')

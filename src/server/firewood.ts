@@ -3,6 +3,7 @@
  * It says facts, and it says them seldom: what he heard and what is still the same waits for some hours. It takes nothing from the land. What his paws break off is in woodwork.ts.
  */
 import { HOUR } from '../shared/clock.ts'
+import { treeName } from '../shared/grove.ts'
 import { fuelOf, stuffIn, type Have } from '../shared/craft.ts'
 import { grows } from '../shared/grow.ts'
 import { canReach, treesNear, type Pt, type Tree } from '../shared/land.ts'
@@ -12,7 +13,6 @@ import { isDeed } from '../shared/speech.ts'
 import type { State } from '../shared/state.ts'
 import { atHome, hisHeaps, homeOf, homesWith } from '../shared/store.ts'
 import { LIGHTS_WITH, WOOD } from './fires.ts'
-import { treeName } from './grove.ts'
 import type { Body } from './making.ts'
 import { REACH } from './paws.ts'
 import { mayTake } from './reasons.ts'
