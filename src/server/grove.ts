@@ -150,9 +150,6 @@ const NAMES: Named[] = [
 /** The kind that these words name: a tree, or a bush. undefined: none of them, or they are not in his land. */
 export const namedTree = (t: string): Tree['model'] | undefined => { const n = grows('birch') ? NAMES.find(n => 'tree' in n && n.tree.test(t)) : undefined; return n && 'model' in n ? n.model : undefined }
 export const namedBush = (t: string): Bush['kind'] | undefined => { const n = grows('birch') ? NAMES.find(n => 'bush' in n && n.bush.test(t)) : undefined; return n && 'kind' in n ? n.kind : undefined }
-export const bushName = (k: Bush['kind']) => (k === 'rose' ? 'wild rose' : k)
-/** One word for a tree. */
-export const treeName = (t: Pick<Tree, 'model'>) => (t.model === 'pine' ? 'pine' : t.model === 'birch' ? 'birch' : t.model === 'rowan' ? 'rowan' : t.model === 'dead' ? 'dead tree' : 'tree')
 /** What he sees of a tree of these kinds. undefined: it is another one. */
 export function treeLook(t: Tree, now: number, s: State): string | undefined {
   const y = yearAt(now, s), young = isYoung(t), bare = y.leaves < 0.3

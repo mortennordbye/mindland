@@ -356,6 +356,8 @@ export class Raccoon {
   get skin() { return this.#shells[0] as THREE.SkinnedMesh }
   /** How far he has lain down, 0 to 1. */
   get lying() { return this.#sleep }
+  /** Where these joints are in the world. */
+  joints<K extends string>(names: readonly K[]) { return Object.fromEntries(names.map(n => [n, this.#bones[n]!.getWorldPosition(new THREE.Vector3()).toArray()])) as Record<K, V3> }
   /** Point over the head, for the speech bubble. */
   top(out: THREE.Vector3) { return out.copy(this.root.position).setY(this.root.position.y + mix(1.42, 0.95, Math.max(this.#rest, this.#sleep, this.#four, this.#flat))) }
 

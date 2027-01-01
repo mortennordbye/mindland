@@ -149,3 +149,6 @@ export const newBushesNear = (x: number, z: number, r: number): Bush[] => near(x
 export const bushesNear = (x: number, z: number, r: number): Bush[] => newBushesNear(x, z, r).filter(o => stands(o, true))
 /** What stops his feet in one piece. */
 export const thickIn = (i: number, j: number): { trees: NewTree[]; bushes: Bush[] } => { const p = growing(i, j); return { trees: p.trees.filter(o => stands(o)), bushes: p.bushes.filter(o => stands(o, true)) } }
+export const bushName = (k: Bush['kind']) => (k === 'rose' ? 'wild rose' : k)
+/** One word for a tree. */
+export const treeName = (t: Pick<Tree, 'model'>) => (t.model === 'pine' ? 'pine' : t.model === 'birch' ? 'birch' : t.model === 'rowan' ? 'rowan' : t.model === 'dead' ? 'dead tree' : 'tree')
