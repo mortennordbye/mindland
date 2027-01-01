@@ -4,7 +4,7 @@
  */
 import { list, parse, plainOf, some, stuff, stuffIn, type Action, type Have } from '../shared/craft.ts'
 import type { Pt } from '../shared/land.ts'
-import { alongWalls, distanceTo, homeAt, homesOf, placeFor, roofed, vesselOf, type Batch, type Built, type Goods, type Heap, type Home } from '../shared/made.ts'
+import { alongWalls, distanceTo, homeAt, homesOf, HU, HV, local, placeFor, roofed, vesselOf, type Batch, type Built, type Goods, type Heap, type Home } from '../shared/made.ts'
 import { theOwn } from '../shared/own.ts'
 import { howWet, isStack, isWood, coverIn, covers, overIt, STACK, ties } from '../shared/stack.ts'
 import type { Then } from '../shared/state.ts'
@@ -24,18 +24,28 @@ export type Lends = {
 }
 const POSTS = 4, LEAST = 3, MOST_COVER = 8, MOST_STONES = 6, BRINGS = 5 // pieces: its uprights, the wood without which it is no stack, and what goes over and under it. Metres: from so far he brings the wood that lies there
 const NAME = 'wood stack'
-const PILE = '(?:stack|pile|heap|row|store)', WOODS = '(?:fire ?wood|wood|sticks|logs|poles|branches)'
-/** His words for the thing itself. */
-const IT = new RegExp(`\\b(?:(?:fire ?)?wood ?(?:stack|pile|heap|row|store|shed|rack)|(?:stack|pile|row|store) of (?:my |the |dry |fire |good )*${WOODS})\\b`), ONLY_IT = new RegExp(`^(?:(?:up|right|down|back) )?(?:(?:in|into|inside|on|onto|to|at|under|on top of) )?(?:(?:the|my|our) )?(?:\\w+ )?(?:${IT.source}|stack)$`)
+const WOODS = '(?:fire ?wood|wood|sticks|logs|poles|branches)', OF_IT = '(?:(?:my|the|all|this|that|these|those|of|dry|loose|good|whole|stacked) )*', NAMES = '(?:fire ?)?wood ?(?:stack|pile|store|shed|rack|heap|row)|(?:stack|store) of (?:my |the |dry |good )*(?:fire ?wood|wood)', HEAPS = `(?:stack|pile|heap|row|store) of (?:my |the |dry |good )*${WOODS}`
+/** His words for the thing itself, and for a heap that can be it. */
+const IT = new RegExp(`\\b(?:${NAMES}|${HEAPS})\\b`), CALLED = new RegExp(`\\b(?:${NAMES})\\b`), TO = '^(?:(?:up|right|down|back) )?(?:(?:in|into|inside|on|onto|to|at|under|on top of|with) )?(?:(?:the|my|our) )?(?:(?!of\\b|by\\b|near\\b|beside\\b)\\w+ )?'
+/** "My wood stack by the right wall, under its cover": he names the stack, and behind it only where it stands. */
+const ONLY_IT = new RegExp(`${TO}(?:${HEAPS}|stack)$`), NAMED = new RegExp(`${TO}(?:${NAMES})(?: (?:by|beside|near|next to|close to|at|along|against|behind|outside|under|in|inside|on|with|where|that|there|here)\\b.*)?$`)
+/** "With my wood": only the stuff. */
+const MY_WOOD = /^(?:(?:with|to|on|onto|in|into|by|beside) )?(?:(?:the|my|our|all|other|rest|of|dry|good) )*(?:fire ?)?wood$/
 /** "Over my wood", "a roof for the firewood", "on top of the pile of sticks". */
-const OVER_IT = new RegExp(`\\b(?:over|above|on|onto|on top of|for|across|covers?|protects?|(?:the |any )?rain (?:off|from)) (?:(?:the|my|our|all|this|that|these|those|of) )*(?:(?:dry|loose|good|whole|stacked) )*(?:${PILE} of (?:(?:the|my|dry) )*)?${WOODS}\\b(?! (?:frame|rack|bed|fire|wall|floor))`)
-/** A store of wood, and nothing else that he builds of it. */
-const KEEPS = new RegExp(`\\b(?:stack|pile|store|supply|heap)\\b.*\\b${WOODS}\\b|\\b${WOODS}\\b.*\\b(?:stack\\w*|pile[ds]?|stor\\w+|dry|ready|waiting|winter|rain|later)\\b|\\b(?:dry|ready|waiting)\\b.*\\b(?:fires?|${WOODS})\\b|\\b(?:fuel|wood|sticks|logs) for\\b.*\\b(?:fires?|winter|cold|nights?|evenings?)\\b`)
-const OTHER = /\b(rack|herbs|fish|food|berries|mushrooms|roots|hang|hangs|drying|wall|fence|bridge|raft|boat|steps?|tower|prop|props|floor|bed|seat|bench|chair|table|dam|ring|circle|hearth|cairn|sign|mark|trap|garden|ladder|figure|tripod|pyramid|cone|bundle)\b/
-const OF_HOUSE = /\b(shelter|lean.?to|leaning|frame|beams?|posts?|house|hut|cabin|home|bed|myself|me|head)\b/, WOOD = /\b(?:fire ?)?wood(?:pile|stack)?\b/
+const OVER_IT = new RegExp(`\\b(?:over|above|on|onto|on top of|for|of|across|covers?|protects?|(?:rain|snow|wet) (?:stays? )?(?:off|from)) ${OF_IT}(?:(?:stack|pile|heap|row|store) of ${OF_IT})?${WOODS}\\b`), LID = /\b(?:cover\w*|roof|lid|rain|snow)\b/
+/** He says that the wood is to be kept. "Waiting for me to light it" has other words in it that stand on no list, see FOR_KEEPS. */
+const KEPT = /\b(?:kept|keep\w*|stor(?:e|ed|ing)|stock|supply|saved?|saving|waiting|winter|later|lay by|laid by|(?:stays?|be) dry|more than one (?:fire|night|day|evening)|many (?:fires|nights|days|evenings)|next (?:fires|nights|days|evenings))\b/, KEEPS_OTHER = /\bkeep\w* (?:(?:the|any|my|a|me|all) )*(?:fire|rain|snow|wet|cold|night|me|going)\b/
+// Only these words may stand there. Each other one names a thing, a work or a place, or nobody knows what it is, and then it is no stack: one that he did not mean takes the sticks that he needs.
+const words = (t: string) => new Set(t.split(' ')), SMALL = 'a an the my our all some this that these those it its them they i is are be so and or with of for to in when then now here at up by s more than one two many each every always ever still only good dry big small long low high thick tight neat whole new loose'
+const WOOD_WORDS = 'wood firewood stick sticks log logs pole poles branch branches stack stacks stacked stacking pile piled piles heap row rows store stored storing stock supply woodpile woodstack shed rack'
+const FOR_KEEPS = words(`${SMALL} ${WOOD_WORDS} keep keeps keeping kept save saved saving waiting ready lay laid stay stays winter later next fire fires worth night nights evening evenings day days morning mornings cold call need needs want rain out from under cover roof over bark reed reeds fern ferns grass bunch bunches piece pieces rope vine vines make build`)
+const FOR_COVER = words(`${SMALL} ${WOOD_WORDS} cover covers covered covering roof lid keep keeps keeping kept stay stays rain snow wet off out away over above on onto top across protect protects lay laid layer layers spread tie tied under winter fire fires bark reed reeds fern ferns grass bunch bunches piece pieces rope vine vines make build other`)
+/** What he names as the spot: the ground outside, or the wood itself. Under a roof, at the fire or at a part of his house is another place. */
+const SPOT = words(`${SMALL} ${WOOD_WORDS} on onto top over ground grass earth outside outdoors flat free bare spot place left right front back behind side open me`)
+const only = (t: string, may: Set<string>) => t.split(' ').every(w => !w || /^\d+$/.test(w) || may.has(w))
 /** Where it stands: that is no work on the house. */
 const AT_HOUSE = /\b(?:outside|beside|by|behind|near|next to|along|against|at|close to) (?:of )?(?:(?:the|my) )?(?:(?:left|right|back|outer|outside|long) )*(?:wall(?: of (?:the|my) (?:house|hut|cabin|home))?|house|hut|cabin|home)\b/g, SIDE = /\b(left|right|back) (?:outer |outside )?wall\b/
-const COVERS = /^(cover|spread|lay|put|place|tie|bind|lash|fasten|drape|build|make|weave|thatch|roof|use|set|add|lean|hang|stretch|throw|wrap|shield|protect|keep|stack|mend|repair|renew|fix|patch|close)\b/, STACKS = /^(stack|pile|heap|store|build|make|start|lay|put|place|set|arrange|order|sort)\b/
+const COVERS = /^(cover|spread|lay|put|place|tie|bind|lash|fasten|drape|build|make|weave|thatch|roof|use|set|add|stretch|throw|shield|protect|keep|stack|mend|repair|renew|fix|patch|close)\b/, STACKS = /^(stack|pile|heap|store|build|make|start|lay|put|place|set|arrange|order|sort)\b/
 const plain = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim(), sum = (h: Have) => Object.values(h).reduce((a, n) => a + n, 0), kg = (h: Have) => Object.entries(h).reduce((a, [k, n]) => a + n * stuff(k).kg, 0), wall = (side: string) => `the ${side} wall of your house`
 
 const tooLittle = (cover: Have) => `${big(list(Object.entries(cover).map(([k, n]) => some(n, k))))} over all of the wood, and nothing that ties it: the wind takes it off again. You keep it.`
@@ -43,15 +53,16 @@ const tooLittle = (cover: Have) => `${big(list(Object.entries(cover).map(([k, n]
 type Side = 'left' | 'right' | 'back'
 type Wish = { side?: Side; wood: Have; cover: Have; tie?: string; low: Have; act: Action }
 
-/** Does he want a cover over his wood, or wood in a stack? undefined: he wants another thing. Only his words count here, and not what he has. */
+/** Does he want a cover over his wood, or wood in a stack? Only when his own words say that the wood is to be kept, or that something goes over it, and name nothing else. undefined: he wants another thing, or it is not sure. Only his words count here, and not what he has. */
 export function wants(t: Try): 'cover' | 'stack' | undefined {
-  const word = plain(t.action), on = plain([t.on, t.where].filter(Boolean).join(' ')), idea = plain(t.idea ?? ''), things = plain(t.things.join(' ')), all = `${word} ${on} ${idea}`.replace(AT_HOUSE, ' '), over = `${word} ${on && `on ${on.replace(/^(on|onto) /, '')}`} . ${idea}`
-  if (/^(?:to (?:dry|cook|burn|light)|cook|burn|light|dry (?:the|my|it|them|herbs|fish|food))\b/.test(idea) || /\bcover (?:on|of) the (?:sticks|poles)\b/.test(all) || /^(?:(?:on|onto|in|into|at|by|beside|near) )?(?:the |my )?(?:camp ?)?fire(?: ?place)?\b/.test(on)) return
-  const broad = t.things.some(o => covers(stuffIn(o) ?? ''))
-  if (broad && COVERS.test(word) && (OVER_IT.test(over) || IT.test(all)) && (WOOD.test(all) || !OF_HOUSE.test(all)) && !/\b(leaning|lean.?to)\b/.test(all) && !/\b(?:to|for|and) (?:dry|hang)\w* (?:the |my )?(?:herbs|fish|food|mushrooms|berries)\b/.test(idea)) return 'cover'
-  if (!STACKS.test(word) || /\b(?:under|inside|in|beneath|below) (?:the |my |a )*(?:tight |dry |left |right )*(?:roof|house|hut|shelter|home)\b|\bfloor\b/.test(on)) return // he named another spot for it
-  const names = IT.test(idea) || IT.test(word) || (/^(stack|pile|heap)\b/.test(word) && idea !== '' && KEEPS.test(`${idea} ${things.replace(/\d+/g, '')}`))
-  return names && !OTHER.test(`${on} ${idea}`.replace(AT_HOUSE, ' ')) && !/\b(?:roof|shelter|house|hut|lean.?to) (?:of|from|with)\b/.test(idea) ? 'stack' : undefined
+  const word = plain(t.action), at = (o: string | undefined) => plain(o ?? '').replace(AT_HOUSE, ' ').replace(/ +/g, ' ').trim(), on = at(t.on), where = at(t.where), idea = at(t.idea), things = plain(t.things.join(' ')), all = `${word} ${on} ${idea}`
+  if (!only(`${on} ${where}`, SPOT) || !only(things, FOR_COVER)) return
+  if (t.things.some(o => covers(stuffIn(o) ?? '')) && COVERS.test(word) && LID.test(`${word} ${idea}`) && only(idea, FOR_COVER) && !/\b(?:the|my|our) (?:\w+ )?roof\b(?! (?:over|above|of|for|on) )|\b(?:cover|roof) (?:on|of|over) the (?:sticks|poles)$/.test(all.replace(/\bcover over\b/g, 'over'))) {
+    if (OVER_IT.test(`${word} ${on && `on ${on.replace(/^(?:on|onto|over) /, '')}`} . ${idea}`)) return 'cover'
+  }
+  if (!STACKS.test(word) || !only(idea, FOR_KEEPS) || !(/^(?:stack|pile|heap)/.test(word) || /\b(?:stack\w*|piled?|heap|store|shed|rack|woodpile|woodstack)\b/.test(idea))) return
+  if (/\b(?:reeds?|ferns?|grass)\b/.test(idea) && !LID.test(idea)) return // "keeping the ferns dry"
+  return /\b(?:under|in|over|out|from) (?:the |my |our |a )*(?:\w+ )?roof\b/.test(idea) || KEEPS_OTHER.test(idea) || /\bfrom the fire\b/.test(idea) ? undefined : CALLED.test(idea) || KEPT.test(idea) ? 'stack' : undefined
 }
 
 export class Woodstack {
@@ -60,19 +71,21 @@ export class Woodstack {
   get #s() { return this.#p.body.state }
   #near(p: { x: number; z: number }) { return Math.hypot(p.x - this.#s.x, p.z - this.#s.z) }
   /** The nearest one. room: one in which this still goes. */
-  find(far: number, room?: string): Built | undefined {
-    const s = this.#s
-    return s.built.filter(b => isStack(b) && !b.held && distanceTo(b, s.x, s.z) < far && (!room || this.#free(b) >= stuff(room).kg - 1e-6)).sort((a, b) => this.#near(a) - this.#near(b))[0]
-  }
+  find(far: number, room?: string): Built | undefined { return this.#all(far).find(b => !room || this.#free(b) >= stuff(room).kg - 1e-6) }
+  #all(far: number): Built[] { const s = this.#s; return s.built.filter(b => isStack(b) && !b.held && distanceTo(b, s.x, s.z) < far).sort((a, b) => this.#near(a) - this.#near(b)) }
   #in(b: Built): Heap | undefined { return this.#s.heaps.find(h => h.in === b.id) }
   #free(b: Built) { return roomIn(b) - Object.entries(this.#in(b)?.has ?? {}).reduce((n, [k, o]) => n + o.n * stuff(k).kg, 0) }
   /** Is he so that he can lay something into it? Through the wall of his house he cannot. */
   reaches(b: Built): boolean { const s = this.#s; return distanceTo(b, s.x, s.z) < REACH && !homeAt(s.built, s.x, s.z) }
   /** His words for a wood stack of his: the stack itself. "The pile of sticks" is the one that lies beside him when one does. */
   means(on: string): Built | undefined {
-    const t = plain(on), b = ONLY_IT.test(t) ? this.find(KNOWN) : undefined
-    return b && !(/\bof\b/.test(t) && !/\bstack\b/.test(t) && this.#loose(BESIDE).some(h => h !== this.#in(b) && Object.keys(h.has).some(isWood))) ? b : undefined
+    const t = plain(on), side = SIDE.exec(t)?.[1], all = ONLY_IT.test(t) || NAMED.test(t) ? this.#all(KNOWN) : [], b = all.find(b => side && this.#at(b, side)) ?? all[0]
+    return b && !(!CALLED.test(t) && /\bof\b/.test(t) && !/\bstack\b/.test(t) && this.#loose(BESIDE).some(h => h !== this.#in(b) && Object.keys(h.has).some(isWood))) ? b : undefined
   }
+  /** "With my wood", for wood that he lays down: the stack, when no other wood lies beside him. */
+  withWood(on: string, what: string): Built | undefined { return isWood(what) && MY_WOOD.test(plain(on)) && !this.#loose(BESIDE).some(h => Object.keys(h.has).some(isWood)) ? this.find(KNOWN, what) ?? this.find(KNOWN) : undefined }
+  /** Does it stand at this wall of his house? */
+  #at(b: Built, side: string): boolean { const h = this.#house(), [u, v] = h ? local(h, b.x, b.z) : [0, 0]; return side === 'left' ? u < -HU : side === 'right' ? u > HU : v < -HV }
   /** Wood for which he names no spot, at his house: it goes into the stack when that has room. elsewhere: this wood has its place at another spot. */
   keeps(what: string, elsewhere: (h: Home, b: Built) => boolean): Built | undefined {
     const h = this.#house()
@@ -126,7 +139,7 @@ export class Woodstack {
   }
   #wish(t: Try): Wish | undefined {
     const is = wants(t), said = plain([t.action, t.on, t.where, t.idea].filter(Boolean).join(' '))
-    if (!is || (is === 'cover' && !IT.test(said) && !WOOD.test(said) && this.#s.built.some(b => b.what === 'frame' && distanceTo(b, this.#s.x, this.#s.z) < BESIDE))) return // "bark on the sticks" is for his leaning sticks when they stand there
+    if (!is || (is === 'cover' && !IT.test(said) && !/\bwood\b/.test(said) && this.#s.built.some(b => b.what === 'frame' && distanceTo(b, this.#s.x, this.#s.z) < BESIDE))) return // "bark on the sticks" is for his leaning sticks when they stand there
     const side = (SIDE.exec(plain([t.on, t.where, t.idea].filter(Boolean).join(' ')))?.[1] ?? (/\bbehind (?:the |my )?(?:house|hut|cabin|home)\b/.test(plain([t.on, t.where, t.idea].join(' '))) ? 'back' : undefined)) as Side | undefined, n = { ...this.#named(t, is === 'cover'), ...(side && { side }) }
     if (is === 'cover') return Object.keys(n.cover).length ? { ...n, act: 'tie' } : undefined
     return Object.keys(n.wood).length ? { ...n, act: coverIn({ ...n.cover, ...(n.tie && { [n.tie]: 1 }) }) ? 'tie' : 'stack' } : undefined
@@ -185,8 +198,9 @@ export class Woodstack {
   #with(b: Built, t: Try): string | undefined {
     const word = plain(t.action), n = this.#named({ ...t, things: t.things.filter(o => !this.means(o) || parse(o)?.n) }, false), broad = Object.keys(n.cover)
     if (/^(take|get|fetch|bring|pick|pull|remove|grab)\b/.test(word)) return t.things.some(o => stuffIn(o)) && !/\b(cover|roof|apart|down)\b/.test(word) ? this.#p.gather(t.things.filter(o => stuffIn(o)).join(' and ')) : undefined
-    if (broad.length && COVERS.test(word)) return this.covers(b, n.cover, n.tie, {})
-    if (Object.keys(n.wood).length && (STACKS.test(word) || /^(add|throw|drop|bring|keep|save|carry|fill|load|leave)\b/.test(word))) return this.#fills(b, n.wood)
+    const bark = Object.keys(n.wood).length > 0 && broad.every(isWood) && !LID.test(plain([t.action, t.idea].filter(Boolean).join(' '))) // bark that he puts there with other wood is wood too
+    if (broad.length && !bark && COVERS.test(word)) return this.covers(b, n.cover, n.tie, n.wood)
+    if (Object.keys(n.wood).length && (STACKS.test(word) || /^(add|throw|drop|bring|keep|save|carry|fill|load|leave)\b/.test(word))) return this.#fills(b, { ...n.wood, ...n.cover })
     return /^(mend|repair|fix|patch|renew)\b/.test(word) ? this.mends(b) : undefined
   }
   #makes(w: Wish, t: Try): string | undefined {
@@ -203,30 +217,34 @@ export class Woodstack {
     const hers = body.grown?.by('other', o => o.hers(to.at))
     if (hers) return p.fail(w.act, hers)
     const b: Built = { ...to.at, id: `b${++s.made}` }, old = stoodHere(s, b, body.now())
-    for (const [k, n] of Object.entries(f.parts)) this.#take(k, n)
-    const laid = this.#moves(b, f.wood, STACK.kg)
+    const laid = this.#moves(b, f.wood, STACK.kg, f.parts)
     body.face([b.x, b.z])
     const cover = overIt(b), low = Object.entries(f.parts).filter(([k]) => k !== Object.keys(f.parts)[0] && !w.cover[k] && !ties(k)), says = `You set ${some(POSTS, Object.keys(f.parts)[0]!).replace(/^4 /, 'four ')} into the earth ${to.side ? `along ${wall(to.side)}` : 'in front of you'} and laid the wood between them${low.length ? `, on ${list(low.map(([k, n]) => some(n, k)))}` : ''}. ${big(list(Object.entries(laid).map(([k, n]) => some(n, k))))} ${sum(laid) > 1 ? 'lie' : 'lies'} in it.${this.#damp(b, laid)} ${cover} For you it is "${b.name}" now.`
     p.do(w.act, Math.min(2, 0.5 + 0.03 * (sum(laid) + sum(f.parts))), { own: b, event: 'Made a wood stack', skill: 'crafting', much: 0.04 })
     p.list.tried(b.name, t.idea ?? '', w.act, f.parts, says, true, body.now())
     return says + old
   }
-  /** The wood lies at its place while he works, and it is in the stack when that stands. So nothing is lost when something stops him. */
-  #moves(b: Built, wood: Have, room: number): Have {
+  /** The wood and the parts lie at its place while he works. When he has ended, the parts are the stack and the wood is in it, see stands(). So nothing is lost when something stops him: all of it lies there. */
+  #moves(b: Built, wood: Have, room: number, parts: Have = {}): Have {
     const s = this.#s, laid: Have = {}
-    for (const [k, all] of Object.entries(wood)) {
-      const n = Math.min(all, this.#has()[k] ?? 0, Math.floor(room / stuff(k).kg + 1e-6))
-      if (n < 1) continue
-      room -= n * stuff(k).kg; laid[k] = n
-      for (const o of this.#take(k, n)) {
-        const h = this.#in(b) ?? s.heaps.find(h => !h.in && h.x === b.x && h.z === b.z)
-        s.heaps = h ? s.heaps.map(p => (p === h ? { ...p, has: joined(p.has, k, o) } : p)) : [...s.heaps, { id: `h${++s.made}`, x: b.x, z: b.z, ...(s.built.some(p => p.id === b.id) && { in: b.id }), has: { [k]: o } }]
+    for (const k of new Set([...Object.keys(parts), ...Object.keys(wood)])) {
+      const part = parts[k] ?? 0, n = Math.max(0, Math.min(wood[k] ?? 0, (this.#has()[k] ?? 0) - part, Math.floor(room / stuff(k).kg + 1e-6)))
+      if (n) { room -= n * stuff(k).kg; laid[k] = n }
+      for (const o of this.#take(k, n + part)) {
+        const h = (part ? undefined : this.#in(b)) ?? s.heaps.find(h => !h.in && h.x === b.x && h.z === b.z)
+        s.heaps = h ? s.heaps.map(p => (p === h ? { ...p, has: joined(p.has, k, o) } : p)) : [...s.heaps, { id: `h${++s.made}`, x: b.x, z: b.z, ...(!part && s.built.some(p => p.id === b.id) && { in: b.id }), has: { [k]: o } }]
       }
     }
     return laid
   }
-  /** It stands now, and what lies at its place is in it. */
-  stands(b: Built) { const s = this.#s; if (isStack(b) && !this.#in(b)) s.heaps = s.heaps.map(h => (!h.in && h.x === b.x && h.z === b.z ? { ...h, in: b.id } : h)) }
+  /** It stands now. Of what lies at its place the parts are in it, and the rest is the wood that it keeps. */
+  stands(b: Built) {
+    const s = this.#s, lies = isStack(b) ? s.heaps.find(h => !h.in && h.x === b.x && h.z === b.z) : undefined, inn = this.#in(b), parts = b.mix.body?.parts ?? {}
+    if (!lies) return
+    let has: Goods = inn?.has ?? {}, rest: Goods = {}
+    for (const [k, o] of Object.entries(lies.has)) { const n = o.n - (parts[k] ?? 0); if (n > 0) { if (isWood(k)) has = joined(has, k, { ...o, n }); else rest = { ...rest, [k]: { ...o, n } } } }
+    s.heaps = [...s.heaps.filter(h => h !== lies && h !== inn), ...(Object.keys(has).length ? [{ ...(inn ?? { id: lies.id, x: b.x, z: b.z }), in: b.id, has }] : []), ...(Object.keys(rest).length ? [{ ...lies, id: inn || !Object.keys(has).length ? lies.id : `h${++s.made}`, has: rest }] : [])]
+  }
   #fills(b: Built, wood: Have): string {
     const had = this.#in(b)?.has ?? {}, laid = this.#moves(b, wood, this.#free(b)), n = sum(laid), rest = sum(wood) - n
     if (!n) return `The ${b.name} is full.`
@@ -241,17 +259,18 @@ export class Woodstack {
   /** A cover over the one that stands there, or a new one in the place of what the weather took. */
   covers(b: Built, cover: Have, tie?: string, wood: Have = {}): string {
     const s = this.#s, p = this.#p, was = b.mix.body?.parts ?? {}, over = coverIn(was), names = list(Object.keys(cover).map(plainOf)), act: Action = 'tie', them = isAre(names) === 'are' ? 'them' : 'it'
-    if (over && b.wear <= 0.1 && over.tight >= 3.4) return p.fail(act, `The cover of the ${b.name} is whole. The ${names} ${isAre(names) === 'are' ? 'slide' : 'slides'} down from it, and you keep ${them}.`)
-    if (!coverIn({ ...cover, ...((tie || was.rope || was.vine || over) && { rope: 1 }) })) return p.fail(act, tooLittle(cover))
+    const no = over && b.wear <= 0.1 && over.tight >= 3.4 ? `The cover of the ${b.name} is whole. The ${names} ${isAre(names) === 'are' ? 'slide' : 'slides'} down from it, and you keep ${them}.` : !coverIn({ ...cover, ...((tie || was.rope || was.vine || over) && { rope: 1 }) }) ? tooLittle(cover) : ''
+    if (no) return Object.keys(wood).length ? `${this.#fills(b, wood)} ${no}` : p.fail(act, no)
     const parts: Have = {}
     for (const [k, n] of Object.entries(was)) { const left = covers(k) ? Math.floor(n * (1 - b.wear)) : n; if (left) parts[k] = left }
-    for (const [k, n] of Object.entries(cover)) { this.#take(k, n); parts[k] = (parts[k] ?? 0) + n }
-    if (tie && !parts.rope && !parts.vine) { this.#take(tie, 1); parts[tie] = 1 }
+    const now: Have = { ...cover, ...(tie && !parts.rope && !parts.vine && { [tie]: 1 }) }
+    for (const [k, n] of Object.entries(now)) parts[k] = (parts[k] ?? 0) + n
     const n = sum(parts), next: Built = { ...b, how: 'tie', wear: 0, mix: { body: { ...b.mix.body!, n, has: n, need: n, parts } } }
-    this.#moves(b, wood, this.#free(b))
+    const laid = this.#moves(b, wood, this.#free(b)), m = sum(laid)
+    this.#moves(b, {}, 0, now)
     p.body.face([b.x, b.z])
     p.do(act, 0.3 + 0.03 * sum(cover), { own: next, event: `Changed ${theOwn(b.name)}`, skill: 'crafting', much: 0.03 })
-    return `You laid the ${names} over the ${b.name}${over ? `, where the old ${plainOf(over.of)} ${b.wear > 0.25 ? 'had holes' : 'was thin'}` : ''}. ${overIt(next)}`
+    return `You laid the ${names} over the ${b.name}${over ? `, where the old ${plainOf(over.of)} ${b.wear > 0.25 ? 'had holes' : 'was thin'}` : ''}. ${overIt(next)}${m ? ` ${big(list(Object.entries(laid).map(([k, n]) => some(n, k))))} ${m > 1 ? 'lie' : 'lies'} in it now.` : ''}`
   }
   /** "Go on with the wood stack": its cover again, out of what he has. */
   mends(b: Built): string {

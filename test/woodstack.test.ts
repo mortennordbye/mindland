@@ -23,7 +23,7 @@ const tries = (action: string, things: string[], idea = '', on = '') => ({ actio
 /** What he says of his wood in his diary, in his wishes and when he lays it down, here as what he tries. */
 const MAKES: [Try, 'cover' | 'stack'][] = [
   [tries('stack', ['12 sticks'], "a fire's worth of dry sticks, stacked and always waiting"), 'stack'], [tries('stack', ['12 sticks'], 'a pile for more than one fire'), 'stack'], [tries('stack', ['12 sticks'], 'dry sticks kept for the fire, for a fire when I call for it', 'outside by the right wall'), 'stack'],
-  [tries('pile up', ['12 sticks'], 'dry wood for the fire'), 'stack'], [tries('build', ['12 sticks', '4 bunches of long grass'], 'a wood stack by my house'), 'cover'], [tries('store', ['12 sticks'], 'a wood pile'), 'stack'],
+  [tries('pile up', ['12 sticks'], 'dry wood for the fire, kept for later'), 'stack'], [tries('build', ['12 sticks', '4 bunches of long grass'], 'a wood stack by my house'), 'stack'], [tries('store', ['12 sticks'], 'a wood pile'), 'stack'],
   [tries('spread', ['5 bunches of long grass'], 'a roof over my wood'), 'cover'], [tries('build', ['6 reeds', '12 sticks'], 'a roof over my wood'), 'cover'], [tries('lay', ['6 reeds'], 'keep the rain off', 'pile of sticks'), 'cover'], [tries('tie', ['5 bunches of long grass'], 'a cover over the sticks beside my house'), 'cover'],
 ]
 /** These he did already, and they are another thing. */
@@ -55,7 +55,7 @@ test('a cover with no wood, or too little of it, makes nothing, and it is no wor
 test('a cover "on the sticks" goes on the leaning sticks of his shelter when they stand there, also when loose sticks lie beside them', async t => {
   for (const [on, is] of [['sticks', false], ['pile of sticks', true]] as const) {
     const a = at(t); a.s.built = []; a.to(3, 6); const low = shelter(a.w); a.s.built = a.s.built.filter(b => b.what === 'frame'); a.stand([low.x + 1.2, low.z]); a.holds({ bark: 12, stick: 9 })
-    const { says } = await a.act('try', tries('spread', ['12 pieces of bark'], 'bark on top, one over the other', on)); SHOW(says); assert.equal(!!a.stack(), is, says)
+    const { says } = await a.act('try', tries('spread', ['12 pieces of bark'], is ? 'a cover that keeps the rain off' : 'bark on top, one over the other', on)); SHOW(says); assert.equal(!!a.stack(), is, says)
   }
 })
 test('"my wood" is what he holds and what lies outside, and not what is under his roof or for a work', async t => {
@@ -143,4 +143,110 @@ test('his picture or a wall that he chose later is the place of his wood, and no
   const b = await stacked(t); assert.equal(b.wood().stick, 8)
   const again = async (on?: string) => { b.s.heaps = b.s.heaps.filter(h => h.in); b.s.heaps[0]!.has.stick!.n = 8; b.to(-0.5, 4.6); b.s.carry = {}; b.holds({ stick: 2 }); await b.act('put_down', { what: 'sticks', ...(on && { on }) }); return b.wood().stick === 10 }
   assert(await again()); await again('inside by the left wall'); assert(await again(), 'one time is not a choice'); await again('inside by the left wall'); assert(!await again(), 'he chose another wall')
+})
+
+/** What he really said of wood, stacks, rows, covers and poles, in what he tried and in what he laid things down for. None of it was a wood stack. */
+const REAL: [string, string[], string, string][] = [
+  ["tie", ["1 bunch of long grass"], "a cover of long grass tied onto the row of leaning sticks, to keep rain and wind off", "row of leaning sticks"], ["weave", ["3 reeds"], "a thick reed cover that keeps the rain and wind off", "cover on the sticks"],
+  ["weave", ["1 bunch of long grass"], "close the last gap in the reed and grass cover", "cover on the sticks"], ["stack", ["4 sticks"], "a rack of sticks to lay herbs on and dry them, apart from the heap", "ground beside the shelter"],
+  ["stack", ["3 sticks"], "a rack of sticks, high off the ground, to dry herbs on", ""], ["weave", ["5 bunches of long grass"], "a woven grass shelf on the sticks that holds herbs to dry", "row of leaning sticks of rope and stick"],
+  ["hang", ["1 bunch of herbs"], "", "leaning sticks of the shelter"], ["tie", ["4 vines", "8 sticks"], "a drying rack of sticks bound with vine, with a long pole across the top", "drying rack"],
+  ["spread", ["2 bunches of long grass"], "a cover on the sticks of the shelter, keeping out rain", "shelter"], ["tie", ["1 pole", "1 vine"], "a pole lashed along the top of the shelter, by the vine", "top beam"],
+  ["lean", ["1 pole"], "the long pole leans along the top beam of the shelter, under the vine", "top beam of the shelter"], ["spread", ["3 bunches of long grass"], "a thick dry bed of long grass under the shelter cover", "bed of long grass"],
+  ["cut", ["1 dark smooth stone", "1 pole"], "a pole with one pointed end for digging holes", "pole"], ["tie", ["1 pole", "spool of red thread"], "a pole bound across the posts as a beam of the house", "posts"],
+  ["tie", ["rope", "pole and beams"], "", ""], ["spread", ["1 log"], "Lay a pole across the right half of the roof, so the reeds have something to lie on", "right half of the roof"],
+  ["tie", ["1 rope", "2 poles"], "poles lashed across the posts as beams to carry the roof", "beams on the posts"], ["tie", ["poles lashed", "2 bunches of long grass"], "a rope of long grass to bind the poles fast onto the beams of the left half of the roof", ""],
+  ["tie", ["poles lashed", "beams on the posts of pole and rope"], "the poles bound fast to the beams over the left half of the roof, both ends held tight", "beams on the posts of pole and rope"], ["lean", ["poles lashed"], "the poles leaning up against the beams under the left half of the roof, top held fast so they don't slide", "beams on the posts of pole and rope"],
+  ["tie", ["2 bunches of long grass", "poles lashed"], "rope to bind the poles lashed fast to the beams so they stay up", "beams on the posts of pole and rope"], ["tie", ["1 bunch of long grass"], "bind the poles lashed fast to the beams above so they cannot slide off", "poles lashed"],
+  ["lean", ["poles lashed", "1 bunch of long grass"], "poles lashed leaning up against the beams, held fast so they stay up", "beams on the posts of pole and rope"], ["lean", ["poles lashed"], "one end of the poles lashed leaning high on the wall and beams, so the top is held before the rest goes up", "left wall of stick"],
+  ["tie", ["2 bunches of long grass"], "bind the top of the poles lashed fast to the beams overhead", "poles lashed"], ["lean", ["poles lashed"], "poles lashed leaning with the top on the beams, so they rest up there", "beams on the posts of pole and rope"],
+  ["tie", ["2 bunches of long grass"], "a rope of long grass, twisted tight, long enough to bind both ends of the poles to the beams", ""], ["tie", ["4 bunches of long grass"], "a long rope of twisted long grass, long enough to bind both ends of the poles to the beams", ""],
+  ["tie", ["1 rope", "poles lashed"], "the poles lashed bound fast to the beams at the left end with the rope, both ends tight", "beams"], ["tie", ["4 bunches of long grass", "poles lashed"], "long grass bunches tied fast to the poles lashed on the beams, so each bunch is held", "beams"],
+  ["tie", ["long grass", "the holes of the cover"], "", "cover on the sticks of grass"], ["tie", ["poles lashed", "long grass"], "", "beams on the posts of pole and rope"],
+  ["tie", ["poles lashed", "rope of long grass"], "", "beam of the left roof"], ["tie", ["poles lashed", "rope"], "", "beams on the posts"],
+  ["lean", ["1 poles lashed"], "one end of the lashed poles up on the left beam, held there so it stays", "beams on the posts"], ["lean", ["1 pole"], "a prop pole set upright under the left beam, so the lashed poles can be bound onto it", "beams on the posts"],
+  ["lean", ["1 pole"], "a prop pole standing up from the stone stack to the left beam, its top held fast", "beams on the posts"], ["lean", ["1 pole"], "a prop pole standing on the stone stack, its top against the front beam", "beams on the posts"],
+  ["tie", ["4 bunches of long grass"], "a rope of long grass, twisted tight, long enough to bind the poles to the beam", ""], ["lean", ["1 poles lashed"], "one end of the lashed poles up on the left beam, held fast by the rope", "beams on the posts"],
+  ["stack", ["1 pole", "3 flat stones"], "the prop pole standing up on the flat stones, reaching to the left beam", "flat stones"], ["tie", ["poles lashed", "long grass"], "", "prop pole standing up"],
+  ["tie", ["poles lashed", "long grass"], "", "beams on the posts"], ["lean", ["1 poles lashed"], "one end of the poles lashed up onto the beam of the left roof, held by the prop pole", "beam of the left roof"],
+  ["tie", ["4 bunches of long grass"], "a rope of long grass, twisted and tied, long enough to bind one end of the poles lashed to the beam", ""], ["tie", ["poles lashed", "rope"], "", "beams on the posts of pole and rope"],
+  ["hang", ["1 rope", "1 poles lashed"], "one end of the poles lashed pulled up and hung from the beam of the left roof by the rope, with the prop pole holding the other end", "beams on the posts of pole and rope"], ["tie", ["4 bunches of long grass"], "a second rope of long grass, twisted and tied, long enough to raise one end of the poles lashed up to the beam", ""],
+  ["tie", ["4 bunches of long grass"], "a rope of long grass, long enough to throw over the beam and tie the poles to", ""], ["tie", ["rope", "rope"], "", "poles lashed"],
+  ["tie", ["1 bunch of long grass"], "a rope on the poles lashed, with a free end to go over the beam", "poles lashed"], ["tie", ["4 bunches of long grass"], "one long even rope of long grass, twisted, long enough to go over the beam and back down to the poles lashed", ""],
+  ["tie", ["1 rope"], "the rope tied fast on the poles lashed, free end hanging up to go over the beam", "poles lashed"], ["hang", ["1 rope"], "the free end thrown over the beam, then pulled so one end of the poles lashed rises onto the prop pole, and tied to the beam", "beam"],
+  ["tie", ["3 bunches of long grass"], "a rope of long grass, long enough to go over the beam and pull the poles up", ""], ["throw", ["1 rope"], "throw the rope over the beam, so one end hangs down to pull the poles up", "beam"],
+  ["tie", ["1 rope", "prop pole standing up"], "tie the rope's end to the prop pole, so the free end can go up over the beam and pull the poles up", ""], ["throw", ["1 rope"], "throw the rope up over the beam from the prop pole, so one end comes down to pull the lashed poles up", "beam"],
+  ["tie", ["1 rope", "prop pole standing up"], "tie the rope end to the prop pole, high up under the beam, so it can be pulled over the beam and lift the poles lashed", "prop pole standing up"], ["tie", ["1 rope"], "tie the rope round the beam above, so its free end hangs down to pull the poles lashed up", "beam"],
+  ["hang", ["1 rope"], "hang the rope over the beam, with one end down to the poles lashed, so it can lift them", "beam"], ["tie", ["rope"], "", "poles lashed"],
+  ["throw", ["1 rope"], "rope over the beam, so one end can be pulled up to the poles lashed", "beam"], ["tie", ["1 rope", "1 prop pole standing up"], "the rope tied fast to the beam, with the prop pole standing under it, so the poles lashed can be pulled up", "beam"],
+  ["lean", ["1 poles lashed"], "the lashed poles leaning on the prop pole under the beam, so one end can be lifted up and tied", "prop pole standing up"], ["tie", ["1 rope"], "the rope tied fast over the front of the beam, so the poles lashed can be pulled up under it", "beam"],
+  ["tie", ["1 line", "1 poles lashed"], "the line tied to the poles lashed, run over the front beam, so the poles can be pulled up under the roof", "beam"],
+]
+const LAID_FOR = [
+  "a roof pole across the beams, so the reeds have something to lie on", "roof cover on the right half, so the rain stays off", "feeding the fire", "cooking it on the fire",
+  "the right half of the roof", "cooking on the fire once it burns", "tinder for the fire",
+  "dry fine stuff for the fire", "wood for the fire", "to wait dry under the roof for the fire",
+  "keeping dry sticks under the roof", "mending the trap, when I bring more sticks", "keeping the roots dry under the roof", "cooking on the fire",
+  "dry sticks kept under the roof, for a fire when I call for it", "weaving the door and the roof, kept dry", "the wall, to close the open side", "the door and roof, kept dry",
+  "the right wall of the house, to close the gap", "closing the right wall, so no wind comes in there", "keeping it out of the dog's reach until the fire is lit", "dry sticks for the fire, kept under my roof",
+  "keeping it safe until the fire is lit", "keeping food under the roof", "dry fine kindling for the fire, always waiting here", "kindling for the fire",
+  "feeding the fire so it keeps burning", "dry kindling for the next fire, kept under the roof", "keeping the fire going", "a dry heap of long grass by my fire",
+  "feeding the low fire", "the heap by the fire, so it never runs dry", "the dry heap of long grass by the fire, so it never runs out", "the dry heap of long grass by the fire, under my roof, so it never runs out",
+  "the dry heap of long grass by the fire, kept under the roof", "cooking on the fire, so my belly stays well", "feeding the fire so it grows again", "beams on the posts of the house, where the weather has worn them",
+  "beams carrying the roof", "fuel to keep the fire going", "fuel for the fire", "the dry heap by the fire, kept under the roof",
+  "fuel, the fire is low", "the dry heap by the fire", "the dry heap by the fire, under the roof", "the dry heap of long grass by the fire",
+  "keeping the fire going through the night", "dry heap by the fire", "lying across the beams under the left half of the roof, to hold the reed", "holding up the left half of the roof, so the reed stays on",
+  "waiting here until I work out how to get them up on the beams", "keeping it for cooking on the fire later, out of the cat's reach", "dry sticks kept under my roof by the fire, for lighting it later", "the left half of the roof, to hold the reed and grass",
+  "holding the left half of the roof", "laying across the beams of the left roof", "holding the top up against the beams, so I can tie it fast", "a prop, so the lashed poles can go up on the beams",
+  "lying on the beams, to be tied fast with rope at both ends", "a dry heap of long grass by the fire", "keeping the roots laid by, dry under the roof", "keeping the ferns dry for the fire",
+  "feeding the fire that is low", "a dry heap for the fire, under the roof", "keeping dry under the roof", "a stack to stand on, so my paws reach the beam",
+  "props for the beam of the left roof", "a prop standing up under the left beam", "a prop standing up under the beam", "waiting until a better way to lift them to the beam comes to me",
+  "lifting them up to the beam, with the prop pole under it", "lifting one end up to the beam", "resting one end up so I can stand the prop under the beam with them", "lifting one end up under the beam of the left roof",
+  "lifting one end up onto the beam of the left roof", "one end up on the beam of the left roof, to be tied there", "dry heap of long grass for the fire later", "the beam, once I find a free spot to tie it",
+  "lifting them onto the prop pole under the beam", "holding one end up under the beam",
+]
+/** Things and works that only have the wood in their words. */
+const NOT_KEPT: [string, string?][] = [
+  ['a stack to stand on, so my paws reach the beam'], ['a stack to stand on, so my paws reach the beam', 'under the left beam'], ['a pile of sticks to light a fire with'], ['dry grass under the wood for the fire, then I light it'], ['a row of sticks to keep the wind off the fire'], ['dry sticks for the fire, kept under my roof'], ['a stack'], ['a pile of sticks'], ['dry sticks for the fire'],
+  ['a pile to keep the fire for the night'], ['a pile to keep the rain off the fire'], ["a fire's worth of dry sticks, stacked and always waiting", 'floor under the roof'], ["a fire's worth of dry sticks, stacked and always waiting", 'by the fire'], ['a wood stack', 'left wall of the house'], ['a pile, not for the fire'], ['a wood stack to sit on'], ['a pile to keep the dog dry'],
+]
+const NOT_OVER = ['a sled for wood', 'a basket for my wood', 'a mat for my wood', 'a sling for wood', 'a door that keeps rain from the dry wood inside', 'dry grass under the wood for the fire, then I light it', 'a rope for my wood', 'mend the roof so my wood stays dry', 'a wall of reeds to keep the rain off my wood', 'grass on the wood so it burns', 'a bed on the sticks']
+const KEEPS_IT: ['cover' | 'stack', string, string[], string, string?][] = [
+  ['stack', 'stack', ['8 sticks'], "a fire's worth of dry sticks, stacked and always waiting"], ['stack', 'stack', ['8 sticks'], 'a pile for more than one fire'], ['stack', 'stack', ['8 sticks'], 'dry sticks kept for the fire, for a fire when I call for it', 'outside by the right wall'], ['stack', 'stack', ['8 sticks'], 'wood for the winter'], ['stack', 'stack', ['8 sticks'], 'keeping dry for the fire'], ['stack', 'stack', ['8 sticks'], 'a row of sticks that stays dry', 'ground beside the house'],
+  ['cover', 'spread', ['6 reeds'], 'a roof over my wood'], ['cover', 'lay', ['6 reeds'], 'keep the rain off', 'pile of sticks'], ['cover', 'make', ['6 reeds'], 'a small roof for the firewood, so it stays dry'], ['cover', 'build', ['6 reeds', '12 sticks'], 'a cover for my wood'],
+]
+test('only words that say that the wood is to be kept, or that something goes over it, make a stack, and no other thing, work or place', () => {
+  const is = (action: string, things: string[], idea: string, on = '') => wants(tries(action, things, idea, on))
+  for (const [want, ...o] of KEEPS_IT) assert.equal(is(...o), want, JSON.stringify(o))
+  for (const o of REAL) assert.equal(is(...o), undefined, JSON.stringify(o))
+  for (const o of LAID_FOR) assert.equal(is('stack', ['8 sticks'], o), undefined, o)
+  for (const [idea, on] of NOT_KEPT) assert.equal(is('stack', ['8 sticks'], idea, on), undefined, `${idea} | ${on}`)
+  for (const idea of NOT_OVER) for (const a of ['weave', 'spread', 'build', 'tie']) assert.equal(is(a, ['6 reeds', '8 sticks'], idea), undefined, `${a} ${idea}`)
+})
+test('the stack that he names is the stack, also with its place, and wood for "beside the house" goes in it', async t => {
+  const a = await stacked(t)
+  for (const on of ['wood stack by the right wall', 'wood stack by the right wall', 'wood stack outside', 'wood stack beside the house', 'my wood stack under its cover', 'with my wood', 'dry wood', 'outside the house', 'beside the house', 'by the house']) {
+    a.s.heaps = a.s.heaps.filter(h => h.in); a.s.heaps[0]!.has.stick!.n = 8; a.to(-0.5, 4.6); a.s.carry = {}; a.holds({ stick: 2 })
+    const says = SHOW((await a.act('put_down', { what: 'sticks', on })).says); assert.equal(a.wood().stick, 10, `${on}: ${says}`)
+  }
+  a.to(-0.5, 4.6); a.s.carry = {}; a.holds({ stick: 2 }); await a.act('put_down', { what: 'sticks' }); assert.equal(a.wood().stick, 12, 'and wood without a word still goes there')
+  a.to(-0.5, 4.6); a.s.carry = {}; a.holds({ herbs: 2 }); assert.doesNotMatch((await a.act('put_down', { what: 'herbs', on: 'beside the house' })).says, /stack/)
+})
+test('wood that he lays down for a place under his roof does not go in the stack and keeps its reason', async t => {
+  const a = await stacked(t); a.to(-0.5, 4.6); a.holds({ stick: 3 }); const says = SHOW((await a.act('put_down', { what: 'sticks', for: 'the fire, kept under my roof' })).says)
+  assert.equal(a.wood().stick, 8, says); assert.match(a.s.heaps.find(h => !h.in && h.has.stick)!.for ?? '', /the fire, kept under your roof/)
+})
+test('bark that he puts on the stack with other wood goes in with it, and with a cover the wood goes in too', async t => {
+  const a = await stacked(t); a.to(3.4, 0.2); a.holds({ bark: 2, stick: 4 }); SHOW((await a.act('try', tries('put', ['2 pieces of bark', '4 sticks'], '', 'wood stack'))).says); assert.deepEqual(a.wood(), { stick: 12, bark: 2 })
+  a.s.carry = {}; a.holds({ reed: 6, stick: 3 }); const says = SHOW((await a.act('try', tries('put', ['6 reeds', '3 sticks'], 'a cover over my wood', 'wood stack'))).says); assert.equal(a.wood().stick, 15, says); assert(a.stack()!.mix.body!.parts!.reed, says); assert(!a.s.carry.stick)
+  a.holds({ bark: 9, stick: 2 }); a.s.built = a.s.built.map(b => (b.store ? { ...b, wear: 0 } : b)); SHOW((await a.act('try', tries('put', ['6 pieces of bark', '2 sticks'], 'a cover over my wood', 'wood stack'))).says); assert.equal(a.wood().stick, 17)
+})
+test('when something stops him at this work, all of it lies there', async t => {
+  const has = (a: Awaited<ReturnType<typeof stacked>>) => Object.fromEntries(['stick', 'grass', 'reed', 'rope'].map(k => [k, a.all(k) + (a.stack()?.mix.body?.parts?.[k] ?? 0)])), stop = async (a: Awaited<ReturnType<typeof stacked>>, t: Try) => {
+    let out = false; const all = a.w.making.tries.attempt(t); void all; await a.clock.run(a.clock.now() + 5000, () => false); out = a.s.activity.kind === 'try'; assert(out, JSON.stringify(all)); a.s.activity = { kind: 'idle' } as never
+  }
+  const a = at(t); a.to(3.4, 1); a.holds({ stick: 12, grass: 5, rope: 1 }); const was = has(a); await stop(a, tries('tie', ['12 sticks', '5 bunches of long grass', '1 rope'], 'a roof over my wood')); assert(!a.stack()); assert.deepEqual(has(a), was)
+  await a.act('try', tries('tie', ['12 sticks', '5 bunches of long grass', '1 rope'], 'a roof over my wood')); assert(a.stack()); assert.deepEqual(has(a), was); assert.equal(a.wood().stick, 8)
+  a.to(3.4, 0); a.s.carry = {}; a.holds({ reed: 6 }); a.s.built = a.s.built.map(b => (b.store ? { ...b, wear: 0.5 } : b)); const then = has(a); await stop(a, tries('spread', ['6 reeds'], 'a cover over my wood')); assert.deepEqual(has(a), then); assert.equal(a.stack()!.wear, 0.5)
+  await a.act('try', tries('spread', ['6 reeds'], 'a cover over my wood')); assert.equal(has(a).reed, 6); assert(a.stack()!.wear < 0.01); assert(!a.s.heaps.some(h => h.has.reed)); assert.equal(a.wood().stick, 8)
 })

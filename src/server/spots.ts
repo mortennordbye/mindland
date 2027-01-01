@@ -124,12 +124,12 @@ export class Spots {
     return here === h && !onlyKeeps(why, true) ? this.#beside(h, k, half, joins) : this.#keeping(h, k, joins, half)
   }
 
-  /** Do these words name the spot of this wood stack of his? "Outside by the right wall" does when it stands there, "where I keep my wood" when his wood goes in it, and "with the other sticks" when they lie in it and nowhere else. */
+  /** Do these words name the spot of this wood stack of his? "Outside by the right wall" does when it stands there, "beside the house" always, "where I keep my wood" when his wood goes in it, and "with the other sticks" when they lie in it and nowhere else. */
   namesStack(said: Said, k: string, b: Built, holds: readonly string[]): boolean {
     const s = this.#s, h = this.#homeBy(homesOf(s.built).filter(h => h.kind === 'house' && !!roofed(h)), b), spot = spotIn(said), of = said.heap ?? k
     if (!h || said.home === 'shelter' || said.under || said.fire) return false
     if (said.at === 'heap') return holds.includes(of) && !hisHeaps(s).some(o => !o.in && !vesselOf(o) && o.has[of] && Math.hypot(o.x - h.x, o.z - h.z) < AROUND)
-    return said.at === 'kept' ? !this.elsewhere(h, k, b) : said.at === 'out' && !!spot && spotsOf(s, h, b, halfWide(b)).includes(spot)
+    return said.at === 'kept' ? !this.elsewhere(h, k, b) : said.at === 'out' && !said.wall ? true : said.at === 'out' && !!spot && spotsOf(s, h, b, halfWide(b)).includes(spot)
   }
   /** Has this wood its place at another spot than where the stack stands? So it is when his picture has it there, or when he chose another wall for it after he made the stack. */
   elsewhere(h: Home, k: string, b: Built): boolean {

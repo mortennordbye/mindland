@@ -59,6 +59,8 @@ const MOST_LAID = 200
 const bare = ({ for: _, since: _since, ...o }: Heap): Heap => o
 const DAMP = 0.2, IN_HEAP = 30 // how much wetter it can be and is still the same. And a heap of so many things is full
 const ROUND = 0.6 // metres: so much longer is the way out, and he knows it
+/** What he lays it down for names a place for it. */
+const ELSEWHERE = /\b(?:under|underneath|below|beneath|in|inside|by|beside|near) (?:(?:the|my|your|our|a) )*(?:\w+ )?(?:roof|house|hut|cabin|shelter|home|fire|fireplace|basket|floor)\b|\bon the (?:floor|ash|rack)\b/i
 const ROOM_WIDE = 4, AT_FIRE = 2.5 // metres: with an act that does not walk first, what he lays from one side of his house to the other. And so near to a fire, wood is for it
 /** His answer says already that he has it. */
 const HAS_IT = /\byou (keep|hold|still hold|take|took)\b|What you hold/i
@@ -763,7 +765,7 @@ export class Trying {
     const what = word?.what, all = Object.entries(s.carry).filter(([k]) => (what ? k === what : !(stuff(k).tool && Object.keys(s.carry).some(o => !stuff(o).tool)))), n = many ?? (word?.n || Infinity)
     if (!all.length) return 'You carry nothing.'
     if (grows('sense') && !thing && many !== undefined && all.length > 1) return `You hold ${list(all.map(([k, b]) => some(b.n, k)))}, and you did not choose which ${many} of them. You still hold them all.`
-    const rows_ = stack ?? (all.length === 1 ? this.#rows(all[0]![0], said, !on) : undefined)
+    const rows_ = stack ?? (all.length === 1 ? this.#rows(all[0]![0], said, on) : undefined)
     if (rows_ && !this.woodstack!.reaches(rows_)) {
       const d = distanceTo(rows_, s.x, s.z), at: Pt = [rows_.x, rows_.z], home = homesOf(s.built).sort((a, b) => Math.hypot(a.x - at[0], a.z - at[1]) - Math.hypot(b.x - at[0], b.z - at[1]))[0]
       if (this.#walks && !this.#walks.to && home && d < KNOWN) { this.goes = { at, stand: standOf(rows_), name: `the ${called(rows_)}`, of: all[0]![0], store: rows_.id, u: 0, v: 0, home, ...(!on && { free: true as const }) }; return `The ${called(rows_)} is ${howFar(d)}, ${sideOf(s, ...at)}. You still hold ${list(all.map(([k, b]) => some(Math.min(n, b.n), k)))}.` }
@@ -891,13 +893,14 @@ export class Trying {
     return !this.spots || parts.length < 2 || s.carry.basket || s.holding || !(on ? this.#saidHome(on) : free) || !parts.every(p => { const k = parse(this.#exact(p, true))?.what; return k && s.carry[k] }) ? undefined : parts
   }
   /** The wood stack in which this goes: he named the spot where it stands, or no spot at all and his wood has its place there. What is for the fire stays at the fire. He walked there for it: then it goes in, also when a fire is near. */
-  #rows(k: string, said: Said | undefined, free: boolean): Built | undefined {
+  #rows(k: string, said: Said | undefined, on: string): Built | undefined {
     const w = this.woodstack, { spots } = this, came = this.#walks?.to
     if (!w || !spots) return
     if (came?.store && came.of === k) return w.said(k, b => b.id === came.store)
-    if (!onlyKeeps(this.#why, true)) return
+    if (!onlyKeeps(this.#why, true) || ELSEWHERE.test(this.#why ?? '')) return
+    if (on && !said) return w.withWood(on, k)
     if (said) return w.said(k, (b, holds) => spots.namesStack(said, k, b, holds))
-    return free && this.#walks?.free && !this.#atWork(k) ? w.keeps(k, (h, b) => spots.elsewhere(h, k, b)) : undefined
+    return this.#walks?.free && !this.#atWork(k) ? w.keeps(k, (h, b) => spots.elsewhere(h, k, b)) : undefined
   }
   /** With "order": it goes to the spot at his home that he named, or where its kind has its place. undefined: nothing of this is meant, and it lies beside him. */
   #atHome(goods: [string, number][], said: Said | undefined, free: boolean): string | undefined {
