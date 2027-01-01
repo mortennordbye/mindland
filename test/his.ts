@@ -38,5 +38,5 @@ export function his(t: TestContext, now = DRY, also = '') {
     return { says: out![0], minutes: ((clock.now() - from) / MINUTE) }
   }
   Object.assign(s, { born: DRY, seen: allSeen() }); stand([LAND.at[0], LAND.at[1]])
-  return { w, s, dir, stand, act, clock, well, holds: (has: Have) => { s.carry = Object.fromEntries(Object.entries(has).map(([k, n]) => [k, { n, old: 0, wet: 0 }])) } }
+  return { w, s, dir, stand, act, acts, clock, well, holds: (has: Have) => { s.carry = Object.fromEntries(Object.entries(has).map(([k, n]) => [k, { n, old: 0, wet: 0 }])) } }
 }

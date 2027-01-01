@@ -7,7 +7,7 @@ import { carries, hangsUnder, whyNot } from '../shared/hung.ts'
 import { DEEP } from '../shared/gets.ts'
 import { isLight, rainAt } from '../shared/seasons.ts'
 import type { State, Then } from '../shared/state.ts'
-import { inWall, isPegs, pegsFor, pegsLeft, pegsUsed, stillHolds, wallOf } from '../shared/pegs.ts'
+import { inWall, isPegs, pegsFor, pegsLeft, pegsOf, pegsUsed, stillHolds, wallOf } from '../shared/pegs.ts'
 import { dampOf, driesUp, isLid, hangs, hangsOn, inOn, inside, isDried, isUnder, joined, placeAt, roofOver, roomIn, VESSELS } from '../shared/store.ts'
 import { wished } from '../shared/own.ts'
 import { BEAM, called, roofAbove } from './begun.ts'
@@ -358,10 +358,10 @@ export class Stores {
     if (b.site) { const h = homesOf(this.#s.built).find(h => h.id === b.site), c = h && carries(h), up = c && [c.what, 'cover', 'roof', 'floor'].includes(b.what) ? this.#heapOf(c) : undefined; return up ? ` ${big(inOn(c!, '', this.#s.built))} ${many(Object.fromEntries(Object.entries(up.has).map(([k, o]) => [k, o.n]))) ? 'hang' : 'hangs'} ${this.#goods(c!, up)}.` : '' }
     if (b.held || !roomIn(b)) return ''
     const h = this.#heapOf(b), on = inOn(b, '').startsWith('on') ? 'on' : 'in', verb = hangsOn(b) ? 'hang' : 'lie', p = placeAt(this.#s.built, { x: b.x, z: b.z, in: b.id })
-    const finds = this.#finds(b), rain = rainAt(this.#now, this.#s) * p.rain > 0.05 ? (b.store && p.rain < 0.5 ? ' It rains, and the water runs off the cover.' : ' The rain falls on it.') : ''
-    if (!h) return finds.length ? ` ${big(on)} it ${finds.length > 1 ? 'lie' : 'lies'} ${list(finds)}.${rain}` : ` Nothing ${verb}s ${on} it.${p.cool > 0.5 ? COOL : ''}`
+    const it = isPegs(b) && pegsOf(b) > 1 ? 'them' : 'it', finds = this.#finds(b), rain = rainAt(this.#now, this.#s) * p.rain > 0.05 ? (b.store && p.rain < 0.5 ? ' It rains, and the water runs off the cover.' : ' The rain falls on it.') : ''
+    if (!h) return finds.length ? ` ${big(on)} it ${finds.length > 1 ? 'lie' : 'lies'} ${list(finds)}.${rain}` : ` Nothing ${verb}s ${on} ${it}.${p.cool > 0.5 ? COOL : ''}`
     const have = Object.fromEntries(Object.entries(h.has).map(([k, o]) => [k, o.n])), dry = hangsOn(b) && Object.keys(have).some(k => k.startsWith('dried ')) && !Object.keys(have).some(driesUp) && !Object.values(h.has).some(o => o.wet > 0.3)
-    return ` ${big(on)} it ${many(have) || finds.length ? verb : `${verb}s`} ${this.#goods(b, h, finds)}.${dry ? ` The food there is hard and dry.` : ''}${rain}${p.cool > 0.5 ? COOL : ''}`
+    return ` ${big(on)} ${it} ${many(have) || finds.length ? verb : `${verb}s`} ${this.#goods(b, h, finds)}.${dry ? ` The food there is hard and dry.` : ''}${rain}${p.cool > 0.5 ? COOL : ''}`
   }
 
   // ---- while time goes by

@@ -128,8 +128,15 @@ export class Acts {
     const kinds = lays && input.how_many === undefined ? tries.each(word('what'), word('on'), own) : undefined
     if (kinds) {
       const all: [string, boolean, boolean][] = []
-      for (const what of kinds) { all.push(await this.#near(name, { ...input, what }, free)); if (!idle() || tries.goes) break }
-      return [all.map(o => o[0]).join(' '), all.every(o => o[1]), all.some(o => o[2])]
+      const { woke } = world.state
+      for (const [i, what] of kinds.entries()) {
+        const had = new Set(world.state.events)
+        all.push(await this.#near(name, { ...input, what }, free))
+        if (tries.goes || i === kinds.length - 1) break
+        if (world.state.activity.kind === 'try') { free(); while (world.state.activity.kind === 'try' && !world.state.died) await world.clock.wait(250) } // to hang it up takes a moment, and then the next one comes
+        if (!idle() || world.state.woke !== woke || notHis(world.state.events.filter(e => !had.has(e)).map(e => e.text)).length) break
+      }
+      return [tries.kept(all.map(o => o[0]), word('what')), all.every(o => o[1]), all.some(o => o[2])]
     }
     const first = tries.walking(own, () => this.do(name, input)), to = tries.goes
     if (!to) return first[2] || !first[1] ? first : undefined // it lies there, or it is as before

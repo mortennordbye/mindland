@@ -18,6 +18,9 @@ import type { Try } from './trying.ts'
 const plain = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
 const WALL = /\bwalls?\b/, PEGS = /\b(?:pegs?|hooks?)\b/, HANGS = /\b(?:hang|hangs|hanging|hung)\b|\b(?:off|from|up from|above) the (?:floor|ground)\b/, GROUND = /\b(?:ground|floor|earth|grass)\b/, INSIDE = /\b(?:house|hut|cabin|home|inside|indoors)\b/
 const INTO = /\b(?:push\w*|press\w*|driv\w+|hammer\w*|knock\w*|hit|beat|stick|stuck|wedg\w+|jam\w*|pok\w+|pound\w*)\b/, PUTS = /^(?:push|press|drive|hammer|knock|hit|beat|stick|wedge|jam|poke|pound|set|put|place|plant|insert|fix|fasten|attach|tie|bind|make|build|hang|add|mount)\b/
+/** The pegs hold the wall itself: that is work on the wall. */
+const HOLDS_WALL = /\b(?:hold|holds|keep|keeps|fix|fasten|tie|make|push|press|add to) (?:up )?(?:the |my |this |that )?(?:(?:left|right|back|front) )?walls?\b|(?<!\b(?:in|into|on|onto|at|of|from) (?:the |my |this |that )?(?:(?:left|right|back|front) )?)\bwalls? (?:stays?|holds?|keeps?|is|are|do|does|will|can)\b|\b(?:hold|holds|keep|keeps|fix|fasten|tie) (?:the |my )?(?:sticks|stones) (?:of|in) (?:the|my) (?:\w+ )?wall\b/
+const FOR_WALL = /\bfor (?:the |my |this )?(?:(?:left|right|back|front) )?walls?\b/, FIRM = /\b(?:holds?|keeps?|stays?|tight|firm|firmly|strong)\b/, GOODS = /\b(?:tools?|axes?|spears?|digging|ropes?|herbs|cloaks?|coats?|cloth|clothes|blanket|baskets?|things?|stuff|gear)\b/
 /** Only these words may stand there. Each other one names a thing, a work or a place, or nobody knows what it is, and then it is as before: a rack, a line, a pole and a gap in the wall have words that are not here. */
 const MAY = new Set(`a an the my our all some this that these those it its them they i me is are be so and or with of for to in into on onto at by up s t do does don doesn not no nothing never ever more than one two three four five many each every always still only just good dry big small little short long low high thin thick tight firm firmly strong neat new proper damn damned bloody same when where which while can will then now here there out from off
  peg pegs hook hooks stick sticks wall walls left right back front side inside indoors house hut cabin home row between stone stones
@@ -31,6 +34,7 @@ export function wantsPegs(t: Try): boolean {
   const word = plain(t.action), place = plain([t.on, t.where].filter(Boolean).join(' ')), idea = plain(t.idea ?? ''), all = `${place} ${idea}`.trim(), kinds = t.things.map(o => stuffIn(o))
   if (!PUTS.test(word) || !only(all) || !kinds.includes('stick') || !kinds.every(k => k === 'stick' || k === 'stone' || k === 'flat stone' || k === 'rope' || k === 'vine') || /\b(?:stones?|sticks?) of\b|\bon the (?:stones?|sticks?)\b/.test(place)) return false
   if (GROUND.test(place) && !WALL.test(all)) return false
+  if (HOLDS_WALL.test(idea) || (FOR_WALL.test(idea) && !HANGS.test(idea)) || (FIRM.test(idea) && !HANGS.test(idea) && !GOODS.test(idea))) return false
   if (PEGS.test(idea) || PEGS.test(place)) return WALL.test(all) || (HANGS.test(all) && (!place || INSIDE.test(place)))
   return WALL.test(all) && HANGS.test(idea) && INTO.test(`${word} ${idea.replace(/\bsticks?\b(?= (?:in|into|on|to|for|that|which|from|so|and)\b)/g, '')}`) && !/^(?:tie|bind|hang)\b/.test(word)
 }
@@ -44,6 +48,7 @@ const NAMED = new RegExp(`${LEAD}(?:pegs?|hooks?)(?: (?:in|on|by|at|along|of|bes
 /** What goes on a peg when he only says "the wall", and what has its place there when he names no spot. Grass and reeds on a wall are work on it. */
 const THERE = (k: string) => ['stone axe', 'digging stick', 'spear', 'rope', 'basket', 'herbs', 'dried herbs'].includes(k) || (hangs(k) && (!!stuff(k).cloth || /blanket|cloak/.test(k))), BY_ITSELF = (k: string) => THERE(k) && !/basket|herbs|blanket|^cloth$/.test(k)
 const ALSO = new Set('dry dries drying wet damp rain night morning evening tomorrow ready safe paws use them'.split(' ')), COUNTS = ['', 'one', 'two', 'three', 'four', 'five'], HALF = 0.6 // metres: half of the longest row
+const ON_IT = /\b(?:on|onto|to) (?:its|the|my|a) (?:\w+ )?(?:pegs?|hooks?|wall)\b(?: (?:in|on|of) (?:the|my) (?:(?:left|right|back|front) )?(?:wall|house)\b)*/ // what he says of it after that is why
 const names = (on: string, far: boolean) => NAMED.test(on) || (far && A_WALL.test(on))
 
 export class Pegs {
@@ -76,7 +81,7 @@ export class Pegs {
 
   /** What he wants to hang on them or on the wall, out of what he has. undefined: he wants another thing. */
   #hung(t: Try): { have: Have; on: string } | undefined {
-    const word = plain(t.action), all = this.#p.have(), have: Have = {}, idea = plain(t.idea ?? ''), on = [t.on, t.where, t.idea?.replace(/^.*?\b(?=(?:on|onto|to) (?:its|the|my|a) (?:\w+ )?(?:pegs?|hooks?|wall)\b)/i, '')].map(o => plain(o ?? '')).find(o => o && names(o, true))
+    const word = plain(t.action), all = this.#p.have(), have: Have = {}, idea = plain(t.idea ?? ''), on = [t.on, t.where, ON_IT.exec(idea)?.[0]].map(o => plain(o ?? '')).find(o => o && names(o, true))
     if (!on || !/^(?:hang|put|place|keep|store|return|set)\b/.test(word) || !idea.split(' ').every(w => only(w) || ALSO.has(w)) || [t.on, t.where].some(o => o && !only(plain(o)))) return
     for (const o of t.things) { const p = parse(o) ?? groupIn(o, k => all[k]), n = p && all[p.what]; if (!p || !n || !hangs(p.what) || !(NAMED.test(on) || THERE(p.what))) return; have[p.what] = Math.min(n, (have[p.what] ?? 0) + (p.n || n)) }
     return Object.keys(have).length ? { have, on } : undefined
@@ -85,12 +90,15 @@ export class Pegs {
   away(t: Try): { of: Built; name: string; near: number; stays: string } | undefined {
     const s = this.#s, to = (of: Built, name: string) => (this.reaches(of) ? undefined : { of, name, near: this.#near(of), stays: '' }), h = this.#hung(t), b = h && Object.keys(h.have).every(k => s.carry[k]) ? this.means(h.on, Object.keys(h.have)[0]!, true) : undefined
     if (b) return to(b, b.name)
+    const find = this.#find(t)
+    if (find) return to(find.b, find.b.name)
     const side = this.#side(t), at = wantsPegs(t) && s.carry.stick ? this.#more(side) ?? this.#place(side) : undefined
     return at && typeof at !== 'string' ? to(at, inWall(at).replace(/^in the /, '')) : undefined
   }
   /** undefined: he wants another thing, and it is as before. */
   attempt(t: Try): string | undefined {
-    const h = this.#hung(t), k = h && Object.keys(h.have)[0]!
+    const h = this.#hung(t), k = h && Object.keys(h.have)[0]!, find = this.#find(t)
+    if (find && this.reaches(find.b)) return `The ${find.name} does not stay on the ${find.b.name}. You still hold it.`
     if (h && k) {
       const b = this.means(h.on, k, true)
       if (b && this.reaches(b)) { const side = SIDE.exec(h.on)?.[1]; return `${side && side !== b.pegs!.side ? `Nothing in the ${side} wall holds ${this.#them(h.have)} up. ` : ''}${this.hangs(b, h.have)}` }
@@ -99,6 +107,11 @@ export class Pegs {
     }
     if (/^(?:mend|repair|fix|patch|renew|replace)\b/.test(plain(t.action))) { const b = [t.on, ...t.things].map(o => plain(o ?? '')).some(o => NAMED.test(o)) ? this.#all(BESIDE).find(b => this.reaches(b)) : undefined; if (b) return this.mends(b) }
     return wantsPegs(t) ? this.#makes(t) : undefined
+  }
+  /** The find in his paw that he names for a peg. Such a thing has no loop, and it stays on nothing of his. */
+  #find(t: Try): { b: Built; name: string } | undefined {
+    const s = this.#s, o = s.items.find(i => i.id === s.holding), on = [t.on, t.where].map(p => plain(p ?? '')).find(p => NAMED.test(p)), b = o && on && /^(?:hang|put|place|keep|store|set)\b/.test(plain(t.action)) && t.things.length === 1 && plain(t.things[0]!).replace(/^(?:the|my|a) /, '') === plain(o.name) ? this.#all(KNOWN)[0] : undefined
+    return b && { b, name: o!.name }
   }
   #them(h: Have) { const all = Object.entries(h); return all.length > 1 || all[0]![1] > 1 ? 'them' : 'it' }
   #side(t: Try) { return SIDE.exec(plain([t.on, t.where, t.idea].filter(Boolean).join(' ')).replace(/\b(?:left|right|back|front)\b(?! (?:inner |inside )?wall)/g, ''))?.[1] as Side | undefined }
@@ -109,7 +122,11 @@ export class Pegs {
     const s = this.#s, here = homeAt(s.built, s.x, s.z), h = here?.kind === 'house' ? here : homesOf(s.built).filter(h => h.kind === 'house' && this.#near(h) < KNOWN / 2).sort((a, b) => this.#near(a) - this.#near(b))[0], land = walkable(s.built)
     if (!h) return
     const sides = (side ? [side] : ['back', 'left', 'right'] as const).filter(d => holdsPegs(wallOf({ pegs: { home: h.id, side: d } } as Built, [h])))
-    if (!sides.length) return side ? `The ${side} wall of your house is not done. The sticks find no hold in it.` : 'No wall of your house is done. The sticks find no hold there.'
+    if (!sides.length) {
+      const all = (['back', 'left', 'right'] as const).map(d => wallOf({ pegs: { home: h.id, side: d } } as Built, [h])), of = side && wallOf({ pegs: { home: h.id, side } } as Built, [h]), made = (w: Built | undefined) => !!w && w.left <= 0
+      if (side) return `The ${side} wall of your house is ${made(of) ? 'worn, with large holes' : 'not done'}. The sticks find no hold in it.`
+      return `${all.every(made) ? 'The walls of your house are worn, with large holes' : all.some(made) ? 'No wall of your house is whole' : 'No wall of your house is done'}. The sticks find no hold there.`
+    }
     const all: Built[] = sides.flatMap(d => [0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9, 1.1, -1.1].flatMap(on => {
       const half = d === 'back' || d === 'front' ? HU : HV, to = (d === 'back' || d === 'front' ? HV : HU) - PEG.off, [u, v] = d === 'back' ? [on, -to] : d === 'front' ? [on, to] : [d === 'left' ? -to : to, on], [x, z] = outOf(h, u, v)
       return Math.abs(on) + HALF > half - 0.15 ? [] : [{ id: '', what: 'own', name: 'pegs', x, z, turn: h.turn + { back: 0, front: Math.PI, left: Math.PI / 2, right: -Math.PI / 2 }[d], pegs: { home: h.id, side: d }, craft: 0, at: 0, mix: {}, work: 0, left: 0, wear: 0 }]

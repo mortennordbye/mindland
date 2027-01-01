@@ -16,7 +16,7 @@ const PEGS = [
   tries('hammer', ['3 sticks', '1 stone'], 'three pegs in the wall, to hang the axe, the spear and the rope', 'left wall'), tries('drive', ['4 short sticks'], 'pegs in the wall so my tools hang and do not lie on the floor'), tries('make', ['3 sticks'], 'pegs in the wall for my tools'),
   tries('push', ['1 stick'], 'a stick pushed into the wall to hang my cloak on', 'back wall of the house'), tries('make', ['4 sticks'], 'hooks to hang my tools on', 'house', 'inside'), tries('tie', ['3 sticks', '1 rope'], 'hooks on the wall for the axe and the digging stick', 'back wall'),
   tries('wedge', ['3 sticks'], 'between the stones of the wall, so I can hang my tools up off the floor', 'right wall'), tries('put', ['2 sticks'], 'pegs', 'the back wall'), tries('hit', ['4 sticks'], 'pegs to hang my things on, off the floor', 'wall of the house'),
-  tries('build', ['5 sticks'], 'a row of pegs on the back wall, one for each tool'),
+  tries('build', ['5 sticks'], 'a row of pegs on the back wall, one for each tool'), tries('push', ['4 sticks'], 'pegs in the wall to hold my tools', 'back wall'), tries('push', ['4 sticks'], 'pegs for the wall, to hang my tools on', 'back wall'), tries('push', ['4 sticks'], 'pegs that stay tight in the wall and keep my axe off the floor', 'back wall'),
 ]
 /** His own words, out of his journal, and others that are work on something else. */
 const NOT = [
@@ -29,6 +29,8 @@ const NOT = [
   tries('push', ['4 sticks'], 'pegs for the ropes', 'ground'), tries('hit', ['4 sticks'], 'pegs in the ground to tie the rope to'), tries('push', ['1 stick'], 'a prop against the wall, to hold the beam', 'wall'), tries('lean', ['2 sticks'], 'to hang my axe on', 'back wall'), tries('make', ['1 stick'], 'a hook to catch fish'),
   tries('tie', ['1 stick', '1 rope'], 'a hook on the line for fish'), tries('make', ['1 stick'], 'a hook to pull down a branch'), tries('push', ['3 sticks'], 'pegs that hold the door shut', 'door'), tries('tie', ['1 stick'], 'a hook on the door'), tries('push', ['2 sticks'], 'to hang the line from', 'back wall'),
   tries('push', ['2 poles'], 'to hang my tools on', 'wall'), tries('push', ['6 sticks'], 'pegs', 'roof'), tries('tie', ['6 sticks'], 'a shelf on the wall, off the floor', 'back wall'), tries('push', ['4 sticks'], 'pegs for a fence'), tries('make', ['2 sticks'], 'a peg'), tries('stack', ['12 sticks'], 'up from the floor by the wall', 'back wall'),
+  tries('push', ['4 sticks'], 'pegs to hold the wall', 'back wall'), tries('push', ['4 sticks'], 'pegs to keep the wall tight', 'back wall'), tries('push', ['4 sticks'], 'pegs, so the wall stays up', 'back wall'), tries('push', ['4 sticks'], 'pegs for the wall', 'back wall'), tries('hammer', ['4 sticks', '1 stone'], 'pegs for the back wall'),
+  tries('push', ['4 sticks'], 'pegs in the wall to keep it tight', 'back wall'), tries('push', ['4 sticks'], 'pegs to hold the sticks of the wall', 'back wall'), tries('fix', ['4 sticks'], 'fix the wall with pegs', 'back wall'),
   tries('push', ['3 sticks'], 'hooks to hang things on', 'tree'), tries('put', ['5 sticks'], 'off the floor', 'back wall'), tries('tie', ['3 sticks'], 'to hang my axe on the wall', 'wall'),
 ]
 test('he makes pegs only when his own words say so', () => {
@@ -107,4 +109,52 @@ test('a blanket lies over two pegs, and what dries there dries', async t => {
 test('without pegs a tool for the wall goes up on the beams, and without "order" all is as before', async t => {
   const a = at(t); a.to(0, 0); a.holds({ 'stone axe': 1, stick: 4 }); SHOW((await a.act('try', tries('hang', ['stone axe'], 'off the floor', 'wall'))).says)
   const b = at(t, LIVE.replace(',order', '')); b.to(0, 0); b.holds({ stick: 4, 'stone axe': 1 }); SHOW((await b.act('try', PEGS[0]!)).says); assert.equal(b.pegs().length, 0); SHOW((await b.act('try', tries('hang', ['stone axe'], 'off the floor', 'wall'))).says)
+})
+
+test('he puts down all that he holds in one go, each thing where it belongs, and hears what stays with him', async t => {
+  for (const [what, rest] of [[undefined, true], ['all', false], ['everything', false], ['rope, stone axe and sticks', false]] as const) for (const v of [0, 5]) {
+    const a = await pegged(t); a.to(0, v); a.holds({ rope: 1, 'stone axe': 1, stick: 3 }); const { says } = await a.act('put_down', { ...(what && { what }) }); SHOW(`${what}: ${says}`)
+    assert.deepEqual(a.on(), rest ? { rope: 1 } : { rope: 1, 'stone axe': 1 }); assert.deepEqual(Object.keys(a.s.carry), rest ? ['stone axe'] : []); assert.deepEqual([a.all('stick'), a.all('rope'), a.all('stone axe')], [3, 1, 1]); assert.match(says, /3 sticks lie/)
+    if (rest) assert.match(says, /You still hold 1 stone axe\.$/); else assert.doesNotMatch(says, /still hold/)
+  }
+  const a = at(t); a.to(0, 0); a.holds({ rope: 1, 'stone axe': 1, stick: 3 }); SHOW((await a.act('put_down', { what: 'all' })).says); assert.deepEqual(a.s.carry, {}) // no pegs
+})
+test('when something stops him between two things he hears what he still holds', async t => {
+  for (const how of ['act', 'news']) {
+    const a = await pegged(t); a.to(0, 0); a.holds({ rope: 1, 'stone axe': 1, stick: 3 }); let says = ''; const all = a.acts.near('put_down', { in_your_head: '', what: 'rope, stone axe and sticks' }, () => {}).then(o => { says = o[0] })
+    await a.clock.run(a.clock.now() + 1000, () => a.s.activity.kind === 'try'); assert.equal(a.on().rope, 1)
+    if (how === 'act') a.s.woke = a.w.now() + 1; else a.s.activity = { kind: 'walk', path: [[a.s.x, a.s.z]], from: a.w.now(), until: a.w.now() + 600_000 } as never
+    await a.clock.run(a.clock.now() + 300_000, () => !!says); await all; SHOW(says); assert.match(says, /^1 rope hangs on the pegs in the back wall now\. You still hold (?:1 stone axe and 3 sticks|3 sticks and 1 stone axe)\.$/); assert.equal(a.s.carry['stone axe']!.n, 1); assert.equal(a.s.carry.stick!.n, 3)
+  }
+})
+test('the words for them are right for one and for more, near and far', async t => {
+  for (const n of [1, 4]) { const a = await pegged(t, 'back', n); a.to(0, 0); a.holds({ rope: 1 }); await a.act('try', tries('hang', ['rope'], '', 'pegs'))
+    for (const v of [0, 4]) for (const target of ['peg', 'pegs', 'hooks', 'my pegs']) { a.to(0, v); const says = SHOW((await a.act('look_at', { target })).says); assert.match(says, n > 1 ? /^Four short sticks look out of the back wall .* On them hangs 1 rope/ : /^One short stick looks out of the back wall .* On it hangs 1 rope/) }
+    a.to(0, 5); const says = SHOW((await a.act('pick_up', { thing: n > 1 ? 'pegs' : 'peg' })).says); assert.match(says, n > 1 ? /^The pegs are too far away/ : /^The peg is too far away/) }
+})
+test('"on its peg, so I find it in the morning" is the peg, whatever comes after it', async t => {
+  const a = await pegged(t)
+  for (const idea of ['on its peg, so I find it in the morning', 'on its peg so I find it in the morning', 'on the peg, off the floor', 'up on a peg, dry for tomorrow', 'hung on its peg where it stays safe']) { a.s.heaps = []; a.to(0, 0); a.s.carry = {}; a.holds({ 'stone axe': 1 }); const says = SHOW((await a.act('try', tries('hang', ['stone axe'], idea))).says); assert.equal(a.on()['stone axe'], 1, says) }
+})
+test('a wall that is worn is told as worn, and not as one that he did not make', async t => {
+  const a = at(t); a.to(0, 0); a.holds({ stick: 4 }); a.s.built = a.s.built.map(b => (b.what === 'wall' ? { ...b, wear: 0.8 } : b))
+  const says = SHOW((await a.act('try', PEGS[0]!)).says); assert.match(says, /^The back wall of your house is worn, with large holes\. The sticks find no hold in it\./); a.to(0, 0); const any = SHOW((await a.act('try', tries('make', ['4 sticks'], 'pegs in the wall for my tools'))).says); assert.match(any, /^The walls of your house are worn, with large holes\./); assert.equal(a.s.carry.stick!.n, 4)
+})
+test('from each side of his house he walks in to his pegs', async t => {
+  const a = await pegged(t)
+  for (const [u, v] of [[5, 0], [-5, 0], [0, -5], [9, -2], [-9, -3], [8, 8], [0, -11], [14, 0], [0, -16]] as const) { a.s.heaps = []; a.to(u, v); a.s.carry = {}; a.holds({ 'stone axe': 1 }); const says = SHOW(`${u},${v} ${(await a.act('try', tries('hang', ['stone axe'], '', 'pegs'))).says}`); assert.equal(a.on()['stone axe'], 1, says); assert(within(a.h, a.s.x, a.s.z)) }
+})
+test('from outside he walks in to take a thing from his pegs', async t => {
+  const a = await pegged(t); for (const [u, v] of [[0, -2.6], [5, 0], [0, 5]] as const) { a.to(0, 0); a.s.heaps = []; a.s.carry = {}; a.holds({ 'stone axe': 1 }); await a.act('put_down', { what: 'stone axe', on: 'pegs' }); a.to(u, v); const says = SHOW((await a.act('gather', { what: 'stone axe' })).says); assert.equal(a.s.carry['stone axe']?.n, 1, says); assert(within(a.h, a.s.x, a.s.z)) }
+})
+test('a fire that he makes beside them takes nothing from his pegs that he does not name', async t => {
+  const a = await pegged(t); const tools = { 'stone axe': 1, rope: 1, 'digging stick': 1, 'dried herbs': 1 }; a.to(0, 0); a.holds(tools); await a.act('try', tries('hang', Object.keys(tools), '', 'pegs')); assert.deepEqual(a.on(), tools)
+  for (let i = 0; i < 60 && !a.s.fires.some(f => f.until > a.w.now()); i++) { a.to(0, -3); a.s.carry = {}; a.holds({ stick: 8, grass: 3 }); await a.act('try', tries('rub', ['2 sticks', 'dry grass'], 'a fire')) ; assert.deepEqual(a.on(), tools) }
+  assert(a.s.fires.some(f => f.until > a.w.now()), 'no fire came'); a.to(0, -3); a.s.carry = {}; a.holds({ stick: 2 }); SHOW((await a.act('put_down', { what: 'wood', on: 'fire' })).says); assert.deepEqual(a.on(), tools)
+  for (const what of ['digging stick', 'rope', 'stone axe', 'dried herbs']) { a.to(0, -3); a.s.carry = {}; SHOW((await a.act('try', tries('burn', [what], '', 'fire'))).says); assert.equal(a.all(what), 1) }
+})
+test('what somebody else put there is told and taken as his own, and a find that has a name does not hang', async t => {
+  const a = await pegged(t); const b = a.pegs()[0]!; a.s.heaps = [{ id: 'h900', x: b.x, z: b.z, in: b.id, for: 'for the winter', has: { rope: { n: 1, old: 0, wet: 0 } } }]; a.to(0, 0); a.holds({ 'stone axe': 1 })
+  await a.act('put_down', { what: 'stone axe' }); assert.deepEqual(a.on(), { rope: 1, 'stone axe': 1 }); SHOW((await a.act('gather', { what: 'rope' })).says); assert.equal(a.s.carry.rope!.n, 1)
+  const cap = a.s.items.find(i => i.id === 'cap')!; for (const v of [0, 5]) { a.to(0, v); a.s.holding = cap.id; const says = SHOW((await a.act('try', tries('hang', [cap.name], '', 'pegs'))).says); assert.match(says, /The red cap does not stay on the pegs\. You still hold it\.$/); assert.equal(a.s.holding, cap.id) }
 })
