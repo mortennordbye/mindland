@@ -53,6 +53,8 @@ function wordsOf(key: string): { name: string; bad: string; well: (each: boolean
 const often = (each: boolean) => (each ? 'each time' : 'most times')
 const SO = (k: string): string | undefined => (k === 'rain' ? 'it rained' : k === 'dark' ? 'it was dark' : k.startsWith('wet:') && stuffIn(k.slice(4)) ? `the ${plainOf(k.slice(4))} near you ${are(k.slice(4))} wet` : undefined)
 
+/** What he lays on a part of his house or shelter: it did not take it, or it is whole. That is no failure of his paws, and no trouble that he can end by work on that part. */
+export const WORKS = /\b(?:beams?|posts?|roof|walls?|floor|door|house|shelter|cover)\b/
 /** What an act of his says about a kind of trouble. own: the kinds of stuff that he had laid down near him when it began. undefined: nothing, as for all that is food, and for words that the world did not understand. */
 export function outcome({ name, input, result, news }: Came, own: ReadonlySet<string> = new Set()): { key: string; ok: boolean } | undefined {
   if (news.some(t => /^Made a fire$/.test(t))) return { key: 'fire:', ok: true }
@@ -70,7 +72,7 @@ export function outcome({ name, input, result, news }: Came, own: ReadonlySet<st
   if (name === 'put_down' || (name === 'try' && typeof input.on === 'string')) {
     const fell = /\b(?:does|do) not stay on the ([\p{L} ]+)\.|\bslides? down from the ([\p{L} ]+)\.|\bfalls? through the ([\p{L} ]+)\./u.exec(answer)?.slice(1).find(Boolean), lies = /\b(?:lies?|hangs?) on the ([\p{L} ]+?) now\b/u.exec(answer)?.[1]
     const down = /\bfalls? (?:through|down)\b/.test(answer), on = fell ?? lies ?? (down ? String(input.on ?? '').toLowerCase().replace(/^(on|onto|in|over) /, '').replace(/^(the|my|a|an) /, '').trim() : '')
-    return !on || /ground$|grass$|\bash$/.test(on) ? undefined : { key: `off:${on.trim()}`, ok: !fell && !down }
+    return !on || /ground$|grass$|\bash$/.test(on) || WORKS.test(on) ? undefined : { key: `off:${on.trim()}`, ok: !fell && !down }
   }
 }
 
@@ -88,7 +90,7 @@ const isTrouble = (o: unknown): o is Trouble => { const t = o as Trouble; return
 /** A broken file, or one from a later program, is an empty one: then nothing bothers him yet. */
 function read(file: string): File {
   const f = loadPart<File>(file)
-  return f?.v !== 1 ? { v: 1, all: {}, told: 0 } : { v: 1, all: Object.fromEntries(Object.entries(f.all && typeof f.all === 'object' ? f.all : {}).filter(([, t]) => isTrouble(t))), told: Number.isFinite(f.told) ? f.told! : 0 }
+  return f?.v !== 1 ? { v: 1, all: {}, told: 0 } : { v: 1, all: Object.fromEntries(Object.entries(f.all && typeof f.all === 'object' ? f.all : {}).filter(([k, t]) => isTrouble(t) && !(k.startsWith('off:') && WORKS.test(k)))), told: Number.isFinite(f.told) ? f.told! : 0 }
 }
 const sum = (times: readonly Time[]) => ({ good: times.filter(t => t.ok).length, bad: times.filter(t => !t.ok).length })
 
