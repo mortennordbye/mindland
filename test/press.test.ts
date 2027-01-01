@@ -1,6 +1,6 @@
 /** A press on a thing in the window: which thing is found, where the card goes, and what it says. Everything here is made up. */
 import assert from 'node:assert/strict'
-import { mkdtempSync } from 'node:fs'
+import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
@@ -11,10 +11,14 @@ import { level, outOf, standing, type Built } from '../src/shared/made.ts'
 import { ground } from '../src/shared/land.ts'
 import { plainName } from '../src/shared/own.ts'
 import type { State } from '../src/shared/state.ts'
+import * as THREE from 'three'
 import { Virtual } from '../tools/virtual.ts'
-import { found, stillAt, type Found, type Scene } from '../src/web/found.ts'
+import { found, JOINTS, stillAt, type Found, type Scene } from '../src/web/found.ts'
 import type { V3 } from '../src/web/pick.ts'
 import { placeOf } from '../src/web/press.ts'
+import { Gait } from '../src/web/gait.ts'
+import { readAnimal } from '../src/web/animals.ts'
+import { Raccoon } from '../src/web/raccoon.ts'
 import { tell } from '../src/web/told.ts'
 
 const NOW = Date.UTC(2027, 0, 1) + 10 * HOUR
@@ -55,6 +59,8 @@ test('in a house one gets what one sees: through the open front the things and t
   assert.equal(press(p(-5, 0.3, 1), to), part('wall', 'left')); assert.equal(press(p(5, 0.3, 1), p(0, 0.3, 1)), part('wall', 'right'))
   assert.equal(press(p(-4, 0, 6), p(-0.9, 0, 2.4)), part('roof', 'left')); assert.equal(press(p(4, 0, 6), p(0.9, 0, 2.4)), part('roof', 'right'))
   assert.equal(press(p(0.2, 0, 1), p(0.9, 0, 2.4)), part('roof', 'right'), 'also from below')
+  const line = thing(w, 'line', { x: h.x, z: h.z, turn: h.turn }); assert.equal(press(front, p(0.9, 0.2, 0)), part('floor')); assert.equal(press(p(0.9, 2.4, 1.2), p(0.9, 0, 0)), part('floor'), 'the line hangs high over the floor')
+  assert.equal(press(front, p(0.9, 0, 1.36)), `built:${line.id}`)
 })
 
 test('a shelter, a tree, a bush with berries, a fire and a dog are found, and the card closes when one is gone', t => {
@@ -118,4 +124,39 @@ test('the card stands beside the thing, over no box, and in the picture of a pho
       const size = { w: 270, h: 150 }, thing = { x: x - 17, y: y - 17, w: 34, h: 34 }, me = { ...placeOf(size, thing, boxes, room), ...size }
       assert(!hit(me, thing) && !boxes.some(b => hit(me, b)), `${x}, ${y}`); assert(me.x >= 12 && me.y >= 12 && me.x + me.w <= room.w - 12 && me.y + me.h <= room.h - 12)
     }
+})
+
+const file = (name: string) => { const f = readFileSync(new URL(`../assets/${name}`, import.meta.url)); return f.buffer.slice(f.byteOffset, f.byteOffset + f.length) as ArrayBuffer }
+const SIDES = [0, 1, 2, 3, 4, 5, 6, 7].map(i => (i * Math.PI) / 4)
+test('he is found where his body is: standing, sitting, lying and asleep, from all sides, also with poles beside him', t => {
+  const { s, w, scene } = life(t), p = at(-3, -4, 1.2), eye = new THREE.Vector3(p.x + 5, ground(p.x, p.z) + 2, p.z + 5), until = NOW + 9 * HOUR
+  Object.assign(s, p, { heading: 0 })
+  const high: Record<string, number> = {}
+  for (const [how, activity] of Object.entries({ stands: { kind: 'walk', path: Array.from({ length: 20 }, (_, i) => [p.x, p.z + (i % 2)]), start: NOW, to: 'x' }, sits: { kind: 'rest', start: NOW - 10_000, until }, lies: { kind: 'rest', start: NOW - 10_000, until, awake: true }, sleeps: { kind: 'sleep', start: NOW - HOUR, until, bed: false } })) {
+    s.activity = activity as State['activity']; s.built = []
+    const rac = new Raccoon(file('raccoon.bin'), 1); for (let i = 0; i < 300; i++) rac.update(s, NOW + i * 16, i ? 0.016 : 0, eye)
+    let asked = 0; const body = rac.joints(JOINTS), here = scene({ him: () => { asked++; return body } }); high[how] = body.head[1] - ground(p.x, p.z)
+    const press = (from: V3, to: V3) => found(here, look(from, to))?.of
+    for (const part of ['hips', 'chest', 'head', 'teeth', 'ear.L', 'ear.R'] as const) for (const a of SIDES) {
+      const to = body[part], from: V3 = [to[0] + Math.sin(a) * 2.2, to[1] + 1.1, to[2] + Math.cos(a) * 2.2]
+      s.built = []; assert.equal(press(from, to), 'him', `${how}, ${part}, side ${a}`)
+      const poles = made(w, 'own', { x: to[0] - Math.sin(a) * 0.6, z: to[2] - Math.cos(a) * 0.6 }, { name: 'poles', how: 'tie', mix: mix('pole', 3) })
+      assert.equal(press(from, to), 'him', `${how}, ${part}, side ${a}, with ${poles.name} behind`)
+    }
+    asked = 0; const ball = found(here, look([p.x + 9, body.hips[1] + 9, p.z], [p.x + 9, 0, p.z + 0.1])); assert(asked <= 1 && ball?.of !== 'him')
+    asked = 0; stillAt(here, { of: 'fires:f1', x: 0, y: 0, z: 0, r: 1 }); assert.equal(asked, 0, 'only his own card asks for it')
+  }
+  assert(high.lies! < 0.6 && high.sleeps! < 0.5 && high.stands! > 0.7, JSON.stringify(high))
+})
+
+test('a cat and a dog are found at the head and at the back, also when they lie and sleep', t => {
+  const { s, scene } = life(t), p = at(6, -6), miss: string[] = []
+  for (const kind of ['cat', 'dog'] as const) for (const does of ['stand', 'sit', 'lie', 'sleep'] as const) {
+    const { head } = readAnimal(file(`animals/${kind}.bin`)), g = new Gait(head, 5), out = new Float32Array(12 * 60), y = standing(s.built, p.x, p.z), turn = 0.7
+    for (let n = 0; n < 90; n++) g.update({ does, x: p.x, y, z: p.z, heading: turn, walked: 0, size: 1 }, n ? 0.05 : 0, n * 0.05, out)
+    const bone = (name: string): V3 => { const i = head.bones.findIndex(b => b[0] === name), b = head.bones[i]!; return [0, 1, 2].map(r => out[i * 12 + r * 4]! * b[2] + out[i * 12 + r * 4 + 1]! * b[3] + out[i * 12 + r * 4 + 2]! * b[4] + out[i * 12 + r * 4 + 3]!) as V3 }
+    const pet = { id: `${kind}.1`, kind, look: 0, size: 1, grey: 0, thin: 0, his: true, path: [[p.x, p.z]], start: NOW - 1000, pace: 1, then: does, turn }, here = scene({ next: { pets: { all: [pet as never] } } })
+    for (const name of ['pelvis', 'head']) for (const a of SIDES) { const to = bone(name), f = found(here, look([to[0] + Math.sin(a) * 2, to[1] + 1, to[2] + Math.cos(a) * 2], to)); if (f?.of !== `pet:${kind}.1`) miss.push(`${kind} ${does} ${name} ${a.toFixed(1)}: ${f?.of}`) }
+  }
+  assert.deepEqual(miss, [])
 })

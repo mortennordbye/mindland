@@ -8,7 +8,7 @@ import { batAt, ducksAt, frogAt, hogletsAt, out, sleepsIn, swallowAt, titsAt } f
 import { broad, tall } from '../shared/felled.ts'
 import { newBushesNear } from '../shared/grove.ts'
 import { ground, rocksNear, treesNear, water } from '../shared/land.ts'
-import { design, done, HIGH, homesOf, HU, HV, level, local, outOf, standing, within, type Built, type Home } from '../shared/made.ts'
+import { design, done, HIGH, homeAt, homesOf, HU, HV, level, local, outOf, standing, within, type Built, type Home } from '../shared/made.ts'
 import { amountAt, sourceOf, sourcesNear } from '../shared/nature.ts'
 import { otherAt } from '../shared/other.ts'
 import { does, partsIn } from '../shared/own.ts'
@@ -18,8 +18,11 @@ import { stuff } from '../shared/craft.ts'
 import { highOf, miss, type Look, type V3 } from './pick.ts'
 import { meets, smallBushes, wallsOn, type Spot } from './sight.ts'
 
-/** What the window shows at this moment, also a moment of the past. him: the ground under him and the top of his head, as he is drawn: he sits, lies or stands. */
-export type Scene = { s: State; now: number; next?: View['next'] | undefined; name?: string; him?: { feet: V3; top: V3 } | undefined }
+/** The joints that tell where his body is. teeth: the end of his nose. */
+export const JOINTS = ['hips', 'chest', 'head', 'teeth', 'ear.L', 'ear.R', 'foot.L', 'foot.R', 'tail2', 'tail4', 'tail6'] as const
+export type Body = Record<(typeof JOINTS)[number], V3>
+/** What the window shows at this moment, also a moment of the past. him: where his body is, as he is drawn: he stands, sits, lies or is curled up. It is asked only at a press and while his own card is open. */
+export type Scene = { s: State; now: number; next?: View['next'] | undefined; name?: string; him?: (() => Body) | undefined }
 /** of: its kind and its number, "built:b12". x, y, z: its middle, or for a part of a home the point that was pressed. r: about how large it is. */
 export type Found = { of: string; x: number; y: number; z: number; r: number }
 
@@ -41,13 +44,23 @@ function sizeOf(b: Built): [w: number, d: number, high: number] {
   return b.how === 'stack' || !o.far ? [w, d, 0.35] : [1.1, 1.1, 0.25] // tied poles lie across each other
 }
 
-/** The animals that are there now, each with its middle. */
-function animals({ s, now, next }: Scene): Found[] {
-  const all: Found[] = [], put = (of: string, p: { x: number; y?: number; z: number } | null | undefined, high: number, long: number) => { if (p) all.push({ of, x: p.x, y: (p.y ?? ground(p.x, p.z)) + high * 0.55, z: p.z, r: Math.max(high, long * 0.8) / 2 }) }
+type Ball = [x: number, y: number, z: number, r: number]
+/** A body is no ball: o is all of it, for the ring and the card, and the balls are where it is. */
+type Shaped = { o: Found; balls: Ball[] }
+/** The animals that are there now. One with four legs is long: its head is far in front of its middle, and low when it lies or eats. */
+function animals({ s, now, next }: Scene): Shaped[] {
+  const all: Shaped[] = []
+  const put = (of: string, p: { x: number; y?: number; z: number } | null | undefined, high: number, long: number, way?: { heading: number; does: string }) => {
+    if (!p) return
+    const y = p.y ?? ground(p.x, p.z), r = Math.max(high, long * 0.8) / 2, o = { of, x: p.x, y: y + high * 0.55, z: p.z, r }
+    if (!way) return void all.push({ o, balls: [[o.x, o.y, o.z, r]] })
+    const { heading, does } = way, down = does === 'lie' || does === 'sleep', at = (along: number, up: number, r: number): Ball => [p.x + Math.sin(heading) * along * long, y + up * high, p.z + Math.cos(heading) * along * long, r]
+    all.push({ o, balls: [at(0, down ? 0.35 : 0.55, down ? long * 0.35 : r), at(-0.35, down || does === 'sit' ? 0.3 : 0.65, long * 0.25), at(0.48, does === 'sleep' || ['eat', 'drink', 'sniff', 'dig'].includes(does) ? 0.3 : does === 'lie' ? 0.62 : 1, long * 0.25)] })
+  }
   const hog = hogAt(s.wild.hog, now, s.built)
   if (hog.does !== 'den' && !sleepsIn(s, now)) put('hog', hog, ...BODY.hedgehog)
-  for (const o of out(s, now)) put(`beast:${o.kind}`, o.at, ...BODY[o.kind])
-  for (const b of next?.pets?.all ?? []) if (b.kind in BODY && b.path.length) { const [h, l] = BODY[b.kind]; put(`pet:${b.id}`, beingAt(b, now, s), h * 1.15 * b.size, l * b.size) }
+  for (const o of out(s, now)) put(`beast:${o.kind}`, o.at, ...BODY[o.kind], o.kind === 'magpie' ? undefined : o.at)
+  for (const b of next?.pets?.all ?? []) if (b.kind in BODY && b.path.length) { const [h, l] = BODY[b.kind], p = beingAt(b, now, s); put(`pet:${b.id}`, p, h * 1.15 * b.size, l * b.size, b.kind === 'magpie' ? undefined : p) }
   BIRDS.forEach((_, i) => put(`bird:${i}`, birdAt(s, i, now), 0.14, 0.16))
   titsAt(s, now).forEach((b, i) => { if (!b.inside) put(`tit:${i}`, b, 0.12, 0.14) })
   put('swallow:0', swallowAt(s, now), 0.14, 0.2); put('bat:0', batAt(s, now), 0.12, 0.2); put('frog:0', frogAt(s, now), 0.08, 0.1)
@@ -56,13 +69,12 @@ function animals({ s, now, next }: Scene): Found[] {
   if (next?.other) { const o = otherAt(next.other, now, s); put('other', { x: o.x, z: o.z, y: ground(o.x, o.z) + 0.35 }, 0.7, 0.5) }
   return all
 }
-/** His body, from his feet to his head. The first one is his middle. */
-const himIn = ({ s, now, him }: Scene): Found[] => {
-  const p = poseAt(s, now), feet = him?.feet ?? [p.x, p.y, p.z], top = him?.top ?? [p.x, p.y + (s.activity.kind === 'sleep' ? 0.4 : 1.25), p.z], at = (k: number, up: number, r: number): Found => ({ of: 'him', x: feet[0] + (top[0] - feet[0]) * k, y: Math.max(feet[1] + 0.15, feet[1] + (top[1] - feet[1]) * k + up), z: feet[2] + (top[2] - feet[2]) * k, r })
-  return [at(0.5, 0, 0.32), at(0, 0.2, 0.28), at(1, -0.15, 0.24)]
+const between = (a: V3, b: V3, k = 0.5): V3 => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]
+/** His body as it lies, sits or stands. Without a picture of him he stands up straight. All of him is so large that the card does not lie over his head. */
+function himIn({ s, now, him }: Scene): Shaped {
+  const p = poseAt(s, now), up = (y: number): V3 => [p.x, p.y + y, p.z], b: Body = him?.() ?? { hips: up(0.45), chest: up(0.75), head: up(1), teeth: up(1), 'ear.L': up(1.15), 'ear.R': up(1.15), 'foot.L': up(0.1), 'foot.R': up(0.1), tail2: up(0.4), tail4: up(0.4), tail6: up(0.4) }, { hips, chest, head, teeth } = b, mid = between(hips, chest), skull = between(head, teeth, 0.4), all = between(hips, skull)
+  return { o: { of: 'him', x: all[0], y: all[1], z: all[2], r: 0.7 }, balls: [[...hips, 0.2], [...mid, 0.2], [...chest, 0.2], [...skull, 0.23], [...teeth, 0.13], [...b['ear.L'], 0.11], [...b['ear.R'], 0.11], ...[b['foot.L'], b['foot.R']].flatMap((f): Ball[] => [[...f, 0.1], [...between(hips, f), 0.13]]), ...[b.tail2, b.tail4, b.tail6].map((v): Ball => [...v, 0.1])] }
 }
-/** All of him, so that the card does not lie over his head. */
-const whole = (o: Found): Found => ({ ...o, r: 0.7 })
 /** What he has and what he made, without the parts of homes. */
 function things({ s, now }: Scene): Found[] {
   return [
@@ -83,7 +95,7 @@ function land({ s, now }: Scene, x: number, z: number, r: number): Found[] {
   ]
 }
 /** The home that he is in. The window takes its open front away. */
-const mine = (w: Scene): Home | undefined => { const [p] = himIn(w) as [Found]; return homesOf(w.s.built).find(h => h.kind === 'house' && within(h, p.x, p.z)) }
+const mine = (w: Scene, p: { x: number; z: number }): Home | undefined => homesOf(w.s.built).find(h => h.kind === 'house' && within(h, p.x, p.z))
 
 /** The thin parts of a home: they stop no look. */
 function thin(h: Home, p: Built): { at: { x: number; z: number; turn: number }; y: number; from: Spot; to: Spot }[] {
@@ -93,7 +105,7 @@ function thin(h: Home, p: Built): { at: { x: number; z: number; turn: number }; 
     case 'beams': return [-1, 1].flatMap(s => [...box(at(s * HU, 0), 0.2, 2 * HV, HIGH - 0.1, HIGH + 0.1), ...box(at(0, s * HV), 2 * HU, 0.2, HIGH - 0.1, HIGH + 0.1)])
     case 'door': { const d = at(-0.95, HV + 0.05, -0.5), c = Math.cos(d.turn), n = Math.sin(d.turn); return box({ x: d.x + 0.44 * c, z: d.z - 0.44 * n, turn: d.turn }, 0.9, 0.1, 0, 1.6) } // it stands open
     case 'steps': return box(at(-0.5, HV + 0.45), 1, 0.7, -0.6, 0.1)
-    case 'line': return box(at(0, 0), h.kind === 'house' ? 3.5 : 2, 0.16, h.kind === 'house' ? 1.15 : 0.7, h.kind === 'house' ? 1.5 : 1)
+    case 'line': return box(p, h.kind === 'house' ? 3.5 : 2, 0.16, h.kind === 'house' ? 1.15 : 0.7, h.kind === 'house' ? 1.5 : 1)
     case 'frame': return h.parts.some(o => o.what === 'cover' && done(o) > 0.3) ? [] : box(at(0, -0.35), 2.2, 1.5, 0, 0.95)
     default: return []
   }
@@ -112,24 +124,24 @@ export function found(w: Scene, look: Look): Found | undefined {
   const { s } = w, { from, way } = look, homes = homesOf(s.built), point = (t: number): V3 => [from[0] + way[0] * t, from[1] + way[1] * t, from[2] + way[2] * t]
   let soil = FAR
   for (let t = 0.3, step = 0.06; t < FAR; t += step, step = Math.min(0.3, 0.05 + t * 0.006)) { const [x, y, z] = point(t); if (y > 80) break; if (y <= standing(s.built, x, z)) { soil = t; break } }
-  const open = mine(w), walls = wallsOn(s.built, from, way, FAR, open?.id).filter(o => o.t > 0.15 /* else the eye is in it */).sort((a, b) => a.t - b.t), mesh = walls[0] && walls[0].t < CLOSE && woven(walls[0].of) ? walls.shift() : undefined, wall = walls[0], end = Math.min(soil + GRASS, (wall?.t ?? FAR) + BEHIND)
+  const him = himIn(w), open = mine(w, { x: him.balls[0]![0], z: him.balls[0]![2] }), walls = wallsOn(s.built, from, way, FAR, open?.id).filter(o => o.t > 0.15 /* else the eye is in it */).sort((a, b) => a.t - b.t), mesh = walls[0] && walls[0].t < CLOSE && woven(walls[0].of) ? walls.shift() : undefined, wall = walls[0], end = Math.min(soil + GRASS, (wall?.t ?? FAR) + BEHIND)
   let best: Found | undefined, least = Infinity
   // The nearest one wins, and its size counts as a way too: so a small thing wins over the large one on which it lies.
   const take = (t: number, size: number, o: Found) => { if (t <= end && t + size < least) { least = t + size; best = o } }
   const part = (b: Built, t: number): Found => { const [x, y, z] = point(t); return { of: `built:${b.id}`, x, y, z, r: 0.2 } }
-  const near = (o: Found) => { const { t, d } = miss(look, o.x, o.y, o.z, o.r); if (t > 0.2 && d < 1) take(t - (o.r > 0.4 ? o.r * 0.6 : 0), o.r + d * d, o) } // d: of two small things side by side, the one that was pressed
+  const near = (o: Found, [x, y, z, r]: Ball = [o.x, o.y, o.z, o.r]) => { const { t, d } = miss(look, x, y, z, r); if (t > 0.2 && d < 1) take(t - (r > 0.4 ? r * 0.6 : 0), r + d * d, o) } // d: of two small things side by side, the one that was pressed
 
   if (wall) take(wall.t, 0.5, part(wall.of, wall.t))
-  for (const h of homes) for (const p of h.parts) if (!p.held && done(p) > 0.1 && !(h === open && p.what === 'door')) for (const o of thin(h, p)) { const t = boxAt(look, o.at, o.y, o.from, o.to, p.what === 'line' ? 0.04 : 0); if (t) take(t, 0.15, part(p, t)) }
-  for (const b of s.built) if (!b.held && !b.site && done(b) > 0) {
+  const hangs = s.built.filter(b => b.what === 'line' && !b.site).flatMap(p => { const h = homeAt(s.built, p.x, p.z); return h ? [{ h, p }] : [] }) // a line hangs high in a home, and is no part of it
+  for (const { h, p } of [...homes.flatMap(h => h.parts.map(p => ({ h, p }))), ...hangs]) if (!p.held && done(p) > 0.1 && !(h === open && p.what === 'door')) for (const o of thin(h, p)) { const t = boxAt(look, o.at, o.y, o.from, o.to, p.what === 'line' ? 0.04 : 0); if (t) take(t, 0.15, part(p, t)) }
+  for (const b of s.built) if (!b.held && !b.site && done(b) > 0 && b.what !== 'line') {
     const d = Math.hypot(b.x - from[0], b.z - from[2]); if (d > FAR) continue
     const [wide, deep, high] = sizeOf(b), y = standing(s.built, b.x, b.z), t = boxAt(look, b, y, [-wide / 2, -0.1, -deep / 2], [wide / 2, high, deep / 2], 0.02 + 0.006 * d)
     if (t) take(t, Math.hypot(wide, deep) / 2.2, { of: `built:${b.id}`, x: b.x, y: y + high / 2, z: b.z, r: Math.max(wide, deep, high) / 2 })
   }
   for (const o of things(w)) near(o)
-  for (const o of animals(w)) near(o)
-  const him = himIn(w)
-  for (const o of him) { const { t, d } = miss(look, o.x, o.y, o.z, o.r); if (t > 0.2 && d < 1) take(t - 0.2, 0.3 + 0.3 * d * d, whole(him[0]!)) }
+  for (const { o, balls } of animals(w)) for (const b of balls) near(o, b)
+  for (const b of him.balls) { const { t, d } = miss(look, ...b); if (t > 0.2 && d < 1) take(t - b[3], 0.15 + 0.2 * d * d, him.o) } // from his fur, and not from his bones
   const reach = Math.min(end, 60), [mx, , mz] = point(reach / 2)
   for (const o of land(w, mx, mz, reach / 2 + 3)) if (Math.hypot(o.x - from[0], o.z - from[2]) < (o.of.startsWith('plant') ? SEES + 2 : 70)) near(o)
   const wood = Math.min(end, 90), [nx, , nz] = point(wood / 2), trees = treesNear(nx, nz, wood / 2 + 12), flat = way[0] ** 2 + way[2] ** 2
@@ -152,14 +164,14 @@ export function found(w: Scene, look: Look): Found | undefined {
 export function stillAt(w: Scene, at: Found): Found | undefined {
   const [kind, id] = [at.of.split(':')[0]!, at.of.slice(at.of.indexOf(':') + 1)], [x = 0, z = 0] = id.split(',').map(Number), same = (o: { x: number; z: number }) => o.x === x && o.z === z
   switch (kind) {
-    case 'him': return whole(himIn(w)[0]!)
+    case 'him': return himIn(w).o
     case 'built': { const b = w.s.built.find(b => b.id === id); if (!b || b.held) return; if (b.site) return at; const [wide, deep, high] = sizeOf(b); return { of: at.of, x: b.x, y: standing(w.s.built, b.x, b.z) + high / 2, z: b.z, r: Math.max(wide, deep, high) / 2 } }
     case 'items': case 'heaps': case 'fires': return things(w).find(o => o.of === at.of)
     case 'plant': { const o = sourceOf(id); return o && (o.what === 'berries' || amountAt(o, w.s.taken, w.now, w.s) > 0) ? at : undefined }
     case 'tree': return treesNear(x, z, 0.5).some(same) ? at : undefined
     case 'rock': return rocksNear(x, z, 0.5).some(same) ? at : undefined
     case 'bush': return [...newBushesNear(x, z, 0.5), ...smallBushes(x, z, 0.5)].some(same) ? at : undefined
-    default: return animals(w).find(o => o.of === at.of)
+    default: return animals(w).find(({ o }) => o.of === at.of)?.o
   }
 }
 /** Does it move by itself? All else is looked up only now and then. */
