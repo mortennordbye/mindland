@@ -872,6 +872,8 @@ export class World extends EventEmitter {
       if (!this.alone) this.grown.feels?.walked(this.state, this.now(), (a.before ?? 0) + pathLength(a.path), a.path[0]!, place && this.#idOf(place), place)
       const none = this.#noneLeft(a.to)
       if (none) this.#byItself = none
+      const round = this.alone ? undefined : this.making.tries.wentRound(a.path)
+      if (round) this.changed(round)
       this.changed(`Walked to ${none ? `where ${a.to} ${/s$/.test(a.to) && !/grass$/.test(a.to) ? 'were' : 'was'}` : a.to}`)
     } else if (a.kind === 'rest') {
       if (a.deep) this.state = sleptThrough(this.state, a.start, this.now()) // nobody was there to act for him

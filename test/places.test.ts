@@ -9,7 +9,7 @@ import { spotOf } from '../src/server/place.ts'
 import { homeSpot, kindOf, STAYS, staysHere } from '../src/server/spots.ts'
 import { DAY, HOUR } from '../src/shared/clock.ts'
 import { some } from '../src/shared/craft.ts'
-import { doorAt, keptFree, local, outOf, within, type Heap } from '../src/shared/made.ts'
+import { doorAt, keptFree, local, outOf, placeFor, walkable, within, type Built, type Heap } from '../src/shared/made.ts'
 
 export const LIVE = 'home,turns,rows,evening,knack,order'
 function at(t: TestContext, now = DRY) {
@@ -82,4 +82,80 @@ test('no roof, no way there or another thing with that name: it is as before, an
   const b = at(t); b.stand(outOf(b.h, 0, 40)); b.well(); b.holds({ stick: 2 }); const far = await b.act('put_down', { what: 'sticks', on: 'floor under my roof' })
   assert(b.s.carry.stick?.n === 2 ? /You still hold 2 sticks\.$/.test(far.says) : b.s.heaps.some(h => within(b.h, h.x, h.z)), far.says)
   for (const on of ['right wall of the house', 'on the wall', 'left half of the roof', 'beams on the posts', 'ground', 'grass', 'fire', 'floor beside my bed', 'flat stones stacked under the left half of the roof', 'door of reed and grass', 'stiff tray', 'basket of nuts']) assert.equal(homeSpot(on), undefined, on)
+})
+
+// ---- what stays free
+
+test('the way to the door, the fire and the bed stay free, whatever he lays down and wherever he stands', async t => {
+  const a = at(t), [bx, bz] = outOf(a.h, 1.2, -0.9), [fx, fz] = outOf(a.h, 1.5, 4.4); thing(a.w, 'bed', { x: bx, z: bz, turn: a.h.turn }); a.s.fires = [{ id: 'f1', x: fx, z: fz, until: a.w.now() - DAY }]
+  let n = 7; const luck = () => (n = (n * 1103515245 + 12345) % 2147483648) / 2147483648, all = ['stick', 'fern', 'grass', 'roots', 'stone axe', 'reed', 'pole'], where = ['', '', 'ground', 'floor under my roof', 'home']
+  for (let i = 0; i < 200; i++) {
+    clear(a); const u = luck() * 7 - 3.5, v = luck() * 6.5 - 1.3, [x, z] = outOf(a.h, u, v); if (walkable(a.s.built).blocked(x, z)) continue
+    a.to(u, v); a.s.heading = luck() * 6.28; const what = all[Math.floor(luck() * all.length)]!, on = where[Math.floor(luck() * where.length)]!
+    a.holds({ [what]: 2 }); a.w.making.tries.walking(!on, () => a.w.making.tries.layDown(what, on))
+    for (const h of a.s.heaps) { const kept = keptFree(a.s, h.x, h.z); assert(!kept || (kept === 'fire' && /stick|pole|roots|fern|grass|reed/.test(what)) || (kept === 'bed' && /fern|grass/.test(what)), `${what} on "${on}" at ${u.toFixed(1)} ${v.toFixed(1)}: ${kept}`) }
+  }
+})
+
+// ---- each kind has its place
+
+test('what he lays down at home without a word goes to the place of its kind, and the place stays when it is empty', async t => {
+  const a = at(t); a.to(-0.5, 3.6); a.holds({ grass: 2 })
+  const one = (await a.act('put_down', { what: 'long grass' })).says, was = a.s.heaps[0]!; assert(within(a.h, was.x, was.z), one); agrees(a, one, 'long grass')
+  clear(a); a.to(3, 2.6); a.holds({ fern: 3 }); await a.act('put_down', { what: 'ferns' }); assert(Math.hypot(a.s.heaps[0]!.x - was.x, a.s.heaps[0]!.z - was.z) < 0.01)
+  a.to(3, 2.6); a.holds({ stone: 3 }); const out = (await a.act('put_down', { what: 'stones' })).says, stones = a.s.heaps.find(h => h.has.stone)!; assert(!within(a.h, stones.x, stones.z), out); agrees(a, out, 'stones')
+  const f = JSON.parse(readFileSync(join(a.dir, 'spots.json'), 'utf8')); assert.deepEqual(f.all.map((p: { kind: string }) => p.kind), ['dry stuff', 'stones'])
+})
+test('a wall that he names two times is the place from then on, and one other time is not', async t => {
+  const a = at(t); a.s.built = a.s.built.filter(b => b.what !== 'table'); const lay = async (on?: string) => { clear(a); a.to(-0.5, 3.6); a.holds({ grass: 2 }); await a.act('put_down', { what: 'long grass', ...(on && { on }) }); return spotOf(a.s, a.h, a.s.heaps[0]!) }
+  await lay('by the right wall'); assert.equal(await lay(), 'inside by the right wall'); await lay('by the back wall'); assert.equal(await lay(), 'inside by the right wall'); await lay('by the back wall'); await lay('by the back wall'); assert.equal(await lay(), 'inside by the back wall')
+})
+test('his picture of his place comes first', async t => {
+  const a = at(t), p = a.w.grown.part('order') as unknown as { open: () => unknown }; p.open = () => [{ id: 1, kind: 'stuff', of: 'grass', where: 'inside by the left wall', home: a.h.id, at: 0 }] as never
+  a.to(-0.5, 3.6); a.holds({ grass: 2 }); const { says } = await a.act('put_down', { what: 'long grass' }); assert.equal(spotOf(a.s, a.h, a.s.heaps[0]!), 'inside by the left wall', says)
+})
+test('what he works with, what is for a work and what is for the fire stays beside him', async t => {
+  const a = at(t), beside = async (input: Record<string, unknown>, k: string, set = () => {}) => { clear(a); a.to(3, 2.6); set(); a.holds({ [k]: 2 }); const { says } = await a.act('put_down', input); assert.match(says, / lie (?:with .*)?on the ground /); assert(a.s.heaps.some(h => h.has[k] && Math.hypot(h.x - a.s.x, h.z - a.s.z) < 1.5), says); assert.doesNotMatch(says, /walked/) }
+  await beside({ what: 'sticks', for: 'the fence' }, 'stick'); await beside({ what: 'sticks', [STAYS]: true }, 'stick')
+  await beside({ what: 'sticks' }, 'stick', () => { a.s.fires = [{ id: 'f1', x: a.s.x + 1, z: a.s.z, until: a.w.now() + HOUR }] })
+  const act = (name: string, input: object, id = '1') => ({ id, name, input }), isHome = (on: string) => /home|house/.test(on)
+  assert(staysHere([act('put_down', { what: 'sticks' }), act('try', { action: 'tie', things: ['sticks'] })], 0, isHome)); assert(staysHere([act('walk_to', { target: 'stream' }), act('put_down', { what: 'sticks' })], 1, isHome))
+  assert(!staysHere([act('walk_to', { target: 'house' }), act('put_down', { what: 'sticks' }), act('say', { text: 'so' })], 1, isHome)); assert.deepEqual(['stone axe', 'stone', 'pole', 'stick', 'grass', 'roots', 'fish'].map(kindOf).slice(0, 5), ['tools', 'stones', 'poles', 'sticks', 'dry stuff'])
+})
+test('a broken file, a file of another form and a house that is gone do him no harm', async t => {
+  for (const text of ['{', '[]', '{"v":1,"all":[null,{"home":1},{"home":"s1","kind":"tools","u":"x","v":0}],"round":[1]}', '{"v":9}']) {
+    const a = at(t); writeFileSync(join(a.dir, 'spots.json'), text); const { Spots } = await import('../src/server/spots.ts'), body = (a.w.making.tries.spots as unknown as Record<string, unknown>)
+    assert(body); const s = new Spots({ get state() { return a.s }, grown: a.w.grown } as never, a.dir); a.to(-0.5, 0); assert(s.find('grass', undefined, undefined, () => true), text)
+  }
+  const a = at(t); a.to(-0.5, 0); a.holds({ grass: 1 }); await a.act('put_down', { what: 'long grass' }); a.s.built = []; a.holds({ grass: 1 }); assert.match((await a.act('put_down', { what: 'long grass' })).says, /beside you/)
+})
+
+// ---- what he sets down stands square
+
+test('what he sets down by his house stands square to it, and in it along a wall', async t => {
+  const a = at(t), turned = (turn: number) => Math.abs(((turn - a.h.turn) / (Math.PI / 2)) - Math.round((turn - a.h.turn) / (Math.PI / 2))) * 90, was = JSON.stringify(a.s.built); let n = 0
+  for (const [u, v] of [[-3.5, 1], [3.6, 0], [-0.5, 4.6], [0, -3.8], [-0.5, 0]] as const) for (let i = 0; i < 12; i++) for (const what of ['table', 'bed'] as const) {
+    const [x, z] = outOf(a.h, u, v), b = { ...a.s.built[0]!, id: 'new', what, name: what, site: undefined, side: undefined } as never, to = placeFor(b, a.s.built, { x, z, heading: i * 0.5236 }, 0, [], a.s.fires)
+    if (!to) continue
+    n++; assert(turned(to.turn) < 1, `${what} at ${u} ${v}: ${turned(to.turn)}`); assert(!doorAt(a.s.built, to.x, to.z), `${what} at ${u} ${v} is in the way`)
+  }
+  assert(n > 60, `${n}`); assert.equal(JSON.stringify(a.s.built), was, 'nothing that stands is moved')
+})
+
+// ---- old things, and old reasons
+
+test('a shelter before the door is seen there, comes apart in its order, and he hears what is still good and what lies open', async t => {
+  const a = at(t), low = shelter(a.w), [x, z] = outOf(a.h, -0.5, 3.6), put = (b: Built) => ({ ...b, x, z, turn: a.h.turn, wear: 0.4 }); a.s.built = a.s.built.map(b => (b.site === low.id ? put(b) : b))
+  a.to(-0.4, 1.2); assert(look(a).some(l => /^Your shelter \(.*, close before the door of your house\)/.test(l)), look(a).join('\n'))
+  const went = a.w.goTo(outOf(a.h, -0.5, 6)); await a.clock.run(a.clock.now() + HOUR, () => a.s.activity.kind === 'idle'); assert(a.s.events.some(e => /^Went round the shelter to get out of the door$/.test(e.text)), went)
+  a.to(-0.4, 1.2); const many = a.s.events.filter(e => /^Went round/.test(e.text)).length; a.w.goTo(outOf(a.h, -0.5, 6)); await a.clock.run(a.clock.now() + HOUR, () => a.s.activity.kind === 'idle'); assert.equal(a.s.events.filter(e => /^Went round/.test(e.text)).length, many, 'not each time')
+  clear(a); a.stand(outOf(a.h, -2, 3.6)); a.well(); a.s.heaps = [{ id: 'h1', x, z, has: { spear: { n: 1, old: 0, wet: 0 } } }]
+  const frame = (await a.act('take_apart', { thing: 'frame' })).says; assert.match(frame, /rests on it, and it comes off first\.$/)
+  const cover = (await a.act('take_apart', { thing: 'cover' })).says; assert.match(cover, /^You took the .+ apart\. .+ (is|are) still good\. The rest is rotten\.$/)
+  await a.clock.run(a.clock.now() + HOUR, () => a.s.activity.kind === 'idle'); assert(a.s.news.some(n => /^1 spear that was under it lies in the open now\.$/.test(n)), JSON.stringify(a.s.news))
+  const good = Object.entries(a.s.heaps.reduce<Record<string, number>>((n, h) => { for (const [k, b] of Object.entries(h.has)) if (k !== 'spear') n[k] = (n[k] ?? 0) + b.n; return n }, {})); for (const [k, n] of good) assert(cover.toLowerCase().includes(some(n, k)), `${cover} ${k} ${n}`)
+})
+test('a heap whose old work is over is loose, and one whose work is open or unknown keeps its words', t => {
+  const a = at(t); a.to(3, 2.6); const old = a.w.now() - 3 * DAY, say = (why: string, since: number) => { clear(a); const [x, z] = [a.s.x + 0.8, a.s.z]; a.s.heaps = [{ id: 'h1', x, z, has: { stick: { n: 2, old: 0, wet: 0 } }, for: why, since }]; return look(a).find(l => /^On the .*sticks/.test(l))! }
+  assert.doesNotMatch(say('the rope', old), /rope/); assert.match(say('the rope', a.w.now()), /rope/); assert.match(say('fish, when you find where they are', old), /fish/); assert.match(say('the fire', old), /fire/)
 })

@@ -103,7 +103,7 @@ export class Spots {
     if (said.at === 'door') return this.#first(h, k, [[0.65, HV + 0.5], [1, HV + 0.5], [-1.6, HV + 0.5], [1.1, HV + 0.9]], joins)
     if (said.wall || said.at === 'out') {
       const to = this.#first(h, k, [0, 0.45, 0.9].flatMap(off => (said.wall ? [said.wall] : WALLS).flatMap(w => along(w, said.at === 'out', off))), joins)
-      if (to && said.wall) this.#chose(h, k, to)
+      if (to && said.wall && spotOf(s, h, { x: to.at[0], z: to.at[1] })?.endsWith(`by the ${said.wall} wall`)) this.#chose(h, k, to)
       return to
     }
     // Under his roof. What he works with just now lies beside him there, and all else where he keeps it.
