@@ -12,6 +12,7 @@ import { AT_HOME, joined, roomIn } from '../shared/store.ts'
 import { stoodHere } from './begun.ts'
 import type { Body } from './making.ts'
 import { BESIDE, big, isAre, KNOWN, REACH } from './paws.ts'
+import { onlyKeeps } from './reasons.ts'
 import type { Inventions } from './inventions.ts'
 import type { Try } from './trying.ts'
 
@@ -81,8 +82,11 @@ export class Woodstack {
   // ---- what he has for it
 
   /** What lies there loose: in no thing of his, in no basket and on no fire. */
-  #loose(far: number): Heap[] { const s = this.#s; return s.heaps.filter(h => !h.in && !vesselOf(h) && !h.id.startsWith('w') && this.#near(h) < far && !s.fires.some(f => Math.hypot(f.x - h.x, f.z - h.z) < 0.4)).sort((a, b) => this.#near(a) - this.#near(b)) }
-  #has(): Have { const out: Have = {}; for (const g of [this.#s.carry, ...this.#loose(BRINGS).map(h => h.has)]) for (const [k, b] of Object.entries(g)) out[k] = (out[k] ?? 0) + b.n; return out }
+  #loose(far: number): Heap[] { const s = this.#s; return s.heaps.filter(h => !h.in && !vesselOf(h) && !h.id.startsWith('w') && this.#near(h) < far && !s.fires.some(f => Math.hypot(f.x - h.x, f.z - h.z) < 0.4)).sort((a, b) => Number(this.#open(b)) - Number(this.#open(a)) || this.#near(a) - this.#near(b)) }
+  /** It lies outside and is for no work. What is dry under his roof, or is for his house, he does not mean when he only says "my wood". */
+  #open(h: Heap): boolean { return !homeAt(this.#s.built, h.x, h.z) && onlyKeeps(h.for, true) }
+  /** all: also what lies under his roof or is for a work. */
+  #has(all = true): Have { const out: Have = {}; for (const g of [this.#s.carry, ...this.#loose(BRINGS).filter(h => all || this.#open(h)).map(h => h.has)]) for (const [k, b] of Object.entries(g)) out[k] = (out[k] ?? 0) + b.n; return out }
   /** Out of his paws first, then from the nearest heap. Each part stays as wet as it was. */
   #take(what: string, n: number): Batch[] {
     const s = this.#s, out: Batch[] = [], from = (g: Goods): Goods => { const b = g[what], m = Math.min(n, b?.n ?? 0); if (!b || m < 1) return g; n -= m; out.push({ ...b, n: m }); const { [what]: _, ...rest } = g; return b.n > m ? { ...rest, [what]: { ...b, n: b.n - m } } : rest }
@@ -92,11 +96,11 @@ export class Woodstack {
   }
   /** What he named, and what his words mean with it. With a number it is that many. */
   #named(t: Try, all: boolean): { wood: Have; cover: Have; tie?: string; low: Have } {
-    const has = this.#has(), wood: Have = {}, cover: Have = {}, low: Have = {}
+    const has = this.#has(), mine = this.#has(false), wood: Have = {}, cover: Have = {}, low: Have = {}
     let tie: string | undefined
     const words = t.things.map(o => ({ k: stuffIn(o), n: parse(o)?.n ?? 0, any: /\b(fire ?)?wood\b/i.test(o) })), logs = words.some(o => o.k && isWood(o.k) && !covers(o.k))
     for (const { k, n, any } of words) {
-      if (!k) { if (any) for (const [o, m] of Object.entries(has)) if (isWood(o) && !covers(o)) wood[o] = m; continue }
+      if (!k) { if (any) for (const [o, m] of Object.entries(mine)) if (isWood(o) && !covers(o)) wood[o] = m; continue }
       const m = Math.min(has[k] ?? 0, n || Infinity)
       if (m < 1) continue
       if (k === 'rope' || k === 'vine') tie = k
@@ -104,7 +108,7 @@ export class Woodstack {
       else if (isWood(k)) wood[k] = m
       else if (k === 'flat stone') low[k] = Math.min(m, MOST_STONES)
     }
-    if (!Object.keys(wood).length && all) for (const [k, m] of Object.entries(has)) if (isWood(k) && !cover[k] && !covers(k)) wood[k] = m // "over my wood": all that lies there and that he holds
+    if (!Object.keys(wood).length && all) for (const [k, m] of Object.entries(mine)) if (isWood(k) && !cover[k] && !covers(k)) wood[k] = m // "over my wood": all that lies there and that he holds
     return { wood, cover, low, ...(tie && { tie }) }
   }
   #wish(t: Try): Wish | undefined {

@@ -52,6 +52,10 @@ test('a cover with no wood, or too little of it, makes nothing, and it is no wor
   const a = at(t); a.to(2.6, 4.4); a.holds({ grass: 5, stick: 2 }); const { says } = await a.act('try', tries('spread', ['5 bunches of long grass'], 'a roof over my wood'))
   assert(!a.stack()); assert.match(says, /Nothing under it stands up, and the wind takes it off again\. There are only 2 sticks here\./)
 })
+test('"my wood" is what he holds and what lies outside, and not what is under his roof or for a work', async t => {
+  const a = at(t); a.to(2.6, 4.4); a.holds({ stick: 9, grass: 5 }); a.pile(1, 0.3, { pole: 3 }); a.pile(3.4, 3.2, { log: 2 }); a.s.heaps = a.s.heaps.map(h => (h.has.log ? { ...h, for: 'the roof of my house', since: DRY } : h))
+  await a.act('try', { ...MAKES[6]![0] }); assert.deepEqual(a.wood(), { stick: 5 }); assert.equal(a.all('pole'), 3); assert.equal(a.all('log'), 2)
+})
 test('wood that he lays down without a word goes into the stack, and other things do not stay in it', async t => {
   const a = at(t); a.to(2.6, 4.4); a.holds({ stick: 12, grass: 5 }); await a.act('try', { ...MAKES[6]![0] }); assert.equal(a.wood().stick, 8)
   a.to(-0.5, 4.6); a.holds({ stick: 4 }); const put = await a.act('put_down', { what: 'sticks' }); assert.match(put.says, /^You walked to the wood stack\. 4 sticks lie in the wood stack now\.$/); assert.equal(a.wood().stick, 12)
