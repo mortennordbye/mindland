@@ -2,56 +2,21 @@
 import type { Ask, GIFTS } from '../server/hand.ts'
 import type { Deed } from '../shared/hand.ts'
 import { clockTime, dayNumber } from '../shared/clock.ts'
-import { design, distanceTo, homesOf, HU, HV, level, local, standing, within, type Built } from '../shared/made.ts'
+import { standing, type Built } from '../shared/made.ts'
 import { some } from '../shared/craft.ts'
 import { learn, type Kinds } from '../shared/kinds.ts'
 import { poseAt, type State } from '../shared/state.ts'
 import { openLand } from '../shared/terrain.ts'
 import { LIST_STYLE, openList, type El } from './handlist.ts'
+import { pick, type Hit, type V3 } from './pick.ts'
 import { openPhotos, pictureOf, type Kit } from './photos.ts'
 import type { Grove } from '../shared/grove.ts'
 import { putFelled, putGrove } from '../shared/land.ts'
 
-type V3 = [number, number, number]
 /** What the hand needs of the window. x and y are pixels of the page. changed: the list or the button changed. */
 export type Eye = { canvas: HTMLCanvasElement; ray(x: number, y: number): { from: V3; way: V3 }; screen(p: V3): [number, number] | null; world(): { s: State; now: number; kinds?: Kinds; grove?: Grove | undefined } | undefined; kit(): Kit; changed(): void }
-export type Hit = { x: number; z: number; of?: string }
 type Shown = { of?: string; name?: string; acts?: Button[]; sky: Button[]; put: typeof GIFTS; pocket: { id: string; name: string }[]; waits: string[]; today: number; most: number; log: (Deed & { undo: boolean })[] }
 type Button = { act: string; label: string; no?: string }
-
-/** Which part of a home is at this point: the roof is above, a wall is at its side, and the floor is between them. */
-function partAt(s: State, id: string, x: number, y: number, z: number): Built {
-  const h = homesOf(s.built).find(h => h.id === id)!, [u, v] = local(h, x, z), of = (what: Built['what'], side?: string) => h.parts.find(p => p.what === what && (!side || p.side === side))
-  if (h.kind === 'shelter') return of('cover') ?? h.parts[0]!
-  const side = Math.abs(u) / HU > Math.abs(v) / HV ? (u < 0 ? 'left' : 'right') : v < 0 ? 'back' : 'front'
-  return (y - level(h) > 1.65 ? of('roof', u < 0 ? 'left' : 'right') ?? of('beams') : side === 'front' && u > -1.1 && u < 0.1 ? of('door') : undefined) ?? (Math.max(Math.abs(u) / HU, Math.abs(v) / HV) > 0.8 ? of('wall', side) : undefined) ?? of('floor') ?? h.parts.toSorted((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0]!
-}
-/** What lies under the mouse: the first thing on the way of the look, else the ground. */
-export function pick(s: State, { from, way }: { from: V3; way: V3 }, only = false): Hit | undefined {
-  // Small things are easier to hit when the way of the look only has to come near them.
-  let small: { of: string; x: number; z: number; t: number } | undefined, least = 1
-  const near = (of: string, x: number, y: number, z: number, r: number) => { const t = (x - from[0]) * way[0] + (y - from[1]) * way[1] + (z - from[2]) * way[2], d = Math.hypot(from[0] + way[0] * t - x, from[1] + way[1] * t - y, from[2] + way[2] * t - z) / (r + 0.012 * t); if (t > 0 && d < least) { least = d; small = { of, x, z, t } } }
-  if (!only) {
-    for (const i of s.items) if (i.id !== s.holding) { const on = s.built.find(b => b.id === i.on); near(`items:${i.id}`, i.x, standing(s.built, i.x, i.z) + 0.08 + ((on && design(on.what).surface) ?? 0), i.z, 0.16) }
-    for (const h of s.heaps) if (!h.in) near(`heaps:${h.id}`, h.x, standing(s.built, h.x, h.z) + 0.12, h.z, 0.3)
-  }
-  const homes = homesOf(s.built), loose = s.built.filter(b => !b.held && !b.site)
-  for (let t = 0.3, step = 0.06; t < 140; t += step, step = Math.min(0.3, 0.05 + t * 0.006)) {
-    const x = from[0] + way[0] * t, y = from[1] + way[1] * t, z = from[2] + way[2] * t
-    if (small && t > small.t - 0.05) return small
-    if (y > 80) return
-    const g = standing(s.built, x, z)
-    if (!only) {
-      const b = loose.find(b => Math.abs(b.x - x) < 2.5 && Math.abs(b.z - z) < 2.5 && distanceTo(b, x, z) < 0.04 && y < g + highOf(b))
-      if (b) return { x, z, of: `built:${b.id}` }
-      const h = homes.find(h => Math.abs(h.x - x) < 4 && Math.abs(h.z - z) < 4 && within(h, x, z, 0.12) && y < (h.kind === 'house' ? level(h) + 2.9 - 1.2 * (Math.abs(local(h, x, z)[0]) / HU) : standing(s.built, h.x, h.z) + 1.25 - 0.8 * Math.max(0, -local(h, x, z)[1])))
-      if (h) return { x, z, of: `built:${partAt(s, h.id, x, y, z).id}` }
-    }
-    if (y <= g) return { x, z }
-  }
-  return
-}
-const highOf = (b: Built) => { const D = design(b.what); return b.what === 'bed of leaves' ? 0.22 : Math.max(0.3, (D.surface ?? 0) + 0.12, D.seat && b.what !== 'swing' ? D.seat + 0.35 : 0, b.what === 'garden bed' ? 0.35 : b.what === 'mailbox' ? 1.2 : 0) }
 
 const STYLE = `
   .acts { display: flex; flex-wrap: wrap; gap: 6px } .acts button, #menu .go { background: #f6f0e2; color: #2b2620; border: 0; border-radius: 8px; padding: 7px 13px } .acts button:disabled { background: #38342c; color: #bdb5a6; cursor: default } .soft { background: #38342c; color: #ece6da; border: 0; border-radius: 8px; padding: 7px 13px }
