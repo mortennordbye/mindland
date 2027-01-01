@@ -1037,6 +1037,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "With the switch \"wise\" the dream also gets what his days have shown, and can make one rule of it in his own words. The rules stand in the first text of each thought, at most twelve, and they change only at night, so the cache holds in the day.",
     "With \"wise\" it can also leave at most three short things for the day, and when he has come further one for after that, and one for before the cold time. He reads them once when he wakes, and again only when a conversation starts again. Pain, fear or an illness hides them until it is over. The next night takes them away.",
     "With the switch \"evening\" the act of sleeping has two places more: what he still does before he lies down, one act after the other, and the one piece of work that he goes at tomorrow. An act that does not work does not keep him from sleeping, and one that finds him too tired is left. The work of tomorrow stands in day.json, in his own words, and nowhere else. In the morning he hears it once, with what he knows of what it needs. What the dream leaves for the day then says that it came in the night, and nothing in it says the same again.",
+    "With the switch \"order\" the dream also hears how his place is, when his house has a roof: what lies and stands by each wall, in the doorway, by the fire and round the house, and where nothing is. Under it stands what he wanted before, and what of it came to be. The answer has a place for what shall be different, and it can be empty. See \"How he wants his place to be\".",
     "With \"evening\" he also hears, from dusk on, which tools and what dry stuff of his lie under the open sky, once for the same things and only when he has a roof. When he sits by a fire that burns in the evening and nothing presses, one thing of the day comes back to him: an animal, a find or what went wrong, and not his work. The window shows the work of tomorrow under what comes next.",
     "When he reads that list again in the day, what he did since then is gone from it. When he did a part of one thing, that stands behind it, as \"Since then you gathered a log\". It counts only deeds that leave a plain word, such as a fire, a fish that he cooked or a thing that he fetched. More than one of a thing, a number, a certain one of his own, or a part of a house is never sure. In doubt the thing stays. The next dream reads the whole list.",
     "With \"sense\" an old memory comes only at a start, for a voice, for pain that makes him afraid, or for a place or a kind of thing that is new to him in this conversation.",
@@ -1289,7 +1290,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "\"Next\" begins with what he has chosen already in this thought and has not begun: \"Pick up 3 sticks\", at most two such acts. They are there only while his mind works on that row, so what he left out, what an answer that was cut had in it, and the rest of a row from before a new start of the program are not there. Then come at most two lines more. \"After this\", or \"After that\" behind such acts, is the open step of the plan in front, when neither that wish nor the step is for another part of the day. A line such as \"This evening\" is the step of a wish for that time, or his own sentence with a time in it, and the step does not say that time once more. Which step is open is looked up each time that the box is asked for, so it is right after a new start of the program too. Without a plan in front, \"Soon\" is what he said that he will do. The words are his own and end at a clause, and nothing says how long it takes, because he can change his mind.",
     "\"Done lately\" has the last four things that he did in one day of his, on his clock (src/server/lately.ts). To walk, to sit, to stand up and to see something are left out, and also what he says to animals. Events that belong together are one line: he gathered poles, walked and laid them down, so he carried them. A talk with a visitor stands there only when he answered. It says nothing that the events do not say. What he did before the last midnight stands under \"Yesterday\".",
     "\"He builds\" stands there only while a house or a shelter of his is begun and not whole. It counts the parts that stand. One that he has begun shows its share in the bar, and from a fifth on also in words: \"The beams are almost done\". The floor of a house is not in the bar. These numbers are for you, and he never gets one.",
-    "\"More on his mind\" opens the rest: his whole plan or at most three wishes, what he wonders about, what he looks after, what he learned and how he feels. The browser keeps if it is open.",
+    "\"More on his mind\" opens the rest: his whole plan or at most three wishes, how he wants his place to be, what he wonders about, what he looks after, what he learned and how he feels. The browser keeps if it is open.",
     "\"On his mind\" follows you into the past, with what he did and what stood at that moment. The steps of a plan are not shown there, because only how they are now is kept. It costs nothing: no AI is asked for it.",
     "With the switch \"needs\", \"On his mind\" also shows how his body is: only the needs that are not well, the worst first, each with four small marks and since when. It is red only when his life is in danger. When it hurts, it says that his plan waits, and the plan is grey. A plan about that same need does not wait.",
     "What he looks after has at most three things: what each gave him, when he last looked, and his routine with it. A question mark means that he does not know how it stands now. When it hurts there are two, and what can help comes first. What he learned from a bad time stands there for one day, and again when the same need presses. All of this is only for now, not for the past.",
@@ -2246,13 +2247,15 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "It takes only moments by day in which nobody speaks, his body needs nothing, he is not bored already, and at least two days are behind him. What he did then never decides if a moment is taken. Two moments of one life are at least an hour of his day apart, and a copy of a life counts once.",
     "It builds the request as his mind sent it, with what he knows today. The log keeps no pictures, so both requests go without them. The second one differs only in how he feels: the plain line about feeling good goes, and the lines of being bored come.",
     "Both are asked one after the other, and chance says which one is first. It starts a pair only when the money is enough for the worst of both. Without a limit in dollars it sends nothing, and says how many moments there are and what they would cost.",
-    "It counts the first thing that he does in each answer, with the range in which the true share can lie, and how much more often he tries when he is bored."
+    "It counts the first thing that he does in each answer, with the range in which the true share can lie, and how much more often he tries when he is bored.",
+    "tools/place-probe.ts asks about \"order\". It takes his real nights with a house from his log, and the state of his world from the record of that day. Each night is asked as it was, and with how his place is and the place for how he wants it. It checks first that both have the words of the log and differ in nothing else. It asks in batches at half the price, and all runs into one folder together never spend more than 95 cents. It only reads his data, and his words stay outside of the repository."
    ],
    "to": {
     "drive": "shows if the words of boredom make him try more"
    },
    "files": [
-    "tools/probe.ts"
+    "tools/probe.ts",
+    "tools/place-probe.ts"
    ],
    "state": "work"
   },
@@ -2682,6 +2685,62 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
    },
    "files": [
     "src/server/between.ts"
+   ],
+   "state": "built"
+  },
+  {
+   "id": "picture",
+   "group": "grow",
+   "name": "How he wants his place to be",
+   "what": "His dream can say where things belong at his house. It stays until it is so, and by day he sees what he wanted beside how it is.",
+   "how": [
+    "It works with the switch \"order\", and only when he has a house with a roof.",
+    "In his dream he can name at most three things that shall be different: a thing or one kind of stuff, and where it belongs. The places are by the walls that stand, behind the house, beside the door, by the fire, or gone. An empty answer keeps all that he wanted before, so it is a plan for weeks.",
+    "The program looks for the thing with the same functions that his acts use. What the world does not know at his place, and what is so already, is left out. The same thing with another place takes the place of the old one. At most six are open. When there are six, no new one comes in, and only the place of an old one can change. \"A second table\" is another one than the table that he has. What he wanted to have and then made counts also when it lies in a heap.",
+    "Only the world says that it is done, and never his own word. For stuff more than half must lie there, and what he carries counts too, wherever he is. A thing must be finished and stand there. A spot in a corner is by both walls, and a spot by the fire can be by a wall too. What stands in another house is not outside of this one. Gone is when none of it is left, and what he only holds in his paws is not gone. What changes later does not undo it. A piece ends without a word after twenty-one of his days, or when that house is gone. Another house has its own.",
+    "By day he hears one of them in one line: what he wanted, and where the thing is now. It comes only at home, in daylight and before the evening, when nothing presses and he is not at a building or carries what goes into one. It comes at most twice a day, at least four hours of his day apart, and not the same one both times. When nothing changed, the same words come again only after one day, then two, four and seven. In the evening it would keep him from his sleep, so it does not come then. What does not exist yet has only the first half.",
+    "When it is done he hears it once, while it is so. That line waits for such a moment too, and it is one of the two of the day.",
+    "The next dream reads each open piece with where the thing is, and what came to be since the last one.",
+    "It leads no wish. When he names the thing and its place as his work of tomorrow, that work ends when the piece is done.",
+    "For you, \"More on his mind\" shows \"His place\", what is open first. It is not shown for a moment of the past, and a visitor does not get it.",
+    "It is kept in place.json. A broken file is an empty one. A program from before does not read it."
+   ],
+   "to": {
+    "night": "how his place is, and what he wanted",
+    "thoughts": "what he wanted and where it lies, in a quiet moment at home",
+    "admin": "\"His place\" on \"On his mind\""
+   },
+   "files": [
+    "src/server/place.ts",
+    "src/server/picture.ts"
+   ],
+   "state": "built"
+  },
+  {
+   "id": "spots",
+   "name": "A place for each thing",
+   "group": "grow",
+   "what": "With \"order\", a spot at his home that he names is that spot, and each kind has its place.",
+   "how": [
+    "\"Floor under my roof\", \"by the right wall\", \"behind the house\" and \"heap of long grass\" are spots that the world knows. He walks there first, when it is a few steps, and lays it there.",
+    "The answer and each later look name the same place: on the floor by the right wall, under your roof.",
+    "When it is too far, or no way goes there, he keeps it in his paws and hears where the spot is.",
+    "Without a word, what he lays down at his house goes to the place of its kind. His picture of his place comes first, also when it came to be so: then that spot is the place of the kind, until he names another wall two times. After it comes the wall that he chose, then his oldest heap, then a free spot along a wall. All of this holds in the whole camp, with the rack and the fire. Stones and poles lie outside, dry stuff, tools and food inside.",
+    "What he lays down joins the heap of its kind that is there, when nothing true gets lost. Both are laid by for the same time, or both are for one part of the house or for the fire. Then the words that are true for both stay. What is for a person or an animal, for another side of the house or for another work gets a heap of its own.",
+    "Wet stuff does not go to a dry heap of the same stuff. A heap that is full gets no more, and the next load lies beside it.",
+    "What he works with next, what is for a work, and what burns or can be cooked at a fire that is not old stays beside him. So does what he lays down after a walk in the same row to another thing than his house, such as the ash or the rack. So does all in need, and in the dark when he names no spot, also by a fire. When he walks to a spot, the spot is settled before the walk. In the evening a tool goes where he keeps it. He never lays a thing through a wall.",
+    "The way to the door, the ground round a fire and his bed stay free. Wood may lie at the fire, and soft stuff on the bed.",
+    "What he sets down by his house stands square to it, and in the house along a wall. What stood before is not moved.",
+    "An old shelter on the way to the door is told as that, and he can hear that he went round it. When he takes a thing apart, he hears what is still good and what lies in the open now.",
+    "A reason for a heap ends after two days when that work is done or was never begun. Then the heap is loose again.",
+    "The places are kept in spots.json. A broken file is an empty one, and a program from before does not read it."
+   ],
+   "to": {
+    "making": "where a thing that he lays down comes to lie",
+    "night": "stores that lie in order at his house"
+   },
+   "files": [
+    "src/server/spots.ts"
    ],
    "state": "built"
   },

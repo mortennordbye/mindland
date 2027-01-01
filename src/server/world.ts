@@ -105,6 +105,7 @@ import { EDGES, type NeedKey, type Worst } from '../shared/need.ts'
 import type { Felt } from './needs.ts'
 import type { Tending, Tie } from '../shared/ties.ts'
 import { tending } from './usual.ts'
+import type { Target } from './spots.ts'
 import { lived, Stories } from './stories.ts'
 import {
   ASLEEP,
@@ -871,6 +872,8 @@ export class World extends EventEmitter {
       if (!this.alone) this.grown.feels?.walked(this.state, this.now(), (a.before ?? 0) + pathLength(a.path), a.path[0]!, place && this.#idOf(place), place)
       const none = this.#noneLeft(a.to)
       if (none) this.#byItself = none
+      const round = this.alone ? undefined : this.making.tries.wentRound(a.path)
+      if (round) this.changed(round)
       this.changed(`Walked to ${none ? `where ${a.to} ${/s$/.test(a.to) && !/grass$/.test(a.to) ? 'were' : 'was'}` : a.to}`)
     } else if (a.kind === 'rest') {
       if (a.deep) this.state = sleptThrough(this.state, a.start, this.now()) // nobody was there to act for him
@@ -1074,6 +1077,8 @@ export class World extends EventEmitter {
   }
   /** With "sense": he wants more of it than lies in his basket here, and it grows some steps away. */
   toMore(what: string, many?: number): string | undefined { return !this.state.afloat && this.making.tries.wantsMore(what, many, NEAR_BY) ? this.goNear('gather', what, true) : undefined }
+  /** With "order": to the spot at his home where he lays something down, see spots.ts. */
+  toSpot(to: Target): string | undefined { return this.#fewSteps(to.at, to.into && Math.hypot(to.stand[0] - to.at[0], to.stand[1] - to.at[1]) > REACH ? to.at : to.stand, to.at, to.name, WORK_NEAR) }
   /** Half a metre in front of it, as he comes. */
   #inFront(at: Pt): Pt { const s = this.state, d = Math.hypot(at[0] - s.x, at[1] - s.z), k = Math.min(0.5, d) / (d || 1); return [at[0] + (s.x - at[0]) * k, at[1] + (s.z - at[1]) * k] }
   /** He goes there when no water is in between, the way round is short, and it ends within reach of this spot. */

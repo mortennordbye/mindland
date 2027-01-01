@@ -46,7 +46,7 @@ export const HIDDEN = [
   'Saw … …|Saw Rusk by the lake', 'Saw … … away', 'Slept in the …', 'Stood up again', 'Tasted …|Tasted berries', 'Took the name …|Took the name Bo', 'Tried to …. It did not work', 'Used the latrine',
   'Was alive and out of danger, after he was almost dead', 'Was almost dead from …', 'Was healed by the guardian angel. He does not know it', 'Was in danger from …', 'Was out of danger',
   'Held it in|Held it in until it hurt, from the morning until the evening', 'Was …|Was hungry until it hurt, from the morning until the evening. Fish from the fish trap ended it',
-  'Was well after eating … for the first time', 'Was well again', 'Was woken by the guardian angel. He does not know why he woke', 'Went behind a tree', 'Went to sleep in the …',
+  'Was well after eating … for the first time', 'Was well again', 'Was woken by the guardian angel. He does not know why he woke', 'Went behind a tree', 'Went round the … to get out of the door|Went round the shelter to get out of the door', 'Went to sleep in the …',
   'Went to sleep … the …', 'Woke up', 'Woke up all at once', 'Woke up from the …',
 ]
 /** These look like events and are none: words on the admin page, and cards of the story. */

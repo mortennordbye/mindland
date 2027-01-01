@@ -74,7 +74,7 @@ export class Owns {
     let b = this.#built({ id, name, how: act }, h, ok.grip), old = ''
     if (d.small) { if (s.holding) b = this.#before(b); else b.held = true }
     else {
-      const to = placeFor(b, s.built, s, 0, this.#h.goals())
+      const to = placeFor(b, s.built, s, 0, this.#h.goals(), s.fires)
       if (!to) return this.#h.fail(act, 'There is no flat, free ground for it here.')
       const hers = this.#h.body.grown?.by('other', o => o.hers(to))
       if (hers) return this.#h.fail(act, hers)

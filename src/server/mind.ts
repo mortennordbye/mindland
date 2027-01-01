@@ -38,6 +38,7 @@ import { animalsIn, spokeTo } from './spoke.ts'
 import { cut, saidLine, SPEAKS, whole, type Speech } from './speech.ts'
 import { dayGone, dreamCost, gapAfter, LEFT, notHis, STOPPED, stopsChain, type Last } from './pace.ts'
 import { HEAD, lastWords, outcomes, TalkFile, type Held, type LastWords } from './talk.ts'
+import { putsAway, STAYS, staysHere } from './spots.ts'
 import { BEFORE, beforeIn, listIn, REST, THEN, TOMORROW } from './then.ts'
 import { unsaved } from './keep.ts'
 import { LOOK_AFTER } from './usual.ts'
@@ -394,13 +395,13 @@ export class Mind {
   #knocksOff(calls: readonly Call[], self: readonly string[]) {
     const { world, memory: { will, wishes } } = this.#o, c = calls.find(c => c.name === 'sleep'), lived = this.#lived, now = world.now()
     if (!c || !this.#days || !grows('evening') || lived === undefined) return
-    wishes.keeps(this.#days.names((c.input as Record<string, unknown> | null)?.[TOMORROW], will.later(now, self), world.state, now, lived, wishes.open, wishes.front)?.wish)
+    wishes.keeps(this.#days.names((c.input as Record<string, unknown> | null)?.[TOMORROW], will.later(now, self), world.state, now, lived, wishes.open, wishes.front, t => world.grown.by('order', p => p.named(t)))?.wish)
   }
   /** The work that he named leads his day: once each morning, and not before his food, warmth or an illness. */
   #leads() {
     const { world, memory: { wishes } } = this.#o, s = world.state, now = world.now(), lived = this.#lived
     if (!this.#days || lived === undefined || !grows('evening')) return
-    const job = this.#days.looks(s, now, lived, id => wishes.find(id)), { needs } = world.grown
+    const job = this.#days.looks(s, now, lived, id => wishes.find(id), id => world.grown.by('order', p => p.over(id))), { needs } = world.grown
     wishes.keeps(job?.wish)
     if (!job || job.wish === undefined || !isDue(job, now) || job.led === dayOf(now) || this.#eats || needs?.quiet || s.body.sick || this.#presses) return
     const is = wishes.leads(lived)
@@ -833,7 +834,7 @@ export class Mind {
       if (usual) free()
       if (brings) { tell(i, HALF_WAY, false); this.#save() } // it takes an hour, and after a restart in the middle he does not read that he did not begin
       world.grown.by('better', p => p.begins())
-      const [content, ok, worked] = slept ? ['You fell asleep before you did it.', false, false] as const : brings ? await this.#acts.bring(actIn(c.input)) : usual ? await this.#acts.after(actIn(c.input)) : quick ? await this.#acts.near(c.name, c.name === 'sleep' ? c.input as Record<string, unknown> : actIn(c.input), free) : this.#acts.do(c.name, actIn(c.input)), from = world.now()
+      const [content, ok, worked] = slept ? ['You fell asleep before you did it.', false, false] as const : brings ? await this.#acts.bring(actIn(c.input)) : usual ? await this.#acts.after(actIn(c.input)) : quick ? await this.#acts.near(c.name, c.name === 'sleep' ? c.input as Record<string, unknown> : { ...actIn(c.input), ...(c.name === 'put_down' && grows('order') && (staysHere(calls, i) ? { [STAYS]: true } : c.eve && putsAway(c.input))) }, free) : this.#acts.do(c.name, actIn(c.input)), from = world.now()
       if (over()) return
       const { ties } = world.grown, a = world.state.activity, move = { name: c.name, input: actIn(c.input), ...(a !== body && a.kind === 'gather' && { n: a.many }) }
       if (!slept && !usual) ties?.did(move, ok && worked, from, world.state)

@@ -28,11 +28,11 @@ export const withThen = (all: Anthropic.Tool[]): Anthropic.Tool[] => all.map(t =
 
 /** Only with "evening": he knocks off for the day. What he still does before he lies down has the same acts as the list of a walk, and he names one piece of work for tomorrow. The words were tried with his real model. */
 export const BEFORE = 'before', TOMORROW = 'tomorrow'
-const EVENING = {
-  [BEFORE]: { ...FIELD, description: 'What you still do before you lie down, one act after the other: dry stuff that lies under the open sky goes under your roof, a tool that you left goes to your bed. It is empty when all of it lies where it should.' },
+const evening = () => ({
+  [BEFORE]: { ...FIELD, description: `What you still do before you lie down, one act after the other: dry stuff that lies under the open sky goes under your roof, ${grows('order') ? 'a tool that you left goes where you keep it' : 'a tool that you left goes to your bed'}. It is empty when all of it lies where it should.` },
   [TOMORROW]: text('The one piece of work that you go at tomorrow, when you have eaten. One thing only, in a few words. It can be empty.'),
-}
-export const withEvening = (all: Anthropic.Tool[]): Anthropic.Tool[] => all.map(t => (t.name !== 'sleep' ? t : { ...t, input_schema: { ...t.input_schema, properties: { ...(t.input_schema.properties as object), ...EVENING }, required: [...(t.input_schema.required ?? []), BEFORE, TOMORROW] } }))
+})
+export const withEvening = (all: Anthropic.Tool[]): Anthropic.Tool[] => all.map(t => (t.name !== 'sleep' ? t : { ...t, input_schema: { ...t.input_schema, properties: { ...(t.input_schema.properties as object), ...evening() }, required: [...(t.input_schema.required ?? []), BEFORE, TOMORROW] } }))
 
 export type Act = { name: string; input: Record<string, unknown> }
 /** An empty word, or the word "null", is no word. The model fills each place. */

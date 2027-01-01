@@ -209,6 +209,19 @@ export function walkable(built: Built[]): Grid {
 }
 const keyFor = once(built => built.map(b => (b.held || !(b.what === 'bridge' ? b.left <= 0 : boxes(b).length) ? '' : `${b.what}${b.side ?? ''}${b.x.toFixed(2)},${b.z.toFixed(2)},${b.turn.toFixed(2)}`)).join('|'))
 
+// ---- what stays free, only with "order"
+
+const WAY = { left: -1.3, right: 0.3, in: 1, out: 2.6 }, ROUND_FIRE = 1.1, ROUND_BED = 0.3 // metres: the way through the opening of his house, from the front wall to both sides
+/** Nothing is laid or set here by itself: on the way to the door of his house, round a fire or its ash, and on his bed. r: so much room the thing needs. may: what belongs there all the same, such as wood at the fire. */
+export function keptFree(s: { built: Built[]; fires?: readonly Pick<Fire, 'x' | 'z'>[] }, x: number, z: number, r = 0, may: { fire?: boolean; bed?: boolean } = {}): 'door' | 'fire' | 'bed' | undefined {
+  if (!grows('order')) return
+  if (doorAt(s.built, x, z, r)) return 'door'
+  if (!may.fire && s.fires?.some(f => Math.hypot(f.x - x, f.z - z) < ROUND_FIRE + r)) return 'fire'
+  return !may.bed && s.built.some(b => (b.what === 'bed' || b.what === 'bed of leaves') && !b.held && distanceTo(b, x, z) < ROUND_BED + r) ? 'bed' : undefined
+}
+/** The house on whose way to the door this is. */
+export const doorAt = (built: Built[], x: number, z: number, r = 0): Home | undefined => homesOf(built).find(h => { if (h.kind !== 'house' || !roofed(h)) return false; const [u, v] = local(h, x, z); return u > WAY.left - r && u < WAY.right + r && v > HV - WAY.in - r && v < HV + WAY.out + r })
+
 const isReached = (seen: ReturnType<typeof reachedFrom>, g: Grid, x: number, z: number, near = 0.5) => { const c = nearestFree(x, z, g, undefined, 8); if (!c) return false; const [a, b] = cellPt(c); return Math.hypot(a - x, b - z) < near && seen(c) }
 export const treeNear = (x: number, z: number, more = 1.5) => treesNear(x, z, 4).find(t => Math.hypot(t.x - x, t.z - z) < t.trunk + more)
 /** Where he stands to use a thing. */
@@ -247,27 +260,61 @@ export function fits(b: Built, built: Built[], me: Pt, goals: Pt[], uneven = UNE
   const was = walkable(others), before = reachedFrom(me, was, 1), all = [...others, b], g = gridOf(all, true), seen = reachedFrom(me, g, 1)
   return goals.every(p => !isReached(before, was, ...p, 1.1) || isReached(seen, g, ...p, 1.1)) && [[0, 1], [0, -1], [1, 0], [-1, 0]].some(([u, v]) => isReached(seen, g, ...outOf(b, u! * (D.w / 2 + 0.4), v! * (D.d / 2 + 0.4)), 0.45))
 }
+// ---- only with "order": what he sets down stands square to his house, and inside along a wall
+
+/** These stand as he turns them, or as the water and the trees let them. */
+const AS_IT_GOES: ReadonlySet<DesignName> = new Set(['bridge', 'fish trap', 'line', 'swing', 'fence', 'cold pit', 'latrine', 'storehouse'])
+/** What belongs at a fire, or is soft and lies where he sleeps. */
+const mayStand = (b: Built) => ({ fire: ['drying rack', 'chair', 'bench', 'table', 'figure', 'own'].includes(b.what), bed: b.what === 'bed of leaves' || b.what === 'bed' })
+const inHisWay = (b: Built, s: { built: Built[]; fires?: readonly Pick<Fire, 'x' | 'z'>[] }) => { const D = design(b.what); return spread(b, D.w, D.d, 0.25).some(p => keptFree(s, ...p, 0, mayStand(b))) }
+const SQUARE_TO = 8, WORKS_AT = 1.5 // metres: so near to his house a thing stands square to it, and so near to him, so that he can work on it
+const quarter = (to: number, turn: number) => to + Math.round((turn - to) / (Math.PI / 2)) * (Math.PI / 2)
+const houseNear = (built: Built[], p: { x: number; z: number }, far: number) => homesOf(built).filter(h => h.kind === 'house' && Math.hypot(h.x - p.x, h.z - p.z) < far).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0]
+/** Inside: with the long side at the wall and its front to the room, as near to him as it goes. */
+function byWall(b: Built, s: { built: Built[]; fires?: readonly Pick<Fire, 'x' | 'z'>[] }, me: { x: number; z: number }, goals: Pt[]): Built | undefined {
+  const h = homeAt(s.built, me.x, me.z), D = design(b.what), long = Math.max(D.w, D.d), deep = Math.min(D.w, D.d), lies = D.d > D.w ? Math.PI / 2 : 0
+  if (h?.kind !== 'house') return
+  const all: Built[] = []
+  for (const gap of [0.1, 0.2, 0.3]) for (const [side, wide, far] of [['back', HU, HV], ['left', HV, HU], ['right', HV, HU]] as const) {
+    const most = wide - gap - long / 2, to = far - gap - deep / 2
+    for (let i = 0, n = Math.max(1, Math.ceil(most / 0.15)); i <= 2 * n; i++) {
+      const on = Math.max(0, most) * (i / n - 1), [u, v] = side === 'back' ? [on, -to] : [side === 'left' ? -to : to, on], [x, z] = outOf(h, u, v), is = { ...b, x, z, turn: h.turn + lies + (side === 'back' ? 0 : side === 'left' ? Math.PI / 2 : -Math.PI / 2) }
+      delete is.held
+      if (distanceTo(is, me.x, me.z) < WORKS_AT) all.push(is)
+    }
+  }
+  return all.sort((a, b) => Math.hypot(a.x - me.x, a.z - me.z) - Math.hypot(b.x - me.x, b.z - me.z)).find(o => !inHisWay(o, s) && fits(o, s.built, [me.x, me.z], goals, UNEVEN))
+}
+
 /** The place for a thing that he puts down, as near to the front of him as it goes. A nearly flat place comes first, and a slope only when there is no flat one in reach. turn: how far the thing turns from him. */
-export function placeFor(b: Built, built: Built[], me: { x: number; z: number; heading: number }, turn: number, goals: Pt[]): Built | null {
+export function placeFor(b: Built, built: Built[], me: { x: number; z: number; heading: number }, turn: number, goals: Pt[], fires: readonly Pick<Fire, 'x' | 'z'>[] = []): Built | null {
+  if (!grows('order') || AS_IT_GOES.has(b.what)) return anyPlace(b, built, me, turn, goals)
+  const s = { built, fires }, free = (o: Built) => !inHisWay(o, s), to = turn ? undefined : houseNear(built, me, SQUARE_TO)
+  return (to && byWall(b, s, me, goals)) ?? anyPlace(b, built, me, turn, goals, to, free) ?? anyPlace(b, built, me, turn, goals, to) ?? anyPlace(b, built, me, turn, goals) // better in the way than not at all
+}
+function anyPlace(b: Built, built: Built[], me: { x: number; z: number; heading: number }, turn: number, goals: Pt[], square?: Home, free?: (b: Built) => boolean): Built | null {
   const D = design(b.what), along = b.what === 'bridge', under = b.what === 'bed of leaves', reach = under ? 0 : D.d / 2 + (along ? 0.15 : 0.5)
-  for (const uneven of along ? [UNEVEN] : [EVEN, UNEVEN]) for (const more of along ? [0, 0.3, 0.6, 0.9, 1.2] : [0, 0.3, 0.6, 0.9]) for (const off of [0, 0.35, -0.35, 0.7, -0.7, 1.2, -1.2, 1.9, -1.9, Math.PI]) {
+  for (const uneven of along ? [UNEVEN] : [EVEN, UNEVEN]) for (const more of along ? [0, 0.3, 0.6, 0.9, 1.2] : free ? [0, 0.3, 0.6, 0.9, 1.4, 2] : [0, 0.3, 0.6, 0.9]) for (const off of [0, 0.35, -0.35, 0.7, -0.7, 1.2, -1.2, 1.9, -1.9, Math.PI]) {
     const h = me.heading + off, home = homeAt(built, me.x, me.z), to = { ...b, x: me.x + Math.sin(h) * (reach + more), z: me.z + Math.cos(h) * (reach + more), turn: home && !along ? home.turn + Math.round((h + Math.PI + turn - home.turn) / (Math.PI / 2)) * (Math.PI / 2) : h + (along ? 0 : Math.PI + turn) }
+    if (square && !home) to.turn = quarter(square.turn, h + Math.PI)
     if (under && home?.kind === 'shelter' && !more) [to.x, to.z] = outOf(home, 0, -0.12), to.turn = home.turn
     delete to.held
-    if (fits(to, built, [me.x, me.z], goals, uneven)) return to
+    if ((!free || free(to)) && fits(to, built, [me.x, me.z], goals, uneven)) return to
   }
   return null
 }
 /** The place for a new home in front of him. Its front looks back at him. */
 export function siteFor(kind: 'house' | 'shelter', built: Built[], me: { x: number; z: number; heading: number }, goals: Pt[]): At | string {
+  const square = grows('order') ? houseNear(built, me, SQUARE_TO * 1.5) : undefined // a second home stands square to the first one
   const w = kind === 'house' ? 2 * HU + 0.3 : 2.2, d = kind === 'house' ? 2 * HV + 0.3 : 1.5, reach = kind === 'house' ? HV + 0.7 : 0.9
   const things = built.filter(b => !b.held && b.what !== 'bed of leaves'), homes = things.some(b => b.site)
   let why = 'There is no room for it here.'
   for (const off of [0, 0.4, -0.4, 0.8, -0.8, 1.3, -1.3, ...(kind === 'shelter' ? [1.9, -1.9, 2.5, -2.5, 3.1] : [])]) for (const more of [0, 0.5, 1]) {
-    const h = me.heading + off, at = { x: me.x + Math.sin(h) * (reach + more), z: me.z + Math.cos(h) * (reach + more), turn: h + Math.PI }, pts = spread(at, w, d, 0.3), beside = near(things, at, w, d)
+    const h = me.heading + off, far = reach + more + (square ? 0.3 : 0), at = { x: me.x + Math.sin(h) * far, z: me.z + Math.cos(h) * far, turn: square ? quarter(square.turn, h + Math.PI) : h + Math.PI }, pts = spread(at, w, d, 0.3), beside = near(things, at, w, d)
     if (pts.some(p => blocked(...p) || ground(...p) < -0.25)) { why = 'There is no room for it here. Water, a tree or a stone is in the way.'; continue }
     if (!flatEnough(pts, kind === 'house' ? 0.9 : 0.55)) { why = 'The ground is too steep here. Everything leans to one side and slides down.'; continue }
     if (pts.some(p => beside.some(b => away(b, ...p) < 0.15) || (homes && homeAt(built, ...p)))) { why = 'Something else that you made stands in the way.'; continue }
+    if (square && pts.some(p => doorAt(built, ...p))) { why = 'Here is the way to the door of your house.'; continue }
     if (kind === 'house' && goals.some(p => pts.some(q => Math.hypot(p[0] - q[0], p[1] - q[1]) < 0.2))) { why = 'Something lies in the way here.'; continue }
     return at
   }

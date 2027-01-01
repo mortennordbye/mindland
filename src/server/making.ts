@@ -132,7 +132,7 @@ export class Making {
     if (goes && !inside && distanceTo(goes.parts[0]!, s.x, s.z) >= REACH) return `${homeCalled(goes).replace(/^./, o => o.toUpperCase())} is ${howFar(this.#near([goes.x, goes.z]))}, ${sideOf(s, goes.x, goes.z)}. You still hold the ${b.name}.`
     const step = goes && !inside ? this.#stepIn(b, goes, turn) : undefined
     if (step) Object.assign(s, { x: step.x, z: step.z })
-    const to = step?.to ?? placeFor(b, s.built, s, (turn * Math.PI) / 180, this.#goals())
+    const to = step?.to ?? placeFor(b, s.built, s, (turn * Math.PI) / 180, this.#goals(), s.fires)
     const hers = this.#b.grown?.by('other', o => o.hers(to))
     if (hers) return hers
     if (!to) return b.what === 'swing' ? 'There is no room for the swing here, and no strong branch above you.' : b.what === 'bridge' ? 'The bridge does not reach over water here, from bank to bank.' : `There is no room for the ${b.name} here.`
@@ -153,7 +153,7 @@ export class Making {
     for (const v of [0, 0.2, -0.3, 0.6, -0.7]) for (const u of [0, 0.4, -0.4, 0.8, -0.8]) {
       const [x, z] = outOf(h, u, v)
       if (homeAt(s.built, x, z)?.id !== h.id || this.#b.blocked(x, z) || !can([x, z])) continue
-      const to = placeFor(b, s.built, { ...s, x, z }, (turn * Math.PI) / 180, this.#goals())
+      const to = placeFor(b, s.built, { ...s, x, z }, (turn * Math.PI) / 180, this.#goals(), s.fires)
       if (to && homeAt(s.built, to.x, to.z)?.id === h.id) return { x, z, to }
     }
   }
