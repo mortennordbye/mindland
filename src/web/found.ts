@@ -16,6 +16,7 @@ import { isPegs, onPegs, PEG, pegAt, pegsOf } from '../shared/pegs.ts'
 import { coverIn, isStack, STACK } from '../shared/stack.ts'
 import { beingAt, BODY } from '../shared/pets.ts'
 import { poseAt, type State, type View } from '../shared/state.ts'
+import { STEP } from '../shared/terrain.ts'
 import { stuff } from '../shared/craft.ts'
 import { highOf, miss, type Look, type V3 } from './pick.ts'
 import { meets, smallBushes, wallsOn, type Spot } from './sight.ts'
@@ -23,8 +24,8 @@ import { meets, smallBushes, wallsOn, type Spot } from './sight.ts'
 /** The joints that tell where his body is. teeth: the end of his nose. */
 export const JOINTS = ['hips', 'chest', 'head', 'teeth', 'ear.L', 'ear.R', 'foot.L', 'foot.R', 'tail2', 'tail4', 'tail6'] as const
 export type Body = Record<(typeof JOINTS)[number], V3>
-/** What the window shows at this moment, also a moment of the past. him: where his body is, as he is drawn: he stands, sits, lies or is curled up. It is asked only at a press and while his own card is open. */
-export type Scene = { s: State; now: number; next?: View['next'] | undefined; name?: string; him?: (() => Body) | undefined }
+/** What the window shows at this moment, also a moment of the past. him: where his body is, as he is drawn: he stands, sits, lies or is curled up. It is asked only at a press and while his own card is open. laid: what he laid into the ground at a point. */
+export type Scene = { s: State; now: number; next?: View['next'] | undefined; name?: string; him?: (() => Body) | undefined; laid?: ((x: number, z: number) => string | undefined) | undefined }
 /** of: its kind and its number, "built:b12". x, y, z: its middle, or for a part of a home the point that was pressed. r: about how large it is. */
 export type Found = { of: string; x: number; y: number; z: number; r: number }
 
@@ -175,8 +176,14 @@ export function found(w: Scene, look: Look): Found | undefined {
     for (const o of trees) { const up = y - ground(o.x, o.z), high = tall(o), d = Math.hypot(x - o.x, z - o.z); if (up > high * 0.2 && up < high * 0.97 && d < broad(o, up) * 0.85 && !(Math.hypot(from[0] - o.x, from[2] - o.z) < broad(o, high * 0.4) && from[1] - ground(o.x, o.z) < high)) { best = tree(o, y); break } }
   }
   if (!best && mesh) best = part(mesh.of, mesh.t)
-  if (!best && soil < FAR) { const [x, , z] = point(soil), h = homes.find(h => h.kind === 'house' && within(h, x, z)), floor = h?.parts.find(p => p.what === 'floor' && done(p) > 0.1); if (floor) best = part(floor, soil) }
+  if (!best && soil < FAR) { const [x, , z] = point(soil), h = homes.find(h => h.kind === 'house' && within(h, x, z)), floor = h?.parts.find(p => p.what === 'floor' && done(p) > 0.1); if (floor) best = part(floor, soil); else if (!h) best = stoneAt(w, x, z) }
   return best
+}
+
+/** What he laid into the ground, such as the stones of a path. They lie each half a metre, and not just on that point. */
+function stoneAt(w: Scene, x: number, z: number): Found | undefined {
+  const all = [0, -STEP, STEP].flatMap(a => [0, -STEP, STEP].map(b => { const gx = Math.round(x / STEP) * STEP + a, gz = Math.round(z / STEP) * STEP + b; return { x: gx, z: gz, d: Math.hypot(gx - x, gz - z) } })).filter(p => p.d < 0.4 && w.laid?.(p.x, p.z)).sort((a, b) => a.d - b.d), p = all[0]
+  return p && { of: `laid:${key(p.x, p.z)}`, x: p.x, y: ground(p.x, p.z) + 0.03, z: p.z, r: 0.25 }
 }
 
 /** Where it is now. undefined: it is not there any more. A part of a home stays where it was pressed, and so does a line, which hangs high in it. */
@@ -188,6 +195,7 @@ export function stillAt(w: Scene, at: Found): Found | undefined {
     case 'hung': return hanging(w).find(({ o }) => o.of === at.of)?.o
     case 'items': case 'heaps': case 'fires': return things(w).find(o => o.of === at.of)
     case 'plant': { const o = sourceOf(id); return o && (o.what === 'berries' || amountAt(o, w.s.taken, w.now, w.s) > 0) ? at : undefined }
+    case 'laid': return w.laid?.(x, z) ? at : undefined
     case 'tree': return treesNear(x, z, 0.5).some(same) ? at : undefined
     case 'rock': return rocksNear(x, z, 0.5).some(same) ? at : undefined
     case 'bush': return [...newBushesNear(x, z, 0.5), ...smallBushes(x, z, 0.5)].some(same) ? at : undefined
@@ -195,4 +203,4 @@ export function stillAt(w: Scene, at: Found): Found | undefined {
   }
 }
 /** Does it move by itself? All else is looked up only now and then. */
-export const moves = (of: string) => !/^(built|hung|items|heaps|fires|plant|tree|rock|bush):/.test(of)
+export const moves = (of: string) => !/^(built|hung|items|heaps|fires|plant|laid|tree|rock|bush):/.test(of)

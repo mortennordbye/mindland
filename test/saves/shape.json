@@ -12,7 +12,7 @@
   "src/server/cup.ts File": "{ v: 1; all: Record<string, Cup>; sip?: { start: number; water: number; heat: number } }",
   "src/server/earth.ts File": "{ v: 1; next: number; jobs: Job[]; pools: (Pool & { at: number })[] }",
   "src/server/earth.ts How": "'hole' | 'heap' | 'bank' | 'flat' | 'path' | 'close' | 'dam' | 'lay'",
-  "src/server/earth.ts Job": "{ id: string; how: How; name: string; x: number; z: number; turn: number; r: number; l: number; deep: number; level?: number; kind?: string; all: number; did: number; at: number; done?: true }",
+  "src/server/earth.ts Job": "{ id: string; how: How; name: string; x: number; z: number; turn: number; r: number; l: number; deep: number; level?: number; kind?: string; all: number; did: number; at: number; done?: true; first?: true }",
   "src/server/feels.ts File": "{ v: 1; meals?: Meals; traps?: Record<string, Look>; by?: number; day: number; circles: number; ways: number; visits: Record<string, Visit>; grows: Record<string, Told>; home: Record<string, Told> }",
   "src/server/feels.ts Told": "{ at: number; n: number }",
   "src/server/feels.ts Visit": "{ x: number; z: number; n: number; open: boolean; at: number; here: string; drank?: true; no?: string[]; told?: number; gave?: true }",

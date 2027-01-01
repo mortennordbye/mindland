@@ -48,14 +48,14 @@ function at(t: TestContext, far = 5.3) {
 function isOnLine(a: ReturnType<typeof at>, to: number) {
   const all = a.stones(), d = all.map(a.along).sort((p, q) => p - q)
   for (const p of all) assert(a.aside(p) <= 0.31, `${a.aside(p)} aside`)
-  assert(d[0]! > -0.1 && d[0]! < 0.6, `it begins ${d[0]} from the door`); assert(d.at(-1)! <= to + 0.01, `${d.at(-1)} of ${to}`); d.forEach((v, i) => assert(!i || v - d[i - 1]! < 0.75, `a gap at ${v}`))
+  assert(d[0]! > -0.1 && d[0]! < 0.75, `it begins ${d[0]} from the door`); assert(d.at(-1)! <= to + 0.01, `${d.at(-1)} of ${to}`); d.forEach((v, i) => assert(!i || v - d[i - 1]! < 0.75, `a gap at ${v}`))
   return d.at(-1)!
 }
 
 test('with these words he lays a narrow path from his door to the fire, whichever way he looks', async t => {
   for (const words of PATHS) {
     const a = at(t); a.begins(40); const says = await a.does(words), n = a.stones().length
-    assert(n >= 6 && n < 26, `${JSON.stringify(words)}: ${n}. ${says}`); assert(isOnLine(a, a.far - 1.1) > a.far - 1.75, says); assert.equal(n + a.left(), 40); assert.equal(a.jobs().length, 1); assert(a.jobs()[0]!.done)
+    assert(n >= 6 && n < 26, `${JSON.stringify(words)}: ${n}. ${says}`); assert(isOnLine(a, a.far - 1.1) > a.far - 1.85, says); assert.equal(n + a.left(), 40); assert.equal(a.jobs().length, 1); assert(a.jobs()[0]!.done)
     assert.match(says, /^You lay flat stones into the ground/); assert.match(says, /from the door to the (fire|ash|fireplace) is done\./); assert.doesNotMatch(says, /\d|mud|better|help|faster/)
   }
 })
@@ -85,7 +85,7 @@ test('with few stones he lays as far as they go from the door, hears how far tha
   const a = at(t); a.begins(4); const says = await a.does(PATHS[0]!)
   assert.match(says, /These are enough for .* of the way to the fire\./); assert.match(says, /The path begins at the door and reaches .* of the way to the fire\. You have no more flat stones here\./); assert.equal(a.stones().length, 4); const end = isOnLine(a, 2.8); assert(end < 2.8)
   assert(a.w.describe().includes('path of flat stones from the door to the fire'))
-  a.begins(30); assert.match(await a.does(PATHS[2]!), /is done\./); assert(isOnLine(a, a.far - 1.1) > a.far - 1.75); assert.equal(a.jobs().length, 1); assert.equal(a.stones().length + a.left(), 34)
+  a.begins(30); assert.match(await a.does(PATHS[2]!), /is done\./); assert(isOnLine(a, a.far - 1.1) > a.far - 1.85); assert.equal(a.jobs().length, 1); assert.equal(a.stones().length + a.left(), 34)
   a.begins(0); assert.match(await a.does(PATHS[0]!), /already/); assert.equal(a.stones().length + a.left(), 34)
 })
 

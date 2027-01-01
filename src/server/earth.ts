@@ -16,9 +16,9 @@ import { Together } from './together.ts'
 export type How = 'hole' | 'heap' | 'bank' | 'flat' | 'path' | 'close' | 'dam' | 'lay'
 /**
  * One piece of work in the ground. x, z: its middle. turn: to where he looked. r, l: half of its size across and along. deep: metres down or up. level: how high the ground shall be, when he makes it flat. kind: what he lays. all, did: loads of earth or pieces.
- * name: what it is in words.
+ * name: what it is in words. first: a path between two places, which begins at its first end. A program from before does not know that and goes on from the middle.
  */
-export type Job = { id: string; how: How; name: string; x: number; z: number; turn: number; r: number; l: number; deep: number; level?: number; kind?: string; all: number; did: number; at: number; done?: true }
+export type Job = { id: string; how: How; name: string; x: number; z: number; turn: number; r: number; l: number; deep: number; level?: number; kind?: string; all: number; did: number; at: number; done?: true; first?: true }
 type File = { v: 1; next: number; jobs: Job[]; pools: (Pool & { at: number })[] }
 const FILE = 'ground.json', MOST_JOBS = 60, SEES = 140 // metres round him that a window and his own eyes get: never more than nine areas
 const UP = 0.04, EACH = 0.6 * HOUR // so much higher the water comes behind a wall, and how long that takes
@@ -28,7 +28,7 @@ export class Earth {
   /** It counts up when the ground or the water on it is another one. */
   changed = 0
   #together: Together; #kept: File; #dirty = false
-  #over = { high: (x: number, z: number) => this.areas.high(x, z), water: (x: number, z: number) => this.#water(x, z) }
+  #over = { high: (x: number, z: number) => this.areas.high(x, z), water: (x: number, z: number) => this.#water(x, z), laid: (x: number, z: number) => this.laid(x, z), path: (x: number, z: number) => this.#path(x, z) }
   #stands: ReturnType<typeof standing> | undefined
   constructor(dir: string) {
     this.#together = new Together(dir) // it can bring files that a cut save left behind
@@ -69,6 +69,10 @@ export class Earth {
   /** The area of a point, and the point in it. */
   #point<T>(x: number, z: number, f: (a: AreaFile, key: string) => T): T | undefined { const a = this.areas.at(x, z); return a && f(a, `${Math.round(x / STEP) - a.i * N},${Math.round(z / STEP) - a.j * N}`) }
   laid(x: number, z: number): string | undefined { return this.#point(Math.round(x / STEP) * STEP, Math.round(z / STEP) * STEP, (a, k) => a.laid[k]) }
+  /** Does a path of his lie here? Then nothing comes to lie or to stand on it by itself. */
+  #path(x: number, z: number): boolean {
+    return this.#kept.jobs.some(j => { if (j.how !== 'lay' || !j.name.startsWith('path ')) return false; const s = Math.sin(j.turn), c = Math.cos(j.turn), a = x - j.x, b = z - j.z; return Math.abs(a * s + b * c) < j.l + 0.1 && Math.abs(a * c - b * s) < j.r + 0.1 }) && [0, -STEP, STEP].some(a => [0, -STEP, STEP].some(b => this.laid(x + a, z + b)))
+  }
   day(x: number, z: number): number { return this.#point(Math.round(x / STEP) * STEP, Math.round(z / STEP) * STEP, (a, k) => a.day[k]) ?? 0 }
   /** The one way to change it. Then all that asks for the ground gets the new one, also the ways that he found before. */
   change(x: number, z: number, r: number, now: number, f: (a: AreaFile) => AreaFile): void {

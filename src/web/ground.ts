@@ -157,6 +157,8 @@ export class Changes {
 
   #high(gx: number, gz: number): number { const a = this.#area(Math.floor(gx / N), Math.floor(gz / N)); return a ? highAt(a, gx * STEP, gz * STEP) : 0 }
   #laid(gx: number, gz: number): string | undefined { return this.#area(Math.floor(gx / N), Math.floor(gz / N))?.laid[`${mod(gx, N)},${mod(gz, N)}`] }
+  /** What he laid at the point that is nearest to this one. */
+  laid(x: number, z: number): string | undefined { return this.#laid(Math.round(x / STEP), Math.round(z / STEP)) }
   #worked(gx: number, gz: number): boolean { return this.#area(Math.floor(gx / N), Math.floor(gz / N))?.day?.[`${mod(gx, N)},${mod(gz, N)}`] !== undefined }
   /** How open the earth still is, 0 to 1. */
   #open(gx: number, gz: number): number { const d = this.#area(Math.floor(gx / N), Math.floor(gz / N))?.day?.[`${mod(gx, N)},${mod(gz, N)}`]; return d === undefined || !this.today ? 1 : Math.round(openStill(this.today - d) * 20) / 20 }

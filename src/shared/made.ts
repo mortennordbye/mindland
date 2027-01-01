@@ -1,5 +1,5 @@
 /** What he makes with his paws: the parts of his homes, the things in them, dishes, and how his work gets better. Pure functions, for the world and the windows. */
-import { blocked, cellPt, ground, height, inCave, land, landWith, nearestFree, reachedFrom, treesNear, WATER, waterNear, type Grid, type Place, type Pt } from './land.ts'
+import { blocked, cellPt, ground, height, inCave, land, landWith, nearestFree, onPath, reachedFrom, treesNear, WATER, waterNear, type Grid, type Place, type Pt } from './land.ts'
 import { DAY, dayOf, HOUR } from './clock.ts'
 import type { Afloat } from './boat.ts'
 import { PIECE } from './terrain.ts'
@@ -216,10 +216,11 @@ const keyFor = once(built => built.map(b => (b.held || !(b.what === 'bridge' ? b
 // ---- what stays free, only with "order"
 
 const WAY = { left: -1.3, right: 0.3, in: 1, out: 2.6 }, ROUND_FIRE = 1.1, ROUND_BED = 0.3 // metres: the way through the opening of his house, from the front wall to both sides
-/** Nothing is laid or set here by itself: on the way to the door of his house, round a fire or its ash, and on his bed. r: so much room the thing needs. may: what belongs there all the same, such as wood at the fire. */
-export function keptFree(s: { built: Built[]; fires?: readonly Pick<Fire, 'x' | 'z'>[] }, x: number, z: number, r = 0, may: { fire?: boolean; bed?: boolean } = {}): 'door' | 'fire' | 'bed' | undefined {
+/** Nothing is laid or set here by itself: on the way to the door of his house, on a path that he laid, round a fire or its ash, and on his bed. r: so much room the thing needs. may: what belongs there all the same, such as wood at the fire. */
+export function keptFree(s: { built: Built[]; fires?: readonly Pick<Fire, 'x' | 'z'>[] }, x: number, z: number, r = 0, may: { fire?: boolean; bed?: boolean } = {}): 'door' | 'path' | 'fire' | 'bed' | undefined {
   if (!grows('order')) return
   if (doorAt(s.built, x, z, r)) return 'door'
+  if (onPath(x, z)) return 'path'
   if (!may.fire && s.fires?.some(f => Math.hypot(f.x - x, f.z - z) < ROUND_FIRE + r)) return 'fire'
   return !may.bed && s.built.some(b => (b.what === 'bed' || b.what === 'bed of leaves') && !b.held && distanceTo(b, x, z) < ROUND_BED + r) ? 'bed' : undefined
 }
@@ -272,6 +273,8 @@ const AS_IT_GOES: ReadonlySet<DesignName> = new Set(['bridge', 'fish trap', 'lin
 /** What belongs at a fire, or is soft and lies where he sleeps. */
 const mayStand = (b: Built) => ({ fire: ['drying rack', 'chair', 'bench', 'table', 'figure', 'own'].includes(b.what), bed: b.what === 'bed of leaves' || b.what === 'bed' })
 const inHisWay = (b: Built, s: { built: Built[]; fires?: readonly Pick<Fire, 'x' | 'z'>[] }) => { const D = sizeOf(b); return spread(b, D.w, D.d, 0.25).some(p => keptFree(s, ...p, 0, mayStand(b))) }
+/** Would it stand on a path that he laid? Nothing is built there, also when there is no other room. What hangs high and what goes over water does not touch it. */
+const onHisPath = (b: Built) => { const D = sizeOf(b); return grows('order') && b.what !== 'line' && b.what !== 'bridge' && spread(b, D.w, D.d, 0.25).some(p => onPath(...p)) }
 const SQUARE_TO = 8, WORKS_AT = 1.5 // metres: so near to his house a thing stands square to it, and so near to him, so that he can work on it
 const quarter = (to: number, turn: number) => to + Math.round((turn - to) / (Math.PI / 2)) * (Math.PI / 2)
 const houseNear = (built: Built[], p: { x: number; z: number }, far: number) => homesOf(built).filter(h => h.kind === 'house' && Math.hypot(h.x - p.x, h.z - p.z) < far).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0]
@@ -314,7 +317,7 @@ function anyPlace(b: Built, built: Built[], me: { x: number; z: number; heading:
     if (square && !home) to.turn = quarter(square.turn, h + Math.PI)
     if (under && home?.kind === 'shelter' && !more) [to.x, to.z] = outOf(home, 0, -0.12), to.turn = home.turn
     delete to.held
-    if ((!free || free(to)) && fits(to, built, [me.x, me.z], goals, uneven)) return to
+    if ((!free || free(to)) && !onHisPath(to) && fits(to, built, [me.x, me.z], goals, uneven)) return to
   }
   return null
 }
@@ -329,6 +332,7 @@ export function siteFor(kind: 'house' | 'shelter', built: Built[], me: { x: numb
     if (pts.some(p => blocked(...p) || ground(...p) < -0.25)) { why = 'There is no room for it here. Water, a tree or a stone is in the way.'; continue }
     if (!flatEnough(pts, kind === 'house' ? 0.9 : 0.55)) { why = 'The ground is too steep here. Everything leans to one side and slides down.'; continue }
     if (pts.some(p => beside.some(b => away(b, ...p) < 0.15) || (homes && homeAt(built, ...p)))) { why = 'Something else that you made stands in the way.'; continue }
+    if (grows('order') && pts.some(p => onPath(...p))) { why = 'Here is the path that you laid.'; continue }
     if (square && pts.some(p => doorAt(built, ...p))) { why = 'Here is the way to the door of your house.'; continue }
     if (kind === 'house' && goals.some(p => pts.some(q => Math.hypot(p[0] - q[0], p[1] - q[1]) < 0.2))) { why = 'Something lies in the way here.'; continue }
     return at

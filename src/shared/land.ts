@@ -17,7 +17,7 @@ export type Place = { name: string; at: Pt; stand: Pt; surface?: number; high?: 
 // ---- what he changed
 
 /** What he added to the land or took away, in metres, and how much higher the water stands at a point behind a wall of his. The world and the window each put their own here: see earth.ts and ground-live.ts. */
-type Over = { high(x: number, z: number): number; water(x: number, z: number): number; feet?(x: number, z: number): number } // feet: only in a picture. How much higher the stones and clods are there than the ground that all calculate with
+type Over = { high(x: number, z: number): number; water(x: number, z: number): number; laid?(x: number, z: number): string | undefined; path?(x: number, z: number): boolean; feet?(x: number, z: number): number } // feet: only in a picture. How much higher the stones and clods are there than the ground that all calculate with
 const NONE: Over = { high: () => 0, water: () => 0 }
 let over = NONE, made = false
 /** The trees that he cut down. */
@@ -37,6 +37,10 @@ export function putOver(o?: Over, only?: Over): void { // only: take this one aw
 export function asMade<T>(f: () => T): T { if (made || !changed()) return f(); made = true; try { return f() } finally { made = false } }
 /** How high the water stands at a point, when it is in the water there. */
 export const water = (x: number, z: number): number => WATER + (made ? 0 : over.water(x, z))
+/** What he laid into the ground at this point, such as flat stones. His feet do not come to the earth there. */
+export const laidAt = (x: number, z: number): string | undefined => (made ? undefined : over.laid?.(x, z))
+/** Is this a part of a path that he laid? */
+export const onPath = (x: number, z: number): boolean => !made && !!over.path?.(x, z)
 /** Is there water at this point? */
 export const isWet = (x: number, z: number): boolean => ground(x, z) < water(x, z)
 
