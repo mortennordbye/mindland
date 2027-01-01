@@ -125,8 +125,8 @@ export class Woodstack {
     return { wood, cover, low, ...(tie && { tie }) }
   }
   #wish(t: Try): Wish | undefined {
-    const is = wants(t)
-    if (!is) return
+    const is = wants(t), said = plain([t.action, t.on, t.where, t.idea].filter(Boolean).join(' '))
+    if (!is || (is === 'cover' && !IT.test(said) && !WOOD.test(said) && this.#s.built.some(b => b.what === 'frame' && distanceTo(b, this.#s.x, this.#s.z) < BESIDE))) return // "bark on the sticks" is for his leaning sticks when they stand there
     const side = (SIDE.exec(plain([t.on, t.where, t.idea].filter(Boolean).join(' ')))?.[1] ?? (/\bbehind (?:the |my )?(?:house|hut|cabin|home)\b/.test(plain([t.on, t.where, t.idea].join(' '))) ? 'back' : undefined)) as Side | undefined, n = { ...this.#named(t, is === 'cover'), ...(side && { side }) }
     if (is === 'cover') return Object.keys(n.cover).length ? { ...n, act: 'tie' } : undefined
     return Object.keys(n.wood).length ? { ...n, act: coverIn({ ...n.cover, ...(n.tie && { [n.tie]: 1 }) }) ? 'tie' : 'stack' } : undefined
@@ -194,7 +194,7 @@ export class Woodstack {
     if (!f) { // so little wood is a small heap, and that it stays. But what he lays over it has nothing under it
       if (!covered) return
       const c = Object.keys(w.cover)[0]!, n = sum(w.wood), it = isAre(plainOf(c)) === 'are' ? 'them' : 'it'
-      return p.fail('spread', n ? `You lay the ${plainOf(c)} over the wood. Nothing under ${it} stands up, and the wind takes ${it} off again. There ${n > 1 ? 'are' : 'is'} only ${list(Object.entries(w.wood).map(([k, n]) => some(n, k)))} here.` : `No wood lies here that you could lay the ${plainOf(c)} over.`)
+      return p.fail('spread', n ? `You lay the ${plainOf(c)} over the wood. Nothing under ${it} stands up, and the wind takes ${it} off again. There ${n > 1 ? 'are' : 'is'} only ${list(Object.entries(w.wood).map(([k, n]) => some(n, k)))} here.` : `No wood lies here under the ${plainOf(c)}.`)
     }
     if (covered && !coverIn(f.parts)) return p.fail(w.act, tooLittle(w.cover))
     const to = this.#place(this.#made(f.parts), w.side)
