@@ -5,11 +5,14 @@ import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { house, shelter, thing } from './home.ts'
 import { DRY, his } from './his.ts'
-import { spotOf } from '../src/server/place.ts'
+import { spotsOf, type Where } from '../src/server/place.ts'
+import type { Picture } from '../src/server/picture.ts'
 import { homeSpot, kindOf, STAYS, staysHere } from '../src/server/spots.ts'
+import { withEvening } from '../src/server/then.ts'
 import { DAY, HOUR } from '../src/shared/clock.ts'
+import { isLight } from '../src/shared/seasons.ts'
 import { some } from '../src/shared/craft.ts'
-import { doorAt, keptFree, local, outOf, placeFor, walkable, within, type Built, type Heap } from '../src/shared/made.ts'
+import { doorAt, keptFree, local, outOf, placeFor, siteFor, walkable, within, type Built, type Heap } from '../src/shared/made.ts'
 
 export const LIVE = 'home,turns,rows,evening,knack,order'
 function at(t: TestContext, now = DRY) {
@@ -51,7 +54,7 @@ test('a wall that he names is that wall, inside and outside', async t => {
   for (const [on, spot] of [['by the right wall', 'inside by the right wall'], ['floor by the left wall', 'inside by the left wall'], ['along the back wall', 'inside by the back wall'], ['outside by the right wall', 'outside by the right wall'], ['outside, by the left wall of my house', 'outside by the left wall'], ['behind the house', 'behind the house'], ['beside the door', 'beside the door']] as const) for (const [u, v] of [[-0.5, 4.6], [0.2, 0]] as const) {
     clear(a); a.to(u, v); a.holds({ stone: 3 })
     const { says } = await a.act('put_down', { what: 'stones', on }), h = a.s.heaps.find(h => h.has.stone)
-    assert(h, `${on}: ${says}`); assert.equal(spotOf(a.s, a.h, h), spot, `${on}: ${says}`); agrees(a, says, 'stones')
+    assert(h, `${on}: ${says}`); assert(spotsOf(a.s, a.h, h).includes(spot), `${on}: ${says}`); agrees(a, says, 'stones')
   }
 })
 test('a heap that he names is that heap, also some steps away', async t => {
@@ -107,12 +110,32 @@ test('what he lays down at home without a word goes to the place of its kind, an
   const f = JSON.parse(readFileSync(join(a.dir, 'spots.json'), 'utf8')); assert.deepEqual(f.all.map((p: { kind: string }) => p.kind), ['dry stuff', 'stones'])
 })
 test('a wall that he names two times is the place from then on, and one other time is not', async t => {
-  const a = at(t); a.s.built = a.s.built.filter(b => b.what !== 'table'); const lay = async (on?: string) => { clear(a); a.to(-0.5, 3.6); a.holds({ grass: 2 }); await a.act('put_down', { what: 'long grass', ...(on && { on }) }); return spotOf(a.s, a.h, a.s.heaps[0]!) }
+  const a = at(t); a.s.built = a.s.built.filter(b => b.what !== 'table'); const lay = async (on?: string) => { clear(a); a.to(-0.5, 3.6); a.holds({ grass: 2 }); await a.act('put_down', { what: 'long grass', ...(on && { on }) }); return spotsOf(a.s, a.h, a.s.heaps[0]!)[0] }
   await lay('by the right wall'); assert.equal(await lay(), 'inside by the right wall'); await lay('by the back wall'); assert.equal(await lay(), 'inside by the right wall'); await lay('by the back wall'); await lay('by the back wall'); assert.equal(await lay(), 'inside by the back wall')
 })
 test('his picture of his place comes first', async t => {
   const a = at(t), p = a.w.grown.part('order') as unknown as { open: () => unknown }; p.open = () => [{ id: 1, kind: 'stuff', of: 'grass', where: 'inside by the left wall', home: a.h.id, at: 0 }] as never
-  a.to(-0.5, 3.6); a.holds({ grass: 2 }); const { says } = await a.act('put_down', { what: 'long grass' }); assert.equal(spotOf(a.s, a.h, a.s.heaps[0]!), 'inside by the left wall', says)
+  a.to(-0.5, 3.6); a.holds({ grass: 2 }); const { says } = await a.act('put_down', { what: 'long grass' }); assert.equal(spotsOf(a.s, a.h, a.s.heaps[0]!)[0], 'inside by the left wall', says)
+})
+test('what he wants in his picture and then lays down with the same words is done', async t => {
+  for (const where of ['inside by the left wall', 'inside by the right wall', 'inside by the back wall', 'outside by the left wall', 'outside by the right wall', 'behind the house', 'beside the door', 'by the fire'] satisfies Where[]) for (const words of [true, false]) {
+    const a = at(t), p = a.w.grown.part('order') as unknown as Picture, [x, z] = outOf(a.h, 1.5, 4.4); a.s.built = a.s.built.filter(b => b.what !== 'table'); a.s.fires = [{ id: 'f1', x, z, until: a.w.now() + 3 * HOUR }]
+    a.to(-3.3, 2.5); a.holds({ grass: 2 }); assert.equal(p.takes([{ what: 'long grass', where }], a.s, a.w.now()).length, 1, where); p.pulse(a.s, a.w.now()); assert.equal(p.open().length, 1)
+    const { says } = await a.act('put_down', { what: 'long grass', ...(words && { on: where }) }); p.pulse(a.s, a.w.now()); assert.equal(p.open().length, 0, `${where}: ${says}`); assert(p.forOwner()[0]?.done)
+  }
+})
+test('in the evening a tool goes where he keeps it, also in the dark, and with "order" his evening says so', async t => {
+  const evening = () => JSON.stringify(withEvening([{ name: 'sleep', input_schema: { type: 'object' } }]))
+  for (const on of [undefined, 'where I keep it', 'its place']) {
+    const a = at(t, DRY + 12 * HOUR), id = a.pile(1.3, 0.4, { 'stone axe': 1 }); assert(!isLight(a.w.now(), a.s)); a.to(-0.5, 3.4); a.holds({ 'stone axe': 1 })
+    const { says } = await a.act('put_down', { what: 'stone axe', ...(on && { on }) }); assert.equal(a.s.heaps.find(h => h.id === id)?.has['stone axe']?.n, 2, `${on}: ${says}`)
+    assert.match(evening(), /a tool that you left goes where you keep it\./)
+  }
+})
+test('he is stopped on the way to the spot: he still has it in his paws, and reads that', async t => {
+  const a = at(t); a.to(-0.5, 6.5); a.holds({ grass: 2 }); const run = a.w.toSpot.bind(a.w)
+  a.w.toSpot = to => { const says = run(to); void a.clock.wait(600).then(() => { a.w.changed('Woke up all at once') }); return says }
+  const { says } = await a.act('put_down', { what: 'long grass', on: 'floor under my roof' }); assert.match(says, /^You walked .+ You still hold 2 bunches of long grass\.$/); assert.equal(a.s.carry.grass?.n, 2); assert.equal(a.s.heaps.length, 0)
 })
 test('what he works with, what is for a work and what is for the fire stays beside him', async t => {
   const a = at(t), beside = async (input: Record<string, unknown>, k: string, set = () => {}) => { clear(a); a.to(3, 2.6); set(); a.holds({ [k]: 2 }); const { says } = await a.act('put_down', input); assert.match(says, / lie (?:with .*)?on the ground /); assert(a.s.heaps.some(h => h.has[k] && Math.hypot(h.x - a.s.x, h.z - a.s.z) < 1.5), says); assert.doesNotMatch(says, /walked/) }
@@ -140,6 +163,15 @@ test('what he sets down by his house stands square to it, and in it along a wall
     n++; assert(turned(to.turn) < 1, `${what} at ${u} ${v}: ${turned(to.turn)}`); assert(!doorAt(a.s.built, to.x, to.z), `${what} at ${u} ${v} is in the way`)
   }
   assert(n > 60, `${n}`); assert.equal(JSON.stringify(a.s.built), was, 'nothing that stands is moved')
+})
+test('a second home stands square to the first one, and not on the way to its door', t => {
+  const a = at(t); let n = 0
+  for (const kind of ['shelter', 'house'] as const) for (const [u, v] of [[-5, 0], [5, 2], [0, -5], [-0.5, 7], [-0.5, 3]] as const) for (let i = 0; i < 12; i++) {
+    const [x, z] = outOf(a.h, u, v), to = siteFor(kind, a.s.built, { x, z, heading: i * 0.5236 }, [])
+    if (typeof to === 'string') continue
+    const k = (to.turn - a.h.turn) / (Math.PI / 2); n++; assert(Math.abs(k - Math.round(k)) < 0.01); assert(!doorAt(a.s.built, to.x, to.z), `${kind} from ${u} ${v}`)
+  }
+  assert(n > 10, `${n}`)
 })
 
 // ---- old things, and old reasons
