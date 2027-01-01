@@ -10,10 +10,12 @@ import { where } from './sights.ts'
 
 /** The beams of his house, as the place where he puts something: "beam", "the front beam", "beams on the posts of pole and rope". */
 export const BEAM = /^((on|onto|over|across|round|around|to|from|under|the|my|a|one|both|top|front|back|left|right|end|of) )*beams?\b/i
+/** With "sense": this half of the roof is worn, and the rain comes in there. */
+export const letsIn = (b: Built) => grows('sense') && b.what === 'roof' && b.left <= 0 && b.wear > 0.2 && leaks(b) > 0.25
 /** With "sense": the half of the roof of his house that the weather has worn, when clearly more rain comes in there than through the other one. */
 export function leaky(h: Home | undefined): Built | undefined {
   const all = h?.kind === 'house' && grows('sense') ? (['left', 'right'] as const).map(d => partOf(h, 'roof', d)) : [], [bad, good] = all.every(p => p && p.left <= 0) ? [...all as Built[]].sort((a, b) => leaks(b) - leaks(a)) : []
-  return bad && good && bad.wear > 0.2 && leaks(bad) > 0.25 && leaks(bad) - leaks(good) > 0.15 ? bad : undefined
+  return bad && good && letsIn(bad) && leaks(bad) - leaks(good) > 0.15 ? bad : undefined
 }
 /** The same as a sentence, for when he looks at the other half or works there. Empty: there is no such half, or it is the one that he is at. */
 export function leakSays(h: Home | undefined, at?: Built): string { const b = leaky(h); return b && b.id !== at?.id ? ` The weather has ${b.wear > 0.5 ? 'torn large holes in' : 'worn'} the ${called(b)}, and the rain comes in there.` : '' }

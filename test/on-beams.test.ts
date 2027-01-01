@@ -73,3 +73,18 @@ test('grass and sticks on the beams are still work on the roof, and a wall is st
   const wall = await a.act('try', { action: 'tie', things: ['10 sticks', '1 rope'], on: 'beams', idea: 'the left wall closed again between the beams and the ground' })
   assert.match(wall.says, /left wall/, wall.says)
 })
+
+test('a wall that is worn: sticks at the beam to close the gap go to that wall', async t => {
+  const a = inHouse(t); a.wears('wall', 'left', 0.5); a.holds({ stick: 12 })
+  const { says } = await a.act('try', { action: 'tie', things: ['12 sticks'], on: 'beam', idea: 'close the gap where the wind comes in' })
+  assert.match(says, /left wall/, says); assert.doesNotMatch(says, /beams on the posts are whole/)
+})
+
+test('no beams lie there yet, or they are half done: the rope is not for a wall', async t => {
+  const a = inHouse(t), all = a.s.built
+  for (const idea of ['', 'the rope round the beam, so that the poles go up']) for (const half of [false, true]) {
+    a.s.built = all.flatMap(b => (b.what === 'roof' ? [] : b.what !== 'beams' ? [b] : half ? [{ ...b, left: b.work / 2 }] : [])); a.holds({ rope: 1 })
+    const { says } = await a.act('try', { action: 'tie', things: ['1 rope'], on: 'beam', ...(idea && { idea }) })
+    assert.match(says, /\bbeams\b/, `${half} ${says}`); assert.doesNotMatch(says, /wall/, says)
+  }
+})

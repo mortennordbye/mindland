@@ -1,7 +1,7 @@
 /** One half of his roof is worn and the other one is whole: what he reads names the half that lets the rain in. And what lies under the roof is not on it. */
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
-import { house } from './home.ts'
+import { house, shelter } from './home.ts'
 import { DRY, his, WET } from './his.ts'
 import { exposure, outOf } from '../src/shared/made.ts'
 
@@ -38,8 +38,15 @@ test('"the roof" is the half that is worn the most, and after that work nothing 
   a.at(-0.6); assert.doesNotMatch((await a.act('look_at', { target: 'left half of the roof' })).says, RAIN)
 })
 
-test('two halves that are the same: no half is named', async t => {
-  for (const wear of [0, 0.6]) { const a = worn(t, wear, wear); assert.doesNotMatch((await a.act('look_at', { target: 'left half of the roof' })).says, RAIN) }
+test('both halves let the rain in: at each one he sees it, and whole ones let none in', async t => {
+  for (const [left, right, yes] of [[0, 0, false], [0.6, 0.6, true], [0.5, 0.8, true]] as const) for (const half of ['left', 'right']) { const a = worn(t, left, right), { says } = await a.act('look_at', { target: `${half} half of the roof` }); assert.equal(/The rain comes in there\./.test(says), yes, says) }
+})
+
+test('a spot under the roof of the shelter is in the shelter, also when his house is near', async t => {
+  const a = worn(t), id = shelter(a.w).id, [x, z] = outOf(a.h, 3.3, 0), low = { x, z }
+  a.s.built = a.s.built.map(b => (b.site === id ? { ...b, x, z, turn: a.h.turn } : b)); a.stand(outOf(a.h, 1.4, 0.2)); a.holds({ grass: 3 }); a.s.heaps = []
+  const { says } = await a.act('put_down', { what: '3 grass', on: 'dry spot under the roof of the shelter' }), h = a.s.heaps[0]!
+  assert(Math.hypot(h.x - low.x, h.z - low.z) < 1.3, says)
 })
 
 test('in the rain he hears through which half it falls', async t => {
