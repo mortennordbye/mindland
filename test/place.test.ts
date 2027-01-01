@@ -11,7 +11,7 @@ import { Journal } from '../src/server/journal.ts'
 import { Memory } from '../src/server/memory.ts'
 import { Mind, type Client } from '../src/server/mind.ts'
 import { MY_PLACE, WANTED, type Picture } from '../src/server/picture.ts'
-import { NOW_HERE, placeNow, WHERE } from '../src/server/place.ts'
+import { NOW_HERE, placeNow, spotsOf, WHERE } from '../src/server/place.ts'
 import { World } from '../src/server/world.ts'
 import { DAY, HOUR, until } from '../src/shared/clock.ts'
 import { NEEDS, setGrow, type Grow } from '../src/shared/grow.ts'
@@ -44,8 +44,14 @@ test('each thing is told where it lies at his house, and no number comes with it
 })
 test('a wall that is not built is no wall, and without a roof nothing is said', t => {
   const a = life(t, ORDER); a.s.built = a.s.built.filter(b => !(b.what === 'wall' && b.side === 'right')); a.lay(1.5, 0, 'stone')
-  assert.match(placeNow(a.s).join('\n'), /^Inside on the right side, where no wall is yet: .*stones/m); assert.doesNotMatch(placeNow(a.s).join('\n'), /by the right wall/)
+  assert.match(placeNow(a.s).join('\n'), /^Inside on the right side, where no wall is: .*stones/m); assert.doesNotMatch(placeNow(a.s).join('\n'), /by the right wall/)
   a.s.built = a.s.built.filter(b => b.what !== 'roof'); assert.deepEqual(placeNow(a.s), [])
+})
+test('one spot can be two places, and what is in another house is not outside of this one', t => {
+  const a = life(t, ORDER), at = (u: number, v: number) => { const [x, z] = outOf(a.h, u, v); return { x, z } }, is = (u: number, v: number) => spotsOf(a.s, a.h, at(u, v))
+  assert.deepEqual(is(-1.5, -1.3).sort(), ['inside by the back wall', 'inside by the left wall']); assert.deepEqual(is(2.5, 0), ['outside by the right wall'])
+  a.s.fires = [{ id: 'f1', ...at(3, 0), until: START + HOUR }]; assert.deepEqual(is(2.5, 0), ['by the fire', 'outside by the right wall']); assert.deepEqual(is(1.5, 0), ['inside by the right wall'], 'the fire is outside')
+  a.s.built = [...a.s.built, ...a.s.built.filter(b => b.site === a.h.id).map(b => { const [x, z] = outOf(a.h, 4.4, 0); return { ...b, id: `${b.id}x`, site: 's999', x: b.x + x - a.h.x, z: b.z + z - a.h.z } })]; assert.deepEqual(is(3, 0), [])
 })
 test('the night gets both with "order" and a house, and neither without', async t => {
   const a = life(t, ORDER); a.lay(0, 0, 'stick'); const n = await a.night(); assert(n.words.includes(`\n\n${NOW_HERE}\n${placeNow(a.s).join('\n')}\n\n`)); assert(n.form.properties[MY_PLACE] && n.form.required.includes(MY_PLACE)); assert.equal(a.memory.dreams.length, 1)
