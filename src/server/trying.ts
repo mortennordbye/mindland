@@ -13,7 +13,7 @@ import { called as calledSo, isLoose, isStuff } from '../shared/names.ts'
 import { BUILT, NOT_IN_IT, howFar, sideOf, wayTo, whereItIs, whyNone } from './sights.ts'
 import { nearFire } from '../shared/body.ts'
 import { isLight, rainAt, sunAt, wetness, type Since, yearAt } from '../shared/seasons.ts'
-import { AROUND, begun, between, called, coverSays, farOf, goodsOf, halfDone, homeCalled, houseSays, LOOKS, nextOf, onlyPosts, stoodHere, stoodThere, wants } from './begun.ts'
+import { AROUND, BEAM, begun, leakSays, leaky, between, called, coverSays, farOf, goodsOf, halfDone, homeCalled, houseSays, LOOKS, nextOf, onlyPosts, stoodHere, stoodThere, wants } from './begun.ts'
 import { didFail, FAILED, failedAt, LOW, needs, type Activity, type Asked, type State, type Then, type Way } from '../shared/state.ts'
 import { JOY } from '../shared/drive.ts'
 import { covering, feedsIt, laidOn, meansOfFire } from '../shared/fire.ts'
@@ -95,6 +95,8 @@ const BURIED = /\b(roots?|clay)\b/i, SETS = /\b(posts?|poles?|stakes?|pegs?|mark
 /** "A root dug up whole" with a stick: the root is what he wants, and no thing with that name. */
 const digsUp = (act: Action, idea: string, on: string) => grows('sense') && act === 'dig' && BURIED.test(`${idea} ${on}`) && !SETS.test(idea)
 const BY = /^(beside|by|near|under|next to|in front of) /i // the ground there, and not the thing itself
+/** "A dry spot under the roof", "the place under my roof near the fire". */
+const UNDER_ROOF = /^((on|in|at|to|the|a|my|some|dry|warm|free|bare|flat|clean|good) )*(spot|place|corner|side|space|floor|ground|boards) (right )?(under|below|beneath) ((the|my|our|this) )?((left|right|whole|worn) )?(half of (the|my) )?roof\b/i
 const THIN = ' It is thin, and you feel the ground through it.' // a bed that is only begun
 // ---- with "sense"
 /** Right on the fire or over it, and not beside it. */
@@ -706,6 +708,7 @@ export class Trying {
     const load = thing && on ? this.#b.grown?.by('cart', p => p.puts(thing, on, many)) : undefined
     if (load) return load
     thing = this.#exact(thing, true)
+    if (grows('sense') && UNDER_ROOF.test(on.trim())) on = 'under the roof' // the floor there, and not the roof over it
     const s = this.#s, ash = ASH.test(on.trim()) || (grows('sense') && FIREPLACE.test(on.trim()) && !this.#thing(on)) ? this.#ashFirst((a, b) => this.#near(a) - this.#near(b)) : undefined
     if (ash && ash.until > this.#now) on = 'fire'
     else if (!ash && grows('sense') && ON_FIRE.test(on.trim().toLowerCase()) && this.forAsh(thing) && !s.fires.some(f => f.until > this.#now && this.#near(f) < BESIDE) && s.fires.some(f => this.#near(f) < BESIDE)) return this.layDown(thing, 'the ash', many) // the fire is out: wood and grass lie ready on its ash
@@ -987,7 +990,7 @@ export class Trying {
   #things(name: string, ok: (b: Built) => boolean = () => true, far = BESIDE): Built[] {
     const s = this.#s, n = spaced(name), near = s.built.filter(b => !b.held && ok(b) && distanceTo(b, s.x, s.z) < far), whole = homesOf(s.built)
     const score = (b: Built) => {
-      const own = [b.name.toLowerCase(), called(b), isOwn(b) ? '' : b.what, ...(b.what === 'bed of leaves' ? BED : b.what === 'cover' ? ['roof'] : b.what === 'drying rack' ? ['rack'] : b.what === 'line' && !this.have().rope ? ['rope'] : b.what === 'cold pit' ? ['pit', 'cellar', 'hole'] : b.what === 'storehouse' ? ['store', 'shed'] : []), LOOKS[b.what as FormName] ?? '', ...(b.site && b.what !== 'post' ? [whole.find(h => h.id === b.site)!.kind] : [])]
+      const own = [b.name.toLowerCase(), called(b), isOwn(b) ? '' : b.what, ...(b.what === 'bed of leaves' ? BED : b.what === 'cover' ? ['roof'] : b.what === 'beams' && grows('sense') ? ['beam'] : b.what === 'drying rack' ? ['rack'] : b.what === 'line' && !this.have().rope ? ['rope'] : b.what === 'cold pit' ? ['pit', 'cellar', 'hole'] : b.what === 'storehouse' ? ['store', 'shed'] : []), LOOKS[b.what as FormName] ?? '', ...(b.site && b.what !== 'post' ? [whole.find(h => h.id === b.site)!.kind] : [])]
       return own.reduce((best, o, i) => (o && n.includes(` ${o} `) ? Math.max(best, (b.side && n.includes(` ${b.side} `) ? 20 : 0) + 10 - i * 2 + o.length / 20) : best), 0)
     }
     return near.map(b => ({ b, k: score(b) })).filter(o => o.k > 0).sort((a, b) => b.k - a.k || Number(b.b.left > 0) - Number(a.b.left > 0) || distanceTo(a.b, s.x, s.z) - distanceTo(b.b, s.x, s.z)).map(o => o.b)
@@ -1483,6 +1486,8 @@ export class Trying {
     const over = brought === 'wood' && partOf(shelter!, 'frame')!.left <= 0 && /\b(roof|cover|thatch|thin)\b/.test(`${on} ${idea}`.toLowerCase()) && Object.keys(have).some(k => form('cover').roles.cover!.is(stuff(k)) > 0)
     if (brought === 'wood') { const says = this.#build(over ? 'cover' : 'frame', act, have, on, idea); return says + this.#fires.tookIt(took, all, says) }
     near.shelter = !!brought
+    const beams = grows('sense') && near.beams && t.on && BEAM.test(t.on.trim()) ? this.#onBeams(house!, t, act, have, idea, on, near) : undefined
+    if (beams) return beams
     // "Tie the grass on the roof", and no word of what it shall become: it goes where he puts it, before anything new comes of it.
     const onto = grows('sense') && !idea && t.on && (act === 'tie' || act === 'weave') && !BY.test(t.on) ? this.#ontoIt(t.on, act, have) : undefined
     if (onto) return this.goOn(called(onto), STRETCH, have)
@@ -1552,7 +1557,7 @@ export class Trying {
       if (!takes || (b.left <= 0 && b.wear > 0.1)) return
       const holds = parts.flatMap(p => { const k = has(p); return k ? [some(s.carry[k]!.n, k)] : [] })
       if (b.left > 0) return once([this.goOn(called(b), STRETCH, {}), `It needs no more of that. You still hold ${list(holds)}.`]) // all of it is in there, and only the work is left
-      this.#onlyLies = true; try { return once([`The ${called(b)} is whole.`, ...parts.map(p => this.layDown(p, on, many))]) } finally { this.#onlyLies = false }
+      this.#onlyLies = true; try { return once([`The ${called(b)} is whole.${this.#leak(b)}`, ...parts.map(p => this.layDown(p, on, many))]) } finally { this.#onlyLies = false }
     }
     const goes = parts.filter(p => { const k = has(p); return k && fits(k, work) }), rest = parts.filter(p => !goes.includes(p))
     for (const p of goes) { const { what, n } = kind(p)!; goods[what] = Math.min(many ?? (n || Infinity), s.carry[what]!.n) }
@@ -1560,6 +1565,23 @@ export class Trying {
     const was = s.activity, built = s.built, says = this.goOn(open ? called(open) : begins!, STRETCH, goods), began = s.activity !== was || s.built !== built
     if (!began && b.what === 'post') return // they lie at the posts, ready for it
     return once([began ? says : `${says} You still hold ${list(Object.entries(goods).map(([k, n]) => some(n, k)))}.`, ...rest.map(p => this.layDown(p, on))])
+  }
+  /** With "sense": he names the beams of his house, and they lie there. What only binds hangs from them, or it goes round them and nothing comes of it: no wall and no half of the roof is meant. Wood and grass are still work on the roof, where it has room for them. undefined: his words are for another work. */
+  #onBeams(house: Home, t: Try, act: Action, have: Have, idea: string, on: string, near: Parameters<typeof meant>[4]): string | undefined {
+    const b = partOf(house, 'beams')!, kinds = Object.keys(have).filter(k => !stuff(k).tool), of = list(kinds.map(k => (have[k] === 1 ? stuff(k).one : plainOf(k)))), them = kinds.length > 1 || have[kinds[0]!]! > 1
+    if (!kinds.length || !['tie', 'weave', 'hang', 'lean', 'stack', 'spread'].includes(act) || namesIn(idea).some(o => o.first && o.what !== 'beams' && o.what !== 'some roof' && !have[o.what])) return
+    const takes = (p: Built) => p.left > 0 && form(p.what as FormName).by.includes(act) && Object.entries(form(p.what as FormName).roles).some(([n, r]) => !r.stays && (p.mix[n]?.has ?? 0) < r.need - 1e-6 && kinds.some(k => r.is(stuff(k)) > 0)), open = house.parts.find(p => p.what === 'roof' && takes(p))
+    if (open) return this.goOn(called(open), STRETCH, have)
+    const mends = (role: string) => kinds.some(k => form('beams').roles[role]!.is(stuff(k)) > 0), binds = !mends('long') && kinds.every(k => (stuff(k).bend ?? 0) > 0 && !stuff(k).leafy)
+    if (!binds) {
+      const what = meant(act, have, idea, on, near), halves = (['left', 'right'] as const).map(d => partOf(house, 'roof', d))
+      if (!(what === 'wall' || (what === 'roof' && halves.every(p => p && p.left <= 0 && p.wear <= 0.1)))) return
+      if (b.wear > 0.1 && mends('long')) return this.goOn(called(b), STRETCH, have)
+    }
+    const hangs = binds && act === 'hang' ? this.stores.fromBeams(have) : undefined
+    if (hangs) return hangs
+    const worn = `The weather has worn the ${called(b)}, and ${of} alone ${them ? 'do' : 'does'} not mend them.`
+    return this.#fail(act, binds ? `The ${of} ${them ? 'go' : 'goes'} round the beam, and nothing comes of it. You take ${them ? 'them' : 'it'} off again. ${b.wear > 0.1 ? worn : `The ${called(b)} are whole.`}` : b.wear > 0.1 ? worn : `The ${called(b)} are whole, and there is no room for more on them.`, {}, 0.05)
   }
   /** What he names, or an open part of the same home, that takes this stuff: it is not done, or the weather has worn it. A whole thing that it would fit is meant too, and he hears that it is whole. */
   #ontoIt(on: string, act: Action, have: Have): Built | undefined {
@@ -1825,11 +1847,11 @@ export class Trying {
     let side: Side = ''
     if (home) {
       const of = (d: Side) => partOf(home, what, d)
-      side = said ?? sides.find(d => { const p = of(d); return !p || p.left > 0 || (Object.keys(have).length && fill(f, have, p.mix).mix.fill && (p.mix.fill?.has ?? 0) < (p.mix.fill?.need ?? 5)) }) ?? sides.find(d => of(d)!.wear > 0.1) ?? sides[0]!
+      side = said ?? sides.find(d => { const p = of(d); return !p || p.left > 0 || (Object.keys(have).length && fill(f, have, p.mix).mix.fill && (p.mix.fill?.has ?? 0) < (p.mix.fill?.need ?? 5)) }) ?? (what === 'roof' ? leaky(home)?.side : undefined) ?? sides.find(d => of(d)!.wear > 0.1) ?? sides[0]!
       old = of(side)
       const over = old && old.what === 'cover' && old.left <= 0 && old.wear <= 0.1 && this.#over(old, have)
       if (over) return over
-      if (old && old.left <= 0 && !(what === 'wall' && fill(f, have, old.mix).mix.fill?.has! > (old.mix.fill?.has ?? 0))) return old.wear > 0.1 ? this.goOn(called(old), STRETCH, grows('home') && what === 'frame' ? have : undefined) : this.#fail(act, `The ${called(old)} ${old.what === 'beams' || old.what === 'steps' ? 'are' : 'is'} whole, and there is no room for more on it.${old.what === 'frame' ? `${OPEN_SIDE}${coverSays(home) && ` ${coverSays(home)}`}` : ''}${this.#thin(old)}${grows('home') && f.part === 'shelter' && larger(idea) ? HIGHER : ''}`, {}, 0.05)
+      if (old && old.left <= 0 && !(what === 'wall' && fill(f, have, old.mix).mix.fill?.has! > (old.mix.fill?.has ?? 0))) return old.wear > 0.1 ? this.goOn(called(old), STRETCH, grows('home') && what === 'frame' ? have : undefined) : this.#fail(act, `The ${called(old)} ${old.what === 'beams' || old.what === 'steps' ? 'are' : 'is'} whole, and there is no room for more on it.${old.what === 'frame' ? `${OPEN_SIDE}${coverSays(home) && ` ${coverSays(home)}`}` : ''}${this.#thin(old)}${what === 'roof' ? leakSays(home, old) : ''}${grows('home') && f.part === 'shelter' && larger(idea) ? HIGHER : ''}`, {}, 0.05)
     } else side = said ?? sides[0]!
     if (f.part === 'house' && what !== 'floor') {
       const posts = home?.parts.filter(p => p.what === 'post' && p.left <= 0) ?? [], light = !Object.keys(have).some(k => { const m = stuff(k); return ((m.heavy ?? 0) >= 1 && m.stiff) || (m.hard && m.heavy) })
@@ -1994,7 +2016,7 @@ export class Trying {
     const open = (b: Built) => b.left > 0 || b.wear > 0.1, found = name ? this.#thing(name, open) ?? this.#thing(name) ?? this.own.find(name) ?? this.#ofHouse(name, BESIDE) : s.built.filter(o => !o.held && o.left > 0 && distanceTo(o, s.x, s.z) < BESIDE).sort((a, b) => b.at - a.at)[0]
     // His word is for the house that he began, and no part of it is open. A worn post that he names, and the open shelter that he calls his home, are what he means.
     const means = this.#house(name), other = means && found && (!name || !found.site || (found.site === means.id ? found.left > 0 : found.left > 0 && this.#isHome(name)) || (found.left <= 0 && found.wear > 0.1 && !ALL_OF_IT.test(name))), house = other ? undefined : means
-    let b = house ? undefined : found
+    let b = house ? undefined : found?.what === 'roof' && !/\b(left|right)\b/i.test(name) ? leaky(homesOf(s.built).find(h => h.id === found.site)) ?? found : found // "the roof" is the half where the rain comes in
     const ground = !b || (!name && b.left <= 0) ? this.#felling.goOn(name, hours) ?? this.#b.grown?.by('stone', p => p.goOn(name)) ?? this.#b.grown?.by('boat', p => p.goOn(name ?? '')) ?? this.digging?.goOn(name, hours) : undefined
     if (ground) return ground
     if (!b && ON_FIRE.test(name.trim().toLowerCase())) { const f = s.fires.filter(f => this.#near(f) < BESIDE).sort((a, b) => b.until - a.until)[0]; if (f) return f.until > this.#now ? `The fire burns${f.until - this.#now < HOUR ? ' low' : ''}. It eats wood, and it is never done.` : `The fire here is out. ${ashSays(f, this.#now)}` }
@@ -2018,7 +2040,7 @@ export class Trying {
       const went = grows('sense') && Object.keys(used).length ? ` ${big(list(Object.entries(used).map(([k, n]) => some(n, k))))} went into it.` : ''
       return this.#stretch(next, f.by[0]!, Math.min(4, Math.max(0.25, hours))) + went
     }
-    if (b.wear <= 0.1) return `The ${called(b)} is whole.${name ? this.stores.drying(b, name) : ''}${b.what === 'frame' || b.what === 'cover' ? OPEN_SIDE : ''}`
+    if (b.wear <= 0.1) return `The ${called(b)} is whole.${this.#leak(b)}${name ? this.stores.drying(b, name) : ''}${b.what === 'frame' || b.what === 'cover' ? OPEN_SIDE : ''}`
     // The same stuff as before, or another that does the same work.
     const [role, m] = Object.entries(b.mix).find(([k]) => k === 'cover' || k === 'fill') ?? Object.entries(b.mix).sort((x, y) => y[1].n - x[1].n)[0]!, is = (k: string) => f.roles[role]?.is(stuff(k)) ?? 0, need = Math.max(1, Math.ceil(m.n * b.wear * 0.6))
     const of = all[m.of] ? m.of : Object.keys(all).filter(k => is(k) > 0).sort((x, y) => is(y) - is(x))[0], have = of ? Math.min(need, all[of]!) : 0
@@ -2033,8 +2055,10 @@ export class Trying {
     s.built = s.built.map(o => (o === b ? { ...o, wear: o.wear * (1 - have / need), mix: { ...o.mix, [role]: { ...m, parts: swapped, fit: m.fit + (is(of) - m.fit) * b.wear * (have / need) } } } : o))
     this.#pawsIn(b)
     this.#b.start({ kind: 'work', id: b.id, act: f.by[0]!, rate: 0, mend: true, start: now, until: now + hours_ * HOUR / this.#slowly(hours_ * HOUR) })
-    return `You put ${of === m.of ? 'new ' : ''}${of} where the ${of === m.of ? 'old' : m.of} ${isAre(m.of) === 'are' && of !== m.of ? 'were' : 'was'} gone. The ${called(b)} is ${have < need ? 'better than before' : 'whole again'}.`
+    return `You put ${of === m.of ? 'new ' : ''}${of} where the ${of === m.of ? 'old' : m.of} ${isAre(m.of) === 'are' && of !== m.of ? 'were' : 'was'} gone. The ${called(b)} is ${have < need ? 'better than before' : 'whole again'}.${this.#leak(b)}`
   }
+  /** At one half of the roof: the other one is worn, and the rain comes in there. */
+  #leak(b: Built): string { return b.what === 'roof' ? leakSays(homesOf(this.#s.built).find(h => h.id === b.site), b) : '' }
 
   /** What comes out of a small thing that he has. A tool is as worn as he used it. */
   #opens(k: string) { return opened(k, this.#s.ways, stuff(k).tool ? this.#s.used[k] ?? 0 : this.#taken(k)?.old ?? 0) }
@@ -2176,7 +2200,7 @@ export class Trying {
     }
     const s = this.#s, near_ = holds ?? this.#thing(name), b = near_ ?? (grows('sense') && far ? this.#thing(name, b => b.what !== 'fish trap' && roomIn(b) > 0, far) : undefined), means = (isLandmark(name) && placeCalled(s, name)) || /\bbush/i.test(name) || BUILT.test(name) ? undefined : stuffIn(name), what = means && (s.carry[means] ? means : parse(this.#exact(name))?.what ?? means) // the bushes are a place, and not the berries
     if (b && b.what !== 'mailbox') this.#b.grown?.ties?.sees(s, this.#now, b)
-    if (b && b.what !== 'mailbox') return { at: holds ? [s.x, s.z] : [b.x, b.z], text: `${holds && isMat(b) ? `${big(an(called(b)))}. You hold it${rolls(b) ? ', rolled up' : ' in your arms'}.` : b.left > 0 ? `It is ${farOf(b)}.${b.what === 'bed of leaves' ? THIN : ''}${grows('sense') && !isOwn(b) ? ` ${wants(b.what as FormName, this.have(), b)}` : ''}` : b.what === 'bed of leaves' ? `${big(an(called(b)))}. It is thick and soft.` : `${big(an(called(b)))}${Object.keys(b.mix).length ? ` of ${list([...new Set(Object.values(b.mix).map(m => m.of))])}` : ''}.`}${b.wear > 0.5 ? ' The weather has torn large holes in it.' : b.wear > 0.2 ? ' The weather has worn it.' : ''}${b.words ? ` It says "${b.words}".` : ''}${b.what === 'fish trap' && b.left <= 0 ? this.#fishing.caught(b) : this.stores.sees(b)}${(b.what === 'garden bed' && b.left <= 0 && this.#b.grown?.by('farm', f => f.look(b))) || ''}${near_ ? '' : whereItIs(s, [b.x, b.z])}` }
+    if (b && b.what !== 'mailbox') return { at: holds ? [s.x, s.z] : [b.x, b.z], text: `${holds && isMat(b) ? `${big(an(called(b)))}. You hold it${rolls(b) ? ', rolled up' : ' in your arms'}.` : b.left > 0 ? `It is ${farOf(b)}.${b.what === 'bed of leaves' ? THIN : ''}${grows('sense') && !isOwn(b) ? ` ${wants(b.what as FormName, this.have(), b)}` : ''}` : b.what === 'bed of leaves' ? `${big(an(called(b)))}. It is thick and soft.` : `${big(an(called(b)))}${Object.keys(b.mix).length ? ` of ${list([...new Set(Object.values(b.mix).map(m => m.of))])}` : ''}.`}${b.wear > 0.5 ? ' The weather has torn large holes in it.' : b.wear > 0.2 ? ' The weather has worn it.' : ''}${b.what === 'roof' ? (leaky(homesOf(s.built).find(h => h.id === b.site)) === b ? ' The rain comes in there.' : this.#leak(b)) : ''}${b.words ? ` It says "${b.words}".` : ''}${b.what === 'fish trap' && b.left <= 0 ? this.#fishing.caught(b) : this.stores.sees(b)}${(b.what === 'garden bed' && b.left <= 0 && this.#b.grown?.by('farm', f => f.look(b))) || ''}${near_ ? '' : whereItIs(s, [b.x, b.z])}` }
     const cloth = this.clothes.look(name)
     if (cloth) return { at: [s.x, s.z], text: cloth }
     const stands = what ? this.stores.stands(what, name) : undefined
@@ -2228,7 +2252,7 @@ export class Trying {
     // In a village only two homes are told part by part: the nearest one, and then one where work is open before one that is whole.
     const homes = homesOf(s.built).filter(h => this.#near(h) < 9), next = Math.min(...homes.map(h => this.#near(h))), open = (h: Home) => (this.#near(h) === next ? -1 : Number(h.parts.every(p => p.left <= 0))), first = new Set([...homes].sort((a, b) => open(a) - open(b) || this.#near(a) - this.#near(b)).slice(0, TOLD.homes))
     for (const h of homes) if (first.has(h)) {
-      const say = (p: Built) => `${called(p)} of ${list([...new Set(Object.values(p.mix).filter(m => m.n).map(m => m.of))]) || 'nothing'}${p.left > 0 ? `, ${farOf(p)}` : p.wear > 0.5 ? ', with large holes' : p.wear > 0.2 ? ', worn by the weather' : ''}`
+      const leak = leaky(h), say = (p: Built) => `${called(p)} of ${list([...new Set(Object.values(p.mix).filter(m => m.n).map(m => m.of))]) || 'nothing'}${p.left > 0 ? `, ${farOf(p)}` : p.wear > 0.5 ? ', with large holes' : p.wear > 0.2 ? ', worn by the weather' : ''}${p === leak ? ', and the rain comes in there' : ''}`
       const posts = h.parts.filter(p => p.what === 'post' && p.left <= 0), rest = h.parts.filter(p => !posts.includes(p))
       out.push(`${h.kind === 'shelter' ? (isStray(h, s.built) ? 'Another shelter' : 'Your shelter') : 'What you build'} (${where(h.x, h.z)}): ${[posts.length && `${posts.length} ${posts.length > 1 ? 'posts' : 'post'} at the ${posts.length > 1 ? 'corners' : 'corner'}`, ...rest.map(say)].filter(Boolean).join('; ')}.`)
     }

@@ -8,7 +8,7 @@ import { isLight, rainAt } from '../shared/seasons.ts'
 import type { State, Then } from '../shared/state.ts'
 import { dampOf, driesUp, isLid, hangs, hangsOn, inOn, inside, isDried, isUnder, joined, placeAt, roofOver, roomIn, VESSELS } from '../shared/store.ts'
 import { wished } from '../shared/own.ts'
-import { called } from './begun.ts'
+import { BEAM, called, roofAbove } from './begun.ts'
 import { noted } from './clothes.ts'
 import { worthOf } from './forage.ts'
 import type { Body } from './making.ts'
@@ -118,7 +118,7 @@ export class Stores {
 
   /** Vines or a rope from one side to the other, under a roof that is there. */
   #line(act: Action, have: Have, said: string, idea: string): string | undefined {
-    if (!form('line').by.includes(act) || fill(form('line'), have).short || Object.keys(have).some(k => (stuff(k).bend ?? 0) < 1) || !this.#means(said, idea) || namesIn(idea).some(o => o.first && !['line', 'rope', 'drying rack', 'shelf'].includes(o.what))) return
+    if (!form('line').by.includes(act) || fill(form('line'), have).short || Object.keys(have).some(k => (stuff(k).bend ?? 0) < 1) || !this.#means(said, idea) || (grows('sense') && BEAM.test(said) && !ALINE.test(said) && !HANGING.test(said) && !/\b(across|between|along|from)\b/.test(said)) /* a rope round one beam goes to no other side */ || namesIn(idea).some(o => o.first && !['line', 'rope', 'drying rack', 'shelf'].includes(o.what))) return
     const home = this.#home(), old = home && this.#s.built.find(b => b.what === 'line' && b.x === this.#middle(home)[0] && b.z === this.#middle(home)[1])
     if (old?.left === 0) return this.#p.fail(act, 'A line hangs under this roof already, and there is no room for one more.')
     return this.#p.build('line', act, have, idea)
@@ -202,6 +202,8 @@ export class Stores {
     this.#p.do('hang', 0.05 + Math.min(0.4, 0.02 * pieces), { event: `Hung ${what} ${inOn(b, name)}` })
     return [`${big(words(hung))} ${many(hung) ? 'hang' : 'hangs'} ${inOn(b, name)} now.`, wet && `The rain falls on ${many(hung) ? 'them' : 'it'}.`, !wet && Object.keys(hung).some(driesUp) && (isLight(this.#now, s) ? `The wind goes round ${many(hung) ? 'them' : 'it'}.` : 'The night air is cool and damp.'), no, stays].filter(Boolean).join(' ') + fell
   }
+  /** With "sense": he hangs it on the beams, whatever he wants with it there. undefined: it does not hang, or no roof is over them. */
+  fromBeams(have: Have): string | undefined { const h = this.#roofNear(), b = h && carries(h); return b?.what === 'beams' && hangsUnder(b, this.#s.built) && Object.keys(have).every(hangs) ? this.#hang(b, have) : undefined }
   /** The same under his roof, in words. */
   #underRoof(b: Built, have: Have, hung: Have, full: boolean, rest: string[]): string {
     const s = this.#s, them = (h: Have) => list(Object.entries(h).map(([k, n]) => (n === 1 ? stuff(k).one : plainOf(k)))), hang = (h: Have) => (Object.keys(h).length > 1 || Object.values(h)[0]! > 1 ? 'hang' : 'hangs')
@@ -210,7 +212,7 @@ export class Stores {
     const fell = this.#left + this.#p.spill(b.id)
     this.#p.body.face([b.x, b.z]); this.#p.do('hang', 0.05 + Math.min(0.4, 0.02 * Object.values(hung).reduce((a, n) => a + n, 0)), { event: `Hung ${list(Object.keys(hung).map(plainOf))} ${inOn(b, '')}` })
     const other = rest.length ? `The ${list(rest.map(k => (this.#p.have()[k] === 1 ? stuff(k).one : plainOf(k))))} ${rest.length > 1 || (this.#p.have()[rest[0]!]! > 1 && manyOf(plainOf(rest[0]!))) ? 'stay as they are' : 'stays as it is'}.${this.firm(rest) || (this.never(rest) && ` ${this.never(rest)}`)}` : ''
-    return [`The ${them(hung)} ${hang(hung)} from the ${from} under your roof.`, p.rain < 0.1 ? `The rain does not reach ${it}.` : p.rain < 0.3 ? `When it rains, only a little of it comes through to ${it}.` : p.rain < 0.55 ? `When it rains, some of it comes through to ${it}.` : `The roof is thin, and when it rains, much of it comes through to ${it}.`, no, other].filter(Boolean).join(' ') + fell
+    return [`The ${them(hung)} ${hang(hung)} from the ${from} under your roof.`, p.rain < 0.1 ? `The rain does not reach ${it}.` : p.rain < 0.3 ? `When it rains, only a little of it comes through to ${it}.` : p.rain < 0.55 ? `When it rains, some of it comes through to ${it}.` : `The ${roofAbove(s.built, b.x, b.z)} is thin, and when it rains, much of it comes through to ${it}.`, no, other].filter(Boolean).join(' ') + fell
   }
   /** How many he has with him or beside him, without what is in the heap `not` already. */
   #loose(what: string, not?: string) { return [this.#s.carry, ...this.#p.heaps().filter(h => h.id !== not).map(h => h.has)].reduce((n, g) => n + (g[what]?.n ?? 0), 0) }

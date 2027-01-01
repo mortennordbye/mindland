@@ -1,6 +1,6 @@
 import { fill, form, list, missing, partsOf, plainOf, stuff, takes, type FormName, type Have, type Side, type Stuff } from '../shared/craft.ts'
 import { OVER } from '../shared/clothes.ts'
-import { distanceTo, homesOf, isStray, partOf, roofed, type Built, type Home } from '../shared/made.ts'
+import { distanceTo, homeAt, homesOf, isStray, leaks, local, partOf, roofed, type Built, type Home } from '../shared/made.ts'
 import { DAY, dayOf, HOUR } from '../shared/clock.ts'
 import { grows } from '../shared/grow.ts'
 import { isOwn, partsIn, theOwn } from '../shared/own.ts'
@@ -8,6 +8,17 @@ import type { State } from '../shared/state.ts'
 import { mayTake } from './reasons.ts'
 import { where } from './sights.ts'
 
+/** The beams of his house, as the place where he puts something: "beam", "the front beam", "beams on the posts of pole and rope". */
+export const BEAM = /^((on|onto|over|across|round|around|to|from|under|the|my|a|one|both|top|front|back|left|right|end|of) )*beams?\b/i
+/** With "sense": the half of the roof of his house that the weather has worn, when clearly more rain comes in there than through the other one. */
+export function leaky(h: Home | undefined): Built | undefined {
+  const all = h?.kind === 'house' && grows('sense') ? (['left', 'right'] as const).map(d => partOf(h, 'roof', d)) : [], [bad, good] = all.every(p => p && p.left <= 0) ? [...all as Built[]].sort((a, b) => leaks(b) - leaks(a)) : []
+  return bad && good && bad.wear > 0.2 && leaks(bad) > 0.25 && leaks(bad) - leaks(good) > 0.15 ? bad : undefined
+}
+/** The same as a sentence, for when he looks at the other half or works there. Empty: there is no such half, or it is the one that he is at. */
+export function leakSays(h: Home | undefined, at?: Built): string { const b = leaky(h); return b && b.id !== at?.id ? ` The weather has ${b.wear > 0.5 ? 'torn large holes in' : 'worn'} the ${called(b)}, and the rain comes in there.` : '' }
+/** The roof over this spot, where rain comes through: "roof", or the half that is the worn one. */
+export function roofAbove(built: Built[], x: number, z: number, own = ''): string { const h = homeAt(built, x, z), b = leaky(h); return b && (local(h!, x, z)[0] < 0 ? 'left' : 'right') === b.side ? called(b).replace(/the roof$/, `${own || 'the'} roof`) : 'roof' }
 /** What he sees standing there, in plain words. */
 export const LOOKS: Partial<Record<FormName, string>> = { frame: 'row of leaning sticks', cover: 'cover on the sticks', post: 'post', beams: 'beams on the posts', steps: 'steps', roof: 'roof', wall: 'wall', floor: 'floor', door: 'door' }
 export const called = (b: Built) => (b.name !== b.what ? b.name : `${b.side && ['wall', 'roof'].includes(b.what) ? `${b.side} ` : ''}${b.what === 'roof' && b.side ? 'half of the roof' : LOOKS[b.what as FormName] ?? b.what}`)

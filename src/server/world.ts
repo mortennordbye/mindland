@@ -92,7 +92,7 @@ import { isDeed, isSpeech } from '../shared/speech.ts'
 import { inside, type Heart } from '../shared/senses.ts'
 import { Making, type Body } from './making.ts'
 import type { Grounds } from '../shared/ground.ts'
-import { called as calledWork, onlyPosts } from './begun.ts'
+import { called as calledWork, onlyPosts, roofAbove } from './begun.ts'
 import { isAre } from './paws.ts'
 import { sayable } from './sayable.ts'
 import { doing, Grown } from './grown.ts'
@@ -627,7 +627,7 @@ export class World extends EventEmitter {
     if (was > SOAKED || wet <= SOAKED || r.roof >= 0.5 || a.until - at <= HOUR / 2) return
     a.short = this.#lost(a, at)
     a.until = at
-    this.#byItself = `The ${what} woke you. ${homeAt(s.built, p.x, p.z)?.parts.some(b => b.what === 'cover' || b.what === 'roof') ? 'It came through the roof and fell on your face.' : 'No roof was over you, and it fell on your face.'}`
+    this.#byItself = `The ${what} woke you. ${homeAt(s.built, p.x, p.z)?.parts.some(b => b.what === 'cover' || b.what === 'roof') ? `It came through the ${roofAbove(s.built, p.x, p.z)} and fell on your face.` : 'No roof was over you, and it fell on your face.'}`
     this.#arm()
   }
   /** With "sense": he sits in the open and his fur gets really wet. He feels it and gets up, one time in a rain, as in his sleep. */

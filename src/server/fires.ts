@@ -13,6 +13,7 @@ import { wished } from '../shared/own.ts'
 import { cook, distanceTo, done, exposure, homeAt, inPot, partOf, type Batch, type Built, type InPot, type Heap, type Home } from '../shared/made.ts'
 import { rainAt, wind } from '../shared/seasons.ts'
 import type { State, Then, Way } from '../shared/state.ts'
+import { roofAbove } from './begun.ts'
 import type { Body } from './making.ts'
 import type { Fact } from './part.ts'
 import { BESIDE, big, HOME, isAre, KNOWN, them } from './paws.ts'
@@ -135,7 +136,7 @@ export class Fires {
     if (!warm && act !== 'hit' && kinds.length === 1 && !t.luck && act === 'burn' && rain <= 0.15 && !((stuff(kinds[0]!).stiff ?? 0) > 0.5 && have[kinds[0]!]! > 1)) t = { ...t, says: this.noFire() === NO_FIRE ? 'Nothing here is hot. It lies there and does not burn.' : this.noFire() }
     if (!warm && t.luck && damps && /red point/.test(t.says)) t = { ...t, says: t.says + damps }
     if (rain > 0.15 && !t.luck) { // under a roof that lets the rain in he hears where it comes from
-      const h = homeAt(s.built, s.x, s.z), over = h && (partOf(h, 'cover') ?? partOf(h, 'roof')), falls = over ? 'The rain comes through your roof and falls on it.' : 'The rain falls on it.'
+      const h = homeAt(s.built, s.x, s.z), over = h && (partOf(h, 'cover') ?? partOf(h, 'roof')), falls = over ? `The rain comes through ${(r => (r === 'roof' ? 'your roof' : `the ${r}`))(roofAbove(s.built, s.x, s.z, 'your'))} and falls on it.` : 'The rain falls on it.'
       t = { luck: 0, says: warm ? `The ash is still warm. ${falls} No flame comes up.` : `${falls} All of it is wet, and nothing gets hot.` }
     }
     // He means the old fire, or he blows: then he hears first how the ash is, and what his paws really did.
